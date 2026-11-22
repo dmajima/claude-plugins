@@ -132,6 +132,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(body["output_schema"], "bb.agent-output/1")
         self.assertEqual(body["target"]["root"], safe_io.to_slash(self.home.target_real))
         self.assertEqual([item["path"] for item in body["files"]], ["app/db.py", "app/util.py"])
+        self.assertEqual(body["paths"], ["app/db.py", "app/util.py", "Views/Index.cshtml"])
         cand_rules = sorted(item["rule_id"] for item in body["candidates"])
         self.assertEqual(cand_rules, ["SEED-PY-CMD-02", "SEED-PY-SQLI-01"])
         allowed = body

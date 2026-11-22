@@ -16,7 +16,7 @@ packet のファイル（作業フォルダの packets/{packet_id}.json。schema
 run_id・packet_id・agent・subagent_type（bug-bounty: 付き〔LD-30〕）・area・attempt（1、B17 の再発行は 2）・issued_at・
 output_schema・target {root}・viewpoint_ids・rule_ids・advisory_ids・candidate_ids・target_refs（出力に書いてよい ID の一覧。
 ledger はこの一覧でエージェントの出力の ID を照合する〔5.13〕）・viewpoints・rules・files・context_files・
-candidates（candidate_id つき）・packages・targets（検証の対象）・
+paths（files と context_files の相対パス）・candidates（candidate_id つき）・packages・targets（検証の対象）・
 do_not_read・links・instructions。読んでよいファイル・観点・規則・候補の一覧をデータとして逐語で入れる（scope-rules の 6）。
 
 作業フォルダの tmp/work.json（schema bb.work/1）: 発行の状態（packets の status は planned・issued・reissued・incomplete）・
@@ -32,8 +32,10 @@ Bash（ledger ingest --run <R> --inbox <その名前>）]。照会の結果を�
 LIMIT_EXCEEDED は [B31]。
 """
 import sys
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import os
 
@@ -501,6 +503,8 @@ def build_packet(deps, run_id, record, inventory_doc, candidates, ruleset, queue
                          if isinstance(entry, dict) and entry.get("do_not_read"))
     links = sorted(item["path"] for item in inventory_doc.get("links", []) if isinstance(item, dict))
     rules = [ruleset.by_id[rid].public() for rid in rule_ids if rid in ruleset.by_id]
+    context = _limited(templates) if area == "static" else _limited([])
+    shown = list(files) + [path for path in context["items"] if path not in files]
     return {
         "schema": PACKET_SCHEMA,
         "run_id": run_id,
@@ -521,7 +525,9 @@ def build_packet(deps, run_id, record, inventory_doc, candidates, ruleset, queue
         "viewpoints": _viewpoint_views(ruleset, viewpoint_ids),
         "rules": rules,
         "files": _file_views(inventory_doc, files),
-        "context_files": _limited(templates) if area == "static" else _limited([]),
+        "context_files": context,
+        # packet が示したファイル（判定の対象の files と、経路の確認に読んでよい context_files）の相対パス
+        "paths": shown,
         "candidates": [_candidate_view(candidate) for candidate in packet_candidates],
         "packages": packages,
         "targets": verify,
