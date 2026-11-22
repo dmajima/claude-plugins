@@ -1,0 +1,16 @@
+{"ac": "AC-25", "inv": [], "batch": "first", "note": "重大度。決定表の 60 行は試験の側で LD-47 の骨子（基点 = IPA の危険度・公開かつ認証不要か不明で 1 段上げ・個人情報・認証情報・決済か不明で 1 段上げ・上限 Critical）から計算し直して比べる（表の値を書き写さない）。ここは欠け・表に無い種別・一覧の外の値と、依存の助言の行。inputs に無い欄は「欠け」", "rows": [
+  {"id": "ac25-001", "title": "ipa_risk の欠け", "input": {"inputs": {"exposure": "internal", "data_class": "other"}}, "expect": {"level": "unrated", "row_id": null}},
+  {"id": "ac25-002", "title": "露出の欠け", "input": {"inputs": {"ipa_risk": "low", "data_class": "other"}}, "expect": {"level": "unrated", "row_id": null}},
+  {"id": "ac25-003", "title": "データの欠け", "input": {"inputs": {"ipa_risk": "low", "exposure": "internal"}}, "expect": {"level": "unrated", "row_id": null}},
+  {"id": "ac25-004", "title": "表に無い種別（ipa_risk が null）", "input": {"inputs": {"ipa_risk": null, "exposure": "public_unauth", "data_class": "personal"}}, "expect": {"level": "unclassified", "row_id": null}},
+  {"id": "ac25-005", "title": "一覧の外の露出", "input": {"inputs": {"ipa_risk": "high", "exposure": "external", "data_class": "other"}}, "expect": {"level": "unrated", "row_id": null}},
+  {"id": "ac25-006", "title": "一覧の外の危険度", "input": {"inputs": {"ipa_risk": "critical", "exposure": "internal", "data_class": "other"}}, "expect": {"level": "unrated", "row_id": null}},
+  {"id": "ac25-007", "title": "露出もデータも不明は厳しい側（前提を記録）", "input": {"inputs": {"ipa_risk": "low", "exposure": "unknown", "data_class": "unknown", "ipa_mode": "passive"}}, "expect": {"level": "high", "row_id": "low.unknown.unknown", "assumed_strict": ["exposure", "data_class"]}},
+  {"id": "ac25-008", "title": "能動・受動は段を変えない", "input": {"inputs": {"ipa_risk": "mid", "exposure": "internal", "data_class": "other", "ipa_mode": "active"}}, "expect": {"level": "medium", "row_id": "mid.internal.other", "assumed_strict": []}},
+  {"id": "ac25-009", "title": "上限は Critical", "input": {"inputs": {"ipa_risk": "high", "exposure": "public_unauth", "data_class": "credential"}}, "expect": {"level": "critical", "row_id": "high.public_unauth.credential", "assumed_strict": []}}
+], "advisory_rows": [
+  {"id": "ac25a-001", "title": "照会元の区分（High）", "input": {"severity_label": {"level": "high", "source": "GHSA-aaaa-bbbb-cccc"}, "kev_status": "not_listed", "epss_status": "missing"}, "expect": {"level": "high", "raised_by": [], "label_source": "GHSA-aaaa-bbbb-cccc"}},
+  {"id": "ac25a-002", "title": "区分が無い（CVSS のベクトルだけ）は未評価（0.1.0 は計算しない）", "input": {"severity_label": null, "cvss": [{"version": "3.1", "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "score": null, "source": "PYSEC-2026-1"}], "kev_status": "unknown", "epss_status": "unknown"}, "expect": {"level": "unrated", "raised_by": [], "label_source": null}},
+  {"id": "ac25a-003", "title": "KEV に掲載（段は変えず引き上げ理由）", "input": {"severity_label": {"level": "medium", "source": "GHSA-dddd-eeee-ffff"}, "kev_status": "listed", "kev": {"date_added": "2026-01-02"}, "epss_status": "ok", "epss": {"score": 0.42, "percentile": 0.97, "date": "2026-11-20"}}, "expect": {"level": "medium", "raised_by": ["kev", "epss"], "label_source": "GHSA-dddd-eeee-ffff"}},
+  {"id": "ac25a-004", "title": "区分の値が一覧の外", "input": {"severity_label": {"level": "severe", "source": "X-1"}}, "expect": {"level": "unrated", "raised_by": [], "label_source": null}}
+]}

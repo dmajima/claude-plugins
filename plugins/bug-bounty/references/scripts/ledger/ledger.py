@@ -1,0 +1,1991 @@
+# 指摘台帳の唯一の書き手（08-impl-contracts の 2.2・2.3・3.2 の B20・B22・4.3・5.6・5.13、SC-11・SC-12・SC-13・INV-10・INV-16・INV-50、
+# AC-21・AC-24 (a)(b)）
+# - 台帳: {対象フォルダ}/ledger.jsonl（1 行 = seq・prev・ts・run_id・op・finding。今の状態は finding_id ごとの最後の行）。
+#   連鎖の末尾は登録簿に記録し、読むたびに全体の連鎖と行の形・遷移を確かめる（不一致は検査不能。終了コード 12）
+# - B20 `ledger ingest --run <R> --inbox <I>`: inbox のエージェントの応答の最後の ```json ブロックだけを取り出して検査する。
+#   ID（観点・規則・助言・候補）は packet の一覧の中だけ（一覧外は blocked）。引用は対象の内容と照合し（CRLF・BOM・Shift-JIS・
+#   UTF-16・Unicode の正規化・巨大・バイナリ）、一致しなければ未検証として取り込まない。行番号・CWE などの ID・版・数値は
+#   スクリプトが引用の位置・知識資産・照会の結果から入れる（LLM の値を使わない）。文章の欄はマスクしてから入れる
+# - 不正な出力（取り出せない・形が違う）は packet ごとに 1 回だけ再発行（B17）を促し、2 回目も不正なら blocked
+# - packet は inventory/work.py の bb.packet/1（viewpoint_ids・rule_ids・advisory_ids・candidate_ids・target_refs・candidates・
+#   packages・targets）。inbox は out-<P>.txt（再発行は out-<P>-retry.txt）。取り込みで指摘になったものは、
+#   finding-verifier に回す検証キュー（作業フォルダの tmp/verify-queue.json。bb.verify-queue/1。B16 が読む）に足す
+# - 観点ごとの判定（網羅の閉包の材料）は実行記録の event（ledger_ingest の coverage）に残す（coverage.merge_records で読む）
+# - B22 `retest select --run <R>`: retest の対象を選び（受容済み・誤検知・修正確認済みは対象外と警告）、修正確認待ちにする
+# - 判定に効く書き込みは状態の写像表（25 セル）と遷移の表で検査し、不整合は取り込まない。判定不能は状態を進めない
+#
+# ほかのモジュールが使う関数（報告書・NSM・受容・retest の判定）:
+#   load(deps, ctx) → {status, problems, rows, count, findings, order, by_fingerprint}
+#   current_findings(deps, run_id) → (ctx, view)
+#   mask_text(text) → (マスク後の文, 検出の並び)   ※ secret-patterns.json・pii-patterns.json の既知の形式だけ
+#   decode_bytes(data)・locate_quote(text, quote, near_line)・read_target_text(ctx, rel)
+#   commit(deps, ctx, make_changes)（judge.py の回帰結果の書き込み。make_changes(findings) → [(op, finding, by)]）
+#   record_regressions(deps, ctx, results)・apply_suppressions(deps, ctx, effective, today)・select_for_retest(deps, ctx, state)
+#
+# finding の欄は 5.6 の表に、エージェントの検査の記録 analysis（rationale・検証した経路の所在）と finding-verifier の
+# 検査の記録 verification を足した（spec 7.1 の「確定は実装」。報告書の根拠と不確実性の欄に使う）
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import copy
+import os
+import re
+
+from core import BBError, jsonio, knowledge, output, paths, registry, safe_io, schema, window
+from core import deps as deps_mod
+from ledger import fingerprint, severity, state_map
+from runlog import run_log
+
+LEDGER_NAME = "ledger.jsonl"
+OPS = ("create", "update", "transition", "regression", "suppress", "withdraw")
+AREAS = ("static", "config", "deps")
+AGENT_AREAS = {"static-reviewer": "static", "config-auditor": "config", "dependency-analyst": "deps"}
+VERIFIER = "finding-verifier"
+AGENTS = tuple(sorted(AGENT_AREAS)) + (VERIFIER,)
+CONFIDENCE_LEVELS = ("tentative", "firm", "confirmed")
+_CONFIDENCE_RANK = {"tentative": 0, "firm": 1, "confirmed": 2}
+CEILING_LEVELS = {"推定": "tentative", "追跡済み": "firm", "再現済み": "confirmed", "判定不能": "tentative"}
+BY = ("audit", "verifier", "retest_select", "regression", "acceptance", "acceptance_removed", "expiry", "redetect")
+VERDICTS = ("finding", "clean", "blocked", "not_applicable", "out_of_scope")
+DECISIONS = ("confirm", "withdraw", "downgrade", "needs_human")
+GATE_VALUES = ("pass", "fail", "unknown", "n_a")
+GATES = ("q1", "q2", "q3", "q4", "q5", "q6", "q7")
+EXPOSURES = severity.EXPOSURES
+DATA_CLASSES = severity.DATA_CLASSES
+
+INBOX_MAX_BYTES = 4 * 1024 * 1024
+FILE_MAX_BYTES = 2 * 1024 * 1024
+PACKET_MAX_BYTES = 16 * 1024 * 1024
+INTEL_MAX_BYTES = 256 * 1024 * 1024
+QUOTE_MAX_LINES = 20
+QUOTE_MAX_CHARS = 64 * 1024
+SNIPPET_MAX_BYTES = 2048
+TEXT_MAX_CHARS = 8000
+NOTE_MAX_CHARS = 2000
+TITLE_MAX_CHARS = 300
+MAX_ITEMS = 500
+MAX_DATAFLOW = 20
+MAX_REJECTED_IN_DATA = 50
+INTEL_RESULTS_FILE = "intel-results.json"  # intel/intel_net.py の RESULTS_FILE（B19 の結果。作業フォルダの tmp/）
+INTEL_RESULTS_SCHEMA = "bb.intel-results/1"
+VERIFY_QUEUE_FILE = "verify-queue.json"  # inventory/work.py の VERIFY_QUEUE_FILE（B16 が finding-verifier の packet を作る）
+VERIFY_QUEUE_SCHEMA = "bb.verify-queue/1"
+MASK_PREFIX = "［伏せた値"
+PII_PREFIX = "［個人情報"
+CARD_PREFIX = "［カード番号"
+# 文章の欄から除く見えない文字（双方向の制御・ゼロ幅・語の結合子・BOM。報告書の表示の偽装を防ぐ）
+_HIDDEN = frozenset(
+    [chr(code) for code in range(0x202A, 0x202F)]
+    + [chr(code) for code in range(0x2066, 0x206A)]
+    + [chr(0x200B), chr(0x200C), chr(0x200D), chr(0x200E), chr(0x200F), chr(0x2060), chr(0x061C), chr(0xFEFF)]
+)
+
+_FENCE = re.compile(r"```json[ \t]*\n(.*?)\n[ \t]*```", re.S)
+_CODE = re.compile(r"[A-Z][A-Z0-9_]{1,63}")
+_SHORT_ID = r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}"
+_PATTERNS = {}
+
+
+class LedgerError(BBError):
+    def __init__(self, message, exit_code=1):
+        BBError.__init__(self, message, exit_code=exit_code)
+
+
+# ---- 数値の欄の形 ----
+
+
+class _Number(schema.Spec):
+    def check(self, value, path, errors):
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            errors.append(path + ": 数でない")
+
+
+def _nullable_enum(values):
+    return schema.Nullable(schema.Str(enum=values))
+
+
+_ID_LIST = schema.Arr(schema.Str(min_len=1, max_len=128), max_items=64)
+_TEXT = schema.Str(max_len=TEXT_MAX_CHARS * 2)
+_PATH = schema.Str(min_len=1, max_len=1024)
+_LINE = schema.Nullable(schema.Int(minimum=1))
+
+CLASS = schema.Obj(
+    required={
+        "viewpoint_id": schema.Str(min_len=1, max_len=64),
+        "rule_id": schema.Nullable(schema.Str(min_len=1, max_len=64)),
+        "cwe": _ID_LIST,
+        "owasp": _ID_LIST,
+        "asvs": _ID_LIST,
+        "ipa": _ID_LIST,
+        "health_check": _ID_LIST,
+    }
+)
+PACKAGE = schema.Obj(
+    required={
+        "ecosystem": schema.Str(min_len=1, max_len=64),
+        "name": schema.Str(min_len=1, max_len=256),
+        "version": schema.Str(min_len=1, max_len=64),
+    }
+)
+LOCATION = schema.Obj(
+    required={
+        "kind": schema.Str(enum=("file", "config_key", "package")),
+        "path": _PATH,
+        "line_start": _LINE,
+        "line_end": _LINE,
+        "symbol": schema.Str(max_len=512),
+        "config_key": schema.Nullable(schema.Str(min_len=1, max_len=512)),
+        "package": schema.Nullable(PACKAGE),
+    }
+)
+SNIPPET = schema.Nullable(
+    schema.Obj(
+        required={
+            "evidence_id": schema.Str(pattern=schema.SHA256),
+            "sha256": schema.Str(pattern=schema.SHA256),
+            "bytes": schema.Int(minimum=0, maximum=SNIPPET_MAX_BYTES),
+        }
+    )
+)
+DETECTION = schema.Obj(
+    required={
+        "rule_id": schema.Nullable(schema.Str(min_len=1, max_len=64)),
+        "class": schema.Str(min_len=1, max_len=64),
+        "location": schema.Obj(required={"path": _PATH, "line_start": _LINE, "line_end": _LINE, "symbol": schema.Str(max_len=512)}),
+        "fingerprint": schema.Str(pattern=schema.SHA256),
+        "condition": schema.Obj(required={"kind": schema.Str(enum=("quote", "advisory"))}, extra=True),
+    }
+)
+CONFIDENCE = schema.Obj(
+    required={
+        "level": schema.Str(enum=CONFIDENCE_LEVELS),
+        "basis": schema.Str(min_len=1, max_len=64),
+        "history": schema.Arr(
+            schema.Obj(
+                required={
+                    "level": schema.Str(enum=CONFIDENCE_LEVELS),
+                    "at": schema.Time(),
+                    "run_id": schema.Str(pattern=schema.RUN_ID),
+                    "reason": schema.Str(min_len=1, max_len=64),
+                }
+            ),
+            min_items=1,
+        ),
+    }
+)
+SEVERITY = schema.Obj(
+    required={
+        "level": schema.Str(enum=severity.ALL_LEVELS),
+        "source": schema.Str(enum=severity.SOURCES),
+        "basis": schema.Obj(
+            required={
+                "ipa_risk": _nullable_enum(severity.IPA_RISKS),
+                "ipa_mode": _nullable_enum(severity.IPA_MODES),
+                "exposure": _nullable_enum(EXPOSURES),
+                "data_class": _nullable_enum(DATA_CLASSES),
+                "row_id": schema.Nullable(schema.Str(min_len=1, max_len=64)),
+                "assumed_strict": schema.Arr(schema.Str(enum=("exposure", "data_class")), max_items=2),
+                "label_source": schema.Nullable(schema.Str(min_len=1, max_len=128)),
+            }
+        ),
+        "raised_by": schema.Arr(schema.Str(enum=("kev", "epss")), max_items=2),
+    }
+)
+STATE = schema.Obj(
+    required={
+        "value": schema.Str(enum=state_map.STATES),
+        "since": schema.Time(),
+        "history": schema.Arr(
+            schema.Obj(
+                required={
+                    "value": schema.Str(enum=state_map.STATES),
+                    "at": schema.Time(),
+                    "run_id": schema.Str(pattern=schema.RUN_ID),
+                    "by": schema.Str(enum=BY),
+                }
+            ),
+            min_items=1,
+        ),
+    }
+)
+LAST_REGRESSION = schema.Nullable(
+    schema.Obj(
+        required={
+            "result": schema.Str(enum=state_map.REGRESSION_RESULTS),
+            "k": schema.Nullable(schema.Int(minimum=0)),
+            "n": schema.Nullable(schema.Int(minimum=0)),
+            "at": schema.Time(),
+            "run_id": schema.Str(pattern=schema.RUN_ID),
+            "version_check": _nullable_enum(("verified", "declared", "unverifiable")),
+            "range": _nullable_enum(("static_only", "local", "staging")),
+            "reasons": schema.Arr(schema.Str(pattern=_CODE.pattern), max_items=40),
+            "confidence": _nullable_enum(CONFIDENCE_LEVELS),
+            "static_outlook": schema.Nullable(schema.Const("likely_resolved")),
+        }
+    )
+)
+REMEDIATION = schema.Obj(required={"diff": _TEXT, "root_fix": _TEXT, "mitigation": _TEXT, "regression_test": _TEXT})
+SUPPRESSION = schema.Nullable(
+    schema.Obj(
+        required={
+            "kind": schema.Str(enum=("accepted", "false_positive")),
+            "reason": schema.Str(min_len=1, max_len=TEXT_MAX_CHARS),
+            "approver_role": schema.Str(min_len=1, max_len=TEXT_MAX_CHARS),
+            "expires": schema.Nullable(schema.Date()),
+            "fingerprint": schema.Str(pattern=schema.SHA256),
+            "source_sha256": schema.Str(pattern=schema.SHA256),
+            "confirmed_at": schema.Time(),
+        }
+    )
+)
+SOURCE = schema.Nullable(
+    schema.Obj(
+        required={
+            "advisory_id": schema.Str(pattern=_SHORT_ID),
+            "aliases": schema.Arr(schema.Str(pattern=_SHORT_ID), max_items=64),
+            "withdrawn": schema.Bool(),
+            "cvss": schema.Arr(
+                schema.Obj(
+                    required={
+                        "version": schema.Nullable(schema.Str(min_len=1, max_len=16)),
+                        "vector": schema.Str(min_len=1, max_len=512),
+                        "score": schema.Nullable(_Number()),
+                        "source": schema.Nullable(schema.Str(min_len=1, max_len=128)),
+                        "fetched_at": schema.Nullable(schema.Str(min_len=1, max_len=64)),
+                        "note": schema.Const(severity.CVSS_NOTE),
+                    }
+                ),
+                max_items=8,
+            ),
+            "kev": schema.Nullable(
+                schema.Obj(
+                    required={
+                        "listed": schema.Nullable(schema.Bool()),
+                        "date_added": schema.Nullable(schema.Str(max_len=32)),
+                        "due_date": schema.Nullable(schema.Str(max_len=32)),
+                        "catalog_version": schema.Nullable(schema.Str(max_len=32)),
+                    }
+                )
+            ),
+            "epss": schema.Nullable(
+                schema.Obj(required={"score": _Number(), "percentile": schema.Nullable(_Number()), "date": schema.Nullable(schema.Str(max_len=32))})
+            ),
+            "fetched_at": schema.Nullable(schema.Str(min_len=1, max_len=64)),
+            "data_source": schema.Str(min_len=1, max_len=32),
+        }
+    )
+)
+_LOCATED = schema.Obj(required={"path": _PATH, "line_start": schema.Int(minimum=1), "line_end": schema.Int(minimum=1)})
+ANALYSIS = schema.Nullable(
+    schema.Obj(
+        required={
+            "agent": schema.Str(enum=AGENTS),
+            "packet_id": schema.Str(pattern=schema.PACKET),
+            "candidate_id": schema.Nullable(schema.Str(pattern=_SHORT_ID)),
+            "rationale": _TEXT,
+            "dataflow": schema.Arr(
+                schema.Obj(required={"path": _PATH, "line_start": schema.Int(minimum=1), "line_end": schema.Int(minimum=1), "note": _TEXT}),
+                max_items=MAX_DATAFLOW,
+            ),
+            "dataflow_unverified": schema.Int(minimum=0),
+            "quote_occurrences": schema.Int(minimum=1),
+        }
+    )
+)
+VERIFICATION = schema.Nullable(
+    schema.Obj(
+        required={
+            "decision": schema.Str(enum=DECISIONS),
+            "requested": schema.Str(enum=DECISIONS),
+            "gates": schema.Obj(required=dict((gate, schema.Str(enum=GATE_VALUES)) for gate in GATES)),
+            "confidence": schema.Str(enum=("tentative", "firm")),
+            "note": _TEXT,
+            "evidence": schema.Arr(_LOCATED, max_items=MAX_DATAFLOW),
+            "evidence_unverified": schema.Int(minimum=0),
+            "at": schema.Time(),
+            "run_id": schema.Str(pattern=schema.RUN_ID),
+            "packet_id": schema.Str(pattern=schema.PACKET),
+        }
+    )
+)
+FINDING = schema.Obj(
+    required={
+        "finding_id": schema.Str(pattern=schema.FINDING_ID),
+        "fingerprint": schema.Str(pattern=schema.SHA256),
+        "target_key": schema.Str(pattern=schema.TARGET_KEY),
+        "asset_class": _nullable_enum(("self", "company", "customer")),
+        "customer_key": schema.Nullable(schema.Str(pattern=schema.SHA256)),
+        "area": schema.Str(enum=AREAS),
+        "class": CLASS,
+        "title": schema.Str(min_len=1, max_len=TITLE_MAX_CHARS),
+        "location": LOCATION,
+        "snippet": SNIPPET,
+        "detection": DETECTION,
+        "confidence": CONFIDENCE,
+        "severity": SEVERITY,
+        "state": STATE,
+        "last_regression": LAST_REGRESSION,
+        "remediation": REMEDIATION,
+        "suppression": SUPPRESSION,
+        "source": SOURCE,
+        "introduced_by": schema.Nullable(schema.Str(pattern=schema.FINDING_ID)),
+        "analysis": ANALYSIS,
+        "verification": VERIFICATION,
+        "created_at": schema.Time(),
+        "updated_at": schema.Time(),
+        "first_run_id": schema.Str(pattern=schema.RUN_ID),
+        "last_run_id": schema.Str(pattern=schema.RUN_ID),
+    }
+)
+ROW = schema.Obj(
+    required={
+        "seq": schema.Int(minimum=1),
+        "prev": schema.Str(pattern=schema.SHA256),
+        "ts": schema.Time(),
+        "run_id": schema.Str(pattern=schema.RUN_ID),
+        "op": schema.Str(enum=OPS),
+        "finding": schema.Obj(extra=True),
+    }
+)
+
+
+def finding_errors(finding, smap=None):
+    """finding の形と、状態 × 最新の回帰結果の組の誤り（空なら合格）"""
+    errors = schema.validate(finding, FINDING, "$.finding")
+    if errors:
+        return errors
+    code = (smap or state_map.load()).check(finding)
+    if code is not None:
+        return ["$.finding.state: " + code]
+    if finding["state"]["history"][-1]["value"] != finding["state"]["value"]:
+        return ["$.finding.state.history: 最後の遷移と状態が合わない"]
+    return []
+
+
+def row_checker(ctx, smap=None):
+    """台帳の行の検査（連鎖の検証と追記の両方に使う。1 回の読み取りごとに作り直す。前の行からの遷移も確かめる）"""
+    smap = smap or state_map.load()
+    seen = {}
+
+    def check(row, index):
+        codes = []
+        if schema.validate(row, ROW):
+            return ["bad_shape"]
+        finding = row["finding"]
+        if finding_errors(finding, smap):
+            return ["bad_shape"]
+        if finding["target_key"] != ctx.target_key or not finding["finding_id"].startswith("BB-" + ctx.target_key[:8] + "-"):
+            codes.append("bad_shape")
+        previous = seen.get(finding["finding_id"])
+        if row["op"] == "create":
+            if previous is not None or finding["state"]["value"] != "open":
+                codes.append("bad_transition")
+        elif previous is None:
+            codes.append("bad_transition")
+        else:
+            if previous["fingerprint"] != finding["fingerprint"] or previous["created_at"] != finding["created_at"]:
+                codes.append("bad_transition")
+            if not smap.check_transition(previous["state"]["value"], finding["state"]["value"]):
+                codes.append("bad_transition")
+        seen[finding["finding_id"]] = finding
+        return codes
+
+    return check
+
+
+# ---- 読み取り ----
+
+
+def load(deps, ctx, smap=None):
+    """台帳を読む。status が uncheckable のときは、その台帳に頼る表示を「検査不能」にする（INV-50）"""
+    check = run_log.read_chain(deps, ctx, LEDGER_NAME, row_checker(ctx, smap))
+    findings = {}
+    order = []
+    for row in check["rows"]:
+        finding = row.get("finding")
+        if not isinstance(finding, dict) or not isinstance(finding.get("finding_id"), str):
+            continue
+        if finding["finding_id"] not in findings:
+            order.append(finding["finding_id"])
+        findings[finding["finding_id"]] = finding
+    view = dict(check)
+    view["findings"] = findings
+    view["order"] = order
+    view["by_fingerprint"] = dict((finding.get("fingerprint"), fid) for fid, finding in findings.items())
+    return view
+
+
+def current_findings(deps, run_id):
+    """(対象の文脈, 台帳の読み取りの結果)。連鎖が一致しなければ ChainBroken（終了コード 12）"""
+    ctx = run_log.target_context(deps, run_id)
+    view = load(deps, ctx)
+    if view["status"] != run_log.STATUS_OK:
+        raise run_log.ChainBroken(LEDGER_NAME, view, "指摘台帳")
+    return ctx, view
+
+
+# ---- マスク（secret-patterns.json・pii-patterns.json の既知の形式だけ。SC-12）----
+
+
+def _flags(names):
+    value = 0
+    for name in names or []:
+        value |= getattr(re, name)
+    return value
+
+
+def _patterns():
+    if "loaded" in _PATTERNS:
+        return _PATTERNS["loaded"]
+    folder = os.path.join(paths.references_root(), "evidence")
+    try:
+        secret = safe_io.read_json(os.path.join(folder, "secret-patterns.json"), max_bytes=1024 * 1024)
+        pii = safe_io.read_json(os.path.join(folder, "pii-patterns.json"), max_bytes=1024 * 1024)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        raise LedgerError("秘匿の形式の一覧を読めません（マスクできないので取り込みません）")
+    try:
+        labels = dict((kind["id"], kind["label"]) for kind in secret["kinds"])
+        pii_kinds = dict((kind["id"], kind) for kind in pii["kinds"])
+        compiled = []
+        for item in secret["patterns"]:
+            compiled.append(("secret", item["kind"], re.compile(item["regex"], _flags(item["flags"])), list(item["value_groups"]), None))
+        for item in pii["patterns"]:
+            compiled.append(("pii", item["kind"], re.compile(item["regex"], _flags(item["flags"])), list(item["value_groups"]), item.get("validate")))
+        loaded = {
+            "patterns": compiled,
+            "labels": labels,
+            "pii_kinds": pii_kinds,
+            "always_full": set(secret["always_full"]),
+            "boundary": int(secret["mask"]["boundary_chars"]),
+            "head": int(secret["mask"]["head_chars"]),
+            "tail": int(secret["mask"]["tail_chars"]),
+        }
+    except (KeyError, TypeError, ValueError, re.error, AttributeError):
+        raise LedgerError("秘匿の形式の一覧の形が違います（マスクできないので取り込みません）")
+    _PATTERNS["loaded"] = loaded
+    return loaded
+
+
+def _luhn(digits):
+    total = 0
+    for position, ch in enumerate(reversed(digits)):
+        value = ord(ch) - 48
+        if position % 2 == 1:
+            value *= 2
+            if value > 9:
+                value -= 9
+        total += value
+    return total % 10 == 0
+
+
+def _value_span(match, groups):
+    for name in groups:
+        try:
+            start, end = match.span(name)
+        except IndexError:
+            continue
+        if start >= 0 and end > start:
+            return start, end
+    if groups:
+        return None
+    return match.span()
+
+
+def _replacement(value, family, kind, table):
+    if family == "pii":
+        spec = table["pii_kinds"].get(kind, {})
+        label = spec.get("label", kind)
+        if spec.get("mask") == "last4":
+            digits = "".join(ch for ch in value if ch.isdigit())
+            return "%s: 末尾 %s］" % (CARD_PREFIX, digits[-4:])
+        return "%s: %s］" % (PII_PREFIX, label)
+    label = table["labels"].get(kind, kind)
+    if kind in table["always_full"]:
+        return "%s: %s］" % (MASK_PREFIX, label)
+    if len(value) < table["boundary"]:
+        return "%s: %s・%d 文字］" % (MASK_PREFIX, label, len(value))
+    return "%s%s: %s・%d 文字］%s" % (value[: table["head"]], MASK_PREFIX, label, len(value), value[-table["tail"] :])
+
+
+def mask_text(text):
+    """既知の形式の秘密と個人情報を伏せる。(マスク後の文, [{family, kind, length}])。
+    当たりが重なるときは先の形式の種別でまとめる。伏せた後の文（［伏せた値…］）は伏せ直さない"""
+    if not isinstance(text, str) or not text:
+        return text if isinstance(text, str) else "", []
+    table = _patterns()
+    spans = []
+    for family, kind, regex, groups, validate in table["patterns"]:
+        for match in regex.finditer(text):
+            span = _value_span(match, groups)
+            if span is None:
+                continue
+            start, end = span
+            value = text[start:end]
+            if MASK_PREFIX in value or PII_PREFIX in value or CARD_PREFIX in value:
+                continue
+            if validate == "luhn" and not _luhn("".join(ch for ch in value if ch.isdigit())):
+                continue
+            merged = False
+            for slot in spans:
+                if start < slot[1] and end > slot[0]:
+                    slot[0] = min(slot[0], start)
+                    slot[1] = max(slot[1], end)
+                    merged = True
+                    break
+            if not merged:
+                spans.append([start, end, family, kind])
+    if not spans:
+        return text, []
+    spans.sort(key=lambda slot: slot[0])
+    merged_spans = []
+    for slot in spans:
+        if merged_spans and slot[0] < merged_spans[-1][1]:
+            merged_spans[-1][1] = max(merged_spans[-1][1], slot[1])
+            continue
+        merged_spans.append(slot)
+    out = []
+    position = 0
+    found = []
+    for start, end, family, kind in merged_spans:
+        value = text[start:end]
+        out.append(text[position:start])
+        out.append(_replacement(value, family, kind, table))
+        found.append({"family": family, "kind": kind, "length": len(value)})
+        position = end
+    out.append(text[position:])
+    return "".join(out), found
+
+
+def _clean_text(value, limit):
+    """エージェントの文章の欄: 制御文字（改行とタブを除く）を除き、長さを切り、マスクする"""
+    if not isinstance(value, str):
+        return ""
+    text = "".join(ch for ch in value if ch in "\n\t" or (ord(ch) >= 0x20 and ord(ch) != 0x7F and ch not in _HIDDEN))
+    text = text[:limit]
+    return mask_text(text)[0]
+
+
+def truncate_utf8(text, limit):
+    """UTF-8 で limit バイト以内に切る（多バイト文字の途中で切らない）"""
+    data = text.encode("utf-8")
+    if len(data) <= limit:
+        return text
+    return data[:limit].decode("utf-8", errors="ignore")
+
+
+# ---- 対象のファイルの読み取りと引用の照合（AC-21）----
+
+
+def decode_bytes(data):
+    """(本文, None) か (None, 理由)。UTF-8（BOM の有無）・UTF-16（BOM の有無）・Shift-JIS（CP932）を扱い、
+    バイナリ（NUL を含む）と読めない文字コードは理由を返す"""
+    data = bytes(data)
+    candidates = []
+    if data.startswith(b"\xef\xbb\xbf"):
+        candidates.append("utf-8-sig")
+    elif data.startswith(b"\xff\xfe") or data.startswith(b"\xfe\xff"):
+        candidates.append("utf-16")
+    elif b"\x00" in data:
+        half = len(data) // 2
+        if len(data) >= 2 and len(data) % 2 == 0 and half:
+            even = data[0::2].count(0)
+            odd = data[1::2].count(0)
+            if odd >= half * 0.3 and even == 0:
+                candidates.append("utf-16-le")
+            elif even >= half * 0.3 and odd == 0:
+                candidates.append("utf-16-be")
+        if not candidates:
+            return None, "binary"
+    else:
+        candidates.extend(["utf-8", "cp932"])
+    for encoding in candidates:
+        try:
+            text = data.decode(encoding)
+        except (UnicodeDecodeError, LookupError):
+            continue
+        if "\x00" in text:
+            return None, "binary"
+        return text, None
+    return None, "undecodable"
+
+
+def _do_not_read_rules():
+    if "dnr" in _PATTERNS:
+        return _PATTERNS["dnr"]
+    try:
+        doc = safe_io.read_json(os.path.join(paths.references_root(), "evidence", "do-not-read.json"), max_bytes=1024 * 1024)
+        rules = []
+        for category in doc["categories"]:
+            rules.append(
+                (
+                    [suffix.lower() for suffix in category.get("suffixes", [])],
+                    [re.compile(pattern, re.I) for pattern in category.get("names", [])],
+                )
+            )
+    except (jsonio.JsonError, safe_io.SafeIOError, KeyError, TypeError, re.error):
+        raise LedgerError("読まない対象の一覧を読めません")
+    _PATTERNS["dnr"] = rules
+    return rules
+
+
+def is_do_not_read(name):
+    lowered = name.lower()
+    for suffixes, names in _do_not_read_rules():
+        if any(lowered.endswith(suffix) for suffix in suffixes):
+            return True
+        if any(pattern.fullmatch(name) for pattern in names):
+            return True
+    return False
+
+
+_READ_REASONS = {"missing": "missing", "link": "link", "too_large": "too_large", "not_file": "not_file", "outside": "outside"}
+
+
+def read_target_text(ctx, rel, cache=None):
+    """対象の中のファイルを読み（リンクを追わない・2 MiB まで・読まない対象を開かない）、(正規化した本文, None) か (None, 理由)"""
+    try:
+        rel = fingerprint.normalize_path(rel)
+    except ValueError:
+        return None, "path_invalid"
+    if cache is not None and rel in cache:
+        return cache[rel]
+    parts = rel.split("/")
+    if ".git" in parts:
+        result = (None, "path_excluded")
+    elif is_do_not_read(parts[-1]):
+        result = (None, "do_not_read")
+    else:
+        path = os.path.join(ctx.target_realpath, *parts)
+        try:
+            data = safe_io.read_bytes(path, base=ctx.target_realpath, max_bytes=FILE_MAX_BYTES)
+        except safe_io.SafeIOError as exc:
+            result = (None, _READ_REASONS.get(exc.kind, "unreadable"))
+        else:
+            text, why = decode_bytes(data)
+            result = (fingerprint.normalize_text(text), None) if text is not None else (None, why)
+    if cache is not None:
+        cache[rel] = result
+    return result
+
+
+def _quote_lines(quote):
+    lines = [line.rstrip(" \t\f\v") for line in fingerprint.normalize_text(quote).split("\n")]
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines
+
+
+def _nearest(spans, near_line):
+    if near_line is None:
+        return spans[0]
+    return min(spans, key=lambda span: (0 if span[0] <= near_line <= span[1] else min(abs(span[0] - near_line), abs(span[1] - near_line)), span[0]))
+
+
+def locate_quote(text, quote, near_line=None):
+    """正規化した本文 text の中の引用 quote の行の範囲。{line_start, line_end, occurrences} か {error}。
+    改行の違い・行末の空白・前後の空行・インデントの違い・Unicode の合成の違い（NFC）を同じとみなす。
+    同じ引用が複数あるときは near_line（候補の行）に近いもの、無ければ最初のもの"""
+    if not isinstance(quote, str) or len(quote) > QUOTE_MAX_CHARS:
+        return {"error": "quote_too_long"}
+    lines = _quote_lines(quote)
+    if not lines:
+        return {"error": "quote_empty"}
+    if len(lines) > QUOTE_MAX_LINES:
+        return {"error": "quote_too_long"}
+    file_lines = [line.rstrip(" \t\f\v") for line in text.split("\n")]
+    hay = "\n".join(file_lines)
+    needle = "\n".join(lines)
+    index = fingerprint.LineIndex(hay)
+    spans = []
+    start = 0
+    while len(spans) < 1000:
+        position = hay.find(needle, start)
+        if position < 0:
+            break
+        spans.append((index.line_of(position), index.line_of(position + len(needle) - 1)))
+        start = position + 1
+    if not spans:
+        stripped = [line.strip() for line in lines]
+        count = len(stripped)
+        for begin in range(0, len(file_lines) - count + 1):
+            window = [line.strip() for line in file_lines[begin : begin + count]]
+            if count == 1:
+                ok = stripped[0] in window[0]
+            else:
+                ok = (
+                    window[0].endswith(stripped[0])
+                    and window[-1].startswith(stripped[-1])
+                    and window[1:-1] == stripped[1:-1]
+                )
+            if ok:
+                spans.append((begin + 1, begin + count))
+                if len(spans) >= 1000:
+                    break
+    if not spans:
+        return {"error": "unverified_quote"}
+    spans = sorted(set(spans))
+    chosen = _nearest(spans, near_line)
+    return {"line_start": chosen[0], "line_end": chosen[1], "occurrences": len(spans)}
+
+
+def verify_quote(ctx, rel, quote, cache=None, near_line=None):
+    """(相対パス, 本文, 位置) か (None, None, 理由)"""
+    text, why = read_target_text(ctx, rel, cache)
+    if text is None:
+        return None, None, why
+    located = locate_quote(text, quote, near_line)
+    if "error" in located:
+        return None, None, located["error"]
+    return fingerprint.normalize_path(rel), text, located
+
+
+# ---- エージェントの出力（5.13）----
+
+_ITEM = schema.Obj(
+    required={
+        "candidate_id": schema.Nullable(schema.Str(pattern=_SHORT_ID)),
+        "verdict": schema.Str(enum=VERDICTS),
+        "viewpoint_id": schema.Str(min_len=1, max_len=64),
+    },
+    optional={
+        "rule_id": schema.Nullable(schema.Str(min_len=1, max_len=64)),
+        "path": schema.Nullable(schema.Str(min_len=1, max_len=1024)),
+        "quote": schema.Nullable(schema.Str(max_len=QUOTE_MAX_CHARS)),
+        "rationale": schema.Nullable(schema.Str(max_len=TEXT_MAX_CHARS * 4)),
+        "dataflow": schema.Arr(
+            schema.Obj(
+                required={"path": schema.Str(min_len=1, max_len=1024), "quote": schema.Str(max_len=QUOTE_MAX_CHARS)},
+                optional={"note": schema.Nullable(schema.Str(max_len=NOTE_MAX_CHARS * 4))},
+            ),
+            max_items=MAX_DATAFLOW,
+        ),
+        "exposure": schema.Str(enum=EXPOSURES),
+        "data_class": schema.Str(enum=DATA_CLASSES),
+        "ipa_risk": _nullable_enum(severity.IPA_RISKS),
+        "ipa_mode": _nullable_enum(severity.IPA_MODES),
+        "remediation": schema.Obj(
+            optional=dict((name, schema.Nullable(schema.Str(max_len=TEXT_MAX_CHARS * 4))) for name in ("diff", "root_fix", "mitigation", "regression_test"))
+        ),
+        "advisory_ids": schema.Arr(schema.Str(pattern=_SHORT_ID), max_items=16),
+    },
+)
+AGENT_OUTPUT = schema.Obj(
+    required={
+        "schema": schema.Const("bb.agent-output/1"),
+        "packet_id": schema.Str(pattern=schema.PACKET),
+        "agent": schema.Str(enum=tuple(sorted(AGENT_AREAS))),
+        "items": schema.Arr(_ITEM, max_items=MAX_ITEMS),
+        "coverage": schema.Arr(
+            schema.Obj(
+                required={
+                    "viewpoint_id": schema.Str(min_len=1, max_len=64),
+                    "paths": schema.Arr(schema.Str(min_len=1, max_len=1024), max_items=10000),
+                    "result": schema.Str(enum=VERDICTS),
+                }
+            ),
+            max_items=MAX_ITEMS,
+        ),
+    }
+)
+VERIFIER_OUTPUT = schema.Obj(
+    required={
+        "schema": schema.Const("bb.verifier-output/1"),
+        "packet_id": schema.Str(pattern=schema.PACKET),
+        "agent": schema.Const(VERIFIER),
+        "verdicts": schema.Arr(
+            schema.Obj(
+                required={
+                    "target_ref": schema.Str(pattern=_SHORT_ID),
+                    "gates": schema.Obj(required=dict((gate, schema.Str(enum=GATE_VALUES)) for gate in GATES)),
+                    "decision": schema.Str(enum=DECISIONS),
+                    "confidence": schema.Str(enum=("tentative", "firm")),
+                    "evidence": schema.Arr(
+                        schema.Obj(required={"path": schema.Str(min_len=1, max_len=1024), "quote": schema.Str(max_len=QUOTE_MAX_CHARS)}),
+                        max_items=MAX_DATAFLOW,
+                    ),
+                    "note": schema.Str(max_len=NOTE_MAX_CHARS * 4),
+                }
+            ),
+            max_items=MAX_ITEMS,
+        ),
+    }
+)
+
+
+def last_json_block(text):
+    """応答の最後の ```json ブロックの中身（無ければ None）"""
+    blocks = list(_FENCE.finditer(text.replace("\r\n", "\n").replace("\r", "\n")))
+    if not blocks:
+        return None
+    return blocks[-1].group(1)
+
+
+def parse_output(text):
+    """(出力, None) か (None, 不正の理由)"""
+    block = last_json_block(text)
+    if block is None:
+        return None, "no_json_block"
+    try:
+        doc = jsonio.loads(block)
+    except jsonio.JsonError:
+        return None, "not_json"
+    if not isinstance(doc, dict):
+        return None, "schema"
+    spec = VERIFIER_OUTPUT if doc.get("schema") == "bb.verifier-output/1" else AGENT_OUTPUT
+    errors = schema.validate(doc, spec)
+    if errors:
+        return None, "schema"
+    return doc, None
+
+
+# ---- packet（inventory/work.py が作る。読む欄だけを取り出す）----
+
+
+def candidate_viewpoints(cand):
+    """候補の観点の ID の並び（inventory/work.py の候補は viewpoint_ids の配列。単数の viewpoint_id も読む）"""
+    out = []
+    if isinstance(cand, dict):
+        for value in list(cand.get("viewpoint_ids") or []) + [cand.get("viewpoint_id")]:
+            if isinstance(value, str) and value not in out:
+                out.append(value)
+    return out
+
+
+class Packet(object):
+    """packet（inventory/work.py の bb.packet/1）から ledger が使う一覧。出力に書いてよい ID は
+    viewpoint_ids・rule_ids・advisory_ids・candidate_ids・target_refs（5.13。一覧の外は blocked）"""
+
+    def __init__(self, doc):
+        self.doc = doc
+        self.packet_id = doc.get("packet_id")
+        self.agent = doc.get("agent")
+        self.area = doc.get("area")
+        self.attempt = doc.get("attempt") if isinstance(doc.get("attempt"), int) and not isinstance(doc.get("attempt"), bool) else 1
+        self.candidates = {}
+        for cand in doc.get("candidates") or []:
+            if isinstance(cand, dict) and isinstance(cand.get("candidate_id"), str):
+                self.candidates[cand["candidate_id"]] = cand
+        for cand_id in doc.get("candidate_ids") or []:
+            if isinstance(cand_id, str):
+                self.candidates.setdefault(cand_id, {"candidate_id": cand_id})
+        self.viewpoint_ids = self._ids("viewpoint_ids", "viewpoints", "viewpoint_id")
+        self.rule_ids = self._ids("rule_ids", "rules", "rule_id")
+        self.advisory_ids = self._ids("advisory_ids", "advisories", "advisory_id")
+        for cand in self.candidates.values():
+            self.viewpoint_ids.update(candidate_viewpoints(cand))
+            for name, target in (("rule_id", self.rule_ids), ("advisory_id", self.advisory_ids)):
+                if isinstance(cand.get(name), str):
+                    target.add(cand[name])
+            for advisory in cand.get("advisory_ids") or []:
+                if isinstance(advisory, str):
+                    self.advisory_ids.add(advisory)
+        self.targets = {}
+        for target in doc.get("targets") or []:
+            if isinstance(target, dict) and isinstance(target.get("target_ref"), str):
+                self.targets[target["target_ref"]] = target
+            elif isinstance(target, str):
+                self.targets[target] = {"target_ref": target}
+        for ref in doc.get("target_refs") or []:
+            if isinstance(ref, str):
+                self.targets.setdefault(ref, {"target_ref": ref})
+        self.packages = [pkg for pkg in doc.get("packages") or [] if isinstance(pkg, dict)]
+
+    def _ids(self, list_name, objects_name, key):
+        out = set()
+        for value in self.doc.get(list_name) or []:
+            if isinstance(value, str):
+                out.add(value)
+        for value in self.doc.get(objects_name) or []:
+            if isinstance(value, str):
+                out.add(value)
+            elif isinstance(value, dict):
+                for name in (key, "id"):
+                    if isinstance(value.get(name), str):
+                        out.add(value[name])
+        return out
+
+
+def packet_path(deps, run_id, packet_id):
+    return os.path.join(paths.packets_dir(deps, run_id), packet_id + ".json")
+
+
+def load_packet(deps, run_id, packet_id):
+    """packet を読む（無い・読めないときは None）"""
+    try:
+        doc = safe_io.read_json(packet_path(deps, run_id, packet_id), base=paths.work_dir(deps, run_id), max_bytes=PACKET_MAX_BYTES, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return None
+    if not isinstance(doc, dict):
+        return None
+    packet = Packet(doc)
+    if packet.packet_id is not None and packet.packet_id != packet_id:
+        return None
+    return packet
+
+
+def _same_path(candidate_path, rel):
+    if candidate_path is None:
+        return True
+    try:
+        return fingerprint.normalize_path(candidate_path) == rel
+    except ValueError:
+        return False
+
+
+def _candidate_lines(cand):
+    if not isinstance(cand, dict):
+        return None
+    start = cand.get("line_start", cand.get("line"))
+    end = cand.get("line_end", start)
+    if isinstance(start, int) and isinstance(end, int) and not isinstance(start, bool) and not isinstance(end, bool) and 1 <= start <= end:
+        return start, end
+    return None
+
+
+# ---- 知識資産 ----
+
+
+def viewpoint_table():
+    if "viewpoints" not in _PATTERNS:
+        _PATTERNS["viewpoints"] = dict((item.get("id"), item) for item in knowledge.items("viewpoints"))
+    return _PATTERNS["viewpoints"]
+
+
+def secret_seed_ids():
+    """秘密の形の seed（file_items の kind が secret）の ID。一致した値を断片に残さない"""
+    if "secret_seeds" not in _PATTERNS:
+        data = knowledge.load("viewpoints-seeds")
+        ids = set()
+        for item in (data.get("seeds") or {}).get("file_items") or []:
+            if isinstance(item, dict) and item.get("kind") == "secret" and isinstance(item.get("id"), str):
+                ids.add(item["id"])
+        _PATTERNS["secret_seeds"] = ids
+    return _PATTERNS["secret_seeds"]
+
+
+def _ceiling(viewpoint, mode="audit"):
+    value = (viewpoint.get("confidence_ceiling") or {}).get(mode)
+    return CEILING_LEVELS.get(value, "tentative")
+
+
+def _cap(level, ceiling):
+    return level if _CONFIDENCE_RANK[level] <= _CONFIDENCE_RANK[ceiling] else ceiling
+
+
+def _class_of(viewpoint, rule_id, extra_cwe=()):
+    basis = viewpoint.get("basis") or {}
+
+    def ids(name):
+        return [value for value in (basis.get(name) or []) if isinstance(value, str)][:64]
+
+    cwe = ids("cwe")
+    for value in extra_cwe:
+        if isinstance(value, str) and value not in cwe and len(cwe) < 64:
+            cwe.append(value)
+    return {
+        "viewpoint_id": viewpoint["id"],
+        "rule_id": rule_id,
+        "cwe": cwe,
+        "owasp": ids("owasp"),
+        "asvs": ids("asvs"),
+        "ipa": ids("ipa"),
+        "health_check": [value for value in (viewpoint.get("health_check") or []) if isinstance(value, str)][:64],
+    }
+
+
+# ---- 断片（evidence/{finding_id}/{sha256}.txt）----
+
+
+def evidence_path(ctx, finding_id, digest):
+    return ctx.path_of("evidence/%s/%s.txt" % (finding_id, digest))
+
+
+def write_snippet(deps, ctx, finding_id, text, line_start, line_end):
+    """本文の行の範囲をマスクして 2 KiB までに切り、断片のファイルに書く。5.6 の snippet を返す"""
+    lines = text.split("\n")[line_start - 1 : line_end]
+    masked = truncate_utf8(mask_text("\n".join(lines))[0], SNIPPET_MAX_BYTES)
+    data = masked.encode("utf-8")
+    digest = jsonio.sha256_hex(data)
+    path = evidence_path(ctx, finding_id, digest)
+    roots = ctx.roots(deps)
+    safe_io.ensure_dir(os.path.dirname(path), roots)
+    if not safe_io.is_file_nofollow(path):
+        safe_io.write_bytes(path, data, roots)
+    return {"evidence_id": digest, "sha256": digest, "bytes": len(data)}
+
+
+# ---- 書き込み ----
+
+
+def _now(deps):
+    return jsonio.iso_utc(deps.now())
+
+
+def _transition(finding, value, by, now, run_id):
+    if finding["state"]["value"] != value:
+        finding["state"] = {
+            "value": value,
+            "since": now,
+            "history": finding["state"]["history"] + [{"value": value, "at": now, "run_id": run_id, "by": by}],
+        }
+        return True
+    return False
+
+
+def _set_confidence(finding, level, reason, now, run_id):
+    if finding["confidence"]["level"] == level:
+        return False
+    finding["confidence"] = {
+        "level": level,
+        "basis": reason,
+        "history": finding["confidence"]["history"] + [{"level": level, "at": now, "run_id": run_id, "reason": reason}],
+    }
+    return True
+
+
+def commit(deps, ctx, make_changes):
+    """台帳に行を足す。make_changes(findings) は [(op, finding)] を返す（findings は排他の中で読み直した今の状態）。
+    行は形・状態の写像・遷移を確かめてから書く（不整合は LedgerError で何も書かない）。書いた行を返す"""
+    smap = state_map.load()
+    checker = row_checker(ctx, smap)
+
+    def make_rows(check):
+        current = {}
+        for row in check["rows"]:
+            current[row["finding"]["finding_id"]] = row["finding"]
+        bodies = []
+        for op, finding in make_changes(current):
+            if op not in OPS:
+                raise LedgerError("台帳の操作が違います: " + str(op))
+            errors = finding_errors(finding, smap)
+            if errors:
+                raise LedgerError("台帳に書く指摘の形が違います: " + errors[0])
+            previous = current.get(finding["finding_id"])
+            before = None if previous is None else previous["state"]["value"]
+            if op == "create" and previous is not None:
+                raise LedgerError("同じ finding_id の指摘があります: " + finding["finding_id"])
+            if not smap.check_transition(before, finding["state"]["value"]):
+                raise LedgerError("台帳が受け付けない遷移です: %s → %s" % (before, finding["state"]["value"]))
+            bodies.append({"ts": _now(deps), "run_id": ctx.run_id, "op": op, "finding": finding})
+            current[finding["finding_id"]] = finding
+        return bodies
+
+    return run_log.append_rows(deps, ctx, LEDGER_NAME, make_rows, checker, what="指摘台帳")
+
+
+# ---- 取り込み（B20）----
+
+
+class _Ingest(object):
+    def __init__(self, deps, ctx, run_id, packet_id, agent):
+        self.deps = deps
+        self.ctx = ctx
+        self.run_id = run_id
+        self.packet_id = packet_id
+        self.agent = agent
+        self.now = _now(deps)
+        self.cache = {}
+        self.coverage = []
+        self.rejected = []
+        self.drafts = []
+        self.verifications = []
+
+    def reject(self, index, reason, viewpoint_id=None):
+        self.rejected.append({"index": index, "reason": reason})
+        if viewpoint_id:
+            self.coverage.append({"viewpoint_id": viewpoint_id, "result": "blocked", "reason": reason})
+
+    def cover(self, viewpoint_id, result, reason=None):
+        self.coverage.append({"viewpoint_id": viewpoint_id, "result": result, "reason": reason})
+
+
+def _dataflow(ingest, steps):
+    verified = []
+    unverified = 0
+    for step in steps or []:
+        rel, _text, located = verify_quote(ingest.ctx, step.get("path"), step.get("quote"), ingest.cache)
+        if rel is None:
+            unverified += 1
+            continue
+        verified.append(
+            {"path": rel, "line_start": located["line_start"], "line_end": located["line_end"], "note": _clean_text(step.get("note") or "", NOTE_MAX_CHARS)}
+        )
+    return verified, unverified
+
+
+def _remediation(item):
+    raw = item.get("remediation") or {}
+    return dict((name, _clean_text(raw.get(name) or "", TEXT_MAX_CHARS)) for name in ("diff", "root_fix", "mitigation", "regression_test"))
+
+
+def _severity_inputs(item):
+    return dict((name, item[name]) for name in ("ipa_risk", "ipa_mode", "exposure", "data_class") if name in item)
+
+
+def _title(viewpoint, rel, symbol, extra=None):
+    place = rel + ((" の " + symbol) if symbol else "")
+    text = "%s（%s）" % (viewpoint.get("title") or viewpoint["id"], place)
+    if extra:
+        text = "%s: %s" % (text, extra)
+    return text[:TITLE_MAX_CHARS]
+
+
+def _base_finding(ingest, area, viewpoint, rule_id, location, detection, confidence, sev, item, analysis, extra_cwe=(), source=None, title_extra=None):
+    now = ingest.now
+    return {
+        "finding_id": None,
+        "fingerprint": detection["fingerprint"],
+        "target_key": ingest.ctx.target_key,
+        "asset_class": ingest.ctx.asset_class,
+        "customer_key": ingest.ctx.customer_key,
+        "area": area,
+        "class": _class_of(viewpoint, rule_id, extra_cwe),
+        "title": _title(viewpoint, location["path"], location["symbol"], title_extra),
+        "location": location,
+        "snippet": None,
+        "detection": detection,
+        "confidence": {
+            "level": confidence[0],
+            "basis": confidence[1],
+            "history": [{"level": confidence[0], "at": now, "run_id": ingest.run_id, "reason": confidence[1]}],
+        },
+        "severity": sev,
+        "state": {"value": "open", "since": now, "history": [{"value": "open", "at": now, "run_id": ingest.run_id, "by": "audit"}]},
+        "last_regression": None,
+        "remediation": _remediation(item),
+        "suppression": None,
+        "source": source,
+        "introduced_by": None,
+        "analysis": analysis,
+        "verification": None,
+        "created_at": now,
+        "updated_at": now,
+        "first_run_id": ingest.run_id,
+        "last_run_id": ingest.run_id,
+    }
+
+
+def _quote_finding(ingest, index, item, packet, area, viewpoint):
+    rule_id = item.get("rule_id")
+    candidate = packet.candidates.get(item.get("candidate_id")) if item.get("candidate_id") else None
+    near = _candidate_lines(candidate)
+    rel, text, located = verify_quote(ingest.ctx, item.get("path"), item.get("quote"), ingest.cache, near[0] if near else None)
+    if rel is None:
+        return None, located
+    language = fingerprint.language_of(rel)
+    region = (located["line_start"], located["line_end"])
+    if near is not None and near[1] <= fingerprint.LineIndex(text).count and near[0] <= located["line_end"] and near[1] >= located["line_start"]:
+        if _same_path(candidate.get("path"), rel):
+            # seed の候補の行を指紋の範囲にする（エージェントの引用の行数の揺れで指紋が変わらないように）
+            region = near
+    symbol = fingerprint.enclosing_symbol(text, region[0], language) if language else ""
+    rule_key = rule_id or viewpoint["id"]
+    fp = fingerprint.for_region(rule_key, rel, text, region[0], region[1], symbol, language)
+    flow, unverified = _dataflow(ingest, item.get("dataflow"))
+    if item.get("candidate_id") is None:
+        level, basis = "tentative", "outside_seed"
+    elif flow and not unverified:
+        level, basis = "firm", "dataflow_traced"
+    else:
+        level, basis = "tentative", "seed_match"
+    level = _cap(level, _ceiling(viewpoint))
+    location = {
+        "kind": "config_key" if (candidate or {}).get("config_key") else "file",
+        "path": rel,
+        "line_start": located["line_start"],
+        "line_end": located["line_end"],
+        "symbol": symbol,
+        "config_key": (candidate or {}).get("config_key") if isinstance((candidate or {}).get("config_key"), str) else None,
+        "package": None,
+    }
+    detection = {
+        "rule_id": rule_id,
+        "class": viewpoint["id"],
+        "location": {"path": rel, "line_start": region[0], "line_end": region[1], "symbol": symbol},
+        "fingerprint": fp["fingerprint"],
+        "condition": {
+            "kind": "quote",
+            "path": rel,
+            "language": language,
+            "seed": rule_id,
+            "digest": fp["digest"],
+            "tokens": fp["tokens"],
+            "first": fp["first"],
+        },
+    }
+    analysis = {
+        "agent": ingest.agent,
+        "packet_id": ingest.packet_id,
+        "candidate_id": item.get("candidate_id"),
+        "rationale": _clean_text(item.get("rationale") or "", TEXT_MAX_CHARS),
+        "dataflow": flow,
+        "dataflow_unverified": unverified,
+        "quote_occurrences": located["occurrences"],
+    }
+    sev = severity.decide(_severity_inputs(item))
+    finding = _base_finding(ingest, area, viewpoint, rule_id, location, detection, (level, basis), sev, item, analysis)
+    snippet = None if rule_id in secret_seed_ids() else (text, located["line_start"], located["line_end"])
+    return finding, snippet
+
+
+def _intel_index(deps, run_id):
+    path = os.path.join(paths.tmp_dir(deps, run_id), INTEL_RESULTS_FILE)
+    try:
+        doc = safe_io.read_json(path, base=paths.work_dir(deps, run_id), max_bytes=INTEL_MAX_BYTES, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return None
+    if not isinstance(doc, dict) or doc.get("schema") != INTEL_RESULTS_SCHEMA:
+        return None
+    index = {}
+    for package in doc.get("packages") or []:
+        if not isinstance(package, dict):
+            continue
+        for advisory in package.get("advisories") or []:
+            if not isinstance(advisory, dict) or not isinstance(advisory.get("advisory_id"), str):
+                continue
+            for name in [advisory["advisory_id"]] + [alias for alias in advisory.get("aliases") or [] if isinstance(alias, str)]:
+                index.setdefault(name, []).append((package, advisory))
+    return index
+
+
+def advisory_index(deps, run_id, packet):
+    """助言の ID（と別名）→ [(依存, 助言)]。照会の結果（B19）を先に使い、packet の packages の助言と
+    既知の侵害版の一致（compromised の項目の ID）で補う"""
+    index = _intel_index(deps, run_id) or {}
+    for package in packet.packages:
+        for advisory in package.get("advisories") or []:
+            if not isinstance(advisory, dict) or not isinstance(advisory.get("advisory_id"), str):
+                continue
+            for name in [advisory["advisory_id"]] + [alias for alias in advisory.get("aliases") or [] if isinstance(alias, str)]:
+                if name not in index:
+                    index[name] = [(package, advisory)]
+        for entry_id in package.get("compromised") or []:
+            if isinstance(entry_id, str) and entry_id not in index:
+                index[entry_id] = [(package, {"advisory_id": entry_id, "aliases": [], "data_source": "compromised"})]
+    return index
+
+
+def _source_of(advisory):
+    kev = None
+    if advisory.get("kev_status") in ("listed", "not_listed", "unknown"):
+        detail = advisory.get("kev") or {}
+        kev = {
+            "listed": {"listed": True, "not_listed": False}.get(advisory["kev_status"]),
+            "date_added": detail.get("date_added") if isinstance(detail.get("date_added"), str) else None,
+            "due_date": detail.get("due_date") if isinstance(detail.get("due_date"), str) else None,
+            "catalog_version": detail.get("catalog_version") if isinstance(detail.get("catalog_version"), str) else None,
+        }
+    epss = None
+    detail = advisory.get("epss") or {}
+    if advisory.get("epss_status") == "ok" and isinstance(detail.get("score"), (int, float)) and not isinstance(detail.get("score"), bool):
+        epss = {"score": detail["score"], "percentile": detail.get("percentile"), "date": detail.get("date")}
+    cvss = []
+    for item in advisory.get("cvss") or []:
+        if isinstance(item, dict) and isinstance(item.get("vector"), str):
+            cvss.append(
+                {
+                    "version": item.get("version") if isinstance(item.get("version"), str) else None,
+                    "vector": item["vector"][:512],
+                    "score": item.get("score") if isinstance(item.get("score"), (int, float)) and not isinstance(item.get("score"), bool) else None,
+                    "source": item.get("source") if isinstance(item.get("source"), str) else None,
+                    "fetched_at": item.get("fetched_at") if isinstance(item.get("fetched_at"), str) else None,
+                    "note": severity.CVSS_NOTE,
+                }
+            )
+    return {
+        "advisory_id": advisory["advisory_id"],
+        "aliases": [alias for alias in advisory.get("aliases") or [] if isinstance(alias, str)][:64],
+        "withdrawn": False,
+        "cvss": cvss[:8],
+        "kev": kev,
+        "epss": epss,
+        "fetched_at": advisory.get("fetched_at") if isinstance(advisory.get("fetched_at"), str) else None,
+        "data_source": advisory.get("data_source") if isinstance(advisory.get("data_source"), str) else "osv",
+    }
+
+
+def _advisory_findings(ingest, index, item, packet, viewpoint, intel):
+    """依存の助言の指摘（助言ごとに 1 件）。[(finding, snippet)] か (None, 理由)"""
+    rel, text, located = verify_quote(ingest.ctx, item.get("path"), item.get("quote"), ingest.cache)
+    if rel is None:
+        return None, located
+    quote_lower = (item.get("quote") or "").lower()
+    out = []
+    done = set()
+    for advisory_id in item.get("advisory_ids") or []:
+        entries = intel.get(advisory_id) or []
+        if not entries:
+            return None, "advisory_unknown"
+        packages = {}
+        for package, advisory in entries:
+            key = (package.get("ecosystem"), package.get("name"), package.get("version"))
+            packages.setdefault(key, (package, advisory))
+        if len(packages) > 1:
+            named = dict((key, value) for key, value in packages.items() if isinstance(key[1], str) and key[1].lower() in quote_lower)
+            packages = named if len(named) == 1 else packages
+        if len(packages) != 1:
+            return None, "ambiguous_package"
+        (ecosystem, name, version), (package, advisory) = list(packages.items())[0]
+        if not all(isinstance(value, str) and value for value in (ecosystem, name, version)):
+            return None, "advisory_unknown"
+        if advisory["advisory_id"] in done:
+            continue
+        done.add(advisory["advisory_id"])
+        normalized = "%s %s %s" % (ecosystem, name, version)
+        rule_key = "advisory:" + advisory["advisory_id"]
+        fp = fingerprint.compute(rule_key, rel, "", normalized)
+        flow, unverified = _dataflow(ingest, item.get("dataflow"))
+        level, basis = ("firm", "dataflow_traced") if flow and not unverified else ("tentative", "advisory_match")
+        level = _cap(level, _ceiling(viewpoint))
+        location = {
+            "kind": "package",
+            "path": rel,
+            "line_start": located["line_start"],
+            "line_end": located["line_end"],
+            "symbol": "",
+            "config_key": None,
+            "package": {"ecosystem": ecosystem[:64], "name": name[:256], "version": version[:64]},
+        }
+        detection = {
+            "rule_id": None,
+            "class": viewpoint["id"],
+            "location": {"path": rel, "line_start": located["line_start"], "line_end": located["line_end"], "symbol": ""},
+            "fingerprint": fp,
+            "condition": {
+                "kind": "advisory",
+                "path": rel,
+                "ecosystem": ecosystem,
+                "name": name,
+                "version": version,
+                "advisory_id": advisory["advisory_id"],
+            },
+        }
+        analysis = {
+            "agent": ingest.agent,
+            "packet_id": ingest.packet_id,
+            "candidate_id": item.get("candidate_id"),
+            "rationale": _clean_text(item.get("rationale") or "", TEXT_MAX_CHARS),
+            "dataflow": flow,
+            "dataflow_unverified": unverified,
+            "quote_occurrences": located["occurrences"],
+        }
+        finding = _base_finding(
+            ingest,
+            "deps",
+            viewpoint,
+            None,
+            location,
+            detection,
+            (level, basis),
+            severity.from_advisory(advisory),
+            item,
+            analysis,
+            extra_cwe=[value for value in advisory.get("cwe_ids") or [] if isinstance(value, str)],
+            source=_source_of(advisory),
+            title_extra="%s %s（%s）" % (name, version, advisory["advisory_id"]),
+        )
+        out.append((finding, (text, located["line_start"], located["line_end"])))
+    if not out:
+        return None, "advisory_unknown"
+    return out, None
+
+
+def _check_ids(item, packet):
+    if item["viewpoint_id"] not in packet.viewpoint_ids:
+        return "id_outside_packet"
+    if item.get("rule_id") is not None and item["rule_id"] not in packet.rule_ids:
+        return "id_outside_packet"
+    if any(advisory not in packet.advisory_ids for advisory in item.get("advisory_ids") or []):
+        return "id_outside_packet"
+    if item.get("candidate_id") is not None and item["candidate_id"] not in packet.candidates:
+        return "id_outside_packet"
+    return None
+
+
+def _process_agent(ingest, doc, packet):
+    area = AGENT_AREAS[doc["agent"]]
+    table = viewpoint_table()
+    judged = set()
+    found = set()
+    intel = None
+    intel_loaded = False
+    for index, item in enumerate(doc["items"]):
+        vid = item["viewpoint_id"]
+        problem = _check_ids(item, packet)
+        if problem:
+            ingest.reject(index, problem, vid if vid in packet.viewpoint_ids else None)
+            continue
+        if item.get("candidate_id"):
+            judged.add(item["candidate_id"])
+        verdict = item["verdict"]
+        if verdict in ("not_applicable", "out_of_scope"):
+            ingest.reject(index, "llm_exclusion", vid)
+            continue
+        if verdict == "blocked":
+            ingest.cover(vid, "blocked", "blocked")
+            continue
+        if verdict == "clean":
+            ingest.cover(vid, "clean")
+            continue
+        viewpoint = table.get(vid)
+        if viewpoint is None or viewpoint.get("release") != "0.1.0":
+            ingest.reject(index, "viewpoint_unknown", vid)
+            continue
+        if not item.get("path") or item.get("quote") is None:
+            ingest.reject(index, "location_missing", vid)
+            continue
+        if item.get("advisory_ids"):
+            if not intel_loaded:
+                intel = advisory_index(ingest.deps, ingest.run_id, packet)
+                intel_loaded = True
+            built, why = _advisory_findings(ingest, index, item, packet, viewpoint, intel)
+            if built is None:
+                ingest.reject(index, why, vid)
+                continue
+            for finding, snippet in built:
+                ingest.drafts.append((finding, snippet))
+        else:
+            finding, snippet = _quote_finding(ingest, index, item, packet, area, viewpoint)
+            if finding is None:
+                ingest.reject(index, snippet, vid)
+                continue
+            ingest.drafts.append((finding, snippet))
+        found.add(vid)
+        ingest.cover(vid, "finding")
+    for entry in doc["coverage"]:
+        vid = entry["viewpoint_id"]
+        if vid not in packet.viewpoint_ids:
+            ingest.rejected.append({"index": None, "reason": "id_outside_packet"})
+            continue
+        if entry["result"] in ("not_applicable", "out_of_scope"):
+            ingest.cover(vid, "blocked", "llm_exclusion")
+        elif entry["result"] == "blocked":
+            ingest.cover(vid, "blocked", "blocked")
+        elif entry["result"] == "finding" and vid not in found:
+            # 網羅の欄だけで「指摘あり」にしない（照合できた指摘が無ければ未判定）
+            ingest.cover(vid, "blocked", "finding_unverified")
+        else:
+            ingest.cover(vid, entry["result"])
+    covered = set(entry["viewpoint_id"] for entry in ingest.coverage)
+    for cand_id, cand in sorted(packet.candidates.items()):
+        if cand_id in judged:
+            continue
+        for vid in candidate_viewpoints(cand):
+            ingest.cover(vid, "blocked", "undetermined")
+            covered.add(vid)
+    for vid in sorted(packet.viewpoint_ids):
+        if vid not in covered:
+            ingest.cover(vid, "blocked", "undetermined")
+
+
+def _merge_redetected(existing, draft, ingest):
+    """同じ指紋の指摘の再検出: 所在・分析・修正案を新しくし、確度と重大度は下げない。
+    修正確認済み・修正確認待ちは未対応に戻す（再発・修正の申告後も検出）。受容・誤検知はそのまま"""
+    merged = copy.deepcopy(existing)
+    merged["location"] = draft["location"]
+    merged["detection"] = draft["detection"]
+    merged["analysis"] = draft["analysis"]
+    merged["title"] = draft["title"]
+    if any(draft["remediation"].values()):
+        merged["remediation"] = draft["remediation"]
+    if draft["source"] is not None:
+        merged["source"] = draft["source"]
+    if _CONFIDENCE_RANK[draft["confidence"]["level"]] > _CONFIDENCE_RANK[merged["confidence"]["level"]]:
+        _set_confidence(merged, draft["confidence"]["level"], draft["confidence"]["basis"], ingest.now, ingest.run_id)
+    if severity.rank(draft["severity"]["level"]) > severity.rank(merged["severity"]["level"]):
+        merged["severity"] = draft["severity"]
+    merged["last_run_id"] = ingest.run_id
+    merged["updated_at"] = ingest.now
+    op = "update"
+    if merged["state"]["value"] in ("fixed", "fix_pending"):
+        _transition(merged, "open", "redetect", ingest.now, ingest.run_id)
+        op = "transition"
+    return op, merged
+
+
+def _apply_verdicts(ingest, doc, packet, current):
+    """finding-verifier の判定を指摘に反映する（却下には照合できた所在が要る）"""
+    changes = []
+    table = viewpoint_table()
+    for index, verdict in enumerate(doc["verdicts"]):
+        ref = verdict["target_ref"]
+        if packet.targets and ref not in packet.targets:
+            ingest.rejected.append({"index": index, "reason": "id_outside_packet"})
+            continue
+        finding = current.get(ref)
+        if finding is None:
+            matches = [f for f in current.values() if (f.get("analysis") or {}).get("candidate_id") == ref and f.get("last_run_id") == ingest.run_id]
+            finding = matches[-1] if matches else None
+        if finding is None:
+            ingest.rejected.append({"index": index, "reason": "target_unknown"})
+            continue
+        evidence = []
+        unverified = 0
+        for step in verdict["evidence"]:
+            rel, _text, located = verify_quote(ingest.ctx, step["path"], step["quote"], ingest.cache)
+            if rel is None:
+                unverified += 1
+                continue
+            evidence.append({"path": rel, "line_start": located["line_start"], "line_end": located["line_end"]})
+        requested = verdict["decision"]
+        decision = requested
+        if requested == "confirm" and any(verdict["gates"][gate] == "fail" for gate in GATES):
+            decision = "needs_human"
+        if requested == "withdraw" and not evidence:
+            decision = "needs_human"
+        updated = copy.deepcopy(finding)
+        viewpoint = table.get(updated["class"]["viewpoint_id"]) or {}
+        current_level = updated["confidence"]["level"]
+        if current_level != "confirmed":
+            if decision == "confirm":
+                _set_confidence(updated, _cap(verdict["confidence"], _ceiling(viewpoint)), "verifier_confirm", ingest.now, ingest.run_id)
+            elif decision in ("downgrade", "needs_human"):
+                _set_confidence(updated, "tentative", "verifier_" + decision, ingest.now, ingest.run_id)
+        updated["verification"] = {
+            "decision": decision,
+            "requested": requested,
+            "gates": dict(verdict["gates"]),
+            "confidence": verdict["confidence"],
+            "note": _clean_text(verdict["note"], NOTE_MAX_CHARS),
+            "evidence": evidence,
+            "evidence_unverified": unverified,
+            "at": ingest.now,
+            "run_id": ingest.run_id,
+            "packet_id": ingest.packet_id,
+        }
+        updated["updated_at"] = ingest.now
+        op = "update"
+        if decision == "withdraw" and updated["state"]["value"] == "open":
+            _transition(updated, "withdrawn", "verifier", ingest.now, ingest.run_id)
+            op = "withdraw"
+        changes.append((op, updated))
+        current[updated["finding_id"]] = updated
+    return changes
+
+
+def _prior_invalid(deps, ctx, packet_id):
+    view = run_log.load(deps, ctx)
+    if view["status"] != run_log.STATUS_OK:
+        raise run_log.ChainBroken(run_log.rel_path(ctx.run_id), view, "実行記録")
+    return sum(1 for event in view["events"] if event.get("name") == "ledger_ingest" and event.get("packet_id") == packet_id and event.get("status") == "invalid")
+
+
+_ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
+
+
+def _entry_spelling(deps, run_id):
+    """next の命令の ENTRY（B01 の綴り）。窓の印の entry を使い、窓が無ければスクリプトの場所から求める
+    （窓が無いとき、フックは許可形を照合しない。inventory/inventory.py の entry_for と同じ扱い）。
+    命令に入れられない文字を含む綴りは None（next を出さない）"""
+    _sid, win, _status = window.find_window_by_run(deps, run_id)
+    if isinstance(win, dict) and isinstance(win.get("entry"), str):
+        entry = win["entry"]
+    else:
+        entry = safe_io.to_slash(os.path.join(paths.scripts_root(), "entry", "bb.sh"))
+    if any(ch in entry for ch in _ENTRY_FORBIDDEN) or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in entry):
+        return None
+    return entry
+
+
+def _packet_from_inbox(name):
+    """inbox の名前の packet（out-<P>.txt。B17 の再発行は out-<P>-retry.txt）"""
+    match = re.fullmatch(r"out-(p[0-9]{4})(?:-retry)?\.txt", name)
+    return match.group(1) if match else None
+
+
+def _read_inbox(deps, run_id, name):
+    path = os.path.join(paths.inbox_dir(deps, run_id), name)
+    try:
+        data = safe_io.read_bytes(path, base=paths.inbox_dir(deps, run_id), max_bytes=INBOX_MAX_BYTES, missing_ok=True)
+    except safe_io.SafeIOError as exc:
+        return None, "inbox_" + exc.kind
+    if data is None:
+        return None, "inbox_missing"
+    try:
+        return data.decode("utf-8-sig"), None
+    except UnicodeDecodeError:
+        return None, "inbox_encoding"
+
+
+def ingest(deps, run_id, inbox_name):
+    """B20 の本体。封筒を返す"""
+    ctx = run_log.target_context(deps, run_id)
+    packet_id = _packet_from_inbox(inbox_name)
+    text, why = _read_inbox(deps, run_id, inbox_name)
+    doc = None
+    if text is not None:
+        doc, why = parse_output(text)
+    if doc is not None:
+        if packet_id is None:
+            packet_id = doc["packet_id"]
+        elif doc["packet_id"] != packet_id:
+            doc, why = None, "packet_mismatch"
+    packet = load_packet(deps, run_id, packet_id) if packet_id else None
+    if doc is not None and packet is None:
+        doc, why = None, "packet_missing"
+    if doc is not None and packet.agent is not None and packet.agent != doc["agent"]:
+        doc, why = None, "agent_mismatch"
+    entry = _entry_spelling(deps, run_id)
+    if doc is None:
+        return _invalid_envelope(deps, ctx, run_id, packet_id, packet, why, entry)
+    session = _Ingest(deps, ctx, run_id, packet_id, doc["agent"])
+    created = []
+    updated = []
+    withdrawn = []
+    if doc["agent"] == VERIFIER:
+        holder = {}
+
+        def make(current):
+            changes = _apply_verdicts(session, doc, packet, dict(current))
+            holder["changes"] = changes
+            return changes
+
+        commit(deps, ctx, make)
+        for op, finding in holder.get("changes", []):
+            (withdrawn if op == "withdraw" else updated).append(finding["finding_id"])
+    else:
+        _process_agent(session, doc, packet)
+        view = load(deps, ctx)
+        if view["status"] != run_log.STATUS_OK:
+            raise run_log.ChainBroken(LEDGER_NAME, view, "指摘台帳")
+        prepared = []
+        seen = set()
+        for finding, snippet in session.drafts:
+            if finding["fingerprint"] in seen:
+                continue
+            seen.add(finding["fingerprint"])
+            existing_id = view["by_fingerprint"].get(finding["fingerprint"])
+            finding["finding_id"] = existing_id or _allocate(deps, ctx)
+            if snippet is not None:
+                finding["snippet"] = write_snippet(deps, ctx, finding["finding_id"], *snippet)
+            prepared.append((finding, snippet))
+
+        committed = []
+
+        def make(current):
+            changes = []
+            by_fp = dict((f["fingerprint"], f) for f in current.values())
+            for draft, snippet in prepared:
+                existing = by_fp.get(draft["fingerprint"])
+                if existing is None:
+                    changes.append(("create", draft))
+                    created.append(draft["finding_id"])
+                    committed.append(draft)
+                    continue
+                if existing["finding_id"] != draft["finding_id"] and snippet is not None:
+                    # 読んだ後に別の実行が同じ指紋を足した: 断片を既存の ID の下に書き直す
+                    draft["snippet"] = write_snippet(deps, ctx, existing["finding_id"], *snippet)
+                op, merged = _merge_redetected(existing, draft, session)
+                merged["snippet"] = draft["snippet"] if draft["snippet"] is not None else existing.get("snippet")
+                changes.append((op, merged))
+                updated.append(merged["finding_id"])
+                committed.append(merged)
+            return changes
+
+        commit(deps, ctx, make)
+        queue_for_verifier(deps, run_id, packet_id, committed)
+    counts = {
+        "created": len(created),
+        "updated": len(updated),
+        "withdrawn": len(withdrawn),
+        "rejected": len(session.rejected),
+        "blocked": sum(1 for entry_ in session.coverage if entry_["result"] == "blocked"),
+        "clean": sum(1 for entry_ in session.coverage if entry_["result"] == "clean"),
+    }
+    run_log.append_event(
+        deps,
+        ctx,
+        "ledger_ingest",
+        {
+            "packet_id": packet_id,
+            "agent": doc["agent"],
+            "status": "ok",
+            "counts": counts,
+            "coverage": session.coverage,
+            "rejected": session.rejected[:MAX_REJECTED_IN_DATA],
+            "findings": sorted(set(created + updated + withdrawn)),
+        },
+    )
+    display = [
+        "台帳の取り込み（%s）: 新規 %d 件・更新 %d 件・撤回 %d 件・取り込まなかった項目 %d 件（未検証の引用など）・未判定 %d 件"
+        % (packet_id, counts["created"], counts["updated"], counts["withdrawn"], counts["rejected"], counts["blocked"])
+    ]
+    data = {
+        "packet_id": packet_id,
+        "agent": doc["agent"],
+        "status": "ok",
+        "counts": counts,
+        "rejected": session.rejected[:MAX_REJECTED_IN_DATA],
+        "created": created,
+        "updated": updated,
+        "withdrawn": withdrawn,
+    }
+    next_steps = [output.bash_next(entry, "work next --run " + run_id)] if entry else []
+    return output.envelope("ledger ingest", run_id, 0, display=display, next_=next_steps, data=data)
+
+
+def _allocate(deps, ctx):
+    return registry.allocate_finding_id(deps, ctx.target_key)
+
+
+def verify_queue_path(deps, run_id):
+    return os.path.join(paths.tmp_dir(deps, run_id), VERIFY_QUEUE_FILE)
+
+
+def queue_for_verifier(deps, run_id, packet_id, findings):
+    """finding-verifier に回す指摘を検証キュー（作業フォルダの tmp/verify-queue.json。B16 が読む）に足す。
+    static・config・deps の packet の取り込みで指摘になったもの（未対応・修正確認待ち）だけ。同じ指摘は 1 回だけ"""
+    path = verify_queue_path(deps, run_id)
+    try:
+        doc = safe_io.read_json(path, base=paths.work_dir(deps, run_id), max_bytes=PACKET_MAX_BYTES, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        raise LedgerError("検証キュー（verify-queue.json）を読めません")
+    if doc is not None and (not isinstance(doc, dict) or doc.get("schema") != VERIFY_QUEUE_SCHEMA or doc.get("run_id") != run_id or not isinstance(doc.get("items"), list)):
+        raise LedgerError("検証キュー（verify-queue.json）の形が違います")
+    items = list(doc["items"]) if doc is not None else []
+    known = set(item.get("target_ref") for item in items if isinstance(item, dict))
+    added = 0
+    for finding in findings:
+        if finding["state"]["value"] not in ("open", "fix_pending") or finding["finding_id"] in known:
+            continue
+        known.add(finding["finding_id"])
+        items.append(
+            {
+                "target_ref": finding["finding_id"],
+                "source_packet": packet_id,
+                "area": finding["area"],
+                "path": finding["location"]["path"],
+                "line_start": finding["location"]["line_start"],
+                "line_end": finding["location"]["line_end"],
+                "viewpoint_id": finding["class"]["viewpoint_id"],
+                "rule_id": finding["class"]["rule_id"],
+                "advisory_ids": [finding["source"]["advisory_id"]] if finding.get("source") else [],
+            }
+        )
+        added += 1
+    if added or doc is None:
+        queue = {"schema": VERIFY_QUEUE_SCHEMA, "run_id": run_id, "updated_at": jsonio.iso_utc(deps.now()), "items": items}
+        safe_io.write_json(path, queue, paths.roots(deps))
+    return added
+
+
+def _invalid_envelope(deps, ctx, run_id, packet_id, packet, why, entry):
+    """不正な出力: 1 回目は再発行（B17）を促し、2 回目は blocked（packet の候補と観点を未判定として記録）"""
+    prior = _prior_invalid(deps, ctx, packet_id) if packet_id else 1
+    attempt = max(prior + 1, (packet.attempt if packet is not None else 1))
+    final = attempt >= 2 or packet_id is None
+    coverage = []
+    if final and packet is not None:
+        viewpoints = set(packet.viewpoint_ids)
+        for cand in packet.candidates.values():
+            viewpoints.update(candidate_viewpoints(cand))
+        coverage = [{"viewpoint_id": vid, "result": "blocked", "reason": "blocked"} for vid in sorted(viewpoints)]
+    status = "blocked" if final else "invalid"
+    run_log.append_event(
+        deps,
+        ctx,
+        "ledger_ingest",
+        {"packet_id": packet_id, "agent": packet.agent if packet is not None else None, "status": status, "reason": why, "attempt": attempt, "coverage": coverage},
+    )
+    if final:
+        display = ["エージェントの出力が 2 回とも不正のため、この packet は未判定（blocked）として記録しました（理由: %s）" % why]
+        next_steps = [output.bash_next(entry, "work next --run " + run_id)] if entry else []
+    else:
+        display = ["エージェントの出力が不正です（理由: %s）。同じ packet を 1 回だけ出し直します" % why]
+        next_steps = [output.bash_next(entry, "work retry --run %s --packet %s" % (run_id, packet_id))] if entry and packet_id else []
+    data = {"packet_id": packet_id, "status": status, "reason": why, "attempt": attempt, "blocked_viewpoints": len(coverage)}
+    return output.envelope("ledger ingest", run_id, 0, display=display, next_=next_steps, data=data)
+
+
+# ---- 抑制（受容・誤検知。acceptance.py から呼ぶ）----
+
+
+def apply_suppressions(deps, ctx, effective, today):
+    """effective（指紋 → 抑制）を台帳に反映する。未対応の指摘は受容（誤検知は撤回）に、抑制の外れた受容は未対応に戻す。
+    期限の切れた受容は未対応に戻し、期限切れの表示のために抑制の記録は残す。{suppressed, updated, released, skipped}"""
+    counts = {"suppressed": 0, "updated": 0, "released": 0, "skipped": 0}
+
+    def make(current):
+        changes = []
+        now = _now(deps)
+        for finding in current.values():
+            fp = finding["fingerprint"]
+            state = finding["state"]["value"]
+            suppression = finding.get("suppression")
+            wanted = effective.get(fp)
+            if wanted is not None:
+                target = "accepted" if wanted["kind"] == "accepted" else "withdrawn"
+                if state == "open":
+                    updated = copy.deepcopy(finding)
+                    updated["suppression"] = dict(wanted)
+                    _transition(updated, target, "acceptance", now, ctx.run_id)
+                    updated["updated_at"] = now
+                    changes.append(("suppress", updated))
+                    counts["suppressed"] += 1
+                elif state == target and suppression != wanted:
+                    updated = copy.deepcopy(finding)
+                    updated["suppression"] = dict(wanted)
+                    updated["updated_at"] = now
+                    changes.append(("suppress", updated))
+                    counts["updated"] += 1
+                elif state != target:
+                    counts["skipped"] += 1
+                continue
+            if suppression is None:
+                continue
+            if state == "accepted":
+                updated = copy.deepcopy(finding)
+                expired = suppression.get("expires") and jsonio.parse_date(suppression["expires"]) < today
+                if not expired:
+                    updated["suppression"] = None
+                _transition(updated, "open", "expiry" if expired else "acceptance_removed", now, ctx.run_id)
+                updated["updated_at"] = now
+                changes.append(("transition", updated))
+                counts["released"] += 1
+            elif state == "withdrawn" and suppression.get("kind") == "false_positive":
+                updated = copy.deepcopy(finding)
+                updated["suppression"] = None
+                _transition(updated, "open", "acceptance_removed", now, ctx.run_id)
+                updated["updated_at"] = now
+                changes.append(("transition", updated))
+                counts["released"] += 1
+        return changes
+
+    commit(deps, ctx, make)
+    return counts
+
+
+# ---- 回帰結果（judge.py から呼ぶ）----
+
+
+def record_regressions(deps, ctx, results):
+    """results: [{finding_id, last_regression, state, confidence（level と reason か None）}]。
+    状態 × 回帰結果の組と遷移を検査してから書く（判定不能は状態を進めない: 状態を渡さないか同じ状態）"""
+    smap = state_map.load()
+
+    def make(current):
+        changes = []
+        now = _now(deps)
+        for result in results:
+            finding = current.get(result.get("finding_id"))
+            if finding is None:
+                raise LedgerError("台帳に無い指摘です: " + str(result.get("finding_id")))
+            updated = copy.deepcopy(finding)
+            updated["last_regression"] = result["last_regression"]
+            target = result.get("state") or updated["state"]["value"]
+            if result["last_regression"]["result"] == "indeterminate" and target != updated["state"]["value"]:
+                raise LedgerError("判定不能は状態を進めません: " + finding["finding_id"])
+            _transition(updated, target, "regression", now, ctx.run_id)
+            confidence = result.get("confidence")
+            if confidence and _CONFIDENCE_RANK.get(confidence.get("level"), -1) > _CONFIDENCE_RANK[updated["confidence"]["level"]]:
+                _set_confidence(updated, confidence["level"], confidence.get("reason") or "regression", now, ctx.run_id)
+            updated["last_run_id"] = ctx.run_id
+            updated["updated_at"] = now
+            if smap.check(updated) is not None:
+                raise LedgerError("状態と回帰結果の組が写像表の不整合のセルです: " + finding["finding_id"])
+            changes.append(("regression", updated))
+        return changes
+
+    return commit(deps, ctx, make)
+
+
+# ---- retest の対象（B22）----
+
+
+def _args_selection(state):
+    args = state.get("args") or {}
+    ids = []
+    for name in ("finding_ids", "ids"):
+        value = args.get(name)
+        if isinstance(value, list):
+            ids.extend(item for item in value if isinstance(item, str))
+    if isinstance(args.get("finding_id"), str):
+        ids.append(args["finding_id"])
+    report = args.get("report") or args.get("report_id")
+    return ids, report if isinstance(report, str) else None
+
+
+def latest_report_run(ctx):
+    folder = ctx.path_of("reports")
+    runs = sorted(name for name in safe_io.listdir(folder) if schema.is_run_id(name))
+    return runs[-1] if runs else None
+
+
+def select_for_retest(deps, ctx, state):
+    """retest の対象を決め、未対応の対象を修正確認待ちにする（retest の指定 = 修正の申告）。
+    受容済み・誤検知・修正確認済み・台帳に無い ID は対象外（理由つき）"""
+    ids, report = _args_selection(state)
+    holder = {"selected": [], "excluded": [], "scope": None}
+
+    def make(current):
+        changes = []
+        now = _now(deps)
+        if ids:
+            wanted = list(dict.fromkeys(ids))
+            holder["scope"] = "ids"
+        else:
+            run = report or latest_report_run(ctx)
+            holder["scope"] = "report" if report else ("latest_report" if run else "all_unresolved")
+            wanted = [
+                fid
+                for fid, finding in sorted(current.items())
+                if finding["state"]["value"] in ("open", "fix_pending") and (run is None or run in (finding["first_run_id"], finding["last_run_id"]))
+            ]
+        for fid in wanted:
+            finding = current.get(fid)
+            if finding is None:
+                holder["excluded"].append({"finding_id": fid, "reason": "unknown"})
+                continue
+            value = finding["state"]["value"]
+            if value in ("accepted", "withdrawn", "fixed"):
+                holder["excluded"].append({"finding_id": fid, "reason": value})
+                continue
+            holder["selected"].append(fid)
+            if value == "open":
+                updated = copy.deepcopy(finding)
+                _transition(updated, "fix_pending", "retest_select", now, ctx.run_id)
+                updated["last_run_id"] = ctx.run_id
+                updated["updated_at"] = now
+                changes.append(("transition", updated))
+        return changes
+
+    commit(deps, ctx, make)
+    return holder
+
+
+_EXCLUDE_LABELS = {"accepted": "受容済み", "withdrawn": "誤検知（撤回）", "fixed": "修正確認済み", "unknown": "台帳に無い ID"}
+
+
+def retest_select(deps, run_id):
+    state = window.load_state(deps, run_id)
+    ctx = run_log.target_context(deps, run_id, state)
+    result = select_for_retest(deps, ctx, state)
+    run_log.append_event(deps, ctx, "retest_selected", {"finding_ids": result["selected"], "excluded": result["excluded"], "scope": result["scope"]})
+    display = ["retest の対象: %d 件（修正確認待ちにしました）" % len(result["selected"])]
+    for reason in ("accepted", "withdrawn", "fixed", "unknown"):
+        count = sum(1 for item in result["excluded"] if item["reason"] == reason)
+        if count:
+            display.append("対象外: %s %d 件" % (_EXCLUDE_LABELS[reason], count))
+    if any(item["reason"] == "accepted" for item in result["excluded"]):
+        display.append("受容済みの指摘は retest の対象にしません（受容を外すには提案ファイルから消してください）")
+    return output.envelope("retest select", run_id, 0, display=display, data=result)
+
+
+# ---- 入口 ----
+
+
+def main(argv, deps=None):
+    """B20 `ledger ingest --run <R> --inbox <I>`・B22 `retest select --run <R>`"""
+    argv = list(argv)
+    deps = deps_mod.ensure(deps)
+    if len(argv) == 6 and argv[:3] == ["ledger", "ingest", "--run"] and argv[4] == "--inbox" and schema.is_run_id(argv[3]) and schema.matches(schema.INBOX_NAME, argv[5]):
+        return output.emit(ingest(deps, argv[3], argv[5]))
+    if len(argv) == 4 and argv[:3] == ["retest", "select", "--run"] and schema.is_run_id(argv[3]):
+        return output.emit(retest_select(deps, argv[3]))
+    raise BBError("使い方: ledger ingest --run <run_id> --inbox <name> / retest select --run <run_id>", exit_code=2)
