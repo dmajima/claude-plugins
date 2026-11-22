@@ -1,0 +1,25 @@
+{
+  "name": "bug-bounty",
+  "version": "0.1.0",
+  "description": "自社または書面の承諾がある受託開発先の顧客の環境の防御的セキュリティ診断。コードは変更せず、指摘・修正案・回帰確認を示す。本番は未対応。報奨金制度ではない",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins/tree/main/plugins/bug-bounty",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "category": "security",
+  "keywords": [
+    "security",
+    "security-audit",
+    "static-analysis",
+    "dependency-audit",
+    "cve",
+    "configuration-audit",
+    "ipa",
+    "regression-test",
+    "defensive",
+    "japanese"
+  ],
+  "dependencies": []
+}
