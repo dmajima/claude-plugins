@@ -1,0 +1,465 @@
+# tree/git_ro の L1 の試験（T1-06。AC-55 の git・INV-43・LD-46・AC-03 の除外の確認）
+# 使い捨てのリポジトリは試験の一時フォルダに作る（tree_testlib.Sandbox）
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import os
+import unittest
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+if HERE not in sys.path:
+    sys.path.append(HERE)
+
+import tree_testlib as tl  # noqa: E402
+from core import paths  # noqa: E402
+from tree import git_ro, tree_guard  # noqa: E402
+
+
+def _call_from(row_input):
+    return git_ro.Call(
+        row_input["call_id"],
+        row_input["sub"],
+        fixed=row_input.get("fixed", ()),
+        ok_codes=row_input.get("ok_codes", (0,)),
+        config=row_input.get("config", ()),
+    )
+
+
+class CallTable(unittest.TestCase):
+    """呼び出し表の静的な検査（LD-46 の「付けられない命令の一覧を静的に検査する」）"""
+
+    def test_ld46_static_table(self):
+        self.assertEqual(git_ro.table_violations(), [])
+
+    def test_ld46_argv_shape(self):
+        for call_id, call in sorted(git_ro.CALLS.items()):
+            with self.subTest(id=call_id):
+                argv = git_ro.build_argv(call, [git_ro._SAMPLE[kind] for kind, _ in call.params])
+                self.assertEqual(tuple(argv[: len(git_ro.GLOBAL_FLAGS)]), git_ro.GLOBAL_FLAGS)
+                self.assertNotIn(call.sub, git_ro.WORKTREE_CONTENT_COMMANDS)
+                if call.sub in git_ro.NO_DIFF_FLAG_COMMANDS:
+                    for flag in git_ro.DIFF_FLAGS:
+                        self.assertNotIn(flag, argv)
+                for arg in argv:
+                    self.assertNotIn(arg, git_ro.FORBIDDEN_ARGS)
+
+    def test_ld46_builder_adds_diff_and_signature_flags(self):
+        argv = git_ro.build_argv(git_ro.Call("probe", "log", ("-1", "--format=%H")))
+        at = argv.index("log")
+        self.assertEqual(argv[at + 1 : at + 4], ["--no-ext-diff", "--no-textconv", "--no-show-signature"])
+        argv = git_ro.build_argv(git_ro.Call("probe", "status", ("-z",)))
+        self.assertIn("--ignore-submodules=all", argv)
+
+    def test_ac55_mutants(self):
+        for row in tl.load_table("ac55_git_mutants.json"):
+            with self.subTest(id=row["id"]):
+                call = _call_from(row["input"])
+                found = git_ro.table_violations({call.call_id: call})
+                expected = row["expect"]["violation"]
+                if expected is None:
+                    self.assertEqual(found, [])
+                else:
+                    self.assertTrue(any(expected in text for text in found), found)
+
+    def test_run_rejects_outside_the_table(self):
+        cwd = os.path.abspath(os.sep)
+        with self.assertRaises(ValueError):
+            git_ro.run("status", cwd=cwd)
+        with self.assertRaises(ValueError):
+            git_ro.run("rev_commit", (), cwd=cwd)
+        with self.assertRaises(ValueError):
+            git_ro.run("rev_commit", ("--output=x",), cwd=cwd)
+        with self.assertRaises(ValueError):
+            git_ro.run("toplevel", cwd="relative/dir")
+
+
+class Args(unittest.TestCase):
+    def test_ac55_arg_rows(self):
+        for row in tl.load_table("ac55_git_args.json"):
+            with self.subTest(id=row["id"]):
+                check = git_ro.PARAM_KINDS[row["input"]["kind"]]
+                self.assertEqual(check(row["input"]["value"]), row["expect"]["valid"])
+
+
+class Classify(unittest.TestCase):
+    def test_ac55_classify_rows(self):
+        for row in tl.load_table("ac55_git_classify.json"):
+            with self.subTest(id=row["id"]):
+                given = row["input"]
+                raw = git_ro.RawResult(given["code"], "", given["err"], given["kind"])
+                self.assertEqual(git_ro.classify(git_ro.CALLS[given["call"]], raw), row["expect"]["kind"])
+
+    def test_fake_runner_tuple_and_summary(self):
+        seen = []
+
+        def fake(argv, cwd):
+            seen.append(list(argv))
+            return (128, "", "fatal: detected dubious ownership in repository at 'x'\n")
+
+        deps = tl.deps_mod.default_deps(git=fake)
+        result = git_ro.run("head", cwd=os.path.abspath(os.sep), deps=deps)
+        self.assertEqual(result.kind, git_ro.UNSAFE_REPOSITORY)
+        self.assertEqual(seen[0], git_ro.build_argv(git_ro.CALLS["head"]))
+        self.assertEqual(sorted(result.summary()), ["call", "code", "kind"])
+
+
+class Parse(unittest.TestCase):
+    def test_ac55_parse_rows(self):
+        for row in tl.load_table("ac55_git_parse.json"):
+            with self.subTest(id=row["id"]):
+                fn = row["input"]["fn"]
+                out = row["input"]["out"]
+                expect = row["expect"]
+                if fn == "check_ignore":
+                    self.assertEqual(git_ro.parse_check_ignore(out), expect["value"])
+                elif fn == "userinfo":
+                    self.assertEqual(git_ro.strip_userinfo(out), expect["value"])
+                elif expect.get("error"):
+                    with self.assertRaises(ValueError):
+                        git_ro.parse_index_entries(out)
+                else:
+                    self.assertEqual([list(e) for e in git_ro.parse_index_entries(out)], expect["value"])
+
+
+def _params_for(call, head):
+    values = []
+    for kind, _ in call.params:
+        if kind == "rev":
+            values.append(head)
+        elif kind == "hex_prefix":
+            values.append(head[:6])
+        else:
+            values.append(".claude/.local/")
+    return values
+
+
+class RealGit(unittest.TestCase):
+    """実物の git（2026-11-23 の確認は git 2.41.0.windows.2）での固定のフラグと読み取り専用"""
+
+    def setUp(self):
+        self.sb = tl.Sandbox()
+        self.repo = self.sb.init_repo(self.sb.path("repo"), {"a.txt": "a\n", "sub/b.txt": "b\n", ".gitignore": "*.log\n"})
+        self.sb.git(["remote", "add", "origin", "https://user:pw@example.com/org/repo.git"], self.repo)
+        self.head = self.sb.git(["rev-parse", "HEAD"], self.repo).stdout.strip()
+
+    def tearDown(self):
+        self.sb.close()
+
+    def test_ld46_every_call_runs_with_fixed_flags(self):
+        deps = self.sb.deps()
+        for call_id, call in sorted(git_ro.CALLS.items()):
+            with self.subTest(id=call_id):
+                result = git_ro.run(call_id, _params_for(call, self.head), cwd=self.repo, deps=deps)
+                self.assertEqual(result.kind, git_ro.OK, (result.code, result.err))
+        remote = git_ro.run("remote_url", cwd=self.repo, deps=deps)
+        self.assertEqual(remote.out, "https://example.com/org/repo.git")
+
+    def test_ld46_diff_flags_rejected_by_table_commands(self):
+        env = self.sb.setup_env()
+        for sub in sorted(set(call.sub for call in git_ro.CALLS.values())):
+            with self.subTest(sub=sub):
+                call = sorted((c for c in git_ro.CALLS.values() if c.sub == sub), key=lambda c: c.call_id)[0]
+                tail = list(call.fixed) + [template.format(v) for (_, template), v in zip(call.params, _params_for(call, self.head))]
+                argv = list(git_ro.GLOBAL_FLAGS) + list(call.config) + [sub] + list(git_ro.DIFF_FLAGS) + tail
+                raw = git_ro._spawn(self.sb.git_exe, argv, self.repo, env)
+                if sub == "rev-parse":
+                    # 終了 0 のまま 2 つのフラグを出力に混ぜる（付けると出力が壊れる）
+                    self.assertEqual(raw.code, 0)
+                    self.assertIn("--no-ext-diff", raw.out)
+                else:
+                    self.assertEqual(raw.code, 129, raw.err)
+
+    def test_ld46_diff_flags_accepted_by_diff_commands(self):
+        env = self.sb.setup_env()
+        for sub, tail in (("log", ["-1", "--format=%H"]), ("diff-tree", ["-r", "--name-only", "HEAD"]), ("rev-list", ["-1", "HEAD"])):
+            with self.subTest(sub=sub):
+                argv = list(git_ro.GLOBAL_FLAGS) + [sub] + list(git_ro.DIFF_FLAGS) + tail
+                raw = git_ro._spawn(self.sb.git_exe, argv, self.repo, env)
+                self.assertEqual(raw.code, 0, raw.err)
+
+    def test_inv01_table_calls_write_nothing(self):
+        # stat の情報を索引と合わなくしてから読み取りの命令をすべて動かし、.git/index を含むバイト列が変わらないこと
+        for rel in ("a.txt", "sub/b.txt"):
+            tl.shift_mtime(os.path.join(self.repo, *rel.split("/")))
+        before = tl.raw_digest(self.repo)
+        deps = self.sb.deps()
+        for call_id, call in sorted(git_ro.CALLS.items()):
+            git_ro.run(call_id, _params_for(call, self.head), cwd=self.repo, deps=deps)
+        git_ro.check_excluded(self.repo, deps)
+        tree_guard.take_snapshot(self.repo, deps=deps)
+        self.assertEqual(tl.raw_digest(self.repo), before)
+
+    def test_git_path_inside_cwd_is_not_used(self):
+        fake_dir = os.path.join(self.repo, "bin")
+        name = "git.exe" if os.name == "nt" else "git"
+        tl.write(os.path.join(fake_dir, name), "not a real git\n")
+        os.chmod(os.path.join(fake_dir, name), 0o755)
+        env = dict(self.sb.env, PATH=fake_dir)
+        result = git_ro.run("toplevel", cwd=self.repo, deps=self.sb.deps(env=env))
+        self.assertEqual(result.kind, git_ro.UNSAFE_GIT_PATH)
+
+    def test_git_missing(self):
+        env = dict(self.sb.env, PATH="")
+        result = git_ro.run("toplevel", cwd=self.repo, deps=self.sb.deps(env=env))
+        self.assertEqual(result.kind, git_ro.GIT_MISSING)
+
+    def test_inv43_safe_directory_is_not_overridden(self):
+        deps = self.sb.deps(git=self.sb.runner({"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}))
+        for call_id in ("toplevel", "index_entries", "check_ignore"):
+            with self.subTest(id=call_id):
+                params = (git_ro.PROBE_RELPATH,) if call_id == "check_ignore" else ()
+                self.assertEqual(git_ro.run(call_id, params, cwd=self.repo, deps=deps).kind, git_ro.UNSAFE_REPOSITORY)
+        for flag in ("safe.directory",):
+            self.assertFalse(any(flag in arg for arg in git_ro.build_argv(git_ro.CALLS["toplevel"])))
+
+    def test_not_a_repository(self):
+        plain = self.sb.path("plain")
+        os.makedirs(plain)
+        result = git_ro.run("toplevel", cwd=plain, deps=self.sb.deps(git=self.sb.runner()))
+        self.assertEqual(result.kind, git_ro.NOT_REPOSITORY)
+
+
+class SpawnLimits(unittest.TestCase):
+    """実行器の時間と出力の上限（git の代わりに venv の python を起動して確かめる）"""
+
+    PRELUDE = "import sys; sys.stdout.reconfigure(encoding='utf-8'); sys.stderr.reconfigure(encoding='utf-8'); "
+
+    def setUp(self):
+        self.sb = tl.Sandbox()
+
+    def tearDown(self):
+        self.sb.close()
+
+    def test_timeout(self):
+        code = self.PRELUDE + "import time; time.sleep(30)"
+        raw = git_ro._spawn(sys.executable, ["-I", "-c", code], self.sb.root, dict(self.sb.env), timeout_s=1)
+        self.assertEqual(raw.kind, git_ro.TIMEOUT)
+
+    def test_output_limit(self):
+        code = self.PRELUDE + "sys.stdout.write('x' * 300000)"
+        raw = git_ro._spawn(sys.executable, ["-I", "-c", code], self.sb.root, dict(self.sb.env), out_limit=1000)
+        self.assertEqual(raw.kind, git_ro.OUTPUT_LIMIT)
+        raw = git_ro._spawn(sys.executable, ["-I", "-c", code], self.sb.root, dict(self.sb.env))
+        self.assertEqual((raw.kind, len(raw.out)), (None, 300000))
+
+    def test_exec_error(self):
+        raw = git_ro._spawn(os.path.join(self.sb.root, "no-such-git"), ["--version"], self.sb.root, dict(self.sb.env))
+        self.assertEqual(raw.kind, git_ro.EXEC_ERROR)
+
+
+SIGNED_COMMIT = (
+    "tree %s\nparent %s\nauthor t106 <t106@example.invalid> 1700000000 +0000\n"
+    "committer t106 <t106@example.invalid> 1700000000 +0000\n"
+    "gpgsig -----BEGIN PGP SIGNATURE-----\n \n iQEzBAABCAAdFiEE\n -----END PGP SIGNATURE-----\n\nsigned\n"
+)
+
+
+class Inv43Traps(unittest.TestCase):
+    """対象の .git/config が仕掛けた実行の経路（fsmonitor・pager・外部 diff・textconv・filter・hook・署名・遅延取得）"""
+
+    def setUp(self):
+        self.sb = tl.Sandbox()
+
+    def tearDown(self):
+        self.sb.close()
+
+    def _markers(self, names):
+        mk = self.sb.path("markers")
+        os.makedirs(mk)
+        scripts = self.sb.path("scripts")
+        made = {}
+        for name in names:
+            marker = os.path.join(mk, name + ".ran")
+            made[name] = (tl.marker_script(os.path.join(scripts, name + ".sh"), marker), marker)
+        return made
+
+    def _trap_repo(self):
+        sb = self.sb
+        repo = sb.init_repo(sb.path("trap"), {"a.txt": "a\n", "b.dat": "data\n", "sub/c.txt": "c\n", ".gitattributes": "*.txt diff=tc\n*.dat filter=ev\n"})
+        tl.write(os.path.join(repo, "a.txt"), "a changed\n")
+        sb.git(["commit", "-q", "-am", "second"], repo)
+        tree = sb.git(["rev-parse", "HEAD^{tree}"], repo).stdout.strip()
+        head = sb.git(["rev-parse", "HEAD"], repo).stdout.strip()
+        body_path = sb.path("signed-commit.txt")
+        tl.write(body_path, SIGNED_COMMIT % (tree, head))
+        signed = sb.git(["hash-object", "-t", "commit", "-w", body_path.replace("\\", "/")], repo).stdout.strip()
+        sb.git(["update-ref", "refs/heads/signed", signed], repo)
+        tl.write(os.path.join(repo, "a.txt"), "a changed again\n")
+        traps = self._markers(("fsmonitor", "pager", "extdiff", "textconv", "filter", "gpg", "hook"))
+        tl.append(
+            os.path.join(repo, ".git", "config"),
+            "[core]\n\tfsmonitor = %s\n\tpager = %s\n[pager]\n\tlog = %s\n\tstatus = %s\n[diff]\n\texternal = %s\n"
+            '[diff "tc"]\n\ttextconv = %s\n[filter "ev"]\n\tclean = %s\n\tsmudge = cat\n[log]\n\tshowSignature = true\n'
+            "[gpg]\n\tprogram = %s\n"
+            % (traps["fsmonitor"][0], traps["pager"][0], traps["pager"][0], traps["pager"][0], traps["extdiff"][0],
+               traps["textconv"][0], traps["filter"][0], traps["gpg"][0]),
+        )
+        hook = os.path.join(repo, ".git", "hooks", "post-index-change")
+        tl.marker_script(hook, traps["hook"][1])
+        for rel in ("b.dat", "sub/c.txt"):
+            tl.shift_mtime(os.path.join(repo, *rel.split("/")))
+        return repo, traps
+
+    def _ran(self, traps):
+        return sorted(name for name, (_, marker) in traps.items() if os.path.exists(marker))
+
+    def test_inv43_fixed_flags_block_config_traps(self):
+        repo, traps = self._trap_repo()
+        head = self.sb.git(["rev-parse", "HEAD"], repo).stdout.strip()
+        deps = self.sb.deps()
+        for call_id, call in sorted(git_ro.CALLS.items()):
+            git_ro.run(call_id, _params_for(call, head), cwd=repo, deps=deps)
+        git_ro.check_excluded(repo, deps)
+        record = tree_guard.take_snapshot(repo, deps=deps)
+        self.assertEqual(record["status"], tree_guard.STATUS_OK)
+        # 表の外の diff の機構を持つ命令も、組み立てたフラグ（--no-ext-diff・--no-textconv・--no-show-signature）で動かない
+        env = git_ro.git_env(self.sb.env)
+        for call in (git_ro.Call("p1", "log", ("-p", "-2")), git_ro.Call("p2", "log", ("-1", "--format=%H", "signed")),
+                     git_ro.Call("p3", "diff-tree", ("-p", "HEAD~1", "HEAD"))):
+            raw = git_ro._spawn(self.sb.git_exe, git_ro.build_argv(call), repo, env)
+            self.assertEqual(raw.code, 0, raw.err)
+        self.assertEqual(self._ran(traps), [])
+        # 仕掛けが生きていること（同じ対象で、固定のフラグなしの git が実行してしまう）
+        self.sb.git(["status", "--porcelain"], repo, check=False, plain=True)
+        self.sb.git(["log", "-p", "-2"], repo, check=False, plain=True)
+        self.sb.git(["log", "-1", "--format=%H", "signed"], repo, check=False, plain=True)
+        self.sb.git(["diff"], repo, check=False, plain=True)
+        self.assertEqual(self._ran(traps), ["extdiff", "filter", "fsmonitor", "gpg", "hook", "textconv"])
+
+    def test_inv43_status_runs_filter_even_with_fixed_flags(self):
+        # status を表に入れない理由（WORKTREE_CONTENT_COMMANDS）の確認
+        repo, traps = self._trap_repo()
+        argv = git_ro.build_argv(git_ro.Call("probe", "status", ("--porcelain=v2", "-z")))
+        git_ro._spawn(self.sb.git_exe, argv, repo, git_ro.git_env(self.sb.env))
+        self.assertEqual(self._ran(traps), ["filter"])
+
+class LazyFetch(unittest.TestCase):
+    """LD-53: 部分クローンの対象で、表の命令が遅延取得を起こさず、対象の uploadpack を実行しない"""
+
+    PROTECTED = {"GIT_ALLOW_PROTOCOL": "none", "GIT_NO_LAZY_FETCH": "1"}
+
+    def setUp(self):
+        sb = self.sb = tl.Sandbox()
+        self.src = sb.init_repo(sb.path("lazy-src"), {"old.txt": "old\n", "keep.txt": "keep\n"})
+        tl.write(os.path.join(self.src, "old.txt"), "new\n")
+        sb.git(["commit", "-q", "-am", "second"], self.src)
+        sb.git(["config", "uploadpack.allowfilter", "true"], self.src)
+        # 最初のコミットの old.txt の blob は、部分クローンの手元に無い（HEAD の取り出しでは取得されない）
+        self.blob = sb.git(["rev-parse", "HEAD~1:old.txt"], self.src).stdout.strip()
+        self.url = "file:///" + self.src.replace("\\", "/").lstrip("/")
+        self.work = sb.path("lazy-work")
+        os.makedirs(self.work)
+        self.marker = sb.path("uploadpack.ran")
+
+    def tearDown(self):
+        self.sb.close()
+
+    def _clone(self, name):
+        sb = self.sb
+        dst = os.path.join(self.work, name)
+        sb.git(["clone", "-q", "--filter=blob:none", "--no-local", self.url, dst], self.work)
+        sb.git(["config", "remote.origin.uploadpack", "echo ran > '%s'; git-upload-pack" % self.marker.replace("\\", "/")], dst)
+        sb.git(["config", "protocol.file.allow", "always"], dst)
+        # 行の前提: blob が手元に無い（確かめる側も取得しない環境で見る）
+        missing = sb.git(["cat-file", "-e", self.blob], dst, check=False, extra_env=self.PROTECTED)
+        self.assertNotEqual(missing.returncode, 0)
+        self.assertFalse(os.path.exists(self.marker))
+        return dst
+
+    def _params(self, call):
+        return [self.blob if kind == "rev" else self.blob[:8] if kind == "hex_prefix" else ".claude/.local/" for kind, _ in call.params]
+
+    def test_ld53_git_env_has_fixed_values(self):
+        env = git_ro.git_env(dict(self.sb.env, GIT_DIR="x", GIT_ALLOW_PROTOCOL="file", GIT_NO_LAZY_FETCH="0"))
+        for name, value in git_ro.FIXED_ENV:
+            self.assertEqual(env[name], value, name)
+        self.assertNotIn("GIT_DIR", env)
+
+    def test_ld53_lazy_fetch_rows(self):
+        for row in tl.load_table("ac55_git_lazy_fetch.json"):
+            with self.subTest(id=row["id"]):
+                dst = self._clone(row["id"])
+                given = row["input"]
+                deps = self.sb.deps()
+                if given["run"] == "call":
+                    call = git_ro.CALLS[given["call"]]
+                    git_ro.run(call.call_id, self._params(call), cwd=dst, deps=deps)
+                elif given["run"] == "all_calls":
+                    for call_id, call in sorted(git_ro.CALLS.items()):
+                        git_ro.run(call_id, self._params(call), cwd=dst, deps=deps)
+                elif given["run"] == "snapshot":
+                    record = tree_guard.take_snapshot(dst, deps=deps)
+                    self.assertEqual(record["status"], tree_guard.STATUS_OK, record["reasons"])
+                elif given["run"] == "check_excluded":
+                    git_ro.check_excluded(dst, deps)
+                else:
+                    args = [arg.replace("{blob}", self.blob) for arg in given["args"]]
+                    self.sb.git(args, dst, check=False, plain=True)
+                self.assertEqual(os.path.exists(self.marker), row["expect"]["uploadpack_ran"])
+                if os.path.exists(self.marker):
+                    os.remove(self.marker)
+
+
+class Exclusion(unittest.TestCase):
+    """4.2 の 5（AC-03 の除外の行）。グローバルの除外は数えない（LD-39）"""
+
+    def setUp(self):
+        self.sb = tl.Sandbox()
+
+    def tearDown(self):
+        self.sb.close()
+
+    def _build(self, row_id, given):
+        sb = self.sb
+        root = sb.path(row_id)
+        if given.get("no_repo"):
+            os.makedirs(root)
+            return root
+        files = {"a.txt": "a\n"}
+        if "gitignore" in given:
+            files[".gitignore"] = given["gitignore"]
+        files.update(given.get("files", {}))
+        sb.init_repo(root, files)
+        if "info_exclude" in given:
+            tl.write(os.path.join(root, ".git", "info", "exclude"), given["info_exclude"])
+        if "tracked" in given:
+            tl.write(os.path.join(root, *given["tracked"].split("/")), "kept\n")
+            sb.git(["add", "-f", given["tracked"]], root)
+            sb.git(["commit", "-q", "-m", "tracked"], root)
+        if "global_excludes" in given:
+            excludes = os.path.join(sb.home, "global-excludes")
+            tl.write(excludes, given["global_excludes"])
+            tl.write(os.path.join(sb.home, ".gitconfig"), "[core]\n\texcludesFile = %s\n" % excludes.replace("\\", "/"))
+        if given.get("worktree"):
+            wt = sb.path(row_id + "-wt")
+            sb.git(["worktree", "add", "-q", "-b", "wt-" + row_id, wt], root)
+            return wt
+        return root
+
+    def test_ac03_exclusion_rows(self):
+        for row in tl.load_table("ac03_git_exclusion.json"):
+            with self.subTest(id=row["id"]):
+                given = row["input"]
+                target = self._build(row["id"], given)
+                if given.get("unsafe"):
+                    deps = self.sb.deps(git=self.sb.runner({"GIT_TEST_ASSUME_DIFFERENT_OWNER": "1"}))
+                elif given.get("no_repo"):
+                    deps = self.sb.deps(git=self.sb.runner())
+                elif given.get("path_empty"):
+                    deps = self.sb.deps(env=dict(self.sb.env, PATH=""))
+                else:
+                    deps = self.sb.deps()
+                try:
+                    detail = git_ro.exclusion_detail(target, deps)
+                    state = git_ro.check_excluded(target, deps)
+                finally:
+                    gitconfig = os.path.join(self.sb.home, ".gitconfig")
+                    if os.path.exists(gitconfig):
+                        os.remove(gitconfig)
+                self.assertEqual(detail["state"], getattr(paths, row["expect"]["state"].upper()))
+                self.assertEqual(state, detail["state"])
+                self.assertEqual(detail["reason"], row["expect"]["reason"])
+                if "source" in row["expect"]:
+                    self.assertEqual(detail["source"], row["expect"]["source"])

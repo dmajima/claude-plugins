@@ -1,0 +1,11 @@
+{"ac": "AC-55", "inv": ["INV-43"], "batch": "first", "note": "LD-53: 部分クローン（--filter=blob:none。古いコミットの blob が手元に無い）の対象で、表の命令・tree_guard・除外の確認が遅延取得を起こさず、対象の .git/config の remote.origin.uploadpack を実行しないこと。対象は protocol.file.allow=always も書く（-c protocol.allow=never では負ける形）。plain の行は仕掛けが生きていることの確認（固定の環境の無い git が実行してしまう）。行ごとに clone を作り直す", "rows": [
+  {"id": "ac55-lazy-001", "input": {"run": "call", "call": "rev_commit"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-002", "input": {"run": "call", "call": "is_ancestor"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-003", "input": {"run": "call", "call": "disambiguate"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-004", "input": {"run": "all_calls"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-005", "input": {"run": "snapshot"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-006", "input": {"run": "check_excluded"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-007", "input": {"run": "plain", "args": ["rev-parse", "--verify", "-q", "{blob}^{commit}"]}, "expect": {"uploadpack_ran": true}},
+  {"id": "ac55-lazy-008", "input": {"run": "plain", "args": ["merge-base", "--is-ancestor", "{blob}", "HEAD"]}, "expect": {"uploadpack_ran": true}},
+  {"id": "ac55-lazy-009", "input": {"run": "plain", "args": ["cat-file", "-t", "{blob}"]}, "expect": {"uploadpack_ran": true}}
+]}

@@ -1,0 +1,6 @@
+# 対象の不変（tree_guard）と git の読み取り専用の呼び出し（git_ro）。08-impl-contracts の 2.3・T1-06
+# core だけを import する（2.2。core から tree は import しない）
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")

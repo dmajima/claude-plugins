@@ -1,0 +1,18 @@
+{"ac": "AC-55", "inv": ["INV-43"], "batch": "first", "note": "git の終了コードと標準エラー（LC_ALL=C の文言）から結果の種類を決める。文言は 2026-11-23 の git 2.41.0.windows.2 で観測した形", "rows": [
+  {"id": "ac55-cls-001", "input": {"call": "toplevel", "code": 0, "err": "", "kind": null}, "expect": {"kind": "ok"}},
+  {"id": "ac55-cls-002", "input": {"call": "head", "code": 1, "err": "", "kind": null}, "expect": {"kind": "ok"}},
+  {"id": "ac55-cls-003", "input": {"call": "toplevel", "code": 1, "err": "", "kind": null}, "expect": {"kind": "failed"}},
+  {"id": "ac55-cls-004", "input": {"call": "toplevel", "code": 128, "err": "fatal: detected dubious ownership in repository at 'C:/x/repo'\nTo add an exception for this directory, call:\n", "kind": null}, "expect": {"kind": "unsafe_repository"}},
+  {"id": "ac55-cls-005", "input": {"call": "head", "code": 128, "err": "fatal: detected dubious ownership in repository at '/srv/repo'\n", "kind": null}, "expect": {"kind": "unsafe_repository"}},
+  {"id": "ac55-cls-006", "input": {"call": "toplevel", "code": 128, "err": "fatal: not a git repository (or any of the parent directories): .git\n", "kind": null}, "expect": {"kind": "not_repository"}},
+  {"id": "ac55-cls-007", "input": {"call": "check_ignore", "code": 1, "err": "", "kind": null}, "expect": {"kind": "ok"}},
+  {"id": "ac55-cls-008", "input": {"call": "check_ignore", "code": 128, "err": "fatal: cannot have both --quiet and --verbose\n", "kind": null}, "expect": {"kind": "failed"}},
+  {"id": "ac55-cls-009", "input": {"call": "index_entries", "code": 129, "err": "error: unknown option `no-ext-diff'\n", "kind": null}, "expect": {"kind": "failed"}},
+  {"id": "ac55-cls-010", "input": {"call": "is_ancestor", "code": 1, "err": "", "kind": null}, "expect": {"kind": "ok"}},
+  {"id": "ac55-cls-011", "input": {"call": "is_ancestor", "code": 128, "err": "fatal: Not a valid commit name deadbeef\n", "kind": null}, "expect": {"kind": "failed"}},
+  {"id": "ac55-cls-012", "input": {"call": "toplevel", "code": null, "err": "", "kind": "timeout"}, "expect": {"kind": "timeout"}},
+  {"id": "ac55-cls-013", "input": {"call": "toplevel", "code": 0, "err": "", "kind": "output_limit"}, "expect": {"kind": "output_limit"}},
+  {"id": "ac55-cls-014", "input": {"call": "toplevel", "code": null, "err": "", "kind": "git_missing"}, "expect": {"kind": "git_missing"}},
+  {"id": "ac55-cls-015", "input": {"call": "remote_url", "code": 1, "err": "", "kind": null}, "expect": {"kind": "ok"}},
+  {"id": "ac55-cls-016", "input": {"call": "rev_commit", "code": 1, "err": "", "kind": null}, "expect": {"kind": "ok"}}
+]}
