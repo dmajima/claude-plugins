@@ -1,0 +1,617 @@
+# B05（preflight run）と B13（mode downgrade）の試験（AC-13・AC-45・INV-17・18・34・35・41・48、LD-40・LD-48、SC-16）
+# 一時フォルダのホーム・作業フォルダ・対象・作業領域で、封筒・state.json・窓の印・preflight.json を確かめる。
+# 対象には書き込まない。git と claude --version は偽物（本物の git をリポジトリで起動しない。claude を起動しない）
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import contextlib
+import copy
+import io
+import json
+import os
+import unittest
+from datetime import date, datetime, timedelta, timezone
+
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+_SCRIPTS = os.path.dirname(_TESTS)
+if _SCRIPTS not in sys.path:
+    sys.path[:0] = [_SCRIPTS]
+if _TESTS not in sys.path:
+    sys.path.append(_TESTS)
+
+from core import BBError, fixedtext, jsonio, output, paths, registry, safe_io, schema, window  # noqa: E402
+from entry import dispatch  # noqa: E402
+from preflight import baseline, mode, preflight  # noqa: E402
+
+import preflight_testlib as tl  # noqa: E402
+
+CANARY = "canary-secret-5d81"
+RUN = tl.RUN
+
+
+class RunBase(unittest.TestCase):
+    def setUp(self):
+        self.sb = tl.Sandbox()
+        self.addCleanup(self.sb.close)
+
+    def b05(self, cwd=None, deps=None):
+        env = preflight.run_envelope(RUN, deps or self.sb.deps(), cwd=cwd or self.sb.ws, boundary=self.sb.root)
+        json.loads(output.render(env))
+        return env
+
+    def b13(self, deps=None):
+        env = preflight.downgrade_envelope(RUN, deps or self.sb.deps())
+        json.loads(output.render(env))
+        return env
+
+    def state(self):
+        return window.load_state(self.sb.deps(), RUN)
+
+    def record(self):
+        return preflight.load_record(self.sb.deps(), RUN)
+
+    def drop_record(self):
+        os.remove(preflight.record_path(self.sb.deps(), RUN))
+
+    def text(self, env):
+        return output.render(env)
+
+
+class Basic(RunBase):
+    def test_interactive_outside_first_run(self):
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual((env["exit"], env["ok"], env["cmd"], env["run_id"], env["stop"]), (0, True, "preflight run", RUN, None))
+        data = env["data"]
+        base = safe_io.to_slash(safe_io.realpath(self.sb.base))
+        self.assertEqual((data["decision"], data["position"], data["data_root"], data["data_root_kind"], data["data_root_reason"]), ("continue", "outside", base, "home", "no_repo"))
+        self.assertTrue(env["display"][0].startswith("保存先: " + base))
+        self.assertEqual(env["next"], [output.bash_next(env["next"][0]["command"].split('"')[1], "tree snapshot --run " + RUN)])
+        self.assertTrue(data["asset_pending"])
+        self.assertEqual(data["phases"], {"static": "run", "query": "run", "dynamic": "run"})
+        self.assertEqual(data["client_version"], "2.1.317")
+        self.assertIn("Claude Code 2.1.317", data["b2"]["line"])
+        self.assertTrue(data["plan_line"]["text"].startswith("起動位置と対象の Claude 設定: 起動位置は対象の外"))
+        self.assertTrue(data["plan_line"]["emphasize"])
+        self.assertEqual(data["report_notes"], [])
+        state = self.state()
+        self.assertEqual((state["attended"]["value"], state["attended"]["reason"], state["attended"]["by"]), ("interactive", "attended_1", "preflight run"))
+        self.assertEqual((state["data_root"], state["data_root_kind"], state["target_key"]), (base, "home", paths.target_key(self.sb.target)))
+        record = self.record()
+        self.assertEqual(sorted(record["by_asset"]), ["company", "customer", "self"])
+        self.assertEqual(record["decision"]["asset"], None)
+        self.assertEqual(self.sb.git.calls, [])
+
+    def test_non_interactive_without_scope_stops(self):
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual((env["exit"], env["ok"], env["stop"]["code"]), (10, False, "SCOPE_UNCONFIRMED"))
+        self.assertIn("何が起きたか: " + env["stop"]["what"], env["display"])
+        self.assertIn("次の手段: " + env["stop"]["next"], env["display"])
+        self.assertTrue(env["next"][0]["command"].endswith("session end --run " + RUN))
+        self.assertEqual(env["data"]["decision"], "stop")
+        self.assertEqual(self.state()["attended"]["value"], "non_interactive")
+
+    def test_argument_makes_non_interactive(self):
+        self.sb.make_run(args={"non_interactive": True})
+        env = self.b05()
+        self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+        self.assertEqual(self.state()["attended"]["reason"], "argument")
+
+    def test_unexpected_attended_value_is_undetermined(self):
+        for value in ("", "01", " 1", "true"):
+            with self.subTest(value=value):
+                self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = value
+                self.sb.make_run()
+                if os.path.exists(preflight.record_path(self.sb.deps(), RUN)):
+                    self.drop_record()
+                env = self.b05()
+                self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+                self.assertEqual(self.state()["attended"]["code"], "MODE_UNDETERMINED")
+
+    def test_usage_errors(self):
+        for argv in (["preflight", "run", "--run", "bad"], ["preflight", "run"], ["preflight", "go", "--run", RUN]):
+            with self.subTest(argv=argv):
+                with self.assertRaises(BBError) as caught:
+                    preflight.main(argv, self.sb.deps())
+                self.assertEqual(caught.exception.exit_code, 2)
+        with self.assertRaises(BBError) as caught:
+            preflight.downgrade_main(["mode", "downgrade", "--run", RUN, "x"], self.sb.deps())
+        self.assertEqual(caught.exception.exit_code, 2)
+
+    def test_flow_errors(self):
+        self.sb.make_run(target="")
+        with self.assertRaises(BBError) as caught:
+            self.b05()
+        self.assertEqual(caught.exception.exit_code, 2)
+        self.sb.make_run(target=self.sb.path("gone"))
+        with self.assertRaises(BBError) as caught:
+            self.b05()
+        self.assertEqual(caught.exception.exit_code, 13)
+        self.sb.make_run(mode="refresh")
+        with self.assertRaises(BBError) as caught:
+            self.b05()
+        self.assertEqual(caught.exception.exit_code, 2)
+
+    def test_main_emits_error_envelope(self):
+        self.sb.make_run(target=self.sb.path("gone"))
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = preflight.main(["preflight", "run", "--run", RUN], self.sb.deps())
+        env = json.loads(out.getvalue())
+        self.assertEqual((code, env["exit"], env["cmd"]), (13, 13, "preflight run"))
+
+
+class VenvCheck(RunBase):
+    def test_base_python_inside_target_is_13(self):
+        for name in ("base_prefix", "base_executable"):
+            with self.subTest(name=name):
+                inside = os.path.join(self.sb.target, ".venv-base")
+                record = self.sb.venv_record(**{name: inside})
+                self.sb.make_run(venv=record)
+                with self.assertRaises(BBError) as caught:
+                    self.b05()
+                self.assertEqual(caught.exception.exit_code, 13)
+                self.assertIn(name, caught.exception.message)
+
+    def test_broken_venv_json_is_13(self):
+        self.sb.make_run()
+        safe_io.write_json(paths.venv_json_path(self.sb.deps(), RUN), {"schema": "bb.venv/1"}, self.sb.roots())
+        with self.assertRaises(BBError) as caught:
+            self.b05()
+        self.assertEqual(caught.exception.exit_code, 13)
+
+
+class TargetSettings(RunBase):
+    def setUp(self):
+        RunBase.setUp(self)
+        settings = {"env": {"PATH": CANARY, "BASH_ENV": CANARY, "FOO": CANARY}, "hooks": {"PreToolUse": []}}
+        tl.build_tree(self.sb.target, {"files": {".claude/settings.json": json.dumps(settings), "CLAUDE.md": "# " + CANARY + "\n", "src/a.py": "x = 1\n"}})
+        self.before = tl.snapshot(self.sb.target)
+
+    def tearDown(self):
+        self.assertEqual(tl.snapshot(self.sb.target), self.before)
+
+    def test_env_override_inside_stops_in_every_mode(self):
+        for attended, args in (("1", {}), ("0", {}), (None, {}), ("1", {"non_interactive": True})):
+            with self.subTest(attended=attended, args=args):
+                if attended is None:
+                    self.sb.env.pop("CLAUDE_CODE_SESSION_ATTENDED", None)
+                else:
+                    self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = attended
+                self.sb.make_run(args=args)
+                if os.path.exists(preflight.record_path(self.sb.deps(), RUN)):
+                    self.drop_record()
+                env = self.b05(cwd=self.sb.target)
+                self.assertEqual((env["exit"], env["stop"]["code"]), (10, "TARGET_ENV_OVERRIDE"))
+                text = self.text(env)
+                self.assertNotIn(CANARY, text)
+                self.assertTrue(any("PATH" in line and "BASH_ENV" in line and "値は出しません" in line for line in env["display"]))
+                self.assertIn('target="%s"' % safe_io.to_slash(safe_io.realpath(self.sb.target)), env["stop"]["next"])
+                self.assertEqual(env["data"]["findings"]["env_override_keys"], ["BASH_ENV", "PATH"])
+                self.assertNotIn(CANARY, json.dumps(self.record(), ensure_ascii=False))
+
+    def test_env_override_from_a_subfolder_cwd(self):
+        sub = os.path.join(self.sb.target, "src")
+        self.sb.make_run()
+        env = self.b05(cwd=sub)
+        self.assertEqual(env["stop"]["code"], "TARGET_ENV_OVERRIDE")
+        self.assertEqual(env["data"]["position"], "inside")
+
+    def test_env_override_outside_does_not_stop(self):
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual(env["exit"], 0)
+        self.assertEqual(env["data"]["findings"]["env_override_keys"], ["BASH_ENV", "PATH"])
+        self.assertNotIn(CANARY, self.text(env))
+
+    def test_ancestor_shows_cwd_side_and_continues(self):
+        parent = os.path.dirname(self.sb.target)
+        tl.build_tree(parent, {"files": {".claude/settings.json": json.dumps({"env": {"PATH": CANARY}})}})
+        self.sb.make_run()
+        env = self.b05(cwd=parent)
+        self.assertEqual((env["exit"], env["data"]["position"]), (0, "ancestor"))
+        self.assertIn("cwd_is_ancestor", env["data"]["warnings"])
+        self.assertIn("起動位置の設定: .claude/", env["data"]["plan_line"]["text"])
+        self.assertNotIn(CANARY, self.text(env))
+
+
+class Baselines(RunBase):
+    def setUp(self):
+        RunBase.setUp(self)
+        tl.build_tree(self.sb.target, {"files": {".claude/settings.json": "{\"permissions\": {}}\n", "CLAUDE.md": "# memo\n", ".vscode/tasks.json": "{}\n"}})
+
+    def confirm_baseline(self):
+        """対話の B05 の基準を、②の承認（B12）が書く形で scope に記録したことにする"""
+        self.sb.make_run()
+        env = self.b05(cwd=self.sb.target)
+        self.assertEqual(env["exit"], 0)
+        self.assertTrue(env["data"]["needs_confirmation"])
+        self.assertIn("基準: 未記録（承認すると記録する。非対話は基準と一致するときだけ続行）", env["data"]["plan_line"]["text"])
+        hint = preflight.start_hint("audit", safe_io.realpath(self.sb.target))
+        self.assertIn("対象の設定が見つかったため、対象の外での起動を強く勧めます。" + hint, env["display"])
+        self.assertEqual(env["data"]["report_notes"], ["FT-K1"])
+        current = self.record()["baseline"]
+        recorded = {"sha256": current["sha256"], "paths": current["paths"], "files": current["files"], "computed_at": current.get("computed_at")}
+        self.sb.register(asset="self", confirmed=True, config_baseline=recorded)
+        self.drop_record()
+
+    def test_non_interactive_inside_match_continues(self):
+        self.confirm_baseline()
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run()
+        tl.write(os.path.join(self.sb.target, "CLAUDE.md"), "# memo\r\n")
+        env = self.b05(cwd=self.sb.target)
+        self.assertEqual((env["exit"], env["data"]["baseline"]["status"]), (0, "match"))
+        self.assertEqual(env["data"]["phases"], {"static": "run", "query": "preapproved_only", "dynamic": "not_run"})
+        self.assertIn(mode.label(self.state()["attended"]), env["display"])
+        self.assertFalse(env["data"]["plan_line"]["emphasize"])
+        self.assertEqual(env["data"]["report_notes"], ["FT-K1", "FT-K2"])
+
+    def test_non_interactive_inside_changed_stops_with_names_only(self):
+        self.confirm_baseline()
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run()
+        tl.write(os.path.join(self.sb.target, "CLAUDE.md"), "# " + CANARY + "\n")
+        tl.write(os.path.join(self.sb.target, ".mcp.json"), "{\"mcpServers\": {\"x\": {\"command\": \"" + CANARY + "\"}}}")
+        env = self.b05(cwd=self.sb.target)
+        self.assertEqual((env["exit"], env["stop"]["code"]), (10, "TARGET_CONFIG_CHANGED"))
+        self.assertEqual(env["data"]["baseline"]["changed"], [".mcp.json", "CLAUDE.md"])
+        self.assertTrue(any(line.startswith("基準から変わったパス（名前だけ。内容は出しません）: .mcp.json・CLAUDE.md") for line in env["display"]))
+        self.assertNotIn(CANARY, self.text(env))
+        self.assertTrue(env["data"]["plan_line"]["emphasize"])
+        self.assertEqual(env["data"]["report_notes"], ["FT-K1"])
+
+    def test_non_interactive_inside_without_baseline_stops(self):
+        self.sb.register(asset="company", confirmed=True, config_baseline=None)
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run()
+        env = self.b05(cwd=self.sb.target)
+        self.assertEqual(env["stop"]["code"], "CWD_IN_TARGET")
+        self.assertIn('target="', env["stop"]["next"])
+        self.assertTrue(env["data"]["plan_line"]["text"].endswith("基準: 未記録"))
+        self.assertNotIn("承認すると記録する", env["data"]["plan_line"]["text"])
+
+    def test_inv48_first_cwd_is_kept(self):
+        self.sb.make_run()
+        first = self.b05(cwd=self.sb.ws)
+        second = self.b05(cwd=self.sb.target)
+        self.assertEqual((first["data"]["position"], second["data"]["position"]), ("outside", "outside"))
+        self.assertEqual(first["data"]["data_root"], second["data"]["data_root"])
+
+
+class Customers(RunBase):
+    def test_consent_expired_non_interactive(self):
+        key, target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")
+        self.sb.consent(key, target_dir, period={"start": "2026-10-01", "end": "2026-11-01", "hours": None})
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual(env["stop"]["code"], "CONSENT_EXPIRED")
+
+    def test_consent_ok_non_interactive_outside(self):
+        key, target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")
+        self.sb.consent(key, target_dir)
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run(mode="retest")
+        env = self.b05()
+        self.assertEqual(env["exit"], 0)
+        self.assertEqual(env["reasons"], ["CUSTOMER_DYNAMIC_UNSUPPORTED", "NON_INTERACTIVE"])
+        self.assertEqual(env["data"]["target_dir"], safe_io.to_slash(target_dir))
+
+    def test_consent_missing_is_skipped_for_scope_only(self):
+        self.sb.register(asset="customer", confirmed=True, customer="Acme")
+        self.sb.make_run(args={"scope_only": True})
+        self.assertEqual(self.b05()["exit"], 0)
+        self.sb.make_run(args={})
+        self.drop_record()
+        self.assertEqual(self.b05()["stop"]["code"], "CONSENT_MISSING")
+
+    def test_customer_non_interactive_inside_stops(self):
+        key, target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")
+        self.sb.consent(key, target_dir)
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run()
+        env = self.b05(cwd=self.sb.target)
+        self.assertEqual(env["stop"]["code"], "CWD_IN_TARGET")
+
+    def test_by_asset_for_interactive_first_run_inside(self):
+        tl.build_tree(self.sb.target, {"files": {".mcp.json": "{}", "CLAUDE.md": "# memo"}})
+        self.sb.make_run()
+        env = self.b05(cwd=self.sb.target)
+        self.assertEqual(env["exit"], 0)
+        by_asset = self.record()["by_asset"]
+        self.assertEqual((by_asset["customer"]["start"], by_asset["customer"]["stop_code"]), (False, "CWD_IN_TARGET"))
+        self.assertEqual((by_asset["self"]["start"], by_asset["self"]["needs_confirmation"]), (True, True))
+        self.assertIn("基準: 顧客の資産では使わない", by_asset["customer"]["plan_line"]["text"])
+        self.assertIn("基準: 未記録", by_asset["company"]["plan_line"]["text"])
+
+
+class ConsentTable(unittest.TestCase):
+    def base(self):
+        sb = tl.Sandbox(prefix="bb-t107-cg-")
+        self.addCleanup(sb.close)
+        target_dir = sb.path("td")
+        key = paths.target_key(sb.target)
+        registry.ensure_target(sb.deps(), key, sb.target, "customer", None, paths.home_base(sb.deps()), "home", paths.target_dir(paths.home_base(sb.deps()), sb.target, key, "Acme"))
+        entry = registry.load(sb.deps(), key)
+        return copy.deepcopy(sb.consent(key, entry["target_dir"]))
+
+    def apply(self, record, values):
+        for dotted, value in values.get("set", {}).items():
+            node = record
+            parts = dotted.split(".")
+            for part in parts[:-1]:
+                node = node[part]
+            node[parts[-1]] = value
+        for dotted in values.get("delete", []):
+            node = record
+            parts = dotted.split(".")
+            for part in parts[:-1]:
+                node = node[part]
+            del node[parts[-1]]
+        return record
+
+    def test_ac45_consent_gate_rows(self):
+        template = self.base()
+        rows = tl.load_table("ac45_consent_gate.json")
+        self.assertGreaterEqual(len(rows), 29)
+        for row in rows:
+            with self.subTest(id=row["id"]):
+                values = row["input"]
+                record = self.apply(copy.deepcopy(template), values)
+                status = {"missing": registry.FILE_MISSING, "mismatch": registry.FILE_MISMATCH, "unregistered": registry.FILE_UNREGISTERED}.get(values.get("status"), registry.FILE_OK)
+                today = jsonio.parse_date(values.get("today", "2026-11-23"))
+                areas = values.get("areas", list(preflight.KNOWN_AREAS))
+                self.assertEqual(preflight.consent_codes(None if status == registry.FILE_MISSING else record, status, today, areas), row["expect"])
+
+    def test_today_uses_local_timezone(self):
+        jst = timezone(timedelta(hours=9))
+        deps = tl.Sandbox(prefix="bb-t107-tz-")
+        self.addCleanup(deps.close)
+        instant = datetime(2026, 11, 22, 15, 30, tzinfo=timezone.utc)
+        self.assertEqual(preflight._today(deps.deps(now=lambda: instant, local_tz=jst)), date(2026, 11, 23))
+        self.assertEqual(preflight._today(deps.deps(now=lambda: instant, local_tz=timezone.utc)), date(2026, 11, 22))
+
+
+class Storage(RunBase):
+    def test_repo_excluded_is_used(self):
+        repo = self.sb.path("wsrepo")
+        os.makedirs(os.path.join(repo, ".git"))
+        os.makedirs(os.path.join(repo, "sub"))
+        self.sb.git.excluded = True
+        self.sb.make_run()
+        env = self.b05(cwd=os.path.join(repo, "sub"))
+        expected = safe_io.to_slash(os.path.join(safe_io.realpath(repo), ".claude", ".local", "plugins", "bug-bounty"))
+        self.assertEqual((env["data"]["data_root"], env["data"]["data_root_kind"]), (expected, "repo"))
+        self.assertTrue(self.sb.git.calls)
+        for argv, cwd in self.sb.git.calls:
+            self.assertTrue(safe_io.same_path(cwd, repo))
+
+    def test_repo_not_excluded_goes_home_with_notice(self):
+        repo = self.sb.path("wsrepo")
+        os.makedirs(os.path.join(repo, ".git"))
+        self.sb.make_run()
+        env = self.b05(cwd=repo)
+        self.assertEqual((env["data"]["data_root_kind"], env["data"]["data_root_reason"]), ("home", "not_excluded"))
+        self.assertIn(".gitignore は編集していません", env["display"][0])
+
+    def test_target_repo_is_never_used_and_git_not_run_in_target(self):
+        os.makedirs(os.path.join(self.sb.target, ".git"))
+        self.sb.git.excluded = True
+        self.sb.make_run()
+        env = self.b05(cwd=self.sb.target)
+        self.assertEqual((env["data"]["data_root_kind"], env["data"]["data_root_reason"]), ("home", "repo_is_target"))
+        self.assertEqual(self.sb.git.calls, [])
+
+    def test_ld40_fixed_location_invalid(self):
+        old_repo = self.sb.path("oldrepo")
+        old_root = os.path.join(old_repo, ".claude", ".local", "plugins", "bug-bounty")
+        os.makedirs(old_root)
+        self.sb.register(asset="self", confirmed=True, data_root=old_root, kind="repo")
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+        self.assertTrue(any("条件を外れたため使いません" in line for line in env["display"]))
+        self.assertEqual(env["data"]["data_root_kind"], "home")
+        self.assertEqual(self.record()["scope"]["status"], "relocated")
+
+    def test_fixed_home_location_is_kept(self):
+        key, target_dir = self.sb.register(asset="self", confirmed=True)
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual((env["exit"], env["data"]["data_root_reason"], env["data"]["target_dir"]), (0, "fixed", safe_io.to_slash(target_dir)))
+        self.assertTrue(any(line == "対象のフォルダ: " + safe_io.to_slash(target_dir) for line in env["display"]))
+
+
+class WindowAndB2(RunBase):
+    def test_window_is_updated_and_entry_used(self):
+        self.sb.make_run()
+        self.sb.open_window(permission_mode="auto")
+        env = self.b05()
+        win = window.read_window(self.sb.deps(), tl.SID)[0]
+        self.assertEqual((win["data_root"], win["target_realpath"]), (env["data"]["data_root"], safe_io.to_slash(safe_io.realpath(self.sb.target))))
+        self.assertEqual(win["attended"], {"value": "interactive", "reason": "attended_1"})
+        self.assertEqual(schema.validate(win, schema.WINDOW), [])
+        self.assertTrue(env["next"][0]["command"].startswith('bash "C:/plugins/bug-bounty/references/scripts/entry/bb.sh" '))
+        b2 = env["data"]["b2"]
+        self.assertEqual((b2["hook"], b2["permission_mode"], b2["add_mode_text"], b2["add_hook_text"]), ("confirmed", "auto", True, False))
+        self.assertTrue(b2["line"].endswith(fixedtext.get("FT-B2.mode")))
+
+    def test_permission_mode_from_canary_without_window(self):
+        self.sb.make_run(hook="not_confirmed")
+        deps = self.sb.deps()
+        record = {
+            "schema": "bb.canary/1", "run_id": RUN, "nonce_sha256": "c" * 64, "session_id": "s2", "permission_mode": "acceptEdits",
+            "agent_context": "main", "agent_id": None, "env_flags": "B", "tool_use_id": None,
+            "observed_at": jsonio.iso_utc(self.sb.now), "decision": "deny",
+        }
+        safe_io.ensure_dir(paths.session_dir(deps, "s2"), self.sb.roots())
+        safe_io.write_json(paths.canary_path(deps, "s2"), record, self.sb.roots())
+        env = self.b05()
+        b2 = env["data"]["b2"]
+        self.assertEqual((b2["hook"], b2["hook_label"], b2["permission_mode"]), ("not_confirmed", "未確認", "acceptEdits"))
+        self.assertIn(fixedtext.get("FT-B2.hook"), b2["line"])
+
+    def test_b2_material_lines(self):
+        status = fixedtext.get("FT-B2.status")
+        self.assertEqual(status.count("\u3008"), 3)
+        line = preflight.b2_material("confirmed", "default", "2.1.317")["line"]
+        self.assertEqual(line, "検査の状態: フック有効・権限モードdefault・Claude Code 2.1.317。")
+        self.assertNotIn("\u3008", line)
+        line = preflight.b2_material("maybe_disabled", None, "版不明")["line"]
+        self.assertEqual(line, "検査の状態: フック無効の可能性・権限モード不明・Claude Code 版不明。" + fixedtext.get("FT-B2.hook"))
+        line = preflight.b2_material("not_confirmed", "bypassPermissions", "2.1.317")["line"]
+        self.assertTrue(line.endswith(fixedtext.get("FT-B2.hook") + fixedtext.get("FT-B2.mode")))
+
+    def test_hook_key(self):
+        self.assertEqual(preflight.hook_key({"hook": {"status": "confirmed"}}), "confirmed")
+        self.assertEqual(preflight.hook_key({"hook": {"status": "not_confirmed", "detail": "executed"}}), "maybe_disabled")
+        self.assertEqual(preflight.hook_key({"hook": None}, disable_all_hooks=True), "maybe_disabled")
+        self.assertEqual(preflight.hook_key({"hook": None}), "not_confirmed")
+
+    def test_version_unknown_does_not_stop(self):
+        self.sb.version_output = None
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual((env["exit"], env["data"]["client_version"]), (0, "版不明"))
+        self.assertIn("Claude Code 版不明", env["data"]["b2"]["line"])
+
+    def test_unrecorded_venv_is_shown(self):
+        os.makedirs(os.path.join(self.sb.ws, ".venv"))
+        self.sb.make_run()
+        env = self.b05()
+        self.assertTrue(any(line.startswith("記録の無い .venv があります（使いません）: ") for line in env["display"]))
+
+
+class Downgrade(RunBase):
+    def test_after_b05_without_scope_stops(self):
+        self.sb.make_run()
+        self.sb.open_window()
+        self.assertEqual(self.b05()["exit"], 0)
+        env = self.b13()
+        self.assertEqual((env["cmd"], env["exit"], env["stop"]["code"]), ("mode downgrade", 10, "SCOPE_UNCONFIRMED"))
+        state = self.state()
+        self.assertEqual((state["attended"]["value"], state["attended"]["reason"], state["attended"]["before"]), ("undetermined", "downgraded", "interactive"))
+        self.assertEqual(window.read_window(self.sb.deps(), tl.SID)[0]["attended"], {"value": "undetermined", "reason": "downgraded"})
+        self.assertEqual(self.record()["cmd"], "mode downgrade")
+        again = self.b05()
+        self.assertEqual(again["stop"]["code"], "SCOPE_UNCONFIRMED")
+        self.assertEqual(self.state()["attended"]["reason"], "downgraded")
+
+    def test_without_record(self):
+        self.sb.make_run()
+        env = self.b13()
+        self.assertEqual((env["exit"], env["reasons"], env["data"]["reevaluated"]), (0, ["MODE_UNDETERMINED"], False))
+        self.assertEqual(self.state()["attended"]["reason"], "downgraded")
+
+    def test_with_confirmed_scope_continues_without_dynamic(self):
+        self.sb.register(asset="self", confirmed=True)
+        self.sb.make_run(mode="retest")
+        self.assertEqual(self.b05()["data"]["phases"]["dynamic"], "run")
+        env = self.b13()
+        self.assertEqual((env["exit"], env["reasons"]), (0, ["MODE_UNDETERMINED"]))
+        self.assertEqual(env["data"]["phases"], {"static": "run", "query": "preapproved_only", "dynamic": "not_run"})
+        self.assertEqual(self.record()["by_asset"]["self"]["dynamic_reasons"], ["MODE_UNDETERMINED"])
+
+    def test_corrupt_record_is_12(self):
+        self.sb.make_run()
+        self.b05()
+        safe_io.write_json(preflight.record_path(self.sb.deps(), RUN), {"schema": preflight.SCHEMA, "run_id": RUN}, self.sb.roots())
+        with self.assertRaises(BBError) as caught:
+            self.b13()
+        self.assertEqual(caught.exception.exit_code, 12)
+
+    def test_record_of_another_target_is_12(self):
+        self.sb.make_run()
+        self.b05()
+        other = self.sb.path("other")
+        os.makedirs(other)
+        self.sb.set_state(target_realpath=safe_io.to_slash(other))
+        with self.assertRaises(BBError) as caught:
+            self.b13()
+        self.assertEqual(caught.exception.exit_code, 12)
+
+
+class ScopeContract(RunBase):
+    """scope の計画本文（B14）と②の承認での基準の記録（B12）が読む tmp/preflight.json の最上位の欄"""
+
+    def test_record_is_in_tmp_and_has_the_read_keys(self):
+        tl.build_tree(self.sb.target, {"files": {"CLAUDE.md": "# memo\n"}})
+        self.sb.make_run()
+        self.b05(cwd=self.sb.target)
+        path = preflight.record_path(self.sb.deps(), RUN)
+        self.assertTrue(safe_io.same_path(os.path.dirname(path), paths.tmp_dir(self.sb.deps(), RUN)))
+        doc = safe_io.read_json(path)
+        self.assertIsInstance(doc["launch_line"], str)
+        self.assertTrue(doc["launch_line"].startswith("起動位置と対象の Claude 設定: 起動位置は対象の中"))
+        self.assertNotIn("基準:", doc["launch_line"])
+        self.assertEqual((doc["baseline_status"], doc["cwd_in_target"], doc["client_version"]), ("unrecorded", True, "2.1.317"))
+        base = doc["baseline"]
+        self.assertTrue(schema.matches(schema.SHA256, base["sha256"]))
+        self.assertTrue(jsonio.is_time(base["computed_at"]))
+        self.assertEqual(base["paths"], ["CLAUDE.md"])
+        # scope が config_baseline.files に写す条件（相対パス → 64 桁の SHA-256）を満たす
+        self.assertEqual(sorted(base["files"]), ["CLAUDE.md"])
+        self.assertTrue(all(schema.matches(schema.SHA256, value) for value in base["files"].values()))
+
+    def test_outside_has_no_baseline(self):
+        self.sb.make_run()
+        self.b05()
+        doc = safe_io.read_json(preflight.record_path(self.sb.deps(), RUN))
+        self.assertEqual((doc["baseline"], doc["baseline_status"], doc["cwd_in_target"]), (None, None, False))
+
+    def test_uncomputable_baseline_is_in_the_line_not_the_status(self):
+        tl.build_tree(self.sb.target, {"files": {"CLAUDE.md": "x" * (baseline.DEFAULT_LIMITS["file_bytes"] + 1)}})
+        self.sb.make_run()
+        self.b05(cwd=self.sb.target)
+        doc = safe_io.read_json(preflight.record_path(self.sb.deps(), RUN))
+        self.assertIsNone(doc["baseline_status"])
+        self.assertIsNone(doc["baseline"]["sha256"])
+        self.assertIn("基準: 計算できない（大きすぎるファイルがある）", doc["launch_line"])
+
+    def test_customer_line_does_not_offer_to_record(self):
+        key, target_dir = self.sb.register(asset="customer", confirmed=False, customer="Acme")
+        self.sb.make_run()
+        self.b05(cwd=self.sb.target)
+        doc = safe_io.read_json(preflight.record_path(self.sb.deps(), RUN))
+        self.assertIsNone(doc["baseline_status"])
+        self.assertIn("基準: 顧客の資産では使わない", doc["launch_line"])
+
+    def test_scope_reader_accepts_the_record(self):
+        try:
+            from scope import plan as plan_mod
+        except ImportError:
+            self.skipTest("scope がまだ無い")
+        self.sb.make_run()
+        self.b05(cwd=self.sb.target)
+        doc = plan_mod.preflight_material(self.sb.deps(), RUN)
+        self.assertEqual(doc.get("cwd_in_target"), True)
+        self.assertEqual(doc.get("run_id"), RUN)
+
+
+class Dispatch(RunBase):
+    """entry/dispatch から B05・B13 を呼ぶ（cwd は試験の cwd。保存先の除外の確認は偽の git が答える）"""
+
+    def call(self, argv):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = dispatch.main(argv, deps=self.sb.deps(), out=out)
+        lines = [line for line in out.getvalue().splitlines() if line]
+        self.assertEqual(len(lines), 1)
+        return code, json.loads(lines[0])
+
+    def test_b05_and_b13_through_dispatch(self):
+        self.sb.make_run()
+        code, env = self.call(["preflight", "run", "--run", RUN])
+        self.assertEqual((code, env["cmd"], env["exit"]), (0, "preflight run", 0))
+        self.assertEqual(self.state()["steps"][-1]["cmd"], "preflight run")
+        for argv, cwd in self.sb.git.calls:
+            self.assertNotIn(os.path.normcase(safe_io.realpath(self.sb.target)), os.path.normcase(safe_io.realpath(cwd)))
+        code, env = self.call(["mode", "downgrade", "--run", RUN])
+        self.assertEqual((code, env["cmd"], env["stop"]["code"]), (10, "mode downgrade", "SCOPE_UNCONFIRMED"))
