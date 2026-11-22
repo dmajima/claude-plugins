@@ -1,0 +1,275 @@
+# entry/bb.sh と setup/ の試験（bash で起動する。3.2 の形・2.4 の終了コード・2.5 の封筒・INV-40・INV-42・B02・B32・B01〜B31 の流れ）
+# HOME（Windows は USERPROFILE も）を一時フォルダに差し替えて、利用者のホーム側の基点に触れない
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+_SCRIPTS = os.path.dirname(_TESTS)
+if _SCRIPTS not in sys.path:
+    sys.path[:0] = [_SCRIPTS]
+
+from core import envpolicy, fixedtext, jsonio, reasons, safe_io  # noqa: E402
+from entry import dispatch  # noqa: E402
+
+BB = os.path.join(_SCRIPTS, "entry", "bb.sh")
+SETUP = os.path.join(_SCRIPTS, "setup", "setup_venv.sh")
+TEARDOWN = os.path.join(_SCRIPTS, "setup", "teardown_venv.sh")
+RUN = "r20261123T010203Z-1a2b3c4d"
+NONCE = "0123456789abcdef0123456789abcdef"
+SAMPLES = {"R": RUN, "N": NONCE, "H": "ab" * 32, "I": "args.txt", "P": "p0001", "E": "e1", "S": "approve", "M": "audit"}
+DATA_REL = (".claude", ".local", "plugins", "bug-bounty")
+
+
+def find_bash():
+    """Git Bash か POSIX の bash（Windows の System32 の bash は WSL を起動するので使わない）"""
+    folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
+    if os.name == "nt":
+        folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
+        folders.append(r"C:\Program Files\Git\bin")
+    found = shutil.which("bash", path=os.pathsep.join(folders))
+    return found
+
+
+BASH = find_bash()
+
+
+def sample_rest(form):
+    return [SAMPLES[token[1:-1]] if token.startswith("<") else token for token in form.split(" ")]
+
+
+@unittest.skipIf(BASH is None, "bash が見つからない")
+class BbShBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-sh-"))
+        self.home = safe_io.to_slash(os.path.join(self.tmp, "home"))
+        os.makedirs(self.home)
+        # 子プロセスの cwd は一時フォルダにする（プラグインの木やリポジトリの直下を cwd にしない）
+        self.cwd = os.path.join(self.tmp, "cwd")
+        os.makedirs(self.cwd)
+        self.base = os.path.join(self.home, *DATA_REL)
+        self.env = envpolicy.child_env()
+        self.env["HOME"] = self.home
+        self.env["USERPROFILE"] = self.home
+
+    def tearDown(self):
+        try:
+            self.assert_cwd_clean()
+        finally:
+            shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def assert_cwd_clean(self):
+        # Windows の部品が %SystemDrive% を展開できないと、cwd に「%SystemDrive%」のフォルダを作ってキャッシュを書く
+        self.assertEqual([name for name in os.listdir(self.cwd) if "%" in name], [])
+
+    def bash(self, script, *args, **kwargs):
+        done = subprocess.run(
+            [BASH, script] + list(args),
+            cwd=self.cwd,
+            env=self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=kwargs.get("timeout", 120),
+        )
+        lines = done.stdout.splitlines()
+        return done.returncode, lines, done.stderr
+
+    def bb(self, *args, **kwargs):
+        code, lines, stderr = self.bash(BB, *args, **kwargs)
+        self.assertEqual(len(lines), 1, "標準出力は封筒 1 行だけ: %r %r" % (lines, stderr))
+        env = json.loads(lines[0])
+        self.assertEqual(list(env), ["bb", "cmd", "run_id", "ok", "exit", "stop", "reasons", "display", "next", "data"])
+        self.assertEqual((env["exit"], env["ok"]), (code, code == 0))
+        return code, env
+
+    def work(self, run=RUN):
+        return os.path.join(self.base, "work", run)
+
+    def write(self, path, data):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+
+
+class Forms(BbShBase):
+    def test_usage_errors(self):
+        cases = [
+            [],
+            ["foo", "bar"],
+            ["session", "start", "--mode", "audit", "extra"],
+            ["session", "start", "--mode", "audit;", "x"],
+            ["session", "start", "--mode", "audit", "--run", RUN],
+            ["preflight", "run", "--run", "bad"],
+            ["canary", "check", "--nonce", NONCE, "--run", RUN],
+            ["args", "validate", "--run", RUN, "--inbox", "../x.json"],
+            ["selftest", "now"],
+            ["preflight run", "--run", RUN],
+        ]
+        for argv in cases:
+            with self.subTest(argv=argv):
+                code, env = self.bb(*argv)
+                self.assertEqual(code, 2)
+        self.assertFalse(os.path.exists(os.path.join(self.base, "work")))
+
+    def test_forms_agree_with_dispatch(self):
+        # 3.2 の REST の形は bash の段でも通る（作業フォルダが無いので python の段の前で 13。B32 は 0）
+        for form_id, form in dispatch.REST_FORMS:
+            if form_id in ("B01", "B34"):
+                continue
+            with self.subTest(form=form):
+                code, env = self.bb(*sample_rest(form))
+                self.assertEqual(code, 0 if form_id == "B32" else 13)
+                self.assertEqual(env["run_id"], RUN)
+
+
+class BashOnly(BbShBase):
+    def test_window_close_removes_only_that_run(self):
+        control = os.path.join(self.base, "control")
+        s1 = os.path.join(control, "s1")
+        self.write(os.path.join(s1, "window.json"), '{"run_id":"%s","schema":"bb.window/1"}\n' % RUN)
+        for rel in ("nonce/a.json", "witness/b.json", "canary.json", "hook.jsonl"):
+            self.write(os.path.join(s1, *rel.split("/")), "{}\n")
+        self.write(os.path.join(control, "s2", "window.json"), '{"run_id":"r20261123T010203Z-99999999"}\n')
+        self.write(os.path.join(self.base, "pending", "x.json"), '{"run_id":"%s"}\n' % RUN)
+        self.write(os.path.join(self.base, "pending", "y.json"), '{"run_id":"r20261123T010203Z-99999999"}\n')
+        code, env = self.bb("window", "close", "--run", RUN)
+        self.assertEqual((code, env["data"]), (0, {"closed": 1}))
+        remaining = sorted(os.path.relpath(os.path.join(d, f), s1).replace(os.sep, "/") for d, _, files in os.walk(s1) for f in files)
+        self.assertEqual(remaining, ["hook.jsonl"])
+        self.assertTrue(os.path.exists(os.path.join(control, "s2", "window.json")))
+        self.assertEqual(sorted(os.listdir(os.path.join(self.base, "pending"))), ["y.json"])
+
+    def test_canary_fire_leaves_trace_and_points_to_check(self):
+        os.makedirs(self.work())
+        for _ in range(2):
+            code, env = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE)
+            self.assertEqual((code, env["data"]), (13, {"canary": "executed"}))
+            self.assertEqual(
+                [step["command"] for step in env["next"]],
+                ['bash "%s" canary check --run %s --nonce %s' % (safe_io.to_slash(BB), RUN, NONCE)],
+            )
+            self.assertTrue(os.path.exists(os.path.join(self.work(), "canary.ran")))
+
+
+class RecordedPython(BbShBase):
+    def venv_json(self, **overrides):
+        cfg = os.path.join(self.work(), ".venv", "pyvenv.cfg")
+        self.write(cfg, "home = x\n")
+        with open(cfg, "rb") as handle:
+            digest = jsonio.sha256_hex(handle.read())
+        record = {
+            "schema": "bb.venv/1",
+            "run_id": RUN,
+            "python": safe_io.to_slash(sys.executable),
+            "python_realpath": safe_io.to_slash(sys.executable),
+            "pyvenv_cfg": safe_io.to_slash(cfg),
+            "pyvenv_cfg_sha256": digest,
+            "base_executable": None,
+            "base_prefix": safe_io.to_slash(sys.base_prefix),
+            "python_version": "3.9.0",
+            "created_at": "2026-11-23T01:02:03.000Z",
+        }
+        record.update(overrides)
+        self.write(os.path.join(self.work(), "venv.json"), jsonio.jsonl_line(record))
+
+    def test_refuses_unverified_python(self):
+        os.makedirs(self.work())
+        code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE)
+        self.assertEqual(code, 13)
+        bash_message = env["display"]
+        for overrides in ({"pyvenv_cfg_sha256": "0" * 64}, {"run_id": "r20261123T010203Z-99999999"}, {"python": safe_io.to_slash(os.path.join(self.tmp, "nope.exe"))}):
+            with self.subTest(overrides=list(overrides)):
+                self.venv_json(**overrides)
+                code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE)
+                self.assertEqual((code, env["display"]), (13, bash_message))
+
+    def test_hands_over_to_recorded_python(self):
+        self.venv_json()
+        code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE)
+        # python の段まで届き、state.json が無いので python が 13 を返す（bash の段の文とは違う）
+        self.assertEqual(code, 13)
+        self.assertIn("state.json", env["display"][0])
+
+
+class SetupScripts(BbShBase):
+    def test_setup_refuses_unrecorded_venv(self):
+        marker = os.path.join(self.work(), ".venv", "marker.txt")
+        self.write(marker, "keep")
+        code, lines, stderr = self.bash(SETUP, safe_io.to_slash(self.work()))
+        self.assertEqual(code, 3)
+        self.write(os.path.join(self.work(), "venv.json"), '{"pyvenv_cfg_sha256":"%s"}\n' % ("0" * 64))
+        code, lines, stderr = self.bash(SETUP, safe_io.to_slash(self.work()))
+        self.assertEqual(code, 3)
+        self.assertTrue(os.path.exists(marker))
+        self.assertEqual(lines, [])
+
+    def test_path_guards(self):
+        other = os.path.join(self.tmp, "notwork")
+        marker = os.path.join(other, ".venv", "marker.txt")
+        self.write(marker, "keep")
+        self.assertEqual(self.bash(SETUP, safe_io.to_slash(other))[0], 1)
+        self.assertEqual(self.bash(TEARDOWN, safe_io.to_slash(other))[0], 1)
+        self.assertTrue(os.path.exists(marker))
+        self.assertEqual(self.bash(SETUP)[0], 1)
+
+
+def _references_ready():
+    return os.path.isfile(reasons.default_path()) and os.path.isfile(fixedtext.default_path())
+
+
+@unittest.skipUnless(_references_ready(), "reason-codes.json か fixed-texts.json がまだ無い")
+class Flow(BbShBase):
+    def test_audit_without_hook(self):
+        code, start = self.bb("session", "start", "--mode", "audit", timeout=300)
+        self.assertEqual(code, 0, start)
+        run = start["run_id"]
+        entry = start["data"]["entry"]
+        self.assertEqual(entry, safe_io.to_slash(BB))
+        self.assertEqual(len(start["display"]), 2)
+        venv_record = safe_io.read_json(os.path.join(self.work(run), "venv.json"))
+        self.assertTrue(safe_io.is_within(safe_io.realpath(venv_record["python"]), safe_io.realpath(os.path.join(self.work(run), ".venv"))))
+        fire = start["next"][0]["command"]
+        self.assertTrue(fire.startswith('bash "%s" canary fire ' % entry))
+        code, fired = self.bb(*fire.split('" ', 1)[1].split(" "))
+        self.assertEqual(code, 13)
+        code, checked = self.bb(*fired["next"][0]["command"].split('" ', 1)[1].split(" "))
+        self.assertEqual(code, 0)
+        self.assertEqual((checked["reasons"], checked["data"]["detail"]), (["HOOK_NOT_CONFIRMED"], "executed"))
+        self.assertEqual(self.bb("window", "close", "--run", run)[0], 0)
+        code, end = self.bb("session", "end", "--run", run, timeout=300)
+        self.assertEqual(code, 0)
+        self.assertFalse(os.path.exists(self.work(run)))
+
+    def test_no_stray_systemdrive_folder(self):
+        # 回帰: 子プロセスの環境に SystemRoot・SystemDrive を残し、cwd に「%SystemDrive%」を作らない
+        # （setup_venv.sh が python3 を探すとき、pyenv-win の shim が Windows の部品を起動して作っていた）
+        if os.name == "nt":
+            for name in ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR"):
+                with self.subTest(name=name):
+                    self.assertTrue(self.env.get(name))
+        code, start = self.bb("session", "start", "--mode", "refresh", timeout=300)
+        self.assertEqual(code, 0, start)
+        self.assertEqual(self.bb("session", "end", "--run", start["run_id"], timeout=300)[0], 0)
+        self.assertFalse(os.path.exists(os.path.join(self.cwd, "%SystemDrive%")))
+        self.assert_cwd_clean()
+
+    def test_start_refused_cleans_up(self):
+        self.write(os.path.join(self.base, "control", "STOP"), "")
+        code, env = self.bb("session", "start", "--mode", "audit", timeout=300)
+        self.assertEqual(code, 13)
+        self.assertIn("停止ファイル", env["display"][0])
+        self.assertEqual(os.listdir(os.path.join(self.base, "work")), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

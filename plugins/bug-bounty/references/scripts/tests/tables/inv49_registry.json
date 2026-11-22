@@ -1,0 +1,9 @@
+{"ac": "AC-03", "inv": ["INV-49"], "batch": "first", "note": "判定に効くファイルの照合（4.5）。ok のときだけ使ってよい。一致しない・登録が無い・仕込まれた・書き換えたファイルは「未確認」（使わない）", "rows": [
+  {"id": "inv49-001", "input": {"case": "registered"}, "expect": {"status": "ok", "usable": true}},
+  {"id": "inv49-002", "input": {"case": "one_byte_changed"}, "expect": {"status": "mismatch", "usable": false}},
+  {"id": "inv49-003", "input": {"case": "planted_unregistered"}, "expect": {"status": "unregistered", "usable": false}},
+  {"id": "inv49-004", "input": {"case": "missing"}, "expect": {"status": "missing", "usable": false}},
+  {"id": "inv49-005", "input": {"case": "registered_other_path"}, "expect": {"status": "unregistered", "usable": false}},
+  {"id": "inv49-006", "input": {"case": "replaced_with_registered_bytes_of_other_file"}, "expect": {"status": "mismatch", "usable": false}},
+  {"id": "inv49-007", "input": {"case": "rewritten_then_reregistered"}, "expect": {"status": "ok", "usable": true}}
+]}

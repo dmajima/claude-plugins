@@ -1,0 +1,16 @@
+{"ac": "AC-03", "inv": ["INV-46", "INV-47"], "batch": "first", "note": "4.2 の 1〜6 の L1（git を呼ばず、除外の確認は表の値を返す関数を注入）。パスは一時フォルダからの相対。links は {link, to}（フォルダのリンク。作れない環境では行を飛ばす）。excluded が null なら確認の関数を渡さない", "rows": [
+  {"id": "ac03-res-001", "input": {"repos": ["ws", "tgt"], "cwd": "ws/sub", "target": "tgt", "excluded": "excluded"}, "expect": {"kind": "repo", "root": "ws", "reason": "excluded"}},
+  {"id": "ac03-res-002", "input": {"repos": ["ws", "tgt"], "cwd": "ws/sub", "target": "tgt", "excluded": "not_excluded"}, "expect": {"kind": "home", "root": null, "reason": "not_excluded"}},
+  {"id": "ac03-res-003", "input": {"repos": ["ws", "tgt"], "cwd": "ws/sub", "target": "tgt", "excluded": "unknown"}, "expect": {"kind": "home", "root": null, "reason": "exclusion_unknown"}},
+  {"id": "ac03-res-004", "input": {"repos": ["ws", "tgt"], "cwd": "ws/sub", "target": "tgt", "excluded": null}, "expect": {"kind": "home", "root": null, "reason": "exclusion_unknown"}},
+  {"id": "ac03-res-005", "input": {"repos": ["tgt"], "cwd": "tgt/src", "target": "tgt", "excluded": "excluded"}, "expect": {"kind": "home", "root": null, "reason": "repo_is_target"}},
+  {"id": "ac03-res-006", "input": {"repos": ["tgt"], "cwd": "tgt", "target": "tgt", "excluded": "excluded"}, "expect": {"kind": "home", "root": null, "reason": "repo_is_target"}},
+  {"id": "ac03-res-007", "input": {"repos": ["mono"], "dirs": ["mono/apps/svc"], "cwd": "mono/apps", "target": "mono/apps/svc", "excluded": "excluded"}, "expect": {"kind": "home", "root": null, "reason": "repo_is_target"}},
+  {"id": "ac03-res-008", "input": {"repos": ["outert/ws"], "cwd": "outert/ws", "target": "outert", "excluded": "excluded"}, "expect": {"kind": "home", "root": null, "reason": "repo_is_target"}},
+  {"id": "ac03-res-009", "input": {"repos": ["tgt"], "dirs": ["plain/sub"], "cwd": "plain/sub", "target": "tgt", "excluded": "excluded"}, "expect": {"kind": "home", "root": null, "reason": "no_repo"}},
+  {"id": "ac03-res-010", "input": {"repos": ["ws", "tgt"], "dirs": ["elsewhere/sub"], "links": [{"link": "ws/linked", "to": "elsewhere"}], "cwd": "ws/linked/sub", "target": "tgt", "excluded": "excluded"}, "expect": {"kind": "home", "root": null, "reason": "link_in_path"}},
+  {"id": "ac03-res-011", "input": {"repos": ["tgt"], "gitfiles": ["wt"], "cwd": "wt/src", "target": "tgt", "excluded": "excluded"}, "expect": {"kind": "repo", "root": "wt", "reason": "excluded"}},
+  {"id": "ac03-res-012", "input": {"repos": ["outer", "outer/inner", "tgt"], "cwd": "outer/inner/x", "target": "tgt", "excluded": "excluded"}, "expect": {"kind": "repo", "root": "outer/inner", "reason": "excluded"}},
+  {"id": "ac03-res-013", "input": {"repos": ["tgt"], "dirs": ["gitdir-real", "ws2/sub"], "links": [{"link": "ws2/.git", "to": "gitdir-real"}], "cwd": "ws2/sub", "target": "tgt", "excluded": "excluded"}, "expect": {"kind": "home", "root": null, "reason": "link_in_path"}},
+  {"id": "ac03-res-014", "input": {"repos": ["ws", "tgt"], "cwd": "ws/sub", "target": "tgt", "excluded": "excluded", "home_under": "tgt/inner-home"}, "expect": {"kind": null, "root": null, "reason": "home_in_target"}}
+]}

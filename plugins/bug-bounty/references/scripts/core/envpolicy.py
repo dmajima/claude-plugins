@@ -1,0 +1,147 @@
+# 環境変数の方針（08-impl-contracts の 2.1 の 4・5、INV-44、SC-1・SC-16・LD-44）
+# 環境変数を読むのはこのモジュールだけ（os.environ・os.getenv の使用は AST で検査される）
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import os
+
+# 読んでよい名前（AC-02 (iv)）。CLAUDE_PLUGIN_ROOT は hooks/guard.py の ENTRY の照合だけに使う
+READ_ALLOWED = (
+    "HOME",
+    "USERPROFILE",
+    "PATH",
+    "SYSTEMROOT",
+    "WINDIR",
+    "CLAUDE_CODE_SESSION_ATTENDED",
+    "CLAUDE_CODE_ENTRYPOINT",
+)
+HOOK_ONLY_ALLOWED = ("CLAUDE_PLUGIN_ROOT",)
+
+# 起動の直後に消す集合（INV-44。大文字と小文字の両方。比較は大文字にそろえて行う）
+SCRUB_EXACT = ("BASH_ENV", "ENV")
+SCRUB_PREFIXES = ("SSL_CERT_", "LD_", "DYLD_", "GIT_")
+SCRUB_SUFFIXES = ("_PROXY",)
+
+# 子プロセスに渡す最小の環境の元（git の設定の探索に HOME・USERPROFILE が要る）
+CHILD_BASE = ("PATH", "HOME", "USERPROFILE")
+# Windows の動作に要る変数（危険な上書きの集合〔LD-44〕とは別の扱いで、子プロセスにそのまま引き継ぐ）
+# 外すと Windows の部品が %SystemDrive% などを展開できず、cwd に「%SystemDrive%」のフォルダを作ってキャッシュを書く
+# （試験の cwd がプラグインの木やリポジトリの直下なら、そこを書き換える。git の cwd は対象なので対象への書き込みになる）
+# 子プロセスへの引き継ぎだけに読み、判定には使わない
+WINDOWS_RUNTIME = ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT")
+# GIT_ で始まる変数のうち、git 用に固定して渡してよいものと、その固定の値（INV-44 の除外）
+# 3 つは AC-55・SC-2 の固定の環境。GIT_ALLOW_PROTOCOL=none と GIT_NO_LAZY_FETCH=1 は LD-53（部分クローンの
+# 遅延取得が対象の .git/config の命令を実行する経路を塞ぐ）。どれも決まった値のときだけ渡せる
+CHILD_GIT_FIXED = {
+    "GIT_TERMINAL_PROMPT": "0",
+    "GIT_PAGER": "cat",
+    "GIT_CONFIG_NOSYSTEM": "1",
+    "GIT_ALLOW_PROTOCOL": "none",
+    "GIT_NO_LAZY_FETCH": "1",
+}
+
+# 危険な上書きの集合（TARGET_ENV_OVERRIDE。SC-1 の集合に LD-44 の HOME・USERPROFILE と CLAUDE_ で始まる変数を足した）
+# 集合はこの定数 1 か所に置く（U-07）
+DANGEROUS_OVERRIDE_EXACT = ("PATH", "BASH_ENV", "ENV", "NODE_OPTIONS", "HOME", "USERPROFILE")
+DANGEROUS_OVERRIDE_PREFIXES = ("PYTHON", "CLAUDE_", "LD_", "DYLD_", "GIT_", "SSL_CERT_")
+DANGEROUS_OVERRIDE_SUFFIXES = ("_PROXY",)
+
+
+def _environ(environ):
+    return os.environ if environ is None else environ
+
+
+def _match(name, exact, prefixes, suffixes):
+    upper = name.upper()
+    if upper in exact:
+        return True
+    for prefix in prefixes:
+        if upper.startswith(prefix):
+            return True
+    for suffix in suffixes:
+        if upper.endswith(suffix):
+            return True
+    return False
+
+
+def is_scrub_target(name):
+    """起動の直後に消す変数か（INV-44）"""
+    return _match(name, SCRUB_EXACT, SCRUB_PREFIXES, SCRUB_SUFFIXES)
+
+
+def is_dangerous_override(name):
+    """対象の設定の env が上書きすると開始しない変数か（TARGET_ENV_OVERRIDE）"""
+    return _match(name, DANGEROUS_OVERRIDE_EXACT, DANGEROUS_OVERRIDE_PREFIXES, DANGEROUS_OVERRIDE_SUFFIXES)
+
+
+def scrub(environ=None):
+    """危険な変数を環境から消し、消した名前（値は返さない）を昇順で返す"""
+    env = _environ(environ)
+    removed = []
+    for name in list(env.keys()):
+        if is_scrub_target(name):
+            try:
+                del env[name]
+            except KeyError:
+                continue
+            removed.append(name)
+    return sorted(removed)
+
+
+def get(name, environ=None):
+    """許可名の変数を読む。許可名の外は ValueError"""
+    if name not in READ_ALLOWED:
+        raise ValueError("読み取りを許可していない環境変数: " + name)
+    return _environ(environ).get(name)
+
+
+def get_plugin_root(environ=None):
+    """フックの ENTRY の照合（3.1 の 3）にだけ使う"""
+    return _environ(environ).get(HOOK_ONLY_ALLOWED[0])
+
+
+def allowed_env(environ=None):
+    """許可名だけの写し（Deps.env の既定）"""
+    env = _environ(environ)
+    return dict((name, env[name]) for name in READ_ALLOWED if name in env)
+
+
+def _is_windows(windows):
+    return os.name == "nt" if windows is None else bool(windows)
+
+
+def _upper_view(env):
+    # Windows の環境変数の名前は大文字小文字を区別しない（os.environ は区別しないが、渡された dict は区別する）
+    return dict((name.upper(), value) for name, value in env.items())
+
+
+def windows_runtime(environ=None, windows=None):
+    """Windows のときの WINDOWS_RUNTIME の値。environ に無い名前は元の環境（os.environ）から引き継ぐ。Windows でなければ空"""
+    if not _is_windows(windows):
+        return {}
+    result = {}
+    sources = [os.environ] if environ is None else [os.environ, environ]
+    for source in sources:
+        view = _upper_view(source)
+        for name in WINDOWS_RUNTIME:
+            if view.get(name):
+                result[name] = view[name]
+    return result
+
+
+def child_env(extra=None, environ=None, windows=None):
+    """子プロセスに渡す最小の環境（CHILD_BASE と、Windows では WINDOWS_RUNTIME）。
+    extra に危険な変数があれば ValueError（git 用の固定の変数は CHILD_GIT_FIXED の値のときだけ渡せる）"""
+    env = _environ(environ)
+    view = _upper_view(env) if _is_windows(windows) else env
+    result = dict((name, view[name]) for name in CHILD_BASE if name in view)
+    result.update(windows_runtime(environ, windows))
+    for name, value in (extra or {}).items():
+        if not isinstance(value, str):
+            raise ValueError("環境変数の値は文字列に限る: " + name)
+        if is_scrub_target(name) and CHILD_GIT_FIXED.get(name) != value:
+            raise ValueError("子プロセスに渡せない環境変数: " + name)
+        result[name] = value
+    return result

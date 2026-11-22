@@ -1,0 +1,412 @@
+# 窓の印と pending の canary と実行の状態（08-impl-contracts の 4.4・5.8・5.9・5.12、SC-7・SC-8・INV-48）
+# - 窓の印 control/{sid}/window.json の作成・延長・閉じる・run_id からの検索・期限の判定
+# - pending の canary（pending/{sha256(nonce)}.json）の発行と、canary の記録の照合（B03）
+# - 作業フォルダの state.json の読み書き（スクリプトだけが書く）
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import os
+from datetime import timedelta
+
+from core import BBError, jsonio, paths, safe_io, schema
+
+WINDOW_IDLE_S = 3600
+WINDOW_MAX_S = 28800
+PENDING_TTL_S = 600
+
+STATUS_OK = "ok"
+STATUS_MISSING = "missing"
+STATUS_INVALID = "invalid"
+STATUS_EXPIRED = "expired"
+STATUS_FUTURE = "future_mtime"
+
+# bash が読む欄（5.8）
+BASH_FIELDS = ("python", "pyvenv_cfg", "pyvenv_cfg_sha256", "created_epoch", "expires_epoch")
+
+
+class WindowUnsafe(BBError):
+    """bash が読む欄にエスケープの要る値がある（窓を開かない。B03 の unsafe_paths）"""
+
+    def __init__(self, message):
+        BBError.__init__(self, message, exit_code=13)
+
+
+def _roots(deps):
+    return paths.roots(deps)
+
+
+def _bash_safe(value):
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int):
+        return value >= 0
+    if not isinstance(value, str) or value == "":
+        return False
+    for ch in value:
+        if ch in ('"', "\\") or ord(ch) < 0x20 or ord(ch) == 0x7F:
+            return False
+    return True
+
+
+def deadline(win, mtime):
+    """窓の期限（expires_epoch・mtime + 3,600・作成 + 28,800 の最も早いもの）"""
+    return min(int(win["expires_epoch"]), int(mtime) + WINDOW_IDLE_S, int(win["created_epoch"]) + WINDOW_MAX_S)
+
+
+def read_window(deps, sid):
+    """(印か None, 状態)。状態は ok・missing・invalid・expired・future_mtime。期限ちょうどは ok"""
+    path = paths.window_path(deps, sid)
+    if not safe_io.exists(path):
+        return None, STATUS_MISSING
+    mtime = safe_io.mtime_nofollow(path)
+    if mtime is None:
+        return None, STATUS_INVALID
+    try:
+        win = safe_io.read_json(path, base=paths.home_base(deps), max_bytes=65536)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return None, STATUS_INVALID
+    if schema.validate(win, schema.WINDOW) or win.get("session_id") != sid:
+        return None, STATUS_INVALID
+    now = deps.now_epoch()
+    if int(mtime) > now:
+        return win, STATUS_FUTURE
+    if now > deadline(win, mtime):
+        return win, STATUS_EXPIRED
+    return win, STATUS_OK
+
+
+def list_sessions(deps):
+    return [name for name in safe_io.listdir(paths.control_dir(deps)) if schema.is_session_id(name) and safe_io.is_dir_nofollow(os.path.join(paths.control_dir(deps), name))]
+
+
+def find_window_by_run(deps, run_id, include_invalid=False):
+    """run_id の窓を探して (sid, 印, 状態) を返す（無ければ (None, None, missing)）"""
+    for sid in list_sessions(deps):
+        win, status = read_window(deps, sid)
+        if win is not None and win.get("run_id") == run_id:
+            if status == STATUS_OK or include_invalid:
+                return sid, win, status
+    return None, None, STATUS_MISSING
+
+
+def _write_window(deps, sid, win):
+    roots = _roots(deps)
+    safe_io.ensure_dir(paths.session_dir(deps, sid), roots)
+    path = paths.window_path(deps, sid)
+    safe_io.write_json(path, win, roots)
+    safe_io.set_mtime(path, deps.now_epoch(), roots)
+
+
+def create_window(deps, sid, run_id, mode, venv, entry, work, capability, attended=None, data_root=None, target_realpath=None):
+    """窓の印を作る。venv は venv.json の内容。bash が読む欄が安全でなければ WindowUnsafe"""
+    if not schema.is_session_id(sid):
+        raise WindowUnsafe("session_id の形が違います")
+    now = deps.now_epoch()
+    win = {
+        "schema": "bb.window/1",
+        "session_id": sid,
+        "run_id": run_id,
+        "mode": mode,
+        "python": venv.get("python"),
+        "pyvenv_cfg": venv.get("pyvenv_cfg"),
+        "pyvenv_cfg_sha256": venv.get("pyvenv_cfg_sha256"),
+        "created_epoch": now,
+        "expires_epoch": now + WINDOW_IDLE_S,
+        "entry": entry,
+        "work": dict(work),
+        "data_root": data_root,
+        "target_realpath": target_realpath,
+        "capability": dict(capability),
+        "attended": dict(attended or {"value": "undetermined", "reason": None}),
+        "plugin_version": paths.plugin_version(),
+    }
+    for name in BASH_FIELDS:
+        if not _bash_safe(win[name]):
+            raise WindowUnsafe("窓の印の %s にエスケープの要る値があります" % name)
+    errors = schema.validate(win, schema.WINDOW)
+    if errors:
+        raise WindowUnsafe("窓の印の形が違います: " + errors[0])
+    _write_window(deps, sid, win)
+    return win
+
+
+def extend_window(deps, sid):
+    """有効な窓の期限を延ばす（最終更新 + 3,600 秒。作成から最長 28,800 秒）。延ばした印か None"""
+    win, status = read_window(deps, sid)
+    if status != STATUS_OK:
+        return None
+    now = deps.now_epoch()
+    win["expires_epoch"] = min(now + WINDOW_IDLE_S, int(win["created_epoch"]) + WINDOW_MAX_S)
+    _write_window(deps, sid, win)
+    return win
+
+
+def extend_for_run(deps, run_id, sid=None):
+    """bb.sh の呼び出しごとの延長（state.json の session_id があれば直接、無ければ探す）"""
+    if sid is not None and schema.is_session_id(sid):
+        win, status = read_window(deps, sid)
+        if status == STATUS_OK and win.get("run_id") == run_id:
+            return extend_window(deps, sid)
+        return None
+    found, win, status = find_window_by_run(deps, run_id)
+    if found is None:
+        return None
+    return extend_window(deps, found)
+
+
+def update_window(deps, run_id, **fields):
+    """B05 が決めた data_root・target_realpath・attended を印に書く（有効な窓だけ）"""
+    allowed = ("data_root", "target_realpath", "attended")
+    unknown = sorted(set(fields) - set(allowed))
+    if unknown:
+        raise ValueError("書き換えられない欄: " + ", ".join(unknown))
+    sid, win, status = find_window_by_run(deps, run_id)
+    if sid is None:
+        return None
+    for name, value in fields.items():
+        if name in ("data_root", "target_realpath") and value is not None:
+            value = safe_io.to_slash(value)
+        win[name] = value
+    errors = schema.validate(win, schema.WINDOW)
+    if errors:
+        raise BBError("窓の印に書く値の形が違います: " + errors[0], exit_code=1)
+    _write_window(deps, sid, win)
+    return win
+
+
+def _clear_session(deps, sid, remove_window=True):
+    roots = _roots(deps)
+    removed = 0
+    if remove_window and safe_io.remove_file(paths.window_path(deps, sid), roots):
+        removed += 1
+    safe_io.remove_file(paths.canary_path(deps, sid), roots)
+    safe_io.clear_dir_files(paths.nonce_dir(deps, sid), roots)
+    safe_io.clear_dir_files(paths.witness_dir(deps, sid), roots)
+    return removed
+
+
+def close_window(deps, sid):
+    """窓を閉じる（印・canary・nonce・witness を消し、hook.jsonl は残す）。印を消したら True"""
+    return _clear_session(deps, sid) > 0
+
+
+def close_for_run(deps, run_id):
+    """run_id の窓（期限切れ・壊れたものを含む）と pending と canary の記録を消す。閉じた窓の数を返す"""
+    roots = _roots(deps)
+    closed = 0
+    for sid in list_sessions(deps):
+        win, status = read_window(deps, sid)
+        if win is not None and win.get("run_id") == run_id:
+            closed += _clear_session(deps, sid)
+            continue
+        record = _read_canary(deps, sid)
+        if record is not None and record.get("run_id") == run_id:
+            safe_io.remove_file(paths.canary_path(deps, sid), roots)
+    for name in safe_io.listdir(paths.pending_dir(deps)):
+        path = os.path.join(paths.pending_dir(deps), name)
+        record, status = _read_pending_file(deps, path)
+        if record is not None and record.get("run_id") == run_id:
+            safe_io.remove_file(path, roots)
+    return closed
+
+
+# ---- pending の canary（5.9）----
+
+
+def _read_pending_file(deps, path):
+    if not path.endswith(".json"):
+        return None, STATUS_INVALID
+    try:
+        record = safe_io.read_json(path, base=paths.home_base(deps), max_bytes=65536)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return None, STATUS_INVALID
+    if schema.validate(record, schema.PENDING):
+        return None, STATUS_INVALID
+    if os.path.basename(path) != record["nonce_sha256"] + ".json":
+        return None, STATUS_INVALID
+    if deps.now() > jsonio.parse_iso_utc(record["expires_at"]):
+        return record, STATUS_EXPIRED
+    return record, STATUS_OK
+
+
+def issue_pending(deps, run_id, entry):
+    """canary の nonce を発行し、pending に記録する。nonce（32 桁）を返す"""
+    nonce = deps.token_hex(16)
+    if not schema.is_nonce(nonce):
+        raise BBError("nonce を作れません", exit_code=1)
+    now = deps.now()
+    record = {
+        "schema": "bb.pending/1",
+        "run_id": run_id,
+        "nonce_sha256": jsonio.sha256_hex(nonce),
+        "entry": entry,
+        "issued_at": jsonio.iso_utc(now),
+        "expires_at": jsonio.iso_utc(now + timedelta(seconds=PENDING_TTL_S)),
+    }
+    roots = _roots(deps)
+    safe_io.ensure_dir(paths.pending_dir(deps), roots)
+    safe_io.write_json(paths.pending_path(deps, nonce), record, roots)
+    return nonce
+
+
+def read_pending(deps, nonce):
+    """(記録か None, 状態)。状態は ok・missing・invalid・expired（期限ちょうどは ok）"""
+    path = paths.pending_path(deps, nonce)
+    if not safe_io.exists(path):
+        return None, STATUS_MISSING
+    return _read_pending_file(deps, path)
+
+
+def remove_pending(deps, nonce):
+    return safe_io.remove_file(paths.pending_path(deps, nonce), _roots(deps))
+
+
+def sweep(deps):
+    """期限切れ・壊れた印と pending を消す（無効なものだけ。有効な窓には触れない）。件数を返す"""
+    roots = _roots(deps)
+    windows = 0
+    for sid in list_sessions(deps):
+        win, status = read_window(deps, sid)
+        if status in (STATUS_INVALID, STATUS_EXPIRED, STATUS_FUTURE):
+            windows += _clear_session(deps, sid)
+    pendings = 0
+    for name in safe_io.listdir(paths.pending_dir(deps)):
+        path = os.path.join(paths.pending_dir(deps), name)
+        if name.startswith("."):
+            continue
+        if safe_io.is_dir_nofollow(path):
+            continue
+        record, status = _read_pending_file(deps, path)
+        if status != STATUS_OK:
+            if safe_io.remove_file(path, roots):
+                pendings += 1
+    return {"windows": windows, "pendings": pendings}
+
+
+def leftover_work(deps, current_run_id=None):
+    """作業フォルダの残り（current_run_id を除く）の数。消さない"""
+    count = 0
+    for name in safe_io.listdir(paths.work_root(deps)):
+        if name != current_run_id and schema.is_run_id(name):
+            count += 1
+    return count
+
+
+def _read_canary(deps, sid):
+    path = paths.canary_path(deps, sid)
+    if not safe_io.is_file_nofollow(path):
+        return None
+    try:
+        record = safe_io.read_json(path, base=paths.home_base(deps), max_bytes=65536)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return None
+    if schema.validate(record, schema.CANARY) or record.get("session_id") != sid:
+        return None
+    return record
+
+
+def _fail(detail, **extra):
+    result = {"confirmed": False, "detail": detail, "session_id": None, "permission_mode": None, "agent_context": None, "record": None}
+    result.update(extra)
+    return result
+
+
+def check_canary(deps, run_id, nonce):
+    """B03 の照合（5.9）。合格の条件: pending があり期限内 / canary.json がちょうど 1 つ一致 /
+    canary.ran が無い / permission_mode が [A-Za-z]{1,32} / agent_context がある / env_flags が空"""
+    pending, status = read_pending(deps, nonce)
+    if pending is None or pending.get("run_id") != run_id:
+        return _fail("no_record")
+    if status == STATUS_EXPIRED:
+        return _fail("expired")
+    if safe_io.exists(paths.canary_ran_path(deps, run_id)):
+        return _fail("executed")
+    digest = jsonio.sha256_hex(nonce)
+    found = []
+    for sid in list_sessions(deps):
+        record = _read_canary(deps, sid)
+        if record is not None and record["run_id"] == run_id and record["nonce_sha256"] == digest:
+            found.append((sid, record))
+    if len(found) != 1:
+        return _fail("no_record")
+    sid, record = found[0]
+    observed = jsonio.parse_iso_utc(record["observed_at"])
+    if observed < jsonio.parse_iso_utc(pending["issued_at"]) or observed > deps.now():
+        return _fail("no_record")
+    if not schema.matches(schema.PERMISSION_MODE, record.get("permission_mode")):
+        return _fail("no_permission_mode", session_id=sid)
+    if record["env_flags"] != "":
+        return _fail("env_flags", session_id=sid, permission_mode=record["permission_mode"])
+    return {
+        "confirmed": True,
+        "detail": None,
+        "session_id": sid,
+        "permission_mode": record["permission_mode"],
+        "agent_context": record["agent_context"],
+        "record": record,
+    }
+
+
+# ---- state.json（5.12）----
+
+
+def new_state(run_id, mode):
+    return {
+        "schema": "bb.state/1",
+        "run_id": run_id,
+        "mode": mode,
+        "session_id": None,
+        "hook": None,
+        "args": None,
+        "target_realpath": None,
+        "target_key": None,
+        "data_root": None,
+        "data_root_kind": None,
+        "attended": None,
+        "consent_attempts": 0,
+        "budgets": {},
+        "steps": [],
+        "local_nonce": None,
+    }
+
+
+def load_state(deps, run_id):
+    """state.json を読む。無ければ終了コード 13、形が違えば 12"""
+    path = paths.state_json_path(deps, run_id)
+    try:
+        state = safe_io.read_json(path, base=paths.home_base(deps), max_bytes=8 * 1024 * 1024, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        raise BBError("実行の状態（state.json）が読めません", exit_code=12)
+    if state is None:
+        raise BBError("実行の状態（state.json）がありません", exit_code=13)
+    if schema.validate(state, schema.STATE) or state.get("run_id") != run_id:
+        raise BBError("実行の状態（state.json）の形が違います", exit_code=12)
+    return state
+
+
+def save_state(deps, run_id, state):
+    errors = schema.validate(state, schema.STATE)
+    if errors or state.get("run_id") != run_id:
+        raise BBError("実行の状態に書く値の形が違います: " + (errors[0] if errors else "run_id"), exit_code=1)
+    roots = _roots(deps)
+    safe_io.write_json(paths.state_json_path(deps, run_id), state, roots)
+    return state
+
+
+def update_state(deps, run_id, **fields):
+    """state.json の欄を書き換える（schema と run_id は変えない）"""
+    state = load_state(deps, run_id)
+    for name, value in fields.items():
+        if name in ("schema", "run_id") or name not in state:
+            raise ValueError("書き換えられない欄: " + name)
+        state[name] = value
+    return save_state(deps, run_id, state)
+
+
+def record_step(deps, run_id, cmd, state=None):
+    """終えたサブコマンドと時刻を steps に足す"""
+    state = load_state(deps, run_id) if state is None else state
+    state["steps"].append({"cmd": cmd, "at": jsonio.iso_utc(deps.now())})
+    return save_state(deps, run_id, state)
