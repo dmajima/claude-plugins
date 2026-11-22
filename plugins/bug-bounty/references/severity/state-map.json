@@ -1,0 +1,57 @@
+{
+  "schema": "bb.state-map/1",
+  "source": "付録 F の F-4（仕様書 v1.2 の 7.3・AC-24 (a)・UX-8）。符号と表示の日本語は実装の取り決めの 5.6",
+  "note": [
+    "状態 × 最新の回帰結果の 25 セル（定義 16・拒否 9）。valid が false のセルは不整合として台帳が取り込みを拒否する。判定不能は状態を進めない",
+    "result の none は回帰結果なし（last_regression が null）",
+    "slots は display の中の差し込みの語（k/N は一部解消の要素数、日付は該当する日付）で、表示のときに値で置き換える",
+    "一覧の 1 セルは 40 字以内。理由コードは詳細にだけ出す",
+    "annotations: version_declared は修正確認済みで版が申告のみ（version_check が declared）のときに付記する語、range は確認の範囲（last_regression.range）の表示、acceptance_expired は受容の期限が切れて未対応に戻したときの表示"
+  ],
+  "states": [
+    {"id": "open", "label": "未対応"},
+    {"id": "fix_pending", "label": "修正確認待ち"},
+    {"id": "fixed", "label": "修正確認済み"},
+    {"id": "accepted", "label": "受容"},
+    {"id": "withdrawn", "label": "誤検知（撤回）"}
+  ],
+  "results": [
+    {"id": "none", "label": "なし"},
+    {"id": "unresolved", "label": "未解消"},
+    {"id": "partial", "label": "一部解消"},
+    {"id": "resolved", "label": "解消"},
+    {"id": "indeterminate", "label": "判定不能"}
+  ],
+  "cells": [
+    {"state": "open", "result": "none", "valid": true, "display": "未対応", "slots": [], "note": null},
+    {"state": "open", "result": "unresolved", "valid": true, "display": "未対応（再確認: 未解消）", "slots": [], "note": null},
+    {"state": "open", "result": "partial", "valid": true, "display": "未対応（再確認: 一部解消 k/N）", "slots": ["k/N"], "note": null},
+    {"state": "open", "result": "resolved", "valid": true, "display": "未対応（再発。前回の再確認: 解消 日付）", "slots": ["日付"], "note": "audit の再検出で状態が戻り、回帰結果が最新の検出より古いとき"},
+    {"state": "open", "result": "indeterminate", "valid": true, "display": "未対応（修正の申告後も検出。前回の再確認: 判定不能）", "slots": [], "note": "audit の再検出で状態が戻り、回帰結果が最新の検出より古いとき"},
+    {"state": "fix_pending", "result": "none", "valid": true, "display": "修正確認待ち", "slots": [], "note": null},
+    {"state": "fix_pending", "result": "unresolved", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
+    {"state": "fix_pending", "result": "partial", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
+    {"state": "fix_pending", "result": "resolved", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
+    {"state": "fix_pending", "result": "indeterminate", "valid": true, "display": "修正確認待ち（再確認: 判定不能）", "slots": [], "note": null},
+    {"state": "fixed", "result": "none", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
+    {"state": "fixed", "result": "unresolved", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
+    {"state": "fixed", "result": "partial", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
+    {"state": "fixed", "result": "resolved", "valid": true, "display": "修正確認済み", "slots": [], "note": "版が申告のみなら「（版は未検証）」、確認の範囲（静的のみ / 検証環境）を付記する"},
+    {"state": "fixed", "result": "indeterminate", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
+    {"state": "accepted", "result": "none", "valid": true, "display": "受容（期限 日付）", "slots": ["日付"], "note": "期限が切れたら 未対応（受容の期限切れ 日付）に戻し、件数を要約の冒頭に出す"},
+    {"state": "accepted", "result": "unresolved", "valid": true, "display": "受容（期限 日付）", "slots": ["日付"], "note": "期限が切れたら 未対応（受容の期限切れ 日付）に戻し、件数を要約の冒頭に出す"},
+    {"state": "accepted", "result": "partial", "valid": true, "display": "受容（期限 日付）", "slots": ["日付"], "note": "期限が切れたら 未対応（受容の期限切れ 日付）に戻し、件数を要約の冒頭に出す"},
+    {"state": "accepted", "result": "resolved", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
+    {"state": "accepted", "result": "indeterminate", "valid": true, "display": "受容（期限 日付）", "slots": ["日付"], "note": "期限が切れたら 未対応（受容の期限切れ 日付）に戻し、件数を要約の冒頭に出す"},
+    {"state": "withdrawn", "result": "none", "valid": true, "display": "誤検知（撤回）", "slots": [], "note": null},
+    {"state": "withdrawn", "result": "unresolved", "valid": true, "display": "誤検知（撤回）", "slots": [], "note": null},
+    {"state": "withdrawn", "result": "partial", "valid": true, "display": "誤検知（撤回）", "slots": [], "note": null},
+    {"state": "withdrawn", "result": "resolved", "valid": false, "display": null, "slots": [], "note": "不整合として台帳が取り込みを拒否する"},
+    {"state": "withdrawn", "result": "indeterminate", "valid": true, "display": "誤検知（撤回）", "slots": [], "note": null}
+  ],
+  "annotations": {
+    "version_declared": "（版は未検証）",
+    "range": {"static_only": "静的のみ", "local": "検証環境", "staging": "検証環境"},
+    "acceptance_expired": {"display": "未対応（受容の期限切れ 日付）", "slots": ["日付"]}
+  }
+}

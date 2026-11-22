@@ -1,0 +1,15 @@
+{
+  "schema": "bb.do-not-read/1",
+  "source": "SC-12（ダンプ・ログ・バックアップ・本番データの複製は在庫で do_not_read）・AC-52",
+  "note": [
+    "当たったファイルは読まずに「実データの置き場」として指摘し、報告書の「読めなかった・注意」の節に出す（SC-12・AC-52）",
+    "照合はファイルの名前（パスの最後の要素）だけで行い、中身を開かない。大文字小文字を区別しない。suffixes は名前の末尾との一致、names は名前の全体との一致（Python の re.fullmatch と IGNORECASE）",
+    "名前と拡張子による判定なので、ここに無い名前の実データは検出しない"
+  ],
+  "categories": [
+    {"id": "dump", "label": "ダンプ", "suffixes": [".dump", ".dmp", ".mdmp", ".hprof", ".heapsnapshot", ".rdb", ".bson", ".pgdump", ".sql.gz", ".sql.bz2", ".sql.xz", ".sql.zip", ".sql.7z"], "names": ["core", "core\\.[0-9]+", "heapdump", ".*dump.*\\.sql", ".*dump.*\\.(?:zip|tar|gz|tgz|bz2|xz|7z|rar)"]},
+    {"id": "log", "label": "ログ", "suffixes": [".log", ".har", ".evtx", ".pcap", ".pcapng"], "names": [".+\\.log\\..+", "nohup\\.out"]},
+    {"id": "backup", "label": "バックアップ", "suffixes": [".bak", ".backup", ".bk", ".old", "~"], "names": [".+\\.bak\\..+", ".*backup.*\\.sql", ".*backup.*\\.(?:zip|tar|gz|tgz|bz2|xz|7z|rar)"]},
+    {"id": "prod_copy", "label": "本番データの複製", "suffixes": [".sqlite", ".sqlite3", ".db", ".db3", ".mdf", ".ndf", ".ldf", ".ibd", ".myd", ".mdb", ".accdb"], "names": ["(?:.*[._\\-])?(?:prod|production)(?:[._\\-].*)?\\.(?:sql|csv|tsv|xlsx|xls|jsonl|ndjson|parquet)", ".*本番.*\\.(?:sql|csv|tsv|xlsx|xls|jsonl|ndjson|parquet)"]}
+  ]
+}
