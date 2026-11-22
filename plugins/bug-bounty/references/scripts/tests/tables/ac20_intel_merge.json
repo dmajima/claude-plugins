@@ -1,0 +1,184 @@
+{
+  "ac": "AC-20",
+  "inv": ["INV-13"],
+  "batch": "first",
+  "note": "別名（CVE・GHSA・OSV の ID）の統合と取り下げの除外。records は OSV の記録で、sanitize_vuln を通してから merge_advisories に渡す。unavailable は詳細を取得できなかった ID",
+  "rows": [
+    {
+      "id": "ac20-merge-001",
+      "title": "GHSA と PYSEC が同じ CVE を別名に持つ → 1 件（代表は CVE）。自由文は採らない。PyPI の名前は正規化して照合する",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-j8r2-6x86-q33q", "aliases": ["CVE-2023-32681"], "modified": "2023-06-01T00:00:00Z", "published": "2023-05-22T20:30:00Z",
+         "summary": "自由文は採らない", "details": "本文は採らない",
+         "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:N/A:N"}],
+         "database_specific": {"severity": "MODERATE", "cwe_ids": ["CWE-200"], "github_reviewed": true},
+         "affected": [{"package": {"ecosystem": "PyPI", "name": "requests"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "2.3.0"}, {"fixed": "2.31.0"}]}]}]},
+        {"id": "PYSEC-2023-74", "aliases": ["CVE-2023-32681", "GHSA-j8r2-6x86-q33q"], "modified": "2023-06-02T00:00:00Z",
+         "affected": [{"package": {"ecosystem": "PyPI", "name": "Requests"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.31.0"}]}]}]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "CVE-2023-32681", "aliases": ["GHSA-j8r2-6x86-q33q", "PYSEC-2023-74"], "record_ids": ["GHSA-j8r2-6x86-q33q", "PYSEC-2023-74"],
+         "fixed_versions": ["2.31.0"], "vectors": [["CVSS:3.1/AV:N/AC:H/PR:N/UI:R/S:C/C:H/I:N/A:N", "3.1", "GHSA-j8r2-6x86-q33q"]],
+         "severity": ["medium", "GHSA-j8r2-6x86-q33q"], "cwe_ids": ["CWE-200"], "detail_status": "ok",
+         "modified": "2023-06-02T00:00:00.000Z", "published": "2023-05-22T20:30:00.000Z"}
+      ]}
+    },
+    {
+      "id": "ac20-merge-002",
+      "title": "互いを別名に持たなくても、共有の CVE でつながれば 1 件",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2024-1000"]},
+        {"id": "PYSEC-2024-10", "aliases": ["CVE-2024-1000"]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "CVE-2024-1000", "aliases": ["GHSA-2222-3333-4444", "PYSEC-2024-10"], "record_ids": ["GHSA-2222-3333-4444", "PYSEC-2024-10"],
+         "fixed_versions": [], "vectors": [], "severity": null, "cwe_ids": [], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-merge-003",
+      "title": "別の脆弱性は別の助言（代表 ID の順）",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2024-1000"]},
+        {"id": "GHSA-5555-6666-7777", "aliases": ["CVE-2023-9999"]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "CVE-2023-9999", "aliases": ["GHSA-5555-6666-7777"], "record_ids": ["GHSA-5555-6666-7777"], "detail_status": "ok"},
+        {"advisory_id": "CVE-2024-1000", "aliases": ["GHSA-2222-3333-4444"], "record_ids": ["GHSA-2222-3333-4444"], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-merge-004",
+      "title": "CVE の番号は数値で比べる（CVE-2021-9999 が CVE-2021-10000 より先）",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2021-10000", "CVE-2021-9999"]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "CVE-2021-9999", "aliases": ["CVE-2021-10000", "GHSA-2222-3333-4444"], "record_ids": ["GHSA-2222-3333-4444"], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-merge-005",
+      "title": "CVE が無ければ GHSA を代表にする",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "PYSEC-2024-1", "aliases": ["GHSA-2222-3333-4444"]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["PYSEC-2024-1"], "record_ids": ["PYSEC-2024-1"], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-merge-006",
+      "title": "悪性パッケージの記録（MAL）も助言として残す",
+      "input": {"package": ["npm", "evil-pkg"], "unavailable": [], "records": [
+        {"id": "MAL-2025-123", "affected": [{"package": {"ecosystem": "npm", "name": "evil-pkg"}, "versions": ["1.0.0"]}]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "MAL-2025-123", "aliases": [], "record_ids": ["MAL-2025-123"], "fixed_versions": [], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-merge-007",
+      "title": "統合した記録の重大度の表示は厳しい側。同じベクトルは 1 つにし、出典の記録 ID を残す",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-2222-3333-4444", "database_specific": {"severity": "LOW"},
+         "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"}]},
+        {"id": "GHSA-5555-6666-7777", "aliases": ["GHSA-2222-3333-4444"], "database_specific": {"severity": "HIGH"},
+         "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N"},
+                      {"type": "CVSS_V4", "score": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N"}]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["GHSA-5555-6666-7777"], "record_ids": ["GHSA-2222-3333-4444", "GHSA-5555-6666-7777"],
+         "vectors": [["CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N", "3.1", "GHSA-2222-3333-4444"],
+                     ["CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N", "4.0", "GHSA-5555-6666-7777"]],
+         "severity": ["high", "GHSA-5555-6666-7777"], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-merge-008",
+      "title": "別のパッケージの affected（修正版・重大度）と GIT の範囲は使わない",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-2222-3333-4444", "affected": [
+          {"package": {"ecosystem": "PyPI", "name": "other"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"fixed": "9.9"}]}],
+           "severity": [{"type": "CVSS_V3", "score": "CVSS:3.1/AV:L/AC:L/PR:L/UI:N/S:U/C:H/I:H/A:H"}]},
+          {"package": {"ecosystem": "PyPI", "name": "requests"}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "2.32.0"}]},
+                                                                         {"type": "GIT", "repo": "https://example.invalid/r", "events": [{"fixed": "abc123"}]}]}
+        ]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "GHSA-2222-3333-4444", "aliases": [], "record_ids": ["GHSA-2222-3333-4444"], "fixed_versions": ["2.32.0"], "vectors": [], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-withdrawn-001",
+      "title": "取り下げた GHSA は除き、取り下げていない PYSEC は残す（別名は PYSEC の記録から）",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2024-2000"], "withdrawn": "2024-06-01T00:00:00Z"},
+        {"id": "PYSEC-2024-20", "aliases": ["CVE-2024-2000", "GHSA-2222-3333-4444"]}
+      ]},
+      "expect": {"withdrawn": ["GHSA-2222-3333-4444"], "advisories": [
+        {"advisory_id": "CVE-2024-2000", "aliases": ["GHSA-2222-3333-4444", "PYSEC-2024-20"], "record_ids": ["PYSEC-2024-20"], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-withdrawn-002",
+      "title": "全部が取り下げなら助言は 0 件（取り下げの ID を残す。照会の失敗ではない）",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-2222-3333-4444", "withdrawn": "2024-06-01T00:00:00Z"},
+        {"id": "PYSEC-2024-20", "aliases": ["GHSA-2222-3333-4444"], "withdrawn": "2024-06-02T00:00:00+09:00"}
+      ]},
+      "expect": {"withdrawn": ["GHSA-2222-3333-4444", "PYSEC-2024-20"], "advisories": []}
+    },
+    {
+      "id": "ac20-withdrawn-003",
+      "title": "取り下げの値が時刻の形でなければ取り下げとして扱わない（指摘を隠さない側）",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-2222-3333-4444", "withdrawn": "yesterday"}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "GHSA-2222-3333-4444", "aliases": [], "record_ids": ["GHSA-2222-3333-4444"], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-withdrawn-004",
+      "title": "取り下げた記録と無関係の記録は残る",
+      "input": {"package": ["PyPI", "requests"], "unavailable": [], "records": [
+        {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2024-0001"], "withdrawn": "2024-06-01T00:00:00Z"},
+        {"id": "GHSA-5555-6666-7777", "aliases": ["CVE-2024-0002"]}
+      ]},
+      "expect": {"withdrawn": ["GHSA-2222-3333-4444"], "advisories": [
+        {"advisory_id": "CVE-2024-0002", "aliases": ["GHSA-5555-6666-7777"], "record_ids": ["GHSA-5555-6666-7777"], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-unavailable-001",
+      "title": "詳細を取得できなかった ID は ID だけの助言（判定不能）として残す。消さない",
+      "input": {"package": ["PyPI", "requests"], "unavailable": ["PYSEC-2024-99"], "records": [
+        {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2024-1000"]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "CVE-2024-1000", "aliases": ["GHSA-2222-3333-4444"], "record_ids": ["GHSA-2222-3333-4444"], "detail_status": "ok"},
+        {"advisory_id": "PYSEC-2024-99", "aliases": [], "record_ids": ["PYSEC-2024-99"], "fixed_versions": [], "vectors": [], "severity": null, "detail_status": "unavailable"}
+      ]}
+    },
+    {
+      "id": "ac20-unavailable-002",
+      "title": "取得できなかった ID がほかの記録の別名に含まれれば、ID だけの助言を重ねない",
+      "input": {"package": ["PyPI", "requests"], "unavailable": ["PYSEC-2024-10"], "records": [
+        {"id": "GHSA-2222-3333-4444", "aliases": ["CVE-2024-1000", "PYSEC-2024-10"]}
+      ]},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "CVE-2024-1000", "aliases": ["GHSA-2222-3333-4444", "PYSEC-2024-10"], "record_ids": ["GHSA-2222-3333-4444"], "detail_status": "ok"}
+      ]}
+    },
+    {
+      "id": "ac20-unavailable-003",
+      "title": "記録が 1 件も取得できなくても、ID は助言として残る",
+      "input": {"package": ["npm", "lodash"], "unavailable": ["CVE-2024-0005", "GHSA-2222-3333-4444"], "records": []},
+      "expect": {"withdrawn": [], "advisories": [
+        {"advisory_id": "CVE-2024-0005", "detail_status": "unavailable"},
+        {"advisory_id": "GHSA-2222-3333-4444", "detail_status": "unavailable"}
+      ]}
+    }
+  ]
+}

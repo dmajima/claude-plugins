@@ -1,0 +1,109 @@
+{
+  "ac": "AC-20",
+  "inv": ["INV-13"],
+  "batch": "first",
+  "note": "KEV の欠損と古い日付。kev が null は「取得できなかった」。released_days_ago は今日からの日数（定数 + 差。neg は未来）。raw はフィードをそのまま渡す。KEV を確かめられない助言は unknown で、「未掲載」と読ませない",
+  "rows": [
+    {
+      "id": "ac20-kev-001",
+      "title": "掲載: 追加日・期限・ランサムウェアの使用・カタログの版を採る（自由文は採らない）",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 3, "vulnerabilities": [
+        {"cveID": "CVE-2021-44228", "dateAdded": "2021-12-10", "dueDate": "2021-12-24", "knownRansomwareCampaignUse": "Known", "shortDescription": "自由文"},
+        {"cveID": "CVE-2023-1234", "dateAdded": "2023-01-01", "dueDate": "2023-01-22", "knownRansomwareCampaignUse": "Unknown"}
+      ]}},
+      "expect": {"kev_status": "listed", "kev": {"cve": "CVE-2021-44228", "date_added": "2021-12-10", "due_date": "2021-12-24", "ransomware": "Known", "catalog_version": "2026.11.20", "age_days": 3, "stale": false}}
+    },
+    {
+      "id": "ac20-kev-002",
+      "title": "取得できたカタログに無い CVE は未掲載",
+      "input": {"advisory_cves": ["CVE-2024-9999"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [
+        {"cveID": "CVE-2021-44228", "dateAdded": "2021-12-10", "dueDate": "2021-12-24", "knownRansomwareCampaignUse": "Known"}
+      ]}},
+      "expect": {"kev_status": "not_listed", "kev": null}
+    },
+    {
+      "id": "ac20-kev-003",
+      "title": "欠損: 日付の形の誤り・ランサムウェアの値の誤りは null（掲載は確か）",
+      "input": {"advisory_cves": ["CVE-2024-1111"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [
+        {"cveID": "CVE-2024-1111", "dateAdded": "2024-13-45", "knownRansomwareCampaignUse": "maybe"}
+      ]}},
+      "expect": {"kev_status": "listed", "kev": {"cve": "CVE-2024-1111", "date_added": null, "due_date": null, "ransomware": null}}
+    },
+    {
+      "id": "ac20-kev-004",
+      "title": "件数の不一致（一部が欠けたフィード）は読まない → 未掲載と読ませない",
+      "input": {"advisory_cves": ["CVE-2024-9999"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "count": 3, "vulnerabilities": [
+        {"cveID": "CVE-2021-44228"}, {"cveID": "CVE-2023-1234"}
+      ]}},
+      "expect": {"parse_error": "count_mismatch", "kev_status": "unknown"}
+    },
+    {
+      "id": "ac20-kev-005",
+      "title": "古い日付の境界 N（KEV_STALE_DAYS 日前）は古くない",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": {"const": "intel_parse.KEV_STALE_DAYS", "plus": 0}, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"kev_status": "listed", "kev": {"age_days": {"const": "intel_parse.KEV_STALE_DAYS", "plus": 0}, "stale": false}}
+    },
+    {
+      "id": "ac20-kev-006",
+      "title": "古い日付の境界 N+1 は古い（値は使い、古いことを示す）",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": {"const": "intel_parse.KEV_STALE_DAYS", "plus": 1}, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"kev_status": "listed", "kev": {"age_days": {"const": "intel_parse.KEV_STALE_DAYS", "plus": 1}, "stale": true}}
+    },
+    {
+      "id": "ac20-kev-007",
+      "title": "未来の日付は許容の日数までは読む",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": {"const": "intel_parse.FUTURE_TOLERANCE_DAYS", "plus": 0, "neg": true}, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"kev_status": "listed"}
+    },
+    {
+      "id": "ac20-kev-008",
+      "title": "許容を超える未来の日付のフィードは読まない",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": {"const": "intel_parse.FUTURE_TOLERANCE_DAYS", "plus": 1, "neg": true}, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"parse_error": "future_date", "kev_status": "unknown"}
+    },
+    {
+      "id": "ac20-kev-009",
+      "title": "形の誤り（vulnerabilities が配列でない）",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "raw": {"vulnerabilities": "x"}},
+      "expect": {"parse_error": "shape", "kev_status": "unknown"}
+    },
+    {
+      "id": "ac20-kev-010",
+      "title": "項目の CVE の形の誤りがあるフィードは読まない",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "raw": {"count": 2, "vulnerabilities": [{"cveID": "CVE-2021-44228"}, {"cveID": "CVE-24-1"}]}},
+      "expect": {"parse_error": "entry", "kev_status": "unknown"}
+    },
+    {
+      "id": "ac20-kev-011",
+      "title": "取得できない（null）→ unknown",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "kev": null},
+      "expect": {"kev_status": "unknown", "kev": null}
+    },
+    {
+      "id": "ac20-kev-012",
+      "title": "CVE の無い助言は対象外（not_applicable）",
+      "input": {"advisory_cves": [], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"kev_status": "not_applicable", "kev": null}
+    },
+    {
+      "id": "ac20-kev-013",
+      "title": "版の日付の無いカタログは新しさを確かめられない → 古いとして示す",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "raw": {"catalogVersion": "2026.11.20", "count": 1, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"kev_status": "listed", "kev": {"age_days": null, "stale": true, "date_released": null}}
+    },
+    {
+      "id": "ac20-kev-014",
+      "title": "重複した CVE は 1 件として読む。版の形の誤りは null",
+      "input": {"advisory_cves": ["CVE-2021-44228"], "kev": {"catalogVersion": "latest", "released_days_ago": 0, "vulnerabilities": [
+        {"cveID": "CVE-2021-44228", "dateAdded": "2021-12-10"}, {"cveID": "CVE-2021-44228", "dateAdded": "2022-01-01"}
+      ]}},
+      "expect": {"kev_status": "listed", "kev": {"date_added": "2021-12-10", "catalog_version": null}}
+    },
+    {
+      "id": "ac20-kev-015",
+      "title": "別名の複数の CVE のどれかが掲載なら掲載",
+      "input": {"advisory_cves": ["CVE-2024-0001", "CVE-2021-44228"], "kev": {"catalogVersion": "2026.11.20", "released_days_ago": 0, "vulnerabilities": [{"cveID": "CVE-2021-44228"}]}},
+      "expect": {"kev_status": "listed", "kev": {"cve": "CVE-2021-44228"}}
+    }
+  ]
+}

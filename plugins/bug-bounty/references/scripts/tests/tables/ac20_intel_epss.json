@@ -1,0 +1,120 @@
+{
+  "ac": "AC-20",
+  "inv": ["INV-13"],
+  "batch": "first",
+  "note": "EPSS の欠損と古い日付。rows の days_ago は今日からの日数（定数 + 差。neg は未来）。total を書くと応答の件数とする（行より多ければ不完全）。epss が null は「取得できなかった」。missing は EPSS に値が無い、unknown は確かめられない",
+  "rows": [
+    {
+      "id": "ac20-epss-001",
+      "title": "通常: 文字列の値を数にし、日付と古さを採る",
+      "input": {"requested": ["CVE-2021-44228"], "advisory_cves": ["CVE-2021-44228"], "rows": [
+        {"cve": "CVE-2021-44228", "epss": "0.944580000", "percentile": "0.999990000", "days_ago": 1}]},
+      "expect": {"epss_status": "ok", "epss": {"cve": "CVE-2021-44228", "score": 0.94458, "percentile": 0.99999, "age_days": 1, "stale": false}}
+    },
+    {
+      "id": "ac20-epss-002",
+      "title": "欠損: 完全な応答にその CVE の行が無い → missing（0 として扱わない）",
+      "input": {"requested": ["CVE-2021-44228", "CVE-2026-0001"], "advisory_cves": ["CVE-2026-0001"], "rows": [
+        {"cve": "CVE-2021-44228", "epss": "0.9", "percentile": "0.9", "days_ago": 0}]},
+      "expect": {"epss_status": "missing", "epss": null, "entries": {"CVE-2026-0001": "missing"}}
+    },
+    {
+      "id": "ac20-epss-003",
+      "title": "不完全な応答（total が行の数より多い）で行の無い CVE は unknown",
+      "input": {"requested": ["CVE-2021-44228", "CVE-2026-0001"], "advisory_cves": ["CVE-2026-0001"], "total": 5, "rows": [
+        {"cve": "CVE-2021-44228", "epss": "0.9", "percentile": "0.9", "days_ago": 0}]},
+      "expect": {"epss_status": "unknown", "epss": null, "entries": {"CVE-2026-0001": "unknown"}}
+    },
+    {
+      "id": "ac20-epss-004",
+      "title": "値の誤り（数でない）→ unknown",
+      "input": {"requested": ["CVE-2021-44228"], "advisory_cves": ["CVE-2021-44228"], "rows": [
+        {"cve": "CVE-2021-44228", "epss": "abc", "percentile": "0.5", "days_ago": 0}]},
+      "expect": {"epss_status": "unknown", "epss": null, "entries": {"CVE-2021-44228": "unknown"}}
+    },
+    {
+      "id": "ac20-epss-005",
+      "title": "値の誤り（0〜1 の外・真偽値・百分位の欠落）→ unknown",
+      "input": {"requested": ["CVE-2021-44228", "CVE-2022-22965", "CVE-2023-4863"], "advisory_cves": ["CVE-2021-44228", "CVE-2022-22965", "CVE-2023-4863"], "rows": [
+        {"cve": "CVE-2021-44228", "epss": "1.5", "percentile": "0.5", "days_ago": 0},
+        {"cve": "CVE-2022-22965", "epss": true, "percentile": "0.5", "days_ago": 0},
+        {"cve": "CVE-2023-4863", "epss": "0.5", "days_ago": 0}]},
+      "expect": {"epss_status": "unknown", "epss": null, "entries": {"CVE-2021-44228": "unknown", "CVE-2022-22965": "unknown", "CVE-2023-4863": "unknown"}}
+    },
+    {
+      "id": "ac20-epss-006",
+      "title": "古い日付の境界 N（EPSS_STALE_DAYS 日前）は古くない",
+      "input": {"requested": ["CVE-2021-44228"], "advisory_cves": ["CVE-2021-44228"], "rows": [
+        {"cve": "CVE-2021-44228", "epss": "0.5", "percentile": "0.5", "days_ago": {"const": "intel_parse.EPSS_STALE_DAYS", "plus": 0}}]},
+      "expect": {"epss_status": "ok", "epss": {"stale": false, "age_days": {"const": "intel_parse.EPSS_STALE_DAYS", "plus": 0}}}
+    },
+    {
+      "id": "ac20-epss-007",
+      "title": "古い日付の境界 N+1 は古い（値は使い、古いことを示す）",
+      "input": {"requested": ["CVE-2021-44228"], "advisory_cves": ["CVE-2021-44228"], "rows": [
+        {"cve": "CVE-2021-44228", "epss": "0.5", "percentile": "0.5", "days_ago": {"const": "intel_parse.EPSS_STALE_DAYS", "plus": 1}}]},
+      "expect": {"epss_status": "ok", "epss": {"stale": true, "age_days": {"const": "intel_parse.EPSS_STALE_DAYS", "plus": 1}}}
+    },
+    {
+      "id": "ac20-epss-008",
+      "title": "未来の日付: 許容の日数までは読み、超えたら unknown",
+      "input": {"requested": ["CVE-2021-44228", "CVE-2022-22965"], "advisory_cves": ["CVE-2022-22965"], "rows": [
+        {"cve": "CVE-2021-44228", "epss": "0.5", "percentile": "0.5", "days_ago": {"const": "intel_parse.FUTURE_TOLERANCE_DAYS", "plus": 0, "neg": true}},
+        {"cve": "CVE-2022-22965", "epss": "0.5", "percentile": "0.5", "days_ago": {"const": "intel_parse.FUTURE_TOLERANCE_DAYS", "plus": 1, "neg": true}}]},
+      "expect": {"epss_status": "unknown", "epss": null, "entries": {"CVE-2021-44228": "ok", "CVE-2022-22965": "unknown"}}
+    },
+    {
+      "id": "ac20-epss-009",
+      "title": "応答の状態の誤り（status-code が 200 でない）は読まない",
+      "input": {"requested": ["CVE-2021-44228"], "advisory_cves": ["CVE-2021-44228"], "raw": {"status": "error", "status-code": 500, "data": []}},
+      "expect": {"parse_error": "status", "epss_status": "unknown"}
+    },
+    {
+      "id": "ac20-epss-010",
+      "title": "行の CVE の形の誤りがある応答は読まない（どの CVE の行か分からないため missing にしない）",
+      "input": {"requested": ["CVE-2021-44228"], "advisory_cves": ["CVE-2021-44228"], "raw": {"status-code": 200, "total": 1, "data": [{"cve": "bad"}]}},
+      "expect": {"parse_error": "row", "epss_status": "unknown"}
+    },
+    {
+      "id": "ac20-epss-011",
+      "title": "別名の複数の CVE は値の大きいほうを示す",
+      "input": {"requested": ["CVE-2021-44228", "CVE-2022-22965"], "advisory_cves": ["CVE-2021-44228", "CVE-2022-22965"], "rows": [
+        {"cve": "CVE-2021-44228", "epss": "0.1", "percentile": "0.2", "days_ago": 0},
+        {"cve": "CVE-2022-22965", "epss": "0.5", "percentile": "0.9", "days_ago": 0}]},
+      "expect": {"epss_status": "ok", "epss": {"cve": "CVE-2022-22965", "score": 0.5}}
+    },
+    {
+      "id": "ac20-epss-012",
+      "title": "一方が unknown でも値のある CVE があれば ok（unknown は件数で別に示す）",
+      "input": {"requested": ["CVE-2021-44228", "CVE-2022-22965"], "advisory_cves": ["CVE-2021-44228", "CVE-2022-22965"], "total": 2, "rows": [
+        {"cve": "CVE-2021-44228", "epss": "0.2", "percentile": "0.5", "days_ago": 0}]},
+      "expect": {"epss_status": "ok", "epss": {"cve": "CVE-2021-44228", "score": 0.2}, "entries": {"CVE-2022-22965": "unknown"}}
+    },
+    {
+      "id": "ac20-epss-013",
+      "title": "要求していない CVE の行は採らない",
+      "input": {"requested": ["CVE-2021-44228"], "advisory_cves": ["CVE-2021-44228"], "rows": [
+        {"cve": "CVE-2023-4863", "epss": "0.9", "percentile": "0.9", "days_ago": 0}]},
+      "expect": {"epss_status": "missing", "epss": null, "entries": {"CVE-2021-44228": "missing"}}
+    },
+    {
+      "id": "ac20-epss-014",
+      "title": "取得できない（null）→ unknown",
+      "input": {"requested": ["CVE-2021-44228"], "advisory_cves": ["CVE-2021-44228"], "epss": null},
+      "expect": {"epss_status": "unknown", "epss": null}
+    },
+    {
+      "id": "ac20-epss-015",
+      "title": "数の型の値も読む",
+      "input": {"requested": ["CVE-2021-44228"], "advisory_cves": ["CVE-2021-44228"], "rows": [
+        {"cve": "CVE-2021-44228", "epss": 0.25, "percentile": 1, "days_ago": 0}]},
+      "expect": {"epss_status": "ok", "epss": {"score": 0.25, "percentile": 1.0}}
+    },
+    {
+      "id": "ac20-epss-016",
+      "title": "CVE の無い助言は対象外（not_applicable）",
+      "input": {"requested": [], "advisory_cves": [], "rows": []},
+      "expect": {"epss_status": "not_applicable", "epss": null}
+    }
+  ]
+}
