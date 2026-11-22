@@ -1,0 +1,1129 @@
+# 質問・回答・承認の記録（08-impl-contracts の 2.3・3.2 の B11・B12、5.5、付録 F の F-2、SC-6・SC-7、AC-08・AC-09）
+# - AskUserQuestion の内容を作る（1 呼び出し 4 問以内・各 3 択以内・本文 8 行以内・先頭の選択肢は安全側・肯定の選択肢の
+#   label に宛先と件数と run_id の末尾 4 桁を入れて毎回違う文面にする・「今後は確認しない」は置かない）
+# - 発行した質問は作業フォルダの tmp/ask-{step}.json に記録し（questions の正規化 JSON の SHA-256 = question_hash）、
+#   回答を記録したら対象フォルダの runs/{run_id}/ask-{step}.json に写す。非対話と mode downgrade の後は発行しない
+# - 回答（inbox の answer-{step}.json）は、発行した question_hash で未使用であること、selected が発行した label の中に
+#   あることを確かめる。Other は肯定にしない。選んだ選択肢の description の全文を実行記録に逐語で残す
+# - 承認（approval.json）は計画ダイジェストに束縛し、作成 + 600 秒で失効し、probe が使うと使い捨てになる
+# - 動的環境の登録（step=env・layers）: local は質問なし。他は 4 問以内（自社の担当者が設定を変更できるか・環境の条件の
+#   1 問・公開アドレスなら所有確認の手段）。宛先の URL は入力要求（inbox の env-url.txt）で取る
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import os
+from datetime import timedelta
+
+import scope as common
+from core import BBError, fixedtext, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema
+from core import deps as deps_mod
+from scope import consent as consent_mod
+from scope import plan as plan_mod
+from scope import scope_guard
+
+STEPS = ("asset", "approve", "env", "layers", "retest", "rerun")
+ASK_SCHEMA = "bb.ask/1"
+ANSWER_SCHEMA = "bb.answer/1"
+ENV_URL_INPUT = "env-url.txt"
+ACCEPTANCE_CHECK_FILE = "acceptance-check.json"
+ACCEPTANCE_ANSWER_FILE = "acceptance-answer.json"
+MAX_QUESTIONS = 4
+MAX_OPTIONS = 3
+MAX_BODY_LINES = 8
+MAX_ACCEPTANCE = 3
+ANSWER_MAX_BYTES = 64 * 1024
+LOCAL_DECLARATION = "この宛先は、自分が端末上で起動したプロセスで、転送（ポート転送・トンネル・リモート開発の転送）ではないと申告します。"
+ENV_URL_TEMPLATE = (
+    "動的確認の宛先を、次の形で 1 メッセージに書いてください。",
+    "検証環境の URL（http:// か https:// で始まる 1 つ）:",
+    "本番のホスト（任意。カンマ区切り。ここに書いたホストには送りません）:",
+    "許可するアドレスの範囲（任意。プライベートアドレスの検証環境は CIDR で書きます）:",
+)
+
+_STR = schema.Str
+OPTION_SPEC = schema.Obj(required={"label": _STR(min_len=1, max_len=200), "description": _STR(min_len=1, max_len=2000)})
+QUESTION_SPEC = schema.Obj(
+    required={
+        "question": _STR(min_len=1, max_len=8000),
+        "header": _STR(min_len=1, max_len=12),
+        "options": schema.Arr(OPTION_SPEC, min_items=2, max_items=MAX_OPTIONS),
+        "multiSelect": schema.Bool(),
+    }
+)
+ASK_SPEC = schema.Obj(
+    required={
+        "schema": schema.Const(ASK_SCHEMA),
+        "run_id": _STR(pattern=schema.RUN_ID),
+        "step": _STR(enum=STEPS),
+        "questions": schema.Arr(QUESTION_SPEC, min_items=1, max_items=MAX_QUESTIONS),
+        "question_hash": _STR(pattern=schema.SHA256),
+        "plan_hash": schema.Nullable(_STR(pattern=schema.PLAN_HASH)),
+        "issued_at": schema.Time(),
+        "used_at": schema.Nullable(schema.Time()),
+        "question_ids": schema.Arr(_STR(min_len=1, max_len=32), min_items=1, max_items=MAX_QUESTIONS),
+        "option_codes": schema.Arr(schema.Arr(_STR(min_len=1, max_len=64), min_items=2, max_items=MAX_OPTIONS), min_items=1, max_items=MAX_QUESTIONS),
+        "answer": schema.Nullable(schema.Obj(extra=True)),
+    }
+)
+ANSWER_SPEC = schema.Obj(
+    required={
+        "schema": schema.Const(ANSWER_SCHEMA),
+        "question_hash": _STR(pattern=schema.SHA256),
+        "answers": schema.Arr(
+            schema.Obj(
+                required={
+                    "index": schema.Int(minimum=0, maximum=MAX_QUESTIONS - 1),
+                    "selected": schema.Arr(_STR(min_len=1, max_len=200), max_items=MAX_OPTIONS),
+                    "other": schema.Nullable(_STR(max_len=2000)),
+                }
+            ),
+            min_items=1,
+            max_items=MAX_QUESTIONS,
+        ),
+    }
+)
+
+
+class AnswerInvalid(BBError):
+    """回答の形・照合の誤り（スキルの誤り。終了コード 2。記録しない）"""
+
+    def __init__(self, message):
+        BBError.__init__(self, "回答を記録できません（%s）" % message, exit_code=2)
+
+
+def _suffix(run_id):
+    return "#" + run_id[-4:]
+
+
+def _option(label, description, code):
+    return {"label": label, "description": description}, code
+
+
+def _question(qid, question, header, options, multi=False):
+    """(AskUserQuestion の 1 問, 問の ID, 選択肢の符号の並び)"""
+    return {"question": question, "header": header, "options": [item for item, _code in options], "multiSelect": multi}, qid, [code for _item, code in options]
+
+
+# ---- 場面ごとの質問 ----
+
+
+def asset_questions(state, run_id, scope_doc, acceptance):
+    target = state.get("target_realpath")
+    remote = scope_doc["target"]["remote"] if scope_doc else None
+    first = _question(
+        "asset_class",
+        "① 診断する対象の区分を選んでください。対象: %s（%s）。自社・自身の資産か、書面の承諾がある受託開発先の顧客の資産だけを診断します"
+        % (target, remote or "リモートなし"),
+        "対象の区分",
+        [
+            _option("それ以外・分からない", "診断しません（承諾のない第三者の資産には使えません）", "unknown"),
+            _option("自分または自社の資産 " + _suffix(run_id), "自分か自社が管理する資産として診断します", "self"),
+            _option("受託開発先の顧客の資産", "書面の承諾がある顧客の資産として診断します（静的を含めて承諾の記録が要ります）", "customer"),
+        ],
+    )
+    questions = [first]
+    if acceptance:
+        options = [_option(item["label"][:60], item["description"][:500], "accept:" + item["key"]) for item in acceptance[:MAX_ACCEPTANCE]]
+        if len(options) < MAX_ACCEPTANCE:
+            options.append(_option("どれも採用しない", "選んだもの以外は「未確認の受容」として未対応のまま扱います", "none"))
+        questions.append(
+            _question(
+                "acceptance",
+                "対象の中の受容ファイルにある High 以上の新しい受容のうち、採用を確かめたものを選んでください（選ばなかったものは「未確認の受容」として未対応のまま扱います）",
+                "受容の確認",
+                options,
+                multi=True,
+            )
+        )
+    return questions
+
+
+def _approval_option_texts(plan_doc, run_id, local):
+    intel = plan_doc["intel"]
+    suffix = _suffix(run_id)
+    declaration = " " + LOCAL_DECLARATION if local else ""
+    note = "この承認は記録で、権限の証明ではありません。"
+    if plan_doc["mode"] == "audit" and intel["query"]:
+        destinations = "・".join(intel["destinations"])
+        return [
+            _option("中止", "診断を始めません", "abort"),
+            _option(
+                "照会して実行（%d 宛先へ %d 件・%s）" % (len(intel["destinations"]), intel["public_count"], suffix),
+                "公開パッケージ %d 件の名前と版を %s へ送って診断します。ソースコードは送りません。%s%s"
+                % (intel["public_count"], destinations, note, declaration),
+                "run_with_intel",
+            ),
+            _option("照会せず実行（%s）" % suffix, "外部照会をせずに診断します（依存は「未照会」と表示します）。" + note + declaration, "run_without_intel"),
+        ]
+    if plan_doc["mode"] == "scope":
+        return [
+            _option("中止", "範囲を登録しません", "abort"),
+            _option("登録する（%s）" % suffix, "範囲と承諾の記録を登録します。" + note + declaration, "run_without_intel"),
+        ]
+    return [
+        _option("中止", "診断を始めません", "abort"),
+        _option("実行（外部照会なし・%s）" % suffix, "外部照会をせずに診断します。" + note + declaration, "run_without_intel"),
+    ]
+
+
+def customer_questions():
+    return [
+        _question(
+            "approver",
+            "③ 承諾書で確かめた承諾者を選んでください（承諾者の権限と承諾書の真正性はプラグインでは確かめられず、申告の記録になります）",
+            "承諾者",
+            [
+                _option("確認できない・分からない", "診断しません", "unknown"),
+                _option("顧客のアクセス管理者", "承諾書で、承諾者が対象のアクセス管理者であることを確かめました", "access_admin"),
+                _option("委任を受けた顧客の担当者", "承諾書で、承諾者がアクセス管理者から委任を受けていることを確かめました", "delegate"),
+            ],
+        ),
+        _question(
+            "coverage",
+            "⑤ 承諾書・受託契約・NDA は、この診断の対象・種類（静的・依存・設定）・今日の日付を許していますか",
+            "承諾書の範囲",
+            [
+                _option("含まない・不明", "診断しません", "unknown"),
+                _option("一部のみ", "承諾書の範囲に絞って登録し直すまで診断しません", "partial"),
+                _option("許す", "承諾書がこの診断を許しています", "full"),
+            ],
+        ),
+        _question(
+            "contract",
+            "⑥ 顧客との契約で確かめた項目をすべて選んでください（AI サービスでの処理の了解は必須です）",
+            "契約の確認",
+            [
+                _option("AI サービスでの処理", "対象のコード・結果を AI サービス（Claude Code の提供元）で処理してよい（必須）", "ai"),
+                _option("個人データの取り決め", "個人データの取り決めがある、または個人データを扱わない", "personal"),
+                _option("返却・削除の取り決め", "契約終了時の返却・削除の取り決めがある", "return"),
+            ],
+            multi=True,
+        ),
+    ]
+
+
+def approve_questions(plan_doc, run_id, with_customer):
+    local = isinstance(plan_doc.get("dynamic"), dict) and plan_doc["dynamic"]["class"] == "local"
+    approval = _question("approval", "\n".join(plan_doc["body"][:MAX_BODY_LINES]), "実行の承認", _approval_option_texts(plan_doc, run_id, local))
+    return (customer_questions() if with_customer else []) + [approval]
+
+
+def rerun_questions(diffs, run_id):
+    labels = {
+        "remote_changed": "リモートの変更",
+        "config_changed": "対象の Claude 設定の変更",
+        "consent_expired": "承諾の期限切れ",
+        "consent_not_started": "承諾の開始前",
+        "answers_expired": "動的環境の回答の期限切れ",
+    }
+    shown = "・".join(sorted(set(labels.get(diff["kind"], diff["kind"]) for diff in diffs))) or "なし"
+    return [
+        _question(
+            "rerun",
+            "前回の実行から次の差分があります: %s。確かめたうえで続けますか" % shown,
+            "前回との差分",
+            [
+                _option("中止", "診断を始めません", "abort"),
+                _option("差分を確かめて続行（%s）" % _suffix(run_id), "差分を確かめました。続けて実行の承認に進みます", "continue"),
+            ],
+        )
+    ]
+
+
+def env_questions(draft, run_id):
+    host = draft["host"]
+    questions = [
+        _question(
+            "admin",
+            "① 自社の担当者が、%s の OS・Web サーバの設定を自分で変更できますか" % host,
+            "設定の変更",
+            [
+                _option("できない・分からない", "動的確認をしません（環境を登録しません）", "no_or_unknown"),
+                _option("一部だけ", "関与する層を次に確かめます", "partial"),
+                _option("できる（%s）" % _suffix(run_id), "自社の担当者が設定を変更できます", "yes"),
+            ],
+        ),
+        _question(
+            "condition",
+            "② この環境は、本番データの複製を含まず、実在の外部連携先に接続せず、本番とデータ・認証情報を共有していませんか",
+            "環境の条件",
+            [
+                _option("分からない", "本番相当として扱い、動的確認をしません", "unknown"),
+                _option("いいえ（どれかに当たる）", "本番相当として扱い、動的確認をしません", "no"),
+                _option("はい", "検証環境として扱います", "yes"),
+            ],
+        ),
+    ]
+    if draft["address_class"] == "global":
+        questions.append(
+            _question(
+                "ownership",
+                "④ 公開アドレスの所有確認の手段を選んでください（ドメインの管理の確認で、承諾の代わりではありません）",
+                "所有確認",
+                [
+                    _option("受動的確認のみ", "トークンを置かず、受動的な確認だけを行います", "passive_only"),
+                    _option("これから配置", "トークンを発行して置いてから確認します", "will_place"),
+                    _option("トークン配置済み", "発行済みのトークンが置いてあります", "placed"),
+                ],
+            )
+        )
+    return questions
+
+
+def layers_questions():
+    return [
+        _question(
+            "layers",
+            "関与する層をすべて選んでください（第三者が関与する層は、その管理者の承諾か事業者のポリシーの許可範囲が要ります）",
+            "関与する層",
+            [
+                _option("運用委託", "運用を委託している事業者が関与します", "outsourced_ops"),
+                _option("マネージド・SaaS・WAF・CDN", "事業者が管理する層が前段にあります（非再現を修正の証拠にしません）", "managed_saas_edge"),
+                _option("取引先・グループ会社の環境", "取引先・グループ会社の環境が関与します", "partner_group"),
+            ],
+            multi=True,
+        )
+    ]
+
+
+def retest_questions(plan_doc, run_id, ask_target):
+    questions = []
+    dynamic = plan_doc["dynamic"]
+    if ask_target and plan_doc["variants"]:
+        options = [_option("中止", "再確認をしません", "abort")]
+        for index, variant in enumerate(plan_doc["variants"][: MAX_OPTIONS - 1]):
+            options.append(_option(variant["label"][:60], "指摘 %d 件を再確認します" % len(variant["finding_ids"]), "variant:%d" % index))
+        if len(options) >= 2:
+            questions.append(_question("target", "① 再確認する対象を選んでください（既定は最新の報告の未解消すべて）", "再確認の対象", options))
+    host = netpolicy.parse_url(dynamic["requests"][0]["url"]).host
+    declaration = " " + LOCAL_DECLARATION if dynamic["class"] == "local" else ""
+    questions.append(
+        _question(
+            "approval",
+            "\n".join(plan_doc["body"][:MAX_BODY_LINES]),
+            "計画の承認",
+            [
+                _option("実施しない", "動的確認をしません（静的の再検査は続けます）", "abort"),
+                _option(
+                    "実施（%s へ GET/HEAD %d 件・%s）" % (host, dynamic["count"], _suffix(run_id)),
+                    "計画のとおり GET と HEAD だけを送ります（最長 %d 秒。STOP ファイルで止められます）。この承認は記録で、権限の証明ではありません。%s"
+                    % (dynamic["deadline_s"], declaration),
+                    "run",
+                ),
+            ],
+        )
+    )
+    return questions
+
+
+# ---- 発行の記録 ----
+
+
+def ask_tmp_path(deps, run_id, step):
+    return os.path.join(paths.tmp_dir(deps, run_id), "ask-%s.json" % step)
+
+
+def issue(deps, run_id, step, built, plan_hash=None):
+    questions = [item[0] for item in built]
+    record = {
+        "schema": ASK_SCHEMA,
+        "run_id": run_id,
+        "step": step,
+        "questions": questions,
+        "question_hash": jsonio.sha256_obj(questions),
+        "plan_hash": plan_hash,
+        "issued_at": common.now_iso(deps),
+        "used_at": None,
+        "question_ids": [item[1] for item in built],
+        "option_codes": [item[2] for item in built],
+        "answer": None,
+    }
+    errors = schema.validate(record, ASK_SPEC)
+    if errors:
+        raise BBError("質問の形が違います: " + errors[0], exit_code=1)
+    roots = paths.roots(deps)
+    safe_io.ensure_dir(paths.tmp_dir(deps, run_id), roots)
+    safe_io.write_json(ask_tmp_path(deps, run_id, step), record, roots)
+    common.log_event(deps, run_id, "question_issued", {"step": step, "question_hash": record["question_hash"], "plan_hash": plan_hash})
+    return record
+
+
+def load_issued(deps, run_id, step):
+    path = ask_tmp_path(deps, run_id, step)
+    try:
+        record = safe_io.read_json(path, base=paths.home_base(deps), max_bytes=1024 * 1024, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        raise BBError("発行した質問の記録が読めません", exit_code=12)
+    if record is None:
+        return None
+    if schema.validate(record, ASK_SPEC) or record["run_id"] != run_id or record["step"] != step:
+        raise BBError("発行した質問の記録の形が違います", exit_code=12)
+    if jsonio.sha256_obj(record["questions"]) != record["question_hash"]:
+        raise BBError("発行した質問の記録が書き換えられています", exit_code=12)
+    return record
+
+
+def flush_records(deps, run_id, loc):
+    """回答を記録した質問を対象フォルダの runs/{run_id}/ask-{step}.json に写す（対象フォルダが決まってから）"""
+    if loc is None:
+        return 0
+    count = 0
+    for step in STEPS:
+        try:
+            record = load_issued(deps, run_id, step)
+        except BBError:
+            continue
+        if record is None or record["used_at"] is None:
+            continue
+        common.write_record(deps, loc, common.run_rel(run_id, "ask-%s.json" % step), record)
+        count += 1
+    return count
+
+
+def _ask_envelope(deps, run_id, step, record, display=()):
+    entry = common.entry_spelling(deps, run_id)
+    name = "answer-%s.json" % step
+    answer_path = safe_io.to_slash(common.inbox_path(deps, run_id, name))
+    template = {"schema": ANSWER_SCHEMA, "question_hash": record["question_hash"], "answers": [
+        {"index": index, "selected": [], "other": None} for index in range(len(record["questions"]))
+    ]}
+    data = {
+        "step": step,
+        "ask": {"questions": record["questions"]},
+        "question_hash": record["question_hash"],
+        "plan_hash": record["plan_hash"],
+        "answer_inbox": answer_path,
+        "answer_template": template,
+    }
+    next_steps = [
+        output.ask_next(),
+        output.write_next(answer_path),
+        output.bash_next(entry, "ask record --run %s --step %s --inbox %s" % (run_id, step, name)),
+    ]
+    return output.envelope("ask make", run_id, 0, display=list(display), next_=next_steps, data=data)
+
+
+def _no_question(cmd, run_id, display, reason_codes=(), data=None, next_=()):
+    payload = {"ask": None}
+    payload.update(data or {})
+    return output.envelope(cmd, run_id, 0, reasons=list(reason_codes), display=list(display), next_=list(next_), data=payload)
+
+
+# ---- 状況の材料 ----
+
+
+def _pending_asset(run_doc):
+    asset = run_doc.get("asset") if isinstance(run_doc.get("asset"), dict) else {}
+    return asset.get("class")
+
+
+def _acceptance_candidates(deps, run_id):
+    """受容・誤検知の提案ファイルの確かめる候補（acceptance check が tmp/acceptance-check.json に書く。High 以上の新規は 3 件まで）"""
+    doc, _digest, _why = common.read_tmp_json(deps, run_id, ACCEPTANCE_CHECK_FILE, max_bytes=4 * 1024 * 1024)
+    if not isinstance(doc, dict) or doc.get("run_id") != run_id or not isinstance(doc.get("candidates"), list):
+        return []
+    out = []
+    for item in doc["candidates"]:
+        if (
+            isinstance(item, dict)
+            and isinstance(item.get("key"), str)
+            and 0 < len(item["key"]) <= 48
+            and isinstance(item.get("label"), str)
+            and item["label"]
+            and isinstance(item.get("description"), str)
+            and item["description"]
+        ):
+            out.append(item)
+    return out
+
+
+def _customer_consent_state(deps, loc, run_doc, today):
+    """(記録した承諾が開始の条件を満たすか, この実行の入力要求の結果)"""
+    consent_doc, _status = consent_mod.load_consent(deps, loc)
+    recorded_ok = consent_doc is not None and not consent_mod.gate_codes("customer", consent_doc, today, "static")
+    consent_input = run_doc.get("consent_input")
+    if not (isinstance(consent_input, dict) and consent_input.get("kind") == "customer"):
+        consent_input = None
+    return recorded_ok, consent_input, consent_doc
+
+
+# ---- B11 ask make ----
+
+
+def make(deps, run_id, step):
+    cmd = "ask make"
+    state = common.load_state(deps, run_id)
+    common.require_target(state)
+    attended = common.attended_value(state)
+    if attended != "interactive":
+        code = common.non_interactive_code(attended)
+        return _no_question(cmd, run_id, ["非対話のため質問を出しません（承認が要る処理は行いません）"], [code], {"step": step})
+    run_doc = common.load_run_doc(deps, run_id)
+    # 対象の登録を先に作る（実行記録に質問の発行を残すため。顧客と分かったら承諾の入力の後に customers/ へ移す）
+    common.location(deps, state, create=bool(state.get("data_root")))
+    scope_doc, _status, loc = scope_guard.load_scope(deps, state)
+    today = common.today(deps)
+    if step == "asset":
+        built = asset_questions(state, run_id, scope_doc, _acceptance_candidates(deps, run_id))
+        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built))
+    if step == "rerun":
+        consent_doc, _cs = consent_mod.load_consent(deps, loc)
+        diffs = scope_guard.scope_diffs(deps, state, scope_doc, consent_doc, today) if scope_doc else []
+        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, rerun_questions(diffs, run_id)))
+    if step in ("approve", "retest"):
+        plan_doc, plan_status, loc = plan_mod.load_plan(deps, state, run_id)
+        if plan_doc is None:
+            raise BBError("計画がありません（plan make の後に呼んでください）", exit_code=1)
+        asset_class = _pending_asset(run_doc) or (scope_doc["asset_class"] if scope_doc else None)
+        if step == "retest":
+            if plan_doc["dynamic"] is None:
+                return _no_question(cmd, run_id, ["動的確認の計画が無いため、計画の承認の質問を出しません（静的の再検査は続けます）"], data={"step": step})
+            args = state.get("args") if isinstance(state.get("args"), dict) else {}
+            ask_target = not args.get("finding_ids") and not args.get("report_id")
+            built = retest_questions(plan_doc, run_id, ask_target)
+            return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built, plan_doc["plan_hash"]))
+        with_customer = False
+        if asset_class == "customer":
+            recorded_ok, consent_input, _consent_doc = _customer_consent_state(deps, loc, run_doc, today)
+            if not recorded_ok and consent_input is None:
+                return common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["顧客の承諾の記録がありません（consent template・consent check で入力してください）"])
+            with_customer = not recorded_ok
+        built = approve_questions(plan_doc, run_id, with_customer)
+        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built, plan_doc["plan_hash"]))
+    if step == "env":
+        asset_class = _pending_asset(run_doc) or (scope_doc["asset_class"] if scope_doc else None)
+        if asset_class == "customer":
+            return _no_question(cmd, run_id, [fixedtext.get("FT-M.customer")], ["CUSTOMER_DYNAMIC_UNSUPPORTED"], {"step": step})
+        if scope_doc is None:
+            raise BBError("範囲が未登録です（ask make --step asset の後に呼んでください）", exit_code=1)
+        draft = run_doc.get("env_draft") if isinstance(run_doc.get("env_draft"), dict) else None
+        if draft is None or draft.get("registered"):
+            path = safe_io.to_slash(common.inbox_path(deps, run_id, ENV_URL_INPUT))
+            entry = common.entry_spelling(deps, run_id)
+            next_steps = [output.write_next(path), output.bash_next(entry, "ask record --run %s --step env --inbox %s" % (run_id, ENV_URL_INPUT))]
+            return _no_question(cmd, run_id, list(ENV_URL_TEMPLATE), data={"step": step, "need_input": True, "inbox": path, "template": list(ENV_URL_TEMPLATE)}, next_=next_steps)
+        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, env_questions(draft, run_id)))
+    if step == "layers":
+        draft = run_doc.get("env_draft") if isinstance(run_doc.get("env_draft"), dict) else None
+        if draft is None or not draft.get("env_id"):
+            raise BBError("関与する層を確かめる動的環境がありません（ask record --step env の後に呼んでください）", exit_code=1)
+        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, layers_questions()))
+    raise common.UsageError("未知の step")
+
+
+# ---- 回答の照合 ----
+
+
+def read_answer(deps, run_id, inbox_name, record):
+    """回答を読んで照合し、問ごとの (符号の列, 選んだ label, 選んだ description, Other の有無) を返す"""
+    data = common.read_inbox_bytes(deps, run_id, inbox_name, max_bytes=ANSWER_MAX_BYTES)
+    try:
+        answer = jsonio.loads(data)
+    except jsonio.JsonError:
+        raise AnswerInvalid("JSON として読めません")
+    if schema.validate(answer, ANSWER_SPEC):
+        raise AnswerInvalid("回答の形が違います")
+    if answer["question_hash"] != record["question_hash"]:
+        raise AnswerInvalid("発行した質問と question_hash が違います")
+    if record["used_at"] is not None:
+        raise AnswerInvalid("この質問の回答は記録済みです（使い回しはできません）")
+    indexes = sorted(item["index"] for item in answer["answers"])
+    if indexes != list(range(len(record["questions"]))):
+        raise AnswerInvalid("問ごとにちょうど 1 つの回答が要ります")
+    result = {}
+    for item in answer["answers"]:
+        question = record["questions"][item["index"]]
+        labels = [option["label"] for option in question["options"]]
+        if len(set(item["selected"])) != len(item["selected"]):
+            raise AnswerInvalid("同じ選択肢が 2 回あります")
+        if not question["multiSelect"] and len(item["selected"]) > 1:
+            raise AnswerInvalid("1 つだけ選ぶ問で複数を選んでいます")
+        for label in item["selected"]:
+            if label not in labels:
+                raise AnswerInvalid("発行していない選択肢です")
+        other = item["other"] is not None and item["other"].strip() != ""
+        positions = [labels.index(label) for label in item["selected"]]
+        codes = [record["option_codes"][item["index"]][position] for position in positions]
+        result[record["question_ids"][item["index"]]] = {
+            "codes": [] if (other and not question["multiSelect"]) else codes,
+            "labels": list(item["selected"]),
+            "descriptions": [question["options"][position]["description"] for position in positions],
+            "other": other,
+        }
+    return result
+
+
+def _single(answers, qid, default):
+    """1 つだけ選ぶ問の符号（未選択・Other は default = 安全側）"""
+    item = answers.get(qid)
+    if not item or not item["codes"]:
+        return default
+    return item["codes"][0]
+
+
+def _mark_used(deps, run_id, record, answers):
+    record = dict(record)
+    now = common.now_iso(deps)
+    record["used_at"] = now
+    record["answer"] = {
+        "recorded_at": now,
+        "items": [
+            {"question_id": qid, "labels": item["labels"], "descriptions": item["descriptions"], "other_given": item["other"]}
+            for qid, item in sorted(answers.items())
+        ],
+    }
+    roots = paths.roots(deps)
+    safe_io.write_json(ask_tmp_path(deps, run_id, record["step"]), record, roots)
+    common.log_event(
+        deps,
+        run_id,
+        "answer_recorded",
+        {"step": record["step"], "question_hash": record["question_hash"], "choices": record["answer"]["items"]},
+    )
+    return record
+
+
+# ---- B12 ask record（場面ごと）----
+
+
+def _abort(cmd, run_id, deps, display):
+    entry = common.entry_spelling(deps, run_id)
+    data = {"approved": False}
+    return output.envelope(cmd, run_id, 0, reasons=["NOT_APPROVED"], display=display, next_=[output.bash_next(entry, "session end --run " + run_id)], data=data)
+
+
+def _write_acceptance_answer(deps, run_id, record, answers, candidates):
+    item = answers.get("acceptance")
+    if item is None:
+        return None
+    confirmed = sorted(code.split(":", 1)[1] for code in item["codes"] if code.startswith("accept:"))
+    keys = [candidate["key"] for candidate in candidates]
+    doc = {
+        "schema": "bb.acceptance-answer/1",
+        "run_id": run_id,
+        "question_hash": record["question_hash"],
+        "confirmed": [key for key in confirmed if key in keys],
+        "unconfirmed": sorted(key for key in keys if key not in confirmed),
+        "at": common.now_iso(deps),
+    }
+    roots = paths.roots(deps)
+    safe_io.write_json(os.path.join(paths.tmp_dir(deps, run_id), ACCEPTANCE_ANSWER_FILE), doc, roots)
+    return doc
+
+
+def _asset_gate(deps, run_id, state, code):
+    """開始前の検査（B05）が区分ごとに出した判定（tmp/preflight.json の by_asset）。B05 の時点では区分が未定なので、
+    ① の回答の区分で止めるかをここで決める（D19: 顧客 × 対話 × cwd が対象の配下 × 対象の .claude/ などあり → CWD_IN_TARGET）"""
+    preflight = plan_mod.preflight_material(deps, run_id)
+    by_asset = preflight.get("by_asset") if isinstance(preflight.get("by_asset"), dict) else {}
+    gate = by_asset.get(code) if isinstance(by_asset.get(code), dict) else None
+    if gate is None or gate.get("start") is not False:
+        return None
+    book = reasons.book()
+    stop_code = gate.get("stop_code")
+    if not isinstance(stop_code, str) or not book.is_known(stop_code):
+        stop_code = "CWD_IN_TARGET"
+    others = [item for item in (gate.get("codes") or []) if isinstance(item, str) and book.is_known(item) and item != stop_code]
+    next_extra = None
+    if stop_code in ("CWD_IN_TARGET", "TARGET_CONFIG_CHANGED", "TARGET_ENV_OVERRIDE"):
+        next_extra = '起動の手順: 別のフォルダで claude を起動し、/bug-bounty:audit target="%s" を実行する' % state.get("target_realpath")
+    display = ["この区分では開始前の検査の条件を満たさないため、診断しません"]
+    display.extend(item for item in (gate.get("warnings") or []) if isinstance(item, str))
+    return common.stop_envelope("ask record", run_id, stop_code, others=others, next_extra=next_extra, display=display)
+
+
+def record_asset(deps, run_id, state, run_doc, record, answers):
+    cmd = "ask record"
+    code = _single(answers, "asset_class", "unknown")
+    candidates = _acceptance_candidates(deps, run_id)
+    acceptance = _write_acceptance_answer(deps, run_id, record, answers, candidates)
+    if code not in ("self", "customer"):
+        return common.stop_envelope(cmd, run_id, "ASSET_CLASS_UNKNOWN", display=["対象の区分が自社・自身でも承諾済みの顧客でもないため、診断しません"])
+    stopped = _asset_gate(deps, run_id, state, code)
+    if stopped is not None:
+        return stopped
+    labels = answers["asset_class"]["labels"]
+    run_doc["asset"] = {"class": code, "at": common.now_iso(deps), "label": labels[0] if labels else None}
+    common.save_run_doc(deps, run_id, run_doc)
+    entry = common.entry_spelling(deps, run_id)
+    data = {"asset_class": code, "acceptance": acceptance}
+    if code == "customer":
+        today = common.today(deps)
+        loc = common.location(deps, state)
+        recorded_ok, _consent_input, _doc = _customer_consent_state(deps, loc, run_doc, today)
+        scope_doc, _status, _loc = scope_guard.load_scope(deps, state, loc)
+        if recorded_ok and scope_doc is not None and scope_doc["asset_class"] == "customer":
+            flush_records(deps, run_id, loc)
+            return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客（記録済みの承諾を使います）"], data=data)
+        next_steps = [output.bash_next(entry, "consent template --run " + run_id)]
+        return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客。承諾の記録の入力に進みます"], next_=next_steps, data=data)
+    loc = common.location(deps, state, asset_class="self", create=True)
+    scope_doc, status, loc = scope_guard.load_scope(deps, state, loc)
+    if scope_doc is None:
+        scope_doc = scope_guard.new_scope(deps, state, "self", None, scope_guard.target_remote(deps, state["target_realpath"]))
+    else:
+        scope_doc["asset_class"] = "self"
+        scope_doc["customer"] = None
+    scope_guard.save_scope(deps, loc, scope_doc, run_id)
+    flush_records(deps, run_id, loc)
+    data["target_dir"] = loc.target_dir
+    return output.envelope(cmd, run_id, 0, display=["区分: 自分または自社の資産"], data=data)
+
+
+def _customer_codes(answers):
+    """③⑤⑥ の回答 → (承諾者, 範囲, 契約の選択, 開始しない理由コード)"""
+    approver = _single(answers, "approver", "unknown")
+    coverage = _single(answers, "coverage", "unknown")
+    contract = answers.get("contract") or {"codes": [], "other": False}
+    selected = set(code for code in contract["codes"])
+    codes = []
+    if approver not in ("access_admin", "delegate"):
+        codes.append("CONSENT_MISSING")
+    if coverage == "partial":
+        codes.append("CONSENT_SCOPE")
+    if "ai" not in selected:
+        codes.append("AI_PROCESSING_UNCONFIRMED")
+    if coverage != "full":
+        codes.append("CONTRACT_UNCONFIRMED")
+    return approver, coverage, selected, reasons.book().sort(codes)
+
+
+def _preflight_baseline(deps, run_id):
+    doc = plan_mod.preflight_material(deps, run_id)
+    baseline = doc.get("baseline") if isinstance(doc.get("baseline"), dict) else None
+    if doc.get("cwd_in_target") is not True or baseline is None:
+        return None
+    if not schema.matches(schema.SHA256, baseline.get("sha256")) or not jsonio.is_time(baseline.get("computed_at")):
+        return None
+    pathlist = baseline.get("paths")
+    if not isinstance(pathlist, list) or not all(isinstance(item, str) and item for item in pathlist):
+        return None
+    result = {"sha256": baseline["sha256"], "paths": list(pathlist)[:10000], "computed_at": baseline["computed_at"]}
+    files = baseline.get("files")
+    if isinstance(files, dict) and files and all(
+        isinstance(name, str) and name and schema.matches(schema.SHA256, digest) for name, digest in files.items()
+    ):
+        # パスごとの正規化したハッシュ（非対話で一致しないとき、変わったパスの名前だけを出すのに B05 が使う）
+        result["files"] = dict(files)
+    return result
+
+
+def _allowed_actions(env_class_value):
+    """承諾の記録の許可された行為（確認クラスのうち、その環境で使えるもの）"""
+    try:
+        from core import knowledge
+
+        doc = knowledge.load("dynamic-classes")
+        items = knowledge.items("dynamic-classes", doc)
+    except BBError:
+        return []
+    out = []
+    for item in items:
+        class_id = knowledge.field("dynamic-classes", item, "class_id")
+        allowed = knowledge.field("dynamic-classes", item, "env_allowed") or []
+        if isinstance(class_id, str) and env_class_value in allowed and not knowledge.field("dynamic-classes", item, "static_only"):
+            out.append(class_id)
+    return sorted(out)[:64]
+
+
+def _write_approval(deps, run_id, loc, plan_doc, plan_hash, record, choice_label, local):
+    now = deps.now()
+    approval = {
+        "schema": "bb.approval/1",
+        "run_id": run_id,
+        "plan_hash": plan_hash,
+        "question_hash": record["question_hash"],
+        "choice": choice_label,
+        "created_at": jsonio.iso_utc(now),
+        "expires_at": jsonio.iso_utc(now + timedelta(seconds=scope_guard.APPROVAL_TTL_S)),
+        "used_at": None,
+        "permission_mode": common.permission_mode(deps, run_id),
+        "local_declaration": bool(local),
+    }
+    if schema.validate(approval, scope_guard.APPROVAL_SPEC):
+        raise BBError("承認の記録の形が違います", exit_code=1)
+    common.write_registered(deps, loc, common.run_rel(run_id, "approval.json"), "approval", approval, run_id)
+    common.log_event(
+        deps,
+        run_id,
+        "approval_recorded",
+        {"plan_hash": plan_hash, "question_hash": record["question_hash"], "choice": choice_label, "permission_mode": approval["permission_mode"]},
+    )
+    return approval
+
+
+def _plan_fresh(deps, plan_doc):
+    try:
+        created = jsonio.parse_iso_utc(plan_doc["created_at"])
+    except jsonio.JsonError:
+        return False
+    return 0 <= (deps.now() - created).total_seconds() <= scope_guard.APPROVAL_TTL_S
+
+
+def _declare_local(deps, run_id, scope_doc, plan_doc, description):
+    dynamic = plan_doc.get("dynamic")
+    if not isinstance(dynamic, dict) or dynamic["class"] != "local":
+        return False
+    env = scope_guard.env_by_id(scope_doc, dynamic["env_id"])
+    if env is None:
+        return False
+    env["local_declaration"] = {"at": common.now_iso(deps), "run_id": run_id, "choice_sha256": jsonio.sha256_hex(description)}
+    return True
+
+
+def _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc):
+    """この実行で入力した検証環境の承諾（自身・自社）を承認のときに記録する"""
+    consent_input = run_doc.get("consent_input")
+    if not (isinstance(consent_input, dict) and consent_input.get("kind") == "env") or scope_doc["asset_class"] not in ("self", "company"):
+        return False
+    klass = (plan_doc.get("dynamic") or {}).get("class") or "staging"
+    record = consent_mod.env_record(deps, run_id, consent_input, scope_doc["asset_class"], _allowed_actions(klass))
+    consent_mod.save_consent(deps, loc, record, run_id)
+    return True
+
+
+def record_approve(deps, run_id, state, run_doc, record, answers):
+    cmd = "ask record"
+    plan_doc, _status, loc = plan_mod.load_plan(deps, state, run_id)
+    if plan_doc is None or plan_doc["plan_hash"] != record["plan_hash"]:
+        return _abort(cmd, run_id, deps, ["計画が質問の後に変わったか、読めません。plan make と ask make をやり直してください"])
+    choice = _single(answers, "approval", "abort")
+    item = answers.get("approval")
+    today = common.today(deps)
+    scope_doc, _scope_status, loc = scope_guard.load_scope(deps, state, loc)
+    asset_class = _pending_asset(run_doc) or (scope_doc["asset_class"] if scope_doc else None)
+    customer_doc = None
+    if asset_class == "customer" and "approver" in answers:
+        approver, coverage, selected, codes = _customer_codes(answers)
+        if codes:
+            return common.stop_envelope(cmd, run_id, codes[0], others=codes[1:], display=["顧客の承諾の確認が開始の条件を満たしません（記録しません）"])
+        consent_input = run_doc.get("consent_input")
+        if not (isinstance(consent_input, dict) and consent_input.get("kind") == "customer"):
+            return common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["承諾の記録の入力がありません"])
+        customer_doc = consent_mod.customer_record(deps, run_id, consent_input, approver, coverage, selected)
+    if choice == "abort":
+        return _abort(cmd, run_id, deps, ["実施の承認が得られなかったため、始めません"])
+    if isinstance(plan_doc.get("dynamic"), dict) and not _plan_fresh(deps, plan_doc):
+        return _abort(cmd, run_id, deps, ["計画の作成から %d 秒を過ぎたため、承認を記録しません。plan make からやり直してください" % scope_guard.APPROVAL_TTL_S])
+    if customer_doc is not None:
+        loc = common.location(deps, state, asset_class="customer", customer_name=customer_doc["customer"]["name"], create=True)
+        consent_mod.save_consent(deps, loc, customer_doc, run_id)
+    elif asset_class == "customer":
+        consent_doc, _cs = consent_mod.load_consent(deps, loc)
+        codes = consent_mod.gate_codes("customer", consent_doc, today, "static")
+        if codes:
+            return common.stop_envelope(cmd, run_id, codes[0], others=codes[1:], display=["記録した顧客の承諾が開始の条件を満たしません"])
+        customer_doc = consent_doc
+    scope_doc, _scope_status, loc = scope_guard.load_scope(deps, state, loc)
+    if scope_doc is None:
+        if asset_class == "customer":
+            block = scope_guard.customer_block(customer_doc["customer"]["name"])
+            scope_doc = scope_guard.new_scope(deps, state, "customer", block, scope_guard.target_remote(deps, state["target_realpath"]))
+        else:
+            scope_doc = scope_guard.new_scope(deps, state, asset_class, None, scope_guard.target_remote(deps, state["target_realpath"]))
+    elif asset_class == "customer" and customer_doc is not None:
+        scope_doc["asset_class"] = "customer"
+        scope_doc["customer"] = scope_guard.customer_block(customer_doc["customer"]["name"])
+    description = item["descriptions"][0] if item and item["descriptions"] else ""
+    local = _declare_local(deps, run_id, scope_doc, plan_doc, description)
+    env_consent = _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc)
+    approval = _write_approval(deps, run_id, loc, plan_doc, plan_doc["plan_hash"], record, item["labels"][0], local)
+    now = common.now_iso(deps)
+    scope_doc["confirmed"] = {"run_id": run_id, "at": now, "approval_ref": common.run_rel(run_id, "approval.json")}
+    if plan_doc["mode"] == "audit":
+        if choice == "run_with_intel" and plan_doc["intel"]["query"]:
+            scope_doc["intel_preapproval"] = {"destinations": list(plan_doc["intel"]["destinations"]), "approved_at": now, "run_id": run_id}
+        else:
+            scope_doc["intel_preapproval"] = None
+    baseline = _preflight_baseline(deps, run_id) if asset_class in ("self", "company") else None
+    if baseline is not None:
+        baseline.update({"confirmed_at": now, "run_id": run_id})
+        scope_doc["config_baseline"] = baseline
+    scope_guard.save_scope(deps, loc, scope_doc, run_id)
+    flush_records(deps, run_id, loc)
+    display = ["承認を記録しました（%s）" % item["labels"][0]]
+    if baseline is not None:
+        display.append("対象の Claude 設定の基準を記録しました（非対話はこの基準と一致するときだけ続行します）")
+    if customer_doc is not None:
+        names = consent_mod.contract_warnings(customer_doc)
+        if names:
+            display.append(consent_mod.warning_line(names))
+    data = {
+        "approved": True,
+        "choice": choice,
+        "plan_hash": approval["plan_hash"],
+        "expires_at": approval["expires_at"],
+        "intel_preapproval": scope_doc["intel_preapproval"] is not None,
+        "config_baseline_recorded": baseline is not None,
+        "local_declaration": local,
+        "env_consent_recorded": env_consent,
+        "target_dir": loc.target_dir,
+    }
+    return output.envelope(cmd, run_id, 0, display=display, data=data)
+
+
+def record_rerun(deps, run_id, state, run_doc, record, answers):
+    if _single(answers, "rerun", "abort") != "continue":
+        return _abort("ask record", run_id, deps, ["差分の確認が得られなかったため、始めません"])
+    run_doc["notes"]["rerun_confirmed_at"] = common.now_iso(deps)
+    common.save_run_doc(deps, run_id, run_doc)
+    flush_records(deps, run_id, common.location(deps, state))
+    return output.envelope("ask record", run_id, 0, display=["前回との差分を確かめました。実行の承認に進みます"], data={"confirmed": True})
+
+
+def record_retest(deps, run_id, state, run_doc, record, answers):
+    cmd = "ask record"
+    plan_doc, _status, loc = plan_mod.load_plan(deps, state, run_id)
+    if plan_doc is None or plan_doc["plan_hash"] != record["plan_hash"] or plan_doc["dynamic"] is None:
+        return _abort(cmd, run_id, deps, ["計画が質問の後に変わったか、読めません。plan make と ask make をやり直してください"])
+    plan_hash = plan_doc["plan_hash"]
+    if "target" in answers:
+        target = _single(answers, "target", "abort")
+        if target == "abort":
+            return _abort(cmd, run_id, deps, ["再確認の対象が選ばれなかったため、動的確認をしません"])
+        plan_hash = plan_doc["variants"][int(target.split(":", 1)[1])]["plan_hash"]
+    if _single(answers, "approval", "abort") != "run":
+        return _abort(cmd, run_id, deps, ["計画の承認が得られなかったため、動的確認をしません（静的の再検査は続けます）"])
+    if not _plan_fresh(deps, plan_doc):
+        return _abort(cmd, run_id, deps, ["計画の作成から %d 秒を過ぎたため、承認を記録しません。plan make からやり直してください" % scope_guard.APPROVAL_TTL_S])
+    scope_doc, _scope_status, loc = scope_guard.load_scope(deps, state, loc)
+    if scope_doc is None:
+        return _abort(cmd, run_id, deps, ["範囲が登録簿と一致しないため、承認を記録しません"])
+    item = answers["approval"]
+    local = _declare_local(deps, run_id, scope_doc, plan_doc, item["descriptions"][0])
+    env_consent = _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc)
+    approval = _write_approval(deps, run_id, loc, plan_doc, plan_hash, record, item["labels"][0], local)
+    scope_guard.save_scope(deps, loc, scope_doc, run_id)
+    flush_records(deps, run_id, loc)
+    data = {"approved": True, "plan_hash": plan_hash, "expires_at": approval["expires_at"], "local_declaration": local, "env_consent_recorded": env_consent}
+    return output.envelope(cmd, run_id, 0, display=["計画の承認を記録しました（%s）" % item["labels"][0]], data=data)
+
+
+# ---- 動的環境の登録 ----
+
+
+def parse_env_input(text):
+    """env-url.txt の返事（URL・本番のホスト・許可するアドレスの範囲）。見出しの無い 1 行は URL とみなす"""
+    values = {"url": None, "production_hosts": [], "cidrs": []}
+    lines = [line.strip() for line in text.replace("\r\n", "\n").split("\n") if line.strip()]
+    for line in lines:
+        if line.lower().startswith(("http://", "https://")):
+            # 見出しの無い URL の行（スキームのコロンを見出しの区切りと取り違えない）
+            if values["url"] is None:
+                values["url"] = line
+            continue
+        cut = [line.find(colon) for colon in (":", "：") if colon in line]
+        if not cut:
+            continue
+        head = line[: min(cut)].strip()
+        value = line[min(cut) + 1 :].strip()
+        if head.startswith("検証環境の URL") or head.upper() == "URL":
+            values["url"] = value
+        elif head.startswith("本番のホスト"):
+            values["production_hosts"] = [item.strip().lower() for item in value.replace("、", ",").split(",") if item.strip()]
+        elif head.startswith("許可するアドレスの範囲"):
+            values["cidrs"] = [item.strip() for item in value.replace("、", ",").split(",") if item.strip()]
+    return values
+
+
+def _env_from_target(env_id, target, cidrs, today):
+    if scope_guard.is_loopback_host(target):
+        if target.host_kind == "name":
+            loopback = ["127.0.0.0/8", "::1/128"]
+        else:
+            loopback = ["127.0.0.0/8"] if ":" not in target.address else ["::1/128"]
+        klass, cidrs, consent_ref = "local", loopback, None
+    else:
+        klass, consent_ref = "staging", "consent.json"
+    return {
+        "env_id": env_id,
+        "class": klass,
+        "base_urls": [target.url],
+        "allow": {"hosts": [target.host], "cidrs": list(cidrs), "ports": [target.port]},
+        "local_declaration": None,
+        "condition": None,
+        "admin_can_change": None,
+        "layers": [],
+        "edge_present": None,
+        "ownership": None,
+        "version_source": None,
+        "consent_ref": consent_ref,
+        "answers_valid_until": (today + timedelta(days=scope_guard.ANSWERS_VALID_DAYS)).isoformat(),
+    }
+
+
+def record_env_input(deps, run_id, state, run_doc, inbox_name):
+    cmd = "ask record"
+    scope_doc, _status, loc = scope_guard.load_scope(deps, state)
+    if scope_doc is None:
+        raise BBError("範囲が未登録です（ask make --step asset の後に呼んでください）", exit_code=1)
+    if scope_doc["asset_class"] == "customer":
+        return _no_question(cmd, run_id, [fixedtext.get("FT-M.customer")], ["CUSTOMER_DYNAMIC_UNSUPPORTED"])
+    text = common.decode_text(common.read_inbox_bytes(deps, run_id, inbox_name))
+    values = parse_env_input(text or "")
+    try:
+        target = netpolicy.parse_url(values["url"])
+    except netpolicy.UrlRejected as exc:
+        return _no_question(cmd, run_id, ["宛先の URL を使えません（%s）。登録しません" % exc.detail], ["OUT_OF_SCOPE"], {"registered": False})
+    if target.query:
+        return _no_question(cmd, run_id, ["宛先の URL にクエリは書けません。登録しません"], ["OUT_OF_SCOPE"], {"registered": False})
+    production = list(scope_doc["production_hosts"])
+    for host in values["production_hosts"]:
+        if netpolicy.host_entry_problem(host, wildcard=True) is not None:
+            return _no_question(cmd, run_id, ["本番のホストの書き方が違います: " + host[:60]], ["OUT_OF_SCOPE"], {"registered": False})
+        if host not in production:
+            production.append(host)
+    if netpolicy.production_match(target, production):
+        return _no_question(cmd, run_id, [fixedtext.get("FT-M.production")], ["PROD_UNSUPPORTED"], {"registered": False})
+    cidrs = []
+    for cidr in values["cidrs"]:
+        if netpolicy.cidr_problem(cidr) is not None:
+            return _no_question(cmd, run_id, ["許可するアドレスの範囲を使えません（広すぎる・形が違う）: " + cidr[:60]], ["OUT_OF_SCOPE"], {"registered": False})
+        cidrs.append(cidr)
+    if target.host_kind != "name" and not cidrs:
+        cidrs = ["%s/%d" % (target.address, 32 if ":" not in target.address else 128)]
+    today = common.today(deps)
+    scope_doc["production_hosts"] = production
+    if scope_guard.is_loopback_host(target):
+        env = _env_from_target(scope_guard.next_env_id(scope_doc), target, [], today)
+        scope_doc["environments"].append(env)
+        scope_guard.save_scope(deps, loc, scope_doc, run_id)
+        run_doc["env_draft"] = {"env_id": env["env_id"], "registered": True, "host": target.host, "address_class": "loopback"}
+        common.save_run_doc(deps, run_id, run_doc)
+        display = ["ローカルの動的環境を登録しました: %s（質問はありません。初回の計画の承認で、端末上のプロセスであることを申告します）" % target.url]
+        return output.envelope(cmd, run_id, 0, display=display, data={"registered": True, "env_id": env["env_id"], "class": "local"})
+    scope_guard.save_scope(deps, loc, scope_doc, run_id)
+    probe_env = _env_from_target("e0", target, cidrs, today)
+    draft = {
+        "registered": False,
+        "url": target.url,
+        "host": target.host,
+        "port": target.port,
+        "cidrs": cidrs,
+        "address_class": scope_guard.address_class_of(probe_env),
+        "at": common.now_iso(deps),
+    }
+    if draft["address_class"] == "invalid":
+        return _no_question(cmd, run_id, ["宛先のアドレスの区分を決められません（予約・特殊用途のアドレス）。登録しません"], ["OUT_OF_SCOPE"], {"registered": False})
+    run_doc["env_draft"] = draft
+    common.save_run_doc(deps, run_id, run_doc)
+    entry = common.entry_spelling(deps, run_id)
+    next_steps = [output.bash_next(entry, "ask make --run %s --step env" % run_id)]
+    return output.envelope(cmd, run_id, 0, display=["宛先を受け付けました: %s。登録の質問に進みます" % target.url], next_=next_steps, data={"registered": False, "draft": draft})
+
+
+def record_env(deps, run_id, state, run_doc, record, answers):
+    cmd = "ask record"
+    draft = run_doc.get("env_draft") if isinstance(run_doc.get("env_draft"), dict) else None
+    scope_doc, _status, loc = scope_guard.load_scope(deps, state)
+    if draft is None or draft.get("registered") or scope_doc is None:
+        raise BBError("登録の途中の動的環境がありません（env-url.txt の入力から始めてください）", exit_code=1)
+    admin = _single(answers, "admin", "no_or_unknown")
+    condition = _single(answers, "condition", "unknown")
+    ownership = _single(answers, "ownership", "passive_only") if "ownership" in answers else None
+    if condition not in ("yes", "no", "unknown"):
+        condition = "unanswered"
+    if admin == "no_or_unknown":
+        run_doc["env_draft"] = None
+        common.save_run_doc(deps, run_id, run_doc)
+        flush_records(deps, run_id, loc)
+        return _no_question(cmd, run_id, ["自社の担当者が設定を変更できない・分からないため、動的環境を登録しません"], ["NO_ENV"], {"registered": False})
+    today = common.today(deps)
+    target = netpolicy.parse_url(draft["url"])
+    env = _env_from_target(scope_guard.next_env_id(scope_doc), target, draft["cidrs"], today)
+    env["condition"] = {"answer": condition, "at": common.now_iso(deps)}
+    env["admin_can_change"] = admin
+    if ownership is not None:
+        env["ownership"] = {"method": "well_known" if ownership in ("will_place", "placed") else "passive_only", "token": None, "verified_at": None}
+    scope_doc["environments"].append(env)
+    scope_guard.save_scope(deps, loc, scope_doc, run_id)
+    draft.update({"registered": True, "env_id": env["env_id"], "admin_can_change": admin, "layers": [], "layers_pending": admin == "partial"})
+    run_doc["env_draft"] = draft
+    common.save_run_doc(deps, run_id, run_doc)
+    flush_records(deps, run_id, loc)
+    entry = common.entry_spelling(deps, run_id)
+    display = ["動的環境を登録しました: %s（%s）" % (env["env_id"], target.url)]
+    item_codes = []
+    if scope_guard.env_class(env) == "production":
+        display.append("環境の条件が「はい」でないため、本番相当として扱い、動的確認をしません")
+        item_codes.append("PROD_UNSUPPORTED")
+    next_steps = []
+    if admin == "partial":
+        next_steps.append(output.bash_next(entry, "ask make --run %s --step layers" % run_id))
+    else:
+        next_steps.append(output.bash_next(entry, "consent template --run " + run_id))
+    if ownership == "will_place":
+        next_steps.append(output.bash_next(entry, "scope token --run %s --env %s" % (run_id, env["env_id"])))
+    data = {"registered": True, "env_id": env["env_id"], "class": scope_guard.env_class(env)}
+    return output.envelope(cmd, run_id, 0, reasons=item_codes, display=display, next_=next_steps, data=data)
+
+
+def record_layers(deps, run_id, state, run_doc, record, answers):
+    draft = run_doc.get("env_draft") if isinstance(run_doc.get("env_draft"), dict) else None
+    scope_doc, _status, loc = scope_guard.load_scope(deps, state)
+    env = scope_guard.env_by_id(scope_doc, draft.get("env_id")) if draft and scope_doc else None
+    if env is None:
+        raise BBError("関与する層を記録する動的環境がありません", exit_code=1)
+    selected = [code for code in (answers.get("layers") or {"codes": []})["codes"] if code in scope_guard.LAYER_KINDS]
+    env["layers"] = [{"kind": kind} for kind in scope_guard.LAYER_KINDS if kind in selected]
+    env["edge_present"] = "managed_saas_edge" in selected
+    scope_guard.save_scope(deps, loc, scope_doc, run_id)
+    draft.update({"registered": True, "layers": selected, "layers_pending": False})
+    run_doc["env_draft"] = draft
+    common.save_run_doc(deps, run_id, run_doc)
+    flush_records(deps, run_id, loc)
+    entry = common.entry_spelling(deps, run_id)
+    next_steps = [output.bash_next(entry, "consent template --run " + run_id)]
+    return output.envelope("ask record", run_id, 0, display=["関与する層を記録しました（%d 件）" % len(selected)], next_=next_steps, data={"layers": selected})
+
+
+# ---- B12 ask record ----
+
+
+def record(deps, run_id, step, inbox_name):
+    cmd = "ask record"
+    state = common.load_state(deps, run_id)
+    common.require_target(state)
+    attended = common.attended_value(state)
+    if attended != "interactive":
+        code = common.non_interactive_code(attended)
+        return _no_question(cmd, run_id, ["非対話のため回答を記録しません"], [code], {"step": step})
+    run_doc = common.load_run_doc(deps, run_id)
+    if step == "env" and inbox_name.endswith(".txt"):
+        return record_env_input(deps, run_id, state, run_doc, inbox_name)
+    issued = load_issued(deps, run_id, step)
+    if issued is None:
+        raise AnswerInvalid("この step の質問を発行していません（ask make の後に呼んでください）")
+    answers = read_answer(deps, run_id, inbox_name, issued)
+    issued = _mark_used(deps, run_id, issued, answers)
+    if step == "asset":
+        return record_asset(deps, run_id, state, run_doc, issued, answers)
+    if step == "approve":
+        return record_approve(deps, run_id, state, run_doc, issued, answers)
+    if step == "rerun":
+        return record_rerun(deps, run_id, state, run_doc, issued, answers)
+    if step == "retest":
+        return record_retest(deps, run_id, state, run_doc, issued, answers)
+    if step == "env":
+        return record_env(deps, run_id, state, run_doc, issued, answers)
+    return record_layers(deps, run_id, state, run_doc, issued, answers)
+
+
+# ---- 入口（entry/dispatch の module_main が呼ぶ）----
+
+
+def main(argv, deps=None):
+    """B11 `ask make --run <R> --step <S>`・B12 `ask record --run <R> --step <S> --inbox <I>`"""
+    deps = deps_mod.ensure(deps)
+    argv = list(argv)
+    if argv[:2] == ["ask", "make"]:
+        values = common.parse_argv(argv, ["ask", "make"], [("--run", schema.RUN_ID), ("--step", schema.STEP)])
+        return output.emit(make(deps, values["--run"], values["--step"]))
+    if argv[:2] == ["ask", "record"]:
+        values = common.parse_argv(argv, ["ask", "record"], [("--run", schema.RUN_ID), ("--step", schema.STEP), ("--inbox", schema.INBOX_NAME)])
+        return output.emit(record(deps, values["--run"], values["--step"], values["--inbox"]))
+    raise common.UsageError("ask make / ask record の形")

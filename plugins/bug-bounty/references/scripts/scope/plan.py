@@ -1,0 +1,663 @@
+# 計画と計画ダイジェスト（08-impl-contracts の 2.3・3.2 の B14、5.4、付録 F の F-3、SC-4・SC-7、AC-07・AC-08）
+# - plan.json（対象フォルダの runs/{run_id}/。書いた直後にハッシュを登録簿に記録する）と計画本文（8 行以内）
+# - plan_hash は plan_hash と body を除いた正規化 JSON の SHA-256。retest の変種（最大 2）も同じ規則で計算する
+# - 外部照会の送信内訳（件数と一覧の要約。intel lockfiles の結果）を本文の 4 行目に出す
+# - 動的確認（retest・範囲の登録の所有確認）は予定所要 = 件数 × 間隔 + 件数 × 1 秒。540 秒を超える分は次の実行に分ける。
+#   probe の期限 = 予定所要 + 60 秒（上限 540 秒）、probe を起動する Bash の timeout = min(600,000, (期限 + 30) × 1,000)
+# - 検査の状態（B2）: フック・権限モード・Claude Code の版を毎回表示する（0.1.0 は権限モードを拒否に使わない〔U5〕）
+# - 保持の期限を過ぎた記録があれば、削除の提案を 1 行足す（質問にしない。自動では消さない）
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import os
+import re
+from datetime import datetime, timezone
+
+import scope as common
+from core import BBError, fixedtext, jsonio, knowledge, netpolicy, output, paths, reasons, registry, retention, safe_io, schema
+from core import deps as deps_mod
+from scope import consent as consent_mod
+from scope import scope_guard
+
+AREAS = scope_guard.AREAS
+MODES = ("audit", "retest", "scope")
+MAX_BODY_LINES = 8
+MAX_VARIANTS = 2
+INTEL_DEPS_FILE = "intel-deps.json"
+INTEL_DEPS_SCHEMA = "bb.intel-deps/1"
+INVENTORY_FILE = "inventory.json"
+PREFLIGHT_FILE = "preflight.json"
+DYNAMIC_REQUESTS_FILE = "dynamic-requests.json"
+DYNAMIC_REQUESTS_SCHEMA = "bb.dynamic-requests/1"
+OWNERSHIP_CLASS = "OWNERSHIP"
+PERMISSION_MODES_WITHOUT_HARNESS = ("auto", "bypassPermissions")
+HARNESS_NOTE = "ハーネスの確認なし。承認は承認画面の記録だけ"
+
+_STR = schema.Str
+REQUEST_SPEC = schema.Obj(
+    required={
+        "plan_item_id": _STR(pattern=r"i[0-9]{4}"),
+        "finding_id": schema.Nullable(_STR(pattern=schema.FINDING_ID)),
+        "method": _STR(enum=netpolicy.METHODS),
+        "url": _STR(min_len=1, max_len=netpolicy.MAX_URL_LENGTH),
+        "check_class": _STR(min_len=1, max_len=64),
+        "derive": schema.Nullable(_STR(min_len=1, max_len=64)),
+    }
+)
+DYNAMIC_SPEC = schema.Obj(
+    required={
+        "env_id": _STR(pattern=schema.ENV_ID),
+        "class": _STR(enum=("local", "staging")),
+        "requests": schema.Arr(REQUEST_SPEC, min_items=1, max_items=netpolicy.MAX_REQUESTS),
+        "count": schema.Int(minimum=1, maximum=netpolicy.MAX_REQUESTS),
+        "interval_ms": schema.Int(minimum=1),
+        "expected_s": schema.Int(minimum=0, maximum=netpolicy.PLAN_MAX_S),
+        "deadline_s": schema.Int(minimum=1, maximum=netpolicy.PROBE_MAX_S),
+        "bash_timeout_ms": schema.Int(minimum=1, maximum=netpolicy.BASH_TIMEOUT_CAP_MS),
+        "ownership_first": schema.Bool(),
+    }
+)
+PLAN_SPEC = schema.Obj(
+    required={
+        "schema": schema.Const("bb.plan/1"),
+        "run_id": _STR(pattern=schema.RUN_ID),
+        "mode": _STR(enum=MODES),
+        "target_key": _STR(pattern=schema.TARGET_KEY),
+        "created_at": schema.Time(),
+        "areas": schema.Arr(_STR(enum=AREAS), max_items=len(AREAS)),
+        "inventory_sha256": schema.Nullable(_STR(pattern=schema.SHA256)),
+        "intel": schema.Obj(
+            required={
+                "query": schema.Bool(),
+                "destinations": schema.Arr(_STR(min_len=1, max_len=253), max_items=8),
+                "public_count": schema.Int(minimum=0),
+                "excluded_count": schema.Int(minimum=0),
+                "list_sha256": schema.Nullable(_STR(pattern=schema.SHA256)),
+            }
+        ),
+        "dynamic": schema.Nullable(DYNAMIC_SPEC),
+        "variants": schema.Arr(
+            schema.Obj(
+                required={
+                    "label": _STR(min_len=1, max_len=80),
+                    "finding_ids": schema.Arr(_STR(pattern=schema.FINDING_ID), min_items=1, max_items=netpolicy.MAX_REQUESTS),
+                    "plan_hash": _STR(pattern=schema.PLAN_HASH),
+                }
+            ),
+            max_items=MAX_VARIANTS,
+        ),
+        "deferred": schema.Int(minimum=0),
+        "limits": schema.Obj(extra=True),
+        "body": schema.Arr(_STR(min_len=1, max_len=2000), min_items=1, max_items=MAX_BODY_LINES),
+        "plan_hash": _STR(pattern=schema.PLAN_HASH),
+    }
+)
+
+_AREA_LABELS = {"static": "静的", "deps": "依存", "config": "設定"}
+_ASSET_LABELS = {"self": "自分または自社", "company": "自分または自社", "customer": "受託開発先の顧客"}
+_CLASS_LABELS = {"local": "ローカル", "staging": "検証環境"}
+_MARK = re.compile("〈[^〉]*〉")
+
+
+# ---- 検査の状態（B2）と記録の注記 ----
+
+
+def hook_value(hook):
+    """フックの状態の表示（有効 / 未確認 / 無効の可能性）"""
+    if isinstance(hook, dict) and hook.get("status") == "confirmed":
+        return "有効"
+    if isinstance(hook, dict) and hook.get("detail") == "executed":
+        return "無効の可能性"
+    return "未確認"
+
+
+def b2_line(hook, permission_mode, client_version):
+    """計画本文の検査の状態の 1 行（FT-B2。差し込みの印〈…〉を括弧ごと表示する値に置き換え〔fixed-texts.json の注記〕、
+    該当する文を足す）。B05 の preflight.json の b2.line と同じ形。権限モードでは拒否しない"""
+    text = fixedtext.get("FT-B2.status")
+    values = [hook_value(hook), permission_mode or "不明", client_version or "版不明"]
+    parts = []
+    last = 0
+    for index, match in enumerate(_MARK.finditer(text)):
+        parts.append(text[last : match.start()])
+        parts.append(values[index] if index < len(values) else "不明")
+        last = match.end()
+    parts.append(text[last:])
+    line = "".join(parts)
+    if hook_value(hook) != "有効":
+        line += fixedtext.get("FT-B2.hook")
+    if permission_mode in PERMISSION_MODES_WITHOUT_HARNESS:
+        line += fixedtext.get("FT-B2.mode")
+    return line
+
+
+def harness_note(permission_mode):
+    """実行記録の先頭行と報告書の実施概要に付ける注記（auto・bypassPermissions のとき。SC-7 の R-1・INV-19）"""
+    return HARNESS_NOTE if permission_mode in PERMISSION_MODES_WITHOUT_HARNESS else None
+
+
+# ---- 材料（ほかのサブコマンドの出力。無ければ「未取得」として扱う）----
+
+
+def intel_material(deps, run_id, areas, mode):
+    """intel lockfiles（B18）の結果から計画の intel を作る。依存の診断をしないとき・結果が無いときは照会しない"""
+    blank = {"query": False, "destinations": [], "public_count": 0, "excluded_count": 0, "list_sha256": None}
+    if mode != "audit" or "deps" not in areas:
+        return blank, "not_in_areas"
+    doc, _digest, why = common.read_tmp_json(deps, run_id, INTEL_DEPS_FILE)
+    if doc is None:
+        return blank, why
+    if not isinstance(doc, dict) or doc.get("schema") != INTEL_DEPS_SCHEMA or doc.get("run_id") != run_id:
+        return blank, "invalid"
+    counts = doc.get("counts") if isinstance(doc.get("counts"), dict) else {}
+    public = counts.get("public")
+    excluded = counts.get("excluded")
+    destinations = doc.get("destinations")
+    digest = doc.get("list_sha256")
+    if (
+        isinstance(public, bool)
+        or not isinstance(public, int)
+        or isinstance(excluded, bool)
+        or not isinstance(excluded, int)
+        or not isinstance(destinations, list)
+        or not all(isinstance(item, str) and item in netpolicy.INTEL_HOSTS for item in destinations)
+        or not schema.matches(schema.SHA256, digest)
+    ):
+        return blank, "invalid"
+    intel = {
+        "query": public > 0 and bool(destinations),
+        "destinations": list(destinations) if public > 0 else [],
+        "public_count": public,
+        "excluded_count": excluded,
+        "list_sha256": digest,
+    }
+    return intel, None
+
+
+def inventory_material(deps, run_id):
+    """在庫（B15）のハッシュと技術スタック（languages の欄があれば）"""
+    doc, digest, _why = common.read_tmp_json(deps, run_id, INVENTORY_FILE, max_bytes=256 * 1024 * 1024)
+    languages = []
+    if isinstance(doc, dict) and isinstance(doc.get("languages"), list):
+        languages = [item for item in doc["languages"] if isinstance(item, str)][:8]
+    return digest, languages
+
+
+def preflight_material(deps, run_id):
+    """開始前の検査（B05）の結果（tmp/preflight.json。launch_line・baseline_status・cwd_in_target・baseline・client_version）"""
+    doc, _digest, _why = common.read_tmp_json(deps, run_id, PREFLIGHT_FILE, max_bytes=8 * 1024 * 1024)
+    return doc if isinstance(doc, dict) else {}
+
+
+# ---- 保持（削除の提案の 1 行）----
+
+
+def _iso_of_epoch(value):
+    return jsonio.iso_utc(datetime.fromtimestamp(value, timezone.utc))
+
+
+def _run_time(run_id):
+    stamp = run_id[1:16]
+    try:
+        return jsonio.iso_utc(datetime.strptime(stamp, "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc))
+    except ValueError:
+        return None
+
+
+def retention_items(loc, consent_doc):
+    """対象フォルダの記録の日付（runs/ は実行の時刻、reports/・evidence/ は最終更新、承諾の記録は作成）"""
+    items = []
+    if loc is None:
+        return items
+    for name in safe_io.listdir(loc.path("runs")):
+        if schema.is_run_id(name):
+            created = _run_time(name)
+            if created:
+                items.append({"kind": "run_record", "created_at": created, "path": "runs/" + name})
+    for name in safe_io.listdir(loc.path("reports")):
+        st = safe_io.lstat_or_none(loc.path("reports/" + name)) if schema.is_run_id(name) else None
+        if st is not None:
+            items.append({"kind": "report_copy", "updated_at": _iso_of_epoch(st.st_mtime), "path": "reports/" + name})
+    for finding in safe_io.listdir(loc.path("evidence")):
+        if not schema.matches(schema.FINDING_ID, finding):
+            continue
+        for name in safe_io.listdir(loc.path("evidence/" + finding)):
+            mtime = safe_io.mtime_nofollow(loc.path("evidence/%s/%s" % (finding, name)))
+            if mtime is not None:
+                items.append({"kind": "evidence", "updated_at": _iso_of_epoch(mtime), "path": "evidence/%s/%s" % (finding, name)})
+    if isinstance(consent_doc, dict) and consent_doc.get("created_at"):
+        items.append({"kind": "consent", "created_at": consent_doc["created_at"], "path": consent_mod.CONSENT_REL})
+    return items
+
+
+def retention_line(deps, loc, scope_doc, consent_doc):
+    items = retention_items(loc, consent_doc)
+    props = retention.proposals(items, common.today(deps), deps.local_tz, (scope_doc or {}).get("retention"))
+    return retention.summary_line(props), len(props)
+
+
+# ---- 動的確認の計画（retest・範囲の登録の所有確認）----
+
+
+def _dynamic_classes():
+    try:
+        doc = knowledge.load("dynamic-classes")
+    except BBError:
+        return {}
+    table = {}
+    for item in knowledge.items("dynamic-classes", doc):
+        class_id = knowledge.field("dynamic-classes", item, "class_id")
+        if isinstance(class_id, str):
+            table[class_id] = item
+    return table
+
+
+def _class_allows(item, env_class, method):
+    methods = knowledge.field("dynamic-classes", item, "method") or []
+    allowed = knowledge.field("dynamic-classes", item, "env_allowed") or []
+    return method in methods and env_class in allowed and not knowledge.field("dynamic-classes", item, "static_only")
+
+
+def _class_kind(item):
+    return knowledge.field("dynamic-classes", item, "kind")
+
+
+def _ownership_request(env):
+    """所有確認のトークンの GET 1 件（公開アドレスで、トークンを発行した環境だけ）"""
+    ownership = env.get("ownership") if isinstance(env.get("ownership"), dict) else {}
+    if scope_guard.address_class_of(env) != "global" or ownership.get("method") != "well_known" or not ownership.get("token"):
+        return None
+    return {
+        "plan_item_id": "i0000",
+        "finding_id": None,
+        "method": "GET",
+        "url": netpolicy.ownership_url(env["base_urls"][0]),
+        "check_class": OWNERSHIP_CLASS,
+        "derive": "ownership_token",
+    }
+
+
+def planning_consent(deps, run_id, consent_doc, consent_input, asset_class):
+    """計画の段で使う検証環境の承諾: 記録が足りなければ、この実行で検査を通った入力（承認のときに記録する）で代える"""
+    today = common.today(deps)
+    if not consent_mod.env_consent_codes(consent_doc, today):
+        return consent_doc
+    if isinstance(consent_input, dict) and consent_input.get("kind") == "env" and asset_class in ("self", "company"):
+        return consent_mod.env_record(deps, run_id, consent_input, asset_class, [])
+    return consent_doc
+
+
+def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended, asset_class):
+    """(dynamic か None, 変種の材料, 理由コードの列, 除いた要求の数, 分けた要求の数)"""
+    if mode not in ("retest", "scope"):
+        return None, [], [], 0, 0
+    today = common.today(deps)
+    consent_doc = planning_consent(deps, run_id, consent_doc, common.load_run_doc(deps, run_id).get("consent_input"), asset_class)
+    hook_confirmed = isinstance(state.get("hook"), dict) and state["hook"].get("status") == "confirmed"
+    requests_doc = None
+    if mode == "retest":
+        requests_doc, _digest, why = common.read_tmp_json(deps, run_id, DYNAMIC_REQUESTS_FILE)
+        if requests_doc is None or not isinstance(requests_doc, dict) or requests_doc.get("schema") != DYNAMIC_REQUESTS_SCHEMA:
+            return None, [], ["DYNAMIC_NOT_PERFORMED"] if why != "missing" else [], 0, 0
+        env_id = requests_doc.get("env_id")
+    else:
+        envs = [env for env in (scope_doc or {}).get("environments", []) if _ownership_request(env) is not None]
+        env_id = envs[0]["env_id"] if envs else None
+        if env_id is None:
+            return None, [], [], 0, 0
+    env = scope_guard.env_by_id(scope_doc, env_id) if schema.matches(schema.ENV_ID, env_id) else None
+    codes = scope_guard.dynamic_codes(asset_class, env, attended, hook_confirmed, consent_doc, today, phase="plan")
+    if codes:
+        return None, [], codes, 0, 0
+    klass = scope_guard.env_class(env)
+    klass = "local" if klass == "local_undeclared" else klass
+    consent_ok = klass == "local" or not consent_mod.env_consent_codes(consent_doc, today)
+    ownership_mode, ownership_code = scope_guard.env_ownership(env, asset_class, consent_ok, today)
+    effective = scope_guard.effective_env(env)
+    production_hosts = scope_doc.get("production_hosts") or []
+    planned = []
+    excluded = 0
+    item_codes = []
+    first = _ownership_request(env)
+    if first is not None:
+        planned.append(first)
+    classes = _dynamic_classes()
+    source = requests_doc.get("requests") if mode == "retest" and isinstance(requests_doc.get("requests"), list) else []
+    for raw in source:
+        if not isinstance(raw, dict):
+            excluded += 1
+            continue
+        method = raw.get("method")
+        url = raw.get("url")
+        check_class = raw.get("check_class")
+        finding_id = raw.get("finding_id")
+        if not schema.matches(schema.FINDING_ID, finding_id) or not isinstance(check_class, str):
+            excluded += 1
+            continue
+        item = classes.get(check_class)
+        if item is None or not _class_allows(item, klass, method):
+            excluded += 1
+            item_codes.append("NEEDS_STATE_CHANGE" if item is not None else "OUT_OF_RELEASE_SCOPE")
+            continue
+        if _class_kind(item) == "active" and ownership_mode != "active":
+            excluded += 1
+            item_codes.append(ownership_code or "OWNERSHIP_UNVERIFIED")
+            continue
+        decision = netpolicy.check_request(url, method, effective, production_hosts)
+        if not decision.allow:
+            excluded += 1
+            item_codes.append(decision.code)
+            continue
+        derive = raw.get("derive")
+        planned.append(
+            {
+                "plan_item_id": "i%04d" % (len(planned) + (0 if first is not None else 1)),
+                "finding_id": finding_id,
+                "method": method,
+                "url": decision.target.url,
+                "check_class": check_class,
+                "derive": derive if isinstance(derive, str) and derive else None,
+            }
+        )
+    if not planned:
+        return None, [], item_codes or (["DYNAMIC_NOT_PERFORMED"] if mode == "retest" else []), excluded, 0
+    now_count, rest = netpolicy.split_count(len(planned), klass)
+    dynamic = common.dynamic_block(env["env_id"], klass, planned[:now_count], first is not None)
+    variants = []
+    if mode == "retest":
+        for raw in (requests_doc.get("variants") or [])[:MAX_VARIANTS]:
+            if not isinstance(raw, dict) or not isinstance(raw.get("label"), str) or not isinstance(raw.get("finding_ids"), list):
+                continue
+            ids = [fid for fid in raw["finding_ids"] if schema.matches(schema.FINDING_ID, fid)]
+            ids = [fid for fid in ids if any(item.get("finding_id") == fid for item in dynamic["requests"])]
+            if ids:
+                variants.append({"label": raw["label"][:80], "finding_ids": sorted(set(ids))})
+    return dynamic, variants, item_codes, excluded, rest
+
+
+# ---- 計画本文（F-3。8 行以内）----
+
+
+def _target_line(scope_doc, asset_class, state, consent_doc, consent_input, today):
+    target = state.get("target_realpath")
+    remote = scope_doc["target"]["remote"] if scope_doc else None
+    line = "対象: %s（%s）・区分 %s" % (target, remote or "リモートなし", _ASSET_LABELS.get(asset_class, "未確認"))
+    if asset_class == "customer":
+        if consent_doc is not None:
+            line += "・顧客 %s・承諾 %s・%s・%s" % (
+                consent_doc["customer"]["name"],
+                {"access_admin": "顧客のアクセス管理者", "delegate": "委任を受けた担当者"}.get(consent_doc["approver_role"], consent_doc["approver_role"]),
+                consent_doc["document_ref"],
+                consent_mod.period_text(consent_doc, today),
+            )
+        elif isinstance(consent_input, dict) and consent_input.get("kind") == "customer":
+            end = jsonio.parse_date(consent_input["end"])
+            line += "・顧客 %s・承諾書 %s・期間 %s〜%s・残り %d 日（承諾者は次の質問で確かめる）" % (
+                consent_input["customer_name"],
+                consent_input["document_ref"],
+                consent_input["start"],
+                consent_input["end"],
+                (end - today).days,
+            )
+        else:
+            line += "・承諾の記録なし"
+    return line
+
+
+def _launch_line(preflight):
+    line = preflight.get("launch_line") if isinstance(preflight.get("launch_line"), str) else None
+    if not line:
+        return "起動位置と対象の Claude 設定: 未確認（開始前の検査の結果がありません）"
+    status = preflight.get("baseline_status")
+    labels = {"unrecorded": "未記録", "match": "一致", "changed": "変更あり"}
+    if status in labels:
+        line += "（基準: %s）" % labels[status]
+        if status == "unrecorded" and preflight.get("cwd_in_target") is True:
+            line += "。承認すると記録する。非対話は基準と一致するときだけ続行"
+    return line
+
+
+def _intel_line(intel, why):
+    if intel["query"]:
+        return "外部照会: 公開パッケージ %d 件の名前と版を %s へ送る。非公開 %d 件は除外。ソースコードは送らない" % (
+            intel["public_count"],
+            "・".join(intel["destinations"]),
+            intel["excluded_count"],
+        )
+    if why == "not_in_areas":
+        return "外部照会: なし（依存の診断をしません）"
+    if why is not None:
+        return "外部照会: なし（依存の一覧がありません。照会しません）"
+    return "外部照会: なし（照会の対象の公開パッケージが 0 件。非公開 %d 件は除外）" % intel["excluded_count"]
+
+
+def audit_body(scope_doc, asset_class, state, consent_doc, consent_input, today, areas, languages, intel, intel_why, preflight, loc, b2):
+    stack = "・".join(languages) if languages else "未取得"
+    kinds = "・".join(_AREA_LABELS[area] for area in areas) if areas else "なし"
+    return [
+        _target_line(scope_doc, asset_class, state, consent_doc, consent_input, today),
+        "診断の種類: %s（技術スタック: %s）" % (kinds, stack),
+        "道具: 併用ツールなし。" + fixedtext.get("FT-R1"),
+        _intel_line(intel, intel_why),
+        _launch_line(preflight),
+        "保存先: %s（対象には書き込まない）" % (loc.target_dir if loc else "未決定"),
+        b2,
+        fixedtext.get("FT-B1"),
+    ]
+
+
+def scope_body(scope_doc, asset_class, state, consent_doc, consent_input, today, dynamic, preflight, loc, b2):
+    envs = len(scope_doc["environments"]) if scope_doc else 0
+    if dynamic is not None:
+        ownership = "所有確認: %s の well-known のトークンを GET 1 件で確かめる（ドメインの管理の確認で、承諾の代わりではない）" % (
+            netpolicy.parse_url(dynamic["requests"][0]["url"]).host
+        )
+    else:
+        ownership = "所有確認: なし"
+    return [
+        _target_line(scope_doc, asset_class, state, consent_doc, consent_input, today),
+        "登録の内容: 資産区分・承諾の記録・動的環境 %d 件（範囲の登録だけで、診断はしない）" % envs,
+        ownership,
+        "外部照会: なし（範囲の登録だけ）",
+        _launch_line(preflight),
+        "保存先: %s（対象には書き込まない）" % (loc.target_dir if loc else "未決定"),
+        b2,
+        fixedtext.get("FT-B1"),
+    ]
+
+
+def retest_body(scope_doc, state, consent_doc, today, dynamic, codes, loc, b2, run_id):
+    if dynamic is not None:
+        env = scope_guard.env_by_id(scope_doc, dynamic["env_id"])
+        host = netpolicy.parse_url(env["base_urls"][0]).host
+        consent = "不要（ローカル）" if dynamic["class"] == "local" else consent_mod.period_text(consent_doc, today)
+        ids = sorted(set(item["finding_id"] for item in dynamic["requests"] if item["finding_id"]))
+        shown = "・".join(ids[:3]) + ("ほか %d 件" % (len(ids) - 3) if len(ids) > 3 else "")
+        lines = [
+            "対象: 区分 %s・ホスト %s・承諾 %s" % (_CLASS_LABELS[dynamic["class"]], host, consent),
+            "内容: 指摘 %s・GET / HEAD のみ・%d 件。状態を変える要求・ログイン・フォーム送信・負荷・総当たりは送らない" % (shown or "なし", dynamic["count"]),
+            "上限: 間隔 %s 秒以上・最長 %d 秒・遮断器（403・429・タイムアウトの連続 3 回 / 5xx 1 件 / 応答時間の急な悪化 / 遮断の兆候）"
+            % (_seconds(dynamic["interval_ms"]), dynamic["deadline_s"]),
+            fixedtext.get("FT-B3"),
+            "データ: 変更しない・診断専用アカウント・他者のデータらしき応答は既知の形式だけ検出して停止・受信器は自社内",
+            "記録先: %s" % (safe_io.to_slash(loc.path("runs/" + run_id)) if loc else "未決定"),
+            b2,
+        ]
+        if dynamic["class"] != "local":
+            lines.append(fixedtext.get("FT-B1"))
+        return lines
+    what = reasons.book().get(codes[0])["what"] if codes else "動的確認の要求がありません"
+    return [
+        "対象: %s" % state.get("target_realpath"),
+        "内容: 静的の再検査だけ（動的確認は実施しない: %s）" % what,
+        "記録先: %s" % (safe_io.to_slash(loc.path("runs/" + run_id)) if loc else "未決定"),
+        b2,
+    ]
+
+
+def _seconds(ms):
+    return ("%.1f" % (ms / 1000.0)).rstrip("0").rstrip(".")
+
+
+# ---- B14 plan make ----
+
+
+def validate_plan(doc):
+    errors = schema.validate(doc, PLAN_SPEC)
+    if errors:
+        return errors
+    if common.plan_digest(doc) != doc["plan_hash"]:
+        errors.append("$.plan_hash: 計算し直した値と違う")
+    return errors
+
+
+def make(deps, run_id):
+    cmd = "plan make"
+    state = common.load_state(deps, run_id)
+    common.require_target(state)
+    args = state.get("args") if isinstance(state.get("args"), dict) else {}
+    if args.get("report_only"):
+        raise common.UsageError("report-only では計画を作りません")
+    mode = "scope" if args.get("scope_only") else state.get("mode")
+    if mode not in MODES:
+        raise common.UsageError("plan make は audit と retest だけで使います")
+    attended = common.attended_value(state)
+    run_doc = common.load_run_doc(deps, run_id)
+    consent_input = run_doc.get("consent_input")
+    pending = run_doc.get("asset") if isinstance(run_doc.get("asset"), dict) else {}
+    scope_doc, _status, loc = scope_guard.load_scope(deps, state)
+    asset_class = pending.get("class") or (scope_doc["asset_class"] if scope_doc else None)
+    if asset_class not in scope_guard.ASSET_CLASSES:
+        raise BBError("資産区分が決まっていません（ask make --step asset の後に呼んでください）", exit_code=1)
+    customer_name = None
+    if asset_class == "customer":
+        if isinstance(consent_input, dict) and consent_input.get("kind") == "customer":
+            customer_name = consent_input["customer_name"]
+        elif scope_doc and scope_doc["customer"]:
+            customer_name = scope_doc["customer"]["name"]
+    loc = common.location(deps, state, asset_class=asset_class, customer_name=customer_name, create=True)
+    scope_doc, _status, loc = scope_guard.load_scope(deps, state, loc)
+    consent_doc, _consent_status = consent_mod.load_consent(deps, loc)
+    today = common.today(deps)
+    areas = list(args.get("areas") or []) if mode == "audit" else []
+    areas = [area for area in AREAS if area in areas]
+    intel, intel_why = intel_material(deps, run_id, areas, mode)
+    inventory_sha256, languages = inventory_material(deps, run_id)
+    preflight = preflight_material(deps, run_id)
+    dynamic, variant_inputs, codes, excluded, deferred = dynamic_material(
+        deps, run_id, mode, scope_doc, consent_doc, state, attended, asset_class
+    )
+    attended_doc = state.get("attended") if isinstance(state.get("attended"), dict) else {}
+    client_version = preflight.get("client_version") or attended_doc.get("client_version")
+    b2 = b2_line(state.get("hook"), common.permission_mode(deps, run_id), client_version if isinstance(client_version, str) else None)
+    if mode == "audit":
+        body = audit_body(scope_doc, asset_class, state, consent_doc, consent_input, today, areas, languages, intel, intel_why, preflight, loc, b2)
+    elif mode == "scope":
+        body = scope_body(scope_doc, asset_class, state, consent_doc, consent_input, today, dynamic, preflight, loc, b2)
+    else:
+        body = retest_body(scope_doc, state, consent_doc, today, dynamic, codes, loc, b2, run_id)
+    plan = {
+        "schema": "bb.plan/1",
+        "run_id": run_id,
+        "mode": mode,
+        "target_key": loc.target_key,
+        "created_at": common.now_iso(deps),
+        "areas": areas,
+        "inventory_sha256": inventory_sha256,
+        "intel": intel,
+        "dynamic": dynamic,
+        "variants": [],
+        "deferred": deferred,
+        "limits": netpolicy.limits_copy(),
+        "body": body[:MAX_BODY_LINES],
+    }
+    for raw in variant_inputs:
+        variant = {"label": raw["label"], "finding_ids": raw["finding_ids"]}
+        variant["plan_hash"] = common.variant_digest(plan, variant)
+        plan["variants"].append(variant)
+    plan["plan_hash"] = common.plan_digest(plan)
+    errors = validate_plan(plan)
+    if errors:
+        raise BBError("計画の形が違います: " + errors[0], exit_code=1)
+    rel = common.run_rel(run_id, "plan.json")
+    common.write_registered(deps, loc, rel, "plan", plan, run_id)
+    common.log_event(
+        deps,
+        run_id,
+        "plan_created",
+        {"plan_hash": plan["plan_hash"], "mode": mode, "intel_query": intel["query"], "dynamic_count": dynamic["count"] if dynamic else 0},
+    )
+    line, proposals = retention_line(deps, loc, scope_doc, consent_doc)
+    display = list(plan["body"])
+    if line:
+        display.append(line)
+    if deferred:
+        display.append("上限（1 実行の件数と予定所要 %d 秒）のため、%d 件は次の実行に分けます" % (netpolicy.PLAN_MAX_S, deferred))
+    if excluded:
+        display.append("計画に入れなかった要求: %d 件（範囲・確認クラス・所有確認の条件に合わない）" % excluded)
+    if asset_class == "customer" and consent_doc is not None:
+        names = consent_mod.contract_warnings(consent_doc)
+        if names:
+            display.append(consent_mod.warning_line(names))
+    item_codes = [code for code in codes if reasons.book().is_known(code)]
+    stop = None
+    if mode == "retest" and dynamic is None and item_codes:
+        # 送信の未実施の主な理由（3 要素。実行は止めず、静的の再検査を続ける。F-6）
+        ordered = reasons.book().sort(item_codes)
+        stop = reasons.book().stop(ordered[0], impact="動的確認を行わず、静的の再検査だけを行う", others=ordered[1:])
+        if "CUSTOMER_DYNAMIC_UNSUPPORTED" in ordered:
+            display.append(fixedtext.get("FT-M.customer"))
+        elif "PROD_UNSUPPORTED" in ordered:
+            display.append(fixedtext.get("FT-M.production"))
+        display.extend(reasons.display_lines(stop))
+    entry = common.entry_spelling(deps, run_id)
+    next_steps = []
+    if attended == "interactive":
+        step = "retest" if mode == "retest" else "approve"
+        next_steps.append(output.bash_next(entry, "ask make --run %s --step %s" % (run_id, step)))
+    data = {
+        "plan_hash": plan["plan_hash"],
+        "plan_file": safe_io.to_slash(loc.path(rel)),
+        "mode": mode,
+        "body": plan["body"],
+        "intel": intel,
+        "dynamic": None
+        if dynamic is None
+        else {
+            "env_id": dynamic["env_id"],
+            "class": dynamic["class"],
+            "count": dynamic["count"],
+            "expected_s": dynamic["expected_s"],
+            "deadline_s": dynamic["deadline_s"],
+            "bash_timeout_ms": dynamic["bash_timeout_ms"],
+            "ownership_first": dynamic["ownership_first"],
+        },
+        "variants": [{"label": item["label"], "plan_hash": item["plan_hash"], "count": len(item["finding_ids"])} for item in plan["variants"]],
+        "deferred": deferred,
+        "excluded": excluded,
+        "retention_proposals": proposals,
+        "harness_note": harness_note(common.permission_mode(deps, run_id)),
+    }
+    return output.envelope(cmd, run_id, 0, stop=stop, reasons=item_codes, display=display, next_=next_steps, data=data)
+
+
+def load_plan(deps, state, run_id):
+    """登録簿と照合した plan.json（形と plan_hash も確かめる）。(plan か None, 状態, Location)"""
+    loc = common.location(deps, state)
+    plan, status = common.read_registered(deps, loc, common.run_rel(run_id, "plan.json"))
+    if status != registry.FILE_OK:
+        return None, status, loc
+    if validate_plan(plan) or plan.get("run_id") != run_id or plan.get("target_key") != state.get("target_key"):
+        return None, "invalid", loc
+    return plan, registry.FILE_OK, loc
+
+
+def main(argv, deps=None):
+    """B14 `plan make --run <R>`"""
+    deps = deps_mod.ensure(deps)
+    values = common.parse_argv(argv, ["plan", "make"], [("--run", schema.RUN_ID)])
+    return output.emit(make(deps, values["--run"]))

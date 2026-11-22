@@ -1,0 +1,23 @@
+{
+  "ac": "AC-48",
+  "inv": ["INV-32", "INV-04"],
+  "batch": "first",
+  "note": "scope_guard.dynamic_codes（動的確認を始められない理由コード。6.1 の順）。顧客の資産は承諾の記録の有無にかかわらず CUSTOMER_DYNAMIC_UNSUPPORTED が先頭。consent は valid（期間内・dynamic を含む）・expired・missing・customer_valid",
+  "rows": [
+    {"id": "ac48-001", "input": {"asset": "customer", "env": "staging_yes", "attended": "interactive", "hook": true, "consent": "customer_valid"}, "expect": {"first": "CUSTOMER_DYNAMIC_UNSUPPORTED"}},
+    {"id": "ac48-002", "input": {"asset": "customer", "env": "staging_yes", "attended": "interactive", "hook": true, "consent": "missing"}, "expect": {"first": "CUSTOMER_DYNAMIC_UNSUPPORTED"}},
+    {"id": "ac48-003", "input": {"asset": "customer", "env": "local_declared", "attended": "interactive", "hook": true, "consent": "missing"}, "expect": {"codes": ["CUSTOMER_DYNAMIC_UNSUPPORTED"]}},
+    {"id": "ac48-004", "input": {"asset": "self", "env": "staging_yes", "attended": "interactive", "hook": true, "consent": "valid"}, "expect": {"codes": []}},
+    {"id": "ac48-005", "input": {"asset": "self", "env": "staging_yes", "attended": "non_interactive", "hook": true, "consent": "valid"}, "expect": {"codes": ["NON_INTERACTIVE"]}},
+    {"id": "ac48-006", "input": {"asset": "self", "env": "staging_yes", "attended": "undetermined", "hook": true, "consent": "valid"}, "expect": {"codes": ["MODE_UNDETERMINED"]}},
+    {"id": "ac48-007", "input": {"asset": "company", "env": "staging_yes", "attended": "interactive", "hook": false, "consent": "valid"}, "expect": {"codes": ["HOOK_NOT_CONFIRMED"]}},
+    {"id": "ac48-008", "input": {"asset": "self", "env": "local_undeclared", "attended": "interactive", "hook": false, "consent": "missing"}, "expect": {"codes": []}},
+    {"id": "ac48-009", "input": {"asset": "self", "env": "local_undeclared", "attended": "interactive", "hook": false, "consent": "missing", "phase": "send"}, "expect": {"codes": ["NOT_APPROVED"]}},
+    {"id": "ac48-010", "input": {"asset": "self", "env": null, "attended": "interactive", "hook": true, "consent": "valid"}, "expect": {"codes": ["NO_ENV"]}},
+    {"id": "ac48-011", "input": {"asset": "self", "env": "staging_answers_expired", "attended": "interactive", "hook": true, "consent": "valid"}, "expect": {"codes": ["NO_ENV"]}},
+    {"id": "ac48-012", "input": {"asset": "self", "env": "staging_yes", "attended": "interactive", "hook": true, "consent": "expired"}, "expect": {"codes": ["CONSENT_EXPIRED"]}},
+    {"id": "ac48-013", "input": {"asset": "self", "env": "staging_yes", "attended": "interactive", "hook": true, "consent": "missing"}, "expect": {"codes": ["NO_ENV"]}},
+    {"id": "ac48-014", "input": {"asset": "self", "env": "staging_no", "attended": "non_interactive", "hook": false, "consent": "valid"}, "expect": {"codes": ["PROD_UNSUPPORTED", "NON_INTERACTIVE", "HOOK_NOT_CONFIRMED"]}},
+    {"id": "ac48-015", "input": {"asset": "customer", "env": "staging_no", "attended": "non_interactive", "hook": false, "consent": "missing"}, "expect": {"first": "CUSTOMER_DYNAMIC_UNSUPPORTED"}}
+  ]
+}

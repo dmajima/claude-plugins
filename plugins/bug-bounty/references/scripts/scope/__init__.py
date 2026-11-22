@@ -1,0 +1,454 @@
+# 範囲と承諾（08-impl-contracts の 2.3・3.2 の B04・B07〜B12・B14、5.2〜5.5、6 章）の共通の部品
+# - 引数の形の照合（dispatch が形を確かめた後でも、直接の呼び出しで同じ形だけを受ける）
+# - 実行の状態（state.json）・この実行だけの作業の記録（作業フォルダの tmp/scope-run.json。スクリプト専用）
+# - 対象フォルダの場所（登録簿の target_dir。顧客と分かったときに、まだ何も登録していなければ customers/ の下へ移す）
+# - 判定に効くファイルの読み書き（登録簿のハッシュとの照合。INV-49）・3 要素の封筒・実行記録への出来事の追記
+# scope・承諾・計画・承認の記録に書くのは scope の各モジュールだけ（2.2）。書き込みはすべて core/safe_io を通す
+#
+# ほかの担当との受け渡し（取り決めに細部が無いもの。作業フォルダの tmp/ のファイルは無ければ「未取得」として扱う）
+# - 読む: state.json の attended.value（B05。無ければ判定不能 = MODE_UNDETERMINED）・hook（B03）・data_root と data_root_kind（B05）
+#         tmp/preflight.json（B05）: launch_line・baseline_status（unrecorded・match・changed）・cwd_in_target・
+#           baseline {sha256, paths, computed_at}・client_version（無ければ state.attended.client_version）
+#         tmp/inventory.json（B15）の languages・tmp/intel-deps.json（B18）
+#         tmp/acceptance-check.json（B21）: {run_id, candidates: [{key, label, description}]}（High 以上の新規。3 件まで聞く）
+#         tmp/dynamic-requests.json（retest の選択）: {schema "bb.dynamic-requests/1", run_id, env_id,
+#           requests: [{finding_id, method, url, check_class, derive}], variants: [{label, finding_ids}]}（変種は 2 つまで）
+# - 書く: tmp/acceptance-answer.json {run_id, question_hash, confirmed, unconfirmed, at}（B12 asset。B21 の続きが読む）
+#         tmp/scope-run.json（この実行だけの資産区分・承諾の入力・動的環境の登録の途中）・tmp/ask-{step}.json（発行の記録）
+# - 渡す関数: scope_guard.load_scope・check_destination・consume_approval・check_approval・verify_token_response・
+#   dynamic_codes（probe・preflight）/ consent.load_consent・gate_codes・contract_warnings（preflight・report）/
+#   plan.load_plan・b2_line・harness_note（probe・report・runlog）
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import os
+
+from core import BBError, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema, window
+
+RUN_FILE = "scope-run.json"
+RUN_SCHEMA = "bb.scope-run/1"
+INBOX_MAX_BYTES = 64 * 1024
+RUN_FILE_MAX_BYTES = 4 * 1024 * 1024
+
+RUN_DOC = schema.Obj(
+    required={
+        "schema": schema.Const(RUN_SCHEMA),
+        "run_id": schema.Str(pattern=schema.RUN_ID),
+        "asset": schema.Nullable(schema.Obj(extra=True)),
+        "consent_input": schema.Nullable(schema.Obj(extra=True)),
+        "env_draft": schema.Nullable(schema.Obj(extra=True)),
+        "notes": schema.Obj(extra=True),
+    }
+)
+
+
+class UsageError(BBError):
+    """bb.sh の使い方の誤り（終了コード 2。スキルの誤り）"""
+
+    def __init__(self, message):
+        BBError.__init__(self, "bb.sh の使い方の誤りです（%s）" % message, exit_code=2)
+
+
+# ---- 引数 ----
+
+
+def parse_argv(argv, verbs, options=()):
+    """argv が verbs（固定の語）と options（(フラグ, 0.2 の形) の並び）に全体一致すれば {フラグ: 値} を返す"""
+    argv = list(argv)
+    verbs = list(verbs)
+    if len(argv) != len(verbs) + 2 * len(options) or argv[: len(verbs)] != verbs:
+        raise UsageError(" ".join(verbs) + " の形")
+    values = {}
+    rest = argv[len(verbs) :]
+    for index, (flag, pattern) in enumerate(options):
+        name, value = rest[2 * index], rest[2 * index + 1]
+        if name != flag or not schema.matches(pattern, value):
+            raise UsageError(" ".join(verbs) + " の " + flag)
+        values[flag] = value
+    return values
+
+
+# ---- 実行の状態 ----
+
+
+def load_state(deps, run_id):
+    """state.json（無ければ 13、壊れていれば 12）。作業フォルダが無ければ 13"""
+    if not safe_io.is_dir_nofollow(paths.work_dir(deps, run_id)):
+        raise BBError("作業フォルダが見つかりません: " + safe_io.to_slash(paths.work_dir(deps, run_id)), exit_code=13)
+    return window.load_state(deps, run_id)
+
+
+def save_state(deps, run_id, state):
+    return window.save_state(deps, run_id, state)
+
+
+def attended_value(state):
+    """対話・非対話の判定（B05 が state.json に書いた値）。--non-interactive の引数があれば非対話。無ければ判定不能"""
+    args = state.get("args") if isinstance(state.get("args"), dict) else {}
+    attended = state.get("attended") if isinstance(state.get("attended"), dict) else {}
+    value = attended.get("value")
+    if value not in ("interactive", "non_interactive", "undetermined"):
+        value = "undetermined"
+    if value == "interactive" and args.get("non_interactive") is True:
+        value = "non_interactive"
+    return value
+
+
+def non_interactive_code(value):
+    """非対話の理由コード（判定不能は MODE_UNDETERMINED）"""
+    return "MODE_UNDETERMINED" if value == "undetermined" else "NON_INTERACTIVE"
+
+
+def today(deps):
+    """利用者の地域の日付（承諾の期間とトークンの比較に使う。5.1）"""
+    return deps.now().astimezone(deps.local_tz).date()
+
+
+def now_iso(deps):
+    return jsonio.iso_utc(deps.now())
+
+
+def entry_spelling(deps, run_id):
+    """ENTRY（next の命令に使う bb.sh の綴り）。開いた窓があれば B01 の綴り、無ければこの木の実体パス（窓が無いときはフックが照合しない）"""
+    try:
+        _sid, win, _status = window.find_window_by_run(deps, run_id)
+    except BBError:
+        win = None
+    if win is not None and isinstance(win.get("entry"), str):
+        return win["entry"]
+    return safe_io.to_slash(os.path.join(paths.scripts_root(), "entry", "bb.sh"))
+
+
+def permission_mode(deps, run_id):
+    """canary の記録から得た権限モード（窓の印の capability）。窓が無ければ None（表示と記録だけ。拒否に使わない〔U5〕）"""
+    try:
+        _sid, win, _status = window.find_window_by_run(deps, run_id)
+    except BBError:
+        return None
+    if win is None:
+        return None
+    return (win.get("capability") or {}).get("permission_mode")
+
+
+# ---- この実行だけの作業の記録（tmp/scope-run.json）----
+
+
+def run_file_path(deps, run_id):
+    return os.path.join(paths.tmp_dir(deps, run_id), RUN_FILE)
+
+
+def new_run_doc(run_id):
+    return {"schema": RUN_SCHEMA, "run_id": run_id, "asset": None, "consent_input": None, "env_draft": None, "notes": {}}
+
+
+def load_run_doc(deps, run_id):
+    path = run_file_path(deps, run_id)
+    try:
+        doc = safe_io.read_json(path, base=paths.home_base(deps), max_bytes=RUN_FILE_MAX_BYTES, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        raise BBError("実行の作業の記録（scope-run.json）が読めません", exit_code=12)
+    if doc is None:
+        return new_run_doc(run_id)
+    if schema.validate(doc, RUN_DOC) or doc.get("run_id") != run_id:
+        raise BBError("実行の作業の記録（scope-run.json）の形が違います", exit_code=12)
+    return doc
+
+
+def save_run_doc(deps, run_id, doc):
+    errors = schema.validate(doc, RUN_DOC)
+    if errors:
+        raise BBError("実行の作業の記録に書く値の形が違います: " + errors[0], exit_code=1)
+    roots = paths.roots(deps)
+    safe_io.ensure_dir(paths.tmp_dir(deps, run_id), roots)
+    safe_io.write_json(run_file_path(deps, run_id), doc, roots)
+    return doc
+
+
+def read_tmp_json(deps, run_id, name, max_bytes=64 * 1024 * 1024):
+    """作業フォルダの tmp/ のほかのサブコマンドの出力（無ければ None。読めなければ None と理由）"""
+    path = os.path.join(paths.tmp_dir(deps, run_id), name)
+    try:
+        data = safe_io.read_bytes(path, base=paths.home_base(deps), max_bytes=max_bytes, missing_ok=True)
+    except safe_io.SafeIOError:
+        return None, None, "unreadable"
+    if data is None:
+        return None, None, "missing"
+    try:
+        return jsonio.loads(data), jsonio.sha256_hex(data), None
+    except jsonio.JsonError:
+        return None, None, "invalid"
+
+
+# ---- inbox ----
+
+
+def inbox_path(deps, run_id, name):
+    if not schema.matches(schema.INBOX_NAME, name):
+        raise UsageError("inbox の名前の形")
+    return os.path.join(paths.inbox_dir(deps, run_id), name)
+
+
+def read_inbox_bytes(deps, run_id, name, max_bytes=INBOX_MAX_BYTES):
+    """inbox のファイルをリンクを追わずに読む（直下だけ）。無い・リンク・大きすぎるときは使い方の誤り"""
+    path = inbox_path(deps, run_id, name)
+    try:
+        data = safe_io.read_bytes(path, base=paths.inbox_dir(deps, run_id), max_bytes=max_bytes, missing_ok=True)
+    except safe_io.SafeIOError as exc:
+        raise BBError("inbox のファイルを読めません（%s）: %s" % (exc.kind, name), exit_code=2)
+    if data is None:
+        raise BBError("inbox のファイルがありません（先に Write で書いてください）: " + name, exit_code=2)
+    return data
+
+
+def decode_text(data):
+    """UTF-8（BOM なし）として読む。読めなければ None"""
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+# ---- 対象フォルダ ----
+
+
+class Location(object):
+    """登録簿の対象の登録（entry）から求めた対象フォルダの場所"""
+
+    def __init__(self, entry):
+        self.entry = entry
+        self.target_key = entry["target_key"]
+        self.target_dir = entry["target_dir"]
+        self.data_root = entry["data_root"]
+        self.target_realpath = entry["target_realpath"]
+        self.asset_class = entry["asset_class"]
+        self.customer_key = entry["customer_key"]
+
+    def roots(self, deps):
+        return paths.roots(deps, data_root=self.data_root, target_realpath=self.target_realpath)
+
+    def path(self, rel):
+        return os.path.join(self.target_dir, *rel.split("/"))
+
+
+def require_target(state):
+    """B04 が決めた対象（無ければ内部エラー。呼び出しの順の誤り）"""
+    target = state.get("target_realpath")
+    key = state.get("target_key")
+    if not target or not schema.is_target_key(key):
+        raise BBError("対象が決まっていません（args validate の後に呼んでください）", exit_code=1)
+    return target, key
+
+
+RELOCATE_MAX_FILE = 256 * 1024 * 1024
+RELOCATE_MAX_FILES = 100000
+
+
+def _walk_files(root):
+    """root の配下の通常のファイルの相対パス（/ 区切り）と、リンク・junction の相対パス（辿らない）"""
+    files = []
+    links = []
+    stack = [""]
+    while stack:
+        rel = stack.pop()
+        folder = os.path.join(root, *rel.split("/")) if rel else root
+        for name in safe_io.listdir(folder):
+            child_rel = name if not rel else rel + "/" + name
+            child = os.path.join(folder, name)
+            if safe_io.is_link_like(child):
+                links.append(child_rel)
+            elif safe_io.is_dir_nofollow(child):
+                stack.append(child_rel)
+            elif safe_io.is_file_nofollow(child):
+                files.append(child_rel)
+            else:
+                links.append(child_rel)
+    return sorted(files), sorted(links)
+
+
+def relocate(deps, entry, desired, fields):
+    """対象フォルダを desired に移す（顧客と分かったときの customers/{顧客名}/targets/{対象名}/ への移動。4.3・U9）。
+    登録簿の files・chains は対象フォルダからの相対パスなので、中身を変えずに写せば照合はそのまま通る（INV-49・INV-50）。
+    リンクがある・移し先に既にファイルがあるときは移さず、登録の欄だけを直す。写し終えて登録を直してから元を消す"""
+    old = entry["target_dir"]
+    roots = paths.roots(deps, data_root=entry["data_root"], target_realpath=entry["target_realpath"])
+    files, links = _walk_files(old) if safe_io.is_dir_nofollow(old) else ([], [])
+    occupied = safe_io.is_dir_nofollow(desired) and bool(_walk_files(desired)[0])
+    if links or occupied or len(files) > RELOCATE_MAX_FILES:
+        return registry.set_fields(deps, entry["target_key"], **fields), False
+    for rel in files:
+        data = safe_io.read_bytes(os.path.join(old, *rel.split("/")), base=old, max_bytes=RELOCATE_MAX_FILE)
+        destination = os.path.join(desired, *rel.split("/"))
+        safe_io.ensure_dir(os.path.dirname(destination), roots)
+        safe_io.write_bytes(destination, data, roots)
+    safe_io.ensure_dir(desired, roots)
+    moved = dict(fields)
+    moved["target_dir"] = desired
+    entry = registry.set_fields(deps, entry["target_key"], **moved)
+    for rel in files:
+        safe_io.remove_file(os.path.join(old, *rel.split("/")), roots)
+    folders = sorted(set(os.path.dirname(rel) for rel in files if "/" in rel), key=lambda item: -item.count("/"))
+    for folder in folders:
+        parts = folder.split("/")
+        while parts:
+            path = os.path.join(old, *parts)
+            if safe_io.is_dir_nofollow(path):
+                safe_io.remove_empty_dir(path, roots)
+            parts = parts[:-1]
+    if safe_io.is_dir_nofollow(old):
+        safe_io.remove_empty_dir(old, roots)
+    return entry, True
+
+
+def location(deps, state, asset_class=None, customer_name=None, create=False):
+    """対象フォルダの場所（Location か None）。
+    - 登録が無いとき: create なら、B05 が決めた保存先（state.data_root）に登録を作る
+    - asset_class を渡したとき: 登録の資産区分と顧客を合わせ、対象フォルダが区分に合う場所（自身・自社は targets/、
+      顧客は customers/{顧客名}/targets/）でなければ中身ごと移す（4.3）"""
+    target, key = require_target(state)
+    entry = registry.load(deps, key)
+    customer_key = paths.customer_key(customer_name) if asset_class == "customer" and customer_name else None
+    if entry is None:
+        if not create:
+            return None
+        data_root = state.get("data_root")
+        kind = state.get("data_root_kind")
+        if not data_root or kind not in ("repo", "home"):
+            raise BBError("保存先が決まっていません（preflight run の後に呼んでください）", exit_code=1)
+        desired = paths.target_dir(data_root, target, key, customer_name if customer_key else None)
+        entry = registry.ensure_target(deps, key, target, asset_class, customer_key, data_root, kind, desired)
+        return Location(entry)
+    if asset_class is not None and (entry["asset_class"] != asset_class or entry["customer_key"] != customer_key):
+        fields = {"asset_class": asset_class, "customer_key": customer_key}
+        if asset_class == "customer" and customer_key is None:
+            # 顧客の名前がまだ分からない（① の直後）: 場所は変えない。承諾の記録の入力の後に移す
+            return Location(entry)
+        desired = paths.target_dir(entry["data_root"], target, key, customer_name if customer_key else None)
+        if safe_io.same_path(desired, entry["target_dir"]):
+            entry = registry.set_fields(deps, key, **fields)
+        else:
+            entry, _moved = relocate(deps, entry, desired, fields)
+    return Location(entry)
+
+
+def read_registered(deps, loc, rel):
+    """判定に効くファイルを登録簿と照合して読む。(obj か None, 状態)。状態が ok のときだけ使ってよい"""
+    if loc is None:
+        return None, registry.FILE_MISSING
+    obj, status = registry.read_registered(deps, loc.target_key, loc.target_dir, rel)
+    if status == registry.FILE_OK and not isinstance(obj, dict):
+        return None, registry.FILE_MISMATCH
+    return obj, status
+
+
+def write_registered(deps, loc, rel, kind, obj, run_id):
+    """判定に効くファイルを書き、直後にハッシュを登録する（INV-49）"""
+    return registry.write_registered(
+        deps, loc.target_key, loc.target_dir, rel, kind, obj, run_id, data_root=loc.data_root, target_realpath=loc.target_realpath
+    )
+
+
+def write_record(deps, loc, rel, obj):
+    """判定に効かない記録（発行した質問の写しなど）を対象フォルダに書く"""
+    roots = loc.roots(deps)
+    path = loc.path(rel)
+    safe_io.ensure_dir(os.path.dirname(path), roots)
+    safe_io.write_json(path, obj, roots)
+    return path
+
+
+def run_rel(run_id, name):
+    return "runs/%s/%s" % (run_id, name)
+
+
+# ---- 計画ダイジェスト（5.4。plan.py が作り、scope_guard・probe が照合する）----
+
+PLAN_DIGEST_EXCLUDED = ("plan_hash", "body")
+
+
+def plan_digest(plan):
+    """plan_hash: plan_hash と body を除いた正規化 JSON の SHA-256"""
+    return jsonio.sha256_obj(dict((key, value) for key, value in plan.items() if key not in PLAN_DIGEST_EXCLUDED))
+
+
+def dynamic_block(env_id, klass, requests, ownership_first):
+    """dynamic の欄（件数・間隔・予定所要・probe の期限・Bash の timeout は要求の列から計算する。0.3）"""
+    interval = netpolicy.interval_ms(klass)
+    count = len(requests)
+    expected = netpolicy.expected_seconds(count, interval or 0)
+    deadline = netpolicy.probe_deadline_s(expected)
+    return {
+        "env_id": env_id,
+        "class": klass,
+        "requests": list(requests),
+        "count": count,
+        "interval_ms": interval,
+        "expected_s": expected,
+        "deadline_s": deadline,
+        "bash_timeout_ms": netpolicy.bash_timeout_ms(deadline),
+        "ownership_first": bool(ownership_first),
+    }
+
+
+def variant_plan(plan, variant):
+    """変種の計画: dynamic の要求を変種の finding_ids（と所有確認の 1 件）に絞り、件数と予定所要を計算し直したもの"""
+    base = dict((key, value) for key, value in plan.items() if key not in PLAN_DIGEST_EXCLUDED + ("variants",))
+    dynamic = plan.get("dynamic")
+    if isinstance(dynamic, dict):
+        ids = set(variant["finding_ids"])
+        requests = [item for item in dynamic["requests"] if item.get("finding_id") is None or item.get("finding_id") in ids]
+        base["dynamic"] = dynamic_block(dynamic["env_id"], dynamic["class"], requests, dynamic["ownership_first"])
+    base["variant"] = variant["label"]
+    return base
+
+
+def variant_digest(plan, variant):
+    return jsonio.sha256_obj(variant_plan(plan, variant))
+
+
+# ---- 封筒 ----
+
+
+def stop_envelope(cmd, run_id, code, impact=None, others=(), next_extra=None, display=(), data=None, next_=()):
+    """実行単位の停止（終了コード 10）。3 要素は一覧の逐語（影響だけは呼び手が件数から作れる）"""
+    book = reasons.book()
+    stop = book.stop(code, impact=impact, others=others, next_extra=next_extra)
+    lines = list(display) + reasons.display_lines(stop)
+    return output.envelope(cmd, run_id, 10, stop=stop, reasons=[code] + list(others), display=lines, next_=next_, data=data, book=book)
+
+
+def first_code(codes):
+    """6.1・6.2 の順で並べた先頭（無ければ None）"""
+    ordered = reasons.book().sort(list(codes))
+    return (ordered[0], ordered[1:]) if ordered else (None, [])
+
+
+# ---- 実行記録（runlog/run_log.py の唯一の書き手に渡す）----
+
+
+def log_event(deps, run_id, name, data, state=None):
+    """実行記録に出来事（question_issued・answer_recorded・approval_recorded・plan_created など）を残す。
+    書き手は runlog/run_log.py（target_context(deps, run_id, state) と append_event(deps, ctx, name, fields)）。
+    書き手が無い版では "unavailable"、対象がまだ登録簿に無いときは "no_target" を返して残さない（発行した質問と回答の
+    逐語は作業フォルダの記録にあり、対象フォルダに写す）。追記の失敗（連鎖の不一致・書き込み不能）はそのまま上げる"""
+    try:
+        from runlog import run_log
+    except ImportError:
+        return "unavailable"
+    append = getattr(run_log, "append_event", None)
+    context = getattr(run_log, "target_context", None)
+    if not callable(append) or not callable(context):
+        return "unavailable"
+    key = (state or {}).get("target_key") if state is not None else None
+    if state is None:
+        state = window.load_state(deps, run_id)
+        key = state.get("target_key")
+    if not schema.is_target_key(key) or registry.load(deps, key) is None:
+        return "no_target"
+    append(deps, context(deps, run_id, state), name, data)
+    return "logged"

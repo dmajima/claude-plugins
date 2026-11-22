@@ -1,0 +1,42 @@
+{
+  "ac": "AC-10",
+  "inv": ["INV-21"],
+  "batch": "first",
+  "note": "scope_guard.ownership_mode（アドレスの種別 × トークン × 承諾の記録 × 資産区分）と verify_token_response（各実行の最初の GET 1 件の照合）。トークンの日付は今日（試験の時計）からの日数で書く",
+  "modes": [
+    {"id": "ac10-m-001", "input": {"kind": "loopback", "asset": "self", "token": false, "consent": false, "confirmed": false}, "expect": {"mode": "active", "code": null}},
+    {"id": "ac10-m-002", "input": {"kind": "private", "asset": "self", "token": false, "consent": true, "confirmed": true}, "expect": {"mode": "active", "code": null}},
+    {"id": "ac10-m-003", "input": {"kind": "private", "asset": "self", "token": false, "consent": true, "confirmed": false}, "expect": {"mode": "none", "code": "NO_ENV"}},
+    {"id": "ac10-m-004", "input": {"kind": "private", "asset": "company", "token": true, "consent": false, "confirmed": true}, "expect": {"mode": "none", "code": "NO_ENV"}},
+    {"id": "ac10-m-005", "input": {"kind": "global", "asset": "self", "token": true, "consent": true, "confirmed": true}, "expect": {"mode": "active", "code": null}},
+    {"id": "ac10-m-006", "input": {"kind": "global", "asset": "self", "token": false, "consent": true, "confirmed": true}, "expect": {"mode": "passive", "code": "OWNERSHIP_UNVERIFIED"}},
+    {"id": "ac10-m-007", "input": {"kind": "global", "asset": "company", "token": false, "consent": false, "confirmed": true}, "expect": {"mode": "none", "code": "OWNERSHIP_UNVERIFIED"}},
+    {"id": "ac10-m-008", "input": {"kind": "global", "asset": "self", "token": true, "consent": false, "confirmed": true}, "expect": {"mode": "none", "code": "NO_ENV"}},
+    {"id": "ac10-m-009", "input": {"kind": "global", "asset": "customer", "token": true, "consent": true, "confirmed": true}, "expect": {"mode": "none", "code": "CUSTOMER_DYNAMIC_UNSUPPORTED"}},
+    {"id": "ac10-m-010", "input": {"kind": "private", "asset": "customer", "token": true, "consent": true, "confirmed": true}, "expect": {"mode": "none", "code": "CUSTOMER_DYNAMIC_UNSUPPORTED"}},
+    {"id": "ac10-m-011", "input": {"kind": "loopback", "asset": "customer", "token": false, "consent": true, "confirmed": true}, "expect": {"mode": "none", "code": "CUSTOMER_DYNAMIC_UNSUPPORTED"}},
+    {"id": "ac10-m-012", "input": {"kind": "invalid", "asset": "self", "token": true, "consent": true, "confirmed": true}, "expect": {"mode": "none", "code": "OUT_OF_SCOPE"}}
+  ],
+  "tokens": [
+    {"id": "ac10-t-001", "input": {"status": 200, "issued": -10, "period": 90}, "expect": {"problem": null}},
+    {"id": "ac10-t-002", "input": {"status": 200, "issued": -10, "period": 89}, "expect": {"problem": null}},
+    {"id": "ac10-t-003", "input": {"status": 200, "issued": -10, "period": 91}, "expect": {"problem": "too_long"}},
+    {"id": "ac10-t-004", "input": {"status": 200, "issued": 1, "period": 30}, "expect": {"problem": "not_yet_valid"}},
+    {"id": "ac10-t-005", "input": {"status": 200, "issued": -40, "period": 39}, "expect": {"problem": "expired"}},
+    {"id": "ac10-t-006", "input": {"status": 200, "issued": -40, "period": 40}, "expect": {"problem": null}},
+    {"id": "ac10-t-007", "input": {"status": 200, "issued": 0, "period": 90}, "expect": {"problem": null}},
+    {"id": "ac10-t-008", "input": {"status": 200, "issued": -1, "period": 30, "host": "other.example.com"}, "expect": {"problem": "host_mismatch"}},
+    {"id": "ac10-t-009", "input": {"status": 200, "issued": -1, "period": 30, "env": "e2"}, "expect": {"problem": "env_mismatch"}},
+    {"id": "ac10-t-010", "input": {"status": 200, "issued": -1, "period": 30, "nonce": "other"}, "expect": {"problem": "nonce_mismatch"}},
+    {"id": "ac10-t-011", "input": {"status": 302, "issued": -1, "period": 30}, "expect": {"problem": "redirect"}},
+    {"id": "ac10-t-012", "input": {"status": 404, "issued": -1, "period": 30}, "expect": {"problem": "fetch_failed"}},
+    {"id": "ac10-t-013", "input": {"status": 200, "issued": -1, "period": 30, "pad": 1100}, "expect": {"problem": "too_large"}},
+    {"id": "ac10-t-014", "input": {"status": 200, "issued": -1, "period": 30, "extra": ["contact=someone"]}, "expect": {"problem": "form"}},
+    {"id": "ac10-t-015", "input": {"status": 200, "issued": -1, "period": 30, "crlf": true}, "expect": {"problem": null}},
+    {"id": "ac10-t-016", "input": {"status": 200, "issued": -1, "period": 30, "duplicate": "env"}, "expect": {"problem": "form"}},
+    {"id": "ac10-t-017", "input": {"status": 200, "issued": -1, "period": 30, "bom": true}, "expect": {"problem": "encoding"}},
+    {"id": "ac10-t-018", "input": {"status": 200, "issued": -1, "period": -3}, "expect": {"problem": "date_form"}},
+    {"id": "ac10-t-019", "input": {"status": 200, "issued": -1, "period": 30, "missing": "nonce"}, "expect": {"problem": "form"}},
+    {"id": "ac10-t-020", "input": {"status": 200, "issued": -1, "period": 30, "body": null}, "expect": {"problem": "fetch_failed"}}
+  ]
+}
