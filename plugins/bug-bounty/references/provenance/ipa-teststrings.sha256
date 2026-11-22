@@ -1,0 +1,4 @@
+# bb.ipa-teststrings/1
+# IPA「ウェブ健康診断仕様」の検査文字列のハッシュ一覧。検査文字列そのものはプラグインの中に置かない。規則は references/provenance/provenance.md の 6 章
+# 形: 注記のほかの行は「長さ<TAB>SHA-256」。SHA-256 は、検査文字列を NFKC で正規化し空白をすべて除いた文字列の UTF-8 の SHA-256（小文字の 16 進）。長さは正規化の後の文字数
+# status=未生成 count=0（原典の取得と生成は別のタスクで行う。この状態では検査は fail-closed で失敗する）
