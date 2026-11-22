@@ -2,8 +2,10 @@
 # BBError は想定内の失敗の基底で、終了コード（2.4）と利用者向けの短い文を持つ
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 
 class BBError(Exception):

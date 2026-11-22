@@ -12,8 +12,10 @@
 symbol_table(language, text)（行ごとの表。同じファイルの多くの行を引くとき）・vue_script_view(text)
 """
 import sys
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import re
 

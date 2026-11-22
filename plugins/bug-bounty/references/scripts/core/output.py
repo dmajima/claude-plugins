@@ -3,8 +3,10 @@
 # 封筒の文字列は秘匿の検査を通してから出す（sanitizer に report/mask の関数を渡す。core は report を import しない）
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import json
 

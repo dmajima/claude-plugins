@@ -6,8 +6,10 @@
 # 書き込みの open・os.replace・os.remove・os.mkdir などファイルを変える呼び出しはこのモジュールの中だけに置く
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import os
 import secrets

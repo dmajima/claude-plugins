@@ -2,5 +2,7 @@
 # ネットワークを使うのは refresh_net だけ（INV-39）。このフォルダは core だけを import する（08-impl-contracts の 2.2）
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")

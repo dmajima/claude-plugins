@@ -3,8 +3,10 @@
 # 先頭で UTF-8 を再構成し、読み込み先を references/scripts の実体パスに固定し、危険な環境変数を消してから表に渡す
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 # 実行時にプラグインのフォルダへ __pycache__ を書かない（書き込みは状態の保存先だけ）
 sys.dont_write_bytecode = True
 

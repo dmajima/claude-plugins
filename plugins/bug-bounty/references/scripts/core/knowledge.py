@@ -3,8 +3,10 @@
 # 5.14 の欄は論理名として扱い、成果物の欄への対応をこのモジュールが持つ（LOGICAL と field()）
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import os
 

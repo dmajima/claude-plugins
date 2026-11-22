@@ -9,8 +9,10 @@
 形の誤りは ParseError にし、呼び手は「照会できなかった」として扱う（「0 件」と区別する〔INV-13〕）。
 """
 import sys
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import datetime
 import json

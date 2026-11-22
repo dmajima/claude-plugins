@@ -30,8 +30,10 @@ dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由�
 rule_id, kind, language, viewpoint_ids, areas, symbol}]（一致した値は持たない）
 """
 import sys
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import os
 import re

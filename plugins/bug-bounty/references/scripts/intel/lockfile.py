@@ -11,8 +11,10 @@
 （認証情報を含み得る）。ファイルは呼び手が渡す read_file だけで読む（本番は core.safe_io のリンク非追従の読み取り）。
 """
 import sys
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import hashlib
 import json

@@ -3,8 +3,10 @@
 # 書き込みは一時ファイルからの置き換え（safe_io）と registry/locks/{target_key}.lock の排他。読むたびに形を検査する
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import os
 import re

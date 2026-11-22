@@ -1,8 +1,10 @@
 # 正規化 JSON・SHA-256・JSONL の 1 行・時刻の書式（08-impl-contracts の 5.1）
 import sys
 
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import hashlib
 import json

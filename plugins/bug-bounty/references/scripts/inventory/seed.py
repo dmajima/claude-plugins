@@ -14,8 +14,10 @@
 - B24（retest static）の静的の再検査も scan_text(only=[規則の ID]) で同じ規則を当て直す
 """
 import sys
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
 
 import fnmatch
 import re

@@ -5,5 +5,7 @@
 - intel_net.py: OSV・KEV・EPSS への照会とキャッシュ（B19 `intel query`）。このパッケージでネットワークを使うのはここだけ〔INV-39〕
 """
 import sys
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")

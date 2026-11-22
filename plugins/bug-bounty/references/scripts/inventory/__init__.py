@@ -7,5 +7,7 @@
 - work.py: packet の作成と発行（B16 `work next`・B17 `work retry`）と、エージェントの起動数と再試行の予算（LIMIT_EXCEEDED）
 """
 import sys
-sys.stdout.reconfigure(encoding="utf-8")
-sys.stderr.reconfigure(encoding="utf-8")
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
