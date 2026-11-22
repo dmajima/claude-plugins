@@ -1,0 +1,12 @@
+{"ac": "AC-28", "inv": [], "batch": "first", "note": "前回の成功日（出典一覧の各出典の last_checked の最新。人の確認日 last_reviewed とは別）。today は 2026-11-23。欠落・形式の不正・未来の日付は「点検の状態が不明」（止めない）。不正が 1 つでもあれば最新の日付を出さない", "rows": [
+  {"id": "ac28-suc-001", "title": "全部 null（初版）", "input": {"values": [null, null]}, "expect": {"state": "missing", "text": "点検の状態が不明（出典一覧の last_checked に記録がありません）"}},
+  {"id": "ac28-suc-002", "title": "出典が無い", "input": {"values": []}, "expect": {"state": "missing", "text": "点検の状態が不明"}},
+  {"id": "ac28-suc-003", "title": "最新の日付を採る", "input": {"values": ["2026-10-01", null, "2026-11-01"]}, "expect": {"state": "ok", "date": "2026-11-01", "text": "前回の成功日: 2026-11-01"}},
+  {"id": "ac28-suc-004", "title": "今日は未来ではない", "input": {"values": ["2026-11-23"]}, "expect": {"state": "ok", "date": "2026-11-23", "text": "前回の成功日: 2026-11-23"}},
+  {"id": "ac28-suc-005", "title": "明日は未来", "input": {"values": ["2026-11-01", "2026-11-24"]}, "expect": {"state": "future", "text": "点検の状態が不明（出典一覧の last_checked が未来の日付です）"}},
+  {"id": "ac28-suc-006", "title": "区切りの違う日付", "input": {"values": ["2026-11-01", "2026/11/02"]}, "expect": {"state": "invalid", "text": "点検の状態が不明（出典一覧の last_checked の形が不正です）"}},
+  {"id": "ac28-suc-007", "title": "存在しない日", "input": {"values": ["2026-02-30"]}, "expect": {"state": "invalid", "text": "点検の状態が不明"}},
+  {"id": "ac28-suc-008", "title": "数値", "input": {"values": [20261101]}, "expect": {"state": "invalid", "text": "点検の状態が不明"}},
+  {"id": "ac28-suc-009", "title": "時刻つきの値（日付の形でない）", "input": {"values": ["2026-11-01T00:00:00Z"]}, "expect": {"state": "invalid", "text": "点検の状態が不明"}},
+  {"id": "ac28-suc-010", "title": "不正と未来が両方あれば不正を出す", "input": {"values": ["2027-01-01", "x"]}, "expect": {"state": "invalid", "text": "形が不正です"}}
+]}
