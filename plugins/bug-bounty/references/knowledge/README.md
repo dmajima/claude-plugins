@@ -151,7 +151,7 @@ KEV・EPSS・NVD は構造化された出典ですが、利用条件が未確認
 | `areas` | 判定するスキル（`static`・`config`・`deps`・`retest`） |
 | `coverage_scope` | 網羅の出し方（`audit`・`retest`・`fixed_note`） |
 | `p1`・`p_level` | 設定監査 P1 の区分（①〜⑥）と、設定監査の段（`P1`・`P2`・`P3`。当たらない観点は null） |
-| `languages`・`health_check` | 当てる言語（`all` か、`python`・`javascript`・`typescript`・`vue`・`csharp` の配列）と、ウェブ健康診断の記号の配列（無ければ空） |
+| `languages`・`health_check` | 観点の対象の言語（0.1.0 は全件 `all` で、観点を言語で絞らない。seed を当てる言語は viewpoints-seeds.json の `lang` と `seeds.languages` の `globs` が持つ）と、ウェブ健康診断の記号の配列（無ければ空） |
 | `ipa_summary`・`measures` | IPA の記述の要約と、実施項目（ID・根本的解決か保険的対策か・要旨）。AI 要約 |
 | `detection` | 検出の観点（コードと設定の兆候） |
 | `root_causes` | 根本原因 |
