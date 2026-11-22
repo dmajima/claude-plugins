@@ -1,0 +1,450 @@
+"""packet の作成と発行（inventory/work.py。B16 `work next`・B17 `work retry`）の L1（AC-54・INV-30・SC-11・SC-24）。
+
+表は tables/ac54_work_budget.json。在庫は B15（inventory.main）で一時の対象から作り、計画（plan.json）は登録簿に登録して置く
+（INV-49 の照合を通す）。照会の結果と検証キューは他の担当（B19・B20）の形の写しを試験の中で書く。
+"""
+import sys
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import contextlib
+import io
+import json
+import os
+import unittest
+
+sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
+
+import inventory_support as support  # noqa: E402
+from core import BBError, paths, registry, safe_io, window  # noqa: E402
+from entry import dispatch  # noqa: E402
+from inventory import inventory, work  # noqa: E402
+
+try:  # dispatch が中で遅れて読む封筒の秘匿の検査（T1-08）を、標準出力を差し替える前に読んでおく
+    from report import mask  # noqa: E402,F401
+except ImportError:
+    pass
+
+RUN = support.RUN_ID
+
+
+def next_cmd(home, limits=None):
+    return support.capture(work.main, ["work", "next", "--run", RUN], home.deps, limits=limits)
+
+
+def retry_cmd(home, packet_id, limits=None):
+    return support.capture(work.main, ["work", "retry", "--run", RUN, "--packet", packet_id], home.deps, limits=limits)
+
+
+def prepare(home, files, areas=("static", "config", "deps"), query=False, plan_inventory=True):
+    """対象を作り、B15 で在庫を作り、計画を登録する。在庫の SHA-256 を返す。"""
+    home.write_files(files)
+    home.write_state(areas=areas)
+    code, env = support.capture(inventory.main, ["inventory", "scan", "--run", RUN], home.deps)
+    if code != 0:
+        raise AssertionError("在庫を作れません: %r" % env)
+    digest = env["data"]["inventory_sha256"]
+    home.register_plan(areas=areas, query=query, inventory_sha256=digest if plan_inventory else None)
+    return digest
+
+
+SAMPLE = {
+    "app/db.py": "import os\ndef find(pk):\n    cur.execute(f\"SELECT {pk}\")\n    os.system(pk)\n",
+    "app/util.py": "x = 1\n",
+    "Dockerfile": "FROM python:3.12\nUSER root\n",
+    "Views/Index.cshtml": "@Html.Raw(Model.X)\n",
+    "data/dump.sql": "x\n",
+    "requirements.txt": "requests==2.0.0\n",
+}
+
+
+class BudgetTable(unittest.TestCase):
+    """AC-54・INV-30: エージェントの起動・再試行・1 packet の再発行の上限 N-1 / N / N+1。"""
+
+    def test_ac54_rows(self):
+        table = support.load_table("ac54_work_budget.json")
+        self.assertEqual(table["ac"], "AC-54")
+        for row in table["rows"]:
+            with self.subTest(id=row["id"]):
+                home = support.TempHome()
+                try:
+                    files = dict(("src/f%02d.py" % i, "x = %d\n" % i) for i in range(row["files"]))
+                    prepare(home, files, areas=("static",))
+                    limits = dict(row["limits"], packet_files=1)
+                    self.assertEqual(len(row["calls"]), len(row["expect"]))
+                    for call, expect in zip(row["calls"], row["expect"]):
+                        if call[0] == "next":
+                            code, env = next_cmd(home, limits)
+                        else:
+                            code, env = retry_cmd(home, call[1], limits)
+                        self._check(call, expect, code, env)
+                    state = home.read_tmp(work.WORK_FILE)
+                    self.assertEqual(sum(1 for p in state["packets"] if p["status"] == "incomplete"), row["incomplete"])
+                    budgets = window.load_state(home.deps, RUN)["budgets"]["agents"]
+                    self.assertEqual(budgets["launches"], state["used"]["launches"])
+                    self.assertLessEqual(state["used"]["launches"], limits["agents"])
+                finally:
+                    home.close()
+
+    def _check(self, call, expect, code, env):
+        self.assertEqual(code, expect["exit"], call)
+        self.assertEqual(env["exit"], expect["exit"])
+        data = env["data"]
+        if expect["exit"] == 10:
+            self.assertEqual(env["stop"]["code"], "LIMIT_EXCEEDED")
+            self.assertEqual(data["limit"]["which"], expect["which"])
+            self.assertIsNone(data["packet"])
+            self.assertTrue(env["next"][0]["command"].endswith('" session end --run ' + RUN))
+            return
+        if expect.get("done"):
+            self.assertTrue(data["done"])
+            self.assertIsNone(data["packet"])
+            return
+        self.assertEqual(data["packet"]["id"], expect["packet"])
+        self.assertEqual(data["packet"]["attempt"], expect["attempt"])
+
+
+class Flow(unittest.TestCase):
+    """B16 の順（静的 → 設定 → 依存 → 検証 → done）・packet の中身・next の命令。"""
+
+    def setUp(self):
+        self.home = support.TempHome()
+
+    def tearDown(self):
+        self.home.close()
+
+    def test_first_packet_content_and_next(self):
+        prepare(self.home, SAMPLE)
+        code, env = next_cmd(self.home)
+        self.assertEqual(code, 0)
+        packet = env["data"]["packet"]
+        self.assertEqual((packet["id"], packet["agent"], packet["subagent_type"], packet["area"], packet["attempt"]),
+                         ("p0001", "static-reviewer", "bug-bounty:static-reviewer", "static", 1))
+        self.assertFalse(packet["run_in_background"])
+        self.assertIn(packet["path"], packet["prompt"])
+        self.assertEqual(env["next"][0], {"tool": "Agent", "ref": "data.packet"})
+        inbox = safe_io.to_slash(paths.inbox_dir(self.home.deps, RUN))
+        self.assertEqual(env["next"][1], {"tool": "Write", "path": inbox + "/out-p0001.txt"})
+        self.assertTrue(env["next"][2]["command"].endswith('" ledger ingest --run %s --inbox out-p0001.txt' % RUN))
+        body = self.home.read_packet("p0001")
+        self.assertEqual(body["schema"], work.PACKET_SCHEMA)
+        self.assertEqual(body["packet_id"], "p0001")
+        self.assertEqual(body["output_schema"], "bb.agent-output/1")
+        self.assertEqual(body["target"]["root"], safe_io.to_slash(self.home.target_real))
+        self.assertEqual([item["path"] for item in body["files"]], ["app/db.py", "app/util.py"])
+        cand_rules = sorted(item["rule_id"] for item in body["candidates"])
+        self.assertEqual(cand_rules, ["SEED-PY-CMD-02", "SEED-PY-SQLI-01"])
+        allowed = body
+        self.assertEqual(allowed["candidate_ids"], [item["candidate_id"] for item in body["candidates"]])
+        for item in body["candidates"]:
+            self.assertTrue(set(item["viewpoint_ids"]) <= set(allowed["viewpoint_ids"]))
+            self.assertIn(item["rule_id"], allowed["rule_ids"])
+            self.assertEqual(item["symbol"], "find")
+        self.assertEqual(sorted(item["id"] for item in body["viewpoints"]), sorted(allowed["viewpoint_ids"]))
+        self.assertEqual(sorted(rule["id"] for rule in body["rules"]), sorted(allowed["rule_ids"]))
+        self.assertIn("VP-ASW-01", allowed["viewpoint_ids"])
+        self.assertNotIn("VP-WHC-A", allowed["viewpoint_ids"])  # retest でだけ使う観点は audit の packet に入れない
+        self.assertEqual(body["context_files"], {"items": ["Views/Index.cshtml"], "total": 1})
+        self.assertEqual(body["do_not_read"], {"items": ["data/dump.sql"], "total": 1})
+        self.assertTrue(body["instructions"])
+        self.assertNotIn("pattern", json.dumps(body["rules"]))
+
+    def test_order_until_done(self):
+        prepare(self.home, SAMPLE)
+        areas = []
+        for _ in range(10):
+            code, env = next_cmd(self.home)
+            self.assertEqual(code, 0)
+            if env["data"]["done"]:
+                break
+            areas.append(env["data"]["packet"]["area"])
+        self.assertEqual(areas, ["static", "config"])
+        self.assertTrue(env["next"][0]["command"].endswith('" report render --run ' + RUN))
+        phases = env["data"]["phases"]
+        self.assertEqual(phases["deps"]["reason"], "no_dependency_data")
+        self.assertEqual(phases["verify"]["reason"], "no_queue")
+        config = self.home.read_packet("p0002")
+        self.assertEqual(config["agent"], "config-auditor")
+        self.assertEqual([item["path"] for item in config["files"]], ["Dockerfile"])
+        self.assertEqual(sorted(item["rule_id"] for item in config["candidates"]),
+                         ["SEED-CFG-DOCKER-FROM", "SEED-CFG-DOCKER-USER"])
+        # done の後も同じ答え（新しい packet を作らない）
+        code, again = next_cmd(self.home)
+        self.assertTrue(again["data"]["done"])
+
+    def test_need_intel_then_deps_packet(self):
+        prepare(self.home, SAMPLE, query=True)
+        next_cmd(self.home)
+        next_cmd(self.home)
+        code, env = next_cmd(self.home)
+        self.assertEqual(code, 0)
+        self.assertEqual(env["data"]["need"], "intel_query")
+        self.assertIsNone(env["data"]["packet"])
+        self.assertTrue(env["next"][0]["command"].endswith('" intel query --run ' + RUN))
+        self.assertTrue(env["next"][1]["command"].endswith('" work next --run ' + RUN))
+        self.home.write_tmp(work.INTEL_DEPS_FILE, {
+            "schema": work.INTEL_DEPS_SCHEMA, "run_id": RUN,
+            "public": [{"ecosystem": "PyPI", "name": "requests", "version": "2.0.0",
+                        "locations": [{"path": "requirements.txt", "line": 1}]}],
+            "compromised": [{"entry_id": "CMP-01", "ecosystem": "npm", "name": "evil-pkg", "version": "1.0.0",
+                             "path": "web/package-lock.json", "line": 3}]})
+        self.home.write_tmp(work.INTEL_RESULTS_FILE, {
+            "schema": work.INTEL_RESULTS_SCHEMA, "run_id": RUN,
+            "packages": [
+                {"ecosystem": "PyPI", "name": "requests", "version": "2.0.0", "status": "ok",
+                 "advisories": [{"advisory_id": "GHSA-aaaa-bbbb-cccc", "aliases": ["CVE-2023-0001"], "detail_status": "ok",
+                                 "cvss": [{"version": "3.1", "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+                                           "score": None, "source": "GHSA-aaaa-bbbb-cccc"}],
+                                 "severity_label": None, "cwe_ids": ["CWE-20"], "fixed_versions": ["2.31.0"],
+                                 "kev_status": "not_listed", "epss_status": "ok", "compromised": []}]},
+                {"ecosystem": "npm", "name": "clean", "version": "1.0.0", "status": "ok", "advisories": []}]})
+        code, env = next_cmd(self.home)
+        packet = env["data"]["packet"]
+        self.assertEqual((packet["area"], packet["agent"]), ("deps", "dependency-analyst"))
+        body = self.home.read_packet(packet["id"])
+        self.assertEqual(sorted(body["advisory_ids"]), ["CMP-01", "CVE-2023-0001", "GHSA-aaaa-bbbb-cccc"])
+        # 並びはエコシステム・名前・版の順（PyPI が npm より前）
+        self.assertEqual([(p["name"], p["compromised"]) for p in body["packages"]], [("requests", []),
+                                                                                     ("evil-pkg", ["CMP-01"])])
+        self.assertEqual(sorted(item["path"] for item in body["files"]), ["requirements.txt", "web/package-lock.json"])
+        self.assertTrue(all(vid for vid in body["viewpoint_ids"]))
+        code, env = next_cmd(self.home)
+        self.assertTrue(env["data"]["done"])
+
+    def test_verify_queue_packets(self):
+        prepare(self.home, SAMPLE, areas=("static",))
+        next_cmd(self.home)
+        queue = {"schema": work.VERIFY_QUEUE_SCHEMA, "run_id": RUN, "updated_at": "2026-11-23T04:00:00.000Z",
+                 "items": [{"target_ref": "BB-0123abcd-0001", "source_packet": "p0001", "area": "static",
+                            "path": "app/db.py", "line_start": 3, "line_end": 3, "viewpoint_id": "VP-ASW-01",
+                            "rule_id": "SEED-PY-SQLI-01", "advisory_ids": []},
+                           {"target_ref": "BB-0123abcd-0001", "source_packet": "p0001", "area": "static",
+                            "path": "app/db.py", "line_start": 3, "line_end": 3, "viewpoint_id": "VP-ASW-01",
+                            "rule_id": "SEED-PY-SQLI-01", "advisory_ids": []},
+                           {"target_ref": "c0002", "source_packet": "p0001", "area": "static", "path": "app/db.py",
+                            "line_start": 4, "line_end": 4, "viewpoint_id": "VP-ASW-02", "rule_id": None,
+                            "advisory_ids": []}]}
+        self.home.write_tmp(work.VERIFY_QUEUE_FILE, queue)
+        code, env = next_cmd(self.home)
+        packet = env["data"]["packet"]
+        self.assertEqual((packet["area"], packet["agent"]), ("verify", "finding-verifier"))
+        body = self.home.read_packet(packet["id"])
+        self.assertEqual(body["output_schema"], "bb.verifier-output/1")
+        self.assertEqual(body["target_refs"], ["BB-0123abcd-0001", "c0002"])
+        self.assertEqual([item["target_ref"] for item in body["targets"]], ["BB-0123abcd-0001", "c0002"])
+        self.assertEqual(sorted(body["viewpoint_ids"]), ["VP-ASW-01", "VP-ASW-02"])
+        code, env = next_cmd(self.home)
+        self.assertTrue(env["data"]["done"])
+        queue["items"].append({"target_ref": "BB-0123abcd-0002", "source_packet": "p0001", "area": "static",
+                               "path": "app/util.py", "line_start": 1, "line_end": 1, "viewpoint_id": "VP-ASW-01",
+                               "rule_id": None, "advisory_ids": []})
+        self.home.write_tmp(work.VERIFY_QUEUE_FILE, queue)
+        code, env = next_cmd(self.home)
+        body = self.home.read_packet(env["data"]["packet"]["id"])
+        self.assertEqual(body["target_refs"], ["BB-0123abcd-0002"])
+
+    def test_out_of_area_candidates(self):
+        prepare(self.home, SAMPLE, areas=("static",))
+        code, env = next_cmd(self.home)
+        self.assertEqual(env["data"]["packet"]["area"], "static")
+        code, env = next_cmd(self.home)
+        self.assertTrue(env["data"]["done"])
+        self.assertEqual(env["data"]["summary"]["out_of_area"], 2)  # Dockerfile の 2 件（config の段は areas に無い）
+        self.assertTrue(any("範囲外" in line for line in env["display"]))
+
+    def test_retry_reissues_same_packet(self):
+        prepare(self.home, SAMPLE)
+        next_cmd(self.home)
+        first = self.home.read_packet("p0001")
+        code, env = retry_cmd(self.home, "p0001")
+        self.assertEqual(code, 0)
+        self.assertEqual((env["data"]["packet"]["id"], env["data"]["packet"]["attempt"]), ("p0001", 2))
+        self.assertEqual(env["next"][1]["path"].rsplit("/", 1)[1], "out-p0001-retry.txt")
+        again = self.home.read_packet("p0001")
+        self.assertEqual(again["attempt"], 2)
+        for key in ("viewpoint_ids", "rule_ids", "advisory_ids", "candidate_ids", "target_refs", "files", "candidates",
+                    "viewpoints", "rules"):
+            self.assertEqual(again[key], first[key])
+
+
+class Checks(unittest.TestCase):
+    """計画の照合（INV-49）・在庫の変化・在庫の未完了・使い方の誤り。"""
+
+    def setUp(self):
+        self.home = support.TempHome()
+
+    def tearDown(self):
+        self.home.close()
+
+    def test_plan_must_be_registered(self):
+        self.home.write_files(SAMPLE)
+        self.home.write_state()
+        support.capture(inventory.main, ["inventory", "scan", "--run", RUN], self.home.deps)
+        with self.assertRaises(BBError) as caught:
+            work.main(["work", "next", "--run", RUN], self.home.deps)
+        self.assertEqual(caught.exception.exit_code, 12)
+
+    def test_tampered_plan_is_not_used(self):
+        prepare(self.home, SAMPLE)
+        path = os.path.join(self.home.target_dir, "runs", RUN, "plan.json")
+        plan = safe_io.read_json(path, base=self.home.data_root)
+        plan["areas"] = ["static", "config", "deps", "extra"]
+        safe_io.write_json(path, plan, self.home.roots)
+        with self.assertRaises(BBError) as caught:
+            work.main(["work", "next", "--run", RUN], self.home.deps)
+        self.assertEqual(caught.exception.exit_code, 12)
+        self.assertEqual(registry.verify_file(self.home.deps, self.home.target_key, "runs/%s/plan.json" % RUN,
+                                              safe_io.read_bytes(path)), registry.FILE_MISMATCH)
+
+    def test_inventory_changed_after_plan(self):
+        prepare(self.home, SAMPLE)
+        doc = self.home.read_tmp(inventory.INVENTORY_FILE)
+        doc["counts"]["files"] += 1
+        self.home.write_tmp(inventory.INVENTORY_FILE, doc)
+        with self.assertRaises(BBError) as caught:
+            work.main(["work", "next", "--run", RUN], self.home.deps)
+        self.assertEqual(caught.exception.exit_code, 12)
+
+    def test_incomplete_inventory_stops(self):
+        self.home.write_files(SAMPLE)
+        self.home.write_state()
+        code, env = support.capture(inventory.main, ["inventory", "scan", "--run", RUN], self.home.deps,
+                                    limits={"files": 1})
+        self.assertEqual(code, 10)
+        self.home.register_plan(inventory_sha256=env["data"]["inventory_sha256"])
+        code, env = next_cmd(self.home)
+        self.assertEqual(code, 10)
+        self.assertEqual(env["data"]["limit"]["which"], "inventory")
+        self.assertEqual(env["stop"]["code"], "LIMIT_EXCEEDED")
+
+    def test_retry_errors_and_usage(self):
+        prepare(self.home, SAMPLE)
+        with self.assertRaises(BBError) as caught:
+            work.main(["work", "retry", "--run", RUN, "--packet", "p0001"], self.home.deps)
+        self.assertEqual(caught.exception.exit_code, 2)
+        next_cmd(self.home)
+        with self.assertRaises(BBError) as caught:
+            work.main(["work", "retry", "--run", RUN, "--packet", "p0009"], self.home.deps)
+        self.assertEqual(caught.exception.exit_code, 2)
+        for argv in (["work", "next"], ["work", "next", "--run", "r1"], ["work", "retry", "--run", RUN],
+                     ["work", "retry", "--run", RUN, "--packet", "x1"], ["work", "next", "--run", RUN, "--packet", "p0001"],
+                     ["work", "retry", "--run", RUN, "--pkt", "p0001"]):
+            with self.subTest(argv=argv):
+                with self.assertRaises(BBError) as caught:
+                    work.main(argv, self.home.deps)
+                self.assertEqual(caught.exception.exit_code, 2)
+
+
+class LedgerReadsPacket(unittest.TestCase):
+    """packet の形が ledger（B20。T1-03）の読み手と合う: 候補の candidate_id・観点・規則・助言・検証の対象の一覧。"""
+
+    def setUp(self):
+        try:
+            from ledger import ledger as ledger_mod
+        except ImportError:
+            self.skipTest("ledger がまだありません")
+        self.ledger = ledger_mod
+        self.home = support.TempHome()
+
+    def tearDown(self):
+        self.home.close()
+
+    def test_static_and_verify_packets(self):
+        prepare(self.home, SAMPLE, areas=("static",))
+        next_cmd(self.home)
+        body = self.home.read_packet("p0001")
+        packet = self.ledger.load_packet(self.home.deps, RUN, "p0001")
+        self.assertEqual(packet.agent, "static-reviewer")
+        self.assertEqual(packet.attempt, 1)
+        self.assertEqual(sorted(packet.candidates), sorted(body["candidate_ids"]))
+        self.assertEqual(packet.viewpoint_ids, set(body["viewpoint_ids"]))
+        self.assertEqual(packet.rule_ids, set(body["rule_ids"]))
+        self.home.write_tmp(work.VERIFY_QUEUE_FILE, {
+            "schema": work.VERIFY_QUEUE_SCHEMA, "run_id": RUN, "updated_at": "2026-11-23T04:00:00.000Z",
+            "items": [{"target_ref": "BB-0123abcd-0001", "source_packet": "p0001", "area": "static", "path": "app/db.py",
+                       "line_start": 3, "line_end": 3, "viewpoint_id": "VP-ASW-01", "rule_id": "SEED-PY-SQLI-01",
+                       "advisory_ids": ["GHSA-aaaa-bbbb-cccc"]}]})
+        code, env = next_cmd(self.home)
+        verifier = self.ledger.load_packet(self.home.deps, RUN, env["data"]["packet"]["id"])
+        self.assertEqual(sorted(verifier.targets), ["BB-0123abcd-0001"])
+        self.assertEqual(verifier.advisory_ids, {"GHSA-aaaa-bbbb-cccc"})
+
+
+class ThroughDispatch(unittest.TestCase):
+    """bb.sh の後の python の段（entry/dispatch.py）からの B15・B16・B17（担当のモジュールの表と main の形が合う）。"""
+
+    def setUp(self):
+        self.home = support.TempHome()
+
+    def tearDown(self):
+        self.home.close()
+
+    def _dispatch(self, argv):
+        stdout = io.StringIO()
+        errors = io.StringIO()
+        with contextlib.redirect_stdout(stdout):
+            code = dispatch.main(argv, deps=self.home.deps, out=errors)
+        lines = (stdout.getvalue() + errors.getvalue()).splitlines()
+        self.assertEqual(len(lines), 1, lines)
+        return code, json.loads(lines[0])
+
+    def test_b15_b16_b17(self):
+        self.home.write_files(SAMPLE)
+        self.home.write_state()
+        code, env = self._dispatch(["inventory", "scan", "--run", RUN])
+        self.assertEqual((code, env["cmd"]), (0, "inventory scan"))
+        self.home.register_plan(inventory_sha256=env["data"]["inventory_sha256"])
+        code, env = self._dispatch(["work", "next", "--run", RUN])
+        self.assertEqual((code, env["cmd"], env["data"]["packet"]["id"]), (0, "work next", "p0001"))
+        code, env = self._dispatch(["work", "retry", "--run", RUN, "--packet", "p0001"])
+        self.assertEqual((code, env["cmd"], env["data"]["packet"]["attempt"]), (0, "work retry", 2))
+        code, env = self._dispatch(["work", "retry", "--run", RUN, "--packet", "p0009"])
+        self.assertEqual((code, env["exit"], env["ok"]), (2, 2, False))
+        steps = [step["cmd"] for step in window.load_state(self.home.deps, RUN)["steps"]]
+        self.assertEqual(steps, ["inventory scan", "work next", "work retry"])
+
+
+class Planning(unittest.TestCase):
+    """packet の区切り方と段の選び方（純粋関数）。"""
+
+    def test_chunks_respect_limits(self):
+        inventory_doc = {"files": [{"path": "a%02d.py" % i, "status": "scanned", "kind": "code", "seed": True,
+                                    "bytes": 100, "category": None} for i in range(5)]}
+        candidates = [{"id": "c%04d" % (i + 1), "path": "a00.py", "kind": "code", "areas": ["static"],
+                       "viewpoint_ids": ["VP-ASW-02"]} for i in range(3)]
+        rows = [({"packet_files": 2}, [["a00.py", "a01.py"], ["a02.py", "a03.py"], ["a04.py"]]),
+                ({"packet_bytes": 250}, [["a00.py", "a01.py"], ["a02.py", "a03.py"], ["a04.py"]]),
+                ({"packet_candidates": 2}, [["a00.py"], ["a01.py", "a02.py", "a03.py", "a04.py"]])]
+        for limits, expected in rows:
+            with self.subTest(limits=limits):
+                planned = work.plan_file_packets(inventory_doc, candidates, ["static"], limits)
+                self.assertEqual([item["files"] for item in planned["packets"]], expected)
+                self.assertEqual(sum(len(item["candidate_ids"]) for item in planned["packets"]), 3)
+
+    def test_candidate_area_preference(self):
+        rows = [
+            ({"kind": "code", "areas": ["static", "config"]}, ["static", "config"], "static"),
+            ({"kind": "code", "areas": ["static", "config"]}, ["config"], "config"),
+            ({"kind": "secret", "areas": ["static", "config"]}, ["static", "config"], "config"),
+            ({"kind": "secret", "areas": ["static", "config"]}, ["static"], "static"),
+            ({"kind": "config", "areas": ["config"]}, ["static"], None),
+            ({"kind": "code", "areas": ["static"]}, ["deps"], None),
+        ]
+        for candidate, areas, expected in rows:
+            with self.subTest(candidate=candidate, areas=areas):
+                self.assertEqual(work.candidate_area(candidate, areas), expected)
+
+    def test_estimate_uses_state_areas(self):
+        inventory_doc = {"files": [{"path": "a.py", "status": "scanned", "kind": "code", "seed": True, "bytes": 1,
+                                    "category": None},
+                                   {"path": "Dockerfile", "status": "scanned", "kind": "config", "seed": False,
+                                    "bytes": 1, "category": "container"}]}
+        self.assertEqual(work.estimate(inventory_doc, [], {"args": {"areas": ["static"]}}),
+                         {"areas": ["static"], "static_packets": 1, "config_packets": 0,
+                          "agents_max": work.AGENTS_MAX, "over_limit": False})
+        self.assertEqual(work.estimate(inventory_doc, [], {"args": None})["areas"], ["static", "config", "deps"])
+        self.assertTrue(work.estimate(inventory_doc, [], {}, {"agents": 1})["over_limit"])
+
+
+if __name__ == "__main__":
+    unittest.main()
