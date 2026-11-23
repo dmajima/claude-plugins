@@ -27,10 +27,10 @@
     {"id": "werkzeug_debugger", "pattern": "werkzeug debugger"},
     {"id": "node_stacktrace", "pattern": "\\n[ \\t]{0,8}at [^\\n]{1,200}\\.js:[0-9]{1,6}:[0-9]{1,6}"},
     {"id": "internal_path_unix", "pattern": "/var/www/"},
-    {"id": "internal_path_windows", "pattern": "c:\\\\inetpub\\\\"}
+    {"id": "internal_path_windows", "pattern": "c[:][\\\\]inetpub[\\\\]"}
   ],
   "path": [
-    {"id": "unix_passwd", "pattern": "(?m)^root:[^:\\r\\n]{0,64}:0:0:"},
+    {"id": "unix_passwd", "pattern": "(?m)^root:[^:\r\n]{0,64}:0:0:"},
     {"id": "windows_win_ini", "pattern": "(?m)^\\[(?:fonts|extensions|mci extensions|files)\\]"}
   ]
 }
