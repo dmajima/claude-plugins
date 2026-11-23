@@ -67,6 +67,8 @@ bb.sh の各サブコマンドが標準出力に出す封筒（1 行の JSON）�
 
 - next は配列の順に、1 つずつ実行する。途中の命令が 0 以外で終わったら、残りを実行しない
 - next の report render（B28）は実行しない。B28 は bug-bounty:audit-report だけが実行する。B16・B27 の next に B28 が出たら、報告書の段として audit-report を呼ぶ（B28 の 2 回の実行を防ぐ）
+- 下位のスキルの段の next に出た session end（B31）は、その段では実行しない。下位のスキルが停止の 1 行で戻り、本スキルが B30（要るとき）→ B31 を 1 回だけ実行する（例: retest の B12 が ① の「中止」で next に session end を出したとき）
+- どの段でも next を飛ばしたり入れ替えたりして先へ進めない（retest の B12 が「実施しない」で next に retest version を出したときは、そのとおり判定へ進む）
 - next の command を書き換えない（引数の順・空白・引用符を変えない。前後にコマンドを付けない）
 - next に無い命令は、段の順の表の REST を `bash "<ENTRY>" <REST>` の形にして実行する。表に無い REST を作らない
 

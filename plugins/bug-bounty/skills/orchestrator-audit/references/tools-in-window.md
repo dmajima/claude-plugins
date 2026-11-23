@@ -69,8 +69,9 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 | 場面 | next | 返事の書き先 |
 |---|---|---|
 | 引数で対象が決まらない（B04 の data.need_target が true） | Write → `args validate … --inbox target.txt` | `target.txt` |
-| 顧客の承諾の記録（B08 の雛形） | Write → `consent check … --inbox consent-1.txt` | `consent-1.txt`（再提示は 1 回だけ `consent-2.txt`） |
-| 動的環境の宛先（step=env の封筒） | Write → `ask record … --step env --inbox env-url.txt` | `env-url.txt` |
+| 承諾の記録（B08 の雛形。顧客、または retest の検証環境） | Write → `consent check … --inbox consent-1.txt` | `consent-1.txt`（再提示は 1 回だけ `consent-2.txt`） |
+| 動的環境の宛先（retest の step=env の封筒。audit-scope の env の段） | Write → `ask record … --step env --inbox env-url.txt` | `env-url.txt` |
+| 所有確認のトークンの配置（B10 の display の後。audit-scope の env の段） | なし（置いたかどうかの返事を待つだけ） | 書かない |
 
 1. display（求める内容と雛形）をそのまま出し、応答を終えて利用者の返事を待つ
 2. 返事の全文を next の Write の path に書き、next の Bash を実行する

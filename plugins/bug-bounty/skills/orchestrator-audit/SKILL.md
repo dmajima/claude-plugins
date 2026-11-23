@@ -91,7 +91,7 @@ display（初回は最初の画面の 2 行）をそのまま出し、next の c
 - 出力: 指摘台帳・報告書（どちらもスクリプトが書く）
 - 参照: [references/flow-audit.md](references/flow-audit.md)・[references/flow-retest.md](references/flow-retest.md)・[references/handoff.md](references/handoff.md)・[references/agents.md](references/agents.md)
 
-audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-deps の B18）→ 計画と承認（audit-scope approve）→ 診断と検証（最初の B16 と packet のループ）→ 報告書（audit-report）→ 事後の確認（B30）」、retest は「対象の選択から判定まで（audit-retest）→ 報告書 → 事後の確認」の順に進む。段の始めに担当の下位のスキルを Skill で呼び、戻りの合図（「完了」「停止」の 1 行、段の終わりの封筒）で次の段へ進むか、session end で終える。
+audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-deps の B18）→ 計画と承認（audit-scope approve）→ 診断と検証（最初の B16 と packet のループ）→ 報告書（audit-report）→ 事後の確認（B30）」、retest は「範囲の状態・対象の選択から判定まで（audit-retest。動的環境の登録は audit-retest が audit-scope の env に任せる）→ 報告書 → 事後の確認」の順に進む。段の始めに担当の下位のスキルを Skill で呼び、戻りの合図（「完了」「停止」の 1 行、段の終わりの封筒）で次の段へ進むか、session end で終える。
 
 ### 4. 封筒と道具の扱い
 

@@ -49,13 +49,13 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 | cwd が対象の配下（対話・自身または自社） | 7 の計画本文に検査の結果と基準が出る。承認すると基準を記録する（スクリプトが行う） |
 | cwd が対象の配下（顧客・非対話の一部） | 4 の B05 が終了コード 10（CWD_IN_TARGET・TARGET_CONFIG_CHANGED・TARGET_ENV_OVERRIDE）。display の起動手順（対象の実際の絶対パス入り）をそのまま出して 11 |
 | report-only | 1〜4 → 9 → 11（台帳を変えない。10 を行わない） |
-| scope-only | 1〜5 → 7 → 11（6 と 8〜10 を行わない） |
+| scope-only | 1〜5 → 7 → 11（6 と 8〜10 を行わない）。動的環境は登録しない（必要になる最初の retest で登録する） |
 | 7 で「照会せず実行」 | 8 の B16 は、照会して実行のときと同じく need（intel_query）と next の intel query（B19）・B16 を返す。B19 を飛ばさずに next のとおり実行する（承認の記録が無いので送信 0〔NOT_APPROVED〕で終わり、次の B16 が先へ進む）。B19 を飛ばすと同じ要求が繰り返し返る |
 | 7 で「中止」 | audit-scope の戻りが「停止（NOT_APPROVED）」。送信 0 で 11 |
 | フック未確認（2 の B03 の data.hook が not_confirmed） | 続ける。動的確認は行わない（HOOK_NOT_CONFIRMED）。窓が無いので next が空の封筒が増える。表の「次」の欄で進める |
 | 引数で対象が決まらない（3 の B04 の data.need_target が true） | display を示して対象の絶対パスの入力を求め、返事を W `target.txt` → next の B04 |
 | 引数の誤り（B04 が終了コード 10・ARG_INVALID） | display（有効な引数の一覧を含む 3 要素）を出して 11 |
-| audit-scope の戻りが「停止（後の段の手順）」 | 動的環境の登録は本版の audit の手順に無い。display を出して 11 |
+| audit-scope の戻りが「停止（段の外の手順）」 | audit の段の手順に無い命令（retest の動的環境の登録の step=env など）が next に出た。display を出して 11 |
 
 ## 4. AskUserQuestion の回数（audit）
 

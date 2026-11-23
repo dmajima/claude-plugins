@@ -24,7 +24,8 @@
 | 分岐 | 扱い |
 |---|---|
 | 終了コード 1・2・12・13 | references/envelope.md の 2 章の表。判定はスクリプトの L1 の試験（`references/scripts/tests/test_entry_dispatch.py`・`test_tree_guard.py`・`test_preflight_run.py`）で確かめる |
-| report-only・scope-only・再実行（rerun）・動的環境の登録 | 段の担当の下位のスキル（audit-report・audit-scope）の evals と、references/flow-audit.md の 3 章 |
+| report-only・scope-only・再実行（rerun） | 段の担当の下位のスキル（audit-report・audit-scope）の evals と、references/flow-audit.md の 3 章 |
+| retest の分岐（動的環境の登録・承認しない・非対話・停止ファイル・遮断器・範囲が未登録など） | audit-retest の evals（case-01〜case-12）と audit-scope の evals（case-15・case-16）、references/flow-retest.md の 2 章 |
 | args の先頭の語が audit・retest でない | SKILL.md の前提（B01 を実行せずに案内して終える） |
 
 ## 実行確認方法
