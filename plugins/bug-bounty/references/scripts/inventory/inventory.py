@@ -594,9 +594,11 @@ class InventoryScan(object):
                 abs_path = os.path.join(abs_dir, name)
                 self._tick(rel)
                 if not _utf8_name(name):
-                    # UTF-8 で表せない名前（POSIX の壊れた名前）は記録に書けないので、読まずに注意に出す
+                    # UTF-8 で表せない名前（POSIX の壊れた名前）は記録に書けないので、読まずに注意に出す。
+                    # 表せない部分（surrogateescape のサロゲート）は U+FFFD にする（「?」にすると本物の ? と見分けられない）
                     self._count(rel)
-                    self._note("/".join(rel_dir + (name.encode("utf-8", "replace").decode("utf-8"),)),
+                    shown = "".join("�" if 0xD800 <= ord(ch) <= 0xDFFF else ch for ch in name)
+                    self._note("/".join(rel_dir + (shown,)),
                                "unreadable", "name_encoding")
                     continue
                 try:

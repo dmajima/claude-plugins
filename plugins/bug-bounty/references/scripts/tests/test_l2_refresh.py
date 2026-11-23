@@ -67,10 +67,24 @@ _PATH_EVENTS = ("os.remove", "os.rmdir", "os.mkdir", "os.truncate", "os.chmod", 
 _PAIR_EVENTS = ("os.rename", "os.link", "os.symlink", "shutil.move", "shutil.copyfile")
 
 
+# 最後の引数が dir_fd の事象（POSIX の shutil.rmtree は記述子のフォルダからの相対の名前で消す）。os.truncate は最後が長さなので入れない
+_DIR_FD_LAST = ("os.remove", "os.rmdir", "os.mkdir", "os.chmod", "os.utime", "shutil.rmtree")
+
+
 def _as_path(value):
     if isinstance(value, (str, bytes)):
         return os.fsdecode(value)
     return None
+
+
+def _with_dir_fd(path, dir_fd):
+    """dir_fd からの相対の名前を、記述子のフォルダ（Linux の /proc/self/fd）で絶対パスにする。解けなければそのまま返す"""
+    if path is None or os.path.isabs(path) or not isinstance(dir_fd, int) or isinstance(dir_fd, bool) or dir_fd < 0:
+        return path
+    try:
+        return os.path.join(os.readlink("/proc/self/fd/%d" % dir_fd), path)
+    except OSError:
+        return path
 
 
 def _audit(event, args):
@@ -83,11 +97,13 @@ def _audit(event, args):
             if writing and _as_path(path):
                 _WATCH["events"].append((event, _as_path(path)))
         elif event in _PATH_EVENTS and args and _as_path(args[0]):
-            _WATCH["events"].append((event, _as_path(args[0])))
+            dir_fd = args[-1] if event in _DIR_FD_LAST and len(args) > 1 else None
+            _WATCH["events"].append((event, _with_dir_fd(_as_path(args[0]), dir_fd)))
         elif event in _PAIR_EVENTS:
-            for value in args[:2]:
+            fds = list(args[2:4]) + [None, None] if event in ("os.rename", "os.link") else [None, None]
+            for value, dir_fd in zip(args[:2], fds):
                 if _as_path(value):
-                    _WATCH["events"].append((event, _as_path(value)))
+                    _WATCH["events"].append((event, _with_dir_fd(_as_path(value), dir_fd)))
     except Exception:  # 監査フックから例外を出さない
         pass
 

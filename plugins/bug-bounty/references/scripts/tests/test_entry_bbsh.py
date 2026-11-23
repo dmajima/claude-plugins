@@ -241,7 +241,9 @@ class Flow(BbShBase):
         self.assertEqual(entry, safe_io.to_slash(BB))
         self.assertEqual(len(start["display"]), 2)
         venv_record = safe_io.read_json(os.path.join(self.work(run), "venv.json"))
-        self.assertTrue(safe_io.is_within(safe_io.realpath(venv_record["python"]), safe_io.realpath(os.path.join(self.work(run), ".venv"))))
+        # 記録した python が作業フォルダの venv のもの。POSIX の venv の python はシステムの python へのシンボリックリンクなので、
+        # 実体パスにせず、置き場所（bin・Scripts のフォルダ）で確かめる
+        self.assertTrue(safe_io.is_within(safe_io.realpath(os.path.dirname(venv_record["python"])), safe_io.realpath(os.path.join(self.work(run), ".venv"))))
         fire = start["next"][0]["command"]
         self.assertTrue(fire.startswith('bash "%s" canary fire ' % entry))
         code, fired = self.bb(*fire.split('" ', 1)[1].split(" "))

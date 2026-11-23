@@ -129,7 +129,7 @@ class StorageChecks(object):
         if customer:
             self.assertRegex(rel, r"^/customers/[a-z0-9-]+-[0-9a-f]{8}/targets/[a-z0-9-]+-[0-9a-f]{8}$", label)
         # この実行の報告書（reports/<run_id>/ の 2 ファイル）
-        own = slash_key(target_dir) + "/reports/" + flow.run_id.lower() + "/"
+        own = slash_key(target_dir) + "/reports/" + slash_key(flow.run_id) + "/"  # normcase は Windows だけ小文字にするので、run_id も同じ形にそろえる
         reports = [path for path in flow.report_files() if slash_key(path).startswith(own)]
         self.assertEqual(sorted(os.path.basename(path) for path in reports), ["detail.md", "summary.md"], label)
         self.assertFalse(safe_io.is_within(safe_io.realpath(data_root), safe_io.realpath(target)), "%s: 基点が対象の配下（INV-46）" % label)

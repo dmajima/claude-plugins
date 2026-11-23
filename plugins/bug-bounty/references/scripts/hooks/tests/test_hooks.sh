@@ -621,9 +621,14 @@ th_bash_input "bash \"$TH_ENTRY\" ask record --run $TH_RUN --step approve --inbo
 th_pycheck hk-w-b12 0 - allow.form.B12
 th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" '' PowerShell
 th_pycheck hk-w-powershell 0 - allow.form.B05
-th_backslashes "$TH_ROOT_ENV"
 th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN"
-th_pycheck hk-w-root-backslash 0 - allow.form.B05 "CLAUDE_PLUGIN_ROOT=$TH_TEXT"
+# バックスラッシュの CLAUDE_PLUGIN_ROOT は Windows の綴り。Linux・macOS では Claude Code がこの形を渡さず、パスとしても存在しないので行を登録しない
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    th_backslashes "$TH_ROOT_ENV"
+    th_pycheck hk-w-root-backslash 0 - allow.form.B05 "CLAUDE_PLUGIN_ROOT=$TH_TEXT"
+    ;;
+esac
 th_pycheck hk-w-root-trailing-slash 0 - allow.form.B05 "CLAUDE_PLUGIN_ROOT=$TH_ROOT_ENV/"
 # CLAUDE_PLUGIN_ROOT が無いと hooks.json は guard.sh を見つけられずに死ぬ（0・2 以外 = 止めないエラー。送信は witness が無いので止まる）
 th_check hk-w-hook-death-noroot 127 'No such file' - -CLAUDE_PLUGIN_ROOT
