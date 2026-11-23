@@ -271,6 +271,20 @@ def gate_codes(asset_class, doc, today, phase="static"):
     return reasons.book().sort(codes)
 
 
+# 顧客の資産の動的確認の未対応（AC-48・LD-76 の (1)）。顧客の資産の retest で動的のフェーズに当たる場面（B05 の封筒・B11 と B12 の
+# 動的環境の入力・B14 の計画）は、固定文 FT-M.customer と CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素を display に出す。何が起きたか・
+# 次の手段は理由コードの一覧の逐語、影響は一覧が null（場面から作る）なので retest の文（B14 の未実施の 3 要素と同じ）。
+# preflight が読める scope のモジュールはこれだけなので、ここに置く
+CUSTOMER_DYNAMIC_CODE = "CUSTOMER_DYNAMIC_UNSUPPORTED"
+RETEST_STATIC_ONLY_IMPACT = "動的確認を行わず、静的の再検査だけを行う"
+
+
+def customer_dynamic_lines(others=()):
+    """[FT-M.customer, 何が起きたか, 影響, 次の手段]。others は同時に当たった理由コード（3 要素の others に入れる）"""
+    stop = reasons.book().stop(CUSTOMER_DYNAMIC_CODE, impact=RETEST_STATIC_ONLY_IMPACT, others=others)
+    return [fixedtext.get("FT-M.customer")] + reasons.display_lines(stop)
+
+
 def env_consent_codes(doc, today):
     """自身・自社の検証環境（local 以外）の承諾の記録の不足（空なら足りる）"""
     if not isinstance(doc, dict) or validate_consent(doc) or doc["asset_class"] == "customer":

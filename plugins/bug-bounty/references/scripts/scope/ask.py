@@ -489,6 +489,14 @@ def _no_question(cmd, run_id, display, reason_codes=(), data=None, next_=()):
     return output.envelope(cmd, run_id, 0, reasons=list(reason_codes), display=list(display), next_=list(next_), data=payload)
 
 
+def _customer_dynamic_display(state):
+    """顧客の資産の動的環境の場面の display。retest は固定文 FT-M.customer と CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素
+    （LD-76 の (1)。宛先を求めず、登録もしない）。retest の外（登録の段を通らない）は固定文だけ"""
+    if state.get("mode") == "retest":
+        return consent_mod.customer_dynamic_lines()
+    return [fixedtext.get("FT-M.customer")]
+
+
 # ---- 状況の材料 ----
 
 
@@ -635,7 +643,7 @@ def make(deps, run_id, step):
     if step == "env":
         asset_class = _pending_asset(run_doc) or (scope_doc["asset_class"] if scope_doc else None)
         if asset_class == "customer":
-            return _no_question(cmd, run_id, [fixedtext.get("FT-M.customer")], ["CUSTOMER_DYNAMIC_UNSUPPORTED"], {"step": step})
+            return _no_question(cmd, run_id, _customer_dynamic_display(state), [consent_mod.CUSTOMER_DYNAMIC_CODE], {"step": step})
         if scope_doc is None:
             raise BBError("範囲が未登録です（ask make --step asset の後に呼んでください）", exit_code=1)
         draft = run_doc.get("env_draft") if isinstance(run_doc.get("env_draft"), dict) else None
@@ -1189,7 +1197,7 @@ def record_env_input(deps, run_id, state, run_doc, inbox_name):
     if scope_doc is None:
         raise BBError("範囲が未登録です（ask make --step asset の後に呼んでください）", exit_code=1)
     if scope_doc["asset_class"] == "customer":
-        return _no_question(cmd, run_id, [fixedtext.get("FT-M.customer")], ["CUSTOMER_DYNAMIC_UNSUPPORTED"])
+        return _no_question(cmd, run_id, _customer_dynamic_display(state), [consent_mod.CUSTOMER_DYNAMIC_CODE])
     text = common.decode_text(common.read_inbox_bytes(deps, run_id, inbox_name))
     values = parse_env_input(text or "")
     try:

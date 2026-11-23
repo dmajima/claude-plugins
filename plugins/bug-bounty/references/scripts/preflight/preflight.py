@@ -1223,6 +1223,9 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
         return _stop_envelope(cmd, run_id, state["mode"], target_real, decision, facts, compare_result, head, data, entry_text, remote)
     display = head + _notice_lines(decision, facts, attended, start_hint(state["mode"], target_real), remote)
     codes = decision["dynamic_reasons"] if state["mode"] == "retest" else []
+    if scope_consent.CUSTOMER_DYNAMIC_CODE in codes:
+        # 顧客の資産の retest: 動的確認をしない理由を固定文と 3 要素で示す（AC-48・LD-76 の (1)。止めずに静的の再検査へ進む）
+        display.extend(scope_consent.customer_dynamic_lines([code for code in codes if code != scope_consent.CUSTOMER_DYNAMIC_CODE]))
     next_ = [output.bash_next(entry_text, "tree snapshot --run " + run_id)] if entry_text else []
     return output.envelope(cmd, run_id, 0, reasons=codes, display=display, next_=next_, data=data)
 

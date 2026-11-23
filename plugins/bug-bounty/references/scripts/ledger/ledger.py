@@ -39,7 +39,7 @@ import re
 
 from core import BBError, jsonio, knowledge, output, paths, registry, safe_io, schema, window
 from core import deps as deps_mod
-from ledger import fingerprint, severity, state_map
+from ledger import coverage, fingerprint, severity, state_map
 from runlog import run_log
 
 LEDGER_NAME = "ledger.jsonl"
@@ -1430,6 +1430,22 @@ def _intel_index(deps, run_id):
     return index
 
 
+def _intel_failed(deps, run_id):
+    """照会の結果（B19）で照会に失敗した依存の件数（counts の failed と partial。報告書の「照会に失敗した依存」と同じ数え方。
+    LD-74 の (1)）。結果のファイルが無い・読めない・形が違うときは 0（取り込みの既存の扱いのまま）"""
+    path = os.path.join(paths.tmp_dir(deps, run_id), INTEL_RESULTS_FILE)
+    try:
+        doc = safe_io.read_json(path, base=paths.work_dir(deps, run_id), max_bytes=INTEL_MAX_BYTES, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return 0
+    if not isinstance(doc, dict) or doc.get("schema") != INTEL_RESULTS_SCHEMA:
+        return 0
+    counts = doc.get("counts") if isinstance(doc.get("counts"), dict) else {}
+    by_counts = sum(value for value in (counts.get("failed"), counts.get("partial")) if isinstance(value, int) and not isinstance(value, bool) and value > 0)
+    by_packages = sum(1 for package in doc.get("packages") or [] if isinstance(package, dict) and package.get("status") in ("failed", "partial"))
+    return max(by_counts, by_packages)
+
+
 def advisory_index(deps, run_id, packet):
     """助言の ID（と別名）→ [(依存, 助言)]。照会の結果（B19）を先に使い、packet の packages の助言と
     既知の侵害版の一致（compromised の項目の ID）で補う"""
@@ -1660,6 +1676,16 @@ def _process_agent(ingest, doc, packet):
     for vid in sorted(packet.viewpoint_ids):
         if vid not in covered:
             ingest.cover(vid, "blocked", "undetermined")
+    if area == "deps":
+        # 照会に失敗した依存があるとき（B19 の照会の結果の失敗と一部失敗）、依存の段の観点のエージェントの clean を、そのまま
+        # 網羅の値にしない（LD-74 の (1)）。照会の失敗の未判定の記録を足す: clean だけの観点は未実施（照会の失敗。影響 N 件）、
+        # 指摘のある観点は一部未判定になる。全件が失敗したときは依存の packet が出ないので、ここには来ない（LD-74 の (2)）
+        failed = _intel_failed(ingest.deps, ingest.run_id)
+        if failed:
+            reason = coverage.lookup_failed_reason(failed)
+            for vid in sorted(packet.viewpoint_ids):
+                if "deps" in ((table.get(vid) or {}).get("areas") or []):
+                    ingest.cover(vid, "blocked", reason)
 
 
 def _merge_redetected(existing, draft, ingest):
@@ -1693,7 +1719,8 @@ def _merge_redetected(existing, draft, ingest):
 
 
 def _apply_verdicts(ingest, doc, packet, current):
-    """finding-verifier の判定を指摘に反映する（却下には照合できた所在が要る）"""
+    """finding-verifier の判定を指摘に反映する（却下には照合できた所在が要る）。撤回で移った先が拒否のセル（誤検知 × 解消）に
+    当たるときだけ最新の回帰結果を null にする（LD-69 の (4)）"""
     changes = []
     table = viewpoint_table()
     for index, verdict in enumerate(doc["verdicts"]):
@@ -1746,6 +1773,10 @@ def _apply_verdicts(ingest, doc, packet, current):
         op = "update"
         if decision == "withdraw" and updated["state"]["value"] == "open":
             _transition(updated, "withdrawn", "verifier", ingest.now, ingest.run_id)
+            # 再発で未対応 × 解消に戻った指摘の撤回は誤検知 × 解消（拒否のセル）になるので、そのときだけ最新の回帰結果を外す
+            # （許すセルでは残す。前の結果は台帳の連鎖の前の行に残る）
+            if not state_map.load().is_valid("withdrawn", state_map.StateMap.result_of(updated)):
+                updated["last_regression"] = None
             op = "withdraw"
         changes.append((op, updated))
         current[updated["finding_id"]] = updated
@@ -1993,8 +2024,10 @@ def _invalid_envelope(deps, ctx, run_id, packet_id, packet, why, entry):
 
 def apply_suppressions(deps, ctx, effective, today):
     """effective（指紋 → 抑制）を台帳に反映する。未対応の指摘は受容（誤検知は撤回）に、抑制の外れた受容は未対応に戻す。
-    期限の切れた受容は未対応に戻し、期限切れの表示のために抑制の記録は残す。{suppressed, updated, released, skipped}"""
+    期限の切れた受容は未対応に戻し、期限切れの表示のために抑制の記録は残す。{suppressed, updated, released, skipped}。
+    受容・誤検知に移した先が拒否のセル（受容 × 解消・誤検知 × 解消）に当たるときだけ最新の回帰結果を null にする（LD-69 の (4)）"""
     counts = {"suppressed": 0, "updated": 0, "released": 0, "skipped": 0}
+    smap = state_map.load()
 
     def make(current):
         changes = []
@@ -2010,6 +2043,10 @@ def apply_suppressions(deps, ctx, effective, today):
                     updated = copy.deepcopy(finding)
                     updated["suppression"] = dict(wanted)
                     _transition(updated, target, "acceptance", now, ctx.run_id)
+                    # 再発で未対応 × 解消に戻った指摘は受容 × 解消・誤検知 × 解消（拒否のセル）になるので、そのときだけ
+                    # 最新の回帰結果を外す（許すセルでは残す。前の結果は台帳の連鎖の前の行に残る）
+                    if not smap.is_valid(target, state_map.StateMap.result_of(updated)):
+                        updated["last_regression"] = None
                     updated["updated_at"] = now
                     changes.append(("suppress", updated))
                     counts["suppressed"] += 1
@@ -2096,31 +2133,88 @@ def _args_selection(state):
     return ids, report if isinstance(report, str) else None
 
 
-def latest_report_run(ctx):
-    folder = ctx.path_of("reports")
-    runs = sorted(name for name in safe_io.listdir(folder) if schema.is_run_id(name))
-    return runs[-1] if runs else None
+REPORT_EVENT = "report_rendered"  # report/report_render.py の EVENT_NAME（B28 が報告の完了に書く。ledger_seq は報告が映した台帳の行数）
+UNRESOLVED_STATES = ("open", "fix_pending")
+
+
+def report_records(deps, ctx):
+    """報告の完了の記録（LD-77 の (2)）: reports/ の下の実行ごとに、その実行記録の最後の report_rendered の ledger_seq（報告が
+    映した台帳の行数。対象ごとに単調に増える）。{records: {run_id: ledger_seq}, unrecorded: [run_id], uncheckable: [run_id]}。
+    unrecorded は完了の記録（ledger_seq）の無い報告（書いた後に止まった報告・記録を足す前の報告）、uncheckable は実行記録を
+    検査できない報告（どちらも「最新」を決めるのに使わない）"""
+    found = {"records": {}, "unrecorded": [], "uncheckable": []}
+    for name in sorted(safe_io.listdir(ctx.path_of("reports"))):
+        if not schema.is_run_id(name):
+            continue
+        log = run_log.load(deps, ctx, run_id=name)
+        if log["status"] != run_log.STATUS_OK:
+            found["uncheckable"].append(name)
+            continue
+        seqs = [event.get("ledger_seq") for event in log["events"] if event.get("name") == REPORT_EVENT]
+        seq = seqs[-1] if seqs else None
+        if isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
+            found["unrecorded"].append(name)
+            continue
+        found["records"][name] = seq
+    return found
+
+
+def latest_report(records):
+    """最新の報告（LD-77 の (2)）: 映した台帳の行数（ledger_seq）が最も大きい報告の (run_id, ledger_seq)。run_id の文字列の順は
+    使わない（同じ秒の実行は時間の順にならない）。同じ行数の報告どうしは同じ台帳の時点を映すので、どれでも選ぶ指摘は同じ
+    （表示の run_id だけを決めるために run_id の大きいほうにする）。無ければ (None, None)"""
+    if not records:
+        return None, None
+    seq, run = max((seq, run) for run, seq in records.items())
+    return run, seq
+
+
+def _snapshot_ids(deps, ctx, seq):
+    """台帳の 1〜seq 行目にある指摘の ID（その報告の時点で台帳にあった指摘）。台帳が報告の記録より短ければ検査不能"""
+    view = load(deps, ctx)
+    if view["status"] != run_log.STATUS_OK:
+        raise run_log.ChainBroken(LEDGER_NAME, view, "指摘台帳")
+    if seq > view["count"]:
+        raise LedgerError("報告の完了の記録（台帳の %d 行）が台帳（%d 行）と合いません（検査不能）" % (seq, view["count"]), exit_code=12)
+    return set(row["finding"]["finding_id"] for row in view["rows"] if row["seq"] <= seq)
 
 
 def select_for_retest(deps, ctx, state):
     """retest の対象を決め、未対応の対象を修正確認待ちにする（retest の指定 = 修正の申告）。
-    受容済み・誤検知・修正確認済み・台帳に無い ID は対象外（理由つき）"""
+    受容済み・誤検知・修正確認済み・台帳に無い ID は対象外（理由つき）。
+    修正確認待ちに移すときは最新の回帰結果（last_regression）を null にする（LD-69。修正確認待ち × 未解消・一部解消・解消は
+    写像表の拒否のセル。前の回帰結果は台帳の連鎖の前の行に残る）。修正確認待ちのままの対象は行を書かない（台帳が受け付けた組のまま）。
+    引数の無い既定の対象は「最新の報告の未解消すべて」（LD-77 の (1)）: 最新の報告（完了の記録の台帳の行数が最も大きい報告）の
+    時点で台帳にあった指摘のうち、いま未対応・修正確認待ちのもの（指摘の first_run_id・last_run_id の一致では選ばない）。報告を
+    指定したとき（report=）は、その報告の時点の指摘から同じく選ぶ（完了の記録が無ければ 0 件）。完了の記録のある報告が無いときは
+    台帳の未解消すべて。返り値の report・ledger_seq は使った報告、unrecorded・uncheckable は使わなかった報告の数"""
     ids, report = _args_selection(state)
-    holder = {"selected": [], "excluded": [], "scope": None}
+    holder = {"selected": [], "excluded": [], "scope": None, "report": None, "ledger_seq": None, "unrecorded": 0, "uncheckable": 0}
+    snapshot = None
+    if ids:
+        holder["scope"] = "ids"
+    else:
+        found = report_records(deps, ctx)
+        holder["unrecorded"] = len(found["unrecorded"])
+        holder["uncheckable"] = len(found["uncheckable"])
+        if report:
+            holder.update(scope="report", report=report, ledger_seq=found["records"].get(report))
+        else:
+            run, seq = latest_report(found["records"])
+            holder.update(scope="latest_report" if run else "all_unresolved", report=run, ledger_seq=seq)
+        if holder["scope"] != "all_unresolved":
+            snapshot = set() if holder["ledger_seq"] is None else _snapshot_ids(deps, ctx, holder["ledger_seq"])
 
     def make(current):
         changes = []
         now = _now(deps)
         if ids:
             wanted = list(dict.fromkeys(ids))
-            holder["scope"] = "ids"
         else:
-            run = report or latest_report_run(ctx)
-            holder["scope"] = "report" if report else ("latest_report" if run else "all_unresolved")
             wanted = [
                 fid
                 for fid, finding in sorted(current.items())
-                if finding["state"]["value"] in ("open", "fix_pending") and (run is None or run in (finding["first_run_id"], finding["last_run_id"]))
+                if finding["state"]["value"] in UNRESOLVED_STATES and (snapshot is None or fid in snapshot)
             ]
         for fid in wanted:
             finding = current.get(fid)
@@ -2135,6 +2229,7 @@ def select_for_retest(deps, ctx, state):
             if value == "open":
                 updated = copy.deepcopy(finding)
                 _transition(updated, "fix_pending", "retest_select", now, ctx.run_id)
+                updated["last_regression"] = None
                 updated["last_run_id"] = ctx.run_id
                 updated["updated_at"] = now
                 changes.append(("transition", updated))
@@ -2145,20 +2240,48 @@ def select_for_retest(deps, ctx, state):
 
 
 _EXCLUDE_LABELS = {"accepted": "受容済み", "withdrawn": "誤検知（撤回）", "fixed": "修正確認済み", "unknown": "台帳に無い ID"}
+_SCOPE_LABELS = {"latest_report": "最新の報告", "report": "指定した報告"}
+EMPTY_IMPACT = "retest の対象が 0 件のため、この実行では指摘を確かめません"
+EMPTY_NEXT = "確かめたい指摘の ID を指定して retest をやり直してください（指摘の ID は報告書の指摘一覧にあります）"
+
+
+def _empty_reason(result):
+    """対象 0 件の「何が起きたか」（LD-77 の (3)）"""
+    if result["scope"] == "report" and result["ledger_seq"] is None:
+        return "指定した報告（%s）の完了の記録（台帳の位置）がありません" % result["report"]
+    if result["scope"] in ("latest_report", "report"):
+        return "%s（%s）の時点の指摘に、未解消（未対応・修正確認待ち）のものがありません" % (_SCOPE_LABELS[result["scope"]], result["report"])
+    return "台帳に未解消（未対応・修正確認待ち）の指摘がありません"
 
 
 def retest_select(deps, run_id):
     state = window.load_state(deps, run_id)
     ctx = run_log.target_context(deps, run_id, state)
     result = select_for_retest(deps, ctx, state)
-    run_log.append_event(deps, ctx, "retest_selected", {"finding_ids": result["selected"], "excluded": result["excluded"], "scope": result["scope"]})
+    run_log.append_event(
+        deps,
+        ctx,
+        "retest_selected",
+        {"finding_ids": result["selected"], "excluded": result["excluded"], "scope": result["scope"], "report": result["report"], "ledger_seq": result["ledger_seq"]},
+    )
     display = ["retest の対象: %d 件（修正確認待ちにしました）" % len(result["selected"])]
+    if result["scope"] in ("latest_report", "report"):
+        display.append("対象の選び方: %s（%s）の時点の指摘のうち、未解消（未対応・修正確認待ち）のもの" % (_SCOPE_LABELS[result["scope"]], result["report"]))
+    elif result["scope"] == "all_unresolved":
+        display.append("対象の選び方: 台帳の未解消（未対応・修正確認待ち）のすべて（完了の記録のある報告がありません）")
+    if result["unrecorded"] or result["uncheckable"]:
+        display.append(
+            "対象の選び方に使わなかった報告: 完了の記録（台帳の位置）が無い %d 件・実行記録を検査できない %d 件" % (result["unrecorded"], result["uncheckable"])
+        )
     for reason in ("accepted", "withdrawn", "fixed", "unknown"):
         count = sum(1 for item in result["excluded"] if item["reason"] == reason)
         if count:
             display.append("対象外: %s %d 件" % (_EXCLUDE_LABELS[reason], count))
     if any(item["reason"] == "accepted" for item in result["excluded"]):
         display.append("受容済みの指摘は retest の対象にしません（受容を外すには提案ファイルから消してください）")
+    if not result["selected"] and result["scope"] != "ids":
+        # 既定の選び方（と報告の指定）で 0 件のときは、理由と次の手段を 3 要素で出す（LD-77 の (3)）
+        display += ["何が起きたか: " + _empty_reason(result), "影響: " + EMPTY_IMPACT, "次の手段: " + EMPTY_NEXT]
     return output.envelope("retest select", run_id, 0, display=display, data=result)
 
 

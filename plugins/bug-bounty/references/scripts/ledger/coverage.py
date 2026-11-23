@@ -10,7 +10,7 @@
 # - retest でだけ使う観点（coverage_scope が retest）は audit の閉包に入れず、other_mode に件数を出す
 # - 判定の記録の観点の ID が観点表に無いとき（観点表から消えた）は unknown_viewpoints に出す
 #
-# 報告書（report）が使う関数: closure(...)・labels・REPORT_GROUPS・reason_label(code)
+# 報告書（report）が使う関数: closure(...)・labels・REPORT_GROUPS・reason_label(code)・lookup_failed_area(records)
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -49,14 +49,48 @@ REASON_LABELS = {
     "viewpoint_unknown": "観点表に無い・この版で判定しない観点",
     "location_missing": "所在が無い",
     "out_of_release_language": "seed の無い言語",
+    "lookup_failed": "照会の失敗",
 }
 DETERMINED = ("finding", "clean", "blocked")
 AREAS = ("static", "config", "deps")
 RELEASE_CURRENT = "0.1.0"
 RELEASE_OUT_OF_SCOPE = "範囲外"
+# 照会の失敗（LD-74 の (1)）の理由の符号。照会に失敗した依存の数（影響の件数）を「lookup_failed:<件数>」の形で持ち、
+# 表示は「照会の失敗。影響 N 件」にする（依存の段の観点の取り込みで ledger.py が足す）
+LOOKUP_FAILED = "lookup_failed"
+
+
+def lookup_failed_reason(count):
+    """照会の失敗の理由の符号（影響の件数つき）"""
+    return "%s:%d" % (LOOKUP_FAILED, count)
+
+
+def _lookup_failed_count(code):
+    """照会の失敗の理由の符号なら影響の件数、違えば None"""
+    if isinstance(code, str) and code.startswith(LOOKUP_FAILED + ":"):
+        count = code[len(LOOKUP_FAILED) + 1 :]
+        if count.isascii() and count.isdigit():
+            return int(count)
+    return None
+
+
+def lookup_failed_area(records):
+    """判定の記録（merge_records の結果）にある照会の失敗の理由の符号（影響の件数が最も大きいもの。無ければ None）。
+    報告書が「診断の種類」の依存の行を「実施済み」にしないために使う（LD-74 の (1)）。全件が失敗したときは依存の packet が
+    出ず記録も無いので、既存の扱いのまま（LD-74 の (2)）"""
+    found = None
+    for entries in (records or {}).values():
+        for entry in entries or []:
+            count = _lookup_failed_count(entry.get("reason")) if isinstance(entry, dict) else None
+            if count is not None and (found is None or count > found):
+                found = count
+    return None if found is None else lookup_failed_reason(found)
 
 
 def reason_label(code):
+    count = _lookup_failed_count(code)
+    if count is not None:
+        return "%s。影響 %d 件" % (REASON_LABELS[LOOKUP_FAILED], count)
     return REASON_LABELS.get(code, code)
 
 

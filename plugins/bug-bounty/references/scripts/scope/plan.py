@@ -363,6 +363,9 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
     if mode == "retest":
         requests_doc, _digest, why = common.read_tmp_json(deps, run_id, DYNAMIC_REQUESTS_FILE)
         if requests_doc is None or not isinstance(requests_doc, dict) or requests_doc.get("schema") != DYNAMIC_REQUESTS_SCHEMA:
+            if asset_class == "customer":
+                # 顧客の資産は動的確認をしない（AC-48）。動的な再確認の要求が無くても、計画にその理由を出す（LD-76 の (1)）
+                return None, [], [consent_mod.CUSTOMER_DYNAMIC_CODE], 0, 0
             return None, [], ["DYNAMIC_NOT_PERFORMED"] if why != "missing" else [], 0, 0
         env_id = requests_doc.get("env_id")
     else:
@@ -800,7 +803,7 @@ def make(deps, run_id):
     if mode == "retest" and dynamic is None and item_codes:
         # 送信の未実施の主な理由（3 要素。実行は止めず、静的の再検査を続ける。F-6）
         ordered = reasons.book().sort(item_codes)
-        stop = reasons.book().stop(ordered[0], impact="動的確認を行わず、静的の再検査だけを行う", others=ordered[1:])
+        stop = reasons.book().stop(ordered[0], impact=consent_mod.RETEST_STATIC_ONLY_IMPACT, others=ordered[1:])
         if "CUSTOMER_DYNAMIC_UNSUPPORTED" in ordered:
             display.append(fixedtext.get("FT-M.customer"))
         elif "PROD_UNSUPPORTED" in ordered:

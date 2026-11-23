@@ -62,6 +62,17 @@ TMP_DOCS = {
 # ---- 表示のラベル（内部の符号は日本語のラベルだけで出す〔F-7〕）----
 
 ASSET_LABELS = {"self": "自身", "company": "自社", "customer": "顧客（受託開発先）"}
+# 顧客の資産の網羅の行（AC-48・LD-76 の (2)。audit と retest の両方。版を約束しない形）。detail の 5 部の 3 要素の影響は、一覧が
+# null なので場面の文（retest は計画〔B14〕と同じ scope/consent.py の文、audit は下の文）
+CUSTOMER_DYNAMIC_LINE = "顧客の動的確認: 未対応"
+CUSTOMER_DYNAMIC_AUDIT_IMPACT = "動的確認を行わず、静的・依存・設定の診断だけを行う"
+# 顧客の承諾の記録の役割の符号の表示名（表示だけ。記録と封筒の値は変えない）。access_admin・delegate は scope/ask.py の ③ の
+# 選択肢と references/ops/consent-template.md の 4 章の語、operator（scope/consent.py の VERIFIED_BY_ROLE）は同じ文書の「受託側
+# （利用者）」。一覧に無い符号はそのまま出さない
+ROLE_LABELS = {"access_admin": "顧客のアクセス管理者", "delegate": "委任を受けた顧客の担当者", consent_mod.VERIFIED_BY_ROLE: "受託側（利用者）"}
+ROLE_NOT_LISTED = "一覧に無い値（承諾の記録を確かめてください）"
+# scope/consent.py の period_text の先頭の語（詳細の「- 期間:」の見出しと重ねない）
+PERIOD_WORD = "期間 "
 AREA_LABELS = {"static": "静的", "deps": "依存", "config": "設定"}
 MODE_LABELS = {"audit": "診断（audit）", "retest": "再確認（retest）"}
 REPORT_ONLY_LABEL = "報告書の再生成（report-only）"
@@ -314,6 +325,18 @@ def _line_numbers(value, limit=10):
     return _join("%d" % item for item in value[:limit] if isinstance(item, int) and not isinstance(item, bool))
 
 
+def role_label(code):
+    """顧客の承諾の記録の役割の表示名。記録が無ければ「記録なし」、一覧に無い符号はそのまま出さない"""
+    if not isinstance(code, str) or not code:
+        return "記録なし"
+    return ROLE_LABELS.get(code, ROLE_NOT_LISTED)
+
+
+def period_label(text):
+    """承諾の期間の文（consent.period_text）から、見出しと重なる先頭の「期間 」を除いたもの"""
+    return text[len(PERIOD_WORD) :] if isinstance(text, str) and text.startswith(PERIOD_WORD) else text
+
+
 class Report(object):
     """材料から 2 ファイルの本文を作る（純粋。書き込みなし）"""
 
@@ -416,6 +439,12 @@ class Report(object):
             if area in limited_areas:
                 skips[area] = "limit_exceeded"
                 continue
+            # 依存の段は、照会の失敗の記録（依存の packet の取り込みで足したもの）があれば「実施済み」としない
+            # （SKIPPED〔照会の失敗。影響 N 件〕。LD-74 の (1)）
+            failed = coverage.lookup_failed_area(records) if area == "deps" else None
+            if failed is not None:
+                skips[area] = failed
+                continue
             # 選んだ診断の種類でも、その種類の観点に判定の記録が 1 件も無ければ「実施済み」としない
             if any(area in ((self.vp.get(vid) or {}).get("areas") or []) for vid in records):
                 continue
@@ -425,6 +454,21 @@ class Report(object):
                 skips[area] = "undetermined"
         return skips
 
+    def _limit_records(self, records, skips):
+        """上限で止めた段（limit_exceeded）の観点すべてに、未判定の記録（limit_exceeded）を 1 件ずつ足した写しと、足した観点の
+        ID の集合（LD-79 の (5)）。同じ段のほかの packet が「異常なし」を記録していても、未完了の packet の分を黙って
+        「異常なし」にしない（指摘ありは一部未判定、それ以外は未実施）。元の records は変えない"""
+        limited = set(area for area, reason in skips.items() if reason == "limit_exceeded")
+        if not limited:
+            return records, set()
+        merged = dict((vid, list(entries)) for vid, entries in records.items())
+        added = set()
+        for vid, item in self.vp.items():
+            if limited.intersection(item.get("areas") or []):
+                merged.setdefault(vid, []).append({"result": "blocked", "reason": "limit_exceeded"})
+                added.add(vid)
+        return merged, added
+
     def _coverage(self):
         m = self.m
         if m["mode"] == "retest":
@@ -432,7 +476,12 @@ class Report(object):
         areas = [] if m["report_only"] else [area for area in coverage.AREAS if area in (m["args"].get("areas") or [])]
         records = self._records()
         skips = self._area_skips(areas, records)
+        records, limited = self._limit_records(records, skips)
         closure = coverage.closure(m["viewpoints"], areas, records, area_skips=skips, mode="audit")
+        for row in closure["rows"]:
+            # 上限で止めた段の観点の未実施は、ほかの未判定の理由より上限を先に示す（「未実施（診断全体の上限で未完了）」）
+            if row["viewpoint_id"] in limited and row["result"] == "not_performed" and "limit_exceeded" in (row.get("blocked_reasons") or []):
+                row["reason"] = "limit_exceeded"
         return {
             "kind": "audit",
             "areas": areas,
@@ -547,8 +596,8 @@ class Report(object):
             "word": word,
             "period": period,
             "document_ref": (consent or {}).get("document_ref") or "記録なし",
-            "approver_role": (consent or {}).get("approver_role") or "記録なし",
-            "verified_by_role": (consent or {}).get("verified_by_role") or "記録なし",
+            "approver_role": role_label((consent or {}).get("approver_role")),
+            "verified_by_role": role_label((consent or {}).get("verified_by_role")),
             "warnings": names,
             "ft_w": consent_mod.warning_line(names) if names else None,
         }
@@ -591,6 +640,8 @@ class Report(object):
         if limit:
             lines.append(limit)
         lines.append(self.coverage_line("一覧は下と 5 部" if detail else "一覧は詳細の冒頭の注記と 5 部"))
+        if self.m["asset_class"] == "customer":
+            lines.append(CUSTOMER_DYNAMIC_LINE)
         return lines
 
     # ---- 件数 ----
@@ -862,7 +913,7 @@ class Report(object):
                 "## 顧客と承諾",
                 "- 顧客: %s（%s）" % (mask.inline(customer["name"]), customer["word"]),
                 "- 承諾の参照: %s" % mask.inline(customer["document_ref"]),
-                "- 期間: %s" % mask.inline(customer["period"]),
+                "- 期間: %s" % mask.inline(period_label(customer["period"])),
                 "- 承諾者の役割: %s・承諾書を確かめた者の役割: %s" % (mask.inline(customer["approver_role"]), mask.inline(customer["verified_by_role"])),
                 "",
                 "## 提出前の確認",
@@ -1349,12 +1400,23 @@ class Report(object):
 
     # ---- 網羅の状況 ----
 
+    def customer_dynamic_lines(self):
+        """顧客の資産の網羅の行（AC-48・LD-76 の (2)）: 「顧客の動的確認: 未対応」・固定文 FT-M.customer・3 要素・理由コード。
+        自身・自社の資産は空"""
+        if self.m["asset_class"] != "customer":
+            return []
+        impact = consent_mod.RETEST_STATIC_ONLY_IMPACT if self.coverage["kind"] == "retest" else CUSTOMER_DYNAMIC_AUDIT_IMPACT
+        stop = self.book.stop(consent_mod.CUSTOMER_DYNAMIC_CODE, impact=impact)
+        lines = ["", CUSTOMER_DYNAMIC_LINE, "- " + fixedtext.get("FT-M.customer")] + ["- " + line for line in reasons.display_lines(stop)]
+        return lines + ["- 理由コード: " + consent_mod.CUSTOMER_DYNAMIC_CODE]
+
     def coverage_lines(self):
         cov = self.coverage
         lines = [self.coverage_line()]
         if cov["kind"] == "retest":
             previous = self.m["previous_report"]
             lines.append("この実行は再確認（retest）です。観点表の網羅は、診断（audit）の報告書を参照してください（前回の報告書: %s）" % (previous or "記録なし"))
+            lines += self.customer_dynamic_lines()
             lines += ["", "### 再確認の対象"]
             if not cov["items"]:
                 lines.append("（再確認の対象の記録がありません）")
@@ -1367,6 +1429,7 @@ class Report(object):
             if self.m["report_only"]:
                 previous = self.m["previous_report"]
                 lines.append("この実行は%sで、観点表の診断をしていません。診断を行った実行の網羅の状況は、その報告書を参照してください（前回の報告書: %s）" % (REPORT_ONLY_LABEL, previous or "記録なし"))
+            lines += self.customer_dynamic_lines()
             lines += ["", "### 診断の種類", "| 診断の種類 | 状況 |", "|---|---|"]
             for area in coverage.AREAS:
                 status = cov["area_status"][area]
@@ -1700,6 +1763,7 @@ def render(deps, run_id):
             "annotated": facts["annotated"],
             "masked": masked,
             "residual_masked": residual,
+            "ledger_seq": m["ledger_rows"],
         },
     )
     display = [
