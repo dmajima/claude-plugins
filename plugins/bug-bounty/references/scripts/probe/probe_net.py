@@ -439,12 +439,17 @@ def derive_headers(response, hmap):
     return {"security": security}
 
 
+def cookie_name(value):
+    """Set-Cookie の値の Cookie の名前（最初の ; の前の、= の前。前後の空白を除く。値は返さない）"""
+    return value.partition(";")[0].split("=", 1)[0].strip()
+
+
 def derive_cookies(response, hmap):
     out = []
     values = hmap.get("set-cookie") or []
     for value in values[:MAX_COOKIES]:
-        first, _sep, rest = value.partition(";")
-        name = first.split("=", 1)[0].strip()
+        _head, _sep, rest = value.partition(";")
+        name = cookie_name(value)
         attrs = {}
         for part in rest.split(";"):
             key, sep, item = part.partition("=")
@@ -696,8 +701,9 @@ def _missing_attr(cookies, attr):
     return False
 
 
-def judge_rule(rule, response, hmap, target):
-    """受動の要求の (verdict, precondition)。決められないときは inconclusive（非再現を修正の証拠にしない側）"""
+def judge_rule(rule, response, hmap, target, observe_name=None):
+    """受動の要求の (verdict, precondition)。決められないときは inconclusive（非再現を修正の証拠にしない側）。
+    observe_name は要求の観察する名前（B24 の要求の欄。いまは DYN-P-COOKIE の Cookie の名前だけ。LD-59 の (2)）"""
     status = response.status
     pre = status_precondition(status)
     if pre is not None:
@@ -726,8 +732,13 @@ def judge_rule(rule, response, hmap, target):
         return ("reproduced" if shown else "not_reproduced"), None
     if rule in ("cookie_secure", "cookie_httponly"):
         cookies = hmap.get("set-cookie") or []
+        if observe_name is not None:
+            # 手掛かりの名前の Cookie だけで決める（関係の無い Cookie で再現にも解消にもしない。名前は大文字と小文字を区別する）
+            if not isinstance(observe_name, str) or not observe_name:
+                return "inconclusive", None
+            cookies = [value for value in cookies if cookie_name(value) == observe_name]
         if not cookies:
-            # Cookie はログインの後にだけ出ることがある（観測できない）
+            # Cookie（名前の指定があればその Cookie）はログインの後にだけ出ることがある（観測できない）
             return "inconclusive", "needs_state_change"
         if rule == "cookie_secure" and target.scheme != "https":
             return "inconclusive", None
@@ -753,9 +764,22 @@ def safe_version_pattern(pattern):
         return None
 
 
+def version_route(env, name):
+    """kind path の版の経路（LD-59 の (5): 手掛かりの route と同じく base_url の経路からの相対）。B24（ledger/judge.py の
+    join_url）と同じく、base_urls[0] の経路の末尾の / を除いたものに name を足す。決められなければ None"""
+    base_urls = env.get("base_urls") if isinstance(env, dict) else None
+    if not isinstance(base_urls, list) or not base_urls or not isinstance(base_urls[0], str) or not name.startswith("/"):
+        return None
+    try:
+        base = netpolicy.parse_url(base_urls[0])
+    except netpolicy.UrlRejected:
+        return None
+    return base.path.rstrip("/") + name
+
+
 def version_of(env, response, hmap, target):
-    """配備の版の識別子（環境の version_source。kind header はその名前のヘッダ、kind path は要求のパスがその名前のときの
-    本文の先頭）。group(1)（無ければ group(0)）が識別子の形のときだけ返す。取れなければ None"""
+    """配備の版の識別子（環境の version_source。kind header はその名前のヘッダ、kind path は要求のパスが version_route
+    のときの本文の先頭）。group(1)（無ければ group(0)）が識別子の形のときだけ返す。取れなければ None"""
     source = env.get("version_source") if isinstance(env, dict) else None
     if not isinstance(source, dict):
         return None
@@ -767,7 +791,8 @@ def version_of(env, response, hmap, target):
         value = _first(hmap, name.strip().lower())
         text = value[:VERSION_TEXT_MAX] if value is not None else None
     elif source.get("kind") == "path":
-        text = bytes(response.body[:VERSION_TEXT_MAX]).decode("utf-8", "replace") if target.path == name else None
+        route = version_route(env, name)
+        text = bytes(response.body[:VERSION_TEXT_MAX]).decode("utf-8", "replace") if route is not None and target.path == route else None
     else:
         text = None
     if not text:
@@ -913,7 +938,7 @@ def judgement(item, response, hmap, target, edge, env, observe=None, query=None)
     elif kind == "sqli":
         verdict, precondition = "inconclusive", None
     elif kind == "passive":
-        verdict, precondition = judge_rule(verdict_rule(item), response, hmap, target)
+        verdict, precondition = judge_rule(verdict_rule(item), response, hmap, target, item.get("observe_name"))
     else:
         verdict, precondition = active_verdict(kind, response, hmap, target.query if query is None else query, observe)
     blocked = bool(edge.get("block"))

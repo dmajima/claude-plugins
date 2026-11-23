@@ -210,6 +210,58 @@ class VersionRequest(Base):
         finally:
             fx.close()
 
+    def test_version_path_is_relative_to_the_base_url(self):
+        # LD-59 の (5): kind path の版の経路は base_url の経路（/app/）からの相対。B24 は /app/version.txt を要求に置く
+        source = {"kind": "path", "name": "/version.txt", "pattern": "^([0-9a-f]{7,40})"}
+
+        def requests(holder):
+            version = holder.request(0, "/app/version.txt", probe_net.VERSION_CLASS, derive="version", finding=False)
+            version["plan_item_id"] = "i0000"
+            return [version, holder.request(1, "/app/a", "DYN-P-HEADERS")]
+
+        fx = pl.Fixture(env="staging_app", requests=requests, version_source=source)
+        try:
+            fx.transport.default = pl.response(body=b"abc1234def\n")
+            code, env = self.run_probe(fx)
+            self.assertEqual((code, fx.sent()), (0, 2), env["display"])
+            items = self.results_by_item(fx)
+            self.assertEqual(items["i0000"]["derived"]["version_id"], "abc1234def")
+            self.assertIsNone(items["i0001"]["derived"]["version_id"])
+        finally:
+            fx.close()
+
+
+class CookieObserveName(Base):
+    """B24 の要求の observe_name（LD-59 の (2)）が plan.json から判定まで届き、その名前の Cookie だけで決まること。
+    応答は、名前の Cookie（sid）に Secure があり、関係の無い Cookie（p）に Secure が無い形"""
+
+    def derived_for(self, observe_name):
+        def requests(holder):
+            item = holder.request(1, "/account", "DYN-P-COOKIE", derive="cookie_secure")
+            if observe_name is not None:
+                item["observe_name"] = observe_name
+            return [item]
+
+        fx = pl.Fixture(requests=requests)
+        try:
+            fx.transport.default = pl.response(headers=[("Set-Cookie", "sid=1; Secure; HttpOnly"), ("Set-Cookie", "p=2")])
+            code, env = self.run_probe(fx)
+            self.assertEqual((code, fx.sent()), (0, 1), env["display"])
+            self.assertEqual(fx.plan["dynamic"]["requests"][0].get("observe_name"), observe_name)
+            return self.results_by_item(fx)["i0001"]["derived"]
+        finally:
+            fx.close()
+
+    def test_named_cookie_decides(self):
+        self.assertEqual(self.derived_for("sid")["verdict"], "not_reproduced")
+
+    def test_named_cookie_missing(self):
+        derived = self.derived_for("session")
+        self.assertEqual((derived["verdict"], derived["precondition"]), ("inconclusive", "needs_state_change"))
+
+    def test_without_a_name_every_cookie_counts(self):
+        self.assertEqual(self.derived_for(None)["verdict"], "reproduced")
+
 
 class B24ValueShapes(Base):
     """B24（ledger/judge.py の active_values）が作る値の形（目印 M = bb + 16 桁の 16 進。百分率符号化済みの ?param=値）が、

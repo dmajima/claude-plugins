@@ -317,35 +317,72 @@ VERIFICATION = schema.Nullable(
 # 動的な再確認の手掛かり（LD-54 の (1)。static-reviewer・config-auditor の出力の任意の欄 dynamic_hint）。B24（ledger/judge.py）が
 # 環境の base_urls と合わせて要求を作る。経路は base_url からの相対で / から始まり、メソッドは GET だけ。根拠の所在は
 # 引用を対象の内容と照合した位置。形が合わないものは欄だけを捨てて記録する（指摘は取り込む）
-# クラスは能動の 6 つ（U10。param は入力値を送る名前）か、B24 が要求を作れる受動の 3 つ（param は null。値を送らず、
-# route の応答を観察する）。認可（DYN-A-AUTHZ）は 0.1.x、DYN-P-DIRLIST は判断の規則が無いので入れない
+# クラスは能動の 6 つ（U10。param は入力値を送る名前）か、B24 が要求を作れる受動の 3 つ（値を送らず、route の応答を
+# 観察する。param は DYN-P-COOKIE だけが観察する Cookie の名前を持て、ほかは null）。認可（DYN-A-AUTHZ）は 0.1.x、
+# DYN-P-DIRLIST は判断の規則が無いので入れない
+# 台帳に入れる hint には、記録した監査の run_id と、根拠のファイルの記録の時点のハッシュ（evidence.sha256）を持たせる
+# （LD-59 の (1)。B24 はハッシュが変わった手掛かりから能動の要求を作らない。承認画面は run_id を出す）
 HINT_ACTIVE_CLASSES = ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR", "DYN-A-SQLI-CMP", "DYN-A-PATH")
 HINT_PASSIVE_CLASSES = ("DYN-P-HEADERS", "DYN-P-COOKIE", "DYN-P-TLS")
 HINT_CLASSES = HINT_ACTIVE_CLASSES + HINT_PASSIVE_CLASSES
+HINT_NAMED_PASSIVE = ("DYN-P-COOKIE",)  # param に観察する名前（Cookie の名前）を持てる受動のクラス
+HINT_CONFIG_ONLY = ("DYN-P-HEADERS",)  # 設定の指摘だけが持てるクラス（コードの指摘を関係の無い応答ヘッダで再現にしない）
 HINT_ROUTE = r"/(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)?"
 HINT_ROUTE_MAX = 256
 HINT_PARAM = r"[A-Za-z_][A-Za-z0-9_.-]{0,63}"
+# 根拠にしない引用（LD-59 の (3)。文書のファイルと、すべての行がコメントの引用）
+HINT_DOC_SUFFIXES = (".md", ".markdown", ".rst", ".txt", ".adoc")
+_HINT_COMMENT_LINE = re.compile(r"\s*(?:#|//|/\*|\*|<!--|--|;)")
+# 受動の確認の観点の表（LD-59 の (2)(5)。台帳と B24 の 1 か所）: 観点 → (確認クラス, メソッド, 判断の規則の ID)。
+# 表に無い観点（VP-CFG-04・VP-TLS-01〜04 など）は確かめる中身を特定できないので、受動の手掛かりを台帳が捨てる
+PASSIVE_RULES = {
+    "VP-ASW-09": ("DYN-P-HEADERS", "GET", "frame_protection"),
+    "VP-ASW-05": ("DYN-P-HEADERS", "GET", "csp_present"),
+    "VP-ASW-04": ("DYN-P-COOKIE", "GET", "cookie_secure"),
+    "VP-WHC-K": ("DYN-P-COOKIE", "GET", "cookie_secure"),
+    "VP-IPA20-07": ("DYN-P-TLS", "HEAD", "https_valid"),
+}
+# 判断の規則ごとに確かめる中身（probe の判断の規則と同じ。関係の無い Cookie・ヘッダで再現にしない）
+PASSIVE_TARGETS = {
+    "frame_protection": "応答ヘッダの X-Frame-Options（DENY・SAMEORIGIN）か Content-Security-Policy の frame-ancestors（2xx の応答だけ）",
+    "csp_present": "応答ヘッダの Content-Security-Policy の有無（2xx の応答だけ）",
+    "cookie_secure": "手掛かりの param の名前の Cookie の Secure 属性（https の応答だけ。名前が無い手掛かりは応答の Cookie）",
+    "https_valid": "https の証明書の検証（信頼の連鎖とホスト名。probe の送信の検証が通ること）",
+}
+HINT_EVIDENCE = schema.Obj(
+    required={"path": _PATH, "line_start": schema.Int(minimum=1), "line_end": schema.Int(minimum=1), "sha256": schema.Str(pattern=schema.SHA256)}
+)
 DYNAMIC_HINT = schema.Obj(
     required={
         "class_id": schema.Str(enum=HINT_CLASSES),
         "method": schema.Const("GET"),
         "route": schema.Str(pattern=HINT_ROUTE, min_len=1, max_len=HINT_ROUTE_MAX),
         "param": schema.Nullable(schema.Str(pattern=HINT_PARAM)),
-        "evidence": _LOCATED,
+        "evidence": HINT_EVIDENCE,
+        "run_id": schema.Str(pattern=schema.RUN_ID),
     }
 )
 
 
+def hint_basis_sha256(text):
+    """手掛かりの根拠のファイルの内容のハッシュ（read_target_text の正規化した本文の UTF-8 の SHA-256。B24 も同じ形で比べる）"""
+    return jsonio.sha256_hex(text.encode("utf-8"))
+
+
 def hint_problem(hint):
     """台帳の形の dynamic_hint の検査（None なら合格。B24 も要求を作る前に使う）。スキーマに加えて、能動のクラスは
-    param が要り、受動のクラスは param が null、経路に . と .. のセグメントが無いこと"""
+    param が要り、受動のクラスは名前を持てるクラスのほかは param が null、経路に . と .. のセグメントが無いこと"""
     if not isinstance(hint, dict) or schema.validate(hint, DYNAMIC_HINT):
         return "hint_shape"
-    if (hint["class_id"] in HINT_ACTIVE_CLASSES) != (hint["param"] is not None):
+    if hint["class_id"] in HINT_ACTIVE_CLASSES and hint["param"] is None:
+        return "hint_shape"
+    if hint["class_id"] in HINT_PASSIVE_CLASSES and hint["class_id"] not in HINT_NAMED_PASSIVE and hint["param"] is not None:
         return "hint_shape"
     if any(part in (".", "..") for part in hint["route"].split("/")):
         return "hint_route"
     return None
+
+
 FINDING = schema.Obj(
     required={
         "finding_id": schema.Str(pattern=schema.FINDING_ID),
@@ -1268,7 +1305,7 @@ def _quote_finding(ingest, index, item, packet, area, viewpoint):
     }
     sev = severity.decide(_severity_inputs(item))
     finding = _base_finding(ingest, area, viewpoint, rule_id, location, detection, (level, basis), sev, item, analysis)
-    hint, problem = _dynamic_hint(ingest, item, viewpoint)
+    hint, problem = _dynamic_hint(ingest, item, packet, area, viewpoint)
     if hint is not None:
         finding["dynamic_hint"] = hint
     elif problem is not None:
@@ -1292,11 +1329,39 @@ def _hint_viewpoints(class_id):
     return _PATTERNS["hint_viewpoints"].get(class_id, set())
 
 
-def _dynamic_hint(ingest, item, viewpoint):
+def _hint_paths(packet):
+    """packet の files と context_files の相対パス（packet の paths と、files・context_files の path。形の違うものは除く）"""
+    doc = getattr(packet, "doc", None) if not isinstance(packet, dict) else packet
+    doc = doc if isinstance(doc, dict) else {}
+    values = list(doc.get("paths") or [])
+    for name in ("files", "context_files"):
+        values.extend(entry.get("path") if isinstance(entry, dict) else entry for entry in doc.get(name) or [])
+    out = set()
+    for value in values:
+        try:
+            out.add(fingerprint.normalize_path(value))
+        except (AttributeError, TypeError, ValueError):
+            continue
+    return out
+
+
+def _hint_quote_ok(rel, quote):
+    """手掛かりの根拠にしてよい引用か（LD-59 の (3)。文書のファイルでなく、すべての行がコメントの引用でない）"""
+    if rel.lower().endswith(HINT_DOC_SUFFIXES):
+        return False
+    lines = [line for line in quote.splitlines() if line.strip()]
+    return bool(lines) and not all(_HINT_COMMENT_LINE.match(line) for line in lines)
+
+
+def _dynamic_hint(ingest, item, packet, area, viewpoint):
     """エージェントの出力の dynamic_hint を検査する。(台帳に入れる hint か None, 捨てた理由か None)。
-    欄は class_id・method・route・param・evidence（path と quote）だけ。クラスは HINT_CLASSES で指摘の観点を扱うものだけ、
-    経路と名前は形の決まったものだけ（能動は param が要り、受動は null）、根拠の所在は引用を照合できたものだけ。
-    送る値の欄は無い（値は B24 が実行の nonce から作る。モデルが書いた値の欄は未知の欄として捨てる）"""
+    欄は class_id・method・route・param・evidence（path と quote）だけ。送る値の欄は無い（値は B24 が実行の nonce から
+    作る。モデルが書いた値の欄は未知の欄として捨てる）。取り込むのは次をすべて満たすものだけ（LD-54・LD-59）:
+    - 経路と名前の形（能動は param が要る。受動は DYN-P-COOKIE の Cookie の名前のほかは null）
+    - クラスが指摘の観点を扱う（能動は知識資産の dynamic-classes.json、受動は PASSIVE_RULES の表。B24 と同じ）。
+      DYN-P-HEADERS は設定の指摘だけ（hint_area）
+    - 根拠の引用を対象の内容と照合でき、そのファイルが packet の files か context_files にある（hint_unverified）
+    - 根拠が文書・コメントだけの引用でなく、経路の各セグメントと param が根拠か dataflow の引用に現れる（hint_basis）"""
     raw = item.get("dynamic_hint")
     if raw is None:
         return None, None
@@ -1310,17 +1375,38 @@ def _dynamic_hint(ingest, item, viewpoint):
     route = raw["route"]
     if not schema.matches(HINT_ROUTE, route) or len(route) > HINT_ROUTE_MAX:
         return None, "hint_route"
-    # 根拠の所在は引用の照合の後に入れる（ここでは仮の位置で、ほかの欄の形だけを見る）
-    draft = {"class_id": raw["class_id"], "method": raw["method"], "route": route, "param": raw["param"], "evidence": {"path": "x", "line_start": 1, "line_end": 1}}
+    # 根拠の所在は引用の照合の後に入れる（ここでは仮の位置とハッシュで、ほかの欄の形だけを見る）
+    placeholder = {"path": "x", "line_start": 1, "line_end": 1, "sha256": "0" * 64}
+    draft = {"class_id": raw["class_id"], "method": raw["method"], "route": route, "param": raw["param"], "evidence": placeholder, "run_id": ingest.run_id}
     problem = hint_problem(draft)
     if problem is not None:
         return None, problem
-    if viewpoint["id"] not in _hint_viewpoints(raw["class_id"]):
+    class_id = raw["class_id"]
+    if class_id in HINT_CONFIG_ONLY and area != "config":
+        return None, "hint_area"
+    if class_id in HINT_PASSIVE_CLASSES:
+        if (PASSIVE_RULES.get(viewpoint["id"]) or (None,))[0] != class_id:
+            return None, "hint_class"
+    elif viewpoint["id"] not in _hint_viewpoints(class_id):
         return None, "hint_class"
-    rel, _text, located = verify_quote(ingest.ctx, evidence["path"], evidence["quote"], ingest.cache)
-    if rel is None:
+    allowed = _hint_paths(packet)
+    rel, text, located = verify_quote(ingest.ctx, evidence["path"], evidence["quote"], ingest.cache)
+    if rel is None or rel not in allowed:
         return None, "hint_unverified"
-    hint = dict(draft, method="GET", evidence={"path": rel, "line_start": located["line_start"], "line_end": located["line_end"]})
+    if not _hint_quote_ok(rel, evidence["quote"]):
+        return None, "hint_basis"
+    quotes = [evidence["quote"]]
+    for step in item.get("dataflow") or []:
+        if not isinstance(step, dict) or not isinstance(step.get("quote"), str):
+            continue
+        step_rel, _step_text, _step_located = verify_quote(ingest.ctx, step.get("path"), step["quote"], ingest.cache)
+        if step_rel is not None and step_rel in allowed and _hint_quote_ok(step_rel, step["quote"]):
+            quotes.append(step["quote"])
+    words = [part for part in route.split("/") if part] + ([raw["param"]] if raw["param"] is not None else [])
+    if any(not any(word in quote for quote in quotes) for word in words):
+        return None, "hint_basis"
+    found = {"path": rel, "line_start": located["line_start"], "line_end": located["line_end"], "sha256": hint_basis_sha256(text)}
+    hint = dict(draft, method="GET", evidence=found)
     return (hint, None) if hint_problem(hint) is None else (None, "hint_shape")
 
 
@@ -1588,8 +1674,11 @@ def _merge_redetected(existing, draft, ingest):
         merged["remediation"] = draft["remediation"]
     if draft["source"] is not None:
         merged["source"] = draft["source"]
+    # 手掛かりは再検出の出力のものだけを残す（LD-59 の (1)。null・欄なし・形が合わず捨てた再検出は、前の手掛かりも消す）
     if draft.get("dynamic_hint") is not None:
         merged["dynamic_hint"] = draft["dynamic_hint"]
+    else:
+        merged.pop("dynamic_hint", None)
     if _CONFIDENCE_RANK[draft["confidence"]["level"]] > _CONFIDENCE_RANK[merged["confidence"]["level"]]:
         _set_confidence(merged, draft["confidence"]["level"], draft["confidence"]["basis"], ingest.now, ingest.run_id)
     if severity.rank(draft["severity"]["level"]) > severity.rank(merged["severity"]["level"]):

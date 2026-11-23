@@ -20,7 +20,11 @@
 #     active_values が実行の nonce から決めた値を入れた GET。hint の無い指摘は要求を作らない（元が再現済みなら
 #     B27 で DYNAMIC_NOT_PERFORMED）。値を作るのは active_values の 1 か所だけで、モデルが値を書く経路は無い
 #   版: 環境に version_source があれば、版の識別子を取る要求（kind が version・finding_id なし・check_class が VERSION）を
-#     先頭に置く。kind=path の name は host の根からの経路（probe が要求の経路と name を比べる）
+#     先頭に置く。kind=path の name は手掛かりの route と同じく base_url の経路からの相対（LD-59 の (5)）
+#   手掛かりの無い指摘は、能動も受動も要求を作らない（LD-59 の (2)。受動も経路を明示した手掛かりがあるときだけ）
+#   能動の要求を作らない指摘（LD-59 の (1)(3)。retest-static.json の dynamic_skip に理由を残す）: 手掛かりの根拠の
+#     ファイルが記録の時点のハッシュと違う（hint_stale。元が再現済みなら B27 で REMATCH_FAILED）・finding-verifier の
+#     判断が needs_human（needs_human）・seed の外で finding-verifier が確かめていない（unverified）
 #   要求が 1 件も無ければ書かない（引数の無い retest は対象の変種を 2 つまで足す）
 # - 結果は作業フォルダの tmp/retest-static.json（bb.retest-static/1）。SHA-256 を実行記録の retest_static に残し、B27 が照合する
 #
@@ -127,13 +131,8 @@ DNP = "DYNAMIC_NOT_PERFORMED"
 # 受動の確認の判断の規則（probe の derive。LD-55）: 指摘の観点 → (確認クラス, メソッド, 規則の ID)。表に無い観点
 # （VP-CFG-04・VP-TLS-01〜04 など）は確かめる対象を特定できないので要求を作らない。知識資産の dynamic-classes.json で
 # そのクラスが passive で、そのメソッドを許し、観点を扱うときだけ使う
-PASSIVE_RULES = {
-    "VP-ASW-09": ("DYN-P-HEADERS", "GET", "frame_protection"),
-    "VP-ASW-05": ("DYN-P-HEADERS", "GET", "csp_present"),
-    "VP-ASW-04": ("DYN-P-COOKIE", "GET", "cookie_secure"),
-    "VP-WHC-K": ("DYN-P-COOKIE", "GET", "cookie_secure"),
-    "VP-IPA20-07": ("DYN-P-TLS", "HEAD", "https_valid"),
-}
+# 表の正本は台帳（ledger.PASSIVE_RULES。台帳が受動の手掛かりを取り込む観点と同じ表を使う。LD-59 の (5)）
+PASSIVE_RULES = ledger_mod.PASSIVE_RULES
 VERSION_CHECK_CLASS = "VERSION"  # 版の識別子を取る要求の check_class（kind が version。plan.py が通す）
 TRAVERSAL_DEPTH = 8  # パストラバーサルの確認でたどる上の階層の数
 # probe の導出値の precondition → 理由コード（None は理由コードの無い前提確認の NG。動的は実施できない扱い）
@@ -1047,13 +1046,12 @@ def _dynamic_classes():
     return table
 
 
-def choose_env(scope_doc):
-    """動的な再確認に使う環境（local・staging の最初。無ければ最初の環境。どれも無ければ None）"""
-    envs = [env for env in (scope_doc or {}).get("environments") or [] if isinstance(env, dict)]
-    for env in envs:
-        if scope_guard.env_class(env) in ("local", "local_undeclared", "staging"):
-            return env
-    return envs[0] if envs else None
+def choose_env(scope_doc, today):
+    """動的な再確認に使う環境（LD-58 の (3)）。retest の B07 が環境の登録（step=env）を求める条件と食い違わせないため、
+    判定は scope_guard.retest_env の 1 か所だけ: 回答の期限（answers_valid_until）が切れた環境は選ばず（期限切れの後の
+    再登録は環境を足すだけなので、古い環境を選ぶと NO_ENV になる）、期限内の最新の登録。区分では絞らない（本番相当は
+    計画の段で PROD_UNSUPPORTED）。期限内が無ければ None"""
+    return scope_guard.retest_env(scope_doc, today)
 
 
 def _pct(text):
@@ -1065,16 +1063,15 @@ def _pct(text):
     return "".join(out)
 
 
-def join_url(base, route, param=None, value=None, absolute=False):
+def join_url(base, route, param=None, value=None):
     """環境の base_url の経路の後ろに route（/ から始まる相対）を足し、param があれば ?param=値（値は符号化）を付けた URL。
-    absolute が真なら route を host の根からの経路として使う（版の取り方の kind=path）。base_url を読めなければ None"""
+    base_url を読めなければ None"""
     try:
         target = netpolicy.parse_url(base)
     except netpolicy.UrlRejected:
         return None
     query = "%s=%s" % (param, _pct(value)) if param is not None else ""
-    path = route if absolute else target.path.rstrip("/") + route
-    return netpolicy.build_url(target.scheme, target.host, target.host_kind, target.port, path, query)
+    return netpolicy.build_url(target.scheme, target.host, target.host_kind, target.port, target.path.rstrip("/") + route, query)
 
 
 def request_token(nonce, finding_id, class_id):
@@ -1110,8 +1107,22 @@ def active_values(class_id, token):
     return []
 
 
-def _request(finding_id, method, url, check_class, derive, route, param, kind="check"):
-    return {"kind": kind, "finding_id": finding_id, "method": method, "url": url, "check_class": check_class, "derive": derive, "route": route, "param": param}
+def _request(finding_id, method, url, check_class, derive, route, param, kind="check", hint_run_id=None, observe_name=None):
+    """要求の 1 件（bb.dynamic-requests/1 の requests[]）。hint_run_id は手掛かりを記録した監査の run_id（承認画面の
+    「参照系の確認は監査の時点〈run_id〉のコード」。LD-59 の (1)）、observe_name は受動の確認で観察する名前
+    （DYN-P-COOKIE の Cookie の名前。probe はその名前の Cookie だけを見る。LD-59 の (2)）"""
+    return {
+        "kind": kind,
+        "finding_id": finding_id,
+        "method": method,
+        "url": url,
+        "check_class": check_class,
+        "derive": derive,
+        "route": route,
+        "param": param,
+        "hint_run_id": hint_run_id,
+        "observe_name": observe_name,
+    }
 
 
 def _class_usable(classes, class_id, method):
@@ -1120,22 +1131,17 @@ def _class_usable(classes, class_id, method):
 
 
 def passive_requests(finding, env, classes, nonce):
-    """受動の確認（環境の base_urls[0] の応答の観察。値を送らない）。観点の判断の規則が PASSIVE_RULES にある指摘だけ。
-    経路は、規則と同じクラスの受動の dynamic_hint（台帳が形を確かめたもの）があればその route、無ければ設定の指摘
-    （area が config）だけ / 。メソッドは規則のもの（hint の method は使わない）。DYN-P-TLS は https の環境だけ"""
+    """受動の確認（環境の base_urls[0] の応答の観察。値を送らない）。観点の判断の規則が PASSIVE_RULES にあり、規則と
+    同じクラスの受動の dynamic_hint（台帳が形を確かめたもの）で経路を明示した指摘だけ（LD-59 の (2)。手掛かりの無い
+    指摘で根の経路 / に戻って観察しない）。メソッドは規則のもの（hint の method は使わない）。DYN-P-COOKIE は hint の
+    param（Cookie の名前）を observe_name に入れる。DYN-P-TLS は https の環境だけ"""
     viewpoint_id = ((finding.get("class") or {}).get("viewpoint_id")) or ""
     rule = PASSIVE_RULES.get(viewpoint_id)
-    if rule is None:
+    hint = finding.get("dynamic_hint")
+    if rule is None or ledger_mod.hint_problem(hint) is not None or hint["class_id"] != rule[0]:
         return []
     class_id, method, derive = rule
-    hint = finding.get("dynamic_hint")
-    if isinstance(hint, dict) and hint.get("class_id") in ledger_mod.HINT_PASSIVE_CLASSES:
-        if hint["class_id"] != class_id or ledger_mod.hint_problem(hint) is not None:
-            return []
-        route = hint["route"]
-    elif finding.get("area") == "config":
-        route = "/"
-    else:
+    if class_id in ledger_mod.HINT_CONFIG_ONLY and finding.get("area") != "config":
         return []
     item = classes.get(class_id)
     if not _class_usable(classes, class_id, method) or item["mode"] != "passive" or viewpoint_id not in item["viewpoints"]:
@@ -1143,8 +1149,10 @@ def passive_requests(finding, env, classes, nonce):
     base = env["base_urls"][0]
     if class_id == "DYN-P-TLS" and not base.lower().startswith("https://"):
         return []
-    url = join_url(base, route)
-    return [_request(finding["finding_id"], method, url, class_id, derive, route, None)] if url else []
+    url = join_url(base, hint["route"])
+    observe = hint["param"] if class_id in ledger_mod.HINT_NAMED_PASSIVE else None
+    request = _request(finding["finding_id"], method, url, class_id, derive, hint["route"], None, hint_run_id=hint["run_id"], observe_name=observe)
+    return [request] if url else []
 
 
 def active_requests(finding, env, classes, nonce):
@@ -1163,7 +1171,7 @@ def active_requests(finding, env, classes, nonce):
         url = join_url(env["base_urls"][0], hint["route"], hint["param"], value)
         if url is None:
             return []
-        out.append(_request(finding["finding_id"], "GET", url, class_id, derive, hint["route"], hint["param"]))
+        out.append(_request(finding["finding_id"], "GET", url, class_id, derive, hint["route"], hint["param"], hint_run_id=hint["run_id"]))
     return out
 
 
@@ -1176,36 +1184,31 @@ for _class_id in ledger_mod.HINT_ACTIVE_CLASSES:
 
 
 def build_requests(finding, env, classes, nonce):
-    """1 件の指摘の動的な再確認の要求の並び（組み立てられなければ空）。能動の hint があればそのクラス、無ければ受動の規則"""
+    """1 件の指摘の動的な再確認の要求の並び（組み立てられなければ空）。hint のクラスの関数で作る。hint の無い指摘は
+    能動も受動も作らない（LD-54・LD-59 の (2)）"""
     if not isinstance(env, dict) or not env.get("base_urls"):
         return []
     hint = finding.get("dynamic_hint")
     if isinstance(hint, dict) and hint.get("class_id") in REQUEST_BUILDERS:
-        builder = REQUEST_BUILDERS[hint["class_id"]]
-        return builder(finding, env, classes, nonce)
-    rule = PASSIVE_RULES.get(((finding.get("class") or {}).get("viewpoint_id")) or "")
-    if rule is not None and rule[0] in REQUEST_BUILDERS:
-        return REQUEST_BUILDERS[rule[0]](finding, env, classes, nonce)
+        return REQUEST_BUILDERS[hint["class_id"]](finding, env, classes, nonce)
     return []
 
 
 def version_request(env):
     """版の識別子を取る要求（LD-55 の (2)。環境に version_source があるときだけ。計画の先頭に置く。finding_id は無い）。
-    kind が header は base_url の応答のその名前のヘッダを、path はその経路（host の根からの経路。probe は要求の経路が
-    name と同じときだけ読む）の本文の先頭を、probe が version_source の pattern で取り出す"""
+    kind が header は base_url の応答のその名前のヘッダを、path はその経路（手掛かりの route と同じく base_url の経路からの
+    相対。LD-59 の (5)）の本文の先頭を、probe が version_source の pattern で取り出す"""
     source = env.get("version_source") if isinstance(env, dict) else None
     if not isinstance(source, dict) or not env.get("base_urls"):
         return None
     route = "/"
-    absolute = False
     if source.get("kind") == "path":
         route = source.get("name")
         if not schema.matches(ledger_mod.HINT_ROUTE, route) or any(part in (".", "..") for part in route.split("/")):
             return None
-        absolute = True
     elif source.get("kind") != "header":
         return None
-    url = join_url(env["base_urls"][0], route, absolute=absolute)
+    url = join_url(env["base_urls"][0], route)
     return _request(None, "GET", url, VERSION_CHECK_CLASS, "version_id", route, None, kind="version") if url else None
 
 
@@ -1303,6 +1306,32 @@ def _suspect(finding):
     return ((finding.get("verification") or {}).get("decision")) == "needs_human"
 
 
+SKIP_HINT_STALE = "hint_stale"
+SKIP_NEEDS_HUMAN = "needs_human"
+SKIP_UNVERIFIED = "unverified"
+DYNAMIC_SKIPS = (SKIP_HINT_STALE, SKIP_NEEDS_HUMAN, SKIP_UNVERIFIED)
+SKIP_CODES = {SKIP_HINT_STALE: "REMATCH_FAILED"}  # B27 が元の再現済みの指摘に付ける原因の理由コード（既存の一覧から）
+
+
+def active_skip(session, finding):
+    """能動の手掛かりを持つ指摘から能動の要求を作らない理由（作ってよければ None。LD-59 の (1)(3)）。
+    finding-verifier の判断が needs_human / seed の外の指摘（候補 ID が null）で finding-verifier が confirm していない /
+    手掛かりの根拠のファイルが読めない・記録の時点のハッシュと違う（参照系だという判断は監査の時点のコードに基づく）"""
+    hint = finding.get("dynamic_hint")
+    if not isinstance(hint, dict) or hint.get("class_id") not in ledger_mod.HINT_ACTIVE_CLASSES:
+        return None
+    decision = (finding.get("verification") or {}).get("decision")
+    if decision == "needs_human":
+        return SKIP_NEEDS_HUMAN
+    if (finding.get("analysis") or {}).get("candidate_id") is None and decision != "confirm":
+        return SKIP_UNVERIFIED
+    evidence = hint.get("evidence") if isinstance(hint.get("evidence"), dict) else {}
+    text, _why = session.read(evidence.get("path") or "")
+    if text is None or ledger_mod.hint_basis_sha256(text) != evidence.get("sha256"):
+        return SKIP_HINT_STALE
+    return None
+
+
 def _raise_allowed(finding):
     """動的な再現で確度を再現済みに上げてよいか（観点表の retest の確度の上限が再現済みのときだけ）"""
     try:
@@ -1321,7 +1350,8 @@ STATIC_FINDING = schema.Obj(
         "origin": schema.Str(enum=ORIGINS),
         "elements": schema.Arr(schema.Obj(extra=True), max_items=ELEMENTS_MAX),
         "requests": schema.Arr(schema.Obj(extra=True), max_items=16),
-    }
+    },
+    optional={"dynamic_skip": schema.Nullable(schema.Str(enum=DYNAMIC_SKIPS))},
 )
 STATIC_DOC = schema.Obj(
     required={
@@ -1365,7 +1395,7 @@ def static_recheck(deps, run_id, limits=None):
         scope_doc, _status, _loc = scope_guard.load_scope(deps, state)
     except BBError:
         scope_doc = None
-    env = choose_env(scope_doc)
+    env = choose_env(scope_doc, scope_common.today(deps))
     classes = _dynamic_classes()
     nonce = _run_nonce(deps)
     items = []
@@ -1380,9 +1410,10 @@ def static_recheck(deps, run_id, limits=None):
             skipped.append({"finding_id": fid, "reason": finding["state"]["value"]})
             continue
         elements = recheck_finding(session, finding)
-        built = build_requests(finding, env, classes, nonce)
+        skip = active_skip(session, finding)
+        built = [] if skip else build_requests(finding, env, classes, nonce)
         requests.extend(built)
-        items.append({"finding_id": fid, "origin": _origin(finding), "elements": elements, "requests": built})
+        items.append({"finding_id": fid, "origin": _origin(finding), "elements": elements, "requests": built, "dynamic_skip": skip})
     env_id = env.get("env_id") if isinstance(env, dict) and schema.matches(schema.ENV_ID, env.get("env_id")) else None
     doc = {
         "schema": STATIC_SCHEMA,
@@ -1417,11 +1448,16 @@ def static_recheck(deps, run_id, limits=None):
         safe_io.remove_file(request_path, paths.roots(deps))
     counts = {R: 0, V: 0, U: 0}
     codes = []
+    skips = dict((name, 0) for name in DYNAMIC_SKIPS)
     for item in items:
         for element in item["elements"]:
             counts[element["static"]] += 1
             if element["static"] == U:
                 codes.extend(element["codes"])
+        if item["dynamic_skip"]:
+            skips[item["dynamic_skip"]] += 1
+            if item["dynamic_skip"] in SKIP_CODES:
+                codes.append(SKIP_CODES[item["dynamic_skip"]])
     run_log.append_event(
         deps,
         ctx,
@@ -1430,10 +1466,16 @@ def static_recheck(deps, run_id, limits=None):
             "static_sha256": digest,
             "counts": {"findings": len(items), "remaining": counts[R], "vanished": counts[V], "unknown": counts[U], "skipped": len(skipped)},
             "dynamic_requests": len(requests),
+            "dynamic_skipped": skips,
             "finding_ids": [item["finding_id"] for item in items][:EVENT_ITEMS_MAX],
         },
     )
     display = ["静的の再検査: 指摘 %d 件（要素の数: 残存 %d・消滅 %d・不明 %d）" % (len(items), counts[R], counts[V], counts[U])]
+    if any(skips.values()):
+        display.append(
+            "能動の確認を作らなかった指摘: 手掛かりの根拠のファイルが監査の後に変わった %d 件・人の確認待ち %d 件・"
+            "seed の外で未検証 %d 件（静的の再検査で判定します）" % (skips[SKIP_HINT_STALE], skips[SKIP_NEEDS_HUMAN], skips[SKIP_UNVERIFIED])
+        )
     if requests:
         display.append("動的な再確認の要求: %d 件（計画と承認の後に、検証環境へ GET・HEAD だけで確かめます）" % len(requests))
     elif any(item["origin"] == "d" for item in items):
@@ -1453,6 +1495,7 @@ def static_recheck(deps, run_id, limits=None):
                 "remaining": sum(1 for element in item["elements"] if element["static"] == R),
                 "vanished": sum(1 for element in item["elements"] if element["static"] == V),
                 "unknown": sum(1 for element in item["elements"] if element["static"] == U),
+                "dynamic_skip": item["dynamic_skip"],
             }
             for item in items[:EVENT_ITEMS_MAX]
         ],
@@ -1650,7 +1693,9 @@ def dynamic_observations(deps, state, run_id, static_doc, log, ctx=None):
     if not isinstance(dynamic, dict):
         causes = None
         for item in static_doc["findings"]:
-            if item.get("requests") or item["origin"] == "d":
+            if item.get("dynamic_skip") in SKIP_CODES:
+                out[item["finding_id"]] = {"observed": False, "codes": [SKIP_CODES[item["dynamic_skip"]]]}
+            elif item.get("requests") or item["origin"] == "d":
                 if causes is None:
                     causes = _plan_codes(deps, state, static_doc)
                 out[item["finding_id"]] = {"observed": False, "codes": list(causes)}
@@ -1672,7 +1717,8 @@ def dynamic_observations(deps, state, run_id, static_doc, log, ctx=None):
         fid = item["finding_id"]
         planned = [request for request in dynamic.get("requests") or [] if request.get("finding_id") == fid]
         if not planned:
-            out[fid] = {"observed": False, "codes": []}
+            # 能動の要求を作らなかった理由の理由コード（手掛かりが古い: REMATCH_FAILED。元が再現済みの判定不能の原因になる）
+            out[fid] = {"observed": False, "codes": [SKIP_CODES[item["dynamic_skip"]]] if item.get("dynamic_skip") in SKIP_CODES else []}
             continue
         if fid not in approved:
             out[fid] = {"observed": False, "codes": ["NOT_APPROVED"]}

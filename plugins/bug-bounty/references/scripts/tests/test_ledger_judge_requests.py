@@ -16,13 +16,16 @@ if hasattr(sys.stderr, "reconfigure"):
 import os
 import re
 import unittest
+from datetime import date, timedelta
 from urllib.parse import unquote
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import ledger_support as support  # noqa: E402
+import scope_testlib  # noqa: E402
 from core import netpolicy  # noqa: E402
 from ledger import judge, ledger  # noqa: E402
+from scope import scope_guard  # noqa: E402
 
 FINDING_ID = "BB-12345678-0001"
 NONCE = "0123456789abcdef0123456789abcdef"
@@ -41,11 +44,16 @@ DERIVES = (
 )
 
 
+HINT_RUN = "r20261120T010203Z-0a1b2c3d"  # 手掛かりを記録した監査の run_id
+
+
 def finding_of(spec):
+    """台帳の形の指摘（hint は台帳が確かめた形: evidence に位置と根拠のファイルのハッシュ、run_id は記録した監査）"""
     finding = {"finding_id": FINDING_ID, "area": spec["area"], "class": {"viewpoint_id": spec["viewpoint"]}}
     hint = spec.get("hint")
     if hint is not None:
-        finding["dynamic_hint"] = dict(hint, method="GET", evidence={"path": "src/app.py", "line_start": 3, "line_end": 3})
+        evidence = {"path": "src/app.py", "line_start": 3, "line_end": 3, "sha256": "a" * 64}
+        finding["dynamic_hint"] = dict(hint, method="GET", evidence=evidence, run_id=HINT_RUN)
     return finding
 
 
@@ -83,6 +91,8 @@ class RequestTable(unittest.TestCase):
                         (request["derive"], request["check_class"], request["method"], request["param"]),
                         (expect["derive"], expect["check_class"], expect["method"], expect["param"]),
                     )
+                    # 承認画面の「監査の時点〈run_id〉のコード」と、受動の確認で観察する名前（LD-59 の (1)(2)）
+                    self.assertEqual((request["hint_run_id"], request["observe_name"]), (HINT_RUN, expect.get("observe")))
                     path, key, value = split_url(request["url"])
                     self.assertEqual(path, expect["path"])
                     self.assertEqual(key, expect["param"])
@@ -137,16 +147,61 @@ class RequestTable(unittest.TestCase):
         self.assertEqual(len(judge.build_requests(finding_of(spec), env_of("http://127.0.0.1:8080/"), self.classes, NONCE)), 1)
 
 
+TODAY = date(2026, 11, 23)
+
+
+class EnvChoice(unittest.TestCase):
+    """B24 が動的な再確認に使う環境の選び方（LD-58 の (3)）。表は tables/ld58_judge_env.json。回答の期限が切れた環境は
+    選ばず、期限内の最新の登録を選ぶ。判定は retest の B07 と同じ scope_guard.retest_env で、期限の判定は
+    scope_guard.dynamic_codes の NO_ENV と同じ"""
+
+    def scope_of(self, envs):
+        out = []
+        for spec in envs:
+            env = scope_testlib.env_doc(spec["spec"], TODAY, env_id=spec["id"])
+            env["answers_valid_until"] = spec["until"] if "until" in spec else (TODAY + timedelta(days=spec["days"])).isoformat()
+            out.append(env)
+        return {"environments": out}
+
+    def test_ld58_rows(self):
+        table = support.load_table("ld58_judge_env.json")
+        self.assertIn("LD-58", table["ld"])
+        for row in table["rows"]:
+            with self.subTest(id=row["id"], what=row["what"]):
+                scope_doc = self.scope_of(row["envs"])
+                chosen = judge.choose_env(scope_doc, TODAY)
+                self.assertEqual(None if chosen is None else chosen["env_id"], row["expect"])
+                # B07 の step=env の条件（retest_env が None）と同じ判定
+                self.assertIs(chosen, scope_guard.retest_env(scope_doc, TODAY))
+                for env in scope_doc["environments"]:
+                    # 区分を production にした写しで比べる（staging の承諾の不足による NO_ENV を混ぜず、回答の期限だけを見る）
+                    codes = scope_guard.dynamic_codes("self", dict(env, **{"class": "production"}), "interactive", True, None, TODAY)
+                    self.assertEqual(not scope_guard.answers_valid(env, TODAY), "NO_ENV" in codes, env["env_id"])
+        self.assertIsNone(judge.choose_env(None, TODAY))
+        self.assertIsNone(judge.choose_env({"environments": ["e1", None]}, TODAY))
+
+
 class VersionRequest(unittest.TestCase):
     def test_header_and_path_sources(self):
         header = judge.version_request(env_of("http://127.0.0.1:8080/", {"kind": "header", "name": "X-App-Version", "pattern": "^(.+)$"}))
         self.assertEqual(
             header,
-            {"kind": "version", "finding_id": None, "method": "GET", "url": "http://127.0.0.1:8080/", "check_class": "VERSION", "derive": "version_id", "route": "/", "param": None},
+            {
+                "kind": "version",
+                "finding_id": None,
+                "method": "GET",
+                "url": "http://127.0.0.1:8080/",
+                "check_class": "VERSION",
+                "derive": "version_id",
+                "route": "/",
+                "param": None,
+                "hint_run_id": None,
+                "observe_name": None,
+            },
         )
-        # kind=path の name は host の根からの経路（probe の version_of が要求の経路と name を比べる）
+        # kind=path の name は手掛かりの route と同じく base_url の経路からの相対（LD-59 の (5)・rq-07）
         path = judge.version_request(env_of("https://staging.example.com/app/", {"kind": "path", "name": "/version.txt", "pattern": "^(.+)$"}))
-        self.assertEqual((path["url"], path["route"]), ("https://staging.example.com/version.txt", "/version.txt"))
+        self.assertEqual((path["url"], path["route"]), ("https://staging.example.com/app/version.txt", "/version.txt"))
         nested = judge.version_request(env_of("http://127.0.0.1:8080/", {"kind": "path", "name": "/app/build/version", "pattern": "^(.+)$"}))
         self.assertEqual(nested["url"], "http://127.0.0.1:8080/app/build/version")
 

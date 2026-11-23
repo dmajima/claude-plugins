@@ -47,12 +47,16 @@ APP = "\n".join(
         "@app.route(\"/login\")",
         "def login():",
         "    resp.set_cookie(\"sid\", sid)",
+        "# 一覧は /users で返す",
         "",
     ]
 )
+OTHER = "@app.route(\"/users\")\n"
+DOC = "# API\n\nGET /users の一覧\n"
 SQL_QUOTE = "        q = \"SELECT * FROM users WHERE id = \" + uid\n        return self.conn.execute(q)"
+SQL_DATAFLOW = [{"path": "src/app.py", "quote": "    return Repo().find(request.args[\"id\"])", "note": "入力源"}]
 COOKIE_QUOTE = "    resp.set_cookie(\"sid\", sid)"
-VIEWPOINTS = ["VP-ASW-01", "VP-ASW-04", "VP-IPA20-07"]
+VIEWPOINTS = ["VP-ASW-01", "VP-ASW-04", "VP-IPA20-07", "VP-TLS-01"]
 # inventory/work.py の packet（bb.packet/1）の形。候補 c0001 は src/db.py の 7 行
 PACKET = {
     "schema": "bb.packet/1",
@@ -68,6 +72,8 @@ PACKET = {
     ],
     "packages": [],
     "targets": [],
+    # files と context_files の相対パス（src/other.py は対象にあるが packet に無い）
+    "paths": ["src/db.py", "src/app.py", "docs/api.md"],
 }
 ABSENT = "absent"
 
@@ -83,7 +89,7 @@ def hint_of(spec):
 def item_of(viewpoint, hint):
     """出力の項目。viewpoint が無ければ packet の候補 c0001（SQL 注入）、あれば seed の外の指摘（候補 ID が null）"""
     if viewpoint is None:
-        item = support.item("VP-ASW-01", "src/db.py", SQL_QUOTE, candidate_id="c0001", rule_id="SEED-PY-SQLI-01")
+        item = support.item("VP-ASW-01", "src/db.py", SQL_QUOTE, candidate_id="c0001", rule_id="SEED-PY-SQLI-01", dataflow=copy.deepcopy(SQL_DATAFLOW))
     else:
         item = support.item(viewpoint, "src/app.py", COOKIE_QUOTE, rationale="セッションの Cookie に Secure が無い")
     if hint != ABSENT:
@@ -96,6 +102,8 @@ class HintBase(unittest.TestCase):
         env = support.Env()
         env.write_target("src/db.py", DB)
         env.write_target("src/app.py", APP)
+        env.write_target("src/other.py", OTHER)
+        env.write_target("docs/api.md", DOC)
         return env
 
     def ingest(self, env, items, name="out-p0001.txt"):
@@ -145,40 +153,50 @@ class HintTable(HintBase):
         given = hint_of(row["hint"])
         hint = finding["dynamic_hint"]
         self.assertEqual(
-            (hint["class_id"], hint["method"], hint["route"], hint["param"], sorted(hint)),
-            (given["class_id"], "GET", given["route"], given["param"], ["class_id", "evidence", "method", "param", "route"]),
+            (hint["class_id"], hint["method"], hint["route"], hint["param"], hint["run_id"], sorted(hint)),
+            (given["class_id"], "GET", given["route"], given["param"], env.run_id, ["class_id", "evidence", "method", "param", "route", "run_id"]),
         )
-        # 根拠の所在は引用を照合した位置だけ（引用の本文は台帳の hint に残さない）
-        self.assertEqual(sorted(hint["evidence"]), ["line_end", "line_start", "path"])
+        # 根拠の所在は引用を照合した位置と、記録の時点の根拠のファイルのハッシュだけ（引用の本文は台帳の hint に残さない）
+        text, _why = ledger.read_target_text(env.ctx(), hint["evidence"]["path"])
+        self.assertEqual(hint["evidence"]["sha256"], ledger.hint_basis_sha256(text))
         if "evidence" in expect:
-            self.assertEqual(hint["evidence"], expect["evidence"])
+            self.assertEqual(dict((key, hint["evidence"][key]) for key in ("path", "line_start", "line_end")), expect["evidence"])
         self.assertIsNone(ledger.hint_problem(hint))
 
 
 class HintRedetection(HintBase):
-    def test_new_hint_replaces_and_missing_hint_keeps(self):
-        """再検出の hint は新しいもので置き換え、hint の無い再検出は前の hint を残す（捨てた hint は前の hint を消さない）"""
+    def test_redetection_replaces_or_clears_the_hint(self):
+        """再検出の hint は新しいもので置き換える（run_id も再検出の監査）。hint の無い再検出・形が合わず捨てた再検出は、
+        前の hint も消す（LD-59 の (1)。古い手掛かりで能動の要求を作らない）"""
         env = self.make_env()
         try:
             first = {"class_id": "DYN-A-SQLI-CMP", "method": "GET", "route": "/users", "param": "id", "evidence": {"path": "src/app.py", "quote": "@app.route(\"/users\")"}}
             created = self.ingest(env, [item_of(None, first)])["data"]["created"]
             self.assertEqual(len(created), 1)
             fid = created[0]
-            second = dict(first, class_id="DYN-A-ERROR", route="/users/", param="uid")
-            for number, (run_id, hint, route) in enumerate(
+            second = dict(first, class_id="DYN-A-ERROR", route="/users/")
+            for number, (run_id, earlier, hint, expected) in enumerate(
                 [
-                    (support.RUN2, second, "/users/"),
-                    (support.RUN3, ABSENT, "/users/"),
-                    ("r20261126T010203Z-4d5e6f7a", dict(first, param="id;x"), "/users/"),
+                    (support.RUN2, first, second, ("DYN-A-ERROR", "/users/", support.RUN2)),
+                    (support.RUN3, second, ABSENT, None),
+                    ("r20261126T010203Z-4d5e6f7a", second, dict(first, param="id;x"), None),
+                    ("r20261127T010203Z-5e6f7a8b", second, None, None),
                 ]
             ):
                 with self.subTest(number=number, run_id=run_id):
+                    if number:
+                        # 前の再検出で hint を持たせてから、hint の無い・捨てる再検出を当てる
+                        env.start_run(("r20261128T000000Z-0a0b0c01", "r20261129T000000Z-0a0b0c02", "r20261130T000000Z-0a0b0c03")[number - 1])
+                        self.ingest(env, [item_of(None, earlier)])
+                        self.assertIsNotNone(self.view(env)["findings"][fid].get("dynamic_hint"))
                     env.start_run(run_id)
                     envelope = self.ingest(env, [item_of(None, hint)])
                     self.assertEqual(envelope["data"]["updated"], [fid])
-                    kept = self.view(env)["findings"][fid]["dynamic_hint"]
-                    self.assertEqual(kept["route"], route)
-                    self.assertEqual(kept["class_id"], "DYN-A-ERROR")
+                    kept = self.view(env)["findings"][fid].get("dynamic_hint")
+                    if expected is None:
+                        self.assertIsNone(kept)
+                    else:
+                        self.assertEqual((kept["class_id"], kept["route"], kept["run_id"]), expected)
         finally:
             env.close()
 

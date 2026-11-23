@@ -79,11 +79,14 @@ class DeriveTable(unittest.TestCase):
                 target = netpolicy.parse_url(spec.get("url", "https://staging.example.com/"))
                 tls = {"version": "TLSv1.3", "cipher": "TLS_AES_128_GCM_SHA256", "bits": 128, "not_after_epoch": None} if spec.get("tls") else None
                 response = probe_net.Response(spec["status"], [tuple(item) for item in spec.get("headers", [])], spec.get("body", "").encode("utf-8"), False, tls)
-                env = {"version_source": spec.get("version")}
+                env = {"version_source": spec.get("version"), "base_urls": [spec.get("base_url", "https://staging.example.com/")]}
                 if spec.get("version_request"):
                     item = {"check_class": probe_net.VERSION_CLASS, "finding_id": None, "derive": "version"}
                 else:
-                    item = {"check_class": "DYN-P-HEADERS", "finding_id": "BB-11111111-0001", "derive": spec.get("derive")}
+                    item = {"check_class": spec.get("check_class", "DYN-P-HEADERS"), "finding_id": "BB-11111111-0001", "derive": spec.get("derive")}
+                    if "observe_name" in spec:
+                        # plan.json の要求は、値があるときだけ observe_name を持つ（LD-59）
+                        item["observe_name"] = spec["observe_name"]
                 edge = spec.get("edge") or {"block": [], "markers": []}
                 hmap = probe_net.breaker.header_map(response.headers)
                 found = probe_net.judgement(item, response, hmap, target, edge, env)

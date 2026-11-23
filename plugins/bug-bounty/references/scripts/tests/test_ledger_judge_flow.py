@@ -51,8 +51,21 @@ DB_FIXED = [
 SETTINGS_FIXED = ["DEBUG = False", "ALLOWED_HOSTS = [\"*\"]"]
 NGINX = ["server {", "    add_header X-Frame-Options ALLOWALL;", "}"]
 NGINX_FIXED = ["server {", "    add_header X-Frame-Options SAMEORIGIN;", "}"]
-# 枠の保護（クリックジャッキング）の設定の指摘。受動の確認（DYN-P-HEADERS・規則 frame_protection）の要求が作られる
-CONFIG_SPEC = {"kind": "quote", "path": "conf/nginx.conf", "lines": [2, 2], "rule": None, "viewpoint": "VP-ASW-09", "area": "config"}
+# 枠の保護（クリックジャッキング）の設定の指摘。受動の手掛かり（DYN-P-HEADERS・経路 /）から、受動の確認（規則
+# frame_protection）の要求が作られる（手掛かりの無い指摘は / に戻って観察しない。LD-59 の (2)）
+CONFIG_SPEC = {"kind": "quote", "path": "conf/nginx.conf", "lines": [2, 2], "rule": None, "viewpoint": "VP-ASW-09", "area": "config", "hint": {"class_id": "DYN-P-HEADERS"}}
+APP = ["@app.route(\"/users\")", "def users():", "    return Repo().find(request.args[\"id\"])"]
+# SQL 注入の指摘（src/db.py の 7 行。元が再現済み）に、能動の手掛かり（SQL 注入の比較・/users の id。根拠は src/app.py の 1 行）
+SQLI_SPEC = {
+    "kind": "quote",
+    "path": "src/db.py",
+    "lines": [7, 7],
+    "rule": "SEED-PY-SQLI-01",
+    "viewpoint": "VP-ASW-01",
+    "origin": "d",
+    "verified": True,
+    "hint": {"class_id": "DYN-A-SQLI-CMP", "route": "/users", "param": "id", "path": "src/app.py", "lines": [1, 1]},
+}
 OK = {"verdict": "not_reproduced", "origin_evidence": True, "edge_signature": False, "precondition": None}
 HEADER_SOURCE = {"kind": "header", "name": "X-App-Version", "pattern": "^([0-9a-f]{40})$"}
 
@@ -87,11 +100,33 @@ class Base(unittest.TestCase):
                 judge_support.confirmed(finding, self.env.run_id)
             if spec.get("needs_human"):
                 judge_support.needs_human(finding, self.env.run_id)
+            if spec.get("verified"):
+                # finding-verifier が確かめた指摘（seed の外の指摘でも能動の要求を作ってよい。LD-59 の (3)）
+                judge_support.needs_human(finding, self.env.run_id)
+                gates = dict(("q%d" % number, "pass") for number in range(1, 8))
+                finding["verification"].update(decision="confirm", requested="confirm", confidence="firm", gates=gates, evidence_unverified=0, note="確かめた")
             if spec.get("level"):
                 finding["severity"]["level"] = spec["level"]
+            if spec.get("hint"):
+                finding["dynamic_hint"] = self.hint_of(spec)
             findings.append(finding)
         support.seed_ledger(self.env, findings)
         return [finding["finding_id"] for finding in findings]
+
+    def hint_of(self, spec):
+        """spec の hint（class_id・route・param・根拠の path と lines）を台帳の形にする（根拠のハッシュは今の内容から）"""
+        hint = spec["hint"]
+        path = hint.get("path", spec["path"])
+        span = hint.get("lines", spec["lines"])
+        text, _why = ledger.read_target_text(self.env.ctx(), path)
+        return {
+            "class_id": hint["class_id"],
+            "method": "GET",
+            "route": hint.get("route", "/"),
+            "param": hint.get("param"),
+            "evidence": {"path": path, "line_start": span[0], "line_end": span[1], "sha256": ledger.hint_basis_sha256(text)},
+            "run_id": self.env.run_id,
+        }
 
     def retest(self, args=None):
         """retest の実行（RUN2）を始めて B22 で対象を選ぶ（未対応 → 修正確認待ち）"""
@@ -285,6 +320,8 @@ class JudgeFlow(Base):
                     "derive": "frame_protection",
                     "route": "/",
                     "param": None,
+                    "hint_run_id": support.RUN,
+                    "observe_name": None,
                 }
             ],
         )
@@ -366,6 +403,72 @@ class JudgeFlow(Base):
         regression = self.finding(fid)["last_regression"]
         self.assertEqual((regression["result"], regression["reasons"]), ("indeterminate", [judge.DNP]))
         self.assertNotIn("ENV_UNREACHABLE", regression["reasons"])
+
+    def sqli_retest(self, app_after, spec=None):
+        """能動の手掛かりを持つ SQL 注入の指摘を直して B24 まで進める（app_after は retest の時点の src/app.py）"""
+        before = self.write({"src/db.py": "db", "src/app.py": APP})
+        ids = self.seed([dict(spec or SQLI_SPEC)], before)
+        self.retest()
+        scope_doc = self.save_scope()
+        self.env.write_target("src/db.py", lines(DB_FIXED))
+        self.env.write_target("src/app.py", lines(app_after))
+        static = self.call("static")
+        with open(self.tmp_path(judge.STATIC_FILE), encoding="utf-8") as handle:
+            item = json.load(handle)["findings"][0]
+        return ids[0], scope_doc, static, item
+
+    def test_active_hint_with_the_same_basis_makes_requests(self):
+        """根拠のファイルが記録の時点と同じなら、能動の要求（SQL 注入の比較の 4 件）を作り、手掛かりの監査の run_id を入れる"""
+        fid, _scope_doc, static, item = self.sqli_retest(APP)
+        self.assertEqual((item["dynamic_skip"], len(item["requests"])), (None, 4))
+        self.assertEqual(set(request["hint_run_id"] for request in item["requests"]), {support.RUN})
+        self.assertEqual(static["data"]["dynamic_requests"], 4)
+
+    def test_active_hint_is_not_used_when_the_basis_changed(self):
+        """根拠のファイルが監査の後に変わった手掛かりから能動の要求を作らない（LD-59 の (1)。静的の再検査で閉じる）。
+        元が再現済みの指摘は判定不能で、原因の理由コードは REMATCH_FAILED"""
+        fid, _scope_doc, static, item = self.sqli_retest(APP + ["# 変更"])
+        self.assertEqual((item["dynamic_skip"], item["requests"]), ("hint_stale", []))
+        self.assertFalse(os.path.exists(self.tmp_path(judge.DYNAMIC_REQUESTS_FILE)))
+        self.assertIn("REMATCH_FAILED", static["reasons"])
+        self.call("version")
+        self.call("judge")
+        regression = self.finding(fid)["last_regression"]
+        self.assertEqual(regression["result"], "indeterminate")
+        self.assertEqual(set(regression["reasons"]), {"REMATCH_FAILED", judge.DNP})
+
+    def test_active_hint_needs_a_verified_finding(self):
+        """finding-verifier が needs_human にした指摘と、seed の外で確かめていない指摘には能動の要求を作らない（LD-59 の (3)）"""
+        for name, spec, skip in (
+            ("needs_human", dict(SQLI_SPEC, verified=False, needs_human=True), "needs_human"),
+            ("unverified", dict(SQLI_SPEC, verified=False), "unverified"),
+        ):
+            with self.subTest(name=name):
+                self.env.close()
+                self.env = support.Env()
+                _fid, _scope_doc, _static, item = self.sqli_retest(APP, spec=spec)
+                self.assertEqual((item["dynamic_skip"], item["requests"]), (skip, []))
+
+    def test_expired_env_is_not_used_after_re_registration(self):
+        """回答の期限が切れた環境は B24 が選ばない（LD-58 の (3)）。期限切れの後の再登録で足した環境を使い、計画（B14）も
+        その環境で作る。期限内の環境が無ければ要求を作らない（retest の B07 が環境の登録を求める）"""
+        fid, scope_doc, _fixed = self.config_retest()
+        state = self.state()
+        loc = scope_common.location(self.env.deps, state)
+        today = scope_common.today(self.env.deps)
+        scope_doc["environments"][0]["answers_valid_until"] = (today - timedelta(days=1)).isoformat()
+        scope_guard.save_scope(self.env.deps, loc, scope_doc, RUN2)
+        self.call("static")
+        self.assertFalse(os.path.exists(self.tmp_path(judge.DYNAMIC_REQUESTS_FILE)))
+        scope_doc["environments"].append(scope_testlib.env_doc("local_declared", today, env_id="e2"))
+        scope_guard.save_scope(self.env.deps, loc, scope_doc, RUN2)
+        static = self.call("static")
+        self.assertEqual(static["data"]["env_id"], "e2")
+        with open(self.tmp_path(judge.DYNAMIC_REQUESTS_FILE), encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle)["env_id"], "e2")
+        plan = self.make_plan(scope_doc)
+        self.assertEqual(plan["dynamic"]["env_id"], "e2")
+        self.assertTrue(any(item["finding_id"] == fid for item in plan["dynamic"]["requests"]))
 
     def test_dynamic_not_approved(self):
         fid, scope_doc, _fixed = self.config_retest()

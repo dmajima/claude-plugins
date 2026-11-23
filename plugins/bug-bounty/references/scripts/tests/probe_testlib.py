@@ -40,6 +40,8 @@ load_table = lib.load_table
 ENVS = {
     "staging_private": {"class": "staging", "url": "https://staging.example.com/", "cidrs": ["10.0.0.0/8"], "condition": "yes"},
     "staging_public": {"class": "staging", "url": "https://staging.example.com/", "cidrs": [], "condition": "yes"},
+    # base_url に経路がある検証環境（LD-59 の (5): 手掛かりの route と版の経路は、この経路からの相対）
+    "staging_app": {"class": "staging", "url": "https://staging.example.com/app/", "cidrs": ["10.0.0.0/8"], "condition": "yes"},
     "staging_condition_unknown": {"class": "staging", "url": "https://staging.example.com/", "cidrs": ["10.0.0.0/8"], "condition": "unknown"},
     "production": {"class": "production", "url": "https://staging.example.com/", "cidrs": ["10.0.0.0/8"], "condition": "yes"},
     "local": {"class": "local", "url": "http://127.0.0.1:8080/", "cidrs": ["127.0.0.0/8", "::1/128"], "declaration": True},
@@ -50,6 +52,7 @@ ENVS = {
 RESOLVE = {
     "staging_private": {STAGING_HOST: [PRIVATE_IP]},
     "staging_public": {STAGING_HOST: [PUBLIC_IP]},
+    "staging_app": {STAGING_HOST: [PRIVATE_IP]},
     "staging_condition_unknown": {STAGING_HOST: [PRIVATE_IP]},
     "production": {STAGING_HOST: [PRIVATE_IP]},
     "local": {},
