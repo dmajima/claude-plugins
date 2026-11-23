@@ -1,0 +1,23 @@
+{
+  "ac": "AC-03",
+  "inv": ["INV-46", "INV-47"],
+  "batch": "first",
+  "note": "L2 の保存先の代表の組（cwd 6 種 × 除外 7 状態 × 区分 × 対話）。除外の確かめは本物の git の check-ignore。root は cwd 側のリポジトリ（repo の行）。second_reason は同じ cwd の 2 回目（非対話）の理由",
+  "rows": [
+    {"id": "ac03-l2-001", "input": {"cwd": "outside_repo", "exclusion": "gitignore", "asset": "self", "attended": true}, "expect": {"kind": "repo", "root": "ws", "reason": "excluded"}},
+    {"id": "ac03-l2-002", "input": {"cwd": "outside_repo", "exclusion": "none", "asset": "self", "attended": true}, "expect": {"kind": "home", "root": null, "reason": "not_excluded"}},
+    {"id": "ac03-l2-003", "input": {"cwd": "outside_repo", "exclusion": "info_exclude", "asset": "self", "attended": true}, "expect": {"kind": "repo", "root": "ws", "reason": "excluded"}},
+    {"id": "ac03-l2-004", "input": {"cwd": "outside_repo", "exclusion": "negated", "asset": "self", "attended": true}, "expect": {"kind": "home", "root": null, "reason": "not_excluded"}},
+    {"id": "ac03-l2-005", "input": {"cwd": "outside_repo", "exclusion": "tracked", "asset": "self", "attended": true}, "expect": {"kind": "home", "root": null, "reason": "not_excluded"}},
+    {"id": "ac03-l2-006", "input": {"cwd": "outside_repo", "exclusion": "git_missing", "asset": "self", "attended": true}, "expect": {"kind": "home", "root": null, "reason": "exclusion_unknown"}},
+    {"id": "ac03-l2-007", "input": {"cwd": "outside_repo", "exclusion": "gitignore", "asset": "customer", "attended": true}, "expect": {"kind": "repo", "root": "ws", "reason": "excluded"}},
+    {"id": "ac03-l2-008", "input": {"cwd": "outside_repo", "exclusion": "none", "asset": "customer", "attended": true}, "expect": {"kind": "home", "root": null, "reason": "not_excluded"}},
+    {"id": "ac03-l2-009", "input": {"cwd": "target_inside", "exclusion": "gitignore", "asset": "self", "attended": true}, "expect": {"kind": "home", "root": null, "reason": "repo_is_target"}},
+    {"id": "ac03-l2-010", "input": {"cwd": "no_repo", "exclusion": "none", "asset": "self", "attended": true}, "expect": {"kind": "home", "root": null, "reason": "no_repo"}},
+    {"id": "ac03-l2-011", "input": {"cwd": "link_in_path", "exclusion": "gitignore", "asset": "self", "attended": true}, "expect": {"kind": "home", "root": null, "reason": "link_in_path"}},
+    {"id": "ac03-l2-012", "input": {"cwd": "worktree", "exclusion": "gitignore", "asset": "self", "attended": true}, "expect": {"kind": "repo", "root": "wt", "reason": "excluded"}},
+    {"id": "ac03-l2-013", "input": {"cwd": "nested", "exclusion": "gitignore", "asset": "self", "attended": true}, "expect": {"kind": "repo", "root": "outer/inner", "reason": "excluded"}},
+    {"id": "ac03-l2-014", "input": {"cwd": "outside_repo", "exclusion": "gitignore", "asset": "self", "attended": false}, "expect": {"kind": "repo", "root": "ws", "reason": "excluded", "second_reason": "fixed"}},
+    {"id": "ac03-l2-015", "input": {"cwd": "no_repo", "exclusion": "none", "asset": "self", "attended": false}, "expect": {"kind": "home", "root": null, "reason": "no_repo", "second_reason": "fixed"}}
+  ]
+}

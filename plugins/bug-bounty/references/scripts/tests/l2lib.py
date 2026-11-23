@@ -87,12 +87,15 @@ AUDIT_AFTER = {
     "tree snapshot": "scope show",
     "scope show": "inventory scan",
     "acceptance check": "inventory scan",
+    "ask make:asset": "inventory scan",
+    "ask make:rerun": "inventory scan",
     "ask record:asset": "inventory scan",
     "ask record:rerun": "inventory scan",
     "consent check": "inventory scan",
     "inventory scan": "intel lockfiles",
     "intel lockfiles": "plan make",
     "plan make": "work next",
+    "ask make:approve": "work next",
     "ask record:approve": "work next",
     "ledger ingest": "work next",
     "intel query": "work next",
@@ -105,6 +108,8 @@ RETEST_AFTER = {
     "preflight run": "tree snapshot",
     "tree snapshot": "scope show",
     "scope show": "retest select",
+    "ask make:env": "retest select",
+    "ask make:layers": "retest select",
     "ask record:env": "retest select",
     "ask record:layers": "retest select",
     "consent check": "retest select",
@@ -112,6 +117,8 @@ RETEST_AFTER = {
     "retest select": "retest static",
     "retest static": "plan make",
     "plan make": "retest version",
+    # 動的確認の計画が無いとき（フック未確認・非対話・顧客など）、B11 は質問を出さずに next が空（flow-retest.md の 1 章の 8）
+    "ask make:retest": "retest version",
     "ask record:retest": "probe prepare",
     "probe prepare": "retest version",
     "probe run": "retest version",
@@ -509,6 +516,8 @@ class HookRunner(object):
     def run(self, session_id, tool_name, tool_input, permission_mode="default", extra=None, raw=None):
         """フックを 1 回起こす（raw を渡すと入力のバイト列をそのまま使う）。HookResult"""
         payload = raw if raw is not None else self.payload(session_id, tool_name, tool_input, permission_mode, extra=extra)
+        # バイト列で受け渡すのが意図: 入力は任意のバイト列（不正な UTF-8・NUL・4 MB などフックの試験の入力）を渡すため
+        # encoding を付けない。出力はすぐ下で utf-8・errors="replace" で読む
         done = subprocess.run(
             [self.bash, "-c", self.command],
             input=payload,
@@ -856,10 +865,12 @@ class Flow(object):
             yield
 
     def _call(self, argv, interp=None):
-        """dispatch.main を呼び、(終了コード, 封筒, 標準出力, 標準エラー)"""
+        """dispatch.main を呼び、(終了コード, 封筒, 標準出力, 標準エラー)。呼ぶ間だけ sys.argv を本番の cli.py の起動と同じ
+        [cli.py, REST の語…] にする（refresh の next は sys.argv[0] から ENTRY を求める。refresh_scan.entry_from_argv0）"""
         out = scope_testlib.Capture()
         err = scope_testlib.Capture()
-        with self._patched(), contextlib.redirect_stdout(out.stream), contextlib.redirect_stderr(err.stream):
+        with self._patched(), mock.patch.object(sys, "argv", [CLI] + list(argv)), contextlib.redirect_stdout(out.stream), \
+                contextlib.redirect_stderr(err.stream):
             code = dispatch.main(list(argv), deps=self.deps, out=out.stream, interp=interp)
         text = out.text()
         errors = err.text()
@@ -879,10 +890,10 @@ class Flow(object):
         env["USERPROFILE"] = self.sb.home
         done = subprocess.run(
             [BASH, ENTRY] + _words(rest), cwd=self.cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-            timeout=120,
+            encoding="utf-8", errors="replace", timeout=120,
         )
-        text = done.stdout.decode("utf-8", "replace")
-        errors = done.stderr.decode("utf-8", "replace")
+        text = done.stdout
+        errors = done.stderr
         self.stdout_lines.extend(text.splitlines())
         self.stderr_lines.extend(errors.splitlines())
         lines = [line for line in text.splitlines() if line.strip()]
@@ -1000,10 +1011,10 @@ class Flow(object):
     def _fallback(self, env):
         table = AUDIT_AFTER if self.mode == "audit" else RETEST_AFTER
         cmd = env.get("cmd")
-        if cmd == "ask record":
-            # 封筒の data に step が無いことがあるので、実行した REST の --step から取る
+        if cmd in ("ask record", "ask make"):
+            # 封筒の data に step が無いことがあるので、実行した REST の --step から取る（ask make は質問を出さずに next が空のとき）
             found = re.search(r"--step ([a-z]+)", self.last_rest or "")
-            cmd = "ask record:%s" % (found.group(1) if found else (env.get("data") or {}).get("step") or "")
+            cmd = "%s:%s" % (cmd, found.group(1) if found else (env.get("data") or {}).get("step") or "")
         if cmd == "canary check":
             return ["__args__"]
         if self.mode == "refresh":
@@ -1194,8 +1205,9 @@ class Flow(object):
                 if not self.queue:
                     self.queue = self._finish_steps()
                 continue
-            if not self.queue:
-                self.queue = list(new_env.get("next") or [])
+            # 実行した命令の封筒に next があれば、それを先に済ませてから元の残りに戻る（audit-scope の envelope.md・
+            # env-registration.md の 7 章・audit-retest の procedures.md。例: consent template → 入力要求 → consent check → scope token）
+            self.queue = list(new_env.get("next") or []) + self.queue
         return self
 
     def run_until(self, *prefixes):

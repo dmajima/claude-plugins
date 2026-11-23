@@ -1,0 +1,20 @@
+{
+  "ac": "AC-54",
+  "inv": ["INV-30"],
+  "batch": "first",
+  "note": "L2 の診断全体の上限の境界。上限の値は表に書き写さず、基準の通しで測った使用量 N から上限 = N + delta を作る（delta +1 は使用量が上限 - 1、0 は上限ちょうど、-1 は上限 + 1）。module は上限を持つモジュール（inventory か work）、stage は上限を超えたときに止まる段",
+  "rows": [
+    {"id": "ac54-l2-001", "input": {"limit": "files", "module": "inventory", "delta": 1}, "expect": {"exceeded": false}},
+    {"id": "ac54-l2-002", "input": {"limit": "files", "module": "inventory", "delta": 0}, "expect": {"exceeded": false}},
+    {"id": "ac54-l2-003", "input": {"limit": "files", "module": "inventory", "delta": -1}, "expect": {"exceeded": true, "stage": "inventory scan"}},
+    {"id": "ac54-l2-004", "input": {"limit": "bytes", "module": "inventory", "delta": 1}, "expect": {"exceeded": false}},
+    {"id": "ac54-l2-005", "input": {"limit": "bytes", "module": "inventory", "delta": 0}, "expect": {"exceeded": false}},
+    {"id": "ac54-l2-006", "input": {"limit": "bytes", "module": "inventory", "delta": -1}, "expect": {"exceeded": true, "stage": "inventory scan"}},
+    {"id": "ac54-l2-007", "input": {"limit": "agents", "module": "work", "delta": 1}, "expect": {"exceeded": false}},
+    {"id": "ac54-l2-008", "input": {"limit": "agents", "module": "work", "delta": 0}, "expect": {"exceeded": false}},
+    {"id": "ac54-l2-009", "input": {"limit": "agents", "module": "work", "delta": -1}, "expect": {"exceeded": true, "stage": "work next"}},
+    {"id": "ac54-l2-010", "input": {"limit": "retries", "module": "work", "delta": 1}, "expect": {"exceeded": false}},
+    {"id": "ac54-l2-011", "input": {"limit": "retries", "module": "work", "delta": 0}, "expect": {"exceeded": false}},
+    {"id": "ac54-l2-012", "input": {"limit": "retries", "module": "work", "delta": -1}, "expect": {"exceeded": true, "stage": "work retry"}}
+  ]
+}

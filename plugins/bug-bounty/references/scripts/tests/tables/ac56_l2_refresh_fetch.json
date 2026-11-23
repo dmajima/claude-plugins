@@ -1,0 +1,24 @@
+{
+  "ac": "AC-56",
+  "inv": ["INV-38", "INV-39"],
+  "batch": "first",
+  "note": "L2 の点検の取得の故障。per_url は 1 回の点検の流れで、取り出しの型ごとの nth 番目の取得先に response を返す。ほかの group は 1 行 1 回の流れ。応答の本文には実行時に作る目印を入れ、全出力に出ないことを確かめる",
+  "rows": [
+    {"id": "ac56-l2-001", "input": {"group": "per_url", "extract": "ghsa_record", "nth": 0, "response": "status_401"}, "expect": {"outcome": "manual", "kind": "auth_required"}},
+    {"id": "ac56-l2-002", "input": {"group": "per_url", "extract": "ghsa_record", "nth": 1, "response": "xml_doctype"}, "expect": {"outcome": "failed", "kind": "xml_doctype"}},
+    {"id": "ac56-l2-003", "input": {"group": "per_url", "extract": "ghsa_record", "nth": 2, "response": "redirect_offsite"}, "expect": {"outcome": "manual", "kind": "redirect_offsite"}},
+    {"id": "ac56-l2-004", "input": {"group": "per_url", "extract": "ghsa_record", "nth": 3, "response": "redirect_same_host"}, "expect": {"outcome": "failed", "kind": "moved"}},
+    {"id": "ac56-l2-005", "input": {"group": "per_url", "extract": "osv_record", "nth": 0, "response": "content_length_mismatch"}, "expect": {"outcome": "failed", "kind": "partial"}},
+    {"id": "ac56-l2-006", "input": {"group": "per_url", "extract": "osv_record", "nth": 1, "response": "wrong_id"}, "expect": {"outcome": "failed", "kind": "format"}},
+    {"id": "ac56-l2-007", "input": {"group": "per_url", "extract": "osv_record", "nth": 2, "response": "status_404"}, "expect": {"outcome": "failed", "kind": "http_404"}},
+    {"id": "ac56-l2-008", "input": {"group": "per_url", "extract": "osv_record", "nth": 3, "response": "too_large"}, "expect": {"outcome": "failed", "kind": "too_large"}},
+    {"id": "ac56-l2-009", "input": {"group": "per_url", "extract": "osv_record", "nth": 4, "response": "truncated_json"}, "expect": {"outcome": "failed", "kind": "format"}},
+    {"id": "ac56-l2-010", "input": {"group": "per_url", "extract": "github_commit", "nth": 0, "response": "list_too_many"}, "expect": {"outcome": "failed", "kind": "too_many"}},
+    {"id": "ac56-l2-011", "input": {"group": "per_url", "extract": "github_release", "nth": 0, "response": "html_page"}, "expect": {"outcome": "failed", "kind": "content_type"}},
+    {"id": "ac56-l2-012", "input": {"group": "per_url", "terms": "unknown"}, "expect": {"fetched": 0, "line": "terms_unknown"}},
+    {"id": "ac56-l2-013", "input": {"group": "robots_disallow", "host": "api.osv.dev"}, "expect": {"outcome": "manual", "kind": "robots_disallow"}},
+    {"id": "ac56-l2-014", "input": {"group": "robots_unreachable", "host": "api.github.com"}, "expect": {"outcome": "failed", "kind": "robots_unreachable"}},
+    {"id": "ac56-l2-015", "input": {"group": "count_limit"}, "expect": {"outcome": "failed", "kind": "count_limit"}},
+    {"id": "ac56-l2-016", "input": {"group": "terms_no", "source": "SRC-OSV"}, "expect": {"fetched": 0, "line": "terms_no"}}
+  ]
+}
