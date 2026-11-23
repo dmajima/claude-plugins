@@ -1,0 +1,41 @@
+{
+  "ac": "LD-86",
+  "inv": [],
+  "batch": "first",
+  "note": "回答の 1 件分（core/askbind.py の answer_item と selection_item。LD-86 の (1)(3)(4)）。questions は問の名前 → 問（AskUserQuestion に渡す形）。行の raw は AskUserQuestion の回答の文字列（null はその問の回答が無い）、expect はフックの側の 1 件分（kind・labels。other は自由記入の比べる文字列で、試験が NFC と前後の空白の除去の後の SHA-256 にする）。inbox は answers.md の書き方で inbox に書いた回答（selected・other）で、selection_item がフックの側と一致すること（inbox_match が false の行は一致しないこと）を確かめる。ld86a-027 は結合文字（か + 濁点）の NFC、ld86a-028 は区切りが \", \" でない複数選択",
+  "questions": {
+    "single": {"question": "② 実行の承認\n対象: C:/t（リモートなし）・区分 自分または自社", "header": "実行の承認", "options": [{"label": "中止", "description": "診断を始めません"}, {"label": "実行（外部照会なし・#abcd）", "description": "外部照会をせずに診断します"}], "multiSelect": false},
+    "multi": {"question": "⑥ 顧客との契約で確かめた項目をすべて選んでください", "header": "契約の確認", "options": [{"label": "AI サービスでの処理", "description": "AI サービスで処理してよい（必須）"}, {"label": "個人データの取り決め", "description": "個人データの取り決めがある"}, {"label": "返却・削除の取り決め", "description": "返却・削除の取り決めがある"}], "multiSelect": true},
+    "comma": {"question": "受容の確認", "header": "受容の確認", "options": [{"label": "A, B", "description": "1 つ目"}, {"label": "A", "description": "2 つ目"}, {"label": "B", "description": "3 つ目"}], "multiSelect": true}
+  },
+  "rows": [
+    {"id": "ld86a-001", "question": "single", "raw": "実行（外部照会なし・#abcd）", "expect": {"kind": "label", "labels": ["実行（外部照会なし・#abcd）"], "other": null}, "inbox": {"selected": ["実行（外部照会なし・#abcd）"], "other": null}},
+    {"id": "ld86a-002", "question": "single", "raw": "中止", "expect": {"kind": "label", "labels": ["中止"], "other": null}, "inbox": {"selected": ["中止"], "other": null}},
+    {"id": "ld86a-003", "question": "single", "raw": "やっぱり後で", "expect": {"kind": "other", "labels": [], "other": "やっぱり後で"}, "inbox": {"selected": [], "other": "やっぱり後で"}},
+    {"id": "ld86a-004", "question": "single", "raw": "実行（外部照会なし・#abcd） ", "expect": {"kind": "other", "labels": [], "other": "実行（外部照会なし・#abcd）"}, "inbox": {"selected": [], "other": "実行（外部照会なし・#abcd） "}},
+    {"id": "ld86a-005", "question": "single", "raw": null, "expect": {"kind": "none", "labels": [], "other": null}, "inbox": {"selected": [], "other": null}},
+    {"id": "ld86a-006", "question": "single", "raw": "", "expect": {"kind": "none", "labels": [], "other": null}, "inbox": {"selected": [], "other": ""}},
+    {"id": "ld86a-007", "question": "single", "raw": "   ", "expect": {"kind": "none", "labels": [], "other": null}, "inbox": {"selected": [], "other": null}},
+    {"id": "ld86a-008", "question": "single", "raw": "やっぱり後で", "expect": {"kind": "other", "labels": [], "other": "やっぱり後で"}, "inbox": {"selected": ["実行（外部照会なし・#abcd）"], "other": "やっぱり後で"}, "inbox_match": false},
+    {"id": "ld86a-009", "question": "single", "raw": "中止", "expect": {"kind": "label", "labels": ["中止"], "other": null}, "inbox": {"selected": ["実行（外部照会なし・#abcd）"], "other": null}, "inbox_match": false},
+    {"id": "ld86a-010", "question": "single", "raw": "やっぱり後で", "expect": {"kind": "other", "labels": [], "other": "やっぱり後で"}, "inbox": {"selected": [], "other": "別の文"}, "inbox_match": false},
+    {"id": "ld86a-011", "question": "multi", "raw": "AI サービスでの処理", "expect": {"kind": "labels", "labels": ["AI サービスでの処理"], "other": null}, "inbox": {"selected": ["AI サービスでの処理"], "other": null}},
+    {"id": "ld86a-012", "question": "multi", "raw": "AI サービスでの処理, 個人データの取り決め", "expect": {"kind": "labels", "labels": ["AI サービスでの処理", "個人データの取り決め"], "other": null}, "inbox": {"selected": ["個人データの取り決め", "AI サービスでの処理"], "other": null}},
+    {"id": "ld86a-013", "question": "multi", "raw": "個人データの取り決め, AI サービスでの処理", "expect": {"kind": "labels", "labels": ["AI サービスでの処理", "個人データの取り決め"], "other": null}, "inbox": {"selected": ["AI サービスでの処理", "個人データの取り決め"], "other": null}},
+    {"id": "ld86a-014", "question": "multi", "raw": "AI サービスでの処理, 個人データの取り決め, 返却・削除の取り決め", "expect": {"kind": "labels", "labels": ["AI サービスでの処理", "個人データの取り決め", "返却・削除の取り決め"], "other": null}, "inbox": {"selected": ["AI サービスでの処理", "個人データの取り決め", "返却・削除の取り決め"], "other": null}},
+    {"id": "ld86a-015", "question": "multi", "raw": "AI サービスでの処理, 顧客に確認中", "expect": {"kind": "other", "labels": ["AI サービスでの処理"], "other": "顧客に確認中"}, "inbox": {"selected": ["AI サービスでの処理"], "other": "顧客に確認中"}},
+    {"id": "ld86a-016", "question": "multi", "raw": "顧客に確認中, AI サービスでの処理", "expect": {"kind": "other", "labels": ["AI サービスでの処理"], "other": "顧客に確認中"}, "inbox": {"selected": ["AI サービスでの処理"], "other": "顧客に確認中"}},
+    {"id": "ld86a-017", "question": "multi", "raw": "AI サービスでの処理, 確認中, 返却・削除の取り決め", "expect": {"kind": "other", "labels": ["AI サービスでの処理", "返却・削除の取り決め"], "other": "確認中"}, "inbox": {"selected": ["返却・削除の取り決め", "AI サービスでの処理"], "other": "確認中"}},
+    {"id": "ld86a-018", "question": "multi", "raw": "顧客に確認中", "expect": {"kind": "other", "labels": [], "other": "顧客に確認中"}, "inbox": {"selected": [], "other": "顧客に確認中"}},
+    {"id": "ld86a-019", "question": "multi", "raw": "AI サービスでの処理, 確認中, 一部", "expect": {"kind": "other", "labels": ["AI サービスでの処理"], "other": "確認中, 一部"}, "inbox": {"selected": ["AI サービスでの処理"], "other": "確認中, 一部"}},
+    {"id": "ld86a-020", "question": "multi", "raw": "", "expect": {"kind": "none", "labels": [], "other": null}, "inbox": {"selected": [], "other": null}},
+    {"id": "ld86a-021", "question": "multi", "raw": null, "expect": {"kind": "none", "labels": [], "other": null}, "inbox": {"selected": [], "other": null}},
+    {"id": "ld86a-022", "question": "multi", "raw": "AI サービスでの処理", "expect": {"kind": "labels", "labels": ["AI サービスでの処理"], "other": null}, "inbox": {"selected": ["AI サービスでの処理", "個人データの取り決め"], "other": null}, "inbox_match": false},
+    {"id": "ld86a-023", "question": "multi", "raw": "AI サービスでの処理, 顧客に確認中", "expect": {"kind": "other", "labels": ["AI サービスでの処理"], "other": "顧客に確認中"}, "inbox": {"selected": [], "other": "AI サービスでの処理, 顧客に確認中"}, "inbox_match": false},
+    {"id": "ld86a-024", "question": "comma", "raw": "A, B", "expect": {"kind": "other", "labels": [], "other": "A, B"}, "inbox": {"selected": [], "other": "A, B"}},
+    {"id": "ld86a-025", "question": "comma", "raw": "A, B, A", "expect": {"kind": "labels", "labels": ["A, B", "A"], "other": null}, "inbox": {"selected": ["A", "A, B"], "other": null}},
+    {"id": "ld86a-026", "question": "comma", "raw": "B", "expect": {"kind": "labels", "labels": ["B"], "other": null}, "inbox": {"selected": ["B"], "other": null}},
+    {"id": "ld86a-027", "question": "single", "raw": "\u304b\u3099", "expect": {"kind": "other", "labels": [], "other": "\u304c"}, "inbox": {"selected": [], "other": "\u304c"}},
+    {"id": "ld86a-028", "question": "multi", "raw": "AI サービスでの処理,個人データの取り決め", "expect": {"kind": "other", "labels": [], "other": "AI サービスでの処理,個人データの取り決め"}, "inbox": {"selected": [], "other": "AI サービスでの処理,個人データの取り決め"}}
+  ]
+}

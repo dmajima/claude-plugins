@@ -11,6 +11,8 @@ audit-scope の段ごとの手順と分岐。命令の形の正本はプラグ�
 | `<対象>` | B04（args validate）の封筒の `data.target`（対象の絶対パス） |
 | AQ | AskUserQuestion |
 
+範囲を変える段（① の資産区分〔step=asset〕・承諾の入力要求〔B08・B09〕・動的環境の登録〔step=env・layers・B10〕）は、その実行で対象を読む段（B15〜B20・B22〜B30）より前にだけ進められる。audit の confirm は在庫（B15）の前、retest の env は対象の選択（B22）の前に終える。読む段の後に呼ぶと、スクリプトが状態と登録簿を変えずに SCOPE_CHANGE_AFTER_READ（終了コード 10）で止めるので、display を出して停止として戻す（範囲の登録は scope-only で行う）。実行の承認（step=approve・retest）と前回との差分の確認（step=rerun）は範囲を変えないので、読む段の後でも止まらない。
+
 ## 1. 範囲の確定（confirm）
 
 ### 1.1 範囲の状態（B07）

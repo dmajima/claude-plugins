@@ -13,6 +13,8 @@
 # - 宛先の入力には任意の版の取り方（version_source。kind が header か path・name・pattern。LD-70）を書ける。読む側
 #   （ledger/judge.py の version_request・probe/probe_net.py の version_of）と同じ規則で登録の前に確かめ、合わなければ
 #   環境を登録しない（VERSION_UNVERIFIED）。書かなければ null で、版の確認は申告のみ
+# - 範囲を変える step（asset・env・layers）は、その実行で対象を読む段の後なら、ask make も ask record も状態と登録簿を変えずに
+#   止める（LD-85。SCOPE_CHANGE_AFTER_READ。判定は consent.scope_change_refusal）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -586,6 +588,10 @@ def make(deps, run_id, step):
     cmd = "ask make"
     state = common.load_state(deps, run_id)
     common.require_target(state)
+    if step in consent_mod.SCOPE_CHANGE_STEPS:
+        refused = consent_mod.scope_change_refusal(cmd, run_id, state)
+        if refused is not None:
+            return refused
     attended = common.attended_value(state)
     if attended != "interactive":
         code = common.non_interactive_code(attended)
@@ -635,7 +641,8 @@ def make(deps, run_id, step):
         if asset_class == "customer":
             recorded_ok, consent_input, _consent_doc = _customer_consent_state(deps, loc, run_doc, today)
             if not recorded_ok and consent_input is None:
-                return common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["顧客の承諾の記録がありません（consent template・consent check で入力してください）"])
+                # 承諾の入力は対象を読む前の範囲の確定の段だけで受け付ける（LD-85）。ここで入力要求に戻さない
+                return common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["顧客の承諾の記録がありません"])
             # この実行で承諾を入力し直したとき（更新）は、記録が有効でも ③⑤⑥ を聞いて新しい承諾を記録する
             with_customer = consent_input is not None or not recorded_ok
         built = approve_questions(plan_doc, run_id, with_customer)
@@ -1345,6 +1352,10 @@ def record(deps, run_id, step, inbox_name):
     cmd = "ask record"
     state = common.load_state(deps, run_id)
     common.require_target(state)
+    if step in consent_mod.SCOPE_CHANGE_STEPS:
+        refused = consent_mod.scope_change_refusal(cmd, run_id, state)
+        if refused is not None:
+            return refused
     attended = common.attended_value(state)
     if attended != "interactive":
         code = common.non_interactive_code(attended)

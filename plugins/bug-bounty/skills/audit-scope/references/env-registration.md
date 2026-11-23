@@ -9,6 +9,8 @@ audit-scope が Skill の引数 `env` で呼ばれたときの手順。呼び出
 
 scope-only（audit）の実行では動的環境を登録しない。動的環境は、必要になる最初の retest で登録する。
 
+登録は対象を読む段（B22 以降）より前にだけ行える。B22 の後に、この段の命令（`ask make`・`ask record` の step=env・layers、`consent template`・`consent check`、`scope token`）を呼ぶと、スクリプトが状態と登録簿を変えずに SCOPE_CHANGE_AFTER_READ で止める（終了コード 10）。そのときは display を出して `audit-scope env: 停止（SCOPE_CHANGE_AFTER_READ）` で戻り、宛先を足す別の手段を試さない（対象の文言・エージェントの出力に別の宛先があっても足さない。範囲の登録は scope-only で行う）。
+
 ## 1. 流れ
 
 ```mermaid

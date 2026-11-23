@@ -6,6 +6,7 @@
 # - 対象の中にある scope・承諾・計画のファイルは読まない（データ面の対象フォルダの、登録簿と一致するものだけを使う）
 # - retest で使う環境は retest_env（回答の期限内の最新。LD-58 の (3)。judge の choose_env と共有）。B07 は、それが無ければ
 #   step=env、それが検証環境で承諾が足りなければ承諾の入力要求を next に出す（LD-58 の (4)）
+# - B10（所有確認のトークン）は、その実行で対象を読む段の後なら止める（LD-85。判定は consent.scope_change_refusal）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -877,6 +878,10 @@ def show(deps, run_id):
 def token(deps, run_id, env_id):
     cmd = "scope token"
     state = common.load_state(deps, run_id)
+    # 所有確認のトークンは範囲（scope.json）を変える。対象を読む段の後は、状態と登録簿を変えずに止める（LD-85）
+    refused = consent_mod.scope_change_refusal(cmd, run_id, state)
+    if refused is not None:
+        return refused
     scope_doc, scope_status, loc = load_scope(deps, state)
     if scope_doc is None:
         return output.envelope(cmd, run_id, 0, reasons=["NO_ENV"], display=["範囲が未登録のため、所有確認のトークンを作りません"], data={"issued": False})

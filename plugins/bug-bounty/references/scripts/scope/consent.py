@@ -4,6 +4,9 @@
 # - 値は利用者が書いたものだけを使い、対象のリポジトリや過去の文脈から埋めない。返事の本文は残さず、ハッシュだけを残す
 # - 承諾の記録（consent.json）の形と、開始の条件（顧客は静的を含む全フェーズで必須。6.2 の順の理由コード）
 # - 承諾者の権限と承諾書の真正性はプラグインが検証できない（申告の記録）
+# - 範囲を変える段の前の検査（LD-85）: その実行で対象を読む段を通った後は、範囲・資産区分・承諾・所有確認のトークンを変える段
+#   （ask make・ask record の step=asset・env・layers、B08・B09、B10）を、状態と登録簿を変えずに止める（SCOPE_CHANGE_AFTER_READ）。
+#   ask・scope_guard も使うので、どちらからも import できるこのモジュールに置く
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -318,6 +321,60 @@ def warning_line(names):
     return text[:start] + "・".join(names) + text[end + 1 :]
 
 
+# ---- 範囲を変える段の前の検査（LD-85）----
+
+# 対象を読む段（B15〜B20・B22〜B30）。dispatch が state.read_steps に残す段の ID（起動した時点で、終了コードによらず記録）と、
+# state.steps に残す命令の名前（終了コード 0 で終えたもの）の両方で数える（read_steps が無い古い状態は steps だけ）。
+# read_steps は読む段だけを記録する欄なので、形の分からない要素も読んだ印として数える（止める側に倒す）。
+# B21（acceptance check）は範囲の確定の段で ① の前に呼ぶので数えない（LD-85 の (1)）
+READ_STEP_IDS = tuple("B%02d" % number for number in list(range(15, 21)) + list(range(22, 31)))
+READ_STEP_CMDS = (
+    "inventory scan",
+    "work next",
+    "work retry",
+    "intel lockfiles",
+    "intel query",
+    "ledger ingest",
+    "retest select",
+    "retest version",
+    "retest static",
+    "probe prepare",
+    "probe run",
+    "retest judge",
+    "report render",
+    "ledger nsm",
+    "tree verify",
+)
+# ask make・ask record のうち範囲を変える step（approve・retest・rerun は範囲を変えないので対象外）
+SCOPE_CHANGE_STEPS = ("asset", "env", "layers")
+SCOPE_CHANGE_CODE = "SCOPE_CHANGE_AFTER_READ"
+
+
+def read_steps(state):
+    """その実行で起動した・通った対象を読む段（state.read_steps の段の ID と、state.steps の命令の名前。無ければ空）"""
+    if not isinstance(state, dict):
+        return []
+    steps = state.get("steps") if isinstance(state.get("steps"), list) else []
+    done = [step["cmd"] for step in steps if isinstance(step, dict) and step.get("cmd") in READ_STEP_CMDS]
+    started = state.get("read_steps")
+    if isinstance(started, list):
+        done.extend(item if isinstance(item, str) else jsonio.canonical(item)[:64] for item in started)
+    elif started is not None:
+        done.append("read_steps")
+    return done
+
+
+def scope_change_refusal(cmd, run_id, state):
+    """範囲を変える段を、その実行で対象を読む段の後に呼んだときの停止の封筒（終了コード 10。何も書かない）。読む前なら None。
+    display は止めた理由と次の手段（3 要素）だけ。次の手段には、この対象の scope-only の起動の形を足す"""
+    done = read_steps(state)
+    if not done:
+        return None
+    target = state.get("target_realpath")
+    next_extra = '（この対象: /bug-bounty:audit target="%s" scope-only）' % target if isinstance(target, str) and target else None
+    return common.stop_envelope(cmd, run_id, SCOPE_CHANGE_CODE, next_extra=next_extra, data={"refused": cmd, "read_steps": sorted(set(done))})
+
+
 # ---- 入力要求の返事の検査（AC-09）----
 
 
@@ -569,6 +626,9 @@ def _self_declared_allowed(run_doc):
 def template(deps, run_id):
     cmd = "consent template"
     state = common.load_state(deps, run_id)
+    refused = scope_change_refusal(cmd, run_id, state)
+    if refused is not None:
+        return refused
     run_doc = common.load_run_doc(deps, run_id)
     kind = _kind_of(_asset_of(deps, state, run_doc))
     if kind is None:
@@ -593,6 +653,9 @@ def template(deps, run_id):
 def check(deps, run_id, inbox_name):
     cmd = "consent check"
     state = common.load_state(deps, run_id)
+    refused = scope_change_refusal(cmd, run_id, state)
+    if refused is not None:
+        return refused
     run_doc = common.load_run_doc(deps, run_id)
     asset_class = _asset_of(deps, state, run_doc)
     kind = _kind_of(asset_class)
