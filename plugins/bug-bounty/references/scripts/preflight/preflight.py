@@ -1,5 +1,5 @@
 # 開始前の検査（08-impl-contracts の 2.3・3.2 の B05・B13・4.2・6.2・6.3、spec 5.5 の D19、SC-1・SC-15・SC-16・U7・U8、
-#   AC-13・AC-45・INV-17・INV-18・INV-34・INV-35・INV-41・LD-12・LD-24・LD-34・LD-35・LD-40・LD-44・LD-48・LD-71・LD-82）
+#   AC-13・AC-45・INV-17・INV-18・INV-34・INV-35・INV-41・LD-12・LD-24・LD-34・LD-35・LD-40・LD-44・LD-48・LD-71・LD-82・LD-91）
 # - B05 `preflight run --run <R>`
 #   1. 記録した venv の元の python（base_executable・base_prefix）と venv の python の実体が対象の配下なら終了コード 13
 #   2. 対象の .claude/・.mcp.json・.claude-plugin/・CLAUDE.md・.vscode/ の検出（有無・空・リンク・サブフォルダ・大文字小文字）。
@@ -37,7 +37,7 @@ import os
 import re
 from datetime import timezone
 
-from core import BBError, envpolicy, fixedtext, jsonio, output, paths, reasons, registry, safe_io, schema, window
+from core import BBError, envpolicy, fixedtext, jsonio, output, paths, reasons, registry, retest_hint, safe_io, schema, window
 from core import deps as deps_mod
 from preflight import baseline, client_version, mode
 from scope import consent as scope_consent
@@ -643,13 +643,23 @@ def entry_of(win):
     return entry
 
 
-def start_hint(run_mode, target_real):
+def start_hint(run_mode, target_real, cwd_scope_missing=False):
     """CWD_IN_TARGET・TARGET_CONFIG_CHANGED・TARGET_ENV_OVERRIDE の next に足す起動手順（対象の実際の絶対パス入り。6.3）。
-    retest も audit と同じく target= で対象を渡す（LD-82。作業領域から引数なしで起動すると、作業領域の Git のルートが対象になる）"""
+    retest も audit と同じく target= で対象を渡す（LD-82。作業領域から引数なしで起動すると、作業領域の Git のルートが対象になる）。
+    cwd から決めた対象に範囲が無い retest（cwd_scope_missing）は、そのパス（作業領域のことがある）を target= に入れず、
+    置き場所の文にする（LD-91 の (2)）"""
     target = safe_io.to_slash(target_real)
+    if run_mode == "retest" and cwd_scope_missing:
+        return "起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、%s を実行する" % retest_hint.RETEST_TARGET_COMMAND
     if run_mode == "retest":
         return '起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:retest target="%s" を実行する' % target
     return '起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:audit target="%s" を実行する' % target
+
+
+def _cwd_scope_missing_of(state):
+    """retest で target=・指摘 ID・report= が無く、cwd から決めた対象に範囲が無かった実行か（B04 が 3 要素を出した。LD-91）。
+    B04 が state.json の args に残した印を読む（scope.args は読まない。共有の名前は core/retest_hint.py）"""
+    return retest_hint.scope_missing_run(state)
 
 
 # ---- 実行の状態・venv・登録簿・scope ----
@@ -1059,12 +1069,19 @@ def _notice_lines(decision, facts, attended, hint=None, remote=None):
     return lines
 
 
-def _stop_envelope(cmd, run_id, run_mode, target_real, decision, facts, compare_result, display_head, data, entry, remote=None):
+def _stop_envelope(cmd, run_id, run_mode, target_real, decision, facts, compare_result, display_head, data, entry, remote=None,
+                   cwd_scope_missing=False):
     book = reasons.book()
     code = decision["codes"][0]
     others = decision["codes"][1:]
-    hint = start_hint(run_mode, target_real)
-    stop = book.stop(code, others=others, next_extra=hint if code in START_HINT_CODES else None)
+    hint = start_hint(run_mode, target_real, cwd_scope_missing)
+    extras = []
+    if run_mode == "retest" and cwd_scope_missing:
+        # B04 の 3 要素の次の手段を、止める封筒の次の手段にも載せる（LD-91 の (1)。途中の封筒の display は届かないことがある）
+        extras.append(retest_hint.carried_next(target_real))
+    if code in START_HINT_CODES:
+        extras.append(hint)
+    stop = book.stop(code, others=others, next_extra=" ".join(extras) if extras else None)
     display = list(display_head) + _detail_lines(decision["codes"], facts, compare_result, remote) + reasons.display_lines(stop)
     if code not in START_HINT_CODES and any(other in START_HINT_CODES for other in others):
         display.append(hint)
@@ -1221,8 +1238,10 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     head = _storage_lines(root) + [decision["plan_line"]["text"]]
     entry_text = entry_of(win)
     if not decision["start"]:
-        return _stop_envelope(cmd, run_id, state["mode"], target_real, decision, facts, compare_result, head, data, entry_text, remote)
-    display = head + _notice_lines(decision, facts, attended, start_hint(state["mode"], target_real), remote)
+        return _stop_envelope(
+            cmd, run_id, state["mode"], target_real, decision, facts, compare_result, head, data, entry_text, remote, _cwd_scope_missing_of(state)
+        )
+    display = head + _notice_lines(decision, facts, attended, start_hint(state["mode"], target_real, _cwd_scope_missing_of(state)), remote)
     codes = decision["dynamic_reasons"] if state["mode"] == "retest" else []
     if scope_consent.CUSTOMER_DYNAMIC_CODE in codes:
         # 顧客の資産の retest: 動的確認をしない理由を固定文と 3 要素で示す（AC-48・LD-76 の (1)。止めずに静的の再検査へ進む）
@@ -1290,7 +1309,10 @@ def downgrade_envelope(run_id, deps=None):
     data = _data(record, record_path(deps, run_id), decision)
     data["reevaluated"] = True
     if not decision["start"]:
-        return _stop_envelope(cmd, run_id, record["run_mode"], target_real, decision, record["facts"], compare_result, head, data, entry_text, remote)
+        return _stop_envelope(
+            cmd, run_id, record["run_mode"], target_real, decision, record["facts"], compare_result, head, data, entry_text, remote,
+            _cwd_scope_missing_of(state),
+        )
     return output.envelope(cmd, run_id, 0, reasons=[attended["code"]], display=head, data=data)
 
 

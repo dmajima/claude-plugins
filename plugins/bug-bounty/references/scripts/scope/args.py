@@ -1,4 +1,4 @@
-# 引数の解釈と検証（08-impl-contracts の 2.3・3.2 の B04、付録 F の F-1、6.2 の 1、LD-82）
+# 引数の解釈と検証（08-impl-contracts の 2.3・3.2 の B04、付録 F の F-1、6.2 の 1、LD-82・LD-91）
 # - inbox の args.txt（$ARGUMENTS の逐語）を読む。区切りは空白、二重引用符でまとめる、バックスラッシュは文字のまま
 #   （シェルの意味を持たない）。未知の引数・重複・併用不可は黙って捨てず ARG_INVALID（3 要素）で止める
 # - audit: target=<パス>（または先頭の 1 つのパス）/ areas=static,deps,config / report-only / scope-only / --non-interactive
@@ -11,6 +11,9 @@
 #   （8 桁が同じ別の対象があっても target= の対象に決まる）。target= が無ければ指摘 ID（登録簿の対象鍵の 8 桁）か報告 ID から
 #   引く（ちょうど 1 件のときだけ）。どれも無ければ audit と同じく cwd の Git のルート。cwd から決めた対象に範囲が登録されて
 #   いなければ、display に 3 要素（次の手段: target= で対象を指定する）を足して続ける（止めない。範囲の確認は B05・B07 が行う）
+# - その実行は args の cwd_scope_missing を真にする。B05・B13 は、止める封筒の次の手段に同じ手段を足し、起動手順の target= に
+#   cwd から決めたパスを入れず置き場所の文にする（LD-91。途中の封筒の display は届かないことがある）。共有の文と欄の名前は
+#   core/retest_hint.py（preflight は scope.args を読まないため）
 # - 結果は state.json の args・target_realpath・target_key に書く（作業フォルダ）
 import sys
 
@@ -23,7 +26,7 @@ import os
 import unicodedata
 
 import scope as common
-from core import BBError, jsonio, output, paths, registry, safe_io, schema
+from core import BBError, jsonio, output, paths, registry, retest_hint, safe_io, schema
 from core import deps as deps_mod
 from scope import scope_guard
 
@@ -38,13 +41,10 @@ MAX_IDS = 200
 RETEST_NEXT = "retest の有効な引数: [finding-id] / ids=<ID,...> / report=<報告 ID> / target=<絶対パス> / --non-interactive"
 # cwd から決めた対象の出どころ（retest で範囲が未登録なら 3 要素を足す。LD-82）
 CWD_SOURCES = ("cwd_git_root", "cwd_repo_root")
-# 3 要素の形は F-5 の 3 行（何が起きたか・影響・次の手段）に合わせる。止めないので理由コードは作らない（一覧は閉じている。AC-24）
+# 3 要素の形は F-5 の 3 行（何が起きたか・影響・次の手段）に合わせる。止めないので理由コードは作らない（一覧は閉じている。AC-24）。
+# 次の手段（retest_hint.UNREGISTERED_NEXT）と、B04 が args に残す欄の名前（retest_hint.CWD_SCOPE_MISSING）は core/retest_hint.py
 UNREGISTERED_WHAT = "作業ディレクトリから決めた対象（%s）に、登録された範囲がありません"
 UNREGISTERED_IMPACT = "この対象のままでは範囲の確認で止まり、指摘を確かめません"
-UNREGISTERED_NEXT = (
-    '再確認する対象（audit で診断した対象）を target= で指定して retest をやり直す（/bug-bounty:retest target="<対象の絶対パス>"。'
-    "指摘 ID・report= と併せて使える）。この対象を初めて診断するなら、先に /bug-bounty:audit で範囲を確定する"
-)
 
 PROBLEM_TEXT = {
     "encoding": "引数を UTF-8 として読めません",
@@ -337,18 +337,25 @@ def decide_target(deps, parsed, cwd):
     return cwd_root(deps, cwd)
 
 
-def cwd_target_hint(deps, args, target):
-    """retest で target=・指摘 ID・report= が無く、cwd から決めた対象に範囲が登録されていないときの 3 要素（LD-82）。
-    範囲の登録は登録簿の scope.json の記録で見る。登録簿を読めないときは足さない（範囲の確認は B05・B07 が行う）"""
+def cwd_scope_missing(deps, args, target):
+    """retest で target=・指摘 ID・report= が無く、cwd から決めた対象に範囲が登録されていないか（LD-82）。
+    範囲の登録は登録簿の scope.json の記録で見る。登録簿を読めないときは偽（範囲の確認は B05・B07 が行う）"""
     if args["mode"] != "retest" or args["target_source"] not in CWD_SOURCES or target is None:
-        return []
+        return False
     try:
         entry = registry.load(deps, paths.target_key(target))
     except BBError:
-        return []
-    if entry is not None and scope_guard.SCOPE_REL in entry["files"]:
-        return []
-    return ["何が起きたか: " + UNREGISTERED_WHAT % safe_io.to_slash(target), "影響: " + UNREGISTERED_IMPACT, "次の手段: " + UNREGISTERED_NEXT]
+        return False
+    return entry is None or scope_guard.SCOPE_REL not in entry["files"]
+
+
+def unregistered_lines(target):
+    """B04 の display に足す 3 要素（LD-82）"""
+    return [
+        "何が起きたか: " + UNREGISTERED_WHAT % safe_io.to_slash(target),
+        "影響: " + UNREGISTERED_IMPACT,
+        "次の手段: " + retest_hint.UNREGISTERED_NEXT,
+    ]
 
 
 def _store(deps, run_id, state, args, target):
@@ -381,7 +388,8 @@ def _success(deps, run_id, args, target):
     labels = {"arg": "引数", "cwd_git_root": "作業ディレクトリの Git のルート", "cwd_repo_root": "作業ディレクトリのリポジトリのルート",
               "finding_id": "指摘 ID", "report": "報告 ID", "input": "入力"}
     display = ["対象: %s（%s）" % (args["target"], labels.get(args["target_source"], args["target_source"]))]
-    display += cwd_target_hint(deps, args, target)
+    if args.get(retest_hint.CWD_SCOPE_MISSING) is True:
+        display += unregistered_lines(target)
     next_steps = [output.bash_next(entry, "preflight run --run " + run_id)]
     return output.envelope("args validate", run_id, 0, display=display, next_=next_steps, data=data)
 
@@ -411,7 +419,15 @@ def validate(deps, run_id, inbox_name, cwd=None):
         except ArgProblem as problem:
             return _invalid(run_id, mode, problem)
         args = dict(previous)
-        args.update({"target": safe_io.to_slash(target), "target_source": "input", "need_target": False, "at": common.now_iso(deps)})
+        args.update(
+            {
+                "target": safe_io.to_slash(target),
+                "target_source": "input",
+                "need_target": False,
+                retest_hint.CWD_SCOPE_MISSING: False,
+                "at": common.now_iso(deps),
+            }
+        )
         _store(deps, run_id, state, args, target)
         return _success(deps, run_id, args, target)
     text = common.decode_text(raw)
@@ -433,6 +449,7 @@ def validate(deps, run_id, inbox_name, cwd=None):
             "at": common.now_iso(deps),
         }
     )
+    args[retest_hint.CWD_SCOPE_MISSING] = cwd_scope_missing(deps, args, target)
     _store(deps, run_id, state, args, target)
     return _success(deps, run_id, args, target)
 

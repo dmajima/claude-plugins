@@ -21,7 +21,7 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path.append(_TESTS)
 
-from core import BBError, fixedtext, jsonio, output, paths, registry, safe_io, schema, window  # noqa: E402
+from core import BBError, fixedtext, jsonio, output, paths, registry, retest_hint, safe_io, schema, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from preflight import baseline, mode, preflight  # noqa: E402
 from tree import git_ro  # noqa: E402
@@ -278,7 +278,8 @@ class Baselines(RunBase):
 
     def test_ld82_retest_start_hint_has_target(self):
         """retest の経路の起動手順も target= で対象を渡す（LD-82）。止めたコードの next（CWD_IN_TARGET）と、ほかに当たったときの
-        display の行（SCOPE_UNCONFIRMED と同時。R05 の形）の両方。audit の経路の文は変えない"""
+        display の行（SCOPE_UNCONFIRMED と同時）の両方。対象は target= で決めた（B04 の 3 要素なし）ので、LD-91 の後も実際のパスの
+        まま・B04 の次の手段は足さない。audit の経路の文は変えない"""
         real = safe_io.realpath(self.sb.target)
         hint = '起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:retest target="%s" を実行する' % safe_io.to_slash(real)
         self.assertEqual(preflight.start_hint("retest", real), hint)
@@ -286,22 +287,78 @@ class Baselines(RunBase):
             preflight.start_hint("audit", real),
             '起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:audit target="%s" を実行する' % safe_io.to_slash(real),
         )
+        target_args = {"mode": "retest", "non_interactive": False, "target_source": "arg", retest_hint.CWD_SCOPE_MISSING: False}
         self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
         with self.subTest(case="others"):
-            self.sb.make_run(mode="retest")
+            self.sb.make_run(mode="retest", args=dict(target_args))
             env = self.b05(cwd=self.sb.target)
             self.assertEqual((env["exit"], env["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"))
             self.assertIn("CWD_IN_TARGET", env["stop"]["others"])
             self.assertIn(hint, env["display"])
             self.assertFalse(any("/bug-bounty:audit target=" in line for line in env["display"] if line.startswith("起動手順: ")))
+            self.assertNotIn("作業ディレクトリから決めた対象", env["stop"]["next"])
             self.drop_record()
         with self.subTest(case="stop"):
             self.sb.register(asset="company", confirmed=True, config_baseline=None)
-            self.sb.make_run(mode="retest")
+            self.sb.make_run(mode="retest", args=dict(target_args))
             env = self.b05(cwd=self.sb.target)
             self.assertEqual((env["exit"], env["stop"]["code"]), (10, "CWD_IN_TARGET"))
             self.assertIn(hint, env["stop"]["next"])
             self.assertIn("次の手段: " + env["stop"]["next"], env["display"])
+            self.assertNotIn("作業ディレクトリから決めた対象", env["stop"]["next"])
+
+    def test_ld91_cwd_scope_missing_carries_next(self):
+        """cwd から決めた対象に範囲が無い retest（B04 が 3 要素を出した実行。args の cwd_scope_missing が真）: 止める封筒（B05・B13）の
+        次の手段に B04 の次の手段が入り、起動手順の target= に cwd から決めたパスを入れず置き場所の文にする（LD-91）。
+        対話で続行する B05 の起動を勧める行も置き場所の文。audit の文は変えない（subTest は場合）"""
+        real = safe_io.realpath(self.sb.target)
+        placeholder = '起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:retest target="<audit で診断した対象の絶対パス>" を実行する'
+        self.assertEqual(preflight.start_hint("retest", real, cwd_scope_missing=True), placeholder)
+        self.assertEqual(preflight.start_hint("audit", real, cwd_scope_missing=True), preflight.start_hint("audit", real))
+        # 足す文は B04 の 3 要素の次の手段（target= の置き場所の文を含む）に、何が起きたかの 1 文を添えたもの
+        carried = "作業ディレクトリから決めた対象（%s）には登録された範囲がありません。" % safe_io.to_slash(real) + retest_hint.UNREGISTERED_NEXT
+        self.assertIn('/bug-bounty:retest target="<audit で診断した対象の絶対パス>"', retest_hint.UNREGISTERED_NEXT)
+        self.assertEqual(retest_hint.carried_next(real), carried)
+        wrong = 'target="%s' % safe_io.to_slash(real)
+        cwd_args = {"mode": "retest", "non_interactive": True, "target_source": "cwd_git_root", retest_hint.CWD_SCOPE_MISSING: True}
+
+        def assert_no_cwd_in_target(env):
+            for text in env["display"] + ([env["stop"]["next"]] if env["stop"] else []):
+                self.assertNotIn(wrong, text)
+
+        with self.subTest(case="b05_scope_unconfirmed"):
+            # R17 の形: 非対話・範囲なし・cwd が対象の中（SCOPE_UNCONFIRMED と同時に CWD_IN_TARGET）
+            self.sb.make_run(mode="retest", args=dict(cwd_args))
+            env = self.b05(cwd=self.sb.target)
+            self.assertEqual((env["exit"], env["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"))
+            self.assertIn("CWD_IN_TARGET", env["stop"]["others"])
+            self.assertIn(carried, env["stop"]["next"])
+            self.assertIn("次の手段: " + env["stop"]["next"], env["display"])
+            self.assertIn(placeholder, env["display"])
+            assert_no_cwd_in_target(env)
+            self.drop_record()
+        with self.subTest(case="b05_start_hint_code"):
+            # 起動手順を next に足すコード（TARGET_ENV_OVERRIDE。対話でも止まる）: B04 の次の手段と置き場所の文の両方が next に入る
+            tl.build_tree(self.sb.target, {"files": {".claude/settings.json": json.dumps({"env": {"PATH": "x"}})}})
+            self.sb.make_run(mode="retest", args=dict(cwd_args, non_interactive=False))
+            env = self.b05(cwd=self.sb.target)
+            self.assertEqual((env["exit"], env["stop"]["code"]), (10, "TARGET_ENV_OVERRIDE"))
+            self.assertIn(carried + " " + placeholder, env["stop"]["next"])
+            assert_no_cwd_in_target(env)
+            self.drop_record()
+            tl.build_tree(self.sb.target, {"files": {".claude/settings.json": "{\"permissions\": {}}\n"}})
+        with self.subTest(case="b13"):
+            # 対話の B05 は続行し（起動を勧める行も置き場所の文）、非対話へ切り替えた B13 が止める
+            self.sb.make_run(mode="retest", args=dict(cwd_args, non_interactive=False))
+            env = self.b05(cwd=self.sb.target)
+            self.assertEqual((env["exit"], env["stop"]), (0, None), env["display"])
+            self.assertIn("対象の設定が見つかったため、対象の外での起動を強く勧めます。" + placeholder, env["display"])
+            assert_no_cwd_in_target(env)
+            env = self.b13()
+            self.assertEqual((env["exit"], env["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"))
+            self.assertIn(carried, env["stop"]["next"])
+            self.assertIn(placeholder, env["display"])
+            assert_no_cwd_in_target(env)
 
     def test_inv48_first_cwd_is_kept(self):
         self.sb.make_run()

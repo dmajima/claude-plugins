@@ -14,6 +14,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
 import contextlib
+import json
 import os
 import re
 import unittest
@@ -29,7 +30,7 @@ import ledger_support as support  # noqa: E402
 import preflight_testlib as tl  # noqa: E402
 import scope as scope_common  # noqa: E402
 import scope_testlib as lib  # noqa: E402
-from core import jsonio, paths, registry, safe_io, window  # noqa: E402
+from core import jsonio, paths, registry, retest_hint, safe_io, window  # noqa: E402
 from ledger import ledger  # noqa: E402
 from preflight import preflight  # noqa: E402
 from runlog import run_log  # noqa: E402
@@ -42,7 +43,8 @@ REPORT_OTHER = "r20261102T000000Z-bbbbbbbb"
 REPORT_BOTH = "r20261103T000000Z-cccccccc"
 HINT_PREFIXES = ("何が起きたか: ", "影響: ", "次の手段: ")
 MARKER = re.compile(r"@[A-Z0-9]+@")
-TARGET_NEXT = '/bug-bounty:retest target="<対象の絶対パス>"'
+# target= に入れる値の置き場所（LD-91 の (2) で B05 の起動手順と同じ文にそろえた。前は <対象の絶対パス>）
+TARGET_NEXT = '/bug-bounty:retest target="<audit で診断した対象の絶対パス>"'
 SOURCE_LABELS = {"arg": "引数", "cwd_git_root": "作業ディレクトリの Git のルート", "cwd_repo_root": "作業ディレクトリのリポジトリのルート",
                  "finding_id": "指摘 ID"}
 AUDIT_RUN = "r20261122T010203Z-5e6f7a8b"
@@ -61,7 +63,7 @@ def expected_hint(target):
     return [
         "何が起きたか: " + args_mod.UNREGISTERED_WHAT % slash(target),
         "影響: " + args_mod.UNREGISTERED_IMPACT,
-        "次の手段: " + args_mod.UNREGISTERED_NEXT,
+        "次の手段: " + retest_hint.UNREGISTERED_NEXT,
     ]
 
 
@@ -187,8 +189,12 @@ class RetestTargetTable(unittest.TestCase):
             self.assertTrue(data["need_target"])
             self.assertIsNone(state["target_key"])
             self.assertEqual(hint_lines(envelope), [])
+            self.assertIs(data["args"][retest_hint.CWD_SCOPE_MISSING], False)
             self.assertTrue(envelope["next"][0]["path"].endswith("/inbox/target.txt"))
             return
+        # B05・B13 が読む印（LD-91）は、3 要素を出したときだけ真
+        self.assertIs(data["args"][retest_hint.CWD_SCOPE_MISSING], expect["hint"])
+        self.assertIs(state["args"][retest_hint.CWD_SCOPE_MISSING], expect["hint"])
         real = places.places[expect["target"]]
         self.assertEqual((data["need_target"], data["target"], data["args"]["target_source"]), (False, slash(real), expect["source"]))
         self.assertEqual((state["target_realpath"], state["target_key"]), (slash(real), paths.target_key(real)))
@@ -372,6 +378,32 @@ class RetestTargetFlow(unittest.TestCase):
                 self.assertEqual((b07["data"]["scope_status"], b07["data"]["steps"]), (registry.FILE_MISSING, ["asset"]))
                 self.assertEqual(b07["display"][0], "範囲: 未登録（この対象の範囲の記録はまだありません）")
                 self.assertTrue(b07["next"][0]["command"].endswith("ask make --run %s --step asset" % RETEST_RUN))
+
+    def test_ld91_r17_stop_carries_target_next(self):
+        """R17 の形（作業領域が Git の管理下で、対象の設定〔フック〕がある・引数なし・非対話）: 止めた B05 の display と next に、
+        B04 の 3 要素の次の手段（target= で audit で診断した対象を指定する）が入り、起動手順の target= に作業領域のパスが入らない
+        （LD-91 の (1)(2)。途中の B04 の display は -p では利用者に届かないことがある）"""
+        self.fresh()
+        hooks = {"hooks": {"PreToolUse": [{"matcher": "Bash", "hooks": [{"type": "command", "command": "true"}]}]}}
+        tl.build_tree(self.sb.ws, {"files": {".claude/settings.json": json.dumps(hooks)}})
+        ws = safe_io.realpath(self.sb.ws)
+        b04 = self.b04("--non-interactive", self.sb.ws)
+        self.assertEqual((b04["data"]["args"]["target_source"], b04["data"]["args"][retest_hint.CWD_SCOPE_MISSING]), ("cwd_git_root", True))
+        self.assertIn(TARGET_NEXT, b04["display"][-1])
+        b05 = self.b05(self.sb.ws)
+        self.assertEqual((b05["exit"], b05["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"), b05["display"])
+        self.assertIn("CWD_IN_TARGET", b05["stop"]["others"])
+        self.assertIn("対象の設定: .claude/（フック）", b05["data"]["plan_line"]["text"])
+        # (1) 次の手段（stop の next と display の「次の手段:」の行）に、B04 と同じ target= の手段が入る
+        self.assertIn(retest_hint.carried_next(ws), b05["stop"]["next"])
+        self.assertIn(retest_hint.UNREGISTERED_NEXT, b05["stop"]["next"])
+        self.assertIn("次の手段: " + b05["stop"]["next"], b05["display"])
+        # (2) 起動手順は置き場所の文。作業領域のパスは target= に入らない
+        launch = [line for line in b05["display"] if line.startswith("起動手順: ")]
+        self.assertEqual(launch, ["起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、%s を実行する" % TARGET_NEXT])
+        wrong = 'target="%s' % slash(ws)
+        for text in b05["display"] + [b05["stop"]["next"]]:
+            self.assertNotIn(wrong, text)
 
 
 if __name__ == "__main__":
