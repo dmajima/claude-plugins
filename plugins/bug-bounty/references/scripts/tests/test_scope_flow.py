@@ -472,6 +472,14 @@ class RetestPlan(Base):
         questions = env["data"]["ask"]["questions"]
         self.assertEqual([question["header"] for question in questions], ["再確認の対象", "計画の承認"])
         self.assertIn(ask.LOCAL_DECLARATION, questions[1]["options"][1]["description"])
+        # 変種の選択肢は、その変種の計画（承認が結び付く計画）の要求の件数を出し、承認の件数は「最大」と書く
+        planned, _status, _loc = plan_mod.load_plan(self.home.deps, self.home.state(), RUN)
+        counts = [common.variant_plan(planned, variant)["dynamic"]["count"] for variant in planned["variants"]]
+        self.assertEqual(counts, [2, 1])
+        for index, count in enumerate(counts):
+            self.assertIn("（要求 %d 件）" % count, questions[0]["options"][index + 1]["description"])
+        self.assertIn("GET/HEAD 最大 %d 件" % planned["dynamic"]["count"], questions[1]["options"][1]["label"])
+        self.assertIn("① で選んだ対象の要求だけ", questions[1]["options"][1]["description"])
         self.home.clock.advance(15)
         code, env = record(self.home, "retest", self.home.answer(env, [[2], [1]]))
         self.assertEqual((code, env["data"]["approved"], env["data"]["local_declaration"]), (0, True, True))
@@ -573,6 +581,42 @@ class RetestPlan(Base):
             [(item["finding_id"], item["check_class"], item["url"]) for item in plan_doc["dynamic"]["requests"]],
             [(self.ids[0], "DYN-A-HDRINJ", url)],
         )
+
+    def test_plan_body_lists_the_planned_requests(self):
+        """承認画面の要求ごとの表示（LD-54 の (2)）: 計画本文の 2 行目は計画の dynamic.requests（計画ダイジェストに含まれる値）
+        から作り、承認の質問の本文も同じ行になる。群ごとに経路・パラメータ・確認のクラス・件数を出し、版の要求は「版の確認」。
+        送る値は本文にも質問にも出さない。変種が無ければ承認の件数は計画の件数そのもの"""
+        self.set_version_source({"kind": "header", "name": "X-App-Version", "pattern": "^(.+)$"})
+        values = ["1", "1%20AND%2023%3D23", "1%20AND%2023%3D25", "1"]
+        roles = ["sqli_original", "sqli_true", "sqli_false", "sqli_original_repeat"]
+        sqli = [
+            {"kind": "check", "finding_id": self.ids[1], "method": "GET", "url": "http://127.0.0.1:8080/items?id=" + value, "check_class": "DYN-A-SQLI-CMP", "derive": role, "route": "/items", "param": "id"}
+            for value, role in zip(values, roles)
+        ]
+        marker = "bb0123456789abcdef%3C%22%27%3E"
+        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + marker, "check_class": "DYN-A-XSS-REFL", "derive": "reflection", "route": "/search", "param": "q"}
+        self.write_requests([self.VERSION, xss] + sqli)
+        code, env = plan_make(self.home)
+        self.assertEqual(code, 0)
+        plan_doc, _status, _loc = plan_mod.load_plan(self.home.deps, self.home.state(), RUN)
+        self.assertEqual(plan_doc["dynamic"]["count"], 6)
+        line = env["data"]["body"][1]
+        self.assertEqual(line, plan_doc["body"][1])
+        self.assertEqual(line, plan_mod.content_line(plan_doc["dynamic"]))
+        classes = plan_mod._dynamic_classes()
+        self.assertIn("計 6 件（版の確認: GET /・1 件／", line)
+        self.assertIn("%s %s: GET /search のパラメータ q・1 件" % (self.ids[0], classes["DYN-A-XSS-REFL"]["title"]), line)
+        self.assertIn("%s %s: GET /items のパラメータ id・4 件" % (self.ids[1], classes["DYN-A-SQLI-CMP"]["title"]), line)
+        code, env = make(self.home, "retest")
+        check_question_shape(self, env)
+        questions = env["data"]["ask"]["questions"]
+        self.assertEqual([question["header"] for question in questions], ["計画の承認"])
+        self.assertEqual(questions[0]["question"].split("\n")[1], line)
+        self.assertIn("GET/HEAD 6 件", questions[0]["options"][1]["label"])
+        self.assertNotIn("最大", questions[0]["options"][1]["label"])
+        for text in (line, questions[0]["question"], json.dumps(questions, ensure_ascii=False)):
+            for value in (marker, "bb0123456789abcdef", "AND", "%3D"):
+                self.assertNotIn(value, text)
 
     def test_version_request_alone_is_not_planned(self):
         """指摘の要求が 1 件も残らなければ、版の要求だけの計画を作らない"""

@@ -6,6 +6,10 @@
 #   probe の期限 = 予定所要 + 60 秒（上限 540 秒）、probe を起動する Bash の timeout = min(600,000, (期限 + 30) × 1,000)
 # - 検査の状態（B2）: フック・権限モード・Claude Code の版を毎回表示する（0.1.0 は権限モードを拒否に使わない〔U5〕）
 # - 保持の期限を過ぎた記録があれば、削除の提案を 1 行足す（質問にしない。自動では消さない）
+# - retest の本文の 2 行目（内容）に、計画の dynamic.requests の要求の群（指摘・確認のクラス・メソッド・経路・パラメータの
+#   名前が同じもの）ごとに経路・パラメータ・確認のクラス・件数を出す（LD-54 の (2)）。送る値は出さず、確認のクラスの名前で
+#   示す。版の識別子の要求は「版の確認」。群が多い・経路が長いときは確認のクラスごとの件数でまとめ、要求ごとの詳細は計画の
+#   ファイル（dynamic.requests）に残す。表示は計画ダイジェストに含まれる要求だけから作る（承認と表示を食い違わせない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -41,6 +45,16 @@ HDRINJ_CLASS = "DYN-A-HDRINJ"
 _ENCODED_NEWLINE = re.compile(r"%0[dDaA]")
 PERMISSION_MODES_WITHOUT_HARNESS = ("auto", "bypassPermissions")
 HARNESS_NOTE = "ハーネスの確認なし。承認は承認画面の記録だけ"
+# 承認画面の要求の表示（LD-54 の (2)）。群の数・経路・パラメータの名前の長さがこの上限以内で、表示できる文字（ASCII の
+# 印字できる文字）だけのときに群ごとに出し、超えれば確認のクラスごとの件数でまとめる
+MAX_LISTED_GROUPS = 5
+MAX_LISTED_PATH = 80
+MAX_LISTED_PARAMS = 64
+VERSION_LABEL = "版の確認"
+OWNERSHIP_LABEL = "所有確認"
+NOT_SENT = "状態を変える要求・ログイン・フォーム送信・負荷・総当たりは送らない"
+DETAIL_IN_PLAN = "要求ごとの経路とパラメータは記録先の plan.json の dynamic.requests"
+_PRINTABLE = re.compile(r"[\x21-\x7e]+")
 
 _STR = schema.Str
 REQUEST_SPEC = schema.Obj(
@@ -536,16 +550,98 @@ def scope_body(scope_doc, remote, asset_class, state, consent_doc, consent_input
     ]
 
 
+def request_route(item):
+    """(経路, パラメータの名前の組) を計画の要求の URL から取る（値は取らない）。ヘッダ注入は宛先の判定と同じ写し
+    （値の中の符号化した改行を除いたもの）から取る。読めなければ (None, ())"""
+    check_url, _query = destination_check_url(item)
+    try:
+        target = netpolicy.parse_url(check_url)
+    except netpolicy.UrlRejected:
+        return None, ()
+    names = []
+    for part in target.query.split("&") if target.query else []:
+        name = part.partition("=")[0]
+        if name not in names:
+            names.append(name)
+    return target.path, tuple(names)
+
+
+def request_groups(dynamic):
+    """要求の群（指摘・確認のクラス・メソッド・経路・パラメータの名前が同じ要求）を最初に現れた順に並べる。
+    各群は finding_id・check_class・method・path・params・count（件数の合計は dynamic.count と同じ）"""
+    groups = []
+    index = {}
+    for item in dynamic["requests"]:
+        path, params = request_route(item)
+        key = (item["finding_id"], item["check_class"], item["method"], path, params)
+        if key in index:
+            groups[index[key]]["count"] += 1
+            continue
+        index[key] = len(groups)
+        groups.append({"finding_id": item["finding_id"], "check_class": item["check_class"], "method": item["method"], "path": path, "params": params, "count": 1})
+    return groups
+
+
+def check_label(check_class, classes):
+    """確認のクラスの名前（dynamic-classes.json の title。版の識別子の要求は「版の確認」、所有確認は「所有確認」、
+    表に無いクラスは ID のまま）"""
+    if check_class == VERSION_CLASS:
+        return VERSION_LABEL
+    if check_class == OWNERSHIP_CLASS:
+        return OWNERSHIP_LABEL
+    item = classes.get(check_class)
+    title = knowledge.field("dynamic-classes", item, "title") if item is not None else None
+    return title if isinstance(title, str) and title else check_class
+
+
+def _listable(group):
+    path = group["path"]
+    params = "・".join(group["params"])
+    return (
+        isinstance(path, str)
+        and len(path) <= MAX_LISTED_PATH
+        and _PRINTABLE.fullmatch(path) is not None
+        and len(params) <= MAX_LISTED_PARAMS
+        and all(_PRINTABLE.fullmatch(name) for name in group["params"])
+    )
+
+
+def _group_text(group, classes):
+    label = check_label(group["check_class"], classes)
+    head = label if group["finding_id"] is None else "%s %s" % (group["finding_id"], label)
+    route = "%s %s" % (group["method"], group["path"])
+    if group["params"]:
+        route += " のパラメータ %s" % "・".join(group["params"])
+    return "%s: %s・%d 件" % (head, route, group["count"])
+
+
+def content_line(dynamic, classes=None):
+    """retest の計画本文の 2 行目（F-3 の「内容」）。群が MAX_LISTED_GROUPS 以内で、どの群の経路とパラメータの名前も
+    表示できるときは群ごとに経路・パラメータ・確認のクラス・件数を出す。そうでなければ指摘 ID（3 件まで）と確認のクラス
+    ごとの件数でまとめ、要求ごとの詳細は計画のファイルにあると書く。送る値（クエリの値）はどちらの形でも出さない"""
+    classes = _dynamic_classes() if classes is None else classes
+    groups = request_groups(dynamic)
+    if len(groups) <= MAX_LISTED_GROUPS and all(_listable(group) for group in groups):
+        detail = "／".join(_group_text(group, classes) for group in groups)
+        return "内容: GET / HEAD のみ・計 %d 件（%s）。%s" % (dynamic["count"], detail, NOT_SENT)
+    ids = sorted(set(item["finding_id"] for item in dynamic["requests"] if item["finding_id"]))
+    shown = "・".join(ids[:3]) + (" ほか %d 件" % (len(ids) - 3) if len(ids) > 3 else "")
+    totals = {}
+    for group in groups:
+        label = check_label(group["check_class"], classes)
+        totals[label] = totals.get(label, 0) + group["count"]
+    counts = "／".join("%s %d 件" % (label, count) for label, count in totals.items())
+    return "内容: 指摘 %s・GET / HEAD のみ・計 %d 件（確認のクラスごとの件数: %s。%s）。%s" % (shown or "なし", dynamic["count"], counts, DETAIL_IN_PLAN, NOT_SENT)
+
+
 def retest_body(scope_doc, state, consent_doc, today, dynamic, codes, loc, b2, run_id):
     if dynamic is not None:
         env = scope_guard.env_by_id(scope_doc, dynamic["env_id"])
         host = netpolicy.parse_url(env["base_urls"][0]).host
         consent = "不要（ローカル）" if dynamic["class"] == "local" else consent_mod.period_text(consent_doc, today)
-        ids = sorted(set(item["finding_id"] for item in dynamic["requests"] if item["finding_id"]))
-        shown = "・".join(ids[:3]) + ("ほか %d 件" % (len(ids) - 3) if len(ids) > 3 else "")
         lines = [
             "対象: 区分 %s・ホスト %s・承諾 %s" % (_CLASS_LABELS[dynamic["class"]], host, consent),
-            "内容: 指摘 %s・GET / HEAD のみ・%d 件。状態を変える要求・ログイン・フォーム送信・負荷・総当たりは送らない" % (shown or "なし", dynamic["count"]),
+            content_line(dynamic),
             "上限: 間隔 %s 秒以上・最長 %d 秒・遮断器（403・429・タイムアウトの連続 3 回 / 5xx 1 件 / 応答時間の急な悪化 / 遮断の兆候）"
             % (_seconds(dynamic["interval_ms"]), dynamic["deadline_s"]),
             fixedtext.get("FT-B3"),

@@ -6,6 +6,8 @@
 # - 回答（inbox の answer-{step}.json）は、発行した question_hash で未使用であること、selected が発行した label の中に
 #   あることを確かめる。Other は肯定にしない。選んだ選択肢の description の全文を実行記録に逐語で残す
 # - 承認（approval.json）は計画ダイジェストに束縛し、作成 + 600 秒で失効し、probe が使うと使い捨てになる
+# - retest の計画の承認の本文は計画の body（2 行目に要求の群ごとの経路・パラメータ・確認のクラス・件数。LD-54 の (2)）。
+#   変種の選択肢にはその変種の計画の要求の件数を出し、変種を選ばせるときは承認の件数を「最大」と書く
 # - 動的環境の登録（step=env・layers）: local は質問なし。他は 4 問以内（自社の担当者が設定を変更できるか・環境の条件の
 #   1 問・公開アドレスなら所有確認の手段）。宛先の URL は入力要求（inbox の env-url.txt）で取る
 import sys
@@ -320,16 +322,21 @@ def layers_questions():
 
 
 def retest_questions(plan_doc, run_id, ask_target):
+    """retest の質問（① 再確認の対象〔変種があるとき〕・計画の承認）。本文は計画の body（2 行目に要求の群ごとの経路・
+    パラメータ・確認のクラス・件数〔plan.content_line〕）。変種の選択肢には、その変種の計画（承認が結び付く計画ダイジェスト
+    の計画）の要求の件数を出し、① を出すときの承認の件数は「最大」と書く（選んだ変種の分だけを送るため）"""
     questions = []
     dynamic = plan_doc["dynamic"]
     if ask_target and plan_doc["variants"]:
         options = [_option("中止", "再確認をしません", "abort")]
         for index, variant in enumerate(plan_doc["variants"][: MAX_OPTIONS - 1]):
-            options.append(_option(variant["label"][:60], "指摘 %d 件を再確認します" % len(variant["finding_ids"]), "variant:%d" % index))
+            count = common.variant_plan(plan_doc, variant)["dynamic"]["count"]
+            options.append(_option(variant["label"][:60], "指摘 %d 件を再確認します（要求 %d 件）" % (len(variant["finding_ids"]), count), "variant:%d" % index))
         if len(options) >= 2:
             questions.append(_question("target", "① 再確認する対象を選んでください（既定は最新の報告の未解消すべて）", "再確認の対象", options))
     host = netpolicy.parse_url(dynamic["requests"][0]["url"]).host
     declaration = " " + LOCAL_DECLARATION if dynamic["class"] == "local" else ""
+    narrowed = bool(questions)
     questions.append(
         _question(
             "approval",
@@ -338,9 +345,9 @@ def retest_questions(plan_doc, run_id, ask_target):
             [
                 _option("実施しない", "動的確認をしません（静的の再検査は続けます）", "abort"),
                 _option(
-                    "実施（%s へ GET/HEAD %d 件・%s）" % (host, dynamic["count"], _suffix(run_id)),
-                    "計画のとおり GET と HEAD だけを送ります（最長 %d 秒。STOP ファイルで止められます）。この承認は記録で、権限の証明ではありません。%s"
-                    % (dynamic["deadline_s"], declaration),
+                    "実施（%s へ GET/HEAD %s%d 件・%s）" % (host, "最大 " if narrowed else "", dynamic["count"], _suffix(run_id)),
+                    "計画のとおり GET と HEAD だけを送ります（%s最長 %d 秒。STOP ファイルで止められます）。この承認は記録で、権限の証明ではありません。%s"
+                    % ("① で選んだ対象の要求だけ。" if narrowed else "", dynamic["deadline_s"], declaration),
                     "run",
                 ),
             ],

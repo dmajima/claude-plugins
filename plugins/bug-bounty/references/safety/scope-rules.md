@@ -1,6 +1,6 @@
 # 範囲の規則（scope-rules）
 
-診断してよい資産・宛先・開始の条件を決める規則の説明。判定の正本はスクリプト（`scope/scope_guard.py`・`core/netpolicy.py`・`scope/consent.py`・`preflight/preflight.py`）と機械可読ファイル（`verb-denylist.json`・`../knowledge/dynamic-classes.json`）で、本書と食い違えばそちらが正。
+診断してよい資産・宛先・開始の条件を決める規則の説明。判定の正本はスクリプト（`scope/scope_guard.py`・`scope/plan.py`・`core/netpolicy.py`・`core/envpolicy.py`・`scope/consent.py`・`preflight/preflight.py`・`ledger/`・`probe/`）と機械可読ファイル（`verb-denylist.json`・`../knowledge/dynamic-classes.json`）で、本書と食い違えばそちらが正。
 
 ## 1. 判定する者
 
@@ -108,5 +108,23 @@
 | 非対話 | 対象の外 | 承認記録つきの範囲があるときだけ実行する（外部照会は事前承認の照会先だけ） | 実行しない（NON_INTERACTIVE） |
 | 非対話 | 対象の配下 | 自身・自社は基準と一致するときだけ実行する。一致しない（TARGET_CONFIG_CHANGED）・基準なし（CWD_IN_TARGET）・顧客・出所不明は開始しない | 実行しない |
 
-- 作業ディレクトリが対象の配下で、対象の設定が危険な環境変数を上書きしていれば、対話・非対話・資産区分によらず開始しない（TARGET_ENV_OVERRIDE）。検査の集合は PATH・PYTHON*・CLAUDE_*（CLAUDE_CODE_* を含む）・HOME・USERPROFILE・BASH_ENV・ENV・LD_*・DYLD_*・GIT_*・NODE_OPTIONS・*_PROXY・SSL_CERT_FILE・SSL_CERT_DIR。キー名だけを示し、値を出さない
+- 作業ディレクトリが対象の配下で、対象の設定が危険な環境変数を上書きしていれば、対話・非対話・資産区分によらず開始しない（TARGET_ENV_OVERRIDE）。検査の集合（正本は `core/envpolicy.py` の定数 1 か所）は、PATH・HOME・USERPROFILE・BASH_ENV・ENV・NODE_OPTIONS・SHELLOPTS・BASHOPTS・PS4 と、PYTHON・CLAUDE_（CLAUDE_CODE_ を含む）・LD_・DYLD_・GIT_・SSL_CERT_・BASH_FUNC_ で始まるもの、_PROXY で終わるもの。キー名だけを示し、値を出さない
+- このうち BASH_ENV・ENV・BASH_FUNC_ で始まる変数（環境の関数）・SHELLOPTS・BASHOPTS・PS4 がフックの環境にあれば、窓を開かない（フックの bash を乗っ取る経路のため。`window.md` の 2 章・5 章）。静的・設定・依存は「フック未稼働」の表示つきで続け、動的確認は行わない（HOOK_NOT_CONFIRMED）
 - 推奨の起動は、作業領域を作業ディレクトリにして対象を絶対パスで指定する形（`../ops/env-guide.md`）
+
+## 10. 能動の確認（入力値を GET で送る確認）
+
+retest の動的確認のうち、検証環境へ GET で入力値を送って修正を確かめるもの。クラスの正本は `../knowledge/dynamic-classes.json`。
+
+| 項目 | 規則 |
+|---|---|
+| クラス（0.1.0） | 反射型 XSS（DYN-A-XSS-REFL）・開放リダイレクト（DYN-A-REDIRECT）・ヘッダ注入（DYN-A-HDRINJ）・エラー表示（DYN-A-ERROR）・SQL 注入の比較（DYN-A-SQLI-CMP）・パストラバーサル（DYN-A-PATH）の 6 つ。認可（DYN-A-AUTHZ）は 0.1.x で、0.1.0 では要求を作らない |
+| 資産と環境 | 自身・自社の資産で、環境区分が local・staging のときだけ（顧客は CUSTOMER_DYNAMIC_UNSUPPORTED、本番は PROD_UNSUPPORTED）。対話のときだけ（NON_INTERACTIVE）。公開アドレスの検証環境は所有確認が要る（7 章。無ければ OWNERSHIP_UNVERIFIED） |
+| 経路とパラメータ | static-reviewer が、副作用の無い参照系の経路だとコードから確かめた指摘にだけ、dynamic_hint（クラス・GET だけ・base_url からの相対で / から始まる経路・パラメータの名前・根拠の所在）を書く。台帳が形を確かめ、合わないものは取り込まない。hint の無い指摘は要求を作らず、静的の確認で閉じる（元が再現済みなら DYNAMIC_NOT_PERFORMED） |
+| 送る値 | スクリプトが実行の nonce から決定的に作る。モデルは値を作らない。IPA の検査文字列は使わない |
+| データ | 試験データだけを対象にする（環境の条件の 1 問〔`env-classes.md`〕の回答と申告による） |
+| 計画と承認 | retest の静的の再検査（B24）が hint と環境の base_urls から要求を作り、計画（計画ダイジェスト）に入れる。承認画面には要求の群ごとに経路・パラメータ・確認のクラス・件数を出す（送る値は出さず、クラスの名前で示す。版の識別子の要求は「版の確認」）。多いときは確認のクラスごとの件数でまとめ、要求ごとの詳細は計画のファイル（plan.json の dynamic.requests）に残す |
+| 送信と記録 | どの要求も probe の同じ確かめ（宛先・方法・承認・witness・上限・停止）を通る。応答の本文は保存も出力もせず、判定に要る特徴の有無だけを記録する。再現したかは probe がクラスごとに決める |
+
+- 参照系の経路かどうかは静的レビューの読解による。スクリプトが確かめるのは hint の形と、送信路の動詞の拒否リスト（5 章）までである
+- 送る値の形・検査文字列・入力値の例は本書に書かない（`prohibited.md` の 6 章・7 章）

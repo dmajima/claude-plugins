@@ -1,40 +1,48 @@
 # 窓（window）
 
-窓は、診断の実行中だけ有効なフックの検査期間である。audit・retest の開始（canary の確認の合格）から、報告書の確定（session end）まで続く。許可名の正本は `window-allowlist.json`、判定の実装は `../scripts/hooks/`（guard.sh・guard.py）で、本書と食い違えばそちらが正。
+窓は、診断の実行中だけ有効なフックの検査期間である。audit・retest の開始（canary の確認の合格）から、報告書の確定（session end）まで続く。許可名の正本は `window-allowlist.json`、判定の実装は `../scripts/hooks/`（guard.sh・guard.py）と入口（`../scripts/entry/`）で、本書と食い違えばそちらが正。
 
 ## 1. 窓の印
 
 | 項目 | 内容 |
 |---|---|
 | 置き場所 | `~/.claude/.local/plugins/bug-bounty/control/{session_id}/window.json`（制御面。作業ディレクトリに依存しない固定のパス） |
-| 鍵 | フックの入力の session_id のうち、英数字と「._-」だけの 128 文字以内の値。合わない値は窓の外として扱い、窓を開く処理をしない |
+| 鍵 | フックの入力の session_id のうち、英数字と「._-」だけの 128 文字以内で、「.」で始まらない値。合わない値は窓の外として扱い、窓を開く処理をしない |
 | 期限 | 最終更新 + 3,600 秒。作成から最長 28,800 秒。窓の中の bb.sh の呼び出しが最終更新を延ばす |
-| 壊れたとき | 印が読めない・欄が欠ける・期限切れなら、窓なしとして扱う（標準エラーに 1 行） |
+| 壊れたとき | 印が読めない・欄が欠ける・期限切れなら、フックは窓なしとして扱う（標準エラーに 1 行）。窓を開いた実行では、入口がその後の手順を止める（7 章） |
 | 作業ディレクトリ | 窓の途中で cd や worktree を移っても、窓の規則は変わらない（印は作業ディレクトリを使わない） |
 
 窓を開かない実行: maintain-references（点検）と selftest。
 
 ## 2. 窓の外
 
-- フックは入力を読まず、何も出力せずに終わる。診断していないセッションの道具の呼び出しを止めない
-- 別のセッションの窓があるときも、自分の session_id の印が無ければ何もせずに終わる
+- 制御面に窓の印も pending（canary の待ち）も無ければ、フックは bash の組み込みだけで、入力を読まずに終わる（2 つ目の bash を起動しない）
+- 印か pending があるときだけ guard.sh を起動し、入力の先頭（4 KB 以内）から session_id を読む。自分の session_id の印が無ければ何もせずに終わる（別のセッションの道具の呼び出しを止めない）
+- 窓の前は、pending があり、入力の先頭に canary fire（B02）の形があるときだけ python の段を起動して、B02 を止めて記録する（5 章）
+- guard.sh は、BASH_ENV・ENV を空にした特権モード（-p）の bash で起動する。環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まず、BASH_ENV・ENV の値も受け取らない（有無の印だけを渡す）
 
 ## 3. 窓の中で使える道具
 
 | 道具 | 扱い |
 |---|---|
 | Read・Grep・Glob | 通す。窓の中の読み取りはこの 3 つで行う |
-| Skill・ToolSearch・AskUserQuestion | 通す |
+| ToolSearch・AskUserQuestion | 通す |
 | SubagentHandback・TaskStop | 通す（サブエージェントの報告と、止める側の道具） |
-| Agent | `subagent_type` が `bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier` のどれかと完全一致するときだけ通す。名前空間なし・空・一覧の外は止める |
-| Bash・PowerShell | bb.sh の起動の許可形だけ通す。読み取り専用に見えるコマンドも止める。スキルは Bash だけを使う |
+| Skill | `skill` が `window-allowlist.json` の `skills` の 8 つ（orchestrator-audit・audit-scope・audit-static・audit-config・audit-deps・audit-report・audit-retest・maintain-references に `bug-bounty:` を付けた名前）のどれかと完全一致するときだけ通す。名前空間なし・一覧の外は止める |
+| Agent | 次をすべて満たすときだけ通す: `subagent_type` が `bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier` のどれかと完全一致する（モデルが書いた文字列のまま照合する）/ `run_in_background` が false / `tool_input` の欄が観測した 4 つ（description・prompt・subagent_type・run_in_background）だけ。名前空間なし・空・一覧の外・背景の実行（`run_in_background` が無い・true）・未知の欄（isolation など）は止める |
+| Bash・PowerShell | bb.sh の起動の許可形だけ通す。`tool_input` の直下にちょうど 1 回だけある command を照合し、入れ子の command があれば止める。読み取り専用に見えるコマンドも止める。スキルは Bash だけを使う |
 | Write | 作業フォルダの `inbox/`（直下で、名前が決まった形のもの）と `workspace/` の配下だけ通す。既存のファイルがリンクなら止める |
-| Edit・MultiEdit・NotebookEdit | 常に止める |
+| Edit・MultiEdit・NotebookEdit | 条件なしで常に止める（許可名の照合より前に判定する） |
 | 上記の外（WebFetch・WebSearch・`mcp__*`・CronCreate・RemoteTrigger・EnterWorktree・Monitor・新しく加わった道具） | 止める |
 
+- probe run（B26）は、Bash の timeout が 1〜600,000 ミリ秒で、背景に回さないときだけ通し、通すときに witness を書く（6 章）。canary fire（B02）は窓の中では止める
+- 高速経路（表の先頭 3 行の 7 つの道具）と window close（B32）は bash の段だけで通す。入力に NUL があるときは、どちらも使わずに止める
+- それ以外は python の段で判定し、次のときは道具によらず止める: フックの入力が上限（256 KiB）を超える・読めない / HOME から決まるホーム側の基点と、python の段の基点（Windows は USERPROFILE から決まる）が食い違う / 記録した python を確かめられない（無い・pyvenv.cfg のハッシュの不一致）/ 判定のスクリプトや許可名のファイルが無い・読めない・失敗した / python の段で窓の印を読み直せない
 - 許可名は実機で観測した道具名から決め、推測で足さない。新しい道具は、許可名を改めるまで窓の中で止まる
 - 進捗の記録の道具は、観測するまで許可名に無い。スキルは窓の中で進捗の記録の道具を使わない
-- 止めたときの理由文には「窓の中で使えるのは bb.sh 経由だけ」、窓を閉じる命令（B32）、STOP ファイルの場所が出る
+- 止めたときの理由文は 2 行で、止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」、STOP ファイルの場所だけを出す。許可形の命令（窓を閉じる命令を含む）は書かない
+- フックの判定は `control/{session_id}/hook.jsonl` に、道具名・判定・符号・命令の SHA-256・tool_use_id だけを残す。入力の本文・命令の全文・環境変数は残さない
+- 入口のスキル（orchestrator-audit・maintain-references）の disallowed-tools は、起動したターンと、同じターンのサブエージェントにだけ効く。ターンをまたぐ範囲は、窓のフック（Edit 系を常に止めることと許可名の一覧）が受け持つ
 
 ## 4. 窓の中のモデルの作法
 
@@ -42,13 +50,14 @@
 2. bb.sh は、封筒の `next` にある命令の文字列をそのまま実行する。ENTRY（bb.sh の綴り）は B01 の封筒の `data.entry` を使う。`${CLAUDE_PLUGIN_ROOT}` を含む命令は B01 だけに使う
 3. 引数・利用者の自由記入・エージェントの最終の応答は、Write で inbox に逐語で書き、`--inbox <名前>` で渡す。命令の文字列に入れない
 4. probe を起動する Bash には、`next` の `timeout_ms` を timeout に入れ、背景に回さない
-5. Agent は名前空間つきの名前で、同期（`run_in_background: false`）で呼ぶ
-6. 封筒の `display` は改変・要約せずに出す
+5. Agent は名前空間つきの名前で、`run_in_background: false` を必ず書いて同期で呼ぶ。`tool_input` に 4 つの欄のほかを入れない
+6. Skill は `bug-bounty:` 付きの名前で呼ぶ
+7. 封筒の `display` は改変・要約せずに出す
 
 ## 5. canary（窓を開く前の自己確認）
 
 - B01 の後、`next` の canary fire（B02）をそのまま実行する。フックが止めて記録するのが正常な動きで、理由文は「bug-bounty: フックの自己確認です。想定どおり止めました」
-- B03 が記録を照合する。記録に、止まったこと・permission_mode・agent の文脈があり、canary が実行されておらず、フックの環境に BASH_ENV・ENV が無ければ合格で、窓を開く
+- B03 が記録を照合する。記録に、止まったこと・permission_mode・agent の文脈があり、canary が実行されておらず、フックの環境に BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4 が無ければ合格で、窓を開く
 - 不合格なら窓を開かない。静的・設定・依存は続け、報告書の冒頭に「フック未稼働。書き込みは事後検出のみ」と出す。動的確認は行わない（HOOK_NOT_CONFIRMED）
 - canary は、動的確認の有無によらず audit・retest で毎回行う
 
@@ -56,6 +65,7 @@
 
 - local 以外の probe は、起動ごとの使い捨ての nonce の発行の記録と、許可形の probe の起動を見たフックが書く witness の両方がそろい、計画ダイジェストが一致するときだけ送る。そろわなければ送信 0（HOOK_NOT_CONFIRMED）
 - local は witness の有無を記録し、無ければ「フック未確認（local）」を実行記録と報告書に出す
+- フックの打ち切り（hooks.json の timeout 10 秒）は道具の呼び出しの続行になる。打ち切られた probe の起動には witness が残らないので、local 以外は送信 0 になる
 - permission_mode は記録と表示（承認画面の検査の状態）にだけ使い、0.1.0 では判定に使わない
 
 ## 7. 窓を閉じる
@@ -63,9 +73,12 @@
 | 方法 | 内容 |
 |---|---|
 | session end（B31） | 通常の終わり方。窓の印・nonce・witness・canary を消す（hook.jsonl は残す） |
-| window close（B32） | いつでも通る。記録した python が壊れていても通る |
+| window close（B32） | 窓の印の run_id と一致する実行の命令だけを通す（ほかの実行の窓は閉じない）。bash の段だけで判定するので、記録した python が壊れていても通る |
 | 期限切れ | 1 章の期限で窓なしになる |
 | 手動の削除 | `../ops/incident.md` の手順 |
+
+- 窓の消失: 窓を開いた実行（フックの確認が合格した実行）で、窓の印が無い・閉じた・期限切れ・壊れたときは、入口（bb.sh）が B04〜B30 を終了コード 10 で止める（理由コード HOOK_NOT_CONFIRMED。表示は「窓が閉じられたため止めました」）。通すのは B31（session end）だけ
+- 窓の外の道具の呼び出しはフックが止めないので、窓を閉じた後に手順を続けて素通りにする経路を残さない
 
 ## 8. 限界
 
@@ -78,12 +91,15 @@ stateDiagram-v2
   state "窓の前（canary の発行）" as P
   state "開いた窓" as O
   state "窓なし（フック未確認）" as N
-  state "閉じた" as C
+  state "窓の消失（入口が B04〜B30 を止める）" as L
+  state "終わり" as C
   [*] --> P: session start（B01）
   P --> O: canary check 合格（B03）
   P --> N: canary check 不合格（HOOK_NOT_CONFIRMED）
   O --> O: 窓の中の bb.sh の呼び出しで期限を延ばす
-  O --> C: session end・window close・期限切れ・手動の削除
-  N --> C: session end
+  O --> C: session end（B31）
+  O --> L: window close（B32）・期限切れ・手動の削除
+  L --> C: session end（B31）
+  N --> C: session end（B31）
   C --> [*]
 ```

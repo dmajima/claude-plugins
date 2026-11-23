@@ -1,4 +1,4 @@
-# 承認の束縛（AC-08 の L1・INV-09・SC-7 の R-3）と権限モードの表示（U5・INV-19）
+# 承認の束縛（AC-08 の L1・INV-09・SC-7 の R-3）と権限モードの表示（U5・INV-19）・承認画面の要求ごとの表示（LD-54 の (2)）
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -6,6 +6,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import copy
 import os
+import re
 import unittest
 from datetime import timedelta
 
@@ -158,6 +159,110 @@ class PermissionModeDisplay(unittest.TestCase):
         for mode in ("default", "acceptEdits", "auto", "bypassPermissions", None):
             codes = scope_guard.dynamic_codes("self", env, "interactive", True, None, lib.NOW.date())
             self.assertNotIn("PERMISSION_MODE", codes, mode)
+
+
+DISPLAY_BASE = "http://127.0.0.1:8080"
+
+
+def display_finding(number):
+    return None if number is None else "BB-11111111-%04d" % number
+
+
+def display_requests(spec):
+    """表の行の要求を計画の要求の形にする。make の行は上限の定数から作る（groups: MAX_LISTED_GROUPS + 値 の群、
+    path_len: 長さ MAX_LISTED_PATH + 値 の経路の 1 件）"""
+    make = spec.get("make")
+    if make is None:
+        raw = spec["requests"]
+    elif "groups" in make:
+        raw = [{"f": k, "c": "DYN-P-HEADERS", "m": "GET", "path": "/p%d" % k, "q": None} for k in range(1, plan_mod.MAX_LISTED_GROUPS + make["groups"] + 1)]
+    else:
+        raw = [{"f": 1, "c": "DYN-P-HEADERS", "m": "GET", "path": "/" + "a" * (plan_mod.MAX_LISTED_PATH - 1 + make["path_len"]), "q": None}]
+    requests = []
+    for index, item in enumerate(raw):
+        url = DISPLAY_BASE + item["path"] + ("?" + item["q"] if item["q"] else "")
+        requests.append(
+            {"plan_item_id": "i%04d" % (index + 1), "finding_id": display_finding(item["f"]), "method": item["m"], "url": url, "check_class": item["c"], "derive": None}
+        )
+    return requests
+
+
+def display_fill(text, classes):
+    """{F1} → 指摘の ID、{L:クラス} → check_label の名前"""
+    text = re.sub(r"\{F([0-9]+)\}", lambda match: display_finding(int(match.group(1))), text)
+    return re.sub(r"\{L:([A-Z0-9-]+)\}", lambda match: plan_mod.check_label(match.group(1), classes), text)
+
+
+def query_values(requests):
+    """要求の URL のクエリの値（百分率符号化のまま）。表示に出てはならない"""
+    values = []
+    for item in requests:
+        query = item["url"].partition("?")[2]
+        for part in query.split("&") if query else []:
+            value = part.partition("=")[2]
+            if len(value) >= 4:
+                values.append(value)
+    return values
+
+
+class RequestDisplayTable(unittest.TestCase):
+    """承認画面の要求ごとの表示（LD-54 の (2)・U10）: retest の計画本文の 2 行目は、計画ダイジェストに含まれる要求
+    （dynamic.requests）だけから作り、群ごとに経路・パラメータ・確認のクラス・件数を出す。送る値は出さず、確認のクラスの
+    名前で示す。群が多い・経路が長い・表示できない文字があるときは、確認のクラスごとの件数でまとめる"""
+
+    def setUp(self):
+        self.classes = plan_mod._dynamic_classes()
+
+    def test_ac08_request_display_rows(self):
+        table = lib.load_table("ac08_scope_request_display.json")
+        for row in table["rows"]:
+            expect = row["expect"]
+            with self.subTest(id=row["id"]):
+                requests = display_requests(row["input"])
+                dynamic = common.dynamic_block("e1", "local", requests, False)
+                line = plan_mod.content_line(dynamic, self.classes)
+                self.assertTrue(line.startswith("内容: "))
+                self.assertTrue(line.endswith("。" + plan_mod.NOT_SENT))
+                self.assertIn("計 %d 件（" % dynamic["count"], line)
+                self.assertEqual(plan_mod.DETAIL_IN_PLAN in line, not expect["listed"])
+                self.assertEqual(sum(group["count"] for group in plan_mod.request_groups(dynamic)), dynamic["count"])
+                for part in expect["contains"]:
+                    self.assertIn(display_fill(part, self.classes), line)
+                for part in expect.get("absent", []) + query_values(requests):
+                    self.assertNotIn(part, line)
+
+    def test_class_names_come_from_the_class_table(self):
+        # 確認のクラスは dynamic-classes.json の title で示す（ID のままにしない）。版の識別子の要求は「版の確認」
+        for class_id in ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR", "DYN-A-SQLI-CMP", "DYN-A-PATH", "DYN-P-HEADERS"):
+            with self.subTest(class_id=class_id):
+                label = plan_mod.check_label(class_id, self.classes)
+                self.assertEqual(label, self.classes[class_id]["title"])
+                self.assertNotEqual(label, class_id)
+        self.assertEqual(plan_mod.check_label(plan_mod.VERSION_CLASS, self.classes), "版の確認")
+        self.assertEqual(plan_mod.check_label(plan_mod.OWNERSHIP_CLASS, self.classes), "所有確認")
+        self.assertEqual(plan_mod.check_label("DYN-X-UNKNOWN", self.classes), "DYN-X-UNKNOWN")
+
+    def test_longest_lines_fit_the_body(self):
+        # 上限いっぱいの群ごとの表示と、すべての確認のクラスをまとめた表示が、計画本文の 1 行の上限（PLAN_SPEC）に収まる
+        limit = plan_mod.PLAN_SPEC.required["body"].item.max_len
+        longest = max(self.classes, key=lambda class_id: len(plan_mod.check_label(class_id, self.classes)))
+        params = "&".join("%s=v" % name for name in ("x" * (plan_mod.MAX_LISTED_PARAMS // 2 - 1), "y" * (plan_mod.MAX_LISTED_PARAMS // 2 - 1)))
+        path = "/" + "a" * (plan_mod.MAX_LISTED_PATH - 1)
+        requests = [
+            {"plan_item_id": "i%04d" % k, "finding_id": display_finding(k), "method": "HEAD", "url": DISPLAY_BASE + path + "?" + params, "check_class": longest, "derive": None}
+            for k in range(1, plan_mod.MAX_LISTED_GROUPS + 1)
+        ]
+        line = plan_mod.content_line(common.dynamic_block("e1", "local", requests, False), self.classes)
+        self.assertNotIn(plan_mod.DETAIL_IN_PLAN, line)
+        self.assertLessEqual(len(line), limit)
+        every = list(self.classes) + [plan_mod.VERSION_CLASS, plan_mod.OWNERSHIP_CLASS]
+        requests = [
+            {"plan_item_id": "i%04d" % (k + 1), "finding_id": display_finding(k + 1), "method": "GET", "url": DISPLAY_BASE + "/", "check_class": class_id, "derive": None}
+            for k, class_id in enumerate(every)
+        ]
+        line = plan_mod.content_line(common.dynamic_block("e1", "local", requests, False), self.classes)
+        self.assertIn(plan_mod.DETAIL_IN_PLAN, line)
+        self.assertLessEqual(len(line), limit)
 
 
 class ConsumeApproval(unittest.TestCase):
