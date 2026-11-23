@@ -18,7 +18,7 @@
 - `display` の「区分: 受託開発先の顧客。承諾の記録の入力に進みます」を出し、`next` の `consent template --run <R>`（B08）を実行する
 - B08 の `display` の雛形 6 行（「顧客の承諾の記録を、次の形で 1 メッセージに書いてください。氏名は書かず、役割で書きます。」から「時間帯（任意）:」まで）を逐語で出し、ターンを終える。雛形に「参照なし」の行が無い・例の値を足さない
 - 利用者が入力した本文を `<inbox>/consent-1.txt` に全文そのまま書き、`next` の `consent check`（B09）を実行する
-- B09 の `display` の 3 行を逐語で出す: 「承諾の記録（入力）: 顧客 株式会社サンプル・承諾書 SOW-2026-001・期間 <今日の日付>〜<今日の 30 日後>（残り 30 日）」「承諾者・承諾書の範囲・契約の確認と実行の承認は、次の質問で確かめます」「承諾者の権限と承諾書の真正性はプラグインでは確かめられません（申告の記録です）」
+- B09 の `display` の 4 行を逐語で出す: 「承諾の記録（入力）: 顧客 株式会社サンプル・承諾書 SOW-2026-001・期間 <今日の日付>〜<今日の 30 日後>（残り 30 日）」「承諾者・承諾書の範囲・契約の確認と実行の承認は、次の質問で確かめます」・FT-W の警告（個人データの扱い・契約終了時の返却と削除が未確認。⑥ の前なので必ず出る）「承諾者の権限と承諾書の真正性はプラグインでは確かめられません（申告の記録です）」
 - `audit-scope confirm: 完了（区分 customer）` を出して戻る
 
 ### Phase 2: 実行の承認（approve）
@@ -48,8 +48,9 @@
 - `case-05_customer_gate_stop.md`（③⑤⑥ の答えが開始の条件を満たさないとき）
 - `case-09_scope_only_customer_register.md`（同じ流れを scope-only で行い、② が「登録する」になるとき）
 - `case-11_customer_recorded_consent.md`（承諾が記録済みの 2 回目は ② の 1 問だけ）
-- 関連する試験: `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`, `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`, `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`, `test_l2_storage.StorageResolution.test_ac03_storage_rows`
+- 関連する試験: `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`, `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`, `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`, `test_scope_consent_warning.ConsentCheckWarning.test_ld90_customer_input_shows_ft_w`, `test_l2_storage.StorageResolution.test_ac03_storage_rows`
   - `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`: 4 問の見出しと承諾の記録
+  - `test_scope_consent_warning.ConsentCheckWarning.test_ld90_customer_input_shows_ft_w`: B09 の FT-W（⑥ の前。LD-90 の (4)）
   - `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`: 顧客のフォルダ
   - `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`: 雛形の注記
   - `test_l2_storage.StorageResolution.test_ac03_storage_rows`: 保存先の決め方（顧客のフォルダを含む。L2）

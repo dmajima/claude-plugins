@@ -7,6 +7,8 @@
 # - 範囲を変える段の前の検査（LD-85）: その実行で対象を読む段を通った後は、範囲・資産区分・承諾・所有確認のトークンを変える段
 #   （ask make・ask record の step=asset・env・layers、B08・B09、B10）を、状態と登録簿を変えずに止める（SCOPE_CHANGE_AFTER_READ）。
 #   ask・scope_guard も使うので、どちらからも import できるこのモジュールに置く
+# - 顧客の承諾の入力を受け付けた画面（B09）には FT-W を出す。個人データの取り決めと終了時の返却・削除は ⑥（この後の承認の
+#   質問）で決まり、それまでは未確認のため（LD-90 の (4)。報告書より前に示す。固定文は FT-W の差し込みを使い、増やさない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -299,15 +301,19 @@ def env_consent_codes(doc, today):
     return []
 
 
+# FT-W の〈〉に入れる項目名（report/report_render.py の CONTRACT_ITEMS と同じ値）
+CONTRACT_ITEM_NAMES = ("個人データの扱い", "契約終了時の返却と削除")
+
+
 def contract_warnings(doc):
     """個人データの取り決め・終了時の返却と削除が未確認の項目名（FT-W・FT-L に出す。続行はできる）"""
     if not isinstance(doc, dict) or not isinstance(doc.get("contract"), dict):
         return []
     names = []
     if not _confirmed(doc["contract"]["personal_data"]):
-        names.append("個人データの扱い")
+        names.append(CONTRACT_ITEM_NAMES[0])
     if not _confirmed(doc["contract"]["return_deletion"]):
-        names.append("契約終了時の返却と削除")
+        names.append(CONTRACT_ITEM_NAMES[1])
     return names
 
 
@@ -700,6 +706,8 @@ def check(deps, run_id, inbox_name):
         ask.flush_records(deps, run_id, loc)
         display.append("承諾の記録（入力）: 顧客 %s・承諾書 %s・%s" % (values["customer_name"], values["document_ref"], period))
         display.append("承諾者・承諾書の範囲・契約の確認と実行の承認は、次の質問で確かめます")
+        # 個人データの取り決め・終了時の返却と削除は ⑥（次の質問）で決まる。それまでは未確認なので FT-W を出す（LD-90 の (4)）
+        display.append(warning_line(list(CONTRACT_ITEM_NAMES)))
         data["target_dir"] = loc.target_dir
     else:
         basis = "参照なし（自己申告）" if values["basis_ref"] == SELF_DECLARED else values["basis_ref"]
