@@ -1,0 +1,88 @@
+# audit-deps（スキル）
+
+## 概要
+
+bug-bounty の audit のうち、依存の診断（areas=deps）を受け持つ内部スキルです。対象の lockfile を棚卸しし、利用者が承認したときだけ公開パッケージの名前と版で勧告を照会し、照会の結果の解釈（到達性・適用の可否）をエージェント dependency-analyst に任せて指摘台帳へ取り込みます。
+
+## このドキュメントについて
+
+このファイルは人間向けのリファレンスです。Claude Code がスキルの動作中に参照することはありません。動作の本体は `SKILL.md` と `references/` です。
+
+## 責務（要約）
+
+| 段 | 内容 |
+|---|---|
+| 棚卸し | lockfile を読み、照会の対象（公開の依存）・照会しない依存・この版で未確認の形式・読めない形式を件数で示す |
+| 照会 | 承認があるときだけ、公開パッケージの名前・版・エコシステムを OSV・KEV・EPSS へ送る。「照会せず実行」を選んだら送らない |
+| 解釈 | 勧告のある依存と既知の侵害版に一致した依存を dependency-analyst が解釈し、スクリプトが検査して台帳に入れる |
+
+## 導入手順
+
+- プラグイン bug-bounty を導入すると同梱されます。このスキルだけを導入する手順はありません
+- `user-invocable: false` のため `/` のメニューに出ません。`/bug-bounty:audit` の実行中に `bug-bounty:orchestrator-audit` が呼びます
+
+## 使い方（利用方法の基本）
+
+利用者:
+> /bug-bounty:audit areas=deps
+
+Claude（要約）:
+> 1. 依存の記録を棚卸しし、「依存の記録: 3 ファイル（照会の対象 120 件・照会しない 4 件）」のように件数を出します
+> 2. 実行の承認の画面で「照会して実行」「照会せず実行」「中止」から選びます（質問は orchestrator-audit が出します）
+> 3. 「照会して実行」なら公開パッケージの名前・版・エコシステムだけを送ります。ソースコードと非公開の依存の名前は送りません。「照会せず実行」なら送らず、依存は「未照会」と表示されます
+> 4. 勧告のある依存を dependency-analyst が解釈し、指摘台帳に取り込みます。報告書は audit-report が作ります
+
+## 動作例
+
+| 場面 | 画面に出る行（例） |
+|---|---|
+| この版で未確認の形式（yarn.lock など） | 「この版では未確認の形式の依存の記録: 1 ファイル（『該当なし』ではありません）」 |
+| 照会の一部の失敗 | 「12 件のパッケージが判定不能で、『該当なし』ではありません」 |
+| 照会せず実行 | 「120 件のパッケージは照会していません（照会の承認がありません）」 |
+| CVSS の自己評価を求めた | 「この版は CVSS の自己評価を出しません」 |
+
+ケースごとの期待動作は `evals/` にあります。
+
+## 動作要件
+
+| 項目 | 内容 |
+|---|---|
+| 依存の記録の形式（0.1.0） | requirements.txt（== で固定した行）・package-lock.json（lockfileVersion 2・3）・pnpm-lock.yaml。ほかの形式は「未確認」と表示します |
+| 照会先 | api.osv.dev・www.cisa.gov（KEV）・api.first.org（EPSS）。https で、証明書を検証します |
+| 実行環境 | bash と Python 3.9 以上（bb.sh が実行ごとに venv を作ります）。照会するときは上の宛先への https の通信が要ります。社内 CA・プロキシは scope の network で指定します |
+| 非対話（CI など） | 前回の対話の実行で「照会して実行」を選んだ照会先だけを使います。無ければ送りません |
+
+## カスタマイズ・拡張
+
+- lockfile の形式の追加（yarn.lock・poetry.lock など）は 0.1.x の予定です。追加するときは、プラグイン直下の `references/scripts/intel/lockfile.py` と試験（`references/scripts/tests/`）を同じ変更で直します
+- 照会先と上限の値は、プラグイン直下の `references/scripts/intel/intel_net.py` の定数です。実行時に変える手段はありません
+- 手順の文言を変えたときは、`evals/` の該当するケースも直します
+
+## ファイル構成
+
+```text
+audit-deps/
+├── SKILL.md                  スキルの定義（概要・トリガー・フロー）
+├── README.md                 このファイル（人間向け）
+├── references/
+│   ├── procedures.md         手順の細部（封筒の欄・命令・分岐）
+│   ├── rules.md              送信・禁止・表示・CVSS の求め・終了コードの規則
+│   └── agents.md             エージェントの段の定義
+└── evals/
+    ├── README.md
+    ├── case-01_interactive_query.md
+    ├── case-02_declined_no_send.md
+    ├── case-03_non_interactive_partial.md
+    └── case-04_cvss_request_invalid_output.md
+```
+
+## 関連スキル
+
+| スキル・エージェント | 関係 |
+|---|---|
+| `bug-bounty:orchestrator-audit` | 呼び出し元（在庫の段で読み込む）。計画・承認の質問・B16 のループと段の順・終了コードの扱い |
+| `bug-bounty:audit-scope` | 資産区分・承諾・照会の事前承認（scope） |
+| `bug-bounty:audit-static` | finding-verifier による検証の packet（依存の指摘を含む） |
+| `bug-bounty:audit-report` | 依存の指摘・未照会・判定不能・照会元の CVSS（未検算）の表示 |
+| `bug-bounty:audit-retest` | 修正後の依存の再照合 |
+| エージェント `bug-bounty:dependency-analyst` | 照会の結果の解釈（到達性・適用の可否） |

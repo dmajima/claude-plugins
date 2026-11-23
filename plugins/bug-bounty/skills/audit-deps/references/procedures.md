@@ -1,0 +1,134 @@
+# audit-deps の手順
+
+このファイルは `audit-deps` の各手順の細部（封筒の欄・命令の形・分岐）を書く。分岐と禁止の規則は [rules.md](rules.md)、エージェントの段は [agents.md](agents.md) に置く。
+
+> 環境構築（venv）は B01（`session start`）が、プラグイン直下の `references/scripts/setup/` で行う。このスキルは venv を作らず、python を直接起動しない。
+
+## 0. 共通の作法
+
+| 項目 | 規則 |
+|---|---|
+| 命令 | 封筒の `next` の `command` の文字列をそのまま Bash で実行する。形は `bash "<ENTRY>" <REST>` で、ENTRY は B01 の封筒の `data.entry` の綴り |
+| 順序 | `next` に複数の命令があるときは、並んだ順に 1 つずつ実行する。前の命令の終了コードが 0 でなければ、残りを実行しない |
+| 表示 | 封筒の `display` の各行を、順序も含めて改変・要約せずに出す |
+| 値 | 件数・理由コード・送信の可否は封筒の値を使う。モデルが数え直さない・推測で補わない |
+| 終了コード | 0 は続ける（送信 0・未照会・判定不能も正当な終了）。0 以外は手順を止め、封筒を示して `bug-bounty:orchestrator-audit` に戻す |
+| 大きな値 | 在庫・依存の一覧・照会の結果は作業フォルダのファイルにあり、`data` には絶対パスだけが入る。手順のために中身を読む必要は無い |
+
+## 1. 依存の棚卸し（B18 `intel lockfiles --run <R>`）
+
+### 入力
+
+| 項目 | 内容 |
+|---|---|
+| 命令 | B15 の封筒の `next` の命令（`bash "<ENTRY>" intel lockfiles --run <R>`） |
+| 前提 | B15 が在庫（`tmp/inventory.json`）を書き、B05 が対象を決めている |
+
+### 出力（封筒の `data`）
+
+| 欄 | 意味 |
+|---|---|
+| `deps_file` | 依存の一覧（`tmp/intel-deps.json`）の絶対パス |
+| `files` | 見つけた lockfile の数 |
+| `public` | 照会の対象（公開レジストリの名前と版が決まった依存）の件数 |
+| `excluded`・`excluded_by_reason` | 照会しない依存の件数と理由の符号（range・editable・vcs・url・path・workspace・private_registry ほか） |
+| `out_of_release_scope` | この版で未確認の形式（yarn.lock・poetry.lock・uv.lock・NuGet の packages.lock.json ほか）のファイル数。細目は `lockfile_format` |
+| `unsupported_format` | 版が対応する形式（requirements.txt・package-lock.json・pnpm-lock.yaml）で読めない・壊れたファイルと項目の数 |
+| `compromised`・`compromised_list` | 既知の侵害版の一覧と名前・版が一致した件数と、一覧を読めたか（`loaded`・`unavailable`） |
+| `list_sha256`・`destinations`・`summary` | 送る一覧のハッシュ・照会先・一覧の要約（計画と承認の材料） |
+
+### 処理
+
+1. 命令を実行し、`display` を出す（例: 「依存の記録: 3 ファイル（照会の対象 120 件・照会しない 4 件）」）
+2. `reasons` に OUT_OF_RELEASE_SCOPE・UNSUPPORTED_FORMAT があっても止めない。`display` の「『該当なし』ではありません」の行をそのまま出す
+3. lockfile が 1 つも無いときは「依存の記録（lockfile）は見つかりませんでした（照会 0 件）」が出る。「依存なし」「該当なし」と言い換えない
+4. `next` は空。`bug-bounty:orchestrator-audit` の計画（B14）に戻る
+
+## 2. 承認の結果（B12 の封筒を読むだけ）
+
+| B12 の `data` | 意味 | 手順 3 での B19 |
+|---|---|---|
+| `choice` = `run_with_intel`・`intel_preapproval` = true | 「照会して実行」を選んだ | 計画の照会先へ送る |
+| `choice` = `run_without_intel`・`intel_preapproval` = false | 「照会せず実行」を選んだ | 送らない（送信 0） |
+| `choice` = `abort` | 「中止」を選んだ | 呼ばない（`bug-bounty:orchestrator-audit` が終える） |
+| B12 が無い（非対話） | scope の事前承認（前の対話の実行で「照会して実行」を選んだもの）を使う | 事前承認の照会先だけへ送る。無ければ送らない |
+
+- 選んだ選択肢の description の全文は、スクリプトが実行記録に逐語で残す。モデルが写す必要は無い
+- 照会の件数と一覧の要約の承認は、計画本文（B14）と承認の質問（B11）で済んでいる。このスキルは同じ確認を繰り返さない
+
+## 3. 照会（B19 `intel query --run <R>`）
+
+### 入力
+
+| 項目 | 内容 |
+|---|---|
+| 命令 | B16 の封筒の `next` の 1 つ目（`bash "<ENTRY>" intel query --run <R>`）。2 つ目は `work next --run <R>` |
+| 封筒の印 | `data.need` が `intel_query`、`data.packet` が null。`display` は「依存の照会の結果がまだありません。照会（intel query）の後に次の packet を発行します」 |
+
+### 処理
+
+1. B16 の `display` を出す
+2. B19 を、Bash の timeout を 600000（10 分）にして実行する。`run_in_background` を使わない（2 分を超えると背景に回り、結果を待たずに B16 へ進むおそれがある）
+3. B19 の `display` を出す。代表的な行は次の表のとおりで、件数は封筒の `data.counts` と一致する
+4. 終了コードが 0 なら、B16 の `next` の 2 つ目（`work next`）を実行して手順 4 へ進む
+5. 終了コードが 0 以外（依存の一覧が無い・書き換えられた・時間切れなど）なら、B19 をやり直さず、B16 も実行せず、封筒を示して `bug-bounty:orchestrator-audit` に戻す（B16 は照会の結果が無い限り同じ要求を繰り返すため）
+
+| `display` の行（例） | 意味 |
+|---|---|
+| 「N 件のパッケージが判定不能で、『該当なし』ではありません」 | 照会の失敗（タイムアウト・429・5xx・不正 JSON・ページングの途中の失敗・遮断）。理由コード LOOKUP_FAILED |
+| 「N 件のパッケージは照会していません（照会の承認がありません）」 | 承認が無い（「照会せず実行」・事前承認なし・計画と一覧の不一致）。理由コード NOT_APPROVED |
+| 「N 件の助言は KEV の掲載を確かめられず、『未掲載』ではありません」 | KEV を取得できなかった |
+| 「N 件の助言は EPSS の値を取得できませんでした」 | EPSS を取得できなかった |
+| 「N 件のパッケージは期限切れのキャッシュ（取得日つき）の結果です」 | 取得から 24 時間を超えたキャッシュを、古さを示して使った |
+| 「プロキシ経由: 解決後アドレスの検査なし」 | scope の network.proxy を使った |
+
+### 封筒の `data`
+
+| 欄 | 意味 |
+|---|---|
+| `results_file` | 照会の結果（`tmp/intel-results.json`）の絶対パス |
+| `counts` | packages・ok・partial・failed・not_approved・invalid・with_advisories・advisories・cache_stale・kev_listed・kev_unknown・epss_unknown・epss_missing・compromised |
+| `lookup_failed`・`reason_counts` | 判定不能の件数と、理由コードごとの件数 |
+| `query_summary` | 送った要求の数（宛先ごと）。「照会せず実行」なら 0 |
+| `approval` | `allowed`（送ってよかった宛先）と `refusal`（送らなかった理由。NOT_APPROVED か null） |
+| `via_proxy`・`netpolicy` | プロキシの有無と、宛先の判定を通したか |
+
+## 4. 解釈（B16・B17 → Agent → Write → B20）
+
+### 入力（B16・B17 の封筒）
+
+| 欄 | 内容 |
+|---|---|
+| `data.packet.agent`・`subagent_type` | `dependency-analyst`・`bug-bounty:dependency-analyst` |
+| `data.packet.path` | packet のファイル（`packets/<P>.json`）の絶対パス。エージェントが Read で読む |
+| `data.packet.prompt`・`description` | Agent に渡す文字列（そのまま使う） |
+| `data.packet.attempt` | 1（初回）か 2（B17 の再発行） |
+| `data.packet.packages` | packet の依存の数（勧告のある依存と、既知の侵害版に一致した依存） |
+| `next` | Agent（`ref` が `data.packet`）・Write（`path` が inbox の `out-<P>.txt`、再発行は `out-<P>-retry.txt`）・B20（`ledger ingest --run <R> --inbox <その名前>`） |
+
+### 処理
+
+1. `display`（「packet p0004 を発行しました（dependency-analyst・依存の段・…）。エージェントの起動 N / 40 回」）を出す
+2. Agent を呼ぶ: `subagent_type` は `data.packet.subagent_type` の文字列のまま（名前空間 `bug-bounty:` を外さない）、`prompt` は `data.packet.prompt` のまま、`description` は `data.packet.description`、`run_in_background: false`
+3. Agent の結果の本文（エージェントの最終の応答）の全体を、`next` の Write の `path` に逐語で書く。最後の ```` ```json ```` ブロックだけを抜き出したり、欄を足し引きしたりしない
+4. `next` の B20 を実行し、`display` を出す
+5. B20 の封筒で分岐する
+
+| B20 の `data.status` | `display`（例） | 次 |
+|---|---|---|
+| `ok` | 「台帳の取り込み（p0004）: 新規 2 件・更新 0 件・撤回 0 件・取り込まなかった項目 1 件（未検証の引用など）・未判定 0 件」 | `next` の B16（`work next`） |
+| `invalid` | 「エージェントの出力が不正です（理由: schema）。同じ packet を 1 回だけ出し直します」 | `next` の B17（`work retry --run <R> --packet <P>`）→ 手順 4 の 1 から |
+| `blocked` | 「エージェントの出力が 2 回とも不正のため、この packet は未判定（blocked）として記録しました（理由: …）」 | `next` の B16。3 回目の再発行はしない |
+
+- 取り込まなかった項目（`data.rejected`。未検証の引用・packet の外の ID・助言の不明など）を、モデルが直して出し直さない。再発行は B20 の `next` が B17 を示したときだけ
+- B16・B17 が LIMIT_EXCEEDED（終了コード 10）で止まったら、`stop` の 3 要素をそのまま出し、`next` の `session end` に従う（`bug-bounty:orchestrator-audit` の扱い）
+
+## 5. 手順の終わり
+
+| B16 の封筒 | 動作 |
+|---|---|
+| `data.packet.agent` が `dependency-analyst` | 手順 4 を繰り返す |
+| `data.packet.agent` が `finding-verifier`（依存の指摘の検証を含む） | `bug-bounty:audit-static` の規則で処理する（B16 のループと段の順は `bug-bounty:orchestrator-audit` が持つ） |
+| `data.done` が true（`next` に `report render`） | `bug-bounty:orchestrator-audit` の段の順（報告書）に戻る |
+
+依存の段で packet が 1 つも出ないことがある（勧告のある依存も侵害版の一致も無い・依存の一覧が無い）。そのときは B16 が次の段へ進むので、このスキルは何もしない。依存の網羅の表示（未照会・判定不能・未実施）は報告書（B28）がスクリプトの記録から作る。
