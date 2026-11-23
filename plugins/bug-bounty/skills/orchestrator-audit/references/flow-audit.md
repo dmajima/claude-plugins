@@ -12,7 +12,7 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 | 2 | canary | B02 `canary fire …` → B03 `canary check …`（どちらも next の command のまま） | 3 | 本スキル |
 | 3 | 引数 | W `args.txt`（引数の逐語）→ B04 `args validate --run <R> --inbox args.txt` | next の B05（空なら `preflight run --run <R>`） | 本スキル |
 | 4 | 開始前の検査 | B05 `preflight run --run <R>` → B06 `tree snapshot --run <R>` | B05 の後は next の B06（空なら `tree snapshot --run <R>`）、B06 の後は 5（report-only は 9） | 本スキル |
-| 5 | 範囲の確定 | Skill `bug-bounty:audit-scope`（args `confirm`）。audit-scope が B07 scope show・B21 acceptance check・B11 `--step asset`（再実行で差分があれば `--step rerun`）・AQ 1 回目・B12 と、顧客の B08 consent template・入力の要求・B09 consent check を実行する | 戻りの 1 行が「完了」なら 6（scope-only は 7）、「停止」なら 11 | audit-scope |
+| 5 | 範囲の確定 | Skill `bug-bounty:audit-scope`（args `confirm`）。audit-scope が B07 scope show・B21 acceptance check（登録済みの対象のとき）・B11 `--step asset`（再実行で差分があれば `--step rerun`）・AQ 1 回目・B12 と、顧客の B08 consent template・入力の要求・B09 consent check を実行する | 戻りの 1 行が「完了」なら 6（scope-only は 7）、「停止」なら 11 | audit-scope |
 | 6 | 在庫 | B15 `inventory scan --run <R>` → Skill `bug-bounty:audit-deps`（args `--run <R> --mode audit`）→ B15 の next の B18 `intel lockfiles --run <R>` | B18 の後は 7 | B15 は本スキル・B18 は audit-deps |
 | 7 | 計画と承認 | Skill `bug-bounty:audit-scope`（args `approve`）。audit-scope が B14 plan make・B11 `--step approve`・AQ 2 回目・B12 を実行する | 「完了」なら 8（scope-only は 11）、「停止」なら 11 | audit-scope |
 | 8 | 診断と検証 | 最初の B16 `work next --run <R>` を本スキルが実行し、data.packet.area の担当のスキル（2 章）を Skill で読み込んで、そのスキルの手順で packet のループ（AG → W `out-<P>.txt` → B20 → B16）を進める | ループの終わり（B16 の data.done が true で next に report render）で 9 | audit-static・audit-config・audit-deps |

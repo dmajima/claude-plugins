@@ -57,6 +57,7 @@ bug-bounty の audit（診断一式）と retest（修正後の再確認）の�
 |---|---|---|
 | args に `--non-interactive` がある、または封筒の reasons に NON_INTERACTIVE・MODE_UNDETERMINED がある | 非対話 | AskUserQuestion と入力の要求を出さない。封筒と段の順の表に従う |
 | 対話のはずが AskUserQuestion を使えない・応答が返らない | 非対話へ切り替え | 回答を書かずに `mode downgrade`（B13）を実行し、その封筒に従う。同じ質問を出し直さない |
+| 利用者が AskUserQuestion を拒否した（Esc・却下） | 中止 | 回答を書かず、B13 にしないで session end で終える |
 | 上記以外 | 対話 | next が求めたときだけ AskUserQuestion と入力の要求を出す |
 
 対話か非対話かはスクリプト（B05・B11・B13）が判定する。本スキルは環境変数を読まない。

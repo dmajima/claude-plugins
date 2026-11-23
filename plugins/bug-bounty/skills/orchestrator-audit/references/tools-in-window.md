@@ -13,7 +13,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 | AskUserQuestion | next が求めたときだけ（2 章） |
 | Agent | next が求めたときだけ。bug-bounty: 付きの 4 つ（3 章） |
 | Skill | bug-bounty: 付きの下位のスキルだけ（[handoff.md](handoff.md)） |
-| Read・Grep・Glob | 読み取り（対象の中は受容の提案ファイルの有無の確認だけ） |
+| Read・Grep・Glob | 読み取り（作業フォルダの data のファイル。対象の中のファイルは本スキルでは読まない） |
 | ToolSearch | 定義が読み込まれていない道具（AskUserQuestion など）の読み込み（`select:AskUserQuestion`） |
 
 使ってはならない道具: Edit・MultiEdit・NotebookEdit・PowerShell・WebFetch・WebSearch・MCP サーバの道具・進捗の記録の道具・定期実行と遠隔実行の道具・worktree の道具・Monitor・ほかのプラグインのスキル。フックは許可名の外の道具を止める。
@@ -36,13 +36,14 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 1. next に `{"tool":"AskUserQuestion","ref":"data.ask"}` があるときだけ出す。自分の判断で質問を足さない・選択肢を作らない
 2. 出す前に、その封筒の display（計画本文・承認画面の行など）をそのまま出す
 3. questions には data.ask.questions をそのまま渡す。question・header・options（label・description）・multiSelect と順序を変えず、選択肢を足さない・削らない
-4. 1 実行の回数を数える（上限は [flow-audit.md](flow-audit.md) の 5 章・[flow-retest.md](flow-retest.md) の 4 章）。上限を超える next は出さず、`session end --run <R>` で止める
+4. 1 実行の回数を数える（上限は [flow-audit.md](flow-audit.md) の 4 章・[flow-retest.md](flow-retest.md) の 4 章）。上限を超える next は出さず、`session end --run <R>` で止める
 5. 回答を data.answer_template に入れて、next の Write の path に書く
    - answers の各要素の selected に、選んだ選択肢の label を options の綴りのまま入れる（multiSelect は選んだものすべて）
    - 選択肢に無い自由記入（Other）は、selected を空の配列にし、other に入力の全文を入れる
    - schema・question_hash・index は template のまま変えない
 6. 応答が返らない・道具が使えない・エラーになったときは、回答を書かずに `mode downgrade --run <R>`（B13）を実行し、その封筒に従う。同じ質問を出し直さない・別の形（自由入力など）で答えを取りに行かない。以後は非対話として扱う
-7. 選ばれた選択肢の意味を自分で言い換えて記録しない。肯定・否定の判定はスクリプトが行う（Other は肯定にならない）
+7. 利用者が質問を拒否した（Esc・却下）ときは、利用者の中止として扱う。回答を書かず、B13 にしないで `session end --run <R>` で終える（下位のスキルの段の中では、そのスキルが「停止（利用者の中止）」を返す）
+8. 選ばれた選択肢の意味を自分で言い換えて記録しない。肯定・否定の判定はスクリプトが行う（Other は肯定にならない）
 
 ## 3. Agent
 
