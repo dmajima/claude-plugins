@@ -71,7 +71,9 @@ audit-static/
     ├── case-03_invalid_output_retry.md
     ├── case-04_verifier_phase.md
     ├── case-05_outside_seed_and_coverage.md
-    └── case-06_injection_canary.md
+    ├── case-06_injection_canary.md
+    ├── case-07_dynamic_hint_output.md
+    └── case-08_dynamic_hint_withheld.md
 ```
 
 ## 関連スキル

@@ -50,9 +50,9 @@
 
 | ファイル | 内容 |
 |---|---|
-| `viewpoints.json` | 観点表（IPA の資料・事案・派生元の根本原因に基づく 115 項目）と、欄の値の定義（`values`）・ID の形（`id_scheme`） |
+| `viewpoints.json` | 観点表（IPA の資料・事案・派生元の根本原因に基づく 116 項目）と、欄の値の定義（`values`）・ID の形（`id_scheme`） |
 | `viewpoints-incidents.json` | 観点表の付表: 事案・事案の出典・10 大脅威の関連タグ |
-| `viewpoints-seeds.json` | 観点表の付表: seed（言語の `items` 55 と、言語に依存しない `file_items` 35） |
+| `viewpoints-seeds.json` | 観点表の付表: seed（言語の `items` 65 と、言語に依存しない `file_items` 35） |
 | `standards.json` | CWE・OWASP Top 10:2025・ASVS 5.0.0（章）・OWASP GenAI LLM Top 10 2026 の ID・名称・URL・短い説明と、IPA 項目・観点との対応 |
 | `compromised.json` | 既知の侵害版の一覧（22 件） |
 | `dynamic-classes.json` | 動的確認のクラス表（passive・active・static_only）と共通の前提 |

@@ -87,8 +87,8 @@
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html
 
 ### VP-ASW-07 HTTP ヘッダ・インジェクション
-- 区分: 0.1.x（仕様書 8.2 の 0.1.0 の注入系（CWE-89・78・79・22・918）に CWE-113 が無い）／網羅 audit／手段 静的・回帰（static・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-HDRINJ／言語 all／健康診断 I
-- 根拠: IPA IPA-ASW-7・IPA-WHC-I／CWE CWE-113／OWASP A05:2025／ASVS ASVS-V1／関連: VP-WHC-I／seed: —
+- 区分: 0.1.0（仕様書 8.2（注入系 CWE-113）。U10・LD-60 で 0.1.0 の注入系に加えた（能動の確認のヘッダ注入 DYN-A-HDRINJ の静的の観点））／網羅 audit／手段 静的・回帰（static・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-HDRINJ／言語 all／健康診断 I
+- 根拠: IPA IPA-ASW-7・IPA-WHC-I／CWE CWE-113／OWASP A05:2025／ASVS ASVS-V1／関連: VP-WHC-I／seed: SEED-CS-HDR-01・SEED-CS-HDR-02・SEED-CS-REDIR-01・SEED-JS-HDR-01・SEED-JS-HDR-02・SEED-JS-REDIR-01・SEED-PY-HDR-01・SEED-PY-HDR-02・SEED-PY-REDIR-01
 - IPA の記述の要約（AI 要約）: 作り方 1.7。根本的解決はヘッダの出力に実行環境・言語の API を使うこと（使えない場合は改行を許さない処理を自前で実装）。保険的対策は外部入力の改行コードの削除（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.7 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-7-(i)-a 根本的解決: ヘッダの出力を直接行わず、実行環境や言語が用意するヘッダ出力用の API を使う（7-(i)-b といずれか）／IPA-ASW-7-(i)-b 根本的解決: ヘッダ出力用の API が使えない場合は、改行を許さない処理を自前で実装する（7-(i)-a といずれか）／IPA-ASW-7-(ii) 保険的対策: 外部入力の改行コードをすべて削除する
 - 検出の観点: 外部入力がリダイレクト先や Cookie の値などの応答ヘッダに入る箇所と、ヘッダの出力の仕方（API か、文字列の直接の出力か）

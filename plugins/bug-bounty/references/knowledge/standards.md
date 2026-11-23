@@ -11,9 +11,9 @@
 ## 扱い
 
 - `no_copy`: 各基準は ID・名称・URL・本プラグインの短い説明だけを持つ。本文・定義文は複製しない（OWASP 系は CC BY-SA 4.0 と理解しており、継承の条件が本プラグインの MIT と衝突し得るため）
-- `mapping`: IPA 項目・観点（viewpoints.json の VP-）との対応付けは本プラグインの整理で、各基準の公式の対応表ではない。OWASP Top 10:2025 が公表する CWE の対応（248 CWE）とは照合していない（未確認）
+- `mapping`: IPA 項目・観点（viewpoints.json の VP-）との対応付けは本プラグインの整理で、各基準の公式の対応表ではない。OWASP Top 10:2025 が公表する CWE の対応（248 CWE）とは照合していない（未確認）。ただし CWE-601 と A01:2025 の対応は 2026-11-23 に OWASP の頁で確認した
 - `names`: CWE の日本語の名称は調査資料の要約による。調査資料に名称の無い CWE は name_ja を null とし、説明に本資産での使い方だけを書く（定義は CWE のページで確認する）
-- `cwe_url`: CWE の url は定義ページの決まった形（https://cwe.mitre.org/data/definitions/<番号>.html）で組み立てたもので、個別には開いて確かめていない（未確認）
+- `cwe_url`: CWE の url は定義ページの決まった形（https://cwe.mitre.org/data/definitions/<番号>.html）で組み立てたもので、個別には開いて確かめていない（未確認。CWE-601 の頁は 2026-11-23 に確認した）
 - `priority`: 優先度は軸にしない。IPA の 10 大脅威の順位や、届出の深刻度・健康診断の危険度を、そのまま指摘の重大度として扱わない（重大度は references/severity の決定表）
 
 ## 基準の版
@@ -87,12 +87,13 @@
 | CWE-669 | 未確認（調査資料に名称の記載なし） | 事案の調査で、URL のパラメータで受け取った接続先へ資格情報を送る欠陥（AI-04。NVD の付与）に対応付けている。0.2.0 の別枠 | — | — | VP-INC-AI-06 |
 | CWE-613 | 未確認（調査資料に名称の記載なし） | 事案の調査で、セキュリティ更新の後もセッションが有効なまま残る問題（C-ED-02）に対応付けている | — | IPA-ASW-4 | VP-INC-ED-02 |
 | CWE-44 | 未確認（調査資料に名称の記載なし） | 事案の調査で、アプリケーションサーバのパスの同値性の欠陥（FW-03。GHSA・KEV の付与）に対応付けている | — | — | VP-INC-FW-05 |
+| CWE-601 | URL Redirection to Untrusted Site（英語の名称。日本語の名称は未確認。旧名・別名に Open Redirect） | 外部入力で決めたリダイレクト先へ、検証なしに別のサイトへ遷移させる弱点（開放リダイレクト）。OWASP Top 10:2025 の A01 の対応 CWE の一覧と、CWE の頁の Memberships（1436）で A01:2025 に属する（2026-11-23 に確認） | — | IPA-WHC-H | VP-ST-03・VP-WHC-H |
 
 ## OWASP Top 10:2025
 
 | ID | 名称 | 説明（本プラグインの整理） | — | IPA 項目 | 観点 |
 |---|---|---|---|---|---|
-| A01:2025 | Broken Access Control | 認可の欠落・不備。本資産では認可の観点のほか、CSRF とパス・トラバーサルも対応付けている（本資産の整理） | — | IPA-ASW-11・IPA-ASW-6・IPA-ASW-3・IPA-WHC-L | VP-ASW-11・VP-ASW-06・VP-ASW-03・VP-ST-02・VP-INC-FW-02・VP-INC-FW-07・VP-INC-CF-03・VP-INC-CF-05・VP-INC-AI-02・VP-INC-AI-06 |
+| A01:2025 | Broken Access Control | 認可の欠落・不備。本資産では認可の観点のほか、CSRF とパス・トラバーサル、開放リダイレクト（CWE-601 は A01 の対応 CWE の一覧にある。2026-11-23 に確認）も対応付けている（本資産の整理） | — | IPA-ASW-11・IPA-ASW-6・IPA-ASW-3・IPA-WHC-L | VP-ASW-11・VP-ASW-06・VP-ASW-03・VP-ST-02・VP-ST-03・VP-WHC-H・VP-INC-FW-02・VP-INC-FW-07・VP-INC-CF-03・VP-INC-CF-05・VP-INC-AI-02・VP-INC-AI-06 |
 | A02:2025 | Security Misconfiguration | 設定の不備。仕様書 8.2 は設定監査 P1 の ③（IaC・コンテナ）と ④（Web サーバと TLS）をここへ対応付けている | — | IPA-20・IPA-TLS・IPA-ASW-9・IPA-WHC-E | VP-CFG-01・VP-CFG-02・VP-CFG-03・VP-CFG-04・VP-CFG-05・VP-ASW-09・VP-TLS-01・VP-TLS-02・VP-TLS-03・VP-TLS-04・VP-INC-FW-03・VP-INC-FW-05・VP-INC-CF-04・VP-INC-CF-06・VP-INC-SC-12・VP-INC-JP-03・VP-INC-JP-06 |
 | A03:2025 | Software Supply Chain Failures | 依存・CI/CD・配布物の失敗。仕様書 8.2 は設定監査 P1 の ②（CI/CD）をここへ対応付けている | — | IPA-ASW-10-(ii)・IPA-20-04・IPA-20-09 | VP-INC-SC-01・VP-INC-SC-02・VP-INC-SC-03・VP-INC-SC-04・VP-INC-SC-05・VP-INC-SC-06・VP-INC-SC-07・VP-INC-SC-08・VP-INC-SC-09・VP-INC-SC-13・VP-INC-FW-01・VP-INC-FW-06・VP-INC-AI-03・VP-INC-ED-01・VP-CFG-06 |
 | A04:2025 | Cryptographic Failures | 暗号の失敗。本資産ではパスワードの保存方式を対応付けている（TLS の設定は仕様書 8.2 に従い A02 へ） | — | IPA-ASW-2.5 | VP-INC-CF-07 |
@@ -189,11 +190,12 @@
 
 | 対象 | 版 | 層 | 次回確認の目安 | 出典 URL |
 |---|---|---|---|---|
-| CWE（Common Weakness Enumeration） の各項目（58 件） | CWE Top 25 2025（2025-12-11 公表）。CWE 本体の版は未確認 | 年次 | 2027-12-27 | https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html |
+| CWE（Common Weakness Enumeration） の各項目（CWE-601 を除く 58 件） | CWE Top 25 2025（2025-12-11 公表）。CWE 本体の版は未確認 | 年次 | 2027-12-27 | https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html |
+| CWE-601 | CWE 5.0（2026-10-28 改訂。CWE-601 の頁の最終更新 2026-10-28）。CWE Top 25 2025（2025-12-11 公表）に順位なし | 年次 | 2027-12-28 | https://cwe.mitre.org/data/definitions/601.html・https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html・https://top10.owasp.org/2025/A01_2025-Broken_Access_Control |
 | OWASP Top 10:2025 の各項目（10 件） | 2025（確定版） | 年次 | 2027-12-27 | https://owasp.org/Top10/2025/ |
 | OWASP ASVS 5.0.0 の各項目（17 件） | 5.0.0（2025-05-30） | 年次 | 2027-12-27 | https://github.com/OWASP/ASVS/releases |
 | OWASP GenAI LLM Top 10 2026 の各項目（10 件） | 2026（2026-08-04） | 年次 | 2027-12-27 | https://github.com/GenAI-Security-Project/GenAI-LLM-Top10 |
 | IPA 項目の対応表（作り方・健康診断・届出の分類・CWE） | 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）・第 1 版第 1 刷（2012-12-26）・2026 年第 3 四半期（公開 2026-10-22） | 年次 | 2027-12-27 | https://www.ipa.go.jp/security/vuln/websecurity/about.html・https://www.ipa.go.jp/security/vuln/websecurity/ug65p900000196e2-att/000017319.pdf・https://www.ipa.go.jp/security/reports/vuln/software/2026q3.html |
 | 届出のウェブサイトの脆弱性の分類（付表 2）の深刻度 | 2026 年第 3 四半期（公開 2026-10-22） | 年次 | 2027-12-27 | https://www.ipa.go.jp/security/reports/vuln/software/2026q3.html |
 
-確認日（last_reviewed）はすべて 2026-11-22。url は ID の定義ページ（CWE）または基準の頁。
+確認日（last_reviewed）は CWE-601 が 2026-11-23、ほかはすべて 2026-11-22。url は ID の定義ページ（CWE）または基準の頁。

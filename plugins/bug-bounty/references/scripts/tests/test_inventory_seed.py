@@ -1,4 +1,4 @@
-"""seed 走査（inventory/seed.py）の L1（AC-51・LD-37・LD-51・INV-16）。
+"""seed 走査（inventory/seed.py）の L1（AC-51・LD-37・LD-51・LD-60・INV-16）。
 
 表は tables/ac51_seed_scan.json。規則は知識資産の viewpoints-seeds.json の実物を使う（規則を試験に書き写さない）。
 秘密の形の値は試験の中で組み立てる（inventory_support.expand）。
@@ -14,8 +14,9 @@ import unittest
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import inventory_support as support  # noqa: E402
+from core import knowledge  # noqa: E402
 from intel import lockfile  # noqa: E402
-from inventory import inventory, seed  # noqa: E402
+from inventory import inventory, seed, work  # noqa: E402
 
 _RULESET = []
 
@@ -82,8 +83,9 @@ class KnowledgeRules(unittest.TestCase):
 
     def test_out_of_release_viewpoints_excluded(self):
         # 版の範囲の観点を 1 つも持たない seed は当てない（理由つきで残す）
+        self.assertFalse(ruleset().viewpoints["VP-ASW-08"]["in_release"])
         doc = json.loads(json.dumps(ruleset().seeds_doc))
-        doc["seeds"]["items"][0]["viewpoints"] = ["VP-ASW-07"]  # 0.1.x の観点
+        doc["seeds"]["items"][0]["viewpoints"] = ["VP-ASW-08"]  # 0.1.x の観点
         doc["seeds"]["file_items"][0]["flags"] = "x"
         doc["seeds"]["file_items"][1]["pattern"] = "("
         rules = seed.RuleSet(seeds_doc=doc)
@@ -117,6 +119,81 @@ class KnowledgeRules(unittest.TestCase):
         text = "os.system(a)\ncur.execute(f\"x{y}\")\n"
         result = rules.scan_text("a.py", text, "python", only=["SEED-PY-SQLI-01"])
         self.assertEqual([hit["rule_id"] for hit in result["hits"]], ["SEED-PY-SQLI-01"])
+
+    def test_viewpoint_seed_links(self):
+        # 観点の seeds の欄と seed の viewpoints の欄が互いに一致する（片方だけを足さない。LD-60 の (3)）
+        forward = {}
+        for item in knowledge.items("viewpoints"):
+            for sid in item.get("seeds") or []:
+                forward.setdefault(item["id"], set()).add(sid)
+        backward = {}
+        for group in ("items", "file_items"):
+            for entry in ruleset().seeds_doc["seeds"][group]:
+                for vid in entry.get("viewpoints") or []:
+                    backward.setdefault(vid, set()).add(entry["id"])
+        self.assertEqual(forward, backward)
+
+
+class StaticRedirectAndHeader(unittest.TestCase):
+    """LD-60・LD-61: 開放リダイレクト（VP-ST-03）とヘッダ注入（VP-ASW-07）は audit の静的の観点で、3 言語の seed が候補を作る。
+    設定の packet の観点ではない。健康診断の (H)（VP-WHC-H）と (I)（VP-WHC-I）は retest の観点のまま。
+    能動の確認のクラスの観点（dynamic-classes.json。台帳の手掛かりの照合）に静的の観点が入っている"""
+
+    def test_static_packet_viewpoints(self):
+        rules = ruleset()
+        static = work.area_viewpoints(rules, "static")
+        config = work.area_viewpoints(rules, "config")
+        classes = dict((knowledge.field("dynamic-classes", item, "class_id"), item.get("viewpoints") or [])
+                       for item in knowledge.items("dynamic-classes"))
+        for class_id, vid, whc in (("DYN-A-REDIRECT", "VP-ST-03", "VP-WHC-H"), ("DYN-A-HDRINJ", "VP-ASW-07", "VP-WHC-I")):
+            with self.subTest(viewpoint=vid):
+                self.assertIn(vid, static)
+                self.assertNotIn(vid, config)
+                self.assertIn(vid, classes[class_id])  # 台帳が static の手掛かりを捨てない
+                self.assertIn(whc, classes[class_id])
+                self.assertNotIn(whc, static)  # 健康診断の観点は retest の網羅に出す
+                self.assertEqual(rules.viewpoints[whc]["coverage_scope"], "retest")
+
+    def test_seeds_in_three_languages(self):
+        rules = ruleset()
+        for vid in ("VP-ST-03", "VP-ASW-07"):
+            with self.subTest(viewpoint=vid):
+                languages = set(rule.language for rule in rules.rules if vid in rule.viewpoints)
+                self.assertTrue({"python", "javascript", "csharp"} <= languages, languages)
+        self.assertFalse([rule.rule_id for rule in rules.rules if "VP-WHC-H" in rule.viewpoints])
+
+    def test_redirect_standards(self):
+        # LD-61 の (5): CWE-601 と A01:2025 が VP-ST-03 を指し、VP-ST-03 の根拠がその 2 つを持つ
+        entries = dict((knowledge.field("standards", item, "id"), item) for item in knowledge.items("standards"))
+        viewpoints = dict((item["id"], item) for item in knowledge.items("viewpoints"))
+        self.assertEqual(entries["CWE-601"]["viewpoints"], ["VP-ST-03", "VP-WHC-H"])
+        self.assertIn("IPA-WHC-H", entries["CWE-601"]["ipa_items"])
+        self.assertIsNone(entries["CWE-601"]["top25_2025_rank"])
+        self.assertIn("VP-ST-03", entries["A01:2025"]["viewpoints"])
+        self.assertIn("VP-WHC-H", entries["A01:2025"]["viewpoints"])
+        self.assertIn("CWE-601", knowledge.field("viewpoints", viewpoints["VP-ST-03"], "cwe"))
+        self.assertIn("A01:2025", knowledge.field("viewpoints", viewpoints["VP-ST-03"], "owasp"))
+        for item in viewpoints.values():  # 観点の根拠の基準の ID は standards.json にある
+            for logical in ("cwe", "owasp", "asvs"):
+                for sid in knowledge.field("viewpoints", item, logical, default=[]) or []:
+                    with self.subTest(viewpoint=item["id"], standard=sid):
+                        self.assertIn(sid, entries)
+
+    def test_audit_and_retest_pairs(self):
+        # LD-61: 静的の観点と健康診断の観点の組（VP-ST-03 と VP-WHC-H、VP-ASW-07 と VP-WHC-I）は同じ形にする。
+        # 互いを related に持ち、同じ CWE を根拠に持ち、その CWE の行が両方を指し、OWASP の対応も一致する
+        entries = dict((knowledge.field("standards", item, "id"), item) for item in knowledge.items("standards"))
+        viewpoints = dict((item["id"], item) for item in knowledge.items("viewpoints"))
+        for audit, retest, cwe in (("VP-ST-03", "VP-WHC-H", "CWE-601"), ("VP-ASW-07", "VP-WHC-I", "CWE-113")):
+            with self.subTest(pair=audit + "・" + retest):
+                self.assertIn(retest, viewpoints[audit]["related"])
+                self.assertIn(audit, viewpoints[retest]["related"])
+                for vid in (audit, retest):
+                    self.assertIn(cwe, knowledge.field("viewpoints", viewpoints[vid], "cwe"))
+                    self.assertIn(vid, entries[cwe]["viewpoints"])
+                owasp = knowledge.field("viewpoints", viewpoints[audit], "owasp")
+                self.assertTrue(owasp)
+                self.assertEqual(owasp, knowledge.field("viewpoints", viewpoints[retest], "owasp"))
 
 
 class Candidates(unittest.TestCase):

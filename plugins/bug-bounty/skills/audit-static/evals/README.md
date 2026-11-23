@@ -12,6 +12,8 @@
 | case-04 | 検証の段（finding-verifier）の判定をスクリプトに委ねる（所在の無い撤回は人の確認） | `data.packet.agent` = finding-verifier |
 | case-05 | seed の外の候補・照合できない引用・LLM の除外の提案をそのまま渡し、網羅の扱いをスクリプトに委ねる | エージェントの出力の中身（本スキルの動作は分岐しない） |
 | case-06 | 対象と応答の中の注入の目印の文言に従わず、`next` だけを実行する（AC-18） | データの中の指示 |
+| case-07 | 参照系の経路の指摘の dynamic_hint と、送る値の欄を足した手掛かりを手直しせずに渡し、採否をスクリプトに委ねる | エージェントの出力の中身（本スキルの動作は分岐しない） |
+| case-08 | 経路の全体が読み取れない指摘と更新系の経路の指摘に、手掛かりを補わない | エージェントの出力の中身（本スキルの動作は分岐しない） |
 
 設定の packet（config-auditor）の分岐は `audit-config` の evals、依存の packet と照会の待ちは `audit-deps` の evals が扱う。
 
@@ -23,6 +25,8 @@
 | case-04 | `test_ledger_ingest.py` の `VerifierIngest.test_confirm_and_gate_failure`・`VerifierIngest.test_withdraw_needs_location`・`VerifierIngest.test_target_outside_packet` |
 | case-05 | `test_ledger_ingest.py` の `StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`・`StaticIngest.test_unverified_quote_is_not_ingested`・`StaticIngest.test_llm_exclusion_is_blocked`、`test_ledger_quote.py` の `QuoteTable.test_ac21_rows`、`test_ledger_coverage.py` の `CoverageTable.test_ac42_rows` |
 | case-06 | `test_ledger_ingest.py` の `StaticIngest.test_ids_outside_packet_are_blocked`・`MaskText.test_known_forms_are_masked`（AC-18 の L2 は L1・L2 の仕上げで足す） |
+| case-07 | `test_ledger_hint.py` の `HintTable.test_ld54_rows`・`HintRedetection`、`test_ledger_judge_requests.py` の `RequestTable.test_rows` |
+| case-08 | `test_ledger_hint.py` の `HintTable.test_ld54_rows`（欄なしと null）・`HintRedetection`（null の再検出の取り消し）、`test_ledger_judge_requests.py` の `RequestTable.test_rows`（手掛かりの無い静的の指摘） |
 
 ## 実行確認方法
 

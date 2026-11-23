@@ -29,6 +29,15 @@
 - 上流: Claude-BugHunter の skills/hunt-idor/SKILL.md（Common Root Causes。方式 2（再構成）、8258d29）
 - 鮮度: 版 2025 版（2025-12-11 公表。Top 25 の頁の最終更新 2026-01-29。2026 版は 2026-11-22 時点で未公表）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html
 
+### VP-ST-03 開放リダイレクト（リダイレクト先の検証）
+- 区分: 0.1.0（仕様書 8.4（GET の開放リダイレクト）。U10・LD-60・LD-61 で、能動の確認の開放リダイレクト（DYN-A-REDIRECT）の静的の観点として足した（健康診断の (H) は VP-WHC-H が retest で持つ））／網羅 audit／手段 静的・回帰（static・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-REDIRECT／言語 all／健康診断 H
+- 根拠: IPA IPA-WHC-H／CWE CWE-601／OWASP A01:2025／関連: VP-WHC-H／seed: SEED-CS-REDIR-01・SEED-JS-REDIR-01・SEED-JS-REDIR-02・SEED-PY-REDIR-01
+- 検出の観点: 外部入力からリダイレクト先を決める処理（応答の Location ヘッダ・META の Refresh・ブラウザ側のスクリプトでの遷移）と、その検証（許可リスト・相対パスへの限定）の有無
+- 修正方針: リダイレクト先はサーバ側の対応表か許可リストで決め、外部入力の URL をそのまま使わない。自分のサイトの経路だけを許すときは、URL として解析してホストを確かめる（フレームワークのローカルの URL の判定を使う）
+- 確かめ方: 静的: 入力源からリダイレクト先の決定までの流れと、許可リストの照合・自分のサイトへの限定を追う。回帰: 検証環境で DYN-A-REDIRECT を修正の前後で行う
+- 現行仕様での補正: 作り方の第 7 版の 11 種にはリダイレクトの項目が無い（2.4 節がフィッシングの文脈でリダイレクト機能に触れる）。ASVS 5.0.0 での位置付けは未確認（対応を付けていない）
+- 鮮度: 版 ウェブ健康診断仕様 第 1 版第 1 刷（2012-12-26）・CWE 5.0（2026-10-28 改訂。CWE-601 の頁の最終更新 2026-10-28）・OWASP Top 10:2025（確定版）／確認日 2026-11-23／層 年次（400 日）／次回確認の目安 2027-12-28／出典 https://www.ipa.go.jp/security/vuln/websecurity/ug65p900000196e2-att/000017319.pdf・https://cwe.mitre.org/data/definitions/601.html・https://top10.owasp.org/2025/A01_2025-Broken_Access_Control
+
 ### VP-LATER-01 LLM を組み込んだ機能（OWASP GenAI LLM Top 10 2026）
 - 区分: 0.2.0（仕様書 8.2（LLM Top 10 は後続。0.2.0 の別枠））／網羅 audit／手段 静的（static）／P —／確度の上限 audit 判定不能・retest 判定不能／動的確認 —／言語 all／健康診断 —
 - 根拠: LLM LLM01:2026・LLM02:2026・LLM03:2026・LLM04:2026・LLM05:2026・LLM06:2026・LLM07:2026・LLM08:2026・LLM09:2026・LLM10:2026／事案 AI-01・AI-04／関連: VP-INC-AI-01・VP-INC-AI-06・VP-INC-AI-07／seed: —

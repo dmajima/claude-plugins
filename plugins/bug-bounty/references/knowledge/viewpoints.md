@@ -44,18 +44,18 @@ flowchart LR
 
 | 群 | 内容 | 件数 | うち 0.1.0 |
 |---|---|---|---|
-| ASW | 作り方の 11 種 | 11 | 8 |
+| ASW | 作り方の 11 種 | 11 | 9 |
 | SQL | 安全な SQL の呼び出し方 | 5 | 5 |
 | WHC | ウェブ健康診断の考え方 | 13 | 13 |
 | IPA20 | 20 ヶ条（設定監査の 16 項目） | 16 | 12 |
 | TLS | TLS 暗号設定ガイドライン | 4 | 4 |
-| ST | 静的の追加 | 2 | 2 |
+| ST | 静的の追加 | 3 | 3 |
 | LATER | 後続の版 | 6 | 0 |
 | CFG | 設定監査 P1 の追加 | 6 | 6 |
 | INC | 事案由来（46 件） | 46 | 21 |
 | P3 | 範囲外（P3） | 6 | 0 |
 
-合計 115 件（0.1.0 71 件・0.1.x 18 件・対象外 1 件・範囲外 14 件・0.2.0 11 件）。
+合計 116 件（0.1.0 73 件・0.1.x 17 件・対象外 1 件・範囲外 14 件・0.2.0 11 件）。
 
 ## 項目の一覧
 
@@ -67,7 +67,7 @@ flowchart LR
 | VP-ASW-04 | セッション管理の不備 | 0.1.0 | audit | — | [viewpoints-asw.md](viewpoints-asw.md) |
 | VP-ASW-05 | クロスサイト・スクリプティング | 0.1.0 | audit | — | [viewpoints-asw.md](viewpoints-asw.md) |
 | VP-ASW-06 | CSRF（クロスサイト・リクエスト・フォージェリ） | 0.1.0 | audit | — | [viewpoints-asw.md](viewpoints-asw.md) |
-| VP-ASW-07 | HTTP ヘッダ・インジェクション | 0.1.x | audit | — | [viewpoints-asw.md](viewpoints-asw.md) |
+| VP-ASW-07 | HTTP ヘッダ・インジェクション | 0.1.0 | audit | — | [viewpoints-asw.md](viewpoints-asw.md) |
 | VP-ASW-08 | メールヘッダ・インジェクション | 0.1.x | audit | — | [viewpoints-asw.md](viewpoints-asw.md) |
 | VP-ASW-09 | クリックジャッキング | 0.1.0 | audit | P1 | [viewpoints-asw.md](viewpoints-asw.md) |
 | VP-ASW-10 | バッファオーバーフロー | 対象外 | audit | — | [viewpoints-asw.md](viewpoints-asw.md) |
@@ -112,6 +112,7 @@ flowchart LR
 | VP-TLS-04 | TLS のサーバ証明書 | 0.1.0 | audit | P1 | [viewpoints-ipa20-tls.md](viewpoints-ipa20-tls.md) |
 | VP-ST-01 | SSRF（サーバ側からの要求の宛先の検証） | 0.1.0 | audit | — | [viewpoints-st-later-cfg.md](viewpoints-st-later-cfg.md) |
 | VP-ST-02 | オブジェクト単位の認可（IDOR） | 0.1.0 | audit | — | [viewpoints-st-later-cfg.md](viewpoints-st-later-cfg.md) |
+| VP-ST-03 | 開放リダイレクト（リダイレクト先の検証） | 0.1.0 | audit | — | [viewpoints-st-later-cfg.md](viewpoints-st-later-cfg.md) |
 | VP-LATER-01 | LLM を組み込んだ機能（OWASP GenAI LLM Top 10 2026） | 0.2.0 | audit | — | [viewpoints-st-later-cfg.md](viewpoints-st-later-cfg.md) |
 | VP-LATER-02 | API（OWASP API Security Top 10 2023） | 0.2.0 | audit | — | [viewpoints-st-later-cfg.md](viewpoints-st-later-cfg.md) |
 | VP-LATER-03 | 自己完結型のトークン（ASVS V9） | 0.2.0 | audit | — | [viewpoints-st-later-cfg.md](viewpoints-st-later-cfg.md) |

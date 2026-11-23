@@ -67,7 +67,9 @@ audit-config/
     ├── case-01_config_packet_interactive.md
     ├── case-02_config_packet_non_interactive.md
     ├── case-03_p2_p3_scope.md
-    └── case-04_target_claude_settings.md
+    ├── case-04_target_claude_settings.md
+    ├── case-05_dynamic_hint_output.md
+    └── case-06_dynamic_hint_withheld.md
 ```
 
 ## 関連スキル

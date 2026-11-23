@@ -55,10 +55,10 @@ knowledge/
 
 | 資産 | 内容 | 件数 |
 |---|---|---|
-| viewpoints | 観点（IPA「安全なウェブサイトの作り方」11 種と実施項目、「安全な SQL の呼び出し方」5、ウェブ健康診断 13 項目の考え方、20 ヶ条の設定監査に当たる 16 項目、TLS 暗号設定ガイドライン 4、静的の追加 2、後続 6、設定監査 P1 の追加 6、事案由来 46、範囲外 6） | 115 項目（0.1.0 は 71、0.1.x は 18、0.2.0 は 11、対象外 1、範囲外 14） |
+| viewpoints | 観点（IPA「安全なウェブサイトの作り方」11 種と実施項目、「安全な SQL の呼び出し方」5、ウェブ健康診断 13 項目の考え方、20 ヶ条の設定監査に当たる 16 項目、TLS 暗号設定ガイドライン 4、静的の追加 3、後続 6、設定監査 P1 の追加 6、事案由来 46、範囲外 6） | 116 項目（0.1.0 は 73、0.1.x は 17、0.2.0 は 11、対象外 1、範囲外 14） |
 | viewpoints-incidents（付表） | 事案 31（調査の 30 件と国内の統計）、事案の出典 49、IPA 10 大脅威 2026 の関連タグ 6 | — |
-| viewpoints-seeds（付表） | 言語の seed（`items`）55: python 17・javascript 17・typescript 1・csharp 20（typescript のファイルには javascript の seed も、vue の script には javascript と typescript の seed も当てる）。言語に依存しない seed（`file_items`）35: config 27・secret 8 | 90 seed |
-| standards | CWE 58、OWASP Top 10:2025 の 10、ASVS 5.0.0 の章 17、OWASP GenAI LLM Top 10 2026 の 10、IPA 項目の対応表、届出の分類の深刻度 | 95 項目 |
+| viewpoints-seeds（付表） | 言語の seed（`items`）65: python 20・javascript 21・typescript 1・csharp 23（typescript のファイルには javascript の seed も、vue の script には javascript と typescript の seed も当てる）。言語に依存しない seed（`file_items`）35: config 27・secret 8 | 100 seed |
+| standards | CWE 59、OWASP Top 10:2025 の 10、ASVS 5.0.0 の章 17、OWASP GenAI LLM Top 10 2026 の 10、IPA 項目の対応表、届出の分類の深刻度 | 96 項目 |
 | compromised | 既知の侵害版（機械的な照合に使う 14、注記だけの 8） | 22 項目 |
 | dynamic-classes | passive 4・active 7・static_only 14 と、制約の根拠 3 | 25 クラス |
 | sources | 法令 2・標準 7・ガイド 13・API 6・事業者ポリシー 5・ツール（派生元）2・侵害版リスト 1（自動点検 5） | 36 出典 |
@@ -196,7 +196,7 @@ KEV・EPSS・NVD は構造化された出典ですが、利用条件が未確認
 | `description` | 本プラグインの短い説明（定義文の複製ではない） |
 | `top25_2025_rank`・`kev_top_counts` | CWE Top 25（2025）の順位と、KEV の追加の多い CWE の年ごとの件数（調査の集計） |
 | `ipa_items`・`viewpoints` | 対応する IPA 項目と観点 |
-| `url` | 基準の頁（CWE は定義ページの決まった形で組み立てた URL。個別には開いて確かめていない） |
+| `url` | 基準の頁（CWE は定義ページの決まった形で組み立てた URL。個別には開いて確かめていない。CWE-601 だけは 2026-11-23 に確認済み） |
 | `ipa_crosswalk`・`ipa_todokede_severity` | IPA 項目の対応表と、届出の分類（付表 2）の深刻度 |
 
 ### compromised.json
@@ -268,7 +268,7 @@ KEV・EPSS・NVD は構造化された出典ですが、利用条件が未確認
 ## 版区分の付け方
 
 - 仕様書 8.2（sec の必須リストと設定監査 P1・P2）と 8.3（事案由来の対策）に当たる観点だけを `0.1.0` にしました。それ以外は `0.1.x`・`0.2.0`・`範囲外` にし、網羅の状況では「対象外（この版では未対応）」または「範囲外」と出ます（スコープは機能の一覧で凍結されているため、追加は後続の版へ送る前提です）
-- 例: HTTP ヘッダ・インジェクション（CWE-113）とメールヘッダ・インジェクション（CWE-93）は 8.2 の 0.1.0 の注入系に無いため `0.1.x`、デシリアライズ（CWE-502）・管理・診断用のエンドポイントの公開・リバースプロキシのヘッダの除去も `0.1.x` です
+- 例: メールヘッダ・インジェクション（CWE-93）は 8.2 の 0.1.0 の注入系に無いため `0.1.x`、デシリアライズ（CWE-502）・管理・診断用のエンドポイントの公開・リバースプロキシのヘッダの除去も `0.1.x` です。HTTP ヘッダ・インジェクション（CWE-113）は、能動の確認のヘッダ注入に静的の観点を持たせるため U10・LD-60 で `0.1.0` に加え、同じ理由で開放リダイレクトの静的の観点 VP-ST-03 を足しました（LD-61。健康診断の (H) の VP-WHC-H は retest のまま）
 - LLM Top 10・API Top 10・ASVS V9・V10・ファイルアップロードは `0.2.0`（別枠）です
 - 依存の照合は、0.1.0 の lockfile 3 形式（requirements.txt の == で固定した行・package-lock.json の lockfileVersion 2・3・pnpm-lock.yaml）だけです。4 形式目以降（yarn.lock・poetry.lock・uv.lock・NuGet の packages.lock.json・composer.lock など）は 0.1.x で、C# の NuGet の依存は 0.1.0 では「未確認」（OUT_OF_RELEASE_SCOPE の細目: lockfile 形式）になります（LD-37）
 - seed の言語は Python・JavaScript/TypeScript（Vue の単一ファイルの script を含む）・C# です（LD-37）
@@ -285,8 +285,8 @@ KEV・EPSS・NVD は構造化された出典ですが、利用条件が未確認
 | 事項 | 状況 |
 |---|---|
 | TLS 暗号設定ガイドラインの要求値 | 調査資料に値が無いため持たない。原典のチェックリストで確かめる |
-| CWE の名称の一部と URL | 調査資料に名称の無い 18 件は未確認。URL は定義ページの形で組み立てたもの |
-| OWASP Top 10:2025 と ASVS 5.0.0 の対応 | 本プラグインの整理で、OWASP の CWE の対応表・ASVS の要件 ID とは照合していない |
+| CWE の名称の一部と URL | 調査資料に名称の無い 19 件は日本語の名称が未確認（CWE-601 は英語の名称を CWE の頁で確認済み）。URL は定義ページの形で組み立てたもの（CWE-601 は頁を確認済み） |
+| OWASP Top 10:2025 と ASVS 5.0.0 の対応 | 本プラグインの整理で、OWASP の CWE の対応表・ASVS の要件 ID とは照合していない（CWE-601 と A01:2025 の対応だけは確認済み） |
 | 侵害版の版・名称の一部 | compromised.json の `status` が「一部未確認」「未照合」の項目 |
 | OSV の API の利用規約、KEV・EPSS・NVD・CVSS の利用条件 | 未確認（OSV は付録 B 9.6 (1) で自動取得の対象） |
 | 派生元の点検の URL（GitHub の API） | 応答の形とリリースの有無は未検証 |

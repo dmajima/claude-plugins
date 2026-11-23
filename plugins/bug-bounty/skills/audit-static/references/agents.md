@@ -15,7 +15,7 @@
 
 | ID | 役割 | 説明 |
 |----|------|------|
-| static-reviewer | 静的レビュアー | packet の候補を finding・clean・blocked に判定し、根拠・経路・修正案と観点ごとの結果を返す |
+| static-reviewer | 静的レビュアー | packet の候補を finding・clean・blocked に判定し、根拠・経路・修正案・動的な再確認の手掛かり（dynamic_hint。書けるときだけ）と観点ごとの結果を返す |
 | finding-verifier | 指摘の検証者 | 取り込んだ指摘を 7 問の関門で確定・撤回・確度の引き下げ・人の確認に判定する |
 
 config-auditor と dependency-analyst の packet も同じループで回るが、観点と扱いの規則は担当スキル（`bug-bounty:audit-config`・`bug-bounty:audit-deps`）が持つ。

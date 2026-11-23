@@ -66,7 +66,7 @@ flowchart TD
 | DYN-P-COOKIE | Cookie 属性の観察 | passive | GET・HEAD | K | local・staging | 再現済み | VP-ASW-04・VP-WHC-K |
 | DYN-P-TLS | TLS の情報の観察 | passive | HEAD | — | local・staging | 再現済み | VP-TLS-01・VP-TLS-02・VP-TLS-03・VP-TLS-04・VP-IPA20-07 |
 | DYN-P-DIRLIST | ディレクトリリスティングの観察（健康診断の E） | passive | GET | E | local・staging | 再現済み | VP-WHC-E・VP-CFG-05・VP-IPA20-13 |
-| DYN-A-REDIRECT | GET の開放リダイレクトの確認（健康診断の H） | active | GET | H | local・staging | 再現済み | VP-WHC-H |
+| DYN-A-REDIRECT | GET の開放リダイレクトの確認（健康診断の H） | active | GET | H | local・staging | 再現済み | VP-WHC-H・VP-ST-03 |
 | DYN-A-ERROR | エラー表示の確認 | active | GET | — | local・staging | 再現済み | VP-IPA20-05・VP-ASW-01 |
 | DYN-A-XSS-REFL | GET の反射型 XSS の確認（健康診断の B） | active | GET | B | local・staging | 再現済み | VP-WHC-B・VP-ASW-05 |
 | DYN-A-PATH | GET のパス・トラバーサルの確認（健康診断の G） | active | GET | G | local・staging | 再現済み | VP-WHC-G・VP-ASW-03 |
