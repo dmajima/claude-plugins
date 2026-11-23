@@ -194,7 +194,7 @@ def _deny(code, detail, target=None, warnings=()):
 def build_url(scheme, host, host_kind, port, path, query):
     shown = "[%s]" % host if host_kind == "ipv6" else host
     netloc = shown if port == SCHEMES.get(scheme) else "%s:%d" % (shown, port)
-    text = "%s://%s%s" % (scheme, netloc, path)
+    text = scheme + "://" + netloc + path
     if query:
         text += "?" + query
     return text

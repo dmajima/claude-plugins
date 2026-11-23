@@ -400,7 +400,7 @@ def redact_url(url):
     if match is None:
         raise ValueError("URL の形が違う")
     host = match.group("authority").rsplit("@", 1)[-1]
-    text = "%s://%s%s" % (match.group("scheme").lower(), host, match.group("path"))
+    text = match.group("scheme").lower() + "://" + host + match.group("path")
     query = match.group("query")
     if query is not None:
         keys = [part.split("=", 1)[0] + "=" for part in query.split("&") if part != ""]

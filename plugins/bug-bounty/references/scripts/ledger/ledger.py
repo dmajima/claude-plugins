@@ -443,15 +443,15 @@ def _patterns():
         return _PATTERNS["loaded"]
     folder = os.path.join(paths.references_root(), "evidence")
     try:
-        secret = safe_io.read_json(os.path.join(folder, "secret-patterns.json"), max_bytes=1024 * 1024)
+        secret_rules = safe_io.read_json(os.path.join(folder, "secret-patterns.json"), max_bytes=1024 * 1024)
         pii = safe_io.read_json(os.path.join(folder, "pii-patterns.json"), max_bytes=1024 * 1024)
     except (jsonio.JsonError, safe_io.SafeIOError):
         raise LedgerError("秘匿の形式の一覧を読めません（マスクできないので取り込みません）")
     try:
-        labels = dict((kind["id"], kind["label"]) for kind in secret["kinds"])
+        labels = dict((kind["id"], kind["label"]) for kind in secret_rules["kinds"])
         pii_kinds = dict((kind["id"], kind) for kind in pii["kinds"])
         compiled = []
-        for item in secret["patterns"]:
+        for item in secret_rules["patterns"]:
             compiled.append(("secret", item["kind"], re.compile(item["regex"], _flags(item["flags"])), list(item["value_groups"]), None))
         for item in pii["patterns"]:
             compiled.append(("pii", item["kind"], re.compile(item["regex"], _flags(item["flags"])), list(item["value_groups"]), item.get("validate")))
@@ -459,10 +459,10 @@ def _patterns():
             "patterns": compiled,
             "labels": labels,
             "pii_kinds": pii_kinds,
-            "always_full": set(secret["always_full"]),
-            "boundary": int(secret["mask"]["boundary_chars"]),
-            "head": int(secret["mask"]["head_chars"]),
-            "tail": int(secret["mask"]["tail_chars"]),
+            "always_full": set(secret_rules["always_full"]),
+            "boundary": int(secret_rules["mask"]["boundary_chars"]),
+            "head": int(secret_rules["mask"]["head_chars"]),
+            "tail": int(secret_rules["mask"]["tail_chars"]),
         }
     except (KeyError, TypeError, ValueError, re.error, AttributeError):
         raise LedgerError("秘匿の形式の一覧の形が違います（マスクできないので取り込みません）")

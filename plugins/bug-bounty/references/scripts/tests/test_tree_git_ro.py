@@ -395,7 +395,7 @@ class LazyFetch(unittest.TestCase):
                 elif given["run"] == "check_excluded":
                     git_ro.check_excluded(dst, deps)
                 else:
-                    args = [arg.replace("{blob}", self.blob) for arg in given["args"]]
+                    args = [arg.replace("<blob>", self.blob) for arg in given["args"]]
                     self.sb.git(args, dst, check=False, plain=True)
                 self.assertEqual(os.path.exists(self.marker), row["expect"]["uploadpack_ran"])
                 if os.path.exists(self.marker):

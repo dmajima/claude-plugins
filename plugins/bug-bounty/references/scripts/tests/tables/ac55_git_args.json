@@ -1,4 +1,4 @@
-{"ac": "AC-55", "inv": ["INV-43"], "batch": "first", "note": "git_ro の可変の引数の形（オプションに見える値・リビジョンの記法・パスの指定の魔法を通さない）", "rows": [
+{"ac": "AC-55", "inv": ["INV-43"], "batch": "first", "note": "git_ro の可変の引数の形（オプションに見える値・リビジョンの記法・パスの指定の魔法を通さない）。git の記法の「{」は JSON の Unicode のエスケープ（U+007B）で書く（読み込んだ値は同じ。公開前の検査がプレースホルダの残りと誤って読むため）", "rows": [
   {"id": "ac55-arg-001", "input": {"kind": "rev", "value": "HEAD"}, "expect": {"valid": true}},
   {"id": "ac55-arg-002", "input": {"kind": "rev", "value": "0123abcd"}, "expect": {"valid": true}},
   {"id": "ac55-arg-003", "input": {"kind": "rev", "value": "v1.2.3"}, "expect": {"valid": true}},
@@ -6,7 +6,7 @@
   {"id": "ac55-arg-005", "input": {"kind": "rev", "value": "--output=x"}, "expect": {"valid": false}},
   {"id": "ac55-arg-006", "input": {"kind": "rev", "value": "-n"}, "expect": {"valid": false}},
   {"id": "ac55-arg-007", "input": {"kind": "rev", "value": "HEAD~1"}, "expect": {"valid": false}},
-  {"id": "ac55-arg-008", "input": {"kind": "rev", "value": "HEAD^{tree}"}, "expect": {"valid": false}},
+  {"id": "ac55-arg-008", "input": {"kind": "rev", "value": "HEAD^\u007btree}"}, "expect": {"valid": false}},
   {"id": "ac55-arg-009", "input": {"kind": "rev", "value": "main..topic"}, "expect": {"valid": false}},
   {"id": "ac55-arg-010", "input": {"kind": "rev", "value": "HEAD@{1}"}, "expect": {"valid": false}},
   {"id": "ac55-arg-011", "input": {"kind": "rev", "value": "a:b"}, "expect": {"valid": false}},

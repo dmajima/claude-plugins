@@ -122,7 +122,7 @@ _B64_URL = re.compile(r"[A-Za-z0-9_-]+={0,2}")
 
 
 def _bytes_of(run, width):
-    """%41%42（width 3）・\\x41\\x42（width 4）の並びのバイト列"""
+    r"""%41%42（width 3）・\x41\x42（width 4）の並びのバイト列"""
     return bytes(int(run[index + width - 2 : index + width], 16) for index in range(0, len(run), width))
 
 

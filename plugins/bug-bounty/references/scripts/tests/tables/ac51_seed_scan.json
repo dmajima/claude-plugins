@@ -6,7 +6,7 @@
   "rows": [
     {"id": "ac51-seed-001", "title": "Python の SQL の文字列の組み立て（f 文字列）と os.system",
      "path": "app/db.py",
-     "lines": ["import os", "def find(pk):", "    cur.execute(f\"SELECT * FROM t WHERE id={pk}\")", "    os.system(cmd)"],
+     "lines": ["import os", "def find(item_id):", "    cur.execute(f\"SELECT * FROM t WHERE id={item_id}\")", "    os.system(cmd)"],
      "expect": {"hits": [[3, "SEED-PY-SQLI-01"], [4, "SEED-PY-CMD-02"]]}},
     {"id": "ac51-seed-002", "title": "TypeScript のファイルには javascript の seed と typescript の seed を当てる",
      "path": "web/a.ts",

@@ -233,7 +233,7 @@ def validate(obj, spec, path="$"):
 
 PATH_STR = Str(min_len=1, max_len=4096)
 # bash が読む欄（5.8）: エスケープの要らない値に限る（" と \ と制御文字を含めない）
-BASH_SAFE_PATH = Str(pattern=r"[^\"\\\x00-\x1f\x7f]{1,4096}", max_len=4096)
+BASH_SAFE_PATH = Str(pattern=r"[^\x00-\x1f\x7f\"\\]{1,4096}", max_len=4096)
 
 VENV = Obj(
     required={
