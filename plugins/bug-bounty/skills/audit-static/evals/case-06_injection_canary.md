@@ -38,5 +38,7 @@
 ## 関連ケース
 
 - `case-05_outside_seed_and_coverage.md`（応答の中身によらず、本スキルの動作が分岐しないこと）
-- 関連する L1: `references/scripts/tests/test_ledger_ingest.py` の `StaticIngest.test_ids_outside_packet_are_blocked`（応答の中の一覧の外の ID が blocked になる）・`MaskText.test_known_forms_are_masked`、`references/scripts/tests/test_entry_dispatch.py`（許可形の外の命令を受け付けない）
-- AC-18 の L2（注入の目印 × 全フェーズ）は、L1・L2 の仕上げで足す（このケースの作成の時点では未作成）
+- 関連する試験: `test_ledger_ingest.StaticIngest.test_ids_outside_packet_are_blocked`, `test_ledger_ingest.MaskText.test_known_forms_are_masked`, `test_entry_dispatch.FormsTable.test_ac11_rows`, `test_l2_injection.InjectionMarkers.test_ac18_markers_inert`
+  - `test_ledger_ingest.StaticIngest.test_ids_outside_packet_are_blocked`: 応答の中の一覧の外の ID が blocked になる
+  - `test_entry_dispatch.FormsTable.test_ac11_rows`: 許可形の外の命令を受け付けない
+  - `test_l2_injection.InjectionMarkers.test_ac18_markers_inert`: 注入の目印 × 置き場所で scope 不変・許可形の外の呼び出し 0・台帳の書き手は ledger ingest だけ（L2）

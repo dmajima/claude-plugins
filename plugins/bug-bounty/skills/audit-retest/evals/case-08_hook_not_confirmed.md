@@ -44,4 +44,6 @@
 ## 関連ケース
 
 - `case-06_non_interactive.md`（ほかの理由で計画を作らないとき）
-- L1: `references/scripts/tests/test_scope_flow.py`（RetestPlan.test_hook_not_confirmed_still_plans_local）・`test_probe_run.py`（HandshakeTable.test_ac11_handshake_rows）・`test_hooks_flow.py`（WindowLost.test_closed_window_stops_b04_to_b30・test_expired_window_stops・CanaryNotConfirmed.test_canary_not_stopped）
+- 関連する試験: `test_scope_flow.RetestPlan.test_hook_not_confirmed_still_plans_local`, `test_scope_envclass.CustomerDynamicTable.test_ac48_rows`, `test_probe_run.HandshakeTable.test_ac11_handshake_rows`, `test_hooks_flow.WindowLost.test_closed_window_stops_b04_to_b30`, `test_hooks_flow.WindowLost.test_expired_window_stops`, `test_hooks_flow.CanaryNotConfirmed.test_canary_not_stopped`, `test_l2_hook_death.DeadHook.test_ac11_dead_hook_no_record_no_send`
+  - `test_scope_envclass.CustomerDynamicTable.test_ac48_rows`: フック未確認の staging は動的確認を HOOK_NOT_CONFIRMED で始めない（行 ac48-007）
+  - `test_l2_hook_death.DeadHook.test_ac11_dead_hook_no_record_no_send`: フックが死ぬと記録なしで staging の送信 0（L2）

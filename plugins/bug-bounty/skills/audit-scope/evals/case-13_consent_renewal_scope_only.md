@@ -42,6 +42,9 @@
 
 - `case-11_customer_recorded_consent.md`（承諾が期間内のとき）
 - `case-05_customer_gate_stop.md`（③⑤⑥ が条件を満たさないとき）
-- L1: `references/scripts/tests/test_preflight_run.py` の `Customers.test_consent_expired_non_interactive`（期限切れの承諾では audit を開始しない）
-- L1: `references/scripts/tests/test_scope_consent.py` の `ConsentGateTable.test_ac09_gate_rows`（期間の開始の条件）
-- scope-only での承諾の更新の通し: L1 未整備
+- 関連する試験: `test_preflight_run.Customers.test_consent_expired_non_interactive`, `test_scope_consent.ConsentGateTable.test_ac09_gate_rows`, `test_scope_steps.ConsentRenewal.test_ac09_expired_consent_is_recorded_again`, `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`, `test_preflight_run.Customers.test_consent_missing_is_skipped_for_scope_only`
+  - `test_preflight_run.Customers.test_consent_expired_non_interactive`: 期限切れの承諾では audit を開始しない
+  - `test_scope_consent.ConsentGateTable.test_ac09_gate_rows`: 期間の開始の条件
+  - `test_scope_steps.ConsentRenewal.test_ac09_expired_consent_is_recorded_again`: scope-only での承諾の更新の通し（B07 の next が承諾の入力要求・③⑤⑥ と ② の 4 問・新しい承諾の記録）
+  - `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`: 期限切れの承諾で B07 の steps に asset が無く、next が consent template（行 steps-07・steps-08）
+  - `test_preflight_run.Customers.test_consent_missing_is_skipped_for_scope_only`: scope-only は開始前の検査で承諾で止めない

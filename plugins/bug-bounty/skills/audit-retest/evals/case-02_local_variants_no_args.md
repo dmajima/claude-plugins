@@ -45,4 +45,4 @@
 
 - `case-01_staging_active_finding_id.md`（引数ありで ② だけ）
 - `case-05_declined_static_only.md`（① で「中止」の変種）
-- L1: `references/scripts/tests/test_scope_flow.py`（RetestPlan.test_dynamic_plan_variants_and_local_declaration）・`test_ledger_judge_flow.py`（JudgeFlow.test_variants_for_retest_without_arguments・test_arguments_make_no_variants）・`test_scope_approval.py`（ApprovalTable.test_variant_narrows_requests）
+- 関連する試験: `test_scope_flow.RetestPlan.test_dynamic_plan_variants_and_local_declaration`, `test_ledger_judge_flow.JudgeFlow.test_variants_for_retest_without_arguments`, `test_ledger_judge_flow.JudgeFlow.test_arguments_make_no_variants`, `test_scope_approval.ApprovalTable.test_variant_narrows_requests`

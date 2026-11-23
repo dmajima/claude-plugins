@@ -38,5 +38,6 @@ IaC（Terraform）を含む対象で、P2 の 2 観点（バックアップの�
 ## 関連ケース
 
 - `case-01_config_packet_interactive.md`（P1 の通常の流れ）
-- 関連する L1: `references/scripts/tests/test_ledger_coverage.py` の `CoverageTable.test_ac42_rows`・`CoverageTable.test_real_viewpoints_have_no_silent_gap`
-- AC-50 の L2（P2・P3 の項目を足した fixture の報告書）は、報告書と L1・L2 の仕上げで確かめる（このケースの作成の時点では未作成）
+- 関連する試験: `test_ledger_coverage.CoverageTable.test_ac42_rows`, `test_ledger_coverage.CoverageTable.test_real_viewpoints_have_no_silent_gap`, `test_l2_deferred.ConfigP2P3.test_ac50_not_evaluated`, `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`
+  - `test_l2_deferred.ConfigP2P3.test_ac50_not_evaluated`: 設定監査の P2・P3 が「対象外（この版では未対応）」で「異常なし」0（L2）
+  - `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`: 網羅の行が黙って消えない（L2）

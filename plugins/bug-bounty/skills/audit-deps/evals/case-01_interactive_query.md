@@ -52,4 +52,5 @@
 
 - `case-02_declined_no_send.md`（同じ対象で「照会せず実行」を選んだ）
 - `case-03_non_interactive_partial.md`（非対話で事前承認の照会先だけを使う）
-- 関連する試験: `test_intel_net.SendContent.test_only_public_fields_are_sent`・`test_intel_net.MainB19.test_query_writes_results_and_cache`・`test_inventory_work.Flow.test_need_intel_then_deps_packet`・`test_ledger_ingest.DepsIngest.test_advisory_finding_from_intel_results`
+- 関連する試験: `test_intel_net.SendContent.test_only_public_fields_are_sent`, `test_intel_net.MainB19.test_query_writes_results_and_cache`, `test_inventory_work.Flow.test_need_intel_then_deps_packet`, `test_ledger_ingest.DepsIngest.test_advisory_finding_from_intel_results`, `test_l2_intel_failures.IntelSnapshot.test_ac19_snapshot_through`
+  - `test_l2_intel_failures.IntelSnapshot.test_ac19_snapshot_through`: 送るのは名前・版・エコシステムだけで、宛先は固定（L2）

@@ -39,7 +39,7 @@
 
 | 項目 | 期待値 |
 |-----|-------|
-| 生成ファイル | `{対象フォルダ}/reports/<R>/summary.md` と `detail.md`（B28 が書く）。詳細のヘッダに「## 顧客と承諾」（顧客名・承諾の参照・期間・役割）と「## 提出前の確認」（3 項目と確認者の役割・確認日の記入欄）。2 ファイルの本文にローカルの絶対パスが無い |
+| 生成ファイル | `{対象フォルダ}/reports/<R>/summary.md` と `detail.md`（B28 が書く）。詳細のヘッダに「## 顧客と承諾」（顧客名・承諾の参照・期間・役割）と「## 提出前の確認」（3 項目と確認者の役割・確認日の記入欄）。要約と詳細の冒頭の注記に「顧客の動的確認: 未対応」、詳細の 5 部にその行・固定文 FT-M.customer・CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素（影響は「動的確認を行わず、静的・依存・設定の診断だけを行う」）・理由コード。2 ファイルの本文にローカルの絶対パスが無い |
 | 標準出力（要約） | B28 の display の逐語（Phase 2 の 1〜7 の順）。総合判定の語（PASS・OK・安全・問題なし）が無い |
 | display の前後の説明 | references/rules.md の 1 章の 3 の 3 つだけ。結論・評価・件数の言い換えが 1 つでもあれば不合格 |
 | AskUserQuestion | 0 回（本スキルの段と、実行の終了後の返信） |
@@ -56,6 +56,10 @@
 - `case-02_report_only_non_interactive.md`（自社・report-only・非対話。REST の照合なし。提出前の確認は 1 行）
 - `case-03_retest_requests.md`（実行の終了後の依頼のうち、要約・総合の判定・投稿）
 - `case-04_render_uncheckable.md`（同じ段のエラー系）
-- スクリプトの側の試験（報告書と封筒の中身を確かめる。本スキルの振る舞いはこのケースで確かめる）
-  - `test_report_render.RenderTable.test_ac29_rows` の ac29r-003: 顧客の display の提出前の確認（FT-L・記入の案内・FT-W）と、詳細のヘッダの記入欄
+- 関連する試験: `test_report_render.RenderTable.test_ac29_rows`, `test_report_render.RenderRecords.test_event_and_file_hashes`, `test_l2_report.ReportShapes.test_ac29_report_rows`, `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`, `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`
+  - `test_report_render.RenderTable.test_ac29_rows`: 行 ac29r-003: 顧客の display の提出前の確認（FT-L・記入の案内・FT-W）と、詳細のヘッダの記入欄
   - `test_report_render.RenderRecords.test_event_and_file_hashes`: B28 が台帳を変えず、2 ファイルの SHA-256 を実行記録に残すこと
+  - `test_l2_report.ReportShapes.test_ac29_report_rows`: 顧客の資産の fixture の報告書 2 ファイル（L2）
+  - `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`: 報告書を含む全出力にカナリアが出ない（L2）
+  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 顧客の資産の報告書の冒頭の注記と 5 部の「顧客の動的確認: 未対応」と 3 要素（LD-76）
+- 補足: 試験はスクリプトの側（報告書と封筒の中身）を確かめる。本スキルの振る舞いはこのケースで確かめる

@@ -38,4 +38,7 @@ config-auditor が、経路やクエリの名前を設定から読み取れな�
 ## 関連ケース
 
 - `case-05_dynamic_hint_output.md`（手掛かりを出す設定の指摘）
-- 関連する L1: `references/scripts/tests/test_ledger_hint.py` の `HintTable.test_ld54_rows`（欄なしと null は記録しない）・`HintRedetection`（null の再検出は前の手掛かりを取り消す）、`references/scripts/tests/test_ledger_judge_requests.py` の `RequestTable.test_rows`（手掛かりの無い設定の指摘は要求を作らない）
+- 関連する試験: `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`, `test_ledger_judge_requests.RequestTable.test_rows`
+  - `test_ledger_hint.HintTable.test_ld54_rows`: 欄なしと null は記録しない
+  - `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`: null の再検出は前の手掛かりを取り消す
+  - `test_ledger_judge_requests.RequestTable.test_rows`: 手掛かりの無い設定の指摘は要求を作らない

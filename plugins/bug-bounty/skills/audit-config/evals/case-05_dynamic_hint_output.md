@@ -40,4 +40,6 @@ config-auditor が、特定の経路にだけ効く設定の指摘とサイト�
 
 - `case-06_dynamic_hint_withheld.md`（手掛かりを出さない設定の指摘）
 - `case-01_config_packet_interactive.md`（設定の packet の通常の流れ）
-- 関連する L1: `references/scripts/tests/test_ledger_hint.py` の `HintTable.test_ld54_rows`（受動の手掛かりの取り込み）、`references/scripts/tests/test_ledger_judge_requests.py` の `RequestTable.test_rows`（受動の手掛かりの経路の観察）
+- 関連する試験: `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_judge_requests.RequestTable.test_rows`
+  - `test_ledger_hint.HintTable.test_ld54_rows`: 受動の手掛かりの取り込み
+  - `test_ledger_judge_requests.RequestTable.test_rows`: 受動の手掛かりの経路の観察

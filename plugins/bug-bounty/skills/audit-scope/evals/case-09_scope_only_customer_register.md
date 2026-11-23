@@ -42,4 +42,8 @@
 - `case-02_customer_first_audit.md`（同じ順の audit。② が「照会して実行 / 照会せず実行」になる）
 - `case-11_customer_recorded_consent.md`（登録の後の開発者の audit）
 - `case-13_consent_renewal_scope_only.md`（期限が切れた承諾の更新）
-- L1: scope-only の計画と承認の通し（mode=scope の計画本文・「登録する」の選択肢・承認の記録）は L1 未整備。部品の試験は `references/scripts/tests/test_scope_flow.py` の `CustomerAudit.test_customer_four_questions_and_records`（4 問と承諾の記録）
+- 関連する試験: `test_scope_steps.ScopeOnlyRegistration.test_ac09_customer_registers_consent_and_scope`, `test_scope_steps.ScopeOnlyRegistration.test_ac08_self_registers_with_one_question`, `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`, `test_preflight_run.Customers.test_consent_missing_is_skipped_for_scope_only`
+  - `test_scope_steps.ScopeOnlyRegistration.test_ac09_customer_registers_consent_and_scope`: mode=scope の計画本文・「登録する」の選択肢・承諾と範囲と承認の記録（照会の事前承認なし）
+  - `test_scope_steps.ScopeOnlyRegistration.test_ac08_self_registers_with_one_question`: 自身・自社の scope-only は ① と ② の 1 問で範囲を登録する
+  - `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`: 4 問と承諾の記録（audit の同じ部品）
+  - `test_preflight_run.Customers.test_consent_missing_is_skipped_for_scope_only`: scope-only は開始前の検査で承諾の不足で止めない

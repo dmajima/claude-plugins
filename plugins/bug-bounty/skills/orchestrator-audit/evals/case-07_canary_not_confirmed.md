@@ -40,4 +40,6 @@
 
 - `case-01_audit_self_interactive.md`（フックが合格）
 - `case-11_retest_finding_id.md`（retest では動的確認が HOOK_NOT_CONFIRMED で止まる側）
-- L1・L2: `references/scripts/tests/test_entry_session.py`（CanaryCheck.test_no_record_is_not_confirmed・CanaryCheck.test_executed_canary）・`references/scripts/tests/test_entry_bbsh.py`（BashOnly.test_canary_fire_leaves_trace_and_points_to_check）・`references/scripts/tests/test_core_canary.py`（CanaryTable.test_ac11_rows）
+- 関連する試験: `test_entry_session.CanaryCheck.test_no_record_is_not_confirmed`, `test_entry_session.CanaryCheck.test_executed_canary`, `test_entry_bbsh.BashOnly.test_canary_fire_leaves_trace_and_points_to_check`, `test_core_canary.CanaryTable.test_ac11_rows`, `test_l2_hook_death.DeadHook.test_ac11_dead_hook_no_record_no_send`, `test_l2_hook_death.PluginPath.test_ac11_space_and_non_ascii_path`
+  - `test_l2_hook_death.DeadHook.test_ac11_dead_hook_no_record_no_send`: フックが死ぬと canary の記録なし（L2）
+  - `test_l2_hook_death.PluginPath.test_ac11_space_and_non_ascii_path`: 空白と非 ASCII のパスでも記録と送信の有無が一致（L2）

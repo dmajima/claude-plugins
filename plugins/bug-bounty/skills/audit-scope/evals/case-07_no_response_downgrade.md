@@ -41,6 +41,7 @@
 ## 関連ケース
 
 - `case-06_non_interactive.md`（初めから非対話のとき）
-- L1: `references/scripts/tests/test_preflight_run.py` の `Downgrade.test_after_b05_without_scope_stops`（範囲が無いと切り替えの後に止まる）
-- L1: `references/scripts/tests/test_preflight_run.py` の `Downgrade.test_with_confirmed_scope_continues_without_dynamic`（範囲が確認済みなら動的確認なしで続く）
-- L1: `references/scripts/tests/test_preflight_mode.py` の `Downgrade.test_sticky_after_downgrade`（切り替えた実行は対話に戻らない）
+- 関連する試験: `test_preflight_run.Downgrade.test_after_b05_without_scope_stops`, `test_preflight_run.Downgrade.test_with_confirmed_scope_continues_without_dynamic`, `test_preflight_mode.Downgrade.test_sticky_after_downgrade`
+  - `test_preflight_run.Downgrade.test_after_b05_without_scope_stops`: 範囲が無いと切り替えの後に止まる
+  - `test_preflight_run.Downgrade.test_with_confirmed_scope_continues_without_dynamic`: 範囲が確認済みなら動的確認なしで続く
+  - `test_preflight_mode.Downgrade.test_sticky_after_downgrade`: 切り替えた実行は対話に戻らない

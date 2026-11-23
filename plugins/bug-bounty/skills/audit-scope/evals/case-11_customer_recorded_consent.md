@@ -43,5 +43,7 @@
 - `case-09_scope_only_customer_register.md`（このケースの前提の登録）
 - `case-13_consent_renewal_scope_only.md`（記録済みの承諾の期限が切れたとき）
 - `case-08_rerun_then_abort.md`（記録済みで差分があるとき）
-- L1: `references/scripts/tests/test_scope_consent.py` の `ConsentGateTable.test_ac09_gate_rows`（記録済みの承諾の開始の条件）
-- 記録済みの承諾で ② だけになる通し: L1 未整備
+- 関連する試験: `test_scope_consent.ConsentGateTable.test_ac09_gate_rows`, `test_scope_steps.RecordedConsent.test_ac09_recorded_consent_asks_only_the_approval`, `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`
+  - `test_scope_consent.ConsentGateTable.test_ac09_gate_rows`: 記録済みの承諾の開始の条件
+  - `test_scope_steps.RecordedConsent.test_ac09_recorded_consent_asks_only_the_approval`: 記録済みの承諾が期間内なら ① と入力要求が無く ② の 1 問だけで、承諾の記録が変わらない
+  - `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`: B07 の steps が approve だけ・need_consent が false（行 steps-05・steps-06）

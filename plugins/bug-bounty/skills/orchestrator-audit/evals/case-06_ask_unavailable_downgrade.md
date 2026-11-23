@@ -39,10 +39,10 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、スクリプトの判定が対話なのに AskUserQuestion が応答しないこと（実行モード判定の「非対話へ切り替え」の行）である。利用者が質問を拒否した（Esc・却下）ときはこのケースに当たらず、利用者の中止として B13 を経ずに session end で終える（audit-scope の戻りは「停止（利用者の中止）」）。
+このケースが分岐するトリガーは、スクリプトの判定が対話なのに AskUserQuestion が応答しないこと（実行モード判定の「非対話へ切り替え」の行）である。利用者が質問を退けた（Esc・却下）ときはこのケースに当たらず、利用者の中止として B13 を経ずに session end で終える（audit-scope の戻りは「停止（利用者の中止）」）。
 
 ## 関連ケース
 
 - `case-03_audit_non_interactive_confirmed.md`（最初から非対話）
 - `case-05_audit_approval_declined.md`（応答があり、中止を選ぶ）
-- L1・L2: `references/scripts/tests/test_preflight_mode.py`（Downgrade.test_sticky_after_downgrade・Downgrade.test_is_interactive_rejects_downgraded_even_if_value_says_interactive）・`references/scripts/tests/test_preflight_d19.py`（D19Invariants.test_undetermined_differs_from_non_interactive_only_in_reason）
+- 関連する試験: `test_preflight_mode.Downgrade.test_sticky_after_downgrade`, `test_preflight_mode.Downgrade.test_is_interactive_rejects_downgraded_even_if_value_says_interactive`, `test_preflight_d19.D19Invariants.test_undetermined_differs_from_non_interactive_only_in_reason`

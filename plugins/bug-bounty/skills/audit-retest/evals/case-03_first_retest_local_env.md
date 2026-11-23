@@ -16,7 +16,7 @@
 
 - B07 を実行し、display（範囲: …動的環境 0 件）を出す。next は `ask make --run <R> --step env`
 - B22 より前に、Skill `bug-bounty:audit-scope` を args `env` で呼ぶ（本スキルは step=env の命令を自分で実行しない）
-- audit-scope が `ask make --step env` → 宛先の雛形 4 行（display）を出して返事を待つ → 返事を `env-url.txt` に逐語で書く → `ask record --step env --inbox env-url.txt` → display「ローカルの動的環境を登録しました: http://127.0.0.1:8080/（質問はありません。…）」
+- audit-scope が `ask make --step env` → 宛先の雛形 5 行（display。最後の行は任意の版の取り方）を出して返事を待つ → 返事を `env-url.txt` に逐語で書く → `ask record --step env --inbox env-url.txt` → display「ローカルの動的環境を登録しました: http://127.0.0.1:8080/（質問はありません。…）」
 - 戻りの 1 行 `audit-scope env: 完了（登録 e1・local）` を受けて、B22 へ進む
 
 ### Phase 2: 対象の選択から判定まで
@@ -50,4 +50,7 @@
 
 - `case-04_first_retest_staging_public.md`（公開アドレスの staging）
 - audit-scope の case-15（動的環境の登録・local の詳細）
-- L1: `references/scripts/tests/test_scope_flow.py`（EnvRegistration.test_local_is_registered_without_questions・RetestPlan.test_dynamic_plan_variants_and_local_declaration）。retest の B07 が step=env を出す分岐（scope_guard.required_steps）は L1 未整備
+- 関連する試験: `test_scope_flow.EnvRegistration.test_local_is_registered_without_questions`, `test_scope_flow.RetestPlan.test_dynamic_plan_variants_and_local_declaration`, `test_scope_next.RetestShowNext.test_show_rows`, `test_scope_version_source.VersionSourceTemplate.test_ld70_template_line`, `test_scope_version_source.VersionSourceFlow.test_ld70_local_saved`
+  - `test_scope_next.RetestShowNext.test_show_rows`: 動的環境が 0 件・回答の期限切れの retest の B07 が step=env を出す（行 next-s10・next-s06。scope_guard.required_steps）
+  - `test_scope_version_source.VersionSourceTemplate.test_ld70_template_line`: 宛先の雛形 5 行（最後の行は任意の版の取り方。LD-70）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_local_saved`: ループバックの宛先の登録と版の取り方（LD-70）

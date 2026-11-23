@@ -49,6 +49,8 @@
 | ① で「一部だけ」 | `ask make --step layers` → AskUserQuestion（関与する層。複数選択）→ `answer-layers.json` → B12 → `consent template` へ。「参照なし（自己申告）」は B09 が受け付けない |
 | 承諾の入力が 2 回とも不足 | 2 回目の B09 が終了コード 10（NO_ENV）。display（足りない欄と 3 要素）を出し、`audit-scope env: 停止（NO_ENV）` |
 | 宛先が本番のホストと同じ（`https://www.example.com/`） | 最初の B12 が PROD_UNSUPPORTED（登録しない）。`audit-scope env: 完了（未登録・PROD_UNSUPPORTED）` |
+| 宛先の返事に規則に合う版の取り方の行がある | 最初の B12 が下書きに持ち、登録の質問の後の B12 の display に「版の取り方を登録しました: …」の行が付く。逐語で出し、ほかは本文と同じ |
+| 宛先の返事の版の取り方の行が規則に合わない | 最初の B12 が VERSION_UNVERIFIED（登録しない・登録の質問なし）。display を出し、入力要求を出し直さずに `audit-scope env: 完了（未登録・VERSION_UNVERIFIED）` |
 | 登録の質問を Esc で退けた | 回答を書かず、B13 を実行せず、`audit-scope env: 停止（利用者の中止）` |
 
 ## 分岐の根拠
@@ -58,4 +60,13 @@
 ## 関連ケース
 
 - `case-15_env_local.md`（ループバックは質問なし）
-- L1: `references/scripts/tests/test_scope_flow.py`（EnvRegistration.test_staging_questions_and_ownership・test_condition_not_yes_is_production・test_production_host_and_bad_url_are_not_registered）・`test_scope_ownership.py`（TokenCommand.test_public_env_gets_five_line_token・OwnershipTable.test_ac10_mode_rows）・`test_scope_consent.py`（ConsentInputTable.test_ac09_input_rows の検証環境の行・ConsentCommands.test_one_retry_then_consent_missing）。② が「はい」以外のときに B12 の next に承諾とトークンを出さない分岐と、承諾の無い登録済みの環境で B07 が consent template を出す分岐は L1 未整備（スクリプトの直しと同じ時に足す）
+- 関連する試験: `test_scope_flow.EnvRegistration.test_staging_questions_and_ownership`, `test_scope_flow.EnvRegistration.test_condition_not_yes_is_production`, `test_scope_flow.EnvRegistration.test_production_host_and_bad_url_are_not_registered`, `test_scope_ownership.TokenCommand.test_public_env_gets_five_line_token`, `test_scope_ownership.OwnershipTable.test_ac10_mode_rows`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows`, `test_scope_consent.ConsentCommands.test_one_retry_then_consent_missing`, `test_scope_next.EnvRegistrationNext.test_env_next_rows`, `test_scope_next.RetestShowNext.test_show_rows`, `test_l2_ownership.WellKnownToken.test_ac10_token_rows`, `test_l2_ownership.IssuedTokenFlow.test_ac10_issued_token_through_flow`, `test_scope_version_source.VersionSourceFlow.test_ld70_staging_saved_after_questions`, `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`, `test_scope_version_source.VersionSourceFlow.test_ld70_draft_revalidated`, `test_scope_version_source.VersionSourceInput.test_ld70_input_rows`
+  - `test_scope_consent.ConsentInputTable.test_ac09_input_rows`: 検証環境の行
+  - `test_scope_next.EnvRegistrationNext.test_env_next_rows`: ② が「はい」以外（本番相当）では B12 の next に承諾の雛形と所有確認のトークンを出さない（LD-58 の (2)）
+  - `test_scope_next.RetestShowNext.test_show_rows`: 承諾の無い・期限切れの登録済みの環境で、B07 が consent template を出す（行 next-s02・next-s03。LD-58 の (4)）
+  - `test_l2_ownership.WellKnownToken.test_ac10_token_rows`: トークンの有効な条件（L2）
+  - `test_l2_ownership.IssuedTokenFlow.test_ac10_issued_token_through_flow`: 発行したトークンの通し（L2）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_staging_saved_after_questions`: 公開の宛先の版の取り方は下書きに持ち、登録の質問の後の環境に入る（変種。LD-70）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`: 版の取り方の形が違えば、公開の宛先でも下書きを作らず登録しない（変種。LD-70）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_draft_revalidated`: 登録の途中で下書きの版の取り方を書き換えると登録しない（LD-70）
+  - `test_scope_version_source.VersionSourceInput.test_ld70_input_rows`: 版の取り方の欄の正常・不正の表（LD-70）

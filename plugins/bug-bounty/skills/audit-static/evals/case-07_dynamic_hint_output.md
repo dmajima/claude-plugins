@@ -40,4 +40,7 @@ static-reviewer が、経路の全体とクエリの名前をコードから読�
 
 - `case-08_dynamic_hint_withheld.md`（手掛かりを出さない指摘）
 - `case-05_outside_seed_and_coverage.md`（応答の中身によらず、本スキルの動作が分岐しないこと）
-- 関連する L1: `references/scripts/tests/test_ledger_hint.py` の `HintTable.test_ld54_rows`（取り込む形と捨てる形）・`HintRedetection`（再検出の手掛かりの扱い）、`references/scripts/tests/test_ledger_judge_requests.py` の `RequestTable.test_rows`（手掛かりからの要求の作り方）
+- 関連する試験: `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`, `test_ledger_judge_requests.RequestTable.test_rows`
+  - `test_ledger_hint.HintTable.test_ld54_rows`: 取り込む形と捨てる形
+  - `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`: 再検出の手掛かりの扱い
+  - `test_ledger_judge_requests.RequestTable.test_rows`: 手掛かりからの要求の作り方

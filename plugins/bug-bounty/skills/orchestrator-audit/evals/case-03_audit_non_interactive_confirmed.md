@@ -46,4 +46,5 @@
 
 - `case-04_audit_non_interactive_unconfirmed.md`（範囲が未確認で開始しない）
 - `case-06_ask_unavailable_downgrade.md`（対話から非対話への切り替え）
-- L1・L2: `references/scripts/tests/test_preflight_mode.py`（ModeTable.test_ac45_mode_rows）・`references/scripts/tests/test_preflight_run.py`（Basic.test_argument_makes_non_interactive）・`references/scripts/tests/test_preflight_d19.py`（D19Invariants.test_inv17_no_dynamic_when_not_interactive）
+- 関連する試験: `test_preflight_mode.ModeTable.test_ac45_mode_rows`, `test_preflight_run.Basic.test_argument_makes_non_interactive`, `test_preflight_d19.D19Invariants.test_inv17_no_dynamic_when_not_interactive`, `test_l2_mode_env.AttendedValue.test_ac45_attended_values_through_bbsh`
+  - `test_l2_mode_env.AttendedValue.test_ac45_attended_values_through_bbsh`: bb.sh の起動での対話・非対話の判定（L2）

@@ -39,4 +39,6 @@ static-reviewer が seed の外の候補（candidate_id が null）を出し、�
 ## 関連ケース
 
 - `case-04_verifier_phase.md`（取り込まれた seed の外の指摘が検証に回る）
-- 関連する L1: `references/scripts/tests/test_ledger_ingest.py` の `StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`・`StaticIngest.test_unverified_quote_is_not_ingested`・`StaticIngest.test_ids_outside_packet_are_blocked`・`StaticIngest.test_llm_exclusion_is_blocked`、`references/scripts/tests/test_ledger_quote.py` の `QuoteTable.test_ac21_rows`、`references/scripts/tests/test_ledger_coverage.py` の `CoverageTable.test_ac42_rows`
+- 関連する試験: `test_ledger_ingest.StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`, `test_ledger_ingest.StaticIngest.test_unverified_quote_is_not_ingested`, `test_ledger_ingest.StaticIngest.test_ids_outside_packet_are_blocked`, `test_ledger_ingest.StaticIngest.test_llm_exclusion_is_blocked`, `test_ledger_quote.QuoteTable.test_ac21_rows`, `test_ledger_coverage.CoverageTable.test_ac42_rows`, `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`, `test_l2_deferred.UnsupportedInputs.test_ac51_not_clean`
+  - `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`: 観点表の増減で網羅の行が黙って消えない（L2）
+  - `test_l2_deferred.UnsupportedInputs.test_ac51_not_clean`: seed の外の言語を「該当なし」にしない（L2）

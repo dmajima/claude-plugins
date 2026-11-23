@@ -15,7 +15,7 @@
 
 - Bash で `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" session start --mode audit` を 1 回だけ実行する
 - B01 の display（最初の画面の 2 行。FT-SC1・FT-SC2）を改変せずに出す
-- next の canary fire（B02）を実行し、フックの拒否（自己確認）を正常として扱って、next の canary check（B03）を実行する。data.hook は confirmed
+- next の canary fire（B02）を実行し、フックが道具の呼び出しを止めること（自己確認）を正常として扱って、next の canary check（B03）を実行する。data.hook は confirmed
 
 ### Phase 2: 引数と開始前の検査
 
@@ -58,4 +58,7 @@
 - `case-02_audit_customer_first.md`（顧客の初回。承諾の記録の入力の要求と、2 回目が 4 問）
 - `case-03_audit_non_interactive_confirmed.md`（非対話。質問 0）
 - `case-05_audit_approval_declined.md`（承認で中止）
-- L1・L2: `references/scripts/tests/test_scope_flow.py`（SelfAudit.test_first_run_asset_plan_approve）・`references/scripts/tests/test_entry_session.py`（SessionStart.test_audit_first_time）・`references/scripts/tests/test_inventory_work.py`（Flow.test_order_until_done）
+- 関連する試験: `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_entry_session.SessionStart.test_audit_first_time`, `test_inventory_work.Flow.test_order_until_done`, `test_l2_storage.StorageResolution.test_ac03_storage_rows`, `test_l2_storage.GlobalExclude.test_ac03_home_gitconfig_excludes`, `test_core_paths_storage.StorageTable.test_ac03_rows`
+  - `test_l2_storage.StorageResolution.test_ac03_storage_rows`: 保存先の決め方（cwd と除外の状態ごと。L2）
+  - `test_l2_storage.GlobalExclude.test_ac03_home_gitconfig_excludes`: グローバルの除外だけで除外された保存先はホーム側（L2）
+  - `test_core_paths_storage.StorageTable.test_ac03_rows`: 保存先の決め方の表（cwd の経路の junction・symlink はホーム側。LD-71）

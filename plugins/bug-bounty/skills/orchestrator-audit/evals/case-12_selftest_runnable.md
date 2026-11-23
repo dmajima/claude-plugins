@@ -53,4 +53,8 @@ requires_destructive: false
 ## 関連ケース
 
 - `case-01_audit_self_interactive.md`（本スキルの手順を通る正常系）
-- L1・L2: `references/scripts/tests/run_all.py`（selftest の封筒）・`references/scripts/tests/test_entry_bbsh.py`（Forms.test_forms_agree_with_dispatch）・`references/scripts/tests/test_entry_dispatch.py`（FormsTable.test_every_python_form_has_a_handler）
+- 関連する試験: `test_entry_bbsh.Forms.test_forms_agree_with_dispatch`, `test_entry_dispatch.FormsTable.test_every_python_form_has_a_handler`, `test_selftest_run_all.SelftestEnvelope.test_ac39_envelope_fields`, `test_selftest_run_all.SelftestEnvelope.test_ac39_parallel_workers`, `test_selftest_run_all.SkipKinds.test_ac39_skip_kinds`
+  - `test_selftest_run_all.SelftestEnvelope.test_ac39_envelope_fields`: selftest の封筒の欄（種・各回の所要時間・skip の ID と理由・python と claude の版・スナップショットの版）
+  - `test_selftest_run_all.SelftestEnvelope.test_ac39_parallel_workers`: 2 つの種を別のプロセスで並列に回す
+  - `test_selftest_run_all.SkipKinds.test_ac39_skip_kinds`: 資産の欠けによる skip は失敗、環境による skip は未実施
+- 補足: selftest の封筒は `references/scripts/tests/run_all.py`（試験の入口）が作り、その中身は上の 3 つの試験が確かめる

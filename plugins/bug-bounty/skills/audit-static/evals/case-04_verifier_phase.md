@@ -40,4 +40,4 @@
 
 - `case-01_packet_loop_interactive.md`（検証の段に至るまでの流れ）
 - `case-05_outside_seed_and_coverage.md`（seed の外の候補が推定で取り込まれ、検証に回る）
-- 関連する L1: `references/scripts/tests/test_ledger_ingest.py` の `VerifierIngest.test_confirm_and_gate_failure`・`VerifierIngest.test_withdraw_needs_location`・`VerifierIngest.test_target_outside_packet`、`references/scripts/tests/test_inventory_work.py` の `Flow.test_verify_queue_packets`・`LedgerReadsPacket.test_static_and_verify_packets`
+- 関連する試験: `test_ledger_ingest.VerifierIngest.test_confirm_and_gate_failure`, `test_ledger_ingest.VerifierIngest.test_withdraw_needs_location`, `test_ledger_ingest.VerifierIngest.test_target_outside_packet`, `test_inventory_work.Flow.test_verify_queue_packets`, `test_inventory_work.LedgerReadsPacket.test_static_and_verify_packets`

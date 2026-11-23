@@ -38,4 +38,5 @@
 ## 関連ケース
 
 - `case-01_config_packet_interactive.md`（対話で同じ流れ）
-- 関連する L1: `references/scripts/tests/test_preflight_mode.py`（非対話の判定）、`references/scripts/tests/test_inventory_work.py` の `Flow.test_order_until_done`
+- 関連する試験: `test_preflight_mode.ModeTable.test_ac45_mode_rows`, `test_inventory_work.Flow.test_order_until_done`
+  - `test_preflight_mode.ModeTable.test_ac45_mode_rows`: 非対話の判定

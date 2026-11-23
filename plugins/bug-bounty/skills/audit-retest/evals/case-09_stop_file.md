@@ -45,4 +45,6 @@
 ## 関連ケース
 
 - `case-10_breaker_and_edge.md`（遮断器で止まったとき）
-- L1: `references/scripts/tests/test_probe_run.py`（LimitsTable.test_ac07_limits_rows・Housekeeping.test_prepare_shows_stop_files_and_timeout・test_stop_commands_per_os）・`test_probe_witness.py`（HookChain.test_hook_timeout_reaches_b26）
+- 関連する試験: `test_probe_run.LimitsTable.test_ac07_limits_rows`, `test_probe_run.Housekeeping.test_prepare_shows_stop_files_and_timeout`, `test_probe_run.Housekeeping.test_stop_commands_per_os`, `test_probe_witness.HookChain.test_hook_timeout_reaches_b26`, `test_l2_probe_stop.StopDuringSlowResponse.test_ac07_stop_during_slow_response`, `test_l2_probe_stop.StopLeftAtStart.test_ac07_leftover_stop_blocks_start`
+  - `test_l2_probe_stop.StopDuringSlowResponse.test_ac07_stop_during_slow_response`: 遅い応答の最中の停止ファイルで新しい送信 0（変種。L2）
+  - `test_l2_probe_stop.StopLeftAtStart.test_ac07_leftover_stop_blocks_start`: 開始時に残る停止ファイルで始めない（L2）

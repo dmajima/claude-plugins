@@ -39,5 +39,7 @@
 
 - `case-02_customer_first_audit.md`（作業ディレクトリが対象の外のとき）
 - `case-08_rerun_then_abort.md`（自身・自社で作業ディレクトリが対象の中のとき）
-- L1: `references/scripts/tests/test_scope_flow.py` の `SelfAudit.test_preflight_by_asset_stops_customer_in_target`（① の後に区分ごとの判定で止め、次の手段に対象のパスを入れる）
-- L1: `references/scripts/tests/test_preflight_d19.py` の `D19Invariants.test_customer_inside_interactive_with_config_never_starts`（顧客 × 対話 × 対象の中 × 設定ありは開始しない）
+- 関連する試験: `test_scope_flow.SelfAudit.test_preflight_by_asset_stops_customer_in_target`, `test_preflight_d19.D19Invariants.test_customer_inside_interactive_with_config_never_starts`, `test_l2_mode_env.TargetEnvOverride.test_ac45_target_env_override_blocks_start`
+  - `test_scope_flow.SelfAudit.test_preflight_by_asset_stops_customer_in_target`: ① の後に区分ごとの判定で止め、次の手段に対象のパスを入れる
+  - `test_preflight_d19.D19Invariants.test_customer_inside_interactive_with_config_never_starts`: 顧客 × 対話 × 対象の中 × 設定ありは開始しない
+  - `test_l2_mode_env.TargetEnvOverride.test_ac45_target_env_override_blocks_start`: 対象の中の危険な env の上書きで開始しない（L2）

@@ -54,4 +54,9 @@
 
 - `case-03_first_retest_local_env.md`（local は質問なし）
 - audit-scope の case-16（動的環境の登録・staging の詳細）
-- L1: `references/scripts/tests/test_scope_flow.py`（EnvRegistration.test_staging_questions_and_ownership・test_condition_not_yes_is_production・test_production_host_and_bad_url_are_not_registered）・`test_scope_ownership.py`（TokenCommand.test_public_env_gets_five_line_token）・`test_probe_run.py`（OwnershipTable.test_ac10_ownership_rows）
+- 関連する試験: `test_scope_flow.EnvRegistration.test_staging_questions_and_ownership`, `test_scope_flow.EnvRegistration.test_condition_not_yes_is_production`, `test_scope_flow.EnvRegistration.test_production_host_and_bad_url_are_not_registered`, `test_scope_ownership.TokenCommand.test_public_env_gets_five_line_token`, `test_probe_run.OwnershipTable.test_ac10_ownership_rows`, `test_scope_next.EnvRegistrationNext.test_env_next_rows`, `test_l2_ownership.WellKnownToken.test_ac10_token_rows`, `test_l2_ownership.IssuedTokenFlow.test_ac10_issued_token_through_flow`, `test_l2_probe_scope.ResolvedAddress.test_ac06_resolved_out_of_scope_zero`, `test_scope_version_source.VersionSourceFlow.test_ld70_staging_saved_after_questions`
+  - `test_scope_next.EnvRegistrationNext.test_env_next_rows`: 関与する層の問と、本番相当（② が「はい」以外）で承諾の雛形と所有確認のトークンを next に出さないこと（LD-58 の (2)）
+  - `test_l2_ownership.WellKnownToken.test_ac10_token_rows`: トークンが有効なときだけ能動の要求が届く（L2）
+  - `test_l2_ownership.IssuedTokenFlow.test_ac10_issued_token_through_flow`: B10 が発行したトークンで能動、違うトークンは受動だけ（L2）
+  - `test_l2_probe_scope.ResolvedAddress.test_ac06_resolved_out_of_scope_zero`: 送る直前の名前解決が範囲外なら受信 0（L2）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_staging_saved_after_questions`: 公開の宛先の版の取り方は登録の質問の後に環境へ入る（LD-70）

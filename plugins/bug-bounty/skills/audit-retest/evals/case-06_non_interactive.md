@@ -50,4 +50,5 @@
 
 - `case-05_declined_static_only.md`（対話で承認しないとき）
 - `case-08_hook_not_confirmed.md`（フック未確認でも計画を作らないとき）
-- L1: `references/scripts/tests/test_ledger_judge_flow.py`（JudgeFlow.test_static_only_flow）・`test_preflight_d19.py`（D19Invariants.test_inv17_no_dynamic_when_not_interactive）・`test_scope_flow.py`（AnswerChecks.test_non_interactive_and_undetermined）
+- 関連する試験: `test_ledger_judge_flow.JudgeFlow.test_static_only_flow`, `test_preflight_d19.D19Invariants.test_inv17_no_dynamic_when_not_interactive`, `test_scope_flow.AnswerChecks.test_non_interactive_and_undetermined`, `test_preflight_run.Downgrade.test_with_confirmed_scope_continues_without_dynamic`
+  - `test_preflight_run.Downgrade.test_with_confirmed_scope_continues_without_dynamic`: AskUserQuestion が使えないときの B13 の後は、動的確認をしない（変種）

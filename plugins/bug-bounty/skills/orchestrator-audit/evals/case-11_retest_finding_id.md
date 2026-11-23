@@ -51,4 +51,4 @@
 - `case-07_canary_not_confirmed.md`（フック未確認では動的確認が HOOK_NOT_CONFIRMED で止まる）
 - `case-10_direct_send_refused.md`（送信路を通さない送信の依頼）
 - 初回の retest（動的環境の登録）・承認で「実施しない」・非対話・停止ファイル・遮断器・範囲が未登録の分岐は `bug-bounty:audit-retest` の evals（case-01〜case-12）
-- L1・L2: `references/scripts/tests/test_scope_args.py`（ArgsCommand.test_retest_finding_id_looks_up_registry）・`references/scripts/tests/test_scope_approval.py`（ConsumeApproval.test_single_use_through_registry・ApprovalTable.test_variant_narrows_requests）
+- 関連する試験: `test_scope_args.ArgsCommand.test_retest_finding_id_looks_up_registry`, `test_scope_approval.ConsumeApproval.test_single_use_through_registry`, `test_scope_approval.ApprovalTable.test_variant_narrows_requests`

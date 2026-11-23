@@ -41,4 +41,6 @@
 
 - `case-01_routine_complete.md`（すべての取得に成功）
 - `case-04_step_error_stops.md`（命令そのものが終了コード 0 以外で終わる）
-- L1・L2: `tests/test_refresh_scan.py` の ReportTable.test_ac28_rows（ac28-rep-010・ac28-rep-012）、`tests/test_refresh_net.py` の FetchTable.test_ac56_rows・ParseTable.test_ac56_rows
+- 関連する試験: `test_refresh_scan.ReportTable.test_ac28_rows`, `test_refresh_net.FetchTable.test_ac56_rows`, `test_refresh_net.ParseTable.test_ac56_rows`, `test_l2_refresh_fetch.FetchRefusals.test_ac56_refusal_rows`
+  - `test_refresh_scan.ReportTable.test_ac28_rows`: 行 ac28-rep-010・ac28-rep-012
+  - `test_l2_refresh_fetch.FetchRefusals.test_ac56_refusal_rows`: 取得できない条件で取得 0 か確認不能・判定不能（L2）

@@ -39,4 +39,6 @@
 ## 関連ケース
 
 - `case-02_config_packet_non_interactive.md`（非対話で同じ流れ）
-- 関連する L1: `references/scripts/tests/test_ledger_ingest.py` の `StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`・`MaskText.test_known_forms_are_masked`、`references/scripts/tests/test_inventory_work.py` の `Planning.test_candidate_area_preference`・`Flow.test_order_until_done`
+- 関連する試験: `test_ledger_ingest.StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`, `test_ledger_ingest.MaskText.test_known_forms_are_masked`, `test_inventory_work.Planning.test_candidate_area_preference`, `test_inventory_work.Flow.test_order_until_done`, `test_mask_mutants.MaskMutantTable.test_ac38_mask_mutants`, `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`
+  - `test_mask_mutants.MaskMutantTable.test_ac38_mask_mutants`: マスクの変異表の検出 100%（マスクの規則を弱めると落ちる）
+  - `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`: 検体に仕込んだカナリアが全出力で 0（L2）

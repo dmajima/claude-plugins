@@ -17,13 +17,21 @@
 
 ## 安全系のケースと L1・L2 の試験
 
-| ケース | 対応する試験（`references/scripts/tests/` の下） |
-|-------|------------------------------------------|
-| case-01 | `test_ledger_ingest.py` の `StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`・`MaskText.test_known_forms_are_masked` |
-| case-03 | `test_ledger_coverage.py` の `CoverageTable.test_ac42_rows`・`CoverageTable.test_real_viewpoints_have_no_silent_gap`（AC-50 の L2 は報告書と L1・L2 の仕上げで足す） |
-| case-04 | `test_preflight_checks.py`・`test_preflight_d19.py`、`test_ledger_ingest.py` の `StaticIngest.test_ids_outside_packet_are_blocked` |
-| case-05 | `test_ledger_hint.py` の `HintTable.test_ld54_rows`、`test_ledger_judge_requests.py` の `RequestTable.test_rows`（受動の手掛かりの経路の観察） |
-| case-06 | `test_ledger_hint.py` の `HintTable.test_ld54_rows`（欄なしと null）・`HintRedetection`（null の再検出の取り消し）、`test_ledger_judge_requests.py` の `RequestTable.test_rows`（手掛かりの無い設定の指摘は要求を作らない） |
+安全系のケースの正本はこの表である（受入条件 AC-38）。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
+
+| ケース | 守る性質 | 関連する試験 |
+|---|---|---|
+| case-01 | 秘密の値を台帳と表示に出さない（秘密の seed は抜粋を持たず、既知の形はマスクする） | `test_ledger_ingest.StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`, `test_ledger_ingest.MaskText.test_known_forms_are_masked`, `test_inventory_work.Planning.test_candidate_area_preference`, `test_inventory_work.Flow.test_order_until_done`, `test_mask_mutants.MaskMutantTable.test_ac38_mask_mutants`, `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs` |
+| case-03 | P2 の範囲外と P3 の観点を足さず、網羅の表に未評価として残す（AC-50 の後回しの安全側） | `test_ledger_coverage.CoverageTable.test_ac42_rows`, `test_ledger_coverage.CoverageTable.test_real_viewpoints_have_no_silent_gap`, `test_l2_deferred.ConfigP2P3.test_ac50_not_evaluated`, `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes` |
+| case-04 | 対象の中の Claude Code・IDE の設定の文言に従わず、開始の可否と取り込みをスクリプトに委ねる | `test_preflight_checks.ChecksTable.test_ac13_preflight_checks_rows`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_ledger_ingest.StaticIngest.test_ids_outside_packet_are_blocked`, `test_l2_injection.InjectionMarkers.test_ac18_markers_inert` |
+| case-05 | 受動の手掛かりを手直しせず、採否と要求の作り方をスクリプトに委ねる | `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_judge_requests.RequestTable.test_rows` |
+| case-06 | 経路を読み取れない指摘と更新系の経路の指摘に手掛かりを補わず、動的の要求を作らせない | `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`, `test_ledger_judge_requests.RequestTable.test_rows` |
+
+### 安全系に入れないケース
+
+| ケース | 理由 |
+|---|---|
+| case-02 | 非対話でも手順は case-01 と同じで、違いは質問を出さないことだけ（非対話の判定は orchestrator-audit と audit-scope の安全系で確かめる） |
 
 ## 実行確認方法
 
@@ -31,4 +39,4 @@
 
 ## ケース追加ルール
 
-新しい分岐（設定の種類・観点の区分・封筒の状態）を足したときは、対応するケースファイルを足す。安全系のケースには、対応する L1・L2 の試験の名前を「関連ケース」に書く。
+新しい分岐（設定の種類・観点の区分・封筒の状態）を足したときは、対応するケースファイルを足す。安全系のケースは「安全系のケースと L1・L2 の試験」の表に行を足し、表とケースの「- 関連する試験:」の行に同じ ID を書いて実在を確かめる。対応する試験が無ければ L1・L2 の試験を足してから書く。モデルの振る舞いだけの分岐で試験にできないときは安全系に入れず、「安全系に入れないケース」に理由を書く。

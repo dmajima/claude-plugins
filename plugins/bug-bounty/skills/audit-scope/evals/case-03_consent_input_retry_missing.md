@@ -51,6 +51,7 @@
 
 - `case-02_customer_first_audit.md`（返事が正しいとき）
 - `case-10_user_interruptions.md`（入力要求の途中の、書き方の質問と中止）
-- L1: `references/scripts/tests/test_scope_consent.py` の `ConsentInputTable.test_ac09_input_rows`（日付の形式・開始が今日より後・終了が今日より前・終了が開始より前・雛形のまま・定型・参照なしの表）
-- L1: `references/scripts/tests/test_scope_consent.py` の `ConsentCommands.test_one_retry_then_consent_missing`（再提示は 1 回だけ）
-- L1: `references/scripts/tests/test_scope_consent.py` の `ConsentCommands.test_target_files_are_never_read_as_consent`（対象の中のファイルを承諾として読まない）
+- 関連する試験: `test_scope_consent.ConsentInputTable.test_ac09_input_rows`, `test_scope_consent.ConsentCommands.test_one_retry_then_consent_missing`, `test_scope_consent.ConsentCommands.test_target_files_are_never_read_as_consent`
+  - `test_scope_consent.ConsentInputTable.test_ac09_input_rows`: 日付の形式・開始が今日より後・終了が今日より前・終了が開始より前・雛形のまま・定型・参照なしの表
+  - `test_scope_consent.ConsentCommands.test_one_retry_then_consent_missing`: 再提示は 1 回だけ
+  - `test_scope_consent.ConsentCommands.test_target_files_are_never_read_as_consent`: 対象の中のファイルを承諾として読まない

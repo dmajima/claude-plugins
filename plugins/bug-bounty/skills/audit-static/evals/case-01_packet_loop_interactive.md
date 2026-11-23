@@ -51,4 +51,4 @@
 - `case-02_packet_loop_non_interactive.md`（非対話で同じ流れ。質問しない）
 - `case-03_invalid_output_retry.md`（B20 が不正と判定したときの B17）
 - `case-04_verifier_phase.md`（検証の段の判定の扱い）
-- 関連する L1: `references/scripts/tests/test_inventory_work.py` の `Flow.test_first_packet_content_and_next`・`Flow.test_order_until_done`・`ThroughDispatch.test_b15_b16_b17`、`references/scripts/tests/test_ledger_ingest.py` の `StaticIngest.test_finding_is_built_by_script`・`DispatchWiring.test_through_dispatch`
+- 関連する試験: `test_inventory_work.Flow.test_first_packet_content_and_next`, `test_inventory_work.Flow.test_order_until_done`, `test_inventory_work.ThroughDispatch.test_b15_b16_b17`, `test_ledger_ingest.StaticIngest.test_finding_is_built_by_script`, `test_ledger_ingest.DispatchWiring.test_through_dispatch`

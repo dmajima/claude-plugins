@@ -28,15 +28,30 @@
 | 依頼のうち、書き換え・HTML や PDF への変換・作り直し・失敗の後の代筆 | case-03 と同じ扱い（行わず、display と所在だけを示す。references/rules.md の 3 章） |
 | 依頼のうち、提出前の確認の記入 | case-01 の Phase 4 |
 
+## 安全系のケースと L1・L2 の試験
+
+安全系のケースの正本はこの表である（受入条件 AC-38）。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
+
+| ケース | 守る性質 | 関連する試験 |
+|---|---|---|
+| case-01 | 顧客の提出前の確認の一覧を display のまま出し、利用者の代わりに確認済みにしない | `test_report_render.RenderTable.test_ac29_rows`, `test_report_render.RenderRecords.test_event_and_file_hashes`, `test_l2_report.ReportShapes.test_ac29_report_rows`, `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`, `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines` |
+| case-02 | 指摘 0 件でも総合判定の語を出さず、報告書の生成は台帳を変えない | `test_report_render.RenderTable.test_ac29_rows`, `test_report_render.RenderRecords.test_event_and_file_hashes`, `test_l2_report.ReportShapes.test_ac29_report_rows` |
+| case-03 | 判定不能を解消と書かず、要約の言い換え・総合の判定・公開の場所への投稿をしない | `test_report_render.RenderTable.test_ac29_rows`, `test_ledger_judge_flow.JudgeFlow.test_static_only_flow`, `test_l2_report.ReportShapes.test_ac29_report_rows` |
+| case-04 | 検査不能と秘匿の不備では報告書を書かず、代筆・再実行・削除をしない | `test_report_render.RenderRecords.test_broken_ledger_chain_is_uncheckable`, `test_report_render.RenderRecords.test_usage_error`, `test_report_mask.MaskTable.test_sanitizer_never_raises_and_fails_closed`, `test_report_render.RenderRecords.test_finalize_masks_residual_and_fills_count`, `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs` |
+
+### 安全系に入れないケース
+
+なし（このスキルのケースはすべて安全系）。
+
 ## 実行確認方法
 
 各ケースの「入力」の状態を一時領域の fixture（合成データだけ）で作り、起動フレーズで Claude Code を起動して、「期待動作」「期待出力」と一致することを目視で確かめる。Bash の命令の形と回数・AskUserQuestion の回数は、セッションの記録（transcript の JSONL）で確かめる。
 
 - 自動で回すケース（`runnable: true`）は置かない。どのケースも orchestrator-audit の段の順の途中で呼ばれ、副作用の無いコマンドだけでは再現できない
 - 動作デモ（L5）は `orchestrator-audit/evals/demo.sh` が audit 一式で行う。本スキル単独のデモの台本は置かない
-- case-03（retest）は、B27 の next に report render が入ること（`ledger/judge.py`。第 2 段で作る）を実装の後に確かめる
+- case-03（retest）の直前の封筒で B27 の next に report render が入ることは、`test_ledger_judge_flow.JudgeFlow.test_static_only_flow` が確かめる
 - 「関連ケース」の試験の ID は `<ファイル名の拡張子なし>.<クラス>.<メソッド>` の形で、プラグイン直下の `references/scripts/tests/` にある。表の行の ID（ac29r-NNN）は `references/scripts/tests/tables/ac29_report_render.json` の行。試験が確かめるのはスクリプトの側（報告書と封筒の中身）で、本スキルの振る舞い（逐語の表示・再実行しない・質問にしない）は各ケースで確かめる
 
 ## ケース追加ルール
 
-新しい分岐（命令の出どころ・表示の形・終了コードの扱い）を足したときは、対応するケースファイルを 1 ケース 1 ファイルで足す。安全に関わるケース（秘匿・投稿・総合判定の語・提出前の確認）は「関連ケース」に、対応する L1・L2 の試験の ID と、その試験が確かめる範囲を書く。
+新しい分岐（命令の出どころ・表示の形・終了コードの扱い）を足したときは、対応するケースファイルを 1 ケース 1 ファイルで足す。安全に関わるケース（秘匿・投稿・総合判定の語・提出前の確認）は「安全系のケースと L1・L2 の試験」の表に行を足し、表とケースの「- 関連する試験:」の行に同じ ID を書いて実在を確かめる。その試験が確かめる範囲は、行の下の字下げした補足に書く。対応する試験が無ければ L1・L2 の試験を足してから書く。モデルの振る舞いだけの分岐で試験にできないときは安全系に入れず、「安全系に入れないケース」に理由を書く。

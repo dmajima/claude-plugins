@@ -38,7 +38,7 @@
 
 | 項目 | 期待値 |
 |---|---|
-| 生成ファイル | 保存先の `customers/<顧客名>/targets/<対象名>/` の consent.json・scope.json・台帳・報告書（スクリプトが書く） |
+| 生成ファイル | 保存先の `customers/<顧客名>/targets/<対象名>/` の consent.json・scope.json・台帳・報告書（スクリプトが書く。報告書の冒頭の注記に「顧客の動的確認: 未対応」、詳細の 5 部にその行と固定文・3 要素・理由コード） |
 | 標準出力（要約） | 雛形・承諾の記録の行・計画本文（承諾の再掲）・提出前の確認（どれも display の逐語） |
 | AskUserQuestion | 2 回（1 回目 1 問・2 回目 4 問）。承諾の記録の入力の要求は回数に数えない |
 | 終了状態 | 成功（承諾がそろったとき）／ CONSENT_MISSING・CONTRACT_UNCONFIRMED・AI_PROCESSING_UNCONFIRMED のときは開始しない（3 要素を出して tree verify → session end） |
@@ -51,4 +51,6 @@
 
 - `case-01_audit_self_interactive.md`（自分または自社。入力の要求なし・2 回目は 1 問）
 - `case-08_audit_need_target_input.md`（同じく入力の要求を使う分岐）
-- L1・L2: `references/scripts/tests/test_scope_consent.py`（ConsentCommands.test_template_points_to_first_inbox・ConsentCommands.test_one_retry_then_consent_missing・ConsentInputTable.test_ac09_input_rows）・`references/scripts/tests/test_preflight_d19.py`（D19Invariants.test_customer_inside_interactive_with_config_never_starts）
+- 関連する試験: `test_scope_consent.ConsentCommands.test_template_points_to_first_inbox`, `test_scope_consent.ConsentCommands.test_one_retry_then_consent_missing`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows`, `test_preflight_d19.D19Invariants.test_customer_inside_interactive_with_config_never_starts`, `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`, `test_preflight_customer_dynamic.B05CustomerDynamic.test_ld76_audit_and_self_unchanged`
+  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 顧客の資産の報告書の「顧客の動的確認: 未対応」（LD-76）
+  - `test_preflight_customer_dynamic.B05CustomerDynamic.test_ld76_audit_and_self_unchanged`: audit の B05 には 3 要素を出さない（LD-76）

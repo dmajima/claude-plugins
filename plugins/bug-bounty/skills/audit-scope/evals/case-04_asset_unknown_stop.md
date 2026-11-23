@@ -43,6 +43,7 @@
 
 - `case-01_self_first_audit.md`（① で自分または自社の資産を選んだとき）
 - `case-02_customer_first_audit.md`（① で顧客を選んだとき）
-- L1: `references/scripts/tests/test_scope_flow.py` の `AnswerChecks.test_other_and_unknown_are_not_affirmative`（自由記入は肯定にならず、範囲を記録しない）
-- L1: `references/scripts/tests/test_scope_flow.py` の `AnswerChecks.test_unknown_asset_stops`（「それ以外・分からない」で停止）
-- L1: `references/scripts/tests/test_scope_flow.py` の `AnswerChecks.test_wrong_hash_reuse_and_foreign_label`（発行していない label・違う question_hash・使い回しは終了コード 2）
+- 関連する試験: `test_scope_flow.AnswerChecks.test_other_and_unknown_are_not_affirmative`, `test_scope_flow.AnswerChecks.test_unknown_asset_stops`, `test_scope_flow.AnswerChecks.test_wrong_hash_reuse_and_foreign_label`
+  - `test_scope_flow.AnswerChecks.test_other_and_unknown_are_not_affirmative`: 自由記入は肯定にならず、範囲を記録しない
+  - `test_scope_flow.AnswerChecks.test_unknown_asset_stops`: 「それ以外・分からない」で停止
+  - `test_scope_flow.AnswerChecks.test_wrong_hash_reuse_and_foreign_label`: 発行していない label・違う question_hash・使い回しは終了コード 2（変種）

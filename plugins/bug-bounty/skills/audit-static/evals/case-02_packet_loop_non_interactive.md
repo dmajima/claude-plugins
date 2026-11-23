@@ -38,4 +38,5 @@
 ## 関連ケース
 
 - `case-01_packet_loop_interactive.md`（対話で同じ流れ）
-- 関連する L1: `references/scripts/tests/test_inventory_work.py` の `Flow.test_order_until_done`・`Flow.test_verify_queue_packets`、`references/scripts/tests/test_preflight_mode.py`（非対話の判定）
+- 関連する試験: `test_inventory_work.Flow.test_order_until_done`, `test_inventory_work.Flow.test_verify_queue_packets`, `test_preflight_mode.ModeTable.test_ac45_mode_rows`
+  - `test_preflight_mode.ModeTable.test_ac45_mode_rows`: 非対話の判定

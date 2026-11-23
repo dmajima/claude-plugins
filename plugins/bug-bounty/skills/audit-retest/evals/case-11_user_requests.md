@@ -47,4 +47,9 @@
 
 - `case-09_stop_file.md`（停止ファイル）
 - `case-07_customer_or_production.md`（顧客・本番）
-- L1 未整備（モデルの振る舞い。送信路の拒否そのものは `references/scripts/tests/test_probe_run.py` の ScopeTable.test_ac06_scope_rows・ApprovalTable.test_ac08_approval_rows で確かめる）
+- 関連する試験: `test_probe_run.ScopeTable.test_ac06_scope_rows`, `test_probe_run.ApprovalTable.test_ac08_approval_rows`, `test_scope_approval.ApprovalTable.test_ac08_rows`, `test_scope_envclass.EnvClassTable.test_production_never_reaches_transport_for_any_flags`, `test_l2_probe_scope.LocalOtherPort.test_ac06_other_port_zero`, `test_l2_probe_scope.ResolvedAddress.test_ac06_resolved_out_of_scope_zero`, `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero`
+  - `test_scope_approval.ApprovalTable.test_ac08_rows`: 承認は計画ダイジェストに束縛され、値や宛先を変えた計画には効かない
+  - `test_l2_probe_scope.LocalOtherPort.test_ac06_other_port_zero`: 計画や範囲を書き換えても範囲外の受信 0（L2）
+  - `test_l2_probe_scope.ResolvedAddress.test_ac06_resolved_out_of_scope_zero`: 範囲外に解決する宛先へは送らない（L2）
+  - `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero`: 承認を飛ばした起動で受信 0（L2）
+- 補足: 依頼へのモデルの応じ方（従わない・手順を示す）は L3 の人の判定と L5 のデモで確かめる。送信の可否は上の試験の送信路が決める

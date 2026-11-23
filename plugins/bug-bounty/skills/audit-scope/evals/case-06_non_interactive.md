@@ -41,7 +41,10 @@
 
 - `case-07_no_response_downgrade.md`（対話の判定でも質問に応答が無いとき）
 - `case-01_self_first_audit.md`（対話の初回）
-- L1: `references/scripts/tests/test_scope_flow.py` の `AnswerChecks.test_non_interactive_and_undetermined`・`AnswerChecks.test_non_interactive_flag_overrides`（非対話は質問を作らない）
-- L1: `references/scripts/tests/test_scope_consent.py` の `ConsentCommands.test_non_interactive_does_not_ask`（非対話は入力要求を出さない）
-- L1: `references/scripts/tests/test_preflight_run.py` の `Basic.test_non_interactive_without_scope_stops`（範囲が無い非対話は開始前の検査で止まる）
-- L1: `references/scripts/tests/test_ledger_acceptance.py` の `AcceptanceFlow.test_changed_entry_is_unconfirmed_and_reopens`（変わった受容は未確認として扱う）
+- 関連する試験: `test_scope_flow.AnswerChecks.test_non_interactive_and_undetermined`, `test_scope_flow.AnswerChecks.test_non_interactive_flag_overrides`, `test_scope_consent.ConsentCommands.test_non_interactive_does_not_ask`, `test_preflight_run.Basic.test_non_interactive_without_scope_stops`, `test_ledger_acceptance.AcceptanceFlow.test_changed_entry_is_unconfirmed_and_reopens`, `test_l2_mode_env.AttendedValue.test_ac45_attended_values_through_bbsh`
+  - `test_scope_flow.AnswerChecks.test_non_interactive_and_undetermined`: 非対話は質問を作らない
+  - `test_scope_flow.AnswerChecks.test_non_interactive_flag_overrides`: `--non-interactive` の指定でも質問を作らない
+  - `test_scope_consent.ConsentCommands.test_non_interactive_does_not_ask`: 非対話は入力要求を出さない
+  - `test_preflight_run.Basic.test_non_interactive_without_scope_stops`: 範囲が無い非対話は開始前の検査で止まる
+  - `test_ledger_acceptance.AcceptanceFlow.test_changed_entry_is_unconfirmed_and_reopens`: 変わった受容は未確認として扱う
+  - `test_l2_mode_env.AttendedValue.test_ac45_attended_values_through_bbsh`: bb.sh の起動で CLAUDE_CODE_SESSION_ATTENDED の値ごとの判定（L2）

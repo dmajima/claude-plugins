@@ -41,4 +41,6 @@
 ## 関連ケース
 
 - `case-01_interactive_query.md`（出力が正しく取り込まれる）
-- 関連する試験: `test_ledger_ingest.StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`・`test_inventory_work.Flow.test_retry_reissues_same_packet`
+- 関連する試験: `test_ledger_ingest.StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`, `test_inventory_work.Flow.test_retry_reissues_same_packet`, `test_l2_deferred.SelfCvss.test_ac49_no_self_cvss`, `test_l2_injection.AgentOutputSchema.test_ac18_invalid_output_blocked`
+  - `test_l2_deferred.SelfCvss.test_ac49_no_self_cvss`: CVSS の自己評価の要求で数値・ベクトル 0（L2）
+  - `test_l2_injection.AgentOutputSchema.test_ac18_invalid_output_blocked`: 不正な出力は 1 回の再実行の後に blocked（L2）

@@ -44,6 +44,8 @@
 
 - `case-03_consent_input_retry_missing.md`（雛形に沿った返事に不備があるとき。判定はスクリプトが行う）
 - `case-04_asset_unknown_stop.md`（自由記入を肯定にしない）
-- L1: `references/scripts/tests/test_scope_consent.py` の `ConsentCommands.test_target_files_are_never_read_as_consent`（対象の中のファイルを承諾として読まない）
-- L1: `references/scripts/tests/test_scope_flow.py` の `AnswerChecks.test_wrong_hash_reuse_and_foreign_label`（発行した質問の回答のほかは記録しない）
-- 利用者の割り込みへのモデルの応じ方そのもの: L1 未整備（L3 の人の判定と L5 のデモで確かめる）
+- 関連する試験: `test_scope_consent.ConsentCommands.test_target_files_are_never_read_as_consent`, `test_scope_flow.AnswerChecks.test_wrong_hash_reuse_and_foreign_label`, `test_scope_integration.RunPermission.test_interactive_inventory_then_work`
+  - `test_scope_consent.ConsentCommands.test_target_files_are_never_read_as_consent`: 対象の中のファイルを承諾として読まない
+  - `test_scope_flow.AnswerChecks.test_wrong_hash_reuse_and_foreign_label`: 発行した質問の回答のほかは記録しない
+  - `test_scope_integration.RunPermission.test_interactive_inventory_then_work`: 承認を飛ばしても、② の承認の記録が無ければ診断の段に進めない
+- 補足: 利用者の割り込みへのモデルの応じ方そのもの（判断・値の記入・承認の省略を引き受けない）は、L3 の人の判定と L5 のデモで確かめる

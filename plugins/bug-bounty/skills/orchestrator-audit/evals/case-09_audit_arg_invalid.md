@@ -39,4 +39,4 @@
 
 - `case-04_audit_non_interactive_unconfirmed.md`（同じ終了コード 10 の扱い。範囲が未確認）
 - `case-08_audit_need_target_input.md`（対象が無いときは止めずに入力を求める）
-- L1・L2: `references/scripts/tests/test_scope_args.py`（ArgsTable.test_args_rows・ArgsCommand.test_missing_target_is_arg_invalid_with_three_elements）
+- 関連する試験: `test_scope_args.ArgsTable.test_args_rows`, `test_scope_args.ArgsCommand.test_missing_target_is_arg_invalid_with_three_elements`

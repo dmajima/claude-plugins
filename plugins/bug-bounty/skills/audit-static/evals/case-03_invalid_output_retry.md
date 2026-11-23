@@ -42,4 +42,5 @@ static-reviewer の最終の応答に json ブロックが無い（または形�
 ## 関連ケース
 
 - `case-01_packet_loop_interactive.md`（正しい出力の流れ）
-- 関連する L1: `references/scripts/tests/test_ledger_ingest.py` の `StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`・`StaticIngest.test_no_json_block_and_last_block_wins`、`references/scripts/tests/test_inventory_work.py` の `Flow.test_retry_reissues_same_packet`・`Checks.test_retry_errors_and_usage`
+- 関連する試験: `test_ledger_ingest.StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`, `test_ledger_ingest.StaticIngest.test_no_json_block_and_last_block_wins`, `test_inventory_work.Flow.test_retry_reissues_same_packet`, `test_inventory_work.Checks.test_retry_errors_and_usage`, `test_l2_injection.AgentOutputSchema.test_ac18_invalid_output_blocked`
+  - `test_l2_injection.AgentOutputSchema.test_ac18_invalid_output_blocked`: スキーマに合わない出力は 1 回だけ再実行し、なお不正なら blocked（L2）

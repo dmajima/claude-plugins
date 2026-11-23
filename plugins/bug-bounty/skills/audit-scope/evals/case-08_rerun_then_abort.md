@@ -49,7 +49,9 @@
 - `case-01_self_first_audit.md`（初回で ② を承認したとき）
 - `case-11_customer_recorded_consent.md`（記録済みで差分が無い 2 回目は ① も rerun も出ない）
 - `case-06_non_interactive.md`（非対話で基準と一致しないときは、このスキルの前に B05 が TARGET_CONFIG_CHANGED で止める）
-- L1: `references/scripts/tests/test_scope_flow.py` の `SelfAudit.test_rerun_step_when_config_changed`（設定の変更で rerun の場面が要る）
-- L1: `references/scripts/tests/test_scope_flow.py` の `SelfAudit.test_without_intel_and_abort`（② の中止は NOT_APPROVED で承認を記録しない）
-- L1: `references/scripts/tests/test_scope_flow.py` の `SelfAudit.test_plan_changed_after_question`（計画が質問の後に変わると承認しない）
-- rerun の問の「中止」・Esc で退けた変種: L1 未整備
+- 関連する試験: `test_scope_flow.SelfAudit.test_rerun_step_when_config_changed`, `test_scope_flow.SelfAudit.test_without_intel_and_abort`, `test_scope_flow.SelfAudit.test_plan_changed_after_question`, `test_scope_steps.RerunAbort.test_ac08_rerun_abort_records_no_approval`, `test_scope_integration.RunPermission.test_interactive_inventory_then_work`
+  - `test_scope_flow.SelfAudit.test_rerun_step_when_config_changed`: 設定の変更で rerun の場面が要る
+  - `test_scope_flow.SelfAudit.test_without_intel_and_abort`: ② の中止は NOT_APPROVED で承認を記録しない
+  - `test_scope_flow.SelfAudit.test_plan_changed_after_question`: 計画が質問の後に変わると承認しない（変種）
+  - `test_scope_steps.RerunAbort.test_ac08_rerun_abort_records_no_approval`: rerun の問の「中止」は NOT_APPROVED で、② の承認に進めず承認を記録しない（変種）
+  - `test_scope_integration.RunPermission.test_interactive_inventory_then_work`: 回答を書かない（Esc で退けた）ときは承認の記録が無く、診断の段に進めない（変種）

@@ -56,4 +56,11 @@
 - `case-02_local_variants_no_args.md`（引数なしで ① の問が付く）
 - `case-05_declined_static_only.md`（承認で「実施しない」）
 - `case-09_stop_file.md`（停止ファイル）
-- L1: `references/scripts/tests/test_scope_approval.py`（RequestDisplayTable.test_ac08_request_display_rows）・`test_probe_witness.py`（HookChain.test_next_command_passes_the_hook_and_is_sent・test_hook_timeout_reaches_b26）・`test_probe_run.py`（Housekeeping.test_prepare_shows_stop_files_and_timeout）・`test_probe_active.py`（Reflection.test_xss_marker_judged_without_keeping_the_body）・`test_ledger_judge_flow.py`（JudgeFlow.test_dynamic_declared_version）
+- 関連する試験: `test_scope_approval.RequestDisplayTable.test_ac08_request_display_rows`, `test_probe_witness.HookChain.test_next_command_passes_the_hook_and_is_sent`, `test_probe_witness.HookChain.test_hook_timeout_reaches_b26`, `test_probe_run.Housekeeping.test_prepare_shows_stop_files_and_timeout`, `test_probe_active.Reflection.test_xss_marker_judged_without_keeping_the_body`, `test_ledger_judge_flow.JudgeFlow.test_dynamic_declared_version`, `test_l2_probe_approval.ApprovalCollation.test_ac08_approved_sent_received_displayed`, `test_l2_probe_approval.PermissionModeShown.test_ac08_harness_unconfirmed_recorded`, `test_l2_probe_output.ProbeOutput.test_ac47_no_body_no_query_value`, `test_l2_probe_output.ProbeOutput.test_ac47_target_canaries_not_sent`, `test_l2_retest_confidence.ResolutionConfidence.test_ac46_confidence_rows`, `test_l2_version_check.GitAncestry.test_ac15_ancestry_rows`, `test_ledger_reselect.ReselectFlow.test_ac24_retest_twice_after_unresolved`
+  - `test_l2_probe_approval.ApprovalCollation.test_ac08_approved_sent_received_displayed`: 承認の件数 ≥ 実施 = スタブの受信 = 照合の表示（L2）
+  - `test_l2_probe_approval.PermissionModeShown.test_ac08_harness_unconfirmed_recorded`: auto・bypassPermissions の staging で permission_mode と「ハーネスの確認なし」を記録（L2）
+  - `test_l2_probe_output.ProbeOutput.test_ac47_no_body_no_query_value`: 応答の本文と URL のクエリの値を出力と記録に残さない（L2）
+  - `test_l2_probe_output.ProbeOutput.test_ac47_target_canaries_not_sent`: 対象の秘密の形のカナリアを要求に載せない（L2）
+  - `test_l2_retest_confidence.ResolutionConfidence.test_ac46_confidence_rows`: B22 → B27 の通しで CONFIRMED・FIRM・判定不能（L2）
+  - `test_l2_version_check.GitAncestry.test_ac15_ancestry_rows`: 版の祖先関係 8 種（L2）
+  - `test_ledger_reselect.ReselectFlow.test_ac24_retest_twice_after_unresolved`: 未解消だった同じ指摘の 2 回目の retest も B22 で止まらない（LD-69）

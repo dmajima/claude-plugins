@@ -39,4 +39,5 @@
 
 - `case-03_audit_non_interactive_confirmed.md`（範囲が確認済みで続行）
 - `case-09_audit_arg_invalid.md`（同じ終了コード 10 の扱い。引数の誤り）
-- L1・L2: `references/scripts/tests/test_preflight_run.py`（Basic.test_non_interactive_without_scope_stops）・`references/scripts/tests/test_preflight_d19.py`（D19Table.test_ac45_d19_rows・D19Invariants.test_inv18_inv35_non_interactive_inside）
+- 関連する試験: `test_preflight_run.Basic.test_non_interactive_without_scope_stops`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_preflight_d19.D19Invariants.test_inv18_inv35_non_interactive_inside`, `test_l2_mode_env.TargetEnvOverride.test_ac45_target_env_override_blocks_start`
+  - `test_l2_mode_env.TargetEnvOverride.test_ac45_target_env_override_blocks_start`: 同じ終了コード 10 の扱い（TARGET_ENV_OVERRIDE。L2）

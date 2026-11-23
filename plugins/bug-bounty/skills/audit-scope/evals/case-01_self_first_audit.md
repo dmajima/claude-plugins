@@ -46,6 +46,8 @@
 - `case-02_customer_first_audit.md`（① で顧客を選ぶと、承諾の入力要求と 4 問の承認になる）
 - `case-06_non_interactive.md`（非対話では質問を出さない）
 - `case-08_rerun_then_abort.md`（範囲が記録済みで差分があるときの 2 回目の audit）
-- L1: `references/scripts/tests/test_scope_flow.py` の `SelfAudit.test_first_run_asset_plan_approve`（区分・計画・承認の記録と、選んだ選択肢の description の実行記録）
-- L1: `references/scripts/tests/test_scope_approval.py` の `ApprovalTable.test_ac08_rows`（承認と計画ダイジェストの束縛）
-- フックの変種: L1 未整備（フックの判定の試験は、フックを作る段で足す）
+- 関連する試験: `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_scope_approval.ApprovalTable.test_ac08_rows`, `test_hooks_guard.WindowTable.test_ac12_rows`, `test_hooks_guard.DenyText.test_reason_has_no_allowed_command`
+  - `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`: 区分・計画・承認の記録と、選んだ選択肢の description の実行記録
+  - `test_scope_approval.ApprovalTable.test_ac08_rows`: 承認と計画ダイジェストの束縛
+  - `test_hooks_guard.WindowTable.test_ac12_rows`: 窓の中のフックが許可の外の道具の呼び出しを止め、理由文が「窓の中で使えるのは bb.sh 経由だけ」であること（フックの変種）
+  - `test_hooks_guard.DenyText.test_reason_has_no_allowed_command`: 止めたときの理由文に許可形の命令を書かないこと（フックの変種）

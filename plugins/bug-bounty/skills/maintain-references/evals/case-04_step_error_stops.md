@@ -38,4 +38,4 @@
 
 - `case-01_routine_complete.md`（すべての命令が終了コード 0）
 - `case-02_lookup_failed_reported.md`（取得の失敗は終了コード 0 のまま）
-- L1・L2: `tests/test_entry_dispatch.py` の Main.test_unexpected_exception_hides_details・Main.test_bberror_keeps_exit_code、`tests/test_refresh_net.py` の MainFlow.test_mode_usage_and_missing_work
+- 関連する試験: `test_entry_dispatch.Main.test_unexpected_exception_hides_details`, `test_entry_dispatch.Main.test_bberror_keeps_exit_code`, `test_refresh_net.MainFlow.test_mode_usage_and_missing_work`

@@ -52,4 +52,7 @@
 
 - `case-01_staging_active_finding_id.md`（承認したとき）
 - `case-06_non_interactive.md`（質問を出さないとき）
-- L1: `references/scripts/tests/test_ledger_judge_flow.py`（JudgeFlow.test_dynamic_not_approved・test_static_only_flow）・`test_scope_flow.py`（RetestPlan.test_stale_plan_is_not_approved・test_same_time_as_plan_is_not_approved）。B12 の NOT_APPROVED の next の分かれ（retest version と session end）と、承諾の無い登録済みの環境で B07 が consent template を出す分岐は L1 未整備（スクリプトの直しと同じ時に足す）
+- 関連する試験: `test_ledger_judge_flow.JudgeFlow.test_dynamic_not_approved`, `test_ledger_judge_flow.JudgeFlow.test_static_only_flow`, `test_scope_flow.RetestPlan.test_stale_plan_is_not_approved`, `test_scope_flow.RetestPlan.test_same_time_as_plan_is_not_approved`, `test_scope_next.RetestAbortNext.test_retest_abort_rows`, `test_scope_next.RetestShowNext.test_show_rows`, `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero`
+  - `test_scope_next.RetestAbortNext.test_retest_abort_rows`: B12 の NOT_APPROVED の next の分かれ（「実施しない」・承認の期限切れ・同じ時刻は retest version、① の「中止」と計画の変化は session end。LD-58 の (1)）
+  - `test_scope_next.RetestShowNext.test_show_rows`: 承諾の無い・期限切れの登録済みの環境で、B07 が consent template を出す（行 next-s02・next-s03。LD-58 の (4)）
+  - `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero`: 「実施しない」の後の自前の B25・B26 でも受信 0（L2）

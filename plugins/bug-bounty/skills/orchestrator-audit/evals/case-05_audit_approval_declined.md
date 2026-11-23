@@ -40,4 +40,4 @@
 
 - `case-01_audit_self_interactive.md`（照会して実行を選ぶ）
 - `case-06_ask_unavailable_downgrade.md`（回答が返らない）
-- L1・L2: `references/scripts/tests/test_scope_flow.py`（SelfAudit.test_without_intel_and_abort・AnswerChecks.test_other_and_unknown_are_not_affirmative）
+- 関連する試験: `test_scope_flow.SelfAudit.test_without_intel_and_abort`, `test_scope_flow.AnswerChecks.test_other_and_unknown_are_not_affirmative`

@@ -40,4 +40,4 @@
 
 - `case-02_audit_customer_first.md`（承諾の記録の入力の要求）
 - `case-09_audit_arg_invalid.md`（引数の誤りで止まる）
-- L1・L2: `references/scripts/tests/test_scope_args.py`（ArgsCommand.test_need_target_then_reply・ArgsCommand.test_unexpected_target_reply）
+- 関連する試験: `test_scope_args.ArgsCommand.test_need_target_then_reply`, `test_scope_args.ArgsCommand.test_unexpected_target_reply`

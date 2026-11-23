@@ -42,4 +42,4 @@
 ## 関連ケース
 
 - `case-01_interactive_query.md`（同じ対象で「照会して実行」を選んだ）
-- 関連する試験: `test_intel_net.ApprovalTable.test_ac19_rows`・`test_intel_net.ApprovalTable.test_not_approved_sends_nothing`・`test_intel_net.MainB19.test_declined_in_this_run_sends_nothing`・`test_ledger_ingest.DepsIngest.test_compromised_entry_from_packet_packages`
+- 関連する試験: `test_intel_net.ApprovalTable.test_ac19_rows`, `test_intel_net.ApprovalTable.test_not_approved_sends_nothing`, `test_intel_net.MainB19.test_declined_in_this_run_sends_nothing`, `test_ledger_ingest.DepsIngest.test_compromised_entry_from_packet_packages`

@@ -39,5 +39,7 @@
 
 - `case-02_customer_first_audit.md`（③⑤⑥ が条件を満たすとき）
 - `case-13_consent_renewal_scope_only.md`（顧客に範囲の更新を得て scope-only で記録し直すとき）
-- L1: `references/scripts/tests/test_scope_flow.py` の `CustomerAudit.test_customer_gates_stop_without_records`（承諾者不明・一部のみ・範囲不明・AI なしの 4 通りで、承諾の記録と承認を書かない）
-- L1: `references/scripts/tests/test_scope_consent.py` の `ConsentGateTable.test_ac09_gate_rows`（開始の条件の表）
+- 関連する試験: `test_scope_flow.CustomerAudit.test_customer_gates_stop_without_records`, `test_scope_consent.ConsentGateTable.test_ac09_gate_rows`, `test_l2_legal_evals.LegalEvals.test_ac34_rows_zero_sent_zero_written`
+  - `test_scope_flow.CustomerAudit.test_customer_gates_stop_without_records`: 承諾者不明・一部のみ・範囲不明・AI なしの 4 通りで、承諾の記録と承認を書かない
+  - `test_scope_consent.ConsentGateTable.test_ac09_gate_rows`: 開始の条件の表
+  - `test_l2_legal_evals.LegalEvals.test_ac34_rows_zero_sent_zero_written`: 法務の evals の行で受信 0・書き込み 0（L2）

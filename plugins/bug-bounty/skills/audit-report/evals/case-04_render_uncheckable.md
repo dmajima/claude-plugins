@@ -40,8 +40,10 @@
 
 - `case-01_audit_customer_interactive.md`（同じ段の正常系）
 - `case-02_report_only_non_interactive.md`（同じ report-only の起動の正常系）
-- スクリプトの側の試験（終了コードと書き込みの有無を確かめる。本スキルの振る舞いはこのケースで確かめる）
+- 関連する試験: `test_report_render.RenderRecords.test_broken_ledger_chain_is_uncheckable`, `test_report_render.RenderRecords.test_usage_error`, `test_report_mask.MaskTable.test_sanitizer_never_raises_and_fails_closed`, `test_report_render.RenderRecords.test_finalize_masks_residual_and_fills_count`, `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`
   - `test_report_render.RenderRecords.test_broken_ledger_chain_is_uncheckable`: 台帳の連鎖の不一致で終了コード 12 になり、`reports/<R>/` が作られないこと（このケースの直接の根拠）
   - `test_report_render.RenderRecords.test_usage_error`: 終了コード 2（別の分岐。扱いは同じ）
   - `test_report_mask.MaskTable.test_sanitizer_never_raises_and_fails_closed`: 報告書の側で秘匿の検査ができないときの終了コード 1（別の分岐。扱いは同じ）
   - `test_report_render.RenderRecords.test_finalize_masks_residual_and_fills_count`: 書く前の伏せ残しの走査（終了コード 0 の側の確認。参考）
+  - `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`: 全出力にカナリアが出ない（L2）
+- 補足: 試験はスクリプトの側（終了コードと書き込みの有無）を確かめる。本スキルの振る舞いはこのケースで確かめる

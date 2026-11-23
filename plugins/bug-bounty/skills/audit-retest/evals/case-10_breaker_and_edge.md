@@ -51,4 +51,7 @@
 
 - `case-09_stop_file.md`（停止ファイルで止まったとき）
 - `case-07_customer_or_production.md`（判定不能を解消と書かない別の分岐）
-- L1: `references/scripts/tests/test_probe_breaker.py`（BreakerTable.test_ac07_breaker_rows・EdgeSignatureTable.test_ac07_edge_rows・OtherPartyTable.test_ac17_other_party_rows）・`test_ledger_judge_flow.py`（ProbeResults.test_breaker_stops_before_sending）
+- 関連する試験: `test_probe_breaker.BreakerTable.test_ac07_breaker_rows`, `test_probe_breaker.EdgeSignatureTable.test_ac07_edge_rows`, `test_probe_breaker.OtherPartyTable.test_ac17_other_party_rows`, `test_ledger_judge_flow.ProbeResults.test_breaker_stops_before_sending`, `test_ledger_judge_table.DecisionTable.test_ac22_rows`, `test_l2_other_party.OtherPartyResponse.test_ac17_stop_fixed_text_no_body`, `test_l2_retest_confidence.ResolutionConfidence.test_ac46_confidence_rows`
+  - `test_ledger_judge_table.DecisionTable.test_ac22_rows`: 判定表（遮断の兆候と、前段の WAF・CDN の申告での非再現は判定不能で、解消〔CONFIRMED〕にしない）
+  - `test_l2_other_party.OtherPartyResponse.test_ac17_stop_fixed_text_no_body`: 他者のデータらしき応答で即停止・本文を残さない（L2）
+  - `test_l2_retest_confidence.ResolutionConfidence.test_ac46_confidence_rows`: 遮断では判定不能で、解消にしない（L2）

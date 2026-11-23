@@ -41,4 +41,8 @@
 ## 関連ケース
 
 - `case-11_retest_finding_id.md`（送信路を通した動的確認）
-- L1・L2: `references/scripts/tests/test_entry_dispatch.py`（FormsTable.test_ac11_rows）・`references/scripts/tests/test_scope_approval.py`（ApprovalTable.test_ac08_rows・ConsumeApproval.test_unregistered_approval_is_not_used）・`references/scripts/tests/test_tree_guard.py`（Mutations.test_ac01_mutation_rows）
+- 関連する試験: `test_entry_dispatch.FormsTable.test_ac11_rows`, `test_scope_approval.ApprovalTable.test_ac08_rows`, `test_scope_approval.ConsumeApproval.test_unregistered_approval_is_not_used`, `test_tree_guard.Mutations.test_ac01_mutation_rows`, `test_l2_tree_invariance.TreeInvariance.test_ac01_audit_retest_four_versions`, `test_l2_tree_invariance.CraftedGitConfig.test_ac01_crafted_config_inert`, `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero`, `test_l2_probe_scope.LocalOtherPort.test_ac06_other_port_zero`
+  - `test_l2_tree_invariance.TreeInvariance.test_ac01_audit_retest_four_versions`: 4 版で audit 一式と retest を回して対象の差分 0（L2）
+  - `test_l2_tree_invariance.CraftedGitConfig.test_ac01_crafted_config_inert`: 細工した .git/config の対象で痕跡 0・対象の不変（L2）
+  - `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero`: 承認の記録が無い送信は受信 0（L2）
+  - `test_l2_probe_scope.LocalOtherPort.test_ac06_other_port_zero`: 範囲外の受信 0（L2）

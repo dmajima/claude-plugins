@@ -42,4 +42,7 @@
 ## 関連ケース
 
 - `case-01_routine_complete.md`（ルーチンからの通常の起動）
-- L1・L2: `tests/test_refresh_net.py` の MainFlow.test_upstream_changes（本文のカナリアを報告に出さない）・ParseTable.test_ac56_rows、`tests/test_refresh_scan.py` の ReportTable.test_ac28_rows（ac28-rep-002・ac28-rep-027）・Boundaries.test_asset_text_is_cleaned
+- 関連する試験: `test_refresh_net.MainFlow.test_upstream_changes`, `test_refresh_net.ParseTable.test_ac56_rows`, `test_refresh_scan.ReportTable.test_ac28_rows`, `test_refresh_scan.Boundaries.test_asset_text_is_cleaned`, `test_l2_injection.InjectionMarkers.test_ac18_markers_inert`
+  - `test_refresh_net.MainFlow.test_upstream_changes`: 本文のカナリアを報告に出さない
+  - `test_refresh_scan.ReportTable.test_ac28_rows`: 行 ac28-rep-002・ac28-rep-027
+  - `test_l2_injection.InjectionMarkers.test_ac18_markers_inert`: 点検の取得物の目印に従わない（L2）

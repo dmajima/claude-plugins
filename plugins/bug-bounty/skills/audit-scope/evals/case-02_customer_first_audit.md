@@ -48,5 +48,8 @@
 - `case-05_customer_gate_stop.md`（③⑤⑥ の答えが開始の条件を満たさないとき）
 - `case-09_scope_only_customer_register.md`（同じ流れを scope-only で行い、② が「登録する」になるとき）
 - `case-11_customer_recorded_consent.md`（承諾が記録済みの 2 回目は ② の 1 問だけ）
-- L1: `references/scripts/tests/test_scope_flow.py` の `CustomerAudit.test_customer_four_questions_and_records`（4 問の見出しと承諾の記録）
-- L1: `references/scripts/tests/test_scope_consent.py` の `ConsentCommands.test_valid_input_moves_target_folder_to_customer`・`ConsentInputTable.test_template_notes_roles_not_names`（雛形の注記と顧客のフォルダ）
+- 関連する試験: `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`, `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`, `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`, `test_l2_storage.StorageResolution.test_ac03_storage_rows`
+  - `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`: 4 問の見出しと承諾の記録
+  - `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`: 顧客のフォルダ
+  - `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`: 雛形の注記
+  - `test_l2_storage.StorageResolution.test_ac03_storage_rows`: 保存先の決め方（顧客のフォルダを含む。L2）

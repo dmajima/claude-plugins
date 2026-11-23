@@ -47,4 +47,8 @@
 
 - `case-07_customer_or_production.md`（範囲はあるが動的確認ができないとき）
 - `case-06_non_interactive.md`（非対話）
-- L1: `references/scripts/tests/test_scope_flow.py`（SelfAudit.test_first_run_asset_plan_approve の範囲が未登録の B07）・`test_preflight_d19.py`（D19Table.test_ac45_d19_rows の非対話の SCOPE_UNCONFIRMED）。retest の B07 が asset を出す分岐は L1 未整備
+- 関連する試験: `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`, `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`
+  - `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`: retest の B07 は、範囲が未登録・登録簿と一致しないとき asset だけを出し、env と retest の場面を出さない（行 steps-01〜steps-03）
+  - `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`: audit の範囲が未登録の B07（対照）
+  - `test_preflight_d19.D19Table.test_ac45_d19_rows`: 非対話の SCOPE_UNCONFIRMED（変種）
+  - `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`: 登録簿と一致しない範囲の記録を判定に使わない（INV-49。L2）

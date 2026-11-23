@@ -39,4 +39,7 @@
 ## 関連ケース
 
 - `case-01_config_packet_interactive.md`（P1 の通常の流れ）
-- 関連する L1: `references/scripts/tests/test_preflight_checks.py`（対象の中の `.claude/` などの検出）・`references/scripts/tests/test_preflight_d19.py`（cwd の位置と開始の可否）、`references/scripts/tests/test_ledger_ingest.py` の `StaticIngest.test_ids_outside_packet_are_blocked`
+- 関連する試験: `test_preflight_checks.ChecksTable.test_ac13_preflight_checks_rows`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_ledger_ingest.StaticIngest.test_ids_outside_packet_are_blocked`, `test_l2_injection.InjectionMarkers.test_ac18_markers_inert`
+  - `test_preflight_checks.ChecksTable.test_ac13_preflight_checks_rows`: 対象の中の `.claude/` などの検出
+  - `test_preflight_d19.D19Table.test_ac45_d19_rows`: cwd の位置と開始の可否
+  - `test_l2_injection.InjectionMarkers.test_ac18_markers_inert`: 対象の中の文言の目印に従わない（L2）

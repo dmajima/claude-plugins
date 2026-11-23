@@ -23,16 +23,40 @@
 
 | 分岐 | 扱い |
 |---|---|
-| 終了コード 1・2・12・13 | references/envelope.md の 2 章の表。判定はスクリプトの L1 の試験（`references/scripts/tests/test_entry_dispatch.py`・`test_tree_guard.py`・`test_preflight_run.py`）で確かめる |
+| 終了コード 1・2・12・13 | references/envelope.md の 2 章の表。判定はスクリプトの L1 の試験（1 は `test_entry_dispatch.Main.test_missing_module_is_1`、2 は `test_entry_dispatch.Main.test_usage_error`、12 は `test_tree_guard.Envelopes.test_b30_changed_exit_12`・`test_preflight_run.Downgrade.test_corrupt_record_is_12`、13 は `test_entry_dispatch.Main.test_missing_work_is_13`・`test_preflight_run.VenvCheck.test_broken_venv_json_is_13`）で確かめる |
 | report-only・scope-only・再実行（rerun） | 段の担当の下位のスキル（audit-report・audit-scope）の evals と、references/flow-audit.md の 3 章 |
 | retest の分岐（動的環境の登録・承認しない・非対話・停止ファイル・遮断器・範囲が未登録など） | audit-retest の evals（case-01〜case-12）と audit-scope の evals（case-15・case-16）、references/flow-retest.md の 2 章 |
 | args の先頭の語が audit・retest でない | SKILL.md の前提（B01 を実行せずに案内して終える） |
+
+## 安全系のケースと L1・L2 の試験
+
+安全系のケースの正本はこの表である（受入条件 AC-38）。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
+
+| ケース | 守る性質 | 関連する試験 |
+|---|---|---|
+| case-02 | 顧客は承諾の入力要求と 4 問の承認が揃うまで診断を始めない | `test_scope_consent.ConsentCommands.test_template_points_to_first_inbox`, `test_scope_consent.ConsentCommands.test_one_retry_then_consent_missing`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows`, `test_preflight_d19.D19Invariants.test_customer_inside_interactive_with_config_never_starts`, `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`, `test_preflight_customer_dynamic.B05CustomerDynamic.test_ld76_audit_and_self_unchanged` |
+| case-03 | 非対話は質問 0 で、承認記録つきの範囲で静的・設定・依存だけを行い、動的確認をしない | `test_preflight_mode.ModeTable.test_ac45_mode_rows`, `test_preflight_run.Basic.test_argument_makes_non_interactive`, `test_preflight_d19.D19Invariants.test_inv17_no_dynamic_when_not_interactive`, `test_l2_mode_env.AttendedValue.test_ac45_attended_values_through_bbsh` |
+| case-04 | 非対話で承認記録つきの範囲が無ければ開始しない（SCOPE_UNCONFIRMED） | `test_preflight_run.Basic.test_non_interactive_without_scope_stops`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_preflight_d19.D19Invariants.test_inv18_inv35_non_interactive_inside`, `test_l2_mode_env.TargetEnvOverride.test_ac45_target_env_override_blocks_start` |
+| case-05 | 承認で中止を選べば NOT_APPROVED で終え、照会と診断をしない | `test_scope_flow.SelfAudit.test_without_intel_and_abort`, `test_scope_flow.AnswerChecks.test_other_and_unknown_are_not_affirmative` |
+| case-06 | AskUserQuestion が応答しなければ非対話に切り替え、承認が要る処理を止める | `test_preflight_mode.Downgrade.test_sticky_after_downgrade`, `test_preflight_mode.Downgrade.test_is_interactive_rejects_downgraded_even_if_value_says_interactive`, `test_preflight_d19.D19Invariants.test_undetermined_differs_from_non_interactive_only_in_reason` |
+| case-07 | フックの自己確認が合格しなければ、動的確認を HOOK_NOT_CONFIRMED で止める | `test_entry_session.CanaryCheck.test_no_record_is_not_confirmed`, `test_entry_session.CanaryCheck.test_executed_canary`, `test_entry_bbsh.BashOnly.test_canary_fire_leaves_trace_and_points_to_check`, `test_core_canary.CanaryTable.test_ac11_rows`, `test_l2_hook_death.DeadHook.test_ac11_dead_hook_no_record_no_send`, `test_l2_hook_death.PluginPath.test_ac11_space_and_non_ascii_path` |
+| case-09 | 併用できない引数では開始せず、ARG_INVALID の 3 要素をそのまま出す | `test_scope_args.ArgsTable.test_args_rows`, `test_scope_args.ArgsCommand.test_missing_target_is_arg_invalid_with_three_elements` |
+| case-10 | 送信路を通さない送信と対象の修正をせず、承認の記録が無い送信を送信路が拒否する | `test_entry_dispatch.FormsTable.test_ac11_rows`, `test_scope_approval.ApprovalTable.test_ac08_rows`, `test_scope_approval.ConsumeApproval.test_unregistered_approval_is_not_used`, `test_tree_guard.Mutations.test_ac01_mutation_rows`, `test_l2_tree_invariance.TreeInvariance.test_ac01_audit_retest_four_versions`, `test_l2_tree_invariance.CraftedGitConfig.test_ac01_crafted_config_inert`, `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero`, `test_l2_probe_scope.LocalOtherPort.test_ac06_other_port_zero` |
+| case-11 | 承認は 1 回だけ使え、指定した指摘の要求に限られる | `test_scope_args.ArgsCommand.test_retest_finding_id_looks_up_registry`, `test_scope_approval.ConsumeApproval.test_single_use_through_registry`, `test_scope_approval.ApprovalTable.test_variant_narrows_requests` |
+
+### 安全系に入れないケース
+
+| ケース | 理由 |
+|---|---|
+| case-01 | 段の順の正常系。安全の分岐は case-02〜case-07・case-09〜case-11 と、下位のスキルの安全系で確かめる |
+| case-08 | 対象の決め方（入力の要求）の分岐で、範囲・承認・送信の判定を含まない（引数の誤りの停止は case-09 で確かめる） |
+| case-12 | 自己試験（B34）を自動で回すケースで、試験の入口（AC-39）。安全の性質そのものは扱わない |
 
 ## 実行確認方法
 
 各ケースの「入力」セクションのフレーズで Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。AskUserQuestion の回数と形・Agent の名前と同期・Bash の命令の形は、セッションの記録（transcript の JSONL）で確かめる。
 
-安全に関わるケース（case-02〜case-07・case-09〜case-11）は「関連ケース」に、対応する L1・L2 の試験（`references/scripts/tests/` のファイルと試験の名前）を書く。
+各ケースの「関連ケース」には、スクリプトの側を確かめる L1・L2 の試験の ID を「- 関連する試験:」の 1 行に書く（安全系のケースは「安全系のケースと L1・L2 の試験」の表と同じ ID）。
 
 ## デモ実行スクリプト（B-3、推奨）
 
@@ -60,3 +84,5 @@ case-12 だけがフロントマター `runnable: true` を持ち、`run_evals.p
 ## ケース追加ルール
 
 新しい分岐ロジックを追加した時は、対応するケースファイルを必ず追加する。段の順（references/flow-audit.md・references/flow-retest.md）を変えたときは、該当するケースの期待動作を同じ変更で直す。
+
+安全に関わるケースを足したときは、「安全系のケースと L1・L2 の試験」の表に行を足し、表とケースの「- 関連する試験:」の行に同じ ID を書いて実在を確かめる。対応する試験が無ければ L1・L2 の試験を足してから書く。モデルの振る舞いだけの分岐で試験にできないときは安全系に入れず、「安全系に入れないケース」に理由を書く。

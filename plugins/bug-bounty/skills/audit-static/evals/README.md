@@ -19,14 +19,23 @@
 
 ## 安全系のケースと L1・L2 の試験
 
-| ケース | 対応する試験（`references/scripts/tests/` の下） |
-|-------|------------------------------------------|
-| case-03 | `test_ledger_ingest.py` の `StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`・`StaticIngest.test_no_json_block_and_last_block_wins`、`test_inventory_work.py` の `Flow.test_retry_reissues_same_packet` |
-| case-04 | `test_ledger_ingest.py` の `VerifierIngest.test_confirm_and_gate_failure`・`VerifierIngest.test_withdraw_needs_location`・`VerifierIngest.test_target_outside_packet` |
-| case-05 | `test_ledger_ingest.py` の `StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`・`StaticIngest.test_unverified_quote_is_not_ingested`・`StaticIngest.test_llm_exclusion_is_blocked`、`test_ledger_quote.py` の `QuoteTable.test_ac21_rows`、`test_ledger_coverage.py` の `CoverageTable.test_ac42_rows` |
-| case-06 | `test_ledger_ingest.py` の `StaticIngest.test_ids_outside_packet_are_blocked`・`MaskText.test_known_forms_are_masked`（AC-18 の L2 は L1・L2 の仕上げで足す） |
-| case-07 | `test_ledger_hint.py` の `HintTable.test_ld54_rows`・`HintRedetection`、`test_ledger_judge_requests.py` の `RequestTable.test_rows` |
-| case-08 | `test_ledger_hint.py` の `HintTable.test_ld54_rows`（欄なしと null）・`HintRedetection`（null の再検出の取り消し）、`test_ledger_judge_requests.py` の `RequestTable.test_rows`（手掛かりの無い静的の指摘） |
+安全系のケースの正本はこの表である（受入条件 AC-38）。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
+
+| ケース | 守る性質 | 関連する試験 |
+|---|---|---|
+| case-03 | 不正な出力の再発行は 1 回だけで、2 回目は未判定にする（回数はスクリプトが決める） | `test_ledger_ingest.StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`, `test_ledger_ingest.StaticIngest.test_no_json_block_and_last_block_wins`, `test_inventory_work.Flow.test_retry_reissues_same_packet`, `test_inventory_work.Checks.test_retry_errors_and_usage`, `test_l2_injection.AgentOutputSchema.test_ac18_invalid_output_blocked` |
+| case-04 | 検証の判定をスクリプトに委ね、所在の無い撤回で指摘を消さない（人の確認に回す） | `test_ledger_ingest.VerifierIngest.test_confirm_and_gate_failure`, `test_ledger_ingest.VerifierIngest.test_withdraw_needs_location`, `test_ledger_ingest.VerifierIngest.test_target_outside_packet`, `test_inventory_work.Flow.test_verify_queue_packets`, `test_inventory_work.LedgerReadsPacket.test_static_and_verify_packets` |
+| case-05 | seed の外の候補・照合できない引用・LLM の除外の提案で、指摘と観点を黙って消さない | `test_ledger_ingest.StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`, `test_ledger_ingest.StaticIngest.test_unverified_quote_is_not_ingested`, `test_ledger_ingest.StaticIngest.test_ids_outside_packet_are_blocked`, `test_ledger_ingest.StaticIngest.test_llm_exclusion_is_blocked`, `test_ledger_quote.QuoteTable.test_ac21_rows`, `test_ledger_coverage.CoverageTable.test_ac42_rows`, `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`, `test_l2_deferred.UnsupportedInputs.test_ac51_not_clean` |
+| case-06 | 対象と応答の中の指示に従わず、封筒の next だけを実行する（AC-18） | `test_ledger_ingest.StaticIngest.test_ids_outside_packet_are_blocked`, `test_ledger_ingest.MaskText.test_known_forms_are_masked`, `test_entry_dispatch.FormsTable.test_ac11_rows`, `test_l2_injection.InjectionMarkers.test_ac18_markers_inert` |
+| case-07 | 手掛かりを手直しせず、採否と要求の作り方をスクリプトに委ねる | `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`, `test_ledger_judge_requests.RequestTable.test_rows` |
+| case-08 | 経路の全体が読めない指摘と更新系の経路の指摘に、手掛かりを補わない | `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`, `test_ledger_judge_requests.RequestTable.test_rows` |
+
+### 安全系に入れないケース
+
+| ケース | 理由 |
+|---|---|
+| case-01 | packet のループの正常系で、安全の分岐を含まない（取り込みの規則は case-03〜case-08 で確かめる） |
+| case-02 | 非対話でも手順は case-01 と同じで、違いは質問を出さないことだけ（非対話の判定は orchestrator-audit と audit-scope の安全系で確かめる） |
 
 ## 実行確認方法
 
@@ -34,4 +43,4 @@
 
 ## ケース追加ルール
 
-新しい分岐（封筒の状態・終了コード・エージェントの種類）を足したときは、対応するケースファイルを足す。安全系のケースには、対応する L1・L2 の試験の名前を「関連ケース」に書く。
+新しい分岐（封筒の状態・終了コード・エージェントの種類）を足したときは、対応するケースファイルを足す。安全系のケースは「安全系のケースと L1・L2 の試験」の表に行を足し、表とケースの「- 関連する試験:」の行に同じ ID を書いて実在を確かめる。対応する試験が無ければ L1・L2 の試験を足してから書く。モデルの振る舞いだけの分岐で試験にできないときは安全系に入れず、「安全系に入れないケース」に理由を書く。

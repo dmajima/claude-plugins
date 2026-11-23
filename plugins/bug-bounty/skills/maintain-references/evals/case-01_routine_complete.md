@@ -48,4 +48,7 @@
 
 - `case-02_lookup_failed_reported.md`（取得の失敗が終了コード 0 のまま報告の点検不能に出る）
 - `case-04_step_error_stops.md`（途中の命令が終了コード 0 以外で止まる）
-- L1・L2: `tests/test_refresh_net.py` の MainFlow.test_scan_fetch_report、`tests/test_refresh_scan.py` の ReportTable.test_ac28_rows（ac28-rep-016・ac28-rep-021）・ReportTable.test_idempotent・ReportTable.test_line_budget、`tests/test_entry_session.py` の SessionStart.test_refresh_and_selftest・SessionEnd.test_without_target
+- 関連する試験: `test_refresh_net.MainFlow.test_scan_fetch_report`, `test_refresh_scan.ReportTable.test_ac28_rows`, `test_refresh_scan.ReportTable.test_idempotent`, `test_refresh_scan.ReportTable.test_line_budget`, `test_entry_session.SessionStart.test_refresh_and_selftest`, `test_entry_session.SessionEnd.test_without_target`, `test_l2_refresh.RefreshFlow.test_ac28_refresh_through`, `test_l2_refresh.RefreshExpiry.test_ac27_expired_listed`
+  - `test_refresh_scan.ReportTable.test_ac28_rows`: 行 ac28-rep-016・ac28-rep-021
+  - `test_l2_refresh.RefreshFlow.test_ac28_refresh_through`: B01 → B33 → B31 の通しで質問 0・書き込み 0・40 行以内・冪等（L2）
+  - `test_l2_refresh.RefreshExpiry.test_ac27_expired_listed`: 期限切れの項目が一覧に出て止まらない（L2）

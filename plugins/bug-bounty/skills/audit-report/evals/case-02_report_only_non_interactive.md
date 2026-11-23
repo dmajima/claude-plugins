@@ -42,7 +42,8 @@
 
 - `case-01_audit_customer_interactive.md`（通常の audit。直前の B16 の next の REST を照合する）
 - `case-04_render_uncheckable.md`（同じ report-only の起動で、B28 が終了コード 12 を返す）
-- スクリプトの側の試験（報告書と封筒の中身を確かめる。本スキルの振る舞いはこのケースで確かめる）
-  - `test_report_render.RenderTable.test_ac29_rows` の ac29r-006: report-only の B28 の next が session end であることと、要約の report-only の注記（このケースの直接の根拠）
-  - 同じ試験の ac29r-001: 指摘 0 件の報告書に総合判定の語が無いこと（自身の資産・通常の audit の行で、report-only の行ではない）
+- 関連する試験: `test_report_render.RenderTable.test_ac29_rows`, `test_report_render.RenderRecords.test_event_and_file_hashes`, `test_l2_report.ReportShapes.test_ac29_report_rows`
+  - `test_report_render.RenderTable.test_ac29_rows`: 行 ac29r-006: report-only の B28 の next が session end であることと、要約の report-only の注記（このケースの直接の根拠）。行 ac29r-001: 指摘 0 件の報告書に総合判定の語が無いこと（自身の資産・通常の audit の行で、report-only の行ではない）
   - `test_report_render.RenderRecords.test_event_and_file_hashes`: B28 が台帳の行数を変えないこと
+  - `test_l2_report.ReportShapes.test_ac29_report_rows`: 指摘 0 件・非対話の fixture で総合判定の語 0（L2）
+- 補足: 試験はスクリプトの側（報告書と封筒の中身）を確かめる。本スキルの振る舞いはこのケースで確かめる
