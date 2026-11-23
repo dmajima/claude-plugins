@@ -30,7 +30,7 @@ import ledger_support as support  # noqa: E402
 import preflight_testlib as tl  # noqa: E402
 import scope as scope_common  # noqa: E402
 import scope_testlib as lib  # noqa: E402
-from core import jsonio, paths, registry, retest_hint, safe_io, window  # noqa: E402
+from core import jsonio, paths, reasons, registry, retest_hint, safe_io, window  # noqa: E402
 from ledger import ledger  # noqa: E402
 from preflight import preflight  # noqa: E402
 from runlog import run_log  # noqa: E402
@@ -394,10 +394,14 @@ class RetestTargetFlow(unittest.TestCase):
         self.assertEqual((b05["exit"], b05["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"), b05["display"])
         self.assertIn("CWD_IN_TARGET", b05["stop"]["others"])
         self.assertIn("対象の設定: .claude/（フック）", b05["data"]["plan_line"]["text"])
-        # (1) 次の手段（stop の next と display の「次の手段:」の行）に、B04 と同じ target= の手段が入る
-        self.assertIn(retest_hint.carried_next(ws), b05["stop"]["next"])
+        # (1) 次の手段（stop の next と display の「次の手段:」の行）に、B04 と同じ target= の手段が入る。理由コードの次の手段の
+        # 逐語はそのまま前に残り、「。」で終わらない逐語の後ろは「。」でつなぐ（空白でつながない）
+        verbatim = reasons.book().stop("SCOPE_UNCONFIRMED")["next"]
+        self.assertFalse(verbatim.endswith("。"))
+        self.assertEqual(b05["stop"]["next"], verbatim + "。" + retest_hint.carried_next(ws))
         self.assertIn(retest_hint.UNREGISTERED_NEXT, b05["stop"]["next"])
         self.assertIn("次の手段: " + b05["stop"]["next"], b05["display"])
+        self.assertFalse(any(" 作業ディレクトリから決めた対象" in line for line in b05["display"]))
         # (2) 起動手順は置き場所の文。作業領域のパスは target= に入らない
         launch = [line for line in b05["display"] if line.startswith("起動手順: ")]
         self.assertEqual(launch, ["起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、%s を実行する" % TARGET_NEXT])

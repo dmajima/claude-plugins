@@ -4,6 +4,7 @@
 #   範囲が登録されていなかった（B04 が 3 要素を出した）実行で真。B04 が書き、B05・B13 が読む
 # - RETEST_TARGET_COMMAND: target= に入れる値の置き場所の文（cwd から決めたパスは作業領域のことがあるので入れない。LD-91 の (2)）
 # - UNREGISTERED_NEXT: B04 の 3 要素の次の手段。carried_next は、その実行を止める封筒の次の手段に足す文（LD-91 の (1)）
+# - join_sentences: 理由コードの次の手段の逐語の後ろに文を足すとき、前の文が「。」で終わっていなければ「。」を挟む（逐語は変えない）
 # 文を出すだけで、判定・読み書きをしない
 import sys
 
@@ -27,6 +28,16 @@ CARRIED_NEXT = "作業ディレクトリから決めた対象（%s）には登�
 def carried_next(target):
     """止める封筒の次の手段に足す文（何が起きたかの 1 文を添えた B04 の次の手段）。target は cwd から決めた対象のパス"""
     return CARRIED_NEXT % safe_io.to_slash(target)
+
+
+def join_sentences(base, parts):
+    """base の後ろに parts の文を順に足す。直前の文が「。」で終わっていなければ「。」を挟む（空の文は足さない）"""
+    text = base
+    for part in parts:
+        if not part:
+            continue
+        text = text + ("" if not text or text.endswith("。") else "。") + part
+    return text
 
 
 def scope_missing_run(state):

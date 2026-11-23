@@ -1075,13 +1075,14 @@ def _stop_envelope(cmd, run_id, run_mode, target_real, decision, facts, compare_
     code = decision["codes"][0]
     others = decision["codes"][1:]
     hint = start_hint(run_mode, target_real, cwd_scope_missing)
-    extras = []
     if run_mode == "retest" and cwd_scope_missing:
-        # B04 の 3 要素の次の手段を、止める封筒の次の手段にも載せる（LD-91 の (1)。途中の封筒の display は届かないことがある）
-        extras.append(retest_hint.carried_next(target_real))
-    if code in START_HINT_CODES:
-        extras.append(hint)
-    stop = book.stop(code, others=others, next_extra=" ".join(extras) if extras else None)
+        # B04 の 3 要素の次の手段を、止める封筒の次の手段にも載せる（LD-91 の (1)。途中の封筒の display は届かないことがある）。
+        # 文として足すので、前の文が「。」で終わっていなければ「。」を挟む（理由コードの次の手段の逐語は変えない）
+        stop = book.stop(code, others=others)
+        parts = [retest_hint.carried_next(target_real)] + ([hint] if code in START_HINT_CODES else [])
+        stop["next"] = retest_hint.join_sentences(stop["next"], parts)
+    else:
+        stop = book.stop(code, others=others, next_extra=hint if code in START_HINT_CODES else None)
     display = list(display_head) + _detail_lines(decision["codes"], facts, compare_result, remote) + reasons.display_lines(stop)
     if code not in START_HINT_CODES and any(other in START_HINT_CODES for other in others):
         display.append(hint)

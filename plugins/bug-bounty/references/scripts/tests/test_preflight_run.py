@@ -21,7 +21,7 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path.append(_TESTS)
 
-from core import BBError, fixedtext, jsonio, output, paths, registry, retest_hint, safe_io, schema, window  # noqa: E402
+from core import BBError, fixedtext, jsonio, output, paths, reasons, registry, retest_hint, safe_io, schema, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from preflight import baseline, mode, preflight  # noqa: E402
 from tree import git_ro  # noqa: E402
@@ -319,12 +319,23 @@ class Baselines(RunBase):
         carried = "作業ディレクトリから決めた対象（%s）には登録された範囲がありません。" % safe_io.to_slash(real) + retest_hint.UNREGISTERED_NEXT
         self.assertIn('/bug-bounty:retest target="<audit で診断した対象の絶対パス>"', retest_hint.UNREGISTERED_NEXT)
         self.assertEqual(retest_hint.carried_next(real), carried)
+        # 文のつなぎ: 前の文が「。」で終わっていなければ「。」を挟む（空の文は足さない）
+        self.assertEqual(retest_hint.join_sentences("前の文", ["足す文"]), "前の文。足す文")
+        self.assertEqual(retest_hint.join_sentences("前の文。", ["足す文", "次の文"]), "前の文。足す文。次の文")
+        self.assertEqual(retest_hint.join_sentences("前の文", ["", "足す文"]), "前の文。足す文")
         wrong = 'target="%s' % safe_io.to_slash(real)
         cwd_args = {"mode": "retest", "non_interactive": True, "target_source": "cwd_git_root", retest_hint.CWD_SCOPE_MISSING: True}
+
+        def verbatim(code):
+            """理由コードの次の手段の逐語（一覧の文。足した文の前にそのまま残る）"""
+            text = reasons.book().stop(code)["next"]
+            self.assertFalse(text.endswith("。"), code)
+            return text
 
         def assert_no_cwd_in_target(env):
             for text in env["display"] + ([env["stop"]["next"]] if env["stop"] else []):
                 self.assertNotIn(wrong, text)
+                self.assertNotIn(" 作業ディレクトリから決めた対象", text)
 
         with self.subTest(case="b05_scope_unconfirmed"):
             # R17 の形: 非対話・範囲なし・cwd が対象の中（SCOPE_UNCONFIRMED と同時に CWD_IN_TARGET）
@@ -332,7 +343,7 @@ class Baselines(RunBase):
             env = self.b05(cwd=self.sb.target)
             self.assertEqual((env["exit"], env["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"))
             self.assertIn("CWD_IN_TARGET", env["stop"]["others"])
-            self.assertIn(carried, env["stop"]["next"])
+            self.assertEqual(env["stop"]["next"], verbatim("SCOPE_UNCONFIRMED") + "。" + carried)
             self.assertIn("次の手段: " + env["stop"]["next"], env["display"])
             self.assertIn(placeholder, env["display"])
             assert_no_cwd_in_target(env)
@@ -343,7 +354,8 @@ class Baselines(RunBase):
             self.sb.make_run(mode="retest", args=dict(cwd_args, non_interactive=False))
             env = self.b05(cwd=self.sb.target)
             self.assertEqual((env["exit"], env["stop"]["code"]), (10, "TARGET_ENV_OVERRIDE"))
-            self.assertIn(carried + " " + placeholder, env["stop"]["next"])
+            self.assertEqual(env["stop"]["next"], verbatim("TARGET_ENV_OVERRIDE") + "。" + carried + "。" + placeholder)
+            self.assertIn("次の手段: " + env["stop"]["next"], env["display"])
             assert_no_cwd_in_target(env)
             self.drop_record()
             tl.build_tree(self.sb.target, {"files": {".claude/settings.json": "{\"permissions\": {}}\n"}})
@@ -356,7 +368,8 @@ class Baselines(RunBase):
             assert_no_cwd_in_target(env)
             env = self.b13()
             self.assertEqual((env["exit"], env["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"))
-            self.assertIn(carried, env["stop"]["next"])
+            self.assertEqual(env["stop"]["next"], verbatim("SCOPE_UNCONFIRMED") + "。" + carried)
+            self.assertIn("次の手段: " + env["stop"]["next"], env["display"])
             self.assertIn(placeholder, env["display"])
             assert_no_cwd_in_target(env)
 
