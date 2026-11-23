@@ -21,11 +21,11 @@ orchestrator-audit が段の始めに下位のスキルを呼ぶ時点・呼び�
 | 静的と検証（static-reviewer・finding-verifier の packet） | 最初の B16 の data.packet.area が static か verify | `bug-bounty:audit-static` | `--run <R> --mode audit` | B16 の data.done が true（next に report render）か、0 以外の終了コード |
 | 設定（config-auditor の packet） | 最初の B16 の data.packet.area が config | `bug-bounty:audit-config` | `--run <R> --mode audit` | 同上 |
 | 依存の照会と解釈（B19・dependency-analyst の packet） | packet のループの中（audit-static・audit-config が audit-deps の規則で扱う）。最初の B16 が deps か intel_query なら、読み込み済みの audit-deps の手順で本スキルが進める | `bug-bounty:audit-deps` | （読み込み済み） | 同上 |
-| 報告書（B28・提出前の確認の表示） | audit の 9・retest の 11（B28 の前） | `bug-bounty:audit-report` | `--run <R> --mode <audit か retest>` | B28 の封筒 |
+| 報告書（B28・提出前の確認の表示） | audit の 9・retest の 11（B16 の data.done・B27 の next に report render が出たとき。B28 は実行せずに呼ぶ）。report-only は B06 の後 | `bug-bounty:audit-report` | `--run <R> --mode <audit か retest>` | B28 の封筒（終了コードによらない）か、1 行 `audit-report: 停止（…）` |
 | retest（B22・B24・計画と承認・B25・B26・B23・B27） | retest の 5（B06 の後） | `bug-bounty:audit-retest` | `--run <R> --mode retest` | B27 の封筒（next に report render）か、0 以外の終了コード |
 | 動的環境の登録（step=env・layers・承諾・所有確認のトークン） | next に `ask make --step env` が初めて出たとき | `bug-bounty:audit-scope` | `env` | 1 行 `audit-scope env: 完了（…）` か `audit-scope env: 停止（…）` |
 
-- 本スキルが自分で実行する命令: B01〜B06・B15・最初の B16・B30・B31・B32
+- 本スキルが自分で実行する命令: B01〜B06・B15・最初の B16・B30・B31・B32。B28 は実行しない（audit-report だけが実行する）
 - report-only では audit-scope・audit-deps・audit-static・audit-config を呼ばない。非対話でも audit-scope の confirm と approve は呼ぶ（質問なしで B07・B14 を実行させる）
 
 ## 3. 戻りの合図の扱い
@@ -33,12 +33,15 @@ orchestrator-audit が段の始めに下位のスキルを呼ぶ時点・呼び�
 | 戻り | 動作 |
 |---|---|
 | 「完了」の 1 行・段の終わりの封筒 | 段の順の表の次の行へ進む |
-| 「停止」の 1 行（理由コード・終了コード・利用者の中止・フックが止めた・後の段の手順） | 停止の display はそのスキルが出している。本スキルは `session end --run <R>` を実行し、その display を出して終える |
+| 「停止」の 1 行（理由コード・終了コード・利用者の中止・フックが止めた・後の段の手順・前提の不足） | 停止の display はそのスキルが出している。本スキルは B06 の後の audit・retest なら B30（[envelope.md](envelope.md) の 2 章の「終える前の事後の確認」）を経て `session end --run <R>` を実行し、その display を出して終える |
+| audit-report の B28 の封筒（0 以外を含む） | audit・retest は B30 → B31、report-only は B31。B28 をやり直さない |
+| audit-report の 1 行 `audit-report: 停止（…）` | 「停止」の 1 行と同じ（B28 は実行されていない） |
 | 0 以外の終了コードの封筒 | [envelope.md](envelope.md) の 2 章 |
 
 - audit-scope の戻りの 1 行は、`audit-scope` で始まり「完了」か「停止」を含む行として読む。段の名前（confirm・approve・env）の有無と、括弧の中の書式（区分・承認・理由コード）の違いでは扱いを変えない
 - audit-scope の手順が、「完了」「停止」のどちらも含む 1 行を出さずに終わったときは、「停止」と同じに扱う
-- audit-deps（B18）・audit-static・audit-config・audit-retest・audit-report は、表の「戻りの合図」の封筒で戻りを判断する
+- audit-report の停止は、`audit-report` で始まり「停止」を含む 1 行として読む
+- audit-deps（B18）・audit-static・audit-config・audit-retest・audit-report（B28）は、表の「戻りの合図」の封筒で戻りを判断する
 
 ## 4. 呼んだ後も守ること
 

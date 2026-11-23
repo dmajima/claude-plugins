@@ -21,7 +21,7 @@
 ### Phase 2: 次の封筒
 
 - B20 の `next`（B16）を実行する。次の packet が finding-verifier なら、`bug-bounty:audit-static` の規則（同じ実行でまだ読み込んでいなければ Skill で読み込む）で処理する
-- B16 が `data.done` = true を返したら、display を出して呼び出し元の段の順（報告書）に戻る（本スキルは B28 を実行しない）。どの段でも質問を出さない
+- B16 が `data.done` = true を返したら、display を出して呼び出し元の段の順の報告書の段に戻る（本スキルは B28 を実行しない。B28 は `bug-bounty:audit-report` だけが実行する）。どの段でも質問を出さない
 
 ## 期待出力
 

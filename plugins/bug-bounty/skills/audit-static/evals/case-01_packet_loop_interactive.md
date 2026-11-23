@@ -31,7 +31,8 @@
 
 ### Phase 4: 発行の終わり
 
-- B16 の封筒の `data.done` が true になったら display を出し、本スキルは `next` の B28（report render）を実行せずに `bug-bounty:orchestrator-audit` の段の順（報告書）に戻る
+- B16 の封筒の `data.done` が true になったら display を出し、本スキルは `next` の B28（report render）を実行せずに `bug-bounty:orchestrator-audit` の段の順の報告書の段に戻る
+- B28 を実行するのは `bug-bounty:audit-report` だけである。本スキルの中で B28 が実行されない（入口も `next` の B28 を直接は実行せず、audit-report を呼ぶ）
 
 ## 期待出力
 

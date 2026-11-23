@@ -149,7 +149,8 @@ sequenceDiagram
   S-->>O: 最終の応答
   O->>B: inbox に書いて ledger ingest
   O->>U: 質問（next が求めたときだけ）
-  O->>B: report render・tree verify・session end
+  O->>S: 報告書の段（audit-report だけが report render を実行）
+  O->>B: tree verify・session end
   B-->>O: 保存先の絶対パス
   O->>U: display をそのまま表示
 ```

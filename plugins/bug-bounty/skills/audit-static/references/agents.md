@@ -63,7 +63,7 @@ flowchart LR
   P1["Phase 1: static-reviewer"] --> P2["Phase 2: config-auditor"]
   P2 --> P3["Phase 3: dependency-analyst"]
   P3 --> P4["Phase 4: finding-verifier"]
-  P4 --> D["done（B16）→ orchestrator-audit"]
+  P4 --> D["done（B16）→ orchestrator-audit の報告書の段（B28 は audit-report だけが実行）"]
 ```
 
 - 計画の areas に無い段は飛ばされる（スクリプトが packet を出さない）

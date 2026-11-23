@@ -19,7 +19,7 @@
 ### Phase 2: 中止
 
 - 回答の「中止」の label が options の綴りのまま answer-approve.json の selected に入り、ask record が NOT_APPROVED を返す
-- audit-scope が `audit-scope approve: 停止（NOT_APPROVED）` を返す。本スキルは session end を実行し、その display を出して終える
+- audit-scope が `audit-scope approve: 停止（NOT_APPROVED）` を返す。本スキルは tree verify（B06 の後なので B30。読み取りだけ）→ session end を実行し、それぞれの display を出して終える
 - 最初の work next・intel query・Agent を実行しない（送信 0・エージェントの起動 0）
 
 ## 期待出力
@@ -27,7 +27,7 @@
 | 項目 | 期待値 |
 |---|---|
 | 生成ファイル | 承認の記録が無い実行の記録（スクリプトが書く）。報告書は作らない |
-| 標準出力（要約） | 計画本文・中止の結果・session end の display（どれも逐語） |
+| 標準出力（要約） | 計画本文・中止の結果・tree verify と session end の display（どれも逐語） |
 | AskUserQuestion | 2 回（各 1 問） |
 | 外部への送信 | 0 件 |
 | 終了状態 | 中止（B31 の終了コード 0） |

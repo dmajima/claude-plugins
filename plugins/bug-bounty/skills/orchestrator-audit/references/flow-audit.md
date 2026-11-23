@@ -1,6 +1,6 @@
 # audit の段の順
 
-orchestrator-audit が audit（診断一式）を進める順を定める。封筒の next があれば next を先に実行し、next が空のときは表の「次」の欄に従う。命令の形は `bash "<ENTRY>" <REST>`（ENTRY は B01 の data.entry、`<R>` は run_id）。「W」は inbox への Write、「AQ」は AskUserQuestion、「AG」は Agent（同期）。下位のスキルの呼び方と戻りの合図は [handoff.md](handoff.md) の 2 章。
+orchestrator-audit が audit（診断一式）を進める順を定める。封筒の next があれば next を先に実行し、next が空のときは表の「次」の欄に従う。ただし next の report render（B28）は実行せず、9 で audit-report を呼ぶ（B28 は audit-report だけが実行する）。命令の形は `bash "<ENTRY>" <REST>`（ENTRY は B01 の data.entry、`<R>` は run_id）。「W」は inbox への Write、「AQ」は AskUserQuestion、「AG」は Agent（同期）。下位のスキルの呼び方と戻りの合図は [handoff.md](handoff.md) の 2 章。
 
 関連: [procedures.md](procedures.md)・[flow-retest.md](flow-retest.md)・[handoff.md](handoff.md)・[envelope.md](envelope.md)・[tools-in-window.md](tools-in-window.md)
 
@@ -15,12 +15,13 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 | 5 | 範囲の確定 | Skill `bug-bounty:audit-scope`（args `confirm`）。audit-scope が B07 scope show・B21 acceptance check（登録済みの対象のとき）・B11 `--step asset`（再実行で差分があれば `--step rerun`）・AQ 1 回目・B12 と、顧客の B08 consent template・入力の要求・B09 consent check を実行する | 戻りの 1 行が「完了」なら 6（scope-only は 7）、「停止」なら 11 | audit-scope |
 | 6 | 在庫 | B15 `inventory scan --run <R>` → Skill `bug-bounty:audit-deps`（args `--run <R> --mode audit`）→ B15 の next の B18 `intel lockfiles --run <R>` | B18 の後は 7 | B15 は本スキル・B18 は audit-deps |
 | 7 | 計画と承認 | Skill `bug-bounty:audit-scope`（args `approve`）。audit-scope が B14 plan make・B11 `--step approve`・AQ 2 回目・B12 を実行する | 「完了」なら 8（scope-only は 11）、「停止」なら 11 | audit-scope |
-| 8 | 診断と検証 | 最初の B16 `work next --run <R>` を本スキルが実行し、data.packet.area の担当のスキル（2 章）を Skill で読み込んで、そのスキルの手順で packet のループ（AG → W `out-<P>.txt` → B20 → B16）を進める | ループの終わり（B16 の data.done が true で next に report render）で 9 | audit-static・audit-config・audit-deps |
-| 9 | 報告書 | Skill `bug-bounty:audit-report`（args `--run <R> --mode audit`）→ B28 `report render --run <R>` | 10（report-only は 11） | audit-report |
+| 8 | 診断と検証 | 最初の B16 `work next --run <R>` を本スキルが実行し、data.packet.area の担当のスキル（2 章）を Skill で読み込んで、そのスキルの手順で packet のループ（AG → W `out-<P>.txt` → B20 → B16）を進める | ループの終わり（B16 の data.done が true で next に report render）で 9。next の B28 は実行しない | audit-static・audit-config・audit-deps |
+| 9 | 報告書 | Skill `bug-bounty:audit-report`（args `--run <R> --mode audit`）。B28 `report render --run <R>` は audit-report が 1 回だけ実行する | 戻ったら（B28 の封筒か停止の 1 行。終了コードによらない）10（report-only は 11） | audit-report |
 | 10 | 事後の確認 | B30 `tree verify --run <R>` | 11 | 本スキル |
 | 11 | 終了 | B31 `session end --run <R>` | 終わり | 本スキル |
 
-- 下位のスキルの戻りが「停止」のとき、停止の display はそのスキルが出している。本スキルは 11 の B31 を実行し、B31 の display を出して終える
+- 下位のスキルの戻りが「停止」のとき、停止の display はそのスキルが出している。本スキルは B06 の後なら 10 の B30（[envelope.md](envelope.md) の 2 章の「終える前の事後の確認」）を経て、11 の B31 を実行し、B31 の display を出して終える
+- 表の「11」へ進む行（停止・中止・引数の誤りなど）も同じで、B06 の後なら B30 を先に実行する（report-only・scope-only を除く）
 - 下位のスキルを呼ばずに、そのスキルの段の命令（B07・B14・B11・B12・B08・B09）を本スキルが続けて実行してはならない
 
 ## 2. 診断と検証（8）の packet の担当

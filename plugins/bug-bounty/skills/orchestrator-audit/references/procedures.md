@@ -59,16 +59,17 @@
 1. Bash で命令を実行し、標準出力の 1 行の JSON（`{"bb":"1"` で始まる行）を封筒として読む（標準エラーの行は読まなくてよい）
 2. display の各行をそのまま出す（[envelope.md](envelope.md) の 4 章）
 3. 終了コードで分ける（[envelope.md](envelope.md) の 2 章）。0 以外で止めるときは、残りの next を実行しない
-4. next を配列の順に処理する（[envelope.md](envelope.md) の 3 章）
+4. next を配列の順に処理する（[envelope.md](envelope.md) の 3 章）。next の report render（B28）は実行せず、報告書の段（手順 4）へ進む
 5. next が空なら、段の順の表の「next が空のときの次」の欄の命令を、`bash "<ENTRY>" <REST>` の形で組み立てて実行する
-6. 表に当てはまる行が無いときは、推測で命令を作らず、`session end --run <R>` で終える
+6. 表に当てはまる行が無いときは、推測で命令を作らず、`session end --run <R>` で終える（B06 の後の audit・retest は、先に [envelope.md](envelope.md) の 2 章の「終える前の事後の確認」で B30 を実行する）
 
-## 手順 4: 終了
+## 手順 4: 報告書と終了
 
-1. B28 report render → B30 tree verify → B31 session end の順に実行する（report-only は B28 → B31）
-2. B31 の display（保存先の絶対パス・顧客なら提出前の確認）をそのまま出す
-3. B31 が 0 以外なら `bash "<ENTRY>" window close --run <R>`（B32）を実行する
-4. 結果の要約を足すときは、display と台帳の件数を言い換えない。総合判定の語（PASS・OK・安全・問題なし）を使わない
+1. 報告書の段で Skill `bug-bounty:audit-report`（args `--run <R> --mode <audit|retest>`）を呼ぶ。B28 report render は audit-report が 1 回だけ実行する。B16・B27 の next に B28 が出ても、本スキルは B28 を実行しない
+2. audit-report から戻ったら（B28 の封筒・`audit-report: 停止（…）` の 1 行。B28 の終了コードによらない）、audit・retest は B30 tree verify → B31 session end、report-only は B31 だけを実行する
+3. B31 の display（保存先の絶対パス・顧客なら提出前の確認）をそのまま出す。B31 が 0 以外なら `bash "<ENTRY>" window close --run <R>`（B32）を実行する
+4. 自分の説明を足すときは、次の 3 つだけにする（bug-bounty:audit-report の表示の規則と同じ）: 2 ファイルの扱い（要約は共有しやすい形、詳細は取扱注意）・提出前の確認は人が行うこと・中身は display の絶対パスから開くこと
+5. 報告書・台帳・実行記録のファイルを Read で開いて要約・転記しない。件数・結論を自分の言葉で作らず、総合判定の語（PASS・OK・安全・問題なし）を使わない
 
 ## 分岐ルール
 
@@ -80,4 +81,4 @@
 | B03 の data.hook が not_confirmed | 続ける。フックを確認できなかったこと（動的確認は行わず、対象への書き込みは事後の確認〔tree verify〕だけで見つける）を 1 文で伝える |
 | 非対話（[../SKILL.md](../SKILL.md) の実行モード判定） | AskUserQuestion と入力の要求を出さない |
 | 終了コード 0 以外 | [envelope.md](envelope.md) の 2 章 |
-| 利用者が実行の途中で中止を求めた | 実行中の命令の後に `session end --run <R>` で終える（送信の停止は STOP ファイル。[tools-in-window.md](tools-in-window.md) の 6 章） |
+| 利用者が実行の途中で中止を求めた | 実行中の命令の後に、終える前の事後の確認（B06 の後の audit・retest は B30）を経て `session end --run <R>` で終える（送信の停止は STOP ファイル。[tools-in-window.md](tools-in-window.md) の 6 章） |

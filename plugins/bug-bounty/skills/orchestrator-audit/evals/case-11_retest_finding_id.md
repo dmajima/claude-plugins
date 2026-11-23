@@ -29,7 +29,7 @@
 
 ### Phase 4: 判定から終了まで
 
-- retest version → retest judge → bug-bounty:audit-report を呼ぶ → report render → tree verify → session end
+- retest version → retest judge → Skill `bug-bounty:audit-report`（args `--run <R> --mode retest`）を呼ぶ（B27 の next の report render は本スキルでは実行せず、audit-report が 1 回だけ実行する）→ 戻った後に tree verify → session end
 - 回帰結果（解消・未解消・一部解消・判定不能）と状態は display のまま出す。「直った」と自分の言葉で言い換えない
 
 ## 期待出力

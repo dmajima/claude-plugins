@@ -9,7 +9,7 @@ bug-bounty の診断（/bug-bounty:audit）の中で、静的レビューと検�
 ## 概要
 
 - 診断と検証の段（`work next` → エージェント → inbox への書き写し → `ledger ingest` の繰り返し）で、静的レビュー（static-reviewer）と指摘の検証（finding-verifier。7 問の関門）の packet を扱います
-- 段の順（最初の `work next` から報告書・終了まで）は入口の orchestrator-audit が持ちます。設定（config-auditor）と依存（dependency-analyst）の packet は、それぞれ audit-config と audit-deps の規則で同じ形で処理されます
+- 段の順（最初の `work next` から終了まで）は入口の orchestrator-audit が持ちます。報告書の生成（`report render`）を実行するのは audit-report だけです。設定（config-auditor）と依存（dependency-analyst）の packet は、それぞれ audit-config と audit-deps の規則で同じ形で処理されます
 - 判定・引用の照合・採番・確度・重大度・網羅の集計はスクリプト（ledger）が行います。モデルはコードを自分で判定せず、エージェントの応答を手直ししません
 - 名称にかかわらず、報奨金制度とは無関係です。自社・自身の資産、または書面の承諾がある顧客の資産の防御的な診断に使い、診断対象には書き込みません
 
@@ -30,7 +30,7 @@ bug-bounty の診断（/bug-bounty:audit）の中で、静的レビューと検�
 > /bug-bounty:audit areas=static
 
 Claude（要約）:
-> 範囲の確定と実行の承認の後、packet を 1 件ずつ static-reviewer に渡し、取り込みの結果（新規・更新・未判定の件数）を表示します。静的の packet が終わると検証の段（finding-verifier）に進み、発行が終わったら入口のスキルに戻って報告書を作ります。
+> 範囲の確定と実行の承認の後、packet を 1 件ずつ static-reviewer に渡し、取り込みの結果（新規・更新・未判定の件数）を表示します。静的の packet が終わると検証の段（finding-verifier）に進み、発行が終わったら入口のスキルの段の順に戻ります。報告書は audit-report が作ります。
 
 ## 動作例
 
@@ -78,7 +78,7 @@ audit-static/
 
 | スキル | 関係 |
 |-------|------|
-| `orchestrator-audit` | 本スキルを起動し、発行が終わった後の報告書・終了を受け持つ |
+| `orchestrator-audit` | 本スキルを起動し、段の順・事後の確認・終了を受け持つ |
 | `audit-config` | 設定の packet（config-auditor）の観点と扱い |
 | `audit-deps` | 依存の照会と dependency-analyst の packet |
-| `audit-report` | 指摘台帳からの報告書 |
+| `audit-report` | 指摘台帳からの報告書（報告書の生成を実行する唯一のスキル） |

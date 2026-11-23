@@ -1,6 +1,6 @@
 # 実行手順（audit-static）
 
-`audit-static` の、static-reviewer と finding-verifier の packet の処理の詳しい手順。規則（データと指示・seed の外の候補・検証・網羅）は [rules.md](rules.md)、エージェントの段は [agents.md](agents.md) を参照する。段の順（最初の B16 から報告書・終了まで）と、封筒・道具の共通の作法は `bug-bounty:orchestrator-audit` が持ち、本書と食い違えば送らない・聞かない・止める側に従う。
+`audit-static` の、static-reviewer と finding-verifier の packet の処理の詳しい手順。規則（データと指示・seed の外の候補・検証・網羅）は [rules.md](rules.md)、エージェントの段は [agents.md](agents.md) を参照する。段の順（最初の B16 から終了まで。報告書の段の B28 を実行するのは `bug-bounty:audit-report` だけ）と、封筒・道具の共通の作法は `bug-bounty:orchestrator-audit` が持ち、本書と食い違えば送らない・聞かない・止める側に従う。
 
 > 本スキルは環境構築を持たない。Python は bb.sh が作業フォルダの venv（B01 が作り、B31 が消す）で起動し、モデルは python を直接呼ばない。
 
@@ -39,7 +39,7 @@ flowchart TD
   CF --> B16
   Q -->|"agent が dependency-analyst・data.need = intel_query"| DP["audit-deps の規則で処理"]
   DP --> B16
-  Q -->|"data.done = true"| END["display を出して orchestrator-audit の段の順（報告書）へ"]
+  Q -->|"data.done = true"| END["display を出して orchestrator-audit の段の順の報告書の段へ（B28 は audit-report だけが実行）"]
   Q -->|"終了コード 0 以外"| STOP["display と stop を出して orchestrator-audit の封筒の扱いへ"]
 ```
 
@@ -69,7 +69,7 @@ flowchart TD
 | work next / work retry | `data.packet.agent` が config-auditor | `bug-bounty:audit-config` の規則で処理する（同じ実行でまだ読み込んでいなければ Skill で読み込む） |
 | work next / work retry | `data.packet.agent` が dependency-analyst | `bug-bounty:audit-deps` の規則で処理する |
 | work next | `data.need` が `intel_query`（`next` は B19 と B16） | `bug-bounty:audit-deps` の規則で `next` を順に実行する |
-| work next | `data.done` が true（`next` は B28） | display を出し、B28 を実行せずに呼び出し元の段の順（報告書）に戻る |
+| work next | `data.done` が true（`next` は B28） | display を出し、B28 を実行せずに呼び出し元の段の順の報告書の段に戻る。B28 は `bug-bounty:audit-report` だけが実行する（入口も `next` の B28 を実行せず、audit-report を呼ぶ） |
 | ledger ingest | `data.status` が `ok`（`next` は B16） | display を出し、B16 を実行する |
 | ledger ingest | `data.status` が `invalid`（`next` は B17） | display を出し、B17 を実行する。同じ packet が再発行される（`attempt` は 2、inbox は `out-<packet>-retry.txt`） |
 | ledger ingest | `data.status` が `blocked`（`next` は B16） | display を出し、B16 を実行する。この packet をもう一度出し直さない |

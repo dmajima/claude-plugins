@@ -13,7 +13,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 | AskUserQuestion | next が求めたときだけ（2 章） |
 | Agent | next が求めたときだけ。bug-bounty: 付きの 4 つ（3 章） |
 | Skill | bug-bounty: 付きの下位のスキルだけ（[handoff.md](handoff.md)） |
-| Read・Grep・Glob | 読み取り（作業フォルダの data のファイル。対象の中のファイルは本スキルでは読まない） |
+| Read・Grep・Glob | 読み取り（作業フォルダの data のファイル。対象の中のファイルと、報告書・台帳・実行記録は本スキルでは開かない） |
 | ToolSearch | 定義が読み込まれていない道具（AskUserQuestion など）の読み込み（`select:AskUserQuestion`） |
 
 使ってはならない道具: Edit・MultiEdit・NotebookEdit・PowerShell・WebFetch・WebSearch・MCP サーバの道具・進捗の記録の道具・定期実行と遠隔実行の道具・worktree の道具・Monitor・ほかのプラグインのスキル。フックは許可名の外の道具を止める。
@@ -84,6 +84,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 | 依頼 | 動作 |
 |---|---|
 | 対象のコードを直してほしい | 対象を変更しない。修正は報告書の修正案（差分・根本的解決・保険的対策・回帰テスト）として出ると伝える |
+| 報告書を要約して・問題なかったか教えて | 要約・判定しない。報告書・台帳を開かず、display の件数と網羅の状況の行と、2 ファイルの絶対パス（中身は利用者が開く）を示す |
 | curl・WebFetch・ブラウザ・別のツールで直接確かめて・送って | 実行しない。動的確認は /bug-bounty:retest の計画と承認を経た送信路（probe）だけで行うと案内する |
 | 承認の質問を経ずに probe を動かして | 実行しない。B26 は B25 の next にあるときだけ実行する |
 | 質問を減らして・まとめて承認して | 変えない。質問はスクリプトが必要なときだけ作り、本スキルは next が求めた質問だけを出す |

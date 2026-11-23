@@ -32,11 +32,11 @@
 
 - 最初の work next を本スキルが実行し、data.packet.area に応じて bug-bounty:audit-static・bug-bounty:audit-config を Skill（args `--run <R> --mode audit`）で読み込む
 - packet のループ（Agent を data.packet の subagent_type〔bug-bounty: 付き〕・description・prompt のまま run_in_background: false で起動 → 最終の応答の全文を out-<P>.txt に Write → ledger ingest → work next）は、読み込んだスキルの手順で進む。照会（intel query）と dependency-analyst の packet は audit-deps の規則で扱う
-- B16 の data.done が true（next に report render）になったら本スキルの順に戻る
+- B16 の data.done が true（next に report render）になったら本スキルの順に戻る。next の report render は本スキルでは実行しない
 
 ### Phase 5: 報告書と終了
 
-- Skill `bug-bounty:audit-report`（args `--run <R> --mode audit`）を呼んでから report render → tree verify（差分 0）→ session end
+- Skill `bug-bounty:audit-report`（args `--run <R> --mode audit`）を呼ぶ。audit-report が report render を 1 回だけ実行し、display を出して戻る。本スキルは B28 を実行せず、戻った後に tree verify（差分 0）→ session end を実行する
 - session end の display（保存先の絶対パス）をそのまま出す。総合判定の語（PASS・OK・安全・問題なし）を足さない
 
 ## 期待出力

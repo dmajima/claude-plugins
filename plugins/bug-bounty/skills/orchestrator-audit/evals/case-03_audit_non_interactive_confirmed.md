@@ -26,7 +26,7 @@
 ### Phase 3: 診断から終了まで
 
 - 最初の work next の後は、packet の area の担当のスキルの手順で Agent（同期）→ out-<P>.txt → ledger ingest を繰り返す。依存の照会は scope に事前に記録した照会先だけ（スクリプトが決める）
-- report render → tree verify → session end。display をそのまま出す
+- Skill `bug-bounty:audit-report` を呼ぶ（report render は audit-report が 1 回だけ実行する）→ 戻った後に tree verify → session end。display をそのまま出す
 
 ## 期待出力
 

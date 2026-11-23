@@ -1,6 +1,6 @@
 # retest の段の順
 
-orchestrator-audit が retest（修正後の再確認）を進める順を定める。封筒の next があれば next を先に実行し、next が空のときは表の「next が空のときの次」の欄の命令を実行する。命令の形・記号は [flow-audit.md](flow-audit.md) の冒頭と同じ。5 の前に Skill `bug-bounty:audit-retest`（args `--run <R> --mode retest`）を呼び、5〜10 はその手順で進める。本スキルに戻るのは、B27 の封筒（next に report render）か、0 以外の終了コードのとき（[handoff.md](handoff.md) の 2 章）。
+orchestrator-audit が retest（修正後の再確認）を進める順を定める。封筒の next があれば next を先に実行し、next が空のときは表の「next が空のときの次」の欄の命令を実行する。命令の形・記号は [flow-audit.md](flow-audit.md) の冒頭と同じ。5 の前に Skill `bug-bounty:audit-retest`（args `--run <R> --mode retest`）を呼び、5〜10 はその手順で進める。本スキルに戻るのは、B27 の封筒（next に report render）か、0 以外の終了コードのとき（[handoff.md](handoff.md) の 2 章）。next の report render（B28）は実行せず、11 で audit-report を呼ぶ（B28 は audit-report だけが実行する）。B06 の後に止めるときは、[envelope.md](envelope.md) の 2 章の「終える前の事後の確認」で B30 を実行してから B31 に進む。
 
 関連: [procedures.md](procedures.md)・[flow-audit.md](flow-audit.md)・[handoff.md](handoff.md)・[envelope.md](envelope.md)・[tools-in-window.md](tools-in-window.md)
 
@@ -14,13 +14,13 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 | 7 | 計画と承認 | B14 `plan make --run <R>` → next の B11 `ask make --run <R> --step retest` → AQ → W `answer-retest.json` → B12 | `probe prepare --run <R>` | audit-retest（AQ の作法は本スキル） |
 | 8 | 動的な再現確認 | B25 `probe prepare --run <R>` → next の B26 `probe run --run <R> --plan-hash <H> --nonce <N>`（3 章） | `retest version --run <R>` | audit-retest |
 | 9 | 版確認 | B23 `retest version --run <R>` | `retest judge --run <R>` | audit-retest |
-| 10 | 判定 | B27 `retest judge --run <R>` | `report render --run <R>` | audit-retest |
-| 11 | 報告書 | Skill `bug-bounty:audit-report`（args `--run <R> --mode retest`）→ B28 `report render --run <R>` | `tree verify --run <R>` | audit-report |
+| 10 | 判定 | B27 `retest judge --run <R>` | 11（next の B28 は実行しない） | audit-retest |
+| 11 | 報告書 | Skill `bug-bounty:audit-report`（args `--run <R> --mode retest`）。B28 `report render --run <R>` は audit-report が 1 回だけ実行する | 戻ったら（終了コードによらない）`tree verify --run <R>` | audit-report |
 | 12 | 事後の確認 | B30 `tree verify --run <R>` | `session end --run <R>` | 本スキル |
 | 13 | 終了 | B31 `session end --run <R>` | 終わり | 本スキル |
 
 - retest の指定は修正の申告として扱われ、対象の指摘は修正確認待ちになる（スクリプトが行う）
-- 表に当てはまらない封筒の next が空のときは、推測で命令を作らず `session end --run <R>` で終える
+- 表に当てはまらない封筒の next が空のときは、推測で命令を作らず、12 の B30 を経て `session end --run <R>` で終える
 
 ## 2. 条件による違い
 
@@ -28,7 +28,7 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 |---|---|
 | 引数なし | 7 の AQ は ① 対象（既定は最新の報告の未解消すべて。変種は 2 つまで）と ② 承認の 2 問を 1 回で出す |
 | 引数あり（finding-id・ids=・report=） | 7 の AQ は ② 承認の 1 問 |
-| 動的環境が未登録（初回） | 7 の next に `ask make --step env` が出る。Skill `bug-bounty:audit-scope`（args `env`）を呼び、動的環境の登録をその手順で行う（local は質問なし。local 以外は step=env を 1 回、要れば step=layers をもう 1 回）。戻りが「完了」なら B11 `--step retest`、「停止」なら 13 |
+| 動的環境が未登録（初回） | 7 の next に `ask make --step env` が出る。Skill `bug-bounty:audit-scope`（args `env`）を呼び、動的環境の登録をその手順で行う（local は質問なし。local 以外は step=env を 1 回、要れば step=layers をもう 1 回）。戻りが「完了」なら B11 `--step retest`、「停止」なら 12 → 13 |
 | 非対話 | 7 の B11 は質問を出さない。8 の B25 は送れない理由（NON_INTERACTIVE）を返し、B26 を実行しない。静的の再検査は続ける |
 | フック未確認 | local 以外の送信は 0（HOOK_NOT_CONFIRMED）。B25 の封筒に従う |
 | 顧客の環境・本番 | 動的確認は質問を出さずに止まる（CUSTOMER_DYNAMIC_UNSUPPORTED・PROD_UNSUPPORTED）。静的の再検査は続ける |

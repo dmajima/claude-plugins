@@ -20,12 +20,12 @@
 - AskUserQuestion がエラー・無応答で終わったら、回答を書かない（answer-approve.json を作らない）
 - `mode downgrade --run <R>`（B13）を実行し、display（以後は非対話として扱う旨）をそのまま出す（approve の段の中なので audit-scope の手順が行う）
 - 同じ質問を出し直さない。別の形（自由入力など）で承認を取りに行かない。以後は非対話として扱う
-- B13 が終了コード 10（承認記録つきの範囲が無い・基準と合わない）なら、3 要素を出して session end で終える
+- B13 が終了コード 10（承認記録つきの範囲が無い・基準と合わない）なら、3 要素を出して tree verify → session end で終える
 
 ### Phase 3: 承認が要らない処理だけ続ける
 
 - audit-scope の戻り（「完了」）を受けて最初の work next へ進み、静的・設定と、事前に記録した照会先だけの依存の照会を行う（スクリプトが決める）
-- report render → tree verify → session end
+- Skill `bug-bounty:audit-report` を呼ぶ（report render は audit-report が実行する）→ tree verify → session end
 
 ## 期待出力
 

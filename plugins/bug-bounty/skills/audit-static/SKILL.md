@@ -19,10 +19,10 @@ bug-bounty の audit の診断と検証の段（B16 `work next` → Agent → in
 
 | 業務 | 担当スキル |
 |-----|----------|
-| 段の順・最初の B16・報告書から終了まで（B28・B30・B31）・終了コードの最終の扱い | `bug-bounty:orchestrator-audit` |
+| 段の順・最初の B16・事後の確認と終了（B30・B31）・終了コードの最終の扱い | `bug-bounty:orchestrator-audit` |
 | 設定監査の packet（config-auditor）の観点と扱い | `bug-bounty:audit-config` |
 | 依存の照会（B19）と dependency-analyst の packet | `bug-bounty:audit-deps` |
-| 報告書の生成と提出前の確認 | `bug-bounty:audit-report` |
+| 報告書の生成（B28 を実行するのは audit-report だけ）と提出前の確認 | `bug-bounty:audit-report` |
 | 指摘の判定・引用の照合・確度・重大度・網羅の閉包・台帳への書き込み | スクリプト（`ledger`。モデルは行わない） |
 
 ## トリガー条件
@@ -90,7 +90,7 @@ Bash で `next` の B20 の command をそのまま実行し、display を出す
 | B16 の `data.packet.agent` が `static-reviewer`・`finding-verifier` | 2 に戻る |
 | B16 の `data.packet.agent` が `config-auditor` | `bug-bounty:audit-config` の規則で処理する（同じ実行でまだ読み込んでいなければ Skill で読み込む） |
 | B16 の `data.packet.agent` が `dependency-analyst`、または `data.need` が `intel_query` | `bug-bounty:audit-deps` の規則で処理する |
-| B16 の `data.done` が true（`next` は B28） | display を出し、`bug-bounty:orchestrator-audit` の段の順（報告書）に戻る。本スキルは B28 を実行しない |
+| B16 の `data.done` が true（`next` は B28） | display を出し、B28 を実行せずに `bug-bounty:orchestrator-audit` の段の順の報告書の段に戻る（B28 は `bug-bounty:audit-report` だけが実行する） |
 | 終了コードが 0 以外 | display と `stop` をそのまま出し、`bug-bounty:orchestrator-audit` の封筒の扱いに戻る |
 
 封筒ごとの詳しい分岐は [references/procedures.md](references/procedures.md) の 4 章・5 章。
@@ -106,7 +106,7 @@ Bash で `next` の B20 の command をそのまま実行し、display を出す
 
 ### 7. 引き渡し
 
-B16 の `data.done` が true になったら、その封筒（`data.summary`・`data.phases`・`next`）のまま `bug-bounty:orchestrator-audit` の段の順に戻る。報告書（B28）・事後の確認（B30）・終了（B31）は呼び出し元が実行する。
+B16 の `data.done` が true になったら、その封筒（`data.summary`・`data.phases`・`next`）のまま `bug-bounty:orchestrator-audit` の段の順の報告書の段に戻る。`next` に B28 があっても本スキルも入口も実行せず、B28 は `bug-bounty:audit-report` だけが実行する。事後の確認（B30）と終了（B31）は `bug-bounty:orchestrator-audit` が実行する。
 
 ## 重要な制約
 

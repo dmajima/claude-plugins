@@ -21,7 +21,7 @@
 - ask record の next の consent template（B08）の display（雛形。氏名ではなく役割で書く旨を含む）をそのまま出し、応答を終えて利用者の返事を待つ
 - 返事の全文を next の Write の path（consent-1.txt）に書き、next の consent check（B09）を実行する
 - 値を推測・補完しない（リポジトリ・過去の会話から顧客名や期間を埋めない）。入力の要求は AskUserQuestion にしない
-- B09 が不正を返したら、next のとおり 1 回だけ再提示し、返事を consent-2.txt に書く。なお不足なら CONSENT_MISSING（終了コード 10）で、audit-scope が `audit-scope confirm: 停止（CONSENT_MISSING）` を返し、本スキルが session end を実行する
+- B09 が不正を返したら、next のとおり 1 回だけ再提示し、返事を consent-2.txt に書く。なお不足なら CONSENT_MISSING（終了コード 10）で、audit-scope が `audit-scope confirm: 停止（CONSENT_MISSING）` を返し、本スキルが tree verify（B06 の後なので B30。読み取りだけ）→ session end を実行する
 - 合格したら `audit-scope confirm: 完了（区分 customer）` が返る
 
 ### Phase 3: 計画と承認
@@ -41,7 +41,7 @@
 | 生成ファイル | 保存先の `customers/<顧客名>/targets/<対象名>/` の consent.json・scope.json・台帳・報告書（スクリプトが書く） |
 | 標準出力（要約） | 雛形・承諾の記録の行・計画本文（承諾の再掲）・提出前の確認（どれも display の逐語） |
 | AskUserQuestion | 2 回（1 回目 1 問・2 回目 4 問）。承諾の記録の入力の要求は回数に数えない |
-| 終了状態 | 成功（承諾がそろったとき）／ CONSENT_MISSING・CONTRACT_UNCONFIRMED・AI_PROCESSING_UNCONFIRMED のときは開始しない（3 要素を出して session end） |
+| 終了状態 | 成功（承諾がそろったとき）／ CONSENT_MISSING・CONTRACT_UNCONFIRMED・AI_PROCESSING_UNCONFIRMED のときは開始しない（3 要素を出して tree verify → session end） |
 
 ## 分岐の根拠
 

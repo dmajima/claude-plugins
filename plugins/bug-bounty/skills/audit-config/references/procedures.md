@@ -1,6 +1,6 @@
 # 実行手順（audit-config）
 
-`audit-config` の、設定の packet（config-auditor）の処理の詳しい手順。観点の範囲は [viewpoints.md](viewpoints.md)、エージェントの段は [agents.md](agents.md) を参照する。段の順（最初の B16 から報告書・終了まで）と、封筒・道具の共通の作法は `bug-bounty:orchestrator-audit` が持ち、本書と食い違えば送らない・聞かない・止める側に従う。
+`audit-config` の、設定の packet（config-auditor）の処理の詳しい手順。観点の範囲は [viewpoints.md](viewpoints.md)、エージェントの段は [agents.md](agents.md) を参照する。段の順（最初の B16 から終了まで。報告書の段の B28 を実行するのは `bug-bounty:audit-report` だけ）と、封筒・道具の共通の作法は `bug-bounty:orchestrator-audit` が持ち、本書と食い違えば送らない・聞かない・止める側に従う。
 
 > 本スキルは環境構築を持たない。Python は bb.sh が作業フォルダの venv で起動し、モデルは python を直接呼ばない。
 
@@ -40,7 +40,7 @@
 | work next | 次の packet の `agent` が config-auditor | 本書の 2 章で処理する |
 | work next | 次の packet の `agent` が static-reviewer・finding-verifier | `bug-bounty:audit-static` の規則で処理する（同じ実行でまだ読み込んでいなければ Skill で読み込む） |
 | work next | 次の packet の `agent` が dependency-analyst・`data.need` が `intel_query` | `bug-bounty:audit-deps` の規則で処理する |
-| work next | `data.done` が true（`next` は B28） | display を出し、B28 を実行せずに `bug-bounty:orchestrator-audit` の段の順（報告書）に戻る |
+| work next | `data.done` が true（`next` は B28） | display を出し、B28 を実行せずに `bug-bounty:orchestrator-audit` の段の順の報告書の段に戻る。B28 は `bug-bounty:audit-report` だけが実行する（入口も `next` の B28 を実行せず、audit-report を呼ぶ） |
 | どれでも | 終了コードが 0 以外 | display（stop の 3 要素を含む）をそのまま出し、`bug-bounty:orchestrator-audit` の封筒の扱い（終了コードごとの session end・window close）に戻る |
 
 - B17 を実行するのは、B20 の `next` が B17 のときだけである。モデルの判断で B17 を実行してはならない
