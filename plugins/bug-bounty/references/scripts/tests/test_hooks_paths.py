@@ -1,0 +1,389 @@
+# パスの欄の文字列の検査の試験（LD-88。hooks/guard.py の network_spelling・path_fields_ok・write_allowed と guard.sh の高速経路）
+# - L1 の表（tables/ld88_network_paths.json）: realpath・lstat・stat・open などを、表の綴りで呼ばれたら失敗する偽物に
+#   差し替えて decide_window を回し、UNC・\\?\UNC\・\\.\pipe\・//host・混在の綴りが、ファイルシステムに触れずに止まる
+# - 直接の関数（write_allowed・path_fields_ok）は、どの呼び出しでも失敗する偽物の下で、ネットワークの綴りを止める
+# - guard.sh の高速経路の検査（guard_fast_ok）と python の段の突き合わせ: bash の段が通す入力は python の段も通す
+# 名前解決・ネットワークは使わない（偽物が呼ばれた時点で失敗にする。ホスト名は予約のドメインだけ）
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import builtins
+import contextlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from datetime import datetime, timezone
+from unittest import mock
+
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+_SCRIPTS = os.path.dirname(_TESTS)
+if _SCRIPTS not in sys.path:
+    sys.path[:0] = [_SCRIPTS]
+
+from core import envpolicy, jsonio, paths, safe_io, window  # noqa: E402
+from core.deps import Deps  # noqa: E402
+from hooks import guard  # noqa: E402
+
+RUN = "r20261123T010203Z-1a2b3c4d"
+SID = "5b82308b-4773-4dea-9424-e47e5e450d22"
+ROOT = "C:/plug"
+ENTRY = ROOT + "/references/scripts/entry/bb.sh"
+GUARD_SH = os.path.join(_SCRIPTS, "hooks", "guard.sh")
+
+# ファイルシステムに触れる関数（os.path の述語は Windows では stat を通らない高速の実装があるので、述語も差し替える）
+FS_TARGETS = (
+    ("os.path", "realpath"),
+    ("os", "lstat"),
+    ("os", "stat"),
+    ("os", "open"),
+    ("os", "listdir"),
+    ("os", "scandir"),
+    ("os", "readlink"),
+    ("os.path", "exists"),
+    ("os.path", "lexists"),
+    ("os.path", "isdir"),
+    ("os.path", "isfile"),
+    ("os.path", "islink"),
+    ("builtins", "open"),
+    ("io", "open"),
+)
+_MODULES = {"os": os, "os.path": os.path, "builtins": builtins, "io": io}
+
+
+def load_table(name):
+    with open(os.path.join(_TESTS, "tables", name), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _fold(text):
+    return text.replace("\\", "/").lower()
+
+
+class Touched(AssertionError):
+    """偽物が呼ばれた（ファイルシステムに触れた）"""
+
+
+@contextlib.contextmanager
+def forbid_fs(prefix=None):
+    """FS_TARGETS を差し替える。prefix が None ならどの呼び出しでも失敗、文字列なら第 1 引数がその綴りで始まるときだけ失敗
+    （/ と \\ と大文字小文字を区別しない）。呼ばれた記録（関数名と引数）を返す"""
+    calls = []
+    originals = {}
+
+    def make(module_name, name, original):
+        def fake(*args, **kwargs):
+            target = args[0] if args else kwargs.get("path", kwargs.get("file"))
+            try:
+                text = os.fspath(target) if not isinstance(target, int) else None
+            except TypeError:
+                text = None
+            if isinstance(text, bytes):
+                text = text.decode("utf-8", "replace")
+            if prefix is None or (isinstance(text, str) and _fold(text).startswith(_fold(prefix))):
+                calls.append((module_name + "." + name, text))
+                raise Touched("%s.%s(%r)" % (module_name, name, text))
+            return original(*args, **kwargs)
+        return fake
+
+    patches = []
+    for module_name, name in FS_TARGETS:
+        module = _MODULES[module_name]
+        original = getattr(module, name)
+        originals[(module_name, name)] = original
+        patches.append(mock.patch.object(module, name, make(module_name, name, original)))
+    with contextlib.ExitStack() as stack:
+        for patch in patches:
+            stack.enter_context(patch)
+        yield calls
+
+
+class Clock(object):
+    def __init__(self, epoch=1795400000):
+        self.t = float(epoch)
+
+    def now(self):
+        return datetime.fromtimestamp(self.t, timezone.utc)
+
+
+class PathBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-paths-"))
+        self.home = os.path.join(self.tmp, "home", ".claude", ".local", "plugins", "bug-bounty")
+        self.clock = Clock()
+        self.deps = Deps(now=self.clock.now, token_hex=lambda n: "0" * (2 * n), local_tz=timezone.utc, home_base=self.home, env={})
+        self.roots = paths.roots(self.deps)
+        safe_io.ensure_dir(self.home, self.roots)
+        self.inbox = paths.inbox_dir(self.deps, RUN)
+        self.workspace = paths.workspace_dir(self.deps, RUN)
+        for folder in (self.inbox, self.workspace):
+            safe_io.ensure_dir(folder, self.roots)
+        self.allow = guard.load_allowlist()
+        venv = {"python": "C:/v/Scripts/python.exe", "pyvenv_cfg": "C:/v/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
+        work = {
+            "root": safe_io.to_slash(paths.work_dir(self.deps, RUN)),
+            "inbox": safe_io.to_slash(self.inbox),
+            "workspace": safe_io.to_slash(self.workspace),
+        }
+        capability = {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": jsonio.iso_utc(self.clock.now())}
+        self.win = window.create_window(self.deps, SID, RUN, "retest", venv, ENTRY, work, capability)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def fill(self, value):
+        if isinstance(value, str):
+            return value.replace("@INBOX@", safe_io.to_slash(self.inbox))
+        return value
+
+    def tool_input(self, tool, field, value):
+        data = {}
+        if tool == "Write":
+            data["content"] = "c"
+        elif tool == "Grep":
+            data["pattern"] = "x"
+        elif tool == "Glob" and field == "path":
+            data["pattern"] = "*"
+        if value is not None:
+            data[field] = value
+        return data
+
+    def raw(self, tool, tool_input):
+        data = {
+            "session_id": SID,
+            "transcript_path": "t.jsonl",
+            "cwd": "D:/somewhere",
+            "permission_mode": "default",
+            "hook_event_name": "PreToolUse",
+            "tool_name": tool,
+            "tool_input": tool_input,
+            "tool_use_id": "toolu_01",
+        }
+        return json.dumps(data, ensure_ascii=False).encode("utf-8")
+
+
+class NetworkPathTable(PathBase):
+    def test_ld88_rows(self):
+        table = load_table("ld88_network_paths.json")
+        for row in table["rows"]:
+            with self.subTest(id=row["id"]):
+                spec = row["input"]
+                value = self.fill(spec["value"])
+                forbid = self.fill(spec.get("forbid", value))
+                raw = self.raw(spec["tool"], self.tool_input(spec["tool"], spec["field"], value))
+                with forbid_fs(forbid) as calls:
+                    decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
+                self.assertEqual(calls, [])
+                self.assertEqual((decision.exit_code, decision.code), (row["expect"]["exit"], row["expect"]["code"]))
+                if decision.exit_code == 2:
+                    self.assertEqual(len(decision.lines), 2)
+                    self.assertNotIn("window close", "\n".join(decision.lines))
+
+    def test_fake_is_effective(self):
+        # 偽物が本当に差し替わっていること（差し替えが効かなければ上の表は何も確かめない）
+        unc = "\\\\attacker.example\\s\\x"
+        for module_name, name in FS_TARGETS:
+            with self.subTest(target=module_name + "." + name):
+                with forbid_fs(unc) as calls:
+                    with self.assertRaises(Touched):
+                        getattr(_MODULES[module_name], name)(unc)
+                self.assertEqual(len(calls), 1)
+
+
+class DirectFunctions(PathBase):
+    NETWORK = (
+        "\\\\attacker.example\\s\\x",
+        "\\\\?\\UNC\\attacker.example\\s\\x",
+        "\\\\.\\pipe\\x",
+        "//attacker.example/s/x",
+        "\\/attacker.example/s/x",
+        "/\\attacker.example\\s\\x",
+        "\\\\",
+        "//",
+    )
+
+    def test_network_spelling(self):
+        for value in self.NETWORK:
+            with self.subTest(value=value):
+                self.assertTrue(guard.network_spelling(value))
+        for value in ("", "/", "\\", "C:\\x", "C:/x", "/x", "\\x", "x//y", "x\\\\y", " \\\\h\\s", None, 7, b"\\\\h"):
+            with self.subTest(value=value):
+                self.assertFalse(guard.network_spelling(value))
+
+    def test_write_allowed_touches_nothing(self):
+        for value in self.NETWORK + (self.NETWORK[0] + "\\" + safe_io.to_slash(self.inbox) + "/args.txt",):
+            with self.subTest(value=value):
+                with forbid_fs(None) as calls:
+                    self.assertFalse(guard.write_allowed(value, self.win, self.deps, self.allow))
+                self.assertEqual(calls, [])
+
+    def test_write_outside_spelling_touches_nothing(self):
+        # 許可領域の綴りの接頭辞と一致しないものは、実体パスを確かめる前に止める
+        for value in ("C:/elsewhere/x.txt", "relative/args.txt", safe_io.to_slash(self.inbox) + "x/args.txt", safe_io.to_slash(self.workspace) + "-other/x.md"):
+            with self.subTest(value=value):
+                with forbid_fs(None) as calls:
+                    self.assertFalse(guard.write_allowed(value, self.win, self.deps, self.allow))
+                self.assertEqual(calls, [])
+
+    def test_write_inside_still_allowed(self):
+        # 綴りが一致したものは従来どおり実体パスを確かめて通す（大文字小文字と区切りの違いは Windows では同じ）
+        self.assertTrue(guard.write_allowed(os.path.join(self.inbox, "args.txt"), self.win, self.deps, self.allow))
+        self.assertTrue(guard.write_allowed(safe_io.to_slash(self.workspace) + "/draft.md", self.win, self.deps, self.allow))
+        if os.name == "nt":
+            self.assertTrue(guard.write_allowed(safe_io.to_slash(self.inbox).upper().replace("/", "\\") + "\\args.txt", self.win, self.deps, self.allow))
+
+    def test_marker_area_with_network_spelling(self):
+        # 印の work の綴りがネットワークの綴りなら、Write は実体パスを確かめずに止める
+        win = dict(self.win)
+        win["work"] = {"inbox": "//attacker.example/s/inbox", "workspace": "//attacker.example/s/workspace", "root": "//attacker.example/s"}
+        with forbid_fs(None) as calls:
+            self.assertFalse(guard.write_allowed("//attacker.example/s/inbox/args.txt", win, self.deps, self.allow))
+            self.assertFalse(guard.write_allowed("C:/x/args.txt", win, self.deps, self.allow))
+        self.assertEqual(calls, [])
+
+    def test_path_fields_ok(self):
+        with forbid_fs(None) as calls:
+            for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
+                for value in self.NETWORK:
+                    with self.subTest(tool=tool, field=field, value=value):
+                        self.assertFalse(guard.path_fields_ok(tool, {field: value}))
+                for value in ("C:\\x", "C:/x", "/x", "x", "**/*.py"):
+                    with self.subTest(tool=tool, field=field, value=value):
+                        self.assertTrue(guard.path_fields_ok(tool, {field: value}))
+                for value in (None, 7, ["x"], {"x": 1}):
+                    with self.subTest(tool=tool, field=field, value=value):
+                        self.assertFalse(guard.path_fields_ok(tool, {field: value}))
+            # 欄が無いのはよい。tool_input が object でないのは不可。パスの欄を持たない道具は見ない
+            self.assertTrue(guard.path_fields_ok("Grep", {"pattern": "x"}))
+            self.assertFalse(guard.path_fields_ok("Read", ["x"]))
+            self.assertTrue(guard.path_fields_ok("ToolSearch", {"file_path": "//attacker.example/s"}))
+            # 入れ子の欄は道具が使わないので見ない（直下の欄だけ）
+            self.assertTrue(guard.path_fields_ok("Read", {"file_path": "C:/x", "x": {"file_path": "//attacker.example/s"}}))
+        self.assertEqual(calls, [])
+
+
+# ---- guard.sh の高速経路の検査との突き合わせ ----
+
+
+def find_bash():
+    """Git Bash か POSIX の bash（Windows の System32 の bash は WSL を起動するので使わない）"""
+    folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
+    if os.name == "nt":
+        folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
+        folders.append(r"C:\Program Files\Git\bin")
+    return shutil.which("bash", path=os.pathsep.join(folders))
+
+
+BASH = find_bash()
+
+
+def run_bash(body, lines):
+    """guard.sh の関数を読み込んだ bash で body を実行する。入力は LF の一時ファイルから標準入力に 1 行ずつ渡す
+    （Windows では空白の無い引数を MSYS が glob と波括弧で展開し、文字列の標準入力は改行が CRLF に変わるため）"""
+    fd, lines_file = tempfile.mkstemp(prefix="bb-paths-", suffix=".txt")
+    os.close(fd)
+    try:
+        with open(lines_file, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("".join(line + "\n" for line in lines))
+        script = 'source "$GUARD_SH_PATH" --source-only || exit 3\nexec <"$LINES_FILE" || exit 4\n' + body
+        env = envpolicy.child_env()
+        env["GUARD_SH_PATH"] = GUARD_SH.replace("\\", "/")
+        env["LINES_FILE"] = lines_file.replace("\\", "/")
+        done = subprocess.run(
+            [BASH, "-c", script, "guard-paths"],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=120,
+        )
+    finally:
+        os.remove(lines_file)
+    if done.returncode != 0:
+        raise AssertionError("bash の実行に失敗: %s %s" % (done.returncode, done.stderr[:300]))
+    return done.stdout.split("\n")[:-1]
+
+
+def compact(tool, tool_input):
+    """Claude Code と同じく区切りに空白を入れない JSON（非 ASCII はそのまま）"""
+    data = {"session_id": SID, "transcript_path": "t.jsonl", "cwd": "x", "hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input, "tool_use_id": "t"}
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+@unittest.skipIf(BASH is None, "bash が見つからない")
+class FastPathParity(unittest.TestCase):
+    """bash の段（guard_fast_ok）が通す入力は、python の段（path_fields_ok）も通す。ネットワークの綴りは bash の段で通さない"""
+
+    def rows(self):
+        net = DirectFunctions.NETWORK
+        rows = []
+        for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
+            for value in net:
+                rows.append(("%s-%s-net-%r" % (tool, field, value), compact(tool, {field: value}), False))
+            for value in ("C:\\Users\\x\\a.txt", "C:/Users/x/a.txt", "/home/x", "a.txt", "\\single", "**/*.py", "日本語/ファイル.txt", "C:\\\\u0041"):
+                rows.append(("%s-%s-ok-%r" % (tool, field, value), compact(tool, {field: value}), True))
+        rows += [
+            ("read-no-field", compact("Read", {}), True),
+            ("grep-no-path", compact("Grep", {"pattern": "x"}), True),
+            ("toolsearch", compact("ToolSearch", {"query": "//attacker.example/s"}), True),
+            # JSON の逃がし（Claude Code は出さないが、疑わしいものとして python の段に回す）
+            ("escaped-u", compact("Read", {"file_path": "x"}).replace('"file_path":"x"', '"file_path":"\\u005c\\u005cattacker.example\\\\s"'), False),
+            ("escaped-u-ok", compact("Read", {"file_path": "x"}).replace('"file_path":"x"', '"file_path":"C:\\u0041"'), None),
+            ("escaped-slash", compact("Read", {"file_path": "x"}).replace('"file_path":"x"', '"file_path":"\\/\\/attacker.example\\/s"'), False),
+            ("ascii-json", json.dumps({"session_id": SID, "tool_name": "Read", "tool_input": {"file_path": "C:/日本"}}), None),
+            # 鍵が 2 回（入れ子・重複）は python の段が判定する
+            ("nested-key", compact("Read", {"file_path": "C:/x", "x": {"file_path": "//attacker.example/s"}}), None),
+            ("duplicate-key", compact("Read", {"file_path": "C:/x"}).replace('"file_path":"C:/x"', '"file_path":"C:/x","file_path":"//attacker.example/s"'), False),
+            # 値が文字列でない
+            ("number", compact("Read", {"file_path": 7}), False),
+            ("value-mentions-key", compact("Grep", {"pattern": "path", "path": "C:/x"}), None),
+        ]
+        return rows
+
+    def test_bash_fast_implies_python_allow(self):
+        rows = self.rows()
+        body = 'while IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
+        lines = run_bash(body, [raw for _name, raw, _want in rows])
+        self.assertEqual(len(lines), len(rows))
+        for (name, raw, want_bash), line in zip(rows, lines):
+            with self.subTest(row=name):
+                try:
+                    data = jsonio.loads(raw)
+                except jsonio.JsonError:
+                    # 重複した鍵などは python の段が読めずに止める（deny.parse_error）
+                    data = None
+                python_ok = data is not None and guard.path_fields_ok(data["tool_name"], data.get("tool_input"))
+                if line == "yes":
+                    self.assertTrue(python_ok, "bash の段だけが通した")
+                if want_bash is not None:
+                    self.assertEqual(line == "yes", want_bash)
+
+    def test_incomplete_head_is_not_fast(self):
+        # 入力の全体が先頭 4 KB に収まらない（GUARD_COMPLETE が空）なら Read・Grep・Glob は高速経路に回さない
+        raw = compact("Read", {"file_path": "C:/x"})
+        body = 'while IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=; GUARD_MALFORMED=; guard_head_tool; ' \
+               'if guard_fast_ok; then echo yes; else echo no; fi; done'
+        self.assertEqual(run_bash(body, [raw, compact("ToolSearch", {"query": "x"})]), ["no", "yes"])
+
+    def test_complete_flag_from_read(self):
+        # guard_main の read: 4,096 バイト未満で終わりに達した入力だけが「全体が収まった」になる
+        body = (
+            'while IFS= read -r line; do printf "%s" "$line" | { IFS= read -r -d "" -n "$GUARD_HEAD_MAX" h; rc=$?; '
+            'if [ "$rc" -ne 0 ]; then echo "complete ${#h}"; else echo "partial ${#h}"; fi; }; done'
+        )
+        small = compact("Read", {"file_path": "C:/x"})
+        big = compact("Read", {"file_path": "C:/" + "a" * 5000})
+        exact = compact("Read", {"file_path": "C:/"})
+        exact = exact.replace('"C:/"', '"C:/' + "a" * (4096 - len(exact)) + '"')
+        self.assertEqual(len(exact), 4096)
+        self.assertEqual(run_bash(body, [small, big, exact]), ["complete %d" % len(small), "partial 4096", "partial 4096"])
+
+
+if __name__ == "__main__":
+    unittest.main()

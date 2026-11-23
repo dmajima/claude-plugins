@@ -9,6 +9,7 @@
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して窓を開く）
 # - 窓の中: 高速経路（先頭 4 KB の中で tool_name の鍵がちょうど 1 回で、値が高速許可の名前）と、窓を閉じる命令
 #   （B32。tool_input の直下の command がちょうど 1 回で、印の run_id と一致するときだけ）は bash だけで通す。
+#   Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄が \\・// で始まらないときだけ（LD-88 の (2)）。
 #   それ以外は、印に記録した python を確かめてから guard.py --phase window に入力の全体（読んだ先頭と残り）を渡す
 # - 止めたときの理由文に許可形の命令を書かない（LD-56 の (1)）
 # bash 3.2 の書き方に限る。JSON を書かない（書くのは guard.py）。入力の本文と環境変数の値を残さない
@@ -50,8 +51,11 @@ GUARD_RE_SUM='^[0-9a-f]{64}$'
 GUARD_RE_DRIVE='^[A-Za-z]:/'
 GUARD_RE_MSYSDRIVE='^/([A-Za-z])/(.*)$'
 GUARD_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
+# 鍵の後の文字列の値（JSON の逃がしの綴りのまま取り出す）
+GUARD_RE_STRVAL='[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
 
 GUARD_HEAD=
+GUARD_COMPLETE=
 GUARD_MALFORMED=
 GUARD_SID=
 GUARD_FLAGS=
@@ -281,14 +285,51 @@ guard_head_tool() {
   fi
 }
 
+guard_path_value_ok() {
+  # LD-88 の (2): $1 の鍵が先頭に無いか、ちょうど 1 回で値が文字列で、その値（JSON の逃がしの綴りのまま）が
+  # 区切り 2 つ（\\・//・混在）で始まらず、\u・\/ の逃がしを含まないときだけ 0（ファイルシステムに触れない）
+  local key="\"$1\"" re value plain
+  case $GUARD_HEAD in
+    *"$key"*"$key"*) return 1 ;;
+    *"$key"*) ;;
+    *) return 0 ;;
+  esac
+  re="$key$GUARD_RE_STRVAL"
+  [[ $GUARD_HEAD =~ $re ]] || return 1
+  value=${BASH_REMATCH[1]}
+  # 逃がした \（\\ の 2 文字）を先に別の文字にしてから、残った \u・\/ を疑わしいものとして扱う
+  plain=${value//\\\\/X}
+  case $plain in
+    *'\u'* | *'\/'*) return 1 ;;
+  esac
+  case $value in
+    '\\\\'* | '\\/'* | '/\\'* | '//'*) return 1 ;;
+  esac
+  return 0
+}
+
+guard_fast_ok() {
+  # 高速経路で通してよいか（LD-88 の (2)）。Read・Grep・Glob は入力の全体が先頭に収まり、パスの欄が上の検査に合うときだけ
+  case $GUARD_TOOL in
+    Read) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok file_path ;;
+    Grep) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path ;;
+    Glob) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path && guard_path_value_ok pattern ;;
+    *) return 0 ;;
+  esac
+}
+
 guard_in_window() {
   # 3.3 の 5: 窓の中（自分の session_id の印のファイルがある）
   local marker=$1 py cfg sha created expires now deadline
   guard_head_tool
-  # a 高速経路（bash の組み込みだけ。読み込みは先頭 4 KB だけ）
+  # a 高速経路（bash の組み込みだけ。読み込みは先頭 4 KB だけ）。パスの欄の検査に合わないものは python の段が判定する
   if [ -n "$GUARD_TOOL" ]; then
     case " $GUARD_FAST_PATH " in
-      *" $GUARD_TOOL "*) exit 0 ;;
+      *" $GUARD_TOOL "*)
+        if guard_fast_ok; then
+          exit 0
+        fi
+        ;;
     esac
   fi
   # c 印の bash が読む欄（読めない・欠ける → 窓の外）
@@ -347,11 +388,14 @@ guard_main() {
     '' | B | E | BE) GUARD_FLAGS=${1:-} ;;
     *) GUARD_FLAGS=X ;;
   esac
-  # 1 先頭 4 KB（LC_ALL=C でバイト単位）。read が 0 で終わり 4,096 バイト未満なら NUL で止まった（malformed）
+  # 1 先頭 4 KB（LC_ALL=C でバイト単位）。read が 0 で終わり 4,096 バイト未満なら NUL で止まった（malformed）。
+  #   read が 0 以外で終わったら入力の終わりに達した（入力の全体が先頭に収まった。LD-88 の (2)）
   IFS= read -r -d '' -n "$GUARD_HEAD_MAX" GUARD_HEAD
   rc=$?
   if [ "$rc" -eq 0 ] && [ "${#GUARD_HEAD}" -lt "$GUARD_HEAD_MAX" ]; then
     GUARD_MALFORMED=1
+  elif [ "$rc" -ne 0 ]; then
+    GUARD_COMPLETE=1
   fi
   case ${HOME:-} in
     /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;

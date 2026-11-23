@@ -598,6 +598,32 @@ th_raw '{"session_id":"'"$TH_SID"'","tool_input":{"file_path":"x"},"tool_use_id"
 th_pycheck hk-w-no-tool-name 2 '止めました' deny.parse_error
 th_input Read '{"text":"\"tool_name\":\"Read\""}'
 th_check hk-w-fast-escaped-mention 0 - -
+# LD-88: パスの欄が \\・// で始まる Read・Grep・Glob は高速経路に回さず、python の段が文字列で止める
+th_json_str '\\attacker.example\s\x'
+th_input Read "{\"file_path\":\"$TH_JSON\"}"
+th_pycheck hk-w-unc-read 2 'パスの欄が' deny.network_path
+th_input Glob "{\"pattern\":\"*\",\"path\":\"$TH_JSON\"}"
+th_pycheck hk-w-unc-glob 2 'パスの欄が' deny.network_path
+th_input Glob '{"pattern":"//attacker.example/s/**"}'
+th_pycheck hk-w-unc-glob-pattern 2 'パスの欄が' deny.network_path
+th_input Grep '{"pattern":"x","path":"//attacker.example/s"}'
+th_pycheck hk-w-unc-grep 2 'パスの欄が' deny.network_path
+th_json_str '\\?\UNC\attacker.example\s\x'
+th_input Read "{\"file_path\":\"$TH_JSON\"}"
+th_pycheck hk-w-unc-read-long 2 'パスの欄が' deny.network_path
+th_json_str '\/attacker.example/s/x'
+th_input Read "{\"file_path\":\"$TH_JSON\"}"
+th_pycheck hk-w-unc-read-mixed 2 'パスの欄が' deny.network_path
+th_input Read '{"file_path":"\u005c\u005cattacker.example\\s"}'
+th_pycheck hk-w-unc-read-escaped 2 'パスの欄が' deny.network_path
+# ふつうの Windows のパス（C:\ と C:/）の Read は高速経路で通る（hook.jsonl が増えない）
+th_json_str 'C:\Users\x\a.txt'
+th_input Read "{\"file_path\":\"$TH_JSON\"}"
+th_check hk-w-read-drive-backslash 0 - -
+th_input Read '{"file_path":"C:/Users/x/a.txt"}'
+th_check hk-w-read-drive-slash 0 - -
+th_input Grep '{"pattern":"x","path":"C:/src"}'
+th_check hk-w-grep-drive 0 - -
 # Edit 系と許可名の外
 for th_tool in Edit MultiEdit NotebookEdit; do
   th_input "$th_tool" '{"file_path":"x"}'
@@ -739,6 +765,11 @@ th_write_input "args.txt"
 th_pycheck hk-w-write-relative 2 "$TH_W_DENY" deny.write_area
 th_write_input "$TH_INBOX/../../../control/$TH_SID/window.json"
 th_pycheck hk-w-write-dotdot 2 "$TH_W_DENY" deny.write_area
+# LD-88: UNC の Write は、実体パスを確かめる前に文字列で止める
+th_write_input '\\attacker.example\s\x'
+th_pycheck hk-w-write-unc 2 "$TH_W_DENY" deny.write_area
+th_write_input "//attacker.example/s$TH_INBOX/args.txt"
+th_pycheck hk-w-write-unc-inbox 2 "$TH_W_DENY" deny.write_area
 # Agent（名前空間つきの 4 つとの完全一致・run_in_background は false だけ・観測した欄だけ。LD-30・LD-56 の (4)）
 TH_A_DENY='Agent の呼び出しが許可の形と一致しません'
 for th_agent in static-reviewer dependency-analyst config-auditor finding-verifier; do

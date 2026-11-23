@@ -71,6 +71,7 @@ REASONS = {
     "deny.nonce_used": "probe run の nonce は使い捨てです（同じ nonce の witness が既にあります）",
     "deny.witness_write": "probe run の witness を書けません",
     "deny.write_area": "Write の書き先が許可領域の外です",
+    "deny.network_path": "パスの欄が \\\\ か // で始まるか、文字列ではありません（UNC などのネットワークや装置の場所の綴りは窓の中で使いません）",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
     "deny.skill": "Skill の名前が許可名と一致しません",
     "deny.base_mismatch": "HOME と python の段のホーム側の基点が食い違っています",
@@ -82,6 +83,11 @@ OUTSIDE_LINES = {
     "pass.marker_invalid": "bug-bounty: 窓の印が読めないか壊れているので、窓の外として扱います",
     "pass.expired": "bug-bounty: 窓の期限が切れているので、窓の外として扱います",
 }
+
+# LD-88: パスの欄（ファイルシステムに触れる前に文字列だけで確かめる。Write の file_path は write_allowed が見る）
+PATH_FIELDS = {"Read": ("file_path",), "Grep": ("path",), "Glob": ("path", "pattern")}
+# Windows の綴りでは / と \ を同じ区切りとして扱う（ほかの OS でも同じ規則で止める側に倒す）
+SEPARATORS = ("/", "\\")
 
 REST_CHARS = re.compile(r"[A-Za-z0-9 ._-]+")
 _MSYS_DRIVE = re.compile(r"/([A-Za-z])/(.*)", re.S)
@@ -216,6 +222,37 @@ def _short(value, limit):
 
 def _command_sha256(command):
     return hashlib.sha256(command.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def network_spelling(value):
+    """LD-88: 先頭の 2 文字がどちらも区切り（/ か \\ の混在を含む）の綴りか（UNC・拡張長の接頭辞・装置の名前空間・/ 2 つで始まるホストの綴りが当たる。文字列だけで決め、
+    ファイルシステムに触れない。拒否より前に名前解決・SMB・WebDAV が起きる経路を塞ぐ）"""
+    return isinstance(value, str) and len(value) >= 2 and value[0] in SEPARATORS and value[1] in SEPARATORS
+
+
+def path_fields_ok(tool, tool_input):
+    """LD-88: Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が無いのはよい）。
+    文字列だけで決め、realpath・lstat・open などを呼ばない"""
+    fields = PATH_FIELDS.get(tool, ())
+    if not fields:
+        return True
+    if not isinstance(tool_input, dict):
+        return False
+    for name in fields:
+        if name in tool_input:
+            value = tool_input[name]
+            if not isinstance(value, str) or network_spelling(value):
+                return False
+    return True
+
+
+def _below_spelling(file_path, area):
+    """file_path の綴りが area（窓の印の work.inbox・work.workspace）の綴りの配下か（文字列だけ。Windows は os.path.normcase で
+    大文字小文字と区切りの / と \\ をそろえる）。area がネットワークの綴りなら不可"""
+    if not isinstance(area, str) or not area or network_spelling(area) or _has_control(area):
+        return False
+    want = os.path.normcase(area).rstrip(os.sep)
+    return bool(want) and os.path.normcase(file_path).startswith(want + os.sep)
 
 
 def usable_session_id(sid):
@@ -397,10 +434,15 @@ def _components_ok(base, directory):
 
 def write_allowed(file_path, win, deps, allow):
     """3.3 の 8: 絶対パスで、親の実体パスが印の work.inbox と等しい（直下で名前が 0.2 の形）か work.workspace の配下。
-    ホーム側の基点から親までの各部分がリンク・junction でない。既存のファイルがリンク・通常のファイル以外なら不可"""
-    if not isinstance(file_path, str) or file_path == "" or _has_control(file_path):
+    ホーム側の基点から親までの各部分がリンク・junction でない。既存のファイルがリンク・通常のファイル以外なら不可。
+    LD-88: ファイルシステムに触れる前に文字列で決める。ネットワークの綴りは止め、inbox・workspace の綴りの接頭辞と
+    一致したものだけ実体パスを確かめる"""
+    if not isinstance(file_path, str) or file_path == "" or _has_control(file_path) or network_spelling(file_path):
         return False
     try:
+        work = win["work"]
+        if not (_below_spelling(file_path, work["inbox"]) or _below_spelling(file_path, work["workspace"])):
+            return False
         if not os.path.isabs(file_path):
             return False
         absolute = os.path.abspath(file_path)
@@ -409,7 +451,6 @@ def write_allowed(file_path, win, deps, allow):
         if name in ("", os.curdir, os.pardir):
             return False
         real_parent = os.path.realpath(parent)
-        work = win["work"]
         inbox = os.path.realpath(work["inbox"])
         workspace = os.path.realpath(work["workspace"])
         if os.path.normcase(real_parent) == os.path.normcase(inbox):
@@ -582,7 +623,10 @@ def decide_window(raw, sid, deps, plugin_root, allow=None):
     elif tool not in allow.names:
         decision = _deny("deny.not_allowed", deps, sid)
     elif tool in allow.fast:
-        decision = Decision(0, "allow.fast")
+        if path_fields_ok(tool, tool_input):
+            decision = Decision(0, "allow.fast")
+        else:
+            decision = _deny("deny.network_path", deps, sid)
     elif tool in COMMAND_TOOLS:
         decision, command = _decide_command(data, win, sid, deps, plugin_root, allow)
     elif tool == "Write":
