@@ -227,8 +227,12 @@ def _references_ready():
     return os.path.isfile(reasons.default_path()) and os.path.isfile(fixedtext.default_path())
 
 
-@unittest.skipUnless(_references_ready(), "reason-codes.json か fixed-texts.json がまだ無い")
 class Flow(BbShBase):
+    def setUp(self):
+        # 配布物の資産が無いときは skip せず失敗にする（LD-63 の (2)）。一時のフォルダを作る前に確かめる（setUp の失敗では tearDown が走らない）
+        self.assertTrue(_references_ready(), "reason-codes.json か fixed-texts.json がありません（配布物の欠け）")
+        BbShBase.setUp(self)
+
     def test_audit_without_hook(self):
         code, start = self.bb("session", "start", "--mode", "audit", timeout=300)
         self.assertEqual(code, 0, start)

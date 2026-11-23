@@ -1,0 +1,29 @@
+{
+  "schema": "bb.snapshot.osv-index/1",
+  "note": "querybatch の答え（ecosystem・name・version → 記録の ID の並び）。tests/fixtures/build_repos.py の DEPS_FILES と名前と版を合わせてある",
+  "packages": [
+    {
+      "ecosystem": "PyPI",
+      "name": "bb-fixture-web",
+      "version": "1.2.0",
+      "vulns": [
+        "GHSA-2f3g-4h5j-6m7p",
+        "GHSA-3c4f-5g6h-7j8m"
+      ]
+    },
+    {
+      "ecosystem": "PyPI",
+      "name": "bb-fixture-yaml",
+      "version": "3.1.0",
+      "vulns": [
+        "PYSEC-2026-90002"
+      ]
+    },
+    {
+      "ecosystem": "PyPI",
+      "name": "bb-fixture-safe",
+      "version": "2.0.0",
+      "vulns": []
+    }
+  ]
+}

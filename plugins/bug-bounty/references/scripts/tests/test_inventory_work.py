@@ -354,10 +354,11 @@ class LedgerReadsPacket(unittest.TestCase):
     """packet の形が ledger（B20。T1-03）の読み手と合う: 候補の candidate_id・観点・規則・助言・検証の対象の一覧。"""
 
     def setUp(self):
+        # 配布物のモジュールが無いときは skip せず失敗にする（LD-63 の (2)）。一時のフォルダを作る前に確かめる
         try:
             from ledger import ledger as ledger_mod
-        except ImportError:
-            self.skipTest("ledger がまだありません")
+        except ImportError as exc:
+            self.fail("ledger がありません（配布物の欠け）: %s" % exc.__class__.__name__)
         self.ledger = ledger_mod
         self.home = support.TempHome()
 

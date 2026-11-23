@@ -36,6 +36,9 @@ def canaries():
         "bearer24_value": "Q" * 24,
         "bearer25": "Bea" + "rer " + "Q" * 25,
         "bearer25_value": "Q" * 25,
+        # base64url にしたときに - か _ が現れる値（標準の base64 では解けない。base64url の塊を解く経路を見分ける。ac16-025）
+        "bearer_tilde": "Bea" + "rer " + "Q~" * 10,
+        "bearer_tilde_value": "Q~" * 10,
         "binary": bytes(range(1, 31)) + bytes(range(200, 230)),
     }
 

@@ -77,8 +77,8 @@ class PreflightRules(unittest.TestCase):
     def test_scope_does_not_import_preflight(self):
         # 循環を作らない（scope は tmp/preflight.json を読むだけ）
         base = os.path.join(_SCRIPTS, "scope")
-        if not os.path.isdir(base):
-            self.skipTest("scope がまだ無い")
+        # 配布物のフォルダが無いときは skip せず失敗にする（LD-63 の (2)）
+        self.assertTrue(os.path.isdir(base), "scope がありません（配布物の欠け）")
         for file_name in sorted(os.listdir(base)):
             if not file_name.endswith(".py"):
                 continue

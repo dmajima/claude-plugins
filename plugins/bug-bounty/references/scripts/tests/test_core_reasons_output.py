@@ -126,8 +126,8 @@ class Order(unittest.TestCase):
                     reasons.ReasonBook(rows)
 
     def test_real_book_matches_contract(self):
-        if not os.path.isfile(reasons.default_path()):
-            self.skipTest("reason-codes.json がまだ無い")
+        # 配布物の資産が無いときは skip せず失敗にする（LD-63 の (2)）
+        self.assertTrue(os.path.isfile(reasons.default_path()), "reason-codes.json がありません（配布物の欠け）")
         book = reasons.load_book()
         self.assertEqual(sorted(book.by_code), sorted(ORDERED + RUN_ONLY))
         for index, code in enumerate(ORDERED):

@@ -24,15 +24,20 @@ from core import deps as deps_mod  # noqa: E402
 from core import envpolicy, safe_io  # noqa: E402
 from tree import git_ro  # noqa: E402
 
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+if _TESTS not in sys.path:
+    sys.path[:0] = [_TESTS]
+
+from fixtures import build_repos  # noqa: E402
+
 TABLES = os.path.join(SCRIPTS, "tests", "tables")
 RUN_ID = "r20261123T010203Z-1a2b3c4d"
 
 
 def load_table(name):
+    """表の行（batch が first でも rest でも回す。LD-63 の (3)。行を黙って捨てない）"""
     with open(os.path.join(TABLES, name), "r", encoding="utf-8") as f:
         table = json.load(f)
-    if table.get("batch", "first") != "first":
-        return []
     return table["rows"]
 
 
@@ -178,87 +183,19 @@ class Sandbox(object):
 
 
 # ---- AC-01 の 4 版の fixture（修正前・修正後・一部修正・経路移動。合成のコードだけ）----
+# 中身と作り方は tests/fixtures/build_repos.py（demo.sh の prepare と共用）。ここは Sandbox の上で作る入口と名前を保つ
 
-APP_BEFORE = (
-    "import sqlite3\n\n"
-    "def find_user(conn, name):\n"
-    "    cur = conn.cursor()\n"
-    "    cur.execute(\"SELECT id FROM users WHERE name = '%s'\" % name)\n"
-    "    return cur.fetchall()\n\n"
-    "def find_order(conn, order_id):\n"
-    "    cur = conn.cursor()\n"
-    "    cur.execute(\"SELECT * FROM orders WHERE id = \" + order_id)\n"
-    "    return cur.fetchall()\n"
-)
-APP_AFTER = (
-    "import sqlite3\n\n"
-    "def find_user(conn, name):\n"
-    "    cur = conn.cursor()\n"
-    "    cur.execute(\"SELECT id FROM users WHERE name = ?\", (name,))\n"
-    "    return cur.fetchall()\n\n"
-    "def find_order(conn, order_id):\n"
-    "    cur = conn.cursor()\n"
-    "    cur.execute(\"SELECT * FROM orders WHERE id = ?\", (order_id,))\n"
-    "    return cur.fetchall()\n"
-)
-APP_PARTIAL = (
-    "import sqlite3\n\n"
-    "def find_user(conn, name):\n"
-    "    cur = conn.cursor()\n"
-    "    cur.execute(\"SELECT id FROM users WHERE name = ?\", (name,))\n"
-    "    return cur.fetchall()\n\n"
-    "def find_order(conn, order_id):\n"
-    "    cur = conn.cursor()\n"
-    "    cur.execute(\"SELECT * FROM orders WHERE id = \" + order_id)\n"
-    "    return cur.fetchall()\n"
-)
-APP_MOVED = "from lib.db import find_order, find_user\n\n__all__ = [\"find_user\", \"find_order\"]\n"
-VERSIONS = ("before", "after", "partial", "moved")
-
-COMMON_FILES = {
-    "README.md": b"# fixture\r\nCRLF \xe3\x81\xae\xe8\xa1\x8c\r\n",
-    "docs/sjis.txt": "診断の対象（Shift-JIS）\n".encode("cp932"),
-    ".gitignore": "*.log\nbuild/\n",
-    "lib/__init__.py": "",
-    "lib/util.py": "def clamp(v, lo, hi):\n    return max(lo, min(hi, v))\n",
-    "app.py": APP_BEFORE,
-}
-
-
-def version_files(name):
-    files = dict(COMMON_FILES)
-    if name == "after":
-        files["app.py"] = APP_AFTER
-    elif name == "partial":
-        files["app.py"] = APP_PARTIAL
-    elif name == "moved":
-        files["app.py"] = APP_MOVED
-        files["lib/db.py"] = APP_BEFORE
-    return files
-
-
-def add_unmanaged(path):
-    """未追跡・無視・空のフォルダを置く（AC-01 の fixture の要素）"""
-    write(os.path.join(path, "notes.txt"), "untracked\n")
-    write(os.path.join(path, "debug.log"), "ignored\n")
-    write(os.path.join(path, "build", "out.bin"), b"\x00\x01\x02ignored")
-    os.makedirs(os.path.join(path, "empty"))
+APP_BEFORE = build_repos.APP_BEFORE
+APP_AFTER = build_repos.APP_AFTER
+APP_PARTIAL = build_repos.APP_PARTIAL
+APP_MOVED = build_repos.APP_MOVED
+VERSIONS = build_repos.VERSIONS
+COMMON_FILES = build_repos.COMMON_FILES
+version_files = build_repos.version_files
+add_unmanaged = build_repos.add_unmanaged
 
 
 def build_version(sb, name, git=True, tag=None):
     """AC-01 の 1 版を作る。git は v0（修正前）と v1（その版）の 2 コミット、walk は git なしの同じ内容"""
     path = sb.path("%s-%s%s" % ("git" if git else "walk", name, "" if tag is None else "-" + tag))
-    if git:
-        sb.init_repo(path, COMMON_FILES, message="v0")
-        if name != "before":
-            files = version_files(name)
-            for rel, data in sorted(files.items()):
-                write(os.path.join(path, *rel.split("/")), data)
-            sb.git(["add", "-A"], path)
-            sb.git(["commit", "-q", "-m", "v1 " + name], path)
-    else:
-        os.makedirs(path)
-        for rel, data in sorted(version_files(name).items()):
-            write(os.path.join(path, *rel.split("/")), data)
-    add_unmanaged(path)
-    return path
+    return build_repos.build_version_at(path, name, git=sb.git if git else None)

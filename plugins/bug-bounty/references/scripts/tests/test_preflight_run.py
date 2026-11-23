@@ -744,10 +744,11 @@ class ScopeContract(RunBase):
         self.assertIn("基準: 顧客の資産では使わない", doc["launch_line"])
 
     def test_scope_reader_accepts_the_record(self):
+        # 配布物のモジュールが無いときは skip せず失敗にする（LD-63 の (2)）
         try:
             from scope import plan as plan_mod
-        except ImportError:
-            self.skipTest("scope がまだ無い")
+        except ImportError as exc:
+            self.fail("scope がありません（配布物の欠け）: %s" % exc.__class__.__name__)
         self.sb.make_run()
         self.b05(cwd=self.sb.target)
         doc = plan_mod.preflight_material(self.sb.deps(), RUN)

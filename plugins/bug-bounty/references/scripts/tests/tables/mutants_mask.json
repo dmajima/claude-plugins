@@ -1,0 +1,27 @@
+{"ac": "AC-16", "inv": ["INV-11"], "batch": "first", "module": "report/mask.py",
+ "tables": ["ac16_report_mask.json", "ac29_report_markdown.json"],
+ "note": "マスク（report/mask.py）の変異（AC-38 の範囲・判定・マスクの 3 モジュールの 1 つ）。変異を当てた関数に差し替えて AC-16 の表（伏せ方・変形を含む走査・封筒で変えない機械の値）と AC-29 の表（Markdown への埋め込み）と、下の rows を回し、must_fail の行がすべて落ちることを確かめる（検出 100%。7.3）。rows は検査ができないときの fail-closed の行（ledger の mask_text を失敗させる）。base64url を解かない変異は AC-16 の表の ac16-025（base64url に - か _ が現れる値）で見分ける。変異の実体は test_mask_mutants.py の _mutants。秘密の形の値はファイルに書かず、report_support が実行時に組み立てる（ここには名前だけを書く）",
+ "rows": [
+  {"id": "mmask-01", "func": "mask_text", "fault": "ledger_error", "input": [["text", "秘密を含むかもしれない文"]], "expect": {"redacted": true}},
+  {"id": "mmask-02", "func": "mask", "fault": "ledger_error", "input": [["text", "秘密を含むかもしれない文"]], "expect": {"raises": "MaskError", "exit_code": 1}},
+  {"id": "mmask-03", "func": "mask_text", "fault": "ledger_error", "input": [["text", "r20261123T010203Z-1a2b3c4d"]], "expect": {"unchanged": true}}
+ ],
+ "mutants": [
+  {"id": "m01_no_escape_decoding", "note": "百分率符号化・\\u と \\x の逃がし・HTML の文字参照を解いた行を走査しない", "must_fail": ["ac16-002", "ac16-005", "ac16-006", "ac16-024"]},
+  {"id": "m02_no_encoded_tokens", "note": "base64・base64url・16 進の塊を解いて走査しない", "must_fail": ["ac16-003", "ac16-004", "ac16-007"]},
+  {"id": "m03_no_hex_candidate", "note": "16 進の塊を解かない", "must_fail": ["ac16-004"]},
+  {"id": "m04_no_base64url", "note": "base64url の塊を解かない", "must_fail": ["ac16-025"]},
+  {"id": "m05_protect_nothing", "note": "機械の値（16 進・run_id・bb.sh の命令）だけの文字列も封筒で伏せる", "must_fail": ["ac16-018", "ac16-019"]},
+  {"id": "m06_protect_everything", "note": "封筒のすべての文字列を機械の値として素通しする", "must_fail": ["ac16-023", "ac16-024"]},
+  {"id": "m07_protect_partial_match", "note": "機械の値を全体一致でなく部分一致で見る（16 進を含む文を素通しする）", "must_fail": ["ac16-023"]},
+  {"id": "m08_sanitizer_raises", "note": "封筒の sanitizer が検査の失敗を外に出す（伏せた印に置き換えない）", "must_fail": ["mmask-01"]},
+  {"id": "m09_report_side_swallows", "note": "報告書の側が検査の失敗を飲み込んで、伏せないまま書く", "must_fail": ["mmask-02"]},
+  {"id": "m10_no_hidden_marks", "note": "隠し文字と制御文字を見える印にしない", "must_fail": ["ac29m-009", "ac29m-010", "ac29m-018"]},
+  {"id": "m11_no_markdown_escape", "note": "Markdown の記号を逃がさない", "must_fail": ["ac29m-001", "ac29m-002", "ac29m-003", "ac29m-004", "ac29m-005", "ac29m-006", "ac29m-012", "ac29m-014"]},
+  {"id": "m12_fixed_fence", "note": "コードブロックの囲いを中の最長のバッククォートより長くしない", "must_fail": ["ac29m-016", "ac29m-017"]},
+  {"id": "m13_no_cell_limit", "note": "表の 1 セルを 40 字に切らない", "must_fail": ["ac29m-011", "ac29m-012"]},
+  {"id": "m14_no_start_escape", "note": "行頭の見出し・箇条・番号の印を逃がさない", "must_fail": ["ac29m-004", "ac29m-005", "ac29m-006"]},
+  {"id": "m15_any_fence_lang", "note": "コードブロックの言語名を一覧で絞らない", "must_fail": ["ac29m-015"]},
+  {"id": "m16_no_entity_decoding", "note": "HTML の文字参照を解かない", "must_fail": ["ac16-006"]},
+  {"id": "m17_no_percent_decoding", "note": "百分率符号化を解かない", "must_fail": ["ac16-002", "ac16-024"]}
+ ]}

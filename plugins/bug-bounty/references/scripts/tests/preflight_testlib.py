@@ -31,10 +31,9 @@ VERSION_OUTPUT = "2.1.317 (Claude Code)\n"
 
 
 def load_table(name):
+    """表の行（batch が first でも rest でも回す。LD-63 の (3)。行を黙って捨てない）"""
     with open(os.path.join(TABLES, name), "r", encoding="utf-8") as handle:
         table = json.load(handle)
-    if table.get("batch", "first") != "first":
-        return []
     return table["rows"]
 
 

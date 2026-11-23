@@ -80,8 +80,8 @@ class FixedTexts(TempFiles):
                     fixedtext.load(self.write(name, obj))
 
     def test_real_file(self):
-        if not os.path.isfile(fixedtext.default_path()):
-            self.skipTest("fixed-texts.json がまだ無い")
+        # 配布物の資産が無いときは skip せず失敗にする（LD-63 の (2)。壊れた配布物を selftest で通さない）
+        self.assertTrue(os.path.isfile(fixedtext.default_path()), "fixed-texts.json がありません（配布物の欠け）")
         book = fixedtext.load()
         for ft_id in ("FT-SC1", "FT-SC2", "FT-L", "FT-H4"):
             with self.subTest(ft_id=ft_id):
@@ -183,8 +183,8 @@ class Knowledge(TempFiles):
     def test_real_assets(self):
         for name in knowledge.ASSETS:
             with self.subTest(name=name):
-                if not os.path.isfile(knowledge.asset_path(name)):
-                    self.skipTest("知識資産がまだ無い: " + name)
+                # 配布物の資産が無いときは skip せず失敗にする（LD-63 の (2)）
+                self.assertTrue(os.path.isfile(knowledge.asset_path(name)), "知識資産がありません（配布物の欠け）: " + name)
                 data = knowledge.load(name)
                 self.assertTrue(knowledge.items(name, data) or knowledge.tables(name, data))
                 self.assertEqual(knowledge.lint(name, data), [])
