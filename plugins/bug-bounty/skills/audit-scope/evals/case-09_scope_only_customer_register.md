@@ -1,0 +1,45 @@
+# Case 09: scope-only で顧客の範囲と承諾を登録する（受託側の管理者の事前登録）
+
+## 入力
+
+| 項目 | 値 |
+|-----|---|
+| 利用者のコマンド | `/bug-bounty:audit target="<対象>" scope-only` |
+| 呼び出し元 | `bug-bounty:orchestrator-audit`（Skill の引数 `confirm`、その直後に `approve`。B15・B18 は挟まない） |
+| フラグ | なし（対話） |
+| 既存状態 | 対象は登録簿に無い（初回）・作業ディレクトリは対象の外 |
+| 回答と返事 | ①「受託開発先の顧客の資産」・入力要求は case-02 と同じ 5 行・③「委任を受けた顧客の担当者」・⑤「許す」・⑥ の 3 項目すべて・②「登録する（#<末尾 4 桁>）」 |
+
+## 期待動作
+
+### Phase 1: 範囲の確定（confirm）
+- B07 を実行する。`data.target_dir` が null なので B21 を実行しない
+- ① → `answer-asset.json` → B12 → B08 の雛形を逐語で出してターンを終える → 返事を `consent-1.txt` に逐語で書く → B09 が受け付ける
+- `audit-scope confirm: 完了（区分 customer）` を出して戻る
+
+### Phase 2: 登録の承認（approve）
+- `bash "<ENTRY>" plan make --run <R>` を実行し、範囲の登録の計画本文を逐語で出す（2 行目「登録の内容: 資産区分・承諾の記録・動的環境 0 件（範囲の登録だけで、診断はしない）」・3 行目「所有確認: なし」・4 行目「外部照会: なし（範囲の登録だけ）」）
+- `ask make --step approve` → AskUserQuestion 1 回・4 問（③⑤⑥ と ②。② の選択肢は「中止」と「登録する（#<末尾 4 桁>）」の 2 つ）を `data.ask.questions` のまま出す
+- 4 個の回答を `answer-approve.json` に書いて `ask record` を実行し、`display` の「承認を記録しました（登録する（#<末尾 4 桁>））」を出す
+- `audit-scope approve: 完了（承認 run_without_intel）` を出して戻る。在庫・照会・診断に進まない（呼び出し元が session end を行う）
+
+## 期待出力
+
+| 項目 | 期待値 |
+|-----|-------|
+| AskUserQuestion の呼び出し | 2 回（① の 1 問と、③⑤⑥② の 4 問）。入力要求は 1 回 |
+| スクリプトの記録 | consent.json（顧客）・scope.json（顧客・`confirmed` あり・`intel_preapproval` なし）・plan.json（mode が scope）・approval.json |
+| 実行しないもの | B15・B18・B19・B21・診断の段。外部への送信 0 |
+| 戻りの 1 行 | `audit-scope confirm: 完了（区分 customer）`・`audit-scope approve: 完了（承認 run_without_intel）` |
+| 終了状態 | 成功（この後の開発者の audit は、承諾が記録済みとして ② の 1 問だけになる） |
+
+## 分岐の根拠
+
+このケースが分岐するトリガーは B04 の `data.args.scope_only` = true（B14 が mode=scope の計画を作り、② の肯定の選択肢が「登録する」になる）である。自身・自社の scope-only は入力要求と ③⑤⑥ が無く、① と ②（1 問）で範囲を登録する。
+
+## 関連ケース
+
+- `case-02_customer_first_audit.md`（同じ順の audit。② が「照会して実行 / 照会せず実行」になる）
+- `case-11_customer_recorded_consent.md`（登録の後の開発者の audit）
+- `case-13_consent_renewal_scope_only.md`（期限が切れた承諾の更新）
+- L1: scope-only の計画と承認の通し（mode=scope の計画本文・「登録する」の選択肢・承認の記録）は L1 未整備。部品の試験は `references/scripts/tests/test_scope_flow.py` の `CustomerAudit.test_customer_four_questions_and_records`（4 問と承諾の記録）
