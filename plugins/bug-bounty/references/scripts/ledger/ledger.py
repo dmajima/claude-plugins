@@ -23,7 +23,9 @@
 #   record_regressions(deps, ctx, results)・apply_suppressions(deps, ctx, effective, today)・select_for_retest(deps, ctx, state)
 #
 # finding の欄は 5.6 の表に、エージェントの検査の記録 analysis（rationale・検証した経路の所在）と finding-verifier の
-# 検査の記録 verification を足した（spec 7.1 の「確定は実装」。報告書の根拠と不確実性の欄に使う）
+# 検査の記録 verification を足した（spec 7.1 の「確定は実装」。報告書の根拠と不確実性の欄に使う）。
+# 任意の欄 dynamic_hint は動的な再確認の手掛かり（LD-54。B24 が要求を作る）で、形が合わない hint は欄だけを捨てて
+# 取り込みの記録（hints_dropped）に残す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -312,6 +314,38 @@ VERIFICATION = schema.Nullable(
         }
     )
 )
+# 動的な再確認の手掛かり（LD-54 の (1)。static-reviewer・config-auditor の出力の任意の欄 dynamic_hint）。B24（ledger/judge.py）が
+# 環境の base_urls と合わせて要求を作る。経路は base_url からの相対で / から始まり、メソッドは GET だけ。根拠の所在は
+# 引用を対象の内容と照合した位置。形が合わないものは欄だけを捨てて記録する（指摘は取り込む）
+# クラスは能動の 6 つ（U10。param は入力値を送る名前）か、B24 が要求を作れる受動の 3 つ（param は null。値を送らず、
+# route の応答を観察する）。認可（DYN-A-AUTHZ）は 0.1.x、DYN-P-DIRLIST は判断の規則が無いので入れない
+HINT_ACTIVE_CLASSES = ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR", "DYN-A-SQLI-CMP", "DYN-A-PATH")
+HINT_PASSIVE_CLASSES = ("DYN-P-HEADERS", "DYN-P-COOKIE", "DYN-P-TLS")
+HINT_CLASSES = HINT_ACTIVE_CLASSES + HINT_PASSIVE_CLASSES
+HINT_ROUTE = r"/(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)?"
+HINT_ROUTE_MAX = 256
+HINT_PARAM = r"[A-Za-z_][A-Za-z0-9_.-]{0,63}"
+DYNAMIC_HINT = schema.Obj(
+    required={
+        "class_id": schema.Str(enum=HINT_CLASSES),
+        "method": schema.Const("GET"),
+        "route": schema.Str(pattern=HINT_ROUTE, min_len=1, max_len=HINT_ROUTE_MAX),
+        "param": schema.Nullable(schema.Str(pattern=HINT_PARAM)),
+        "evidence": _LOCATED,
+    }
+)
+
+
+def hint_problem(hint):
+    """台帳の形の dynamic_hint の検査（None なら合格。B24 も要求を作る前に使う）。スキーマに加えて、能動のクラスは
+    param が要り、受動のクラスは param が null、経路に . と .. のセグメントが無いこと"""
+    if not isinstance(hint, dict) or schema.validate(hint, DYNAMIC_HINT):
+        return "hint_shape"
+    if (hint["class_id"] in HINT_ACTIVE_CLASSES) != (hint["param"] is not None):
+        return "hint_shape"
+    if any(part in (".", "..") for part in hint["route"].split("/")):
+        return "hint_route"
+    return None
 FINDING = schema.Obj(
     required={
         "finding_id": schema.Str(pattern=schema.FINDING_ID),
@@ -339,7 +373,8 @@ FINDING = schema.Obj(
         "updated_at": schema.Time(),
         "first_run_id": schema.Str(pattern=schema.RUN_ID),
         "last_run_id": schema.Str(pattern=schema.RUN_ID),
-    }
+    },
+    optional={"dynamic_hint": schema.Nullable(DYNAMIC_HINT)},
 )
 ROW = schema.Obj(
     required={
@@ -773,6 +808,8 @@ _ITEM = schema.Obj(
             optional=dict((name, schema.Nullable(schema.Str(max_len=TEXT_MAX_CHARS * 4))) for name in ("diff", "root_fix", "mitigation", "regression_test"))
         ),
         "advisory_ids": schema.Arr(schema.Str(pattern=_SHORT_ID), max_items=16),
+        # 形は _dynamic_hint が確かめる（合わないときに出力の全体を不正にしない。欄だけを捨てる）
+        "dynamic_hint": schema.Any(),
     },
 )
 AGENT_OUTPUT = schema.Obj(
@@ -1095,6 +1132,7 @@ class _Ingest(object):
         self.rejected = []
         self.drafts = []
         self.verifications = []
+        self.hints_dropped = []
 
     def reject(self, index, reason, viewpoint_id=None):
         self.rejected.append({"index": index, "reason": reason})
@@ -1230,8 +1268,60 @@ def _quote_finding(ingest, index, item, packet, area, viewpoint):
     }
     sev = severity.decide(_severity_inputs(item))
     finding = _base_finding(ingest, area, viewpoint, rule_id, location, detection, (level, basis), sev, item, analysis)
+    hint, problem = _dynamic_hint(ingest, item, viewpoint)
+    if hint is not None:
+        finding["dynamic_hint"] = hint
+    elif problem is not None:
+        ingest.hints_dropped.append({"index": index, "reason": problem})
     snippet = None if rule_id in secret_seed_ids() else (text, located["line_start"], located["line_end"])
     return finding, snippet
+
+
+def _hint_viewpoints(class_id):
+    """動的な再確認のクラスが扱う観点の ID（知識資産の dynamic-classes.json。読めなければ空で、どの hint も通さない）"""
+    if "hint_viewpoints" not in _PATTERNS:
+        table = {}
+        try:
+            for item in knowledge.items("dynamic-classes"):
+                found = knowledge.field("dynamic-classes", item, "class_id")
+                if isinstance(found, str):
+                    table[found] = set(value for value in item.get("viewpoints") or [] if isinstance(value, str))
+        except BBError:
+            table = {}
+        _PATTERNS["hint_viewpoints"] = table
+    return _PATTERNS["hint_viewpoints"].get(class_id, set())
+
+
+def _dynamic_hint(ingest, item, viewpoint):
+    """エージェントの出力の dynamic_hint を検査する。(台帳に入れる hint か None, 捨てた理由か None)。
+    欄は class_id・method・route・param・evidence（path と quote）だけ。クラスは HINT_CLASSES で指摘の観点を扱うものだけ、
+    経路と名前は形の決まったものだけ（能動は param が要り、受動は null）、根拠の所在は引用を照合できたものだけ。
+    送る値の欄は無い（値は B24 が実行の nonce から作る。モデルが書いた値の欄は未知の欄として捨てる）"""
+    raw = item.get("dynamic_hint")
+    if raw is None:
+        return None, None
+    if not isinstance(raw, dict) or sorted(raw) != ["class_id", "evidence", "method", "param", "route"]:
+        return None, "hint_shape"
+    evidence = raw["evidence"]
+    if not isinstance(evidence, dict) or sorted(evidence) != ["path", "quote"]:
+        return None, "hint_shape"
+    if not isinstance(evidence["path"], str) or not isinstance(evidence["quote"], str) or not isinstance(raw["route"], str):
+        return None, "hint_shape"
+    route = raw["route"]
+    if not schema.matches(HINT_ROUTE, route) or len(route) > HINT_ROUTE_MAX:
+        return None, "hint_route"
+    # 根拠の所在は引用の照合の後に入れる（ここでは仮の位置で、ほかの欄の形だけを見る）
+    draft = {"class_id": raw["class_id"], "method": raw["method"], "route": route, "param": raw["param"], "evidence": {"path": "x", "line_start": 1, "line_end": 1}}
+    problem = hint_problem(draft)
+    if problem is not None:
+        return None, problem
+    if viewpoint["id"] not in _hint_viewpoints(raw["class_id"]):
+        return None, "hint_class"
+    rel, _text, located = verify_quote(ingest.ctx, evidence["path"], evidence["quote"], ingest.cache)
+    if rel is None:
+        return None, "hint_unverified"
+    hint = dict(draft, method="GET", evidence={"path": rel, "line_start": located["line_start"], "line_end": located["line_end"]})
+    return (hint, None) if hint_problem(hint) is None else (None, "hint_shape")
 
 
 def _intel_index(deps, run_id):
@@ -1441,6 +1531,8 @@ def _process_agent(ingest, doc, packet):
             ingest.reject(index, "location_missing", vid)
             continue
         if item.get("advisory_ids"):
+            if item.get("dynamic_hint") is not None:
+                ingest.hints_dropped.append({"index": index, "reason": "hint_not_applicable"})
             if not intel_loaded:
                 intel = advisory_index(ingest.deps, ingest.run_id, packet)
                 intel_loaded = True
@@ -1496,6 +1588,8 @@ def _merge_redetected(existing, draft, ingest):
         merged["remediation"] = draft["remediation"]
     if draft["source"] is not None:
         merged["source"] = draft["source"]
+    if draft.get("dynamic_hint") is not None:
+        merged["dynamic_hint"] = draft["dynamic_hint"]
     if _CONFIDENCE_RANK[draft["confidence"]["level"]] > _CONFIDENCE_RANK[merged["confidence"]["level"]]:
         _set_confidence(merged, draft["confidence"]["level"], draft["confidence"]["basis"], ingest.now, ingest.run_id)
     if severity.rank(draft["severity"]["level"]) > severity.rank(merged["severity"]["level"]):
@@ -1709,6 +1803,7 @@ def ingest(deps, run_id, inbox_name):
             "counts": counts,
             "coverage": session.coverage,
             "rejected": session.rejected[:MAX_REJECTED_IN_DATA],
+            "hints_dropped": session.hints_dropped[:MAX_REJECTED_IN_DATA],
             "findings": sorted(set(created + updated + withdrawn)),
         },
     )
@@ -1722,6 +1817,7 @@ def ingest(deps, run_id, inbox_name):
         "status": "ok",
         "counts": counts,
         "rejected": session.rejected[:MAX_REJECTED_IN_DATA],
+        "hints_dropped": session.hints_dropped[:MAX_REJECTED_IN_DATA],
         "created": created,
         "updated": updated,
         "withdrawn": withdrawn,
