@@ -27,8 +27,10 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 
 | 条件 | 違い |
 |---|---|
-| 引数なし | 8 の AQ は ① 対象（既定は最新の報告の未解消すべて。変種は 2 つまで）と ② 承認の 2 問を 1 回で出す |
-| 引数あり（finding-id・ids=・report=） | 8 の AQ は ② 承認の 1 問 |
+| 引数なし（target= だけのときを含む） | 8 の AQ は ① 対象（既定は最新の報告の未解消すべて。変種は 2 つまで）と ② 承認の 2 問を 1 回で出す |
+| 引数あり（finding-id・ids=・report=。target= と併せても同じ） | 8 の AQ は ② 承認の 1 問 |
+| 対象の決まり方（3 の B04） | target= があればその対象（指摘 ID・ids=・report= はその対象の中から選び、別の対象の ID は B04 が ARG_INVALID で止める）。無ければ指摘 ID・報告 ID の対象、どれも無ければ作業ディレクトリの Git のルート（Git の外なら flow-audit.md と同じ入力の要求） |
+| 作業ディレクトリから決めた対象に範囲が未登録（target=・指摘 ID・report= が無い） | B04 は終了コード 0 で、display に 3 要素（次の手段: target= で対象を指定する）が出る。そのまま出して next の B05 へ。範囲の無い対象は、非対話なら B05 の SCOPE_UNCONFIRMED、対話なら 5 の B07（下の「範囲が未登録」の行）で止まる |
 | 動的環境が未登録（初回）・回答の期限切れ | 5 の B07 の next に `ask make --run <R> --step env` が出る。audit-retest が B22 の前に Skill `bug-bounty:audit-scope`（args `env`）を呼び、登録をその手順で行う（宛先の入力要求。local は質問なし。local 以外は step=env を 1 回、① が「一部だけ」なら step=layers をもう 1 回。検証環境の承諾の入力要求・公開アドレスの所有確認のトークン）。戻りが「完了」なら 6、「停止」なら audit-retest が停止の 1 行で戻る |
 | 登録済みの検証環境の承諾が無い・期限切れ | 5 の B07 の next に `consent template --run <R>` が出る。audit-retest が B22 の前に audit-scope（args `env`）を呼び、承諾の記録の入力要求だけを行う（質問の回数に数えない） |
 | 範囲が未登録・登録簿と一致しない（B07 の next が `ask make --step asset`） | retest の手順の外（① は聞かない）。audit-retest が B07 の display を出し、B22 を実行せずに停止の 1 行（次の手段「先に /bug-bounty:audit で範囲を確定してから /bug-bounty:retest を実行する」を含む）で戻る。13 → 14 |

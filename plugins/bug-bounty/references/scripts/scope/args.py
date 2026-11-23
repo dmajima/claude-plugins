@@ -1,11 +1,16 @@
-# 引数の解釈と検証（08-impl-contracts の 2.3・3.2 の B04、付録 F の F-1、6.2 の 1）
+# 引数の解釈と検証（08-impl-contracts の 2.3・3.2 の B04、付録 F の F-1、6.2 の 1、LD-82）
 # - inbox の args.txt（$ARGUMENTS の逐語）を読む。区切りは空白、二重引用符でまとめる、バックスラッシュは文字のまま
 #   （シェルの意味を持たない）。未知の引数・重複・併用不可は黙って捨てず ARG_INVALID（3 要素）で止める
 # - audit: target=<パス>（または先頭の 1 つのパス）/ areas=static,deps,config / report-only / scope-only / --non-interactive
-#   retest: [finding-id] / ids=<ID,...> / report=<報告 ID> / --non-interactive
+#   retest: [finding-id] / ids=<ID,...> / report=<報告 ID> / target=<パス> / --non-interactive（retest の先頭の語は指摘 ID で、
+#   パスを対象として読まない）
 # - 対象の省略: cwd が Git の管理下ならそのルートを対象にし、管理下でなければ need_target を返す。モデルは利用者に対象の
 #   パスを入力で聞き（AskUserQuestion にしない）、返事を inbox の target.txt に書いてもう一度呼ぶ
-# - retest の対象は指摘 ID（登録簿の対象鍵の 8 桁）か報告 ID から引く（ちょうど 1 件のときだけ）
+# - retest の対象（LD-82）: target= があればそれ（audit の target= と同じ扱い。相対パスは cwd から。cwd より優先）。指摘 ID・
+#   ids=・report= はその対象の中から選び、target= の対象のものでなければ、どちらかを黙って捨てず ARG_INVALID で止める
+#   （8 桁が同じ別の対象があっても target= の対象に決まる）。target= が無ければ指摘 ID（登録簿の対象鍵の 8 桁）か報告 ID から
+#   引く（ちょうど 1 件のときだけ）。どれも無ければ audit と同じく cwd の Git のルート。cwd から決めた対象に範囲が登録されて
+#   いなければ、display に 3 要素（次の手段: target= で対象を指定する）を足して続ける（止めない。範囲の確認は B05・B07 が行う）
 # - 結果は state.json の args・target_realpath・target_key に書く（作業フォルダ）
 import sys
 
@@ -20,16 +25,26 @@ import unicodedata
 import scope as common
 from core import BBError, jsonio, output, paths, registry, safe_io, schema
 from core import deps as deps_mod
+from scope import scope_guard
 
 AREAS = ("static", "deps", "config")
 AUDIT_KEYS = ("target", "areas")
-RETEST_KEYS = ("ids", "report")
+RETEST_KEYS = ("ids", "report", "target")
 FLAGS = {"audit": ("--non-interactive", "report-only", "scope-only"), "retest": ("--non-interactive",)}
 TARGET_REPLY = "target.txt"
 MAX_ARGS_LENGTH = 4096
 MAX_SHOWN = 40
 MAX_IDS = 200
-RETEST_NEXT = "retest の有効な引数: [finding-id] / ids=<ID,...> / report=<報告 ID> / --non-interactive"
+RETEST_NEXT = "retest の有効な引数: [finding-id] / ids=<ID,...> / report=<報告 ID> / target=<絶対パス> / --non-interactive"
+# cwd から決めた対象の出どころ（retest で範囲が未登録なら 3 要素を足す。LD-82）
+CWD_SOURCES = ("cwd_git_root", "cwd_repo_root")
+# 3 要素の形は F-5 の 3 行（何が起きたか・影響・次の手段）に合わせる。止めないので理由コードは作らない（一覧は閉じている。AC-24）
+UNREGISTERED_WHAT = "作業ディレクトリから決めた対象（%s）に、登録された範囲がありません"
+UNREGISTERED_IMPACT = "この対象のままでは範囲の確認で止まり、指摘を確かめません"
+UNREGISTERED_NEXT = (
+    '再確認する対象（audit で診断した対象）を target= で指定して retest をやり直す（/bug-bounty:retest target="<対象の絶対パス>"。'
+    "指摘 ID・report= と併せて使える）。この対象を初めて診断するなら、先に /bug-bounty:audit で範囲を確定する"
+)
 
 PROBLEM_TEXT = {
     "encoding": "引数を UTF-8 として読めません",
@@ -50,11 +65,13 @@ PROBLEM_TEXT = {
     "finding_id_form": "指摘 ID の形が違います（BB-xxxxxxxx-nnnn）",
     "finding_not_found": "指摘 ID に当たる対象が登録簿にありません",
     "finding_ambiguous": "指摘 ID に当たる対象が複数あります: %s",
+    "finding_other_target": "指摘 ID が target= の対象のものではありません: %s",
     "ids_mixed_targets": "ids= の指摘が複数の対象にまたがっています",
     "ids_too_many": "ids= の指摘が多すぎます（%d 件まで）" % MAX_IDS,
     "report_form": "報告 ID の形が違います",
     "report_not_found": "報告 ID に当たる対象が見つかりません",
     "report_ambiguous": "報告 ID に当たる対象が複数あります",
+    "report_other_target": "報告 ID の報告が target= の対象にありません",
 }
 
 
@@ -200,7 +217,14 @@ def parse_tokens(tokens, mode):
     if report_id is not None and not schema.is_run_id(report_id):
         raise ArgProblem("report_form")
     result.update(
-        {"target_arg": None, "areas": list(AREAS), "report_only": False, "scope_only": False, "finding_ids": ids, "report_id": report_id}
+        {
+            "target_arg": values.get("target"),
+            "areas": list(AREAS),
+            "report_only": False,
+            "scope_only": False,
+            "finding_ids": ids,
+            "report_id": report_id,
+        }
     )
     return result
 
@@ -276,19 +300,55 @@ def _target_of_report(deps, report_id):
     return matches[0]
 
 
+def _findings_in_target(deps, ids, key):
+    """retest で target= と指摘 ID を併せたとき（LD-82）: どの ID の 8 桁も target= の対象鍵の先頭と同じで、その対象が登録簿に
+    あること。8 桁が同じ別の対象が登録簿にあっても、target= の対象に決まる"""
+    for finding_id in ids:
+        if not key.startswith(finding_id.split("-")[1]):
+            raise ArgProblem("finding_other_target", finding_id)
+    if registry.load(deps, key) is None:
+        raise ArgProblem("finding_not_found")
+
+
+def _report_in_target(deps, report_id, key):
+    """retest で target= と report= を併せたとき（LD-82）: その報告のフォルダが target= の対象のフォルダの reports/ にあること
+    （同じ報告 ID が別の対象にあっても、target= の対象に決まる）"""
+    entry = registry.load(deps, key)
+    if entry is None or not safe_io.is_dir_nofollow(os.path.join(entry["target_dir"], "reports", report_id)):
+        raise ArgProblem("report_other_target")
+
+
 def decide_target(deps, parsed, cwd):
-    """(実体パスか None, 出どころ)。None は need_target"""
-    if parsed["mode"] == "audit":
-        if parsed["target_arg"] is not None:
-            return resolve_path(parsed["target_arg"], cwd), "arg"
-        return cwd_root(deps, cwd)
-    if parsed["finding_ids"]:
+    """(実体パスか None, 出どころ)。None は need_target。target= は audit・retest とも cwd より優先する。retest で target= と
+    指摘 ID・report= を併せたときは、target= が対象を決め、指摘 ID・report= はその対象の中から選ぶ（LD-82）"""
+    if parsed["target_arg"] is not None:
+        target = resolve_path(parsed["target_arg"], cwd)
+        if parsed["mode"] == "retest" and parsed["finding_ids"]:
+            _findings_in_target(deps, parsed["finding_ids"], paths.target_key(target))
+        elif parsed["mode"] == "retest" and parsed["report_id"]:
+            _report_in_target(deps, parsed["report_id"], paths.target_key(target))
+        return target, "arg"
+    if parsed["mode"] == "retest" and parsed["finding_ids"]:
         entry = _target_of_findings(deps, parsed["finding_ids"])
         return resolve_path(entry["target_realpath"], cwd), "finding_id"
-    if parsed["report_id"]:
+    if parsed["mode"] == "retest" and parsed["report_id"]:
         entry = _target_of_report(deps, parsed["report_id"])
         return resolve_path(entry["target_realpath"], cwd), "report"
     return cwd_root(deps, cwd)
+
+
+def cwd_target_hint(deps, args, target):
+    """retest で target=・指摘 ID・report= が無く、cwd から決めた対象に範囲が登録されていないときの 3 要素（LD-82）。
+    範囲の登録は登録簿の scope.json の記録で見る。登録簿を読めないときは足さない（範囲の確認は B05・B07 が行う）"""
+    if args["mode"] != "retest" or args["target_source"] not in CWD_SOURCES or target is None:
+        return []
+    try:
+        entry = registry.load(deps, paths.target_key(target))
+    except BBError:
+        return []
+    if entry is not None and scope_guard.SCOPE_REL in entry["files"]:
+        return []
+    return ["何が起きたか: " + UNREGISTERED_WHAT % safe_io.to_slash(target), "影響: " + UNREGISTERED_IMPACT, "次の手段: " + UNREGISTERED_NEXT]
 
 
 def _store(deps, run_id, state, args, target):
@@ -321,6 +381,7 @@ def _success(deps, run_id, args, target):
     labels = {"arg": "引数", "cwd_git_root": "作業ディレクトリの Git のルート", "cwd_repo_root": "作業ディレクトリのリポジトリのルート",
               "finding_id": "指摘 ID", "report": "報告 ID", "input": "入力"}
     display = ["対象: %s（%s）" % (args["target"], labels.get(args["target_source"], args["target_source"]))]
+    display += cwd_target_hint(deps, args, target)
     next_steps = [output.bash_next(entry, "preflight run --run " + run_id)]
     return output.envelope("args validate", run_id, 0, display=display, next_=next_steps, data=data)
 

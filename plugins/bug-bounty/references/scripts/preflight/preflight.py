@@ -1,5 +1,5 @@
 # 開始前の検査（08-impl-contracts の 2.3・3.2 の B05・B13・4.2・6.2・6.3、spec 5.5 の D19、SC-1・SC-15・SC-16・U7・U8、
-#   AC-13・AC-45・INV-17・INV-18・INV-34・INV-35・INV-41・LD-12・LD-24・LD-34・LD-35・LD-40・LD-44・LD-48・LD-71）
+#   AC-13・AC-45・INV-17・INV-18・INV-34・INV-35・INV-41・LD-12・LD-24・LD-34・LD-35・LD-40・LD-44・LD-48・LD-71・LD-82）
 # - B05 `preflight run --run <R>`
 #   1. 記録した venv の元の python（base_executable・base_prefix）と venv の python の実体が対象の配下なら終了コード 13
 #   2. 対象の .claude/・.mcp.json・.claude-plugin/・CLAUDE.md・.vscode/ の検出（有無・空・リンク・サブフォルダ・大文字小文字）。
@@ -644,10 +644,11 @@ def entry_of(win):
 
 
 def start_hint(run_mode, target_real):
-    """CWD_IN_TARGET・TARGET_CONFIG_CHANGED・TARGET_ENV_OVERRIDE の next に足す起動手順（対象の実際の絶対パス入り。6.3）"""
+    """CWD_IN_TARGET・TARGET_CONFIG_CHANGED・TARGET_ENV_OVERRIDE の next に足す起動手順（対象の実際の絶対パス入り。6.3）。
+    retest も audit と同じく target= で対象を渡す（LD-82。作業領域から引数なしで起動すると、作業領域の Git のルートが対象になる）"""
     target = safe_io.to_slash(target_real)
     if run_mode == "retest":
-        return "起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:retest を実行する（対象: %s）" % target
+        return '起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:retest target="%s" を実行する' % target
     return '起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:audit target="%s" を実行する' % target
 
 

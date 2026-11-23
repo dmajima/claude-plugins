@@ -2,7 +2,7 @@
   "ac": "AC-29",
   "inv": [],
   "batch": "first",
-  "note": "scope/args の語の分け方と解釈（付録 F の F-1）。text は args.txt の本文（{\"repeat\": s, \"count\": n} は s を n 回）。ok の行は args の欄の一部を比べ、ng の行は problem を比べる",
+  "note": "scope/args の語の分け方と解釈（付録 F の F-1）。text は args.txt の本文（{\"repeat\": s, \"count\": n} は s を n 回）。ok の行は args の欄の一部を比べ、ng の行は problem を比べる。retest の target= の行（args-r-010・args-r-014〜args-r-025）は LD-82（パスの実在と指摘 ID・報告 ID との組み合わせは tables/ld82_retest_target.json）",
   "rows": [
     {"id": "args-a-001", "input": {"mode": "audit", "text": ""}, "expect": {"ok": true, "args": {"target_arg": null, "areas": ["static", "deps", "config"], "report_only": false, "scope_only": false, "non_interactive": false}}},
     {"id": "args-a-002", "input": {"mode": "audit", "text": "target=C:/work/repo"}, "expect": {"ok": true, "args": {"target_arg": "C:/work/repo"}}},
@@ -39,9 +39,21 @@
     {"id": "args-r-007", "input": {"mode": "retest", "text": "BB-zz"}, "expect": {"ok": false, "problem": "finding_id_form"}},
     {"id": "args-r-008", "input": {"mode": "retest", "text": "ids=BB-1a2b3c4d-0001,BB-1a2b3c4d-0001"}, "expect": {"ok": false, "problem": "duplicate"}},
     {"id": "args-r-009", "input": {"mode": "retest", "text": "report=abc"}, "expect": {"ok": false, "problem": "report_form"}},
-    {"id": "args-r-010", "input": {"mode": "retest", "text": "target=C:/x"}, "expect": {"ok": false, "problem": "unknown"}},
+    {"id": "args-r-010", "input": {"mode": "retest", "text": "target=C:/x"}, "expect": {"ok": true, "args": {"target_arg": "C:/x", "finding_ids": [], "report_id": null, "non_interactive": false}}},
     {"id": "args-r-011", "input": {"mode": "retest", "text": "areas=static"}, "expect": {"ok": false, "problem": "unknown"}},
     {"id": "args-r-012", "input": {"mode": "retest", "text": "--non-interactive BB-1a2b3c4d-0001"}, "expect": {"ok": true, "args": {"non_interactive": true, "finding_ids": ["BB-1a2b3c4d-0001"]}}},
-    {"id": "args-r-013", "input": {"mode": "retest", "text": "report-only"}, "expect": {"ok": false, "problem": "finding_id_form"}}
+    {"id": "args-r-013", "input": {"mode": "retest", "text": "report-only"}, "expect": {"ok": false, "problem": "finding_id_form"}},
+    {"id": "args-r-014", "input": {"mode": "retest", "text": "target=\"C:/My Work/repo\""}, "expect": {"ok": true, "args": {"target_arg": "C:/My Work/repo", "finding_ids": []}}},
+    {"id": "args-r-015", "input": {"mode": "retest", "text": "target=C:/x BB-1a2b3c4d-0001"}, "expect": {"ok": true, "args": {"target_arg": "C:/x", "finding_ids": ["BB-1a2b3c4d-0001"], "report_id": null}}},
+    {"id": "args-r-016", "input": {"mode": "retest", "text": "BB-1a2b3c4d-0001 target=C:/x"}, "expect": {"ok": true, "args": {"target_arg": "C:/x", "finding_ids": ["BB-1a2b3c4d-0001"]}}},
+    {"id": "args-r-017", "input": {"mode": "retest", "text": "target=C:/x ids=BB-1a2b3c4d-0001,BB-1a2b3c4d-0002"}, "expect": {"ok": true, "args": {"target_arg": "C:/x", "finding_ids": ["BB-1a2b3c4d-0001", "BB-1a2b3c4d-0002"]}}},
+    {"id": "args-r-018", "input": {"mode": "retest", "text": "target=C:/x report=r20261101T000000Z-aaaaaaaa"}, "expect": {"ok": true, "args": {"target_arg": "C:/x", "finding_ids": [], "report_id": "r20261101T000000Z-aaaaaaaa"}}},
+    {"id": "args-r-019", "input": {"mode": "retest", "text": "target=repo --non-interactive"}, "expect": {"ok": true, "args": {"target_arg": "repo", "non_interactive": true}}},
+    {"id": "args-r-020", "input": {"mode": "retest", "text": "target=C:/x target=C:/y"}, "expect": {"ok": false, "problem": "duplicate"}},
+    {"id": "args-r-021", "input": {"mode": "retest", "text": "target="}, "expect": {"ok": false, "problem": "empty_value"}},
+    {"id": "args-r-022", "input": {"mode": "retest", "text": "C:/work/repo"}, "expect": {"ok": false, "problem": "finding_id_form"}},
+    {"id": "args-r-023", "input": {"mode": "retest", "text": "target=C:/x;rm -rf /"}, "expect": {"ok": false, "problem": "unknown"}},
+    {"id": "args-r-024", "input": {"mode": "retest", "text": "target=C:/x BB-1a2b3c4d-0001 report=r20261101T000000Z-aaaaaaaa"}, "expect": {"ok": false, "problem": "conflict"}},
+    {"id": "args-r-025", "input": {"mode": "retest", "text": "TARGET=C:/x"}, "expect": {"ok": false, "problem": "unknown"}}
   ]
 }

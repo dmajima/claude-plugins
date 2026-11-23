@@ -276,6 +276,33 @@ class Baselines(RunBase):
         self.assertTrue(env["data"]["plan_line"]["text"].endswith("基準: 未記録"))
         self.assertNotIn("承認すると記録する", env["data"]["plan_line"]["text"])
 
+    def test_ld82_retest_start_hint_has_target(self):
+        """retest の経路の起動手順も target= で対象を渡す（LD-82）。止めたコードの next（CWD_IN_TARGET）と、ほかに当たったときの
+        display の行（SCOPE_UNCONFIRMED と同時。R05 の形）の両方。audit の経路の文は変えない"""
+        real = safe_io.realpath(self.sb.target)
+        hint = '起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:retest target="%s" を実行する' % safe_io.to_slash(real)
+        self.assertEqual(preflight.start_hint("retest", real), hint)
+        self.assertEqual(
+            preflight.start_hint("audit", real),
+            '起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、/bug-bounty:audit target="%s" を実行する' % safe_io.to_slash(real),
+        )
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        with self.subTest(case="others"):
+            self.sb.make_run(mode="retest")
+            env = self.b05(cwd=self.sb.target)
+            self.assertEqual((env["exit"], env["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"))
+            self.assertIn("CWD_IN_TARGET", env["stop"]["others"])
+            self.assertIn(hint, env["display"])
+            self.assertFalse(any("/bug-bounty:audit target=" in line for line in env["display"] if line.startswith("起動手順: ")))
+            self.drop_record()
+        with self.subTest(case="stop"):
+            self.sb.register(asset="company", confirmed=True, config_baseline=None)
+            self.sb.make_run(mode="retest")
+            env = self.b05(cwd=self.sb.target)
+            self.assertEqual((env["exit"], env["stop"]["code"]), (10, "CWD_IN_TARGET"))
+            self.assertIn(hint, env["stop"]["next"])
+            self.assertIn("次の手段: " + env["stop"]["next"], env["display"])
+
     def test_inv48_first_cwd_is_kept(self):
         self.sb.make_run()
         first = self.b05(cwd=self.sb.ws)
