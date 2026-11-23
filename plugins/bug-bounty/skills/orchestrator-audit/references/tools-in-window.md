@@ -24,7 +24,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 |---|---|---|
 | 引数 | `<inbox>/args.txt` | args の先頭の語の後ろの文字列の逐語（空なら空の内容。空の内容を書けないときは改行 1 つ） |
 | 回答 | next の Write の path（`answer-<step>.json`） | 2 章の 5 の JSON |
-| エージェントの応答 | next の Write の path（`out-<P>.txt`・`out-<P>-retry.txt`） | エージェントの最終の応答の全文（最後の ```json ブロックまで） |
+| エージェントの応答 | next の Write の path（`out-<P>.txt`・`out-<P>-retry.txt`） | エージェントの最終の応答の全文（最後の json のコードブロックまで） |
 | 入力の要求への返事 | next の Write の path（`target.txt`・`consent-1.txt`・`consent-2.txt`・`env-url.txt`） | 利用者の返事の全文 |
 
 - 内容を直さない・要約しない・前後に文を足さない。マスクと検査はスクリプトが行う
