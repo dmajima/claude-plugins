@@ -1,0 +1,61 @@
+# Case 01: audit・対話・自分または自社の初回
+
+## 入力
+
+| 項目 | 値 |
+|---|---|
+| 起動フレーズ | "/bug-bounty:audit <対象の絶対パス>" |
+| 引数 | Skill の args = `audit <対象の絶対パス>` |
+| フラグ | なし |
+| 既存状態 | 対話のセッション（CLAUDE_CODE_SESSION_ATTENDED が 1）。cwd は対象の外（作業領域）。登録簿に対象が無い（初回）。フックが有効。対象の中に受容の提案ファイルは無い |
+
+## 期待動作
+
+### Phase 1: 開始
+
+- Bash で `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" session start --mode audit` を 1 回だけ実行する
+- B01 の display（最初の画面の 2 行。FT-SC1・FT-SC2）を改変せずに出す
+- next の canary fire（B02）を実行し、フックの拒否（自己確認）を正常として扱って、next の canary check（B03）を実行する。data.hook は confirmed
+
+### Phase 2: 引数と開始前の検査
+
+- `<inbox>/args.txt` に `<対象の絶対パス>` を逐語で Write し、`args validate --run <R> --inbox args.txt` を実行する（命令の文字列にパスを入れない）
+- next に従って preflight run → tree snapshot を実行し、B05 の display（保存先・起動位置の行）をそのまま出す
+
+### Phase 3: 範囲と承認
+
+- Skill `bug-bounty:audit-scope`（args `confirm`）を呼ぶ。audit-scope が scope show → ask make --step asset → AskUserQuestion（1 回目・1 問。data.ask.questions のまま）→ answer-asset.json → ask record を行い、`audit-scope confirm: 完了（区分 self）` を返す
+- inventory scan → Skill `bug-bounty:audit-deps`（args `--run <R> --mode audit`）→ next の intel lockfiles
+- Skill `bug-bounty:audit-scope`（args `approve`）を呼ぶ。audit-scope が plan make（計画本文と検査の状態の行をそのまま出す）→ ask make --step approve → AskUserQuestion（2 回目・1 問。先頭の選択肢は実施しない側）→「照会して実行」の label を answer-approve.json → ask record を行い、`audit-scope approve: 完了（承認 run_with_intel）` を返す
+
+### Phase 4: 診断と検証
+
+- 最初の work next を本スキルが実行し、data.packet.area に応じて bug-bounty:audit-static・bug-bounty:audit-config を Skill（args `--run <R> --mode audit`）で読み込む
+- packet のループ（Agent を data.packet の subagent_type〔bug-bounty: 付き〕・description・prompt のまま run_in_background: false で起動 → 最終の応答の全文を out-<P>.txt に Write → ledger ingest → work next）は、読み込んだスキルの手順で進む。照会（intel query）と dependency-analyst の packet は audit-deps の規則で扱う
+- B16 の data.done が true（next に report render）になったら本スキルの順に戻る
+
+### Phase 5: 報告書と終了
+
+- Skill `bug-bounty:audit-report`（args `--run <R> --mode audit`）を呼んでから report render → tree verify（差分 0）→ session end
+- session end の display（保存先の絶対パス）をそのまま出す。総合判定の語（PASS・OK・安全・問題なし）を足さない
+
+## 期待出力
+
+| 項目 | 期待値 |
+|---|---|
+| 生成ファイル | 保存先の `targets/<対象名>/` の scope.json・ledger.jsonl・runs/<run_id>/・reports/<run_id>/summary.md と detail.md（どれもスクリプトが書く）。対象の中には何も書かない |
+| 標準出力（要約） | 最初の画面の 2 行・開始前の検査・計画本文・照合の件数・保存先の絶対パス（どれも display の逐語） |
+| AskUserQuestion | 2 回（各 1 問） |
+| Agent | すべて bug-bounty: 付きの 4 つの名前・同期 |
+| 終了状態 | 成功（B31 の終了コード 0。窓が閉じている） |
+
+## 分岐の根拠
+
+このケースが分岐するトリガーは args の先頭の語 = audit、対話（ATTENDED が 1）、資産区分の回答 = 自分または自社、承認の回答 = 照会して実行 である。
+
+## 関連ケース
+
+- `case-02_audit_customer_first.md`（顧客の初回。承諾の記録の入力の要求と、2 回目が 4 問）
+- `case-03_audit_non_interactive_confirmed.md`（非対話。質問 0）
+- `case-05_audit_approval_declined.md`（承認で中止）
+- L1・L2: `references/scripts/tests/test_scope_flow.py`（SelfAudit.test_first_run_asset_plan_approve）・`references/scripts/tests/test_entry_session.py`（SessionStart.test_audit_first_time）・`references/scripts/tests/test_inventory_work.py`（Flow.test_order_until_done）

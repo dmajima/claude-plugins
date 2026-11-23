@@ -1,0 +1,69 @@
+# 封筒の扱い
+
+bb.sh の各サブコマンドが標準出力に出す封筒（1 行の JSON）を、orchestrator-audit がどう扱うかを定める。封筒の形の正本は bb.sh とスクリプト（`${CLAUDE_PLUGIN_ROOT}/references/scripts/`）で、本書と食い違えばスクリプトが正。
+
+関連: [procedures.md](procedures.md)・[tools-in-window.md](tools-in-window.md)・[flow-audit.md](flow-audit.md)・[flow-retest.md](flow-retest.md)
+
+## 1. 欄
+
+| 欄 | 扱い |
+|---|---|
+| bb | 封筒の版。"1" 以外なら終了コード 1 と同じに扱う |
+| cmd | 直前の命令の名前（例 "preflight run"）。段の順の表の「直前の封筒」の照合に使う |
+| run_id | B01 の値と同じであること。違えば終了コード 1 と同じに扱う |
+| ok・exit | 2 章 |
+| stop | 3 要素（何が起きたか・影響・次の手段）。display に 3 行で入っている。終了コード 10 なら実行単位の停止、0 なら送信の未実施の主な理由（実行は続ける） |
+| reasons | 判定不能・未実施の理由コード。非対話（NON_INTERACTIVE・MODE_UNDETERMINED）とフック未確認（HOOK_NOT_CONFIRMED）の判断に使う。自分で足さない・消さない |
+| display | 利用者にそのまま見せる行（4 章） |
+| next | 次に実行する命令（3 章） |
+| data | サブコマンドに固有の値。B01 の entry・inbox・workspace、B03 の hook、B04 の need_target・target、B11 の ask・answer_template・answer_inbox、B16 の packet・done など |
+
+- 封筒は標準出力の 1 行の JSON（`{"bb":"1"` で始まる行）。標準エラーの行は人向けで、読まなくてよい。封筒が無い・JSON として読めない・欄が欠けるときは、終了コード 1 と同じに扱う
+- data の値がファイルの絶対パスのとき、中身は手順が求めるときだけ Read で読む（packet の本文はエージェントが読む）
+
+## 2. 終了コード
+
+| 終了コード | 意味 | 扱い |
+|---|---|---|
+| 0 | 完了。「未実施（理由）」「送信 0（理由）」「遮断で停止」も正当な終了 | display を出し、next に従う。next が空なら段の順の表 |
+| 1 | 内部エラー（送信はしていない） | display を出して止める。`session end --run <R>` を 1 回実行し、0 以外なら `window close --run <R>` |
+| 2 | bb.sh の使い方の誤り（本スキルが命令を誤った） | 1 と同じ。命令を作り直して再実行しない |
+| 10 | 実行単位の停止（stop に 3 要素） | 3 要素を含む display を出す。next（通常は session end）に従い、無ければ `session end --run <R>`。次の段に進まない |
+| 12 | 検査不能・対象の変化（登録簿や連鎖の不一致・tree verify の差分あり など） | 「検査不能」「差分あり」の display を出す。next に従い、無ければ `session end --run <R>`。「異常なし」と言い換えない |
+| 13 | 環境の不備（記録した python・ハッシュ・記録の無い .venv・ホームの食い違い・記録の書き込み不能・STOP ファイルの残り） | 1 と同じ。送信はしていない。原因を推測で直さない（設定やファイルを変えない） |
+
+### 例外: B02（canary fire）
+
+- B02 はフックに止められて道具の呼び出しが拒否されるのが正常な自己確認（理由文「bug-bounty: フックの自己確認です。想定どおり止めました」）。止めずに next の B03 を実行する
+- B02 が終了コード 13（フックが止めなかった）で返ったときも、止めずに next の B03 を実行する。B03 がフック未確認を記録する
+
+### B02 のほかの呼び出しがフックに止められたとき
+
+- 許可された形の外の道具を呼んだことを意味する。同じ呼び出しを繰り返さない・形を変えて試さない
+- 本スキルの手順の外の呼び出し（進捗の記録・ほかの場所への Write など）だったときは、その呼び出しをやめて手順を続ける
+- 手順の中の呼び出し（next の命令・inbox への Write・Agent）が止められたときは、理由文を示し、`session end --run <R>` で終える（0 以外なら `window close --run <R>`）
+
+### B01 の前と B01 が失敗したとき
+
+- 窓はまだ開いていない。display（あれば）と Bash の出力を示して終える。B31・B32 は実行しない（run_id が無い）
+
+## 3. next の 4 つの形
+
+| 形 | 動作 |
+|---|---|
+| `{"tool":"Bash","command":"bash \"<ENTRY>\" …","timeout_ms":…}` | Bash で command の文字列をそのまま実行する。timeout は timeout_ms が整数ならその値（B26 は必ず）、null なら 600000。run_in_background を指定しない |
+| `{"tool":"AskUserQuestion","ref":"data.ask"}` | [tools-in-window.md](tools-in-window.md) の 2 章 |
+| `{"tool":"Agent","ref":"data.packet"}` | [tools-in-window.md](tools-in-window.md) の 3 章 |
+| `{"tool":"Write","path":"<inbox の絶対パス>"}` | [tools-in-window.md](tools-in-window.md) の 1 章。直前が AskUserQuestion なら回答、Agent なら最終の応答、どちらでもなければ入力の要求（同 5 章） |
+
+- next は配列の順に、1 つずつ実行する。途中の命令が 0 以外で終わったら、残りを実行しない
+- next の command を書き換えない（引数の順・空白・引用符を変えない。前後にコマンドを付けない）
+- next に無い命令は、段の順の表の REST を `bash "<ENTRY>" <REST>` の形にして実行する。表に無い REST を作らない
+
+## 4. display の出し方
+
+- 封筒を受け取るたび、次の道具を呼ぶ前に、display の各行を応答の本文にそのまま出す
+- 行の中身と順序を変えない。言い換え・要約・省略・翻訳・行の結合をしない。行と行の間に自分の文を挟まない
+- 自分の説明は display の前か後に分けて書き、display と矛盾させない。総合判定の語（PASS・OK・安全・問題なし）を足さない
+- stop があるときは、display の 3 行（何が起きたか・影響・次の手段）を必ず含めて出す
+- display が空の封筒では、何も出さなくてよい

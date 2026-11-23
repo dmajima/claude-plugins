@@ -1,0 +1,83 @@
+# 実行手順
+
+このファイルはスキル `orchestrator-audit` の実行手順の全体を定める。段ごとの順は [flow-audit.md](flow-audit.md)・[flow-retest.md](flow-retest.md)、封筒の扱いは [envelope.md](envelope.md)、道具の作法は [tools-in-window.md](tools-in-window.md)、下位のスキルへの引き渡しは [handoff.md](handoff.md)、エージェントは [agents.md](agents.md) に置く。
+
+> 環境構築（venv）は bb.sh の B01 が行う（`${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/`）。本スキルは venv を作らず、python を直接起動しない。
+
+## 用語
+
+| 用語 | 意味 |
+|---|---|
+| 封筒 | bb.sh の各サブコマンドが標準出力に出す 1 行の JSON（欄は bb・cmd・run_id・ok・exit・stop・reasons・display・next・data） |
+| ENTRY | bb.sh の絶対パスの綴り。B01 の封筒の data.entry の値 |
+| REST | bb.sh に渡すサブコマンドと引数の並び（例 `preflight run --run <R>`） |
+| `<R>` | B01 の封筒の run_id |
+| inbox | 作業フォルダの受け渡しの場所。B01 の data.inbox（絶対パス） |
+| workspace | 作業フォルダの下書きの場所。B01 の data.workspace（絶対パス） |
+| 窓 | 診断の実行中だけフックが道具の呼び出しを検査する期間（B03 の合格から B31・B32 まで） |
+| AQ | AskUserQuestion の呼び出し 1 回 |
+| B 番号 | bb.sh のサブコマンドの番号（B01 session start 〜 B34 selftest） |
+
+## 手順 1: 開始
+
+### 入力
+
+| 項目 | 内容 |
+|---|---|
+| Skill の args | 先頭の語（audit か retest）・半角空白 1 つ・コマンドの $ARGUMENTS の逐語 |
+
+### 出力
+
+| 項目 | 内容 |
+|---|---|
+| run_id・ENTRY・inbox・workspace | B01 の封筒の run_id・data.entry・data.inbox・data.workspace |
+| フックの確認の結果 | B03 の data.hook（confirmed・not_confirmed） |
+
+### 処理
+
+1. args の最初の半角空白までを先頭の語とし、残り（先頭の語の後ろの半角空白 1 つを除いた文字列。空でもよい）を引数の逐語とする
+2. 先頭の語が audit・retest のどちらでもなければ、B01 を実行せずに `/bug-bounty:audit` か `/bug-bounty:retest` での起動を案内して終える
+3. Bash で `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" session start --mode <audit|retest>` を 1 回だけ実行する（timeout 600000。`${CLAUDE_PLUGIN_ROOT}` を含む命令はこの B01 だけ）
+4. 封筒が出ない（bb.sh が見つからない・JSON でない）ときは、パスを推測して作り直さず、Bash の出力を示して終える
+5. display をそのまま出し、next の B02（canary fire）と B03（canary check）を順に実行する（[envelope.md](envelope.md) の 2 章の B02 の例外）
+
+## 手順 2: 引数と開始前の検査
+
+1. 引数の逐語を `<inbox>/args.txt` に Write で書く（空なら空の内容で書く。Write が空の内容を受け付けないときは改行 1 つを書く。スクリプトは空白と改行を区切りとして扱う）
+2. `bash "<ENTRY>" args validate --run <R> --inbox args.txt`（B04）を実行する
+3. data.need_target が true なら、display を示して対象のフォルダの絶対パスの入力を求め、返事を next の Write の path（`target.txt`）に書き、next の B04 を実行する（[tools-in-window.md](tools-in-window.md) の 5 章）
+4. 以後は next に従う（B05 preflight run → B06 tree snapshot）。next が空なら段の順の表の「次」の欄に従う
+
+## 手順 3: 段の順
+
+1. 段の順の表（audit は [flow-audit.md](flow-audit.md)、retest は [flow-retest.md](flow-retest.md)）の上から進める
+2. 段の始めに [handoff.md](handoff.md) の表の下位のスキルを Skill で呼ぶ（audit-scope は confirm と approve の 2 回。ほかは同じ実行で 1 回だけ）。下位のスキルの戻りの合図（handoff.md の 3 章）を受けたら、段の順の表の次の行へ進む
+3. 各命令の封筒を次の「封筒の処理」で扱う
+
+### 封筒の処理（命令を 1 つ実行するたびに繰り返す）
+
+1. Bash で命令を実行し、標準出力の 1 行の JSON（`{"bb":"1"` で始まる行）を封筒として読む（標準エラーの行は読まなくてよい）
+2. display の各行をそのまま出す（[envelope.md](envelope.md) の 4 章）
+3. 終了コードで分ける（[envelope.md](envelope.md) の 2 章）。0 以外で止めるときは、残りの next を実行しない
+4. next を配列の順に処理する（[envelope.md](envelope.md) の 3 章）
+5. next が空なら、段の順の表の「next が空のときの次」の欄の命令を、`bash "<ENTRY>" <REST>` の形で組み立てて実行する
+6. 表に当てはまる行が無いときは、推測で命令を作らず、`session end --run <R>` で終える
+
+## 手順 4: 終了
+
+1. B28 report render → B30 tree verify → B31 session end の順に実行する（report-only は B28 → B31）
+2. B31 の display（保存先の絶対パス・顧客なら提出前の確認）をそのまま出す
+3. B31 が 0 以外なら `bash "<ENTRY>" window close --run <R>`（B32）を実行する
+4. 結果の要約を足すときは、display と台帳の件数を言い換えない。総合判定の語（PASS・OK・安全・問題なし）を使わない
+
+## 分岐ルール
+
+| 条件 | 動作 |
+|---|---|
+| args の先頭の語が audit | flow-audit.md の順 |
+| args の先頭の語が retest | flow-retest.md の順 |
+| args の先頭の語がそれ以外 | B01 を実行せずに案内して終える |
+| B03 の data.hook が not_confirmed | 続ける。フックを確認できなかったこと（動的確認は行わず、対象への書き込みは事後の確認〔tree verify〕だけで見つける）を 1 文で伝える |
+| 非対話（[../SKILL.md](../SKILL.md) の実行モード判定） | AskUserQuestion と入力の要求を出さない |
+| 終了コード 0 以外 | [envelope.md](envelope.md) の 2 章 |
+| 利用者が実行の途中で中止を求めた | 実行中の命令の後に `session end --run <R>` で終える（送信の停止は STOP ファイル。[tools-in-window.md](tools-in-window.md) の 6 章） |
