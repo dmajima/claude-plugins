@@ -1,6 +1,8 @@
 """scope と core/netpolicy の試験（test_scope_*.py・test_core_netpolicy.py）の共通の部品。通信をしない。
 
 - Home: 一時のホーム側の基点・作業フォルダ・対象（.git のあるフォルダ）・データ面の基点・state.json を作る
+- Home.answer・hook_record: inbox の回答と、AskUserQuestion の回答の記録（PostToolUse の記録のフックの代わり。窓を開いた
+  実行だけ。core/askbind で作る。LD-86）
 - Clock・Tokens・FakeGit: 時計・乱数・git の偽物（Deps の注入口に渡す。7.2）
 - call: サブコマンドの main を呼び、標準出力の封筒 1 行を読む
 """
@@ -29,6 +31,26 @@ TABLES = os.path.join(_TESTS, "tables")
 RUN_ID = "r20261123T030000Z-1a2b3c4d"
 NOW = datetime(2026, 11, 23, 3, 0, 0, tzinfo=timezone.utc)
 JST = timezone(timedelta(hours=9))
+# 窓を開いた実行の session_id（B03 が state.session_id に置く値の代わり。回答の記録の置き場所 control/{sid}/answers/ に使う）
+SESSION_ID = "sess-scope-1"
+
+
+def claude_answers(questions, selections, other=None):
+    """AskUserQuestion の回答の形（問の文 → 文字列）。selections は問ごとの label の並び（数は選択肢の位置）、other は問の位置 →
+    自由記入。1 つだけ選ぶ問は label か自由記入（自由記入があればそれ）、複数選択は label と自由記入を ", " でつなぐ。何も無い問は鍵を置かない"""
+    answers = {}
+    for index, question in enumerate(questions):
+        chosen = selections[index] if index < len(selections) else []
+        labels = [question["options"][item]["label"] if isinstance(item, int) else item for item in chosen]
+        note = (other or {}).get(index)
+        if question["multiSelect"]:
+            parts = labels + ([note] if note else [])
+            text = ", ".join(parts) if parts else None
+        else:
+            text = note if note else (labels[0] if labels else None)
+        if text is not None:
+            answers[question["question"]] = text
+    return answers
 
 
 def load_table(name):
@@ -169,8 +191,9 @@ class Home(object):
             },
         )
 
-    def answer(self, envelope, selections, other=None):
-        """ask make の封筒から回答を作って inbox に書く。selections は問ごとの label の並び（数は選択肢の位置）"""
+    def answer(self, envelope, selections, other=None, hook_record=True):
+        """ask make の封筒から回答を作って inbox に書く。selections は問ごとの label の並び（数は選択肢の位置）。
+        hook_record が真で窓を開いた実行（state.hook が confirmed）なら、同じ回答の AskUserQuestion の記録も置く（hook_record）"""
         questions = envelope["data"]["ask"]["questions"]
         answers = []
         for index, chosen in enumerate(selections):
@@ -181,7 +204,49 @@ class Home(object):
         step = envelope["data"]["step"]
         doc = {"schema": "bb.answer/1", "question_hash": envelope["data"]["question_hash"], "answers": answers}
         self.write_inbox("answer-%s.json" % step, json.dumps(doc, ensure_ascii=False))
+        if hook_record:
+            # 1 回の発行への AskUserQuestion は 1 回（inbox を書き直す試験でも、利用者の回答の記録は最初の 1 件だけ）
+            self.hook_record(envelope, selections, other, once=True)
         return "answer-%s.json" % step
+
+    def hook_record(self, envelope, selections, other=None, tool_use_id=None, recorded_at=None, questions=None, sid=None, once=False):
+        """AskUserQuestion の PostToolUse の記録のフックの代わりに、回答の記録を control/{sid}/answers/ に置く（core/askbind で作る）。
+        sid を渡さないときは、窓を開いた実行（state.hook が confirmed）だけ置き、state.session_id が無ければ SESSION_ID を置く。
+        recorded_at の既定は発行の時刻 + 1 ミリ秒（発行の後の回答）、questions の既定は封筒の data.ask.questions。
+        once が真なら、その発行の後の同じ問の未使用の記録が既にあるときは置かない。置いた記録（置かなければ None）"""
+        from core import askbind
+        from scope import ask
+
+        if sid is None:
+            state = self.state()
+            if not isinstance(state.get("hook"), dict) or state["hook"].get("status") != "confirmed":
+                return None
+            sid = state.get("session_id")
+            if sid is None:
+                sid = SESSION_ID
+                self.update_state(session_id=sid)
+        shown = questions if questions is not None else envelope["data"]["ask"]["questions"]
+        issued = ask.load_issued(self.deps, RUN_ID, envelope["data"]["step"])
+        if once and issued is not None:
+            digest = askbind.questions_sha256(shown)
+            after = jsonio.parse_iso_utc(issued["issued_at"])
+            for doc in askbind.list_records(self.deps, sid):
+                fresh = doc["questions_sha256"] == digest and jsonio.parse_iso_utc(doc["recorded_at"]) > after
+                if fresh and not askbind.is_used(self.deps, sid, doc["tool_use_id"]):
+                    return None
+        if recorded_at is None:
+            recorded_at = jsonio.iso_utc(jsonio.parse_iso_utc(issued["issued_at"]) + timedelta(milliseconds=1))
+        self.hook_count = getattr(self, "hook_count", 0) + 1
+        record = askbind.build_record(
+            tool_use_id or "toolu_test_%04d" % self.hook_count,
+            recorded_at,
+            shown,
+            claude_answers(shown, selections, other),
+            "tool_input.answers",
+        )
+        if not askbind.write_record(self.deps, sid, record):
+            raise AssertionError("同じ tool_use_id の記録が既にあります: " + record["tool_use_id"])
+        return record
 
 
 # ---- 範囲と承諾の材料（表の短い指定から組み立てる）----

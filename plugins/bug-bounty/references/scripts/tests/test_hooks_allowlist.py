@@ -55,9 +55,12 @@ class AllowlistFile(unittest.TestCase):
     def test_names_from_observation(self):
         # 5.11 の形（観測した道具名。進捗の道具は観測するまで入れない〔LD-41〕）。Skill は完全一致の照合（LD-56 の (3)）
         self.assertEqual(self.data["schema"], "bb.window-allowlist/1")
-        self.assertEqual(self.data["fast_path"], ["Read", "Grep", "Glob", "ToolSearch", "AskUserQuestion", "SubagentHandback", "TaskStop"])
+        # AskUserQuestion は回答の欄（answers・annotations）を確かめるので高速経路に入れない（LD-86 の (2)）
+        self.assertEqual(self.data["fast_path"], ["Read", "Grep", "Glob", "ToolSearch", "SubagentHandback", "TaskStop"])
         self.assertEqual(self.data["progress_tools"], [])
-        self.assertEqual(self.data["conditional"], {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills"})
+        self.assertEqual(self.data["conditional"], {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills",
+                                                    "AskUserQuestion": "ask_fields"})
+        self.assertEqual(self.data["ask_denied_keys"], ["answers", "annotations"])
         self.assertEqual(self.data["always_deny"], ["Edit", "MultiEdit", "NotebookEdit"])
         self.assertEqual(self.data["probe_form_id"], "B26")
         for name in ("Task", "WebFetch", "WebSearch", "CronCreate", "RemoteTrigger", "EnterWorktree", "Monitor", "TodoWrite"):
@@ -147,8 +150,10 @@ class GuardShellConstants(unittest.TestCase):
 
 
 class HooksJson(unittest.TestCase):
-    # PreToolUse（窓と封印の検査）・SessionEnd と SessionStart（封印を移す・戻す。LD-87 の (3)(4)）
-    EVENTS = ["PreToolUse", "SessionEnd", "SessionStart"]
+    # PreToolUse（窓と封印の検査）・PostToolUse（AskUserQuestion の回答の記録。LD-86 の (1)）・SessionEnd と SessionStart（封印を
+    # 移す・戻す。LD-87 の (3)(4)）
+    EVENTS = ["PreToolUse", "PostToolUse", "SessionEnd", "SessionStart"]
+    MATCHERS = {"PreToolUse": "*", "PostToolUse": "AskUserQuestion"}
     BASE = '"${HOME:-}"/.claude/.local/plugins/bug-bounty/'
 
     def setUp(self):
@@ -168,8 +173,8 @@ class HooksJson(unittest.TestCase):
                 entry, hook = self.hook_of(event)
                 self.assertEqual(sorted(hook), ["command", "shell", "timeout", "type"])
                 self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", 10))
-                if event == "PreToolUse":
-                    self.assertEqual(entry["matcher"], "*")
+                if event in self.MATCHERS:
+                    self.assertEqual(entry["matcher"], self.MATCHERS[event])
                 else:
                     # source・reason の絞り込みは seal.sh が入力で行う（matcher に頼らない）
                     self.assertEqual(sorted(entry), ["hooks"])
@@ -193,6 +198,16 @@ class HooksJson(unittest.TestCase):
         self.assertIn(self.BASE + "pending/*.json", command)
         # 2 つ目の bash は特権モード（-p）: 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)）
         self.assertIn('BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "$f"', command)
+        self.assert_builtins_only(command)
+
+    def test_post_tool_use_command(self):
+        # 窓の印があるときだけ guard.sh を post で起こす（封印・pending だけでは起こさない。記録は窓が開いているときだけ）
+        command = self.hook_of("PostToolUse")[1]["command"]
+        self.assertEqual(
+            command,
+            'for m in %scontrol/*/window.json; do if [ -f "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
+            '"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0' % self.BASE,
+        )
         self.assert_builtins_only(command)
 
     def test_session_commands(self):

@@ -1,5 +1,5 @@
 {
-  "description": "bug-bounty: 診断の窓の中と、窓を開いたセッションの封印の間だけ道具の呼び出しを検査する。窓・封印・pending が無ければ bash の組み込みだけで即終了する",
+  "description": "bug-bounty: 診断の窓の中と、窓を開いたセッションの封印の間だけ道具の呼び出しを検査し、窓の中の AskUserQuestion の回答を記録する。窓・封印・pending が無ければ bash の組み込みだけで即終了する",
   "hooks": {
     "PreToolUse": [
       {
@@ -10,6 +10,19 @@
             "shell": "bash",
             "timeout": 10,
             "command": "f=\"${BASH_ENV+B}${ENV+E}\"; for m in \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/control/*/window.json \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/control/*/seal.json \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/pending/*.json; do if [ -f \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" \"$f\"; fi; done; exit 0"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "timeout": 10,
+            "command": "for m in \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/control/*/window.json; do if [ -f \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" post; fi; done; exit 0"
           }
         ]
       }

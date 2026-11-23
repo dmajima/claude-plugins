@@ -1,9 +1,10 @@
 {
   "schema": "bb.window-allowlist/1",
   "observed": {"client_version": "2.1.317", "date": "2026-11-22", "source": "vchecks/A の 4 の V17 と 5 の 2・7"},
-  "fast_path": ["Read", "Grep", "Glob", "ToolSearch", "AskUserQuestion", "SubagentHandback", "TaskStop"],
+  "fast_path": ["Read", "Grep", "Glob", "ToolSearch", "SubagentHandback", "TaskStop"],
   "progress_tools": [],
-  "conditional": {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills"},
+  "conditional": {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills", "AskUserQuestion": "ask_fields"},
+  "ask_denied_keys": ["answers", "annotations"],
   "always_deny": ["Edit", "MultiEdit", "NotebookEdit"],
   "skills": ["bug-bounty:orchestrator-audit", "bug-bounty:audit-scope", "bug-bounty:audit-static", "bug-bounty:audit-config", "bug-bounty:audit-deps", "bug-bounty:audit-report", "bug-bounty:audit-retest", "bug-bounty:maintain-references"],
   "agents": ["bug-bounty:static-reviewer", "bug-bounty:dependency-analyst", "bug-bounty:config-auditor", "bug-bounty:finding-verifier"],

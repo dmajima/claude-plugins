@@ -223,7 +223,7 @@ class ScopeChangeAfterRead(unittest.TestCase):
     def test_read_steps_recorded_at_start(self):
         """dispatch が読む段を起動した時点で残す state.read_steps（段の ID。終了コードによらない）も数える（読んで失敗した段）。
         read_steps は読む段だけの欄なので、形の分からない要素・欄の形の違いも読んだ印として止める側に倒す。無い・空なら steps だけ"""
-        base = {"steps": [{"cmd": "scope show", "at": jsonio.iso_utc(lib.NOW)}], "target_realpath": "C:/t"}
+        base = {"steps": [{"cmd": "scope show", "at": jsonio.iso_utc(lib.NOW)}], "target_realpath": "/work/target"}
         self.assertIsNone(consent_mod.scope_change_refusal("ask make", RUN, base))
         self.assertIsNone(consent_mod.scope_change_refusal("ask make", RUN, dict(base, read_steps=[])))
         values = [[form_id] for form_id in consent_mod.READ_STEP_IDS] + [[{"id": "B15"}], ["inventory scan"], "B15", {"B15": True}]

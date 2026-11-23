@@ -4,7 +4,7 @@
   "batch": "first",
   "note": "回答の 1 件分（core/askbind.py の answer_item と selection_item。LD-86 の (1)(3)(4)）。questions は問の名前 → 問（AskUserQuestion に渡す形）。行の raw は AskUserQuestion の回答の文字列（null はその問の回答が無い）、expect はフックの側の 1 件分（kind・labels。other は自由記入の比べる文字列で、試験が NFC と前後の空白の除去の後の SHA-256 にする）。inbox は answers.md の書き方で inbox に書いた回答（selected・other）で、selection_item がフックの側と一致すること（inbox_match が false の行は一致しないこと）を確かめる。ld86a-027 は結合文字（か + 濁点）の NFC、ld86a-028 は区切りが \", \" でない複数選択",
   "questions": {
-    "single": {"question": "② 実行の承認\n対象: C:/t（リモートなし）・区分 自分または自社", "header": "実行の承認", "options": [{"label": "中止", "description": "診断を始めません"}, {"label": "実行（外部照会なし・#abcd）", "description": "外部照会をせずに診断します"}], "multiSelect": false},
+    "single": {"question": "② 実行の承認\n対象: /work/target（リモートなし）・区分 自分または自社", "header": "実行の承認", "options": [{"label": "中止", "description": "診断を始めません"}, {"label": "実行（外部照会なし・#abcd）", "description": "外部照会をせずに診断します"}], "multiSelect": false},
     "multi": {"question": "⑥ 顧客との契約で確かめた項目をすべて選んでください", "header": "契約の確認", "options": [{"label": "AI サービスでの処理", "description": "AI サービスで処理してよい（必須）"}, {"label": "個人データの取り決め", "description": "個人データの取り決めがある"}, {"label": "返却・削除の取り決め", "description": "返却・削除の取り決めがある"}], "multiSelect": true},
     "comma": {"question": "受容の確認", "header": "受容の確認", "options": [{"label": "A, B", "description": "1 つ目"}, {"label": "A", "description": "2 つ目"}, {"label": "B", "description": "3 つ目"}], "multiSelect": true}
   },

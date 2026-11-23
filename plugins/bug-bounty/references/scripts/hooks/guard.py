@@ -1,6 +1,7 @@
 # bug-bounty の窓のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
-#   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary> --sid <session_id> --env-flags <B・E・BE・空>
+#   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer> --sid <session_id> --env-flags <B・E・BE・空>
 # 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
+# - answer: AskUserQuestion の PostToolUse。窓が開いているときだけ回答を control/{sid}/answers/ に記録する（LD-86 の (1)。常に 0）
 # - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
 #   python の段で窓が開いていない（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）
 # - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）
@@ -42,7 +43,7 @@ import hashlib  # noqa: E402
 import re  # noqa: E402
 
 from core import deps as deps_mod  # noqa: E402
-from core import jsonio, paths, safe_io, schema, window  # noqa: E402
+from core import askbind, jsonio, paths, safe_io, schema, window  # noqa: E402
 
 INPUT_LIMIT = 262144
 DRAIN_LIMIT = 64 * 1024 * 1024
@@ -51,9 +52,9 @@ TIMEOUT_MAX_MS = 600000
 # hooks.json の段の印（BASH_ENV・ENV）。python の段が envpolicy.hook_env_flags で F・S・O・P を足す（LD-56 の (2)）
 ENV_FLAGS = ("", "B", "E", "BE")
 ENV_FLAGS_RE = re.compile(r"[BEXFSOP]{0,8}")
-PHASES = ("window", "canary")
+PHASES = ("window", "canary", "answer")
 COMMAND_TOOLS = ("Bash", "PowerShell")
-CONDITIONAL_RULES = {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills"}
+CONDITIONAL_RULES = {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills", "AskUserQuestion": "ask_fields"}
 ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 CANARY_MESSAGE = "bug-bounty: フックの自己確認です。想定どおり止めました"
@@ -74,6 +75,7 @@ REASONS = {
     "deny.write_area": "Write の書き先が許可領域の外です",
     "deny.network_path": "パスの欄が \\\\ か // で始まるか、文字列ではありません（UNC などのネットワークや装置の場所の綴りは窓の中で使いません）",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
+    "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
     "deny.skill": "Skill の名前が許可名と一致しません",
     "deny.base_mismatch": "HOME と python の段のホーム側の基点が食い違っています",
     "deny.marker_missing": "python の段で窓の印を読み直せません",
@@ -113,7 +115,8 @@ ALLOWLIST = schema.Obj(
         ),
         "fast_path": schema.Arr(_TOOL_NAME, max_items=64),
         "progress_tools": schema.Arr(_TOOL_NAME, max_items=64),
-        "conditional": schema.Map(_TOOL_NAME, schema.Str(enum=("bb_forms", "write_areas", "agents", "skills")), max_items=16),
+        "conditional": schema.Map(_TOOL_NAME, schema.Str(enum=("bb_forms", "write_areas", "agents", "skills", "ask_fields")), max_items=16),
+        "ask_denied_keys": schema.Arr(schema.Str(pattern=r"[a-z_]{1,64}"), min_items=1, max_items=16),
         "always_deny": schema.Arr(_TOOL_NAME, min_items=1, max_items=64),
         "skills": schema.Arr(schema.Str(pattern=r"bug-bounty:[a-z0-9-]{1,64}"), min_items=1, max_items=16),
         "agents": schema.Arr(schema.Str(pattern=r"bug-bounty:[a-z0-9-]{1,64}"), min_items=1, max_items=16),
@@ -164,6 +167,8 @@ class Allowlist(object):
         self.skills = tuple(data["skills"])
         self.agents = tuple(data["agents"])
         self.agent_input_keys = frozenset(data["agent_input_keys"])
+        # LD-86 の (2): AskUserQuestion の入力で止める欄（利用者の回答を入れる欄）
+        self.ask_denied_keys = frozenset(data["ask_denied_keys"])
         if "subagent_type" not in self.agent_input_keys:
             raise AllowlistError("agent_input_keys に subagent_type がありません")
         self.entry_relative = data["entry_relative"]
@@ -494,6 +499,12 @@ def agent_allowed(tool_input, allow):
     return isinstance(subagent, str) and subagent in allow.agents
 
 
+def ask_allowed(tool_input, allow):
+    """LD-86 の (2): AskUserQuestion の tool_input の直下に、利用者の回答を入れる欄（ask_denied_keys。answers・annotations）が
+    無いか（モデルが回答を書き込んだ呼び出しを止める）。ほかの欄は観測するまで止めない"""
+    return isinstance(tool_input, dict) and not (set(tool_input) & allow.ask_denied_keys)
+
+
 def nested_key(value, key, depth=0):
     """value の中（入れ子の object と配列）に key の鍵があるか。深すぎる入れ子はあるとみなす"""
     if depth > 64:
@@ -599,7 +610,8 @@ def _decide_command(data, win, sid, deps, plugin_root, allow):
 
 def decide_sealed(data, sid, deps, plugin_root, allow=None):
     """LD-87 の (2): 封印のモードの判定（guard.sh の guard_sealed と同じ規則）。(判定, 命令の文字列か None)。
-    通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）と、封印した実行の B31 だけ。ほかは SEAL_LINES で止める"""
+    通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・AskUserQuestion（回答の欄の検査つき）と、
+    封印した実行の B31 だけ。ほかは SEAL_LINES で止める"""
     denied = Decision(2, "deny.sealed", list(SEAL_LINES))
     try:
         allow = load_allowlist() if allow is None else allow
@@ -610,6 +622,11 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
     if tool in allow.fast:
         if path_fields_ok(tool, tool_input):
             return Decision(0, "allow.sealed_fast"), None
+        return denied, None
+    if tool == "AskUserQuestion":
+        # LD-86 の (2) の検査つきで通す
+        if ask_allowed(tool_input, allow):
+            return Decision(0, "allow.sealed_ask"), None
         return denied, None
     if tool not in COMMAND_TOOLS or not isinstance(tool_input, dict):
         return denied, None
@@ -683,6 +700,11 @@ def decide_window(raw, sid, deps, plugin_root, allow=None):
             decision = Decision(0, "allow.agent")
         else:
             decision = _deny("deny.agent", deps, sid)
+    elif tool == "AskUserQuestion":
+        if ask_allowed(tool_input, allow):
+            decision = Decision(0, "allow.ask")
+        else:
+            decision = _deny("deny.ask_answers", deps, sid)
     elif tool == "Skill":
         skill = tool_input.get("skill") if isinstance(tool_input, dict) else None
         if isinstance(skill, str) and skill in allow.skills:
@@ -745,6 +767,64 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None):
     return decision
 
 
+# ---- AskUserQuestion の回答の記録（guard.py --phase answer。PostToolUse）----
+
+
+def _answers_of(data):
+    """(回答〔問の文 → 文字列〕, 出どころ) か (None, None)。入力の answers の欄を先に見て、無ければ tool_response の answers"""
+    tool_input = data.get("tool_input")
+    if isinstance(tool_input, dict) and isinstance(tool_input.get("answers"), dict):
+        return tool_input["answers"], "tool_input.answers"
+    response = data.get("tool_response")
+    if isinstance(response, dict) and isinstance(response.get("answers"), dict):
+        return response["answers"], "tool_response"
+    return None, None
+
+
+def decide_answer(raw, sid, deps):
+    """LD-86 の (1): AskUserQuestion の PostToolUse。そのセッションの窓が開いているときだけ、問の正規形の SHA-256・選ばれた回答
+    （選択肢の label と一致すればその label、一致しなければ other と自由記入の SHA-256）・tool_use_id・時刻を
+    control/{sid}/answers/{tool_use_id}.json に書く（askbind.build_record・write_record。safe_io の規則）。自由記入と問の本文は
+    残さない。回答が取れない・形が違う・tool_use_id の形が違うときは記録しない。道具の呼び出しは止めない（常に終了コード 0）。
+    判定の符号は hook.jsonl に残す（回答の中身は残さない）"""
+    data, failure = parse_input(raw, sid)
+    if failure is not None:
+        return Decision(0, "post.unreadable")
+    tool = data["tool_name"]
+    tool_use_id = data.get("tool_use_id")
+    if tool != "AskUserQuestion" or data.get("hook_event_name") != "PostToolUse":
+        return Decision(0, "post.not_ask")
+    _win, status = window.read_window(deps, sid)
+    if status != window.STATUS_OK:
+        decision = Decision(0, "post.no_window")
+    elif not isinstance(tool_use_id, str) or not schema.matches(askbind.TOOL_USE_ID, tool_use_id):
+        decision = Decision(0, "post.bad_tool_use_id")
+    else:
+        answers, source = _answers_of(data)
+        tool_input = data.get("tool_input")
+        questions = tool_input.get("questions") if isinstance(tool_input, dict) else None
+        if answers is None:
+            decision = Decision(0, "post.no_answers")
+        else:
+            try:
+                record = askbind.build_record(tool_use_id, jsonio.iso_utc(deps.now()), questions, answers, source)
+            except askbind.AskShapeError:
+                record = None
+            if record is None:
+                decision = Decision(0, "post.shape")
+            else:
+                try:
+                    written = askbind.write_record(deps, sid, record)
+                except Exception:
+                    written = None
+                if written is None:
+                    decision = Decision(0, "post.write_failed", ["bug-bounty: 回答の記録を書けませんでした（answers）"])
+                else:
+                    decision = Decision(0, "post.recorded" if written else "post.duplicate")
+    log_decision(deps, sid, tool, decision, None, tool_use_id if isinstance(tool_use_id, str) else None)
+    return decision
+
+
 # ---- 入口 ----
 
 
@@ -783,15 +863,22 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
         raw = read_input(sys.stdin.buffer if stdin is None else stdin)
         if phase == "window":
             decision = decide_window(raw, sid, deps, plugin_root, allow)
+        elif phase == "answer":
+            decision = decide_answer(raw, sid, deps)
         else:
             # hooks.json の段の印（B・E）に、この処理の環境の F・S・O・P を足す（LD-56 の (2)。B03 は空のときだけ合格）
             decision = decide_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, allow)
     except Exception as exc:
         if phase == "window":
             decision = Decision(2, "deny.internal", [DENY_HEAD + REASONS["deny.internal"] + "・" + exc.__class__.__name__ + DENY_TAIL])
+        elif phase == "answer":
+            decision = Decision(0, "post.internal", ["bug-bounty: 回答の記録で想定外の失敗がありました（" + exc.__class__.__name__ + "。記録していません）"])
         else:
             decision = Decision(0, "pass.no_window", ["bug-bounty: フックの自己確認で想定外の失敗がありました（" + exc.__class__.__name__ + "）"])
     _write_lines(stderr, decision.lines)
+    if phase == "answer":
+        # PostToolUse は道具の呼び出しの後なので止めない（終了コード 2 は理由文をモデルに返すだけになる）
+        return 0
     return decision.exit_code if decision.exit_code in (0, 2) else 2
 
 

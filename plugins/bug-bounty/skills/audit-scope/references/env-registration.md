@@ -78,7 +78,7 @@ retest の版確認（B23。SC-20）を「確認済み」にするには、配�
 
 ## 3. 登録の質問（B11 → AskUserQuestion → B12）
 
-1. next の `ask make --run <R> --step env` を実行し、next の AskUserQuestion を data.ask.questions のまま出す（① 自社の担当者が設定を変更できるか・② 環境の条件。公開アドレスは ④ 所有確認の手段が付く。先頭の選択肢は安全側）
+1. next の `ask make --run <R> --step env` を実行し、next の AskUserQuestion を data.ask.questions のまま出す（① 自社の担当者が設定を変更できるか・② 環境の条件。公開アドレスは ④ 所有確認の手段が付く。先頭の選択肢は安全側。① の文の末尾には、登録する宛先〔スキーム・ホスト・ポート・経路〕と版の取り方の括弧が付く。利用者がこの宛先を見て答えるので、省かずに出す）
 2. 回答を `answer-env.json` に書き（[answers.md](answers.md)）、next の `ask record --run <R> --step env --inbox answer-env.json` を実行する
 
 | B12 の結果 | 動作 |

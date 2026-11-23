@@ -411,6 +411,10 @@ TH_CMD_END=
 TH_CMD_START=
 th_cmd_after SessionEnd && TH_CMD_END=$TH_TEXT
 th_cmd_after SessionStart && TH_CMD_START=$TH_TEXT
+# AskUserQuestion の回答を記録する PostToolUse のフック（LD-86 の (1)）
+TH_CMD_POST=
+th_cmd_after PostToolUse && TH_CMD_POST=$TH_TEXT
+th_result hk-cmd-004 "$(case $TH_CMD_POST in *'/control/*/window.json; do if [ -f "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0') ;; *) printf ' PostToolUse の command の形が違う' ;; esac)"
 th_result hk-cmd-002 "$(case $TH_CMD_END in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" end; fi; done; exit 0') ;; *) printf ' SessionEnd の command の形が違う' ;; esac)"
 th_result hk-cmd-003 "$(case $TH_CMD_START in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" start; fi; done; exit 0') ;; *) printf ' SessionStart の command の形が違う' ;; esac)"
 
@@ -581,10 +585,19 @@ TH_RUNNER=hook
 TH_INBOX="$TH_BASE/work/$TH_RUN/inbox"
 TH_WS="$TH_BASE/work/$TH_RUN/workspace"
 # 高速経路（bash だけ。hook.jsonl が増えない）
-for th_tool in Read Grep Glob ToolSearch AskUserQuestion SubagentHandback TaskStop; do
+for th_tool in Read Grep Glob ToolSearch SubagentHandback TaskStop; do
   th_input "$th_tool" '{"file_path":"x"}'
   th_check "hk-w-fast-$th_tool" 0 - -
 done
+# LD-86 の (2): AskUserQuestion は高速経路に回さず、python の段が回答の欄（answers・annotations）の有無を見る
+th_input AskUserQuestion '{"questions":[{"question":"q","header":"h","options":[{"label":"a","description":"d"}],"multiSelect":false}]}'
+th_pycheck hk-w-ask 0 - allow.ask
+th_input AskUserQuestion '{"questions":[],"answers":{"q":"a"}}'
+th_pycheck hk-w-ask-answers 2 '回答の欄' deny.ask_answers
+th_input AskUserQuestion '{"questions":[],"annotations":{}}'
+th_pycheck hk-w-ask-annotations 2 '回答の欄' deny.ask_answers
+th_input AskUserQuestion '{"questions":[{"question":"answers","header":"h","options":[{"label":"annotations","description":"d"}],"multiSelect":false}]}'
+th_pycheck hk-w-ask-mention 0 - allow.ask
 # 高速許可の名前の一部・前後（区切りの空白の照合）と Skill は python の段に回る
 for th_tool in Task Rea ReadX Glo Stop; do
   th_input "$th_tool" '{"file_path":"x"}'
@@ -1042,6 +1055,17 @@ th_sealed_rows() {
   th_check "$p-grep" 0 - -
   th_input ToolSearch '{"query":"x"}'
   th_check "$p-toolsearch" 0 - -
+  # LD-86 の (2) の検査つきの AskUserQuestion（bash の段は、回答の欄の綴り・\u の逃がし・4 KB を超える入力を止める側に倒す）
+  th_input AskUserQuestion '{"questions":[{"question":"q","header":"h","options":[{"label":"a","description":"d"}],"multiSelect":false}]}'
+  th_check "$p-ask" 0 - -
+  th_input AskUserQuestion '{"questions":[],"answers":{"q":"a"}}'
+  th_check "$p-ask-answers" 2 "$TH_SEAL_MSG" -
+  # 鍵を JSON の逃がし（バックスラッシュ + u0061）で書いた annotations。逃がしは printf の 8 進（134 は \）で組み立てる
+  th_input AskUserQuestion "{\"questions\":[],$(printf '"\134u0061nnotations"'):{}}"
+  th_check "$p-ask-escaped" 2 "$TH_SEAL_MSG" -
+  th_repeat 5000
+  th_input AskUserQuestion "{\"questions\":[{\"question\":\"$TH_TEXT\",\"header\":\"h\",\"options\":[],\"multiSelect\":false}]}"
+  th_check "$p-ask-big" 2 "$TH_SEAL_MSG" -
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
   th_check "$p-b31" 0 - -
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" '' PowerShell
@@ -1160,6 +1184,87 @@ th_session_input SessionStart ',"source":"resume"'
 th_check hk-k-start-no-record 0 - - PATH=
 TH_CMD=$TH_CMD_PRE
 th_result hk-k-no-record-nofiles "$([ -e "$TH_BASE" ] && printf ' 記録が無いのに状態のフォルダができた')"
+
+# ======== P: AskUserQuestion の回答の記録（LD-86 の (1)。PostToolUse。窓が開いているときだけ。常に 0）========
+TH_ASK_Q='[{"question":"この宛先で実施しますか","header":"承認","options":[{"label":"実施する","description":"d"},{"label":"実施しない","description":"d"}],"multiSelect":false}]'
+TH_ASK_A='{"この宛先で実施しますか":"実施する"}'
+th_post_input() {
+  # $1 tool_input（JSON）  [$2 足す欄（先頭の , を含む）]  [$3 tool_use_id]
+  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"x","permission_mode":"default","hook_event_name":"PostToolUse","tool_name":"AskUserQuestion","tool_input":%s%s,"tool_use_id":"%s"}' \
+    "$TH_SID" "$1" "${2:-}" "${3:-toolu_post}" >"$TH_IN"
+}
+th_answer_file() {
+  # $1 tool_use_id。記録があれば中身を TH_ANSWER に入れる
+  TH_ANSWER=
+  [ -f "$TH_BASE/control/$TH_SID/answers/$1.json" ] && IFS= read -r -d '' TH_ANSWER <"$TH_BASE/control/$TH_SID/answers/$1.json"
+  return 0
+}
+TH_CMD=$TH_CMD_POST
+th_make_home
+th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post1
+th_check hk-p-no-window 0 - -
+th_answer_file toolu_post1
+th_result hk-p-no-window-record "$([ -z "$TH_ANSWER" ] || printf ' 窓が無いのに記録ができた')"
+th_check hk-p-no-window-nopath 0 - - PATH=
+# ほかのセッションの窓だけがある → 自分の印が無いので記録しない
+th_fresh_window "" "$TH_SID_OTHER"
+th_check hk-p-other-session 0 - -
+th_answer_file toolu_post1
+th_result hk-p-other-session-record "$([ -z "$TH_ANSWER" ] || printf ' ほかのセッションの窓で記録ができた')"
+# 窓が開いている → 記録する（問の正規形の SHA-256 と label だけ。問の本文は残さない）
+th_make_home
+th_fresh_window
+th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post1
+th_pycheck hk-p-recorded 0 - post.recorded
+th_answer_file toolu_post1
+if th_has_python; then
+  th_result hk-p-recorded-file "$([[ $TH_ANSWER == *'"schema":"bb.answer-record/1"'* && $TH_ANSWER == *'"source":"tool_input.answers"'* && $TH_ANSWER == *'"labels":["実施する"]'* ]] || printf ' 記録の形が違う（%s）' "${TH_ANSWER:0:200}")"
+  th_result hk-p-recorded-no-text "$([[ $TH_ANSWER != *'この宛先で実施しますか'* ]] || printf ' 記録に問の本文が残った')"
+fi
+# 同じ tool_use_id の 2 回目は書き換えない
+th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":{\"この宛先で実施しますか\":\"実施しない\"}}" '' toolu_post1
+th_pycheck hk-p-duplicate 0 - post.duplicate
+th_answer_file toolu_post1
+if th_has_python; then
+  th_result hk-p-duplicate-kept "$([[ $TH_ANSWER == *'"labels":["実施する"]'* ]] || printf ' 2 回目で記録が書き換わった')"
+fi
+# 入力に answers が無ければ tool_response から取る。どちらにも無ければ記録しない
+th_post_input "{\"questions\":$TH_ASK_Q}" ",\"tool_response\":{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" toolu_post2
+th_pycheck hk-p-tool-response 0 - post.recorded
+th_answer_file toolu_post2
+if th_has_python; then
+  th_result hk-p-tool-response-source "$([[ $TH_ANSWER == *'"source":"tool_response"'* ]] || printf ' 出どころが tool_response でない')"
+fi
+th_post_input "{\"questions\":$TH_ASK_Q}" '' toolu_post3
+th_pycheck hk-p-no-answers 0 - post.no_answers
+th_answer_file toolu_post3
+th_result hk-p-no-answers-record "$([ -z "$TH_ANSWER" ] || printf ' 回答が無いのに記録ができた')"
+# 自由記入は SHA-256 だけを残す
+th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":{\"この宛先で実施しますか\":\"自由記入の本文\"}}" '' toolu_post4
+th_pycheck hk-p-free-text 0 - post.recorded
+th_answer_file toolu_post4
+if th_has_python; then
+  th_result hk-p-free-text-hashed "$([[ $TH_ANSWER == *'"kind":"other"'* && $TH_ANSWER != *'自由記入の本文'* ]] || printf ' 自由記入の扱いが違う')"
+fi
+# NUL の入り・記録した python を確かめられない・期限切れの窓 → 記録しない（止めもしない）
+printf '{"session_id":"%s","hook_event_name":"PostToolUse"\0,"tool_name":"AskUserQuestion"}' "$TH_SID" >"$TH_IN"
+th_check hk-p-nul 0 - -
+th_now
+th_write_window "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post5
+th_check hk-p-python-missing 0 - -
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 7200))" "$((TH_NOW - 3600))"
+th_check hk-p-expired 0 - -
+th_answer_file toolu_post5
+th_result hk-p-not-recorded "$([ -z "$TH_ANSWER" ] || printf ' 記録できない窓で記録ができた')"
+# 封印だけ（窓が閉じた後）→ PostToolUse の段は窓の印が無ければ起動しない
+th_make_home
+th_write_seal "$TH_RUN"
+th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post6
+th_check hk-p-sealed 0 - - PATH=
+th_answer_file toolu_post6
+th_result hk-p-sealed-record "$([ -z "$TH_ANSWER" ] || printf ' 封印のモードで記録ができた')"
+TH_CMD=$TH_CMD_PRE
 
 # ======== D: 直接の guard.sh（第 1 引数は canary の記録の env_flags に残る。4 つの値の外は X）========
 th_make_home

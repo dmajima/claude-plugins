@@ -330,6 +330,15 @@ class Storage(unittest.TestCase):
         safe_io.ensure_dir(os.path.join(askbind.answers_used_dir(self.home.deps, SID), "toolu_c.json"), self.home.roots)
         self.assertEqual(self.bind(self.expected(["中止"])), (None, "used"))
 
+    def test_used_records_do_not_count_as_duplicates(self):
+        # 使用済みの記録は数えない（同じ時刻に発行し直した質問の、使い終えた前の回答で止めない）。未使用が 1 件なら結び付ける
+        self.write("toolu_first", "中止")
+        self.assertEqual(self.bind(self.expected(["中止"]))[0]["tool_use_id"], "toolu_first")
+        self.write("toolu_second", "実行（外部照会なし・#abcd）")
+        doc, why = self.bind(self.expected(["実行（外部照会なし・#abcd）"]))
+        self.assertEqual((doc["tool_use_id"], why), ("toolu_second", None))
+        self.assertEqual(self.bind(self.expected(["実行（外部照会なし・#abcd）"])), (None, "used"))
+
     def test_bind_with_bad_issued_time_is_missing(self):
         self.write("toolu_1", "中止")
         self.assertEqual(self.bind(self.expected(["中止"]), issued_at="2026-11-23"), (None, "missing"))

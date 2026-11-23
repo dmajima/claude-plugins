@@ -406,7 +406,8 @@ def mark_used(deps, sid, tool_use_id, run_id, step):
 def bind(deps, sid, question_hash, issued_at, expected, run_id, step):
     """inbox の回答（expected: selection_item の問の順の並び）に結び付く記録を探し、使用済みにする。(記録, None) か
     (None, 理由)。理由は NOT_BOUND のどれか: 窓のセッションが無い（no_session）・発行の後で問のハッシュが一致する記録が
-    無い（missing）・それが 2 件以上（duplicate。同じ質問を 2 回以上出した）・使用済み（used）・回答が一致しない（mismatch）"""
+    無い（missing）・どれも使用済み（used）・未使用のものが 2 件以上（duplicate。同じ質問を 2 回以上出した。選ばせない）・
+    回答が一致しない（mismatch）"""
     if not schema.is_session_id(sid):
         return None, "no_session"
     try:
@@ -420,11 +421,12 @@ def bind(deps, sid, question_hash, issued_at, expected, run_id, step):
     ]
     if not found:
         return None, "missing"
-    if len(found) > 1:
-        return None, "duplicate"
-    doc = found[0]
-    if is_used(deps, sid, doc["tool_use_id"]):
+    unused = [doc for doc in found if not is_used(deps, sid, doc["tool_use_id"])]
+    if not unused:
         return None, "used"
+    if len(unused) > 1:
+        return None, "duplicate"
+    doc = unused[0]
     if doc["answers"] != list(expected):
         return None, "mismatch"
     if not mark_used(deps, sid, doc["tool_use_id"], run_id, step):

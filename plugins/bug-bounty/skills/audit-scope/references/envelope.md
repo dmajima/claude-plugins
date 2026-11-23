@@ -50,6 +50,7 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 - 終了コード 0 で `reasons` に NON_INTERACTIVE か MODE_UNDETERMINED があるとき（非対話）は、質問と入力要求を出さずにその段を終える
 - 終了コード 10 の `stop` の `code` と `others` を、モデルが別のコードに言い換えない。一覧に無いコードを作らない
 - SCOPE_CHANGE_AFTER_READ（対象を読む段の後に範囲を変える段を呼んだ）も 10 の停止で、同じ命令・入力要求・質問を出し直さず、範囲を足す別の手段を試さない（[procedures.md](procedures.md) の冒頭）
+- ANSWER_NOT_BOUND（inbox の回答が、利用者が AskUserQuestion で答えた記録と結び付かない）も 10 の停止で、回答を書き直さず、同じ質問を出し直さない（[answers.md](answers.md) の 4 章）
 
 ## 4. 戻し方
 

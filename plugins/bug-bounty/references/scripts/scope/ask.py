@@ -15,6 +15,15 @@
 #   環境を登録しない（VERSION_UNVERIFIED）。書かなければ null で、版の確認は申告のみ
 # - 範囲を変える step（asset・env・layers）は、その実行で対象を読む段の後なら、ask make も ask record も状態と登録簿を変えずに
 #   止める（LD-85。SCOPE_CHANGE_AFTER_READ。判定は consent.scope_change_refusal）
+# - 回答の結び付け（LD-86 の (3)(5)）: 窓を開いた実行（state.hook が confirmed）は、全 step の ask record で、AskUserQuestion の
+#   回答の記録（PostToolUse の記録のフックが control/{state.session_id}/answers/ に書く。core/askbind）のうち、発行の後に記録され・
+#   問のハッシュが発行と一致し・未使用で・回答が inbox と一致する 1 件があるときだけ受け付けて使用済みにする。無い・食い違う・
+#   使用済み・2 件以上は、状態を変えずに ANSWER_NOT_BOUND で止める（同じ質問を出し直さない）。窓を開いていない実行は今までどおり
+#   受け付け、実行記録と発行の記録に answer_binding: none を残す（env の宛先の入力〔env-url.txt〕は入力要求で、結び付けの外）
+# - 問の文の必須の項目（LD-86 の (4)）: 承認（approve・retest）の問の文の 1 行目の末尾に、送信先（スキーム・ホスト・ポート）と
+#   計画ダイジェストの先頭 12 桁を括弧で足す（件数・確認クラス・区分は計画本文の行にあるので足さない。行の数は変えない）。env の
+#   ① の問の文に、登録する宛先（スキーム・ホスト・ポート・経路）と版の取り方を足す。問の文は問のハッシュに入るので、モデルが
+#   省けば記録の問のハッシュが発行と合わず、承認・登録にならない
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -28,7 +37,7 @@ import unicodedata
 from datetime import timedelta
 
 import scope as common
-from core import BBError, fixedtext, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema
+from core import BBError, askbind, fixedtext, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema
 from core import deps as deps_mod
 from scope import consent as consent_mod
 from scope import plan as plan_mod
@@ -56,6 +65,16 @@ SAME_TIME_IMPACT = "承認を記録していないため、この実行では診
 SAME_TIME_IMPACT_RETEST = "承認を記録していないため、動的確認をしません（静的の再検査は続けます）"
 # retest の承認を記録できなかったときに足す文（next は静的の再検査〔B23〕。動的確認は次の retest で行う。LD-58 の (1)）
 RETEST_CONTINUE = "この実行は動的確認をせず、静的の再検査を続けます（動的確認は、この実行を終えた後に retest をやり直してください）"
+# 承認の問の文の 1 行目に足す計画ダイジェストの桁数（LD-86 の (4)）
+PLAN_DIGEST_HEAD = 12
+# 回答が AskUserQuestion の回答の記録と結び付かないときの display の 1 行目（core/askbind.bind の理由ごと。3 要素の前に出す）
+BINDING_TEXT = {
+    "no_session": "窓を開いたセッションが実行の状態に無いため、AskUserQuestion の回答の記録と照らせません",
+    "missing": "この質問への AskUserQuestion の回答の記録（フックの記録）がありません",
+    "duplicate": "同じ質問への AskUserQuestion の回答の記録が 2 件以上あります（同じ質問を出し直しています）",
+    "used": "この質問への AskUserQuestion の回答の記録は使用済みです",
+    "mismatch": "inbox の回答が、利用者が AskUserQuestion で答えた記録と一致しません",
+}
 # 宛先の入力の雛形。返事は行ごとに最初のコロンで見出しと値に分けるので、見出しの（…）の中にコロンを書かない
 # （雛形の行を写して値を足した返事も読めるようにする）
 ENV_URL_TEMPLATE = (
@@ -157,8 +176,75 @@ def _option(label, description, code):
 
 
 def _question(qid, question, header, options, multi=False):
-    """(AskUserQuestion の 1 問, 問の ID, 選択肢の符号の並び)"""
+    """(AskUserQuestion の 1 問, 問の ID, 選択肢の符号の並び)。問は 5 欄を常に書く（multiSelect も省かない。core/askbind の正規形）"""
     return {"question": question, "header": header, "options": [item for item, _code in options], "multiSelect": multi}, qid, [code for _item, code in options]
+
+
+# ---- 問の文の必須の項目（LD-86 の (4)）----
+
+
+def _host_text(target):
+    return "[%s]" % target.host if target.host_kind == "ipv6" else target.host
+
+
+def origin_text(url):
+    """スキーム・ホスト・ポート（既定のポートも省かない）。読めない URL は None"""
+    try:
+        target = netpolicy.parse_url(url)
+    except netpolicy.UrlRejected:
+        return None
+    return "{}://{}:{}".format(target.scheme, _host_text(target), target.port)
+
+
+def destinations(plan_doc):
+    """計画の送信先（スキーム・ホスト・ポート。外部照会の宛先〔https・443 だけ。intel_net〕と動的確認の要求の宛先。重なりを除く）"""
+    found = []
+    intel = plan_doc.get("intel") if isinstance(plan_doc.get("intel"), dict) else {}
+    if intel.get("query"):
+        found.extend("https://%s:443" % host for host in intel.get("destinations") or [] if isinstance(host, str))
+    dynamic = plan_doc.get("dynamic") if isinstance(plan_doc.get("dynamic"), dict) else {}
+    for item in dynamic.get("requests") or []:
+        text = origin_text(item.get("url")) if isinstance(item, dict) else None
+        if text is not None:
+            found.append(text)
+    unique = []
+    for text in found:
+        if text not in unique:
+            unique.append(text)
+    return unique
+
+
+def binding_suffix(plan_doc):
+    """承認の問の文の 1 行目の末尾に足す括弧（送信先と計画ダイジェストの先頭。件数・確認クラス・区分は計画本文の行にある）"""
+    parts = []
+    shown = destinations(plan_doc)
+    if shown:
+        parts.append("送信先 " + "・".join(shown))
+    parts.append("計画 " + plan_doc["plan_hash"][:PLAN_DIGEST_HEAD])
+    return "（" + "／".join(parts) + "）"
+
+
+def approval_text(plan_doc):
+    """承認の問の文: 計画本文（8 行以内）の 1 行目の末尾に必須の項目を足したもの（行の数は変えない）"""
+    lines = list(plan_doc["body"][:MAX_BODY_LINES])
+    lines[0] = lines[0] + binding_suffix(plan_doc)
+    return "\n".join(lines)
+
+
+def version_text(source):
+    """env の問の文の版の取り方（経路か応答ヘッダの名前。正規表現は出さない）"""
+    if not isinstance(source, dict):
+        return "版の取り方 なし（版の確認は申告のみ）"
+    if source.get("kind") == "header":
+        return "版の取り方 応答ヘッダ %s" % source.get("name")
+    return "版の取り方 経路 %s" % source.get("name")
+
+
+def env_destination_text(draft):
+    """env の ① の問の文に足す括弧（登録する宛先〔スキーム・ホスト・ポート・経路〕と版の取り方）"""
+    target = netpolicy.parse_url(draft["url"])
+    shown = "{}://{}:{}{}".format(target.scheme, _host_text(target), target.port, target.path)
+    return "（登録する宛先 %s／%s）" % (shown, version_text(draft.get("version_source")))
 
 
 # ---- 場面ごとの質問 ----
@@ -274,7 +360,7 @@ def customer_questions():
 
 def approve_questions(plan_doc, run_id, with_customer):
     local = isinstance(plan_doc.get("dynamic"), dict) and plan_doc["dynamic"]["class"] == "local"
-    approval = _question("approval", "\n".join(plan_doc["body"][:MAX_BODY_LINES]), "実行の承認", _approval_option_texts(plan_doc, run_id, local))
+    approval = _question("approval", approval_text(plan_doc), "実行の承認", _approval_option_texts(plan_doc, run_id, local))
     return (customer_questions() if with_customer else []) + [approval]
 
 
@@ -312,7 +398,7 @@ def env_questions(draft, run_id):
     questions = [
         _question(
             "admin",
-            "① 自社の担当者が、%s の OS・Web サーバの設定を自分で変更できますか" % host,
+            "① 自社の担当者が、%s の OS・Web サーバの設定を自分で変更できますか%s" % (host, env_destination_text(draft)),
             "設定の変更",
             [
                 _option("できない・分からない", "動的確認をしません（環境を登録しません）", "no_or_unknown"),
@@ -382,7 +468,7 @@ def retest_questions(plan_doc, run_id, ask_target):
     questions.append(
         _question(
             "approval",
-            "\n".join(plan_doc["body"][:MAX_BODY_LINES]),
+            approval_text(plan_doc),
             "計画の承認",
             [
                 _option("実施しない", "動的確認をしません（静的の再検査は続けます）", "abort"),
@@ -412,7 +498,8 @@ def issue(deps, run_id, step, built, plan_hash=None):
         "run_id": run_id,
         "step": step,
         "questions": questions,
-        "question_hash": jsonio.sha256_obj(questions),
+        # 問の正規形の SHA-256（AskUserQuestion の記録のフックと同じ関数。LD-86 の (4)）
+        "question_hash": askbind.questions_sha256(questions),
         "plan_hash": plan_hash,
         "issued_at": common.now_iso(deps),
         "used_at": None,
@@ -440,7 +527,11 @@ def load_issued(deps, run_id, step):
         return None
     if schema.validate(record, ASK_SPEC) or record["run_id"] != run_id or record["step"] != step:
         raise BBError("発行した質問の記録の形が違います", exit_code=12)
-    if jsonio.sha256_obj(record["questions"]) != record["question_hash"]:
+    try:
+        digest = askbind.questions_sha256(record["questions"])
+    except askbind.AskShapeError:
+        digest = None
+    if digest != record["question_hash"]:
         raise BBError("発行した質問の記録が書き換えられています", exit_code=12)
     return record
 
@@ -672,7 +763,7 @@ def make(deps, run_id, step):
 
 
 def read_answer(deps, run_id, inbox_name, record):
-    """回答を読んで照合し、問ごとの (符号の列, 選んだ label, 選んだ description, Other の有無) を返す"""
+    """回答を読んで照合し、(問の ID → {符号の列, 選んだ label, 選んだ description, Other の有無}, 読んだ回答の JSON) を返す"""
     data = common.read_inbox_bytes(deps, run_id, inbox_name, max_bytes=ANSWER_MAX_BYTES)
     try:
         answer = jsonio.loads(data)
@@ -707,7 +798,34 @@ def read_answer(deps, run_id, inbox_name, record):
             "descriptions": [question["options"][position]["description"] for position in positions],
             "other": other,
         }
-    return result
+    return result, answer
+
+
+def window_opened(state):
+    """その実行で窓を開いたか（B03 が state.hook を confirmed にした。回答の記録はこのときだけ書かれる）"""
+    hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
+    return hook.get("status") == "confirmed"
+
+
+def bind_answer(deps, run_id, state, record, answer):
+    """inbox の回答を AskUserQuestion の回答の記録に結び付ける（LD-86 の (3)(5)）。(結び付けの記録, 止めた封筒か None)。
+    窓を開いていない実行は結び付けられないので {"answer_binding": "none"}。照らす session_id は実行の状態から取る"""
+    if not window_opened(state):
+        return {"answer_binding": "none"}, None
+    by_index = dict((item["index"], item) for item in answer["answers"])
+    try:
+        expected = [
+            askbind.selection_item(question, by_index[index]["selected"], by_index[index]["other"]) for index, question in enumerate(record["questions"])
+        ]
+    except (askbind.AskShapeError, KeyError):
+        raise AnswerInvalid("回答を問に結び付けられません")
+    doc, why = askbind.bind(deps, state.get("session_id"), record["question_hash"], record["issued_at"], expected, run_id, record["step"])
+    if doc is None:
+        stopped = common.stop_envelope(
+            "ask record", run_id, "ANSWER_NOT_BOUND", display=[BINDING_TEXT[why]], data={"step": record["step"], "binding": why}
+        )
+        return None, stopped
+    return {"answer_binding": "hook", "tool_use_id": doc["tool_use_id"], "source": doc["source"]}, None
 
 
 def _single(answers, qid, default):
@@ -718,7 +836,8 @@ def _single(answers, qid, default):
     return item["codes"][0]
 
 
-def _mark_used(deps, run_id, record, answers):
+def _mark_used(deps, run_id, record, answers, binding):
+    """発行の記録を使用済みにし、回答と結び付け（answer_binding: hook〔tool_use_id・source〕か none）を発行の記録と実行記録に残す"""
     record = dict(record)
     now = common.now_iso(deps)
     record["used_at"] = now
@@ -728,15 +847,13 @@ def _mark_used(deps, run_id, record, answers):
             {"question_id": qid, "labels": item["labels"], "descriptions": item["descriptions"], "other_given": item["other"]}
             for qid, item in sorted(answers.items())
         ],
+        "binding": dict(binding),
     }
     roots = paths.roots(deps)
     safe_io.write_json(ask_tmp_path(deps, run_id, record["step"]), record, roots)
-    common.log_event(
-        deps,
-        run_id,
-        "answer_recorded",
-        {"step": record["step"], "question_hash": record["question_hash"], "choices": record["answer"]["items"]},
-    )
+    event = {"step": record["step"], "question_hash": record["question_hash"], "choices": record["answer"]["items"]}
+    event.update(binding)
+    common.log_event(deps, run_id, "answer_recorded", event)
     return record
 
 
@@ -1367,8 +1484,12 @@ def record(deps, run_id, step, inbox_name):
     issued = load_issued(deps, run_id, step)
     if issued is None:
         raise AnswerInvalid("この step の質問を発行していません（ask make の後に呼んでください）")
-    answers = read_answer(deps, run_id, inbox_name, issued)
-    issued = _mark_used(deps, run_id, issued, answers)
+    answers, answer = read_answer(deps, run_id, inbox_name, issued)
+    # 利用者の回答の記録と結び付けてから使用済みにする（結び付かなければ何も書かずに止める。LD-86 の (3)）
+    binding, stopped = bind_answer(deps, run_id, state, issued, answer)
+    if stopped is not None:
+        return stopped
+    issued = _mark_used(deps, run_id, issued, answers, binding)
     if step == "asset":
         return record_asset(deps, run_id, state, run_doc, issued, answers)
     if step == "approve":

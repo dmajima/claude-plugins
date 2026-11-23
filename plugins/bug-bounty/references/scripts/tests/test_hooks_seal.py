@@ -158,6 +158,10 @@ def sealed_rows():
         ("grep", "Grep", {"pattern": "x", "path": "C:/src"}, True),
         ("glob-unc-pattern", "Glob", {"pattern": "//attacker.example/s/**"}, False),
         ("toolsearch", "ToolSearch", {"query": "x"}, True),
+        # LD-86 の (2) の検査つき（回答の欄があれば止める）
+        ("ask", "AskUserQuestion", {"questions": [{"question": "q", "header": "h", "options": [{"label": "a", "description": "d"}], "multiSelect": False}]}, True),
+        ("ask-answers", "AskUserQuestion", {"questions": [], "answers": {"q": "a"}}, False),
+        ("ask-annotations", "AskUserQuestion", {"questions": [], "annotations": {}}, False),
         ("subagent-handback", "SubagentHandback", {"x": 1}, True),
         ("taskstop", "TaskStop", {"task_id": "x"}, True),
         ("b31", "Bash", {"command": b31, "description": "d"}, True),
@@ -197,7 +201,7 @@ class SealedDecisions(SealBase):
                 decision = self.decide(tool, tool_input)
                 if allowed:
                     self.assertEqual(decision.exit_code, 0)
-                    self.assertIn(decision.code, ("allow.sealed_fast", "allow.sealed_end"))
+                    self.assertIn(decision.code, ("allow.sealed_fast", "allow.sealed_ask", "allow.sealed_end"))
                 else:
                     self.assertEqual((decision.exit_code, decision.code, decision.lines), (2, "deny.sealed", list(guard.SEAL_LINES)))
 

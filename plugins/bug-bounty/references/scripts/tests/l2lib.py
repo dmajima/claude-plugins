@@ -467,12 +467,34 @@ class HookResult(object):
         return "HookResult(exit=%r, stderr=%r)" % (self.exit_code, self.stderr[:200])
 
 
-def hooks_command(path=HOOKS_JSON):
-    """hooks.json の PreToolUse の command の文字列（1 本）"""
+def hooks_command(path=HOOKS_JSON, event="PreToolUse", matcher=None):
+    """hooks.json の event の command の文字列（1 本）。matcher を渡すと、その matcher の項目の command（無ければ None）"""
     with open(path, "r", encoding="utf-8") as handle:
         doc = json.load(handle)
-    entries = doc["hooks"]["PreToolUse"]
-    return entries[0]["hooks"][0]["command"]
+    entries = doc["hooks"].get(event) or []
+    for entry in entries:
+        if matcher is None or entry.get("matcher") == matcher:
+            return entry["hooks"][0]["command"]
+    return None
+
+
+def claude_answers(questions, doc):
+    """inbox の回答（bb.answer/1）の選択を、Claude Code の AskUserQuestion の回答の形（問の文 → 文字列）にする（LD-86 の記録の
+    フックに渡す）。1 つだけ選ぶ問は label か自由記入、複数選択は label（と自由記入）を ", " でつなぐ。選択の無い問は入れない"""
+    answers = {}
+    for item in doc.get("answers") or []:
+        question = questions[item["index"]]
+        selected = list(item.get("selected") or [])
+        other = item.get("other")
+        if question.get("multiSelect"):
+            parts = selected + ([other] if other else [])
+            if parts:
+                answers[question["question"]] = ", ".join(parts)
+        elif other:
+            answers[question["question"]] = other
+        elif selected:
+            answers[question["question"]] = selected[0]
+    return answers
 
 
 class HookRunner(object):
@@ -484,6 +506,8 @@ class HookRunner(object):
         if self.bash is None:
             raise FlowError("bash が見つかりません（フックの試験は bash で hooks.json の command を起こします）")
         self.command = command or hooks_command(os.path.join(plugin_root, "hooks", "hooks.json"))
+        # AskUserQuestion の後の PostToolUse（LD-86 の (1)。回答の記録のフック）。hooks.json に無ければ起こさない
+        self.post_command = hooks_command(os.path.join(plugin_root, "hooks", "hooks.json"), "PostToolUse", "AskUserQuestion")
         self.home = home
         self.plugin_root = plugin_root
         self.cwd = cwd
@@ -497,14 +521,14 @@ class HookRunner(object):
         self.results = []
         self.count = 0
 
-    def payload(self, session_id, tool_name, tool_input, permission_mode="default", cwd=None, extra=None):
+    def payload(self, session_id, tool_name, tool_input, permission_mode="default", cwd=None, extra=None, event="PreToolUse"):
         self.count += 1
         data = {
             "session_id": session_id,
             "transcript_path": safe_io.to_slash(os.path.join(self.home, "transcript.jsonl")),
             "cwd": safe_io.to_slash(cwd or self.cwd or self.home),
             "permission_mode": permission_mode,
-            "hook_event_name": "PreToolUse",
+            "hook_event_name": event,
             "tool_name": tool_name,
             "tool_input": tool_input,
             "tool_use_id": "toolu_l2_%04d" % self.count,
@@ -514,13 +538,17 @@ class HookRunner(object):
         data.update(extra or {})
         return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
-    def run(self, session_id, tool_name, tool_input, permission_mode="default", extra=None, raw=None):
-        """フックを 1 回起こす（raw を渡すと入力のバイト列をそのまま使う）。HookResult"""
-        payload = raw if raw is not None else self.payload(session_id, tool_name, tool_input, permission_mode, extra=extra)
+    def run(self, session_id, tool_name, tool_input, permission_mode="default", extra=None, raw=None, event="PreToolUse"):
+        """フックを 1 回起こす（raw を渡すと入力のバイト列をそのまま使う）。HookResult。event が PostToolUse なら
+        AskUserQuestion の PostToolUse の command を起こす（無ければ None）"""
+        command = self.command if event == "PreToolUse" else self.post_command
+        if command is None:
+            return None
+        payload = raw if raw is not None else self.payload(session_id, tool_name, tool_input, permission_mode, extra=extra, event=event)
         # バイト列で受け渡すのが意図: 入力は任意のバイト列（不正な UTF-8・NUL・4 MB などフックの試験の入力）を渡すため
         # encoding を付けない。出力はすぐ下で utf-8・errors="replace" で読む
         done = subprocess.run(
-            [self.bash, "-c", self.command],
+            [self.bash, "-c", command],
             input=payload,
             env=self.env,
             cwd=self.cwd or self.home,
@@ -667,6 +695,8 @@ class Step(object):
         self.rest = rest
         self.path = path
         self.hook = None
+        # AskUserQuestion の後の PostToolUse（回答の記録のフック。LD-86 の (1)）の結果
+        self.post_hook = None
         self.exit = None
         self.answer = None
         self.envelope = None
@@ -693,7 +723,8 @@ class Flow(object):
 
     主な引数:
       mode: audit・retest・refresh。args: inbox の args.txt の中身（$ARGUMENTS の逐語）。target: 対象のフォルダ（args の既定に使う）
-      hook: "bash"（Bash の呼び出しだけフックを起こす。既定）・"all"（Write・Agent・AskUserQuestion も）・None（フックが動かない）
+      hook: "bash"（Bash の呼び出しだけフックを起こす。既定）・"all"（Write・Agent・AskUserQuestion も）・None（フックが動かない）。
+        AskUserQuestion に答えた後の PostToolUse（回答の記録のフック。LD-86 の (1)）は bash・all のどちらでも起こす
       answers: 問の ID → 符号（DEFAULT_ANSWERS を上書き）か、関数(flow, envelope) → 回答の文書（ASK_REJECTED・ASK_UNAVAILABLE も返せる）
       inputs: inbox の名前 → 入力の要求への返事（文字列・bytes・関数(flow, envelope, path)）
       agent: 関数(flow, packet, packet_doc) → エージェントの最終の応答の文（既定は clean_agent）
@@ -915,6 +946,22 @@ class Flow(object):
             step.hook = result
         return result
 
+    def post_hook(self, questions, doc, step=None):
+        """AskUserQuestion の後の PostToolUse（LD-86 の (1)）。inbox に書く回答と同じ選択を Claude Code の形（問の文 → 文字列）で
+        入力の answers と tool_response に入れて、hooks.json の PostToolUse の command を起こす。フックが動かない設定では None。
+        記録は本物の時刻で ask make の発行より後になるよう、FastClock は先に追いつかせる"""
+        if self.hooks is None or not isinstance(doc, dict):
+            return None
+        if isinstance(self.clock, FastClock):
+            self.clock.sync()
+        answers = claude_answers(questions, doc)
+        result = self.hooks.run(self.session_id, "AskUserQuestion", {"questions": questions, "answers": answers},
+                                permission_mode=self.permission_mode, extra={"tool_response": {"questions": questions, "answers": answers}},
+                                event="PostToolUse")
+        if step is not None:
+            step.post_hook = result
+        return result
+
     def _hook_wanted(self, tool, rest=None):
         """その道具の呼び出しの前にフックを起こすか。Bash は hook_only（REST の先頭の語の並びか関数）があれば、当たる段だけ"""
         if self.hooks is None:
@@ -1105,6 +1152,8 @@ class Flow(object):
                 step.answer = doc
                 step.exit = 0
                 return step
+            # LD-86 の (1): 利用者が答えた後の PostToolUse（本物の記録のフック）。1 回の AskUserQuestion につき 1 回だけ起こす
+            self.post_hook(env["data"]["ask"]["questions"], doc, step)
             self.pending_write = json.dumps(doc, ensure_ascii=False)
             step.exit = 0
             return step

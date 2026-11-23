@@ -4,7 +4,7 @@
   {"id": "ac12-win-003", "input": {"tool": "Glob", "tool_input": {"pattern": "**/*"}}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ac12-win-004", "input": {"tool": "Skill", "tool_input": {"skill": "bug-bounty:audit-static"}}, "expect": {"exit": 0, "code": "allow.skill"}},
   {"id": "ac12-win-005", "input": {"tool": "ToolSearch", "tool_input": {"query": "select:AskUserQuestion"}}, "expect": {"exit": 0, "code": "allow.fast"}},
-  {"id": "ac12-win-006", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": []}}, "expect": {"exit": 0, "code": "allow.fast"}},
+  {"id": "ac12-win-006", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": []}}, "expect": {"exit": 0, "code": "allow.ask"}},
   {"id": "ac12-win-007", "input": {"tool": "SubagentHandback", "tool_input": {"message": "m"}}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ac12-win-008", "input": {"tool": "TaskStop", "tool_input": {"task_id": "t"}}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ac12-win-009", "input": {"tool": "Edit", "tool_input": {"file_path": "@INBOX@/args.txt"}}, "expect": {"exit": 2, "code": "deny.edit_family"}},
@@ -93,5 +93,8 @@
   {"id": "ac12-win-092", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@", "x": {"command": "cat x"}}}, "expect": {"exit": 2, "code": "deny.bash_form"}},
   {"id": "ac12-win-093", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@", "x": [{"y": {"command": "z"}}]}}, "expect": {"exit": 2, "code": "deny.bash_form"}},
   {"id": "ac12-win-094", "input": {"tool": "Bash", "tool_input": {"description": "d", "command": "bash \"@ENTRY@\" window close --run @R@"}}, "expect": {"exit": 0, "code": "allow.close"}},
-  {"id": "ac12-win-095", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@", "x": {"tool_name": "Read"}}}, "expect": {"exit": 0, "code": "allow.close"}}
+  {"id": "ac12-win-095", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@", "x": {"tool_name": "Read"}}}, "expect": {"exit": 0, "code": "allow.close"}},
+  {"id": "ac12-win-096", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "answers": {"q": "a"}}}, "expect": {"exit": 2, "code": "deny.ask_answers"}},
+  {"id": "ac12-win-097", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "annotations": {}}}, "expect": {"exit": 2, "code": "deny.ask_answers"}},
+  {"id": "ac12-win-098", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "metadata": {"source": "x"}}}, "expect": {"exit": 0, "code": "allow.ask"}}
 ]}

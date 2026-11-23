@@ -3,7 +3,8 @@
 #   hooks.json の文字列が、制御面に窓の印・封印・pending があるときだけ、特権モード（-p）の bash で起動する:
 #     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/guard.sh" "<B・E・BE・空>"
 #   -p の bash は、環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)。この段を乗っ取らせない）
-#   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない。LD-31 の (5)）
+#   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない。LD-31 の (5)）。PostToolUse（AskUserQuestion）の段は
+#   第 1 引数が post で、窓が開いているときだけ guard.py --phase answer に回答を記録させる（LD-86 の (1)。常に 0）
 # - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
 # - 窓の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して窓を開く）
@@ -16,15 +17,16 @@
 #   guard.py --phase window に入力の全体（読んだ先頭と残り）を渡す
 # - 止めたときの理由文に許可形の命令を書かない（LD-56 の (1)）
 # bash 3.2 の書き方に限る。JSON を書かない（書くのは guard.py）。入力の本文と環境変数の値を残さない
-# 試験は「source guard.sh --source-only」で関数の定義だけを読み込める（本番の第 1 引数は B・E・BE・空だけ）
+# 試験は「source guard.sh --source-only」で関数の定義だけを読み込める（本番の第 1 引数は B・E・BE・空・post だけ）
 
 umask 077
 LC_ALL=C
 IFS=$' \t\n'
 
 # ---- 定数（window-allowlist.json と同じ値にする。試験で一致を確かめる）----
-# 高速許可（fast_path と progress_tools。Skill は名前の完全一致が要るので python の段で判定する〔LD-56 の (3)〕）
-GUARD_FAST_PATH='Read Grep Glob ToolSearch AskUserQuestion SubagentHandback TaskStop'
+# 高速許可（fast_path と progress_tools。Skill は名前の完全一致が要るので python の段で判定する〔LD-56 の (3)〕。
+# AskUserQuestion は回答の欄の検査が要るので、窓の中は python の段で判定する〔LD-86 の (2)〕）
+GUARD_FAST_PATH='Read Grep Glob ToolSearch SubagentHandback TaskStop'
 # B32 の REST（close_form.re）
 GUARD_CLOSE_REST='window close --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
 # B31 の REST（bb_forms の B31 の re。封印のモードで、封印した実行の B31 だけを通す。LD-87 の (2)）
@@ -72,6 +74,12 @@ GUARD_SEAL=
 GUARD_TOOL=
 GUARD_W_RUN=
 GUARD_S_RUN=
+GUARD_M_WHY=
+GUARD_M_PY=
+GUARD_M_CFG=
+GUARD_M_SHA=
+GUARD_M_CREATED=
+GUARD_M_EXPIRES=
 
 guard_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
@@ -300,11 +308,27 @@ guard_seal_deny() {
   exit 2
 }
 
+guard_ask_ok() {
+  # LD-86 の (2): AskUserQuestion の入力に、利用者の回答を入れる欄（answers・annotations）が無いときだけ 0（封印のモードの
+  # bash の段の検査。python の段より保守的）。入力の全体が先頭に収まり、どこにも "answers"・"annotations" の綴りが無く、
+  # 鍵を隠せる \u の逃がしも無いとき（逃がした \ を先に別の文字にしてから見る）
+  local plain
+  [ "$GUARD_TOOL" = AskUserQuestion ] && [ -n "$GUARD_COMPLETE" ] || return 1
+  case $GUARD_HEAD in
+    *'"answers"'* | *'"annotations"'*) return 1 ;;
+  esac
+  plain=${GUARD_HEAD//\\\\/X}
+  case $plain in
+    *'\u'*) return 1 ;;
+  esac
+  return 0
+}
+
 guard_sealed() {
   # LD-87 の (2): 封印のモード（封印があり、窓が開いていない）。bash の段だけで判定する（B31 の後は記録した python が無い）。
-  # 通すのは高速許可の道具（Read・Grep・Glob は LD-88 の検査つき）と、封印した実行の B31 だけ。ほかの bb.sh の命令
-  # （B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・Agent・Skill・上記の外の道具は止める。
-  # 検査に合わない Read・Grep・Glob は、python の段に回さずに止める
+  # 通すのは高速許可の道具（Read・Grep・Glob は LD-88 の検査つき）・AskUserQuestion（LD-86 の (2) の検査つき）と、
+  # 封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・
+  # Agent・Skill・上記の外の道具は止める。検査に合わないものは、python の段に回さずに止める
   guard_head_tool
   if [ -n "$GUARD_TOOL" ]; then
     case " $GUARD_FAST_PATH " in
@@ -315,6 +339,12 @@ guard_sealed() {
         guard_seal_deny
         ;;
     esac
+    if [ "$GUARD_TOOL" = AskUserQuestion ]; then
+      if guard_ask_ok; then
+        exit 0
+      fi
+      guard_seal_deny
+    fi
     # 封印した実行の run_id（リンクでない通常のファイルで、自分の session_id の封印のときだけ読む）
     GUARD_S_RUN=
     if guard_read_file "$GUARD_SEAL" && [[ $GUARD_CONTENT == *"\"session_id\":\"$GUARD_SID\""* ]] &&
@@ -384,9 +414,60 @@ guard_fast_ok() {
   esac
 }
 
+guard_marker_fields() {
+  # $1 窓の印。bash が読む欄を GUARD_M_PY・GUARD_M_CFG・GUARD_M_SHA・GUARD_M_CREATED・GUARD_M_EXPIRES と GUARD_W_RUN に入れる。
+  # 読めない・欠ければ 1 を返し、GUARD_M_WHY に理由（標準エラーの 1 行）を入れる
+  GUARD_M_WHY=
+  if ! guard_read_file "$1"; then
+    GUARD_M_WHY="窓の印が読めません"
+    return 1
+  fi
+  if ! [[ $GUARD_CONTENT =~ $GUARD_RE_PY ]]; then
+    GUARD_M_WHY="窓の印の欄（python）が欠けています"
+    return 1
+  fi
+  GUARD_M_PY=${BASH_REMATCH[1]}
+  if ! [[ $GUARD_CONTENT =~ $GUARD_RE_CFG ]]; then
+    GUARD_M_WHY="窓の印の欄（pyvenv_cfg）が欠けています"
+    return 1
+  fi
+  GUARD_M_CFG=${BASH_REMATCH[1]}
+  if ! [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]]; then
+    GUARD_M_WHY="窓の印の欄（pyvenv_cfg_sha256）が欠けています"
+    return 1
+  fi
+  GUARD_M_SHA=${BASH_REMATCH[1]}
+  if ! [[ $GUARD_CONTENT =~ $GUARD_RE_CREATED ]]; then
+    GUARD_M_WHY="窓の印の欄（created_epoch）が欠けています"
+    return 1
+  fi
+  GUARD_M_CREATED=${BASH_REMATCH[1]}
+  if ! [[ $GUARD_CONTENT =~ $GUARD_RE_EXPIRES ]]; then
+    GUARD_M_WHY="窓の印の欄（expires_epoch）が欠けています"
+    return 1
+  fi
+  GUARD_M_EXPIRES=${BASH_REMATCH[1]}
+  if [[ $GUARD_CONTENT =~ $GUARD_RE_RUN ]]; then
+    GUARD_W_RUN=${BASH_REMATCH[1]}
+  fi
+  return 0
+}
+
+guard_marker_expired() {
+  # 読んだ印の期限（expires_epoch と作成 + 28,800 秒の早いほう）を過ぎていれば 0。時刻が読めなければ 1（python の段に任せる）
+  local now deadline
+  now=$(date -u +%s 2>/dev/null) || now=
+  [[ $now =~ $GUARD_RE_EPOCH ]] || return 1
+  deadline=$GUARD_M_EXPIRES
+  if [ $((GUARD_M_CREATED + GUARD_WINDOW_MAX_S)) -lt "$deadline" ]; then
+    deadline=$((GUARD_M_CREATED + GUARD_WINDOW_MAX_S))
+  fi
+  [ "$now" -gt "$deadline" ]
+}
+
 guard_in_window() {
   # 3.3 の 5: 窓の中（自分の session_id の印のファイルがある）
-  local marker=$1 py cfg sha created expires now deadline
+  local marker=$1
   guard_head_tool
   # a 高速経路（bash の組み込みだけ。読み込みは先頭 4 KB だけ）。パスの欄の検査に合わないものは python の段が判定する
   if [ -n "$GUARD_TOOL" ]; then
@@ -399,31 +480,11 @@ guard_in_window() {
     esac
   fi
   # c 印の bash が読む欄（読めない・欠ける → 封印があれば封印のモード、無ければ窓の外）
-  guard_read_file "$marker" || guard_outside_or_sealed "窓の印が読めません"
-  [[ $GUARD_CONTENT =~ $GUARD_RE_PY ]] || guard_outside_or_sealed "窓の印の欄（python）が欠けています"
-  py=${BASH_REMATCH[1]}
-  [[ $GUARD_CONTENT =~ $GUARD_RE_CFG ]] || guard_outside_or_sealed "窓の印の欄（pyvenv_cfg）が欠けています"
-  cfg=${BASH_REMATCH[1]}
-  [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]] || guard_outside_or_sealed "窓の印の欄（pyvenv_cfg_sha256）が欠けています"
-  sha=${BASH_REMATCH[1]}
-  [[ $GUARD_CONTENT =~ $GUARD_RE_CREATED ]] || guard_outside_or_sealed "窓の印の欄（created_epoch）が欠けています"
-  created=${BASH_REMATCH[1]}
-  [[ $GUARD_CONTENT =~ $GUARD_RE_EXPIRES ]] || guard_outside_or_sealed "窓の印の欄（expires_epoch）が欠けています"
-  expires=${BASH_REMATCH[1]}
-  if [[ $GUARD_CONTENT =~ $GUARD_RE_RUN ]]; then
-    GUARD_W_RUN=${BASH_REMATCH[1]}
-  fi
+  guard_marker_fields "$marker" || guard_outside_or_sealed "$GUARD_M_WHY"
   # d 期限（expires_epoch と作成 + 28,800 秒の早いほう。時刻が読めなければ python の段に任せる）。期限切れは、
   # 封印があれば封印のモード（B32 も止める。LD-87 の (2)）、無ければ窓の外。B32 の判定より前に確かめる
-  now=$(date -u +%s 2>/dev/null) || now=
-  if [[ $now =~ $GUARD_RE_EPOCH ]]; then
-    deadline=$expires
-    if [ $((created + GUARD_WINDOW_MAX_S)) -lt "$deadline" ]; then
-      deadline=$((created + GUARD_WINDOW_MAX_S))
-    fi
-    if [ "$now" -gt "$deadline" ]; then
-      guard_outside_or_sealed "窓の期限が切れています"
-    fi
+  if guard_marker_expired; then
+    guard_outside_or_sealed "窓の期限が切れています"
   fi
   # b 窓を閉じる命令（B32）。python が壊れていても通す（malformed のときは GUARD_TOOL が空なので通らない）
   if guard_close_ok; then
@@ -434,14 +495,14 @@ guard_in_window() {
     guard_deny "フックの入力に NUL があります"
   fi
   # f 記録した python の確認
-  if ! guard_python_ok "$py" "$cfg" "$sha"; then
+  if ! guard_python_ok "$GUARD_M_PY" "$GUARD_M_CFG" "$GUARD_M_SHA"; then
     guard_deny "記録した python を確かめられません（無い・pyvenv.cfg のハッシュの不一致）"
   fi
   if ! guard_locate; then
     guard_deny "判定のスクリプト（guard.py）が見つかりません"
   fi
   # g python の段（0 と 2 以外は 2 にする）
-  guard_run_python "$py" window
+  guard_run_python "$GUARD_M_PY" window
   case $GUARD_RC in
     0) exit 0 ;;
     2) exit 2 ;;
@@ -449,10 +510,34 @@ guard_in_window() {
   guard_deny "判定のスクリプト（guard.py）が失敗しました（終了コード $GUARD_RC）"
 }
 
+guard_post() {
+  # LD-86 の (1): AskUserQuestion の PostToolUse（第 1 引数 post）。自分の窓が開いている（印が読めて期限の内）ときだけ、記録した
+  # python を確かめて guard.py --phase answer に入力の全体を渡す（回答を制御面の answers/ に記録する）。道具の呼び出しは
+  # 終わっているので止めない（常に 0）
+  local marker=$1
+  [ -z "$GUARD_MALFORMED" ] || exit 0
+  if [ ! -f "$marker" ] || [ -L "$marker" ]; then
+    exit 0
+  fi
+  guard_marker_fields "$marker" || exit 0
+  if guard_marker_expired; then
+    exit 0
+  fi
+  guard_python_ok "$GUARD_M_PY" "$GUARD_M_CFG" "$GUARD_M_SHA" || exit 0
+  guard_locate || exit 0
+  guard_run_python "$GUARD_M_PY" answer
+  exit 0
+}
+
 guard_main() {
-  local rc marker
+  local rc marker mode=pre
   case ${1:-} in
     '' | B | E | BE) GUARD_FLAGS=${1:-} ;;
+    post)
+      # LD-86 の (1): hooks.json の PostToolUse（AskUserQuestion）の段
+      mode=post
+      GUARD_FLAGS=
+      ;;
     *) GUARD_FLAGS=X ;;
   esac
   # 1 先頭 4 KB（LC_ALL=C でバイト単位）。read が 0 で終わり 4,096 バイト未満なら NUL で止まった（malformed）。
@@ -481,6 +566,9 @@ guard_main() {
   # 3 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ窓の前（4）。印があれば窓の中（5）
   marker="$GUARD_BASE/control/$GUARD_SID/window.json"
   GUARD_SEAL="$GUARD_BASE/control/$GUARD_SID/seal.json"
+  if [ "$mode" = post ]; then
+    guard_post "$marker"
+  fi
   if [ ! -e "$marker" ] && [ ! -L "$marker" ]; then
     if guard_seal_present; then
       guard_sealed
