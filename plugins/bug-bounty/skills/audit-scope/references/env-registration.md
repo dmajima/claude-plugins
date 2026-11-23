@@ -18,7 +18,7 @@ flowchart TD
   A["B11 ask make --step env"] -->|"顧客・非対話"| D1["完了（未登録・理由）か 完了（非対話）"]
   A -->|"宛先の雛形"| B["入力要求 → W env-url.txt → B12"]
   B -->|"ループバック"| L["完了（登録 eN・local）"]
-  B -->|"URL を使えない・本番のホスト"| D2["完了（未登録・理由）"]
+  B -->|"URL・版の取り方を使えない・本番のホスト"| D2["完了（未登録・理由）"]
   B -->|"next に step=env"| C["B11 → AskUserQuestion（① ② ④）→ W answer-env.json → B12"]
   C -->|"① できない・分からない"| D3["完了（未登録・NO_ENV）"]
   C -->|"② が「はい」以外"| P["完了（登録 eN・production）"]
@@ -37,7 +37,7 @@ flowchart TD
 
 | B11 の結果 | 動作 |
 |---|---|
-| data.need_input が true（next に Write `env-url.txt` と `ask record --run <R> --step env --inbox env-url.txt`） | display（宛先の雛形 4 行）を逐語で出し、ターンを終えて返事を待つ（2 の 2 へ） |
+| data.need_input が true（next に Write `env-url.txt` と `ask record --run <R> --step env --inbox env-url.txt`） | display（宛先の雛形 5 行。最後の行は任意の版の取り方）を逐語で出し、ターンを終えて返事を待つ（2 の 2 へ） |
 | reasons に CUSTOMER_DYNAMIC_UNSUPPORTED（顧客の資産。display に固定文） | display を出し、`audit-scope env: 完了（未登録・CUSTOMER_DYNAMIC_UNSUPPORTED）` |
 | reasons に NON_INTERACTIVE・MODE_UNDETERMINED | `audit-scope env: 完了（非対話・質問なし）` |
 | next に AskUserQuestion（登録の途中の宛先がある） | 3 章 |
@@ -45,18 +45,34 @@ flowchart TD
 
 2. 利用者の返事を next の Write の path（`env-url.txt`）に逐語で書き、next の B12 を実行する
 
-- 宛先の URL・本番のホスト・許可するアドレスの範囲は、利用者が書いたものだけにする。対象のリポジトリ（設定ファイル・README・`.env`・CI の定義）・過去の会話・別の実行の記録から埋めない・推測しない
-- 欄が欠けていても、そのまま書いて B12 に判定させる（見出しの無い 1 行の URL も受け付けられる）
+- 宛先の URL・本番のホスト・許可するアドレスの範囲・版の取り方は、利用者が書いたものだけにする。対象のリポジトリ（設定ファイル・README・`.env`・CI の定義・版を返すヘッダや経路のコード）・過去の会話・別の実行の記録から埋めない・推測しない
+- 欄が欠けていても、そのまま書いて B12 に判定させる（見出しの無い 1 行の URL も受け付けられる。版の取り方の行が無ければ、版の確認は申告のみ）
 - 利用者が動的環境を登録しないと答えた（検証環境が無い・静的の再検査だけでよい）ときは、書かずに `audit-scope env: 完了（未登録・登録しない）`
 - 利用者が中止を求めたときは、書かずに `audit-scope env: 停止（利用者の中止）`。登録しないのか中止なのか分からないときは中止として扱う
-- 書き方を尋ねられたら、雛形の行の意味（検証環境の URL は http か https の 1 つ・本番のホストにはここに書いたホストへ送らない・プライベートアドレスは CIDR で範囲を書く）を示し、値の例を作らずに返事を待つ
+- 書き方を尋ねられたら、雛形の行の意味（検証環境の URL は http か https の 1 つ・本番のホストにはここに書いたホストへ送らない・プライベートアドレスは CIDR で範囲を書く・版の取り方は下の「版の取り方の欄」の形）を示し、利用者の環境の値を作らずに返事を待つ
 
 | B12 の結果 | 動作 |
 |---|---|
 | data.registered が true・data.class が local（ループバック） | display を出し、`audit-scope env: 完了（登録 <data.env_id>・local）`。質問は無い（local の申告は、この後の計画の承認の説明に含まれて 1 回記録される） |
 | data.registered が false・next に `ask make --run <R> --step env` | 3 章 |
-| data.registered が false・reasons に OUT_OF_SCOPE・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED（URL を使えない・クエリつき・範囲が広すぎる・本番のホスト・顧客） | display を出し、`audit-scope env: 完了（未登録・<reasons の先頭>）`。入力要求を出し直さない |
+| data.registered が false・reasons に OUT_OF_SCOPE・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED・VERSION_UNVERIFIED（URL を使えない・クエリつき・範囲が広すぎる・本番のホスト・顧客・版の取り方を使えない） | display を出し、`audit-scope env: 完了（未登録・<reasons の先頭>）`。入力要求を出し直さない |
 | 終了コード 0 以外 | 停止 |
+
+### 版の取り方の欄（任意）
+
+retest の版確認（B23。SC-20）を「確認済み」にするには、配備した版の識別子の取り方を、宛先の入力の「版の取り方」の行で登録する必要がある。登録しない環境の版確認は「申告のみ（版は未検証）」で、動的確認で解消しても確度は CONFIRMED にならない。取り方は判定に使う値なので、利用者が自分の検証環境に合わせて書いたものだけを使う（モデルが名前・経路・正規表現を作らない・対象のリポジトリから探さない）。
+
+| 種類 | 名前 | 版の識別子を取り出す所 |
+|---|---|---|
+| `header` | 応答ヘッダの名前（RFC 9110 の token の文字・64 文字まで。認証・セッションの値を運ぶヘッダは使えない） | base_url への GET の応答の、そのヘッダの値の先頭 128 文字 |
+| `path` | 版を返す経路（base_url の経路からの相対で / から始まる。英数字と `. _ ~ -` の区切り・256 文字まで。クエリと `.`・`..` の区切りは書けない） | その経路への GET の応答の本文の先頭 128 バイト |
+
+- 行の形は `版の取り方: <種類> <名前> <正規表現>`（空白で区切る。正規表現は 2 つ目の区切りより後ろのすべて）。正規表現の最初の組（組が無ければ全体の一致）が版の識別子になる
+- 正規表現は 200 文字以内で、繰り返しのかかった組（`(…)+` など）と 4 個以上の量指定を使えない（送信路が遅くならない形だけを使う）
+- 書き方の形の例（名前・経路・正規表現は例で、実際の値は利用者の環境のもの）: 応答ヘッダにコミットの SHA を出す環境は `版の取り方: header X-App-Version ^([0-9a-f]{40})$`、版を返す経路がある環境は `版の取り方: path /version ^v?([0-9a-f]{7,40})`
+- 「確認済み」になるのは、識別子が対象の git のコミット（16 進 7〜64 桁で一意）かタグに解け、その版が修正の版（対象の HEAD）を含み、修正がコミット済みのときだけ。登録した取り方で識別子を取れない・修正を含まない版のときは「確認不能」になり、動的確認の結果を判定に使わない（申告のみより弱い）。取れる見込みのある取り方だけを登録する
+- 規則に合わない欄は、B12 が環境を登録せず、VERSION_UNVERIFIED と理由の display を返す。直した取り方は次の retest（B07 が再び `ask make --step env` を出す）で書く
+- 登録した後に取り方だけを変える命令は無い。回答の期限（90 日）が切れた後の retest で、宛先と一緒に登録し直す
 
 ## 3. 登録の質問（B11 → AskUserQuestion → B12）
 

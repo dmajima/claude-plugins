@@ -10,6 +10,9 @@
 #   変種の選択肢にはその変種の計画の要求の件数を出し、変種を選ばせるときは承認の件数を「最大」と書く
 # - 動的環境の登録（step=env・layers）: local は質問なし。他は 4 問以内（自社の担当者が設定を変更できるか・環境の条件の
 #   1 問・公開アドレスなら所有確認の手段）。宛先の URL は入力要求（inbox の env-url.txt）で取る
+# - 宛先の入力には任意の版の取り方（version_source。kind が header か path・name・pattern。LD-70）を書ける。読む側
+#   （ledger/judge.py の version_request・probe/probe_net.py の version_of）と同じ規則で登録の前に確かめ、合わなければ
+#   環境を登録しない（VERSION_UNVERIFIED）。書かなければ null で、版の確認は申告のみ
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -18,6 +21,8 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 import os
+import re
+import unicodedata
 from datetime import timedelta
 
 import scope as common
@@ -49,12 +54,45 @@ SAME_TIME_IMPACT = "承認を記録していないため、この実行では診
 SAME_TIME_IMPACT_RETEST = "承認を記録していないため、動的確認をしません（静的の再検査は続けます）"
 # retest の承認を記録できなかったときに足す文（next は静的の再検査〔B23〕。動的確認は次の retest で行う。LD-58 の (1)）
 RETEST_CONTINUE = "この実行は動的確認をせず、静的の再検査を続けます（動的確認は、この実行を終えた後に retest をやり直してください）"
+# 宛先の入力の雛形。返事は行ごとに最初のコロンで見出しと値に分けるので、見出しの（…）の中にコロンを書かない
+# （雛形の行を写して値を足した返事も読めるようにする）
 ENV_URL_TEMPLATE = (
     "動的確認の宛先を、次の形で 1 メッセージに書いてください。",
-    "検証環境の URL（http:// か https:// で始まる 1 つ）:",
+    "検証環境の URL（http か https で始まる 1 つ）:",
     "本番のホスト（任意。カンマ区切り。ここに書いたホストには送りません）:",
     "許可するアドレスの範囲（任意。プライベートアドレスの検証環境は CIDR で書きます）:",
+    "版の取り方（任意。「header 応答ヘッダの名前 正規表現」か「path / で始まる経路 正規表現」。書かなければ版の確認は申告のみです）:",
 )
+# 版の取り方（scope.json の environments[].version_source。08 の 5.2・LD-55・LD-70）。見出しの後ろに「種類 名前 正規表現」を
+# 空白で区切って書く（正規表現は 2 つ目の区切りより後ろのすべて）。最初の組（組が無ければ全体の一致）が版の識別子になる
+VERSION_HEADING = "版の取り方"
+VERSION_KINDS = ("header", "path")
+# 応答ヘッダの名前は RFC 9110 の token の文字だけ（64 文字まで）。小文字にして保存する（probe は小文字の名前で引く）
+VERSION_HEADER = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}")
+# 認証・セッションの値を運ぶヘッダは取り先にしない（取り出した値は実行記録に残る。秘密を記録に出さない）
+VERSION_HEADER_DENY = ("auth", "cookie", "token", "session", "csrf", "xsrf", "secret", "passw", "api-key", "apikey")
+# 経路は dynamic_hint の route と同じ規則（ledger/ledger.py の HINT_ROUTE・HINT_ROUTE_MAX と、. と .. の区切りなし。scope は
+# ledger を import しない〔依存の向き〕ので写しを持ち、tests/test_scope_version_source.py が一致を確かめる）
+VERSION_ROUTE = r"/(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)?"
+VERSION_ROUTE_MAX = 256
+VERSION_PATTERN_MAX = 200
+# 送信路が使える正規表現の形（probe/probe_net.py の safe_version_pattern と同じ規則の写し。登録したのに送信路が使えず、
+# 版の確認が確認不能になる取り方を作らない。一致は試験が確かめる）
+_VERSION_QUANTIFIED_GROUP = re.compile(r"\)[*+?{]")
+_VERSION_QUANTIFIER = re.compile(r"(?<![\\(])[*+?]|(?<!\\)\{[0-9]")
+VERSION_QUANTIFIERS_MAX = 3
+VERSION_PROBLEMS = {
+    "incomplete": "種類・名前・正規表現の 3 つを空白で区切って書きます",
+    "kind": "種類は header か path です",
+    "header_name": "応答ヘッダの名前は英数字と ! # $ % & ' * + - . ^ _ ` | ~ だけの 64 文字までです",
+    "header_sensitive": "認証・セッションの値を運ぶヘッダ（Set-Cookie・Authorization など）からは取りません",
+    "route": "経路は / で始まり、英数字と . _ ~ - の区切りだけの %d 文字までです（. と .. の区切り・クエリは書けません）" % VERSION_ROUTE_MAX,
+    "pattern_length": "正規表現は %d 文字までです" % VERSION_PATTERN_MAX,
+    "pattern_chars": "正規表現に制御文字・書式の文字を書けません",
+    "pattern_syntax": "正規表現として読めません",
+    "pattern_slow": "繰り返しのかかった組か、%d 個以上の量指定のある正規表現は使えません（送信路が遅くならない形だけを使います）"
+    % (VERSION_QUANTIFIERS_MAX + 1),
+}
 
 _STR = schema.Str
 OPTION_SPEC = schema.Obj(required={"label": _STR(min_len=1, max_len=200), "description": _STR(min_len=1, max_len=2000)})
@@ -1039,8 +1077,9 @@ def record_retest(deps, run_id, state, run_doc, record, answers):
 
 
 def parse_env_input(text):
-    """env-url.txt の返事（URL・本番のホスト・許可するアドレスの範囲）。見出しの無い 1 行は URL とみなす"""
-    values = {"url": None, "production_hosts": [], "cidrs": []}
+    """env-url.txt の返事（URL・本番のホスト・許可するアドレスの範囲・版の取り方）。見出しの無い 1 行は URL とみなす。
+    版の取り方は見出しの後ろの文字列のまま返す（確かめるのは parse_version_source）"""
+    values = {"url": None, "production_hosts": [], "cidrs": [], "version_source": None}
     lines = [line.strip() for line in text.replace("\r\n", "\n").split("\n") if line.strip()]
     for line in lines:
         if line.lower().startswith(("http://", "https://")):
@@ -1059,10 +1098,66 @@ def parse_env_input(text):
             values["production_hosts"] = [item.strip().lower() for item in value.replace("、", ",").split(",") if item.strip()]
         elif head.startswith("許可するアドレスの範囲"):
             values["cidrs"] = [item.strip() for item in value.replace("、", ",").split(",") if item.strip()]
+        elif head.startswith(VERSION_HEADING):
+            values["version_source"] = value
     return values
 
 
-def _env_from_target(env_id, target, cidrs, today):
+def version_source_problem(source):
+    """登録する version_source の検査（問題の ID。None なら合格）。読む側と同じ規則: header の名前は token の文字・
+    path の経路は手掛かりの route の規則（judge の version_request が要求を作れる形）・正規表現は 200 文字以内で読めて、
+    送信路（probe の safe_version_pattern）が使える形。入力から作ったものと、登録の途中の下書きの両方に使う"""
+    if not isinstance(source, dict) or sorted(source) != ["kind", "name", "pattern"]:
+        return "incomplete"
+    kind, name, pattern = source["kind"], source["name"], source["pattern"]
+    if not all(isinstance(value, str) and value for value in (kind, name, pattern)):
+        return "incomplete"
+    if kind not in VERSION_KINDS:
+        return "kind"
+    if kind == "header":
+        if not VERSION_HEADER.fullmatch(name) or name != name.lower():
+            return "header_name"
+        if any(word in name for word in VERSION_HEADER_DENY):
+            return "header_sensitive"
+    elif len(name) > VERSION_ROUTE_MAX or not schema.matches(VERSION_ROUTE, name) or any(part in (".", "..") for part in name.split("/")):
+        return "route"
+    if len(pattern) > VERSION_PATTERN_MAX:
+        return "pattern_length"
+    if any(unicodedata.category(char) in ("Cc", "Cf") for char in pattern):
+        return "pattern_chars"
+    try:
+        re.compile(pattern)
+    except (re.error, OverflowError, RecursionError, ValueError):
+        return "pattern_syntax"
+    if _VERSION_QUANTIFIED_GROUP.search(pattern) or len(_VERSION_QUANTIFIER.findall(pattern)) > VERSION_QUANTIFIERS_MAX:
+        return "pattern_slow"
+    return None
+
+
+def parse_version_source(text):
+    """版の取り方の欄（「種類 名前 正規表現」）。(version_source か None, 問題の ID か None)。欄が無い・空は (None, None)
+    （登録しない。版の確認は申告のみ）。種類と応答ヘッダの名前は小文字にする（ヘッダの名前は token の文字を確かめてから）"""
+    if text is None or not text.strip():
+        return None, None
+    parts = text.strip().split(None, 2)
+    if len(parts) < 3:
+        return None, "incomplete"
+    kind, name, pattern = parts[0].lower(), parts[1], parts[2]
+    if kind == "header" and VERSION_HEADER.fullmatch(name):
+        name = name.lower()
+    source = {"kind": kind, "name": name, "pattern": pattern}
+    problem = version_source_problem(source)
+    return (None, problem) if problem else (source, None)
+
+
+def _version_line(source):
+    """登録した版の取り方の表示の 1 行（正規表現は出さない。表示の秘匿の検査で形が変わることがあるため）"""
+    if source["kind"] == "header":
+        return "版の取り方を登録しました: 応答ヘッダ %s の値から版の識別子を取り出します" % source["name"]
+    return "版の取り方を登録しました: 経路 %s の応答の本文の先頭から版の識別子を取り出します" % source["name"]
+
+
+def _env_from_target(env_id, target, cidrs, today, version_source=None):
     if scope_guard.is_loopback_host(target):
         if target.host_kind == "name":
             loopback = ["127.0.0.0/8", "::1/128"]
@@ -1082,7 +1177,7 @@ def _env_from_target(env_id, target, cidrs, today):
         "layers": [],
         "edge_present": None,
         "ownership": None,
-        "version_source": None,
+        "version_source": dict(version_source) if version_source else None,
         "consent_ref": consent_ref,
         "answers_valid_until": (today + timedelta(days=scope_guard.ANSWERS_VALID_DAYS)).isoformat(),
     }
@@ -1118,16 +1213,23 @@ def record_env_input(deps, run_id, state, run_doc, inbox_name):
         cidrs.append(cidr)
     if target.host_kind != "name" and not cidrs:
         cidrs = ["%s/%d" % (target.address, 32 if ":" not in target.address else 128)]
+    version_source, problem = parse_version_source(values["version_source"])
+    if problem is not None:
+        display = ["版の取り方を使えません（%s）。登録しません" % VERSION_PROBLEMS[problem]]
+        return _no_question(cmd, run_id, display, ["VERSION_UNVERIFIED"], {"registered": False, "version_source_problem": problem})
     today = common.today(deps)
     scope_doc["production_hosts"] = production
     if scope_guard.is_loopback_host(target):
-        env = _env_from_target(scope_guard.next_env_id(scope_doc), target, [], today)
+        env = _env_from_target(scope_guard.next_env_id(scope_doc), target, [], today, version_source)
         scope_doc["environments"].append(env)
         scope_guard.save_scope(deps, loc, scope_doc, run_id)
         run_doc["env_draft"] = {"env_id": env["env_id"], "registered": True, "host": target.host, "address_class": "loopback"}
         common.save_run_doc(deps, run_id, run_doc)
         display = ["ローカルの動的環境を登録しました: %s（質問はありません。初回の計画の承認で、端末上のプロセスであることを申告します）" % target.url]
-        return output.envelope(cmd, run_id, 0, display=display, data={"registered": True, "env_id": env["env_id"], "class": "local"})
+        if version_source is not None:
+            display.append(_version_line(version_source))
+        data = {"registered": True, "env_id": env["env_id"], "class": "local", "version_source": env["version_source"]}
+        return output.envelope(cmd, run_id, 0, display=display, data=data)
     scope_guard.save_scope(deps, loc, scope_doc, run_id)
     probe_env = _env_from_target("e0", target, cidrs, today)
     draft = {
@@ -1137,6 +1239,7 @@ def record_env_input(deps, run_id, state, run_doc, inbox_name):
         "port": target.port,
         "cidrs": cidrs,
         "address_class": scope_guard.address_class_of(probe_env),
+        "version_source": version_source,
         "at": common.now_iso(deps),
     }
     if draft["address_class"] == "invalid":
@@ -1166,7 +1269,11 @@ def record_env(deps, run_id, state, run_doc, record, answers):
         return _no_question(cmd, run_id, ["自社の担当者が設定を変更できない・分からないため、動的環境を登録しません"], ["NO_ENV"], {"registered": False})
     today = common.today(deps)
     target = netpolicy.parse_url(draft["url"])
-    env = _env_from_target(scope_guard.next_env_id(scope_doc), target, draft["cidrs"], today)
+    # 下書きの版の取り方は入力の時点で確かめたもの。書き換えられて規則に合わなければ登録しない
+    version_source = draft.get("version_source")
+    if version_source is not None and version_source_problem(version_source) is not None:
+        raise BBError("登録の途中の動的環境の版の取り方の形が違います（env-url.txt の入力から始めてください）", exit_code=1)
+    env = _env_from_target(scope_guard.next_env_id(scope_doc), target, draft["cidrs"], today, version_source)
     env["condition"] = {"answer": condition, "at": common.now_iso(deps)}
     env["admin_can_change"] = admin
     if ownership is not None:
@@ -1179,6 +1286,8 @@ def record_env(deps, run_id, state, run_doc, record, answers):
     flush_records(deps, run_id, loc)
     entry = common.entry_spelling(deps, run_id)
     display = ["動的環境を登録しました: %s（%s）" % (env["env_id"], target.url)]
+    if env["version_source"] is not None:
+        display.append(_version_line(env["version_source"]))
     item_codes = []
     production = scope_guard.env_class(env) == "production"
     if production:
@@ -1193,7 +1302,7 @@ def record_env(deps, run_id, state, run_doc, record, answers):
         next_steps.append(output.bash_next(entry, "consent template --run " + run_id))
     if ownership == "will_place" and not production:
         next_steps.append(output.bash_next(entry, "scope token --run %s --env %s" % (run_id, env["env_id"])))
-    data = {"registered": True, "env_id": env["env_id"], "class": scope_guard.env_class(env)}
+    data = {"registered": True, "env_id": env["env_id"], "class": scope_guard.env_class(env), "version_source": env["version_source"]}
     return output.envelope(cmd, run_id, 0, reasons=item_codes, display=display, next_=next_steps, data=data)
 
 

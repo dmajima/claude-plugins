@@ -753,14 +753,15 @@ def judge_rule(rule, response, hmap, target, observe_name=None):
 
 def safe_version_pattern(pattern):
     """範囲の version_source の正規表現（利用者の入力）を、遅くならない形のときだけ使う。
-    繰り返しのかかったグループと 4 個以上の量指定を断る（入力は 128 文字までに切る）"""
+    繰り返しのかかったグループと 4 個以上の量指定を断る（入力は 128 文字までに切る）。コンパイルできないもの（re.error と、
+    繰り返しの数が大きすぎる OverflowError・入れ子が深すぎる RecursionError。LD-75 の (3)）も使えない取り方として None"""
     if not isinstance(pattern, str) or not pattern or len(pattern) > 512:
         return None
     if _QUANTIFIED_GROUP.search(pattern) or len(_QUANTIFIER.findall(pattern)) > VERSION_QUANTIFIERS_MAX:
         return None
     try:
         return re.compile(pattern)
-    except re.error:
+    except (re.error, OverflowError, RecursionError):
         return None
 
 

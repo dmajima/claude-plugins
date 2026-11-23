@@ -56,7 +56,7 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 | approve が終わった | `audit-scope approve: 完了（承認 <choice>）` | B12 の `data.choice`（`run_with_intel`・`run_without_intel`） |
 | approve が終わった（非対話） | `audit-scope approve: 完了（非対話・承認の質問なし）` | — |
 | env で動的環境を登録した | `audit-scope env: 完了（登録 <env_id>・<class>）` | B12 の `data.env_id`・`data.class`（local・staging・production） |
-| env で登録しなかった | `audit-scope env: 完了（未登録・<code>）` | B11・B12 の `reasons` の先頭（NO_ENV・OUT_OF_SCOPE・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED）。利用者が登録しないと答えたときは「登録しない」 |
+| env で登録しなかった | `audit-scope env: 完了（未登録・<code>）` | B11・B12 の `reasons` の先頭（NO_ENV・OUT_OF_SCOPE・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED・VERSION_UNVERIFIED）。利用者が登録しないと答えたときは「登録しない」 |
 | env で登録済みの検証環境の承諾の入力を受け付けた | `audit-scope env: 完了（承諾の入力）` | B07 の `next` の consent template から始め、B09 が受け付けたとき |
 | env が終わった（非対話・B13 で切り替えた） | `audit-scope env: 完了（非対話・質問なし）` | — |
 | 終了コード 10・NOT_APPROVED | `audit-scope <段>: 停止（<code>）` | `stop.code`、無ければ `reasons` の先頭 |
