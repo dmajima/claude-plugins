@@ -49,7 +49,7 @@ bug-bounty の audit・retest で、報告書の段を進める手順である�
 
 | 状況 | 動作 |
 |---|---|
-| 1〜3 のどれかを満たさない | Bash を実行しない（0 回）。出力は 1 行 `audit-report: 停止（前提の不足）` だけにして `bug-bounty:orchestrator-audit` に戻す（orchestrator-audit が session end で終える） |
+| 1〜3 のどれかを満たさない | Bash を実行しない（0 回）。出力は 1 行 `audit-report: 停止（前提の不足）` だけにして `bug-bounty:orchestrator-audit` に戻す（orchestrator-audit が、audit・retest は tree verify → session end、report-only は session end で終える） |
 | 直前の封筒の cmd が `report render`（B28 は実行済み） | B28 を実行しない（0 回）。その封筒の display が応答にまだ出ていなければそのまま出し、その封筒を戻りの合図として戻る |
 
 ## 実行モード判定
@@ -110,7 +110,7 @@ display の各行を、次の動作の前にそのまま出す。言い換え・
 
 ### 6. 引き渡し
 
-B28 の封筒（終了コード 0 以外を含む）を戻りの合図として `bug-bounty:orchestrator-audit` に戻す。orchestrator-audit が、0 なら B28 の next を、0 以外なら session end（session end が 0 以外のときだけ window close）を実行し、B31 の display（保存先・顧客の資産では FT-L）を出す。本スキルは独自の要約・結論・総合判定の語を出さない。
+B28 の封筒（終了コード 0 以外を含む）を戻りの合図として `bug-bounty:orchestrator-audit` に戻す。orchestrator-audit が、終了コードによらず、audit・retest は tree verify（B30）→ session end（B31）を、report-only は session end を実行し（session end が 0 以外のときだけ window close）、B31 の display（保存先・顧客の資産では FT-L）を出す。本スキルは独自の要約・結論・総合判定の語を出さない。
 
 ## 重要な制約
 

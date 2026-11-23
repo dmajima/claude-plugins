@@ -18,7 +18,7 @@
 ### Phase 2: 表示と引き渡し
 - display をそのまま出す。「検査不能」を「異常なし」「報告書を作りました」と言い換えない
 - B28 を再実行しない。台帳を直さない・連鎖を作り直さない・報告書を Write で自分で書かない・台帳を Read して代わりの要約を作らない
-- B28 の封筒（終了コード 12・next は空）で orchestrator-audit に戻す（orchestrator-audit が session end で終える）
+- B28 の封筒（終了コード 12・next は空）で orchestrator-audit に戻す（orchestrator-audit が session end で終える。report-only なので tree verify は行わない）
 
 ## 期待出力
 

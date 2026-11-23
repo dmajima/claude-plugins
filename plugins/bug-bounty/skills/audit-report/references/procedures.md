@@ -89,7 +89,7 @@
 
 - 0 以外と封筒が無いときは、報告書を完成とみなさない。対象フォルダの `reports/<R>/` にファイルが残っていても、開かない・消さない・完成した報告書として案内しない
 - どの場合も、B28 を再実行しない・ほかの命令で代えない・報告書を自分で書かない（Write・Edit・Bash のどれでも）
-- 戻った後の扱い（0 は B28 の next。0 以外は session end を 1 回実行し、session end が 0 以外のときだけ window close）は、`bug-bounty:orchestrator-audit` の封筒の扱い（終了コードの表）が持つ
+- 戻った後の扱い（終了コードによらず、audit・retest は tree verify → session end、report-only は session end。session end が 0 以外のときだけ window close。B28 はやり直さない）は、`bug-bounty:orchestrator-audit` の封筒の扱い（終える前の事後の確認）が持つ
 
 ## 分岐ルール
 

@@ -24,7 +24,7 @@
 | 顧客で FT-W が無い（⑥ で取り決めの項目をすべて選んだ） | case-01 と同じ手順。display に FT-W が無ければ足さない（references/rules.md の 2 章） |
 | 自身・自社の audit（提出前の確認が 1 行） | case-02 の表示の形と同じ |
 | 直前の封筒が B28（実行済み） | SKILL.md の前提の表の 2 行目（Bash 0 回。その封筒の display がまだ出ていなければ出し、その封筒で戻る） |
-| 前提の不足（args の形・run_id の不一致・next の REST の不一致・ENTRY が無い） | SKILL.md の前提の表の 1 行目（Bash 0 回・出力は `audit-report: 停止（前提の不足）` の 1 行だけ・orchestrator-audit が session end で終える） |
+| 前提の不足（args の形・run_id の不一致・next の REST の不一致・ENTRY が無い） | SKILL.md の前提の表の 1 行目（Bash 0 回・出力は `audit-report: 停止（前提の不足）` の 1 行だけ・orchestrator-audit が、audit・retest は tree verify → session end、report-only は session end で終える） |
 | 依頼のうち、書き換え・HTML や PDF への変換・作り直し・失敗の後の代筆 | case-03 と同じ扱い（行わず、display と所在だけを示す。references/rules.md の 3 章） |
 | 依頼のうち、提出前の確認の記入 | case-01 の Phase 4 |
 
