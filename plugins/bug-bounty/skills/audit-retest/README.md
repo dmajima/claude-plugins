@@ -23,7 +23,13 @@ bug-bounty の修正後の再確認（retest）で、対象の指摘の選択・
 | 複数の指摘 | `/bug-bounty:retest ids=<ID,ID>` |
 | ある報告の未解消すべて | `/bug-bounty:retest report=<報告 ID>` |
 | 最新の報告の未解消すべて（対象を質問で選ぶ） | `/bug-bounty:retest` |
+| 作業領域から起動して、対象のフォルダを指定する（推奨の起動） | `/bug-bounty:retest target="<対象の絶対パス>"` |
+| 対象のフォルダと指摘を指定する | `/bug-bounty:retest target="<対象の絶対パス>" <finding-id>` |
 | 非対話（静的の再検査だけ） | `/bug-bounty:retest <finding-id> --non-interactive` |
+
+- `target=` は audit の `target=` と同じ扱いです。指摘 ID・`ids=`・`report=` と併せて使え、その対象の指摘から選びます。別の対象の指摘 ID・報告 ID を併せると、引数の誤り（ARG_INVALID）で止まります
+- `target=` を省くと、指摘 ID か報告 ID の対象、どちらも無ければ作業ディレクトリの Git のルートが対象になります。作業ディレクトリから決めた対象に範囲が登録されていなければ、`target=` で対象を指定する手順が表示されます
+- audit と違い、先頭に書いたパスは対象として読みません（retest の先頭の語は指摘 ID なので、指摘 ID の形の誤りで止まります）。対象は `target=` で書きます
 
 入口の `bug-bounty:orchestrator-audit` が開始と開始前の検査を行ってから、このスキルを呼びます。
 

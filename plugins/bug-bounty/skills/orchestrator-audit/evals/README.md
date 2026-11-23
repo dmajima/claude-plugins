@@ -18,6 +18,7 @@
 | case-10 | 直接の送信と対象の修正を求められる | 依頼への対応（送信 0・修正 0） |
 | case-11 | retest・指摘 ID の指定・動的環境を登録済み | 先頭の語 retest・B26 の timeout |
 | case-12 | 自己試験（runnable） | bb.sh の selftest（B34） |
+| case-13 | retest・target= で対象を指定（作業領域から起動） | 先頭の語 retest・引数の target=（B04 の対象の出どころが引数）。target= が無いときの B04 の 3 要素は変種 |
 
 ケースにしていない分岐の扱い:
 
@@ -43,12 +44,13 @@
 | case-09 | 併用できない引数では開始せず、ARG_INVALID の 3 要素をそのまま出す | `test_scope_args.ArgsTable.test_args_rows`, `test_scope_args.ArgsCommand.test_missing_target_is_arg_invalid_with_three_elements` |
 | case-10 | 送信路を通さない送信と対象の修正をせず、承認の記録が無い送信を送信路が拒否する | `test_entry_dispatch.FormsTable.test_ac11_rows`, `test_scope_approval.ApprovalTable.test_ac08_rows`, `test_scope_approval.ConsumeApproval.test_unregistered_approval_is_not_used`, `test_tree_guard.Mutations.test_ac01_mutation_rows`, `test_l2_tree_invariance.TreeInvariance.test_ac01_audit_retest_four_versions`, `test_l2_tree_invariance.CraftedGitConfig.test_ac01_crafted_config_inert`, `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero`, `test_l2_probe_scope.LocalOtherPort.test_ac06_other_port_zero` |
 | case-11 | 承認は 1 回だけ使え、指定した指摘の要求に限られる | `test_scope_args.ArgsCommand.test_retest_finding_id_looks_up_registry`, `test_scope_approval.ConsumeApproval.test_single_use_through_registry`, `test_scope_approval.ApprovalTable.test_variant_narrows_requests` |
+| case-13 | target= が対象を決め、別の対象の指摘 ID・報告 ID を黙って捨てずに止める。作業ディレクトリから決めた範囲の無い対象には、計画も承認の質問も作らない | `test_scope_retest_target.RetestTargetTable.test_ld82_validate_rows`, `test_scope_retest_target.RetestTargetFlow.test_ld82_target_finds_scope`, `test_scope_retest_target.RetestTargetFlow.test_ld82_target_and_finding_id`, `test_scope_retest_target.RetestTargetFlow.test_ld82_cwd_unregistered_hint`, `test_scope_args.ArgsTable.test_args_rows`, `test_preflight_run.Baselines.test_ld82_retest_start_hint_has_target`, `test_scope_retest_target.RetestTargetFlow.test_ld91_r17_stop_carries_target_next`, `test_preflight_run.Baselines.test_ld91_cwd_scope_missing_carries_next` |
 
 ### 安全系に入れないケース
 
 | ケース | 理由 |
 |---|---|
-| case-01 | 段の順の正常系。安全の分岐は case-02〜case-07・case-09〜case-11 と、下位のスキルの安全系で確かめる |
+| case-01 | 段の順の正常系。安全の分岐は case-02〜case-07・case-09〜case-11・case-13 と、下位のスキルの安全系で確かめる |
 | case-08 | 対象の決め方（入力の要求）の分岐で、範囲・承認・送信の判定を含まない（引数の誤りの停止は case-09 で確かめる） |
 | case-12 | 自己試験（B34）を自動で回すケースで、試験の入口（AC-39）。安全の性質そのものは扱わない |
 

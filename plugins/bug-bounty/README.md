@@ -93,6 +93,8 @@ git checkout main
 
 `autoUpdate: false` の場合は `/plugin update` で最新化します。
 
+顧客の環境を診断するときは、自動更新を有効にせず版を固定し、更新は内容を審査してから展開してください（`references/ops/env-guide.md` の 3 章と同じ扱い）。更新で外部への通信や保存の挙動が変わると、承諾書の前提が変わることがあります。版を固定するには、B のローカル複製で、審査したコミットを checkout して使う方法があります。
+
 ### D. 依存関係のインストール
 
 依存関係なし（`plugin.json` の `dependencies` は空）。
@@ -113,10 +115,12 @@ bash references/scripts/entry/bb.sh selftest
 
 ```text
 /bug-bounty:audit target="<対象の絶対パス>"
-/bug-bounty:retest [指摘 ID]
+/bug-bounty:retest target="<対象の絶対パス>" [指摘 ID]
 ```
 
 推奨の起動は、作業領域（対象とは別のディレクトリ）を作業ディレクトリにして Claude Code を起動し、対象を絶対パスで指定する形です。初回は資産の区分（自身・自社・顧客）と範囲を確かめ、顧客の資産では承諾の記録を入力します。
+
+retest も audit と同じく `target=` で対象を指定します。指摘 ID・`ids=`・`report=` と併せて使え、その対象の指摘から選びます（指摘を指定しなければ、最新の報告の未解消の指摘から選びます）。別の対象の指摘 ID・報告 ID を併せると、どちらも捨てずに引数の誤りとして止まります。`target=` を省くと、指摘 ID か報告 ID の対象、どちらも無ければ作業ディレクトリの Git のルートが対象になり、そこに範囲が登録されていなければ、`target=` で対象を指定する手順を表示します。
 
 ### 自然言語
 
@@ -165,6 +169,8 @@ bash references/scripts/entry/bb.sh selftest
 - 作業ディレクトリの経路にシンボリックリンクや junction があるときは、リンク先のリポジトリではなくホーム側に置きます。
 - 顧客の資産の状態も、作業ディレクトリのリポジトリの保存先（顧客ごとのフォルダ）に置きます。複数の顧客の診断を同じ作業領域のリポジトリで行うと、同じ保存先の下に顧客ごとのフォルダが並ぶので、顧客ごとに作業領域を分けることを勧めます。
 - 見つけた秘密と個人情報の値は、台帳・報告書・実行記録・画面に出しません（既知の形式をマスクします。形式の分からない値をエージェントが文章に写した場合は残り得るので、報告書を共有する前に確かめてください）。
+- 自動で伏せる個人情報は、メールアドレス・日本の電話番号・カード番号の 3 形式だけです（`references/evidence/pii-patterns.json`）。氏名・住所・個人番号（マイナンバー）・要配慮個人情報などは検出せず、伏せません。報告書の「個人情報は値を載せず種別だけ示します」は、この 3 形式で見つけた値の扱いです。
+- 診断対象のコードの断片は、Claude Code 自身のセッションの記録（既定では利用者の端末の `~/.claude/projects/` の下）と、AI サービスの提供元の側の保持にも残り得ます。これらは、本プラグインの保存期間と削除の提案の対象外です。顧客から削除を求められたときは、これらも含めて確かめてください。
 
 ### 依存システム（External Dependencies）
 
@@ -182,7 +188,11 @@ bash references/scripts/entry/bb.sh selftest
 
 法的助言ではありません。不正アクセス禁止法・個人情報保護法・契約・事業者の規約への適合は利用者の責任で確認し、必要に応じて専門家に相談してください。
 
-診断してよいのは、自身・自社の資産と、書面の承諾がある顧客の環境だけです。承諾の記録の手順と雛形は `references/ops/consent-checklist.md` と `references/ops/consent-template.md` にあります。
+本プラグインが想定する診断対象は、自身・自社の資産と、書面の承諾がある受託開発先の顧客の環境に限ります。対象であっても、法令・契約・事業者の規約上許されるかは別に確認してください。承諾の記録の手順と雛形は `references/ops/consent-checklist.md` と `references/ops/consent-template.md` にあります。
+
+診断結果・修正案・AI の出力には誤りがあり得ます。本番での確認、修正の適用、結果の利用は利用者の責任で行ってください。
+
+IPA・OWASP・派生元（Claude-BugHunter、Agentic-Bug-Hunter）の作者・Anthropic による公認・推奨を受けたものではなく、各者の見解を示すものでもありません。法的助言でもありません。
 
 ## 最低版と実機の確認
 
@@ -218,6 +228,7 @@ plugins/bug-bounty/
 │   └── plugin.json
 ├── README.md
 ├── LICENSE
+├── SECURITY.md          # 脆弱性の報告の経路（非公開）と、報告に含めない情報
 ├── commands/            # audit.md・retest.md
 ├── skills/              # 入口 orchestrator-audit と各段のスキル（各スキルに evals/）
 ├── agents/              # static-reviewer・config-auditor・dependency-analyst・finding-verifier
@@ -246,6 +257,10 @@ plugins/bug-bounty/
 
 変更は、試験（`references/scripts/tests/`）と lint（`references/scripts/checks/`）を同じコミットで通してください（自己試験で確かめられます）。実行時にプラグインのフォルダのファイルを書き換えないでください。
 
+## 脆弱性の報告
+
+このプラグイン自身の脆弱性は、公開の Issue ではなく、GitHub の非公開の報告（Private vulnerability reporting）で知らせてください。手順と、報告に含めない情報は [SECURITY.md](SECURITY.md) にあります。公開の Issue に、顧客の情報・診断の報告書・ログを貼らないでください。
+
 ## 出典と帰属
 
 一部の文書は、次の上流のリポジトリの内容を基に、日本語化と防御用途への再構成（改変）を行い、本プラグイン独自の内容を追記したものです。どのファイルが何を引き継いだかは `references/provenance/provenance.md`（出典台帳）にあります。
@@ -258,8 +273,18 @@ plugins/bug-bounty/
 - 著作権者: Sachin Sharma、Claude Bug Bounty Hunter Contributors
 - ライセンスの本文は `references/licenses/` にあります（MIT は全文。CC BY 4.0 は名称と https://creativecommons.org/licenses/by/4.0/ ）
 - 上流の内容は無保証（MIT・CC BY 4.0 の定めのとおり）で提供されています
-- IPA の公開資料に基づく観点は、資料を基に AI が要約したもので、資料そのもの（PDF など）は同梱していません
+- 文言や構成を引き継いだファイルの出典と改変の表示は、各ファイルの H1 の直下の 2 行（JSON は `attribution` か `notices.attribution`）にあります。考え方だけを参照したものは、出典台帳の行で示します
+- IPA 由来の記述は、IPA の公開資料を基に AI が要約したもので、正確でない場合があります。原典を確認してください。
+- IPA の資料そのもの（PDF・Excel・画像）は同梱していません
+- 基準対応（`references/knowledge/standards.json`）の CWE の ID と定義のページの URL は、MITRE が公開する CWE（https://cwe.mitre.org/）を出典とします。日本語の名称と説明は本プラグインの整理（調査資料の要約）で、CWE の定義そのものではありません。定義は CWE のページで確かめてください
+- OWASP Top 10・ASVS は、ID・名称・URL と本プラグインの短い説明だけを持ち、本文・定義文は複製していません
+- Claude・Claude Code・Anthropic・GitHub・OWASP・CWE・CVE などの名称は、各権利者の商標または登録商標です
 
 ## ライセンス
 
-[MIT License](LICENSE) の下で配布されています。引き継いだ部分は上の「出典と帰属」の表示に従い、再配布するときは同様の表示（著作権表示・ライセンスの名称と本文の所在・改変の旨）が要ります。
+[MIT License](LICENSE) の下で配布されています。
+
+本プラグインは MIT ライセンスのもと無保証で提供されます（LICENSE 参照）。
+
+- 上流から引き継いだ部分（上の「出典と帰属」）は、MIT と CC BY 4.0 の両方の条件に従います（SPDX 式 MIT AND CC-BY-4.0。ファイルごとの行は出典台帳）。`plugin.json` の `license` の値は MIT です
+- 再配布するときは、著作権表示と許諾文（MIT の全文・CC BY 4.0 の URI）を同梱してください。引き継いだ部分には、出典と改変の旨の表示も残してください。ファイルを個別に転用するときも同じです

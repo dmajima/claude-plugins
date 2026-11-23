@@ -31,8 +31,10 @@
 | PV-010 | `references/knowledge/viewpoints-inc-sc.md` | 2 | B | hunt-rce の Common Root Causes（1 項目） | kb-knowledge |
 | PV-011 | `references/knowledge/viewpoints-st-later-cfg.md` | 2 | B | hunt-* の 6 素材（6 項目） | kb-knowledge |
 | PV-012 | `references/knowledge/viewpoints.json` | 2 | B | hunt-* の 16 素材（20 項目。2.1 の項目ごとの行） | kb-knowledge |
+| PV-013 | `agents/finding-verifier.md` | 2 | A | PV-001 と同じ素材（gate.md の言い換えの再掲。Q1〜Q7 の表・重大度の前の 5 問・よくある誤検知の原因・判定の規則） | T1-14 |
 
 - SPDX 式はどの行も MIT AND CC-BY-4.0。MIT の行は `references/licenses/` の MIT の本文を、CC BY の行は作成者・ライセンスの URI・元の URL とコミット・改変の旨の 4 つを持つ
+- PV-013 はエージェントの定義（frontmatter で始まる）なので、表示を frontmatter の後の H1 の直下に置く（`display.kind` は `frontmatter_h1_two_lines`。4 章）。素材の節の一覧とハッシュは PV-001 の行の写しで、上流の原文から新たに取り込んでいない。食い違えば gate.md が正
 - 分類 C のファイルの中の A の節（hunt-dispatch・redteam-mindset・osint-methodology）は、その節だけを素材にした。ファイルの残り（C）は持ち込んでいない
 - PV-007 の JSON の表示は最上位の `attribution`、PV-012 は `notices.attribution`。どちらの鍵かは `provenance.json` の各行の `display.key`
 - PV-008〜PV-012 は、`knowledge/` の中で表示を持つファイルを探し、`viewpoints.json` の `upstream` 欄と、各ファイルが見出し（`### VP-…`）として載せる項目から作った（作成の時点の構成）。`knowledge/` のファイルの構成か `upstream` 欄が変わったら作り直す
@@ -62,20 +64,21 @@
 
 | 種類 | 表示 |
 |---|---|
-| Markdown（方式 2・3） | H1 の直下の 2 行。2 行目は「出典: 」で始まり、上流の名前・コミット・著作権者・ライセンスを書く。3 行目は「改変: 」で始まり、改変の旨・「SPDX: 」と SPDX 式・ライセンス本文の所在（references/licenses/）を書く |
+| Markdown（方式 2・3） | H1 の直下の 2 行。2 行目は「出典: 」で始まり、上流の名前・コミット・著作権者・ライセンスを書く。3 行目は「改変: 」で始まり、改変の旨・「SPDX: 」と SPDX 式・ライセンス本文の所在（references/licenses/）を書く。台帳の `display.kind` は `h1_two_lines` |
+| Markdown（frontmatter で始まるもの。エージェントの定義など。方式 2・3） | frontmatter の閉じの「---」の後の、空行を除いた最初の行を H1 とし、その直下の 2 行（形は上と同じ）。台帳の `display.kind` は `frontmatter_h1_two_lines` |
 | JSON（方式 2・3） | 最上位の `attribution` か `notices.attribution`（どちらかは台帳の行の `display.key`）の `source`（「出典: 」で始まる）・`modification`（「改変: 」で始まる）・`spdx` |
 | スクリプト | 冒頭のコメントに Copyright 行を逐語で書く（0.1.0 ではコードの取り込みは無い） |
 | 方式 1 | 表示の義務なし。台帳の行と README の謝辞で示す |
 
-vendored を素材にしたファイルの 2 行（PV-001〜003 と同じ文）:
+vendored を素材にしたファイルの 2 行（PV-001〜003・PV-013 と同じ文）:
 
 - 出典: Agentic-Bug-Hunter（旧 claude-bug-bounty）82f4512（Claude Bug Bounty Hunter Contributors。MIT）、Claude-BugHunter 8258d29（Sachin Sharma。MIT / CC BY 4.0）。
 - 改変: 日本語化・防御用途への再構成。SPDX: MIT AND CC-BY-4.0。ライセンス本文はプラグイン直下の references/licenses/。
 
 照合の規則（決定論の検査の拠り所）:
 
-1. `entries` の各 `file` があり、`display` の種類どおりの表示がある。Markdown は 2 行目、JSON は `source` に、行の `upstreams` のコミット（短い形）と著作権者の名前がある
-2. 逆向き: 2 行目が「出典: 」・3 行目が「改変: 」で始まる Markdown と、`source` が「出典: 」で始まる `attribution` か `notices.attribution` を持つ JSON には、`entries` の行がある
+1. `entries` の各 `file` があり、`display` の種類どおりの表示がある。Markdown は H1 の直下の 1 行目（`h1_two_lines` ではファイルの 2 行目）、JSON は `source` に、行の `upstreams` のコミット（短い形）と著作権者の名前がある
+2. 逆向き: 2 行目が「出典: 」・3 行目が「改変: 」で始まる Markdown と、frontmatter の後の H1 の直下の 2 行が「出典: 」「改変: 」で始まる Markdown と、`source` が「出典: 」で始まる `attribution` か `notices.attribution` を持つ JSON には、`entries` の行がある
 3. 方式 2・3 の行の `display` は `none` でない。`class` に C が無い。方式 3 の行の `class` は A・B だけ。`origin` が community の素材は方式 1 だけ
 4. `licenses` の逐語の 2 本は、`sha256` と `upstream_sha256` が一致する。`license_texts` のファイルがある
 5. 上流の URL は移転先を正とし、旧 URL を `former_urls` に持つ
@@ -147,9 +150,9 @@ IPA「ウェブ健康診断仕様」の検査文字列を配布物に引用し�
 
 | 項目 | 内容 |
 |---|---|
-| 審査した者・日付 | 実装担当（AI。T1-11）・2026-11-23 |
-| 対象 | PV-001〜PV-006 と licenses/ の 3 本。PV-007〜PV-012 と PI-001〜PI-020 は台帳の行の作成と走査だけ（内容の審査は作り手の記録） |
+| 審査した者・日付 | 実装担当（AI。T1-11）・2026-11-23。PV-013 は文書の担当（AI。fix-docs）・2026-11-24 |
+| 対象 | PV-001〜PV-006 と licenses/ の 3 本。PV-007〜PV-012 と PI-001〜PI-020 は台帳の行の作成と走査だけ（内容の審査は作り手の記録）。PV-013 は台帳の行の作成と表示の追加だけ（gate.md の言い換えの再掲で、上流の原文は読んでいない。持ち込みの審査は PV-001 の記録に従う） |
 | 方法 | 上流の写し（upstream-export）を読み取りだけで扱い、分類 A・B の節の考え方を日本語で書き直した |
 | 除いたもの | エージェント宛ての指示文・注入用の文字列・認可の事前宣言・確認や停止の抑止・権限確認の迂回・固定されない外部取得・第三者を対象にした記述・攻撃の手順・入力値の例・回避の方法・報奨金プラットフォームとの連携と様式・外部通信の MCP・脆弱なラボ・スポンサーの名称とロゴ・フォント・公開報告の文言・数値の例（CVSS の例示値を含む） |
-| 走査の結果 | T1-11 が作ったファイルと PV-007〜PV-012 で、双方向制御文字・ゼロ幅文字・タグ文字 0 件、分類 C の n-gram との一致 0 件（2026-11-23 の走査） |
+| 走査の結果 | T1-11 が作ったファイルと PV-007〜PV-012 で、双方向制御文字・ゼロ幅文字・タグ文字 0 件、分類 C の n-gram との一致 0 件（2026-11-23 の走査）。PV-013 の `agents/finding-verifier.md` を含む配布物で、隠し文字と分類 C の n-gram との一致 0 件（2026-11-24 の lint。`checks/hidden_chars.py`・`checks/classc.py`） |
 | 人の確認 | 未実施。方式の判定・混在ファイルの表示・原文への近さ・引き継ぎの審査は、確認者の役割と日付を記録して人が行う。AI の確認は弁護士の確認の代わりではない |

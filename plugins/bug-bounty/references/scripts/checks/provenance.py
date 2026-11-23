@@ -2,9 +2,11 @@
 
 - check_ledger（台帳と引き継いだファイルの双方向）:
   1. entries の各 file があり、display の種類どおりの表示がある。Markdown は H1 の直下の 2 行（「出典: 」と「改変: 」で始まり、
-     2 行目に行の upstreams のコミット〔短い形〕と著作権者の名前、3 行目に「SPDX: 」と SPDX 式）。JSON は attribution か
-     notices.attribution の source・modification・spdx
-  2. 逆向き: 2 行目が「出典: 」・3 行目が「改変: 」の Markdown と、source が「出典: 」で始まる attribution を持つ JSON には entries の行がある
+     1 行目に行の upstreams のコミット〔短い形〕と著作権者の名前、2 行目に「SPDX: 」と SPDX 式）。H1 は、種類 h1_two_lines では
+     ファイルの 1 行目、種類 frontmatter_h1_two_lines（frontmatter で始まるエージェントなど。LD-90 の (1)）では frontmatter の閉じの
+     「---」の後の、空行を除いた最初の行。JSON は attribution か notices.attribution の source・modification・spdx
+  2. 逆向き: 2 行目が「出典: 」・3 行目が「改変: 」の Markdown と、frontmatter の後の H1 の直下の 2 行が「出典: 」と「改変: 」で始まる
+     Markdown と、source が「出典: 」で始まる attribution を持つ JSON には entries の行がある
   3. 方式 2・3 の display は none でない。方式 3 の分類は A・B だけ。community 由来の素材は方式 1 だけ（分類 C の行は classc の検査）
   4. licenses の逐語の行は sha256 と upstream_sha256 が一致し、ファイルの実際の SHA-256 とも一致する。URI だけの行は URI を本文に持つ
   5. 上流の URL は移転先を正とし、旧 URL は former_urls に持つ（URL と旧 URL が重ならない）。コミットは 40 桁で、短い形はその先頭 7 桁
@@ -30,6 +32,11 @@ METHODS = (1, 2, 3)
 CANDIDATE_STATUSES = ("planned", "adopted", "deferred", "done", "rejected")
 SOURCE_PREFIX = "出典: "
 MODIFICATION_PREFIX = "改変: "
+# Markdown の表示の種類（H1 の直下の 2 行）。frontmatter で始まるファイルは、frontmatter の後の H1 の直下に置く（LD-90 の (1)）
+H1_KIND = "h1_two_lines"
+FRONTMATTER_KIND = "frontmatter_h1_two_lines"
+MD_KINDS = (H1_KIND, FRONTMATTER_KIND)
+FRONTMATTER = "---"
 COMMIT = re.compile(r"[0-9a-f]{40}")
 COPYRIGHT = re.compile(r"Copyright \(c\) [0-9]{4}(?:-[0-9]{4})? (.+)")
 QUOTE_MAX = 100
@@ -121,6 +128,30 @@ def _check_licenses(root, data, upstreams, problems):
             problems.append(_v("ライセンス %s の上流 %s が upstreams に無い" % (path, row.get("upstream"))))
 
 
+def _frontmatter_end(lines):
+    """1 行目が「---」の frontmatter の、閉じの「---」の行の位置（0 始まり）。frontmatter で始まらない・閉じていなければ None"""
+    if not lines or lines[0] != FRONTMATTER:
+        return None
+    for number in range(1, len(lines)):
+        if lines[number] == FRONTMATTER:
+            return number
+    return None
+
+
+def h1_index(lines, kind):
+    """表示を置く H1 の行の位置（0 始まり）。h1_two_lines は 1 行目、frontmatter_h1_two_lines は frontmatter の後の空行を除いた
+    最初の行。その行が「# 」で始まらない・frontmatter の形でなければ None"""
+    if kind == H1_KIND:
+        return 0 if lines and lines[0].startswith("# ") else None
+    end = _frontmatter_end(lines)
+    if end is None:
+        return None
+    number = end + 1
+    while number < len(lines) and not lines[number].strip():
+        number += 1
+    return number if number < len(lines) and lines[number].startswith("# ") else None
+
+
 def _display_problems(root, entry, upstreams):
     """entries の 1 行の表示の違反"""
     problems = []
@@ -138,15 +169,18 @@ def _display_problems(root, entry, upstreams):
         problems.append(_v("行 %s の upstreams に台帳に無い上流がある" % entry.get("id")))
         rows = [row for row in rows if row is not None]
     needed = [row.get("commit_short") for row in rows] + [holder(row.get("copyright")) for row in rows]
-    if kind == "h1_two_lines":
+    if kind in MD_KINDS:
         lines = text.split("\n")
-        if not rel.endswith(".md") or len(lines) < 3 or not lines[0].startswith("# "):
-            return problems + [_v("%s の H1 の直下の 2 行が無い" % rel, path=rel, line=1)]
-        if not lines[1].startswith(SOURCE_PREFIX) or not all(value and value in lines[1] for value in needed):
-            problems.append(_v("2 行目が「出典: 」で始まり、上流のコミットと著作権者の名前を持つ形でない", path=rel, line=2))
-        if not lines[2].startswith(MODIFICATION_PREFIX) or ("SPDX: " + (entry.get("spdx") or "")) not in lines[2]:
-            problems.append(_v("3 行目が「改変: 」で始まり、SPDX 式を持つ形でない", path=rel, line=3))
-        for key, number in (("source_line", 2), ("modification_line", 3)):
+        head = h1_index(lines, kind) if rel.endswith(".md") else None
+        if head is None or len(lines) < head + 3:
+            where = "frontmatter の後の H1" if kind == FRONTMATTER_KIND else "H1"
+            return problems + [_v("%s の %s の直下の 2 行が無い" % (rel, where), path=rel, line=1 if head is None else head + 1)]
+        source_no, modification_no = head + 2, head + 3  # 1 始まりの行の番号（h1_two_lines では 2 行目と 3 行目）
+        if not lines[head + 1].startswith(SOURCE_PREFIX) or not all(value and value in lines[head + 1] for value in needed):
+            problems.append(_v("%d 行目が「出典: 」で始まり、上流のコミットと著作権者の名前を持つ形でない" % source_no, path=rel, line=source_no))
+        if not lines[head + 2].startswith(MODIFICATION_PREFIX) or ("SPDX: " + (entry.get("spdx") or "")) not in lines[head + 2]:
+            problems.append(_v("%d 行目が「改変: 」で始まり、SPDX 式を持つ形でない" % modification_no, path=rel, line=modification_no))
+        for key, number in (("source_line", source_no), ("modification_line", modification_no)):
             if display.get(key) is not None and display[key] != lines[number - 1]:
                 problems.append(_v("%d 行目が台帳の %s と逐語で一致しない" % (number, key), path=rel, line=number))
     elif kind in ("json_attribution", "json_notices_attribution"):
@@ -200,6 +234,11 @@ def _check_reverse(root, files, problems):
             lines = item.text.split("\n")
             if len(lines) >= 3 and lines[1].startswith(SOURCE_PREFIX) and lines[2].startswith(MODIFICATION_PREFIX):
                 problems.append(_v("引き継ぎの表示を持つが台帳の entries に行が無い", path=item.rel, line=2))
+                continue
+            head = h1_index(lines, FRONTMATTER_KIND)
+            if head is not None and len(lines) >= head + 3 and lines[head + 1].startswith(SOURCE_PREFIX) and \
+                    lines[head + 2].startswith(MODIFICATION_PREFIX):
+                problems.append(_v("frontmatter の後に引き継ぎの表示を持つが台帳の entries に行が無い", path=item.rel, line=head + 2))
         elif item.rel.endswith(".json"):
             try:
                 data = json.loads(item.text)

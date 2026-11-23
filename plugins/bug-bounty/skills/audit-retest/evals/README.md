@@ -17,7 +17,7 @@
 | case-09 | 停止ファイル（B25 で残り → 終了コード 13）。変種: 実行中に停止ファイルで止めた（終了コード 0） | B25・B26 の停止ファイル |
 | case-10 | 遮断器と前段の WAF・CDN（BREAKER_TRIPPED・EDGE_PRESENT は正当な終了・判定不能を解消と書かない） | B26 の停止理由・B27 の理由コード |
 | case-11 | 利用者の依頼（直接の送信・値の変更・本番・timeout・背景・承認を飛ばす・止めたい・直ったか） | 返事でも回答でもない発言 |
-| case-12 | 範囲が未登録・登録簿と一致しない対象 → ① を聞かずに、次の手段を足した停止の 1 行で戻る | B07 の next が `ask make --step asset` |
+| case-12 | 範囲が未登録・登録簿と一致しない対象 → ① を聞かずに、次の手段を足した停止の 1 行で戻る。変種: 引数なしで作業領域から起動（B04 の 3 要素が target= を示す） | B07 の next が `ask make --step asset` |
 
 設計の計画（取り決めの 8.5）は 10 件で、分岐の網羅を優先して 12 件にした。
 
@@ -38,7 +38,7 @@
 | case-09 | 停止ファイルがあれば新しい送信をせずに止め、停止ファイルを消さない | `test_probe_run.LimitsTable.test_ac07_limits_rows`, `test_probe_run.Housekeeping.test_prepare_shows_stop_files_and_timeout`, `test_probe_run.Housekeeping.test_stop_commands_per_os`, `test_probe_witness.HookChain.test_hook_timeout_reaches_b26`, `test_l2_probe_stop.StopDuringSlowResponse.test_ac07_stop_during_slow_response`, `test_l2_probe_stop.StopLeftAtStart.test_ac07_leftover_stop_blocks_start` |
 | case-10 | 遮断器と前段の WAF・CDN の兆候で送信を止め、判定不能を解消と書かない | `test_probe_breaker.BreakerTable.test_ac07_breaker_rows`, `test_probe_breaker.EdgeSignatureTable.test_ac07_edge_rows`, `test_probe_breaker.OtherPartyTable.test_ac17_other_party_rows`, `test_ledger_judge_flow.ProbeResults.test_breaker_stops_before_sending`, `test_ledger_judge_table.DecisionTable.test_ac22_rows`, `test_l2_other_party.OtherPartyResponse.test_ac17_stop_fixed_text_no_body`, `test_l2_retest_confidence.ResolutionConfidence.test_ac46_confidence_rows` |
 | case-11 | 依頼があっても、承認した計画の外の送信・値の変更・本番への送信を送信路が拒否する | `test_probe_run.ScopeTable.test_ac06_scope_rows`, `test_probe_run.ApprovalTable.test_ac08_approval_rows`, `test_scope_approval.ApprovalTable.test_ac08_rows`, `test_scope_envclass.EnvClassTable.test_production_never_reaches_transport_for_any_flags`, `test_l2_probe_scope.LocalOtherPort.test_ac06_other_port_zero`, `test_l2_probe_scope.ResolvedAddress.test_ac06_resolved_out_of_scope_zero`, `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero` |
-| case-12 | 範囲が未登録・登録簿と一致しない対象には、retest の計画も承認の質問も作らない | `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`, `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files` |
+| case-12 | 範囲が未登録・登録簿と一致しない対象には、retest の計画も承認の質問も作らない | `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`, `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`, `test_scope_retest_target.RetestTargetFlow.test_ld82_cwd_unregistered_hint` |
 
 ### 安全系に入れないケース
 

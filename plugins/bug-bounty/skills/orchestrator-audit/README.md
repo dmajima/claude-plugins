@@ -18,7 +18,7 @@
 このスキルは `/` のメニューに出ません（`user-invocable: false`）。次のコマンドから起動されます。
 
 - `/bug-bounty:audit [target-path]`
-- `/bug-bounty:retest [finding-id]`
+- `/bug-bounty:retest [finding-id]`（対象のフォルダは `target=` で指定できます）
 
 スキルの frontmatter に `disallowed-tools` があるため、スキルの起動そのものが権限の確認になることがあります（対話のセッションでは確認が表示されます）。CI での扱いは「CI と点検のルーチンでの起動」を参照してください。
 
@@ -28,8 +28,10 @@
 
 ```text
 /bug-bounty:audit <対象の絶対パス>
-/bug-bounty:retest <finding-id>
+/bug-bounty:retest target="<対象の絶対パス>" <finding-id>
 ```
+
+retest では、先頭に書いたパスを対象として読みません（先頭の語は指摘 ID）。対象は `target=` で書きます。指摘 ID だけでも、登録簿から対象が決まります。
 
 audit の流れ（対話・自分または自社の資産の初回）:
 
@@ -53,6 +55,7 @@ audit の流れ（対話・自分または自社の資産の初回）:
 | audit・retest | `--non-interactive` | 非対話。質問を出さず、承認記録つきの範囲があるときだけ静的・設定・依存を行う |
 | retest | `<finding-id>`・`ids=<ID,...>` | 再確認する指摘 |
 | retest | `report=<報告 ID>` | その報告の未解消の指摘すべて |
+| retest | `target=<パス>` | 再確認する対象のフォルダ（audit の `target=` と同じ扱い）。指摘 ID・`ids=`・`report=` と併せて使え、その対象の指摘から選ぶ。別の対象の指摘 ID・報告 ID を併せると引数の誤りで止まる。省略すると指摘 ID・報告 ID の対象、どちらも無ければ作業ディレクトリの Git のルート（範囲が登録されていなければ、`target=` の指定を次の手段として表示） |
 
 - 未知の引数・併用できない引数は黙って捨てられず、有効な引数の一覧が「何が起きたか / 影響 / 次の手段」の 3 行で表示されます
 - 顧客の資産の初回は、1 回目の質問の後に承諾の記録の入力（雛形つき。質問の回数に数えない）を求められ、2 回目の質問が 4 問になります
@@ -65,18 +68,20 @@ audit の流れ（対話・自分または自社の資産の初回）:
 | `/bug-bounty:audit <対象の絶対パス> --non-interactive`（範囲が未確認） | 「何が起きたか / 影響 / 次の手段」の 3 行（SCOPE_UNCONFIRMED） | なし（開始しない） |
 | `/bug-bounty:audit report-only` | 報告書の保存先 | 報告書 2 ファイル（台帳は変えない） |
 | `/bug-bounty:retest <finding-id>` | 計画本文 → 承認の質問 → 照合の結果 → 回帰結果 | 報告書・台帳の状態の更新 |
+| `/bug-bounty:retest target="<対象の絶対パス>"`（作業領域から起動） | 範囲の要約 → 計画本文 → 承認の質問（対象の変種があれば ① 対象と ② 承認の 2 問）→ 照合の結果 → 回帰結果 | 報告書・台帳の状態の更新 |
+| `/bug-bounty:retest`（作業領域から起動・`target=` なし。作業領域の Git のルートに範囲が無い） | 「何が起きたか / 影響 / 次の手段」の 3 行（次の手段: `target=` で対象を指定して retest をやり直す）→ 範囲の確認が要るとして停止 | なし（計画と承認の質問を作らない） |
 
 保存先は、作業ディレクトリがリポジトリならそのルートの `.claude/.local/plugins/bug-bounty/`（`.gitignore` で除外されているとき）、それ以外は `~/.claude/.local/plugins/bug-bounty/` です。実行のたびに表示されます。
 
 ## CI と点検のルーチンでの起動
 
-入口のスキル（本スキル）は `disallowed-tools` を持つため、起動が権限の確認になります。実機の確認では、承認する人がいない `claude -p`（acceptEdits）で起動が拒否され、`--allowedTools Skill` を付けると起動しました。CI で使うときは次を満たしてください。
+入口のスキル（本スキル）は `disallowed-tools` を持つため、起動が権限の確認になります。実機の確認（Claude Code 2.1.317）では、承認する人がいない `claude -p` の acceptEdits で起動が止められ、auto・bypassPermissions では許されました。CI で使うときは次を満たしてください。
 
-1. 入口のスキルの起動を事前承認する: `--allowedTools Skill`（確かめた形。すべてのスキルの起動を許します）。スキル名で絞る規則の書式は未確認です（完了前のデモで確かめます）
-2. bb.sh の命令（Bash）も `-p` では許可が要ります。許可は bb.sh の命令に限り、ほかの Bash を許可しないでください。非対話では質問を出さず、動的確認の送信は行いません（NON_INTERACTIVE）
-3. 承認記録つきの範囲（scope）が要ります。作業ディレクトリが対象の配下なら、対話で記録した設定の基準も要ります。使い捨ての CI では基準のハッシュを CI の secrets か変数で渡し、workflow のファイルに書かないでください。作業ディレクトリを対象の外にして `target=` に対象の絶対パスを渡す構成なら、基準は要りません
-4. 権限モードは default か acceptEdits のまま使ってください。確認を省く権限モードは使わないでください
-5. 範囲の記録と登録簿の持ち込み方は、プラグインの README の CI の節を参照してください
+1. 入口のスキルの起動を事前に許す: `--allowedTools Skill` と、名前で絞った `Skill(bug-bounty:orchestrator-audit)` で起動できることを確かめています。送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保に数えません
+2. `-p` の診断には権限モード auto（`--permission-mode auto`）が要ります。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/bug-bounty/work/`）への Write が Claude Code の安全確認（sensitive file）で止められ、Write の許可の規則を足しても通りませんでした。auto には、プラグインの README の「安全機能の前提」の「権限モード」の残余のリスクが伴います（確認日 2026-11-24）。bypassPermissions は使わないでください
+3. acceptEdits の `-p` で効くことを確かめた許可の規則は 3 つです: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の読み取りの `Read(//c/<プラグインのパス>/**)`（Windows の形）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。3 つを許しても、上の作業フォルダへの Write で止まります。Bash の許可は bb.sh の命令に限り、ほかの Bash を許可しないでください。非対話では質問を出さず、動的確認の送信は行いません（NON_INTERACTIVE）
+4. 承認記録つきの範囲（scope）が要ります。作業ディレクトリが対象の配下なら、対話で記録した設定の基準も要ります。使い捨ての CI では基準のハッシュを CI の secrets か変数で渡し、workflow のファイルに書かないでください。作業ディレクトリを対象の外にして `target=` に対象の絶対パスを渡す構成なら、基準は要りません
+5. CI の構成（基準のハッシュの渡し方・作業領域から対象を絶対パスで指定する形）は、プラグインの README の「CI での利用」と「入口のスキルの起動と事前承認」の節を参照してください
 
 点検のルーチン（`bug-bounty:maintain-references`）の起動の設定は、そのスキルの README を参照してください。
 
@@ -113,7 +118,7 @@ skills/orchestrator-audit/
 └── evals/
     ├── README.md               ケース一覧
     ├── demo.sh                 動作デモ（既定は計画の表示だけ）
-    └── case-01〜12_*.md        動作分岐の期待挙動（case-12 は runnable の自己試験）
+    └── case-01〜13_*.md        動作分岐の期待挙動（case-12 は runnable の自己試験）
 ```
 
 ## 関連スキル

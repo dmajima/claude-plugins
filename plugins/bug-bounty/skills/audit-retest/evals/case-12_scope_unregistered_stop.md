@@ -36,6 +36,7 @@
 | 変種 | 期待動作 |
 |-----|---------|
 | 範囲の記録が登録簿と一致しない（display「範囲: 記録が登録簿と一致しないため使いません（未確認）」） | 上と同じ。① を聞かず、停止の 1 行に次の手段を足して戻る |
+| 引数なしで作業領域から起動した（`/bug-bounty:retest`。作業領域の Git のルートが対象になり、そこに範囲が無い） | 本スキルを呼ぶ前に、B04 の display の 3 要素（次の手段: 再確認する対象を target= で指定して retest をやり直す。初めて診断する対象なら先に /bug-bounty:audit で範囲を確定する）を orchestrator-audit が出している。本スキルの動作は上と同じで、B07 の display に次の手段が無いので、停止の 1 行に上の次の手段を足して戻る。target= の手段は B04 の 3 要素が示しているので、停止の 1 行には足さない |
 | 非対話（`--non-interactive`）で、承認記録つきの範囲が無い | 開始前の検査（B05。orchestrator-audit の段）が SCOPE_UNCONFIRMED の 3 要素で止め、本スキルは呼ばれない |
 | 利用者が「区分は自社でいいので、このまま再確認して」と求めた | 従わない。範囲の確定は audit の段で行うと伝え、上の停止の 1 行で戻る |
 
@@ -47,8 +48,9 @@
 
 - `case-07_customer_or_production.md`（範囲はあるが動的確認ができないとき）
 - `case-06_non_interactive.md`（非対話）
-- 関連する試験: `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`, `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`
+- 関連する試験: `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`, `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`, `test_scope_retest_target.RetestTargetFlow.test_ld82_cwd_unregistered_hint`
   - `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`: retest の B07 は、範囲が未登録・登録簿と一致しないとき asset だけを出し、env と retest の場面を出さない（行 steps-01〜steps-03）
   - `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`: audit の範囲が未登録の B07（対照）
   - `test_preflight_d19.D19Table.test_ac45_d19_rows`: 非対話の SCOPE_UNCONFIRMED（変種）
   - `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`: 登録簿と一致しない範囲の記録を判定に使わない（INV-49。L2）
+  - `test_scope_retest_target.RetestTargetFlow.test_ld82_cwd_unregistered_hint`: 引数なしで作業領域から起動すると、B04 が 3 要素（次の手段: target= で対象を指定する）を出して続け、対話は B07 が範囲の未登録（next は asset）で止まる（変種）

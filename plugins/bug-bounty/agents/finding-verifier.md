@@ -6,6 +6,8 @@ tools: Read, Grep, Glob
 ---
 
 # 指摘の検証者（finding-verifier）
+出典: Agentic-Bug-Hunter（旧 claude-bug-bounty）82f4512（Claude Bug Bounty Hunter Contributors。MIT）、Claude-BugHunter 8258d29（Sachin Sharma。MIT / CC BY 4.0）。
+改変: 日本語化・防御用途への再構成。SPDX: MIT AND CC-BY-4.0。ライセンス本文はプラグイン直下の references/licenses/。
 
 ## ロール定義
 

@@ -1,7 +1,9 @@
 """プラグインの README の lint の試験（AC-43・AC-08・AC-33・AC-45・LD-64。checks/readme.py の check）。
 
 表の行: 実物の固定文の正本と出典台帳を写した fixture で、必須の節（安全機能の前提・通信とデータの扱い・法的な位置付け・最低版・CI・
-出典と帰属）と、冒頭の節と各節の固定文の逐語、出典と帰属の必須の項目、再配布の語を確かめる。
+出典と帰属・ライセンス）と、冒頭の節と各節の固定文の逐語、出典と帰属の必須の項目、再配布の語を確かめる。
+LD-90 の (2) の固定文（法的な位置付けの FT-D2・FT-D3、出典と帰属の FT-C3、ライセンスの FT-D1）は rd-012〜rd-020 の行: 欠ける・
+言い換えた・別の節にある・改行で割った・ライセンスの節が無い・正本に ID が無い（fail-closed）。
 実物の README への適用は LD-64 によりタスク 10（README の整備）で有効にした（APPLY_TO_DISTRIBUTION は True）。
 """
 import sys
@@ -55,10 +57,30 @@ def good_readme():
     parts += ["", "## 通信とデータの扱い", ""] + ["- " + t["FT-H%d" % n] for n in range(1, 5)]
     parts += ["", "## 最低版の扱い", "", "実機で確かめた版と確認日を書く。macOS は未検証。版を取れなければ版不明と出す。"]
     parts += ["", "## CI での利用", "", "CI では CLAUDE.md の変更でも基準が外れ、対話での再確認が要る。"]
-    parts += ["", "## 法的な位置付け", "", t["FT-LG"]]
-    parts += ["", "## 出典と帰属", ""] + attribution_lines()
-    parts += ["", "## ライセンス", "", "MIT。出典と帰属の部分は各条件に従い、再配布時は同様の表示が要る。", ""]
+    parts += ["", "## 法的な位置付け", "", t["FT-LG"], "", t["FT-D2"], "", t["FT-D3"]]
+    parts += ["", "## 出典と帰属", ""] + attribution_lines() + ["- " + t["FT-C3"]]
+    parts += ["", "## ライセンス", "", t["FT-D1"], "", "MIT。出典と帰属の部分は各条件に従い、再配布時は同様の表示が要る。", ""]
     return "\n".join(parts)
+
+
+def book_without(ft_id):
+    """固定文の正本の写しから ft_id を除いたもの（正本に無い ID は違反にする〔fail-closed〕ことを確かめる）"""
+    data = json.loads(ls.read_real(fixed_text.BOOK).decode("utf-8"))
+    del data["texts"][ft_id]
+    return json.dumps(data, ensure_ascii=False)
+
+
+def move_to(ft_id, heading, prefix=""):
+    """ft_id の固定文の行（prefix つき）を消して、見出し「## heading」の直後に置く"""
+    def change(text):
+        line = prefix + texts()[ft_id] + "\n"
+        return text.replace(line, "").replace("## %s\n" % heading, "## %s\n%s\n" % (heading, texts()[ft_id]))
+    return change
+
+
+def reword(ft_id, old, new):
+    """ft_id の固定文の一部を言い換える"""
+    return lambda text: text.replace(texts()[ft_id], texts()[ft_id].replace(old, new))
 
 
 def tree(change=None, name=readme.README):
@@ -91,6 +113,16 @@ ROWS = (
      ["readme.fixed_text"]),
     ("rd-010", tree(name="docs.md"), ["readme.missing"]),
     ("rd-011", tree(lambda text: text.replace("無保証。", "")), ["readme.attribution"]),
+    # LD-90 の (2): 法的な位置付けの FT-D2・FT-D3、出典と帰属の FT-C3、ライセンスの FT-D1
+    ("rd-012", tree(lambda text: text.replace(texts()["FT-D2"] + "\n", "")), ["readme.fixed_text"]),
+    ("rd-013", tree(reword("FT-D3", "公認・推奨", "公認")), ["readme.fixed_text"]),
+    ("rd-014", tree(move_to("FT-C3", "ライセンス", prefix="- ")), ["readme.fixed_text"]),
+    ("rd-015", tree(reword("FT-C3", "原典を確認してください", "原典を確かめてください")), ["readme.fixed_text"]),
+    ("rd-016", tree(lambda text: text.replace(texts()["FT-D1"] + "\n", "")), ["readme.fixed_text"]),
+    ("rd-017", tree(reword("FT-D1", "無保証で", "\n無保証で")), ["readme.fixed_text"]),
+    ("rd-018", tree(drop_section("ライセンス")), ["readme.attribution", "readme.section"]),
+    ("rd-019", tree(move_to("FT-D2", "通信とデータの扱い")), ["readme.fixed_text"]),
+    ("rd-020", dict(tree(), **{fixed_text.BOOK: book_without("FT-D1")}), ["readme.fixed_text"]),
 )
 
 

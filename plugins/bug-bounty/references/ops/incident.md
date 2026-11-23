@@ -46,7 +46,7 @@
    - 該当する session_id のフォルダの `window.json` を消す
    - `~/.claude/.local/plugins/bug-bounty/pending/` に残った json（窓を開く前の canary の発行の記録。期限 600 秒）を消す
 3. 印か pending が 1 つでも残っていると、すべてのセッションのフックが判定の段（guard.sh）を起動する。残ったままにしない
-4. 診断中のフックの判定と失敗は、制御面の `hook.jsonl`（`~/.claude/.local/plugins/bug-bounty/control/{session_id}/hook.jsonl`）に残る。道具名・判定・理由の符号・コマンドのハッシュだけで、本文・コマンドの全文・環境変数は残らない。不具合のときはこのファイルを添えて開発者に報告する。消さずに残す
+4. 診断中のフックの判定と失敗は、制御面の `hook.jsonl`（`~/.claude/.local/plugins/bug-bounty/control/{session_id}/hook.jsonl`）に残る。道具名・判定・理由の符号・コマンドのハッシュだけで、本文・コマンドの全文・環境変数は残らない。不具合のときはこのファイルを添えて開発者に報告する。ログを添える報告と脆弱性の報告は、公開の Issue ではなく非公開の経路（プラグインのルートの `SECURITY.md`。GitHub の非公開の報告）で行い、公開の Issue に顧客の情報・報告書・ログ（このファイルを含む）を貼らない。消さずに残す
 
 ## 5. 再開
 

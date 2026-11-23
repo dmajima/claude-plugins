@@ -1,14 +1,17 @@
-"""プラグインの README の検査（AC-43・AC-08・AC-33・AC-45・付録 B の 9.2・9.10 の ③・LD-64）。
+"""プラグインの README の検査（AC-43・AC-08・AC-33・AC-45・付録 B の 9.2・9.10 の ③・LD-64・LD-90 の (2)）。
 
-LD-64 により、実物の README への適用はタスク 10（README の整備）で有効にする。それまでは fixture の README で試験する。
+LD-64 により、実物の README への適用はタスク 10（README の整備）で有効にした。fixture の README でも試験する。
 - 冒頭の節（最初の「## 」の見出しより前）に FT-OV と FT-A1〜A4（名称と限界）が逐語である
 - 見出し（# の行）に次の語を含む節があり、節の中に固定文が逐語である（固定文は 1 行に書く）:
   「安全機能の前提」に FT-S1〜S7（FT-S3 が「権限モード」の項。U5 の残余リスク。AC-08 の人が止められない残余リスクを含む）/
-  「通信とデータの扱い」に FT-H1〜H4 / 「法的な位置付け」に FT-LG
+  「通信とデータの扱い」に FT-H1〜H4 / 「法的な位置付け」に FT-LG と FT-D2・FT-D3（誤りと利用者の責任・非公認。LD-90 の (2)）/
+  「ライセンス」に FT-D1（MIT のもとの無保証。LD-90 の (2)）
 - 「最低版」を含む節に macOS・未検証・版不明の語（実機で確かめた版と確認日・macOS は「未検証」・取れなければ「版不明」）
 - 「CI」を含む節に CLAUDE.md と基準の語（CI で基準が外れる条件。CLAUDE.md の変更を含む。AC-45）
 - 「出典と帰属」の節に、出典台帳の上流の著作権者の名前・著作権表示（逐語）・URL と旧 URL・コミット（短い形）・ライセンスの名称
-  （MIT・CC BY 4.0）と CC BY の URL・無保証・改変・追記の語。README のどこかに再配布の語（再配布時は同様の表示が要る）
+  （MIT・CC BY 4.0）と CC BY の URL・無保証・改変・追記の語と、FT-C3（IPA 由来の記述の注意。LD-90 の (2)）の逐語。
+  README のどこかに再配布の語（再配布時は同様の表示が要る）
+- 固定文の正本に無い ID は、逐語が無いものとして違反にする（fail-closed）
 語の決まり（フックの機能の文の語・allowed-tools）は wording.check_hooks が README も含めて確かめる。
 """
 import sys
@@ -27,11 +30,13 @@ TOP_IDS = ("FT-OV", "FT-A1", "FT-A2", "FT-A3", "FT-A4")
 SECTIONS = (
     ("安全機能の前提", ("FT-S1", "FT-S2", "FT-S3", "FT-S4", "FT-S5", "FT-S6", "FT-S7"), ()),
     ("通信とデータの扱い", ("FT-H1", "FT-H2", "FT-H3", "FT-H4"), ()),
-    ("法的な位置付け", ("FT-LG",), ()),
+    ("法的な位置付け", ("FT-LG", "FT-D2", "FT-D3"), ()),
     ("最低版", (), ("macOS", "未検証", "版不明")),
     ("CI", (), ("CLAUDE.md", "基準")),
+    ("ライセンス", ("FT-D1",), ()),
 )
 ATTRIBUTION_HEADING = "出典と帰属"
+ATTRIBUTION_IDS = ("FT-C3",)
 ATTRIBUTION_WORDS = ("MIT", "CC BY 4.0", "無保証", "改変", "追記")
 README_WORDS = ("再配布",)
 HEADING = re.compile(r"(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*")
@@ -91,6 +96,12 @@ def _attribution_needs(data):
     return [need for need in needs if need]
 
 
+def _verbatim(book, ft_id, body):
+    """固定文の ID の逐語が body にあるか。正本に無い ID は無いものとして扱う（fail-closed）"""
+    expected = book.texts.get(ft_id)
+    return bool(expected) and expected in body
+
+
 def check(root=None, rel=README):
     root = distribution.pin(root)
     text = distribution.text_of(root, rel)
@@ -101,7 +112,7 @@ def check(root=None, rel=README):
         return problems
     top = top_part(text)
     for ft_id in TOP_IDS:
-        if book.texts.get(ft_id) not in top:
+        if not _verbatim(book, ft_id, top):
             problems.append(distribution.violation(rel, 1, "readme.fixed_text", "冒頭の節に %s が逐語で無い（名称と限界・概要）" % ft_id))
     for keyword, ids, words in SECTIONS:
         found = section(text, keyword)
@@ -110,13 +121,19 @@ def check(root=None, rel=README):
             continue
         line, body = found
         for ft_id in ids:
-            if book.texts.get(ft_id) not in body:
+            if not _verbatim(book, ft_id, body):
                 problems.append(distribution.violation(rel, line, "readme.fixed_text", "「%s」の節に %s が逐語で無い（1 行に書く）" % (keyword, ft_id)))
         for word in words:
             if word not in body:
                 problems.append(distribution.violation(rel, line, "readme.section", "「%s」の節に「%s」が無い" % (keyword, word)))
     data, ledger_problems = provenance.load(root)
     found = section(text, ATTRIBUTION_HEADING)
+    if found is not None:
+        # 固定文（FT-C3）は出典台帳によらず確かめる
+        for ft_id in ATTRIBUTION_IDS:
+            if not _verbatim(book, ft_id, found[1]):
+                problems.append(distribution.violation(rel, found[0], "readme.fixed_text",
+                                                       "「%s」の節に %s が逐語で無い（1 行に書く）" % (ATTRIBUTION_HEADING, ft_id)))
     if found is None:
         problems.append(distribution.violation(rel, 0, "readme.section", "見出しに「%s」を含む節が無い" % ATTRIBUTION_HEADING))
     elif data is None:

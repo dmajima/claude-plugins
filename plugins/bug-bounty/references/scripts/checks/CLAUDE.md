@@ -15,7 +15,7 @@
 | `reason_codes.py` | 配布物の大文字の符号が理由コードの一覧の中（`check`） | AC-24 (d) |
 | `fixed_text.py` | 固定文の逐語（`check_verbatim`）と長さ（`check_length`） | AC-43 |
 | `wording.py` | 持ち込まない振る舞い（`check_conduct`）・フックの機能の文の語（`check_hooks`） | AC-37・AC-43 |
-| `readme.py` | プラグインの README の必須の節と固定文（`check`。実物への適用はタスク 10） | AC-43・AC-08・AC-33（LD-64） |
+| `readme.py` | プラグインの README の必須の節と固定文（`check`。実物にも適用する。節ごとの固定文に LD-90 の (2) の FT-D1〜D3・FT-C3 を含む） | AC-43・AC-08・AC-33（LD-64・LD-90） |
 | `provenance.py` | 出典台帳と引き継いだファイルの双方向（`check_ledger`）・引用の上限（`check_quotes`） | AC-33 |
 | `hidden_chars.py` | 隠し文字・会話の型の区切りの印・セクション記号（`check`） | AC-41 |
 | `classc.py` | 分類 C の n-gram（`check_ngrams`）・検査文字列（`check_teststrings`）・plugin.json と名前と台帳（`check_manifest`） | AC-41・AC-33 |
