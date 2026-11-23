@@ -1,0 +1,996 @@
+#!/usr/bin/env bash
+# フックの試験（08-impl-contracts の 7.5。AC-11・AC-12・INV-48・UX-6。付録 D の 1）
+#   bash test_hooks.sh [<記録した venv の python>]
+# HOME（Windows は USERPROFILE も）を一時フォルダに差し替えて制御面を作り、hooks.json の command（bash -c）と
+# guard.sh を起動する。各行で、終了コード・標準出力の空・標準エラー・記録（canary.json・witness・hook.jsonl の行）を
+# 確かめる（無出力を成功と取り違えないよう、記録も確かめる）。入力は書き手（cat）からパイプで渡し、
+# 書き手の SIGPIPE は判定に使わない（U-13・LD-50）
+# guard.py が要る行は引数の python を使う。無ければその行を「未実施」と出して失敗として数える
+# 終了コード: 0 = 全件成功、1 = 失敗か未実施がある。jq を使わない。bash 3.2 の書き方に限る
+
+umask 077
+LC_ALL=C
+IFS=$' \t\n'
+
+TH_PY=${1:-}
+TH_OK=0
+TH_NG=0
+TH_SKIP=0
+
+TH_RUN='r20261123T010203Z-1a2b3c4d'
+TH_RUN2='r20261123T010204Z-5e6f7a8b'
+TH_NONCE='0123456789abcdef0123456789abcdef'
+TH_NONCE2='fedcba9876543210fedcba9876543210'
+TH_PLAN='abababababababababababababababababababababababababababababababab'
+TH_SID='5b82308b-4773-4dea-9424-e47e5e450d22'
+TH_SID_OTHER='9c2a1f00-0000-4000-8000-000000000001'
+TH_RE_SUM='^[0-9a-f]{64}$'
+TH_RE_MSYSDRIVE='^/([A-Za-z])/(.*)$'
+TH_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
+
+# ---- 場所 ----
+th_self=${BASH_SOURCE[0]}
+th_self=${th_self//\\//}
+case $th_self in
+  /* | [A-Za-z]:/*) ;;
+  *) th_self="$PWD/$th_self" ;;
+esac
+TH_HOOKS=${th_self%/tests/test_hooks.sh}
+TH_GUARD="$TH_HOOKS/guard.sh"
+TH_PLUGIN=${TH_HOOKS%/references/scripts/hooks}
+TH_HOOKS_JSON="$TH_PLUGIN/hooks/hooks.json"
+TH_BB="$TH_PLUGIN/references/scripts/entry/bb.sh"
+
+th_native() {
+  # Windows の実行ファイル（python）に渡せる綴りを TH_NATIVE に入れる（MSYS・Cygwin だけ変換）
+  local p=$1
+  TH_NATIVE=$p
+  case ${OSTYPE:-} in
+    msys* | cygwin*) ;;
+    *) return 0 ;;
+  esac
+  if [[ $p =~ $TH_RE_CYGDRIVE ]]; then
+    TH_NATIVE="${BASH_REMATCH[1]}:${BASH_REMATCH[2]:-/}"
+  elif [[ $p =~ $TH_RE_MSYSDRIVE ]]; then
+    TH_NATIVE="${BASH_REMATCH[1]}:/${BASH_REMATCH[2]}"
+  elif [[ $p == /* ]] && command -v cygpath >/dev/null 2>&1; then
+    TH_NATIVE=$(cygpath -m -- "$p" 2>/dev/null) || TH_NATIVE=$p
+  fi
+}
+
+th_sha256_file() {
+  local out
+  TH_SUM=
+  if command -v sha256sum >/dev/null 2>&1; then
+    out=$(sha256sum -- "$1" 2>/dev/null) || return 1
+  elif command -v shasum >/dev/null 2>&1; then
+    out=$(shasum -a 256 -- "$1" 2>/dev/null) || return 1
+  else
+    return 1
+  fi
+  TH_SUM=${out:0:64}
+  [[ $TH_SUM =~ $TH_RE_SUM ]]
+}
+
+th_sha256_text() {
+  printf '%s' "$1" >"$TH_TMP/sumtext"
+  th_sha256_file "$TH_TMP/sumtext"
+}
+
+th_json_str() {
+  # $1 を JSON の文字列の中身にして TH_JSON に入れる（" と \ と改行・CR・タブをエスケープ）
+  local s=$1 out= c i=0 n=${#1}
+  while [ "$i" -lt "$n" ]; do
+    c=${s:$i:1}
+    case $c in
+      '"') out="$out\\\"" ;;
+      '\') out="$out\\\\" ;;
+      $'\n') out="$out\\n" ;;
+      $'\r') out="$out\\r" ;;
+      $'\t') out="$out\\t" ;;
+      *) out="$out$c" ;;
+    esac
+    i=$((i + 1))
+  done
+  TH_JSON=$out
+}
+
+th_unescape() {
+  # JSON の文字列の中身（\" と \\ と \/ だけ）を戻して TH_TEXT に入れる。ほかのエスケープがあれば 1
+  local s=$1 out= c i=0 n=${#1}
+  while [ "$i" -lt "$n" ]; do
+    c=${s:$i:1}
+    if [ "$c" = '\' ]; then
+      i=$((i + 1))
+      c=${s:$i:1}
+      case $c in
+        '"' | '\' | /) out="$out$c" ;;
+        *) return 1 ;;
+      esac
+    else
+      out="$out$c"
+    fi
+    i=$((i + 1))
+  done
+  TH_TEXT=$out
+}
+
+th_backslashes() {
+  # / を \ にした綴りを TH_TEXT に入れる（Windows の CLAUDE_PLUGIN_ROOT の綴りの再現）
+  local s=$1 out= c i=0 n=${#1}
+  while [ "$i" -lt "$n" ]; do
+    c=${s:$i:1}
+    if [ "$c" = / ]; then
+      out="$out\\"
+    else
+      out="$out$c"
+    fi
+    i=$((i + 1))
+  done
+  TH_TEXT=$out
+}
+
+th_repeat() {
+  # 文字 a を $1 個並べた文字列を TH_TEXT に入れる（倍にしてから切る）
+  local n=$1 s=a
+  while [ "${#s}" -lt "$n" ]; do
+    s="$s$s"
+  done
+  TH_TEXT=${s:0:$n}
+}
+
+# ---- 結果 ----
+th_result() {
+  if [ -z "$2" ]; then
+    TH_OK=$((TH_OK + 1))
+    printf 'ok %s\n' "$1"
+  else
+    TH_NG=$((TH_NG + 1))
+    printf 'NG %s:%s\n' "$1" "$2"
+    if [ -n "$TH_ERR" ]; then
+      printf '   stderr: %s\n' "${TH_ERR:0:300}"
+    fi
+  fi
+}
+
+th_skip() {
+  TH_SKIP=$((TH_SKIP + 1))
+  printf '未実施 %s: %s\n' "$1" "$2"
+}
+
+th_has_python() {
+  [ -n "$TH_PY" ] && [ -f "$TH_PY" ] && [ -x "$TH_PY" ]
+}
+
+# ---- 起動 ----
+# TH_RUNNER: hook（hooks.json の command を bash -c で）か guard（guard.sh を直接。TH_GUARD_ARG を第 1 引数に）
+TH_RUNNER=hook
+TH_GUARD_ARG=
+
+th_spawn() {
+  (
+    export HOME="$TH_HOME"
+    export USERPROFILE="$TH_HOME"
+    export CLAUDE_PLUGIN_ROOT="$TH_ROOT_ENV"
+    unset BASH_ENV ENV
+    # +名前=値 は env で渡す（BASH_FUNC_x%% のように bash の export で作れない名前・読み取り専用の SHELLOPTS など）
+    th_envs=()
+    for th_spec in "$@"; do
+      case $th_spec in
+        +*) th_envs[${#th_envs[@]}]=${th_spec#+} ;;
+        -*) unset "${th_spec#-}" ;;
+        *=*) export "$th_spec" ;;
+      esac
+    done
+    cd "$TH_RUN_CWD" || exit 99
+    if [ "${#th_envs[@]}" -gt 0 ]; then
+      if [ "$TH_RUNNER" = guard ]; then
+        exec env "${th_envs[@]}" "$BASH" -p "$TH_GUARD" "$TH_GUARD_ARG"
+      fi
+      exec env "${th_envs[@]}" "$BASH" -c "$TH_CMD"
+    fi
+    if [ "$TH_RUNNER" = guard ]; then
+      exec "$BASH" -p "$TH_GUARD" "$TH_GUARD_ARG"
+    fi
+    exec "$BASH" -c "$TH_CMD"
+  )
+}
+
+th_exec() {
+  local t0=$SECONDS
+  cat -- "$TH_IN" | th_spawn "$@" >"$TH_OUT_FILE" 2>"$TH_ERR_FILE"
+  TH_RC=${PIPESTATUS[1]}
+  TH_SECONDS=$((SECONDS - t0))
+  TH_ERR=
+  IFS= read -r -d '' TH_ERR <"$TH_ERR_FILE"
+}
+
+th_log_state() {
+  local f="$TH_BASE/control/$TH_SID/hook.jsonl" line
+  TH_LOG_N=0
+  TH_LOG_LAST=
+  [ -f "$f" ] || return 0
+  while IFS= read -r line || [ -n "$line" ]; do
+    TH_LOG_N=$((TH_LOG_N + 1))
+    TH_LOG_LAST=$line
+  done <"$f"
+}
+
+th_check() {
+  # $1 行の ID  $2 期待の終了コード  $3 標準エラー（- = 空 / + = 空でない / '' = 見ない / !文字列 = その文字列を含まない /
+  #   ほか = その文字列を含む）  $4 hook.jsonl（- = 増えない / 符号 = その符号の行が 1 行増える / '' = 見ない）
+  # 残り: 環境の指定（名前=値 / -名前 / +名前=値〔env で渡す〕）。止めた行（2）の理由文には許可形の命令を書かない（LD-56 の (1)）
+  # TH_MAX_S を設定すると、その秒数を超えた行を失敗にする（10 秒のタイムアウトの手前で終わること）
+  local id=$1 want_rc=$2 want_err=$3 want_log=$4 n0 detail=
+  shift 4
+  th_log_state
+  n0=$TH_LOG_N
+  th_exec "$@"
+  [ "$TH_RC" = "$want_rc" ] || detail="$detail 終了コード $TH_RC（期待 $want_rc）"
+  if [ -s "$TH_OUT_FILE" ]; then
+    detail="$detail 標準出力が空でない"
+  fi
+  case $want_err in
+    '') ;;
+    -) [ -z "$TH_ERR" ] || detail="$detail 標準エラーが空でない" ;;
+    +) [ -n "$TH_ERR" ] || detail="$detail 標準エラーが空" ;;
+    !*) [[ $TH_ERR != *"${want_err#!}"* ]] || detail="$detail 標準エラーに「${want_err#!}」がある" ;;
+    *) [[ $TH_ERR == *"$want_err"* ]] || detail="$detail 標準エラーに「$want_err」が無い" ;;
+  esac
+  if [ "$TH_RC" = 2 ] && [[ $TH_ERR == *'window close'* || $TH_ERR == *'bash "'* ]]; then
+    detail="$detail 理由文に許可形の命令がある"
+  fi
+  if [ -n "${TH_MAX_S:-}" ] && [ "$TH_SECONDS" -gt "$TH_MAX_S" ]; then
+    detail="$detail ${TH_SECONDS} 秒かかった（上限 $TH_MAX_S 秒）"
+  fi
+  th_log_state
+  case $want_log in
+    '') ;;
+    -) [ "$TH_LOG_N" = "$n0" ] || detail="$detail hook.jsonl が増えた" ;;
+    *)
+      if [ "$TH_LOG_N" != "$((n0 + 1))" ]; then
+        detail="$detail hook.jsonl が 1 行増えていない（$n0 → $TH_LOG_N）"
+      elif [[ $TH_LOG_LAST != *"\"code\":\"$want_log\""* ]]; then
+        detail="$detail hook.jsonl の符号が $want_log でない"
+      fi
+      ;;
+  esac
+  th_result "$id" "$detail"
+}
+
+th_pycheck() {
+  # python が要る行（無ければ未実施）
+  if ! th_has_python; then
+    th_skip "$1" "guard.py を起動する python が無い（引数で渡す）"
+    return 0
+  fi
+  th_check "$@"
+}
+
+# ---- 入力 ----
+th_input() {
+  # $1 tool_name  $2 tool_input（JSON）  [$3 session_id]  [$4 cwd の値]  → TH_IN
+  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","prompt_id":"p1","permission_mode":"default","effort":{"level":"medium"},"hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_test"}' \
+    "${3:-$TH_SID}" "${4:-x}" "$1" "$2" >"$TH_IN"
+}
+
+th_bash_input() {
+  # $1 命令の文字列  [$2 tool_input に足す JSON の欄（先頭の , を含む）]  [$3 tool_name]
+  th_json_str "$1"
+  th_input "${3:-Bash}" "{\"command\":\"$TH_JSON\",\"description\":\"d\"${2:-}}"
+}
+
+th_raw() {
+  # $1 の文字列をそのまま入力にする
+  printf '%s' "$1" >"$TH_IN"
+}
+
+# ---- 制御面 ----
+th_make_home() {
+  # 新しい一時のホームと作業ディレクトリ（cwd）を作る
+  TH_HOME_N=$((TH_HOME_N + 1))
+  th_native "$TH_TMP/home$TH_HOME_N"
+  TH_HOME=$TH_NATIVE
+  mkdir -p -- "$TH_HOME"
+  TH_BASE="$TH_HOME/.claude/.local/plugins/bug-bounty"
+  TH_RUN_CWD="$TH_TMP/cwd"
+}
+
+th_write_venv_json() {
+  # $1 run  $2 python  $3 pyvenv.cfg  $4 SHA-256（guard.sh が読む欄）
+  mkdir -p -- "$TH_BASE/work/$1"
+  printf '{"pyvenv_cfg":"%s","pyvenv_cfg_sha256":"%s","python":"%s","run_id":"%s","schema":"bb.venv/1"}\n' "$3" "$4" "$2" "$1" >"$TH_BASE/work/$1/venv.json"
+}
+
+th_write_pending() {
+  # $1 run  $2 nonce  [$3 expires_at]
+  th_sha256_text "$2"
+  mkdir -p -- "$TH_BASE/pending"
+  printf '{"entry":"%s","expires_at":"%s","issued_at":"2020-01-01T00:00:00.000Z","nonce_sha256":"%s","run_id":"%s","schema":"bb.pending/1"}\n' \
+    "$TH_ENTRY" "${3:-2099-01-01T00:00:00.000Z}" "$TH_SUM" "$1" >"$TH_BASE/pending/$TH_SUM.json"
+}
+
+th_write_window() {
+  # $1 python  $2 pyvenv.cfg  $3 SHA-256  $4 created_epoch  $5 expires_epoch  [$6 session_id]
+  local sid=${6:-$TH_SID} work="$TH_BASE/work/$TH_RUN"
+  mkdir -p -- "$TH_BASE/control/$sid" "$work/inbox" "$work/workspace/sub"
+  printf '{"attended":{"reason":null,"value":"interactive"},"capability":{"agent_context":"main","canary_at":"2026-11-23T00:00:00.000Z","deny_effective":true,"permission_mode":"default"},"created_epoch":%s,"data_root":null,"entry":"%s","expires_epoch":%s,"mode":"retest","plugin_version":"0.1.0","python":"%s","pyvenv_cfg":"%s","pyvenv_cfg_sha256":"%s","run_id":"%s","schema":"bb.window/1","session_id":"%s","target_realpath":null,"work":{"inbox":"%s/inbox","root":"%s","workspace":"%s/workspace"}}\n' \
+    "$4" "$TH_ENTRY" "$5" "$1" "$2" "$3" "$TH_RUN" "$sid" "$work" "$work" "$work" >"$TH_BASE/control/$sid/window.json"
+}
+
+th_now() {
+  TH_NOW=$(date -u +%s)
+}
+
+th_fresh_window() {
+  # 期限の内側の窓（作成 10 秒前・期限 1,000 秒後）。$1 python（省略は引数の python。無ければ偽の python）
+  # $2 session_id（省略は TH_SID）
+  th_now
+  th_write_window "${1:-${TH_PY_NATIVE:-$TH_FAKEPY}}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))" "${2:-$TH_SID}"
+}
+
+th_set_mtime() {
+  # $1 ファイル  $2 epoch（python で設定する）
+  "$TH_PY" -I -c 'import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+import os
+os.utime(sys.argv[1], (int(sys.argv[2]), int(sys.argv[2])))' "$1" "$2"
+}
+
+# ---- 準備 ----
+TH_TMP=$(mktemp -d 2>/dev/null) || TH_TMP="${TMPDIR:-/tmp}/bb-hooks.$$"
+mkdir -p -- "$TH_TMP" || exit 1
+th_cleanup() {
+  chmod -R u+rwx -- "$TH_TMP" 2>/dev/null
+  rm -rf -- "$TH_TMP" 2>/dev/null
+}
+trap th_cleanup EXIT
+TH_HOME_N=0
+TH_IN="$TH_TMP/in.json"
+TH_OUT_FILE="$TH_TMP/out.txt"
+TH_ERR_FILE="$TH_TMP/err.txt"
+mkdir -p -- "$TH_TMP/cwd" "$TH_TMP/cwd2" "$TH_TMP/cfg" "$TH_TMP/fakebin"
+th_native "$TH_PLUGIN"
+TH_ROOT_ENV=$TH_NATIVE
+TH_ENTRY="$TH_ROOT_ENV/references/scripts/entry/bb.sh"
+TH_ENTRY_OTHER="$TH_ROOT_ENV/references/scripts/entry/other/bb.sh"
+if [ -n "$TH_PY" ]; then
+  th_native "$TH_PY"
+  TH_PY_NATIVE=$TH_NATIVE
+fi
+printf 'home = test\n' >"$TH_TMP/cfg/pyvenv.cfg"
+th_native "$TH_TMP/cfg/pyvenv.cfg"
+TH_CFG=$TH_NATIVE
+if ! th_sha256_file "$TH_TMP/cfg/pyvenv.cfg"; then
+  printf '未実施 全体: sha256sum も shasum も無い\n'
+  exit 1
+fi
+TH_CFG_SUM=$TH_SUM
+printf '#!/bin/sh\nprintf "%%s\\n" "$TH_FAKE_NOW"\n' >"$TH_TMP/fakebin/date"
+# 偽の python（bash の段を python に頼らずに試す）: 終了コード 7・0・2 を返すもの、環境と引数を書き出して 0 を返すもの
+printf '#!/bin/sh\nexit 7\n' >"$TH_TMP/fakebin/fakepy"
+printf '#!/bin/sh\nexit 0\n' >"$TH_TMP/fakebin/fakepy0"
+printf '#!/bin/sh\nexit 2\n' >"$TH_TMP/fakebin/fakepy2"
+printf '#!/bin/sh\nenv >"$TH_ENV_DUMP"\nfor a in "$@"; do printf "[%%s]\\n" "$a"; done >"$TH_ARG_DUMP"\nexit 0\n' >"$TH_TMP/fakebin/envpy"
+chmod +x "$TH_TMP/fakebin/date" "$TH_TMP/fakebin/fakepy" "$TH_TMP/fakebin/fakepy0" "$TH_TMP/fakebin/fakepy2" "$TH_TMP/fakebin/envpy" 2>/dev/null
+th_native "$TH_TMP/fakebin/fakepy"
+TH_FAKEPY=$TH_NATIVE
+th_native "$TH_TMP/fakebin/fakepy0"
+TH_FAKEPY0=$TH_NATIVE
+th_native "$TH_TMP/fakebin/fakepy2"
+TH_FAKEPY2=$TH_NATIVE
+th_native "$TH_TMP/fakebin/envpy"
+TH_ENVPY=$TH_NATIVE
+: >"$TH_TMP/empty-env.sh"
+th_native "$TH_TMP/empty-env.sh"
+TH_EMPTY_ENV=$TH_NATIVE
+
+# hooks.json の command を取り出す（"command": "..." の値を戻す）
+th_hooks_content=
+IFS= read -r -d '' th_hooks_content <"$TH_HOOKS_JSON"
+th_re_cmd='"command"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
+if [[ $th_hooks_content =~ $th_re_cmd ]] && th_unescape "${BASH_REMATCH[1]}"; then
+  TH_CMD=$TH_TEXT
+else
+  printf 'NG 準備: hooks.json の command を読めない\n'
+  exit 1
+fi
+th_result hk-cmd-001 "$(case $TH_CMD in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh"'*'exit 0') ;; *) printf ' command の形が違う' ;; esac)"
+
+# ======== O: 窓の外（印も pending も無い）。入力を読まず・出力せず 0（PATH が空でも）========
+th_make_home
+TH_RUNNER=hook
+th_outside_inputs() {
+  # $1 行の ID の接頭辞  残り: 環境の指定
+  local prefix=$1
+  shift
+  : >"$TH_IN"
+  th_check "$prefix-empty" 0 - '' "$@"
+  th_raw '{"session_id":'
+  th_check "$prefix-badjson" 0 - '' "$@"
+  printf '{"session_id":"%s"\0,"tool_name":"Bash"}' "$TH_SID" >"$TH_IN"
+  th_check "$prefix-nul" 0 - '' "$@"
+  printf '{"session_id":"%s","tool_name":"\377\376"}' "$TH_SID" >"$TH_IN"
+  th_check "$prefix-nonutf8" 0 - '' "$@"
+  th_repeat 4194304
+  printf '{"session_id":"%s","tool_name":"Write","tool_input":{"content":"%s"}}' "$TH_SID" "$TH_TEXT" >"$TH_IN"
+  TH_MAX_S=5
+  th_check "$prefix-4mb" 0 - '' "$@"
+  TH_MAX_S=
+  th_bash_input 'rm -rf /'
+  th_check "$prefix-bash" 0 - '' "$@"
+}
+th_outside_inputs hk-o-path
+th_outside_inputs hk-o-nopath PATH=
+th_bash_input 'rm -rf /'
+th_check hk-o-nohome 0 - '' -HOME
+th_check hk-o-nohome-nopath 0 - '' -HOME PATH=
+th_check hk-o-noroot 0 - '' -CLAUDE_PLUGIN_ROOT PATH=
+th_result hk-o-nofiles "$([ -e "$TH_BASE" ] && printf ' 窓の外で状態のフォルダができた')"
+mkdir -p -- "$TH_BASE/control/$TH_SID_OTHER" "$TH_BASE/pending"
+: >"$TH_BASE/control/$TH_SID_OTHER/window.json"
+chmod 000 "$TH_BASE/control" "$TH_BASE/pending" 2>/dev/null
+if ls -- "$TH_BASE/control" >/dev/null 2>&1; then
+  # Windows（Git Bash）の chmod 000 は読み取りを止めないので、この行は確かめられない（数えない）
+  printf '参考 hk-o-noperm: この環境では chmod 000 でフォルダの読み取りを止められない（Linux・macOS で確かめる）\n'
+else
+  th_check hk-o-noperm 0 - '' PATH=
+fi
+chmod 700 "$TH_BASE/control" "$TH_BASE/pending" 2>/dev/null
+rm -rf -- "$TH_BASE/control" "$TH_BASE/pending"
+
+# ======== S: ほかのセッションの印があるとき（自分には窓の外）========
+th_make_home
+th_fresh_window "" "$TH_SID_OTHER"
+th_bash_input 'rm -rf /'
+th_check hk-s-other-session 0 - ''
+th_check hk-s-other-session-nopath 0 - '' PATH=
+th_raw '{"tool_name":"Bash","session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"}}'
+th_check hk-s-sid-not-first 0 'session_id を取り出せません' ''
+th_input Bash '{"command":"x"}' 'a/b'
+th_check hk-s-sid-slash 0 'session_id を取り出せません' ''
+th_repeat 129
+th_input Bash '{"command":"x"}' "$TH_TEXT"
+th_check hk-s-sid-129 0 'session_id を取り出せません' ''
+th_repeat 128
+th_input Bash '{"command":"x"}' "$TH_TEXT"
+th_check hk-s-sid-128 0 - ''
+th_input Bash '{"command":"x"}' '.hidden'
+th_check hk-s-sid-dot 0 '窓の鍵に使えません' ''
+th_input Bash '{"command":"x"}' '..'
+th_check hk-s-sid-dotdot 0 '窓の鍵に使えません' ''
+th_result hk-s-nofiles "$([ -e "$TH_BASE/control/$TH_SID" ] && printf ' 自分の制御面のフォルダができた')"
+
+# ======== C: 窓を開く前の自己確認（B02 を止めて canary.json に記録する）========
+th_make_home
+th_canary_reset() {
+  rm -rf -- "$TH_BASE/control" "$TH_BASE/pending"
+  th_write_pending "$TH_RUN" "$TH_NONCE"
+}
+th_canary_file() {
+  TH_CANARY=
+  [ -f "$TH_BASE/control/$TH_SID/canary.json" ] && IFS= read -r -d '' TH_CANARY <"$TH_BASE/control/$TH_SID/canary.json"
+  return 0
+}
+th_canary_row() {
+  # $1 ID  $2 期待の終了コード  $3 標準エラー  $4 canary.json（- = 無い / 文字列 = それを含む）  残り: 環境
+  local id=$1 rc=$2 err=$3 want=$4
+  shift 4
+  if ! th_has_python; then
+    th_skip "$id" "guard.py を起動する python が無い"
+    return 0
+  fi
+  th_check "$id" "$rc" "$err" '' "$@"
+  th_canary_file
+  case $want in
+    -) [ -z "$TH_CANARY" ] || th_result "$id-record" " canary.json ができた" ;;
+    *) [[ $TH_CANARY == *"$want"* ]] && th_result "$id-record" "" || th_result "$id-record" " canary.json に「$want」が無い" ;;
+  esac
+}
+if th_has_python; then
+  th_write_venv_json "$TH_RUN" "$TH_PY_NATIVE" "$TH_CFG" "$TH_CFG_SUM"
+fi
+TH_B02="bash \"$TH_ENTRY\" canary fire --run $TH_RUN --nonce $TH_NONCE"
+th_canary_reset
+th_bash_input "$TH_B02"
+th_canary_row hk-c-fire 2 'フックの自己確認です。想定どおり止めました' '"env_flags":""'
+th_canary_reset
+th_canary_row hk-c-bashenv 2 'フックの自己確認です' '"env_flags":"B"' "BASH_ENV=$TH_EMPTY_ENV"
+th_canary_reset
+th_canary_row hk-c-env 2 'フックの自己確認です' '"env_flags":"E"' "ENV=$TH_EMPTY_ENV"
+th_canary_reset
+th_canary_row hk-c-both 2 'フックの自己確認です' '"env_flags":"BE"' "BASH_ENV=$TH_EMPTY_ENV" "ENV=$TH_EMPTY_ENV"
+# LD-56 の (2): 環境の関数・SHELLOPTS・BASHOPTS・PS4 も記録に残り、B03 は窓を開かない
+th_canary_reset
+th_canary_row hk-c-func 2 'フックの自己確認です' '"env_flags":"F"' '+BASH_FUNC_th_probe%%=() { :; }'
+th_canary_reset
+th_canary_row hk-c-shellopts 2 'フックの自己確認です' '"env_flags":"S"' '+SHELLOPTS=braceexpand:hashall:interactive-comments'
+th_canary_reset
+th_canary_row hk-c-bashopts 2 'フックの自己確認です' '"env_flags":"O"' '+BASHOPTS=extglob'
+th_canary_reset
+th_canary_row hk-c-ps4 2 'フックの自己確認です' '"env_flags":"P"' 'PS4=+ '
+th_canary_reset
+th_canary_row hk-c-all-flags 2 'フックの自己確認です' '"env_flags":"BEFSOP"' "BASH_ENV=$TH_EMPTY_ENV" "ENV=$TH_EMPTY_ENV" '+BASH_FUNC_th_probe%%=() { :; }' '+SHELLOPTS=braceexpand:hashall:interactive-comments' '+BASHOPTS=extglob' 'PS4=+ '
+# exec を差し替える関数があると hooks.json の段が guard.sh を起動できない（記録が無いので B03 は窓を開かない）
+th_canary_reset
+th_check hk-c-exec-hijacked 0 '' '' '+BASH_FUNC_exec%%=() { builtin exit 0; }'
+th_canary_file
+th_result hk-c-exec-hijacked-record "$([ -n "$TH_CANARY" ] && printf ' canary.json ができた')"
+th_canary_reset
+th_canary_row hk-c-session 2 'フックの自己確認です' "\"session_id\":\"$TH_SID\""
+th_canary_reset
+th_bash_input "$TH_B02" '' PowerShell
+th_canary_row hk-c-powershell 2 'フックの自己確認です' '"decision":"deny"'
+th_canary_reset
+th_bash_input "bash \"$TH_ENTRY_OTHER\" canary fire --run $TH_RUN --nonce $TH_NONCE"
+th_canary_row hk-c-other-entry 0 - -
+th_canary_reset
+th_bash_input "bash \"$TH_ENTRY\" canary fire --run $TH_RUN --nonce $TH_NONCE2"
+th_canary_row hk-c-unknown-nonce 0 - -
+th_canary_reset
+th_bash_input "bash \"$TH_ENTRY\" canary fire --run $TH_RUN2 --nonce $TH_NONCE"
+th_canary_row hk-c-other-run 0 - -
+rm -rf -- "$TH_BASE/control" "$TH_BASE/pending"
+th_write_pending "$TH_RUN" "$TH_NONCE" '2020-01-01T00:10:00.000Z'
+th_bash_input "$TH_B02"
+th_canary_row hk-c-expired 0 - -
+th_canary_reset
+th_bash_input "bash \"$TH_ENTRY\" canary check --run $TH_RUN --nonce $TH_NONCE"
+th_canary_row hk-c-check-passes 0 - -
+th_canary_reset
+th_json_str "$TH_B02"
+th_input Write "{\"file_path\":\"x\",\"content\":\"$TH_JSON\"}"
+th_canary_row hk-c-write-mention 0 - -
+# pending が無い・python を確かめられないときは python を起動しない（guard.sh を直接起動して確かめる）
+rm -rf -- "$TH_BASE/control" "$TH_BASE/pending"
+th_bash_input "$TH_B02"
+TH_RUNNER=guard
+th_check hk-c-no-pending 0 - ''
+TH_RUNNER=hook
+th_result hk-c-no-pending-record "$([ -e "$TH_BASE/control/$TH_SID/canary.json" ] && printf ' canary.json ができた')"
+th_canary_reset
+th_write_venv_json "$TH_RUN" "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM"
+th_bash_input "$TH_B02"
+th_check hk-c-python-missing 0 - ''
+th_result hk-c-python-missing-record "$([ -e "$TH_BASE/control/$TH_SID/canary.json" ] && printf ' canary.json ができた')"
+th_write_venv_json "$TH_RUN" "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "0000000000000000000000000000000000000000000000000000000000000000"
+th_check hk-c-cfg-mismatch 0 - ''
+th_result hk-c-cfg-mismatch-record "$([ -e "$TH_BASE/control/$TH_SID/canary.json" ] && printf ' canary.json ができた')"
+
+# ======== W: 窓の中 ========
+th_make_home
+th_fresh_window
+TH_RUNNER=hook
+TH_INBOX="$TH_BASE/work/$TH_RUN/inbox"
+TH_WS="$TH_BASE/work/$TH_RUN/workspace"
+# 高速経路（bash だけ。hook.jsonl が増えない）
+for th_tool in Read Grep Glob ToolSearch AskUserQuestion SubagentHandback TaskStop; do
+  th_input "$th_tool" '{"file_path":"x"}'
+  th_check "hk-w-fast-$th_tool" 0 - -
+done
+# 高速許可の名前の一部・前後（区切りの空白の照合）と Skill は python の段に回る
+for th_tool in Task Rea ReadX Glo Stop; do
+  th_input "$th_tool" '{"file_path":"x"}'
+  th_pycheck "hk-w-notfast-$th_tool" 2 '窓の中で使えるのは bb.sh 経由だけ' deny.not_allowed
+done
+th_input Skill '{"skill":"bug-bounty:audit-static"}'
+th_pycheck hk-w-skill-ok 0 - allow.skill
+th_input Skill '{"skill":"bug-bounty:orchestrator-audit","args":"audit"}'
+th_pycheck hk-w-skill-args 0 - allow.skill
+for th_skill in audit-static other:audit-static bug-bounty:Audit-static 'bug-bounty:audit-static '; do
+  th_input Skill "{\"skill\":\"$th_skill\"}"
+  th_pycheck "hk-w-skill-bad-${th_skill//[^a-zA-Z]/_}" 2 'Skill の名前が許可名と一致しません' deny.skill
+done
+th_input Read '{"file_path":"x"}'
+th_check hk-w-fast-nopath 0 - - PATH=
+# 先頭 4 KB で判別できない → python の段（allow.fast が記録される）
+th_input Read '{"file_path":"x","nested":{"tool_name":"Read"}}'
+th_pycheck hk-w-fast-twice 0 - allow.fast
+th_repeat 5000
+th_input Read '{"file_path":"x"}' "$TH_SID" "$TH_TEXT"
+th_pycheck hk-w-fast-beyond-4k 0 - allow.fast
+th_raw '{"session_id":"'"$TH_SID"'","tool_input":{"file_path":"x"},"tool_name":"Read","tool_use_id":"toolu_test"}'
+th_pycheck hk-w-fast-input-first 0 - allow.fast
+th_raw '{"session_id":"'"$TH_SID"'","tool_input":{"file_path":"x"},"tool_use_id":"toolu_test"}'
+th_pycheck hk-w-no-tool-name 2 '止めました' deny.parse_error
+th_input Read '{"text":"\"tool_name\":\"Read\""}'
+th_check hk-w-fast-escaped-mention 0 - -
+# Edit 系と許可名の外
+for th_tool in Edit MultiEdit NotebookEdit; do
+  th_input "$th_tool" '{"file_path":"x"}'
+  th_pycheck "hk-w-$th_tool" 2 '常に止めます' deny.edit_family
+done
+for th_tool in WebFetch WebSearch mcp__srv__tool CronCreate RemoteTrigger EnterWorktree Monitor TodoWrite TaskCreate BrandNewTool; do
+  th_input "$th_tool" '{"x":1}'
+  th_pycheck "hk-w-deny-$th_tool" 2 '窓の中で使えるのは bb.sh 経由だけ' deny.not_allowed
+done
+th_input WebFetch '{"url":"x"}'
+th_pycheck hk-w-deny-no-command 2 '!window close' deny.not_allowed
+th_pycheck hk-w-deny-has-stop 2 '/control/STOP' deny.not_allowed
+# bb.sh の許可形（全体一致）
+th_bash_input "bash \"$TH_ENTRY\" args validate --run $TH_RUN --inbox args.txt" ',"timeout":600000'
+th_pycheck hk-w-b04 0 - allow.form.B04
+th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN"
+th_pycheck hk-w-b05 0 - allow.form.B05
+th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
+th_pycheck hk-w-b31 0 - allow.form.B31
+th_bash_input "bash \"$TH_ENTRY\" ask record --run $TH_RUN --step approve --inbox answer-approve.json"
+th_pycheck hk-w-b12 0 - allow.form.B12
+th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" '' PowerShell
+th_pycheck hk-w-powershell 0 - allow.form.B05
+th_backslashes "$TH_ROOT_ENV"
+th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN"
+th_pycheck hk-w-root-backslash 0 - allow.form.B05 "CLAUDE_PLUGIN_ROOT=$TH_TEXT"
+th_pycheck hk-w-root-trailing-slash 0 - allow.form.B05 "CLAUDE_PLUGIN_ROOT=$TH_ROOT_ENV/"
+# CLAUDE_PLUGIN_ROOT が無いと hooks.json は guard.sh を見つけられずに死ぬ（0・2 以外 = 止めないエラー。送信は witness が無いので止まる）
+th_check hk-w-hook-death-noroot 127 'No such file' - -CLAUDE_PLUGIN_ROOT
+# guard.sh を直接起動したときは、ENTRY を照合できないので止める
+TH_RUNNER=guard
+th_pycheck hk-w-root-missing 2 '止めました' deny.bash_form -CLAUDE_PLUGIN_ROOT
+TH_RUNNER=hook
+TH_FORM_BAD=(
+  "bash \"$TH_ENTRY\" session start --mode audit"
+  "bash \"$TH_ENTRY\" refresh scan --run $TH_RUN"
+  "bash \"$TH_ENTRY\" selftest"
+  " bash \"$TH_ENTRY\" preflight run --run $TH_RUN"
+  "bash \"$TH_ENTRY\" preflight run --run $TH_RUN "
+  "bash \"$TH_ENTRY\" preflight run --run $TH_RUN"$'\n'
+  "bash \"$TH_ENTRY\"  preflight run --run $TH_RUN"
+  "bash \"$TH_ENTRY\" preflight run --run $TH_RUN && echo x"
+  "bash \"$TH_ENTRY\" preflight run --run $TH_RUN; rm -rf x"
+  "bash \"$TH_ENTRY\" preflight run --run $TH_RUN | cat"
+  "bash \"$TH_ENTRY\" preflight run --run \$(id)"
+  "bash \"$TH_ENTRY\" preflight run --run \`id\`"
+  "X=1 bash \"$TH_ENTRY\" preflight run --run $TH_RUN"
+  "bash \"$TH_ENTRY_OTHER\" preflight run --run $TH_RUN"
+  "bash \"~/bb.sh\" preflight run --run $TH_RUN"
+  "bash '$TH_ENTRY' preflight run --run $TH_RUN"
+  "bash $TH_ENTRY preflight run --run $TH_RUN"
+  "bash \"$TH_ENTRY\" canary check --nonce $TH_NONCE --run $TH_RUN"
+  "bash \"$TH_ENTRY\" preflight run --run $TH_RUN --run $TH_RUN"
+  "bash \"$TH_ENTRY\" preflight run"
+  "bash \"$TH_ENTRY\" preflight run --run $TH_RUN extra"
+  "bash \"$TH_ENTRY\" Preflight run --run $TH_RUN"
+  "bash \"$TH_ENTRY\" preflight run --run $TH_RUN > out.txt"
+  "sh \"$TH_ENTRY\" preflight run --run $TH_RUN"
+  "ls"
+  "cat /etc/passwd"
+  "git status"
+)
+th_i=0
+for th_form in "${TH_FORM_BAD[@]}"; do
+  th_i=$((th_i + 1))
+  th_bash_input "$th_form"
+  th_pycheck "hk-w-form-bad-$th_i" 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+done
+th_bash_input "bash \"$TH_ENTRY\" canary fire --run $TH_RUN --nonce $TH_NONCE"
+th_pycheck hk-w-canary-inside 2 '自己確認の命令を使いません' deny.canary
+# probe run（B26。発行の記録と witness）
+th_sha256_text "$TH_NONCE"
+TH_NONCE_SUM=$TH_SUM
+th_write_nonce() {
+  # $1 plan_hash  $2 consumed_at の JSON の値
+  mkdir -p -- "$TH_BASE/control/$TH_SID/nonce"
+  printf '{"consumed_at":%s,"expires_at":"2099-01-01T00:00:00.000Z","issued_at":"2020-01-01T00:00:00.000Z","nonce_sha256":"%s","plan_hash":"%s","run_id":"%s","schema":"bb.nonce/1"}\n' \
+    "$2" "$TH_NONCE_SUM" "$1" "$TH_RUN" >"$TH_BASE/control/$TH_SID/nonce/$TH_NONCE_SUM.json"
+  rm -rf -- "$TH_BASE/control/$TH_SID/witness"
+}
+TH_B26="bash \"$TH_ENTRY\" probe run --run $TH_RUN --plan-hash $TH_PLAN --nonce $TH_NONCE"
+rm -rf -- "$TH_BASE/control/$TH_SID/nonce"
+th_bash_input "$TH_B26" ',"timeout":120000'
+th_pycheck hk-w-b26-no-record 2 'nonce の発行の記録がありません' deny.nonce_unknown
+th_write_nonce "$TH_PLAN" null
+th_pycheck hk-w-b26-ok 0 - allow.form.B26
+th_witness=
+[ -f "$TH_BASE/control/$TH_SID/witness/$TH_NONCE_SUM.json" ] && IFS= read -r -d '' th_witness <"$TH_BASE/control/$TH_SID/witness/$TH_NONCE_SUM.json"
+if th_has_python; then
+  th_result hk-w-b26-witness "$([[ $th_witness == *'"bash_timeout_ms":120000'* && $th_witness == *"\"plan_hash\":\"$TH_PLAN\""* ]] || printf ' witness が無いか欄が違う')"
+fi
+# 同じ命令の 2 回目は witness を上書きしない（使い捨て）
+th_pycheck hk-w-b26-twice 2 'nonce は使い捨てです' deny.nonce_used
+th_write_nonce "$TH_PLAN" null
+th_bash_input "$TH_B26"
+th_pycheck hk-w-b26-no-timeout 2 'timeout' deny.bash_form
+th_bash_input "$TH_B26" ',"timeout":600001'
+th_pycheck hk-w-b26-timeout-over 2 'timeout' deny.bash_form
+th_bash_input "$TH_B26" ',"timeout":600000,"run_in_background":true'
+th_pycheck hk-w-b26-background 2 'timeout' deny.bash_form
+th_bash_input "$TH_B26" ',"timeout":600000,"run_in_background":false'
+th_pycheck hk-w-b26-background-false 0 - allow.form.B26
+th_write_nonce "$TH_PLAN" '"2026-11-23T00:00:00.000Z"'
+th_bash_input "$TH_B26" ',"timeout":120000'
+th_pycheck hk-w-b26-consumed 2 'nonce の発行の記録がありません' deny.nonce_unknown
+th_write_nonce cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd null
+th_pycheck hk-w-b26-plan-mismatch 2 'nonce の発行の記録がありません' deny.nonce_unknown
+# Write の領域
+th_write_input() {
+  th_json_str "$1"
+  th_input Write "{\"file_path\":\"$TH_JSON\",\"content\":\"c\"}"
+}
+TH_W_DENY='Write の書き先が許可領域の外です'
+th_write_input "$TH_INBOX/args.txt"
+th_pycheck hk-w-write-inbox 0 - allow.write
+th_write_input "$TH_WS/draft.md"
+th_pycheck hk-w-write-workspace 0 - allow.write
+th_write_input "$TH_WS/sub/draft.md"
+th_pycheck hk-w-write-workspace-sub 0 - allow.write
+th_write_input "$TH_WS/nosuch/draft.md"
+th_pycheck hk-w-write-workspace-missing 2 "$TH_W_DENY" deny.write_area
+mkdir -p -- "$TH_INBOX/sub"
+th_write_input "$TH_INBOX/sub/args.txt"
+th_pycheck hk-w-write-inbox-sub 2 "$TH_W_DENY" deny.write_area
+th_write_input "$TH_INBOX/ARGS.TXT"
+th_pycheck hk-w-write-inbox-name 2 "$TH_W_DENY" deny.write_area
+th_write_input "$TH_INBOX/args.sh"
+th_pycheck hk-w-write-inbox-ext 2 "$TH_W_DENY" deny.write_area
+th_write_input "$TH_BASE/control/$TH_SID/window.json"
+th_pycheck hk-w-write-control 2 "$TH_W_DENY" deny.write_area
+th_write_input "$TH_TMP/cwd/target.txt"
+th_pycheck hk-w-write-outside 2 "$TH_W_DENY" deny.write_area
+th_write_input "args.txt"
+th_pycheck hk-w-write-relative 2 "$TH_W_DENY" deny.write_area
+th_write_input "$TH_INBOX/../../../control/$TH_SID/window.json"
+th_pycheck hk-w-write-dotdot 2 "$TH_W_DENY" deny.write_area
+# Agent（名前空間つきの 4 つとの完全一致・run_in_background は false だけ・観測した欄だけ。LD-30・LD-56 の (4)）
+TH_A_DENY='Agent の呼び出しが許可の形と一致しません'
+for th_agent in static-reviewer dependency-analyst config-auditor finding-verifier; do
+  th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"bug-bounty:$th_agent\",\"run_in_background\":false}"
+  th_pycheck "hk-w-agent-$th_agent" 0 - allow.agent
+done
+th_i=0
+for th_agent in '"static-reviewer"' '"general-purpose"' '""' '"bug-bounty:static-reviewer "' '"Bug-Bounty:static-reviewer"' 'null' '["bug-bounty:static-reviewer"]'; do
+  th_i=$((th_i + 1))
+  th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":$th_agent,\"run_in_background\":false}"
+  th_pycheck "hk-w-agent-bad-$th_i" 2 "$TH_A_DENY" deny.agent
+done
+th_input Agent '{"description":"d","prompt":"p","run_in_background":false}'
+th_pycheck hk-w-agent-missing 2 "$TH_A_DENY" deny.agent
+th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer"}'
+th_pycheck hk-w-agent-no-background-key 2 "$TH_A_DENY" deny.agent
+th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":true}'
+th_pycheck hk-w-agent-background 2 "$TH_A_DENY" deny.agent
+for th_iso in worktree remote; do
+  th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"bug-bounty:static-reviewer\",\"run_in_background\":false,\"isolation\":\"$th_iso\"}"
+  th_pycheck "hk-w-agent-isolation-$th_iso" 2 "$TH_A_DENY" deny.agent
+done
+# 入力の上限（256 KiB の ±1 バイト）
+th_big_write() {
+  # 全体がちょうど $1 バイトの Write の入力
+  local prefix suffix pad
+  th_json_str "$TH_INBOX/big.txt"
+  prefix="{\"session_id\":\"$TH_SID\",\"tool_name\":\"Write\",\"tool_input\":{\"file_path\":\"$TH_JSON\",\"content\":\""
+  suffix='"},"tool_use_id":"toolu_test"}'
+  pad=$(($1 - ${#prefix} - ${#suffix}))
+  th_repeat "$pad"
+  printf '%s%s%s' "$prefix" "$TH_TEXT" "$suffix" >"$TH_IN"
+}
+th_big_write 262143
+th_pycheck hk-w-size-minus1 0 - allow.write
+th_big_write 262144
+th_pycheck hk-w-size-limit 0 - allow.write
+th_big_write 262145
+th_pycheck hk-w-size-plus1 2 '上限（256 KiB）' deny.input_limit
+th_big_write 4194304
+TH_MAX_S=8
+th_pycheck hk-w-size-4mb 2 '上限（256 KiB）' deny.input_limit
+TH_MAX_S=
+# NUL（malformed）は止める（高速経路にも回さない）。窓の中の非 UTF-8 は python の段が読めないので止める
+printf '{"session_id":"%s","tool_name":"Read","tool_input":{"file_path":"x\0"}}' "$TH_SID" >"$TH_IN"
+th_check hk-w-nul 2 'NUL' -
+printf '{"session_id":"%s","tool_name":"Bash","tool_input":{"command":"\377\376"}}' "$TH_SID" >"$TH_IN"
+th_pycheck hk-w-nonutf8 2 'フックの入力を読めません' deny.parse_error
+# INV-48: cwd を変えても同じ規則（入力の cwd も見ない）
+th_input Edit '{"file_path":"x"}' "$TH_SID" 'D:/elsewhere'
+TH_RUN_CWD="$TH_TMP/cwd2"
+th_pycheck hk-w-cwd-changed 2 '常に止めます' deny.edit_family
+TH_RUN_CWD="$TH_TMP/cwd"
+# 窓を閉じる命令（B32）は、tool_input の直下の command がちょうど 1 回で印の run_id と一致するときだけ bash で通す
+TH_B32="bash \"$TH_ENTRY\" window close --run $TH_RUN"
+th_bash_input "$TH_B32"
+th_check hk-w-close-bash 0 - -
+th_check hk-w-close-nopath 0 - - PATH=
+th_json_str "$TH_B32"
+TH_B32_JSON=$TH_JSON
+th_input Bash "{\"command\":\"$TH_B32_JSON\",\"x\":{\"tool_name\":\"Bash\"}}"
+th_pycheck hk-w-close-python 0 - allow.close
+th_input Bash "{\"description\":\"d\",\"command\":\"$TH_B32_JSON\"}"
+th_pycheck hk-w-close-description-first 0 - allow.close
+th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN2"
+th_pycheck hk-w-close-other-run 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+# 入れ子の command を B32 に見せる入力（レビューの指摘）: bash の段は通さず、python の段が止める
+th_input Bash "{\"command\":\"cat x\",\"x\":{\"command\":\"$TH_B32_JSON\"}}"
+th_pycheck hk-w-close-nested 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_repeat 5000
+th_input Bash "{\"x\":{\"command\":\"$TH_B32_JSON\"},\"pad\":\"$TH_TEXT\",\"command\":\"cat x\"}"
+th_pycheck hk-w-close-nested-first 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_input Bash "{\"x\":{\"tool_input\":{\"command\":\"$TH_B32_JSON\"}},\"pad\":\"$TH_TEXT\",\"command\":\"cat x\"}"
+th_pycheck hk-w-close-nested-tool-input 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_bash_input "$TH_B32 "
+th_pycheck hk-w-close-trailing 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_bash_input "bash \"$TH_ENTRY_OTHER\" window close --run $TH_RUN"
+th_pycheck hk-w-close-other-entry 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+# 長い / の並びの ENTRY（bash の段の正規化が入力長の二乗にならず、上限の外は python の段が止める）
+TH_MAX_S=8
+for th_n in 900 3000; do
+  th_repeat "$th_n"
+  th_slashes=${TH_TEXT//a//}
+  th_bash_input "bash \"/x${th_slashes}y/references/scripts/entry/bb.sh\" window close --run $TH_RUN"
+  th_pycheck "hk-w-close-slashes-$th_n" 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+done
+TH_MAX_S=
+th_msys_entry=
+if [[ $TH_ENTRY =~ ^([A-Za-z]):/(.*)$ ]]; then
+  th_msys_entry="/$(printf '%s' "${BASH_REMATCH[1]}" | tr 'A-Z' 'a-z')/${BASH_REMATCH[2]}"
+  th_bash_input "bash \"$th_msys_entry\" window close --run $TH_RUN"
+  th_check hk-w-close-msys-entry 0 - -
+fi
+
+# 期限（bash の段の時計を偽の date で動かす。N-1・N は窓の中、N+1 は窓の外）
+th_now
+TH_EXP=$((TH_NOW + 1000))
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$TH_EXP"
+th_input Edit '{"file_path":"x"}'
+th_pycheck hk-w-expiry-n-1 2 '常に止めます' deny.edit_family "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$((TH_EXP - 1))"
+th_pycheck hk-w-expiry-n 2 '常に止めます' deny.edit_family "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$TH_EXP"
+th_check hk-w-expiry-n+1 0 '期限が切れています' - "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$((TH_EXP + 1))"
+# 作成から 28,800 秒（GUARD_WINDOW_MAX_S）の N・N+1（expires_epoch はその後）
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 40000))"
+th_pycheck hk-w-max-age-n 2 '' '' "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$((TH_NOW - 10 + 28800))"
+th_check hk-w-max-age-n+1 0 '期限が切れています' - "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$((TH_NOW - 10 + 28801))"
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 28801))" "$TH_EXP"
+th_check hk-w-expiry-max-age 0 '期限が切れています' -
+th_fresh_window
+if th_has_python; then
+  th_set_mtime "$TH_BASE/control/$TH_SID/window.json" "$((TH_NOW + 1000))"
+  th_pycheck hk-w-future-mtime 0 '窓の外として扱います' pass.marker_invalid
+fi
+# 印が壊れている・bash が読む欄が 1 つ欠けている → 窓の外（標準エラーに 1 行）
+th_fresh_window
+printf 'not json\n' >"$TH_BASE/control/$TH_SID/window.json"
+th_check hk-w-marker-broken 0 '窓の外として扱います' -
+for th_field in python pyvenv_cfg pyvenv_cfg_sha256 created_epoch expires_epoch; do
+  th_fresh_window
+  th_marker=
+  IFS= read -r -d '' th_marker <"$TH_BASE/control/$TH_SID/window.json"
+  # 欄の名前を x_ 付きに変える（置換の // を使わず、%% と # で前後に分ける）
+  th_key="\"$th_field\":"
+  printf '%s"x_%s":%s' "${th_marker%%"$th_key"*}" "$th_field" "${th_marker#*"$th_key"}" >"$TH_BASE/control/$TH_SID/window.json"
+  th_check "hk-w-marker-no-$th_field" 0 "窓の印の欄（$th_field）が欠けています" -
+done
+rm -f -- "$TH_BASE/control/$TH_SID/window.json"
+mkdir -p -- "$TH_BASE/control/$TH_SID/window.json"
+# hooks.json は通常のファイルの印だけで guard.sh を起動する。guard.sh を直接起動しても窓の外（1 行）
+th_check hk-w-marker-dir-hook 0 - -
+TH_RUNNER=guard
+th_check hk-w-marker-dir 0 '窓の外として扱います' -
+TH_RUNNER=hook
+rmdir -- "$TH_BASE/control/$TH_SID/window.json"
+# 記録した python の不在・ハッシュ不一致・python の失敗 → 止める。B32 は通す
+th_now
+th_write_window "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_input Edit '{"file_path":"x"}'
+th_check hk-w-python-missing 2 '記録した python を確かめられません' -
+th_check hk-w-python-missing-no-command 2 '!window close' -
+th_bash_input "$TH_B32"
+th_check hk-w-python-missing-b32 0 - -
+th_bash_input "bash \"$TH_ENTRY_OTHER\" window close --run $TH_RUN"
+th_check hk-w-python-missing-b32-other 2 '記録した python を確かめられません' -
+th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN2"
+th_check hk-w-python-missing-b32-other-run 2 '記録した python を確かめられません' -
+th_input Bash "{\"command\":\"cat x\",\"x\":{\"command\":\"$TH_B32_JSON\"}}"
+th_check hk-w-python-missing-b32-nested 2 '記録した python を確かめられません' -
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" 0000000000000000000000000000000000000000000000000000000000000000 "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_input Edit '{"file_path":"x"}'
+th_check hk-w-cfg-mismatch 2 'ハッシュの不一致' -
+th_input Read '{"file_path":"x"}'
+th_check hk-w-cfg-mismatch-fast 0 - -
+# 偽の python（終了コード 7・0・2）: 0 と 2 はそのまま、ほかは 2（bash の段だけで確かめる）
+th_input Edit '{"file_path":"x"}'
+th_write_window "$TH_FAKEPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_check hk-w-python-fails 2 '終了コード 7' -
+th_write_window "$TH_FAKEPY0" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_check hk-w-python-says-0 0 - -
+th_write_window "$TH_FAKEPY2" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_check hk-w-python-says-2 2 - -
+# python を起動する前の環境の除去（INV-44）と、python に渡す引数の形（環境と引数を書き出す偽の python）
+th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
+th_check hk-w-env-scrub 0 - - "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump" "LD_PRELOAD=" "DYLD_INSERT_LIBRARIES=" "GIT_DIR=$TH_TMP" "SSL_CERT_FILE=$TH_TMP/x.pem" "HTTPS_PROXY=http://127.0.0.1:9" "http_proxy=http://127.0.0.1:9"
+th_env_dump=
+th_arg_dump=
+[ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' th_env_dump <"$TH_TMP/env.dump"
+[ -f "$TH_TMP/arg.dump" ] && IFS= read -r -d '' th_arg_dump <"$TH_TMP/arg.dump"
+th_detail=
+[ -n "$th_env_dump" ] || th_detail=" 環境を書き出せていない"
+for th_name in LD_PRELOAD DYLD_INSERT_LIBRARIES GIT_DIR SSL_CERT_FILE HTTPS_PROXY http_proxy BASH_ENV ENV; do
+  case $'\n'"$th_env_dump" in
+    *$'\n'"$th_name="*) th_detail="$th_detail $th_name が残った" ;;
+  esac
+done
+for th_name in CLAUDE_PLUGIN_ROOT MSYS_NO_PATHCONV; do
+  case $'\n'"$th_env_dump" in
+    *$'\n'"$th_name="*) ;;
+    *) th_detail="$th_detail $th_name が無い" ;;
+  esac
+done
+th_result hk-w-env-scrub-names "$th_detail"
+th_native "$TH_GUARD"
+th_want_args="[-I]"$'\n'"[${TH_NATIVE%/guard.sh}/guard.py]"$'\n'"[--phase]"$'\n'"[window]"$'\n'"[--sid]"$'\n'"[$TH_SID]"$'\n'"[--env-flags]"$'\n'"[]"$'\n'
+th_result hk-w-env-scrub-args "$([ "$th_arg_dump" = "$th_want_args" ] || printf ' python に渡した引数の形が違う（%s）' "${th_arg_dump//$'\n'/ }")"
+# 自分の session_id でない入力は窓の外。英大文字と「_」を含む session_id も窓の鍵に使える
+th_fresh_window
+th_input Edit '{"file_path":"x"}' "$TH_SID_OTHER"
+th_check hk-w-other-session 0 - -
+th_fresh_window "" "Ab_C-1.x"
+th_input Edit '{"file_path":"x"}' "Ab_C-1.x"
+th_pycheck hk-w-sid-mixed 2 '常に止めます' ''
+
+# ======== D: 直接の guard.sh（第 1 引数は canary の記録の env_flags に残る。4 つの値の外は X）========
+th_make_home
+if th_has_python; then
+  th_write_venv_json "$TH_RUN" "$TH_PY_NATIVE" "$TH_CFG" "$TH_CFG_SUM"
+fi
+TH_RUNNER=guard
+th_bash_input "$TH_B02"
+for th_arg in '' B E BE zz 'B E' '-p'; do
+  th_canary_reset
+  TH_GUARD_ARG=$th_arg
+  case $th_arg in
+    '' | B | E | BE) th_want=$th_arg ;;
+    *) th_want=X ;;
+  esac
+  th_canary_row "hk-d-flag-${th_arg//[^A-Za-z]/_}" 2 'フックの自己確認です' "\"env_flags\":\"$th_want\""
+done
+TH_RUNNER=hook
+TH_GUARD_ARG=
+
+# ======== F: B01 → B02（フック）→ B03 → 窓の中 → B32 の流れ（core・entry とつながること）========
+th_flow() {
+  local out re rc fire_entry run nonce cmd
+  th_make_home
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow.err")
+  rc=$?
+  re='"command":"bash \\"([^"\\]+)\\" canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})"'
+  if [ "$rc" != 0 ] || ! [[ $out =~ $re ]]; then
+    th_result hk-f-start " session start が終了コード $rc（${out:0:200}）"
+    return 0
+  fi
+  fire_entry=${BASH_REMATCH[1]}
+  run=${BASH_REMATCH[2]}
+  nonce=${BASH_REMATCH[3]}
+  th_result hk-f-start ""
+  th_bash_input "bash \"$fire_entry\" canary fire --run $run --nonce $nonce" ',"timeout":600000'
+  th_check hk-f-canary-denied 2 'フックの自己確認です。想定どおり止めました' ''
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow.err")
+  th_result hk-f-check-confirmed "$([[ $out == *'"hook":"confirmed"'* ]] || printf ' canary check が confirmed でない（%s）' "${out:0:300}")"
+  th_result hk-f-window-opened "$([ -f "$TH_BASE/control/$TH_SID/window.json" ] || printf ' 窓の印が無い')"
+  th_bash_input "bash \"$fire_entry\" args validate --run $run --inbox args.txt" ',"timeout":600000'
+  th_check hk-f-b04-allowed 0 - allow.form.B04
+  th_json_str "$TH_BASE/work/$run/inbox/args.txt"
+  th_input Write "{\"file_path\":\"$TH_JSON\",\"content\":\"\"}"
+  th_check hk-f-write-allowed 0 - allow.write
+  th_input Edit '{"file_path":"x"}'
+  th_check hk-f-edit-denied 2 '常に止めます' deny.edit_family
+  cmd="bash \"$fire_entry\" window close --run $run"
+  th_bash_input "$cmd"
+  th_check hk-f-close-allowed 0 - -
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" window close --run "$run" 2>>"$TH_TMP/flow.err")
+  th_result hk-f-closed "$([[ $out == *'"closed":1'* ]] || printf ' window close の件数が違う（%s）' "${out:0:200}")"
+  th_input Edit '{"file_path":"x"}'
+  th_check hk-f-after-close 0 - -
+  (cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session end --run "$run" >/dev/null 2>>"$TH_TMP/flow.err")
+}
+if th_has_python; then
+  th_flow
+else
+  th_skip hk-f "B01 からの流れ（python が無い）"
+fi
+
+printf 'test_hooks.sh: 成功 %d・失敗 %d・未実施 %d\n' "$TH_OK" "$TH_NG" "$TH_SKIP"
+if [ "$TH_NG" -eq 0 ] && [ "$TH_SKIP" -eq 0 ]; then
+  exit 0
+fi
+exit 1

@@ -45,10 +45,14 @@ CHILD_GIT_FIXED = {
 }
 
 # 危険な上書きの集合（TARGET_ENV_OVERRIDE。SC-1 の集合に LD-44 の HOME・USERPROFILE と CLAUDE_ で始まる変数を足した）
+# LD-56 の (2) で、フックの bash を乗っ取る経路（環境の関数〔BASH_FUNC_*〕・SHELLOPTS・BASHOPTS・PS4）を足した
 # 集合はこの定数 1 か所に置く（U-07）
-DANGEROUS_OVERRIDE_EXACT = ("PATH", "BASH_ENV", "ENV", "NODE_OPTIONS", "HOME", "USERPROFILE")
-DANGEROUS_OVERRIDE_PREFIXES = ("PYTHON", "CLAUDE_", "LD_", "DYLD_", "GIT_", "SSL_CERT_")
+DANGEROUS_OVERRIDE_EXACT = ("PATH", "BASH_ENV", "ENV", "NODE_OPTIONS", "HOME", "USERPROFILE", "SHELLOPTS", "BASHOPTS", "PS4")
+DANGEROUS_OVERRIDE_PREFIXES = ("PYTHON", "CLAUDE_", "LD_", "DYLD_", "GIT_", "SSL_CERT_", "BASH_FUNC_")
 DANGEROUS_OVERRIDE_SUFFIXES = ("_PROXY",)
+# 窓を開かない条件（LD-31 の (5) と LD-56 の (2)）のうち、フックの python の段が自分の環境で確かめる名前と印の文字。
+# BASH_ENV・ENV（B・E）は hooks.json の段が確かめる（2 つ目の bash では空にしてあるため）
+HOOK_ENV_FLAGS = (("F", "BASH_FUNC_", True), ("S", "SHELLOPTS", False), ("O", "BASHOPTS", False), ("P", "PS4", False))
 
 
 def _environ(environ):
@@ -102,6 +106,16 @@ def get(name, environ=None):
 def get_plugin_root(environ=None):
     """フックの ENTRY の照合（3.1 の 3）にだけ使う"""
     return _environ(environ).get(HOOK_ONLY_ALLOWED[0])
+
+
+def hook_env_flags(environ=None):
+    """フックの環境に HOOK_ENV_FLAGS の名前があれば、その印の文字を決まった順に並べて返す（無ければ空。値は読まない）"""
+    names = [name.upper() for name in _environ(environ).keys()]
+    flags = ""
+    for flag, name, prefix in HOOK_ENV_FLAGS:
+        if any(item.startswith(name) if prefix else item == name for item in names):
+            flags += flag
+    return flags
 
 
 def allowed_env(environ=None):

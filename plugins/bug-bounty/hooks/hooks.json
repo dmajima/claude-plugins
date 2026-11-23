@@ -1,0 +1,18 @@
+{
+  "description": "bug-bounty: 診断の窓の中だけ道具の呼び出しを検査する。窓が無ければ bash の組み込みだけで即終了する",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "timeout": 10,
+            "command": "f=\"${BASH_ENV+B}${ENV+E}\"; for m in \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/control/*/window.json \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/pending/*.json; do if [ -f \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" \"$f\"; fi; done; exit 0"
+          }
+        ]
+      }
+    ]
+  }
+}

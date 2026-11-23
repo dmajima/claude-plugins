@@ -103,7 +103,8 @@ def _write_window(deps, sid, win):
 
 def create_window(deps, sid, run_id, mode, venv, entry, work, capability, attended=None, data_root=None, target_realpath=None):
     """窓の印を作る。venv は venv.json の内容。bash が読む欄が安全でなければ WindowUnsafe"""
-    if not schema.is_session_id(sid):
+    # 「.」で始まる名前は hooks.json の control/*/window.json の走査に掛からないので窓の鍵にしない（LD-56 のレビューの推奨）
+    if not schema.is_session_id(sid) or sid.startswith("."):
         raise WindowUnsafe("session_id の形が違います")
     now = deps.now_epoch()
     win = {

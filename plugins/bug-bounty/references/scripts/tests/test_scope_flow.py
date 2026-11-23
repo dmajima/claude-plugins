@@ -16,7 +16,8 @@ if _TESTS not in sys.path:
 
 import scope_testlib as lib  # noqa: E402
 import scope as common  # noqa: E402
-from core import fixedtext, jsonio, registry, safe_io  # noqa: E402
+from core import fixedtext, jsonio, paths, registry, safe_io, window  # noqa: E402
+from probe import probe_net  # noqa: E402
 from scope import ask  # noqa: E402
 from scope import consent as consent_mod  # noqa: E402
 from scope import plan as plan_mod  # noqa: E402
@@ -40,6 +41,20 @@ def plan_make(home):
 
 def show(home):
     return lib.call(scope_guard, ["scope", "show", "--run", RUN], home.deps)
+
+
+def open_window(home, sid="sess-scope-1"):
+    """フックを確認した実行の窓を開く（入口〔dispatch〕を通す試験の準備。B03 の合格と同じ印と state.session_id）"""
+    deps = home.deps
+    venv = {"python": "C:/v/Scripts/python.exe", "pyvenv_cfg": "C:/v/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
+    work = {
+        "root": safe_io.to_slash(paths.work_dir(deps, RUN)),
+        "inbox": safe_io.to_slash(paths.inbox_dir(deps, RUN)),
+        "workspace": safe_io.to_slash(paths.workspace_dir(deps, RUN)),
+    }
+    capability = {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": None}
+    window.create_window(deps, sid, RUN, home.state()["mode"], venv, "C:/p/references/scripts/entry/bb.sh", work, capability)
+    home.update_state(session_id=sid)
 
 
 def check_question_shape(test, envelope, run_id=RUN):
@@ -251,6 +266,8 @@ class AnswerChecks(Base):
         self.assertEqual((code, env["stop"]["code"]), (10, "ASSET_CLASS_UNKNOWN"))
 
     def test_wrong_hash_reuse_and_foreign_label(self):
+        # 入口（dispatch）を通す試験。フックを確認した実行は窓を開いている（窓が無いと入口が B04〜B30 を止める。LD-56 の (1)）
+        open_window(self.home)
         code, env = make(self.home, "asset")
         bad = dict(env)
         bad["data"] = dict(env["data"], question_hash="0" * 64)
@@ -491,6 +508,110 @@ class RetestPlan(Base):
         code, env = plan_make(self.home)
         self.assertIsNotNone(env["data"]["dynamic"])
         self.assertIn(fixedtext.get("FT-B2.hook"), env["data"]["body"][6])
+
+    def set_version_source(self, source):
+        state = self.home.state()
+        scope_doc, _status, loc = scope_guard.load_scope(self.home.deps, state)
+        scope_doc["environments"][0]["version_source"] = source
+        scope_guard.save_scope(self.home.deps, loc, scope_doc, RUN)
+
+    def write_requests(self, requests):
+        self.home.write_tmp(
+            plan_mod.DYNAMIC_REQUESTS_FILE,
+            {"schema": plan_mod.DYNAMIC_REQUESTS_SCHEMA, "run_id": RUN, "env_id": "e1", "requests": requests, "variants": []},
+        )
+
+    VERSION = {"kind": "version", "finding_id": None, "method": "GET", "url": "http://127.0.0.1:8080/", "check_class": "VERSION", "derive": "version_id", "route": "/", "param": None}
+
+    def test_version_request_is_the_only_request_without_a_finding(self):
+        """finding_id の無い要求のうち、計画に入れるのは版の要求（kind=version・check_class が VERSION）だけで、指摘の要求の前に置く
+        （LD-55 の (2)）。環境に version_source が無ければ入れない。2 件目の版の要求・kind の無い要求は除く"""
+        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=1", "check_class": "DYN-A-XSS-REFL", "derive": "reflection"}
+        stray = {"kind": "check", "finding_id": None, "method": "GET", "url": "http://127.0.0.1:8080/", "check_class": "DYN-P-HEADERS", "derive": None}
+        unmarked = dict(self.VERSION, kind="check")
+        self.write_requests([self.VERSION, dict(self.VERSION), stray, unmarked, xss])
+        code, env = plan_make(self.home)
+        self.assertEqual(code, 0)
+        self.assertEqual((env["data"]["dynamic"]["count"], env["data"]["excluded"]), (1, 4))
+        plan_doc, _status, _loc = plan_mod.load_plan(self.home.deps, self.home.state(), RUN)
+        self.assertEqual([item["check_class"] for item in plan_doc["dynamic"]["requests"]], ["DYN-A-XSS-REFL"])
+        self.set_version_source({"kind": "header", "name": "X-App-Version", "pattern": "^(.+)$"})
+        code, env = plan_make(self.home)
+        self.assertEqual((env["data"]["dynamic"]["count"], env["data"]["excluded"]), (2, 3))
+        plan_doc, _status, _loc = plan_mod.load_plan(self.home.deps, self.home.state(), RUN)
+        requests = plan_doc["dynamic"]["requests"]
+        self.assertEqual(
+            requests[0],
+            {"plan_item_id": "i0001", "finding_id": None, "method": "GET", "url": "http://127.0.0.1:8080/", "check_class": "VERSION", "derive": "version_id"},
+        )
+        self.assertEqual([(item["plan_item_id"], item["finding_id"]) for item in requests[1:]], [("i0002", self.ids[0])])
+
+    def test_hdrinj_request_is_planned_with_the_b24_url(self):
+        """ヘッダ注入（U10）の要求だけは値の中の符号化した改行を除いた写しで宛先を判定し、計画には B24 の URL をそのまま
+        入れる（probe も計画の URL をそのまま送る）。ほかのクラスの符号化した改行・生の改行・鍵の中の改行・ほかの制御文字・
+        フラグメントは今のまま拒む"""
+        marker = "bb0123456789abcdef"
+        url = "http://127.0.0.1:8080/lang?l=%s%%0D%%0AX-BB-Probe%%3A%%20%s" % (marker, marker)
+
+        def request(fid, check_class, target):
+            return {"kind": "check", "finding_id": fid, "method": "GET", "url": target, "check_class": check_class, "derive": "header_injection"}
+
+        rejected = [
+            request(self.ids[1], "DYN-A-XSS-REFL", url),
+            request(self.ids[1], "DYN-A-HDRINJ", url.replace("%0D%0A", "\r\n")),
+            request(self.ids[1], "DYN-A-HDRINJ", "http://127.0.0.1:8080/lang?l%0A=" + marker),
+            request(self.ids[1], "DYN-A-HDRINJ", url.replace("%0D%0A", "%0D%0A%00")),
+            request(self.ids[1], "DYN-A-HDRINJ", url + "#x"),
+        ]
+        self.write_requests([request(self.ids[0], "DYN-A-HDRINJ", url)] + rejected)
+        code, env = plan_make(self.home)
+        self.assertEqual(code, 0)
+        self.assertEqual((env["data"]["dynamic"]["count"], env["data"]["excluded"]), (1, len(rejected)))
+        self.assertIn("OUT_OF_SCOPE", env["reasons"])
+        plan_doc, _status, _loc = plan_mod.load_plan(self.home.deps, self.home.state(), RUN)
+        self.assertEqual(
+            [(item["finding_id"], item["check_class"], item["url"]) for item in plan_doc["dynamic"]["requests"]],
+            [(self.ids[0], "DYN-A-HDRINJ", url)],
+        )
+
+    def test_version_request_alone_is_not_planned(self):
+        """指摘の要求が 1 件も残らなければ、版の要求だけの計画を作らない"""
+        self.set_version_source({"kind": "header", "name": "X-App-Version", "pattern": "^(.+)$"})
+        self.write_requests([self.VERSION, {"kind": "check", "finding_id": self.ids[2], "method": "GET", "url": "http://127.0.0.1:8080/api/deleteUser", "check_class": "DYN-A-ERROR", "derive": "error_markers"}])
+        code, env = plan_make(self.home)
+        self.assertEqual(code, 0)
+        self.assertIsNone(env["data"]["dynamic"])
+        self.assertIn("NEEDS_STATE_CHANGE", env["reasons"])
+
+
+class HdrinjCheckUrl(unittest.TestCase):
+    """宛先の判定に渡す URL の写し（ヘッダ注入の確認だけ）は、計画（scope/plan.py）と送信（probe/probe_net.py）の 2 か所で同じ
+    （scope は probe を import できないため、同じ関数を 2 か所に持ち、この試験で一致を確かめる）"""
+
+    def test_plan_and_probe_agree(self):
+        base = "http://127.0.0.1:8080/lang"
+        cases = [
+            ("DYN-A-HDRINJ", base + "?l=bb1%0D%0AX-BB-Probe%3A%20bb1"),
+            ("DYN-A-HDRINJ", base + "?l=bb1%0d%0aX-BB-Probe%3A%20bb1&page=2"),
+            ("DYN-A-HDRINJ", base + "?a=1&l=x%0A%0Dy"),
+            ("DYN-A-HDRINJ", base + "?l%0A=bb1"),
+            ("DYN-A-HDRINJ", base + "?l=bb1%0D%0Ay#frag"),
+            ("DYN-A-HDRINJ", base + "?l=bb1"),
+            ("DYN-A-HDRINJ", base),
+            ("DYN-A-HDRINJ", None),
+            ("DYN-A-XSS-REFL", base + "?l=bb1%0D%0Ay"),
+            ("DYN-P-HEADERS", base + "?l=%0A"),
+        ]
+        for check_class, url in cases:
+            item = {"check_class": check_class, "url": url}
+            with self.subTest(check_class=check_class, url=url):
+                self.assertEqual(plan_mod.destination_check_url(item), probe_net.destination_check_url(item))
+        self.assertEqual(plan_mod.HDRINJ_CLASS, probe_net.HDRINJ_CLASS)
+        self.assertEqual(plan_mod._ENCODED_NEWLINE.pattern, probe_net._ENCODED_NEWLINE.pattern)
+        self.assertEqual(plan_mod.VERSION_CLASS, probe_net.VERSION_CLASS)
+        # 値の中の改行だけを除き、鍵の中の改行・ほかのクラスは写しを作らない
+        self.assertEqual(plan_mod.destination_check_url({"check_class": "DYN-A-HDRINJ", "url": cases[0][1]})[0], base + "?l=bb1X-BB-Probe%3A%20bb1")
+        self.assertEqual(plan_mod.destination_check_url({"check_class": "DYN-A-HDRINJ", "url": base + "?l%0A=bb1"}), (base + "?l%0A=bb1", None))
 
 
 if __name__ == "__main__":

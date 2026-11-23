@@ -1,0 +1,384 @@
+#!/usr/bin/env bash
+# bug-bounty の窓のフックの bash の段（08-impl-contracts の 3.3）
+#   hooks.json の文字列が、制御面に窓の印か pending があるときだけ、特権モード（-p）の bash で起動する:
+#     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/guard.sh" "<B・E・BE・空>"
+#   -p の bash は、環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)。この段を乗っ取らせない）
+#   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない。LD-31 の (5)）
+# - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
+# - 窓の外（自分の session_id の印が無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
+#   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して窓を開く）
+# - 窓の中: 高速経路（先頭 4 KB の中で tool_name の鍵がちょうど 1 回で、値が高速許可の名前）と、窓を閉じる命令
+#   （B32。tool_input の直下の command がちょうど 1 回で、印の run_id と一致するときだけ）は bash だけで通す。
+#   それ以外は、印に記録した python を確かめてから guard.py --phase window に入力の全体（読んだ先頭と残り）を渡す
+# - 止めたときの理由文に許可形の命令を書かない（LD-56 の (1)）
+# bash 3.2 の書き方に限る。JSON を書かない（書くのは guard.py）。入力の本文と環境変数の値を残さない
+# 試験は「source guard.sh --source-only」で関数の定義だけを読み込める（本番の第 1 引数は B・E・BE・空だけ）
+
+umask 077
+LC_ALL=C
+IFS=$' \t\n'
+
+# ---- 定数（window-allowlist.json と同じ値にする。試験で一致を確かめる）----
+# 高速許可（fast_path と progress_tools。Skill は名前の完全一致が要るので python の段で判定する〔LD-56 の (3)〕）
+GUARD_FAST_PATH='Read Grep Glob ToolSearch AskUserQuestion SubagentHandback TaskStop'
+# B32 の REST（close_form.re）
+GUARD_CLOSE_REST='window close --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
+# bb.sh のプラグインからの相対（entry_relative）
+GUARD_ENTRY_RELATIVE='references/scripts/entry/bb.sh'
+
+GUARD_HEAD_MAX=4096
+GUARD_FILE_MAX=65536
+GUARD_ENTRY_MAX=1024
+GUARD_WINDOW_MAX_S=28800
+
+# ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は 0.2 の形）----
+GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
+GUARD_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
+GUARD_RE_TOOL='"tool_name"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_]{1,64})"'
+# B32: tool_name の直後の tool_input の最初の欄が command で、その値が B32 の形に全体一致する（入れ子の command に固定しない）
+GUARD_RE_CLOSE='"tool_name"[[:space:]]*:[[:space:]]*"(Bash|PowerShell)"[[:space:]]*,[[:space:]]*"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"bash \\"([^"\\]+)\\" '"$GUARD_CLOSE_REST"'"[[:space:]]*[,}]'
+GUARD_RE_CANARY=' canary fire --run ('"$GUARD_RUN_RE"') --nonce '
+GUARD_RE_VJ_RUN='"run_id":"([^"\\]*)"'
+GUARD_RE_PY='"python":"([^"\\]+)"'
+GUARD_RE_CFG='"pyvenv_cfg":"([^"\\]+)"'
+GUARD_RE_SHA='"pyvenv_cfg_sha256":"([0-9a-f]{64})"'
+GUARD_RE_CREATED='"created_epoch":(0|[1-9][0-9]{0,11})[,}]'
+GUARD_RE_EXPIRES='"expires_epoch":(0|[1-9][0-9]{0,11})[,}]'
+GUARD_RE_RUN='"run_id":"('"$GUARD_RUN_RE"')"'
+GUARD_RE_EPOCH='^(0|[1-9][0-9]{0,11})$'
+GUARD_RE_SUM='^[0-9a-f]{64}$'
+GUARD_RE_DRIVE='^[A-Za-z]:/'
+GUARD_RE_MSYSDRIVE='^/([A-Za-z])/(.*)$'
+GUARD_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
+
+GUARD_HEAD=
+GUARD_MALFORMED=
+GUARD_SID=
+GUARD_FLAGS=
+GUARD_BASE=
+GUARD_TOOL=
+GUARD_W_RUN=
+
+guard_note() {
+  printf 'bug-bounty: %s\n' "$1" >&2
+}
+
+guard_outside() {
+  # $1 理由。窓の外として通す（標準エラーに 1 行）
+  guard_note "$1。窓の外として扱います"
+  exit 0
+}
+
+guard_native() {
+  # python（Windows では Windows の実行ファイル）に渡せる綴りを GUARD_NATIVE に入れる（MSYS・Cygwin だけ変換）
+  local p=$1
+  GUARD_NATIVE=$p
+  case ${OSTYPE:-} in
+    msys* | cygwin*) ;;
+    *) return 0 ;;
+  esac
+  if [[ $p =~ $GUARD_RE_CYGDRIVE ]]; then
+    GUARD_NATIVE="${BASH_REMATCH[1]}:${BASH_REMATCH[2]:-/}"
+  elif [[ $p =~ $GUARD_RE_MSYSDRIVE ]]; then
+    GUARD_NATIVE="${BASH_REMATCH[1]}:/${BASH_REMATCH[2]}"
+  elif [[ $p == /* ]] && command -v cygpath >/dev/null 2>&1; then
+    GUARD_NATIVE=$(cygpath -m -- "$p" 2>/dev/null) || GUARD_NATIVE=$p
+  fi
+}
+
+guard_deny() {
+  # $1 理由（短い説明）。固定の文と停止ファイルの場所を添えて、終了コード 2 で止める（許可形の命令は書かない。LD-56 の (1)）
+  guard_note "診断の窓の中なので止めました（$1）。窓の中で使えるのは bb.sh 経由だけです"
+  guard_native "$GUARD_BASE"
+  printf '%s\n' "送信を止める停止ファイル: $GUARD_NATIVE/control/STOP（このセッションだけなら $GUARD_NATIVE/control/$GUARD_SID/STOP）" >&2
+  exit 2
+}
+
+guard_normalize() {
+  # 3.1 の 3 の正規化（文字列だけ。ファイルシステムを見ない）。結果を GUARD_NORM に入れる
+  # ドライブ文字の大文字化は省く（ドライブ文字があるときは大文字小文字を区別せずに比べるので結果は同じ）
+  # 連続する / は正規表現の繰り返しでなく %% と # で畳む（正規表現では長い / の並びで入力長の二乗の時間になる）
+  local p=$1
+  p=${p//\\//}
+  if [[ $p =~ $GUARD_RE_MSYSDRIVE ]]; then
+    p="${BASH_REMATCH[1]}:/${BASH_REMATCH[2]}"
+  fi
+  while [[ $p == *//* ]]; do
+    p="${p%%//*}/${p#*//}"
+  done
+  GUARD_NORM=$p
+}
+
+guard_entry_ok() {
+  # $1 命令の ENTRY。フックの環境の CLAUDE_PLUGIN_ROOT の bb.sh と、正規化して一致すれば 0（3.1 の 1 と 3）
+  # 長すぎる綴り（GUARD_ENTRY_MAX 超）は bash の段で扱わない（python の段が判定する）
+  local entry=$1 root=${CLAUDE_PLUGIN_ROOT:-} want rc
+  if [ -z "$entry" ] || [ -z "$root" ] || [ "${#entry}" -gt "$GUARD_ENTRY_MAX" ] || [ "${#root}" -gt "$GUARD_ENTRY_MAX" ]; then
+    return 1
+  fi
+  case $entry in
+    *[\"\$\`\\]* | *[[:cntrl:]]* | '~'* | */./* | */../*) return 1 ;;
+  esac
+  guard_normalize "$root/$GUARD_ENTRY_RELATIVE"
+  want=$GUARD_NORM
+  case $want in
+    /* | [A-Za-z]:/*) ;;
+    *) return 1 ;;
+  esac
+  guard_normalize "$entry"
+  if [[ $want =~ $GUARD_RE_DRIVE ]] || [[ $GUARD_NORM =~ $GUARD_RE_DRIVE ]]; then
+    shopt -s nocasematch
+    [[ $GUARD_NORM == "$want" ]]
+    rc=$?
+    shopt -u nocasematch
+    return $rc
+  fi
+  [[ $GUARD_NORM == "$want" ]]
+}
+
+guard_sha256() {
+  # $1 のファイルの SHA-256 を GUARD_SUM に入れる（sha256sum、無ければ shasum -a 256。どちらも無ければ確かめられない）
+  local out
+  GUARD_SUM=
+  if command -v sha256sum >/dev/null 2>&1; then
+    out=$(sha256sum -- "$1" 2>/dev/null) || return 1
+  elif command -v shasum >/dev/null 2>&1; then
+    out=$(shasum -a 256 -- "$1" 2>/dev/null) || return 1
+  else
+    return 1
+  fi
+  GUARD_SUM=${out:0:64}
+  [[ $GUARD_SUM =~ $GUARD_RE_SUM ]]
+}
+
+guard_python_ok() {
+  # $1 python  $2 pyvenv.cfg  $3 記録した SHA-256。実行できるファイルで、pyvenv.cfg のハッシュが一致すれば 0（3.3 の 5f）
+  if [ ! -f "$1" ] || [ ! -x "$1" ] || [ ! -f "$2" ]; then
+    return 1
+  fi
+  guard_sha256 "$2" || return 1
+  [ "$GUARD_SUM" = "$3" ]
+}
+
+guard_locate() {
+  # guard.sh の場所から references/scripts を求めて GUARD_SCRIPTS_NATIVE に入れる。guard.py が無ければ 1
+  local self=${BASH_SOURCE[0]}
+  self=${self//\\//}
+  case $self in
+    /* | [A-Za-z]:/*) ;;
+    *) self="$PWD/$self" ;;
+  esac
+  case $self in
+    */hooks/guard.sh) ;;
+    *) return 1 ;;
+  esac
+  guard_native "${self%/hooks/guard.sh}"
+  GUARD_SCRIPTS_NATIVE=$GUARD_NATIVE
+  [ -f "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" ]
+}
+
+guard_scrub_env() {
+  # python を起動する前に bb.sh と同じ集合を消す（INV-44。LD_ と DYLD_ は python の起動の時点で効く）
+  local name names
+  names=$(compgen -e 2>/dev/null) || names=
+  for name in $names; do
+    case $name in
+      [Ss][Ss][Ll]_[Cc][Ee][Rr][Tt]_* | [Bb][Aa][Ss][Hh]_[Ee][Nn][Vv] | [Ee][Nn][Vv] | [Ll][Dd]_* | [Dd][Yy][Ll][Dd]_* | [Gg][Ii][Tt]_* | *_[Pp][Rr][Oo][Xx][Yy])
+        unset "$name" 2>/dev/null
+        ;;
+    esac
+  done
+}
+
+guard_run_python() {
+  # $1 記録した python  $2 段（window か canary）。入力の全体を渡し、終了コードを GUARD_RC に入れる
+  guard_scrub_env
+  export MSYS_NO_PATHCONV=1
+  export MSYS2_ARG_CONV_EXCL='*'
+  {
+    printf '%s' "$GUARD_HEAD"
+    cat
+  } | "$1" -I "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" >/dev/null
+  GUARD_RC=$?
+}
+
+guard_read_file() {
+  # $1 のファイル（リンクでない通常のファイル）の先頭 64 KiB を GUARD_CONTENT に入れる。読めなければ 1
+  GUARD_CONTENT=
+  if [ -L "$1" ] || [ ! -f "$1" ]; then
+    return 1
+  fi
+  IFS= read -r -d '' -n "$GUARD_FILE_MAX" GUARD_CONTENT 2>/dev/null <"$1"
+  [ -n "$GUARD_CONTENT" ]
+}
+
+guard_before_window() {
+  # 3.3 の 4: 窓を開く前。pending があり、先頭に canary fire の形があるときだけ、記録した python を確かめて
+  # guard.py --phase canary を起動する。それ以外と、python を確かめられないときは 0
+  local p found= run py cfg sha
+  if [ -n "$GUARD_MALFORMED" ]; then
+    exit 0
+  fi
+  [[ $GUARD_HEAD == *' canary fire --run '* ]] || exit 0
+  for p in "$GUARD_BASE"/pending/*.json; do
+    if [ -f "$p" ]; then
+      found=1
+      break
+    fi
+  done
+  [ -n "$found" ] || exit 0
+  [[ $GUARD_HEAD =~ $GUARD_RE_CANARY ]] || exit 0
+  run=${BASH_REMATCH[1]}
+  guard_read_file "$GUARD_BASE/work/$run/venv.json" || exit 0
+  [[ $GUARD_CONTENT =~ $GUARD_RE_VJ_RUN ]] || exit 0
+  [ "${BASH_REMATCH[1]}" = "$run" ] || exit 0
+  [[ $GUARD_CONTENT =~ $GUARD_RE_PY ]] || exit 0
+  py=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_CFG ]] || exit 0
+  cfg=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]] || exit 0
+  sha=${BASH_REMATCH[1]}
+  guard_python_ok "$py" "$cfg" "$sha" || exit 0
+  guard_locate || exit 0
+  guard_run_python "$py" canary
+  if [ "$GUARD_RC" = 2 ]; then
+    exit 2
+  fi
+  exit 0
+}
+
+guard_close_ok() {
+  # b 窓を閉じる命令（B32）: tool_name・tool_input・command の鍵が先頭 4 KB にちょうど 1 回ずつで、tool_name の直後の
+  # tool_input の最初の欄の command が B32 の形に全体一致し、ENTRY が一致し、--run が印の run_id と一致する（LD-56 の (1)・(6)）
+  local entry run
+  case $GUARD_TOOL in
+    Bash | PowerShell) ;;
+    *) return 1 ;;
+  esac
+  if [[ $GUARD_HEAD != *'"tool_input"'* ]] || [[ $GUARD_HEAD == *'"tool_input"'*'"tool_input"'* ]]; then
+    return 1
+  fi
+  if [[ $GUARD_HEAD != *'"command"'* ]] || [[ $GUARD_HEAD == *'"command"'*'"command"'* ]]; then
+    return 1
+  fi
+  [[ $GUARD_HEAD =~ $GUARD_RE_CLOSE ]] || return 1
+  entry=${BASH_REMATCH[2]}
+  run=${BASH_REMATCH[3]}
+  [ -n "$GUARD_W_RUN" ] && [ "$run" = "$GUARD_W_RUN" ] || return 1
+  guard_entry_ok "$entry"
+}
+
+guard_head_tool() {
+  # 先頭 4 KB の tool_name を GUARD_TOOL に入れる（鍵がちょうど 1 回で、tool_input より前にあるときだけ。それ以外は空）
+  # 入力に NUL がある（malformed）ときは空にして、高速経路と閉じる命令を使わない（3.3 の 5e で止める）
+  GUARD_TOOL=
+  if [ -z "$GUARD_MALFORMED" ] &&
+    [[ $GUARD_HEAD == *'"tool_name"'* ]] &&
+    [[ $GUARD_HEAD != *'"tool_name"'*'"tool_name"'* ]] &&
+    [[ $GUARD_HEAD != *'"tool_input"'*'"tool_name"'* ]] &&
+    [[ $GUARD_HEAD =~ $GUARD_RE_TOOL ]]; then
+    GUARD_TOOL=${BASH_REMATCH[1]}
+  fi
+}
+
+guard_in_window() {
+  # 3.3 の 5: 窓の中（自分の session_id の印のファイルがある）
+  local marker=$1 py cfg sha created expires now deadline
+  guard_head_tool
+  # a 高速経路（bash の組み込みだけ。読み込みは先頭 4 KB だけ）
+  if [ -n "$GUARD_TOOL" ]; then
+    case " $GUARD_FAST_PATH " in
+      *" $GUARD_TOOL "*) exit 0 ;;
+    esac
+  fi
+  # c 印の bash が読む欄（読めない・欠ける → 窓の外）
+  guard_read_file "$marker" || guard_outside "窓の印が読めません"
+  [[ $GUARD_CONTENT =~ $GUARD_RE_PY ]] || guard_outside "窓の印の欄（python）が欠けています"
+  py=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_CFG ]] || guard_outside "窓の印の欄（pyvenv_cfg）が欠けています"
+  cfg=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]] || guard_outside "窓の印の欄（pyvenv_cfg_sha256）が欠けています"
+  sha=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_CREATED ]] || guard_outside "窓の印の欄（created_epoch）が欠けています"
+  created=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_EXPIRES ]] || guard_outside "窓の印の欄（expires_epoch）が欠けています"
+  expires=${BASH_REMATCH[1]}
+  if [[ $GUARD_CONTENT =~ $GUARD_RE_RUN ]]; then
+    GUARD_W_RUN=${BASH_REMATCH[1]}
+  fi
+  # b 窓を閉じる命令（B32）。python が壊れていても通す（malformed のときは GUARD_TOOL が空なので通らない）
+  if guard_close_ok; then
+    exit 0
+  fi
+  # d 期限（expires_epoch と作成 + 28,800 秒の早いほう。時刻が読めなければ python の段に任せる）
+  now=$(date -u +%s 2>/dev/null) || now=
+  if [[ $now =~ $GUARD_RE_EPOCH ]]; then
+    deadline=$expires
+    if [ $((created + GUARD_WINDOW_MAX_S)) -lt "$deadline" ]; then
+      deadline=$((created + GUARD_WINDOW_MAX_S))
+    fi
+    if [ "$now" -gt "$deadline" ]; then
+      guard_outside "窓の期限が切れています"
+    fi
+  fi
+  # e 入力に NUL がある
+  if [ -n "$GUARD_MALFORMED" ]; then
+    guard_deny "フックの入力に NUL があります"
+  fi
+  # f 記録した python の確認
+  if ! guard_python_ok "$py" "$cfg" "$sha"; then
+    guard_deny "記録した python を確かめられません（無い・pyvenv.cfg のハッシュの不一致）"
+  fi
+  if ! guard_locate; then
+    guard_deny "判定のスクリプト（guard.py）が見つかりません"
+  fi
+  # g python の段（0 と 2 以外は 2 にする）
+  guard_run_python "$py" window
+  case $GUARD_RC in
+    0) exit 0 ;;
+    2) exit 2 ;;
+  esac
+  guard_deny "判定のスクリプト（guard.py）が失敗しました（終了コード $GUARD_RC）"
+}
+
+guard_main() {
+  local rc marker
+  case ${1:-} in
+    '' | B | E | BE) GUARD_FLAGS=${1:-} ;;
+    *) GUARD_FLAGS=X ;;
+  esac
+  # 1 先頭 4 KB（LC_ALL=C でバイト単位）。read が 0 で終わり 4,096 バイト未満なら NUL で止まった（malformed）
+  IFS= read -r -d '' -n "$GUARD_HEAD_MAX" GUARD_HEAD
+  rc=$?
+  if [ "$rc" -eq 0 ] && [ "${#GUARD_HEAD}" -lt "$GUARD_HEAD_MAX" ]; then
+    GUARD_MALFORMED=1
+  fi
+  case ${HOME:-} in
+    /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+    *) guard_outside "ホーム（HOME）を確かめられません" ;;
+  esac
+  GUARD_BASE="${HOME//\\//}/.claude/.local/plugins/bug-bounty"
+  # 2 session_id（先頭の { の直後の鍵で、0.2 の形のときだけ。「.」で始まる値はフォルダの走査に掛からないので使わない）
+  if [[ $GUARD_HEAD =~ $GUARD_RE_SID ]]; then
+    GUARD_SID=${BASH_REMATCH[1]}
+  else
+    guard_outside "フックの入力から session_id を取り出せません"
+  fi
+  case $GUARD_SID in
+    .*) guard_outside "session_id の形が窓の鍵に使えません" ;;
+  esac
+  # 3 自分の印が無ければ窓の前（4）、あれば窓の中（5）
+  marker="$GUARD_BASE/control/$GUARD_SID/window.json"
+  if [ ! -e "$marker" ] && [ ! -L "$marker" ]; then
+    guard_before_window
+  fi
+  guard_in_window "$marker"
+}
+
+# 試験が関数の定義だけを読み込むとき（source guard.sh --source-only）はここで戻る
+if [ "${1:-}" = --source-only ]; then
+  return 0 2>/dev/null || exit 2
+fi
+guard_main "$@"
+# ここには来ない（各段が 0 か 2 で終える）。来たときは止める側に倒す
+exit 2

@@ -1,0 +1,687 @@
+# フックの python の段の試験（hooks/guard.py。08-impl-contracts の 3.3・5.8・5.9。AC-11・AC-12・INV-31・INV-33・INV-48・INV-51）
+# 制御面は一時フォルダに作り、時計は注入する（利用者のホーム側の基点に触れない）
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import contextlib
+import io
+import json
+import os
+import shutil
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
+
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+_SCRIPTS = os.path.dirname(_TESTS)
+if _SCRIPTS not in sys.path:
+    sys.path[:0] = [_SCRIPTS]
+
+from core import jsonio, paths, safe_io, schema, window  # noqa: E402
+from core.deps import Deps  # noqa: E402
+from hooks import guard  # noqa: E402
+
+RUN = "r20261123T010203Z-1a2b3c4d"
+SID = "5b82308b-4773-4dea-9424-e47e5e450d22"
+NONCE = "0123456789abcdef0123456789abcdef"
+PLAN = "ab" * 32
+ROOT = "C:/plug"
+ENTRY = ROOT + "/references/scripts/entry/bb.sh"
+B26 = 'bash "%s" probe run --run %s --plan-hash %s --nonce %s' % (ENTRY, RUN, PLAN, NONCE)
+
+
+def load_table(name):
+    with open(os.path.join(_TESTS, "tables", name), encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+class Clock(object):
+    def __init__(self, epoch=1795400000):
+        self.t = float(epoch)
+
+    def now(self):
+        return datetime.fromtimestamp(self.t, timezone.utc)
+
+
+class Tokens(object):
+    def __init__(self):
+        self.count = 0
+
+    def __call__(self, nbytes):
+        self.count += 1
+        return ("%0" + str(nbytes * 2) + "x") % (0xC0FFEE + self.count)
+
+
+def hook_input(tool, tool_input, sid=SID, **extra):
+    data = {
+        "session_id": sid,
+        "transcript_path": "t.jsonl",
+        "cwd": "D:/somewhere",
+        "permission_mode": "default",
+        "hook_event_name": "PreToolUse",
+        "tool_name": tool,
+        "tool_input": tool_input,
+        "tool_use_id": "toolu_01",
+    }
+    data.update(extra)
+    return json.dumps(data, ensure_ascii=False).encode("utf-8")
+
+
+class GuardBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-guard-"))
+        self.home = os.path.join(self.tmp, "home", ".claude", ".local", "plugins", "bug-bounty")
+        self.clock = Clock()
+        self.deps = Deps(now=self.clock.now, token_hex=Tokens(), local_tz=timezone.utc, home_base=self.home, env={})
+        self.roots = paths.roots(self.deps)
+        safe_io.ensure_dir(self.home, self.roots)
+        self.inbox = paths.inbox_dir(self.deps, RUN)
+        self.workspace = paths.workspace_dir(self.deps, RUN)
+        for folder in (self.inbox, os.path.join(self.workspace, "sub")):
+            safe_io.ensure_dir(folder, self.roots)
+        self.allow = guard.load_allowlist()
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def open_window(self, sid=SID):
+        venv = {"python": "C:/v/Scripts/python.exe", "pyvenv_cfg": "C:/v/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
+        work = {
+            "root": safe_io.to_slash(paths.work_dir(self.deps, RUN)),
+            "inbox": safe_io.to_slash(self.inbox),
+            "workspace": safe_io.to_slash(self.workspace),
+        }
+        capability = {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": jsonio.iso_utc(self.clock.now())}
+        return window.create_window(self.deps, sid, RUN, "retest", venv, ENTRY, work, capability)
+
+    def fill(self, value):
+        if isinstance(value, str):
+            replacements = (
+                ("@ENTRY@", ENTRY),
+                ("@R@", RUN),
+                ("@N@", NONCE),
+                ("@INBOX@", safe_io.to_slash(self.inbox)),
+                ("@WS@", safe_io.to_slash(self.workspace)),
+                ("@BASE@", safe_io.to_slash(paths.home_base(self.deps))),
+                ("@SID@", SID),
+            )
+            for token, text in replacements:
+                value = value.replace(token, text)
+            return value
+        if isinstance(value, list):
+            return [self.fill(item) for item in value]
+        if isinstance(value, dict):
+            return dict((key, self.fill(item)) for key, item in value.items())
+        return value
+
+    def decide(self, raw, sid=SID, root=ROOT):
+        return guard.decide_window(raw, sid, self.deps, root, self.allow)
+
+    def log_lines(self, sid=SID):
+        path = paths.hook_log_path(self.deps, sid)
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as handle:
+            return [json.loads(line) for line in handle if line.strip()]
+
+
+class WindowTable(GuardBase):
+    def test_ac12_rows(self):
+        self.open_window()
+        table = load_table("ac12_hook_window.json")
+        for row in table["rows"]:
+            with self.subTest(id=row["id"]):
+                spec = self.fill(row["input"])
+                if "raw" in spec:
+                    raw = spec["raw"].encode("utf-8")
+                else:
+                    raw = hook_input(spec["tool"], spec["tool_input"])
+                before = len(self.log_lines())
+                decision = self.decide(raw)
+                self.assertEqual((decision.exit_code, decision.code), (row["expect"]["exit"], row["expect"]["code"]))
+                logged = self.log_lines()
+                self.assertEqual(len(logged), before + 1)
+                self.assertEqual(logged[-1]["code"], row["expect"]["code"])
+                if decision.exit_code == 2:
+                    self.assertTrue(1 <= len(decision.lines) <= 3)
+                    self.assertIn("窓の中で使えるのは bb.sh 経由だけ", decision.lines[0])
+                else:
+                    self.assertEqual(decision.lines, [])
+
+
+class DenyText(GuardBase):
+    def test_reason_has_no_allowed_command(self):
+        # LD-56 の (1): 理由文は固定の文と停止ファイルの場所だけで、許可形の命令（窓を閉じる命令を含む）を書かない
+        self.open_window()
+        raws = (
+            hook_input("WebFetch", {"url": "x"}),
+            hook_input("Edit", {"file_path": "x"}),
+            hook_input("Bash", {"command": 'bash "%s" window close --run %s ' % (ENTRY, RUN)}),
+            hook_input("Bash", {"command": B26, "timeout": True}),
+            hook_input("Agent", {"subagent_type": "x", "run_in_background": False}),
+            b"{",
+        )
+        base = safe_io.to_slash(paths.home_base(self.deps))
+        for raw in raws:
+            with self.subTest(raw=raw[:60]):
+                decision = self.decide(raw)
+                self.assertEqual(decision.exit_code, 2)
+                self.assertEqual(len(decision.lines), 2)
+                self.assertTrue(decision.lines[0].endswith("窓の中で使えるのは bb.sh 経由だけです"))
+                self.assertIn(base + "/control/STOP", decision.lines[1])
+                self.assertIn(base + "/control/" + SID + "/STOP", decision.lines[1])
+                text = "\n".join(decision.lines)
+                for forbidden in ("window close", 'bash "', ENTRY, "--run", "--nonce", "canary fire"):
+                    self.assertNotIn(forbidden, text)
+
+
+class MarkerStates(GuardBase):
+    def test_expiry_boundaries(self):
+        # 窓の期限（最終更新 + 3,600 秒）の N-1 / N / N+1
+        read = hook_input("Edit", {"file_path": "x"})
+        for delta, code in ((window.WINDOW_IDLE_S - 1, "deny.edit_family"), (window.WINDOW_IDLE_S, "deny.edit_family"), (window.WINDOW_IDLE_S + 1, "pass.expired")):
+            with self.subTest(delta=delta):
+                self.clock.t = 1795400000.0
+                self.open_window()
+                self.clock.t += delta
+                decision = self.decide(read)
+                self.assertEqual(decision.code, code)
+                self.assertEqual(decision.exit_code, 0 if code.startswith("pass.") else 2)
+
+    def test_max_age(self):
+        # 延長しても作成から 28,800 秒を超えると窓の外
+        self.open_window()
+        start = self.clock.t
+        while self.clock.t + 3000 <= start + window.WINDOW_MAX_S:
+            self.clock.t += 3000
+            self.assertIsNotNone(window.extend_window(self.deps, SID))
+        self.clock.t = start + window.WINDOW_MAX_S
+        self.assertEqual(self.decide(hook_input("Edit", {})).code, "deny.edit_family")
+        self.clock.t = start + window.WINDOW_MAX_S + 1
+        self.assertEqual(self.decide(hook_input("Edit", {})).code, "pass.expired")
+
+    def test_missing_broken_future(self):
+        # guard.sh は印を見つけたときだけ python の段を起動するので、読み直せない印は止める側に倒す（基点の食い違い・競合）
+        raw = hook_input("Edit", {"file_path": "x"})
+        decision = self.decide(raw)
+        self.assertEqual((decision.exit_code, decision.code), (2, "deny.marker_missing"))
+        self.assertEqual(len(decision.lines), 2)
+        self.open_window()
+        safe_io.set_mtime(paths.window_path(self.deps, SID), self.deps.now_epoch() + 10, self.roots)
+        self.assertEqual(self.decide(raw).code, "pass.marker_invalid")
+        safe_io.write_bytes(paths.window_path(self.deps, SID), b"{", self.roots)
+        self.assertEqual(self.decide(raw).code, "pass.marker_invalid")
+        # 別のセッションの印（中の session_id が違う）は自分の印として使わない
+        self.open_window(sid="other-session")
+        other = safe_io.read_bytes(paths.window_path(self.deps, "other-session"))
+        safe_io.write_bytes(paths.window_path(self.deps, SID), other, self.roots)
+        self.assertEqual(self.decide(raw).code, "pass.marker_invalid")
+
+    def test_base_mismatch(self):
+        # LD-56 の (5): HOME（bash の段の基点）と python の段のホーム側の基点が食い違えば止める
+        self.open_window()
+        raw = hook_input("Read", {"file_path": "x"})
+        home = os.path.join(self.tmp, "home")
+        for env, code in (({}, "allow.fast"), ({"HOME": home}, "allow.fast"), ({"HOME": os.path.join(self.tmp, "other")}, "deny.base_mismatch"), ({"HOME": ""}, "allow.fast")):
+            with self.subTest(env=env):
+                deps = self.deps.replace(env=env)
+                self.assertEqual(guard.decide_window(raw, SID, deps, ROOT, self.allow).code, code)
+        if os.name == "nt":
+            msys = "/" + home[0].lower() + "/" + home[3:].replace("\\", "/")
+            self.assertEqual(guard.decide_window(raw, SID, self.deps.replace(env={"HOME": msys}), ROOT, self.allow).code, "allow.fast")
+
+    def test_cwd_does_not_matter(self):
+        # INV-48: 入力の cwd と処理の cwd を変えても、印は制御面から引く
+        self.open_window()
+        raw = hook_input("Edit", {"file_path": "x"}, cwd="E:/other")
+        old = os.getcwd()
+        try:
+            os.chdir(self.tmp)
+            self.assertEqual(self.decide(raw).code, "deny.edit_family")
+        finally:
+            os.chdir(old)
+
+
+class InputLimit(GuardBase):
+    def sized(self, size):
+        prefix = b'{"session_id":"%s","tool_name":"Read","tool_input":{"pad":"' % SID.encode("ascii")
+        suffix = b'"}}'
+        return prefix + b"a" * (size - len(prefix) - len(suffix)) + suffix
+
+    def test_limit_boundaries(self):
+        self.open_window()
+        for size, code in ((guard.INPUT_LIMIT - 1, "allow.fast"), (guard.INPUT_LIMIT, "allow.fast")):
+            with self.subTest(size=size):
+                raw = guard.read_input(io.BytesIO(self.sized(size)))
+                self.assertEqual(len(raw), size)
+                self.assertEqual(self.decide(raw).code, code)
+        stream = io.BytesIO(self.sized(guard.INPUT_LIMIT + 1) + b"x" * (3 * 1024 * 1024))
+        self.assertIsNone(guard.read_input(stream))
+        self.assertEqual(stream.read(), b"")
+        decision = self.decide(None)
+        self.assertEqual((decision.exit_code, decision.code), (2, "deny.input_limit"))
+
+    def test_deep_nesting_is_parse_error(self):
+        self.open_window()
+        raw = b'{"session_id":"%s","tool_name":"Read","tool_input":%s}' % (SID.encode("ascii"), b"[" * 100000)
+        self.assertEqual(self.decide(raw).code, "deny.parse_error")
+
+
+class HookLog(GuardBase):
+    def test_log_keeps_only_hash(self):
+        self.open_window()
+        command = "echo CANARY-TEXT-9f3a && cat secret.txt"
+        decision = self.decide(hook_input("Bash", {"command": command, "description": "d"}))
+        self.assertEqual(decision.code, "deny.bash_form")
+        record = self.log_lines()[-1]
+        self.assertEqual(sorted(record), ["at", "code", "command_sha256", "decision", "schema", "tool", "tool_use_id"])
+        self.assertEqual(record["command_sha256"], jsonio.sha256_hex(command))
+        self.assertEqual((record["tool"], record["decision"], record["tool_use_id"]), ("Bash", "deny", "toolu_01"))
+        with open(paths.hook_log_path(self.deps, SID), encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertNotIn("CANARY-TEXT", text)
+        self.assertNotIn("secret.txt", text)
+
+    def test_log_failure_keeps_decision(self):
+        self.open_window()
+        os.makedirs(paths.hook_log_path(self.deps, SID))
+        decision = self.decide(hook_input("Read", {"file_path": "x"}))
+        self.assertEqual((decision.exit_code, decision.code), (0, "allow.fast"))
+        self.assertEqual(len(decision.lines), 1)
+        self.assertIn("hook.jsonl", decision.lines[0])
+
+    def test_lone_surrogate_does_not_crash(self):
+        self.open_window()
+        raw = ('{"session_id":"%s","tool_name":"Bash","tool_input":{"command":"x\\ud800"},"tool_use_id":"t\\udc00"}' % SID).encode("utf-8")
+        decision = self.decide(raw)
+        self.assertEqual(decision.code, "deny.bash_form")
+        self.assertEqual(self.log_lines()[-1]["tool_use_id"], "t?")
+
+
+class WriteAreas(GuardBase):
+    def allowed(self, path):
+        win = self.open_window()
+        return guard.write_allowed(path, win, self.deps, self.allow)
+
+    def test_existing_targets(self):
+        target = os.path.join(self.inbox, "args.txt")
+        safe_io.write_bytes(target, b"x", self.roots)
+        self.assertTrue(self.allowed(target))
+        os.makedirs(os.path.join(self.inbox, "dir.txt"))
+        self.assertFalse(self.allowed(os.path.join(self.inbox, "dir.txt")))
+
+    def test_links_are_refused(self):
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(outside)
+        try:
+            os.symlink(os.path.join(outside, "f.txt"), os.path.join(self.inbox, "link.txt"))
+            os.symlink(outside, os.path.join(self.workspace, "dirlink"), target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("シンボリックリンクを作れない環境")
+        self.assertFalse(self.allowed(os.path.join(self.inbox, "link.txt")))
+        self.assertFalse(self.allowed(os.path.join(self.workspace, "dirlink", "x.md")))
+
+    def test_inbox_through_link_spelling(self):
+        # 実体は inbox でも、渡された綴りの経路にリンクがあれば止める
+        try:
+            os.symlink(self.inbox, os.path.join(self.workspace, "inbox-link"), target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("シンボリックリンクを作れない環境")
+        self.assertFalse(self.allowed(os.path.join(self.workspace, "inbox-link", "args.txt")))
+
+    def test_bad_marker_work(self):
+        win = self.open_window()
+        win["work"] = {"inbox": 7}
+        self.assertFalse(guard.write_allowed(os.path.join(self.inbox, "args.txt"), win, self.deps, self.allow))
+
+    def junction(self, target, link):
+        """Windows はシンボリックリンクの代わりに junction（権限が要らない）でフォルダのリンクを作る"""
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(target, link)
+            return
+        os.symlink(target, link, target_is_directory=True)
+
+    def test_folder_links_are_refused_on_every_os(self):
+        # 実体の確認（_components_ok）を消すとここで落ちる（Windows でも skip しない）
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(outside)
+        self.junction(outside, os.path.join(self.workspace, "dirlink"))
+        self.assertTrue(safe_io.is_link_like(os.path.join(self.workspace, "dirlink")))
+        self.assertFalse(self.allowed(os.path.join(self.workspace, "dirlink", "x.md")))
+        # 実体が inbox でも、渡された綴りの経路にリンクがあれば止める
+        self.junction(self.inbox, os.path.join(self.workspace, "inbox-link"))
+        self.assertFalse(self.allowed(os.path.join(self.workspace, "inbox-link", "args.txt")))
+        # リンクの無い綴りは通る（対照）
+        self.assertTrue(self.allowed(os.path.join(self.inbox, "args.txt")))
+
+    def test_work_folder_link_is_refused(self):
+        # ホーム側の基点から親までの途中（work/<run>/workspace の手前）がリンクなら止める
+        win = self.open_window()
+        real_ws = self.workspace + "-real"
+        shutil.move(self.workspace, real_ws)
+        self.junction(real_ws, self.workspace)
+        self.assertFalse(guard.write_allowed(os.path.join(self.workspace, "draft.md"), win, self.deps, self.allow))
+
+
+class ProbeWitness(GuardBase):
+    def setUp(self):
+        GuardBase.setUp(self)
+        self.open_window()
+
+    def nonce_record(self, **overrides):
+        record = {
+            "schema": "bb.nonce/1",
+            "run_id": RUN,
+            "plan_hash": PLAN,
+            "nonce_sha256": jsonio.sha256_hex(NONCE),
+            "issued_at": jsonio.iso_utc(self.clock.now()),
+            "expires_at": jsonio.iso_utc(self.clock.now() + timedelta(seconds=300)),
+            "consumed_at": None,
+        }
+        record.update(overrides)
+        safe_io.ensure_dir(paths.nonce_dir(self.deps, SID), self.roots)
+        safe_io.write_json(paths.nonce_path(self.deps, SID, NONCE), record, self.roots)
+        return record
+
+    def probe(self, command=B26, **tool_input):
+        values = {"command": command, "description": "d", "timeout": 120000}
+        values.update(tool_input)
+        for name in [name for name, value in values.items() if value is Ellipsis]:
+            del values[name]
+        return self.decide(hook_input("Bash", values, agent_id="a1", agent_type="bug-bounty:finding-verifier"))
+
+    def witness(self):
+        path = paths.witness_path(self.deps, SID, NONCE)
+        return safe_io.read_json(path) if os.path.exists(path) else None
+
+    def test_writes_witness(self):
+        self.nonce_record()
+        self.clock.t += 5
+        decision = self.probe()
+        self.assertEqual((decision.exit_code, decision.code), (0, "allow.form.B26"))
+        witness = self.witness()
+        self.assertEqual(schema.validate(witness, schema.WITNESS), [])
+        self.assertEqual((witness["run_id"], witness["plan_hash"], witness["session_id"]), (RUN, PLAN, SID))
+        self.assertEqual((witness["bash_timeout_ms"], witness["permission_mode"], witness["consumed_at"]), (120000, "default", None))
+        self.assertEqual(witness["agent_context"], "subagent:bug-bounty:finding-verifier")
+        self.assertEqual(witness["observed_at"], jsonio.iso_utc(self.clock.now()))
+
+    def test_rule5_arguments(self):
+        self.nonce_record()
+        for overrides in (
+            {"timeout": Ellipsis},
+            {"timeout": 0},
+            {"timeout": 600001},
+            {"timeout": True},
+            {"timeout": 120000.0},
+            {"timeout": "120000"},
+            {"run_in_background": True},
+            {"run_in_background": None},
+        ):
+            with self.subTest(overrides=overrides):
+                decision = self.probe(**overrides)
+                self.assertEqual(decision.code, "deny.bash_form")
+                self.assertIn("timeout", decision.lines[0])
+                self.assertIsNone(self.witness())
+        self.assertEqual(self.probe(timeout=600000, run_in_background=False).code, "allow.form.B26")
+        shutil.rmtree(paths.witness_dir(self.deps, SID))
+        self.assertEqual(self.probe(timeout=1).code, "allow.form.B26")
+
+    def test_nonce_record_conditions(self):
+        cases = (
+            ("missing", None),
+            ("consumed", {"consumed_at": "2026-11-23T00:00:00.000Z"}),
+            ("plan", {"plan_hash": "cd" * 32}),
+            ("run", {"run_id": "r20261123T010203Z-99999999"}),
+            ("digest", {"nonce_sha256": "0" * 64}),
+            ("schema", {"extra": 1}),
+        )
+        for name, overrides in cases:
+            with self.subTest(case=name):
+                shutil.rmtree(paths.nonce_dir(self.deps, SID), ignore_errors=True)
+                if overrides is not None:
+                    self.nonce_record(**overrides)
+                decision = self.probe()
+                self.assertEqual((decision.exit_code, decision.code), (2, "deny.nonce_unknown"))
+                self.assertIsNone(self.witness())
+
+    def test_nonce_time_window(self):
+        self.nonce_record()
+        self.clock.t += 300
+        self.assertEqual(self.probe().code, "allow.form.B26")
+        shutil.rmtree(paths.witness_dir(self.deps, SID))
+        self.clock.t += 1
+        self.assertEqual(self.probe().code, "deny.nonce_unknown")
+        # 発行より前の時刻（発行の記録の issued_at が今より後）も止める
+        later = self.clock.now() + timedelta(seconds=60)
+        self.nonce_record(issued_at=jsonio.iso_utc(later), expires_at=jsonio.iso_utc(later + timedelta(seconds=300)))
+        self.assertEqual(self.probe().code, "deny.nonce_unknown")
+        self.assertIsNone(self.witness())
+
+    def test_existing_witness(self):
+        # 使い捨て（impl-t202 との取り決め）: 同じ nonce の witness があれば上書きせずに止める
+        self.nonce_record()
+        self.assertEqual(self.probe().code, "allow.form.B26")
+        first = self.witness()
+        self.clock.t += 2
+        decision = self.probe()
+        self.assertEqual((decision.exit_code, decision.code), (2, "deny.nonce_used"))
+        self.assertEqual(self.witness(), first)
+        safe_io.write_bytes(paths.witness_path(self.deps, SID, NONCE), b"{", self.roots)
+        self.assertEqual(self.probe().code, "deny.nonce_used")
+
+    def test_witness_write_failure(self):
+        self.nonce_record()
+        safe_io.write_bytes(paths.witness_dir(self.deps, SID), b"not a folder", self.roots)
+        decision = self.probe()
+        self.assertEqual((decision.exit_code, decision.code), (2, "deny.witness_write"))
+
+
+class CanaryTable(GuardBase):
+    def test_ac11_rows(self):
+        table = load_table("ac11_hook_canary.json")
+        for row in table["rows"]:
+            with self.subTest(id=row["id"]):
+                shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
+                shutil.rmtree(paths.pending_dir(self.deps), ignore_errors=True)
+                self.clock.t = 1795400000.0
+                spec = row["input"]
+                nonce = window.issue_pending(self.deps, RUN, ENTRY)
+                if spec.get("pending") == "missing":
+                    window.remove_pending(self.deps, nonce)
+                advance = {"ttl": window.PENDING_TTL_S, "ttl+1": window.PENDING_TTL_S + 1}.get(spec.get("advance"), 1)
+                self.clock.t += advance
+                if "raw" in spec:
+                    raw = spec["raw"].replace("@SID@", SID).encode("utf-8")
+                else:
+                    command = spec["command"].replace("@ENTRY@", ENTRY).replace("@R@", RUN).replace("@N@", nonce)
+                    extra = {}
+                    if "agent_type" in spec:
+                        extra = {"agent_id": "a329dd7b878100ed6", "agent_type": spec["agent_type"]}
+                    if "permission_mode" in spec:
+                        extra["permission_mode"] = spec["permission_mode"]
+                    raw = hook_input(spec.get("tool", "Bash"), {"command": command, "description": "d"}, **extra)
+                root = spec["root"] if "root" in spec else ROOT
+                decision = guard.decide_canary(raw, SID, spec.get("env_flags", ""), self.deps, root, self.allow)
+                self.assertEqual(decision.exit_code, row["expect"]["exit"])
+                path = paths.canary_path(self.deps, SID)
+                if row["expect"]["record"] is None:
+                    self.assertFalse(os.path.exists(path))
+                    continue
+                self.assertEqual(decision.lines, [guard.CANARY_MESSAGE])
+                record = safe_io.read_json(path)
+                self.assertEqual(schema.validate(record, schema.CANARY), [])
+                self.assertEqual((record["run_id"], record["nonce_sha256"], record["session_id"]), (RUN, jsonio.sha256_hex(nonce), SID))
+                self.assertEqual(record["observed_at"], jsonio.iso_utc(self.clock.now()))
+                for name, value in row["expect"]["record"].items():
+                    self.assertEqual(record[name], value, name)
+
+    def test_record_failure_still_denies(self):
+        nonce = window.issue_pending(self.deps, RUN, ENTRY)
+        safe_io.ensure_dir(paths.control_dir(self.deps), self.roots)
+        safe_io.write_bytes(paths.session_dir(self.deps, SID), b"x", self.roots)
+        command = 'bash "%s" canary fire --run %s --nonce %s' % (ENTRY, RUN, nonce)
+        decision = guard.decide_canary(hook_input("Bash", {"command": command}), SID, "", self.deps, ROOT, self.allow)
+        self.assertEqual(decision.exit_code, 2)
+        self.assertEqual(decision.lines[0], guard.CANARY_MESSAGE)
+        self.assertIn("canary.json", decision.lines[1])
+
+
+class Main(GuardBase):
+    def run_main(self, argv, raw, deps=None):
+        err = io.StringIO()
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = guard.main(argv, deps=deps or self.deps, stdin=io.BytesIO(raw), stderr=err, plugin_root=ROOT, allow=self.allow)
+        self.assertEqual(out.getvalue(), "")
+        return code, err.getvalue()
+
+    def test_arguments(self):
+        good = ["--phase", "window", "--sid", SID, "--env-flags", ""]
+        self.open_window()
+        self.assertEqual(self.run_main(good, hook_input("Read", {}))[0], 0)
+        for argv in (
+            [],
+            good[:4],
+            good + ["x"],
+            ["--sid", SID, "--phase", "window", "--env-flags", ""],
+            ["--phase", "other", "--sid", SID, "--env-flags", ""],
+            ["--phase", "window", "--sid", "a/b", "--env-flags", ""],
+            ["--phase", "window", "--sid", ".hidden", "--env-flags", ""],
+            ["--phase", "canary", "--sid", "..", "--env-flags", ""],
+        ):
+            with self.subTest(argv=argv):
+                code, err = self.run_main(argv, hook_input("Read", {}))
+                self.assertEqual(code, 2)
+                self.assertIn("引数の形", err)
+        self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X"))
+
+    def test_unexpected_errors(self):
+        class Broken(object):
+            home_base = self.home
+
+            def now(self):
+                raise RuntimeError("clock")
+
+            def now_epoch(self):
+                raise RuntimeError("clock")
+
+        self.open_window()
+        code, err = self.run_main(["--phase", "window", "--sid", SID, "--env-flags", ""], hook_input("Edit", {}), deps=Broken())
+        self.assertEqual(code, 2)
+        self.assertIn("想定外の失敗", err)
+        nonce = window.issue_pending(self.deps, RUN, ENTRY)
+        command = 'bash "%s" canary fire --run %s --nonce %s' % (ENTRY, RUN, nonce)
+        code, err = self.run_main(["--phase", "canary", "--sid", SID, "--env-flags", ""], hook_input("Bash", {"command": command}), deps=Broken())
+        self.assertEqual(code, 0)
+
+    def canary_raw(self):
+        nonce = window.issue_pending(self.deps, RUN, ENTRY)
+        command = 'bash "%s" canary fire --run %s --nonce %s' % (ENTRY, RUN, nonce)
+        return hook_input("Bash", {"command": command})
+
+    def test_canary_env_flags_from_environment(self):
+        # LD-56 の (2): 環境の関数・SHELLOPTS・BASHOPTS・PS4 は python の段が自分の環境で見つけて env_flags に足す
+        cases = (
+            ("", {}, ""),
+            ("B", {}, "B"),
+            ("", {"BASH_FUNC_th%%": "() { :; }"}, "F"),
+            ("", {"SHELLOPTS": "braceexpand"}, "S"),
+            ("", {"BASHOPTS": "extglob"}, "O"),
+            ("", {"PS4": "+ "}, "P"),
+            ("BE", {"BASH_FUNC_a%%": "x", "SHELLOPTS": "x", "BASHOPTS": "x", "PS4": "x"}, "BEFSOP"),
+            ("zz", {}, "X"),
+        )
+        for flags, extra, want in cases:
+            with self.subTest(flags=flags, extra=sorted(extra)):
+                shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
+                with mock.patch.dict(os.environ, extra):
+                    for name in [name for name in os.environ if name.upper() in ("SHELLOPTS", "BASHOPTS", "PS4") or name.upper().startswith("BASH_FUNC_")]:
+                        if name not in extra and name.upper() not in [key.upper() for key in extra]:
+                            del os.environ[name]
+                    code, _err = self.run_main(["--phase", "canary", "--sid", SID, "--env-flags", flags], self.canary_raw())
+                self.assertEqual(code, 2)
+                record = safe_io.read_json(paths.canary_path(self.deps, SID))
+                self.assertEqual(record["env_flags"], want)
+                self.assertEqual(schema.validate(record, schema.CANARY), [])
+
+    def test_bad_allowlist_denies_inside(self):
+        self.open_window()
+        broken = os.path.join(self.tmp, "allow.json")
+        with open(broken, "w", encoding="utf-8") as handle:
+            handle.write("{}")
+        with self.assertRaises(guard.AllowlistError):
+            guard.load_allowlist(broken)
+        with mock.patch.object(guard, "allowlist_path", return_value=broken):
+            decision = guard.decide_window(hook_input("Read", {}), SID, self.deps, ROOT, None)
+        self.assertEqual((decision.exit_code, decision.code), (2, "deny.internal"))
+        self.assertEqual(self.log_lines()[-1]["code"], "deny.internal")
+
+
+class Helpers(unittest.TestCase):
+    def test_nested_key(self):
+        self.assertFalse(guard.nested_key("command", "command"))
+        self.assertFalse(guard.nested_key({"a": "command"}, "command"))
+        self.assertTrue(guard.nested_key({"command": 1}, "command"))
+        self.assertTrue(guard.nested_key([{"x": [{"command": None}]}], "command"))
+        deep = {}
+        cursor = deep
+        for _index in range(70):
+            cursor["x"] = {}
+            cursor = cursor["x"]
+        self.assertTrue(guard.nested_key(deep, "command"))
+
+    def test_agent_allowed(self):
+        allow = guard.load_allowlist()
+        good = {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": False}
+        self.assertTrue(guard.agent_allowed(good, allow))
+        for change in ({"run_in_background": True}, {"run_in_background": None}, {"run_in_background": 0}, {"isolation": "worktree"}, {"model": "x"}):
+            with self.subTest(change=change):
+                value = dict(good)
+                value.update(change)
+                self.assertFalse(guard.agent_allowed(value, allow))
+        value = dict(good)
+        del value["run_in_background"]
+        self.assertFalse(guard.agent_allowed(value, allow))
+
+
+class AllowlistRules(unittest.TestCase):
+    def data(self):
+        with open(guard.allowlist_path(), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_real_file_loads(self):
+        allow = guard.Allowlist(self.data())
+        self.assertIn("Bash", allow.names)
+        self.assertNotIn("Edit", allow.names)
+
+    def test_mutations_are_refused(self):
+        mutations = (
+            ("edit_in_fast_path", lambda d: d["fast_path"].append("Edit")),
+            ("unknown_conditional", lambda d: d["conditional"].update({"WebFetch": "bb_forms"})),
+            ("wrong_rule", lambda d: d["conditional"].update({"Write": "bb_forms"})),
+            ("agent_without_namespace", lambda d: d["agents"].append("static-reviewer")),
+            ("agent_keys_without_type", lambda d: d.update({"agent_input_keys": ["prompt"]})),
+            ("agent_keys_missing", lambda d: d.pop("agent_input_keys")),
+            ("bad_regex", lambda d: d["bb_forms"].append({"id": "B99", "re": "("})),
+            ("duplicate_id", lambda d: d["bb_forms"].append({"id": "B03", "re": "x"})),
+            ("probe_missing", lambda d: d.update({"probe_form_id": "B98"})),
+            ("entry_dotdot", lambda d: d.update({"entry_relative": "references/../bb.sh"})),
+            ("unknown_key", lambda d: d.update({"extra": 1})),
+            ("schema", lambda d: d.update({"schema": "bb.window-allowlist/2"})),
+        )
+        for name, mutate in mutations:
+            with self.subTest(mutation=name):
+                data = self.data()
+                mutate(data)
+                with self.assertRaises(guard.AllowlistError):
+                    guard.Allowlist(data)
+
+
+if __name__ == "__main__":
+    unittest.main()

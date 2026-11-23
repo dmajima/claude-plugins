@@ -34,6 +34,11 @@ PREFLIGHT_FILE = "preflight.json"
 DYNAMIC_REQUESTS_FILE = "dynamic-requests.json"
 DYNAMIC_REQUESTS_SCHEMA = "bb.dynamic-requests/1"
 OWNERSHIP_CLASS = "OWNERSHIP"
+# 版の識別子を取る要求の check_class（LD-55 の (2)。ledger/judge.py の VERSION_CHECK_CLASS・probe_net の VERSION_CLASS と同じ値）
+VERSION_CLASS = "VERSION"
+# ヘッダ注入の確認（U10）。値の中の符号化した改行だけを除いた写しで宛先を判定する（probe_net の HDRINJ_CLASS・_ENCODED_NEWLINE と同じ）
+HDRINJ_CLASS = "DYN-A-HDRINJ"
+_ENCODED_NEWLINE = re.compile(r"%0[dDaA]")
 PERMISSION_MODES_WITHOUT_HARNESS = ("auto", "bypassPermissions")
 HARNESS_NOTE = "ハーネスの確認なし。承認は承認画面の記録だけ"
 
@@ -281,6 +286,37 @@ def _ownership_request(env):
     }
 
 
+def _version_request(raw, env):
+    """B24 が置いた版の識別子を取る要求か（LD-55 の (2)。kind が version・finding_id なし・check_class が VERSION で、
+    環境に version_source がある）。finding_id の無い要求のうち、計画に入れるのはこれ（と所有確認）だけ"""
+    return (
+        raw.get("kind") == "version"
+        and raw.get("finding_id") is None
+        and raw.get("check_class") == VERSION_CLASS
+        and isinstance((env or {}).get("version_source"), dict)
+    )
+
+
+def destination_check_url(item):
+    """(宛先の判定に渡す URL, 送るクエリか None)。probe_net.destination_check_url と同じ判定（2 か所で同じにする。
+    tests/test_scope_flow.py の HdrinjCheckUrl が一致を確かめる）。ヘッダ注入の確認だけは、クエリの値の中の符号化した
+    改行（%0D・%0A）を除いた写しで判定する（netpolicy はクエリの値の制御文字を拒むため）。計画に入れるのは B24 の URL の
+    まま。改行を許すのは値の中だけで、鍵の中の改行・フラグメントのある URL は写しを作らない（そのまま判定に通らない）"""
+    url = item.get("url")
+    if item.get("check_class") != HDRINJ_CLASS or not isinstance(url, str) or "?" not in url or "#" in url:
+        return url, None
+    base, _sep, query = url.partition("?")
+    if not _ENCODED_NEWLINE.search(query):
+        return url, None
+    parts = []
+    for part in query.split("&"):
+        key, sep, value = part.partition("=")
+        if _ENCODED_NEWLINE.search(key):
+            return url, None
+        parts.append(key + sep + _ENCODED_NEWLINE.sub("", value))
+    return base + "?" + "&".join(parts), query
+
+
 def planning_consent(deps, run_id, consent_doc, consent_input, asset_class):
     """計画の段で使う検証環境の承諾: 記録が足りなければ、この実行で検査を通った入力（承認のときに記録する）で代える"""
     today = common.today(deps)
@@ -335,34 +371,52 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
         url = raw.get("url")
         check_class = raw.get("check_class")
         finding_id = raw.get("finding_id")
-        if not schema.matches(schema.FINDING_ID, finding_id) or not isinstance(check_class, str):
+        if _version_request(raw, env):
+            # 版の要求は受動の観察 1 件（確認クラスの表と所有の確認の対象外。宛先の判定は下で同じく通す）
+            if any(entry["check_class"] == VERSION_CLASS for entry in planned):
+                excluded += 1
+                continue
+        elif not schema.matches(schema.FINDING_ID, finding_id) or not isinstance(check_class, str):
             excluded += 1
             continue
-        item = classes.get(check_class)
-        if item is None or not _class_allows(item, klass, method):
-            excluded += 1
-            item_codes.append("NEEDS_STATE_CHANGE" if item is not None else "OUT_OF_RELEASE_SCOPE")
-            continue
-        if _class_kind(item) == "active" and ownership_mode != "active":
-            excluded += 1
-            item_codes.append(ownership_code or "OWNERSHIP_UNVERIFIED")
-            continue
-        decision = netpolicy.check_request(url, method, effective, production_hosts)
+        else:
+            item = classes.get(check_class)
+            if item is None or not _class_allows(item, klass, method):
+                excluded += 1
+                item_codes.append("NEEDS_STATE_CHANGE" if item is not None else "OUT_OF_RELEASE_SCOPE")
+                continue
+            if _class_kind(item) == "active" and ownership_mode != "active":
+                excluded += 1
+                item_codes.append(ownership_code or "OWNERSHIP_UNVERIFIED")
+                continue
+        check_url, _query = destination_check_url(raw)
+        decision = netpolicy.check_request(check_url, method, effective, production_hosts)
         if not decision.allow:
             excluded += 1
             item_codes.append(decision.code)
             continue
+        planned_url = decision.target.url
+        if check_url != url:
+            # ヘッダ注入: 写しが正規の形のときだけ、B24 の URL（写しとの違いは値の中の %0D・%0A だけ）をそのまま入れる
+            if planned_url != check_url or len(url) > netpolicy.MAX_URL_LENGTH:
+                excluded += 1
+                item_codes.append(netpolicy.CODE_OUT_OF_SCOPE)
+                continue
+            planned_url = url
         derive = raw.get("derive")
         planned.append(
             {
                 "plan_item_id": "i%04d" % (len(planned) + (0 if first is not None else 1)),
                 "finding_id": finding_id,
                 "method": method,
-                "url": decision.target.url,
+                "url": planned_url,
                 "check_class": check_class,
                 "derive": derive if isinstance(derive, str) and derive else None,
             }
         )
+    if not any(entry["finding_id"] for entry in planned):
+        # 指摘の要求が 1 件も残らなければ、版の要求だけを送らない（版確認は動的な再確認だけに効く）
+        planned = [entry for entry in planned if entry["check_class"] != VERSION_CLASS]
     if not planned:
         return None, [], item_codes or (["DYNAMIC_NOT_PERFORMED"] if mode == "retest" else []), excluded, 0
     now_count, rest = netpolicy.split_count(len(planned), klass)

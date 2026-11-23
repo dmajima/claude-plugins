@@ -1,0 +1,19 @@
+{"ac": "AC-07", "inv": ["INV-06", "INV-07", "INV-08", "INV-27"], "batch": "first", "note": "上限・間隔・期限・停止ファイル（2 か所）・対象単位のロック・遮断器で止まる場面。時計は差し替え（応答の待ちの分だけ進む）。stop_file は応答の待ちの最中に作る停止ファイル（global・session）。lock_age_s は先に置いたロックの古さ（pre_run で B26 の直前に置く。失効は mtime + 600 秒を過ぎたとき）。gap は応答の終わりから次の送信までの最短の秒数（interval は環境の間隔の下限）", "rows": [
+  {"id": "lim-001", "input": {"requests": [{"n": 1}, {"n": 2}, {"n": 3}]}, "expect": {"exit": 0, "sent": 3, "gap": "interval"}},
+  {"id": "lim-002", "input": {"fixture": {"env": "local"}, "requests": [{"n": 1}, {"n": 2}, {"n": 3}]}, "expect": {"exit": 0, "sent": 3, "gap": "interval"}},
+  {"id": "lim-003", "input": {"requests": [{"n": 1}, {"n": 2}, {"n": 3}], "script": [{"stop_file": "global"}]}, "expect": {"exit": 0, "sent": 1, "run_stop": "user_stop", "skips": {"i0002": ["stopped", null], "i0003": ["stopped", null]}, "intents_after_stop": 0}},
+  {"id": "lim-004", "input": {"requests": [{"n": 1}, {"n": 2}], "script": [{"stop_file": "session"}]}, "expect": {"exit": 0, "sent": 1, "run_stop": "user_stop", "intents_after_stop": 0}},
+  {"id": "lim-005", "input": {"mutate": [["stop_file", "global"]]}, "expect": {"prepared": false, "prepare_exit": 13, "sent": 0}},
+  {"id": "lim-006", "input": {"mutate": [["stop_file", "session"]]}, "expect": {"prepared": false, "prepare_exit": 13, "sent": 0}},
+  {"id": "lim-007", "input": {"requests": [{"n": 1}, {"n": 2}, {"n": 3}], "default_response": {"elapsed_s": 30}}, "expect": {"exit": 0, "sent": 2, "run_stop": "deadline", "skips": {"i0003": ["stopped", null]}}},
+  {"id": "lim-008", "input": {"pre_run": [["lock_age_s", 599]]}, "expect": {"exit": 13, "sent": 0, "approval_used": false}},
+  {"id": "lim-009", "input": {"pre_run": [["lock_age_s", 600]]}, "expect": {"exit": 13, "sent": 0}},
+  {"id": "lim-010", "input": {"pre_run": [["lock_age_s", 601]]}, "expect": {"exit": 0, "sent": 2}},
+  {"id": "lim-011", "input": {"requests": [{"n": 1}, {"n": 2}], "script": [{"elapsed_s": 9, "stop_file": "global"}]}, "expect": {"exit": 0, "sent": 1, "run_stop": "user_stop", "intents_after_stop": 0}},
+  {"id": "lim-012", "input": {"requests": [{"n": 1}, {"n": 2}], "script": [{"status": 500}]}, "expect": {"exit": 0, "sent": 1, "run_stop": "breaker_5xx", "code": "BREAKER_TRIPPED", "skips": {"i0002": ["stopped", "BREAKER_TRIPPED"]}}},
+  {"id": "lim-013", "input": {"requests": [{"n": 1}, {"n": 2}, {"n": 3}, {"n": 4}], "default_response": {"status": 403}}, "expect": {"exit": 0, "sent": 3, "run_stop": "breaker_403_429_timeout", "code": "BREAKER_TRIPPED"}},
+  {"id": "lim-014", "input": {"requests": [{"n": 1}, {"n": 2}], "script": [{"body": ["<td>", {"email": true}, "</td>"]}]}, "expect": {"exit": 0, "sent": 1, "run_stop": "other_party_data", "code": "BREAKER_TRIPPED", "display_include": ["FT-G"], "withheld": "i0001"}},
+  {"id": "lim-015", "input": {"requests": [{"n": 1}, {"n": 2}], "script": [{"status": 403, "headers": [["cf-ray", "8a1b"]]}]}, "expect": {"exit": 0, "sent": 1, "run_stop": "breaker_edge", "code": "BREAKER_TRIPPED", "reasons_include": ["BREAKER_TRIPPED", "EDGE_PRESENT"]}},
+  {"id": "lim-016", "input": {"default_response": {"status": 200, "headers": [["cf-ray", "8a1b"]]}}, "expect": {"exit": 0, "sent": 2, "code": null, "run_stop": null, "reasons_include": ["EDGE_PRESENT"]}},
+  {"id": "lim-017", "input": {"requests": [{"n": 1}, {"n": 2}], "default_response": {"error": "timeout", "elapsed_s": 10}}, "expect": {"exit": 0, "sent": 2, "run_stop": null}}
+]}

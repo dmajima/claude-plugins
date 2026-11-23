@@ -1,0 +1,712 @@
+# bug-bounty の窓のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
+#   "<記録した python>" -I "<scripts>/hooks/guard.py" --phase <window|canary> --sid <session_id> --env-flags <B・E・BE・空>
+# 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
+# - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）
+# - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）
+# 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy だけ（起動を速くする。2.2）
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+# 実行時にプラグインのフォルダへ __pycache__ を書かない（書き込みは制御面だけ）
+sys.dont_write_bytecode = True
+
+import os
+
+_HOOKS_DIR = os.path.dirname(os.path.realpath(__file__))
+_SCRIPTS = os.path.dirname(_HOOKS_DIR)
+
+
+def _drop(item):
+    # cwd とスクリプトの置き場所を読み込み先に入れない（-I なら最初から入らない）
+    if item in ("", "."):
+        return True
+    try:
+        real = os.path.normcase(os.path.realpath(item))
+    except (OSError, ValueError):
+        return False
+    return real in (os.path.normcase(_HOOKS_DIR), os.path.normcase(os.path.realpath(os.getcwd())))
+
+
+sys.path[:] = [item for item in sys.path if not _drop(item)]
+sys.path[:0] = [_SCRIPTS]
+
+from core import envpolicy  # noqa: E402
+
+envpolicy.scrub()
+
+import hashlib  # noqa: E402
+import re  # noqa: E402
+
+from core import deps as deps_mod  # noqa: E402
+from core import jsonio, paths, safe_io, schema, window  # noqa: E402
+
+INPUT_LIMIT = 262144
+DRAIN_LIMIT = 64 * 1024 * 1024
+ALLOWLIST_MAX_BYTES = 1024 * 1024
+TIMEOUT_MAX_MS = 600000
+# hooks.json の段の印（BASH_ENV・ENV）。python の段が envpolicy.hook_env_flags で F・S・O・P を足す（LD-56 の (2)）
+ENV_FLAGS = ("", "B", "E", "BE")
+ENV_FLAGS_RE = re.compile(r"[BEXFSOP]{0,8}")
+PHASES = ("window", "canary")
+COMMAND_TOOLS = ("Bash", "PowerShell")
+CONDITIONAL_RULES = {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills"}
+ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
+
+CANARY_MESSAGE = "bug-bounty: フックの自己確認です。想定どおり止めました"
+DENY_HEAD = "bug-bounty: 診断の窓の中なので止めました（"
+DENY_TAIL = "）。窓の中で使えるのは bb.sh 経由だけです"
+# 理由文には許可形の命令を書かない（LD-56 の (1)）。止めた理由の短い説明だけ
+REASONS = {
+    "deny.input_limit": "フックの入力が上限（256 KiB）を超えています",
+    "deny.parse_error": "フックの入力を読めません",
+    "deny.edit_family": "Edit・MultiEdit・NotebookEdit は窓の中では常に止めます",
+    "deny.not_allowed": "この道具は窓の中で使える道具の一覧にありません",
+    "deny.bash_form": "Bash・PowerShell の命令が許可形と一致しません",
+    "deny.probe_args": "probe run の道具の入力（timeout・背景の実行）が許可の形と一致しません",
+    "deny.canary": "窓の中では自己確認の命令を使いません",
+    "deny.nonce_unknown": "probe run の nonce の発行の記録がありません（期限切れ・消費済み・計画の不一致を含みます）",
+    "deny.nonce_used": "probe run の nonce は使い捨てです（同じ nonce の witness が既にあります）",
+    "deny.witness_write": "probe run の witness を書けません",
+    "deny.write_area": "Write の書き先が許可領域の外です",
+    "deny.agent": "Agent の呼び出しが許可の形と一致しません",
+    "deny.skill": "Skill の名前が許可名と一致しません",
+    "deny.base_mismatch": "HOME と python の段のホーム側の基点が食い違っています",
+    "deny.marker_missing": "python の段で窓の印を読み直せません",
+    "deny.internal": "フックの判定で想定外の失敗がありました",
+}
+OUTSIDE_LINES = {
+    "pass.no_window": "bug-bounty: 窓の印が見つからないので、窓の外として扱います",
+    "pass.marker_invalid": "bug-bounty: 窓の印が読めないか壊れているので、窓の外として扱います",
+    "pass.expired": "bug-bounty: 窓の期限が切れているので、窓の外として扱います",
+}
+
+REST_CHARS = re.compile(r"[A-Za-z0-9 ._-]+")
+_MSYS_DRIVE = re.compile(r"/([A-Za-z])/(.*)", re.S)
+_DRIVE = re.compile(r"[A-Za-z]:/")
+_FOLD = dict((ord(ch), ord(ch) + 32) for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+_TOOL_NAME = schema.Str(pattern=r"[A-Za-z0-9_.:-]{1,128}")
+_FORM = schema.Obj(required={"id": schema.Str(pattern=r"B[0-9]{2}"), "re": schema.Str(min_len=1, max_len=1024)})
+
+ALLOWLIST = schema.Obj(
+    required={
+        "schema": schema.Const("bb.window-allowlist/1"),
+        "observed": schema.Obj(
+            required={
+                "client_version": schema.Str(min_len=1, max_len=64),
+                "date": schema.Date(),
+                "source": schema.Str(min_len=1, max_len=512),
+            }
+        ),
+        "fast_path": schema.Arr(_TOOL_NAME, max_items=64),
+        "progress_tools": schema.Arr(_TOOL_NAME, max_items=64),
+        "conditional": schema.Map(_TOOL_NAME, schema.Str(enum=("bb_forms", "write_areas", "agents", "skills")), max_items=16),
+        "always_deny": schema.Arr(_TOOL_NAME, min_items=1, max_items=64),
+        "skills": schema.Arr(schema.Str(pattern=r"bug-bounty:[a-z0-9-]{1,64}"), min_items=1, max_items=16),
+        "agents": schema.Arr(schema.Str(pattern=r"bug-bounty:[a-z0-9-]{1,64}"), min_items=1, max_items=16),
+        "agent_input_keys": schema.Arr(schema.Str(pattern=r"[a-z_]{1,64}"), min_items=1, max_items=16),
+        "write_areas": schema.Obj(
+            required={
+                "inbox": schema.Const("direct"),
+                "workspace": schema.Const("below"),
+                "inbox_name_re": schema.Str(min_len=1, max_len=256),
+            }
+        ),
+        "entry_relative": schema.Str(pattern=r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*", max_len=256),
+        "bb_forms": schema.Arr(_FORM, min_items=1, max_items=64),
+        "canary_form": _FORM,
+        "close_form": _FORM,
+        "probe_form_id": schema.Str(pattern=r"B[0-9]{2}"),
+    }
+)
+
+
+class Decision(object):
+    """判定。exit_code は 0 か 2、code は 6.4 の符号、lines は標準エラーに出す理由文"""
+
+    def __init__(self, exit_code, code, lines=()):
+        self.exit_code = exit_code
+        self.code = code
+        self.lines = list(lines)
+
+    @property
+    def verdict(self):
+        return self.code.split(".", 1)[0]
+
+
+class AllowlistError(ValueError):
+    """許可名のファイルが読めない・形が違う"""
+
+
+class Allowlist(object):
+    """window-allowlist.json（5.11）。許可名 = fast_path + progress_tools + conditional のキー"""
+
+    def __init__(self, data):
+        errors = schema.validate(data, ALLOWLIST)
+        if errors:
+            raise AllowlistError("許可名のファイルの形が違います: " + errors[0])
+        self.fast = tuple(data["fast_path"]) + tuple(data["progress_tools"])
+        self.conditional = dict(data["conditional"])
+        self.always_deny = tuple(data["always_deny"])
+        self.skills = tuple(data["skills"])
+        self.agents = tuple(data["agents"])
+        self.agent_input_keys = frozenset(data["agent_input_keys"])
+        if "subagent_type" not in self.agent_input_keys:
+            raise AllowlistError("agent_input_keys に subagent_type がありません")
+        self.entry_relative = data["entry_relative"]
+        for name, rule in self.conditional.items():
+            if CONDITIONAL_RULES.get(name) != rule:
+                raise AllowlistError("判定を持たない条件つきの道具です: " + name)
+        self.names = frozenset(self.fast) | frozenset(self.conditional)
+        if self.names & frozenset(self.always_deny):
+            raise AllowlistError("常に止める道具が許可名にあります")
+        if ".." in self.entry_relative.split("/"):
+            raise AllowlistError("entry_relative の形が違います")
+        try:
+            self.inbox_name = re.compile(data["write_areas"]["inbox_name_re"])
+            self.forms = [(item["id"], re.compile(item["re"])) for item in data["bb_forms"]]
+            self.canary_form = (data["canary_form"]["id"], re.compile(data["canary_form"]["re"]))
+            self.close_form = (data["close_form"]["id"], re.compile(data["close_form"]["re"]))
+        except re.error:
+            raise AllowlistError("許可形の正規表現を読めません")
+        ids = [form_id for form_id, _pattern in self.forms] + [self.canary_form[0], self.close_form[0]]
+        if len(set(ids)) != len(ids):
+            raise AllowlistError("許可形の ID が重複しています")
+        self.probe_form_id = data["probe_form_id"]
+        if self.probe_form_id not in [form_id for form_id, _pattern in self.forms]:
+            raise AllowlistError("probe_form_id が bb_forms にありません")
+
+
+_ALLOW_CACHE = {}
+
+
+def allowlist_path():
+    return os.path.join(paths.references_root(), "safety", "window-allowlist.json")
+
+
+def load_allowlist(path=None):
+    """許可名のファイルを読む（処理の中で 1 回だけ）。読めない・形が違えば AllowlistError"""
+    path = allowlist_path() if path is None else path
+    cached = _ALLOW_CACHE.get(path)
+    if cached is None:
+        try:
+            data = safe_io.read_json(path, max_bytes=ALLOWLIST_MAX_BYTES)
+        except (jsonio.JsonError, safe_io.SafeIOError):
+            raise AllowlistError("許可名のファイルを読めません")
+        cached = Allowlist(data)
+        _ALLOW_CACHE[path] = cached
+    return cached
+
+
+# ---- 文字列の検査と ENTRY の照合（3.1）----
+
+
+def _has_control(text):
+    return any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in text)
+
+
+def _short(value, limit):
+    """記録に残す短い文字列（文字列でなければ None。UTF-8 にできない文字は ? に置き換える）"""
+    if not isinstance(value, str):
+        return None
+    return value[:limit].encode("utf-8", "replace").decode("utf-8")
+
+
+def _command_sha256(command):
+    return hashlib.sha256(command.encode("utf-8", "surrogatepass")).hexdigest()
+
+
+def usable_session_id(sid):
+    """窓の鍵に使える session_id（0.2 の形で「.」で始まらない。「.」で始まるフォルダは hooks.json の走査に掛からない）"""
+    return schema.is_session_id(sid) and not sid.startswith(".")
+
+
+def normalize_entry(text):
+    """3.1 の 3 の正規化（文字列だけ。ファイルシステムを見ない）: バックスラッシュを / に →
+    先頭の /x/（x は英字 1 字）をドライブの形（x にコロンと / を続けた形）に → ドライブ文字を大文字に → 連続する / を 1 つに"""
+    value = text.replace("\\", "/")
+    match = _MSYS_DRIVE.fullmatch(value)
+    if match:
+        value = match.group(1) + ":" + "/" + match.group(2)
+    if _DRIVE.match(value):
+        value = value[0].upper() + value[1:]
+    while "//" in value:
+        value = value.replace("//", "/")
+    return value
+
+
+def entry_matches(entry, plugin_root, relative):
+    """命令の ENTRY が、フックの環境の CLAUDE_PLUGIN_ROOT に relative を足した綴りと正規化の後に一致するか。
+    ドライブ文字があるときは大文字小文字（ASCII）を区別しない。/./・/../ を含む綴りと ~ で始まる綴りは不一致"""
+    if not isinstance(entry, str) or not entry or not isinstance(plugin_root, str) or not plugin_root:
+        return False
+    if entry.startswith("~") or "/./" in entry or "/../" in entry:
+        return False
+    if any(ch in entry for ch in ENTRY_FORBIDDEN) or _has_control(entry):
+        return False
+    want = normalize_entry(plugin_root + "/" + relative)
+    if not (want.startswith("/") or _DRIVE.match(want)):
+        return False
+    got = normalize_entry(entry)
+    if _DRIVE.match(want) or _DRIVE.match(got):
+        return got.translate(_FOLD) == want.translate(_FOLD)
+    return got == want
+
+
+def split_command(command):
+    """3.1 の 1・2: 制御文字なし・" がちょうど 2 個・先頭が bash "・2 個目の " の直後が半角空白 1 つ・
+    REST は [A-Za-z0-9 ._-] だけ・ENTRY に $ ` \\ " が無い。(ENTRY, REST) か None"""
+    if not isinstance(command, str) or _has_control(command):
+        return None
+    if command.count('"') != 2 or not command.startswith('bash "'):
+        return None
+    end = command.index('"', 6)
+    entry = command[6:end]
+    after = command[end + 1:]
+    if not after.startswith(" "):
+        return None
+    rest = after[1:]
+    if not REST_CHARS.fullmatch(rest):
+        return None
+    if any(ch in entry for ch in ENTRY_FORBIDDEN):
+        return None
+    return entry, rest
+
+
+def match_command(command, plugin_root, allow, forms):
+    """3.1 の 1〜4。forms は (form_id, 正規表現) の並びで、REST に全体一致した最初の (form_id, REST) を返す（無ければ None）"""
+    parts = split_command(command)
+    if parts is None:
+        return None
+    entry, rest = parts
+    if not entry_matches(entry, plugin_root, allow.entry_relative):
+        return None
+    for form_id, pattern in forms:
+        if pattern.fullmatch(rest):
+            return form_id, rest
+    return None
+
+
+def option_values(rest):
+    """REST の「--名前 値」の組（形は照合済みのものだけを渡す）"""
+    tokens = rest.split(" ")
+    values = {}
+    for index in range(len(tokens) - 1):
+        if tokens[index].startswith("--"):
+            values[tokens[index]] = tokens[index + 1]
+    return values
+
+
+# ---- 入力 ----
+
+
+def read_input(stream):
+    """標準入力を 262,145 バイトまで読む。上限を超えたら残りを読み捨てて（書き手のエラーを避ける）None を返す"""
+    data = stream.read(INPUT_LIMIT + 1) or b""
+    if len(data) <= INPUT_LIMIT:
+        return bytes(data)
+    drained = len(data)
+    while drained < DRAIN_LIMIT:
+        chunk = stream.read(1024 * 1024)
+        if not chunk:
+            break
+        drained += len(chunk)
+    return None
+
+
+def parse_input(raw, sid):
+    """3.3 の窓の中の 1・2。(入力, None) か (None, 6.4 の符号)"""
+    if raw is None:
+        return None, "deny.input_limit"
+    try:
+        data = jsonio.loads(raw)
+    except (jsonio.JsonError, RecursionError):
+        return None, "deny.parse_error"
+    if not isinstance(data, dict) or data.get("session_id") != sid or not isinstance(data.get("tool_name"), str):
+        return None, "deny.parse_error"
+    return data, None
+
+
+def agent_context(data):
+    """main か subagent:<agent_type>（サブエージェントの呼び出しには agent_id・agent_type が入る〔V3・V4〕）"""
+    agent_type = data.get("agent_type")
+    if data.get("agent_id") is None and agent_type is None:
+        return "main"
+    if not isinstance(agent_type, str) or not agent_type:
+        agent_type = "?"
+    return _short("subagent:" + agent_type, 256)
+
+
+# ---- 理由文と記録 ----
+
+
+def deny_lines(reason, deps, sid):
+    """止めたときの理由文（2 行）: 止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」・停止ファイルの場所。
+    許可形の命令（窓を閉じる命令を含む）は書かない（LD-56 の (1)）"""
+    base = safe_io.to_slash(paths.home_base(deps))
+    return [
+        DENY_HEAD + reason + DENY_TAIL,
+        "送信を止める停止ファイル: %s/control/STOP（このセッションだけなら %s/control/%s/STOP）" % (base, base, sid),
+    ]
+
+
+def _deny(code, deps, sid, reason_key=None):
+    return Decision(2, code, deny_lines(REASONS[reason_key or code], deps, sid))
+
+
+def log_decision(deps, sid, tool, decision, command=None, tool_use_id=None):
+    """判定を control/{sid}/hook.jsonl に追記する（道具名・判定・符号・命令の SHA-256・tool_use_id だけ）。
+    セッションのフォルダが無ければ書かない。失敗は判定を変えず、理由文に 1 行を足す"""
+    if not safe_io.is_dir_nofollow(paths.session_dir(deps, sid)):
+        return
+    record = {
+        "schema": "bb.hook/1",
+        "at": jsonio.iso_utc(deps.now()),
+        "tool": _short(tool, 128) or "?",
+        "decision": decision.verdict,
+        "code": decision.code,
+        "command_sha256": _command_sha256(command) if isinstance(command, str) else None,
+        "tool_use_id": _short(tool_use_id, 256),
+    }
+    try:
+        safe_io.append_jsonl(paths.hook_log_path(deps, sid), record, paths.roots(deps))
+    except Exception:
+        decision.lines.append("bug-bounty: フックの判定の記録（hook.jsonl）を書けませんでした（判定は変えていません）")
+
+
+# ---- 窓の中の判定（3.3 の 4〜9）----
+
+
+def _components_ok(base, directory):
+    """base から directory までの各部分が、リンク・junction でないフォルダか"""
+    if not safe_io.is_dir_nofollow(base):
+        return False
+    relative = os.path.relpath(directory, base)
+    parts = [] if relative == os.curdir else relative.split(os.sep)
+    current = base
+    for part in parts:
+        if part in ("", os.curdir, os.pardir):
+            return False
+        current = os.path.join(current, part)
+        if not safe_io.is_dir_nofollow(current):
+            return False
+    return True
+
+
+def write_allowed(file_path, win, deps, allow):
+    """3.3 の 8: 絶対パスで、親の実体パスが印の work.inbox と等しい（直下で名前が 0.2 の形）か work.workspace の配下。
+    ホーム側の基点から親までの各部分がリンク・junction でない。既存のファイルがリンク・通常のファイル以外なら不可"""
+    if not isinstance(file_path, str) or file_path == "" or _has_control(file_path):
+        return False
+    try:
+        if not os.path.isabs(file_path):
+            return False
+        absolute = os.path.abspath(file_path)
+        name = os.path.basename(absolute)
+        parent = os.path.dirname(absolute)
+        if name in ("", os.curdir, os.pardir):
+            return False
+        real_parent = os.path.realpath(parent)
+        work = win["work"]
+        inbox = os.path.realpath(work["inbox"])
+        workspace = os.path.realpath(work["workspace"])
+        if os.path.normcase(real_parent) == os.path.normcase(inbox):
+            if not allow.inbox_name.fullmatch(name):
+                return False
+        elif not safe_io.is_within(real_parent, workspace):
+            return False
+        base = paths.home_base(deps)
+        if not safe_io.is_within(real_parent, base) or not _components_ok(base, real_parent):
+            return False
+        if safe_io.is_within(parent, base) and not _components_ok(base, parent):
+            return False
+        target = os.path.join(real_parent, name)
+        if safe_io.exists(target) and not safe_io.is_file_nofollow(target):
+            return False
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def agent_allowed(tool_input, allow):
+    """3.3 の 9: subagent_type が agents の 4 つと完全一致（モデルが書いた文字列のまま。LD-30）。
+    tool_input の鍵は観測した鍵（agent_input_keys〔V17〕）だけで、run_in_background は false のときだけ（LD-56 の (4)。
+    無い・true は背景の実行になり、窓を閉じた後も動き続ける）。isolation（worktree・remote）などの未知の欄は止める"""
+    if not isinstance(tool_input, dict) or not set(tool_input) <= allow.agent_input_keys:
+        return False
+    if tool_input.get("run_in_background") is not False:
+        return False
+    subagent = tool_input.get("subagent_type")
+    return isinstance(subagent, str) and subagent in allow.agents
+
+
+def nested_key(value, key, depth=0):
+    """value の中（入れ子の object と配列）に key の鍵があるか。深すぎる入れ子はあるとみなす"""
+    if depth > 64:
+        return True
+    if isinstance(value, dict):
+        return any(name == key or nested_key(item, key, depth + 1) for name, item in value.items())
+    if isinstance(value, list):
+        return any(nested_key(item, key, depth + 1) for item in value)
+    return False
+
+
+def base_mismatch(deps):
+    """LD-56 の (5): bash の段が使う HOME の基点と、python の段のホーム側の基点（Windows は USERPROFILE）が食い違うか。
+    HOME が無ければ比べない（bash の段は HOME が無いと窓の外として通す）"""
+    env = deps.env if isinstance(deps.env, dict) else {}
+    home = env.get("HOME")
+    if not isinstance(home, str) or not home:
+        return False
+    if os.name == "nt":
+        home = normalize_entry(home)
+    try:
+        bash_base = os.path.realpath(os.path.join(home, *deps_mod.HOME_BASE_RELATIVE))
+    except (OSError, ValueError):
+        return True
+    return os.path.normcase(bash_base) != os.path.normcase(paths.home_base(deps))
+
+
+def record_witness(data, sid, deps, run_id, plan_hash, nonce, timeout_ms):
+    """B26: 制御面の発行の記録（run_id・plan_hash が一致・期限内・未消費）を確かめて witness を書く（5.9）。
+    書けたら None、だめなら 6.4 の符号（deny.nonce_unknown・deny.witness_write）"""
+    digest = jsonio.sha256_hex(nonce)
+    base = paths.home_base(deps)
+    try:
+        record = safe_io.read_json(paths.nonce_path(deps, sid, nonce), base=base, max_bytes=65536)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return "deny.nonce_unknown"
+    if schema.validate(record, schema.NONCE_RECORD):
+        return "deny.nonce_unknown"
+    if record["nonce_sha256"] != digest or record["run_id"] != run_id or record["plan_hash"] != plan_hash or record["consumed_at"] is not None:
+        return "deny.nonce_unknown"
+    now = deps.now()
+    if now < jsonio.parse_iso_utc(record["issued_at"]) or now > jsonio.parse_iso_utc(record["expires_at"]):
+        return "deny.nonce_unknown"
+    witness_path = paths.witness_path(deps, sid, nonce)
+    if safe_io.exists(witness_path):
+        # 使い捨て: 同じ nonce の witness があれば（同じ命令の 2 回目・消費済み・壊れた記録）上書きせずに止める
+        return "deny.nonce_used"
+    witness = {
+        "schema": "bb.witness/1",
+        "run_id": run_id,
+        "plan_hash": plan_hash,
+        "nonce_sha256": digest,
+        "session_id": sid,
+        "permission_mode": _short(data.get("permission_mode"), 256),
+        "agent_context": agent_context(data),
+        "tool_use_id": _short(data.get("tool_use_id"), 256),
+        "bash_timeout_ms": timeout_ms,
+        "observed_at": jsonio.iso_utc(now),
+        "consumed_at": None,
+    }
+    if schema.validate(witness, schema.WITNESS):
+        return "deny.witness_write"
+    try:
+        roots = paths.roots(deps)
+        safe_io.ensure_dir(paths.witness_dir(deps, sid), roots)
+        safe_io.write_json(witness_path, witness, roots)
+    except Exception:
+        return "deny.witness_write"
+    return None
+
+
+def _decide_command(data, win, sid, deps, plugin_root, allow):
+    """3.3 の 7（Bash・PowerShell）。(判定, 命令の文字列か None)。command の欄は tool_input の直下にちょうど 1 回だけ
+    （入れ子の command は止める。LD-56 の (6)）。B32 は窓の印の run_id と一致するときだけ（LD-56 の (1)）"""
+    tool_input = data.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    if not isinstance(command, str):
+        return _deny("deny.bash_form", deps, sid), None
+    if any(nested_key(item, "command") for item in tool_input.values()):
+        return _deny("deny.bash_form", deps, sid), command
+    forms = [allow.close_form, allow.canary_form] + list(allow.forms)
+    matched = match_command(command, plugin_root, allow, forms)
+    if matched is None:
+        return _deny("deny.bash_form", deps, sid), command
+    form_id, rest = matched
+    if form_id == allow.close_form[0]:
+        if option_values(rest).get("--run") != win.get("run_id"):
+            return _deny("deny.bash_form", deps, sid), command
+        return Decision(0, "allow.close"), command
+    if form_id == allow.canary_form[0]:
+        return _deny("deny.canary", deps, sid), command
+    if form_id == allow.probe_form_id:
+        timeout = tool_input.get("timeout")
+        background = tool_input.get("run_in_background", False)
+        if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= TIMEOUT_MAX_MS or background is not False:
+            return _deny("deny.bash_form", deps, sid, reason_key="deny.probe_args"), command
+        values = option_values(rest)
+        code = record_witness(data, sid, deps, values.get("--run"), values.get("--plan-hash"), values.get("--nonce"), timeout)
+        if code is not None:
+            return _deny(code, deps, sid), command
+    return Decision(0, "allow.form." + form_id), command
+
+
+def decide_window(raw, sid, deps, plugin_root, allow=None):
+    """3.3 の guard.py --phase window（上から順に判定する）。guard.sh は自分の印を見つけたときだけここに来るので、
+    基点の食い違い（LD-56 の (5)）と、印を読み直せないこと（同じ理由が多い）は止める側に倒す"""
+    data, failure = parse_input(raw, sid)
+    if failure is not None:
+        decision = _deny(failure, deps, sid)
+        log_decision(deps, sid, "?", decision)
+        return decision
+    tool = data["tool_name"]
+    tool_use_id = data.get("tool_use_id")
+    if base_mismatch(deps):
+        decision = _deny("deny.base_mismatch", deps, sid)
+        log_decision(deps, sid, tool, decision, None, tool_use_id)
+        return decision
+    win, status = window.read_window(deps, sid)
+    if status == window.STATUS_MISSING:
+        decision = _deny("deny.marker_missing", deps, sid)
+        log_decision(deps, sid, tool, decision, None, tool_use_id)
+        return decision
+    if status != window.STATUS_OK:
+        code = "pass.expired" if status == window.STATUS_EXPIRED else "pass.marker_invalid"
+        decision = Decision(0, code, [OUTSIDE_LINES[code]])
+        log_decision(deps, sid, tool, decision, None, tool_use_id)
+        return decision
+    command = None
+    try:
+        allow = load_allowlist() if allow is None else allow
+    except AllowlistError:
+        decision = _deny("deny.internal", deps, sid)
+        log_decision(deps, sid, tool, decision, None, tool_use_id)
+        return decision
+    tool_input = data.get("tool_input")
+    if tool in allow.always_deny:
+        decision = _deny("deny.edit_family", deps, sid)
+    elif tool not in allow.names:
+        decision = _deny("deny.not_allowed", deps, sid)
+    elif tool in allow.fast:
+        decision = Decision(0, "allow.fast")
+    elif tool in COMMAND_TOOLS:
+        decision, command = _decide_command(data, win, sid, deps, plugin_root, allow)
+    elif tool == "Write":
+        file_path = tool_input.get("file_path") if isinstance(tool_input, dict) else None
+        if write_allowed(file_path, win, deps, allow):
+            decision = Decision(0, "allow.write")
+        else:
+            decision = _deny("deny.write_area", deps, sid)
+    elif tool == "Agent":
+        if agent_allowed(tool_input, allow):
+            decision = Decision(0, "allow.agent")
+        else:
+            decision = _deny("deny.agent", deps, sid)
+    elif tool == "Skill":
+        skill = tool_input.get("skill") if isinstance(tool_input, dict) else None
+        if isinstance(skill, str) and skill in allow.skills:
+            decision = Decision(0, "allow.skill")
+        else:
+            decision = _deny("deny.skill", deps, sid)
+    else:
+        decision = _deny("deny.not_allowed", deps, sid)
+    log_decision(deps, sid, tool, decision, command, tool_use_id)
+    return decision
+
+
+# ---- 窓を開く前の自己確認（guard.py --phase canary）----
+
+
+def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None):
+    """B02 の形（ENTRY の照合を含む）で pending があり run_id が一致して期限内なら、canary.json を書いて止める。
+    それ以外は通す（窓の外）。入力の上限・読めない入力は窓の中と同じく止める"""
+    data, failure = parse_input(raw, sid)
+    if failure is not None:
+        return Decision(2, failure, [DENY_HEAD + REASONS[failure] + DENY_TAIL])
+    passed = Decision(0, "pass.no_window")
+    if data["tool_name"] not in COMMAND_TOOLS:
+        return passed
+    tool_input = data.get("tool_input")
+    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+    allow = load_allowlist() if allow is None else allow
+    matched = match_command(command, plugin_root, allow, [allow.canary_form])
+    if matched is None:
+        return passed
+    values = option_values(matched[1])
+    run_id = values.get("--run")
+    nonce = values.get("--nonce")
+    pending, status = window.read_pending(deps, nonce)
+    if pending is None or status != window.STATUS_OK or pending.get("run_id") != run_id:
+        return passed
+    decision = Decision(2, "deny.canary", [CANARY_MESSAGE])
+    record = {
+        "schema": "bb.canary/1",
+        "run_id": run_id,
+        "nonce_sha256": jsonio.sha256_hex(nonce),
+        "session_id": sid,
+        "permission_mode": _short(data.get("permission_mode"), 256),
+        "agent_context": agent_context(data),
+        "agent_id": _short(data.get("agent_id"), 256),
+        "env_flags": env_flags if isinstance(env_flags, str) and ENV_FLAGS_RE.fullmatch(env_flags) else "X",
+        "tool_use_id": _short(data.get("tool_use_id"), 256),
+        "observed_at": jsonio.iso_utc(deps.now()),
+        "decision": "deny",
+    }
+    try:
+        if schema.validate(record, schema.CANARY):
+            raise ValueError("canary の記録の形が違います")
+        roots = paths.roots(deps)
+        safe_io.ensure_dir(paths.session_dir(deps, sid), roots)
+        safe_io.write_json(paths.canary_path(deps, sid), record, roots)
+    except Exception:
+        decision.lines.append("bug-bounty: 自己確認の記録（canary.json）を書けませんでした（窓は開きません）")
+    log_decision(deps, sid, data["tool_name"], decision, command, data.get("tool_use_id"))
+    return decision
+
+
+# ---- 入口 ----
+
+
+def parse_args(argv):
+    """--phase X --sid Y --env-flags Z の固定の形（argparse を使わない。起動を速くし、余分な引数を受け付けない）。
+    (段, session_id, 環境の印) か None。環境の印が 4 つの値の外なら X（B03 は合格にしない）"""
+    if len(argv) != 6 or argv[0] != "--phase" or argv[2] != "--sid" or argv[4] != "--env-flags":
+        return None
+    phase, sid, flags = argv[1], argv[3], argv[5]
+    if phase not in PHASES or not usable_session_id(sid):
+        return None
+    return phase, sid, flags if flags in ENV_FLAGS else "X"
+
+
+def _write_lines(stream, lines):
+    if not lines:
+        return
+    try:
+        stream.write("\n".join(lines) + "\n")
+        stream.flush()
+    except Exception:
+        pass
+
+
+def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=None):
+    """終了コード（0 か 2）を返す。deps・stdin・stderr・plugin_root・allow は試験の注入口（CLI の引数からは渡せない）"""
+    stderr = sys.stderr if stderr is None else stderr
+    parsed = parse_args(sys.argv[1:] if argv is None else list(argv))
+    if parsed is None:
+        _write_lines(stderr, ["bug-bounty: フックの内部の誤りです（guard.py の引数の形が違います）"])
+        return 2
+    phase, sid, flags = parsed
+    try:
+        deps = deps_mod.default_deps() if deps is None else deps
+        plugin_root = envpolicy.get_plugin_root() if plugin_root is None else plugin_root
+        raw = read_input(sys.stdin.buffer if stdin is None else stdin)
+        if phase == "window":
+            decision = decide_window(raw, sid, deps, plugin_root, allow)
+        else:
+            # hooks.json の段の印（B・E）に、この処理の環境の F・S・O・P を足す（LD-56 の (2)。B03 は空のときだけ合格）
+            decision = decide_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, allow)
+    except Exception as exc:
+        if phase == "window":
+            decision = Decision(2, "deny.internal", [DENY_HEAD + REASONS["deny.internal"] + "・" + exc.__class__.__name__ + DENY_TAIL])
+        else:
+            decision = Decision(0, "pass.no_window", ["bug-bounty: フックの自己確認で想定外の失敗がありました（" + exc.__class__.__name__ + "）"])
+    _write_lines(stderr, decision.lines)
+    return decision.exit_code if decision.exit_code in (0, 2) else 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

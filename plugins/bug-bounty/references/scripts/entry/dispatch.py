@@ -75,6 +75,10 @@ USAGE_MESSAGE = "bb.sh の使い方の誤りです（未知のサブコマンド
 INTERNAL_MESSAGE = "内部エラーです。送信はしていません"
 MISSING_MESSAGE = "このサブコマンドを処理するモジュールがまだありません（内部エラー。送信はしていません）"
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
+# 窓を開いた実行で窓が無くなったときに止める形（LD-56 の (1)。B31 は通す。B32 は bash の段だけ）
+WINDOW_FORMS = tuple("B%02d" % number for number in range(4, 31))
+WINDOW_LOST_MESSAGE = "窓が閉じられたため止めました（窓の印が無い・閉じられた・期限切れ）。この実行は session end で終えてください"
+WINDOW_LOST_IMPACT = "窓が閉じられた後の手順を実行していない（窓の外の道具の呼び出しはフックが止めない）"
 
 
 class UsageError(BBError):
@@ -435,6 +439,28 @@ def _error_from(exc, cmd, run_id):
     return env
 
 
+def window_lost(state, extended, form_id):
+    """窓を開いた実行（state.hook が confirmed）で、B04〜B30 の前に窓を延ばせなかった（印が無い・閉じた・期限切れ・壊れた）か"""
+    hook = state.get("hook") if isinstance(state, dict) else None
+    return isinstance(hook, dict) and hook.get("status") == "confirmed" and form_id in WINDOW_FORMS and extended is None
+
+
+def _fallback_entry():
+    entry = safe_io.to_slash(os.path.join(paths.scripts_root(), "entry", "bb.sh"))
+    if any(ch in entry for ch in _ENTRY_FORBIDDEN) or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in entry):
+        return None
+    return entry
+
+
+def window_lost_envelope(cmd, run_id):
+    """LD-56 の (1): 終了コード 10（HOOK_NOT_CONFIRMED）で止め、session end へ進ませる"""
+    stop = reasons.book().stop("HOOK_NOT_CONFIRMED", impact=WINDOW_LOST_IMPACT)
+    entry = _fallback_entry()
+    next_steps = [output.bash_next(entry, "session end --run " + run_id)] if entry else []
+    display = [WINDOW_LOST_MESSAGE] + reasons.display_lines(stop)
+    return output.envelope(cmd, run_id, 10, stop=stop, display=display, next_=next_steps, data={"window": "lost"})
+
+
 def _record_step(deps, run_id, cmd):
     try:
         window.record_step(deps, run_id, cmd)
@@ -462,9 +488,15 @@ def main(argv, deps=None, out=None, interp=None):
             require_work(deps, run_id)
             try:
                 state = window.load_state(deps, run_id)
-                window.extend_for_run(deps, run_id, state.get("session_id"))
             except BBError:
-                pass
+                state = None
+            if state is not None:
+                try:
+                    extended = window.extend_for_run(deps, run_id, state.get("session_id"))
+                except BBError:
+                    extended = None
+                if window_lost(state, extended, form_id):
+                    return output.emit(window_lost_envelope(cmd, run_id), out)
             try:
                 handler = module_main(form_id, argv)
             except ImportError:

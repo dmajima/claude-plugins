@@ -768,6 +768,8 @@ class Dispatch(RunBase):
 
     def test_b05_and_b13_through_dispatch(self):
         self.sb.make_run()
+        # フックを確認した実行は窓を開いている（窓が無いと入口が B04〜B30 を止める。LD-56 の (1)）
+        self.sb.open_window()
         code, env = self.call(["preflight", "run", "--run", RUN])
         self.assertEqual((code, env["cmd"], env["exit"]), (0, "preflight run", 0))
         self.assertEqual(self.state()["steps"][-1]["cmd"], "preflight run")
