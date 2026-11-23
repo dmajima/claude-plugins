@@ -2,7 +2,7 @@
 
 表の行: 実物の固定文の正本と出典台帳を写した fixture で、必須の節（安全機能の前提・通信とデータの扱い・法的な位置付け・最低版・CI・
 出典と帰属）と、冒頭の節と各節の固定文の逐語、出典と帰属の必須の項目、再配布の語を確かめる。
-実物の README への適用は LD-64 によりタスク 10（README の整備）で有効にする（それまで APPLY_TO_DISTRIBUTION は False）。
+実物の README への適用は LD-64 によりタスク 10（README の整備）で有効にした（APPLY_TO_DISTRIBUTION は True）。
 """
 import sys
 
@@ -25,8 +25,8 @@ if _TESTS not in sys.path:
 import lint_support as ls  # noqa: E402
 from checks import fixed_text, provenance, readme  # noqa: E402
 
-# 実物の README への適用（LD-64。タスク 10 でメインが True にする）
-APPLY_TO_DISTRIBUTION = False
+# 実物の README への適用（LD-64。タスク 10 で有効にした）
+APPLY_TO_DISTRIBUTION = True
 
 COPY = (fixed_text.BOOK, provenance.LEDGER)
 
