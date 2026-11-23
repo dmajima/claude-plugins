@@ -2,6 +2,8 @@
 # - git 方式（対象が git の作業ツリーの最上位）: HEAD・索引の内容（ls-files -s。stat の情報を含まない）・未追跡の一覧・
 #   追跡と未追跡のファイルの内容の SHA-256・git のフォルダの中（索引を除く。objects と lfs は名前が内容のハッシュなので
 #   大きさと mtime）。無視されたファイルは記録しない
+# - 読まないファイル（evidence/do-not-read.json に名前が当たるダンプ・ログ・バックアップ・本番データの複製）は、どちらの方式
+#   でも内容を開かず、大きさと mtime を記録する（SC-12・AC-52・LD-78）。一覧を読めなければ git 方式は検査不能
 # - walk 方式（git の管理外・対象がリポジトリの下のフォルダ・git が無い）: ファイルの大きさと mtime、フォルダとリンクの有無
 # - 上限の超過・safe.directory による停止・git の失敗・時間切れは「検査不能」（unverifiable）。「差分 0」と書かない
 # - status は呼ばない（対象の .git/config の filter を固定のフラグで止められない。git_ro の WORKTREE_CONTENT_COMMANDS）
@@ -16,6 +18,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import hashlib
 import os
+import re
 import stat
 
 from core import BBError, jsonio, output, paths, registry, safe_io, schema, window
@@ -65,7 +68,13 @@ REASON_LABELS = {
     "before_invalid": "事前の記録が読めません",
     "record_invalid": "記録の形が違います",
     "target_changed": "事前と事後で対象が違います",
+    "do_not_read_unavailable": "読まないファイルの一覧（do-not-read.json）を読めません",
 }
+
+# 読まないファイルの一覧（照合は名前だけで、大文字小文字を区別しない。suffixes は名前の末尾、names は名前の全体の一致）
+DO_NOT_READ_SCHEMA = "bb.do-not-read/1"
+DO_NOT_READ_MAX_BYTES = 1024 * 1024
+_DO_NOT_READ_RULES = []
 
 _REPARSE = 0x400
 _WINDOWS_DEVICE_NAMES = frozenset(
@@ -135,6 +144,41 @@ def _is_device_name(name):
     return name.split(".", 1)[0].rstrip(" ").lower() in _WINDOWS_DEVICE_NAMES
 
 
+def _do_not_read_path():
+    return os.path.join(paths.references_root(), "evidence", "do-not-read.json")
+
+
+def _do_not_read_rules():
+    """evidence/do-not-read.json の照合の規則 [(小文字の suffixes, names の正規表現)]。読めない・形が違えば検査不能（LD-78）"""
+    if not _DO_NOT_READ_RULES:
+        try:
+            doc = safe_io.read_json(_do_not_read_path(), max_bytes=DO_NOT_READ_MAX_BYTES)
+            if not isinstance(doc, dict) or doc.get("schema") != DO_NOT_READ_SCHEMA or not isinstance(doc.get("categories"), list):
+                raise ValueError("schema")
+            rules = []
+            for category in doc["categories"]:
+                if not isinstance(category, dict) or not isinstance(category.get("suffixes", []), list) or not isinstance(category.get("names", []), list):
+                    raise ValueError("category")
+                suffixes = tuple(s.lower() for s in category.get("suffixes", []) if isinstance(s, str) and s)
+                names = [re.compile(n, re.IGNORECASE) for n in category.get("names", []) if isinstance(n, str) and n]
+                rules.append((suffixes, names))
+        except (jsonio.JsonError, safe_io.SafeIOError, ValueError, re.error):
+            raise _Stop("do_not_read_unavailable")
+        _DO_NOT_READ_RULES.append(rules)
+    return _DO_NOT_READ_RULES[0]
+
+
+def _is_do_not_read(name):
+    """名前（パスの最後の要素）が読まないファイルに当たるか（中身を開かない。inventory の DoNotRead.match と同じ照合）"""
+    lowered = name.lower()
+    for suffixes, names in _do_not_read_rules():
+        if suffixes and lowered.endswith(suffixes):
+            return True
+        if any(pattern.fullmatch(name) for pattern in names):
+            return True
+    return False
+
+
 def _content_entry(path, st, budget):
     """通常のファイルの内容の記録 ["f", 大きさ, sha256]。読めなければ ["u", 大きさ, mtime_ns]"""
     if st.st_size > budget.remaining:
@@ -154,7 +198,8 @@ def _content_entry(path, st, budget):
 
 
 def _entry_for(path, name, budget, content, gitlink=False):
-    """1 件の記録。content が True なら内容の SHA-256、False なら大きさと mtime"""
+    """1 件の記録。content が True なら内容の SHA-256、False なら大きさと mtime。読まないファイル（do-not-read.json に名前が
+    当たるもの）は content が True でも開かず、大きさと mtime（LD-78）"""
     st, failed = _lstat(path)
     if failed:
         return ["u"]
@@ -166,7 +211,7 @@ def _entry_for(path, name, budget, content, gitlink=False):
         return ["m"] if gitlink else ["d"]
     if not stat.S_ISREG(st.st_mode) or _is_device_name(name):
         return ["o"]
-    if content:
+    if content and not _is_do_not_read(name):
         return _content_entry(path, st, budget)
     return ["f", st.st_size, st.st_mtime_ns]
 

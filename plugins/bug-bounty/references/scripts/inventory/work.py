@@ -13,7 +13,8 @@ tmp/verify-queue.json（schema bb.verify-queue/1）の、まだ割り当てて�
 
 予算（取り決めの 0.3。0.1.0 は利用者が変えられない定数。試験は limits の注入で小さくする）:
 エージェントの起動 40（再発行を含む）・再試行 10・1 packet の再発行 1 回。N 回目までは発行し、N+1 回目で新しい仕事の
-発行をやめ、残りの packet を「未完了」（incomplete）にして LIMIT_EXCEEDED（終了コード 10）で止める。最初の B16 で
+発行をやめ、残りの packet（計画のままのものと、B17 で出し直せなくなった再発行待ちのもの〔LD-79〕）を「未完了」
+（incomplete）にして LIMIT_EXCEEDED（終了コード 10）で止める。最初の B16 で
 静的と設定の packet だけで上限を超えると分かれば、1 件も発行せずに止める。LLM の流れそのものはスクリプトで止められず、
 この上限は「申告と表示」である〔SC-24・P6〕。
 
@@ -381,11 +382,12 @@ def _append_packets(work, area, planned):
     work["phases"][area]["packets"] = sum(1 for packet in work["packets"] if packet["area"] == area)
 
 
-def _limit_stop(work, which, at):
-    """上限で止める: まだ発行していない packet を「未完了」にして LIMIT_EXCEEDED の 3 要素を返す。"""
+def _limit_stop(work, which, at, waiting=None):
+    """上限で止める: まだ発行していない packet と、発行済みで再発行を待つ packet（waiting。出力が不正のまま出し直せないもの）を
+    「未完了」にして LIMIT_EXCEEDED の 3 要素を返す（LD-79。数えない分は黙った打ち切りになる）。"""
     incomplete = 0
     for packet in work["packets"]:
-        if packet["status"] == "planned":
+        if packet["status"] == "planned" or (packet["id"] == waiting and packet["status"] in ("issued", "reissued")):
             packet["status"] = "incomplete"
         if packet["status"] == "incomplete":
             incomplete += 1
@@ -786,12 +788,13 @@ def work_retry(ctx, packet_id):
     record = next((item for item in work["packets"] if item["id"] == packet_id), None)
     if record is None or record["status"] not in ("issued", "reissued"):
         raise BBError("発行していない packet です: " + packet_id, exit_code=2)
+    # 上限で出し直せない packet は、再発行を待ったまま「未完了」に数える（LD-79）
     if record["attempt"] - 1 >= work["limits"]["retries_per_packet"]:  # 再発行の済んだ回数が上限に達している
-        return _limit_envelope(ctx, cmd, _limit_stop(work, "retries_per_packet", packet_id))
+        return _limit_envelope(ctx, cmd, _limit_stop(work, "retries_per_packet", packet_id, waiting=packet_id))
     if work["used"]["retries"] + 1 > work["limits"]["retries"]:
-        return _limit_envelope(ctx, cmd, _limit_stop(work, "retries", packet_id))
+        return _limit_envelope(ctx, cmd, _limit_stop(work, "retries", packet_id, waiting=packet_id))
     if work["used"]["launches"] + 1 > work["limits"]["agents"]:
-        return _limit_envelope(ctx, cmd, _limit_stop(work, "agents", packet_id))
+        return _limit_envelope(ctx, cmd, _limit_stop(work, "agents", packet_id, waiting=packet_id))
     record["status"] = "reissued"
     record["attempt"] += 1
     record["reissued_at"] = jsonio.iso_utc(ctx.deps.now())
