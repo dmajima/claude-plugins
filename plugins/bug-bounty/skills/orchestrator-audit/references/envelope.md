@@ -63,7 +63,7 @@ bb.sh の各サブコマンドが標準出力に出す封筒（1 行の JSON）�
 | `{"tool":"Bash","command":"bash \"<ENTRY>\" …","timeout_ms":…}` | Bash で command の文字列をそのまま実行する。timeout は timeout_ms が整数ならその値（B26 は必ず）、null なら 600000。run_in_background を指定しない |
 | `{"tool":"AskUserQuestion","ref":"data.ask"}` | [tools-in-window.md](tools-in-window.md) の 2 章 |
 | `{"tool":"Agent","ref":"data.packet"}` | [tools-in-window.md](tools-in-window.md) の 3 章 |
-| `{"tool":"Write","path":"<inbox の絶対パス>"}` | [tools-in-window.md](tools-in-window.md) の 1 章。直前が AskUserQuestion なら回答、Agent なら最終の応答、どちらでもなければ入力の要求（同 5 章） |
+| `{"tool":"Write","path":"<inbox の絶対パス>"}` | [tools-in-window.md](tools-in-window.md) の 1 章。直前が AskUserQuestion なら回答、Agent なら最終の応答（SubagentHandback の案内なら届いた message。同 3 章）、どちらでもなければ入力の要求（同 5 章） |
 
 - next は配列の順に、1 つずつ実行する。途中の命令が 0 以外で終わったら、残りを実行しない
 - next の report render（B28）は実行しない。B28 は bug-bounty:audit-report だけが実行する。B16・B27 の next に B28 が出たら、報告書の段として audit-report を呼ぶ（B28 の 2 回の実行を防ぐ）
@@ -74,8 +74,10 @@ bb.sh の各サブコマンドが標準出力に出す封筒（1 行の JSON）�
 
 ## 4. display の出し方
 
-- 封筒を受け取るたび、次の道具を呼ぶ前に、display の各行を応答の本文にそのまま出す
-- 行の中身と順序を変えない。言い換え・要約・省略・翻訳・行の結合をしない。行と行の間に自分の文を挟まない
+- 封筒を受け取るたび、次の道具を呼ぶ前に、display の各行を応答の本文に逐語で出す。非対話（`-p` を含む）でも省かない
+- 行の中身と順序を変えない。言い換え・要約・省略・並べ替え・翻訳・行の結合をしない。行と行の間に自分の文を挟まない
+- 原因の推測（「〜が原因の可能性」「〜のためと思われる」など）と、封筒の display・next に無い次の手段（権限モード・設定・許可の変更、別の起動の形など）を足さない。止まった理由・影響・次の手段は、stop の 3 行の文をそのまま使う
 - 自分の説明は display の前か後に分けて書き、display と矛盾させない。総合判定の語（PASS・OK・安全・問題なし）を足さない
 - stop があるときは、display の 3 行（何が起きたか・影響・次の手段）を必ず含めて出す
+- 最後の応答（`-p` では結果として残る文）でも同じにする。止まった理由や次の手段に触れるときは stop の 3 行を逐語で写し、言い換えた要約に代えない
 - display が空の封筒では、何も出さなくてよい

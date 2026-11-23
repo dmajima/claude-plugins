@@ -149,6 +149,13 @@ class Flow(unittest.TestCase):
         self.assertEqual(body["do_not_read"], {"items": ["data/dump.sql"], "total": 1})
         self.assertTrue(body["instructions"])
         self.assertNotIn("pattern", json.dumps(body["rules"]))
+        # 結果の渡し方（LD-80）: 呼び手に届く文（SubagentHandback の message か最終の応答）に全文を入れる指示が、instructions の
+        # 最後と prompt にある。初回の packet には再発行の旨を入れない
+        self.assertEqual(body["instructions"][-1], work._HANDBACK_INSTRUCTION)
+        for phrase in ("SubagentHandback の message", "全文", "「上記のとおり」", "「直前の応答のとおり」"):
+            self.assertIn(phrase, packet["prompt"])
+        self.assertNotIn(work._RETRY_INSTRUCTION, body["instructions"])
+        self.assertNotIn("再発行", packet["prompt"])
 
     def test_order_until_done(self):
         prepare(self.home, SAMPLE)
@@ -266,6 +273,12 @@ class Flow(unittest.TestCase):
         for key in ("viewpoint_ids", "rule_ids", "advisory_ids", "candidate_ids", "target_refs", "files", "candidates",
                     "viewpoints", "rules"):
             self.assertEqual(again[key], first[key])
+        # 再発行は、前の出力が不正だった旨を instructions と prompt の先頭に足し、結果の渡し方の指示を保つ（LD-80 の (2)）
+        self.assertEqual(again["instructions"], [work._RETRY_INSTRUCTION] + first["instructions"])
+        prompt = env["data"]["packet"]["prompt"].split("\n")
+        self.assertEqual(prompt[1], work._RETRY_INSTRUCTION + "。")
+        self.assertIn("```json ブロックが無かった", prompt[1])
+        self.assertIn(work._HANDBACK_INSTRUCTION, prompt[2])
 
 
 class Checks(unittest.TestCase):

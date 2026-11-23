@@ -76,7 +76,7 @@ Agent を `subagent_type` = `data.packet.subagent_type`・`description` = `data.
 
 ### 3. 最終の応答を inbox に書く
 
-Write で、`next` の Write の `path`（`out-<packet>.txt`、再発行は `out-<packet>-retry.txt`）に、最終の応答の全文を逐語で書く。要約・整形・抜き出し・JSON の手直しをしない。
+Write で、`next` の Write の `path`（`out-<packet>.txt`、再発行は `out-<packet>-retry.txt`）に、最終の応答の全文を逐語で書く。要約・整形・抜き出し・JSON の手直しをしない。Agent の結果が SubagentHandback の案内（`This agent's report was delivered to you as a message from ...`）なら、届いた handback の message の全文を書く（案内の文を書かない。SendMessage で取り戻さない）。
 
 ### 4. 台帳に取り込む
 

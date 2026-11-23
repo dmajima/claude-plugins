@@ -110,7 +110,7 @@
 
 1. `display`（「packet p0004 を発行しました（dependency-analyst・依存の段・…）。エージェントの起動 N / 40 回」）を出す
 2. Agent を呼ぶ: `subagent_type` は `data.packet.subagent_type` の文字列のまま（名前空間 `bug-bounty:` を外さない）、`prompt` は `data.packet.prompt` のまま、`description` は `data.packet.description`、`run_in_background: false`
-3. Agent の結果の本文（エージェントの最終の応答）の全体を、`next` の Write の `path` に逐語で書く。最後の ```` ```json ```` ブロックだけを抜き出したり、欄を足し引きしたりしない
+3. Agent の結果の本文（エージェントの最終の応答）の全体を、`next` の Write の `path` に逐語で書く。最後の ```` ```json ```` ブロックだけを抜き出したり、欄を足し引きしたりしない。Agent の結果が SubagentHandback の案内（`This agent's report was delivered to you as a message from "<agentId>" ...`）だけのときは、そのエージェントから届いた handback の message の全体を書く。案内の文・自分の要約を書かず、message が要約だけでも補わない。SendMessage などで取り戻さない（窓の許可名の外で、フックが止める）。json ブロックが無ければ B20 が不正として扱い、再発行を 1 回だけ促す
 4. `next` の B20 を実行し、`display` を出す
 5. B20 の封筒で分岐する
 

@@ -147,7 +147,10 @@ bash references/scripts/entry/bb.sh selftest
 ### 入口のスキルの起動と事前承認
 
 - 入口のスキル（`orchestrator-audit`・`maintain-references`）は、診断中に使わない道具（Edit・WebFetch など）を `disallowed-tools` で外しています。実機の確認（Claude Code 2.1.317）では、この起動が権限の確認になり、`-p` の acceptEdits では起動が止められ、auto・bypassPermissions では許されました。外した道具の効く範囲は、起動したターンと、そのターンのサブエージェントだけです。
-- CI（`-p`）と点検のルーチンでは、入口のスキルの起動を事前に許す設定が要ります。`--allowedTools Skill` で起動できることを確かめています（スキルの名前で絞る書式は未確認）。送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保には数えません。
+- CI（`-p`）と点検のルーチンでは、入口のスキルの起動を事前に許す設定が要ります。`--allowedTools Skill` と、名前で絞った `Skill(bug-bounty:orchestrator-audit)` で起動できることを確かめています。送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保には数えません。
+- `-p` の診断（`/bug-bounty:audit`・`/bug-bounty:retest`）には、権限モード auto（`--permission-mode auto`）が要ります。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/bug-bounty/work/`）への Write が Claude Code の安全確認（sensitive file）で止められ、Write の許可の規則を足しても通りませんでした。auto では、許可の規則を足さずに診断が進みました。auto には「安全機能の前提」の「権限モード」の残余のリスクが伴います（Claude Code 2.1.317。確認日 2026-11-24）。
+- acceptEdits の `-p` では、次の 3 つの許可の規則が効くことを確かめています（スキルとパスの名前で絞れます）: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の読み取りの `Read(//c/<プラグインのパス>/**)`（Windows の形）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。Skill だけを許すと、references の読み取り（作業ディレクトリの外）と bb.sh の起動が権限の確認で止められます。3 つを許しても、上の作業フォルダへの Write で止まります。
+- 対話の default での確認の出方（作業フォルダへの Write の確認を含む）は確かめているところです。作業フォルダの置き場所は、その結果で決めます（いまは変えていません）。
 - 利用者が起動できない設定のスキルでも、コマンドの本文の指示でモデルが起動できることを確かめています。スキルの起動の可否を安全の境界として扱いません。
 
 ## 通信とデータの扱い
@@ -205,7 +208,7 @@ bash references/scripts/entry/bb.sh selftest
 - 対象リポジトリを作業ディレクトリにした非対話（`-p`）は、顧客・出所不明の資産では開始しません。自身・自社の資産は、対話で確認した基準と一致するときだけ、静的・設定・依存に限って続行します。
 - 基準は、対象の `.claude/`・`.mcp.json`・`.claude-plugin/`・`CLAUDE.md`・`.vscode/` の内容を正規化したハッシュです。CLAUDE.md を変えただけでも基準から外れ、対話での確認がもう一度要ります。基準の更新は対話でだけ行います。
 - 使い捨ての CI では、基準のハッシュを CI の secrets か変数（コードの外）で渡し、workflow のファイルに書かないでください。基準を使わない構成として、チェックアウト先を別のディレクトリにし、作業領域で `claude -p` を起動して対象を絶対パスで指定する方法もあります。
-- 入口のスキルの起動を事前に許す設定は「入口のスキルの起動と事前承認」の節のとおりです。
+- `-p` の診断には権限モード auto が要ります。default・acceptEdits では作業フォルダへの Write が Claude Code の安全確認で止められ、診断を始められません。auto の残余のリスク、効いた許可の規則、入口のスキルの起動を事前に許す設定は「入口のスキルの起動と事前承認」の節のとおりです。
 
 ## ファイル構成
 

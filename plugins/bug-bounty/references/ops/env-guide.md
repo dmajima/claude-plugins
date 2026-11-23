@@ -19,7 +19,10 @@
 - 対象を作業ディレクトリにした非対話（`-p`）は、顧客・出所不明の資産では開始しない。自身・自社の資産は、対話で確認した基準と一致するときだけ、静的・設定・依存に限って続行する（`../safety/scope-rules.md` の 9 章）
 - 基準は、対象の `.claude/`・`.mcp.json`・`.claude-plugin/`・`CLAUDE.md`・`.vscode/` の内容を正規化（改行コード・パス区切り・ファイルの順序）したハッシュ（scope.json の `config_baseline`）。更新は対話でだけ行う。CLAUDE.md を変えただけでも基準から外れ、対話での確認がもう一度要る
 - 使い捨ての CI では、基準のハッシュを CI の secrets か変数（コードの外）で渡す。workflow のファイルに書かない。基準を使わない構成として、チェックアウト先を別のディレクトリにし、作業領域で `claude -p` を起動して対象を絶対パスで指定する方法もある
-- CI（`-p`）と点検のルーチンでは、入口のスキル（orchestrator-audit・maintain-references）の起動が権限の確認になる。入口のスキルの起動を事前承認する設定が要る（設定の書式は、完了前のデモで確かめてから記す。probe の起動は事前承認しない）
+- CI（`-p`）と点検のルーチンでは、入口のスキル（orchestrator-audit・maintain-references）の起動が権限の確認になる。入口のスキルの起動を事前承認する設定が要る（`--allowedTools Skill` と、名前で絞った `Skill(bug-bounty:orchestrator-audit)` で起動できた。probe の起動は事前承認しない。事前承認は安全の担保に数えない）
+- `-p` の診断（audit・retest）には権限モード auto（`--permission-mode auto`）が要る。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/bug-bounty/work/`）への Write が Claude Code の安全確認（sensitive file）で止められ、Write の許可の規則（`Write(//c/Users/<ユーザー>/.claude/.local/plugins/bug-bounty/work/**)`）を足しても通らない。auto では許可の規則を足さずに診断が進んだ。auto は固定文 FT-S3 の残余のリスク（承認の質問を経ない送信路の起動を、Claude Code の権限の確認で人が止める経路が無い）を伴う（Claude Code 2.1.317。確認日 2026-11-24）
+- acceptEdits の `-p` で効いた許可の規則（スキルとパスの名前で絞れる）: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の `Read(//c/<プラグインのパス>/**)`（Windows の形。2.3）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。Skill だけを許すと、references の Read（作業ディレクトリの外）と bb.sh の Bash が権限の確認で止められる。3 つを許しても、上の作業フォルダへの Write で止まる
+- 対話の default での確認の出方（作業フォルダへの Write の確認を含む）は確かめているところで、作業フォルダの置き場所はその結果で決める（いまの置き場所は変えていない）
 
 ### 2.2 設定の推奨
 
