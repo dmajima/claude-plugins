@@ -47,6 +47,8 @@ RESTART_SAME_TIME = "承認の時刻が計画の作成の時刻より後では�
 # 同じ時刻の中止の停止（NOT_APPROVED）の影響の文（一覧の影響は空なので、場面ごとに呼び手が書く）
 SAME_TIME_IMPACT = "承認を記録していないため、この実行では診断を始めません"
 SAME_TIME_IMPACT_RETEST = "承認を記録していないため、動的確認をしません（静的の再検査は続けます）"
+# retest の承認を記録できなかったときに足す文（next は静的の再検査〔B23〕。動的確認は次の retest で行う。LD-58 の (1)）
+RETEST_CONTINUE = "この実行は動的確認をせず、静的の再検査を続けます（動的確認は、この実行を終えた後に retest をやり直してください）"
 ENV_URL_TEMPLATE = (
     "動的確認の宛先を、次の形で 1 メッセージに書いてください。",
     "検証環境の URL（http:// か https:// で始まる 1 つ）:",
@@ -688,9 +690,10 @@ def _mark_used(deps, run_id, record, answers):
 # ---- B12 ask record（場面ごと）----
 
 
-def _abort(cmd, run_id, deps, display, impact=None):
+def _abort(cmd, run_id, deps, display, impact=None, next_rest=None):
     """中止（終了コード 0・NOT_APPROVED・承認を記録しない）。impact を渡すと、NOT_APPROVED の停止の 3 要素（stop）も付ける
-    （同じ時刻の中止。stop が None にならないようにする）"""
+    （同じ時刻の中止。stop が None にならないようにする）。next は既定で session end。retest の計画の承認の中止は
+    next_rest に静的の再検査の命令（B23）を渡す（LD-58 の (1)）"""
     entry = common.entry_spelling(deps, run_id)
     data = {"approved": False}
     stop = None
@@ -698,8 +701,8 @@ def _abort(cmd, run_id, deps, display, impact=None):
     if impact is not None:
         stop = reasons.book().stop("NOT_APPROVED", impact=impact)
         lines += reasons.display_lines(stop)
-    return output.envelope(cmd, run_id, 0, stop=stop, reasons=["NOT_APPROVED"], display=lines,
-                           next_=[output.bash_next(entry, "session end --run " + run_id)], data=data)
+    rest = next_rest or "session end --run " + run_id
+    return output.envelope(cmd, run_id, 0, stop=stop, reasons=["NOT_APPROVED"], display=lines, next_=[output.bash_next(entry, rest)], data=data)
 
 
 def _record_acceptance(deps, run_id, record, answers):
@@ -999,7 +1002,11 @@ def record_rerun(deps, run_id, state, run_doc, record, answers):
 
 
 def record_retest(deps, run_id, state, run_doc, record, answers):
+    """retest の ① 対象・② 計画の承認の回答。② の「実施しない」・承認の期限切れ（計画の作成から 600 秒）・同じ時刻は、
+    動的確認だけをやめて next を静的の再検査（B23 retest version）にする（LD-58 の (1)）。① の「中止」（再確認をしない
+    選択）と、計画・範囲が登録簿と食い違うときは session end"""
     cmd = "ask record"
+    static_next = "retest version --run " + run_id
     plan_doc, _status, loc = plan_mod.load_plan(deps, state, run_id)
     if plan_doc is None or plan_doc["plan_hash"] != record["plan_hash"] or plan_doc["dynamic"] is None:
         return _abort(cmd, run_id, deps, [RESTART_PLAN_CHANGED])
@@ -1010,11 +1017,11 @@ def record_retest(deps, run_id, state, run_doc, record, answers):
             return _abort(cmd, run_id, deps, ["再確認の対象が選ばれなかったため、動的確認をしません"])
         plan_hash = plan_doc["variants"][int(target.split(":", 1)[1])]["plan_hash"]
     if _single(answers, "approval", "abort") != "run":
-        return _abort(cmd, run_id, deps, ["計画の承認が得られなかったため、動的確認をしません（静的の再検査は続けます）"])
+        return _abort(cmd, run_id, deps, ["計画の承認が得られなかったため、動的確認をしません（静的の再検査は続けます）"], next_rest=static_next)
     if not _after_plan(deps, plan_doc):
-        return _abort(cmd, run_id, deps, [RESTART_SAME_TIME], impact=SAME_TIME_IMPACT_RETEST)
+        return _abort(cmd, run_id, deps, [RESTART_SAME_TIME, RETEST_CONTINUE], impact=SAME_TIME_IMPACT_RETEST, next_rest=static_next)
     if not _plan_fresh(deps, plan_doc):
-        return _abort(cmd, run_id, deps, [RESTART_PLAN_STALE % scope_guard.APPROVAL_TTL_S])
+        return _abort(cmd, run_id, deps, [RESTART_PLAN_STALE % scope_guard.APPROVAL_TTL_S, RETEST_CONTINUE], next_rest=static_next)
     scope_doc, _scope_status, loc = scope_guard.load_scope(deps, state, loc)
     if scope_doc is None:
         return _abort(cmd, run_id, deps, ["範囲が登録簿と一致しないため、承認を記録しません。" + RESTART])
@@ -1173,15 +1180,18 @@ def record_env(deps, run_id, state, run_doc, record, answers):
     entry = common.entry_spelling(deps, run_id)
     display = ["動的環境を登録しました: %s（%s）" % (env["env_id"], target.url)]
     item_codes = []
-    if scope_guard.env_class(env) == "production":
+    production = scope_guard.env_class(env) == "production"
+    if production:
+        # 0.1.0 は本番相当に送らないので、承諾の雛形と所有確認のトークンを求めない（LD-58 の (2)）
         display.append("環境の条件が「はい」でないため、本番相当として扱い、動的確認をしません")
+        display.append(fixedtext.get("FT-M.production"))
         item_codes.append("PROD_UNSUPPORTED")
     next_steps = []
     if admin == "partial":
         next_steps.append(output.bash_next(entry, "ask make --run %s --step layers" % run_id))
-    else:
+    elif not production:
         next_steps.append(output.bash_next(entry, "consent template --run " + run_id))
-    if ownership == "will_place":
+    if ownership == "will_place" and not production:
         next_steps.append(output.bash_next(entry, "scope token --run %s --env %s" % (run_id, env["env_id"])))
     data = {"registered": True, "env_id": env["env_id"], "class": scope_guard.env_class(env)}
     return output.envelope(cmd, run_id, 0, reasons=item_codes, display=display, next_=next_steps, data=data)
@@ -1202,8 +1212,13 @@ def record_layers(deps, run_id, state, run_doc, record, answers):
     common.save_run_doc(deps, run_id, run_doc)
     flush_records(deps, run_id, loc)
     entry = common.entry_spelling(deps, run_id)
+    display = ["関与する層を記録しました（%d 件）" % len(selected)]
+    if scope_guard.env_class(env) == "production":
+        # 本番相当の環境は承諾の雛形を求めない（LD-58 の (2)。record_env と同じ）
+        display.append(fixedtext.get("FT-M.production"))
+        return output.envelope("ask record", run_id, 0, reasons=["PROD_UNSUPPORTED"], display=display, data={"layers": selected})
     next_steps = [output.bash_next(entry, "consent template --run " + run_id)]
-    return output.envelope("ask record", run_id, 0, display=["関与する層を記録しました（%d 件）" % len(selected)], next_=next_steps, data={"layers": selected})
+    return output.envelope("ask record", run_id, 0, display=display, next_=next_steps, data={"layers": selected})
 
 
 # ---- B12 ask record ----

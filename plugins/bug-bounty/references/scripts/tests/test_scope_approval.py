@@ -184,6 +184,9 @@ def display_requests(spec):
         requests.append(
             {"plan_item_id": "i%04d" % (index + 1), "finding_id": display_finding(item["f"]), "method": item["m"], "url": url, "check_class": item["c"], "derive": None}
         )
+        if item.get("h"):
+            # 手掛かりから作った要求（LD-59 の (1)。B24 が写す hint_run_id）
+            requests[-1]["hint_run_id"] = item["h"]
     return requests
 
 
@@ -248,16 +251,21 @@ class RequestDisplayTable(unittest.TestCase):
         longest = max(self.classes, key=lambda class_id: len(plan_mod.check_label(class_id, self.classes)))
         params = "&".join("%s=v" % name for name in ("x" * (plan_mod.MAX_LISTED_PARAMS // 2 - 1), "y" * (plan_mod.MAX_LISTED_PARAMS // 2 - 1)))
         path = "/" + "a" * (plan_mod.MAX_LISTED_PATH - 1)
+        # 監査の時点の文も上限いっぱい（MAX_HINT_RUNS を超える数の run_id）にする
+        runs = ["r2026110%dT010000Z-%08x" % (k, k) for k in range(1, plan_mod.MAX_HINT_RUNS + 2)]
         requests = [
-            {"plan_item_id": "i%04d" % k, "finding_id": display_finding(k), "method": "HEAD", "url": DISPLAY_BASE + path + "?" + params, "check_class": longest, "derive": None}
+            {"plan_item_id": "i%04d" % k, "finding_id": display_finding(k), "method": "HEAD", "url": DISPLAY_BASE + path + "?" + params, "check_class": longest, "derive": None,
+             "hint_run_id": runs[k % len(runs)]}
             for k in range(1, plan_mod.MAX_LISTED_GROUPS + 1)
         ]
         line = plan_mod.content_line(common.dynamic_block("e1", "local", requests, False), self.classes)
         self.assertNotIn(plan_mod.DETAIL_IN_PLAN, line)
+        self.assertIn(" ほか 1 件 のコード", line)
         self.assertLessEqual(len(line), limit)
         every = list(self.classes) + [plan_mod.VERSION_CLASS, plan_mod.OWNERSHIP_CLASS]
         requests = [
-            {"plan_item_id": "i%04d" % (k + 1), "finding_id": display_finding(k + 1), "method": "GET", "url": DISPLAY_BASE + "/", "check_class": class_id, "derive": None}
+            {"plan_item_id": "i%04d" % (k + 1), "finding_id": display_finding(k + 1), "method": "GET", "url": DISPLAY_BASE + "/", "check_class": class_id, "derive": None,
+             "hint_run_id": runs[k % len(runs)]}
             for k, class_id in enumerate(every)
         ]
         line = plan_mod.content_line(common.dynamic_block("e1", "local", requests, False), self.classes)

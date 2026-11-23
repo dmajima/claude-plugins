@@ -4,6 +4,8 @@
 # - 宛先と範囲の照合（probe から呼ぶ。core/netpolicy の判定に、資産区分・環境区分の判定を前に足す）
 # - 承認の束縛の照合（SC-7 の R-3。probe から呼ぶ）・所有確認の判定とトークン（SC-6・AC-10）
 # - 対象の中にある scope・承諾・計画のファイルは読まない（データ面の対象フォルダの、登録簿と一致するものだけを使う）
+# - retest で使う環境は retest_env（回答の期限内の最新。LD-58 の (3)。judge の choose_env と共有）。B07 は、それが無ければ
+#   step=env、それが検証環境で承諾が足りなければ承諾の入力要求を next に出す（LD-58 の (4)）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -719,6 +721,8 @@ def consume_approval(deps, state, run_id, plan_hash):
 
 _ASSET_LABELS = {"self": "自分または自社", "company": "自分または自社", "customer": "受託開発先の顧客"}
 _CLASS_LABELS = {"local": "ローカル", "local_undeclared": "ローカル（申告の前）", "staging": "検証環境", "production": "本番相当"}
+ENV_CONSENT_LINE = "動的環境 %s（検証環境）の承諾の記録が%s。次の入力要求で承諾を入力してください（計画の承認のときに記録します）"
+_ENV_CONSENT_REASONS = {"NO_ENV": "ありません", "CONSENT_EXPIRED": "期間の外です", "CONSENT_SCOPE": "動的確認を含みません"}
 
 
 def scope_diffs(deps, state, scope_doc, consent_doc, today):
@@ -748,8 +752,37 @@ def scope_diffs(deps, state, scope_doc, consent_doc, today):
     return diffs
 
 
-def required_steps(state, scope_status, scope_doc, consent_ok, diffs):
-    """この実行で要る質問の場面（5.5 の step）と、承諾の入力要求が要るか"""
+def answers_valid(env, today):
+    """環境の回答（環境の条件・所有確認の手段など）が期限内か（answers_valid_until が日付として読めて、今日がその日以前）"""
+    try:
+        return today <= jsonio.parse_date(env.get("answers_valid_until"))
+    except jsonio.JsonError:
+        return False
+
+
+def retest_env(scope_doc, today):
+    """retest の動的な再確認に使う環境（LD-58 の (3)）: 回答の期限内の環境のうち最新の登録（environments の並びの最後。
+    登録は末尾に足し、環境は消さない）。区分では絞らない（本番相当なら計画の段で PROD_UNSUPPORTED）。無ければ None で、
+    B07 が step=env で登録を求める。ledger/judge.py の choose_env も同じ関数を使い、B07 の判定と食い違わせない"""
+    envs = [env for env in (scope_doc or {}).get("environments") or [] if isinstance(env, dict)]
+    for env in reversed(envs):
+        if answers_valid(env, today):
+            return env
+    return None
+
+
+def env_consent_needed(scope_doc, consent_doc, today):
+    """retest で使う環境が検証環境（staging）で、自身・自社の検証環境の承諾の記録が無い・期限切れなどで足りないか
+    （LD-58 の (4)。local は承諾が要らず、本番相当は 0.1.0 で送らないので求めない）"""
+    if scope_doc is None or scope_doc["asset_class"] not in ("self", "company"):
+        return False
+    env = retest_env(scope_doc, today)
+    return env is not None and env_class(env) == "staging" and bool(consent_mod.env_consent_codes(consent_doc, today))
+
+
+def required_steps(state, scope_status, scope_doc, consent_ok, diffs, today=None, consent_doc=None):
+    """この実行で要る質問の場面（5.5 の step）と、承諾の入力要求が要るか。retest は、回答の期限内の環境（retest_env）が
+    無ければ step=env、使う環境の検証環境の承諾が足りなければ承諾の入力要求（B24 の前に入力し、計画の承認で記録する）"""
     args = state.get("args") if isinstance(state.get("args"), dict) else {}
     if args.get("report_only"):
         return [], False
@@ -758,10 +791,12 @@ def required_steps(state, scope_status, scope_doc, consent_ok, diffs):
     if state.get("mode") == "retest":
         if scope_status != registry.FILE_OK:
             return ["asset"], False
-        if not scope_doc["environments"] or any(diff["kind"] == "answers_expired" for diff in diffs):
+        if today is None or retest_env(scope_doc, today) is None:
             steps.append("env")
         steps.append("retest")
-        return steps, customer and not consent_ok
+        if customer:
+            return steps, not consent_ok
+        return steps, today is not None and "env" not in steps and env_consent_needed(scope_doc, consent_doc, today)
     if scope_status != registry.FILE_OK:
         steps.append("asset")
     elif [diff for diff in diffs if diff["kind"] in RERUN_KINDS]:
@@ -781,7 +816,7 @@ def show(deps, run_id):
         scope_doc["asset_class"] if scope_doc else None, consent_doc, today, "static"
     )
     diffs = scope_diffs(deps, state, scope_doc, consent_doc, today) if scope_doc else []
-    steps, need_consent = required_steps(state, scope_status, scope_doc, consent_ok, diffs)
+    steps, need_consent = required_steps(state, scope_status, scope_doc, consent_ok, diffs, today, consent_doc)
     attended = common.attended_value(state)
     display = []
     summary = None
@@ -808,6 +843,12 @@ def show(deps, run_id):
             display.append("  %s: %s（%s）" % (env["env_id"], env["base_url"], _CLASS_LABELS[env["class"]]))
     if diffs:
         display.append("前回からの差分: " + "・".join(sorted(set(diff["kind"] for diff in diffs))))
+    env_consent = None
+    if need_consent and scope_doc is not None and scope_doc["asset_class"] != "customer":
+        # retest で使う検証環境の承諾が足りない（LD-58 の (4)）。入力は B24 の前、記録は計画の承認のとき
+        env_consent = {"env_id": retest_env(scope_doc, today)["env_id"], "codes": consent_mod.env_consent_codes(consent_doc, today)}
+        if attended == "interactive":
+            display.append(ENV_CONSENT_LINE % (env_consent["env_id"], _ENV_CONSENT_REASONS.get(env_consent["codes"][0], "足りません")))
     if attended != "interactive":
         steps = []
     entry = common.entry_spelling(deps, run_id)
@@ -823,6 +864,7 @@ def show(deps, run_id):
         "diffs": diffs,
         "steps": steps,
         "need_consent": bool(need_consent),
+        "env_consent": env_consent,
         "attended": attended,
         "target_dir": loc.target_dir if loc is not None else None,
     }

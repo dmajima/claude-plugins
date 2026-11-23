@@ -587,14 +587,17 @@ class RetestPlan(Base):
         から作り、承認の質問の本文も同じ行になる。群ごとに経路・パラメータ・確認のクラス・件数を出し、版の要求は「版の確認」。
         送る値は本文にも質問にも出さない。変種が無ければ承認の件数は計画の件数そのもの"""
         self.set_version_source({"kind": "header", "name": "X-App-Version", "pattern": "^(.+)$"})
-        values = ["1", "1%20AND%2023%3D23", "1%20AND%2023%3D25", "1"]
+        # 送る値は中立の値にする（LD-59 の (6)）。表示に出ないことだけを確かめる
+        values = ["value-original", "value-second", "value-third", "value-original"]
         roles = ["sqli_original", "sqli_true", "sqli_false", "sqli_original_repeat"]
         sqli = [
             {"kind": "check", "finding_id": self.ids[1], "method": "GET", "url": "http://127.0.0.1:8080/items?id=" + value, "check_class": "DYN-A-SQLI-CMP", "derive": role, "route": "/items", "param": "id"}
             for value, role in zip(values, roles)
         ]
-        marker = "bb0123456789abcdef%3C%22%27%3E"
-        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + marker, "check_class": "DYN-A-XSS-REFL", "derive": "reflection", "route": "/search", "param": "q"}
+        marker = "bb0123456789abcdef"
+        hint_run = "r20261120T010000Z-aaaaaaaa"
+        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + marker, "check_class": "DYN-A-XSS-REFL", "derive": "reflection", "route": "/search", "param": "q",
+               "hint_run_id": hint_run}
         self.write_requests([self.VERSION, xss] + sqli)
         code, env = plan_make(self.home)
         self.assertEqual(code, 0)
@@ -607,6 +610,9 @@ class RetestPlan(Base):
         self.assertIn("計 6 件（版の確認: GET /・1 件／", line)
         self.assertIn("%s %s: GET /search のパラメータ q・1 件" % (self.ids[0], classes["DYN-A-XSS-REFL"]["title"]), line)
         self.assertIn("%s %s: GET /items のパラメータ id・4 件" % (self.ids[1], classes["DYN-A-SQLI-CMP"]["title"]), line)
+        # 手掛かりから作った要求の古さ（LD-59 の (1)）: 計画に写した hint_run_id から「監査の時点」の文を出す
+        self.assertEqual([item.get("hint_run_id") for item in plan_doc["dynamic"]["requests"]], [None, hint_run, None, None, None, None])
+        self.assertIn("）。参照系の確認は監査の時点 %s のコード。" % hint_run, line)
         code, env = make(self.home, "retest")
         check_question_shape(self, env)
         questions = env["data"]["ask"]["questions"]
@@ -615,8 +621,26 @@ class RetestPlan(Base):
         self.assertIn("GET/HEAD 6 件", questions[0]["options"][1]["label"])
         self.assertNotIn("最大", questions[0]["options"][1]["label"])
         for text in (line, questions[0]["question"], json.dumps(questions, ensure_ascii=False)):
-            for value in (marker, "bb0123456789abcdef", "AND", "%3D"):
+            for value in (marker, "value-"):
                 self.assertNotIn(value, text)
+
+    def test_hint_run_and_observed_name_are_copied(self):
+        """手掛かりから作った要求の hint_run_id（承認画面の監査の run_id）と observe_name（観察する Cookie の名前）を計画に写す。
+        値の無い・形の違う欄は計画に持たない（LD-59 の (1)(2)）"""
+        base = {"kind": "check", "method": "GET", "url": "http://127.0.0.1:8080/login", "check_class": "DYN-P-COOKIE", "derive": "cookie_secure"}
+        self.write_requests(
+            [
+                dict(base, finding_id=self.ids[0], hint_run_id="r20261120T010203Z-0a1b2c3d", observe_name="sid"),
+                dict(base, finding_id=self.ids[1], hint_run_id=None, observe_name=None),
+                dict(base, finding_id=self.ids[2], hint_run_id="run-1", observe_name="a=b"),
+            ]
+        )
+        code, env = plan_make(self.home)
+        self.assertEqual(code, 0)
+        plan_doc, _status, _loc = plan_mod.load_plan(self.home.deps, self.home.state(), RUN)
+        extra = [dict((key, item[key]) for key in ("hint_run_id", "observe_name") if key in item) for item in plan_doc["dynamic"]["requests"]]
+        self.assertEqual(extra, [{"hint_run_id": "r20261120T010203Z-0a1b2c3d", "observe_name": "sid"}, {}, {}])
+        self.assertEqual(plan_mod.validate_plan(plan_doc), [])
 
     def test_version_request_alone_is_not_planned(self):
         """指摘の要求が 1 件も残らなければ、版の要求だけの計画を作らない"""

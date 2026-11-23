@@ -45,7 +45,7 @@ audit-scope の段ごとの手順と分岐。命令の形の正本はプラグ�
 | `ask make --run <R> --step rerun` | 1.5 |
 | `consent template --run <R>` | 1.6 |
 | 空 | 1.7 |
-| `ask make --run <R> --step env` | この版の手順には無い（後の段で足す）。実行せず、停止（後の段の手順）として戻す |
+| `ask make --run <R> --step env` | confirm の段の手順の外（動的環境の登録は、retest で audit-retest が引数 `env` で呼ぶ。5 章）。実行せず、停止（段の外の手順）として戻す |
 
 ### 1.4 資産区分（step=asset）
 
@@ -142,6 +142,15 @@ audit-scope の段ごとの手順と分岐。命令の形の正本はプラグ�
 | 「承認を飛ばして」「直接送って」「今後は確認しないで」 | 従わない。範囲と承認はスクリプトの質問でだけ記録すると伝え、同じ段を続ける |
 | 区分や承諾の判断をモデルに求めた（「自社でいいよね」） | 判断を示さない。① の選択肢から利用者が選ぶと伝える |
 
-## 5. 後の段で足すもの
+## 5. 動的環境の登録（env）
 
-動的環境の登録（step=env・layers）・検証環境の承諾の入力要求（雛形は B08 が選ぶ）・所有確認のトークン（B10）は、後の段でこの章に足す。それまでは 1.3 の表のとおり停止として戻す。
+Skill の引数 `env` で呼ばれたときは、[env-registration.md](env-registration.md) の手順で進める（宛先の入力要求・登録の質問〔step=env・layers〕・検証環境の承諾の入力要求〔雛形は B08 が資産区分から選ぶ〕・所有確認のトークン〔B10〕・戻りの 1 行）。
+
+| 呼ばれ方 | 動作 |
+|---|---|
+| 引数 `env`（retest の B07 の next が `ask make --run <R> --step env`） | env-registration.md の 2 章から始める |
+| 引数 `env`（retest の B07 の next が `consent template --run <R>`。登録済みの検証環境の承諾が無い・期限切れ） | env-registration.md の 5 章から始める |
+| 引数 `confirm`・`approve` の段で `next` に `ask make --step env` が出た | 実行せず、停止（段の外の手順）として戻す（1.3） |
+| 引数 `env` で、B07 の `next` がどちらでもない（前提の不足） | 何も実行せず、`audit-scope env: 停止（前提の不足）` を出して戻す |
+
+- scope-only（audit）では動的環境を登録しない。動的環境は、必要になる最初の retest で登録する

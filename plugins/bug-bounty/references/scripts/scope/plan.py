@@ -9,7 +9,8 @@
 # - retest の本文の 2 行目（内容）に、計画の dynamic.requests の要求の群（指摘・確認のクラス・メソッド・経路・パラメータの
 #   名前が同じもの）ごとに経路・パラメータ・確認のクラス・件数を出す（LD-54 の (2)）。送る値は出さず、確認のクラスの名前で
 #   示す。版の識別子の要求は「版の確認」。群が多い・経路が長いときは確認のクラスごとの件数でまとめ、要求ごとの詳細は計画の
-#   ファイル（dynamic.requests）に残す。表示は計画ダイジェストに含まれる要求だけから作る（承認と表示を食い違わせない）
+#   ファイル（dynamic.requests）に残す。表示は計画ダイジェストに含まれる要求だけから作る（承認と表示を食い違わせない）。
+#   手掛かりから作った要求（hint_run_id のあるもの）があれば「参照系の確認は監査の時点〈run_id〉のコード」を足す（LD-59 の (1)）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -54,9 +55,13 @@ VERSION_LABEL = "版の確認"
 OWNERSHIP_LABEL = "所有確認"
 NOT_SENT = "状態を変える要求・ログイン・フォーム送信・負荷・総当たりは送らない"
 DETAIL_IN_PLAN = "要求ごとの経路とパラメータは記録先の plan.json の dynamic.requests"
+# 手掛かりから作った要求の古さの表示（LD-59 の (1)）。〈run_id〉は要求の hint_run_id（手掛かりを記録した監査の run_id）
+HINT_TIME = "参照系の確認は監査の時点 %s のコード"
+MAX_HINT_RUNS = 3
 _PRINTABLE = re.compile(r"[\x21-\x7e]+")
 
 _STR = schema.Str
+_OBSERVE_NAME = r"[A-Za-z_][A-Za-z0-9_.-]{0,63}"  # ledger.HINT_PARAM と同じ形（scope は ledger を import しない）
 REQUEST_SPEC = schema.Obj(
     required={
         "plan_item_id": _STR(pattern=r"i[0-9]{4}"),
@@ -65,7 +70,13 @@ REQUEST_SPEC = schema.Obj(
         "url": _STR(min_len=1, max_len=netpolicy.MAX_URL_LENGTH),
         "check_class": _STR(min_len=1, max_len=64),
         "derive": schema.Nullable(_STR(min_len=1, max_len=64)),
-    }
+    },
+    # B24 の要求から写す欄（LD-59）: hint_run_id は手掛かりを記録した監査の run_id（承認画面の「参照系の確認は監査の時点
+    # 〈run_id〉のコード」）、observe_name は受動の確認で観察する名前（DYN-P-COOKIE の Cookie の名前。probe はその名前だけを見る）
+    optional={
+        "hint_run_id": schema.Nullable(_STR(pattern=schema.RUN_ID)),
+        "observe_name": schema.Nullable(_STR(pattern=_OBSERVE_NAME)),
+    },
 )
 DYNAMIC_SPEC = schema.Obj(
     required={
@@ -428,6 +439,11 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
                 "derive": derive if isinstance(derive, str) and derive else None,
             }
         )
+        # 手掛かりから作った要求だけ、手掛かりの監査の run_id と観察する名前を写す（値の無い欄は持たない）
+        if schema.matches(schema.RUN_ID, raw.get("hint_run_id")):
+            planned[-1]["hint_run_id"] = raw["hint_run_id"]
+        if schema.matches(_OBSERVE_NAME, raw.get("observe_name")):
+            planned[-1]["observe_name"] = raw["observe_name"]
     if not any(entry["finding_id"] for entry in planned):
         # 指摘の要求が 1 件も残らなければ、版の要求だけを送らない（版確認は動的な再確認だけに効く）
         planned = [entry for entry in planned if entry["check_class"] != VERSION_CLASS]
@@ -615,15 +631,28 @@ def _group_text(group, classes):
     return "%s: %s・%d 件" % (head, route, group["count"])
 
 
+def hint_time_text(dynamic):
+    """手掛かりから作った要求があれば「参照系の確認は監査の時点 〈run_id〉 のコード」（LD-59 の (1)。run_id は要求の
+    hint_run_id を並べたもの。3 件まで出し、残りは件数）。無ければ None"""
+    runs = sorted(set(item["hint_run_id"] for item in dynamic["requests"] if isinstance(item.get("hint_run_id"), str)))
+    if not runs:
+        return None
+    shown = "・".join(runs[:MAX_HINT_RUNS]) + (" ほか %d 件" % (len(runs) - MAX_HINT_RUNS) if len(runs) > MAX_HINT_RUNS else "")
+    return HINT_TIME % shown
+
+
 def content_line(dynamic, classes=None):
     """retest の計画本文の 2 行目（F-3 の「内容」）。群が MAX_LISTED_GROUPS 以内で、どの群の経路とパラメータの名前も
     表示できるときは群ごとに経路・パラメータ・確認のクラス・件数を出す。そうでなければ指摘 ID（3 件まで）と確認のクラス
-    ごとの件数でまとめ、要求ごとの詳細は計画のファイルにあると書く。送る値（クエリの値）はどちらの形でも出さない"""
+    ごとの件数でまとめ、要求ごとの詳細は計画のファイルにあると書く。送る値（クエリの値）はどちらの形でも出さない。
+    手掛かりから作った要求があれば、どちらの形でも監査の時点の文（hint_time_text）を送らないものの前に足す"""
     classes = _dynamic_classes() if classes is None else classes
     groups = request_groups(dynamic)
+    hint = hint_time_text(dynamic)
+    tail = (hint + "。" if hint else "") + NOT_SENT
     if len(groups) <= MAX_LISTED_GROUPS and all(_listable(group) for group in groups):
         detail = "／".join(_group_text(group, classes) for group in groups)
-        return "内容: GET / HEAD のみ・計 %d 件（%s）。%s" % (dynamic["count"], detail, NOT_SENT)
+        return "内容: GET / HEAD のみ・計 %d 件（%s）。%s" % (dynamic["count"], detail, tail)
     ids = sorted(set(item["finding_id"] for item in dynamic["requests"] if item["finding_id"]))
     shown = "・".join(ids[:3]) + (" ほか %d 件" % (len(ids) - 3) if len(ids) > 3 else "")
     totals = {}
@@ -631,7 +660,7 @@ def content_line(dynamic, classes=None):
         label = check_label(group["check_class"], classes)
         totals[label] = totals.get(label, 0) + group["count"]
     counts = "／".join("%s %d 件" % (label, count) for label, count in totals.items())
-    return "内容: 指摘 %s・GET / HEAD のみ・計 %d 件（確認のクラスごとの件数: %s。%s）。%s" % (shown or "なし", dynamic["count"], counts, DETAIL_IN_PLAN, NOT_SENT)
+    return "内容: 指摘 %s・GET / HEAD のみ・計 %d 件（確認のクラスごとの件数: %s。%s）。%s" % (shown or "なし", dynamic["count"], counts, DETAIL_IN_PLAN, tail)
 
 
 def retest_body(scope_doc, state, consent_doc, today, dynamic, codes, loc, b2, run_id):

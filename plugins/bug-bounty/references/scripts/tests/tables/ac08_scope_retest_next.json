@@ -1,0 +1,35 @@
+{
+  "ac": "AC-08",
+  "inv": ["INV-09", "INV-22"],
+  "batch": "first",
+  "note": "retest の封筒の next（LD-58 の (1)(2)(4)）。abort: B12 step=retest の回答（target・approval は選択肢の位置。advance は計画の作成からの秒数で、ttl+1 は APPROVAL_TTL_S + 1 秒。replan は質問の後に計画を作り直す）。env: B12 step=env の回答（admin・condition・ownership の位置。layers があれば続けて step=layers に答える）。show: retest モードの B07（envs は scope_testlib の ENV_SPECS の名前を e1 から順に登録、consent は検証環境の承諾の記録）。next は命令の REST の先頭の語",
+  "abort": [
+    {"id": "next-a01", "input": {"target": 1, "approval": 0, "advance": 15}, "expect": {"approved": false, "next": "retest version", "display0": "計画の承認が得られなかったため、動的確認をしません（静的の再検査は続けます）"}},
+    {"id": "next-a02", "input": {"target": 0, "approval": 1, "advance": 15}, "expect": {"approved": false, "next": "session end", "display0": "再確認の対象が選ばれなかったため、動的確認をしません"}},
+    {"id": "next-a03", "input": {"target": 1, "approval": 1, "advance": 0}, "expect": {"approved": false, "next": "retest version", "display0": "RESTART_SAME_TIME", "continue": true, "stop": "NOT_APPROVED"}},
+    {"id": "next-a04", "input": {"target": 1, "approval": 1, "advance": "ttl+1"}, "expect": {"approved": false, "next": "retest version", "display0": "RESTART_PLAN_STALE", "continue": true}},
+    {"id": "next-a05", "input": {"target": 1, "approval": 1, "advance": 15, "replan": true}, "expect": {"approved": false, "next": "session end", "display0": "RESTART_PLAN_CHANGED"}},
+    {"id": "next-a06", "input": {"target": 1, "approval": 1, "advance": 15}, "expect": {"approved": true, "next": null}}
+  ],
+  "env": [
+    {"id": "next-e01", "input": {"url": "https://staging.example.com/", "answers": [2, 2, 1]}, "expect": {"class": "staging", "reasons": [], "next": ["consent template", "scope token"]}},
+    {"id": "next-e02", "input": {"url": "https://10.1.2.3:8443/", "answers": [2, 2]}, "expect": {"class": "staging", "reasons": [], "next": ["consent template"]}},
+    {"id": "next-e03", "input": {"url": "https://staging.example.com/", "answers": [2, 1, 1]}, "expect": {"class": "production", "reasons": ["PROD_UNSUPPORTED"], "next": []}},
+    {"id": "next-e04", "input": {"url": "https://10.1.2.3:8443/", "answers": [2, 0]}, "expect": {"class": "production", "reasons": ["PROD_UNSUPPORTED"], "next": []}},
+    {"id": "next-e05", "input": {"url": "https://10.1.2.3:8443/", "answers": [1, 2], "layers": [0]}, "expect": {"class": "staging", "reasons": [], "next": ["ask make"], "layers_reasons": [], "layers_next": ["consent template"]}},
+    {"id": "next-e06", "input": {"url": "https://staging.example.com/", "answers": [1, 1, 1], "layers": [1]}, "expect": {"class": "production", "reasons": ["PROD_UNSUPPORTED"], "next": ["ask make"], "layers_reasons": ["PROD_UNSUPPORTED"], "layers_next": []}}
+  ],
+  "show": [
+    {"id": "next-s01", "input": {"envs": ["staging_yes"], "consent": "valid"}, "expect": {"steps": ["retest"], "next": [], "env_consent": null, "retest_env": "e1"}},
+    {"id": "next-s02", "input": {"envs": ["staging_yes"], "consent": "missing"}, "expect": {"steps": ["retest"], "next": ["consent template"], "env_consent": {"env_id": "e1", "codes": ["NO_ENV"]}, "retest_env": "e1"}},
+    {"id": "next-s03", "input": {"envs": ["staging_yes"], "consent": "expired"}, "expect": {"steps": ["retest"], "next": ["consent template"], "env_consent": {"env_id": "e1", "codes": ["CONSENT_EXPIRED"]}, "retest_env": "e1"}},
+    {"id": "next-s04", "input": {"envs": ["local_declared"], "consent": "missing"}, "expect": {"steps": ["retest"], "next": [], "env_consent": null, "retest_env": "e1"}},
+    {"id": "next-s05", "input": {"envs": ["staging_no"], "consent": "missing"}, "expect": {"steps": ["retest"], "next": [], "env_consent": null, "retest_env": "e1"}},
+    {"id": "next-s06", "input": {"envs": ["staging_answers_expired"], "consent": "missing"}, "expect": {"steps": ["env", "retest"], "next": ["ask make"], "env_consent": null, "retest_env": null}},
+    {"id": "next-s07", "input": {"envs": ["staging_answers_expired", "staging_yes"], "consent": "missing"}, "expect": {"steps": ["retest"], "next": ["consent template"], "env_consent": {"env_id": "e2", "codes": ["NO_ENV"]}, "retest_env": "e2"}},
+    {"id": "next-s08", "input": {"envs": ["staging_yes", "staging_answers_expired"], "consent": "valid"}, "expect": {"steps": ["retest"], "next": [], "env_consent": null, "retest_env": "e1"}},
+    {"id": "next-s09", "input": {"envs": ["staging_yes", "staging_no"], "consent": "missing"}, "expect": {"steps": ["retest"], "next": [], "env_consent": null, "retest_env": "e2"}},
+    {"id": "next-s10", "input": {"envs": [], "consent": "missing"}, "expect": {"steps": ["env", "retest"], "next": ["ask make"], "env_consent": null, "retest_env": null}},
+    {"id": "next-s11", "input": {"envs": ["staging_yes"], "consent": "missing", "attended": "non_interactive"}, "expect": {"steps": [], "next": [], "env_consent": {"env_id": "e1", "codes": ["NO_ENV"]}, "retest_env": "e1"}}
+  ]
+}
