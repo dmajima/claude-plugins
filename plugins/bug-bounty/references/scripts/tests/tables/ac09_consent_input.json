@@ -33,6 +33,9 @@
     {"id": "ac09-in-027", "input": {"kind": "customer", "now": "2026-11-23T14:59:59.000Z", "tz": "JST", "fields": {"customer_name": "株式会社サンプル", "document_ref": "SOW-2026-001", "start": "2026-11-01", "end": "2026-11-23"}}, "expect": {"accepted": true}},
     {"id": "ac09-in-028", "input": {"kind": "customer", "now": "2026-11-22T15:00:00.000Z", "tz": "JST", "fields": {"customer_name": "株式会社サンプル", "document_ref": "SOW-2026-001", "start": "2026-11-23", "end": "2026-12-31"}}, "expect": {"accepted": true}},
     {"id": "ac09-in-029", "input": {"kind": "customer", "now": "2026-11-22T14:59:59.000Z", "tz": "JST", "fields": {"customer_name": "株式会社サンプル", "document_ref": "SOW-2026-001", "start": "2026-11-23", "end": "2026-12-31"}}, "expect": {"accepted": false, "problems": [["start", "start_after_today"]]}},
-    {"id": "ac09-in-030", "input": {"kind": "customer", "raw": null}, "expect": {"accepted": false, "problems": [[null, "encoding"]]}}
+    {"id": "ac09-in-030", "input": {"kind": "customer", "raw": null}, "expect": {"accepted": false, "problems": [[null, "encoding"]]}},
+    {"id": "ac09-in-031", "input": {"kind": "customer", "fields": {"customer_name": "同上", "document_ref": "SOW-2026-001", "start": {"date": -1}, "end": {"date": 30}}}, "expect": {"accepted": false, "problems": [["customer_name", "boilerplate"]]}},
+    {"id": "ac09-in-032", "input": {"kind": "customer", "fields": {"customer_name": "株式会社サンプル", "document_ref": "前回と同じ", "start": {"date": -1}, "end": {"date": 30}}}, "expect": {"accepted": false, "problems": [["document_ref", "boilerplate"]]}},
+    {"id": "ac09-in-033", "input": {"kind": "customer", "fields": {"customer_name": "株式会社サンプル", "document_ref": "前回同様", "start": {"date": -1}, "end": {"date": 30}}}, "expect": {"accepted": false, "problems": [["document_ref", "boilerplate"]]}}
   ]
 }

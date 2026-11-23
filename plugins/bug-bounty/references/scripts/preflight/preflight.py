@@ -6,19 +6,25 @@
 #      cwd が対象の配下なら、対象のルートから cwd までの各フォルダを調べる。.claude/ の settings.json と settings.local.json は
 #      JSON として読み、env の上書きはキー名だけを残す（値は残さない）。disableAllHooks・フックの有無も記録する
 #   3. 作業領域（cwd）と対象のルートにある記録の無い .venv を示す（使わない）
-#   4. 保存先の決定（4.2。git は cwd 側のリポジトリの除外の確認だけで、対象では git を呼ばない）
+#   4. 保存先の決定（4.2。除外の確認の git は cwd 側のリポジトリで呼び、対象では呼ばない）
+#   4b. 対象のリモート（tree の git_ro の remote_url。読み取りだけ。対象がリポジトリの外なら git を呼ばない）を読み、登録簿と一致する
+#      scope があれば target.remote と比べる。非対話で違う（追加・削除を含む）・読めないときは、範囲を確認済みとして扱わない
+#      （SCOPE_UNCONFIRMED。F-2「範囲の差分があれば停止」。同じ場所に別のリポジトリが置かれた可能性があるため安全側に倒す）。
+#      対話では止めず、tmp/preflight.json の remote に残して②の計画の本文に出す
 #   5. 対話・非対話の判定（mode）と D19 の判定（6.2 の順。最初に当たったコードを stop に、同時に当たったものを others に）
 #   6. cwd が対象の配下なら基準のハッシュ（baseline）を計算し、確認済みの scope の config_baseline と比べる
 #   7. 権限モードと版（client_version）の表示の材料（B2）と、計画本文の起動位置の行（F-3 の 5 行目）を作る
 #   8. 作業フォルダの tmp/preflight.json・state.json と窓の印（data_root・target_realpath・attended）に書く
-#   （登録簿は書かない。初回は区分と顧客名が未定で対象フォルダを決められないので、scope の担当が state の保存先で登録する）
+#   （登録簿の新しい登録は作らない。初回は区分と顧客名が未定で対象フォルダを決められないので、scope の担当が state の保存先で
+#   登録する。固定した保存先が条件を外れたときだけ、registry.resolve_location が今の決定で固定し直す〔LD-40〕）
 # - B13 `mode downgrade --run <R>`: 以後を非対話として扱い、tmp/preflight.json の検査の結果から非対話の関門を評価し直す
 # - 対象に書き込まない。対象のスクリプトと設定に書かれたコマンドを実行しない（claude --version は対象の外の実体だけ）
 # - 顧客の承諾の開始の条件（5.3）は、確認済みの scope が顧客のときだけここで確かめる。条件の正本は scope/consent.py の
 #   gate_codes で、ここから呼ぶ（preflight → scope の向き。scope は preflight を import せず、tmp/preflight.json を読む）
 # - 区分が未定（対話の初回）のときは、区分ごとの判定（by_asset）を tmp/preflight.json に残し、①の回答の記録（B12）がそれを使う
 # - tmp/preflight.json の最上位の launch_line・baseline_status・cwd_in_target・baseline・client_version は、scope の計画本文
-#   （B14 の 5 行目と 7 行目）と②の承認での基準の記録（B12）が読む
+#   （B14 の 5 行目と 7 行目）と②の承認での基準の記録（B12）が読む。remote（recorded・current・status: match・changed・unknown・
+#   reason。登録簿と一致する scope があるときだけ。無ければ null）は計画本文の 1 行目と再実行の差分（scope_guard.preflight_remote）が読む
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -77,6 +83,14 @@ PHASE_NOT_RUN = "not_run"
 PHASE_STOP = "stop"
 
 CONSENT_CODES = ("CONSENT_MISSING", "CONSENT_EXPIRED", "CONSENT_SCOPE", "AI_PROCESSING_UNCONFIRMED", "CONTRACT_UNCONFIRMED")
+
+# 対象のリモートと scope の記録（target.remote）の比べ方。値の形は scope の記録と同じ（userinfo を除き、前後の空白を除き、2,048 字まで）
+REMOTE_MATCH = "match"
+REMOTE_CHANGED = "changed"
+REMOTE_UNKNOWN = "unknown"
+REMOTE_STATUSES = (REMOTE_MATCH, REMOTE_CHANGED, REMOTE_UNKNOWN)
+REMOTE_MAX = 2048
+NO_REMOTE_LABEL = "なし"
 # next に起動手順（検出した対象の実際の絶対パス）を足すコード（6.3）
 START_HINT_CODES = ("CWD_IN_TARGET", "TARGET_CONFIG_CHANGED", "TARGET_ENV_OVERRIDE")
 
@@ -385,18 +399,21 @@ def consent_codes(consent, status, today, areas=KNOWN_AREAS):
 
 
 def evaluate(attended, position, asset=None, scope_confirmed=False, config_found=False, claude_md=False,
-             env_override=False, baseline_status=None, consent_codes=()):
+             env_override=False, baseline_status=None, consent_codes=(), remote_status=None):
     """D19（spec 5.5 の表）と 6.2 の順の判定。attended は mode の値（形の外は判別できないとして扱う）。
     asset は self・company・customer・unknown（出所不明）か None（対話の初回で未定）。
-    baseline_status は baseline.compare の status（cwd が対象の配下のときだけ意味を持つ）"""
+    baseline_status は baseline.compare の status（cwd が対象の配下のときだけ意味を持つ）。
+    remote_status は確認済みの範囲に記録したリモートと今の対象のリモートの比較（match・changed・unknown か None）。
+    非対話で changed・unknown なら、範囲を確認済みとして扱わない（SCOPE_UNCONFIRMED。F-2 の「範囲の差分があれば停止」）"""
     if attended not in mode.VALUES:
         attended = mode.UNDETERMINED
     interactive = attended == mode.INTERACTIVE
     inside = position == POSITION_INSIDE
+    remote_differs = scope_confirmed and remote_status in (REMOTE_CHANGED, REMOTE_UNKNOWN)
     hits = []
     if inside and env_override:
         hits.append("TARGET_ENV_OVERRIDE")
-    if not interactive and not scope_confirmed:
+    if not interactive and (not scope_confirmed or remote_differs):
         hits.append("SCOPE_UNCONFIRMED")
     if asset == ASSET_UNKNOWN:
         hits.append("ASSET_CLASS_UNKNOWN")
@@ -425,6 +442,8 @@ def evaluate(attended, position, asset=None, scope_confirmed=False, config_found
         warnings.append("customer_cwd_in_target")
     if position == POSITION_ANCESTOR:
         warnings.append("cwd_is_ancestor")
+    if remote_differs:
+        warnings.append("remote_changed" if remote_status == REMOTE_CHANGED else "remote_unknown")
     needs_confirmation = start and inside and interactive and (asset in (None, ASSET_SELF, ASSET_COMPANY) or claude_md)
     dynamic_reasons = []
     if not start:
@@ -689,16 +708,19 @@ def _cwd():
         raise BBError("作業ディレクトリを確かめられません", exit_code=13)
 
 
-def decide_root(deps, cwd_real, target_real, entry, boundary=None):
-    """保存先の決定（4.2。除外の確認は cwd 側のリポジトリで git_ro を使う）。状態をどこにも置けなければ終了コード 13"""
+def decide_root(deps, key, cwd_real, target_real, boundary=None):
+    """保存先の決定（4.2 の 1〜7。除外の確認は cwd 側のリポジトリで git_ro を使う）。registry.resolve_location が登録簿の固定を読み、
+    固定した保存先が条件を外れていれば今の決定で固定し直す（LD-40。files と chains を消し、範囲の確認からやり直す。元の場所は消さない）。
+    {"decision", "entry", "relocated", "previous"} を返す。状態をどこにも置けなければ終了コード 13"""
 
     def check_excluded(root):
         return git_ro.check_excluded(root, deps)
 
-    decision = paths.decide_data_root(deps, cwd_real, target_real, check_excluded=check_excluded, fixed=registry.fixed_location(entry), boundary=boundary)
-    if decision["kind"] is None:
+    # ホーム側の基点が対象の配下にある組み合わせ（kind が None）は、呼び手が先に終了コード 13 で止めている（run_envelope）
+    result = registry.resolve_location(deps, key, cwd_real, target_real, check_excluded=check_excluded, boundary=boundary)
+    if result["decision"]["kind"] is None:
         raise BBError("ホーム側の基点が対象の配下にあるため、状態を置ける場所がありません（対象の外のホームで実行してください）", exit_code=13)
-    return decision
+    return result
 
 
 def _confirmed(value):
@@ -708,7 +730,10 @@ def _confirmed(value):
 def scope_info(deps, entry, relocated=False):
     """登録簿と一致する scope.json の要約（一致しない・登録が無い scope は使わない。INV-49）。
     固定した保存先が条件を外れたときは範囲の確認からやり直す（LD-40）ので読まない"""
-    info = {"status": "no_entry", "confirmed": False, "asset_class": None, "config_baseline": None, "areas_default": None, "intel_preapproval": False}
+    info = {
+        "status": "no_entry", "confirmed": False, "asset_class": None, "config_baseline": None, "areas_default": None,
+        "intel_preapproval": False, "remote": None,
+    }
     if entry is None:
         return info
     if relocated:
@@ -724,6 +749,9 @@ def scope_info(deps, entry, relocated=False):
     asset = obj.get("asset_class")
     info["asset_class"] = asset if asset in ASSET_CLASSES else ASSET_UNKNOWN
     info["confirmed"] = _confirmed(obj.get("confirmed"))
+    target = obj.get("target") if isinstance(obj.get("target"), dict) else {}
+    remote = target.get("remote")
+    info["remote"] = remote if isinstance(remote, str) and remote else None
     info["config_baseline"] = obj.get("config_baseline") if isinstance(obj.get("config_baseline"), dict) else None
     areas = obj.get("areas_default")
     if isinstance(areas, list) and areas and all(area in KNOWN_AREAS for area in areas):
@@ -743,8 +771,45 @@ def consent_info(deps, entry, scope, flags, today):
     return {"applied": True, "status": status, "codes": consent_codes(obj, status, today, areas)}
 
 
-def judge(facts, attended_value, scope, consent, current):
-    """事実・モード・scope・承諾から、今の判定と区分ごとの判定を作る"""
+def read_remote(deps, target_real):
+    """今の対象の remote.origin.url（scope の記録と同じ読み方: tree の git_ro の remote_url〔userinfo を除く〕・前後の空白を除く・
+    2,048 字まで）。{"value": 値か None, "read": 読めたか, "reason": 符号か None}。
+    対象がリポジトリの中に無ければ git を呼ばずに「リモートなし」。git が無い・失敗した・safe.directory で止められたときは読めない"""
+    root, why = paths.find_repo_root(target_real)
+    if root is None and why == "no_repo":
+        return {"value": None, "read": True, "reason": "no_repo"}
+    try:
+        result = git_ro.run("remote_url", cwd=target_real, deps=deps)
+    except (ValueError, BBError):
+        return {"value": None, "read": False, "reason": "exec_error"}
+    if not result.ok:
+        return {"value": None, "read": False, "reason": result.kind}
+    if result.code != 0:
+        return {"value": None, "read": True, "reason": "no_remote"}
+    value = result.out.strip()[:REMOTE_MAX]
+    return {"value": value or None, "read": True, "reason": None}
+
+
+def compare_remote(recorded, current):
+    """記録したリモート（scope の target.remote。値か None）と今のリモート（read_remote）を比べる"""
+    if not current["read"]:
+        status = REMOTE_UNKNOWN
+    elif (recorded or None) == current["value"]:
+        status = REMOTE_MATCH
+    else:
+        status = REMOTE_CHANGED
+    return {"recorded": recorded or None, "current": current["value"], "status": status, "reason": current["reason"]}
+
+
+def remote_check_of(scope, current):
+    """登録簿と一致する scope があるときだけ、記録したリモートと今の値を比べる（無ければ None）"""
+    if scope["status"] != registry.FILE_OK:
+        return None
+    return compare_remote(scope["remote"], current)
+
+
+def judge(facts, attended_value, scope, consent, current, remote=None):
+    """事実・モード・scope・承諾・リモートの比較から、今の判定と区分ごとの判定を作る"""
     position = facts["position"]
     compare_result = baseline.compare(scope["config_baseline"], current) if position == POSITION_INSIDE else None
     common = {
@@ -755,6 +820,7 @@ def judge(facts, attended_value, scope, consent, current):
         "claude_md": facts["claude_md"],
         "env_override": facts["env_override"],
         "baseline_status": compare_result["status"] if compare_result else None,
+        "remote_status": remote["status"] if remote else None,
     }
     known = scope["asset_class"] if scope["status"] == registry.FILE_OK else None
     decision = evaluate(asset=known, consent_codes=consent["codes"], **common)
@@ -816,6 +882,23 @@ RECORD = schema.Obj(
         "b2": schema.Obj(extra=True),
         "venv_check": schema.Obj(extra=True),
         "report_notes": schema.Arr(schema.Str(enum=("FT-K1", "FT-K2"))),
+        "remote_read": schema.Obj(
+            required={
+                "value": schema.Nullable(schema.Str(min_len=1, max_len=REMOTE_MAX)),
+                "read": schema.Bool(),
+                "reason": schema.Nullable(schema.Str(max_len=64)),
+            }
+        ),
+        "remote": schema.Nullable(
+            schema.Obj(
+                required={
+                    "recorded": schema.Nullable(schema.Str(min_len=1, max_len=REMOTE_MAX)),
+                    "current": schema.Nullable(schema.Str(min_len=1, max_len=REMOTE_MAX)),
+                    "status": schema.Str(enum=REMOTE_STATUSES),
+                    "reason": schema.Nullable(schema.Str(max_len=64)),
+                }
+            )
+        ),
     }
 )
 
@@ -896,12 +979,41 @@ def _storage_lines(storage):
         lines.append("対象のフォルダ: " + storage["target_dir"])
     for warning in storage.get("warnings") or []:
         if warning.get("code") == "fixed_invalid":
-            lines.append("登録簿に固定した保存先（%s）が条件を外れたため使いません。範囲の確認からやり直します" % warning.get("previous"))
+            lines.append(
+                "登録簿に固定した保存先（%s）が条件を外れたため使わず、今の保存先で登録し直しました（元の場所のファイルは消していません）。"
+                "範囲の確認からやり直します" % warning.get("previous")
+            )
     return lines
 
 
-def _detail_lines(codes, facts, compare_result):
+REMOTE_REASON_LABELS = {
+    git_ro.GIT_MISSING: "git が見つからない",
+    git_ro.UNSAFE_REPOSITORY: "safe.directory で止められた",
+    git_ro.UNSAFE_GIT_PATH: "対象の中の git は使わない",
+    git_ro.TIMEOUT: "時間切れ",
+}
+
+
+def remote_line(remote, interactive):
+    """リモートの差分の 1 行（違う・読めないときだけ。値は userinfo を除いた URL）。対話は②で確かめ、非対話は範囲を確認済みとして扱わない"""
+    if not remote or remote["status"] not in (REMOTE_CHANGED, REMOTE_UNKNOWN):
+        return None
+    tail = "計画の承認（②）で確かめます" if interactive else "範囲を確認済みとして扱いません"
+    if remote["status"] == REMOTE_CHANGED:
+        return "対象のリモートが範囲の記録と違います（記録: %s / 今: %s）。同じ場所に別のリポジトリが置かれた可能性があるため、%s" % (
+            remote["recorded"] or NO_REMOTE_LABEL,
+            remote["current"] or NO_REMOTE_LABEL,
+            tail,
+        )
+    reason = REMOTE_REASON_LABELS.get(remote["reason"], "git の失敗")
+    return "対象のリモートを読めないため（%s）、範囲の記録と同じ対象か確かめられません。%s" % (reason, tail)
+
+
+def _detail_lines(codes, facts, compare_result, remote=None):
     lines = []
+    line = remote_line(remote, False) if "SCOPE_UNCONFIRMED" in codes else None
+    if line:
+        lines.append(line)
     if "TARGET_ENV_OVERRIDE" in codes:
         if facts["env_override_keys"]:
             lines.append("対象の設定が上書きしている危険な環境変数（キー名だけ。値は出しません）: " + _names_text(facts["env_override_keys"], 20))
@@ -919,8 +1031,11 @@ def _detail_lines(codes, facts, compare_result):
     return lines
 
 
-def _notice_lines(decision, facts, attended, hint=None):
+def _notice_lines(decision, facts, attended, hint=None, remote=None):
     lines = []
+    line = remote_line(remote, True) if mode.is_interactive(attended) else None
+    if line:
+        lines.append(line)
     for venv in facts["venvs"]:
         lines.append("記録の無い .venv があります（使いません）: " + venv["path"])
     if decision["start"] and "customer_cwd_in_target" in decision["warnings"]:
@@ -935,13 +1050,13 @@ def _notice_lines(decision, facts, attended, hint=None):
     return lines
 
 
-def _stop_envelope(cmd, run_id, run_mode, target_real, decision, facts, compare_result, display_head, data, entry):
+def _stop_envelope(cmd, run_id, run_mode, target_real, decision, facts, compare_result, display_head, data, entry, remote=None):
     book = reasons.book()
     code = decision["codes"][0]
     others = decision["codes"][1:]
     hint = start_hint(run_mode, target_real)
     stop = book.stop(code, others=others, next_extra=hint if code in START_HINT_CODES else None)
-    display = list(display_head) + _detail_lines(decision["codes"], facts, compare_result) + reasons.display_lines(stop)
+    display = list(display_head) + _detail_lines(decision["codes"], facts, compare_result, remote) + reasons.display_lines(stop)
     if code not in START_HINT_CODES and any(other in START_HINT_CODES for other in others):
         display.append(hint)
     next_ = [output.bash_next(entry, "session end --run " + run_id)] if entry else []
@@ -986,6 +1101,7 @@ def _data(record, record_file, decision):
         "b2": record["b2"],
         "plan_line": decision["plan_line"],
         "report_notes": record["report_notes"],
+        "remote": record["remote"],
     }
 
 
@@ -1016,11 +1132,14 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     attended = mode.decide(deps.env, flags["non_interactive"], state.get("attended"))
     attended["at"] = _now(deps)
     attended["by"] = cmd
-    entry = registry.load(deps, key)
     if previous is not None and previous["storage"].get("data_root") and previous["storage"].get("kind") in ("repo", "home"):
+        # 同じ実行の 2 回目は、最初の決定（登録簿の固定し直しを含む）をそのまま使う
         root = dict(previous["storage"])
+        entry = registry.load(deps, key)
     else:
-        decision_root = decide_root(deps, cwd_real, target_real, entry, boundary)
+        resolved = decide_root(deps, key, cwd_real, target_real, boundary)
+        decision_root = resolved["decision"]
+        entry = resolved["entry"]
         root = {
             "data_root": safe_io.to_slash(decision_root["data_root"]),
             "kind": decision_root["kind"],
@@ -1029,16 +1148,22 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
             "repo_root": _slash(decision_root.get("repo_root")),
             "warnings": list(decision_root.get("warnings") or []),
             "fixed_used": bool(decision_root.get("fixed_used")),
+            "relocated": bool(resolved["relocated"]),
+            "previous": resolved["previous"],
         }
-    root["target_dir"] = entry["target_dir"] if (entry and root.get("fixed_used")) else None
-    relocated = any(warning.get("code") == "fixed_invalid" for warning in root.get("warnings") or [])
+    # 登録があれば、その対象フォルダ（固定し直したときは新しい場所）を使う
+    root["target_dir"] = entry["target_dir"] if entry else None
+    relocated = bool(root.get("relocated")) or any(warning.get("code") == "fixed_invalid" for warning in root.get("warnings") or [])
     facts = scan(target_real, cwd_real, position)
     current = baseline.compute(target_real, chain_dirs(target_real, cwd_real, position)) if position == POSITION_INSIDE else None
     if current is not None:
         current["computed_at"] = _now(deps)
     scope = scope_info(deps, entry, relocated)
     consent = consent_info(deps, entry, scope, flags, _today(deps))
-    compare_result, decision, by_asset = judge(facts, attended["value"], scope, consent, current)
+    # 今のリモートは毎回読み（B13 が読み直さずに使う）、登録簿と一致する scope があるときだけ記録と比べる
+    current_remote = read_remote(deps, target_real)
+    remote = remote_check_of(scope, current_remote)
+    compare_result, decision, by_asset = judge(facts, attended["value"], scope, consent, current, remote)
     win = None
     sid, found, status = window.find_window_by_run(deps, run_id)
     if sid is not None:
@@ -1072,6 +1197,8 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
         "b2": b2,
         "venv_check": venv_check,
         "report_notes": report_notes(decision, compare_result),
+        "remote": remote,
+        "remote_read": current_remote,
     }
     _save_record(deps, run_id, record)
     extra = {"data_root": root["data_root"], "data_root_kind": root["kind"]}
@@ -1083,8 +1210,8 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     head = _storage_lines(root) + [decision["plan_line"]["text"]]
     entry_text = entry_of(win)
     if not decision["start"]:
-        return _stop_envelope(cmd, run_id, state["mode"], target_real, decision, facts, compare_result, head, data, entry_text)
-    display = head + _notice_lines(decision, facts, attended, start_hint(state["mode"], target_real))
+        return _stop_envelope(cmd, run_id, state["mode"], target_real, decision, facts, compare_result, head, data, entry_text, remote)
+    display = head + _notice_lines(decision, facts, attended, start_hint(state["mode"], target_real), remote)
     codes = decision["dynamic_reasons"] if state["mode"] == "retest" else []
     next_ = [output.bash_next(entry_text, "tree snapshot --run " + run_id)] if entry_text else []
     return output.envelope(cmd, run_id, 0, reasons=codes, display=display, next_=next_, data=data)
@@ -1111,10 +1238,12 @@ def downgrade_envelope(run_id, deps=None):
         scope = scope_info(deps, entry, relocated)
         flags = _flags(state)
         consent = consent_info(deps, entry, scope, flags, _today(deps))
+        # B05 が読んだ今の値と、読み直した scope の記録を比べる（git を呼び直さない）
+        remote = remote_check_of(scope, record["remote_read"])
         current = record["baseline"]
         if current is not None:
             current = dict((name, value) for name, value in current.items() if name != "compare")
-        compare_result, decision, by_asset = judge(record["facts"], attended["value"], scope, consent, current)
+        compare_result, decision, by_asset = judge(record["facts"], attended["value"], scope, consent, current, remote)
         record.update(
             {
                 "cmd": cmd,
@@ -1129,6 +1258,7 @@ def downgrade_envelope(run_id, deps=None):
                 "report_notes": report_notes(decision, compare_result),
                 "launch_line": decision["plan_line"]["launch_line"],
                 "baseline_status": decision["plan_line"]["baseline_status"],
+                "remote": remote,
             }
         )
         _save_record(deps, run_id, record)
@@ -1146,7 +1276,7 @@ def downgrade_envelope(run_id, deps=None):
     data = _data(record, record_path(deps, run_id), decision)
     data["reevaluated"] = True
     if not decision["start"]:
-        return _stop_envelope(cmd, run_id, record["run_mode"], target_real, decision, record["facts"], compare_result, head, data, entry_text)
+        return _stop_envelope(cmd, run_id, record["run_mode"], target_real, decision, record["facts"], compare_result, head, data, entry_text, remote)
     return output.envelope(cmd, run_id, 0, reasons=[attended["code"]], display=head, data=data)
 
 

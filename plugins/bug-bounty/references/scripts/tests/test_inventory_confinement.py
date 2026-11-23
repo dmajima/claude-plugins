@@ -22,7 +22,8 @@ FORBIDDEN_IMPORTS = {
     "pickle", "marshal", "ctypes", "importlib", "shelve", "yaml", "requests", "shutil", "tempfile",
 }
 FORBIDDEN_BUILTINS = {"eval", "exec", "compile", "__import__", "open"}
-ALLOWED_PACKAGES = {"core", "inventory"}
+# scope は診断を始める前の確かめ（承認の記録・承認記録つきの範囲・顧客の承諾）を読むためだけに使う（リードの依頼。書き込まない）
+ALLOWED_PACKAGES = {"core", "inventory", "scope"}
 STDLIB = {"sys", "os", "re", "stat", "fnmatch", "json", "hashlib", "datetime"}
 
 
@@ -86,7 +87,8 @@ class Confinement(unittest.TestCase):
                   if name.startswith("test_inventory_") or name == "inventory_support.py"]
         files += [os.path.join(tests, "tables", name) for name in sorted(os.listdir(os.path.join(tests, "tables")))
                   if name in ("ac23_symbols.json", "ac51_seed_scan.json", "ac51_inventory_languages.json",
-                              "ac52_inventory_attention.json", "ac54_inventory_budget.json", "ac54_work_budget.json")]
+                              "ac52_inventory_attention.json", "ac54_inventory_budget.json", "ac54_work_budget.json",
+                              "ac08_inventory_gate.json")]
         self.assertEqual(len(files), len(set(files)))
         for path in files:
             with open(path, encoding="utf-8") as handle:

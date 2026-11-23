@@ -11,8 +11,11 @@
 # - 台帳への反映（状態の受容・誤検知と、抑制の解除）は ledger.py の apply_suppressions が行う（台帳の唯一の書き手）
 #
 # 呼び出し:
-#   B21 `acceptance check --run <R>` → main（検査・消えた受容と期限切れの解除・確かめる候補の一覧）
-#   B12（step=asset）の回答の記録の後 → adopt(deps, run_id, fingerprints)（確かめた項目を正本に写して台帳に反映する）
+#   B21 `acceptance check --run <R>`（1 回目。B11 の質問の前）→ 検査・消えた受容と期限切れの解除・質問の候補を
+#     tmp/acceptance-check.json に書く（対話のときだけ。非対話は候補を出さず、変わった・増えた受容は未確認の受容。LD-13）。
+#     対象がまだ登録簿に無い初回は「候補なし」で終了コード 0
+#   B21（2 回目。B12 の asset・rerun の回答の後）→ tmp/acceptance-answer.json の confirmed の項目を採用する
+#   adopt(deps, run_id, fingerprints)（スクリプトからの採用。試験と、回答の file を使わない呼び手のため）
 #   報告書の「受容済み」節 → summary(findings, today, run_id)
 import sys
 
@@ -25,7 +28,7 @@ import os
 import re
 from datetime import timedelta
 
-from core import BBError, jsonio, output, registry, safe_io, schema
+from core import BBError, jsonio, output, paths, registry, safe_io, schema, window
 from core import deps as deps_mod
 from ledger import ledger as ledger_mod
 from ledger import severity
@@ -386,13 +389,17 @@ def _effective_map(entries, result):
     return effective
 
 
-def apply(deps, ctx, confirmed_fps=(), today=None, interactive=False):
+def apply(deps, ctx, confirmed_fps=(), today=None, interactive=False, expected=None):
     """正本を更新し、台帳に抑制を反映する。confirmed_fps は対話で確かめた指紋（非対話は空）。
+    expected（指紋 → 質問を作ったときの項目のハッシュ）を渡すと、確かめた後に提案の内容が変わった項目は採用しない。
     提案ファイルが無効・読めないときは、正本を変えずに確かめた抑制だけを残す（壊れたファイルを抑制として扱わない）"""
     result = check(deps, ctx, today=today)
     # 確かめてよいのは候補に出した項目だけ（High 以上の新しい受容は 3 件まで。超える分は渡されても未確認のまま。LD-18）
     offered = set(row["entry"]["fingerprint"] for row in result["confirm"]["high"] + result["confirm"]["lower"])
     confirmed_fps = set(confirmed_fps if interactive else ()) & offered
+    if expected is not None:
+        current = dict((row["entry"]["fingerprint"], row.get("entry_sha256")) for row in result["items"] if row["entry"] is not None)
+        confirmed_fps = set(fp for fp in confirmed_fps if expected.get(fp) is not None and current.get(fp) == expected.get(fp))
     if result["proposal"]["status"] == FILE_INVALID:
         entries = list((result["canonical"] or {}).get("entries", []))
         effective = {}
@@ -504,39 +511,235 @@ def display_lines(result):
     return lines
 
 
-def main(argv, deps=None):
-    """B21 `acceptance check --run <R>`: 提案ファイルの検査と、消えた受容・期限切れの解除（確かめた抑制は変えない）"""
-    argv = list(argv)
-    if len(argv) != 4 or argv[:3] != ["acceptance", "check", "--run"] or not schema.is_run_id(argv[3]):
-        raise BBError("使い方: acceptance check --run <run_id>", exit_code=2)
-    run_id = argv[3]
-    deps = deps_mod.ensure(deps)
-    ctx = run_log.target_context(deps, run_id)
-    result = apply(deps, ctx, confirmed_fps=(), interactive=False)
+# ---- 質問との受け渡し（scope/ask.py の B11・B12 と形を合わせる）----
+#   書く: 作業フォルダの tmp/acceptance-check.json（bb.acceptance-check/1）
+#         {run_id, created_at, phase, status, candidates: [{key, label, description}], lower: [key], overflow,
+#          mapping: {key: {fingerprints, entry_sha256}}, applied}。key は指摘の finding_id。candidates は High 以上の新しい
+#          （変わった・増えた）受容を 1 件ずつ 3 件まで（重大度の高い順）、lower は High 未満の新しい受容の key（質問では
+#          まとめて採用する選択肢になる）、overflow は 3 件を超えた High 以上の数（未確認の受容のまま）。
+#          非対話・対象の初回（登録簿に無い）・この実行で回答を反映した後は、candidates と lower を空にする
+#   読む: tmp/acceptance-answer.json（bb.acceptance-answer/1。scope/ask.py の B11・B12 が書く）
+#         {run_id, mode, question_hash, confirmed, unconfirmed, overflow, at}
+#   B12 の後にもう一度 B21 を呼ぶと（B12 の next）、対話の回答の confirmed の key の項目を採用する
+#   （質問を作った後に提案の内容が変わった項目は採用しない。mode が non_interactive の回答は採用しない。LD-13）
+
+CHECK_FILE = "acceptance-check.json"
+CHECK_SCHEMA = "bb.acceptance-check/1"
+ANSWER_FILE = "acceptance-answer.json"
+ANSWER_SCHEMA = "bb.acceptance-answer/1"
+LABEL_MAX = 60
+DESCRIPTION_MAX = 500
+TMP_MAX_BYTES = 4 * 1024 * 1024
+
+
+def _kind_text(kind):
+    return "受容" if kind == "accepted" else "誤検知"
+
+
+def question_candidates(result):
+    """質問の材料: (candidates〔High 以上の新しい受容を 1 件ずつ。3 件まで〕, lower〔High 未満の新しい受容の key〕,
+    overflow〔3 件を超えた High 以上の数〕, mapping〔key → 指紋と、質問を作ったときの項目のハッシュ〕)"""
     confirm = result["confirm"]
+    candidates = []
+    mapping = {}
+    for row in confirm["high"]:
+        entry = row["entry"]
+        key = row["finding_id"]
+        label = "%s を%s（%s・期限 %s）" % (key, _kind_text(entry["kind"]), severity.label(row.get("severity")), entry["expires"])
+        description = "理由: %s。承認者の役割: %s。採用すると、指紋が同じ間は%s" % (
+            ledger_mod._clean_text(entry["reason"], 160),
+            ledger_mod._clean_text(entry["approver_role"], 60),
+            "「受容済み」として未対応の一覧から外します" if entry["kind"] == "accepted" else "誤検知（撤回）として扱います",
+        )
+        candidates.append({"key": key, "label": label[:LABEL_MAX], "description": description[:DESCRIPTION_MAX]})
+        mapping[key] = {"fingerprints": [entry["fingerprint"]], "entry_sha256": {entry["fingerprint"]: row["entry_sha256"]}}
+    lower = []
+    for row in confirm["lower"]:
+        key = row["finding_id"]
+        lower.append(key)
+        mapping[key] = {"fingerprints": [row["entry"]["fingerprint"]], "entry_sha256": {row["entry"]["fingerprint"]: row["entry_sha256"]}}
+    return candidates, lower, len(confirm["high_overflow"]), mapping
+
+
+def check_path(deps, run_id):
+    return os.path.join(paths.tmp_dir(deps, run_id), CHECK_FILE)
+
+
+def answer_path(deps, run_id):
+    return os.path.join(paths.tmp_dir(deps, run_id), ANSWER_FILE)
+
+
+def _read_tmp(deps, run_id, path):
+    try:
+        return safe_io.read_json(path, base=paths.work_dir(deps, run_id), max_bytes=TMP_MAX_BYTES, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return None
+
+
+def read_check(deps, run_id):
+    doc = _read_tmp(deps, run_id, check_path(deps, run_id))
+    if not isinstance(doc, dict) or doc.get("schema") != CHECK_SCHEMA or doc.get("run_id") != run_id:
+        return None
+    if not isinstance(doc.get("mapping"), dict) or not isinstance(doc.get("candidates"), list):
+        return None
+    return doc
+
+
+def read_answer(deps, run_id):
+    """B12 の対話の回答（無い・形が違う・非対話の記録のときは None）"""
+    doc = _read_tmp(deps, run_id, answer_path(deps, run_id))
+    if not isinstance(doc, dict) or doc.get("schema") != ANSWER_SCHEMA or doc.get("run_id") != run_id:
+        return None
+    if doc.get("mode", "interactive") != "interactive":
+        return None
+    if not schema.matches(schema.SHA256, doc.get("question_hash")) or not jsonio.is_time(doc.get("at")):
+        return None
+    if not isinstance(doc.get("confirmed"), list) or not all(isinstance(key, str) for key in doc["confirmed"]):
+        return None
+    return doc
+
+
+def _write_check(deps, run_id, phase, status, candidates, lower, overflow, mapping, proposal, applied):
+    doc = {
+        "schema": CHECK_SCHEMA,
+        "run_id": run_id,
+        "created_at": jsonio.iso_utc(deps.now()),
+        "phase": phase,
+        "status": status,
+        "proposal": proposal,
+        "candidates": candidates,
+        "lower": lower,
+        "overflow": overflow,
+        "mapping": mapping,
+        "applied": applied,
+    }
+    safe_io.write_json(check_path(deps, run_id), doc, paths.roots(deps))
+    return doc
+
+
+def _pending_answer(previous, answer):
+    """この実行の検査の後に書かれた、まだ反映していない回答か"""
+    if previous is None or answer is None:
+        return False
+    if (previous.get("applied") or {}).get("question_hash") == answer["question_hash"]:
+        return False
+    try:
+        return jsonio.parse_iso_utc(answer["at"]) >= jsonio.parse_iso_utc(previous["created_at"])
+    except (jsonio.JsonError, KeyError, TypeError):
+        return False
+
+
+def _no_target(deps, run_id, state):
+    """対象がまだ登録簿に無い（初回）: 台帳に指摘が無いので確かめる候補は無い。提案ファイルの形だけを示して終了コード 0"""
+    today = deps.now().astimezone(deps.local_tz).date()
+    target = state.get("target_realpath")
+    proposal = {"status": FILE_MISSING, "detail": None, "sha256": None, "entries": []}
+    if target:
+        proposal = read_proposal(run_log.TargetContext(run_id, state["target_key"], None, None, target), today)
+    summary_doc = {"status": proposal["status"], "detail": proposal["detail"], "sha256": proposal["sha256"]}
+    _write_check(deps, run_id, "checked", "no_target", [], [], 0, {}, summary_doc, None)
+    entries = len(proposal["entries"])
+    invalid = sum(1 for slot in proposal["entries"] if slot["entry"] is None)
+    display = ["受容の確認: 対象の台帳がまだ無いため、確かめる受容の候補はありません（提案の項目 %d 件・無効 %d 件。指摘ができた後の実行で確かめます）" % (entries, invalid)]
     data = {
+        "phase": "checked",
+        "status": "no_target",
+        "proposal": summary_doc,
+        "candidates": [],
+        "lower": [],
+        "overflow": 0,
+        "items": [],
+        "confirm": {"high": [], "high_overflow": 0, "lower": []},
+    }
+    return output.envelope("acceptance check", run_id, 0, display=display, data=data)
+
+
+def check_envelope(deps, run_id):
+    """B21 の本体。1 回目（質問の前）は検査と候補の書き出し、B12 の回答の後の呼び出しは確かめた項目の採用"""
+    state = window.load_state(deps, run_id)
+    if not schema.is_target_key(state.get("target_key")):
+        raise BBError("対象が決まっていません（args validate と preflight run の後に呼んでください）", exit_code=1)
+    if registry.load(deps, state["target_key"]) is None:
+        return _no_target(deps, run_id, state)
+    ctx = run_log.target_context(deps, run_id, state)
+    interactive = (state.get("attended") or {}).get("value") == "interactive"
+    previous = read_check(deps, run_id)
+    answer = read_answer(deps, run_id)
+    applied_marker = (previous or {}).get("applied")
+    if interactive and _pending_answer(previous, answer):
+        keys = [key for key in answer["confirmed"] if key in previous["mapping"]]
+        fingerprints = set()
+        expected = {}
+        for key in keys:
+            fingerprints.update(previous["mapping"][key]["fingerprints"])
+            expected.update(previous["mapping"][key]["entry_sha256"])
+        result = apply(deps, ctx, confirmed_fps=fingerprints, interactive=True, expected=expected)
+        phase = "applied"
+        applied_marker = {"question_hash": answer["question_hash"], "at": jsonio.iso_utc(deps.now()), "keys": sorted(keys), "confirmed": len(result["confirmed"])}
+    else:
+        result = apply(deps, ctx, confirmed_fps=(), interactive=False)
+        phase = "checked"
+    confirm = result["confirm"]
+    overflow = len(confirm["high_overflow"])
+    if phase == "checked" and interactive and applied_marker is None and result["proposal"]["status"] == FILE_OK:
+        candidates, lower, overflow, mapping = question_candidates(result)
+        status = "ok"
+    else:
+        candidates, lower, mapping = [], [], {}
+        status = "answered" if applied_marker else ("non_interactive" if not interactive else "ok")
+    _write_check(deps, run_id, phase, status, candidates, lower, overflow, mapping, result["proposal"], applied_marker)
+    data = {
+        "phase": phase,
+        "status": status,
         "proposal": result["proposal"],
         "canonical_status": result["canonical_status"],
         "basis_sha256": result["basis_sha256"],
         "items": [_row_view(row) for row in result["items"]],
         "removed": [entry["fingerprint"] for entry in result["removed"]],
+        "candidates": candidates,
+        "lower": lower,
+        "overflow": overflow,
         "confirm": {
             "high": [dict(_row_view(row), label=candidate_label(row)) for row in confirm["high"]],
             "high_overflow": len(confirm["high_overflow"]),
             "lower": [dict(_row_view(row), label=candidate_label(row)) for row in confirm["lower"]],
         },
         "applied": result["applied"],
+        "confirmed": len(result["confirmed"]),
     }
     run_log.append_event(
         deps,
         ctx,
         "acceptance_checked",
         {
+            "phase": phase,
             "proposal_status": result["proposal"]["status"],
             "proposal_sha256": result["proposal"]["sha256"],
             "items": len(result["items"]),
             "unconfirmed": sum(1 for row in result["items"] if row["status"] == "unconfirmed"),
+            "candidates": len(candidates),
+            "lower": len(lower),
+            "confirmed": len(result["confirmed"]),
             "released": result["applied"].get("released", 0),
         },
     )
-    return output.emit(output.envelope("acceptance check", run_id, 0, display=display_lines(result), data=data))
+    display = display_lines(result)
+    if phase == "applied":
+        display.append("受容の確認: 確かめた %d 件を採用しました（選ばなかった項目は「未確認の受容」として未対応のまま扱います）" % len(result["confirmed"]))
+    elif candidates or lower:
+        display.append(
+            "受容の確認: 質問で確かめる候補 High 以上 %d 件（3 件まで）・High 未満 %d 件（まとめて採用の選択肢）" % (len(candidates), len(lower))
+        )
+    elif not interactive and any(row["status"] == "unconfirmed" for row in result["items"]):
+        display.append("非対話のため受容の確認の質問は出さず、変わった・増えた受容は「未確認の受容」として未対応のまま扱います")
+    return output.envelope("acceptance check", run_id, 0, display=display, data=data)
+
+
+def main(argv, deps=None):
+    """B21 `acceptance check --run <R>`: 提案ファイルの検査・消えた受容と期限切れの解除・質問の候補の書き出し。
+    B12（asset）の回答の後にもう一度呼ぶと、確かめた項目を採用する"""
+    argv = list(argv)
+    if len(argv) != 4 or argv[:3] != ["acceptance", "check", "--run"] or not schema.is_run_id(argv[3]):
+        raise BBError("使い方: acceptance check --run <run_id>", exit_code=2)
+    deps = deps_mod.ensure(deps)
+    return output.emit(check_envelope(deps, argv[3]))

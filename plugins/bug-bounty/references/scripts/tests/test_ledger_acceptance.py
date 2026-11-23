@@ -78,8 +78,8 @@ class EntryTable(unittest.TestCase):
                     self.assertTrue(all(slot["entry"] is None for slot in result["entries"]))
 
 
-class AcceptanceFlow(unittest.TestCase):
-    """B21（非対話の検査と解除）と adopt（対話で確かめた項目の採用）の流れ"""
+class FlowBase(unittest.TestCase):
+    """台帳に指摘 6 件（High・Medium・Critical・High・High・Low）を入れた環境と、提案ファイル・B21 の部品"""
 
     def setUp(self):
         self.env = support.Env()
@@ -123,6 +123,10 @@ class AcceptanceFlow(unittest.TestCase):
         view = ledger.load(self.env.deps, self.ctx)
         self.assertEqual(view["status"], "ok")
         return dict((fid[-4:], finding["state"]["value"]) for fid, finding in view["findings"].items()), view
+
+
+class AcceptanceFlow(FlowBase):
+    """B21（検査と解除）と adopt（対話で確かめた項目の採用）の流れ"""
 
     def test_adopt_then_unchanged_is_effective(self):
         self.propose([self.entry(1), self.entry(2, kind="false_positive")])
@@ -230,6 +234,141 @@ class AcceptanceFlow(unittest.TestCase):
         self.propose([])
         self.b21()
         self.assertEqual(self.states()[0]["0002"], "open")
+
+
+class AcceptanceQuestion(FlowBase):
+    """B21 と質問（scope/ask.py の B11・B12）の受け渡し: tmp/acceptance-check.json の候補（High 以上の新しい受容は 3 件まで・
+    High 未満は lower の key）・B12 の回答（tmp/acceptance-answer.json）の反映・非対話は質問しない（LD-13・LD-18）。
+    読み手と書き手は scope/ask.py の acceptance_material・acceptance_question・write_acceptance_answer をそのまま使う"""
+
+    def fid(self, number):
+        return "BB-%s-%04d" % (self.env.key[:8], number)
+
+    def answer(self, confirmed, unconfirmed=(), at=None, mode="interactive"):
+        doc = {
+            "schema": acceptance.ANSWER_SCHEMA,
+            "run_id": self.env.run_id,
+            "mode": mode,
+            "question_hash": "d" * 64 if mode == "interactive" else None,
+            "confirmed": list(confirmed),
+            "unconfirmed": list(unconfirmed),
+            "overflow": 0,
+            "at": at or support.iso(self.env.clock.now()),
+        }
+        with open(acceptance.answer_path(self.env.deps, self.env.run_id), "wb") as handle:
+            handle.write(jsonio.jsonl_line(doc))
+
+    def check_doc(self):
+        with open(acceptance.check_path(self.env.deps, self.env.run_id), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_candidates_match_the_ask_reader(self):
+        from scope import ask
+
+        self.propose([self.entry(number) for number in (1, 2, 3, 4, 5, 6)])
+        envelope = self.b21()
+        doc = self.check_doc()
+        self.assertEqual((doc["schema"], doc["run_id"], doc["status"]), (acceptance.CHECK_SCHEMA, self.env.run_id, "ok"))
+        # High 以上は 4 件あるので 3 件だけ（重大度の高い順）。超えた 1 件は未確認の受容のまま。High 未満は lower の key
+        self.assertEqual([item["key"] for item in doc["candidates"]], [self.fid(3), self.fid(1), self.fid(4)])
+        self.assertEqual((doc["overflow"], doc["lower"]), (1, [self.fid(2), self.fid(6)]))
+        candidates, lower, overflow = ask.acceptance_material(self.env.deps, self.env.run_id)
+        self.assertEqual([item["key"] for item in candidates], [self.fid(3), self.fid(1), self.fid(4)])
+        self.assertEqual((lower, overflow), ([self.fid(2), self.fid(6)], 1))
+        for item in candidates:
+            self.assertLessEqual(len(item["label"]), acceptance.LABEL_MAX)
+            self.assertLessEqual(len(item["description"]), acceptance.DESCRIPTION_MAX)
+        self.assertIsNotNone(ask.acceptance_question(candidates, lower))
+        self.assertEqual(envelope["data"]["candidates"], doc["candidates"])
+        # High 以上が 1 件だけ: 候補 1 件と、High 未満の key
+        self.propose([self.entry(1), self.entry(2), self.entry(6)])
+        self.b21()
+        doc = self.check_doc()
+        self.assertEqual(([item["key"] for item in doc["candidates"]], doc["lower"]), ([self.fid(1)], [self.fid(2), self.fid(6)]))
+        self.assertEqual(doc["mapping"][self.fid(2)]["fingerprints"], [self.fp["0002"]])
+
+    def test_answer_is_applied_by_the_second_b21(self):
+        from scope import ask
+
+        self.propose([self.entry(1), self.entry(3), self.entry(2)])
+        self.b21()
+        doc = self.check_doc()
+        self.assertEqual(([item["key"] for item in doc["candidates"]], doc["lower"]), ([self.fid(3), self.fid(1)], [self.fid(2)]))
+        self.env.clock.advance(seconds=30)
+        # B12 の asset が書く回答（0003 と「High 未満をまとめて採用」を選び、0001 は選ばなかった）
+        written = ask.write_acceptance_answer(
+            self.env.deps, self.env.run_id, "interactive", "d" * 64, {"acceptance": {"codes": ["accept:" + self.fid(3), "lower_all"]}}
+        )
+        self.assertEqual(sorted(written["confirmed"]), sorted([self.fid(3), self.fid(2)]))
+        envelope = self.b21()
+        self.assertEqual((envelope["data"]["phase"], envelope["data"]["confirmed"]), ("applied", 2))
+        states = self.states()[0]
+        self.assertEqual((states["0003"], states["0002"], states["0001"]), ("accepted", "accepted", "open"))
+        # 同じ実行でもう一度呼んでも、同じ回答を二度反映せず、質問の候補も出さない
+        envelope = self.b21()
+        self.assertEqual((envelope["data"]["phase"], envelope["data"]["status"], envelope["data"]["candidates"]), ("checked", "answered", []))
+        self.assertEqual(self.states()[0]["0001"], "open")
+        # 次の実行（非対話でも）: 確かめた受容は変わっていないので有効のまま
+        self.env.start_run(support.RUN2)
+        self.ctx = self.env.ctx()
+        self.env.set_attended("non_interactive")
+        envelope = self.b21()
+        statuses = dict((item["finding_id"][-4:], item["status"]) for item in envelope["data"]["items"])
+        self.assertEqual(statuses, {"0001": "unconfirmed", "0002": "effective", "0003": "effective"})
+        self.assertEqual(self.states()[0]["0003"], "accepted")
+
+    def test_answer_ignored_when_entry_changed_after_the_question(self):
+        self.propose([self.entry(1)])
+        self.b21()
+        self.propose([self.entry(1, reason="質問の後に書き換えた理由")])
+        self.env.clock.advance(seconds=30)
+        self.answer([self.fid(1)])
+        envelope = self.b21()
+        self.assertEqual((envelope["data"]["phase"], envelope["data"]["confirmed"]), ("applied", 0))
+        self.assertEqual(self.states()[0]["0001"], "open")
+
+    def test_old_answer_is_ignored(self):
+        self.propose([self.entry(1)])
+        self.answer([self.fid(1)], at=support.iso(self.env.clock.now()))
+        self.env.clock.advance(seconds=30)
+        envelope = self.b21()  # 回答が検査より前に書かれている（前の質問の回答）
+        self.assertEqual(envelope["data"]["phase"], "checked")
+        self.assertEqual(self.states()[0]["0001"], "open")
+
+    def test_non_interactive_has_no_question(self):
+        self.env.set_attended("non_interactive")
+        self.propose([self.entry(1)])
+        envelope = self.b21()
+        self.assertEqual((envelope["data"]["status"], envelope["data"]["candidates"]), ("non_interactive", []))
+        self.assertTrue(any("非対話" in line for line in envelope["display"]))
+        self.env.clock.advance(seconds=30)
+        self.answer([], [self.fid(1)], mode="non_interactive")  # B11 が非対話で書く記録（全件を未確認の受容）
+        self.b21()
+        self.assertEqual(self.states()[0]["0001"], "open")
+        self.answer([self.fid(1)])  # 非対話の実行に対話の回答が置かれていても採用しない
+        self.b21()
+        self.assertEqual(self.states()[0]["0001"], "open")
+
+
+class AcceptanceFirstRun(unittest.TestCase):
+    def test_unregistered_target_has_no_candidates(self):
+        """初回（対象がまだ登録簿に無い）は「候補なし」で終了コード 0（検査不能にしない）"""
+        env = support.Env(register=False)
+        try:
+            path = os.path.join(env.target, *acceptance.PROPOSAL_REL)
+            os.makedirs(os.path.dirname(path))
+            entry = make_entry(support.load_table("ac44_acceptance.json")["base"], {})
+            with open(path, "w", encoding="utf-8") as handle:
+                json.dump({"schema": acceptance.PROPOSAL_SCHEMA, "entries": [entry, {"fingerprint": "*"}]}, handle)
+            code, envelope = support.call_main(acceptance.main, ["acceptance", "check", "--run", env.run_id], env.deps)
+            self.assertEqual((code, envelope["exit"]), (0, 0))
+            self.assertEqual((envelope["data"]["status"], envelope["data"]["candidates"]), ("no_target", []))
+            self.assertIn("無効 1 件", envelope["display"][0])
+            with open(acceptance.check_path(env.deps, env.run_id), encoding="utf-8") as handle:
+                doc = json.load(handle)
+            self.assertEqual((doc["status"], doc["candidates"]), ("no_target", []))
+        finally:
+            env.close()
 
 
 if __name__ == "__main__":

@@ -278,9 +278,16 @@ class Checks(unittest.TestCase):
         self.home.close()
 
     def test_plan_must_be_registered(self):
+        # 対話: 計画が無ければ承認の確かめで止まる（NOT_APPROVED）。非対話（承認記録つきの範囲あり）: 計画の照合で検査不能（12）
         self.home.write_files(SAMPLE)
         self.home.write_state()
         support.capture(inventory.main, ["inventory", "scan", "--run", RUN], self.home.deps)
+        code, env = next_cmd(self.home)
+        self.assertEqual((code, env["stop"]["code"]), (0, "NOT_APPROVED"))
+        state = window.load_state(self.home.deps, RUN)
+        state["attended"] = {"value": "non_interactive", "reason": "試験"}
+        window.save_state(self.home.deps, RUN, state)
+        self.home.confirm_scope()
         with self.assertRaises(BBError) as caught:
             work.main(["work", "next", "--run", RUN], self.home.deps)
         self.assertEqual(caught.exception.exit_code, 12)
@@ -291,11 +298,18 @@ class Checks(unittest.TestCase):
         plan = safe_io.read_json(path, base=self.home.data_root)
         plan["areas"] = ["static", "config", "deps", "extra"]
         safe_io.write_json(path, plan, self.home.roots)
+        self.assertEqual(registry.verify_file(self.home.deps, self.home.target_key, "runs/%s/plan.json" % RUN,
+                                              safe_io.read_bytes(path)), registry.FILE_MISMATCH)
+        code, env = next_cmd(self.home)
+        self.assertEqual((code, env["stop"]["code"]), (0, "NOT_APPROVED"))
+        self.assertFalse(os.path.exists(os.path.join(paths.packets_dir(self.home.deps, RUN), "p0001.json")))
+        state = window.load_state(self.home.deps, RUN)
+        state["attended"] = {"value": "non_interactive", "reason": "試験"}
+        window.save_state(self.home.deps, RUN, state)
+        self.home.confirm_scope()
         with self.assertRaises(BBError) as caught:
             work.main(["work", "next", "--run", RUN], self.home.deps)
         self.assertEqual(caught.exception.exit_code, 12)
-        self.assertEqual(registry.verify_file(self.home.deps, self.home.target_key, "runs/%s/plan.json" % RUN,
-                                              safe_io.read_bytes(path)), registry.FILE_MISMATCH)
 
     def test_inventory_changed_after_plan(self):
         prepare(self.home, SAMPLE)

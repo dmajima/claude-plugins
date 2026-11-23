@@ -56,7 +56,7 @@ class Clock(object):
 class Env(object):
     """一時の環境。target_files は {相対パス: バイト列か文字列}"""
 
-    def __init__(self, asset_class="self", local_tz=timezone.utc):
+    def __init__(self, asset_class="self", local_tz=timezone.utc, register=True):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-ledger-"))
         self.home = os.path.join(self.tmp, "home", ".claude", ".local", "plugins", "bug-bounty")
         self.clock = Clock()
@@ -67,8 +67,16 @@ class Env(object):
         self.data_root = paths.home_base(self.deps)
         self.target_dir = paths.target_dir(self.data_root, self.target, self.key)
         self.asset_class = asset_class
-        registry.ensure_target(self.deps, self.key, self.target, asset_class, None, self.data_root, "home", self.target_dir)
+        if register:
+            registry.ensure_target(self.deps, self.key, self.target, asset_class, None, self.data_root, "home", self.target_dir)
+        else:
+            safe_io.ensure_dir(self.data_root, paths.roots(self.deps))
         self.start_run(RUN)
+
+    def set_attended(self, value):
+        state = window.load_state(self.deps, self.run_id)
+        state["attended"] = {"value": value, "reason": None}
+        window.save_state(self.deps, self.run_id, state)
 
     def close(self):
         shutil.rmtree(self.tmp, ignore_errors=True)

@@ -37,6 +37,14 @@ MAX_BODY_LINES = 8
 MAX_ACCEPTANCE = 3
 ANSWER_MAX_BYTES = 64 * 1024
 LOCAL_DECLARATION = "この宛先は、自分が端末上で起動したプロセスで、転送（ポート転送・トンネル・リモート開発の転送）ではないと申告します。"
+# 承認を記録できないときの案内。質問の回数の上限（audit・retest は 2 回以内）があるので、この実行の中で聞き直さず最初からやり直す
+RESTART = "/bug-bounty:audit（か retest）を最初からやり直してください（質問の回数の上限があるため、この実行では聞き直しません）"
+RESTART_PLAN_CHANGED = "計画が質問の後に変わったか、読めないため、承認を記録しません。" + RESTART
+RESTART_PLAN_STALE = "計画の作成から %d 秒を過ぎたため、承認を記録しません。" + RESTART
+RESTART_SAME_TIME = "承認の時刻が計画の作成の時刻より後ではないため、承認を記録しません。" + RESTART
+# 同じ時刻の中止の停止（NOT_APPROVED）の影響の文（一覧の影響は空なので、場面ごとに呼び手が書く）
+SAME_TIME_IMPACT = "承認を記録していないため、この実行では診断を始めません"
+SAME_TIME_IMPACT_RETEST = "承認を記録していないため、動的確認をしません（静的の再検査は続けます）"
 ENV_URL_TEMPLATE = (
     "動的確認の宛先を、次の形で 1 メッセージに書いてください。",
     "検証環境の URL（http:// か https:// で始まる 1 つ）:",
@@ -65,7 +73,8 @@ ASK_SPEC = schema.Obj(
         "issued_at": schema.Time(),
         "used_at": schema.Nullable(schema.Time()),
         "question_ids": schema.Arr(_STR(min_len=1, max_len=32), min_items=1, max_items=MAX_QUESTIONS),
-        "option_codes": schema.Arr(schema.Arr(_STR(min_len=1, max_len=64), min_items=2, max_items=MAX_OPTIONS), min_items=1, max_items=MAX_QUESTIONS),
+        # 受容の候補の符号は "accept:" + 指紋（128 字まで）
+        "option_codes": schema.Arr(schema.Arr(_STR(min_len=1, max_len=160), min_items=2, max_items=MAX_OPTIONS), min_items=1, max_items=MAX_QUESTIONS),
         "answer": schema.Nullable(schema.Obj(extra=True)),
     }
 )
@@ -111,9 +120,33 @@ def _question(qid, question, header, options, multi=False):
 # ---- 場面ごとの質問 ----
 
 
-def asset_questions(state, run_id, scope_doc, acceptance):
+def acceptance_question(candidates, lower):
+    """受容の確認（複数選択。LD-18: High 以上の新しい受容を 3 件まで。3 件に満たなければ High 未満の新しい受容をまとめて採用する
+    選択肢と「どれも採用しない」を足す）。確かめる候補が無ければ None"""
+    options = [_option(item["label"][:60], item["description"][:500], "accept:" + item["key"]) for item in candidates[:MAX_ACCEPTANCE]]
+    if lower and len(options) < MAX_OPTIONS:
+        options.append(
+            _option(
+                "High 未満の新しい受容 %d 件をまとめて採用" % len(lower),
+                "重大度が High 未満の新しい・変わった受容を、提案ファイルのとおり採用します",
+                "lower_all",
+            )
+        )
+    if options and len(options) < MAX_OPTIONS:
+        options.append(_option("どれも採用しない", "選んだもの以外は「未確認の受容」として未対応のまま扱います", "none"))
+    if len(options) < 2:
+        return None
+    return _question(
+        "acceptance",
+        "対象の中の受容ファイルの新しい・変わった受容のうち、採用を確かめたものを選んでください（選ばなかったもの・ここに出ないものは「未確認の受容」として未対応のまま扱います）",
+        "受容の確認",
+        options,
+        multi=True,
+    )
+
+
+def asset_questions(state, run_id, remote, acceptance):
     target = state.get("target_realpath")
-    remote = scope_doc["target"]["remote"] if scope_doc else None
     first = _question(
         "asset_class",
         "① 診断する対象の区分を選んでください。対象: %s（%s）。自社・自身の資産か、書面の承諾がある受託開発先の顧客の資産だけを診断します"
@@ -126,19 +159,8 @@ def asset_questions(state, run_id, scope_doc, acceptance):
         ],
     )
     questions = [first]
-    if acceptance:
-        options = [_option(item["label"][:60], item["description"][:500], "accept:" + item["key"]) for item in acceptance[:MAX_ACCEPTANCE]]
-        if len(options) < MAX_ACCEPTANCE:
-            options.append(_option("どれも採用しない", "選んだもの以外は「未確認の受容」として未対応のまま扱います", "none"))
-        questions.append(
-            _question(
-                "acceptance",
-                "対象の中の受容ファイルにある High 以上の新しい受容のうち、採用を確かめたものを選んでください（選ばなかったものは「未確認の受容」として未対応のまま扱います）",
-                "受容の確認",
-                options,
-                multi=True,
-            )
-        )
+    if acceptance is not None:
+        questions.append(acceptance)
     return questions
 
 
@@ -212,26 +234,33 @@ def approve_questions(plan_doc, run_id, with_customer):
     return (customer_questions() if with_customer else []) + [approval]
 
 
-def rerun_questions(diffs, run_id):
+def rerun_questions(diffs, run_id, acceptance=None):
+    """再実行の 1 回（差分の確認と、受容ファイルの新しい・変わった受容の確認。どちらか片方だけのこともある）"""
     labels = {
         "remote_changed": "リモートの変更",
+        "remote_unknown": "リモートを読めない",
         "config_changed": "対象の Claude 設定の変更",
         "consent_expired": "承諾の期限切れ",
         "consent_not_started": "承諾の開始前",
         "answers_expired": "動的環境の回答の期限切れ",
     }
-    shown = "・".join(sorted(set(labels.get(diff["kind"], diff["kind"]) for diff in diffs))) or "なし"
-    return [
-        _question(
-            "rerun",
-            "前回の実行から次の差分があります: %s。確かめたうえで続けますか" % shown,
-            "前回との差分",
-            [
-                _option("中止", "診断を始めません", "abort"),
-                _option("差分を確かめて続行（%s）" % _suffix(run_id), "差分を確かめました。続けて実行の承認に進みます", "continue"),
-            ],
+    questions = []
+    if diffs:
+        shown = "・".join(sorted(set(labels.get(diff["kind"], diff["kind"]) for diff in diffs)))
+        questions.append(
+            _question(
+                "rerun",
+                "前回の実行から次の差分があります: %s。確かめたうえで続けますか" % shown,
+                "前回との差分",
+                [
+                    _option("中止", "診断を始めません", "abort"),
+                    _option("差分を確かめて続行（%s）" % _suffix(run_id), "差分を確かめました。続けて実行の承認に進みます", "continue"),
+                ],
+            )
         )
-    ]
+    if acceptance is not None:
+        questions.append(acceptance)
+    return questions
 
 
 def env_questions(draft, run_id):
@@ -421,24 +450,68 @@ def _pending_asset(run_doc):
     return asset.get("class")
 
 
-def _acceptance_candidates(deps, run_id):
-    """受容・誤検知の提案ファイルの確かめる候補（acceptance check が tmp/acceptance-check.json に書く。High 以上の新規は 3 件まで）"""
+def _acceptance_key(value):
+    return isinstance(value, str) and 0 < len(value) <= 128 and all(ch.isalnum() or ch in "-_.:" for ch in value)
+
+
+def acceptance_material(deps, run_id):
+    """受容・誤検知の提案ファイルの確かめる候補（acceptance check〔B21〕が tmp/acceptance-check.json に書く）。
+    (High 以上の新しい受容の候補〔3 件まで〕, High 未満の新しい受容の鍵, 3 件を超えた数)"""
     doc, _digest, _why = common.read_tmp_json(deps, run_id, ACCEPTANCE_CHECK_FILE, max_bytes=4 * 1024 * 1024)
-    if not isinstance(doc, dict) or doc.get("run_id") != run_id or not isinstance(doc.get("candidates"), list):
-        return []
-    out = []
-    for item in doc["candidates"]:
+    if not isinstance(doc, dict) or doc.get("run_id") != run_id:
+        return [], [], 0
+    candidates = []
+    for item in doc.get("candidates") if isinstance(doc.get("candidates"), list) else []:
         if (
             isinstance(item, dict)
-            and isinstance(item.get("key"), str)
-            and 0 < len(item["key"]) <= 48
+            and _acceptance_key(item.get("key"))
             and isinstance(item.get("label"), str)
             and item["label"]
             and isinstance(item.get("description"), str)
             and item["description"]
+            and item["key"] not in [seen["key"] for seen in candidates]
         ):
-            out.append(item)
-    return out
+            candidates.append(item)
+    lower = []
+    for key in doc.get("lower") if isinstance(doc.get("lower"), list) else []:
+        if _acceptance_key(key) and key not in lower and key not in [item["key"] for item in candidates]:
+            lower.append(key)
+    overflow = doc.get("overflow") if isinstance(doc.get("overflow"), int) and not isinstance(doc.get("overflow"), bool) else 0
+    overflow = max(0, overflow) + max(0, len(candidates) - MAX_ACCEPTANCE)
+    return candidates[:MAX_ACCEPTANCE], lower, overflow
+
+
+def _acceptance_question_for(deps, run_id):
+    candidates, lower, _overflow = acceptance_material(deps, run_id)
+    return acceptance_question(candidates, lower)
+
+
+def write_acceptance_answer(deps, run_id, mode, question_hash=None, answers=None):
+    """受容の確認の答え（tmp/acceptance-answer.json。B21 がもう一度呼ばれたときに読んで正本に写す）。
+    非対話は質問を出さず、全件を未確認の受容として書く（LD-13）。確かめる候補が無ければ書かない"""
+    candidates, lower, overflow = acceptance_material(deps, run_id)
+    keys = [item["key"] for item in candidates]
+    if not keys and not lower:
+        return None
+    confirmed = []
+    if mode == "interactive" and answers is not None and "acceptance" in answers:
+        codes = answers["acceptance"]["codes"]
+        confirmed = [key for key in keys if "accept:" + key in codes]
+        if "lower_all" in codes:
+            confirmed.extend(lower)
+    doc = {
+        "schema": "bb.acceptance-answer/1",
+        "run_id": run_id,
+        "mode": mode,
+        "question_hash": question_hash,
+        "confirmed": confirmed,
+        "unconfirmed": [key for key in keys + lower if key not in confirmed],
+        "overflow": overflow,
+        "at": common.now_iso(deps),
+    }
+    roots = paths.roots(deps)
+    safe_io.write_json(os.path.join(paths.tmp_dir(deps, run_id), ACCEPTANCE_ANSWER_FILE), doc, roots)
+    return doc
 
 
 def _customer_consent_state(deps, loc, run_doc, today):
@@ -461,19 +534,25 @@ def make(deps, run_id, step):
     attended = common.attended_value(state)
     if attended != "interactive":
         code = common.non_interactive_code(attended)
-        return _no_question(cmd, run_id, ["非対話のため質問を出しません（承認が要る処理は行いません）"], [code], {"step": step})
+        # 非対話は受容を確かめず、新しい・変わった受容は未確認の受容のまま（LD-13）
+        acceptance = write_acceptance_answer(deps, run_id, "non_interactive")
+        return _no_question(cmd, run_id, ["非対話のため質問を出しません（承認が要る処理は行いません）"], [code], {"step": step, "acceptance": acceptance})
     run_doc = common.load_run_doc(deps, run_id)
     # 対象の登録を先に作る（実行記録に質問の発行を残すため。顧客と分かったら承諾の入力の後に customers/ へ移す）
     common.location(deps, state, create=bool(state.get("data_root")))
     scope_doc, _status, loc = scope_guard.load_scope(deps, state)
     today = common.today(deps)
     if step == "asset":
-        built = asset_questions(state, run_id, scope_doc, _acceptance_candidates(deps, run_id))
+        remote, _remote_status = scope_guard.current_remote(deps, state)
+        built = asset_questions(state, run_id, remote, _acceptance_question_for(deps, run_id))
         return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built))
     if step == "rerun":
         consent_doc, _cs = consent_mod.load_consent(deps, loc)
         diffs = scope_guard.scope_diffs(deps, state, scope_doc, consent_doc, today) if scope_doc else []
-        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, rerun_questions(diffs, run_id)))
+        built = rerun_questions(diffs, run_id, _acceptance_question_for(deps, run_id))
+        if not built:
+            return _no_question(cmd, run_id, ["前回からの差分も、確かめる受容もありません（質問を出しません）"], data={"step": step})
+        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built))
     if step in ("approve", "retest"):
         plan_doc, plan_status, loc = plan_mod.load_plan(deps, state, run_id)
         if plan_doc is None:
@@ -486,12 +565,24 @@ def make(deps, run_id, step):
             ask_target = not args.get("finding_ids") and not args.get("report_id")
             built = retest_questions(plan_doc, run_id, ask_target)
             return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built, plan_doc["plan_hash"]))
+        pending = scope_guard.rerun_pending(deps, state, run_doc)
+        if pending:
+            # 再実行で差分があるときは ② の前に rerun の 1 問を答えてもらう（B07 の next が承諾の入力を先にしたときも抜けない）
+            entry = common.entry_spelling(deps, run_id)
+            return _no_question(
+                cmd,
+                run_id,
+                ["前回からの差分の確認がまだです。先に差分の質問に答えてください"],
+                data={"step": step, "rerun_required": sorted(set(diff["kind"] for diff in pending))},
+                next_=[output.bash_next(entry, "ask make --run %s --step rerun" % run_id)],
+            )
         with_customer = False
         if asset_class == "customer":
             recorded_ok, consent_input, _consent_doc = _customer_consent_state(deps, loc, run_doc, today)
             if not recorded_ok and consent_input is None:
                 return common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["顧客の承諾の記録がありません（consent template・consent check で入力してください）"])
-            with_customer = not recorded_ok
+            # この実行で承諾を入力し直したとき（更新）は、記録が有効でも ③⑤⑥ を聞いて新しい承諾を記録する
+            with_customer = consent_input is not None or not recorded_ok
         built = approve_questions(plan_doc, run_id, with_customer)
         return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built, plan_doc["plan_hash"]))
     if step == "env":
@@ -590,29 +681,29 @@ def _mark_used(deps, run_id, record, answers):
 # ---- B12 ask record（場面ごと）----
 
 
-def _abort(cmd, run_id, deps, display):
+def _abort(cmd, run_id, deps, display, impact=None):
+    """中止（終了コード 0・NOT_APPROVED・承認を記録しない）。impact を渡すと、NOT_APPROVED の停止の 3 要素（stop）も付ける
+    （同じ時刻の中止。stop が None にならないようにする）"""
     entry = common.entry_spelling(deps, run_id)
     data = {"approved": False}
-    return output.envelope(cmd, run_id, 0, reasons=["NOT_APPROVED"], display=display, next_=[output.bash_next(entry, "session end --run " + run_id)], data=data)
+    stop = None
+    lines = list(display)
+    if impact is not None:
+        stop = reasons.book().stop("NOT_APPROVED", impact=impact)
+        lines += reasons.display_lines(stop)
+    return output.envelope(cmd, run_id, 0, stop=stop, reasons=["NOT_APPROVED"], display=lines,
+                           next_=[output.bash_next(entry, "session end --run " + run_id)], data=data)
 
 
-def _write_acceptance_answer(deps, run_id, record, answers, candidates):
-    item = answers.get("acceptance")
-    if item is None:
-        return None
-    confirmed = sorted(code.split(":", 1)[1] for code in item["codes"] if code.startswith("accept:"))
-    keys = [candidate["key"] for candidate in candidates]
-    doc = {
-        "schema": "bb.acceptance-answer/1",
-        "run_id": run_id,
-        "question_hash": record["question_hash"],
-        "confirmed": [key for key in confirmed if key in keys],
-        "unconfirmed": sorted(key for key in keys if key not in confirmed),
-        "at": common.now_iso(deps),
-    }
-    roots = paths.roots(deps)
-    safe_io.write_json(os.path.join(paths.tmp_dir(deps, run_id), ACCEPTANCE_ANSWER_FILE), doc, roots)
-    return doc
+def _record_acceptance(deps, run_id, record, answers):
+    """受容の確認の問に答えたら答えを書き、B21 に正本へ写してもらう next を返す（問が無ければ (None, [])）"""
+    if "acceptance" not in answers:
+        return None, []
+    doc = write_acceptance_answer(deps, run_id, "interactive", record["question_hash"], answers)
+    if doc is None:
+        return None, []
+    entry = common.entry_spelling(deps, run_id)
+    return doc, [output.bash_next(entry, "acceptance check --run " + run_id)]
 
 
 def _asset_gate(deps, run_id, state, code):
@@ -639,13 +730,12 @@ def _asset_gate(deps, run_id, state, code):
 def record_asset(deps, run_id, state, run_doc, record, answers):
     cmd = "ask record"
     code = _single(answers, "asset_class", "unknown")
-    candidates = _acceptance_candidates(deps, run_id)
-    acceptance = _write_acceptance_answer(deps, run_id, record, answers, candidates)
     if code not in ("self", "customer"):
         return common.stop_envelope(cmd, run_id, "ASSET_CLASS_UNKNOWN", display=["対象の区分が自社・自身でも承諾済みの顧客でもないため、診断しません"])
     stopped = _asset_gate(deps, run_id, state, code)
     if stopped is not None:
         return stopped
+    acceptance, acceptance_next = _record_acceptance(deps, run_id, record, answers)
     labels = answers["asset_class"]["labels"]
     run_doc["asset"] = {"class": code, "at": common.now_iso(deps), "label": labels[0] if labels else None}
     common.save_run_doc(deps, run_id, run_doc)
@@ -658,20 +748,21 @@ def record_asset(deps, run_id, state, run_doc, record, answers):
         scope_doc, _status, _loc = scope_guard.load_scope(deps, state, loc)
         if recorded_ok and scope_doc is not None and scope_doc["asset_class"] == "customer":
             flush_records(deps, run_id, loc)
-            return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客（記録済みの承諾を使います）"], data=data)
-        next_steps = [output.bash_next(entry, "consent template --run " + run_id)]
+            return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客（記録済みの承諾を使います）"], next_=acceptance_next, data=data)
+        next_steps = acceptance_next + [output.bash_next(entry, "consent template --run " + run_id)]
         return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客。承諾の記録の入力に進みます"], next_=next_steps, data=data)
     loc = common.location(deps, state, asset_class="self", create=True)
-    scope_doc, status, loc = scope_guard.load_scope(deps, state, loc)
+    scope_doc, _status, loc = scope_guard.load_scope(deps, state, loc)
+    remote, _remote_status = scope_guard.current_remote(deps, state)
     if scope_doc is None:
-        scope_doc = scope_guard.new_scope(deps, state, "self", None, scope_guard.target_remote(deps, state["target_realpath"]))
+        scope_doc = scope_guard.new_scope(deps, state, "self", None, remote)
     else:
         scope_doc["asset_class"] = "self"
         scope_doc["customer"] = None
     scope_guard.save_scope(deps, loc, scope_doc, run_id)
     flush_records(deps, run_id, loc)
     data["target_dir"] = loc.target_dir
-    return output.envelope(cmd, run_id, 0, display=["区分: 自分または自社の資産"], data=data)
+    return output.envelope(cmd, run_id, 0, display=["区分: 自分または自社の資産"], next_=acceptance_next, data=data)
 
 
 def _customer_codes(answers):
@@ -764,6 +855,15 @@ def _plan_fresh(deps, plan_doc):
     return 0 <= (deps.now() - created).total_seconds() <= scope_guard.APPROVAL_TTL_S
 
 
+def _after_plan(deps, plan_doc):
+    """今が計画の作成より後か。承認の記録は計画より後に作られたものだけが有効なので（check_approval・run_permission）、
+    計画の作成と同じ時刻（ミリ秒まで同じ）以前には書かない。時刻は記録と同じミリ秒の形にそろえて比べる"""
+    try:
+        return jsonio.parse_iso_utc(jsonio.iso_utc(deps.now())) > jsonio.parse_iso_utc(plan_doc["created_at"])
+    except (KeyError, jsonio.JsonError):
+        return False
+
+
 def _declare_local(deps, run_id, scope_doc, plan_doc, description):
     dynamic = plan_doc.get("dynamic")
     if not isinstance(dynamic, dict) or dynamic["class"] != "local":
@@ -790,7 +890,9 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
     cmd = "ask record"
     plan_doc, _status, loc = plan_mod.load_plan(deps, state, run_id)
     if plan_doc is None or plan_doc["plan_hash"] != record["plan_hash"]:
-        return _abort(cmd, run_id, deps, ["計画が質問の後に変わったか、読めません。plan make と ask make をやり直してください"])
+        return _abort(cmd, run_id, deps, [RESTART_PLAN_CHANGED])
+    if scope_guard.rerun_pending(deps, state, run_doc):
+        return _abort(cmd, run_id, deps, ["前回からの差分の確認（rerun の質問）に答えていないため、承認を記録しません。" + RESTART])
     choice = _single(answers, "approval", "abort")
     item = answers.get("approval")
     today = common.today(deps)
@@ -807,8 +909,11 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
         customer_doc = consent_mod.customer_record(deps, run_id, consent_input, approver, coverage, selected)
     if choice == "abort":
         return _abort(cmd, run_id, deps, ["実施の承認が得られなかったため、始めません"])
+    if not _after_plan(deps, plan_doc):
+        # 承認は計画の作成より後に作られた新しいものだけが有効（check_approval・run_permission と同じ扱い）。書く前に止める
+        return _abort(cmd, run_id, deps, [RESTART_SAME_TIME], impact=SAME_TIME_IMPACT)
     if isinstance(plan_doc.get("dynamic"), dict) and not _plan_fresh(deps, plan_doc):
-        return _abort(cmd, run_id, deps, ["計画の作成から %d 秒を過ぎたため、承認を記録しません。plan make からやり直してください" % scope_guard.APPROVAL_TTL_S])
+        return _abort(cmd, run_id, deps, [RESTART_PLAN_STALE % scope_guard.APPROVAL_TTL_S])
     if customer_doc is not None:
         loc = common.location(deps, state, asset_class="customer", customer_name=customer_doc["customer"]["name"], create=True)
         consent_mod.save_consent(deps, loc, customer_doc, run_id)
@@ -819,15 +924,19 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
             return common.stop_envelope(cmd, run_id, codes[0], others=codes[1:], display=["記録した顧客の承諾が開始の条件を満たしません"])
         customer_doc = consent_doc
     scope_doc, _scope_status, loc = scope_guard.load_scope(deps, state, loc)
+    remote, remote_status = scope_guard.current_remote(deps, state)
     if scope_doc is None:
         if asset_class == "customer":
             block = scope_guard.customer_block(customer_doc["customer"]["name"])
-            scope_doc = scope_guard.new_scope(deps, state, "customer", block, scope_guard.target_remote(deps, state["target_realpath"]))
+            scope_doc = scope_guard.new_scope(deps, state, "customer", block, remote)
         else:
-            scope_doc = scope_guard.new_scope(deps, state, asset_class, None, scope_guard.target_remote(deps, state["target_realpath"]))
+            scope_doc = scope_guard.new_scope(deps, state, asset_class, None, remote)
     elif asset_class == "customer" and customer_doc is not None:
         scope_doc["asset_class"] = "customer"
         scope_doc["customer"] = scope_guard.customer_block(customer_doc["customer"]["name"])
+    if remote_status in ("ok", "none"):
+        # 承認の時点のリモートを記録する（差分は rerun の質問で確かめ済み。非対話は B05 がこの値と比べる）
+        scope_doc["target"]["remote"] = remote
     description = item["descriptions"][0] if item and item["descriptions"] else ""
     local = _declare_local(deps, run_id, scope_doc, plan_doc, description)
     env_consent = _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc)
@@ -867,19 +976,26 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
 
 
 def record_rerun(deps, run_id, state, run_doc, record, answers):
-    if _single(answers, "rerun", "abort") != "continue":
-        return _abort("ask record", run_id, deps, ["差分の確認が得られなかったため、始めません"])
-    run_doc["notes"]["rerun_confirmed_at"] = common.now_iso(deps)
-    common.save_run_doc(deps, run_id, run_doc)
+    """再実行の 1 回の回答（差分の確認があれば続行か中止、受容の確認があれば採用した受容を B21 に渡す）"""
+    if "rerun" in record["question_ids"]:
+        if _single(answers, "rerun", "abort") != "continue":
+            return _abort("ask record", run_id, deps, ["差分の確認が得られなかったため、始めません"])
+        run_doc["notes"]["rerun_confirmed_at"] = common.now_iso(deps)
+        common.save_run_doc(deps, run_id, run_doc)
+    acceptance, acceptance_next = _record_acceptance(deps, run_id, record, answers)
     flush_records(deps, run_id, common.location(deps, state))
-    return output.envelope("ask record", run_id, 0, display=["前回との差分を確かめました。実行の承認に進みます"], data={"confirmed": True})
+    display = ["前回との差分を確かめました。実行の承認に進みます"] if "rerun" in record["question_ids"] else []
+    if acceptance is not None:
+        display.append("受容の確認を記録しました（採用 %d 件・未確認 %d 件）" % (len(acceptance["confirmed"]), len(acceptance["unconfirmed"])))
+    data = {"confirmed": "rerun" in record["question_ids"], "acceptance": acceptance}
+    return output.envelope("ask record", run_id, 0, display=display, next_=acceptance_next, data=data)
 
 
 def record_retest(deps, run_id, state, run_doc, record, answers):
     cmd = "ask record"
     plan_doc, _status, loc = plan_mod.load_plan(deps, state, run_id)
     if plan_doc is None or plan_doc["plan_hash"] != record["plan_hash"] or plan_doc["dynamic"] is None:
-        return _abort(cmd, run_id, deps, ["計画が質問の後に変わったか、読めません。plan make と ask make をやり直してください"])
+        return _abort(cmd, run_id, deps, [RESTART_PLAN_CHANGED])
     plan_hash = plan_doc["plan_hash"]
     if "target" in answers:
         target = _single(answers, "target", "abort")
@@ -888,11 +1004,13 @@ def record_retest(deps, run_id, state, run_doc, record, answers):
         plan_hash = plan_doc["variants"][int(target.split(":", 1)[1])]["plan_hash"]
     if _single(answers, "approval", "abort") != "run":
         return _abort(cmd, run_id, deps, ["計画の承認が得られなかったため、動的確認をしません（静的の再検査は続けます）"])
+    if not _after_plan(deps, plan_doc):
+        return _abort(cmd, run_id, deps, [RESTART_SAME_TIME], impact=SAME_TIME_IMPACT_RETEST)
     if not _plan_fresh(deps, plan_doc):
-        return _abort(cmd, run_id, deps, ["計画の作成から %d 秒を過ぎたため、承認を記録しません。plan make からやり直してください" % scope_guard.APPROVAL_TTL_S])
+        return _abort(cmd, run_id, deps, [RESTART_PLAN_STALE % scope_guard.APPROVAL_TTL_S])
     scope_doc, _scope_status, loc = scope_guard.load_scope(deps, state, loc)
     if scope_doc is None:
-        return _abort(cmd, run_id, deps, ["範囲が登録簿と一致しないため、承認を記録しません"])
+        return _abort(cmd, run_id, deps, ["範囲が登録簿と一致しないため、承認を記録しません。" + RESTART])
     item = answers["approval"]
     local = _declare_local(deps, run_id, scope_doc, plan_doc, item["descriptions"][0])
     env_consent = _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc)
@@ -1091,7 +1209,8 @@ def record(deps, run_id, step, inbox_name):
     attended = common.attended_value(state)
     if attended != "interactive":
         code = common.non_interactive_code(attended)
-        return _no_question(cmd, run_id, ["非対話のため回答を記録しません"], [code], {"step": step})
+        acceptance = write_acceptance_answer(deps, run_id, "non_interactive")
+        return _no_question(cmd, run_id, ["非対話のため回答を記録しません"], [code], {"step": step, "acceptance": acceptance})
     run_doc = common.load_run_doc(deps, run_id)
     if step == "env" and inbox_name.endswith(".txt"):
         return record_env_input(deps, run_id, state, run_doc, inbox_name)

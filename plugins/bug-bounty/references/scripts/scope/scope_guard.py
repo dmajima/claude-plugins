@@ -177,18 +177,85 @@ def validate_scope(doc, target_key=None):
     return errors
 
 
-def target_remote(deps, target_realpath):
-    """remote.origin.url から userinfo を除いた値（読めなければ None）"""
+# 再実行で ② の前に確かめる差分（rerun の質問。期限切れの承諾・回答は入力と登録をやり直すので含めない）
+RERUN_KINDS = ("remote_changed", "config_changed")
+
+
+def git_remote(deps, target_realpath):
+    """remote.origin.url から userinfo を除いた値と状態（ok・none〔remote が無い〕・unavailable〔git が使えない・失敗〕）"""
     from tree import git_ro
 
+    if not target_realpath:
+        return None, "unavailable"
     try:
         result = git_ro.run("remote_url", cwd=safe_io.realpath(target_realpath), deps=deps)
     except (ValueError, BBError):
-        return None
-    if not result.ok or result.code != 0:
-        return None
+        return None, "unavailable"
+    if not result.ok:
+        return None, "unavailable"
     value = result.out.strip()
-    return value[:2048] if value else None
+    if result.code != 0 or not value:
+        return None, "none"
+    return value[:2048], "ok"
+
+
+def target_remote(deps, target_realpath):
+    """remote.origin.url から userinfo を除いた値（読めなければ None）"""
+    return git_remote(deps, target_realpath)[0]
+
+
+PREFLIGHT_REMOTE_STATUSES = ("match", "changed", "unknown")
+
+
+def preflight_remote(deps, state):
+    """開始前の検査（B05）のリモートの照合（tmp/preflight.json の remote = {recorded, current, status, reason}）。
+    登録簿と一致する scope があるときだけ B05 が書く。無ければ None（scope がまだ無い初回など）"""
+    preflight, _digest, _why = common.read_tmp_json(deps, state.get("run_id"), "preflight.json", max_bytes=8 * 1024 * 1024)
+    remote = preflight.get("remote") if isinstance(preflight, dict) else None
+    if isinstance(remote, dict) and remote.get("status") in PREFLIGHT_REMOTE_STATUSES:
+        return remote
+    return None
+
+
+def current_remote(deps, state):
+    """今のリモートと状態（ok・none・unavailable）。B05 の照合があればその current を使い（B05 の非対話の判定と同じ値）、
+    無ければ git_ro で読む。記録の場所は scope.json の target.remote"""
+    remote = preflight_remote(deps, state)
+    if remote is not None:
+        if remote["status"] == "unknown":
+            return None, "unavailable"
+        current = remote.get("current")
+        if isinstance(current, str) and current:
+            return current[:2048], "ok"
+        return None, "none"
+    return git_remote(deps, state.get("target_realpath"))
+
+
+def remote_difference(recorded, current, status):
+    """記録と今のリモートの違い（changed・unknown か None）。B05 と同じ扱い: 読めないときは unknown、
+    追加（記録なし → あり）と削除（あり → なし）も changed"""
+    if status == "unavailable":
+        return "unknown"
+    return "changed" if recorded != current else None
+
+
+def remote_changed(recorded, current, status):
+    return remote_difference(recorded, current, status) == "changed"
+
+
+def remote_state(deps, state, scope_doc):
+    """計画本文と再実行の差分に使うリモートの状態: (今の値か None, 記録の値か None, changed・unknown・None)。
+    B05 の照合があればその status（changed・unknown・match）をそのまま使う"""
+    recorded = scope_doc["target"]["remote"] if isinstance(scope_doc, dict) else None
+    remote = preflight_remote(deps, state)
+    if remote is not None:
+        current = remote.get("current") if isinstance(remote.get("current"), str) else None
+        recorded = remote.get("recorded") if isinstance(remote.get("recorded"), str) else recorded
+        return current, recorded, (None if remote["status"] == "match" else remote["status"])
+    current, status = git_remote(deps, state.get("target_realpath"))
+    if scope_doc is None:
+        return current, None, ("unknown" if status == "unavailable" else None)
+    return current, recorded, remote_difference(recorded, current, status)
 
 
 def new_scope(deps, state, asset_class, customer=None, remote=None):
@@ -515,7 +582,8 @@ def plan_hashes(plan):
 
 def check_approval(approval, plan, run_id, target_key, now, plan_hash=None):
     """承認の記録が今の計画ダイジェストを指し、使い捨てで、計画の作成より後に作られた新しいもの（600 秒以内）か。
-    (真偽, 細目)。記録の真正さは確かめられない（X）"""
+    (真偽, 細目)。「計画より後」は created_at が plan.created_at より厳密に後（ミリ秒まで同じ時刻は後とみなさない。
+    同じ中身で作り直した計画は plan_hash が同じなので、作り直しの前の承認を通さない側に倒す）。記録の真正さは確かめられない（X）"""
     if approval is None:
         return False, "missing"
     if schema.validate(approval, APPROVAL_SPEC):
@@ -562,6 +630,77 @@ def load_plan_and_approval(deps, state, run_id):
     return loc, plan, plan_status, approval, approval_status
 
 
+def rerun_pending(deps, state, run_doc=None):
+    """この実行で ② の前に確かめる差分（rerun の質問）がまだ答えられていなければ、その差分の並び（空なら無い）"""
+    scope_doc, _status, loc = load_scope(deps, state)
+    if scope_doc is None:
+        return []
+    run_doc = common.load_run_doc(deps, state["run_id"]) if run_doc is None else run_doc
+    if run_doc["notes"].get("rerun_confirmed_at"):
+        return []
+    consent_doc, _consent_status = consent_mod.load_consent(deps, loc)
+    return [diff for diff in scope_diffs(deps, state, scope_doc, consent_doc, common.today(deps)) if diff["kind"] in RERUN_KINDS]
+
+
+def _permission(ok, code=None, others=(), basis=None, detail=None):
+    return {"ok": bool(ok), "code": code, "others": list(others), "basis": basis, "detail": detail}
+
+
+def run_permission(deps, state, run_id, stage):
+    """診断の仕事を進めてよいか（inventory の B15・B16・B18 が呼ぶ）。
+    stage="inventory"（B15・B18。② の承認より前に走る）: 対話は ① の区分が決まり、顧客はこの実行の承諾の入力（B09 を通った
+    もの）か記録した承諾が開始の条件を満たすこと。stage="work"（B16）: 加えて、この実行の承認（approval.json）が登録簿と一致し、
+    今の計画の plan_hash（か変種の値）を指していること。非対話はどちらも承認記録つきの scope（scope.confirmed）と、顧客は記録した
+    承諾の開始の条件。戻り値: {ok, code, others, basis（this_run・confirmed_scope）, detail}"""
+    if stage not in ("inventory", "work"):
+        raise ValueError("stage は inventory か work")
+    today = common.today(deps)
+    scope_doc, scope_status, loc = load_scope(deps, state)
+    consent_doc, _consent_status = consent_mod.load_consent(deps, loc)
+    if common.attended_value(state) != "interactive":
+        if scope_doc is None or scope_doc["confirmed"] is None:
+            return _permission(False, "SCOPE_UNCONFIRMED", detail="scope_" + (scope_status if scope_doc is None else "unconfirmed"))
+        codes = consent_mod.gate_codes(scope_doc["asset_class"], consent_doc, today, "static")
+        if codes:
+            return _permission(False, codes[0], codes[1:], detail="consent")
+        return _permission(True, basis="confirmed_scope")
+    run_doc = common.load_run_doc(deps, run_id)
+    pending = run_doc.get("asset") if isinstance(run_doc.get("asset"), dict) else {}
+    asset_class = pending.get("class") or (scope_doc["asset_class"] if scope_doc else None)
+    if asset_class not in ASSET_CLASSES:
+        return _permission(False, "ASSET_CLASS_UNKNOWN", detail="asset_not_answered")
+    consent_input = run_doc.get("consent_input") if isinstance(run_doc.get("consent_input"), dict) else None
+    if asset_class == "customer" and stage == "inventory" and consent_input is not None and consent_input.get("kind") == "customer":
+        # ② より前（B15）: 初めての顧客は承諾を ② の承認のときに記録するので、この実行の入力（B09 を通ったもの）の期間で見る
+        try:
+            inside = jsonio.parse_date(consent_input["start"]) <= today <= jsonio.parse_date(consent_input["end"])
+        except (KeyError, jsonio.JsonError):
+            inside = False
+        if not inside:
+            return _permission(False, "CONSENT_EXPIRED", detail="consent_input_period")
+    elif asset_class == "customer":
+        # ② の後（B16・B17）と、入力の無い実行は、記録した承諾が開始の条件（静的）を満たすこと
+        codes = consent_mod.gate_codes("customer", consent_doc, today, "static")
+        if codes:
+            return _permission(False, codes[0], codes[1:], detail="consent")
+    if stage == "inventory":
+        return _permission(True, basis="this_run")
+    _loc, plan, plan_status, approval, approval_status = load_plan_and_approval(deps, state, run_id)
+    if plan_status != registry.FILE_OK or approval_status != registry.FILE_OK:
+        return _permission(False, "NOT_APPROVED", detail="approval_" + (approval_status if plan_status == registry.FILE_OK else "plan_" + plan_status))
+    if schema.validate(approval, APPROVAL_SPEC) or approval["run_id"] != run_id or approval["plan_hash"] not in plan_hashes(plan):
+        return _permission(False, "NOT_APPROVED", detail="approval_plan_mismatch")
+    try:
+        after_plan = jsonio.parse_iso_utc(approval["created_at"]) > jsonio.parse_iso_utc(plan.get("created_at"))
+    except jsonio.JsonError:
+        after_plan = False
+    if not after_plan:
+        # 計画より厳密に後（ミリ秒まで同じ時刻は後とみなさない。check_approval と同じ）。600 秒の期限と used_at は
+        # probe（動的確認）用なので見ない。静的の仕事は承認から 10 分を超えて続くため
+        return _permission(False, "NOT_APPROVED", detail="approval_before_plan")
+    return _permission(True, basis="this_run")
+
+
 def consume_approval(deps, state, run_id, plan_hash):
     """probe が送る前に呼ぶ: 承認を照合し、使った時刻を書いて登録し直す（使い捨て）。(真偽, 細目, 承認)"""
     loc, plan, _plan_status, approval, approval_status = load_plan_and_approval(deps, state, run_id)
@@ -587,9 +726,12 @@ def scope_diffs(deps, state, scope_doc, consent_doc, today):
     diffs = []
     if scope_doc is None:
         return diffs
-    remote = target_remote(deps, state.get("target_realpath")) if state.get("target_realpath") else None
-    if remote is not None and scope_doc["target"]["remote"] is not None and remote != scope_doc["target"]["remote"]:
+    _current, _recorded, difference = remote_state(deps, state, scope_doc)
+    if difference == "changed":
         diffs.append({"kind": "remote_changed", "detail": None})
+    elif difference == "unknown":
+        # 読めないリモートは rerun を求めず、計画本文と差分の一覧に出す（非対話は B05 が止める）
+        diffs.append({"kind": "remote_unknown", "detail": None})
     preflight, _digest, _why = common.read_tmp_json(deps, state["run_id"], "preflight.json", max_bytes=8 * 1024 * 1024)
     if isinstance(preflight, dict) and isinstance(preflight.get("baseline_status"), str) and preflight["baseline_status"] == "changed":
         diffs.append({"kind": "config_changed", "detail": None})
@@ -622,7 +764,7 @@ def required_steps(state, scope_status, scope_doc, consent_ok, diffs):
         return steps, customer and not consent_ok
     if scope_status != registry.FILE_OK:
         steps.append("asset")
-    elif [diff for diff in diffs if diff["kind"] in ("remote_changed", "config_changed")]:
+    elif [diff for diff in diffs if diff["kind"] in RERUN_KINDS]:
         steps.append("rerun")
     steps.append("approve")
     return steps, customer and not consent_ok

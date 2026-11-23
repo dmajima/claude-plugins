@@ -22,7 +22,7 @@ from preflight import mode, preflight  # noqa: E402
 
 import preflight_testlib as tl  # noqa: E402
 
-DEFAULTS = {"scope_confirmed": False, "config_found": False, "claude_md": False, "env_override": False, "baseline": None, "consent": []}
+DEFAULTS = {"scope_confirmed": False, "config_found": False, "claude_md": False, "env_override": False, "baseline": None, "consent": [], "remote": None}
 MODES = (mode.INTERACTIVE, mode.NON_INTERACTIVE, mode.UNDETERMINED)
 ASSETS = ("self", "company", "customer", "unknown")
 
@@ -39,13 +39,14 @@ def run_row(values):
         env_override=merged["env_override"],
         baseline_status=merged["baseline"],
         consent_codes=merged["consent"],
+        remote_status=merged["remote"],
     )
 
 
 class D19Table(unittest.TestCase):
     def test_ac45_d19_rows(self):
         rows = tl.load_table("ac45_d19.json")
-        self.assertGreaterEqual(len(rows), 80)
+        self.assertGreaterEqual(len(rows), 94)
         for row in rows:
             with self.subTest(id=row["id"]):
                 got = run_row(row["input"])
@@ -65,7 +66,7 @@ class D19Table(unittest.TestCase):
         # モード 3 × cwd の位置 3 × 資産区分 4 の 36 セルが、副条件なしの行として表にある（全セルの網羅）
         rows = tl.load_table("ac45_d19.json")
         seen = set()
-        extra = ("config_found", "claude_md", "env_override", "consent")
+        extra = ("config_found", "claude_md", "env_override", "consent", "remote")
         for row in rows:
             values = row["input"]
             if any(values.get(name) for name in extra):
@@ -172,6 +173,39 @@ class D19Invariants(unittest.TestCase):
                 [code for code in got["dynamic_reasons"] if code != "MODE_UNDETERMINED"],
                 [code for code in other["dynamic_reasons"] if code != "NON_INTERACTIVE"],
             )
+
+
+class RemoteInvariants(unittest.TestCase):
+    """確認済みの範囲のリモートと今の対象のリモートが違う・読めないとき（F-2。全組み合わせ）"""
+
+    def combos(self):
+        for attended, position, asset, confirmed, remote, base in itertools.product(
+            MODES, preflight.POSITIONS, ASSETS + (None,), (False, True), (None, "match", "changed", "unknown"),
+            (None, "unrecorded", "match", "changed"),
+        ):
+            yield {"mode": attended, "cwd": position, "asset": asset, "scope_confirmed": confirmed, "remote": remote, "baseline": base}
+
+    def test_non_interactive_never_starts_when_remote_differs(self):
+        for values in self.combos():
+            if values["mode"] == mode.INTERACTIVE or values["remote"] not in ("changed", "unknown"):
+                continue
+            got = run_row(values)
+            self.assertFalse(got["start"], values)
+            self.assertIn("SCOPE_UNCONFIRMED", got["codes"], values)
+
+    def test_interactive_is_not_stopped_by_remote(self):
+        for values in self.combos():
+            if values["mode"] != mode.INTERACTIVE:
+                continue
+            self.assertEqual(run_row(values)["codes"], run_row(dict(values, remote=None))["codes"], values)
+
+    def test_match_is_same_as_no_remote_check(self):
+        for values in self.combos():
+            if values["remote"] != "match":
+                continue
+            got = run_row(values)
+            other = run_row(dict(values, remote=None))
+            self.assertEqual((got["codes"], got["phases"], got["warnings"]), (other["codes"], other["phases"], other["warnings"]), values)
 
 
 class SortRunCodes(unittest.TestCase):

@@ -111,6 +111,15 @@ _BOILERPLATE = frozenset(
         "xxx",
         "...",
         "…",
+        # 前の値を指す書き方（顧客名・承諾書の識別子は毎回その値を書いてもらう。過去の文脈から埋めない〔spec 5.4〕）
+        "同上",
+        "同前",
+        "上に同じ",
+        "上記と同じ",
+        "前回と同じ",
+        "前回同様",
+        "前回のとおり",
+        "前回通り",
     )
 )
 _REFERENCE_NONE = ("参照なし", "参照なし(自己申告)", "参照なし（自己申告）", "参照無し")
@@ -619,7 +628,15 @@ def check(deps, run_id, inbox_name):
         basis = "参照なし（自己申告）" if values["basis_ref"] == SELF_DECLARED else values["basis_ref"]
         display.append("承諾の記録（入力）: 承諾者の役割 %s・根拠 %s・%s" % (values["approver_role"], basis, period))
     display.append("承諾者の権限と承諾書の真正性はプラグインでは確かめられません（申告の記録です）")
-    return output.envelope(cmd, run_id, 0, display=display, data=data)
+    from scope import scope_guard
+
+    next_steps = []
+    pending = scope_guard.rerun_pending(deps, common.load_state(deps, run_id), run_doc)
+    if pending:
+        # 再実行で差分があるときは、承諾の入力の後に rerun の 1 問を出す（B07 の next は承諾の入力を先にする）
+        next_steps.append(output.bash_next(entry, "ask make --run %s --step rerun" % run_id))
+        data["rerun_required"] = sorted(set(diff["kind"] for diff in pending))
+    return output.envelope(cmd, run_id, 0, display=display, next_=next_steps, data=data)
 
 
 # ---- 入口（entry/dispatch の module_main が呼ぶ）----

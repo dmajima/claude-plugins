@@ -10,6 +10,10 @@ do_not_read（evidence/do-not-read.json。ダンプ・ログ・バックアッ�
 1 ファイル 2 MiB（超えるファイルは読まずに「読み取りの打ち切り」として注意に出す。lockfile は B18 が別に読むので注意に
 出さない）。本モジュールで決めた上限: 時間 DEADLINE_S 秒・候補 MAX_CANDIDATES 件（どちらも超えたら同じく LIMIT_EXCEEDED）。
 
+診断を始める前の確かめ（diagnosis_gate。B15 と B16・B17 が呼ぶ。scope の記録を読むだけ）: 対話は ① の資産区分の記録、非対話は
+承認記録つきの範囲（scope.json の confirmed）、顧客の資産は静的でも承諾の記録（初めての顧客の B15 は入力要求を通ったこと）。
+無ければ対象を読まずに止める（ASSET_CLASS_UNKNOWN・SCOPE_UNCONFIRMED・CONSENT_*）。手順の順をモデルに任せない（fail-closed）。
+
 生成物と依存のフォルダ（.git・node_modules・venv・__pycache__・.claude/.local など SKIP_DIRS と、package.json の隣の
 dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由つきで残す（範囲の規則による除外。黙って省かない）。
 
@@ -42,6 +46,7 @@ import stat
 from core import BBError, jsonio, output, paths, reasons, safe_io, schema, window
 from core import deps as deps_mod
 from inventory import seed as seed_mod
+from scope import scope_guard
 
 SCHEMA = "bb.inventory/1"
 CANDIDATES_SCHEMA = "bb.candidates/1"
@@ -867,6 +872,66 @@ def read_candidates(deps, run_id, inventory_doc):
     return doc
 
 
+# ---------------------------------------------------------------- 診断を始める前の確かめ（B15・B16・B17）
+
+GATE_STAGES = ("inventory", "packets")
+# 段の名前 → scope_guard.run_permission の段（B15 は計画の前の inventory、B16・B17 は承認の後の work）
+_SCOPE_STAGES = {"inventory": "inventory", "packets": "work"}
+_GATE_MESSAGES = {
+    "inventory": "診断を始める前の確かめ（資産区分・承認記録つきの範囲・顧客の承諾）を満たさないため、在庫を作りません",
+    "packets": "実施の承認（または承認記録つきの範囲）と顧客の承諾を確かめられないため、packet を発行しません",
+}
+_GATE_IMPACT = {
+    "inventory": "対象のファイルを読んでいません（在庫と seed の候補を作っていません）",
+    "packets": "エージェントに仕事を渡していません（packet を発行していません）",
+}
+# 確かめの結果の理由コードが一覧に無いときに代わりに使うコード（通さない側に倒す）
+_GATE_FALLBACK = {"inventory": "SCOPE_UNCONFIRMED", "packets": "NOT_APPROVED"}
+
+
+def diagnosis_gate(deps, state, run_id, stage):
+    """診断を始めてよいか（fail-closed。手順の順をモデルに任せない）。None（始めてよい）か {code, detail, others, basis}。
+    判定の正本は scope の scope_guard.run_permission（T1-02。承認の記録・承認記録つきの範囲・資産区分・顧客の承諾を読む）:
+    - inventory（B15。計画の前。計画は在庫から作るので、計画に結び付いた承認はまだ無い）: 対話は ① の資産区分が決まり、顧客は
+      この実行の承諾の入力要求（B09）か記録した承諾が開始の条件を満たすこと。非対話は承認記録つきの範囲（scope.confirmed）
+    - packets（B16・B17。② の承認の後）: 加えて、対話はこの実行の承認の記録（approval.json）が登録簿と一致し、今の計画の
+      plan_hash（か変種の値）を指していること（600 秒の期限と使い捨ては probe の条件なので問わない）
+    結果が通らないのに理由コードが一覧に無いときは、段ごとの代わりのコードで止める。例外はそのまま上げる（対象を読まない）"""
+    if stage not in GATE_STAGES:
+        raise ValueError("段の名前が違う: " + str(stage))
+    result = scope_guard.run_permission(deps, state, run_id, _SCOPE_STAGES[stage])
+    if isinstance(result, dict) and result.get("ok") is True:
+        return None
+    result = result if isinstance(result, dict) else {}
+    book = reasons.book()
+    code = result.get("code")
+    if not isinstance(code, str) or not book.is_known(code):
+        code = _GATE_FALLBACK[stage]
+    others = [item for item in result.get("others") or [] if isinstance(item, str) and book.is_known(item) and item != code]
+    detail = result.get("detail") if isinstance(result.get("detail"), str) else None
+    basis = result.get("basis") if isinstance(result.get("basis"), str) else None
+    return {"code": code, "detail": detail, "others": others, "basis": basis}
+
+
+def gate_envelope(deps, state, run_id, stage, cmd):
+    """確かめに通らなければ封筒を出して終了コードを返す（通れば None）。NOT_APPROVED は ask record の中止と同じく
+    終了コード 0（未実施）、実行単位のコード（SCOPE_UNCONFIRMED・ASSET_CLASS_UNKNOWN・CONSENT_* など）は 10。next は session end。"""
+    refused = diagnosis_gate(deps, state, run_id, stage)
+    if refused is None:
+        return None
+    book = reasons.book()
+    code = refused["code"]
+    listed = book.get(code).get("impact")
+    stop = book.stop(code, impact=None if listed else _GATE_IMPACT[stage], others=refused["others"])
+    exit_code = 0 if code == "NOT_APPROVED" else 10
+    data = {"gate": {"stage": stage, "code": code, "detail": refused["detail"], "basis": refused.get("basis")},
+            "packet": None, "done": False}
+    env = output.envelope(cmd, run_id, exit_code, stop=stop, reasons=[code] + refused["others"],
+                          display=[_GATE_MESSAGES[stage]] + reasons.display_lines(stop), data=data,
+                          next_=[output.bash_next(entry_for(deps, run_id, state), "session end --run " + run_id)])
+    return output.emit(env)
+
+
 # ---------------------------------------------------------------- B15
 
 
@@ -904,7 +969,8 @@ def _limit_impact(limit, counts):
 
 
 def main(argv, deps=None, limits=None):
-    """B15。対象の在庫と seed の候補を作業フォルダの tmp/ に書き、封筒を出す。上限を超えたら終了コード 10（LIMIT_EXCEEDED）。"""
+    """B15。対象の在庫と seed の候補を作業フォルダの tmp/ に書き、封筒を出す。上限を超えたら終了コード 10（LIMIT_EXCEEDED）。
+    診断を始める前の確かめ（diagnosis_gate の inventory の段）に通らなければ、対象を読まずに止める。"""
     deps = deps_mod.ensure(deps)
     run_id = run_argument(argv, ("inventory", "scan"))
     state = window.load_state(deps, run_id)
@@ -914,6 +980,9 @@ def main(argv, deps=None, limits=None):
     target_real = safe_io.realpath(target)
     if not safe_io.is_dir_nofollow(target_real):
         raise BBError("対象のフォルダがありません: " + safe_io.to_slash(target_real), exit_code=12)
+    refused = gate_envelope(deps, state, run_id, "inventory", "inventory scan")
+    if refused is not None:
+        return refused
     ruleset = seed_mod.RuleSet()
     dnr = load_do_not_read()
     scan = InventoryScan(target_real, ruleset, dnr, limits=limits, monotonic=deps.monotonic)

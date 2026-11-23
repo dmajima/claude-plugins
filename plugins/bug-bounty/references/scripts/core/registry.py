@@ -192,6 +192,74 @@ def fixed_location(entry):
     return {"data_root": entry["data_root"], "data_root_kind": entry["data_root_kind"]}
 
 
+# ---- 固定した保存先が条件を外れたとき（4.2 の 7・LD-40）----
+# 判定は paths.decide_data_root（書かない。2〜5 の条件を固定の場所に当て直し、外れたら warnings に fixed_invalid）。
+# 登録簿の書き換えはここ（保存先の固定は登録簿の責務。2.3）。今の決定で固定し直し、files と chains を消して
+# 範囲の確認からやり直させる（元の保存先のファイルは登録と照合できなくなるので使われない。INV-49。消しはしない）
+
+
+def relocated_target_dir(entry, data_root):
+    """元の対象フォルダの、保存先からの相対の形（targets/{対象名} か customers/{顧客名}/targets/{対象名}）を新しい保存先の下に作る"""
+    old_root = os.path.abspath(entry["data_root"])
+    old_dir = os.path.abspath(entry["target_dir"])
+    if safe_io.is_within(old_dir, old_root) and os.path.normcase(old_dir) != os.path.normcase(old_root):
+        parts = os.path.relpath(old_dir, old_root).replace("\\", "/").split("/")
+        if parts[0] in ("targets", "customers") and not any(part in ("", ".", "..") for part in parts):
+            return os.path.join(data_root, *parts)
+    return paths.target_dir(data_root, entry["target_realpath"], entry["target_key"])
+
+
+def refix_location(deps, target_key, data_root, data_root_kind):
+    """今の決定の保存先で固定し直す。files と chains を消し（範囲の確認からやり直す）、seq_next は残す（finding_id を重ねない）。
+    (新しい登録, 元の {"data_root", "data_root_kind", "target_dir"}) を返す。元の保存先のファイルには触れない"""
+    if data_root_kind not in ("repo", "home") or not data_root:
+        raise ValueError("保存先の決定の形が違う")
+    with _Lock(deps, target_key):
+        entry = load(deps, target_key)
+        if entry is None:
+            raise BBError("対象が登録簿にありません", exit_code=12)
+        previous = {"data_root": entry["data_root"], "data_root_kind": entry["data_root_kind"], "target_dir": entry["target_dir"]}
+        entry["target_dir"] = safe_io.to_slash(relocated_target_dir(entry, data_root))
+        entry["data_root"] = safe_io.to_slash(data_root)
+        entry["data_root_kind"] = data_root_kind
+        entry["files"] = {}
+        entry["chains"] = {}
+        entry["updated_at"] = _now(deps)
+        _save(deps, entry)
+        return entry, previous
+
+
+def apply_decision(deps, target_key, decision):
+    """decide_data_root の決定（fixed に登録簿の固定を渡して決めたもの）を登録簿に当てる。
+    返り値 {"entry", "relocated", "previous"}:
+    - 登録が無い: entry は None（登録は最初の書き込みで scope が作る）
+    - 固定を使った（fixed_used）: そのまま
+    - 固定が条件を外れた（warnings に fixed_invalid）: 今の決定で固定し直し、relocated を真に、previous に元の場所"""
+    if not decision or decision.get("kind") not in ("repo", "home") or not decision.get("data_root"):
+        raise BBError("状態を置ける保存先がありません", exit_code=13)
+    entry = load(deps, target_key)
+    if entry is None:
+        return {"entry": None, "relocated": False, "previous": None}
+    if decision.get("fixed_used"):
+        return {"entry": entry, "relocated": False, "previous": None}
+    if any(warning.get("code") == "fixed_invalid" for warning in decision.get("warnings") or []):
+        entry, previous = refix_location(deps, target_key, decision["data_root"], decision["kind"])
+        return {"entry": entry, "relocated": True, "previous": previous}
+    if safe_io.same_path(decision["data_root"], entry["data_root"]):
+        return {"entry": entry, "relocated": False, "previous": None}
+    raise BBError("登録簿に固定した保存先と今の決定が食い違います（固定の場所を渡して決め直してください）", exit_code=1)
+
+
+def resolve_location(deps, target_key, cwd, target_realpath, check_excluded=None, boundary=None):
+    """4.2 の 1〜7 を 1 回で行う: 登録簿の固定を読み、paths.decide_data_root で決め、外れていれば固定し直す。
+    返り値 {"decision", "entry", "relocated", "previous"}。状態をどこにも置けなければ終了コード 13"""
+    entry = load(deps, target_key)
+    decision = paths.decide_data_root(deps, cwd, target_realpath, check_excluded=check_excluded, fixed=fixed_location(entry), boundary=boundary)
+    result = apply_decision(deps, target_key, decision)
+    result["decision"] = decision
+    return result
+
+
 def _rel(rel_path):
     if not isinstance(rel_path, str) or rel_path == "" or rel_path.startswith("/") or "\\" in rel_path:
         raise ValueError("登録簿の相対パスの形が違う")

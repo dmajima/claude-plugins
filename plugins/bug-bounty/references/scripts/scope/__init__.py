@@ -313,6 +313,9 @@ def location(deps, state, asset_class=None, customer_name=None, create=False):
     target, key = require_target(state)
     entry = registry.load(deps, key)
     customer_key = paths.customer_key(customer_name) if asset_class == "customer" and customer_name else None
+    if entry is not None and state.get("data_root") and not safe_io.same_path(state["data_root"], entry["data_root"]):
+        # B05 が決めた保存先と登録簿の固定した保存先が違う（固定し直しの前）: 古い場所に書かない（LD-40）
+        raise BBError("保存先が登録簿と食い違います（preflight run で保存先を決め直してください）: " + safe_io.to_slash(entry["data_root"]), exit_code=12)
     if entry is None:
         if not create:
             return None

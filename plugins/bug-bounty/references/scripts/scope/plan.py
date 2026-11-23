@@ -382,19 +382,24 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
 # ---- 計画本文（F-3。8 行以内）----
 
 
-def _target_line(scope_doc, asset_class, state, consent_doc, consent_input, today):
+def remote_text(current, recorded, difference):
+    """1 行目の括弧の中: 今のリモート。B05 の照合（preflight.json の remote.status）が changed・unknown のときはその旨を足す
+    （② の承認で差分を確かめる。非対話は B05 が止める）"""
+    if difference == "unknown":
+        return "リモートを読めない（範囲の記録: %s）" % (recorded or "リモートなし")
+    shown = current or "リモートなし"
+    if difference == "changed":
+        return "%s。範囲の記録（%s）と違う" % (shown, recorded or "リモートなし")
+    return shown
+
+
+def _target_line(remote, asset_class, state, consent_doc, consent_input, today):
+    """1 行目（対象・リモート・区分。顧客は承諾）。remote は remote_text の文（今の値。scope の記録ではない。初回は scope が無い）。
+    この実行で承諾を入力した（更新した）ときは、記録した古い承諾ではなく新しい入力を出す"""
     target = state.get("target_realpath")
-    remote = scope_doc["target"]["remote"] if scope_doc else None
     line = "対象: %s（%s）・区分 %s" % (target, remote or "リモートなし", _ASSET_LABELS.get(asset_class, "未確認"))
     if asset_class == "customer":
-        if consent_doc is not None:
-            line += "・顧客 %s・承諾 %s・%s・%s" % (
-                consent_doc["customer"]["name"],
-                {"access_admin": "顧客のアクセス管理者", "delegate": "委任を受けた担当者"}.get(consent_doc["approver_role"], consent_doc["approver_role"]),
-                consent_doc["document_ref"],
-                consent_mod.period_text(consent_doc, today),
-            )
-        elif isinstance(consent_input, dict) and consent_input.get("kind") == "customer":
+        if isinstance(consent_input, dict) and consent_input.get("kind") == "customer":
             end = jsonio.parse_date(consent_input["end"])
             line += "・顧客 %s・承諾書 %s・期間 %s〜%s・残り %d 日（承諾者は次の質問で確かめる）" % (
                 consent_input["customer_name"],
@@ -402,6 +407,13 @@ def _target_line(scope_doc, asset_class, state, consent_doc, consent_input, toda
                 consent_input["start"],
                 consent_input["end"],
                 (end - today).days,
+            )
+        elif consent_doc is not None:
+            line += "・顧客 %s・承諾 %s・%s・%s" % (
+                consent_doc["customer"]["name"],
+                {"access_admin": "顧客のアクセス管理者", "delegate": "委任を受けた担当者"}.get(consent_doc["approver_role"], consent_doc["approver_role"]),
+                consent_doc["document_ref"],
+                consent_mod.period_text(consent_doc, today),
             )
         else:
             line += "・承諾の記録なし"
@@ -435,11 +447,11 @@ def _intel_line(intel, why):
     return "外部照会: なし（照会の対象の公開パッケージが 0 件。非公開 %d 件は除外）" % intel["excluded_count"]
 
 
-def audit_body(scope_doc, asset_class, state, consent_doc, consent_input, today, areas, languages, intel, intel_why, preflight, loc, b2):
+def audit_body(remote, asset_class, state, consent_doc, consent_input, today, areas, languages, intel, intel_why, preflight, loc, b2):
     stack = "・".join(languages) if languages else "未取得"
     kinds = "・".join(_AREA_LABELS[area] for area in areas) if areas else "なし"
     return [
-        _target_line(scope_doc, asset_class, state, consent_doc, consent_input, today),
+        _target_line(remote, asset_class, state, consent_doc, consent_input, today),
         "診断の種類: %s（技術スタック: %s）" % (kinds, stack),
         "道具: 併用ツールなし。" + fixedtext.get("FT-R1"),
         _intel_line(intel, intel_why),
@@ -450,7 +462,7 @@ def audit_body(scope_doc, asset_class, state, consent_doc, consent_input, today,
     ]
 
 
-def scope_body(scope_doc, asset_class, state, consent_doc, consent_input, today, dynamic, preflight, loc, b2):
+def scope_body(scope_doc, remote, asset_class, state, consent_doc, consent_input, today, dynamic, preflight, loc, b2):
     envs = len(scope_doc["environments"]) if scope_doc else 0
     if dynamic is not None:
         ownership = "所有確認: %s の well-known のトークンを GET 1 件で確かめる（ドメインの管理の確認で、承諾の代わりではない）" % (
@@ -459,7 +471,7 @@ def scope_body(scope_doc, asset_class, state, consent_doc, consent_input, today,
     else:
         ownership = "所有確認: なし"
     return [
-        _target_line(scope_doc, asset_class, state, consent_doc, consent_input, today),
+        _target_line(remote, asset_class, state, consent_doc, consent_input, today),
         "登録の内容: 資産区分・承諾の記録・動的環境 %d 件（範囲の登録だけで、診断はしない）" % envs,
         ownership,
         "外部照会: なし（範囲の登録だけ）",
@@ -554,10 +566,11 @@ def make(deps, run_id):
     attended_doc = state.get("attended") if isinstance(state.get("attended"), dict) else {}
     client_version = preflight.get("client_version") or attended_doc.get("client_version")
     b2 = b2_line(state.get("hook"), common.permission_mode(deps, run_id), client_version if isinstance(client_version, str) else None)
+    remote = remote_text(*scope_guard.remote_state(deps, state, scope_doc))
     if mode == "audit":
-        body = audit_body(scope_doc, asset_class, state, consent_doc, consent_input, today, areas, languages, intel, intel_why, preflight, loc, b2)
+        body = audit_body(remote, asset_class, state, consent_doc, consent_input, today, areas, languages, intel, intel_why, preflight, loc, b2)
     elif mode == "scope":
-        body = scope_body(scope_doc, asset_class, state, consent_doc, consent_input, today, dynamic, preflight, loc, b2)
+        body = scope_body(scope_doc, remote, asset_class, state, consent_doc, consent_input, today, dynamic, preflight, loc, b2)
     else:
         body = retest_body(scope_doc, state, consent_doc, today, dynamic, codes, loc, b2, run_id)
     plan = {

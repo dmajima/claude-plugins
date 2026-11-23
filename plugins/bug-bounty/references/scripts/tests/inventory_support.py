@@ -21,8 +21,11 @@ SCRIPTS = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 if SCRIPTS not in sys.path:
     sys.path[:0] = [SCRIPTS]
 
+import scope as scope_common  # noqa: E402
 from core import jsonio, paths, registry, safe_io, window  # noqa: E402
 from core import deps as deps_mod  # noqa: E402
+from scope import consent as scope_consent  # noqa: E402
+from scope import scope_guard  # noqa: E402
 
 TESTS = os.path.join(SCRIPTS, "tests")
 TABLES = os.path.join(TESTS, "tables")
@@ -170,30 +173,94 @@ class TempHome(object):
         safe_io.write_bytes(path, data, self.setup_roots)
         return path
 
-    def write_state(self, areas=None, session_id=None):
+    def write_state(self, areas=None, session_id=None, attended="interactive", asset="self"):
+        """state.json と、① の資産区分の回答（scope の実行の記録。asset が None なら書かない）"""
         state = window.new_state(RUN_ID, "audit")
         state["target_realpath"] = safe_io.to_slash(self.target_real)
         state["target_key"] = self.target_key
         state["data_root"] = safe_io.to_slash(self.data_root)
         state["data_root_kind"] = "home"
-        state["attended"] = {"value": "interactive", "reason": "試験"}
+        state["attended"] = {"value": attended, "reason": "試験"}
         state["session_id"] = session_id
         if areas is not None:
             state["args"] = {"areas": list(areas)}
         window.save_state(self.deps, RUN_ID, state)
+        if asset is not None:
+            self.record_asset(asset)
         return state
 
-    def register_plan(self, areas=("static", "config", "deps"), query=False, inventory_sha256=None, plan_hash=None):
+    def record_asset(self, asset_class):
+        """① の回答（scope/ask.py の record_asset が書く形）"""
+        doc = scope_common.load_run_doc(self.deps, RUN_ID)
+        doc["asset"] = {"class": asset_class, "at": jsonio.iso_utc(NOW), "label": "試験"}
+        scope_common.save_run_doc(self.deps, RUN_ID, doc)
+
+    def record_consent_input(self, name="顧客A"):
+        """この実行の承諾の入力要求（B09）を通った記録（kind が customer の consent_input）"""
+        doc = scope_common.load_run_doc(self.deps, RUN_ID)
+        doc["consent_input"] = self._consent_input(name)
+        scope_common.save_run_doc(self.deps, RUN_ID, doc)
+
+    @staticmethod
+    def _consent_input(name, start="2026-11-01", end="2026-12-31"):
+        return {"kind": "customer", "document_ref": "承諾書 2026-001", "customer_name": name, "start": start, "end": end,
+                "hours": None, "input_sha256": "c" * 64}
+
+    def record_customer_consent(self, name="顧客A", start="2026-11-01", end="2026-12-31"):
+        """顧客の承諾の記録（scope/consent.py の customer_record と save_consent。対象フォルダを customers/ に移す）"""
+        state = window.load_state(self.deps, RUN_ID)
+        loc = scope_common.location(self.deps, state, asset_class="customer", customer_name=name, create=True)
+        doc = scope_consent.customer_record(self.deps, RUN_ID, self._consent_input(name, start, end), "access_admin",
+                                            "full", {"ai", "personal", "return"})
+        scope_consent.save_consent(self.deps, loc, doc, RUN_ID)
+        return doc
+
+    def confirm_scope(self, asset_class="self", customer_name=None):
+        """承認記録つきの範囲（scope.json の confirmed。非対話の開始の条件）"""
+        state = window.load_state(self.deps, RUN_ID)
+        loc = scope_common.location(self.deps, state, asset_class=asset_class, customer_name=customer_name, create=True)
+        doc, _status, loc = scope_guard.load_scope(self.deps, state, loc)
+        if doc is None:
+            block = scope_guard.customer_block(customer_name) if asset_class == "customer" else None
+            doc = scope_guard.new_scope(self.deps, state, asset_class, block, None)
+        doc["confirmed"] = {"run_id": RUN_ID, "at": jsonio.iso_utc(NOW), "approval_ref": "runs/%s/approval.json" % RUN_ID}
+        scope_guard.save_scope(self.deps, loc, doc, RUN_ID)
+        return doc
+
+    def _target_dir_now(self):
+        entry = registry.load(self.deps, self.target_key)
+        return entry["target_dir"] if entry is not None else self.target_dir
+
+    def register_plan(self, areas=("static", "config", "deps"), query=False, inventory_sha256=None, approve=True):
+        """計画（plan_hash は scope.plan_digest で計算する）と、approve なら計画に結び付いた承認の記録を登録簿に置く"""
         registry.ensure_target(self.deps, self.target_key, self.target, "self", None, self.data_root, "home",
                                self.target_dir)
         plan = {"schema": "bb.plan/1", "run_id": RUN_ID, "mode": "audit", "target_key": self.target_key,
-                "created_at": jsonio.iso_utc(NOW), "areas": list(areas), "inventory_sha256": inventory_sha256,
+                "created_at": jsonio.iso_utc(NOW - datetime.timedelta(seconds=60)), "areas": list(areas),
+                "inventory_sha256": inventory_sha256,
                 "intel": {"query": query, "destinations": [], "public_count": 0, "excluded_count": 0,
                           "list_sha256": None},
-                "dynamic": None, "variants": [], "limits": {}, "body": [], "plan_hash": plan_hash or "a" * 64}
-        registry.write_registered(self.deps, self.target_key, self.target_dir, "runs/%s/plan.json" % RUN_ID, "plan",
-                                  plan, RUN_ID, data_root=self.data_root, target_realpath=self.target)
+                "dynamic": None, "variants": [], "limits": {}, "body": []}
+        plan["plan_hash"] = scope_common.plan_digest(plan)
+        registry.write_registered(self.deps, self.target_key, self._target_dir_now(), "runs/%s/plan.json" % RUN_ID,
+                                  "plan", plan, RUN_ID, data_root=self.data_root, target_realpath=self.target)
+        if approve:
+            self.register_approval(plan)
         return plan
+
+    def register_approval(self, plan, plan_hash=None, created=None, run_id=RUN_ID):
+        """承認の記録（scope/ask.py の _write_approval と同じ形。既定は計画の 30 秒後に作った今の計画の承認）"""
+        created = created or (NOW - datetime.timedelta(seconds=30))
+        approval = {"schema": "bb.approval/1", "run_id": run_id, "plan_hash": plan_hash or plan["plan_hash"],
+                    "question_hash": "b" * 64, "choice": "実施する（試験）", "created_at": jsonio.iso_utc(created),
+                    "expires_at": jsonio.iso_utc(created + datetime.timedelta(seconds=scope_guard.APPROVAL_TTL_S)),
+                    "used_at": None, "permission_mode": "default", "local_declaration": False}
+        registry.write_registered(self.deps, self.target_key, self._target_dir_now(), "runs/%s/approval.json" % RUN_ID,
+                                  "approval", approval, RUN_ID, data_root=self.data_root, target_realpath=self.target)
+        return approval
+
+    def approval_path(self):
+        return os.path.join(self._target_dir_now(), "runs", RUN_ID, "approval.json")
 
     def tmp_path(self, name):
         return os.path.join(paths.tmp_dir(self.deps, RUN_ID), name)

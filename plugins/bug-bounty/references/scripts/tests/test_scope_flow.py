@@ -137,6 +137,7 @@ class SelfAudit(Base):
         self.home.write_intel(public=2, excluded=0)
         plan_make(self.home)
         code, env = make(self.home, "approve")
+        self.home.clock.advance(5)
         code, env = record(self.home, "approve", self.home.answer(env, [[0]]))
         self.assertEqual((code, env["reasons"], env["data"]["approved"]), (0, ["NOT_APPROVED"], False))
         self.assertTrue(env["next"][0]["command"].endswith("session end --run " + RUN))
@@ -335,11 +336,22 @@ class CustomerAudit(Base):
                 self.tearDown()
                 self.setUp()
                 code, env = self._consent()
+                # 承認は計画の作成より後（注入した時計を進めてから答える。同じ時刻の中止ではなく顧客の確かめで止まることを見る）
+                self.home.clock.advance(10)
                 code, env = record(self.home, "approve", self.home.answer(env, selections))
                 self.assertEqual((code, env["stop"]["code"]), (10, expected))
                 loc = common.location(self.home.deps, self.home.state())
                 self.assertEqual(consent_mod.load_consent(self.home.deps, loc), (None, registry.FILE_MISSING))
                 self.assertEqual(common.read_registered(self.home.deps, loc, common.run_rel(RUN, "approval.json"))[1], registry.FILE_MISSING)
+
+    def test_customer_gate_comes_before_the_same_time_check(self):
+        # 計画と同じ時刻に答えても、顧客の確かめの停止（終了コード 10 と理由コード）が先に出る（同じ時刻の中止で隠さない）
+        _name, selections, expected = CUSTOMER_GATES[0]
+        code, env = self._consent()
+        code, env = record(self.home, "approve", self.home.answer(env, selections))
+        self.assertEqual((code, env["stop"]["code"]), (10, expected))
+        loc = common.location(self.home.deps, self.home.state())
+        self.assertEqual(common.read_registered(self.home.deps, loc, common.run_rel(RUN, "approval.json"))[1], registry.FILE_MISSING)
 
     def test_customer_without_consent_input_cannot_be_asked(self):
         self.asset(2)
@@ -462,6 +474,17 @@ class RetestPlan(Base):
         self.home.clock.advance(scope_guard.APPROVAL_TTL_S + 1)
         code, env = record(self.home, "retest", self.home.answer(env, [[1], [1]]))
         self.assertEqual((code, env["reasons"]), (0, ["NOT_APPROVED"]))
+
+    def test_same_time_as_plan_is_not_approved(self):
+        # 計画の作成と同じ時刻（時計を進めない）の承認は記録せず、NOT_APPROVED の停止（stop）を返す
+        plan_make(self.home)
+        code, env = make(self.home, "retest")
+        code, env = record(self.home, "retest", self.home.answer(env, [[1], [1]]))
+        self.assertEqual((code, env["reasons"], env["data"]["approved"]), (0, ["NOT_APPROVED"], False))
+        self.assertEqual((env["stop"]["code"], env["stop"]["impact"]), ("NOT_APPROVED", ask.SAME_TIME_IMPACT_RETEST))
+        self.assertEqual(env["display"][0], ask.RESTART_SAME_TIME)
+        loc = common.location(self.home.deps, self.home.state())
+        self.assertEqual(common.read_registered(self.home.deps, loc, common.run_rel(RUN, "approval.json"))[1], registry.FILE_MISSING)
 
     def test_hook_not_confirmed_still_plans_local(self):
         self.home.update_state(hook={"status": "not_confirmed", "detail": "no_record", "at": jsonio.iso_utc(lib.NOW)})

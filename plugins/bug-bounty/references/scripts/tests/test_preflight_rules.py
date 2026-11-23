@@ -119,7 +119,9 @@ class PreflightRules(unittest.TestCase):
         # Popen は引数の配列・shell=False・encoding="utf-8"・errors="replace"・env を渡す形だけ（2.1 の 7）
         for name, _text, tree in sources():
             for node in ast.walk(tree):
-                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in ("Popen", "run", "call", "check_call", "check_output"):
+                func = node.func if isinstance(node, ast.Call) else None
+                is_subprocess = isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "subprocess"
+                if is_subprocess and func.attr in ("Popen", "run", "call", "check_call", "check_output", "getoutput", "getstatusoutput"):
                     with self.subTest(name=name):
                         self.assertEqual(name, SUBPROCESS_ONLY)
                         self.assertEqual(node.func.attr, "Popen")

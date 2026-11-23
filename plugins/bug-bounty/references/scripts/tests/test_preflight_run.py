@@ -24,6 +24,7 @@ if _TESTS not in sys.path:
 from core import BBError, fixedtext, jsonio, output, paths, registry, safe_io, schema, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from preflight import baseline, mode, preflight  # noqa: E402
+from tree import git_ro  # noqa: E402
 
 import preflight_testlib as tl  # noqa: E402
 
@@ -405,7 +406,9 @@ class Storage(RunBase):
         self.sb.make_run()
         env = self.b05(cwd=self.sb.target)
         self.assertEqual((env["data"]["data_root_kind"], env["data"]["data_root_reason"]), ("home", "repo_is_target"))
-        self.assertEqual(self.sb.git.calls, [])
+        # 除外の確認（check-ignore・ls-files）は対象で呼ばない。対象で呼ぶのはリモートの読み取り（remote_url）だけ
+        self.assertEqual([argv for argv, cwd in self.sb.git.calls if "check-ignore" in argv or "ls-files" in argv], [])
+        self.assertEqual(len(self.sb.git.calls), len(self.sb.git.remote_calls()))
 
     def test_ld40_fixed_location_invalid(self):
         old_repo = self.sb.path("oldrepo")
@@ -414,11 +417,20 @@ class Storage(RunBase):
         self.sb.register(asset="self", confirmed=True, data_root=old_root, kind="repo")
         self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
         self.sb.make_run()
+        old_scope = os.path.join(paths.target_dir(old_root, safe_io.realpath(self.sb.target)), "scope.json")
+        self.assertTrue(os.path.isfile(old_scope))
         env = self.b05()
         self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
-        self.assertTrue(any("条件を外れたため使いません" in line for line in env["display"]))
+        self.assertTrue(any("条件を外れたため使わず、今の保存先で登録し直しました" in line for line in env["display"]))
         self.assertEqual(env["data"]["data_root_kind"], "home")
         self.assertEqual(self.record()["scope"]["status"], "relocated")
+        entry = registry.load(self.sb.deps(), paths.target_key(self.sb.target))
+        home = safe_io.to_slash(safe_io.realpath(self.sb.base))
+        self.assertEqual((entry["data_root"], entry["data_root_kind"], entry["files"]), (home, "home", {}))
+        self.assertEqual(env["data"]["target_dir"], entry["target_dir"])
+        self.assertTrue(entry["target_dir"].startswith(home + "/targets/"))
+        self.assertTrue(self.record()["storage"]["relocated"])
+        self.assertTrue(os.path.isfile(old_scope))
 
     def test_fixed_home_location_is_kept(self):
         key, target_dir = self.sb.register(asset="self", confirmed=True)
@@ -536,6 +548,154 @@ class Downgrade(RunBase):
         with self.assertRaises(BBError) as caught:
             self.b13()
         self.assertEqual(caught.exception.exit_code, 12)
+
+
+class RemoteCheck(RunBase):
+    """確認済みの範囲に記録したリモートと今の対象のリモート（git_ro の remote_url。偽の git が答える）の比較（F-2）"""
+
+    ORG = "https://example.invalid/org/app.git"
+    OTHER = "https://example.invalid/other-org/app.git"
+
+    def setUp(self):
+        RunBase.setUp(self)
+        os.makedirs(os.path.join(self.sb.target, ".git"))
+
+    def non_interactive(self):
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+
+    def test_same_remote_continues(self):
+        self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+        self.sb.git.remote = self.ORG
+        self.non_interactive()
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual(env["exit"], 0)
+        self.assertEqual(env["data"]["remote"], {"recorded": self.ORG, "current": self.ORG, "status": "match", "reason": None})
+        target = safe_io.realpath(self.sb.target)
+        self.assertEqual([safe_io.same_path(cwd, target) for cwd in self.sb.git.remote_calls()], [True])
+
+    def test_changed_remote_stops_non_interactive_for_every_asset_class(self):
+        for asset, customer in (("self", None), ("company", None), ("customer", "Acme")):
+            with self.subTest(asset=asset):
+                # 区分ごとに登録簿から作り直す（同じ対象の登録は最初の区分の対象フォルダのまま残るため）
+                self.sb = tl.Sandbox()
+                self.addCleanup(self.sb.close)
+                os.makedirs(os.path.join(self.sb.target, ".git"))
+                key, target_dir = self.sb.register(asset=asset, confirmed=True, customer=customer, remote=self.ORG)
+                if customer:
+                    self.sb.consent(key, target_dir)
+                self.sb.git.remote = self.OTHER
+                self.non_interactive()
+                self.sb.make_run()
+                env = self.b05()
+                self.assertEqual((env["exit"], env["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"))
+                line = "対象のリモートが範囲の記録と違います（記録: %s / 今: %s）" % (self.ORG, self.OTHER)
+                self.assertTrue(any(item.startswith(line) and item.endswith("範囲を確認済みとして扱いません") for item in env["display"]))
+                self.assertIn("remote_changed", env["data"]["warnings"])
+                self.assertEqual(self.record()["remote"]["status"], "changed")
+
+    def test_remote_added_or_removed_is_a_change(self):
+        for recorded, current in ((None, self.ORG), (self.ORG, None)):
+            with self.subTest(recorded=recorded, current=current):
+                self.sb.register(asset="self", confirmed=True, remote=recorded)
+                self.sb.git.remote = current
+                self.non_interactive()
+                self.sb.make_run()
+                if os.path.exists(preflight.record_path(self.sb.deps(), RUN)):
+                    self.drop_record()
+                env = self.b05()
+                self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+                self.assertIn("（記録: %s / 今: %s）" % (recorded or "なし", current or "なし"), "".join(env["display"]))
+
+    def test_unreadable_remote_stops_non_interactive(self):
+        for kind, label in ((None, "git の失敗"), (git_ro.GIT_MISSING, "git が見つからない"), (git_ro.UNSAFE_REPOSITORY, "safe.directory で止められた")):
+            with self.subTest(kind=kind):
+                self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+                self.sb.git.remote_fail = True
+                self.sb.git.remote_kind = kind
+                self.non_interactive()
+                self.sb.make_run()
+                if os.path.exists(preflight.record_path(self.sb.deps(), RUN)):
+                    self.drop_record()
+                env = self.b05()
+                self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+                self.assertIn("対象のリモートを読めないため（%s）、範囲の記録と同じ対象か確かめられません" % label, "".join(env["display"]))
+                self.assertEqual((env["data"]["remote"]["status"], env["data"]["remote"]["current"]), ("unknown", None))
+
+    def test_target_outside_any_repository_needs_no_git(self):
+        os.rmdir(os.path.join(self.sb.target, ".git"))
+        self.sb.register(asset="self", confirmed=True, remote=None)
+        self.non_interactive()
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual((env["exit"], env["data"]["remote"]["status"], env["data"]["remote"]["reason"]), (0, "match", "no_repo"))
+        self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+        self.sb.make_run()
+        self.drop_record()
+        env = self.b05()
+        self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+        self.assertEqual(self.sb.git.remote_calls(), [])
+
+    def test_userinfo_is_removed_before_the_comparison(self):
+        self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+        self.sb.git.remote = "https://someone:pw-canary-77@example.invalid/org/app.git"
+        self.non_interactive()
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual((env["exit"], env["data"]["remote"]["current"]), (0, self.ORG))
+        self.assertNotIn("pw-canary-77", self.text(env))
+        self.assertNotIn("pw-canary-77", json.dumps(self.record(), ensure_ascii=False))
+
+    def test_interactive_changed_remote_continues_with_a_notice(self):
+        self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+        self.sb.git.remote = self.OTHER
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual(env["exit"], 0)
+        line = "対象のリモートが範囲の記録と違います（記録: %s / 今: %s）。同じ場所に別のリポジトリが置かれた可能性があるため、計画の承認（②）で確かめます" % (self.ORG, self.OTHER)
+        self.assertIn(line, env["display"])
+        doc = safe_io.read_json(preflight.record_path(self.sb.deps(), RUN))
+        self.assertEqual(doc["remote"], {"recorded": self.ORG, "current": self.OTHER, "status": "changed", "reason": None})
+
+    def test_downgrade_reevaluates_the_remote(self):
+        self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+        self.sb.git.remote = self.OTHER
+        self.sb.make_run()
+        self.assertEqual(self.b05()["exit"], 0)
+        env = self.b13()
+        self.assertEqual((env["exit"], env["stop"]["code"]), (10, "SCOPE_UNCONFIRMED"))
+        self.assertTrue(any("対象のリモートが範囲の記録と違います" in item and item.endswith("範囲を確認済みとして扱いません") for item in env["display"]))
+
+    def test_first_run_reads_the_remote_without_comparing(self):
+        # 初回（scope が無い）も今の値は読む（B13 が使う）。比べる記録が無いので remote は null で、リモートでは止めない
+        self.sb.git.remote = self.ORG
+        self.non_interactive()
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+        self.assertIsNone(env["data"]["remote"])
+        self.assertEqual(self.record()["remote_read"], {"value": self.ORG, "read": True, "reason": None})
+        self.assertNotIn("remote_changed", env["data"]["warnings"])
+        self.assertFalse(any("対象のリモート" in line for line in env["display"]))
+        target = safe_io.realpath(self.sb.target)
+        self.assertEqual([safe_io.same_path(cwd, target) for cwd in self.sb.git.remote_calls()], [True])
+
+    def test_remote_none_status(self):
+        self.sb.git.remote = None
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual((env["exit"], env["data"]["remote"]), (0, None))
+        self.assertEqual(self.record()["remote_read"], {"value": None, "read": True, "reason": "no_remote"})
+
+    def test_b13_uses_the_remote_read_by_b05(self):
+        self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+        self.sb.git.remote = self.ORG
+        self.sb.make_run()
+        self.assertEqual(self.b05()["exit"], 0)
+        calls = len(self.sb.git.remote_calls())
+        env = self.b13()
+        self.assertEqual((env["exit"], env["data"]["remote"]["status"]), (0, "match"))
+        self.assertEqual(len(self.sb.git.remote_calls()), calls)
 
 
 class ScopeContract(RunBase):

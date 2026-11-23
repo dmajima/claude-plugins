@@ -104,10 +104,14 @@ def snapshot(root):
 
 
 class FakeGit(object):
-    """Deps.git の偽物。check-ignore の結果を決めて返し、呼び出しを数える（本物の git を起動しない）"""
+    """Deps.git の偽物。check-ignore と config --get remote.origin.url の結果を決めて返し、呼び出しを数える（本物の git を起動しない）。
+    remote は None（設定なし。終了コード 1）か値。remote_fail は git の失敗（kind は git_ro の種類か None で、None は終了 128）"""
 
-    def __init__(self, excluded=False):
+    def __init__(self, excluded=False, remote=None):
         self.excluded = excluded
+        self.remote = remote
+        self.remote_fail = False
+        self.remote_kind = None
         self.calls = []
 
     def __call__(self, argv, cwd):
@@ -118,7 +122,16 @@ class FakeGit(object):
             return git_ro.RawResult(1, "", "", None)
         if "ls-files" in argv:
             return git_ro.RawResult(0, "", "", None)
+        if "config" in argv and "remote.origin.url" in argv:
+            if self.remote_fail:
+                return git_ro.RawResult(None if self.remote_kind else 128, "", "fatal: bad config", self.remote_kind)
+            if self.remote is None:
+                return git_ro.RawResult(1, "", "", None)
+            return git_ro.RawResult(0, self.remote + "\n", "", None)
         return git_ro.RawResult(128, "", "fatal: not a git repository", None)
+
+    def remote_calls(self):
+        return [cwd for argv, cwd in self.calls if "config" in argv and "remote.origin.url" in argv]
 
 
 class Sandbox(object):
@@ -228,7 +241,7 @@ class Sandbox(object):
 
     # ---- 登録簿と scope・承諾 ----
 
-    def register(self, asset="self", confirmed=True, config_baseline=None, customer=None, data_root=None, kind="home", extra_scope=None):
+    def register(self, asset="self", confirmed=True, config_baseline=None, customer=None, data_root=None, kind="home", extra_scope=None, remote=None):
         deps = self.deps()
         target = safe_io.realpath(self.target)
         key = paths.target_key(target)
@@ -237,7 +250,7 @@ class Sandbox(object):
         registry.ensure_target(deps, key, target, asset, None, root, kind, target_dir)
         scope = {
             "schema": "bb.scope/1",
-            "target": {"realpath": safe_io.to_slash(target), "key": key, "display_name": "app", "remote": None},
+            "target": {"realpath": safe_io.to_slash(target), "key": key, "display_name": "app", "remote": remote},
             "asset_class": asset,
             "customer": None if customer is None else {"key": paths.customer_key(customer), "name": customer, "consent_ref": "consent.json"},
             "areas_default": ["static", "deps", "config"],

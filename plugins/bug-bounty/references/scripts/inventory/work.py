@@ -1,6 +1,11 @@
 """packet の作成と発行（B16 `work next --run <R>`・B17 `work retry --run <R> --packet <P>`）
 〔08-impl-contracts の 2.3・3.2・3.4、SC-11・SC-24、AC-54、INV-30〕。対象には書き込まない。
 
+始める前の確かめ（inventory.diagnosis_gate の packets の段。計画と在庫を読む前）: 対話は、今の計画ダイジェストに結び付いた
+承認の記録（approval.json。登録簿と一致・計画の作成より後。600 秒の期限と使い捨ては probe の条件なので見ない）が無ければ
+NOT_APPROVED（終了コード 0・未実施）。非対話は承認記録つきの範囲が無ければ SCOPE_UNCONFIRMED（10）。顧客の資産は承諾の記録が
+開始の条件を満たすこと（CONSENT_* は 10）。B17 も同じ確かめを通す。どれも packet を 1 件も作らずに止め、next は session end。
+
 順: 静的（static-reviewer）→ 設定（config-auditor）→ 依存（dependency-analyst）→ 検証（finding-verifier）。計画（plan.json。
 登録簿と照合する〔INV-49〕）の areas に無い段は作らない。依存の段は、計画が照会を含み照会の結果（B19 の
 tmp/intel-results.json）がまだ無ければ、packet を出さずに next に B19 を出す。検証の段は ledger（B20）が書く
@@ -554,10 +559,10 @@ def _prompt(record, path):
 class _Context(object):
     """B16・B17 の共通の入力（状態・計画・在庫・候補・規則）。"""
 
-    def __init__(self, deps, run_id, limits=None):
+    def __init__(self, deps, run_id, limits=None, state=None):
         self.deps = deps
         self.run_id = run_id
-        self.state = window.load_state(deps, run_id)
+        self.state = window.load_state(deps, run_id) if state is None else state
         target = self.state.get("target_realpath")
         if not target:
             raise BBError("対象が決まっていません（args validate と preflight run の後に呼んでください）", exit_code=1)
@@ -802,6 +807,15 @@ def main(argv, deps=None, limits=None):
         if argv[4] != "--packet" or not schema.matches(schema.PACKET, argv[5]):
             raise BBError("bb.sh の使い方の誤りです（work retry --run <run_id> --packet <packet>）", exit_code=2)
         run_id = inventory_mod.run_argument(argv[:4], ("work", "retry"))
-        return work_retry(_Context(deps, run_id, limits), argv[5])
+        state = window.load_state(deps, run_id)
+        refused = inventory_mod.gate_envelope(deps, state, run_id, "packets", "work retry")
+        if refused is not None:
+            return refused
+        return work_retry(_Context(deps, run_id, limits, state), argv[5])
     run_id = inventory_mod.run_argument(argv, ("work", "next"))
-    return work_next(_Context(deps, run_id, limits))
+    state = window.load_state(deps, run_id)
+    # 承認（非対話は承認記録つきの範囲）と顧客の承諾を、計画と在庫を読む前に確かめる（fail-closed。packet を 1 件も作らない）
+    refused = inventory_mod.gate_envelope(deps, state, run_id, "packets", "work next")
+    if refused is not None:
+        return refused
+    return work_next(_Context(deps, run_id, limits, state))

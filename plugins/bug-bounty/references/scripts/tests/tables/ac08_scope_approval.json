@@ -23,7 +23,9 @@
     {"id": "ac08-017", "input": {"now_offset_s": 5}, "expect": {"ok": false, "detail": "future"}},
     {"id": "ac08-018", "input": {"approval_set": {"permission_mode": "bypassPermissions"}}, "expect": {"ok": true}},
     {"id": "ac08-019", "input": {"approval_set": {"permission_mode": "auto"}}, "expect": {"ok": true}},
-    {"id": "ac08-020", "input": {"no_plan": true}, "expect": {"ok": false, "detail": "plan_missing"}}
+    {"id": "ac08-020", "input": {"no_plan": true}, "expect": {"ok": false, "detail": "plan_missing"}},
+    {"id": "ac08-021", "input": {"approval_offset_s": 0.0004}, "expect": {"ok": false, "detail": "before_plan"}},
+    {"id": "ac08-022", "input": {"approval_offset_s": 0.001}, "expect": {"ok": true}}
   ],
   "b2": [
     {"id": "ac08-b2-001", "input": {"hook": "confirmed", "mode": "default", "version": "2.1.317"}, "expect": {"contains": ["フック有効", "権限モードdefault", "Claude Code 2.1.317"], "hook_sentence": false, "mode_sentence": false, "harness_note": false}},
