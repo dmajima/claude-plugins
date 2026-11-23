@@ -28,7 +28,7 @@ CHILD_HEAD = "import sys; sys.stdout.reconfigure(encoding='utf-8'); sys.stderr.r
 
 
 def child(code):
-    return [sys.executable, "-I", "-c", CHILD_HEAD + code]
+    return [sys.executable, "-I", "-B", "-c", CHILD_HEAD + code]
 
 
 class ParseTable(unittest.TestCase):

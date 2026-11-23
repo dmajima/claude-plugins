@@ -3,7 +3,7 @@
 #   bash "<ENTRY>" <サブコマンド> ...   形は 3.2 の表（区切りは半角空白 1 つ。利用者の文字列は入れない）
 # bash だけで処理するもの: canary fire（B02）・window close（B32）・selftest（B34）と、
 # session start（B01）・session end（B31）の前後（run_id・作業フォルダ・venv の構築と破棄）
-# python は作業フォルダの venv.json に記録した python だけを -I で起動する（INV-40）
+# python は作業フォルダの venv.json に記録した python だけを -I -B で起動する（INV-40。-B は LD-68: プラグインのフォルダに __pycache__ を書かない）
 # bash 3.2 の書き方に限る。JSON を書くのは python の側で、ここが書くのは固定文の短い封筒だけ
 
 umask 077
@@ -292,7 +292,7 @@ bb_session_start() {
   local mode=$1 rc
   bb_new_run || bb_fail 13 "session start" "" "$BB_MSG_WORK"
   bb_setup_new_venv "session start"
-  "$BB_PY" -I "$BB_SCRIPTS_NATIVE/entry/cli.py" session start --mode "$mode" --run "$BB_RUN"
+  "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" session start --mode "$mode" --run "$BB_RUN"
   rc=$?
   if [ "$rc" -ne 0 ]; then
     bb_teardown
@@ -337,7 +337,7 @@ bb_session_end() {
     bb_teardown
     bb_fail 13 "session end" "$run" "$BB_MSG_VENV_END"
   fi
-  "$BB_PY" -I "$BB_SCRIPTS_NATIVE/entry/cli.py" "$@"
+  "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" "$@"
   rc=$?
   if [ "$rc" -eq 0 ]; then
     bb_teardown
@@ -355,7 +355,7 @@ bb_python_cmd() {
   BB_WORK="$BB_HOME_BASE/work/$run"
   [ -d "$BB_WORK" ] || bb_fail 13 "$cmd" "$run" "$BB_MSG_NO_WORK"
   bb_load_venv "$run" || bb_fail 13 "$cmd" "$run" "$BB_MSG_VENV"
-  exec "$BB_PY" -I "$BB_SCRIPTS_NATIVE/entry/cli.py" "$@"
+  exec "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" "$@"
 }
 
 bb_selftest() {
@@ -363,7 +363,7 @@ bb_selftest() {
   local rc hooks=missing out line
   bb_new_run || bb_fail 13 selftest "" "$BB_MSG_WORK"
   bb_setup_new_venv selftest
-  if ! "$BB_PY" -I "$BB_SCRIPTS_NATIVE/entry/cli.py" session start --mode selftest --run "$BB_RUN" >/dev/null 2>&1; then
+  if ! "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" session start --mode selftest --run "$BB_RUN" >/dev/null 2>&1; then
     bb_teardown
     bb_fail 13 selftest "$BB_RUN" "$BB_MSG_SELFTEST_START"
   fi
@@ -371,9 +371,9 @@ bb_selftest() {
     "$BASH" "$BB_SCRIPTS/hooks/tests/test_hooks.sh" "$BB_PY" >"$BB_WORK/tmp/test_hooks.out" 2>&1
     hooks=$?
   fi
-  out=$("$BB_PY" -I "$BB_SCRIPTS_NATIVE/tests/run_all.py" --selftest --run "$BB_RUN" --hooks "$hooks" 2>"$BB_WORK/tmp/run_all.err")
+  out=$("$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/tests/run_all.py" --selftest --run "$BB_RUN" --hooks "$hooks" 2>"$BB_WORK/tmp/run_all.err")
   rc=$?
-  "$BB_PY" -I "$BB_SCRIPTS_NATIVE/entry/cli.py" session end --run "$BB_RUN" >/dev/null 2>&1
+  "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" session end --run "$BB_RUN" >/dev/null 2>&1
   bb_teardown
   line=${out##*$'\n'}
   [ -n "$line" ] || bb_fail 1 selftest "$BB_RUN" "$BB_MSG_SELFTEST_NOOUT"

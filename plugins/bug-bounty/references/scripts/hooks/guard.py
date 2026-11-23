@@ -1,5 +1,5 @@
 # bug-bounty の窓のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
-#   "<記録した python>" -I "<scripts>/hooks/guard.py" --phase <window|canary> --sid <session_id> --env-flags <B・E・BE・空>
+#   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary> --sid <session_id> --env-flags <B・E・BE・空>
 # 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
 # - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）
 # - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）

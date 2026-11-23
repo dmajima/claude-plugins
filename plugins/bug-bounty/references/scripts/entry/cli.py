@@ -1,5 +1,5 @@
 # python の入口（08-impl-contracts の 2.1）。起動は bb.sh だけが行う:
-#   "<記録した python>" -I "<scripts>/entry/cli.py" <サブコマンド> ...
+#   "<記録した python>" -I -B "<scripts>/entry/cli.py" <サブコマンド> ...
 # 先頭で UTF-8 を再構成し、読み込み先を references/scripts の実体パスに固定し、危険な環境変数を消してから表に渡す
 import sys
 

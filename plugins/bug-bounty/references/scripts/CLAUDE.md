@@ -30,7 +30,7 @@
 
 1. モデルはスクリプトを直接起動しない。Bash では、bb.sh の封筒の `next` にある命令の文字列をそのまま実行する（最初の `session start` だけは SKILL.md の命令で呼ぶ）
 2. bb.sh への引数に、利用者の文字列（パス・自由記入）を入れない。Write で inbox に書き、`--inbox <名前>` で渡す
-3. Python は、bb.sh が記録した venv の python に `-I` を付けて起動する。モデルが python を直接呼ばない。pip で何も入れない
+3. Python は、bb.sh が記録した venv の python に `-I -B` を付けて起動する（`-B` はこのフォルダに __pycache__ を書かないため）。モデルが python を直接呼ばない。pip で何も入れない
 4. ネットワークを使うのは `probe/probe_net.py`・`intel/intel_net.py`・`refresh/refresh_net.py` の 3 つだけ
 5. git は `tree/git_ro.py` の固定の呼び出し表の読み取りだけを使う
 6. 実行時にこのフォルダのファイルを書き換えない。修正はメンテナのレビューつきのコミットで行い、試験（`tests/`）と決定論の検査（`checks/`）を同じコミットで通す

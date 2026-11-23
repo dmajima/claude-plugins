@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # venv の構築（08-impl-contracts の 2.3・5.12、SC-16・INV-42）
 #   bash setup_venv.sh <作業フォルダ>     （-WorkDir <作業フォルダ> も受け付ける）
-# - <作業フォルダ>/.venv を元の python の -I -m venv --without-pip で作る（依存のインストールとネットワークを使わない）
+# - <作業フォルダ>/.venv を元の python の -I -B -m venv --without-pip で作る（依存のインストールとネットワークを使わない）
 # - 既に .venv があり、venv.json が無いか一致しないなら断る（記録の無い .venv を使わない）
 # - 最低の版は python 3.9。requirements.txt は標準ライブラリだけなので空
 # 人向けの行は標準エラーにだけ出す（bb.sh の標準出力は封筒 1 行だけ）
@@ -86,7 +86,7 @@ base=
 for candidate in python3 python; do
   path=$(command -v "$candidate" 2>/dev/null) || continue
   [ -n "$path" ] || continue
-  version=$("$path" -I -c "$version_code" 2>/dev/null) || continue
+  version=$("$path" -I -B -c "$version_code" 2>/dev/null) || continue
   if [[ $version =~ $version_re ]]; then
     major=${BASH_REMATCH[1]}
     minor=${BASH_REMATCH[2]}
@@ -101,7 +101,7 @@ if [ -z "$base" ]; then
   exit 4
 fi
 
-if ! "$base" -I -m venv --without-pip "$venv_dir" >&2; then
+if ! "$base" -I -B -m venv --without-pip "$venv_dir" >&2; then
   say "venv を作れません"
   exit 5
 fi

@@ -198,7 +198,7 @@ guard_run_python() {
   {
     printf '%s' "$GUARD_HEAD"
     cat
-  } | "$1" -I "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" >/dev/null
+  } | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" >/dev/null
   GUARD_RC=$?
 }
 

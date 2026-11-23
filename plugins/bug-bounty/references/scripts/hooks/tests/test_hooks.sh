@@ -331,7 +331,7 @@ th_fresh_window() {
 
 th_set_mtime() {
   # $1 ファイル  $2 epoch（python で設定する）
-  "$TH_PY" -I -c 'import sys
+  "$TH_PY" -I -B -c 'import sys
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
 if hasattr(sys.stderr, "reconfigure"):
@@ -918,7 +918,7 @@ for th_name in CLAUDE_PLUGIN_ROOT MSYS_NO_PATHCONV; do
 done
 th_result hk-w-env-scrub-names "$th_detail"
 th_native "$TH_GUARD"
-th_want_args="[-I]"$'\n'"[${TH_NATIVE%/guard.sh}/guard.py]"$'\n'"[--phase]"$'\n'"[window]"$'\n'"[--sid]"$'\n'"[$TH_SID]"$'\n'"[--env-flags]"$'\n'"[]"$'\n'
+th_want_args="[-I]"$'\n'"[-B]"$'\n'"[${TH_NATIVE%/guard.sh}/guard.py]"$'\n'"[--phase]"$'\n'"[window]"$'\n'"[--sid]"$'\n'"[$TH_SID]"$'\n'"[--env-flags]"$'\n'"[]"$'\n'
 th_result hk-w-env-scrub-args "$([ "$th_arg_dump" = "$th_want_args" ] || printf ' python に渡した引数の形が違う（%s）' "${th_arg_dump//$'\n'/ }")"
 # 自分の session_id でない入力は窓の外。英大文字と「_」を含む session_id も窓の鍵に使える
 th_fresh_window

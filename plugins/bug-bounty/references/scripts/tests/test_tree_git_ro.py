@@ -234,14 +234,14 @@ class SpawnLimits(unittest.TestCase):
 
     def test_timeout(self):
         code = self.PRELUDE + "import time; time.sleep(30)"
-        raw = git_ro._spawn(sys.executable, ["-I", "-c", code], self.sb.root, dict(self.sb.env), timeout_s=1)
+        raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], self.sb.root, dict(self.sb.env), timeout_s=1)
         self.assertEqual(raw.kind, git_ro.TIMEOUT)
 
     def test_output_limit(self):
         code = self.PRELUDE + "sys.stdout.write('x' * 300000)"
-        raw = git_ro._spawn(sys.executable, ["-I", "-c", code], self.sb.root, dict(self.sb.env), out_limit=1000)
+        raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], self.sb.root, dict(self.sb.env), out_limit=1000)
         self.assertEqual(raw.kind, git_ro.OUTPUT_LIMIT)
-        raw = git_ro._spawn(sys.executable, ["-I", "-c", code], self.sb.root, dict(self.sb.env))
+        raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], self.sb.root, dict(self.sb.env))
         self.assertEqual((raw.kind, len(raw.out)), (None, 300000))
 
     def test_exec_error(self):

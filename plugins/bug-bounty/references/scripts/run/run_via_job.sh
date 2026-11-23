@@ -6,8 +6,8 @@
 # - 手動で実行するときに `& python.exe script.py` の形を打たせないための単一入口
 #
 # 補足: 診断の手順は bb.sh だけを入口にし、このラッパーを経由しない（bb.sh が記録した python を
-# -I で起動する。INV-40）。このラッパーは、開発者が手で tests/run_all.py などを回すときの防御層である。
-# python には -I を付ける（PYTHON で始まる環境変数を無視する。UTF-8 は各スクリプトの先頭で再構成する）
+# -I -B で起動する。INV-40・LD-68）。このラッパーは、開発者が手で tests/run_all.py などを回すときの防御層である。
+# python には -I -B を付ける（PYTHON で始まる環境変数を無視する。-B でプラグインのフォルダに __pycache__ を書かない〔-I は PYTHONDONTWRITEBYTECODE も無視する〕。UTF-8 は各スクリプトの先頭で再構成する）
 #
 # usage:
 #   run_via_job.sh <venv の python> <script.py> [args...]
@@ -49,7 +49,7 @@ export MSYS2_ARG_CONV_EXCL='*'
 
 if command -v timeout >/dev/null 2>&1; then
   # 期限を過ぎたら TERM、猶予 10 秒の後に KILL
-  exec timeout --signal=TERM --kill-after=10 "$TIMEOUT_SEC" "$PYTHON_EXE" -I -u "$SCRIPT_PATH" "$@"
+  exec timeout --signal=TERM --kill-after=10 "$TIMEOUT_SEC" "$PYTHON_EXE" -I -B -u "$SCRIPT_PATH" "$@"
 fi
 echo "[run_via_job] timeout が無いので時間の上限なしで実行します" >&2
-exec "$PYTHON_EXE" -I -u "$SCRIPT_PATH" "$@"
+exec "$PYTHON_EXE" -I -B -u "$SCRIPT_PATH" "$@"
