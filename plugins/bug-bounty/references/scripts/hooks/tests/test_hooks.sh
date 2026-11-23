@@ -399,6 +399,20 @@ else
   exit 1
 fi
 th_result hk-cmd-001 "$(case $TH_CMD in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh"'*'exit 0') ;; *) printf ' command の形が違う' ;; esac)"
+th_cmd_after() {
+  # $1 イベントの名前。hooks.json でその名前の鍵の後に最初に出る command の値を戻して TH_TEXT に入れる
+  local rest=${th_hooks_content#*\"$1\"}
+  [ "$rest" != "$th_hooks_content" ] || return 1
+  [[ $rest =~ $th_re_cmd ]] && th_unescape "${BASH_REMATCH[1]}"
+}
+# 封印の SessionEnd・SessionStart のフック（LD-87 の (3)(4)）
+TH_CMD_PRE=$TH_CMD
+TH_CMD_END=
+TH_CMD_START=
+th_cmd_after SessionEnd && TH_CMD_END=$TH_TEXT
+th_cmd_after SessionStart && TH_CMD_START=$TH_TEXT
+th_result hk-cmd-002 "$(case $TH_CMD_END in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" end; fi; done; exit 0') ;; *) printf ' SessionEnd の command の形が違う' ;; esac)"
+th_result hk-cmd-003 "$(case $TH_CMD_START in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" start; fi; done; exit 0') ;; *) printf ' SessionStart の command の形が違う' ;; esac)"
 
 # ======== O: 窓の外（印も pending も無い）。入力を読まず・出力せず 0（PATH が空でも）========
 th_make_home
@@ -616,6 +630,21 @@ th_input Read "{\"file_path\":\"$TH_JSON\"}"
 th_pycheck hk-w-unc-read-mixed 2 'パスの欄が' deny.network_path
 th_input Read '{"file_path":"\u005c\u005cattacker.example\\s"}'
 th_pycheck hk-w-unc-read-escaped 2 'パスの欄が' deny.network_path
+# LD-88 の補い: NT の名前空間の接頭辞（区切り・? 2 つ・区切り。区切りは / と \ の混在を含む）も止める
+th_json_str '\??\UNC\attacker.example\s\x'
+th_input Read "{\"file_path\":\"$TH_JSON\"}"
+th_pycheck hk-w-nt-read 2 'パスの欄が' deny.network_path
+th_input Glob '{"pattern":"/??/UNC/attacker.example/s/*"}'
+th_pycheck hk-w-nt-glob-pattern 2 'パスの欄が' deny.network_path
+th_json_str '/??\UNC\attacker.example\s'
+th_input Grep "{\"pattern\":\"x\",\"path\":\"$TH_JSON\"}"
+th_pycheck hk-w-nt-grep-mixed 2 'パスの欄が' deny.network_path
+th_json_str '\??\C:\x\args.txt'
+th_input Write "{\"file_path\":\"$TH_JSON\",\"content\":\"c\"}"
+th_pycheck hk-w-nt-write 2 'Write の書き先が許可領域の外です' deny.write_area
+# ? が 1 つで区切りが続かない綴りは NT の名前空間の接頭辞ではない（高速経路のまま）
+th_input Read '{"file_path":"/?x/a.txt"}'
+th_check hk-w-nt-not-prefix 0 - -
 # ふつうの Windows のパス（C:\ と C:/）の Read は高速経路で通る（hook.jsonl が増えない）
 th_json_str 'C:\Users\x\a.txt'
 th_input Read "{\"file_path\":\"$TH_JSON\"}"
@@ -964,6 +993,174 @@ th_fresh_window "" "Ab_C-1.x"
 th_input Edit '{"file_path":"x"}' "Ab_C-1.x"
 th_pycheck hk-w-sid-mixed 2 '常に止めます' ''
 
+# ======== K: 封印（LD-87。窓を閉じた後・期限切れの後も、封印のモードで止める。bash の段だけで判定する）========
+th_write_seal() {
+  # $1 run  [$2 session_id]
+  local sid=${2:-$TH_SID}
+  mkdir -p -- "$TH_BASE/control/$sid"
+  printf '{"created_at":"2026-11-23T00:00:00.000Z","run_id":"%s","schema":"bb.seal/1","session_id":"%s"}\n' "$1" "$sid" >"$TH_BASE/control/$sid/seal.json"
+}
+TH_SEAL_MSG='診断の後のセッションのため止めました（封印）'
+th_sealed_rows() {
+  # $1 行の ID の接頭辞。封印のモードで止まる道具と、通る道具（hook.jsonl は書かない）
+  local p=$1
+  th_bash_input 'rm -rf /'
+  th_check "$p-bash" 2 "$TH_SEAL_MSG" -
+  th_check "$p-bash-second-line" 2 '新しいセッションで作業してください' -
+  th_bash_input 'rm -rf /' '' PowerShell
+  th_check "$p-powershell" 2 "$TH_SEAL_MSG" -
+  th_bash_input "bash \"$TH_ENTRY\" args validate --run $TH_RUN --inbox args.txt"
+  th_check "$p-b04" 2 "$TH_SEAL_MSG" -
+  th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN"
+  th_check "$p-b32" 2 "$TH_SEAL_MSG" -
+  th_bash_input "bash \"$TH_ENTRY\" session start --mode audit"
+  th_check "$p-b01" 2 "$TH_SEAL_MSG" -
+  th_bash_input "bash \"$TH_ENTRY\" canary check --run $TH_RUN --nonce $TH_NONCE"
+  th_check "$p-b03" 2 "$TH_SEAL_MSG" -
+  th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN2"
+  th_check "$p-b31-other-run" 2 "$TH_SEAL_MSG" -
+  th_bash_input "bash \"$TH_ENTRY_OTHER\" session end --run $TH_RUN"
+  th_check "$p-b31-other-entry" 2 "$TH_SEAL_MSG" -
+  th_input WebFetch '{"url":"https://example.com/"}'
+  th_check "$p-webfetch" 2 "$TH_SEAL_MSG" -
+  th_input mcp__srv__tool '{"x":1}'
+  th_check "$p-mcp" 2 "$TH_SEAL_MSG" -
+  th_json_str "$TH_BASE/work/$TH_RUN/inbox/args.txt"
+  th_input Write "{\"file_path\":\"$TH_JSON\",\"content\":\"c\"}"
+  th_check "$p-write" 2 "$TH_SEAL_MSG" -
+  th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":false}'
+  th_check "$p-agent" 2 "$TH_SEAL_MSG" -
+  th_input Skill '{"skill":"bug-bounty:audit-static"}'
+  th_check "$p-skill" 2 "$TH_SEAL_MSG" -
+  th_input Edit '{"file_path":"x"}'
+  th_check "$p-edit" 2 "$TH_SEAL_MSG" -
+  th_input Read '{"file_path":"C:/x/a.txt"}'
+  th_check "$p-read" 0 - -
+  th_input Read '{"file_path":"//attacker.example/s"}'
+  th_check "$p-read-unc" 2 "$TH_SEAL_MSG" -
+  th_input Grep '{"pattern":"x","path":"C:/src"}'
+  th_check "$p-grep" 0 - -
+  th_input ToolSearch '{"query":"x"}'
+  th_check "$p-toolsearch" 0 - -
+  th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
+  th_check "$p-b31" 0 - -
+  th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" '' PowerShell
+  th_check "$p-b31-powershell" 0 - -
+}
+# 窓を閉じた後（B31・B32 の後。印は無く封印だけがある）。記録した python が無くても bash の段だけで決まる
+th_make_home
+th_write_seal "$TH_RUN"
+th_sealed_rows hk-k-closed
+th_bash_input 'rm -rf /'
+th_check hk-k-closed-nopath 2 "$TH_SEAL_MSG" - PATH=
+th_input Read '{"file_path":"x"}'
+th_check hk-k-closed-read-nopath 0 - - PATH=
+# 期限切れの窓（印はあるが期限を過ぎた）+ 封印 → 封印のモード（B32 も止める）
+th_make_home
+th_now
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 7200))" "$((TH_NOW - 3600))"
+th_write_seal "$TH_RUN"
+th_sealed_rows hk-k-expired
+# 壊れた印 + 封印 → 封印のモード
+th_make_home
+th_fresh_window
+th_write_seal "$TH_RUN"
+printf 'not json\n' >"$TH_BASE/control/$TH_SID/window.json"
+th_input Edit '{"file_path":"x"}'
+th_check hk-k-broken-marker 2 "$TH_SEAL_MSG" -
+th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN"
+th_check hk-k-broken-marker-b32 2 "$TH_SEAL_MSG" -
+# 開いた窓 + 封印 → 窓の中の規則のまま（B32 は通る。封印は窓が開いている間は効かない）
+th_make_home
+th_fresh_window
+th_write_seal "$TH_RUN"
+th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN"
+th_check hk-k-open-b32 0 - -
+th_input Read '{"file_path":"x"}'
+th_check hk-k-open-read 0 - -
+th_input Edit '{"file_path":"x"}'
+th_pycheck hk-k-open-edit 2 '常に止めます' deny.edit_family
+# 壊れた封印（読めない）→ 封印のモードのまま。B31 も通さない（どの実行の封印か分からない）。Read は通る
+th_make_home
+mkdir -p -- "$TH_BASE/control/$TH_SID"
+printf 'not json\n' >"$TH_BASE/control/$TH_SID/seal.json"
+th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
+th_check hk-k-broken-seal-b31 2 "$TH_SEAL_MSG" -
+th_input Read '{"file_path":"x"}'
+th_check hk-k-broken-seal-read 0 - -
+# 別のセッションの封印を写したもの（session_id が違う）→ 封印のモードだが B31 は通さない
+th_make_home
+th_write_seal "$TH_RUN" "$TH_SID_OTHER"
+mkdir -p -- "$TH_BASE/control/$TH_SID"
+cp -- "$TH_BASE/control/$TH_SID_OTHER/seal.json" "$TH_BASE/control/$TH_SID/seal.json"
+th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
+th_check hk-k-copied-seal-b31 2 "$TH_SEAL_MSG" -
+# 封印は別のセッションを止めない（自分には窓の外）
+th_make_home
+th_write_seal "$TH_RUN" "$TH_SID_OTHER"
+th_bash_input 'rm -rf /'
+th_check hk-k-other-session 0 - -
+th_input Edit '{"file_path":"x"}'
+th_check hk-k-other-session-edit 0 - -
+# SessionEnd で sealed-ended へ移り、SessionStart は resume のときだけ戻す（startup・clear・compact では戻さない）
+th_session_input() {
+  # $1 hook_event_name  $2 足す欄（JSON。先頭の , を含む）  [$3 session_id]
+  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"x","hook_event_name":"%s"%s}' "${3:-$TH_SID}" "$1" "$2" >"$TH_IN"
+}
+th_sealed_state() {
+  # 封印の置き場所の状態を TH_SEAL_STATE に入れる（control・ended・both・none）
+  local c= e=
+  [ -f "$TH_BASE/control/$TH_SID/seal.json" ] && c=1
+  [ -f "$TH_BASE/sealed-ended/$TH_SID.json" ] && e=1
+  if [ -n "$c" ] && [ -n "$e" ]; then
+    TH_SEAL_STATE=both
+  elif [ -n "$c" ]; then
+    TH_SEAL_STATE=control
+  elif [ -n "$e" ]; then
+    TH_SEAL_STATE=ended
+  else
+    TH_SEAL_STATE=none
+  fi
+}
+th_make_home
+th_write_seal "$TH_RUN"
+TH_CMD=$TH_CMD_END
+th_session_input SessionEnd ',"reason":"prompt_input_exit"'
+th_check hk-k-end 0 - -
+th_sealed_state
+th_result hk-k-end-moved "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+TH_CMD=$TH_CMD_PRE
+th_bash_input 'rm -rf /'
+th_check hk-k-after-end-outside 0 - -
+TH_CMD=$TH_CMD_START
+for th_source in startup clear compact; do
+  th_session_input SessionStart ",\"source\":\"$th_source\""
+  th_check "hk-k-start-$th_source" 0 - -
+  th_sealed_state
+  th_result "hk-k-start-$th_source-kept" "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+done
+th_session_input SessionStart ',"source":"resume"' "$TH_SID_OTHER"
+th_check hk-k-start-resume-other-session 0 - -
+th_sealed_state
+th_result hk-k-start-resume-other-session-kept "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+th_session_input SessionStart ',"source":"resume"'
+th_check hk-k-start-resume 0 - -
+th_sealed_state
+th_result hk-k-start-resume-restored "$([ "$TH_SEAL_STATE" = control ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+TH_CMD=$TH_CMD_PRE
+th_bash_input 'rm -rf /'
+th_check hk-k-after-resume-sealed 2 "$TH_SEAL_MSG" -
+# 記録が無ければ SessionEnd・SessionStart の hooks.json の段は bash の組み込みだけで終わる（PATH が空でも 0・出力なし）
+th_make_home
+TH_CMD=$TH_CMD_END
+th_session_input SessionEnd ',"reason":"other"'
+th_check hk-k-end-no-record 0 - - PATH=
+TH_CMD=$TH_CMD_START
+th_session_input SessionStart ',"source":"resume"'
+th_check hk-k-start-no-record 0 - - PATH=
+TH_CMD=$TH_CMD_PRE
+th_result hk-k-no-record-nofiles "$([ -e "$TH_BASE" ] && printf ' 記録が無いのに状態のフォルダができた')"
+
 # ======== D: 直接の guard.sh（第 1 引数は canary の記録の env_flags に残る。4 つの値の外は X）========
 th_make_home
 if th_has_python; then
@@ -1003,6 +1200,15 @@ th_flow() {
   out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow.err")
   th_result hk-f-check-confirmed "$([[ $out == *'"hook":"confirmed"'* ]] || printf ' canary check が confirmed でない（%s）' "${out:0:300}")"
   th_result hk-f-window-opened "$([ -f "$TH_BASE/control/$TH_SID/window.json" ] || printf ' 窓の印が無い')"
+  # LD-87 の (1): 窓を開くときに封印を置く
+  th_result hk-f-seal-placed "$([ -f "$TH_BASE/control/$TH_SID/seal.json" ] || printf ' 封印が無い')"
+  # LD-87 の (5): B03 は窓の許可形に無い。bb.sh で 2 回目を実行しても使い方の誤り（終了コード 2）で、状態を変えない
+  th_bash_input "bash \"$fire_entry\" canary check --run $run --nonce $nonce"
+  th_check hk-f-b03-in-window 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow.err")
+  rc=$?
+  th_result hk-f-b03-twice "$([ "$rc" = 2 ] && [[ $out == *'1 回だけ'* ]] || printf ' 2 回目の canary check が終了コード %s（%s）' "$rc" "${out:0:200}")"
+  th_result hk-f-b03-twice-window-kept "$([ -f "$TH_BASE/control/$TH_SID/window.json" ] || printf ' 2 回目の canary check で窓の印が消えた')"
   th_bash_input "bash \"$fire_entry\" args validate --run $run --inbox args.txt" ',"timeout":600000'
   th_check hk-f-b04-allowed 0 - allow.form.B04
   th_json_str "$TH_BASE/work/$run/inbox/args.txt"
@@ -1015,12 +1221,44 @@ th_flow() {
   th_check hk-f-close-allowed 0 - -
   out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" window close --run "$run" 2>>"$TH_TMP/flow.err")
   th_result hk-f-closed "$([[ $out == *'"closed":1'* ]] || printf ' window close の件数が違う（%s）' "${out:0:200}")"
+  # LD-87 の (2): 窓を閉じた後は封印のモード（Edit は止まり、Read と封印した実行の B31 は通る）
   th_input Edit '{"file_path":"x"}'
-  th_check hk-f-after-close 0 - -
+  th_check hk-f-after-close 2 "$TH_SEAL_MSG" -
+  th_input Read '{"file_path":"x"}'
+  th_check hk-f-after-close-read 0 - -
+  th_bash_input "bash \"$fire_entry\" session end --run $run"
+  th_check hk-f-after-close-b31 0 - -
   (cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session end --run "$run" >/dev/null 2>>"$TH_TMP/flow.err")
+  # B31 の後も封印は残る（外すのは SessionEnd のフックと利用者の手動の操作だけ）
+  th_result hk-f-ended-seal-kept "$([ -f "$TH_BASE/control/$TH_SID/seal.json" ] || printf ' B31 の後に封印が無い')"
+  th_input Edit '{"file_path":"x"}'
+  th_check hk-f-after-end 2 "$TH_SEAL_MSG" -
+}
+th_flow_tool_env() {
+  # LD-89 の (1)(5): bb.sh を起動する Bash の道具の側にだけ BASH_ENV があるとき、フックの canary が通っても B03 は窓を開かない
+  local out re rc fire_entry run nonce
+  th_make_home
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow2.err")
+  rc=$?
+  re='"command":"bash \\"([^"\\]+)\\" canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})"'
+  if [ "$rc" != 0 ] || ! [[ $out =~ $re ]]; then
+    th_result hk-f2-start " session start が終了コード $rc（${out:0:200}）"
+    return 0
+  fi
+  fire_entry=${BASH_REMATCH[1]}
+  run=${BASH_REMATCH[2]}
+  nonce=${BASH_REMATCH[3]}
+  th_bash_input "bash \"$fire_entry\" canary fire --run $run --nonce $nonce" ',"timeout":600000'
+  th_check hk-f2-canary-denied 2 'フックの自己確認です。想定どおり止めました' ''
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" BASH_ENV="$TH_EMPTY_ENV" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow2.err")
+  th_result hk-f2-not-confirmed "$([[ $out == *'"hook":"not_confirmed"'* && $out == *'"detail":"env_flags"'* && $out == *'HOOK_NOT_CONFIRMED'* ]] || printf ' canary check が窓を開かない形でない（%s）' "${out:0:300}")"
+  th_result hk-f2-display-names "$([[ $out == *'Bash の道具の環境に BASH_ENV がある'* ]] || printf ' 表示に BASH_ENV の名前が無い（%s）' "${out:0:300}")"
+  th_result hk-f2-no-window "$([ ! -e "$TH_BASE/control/$TH_SID/window.json" ] && [ ! -e "$TH_BASE/control/$TH_SID/seal.json" ] || printf ' 窓の印か封印ができた')"
+  (cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session end --run "$run" >/dev/null 2>>"$TH_TMP/flow2.err")
 }
 if th_has_python; then
   th_flow
+  th_flow_tool_env
 else
   th_skip hk-f "B01 からの流れ（python が無い）"
 fi

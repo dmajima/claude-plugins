@@ -58,6 +58,7 @@ PLUGIN_ROOT = os.path.dirname(os.path.dirname(_SCRIPTS))
 ENTRY = safe_io.to_slash(os.path.join(_SCRIPTS, "entry", "bb.sh"))
 CLI = os.path.join(_SCRIPTS, "entry", "cli.py")
 HOOKS_JSON = os.path.join(PLUGIN_ROOT, "hooks", "hooks.json")
+# 流れの session_id を固定したい試験が渡す値（Flow の既定は流れごとに作る。LD-87）
 SID = "l2-sess-0001"
 VERSION_OUTPUT = "2.1.317 (Claude Code)\n"
 BASH_TIMEOUT_MS = 600000
@@ -705,7 +706,7 @@ class Flow(object):
 
     def __init__(self, mode="audit", args=None, target=None, sandbox=None, hook="bash", answers=None, inputs=None, agent=None,
                  resolver=None, transport=None, http_fetch=None, clock=None, attended=True, env_extra=None, cwd=None,
-                 session_id=SID, permission_mode="default", local_tz=timezone.utc, client_version=VERSION_OUTPUT,
+                 session_id=None, permission_mode="default", local_tz=timezone.utc, client_version=VERSION_OUTPUT,
                  stop_at=None, max_steps=400, auto_verify=True, plugin_root=PLUGIN_ROOT, hook_env=None, hook_only=None):
         if mode not in ("audit", "retest", "refresh"):
             raise ValueError("mode は audit・retest・refresh")
@@ -722,7 +723,9 @@ class Flow(object):
         self.inputs = dict(inputs or {})
         self.agent = agent or clean_agent
         self.clock = clock or RealClock()
-        self.session_id = session_id
+        # 1 つの流れ = 1 つの Claude Code のセッション（LD-87: 窓を開いたセッションは診断の後も封印のモードになるので、
+        # 同じ砂場で回す次の流れは新しい session_id で始める）。既定は流れごとに作る
+        self.session_id = session_id if session_id is not None else "l2-sess-" + secrets.token_hex(4)
         self.permission_mode = permission_mode
         self.stop_at = stop_at
         self.max_steps = max_steps

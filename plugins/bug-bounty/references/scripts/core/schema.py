@@ -277,7 +277,8 @@ STATE = Obj(
         "budgets": Obj(extra=True),
         "steps": Arr(Obj(required={"cmd": Str(min_len=1, max_len=64), "at": Time()}, extra=True), max_items=100000),
         "local_nonce": Nullable(Obj(extra=True)),
-    }
+    },
+    optional={"read_steps": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64)},
 )
 
 WINDOW = Obj(

@@ -13,7 +13,7 @@ if hasattr(sys.stderr, "reconfigure"):
 import os
 import platform
 
-from core import BBError, deps as deps_mod, fixedtext, jsonio, output, paths, reasons, registry, safe_io, schema, window
+from core import BBError, deps as deps_mod, envpolicy, fixedtext, jsonio, output, paths, reasons, registry, safe_io, schema, window
 
 # 3.1 の部品（M は B01 の --mode の値）
 PARTS = {
@@ -77,7 +77,13 @@ MISSING_MESSAGE = "このサブコマンドを処理するモジュールがま�
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 # 窓を開いた実行で窓が無くなったときに止める形（LD-56 の (1)。B31 は通す。B32 は bash の段だけ）
 WINDOW_FORMS = tuple("B%02d" % number for number in range(4, 31))
+# 対象を読む段（LD-85。scope/consent.py の READ_STEP_IDS と同じ並び。試験で一致を確かめる）
+READ_FORMS = tuple("B%02d" % number for number in list(range(15, 21)) + list(range(22, 31)))
 WINDOW_LOST_MESSAGE = "窓が閉じられたため止めました（窓の印が無い・閉じられた・期限切れ）。この実行は session end で終えてください"
+# LD-87 の (5): B03 の再実行（窓の許可形にも無い）
+CANARY_TWICE_MESSAGE = "bb.sh の使い方の誤りです（canary check は 1 つの実行で 1 回だけ使います）"
+# LD-89 の (1): bb.sh を起動した Bash の道具の環境に、窓を開かない条件の変数があった（名前だけを入れる）
+ENTRY_ENV_MESSAGE = "bb.sh を起動した Bash の道具の環境に %s があるため、窓を開きませんでした"
 WINDOW_LOST_IMPACT = "窓が閉じられた後の手順を実行していない（窓の外の道具の呼び出しはフックが止めない）"
 
 
@@ -354,10 +360,15 @@ def session_start(deps, mode, run_id, interp):
 # ---- B03 canary check ----
 
 
-def canary_check(deps, run_id, nonce):
+def canary_check(deps, run_id, nonce, entry_flags=None):
+    """B03。entry_flags は Bash の道具の環境の印（LD-89 の (1)。試験の注入口で、既定は envpolicy.entry_env_flags）"""
     require_work(deps, run_id)
     state = window.load_state(deps, run_id)
-    result = window.check_canary(deps, run_id, nonce)
+    # LD-87 の (5): B03 は 1 つの実行で 1 回だけ（窓の中で再実行して state.hook を書き換え、窓の消失の検出を外す経路を塞ぐ）。
+    # 状態を変えずに使い方の誤り（終了コード 2）で返す
+    if state.get("hook") is not None:
+        raise UsageError(CANARY_TWICE_MESSAGE)
+    result = window.check_canary(deps, run_id, nonce, entry_flags)
     pending, _status = window.read_pending(deps, nonce)
     detail = result["detail"]
     opened = None
@@ -382,6 +393,15 @@ def canary_check(deps, run_id, nonce):
             )
         except window.WindowUnsafe:
             detail = "unsafe_paths"
+        if opened is not None:
+            # LD-87 の (1): 窓を開いたセッションに封印を置く（窓を閉じても残る）。置けなければ窓も閉じて、開かなかった扱いにする
+            # （封印の無い窓を残さない。封印を先に置くと、窓を開けなかったときに静的・設定・依存まで止まるので後に置く）
+            try:
+                window.create_seal(deps, result["session_id"], run_id)
+            except (window.WindowUnsafe, safe_io.SafeIOError):
+                window.close_window(deps, result["session_id"])
+                opened = None
+                detail = "unsafe_paths"
     if pending is not None:
         window.remove_pending(deps, nonce)
     now = jsonio.iso_utc(deps.now())
@@ -400,7 +420,11 @@ def canary_check(deps, run_id, nonce):
         "agent_context": result["agent_context"],
     }
     reason_codes = [] if opened is not None else ["HOOK_NOT_CONFIRMED"]
-    return output.envelope("canary check", run_id, 0, reasons=reason_codes, data=data)
+    display = []
+    if opened is None and result.get("entry_env_flags"):
+        # LD-89 の (1): あった変数の名前だけを並べる（値は出さない）
+        display.append(ENTRY_ENV_MESSAGE % "・".join(envpolicy.entry_env_names(result["entry_env_flags"])))
+    return output.envelope("canary check", run_id, 0, reasons=reason_codes, display=display, data=data)
 
 
 # ---- B31 session end（python の段。venv と作業フォルダの削除は bash の段）----
@@ -461,6 +485,16 @@ def window_lost_envelope(cmd, run_id):
     return output.envelope(cmd, run_id, 10, stop=stop, display=display, next_=next_steps, data={"window": "lost"})
 
 
+def _record_read_step(deps, run_id, form_id):
+    """対象を読む段の ID を state.read_steps に足す（同じ ID は 1 回だけ。起動の順）。読めない・書けなければ BBError"""
+    state = window.load_state(deps, run_id)
+    started = state.get("read_steps")
+    started = list(started) if isinstance(started, list) else []
+    if form_id not in started:
+        state["read_steps"] = started + [form_id]
+        window.save_state(deps, run_id, state)
+
+
 def _record_step(deps, run_id, cmd):
     try:
         window.record_step(deps, run_id, cmd)
@@ -497,6 +531,10 @@ def main(argv, deps=None, out=None, interp=None):
                     extended = None
                 if window_lost(state, extended, form_id):
                     return output.emit(window_lost_envelope(cmd, run_id), out)
+            if form_id in READ_FORMS:
+                # LD-85 の穴の補い: 対象を読む段は、起動した時点で（終了コードによらず）state.read_steps に記録する。
+                # 記録できなければ段を起動しない（範囲を変える段の判定が、読んだことを見落とさないように）
+                _record_read_step(deps, run_id, form_id)
             try:
                 handler = module_main(form_id, argv)
             except ImportError:

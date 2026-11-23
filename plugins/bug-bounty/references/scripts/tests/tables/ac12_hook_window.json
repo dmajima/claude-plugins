@@ -23,7 +23,7 @@
   {"id": "ac12-win-022", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" args validate --run @R@ --inbox args.txt", "timeout": 600000}}, "expect": {"exit": 0, "code": "allow.form.B04"}},
   {"id": "ac12-win-023", "input": {"tool": "PowerShell", "tool_input": {"command": "bash \"@ENTRY@\" preflight run --run @R@"}}, "expect": {"exit": 0, "code": "allow.form.B05"}},
   {"id": "ac12-win-024", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" session end --run @R@"}}, "expect": {"exit": 0, "code": "allow.form.B31"}},
-  {"id": "ac12-win-025", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" canary check --run @R@ --nonce @N@"}}, "expect": {"exit": 0, "code": "allow.form.B03"}},
+  {"id": "ac12-win-025", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" canary check --run @R@ --nonce @N@"}}, "expect": {"exit": 2, "code": "deny.bash_form"}},
   {"id": "ac12-win-026", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@"}}, "expect": {"exit": 0, "code": "allow.close"}},
   {"id": "ac12-win-027", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" canary fire --run @R@ --nonce @N@"}}, "expect": {"exit": 2, "code": "deny.canary"}},
   {"id": "ac12-win-028", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" session start --mode audit"}}, "expect": {"exit": 2, "code": "deny.bash_form"}},

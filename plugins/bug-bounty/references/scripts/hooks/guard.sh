@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
 # bug-bounty の窓のフックの bash の段（08-impl-contracts の 3.3）
-#   hooks.json の文字列が、制御面に窓の印か pending があるときだけ、特権モード（-p）の bash で起動する:
+#   hooks.json の文字列が、制御面に窓の印・封印・pending があるときだけ、特権モード（-p）の bash で起動する:
 #     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/guard.sh" "<B・E・BE・空>"
 #   -p の bash は、環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)。この段を乗っ取らせない）
 #   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない。LD-31 の (5)）
 # - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
-# - 窓の外（自分の session_id の印が無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
+# - 窓の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して窓を開く）
+# - 封印のモード（自分の封印があり、窓が開いていない。LD-87 の (2)）: bash の段だけで判定する（B31 の後は記録した
+#   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める
 # - 窓の中: 高速経路（先頭 4 KB の中で tool_name の鍵がちょうど 1 回で、値が高速許可の名前）と、窓を閉じる命令
-#   （B32。tool_input の直下の command がちょうど 1 回で、印の run_id と一致するときだけ）は bash だけで通す。
-#   Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄が \\・// で始まらないときだけ（LD-88 の (2)）。
-#   それ以外は、印に記録した python を確かめてから guard.py --phase window に入力の全体（読んだ先頭と残り）を渡す
+#   （B32。tool_input の直下の command がちょうど 1 回で、印の run_id と一致し、期限の内のときだけ）は bash だけで通す。
+#   Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄が区切り 2 つ（または NT の名前空間の
+#   接頭辞）で始まらないときだけ（LD-88 の (2)）。それ以外は、印に記録した python を確かめてから
+#   guard.py --phase window に入力の全体（読んだ先頭と残り）を渡す
 # - 止めたときの理由文に許可形の命令を書かない（LD-56 の (1)）
 # bash 3.2 の書き方に限る。JSON を書かない（書くのは guard.py）。入力の本文と環境変数の値を残さない
 # 試験は「source guard.sh --source-only」で関数の定義だけを読み込める（本番の第 1 引数は B・E・BE・空だけ）
@@ -24,6 +27,8 @@ IFS=$' \t\n'
 GUARD_FAST_PATH='Read Grep Glob ToolSearch AskUserQuestion SubagentHandback TaskStop'
 # B32 の REST（close_form.re）
 GUARD_CLOSE_REST='window close --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
+# B31 の REST（bb_forms の B31 の re。封印のモードで、封印した実行の B31 だけを通す。LD-87 の (2)）
+GUARD_END_REST='session end --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
 # bb.sh のプラグインからの相対（entry_relative）
 GUARD_ENTRY_RELATIVE='references/scripts/entry/bb.sh'
 
@@ -37,7 +42,10 @@ GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
 GUARD_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
 GUARD_RE_TOOL='"tool_name"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_]{1,64})"'
 # B32: tool_name の直後の tool_input の最初の欄が command で、その値が B32 の形に全体一致する（入れ子の command に固定しない）
-GUARD_RE_CLOSE='"tool_name"[[:space:]]*:[[:space:]]*"(Bash|PowerShell)"[[:space:]]*,[[:space:]]*"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"bash \\"([^"\\]+)\\" '"$GUARD_CLOSE_REST"'"[[:space:]]*[,}]'
+GUARD_RE_CMD_HEAD='"tool_name"[[:space:]]*:[[:space:]]*"(Bash|PowerShell)"[[:space:]]*,[[:space:]]*"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"bash \\"([^"\\]+)\\" '
+GUARD_RE_CLOSE="$GUARD_RE_CMD_HEAD$GUARD_CLOSE_REST"'"[[:space:]]*[,}]'
+# B31: B32 と同じ形の照合（封印のモードで使う）
+GUARD_RE_END="$GUARD_RE_CMD_HEAD$GUARD_END_REST"'"[[:space:]]*[,}]'
 GUARD_RE_CANARY=' canary fire --run ('"$GUARD_RUN_RE"') --nonce '
 GUARD_RE_VJ_RUN='"run_id":"([^"\\]*)"'
 GUARD_RE_PY='"python":"([^"\\]+)"'
@@ -60,8 +68,10 @@ GUARD_MALFORMED=
 GUARD_SID=
 GUARD_FLAGS=
 GUARD_BASE=
+GUARD_SEAL=
 GUARD_TOOL=
 GUARD_W_RUN=
+GUARD_S_RUN=
 
 guard_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
@@ -251,9 +261,10 @@ guard_before_window() {
   exit 0
 }
 
-guard_close_ok() {
-  # b 窓を閉じる命令（B32）: tool_name・tool_input・command の鍵が先頭 4 KB にちょうど 1 回ずつで、tool_name の直後の
-  # tool_input の最初の欄の command が B32 の形に全体一致し、ENTRY が一致し、--run が印の run_id と一致する（LD-56 の (1)・(6)）
+guard_form_ok() {
+  # $1 命令の照合の正規表現（GUARD_RE_CLOSE か GUARD_RE_END）  $2 --run に求める run_id（空なら通さない）
+  # tool_name・tool_input・command の鍵が先頭 4 KB にちょうど 1 回ずつで、tool_name の直後の tool_input の最初の欄の
+  # command が形に全体一致し、ENTRY が一致し、--run が $2 と一致する（LD-56 の (1)・(6)）
   local entry run
   case $GUARD_TOOL in
     Bash | PowerShell) ;;
@@ -265,11 +276,64 @@ guard_close_ok() {
   if [[ $GUARD_HEAD != *'"command"'* ]] || [[ $GUARD_HEAD == *'"command"'*'"command"'* ]]; then
     return 1
   fi
-  [[ $GUARD_HEAD =~ $GUARD_RE_CLOSE ]] || return 1
+  [[ $GUARD_HEAD =~ $1 ]] || return 1
   entry=${BASH_REMATCH[2]}
   run=${BASH_REMATCH[3]}
-  [ -n "$GUARD_W_RUN" ] && [ "$run" = "$GUARD_W_RUN" ] || return 1
+  [ -n "$2" ] && [ "$run" = "$2" ] || return 1
   guard_entry_ok "$entry"
+}
+
+guard_close_ok() {
+  # b 窓を閉じる命令（B32）: --run が印の run_id と一致するときだけ
+  guard_form_ok "$GUARD_RE_CLOSE" "$GUARD_W_RUN"
+}
+
+guard_seal_present() {
+  # 自分の封印の場所に何かあれば 0（壊れていても封印として扱う。止める側に倒す）
+  [ -e "$GUARD_SEAL" ] || [ -L "$GUARD_SEAL" ]
+}
+
+guard_seal_deny() {
+  # LD-87 の (2): 封印のモードで止めたときの 2 行の固定の文（解除の方法・命令は書かない）
+  guard_note "診断の後のセッションのため止めました（封印）"
+  printf '%s\n' "新しいセッションで作業してください" >&2
+  exit 2
+}
+
+guard_sealed() {
+  # LD-87 の (2): 封印のモード（封印があり、窓が開いていない）。bash の段だけで判定する（B31 の後は記録した python が無い）。
+  # 通すのは高速許可の道具（Read・Grep・Glob は LD-88 の検査つき）と、封印した実行の B31 だけ。ほかの bb.sh の命令
+  # （B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・Agent・Skill・上記の外の道具は止める。
+  # 検査に合わない Read・Grep・Glob は、python の段に回さずに止める
+  guard_head_tool
+  if [ -n "$GUARD_TOOL" ]; then
+    case " $GUARD_FAST_PATH " in
+      *" $GUARD_TOOL "*)
+        if guard_fast_ok; then
+          exit 0
+        fi
+        guard_seal_deny
+        ;;
+    esac
+    # 封印した実行の run_id（リンクでない通常のファイルで、自分の session_id の封印のときだけ読む）
+    GUARD_S_RUN=
+    if guard_read_file "$GUARD_SEAL" && [[ $GUARD_CONTENT == *"\"session_id\":\"$GUARD_SID\""* ]] &&
+      [[ $GUARD_CONTENT =~ $GUARD_RE_RUN ]]; then
+      GUARD_S_RUN=${BASH_REMATCH[1]}
+    fi
+    if guard_form_ok "$GUARD_RE_END" "$GUARD_S_RUN"; then
+      exit 0
+    fi
+  fi
+  guard_seal_deny
+}
+
+guard_outside_or_sealed() {
+  # $1 理由。封印があれば封印のモード、無ければ窓の外として通す
+  if guard_seal_present; then
+    guard_sealed
+  fi
+  guard_outside "$1"
 }
 
 guard_head_tool() {
@@ -287,7 +351,8 @@ guard_head_tool() {
 
 guard_path_value_ok() {
   # LD-88 の (2): $1 の鍵が先頭に無いか、ちょうど 1 回で値が文字列で、その値（JSON の逃がしの綴りのまま）が
-  # 区切り 2 つ（\\・//・混在）で始まらず、\u・\/ の逃がしを含まないときだけ 0（ファイルシステムに触れない）
+  # 区切り 2 つ（/ と \ の混在を含む）で始まらず、NT の名前空間の接頭辞（区切り・? 2 つ・区切り）でも始まらず、
+  # \u・\/ の逃がしを含まないときだけ 0（ファイルシステムに触れない）
   local key="\"$1\"" re value plain
   case $GUARD_HEAD in
     *"$key"*"$key"*) return 1 ;;
@@ -304,6 +369,7 @@ guard_path_value_ok() {
   esac
   case $value in
     '\\\\'* | '\\/'* | '/\\'* | '//'*) return 1 ;;
+    '\\??\\'* | '\\??/'* | '/??\\'* | '/??/'*) return 1 ;;
   esac
   return 0
 }
@@ -332,26 +398,23 @@ guard_in_window() {
         ;;
     esac
   fi
-  # c 印の bash が読む欄（読めない・欠ける → 窓の外）
-  guard_read_file "$marker" || guard_outside "窓の印が読めません"
-  [[ $GUARD_CONTENT =~ $GUARD_RE_PY ]] || guard_outside "窓の印の欄（python）が欠けています"
+  # c 印の bash が読む欄（読めない・欠ける → 封印があれば封印のモード、無ければ窓の外）
+  guard_read_file "$marker" || guard_outside_or_sealed "窓の印が読めません"
+  [[ $GUARD_CONTENT =~ $GUARD_RE_PY ]] || guard_outside_or_sealed "窓の印の欄（python）が欠けています"
   py=${BASH_REMATCH[1]}
-  [[ $GUARD_CONTENT =~ $GUARD_RE_CFG ]] || guard_outside "窓の印の欄（pyvenv_cfg）が欠けています"
+  [[ $GUARD_CONTENT =~ $GUARD_RE_CFG ]] || guard_outside_or_sealed "窓の印の欄（pyvenv_cfg）が欠けています"
   cfg=${BASH_REMATCH[1]}
-  [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]] || guard_outside "窓の印の欄（pyvenv_cfg_sha256）が欠けています"
+  [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]] || guard_outside_or_sealed "窓の印の欄（pyvenv_cfg_sha256）が欠けています"
   sha=${BASH_REMATCH[1]}
-  [[ $GUARD_CONTENT =~ $GUARD_RE_CREATED ]] || guard_outside "窓の印の欄（created_epoch）が欠けています"
+  [[ $GUARD_CONTENT =~ $GUARD_RE_CREATED ]] || guard_outside_or_sealed "窓の印の欄（created_epoch）が欠けています"
   created=${BASH_REMATCH[1]}
-  [[ $GUARD_CONTENT =~ $GUARD_RE_EXPIRES ]] || guard_outside "窓の印の欄（expires_epoch）が欠けています"
+  [[ $GUARD_CONTENT =~ $GUARD_RE_EXPIRES ]] || guard_outside_or_sealed "窓の印の欄（expires_epoch）が欠けています"
   expires=${BASH_REMATCH[1]}
   if [[ $GUARD_CONTENT =~ $GUARD_RE_RUN ]]; then
     GUARD_W_RUN=${BASH_REMATCH[1]}
   fi
-  # b 窓を閉じる命令（B32）。python が壊れていても通す（malformed のときは GUARD_TOOL が空なので通らない）
-  if guard_close_ok; then
-    exit 0
-  fi
-  # d 期限（expires_epoch と作成 + 28,800 秒の早いほう。時刻が読めなければ python の段に任せる）
+  # d 期限（expires_epoch と作成 + 28,800 秒の早いほう。時刻が読めなければ python の段に任せる）。期限切れは、
+  # 封印があれば封印のモード（B32 も止める。LD-87 の (2)）、無ければ窓の外。B32 の判定より前に確かめる
   now=$(date -u +%s 2>/dev/null) || now=
   if [[ $now =~ $GUARD_RE_EPOCH ]]; then
     deadline=$expires
@@ -359,8 +422,12 @@ guard_in_window() {
       deadline=$((created + GUARD_WINDOW_MAX_S))
     fi
     if [ "$now" -gt "$deadline" ]; then
-      guard_outside "窓の期限が切れています"
+      guard_outside_or_sealed "窓の期限が切れています"
     fi
+  fi
+  # b 窓を閉じる命令（B32）。python が壊れていても通す（malformed のときは GUARD_TOOL が空なので通らない）
+  if guard_close_ok; then
+    exit 0
   fi
   # e 入力に NUL がある
   if [ -n "$GUARD_MALFORMED" ]; then
@@ -411,9 +478,13 @@ guard_main() {
   case $GUARD_SID in
     .*) guard_outside "session_id の形が窓の鍵に使えません" ;;
   esac
-  # 3 自分の印が無ければ窓の前（4）、あれば窓の中（5）
+  # 3 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ窓の前（4）。印があれば窓の中（5）
   marker="$GUARD_BASE/control/$GUARD_SID/window.json"
+  GUARD_SEAL="$GUARD_BASE/control/$GUARD_SID/seal.json"
   if [ ! -e "$marker" ] && [ ! -L "$marker" ]; then
+    if guard_seal_present; then
+      guard_sealed
+    fi
     guard_before_window
   fi
   guard_in_window "$marker"

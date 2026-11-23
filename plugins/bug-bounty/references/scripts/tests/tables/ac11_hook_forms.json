@@ -1,5 +1,5 @@
 {"ac": "AC-11", "inv": ["INV-03", "INV-51"], "batch": "first", "note": "3.1 の許可形の照合（guard.match_command）。@ENTRY@ は root の bb.sh、@R@・@N@・@H@ は 0.2 の形の見本。root を省いた行は C:/plug。form は一致した ID（null は不一致）", "rows": [
-  {"id": "ac11-frm-001", "input": {"command": "bash \"@ENTRY@\" canary check --run @R@ --nonce @N@"}, "expect": {"form": "B03"}},
+  {"id": "ac11-frm-001", "input": {"command": "bash \"@ENTRY@\" canary check --run @R@ --nonce @N@"}, "expect": {"form": null}},
   {"id": "ac11-frm-002", "input": {"command": "bash \"@ENTRY@\" args validate --run @R@ --inbox args.txt"}, "expect": {"form": "B04"}},
   {"id": "ac11-frm-003", "input": {"command": "bash \"@ENTRY@\" probe run --run @R@ --plan-hash @H@ --nonce @N@"}, "expect": {"form": "B26"}},
   {"id": "ac11-frm-004", "input": {"command": "bash \"@ENTRY@\" window close --run @R@"}, "expect": {"form": "B32"}},

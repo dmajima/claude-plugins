@@ -38,5 +38,16 @@
   {"id": "ld88-ok-009", "input": {"tool": "Glob", "field": "path", "value": "C:/src"}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ld88-ok-010", "input": {"tool": "Write", "field": "file_path", "value": "@INBOX@/args.txt", "forbid": "\\\\"}, "expect": {"exit": 0, "code": "allow.write"}},
   {"id": "ld88-ok-011", "input": {"tool": "Write", "field": "file_path", "value": "C:/elsewhere/x.txt"}, "expect": {"exit": 2, "code": "deny.write_area"}},
-  {"id": "ld88-ok-012", "input": {"tool": "Write", "field": "file_path", "value": "relative/args.txt"}, "expect": {"exit": 2, "code": "deny.write_area"}}
+  {"id": "ld88-ok-012", "input": {"tool": "Write", "field": "file_path", "value": "relative/args.txt"}, "expect": {"exit": 2, "code": "deny.write_area"}},
+  {"id": "ld88-nt-001", "input": {"tool": "Write", "field": "file_path", "value": "\\??\\UNC\\attacker.example\\s\\x"}, "expect": {"exit": 2, "code": "deny.write_area"}},
+  {"id": "ld88-nt-002", "input": {"tool": "Write", "field": "file_path", "value": "/??/C:/x/args.txt"}, "expect": {"exit": 2, "code": "deny.write_area"}},
+  {"id": "ld88-nt-003", "input": {"tool": "Read", "field": "file_path", "value": "\\??\\UNC\\attacker.example\\s\\x"}, "expect": {"exit": 2, "code": "deny.network_path"}},
+  {"id": "ld88-nt-004", "input": {"tool": "Read", "field": "file_path", "value": "/??/UNC/attacker.example/s/x"}, "expect": {"exit": 2, "code": "deny.network_path"}},
+  {"id": "ld88-nt-005", "input": {"tool": "Read", "field": "file_path", "value": "\\??/C:/x"}, "expect": {"exit": 2, "code": "deny.network_path"}},
+  {"id": "ld88-nt-006", "input": {"tool": "Read", "field": "file_path", "value": "/??\\C:\\x"}, "expect": {"exit": 2, "code": "deny.network_path"}},
+  {"id": "ld88-nt-007", "input": {"tool": "Grep", "field": "path", "value": "\\??\\UNC\\attacker.example\\s"}, "expect": {"exit": 2, "code": "deny.network_path"}},
+  {"id": "ld88-nt-008", "input": {"tool": "Glob", "field": "path", "value": "/??/UNC/attacker.example/s"}, "expect": {"exit": 2, "code": "deny.network_path"}},
+  {"id": "ld88-nt-009", "input": {"tool": "Glob", "field": "pattern", "value": "\\??\\UNC\\attacker.example\\s\\*"}, "expect": {"exit": 2, "code": "deny.network_path"}},
+  {"id": "ld88-nt-010", "input": {"tool": "Read", "field": "file_path", "value": "/?x/a.txt"}, "expect": {"exit": 0, "code": "allow.fast"}},
+  {"id": "ld88-nt-011", "input": {"tool": "Read", "field": "file_path", "value": "C:\\??\\x"}, "expect": {"exit": 0, "code": "allow.fast"}}
 ]}

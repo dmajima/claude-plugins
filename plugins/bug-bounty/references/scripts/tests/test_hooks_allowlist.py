@@ -26,8 +26,10 @@ PLUGIN = paths.plugin_root()
 ALLOWLIST = os.path.join(PLUGIN, "references", "safety", "window-allowlist.json")
 HOOKS_JSON = os.path.join(PLUGIN, "hooks", "hooks.json")
 GUARD_SH = os.path.join(_SCRIPTS, "hooks", "guard.sh")
+SEAL_SH = os.path.join(_SCRIPTS, "hooks", "seal.sh")
 TEST_HOOKS_SH = os.path.join(_SCRIPTS, "hooks", "tests", "test_hooks.sh")
-WINDOW_FORMS = ["B%02d" % number for number in range(3, 32)]
+# B03（canary check）は窓が開く前に 1 回だけ走るので窓の許可形に入れない（LD-87 の (5)）
+WINDOW_FORMS = ["B%02d" % number for number in range(4, 32)]
 
 
 def read_json(path):
@@ -111,6 +113,9 @@ class GuardShellConstants(unittest.TestCase):
 
     def test_close_and_entry_constants(self):
         self.assertEqual(shell_constant(self.text, "GUARD_CLOSE_REST"), self.data["close_form"]["re"])
+        # 封印のモードで通す B31 の形（LD-87 の (2)）は bb_forms の B31 と同じ
+        self.assertEqual(shell_constant(self.text, "GUARD_END_REST"), [item["re"] for item in self.data["bb_forms"] if item["id"] == "B31"][0])
+        self.assertEqual(guard.SEAL_END_FORM_ID, "B31")
         self.assertEqual(shell_constant(self.text, "GUARD_ENTRY_RELATIVE"), self.data["entry_relative"])
         # 高速経路で読む先頭（0.3 の定数）・作成からの窓の最長（core/window と同じ）・python の段の入力の上限（0.3 の定数）
         self.assertEqual(self.number("GUARD_HEAD_MAX"), 4096)
@@ -125,41 +130,82 @@ class GuardShellConstants(unittest.TestCase):
         return int(match.group(1))
 
     def test_exit_codes_only_0_and_2(self):
-        # フックの終了コードは 0 か 2 だけ（2.4）
+        # フックの終了コードは 0 か 2 だけ（2.4）。封印のフック（SessionEnd・SessionStart）は止めないので 0 だけ
         codes = set(re.findall(r"\bexit\s+(\S+)", self.text))
         self.assertEqual(codes, {"0", "2"})
+        self.assertEqual(set(re.findall(r"\bexit\s+(\S+)", read_text(SEAL_SH))), {"0"})
+
+    def test_seal_lines_agree(self):
+        # 封印のモードの理由文（2 行）は bash の段と python の段で同じ（LD-87 の (2)。解除の方法・命令を書かない）
+        first = guard.SEAL_LINES[0][len("bug-bounty: "):]
+        self.assertTrue(guard.SEAL_LINES[0].startswith("bug-bounty: "))
+        self.assertIn('guard_note "%s"' % first, self.text)
+        self.assertIn("printf '%%s\\n' \"%s\" >&2" % guard.SEAL_LINES[1], self.text)
+        for line in guard.SEAL_LINES:
+            for word in ("window close", "bash \"", "seal.json", "sealed-ended", "削除", "消して"):
+                self.assertNotIn(word, line)
 
 
 class HooksJson(unittest.TestCase):
+    # PreToolUse（窓と封印の検査）・SessionEnd と SessionStart（封印を移す・戻す。LD-87 の (3)(4)）
+    EVENTS = ["PreToolUse", "SessionEnd", "SessionStart"]
+    BASE = '"${HOME:-}"/.claude/.local/plugins/bug-bounty/'
+
     def setUp(self):
         self.data = read_json(HOOKS_JSON)
 
-    def test_one_pre_tool_use_hook(self):
-        self.assertEqual(sorted(self.data), ["description", "hooks"])
-        self.assertEqual(list(self.data["hooks"]), ["PreToolUse"])
-        entries = self.data["hooks"]["PreToolUse"]
+    def hook_of(self, event):
+        entries = self.data["hooks"][event]
         self.assertEqual(len(entries), 1)
-        self.assertEqual(entries[0]["matcher"], "*")
         self.assertEqual(len(entries[0]["hooks"]), 1)
-        hook = entries[0]["hooks"][0]
-        self.assertEqual(sorted(hook), ["command", "shell", "timeout", "type"])
-        self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", 10))
+        return entries[0], entries[0]["hooks"][0]
+
+    def test_events_and_hook_shape(self):
+        self.assertEqual(sorted(self.data), ["description", "hooks"])
+        self.assertEqual(list(self.data["hooks"]), self.EVENTS)
+        for event in self.EVENTS:
+            with self.subTest(event=event):
+                entry, hook = self.hook_of(event)
+                self.assertEqual(sorted(hook), ["command", "shell", "timeout", "type"])
+                self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", 10))
+                if event == "PreToolUse":
+                    self.assertEqual(entry["matcher"], "*")
+                else:
+                    # source・reason の絞り込みは seal.sh が入力で行う（matcher に頼らない）
+                    self.assertEqual(sorted(entry), ["hooks"])
 
     def test_no_on_failure(self):
         self.assertNotIn("onFailure", read_text(HOOKS_JSON))
 
-    def test_command_shape(self):
-        # 窓の外は bash の組み込みだけ（入力を読まず・外部プロセスと 2 つ目の bash を起動せずに exit 0）
-        command = self.data["hooks"]["PreToolUse"][0]["hooks"][0]["command"]
-        self.assertTrue(command.startswith('f="${BASH_ENV+B}${ENV+E}"; for m in '))
-        self.assertIn('"${HOME:-}"/.claude/.local/plugins/bug-bounty/control/*/window.json', command)
-        self.assertIn('"${HOME:-}"/.claude/.local/plugins/bug-bounty/pending/*.json', command)
-        # 2 つ目の bash は特権モード（-p）: 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)）
-        self.assertIn('BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "$f"', command)
+    def assert_builtins_only(self, command):
+        # 記録が無ければ bash の組み込みだけ（入力を読まず・外部プロセスと 2 つ目の bash を起動せずに exit 0）
         self.assertTrue(command.endswith("; done; exit 0"))
         for forbidden in ("$(", "`", "read ", "cat", "python", "|", ">", "<"):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, command)
+
+    def test_command_shape(self):
+        command = self.hook_of("PreToolUse")[1]["command"]
+        self.assertTrue(command.startswith('f="${BASH_ENV+B}${ENV+E}"; for m in '))
+        self.assertIn(self.BASE + "control/*/window.json", command)
+        # 封印（LD-87 の (4)）があるときも guard.sh を起動する（窓の印・pending と同じ扱い）
+        self.assertIn(self.BASE + "control/*/seal.json", command)
+        self.assertIn(self.BASE + "pending/*.json", command)
+        # 2 つ目の bash は特権モード（-p）: 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)）
+        self.assertIn('BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "$f"', command)
+        self.assert_builtins_only(command)
+
+    def test_session_commands(self):
+        for event, glob, arg in (("SessionEnd", "control/*/seal.json", "end"), ("SessionStart", "sealed-ended/*.json", "start")):
+            with self.subTest(event=event):
+                command = self.hook_of(event)[1]["command"]
+                self.assertEqual(
+                    command,
+                    'for m in %s%s; do if [ -f "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
+                    '"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" %s; fi; done; exit 0' % (self.BASE, glob, arg),
+                )
+                self.assert_builtins_only(command)
+                self.assertTrue(os.path.isfile(os.path.join(_SCRIPTS, "hooks", "seal.sh")))
 
 
 class DangerousEnvironment(unittest.TestCase):
@@ -226,14 +272,14 @@ class ShellSyntax(unittest.TestCase):
             yield number, line
 
     def test_no_bash4_constructs(self):
-        for path in (GUARD_SH, TEST_HOOKS_SH):
+        for path in (GUARD_SH, SEAL_SH, TEST_HOOKS_SH):
             for number, line in self.code_lines(path):
                 for pattern in self.PATTERNS:
                     with self.subTest(file=os.path.basename(path), line=number, pattern=pattern):
                         self.assertIsNone(re.search(pattern, line), line)
 
     def test_lf_and_shebang(self):
-        for path in (GUARD_SH, TEST_HOOKS_SH):
+        for path in (GUARD_SH, SEAL_SH, TEST_HOOKS_SH):
             with self.subTest(file=os.path.basename(path)):
                 text = read_text(path)
                 self.assertNotIn("\r", text)

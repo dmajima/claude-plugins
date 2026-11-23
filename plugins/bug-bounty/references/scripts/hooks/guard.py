@@ -1,9 +1,10 @@
 # bug-bounty の窓のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
 #   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary> --sid <session_id> --env-flags <B・E・BE・空>
 # 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
-# - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）
+# - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
+#   python の段で窓が開いていない（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）
 # - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）
-# 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy だけ（起動を速くする。2.2）
+# 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy・askbind だけ（起動を速くする。2.2）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -83,6 +84,10 @@ OUTSIDE_LINES = {
     "pass.marker_invalid": "bug-bounty: 窓の印が読めないか壊れているので、窓の外として扱います",
     "pass.expired": "bug-bounty: 窓の期限が切れているので、窓の外として扱います",
 }
+# LD-87 の (2): 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。解除の方法・命令は書かない）
+SEAL_LINES = ("bug-bounty: 診断の後のセッションのため止めました（封印）", "新しいセッションで作業してください")
+# 封印のモードで通す bb.sh の命令（封印した実行の B31 だけ）
+SEAL_END_FORM_ID = "B31"
 
 # LD-88: パスの欄（ファイルシステムに触れる前に文字列だけで確かめる。Write の file_path は write_allowed が見る）
 PATH_FIELDS = {"Read": ("file_path",), "Grep": ("path",), "Glob": ("path", "pattern")}
@@ -226,8 +231,14 @@ def _command_sha256(command):
 
 def network_spelling(value):
     """LD-88: 先頭の 2 文字がどちらも区切り（/ か \\ の混在を含む）の綴りか（UNC・拡張長の接頭辞・装置の名前空間・/ 2 つで始まるホストの綴りが当たる。文字列だけで決め、
-    ファイルシステムに触れない。拒否より前に名前解決・SMB・WebDAV が起きる経路を塞ぐ）"""
-    return isinstance(value, str) and len(value) >= 2 and value[0] in SEPARATORS and value[1] in SEPARATORS
+    ファイルシステムに触れない。拒否より前に名前解決・SMB・WebDAV が起きる経路を塞ぐ）。
+    LD-88 の補い: 区切り 1 つ・? 2 つ・区切り 1 つで始まる NT の名前空間の綴り（区切りは / と \\ の混在を含む）も当たる
+    （Windows の CreateFileW は区切り 1 つで始まるこの綴りも受け付け、その先にネットワークの場所を書ける）"""
+    if not isinstance(value, str) or len(value) < 2 or value[0] not in SEPARATORS:
+        return False
+    if value[1] in SEPARATORS:
+        return True
+    return len(value) >= 4 and value[1:3] == "??" and value[3] in SEPARATORS
 
 
 def path_fields_ok(tool, tool_input):
@@ -586,6 +597,33 @@ def _decide_command(data, win, sid, deps, plugin_root, allow):
     return Decision(0, "allow.form." + form_id), command
 
 
+def decide_sealed(data, sid, deps, plugin_root, allow=None):
+    """LD-87 の (2): 封印のモードの判定（guard.sh の guard_sealed と同じ規則）。(判定, 命令の文字列か None)。
+    通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）と、封印した実行の B31 だけ。ほかは SEAL_LINES で止める"""
+    denied = Decision(2, "deny.sealed", list(SEAL_LINES))
+    try:
+        allow = load_allowlist() if allow is None else allow
+    except AllowlistError:
+        return denied, None
+    tool = data["tool_name"]
+    tool_input = data.get("tool_input")
+    if tool in allow.fast:
+        if path_fields_ok(tool, tool_input):
+            return Decision(0, "allow.sealed_fast"), None
+        return denied, None
+    if tool not in COMMAND_TOOLS or not isinstance(tool_input, dict):
+        return denied, None
+    command = tool_input.get("command")
+    if not isinstance(command, str) or any(nested_key(item, "command") for item in tool_input.values()):
+        return denied, command if isinstance(command, str) else None
+    seal, _status = window.read_seal(deps, sid)
+    forms = [(form_id, pattern) for form_id, pattern in allow.forms if form_id == SEAL_END_FORM_ID]
+    matched = match_command(command, plugin_root, allow, forms)
+    if seal is None or matched is None or option_values(matched[1]).get("--run") != seal["run_id"]:
+        return denied, command
+    return Decision(0, "allow.sealed_end"), command
+
+
 def decide_window(raw, sid, deps, plugin_root, allow=None):
     """3.3 の guard.py --phase window（上から順に判定する）。guard.sh は自分の印を見つけたときだけここに来るので、
     基点の食い違い（LD-56 の (5)）と、印を読み直せないこと（同じ理由が多い）は止める側に倒す"""
@@ -601,6 +639,11 @@ def decide_window(raw, sid, deps, plugin_root, allow=None):
         log_decision(deps, sid, tool, decision, None, tool_use_id)
         return decision
     win, status = window.read_window(deps, sid)
+    if status != window.STATUS_OK and window.is_sealed(deps, sid):
+        # LD-87 の (2): 窓が開いていない（印が無い・壊れた・期限切れ）間は、封印があれば封印のモード
+        decision, command = decide_sealed(data, sid, deps, plugin_root, allow)
+        log_decision(deps, sid, tool, decision, command, tool_use_id)
+        return decision
     if status == window.STATUS_MISSING:
         decision = _deny("deny.marker_missing", deps, sid)
         log_decision(deps, sid, tool, decision, None, tool_use_id)

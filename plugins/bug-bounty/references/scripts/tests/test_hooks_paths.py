@@ -205,7 +205,19 @@ class DirectFunctions(PathBase):
         "/\\attacker.example\\s\\x",
         "\\\\",
         "//",
+        # LD-88 の補い: NT の名前空間の接頭辞（区切り・? 2 つ・区切り。混在を含む）
+        "\\??\\UNC\\attacker.example\\s\\x",
+        "/??/UNC/attacker.example/s/x",
+        "\\??/C:/x",
+        "/??\\C:\\x",
     )
+    # NT の名前空間の接頭辞に似ているが当たらない綴り（? が 1 つ・区切りが続かない・先頭が区切りでない）
+    NOT_NT = ("/?/x", "\\?\\x", "/??x", "??/x", "/?x/a.txt", "C:\\??\\x")
+
+    def test_nt_prefix_neighbours(self):
+        for value in self.NOT_NT:
+            with self.subTest(value=value):
+                self.assertFalse(guard.network_spelling(value))
 
     def test_network_spelling(self):
         for value in self.NETWORK:

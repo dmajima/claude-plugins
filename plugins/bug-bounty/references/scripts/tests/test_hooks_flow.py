@@ -121,12 +121,14 @@ class CanaryOpensWindow(FlowBase):
         self.assertEqual(self.window_decide("Skill", {"skill": "bug-bounty:audit-static"}).code, "allow.skill")
         close = 'bash "%s" window close --run %s' % (self.entry, RUN)
         self.assertEqual(self.window_decide("Bash", {"command": close}).code, "allow.close")
-        # B31 で窓が閉じると印が消える（hooks.json の段は印が無ければ guard.sh を起動しない。python の段だけで見ると
-        # 「guard.sh が見たのに読み直せない」ので止める側。hook.jsonl は残る）
+        # B03 が窓を開くときに封印を置く（LD-87 の (1)）
+        self.assertEqual(window.read_seal(self.deps, SID)[0]["run_id"], RUN)
+        # B31 で窓が閉じると印が消える。封印は残るので、封印のモードで止める（LD-87 の (2)。hook.jsonl は残る）
         dispatch.session_end(self.deps, RUN)
         self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
         decision = self.window_decide("Edit", {"file_path": "x"})
-        self.assertEqual((decision.exit_code, decision.code), (2, "deny.marker_missing"))
+        self.assertEqual((decision.exit_code, decision.code, decision.lines), (2, "deny.sealed", list(guard.SEAL_LINES)))
+        self.assertTrue(window.is_sealed(self.deps, SID))
         self.assertTrue(os.path.exists(paths.hook_log_path(self.deps, SID)))
         self.assertFalse(os.path.exists(paths.canary_path(self.deps, SID)))
 
@@ -205,6 +207,127 @@ class WindowLost(FlowBase):
         ):
             with self.subTest(form=form_id, state=state, extended=extended):
                 self.assertEqual(dispatch.window_lost(state, extended, form_id), want)
+
+
+class CanaryOnceAndSeal(FlowBase):
+    """LD-87 の (1)(5) と LD-89 の (1): B03 は 1 回限りで、窓を開くときに封印を置く。Bash の道具の環境の印があれば開かない"""
+
+    def test_second_canary_check_is_refused_without_change(self):
+        self.start()
+        self.assertEqual(self.canary().exit_code, 2)
+        self.assertEqual(dispatch.canary_check(self.deps, RUN, self.nonce)["data"]["hook"], "confirmed")
+        before = window.load_state(self.deps, RUN)
+        win_before = window.read_window(self.deps, SID)[0]
+        with self.assertRaises(dispatch.UsageError) as caught:
+            dispatch.canary_check(self.deps, RUN, self.nonce)
+        self.assertEqual(caught.exception.exit_code, 2)
+        self.assertEqual(caught.exception.message, dispatch.CANARY_TWICE_MESSAGE)
+        self.assertEqual(window.load_state(self.deps, RUN), before)
+        self.assertEqual(window.read_window(self.deps, SID)[0], win_before)
+        # CLI の形（dispatch.main）でも終了コード 2 の短い封筒で、状態は変わらない
+        out = io.StringIO()
+        self.assertEqual(dispatch.main(["canary", "check", "--run", RUN, "--nonce", self.nonce], deps=self.deps, out=out), 2)
+        env = json.loads(out.getvalue())
+        self.assertEqual((env["exit"], env["reasons"], env["display"]), (2, [], [dispatch.CANARY_TWICE_MESSAGE]))
+        self.assertEqual(window.load_state(self.deps, RUN), before)
+
+    def test_refused_also_after_not_confirmed(self):
+        # 窓を開かなかった実行（not_confirmed）でも 2 回目は使い方の誤り（窓の消失の検出を外す経路を作らない）
+        self.start()
+        self.assertEqual(dispatch.canary_check(self.deps, RUN, self.nonce)["data"]["hook"], "not_confirmed")
+        with self.assertRaises(dispatch.UsageError):
+            dispatch.canary_check(self.deps, RUN, self.nonce)
+
+    def test_seal_is_placed_with_the_window(self):
+        self.start()
+        self.canary()
+        dispatch.canary_check(self.deps, RUN, self.nonce)
+        seal, status = window.read_seal(self.deps, SID)
+        self.assertEqual((status, seal["run_id"], seal["session_id"]), (window.STATUS_OK, RUN, SID))
+
+    def test_seal_failure_closes_the_window(self):
+        # 封印を置けなければ窓も閉じて、開かなかった扱い（封印の無い窓を残さない）
+        self.start()
+        self.canary()
+        with mock.patch.object(window, "create_seal", side_effect=safe_io.SafeIOError("io", "書けない")):
+            env = dispatch.canary_check(self.deps, RUN, self.nonce)
+        self.assertEqual((env["data"]["hook"], env["data"]["detail"], env["reasons"]), ("not_confirmed", "unsafe_paths", ["HOOK_NOT_CONFIRMED"]))
+        self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
+        self.assertFalse(window.is_sealed(self.deps, SID))
+        self.assertEqual(window.load_state(self.deps, RUN)["hook"]["status"], "not_confirmed")
+
+    def test_bash_tool_environment_keeps_window_closed(self):
+        # LD-89 の (1): フックの環境の記録が通っても、bb.sh を起動した側の環境に印があれば窓を開かない（名前だけを表示する）
+        for flags, names in (("B", "BASH_ENV"), ("EP", "ENV・PS4"), ("F", "BASH_FUNC_*（環境の関数）"), ("BEFSOP", "BASH_ENV・ENV・BASH_FUNC_*（環境の関数）・SHELLOPTS・BASHOPTS・PS4")):
+            with self.subTest(flags=flags):
+                shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
+                self.start()
+                self.assertEqual(self.canary().exit_code, 2)
+                env = dispatch.canary_check(self.deps, RUN, self.nonce, entry_flags=flags)
+                self.assertEqual((env["data"]["hook"], env["data"]["detail"], env["reasons"]), ("not_confirmed", "env_flags", ["HOOK_NOT_CONFIRMED"]))
+                self.assertEqual(env["display"], [dispatch.ENTRY_ENV_MESSAGE % names])
+                self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
+                self.assertFalse(window.is_sealed(self.deps, SID))
+        # 印が無ければ開く（対照）
+        shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
+        self.start()
+        self.canary()
+        env = dispatch.canary_check(self.deps, RUN, self.nonce, entry_flags="")
+        self.assertEqual((env["data"]["hook"], env["display"]), ("confirmed", []))
+
+
+class ReadSteps(FlowBase):
+    """LD-85 の穴の補い: 対象を読む段（B15〜B20・B22〜B30）は、起動した時点で終了コードによらず state.read_steps に残る"""
+
+    def test_ids_agree_with_consent(self):
+        from scope import consent
+
+        self.assertEqual(dispatch.READ_FORMS, consent.READ_STEP_IDS)
+        self.assertEqual(window.new_state(RUN, "audit")["read_steps"], [])
+
+    def run_with(self, argv, result):
+        with mock.patch.object(dispatch, "module_main", return_value=result):
+            return dispatch.main(list(argv), deps=self.deps, out=io.StringIO())
+
+    def test_recorded_whatever_the_exit_code(self):
+        self.start()
+
+        def raising(argv, deps):
+            raise RuntimeError("段の途中の失敗")
+
+        self.assertEqual(self.run_with(["inventory", "scan", "--run", RUN], lambda argv, deps: 1), 1)
+        self.assertEqual(self.run_with(["work", "retry", "--run", RUN, "--packet", "p0001"], lambda argv, deps: 13), 13)
+        self.assertEqual(self.run_with(["retest", "select", "--run", RUN], raising), 1)
+        self.assertEqual(self.run_with(["inventory", "scan", "--run", RUN], lambda argv, deps: 0), 0)
+        state = window.load_state(self.deps, RUN)
+        self.assertEqual(state["read_steps"], ["B15", "B17", "B22"])
+        # state.steps は終了コード 0 の段だけ（従来どおり）
+        self.assertEqual([step["cmd"] for step in state["steps"]], ["session start", "inventory scan"])
+
+    def test_other_steps_are_not_recorded(self):
+        self.start()
+        for argv in (["preflight", "run", "--run", RUN], ["scope", "show", "--run", RUN], ["ask", "make", "--run", RUN, "--step", "env"], ["acceptance", "check", "--run", RUN]):
+            with self.subTest(argv=argv):
+                self.run_with(argv, lambda argv, deps: 0)
+        self.assertEqual(window.load_state(self.deps, RUN)["read_steps"], [])
+
+    def test_unreadable_state_does_not_run_the_step(self):
+        self.start()
+        safe_io.write_bytes(paths.state_json_path(self.deps, RUN), b"not json\n", paths.roots(self.deps))
+        called = []
+        with mock.patch.object(dispatch, "module_main", return_value=lambda argv, deps: called.append(1) or 0):
+            code = dispatch.main(["inventory", "scan", "--run", RUN], deps=self.deps, out=io.StringIO())
+        self.assertEqual(code, 12)
+        self.assertEqual(called, [])
+
+    def test_old_state_without_the_field(self):
+        # 欄の無い古い state.json でも記録できる（欄は任意）
+        self.start()
+        state = window.load_state(self.deps, RUN)
+        del state["read_steps"]
+        window.save_state(self.deps, RUN, state)
+        self.run_with(["probe", "prepare", "--run", RUN], lambda argv, deps: 10)
+        self.assertEqual(window.load_state(self.deps, RUN)["read_steps"], ["B25"])
 
 
 class CanaryNotConfirmed(FlowBase):

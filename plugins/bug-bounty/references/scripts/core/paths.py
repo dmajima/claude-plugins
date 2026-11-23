@@ -131,6 +131,20 @@ def session_stop_path(deps, sid):
     return os.path.join(session_dir(deps, sid), "STOP")
 
 
+def seal_path(deps, sid):
+    """封印（LD-87）。B03 が窓を開くときに置き、窓を閉じても消さない。SessionEnd のフックが sealed-ended へ移す"""
+    return os.path.join(session_dir(deps, sid), "seal.json")
+
+
+def sealed_ended_dir(deps):
+    return os.path.join(home_base(deps), "sealed-ended")
+
+
+def sealed_ended_path(deps, sid):
+    """終わったセッションの封印（SessionStart の resume のフックが control/{sid}/seal.json へ戻す。自動では消さない）"""
+    return os.path.join(sealed_ended_dir(deps), _sid(sid) + ".json")
+
+
 def pending_dir(deps):
     return os.path.join(home_base(deps), "pending")
 

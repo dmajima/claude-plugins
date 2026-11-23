@@ -9,15 +9,41 @@
 umask 077
 IFS=$' \t\n'
 
+# ---- 環境の印（LD-89 の (1)。環境を除くより前に、有無だけを数える。値は読まない）----
+# bb.sh を起動した Bash の道具の環境に、BASH_ENV（B）・ENV（E）・環境の関数（F）・SHELLOPTS（S）・BASHOPTS（O）・PS4（P）が
+# あれば、python に BB_TOOL_ENV_<文字> という名前の変数を渡す。B03 はその名前があれば窓を開かない（フックの環境の検査と同じ扱い）
+# 関数はここ（bb.sh が関数を定義するより前）で数える。この時点の関数は、環境から取り込んだものか BASH_ENV が定義したもの
+BB_ENV_MARKS=
+if [ -n "${BASH_ENV+x}" ]; then
+  BB_ENV_MARKS="${BB_ENV_MARKS}B"
+fi
+if [ -n "${ENV+x}" ]; then
+  BB_ENV_MARKS="${BB_ENV_MARKS}E"
+fi
+if compgen -A function >/dev/null 2>&1; then
+  BB_ENV_MARKS="${BB_ENV_MARKS}F"
+fi
+
 # ---- 環境の除去（INV-44。LD_ と DYLD_ は python の起動の時点で効くので bash の段で消す）----
 bb_scrub_env() {
-  local name names
+  local name names mark
   names=$(compgen -e 2>/dev/null) || names=
   for name in $names; do
     case $name in
-      [Ss][Ss][Ll]_[Cc][Ee][Rr][Tt]_* | [Bb][Aa][Ss][Hh]_[Ee][Nn][Vv] | [Ee][Nn][Vv] | [Ll][Dd]_* | [Dd][Yy][Ll][Dd]_* | [Gg][Ii][Tt]_* | *_[Pp][Rr][Oo][Xx][Yy])
+      [Ss][Hh][Ee][Ll][Ll][Oo][Pp][Tt][Ss]) BB_ENV_MARKS="${BB_ENV_MARKS}S" ;;
+      [Bb][Aa][Ss][Hh][Oo][Pp][Tt][Ss]) BB_ENV_MARKS="${BB_ENV_MARKS}O" ;;
+      [Pp][Ss]4) BB_ENV_MARKS="${BB_ENV_MARKS}P" ;;
+    esac
+    case $name in
+      [Ss][Ss][Ll]_[Cc][Ee][Rr][Tt]_* | [Bb][Aa][Ss][Hh]_[Ee][Nn][Vv] | [Ee][Nn][Vv] | [Ll][Dd]_* | [Dd][Yy][Ll][Dd]_* | [Gg][Ii][Tt]_* | *_[Pp][Rr][Oo][Xx][Yy] | [Bb][Bb]_[Tt][Oo][Oo][Ll]_[Ee][Nn][Vv]_*)
         unset "$name" 2>/dev/null
         ;;
+    esac
+  done
+  # 印は名前で渡す（受け継いだ同じ名前は上で消した。B・E は消した後なので、ここで渡さないと python には見えない）
+  for mark in B E F S O P; do
+    case $BB_ENV_MARKS in
+      *"$mark"*) export "BB_TOOL_ENV_$mark=1" ;;
     esac
   done
 }
@@ -70,6 +96,7 @@ BB_MSG_VENV='記録した python を確かめられません（無い・pyvenv.c
 BB_MSG_VENV_END='記録した python を確かめられないので、bash の段で窓を閉じて作業フォルダを消しました'
 BB_MSG_CANARY_RAN='フックが canary を止めませんでした。次の canary check でフック未確認として記録し、診断は続けます'
 BB_MSG_CLOSED='この実行の窓を閉じました'
+BB_MSG_CLOSE_LINK='制御面のフォルダにリンク（シンボリックリンク・junction）があるので、その中を消さずに止めました'
 BB_MSG_SELFTEST_START='自己試験の準備に失敗しました'
 BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした'
 
@@ -246,30 +273,46 @@ bb_teardown() {
 }
 
 bb_close_run() {
-  # B32: その run の窓の印（と nonce・witness・canary の記録）と pending を消す。python に頼らない
+  # B32: その run の窓の印（と nonce・witness・canary の記録）と pending を消す。python に頼らない。封印（seal.json）は消さない（LD-87）
+  # LD-89 の (4): 消す前に、制御面・セッション・nonce・witness・pending のフォルダがリンク（シンボリックリンク・junction）で
+  # ないことを確かめる。リンクがあれば、そのフォルダの中を消さずに BB_CLOSE_LINK を立てる（python 側の clear_dir_files と同じ扱い）
   local run=$1 m d content c=0
-  for m in "$BB_HOME_BASE"/control/*/window.json; do
-    [ -f "$m" ] || continue
-    content=
-    IFS= read -r -d '' content <"$m"
-    case $content in
-      *"\"run_id\":\"$run\""*) ;;
-      *) continue ;;
-    esac
-    d=${m%/window.json}
-    if rm -f -- "$m" 2>/dev/null; then
-      c=$((c + 1))
-    fi
-    rm -f -- "$d/canary.json" "$d"/nonce/*.json "$d"/witness/*.json 2>/dev/null
-  done
-  for m in "$BB_HOME_BASE"/pending/*.json; do
-    [ -f "$m" ] || continue
-    content=
-    IFS= read -r -d '' content <"$m"
-    case $content in
-      *"\"run_id\":\"$run\""*) rm -f -- "$m" 2>/dev/null ;;
-    esac
-  done
+  BB_CLOSE_LINK=
+  if [ -L "$BB_HOME_BASE" ] || [ -L "$BB_HOME_BASE/control" ]; then
+    BB_CLOSE_LINK=1
+  else
+    for m in "$BB_HOME_BASE"/control/*/window.json; do
+      [ -f "$m" ] || continue
+      content=
+      IFS= read -r -d '' content <"$m"
+      case $content in
+        *"\"run_id\":\"$run\""*) ;;
+        *) continue ;;
+      esac
+      d=${m%/window.json}
+      if [ -L "$d" ] || [ -L "$m" ] || [ -L "$d/nonce" ] || [ -L "$d/witness" ]; then
+        BB_CLOSE_LINK=1
+        continue
+      fi
+      if rm -f -- "$m" 2>/dev/null; then
+        c=$((c + 1))
+      fi
+      rm -f -- "$d/canary.json" "$d"/nonce/*.json "$d"/witness/*.json 2>/dev/null
+    done
+  fi
+  if [ -L "$BB_HOME_BASE" ] || [ -L "$BB_HOME_BASE/pending" ]; then
+    BB_CLOSE_LINK=1
+  else
+    for m in "$BB_HOME_BASE"/pending/*.json; do
+      [ -f "$m" ] || continue
+      [ ! -L "$m" ] || continue
+      content=
+      IFS= read -r -d '' content <"$m"
+      case $content in
+        *"\"run_id\":\"$run\""*) rm -f -- "$m" 2>/dev/null ;;
+      esac
+    done
+  fi
   BB_CLOSED=$c
 }
 
@@ -318,8 +361,12 @@ bb_canary_fire() {
 }
 
 bb_window_close() {
+  # B32: 窓を閉じる（封印は残る。LD-87 の (5)）。制御面のフォルダにリンクがあれば、その中を消さずに止める（LD-89 の (4)）
   local run=$1
   bb_close_run "$run"
+  if [ -n "$BB_CLOSE_LINK" ]; then
+    bb_fail 13 "window close" "$run" "$BB_MSG_CLOSE_LINK" "{\"closed\":$BB_CLOSED}"
+  fi
   bb_emit 0 "window close" "$run" "$BB_MSG_CLOSED" "{\"closed\":$BB_CLOSED}"
   exit 0
 }

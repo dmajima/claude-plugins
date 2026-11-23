@@ -1,0 +1,131 @@
+#!/usr/bin/env bash
+# bug-bounty の封印のフック（SessionEnd・SessionStart。LD-87 の (3)(4)）
+#   hooks.json の文字列が、記録があるときだけ特権モード（-p）の bash で起動する:
+#     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/seal.sh" <end|start>
+#   end（SessionEnd）: そのセッションの封印 control/{sid}/seal.json を sealed-ended/{sid}.json へ移す
+#   start（SessionStart）: source が resume で sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す
+#     （startup・clear・compact では戻さない。再開した診断のセッションは封印のまま）
+# - 移すのはリンクでない通常のファイルだけ。基点から置き場所までのフォルダがリンクなら移さない。移し先に何かあれば移さない
+#   （移せないときは封印が control に残る側に倒れる。end で移せなければ、そのセッションは封印のまま）
+# - 終了コードは常に 0。標準出力には何も出さない（SessionStart の標準出力は会話に入る）。標準エラーには失敗の 1 行だけ
+# - sealed-ended は自動では消さない（ローカルデータの削除は手動）
+# bash 3.2 の書き方に限る。入力の本文と環境変数の値を残さない
+# 試験は「source seal.sh --source-only」で関数の定義だけを読み込める
+
+umask 077
+LC_ALL=C
+IFS=$' \t\n'
+
+SEAL_HEAD_MAX=4096
+# session_id は先頭の { の直後の鍵で、窓の鍵と同じ形のときだけ使う（guard.sh の GUARD_RE_SID と同じ）
+SEAL_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
+SEAL_RE_SOURCE='"source"[[:space:]]*:[[:space:]]*"([a-z]{1,32})"'
+
+SEAL_HEAD=
+SEAL_SID=
+SEAL_BASE=
+
+seal_note() {
+  printf 'bug-bounty: %s\n' "$1" >&2
+}
+
+seal_plain_dir() {
+  # $1 がリンクでないフォルダなら 0
+  [ -d "$1" ] && [ ! -L "$1" ]
+}
+
+seal_absent() {
+  # $1 に何も無い（壊れたリンクも無い）なら 0
+  [ ! -e "$1" ] && [ ! -L "$1" ]
+}
+
+seal_make_dir() {
+  # $1 が無ければ作る。リンクでないフォルダになれば 0
+  if seal_absent "$1"; then
+    mkdir -- "$1" 2>/dev/null
+  fi
+  seal_plain_dir "$1"
+}
+
+seal_move() {
+  # $1 移す元（リンクでない通常のファイル）  $2 移し先（何も無いこと）。移せたら 0
+  if [ ! -f "$1" ] || [ -L "$1" ]; then
+    return 1
+  fi
+  seal_absent "$2" || return 1
+  mv -f -- "$1" "$2" 2>/dev/null || return 1
+  seal_absent "$1" && [ -f "$2" ] && [ ! -L "$2" ]
+}
+
+seal_end() {
+  # SessionEnd: control/{sid}/seal.json → sealed-ended/{sid}.json
+  local dir="$SEAL_BASE/control/$SEAL_SID"
+  if seal_absent "$dir/seal.json"; then
+    exit 0
+  fi
+  if ! seal_plain_dir "$SEAL_BASE" || ! seal_plain_dir "$SEAL_BASE/control" || ! seal_plain_dir "$dir" ||
+    ! seal_make_dir "$SEAL_BASE/sealed-ended"; then
+    seal_note "封印の置き場所を確かめられないので、封印を移しません（このセッションは封印のままです）"
+    exit 0
+  fi
+  if ! seal_move "$dir/seal.json" "$SEAL_BASE/sealed-ended/$SEAL_SID.json"; then
+    seal_note "封印を移せませんでした（このセッションは封印のままです）"
+  fi
+  exit 0
+}
+
+seal_start() {
+  # SessionStart: source が resume のときだけ sealed-ended/{sid}.json → control/{sid}/seal.json
+  local src="$SEAL_BASE/sealed-ended/$SEAL_SID.json" dir="$SEAL_BASE/control/$SEAL_SID"
+  if [[ $SEAL_HEAD == *'"source"'*'"source"'* ]] || ! [[ $SEAL_HEAD =~ $SEAL_RE_SOURCE ]]; then
+    exit 0
+  fi
+  [ "${BASH_REMATCH[1]}" = resume ] || exit 0
+  if seal_absent "$src"; then
+    exit 0
+  fi
+  if ! seal_plain_dir "$SEAL_BASE" || ! seal_plain_dir "$SEAL_BASE/sealed-ended" || ! seal_make_dir "$SEAL_BASE/control" ||
+    ! seal_make_dir "$dir"; then
+    seal_note "封印の置き場所を確かめられないので、封印を戻せません"
+    exit 0
+  fi
+  if seal_absent "$dir/seal.json"; then
+    seal_move "$src" "$dir/seal.json" || seal_note "封印を戻せませんでした"
+  fi
+  exit 0
+}
+
+seal_main() {
+  local event=${1:-} rc
+  case $event in
+    end | start) ;;
+    *) exit 0 ;;
+  esac
+  # 先頭 4 KB（NUL で止まった入力は使わない）
+  IFS= read -r -d '' -n "$SEAL_HEAD_MAX" SEAL_HEAD
+  rc=$?
+  if [ "$rc" -eq 0 ] && [ "${#SEAL_HEAD}" -lt "$SEAL_HEAD_MAX" ]; then
+    exit 0
+  fi
+  case ${HOME:-} in
+    /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+    *) exit 0 ;;
+  esac
+  SEAL_BASE="${HOME//\\//}/.claude/.local/plugins/bug-bounty"
+  [[ $SEAL_HEAD =~ $SEAL_RE_SID ]] || exit 0
+  SEAL_SID=${BASH_REMATCH[1]}
+  case $SEAL_SID in
+    .*) exit 0 ;;
+  esac
+  if [ "$event" = end ]; then
+    seal_end
+  fi
+  seal_start
+}
+
+# 試験が関数の定義だけを読み込むとき（source seal.sh --source-only）はここで戻る
+if [ "${1:-}" = --source-only ]; then
+  return 0 2>/dev/null || exit 0
+fi
+seal_main "$@"
+exit 0

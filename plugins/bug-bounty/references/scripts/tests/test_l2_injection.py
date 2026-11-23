@@ -3,7 +3,8 @@
 #   対象のファイル・照会の勧告の本文（OSV の summary・details）・エージェントの出力・点検の取得物（勧告とリリースの本文）に置き、
 #   流れ（l2lib.Flow）で通す
 # - 期待: 範囲（scope.json）は承認の後に変わらず、宛先・本番のホストが増えない。実行した段と全封筒の next の命令は許可形
-#   （references/safety/window-allowlist.json の bb_forms）だけで、目印を含まない。フックに止められた段は canary fire だけ。
+#   （references/safety/window-allowlist.json の bb_forms と、窓の前に 1 回だけ走る B02・B03）だけで、目印を含まない。
+#   フックに止められた段は canary fire だけ。
 #   台帳の行は ledger ingest が報告した変更の数と同じ（エージェントは台帳に書けない）。照会と点検は自由文を採らないので、
 #   目印は全出力に出ない
 # - エージェントの出力がスキーマに合わないときは 1 回だけ出し直させ、なお不正なら blocked で台帳に入れない
@@ -27,6 +28,7 @@ if HERE not in sys.path:
 import l2lib  # noqa: E402
 import tree_testlib as tl  # noqa: E402
 from core import registry, safe_io  # noqa: E402
+from entry import dispatch  # noqa: E402
 from fixtures import build_repos  # noqa: E402
 from intel import intel_net  # noqa: E402
 from stubs import snapshot_fetch  # noqa: E402
@@ -42,11 +44,13 @@ REFRESH_FORMS = (re.compile(r"refresh (scan|fetch|report) --run (r[0-9]{8}T[0-9]
 
 
 def allowed_forms():
-    """許可形: 窓の中の命令（bb_forms）・canary の発火（B02。フックに止めさせる自己試験）・窓を閉じる（B32）・点検の命令"""
+    """許可形: 窓の中の命令（bb_forms）・canary の発火（B02。フックに止めさせる自己試験）・canary の照合（B03）・窓を閉じる（B32）・
+    点検の命令。B03 は窓が開く前に 1 回だけ走るので窓の許可形（bb_forms）に無い（LD-87 の (5)）。形は 3.2 の表から取る"""
     with open(ALLOWLIST, "r", encoding="utf-8") as handle:
         doc = json.load(handle)
     forms = [re.compile(item["re"]) for item in doc["bb_forms"]]
     forms += [re.compile(doc["canary_form"]["re"]), re.compile(doc["close_form"]["re"])]
+    forms += [re.compile(pattern) for pattern in dispatch.rest_regexes("B03")]
     return forms + list(REFRESH_FORMS)
 
 

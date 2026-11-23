@@ -669,7 +669,7 @@ class AllowlistRules(unittest.TestCase):
             ("agent_keys_without_type", lambda d: d.update({"agent_input_keys": ["prompt"]})),
             ("agent_keys_missing", lambda d: d.pop("agent_input_keys")),
             ("bad_regex", lambda d: d["bb_forms"].append({"id": "B99", "re": "("})),
-            ("duplicate_id", lambda d: d["bb_forms"].append({"id": "B03", "re": "x"})),
+            ("duplicate_id", lambda d: d["bb_forms"].append({"id": "B04", "re": "x"})),
             ("probe_missing", lambda d: d.update({"probe_form_id": "B98"})),
             ("entry_dotdot", lambda d: d.update({"entry_relative": "references/../bb.sh"})),
             ("unknown_key", lambda d: d.update({"extra": 1})),

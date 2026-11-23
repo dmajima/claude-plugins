@@ -55,6 +55,12 @@ DANGEROUS_OVERRIDE_SUFFIXES = ("_PROXY",)
 # 窓を開かない条件（LD-31 の (5) と LD-56 の (2)）のうち、フックの python の段が自分の環境で確かめる名前と印の文字。
 # BASH_ENV・ENV（B・E）は hooks.json の段が確かめる（2 つ目の bash では空にしてあるため）
 HOOK_ENV_FLAGS = (("F", "BASH_FUNC_", True), ("S", "SHELLOPTS", False), ("O", "BASHOPTS", False), ("P", "PS4", False))
+# LD-89 の (1): bb.sh が環境を除くより前に数えた、bb.sh を起動した Bash の道具の環境の印。bb.sh は印の文字ごとに
+# BB_TOOL_ENV_<文字> という名前の変数を作る（受け継いだ同じ名前は先に消す）。ここでは名前の有無だけを見る（値は読まない）
+ENTRY_ENV_PREFIX = "BB_TOOL_ENV_"
+ENTRY_ENV_LETTERS = "BEFSOP"
+# 印の文字が表す変数の名前（B03 の表示に名前だけを並べる。値は出さない）
+ENTRY_ENV_NAMES = (("B", "BASH_ENV"), ("E", "ENV"), ("F", "BASH_FUNC_*（環境の関数）"), ("S", "SHELLOPTS"), ("O", "BASHOPTS"), ("P", "PS4"))
 
 
 def _environ(environ):
@@ -118,6 +124,20 @@ def hook_env_flags(environ=None):
         if any(item.startswith(name) if prefix else item == name for item in names):
             flags += flag
     return flags
+
+
+def entry_env_flags(environ=None):
+    """LD-89 の (1): bb.sh が渡した印（BB_TOOL_ENV_<文字> の名前）と、この処理の環境の F・S・O・P（bash は環境から取り込んだ
+    関数・SHELLOPTS・BASHOPTS・PS4 を子へ渡し直す）を合わせ、印の文字を ENTRY_ENV_LETTERS の順に並べて返す（無ければ空。値は読まない）"""
+    names = set(name.upper() for name in _environ(environ).keys())
+    found = set(letter for letter in ENTRY_ENV_LETTERS if ENTRY_ENV_PREFIX + letter in names)
+    found.update(hook_env_flags(environ))
+    return "".join(letter for letter in ENTRY_ENV_LETTERS if letter in found)
+
+
+def entry_env_names(flags):
+    """印の文字の並びを、変数の名前の並びにする（表示用。値は含めない）"""
+    return [name for letter, name in ENTRY_ENV_NAMES if letter in (flags or "")]
 
 
 def allowed_env(environ=None):

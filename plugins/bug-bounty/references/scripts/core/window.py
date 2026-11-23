@@ -1,5 +1,6 @@
 # 窓の印と pending の canary と実行の状態（08-impl-contracts の 4.4・5.8・5.9・5.12、SC-7・SC-8・INV-48）
 # - 窓の印 control/{sid}/window.json の作成・延長・閉じる・run_id からの検索・期限の判定
+# - 封印 control/{sid}/seal.json（LD-87。B03 が窓を開くときに置き、窓を閉じても消さない）の作成と読み取り
 # - pending の canary（pending/{sha256(nonce)}.json）の発行と、canary の記録の照合（B03）
 # - 作業フォルダの state.json の読み書き（スクリプトだけが書く）
 import sys
@@ -12,7 +13,7 @@ if hasattr(sys.stderr, "reconfigure"):
 import os
 from datetime import timedelta
 
-from core import BBError, jsonio, paths, safe_io, schema
+from core import BBError, askbind, envpolicy, jsonio, paths, safe_io, schema
 
 WINDOW_IDLE_S = 3600
 WINDOW_MAX_S = 28800
@@ -26,6 +27,18 @@ STATUS_FUTURE = "future_mtime"
 
 # bash が読む欄（5.8）
 BASH_FIELDS = ("python", "pyvenv_cfg", "pyvenv_cfg_sha256", "created_epoch", "expires_epoch")
+
+# 封印（LD-87。置き場所は paths.seal_path・paths.sealed_ended_path）。bash の段（guard.sh）は run_id と session_id だけを読む。
+# SessionEnd のフック（seal.sh）が sealed-ended/{sid}.json へ移し、SessionStart（resume）のフックが戻す。
+# sealed-ended は自動では消さない（ローカルデータの削除は手動）
+SEAL = schema.Obj(
+    required={
+        "schema": schema.Const("bb.seal/1"),
+        "session_id": schema.Str(pattern=schema.SESSION_ID),
+        "run_id": schema.Str(pattern=schema.RUN_ID),
+        "created_at": schema.Time(),
+    }
+)
 
 
 class WindowUnsafe(BBError):
@@ -195,15 +208,27 @@ def close_window(deps, sid):
     return _clear_session(deps, sid) > 0
 
 
+def _clear_answers(deps, sid):
+    """LD-86 の (3): 回答の記録（answers）と使用済みの印（answers-used）を消す（B31。リンクは追わない）"""
+    roots = _roots(deps)
+    safe_io.clear_dir_files(askbind.answers_dir(deps, sid), roots)
+    safe_io.clear_dir_files(askbind.answers_used_dir(deps, sid), roots)
+
+
 def close_for_run(deps, run_id):
-    """run_id の窓（期限切れ・壊れたものを含む）と pending と canary の記録を消す。閉じた窓の数を返す"""
+    """run_id の窓（期限切れ・壊れたものを含む）と pending と canary の記録を消す。閉じた窓の数を返す。
+    窓の印か封印の run_id が一致するセッションの回答の記録も消す（LD-86 の (3)。B32 の後の B31 でも消す）。封印は消さない（LD-87）"""
     roots = _roots(deps)
     closed = 0
     for sid in list_sessions(deps):
         win, status = read_window(deps, sid)
         if win is not None and win.get("run_id") == run_id:
             closed += _clear_session(deps, sid)
+            _clear_answers(deps, sid)
             continue
+        seal, _seal_status = read_seal(deps, sid)
+        if seal is not None and seal["run_id"] == run_id:
+            _clear_answers(deps, sid)
         record = _read_canary(deps, sid)
         if record is not None and record.get("run_id") == run_id:
             safe_io.remove_file(paths.canary_path(deps, sid), roots)
@@ -213,6 +238,43 @@ def close_for_run(deps, run_id):
         if record is not None and record.get("run_id") == run_id:
             safe_io.remove_file(path, roots)
     return closed
+
+
+# ---- 封印（LD-87）----
+
+
+def create_seal(deps, sid, run_id):
+    """LD-87 の (1): B03 が窓を開くときに、そのセッションの封印を置く（B31・B32・期限切れ・窓の消失では消さない）。
+    既にあれば新しい実行の run_id で書き直す。書いた封印を返す"""
+    if not schema.is_session_id(sid) or sid.startswith("."):
+        raise WindowUnsafe("session_id の形が違います")
+    record = {"schema": "bb.seal/1", "session_id": sid, "run_id": run_id, "created_at": jsonio.iso_utc(deps.now())}
+    errors = schema.validate(record, SEAL)
+    if errors:
+        raise WindowUnsafe("封印の形が違います: " + errors[0])
+    roots = _roots(deps)
+    safe_io.ensure_dir(paths.session_dir(deps, sid), roots)
+    safe_io.write_json(paths.seal_path(deps, sid), record, roots)
+    return record
+
+
+def read_seal(deps, sid):
+    """(封印か None, 状態)。状態は ok・missing・invalid（リンク・壊れた・欄が欠ける・別のセッションのもの）"""
+    path = paths.seal_path(deps, sid)
+    if not safe_io.exists(path):
+        return None, STATUS_MISSING
+    try:
+        record = safe_io.read_json(path, base=paths.home_base(deps), max_bytes=65536)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return None, STATUS_INVALID
+    if schema.validate(record, SEAL) or record.get("session_id") != sid:
+        return None, STATUS_INVALID
+    return record, STATUS_OK
+
+
+def is_sealed(deps, sid):
+    """封印のモードにするか（何かが封印の場所にあれば、壊れていても封印として扱う。止める側に倒す）"""
+    return safe_io.exists(paths.seal_path(deps, sid))
 
 
 # ---- pending の canary（5.9）----
@@ -316,9 +378,10 @@ def _fail(detail, **extra):
     return result
 
 
-def check_canary(deps, run_id, nonce):
+def check_canary(deps, run_id, nonce, entry_flags=None):
     """B03 の照合（5.9）。合格の条件: pending があり期限内 / canary.json がちょうど 1 つ一致 /
-    canary.ran が無い / permission_mode が [A-Za-z]{1,32} / agent_context がある / env_flags が空"""
+    canary.ran が無い / permission_mode が [A-Za-z]{1,32} / agent_context がある / env_flags が空 /
+    bb.sh を起動した Bash の道具の環境の印が空（LD-89 の (1)。entry_flags は試験の注入口で、既定は envpolicy.entry_env_flags）"""
     pending, status = read_pending(deps, nonce)
     if pending is None or pending.get("run_id") != run_id:
         return _fail("no_record")
@@ -342,6 +405,10 @@ def check_canary(deps, run_id, nonce):
         return _fail("no_permission_mode", session_id=sid)
     if record["env_flags"] != "":
         return _fail("env_flags", session_id=sid, permission_mode=record["permission_mode"])
+    # フックの環境の検査と同じ扱い（detail も env_flags。どちらの側かは entry_env_flags の有無で分かる）
+    flags = envpolicy.entry_env_flags() if entry_flags is None else entry_flags
+    if flags:
+        return _fail("env_flags", session_id=sid, permission_mode=record["permission_mode"], entry_env_flags=flags)
     return {
         "confirmed": True,
         "detail": None,
@@ -372,6 +439,8 @@ def new_state(run_id, mode):
         "budgets": {},
         "steps": [],
         "local_nonce": None,
+        # LD-85 の穴の補い: 対象を読む段（B15〜B20・B22〜B30）を起動した時点で、終了コードによらず dispatch が段の ID を足す
+        "read_steps": [],
     }
 
 
