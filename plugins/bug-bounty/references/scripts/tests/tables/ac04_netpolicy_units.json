@@ -32,7 +32,7 @@
     {"id": "u-host-002", "input": {"fn": "host_entry_problem", "args": ["*.com", true]}, "expect": {"value": "wildcard_too_broad"}},
     {"id": "u-host-003", "input": {"fn": "host_entry_problem", "args": ["Prod.example.com", true]}, "expect": {"value": "host_not_normalized"}},
     {"id": "u-host-004", "input": {"fn": "host_entry_problem", "args": ["prod.example.com.", true]}, "expect": {"value": "host_not_normalized"}},
-    {"id": "u-host-005", "input": {"fn": "host_entry_problem", "args": ["xn--r8jz45g.jp", true]}, "expect": {"value": null}},
+    {"id": "u-host-005", "input": {"fn": "host_entry_problem", "args": ["xn--r8jz45g.test", true]}, "expect": {"value": null}},
     {"id": "u-host-006", "input": {"fn": "host_entry_problem", "args": ["例え.jp", true]}, "expect": {"value": "host_non_ascii"}},
     {"id": "u-host-007", "input": {"fn": "host_entry_problem", "args": ["*.example.com", false]}, "expect": {"value": "wildcard_not_allowed"}},
     {"id": "u-intel-001", "input": {"fn": "intel_destination_ok", "args": ["https://api.osv.dev/v1/querybatch"]}, "expect": {"value": true}},

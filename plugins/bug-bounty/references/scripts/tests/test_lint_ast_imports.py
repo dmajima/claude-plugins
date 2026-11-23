@@ -1,0 +1,63 @@
+"""読み込み先の lint の試験（SC-16・AC-55・08-impl-contracts の 2.1 の 1・3・2.2。checks/ast_rules.py の check_imports）。
+
+表の行: import は標準ライブラリと scripts のパッケージ（試験は試験の部品も）だけ・相対の import なし・sys.path は入口と試験だけが
+決まった形で変え、cwd を入れない・入口は scripts のパッケージの import の前に読み込み先を固定する・依存の向き（core と hooks と
+checks の読み先）と循環・単独で起動する入口（__main__）は cli.py・guard.py・run_all.py と試験だけ。
+実物: プラグインの配布物で違反 0 件。
+"""
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import os
+import unittest
+
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+_SCRIPTS = os.path.dirname(_TESTS)
+if _SCRIPTS not in sys.path:
+    sys.path[:0] = [_SCRIPTS]
+if _TESTS not in sys.path:
+    sys.path[:0] = [_TESTS]
+
+import lint_support as ls  # noqa: E402
+from checks import ast_rules  # noqa: E402
+
+S = ls.SCRIPTS
+ENTRY = "import os\n_SCRIPTS = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))\nsys.path[:0] = [_SCRIPTS]\n"
+ROWS = (
+    ("i-001", {S + "core/x.py": ls.py("import requests\n")}, ["ast.import"]),
+    ("i-002", {S + "core/x.py": ls.py("from scope import args\n")}, ["ast.dependency"]),
+    ("i-003", {S + "scope/x.py": ls.py("from . import y\n")}, ["ast.import"]),
+    ("i-004", {S + "ledger/x.py": ls.py("sys.path.insert(0, 'x')\n")}, ["ast.sys_path"]),
+    ("i-005", {S + "entry/cli.py": ls.py("from core import envpolicy\n")}, ["ast.sys_path"]),
+    ("i-006", {S + "entry/cli.py": ls.py(ENTRY + "from core import envpolicy\nif __name__ == '__main__':\n    pass\n")}, []),
+    ("i-007", {S + "entry/cli.py": ls.py("from core import envpolicy\n" + ENTRY)}, ["ast.sys_path"]),
+    ("i-008", {S + "tests/test_x.py": ls.py("sys.path[:0] = ['']\n")}, ["ast.sys_path"]),
+    ("i-009", {S + "tests/test_x.py": ls.py("import os\nsys.path.append(os.path.dirname(__file__))\nimport tree_testlib\nimport stubs\n"),
+               S + "tests/tree_testlib.py": ls.py(""), S + "tests/stubs/__init__.py": ls.py("")}, []),
+    ("i-010", {S + "hooks/guard.py": ls.py(ENTRY + "from ledger import ledger\n")}, ["ast.dependency", "ast.dependency"]),
+    ("i-011", {S + "scope/a.py": ls.py("from probe import b\n"), S + "probe/b.py": ls.py("from scope import a\n")}, ["ast.cycle"]),
+    ("i-012", {S + "report/x.py": ls.py("if __name__ == '__main__':\n    pass\n")}, ["ast.main"]),
+    ("i-013", {S + "tests/test_x.py": ls.py("import unittest\nif __name__ == '__main__':\n    unittest.main()\n")}, []),
+    ("i-014", {S + "checks/x.py": ls.py("from ledger import y\n")}, ["ast.dependency"]),
+    ("i-015", {S + "tests/test_x.py": ls.py("import os\nsys.path.insert(0, os.getcwd())\n")}, ["ast.sys_path"]),
+    ("i-016", {S + "tests/test_x.py": ls.py("import not_a_local_module\n")}, ["ast.import"]),
+)
+
+
+class ImportTargets(unittest.TestCase):
+    def test_ac55_fixture_rows(self):
+        for row_id, files, expect in ROWS:
+            with self.subTest(id=row_id):
+                with ls.Tree(files) as root:
+                    self.assertEqual(ls.rules(ast_rules.check_imports(root)), sorted(expect))
+
+    def test_ac55_distribution(self):
+        self.assertEqual(ls.render(ast_rules.check_imports()), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

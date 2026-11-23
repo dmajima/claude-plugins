@@ -125,10 +125,10 @@ IPA「ウェブ健康診断仕様」の検査文字列を配布物に引用し�
 |---|---|---|---|---|---|
 | CD-01 | engine/closure.py と試験 | A | ledger/coverage.py・試験 | T1-03 | 1 |
 | CD-02 | engine/scope.py と試験 | A | scope/scope_guard.py・core/netpolicy.py | T1-02 | 1（書き直し） |
-| CD-03 | eval/run_fp.py ほか | A | 誤検知ベンチ（L4） | T3-03 | 1（設計の型） |
-| CD-04 | engine/test_*.py・tests/*.py | A | scripts/tests/ | T3-01 | 1（テスト設計の型） |
-| CD-05 | scripts/scan_identifiers.py | A | checks/classc.py | checks の担当 | 1 |
-| CD-06 | scripts/lint_skills.py・check_doc_counts.py | A | checks/ | checks の担当 | 1 |
+| CD-03 | eval/run_fp.py ほか | A | scripts/tests/bench/（samples/・labels.json・score.py ほか）・tests/test_bench_score.py（誤検知ベンチ。L4） | T3-03 | 1（設計の型の参照。取り込み済み。上流のファイルは読んでいない） |
+| CD-04 | engine/test_*.py・tests/*.py | A | scripts/tests/（lint の試験は test_lint_*.py と lint_support.py） | T3-01 | 1（テスト設計の型） |
+| CD-05 | scripts/scan_identifiers.py | A | checks/classc.py（分類 C の n-gram・検査文字列・plugin.json と名前） | T3-01 | 1（考え方の参照。取り込み済み。上流のコードは読んでいない） |
+| CD-06 | scripts/lint_skills.py・check_doc_counts.py | A | checks/（一覧は checks/CLAUDE.md） | T3-01 | 1（考え方の参照。取り込み済み。上流のコードは読んでいない） |
 | CD-07 | engine/engine.py（敵対的な検証者） | A | agents/finding-verifier.md | T1-14 | 1 |
 | CD-08 | skills/offensive-osint/scripts/secret_scan.py | B | evidence/secret-patterns.json | T1-10 | 未定（取り込むなら表示が要る） |
 | CD-09 | redteam-report-template・evidence-hygiene | A | report/report_render.py・mask.py | T1-08 | 1 |

@@ -1,0 +1,174 @@
+"""スキル・エージェント・コマンドの frontmatter の検査（AC-02 (i)(ii)・08-impl-contracts の 8.5・LD-28・LD-36）。
+
+yaml は使えないので、先頭の「---」から次の「---」までを「鍵: 値」の 1 行ずつとして自前で読む（入れ子・複数行の値は書式の違反）。
+- スキル: 鍵は name・description・user-invocable・disallowed-tools だけ。name はフォルダ名、user-invocable は false、
+  description は 300 字以内（入口のほかは 150 字以上）。入口は SKIP when と除く 4 つの用途を含む。
+  disallowed-tools は入口（orchestrator-audit）と maintain-references だけが決まった集合で持ち、ほかの 6 本は持たない。
+  allowed-tools と hooks は置かない
+- エージェント: 鍵は name・description・model・tools の 4 つ。name はファイル名、tools は Read・Grep・Glob だけ
+- コマンド: 鍵は description・argument-hint の 2 つ。description は 60 字以内。本文は $ARGUMENTS を入口のスキルに渡す
+"""
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import re
+
+from checks import distribution
+
+ENTRY_SKILL = "orchestrator-audit"
+SKILL_KEYS = ("name", "description", "user-invocable", "disallowed-tools")
+SKILL_REQUIRED = ("name", "description", "user-invocable")
+DISALLOWED = {
+    "orchestrator-audit": ("Edit", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"),
+    "maintain-references": ("Write", "Edit", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch"),
+}
+DESCRIPTION_MAX = 300
+DESCRIPTION_MIN = 150
+# 入口の description の要素（付録 B の 9.10 の ③・8.5・OP-2）
+ENTRY_PHRASES = ("自社", "承諾", "SKIP when", "承諾のない第三者", "報奨金", "攻撃の自動化", "本番への送信", "未対応")
+AGENT_KEYS = ("name", "description", "model", "tools")
+AGENT_TOOLS = ("Read", "Grep", "Glob")
+COMMAND_KEYS = ("description", "argument-hint")
+COMMAND_DESCRIPTION_MAX = 60
+COMMAND_HINTS = {"audit": "[target-path]", "retest": "[finding-id]"}
+COMMAND_TARGET = "bug-bounty:orchestrator-audit"
+
+_LINE = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?")
+
+
+def _unquote(value):
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def parse(text):
+    """(fields, end_line, problems)。fields は鍵 → 値（文字列）。frontmatter が無ければ fields は None。
+    problems は [(行, 内容)]（書式の違反）"""
+    lines = text.split("\n")
+    if not lines or lines[0].rstrip("\r") != "---":
+        return None, 0, [(1, "先頭に frontmatter（--- の行）が無い")]
+    fields = {}
+    problems = []
+    for index in range(1, len(lines)):
+        raw = lines[index].rstrip("\r")
+        number = index + 1
+        if raw == "---":
+            return fields, number, problems
+        if not raw.strip():
+            continue
+        match = _LINE.fullmatch(raw)
+        if match is None:
+            problems.append((number, "「鍵: 値」の 1 行の形でない（入れ子・複数行の値は使わない）"))
+            continue
+        key, value = match.group(1), (match.group(2) or "").strip()
+        if key in fields:
+            problems.append((number, "鍵 %s が重なっている" % key))
+        if value in ("|", ">", "|-", ">-") or not value:
+            problems.append((number, "鍵 %s の値が 1 行の文字列でない" % key))
+        fields[key] = _unquote(value)
+    return None, 0, [(1, "frontmatter の終わり（--- の行）が無い")]
+
+
+def body_of(text, end_line):
+    return "\n".join(text.split("\n")[end_line:])
+
+
+def _tools(value):
+    return [part.strip() for part in value.split(",") if part.strip()]
+
+
+def _common(rel, fields, problems, allowed_keys, required):
+    found = []
+    for key in fields:
+        if key not in allowed_keys:
+            found.append(distribution.violation(rel, 1, "frontmatter.key", "鍵 %s は置かない（使ってよい鍵: %s）" % (key, "・".join(allowed_keys))))
+    for key in required:
+        if key not in fields:
+            found.append(distribution.violation(rel, 1, "frontmatter.missing", "鍵 %s が無い" % key))
+    for line, detail in problems:
+        found.append(distribution.violation(rel, line, "frontmatter.syntax", detail))
+    return found
+
+
+def check_skill(rel, text):
+    folder = rel.split("/")[1]
+    fields, _end, problems = parse(text)
+    if fields is None:
+        return [distribution.violation(rel, line, "frontmatter.syntax", detail) for line, detail in problems]
+    found = _common(rel, fields, problems, SKILL_KEYS, SKILL_REQUIRED)
+    if "name" in fields and fields["name"] != folder:
+        found.append(distribution.violation(rel, 1, "frontmatter.name", "name がフォルダ名 %s と違う" % folder))
+    if "user-invocable" in fields and fields["user-invocable"] != "false":
+        found.append(distribution.violation(rel, 1, "frontmatter.invocable", "user-invocable は false にする（spec 4.3）"))
+    description = fields.get("description", "")
+    if len(description) > DESCRIPTION_MAX:
+        found.append(distribution.violation(rel, 1, "frontmatter.description", "description が %d 字で 300 字を超える" % len(description)))
+    if folder == ENTRY_SKILL:
+        for phrase in ENTRY_PHRASES:
+            if phrase not in description:
+                found.append(distribution.violation(rel, 1, "frontmatter.entry", "入口の description に「%s」が無い（OP-2・付録 B の 9.10 の ③）" % phrase))
+    elif description and len(description) < DESCRIPTION_MIN:
+        found.append(distribution.violation(rel, 1, "frontmatter.description", "description が %d 字で 150 字に満たない" % len(description)))
+    expected = DISALLOWED.get(folder)
+    actual = fields.get("disallowed-tools")
+    if expected is None and actual is not None:
+        found.append(distribution.violation(rel, 1, "frontmatter.disallowed", "disallowed-tools は入口と maintain-references だけに付ける（LD-28）"))
+    elif expected is not None:
+        tools = _tools(actual or "")
+        if sorted(tools) != sorted(expected) or len(set(tools)) != len(tools):
+            found.append(distribution.violation(rel, 1, "frontmatter.disallowed", "disallowed-tools は %s にする（LD-28）" % ", ".join(expected)))
+    return found
+
+
+def check_agent(rel, text):
+    stem = rel.rsplit("/", 1)[-1][: -len(".md")]
+    fields, _end, problems = parse(text)
+    if fields is None:
+        return [distribution.violation(rel, line, "frontmatter.syntax", detail) for line, detail in problems]
+    found = _common(rel, fields, problems, AGENT_KEYS, AGENT_KEYS)
+    if "name" in fields and fields["name"] != stem:
+        found.append(distribution.violation(rel, 1, "frontmatter.name", "name がファイル名 %s と違う" % stem))
+    if "tools" in fields:
+        tools = _tools(fields["tools"])
+        if sorted(tools) != sorted(AGENT_TOOLS) or len(set(tools)) != len(tools):
+            found.append(distribution.violation(rel, 1, "frontmatter.tools", "tools は Read, Grep, Glob だけにする（AC-02 (i)）"))
+    if len(fields.get("description", "")) > DESCRIPTION_MAX:
+        found.append(distribution.violation(rel, 1, "frontmatter.description", "description が 300 字を超える"))
+    return found
+
+
+def check_command(rel, text):
+    stem = rel.rsplit("/", 1)[-1][: -len(".md")]
+    fields, end, problems = parse(text)
+    if fields is None:
+        return [distribution.violation(rel, line, "frontmatter.syntax", detail) for line, detail in problems]
+    found = _common(rel, fields, problems, COMMAND_KEYS, COMMAND_KEYS)
+    if len(fields.get("description", "")) > COMMAND_DESCRIPTION_MAX:
+        found.append(distribution.violation(rel, 1, "frontmatter.description", "コマンドの description は 60 字以内（F-1）"))
+    hint = COMMAND_HINTS.get(stem)
+    if hint is not None and "argument-hint" in fields and fields["argument-hint"] != hint:
+        found.append(distribution.violation(rel, 1, "frontmatter.hint", "argument-hint は %s にする" % hint))
+    body = body_of(text, end)
+    if COMMAND_TARGET not in body or "$ARGUMENTS" not in body:
+        found.append(distribution.violation(rel, end + 1, "frontmatter.body", "本文は $ARGUMENTS を %s に渡すだけにする（spec 4.2）" % COMMAND_TARGET))
+    return found
+
+
+def check(root=None):
+    """skills/*/SKILL.md・agents/*.md・commands/*.md の frontmatter の違反"""
+    root = distribution.pin(root)
+    problems = []
+    for item in distribution.text_entries(root):
+        parts = item.rel.split("/")
+        if len(parts) == 3 and parts[0] == "skills" and parts[2] == "SKILL.md":
+            problems.extend(check_skill(item.rel, item.text))
+        elif len(parts) == 2 and parts[0] == "agents" and parts[1].endswith(".md"):
+            problems.extend(check_agent(item.rel, item.text))
+        elif len(parts) == 2 and parts[0] == "commands" and parts[1].endswith(".md"):
+            problems.extend(check_command(item.rel, item.text))
+    return problems

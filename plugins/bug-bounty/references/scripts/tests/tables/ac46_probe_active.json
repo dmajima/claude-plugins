@@ -17,7 +17,7 @@
   {"id": "err-002", "input": {"class": "DYN-A-ERROR", "query": "id=bbx-type-1", "status": 500, "body": "<h1>Internal Server Error</h1>"}, "expect": {"verdict": "not_reproduced"}},
   {"id": "err-003", "input": {"class": "DYN-A-ERROR", "query": "id=bbx-type-1", "status": 404, "body": "<h1>Not Found</h1>"}, "expect": {"verdict": "inconclusive", "precondition": "route_gone"}},
   {"id": "err-004", "input": {"class": "DYN-A-ERROR", "query": "id=bbx-type-1", "status": 400, "body": "SQLSTATE[42000]: Syntax error"}, "expect": {"verdict": "reproduced", "origin_evidence": true}},
-  {"id": "path-001", "input": {"class": "DYN-A-PATH", "query": "file=bbx-path-1", "status": 200, "body": "root:x:0:0:root:/root:/bin/bash\n"}, "expect": {"verdict": "reproduced"}},
+  {"id": "path-001", "input": {"class": "DYN-A-PATH", "query": "file=bbx-path-1", "status": 200, "body": "root:x:0:0:bbx:/home/bbx:/bin/bash\n"}, "expect": {"verdict": "reproduced"}},
   {"id": "path-002", "input": {"class": "DYN-A-PATH", "query": "file=bbx-path-2", "status": 200, "body": "; for 16-bit app support\r\n[fonts]\r\n[extensions]\r\n"}, "expect": {"verdict": "reproduced"}},
   {"id": "path-003", "input": {"class": "DYN-A-PATH", "query": "file=bbx-path-1", "status": 400, "body": "invalid file name"}, "expect": {"verdict": "not_reproduced", "origin_evidence": true}},
   {"id": "path-004", "input": {"class": "DYN-A-PATH", "query": "file=bbx-path-1", "status": 403, "body": "forbidden"}, "expect": {"verdict": "inconclusive", "precondition": "needs_state_change"}},

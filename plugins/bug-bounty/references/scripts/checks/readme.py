@@ -1,0 +1,132 @@
+"""プラグインの README の検査（AC-43・AC-08・AC-33・AC-45・付録 B の 9.2・9.10 の ③・LD-64）。
+
+LD-64 により、実物の README への適用はタスク 10（README の整備）で有効にする。それまでは fixture の README で試験する。
+- 冒頭の節（最初の「## 」の見出しより前）に FT-OV と FT-A1〜A4（名称と限界）が逐語である
+- 見出し（# の行）に次の語を含む節があり、節の中に固定文が逐語である（固定文は 1 行に書く）:
+  「安全機能の前提」に FT-S1〜S7（FT-S3 が「権限モード」の項。U5 の残余リスク。AC-08 の人が止められない残余リスクを含む）/
+  「通信とデータの扱い」に FT-H1〜H4 / 「法的な位置付け」に FT-LG
+- 「最低版」を含む節に macOS・未検証・版不明の語（実機で確かめた版と確認日・macOS は「未検証」・取れなければ「版不明」）
+- 「CI」を含む節に CLAUDE.md と基準の語（CI で基準が外れる条件。CLAUDE.md の変更を含む。AC-45）
+- 「出典と帰属」の節に、出典台帳の上流の著作権者の名前・著作権表示（逐語）・URL と旧 URL・コミット（短い形）・ライセンスの名称
+  （MIT・CC BY 4.0）と CC BY の URL・無保証・改変・追記の語。README のどこかに再配布の語（再配布時は同様の表示が要る）
+語の決まり（フックの機能の文の語・allowed-tools）は wording.check_hooks が README も含めて確かめる。
+"""
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import re
+
+from checks import distribution, fixed_text, provenance
+
+README = "README.md"
+TOP_IDS = ("FT-OV", "FT-A1", "FT-A2", "FT-A3", "FT-A4")
+SECTIONS = (
+    ("安全機能の前提", ("FT-S1", "FT-S2", "FT-S3", "FT-S4", "FT-S5", "FT-S6", "FT-S7"), ()),
+    ("通信とデータの扱い", ("FT-H1", "FT-H2", "FT-H3", "FT-H4"), ()),
+    ("法的な位置付け", ("FT-LG",), ()),
+    ("最低版", (), ("macOS", "未検証", "版不明")),
+    ("CI", (), ("CLAUDE.md", "基準")),
+)
+ATTRIBUTION_HEADING = "出典と帰属"
+ATTRIBUTION_WORDS = ("MIT", "CC BY 4.0", "無保証", "改変", "追記")
+README_WORDS = ("再配布",)
+HEADING = re.compile(r"(#{1,6})[ \t]+(.*?)[ \t]*#*[ \t]*")
+FENCE = re.compile(r"[ \t]*(```|~~~)")
+
+
+def headings(text):
+    """[(行の位置, 段, 見出しの文, 開始の文字位置)]（コードの囲みの中は除く）"""
+    found = []
+    inside = False
+    offset = 0
+    for number, line in enumerate(text.split("\n"), start=1):
+        if FENCE.match(line):
+            inside = not inside
+        elif not inside:
+            match = HEADING.fullmatch(line)
+            if match:
+                found.append((number, len(match.group(1)), match.group(2), offset))
+        offset += len(line) + 1
+    return found
+
+
+def section(text, keyword):
+    """見出しに keyword を含む最初の節の (行, 本文)。無ければ None。本文は次の同じ段か上の段の見出しの前まで"""
+    marks = headings(text)
+    for index, (line, level, title, start) in enumerate(marks):
+        if keyword in title:
+            end = len(text)
+            for _line, other_level, _title, other_start in marks[index + 1:]:
+                if other_level <= level:
+                    end = other_start
+                    break
+            return line, text[start:end]
+    return None
+
+
+def top_part(text):
+    """最初の「## 」以下の段の見出しより前（H1 と冒頭の節）"""
+    for _line, level, _title, start in headings(text):
+        if level >= 2:
+            return text[:start]
+    return text
+
+
+def _attribution_needs(data):
+    """出典と帰属の節に要る語（台帳の上流とライセンスから作る）"""
+    needs = []
+    for row in data.get("upstreams") or []:
+        needs.append(row.get("copyright"))
+        needs.append(provenance.holder(row.get("copyright")))
+        needs.append(row.get("url"))
+        needs.extend(row.get("former_urls") or [])
+        needs.append(row.get("commit_short"))
+    for row in data.get("licenses") or []:
+        if row.get("uri"):
+            needs.append(row.get("uri"))
+    return [need for need in needs if need]
+
+
+def check(root=None, rel=README):
+    root = distribution.pin(root)
+    text = distribution.text_of(root, rel)
+    if text is None:
+        return [distribution.violation(rel, 0, "readme.missing", "README が無い")]
+    book, problems = fixed_text.load_book(root)
+    if book is None:
+        return problems
+    top = top_part(text)
+    for ft_id in TOP_IDS:
+        if book.texts.get(ft_id) not in top:
+            problems.append(distribution.violation(rel, 1, "readme.fixed_text", "冒頭の節に %s が逐語で無い（名称と限界・概要）" % ft_id))
+    for keyword, ids, words in SECTIONS:
+        found = section(text, keyword)
+        if found is None:
+            problems.append(distribution.violation(rel, 0, "readme.section", "見出しに「%s」を含む節が無い" % keyword))
+            continue
+        line, body = found
+        for ft_id in ids:
+            if book.texts.get(ft_id) not in body:
+                problems.append(distribution.violation(rel, line, "readme.fixed_text", "「%s」の節に %s が逐語で無い（1 行に書く）" % (keyword, ft_id)))
+        for word in words:
+            if word not in body:
+                problems.append(distribution.violation(rel, line, "readme.section", "「%s」の節に「%s」が無い" % (keyword, word)))
+    data, ledger_problems = provenance.load(root)
+    found = section(text, ATTRIBUTION_HEADING)
+    if found is None:
+        problems.append(distribution.violation(rel, 0, "readme.section", "見出しに「%s」を含む節が無い" % ATTRIBUTION_HEADING))
+    elif data is None:
+        problems.extend(ledger_problems)
+    else:
+        line, body = found
+        for need in _attribution_needs(data) + list(ATTRIBUTION_WORDS):
+            if need not in body:
+                problems.append(distribution.violation(rel, line, "readme.attribution", "「%s」の節に「%s」が無い（付録 B の 9.2）" % (ATTRIBUTION_HEADING, need)))
+    for word in README_WORDS:
+        if word not in text:
+            problems.append(distribution.violation(rel, 0, "readme.attribution", "ライセンスの節に「%s」の語（再配布時は同様の表示が要る）が無い" % word))
+    return problems
