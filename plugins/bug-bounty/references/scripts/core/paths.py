@@ -14,7 +14,7 @@ import os
 import re
 import unicodedata
 
-from core import jsonio, safe_io, schema
+from core import envpolicy, jsonio, safe_io, schema
 
 DATA_ROOT_RELATIVE = (".claude", ".local", "plugins", "bug-bounty")
 SLUG_MAX = 32
@@ -290,6 +290,51 @@ def find_repo_root(cwd, boundary=None):
         if parent == current or parent == "":
             return None, "no_repo"
         current = parent
+
+
+# ---- 実体パスにする前の経路のリンクの検査（LD-71）----
+# 保存先の場所は実体パスで決めるが、リンクの検査は実体パスにする前の経路で行う（実体パスにするとリンクが消える）。
+# - cwd（本番は os.getcwd() の絶対パス）: cmd・PowerShell から junction の中で起動した Windows では junction が残る
+# - 環境変数 PWD（呼び出し元の bash の論理パス）: POSIX の os.getcwd() は物理パスを返し、Git Bash も子プロセスの作業ディレクトリを
+#   実体パスにして渡すので、bash で辿ったリンクは PWD にだけ残る
+# PWD は、その実体パスが cwd の実体パスと同じディレクトリを指すときだけ採る。偽りの PWD は保存先をホームの側にしか動かせない
+PWD_VAR = "PWD"
+
+
+def adopt_pwd(cwd, pwd):
+    """リンクの検査に採る PWD の絶対パス。無い・空・文字列でない・相対パス・読めない・実体パスが cwd の実体パスと違う → None"""
+    if not isinstance(pwd, str) or not pwd or not os.path.isabs(pwd):
+        return None
+    try:
+        if not os.path.isdir(pwd) or not safe_io.same_path(pwd, cwd):
+            return None
+        return os.path.abspath(pwd)
+    except (OSError, ValueError):
+        return None
+
+
+def has_link_in_path(path, boundary=None):
+    """path から find_repo_root と同じ範囲（見つかったリポジトリのルートまで。無ければ最上位か boundary まで）にリンク・junction があるか"""
+    return find_repo_root(path, boundary)[1] == "link_in_path"
+
+
+def storage_cwd(deps, cwd, boundary=None):
+    """resolve_data_root に渡す作業ディレクトリ（4.2 の 2・LD-71）。cwd は実体パスにする前の作業ディレクトリ。
+    cwd の経路か、採った PWD（Deps.env）の経路にリンクがあれば、その経路を返す（resolve_data_root は link_in_path でホーム側）。
+    無ければ cwd の実体パスを返す（除外・入れ子・対象との関係などの判定は実体パスのままで、順序と結果を変えない）。
+    cwd の経路を調べられなければ OSError（呼び手が止める）。PWD の経路を調べられなければ PWD を使わない"""
+    given = os.path.abspath(cwd)
+    if has_link_in_path(given, boundary):
+        return given
+    env = deps.env if isinstance(deps.env, dict) else {}
+    pwd = adopt_pwd(given, envpolicy.get(PWD_VAR, env))
+    if pwd is not None:
+        try:
+            if has_link_in_path(pwd, boundary):
+                return pwd
+        except (OSError, ValueError):
+            pass
+    return safe_io.realpath(given)
 
 
 def _related(a, b):

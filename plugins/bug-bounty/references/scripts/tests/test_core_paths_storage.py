@@ -1,15 +1,18 @@
-# core/paths の試験（AC-03 の解決〔L1。除外の確認は注入〕・INV-46・INV-47・4.3 のフォルダ名・4.1 の場所）
+# core/paths の試験（AC-03 の解決〔L1。除外の確認は注入〕・INV-46・INV-47・4.3 のフォルダ名・4.1 の場所・
+#   LD-71 の実体パスにする前の経路〔os.getcwd() と PWD〕のリンク）
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
+import contextlib
 import json
 import os
 import shutil
 import tempfile
 import unittest
 from datetime import datetime, timezone
+from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
@@ -62,6 +65,37 @@ def build_layout(root, spec):
     return True
 
 
+def rel_path(root, rel):
+    return os.path.join(root, *rel.split("/"))
+
+
+@contextlib.contextmanager
+def injected_links(root, spec):
+    """LD-71 の行の注入（作れないリンクの形）: fake_links のフォルダを is_link_like がリンクとし、realpath は fake_real の写像
+    （リンクのフォルダ → 実体のフォルダ）を当ててから求める"""
+    links = set(os.path.normcase(rel_path(root, rel)) for rel in spec.get("fake_links", []))
+    mapping = [(rel_path(root, link), rel_path(root, real)) for link, real in sorted(spec.get("fake_real", {}).items())]
+    if not links and not mapping:
+        yield
+        return
+    real_is_link_like = safe_io.is_link_like
+    real_realpath = safe_io.realpath
+
+    def is_link_like(path):
+        return os.path.normcase(os.path.abspath(path)) in links or real_is_link_like(path)
+
+    def realpath(path):
+        absolute = os.path.abspath(path)
+        for link, real in mapping:
+            if safe_io.is_within(absolute, link):
+                absolute = real + absolute[len(link):]
+                break
+        return real_realpath(absolute)
+
+    with mock.patch.object(safe_io, "is_link_like", is_link_like), mock.patch.object(safe_io, "realpath", realpath):
+        yield
+
+
 class StorageTable(unittest.TestCase):
     def setUp(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-paths-"))
@@ -89,7 +123,10 @@ class StorageTable(unittest.TestCase):
                         return value
 
                 target = os.path.join(root, spec["target"])
-                decision = paths.resolve_data_root(deps, os.path.join(root, spec["cwd"]), target, checker, boundary=root)
+                if "pwd" in spec or "pwd_raw" in spec:
+                    decision = self.ld71_decision(deps, root, spec, target, checker)
+                else:
+                    decision = paths.resolve_data_root(deps, os.path.join(root, spec["cwd"]), target, checker, boundary=root)
                 expect = row["expect"]
                 self.assertEqual(decision["kind"], expect["kind"])
                 self.assertEqual(decision["reason"], expect["reason"])
@@ -106,6 +143,20 @@ class StorageTable(unittest.TestCase):
                 if decision["data_root"] is not None:
                     # INV-46: 保存先の実体パスが対象の配下にある件数 0
                     self.assertFalse(safe_io.is_within(safe_io.realpath(decision["data_root"]), safe_io.realpath(target)))
+
+    def ld71_decision(self, deps, root, spec, target, checker):
+        """LD-71 の行（pwd か pwd_raw の欄がある）: cwd は os.getcwd() の値（実体パスにする前）。Deps.env の PWD は pwd（一時フォルダ
+        からの相対を絶対パスにした値）か pwd_raw（そのままの値）で、null は変数が無い。preflight の decide_root と同じく、
+        paths.storage_cwd が選んだ作業ディレクトリを resolve_data_root に渡す"""
+        env = {}
+        if spec.get("pwd") is not None:
+            env[paths.PWD_VAR] = rel_path(root, spec["pwd"])
+        elif spec.get("pwd_raw") is not None:
+            env[paths.PWD_VAR] = spec["pwd_raw"]
+        deps = deps.replace(env=env)
+        with injected_links(root, spec):
+            chosen = paths.storage_cwd(deps, rel_path(root, spec["cwd"]), boundary=root)
+            return paths.resolve_data_root(deps, chosen, target, checker, boundary=root)
 
 
 class FixedLocation(unittest.TestCase):

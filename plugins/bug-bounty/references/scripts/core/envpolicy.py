@@ -9,7 +9,8 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 
-# 読んでよい名前（AC-02 (iv)）。CLAUDE_PLUGIN_ROOT は hooks/guard.py の ENTRY の照合だけに使う
+# 読んでよい名前（AC-02 (iv)）。CLAUDE_PLUGIN_ROOT は hooks/guard.py の ENTRY の照合だけに使う。
+# PWD（呼び出し元の bash の論理パス）は保存先のリンクの検査（core/paths.py の storage_cwd）だけに使う（LD-71 の (5)。CHILD_BASE には足さない）
 READ_ALLOWED = (
     "HOME",
     "USERPROFILE",
@@ -18,6 +19,7 @@ READ_ALLOWED = (
     "WINDIR",
     "CLAUDE_CODE_SESSION_ATTENDED",
     "CLAUDE_CODE_ENTRYPOINT",
+    "PWD",
 )
 HOOK_ONLY_ALLOWED = ("CLAUDE_PLUGIN_ROOT",)
 

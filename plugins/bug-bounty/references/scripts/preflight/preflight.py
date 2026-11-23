@@ -1,12 +1,13 @@
 # 開始前の検査（08-impl-contracts の 2.3・3.2 の B05・B13・4.2・6.2・6.3、spec 5.5 の D19、SC-1・SC-15・SC-16・U7・U8、
-#   AC-13・AC-45・INV-17・INV-18・INV-34・INV-35・INV-41・LD-12・LD-24・LD-34・LD-35・LD-40・LD-44・LD-48）
+#   AC-13・AC-45・INV-17・INV-18・INV-34・INV-35・INV-41・LD-12・LD-24・LD-34・LD-35・LD-40・LD-44・LD-48・LD-71）
 # - B05 `preflight run --run <R>`
 #   1. 記録した venv の元の python（base_executable・base_prefix）と venv の python の実体が対象の配下なら終了コード 13
 #   2. 対象の .claude/・.mcp.json・.claude-plugin/・CLAUDE.md・.vscode/ の検出（有無・空・リンク・サブフォルダ・大文字小文字）。
 #      cwd が対象の配下なら、対象のルートから cwd までの各フォルダを調べる。.claude/ の settings.json と settings.local.json は
 #      JSON として読み、env の上書きはキー名だけを残す（値は残さない）。disableAllHooks・フックの有無も記録する
 #   3. 作業領域（cwd）と対象のルートにある記録の無い .venv を示す（使わない）
-#   4. 保存先の決定（4.2。除外の確認の git は cwd 側のリポジトリで呼び、対象では呼ばない）
+#   4. 保存先の決定（4.2。除外の確認の git は cwd 側のリポジトリで呼び、対象では呼ばない。リンクの検査は実体パスにする前の経路
+#      〔os.getcwd() の絶対パスと、採れるなら PWD〕で行い、場所は実体パスで決める〔LD-71〕）
 #   4b. 対象のリモート（tree の git_ro の remote_url。読み取りだけ。対象がリポジトリの外なら git を呼ばない）を読み、登録簿と一致する
 #      scope があれば target.remote と比べる。非対話で違う（追加・削除を含む）・読めないときは、範囲を確認済みとして扱わない
 #      （SCOPE_UNCONFIRMED。F-2「範囲の差分があれば停止」。同じ場所に別のリポジトリが置かれた可能性があるため安全側に倒す）。
@@ -702,22 +703,29 @@ def check_venv(deps, run_id, target_real):
 
 
 def _cwd():
+    """os.getcwd() の絶対パス。リンクの検査に使うので実体パスにしない（LD-71。実体パスは呼び手が求める）"""
     try:
-        return safe_io.realpath(os.getcwd())
+        return os.path.abspath(os.getcwd())
     except OSError:
         raise BBError("作業ディレクトリを確かめられません", exit_code=13)
 
 
-def decide_root(deps, key, cwd_real, target_real, boundary=None):
-    """保存先の決定（4.2 の 1〜7。除外の確認は cwd 側のリポジトリで git_ro を使う）。registry.resolve_location が登録簿の固定を読み、
-    固定した保存先が条件を外れていれば今の決定で固定し直す（LD-40。files と chains を消し、範囲の確認からやり直す。元の場所は消さない）。
-    {"decision", "entry", "relocated", "previous"} を返す。状態をどこにも置けなければ終了コード 13"""
+def decide_root(deps, key, cwd, target_real, boundary=None):
+    """保存先の決定（4.2 の 1〜7。除外の確認は cwd 側のリポジトリで git_ro を使う）。cwd は実体パスにする前の作業ディレクトリ。
+    リンクの検査は cwd と、採れるなら PWD の経路で行い、場所そのものは実体パスで決める（paths.storage_cwd。LD-71）。
+    registry.resolve_location が登録簿の固定を読み、固定した保存先が条件を外れていれば今の決定で固定し直す（LD-40。files と chains を
+    消し、範囲の確認からやり直す。元の場所は消さない）。{"decision", "entry", "relocated", "previous"} を返す。
+    状態をどこにも置けない・作業ディレクトリの経路を確かめられなければ終了コード 13"""
 
     def check_excluded(root):
         return git_ro.check_excluded(root, deps)
 
+    try:
+        chosen = paths.storage_cwd(deps, cwd, boundary)
+    except OSError:
+        raise BBError("作業ディレクトリの経路を確かめられません", exit_code=13)
     # ホーム側の基点が対象の配下にある組み合わせ（kind が None）は、呼び手が先に終了コード 13 で止めている（run_envelope）
-    result = registry.resolve_location(deps, key, cwd_real, target_real, check_excluded=check_excluded, boundary=boundary)
+    result = registry.resolve_location(deps, key, chosen, target_real, check_excluded=check_excluded, boundary=boundary)
     if result["decision"]["kind"] is None:
         raise BBError("ホーム側の基点が対象の配下にあるため、状態を置ける場所がありません（対象の外のホームで実行してください）", exit_code=13)
     return result
@@ -1106,7 +1114,8 @@ def _data(record, record_file, decision):
 
 
 def run_envelope(run_id, deps=None, cwd=None, boundary=None):
-    """B05 の本体。cwd と boundary は試験だけが渡す（本番は os.getcwd()・境なし）"""
+    """B05 の本体。cwd と boundary は試験だけが渡す（本番は os.getcwd()・境なし）。cwd は実体パスにする前の作業ディレクトリとして扱う
+    （LD-71。保存先のリンクの検査はこの経路と PWD で行い、起動位置などの判定は実体パスで行う）"""
     cmd = CMD_RUN
     deps = deps_mod.ensure(deps)
     state = window.load_state(deps, run_id)
@@ -1124,10 +1133,11 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
         previous = None
     if previous is not None and previous["target_realpath"] == safe_io.to_slash(target_real):
         # 窓の途中で cwd が変わっても、最初に調べた起動位置と保存先を使う（INV-48）
-        cwd_real = safe_io.realpath(previous["cwd"])
+        cwd_given = previous["cwd"]
     else:
         previous = None
-        cwd_real = safe_io.realpath(cwd) if cwd is not None else _cwd()
+        cwd_given = os.path.abspath(cwd) if cwd is not None else _cwd()
+    cwd_real = safe_io.realpath(cwd_given)
     position = cwd_position(cwd_real, target_real)
     attended = mode.decide(deps.env, flags["non_interactive"], state.get("attended"))
     attended["at"] = _now(deps)
@@ -1137,7 +1147,7 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
         root = dict(previous["storage"])
         entry = registry.load(deps, key)
     else:
-        resolved = decide_root(deps, key, cwd_real, target_real, boundary)
+        resolved = decide_root(deps, key, cwd_given, target_real, boundary)
         decision_root = resolved["decision"]
         entry = resolved["entry"]
         root = {
