@@ -241,14 +241,40 @@ class SessionEnd(SessionBase):
         window.update_state(self.deps, RUN, target_key=key, data_root=safe_io.to_slash(paths.home_base(self.deps)), data_root_kind="home")
         end = dispatch.session_end(self.deps, RUN)
         self.assertEqual((end["exit"], end["data"]["closed"]), (0, 1))
-        self.assertEqual(end["display"], ["保存先: " + safe_io.to_slash(target_dir), "提出前の確認"])
+        # 窓を開いて封印を置いた実行は、最後に「新しいセッションで」の 1 行（LD-87）
+        self.assertEqual(end["display"], ["保存先: " + safe_io.to_slash(target_dir), "提出前の確認", dispatch.SEALED_SESSION_MESSAGE])
         self.assertFalse(os.path.exists(paths.window_path(self.deps, "s1")))
         self.assertEqual(window.load_state(self.deps, RUN)["steps"][-1]["cmd"], "session end")
 
     def test_without_target(self):
+        # 窓を開かなかった実行（canary の記録が無い）は封印が無いので、新しいセッションの行も出さない
         self.start()
         end = dispatch.session_end(self.deps, RUN)
         self.assertEqual((end["exit"], end["data"]["closed"], end["display"]), (0, 0, []))
+
+    def test_sealed_line_only_while_sealed(self):
+        # 窓を開いた実行でも、封印が手で外されていれば出さない（いまの状態を示す）。対象が無くても封印があれば出す
+        env = self.start()
+        nonce = env["data"]["canary"]["nonce"]
+        self.clock.t += 1
+        self.write_canary(nonce)
+        self.assertEqual(dispatch.canary_check(self.deps, RUN, nonce)["data"]["hook"], "confirmed")
+        self.assertTrue(window.is_sealed(self.deps, "s1"))
+        state = window.load_state(self.deps, RUN)
+        self.assertTrue(dispatch.sealed_by_run(self.deps, state))
+        os.remove(paths.seal_path(self.deps, "s1"))
+        self.assertFalse(dispatch.sealed_by_run(self.deps, state))
+        window.create_seal(self.deps, "s1", RUN)
+        end = dispatch.session_end(self.deps, RUN)
+        self.assertEqual(end["display"], [dispatch.SEALED_SESSION_MESSAGE])
+        # B31 の後も封印は残る（外すのは SessionEnd のフックと利用者の手動の操作）
+        self.assertTrue(window.is_sealed(self.deps, "s1"))
+
+    def test_sealed_by_run_rules(self):
+        for state in (None, {}, {"hook": None}, {"hook": {"status": "not_confirmed"}, "session_id": "s1"}, {"hook": {"status": "confirmed"}, "session_id": None},
+                      {"hook": {"status": "confirmed"}, "session_id": "a/b"}, {"hook": "confirmed", "session_id": "s1"}):
+            with self.subTest(state=state):
+                self.assertFalse(dispatch.sealed_by_run(self.deps, state))
 
 
 if __name__ == "__main__":

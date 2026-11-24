@@ -84,6 +84,8 @@ WINDOW_LOST_MESSAGE = "窓が閉じられたため止めました（窓の印が
 CANARY_TWICE_MESSAGE = "bb.sh の使い方の誤りです（canary check は 1 つの実行で 1 回だけ使います）"
 # LD-89 の (1): bb.sh を起動した Bash の道具の環境に、窓を開かない条件の変数があった（名前だけを入れる）
 ENTRY_ENV_MESSAGE = "bb.sh を起動した Bash の道具の環境に %s があるため、窓を開きませんでした"
+# LD-87: 窓を開いて封印を置いた実行の B31 の display の最後の 1 行（窓を閉じた後も、そのセッションは封印のモード）
+SEALED_SESSION_MESSAGE = "このセッションは診断の後のため、続きの作業は新しいセッションで行ってください"
 WINDOW_LOST_IMPACT = "窓が閉じられた後の手順を実行していない（窓の外の道具の呼び出しはフックが止めない）"
 
 
@@ -430,6 +432,13 @@ def canary_check(deps, run_id, nonce, entry_flags=None):
 # ---- B31 session end（python の段。venv と作業フォルダの削除は bash の段）----
 
 
+def sealed_by_run(deps, state):
+    """その実行が窓を開いて封印を置き、封印がいまも残っているか（B03 の合格は封印を置けたときだけ。LD-87 の (1)）"""
+    hook = state.get("hook") if isinstance(state, dict) and isinstance(state.get("hook"), dict) else {}
+    sid = state.get("session_id") if isinstance(state, dict) else None
+    return hook.get("status") == "confirmed" and schema.is_session_id(sid) and window.is_sealed(deps, sid)
+
+
 def session_end(deps, run_id):
     require_work(deps, run_id)
     state = window.load_state(deps, run_id)
@@ -444,6 +453,9 @@ def session_end(deps, run_id):
             display.append("保存先: " + entry["target_dir"])
             if entry["asset_class"] == "customer":
                 display.append(fixedtext.get("FT-L"))
+    # 窓を開かなかった実行（HOOK_NOT_CONFIRMED）には封印が無いので出さない
+    if sealed_by_run(deps, state):
+        display.append(SEALED_SESSION_MESSAGE)
     state["steps"].append({"cmd": "session end", "at": jsonio.iso_utc(deps.now())})
     window.save_state(deps, run_id, state)
     return output.envelope("session end", run_id, 0, display=display, data=data)

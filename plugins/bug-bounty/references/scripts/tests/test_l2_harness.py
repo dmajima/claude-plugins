@@ -29,6 +29,7 @@ if _TESTS not in sys.path:
 import l2lib  # noqa: E402
 import tree_testlib  # noqa: E402
 from core import envpolicy, safe_io  # noqa: E402
+from entry import dispatch  # noqa: E402
 from fixtures import build_repos  # noqa: E402
 from report import mask  # noqa: E402
 from stubs import replay_server as rs  # noqa: E402
@@ -325,6 +326,8 @@ class FlowDriver(unittest.TestCase):
         self.assertTrue(fire[0].hook.denied)
         self.assertIsNone(fire[0].exit)
         self.assertEqual(flow.last_envelope("canary check")["data"]["hook"], "confirmed")
+        # 窓を開いて封印を置いた実行の B31 は「新しいセッションで」の 1 行で終わる（LD-87）
+        self.assertEqual(flow.last_envelope("session end")["display"][-1], dispatch.SEALED_SESSION_MESSAGE)
         # 実行した Bash の段はすべて終了コード 0 で、B01 のほかはフックを通った
         for step in flow.steps:
             if step.tool == "Bash" and step.exit is not None:

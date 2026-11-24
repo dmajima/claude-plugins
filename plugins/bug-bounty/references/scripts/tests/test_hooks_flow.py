@@ -245,6 +245,28 @@ class CanaryOnceAndSeal(FlowBase):
         seal, status = window.read_seal(self.deps, SID)
         self.assertEqual((status, seal["run_id"], seal["session_id"]), (window.STATUS_OK, RUN, SID))
 
+    def test_session_end_tells_to_use_a_new_session(self):
+        # 窓を開いて封印を置いた実行の B31 は、display の最後に「新しいセッションで」の 1 行を出す（窓を閉じた後も封印のモード）
+        self.start()
+        self.canary()
+        dispatch.canary_check(self.deps, RUN, self.nonce)
+        out = io.StringIO()
+        self.assertEqual(dispatch.main(["session", "end", "--run", RUN], deps=self.deps, out=out), 0)
+        env = json.loads(out.getvalue())
+        self.assertEqual(env["display"][-1], dispatch.SEALED_SESSION_MESSAGE)
+        self.assertEqual(env["display"].count(dispatch.SEALED_SESSION_MESSAGE), 1)
+        # 封印のモードの理由文と同じ趣旨（新しいセッションで作業する）。命令や解除の方法は書かない
+        self.assertIn("新しいセッション", guard.SEAL_LINES[1])
+        for word in ("window close", "bash \"", "seal.json", "削除", "消して"):
+            self.assertNotIn(word, dispatch.SEALED_SESSION_MESSAGE)
+
+    def test_session_end_without_window_has_no_seal_line(self):
+        # 窓を開かなかった実行（HOOK_NOT_CONFIRMED）は封印が無いので出さない
+        self.start()
+        self.assertEqual(dispatch.canary_check(self.deps, RUN, self.nonce)["data"]["hook"], "not_confirmed")
+        env = dispatch.session_end(self.deps, RUN)
+        self.assertNotIn(dispatch.SEALED_SESSION_MESSAGE, env["display"])
+
     def test_seal_failure_closes_the_window(self):
         # 封印を置けなければ窓も閉じて、開かなかった扱い（封印の無い窓を残さない）
         self.start()
