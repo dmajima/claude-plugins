@@ -120,12 +120,12 @@
 - フックより前に Claude Code 自身がパスを解決する場合は、ネットワークの綴りの検査（3 章）の手前で通信が起き得る
 - 入力を書き換える他のフック（updatedInput）と併用しない。照合した命令・回答と、実行される命令・記録される回答の一致は確かめられない
 - パスの欄の検査は欄ごとの文字列だけを見る。Glob の path と pattern をつないだときの綴り（path の末尾の区切りと pattern の先頭の区切りが続く形）と、波括弧の展開の結果は確かめない。Glob の pattern の区切り・? 2 つ・区切りの形（src/??/ など 2 文字の名前のフォルダ）も止まる（止めすぎ）
-- Claude Code が Read の file_path を trim してから開くかは確かめていない。フックは JS の trim と同じ文字を除いてから判定する（Read は先頭の形が英字か区切り 1 つ＋区切り以外のときだけ bash の段で通し、ほかは python の段が判定する）
+- Claude Code は、Read の file_path の先頭の空白・全角空白・BOM・タブを除き、区切りを `\` にした絶対パスに直してからフックに渡し、その形で開く（Windows・2.1.317 の -p で確かめた。ほかの OS と版は未確認）。trim の前の値が渡る版に備えて、フックも JS の trim と同じ文字を除いてから判定する（Read は先頭の形が英字か区切り 1 つ＋区切り以外のときだけ bash の段で通し、ほかは python の段が判定する）
 - 対象の中のネットワークや装置の場所を指すリンクは、開始前の記録（B06）がリンクの文字列で見つけて止める（TARGET_LINK_NETWORK）。割り当てたネットワークドライブのドライブ文字を指すリンク・git が無視するファイルの中のリンク・読めない種類の reparse point は見分けられない。窓の中の Read の file_path の検査は先頭の綴りだけを見る
 - B06 が止めるのは bb.sh の手順だけで、窓の中と封印のモードの Read などがリンクの下を開くことは止めない（汚染されたモデルはリンクの下のパスの名前に値を載せ得る）。Windows での備えは L2R の無効化（`../ops/env-guide.md` の 2.2）
 - フックの入力から session_id を読めないときは、control に封印が 1 つでもあれば止める（どのセッションの封印かを決められないので止める側に倒す）
 - 同じ session_id を 2 つの端末で開くと、先に終わった方の SessionEnd が封印を移し、残った方は封印なしで続く
-- SDK と -p の --resume のときの SessionStart の source の値は実機で未確認（startup・clear のほかは戻す側に倒す）。SessionStart の出力の systemMessage（封印を戻せなかった旨）が利用者に表示されることも実機で未確認
+- SessionStart の source の値は Windows・2.1.317 の -p でだけ確かめた（--resume と --continue は同じ session_id で resume、--fork-session は新しい session_id で fork。fork は封印の記録が無いので戻らない）。対話の /resume と SDK の再開の値は未確認（startup・clear のほかは戻す側に倒す）。SessionStart の出力の systemMessage（封印を戻せなかった旨）は -p では表示されない。対話の画面での表示は実機で未確認
 - B03 の前の手順の記録（state の steps・steps_started・read_steps）は、窓が開く前のモデルが書き換えられる。B03 の前に手順を進めたかの判定は、この記録に頼る
 - 回答の記録の照合は hook.jsonl を 16 MiB まで読む。超えると、そのセッションでは回答を記録しない（結び付けが止まる側に倒れる）
 - AskUserQuestion の入力の欄の一覧（3 章）は観測から決める。版の更新で欄が増えると、窓の中と封印のモードの AskUserQuestion が止まる。PreToolUse と PostToolUse の tool_use_id が同じことは実機で未確認

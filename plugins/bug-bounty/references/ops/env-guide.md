@@ -54,9 +54,9 @@
 | Bash の道具の環境 | `-p` の default で、Bash の道具が起動した子の bash に BASH_ENV・ENV・環境の関数・SHELLOPTS・BASHOPTS・PS4 が無いことを確かめた（Windows・2.1.317・確認日 2026-11-24）。Linux・macOS は未確認 |
 | AskUserQuestion の回答の記録 | 未確認（V15）。確かめる点: PreToolUse が回答を集める前の入力で走るか・PreToolUse と PostToolUse の tool_use_id が同じか・PreToolUse の時点の tool_input の欄（questions のほかがあるか）・PostToolUse の発火・tool_input.answers と tool_response の形・複数選択の区切り・auto と bypassPermissions で利用者に示されるか・ほかのフックの updatedInput で回答を足せるか。成り立たないときは、窓の中の B12 が ANSWER_NOT_BOUND で止まるか、AskUserQuestion の呼び出しが止まる（止める側に倒れる） |
 | Glob の path と pattern の扱い（波括弧の展開・path と pattern のつなぎ方） | 未確認 |
-| Read の file_path の trim（先頭の空白・全角空白・BOM・タブを除いてから開くか） | 未確認 |
-| SessionStart の systemMessage の表示（封印を戻せなかった旨が利用者に見えるか） | 未確認 |
-| SessionEnd・SessionStart のフック（封印を移す・戻す） | 未確認。確かめる点: /exit・Ctrl+D・Ctrl+C・端末を閉じる・/clear で時間の内に動くか・--resume・--continue・/resume（SDK と -p の --resume を含む）で同じ session_id になるか・そのときの source の値・--fork-session で新しい id になるか。SessionStart は startup・clear のほか（resume・compact・未知の値）で封印に戻す。動かない終わり方では封印が残る（`incident.md` の 4 章の 5） |
+| Read の file_path の trim（先頭の空白・全角空白・BOM・タブを除いてから開くか） | `-p` の default で、モデルが先頭に空白・全角空白・BOM・タブを付けた file_path は、PreToolUse のフックに渡る前に除かれ、区切りを `\` にした絶対パスになり、その形で開いた（Windows・2.1.317・確認日 2026-11-24）。Linux・macOS は未確認 |
+| SessionStart の systemMessage の表示（封印を戻せなかった旨が利用者に見えるか） | `-p` では表示されない（text の出力にも stream-json の本文にも出ず、`--include-hook-events` のフックのイベントの中にだけある。Windows・2.1.317・確認日 2026-11-24）。対話の画面での表示は未確認 |
+| SessionEnd・SessionStart のフック（封印を移す・戻す） | `-p` で確かめた（Windows・2.1.317・確認日 2026-11-24）: 始めは source=startup。`--resume <id>` と `--continue` は同じ session_id で source=resume。`--resume <id> --fork-session` は新しい session_id で source=fork（入力に元の id は無く、封印の記録が無いので戻らない）。SessionEnd は reason=other で動いた。未確認: 対話の /exit・Ctrl+D・Ctrl+C・端末を閉じる・/clear で時間の内に動くか・対話の /resume と SDK の再開の値。SessionStart は startup・clear のほか（resume・compact・fork・未知の値）で、同じ session_id の記録があれば封印に戻す。動かない終わり方では封印が残る（`incident.md` の 4 章の 5） |
 
 - 動的確認の可否は版ではなく能力（窓を開く前の canary の記録）で決める。版は表示だけに使う
 
