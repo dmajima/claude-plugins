@@ -186,11 +186,12 @@ class ConfigValues(Base):
                 self.assert_network([".git/config"])
 
     def test_local_values_pass(self):
+        # 前の行の excludes-home（core.excludesFile = ~/.gitignore_global を通す）は LD-102 の (2) と合わないので
+        # test_path_settings_are_refused へ移した
         rows = (
             ("hooks-relative", "[core]\n\thooksPath = .githooks\n"),
             ("remote-https", '[remote "origin"]\n\turl = https://example.invalid/x.git\n'),
             ("remote-scp", '[remote "origin"]\n\turl = git@example.invalid:x.git\n'),
-            ("excludes-home", "[core]\n\texcludesFile = ~/.gitignore_global\n"),
             ("comment-after-value", "[core]\n\teditor = vim # " + CFG_SLASH + "\n"),
             ("comment-line", "# path = " + CFG_SLASH + "\n; path = " + CFG_SLASH + "\n"),
             ("quoted-space", '[core]\n\teditor = "vim -f"\n'),
@@ -244,13 +245,72 @@ class ConfigValues(Base):
                 self.assert_network([".git/config"])
 
     def test_relative_value_reaching_net(self):
-        # 相対の設定の値（core.excludesFile は git の cwd〔確かめた根〕から開かれる）は、根・git のフォルダと結んで字句どおりに
-        # 解いた経路でも /net を見る（Windows でない OS。Windows では /net を見ないのでローカルの値として通る）
-        self.add_config("[core]\n\texcludesFile = " + "../" * 40 + "net/" + HOST + "/x\n")
+        # 相対の設定の値は、根・git のフォルダと結んで字句どおりに解いた経路でも /net を見る（Windows でない OS。Windows では
+        # /net を見ないのでローカルの値として通る）。core.excludesFile は LD-102 の (2) で鍵だけで止まるので core.hooksPath で確かめる
+        self.add_config("[core]\n\thooksPath = " + "../" * 40 + "net/" + HOST + "/x\n")
         if os.name == "nt":
             self.assert_passes()
         else:
             self.assert_network([".git/config"])
+
+    def test_path_settings_are_refused(self):
+        # LD-102 の (2): 対象の設定（config・config.worktree）に core.excludesFile・core.attributesFile があれば、値によらず git を
+        # 呼ばない（git がパスとして開き、その先のリンクをたどり得るため。~ で始まる値・大文字の鍵も同じ）
+        rows = (
+            ("excludes-home", "config", "[core]\n\texcludesFile = ~/.gitignore_global\n"),
+            ("excludes-relative", "config", "[core]\n\texcludesFile = .bb-excludes\n"),
+            ("attributes", "config", "[core]\n\tattributesFile = .bb-attributes\n"),
+            ("upper-key", "config", "[CORE]\n\tEXCLUDESFILE = x\n"),
+            ("config-worktree", "config.worktree", "[core]\n\tattributesFile = x\n"),
+        )
+        for row_id, name, text in rows:
+            with self.subTest(id=row_id):
+                self.fresh()
+                if name == "config":
+                    self.add_config(text)
+                else:
+                    tl.write(self.git_path(name), text)
+                self.assert_refused(git_ro.DETAIL_PATH_SETTING)
+
+    def worktree_value(self, row_id):
+        """行の core.worktree の値（行ごとの新しいリポジトリの根から作る）"""
+        root_slash = safe_io.to_slash(self.repo)
+        return {
+            "parent-of-git-dir": "..",
+            "absolute-root": root_slash,
+            "absolute-root-other-case": root_slash.upper(),
+            "elsewhere": safe_io.to_slash(self.sb.path("elsewhere")),
+            "exits-the-root": "../../" + os.path.basename(self.repo),
+            "trailing-separator": "../",
+            "dot-part": "../.",
+            "inner-dotdot": root_slash + "/sub/..",
+            "empty": "",
+            "sub-folder": "../sub",
+        }[row_id]
+
+    def test_worktree_setting(self):
+        # LD-102 の (1): core.worktree は、字句どおりに解いた綴りが確かめた根と同じときだけ受ける（ファイルシステムに触れない。
+        # 相対の値の先頭の .. で出るフォルダは、探索の中でリンクでないと確かめたものに限る。exits-the-root は根を出て戻る形で、
+        # 根そのものはリンクでないと確かめていないので受けない）。通る行は実際の git がその設定で動く
+        passes = ["parent-of-git-dir", "absolute-root"] + (["absolute-root-other-case"] if os.name == "nt" else [])
+        refused = ["elsewhere", "exits-the-root", "trailing-separator", "dot-part", "inner-dotdot", "empty", "sub-folder"]
+        for row_id in passes + refused:
+            with self.subTest(id=row_id):
+                self.fresh()
+                os.makedirs(self.sb.path("elsewhere"), exist_ok=True)
+                os.makedirs(os.path.join(self.repo, "sub"), exist_ok=True)
+                self.add_config("[core]\n\tworktree = %s\n" % self.worktree_value(row_id))
+                if row_id in passes:
+                    self.assert_passes()
+                else:
+                    self.assert_refused(git_ro.DETAIL_WORKTREE)
+        for row_id, text in (("no-value", "[core]\n\tworktree\n"),
+                             ("second-value-differs", "[core]\n\tworktree = ..\n\tworktree = ../sub\n")):
+            # 値の無い鍵・2 度目の値が違う鍵（git は後の値を使う）も受けない。config.worktree の鍵も同じ
+            with self.subTest(id=row_id):
+                self.fresh()
+                tl.write(self.git_path("config.worktree"), text)
+                self.assert_refused(git_ro.DETAIL_WORKTREE)
 
     def test_unparsable_config_is_unverified(self):
         # git が読めない設定（形の誤り）は確かめられないとして git を呼ばない

@@ -290,12 +290,37 @@ class Unverifiable(unittest.TestCase):
             self.skipTest("フォルダへのリンクを作れない環境")
         self.assertEqual(self._reasons(target)["reasons"], ["git_dir_link"])
 
-    def test_toplevel_mismatch(self):
+    def test_core_worktree_elsewhere_stops_before_git(self):
+        # LD-102 の (1): 対象の設定の core.worktree が確かめた根と違う所を指すと、git_ro は git を呼ばない（git が別の作業ツリーを
+        # 使う形は、git を呼ぶ前に止まる）。前の期待（git を呼んでから toplevel_mismatch）はこの決定と合わない
         target = self.sb.init_repo(self.sb.path("wt-mismatch"), {"a.txt": "a\n"})
         elsewhere = self.sb.path("elsewhere")
         os.makedirs(elsewhere)
         self.sb.git(["config", "core.worktree", elsewhere.replace("\\", "/")], target)
-        self.assertEqual(self._reasons(target)["reasons"], ["toplevel_mismatch"])
+        calls = []
+        real = self.sb.runner()
+
+        def runner(argv, cwd):
+            calls.append(list(argv))
+            return real(argv, cwd)
+
+        self.assertEqual(self._reasons(target, git=runner)["reasons"], ["git_metadata_link"])
+        self.assertEqual(calls, [])
+
+    def test_toplevel_mismatch(self):
+        # git_ro の確かめを外れて git の作業ツリーの最上位が対象と違ったときの備え（tree_guard の分岐）: rev-parse --show-toplevel
+        # だけ別のフォルダを返す実行器で、toplevel_mismatch の検査不能になる
+        target = self.sb.init_repo(self.sb.path("top-mismatch"), {"a.txt": "a\n"})
+        elsewhere = self.sb.path("elsewhere-top")
+        os.makedirs(elsewhere)
+        real = self.sb.runner()
+
+        def runner(argv, cwd):
+            if "--show-toplevel" in argv:
+                return (0, safe_io.to_slash(elsewhere) + "\n", "")
+            return real(argv, cwd)
+
+        self.assertEqual(self._reasons(target, git=runner)["reasons"], ["toplevel_mismatch"])
 
     def test_inv43_safe_directory(self):
         target = self.sb.init_repo(self.sb.path("unsafe"), {"a.txt": "a\n"})

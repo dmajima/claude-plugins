@@ -7,6 +7,8 @@
 #   呼ばない。対照として、その配置で実際の git が確かめていない所を使うこと（印のファイルを読む・別の git のフォルダを使う・
 #   上の段の .git へ進む）を示す（git_ro が見逃すと git が使う配置であることの確かめ）
 # - 親に有効な .git があり子の .git が git にとって無効な形で、git_ro の環境（GIT_CEILING_DIRECTORIES）の実際の git が親を使わない
+# - LD-102: 実際の git の submodule（core.worktree が根へ戻る形）は通り、core.worktree が別の場所・リンクを経た場所のとき・
+#   core.excludesFile・core.attributesFile があるときは、実際の git がその場所・印のファイルを使うことを対照に、実行器を呼ばない
 # - 印はすべてローカルのファイル。ネットワークの綴りは使わない。git が無い環境では未実施（環境）
 import sys
 
@@ -131,6 +133,21 @@ class Accepted(Base):
         tl.write(os.path.join(relative, ".git"), "gitdir: ../sep.git\n")
         self.assert_same(relative)
 
+    def test_submodule(self):
+        # LD-102 の (1): 実際の git の submodule（gitfile が .git/modules/<名前> を指し、その config の core.worktree が作業ツリーの
+        # 根へ戻る相対パス）は通り、git の結果と一致する
+        lib = self.repo("lib")
+        top = self.repo("super")
+        proc = self.sb.git(["-c", "protocol.file.allow=always", "submodule", "add", "-q", safe_io.to_slash(lib), "deps/lib"], top,
+                           check=False)
+        if proc.returncode != 0:
+            self.skipTest("環境: submodule を作れない（" + proc.stderr.strip()[:80] + "）")
+        sub = os.path.join(top, "deps", "lib")
+        module_config = os.path.join(top, ".git", "modules", "deps", "lib", "config")
+        value = self.plain_git(["config", "--file", module_config, "--get", "core.worktree"], top).stdout.strip()
+        self.assertTrue(value.startswith("../"), value)
+        self.assert_same(sub)
+
     def test_original_spelling_is_kept(self):
         # LD-99 の (6): lstat は値の元の綴りで行う（normcase の綴りで lstat しない）
         separate = self.sb.path("Mixed")
@@ -241,6 +258,68 @@ class ReportedLayouts(Base):
         root = self.sb.path("gf-utf8")
         tl.write(os.path.join(root, ".git"), b"gitdir: ev\xffil\n")
         self.assert_refused(root, detail=git_ro.DETAIL_NONCANONICAL)
+
+
+def make_dir_link(source, link):
+    """フォルダのリンク（Windows は junction）を作る。作れなければ False"""
+    try:
+        if WINDOWS:
+            import _winapi
+
+            _winapi.CreateJunction(source, link)
+        else:
+            os.symlink(source, link, target_is_directory=True)
+        return True
+    except (OSError, AttributeError, ImportError):
+        return False
+
+
+class WorktreeAndPathSettings(Base):
+    """LD-102: 実際の git は対象の設定の core.worktree を作業ツリーとして使い、core.excludesFile・core.attributesFile のファイルを
+    開く。git_ro は、core.worktree が確かめた根と同じ所でなければ、また 2 つのパスの設定があれば、表の実行器を呼ばない"""
+
+    def test_worktree_elsewhere(self):
+        repo = self.repo("wt-elsewhere")
+        elsewhere = self.sb.path("elsewhere")
+        os.makedirs(elsewhere)
+        self.sb.git(["config", "core.worktree", safe_io.to_slash(elsewhere)], repo)
+        proc = self.plain_git(["rev-parse", "--show-toplevel"], repo)
+        self.assertEqual(real(proc.stdout.strip()), real(elsewhere), proc.stderr)
+        self.assert_refused(repo, detail=git_ro.DETAIL_WORKTREE)
+
+    def test_worktree_through_a_link(self):
+        # 根を指すリンクを経た綴りも、確かめた根の綴りと違うので受けない（git はリンクの先を作業ツリーにする）
+        repo = self.repo("wt-link")
+        link = self.sb.path("link-to-root")
+        if not make_dir_link(repo, link):
+            self.skipTest("環境: フォルダのリンクを作れない")
+        try:
+            self.sb.git(["config", "core.worktree", safe_io.to_slash(link)], repo)
+            proc = self.plain_git(["rev-parse", "--show-toplevel"], repo)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assert_refused(repo, detail=git_ro.DETAIL_WORKTREE)
+        finally:
+            if WINDOWS:
+                os.rmdir(link)
+            else:
+                os.remove(link)
+
+    def test_path_settings(self):
+        rows = (
+            ("excludes", "core.excludesFile", "*.bbmark\n", ["check-ignore", "-v", "x.bbmark"], "bb-excludes:1:*.bbmark"),
+            ("attributes", "core.attributesFile", "*.txt bbattr=marker\n", ["check-attr", "bbattr", "a.txt"], "bbattr: marker"),
+        )
+        for row_id, key, content, probe, seen in rows:
+            with self.subTest(id=row_id):
+                repo = self.repo("ps-" + row_id)
+                marker = self.sb.path("bb-" + row_id)
+                tl.write(marker, content)
+                tl.write(os.path.join(repo, "x.bbmark"), "x\n")
+                self.sb.git(["config", key, safe_io.to_slash(marker)], repo)
+                # 対照: 実際の git はその印のファイルを読む
+                proc = self.plain_git(probe, repo)
+                self.assertIn(seen, proc.stdout, proc.stderr)
+                self.assert_refused(repo, detail=git_ro.DETAIL_PATH_SETTING)
 
 
 class HeadForms(Base):

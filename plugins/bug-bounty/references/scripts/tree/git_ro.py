@@ -422,6 +422,9 @@ def classify(call, raw):
 #   にして `git config --file <確かめたパス> --no-includes --null --list` を呼び、git が解いた鍵と値で判定する（自前の解き方で
 #   判定しない）。値がネットワークの綴りなら NETWORK_PATH、include.path・includeif.*.path の鍵が 1 つでもあれば、たどらずに
 #   git を呼ばない（~ の include も同じ）。大きすぎるファイルは呼ばずに METADATA_LINK
+# - LD-102: 対象の設定に core.excludesFile・core.attributesFile があれば git を呼ばない（path_setting。パスとして開かれ、その先の
+#   リンクを git がたどり得る）。core.worktree は、確かめた根と同じ所を指すとき（submodule の .git/modules/<名前>/config の形）
+#   だけ受け、違えば git を呼ばない（worktree。比べはファイルシステムに触れずに gitshape.worktree_matches で行う）
 # - git の版は固定の `git --version`（同じ作業用のフォルダ）で読み、2.38 より前か読めなければ git を呼ばない（LD-99 の (8)。
 #   同じ処理の中では実行ファイルごとに結果を使い回す）
 # - 設定と版の読み取りは、Deps.git の偽物ではなく本物の git（_meta_runner。Deps.env の PATH から探す）を使う
@@ -444,8 +447,15 @@ DETAIL_NOT_ACCEPTED = gitshape.NOT_ACCEPTED
 DETAIL_GIT_VERSION = "git_version"
 DETAIL_CONFIG = "config_unreadable"
 DETAIL_SCRATCH = "scratch"
+# LD-102 の (1)(2)
+DETAIL_WORKTREE = "worktree"
+DETAIL_PATH_SETTING = "path_setting"
 DETAILS = (DETAIL_LINK, DETAIL_UNREADABLE, DETAIL_LIMIT, DETAIL_INCLUDE, DETAIL_ALTERNATES, DETAIL_NONCANONICAL,
-           DETAIL_NOT_ACCEPTED, DETAIL_GIT_VERSION, DETAIL_CONFIG, DETAIL_SCRATCH)
+           DETAIL_NOT_ACCEPTED, DETAIL_GIT_VERSION, DETAIL_CONFIG, DETAIL_SCRATCH, DETAIL_WORKTREE, DETAIL_PATH_SETTING)
+# LD-102 の (2): 対象の設定にあれば git を呼ばない鍵（git の読み取りの命令がパスとして開き、その先のリンクを git がたどり得る。
+# 小文字。利用者のグローバルの設定の値は扱わない）
+PATH_SETTING_KEYS = frozenset(("core.excludesfile", "core.attributesfile"))
+WORKTREE_KEY = "core.worktree"
 
 
 class Metadata(object):
@@ -739,9 +749,11 @@ def version_ok(out):
     return (int(match.group(1)), int(match.group(2))) >= MIN_GIT_VERSION
 
 
-def _check_config(meta, meta_git, folder, folder_label, name, bases=()):
-    """LD-99 の (1): 確かめた設定のファイルを git に解かせ、値のネットワークの綴りと include の鍵を確かめる。bases は相対の値を
-    結ぶフォルダの候補（作業ツリーの根・git のフォルダなど。Windows でない OS の /net の判定に使う）"""
+def _check_config(meta, meta_git, folder, folder_label, name, bases=(), found=None):
+    """LD-99 の (1)・LD-102 の (1)(2): 確かめた設定のファイルを git に解かせ、値のネットワークの綴り（NETWORK_PATH）・include の鍵
+    （include）・core.excludesFile と core.attributesFile の鍵（path_setting）・確かめた根と違う所を指す core.worktree（worktree）を
+    確かめる。bases は相対の値を結ぶフォルダの候補（作業ツリーの根・git のフォルダなど。Windows でない OS の /net の判定に使う）、
+    found は受け入れた .git（core.worktree を根と比べる）"""
     label = folder_label + "/" + name
     path, st = _vet(meta, folder, [name], label)
     if path is None:
@@ -764,6 +776,13 @@ def _check_config(meta, meta_git, folder, folder_label, name, bases=()):
         return
     if any(_include_key(key) for key, _value in entries):
         meta.note(label, DETAIL_INCLUDE)
+        return
+    if any(key.lower() in PATH_SETTING_KEYS for key, _value in entries):
+        meta.note(label, DETAIL_PATH_SETTING)
+        return
+    # 鍵が何度あっても（git は最後の値を使う）、どれもが確かめた根と同じ所を指すときだけ受ける。値の無い鍵も受けない
+    if any(key.lower() == WORKTREE_KEY and not gitshape.worktree_matches(value, found) for key, value in entries):
+        meta.note(label, DETAIL_WORKTREE)
 
 
 def _discover(meta, cwd):
@@ -820,7 +839,7 @@ def _inspect_found(meta, meta_git, found):
     for folder, folder_label, name in ((common_dir, found.common_label, "config"), (git_dir, found.git_label, "config.worktree")):
         if meta.stopped:
             return
-        _check_config(meta, meta_git, folder, folder_label, name, bases)
+        _check_config(meta, meta_git, folder, folder_label, name, bases, found)
     if not meta.stopped:
         meta.git_dir, meta.common_dir, meta.work_tree = git_dir, common_dir, found.root
 

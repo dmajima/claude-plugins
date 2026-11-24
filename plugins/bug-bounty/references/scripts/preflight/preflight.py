@@ -1050,6 +1050,9 @@ GIT_DETAIL_LABELS = {
     git_ro.DETAIL_GIT_VERSION: "git の版が 2.38 より古いか読めないので git を呼んでいない",
     git_ro.DETAIL_CONFIG: "git の設定を git が読めないので git を呼んでいない",
     git_ro.DETAIL_SCRATCH: "git の設定を確かめる作業用のフォルダを用意できないので git を呼んでいない",
+    # LD-102 の (1)(2)
+    git_ro.DETAIL_WORKTREE: "git の設定の core.worktree が確かめた作業ツリーの根と違う所を指すので git を呼んでいない",
+    git_ro.DETAIL_PATH_SETTING: "git の設定に core.excludesFile か core.attributesFile があるので git を呼んでいない",
 }
 # git_ro が確かめの結果として git を呼ばなかった種類（B05 の表示に理由を出す）
 GIT_REFUSAL_KINDS = (git_ro.NETWORK_PATH, git_ro.METADATA_LINK, git_ro.BARE_REPOSITORY)
@@ -1061,6 +1064,8 @@ GIT_REFUSAL_HINTS = {
     git_ro.DETAIL_NONCANONICAL: _COPY_HINT,
     git_ro.DETAIL_NOT_ACCEPTED: _COPY_HINT,
     git_ro.DETAIL_CONFIG: _COPY_HINT,
+    git_ro.DETAIL_WORKTREE: _COPY_HINT,
+    git_ro.DETAIL_PATH_SETTING: _COPY_HINT,
     git_ro.DETAIL_GIT_VERSION: "git 2.38 以降を PATH に置いてください",
 }
 

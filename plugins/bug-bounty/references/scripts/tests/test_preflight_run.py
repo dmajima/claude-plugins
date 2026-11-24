@@ -793,6 +793,10 @@ class RemoteCheck(RunBase):
             tl.write(os.path.join(dot_git, "HEAD"), " ref: refs/heads/main\n")
         elif row_id == "git_version":
             tl.write(os.path.join(dot_git, "config"), "[core]\n\tbare = false\n")
+        elif row_id == "worktree":
+            tl.write(os.path.join(dot_git, "config"), "[core]\n\tworktree = ../../elsewhere\n")
+        elif row_id == "path_setting":
+            tl.write(os.path.join(dot_git, "config"), "[core]\n\texcludesFile = .bb-excludes\n")
 
     @contextlib.contextmanager
     def old_git(self, enabled):
@@ -820,6 +824,11 @@ class RemoteCheck(RunBase):
             ("not_accepted", "最初に見つかった .git が有効な git のフォルダの形（HEAD・objects・refs）でないので git を呼んでいない",
              "clone し直した写しで診断できます"),
             ("git_version", "git の版が 2.38 より古いか読めないので git を呼んでいない", "git 2.38 以降を PATH に置いてください"),
+            # LD-102 の (1)(2)
+            ("worktree", "git の設定の core.worktree が確かめた作業ツリーの根と違う所を指すので git を呼んでいない",
+             "clone し直した写しで診断できます"),
+            ("path_setting", "git の設定に core.excludesFile か core.attributesFile があるので git を呼んでいない",
+             "clone し直した写しで診断できます"),
         )
         for row_id, label, hint in rows:
             with self.subTest(id=row_id):

@@ -11,6 +11,8 @@
 #   core/netspell.path_network の base に任せ、ここで正規化しない）を確かめてから、元の綴りのまま部分ごとに lstat する（最初の
 #   リンクで止める。normcase は比べるときだけに使う）。相対の値の先頭の .. で出るフォルダもリンクでないことを確かめる
 #   （リンクの .. は、綴りの上の親ではなくリンクの先の親へ進むため）
+# - LD-102 の (1): 対象の設定の core.worktree は、ファイルシステムに触れずに、確かめた根と同じ所を指すときだけ受ける
+#   （worktree_matches。探索の中でリンクでないと確かめたフォルダを Discovery.verified に残して使う）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -64,10 +66,11 @@ _WINDOWS_DEVICES = frozenset(
 class Discovery(object):
     """discover の結果。status は上の状態、detail は INVALID の細目、label は問題の所の名前（.git・.git/commondir など。値は
     入れない）、link_path は LINK・LINKED_DIR のときのリンクのパス（呼び手が readlink で文字列を確かめる）。FOUND のときは
-    root（作業ツリーの根）・dot_git・kind（dir か file）・git_dir・common_dir・git_label・common_label"""
+    root（作業ツリーの根）・dot_git・kind（dir か file）・git_dir・common_dir・git_label・common_label と、verified（探索の中で
+    lstat でリンクでないフォルダと確かめたフォルダの、比べる形〔dir_key〕の並び。worktree_matches が使う）"""
 
     __slots__ = ("status", "detail", "label", "link_path", "root", "dot_git", "kind", "git_dir", "common_dir", "git_label",
-                 "common_label")
+                 "common_label", "verified")
 
     def __init__(self, status, detail=None, label=None, link_path=None):
         self.status = status
@@ -81,6 +84,12 @@ class Discovery(object):
         self.common_dir = None
         self.git_label = None
         self.common_label = None
+        self.verified = []
+
+
+def dir_key(path):
+    """フォルダを比べる形（字句どおりに正規化し、大文字小文字は比べるときだけ揃える。ファイルシステムに触れない）"""
+    return os.path.normcase(os.path.normpath(path))
 
 
 def default_lstat(path):
@@ -220,11 +229,12 @@ def _root_of(drive):
     return (drive + os.sep) if drive else os.sep
 
 
-def vet_value(base, value, label, lstat=None):
+def vet_value(base, value, label, lstat=None, verified=None):
     """値の先（フォルダ）を、元の綴りのまま部分ごとに lstat で確かめる。Discovery（FOUND なら git_dir に先のパス）を返す:
     - 絶対パスはその根から、相対パスは基点から。先頭の .. で出るフォルダ（基点とその親）もリンクでないフォルダであること
     - 途中のリンクで止める（LINK。link_path にリンクのパス。先をたどらない）、無い・フォルダでない（INVALID の NOT_ACCEPTED）、
-      lstat の失敗（UNREADABLE）"""
+      lstat の失敗（UNREADABLE）
+    - verified（並び）を渡すと、リンクでないフォルダと確かめたフォルダの比べる形を足す"""
     lstat = lstat or default_lstat
     if value.absolute:
         current = _root_of(value.drive)
@@ -232,7 +242,7 @@ def vet_value(base, value, label, lstat=None):
     else:
         current = base
         for _ in range(value.up):
-            found = _check_dir(current, label, lstat)
+            found = _check_dir(current, label, lstat, verified)
             if found is not None:
                 return found
             parent = os.path.dirname(current)
@@ -241,12 +251,12 @@ def vet_value(base, value, label, lstat=None):
             current = parent
         names = list(value.parts)
     if not names:
-        found = _check_dir(current, label, lstat)
+        found = _check_dir(current, label, lstat, verified)
         if found is not None:
             return found
     for name in names:
         current = os.path.join(current, name)
-        found = _check_dir(current, label, lstat)
+        found = _check_dir(current, label, lstat, verified)
         if found is not None:
             return found
     result = Discovery(FOUND)
@@ -254,8 +264,8 @@ def vet_value(base, value, label, lstat=None):
     return result
 
 
-def _check_dir(path, label, lstat):
-    """path がリンクでないフォルダなら None、ほかは問題の Discovery"""
+def _check_dir(path, label, lstat, verified=None):
+    """path がリンクでないフォルダなら None（verified に足す）、ほかは問題の Discovery"""
     st, failed = lstat(path)
     if failed:
         return Discovery(UNREADABLE, label=label)
@@ -265,10 +275,12 @@ def _check_dir(path, label, lstat):
         return Discovery(LINK, label=label, link_path=path)
     if not stat.S_ISDIR(st.st_mode):
         return Discovery(INVALID, NOT_ACCEPTED, label)
+    if verified is not None:
+        verified.append(dir_key(path))
     return None
 
 
-def locate(base, data, label, lstat=None, windows=None):
+def locate(base, data, label, lstat=None, windows=None, verified=None):
     """gitfile・commondir の値（末尾の CR・LF を除いたバイト列）を確かめて先のフォルダを求める（Discovery。FOUND なら git_dir）。
     lstat の前に、値を基点（gitfile は作業ツリーの根、commondir は git のフォルダ）と結んで字句どおりに解いた経路でも
     ネットワークの綴りを確かめる（LD-99 の (7)。netspell.path_network の base。Windows でない OS の /net）"""
@@ -279,7 +291,36 @@ def locate(base, data, label, lstat=None, windows=None):
         return Discovery(INVALID, NONCANONICAL, label)
     if netspell.path_network(value.text, windows=windows, base=base):
         return Discovery(NETWORK, label=label)
-    return vet_value(base, value, label, lstat)
+    return vet_value(base, value, label, lstat, verified)
+
+
+def worktree_matches(value, found, windows=None):
+    """LD-102 の (1): 対象の設定の core.worktree の値（git が解いた文字列）が、受け入れた .git（found）の作業ツリーの根と同じ所を
+    指すか。ファイルシステムに触れずに決める:
+    - 値は正規の形（canonical_value。. の部分・途中の ..・絶対パスの .. を含まない）に限る。絶対パスはその綴りを、相対パスは
+      git のフォルダと結んで字句どおりに解いた綴りを、根と比べる（大文字小文字は比べるときだけ揃える）
+    - 相対パスの先頭の .. で出るフォルダは、探索の中でリンクでないフォルダと確かめたもの（found.verified）に限る（リンクの ..
+      は綴りの上の親ではなくリンクの先の親へ進み、git は chdir でその先を作業ツリーにするため）
+    - submodule の .git/modules/<名前>/config の形（git のフォルダから作業ツリーの根へ戻る相対パス）はこれで通る"""
+    if not isinstance(value, str) or found is None or found.git_dir is None or found.root is None:
+        return False
+    canon, _problem = canonical_value(value.encode("utf-8", "replace"), windows)
+    if canon is None:
+        return False
+    if canon.absolute:
+        path = os.path.join(_root_of(canon.drive), *canon.parts) if canon.parts else _root_of(canon.drive)
+    else:
+        verified = set(found.verified)
+        current = found.git_dir
+        for _ in range(canon.up):
+            if dir_key(current) not in verified:
+                return False
+            parent = os.path.dirname(current)
+            if not parent or _same(parent, current):
+                return False
+            current = parent
+        path = os.path.join(current, *canon.parts) if canon.parts else current
+    return dir_key(path) == dir_key(found.root)
 
 
 def bare_shape(folder, lstat=None):
@@ -293,10 +334,12 @@ def bare_shape(folder, lstat=None):
     return present("HEAD") and ((present("objects") and present("refs")) or present("commondir"))
 
 
-def accept_git_dir(git_dir, git_label, lstat=None, windows=None):
-    """進む側の受け入れ（厳しい形）。Discovery（FOUND なら git_dir・common_dir・git_label・common_label）を返す。
-    HEAD の形・objects と refs が合わないときの label は .git（受け入れの不合格）、リンクは見つかった所の名前"""
+def accept_git_dir(git_dir, git_label, lstat=None, windows=None, verified=None):
+    """進む側の受け入れ（厳しい形）。Discovery（FOUND なら git_dir・common_dir・git_label・common_label・verified）を返す。
+    HEAD の形・objects と refs が合わないときの label は .git（受け入れの不合格）、リンクは見つかった所の名前。verified は
+    それまでにリンクでないフォルダと確かめたフォルダの比べる形の並び（commondir の先を確かめた分を足す）"""
     lstat = lstat or default_lstat
+    verified = [] if verified is None else verified
     head = os.path.join(git_dir, "HEAD")
     st, failed = lstat(head)
     if failed:
@@ -326,7 +369,7 @@ def accept_git_dir(git_dir, git_label, lstat=None, windows=None):
         data, _missing = _read(path, COMMONDIR_MAX_BYTES)
         if data is None:
             return Discovery(UNREADABLE, label=commondir_label)
-        found = locate(git_dir, strip_line_end(data), commondir_label, lstat, windows)
+        found = locate(git_dir, strip_line_end(data), commondir_label, lstat, windows, verified)
         if found.status != FOUND:
             return found
         common_dir = found.git_dir
@@ -347,6 +390,7 @@ def accept_git_dir(git_dir, git_label, lstat=None, windows=None):
     result.common_dir = common_dir
     result.git_label = git_label
     result.common_label = common_label
+    result.verified = verified
     return result
 
 
@@ -359,10 +403,11 @@ def _from_gitfile(root, dot_git, st, lstat, windows):
     value = gitfile_value(data)
     if value is None:
         return Discovery(INVALID, NONCANONICAL, ".git")
-    found = locate(root, value, ".git", lstat, windows)
+    verified = []
+    found = locate(root, value, ".git", lstat, windows, verified)
     if found.status != FOUND:
         return found
-    return accept_git_dir(found.git_dir, ".git-dir", lstat, windows)
+    return accept_git_dir(found.git_dir, ".git-dir", lstat, windows, verified)
 
 
 def discover(start, boundary=None, linked_dirs=None, lstat=None, windows=None):
@@ -396,7 +441,8 @@ def discover(start, boundary=None, linked_dirs=None, lstat=None, windows=None):
             elif stat.S_ISREG(st.st_mode):
                 found = _from_gitfile(current, dot_git, st, lstat, windows)
             elif stat.S_ISDIR(st.st_mode):
-                found = accept_git_dir(dot_git, ".git", lstat, windows)
+                # .git のフォルダそのものはリンクでないと lstat で確かめた（verified の最初）
+                found = accept_git_dir(dot_git, ".git", lstat, windows, [dir_key(dot_git)])
             else:
                 found = Discovery(INVALID, NOT_ACCEPTED, ".git")
             if found.status == FOUND:

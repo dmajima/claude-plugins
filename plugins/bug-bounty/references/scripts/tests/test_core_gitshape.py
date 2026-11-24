@@ -318,6 +318,51 @@ class VetValue(unittest.TestCase):
                 self.assertEqual((found.status, found.detail), (gitshape.INVALID, gitshape.NOT_ACCEPTED))
 
 
+class WorktreeMatches(unittest.TestCase):
+    """LD-102 の (1): core.worktree の値が確かめた根と同じ所を指すか（ファイルシステムに触れない。lstat の偽物を一度も呼ばない）"""
+
+    def found(self, root, git_dir, verified):
+        result = gitshape.Discovery(gitshape.FOUND)
+        result.root = root
+        result.git_dir = git_dir
+        result.verified = [gitshape.dir_key(path) for path in verified]
+        return result
+
+    def setUp(self):
+        top = os.path.abspath(os.sep + "bbtop")
+        self.super = os.path.join(top, "super")
+        self.root = os.path.join(self.super, "deps", "lib")
+        self.git_dir = os.path.join(self.super, ".git", "modules", "deps", "lib")
+        # submodule の gitfile（gitdir: ../../.git/modules/deps/lib）を確かめたときに、リンクでないと確かめたフォルダ
+        self.chain = [self.root, os.path.join(self.super, "deps"), os.path.join(self.super, ".git"),
+                      os.path.join(self.super, ".git", "modules"), os.path.join(self.super, ".git", "modules", "deps"), self.git_dir]
+
+    def test_submodule_form(self):
+        found = self.found(self.root, self.git_dir, self.chain)
+        touch = AssertionError("ファイルシステムに触れた")
+        with mock.patch.object(os, "lstat", side_effect=touch), mock.patch.object(os, "stat", side_effect=touch):
+            self.assertTrue(gitshape.worktree_matches("../../../../deps/lib", found))
+        # 確かめていないフォルダ（.git/modules）を .. で出る形は受けない
+        partial = self.found(self.root, self.git_dir, [path for path in self.chain if not path.endswith("modules")])
+        self.assertFalse(gitshape.worktree_matches("../../../../deps/lib", partial))
+
+    def test_absolute_and_case(self):
+        found = self.found(self.root, self.git_dir, self.chain)
+        spelled = self.root.replace(os.sep, "/")
+        self.assertTrue(gitshape.worktree_matches(spelled, found))
+        self.assertEqual(gitshape.worktree_matches(spelled.upper(), found), os.name == "nt")
+
+    def test_refused(self):
+        found = self.found(self.root, self.git_dir, self.chain)
+        rows = (None, "", "../../../../deps", "../../../../deps/lib/", "../../../../deps/./lib", "../../../../deps/x/../lib",
+                "../../../../deps/lib ", " ../../../../deps/lib", '"../../../../deps/lib"', self.super.replace(os.sep, "/"),
+                "../../../../../../../../../../deps/lib")
+        for value in rows:
+            with self.subTest(value=value):
+                self.assertFalse(gitshape.worktree_matches(value, found))
+        self.assertFalse(gitshape.worktree_matches("..", None))
+
+
 class BareShape(unittest.TestCase):
     """止める側の bare の形は緩い（HEAD は種類・中身によらない。objects と refs か commondir）"""
 
