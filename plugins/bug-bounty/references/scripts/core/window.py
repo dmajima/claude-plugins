@@ -442,6 +442,8 @@ def new_state(run_id, mode):
         "local_nonce": None,
         # LD-85 の穴の補い: 対象を読む段（B15〜B20・B22〜B30）を起動した時点で、終了コードによらず dispatch が段の ID を足す
         "read_steps": [],
+        # LD-98 の (3): 起動した B04〜B30 の段の ID（終了コードによらず、起動の時点で dispatch が足す。B03 の steps_before が見る）
+        "steps_started": [],
     }
 
 

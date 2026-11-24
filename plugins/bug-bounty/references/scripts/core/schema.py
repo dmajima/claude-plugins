@@ -279,7 +279,8 @@ STATE = Obj(
         "steps": Arr(Obj(required={"cmd": Str(min_len=1, max_len=64), "at": Time()}, extra=True), max_items=100000),
         "local_nonce": Nullable(Obj(extra=True)),
     },
-    optional={"read_steps": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64)},
+    # steps_started: 起動した B04〜B30 の段の ID（LD-98 の (3)。終了コードによらず、起動の時点で dispatch が足す）
+    optional={"read_steps": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64), "steps_started": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64)},
 )
 
 WINDOW = Obj(

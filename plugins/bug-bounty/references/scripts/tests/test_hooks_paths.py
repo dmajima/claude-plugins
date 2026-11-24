@@ -14,6 +14,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -213,6 +214,49 @@ class DirectFunctions(PathBase):
     )
     # NT の名前空間の接頭辞に似ているが当たらない綴り（? が 1 つ・区切りが続かない・先頭が区切りでない）
     NOT_NT = ("/?/x", "\\?\\x", "/??x", "??/x", "/?x/a.txt", "C:\\??\\x")
+    # LD-98 の (1): JS の trim で除かれる文字（先頭の空白・全角空白・BOM・タブ）を前に置いたネットワークの綴り
+    TRIM_PREFIXES = (" ", "\u3000", "\ufeff", "\t")
+    TRIMMED = tuple(prefix + value for prefix in TRIM_PREFIXES
+                    for value in ("//attacker.example/s/x", "\\\\attacker.example\\s\\x", "\\??\\UNC\\attacker.example\\s\\x", "  \t/??/C:/x"))
+
+    def test_trimmed_head(self):
+        with forbid_fs(None) as calls:
+            for value in self.TRIMMED:
+                with self.subTest(value=value):
+                    self.assertTrue(guard.network_spelling(guard.js_trim(value)))
+                    for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
+                        self.assertFalse(guard.path_fields_ok(tool, {field: value}))
+                    self.assertFalse(guard.write_allowed(value + "/args.txt", self.win, self.deps, self.allow))
+            # 末尾・途中にあるだけ、または除いた後がふつうのパスなら止めない
+            for value in ("C:/x ", "C:/x\u3000", " C:/x", "\u3000a.txt", "\ufeffC:/x", "\tC:/x", "C:/a b/c.txt", " /home/x"):
+                with self.subTest(value=value):
+                    self.assertTrue(guard.path_fields_ok("Read", {"file_path": value}))
+        self.assertEqual(calls, [])
+
+    def test_trimmed_head_in_window_and_seal(self):
+        # LD-98 の (1): Read の file_path の先頭の空白・全角空白・BOM・タブの 4 通りは、窓の中では deny.network_path、
+        # 封印のモードでは deny.sealed（どちらもファイルシステムに触れない）
+        for mode in ("window", "sealed"):
+            if mode == "sealed":
+                window.create_seal(self.deps, SID, RUN)
+                window.close_window(self.deps, SID)
+            for prefix in self.TRIM_PREFIXES:
+                value = prefix + "\\\\attacker.example\\s\\x"
+                with self.subTest(mode=mode, prefix=repr(prefix)):
+                    raw = self.raw("Read", self.tool_input("Read", "file_path", value))
+                    with forbid_fs(value) as calls:
+                        decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
+                    self.assertEqual(calls, [])
+                    self.assertEqual((decision.exit_code, decision.code), (2, "deny.network_path" if mode == "window" else "deny.sealed"))
+
+    def test_trim_chars_are_the_js_set(self):
+        # JS の String.prototype.trim の WhiteSpace（タブ・VT・FF・空白・NBSP・BOM・Zs の全部）と LineTerminator（LF・CR・LS・PS）
+        import unicodedata
+
+        spaces = set(chr(code) for code in range(0x10000) if unicodedata.category(chr(code)) == "Zs")
+        expected = spaces | set("\t\v\f\ufeff\n\r\u2028\u2029")
+        self.assertEqual(set(guard.JS_TRIM_CHARS), expected)
+        self.assertEqual(len(guard.JS_TRIM_CHARS), len(expected))
 
     def test_nt_prefix_neighbours(self):
         for value in self.NOT_NT:
@@ -368,18 +412,27 @@ def compact(tool, tool_input):
 class FastPathParity(unittest.TestCase):
     """bash の段（guard_fast_ok）が通す入力は、python の段（path_fields_ok）も通す。ネットワークの綴りは bash の段で通さない"""
 
+    @staticmethod
+    def read_fast(value):
+        """LD-98 の (1): Read の file_path を bash の段だけで通すのは、1 文字目が英字か、区切り 1 つの後に区切り以外が続く形だけ
+        （ほかは python の段が trim してから判定する）"""
+        return bool(re.match(r"[A-Za-z]|[/\\][^/\\]", value))
+
     def rows(self):
         net = DirectFunctions.NETWORK
         rows = []
         for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
             anywhere = tool != "Read"
-            for value in net:
+            for value in net + DirectFunctions.TRIMMED:
                 rows.append(("%s-%s-net-%r" % (tool, field, value), compact(tool, {field: value}), False))
-            for value in ("C:\\Users\\x\\a.txt", "C:/Users/x/a.txt", "/home/x", "a.txt", "\\single", "**/*.py", "日本語/ファイル.txt", "**/*.{js,ts}"):
-                rows.append(("%s-%s-ok-%r" % (tool, field, value), compact(tool, {field: value}), True))
-            # 途中の区切り 2 つ・NT の接頭辞の形（LD-94 の (1)）: Read は先頭だけを見るので通し、Grep・Glob は止める
+            for value in ("C:\\Users\\x\\a.txt", "C:/Users/x/a.txt", "/home/x", "a.txt", "\\single", "**/*.py", "日本語/ファイル.txt", "**/*.{js,ts}",
+                          " C:/x", "\u3000a.txt", "./a.txt", "1.txt", ""):
+                want = self.read_fast(value) if tool == "Read" else True
+                rows.append(("%s-%s-ok-%r" % (tool, field, value), compact(tool, {field: value}), want))
+            # 途中の区切り 2 つ・NT の接頭辞の形（LD-94 の (1)）: Read は先頭だけを見るので通し（1 文字目の形が高速経路に合うもの）、
+            # Grep・Glob は止める
             for value in DirectFunctions.MIDDLE + ("C:\\\\u0041",):
-                rows.append(("%s-%s-middle-%r" % (tool, field, value), compact(tool, {field: value}), not anywhere))
+                rows.append(("%s-%s-middle-%r" % (tool, field, value), compact(tool, {field: value}), self.read_fast(value) if not anywhere else False))
         rows += [
             ("read-no-field", compact("Read", {}), True),
             ("grep-no-path", compact("Grep", {"pattern": "x"}), True),

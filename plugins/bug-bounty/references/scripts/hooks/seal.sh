@@ -9,7 +9,9 @@
 # - 移すのはリンクでない通常のファイルだけ。基点から置き場所までのフォルダがリンクなら移さない。移し先に何かあれば移さない
 #   （移せないときは封印が control に残る側に倒れる。end で移せなければ、そのセッションは封印のまま。end の session_id は
 #   先頭の鍵だけから取る〔取れなければ移さない〕）
-# - 終了コードは常に 0。標準出力には何も出さない（SessionStart の標準出力は会話に入る）。標準エラーには失敗の 1 行だけ
+# - 終了コードは常に 0。標準エラーには失敗の 1 行だけ。標準出力は、start で封印を戻せなかったときの
+#   {"systemMessage": ...} の 1 行だけ（LD-98 の (6)。利用者に知らせる。解除の方法・命令は書かない）。ほかは何も出さない
+#   （SessionStart の JSON でない標準出力は会話に入る）
 # - sealed-ended は自動では消さない（ローカルデータの削除は手動）
 # bash 3.2 の書き方に限る。入力の本文と環境変数の値を残さない
 # 試験は「source seal.sh --source-only」で関数の定義だけを読み込める
@@ -24,6 +26,9 @@ SEAL_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"(
 # start（封印に戻す側）だけで使う: 鍵が入力の中にちょうど 1 回あるときの値（鍵の順が変わっても戻せるように）
 SEAL_RE_SID_ANY='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
 SEAL_RE_SOURCE='"source"[[:space:]]*:[[:space:]]*"([a-z]{1,32})"'
+# LD-98 の (6): start で封印を戻せなかったときに、SessionStart の出力（systemMessage）で利用者に知らせる 1 行
+# （JSON の文字列にそのまま入れるので、" と \ と制御文字を含めない。試験で確かめる）
+SEAL_START_FAILED='bug-bounty: 診断の後のセッションの封印を戻せませんでした（このセッションでは、フックが道具の呼び出しを止めません）。診断の後の作業は新しいセッションで行ってください'
 
 SEAL_HEAD=
 SEAL_SID=
@@ -78,9 +83,17 @@ seal_end() {
   exit 0
 }
 
+seal_start_failed() {
+  # $1 標準エラーの 1 行。LD-98 の (6): 封印を戻せなかったことを、標準出力の {"systemMessage": ...} の 1 行で利用者に知らせる
+  seal_note "$1"
+  printf '{"systemMessage":"%s"}\n' "$SEAL_START_FAILED"
+  exit 0
+}
+
 seal_start() {
   # SessionStart: source が startup か clear のときだけ戻さない（新しい session_id のセッション）。それ以外は
-  # sealed-ended/{sid}.json → control/{sid}/seal.json（LD-92 の (1)。未知の値・欠落・空・鍵が 2 回も戻す側）
+  # sealed-ended/{sid}.json → control/{sid}/seal.json（LD-92 の (1)。未知の値・欠落・空・鍵が 2 回も戻す側）。
+  # 戻せなければ利用者に知らせる（seal_start_failed。LD-98 の (6)）
   local src="$SEAL_BASE/sealed-ended/$SEAL_SID.json" dir="$SEAL_BASE/control/$SEAL_SID"
   if [[ $SEAL_HEAD != *'"source"'*'"source"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SOURCE ]]; then
     case ${BASH_REMATCH[1]} in
@@ -92,11 +105,10 @@ seal_start() {
   fi
   if ! seal_plain_dir "$SEAL_BASE" || ! seal_plain_dir "$SEAL_BASE/sealed-ended" || ! seal_make_dir "$SEAL_BASE/control" ||
     ! seal_make_dir "$dir"; then
-    seal_note "封印の置き場所を確かめられないので、封印を戻せません"
-    exit 0
+    seal_start_failed "封印の置き場所を確かめられないので、封印を戻せません"
   fi
   if seal_absent "$dir/seal.json"; then
-    seal_move "$src" "$dir/seal.json" || seal_note "封印を戻せませんでした"
+    seal_move "$src" "$dir/seal.json" || seal_start_failed "封印を戻せませんでした"
   fi
   exit 0
 }

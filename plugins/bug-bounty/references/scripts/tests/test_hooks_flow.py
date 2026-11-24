@@ -408,7 +408,10 @@ class BeforeCanary(FlowBase):
         self.start()
         self.assertEqual(self.run_with(["preflight", "run", "--run", RUN], 0), 0)
         self.assertEqual(self.run_with(["scope", "show", "--run", RUN], 0), 0)
-        self.assertEqual([step["cmd"] for step in window.load_state(self.deps, RUN)["steps"]], ["session start", "preflight run", "scope show"])
+        state = window.load_state(self.deps, RUN)
+        self.assertEqual([step["cmd"] for step in state["steps"]], ["session start", "preflight run", "scope show"])
+        # LD-98 の (3): 起動した B04〜B30 は steps_started にも残る（終了コードによらない。読む段だけが read_steps にも残る）
+        self.assertEqual((state["steps_started"], state["read_steps"]), (["B05", "B07"], []))
 
     def test_progressed_run_is_not_confirmed(self):
         # canary の記録が合っても、B03 の前に終了コード 0 の段（steps）か、読む段（read_steps）があれば合格にしない
@@ -440,14 +443,42 @@ class BeforeCanary(FlowBase):
         self.run_with(["preflight", "run", "--run", RUN], 0)
         self.assert_not_opened(dispatch.canary_check(self.deps, RUN, self.nonce), "no_record")
 
-    def test_only_session_start_opens(self):
-        # 対照: session start だけ（終了コード 0 でない読まない段は、steps にも read_steps にも残らない）なら従来どおり開く
+    def test_failed_other_step_counts(self):
+        # LD-98 の (3): 終了コードが 0 でない読まない段も、起動の時点で steps_started に残るので合格にしない
+        for code in (2, 10, 12, 13):
+            with self.subTest(code=code):
+                shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
+                self.start()
+                self.assertEqual(self.run_with(["preflight", "run", "--run", RUN], code), code)
+                state = window.load_state(self.deps, RUN)
+                self.assertEqual(([step["cmd"] for step in state["steps"]], state["read_steps"], state["steps_started"]), (["session start"], [], ["B05"]))
+                self.canary()
+                self.assert_not_opened(dispatch.canary_check(self.deps, RUN, self.nonce), "steps_before")
+
+    def test_unrecordable_step_is_not_started(self):
+        # LD-98 の (3): 記録できなければ（状態が読めない・書けない）段を起動しない（読まない段も）
         self.start()
-        self.assertEqual(self.run_with(["preflight", "run", "--run", RUN], 2), 2)
+        safe_io.write_bytes(paths.state_json_path(self.deps, RUN), b"not json\n", paths.roots(self.deps))
+        with mock.patch.object(dispatch, "module_main") as handler:
+            code = dispatch.main(["preflight", "run", "--run", RUN], deps=self.deps, out=io.StringIO())
+        handler.assert_not_called()
+        self.assertEqual(code, 12)
+        self.start()
+        with mock.patch.object(window, "save_state", side_effect=dispatch.BBError("書けない", exit_code=1)):
+            with mock.patch.object(dispatch, "module_main") as handler:
+                code = dispatch.main(["scope", "show", "--run", RUN], deps=self.deps, out=io.StringIO())
+        handler.assert_not_called()
+        self.assertEqual(code, 1)
+
+    def test_only_session_start_opens(self):
+        # 対照: session start だけ（B04〜B30 を起動していない）なら従来どおり開く。B04〜B30 のほか（refresh の B33）は数えない
+        self.start()
+        self.assertNotIn("B33", dispatch.WINDOW_FORMS)
         self.canary()
         env = dispatch.canary_check(self.deps, RUN, self.nonce)
         self.assertEqual((env["data"]["hook"], env["display"]), ("confirmed", []))
         self.assertTrue(window.is_sealed(self.deps, SID))
+        self.assertEqual(window.load_state(self.deps, RUN)["steps_started"], [])
 
     def test_rule(self):
         base = window.new_state(RUN, "audit")
@@ -470,6 +501,16 @@ class BeforeCanary(FlowBase):
                     state["read_steps"] = read_steps
                 self.assertEqual(dispatch.steps_before_canary(state), want)
         self.assertTrue(dispatch.steps_before_canary(dict(base, steps=None)))
+        # LD-98 の (3): steps_started（起動した B04〜B30）が空でない・形が違うときも進んでいた。欄の無い古い状態は空として扱う
+        only_start = dict(base, steps=[start])
+        for value, want in ((["B05"], True), ("B05", True), (None, False), ([], False)):
+            with self.subTest(steps_started=value):
+                state = dict(only_start)
+                if value is None:
+                    del state["steps_started"]
+                else:
+                    state["steps_started"] = value
+                self.assertEqual(dispatch.steps_before_canary(state), want)
         # 使い方の誤りにする案（BEFORE_CANARY_MESSAGE）は採らなかった
         self.assertFalse(hasattr(dispatch, "BEFORE_CANARY_MESSAGE"))
         self.assertEqual(dispatch.WINDOW_FORMS, tuple("B%02d" % number for number in range(4, 31)))

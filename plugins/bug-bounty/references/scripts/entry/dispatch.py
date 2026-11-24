@@ -84,7 +84,8 @@ WINDOW_LOST_MESSAGE = "窓が閉じられたため止めました（窓の印が
 CANARY_TWICE_MESSAGE = "bb.sh の使い方の誤りです（canary check は 1 つの実行で 1 回だけ使います）"
 # LD-89 の (1): bb.sh を起動した Bash の道具の環境に、窓を開かない条件の変数があった（名前だけを入れる）
 ENTRY_ENV_MESSAGE = "bb.sh を起動した Bash の道具の環境に %s があるため、窓を開きませんでした"
-# LD-94 の (3): B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある・read_steps が空でない）
+# LD-94 の (3)・LD-98 の (3): B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある・read_steps か
+# steps_started が空でない）
 STEPS_BEFORE_MESSAGE = "canary check の前に手順が進んでいたため、窓を開きませんでした（窓を開くには、新しい実行を session start から手順どおりに進めてください）"
 # LD-87: 窓を開いて封印を置いた実行の B31 の display の最後の 1 行（窓を閉じた後も、そのセッションは封印のモード）
 SEALED_SESSION_MESSAGE = "このセッションは診断の後のため、続きの作業は新しいセッションで行ってください"
@@ -369,15 +370,19 @@ def session_start(deps, mode, run_id, interp):
 
 
 def steps_before_canary(state):
-    """LD-94 の (3): B03 の前に手順が進んでいたか（state.steps に session start のほかの段がある、または read_steps が空でない）。
-    形の違う欄は進んでいたとして扱う（止める側に倒す）"""
+    """LD-94 の (3)・LD-98 の (3): B03 の前に手順が進んでいたか（state.steps に session start のほかの段がある、read_steps が
+    空でない、または steps_started〔起動した B04〜B30。終了コードによらない〕が空でない）。形の違う欄は進んでいたとして扱う
+    （止める側に倒す）"""
     steps = state.get("steps")
     if not isinstance(steps, list):
         return True
     if any(not isinstance(step, dict) or step.get("cmd") != "session start" for step in steps):
         return True
-    read_steps = state.get("read_steps", [])
-    return not isinstance(read_steps, list) or bool(read_steps)
+    for field in ("read_steps", "steps_started"):
+        started = state.get(field, [])
+        if not isinstance(started, list) or started:
+            return True
+    return False
 
 
 def canary_check(deps, run_id, nonce, entry_flags=None):
@@ -542,13 +547,20 @@ def window_lost_envelope(cmd, run_id, sealed=False):
     return output.envelope(cmd, run_id, 10, stop=stop, display=display, next_=next_steps, data={"window": "lost"})
 
 
-def _record_read_step(deps, run_id, form_id):
-    """対象を読む段の ID を state.read_steps に足す（同じ ID は 1 回だけ。起動の順）。読めない・書けなければ BBError"""
+def _record_started(deps, run_id, form_id):
+    """起動する B04〜B30 の段の ID を state.steps_started に（LD-98 の (3)）、対象を読む段なら state.read_steps にも（LD-85）足す
+    （同じ ID は 1 回だけ。起動の順。1 回の書き込み）。読めない・書けなければ BBError（呼び手は段を起動しない）"""
     state = window.load_state(deps, run_id)
-    started = state.get("read_steps")
-    started = list(started) if isinstance(started, list) else []
-    if form_id not in started:
-        state["read_steps"] = started + [form_id]
+    changed = False
+    for field, wanted in (("steps_started", form_id in WINDOW_FORMS), ("read_steps", form_id in READ_FORMS)):
+        if not wanted:
+            continue
+        started = state.get(field)
+        started = list(started) if isinstance(started, list) else []
+        if form_id not in started:
+            state[field] = started + [form_id]
+            changed = True
+    if changed:
         window.save_state(deps, run_id, state)
 
 
@@ -590,10 +602,11 @@ def main(argv, deps=None, out=None, interp=None):
                     extended = None
                 if window_lost(state, extended, form_id):
                     return output.emit(window_lost_envelope(cmd, run_id, _sealed_quietly(deps, state)), out)
-            if form_id in READ_FORMS:
-                # LD-85 の穴の補い: 対象を読む段は、起動した時点で（終了コードによらず）state.read_steps に記録する。
-                # 記録できなければ段を起動しない（範囲を変える段の判定が、読んだことを見落とさないように）
-                _record_read_step(deps, run_id, form_id)
+            if form_id in WINDOW_FORMS:
+                # LD-98 の (3): B04〜B30 は、起動した時点で（終了コードによらず）state.steps_started に記録する（B03 の
+                # steps_before が見る）。LD-85 の穴の補い: 対象を読む段は state.read_steps にも記録する（範囲を変える段の判定が、
+                # 読んだことを見落とさないように）。記録できなければ段を起動しない
+                _record_started(deps, run_id, form_id)
             try:
                 handler = module_main(form_id, argv)
             except ImportError:

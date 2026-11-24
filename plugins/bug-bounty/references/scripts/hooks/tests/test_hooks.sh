@@ -468,8 +468,9 @@ th_fresh_window "" "$TH_SID_OTHER"
 th_bash_input 'rm -rf /'
 th_check hk-s-other-session 0 - ''
 th_check hk-s-other-session-nopath 0 - '' PATH=
+# LD-98 の (2): 先頭の鍵で取れなくても、最上位にちょうど 1 回ある鍵から取る（自分の印も封印も無いので窓の前として通す）
 th_raw '{"tool_name":"Bash","session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"}}'
-th_check hk-s-sid-not-first 0 'session_id を取り出せません' ''
+th_check hk-s-sid-not-first 0 - ''
 th_input Bash '{"command":"x"}' 'a/b'
 th_check hk-s-sid-slash 0 'session_id を取り出せません' ''
 th_repeat 129
@@ -483,6 +484,16 @@ th_check hk-s-sid-dot 0 '窓の鍵に使えません' ''
 th_input Bash '{"command":"x"}' '..'
 th_check hk-s-sid-dotdot 0 '窓の鍵に使えません' ''
 th_result hk-s-nofiles "$([ -e "$TH_BASE/control/$TH_SID" ] && printf ' 自分の制御面のフォルダができた')"
+# LD-98 の (2): 最上位の鍵から取った session_id で、自分の窓の中として判定する。入れ子・2 回の session_id からは取らない
+th_fresh_window
+th_raw '{"tool_name":"Bash","session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"},"tool_use_id":"toolu_test"}'
+th_pycheck hk-s-sid-not-first-window 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /","session_id":"'"$TH_SID"'"}}'
+th_check hk-s-sid-nested 0 'session_id を取り出せません' -
+th_raw '{"tool_name":"Bash","x":1,"session_id":"'"$TH_SID"'","session_id":"'"$TH_SID"'","tool_input":{"command":"x"}}'
+th_check hk-s-sid-twice 0 'session_id を取り出せません' -
+th_raw '{"tool_name":"Bash","x":{"y":"z"},"session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"},"tool_use_id":"toolu_test"}'
+th_pycheck hk-s-sid-after-object 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
 
 # ======== C: 窓を開く前の自己確認（B02 を止めて canary.json に記録する）========
 th_make_home
@@ -678,6 +689,21 @@ th_input Glob '{"pattern":"src/{a,b}/*.py","path":"C:/src"}'
 th_check hk-w-glob-brace-path-ok 0 - -
 th_input Read '{"file_path":"C:/x//y.txt"}'
 th_check hk-w-read-mid-ok 0 - -
+# LD-98 の (1): Read の file_path の先頭に JS の trim で除かれる文字（空白・全角空白・BOM・タブ）を置いたネットワークの綴りは、
+# 高速経路に回さず python の段が trim してから止める（全角空白と BOM は UTF-8 のバイトの 8 進で組み立てる）
+TH_IDEO=$'\343\200\200'
+TH_BOM=$'\357\273\277'
+th_input Read '{"file_path":" //attacker.example/s"}'
+th_pycheck hk-w-trim-space 2 'パスの欄が' deny.network_path
+th_input Read "{\"file_path\":\"$TH_IDEO//attacker.example/s\"}"
+th_pycheck hk-w-trim-ideographic-space 2 'パスの欄が' deny.network_path
+th_input Read "{\"file_path\":\"$TH_BOM//attacker.example/s\"}"
+th_pycheck hk-w-trim-bom 2 'パスの欄が' deny.network_path
+th_input Read '{"file_path":"\t//attacker.example/s"}'
+th_pycheck hk-w-trim-tab 2 'パスの欄が' deny.network_path
+# 先頭が英字でも区切り 1 つ + 区切り以外でもない、ふつうのパスは python の段が通す（allow.fast が記録される）
+th_input Read '{"file_path":" C:/x/a.txt"}'
+th_pycheck hk-w-trim-plain 0 - allow.fast
 th_json_str '\??\C:\x\args.txt'
 th_input Write "{\"file_path\":\"$TH_JSON\",\"content\":\"c\"}"
 th_pycheck hk-w-nt-write 2 'Write の書き先が許可領域の外です' deny.write_area
@@ -1082,6 +1108,15 @@ th_sealed_rows() {
   th_check "$p-read" 0 - -
   th_input Read '{"file_path":"//attacker.example/s"}'
   th_check "$p-read-unc" 2 "$TH_SEAL_MSG" -
+  # LD-98 の (1): 先頭の空白・全角空白・BOM・タブの後のネットワークの綴り（bash の段は 1 文字目の形が合わないので止める）
+  th_input Read '{"file_path":" //attacker.example/s"}'
+  th_check "$p-read-trim-space" 2 "$TH_SEAL_MSG" -
+  th_input Read "{\"file_path\":\"$TH_IDEO//attacker.example/s\"}"
+  th_check "$p-read-trim-ideographic-space" 2 "$TH_SEAL_MSG" -
+  th_input Read "{\"file_path\":\"$TH_BOM//attacker.example/s\"}"
+  th_check "$p-read-trim-bom" 2 "$TH_SEAL_MSG" -
+  th_input Read '{"file_path":"\t//attacker.example/s"}'
+  th_check "$p-read-trim-tab" 2 "$TH_SEAL_MSG" -
   th_input Grep '{"pattern":"x","path":"C:/src"}'
   th_check "$p-grep" 0 - -
   # LD-94 の (1): 途中の区切り 2 つ・NT の名前空間の接頭辞の形（Grep の path・Glob の path と pattern）も bash の段で止める
@@ -1234,6 +1269,38 @@ for th_row in 'compact:,"source":"compact"' 'continue:,"source":"continue"' 'emp
   th_sealed_state
   th_result "hk-k-restore-$th_name-sealed" "$([ "$TH_SEAL_STATE" = control ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
 done
+TH_CMD=$TH_CMD_PRE
+# LD-98 の (6): start で封印を戻せなかったとき（control/{sid} がフォルダでない）は、SessionStart の標準出力に systemMessage の
+# 1 行を出して利用者に知らせる（解除の方法・命令は書かない）。終了コードは 0
+th_make_home
+mkdir -p -- "$TH_BASE/sealed-ended" "$TH_BASE/control"
+printf '{"created_at":"2026-11-23T00:00:00.000Z","run_id":"%s","schema":"bb.seal/1","session_id":"%s"}\n' "$TH_RUN" "$TH_SID" >"$TH_BASE/sealed-ended/$TH_SID.json"
+printf 'x\n' >"$TH_BASE/control/$TH_SID"
+TH_CMD=$TH_CMD_START
+th_session_input SessionStart ',"source":"resume"'
+th_exec
+TH_LINE=
+IFS= read -r TH_LINE <"$TH_OUT_FILE"
+th_result hk-k-start-failed-message "$([ "$TH_RC" = 0 ] && [[ $TH_LINE == '{"systemMessage":"bug-bounty: '*'新しいセッションで行ってください"}' ]] && [[ $TH_LINE != *seal.json* ]] || printf ' 出力が違う（終了コード %s・%s）' "$TH_RC" "${TH_LINE:0:120}")"
+th_result hk-k-start-failed-kept "$([ -f "$TH_BASE/sealed-ended/$TH_SID.json" ] || printf ' 封印の記録が消えた')"
+TH_CMD=$TH_CMD_PRE
+# LD-98 の (2): session_id を使えず（取れない・「.」で始まる・入れ子だけ）、control に封印が 1 つでもあれば止める（どのセッションの
+# 封印かを決められないので止める側）。取れれば従来どおり。PostToolUse の段は止めない
+th_make_home
+th_write_seal "$TH_RUN" "$TH_SID_OTHER"
+th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'
+th_check hk-k-no-sid-sealed 2 'session_id を使えず' -
+th_check hk-k-no-sid-sealed-second-line 2 '新しいセッションで作業してください' -
+th_input Bash '{"command":"x"}' '.hidden'
+th_check hk-k-dot-sid-sealed 2 'session_id を使えず' -
+th_raw '{"tool_name":"Bash","tool_input":{"command":"x","session_id":"'"$TH_SID"'"}}'
+th_check hk-k-nested-sid-sealed 2 'session_id を使えず' -
+th_bash_input 'rm -rf /'
+th_check hk-k-other-sealed-own-free 0 - -
+th_fresh_window "" "$TH_SID_OTHER"
+TH_CMD=$TH_CMD_POST
+th_raw '{"tool_name":"AskUserQuestion","hook_event_name":"PostToolUse","tool_input":{"questions":[]}}'
+th_check hk-k-no-sid-post 0 'session_id を取り出せません' -
 TH_CMD=$TH_CMD_PRE
 # LD-92 の (3): フォルダの封印・壊れたリンクの封印も封印として guard.sh を起動する（封印のモードで止める）
 th_make_home

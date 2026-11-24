@@ -104,6 +104,13 @@ PATH_FIELDS = {"Read": (("file_path", "head"),), "Grep": (("path", "any"),), "Gl
 SEPARATORS = ("/", "\\")
 _DOUBLE_SEPARATOR = re.compile(r"[/\\][/\\]")
 _NT_PREFIX = re.compile(r"[/\\][?][?][/\\]")
+# LD-98 の (1): JS の String.prototype.trim が先頭と末尾から除く文字（WhiteSpace と LineTerminator。Zs の全部・U+FEFF を含む）。
+# Claude Code が道具の入力のパスを trim してから開く場合に、先頭の空白で先頭の綴りの検査を外させない
+JS_TRIM_CHARS = "".join(
+    chr(code)
+    for code in (0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680, 0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
+                 0x2008, 0x2009, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF)
+)
 
 REST_CHARS = re.compile(r"[A-Za-z0-9 ._-]+")
 _MSYS_DRIVE = re.compile(r"/([A-Za-z])/(.*)", re.S)
@@ -267,6 +274,11 @@ def network_spelling(value):
     return len(value) >= 4 and value[1:3] == "??" and value[3] in SEPARATORS
 
 
+def js_trim(value):
+    """LD-98 の (1): JS の trim と同じ文字（JS_TRIM_CHARS）を先頭と末尾から除いた文字列"""
+    return value.strip(JS_TRIM_CHARS)
+
+
 def network_anywhere(value):
     """LD-94 の (1): 位置によらず、区切りが 2 つ続く綴り（/ と \\ の混在を含む）か、NT の名前空間の接頭辞の形（区切り・? 2 つ・
     区切り）を含むか（文字列だけ）。波括弧そのものは止めない（波括弧の中のネットワークの綴りは、この 2 つの形で当たる）"""
@@ -274,9 +286,9 @@ def network_anywhere(value):
 
 
 def path_fields_ok(tool, tool_input):
-    """LD-88・LD-94: Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が無いのはよい）。
-    Read の file_path は先頭の綴り、Grep の path と Glob の path・pattern は位置によらず確かめる。文字列だけで決め、
-    realpath・lstat・open などを呼ばない"""
+    """LD-88・LD-94・LD-98: Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が
+    無いのはよい）。値は JS の trim と同じ文字を先頭と末尾から除いてから（LD-98 の (1)）、Read の file_path は先頭の綴り、
+    Grep の path と Glob の path・pattern は位置によらず確かめる。文字列だけで決め、realpath・lstat・open などを呼ばない"""
     fields = PATH_FIELDS.get(tool, ())
     if not fields:
         return True
@@ -287,6 +299,7 @@ def path_fields_ok(tool, tool_input):
             value = tool_input[name]
             if not isinstance(value, str):
                 return False
+            value = js_trim(value)
             if network_anywhere(value) if scope == "any" else network_spelling(value):
                 return False
     return True
@@ -483,7 +496,7 @@ def write_allowed(file_path, win, deps, allow):
     ホーム側の基点から親までの各部分がリンク・junction でない。既存のファイルがリンク・通常のファイル以外なら不可。
     LD-88: ファイルシステムに触れる前に文字列で決める。ネットワークの綴りは止め、inbox・workspace の綴りの接頭辞と
     一致したものだけ実体パスを確かめる"""
-    if not isinstance(file_path, str) or file_path == "" or _has_control(file_path) or network_spelling(file_path):
+    if not isinstance(file_path, str) or file_path == "" or _has_control(file_path) or network_spelling(js_trim(file_path)):
         return False
     try:
         work = win["work"]

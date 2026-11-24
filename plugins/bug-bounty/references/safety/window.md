@@ -17,7 +17,7 @@
 ## 2. 窓の外
 
 - 制御面に窓の印も封印も pending（canary の待ち）も無ければ、フックは bash の組み込みだけで、入力を読まずに終わる（2 つ目の bash を起動しない）
-- 印・封印・pending のどれかがあるときだけ guard.sh を起動し、入力の先頭（4 KB 以内）から session_id を読む。自分の session_id の印も封印も無ければ何もせずに終わる（別のセッションの道具の呼び出しを止めない）
+- 印・封印・pending のどれかがあるときだけ guard.sh を起動し、入力の先頭（4 KB 以内）から session_id を読む（先頭の鍵で読めなければ、最上位にちょうど 1 回ある鍵から読む。それでも読めない・「.」で始まるときは、control に封印が 1 つでもあれば止める。LD-98 の (2)）。自分の session_id の印も封印も無ければ何もせずに終わる（別のセッションの道具の呼び出しを止めない）
 - 窓の前は、pending があり、入力の先頭に canary fire（B02）の形があるときだけ python の段を起動して、B02 を止めて記録する（5 章）
 - guard.sh は、BASH_ENV・ENV を空にした特権モード（-p）の bash で起動する。環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まず、BASH_ENV・ENV の値も受け取らない（有無の印だけを渡す）
 
@@ -25,7 +25,7 @@
 
 | 道具 | 扱い |
 |---|---|
-| Read・Grep・Glob | 通す。窓の中の読み取りはこの 3 つで行う。パスの欄のうち、Read の file_path は、区切り 2 つ（UNC などのネットワーク・装置の場所。/ と \ の混在を含む）か、区切り 1 つ・? 2 つ・区切り 1 つの NT の名前空間の接頭辞で始まるもの、Grep の path と Glob の path・pattern は、位置によらずこの 2 つの形（区切りが 2 つ続く・区切り・? 2 つ・区切り）を含むもの（波括弧の中を含む。波括弧そのものは止めない）と、文字列でないものは、ファイルシステムに触れる前に止める（LD-88・LD-94 の (1)） |
+| Read・Grep・Glob | 通す。窓の中の読み取りはこの 3 つで行う。パスの欄のうち、Read の file_path は、区切り 2 つ（UNC などのネットワーク・装置の場所。/ と \ の混在を含む）か、区切り 1 つ・? 2 つ・区切り 1 つの NT の名前空間の接頭辞で始まるもの、Grep の path と Glob の path・pattern は、位置によらずこの 2 つの形（区切りが 2 つ続く・区切り・? 2 つ・区切り）を含むもの（波括弧の中を含む。波括弧そのものは止めない）と、文字列でないものは、ファイルシステムに触れる前に止める（LD-88・LD-94 の (1)）。値は、JS の trim と同じ文字（空白・全角空白・BOM・タブ・改行など）を先頭と末尾から除いてから判定する（LD-98 の (1)） |
 | ToolSearch | 通す |
 | AskUserQuestion | 通す。ただし入力の直下に、利用者の回答を入れる欄（answers・annotations）がある呼び出し（モデルが回答を書き込んだもの）は止める（`ask_denied_keys`。python の段で判定する。LD-86 の (2)）。ほかの欄は許可する欄の一覧（`ask_input_keys`・`ask_question_keys`・`ask_option_keys`。直下は questions、問は question・header・options・multiSelect、選択肢は label・description）で縛り、一覧の外の欄（preview・metadata など。問の正規形の外の欄は問のハッシュに入らない）と形の違い（questions・options が配列でない・問や選択肢が object でない）は止める（LD-95 の (3)）。観測で足りない欄が分かったら、許可名と同じく観測から足す |
 | SubagentHandback・TaskStop | 通す（サブエージェントの報告と、止める側の道具） |
@@ -37,7 +37,7 @@
 | 上記の外（WebFetch・WebSearch・`mcp__*`・CronCreate・RemoteTrigger・EnterWorktree・Monitor・新しく加わった道具） | 止める |
 
 - probe run（B26）は、Bash の timeout が 1〜600,000 ミリ秒で、背景に回さないときだけ通し、通すときに witness を書く（6 章）。canary fire（B02）は窓の中では止める
-- 高速経路（Read・Grep・Glob・ToolSearch・SubagentHandback・TaskStop の 6 つ）と window close（B32）は bash の段だけで通す。Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄の鍵が 0 回か 1 回で、値が上のネットワークの綴りに当たらず（Read は先頭、Grep・Glob は位置によらず）、逃がした \ のほかの JSON の逃がし（\u・\/・\" など）を含まないときだけで、それ以外は python の段が同じ規則で判定する。入力に NUL があるときは、どちらも使わずに止める。B32 は期限の内の窓でだけ通す
+- 高速経路（Read・Grep・Glob・ToolSearch・SubagentHandback・TaskStop の 6 つ）と window close（B32）は bash の段だけで通す。Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄の鍵が 0 回か 1 回で、値が上のネットワークの綴りに当たらず（Read は先頭、Grep・Glob は位置によらず）、逃がした \ のほかの JSON の逃がし（\u・\/・\" など）を含まず、Read の file_path は 1 文字目が英字か、区切り 1 つの後に区切り以外が続く形のとき（LD-98 の (1)）だけで、それ以外は python の段が同じ規則で判定する。入力に NUL があるときは、どちらも使わずに止める。B32 は期限の内の窓でだけ通す
 - それ以外は python の段で判定し、次のときは道具によらず止める: フックの入力が上限（256 KiB）を超える・読めない / HOME から決まるホーム側の基点と、python の段の基点（Windows は USERPROFILE から決まる）が食い違う / 記録した python を確かめられない（無い・pyvenv.cfg のハッシュの不一致）/ 判定のスクリプトや許可名のファイルが無い・読めない・失敗した / python の段で窓の印を読み直せない
 - 許可名は実機で観測した道具名から決め、推測で足さない。新しい道具は、許可名を改めるまで窓の中で止まる
 - 進捗の記録の道具は、観測するまで許可名に無い。スキルは窓の中で進捗の記録の道具を使わない
@@ -61,7 +61,7 @@
 
 - B01 の後、`next` の canary fire（B02）をそのまま実行する。フックが止めて記録するのが正常な動きで、理由文は「bug-bounty: フックの自己確認です。想定どおり止めました」
 - B03 が記録を照合する。記録に、止まったこと・permission_mode・agent の文脈があり、canary が実行されておらず、フックの環境に BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4 が無く、bb.sh を起動した Bash の道具の環境にも同じ変数が無ければ合格で、窓を開き、そのセッションに封印を置く（8 章）。Bash の道具の環境は、bb.sh が環境を除くより前に有無だけを数えて python に渡す（LD-89 の (1)。値は読まない）。あったときの表示には変数の名前だけを並べる
-- B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある、または state.read_steps が空でない）は、記録が合っても合格にせず、窓も封印も置かない（detail は steps_before。表示は「canary check の前に手順が進んでいたため、窓を開きませんでした」。LD-94 の (3)）。B03 の前の B04〜B30 は止めず、フック未確認の実行と同じ扱いになる（ローカル以外の送信は witness が無いので 0・回答の結び付けは none）
+- B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある、state.read_steps が空でない、または state.steps_started〔起動した B04〜B30。終了コードによらず起動の時点で記録し、記録できなければ段を起動しない。LD-98 の (3)〕が空でない）は、記録が合っても合格にせず、窓も封印も置かない（detail は steps_before。表示は「canary check の前に手順が進んでいたため、窓を開きませんでした」。LD-94 の (3)）。B03 の前の B04〜B30 は止めず、フック未確認の実行と同じ扱いになる（ローカル以外の送信は witness が無いので 0・回答の結び付けは none）
 - 不合格なら窓を開かない。静的・設定・依存は続け、報告書の冒頭に「フック未稼働。書き込みは事後検出のみ」と出す。動的確認は行わない（HOOK_NOT_CONFIRMED）。封印を置けなかったときも窓を閉じて、開かなかった扱いにする
 - B03 は 1 つの実行で 1 回だけ使う。2 回目は状態を変えずに使い方の誤り（終了コード 2）で返す。B03 は窓が開く前に走るので、窓の許可形に無い（窓の中では止まる。LD-87 の (5)）
 - canary は、動的確認の有無によらず audit・retest で毎回行う
@@ -84,7 +84,7 @@
 
 - 窓の消失: 窓を開いた実行（フックの確認が合格した実行）で、窓の印が無い・閉じた・期限切れ・壊れたときは、入口（bb.sh）が B04〜B30 を終了コード 10 で止める（理由コード HOOK_NOT_CONFIRMED。表示は「窓が閉じられたため止めました」）。通すのは B31（session end）だけ。影響の文は、窓を開いたセッションに封印が残っていれば、そのセッションは封印のモードでフックが読み取りなどの一部の道具とその実行の session end のほかを止める旨、封印が無ければ（SessionEnd のフックが移した・利用者が外した）窓の外の道具の呼び出しはフックが止めない旨を出す
 - 窓を閉じた後・期限切れの後も、そのセッションは封印のモードで、bb.sh の外の Bash・Write・Web 系などはフックが止める（8 章）。窓を閉じても制限が外れる経路を残さない
-- 対象を読む段（B15〜B20・B22〜B30）は、起動した時点で終了コードによらず state.read_steps に残る（範囲を変える段の判定が使う。LD-85）
+- 対象を読む段（B15〜B20・B22〜B30）は、起動した時点で終了コードによらず state.read_steps に残る（範囲を変える段の判定が使う。LD-85）。B04〜B30 は state.steps_started にも残る（B03 の判定が使う。LD-98 の (3)）
 
 ## 8. 封印（LD-87）
 
@@ -98,7 +98,7 @@
 | 封印のモード | 封印があって窓が開いていない間（印が無い・壊れた・期限切れ）。通すのは Read・Grep・Glob（3 章のパスの欄の検査つき）・ToolSearch・AskUserQuestion（3 章の回答の欄と許可する欄の一覧の検査つき）・SubagentHandback・TaskStop・封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・Agent・Skill・上記の外の道具は止める |
 | 判定の段 | bash の段だけで判定する（B31 の後は記録した python が無い）。検査に合わないもの（4 KB を超える入力・JSON の逃がし・回答の欄の綴り・許可する欄の外の欄か問の正規形の並び〔question・header・options・multiSelect、label・description〕の外の AskUserQuestion の入力）は python の段に回さずに止める。壊れた封印（フォルダ・壊れたリンクを含む。hooks.json の一段目は -e か -L で起動する。LD-92 の (3)）も封印として扱い、B31 は通さない |
 | 理由文 | 「診断の後のセッションのため止めました（封印）」と「新しいセッションで作業してください」の 2 行。解除の方法・命令は書かない |
-| 外れるとき | SessionEnd のフックが `sealed-ended/{session_id}.json` へ移す。SessionStart のフックは、同じ session_id の記録があれば、source が startup か clear のときを除いて封印に戻す（resume・compact・未知の値・欠落・空も戻す側に倒す。LD-92）。利用者の手動の操作（`../ops/incident.md` の 4 章） |
+| 外れるとき | SessionEnd のフックが `sealed-ended/{session_id}.json` へ移す。SessionStart のフックは、同じ session_id の記録があれば、source が startup か clear のときを除いて封印に戻す（resume・compact・未知の値・欠落・空も戻す側に倒す。LD-92）。戻せなかったとき（置き場所を確かめられない・移せない）は、SessionStart の出力（systemMessage）で利用者に 1 行知らせる（解除の方法・命令は書かない。LD-98 の (6)）。利用者の手動の操作（`../ops/incident.md` の 4 章） |
 | 残るもの | `sealed-ended/` は自動では消さない（ローカルデータの削除は手動） |
 
 - 診断の後の作業は新しいセッションで行う。診断したセッションを再開（resume）すると封印のまま。別の session_id になる再開（--fork-session など）では封印は引き継がれない

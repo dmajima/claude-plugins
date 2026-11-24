@@ -11,6 +11,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -155,6 +156,11 @@ def sealed_rows():
         ("read", "Read", {"file_path": "C:/x/a.txt"}, True),
         ("read-unc", "Read", {"file_path": "//attacker.example/s"}, False),
         ("read-nt", "Read", {"file_path": "/??/UNC/attacker.example/s"}, False),
+        # LD-98 の (1): 先頭の空白・全角空白・BOM・タブ（JS の trim で除かれる文字）の後のネットワークの綴り
+        ("read-space-unc", "Read", {"file_path": " //attacker.example/s"}, False),
+        ("read-ideographic-space-unc", "Read", {"file_path": "\u3000//attacker.example/s"}, False),
+        ("read-bom-unc", "Read", {"file_path": "\ufeff//attacker.example/s"}, False),
+        ("read-tab-unc", "Read", {"file_path": "\t//attacker.example/s"}, False),
         ("grep", "Grep", {"pattern": "x", "path": "C:/src"}, True),
         ("glob-unc-pattern", "Glob", {"pattern": "//attacker.example/s/**"}, False),
         ("toolsearch", "ToolSearch", {"query": "x"}, True),
@@ -439,6 +445,47 @@ class SealHook(SealBase):
         self.assertEqual((rc, out), (0, ""))
         self.assertEqual(window.read_seal(self.deps, SID)[0]["run_id"], RUN)
         self.assertTrue(os.path.exists(self.ended_path()))
+
+    def start_failed_message(self):
+        with open(os.path.join(_SCRIPTS, "hooks", "seal.sh"), encoding="utf-8", newline="") as handle:
+            match = re.search(r"^SEAL_START_FAILED='([^']*)'$", handle.read(), re.M)
+        self.assertIsNotNone(match)
+        return match.group(1)
+
+    def test_start_failure_is_shown_to_the_user(self):
+        # LD-98 の (6): start で封印を戻せなかったときは、SessionStart の出力（systemMessage）の 1 行で利用者に知らせる。
+        # 置き場所を確かめられないとき（control/{sid} がフォルダでない）と、移せないとき（記録が通常のファイルでない）の 2 通り
+        message = self.start_failed_message()
+        self.assertTrue(message.startswith("bug-bounty: "))
+        self.assertIn("新しいセッション", message)
+        for word in ('"', "\\", "seal.json", "sealed-ended", "削除", "消して", "bash", "rm ", "mv "):
+            self.assertNotIn(word, message)
+        self.assertFalse(any(ord(ch) < 0x20 for ch in message))
+        window.create_seal(self.deps, SID, RUN)
+        safe_io.ensure_dir(paths.sealed_ended_dir(self.deps), self.roots)
+        os.replace(paths.seal_path(self.deps, SID), self.ended_path())
+        os.rmdir(paths.session_dir(self.deps, SID))
+        with open(paths.session_dir(self.deps, SID), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("x\n")
+        rc, out, err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": "resume"}))
+        self.assertEqual(rc, 0)
+        self.assertEqual(out.split("\n"), [json.dumps({"systemMessage": message}, ensure_ascii=False, separators=(",", ":")), ""])
+        self.assertIn("置き場所を確かめられない", err)
+        self.assertTrue(os.path.isfile(self.ended_path()))
+        # 移せない（sealed-ended/{sid}.json がフォルダ）
+        os.remove(paths.session_dir(self.deps, SID))
+        os.remove(self.ended_path())
+        os.makedirs(self.ended_path())
+        rc, out, err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": "compact"}))
+        self.assertEqual((rc, json.loads(out)), (0, {"systemMessage": message}))
+        self.assertIn("封印を戻せませんでした", err)
+        self.assertFalse(window.is_sealed(self.deps, SID))
+        # startup（戻さない）・戻すものが無いときは何も出さない
+        rc, out, _err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": "startup"}))
+        self.assertEqual((rc, out), (0, ""))
+        os.rmdir(self.ended_path())
+        rc, out, _err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": "resume"}))
+        self.assertEqual((rc, out), (0, ""))
 
     def junction(self, target, link):
         """Windows はシンボリックリンクの代わりに junction（権限が要らない）でフォルダのリンクを作る"""

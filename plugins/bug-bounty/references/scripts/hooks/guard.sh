@@ -42,6 +42,8 @@ GUARD_WINDOW_MAX_S=28800
 # ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は 0.2 の形）----
 GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
 GUARD_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
+# LD-98 の (2): 先頭の鍵で取れないときの session_id（{ か , の後の鍵。最上位でちょうど 1 回のときだけ使う）
+GUARD_RE_SID_ANY='[{,][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
 GUARD_RE_TOOL='"tool_name"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_]{1,64})"'
 # B32: tool_name の直後の tool_input の最初の欄が command で、その値が B32 の形に全体一致する（入れ子の command に固定しない）
 GUARD_RE_CMD_HEAD='"tool_name"[[:space:]]*:[[:space:]]*"(Bash|PowerShell)"[[:space:]]*,[[:space:]]*"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"bash \\"([^"\\]+)\\" '
@@ -63,7 +65,7 @@ GUARD_RE_MSYSDRIVE='^/([A-Za-z])/(.*)$'
 GUARD_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
 # 鍵の後の文字列の値（JSON の逃がしの綴りのまま取り出す）
 GUARD_RE_STRVAL='[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
-# LD-95 の (3): 封印のモードの AskUserQuestion の入力の骨組み（guard_ask_skeleton）を作る部品。逃がしを 1 文字の印にした後の
+# LD-95 の (3)・LD-98 の (2): 入力の骨組み（guard_skeleton。封印のモードの AskUserQuestion と session_id の深さ）を作る部品。逃がしを 1 文字の印にした後の
 # 1 つの文字列（後ろに : が続けば鍵）と、文字列の外の 1 かたまり
 GUARD_RE_SK_STR='^"([^"]*)"([[:space:]]*:)?'
 GUARD_RE_SK_OTHER='^[^"]+'
@@ -89,6 +91,7 @@ GUARD_M_SHA=
 GUARD_M_CREATED=
 GUARD_M_EXPIRES=
 GUARD_SKEL=
+GUARD_DEPTH=
 
 guard_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
@@ -317,12 +320,12 @@ guard_seal_deny() {
   exit 2
 }
 
-guard_ask_skeleton() {
-  # LD-95 の (3): GUARD_HEAD の骨組みを GUARD_SKEL に作る。逃がし（逃がした \ と、\ と次の 1 文字）を先に 1 文字の印にしてから、
-  # 文字列を 1 つずつ読み、鍵（後ろに : が続く文字列）は @名前:（英数字と _ のほかの文字は ? にする）、文字列の値は S、
-  # true・false・null・数は V に置き換え、空白を除く。読めない形なら 1
+guard_skeleton() {
+  # LD-95 の (3)・LD-98 の (2): $1（JSON か、その先頭の一部）の骨組みを GUARD_SKEL に作る。逃がし（逃がした \ と、\ と次の
+  # 1 文字）を先に 1 文字の印にしてから、文字列を 1 つずつ読み、鍵（後ろに : が続く文字列）は @名前:（英数字と _ のほかの文字は
+  # ? にする）、文字列の値は S、true・false・null・数は V に置き換え、空白を除く。読めない形（閉じていない文字列）なら 1
   local rest chunk name s=$'\001'
-  rest=${GUARD_HEAD//\\\\/$s}
+  rest=${1//\\\\/$s}
   rest=${rest//\\?/$s}
   GUARD_SKEL=
   while [ -n "$rest" ]; do
@@ -348,27 +351,72 @@ guard_ask_skeleton() {
   return 0
 }
 
-guard_ask_fields_ok() {
-  # LD-95 の (3): 骨組みの tool_input の鍵がちょうど 1 回で、入力の最上位（深さ 1）にあり、その値が GUARD_ASK_RE の形
-  # （許可する欄だけで、問の正規形の並び）のときだけ 0
-  local prefix after depth=0 i=0
-  guard_ask_skeleton || return 1
-  case $GUARD_SKEL in
-    *@tool_input:*@tool_input:*) return 1 ;;
-    *@tool_input:*) ;;
-    *) return 1 ;;
-  esac
-  prefix=${GUARD_SKEL%%@tool_input:*}
-  while [ "$i" -lt "${#prefix}" ]; do
-    case ${prefix:$i:1} in
+guard_depth_of() {
+  # 骨組み $1 の終わりの深さ（{ と [ で 1 つ深く、} と ] で 1 つ浅く）を GUARD_DEPTH に入れる（骨組みの鍵の名前に括弧は無い）
+  local i=0 depth=0
+  while [ "$i" -lt "${#1}" ]; do
+    case ${1:$i:1} in
       '{' | '[') depth=$((depth + 1)) ;;
       '}' | ']') depth=$((depth - 1)) ;;
     esac
     i=$((i + 1))
   done
-  [ "$depth" -eq 1 ] || return 1
+  GUARD_DEPTH=$depth
+}
+
+guard_ask_fields_ok() {
+  # LD-95 の (3): 骨組みの tool_input の鍵がちょうど 1 回で、入力の最上位（深さ 1）にあり、その値が GUARD_ASK_RE の形
+  # （許可する欄だけで、問の正規形の並び）のときだけ 0
+  local after
+  guard_skeleton "$GUARD_HEAD" || return 1
+  case $GUARD_SKEL in
+    *@tool_input:*@tool_input:*) return 1 ;;
+    *@tool_input:*) ;;
+    *) return 1 ;;
+  esac
+  guard_depth_of "${GUARD_SKEL%%@tool_input:*}"
+  [ "$GUARD_DEPTH" -eq 1 ] || return 1
   after=${GUARD_SKEL#*@tool_input:}
   [[ $after =~ $GUARD_ASK_RE ]]
+}
+
+guard_sid_fallback() {
+  # LD-98 の (2): 先頭の鍵で session_id を取れないとき、"session_id" の綴りが先頭にちょうど 1 回あり、それが最上位（深さ 1）の
+  # 鍵で、値が 0.2 の形なら GUARD_SID に入れて 0（鍵の順に頼らない。入れ子や 2 回の鍵からは取らない）
+  local sid
+  case $GUARD_HEAD in
+    *'"session_id"'*'"session_id"'*) return 1 ;;
+    *'"session_id"'*) ;;
+    *) return 1 ;;
+  esac
+  [[ $GUARD_HEAD =~ $GUARD_RE_SID_ANY ]] || return 1
+  sid=${BASH_REMATCH[1]}
+  guard_skeleton "${GUARD_HEAD%%'"session_id"'*}" || return 1
+  guard_depth_of "$GUARD_SKEL"
+  [ "$GUARD_DEPTH" -eq 1 ] || return 1
+  GUARD_SID=$sid
+}
+
+guard_any_seal() {
+  # LD-98 の (2): control のどこかに封印（壊れたリンク・フォルダを含む）があれば 0
+  local m
+  for m in "$GUARD_BASE"/control/*/seal.json; do
+    if [ -e "$m" ] || [ -L "$m" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+guard_no_session() {
+  # $1 理由  $2 段（pre・post）。LD-98 の (2): session_id を使えないとき、PreToolUse で control に封印が 1 つでもあれば止める
+  # （どのセッションの封印かを決められないので止める側に倒す。2 行の固定の文。解除の方法・命令は書かない）。ほかは窓の外として通す
+  if [ "$2" != post ] && guard_any_seal; then
+    guard_note "フックの入力から session_id を使えず、診断の後のセッションの封印があるため止めました"
+    printf '%s\n' "新しいセッションで作業してください" >&2
+    exit 2
+  fi
+  guard_outside "$1"
 }
 
 guard_ask_ok() {
@@ -446,6 +494,8 @@ guard_path_value_ok() {
   # LD-88 の (2)・LD-94 の (1): $1 の鍵が先頭に無いか、ちょうど 1 回で値が文字列で、その値に区切り 2 つ（/ と \ の混在を
   # 含む）と NT の名前空間の接頭辞（区切り・? 2 つ・区切り）の形が無いときだけ 0（ファイルシステムに触れない）。
   # $2 が head なら値の先頭だけ（Read の file_path）、any なら位置によらず（Grep の path・Glob の path と pattern）。
+  # head は、1 文字目が英字か、区切り 1 つの後に区切り以外が続く形のときだけ（LD-98 の (1)。先頭の空白・全角空白・BOM など、
+  # JS の trim で除かれ得る文字で始まる値と、それ以外の形はすべて python の段が trim してから判定する）。
   # JSON の逃がしは、逃がした \（\\ の 2 文字）だけを 1 文字の印（\001）に戻して見る。ほかの逃がし（\u・\/・\" など）が
   # 残る値は疑わしいものとして扱う（python の段が判定する）
   local key="\"$1\"" re value d s=$'\001'
@@ -468,6 +518,8 @@ guard_path_value_ok() {
   else
     case $d in
       [/$s][/$s]* | [/$s]'??'[/$s]*) return 1 ;;
+      [A-Za-z]* | [/$s][!/$s]*) ;;
+      *) return 1 ;;
     esac
   fi
   return 0
@@ -624,14 +676,15 @@ guard_main() {
     *) guard_outside "ホーム（HOME）を確かめられません" ;;
   esac
   GUARD_BASE="${HOME//\\//}/.claude/.local/plugins/bug-bounty"
-  # 2 session_id（先頭の { の直後の鍵で、0.2 の形のときだけ。「.」で始まる値はフォルダの走査に掛からないので使わない）
+  # 2 session_id（先頭の { の直後の鍵で、0.2 の形のとき。取れなければ、最上位にちょうど 1 回ある鍵から取る〔LD-98 の (2)〕。
+  #   「.」で始まる値はフォルダの走査に掛からないので使わない）。使えないときは、control に封印が 1 つでもあれば止める
   if [[ $GUARD_HEAD =~ $GUARD_RE_SID ]]; then
     GUARD_SID=${BASH_REMATCH[1]}
-  else
-    guard_outside "フックの入力から session_id を取り出せません"
+  elif ! guard_sid_fallback; then
+    guard_no_session "フックの入力から session_id を取り出せません" "$mode"
   fi
   case $GUARD_SID in
-    .*) guard_outside "session_id の形が窓の鍵に使えません" ;;
+    .*) guard_no_session "session_id の形が窓の鍵に使えません" "$mode" ;;
   esac
   # 3 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ窓の前（4）。印があれば窓の中（5）
   marker="$GUARD_BASE/control/$GUARD_SID/window.json"
