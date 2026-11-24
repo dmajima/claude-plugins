@@ -499,8 +499,9 @@ def _meta_readlink(path):
 
 
 def _note_link(meta, path, label):
-    """リンク: 文字列がネットワークや装置の場所なら network、ほかは unverified（git がたどる先を確かめない）"""
-    if netspell.link_target_network(_meta_readlink(path)):
+    """リンク: 文字列がネットワークや装置の場所なら network、ほかは unverified（git がたどる先を確かめない）。相対の文字列は
+    リンクのあるフォルダと結んで字句どおりに解いた経路でも見る（netspell の base。Windows でない OS の /net）"""
+    if netspell.link_target_network(_meta_readlink(path), base=os.path.dirname(path)):
         meta.network.append(label)
     else:
         meta.note(label, DETAIL_LINK)
@@ -581,12 +582,17 @@ def _quoted_head(text):
     return None
 
 
-def _network_text(text):
-    if netspell.path_network(text) or netspell.path_network(text.strip()):
-        return True
+def _network_text(text, bases=()):
+    """値（設定の値・alternates の行）がネットワークや装置の場所の綴りか。strip した形と、「"」で始まる値の閉じた引用までも見る。
+    bases は相対の値を結ぶフォルダの候補（netspell.path_network の base。どれかで当たれば当たり。止める側に倒す）"""
+    candidates = [text, text.strip()]
     if text.startswith('"'):
         head = _quoted_head(text)
-        return head is not None and netspell.path_network(head)
+        if head is not None:
+            candidates.append(head)
+    for base in (None,) + tuple(bases):
+        if any(netspell.path_network(candidate, base=base) for candidate in candidates):
+            return True
     return False
 
 
@@ -609,7 +615,8 @@ def _check_alternates(meta, folder, label):
     for line in data.split(b"\n"):
         if not line or line.startswith(b"#"):
             continue
-        if _network_text(line.decode("utf-8", "replace")):
+        # 相対の行は objects のフォルダと結ぶ（git の link_alt_odb_entries と同じ基点）
+        if _network_text(line.decode("utf-8", "replace"), (os.path.join(folder, "objects"),)):
             meta.network.append(alt_label)
         else:
             meta.note(alt_label, DETAIL_ALTERNATES)
@@ -732,8 +739,9 @@ def version_ok(out):
     return (int(match.group(1)), int(match.group(2))) >= MIN_GIT_VERSION
 
 
-def _check_config(meta, meta_git, folder, folder_label, name):
-    """LD-99 の (1): 確かめた設定のファイルを git に解かせ、値のネットワークの綴りと include の鍵を確かめる"""
+def _check_config(meta, meta_git, folder, folder_label, name, bases=()):
+    """LD-99 の (1): 確かめた設定のファイルを git に解かせ、値のネットワークの綴りと include の鍵を確かめる。bases は相対の値を
+    結ぶフォルダの候補（作業ツリーの根・git のフォルダなど。Windows でない OS の /net の判定に使う）"""
     label = folder_label + "/" + name
     path, st = _vet(meta, folder, [name], label)
     if path is None:
@@ -751,7 +759,7 @@ def _check_config(meta, meta_git, folder, folder_label, name):
     if detail:
         meta.note(label, detail)
         return
-    if any(value is not None and _network_text(value) for _key, value in entries):
+    if any(value is not None and _network_text(value, bases) for _key, value in entries):
         meta.network.append(label)
         return
     if any(_include_key(key) for key, _value in entries):
@@ -806,10 +814,13 @@ def _inspect_found(meta, meta_git, found):
     _check_alternates(meta, git_dir, found.git_label)
     if not _same(git_dir, common_dir) and not meta.stopped:
         _check_alternates(meta, common_dir, found.common_label)
+    # 相対の設定の値の基点の候補: 作業ツリーの根（git の cwd。core.excludesFile など）・git のフォルダ（core.worktree など）・
+    # 共有のフォルダ（設定のあるフォルダ）
+    bases = (found.root, git_dir, common_dir)
     for folder, folder_label, name in ((common_dir, found.common_label, "config"), (git_dir, found.git_label, "config.worktree")):
         if meta.stopped:
             return
-        _check_config(meta, meta_git, folder, folder_label, name)
+        _check_config(meta, meta_git, folder, folder_label, name, bases)
     if not meta.stopped:
         meta.git_dir, meta.common_dir, meta.work_tree = git_dir, common_dir, found.root
 

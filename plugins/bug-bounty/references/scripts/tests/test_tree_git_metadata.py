@@ -243,6 +243,15 @@ class ConfigValues(Base):
                 self.add_config(text)
                 self.assert_network([".git/config"])
 
+    def test_relative_value_reaching_net(self):
+        # 相対の設定の値（core.excludesFile は git の cwd〔確かめた根〕から開かれる）は、根・git のフォルダと結んで字句どおりに
+        # 解いた経路でも /net を見る（Windows でない OS。Windows では /net を見ないのでローカルの値として通る）
+        self.add_config("[core]\n\texcludesFile = " + "../" * 40 + "net/" + HOST + "/x\n")
+        if os.name == "nt":
+            self.assert_passes()
+        else:
+            self.assert_network([".git/config"])
+
     def test_unparsable_config_is_unverified(self):
         # git が読めない設定（形の誤り）は確かめられないとして git を呼ばない
         self.add_config("[core\n\tbare = false\n")
@@ -272,6 +281,17 @@ class GitFile(Base):
                 self.recorder.calls[:] = []
                 target = self.gitfile_target("gitdir: %s\n" % value)
                 self.assert_network([".git"], cwd=target)
+
+    def test_relative_gitdir_reaching_net(self):
+        # LD-99 の (7): 相対の gitdir の行は、作業ツリーの根と結んで字句どおりに解いた経路でも確かめる（netspell の base）。
+        # Windows でない OS では /net に届けば NETWORK_PATH、Windows ではドライブの根より上に出るので正規の形でない。どちらも
+        # git を呼ばず、/net の下を lstat しない
+        target = self.gitfile_target("gitdir: " + "../" * 40 + "net/" + HOST + "/s\n")
+        if os.name == "nt":
+            result = self.run_toplevel(target)
+            self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
+        else:
+            self.assert_network([".git"], cwd=target)
 
     def test_gitdir_missing_local_does_not_call_git(self):
         # LD-97: gitdir の先が無い・フォルダでないときは確かめた git のフォルダが無いので、git を呼ばない
@@ -374,6 +394,13 @@ class Links(Base):
         with fake_git_links({self.git_path("hooks"): RAW_UNC}):
             self.assert_network([".git/hooks"])
         self.assert_link_refused({self.git_path("hooks"): "../shared-hooks"})
+
+    @unittest.skipIf(os.name == "nt", "環境: Windows ではリンクのあるフォルダが / で始まらず、相対の文字列は Windows の規則で判定する（Linux の selftest で確かめる）")
+    def test_relative_link_text_reaching_net(self):
+        # .git の中のリンクの相対の文字列は、リンクのあるフォルダと結んで字句どおりに解いた経路でも /net を見る（netspell の base）
+        os.makedirs(self.git_path("hooks"), exist_ok=True)
+        with fake_git_links({self.git_path("hooks"): "../" * 40 + "net/" + HOST + "/s"}):
+            self.assert_network([".git/hooks"])
 
     def test_links_at_any_depth(self):
         os.makedirs(self.git_path("info"), exist_ok=True)

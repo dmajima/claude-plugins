@@ -1,8 +1,8 @@
 # core/gitshape の試験（LD-99 の (3)(4)(6)(7)。git の探索の形の判定。git を呼ばない）
 # - canonical_value: gitfile・commondir の値（末尾の CR・LF を除いたバイト列）の正規の形。Windows と、ほかの OS の規則の両方
 # - head_form_ok・gitfile_value・strip_line_end: git と同じ切り出しと、進む側の厳しい形
-# - locate・vet_value: 基点と結んで正規化した絶対パスでネットワークの綴りを確かめてから、元の綴りのまま部分ごとに lstat する
-#   （lstat の偽物で、リンクの下とネットワークの綴りのパスを一度も lstat しないことを確かめる）
+# - locate・vet_value: 基点と結んで字句どおりに解いた経路でもネットワークの綴りを確かめてから（netspell.path_network の base）、
+#   元の綴りのまま部分ごとに lstat する（lstat の偽物で、リンクの下とネットワークの綴りのパスを一度も lstat しないことを確かめる）
 # - 綴りは区切りの文字とドライブの文字を chr から組み立てる。ホスト名は予約のドメインだけ
 import sys
 
@@ -14,6 +14,7 @@ import shutil
 import stat
 import tempfile
 import unittest
+from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
@@ -226,21 +227,39 @@ class FakeTree(object):
 
 
 class Locate(unittest.TestCase):
-    """基点と結んで正規化した絶対パスでネットワークの綴りを確かめてから lstat する（LD-99 の (7)）。lstat は元の綴りで（(6)）"""
+    """基点と結んで字句どおりに解いた経路でネットワークの綴りを確かめてから lstat する（LD-99 の (7)。判定は netspell.path_network
+    の base に任せる）。lstat は元の綴りで（(6)）"""
 
     def test_normalized_network_is_found_before_lstat(self):
         fake = FakeTree()
-        for value in (b"../../../net/" + enc(HOST) + b"/s", b"../../../../../../../../net/" + enc(HOST)):
-            with self.subTest(value=value):
-                found = gitshape.locate("/srv/repo/.git", value, ".git", lstat=fake, windows=False)
+        rows = (
+            ("/srv/repo/.git", b"../../../net/" + enc(HOST) + b"/s"),
+            ("/srv/repo/.git", b"../../../../../../../../net/" + enc(HOST)),
+            # 基点が /net の下なら、相対の値はすべて当たる（netspell の規則）
+            ("/net/" + HOST + "/repo/.git", b"../x"),
+        )
+        for base, value in rows:
+            with self.subTest(base=base, value=value):
+                found = gitshape.locate(base, value, ".git", lstat=fake, windows=False)
                 self.assertEqual((found.status, found.label), (gitshape.NETWORK, ".git"))
         self.assertEqual(fake.calls, [])
 
-    def test_resolved_path(self):
-        value, _problem = gitshape.canonical_value(b"../../x/.git", windows=False)
-        self.assertEqual(gitshape.resolved_path("/srv/a/b", value, windows=False), "/srv/x/.git")
-        value, _problem = gitshape.canonical_value(enc(DRIVE + "/x/y"), windows=True)
-        self.assertEqual(gitshape.resolved_path(DRIVE + B + "z", value, windows=True), DRIVE + B + "x" + B + "y")
+    def test_base_is_passed_to_netspell(self):
+        # 自前の正規化を持たず、netspell.path_network に値と基点を渡す（Windows の規則では base を使わない）
+        calls = []
+        real = gitshape.netspell.path_network
+
+        def spy(value, windows=None, base=None):
+            calls.append((value, windows, base))
+            return real(value, windows=windows, base=base)
+
+        base = os.path.join(os.sep, "srv", "repo")
+        target = os.path.join(os.sep, "srv", "x", ".git")
+        fake = FakeTree(dirs=[base, os.path.dirname(target), target])
+        with mock.patch.object(gitshape.netspell, "path_network", spy):
+            found = gitshape.locate(base, b"../x/.git", ".git", lstat=fake, windows=False)
+        self.assertEqual((found.status, found.git_dir), (gitshape.FOUND, target))
+        self.assertIn(("../x/.git", False, base), calls)
 
 
 class VetValue(unittest.TestCase):

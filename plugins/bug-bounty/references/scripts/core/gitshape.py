@@ -7,9 +7,10 @@
 # - 止める側（bare の形）は緩くする: その段のフォルダに HEAD が種類・中身によらずあり、objects と refs か commondir があれば止める
 # - gitfile（.git のファイル）と commondir はバイト列で git と同じに切り出す（gitfile は先頭が「gitdir: 」であることを求めて末尾の
 #   CR・LF だけを除く。commondir は末尾の CR・LF だけを除く）。切り出した値が正規の形でなければ受け入れない（canonical_value）
-# - 値から作るパスは、基点と結んで正規化した絶対パスでもネットワークの綴り（Windows でない OS の /net を含む）を確かめてから、
-#   元の綴りのまま部分ごとに lstat する（最初のリンクで止める。normcase は比べるときだけに使う）。相対の値の先頭の .. で出る
-#   フォルダもリンクでないことを確かめる（リンクの .. は、綴りの上の親ではなくリンクの先の親へ進むため）
+# - 値から作るパスは、基点と結んで字句どおりに解いた経路でもネットワークの綴り（Windows でない OS の /net を含む。判定は
+#   core/netspell.path_network の base に任せ、ここで正規化しない）を確かめてから、元の綴りのまま部分ごとに lstat する（最初の
+#   リンクで止める。normcase は比べるときだけに使う）。相対の値の先頭の .. で出るフォルダもリンクでないことを確かめる
+#   （リンクの .. は、綴りの上の親ではなくリンクの先の親へ進むため）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -17,9 +18,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-import ntpath
 import os
-import posixpath
 import re
 import stat
 import unicodedata
@@ -178,8 +177,8 @@ def canonical_value(data, windows=None):
         return None, INVALID
     if not text:
         return None, INVALID
-    pathmod = ntpath if windows else posixpath
-    if any(netspell.path_network(candidate, windows=windows) for candidate in (text, text.strip(), pathmod.normpath(text))):
+    # 絶対の綴りの /net は、netspell.path_network が . と .. を字句どおりに解いた経路でも見る（LD-100 の (1)）
+    if netspell.path_network(text, windows=windows) or netspell.path_network(text.strip(), windows=windows):
         return None, NETWORK
     if any(unicodedata.category(ch) in _REFUSED_CATEGORIES for ch in text) or '"' in text:
         return None, INVALID
@@ -219,19 +218,6 @@ def canonical_value(data, windows=None):
 
 def _root_of(drive):
     return (drive + os.sep) if drive else os.sep
-
-
-def resolved_path(base, value, windows=None):
-    """値を基点と結んで正規化した絶対パス（ネットワークの綴りの確かめに使う。lstat には使わない）。windows はその OS の規則で
-    結ぶ（既定は動いている OS）"""
-    windows = WINDOWS if windows is None else bool(windows)
-    pathmod = ntpath if windows else posixpath
-    if value.absolute:
-        root = (value.drive + pathmod.sep) if value.drive else pathmod.sep
-        joined = pathmod.join(root, *value.parts) if value.parts else root
-    else:
-        joined = pathmod.join(base, *([pathmod.pardir] * value.up + value.parts))
-    return pathmod.normpath(joined)
 
 
 def vet_value(base, value, label, lstat=None):
@@ -283,13 +269,15 @@ def _check_dir(path, label, lstat):
 
 
 def locate(base, data, label, lstat=None, windows=None):
-    """gitfile・commondir の値（末尾の CR・LF を除いたバイト列）を確かめて先のフォルダを求める（Discovery。FOUND なら git_dir）"""
+    """gitfile・commondir の値（末尾の CR・LF を除いたバイト列）を確かめて先のフォルダを求める（Discovery。FOUND なら git_dir）。
+    lstat の前に、値を基点（gitfile は作業ツリーの根、commondir は git のフォルダ）と結んで字句どおりに解いた経路でも
+    ネットワークの綴りを確かめる（LD-99 の (7)。netspell.path_network の base。Windows でない OS の /net）"""
     value, problem = canonical_value(data, windows)
     if value is None:
         if problem == NETWORK:
             return Discovery(NETWORK, label=label)
         return Discovery(INVALID, NONCANONICAL, label)
-    if netspell.path_network(resolved_path(base, value, windows), windows=windows):
+    if netspell.path_network(value.text, windows=windows, base=base):
         return Discovery(NETWORK, label=label)
     return vet_value(base, value, label, lstat)
 
