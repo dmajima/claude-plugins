@@ -511,6 +511,18 @@ guard_path_value_ok() {
   case $d in
     *\\*) return 1 ;;
   esac
+  # LD-98 の補い（core/netspell の path_network と同じ規則）: Windows でない OS では、/net で始まる自動マウントの場所（大文字
+  # 小文字を区別しない）も止める。1 文字目が空白・印字できる ASCII の外（全角空白・BOM など、JS の trim で除かれ得る文字）の値は、
+  # どの欄も python の段が trim してから判定する
+  case ${OSTYPE:-} in
+    msys* | cygwin*) ;;
+    *)
+      case $d in
+        /[Nn][Ee][Tt] | /[Nn][Ee][Tt]/*) return 1 ;;
+        [!!-~]*) return 1 ;;
+      esac
+      ;;
+  esac
   if [ "${2:-head}" = any ]; then
     case $d in
       *[/$s][/$s]* | *[/$s]'??'[/$s]*) return 1 ;;

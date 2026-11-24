@@ -25,7 +25,7 @@
 
 | 道具 | 扱い |
 |---|---|
-| Read・Grep・Glob | 通す。窓の中の読み取りはこの 3 つで行う。パスの欄のうち、Read の file_path は、区切り 2 つ（UNC などのネットワーク・装置の場所。/ と \ の混在を含む）か、区切り 1 つ・? 2 つ・区切り 1 つの NT の名前空間の接頭辞で始まるもの、Grep の path と Glob の path・pattern は、位置によらずこの 2 つの形（区切りが 2 つ続く・区切り・? 2 つ・区切り）を含むもの（波括弧の中を含む。波括弧そのものは止めない）と、文字列でないものは、ファイルシステムに触れる前に止める（LD-88・LD-94 の (1)）。値は、JS の trim と同じ文字（空白・全角空白・BOM・タブ・改行など）を先頭と末尾から除いてから判定する（LD-98 の (1)） |
+| Read・Grep・Glob | 通す。窓の中の読み取りはこの 3 つで行う。パスの欄のうち、Read の file_path は、区切り 2 つ（UNC などのネットワーク・装置の場所。/ と \ の混在を含む）か、区切り 1 つ・? 2 つ・区切り 1 つの NT の名前空間の接頭辞で始まるもの、Grep の path と Glob の path・pattern は、位置によらずこの 2 つの形（区切りが 2 つ続く・区切り・? 2 つ・区切り）を含むもの（波括弧の中を含む。波括弧そのものは止めない）と、文字列でないものは、ファイルシステムに触れる前に止める（LD-88・LD-94 の (1)）。値は、JS の trim と同じ文字（空白・全角空白・BOM・タブ・改行など）を先頭と末尾から除いてから判定する（LD-98 の (1)）。Windows でない OS では、どの欄も /net で始まる自動マウントの場所（大文字小文字を区別しない。`../scripts/core/netspell.py` の path_network と同じ規則）も止める |
 | ToolSearch | 通す |
 | AskUserQuestion | 通す。ただし入力の直下に、利用者の回答を入れる欄（answers・annotations）がある呼び出し（モデルが回答を書き込んだもの）は止める（`ask_denied_keys`。python の段で判定する。LD-86 の (2)）。ほかの欄は許可する欄の一覧（`ask_input_keys`・`ask_question_keys`・`ask_option_keys`。直下は questions、問は question・header・options・multiSelect、選択肢は label・description）で縛り、一覧の外の欄（preview・metadata など。問の正規形の外の欄は問のハッシュに入らない）と形の違い（questions・options が配列でない・問や選択肢が object でない）は止める（LD-95 の (3)）。観測で足りない欄が分かったら、許可名と同じく観測から足す |
 | SubagentHandback・TaskStop | 通す（サブエージェントの報告と、止める側の道具） |

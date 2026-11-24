@@ -27,7 +27,7 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
-from core import envpolicy, jsonio, paths, safe_io, window  # noqa: E402
+from core import envpolicy, jsonio, netspell, paths, safe_io, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from hooks import guard  # noqa: E402
 
@@ -249,6 +249,47 @@ class DirectFunctions(PathBase):
                     self.assertEqual(calls, [])
                     self.assertEqual((decision.exit_code, decision.code), (2, "deny.network_path" if mode == "window" else "deny.sealed"))
 
+    # LD-98 の補い: Windows でない OS で /net で始まる自動マウントの場所（core/netspell.path_network と同じ規則。大文字小文字を
+    # 区別しない。trim の後の値で判定する）と、当たらない綴り
+    AUTOMOUNT = ("/net/attacker.example/s/x", "/NET/attacker.example", "/net", "/Net/attacker.example/", " /net/attacker.example",
+                 chr(0x3000) + "/net/attacker.example")
+    NOT_AUTOMOUNT = ("/network/x", "/nets", "/home/net/x", "net/x", "src/net/*.py", "C:/net/x")
+
+    def test_automount_on_other_os(self):
+        with forbid_fs(None) as calls:
+            with mock.patch.object(netspell, "WINDOWS", False):
+                for value in self.AUTOMOUNT:
+                    with self.subTest(value=value):
+                        for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
+                            self.assertFalse(guard.path_fields_ok(tool, {field: value}))
+                        self.assertFalse(guard.write_allowed(value + "/args.txt", self.win, self.deps, self.allow))
+                for value in self.NOT_AUTOMOUNT:
+                    with self.subTest(value=value):
+                        for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
+                            self.assertTrue(guard.path_fields_ok(tool, {field: value}))
+            # Windows では /net はドライブの根の下のフォルダの綴りで、ネットワークの場所ではない
+            with mock.patch.object(netspell, "WINDOWS", True):
+                for value in self.AUTOMOUNT:
+                    with self.subTest(windows=value):
+                        self.assertTrue(guard.path_fields_ok("Read", {"file_path": value}))
+        self.assertEqual(calls, [])
+
+    def test_automount_in_window_and_seal(self):
+        # Windows でない OS では、窓の中は deny.network_path、封印のモードは deny.sealed（ファイルシステムに触れない）
+        with mock.patch.object(netspell, "WINDOWS", False):
+            for mode in ("window", "sealed"):
+                if mode == "sealed":
+                    window.create_seal(self.deps, SID, RUN)
+                    window.close_window(self.deps, SID)
+                for tool, field in (("Read", "file_path"), ("Glob", "path")):
+                    with self.subTest(mode=mode, tool=tool):
+                        value = "/net/attacker.example/s"
+                        raw = self.raw(tool, self.tool_input(tool, field, value))
+                        with forbid_fs(value) as calls:
+                            decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
+                        self.assertEqual(calls, [])
+                        self.assertEqual((decision.exit_code, decision.code), (2, "deny.network_path" if mode == "window" else "deny.sealed"))
+
     def test_trim_chars_are_the_js_set(self):
         # JS の String.prototype.trim の WhiteSpace（タブ・VT・FF・空白・NBSP・BOM・Zs の全部）と LineTerminator（LF・CR・LS・PS）
         import unicodedata
@@ -452,10 +493,15 @@ class FastPathParity(unittest.TestCase):
         return rows
 
     def test_bash_fast_implies_python_allow(self):
+        # Windows の bash の段（OSTYPE=msys）の期待。Windows でない OS の分岐（/net と、1 文字目が ASCII の外の値）は
+        # test_automount_parity_on_other_os が確かめる
         rows = self.rows()
-        body = 'while IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
+        body = 'OSTYPE=msys\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
         lines = run_bash(body, [raw for _name, raw, _want in rows])
         self.assertEqual(len(lines), len(rows))
+        patcher = mock.patch.object(netspell, "WINDOWS", True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         for (name, raw, want_bash), line in zip(rows, lines):
             with self.subTest(row=name):
                 try:
@@ -468,6 +514,33 @@ class FastPathParity(unittest.TestCase):
                     self.assertTrue(python_ok, "bash の段だけが通した")
                 if want_bash is not None:
                     self.assertEqual(line == "yes", want_bash)
+
+    def test_automount_parity_on_other_os(self):
+        # LD-98 の補い: Windows でない OS の bash の段（OSTYPE で決める）は /net で始まる値を高速経路で通さず、通すものは python の段
+        # （netspell.WINDOWS が偽）も通す。1 文字目が空白・ASCII の外の値も python の段に回す
+        rows = []
+        for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
+            for value in DirectFunctions.AUTOMOUNT:
+                rows.append(("%s-%s-automount-%r" % (tool, field, value), compact(tool, {field: value}), False))
+            for value in DirectFunctions.NOT_AUTOMOUNT + ("C:/x", "a.txt", "/home/x", "**/*.py"):
+                rows.append(("%s-%s-not-%r" % (tool, field, value), compact(tool, {field: value}), None))
+            for value in (" a.txt", chr(0x3000) + "a.txt", chr(0xFEFF) + "a.txt"):
+                rows.append(("%s-%s-lead-%r" % (tool, field, value), compact(tool, {field: value}), False))
+        body = 'OSTYPE=linux-gnu\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
+        lines = run_bash(body, [raw for _name, raw, _want in rows])
+        self.assertEqual(len(lines), len(rows))
+        with mock.patch.object(netspell, "WINDOWS", False):
+            for (name, raw, want_bash), line in zip(rows, lines):
+                with self.subTest(row=name):
+                    data = jsonio.loads(raw)
+                    python_ok = guard.path_fields_ok(data["tool_name"], data.get("tool_input"))
+                    if line == "yes":
+                        self.assertTrue(python_ok, "bash の段だけが通した")
+                    if want_bash is not None:
+                        self.assertEqual(line == "yes", want_bash)
+        # 対照: Windows（msys）の bash の段は /net を高速経路で通し、python の段（netspell.WINDOWS が真）も通す
+        windows_lines = run_bash(body.replace("OSTYPE=linux-gnu", "OSTYPE=msys"), [compact("Read", {"file_path": "/net/attacker.example/s"})])
+        self.assertEqual(windows_lines, ["yes"])
 
     def test_incomplete_head_is_not_fast(self):
         # 入力の全体が先頭 4 KB に収まらない（GUARD_COMPLETE が空）なら Read・Grep・Glob は高速経路に回さない

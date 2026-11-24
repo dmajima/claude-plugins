@@ -704,6 +704,24 @@ th_pycheck hk-w-trim-tab 2 'パスの欄が' deny.network_path
 # 先頭が英字でも区切り 1 つ + 区切り以外でもない、ふつうのパスは python の段が通す（allow.fast が記録される）
 th_input Read '{"file_path":" C:/x/a.txt"}'
 th_pycheck hk-w-trim-plain 0 - allow.fast
+# LD-98 の補い: Windows でない OS では、/net で始まる自動マウントの場所（大文字小文字を区別しない）の Read・Grep・Glob も止める。
+# Windows では /net はドライブの根の下のフォルダの綴りなので、高速経路で通る（core/netspell の path_network と同じ規則）
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    th_input Read '{"file_path":"/net/attacker.example/s/x"}'
+    th_check hk-w-automount-windows 0 - -
+    ;;
+  *)
+    th_input Read '{"file_path":"/net/attacker.example/s/x"}'
+    th_pycheck hk-w-automount-read 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*","path":"/NET/attacker.example"}'
+    th_pycheck hk-w-automount-glob 2 'パスの欄が' deny.network_path
+    th_input Grep '{"pattern":"x","path":" /net/attacker.example"}'
+    th_pycheck hk-w-automount-grep-trim 2 'パスの欄が' deny.network_path
+    ;;
+esac
+th_input Read '{"file_path":"/network/x"}'
+th_check hk-w-automount-not 0 - -
 th_json_str '\??\C:\x\args.txt'
 th_input Write "{\"file_path\":\"$TH_JSON\",\"content\":\"c\"}"
 th_pycheck hk-w-nt-write 2 'Write の書き先が許可領域の外です' deny.write_area
@@ -1117,6 +1135,12 @@ th_sealed_rows() {
   th_check "$p-read-trim-bom" 2 "$TH_SEAL_MSG" -
   th_input Read '{"file_path":"\t//attacker.example/s"}'
   th_check "$p-read-trim-tab" 2 "$TH_SEAL_MSG" -
+  # LD-98 の補い: Windows でない OS では /net で始まる自動マウントの場所も止める（Windows では通る）
+  th_input Read '{"file_path":"/net/attacker.example/s"}'
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-read-automount-windows" 0 - - ;;
+    *) th_check "$p-read-automount" 2 "$TH_SEAL_MSG" - ;;
+  esac
   th_input Grep '{"pattern":"x","path":"C:/src"}'
   th_check "$p-grep" 0 - -
   # LD-94 の (1): 途中の区切り 2 つ・NT の名前空間の接頭辞の形（Grep の path・Glob の path と pattern）も bash の段で止める

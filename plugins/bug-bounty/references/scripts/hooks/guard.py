@@ -6,7 +6,8 @@
 # - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
 #   python の段で窓が開いていない（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）
 # - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）
-# 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy・askbind だけ（起動を速くする。2.2）
+# 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy・askbind と、綴りの判定の netspell だけ
+# （起動を速くする。2.2）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -44,7 +45,7 @@ import hashlib  # noqa: E402
 import re  # noqa: E402
 
 from core import deps as deps_mod  # noqa: E402
-from core import askbind, jsonio, paths, safe_io, schema, window  # noqa: E402
+from core import askbind, jsonio, netspell, paths, safe_io, schema, window  # noqa: E402
 
 INPUT_LIMIT = 262144
 DRAIN_LIMIT = 64 * 1024 * 1024
@@ -76,7 +77,7 @@ REASONS = {
     "deny.nonce_used": "probe run の nonce は使い捨てです（同じ nonce の witness が既にあります）",
     "deny.witness_write": "probe run の witness を書けません",
     "deny.write_area": "Write の書き先が許可領域の外です",
-    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞）を含むか、文字列ではありません",
+    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net で始まる自動マウントの場所）を含むか、文字列ではありません",
     "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
     "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
@@ -288,7 +289,8 @@ def network_anywhere(value):
 def path_fields_ok(tool, tool_input):
     """LD-88・LD-94・LD-98: Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が
     無いのはよい）。値は JS の trim と同じ文字を先頭と末尾から除いてから（LD-98 の (1)）、Read の file_path は先頭の綴り、
-    Grep の path と Glob の path・pattern は位置によらず確かめる。文字列だけで決め、realpath・lstat・open などを呼ばない"""
+    Grep の path と Glob の path・pattern は位置によらず確かめる。どの欄も、Windows でない OS では /net で始まる自動マウントの
+    場所を止める（core/netspell.path_network と同じ規則。LD-98 の補い）。文字列だけで決め、realpath・lstat・open などを呼ばない"""
     fields = PATH_FIELDS.get(tool, ())
     if not fields:
         return True
@@ -300,7 +302,7 @@ def path_fields_ok(tool, tool_input):
             if not isinstance(value, str):
                 return False
             value = js_trim(value)
-            if network_anywhere(value) if scope == "any" else network_spelling(value):
+            if netspell.path_network(value) or (scope == "any" and network_anywhere(value)):
                 return False
     return True
 
@@ -496,7 +498,7 @@ def write_allowed(file_path, win, deps, allow):
     ホーム側の基点から親までの各部分がリンク・junction でない。既存のファイルがリンク・通常のファイル以外なら不可。
     LD-88: ファイルシステムに触れる前に文字列で決める。ネットワークの綴りは止め、inbox・workspace の綴りの接頭辞と
     一致したものだけ実体パスを確かめる"""
-    if not isinstance(file_path, str) or file_path == "" or _has_control(file_path) or network_spelling(js_trim(file_path)):
+    if not isinstance(file_path, str) or file_path == "" or _has_control(file_path) or netspell.path_network(js_trim(file_path)):
         return False
     try:
         work = win["work"]
