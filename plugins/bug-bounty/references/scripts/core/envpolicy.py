@@ -9,6 +9,8 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 
+from core import netspell
+
 # 読んでよい名前（AC-02 (iv)）。CLAUDE_PLUGIN_ROOT は hooks/guard.py の ENTRY の照合だけに使う。
 # PWD（呼び出し元の bash の論理パス）は保存先のリンクの検査（core/paths.py の storage_cwd）だけに使う（LD-71 の (5)。CHILD_BASE には足さない）
 READ_ALLOWED = (
@@ -45,6 +47,9 @@ CHILD_GIT_FIXED = {
     "GIT_ALLOW_PROTOCOL": "none",
     "GIT_NO_LAZY_FETCH": "1",
 }
+# LD-99 の (5): GIT_CEILING_DIRECTORIES は、tree/git_ro が確かめた値（確かめた根か作業用のフォルダの親）を child_env の
+# git_ceiling で渡すときだけ渡せる（extra では渡せない）。値は ceiling_allowed の形に限る
+CHILD_GIT_CEILING = "GIT_CEILING_DIRECTORIES"
 
 # 危険な上書きの集合（TARGET_ENV_OVERRIDE。SC-1 の集合に LD-44 の HOME・USERPROFILE と CLAUDE_ で始まる変数を足した）
 # LD-56 の (2) で、フックの bash を乗っ取る経路（環境の関数〔BASH_FUNC_*〕・SHELLOPTS・BASHOPTS・PS4）を足した
@@ -169,9 +174,24 @@ def windows_runtime(environ=None, windows=None):
     return result
 
 
-def child_env(extra=None, environ=None, windows=None):
+def ceiling_allowed(value, windows=None):
+    """GIT_CEILING_DIRECTORIES に渡してよい値か（LD-99 の (5)）: 文字列の絶対パス（Windows はドライブつき）で、正規化した形のまま。
+    一覧の区切りの文字（os.pathsep）・制御文字・ネットワークや装置の場所の綴りを含まない"""
+    if not isinstance(value, str) or not value or not os.path.isabs(value):
+        return False
+    if _is_windows(windows) and not os.path.splitdrive(value)[0]:
+        return False
+    if os.pathsep in value or any(ord(ch) < 32 or ord(ch) == 127 for ch in value):
+        return False
+    if netspell.path_network(value):
+        return False
+    return os.path.normpath(value) == value
+
+
+def child_env(extra=None, environ=None, windows=None, git_ceiling=None):
     """子プロセスに渡す最小の環境（CHILD_BASE と、Windows では WINDOWS_RUNTIME）。
-    extra に危険な変数があれば ValueError（git 用の固定の変数は CHILD_GIT_FIXED の値のときだけ渡せる）"""
+    extra に危険な変数があれば ValueError（git 用の固定の変数は CHILD_GIT_FIXED の値のときだけ渡せる）。
+    git_ceiling は tree/git_ro が確かめた GIT_CEILING_DIRECTORIES の値（ceiling_allowed の形でなければ ValueError。None は付けない）"""
     env = _environ(environ)
     view = _upper_view(env) if _is_windows(windows) else env
     result = dict((name, view[name]) for name in CHILD_BASE if name in view)
@@ -182,4 +202,8 @@ def child_env(extra=None, environ=None, windows=None):
         if is_scrub_target(name) and CHILD_GIT_FIXED.get(name) != value:
             raise ValueError("子プロセスに渡せない環境変数: " + name)
         result[name] = value
+    if git_ceiling is not None:
+        if not ceiling_allowed(git_ceiling, windows):
+            raise ValueError("子プロセスに渡せない環境変数の値: " + CHILD_GIT_CEILING)
+        result[CHILD_GIT_CEILING] = git_ceiling
     return result

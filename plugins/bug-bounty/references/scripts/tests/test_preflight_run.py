@@ -1,6 +1,7 @@
 # B05（preflight run）と B13（mode downgrade）の試験（AC-13・AC-45・INV-17・18・34・35・41・48、LD-40・LD-48、SC-16）
 # 一時フォルダのホーム・作業フォルダ・対象・作業領域で、封筒・state.json・窓の印・preflight.json を確かめる。
-# 対象には書き込まない。git と claude --version は偽物（本物の git をリポジトリで起動しない。claude を起動しない）
+# 対象には書き込まない。git と claude --version は偽物（本物の git をリポジトリで起動しない。claude を起動しない）。
+# LD-99 の (1) で git_ro が対象の設定を本物の git に解かせる行（作業用の空のフォルダでの git config --file）だけ、PATH を渡す
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -24,7 +25,7 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path.append(_TESTS)
 
-from core import BBError, fixedtext, jsonio, output, paths, reasons, registry, retest_hint, safe_io, schema, window  # noqa: E402
+from core import BBError, envpolicy, fixedtext, jsonio, output, paths, reasons, registry, retest_hint, safe_io, schema, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from preflight import baseline, mode, preflight  # noqa: E402
 from tree import git_ro  # noqa: E402
@@ -664,6 +665,13 @@ class RemoteCheck(RunBase):
     def non_interactive(self):
         self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
 
+    def use_real_git_for_config(self):
+        """LD-99 の (1): 対象の設定を git_ro が本物の git に解かせる行だけ PATH を渡す（表の呼び出しは偽の git のまま）"""
+        path = envpolicy.allowed_env().get("PATH", "")
+        if git_ro.resolve_git(path) is None:
+            self.skipTest("環境: git が見つからない")
+        self.sb.env["PATH"] = path
+
     def test_same_remote_continues(self):
         self.sb.register(asset="self", confirmed=True, remote=self.ORG)
         self.sb.git.remote = self.ORG
@@ -726,6 +734,7 @@ class RemoteCheck(RunBase):
     def test_git_metadata_refusal_is_shown(self):
         # LD-96 の (3): 対象の .git の値がネットワークの場所を指す・読む経路にリンクがあるとき、git_ro は git を呼ばない。
         # B05 は読めない理由をその文で示し、非対話は範囲を確認済みとして扱わない（偽の git は remote を聞かれない）
+        self.use_real_git_for_config()
         backslash = chr(92)
         network = "[core]\n\thooksPath = " + backslash * 4 + "attacker.example" + backslash * 2 + "s\n"
         config = os.path.join(self.sb.target, ".git", "config")
@@ -761,6 +770,100 @@ class RemoteCheck(RunBase):
                 self.assertIn("対象のリモートを読めないため（%s）、範囲の記録と同じ対象か確かめられません" % label, "".join(env["display"]))
                 self.assertEqual(self.sb.git.remote_calls(), [])
                 self.assertNotIn("attacker.example", output.render(env))
+
+    def reset_target_git(self):
+        dot_git = os.path.join(self.sb.target, ".git")
+        if os.path.isfile(dot_git):
+            os.remove(dot_git)
+        shutil.rmtree(dot_git, ignore_errors=True)
+        git_marker.make(self.sb.target)
+
+    def layout(self, row_id):
+        """行ごとの対象の .git（LD-99 の (9) の細目ごとの配置。ローカルの値だけ）"""
+        dot_git = os.path.join(self.sb.target, ".git")
+        if row_id == "include":
+            tl.write(os.path.join(dot_git, "config"), "[include]\n\tpath = ~/bb-home.cfg\n")
+        elif row_id == "alternates":
+            tl.write(os.path.join(dot_git, "objects", "info", "alternates"), "../../elsewhere/objects\n")
+        elif row_id == "noncanonical":
+            real_git = git_marker.make(self.sb.path("separate"))
+            shutil.rmtree(dot_git)
+            tl.write(dot_git, "gitdir:  " + safe_io.to_slash(real_git) + "\n")
+        elif row_id == "not_accepted":
+            tl.write(os.path.join(dot_git, "HEAD"), " ref: refs/heads/main\n")
+        elif row_id == "git_version":
+            tl.write(os.path.join(dot_git, "config"), "[core]\n\tbare = false\n")
+
+    @contextlib.contextmanager
+    def old_git(self, enabled):
+        if not enabled:
+            yield
+            return
+        real = git_ro._meta_runner
+
+        def runner(argv, cwd, ceiling, deps, avoid=()):
+            if argv[len(git_ro.GLOBAL_FLAGS):] == ["--version"]:
+                return git_ro.RawResult(0, "git version 2.37.0\n", "", None)
+            return real(argv, cwd, ceiling, deps, avoid)
+
+        with mock.patch.dict(git_ro._VERSION_CACHE, clear=True), mock.patch.object(git_ro, "_meta_runner", runner):
+            yield
+
+    def test_git_refusal_details_are_shown(self):
+        # LD-99 の (9): B05 の表示に git を呼ばなかった理由（include・alternates・正規の形でない値・.git の受け入れの不合格・
+        # git の版）を出す。範囲の記録が無い初回も、対象の行で示す。非対話の 2 回目は範囲を確認済みとして扱わない
+        self.use_real_git_for_config()
+        rows = (
+            ("include", "git の設定に include（include.path・includeIf の path）があるので git を呼んでいない", "clone し直した写しで診断できます"),
+            ("alternates", "objects/info/alternates に行があるので git を呼んでいない", "clone し直した写しで診断できます"),
+            ("noncanonical", ".git のファイルか commondir の値が正規の形でないので git を呼んでいない", "clone し直した写しで診断できます"),
+            ("not_accepted", "最初に見つかった .git が有効な git のフォルダの形（HEAD・objects・refs）でないので git を呼んでいない",
+             "clone し直した写しで診断できます"),
+            ("git_version", "git の版が 2.38 より古いか読めないので git を呼んでいない", "git 2.38 以降を PATH に置いてください"),
+        )
+        for row_id, label, hint in rows:
+            with self.subTest(id=row_id):
+                self.reset_target_git()
+                self.layout(row_id)
+                self.sb.git.calls[:] = []
+                line = "対象で git を呼んでいません（%s）。%s" % (label, hint)
+                # 初回（範囲の記録なし。対話）: 止めずに、対象の行で理由を示す
+                registry_dir = paths.registry_dir(self.sb.deps())
+                shutil.rmtree(registry_dir, ignore_errors=True)
+                self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "1"
+                self.sb.make_run()
+                if os.path.exists(preflight.record_path(self.sb.deps(), RUN)):
+                    self.drop_record()
+                with self.old_git(row_id == "git_version"):
+                    env = self.b05()
+                self.assertIn(line, env["display"])
+                self.assertEqual(self.record()["remote_read"],
+                                 {"value": None, "read": False, "reason": git_ro.METADATA_LINK, "detail": row_id})
+                # 2 回目（範囲を確認済み。非対話）: 範囲を確認済みとして扱わない
+                self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+                self.non_interactive()
+                self.sb.make_run()
+                self.drop_record()
+                with self.old_git(row_id == "git_version"):
+                    env = self.b05()
+                self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+                self.assertEqual((env["data"]["remote"]["reason"], env["data"]["remote"]["detail"]), (git_ro.METADATA_LINK, row_id))
+                self.assertIn("対象のリモートを読めないため（%s）、範囲の記録と同じ対象か確かめられません" % label, "".join(env["display"]))
+                self.assertIn(line, env["display"])
+                self.assertEqual(self.sb.git.remote_calls(), [])
+
+    def test_storage_side_refusal_is_shown(self):
+        # 作業ディレクトリのリポジトリで除外の確認の git を呼ばなかったときも、保存先の行の後に理由を出す（次の手段は足さない）
+        self.use_real_git_for_config()
+        git_marker.make(self.sb.ws)
+        tl.write(os.path.join(self.sb.ws, ".git", "config"), "[include]\n\tpath = ../x.cfg\n")
+        self.sb.make_run()
+        env = self.b05()
+        self.assertEqual(env["data"]["data_root_reason"], "exclusion_unknown")
+        line = "保存先の決定（作業ディレクトリのリポジトリ）で git を呼んでいません（%s）" % preflight.GIT_DETAIL_LABELS[git_ro.DETAIL_INCLUDE]
+        self.assertIn(line, env["display"])
+        self.assertEqual(self.record()["storage"]["git_refusal"], {"kind": git_ro.METADATA_LINK, "detail": git_ro.DETAIL_INCLUDE})
+        self.assertFalse([argv for argv, cwd in self.sb.git.calls if "check-ignore" in argv])
 
     def test_target_outside_any_repository_needs_no_git(self):
         shutil.rmtree(os.path.join(self.sb.target, ".git"))

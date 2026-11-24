@@ -94,6 +94,52 @@ class ChildEnv(unittest.TestCase):
             envpolicy.child_env({"LC_ALL": 1}, environ={})
 
 
+class GitCeiling(unittest.TestCase):
+    """LD-99 の (5): GIT_CEILING_DIRECTORIES は git_ro が確かめた値を git_ceiling で渡すときだけ（extra では渡せない）"""
+
+    B = chr(92)
+
+    def local_parent(self):
+        return os.path.dirname(os.path.realpath(_TESTS))
+
+    def test_verified_value_is_passed(self):
+        parent = self.local_parent()
+        child = envpolicy.child_env(environ={}, git_ceiling=parent)
+        self.assertEqual(child[envpolicy.CHILD_GIT_CEILING], parent)
+        self.assertNotIn(envpolicy.CHILD_GIT_CEILING, envpolicy.child_env(environ={}))
+
+    def test_extra_cannot_pass_it(self):
+        with self.assertRaises(ValueError):
+            envpolicy.child_env({envpolicy.CHILD_GIT_CEILING: self.local_parent()}, environ={})
+
+    def test_inherited_value_is_not_passed(self):
+        child = envpolicy.child_env(environ={"PATH": "/bin", envpolicy.CHILD_GIT_CEILING: "/"}, windows=False)
+        self.assertNotIn(envpolicy.CHILD_GIT_CEILING, child)
+
+    def test_rejected_shapes(self):
+        parent = self.local_parent()
+        rows = (
+            ("relative", "rel" + os.sep + "dir"),
+            ("list", parent + os.pathsep + parent),
+            ("control", parent + "\n"),
+            ("not-normalized", parent + os.sep + "." + os.sep + "x"),
+            ("network", self.B * 2 + "attacker.example" + self.B + "s"),
+            ("network-slash", "/" * 2 + "attacker.example" + "/" + "s"),
+            ("empty", ""),
+            ("non-string", 1),
+        )
+        for row_id, value in rows:
+            with self.subTest(id=row_id):
+                self.assertFalse(envpolicy.ceiling_allowed(value))
+                with self.assertRaises(ValueError):
+                    envpolicy.child_env(environ={}, git_ceiling=value)
+
+    @unittest.skipUnless(os.name == "nt", "Windows だけの経路")
+    def test_windows_needs_a_drive(self):
+        self.assertFalse(envpolicy.ceiling_allowed(self.B + "Users"))
+        self.assertTrue(envpolicy.ceiling_allowed(os.path.splitdrive(self.local_parent())[0] + self.B))
+
+
 class WindowsRuntime(unittest.TestCase):
     """Windows の動作に要る変数（SystemRoot・SystemDrive・WINDIR・COMSPEC・PATHEXT）を子プロセスに残す"""
 

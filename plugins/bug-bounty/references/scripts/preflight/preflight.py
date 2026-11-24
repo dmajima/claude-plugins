@@ -1,5 +1,5 @@
 # 開始前の検査（08-impl-contracts の 2.3・3.2 の B05・B13・4.2・6.2・6.3、spec 5.5 の D19、SC-1・SC-15・SC-16・U7・U8、
-#   AC-13・AC-45・INV-17・INV-18・INV-34・INV-35・INV-41・LD-12・LD-24・LD-34・LD-35・LD-40・LD-44・LD-48・LD-71・LD-82・LD-91）
+#   AC-13・AC-45・INV-17・INV-18・INV-34・INV-35・INV-41・LD-12・LD-24・LD-34・LD-35・LD-40・LD-44・LD-48・LD-71・LD-82・LD-91・LD-99）
 # - B05 `preflight run --run <R>`
 #   1. 記録した venv の元の python（base_executable・base_prefix）と venv の python の実体が対象の配下なら終了コード 13
 #   2. 対象の .claude/・.mcp.json・.claude-plugin/・CLAUDE.md・.vscode/ の検出（有無・空・リンク・サブフォルダ・大文字小文字）。
@@ -12,6 +12,8 @@
 #      scope があれば target.remote と比べる。非対話で違う（追加・削除を含む）・読めないときは、範囲を確認済みとして扱わない
 #      （SCOPE_UNCONFIRMED。F-2「範囲の差分があれば停止」。同じ場所に別のリポジトリが置かれた可能性があるため安全側に倒す）。
 #      対話では止めず、tmp/preflight.json の remote に残して②の計画の本文に出す
+#   4c. git_ro が確かめの結果として git を呼ばなかったとき（対象のリモートの読み取り・保存先の除外の確認）は、その理由の細目
+#      （include・alternates・正規の形でない値・.git の受け入れの不合格・git の版など）を表示に出す（LD-99 の (9)）
 #   5. 対話・非対話の判定（mode）と D19 の判定（6.2 の順。最初に当たったコードを stop に、同時に当たったものを others に）
 #   6. cwd が対象の配下なら基準のハッシュ（baseline）を計算し、確認済みの scope の config_baseline と比べる
 #   7. 権限モードと版（client_version）の表示の材料（B2）と、計画本文の起動位置の行（F-3 の 5 行目）を作る
@@ -728,11 +730,16 @@ def decide_root(deps, key, cwd, target_real, boundary=None):
     """保存先の決定（4.2 の 1〜7。除外の確認は cwd 側のリポジトリで git_ro を使う）。cwd は実体パスにする前の作業ディレクトリ。
     リンクの検査は cwd と、採れるなら PWD の経路で行い、場所そのものは実体パスで決める（paths.storage_cwd。LD-71）。
     registry.resolve_location が登録簿の固定を読み、固定した保存先が条件を外れていれば今の決定で固定し直す（LD-40。files と chains を
-    消し、範囲の確認からやり直す。元の場所は消さない）。{"decision", "entry", "relocated", "previous"} を返す。
+    消し、範囲の確認からやり直す。元の場所は消さない）。{"decision", "entry", "relocated", "previous", "git_refusal"} を返す
+    （git_refusal は、除外の確認で git_ro が確かめの結果として git を呼ばなかったときの {"kind", "detail"}。無ければ None。LD-99 の (9)）。
     状態をどこにも置けない・作業ディレクトリの経路を確かめられなければ終了コード 13"""
+    refusals = []
 
     def check_excluded(root):
-        return git_ro.check_excluded(root, deps)
+        detail = git_ro.exclusion_detail(root, deps)
+        if detail["state"] == paths.UNKNOWN and detail.get("reason") in GIT_REFUSAL_KINDS:
+            refusals[:] = [{"kind": detail["reason"], "detail": detail.get("detail")}]
+        return detail["state"]
 
     try:
         chosen = paths.storage_cwd(deps, cwd, boundary)
@@ -742,6 +749,7 @@ def decide_root(deps, key, cwd, target_real, boundary=None):
     result = registry.resolve_location(deps, key, chosen, target_real, check_excluded=check_excluded, boundary=boundary)
     if result["decision"]["kind"] is None:
         raise BBError("ホーム側の基点が対象の配下にあるため、状態を置ける場所がありません（対象の外のホームで実行してください）", exit_code=13)
+    result["git_refusal"] = refusals[0] if refusals else None
     return result
 
 
@@ -795,9 +803,13 @@ def consent_info(deps, entry, scope, flags, today):
 
 def read_remote(deps, target_real):
     """今の対象の remote.origin.url（scope の記録と同じ読み方: tree の git_ro の remote_url〔userinfo を除く〕・前後の空白を除く・
-    2,048 字まで）。{"value": 値か None, "read": 読めたか, "reason": 符号か None}。
+    2,048 字まで）。{"value": 値か None, "read": 読めたか, "reason": 符号か None}。git_ro が git を呼ばなかったときは "detail" に
+    その理由の細目（GitResult.detail。LD-99 の (9)）も入れる。
     対象がリポジトリの中に無ければ git を呼ばずに「リモートなし」。git が無い・失敗した・safe.directory で止められたときは読めない"""
-    root, why = paths.find_repo_root(target_real)
+    try:
+        root, why = paths.find_repo_root(target_real)
+    except OSError:
+        root, why = None, "unreadable"
     if root is None and why == "no_repo":
         return {"value": None, "read": True, "reason": "no_repo"}
     try:
@@ -805,7 +817,7 @@ def read_remote(deps, target_real):
     except (ValueError, BBError):
         return {"value": None, "read": False, "reason": "exec_error"}
     if not result.ok:
-        return {"value": None, "read": False, "reason": result.kind}
+        return {"value": None, "read": False, "reason": result.kind, "detail": result.detail}
     if result.code != 0:
         return {"value": None, "read": True, "reason": "no_remote"}
     value = result.out.strip()[:REMOTE_MAX]
@@ -820,7 +832,10 @@ def compare_remote(recorded, current):
         status = REMOTE_MATCH
     else:
         status = REMOTE_CHANGED
-    return {"recorded": recorded or None, "current": current["value"], "status": status, "reason": current["reason"]}
+    compared = {"recorded": recorded or None, "current": current["value"], "status": status, "reason": current["reason"]}
+    if current.get("detail"):
+        compared["detail"] = current["detail"]
+    return compared
 
 
 def remote_check_of(scope, current):
@@ -909,7 +924,9 @@ RECORD = schema.Obj(
                 "value": schema.Nullable(schema.Str(min_len=1, max_len=REMOTE_MAX)),
                 "read": schema.Bool(),
                 "reason": schema.Nullable(schema.Str(max_len=64)),
-            }
+            },
+            # LD-99 の (9): git_ro が git を呼ばなかった理由の細目（git_ro.DETAILS の 1 つか None）
+            optional={"detail": schema.Nullable(schema.Str(enum=git_ro.DETAILS))},
         ),
         "remote": schema.Nullable(
             schema.Obj(
@@ -918,7 +935,8 @@ RECORD = schema.Obj(
                     "current": schema.Nullable(schema.Str(min_len=1, max_len=REMOTE_MAX)),
                     "status": schema.Str(enum=REMOTE_STATUSES),
                     "reason": schema.Nullable(schema.Str(max_len=64)),
-                }
+                },
+                optional={"detail": schema.Str(enum=git_ro.DETAILS)},
             )
         ),
     }
@@ -1020,6 +1038,65 @@ REMOTE_REASON_LABELS = {
     git_ro.BARE_REPOSITORY: "git の探索の経路に bare の形のフォルダがあるので git を呼んでいない",
 }
 
+# LD-99 の (9): git_ro が METADATA_LINK で git を呼ばなかった理由の細目（GitResult.detail）ごとの文
+GIT_DETAIL_LABELS = {
+    git_ro.DETAIL_LINK: "git が読む経路にリンクがあるので git を呼んでいない",
+    git_ro.DETAIL_UNREADABLE: "git が読む経路を読めない・一覧できないので git を呼んでいない",
+    git_ro.DETAIL_LIMIT: "git のフォルダが件数か大きさの上限を超えたので git を呼んでいない",
+    git_ro.DETAIL_INCLUDE: "git の設定に include（include.path・includeIf の path）があるので git を呼んでいない",
+    git_ro.DETAIL_ALTERNATES: "objects/info/alternates に行があるので git を呼んでいない",
+    git_ro.DETAIL_NONCANONICAL: ".git のファイルか commondir の値が正規の形でないので git を呼んでいない",
+    git_ro.DETAIL_NOT_ACCEPTED: "最初に見つかった .git が有効な git のフォルダの形（HEAD・objects・refs）でないので git を呼んでいない",
+    git_ro.DETAIL_GIT_VERSION: "git の版が 2.38 より古いか読めないので git を呼んでいない",
+    git_ro.DETAIL_CONFIG: "git の設定を git が読めないので git を呼んでいない",
+    git_ro.DETAIL_SCRATCH: "git の設定を確かめる作業用のフォルダを用意できないので git を呼んでいない",
+}
+# git_ro が確かめの結果として git を呼ばなかった種類（B05 の表示に理由を出す）
+GIT_REFUSAL_KINDS = (git_ro.NETWORK_PATH, git_ro.METADATA_LINK, git_ro.BARE_REPOSITORY)
+# 理由ごとの次の手段（無ければ足さない）
+_COPY_HINT = "clone し直した写しで診断できます"
+GIT_REFUSAL_HINTS = {
+    git_ro.DETAIL_INCLUDE: _COPY_HINT,
+    git_ro.DETAIL_ALTERNATES: _COPY_HINT,
+    git_ro.DETAIL_NONCANONICAL: _COPY_HINT,
+    git_ro.DETAIL_NOT_ACCEPTED: _COPY_HINT,
+    git_ro.DETAIL_CONFIG: _COPY_HINT,
+    git_ro.DETAIL_GIT_VERSION: "git 2.38 以降を PATH に置いてください",
+}
+
+
+def git_refusal_label(kind, detail=None):
+    """git_ro の結果の種類（と細目）の表示の文（無ければ None）"""
+    if kind == git_ro.METADATA_LINK and detail in GIT_DETAIL_LABELS:
+        return GIT_DETAIL_LABELS[detail]
+    return REMOTE_REASON_LABELS.get(kind)
+
+
+def git_refusal_line(subject, kind, detail=None, hint=True):
+    """git_ro が確かめの結果として git を呼ばなかったときの 1 行（LD-99 の (9)。ほかの種類は None）。hint は次の手段を足すか"""
+    if kind not in GIT_REFUSAL_KINDS:
+        return None
+    line = "%sで git を呼んでいません（%s）" % (subject, git_refusal_label(kind, detail))
+    if not hint:
+        return line
+    tail = GIT_REFUSAL_HINTS.get(detail) if kind == git_ro.METADATA_LINK else (_COPY_HINT if kind == git_ro.NETWORK_PATH else None)
+    return line + ("。" + tail if tail else "")
+
+
+def git_refusal_lines(current_remote, storage):
+    """B05 の表示に足す、git を呼ばなかった理由の行（対象のリモートの読み取りと、保存先の除外の確認）"""
+    lines = []
+    if current_remote and not current_remote.get("read"):
+        line = git_refusal_line("対象", current_remote.get("reason"), current_remote.get("detail"))
+        if line:
+            lines.append(line)
+    refusal = (storage or {}).get("git_refusal")
+    if isinstance(refusal, dict) and storage.get("reason") == "exclusion_unknown":
+        line = git_refusal_line("保存先の決定（作業ディレクトリのリポジトリ）", refusal.get("kind"), refusal.get("detail"), hint=False)
+        if line:
+            lines.append(line)
+    return lines
+
 
 def remote_line(remote, interactive):
     """リモートの差分の 1 行（違う・読めないときだけ。値は userinfo を除いた URL）。対話は②で確かめ、非対話は範囲を確認済みとして扱わない"""
@@ -1032,7 +1109,7 @@ def remote_line(remote, interactive):
             remote["current"] or NO_REMOTE_LABEL,
             tail,
         )
-    reason = REMOTE_REASON_LABELS.get(remote["reason"], "git の失敗")
+    reason = git_refusal_label(remote["reason"], remote.get("detail")) or "git の失敗"
     return "対象のリモートを読めないため（%s）、範囲の記録と同じ対象か確かめられません。%s" % (reason, tail)
 
 
@@ -1187,6 +1264,7 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
             "fixed_used": bool(decision_root.get("fixed_used")),
             "relocated": bool(resolved["relocated"]),
             "previous": resolved["previous"],
+            "git_refusal": resolved.get("git_refusal"),
         }
     # 登録があれば、その対象フォルダ（固定し直したときは新しい場所）を使う
     root["target_dir"] = entry["target_dir"] if entry else None
@@ -1244,7 +1322,8 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     _save_attended(deps, run_id, state, attended, extra)
     window.update_window(deps, run_id, data_root=root["data_root"], target_realpath=target_real, attended=mode.window_view(attended))
     data = _data(record, record_path(deps, run_id), decision)
-    head = _storage_lines(root) + [decision["plan_line"]["text"]]
+    # LD-99 の (9): git を呼ばなかった理由（include・alternates・正規の形でない値・.git の受け入れの不合格・git の版など）
+    head = _storage_lines(root) + git_refusal_lines(current_remote, root) + [decision["plan_line"]["text"]]
     entry_text = entry_of(win)
     if not decision["start"]:
         return _stop_envelope(

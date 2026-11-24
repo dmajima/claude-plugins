@@ -1,10 +1,13 @@
-# git を呼ぶ前の .git の値の確かめの試験（LD-96 の (3)。tree/git_ro.py の inspect_metadata と run、B06 の停止）
+# git を呼ぶ前の .git の値の確かめの試験（LD-96 の (3)・LD-97・LD-99。tree/git_ro.py の inspect_metadata と run、B06 の停止）
 # - 使い捨てのリポジトリ（tree_testlib.Sandbox）の .git の値を直接書き、ネットワークや装置の場所の綴りなら git を呼ばずに
 #   NETWORK_PATH で返る行と、ローカルの値なら git を呼んで OK になる行を回す（呼ばれた git は記録する実行器で数える）
+# - 対象の設定は git_ro が本物の git（git config --file --no-includes --null --list。作業用の空のフォルダで呼ぶ）に解かせる。
+#   記録する実行器が数えるのは表の呼び出しだけ
 # - どの行も、lstat・stat・open・listdir・readlink・realpath がネットワークの綴りのパスで呼ばれたら失敗する偽物の下で回す
 #   （確かめそのものが名前解決・SMB を起こさないこと）
 # - git のフォルダの中のリンクは、git_ro の lstat と readlink を偽物に差し替えて見せる（実物のリンクを作らない）
 # - 綴りは区切りの文字から組み立てる。ホスト名は予約のドメインだけ。実際のネットワーク・名前解決は使わない
+# - git_ro の確かめは Deps のホーム側の基点の下に作業用のフォルダを作るので、inspect_metadata にも必ず試験の Deps を渡す
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -142,6 +145,15 @@ class Base(unittest.TestCase):
         self.assertEqual(len(self.recorder.calls), 1)
         return result
 
+    def assert_refused(self, detail, cwd=None):
+        """git を呼ばずに METADATA_LINK（細目 detail）で返る"""
+        result = self.run_toplevel(cwd)
+        self.assertEqual((result.kind, result.detail, result.code, self.recorder.calls), (git_ro.METADATA_LINK, detail, None, []))
+        return result
+
+    def inspect(self, cwd):
+        return git_ro.inspect_metadata(cwd, self.deps)
+
 
 class ConfigValues(Base):
     """.git/config のすべての値（include.path・includeIf・core.excludesFile・core.attributesFile・core.hooksPath・remote の url）"""
@@ -189,31 +201,57 @@ class ConfigValues(Base):
                 self.add_config(text)
                 self.assert_passes()
 
-    def test_local_include_chain_is_followed(self):
-        # .git/config → ../inc/a.cfg → b.cfg（同じフォルダ）の中のネットワークの値で止まる（ローカルの include を隠れ蓑にさせない）
-        tl.write(os.path.join(self.repo, "inc", "a.cfg"), "[include]\n\tpath = b.cfg\n")
-        tl.write(os.path.join(self.repo, "inc", "b.cfg"), "[core]\n\thooksPath = %s\n" % CFG_SLASH)
-        self.add_config("[include]\n\tpath = ../inc/a.cfg\n")
+    def test_includes_are_not_followed(self):
+        # LD-99 の (1): include.path・includeIf の path の鍵が 1 つでもあれば、たどらずに git を呼ばない（ローカルの include・
+        # ~ で始まる include〔N3〕・引用の中の先頭の空白と末尾の U+3000〔N1〕も同じ。include の先のファイルを読まない）。
+        # 前の期待（ローカルの include をたどって中を確かめ、~ の include と includeIf の条件は通す）は LD-99 の (1) と合わない
+        rows = (
+            ("local", "[include]\n\tpath = ../inc/a.cfg\n"),
+            ("home", "[include]\n\tpath = ~/missing-bb-test.cfg\n"),
+            ("includeif", '[includeIf "gitdir:' + CFG_SLASH + '"]\n\tpath = ../inc/a.cfg\n'),
+            ("upper-case", "[INCLUDE]\nPATH = ../inc/a.cfg\n"),
+            ("quoted-space", '[include]\n\tpath = " a.cfg"\n'),
+            ("ideographic-space", "[include]\n\tpath = a.cfg" + chr(0x3000) + "\n"),
+            ("no-value", "[include]\n\tpath\n"),
+        )
+        for row_id, text in rows:
+            with self.subTest(id=row_id):
+                self.fresh()
+                included = os.path.join(self.repo, "inc", "a.cfg")
+                tl.write(included, "[include]\n\tpath = a.cfg\n")
+                self.add_config(text)
+                with record_reads() as reads:
+                    self.assert_refused(git_ro.DETAIL_INCLUDE)
+                self.assertNotIn(os.path.normcase(os.path.abspath(included)), reads)
+
+    def test_include_network_value_is_network(self):
+        # include の値そのものがネットワークの綴りなら、include の細目より先に NETWORK_PATH（B06 は TARGET_LINK_NETWORK で止める）
+        self.add_config("[include]\n\tpath = %s\n" % CFG_SLASH)
         self.assert_network([".git/config"])
 
-    def test_include_loop_terminates(self):
-        # 循環する include でも確かめは終わり、git に任せる（git 自身が循環を「深さの上限」で止める）
-        tl.write(os.path.join(self.repo, "inc", "a.cfg"), "[include]\n\tpath = b.cfg\n")
-        tl.write(os.path.join(self.repo, "inc", "b.cfg"), "[include]\n\tpath = a.cfg\n")
-        self.add_config("[include]\n\tpath = ../inc/a.cfg\n")
-        result = self.run_toplevel()
-        self.assertNotIn(result.kind, (git_ro.NETWORK_PATH, git_ro.METADATA_LINK))
-        self.assertEqual(len(self.recorder.calls), 1)
+    def test_values_are_read_by_git(self):
+        # LD-99 の (1): 値は git が解いたもので判定する（自前の解き方で判定しない）。git の読み方でだけ現れる綴りも当たる
+        # （行の継ぎ・引用の中の逃がし・節の見出しと同じ行の変数・大文字の鍵）
+        rows = (
+            ("escaped-in-quotes", '[core]\n\thooksPath = "' + B * 4 + HOST + B * 2 + 's"\n'),
+            ("continuation-inside-quotes", '[core]\n\thooksPath = "' + B + "\n" + CFG_SLASH + '"\n'),
+            ("upper-key", "[CORE]\n\tHOOKSPATH = %s\n" % CFG_SLASH),
+        )
+        for row_id, text in rows:
+            with self.subTest(id=row_id):
+                self.fresh()
+                self.add_config(text)
+                self.assert_network([".git/config"])
 
-    def test_home_include_is_not_followed(self):
-        # ~ で始まる include は利用者のホームの設定なので、たどらない（無いファイルなら git は黙って飛ばす）
-        self.add_config("[include]\n\tpath = ~/missing-bb-test.cfg\n")
-        self.assert_passes()
+    def test_unparsable_config_is_unverified(self):
+        # git が読めない設定（形の誤り）は確かめられないとして git を呼ばない
+        self.add_config("[core\n\tbare = false\n")
+        self.assert_refused(git_ro.DETAIL_CONFIG)
 
-    def test_includeif_condition_is_not_a_value(self):
-        # includeIf の条件（小節）は開かれない文字列なので見ない。path の値がローカルなら通る
-        self.add_config('[includeIf "gitdir:' + CFG_SLASH + '"]\n\tpath = ../none.cfg\n')
-        self.assert_passes()
+    def test_large_config_is_not_read(self):
+        # 大きすぎる設定は git に読ませずに確かめられないとする（LD-99 の (1)）
+        with mock.patch.object(git_ro, "META_MAX_BYTES", 16):
+            self.assert_refused(git_ro.DETAIL_LIMIT)
 
     def test_config_worktree(self):
         tl.write(self.git_path("config.worktree"), "[core]\n\thooksPath = %s\n" % CFG_SLASH)
@@ -260,7 +298,8 @@ class GitFile(Base):
 
 
 class Alternates(Base):
-    """objects/info/alternates の各行（ローカルの先の alternates も 5 段まで）"""
+    """objects/info/alternates（LD-99 の (2): バイト列のまま LF だけで分け、空の行と # で始まる行のほかに 1 行でもあれば git を
+    呼ばない。たどらない）"""
 
     def alternates(self, root, text):
         tl.write(os.path.join(root, ".git", "objects", "info", "alternates"), text)
@@ -273,17 +312,42 @@ class Alternates(Base):
                 self.alternates(self.repo, "# comment " + RAW_SLASH + "\n" + line + "\n")
                 self.assert_network([".git/objects/info/alternates"])
 
-    def test_local_alternate_and_nested_network(self):
+    def test_local_alternates_are_not_followed(self):
+        # 前の期待（ローカルの先なら通し、先の alternates をたどる）は LD-99 の (2) と合わない。どの形の行でも、先の
+        # alternates を読まずに止める（N1 の閉じた引用の後ろの 1 文字・U+2028・CR だけの行・先頭の空白の # も同じ）
         other = self.sb.init_repo(self.sb.path("other"), {"o.txt": "o\n"})
-        self.alternates(self.repo, safe_io.to_slash(os.path.join(other, ".git", "objects")) + "\n")
-        self.assert_passes()
-        self.alternates(other, RAW_SLASH + "\n")
-        self.recorder.calls[:] = []
-        self.assert_network([".git/objects/info/alternates"])
+        other_objects = safe_io.to_slash(os.path.join(other, ".git", "objects"))
+        nested = os.path.join(other, ".git", "objects", "info", "alternates")
+        tl.write(nested, "# nothing\n")
+        rows = (
+            ("absolute", other_objects + "\n"),
+            ("relative", "../../other/.git/objects\n"),
+            ("quoted", '"' + other_objects + '"\n'),
+            ("quoted-then-char", '"' + other_objects + '"x\n'),
+            ("line-separator", "../alt" + chr(0x2028) + "x\n"),
+            ("carriage-return-only", "\r\n"),
+            ("space-before-hash", " # not a comment for git\n"),
+            ("bom-before-hash", chr(0xFEFF) + "# not a comment for git\n"),
+            ("no-final-newline", other_objects),
+        )
+        for row_id, text in rows:
+            with self.subTest(id=row_id):
+                self.recorder.calls[:] = []
+                self.alternates(self.repo, text)
+                with record_reads() as reads:
+                    self.assert_refused(git_ro.DETAIL_ALTERNATES)
+                self.assertNotIn(os.path.normcase(os.path.abspath(nested)), reads)
 
     def test_comment_only_passes(self):
-        self.alternates(self.repo, "# " + RAW_SLASH + "\n\n")
+        self.alternates(self.repo, "# " + RAW_SLASH + "\n\n#\r\n")
         self.assert_passes()
+
+    def test_alternates_of_the_worktree_git_dir(self):
+        # git のフォルダ（worktree の側）の objects/info/alternates も見る
+        worktree = self.sb.path("wt")
+        self.sb.git(["worktree", "add", "-q", "-b", "wt-branch", worktree], self.repo)
+        tl.write(self.git_path("worktrees", "wt", "objects", "info", "alternates"), "../x\n")
+        self.assert_refused(git_ro.DETAIL_ALTERNATES, cwd=worktree)
 
 
 class Links(Base):
@@ -433,7 +497,7 @@ class BareShapes(Base):
             result = self.run_toplevel(cwd)
         self.assertEqual((result.kind, self.recorder.calls), (git_ro.BARE_REPOSITORY, []))
         self.assertNotIn(os.path.normcase(config_path), reads)
-        meta = git_ro.inspect_metadata(cwd)
+        meta = self.inspect(cwd)
         self.assertTrue(meta.bare)
         self.assertIsNone(meta.work_tree)
 
@@ -471,7 +535,7 @@ class BareShapes(Base):
                     tl.write(os.path.join(inner, ".git", "HEAD"), head)
                 result = self.run_toplevel(inner)
                 self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
-                meta = git_ro.inspect_metadata(inner)
+                meta = self.inspect(inner)
                 self.assertEqual((meta.bare, meta.work_tree, meta.unverified), (False, None, [".git"]))
 
     def test_bare_shape_at_the_found_level(self):
@@ -559,7 +623,7 @@ class NoTraversal(Base):
 
 
 class DeepAlternates(Base):
-    """LD-97 の (4): alternates の上限（5 段）に達したら確かめられないとして git を呼ばない"""
+    """LD-99 の (2): alternates は深さによらず、1 行でもあればたどらずに git を呼ばない（前の期待〔4 段は通す〕は (2) と合わない）"""
 
     def chain(self, hops):
         previous = self.git_path("objects")
@@ -571,16 +635,15 @@ class DeepAlternates(Base):
 
     def test_depth_six_is_not_ok(self):
         self.chain(6)
-        result = self.run_toplevel()
-        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
+        self.assert_refused(git_ro.DETAIL_ALTERNATES)
 
-    def test_depth_four_passes(self):
-        self.chain(4)
-        self.assert_passes()
+    def test_depth_one_is_not_followed(self):
+        self.chain(1)
+        self.assert_refused(git_ro.DETAIL_ALTERNATES)
 
 
 class FindRepoRootAgreement(Base):
-    """LD-97 の (2): preflight などが使う paths.find_repo_root も、git_ro と同じ判定"""
+    """LD-99 の (4): preflight などが使う paths.find_repo_root は、git_ro と同じ core/gitshape.discover を使う（写しを持たない）"""
 
     def test_same_decisions(self):
         from core import paths as core_paths
@@ -590,14 +653,17 @@ class FindRepoRootAgreement(Base):
         bare = make_bare_shape(os.path.join(self.repo, "vendor", "x.git"))
         worktree = self.sb.path("wt")
         self.sb.git(["worktree", "add", "-q", "-b", "wt-branch", worktree], self.repo)
+        bad_gitfile = self.sb.path("bad-gitfile")
+        tl.write(os.path.join(bad_gitfile, ".git"), "gitdir:  " + safe_io.to_slash(self.git_path()) + "\n")
         rows = ((self.repo, self.repo, "found"), (sub_with_empty, None, "invalid_git_dir"), (bare, None, "bare_repository"),
-                (os.path.join(bare, "objects"), None, "bare_repository"), (worktree, worktree, "found"))
+                (os.path.join(bare, "objects"), None, "bare_repository"), (worktree, worktree, "found"),
+                (bad_gitfile, None, "invalid_git_dir"))
         for cwd, root, why in rows:
             with self.subTest(cwd=os.path.relpath(cwd, self.sb.root)):
                 found, reason = core_paths.find_repo_root(cwd)
                 self.assertEqual(reason, why)
                 self.assertTrue(found is None if root is None else git_ro._same(found, root))
-                meta = git_ro.inspect_metadata(cwd)
+                meta = self.inspect(cwd)
                 if why == "bare_repository":
                     self.assertTrue(meta.bare)
                 elif why == "invalid_git_dir":
@@ -605,17 +671,95 @@ class FindRepoRootAgreement(Base):
                 else:
                     self.assertTrue(git_ro._same(meta.work_tree, root))
 
+    def test_no_copy_of_the_judgement(self):
+        # 写しをやめた（paths に .git の形の判定の関数を持たない）
+        from core import paths as core_paths
+
+        self.assertFalse(hasattr(core_paths, "git_dir_shape"))
+        self.assertFalse(hasattr(git_ro, "git_dir_shape"))
+        with mock.patch.object(core_paths.gitshape, "discover", wraps=core_paths.gitshape.discover) as spy:
+            core_paths.find_repo_root(self.repo)
+            git_ro.inspect_metadata(self.repo, self.deps)
+        self.assertEqual(spy.call_count, 2)
+
 
 class Parser(unittest.TestCase):
-    """設定の読み方（値の解き方）"""
+    """git の出力の読み方（LD-99 の (1)(8)。設定の値そのものは git が解く）"""
 
-    def test_entries(self):
-        text = ('[core]\n\teditor = "vim -f" # comment\n\tbare\n[include] path = a' + B + '\n b\n'
-                '[remote "or]igin"]\n\turl = x ; c\n[section.sub]\n\tkey = ' + B + '"q' + B + '"\n')
-        entries = git_ro._config_entries(text)
-        self.assertEqual([(s, n, d) for s, n, _r, d in entries],
-                         [("core", "editor", "vim -f"), ("include", "path", "a b"), ("remote", "url", "x"),
-                          ("section", "key", '"q"')])
+    def test_config_list(self):
+        out = "core.bare\nfalse\0core.flag\0remote.Origin.url\nx\0core.hookspath\na\nb\0"
+        self.assertEqual(git_ro.parse_config_list(out),
+                         [("core.bare", "false"), ("core.flag", None), ("remote.Origin.url", "x"), ("core.hookspath", "a\nb")])
+        self.assertEqual(git_ro.parse_config_list(""), [])
+        for broken in ("core.bare\nfalse", "\nx\0"):
+            self.assertIsNone(git_ro.parse_config_list(broken))
+
+    def test_include_keys(self):
+        for key in ("include.path", "includeif.gitdir:~/w/.path", "includeIf.GitDir:X.path", "include.sub.path"):
+            self.assertTrue(git_ro._include_key(key), key)
+        for key in ("core.hookspath", "includes.path", "include.paths", "remote.include.url"):
+            self.assertFalse(git_ro._include_key(key), key)
+
+    def test_version(self):
+        for out, ok in (("git version 2.41.0.windows.2\n", True), ("git version 2.38.0\n", True), ("git version 3.0\n", True),
+                        ("git version 2.39.3 (Apple Git-145)\n", True), ("git version 2.37.9\n", False),
+                        ("git version 1.9.5.msysgit.1\n", False), ("", False), ("garbage\n", False),
+                        ("git version 2.41.0\ngit version 2.41.0\n", False)):
+            with self.subTest(out=out):
+                self.assertEqual(git_ro.version_ok(out), ok)
+
+
+class Version(Base):
+    """LD-99 の (8): git の版を固定の git --version（作業用の空のフォルダ）で読み、2.38 より前か読めなければ git を呼ばない"""
+
+    @contextlib.contextmanager
+    def fake_version(self, text):
+        seen = []
+        real = git_ro._meta_runner
+
+        def runner(argv, cwd, ceiling, deps, avoid=()):
+            seen.append((list(argv), cwd, ceiling))
+            if argv[len(git_ro.GLOBAL_FLAGS):] == ["--version"]:
+                return git_ro.RawResult(0, text, "", None)
+            return real(argv, cwd, ceiling, deps, avoid)
+
+        with mock.patch.dict(git_ro._VERSION_CACHE, clear=True), mock.patch.object(git_ro, "_meta_runner", runner):
+            yield seen
+
+    def test_old_or_unreadable_version_refuses(self):
+        for text in ("git version 2.37.1\n", "not a version\n", ""):
+            with self.subTest(text=text):
+                self.recorder.calls[:] = []
+                with self.fake_version(text) as seen:
+                    self.assert_refused(git_ro.DETAIL_GIT_VERSION)
+                version_call = [item for item in seen if item[0][len(git_ro.GLOBAL_FLAGS):] == ["--version"]]
+                self.assertEqual(len(version_call), 1)
+                argv, cwd, ceiling = version_call[0]
+                # 固定の呼び出し・作業用の空のフォルダ（ホーム側の基点の下。対象の外）・天井はその親
+                self.assertEqual(argv, list(git_ro.GLOBAL_FLAGS) + ["--version"])
+                self.assertTrue(safe_io.is_within(cwd, safe_io.realpath(paths.git_empty_root(self.deps))))
+                self.assertFalse(safe_io.is_within(cwd, safe_io.realpath(self.repo)))
+                self.assertTrue(git_ro._same(ceiling, os.path.dirname(cwd)))
+                self.assertFalse(os.path.exists(cwd))
+
+    def test_new_version_passes_and_is_reused(self):
+        with self.fake_version("git version 2.38.0\n") as seen:
+            self.assert_passes()
+            self.recorder.calls[:] = []
+            self.assert_passes()
+        self.assertEqual(len([item for item in seen if item[0][len(git_ro.GLOBAL_FLAGS):] == ["--version"]]), 1)
+
+    def test_production_runner_checks_the_version(self):
+        # Deps.git が無い（本番の実行器）とき、設定のファイルが無くても表の呼び出しの前に版を確かめる
+        marker = self.sb.path("marker-repo")
+        tl.make_git_marker(marker)
+        deps = self.sb.deps()
+        with self.fake_version("git version 2.30.0\n"), mock.patch.object(git_ro, "_spawn", side_effect=AssertionError("spawned")):
+            result = git_ro.run("toplevel", cwd=marker, deps=deps)
+        self.assertEqual((result.kind, result.detail), (git_ro.METADATA_LINK, git_ro.DETAIL_GIT_VERSION))
+        with self.fake_version("git version 2.41.0\n"):
+            result = git_ro.run("toplevel", cwd=marker, deps=deps)
+        self.assertEqual(result.kind, git_ro.OK, (result.code, result.err))
 
 
 if __name__ == "__main__":

@@ -14,7 +14,7 @@ import os
 import re
 import unicodedata
 
-from core import envpolicy, jsonio, safe_io, schema
+from core import envpolicy, gitshape, jsonio, safe_io, schema
 
 DATA_ROOT_RELATIVE = (".claude", ".local", "plugins", "bug-bounty")
 SLUG_MAX = 32
@@ -165,6 +165,12 @@ def shared_rate_dir(deps):
     return os.path.join(shared_dir(deps), "rate")
 
 
+def git_empty_root(deps):
+    """tree/git_ro が git の版と対象の設定を git に読ませるときの作業用の空のフォルダの置き場所（LD-99 の (1)。呼び出しごとに
+    この下に新しいフォルダを作り、使い終えたら消す。対象の中・対象の .git の中には作らない）"""
+    return os.path.join(shared_dir(deps), "git-empty")
+
+
 def work_root(deps):
     return os.path.join(home_base(deps), "work")
 
@@ -284,59 +290,28 @@ def target_dir(data_root, target_realpath, key=None, customer_name=None):
 
 
 def find_repo_root(cwd, boundary=None):
-    """cwd から上へ .git を lstat で探す（LD-97 の (2)。tree/git_ro の探索と同じ判定で、git の探索をなぞり止める側に寄せる）。
-    (ルート, 理由) を返す。各段で、先にその段のフォルダ自身が bare の形（HEAD・objects・refs）なら (None, "bare_repository")。
-    .git がファイルか有効な git のフォルダ（HEAD が「ref: refs/」か 16 進の oid・objects と refs がある。commondir があれば
-    共有の側にあるとみなす）なら見つけた。最初に見つかった .git が無効なら、上へ続けずに (None, "invalid_git_dir")。
-    cwd から見つかったフォルダまでの経路にリンク・junction があれば (None, "link_in_path")。boundary を渡すとそのフォルダより
-    上は見ない（試験で一時フォルダの外のリポジトリを拾わないための境）"""
-
-    def present(path):
-        try:
-            return safe_io.lstat_or_none(path) is not None
-        except OSError:
-            return True
-
-    def git_dir_shape(folder):
-        head = os.path.join(folder, "HEAD")
-        if safe_io.is_link_like(head):
-            return True
-        if not safe_io.is_file_nofollow(head):
-            return False
-        try:
-            text = safe_io.read_bytes(head, max_bytes=4096).decode("utf-8", "replace").strip()
-        except safe_io.SafeIOError as exc:
-            return exc.kind != "too_large"
-        if text.startswith("ref:"):
-            valid = text[4:].strip().startswith("refs/")
-        else:
-            valid = re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", text) is not None
-        if not valid:
-            return False
-        if present(os.path.join(folder, "commondir")):
-            return True
-        return present(os.path.join(folder, "objects")) and present(os.path.join(folder, "refs"))
-
-    current = os.path.abspath(cwd)
-    while True:
-        if safe_io.is_link_like(current):
-            return None, "link_in_path"
-        if git_dir_shape(current):
-            return None, "bare_repository"
-        marker = os.path.join(current, ".git")
-        st = safe_io.lstat_or_none(marker)
-        if st is not None:
-            if safe_io.is_link_like(marker):
-                return None, "link_in_path"
-            if safe_io.is_file_nofollow(marker) or (safe_io.is_dir_nofollow(marker) and git_dir_shape(marker)):
-                return current, "found"
-            return None, "invalid_git_dir"
-        if boundary is not None and os.path.normcase(current) == os.path.normcase(os.path.abspath(boundary)):
-            return None, "no_repo"
-        parent = os.path.dirname(current)
-        if parent == current or parent == "":
-            return None, "no_repo"
-        current = parent
+    """cwd から上へ .git を lstat で探す（LD-97 の (2)・LD-99 の (4)。tree/git_ro と同じ core/gitshape.discover を使い、写しを
+    持たない）。(ルート, 理由) を返す:
+    - 各段で、先にその段のフォルダ自身が bare の形（HEAD が種類・中身によらずあり、objects と refs か commondir がある）なら
+      (None, "bare_repository")
+    - たどる段のフォルダか .git がリンク・junction なら (None, "link_in_path")
+    - 最初に見つかった .git を厳しい形（HEAD・共有のフォルダの objects と refs・gitfile と commondir の正規の形の値）でだけ
+      受け入れ、受け入れたら (ルート, "found")。受け入れなければ、上へ続けずに (None, "invalid_git_dir")
+    - boundary を渡すとそのフォルダより上は見ない（試験で一時フォルダの外のリポジトリを拾わないための境）。見つからなければ
+      (None, "no_repo")
+    - たどる段のフォルダか .git を lstat できなければ OSError（呼び手が止める。storage_cwd は終了コード 13）"""
+    found = gitshape.discover(cwd, boundary=boundary, linked_dirs=lambda path: safe_io.is_link_like(path))
+    if found.status == gitshape.UNREADABLE and found.label in (".", ".git"):
+        raise OSError("リポジトリの探索の経路を確かめられません")
+    if found.status == gitshape.FOUND:
+        return found.root, "found"
+    if found.status == gitshape.BARE:
+        return None, "bare_repository"
+    if found.status == gitshape.LINKED_DIR or (found.status == gitshape.LINK and found.label == ".git"):
+        return None, "link_in_path"
+    if found.status == gitshape.NONE:
+        return None, "no_repo"
+    return None, "invalid_git_dir"
 
 
 # ---- 実体パスにする前の経路のリンクの検査（LD-71）----

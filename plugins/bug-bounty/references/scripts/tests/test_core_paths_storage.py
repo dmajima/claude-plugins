@@ -61,6 +61,15 @@ def build_layout(root, spec):
         os.makedirs(os.path.join(root, rel), exist_ok=True)
         with open(os.path.join(root, rel, ".git"), "w", encoding="utf-8") as handle:
             handle.write("gitdir: ../elsewhere/.git/worktrees/wt\n")
+        # LD-99 の (4): gitfile の先は受け入れの形（HEAD・commondir の先の objects と refs）を求めるので、worktree の形を置く
+        # （前の配置は先が無い gitfile で、写しの find_repo_root だけが受け入れていた）
+        main_git = git_marker.make(os.path.join(root, os.path.dirname(rel), "elsewhere"))
+        wt_git = os.path.join(main_git, "worktrees", "wt")
+        os.makedirs(wt_git, exist_ok=True)
+        with open(os.path.join(wt_git, "HEAD"), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("ref: refs/heads/wt\n")
+        with open(os.path.join(wt_git, "commondir"), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("../..\n")
     for link in spec.get("links", []):
         if not make_dir_link(os.path.join(root, link["to"]), os.path.join(root, link["link"])):
             return False
