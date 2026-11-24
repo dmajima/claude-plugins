@@ -77,7 +77,10 @@ DEFAULT_ANSWERS = {
     "admin": "yes",
     "condition": "yes",
     "ownership": "passive_only",
-    "layers": ["managed_saas_edge"],
+    # 関与する層の 2 問（LD-95 の (1)）: 前段の層は「ある」、第三者の層は「無い」（従来の既定と同じ結果: managed_saas_edge だけ・
+    # edge_present が真）
+    "edge": "yes",
+    "layers": ["none"],
     "target": ["variant:0"],
 }
 
@@ -521,7 +524,9 @@ class HookRunner(object):
         self.results = []
         self.count = 0
 
-    def payload(self, session_id, tool_name, tool_input, permission_mode="default", cwd=None, extra=None, event="PreToolUse"):
+    def payload(self, session_id, tool_name, tool_input, permission_mode="default", cwd=None, extra=None, event="PreToolUse", tool_use_id=None):
+        """フックの入力のバイト列。tool_use_id を渡さなければ、呼び出しごとに新しい値を作る（Claude Code は同じ道具の呼び出しの
+        PreToolUse と PostToolUse に同じ tool_use_id を渡す。LD-95 の (2) の照合が使う）"""
         self.count += 1
         data = {
             "session_id": session_id,
@@ -531,20 +536,21 @@ class HookRunner(object):
             "hook_event_name": event,
             "tool_name": tool_name,
             "tool_input": tool_input,
-            "tool_use_id": "toolu_l2_%04d" % self.count,
+            "tool_use_id": tool_use_id or "toolu_l2_%04d" % self.count,
         }
         if permission_mode is None:
             del data["permission_mode"]
         data.update(extra or {})
         return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
-    def run(self, session_id, tool_name, tool_input, permission_mode="default", extra=None, raw=None, event="PreToolUse"):
+    def run(self, session_id, tool_name, tool_input, permission_mode="default", extra=None, raw=None, event="PreToolUse", tool_use_id=None):
         """フックを 1 回起こす（raw を渡すと入力のバイト列をそのまま使う）。HookResult。event が PostToolUse なら
         AskUserQuestion の PostToolUse の command を起こす（無ければ None）"""
         command = self.command if event == "PreToolUse" else self.post_command
         if command is None:
             return None
-        payload = raw if raw is not None else self.payload(session_id, tool_name, tool_input, permission_mode, extra=extra, event=event)
+        payload = raw if raw is not None else self.payload(session_id, tool_name, tool_input, permission_mode, extra=extra, event=event,
+                                                           tool_use_id=tool_use_id)
         # バイト列で受け渡すのが意図: 入力は任意のバイト列（不正な UTF-8・NUL・4 MB などフックの試験の入力）を渡すため
         # encoding を付けない。出力はすぐ下で utf-8・errors="replace" で読む
         done = subprocess.run(
@@ -723,8 +729,9 @@ class Flow(object):
 
     主な引数:
       mode: audit・retest・refresh。args: inbox の args.txt の中身（$ARGUMENTS の逐語）。target: 対象のフォルダ（args の既定に使う）
-      hook: "bash"（Bash の呼び出しだけフックを起こす。既定）・"all"（Write・Agent・AskUserQuestion も）・None（フックが動かない）。
-        AskUserQuestion に答えた後の PostToolUse（回答の記録のフック。LD-86 の (1)）は bash・all のどちらでも起こす
+      hook: "bash"（Bash の呼び出しだけフックを起こす。既定）・"all"（Write・Agent も）・None（フックが動かない）。
+        AskUserQuestion の PreToolUse と、答えた後の PostToolUse（回答の記録のフック。LD-86 の (1)・LD-95 の (2)）は、bash・all の
+        どちらでも同じ tool_use_id で起こす
       answers: 問の ID → 符号（DEFAULT_ANSWERS を上書き）か、関数(flow, envelope) → 回答の文書（ASK_REJECTED・ASK_UNAVAILABLE も返せる）
       inputs: inbox の名前 → 入力の要求への返事（文字列・bytes・関数(flow, envelope, path)）
       agent: 関数(flow, packet, packet_doc) → エージェントの最終の応答の文（既定は clean_agent）
@@ -799,6 +806,8 @@ class Flow(object):
         self.stdout_lines = []
         self.stderr_lines = []
         self._ran = set()
+        # AskUserQuestion の PreToolUse と PostToolUse に渡す tool_use_id の連番（LD-95 の (2)）
+        self._ask_count = 0
 
     # ---- 片付け ----
 
@@ -935,21 +944,22 @@ class Flow(object):
             raise FlowError("bb.sh の封筒が 1 行ではありません（%s）: %r %r" % (rest, text[:300], errors[:300]))
         return done.returncode, json.loads(lines[0]), text, errors
 
-    def hook(self, tool, tool_input, step=None):
+    def hook(self, tool, tool_input, step=None, tool_use_id=None):
         """道具の呼び出しの前のフック（フックが動かない設定では None）"""
         if self.hooks is None:
             return None
         if isinstance(self.clock, FastClock):
             self.clock.sync()
-        result = self.hooks.run(self.session_id, tool, tool_input, permission_mode=self.permission_mode)
+        result = self.hooks.run(self.session_id, tool, tool_input, permission_mode=self.permission_mode, tool_use_id=tool_use_id)
         if step is not None:
             step.hook = result
         return result
 
-    def post_hook(self, questions, doc, step=None):
+    def post_hook(self, questions, doc, step=None, tool_use_id=None):
         """AskUserQuestion の後の PostToolUse（LD-86 の (1)）。inbox に書く回答と同じ選択を Claude Code の形（問の文 → 文字列）で
         入力の answers と tool_response に入れて、hooks.json の PostToolUse の command を起こす。フックが動かない設定では None。
-        記録は本物の時刻で ask make の発行より後になるよう、FastClock は先に追いつかせる"""
+        tool_use_id は、同じ呼び出しの PreToolUse に渡した値（記録のフックは、その tool_use_id の allow.ask が hook.jsonl に
+        あるときだけ書く。LD-95 の (2)）。記録は本物の時刻で ask make の発行より後になるよう、FastClock は先に追いつかせる"""
         if self.hooks is None or not isinstance(doc, dict):
             return None
         if isinstance(self.clock, FastClock):
@@ -957,7 +967,7 @@ class Flow(object):
         answers = claude_answers(questions, doc)
         result = self.hooks.run(self.session_id, "AskUserQuestion", {"questions": questions, "answers": answers},
                                 permission_mode=self.permission_mode, extra={"tool_response": {"questions": questions, "answers": answers}},
-                                event="PostToolUse")
+                                event="PostToolUse", tool_use_id=tool_use_id)
         if step is not None:
             step.post_hook = result
         return result
@@ -1143,8 +1153,14 @@ class Flow(object):
         if tool == "AskUserQuestion":
             step = Step("AskUserQuestion")
             self.steps.append(step)
-            if self._hook_wanted("AskUserQuestion"):
-                result = self.hook("AskUserQuestion", {"questions": env["data"]["ask"]["questions"]}, step)
+            questions = env["data"]["ask"]["questions"]
+            # LD-95 の (2): 記録のフックは、同じ tool_use_id の PreToolUse の allow.ask が hook.jsonl にあるときだけ書くので、
+            # フックが動く設定では hook の値（bash・all）によらず、Claude Code と同じく PreToolUse → PostToolUse を同じ tool_use_id で起こす
+            tool_use_id = None
+            if self.hooks is not None:
+                self._ask_count += 1
+                tool_use_id = "toolu_l2_ask_%04d" % self._ask_count
+                result = self.hook("AskUserQuestion", {"questions": questions}, step, tool_use_id=tool_use_id)
                 if result is not None and result.denied:
                     return step
             doc = self._answer_doc(env)
@@ -1153,7 +1169,7 @@ class Flow(object):
                 step.exit = 0
                 return step
             # LD-86 の (1): 利用者が答えた後の PostToolUse（本物の記録のフック）。1 回の AskUserQuestion につき 1 回だけ起こす
-            self.post_hook(env["data"]["ask"]["questions"], doc, step)
+            self.post_hook(questions, doc, step, tool_use_id=tool_use_id)
             self.pending_write = json.dumps(doc, ensure_ascii=False)
             step.exit = 0
             return step

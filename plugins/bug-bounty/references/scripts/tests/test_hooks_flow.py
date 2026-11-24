@@ -20,7 +20,7 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
-from core import fixedtext, paths, reasons, safe_io, window  # noqa: E402
+from core import askbind, fixedtext, paths, reasons, safe_io, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
@@ -473,6 +473,50 @@ class BeforeCanary(FlowBase):
         # 使い方の誤りにする案（BEFORE_CANARY_MESSAGE）は採らなかった
         self.assertFalse(hasattr(dispatch, "BEFORE_CANARY_MESSAGE"))
         self.assertEqual(dispatch.WINDOW_FORMS, tuple("B%02d" % number for number in range(4, 31)))
+
+
+class CanaryClearsAnswers(FlowBase):
+    """LD-95 の (4): B03 が窓を開くときに、そのセッションの回答の記録（answers）と使用済みの印（answers-used）を消す
+    （窓の前にモデルが置いた記録を、窓の中の B12 に使わせない）。消せなければ窓を閉じて、開かなかった扱い（封印も置かない）"""
+
+    def put_answers(self, sid=SID):
+        roots = paths.roots(self.deps)
+        for folder in (askbind.answers_dir(self.deps, sid), askbind.answers_used_dir(self.deps, sid)):
+            safe_io.ensure_dir(folder, roots)
+            safe_io.write_bytes(os.path.join(folder, "toolu_planted.json"), b"{}\n", roots)
+
+    def has_answers(self, sid=SID):
+        return any(os.path.exists(folder) for folder in (askbind.answers_dir(self.deps, sid), askbind.answers_used_dir(self.deps, sid)))
+
+    def test_opening_clears_the_records(self):
+        other = "9c2a1f00-0000-4000-8000-000000000001"
+        self.start()
+        self.assertEqual(self.canary().exit_code, 2)
+        self.put_answers()
+        self.put_answers(other)
+        env = dispatch.canary_check(self.deps, RUN, self.nonce)
+        self.assertEqual(env["data"]["hook"], "confirmed")
+        self.assertFalse(self.has_answers())
+        # ほかのセッションの記録には触れない
+        self.assertTrue(self.has_answers(other))
+
+    def test_not_opened_does_not_clear(self):
+        # 窓を開かなかった実行（結び付けは none）は消さない（窓の中の B12 が無い）
+        self.start()
+        self.put_answers()
+        self.assertEqual(dispatch.canary_check(self.deps, RUN, self.nonce)["data"]["hook"], "not_confirmed")
+        self.assertTrue(self.has_answers())
+
+    def test_clear_failure_closes_the_window(self):
+        self.start()
+        self.canary()
+        self.put_answers()
+        with mock.patch.object(window, "clear_answers", side_effect=safe_io.SafeIOError("io", "消せない")):
+            env = dispatch.canary_check(self.deps, RUN, self.nonce)
+        self.assertEqual((env["data"]["hook"], env["data"]["detail"], env["reasons"]), ("not_confirmed", "unsafe_paths", ["HOOK_NOT_CONFIRMED"]))
+        self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
+        self.assertFalse(window.is_sealed(self.deps, SID))
+        self.assertEqual(window.load_state(self.deps, RUN)["hook"]["status"], "not_confirmed")
 
 
 class CanaryNotConfirmed(FlowBase):

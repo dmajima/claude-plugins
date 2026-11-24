@@ -96,5 +96,7 @@
   {"id": "ac12-win-095", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@", "x": {"tool_name": "Read"}}}, "expect": {"exit": 0, "code": "allow.close"}},
   {"id": "ac12-win-096", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "answers": {"q": "a"}}}, "expect": {"exit": 2, "code": "deny.ask_answers"}},
   {"id": "ac12-win-097", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "annotations": {}}}, "expect": {"exit": 2, "code": "deny.ask_answers"}},
-  {"id": "ac12-win-098", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "metadata": {"source": "x"}}}, "expect": {"exit": 0, "code": "allow.ask"}}
+  {"id": "ac12-win-098", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "metadata": {"source": "x"}}}, "expect": {"exit": 2, "code": "deny.ask_fields"}},
+  {"id": "ac12-win-099", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [{"question": "q", "header": "h", "options": [{"label": "a", "description": "d", "preview": "p"}], "multiSelect": false}]}}, "expect": {"exit": 2, "code": "deny.ask_fields"}},
+  {"id": "ac12-win-100", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [{"question": "q", "header": "h", "options": [{"label": "a", "description": "d"}], "multiSelect": false}]}}, "expect": {"exit": 0, "code": "allow.ask"}}
 ]}

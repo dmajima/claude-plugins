@@ -674,6 +674,13 @@ class AllowlistRules(unittest.TestCase):
             ("entry_dotdot", lambda d: d.update({"entry_relative": "references/../bb.sh"})),
             ("unknown_key", lambda d: d.update({"extra": 1})),
             ("schema", lambda d: d.update({"schema": "bb.window-allowlist/2"})),
+            # LD-95 の (3): AskUserQuestion の許可する欄の一覧
+            ("ask_input_without_questions", lambda d: d.update({"ask_input_keys": ["metadata"]})),
+            ("ask_question_without_options", lambda d: d.update({"ask_question_keys": ["question", "header"]})),
+            ("ask_allows_answers", lambda d: d["ask_option_keys"].append("answers")),
+            ("ask_allows_annotations_on_top", lambda d: d["ask_input_keys"].append("annotations")),
+            ("ask_option_keys_missing", lambda d: d.pop("ask_option_keys")),
+            ("ask_key_with_dot", lambda d: d["ask_question_keys"].append("a.b")),
         )
         for name, mutate in mutations:
             with self.subTest(mutation=name):

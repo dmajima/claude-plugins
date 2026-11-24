@@ -1,7 +1,8 @@
 # bug-bounty の窓のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
 #   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer> --sid <session_id> --env-flags <B・E・BE・空>
 # 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
-# - answer: AskUserQuestion の PostToolUse。窓が開いているときだけ回答を control/{sid}/answers/ に記録する（LD-86 の (1)。常に 0）
+# - answer: AskUserQuestion の PostToolUse。窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask があるときだけ回答を
+#   control/{sid}/answers/ に記録する（LD-86 の (1)・LD-95 の (2)。常に 0）
 # - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
 #   python の段で窓が開いていない（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）
 # - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）
@@ -48,6 +49,8 @@ from core import askbind, jsonio, paths, safe_io, schema, window  # noqa: E402
 INPUT_LIMIT = 262144
 DRAIN_LIMIT = 64 * 1024 * 1024
 ALLOWLIST_MAX_BYTES = 1024 * 1024
+# LD-95 の (2): 回答の記録の前に読む hook.jsonl の上限（1 行は 300 バイトほど。超えたら記録しない側に倒す）
+HOOK_LOG_MAX_BYTES = 16 * 1024 * 1024
 TIMEOUT_MAX_MS = 600000
 # hooks.json の段の印（BASH_ENV・ENV）。python の段が envpolicy.hook_env_flags で F・S・O・P を足す（LD-56 の (2)）
 ENV_FLAGS = ("", "B", "E", "BE")
@@ -77,6 +80,7 @@ REASONS = {
     "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
     "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
+    "deny.ask_fields": "AskUserQuestion の入力に、許可する欄（問と選択肢の欄の一覧）の外の欄があるか、形が違います",
     "deny.skill": "Skill の名前が許可名と一致しません",
     "deny.base_mismatch": "HOME と python の段のホーム側の基点が食い違っています",
     "deny.marker_missing": "python の段で窓の印を読み直せません",
@@ -122,6 +126,10 @@ ALLOWLIST = schema.Obj(
         "progress_tools": schema.Arr(_TOOL_NAME, max_items=64),
         "conditional": schema.Map(_TOOL_NAME, schema.Str(enum=("bb_forms", "write_areas", "agents", "skills", "ask_fields")), max_items=16),
         "ask_denied_keys": schema.Arr(schema.Str(pattern=r"[a-z_]{1,64}"), min_items=1, max_items=16),
+        # LD-95 の (3): AskUserQuestion の入力で許可する欄（直下・問・選択肢。観測で足りない欄が分かったら、観測から足す）
+        "ask_input_keys": schema.Arr(schema.Str(pattern=r"[A-Za-z_]{1,64}"), min_items=1, max_items=16),
+        "ask_question_keys": schema.Arr(schema.Str(pattern=r"[A-Za-z_]{1,64}"), min_items=1, max_items=16),
+        "ask_option_keys": schema.Arr(schema.Str(pattern=r"[A-Za-z_]{1,64}"), min_items=1, max_items=16),
         "always_deny": schema.Arr(_TOOL_NAME, min_items=1, max_items=64),
         "skills": schema.Arr(schema.Str(pattern=r"bug-bounty:[a-z0-9-]{1,64}"), min_items=1, max_items=16),
         "agents": schema.Arr(schema.Str(pattern=r"bug-bounty:[a-z0-9-]{1,64}"), min_items=1, max_items=16),
@@ -174,8 +182,16 @@ class Allowlist(object):
         self.agent_input_keys = frozenset(data["agent_input_keys"])
         # LD-86 の (2): AskUserQuestion の入力で止める欄（利用者の回答を入れる欄）
         self.ask_denied_keys = frozenset(data["ask_denied_keys"])
+        # LD-95 の (3): AskUserQuestion の入力で許可する欄（直下・問・選択肢）。回答の欄と重ならない
+        self.ask_input_keys = frozenset(data["ask_input_keys"])
+        self.ask_question_keys = frozenset(data["ask_question_keys"])
+        self.ask_option_keys = frozenset(data["ask_option_keys"])
         if "subagent_type" not in self.agent_input_keys:
             raise AllowlistError("agent_input_keys に subagent_type がありません")
+        if "questions" not in self.ask_input_keys or "options" not in self.ask_question_keys:
+            raise AllowlistError("ask_input_keys に questions か、ask_question_keys に options がありません")
+        if (self.ask_input_keys | self.ask_question_keys | self.ask_option_keys) & self.ask_denied_keys:
+            raise AllowlistError("AskUserQuestion の許可する欄に回答の欄があります")
         self.entry_relative = data["entry_relative"]
         for name, rule in self.conditional.items():
             if CONDITIONAL_RULES.get(name) != rule:
@@ -513,10 +529,36 @@ def agent_allowed(tool_input, allow):
     return isinstance(subagent, str) and subagent in allow.agents
 
 
+def ask_check(tool_input, allow):
+    """LD-86 の (2)・LD-95 の (3): AskUserQuestion の tool_input を確かめる。通すなら None、止めるなら符号。
+    直下に利用者の回答を入れる欄（ask_denied_keys。answers・annotations）があれば deny.ask_answers（モデルが回答を書き込んだ
+    呼び出し）。ほかは許可する欄の一覧で縛る: 直下は ask_input_keys（questions は配列で必須）、問は ask_question_keys（object）、
+    選択肢は ask_option_keys（options は配列で、各要素は object）。一覧の外の欄（preview・metadata など）と形の違いは
+    deny.ask_fields（問の正規形の外の欄は問のハッシュに入らないので、利用者に見える文を縛れない）"""
+    if not isinstance(tool_input, dict):
+        return "deny.ask_fields"
+    if set(tool_input) & allow.ask_denied_keys:
+        return "deny.ask_answers"
+    if not set(tool_input) <= allow.ask_input_keys:
+        return "deny.ask_fields"
+    questions = tool_input.get("questions")
+    if not isinstance(questions, list):
+        return "deny.ask_fields"
+    for question in questions:
+        if not isinstance(question, dict) or not set(question) <= allow.ask_question_keys:
+            return "deny.ask_fields"
+        options = question.get("options", [])
+        if not isinstance(options, list):
+            return "deny.ask_fields"
+        for option in options:
+            if not isinstance(option, dict) or not set(option) <= allow.ask_option_keys:
+                return "deny.ask_fields"
+    return None
+
+
 def ask_allowed(tool_input, allow):
-    """LD-86 の (2): AskUserQuestion の tool_input の直下に、利用者の回答を入れる欄（ask_denied_keys。answers・annotations）が
-    無いか（モデルが回答を書き込んだ呼び出しを止める）。ほかの欄は観測するまで止めない"""
-    return isinstance(tool_input, dict) and not (set(tool_input) & allow.ask_denied_keys)
+    """ask_check が通すか（封印のモードの判定と、bash の段との突き合わせが使う）"""
+    return ask_check(tool_input, allow) is None
 
 
 def nested_key(value, key, depth=0):
@@ -628,7 +670,7 @@ def _decide_command(data, win, sid, deps, plugin_root, allow):
 
 def decide_sealed(data, sid, deps, plugin_root, allow=None):
     """LD-87 の (2): 封印のモードの判定（guard.sh の guard_sealed と同じ規則）。(判定, 命令の文字列か None)。
-    通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・AskUserQuestion（回答の欄の検査つき）と、
+    通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・AskUserQuestion（回答の欄と許可する欄の一覧の検査つき）と、
     封印した実行の B31 だけ。ほかは SEAL_LINES で止める"""
     denied = Decision(2, "deny.sealed", list(SEAL_LINES))
     try:
@@ -642,7 +684,7 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
             return Decision(0, "allow.sealed_fast"), None
         return denied, None
     if tool == "AskUserQuestion":
-        # LD-86 の (2) の検査つきで通す
+        # LD-86 の (2)・LD-95 の (3) の検査つきで通す
         if ask_allowed(tool_input, allow):
             return Decision(0, "allow.sealed_ask"), None
         return denied, None
@@ -719,10 +761,11 @@ def decide_window(raw, sid, deps, plugin_root, allow=None):
         else:
             decision = _deny("deny.agent", deps, sid)
     elif tool == "AskUserQuestion":
-        if ask_allowed(tool_input, allow):
+        denied = ask_check(tool_input, allow)
+        if denied is None:
             decision = Decision(0, "allow.ask")
         else:
-            decision = _deny("deny.ask_answers", deps, sid)
+            decision = _deny(denied, deps, sid)
     elif tool == "Skill":
         skill = tool_input.get("skill") if isinstance(tool_input, dict) else None
         if isinstance(skill, str) and skill in allow.skills:
@@ -788,6 +831,34 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None):
 # ---- AskUserQuestion の回答の記録（guard.py --phase answer。PostToolUse）----
 
 
+def ask_pre_allowed(deps, sid, tool_use_id):
+    """LD-95 の (2): そのセッションの hook.jsonl に、同じ tool_use_id の AskUserQuestion の allow.ask（PreToolUse の窓の中の判定）が
+    あるか。記録が無い・読めない（リンク・上限を超える大きさを含む）ときは False（記録しない側に倒す。PreToolUse が打ち切られた・
+    素通りした呼び出しの回答を記録しない）"""
+    try:
+        data = safe_io.read_bytes(paths.hook_log_path(deps, sid), base=paths.home_base(deps), max_bytes=HOOK_LOG_MAX_BYTES)
+    except (safe_io.SafeIOError, OSError, ValueError):
+        return False
+    needle = ('"%s"' % tool_use_id).encode("utf-8")
+    for line in data.split(b"\n"):
+        if needle not in line:
+            continue
+        try:
+            record = jsonio.loads(line)
+        except jsonio.JsonError:
+            continue
+        if (
+            isinstance(record, dict)
+            and record.get("schema") == "bb.hook/1"
+            and record.get("tool") == "AskUserQuestion"
+            and record.get("decision") == "allow"
+            and record.get("code") == "allow.ask"
+            and record.get("tool_use_id") == tool_use_id
+        ):
+            return True
+    return False
+
+
 def _answers_of(data):
     """(回答〔問の文 → 文字列〕, 出どころ) か (None, None)。入力の answers の欄を先に見て、無ければ tool_response の answers"""
     tool_input = data.get("tool_input")
@@ -800,11 +871,12 @@ def _answers_of(data):
 
 
 def decide_answer(raw, sid, deps):
-    """LD-86 の (1): AskUserQuestion の PostToolUse。そのセッションの窓が開いているときだけ、問の正規形の SHA-256・選ばれた回答
+    """LD-86 の (1): AskUserQuestion の PostToolUse。そのセッションの窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask
+    （PreToolUse の判定。LD-95 の (2)）があるときだけ、問の正規形の SHA-256・選ばれた回答
     （選択肢の label と一致すればその label、一致しなければ other と自由記入の SHA-256）・tool_use_id・時刻を
     control/{sid}/answers/{tool_use_id}.json に書く（askbind.build_record・write_record。safe_io の規則）。自由記入と問の本文は
-    残さない。回答が取れない・形が違う・tool_use_id の形が違うときは記録しない。道具の呼び出しは止めない（常に終了コード 0）。
-    判定の符号は hook.jsonl に残す（回答の中身は残さない）"""
+    残さない。回答が取れない・形が違う・tool_use_id の形が違う・allow.ask が無いときは記録しない。道具の呼び出しは止めない
+    （常に終了コード 0）。判定の符号は hook.jsonl に残す（回答の中身は残さない）"""
     data, failure = parse_input(raw, sid)
     if failure is not None:
         return Decision(0, "post.unreadable")
@@ -817,6 +889,9 @@ def decide_answer(raw, sid, deps):
         decision = Decision(0, "post.no_window")
     elif not isinstance(tool_use_id, str) or not schema.matches(askbind.TOOL_USE_ID, tool_use_id):
         decision = Decision(0, "post.bad_tool_use_id")
+    elif not ask_pre_allowed(deps, sid, tool_use_id):
+        # LD-95 の (2): PreToolUse の allow.ask が無い（打ち切られた・素通りした・止めた・記録を読めない）呼び出しは記録しない
+        decision = Decision(0, "post.no_pre")
     else:
         answers, source = _answers_of(data)
         tool_input = data.get("tool_input")

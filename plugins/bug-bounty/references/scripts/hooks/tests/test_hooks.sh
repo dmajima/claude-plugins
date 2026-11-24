@@ -600,6 +600,13 @@ th_input AskUserQuestion '{"questions":[],"annotations":{}}'
 th_pycheck hk-w-ask-annotations 2 '回答の欄' deny.ask_answers
 th_input AskUserQuestion '{"questions":[{"question":"answers","header":"h","options":[{"label":"annotations","description":"d"}],"multiSelect":false}]}'
 th_pycheck hk-w-ask-mention 0 - allow.ask
+# LD-95 の (3): 許可する欄の一覧（直下は questions、問は question・header・options・multiSelect、選択肢は label・description）の外の欄は止める
+th_input AskUserQuestion '{"questions":[],"metadata":{"source":"x"}}'
+th_pycheck hk-w-ask-metadata 2 '許可する欄' deny.ask_fields
+th_input AskUserQuestion '{"questions":[{"question":"q","header":"h","options":[{"label":"a","description":"d","preview":"p"}],"multiSelect":false}]}'
+th_pycheck hk-w-ask-preview 2 '許可する欄' deny.ask_fields
+th_input AskUserQuestion '{"questions":[{"question":"q","header":"h","options":[],"multiSelect":false,"label":"x"}]}'
+th_pycheck hk-w-ask-misplaced 2 '許可する欄' deny.ask_fields
 # 高速許可の名前の一部・前後（区切りの空白の照合）と Skill は python の段に回る
 for th_tool in Task Rea ReadX Glo Stop; do
   th_input "$th_tool" '{"file_path":"x"}'
@@ -1097,6 +1104,15 @@ th_sealed_rows() {
   th_repeat 5000
   th_input AskUserQuestion "{\"questions\":[{\"question\":\"$TH_TEXT\",\"header\":\"h\",\"options\":[],\"multiSelect\":false}]}"
   th_check "$p-ask-big" 2 "$TH_SEAL_MSG" -
+  # LD-95 の (3): 許可する欄の一覧の外の欄・問の正規形の並びの外（bash の段は保守的に止める）
+  th_input AskUserQuestion '{"questions":[{"question":"q","header":"h","options":[{"label":"a","description":"d","preview":"p"}],"multiSelect":false}]}'
+  th_check "$p-ask-preview" 2 "$TH_SEAL_MSG" -
+  th_input AskUserQuestion '{"questions":[],"metadata":{"source":"x"}}'
+  th_check "$p-ask-metadata" 2 "$TH_SEAL_MSG" -
+  th_input AskUserQuestion '{"questions":[{"header":"h","question":"q","options":[{"label":"a","description":"d"}],"multiSelect":false}]}'
+  th_check "$p-ask-order" 2 "$TH_SEAL_MSG" -
+  th_input AskUserQuestion '{"questions":[{"question":"q \"x\" \\ {[}]","header":"h","options":[{"label":"a","description":"d"},{"label":"b","description":"e"}],"multiSelect":true}]}'
+  th_check "$p-ask-escapes" 0 - -
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
   th_check "$p-b31" 0 - -
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" '' PowerShell
@@ -1228,7 +1244,11 @@ th_input Read '{"file_path":"x"}'
 th_check hk-k-seal-dir-read 0 - -
 rmdir -- "$TH_BASE/control/$TH_SID/seal.json"
 if MSYS=winsymlinks:nativestrict ln -s -- "$TH_TMP/no-such-seal" "$TH_BASE/control/$TH_SID/seal.json" 2>/dev/null && [ -L "$TH_BASE/control/$TH_SID/seal.json" ]; then
+  # 入力は封印のモードで止まる Bash にする（直前の行の Read は封印のモードでも通る）
+  th_bash_input 'rm -rf /'
   th_check hk-k-seal-broken-link 2 "$TH_SEAL_MSG" -
+  th_input Read '{"file_path":"x"}'
+  th_check hk-k-seal-broken-link-read 0 - -
   rm -f -- "$TH_BASE/control/$TH_SID/seal.json"
 else
   # Windows で権限が無いときはシンボリックリンクを作れない（Linux・macOS の selftest で確かめる）
@@ -1259,6 +1279,17 @@ th_answer_file() {
   [ -f "$TH_BASE/control/$TH_SID/answers/$1.json" ] && IFS= read -r -d '' TH_ANSWER <"$TH_BASE/control/$TH_SID/answers/$1.json"
   return 0
 }
+th_ask_pre() {
+  # LD-95 の (2): 同じ tool_use_id の PreToolUse（窓の中の判定。通せば hook.jsonl に allow.ask が残り、記録のフックが記録できる）
+  # $1 tool_use_id  $2 行の ID  [$3 tool_input（既定は TH_ASK_Q の問だけ）]  [$4 期待の終了コード]  [$5 期待の符号]
+  local saved=$TH_CMD input=${3:-}
+  [ -n "$input" ] || input="{\"questions\":$TH_ASK_Q}"
+  TH_CMD=$TH_CMD_PRE
+  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"x","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":%s,"tool_use_id":"%s"}' \
+    "$TH_SID" "$input" "$1" >"$TH_IN"
+  th_pycheck "$2" "${4:-0}" '' "${5:-allow.ask}"
+  TH_CMD=$saved
+}
 TH_CMD=$TH_CMD_POST
 th_make_home
 th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post1
@@ -1274,6 +1305,17 @@ th_result hk-p-other-session-record "$([ -z "$TH_ANSWER" ] || printf ' ほかの
 # 窓が開いている → 記録する（問の正規形の SHA-256 と label だけ。問の本文は残さない）
 th_make_home
 th_fresh_window
+# LD-95 の (2): 同じ tool_use_id の PreToolUse の allow.ask が無ければ記録しない（打ち切られた・素通りした・止めた呼び出し）
+th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post0
+th_pycheck hk-p-no-pre 0 - post.no_pre
+th_answer_file toolu_post0
+th_result hk-p-no-pre-record "$([ -z "$TH_ANSWER" ] || printf ' PreToolUse の allow.ask が無いのに記録ができた')"
+th_ask_pre toolu_post9 hk-p-pre-denied "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" 2 deny.ask_answers
+th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post9
+th_pycheck hk-p-pre-denied-post 0 - post.no_pre
+th_answer_file toolu_post9
+th_result hk-p-pre-denied-record "$([ -z "$TH_ANSWER" ] || printf ' PreToolUse が止めた呼び出しで記録ができた')"
+th_ask_pre toolu_post1 hk-p-pre1
 th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post1
 th_pycheck hk-p-recorded 0 - post.recorded
 th_answer_file toolu_post1
@@ -1289,17 +1331,20 @@ if th_has_python; then
   th_result hk-p-duplicate-kept "$([[ $TH_ANSWER == *'"labels":["実施する"]'* ]] || printf ' 2 回目で記録が書き換わった')"
 fi
 # 入力に answers が無ければ tool_response から取る。どちらにも無ければ記録しない
+th_ask_pre toolu_post2 hk-p-pre2
 th_post_input "{\"questions\":$TH_ASK_Q}" ",\"tool_response\":{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" toolu_post2
 th_pycheck hk-p-tool-response 0 - post.recorded
 th_answer_file toolu_post2
 if th_has_python; then
   th_result hk-p-tool-response-source "$([[ $TH_ANSWER == *'"source":"tool_response"'* ]] || printf ' 出どころが tool_response でない')"
 fi
+th_ask_pre toolu_post3 hk-p-pre3
 th_post_input "{\"questions\":$TH_ASK_Q}" '' toolu_post3
 th_pycheck hk-p-no-answers 0 - post.no_answers
 th_answer_file toolu_post3
 th_result hk-p-no-answers-record "$([ -z "$TH_ANSWER" ] || printf ' 回答が無いのに記録ができた')"
 # 自由記入は SHA-256 だけを残す
+th_ask_pre toolu_post4 hk-p-pre4
 th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":{\"この宛先で実施しますか\":\"自由記入の本文\"}}" '' toolu_post4
 th_pycheck hk-p-free-text 0 - post.recorded
 th_answer_file toolu_post4

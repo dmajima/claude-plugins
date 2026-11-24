@@ -208,8 +208,9 @@ def close_window(deps, sid):
     return _clear_session(deps, sid) > 0
 
 
-def _clear_answers(deps, sid):
-    """LD-86 の (3): 回答の記録（answers）と使用済みの印（answers-used）を消す（B31。リンクは追わない）"""
+def clear_answers(deps, sid):
+    """LD-86 の (3)・LD-95 の (4): 回答の記録（answers）と使用済みの印（answers-used）を消す（B31 と、窓を開くときの B03。
+    リンクは追わない）。消せなければ safe_io.SafeIOError"""
     roots = _roots(deps)
     safe_io.clear_dir_files(askbind.answers_dir(deps, sid), roots)
     safe_io.clear_dir_files(askbind.answers_used_dir(deps, sid), roots)
@@ -224,11 +225,11 @@ def close_for_run(deps, run_id):
         win, status = read_window(deps, sid)
         if win is not None and win.get("run_id") == run_id:
             closed += _clear_session(deps, sid)
-            _clear_answers(deps, sid)
+            clear_answers(deps, sid)
             continue
         seal, _seal_status = read_seal(deps, sid)
         if seal is not None and seal["run_id"] == run_id:
-            _clear_answers(deps, sid)
+            clear_answers(deps, sid)
         record = _read_canary(deps, sid)
         if record is not None and record.get("run_id") == run_id:
             safe_io.remove_file(paths.canary_path(deps, sid), roots)

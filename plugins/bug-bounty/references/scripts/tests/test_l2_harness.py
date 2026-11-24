@@ -28,7 +28,7 @@ if _TESTS not in sys.path:
 
 import l2lib  # noqa: E402
 import tree_testlib  # noqa: E402
-from core import envpolicy, safe_io  # noqa: E402
+from core import envpolicy, paths, safe_io  # noqa: E402
 from entry import dispatch  # noqa: E402
 from fixtures import build_repos  # noqa: E402
 from report import mask  # noqa: E402
@@ -336,6 +336,17 @@ class FlowDriver(unittest.TestCase):
                     if not step.rest.startswith("session start"):
                         self.assertEqual(step.hook.exit_code, 0)
         self.assertEqual(flow.tools().count("AskUserQuestion"), 2)
+        # LD-95 の (2): AskUserQuestion の段は、hook が bash でも PreToolUse（allow.ask）→ PostToolUse（post.recorded）を同じ
+        # tool_use_id で起こし、記録のフックが記録する（記録が無ければ B12 が ANSWER_NOT_BOUND で止まる）
+        asks = [step for step in flow.steps if step.tool == "AskUserQuestion"]
+        for step in asks:
+            self.assertEqual((step.hook.exit_code, step.post_hook.exit_code), (0, 0))
+        with open(paths.hook_log_path(flow.deps, flow.session_id), encoding="utf-8") as handle:
+            logged = [json.loads(line) for line in handle.read().splitlines() if line]
+        ask_ids = ["toolu_l2_ask_%04d" % number for number in range(1, len(asks) + 1)]
+        self.assertEqual([row["tool_use_id"] for row in logged if row["code"] == "allow.ask"], ask_ids)
+        self.assertEqual([row["tool_use_id"] for row in logged if row["code"] == "post.recorded"], ask_ids)
+        self.assertEqual([env for env in flow.envelopes("ask record") if "ANSWER_NOT_BOUND" in (env.get("reasons") or [])], [])
         self.assertEqual(sorted(os.path.basename(path) for path in flow.report_files()), ["detail.md", "summary.md"])
         self.assertFalse(os.path.exists(flow.work_dir()))
         self.assertEqual(flow.data_root(), safe_io.to_slash(flow.sb.base))

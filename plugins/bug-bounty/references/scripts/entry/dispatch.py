@@ -419,6 +419,15 @@ def canary_check(deps, run_id, nonce, entry_flags=None):
         except window.WindowUnsafe:
             detail = "unsafe_paths"
         if opened is not None:
+            # LD-95 の (4): 窓を開くときに、そのセッションの回答の記録（answers・answers-used）を消す（窓の前に置いた記録を、窓の中の
+            # B12 に使わせない）。窓を開いた後に消す（窓の中ではモデルが制御面に書けない）。消せなければ窓を閉じて、開かなかった扱い
+            try:
+                window.clear_answers(deps, result["session_id"])
+            except (safe_io.SafeIOError, OSError):
+                window.close_window(deps, result["session_id"])
+                opened = None
+                detail = "unsafe_paths"
+        if opened is not None:
             # LD-87 の (1): 窓を開いたセッションに封印を置く（窓を閉じても残る）。置けなければ窓も閉じて、開かなかった扱いにする
             # （封印の無い窓を残さない。封印を先に置くと、窓を開けなかったときに静的・設定・依存まで止まるので後に置く）
             try:

@@ -162,6 +162,9 @@ def sealed_rows():
         ("ask", "AskUserQuestion", {"questions": [{"question": "q", "header": "h", "options": [{"label": "a", "description": "d"}], "multiSelect": False}]}, True),
         ("ask-answers", "AskUserQuestion", {"questions": [], "answers": {"q": "a"}}, False),
         ("ask-annotations", "AskUserQuestion", {"questions": [], "annotations": {}}, False),
+        # LD-95 の (3): 許可する欄の一覧の外の欄（preview・metadata）も止める
+        ("ask-preview", "AskUserQuestion", {"questions": [{"question": "q", "header": "h", "options": [{"label": "a", "description": "d", "preview": "p"}], "multiSelect": False}]}, False),
+        ("ask-metadata", "AskUserQuestion", {"questions": [], "metadata": {"source": "x"}}, False),
         ("subagent-handback", "SubagentHandback", {"x": 1}, True),
         ("taskstop", "TaskStop", {"task_id": "x"}, True),
         ("b31", "Bash", {"command": b31, "description": "d"}, True),

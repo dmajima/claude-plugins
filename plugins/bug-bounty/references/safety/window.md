@@ -27,7 +27,7 @@
 |---|---|
 | Read・Grep・Glob | 通す。窓の中の読み取りはこの 3 つで行う。パスの欄のうち、Read の file_path は、区切り 2 つ（UNC などのネットワーク・装置の場所。/ と \ の混在を含む）か、区切り 1 つ・? 2 つ・区切り 1 つの NT の名前空間の接頭辞で始まるもの、Grep の path と Glob の path・pattern は、位置によらずこの 2 つの形（区切りが 2 つ続く・区切り・? 2 つ・区切り）を含むもの（波括弧の中を含む。波括弧そのものは止めない）と、文字列でないものは、ファイルシステムに触れる前に止める（LD-88・LD-94 の (1)） |
 | ToolSearch | 通す |
-| AskUserQuestion | 通す。ただし入力の直下に、利用者の回答を入れる欄（answers・annotations）がある呼び出し（モデルが回答を書き込んだもの）は止める（`ask_denied_keys`。python の段で判定する。LD-86 の (2)）。ほかの欄は観測するまで止めない |
+| AskUserQuestion | 通す。ただし入力の直下に、利用者の回答を入れる欄（answers・annotations）がある呼び出し（モデルが回答を書き込んだもの）は止める（`ask_denied_keys`。python の段で判定する。LD-86 の (2)）。ほかの欄は許可する欄の一覧（`ask_input_keys`・`ask_question_keys`・`ask_option_keys`。直下は questions、問は question・header・options・multiSelect、選択肢は label・description）で縛り、一覧の外の欄（preview・metadata など。問の正規形の外の欄は問のハッシュに入らない）と形の違い（questions・options が配列でない・問や選択肢が object でない）は止める（LD-95 の (3)）。観測で足りない欄が分かったら、許可名と同じく観測から足す |
 | SubagentHandback・TaskStop | 通す（サブエージェントの報告と、止める側の道具） |
 | Skill | `skill` が `window-allowlist.json` の `skills` の 8 つ（orchestrator-audit・audit-scope・audit-static・audit-config・audit-deps・audit-report・audit-retest・maintain-references に `bug-bounty:` を付けた名前）のどれかと完全一致するときだけ通す。名前空間なし・一覧の外は止める |
 | Agent | 次をすべて満たすときだけ通す: `subagent_type` が `bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier` のどれかと完全一致する（モデルが書いた文字列のまま照合する）/ `run_in_background` が false / `tool_input` の欄が観測した 4 つ（description・prompt・subagent_type・run_in_background）だけ。名前空間なし・空・一覧の外・背景の実行（`run_in_background` が無い・true）・未知の欄（isolation など）は止める |
@@ -54,7 +54,7 @@
 5. Agent は名前空間つきの名前で、`run_in_background: false` を必ず書いて同期で呼ぶ。`tool_input` に 4 つの欄のほかを入れない
 6. Skill は `bug-bounty:` 付きの名前で呼ぶ
 7. 封筒の `display` は改変・要約せずに出す
-8. AskUserQuestion には `data.ask.questions` をそのまま渡し、answers・annotations の欄を入れない（回答は利用者が選ぶ）
+8. AskUserQuestion には `data.ask.questions` をそのまま渡し、ほかの欄（answers・annotations・preview・metadata など）を入れない（回答は利用者が選ぶ）
 9. 診断の後（B31・B32 の後）の作業は、新しいセッションで行う（そのセッションは封印のモードになる。8 章）
 
 ## 5. canary（窓を開く前の自己確認）
@@ -95,8 +95,8 @@
 | 置き場所 | `~/.claude/.local/plugins/bug-bounty/control/{session_id}/seal.json`（run_id・作成時刻） |
 | 置くとき | B03 が窓を開くとき |
 | 消さないとき | B31・B32・期限切れ・窓の消失 |
-| 封印のモード | 封印があって窓が開いていない間（印が無い・壊れた・期限切れ）。通すのは Read・Grep・Glob（3 章のパスの欄の検査つき）・ToolSearch・AskUserQuestion（3 章の回答の欄の検査つき）・SubagentHandback・TaskStop・封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・Agent・Skill・上記の外の道具は止める |
-| 判定の段 | bash の段だけで判定する（B31 の後は記録した python が無い）。検査に合わないもの（4 KB を超える入力・JSON の逃がし・回答の欄の綴り）は python の段に回さずに止める。壊れた封印（フォルダ・壊れたリンクを含む。hooks.json の一段目は -e か -L で起動する。LD-92 の (3)）も封印として扱い、B31 は通さない |
+| 封印のモード | 封印があって窓が開いていない間（印が無い・壊れた・期限切れ）。通すのは Read・Grep・Glob（3 章のパスの欄の検査つき）・ToolSearch・AskUserQuestion（3 章の回答の欄と許可する欄の一覧の検査つき）・SubagentHandback・TaskStop・封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・Agent・Skill・上記の外の道具は止める |
+| 判定の段 | bash の段だけで判定する（B31 の後は記録した python が無い）。検査に合わないもの（4 KB を超える入力・JSON の逃がし・回答の欄の綴り・許可する欄の外の欄か問の正規形の並び〔question・header・options・multiSelect、label・description〕の外の AskUserQuestion の入力）は python の段に回さずに止める。壊れた封印（フォルダ・壊れたリンクを含む。hooks.json の一段目は -e か -L で起動する。LD-92 の (3)）も封印として扱い、B31 は通さない |
 | 理由文 | 「診断の後のセッションのため止めました（封印）」と「新しいセッションで作業してください」の 2 行。解除の方法・命令は書かない |
 | 外れるとき | SessionEnd のフックが `sealed-ended/{session_id}.json` へ移す。SessionStart のフックは、同じ session_id の記録があれば、source が startup か clear のときを除いて封印に戻す（resume・compact・未知の値・欠落・空も戻す側に倒す。LD-92）。利用者の手動の操作（`../ops/incident.md` の 4 章） |
 | 残るもの | `sealed-ended/` は自動では消さない（ローカルデータの削除は手動） |
@@ -107,9 +107,10 @@
 
 ## 9. 回答の記録（LD-86）
 
-- AskUserQuestion の PostToolUse のフックが、そのセッションの窓が開いているときだけ、利用者の回答を `control/{session_id}/answers/{tool_use_id}.json` に書く。中身は、問の正規形の SHA-256・問ごとの回答（選択肢の label と一致すればその label、一致しなければ自由記入の SHA-256）・tool_use_id・時刻だけで、問と自由記入の本文は残さない
+- AskUserQuestion の PostToolUse のフックが、そのセッションの窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask（PreToolUse の窓の中の判定）があるときだけ、利用者の回答を `control/{session_id}/answers/{tool_use_id}.json` に書く（LD-95 の (2)。PreToolUse が打ち切られた・素通りした・止めた呼び出しと、hook.jsonl が無い・読めない・16 MiB を超えるときは記録しない）。中身は、問の正規形の SHA-256・問ごとの回答（選択肢の label と一致すればその label、一致しなければ自由記入の SHA-256）・tool_use_id・時刻だけで、問と自由記入の本文は残さない
 - 回答は、入力の answers の欄を先に見て、無ければ tool_response から取る。どちらからも取れない・形が違うときは記録しない。道具の呼び出しは止めない
 - ask record（B12）は、窓が開いた実行では、この記録と inbox の回答が結び付くときだけ受け付ける（結び付かなければ ANSWER_NOT_BOUND）。窓を開かなかった実行は結び付けられないので、実行記録に answer_binding: none を残す
+- B03 が窓を開くときに、そのセッションの記録（answers）と使用済みの印（answers-used）を消す（LD-95 の (4)。窓の前に置いた記録を、窓の中の B12 に使わせない。消せなければ窓を閉じて、開かなかった扱いにする）
 - B31 が、そのセッションの記録（answers）と使用済みの印（answers-used）を消す
 
 ## 10. 限界

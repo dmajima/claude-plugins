@@ -18,7 +18,7 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
-from core import envpolicy, paths, schema, window  # noqa: E402
+from core import askbind, envpolicy, paths, schema, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
 
@@ -61,6 +61,10 @@ class AllowlistFile(unittest.TestCase):
         self.assertEqual(self.data["conditional"], {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills",
                                                     "AskUserQuestion": "ask_fields"})
         self.assertEqual(self.data["ask_denied_keys"], ["answers", "annotations"])
+        # LD-95 の (3): AskUserQuestion の入力で許可する欄（直下・問・選択肢。問の正規形の欄〔askbind〕と同じ並び）
+        self.assertEqual(self.data["ask_input_keys"], ["questions"])
+        self.assertEqual(self.data["ask_question_keys"], list(askbind.QUESTION_FIELDS))
+        self.assertEqual(self.data["ask_option_keys"], list(askbind.OPTION_FIELDS))
         self.assertEqual(self.data["always_deny"], ["Edit", "MultiEdit", "NotebookEdit"])
         self.assertEqual(self.data["probe_form_id"], "B26")
         for name in ("Task", "WebFetch", "WebSearch", "CronCreate", "RemoteTrigger", "EnterWorktree", "Monitor", "TodoWrite"):
@@ -131,6 +135,24 @@ class GuardShellConstants(unittest.TestCase):
         match = re.search(r"^%s=(\d+)$" % name, self.text, re.M)
         self.assertIsNotNone(match, name)
         return int(match.group(1))
+
+    def test_ask_constant(self):
+        # LD-95 の (3): 封印のモードの bash の段の AskUserQuestion の形（骨組みの正規表現）の鍵は、許可する欄の一覧の名前だけで、
+        # 問と選択肢の鍵の並びは一覧の並び（問の正規形）と同じ
+        value = shell_constant(self.text, "GUARD_ASK_RE")
+        self.assertIsNotNone(value)
+        keys = re.findall(r"@([A-Za-z_]+):", value)
+        allowed = self.data["ask_input_keys"] + self.data["ask_question_keys"] + self.data["ask_option_keys"]
+        self.assertEqual(set(keys), set(allowed))
+        self.assertEqual(keys[0], "questions")
+        first_question = keys[1 : 1 + len(self.data["ask_question_keys"]) + 2 * len(self.data["ask_option_keys"])]
+        self.assertEqual([key for key in first_question if key in self.data["ask_question_keys"]], self.data["ask_question_keys"])
+        self.assertEqual([key for key in first_question if key in self.data["ask_option_keys"]][: len(self.data["ask_option_keys"])],
+                         self.data["ask_option_keys"])
+        for word in self.data["ask_denied_keys"]:
+            self.assertNotIn(word, value)
+        self.assertIsNotNone(shell_constant(self.text, "GUARD_RE_SK_STR"))
+        self.assertIsNotNone(shell_constant(self.text, "GUARD_RE_SK_OTHER"))
 
     def test_exit_codes_only_0_and_2(self):
         # フックの終了コードは 0 か 2 だけ（2.4）。封印のフック（SessionEnd・SessionStart）は止めないので 0 だけ

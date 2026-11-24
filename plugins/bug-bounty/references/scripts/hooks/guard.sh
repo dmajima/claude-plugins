@@ -25,7 +25,7 @@ IFS=$' \t\n'
 
 # ---- 定数（window-allowlist.json と同じ値にする。試験で一致を確かめる）----
 # 高速許可（fast_path と progress_tools。Skill は名前の完全一致が要るので python の段で判定する〔LD-56 の (3)〕。
-# AskUserQuestion は回答の欄の検査が要るので、窓の中は python の段で判定する〔LD-86 の (2)〕）
+# AskUserQuestion は回答の欄と許可する欄の一覧の検査が要るので、窓の中は python の段で判定する〔LD-86 の (2)・LD-95 の (3)〕）
 GUARD_FAST_PATH='Read Grep Glob ToolSearch SubagentHandback TaskStop'
 # B32 の REST（close_form.re）
 GUARD_CLOSE_REST='window close --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
@@ -63,6 +63,14 @@ GUARD_RE_MSYSDRIVE='^/([A-Za-z])/(.*)$'
 GUARD_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
 # 鍵の後の文字列の値（JSON の逃がしの綴りのまま取り出す）
 GUARD_RE_STRVAL='[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
+# LD-95 の (3): 封印のモードの AskUserQuestion の入力の骨組み（guard_ask_skeleton）を作る部品。逃がしを 1 文字の印にした後の
+# 1 つの文字列（後ろに : が続けば鍵）と、文字列の外の 1 かたまり
+GUARD_RE_SK_STR='^"([^"]*)"([[:space:]]*:)?'
+GUARD_RE_SK_OTHER='^[^"]+'
+# 骨組みの tool_input の形（鍵は @名前:、文字列の値は S、ほかの値は V）。鍵の名前は window-allowlist.json の ask_input_keys・
+# ask_question_keys・ask_option_keys のもので、並びは問の正規形（question・header・options・multiSelect、label・description）に限る
+# （python の段の欄の一覧より保守的。試験で一致を確かめる）
+GUARD_ASK_RE='^[{]@questions:[[]([{]@question:S,@header:S,@options:[[]([{]@label:S(,@description:S)?[}](,[{]@label:S(,@description:S)?[}])*)?[]](,@multiSelect:V)?[}](,[{]@question:S,@header:S,@options:[[]([{]@label:S(,@description:S)?[}](,[{]@label:S(,@description:S)?[}])*)?[]](,@multiSelect:V)?[}])*)?[]][}][,}]'
 
 GUARD_HEAD=
 GUARD_COMPLETE=
@@ -80,6 +88,7 @@ GUARD_M_CFG=
 GUARD_M_SHA=
 GUARD_M_CREATED=
 GUARD_M_EXPIRES=
+GUARD_SKEL=
 
 guard_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
@@ -308,10 +317,64 @@ guard_seal_deny() {
   exit 2
 }
 
+guard_ask_skeleton() {
+  # LD-95 の (3): GUARD_HEAD の骨組みを GUARD_SKEL に作る。逃がし（逃がした \ と、\ と次の 1 文字）を先に 1 文字の印にしてから、
+  # 文字列を 1 つずつ読み、鍵（後ろに : が続く文字列）は @名前:（英数字と _ のほかの文字は ? にする）、文字列の値は S、
+  # true・false・null・数は V に置き換え、空白を除く。読めない形なら 1
+  local rest chunk name s=$'\001'
+  rest=${GUARD_HEAD//\\\\/$s}
+  rest=${rest//\\?/$s}
+  GUARD_SKEL=
+  while [ -n "$rest" ]; do
+    if [[ $rest =~ $GUARD_RE_SK_STR ]]; then
+      if [ -n "${BASH_REMATCH[2]}" ]; then
+        name=${BASH_REMATCH[1]//[^A-Za-z0-9_]/?}
+        GUARD_SKEL="$GUARD_SKEL@$name:"
+      else
+        GUARD_SKEL="${GUARD_SKEL}S"
+      fi
+    elif [[ $rest =~ $GUARD_RE_SK_OTHER ]]; then
+      chunk=${BASH_REMATCH[0]//[[:space:]]/}
+      chunk=${chunk//true/V}
+      chunk=${chunk//false/V}
+      chunk=${chunk//null/V}
+      chunk=${chunk//[-+.eE0-9]/V}
+      GUARD_SKEL="$GUARD_SKEL$chunk"
+    else
+      return 1
+    fi
+    rest=${rest:${#BASH_REMATCH[0]}}
+  done
+  return 0
+}
+
+guard_ask_fields_ok() {
+  # LD-95 の (3): 骨組みの tool_input の鍵がちょうど 1 回で、入力の最上位（深さ 1）にあり、その値が GUARD_ASK_RE の形
+  # （許可する欄だけで、問の正規形の並び）のときだけ 0
+  local prefix after depth=0 i=0
+  guard_ask_skeleton || return 1
+  case $GUARD_SKEL in
+    *@tool_input:*@tool_input:*) return 1 ;;
+    *@tool_input:*) ;;
+    *) return 1 ;;
+  esac
+  prefix=${GUARD_SKEL%%@tool_input:*}
+  while [ "$i" -lt "${#prefix}" ]; do
+    case ${prefix:$i:1} in
+      '{' | '[') depth=$((depth + 1)) ;;
+      '}' | ']') depth=$((depth - 1)) ;;
+    esac
+    i=$((i + 1))
+  done
+  [ "$depth" -eq 1 ] || return 1
+  after=${GUARD_SKEL#*@tool_input:}
+  [[ $after =~ $GUARD_ASK_RE ]]
+}
+
 guard_ask_ok() {
-  # LD-86 の (2): AskUserQuestion の入力に、利用者の回答を入れる欄（answers・annotations）が無いときだけ 0（封印のモードの
-  # bash の段の検査。python の段より保守的）。入力の全体が先頭に収まり、どこにも "answers"・"annotations" の綴りが無く、
-  # 鍵を隠せる \u の逃がしも無いとき（逃がした \ を先に別の文字にしてから見る）
+  # LD-86 の (2)・LD-95 の (3): 封印のモードの bash の段の AskUserQuestion の検査（python の段より保守的）。入力の全体が先頭に
+  # 収まり、どこにも "answers"・"annotations" の綴りが無く、鍵を隠せる \u の逃がしも無く（逃がした \ を先に別の文字にしてから
+  # 見る）、tool_input が許可する欄だけで問の正規形の並びのとき（guard_ask_fields_ok）だけ 0
   local plain
   [ "$GUARD_TOOL" = AskUserQuestion ] && [ -n "$GUARD_COMPLETE" ] || return 1
   case $GUARD_HEAD in
@@ -321,7 +384,7 @@ guard_ask_ok() {
   case $plain in
     *'\u'*) return 1 ;;
   esac
-  return 0
+  guard_ask_fields_ok
 }
 
 guard_sealed() {
