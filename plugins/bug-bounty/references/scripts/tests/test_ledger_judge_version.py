@@ -18,6 +18,7 @@ import unittest
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
+import git_marker  # noqa: E402
 import judge_support  # noqa: E402
 import ledger_support as support  # noqa: E402
 from core.deps import Deps  # noqa: E402
@@ -32,6 +33,8 @@ class VersionTable(unittest.TestCase):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-judge-version-"))
         self.target = os.path.join(self.tmp, "target")
         os.makedirs(self.target)
+        # LD-97 の (2): 偽の git（FakeRepo）に答えさせるため、有効な形の .git の目印を置く
+        git_marker.make(self.target)
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -51,6 +54,8 @@ class VersionTable(unittest.TestCase):
 
     def run_row(self, table, row):
         spec = row["input"]
+        # 行の終わりに対象の中を消すので、行ごとに目印を置き直す（LD-97 の (2)）
+        git_marker.make(self.target)
         for rel, text in (spec.get("files") or {}).items():
             self.write(rel, text)
         index = dict((rel, judge.blob_oid(text.encode("utf-8"), 40)) for rel, text in (spec.get("index") or {}).items())

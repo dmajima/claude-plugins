@@ -99,7 +99,12 @@ class Classify(unittest.TestCase):
             return (128, "", "fatal: detected dubious ownership in repository at 'x'\n")
 
         deps = tl.deps_mod.default_deps(git=fake)
-        result = git_ro.run("head", cwd=os.path.abspath(os.sep), deps=deps)
+        sb = tl.Sandbox()
+        self.addCleanup(sb.close)
+        # LD-97 の (2): 有効な形の .git があるときだけ git を呼ぶ（無ければ実行器を呼ばずに NOT_REPOSITORY）
+        repo = sb.path("marker")
+        tl.make_git_marker(repo)
+        result = git_ro.run("head", cwd=repo, deps=deps)
         self.assertEqual(result.kind, git_ro.UNSAFE_REPOSITORY)
         self.assertEqual(seen[0], git_ro.build_argv(git_ro.CALLS["head"]))
         self.assertEqual(sorted(result.summary()), ["call", "code", "kind"])

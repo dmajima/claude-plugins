@@ -235,12 +235,11 @@ class GitFile(Base):
                 target = self.gitfile_target("gitdir: %s\n" % value)
                 self.assert_network([".git"], cwd=target)
 
-    def test_gitdir_missing_local_passes_to_git(self):
-        # ローカルの値は git に任せる（無いフォルダなら git が失敗するだけ）
+    def test_gitdir_missing_local_does_not_call_git(self):
+        # LD-97: gitdir の先が無い・フォルダでないときは確かめた git のフォルダが無いので、git を呼ばない
         target = self.gitfile_target("gitdir: ../nowhere/.git\n")
         result = self.run_toplevel(target)
-        self.assertNotIn(result.kind, (git_ro.NETWORK_PATH, git_ro.METADATA_LINK))
-        self.assertEqual(len(self.recorder.calls), 1)
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
 
     def test_worktree_passes_and_commondir_network_stops(self):
         worktree = self.sb.path("wt")
@@ -299,32 +298,49 @@ class Links(Base):
             result = self.run_toplevel()
         self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
 
+    def assert_link_refused(self, spellings):
+        with fake_git_links(spellings):
+            result = self.run_toplevel()
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
+
     def test_top_level_links(self):
-        # 直下のリンク: ネットワークなら止める。ローカル（hooks を共有のフォルダへつなぐ運用など）は止めない
+        # LD-97 の (3): git のフォルダの中のリンクは、深さによらず git を呼ばない（ネットワークなら NETWORK_PATH、ほかは
+        # METADATA_LINK。hooks を共有のフォルダへつなぐ運用も止まる）
         os.makedirs(self.git_path("hooks"), exist_ok=True)
         with fake_git_links({self.git_path("hooks"): RAW_UNC}):
             self.assert_network([".git/hooks"])
-        self.recorder.calls[:] = []
-        with fake_git_links({self.git_path("hooks"): "../shared-hooks"}):
-            self.assert_passes()
+        self.assert_link_refused({self.git_path("hooks"): "../shared-hooks"})
 
-    def test_read_path_links(self):
-        # 中身にパスを持つファイル（config）の経路のローカルのリンクは確かめられないので git を呼ばない。持たないファイル
-        # （info/exclude・HEAD の ref）のローカルのリンクは止めない
+    def test_links_at_any_depth(self):
         os.makedirs(self.git_path("info"), exist_ok=True)
         tl.write(self.git_path("info", "exclude"), "# none\n")
-        with fake_git_links({self.git_path("config"): "../../config-elsewhere"}):
-            result = self.run_toplevel()
-        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
-        with fake_git_links({self.git_path("info", "exclude"): "../../exclude-elsewhere"}):
-            self.assert_passes()
-        self.recorder.calls[:] = []
+        for path in (self.git_path("config"), self.git_path("info", "exclude"), self.git_path("refs", "heads")):
+            with self.subTest(path=os.path.relpath(path, self.repo)):
+                self.assert_link_refused({path: "../../elsewhere"})
         with fake_git_links({self.git_path("info", "exclude"): RAW_UNC}):
             self.assert_network([".git/info/exclude"])
-        head_ref = self.git_path("refs", "heads")
-        self.recorder.calls[:] = []
-        with fake_git_links({head_ref: RAW_UNC}):
-            self.assert_network([".git/HEAD"])
+        with fake_git_links({self.git_path("refs", "heads"): RAW_UNC}):
+            self.assert_network([".git/refs/heads"])
+        loose = self.git_path("objects", "ab")
+        os.makedirs(loose)
+        tl.write(os.path.join(loose, "cdef"), "x")
+        self.assert_link_refused({os.path.join(loose, "cdef"): "../../elsewhere"})
+
+    def test_walk_failures_are_unverified(self):
+        # 一覧に失敗したとき・件数の上限を超えたときは、確かめられないとして git を呼ばない（LD-97 の (4)）
+        real_listdir = os.listdir
+
+        def failing(path, *args, **kwargs):
+            if os.path.normcase(os.fspath(path)) == os.path.normcase(self.git_path("refs")):
+                raise PermissionError("denied")
+            return real_listdir(path, *args, **kwargs)
+
+        with mock.patch.object(os, "listdir", failing):
+            result = self.run_toplevel()
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
+        with mock.patch.object(git_ro, "WALK_MAX_ENTRIES", 3):
+            result = self.run_toplevel()
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
 
 
 class Discovery(Base):
@@ -379,6 +395,215 @@ class SnapshotStop(Base):
         env = tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)
         self.assertEqual((env["exit"], env["data"]["status"]), (0, "ok"), env["display"])
         self.assertGreater(len(self.recorder.calls), 0)
+
+
+def make_bare_shape(path, config_text=None):
+    """bare の形のフォルダ（HEAD・objects・refs。config を書くこともある）"""
+    for folder in ("objects", "refs"):
+        os.makedirs(os.path.join(path, folder), exist_ok=True)
+    tl.write(os.path.join(path, "HEAD"), "ref: refs/heads/main\n")
+    if config_text is not None:
+        tl.write(os.path.join(path, "config"), config_text)
+    return path
+
+
+@contextlib.contextmanager
+def record_reads():
+    """safe_io.read_bytes に渡ったパスを記録する（読まなかったことを確かめる）"""
+    from core import safe_io as sio
+
+    seen = []
+    real = sio.read_bytes
+
+    def spy(path, *args, **kwargs):
+        seen.append(os.path.normcase(os.path.abspath(path)))
+        return real(path, *args, **kwargs)
+
+    with mock.patch.object(sio, "read_bytes", spy):
+        yield seen
+
+
+class BareShapes(Base):
+    """LD-97 の (2): git の探索の順で、無効な .git は上へ続け、bare の形の段なら git を呼ばない（3 つの配置）"""
+
+    NETWORK_CONFIG = "[include]\n\tpath = %s\n" % CFG_SLASH
+
+    def assert_bare(self, cwd, config_path):
+        with record_reads() as reads:
+            result = self.run_toplevel(cwd)
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.BARE_REPOSITORY, []))
+        self.assertNotIn(os.path.normcase(config_path), reads)
+        meta = git_ro.inspect_metadata(cwd)
+        self.assertTrue(meta.bare)
+        self.assertIsNone(meta.work_tree)
+
+    def test_empty_dot_git_and_bare_shape(self):
+        # (a) 空の .git のフォルダ（無効）と、同じ段の bare の形のファイル
+        target = self.sb.path("bare-a")
+        os.makedirs(os.path.join(target, ".git"))
+        make_bare_shape(target, self.NETWORK_CONFIG)
+        self.assert_bare(target, os.path.join(target, "config"))
+
+    def test_bare_shape_inside_parent_repository(self):
+        # (b) 親のリポジトリの部分フォルダにコミットされた bare の形（その中の深い段からも）
+        inner = make_bare_shape(os.path.join(self.repo, "vendor", "fixture.git"), self.NETWORK_CONFIG)
+        self.sb.git(["add", "-A"], self.repo)
+        self.sb.git(["commit", "-q", "-m", "fixture"], self.repo)
+        self.assert_bare(inner, os.path.join(inner, "config"))
+        self.assert_bare(os.path.join(inner, "objects"), os.path.join(inner, "config"))
+        # 親のリポジトリそのものからは、ふつうに呼ぶ
+        self.assert_passes()
+
+    def test_bare_shape_outside_any_repository(self):
+        # (c) リポジトリの外の bare の形
+        outside = make_bare_shape(self.sb.path("bare-c"), self.NETWORK_CONFIG)
+        self.assert_bare(outside, os.path.join(outside, "config"))
+
+    def test_invalid_first_dot_git_refuses(self):
+        # 最初に見つかった .git が無効（HEAD が ref: refs/ でも 16 進の oid でもない・空のフォルダ）なら、上へ続けずに git を
+        # 呼ばない（親に有効なリポジトリがあっても、git の判定との食い違いで別の .git を使わせない）
+        for row_id, head in (("bad-head", "garbage\n"), ("empty", None)):
+            with self.subTest(id=row_id):
+                inner = os.path.join(self.repo, row_id)
+                os.makedirs(os.path.join(inner, ".git"))
+                if head is not None:
+                    make_bare_shape(os.path.join(inner, ".git"))
+                    tl.write(os.path.join(inner, ".git", "HEAD"), head)
+                result = self.run_toplevel(inner)
+                self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
+                meta = git_ro.inspect_metadata(inner)
+                self.assertEqual((meta.bare, meta.work_tree, meta.unverified), (False, None, [".git"]))
+
+    def test_bare_shape_at_the_found_level(self):
+        # 有効な .git のある段でも、その段のフォルダ自身が bare の形なら git を呼ばない（止める側）
+        make_bare_shape(self.repo)
+        with record_reads() as reads:
+            result = self.run_toplevel()
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.BARE_REPOSITORY, []))
+        self.assertNotIn(os.path.normcase(self.git_path("config")), reads)
+
+
+class CallShape(Base):
+    """LD-97 の (1): git は確かめた作業ツリーの根を cwd にして呼び、全命令に safe.bareRepository=explicit を付ける"""
+
+    def test_argv_and_cwd(self):
+        self.assert_passes()
+        argv, cwd = self.recorder.calls[0]
+        self.assertEqual(argv[:len(git_ro.GLOBAL_FLAGS)], list(git_ro.GLOBAL_FLAGS))
+        index = argv.index("safe.bareRepository=explicit")
+        self.assertEqual(argv[index - 1], "-c")
+        self.assertTrue(git_ro._same(cwd, self.repo))
+        # 部分フォルダからの呼び出しも、git の cwd は確かめた根（git にほかの場所を探させない）
+        sub = os.path.join(self.repo, "sub")
+        os.makedirs(sub)
+        self.recorder.calls[:] = []
+        self.assert_passes(cwd=sub)
+        self.assertTrue(git_ro._same(self.recorder.calls[0][1], self.repo))
+
+    def test_safe_bare_repository_cannot_be_overridden(self):
+        self.assertIn("safe.barerepository", git_ro.PROTECTED_CONFIG)
+        self.assertEqual(git_ro.table_violations(), [])
+
+
+class NoTraversal(Base):
+    """LD-97 の (3): 値から作るパスは、共通の上のフォルダから部分ごとに lstat し、途中のリンクの先を一度もたどらない"""
+
+    @contextlib.contextmanager
+    def link_with_spy(self, link, text="../somewhere"):
+        calls = []
+        original_lstat = git_ro._meta_lstat
+        original_readlink = git_ro._meta_readlink
+        key = os.path.normcase(os.path.abspath(link))
+
+        def lstat(path):
+            folded = os.path.normcase(os.path.abspath(path))
+            calls.append(folded)
+            if folded == key:
+                return _LinkStat(), False
+            return original_lstat(path)
+
+        def readlink(path):
+            return text if os.path.normcase(os.path.abspath(path)) == key else original_readlink(path)
+
+        with mock.patch.object(git_ro, "_meta_lstat", lstat), mock.patch.object(git_ro, "_meta_readlink", readlink):
+            yield calls
+        self.assertFalse([path for path in calls if path.startswith(key + os.sep)], "リンクの下を lstat した")
+
+    def test_gitdir_through_a_link(self):
+        mid = self.sb.path("mid")
+        os.makedirs(os.path.join(mid, "real", ".git"))
+        target = self.sb.path("gitfile")
+        tl.write(os.path.join(target, ".git"), "gitdir: %s\n" % safe_io.to_slash(os.path.join(mid, "real", ".git")))
+        with self.link_with_spy(mid):
+            result = self.run_toplevel(target)
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
+        with self.link_with_spy(mid, RAW_UNC):
+            self.assert_network([".git"], cwd=target)
+
+    def test_alternates_through_a_link(self):
+        mid = self.sb.path("mid2")
+        os.makedirs(os.path.join(mid, "objs", "info"))
+        tl.write(os.path.join(mid, "objs", "info", "alternates"), RAW_SLASH + "\n")
+        tl.write(self.git_path("objects", "info", "alternates"), safe_io.to_slash(os.path.join(mid, "objs")) + "\n")
+        with self.link_with_spy(mid):
+            result = self.run_toplevel()
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
+
+    def test_include_through_a_link(self):
+        mid = os.path.join(self.repo, "mid3")
+        tl.write(os.path.join(mid, "a.cfg"), "[core]\n\thooksPath = %s\n" % CFG_SLASH)
+        self.add_config("[include]\n\tpath = ../mid3/a.cfg\n")
+        with self.link_with_spy(mid):
+            result = self.run_toplevel()
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
+
+
+class DeepAlternates(Base):
+    """LD-97 の (4): alternates の上限（5 段）に達したら確かめられないとして git を呼ばない"""
+
+    def chain(self, hops):
+        previous = self.git_path("objects")
+        for index in range(1, hops + 1):
+            objects = self.sb.path("alt%d" % index, "objects")
+            os.makedirs(objects, exist_ok=True)
+            tl.write(os.path.join(previous, "info", "alternates"), safe_io.to_slash(objects) + "\n")
+            previous = objects
+
+    def test_depth_six_is_not_ok(self):
+        self.chain(6)
+        result = self.run_toplevel()
+        self.assertEqual((result.kind, self.recorder.calls), (git_ro.METADATA_LINK, []))
+
+    def test_depth_four_passes(self):
+        self.chain(4)
+        self.assert_passes()
+
+
+class FindRepoRootAgreement(Base):
+    """LD-97 の (2): preflight などが使う paths.find_repo_root も、git_ro と同じ判定"""
+
+    def test_same_decisions(self):
+        from core import paths as core_paths
+
+        sub_with_empty = os.path.join(self.repo, "sub")
+        os.makedirs(os.path.join(sub_with_empty, ".git"))
+        bare = make_bare_shape(os.path.join(self.repo, "vendor", "x.git"))
+        worktree = self.sb.path("wt")
+        self.sb.git(["worktree", "add", "-q", "-b", "wt-branch", worktree], self.repo)
+        rows = ((self.repo, self.repo, "found"), (sub_with_empty, None, "invalid_git_dir"), (bare, None, "bare_repository"),
+                (os.path.join(bare, "objects"), None, "bare_repository"), (worktree, worktree, "found"))
+        for cwd, root, why in rows:
+            with self.subTest(cwd=os.path.relpath(cwd, self.sb.root)):
+                found, reason = core_paths.find_repo_root(cwd)
+                self.assertEqual(reason, why)
+                self.assertTrue(found is None if root is None else git_ro._same(found, root))
+                meta = git_ro.inspect_metadata(cwd)
+                if why == "bare_repository":
+                    self.assertTrue(meta.bare)
+                elif why == "invalid_git_dir":
+                    self.assertEqual((meta.unverified, meta.work_tree), ([".git"], None))
+                else:
+                    self.assertTrue(git_ro._same(meta.work_tree, root))
 
 
 class Parser(unittest.TestCase):

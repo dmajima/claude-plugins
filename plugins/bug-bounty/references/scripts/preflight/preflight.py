@@ -110,6 +110,9 @@ ROOT_REASON_LABELS = {
     "not_excluded": "リポジトリの .claude/.local/ が .gitignore で除外されていないため、ホーム側。.gitignore は編集していません",
     "exclusion_unknown": "リポジトリの除外を確かめられないため、ホーム側。.gitignore は編集していません",
     "link_in_path": "作業ディレクトリの経路にリンクがあるため、ホーム側",
+    # LD-97 の (2)（paths.find_repo_root が git の探索の順で bare の形の段を見つけた）
+    "bare_repository": "作業ディレクトリの経路に bare の形のフォルダがあるため、ホーム側",
+    "invalid_git_dir": "作業ディレクトリの経路で最初に見つかった .git が有効な git のフォルダでないため、ホーム側",
 }
 
 _SAFE_KEY = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
@@ -1013,6 +1016,8 @@ REMOTE_REASON_LABELS = {
     # LD-96 の (3): git_ro が .git の値を確かめて git を呼ばなかった
     git_ro.NETWORK_PATH: "git の値がネットワークの場所を指すので git を呼んでいない",
     git_ro.METADATA_LINK: "git が読む経路にリンクがあるので git を呼んでいない",
+    # LD-97 の (2)
+    git_ro.BARE_REPOSITORY: "git の探索の経路に bare の形のフォルダがあるので git を呼んでいない",
 }
 
 

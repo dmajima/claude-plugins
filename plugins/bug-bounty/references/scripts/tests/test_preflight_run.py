@@ -11,6 +11,7 @@ import copy
 import io
 import json
 import os
+import shutil
 import stat
 import unittest
 from datetime import date, datetime, timedelta, timezone
@@ -28,6 +29,7 @@ from entry import dispatch  # noqa: E402
 from preflight import baseline, mode, preflight  # noqa: E402
 from tree import git_ro  # noqa: E402
 
+import git_marker  # noqa: E402
 import preflight_testlib as tl  # noqa: E402
 
 CANARY = "canary-secret-5d81"
@@ -480,7 +482,7 @@ class ConsentTable(unittest.TestCase):
 class Storage(RunBase):
     def test_repo_excluded_is_used(self):
         repo = self.sb.path("wsrepo")
-        os.makedirs(os.path.join(repo, ".git"))
+        git_marker.make(repo)
         os.makedirs(os.path.join(repo, "sub"))
         self.sb.git.excluded = True
         self.sb.make_run()
@@ -493,14 +495,14 @@ class Storage(RunBase):
 
     def test_repo_not_excluded_goes_home_with_notice(self):
         repo = self.sb.path("wsrepo")
-        os.makedirs(os.path.join(repo, ".git"))
+        git_marker.make(repo)
         self.sb.make_run()
         env = self.b05(cwd=repo)
         self.assertEqual((env["data"]["data_root_kind"], env["data"]["data_root_reason"]), ("home", "not_excluded"))
         self.assertIn(".gitignore は編集していません", env["display"][0])
 
     def test_target_repo_is_never_used_and_git_not_run_in_target(self):
-        os.makedirs(os.path.join(self.sb.target, ".git"))
+        git_marker.make(self.sb.target)
         self.sb.git.excluded = True
         self.sb.make_run()
         env = self.b05(cwd=self.sb.target)
@@ -657,7 +659,7 @@ class RemoteCheck(RunBase):
 
     def setUp(self):
         RunBase.setUp(self)
-        os.makedirs(os.path.join(self.sb.target, ".git"))
+        git_marker.make(self.sb.target)
 
     def non_interactive(self):
         self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
@@ -679,7 +681,7 @@ class RemoteCheck(RunBase):
                 # 区分ごとに登録簿から作り直す（同じ対象の登録は最初の区分の対象フォルダのまま残るため）
                 self.sb = tl.Sandbox()
                 self.addCleanup(self.sb.close)
-                os.makedirs(os.path.join(self.sb.target, ".git"))
+                git_marker.make(self.sb.target)
                 key, target_dir = self.sb.register(asset=asset, confirmed=True, customer=customer, remote=self.ORG)
                 if customer:
                     self.sb.consent(key, target_dir)
@@ -761,7 +763,7 @@ class RemoteCheck(RunBase):
                 self.assertNotIn("attacker.example", output.render(env))
 
     def test_target_outside_any_repository_needs_no_git(self):
-        os.rmdir(os.path.join(self.sb.target, ".git"))
+        shutil.rmtree(os.path.join(self.sb.target, ".git"))
         self.sb.register(asset="self", confirmed=True, remote=None)
         self.non_interactive()
         self.sb.make_run()

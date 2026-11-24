@@ -284,20 +284,53 @@ def target_dir(data_root, target_realpath, key=None, customer_name=None):
 
 
 def find_repo_root(cwd, boundary=None):
-    """cwd から上へ .git（フォルダかファイル）を lstat で探す。(ルート, 理由) を返す。
-    cwd から見つかったフォルダまでの経路にリンク・junction があれば (None, "link_in_path")。
-    boundary を渡すとそのフォルダより上は見ない（試験で一時フォルダの外のリポジトリを拾わないための境）"""
+    """cwd から上へ .git を lstat で探す（LD-97 の (2)。tree/git_ro の探索と同じ判定で、git の探索をなぞり止める側に寄せる）。
+    (ルート, 理由) を返す。各段で、先にその段のフォルダ自身が bare の形（HEAD・objects・refs）なら (None, "bare_repository")。
+    .git がファイルか有効な git のフォルダ（HEAD が「ref: refs/」か 16 進の oid・objects と refs がある。commondir があれば
+    共有の側にあるとみなす）なら見つけた。最初に見つかった .git が無効なら、上へ続けずに (None, "invalid_git_dir")。
+    cwd から見つかったフォルダまでの経路にリンク・junction があれば (None, "link_in_path")。boundary を渡すとそのフォルダより
+    上は見ない（試験で一時フォルダの外のリポジトリを拾わないための境）"""
+
+    def present(path):
+        try:
+            return safe_io.lstat_or_none(path) is not None
+        except OSError:
+            return True
+
+    def git_dir_shape(folder):
+        head = os.path.join(folder, "HEAD")
+        if safe_io.is_link_like(head):
+            return True
+        if not safe_io.is_file_nofollow(head):
+            return False
+        try:
+            text = safe_io.read_bytes(head, max_bytes=4096).decode("utf-8", "replace").strip()
+        except safe_io.SafeIOError as exc:
+            return exc.kind != "too_large"
+        if text.startswith("ref:"):
+            valid = text[4:].strip().startswith("refs/")
+        else:
+            valid = re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", text) is not None
+        if not valid:
+            return False
+        if present(os.path.join(folder, "commondir")):
+            return True
+        return present(os.path.join(folder, "objects")) and present(os.path.join(folder, "refs"))
+
     current = os.path.abspath(cwd)
     while True:
         if safe_io.is_link_like(current):
             return None, "link_in_path"
+        if git_dir_shape(current):
+            return None, "bare_repository"
         marker = os.path.join(current, ".git")
         st = safe_io.lstat_or_none(marker)
         if st is not None:
             if safe_io.is_link_like(marker):
                 return None, "link_in_path"
-            if safe_io.is_dir_nofollow(marker) or safe_io.is_file_nofollow(marker):
+            if safe_io.is_file_nofollow(marker) or (safe_io.is_dir_nofollow(marker) and git_dir_shape(marker)):
                 return current, "found"
+            return None, "invalid_git_dir"
         if boundary is not None and os.path.normcase(current) == os.path.normcase(os.path.abspath(boundary)):
             return None, "no_repo"
         parent = os.path.dirname(current)

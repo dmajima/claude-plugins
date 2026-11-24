@@ -22,6 +22,10 @@ if _SCRIPTS not in sys.path:
 from core import jsonio, paths, safe_io  # noqa: E402
 from core.deps import Deps  # noqa: E402
 
+if _TESTS not in sys.path:
+    sys.path.append(_TESTS)
+import git_marker  # noqa: E402
+
 DATA_REL = (".claude", ".local", "plugins", "bug-bounty")
 
 
@@ -52,7 +56,7 @@ def build_layout(root, spec):
     for rel in spec.get("dirs", []):
         os.makedirs(os.path.join(root, rel), exist_ok=True)
     for rel in spec.get("repos", []):
-        os.makedirs(os.path.join(root, rel, ".git"), exist_ok=True)
+        git_marker.make(os.path.join(root, rel))
     for rel in spec.get("gitfiles", []):
         os.makedirs(os.path.join(root, rel), exist_ok=True)
         with open(os.path.join(root, rel, ".git"), "w", encoding="utf-8") as handle:

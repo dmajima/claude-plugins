@@ -29,6 +29,7 @@ if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
 from fixtures import build_repos  # noqa: E402
+import git_marker  # noqa: E402
 
 TABLES = os.path.join(SCRIPTS, "tests", "tables")
 RUN_ID = "r20261123T010203Z-1a2b3c4d"
@@ -90,6 +91,11 @@ def raw_digest(root):
                 digest = hashlib.sha256(f.read()).hexdigest()
             found[os.path.relpath(full, root).replace("\\", "/")] = ("f", st.st_size, st.st_mtime_ns, digest)
     return found
+
+
+def make_git_marker(path):
+    """偽の git の実行器に答えさせる試験の、有効な形の .git の目印（tests/git_marker.make。LD-97 の (2)）。.git の場所を返す"""
+    return git_marker.make(path)
 
 
 def shift_mtime(path, seconds=5):

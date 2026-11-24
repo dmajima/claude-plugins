@@ -27,6 +27,10 @@ if _SCRIPTS not in sys.path:
 from core import jsonio, paths, safe_io, window  # noqa: E402
 from core import deps as deps_mod  # noqa: E402
 
+if _TESTS not in sys.path:
+    sys.path.append(_TESTS)
+import git_marker  # noqa: E402
+
 TABLES = os.path.join(_TESTS, "tables")
 RUN_ID = "r20261123T030000Z-1a2b3c4d"
 NOW = datetime(2026, 11, 23, 3, 0, 0, tzinfo=timezone.utc)
@@ -115,7 +119,7 @@ class Home(object):
         self.target = os.path.join(self.root, "target-repo")
         self.workarea = os.path.join(self.root, "workarea")
         self.data_root = os.path.join(self.root, "data", ".claude", ".local", "plugins", "bug-bounty")
-        os.makedirs(os.path.join(self.target, ".git"))
+        git_marker.make(self.target)
         os.makedirs(os.path.join(self.target, "src"))
         os.makedirs(self.workarea)
         self.clock = Clock(now)

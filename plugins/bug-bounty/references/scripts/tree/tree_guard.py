@@ -73,6 +73,7 @@ REASON_LABELS = {
     "git_error": "git の読み取りが失敗しました",
     "git_network": "git の値（.git の gitdir の行・設定の値・alternates の行）かリンクがネットワークや装置の場所を指すので、git を呼んでいません",
     "git_metadata_link": "git が読む経路にリンクがあり、値を確かめられないので、git を呼んでいません",
+    "git_bare": "git の探索の経路に bare の形のフォルダがあるので、git を呼んでいません",
     "git_dir_link": ".git がリンクです",
     "toplevel_mismatch": "git の作業ツリーの最上位が対象と違います",
     "index_unparsed": "git の索引の一覧が読めません",
@@ -380,6 +381,8 @@ def _git_call(call_id, cwd, deps, budget=None):
         raise _Stop("git_network")
     if result.kind == git_ro.METADATA_LINK:
         raise _Stop("git_metadata_link")
+    if result.kind == git_ro.BARE_REPOSITORY:
+        raise _Stop("git_bare")
     if not result.ok:
         raise _Stop("git_error", result.summary())
     return result

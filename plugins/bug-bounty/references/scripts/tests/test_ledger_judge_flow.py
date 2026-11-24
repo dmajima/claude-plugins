@@ -25,6 +25,7 @@ from unittest import mock
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
+import git_marker  # noqa: E402
 import judge_support  # noqa: E402
 import ledger_support as support  # noqa: E402
 import probe as probe_pkg  # noqa: E402
@@ -339,6 +340,8 @@ class JudgeFlow(Base):
         self.assertFalse(nsm.in_numerator(finding))
 
     def test_dynamic_verified_version(self):
+        # LD-97 の (2): 偽の git（FakeRepo）に答えさせるため、対象に有効な形の .git の目印を置く
+        git_marker.make(self.env.target)
         fid, scope_doc, fixed = self.config_retest(version_source=HEADER_SOURCE)
         repo = judge_support.FakeRepo({"head": "H", "commits": {"P": [], "H": ["P"]}}, index={"conf/nginx.conf": judge.blob_oid(fixed, 40)})
         deps = self.env.deps.replace(git=repo)
@@ -362,6 +365,7 @@ class JudgeFlow(Base):
 
     def test_dynamic_pre_fix_version_is_indeterminate(self):
         """配備が修正前のコミットを返す（AC-15）: 非再現でも解消にせず判定不能（VERSION_UNVERIFIED）"""
+        git_marker.make(self.env.target)
         fid, scope_doc, fixed = self.config_retest(version_source=HEADER_SOURCE)
         repo = judge_support.FakeRepo({"head": "H", "commits": {"P": [], "H": ["P"]}}, index={"conf/nginx.conf": judge.blob_oid(fixed, 40)})
         deps = self.env.deps.replace(git=repo)

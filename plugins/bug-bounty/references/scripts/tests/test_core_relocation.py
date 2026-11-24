@@ -20,6 +20,10 @@ if _SCRIPTS not in sys.path:
 from core import BBError, jsonio, paths, registry, safe_io  # noqa: E402
 from core.deps import Deps  # noqa: E402
 
+if _TESTS not in sys.path:
+    sys.path.append(_TESTS)
+import git_marker  # noqa: E402
+
 RUN = "r20261123T010203Z-1a2b3c4d"
 DATA_REL = (".claude", ".local", "plugins", "bug-bounty")
 
@@ -39,7 +43,7 @@ class RelocationBase(unittest.TestCase):
     def layout(self, name):
         root = os.path.join(self.tmp, name)
         for rel in ("ws", "ws2", "tgt"):
-            os.makedirs(os.path.join(root, rel, ".git"))
+            git_marker.make(os.path.join(root, rel))
         for rel in ("plain", "ws/sub", "ws2/sub", "tgt/src"):
             os.makedirs(os.path.join(root, rel), exist_ok=True)
         home = os.path.join(root, "home-user", *DATA_REL)

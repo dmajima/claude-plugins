@@ -26,6 +26,7 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
+import git_marker  # noqa: E402
 import ledger_support as support  # noqa: E402
 import preflight_testlib as tl  # noqa: E402
 import scope as scope_common  # noqa: E402
@@ -103,7 +104,7 @@ class Places(object):
 
     def _repo(self, name):
         path = os.path.join(self.home.root, name)
-        os.makedirs(os.path.join(path, ".git"))
+        git_marker.make(path)
         os.makedirs(os.path.join(path, "src"))
         return safe_io.realpath(path)
 
@@ -248,7 +249,7 @@ class RetestTargetFlow(unittest.TestCase):
         """一時のホームを作り、前の audit の範囲と指摘を置く。場合ごとに作り直す（B05 の記録と B22 の台帳の変化を持ち越さない）"""
         self.sb = tl.Sandbox(prefix="bb-ld82-")
         self.addCleanup(self.sb.close)
-        os.makedirs(os.path.join(self.sb.ws, ".git"))
+        git_marker.make(self.sb.ws)
         self.sb.git = WorkspaceGit(self.sb.ws)
         self.target = safe_io.realpath(self.sb.target)
         self.fids = self.audit_with_scope()

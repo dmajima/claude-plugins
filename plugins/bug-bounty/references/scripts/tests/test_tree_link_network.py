@@ -23,7 +23,7 @@ if HERE not in sys.path:
 
 import tree_testlib as tl  # noqa: E402
 from core import netspell, output, paths, safe_io, window  # noqa: E402
-from tree import tree_guard  # noqa: E402
+from tree import git_ro, tree_guard  # noqa: E402
 
 B = chr(92)
 F = "/"
@@ -261,13 +261,28 @@ class FakeLinks(Base):
         self.assertEqual(self.before_record()["entries"]["docs/readme.txt"], ["lp"])
 
     def test_git_area_link(self):
-        # git のフォルダの中のリンク（記録の名前は .git/ の頭つき）
+        # git のフォルダの中のリンク: git を呼ぶ前の git_ro の確かめ（LD-97 の (3)。git のフォルダの全体を lstat でたどる）が
+        # 見つけ、git を呼ばずに止める。B06 は git の値の所の名前（.git/ の頭つき）として記録する
         target = self.git_target()
         self.use_target(target)
-        with fake_links(target, {".git/refs": UNC_DIR}) as calls:
+        refs = os.path.normcase(os.path.join(target, ".git", "refs"))
+        original_lstat = git_ro._meta_lstat
+        original_readlink = git_ro._meta_readlink
+
+        def meta_lstat(path):
+            return (_LinkStat(), False) if os.path.normcase(os.path.abspath(path)) == refs else original_lstat(path)
+
+        def meta_readlink(path):
+            return UNC_DIR if os.path.normcase(os.path.abspath(path)) == refs else original_readlink(path)
+
+        with fake_links(target, {".git/refs": UNC_DIR}) as calls, \
+                mock.patch.object(git_ro, "_meta_lstat", meta_lstat), mock.patch.object(git_ro, "_meta_readlink", meta_readlink):
             env = self.snapshot()
-        self.assert_stopped(env, [".git/refs"])
         self.assertEqual(calls, [])
+        self.assertEqual((env["exit"], env["stop"]["code"]), (10, CODE), env["display"])
+        self.assertEqual(env["data"]["link_network"], {"count": 1, "paths": [], "git": [".git/refs"]})
+        self.assertEqual((env["data"]["status"], env["data"]["reasons"]), ("unverifiable", ["git_network"]))
+        self.assertNotIn(HOST, output.render(env))
 
     def test_dot_git_link_is_unverifiable_and_stops(self):
         # .git がネットワークの綴りのリンク: 記録は検査不能（git_dir_link）のまま、B06 は TARGET_LINK_NETWORK で止める
