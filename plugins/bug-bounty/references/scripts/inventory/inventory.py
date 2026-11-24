@@ -13,6 +13,8 @@ do_not_read（evidence/do-not-read.json。ダンプ・ログ・バックアッ�
 診断を始める前の確かめ（diagnosis_gate。B15 と B16・B17 が呼ぶ。scope の記録を読むだけ）: 対話は ① の資産区分の記録、非対話は
 承認記録つきの範囲（scope.json の confirmed）、顧客の資産は静的でも承諾の記録（初めての顧客の B15 は入力要求を通ったこと）。
 無ければ対象を読まずに止める（ASSET_CLASS_UNKNOWN・SCOPE_UNCONFIRMED・CONSENT_*）。手順の順をモデルに任せない（fail-closed）。
+先に、事前の記録（B06 の tree-before.json）がネットワークや装置の場所を指すリンクか git の値を記録していれば止める
+（TARGET_LINK_NETWORK。LD-96 の (2)）。
 
 生成物と依存のフォルダ（.git・node_modules・venv・__pycache__・.claude/.local など SKIP_DIRS と、package.json の隣の
 dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由つきで残す（範囲の規則による除外。黙って省かない）。
@@ -26,7 +28,9 @@ dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由�
 - config_files: [{path, category}]（category は CONFIG_CATEGORIES）・claude_ide: [{path}]（対象の中の Claude Code・IDE の設定）
 - suppressions: {files: [{path, tool}], inline: [{path, tool, count, lines}]}（対象内の抑止ファイルとインラインの抑止記法）
 - attention: [{path, kind, detail, count, lines}]（報告書の「読めなかった・注意」の節の材料。kind は ATTENTION_KINDS）
-- links: [{path, kind, dest}]（dest は inside・outside・unknown）・skipped: [{path, reason}]・specials: [{path, kind}]
+- links: [{path, kind, dest}]（dest は inside・outside・unknown）・skipped: [{path, reason}]・specials: [{path, kind}]。
+  文字列がネットワークや装置の場所を指すリンク（core.netspell。LD-96 の (1)）は links にも注意にも所在を残さず、
+  counts.links_network と、path が null の注意 1 件（kind は link_network・count は数）だけを出す
 - languages: [言語]（技術スタック。seed の言語と seed の外の言語・テンプレート。ファイルの多い順）・language_counts: {seed の言語: 件数}・
   out_of_release_scope: {seed_language: {言語: 件数}, lockfile_format: 件数}
 - reasons・reason_counts・seed（版・規則の数・除いた規則・規則の誤り）・candidates_file・candidates_sha256
@@ -43,7 +47,7 @@ import os
 import re
 import stat
 
-from core import BBError, jsonio, output, paths, reasons, safe_io, schema, window
+from core import BBError, jsonio, netspell, output, paths, reasons, safe_io, schema, window
 from core import deps as deps_mod
 from inventory import seed as seed_mod
 from scope import scope_guard
@@ -77,11 +81,13 @@ STATUSES = ("scanned", "not_read", "truncated", "encoding_failed", "binary_conte
             "limit")
 LIMIT_UNITS = {"files": "件", "bytes": "バイト", "deadline_s": "秒", "candidates": "件"}
 ATTENTION_KINDS = ("bidi", "zero_width", "tag_chars", "encoding", "truncated", "line_truncated", "candidates_capped",
-                   "link", "do_not_read", "special", "unreadable", "unreadable_dir")
+                   "link", "link_network", "do_not_read", "special", "unreadable", "unreadable_dir")
 ATTENTION_LABELS = {
     "bidi": "双方向制御文字", "zero_width": "ゼロ幅文字", "tag_chars": "タグ文字", "encoding": "文字コード",
     "truncated": "読み取りの打ち切り", "line_truncated": "長い行の打ち切り", "candidates_capped": "候補の打ち切り",
-    "link": "リンク（先を読まない）", "do_not_read": "読まないファイル（実データの置き場の候補）", "special": "特殊なファイル",
+    "link": "リンク（先を読まない）",
+    "link_network": "ネットワークや装置の場所を指すリンク（先を読まず、所在を記録しない）",
+    "do_not_read": "読まないファイル（実データの置き場の候補）", "special": "特殊なファイル",
     "unreadable": "読めないファイル", "unreadable_dir": "一覧できないフォルダ",
 }
 TEXT_KINDS = ("code", "template", "config", "lockfile", "doc", "data")
@@ -460,11 +466,14 @@ def inline_suppressions(text):
 
 
 def link_destination(abs_path, target_real):
-    """リンクの先が対象の中か外か（os.readlink の文字列だけで決める。先を開かない・たどらない）。"""
+    """リンクの先が対象の中か外か、ネットワークや装置の場所か（os.readlink の文字列だけで決める。先を開かない・たどらない）。
+    ネットワークや装置の場所の綴り（core.netspell。LD-96 の (1)）は "network" で、在庫に所在を記録しない。"""
     try:
         dest = os.readlink(abs_path)
     except (OSError, ValueError, NotImplementedError, AttributeError):
         return "unknown"
+    if netspell.link_target_network(dest):
+        return "network"
     if dest.startswith("\\\\?\\"):
         dest = dest[4:]
     if not os.path.isabs(dest):
@@ -516,6 +525,7 @@ class InventoryScan(object):
         self.suppression_inline = []
         self.attention = []
         self.links = []
+        self.network_links = 0
         self.skipped = []
         self.specials = []
         self.candidates = []
@@ -613,6 +623,10 @@ class InventoryScan(object):
                 if _is_link(st):
                     self._count(rel)
                     dest = link_destination(abs_path, self.root)
+                    if dest == "network":
+                        # LD-96 の (1): 所在を記録しない（links・注意・packet に出さない）。数だけを注意に出す
+                        self.network_links += 1
+                        continue
                     self.links.append({"path": rel, "kind": _link_kind(st), "dest": dest})
                     self._note(rel, "link", dest)
                     continue
@@ -751,8 +765,13 @@ class InventoryScan(object):
         if encoding_failures:
             codes.append("UNSUPPORTED_FORMAT")
             reason_counts["UNSUPPORTED_FORMAT"] = encoding_failures
+        attention = list(self.attention)
+        if self.network_links:
+            # LD-96 の (1): ネットワークや装置の場所を指すリンクは所在を残さず、数だけを 1 件の注意にする
+            attention.append({"path": None, "kind": "link_network", "detail": "network", "count": self.network_links,
+                              "lines": []})
         by_kind = {}
-        for note in self.attention:
+        for note in attention:
             by_kind[note["kind"]] = by_kind.get(note["kind"], 0) + 1
         not_read = sum(1 for entry in self.files if entry["status"] == "not_read")
         return {
@@ -767,9 +786,10 @@ class InventoryScan(object):
                 "bytes_read": self.bytes_read,
                 "not_read": not_read + len(self.specials),
                 "candidates": len(self.candidates),
-                "attention": len(self.attention),
+                "attention": len(attention),
                 "attention_by_kind": dict(sorted(by_kind.items())),
                 "links": len(self.links),
+                "links_network": self.network_links,
                 "skipped_dirs": len(self.skipped),
                 "lockfiles": len(self.lockfiles),
                 "config_files": len(self.config_files),
@@ -782,7 +802,7 @@ class InventoryScan(object):
             "config_files": self.config_files,
             "claude_ide": self.claude_ide,
             "suppressions": {"files": self.suppression_files, "inline": self.suppression_inline},
-            "attention": self.attention,
+            "attention": attention,
             "links": self.links,
             "skipped": self.skipped,
             "specials": self.specials,
@@ -889,6 +909,35 @@ _GATE_IMPACT = {
 }
 # 確かめの結果の理由コードが一覧に無いときに代わりに使うコード（通さない側に倒す）
 _GATE_FALLBACK = {"inventory": "SCOPE_UNCONFIRMED", "packets": "NOT_APPROVED"}
+# LD-96 の (2): 事前の記録（B06）にネットワークや装置の場所を指すリンクか git の値が記録されていれば止める（手順の外で
+# B06 の後へ進んだときにも止める側に倒す）。名前とコードは tree/tree_guard.py の BEFORE_NAME・LINK_NETWORK_CODE と同じ
+# （inventory は tree を import しない。同じことは試験で確かめる）
+TREE_BEFORE_FILE = "tree-before.json"
+TREE_RECORD_MAX_BYTES = 64 * 1024 * 1024
+LINK_NETWORK_CODE = "TARGET_LINK_NETWORK"
+_LINK_MESSAGES = {
+    "inventory": "開始前の記録が、ネットワークや装置の場所を指すリンクか git の値を記録しているため、在庫を作りません",
+    "packets": "開始前の記録が、ネットワークや装置の場所を指すリンクか git の値を記録しているため、packet を発行しません",
+}
+_LINK_IMPACT = {
+    "inventory": "対象のファイルを読んでいません（在庫と seed の候補を作っていません。リンクの先を開いていません）",
+    "packets": "エージェントに仕事を渡していません（packet を発行していません。リンクの先を開いていません）",
+}
+
+
+def recorded_network_count(deps, run_id):
+    """LD-96 の (2): 事前の記録（作業フォルダの tree-before.json）の link_network の数。記録が無い・読めない・形が違うときは 0
+    （B06 を経ない実行の扱いは手順の側。B06 が見つけて止めた実行は、記録にこの数が残る）"""
+    path = os.path.join(paths.work_dir(deps, run_id), TREE_BEFORE_FILE)
+    try:
+        record = safe_io.read_json(path, base=paths.work_dir(deps, run_id), max_bytes=TREE_RECORD_MAX_BYTES, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return 0
+    network = record.get("link_network") if isinstance(record, dict) else None
+    count = network.get("count") if isinstance(network, dict) else None
+    if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        return 0
+    return count
 
 
 def diagnosis_gate(deps, state, run_id, stage):
@@ -898,9 +947,12 @@ def diagnosis_gate(deps, state, run_id, stage):
       この実行の承諾の入力要求（B09）か記録した承諾が開始の条件を満たすこと。非対話は承認記録つきの範囲（scope.confirmed）
     - packets（B16・B17。② の承認の後）: 加えて、対話はこの実行の承認の記録（approval.json）が登録簿と一致し、今の計画の
       plan_hash（か変種の値）を指していること（600 秒の期限と使い捨ては probe の条件なので問わない）
-    結果が通らないのに理由コードが一覧に無いときは、段ごとの代わりのコードで止める。例外はそのまま上げる（対象を読まない）"""
+    結果が通らないのに理由コードが一覧に無いときは、段ごとの代わりのコードで止める。例外はそのまま上げる（対象を読まない）。
+    先に、事前の記録（tree-before.json）の link_network の数が 1 以上なら TARGET_LINK_NETWORK で止める（LD-96 の (2)）"""
     if stage not in GATE_STAGES:
         raise ValueError("段の名前が違う: " + str(stage))
+    if recorded_network_count(deps, run_id) > 0:
+        return {"code": LINK_NETWORK_CODE, "detail": None, "others": [], "basis": "tree_before"}
     result = scope_guard.run_permission(deps, state, run_id, _SCOPE_STAGES[stage])
     if isinstance(result, dict) and result.get("ok") is True:
         return None
@@ -924,12 +976,17 @@ def gate_envelope(deps, state, run_id, stage, cmd):
     book = reasons.book()
     code = refused["code"]
     listed = book.get(code).get("impact")
-    stop = book.stop(code, impact=None if listed else _GATE_IMPACT[stage], others=refused["others"])
+    if code == LINK_NETWORK_CODE:
+        # 一覧の影響の文（診断を始めていない）は B06 の段の文なので、段ごとの文にする
+        impact, message = _LINK_IMPACT[stage], _LINK_MESSAGES[stage]
+    else:
+        impact, message = (None if listed else _GATE_IMPACT[stage]), _GATE_MESSAGES[stage]
+    stop = book.stop(code, impact=impact, others=refused["others"])
     exit_code = 0 if code == "NOT_APPROVED" else 10
     data = {"gate": {"stage": stage, "code": code, "detail": refused["detail"], "basis": refused.get("basis")},
             "packet": None, "done": False}
     env = output.envelope(cmd, run_id, exit_code, stop=stop, reasons=[code] + refused["others"],
-                          display=[_GATE_MESSAGES[stage]] + reasons.display_lines(stop), data=data,
+                          display=[message] + reasons.display_lines(stop), data=data,
                           next_=[output.bash_next(entry_for(deps, run_id, state), "session end --run " + run_id)])
     return output.emit(env)
 
@@ -948,6 +1005,9 @@ def display_lines(doc):
         detail = "・".join("%s %d" % (ATTENTION_LABELS.get(kind, kind), count)
                            for kind, count in sorted(counts["attention_by_kind"].items()))
         lines.append("読めなかった・注意: %d 件（%s）。『異常なし』ではありません" % (counts["attention"], detail))
+    if counts.get("links_network"):
+        lines.append("ネットワークや装置の場所を指すリンク: %d 件（リンクの文字列だけで判定し、先を読まず、所在を記録していません）"
+                     % counts["links_network"])
     seed_external = doc["out_of_release_scope"]["seed_language"]
     if seed_external:
         lines.append("この版で seed の無い言語・テンプレートのファイル: %d 件（%s）。『異常なし』ではありません"

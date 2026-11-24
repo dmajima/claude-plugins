@@ -12,6 +12,9 @@
 #   link_target_network）なら、B06 は診断を止める（TARGET_LINK_NETWORK・終了コード 10。LD-93 の (1)）。判定は lstat と
 #   readlink の文字列だけで、表示と data は該当の数と対象の中の相対パスだけ（リンクの先の文字列は出さない）。
 #   対象の外を指すローカルのリンクは止めない（在庫の注意の節で示す）
+# - git_ro が .git の値（gitdir の行・設定の値・alternates の行など）にネットワークや装置の場所の綴りを見つけて git を
+#   呼ばなかったとき（NETWORK_PATH）も、所の名前を記録して同じく止める（LD-96 の (3)）。後の段（B15・B16・B17 の関門。
+#   inventory.diagnosis_gate）は記録の link_network.count を読み、1 以上なら止める（LD-96 の (2)）
 # - 書き込みは作業フォルダ（B06・B30）と、対象フォルダの runs/{run_id}/（B30。登録簿の target_dir があるとき）だけ
 import sys
 
@@ -68,6 +71,8 @@ REASON_LABELS = {
     "deadline": "時間の上限を超えました",
     "safe_directory": "git が safe.directory の規則で読み取りを止めました（上書きしません）",
     "git_error": "git の読み取りが失敗しました",
+    "git_network": "git の値（.git の gitdir の行・設定の値・alternates の行）かリンクがネットワークや装置の場所を指すので、git を呼んでいません",
+    "git_metadata_link": "git が読む経路にリンクがあり、値を確かめられないので、git を呼んでいません",
     "git_dir_link": ".git がリンクです",
     "toplevel_mismatch": "git の作業ツリーの最上位が対象と違います",
     "index_unparsed": "git の索引の一覧が読めません",
@@ -109,6 +114,8 @@ class _Budget(object):
         self.ticks = 0
         # LD-93 の (1): 文字列がネットワークや装置の場所の綴りのリンクの相対パス（記録を打ち切っても残す）
         self.network = []
+        # LD-96 の (3): ネットワークや装置の場所を指す git の値の所の名前（.git・.git/config など。git_ro が返す）
+        self.network_git = []
 
     def use(self, size):
         self.remaining -= size
@@ -331,8 +338,8 @@ def _base_record(target_real, run_id, phase, deps, limits):
         "git_entries": {},
         "counts": {"entries": 0, "git_entries": 0, "hashed_bytes": 0},
         "digest": None,
-        # LD-93 の (1)（比べる対象の外。digest に入れない）
-        "link_network": {"count": 0, "paths": []},
+        # LD-93 の (1)・LD-96 の (3)（比べる対象の外。digest に入れない）
+        "link_network": {"count": 0, "paths": [], "git": []},
     }
 
 
@@ -362,10 +369,17 @@ def _unverifiable(record, reason, detail=None):
     return _finish(record)
 
 
-def _git_call(call_id, cwd, deps):
+def _git_call(call_id, cwd, deps, budget=None):
     result = git_ro.run(call_id, cwd=cwd, deps=deps)
     if result.kind == git_ro.UNSAFE_REPOSITORY:
         raise _Stop("safe_directory", result.summary())
+    if result.kind == git_ro.NETWORK_PATH:
+        # LD-96 の (3): .git の値かリンクがネットワークや装置の場所を指すので、git_ro は git を呼んでいない
+        if budget is not None:
+            budget.network_git.extend(result.network)
+        raise _Stop("git_network")
+    if result.kind == git_ro.METADATA_LINK:
+        raise _Stop("git_metadata_link")
     if not result.ok:
         raise _Stop("git_error", result.summary())
     return result
@@ -422,16 +436,16 @@ def _dir_ok_cache(target_real, budget):
 
 
 def _snapshot_git(record, target_real, deps, limits, budget):
-    top = _git_call("toplevel", target_real, deps)
+    top = _git_call("toplevel", target_real, deps, budget)
     top_real = git_ro.resolve_dir(top.out, target_real)
     if top_real is None or not safe_io.same_path(top_real, target_real):
         # 対象の .git/config の core.worktree などで作業ツリーが対象の外を指す
         raise _Stop("toplevel_mismatch")
-    git_dir = git_ro.resolve_dir(_git_call("git_dir", target_real, deps).out, target_real)
-    common_dir = git_ro.resolve_dir(_git_call("common_dir", target_real, deps).out, target_real)
-    head = _git_call("head", target_real, deps)
-    index = _git_call("index_entries", target_real, deps)
-    untracked = _git_call("untracked", target_real, deps)
+    git_dir = git_ro.resolve_dir(_git_call("git_dir", target_real, deps, budget).out, target_real)
+    common_dir = git_ro.resolve_dir(_git_call("common_dir", target_real, deps, budget).out, target_real)
+    head = _git_call("head", target_real, deps, budget)
+    index = _git_call("index_entries", target_real, deps, budget)
+    untracked = _git_call("untracked", target_real, deps, budget)
     budget.check_time()
     try:
         index_entries = git_ro.parse_index_entries(index.out)
@@ -516,17 +530,19 @@ def take_snapshot(target, deps=None, limits=None, phase="before", run_id=None):
         budget.check_time()
     except _Stop as stop:
         record = _unverifiable(record, stop.reason, stop.detail)
-        record["link_network"] = _network_summary(budget.network)
+        record["link_network"] = _network_summary(budget)
         return record
     record["counts"]["hashed_bytes"] = budget.used
-    record["link_network"] = _network_summary(budget.network)
+    record["link_network"] = _network_summary(budget)
     return _finish(record)
 
 
-def _network_summary(found):
-    """LD-93 の (1): ネットワークや装置の場所を指すリンクの数と相対パス（重複を除いて昇順。リンクの先の文字列は入れない）"""
-    unique = sorted(set(found))
-    return {"count": len(unique), "paths": unique[:LINKS_IN_DATA]}
+def _network_summary(budget):
+    """LD-93 の (1)・LD-96 の (3): ネットワークや装置の場所を指すリンクの相対パスと git の値の所の名前（それぞれ重複を除いて
+    昇順。count は両方の数の和。リンクの先と値の文字列は入れない）"""
+    links = sorted(set(budget.network))
+    git_values = sorted(set(budget.network_git))
+    return {"count": len(links) + len(git_values), "paths": links[:LINKS_IN_DATA], "git": git_values[:LINKS_IN_DATA]}
 
 
 # ---- 比較 ----
@@ -627,15 +643,24 @@ def _shown(rel):
 
 
 def _network_envelope(cmd, run_id, record, data):
-    """LD-93 の (1): ネットワークや装置の場所を指すリンクがあれば診断を止める（終了コード 10。リンクの先の文字列は出さない）"""
+    """LD-93 の (1)・LD-96 の (3): ネットワークや装置の場所を指すリンクか git の値があれば診断を止める（終了コード 10。
+    リンクの先と値の文字列は出さない）"""
     network = record["link_network"]
+    git_values = network.get("git") or []
+    links = network["count"] - len(git_values)
     book = reasons.book()
     stop = book.stop(LINK_NETWORK_CODE)
-    display = ["対象の記録: ネットワークや装置の場所を指すリンクが %d 件あります（リンクの文字列だけで判定し、リンクの先は開いていません）"
-               % network["count"]]
-    display.extend("  リンク: " + _shown(rel) for rel in network["paths"][:LINKS_IN_DISPLAY])
-    if network["count"] > LINKS_IN_DISPLAY:
-        display.append("  ほか %d 件" % (network["count"] - LINKS_IN_DISPLAY))
+    display = []
+    if links:
+        display.append("対象の記録: ネットワークや装置の場所を指すリンクが %d 件あります（リンクの文字列だけで判定し、リンクの先は開いていません）"
+                       % links)
+        display.extend("  リンク: " + _shown(rel) for rel in network["paths"][:LINKS_IN_DISPLAY])
+        if links > LINKS_IN_DISPLAY:
+            display.append("  ほか %d 件" % (links - LINKS_IN_DISPLAY))
+    if git_values:
+        display.append("対象の記録: ネットワークや装置の場所を指す git の値が %d か所あります（値の文字列だけで判定し、git を呼んでいません）"
+                       % len(git_values))
+        display.extend("  git の値: " + _shown(label) for label in git_values[:LINKS_IN_DISPLAY])
     if record["status"] != STATUS_OK:
         display.append("対象の記録: 検査不能（%s）" % _reason_text(record["reasons"]))
     return output.envelope(cmd, run_id=run_id, exit_code=10, stop=stop, reasons=[LINK_NETWORK_CODE],
@@ -670,7 +695,8 @@ def snapshot_envelope(run_id, deps=None, limits=None):
         "reasons": record["reasons"],
         "detail": record["detail"],
         "record": safe_io.to_slash(path),
-        "link_network": {"count": record["link_network"]["count"], "paths": [_shown(rel) for rel in record["link_network"]["paths"]]},
+        "link_network": {"count": record["link_network"]["count"], "paths": [_shown(rel) for rel in record["link_network"]["paths"]],
+                         "git": [_shown(label) for label in record["link_network"].get("git") or []]},
     }
     if record["link_network"]["count"]:
         try:

@@ -168,7 +168,7 @@ class Base(unittest.TestCase):
         self.assertEqual((env["exit"], env["ok"], env["cmd"]), (10, False, "tree snapshot"), env["display"])
         self.assertEqual(env["stop"]["code"], CODE)
         self.assertEqual(env["reasons"], [CODE])
-        self.assertEqual(env["data"]["link_network"], {"count": len(expected_paths), "paths": sorted(expected_paths)})
+        self.assertEqual(env["data"]["link_network"], {"count": len(expected_paths), "paths": sorted(expected_paths), "git": []})
         self.assertIn("ネットワークや装置の場所を指すリンクが %d 件" % len(expected_paths), env["display"][0])
         for rel in sorted(expected_paths)[:tree_guard.LINKS_IN_DISPLAY]:
             self.assertIn("  リンク: " + rel, env["display"])
@@ -220,7 +220,8 @@ class FakeLinks(Base):
                 self.use_target(target)
                 with fake_links(target, {"docs": text}) as calls:
                     env = self.snapshot()
-                self.assertEqual((env["exit"], env["stop"], env["data"]["link_network"]), (0, None, {"count": 0, "paths": []}),
+                self.assertEqual((env["exit"], env["stop"], env["data"]["link_network"]),
+                                 (0, None, {"count": 0, "paths": [], "git": []}),
                                  env["display"])
                 self.assertTrue(env["display"][0].startswith("対象の記録: "))
                 self.assertEqual(self.before_record()["entries"]["docs"], ["l", safe_io.to_slash(text)])

@@ -11,6 +11,12 @@
 #       merge-base --is-ancestor・cat-file で確認）→ LD-53: 環境に GIT_ALLOW_PROTOCOL=none と GIT_NO_LAZY_FETCH=1
 #       （-c protocol.allow=never は対象の protocol.<名前>.allow=always に負ける。GIT_NO_LAZY_FETCH は git 2.44 以降で有効）
 # - safe.directory で止められたときは上書きせず UNSAFE_REPOSITORY として返す（呼び手が「検査不能」にする。INV-43）
+# - LD-96 の (3): git を呼ぶ前に、cwd から git が見つける .git の値を文字列で確かめる（inspect_metadata。.git のリンクの
+#   文字列・gitdir の行・commondir・設定のすべての値〔ローカルの include を 10 段までたどる〕・config.worktree・
+#   objects/info/alternates の各行〔ローカルの先の alternates を 5 段まで〕・git のフォルダの直下のリンクの文字列）。
+#   ネットワークや装置の場所の綴りがあれば git を呼ばずに NETWORK_PATH（呼び手が TARGET_LINK_NETWORK で止める）、読む経路に
+#   ローカルのリンクがあって確かめられなければ git を呼ばずに METADATA_LINK を返す。ファイルシステムは lstat・readlink と、
+#   リンクの無い経路の小さなファイルの読み取りだけ（リンクをたどらない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -20,10 +26,11 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 import re
+import stat
 import subprocess
 import threading
 
-from core import envpolicy, paths, safe_io
+from core import envpolicy, netspell, paths, safe_io
 
 # ---- 固定のフラグと環境 ----
 
@@ -78,6 +85,9 @@ UNSAFE_GIT_PATH = "unsafe_git_path"
 TIMEOUT = "timeout"
 OUTPUT_LIMIT = "output_limit"
 EXEC_ERROR = "exec_error"
+# LD-96 の (3): git を呼ばなかった（.git の値かリンクがネットワークや装置の場所を指す・読む経路のリンクで確かめられない）
+NETWORK_PATH = "network_path"
+METADATA_LINK = "metadata_link"
 
 # ---- 引数の形（オプションに見える値・リビジョンの記法・パスの指定の魔法を通さない）----
 
@@ -188,17 +198,19 @@ class RawResult(object):
 
 
 class GitResult(object):
-    """run の返り値。kind が OK のときだけ out を使う"""
+    """run の返り値。kind が OK のときだけ out を使う。network は NETWORK_PATH のときの所の名前（.git・.git/config など。
+    値の文字列は入れない）"""
 
-    __slots__ = ("call_id", "argv", "code", "out", "err", "kind")
+    __slots__ = ("call_id", "argv", "code", "out", "err", "kind", "network")
 
-    def __init__(self, call_id, argv, code, out, err, kind):
+    def __init__(self, call_id, argv, code, out, err, kind, network=()):
         self.call_id = call_id
         self.argv = argv
         self.code = code
         self.out = out
         self.err = err
         self.kind = kind
+        self.network = tuple(network)
 
     @property
     def ok(self):
@@ -369,14 +381,419 @@ def classify(call, raw):
     return FAILED
 
 
+# ---- LD-96 の (3): git を呼ぶ前の .git の値の確かめ（文字列だけ。ネットワークや装置の場所の綴りがあれば git を呼ばない）----
+
+META_MAX_BYTES = 1024 * 1024
+INCLUDE_DEPTH = 10
+INCLUDE_MAX_FILES = 32
+ALTERNATES_DEPTH = 5
+_REPARSE = 0x400
+_BOM = chr(0xFEFF)
+_NAME_CHARS = frozenset("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.")
+_VALUE_ESCAPES = {"n": "\n", "t": "\t", "b": "\b", '"': '"', "\\": "\\"}
+# git が読む、中身にパスを持たないファイルの経路（共有のフォルダの中）。リンクなら文字列だけを確かめる（ローカルは見逃す）
+_COMMON_FILES = (("info", "exclude"), ("info", "attributes"), ("info", "sparse-checkout"), ("packed-refs",))
+
+
+class Metadata(object):
+    """inspect_metadata の結果。network はネットワークや装置の場所を指す値かリンクがあった所の名前（.git・.git/config など）、
+    unverified は読む経路にローカルのリンクがある・読めない・大きすぎるため確かめられなかった所の名前（どちらも値は入れない）"""
+
+    __slots__ = ("network", "unverified", "includes")
+
+    def __init__(self):
+        self.network = []
+        self.unverified = []
+        self.includes = 0
+
+
+def _meta_lstat(path):
+    """(stat か None, 失敗したか)"""
+    try:
+        return safe_io.lstat_or_none(path), False
+    except (OSError, ValueError):
+        return None, True
+
+
+def _meta_is_link(st):
+    if stat.S_ISLNK(st.st_mode):
+        return True
+    return bool((getattr(st, "st_file_attributes", 0) or 0) & _REPARSE)
+
+
+def _meta_readlink(path):
+    try:
+        return os.readlink(path)
+    except (OSError, ValueError, NotImplementedError):
+        return None
+
+
+def _note_link(meta, path, label, strict=True):
+    """読む経路のリンク: 文字列がネットワークや装置の場所なら network。ローカルなら、中身にパスを持つファイル（strict）は
+    unverified（git がたどる先の値を確かめられない）、パスを持たないファイルは見逃す"""
+    if netspell.link_target_network(_meta_readlink(path)):
+        meta.network.append(label)
+    elif strict:
+        meta.unverified.append(label)
+
+
+def _vet(meta, base, parts, label, strict=True):
+    """確かめの起点のフォルダ base から parts を 1 つずつ lstat で確かめる。通れば (パス, stat)、無い・リンク・途中が
+    フォルダでないなら (None, None)。リンクは文字列を確かめる（_note_link）"""
+    current = base
+    st = None
+    for index, part in enumerate(parts):
+        current = os.path.join(current, part)
+        st, failed = _meta_lstat(current)
+        if failed:
+            meta.unverified.append(label)
+            return None, None
+        if st is None:
+            return None, None
+        if _meta_is_link(st):
+            _note_link(meta, current, label, strict)
+            return None, None
+        if index < len(parts) - 1 and not stat.S_ISDIR(st.st_mode):
+            return None, None
+    return current, st
+
+
+def _read_text(meta, base, parts, label, strict=True):
+    """base の下の parts のファイルを読む（経路を _vet で確かめ、リンクを開かない。無ければ None）"""
+    path, st = _vet(meta, base, parts, label, strict)
+    if path is None or not stat.S_ISREG(st.st_mode):
+        return None
+    if st.st_size > META_MAX_BYTES:
+        meta.unverified.append(label)
+        return None
+    try:
+        data = safe_io.read_bytes(path, max_bytes=META_MAX_BYTES)
+    except safe_io.SafeIOError as exc:
+        if exc.kind != "missing":
+            meta.unverified.append(label)
+        return None
+    text = data.decode("utf-8", "replace")
+    return text[1:] if text.startswith(_BOM) else text
+
+
+def _skip_line(text, index):
+    found = text.find("\n", index)
+    return len(text) if found == -1 else found + 1
+
+
+def _parse_header(text, index):
+    """[ の位置から節の見出しを読む。(節の名前〔小文字・小節を除く〕, 見出しの後の位置)。引用の中の ] で閉じない"""
+    n = len(text)
+    j = index + 1
+    in_quote = False
+    while j < n and text[j] != "\n":
+        ch = text[j]
+        if in_quote:
+            if ch == "\\" and j + 1 < n and text[j + 1] != "\n":
+                j += 2
+                continue
+            if ch == '"':
+                in_quote = False
+        elif ch == '"':
+            in_quote = True
+        elif ch == "]":
+            break
+        j += 1
+    match = re.match(r"\s*([A-Za-z0-9.-]*)", text[index + 1:j])
+    section = (match.group(1) if match else "").lower().split(".", 1)[0]
+    return section, (j + 1 if j < n and text[j] == "]" else j)
+
+
+def _parse_value(text, index):
+    """= の後から値を読む。(書いたままの値, 引用と逃がしを解いた値, 次の行の位置)。行の継ぎ（\\ と改行）を含む"""
+    n = len(text)
+    i = index
+    while i < n and text[i] in " \t":
+        i += 1
+    start = i
+    out = []
+    pending = []
+    in_quote = False
+    while i < n:
+        ch = text[i]
+        if ch == "\n" or (ch == "\r" and text[i + 1:i + 2] == "\n"):
+            break
+        if not in_quote and ch in "#;":
+            break
+        if ch == "\\":
+            nxt = text[i + 1:i + 2]
+            if nxt == "\n":
+                i += 2
+                continue
+            if nxt == "\r" and text[i + 2:i + 3] == "\n":
+                i += 3
+                continue
+            out.extend(pending)
+            pending = []
+            out.append(_VALUE_ESCAPES.get(nxt, nxt))
+            i += 2
+            continue
+        if ch == '"':
+            in_quote = not in_quote
+            out.extend(pending)
+            pending = []
+        elif ch in " \t" and not in_quote:
+            pending.append(ch)
+        else:
+            out.extend(pending)
+            pending = []
+            out.append(ch)
+        i += 1
+    raw = text[start:i].strip(" \t\r")
+    return raw, "".join(out), _skip_line(text, i)
+
+
+def _config_entries(text):
+    """git の設定ファイルの変数の (節の名前, 変数の名前〔どちらも小文字〕, 書いたままの値, 解いた値) の並び。節の見出しの後の
+    同じ行の変数も含む。読めない行は飛ばす（git は読めない設定で止まり、値を開かない）"""
+    entries = []
+    n = len(text)
+    i = 0
+    section = ""
+    while i < n:
+        ch = text[i]
+        if ch in " \t\r\n":
+            i += 1
+        elif ch in "#;":
+            i = _skip_line(text, i)
+        elif ch == "[":
+            section, i = _parse_header(text, i)
+        elif ch in _NAME_CHARS:
+            j = i
+            while j < n and text[j] in _NAME_CHARS:
+                j += 1
+            name = text[i:j].lower()
+            k = j
+            while k < n and text[k] in " \t":
+                k += 1
+            if k < n and text[k] == "=":
+                raw, decoded, i = _parse_value(text, k + 1)
+                entries.append((section, name, raw, decoded))
+            else:
+                i = _skip_line(text, k)
+        else:
+            i = _skip_line(text, i)
+    return entries
+
+
+def _config_network(text, entries):
+    """設定のどれかの値が、ネットワークや装置の場所の綴りか（読み方の誤りに備え、各行の最初の = の後も見る。注釈の行は除く）"""
+    for _section, _name, raw, decoded in entries:
+        if netspell.network_spelling(raw) or netspell.network_spelling(decoded.strip()):
+            return True
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped and stripped[0] not in "#;" and "=" in stripped:
+            if netspell.network_spelling(stripped.split("=", 1)[1].strip()):
+                return True
+    return False
+
+
+def _start_for(target, bases):
+    """include の先を確かめる起点（作業ツリー・git のフォルダの中ならその起点と部分、外なら親と最後の部分だけ）"""
+    for base in bases:
+        if safe_io.is_within(target, base) and os.path.normcase(target) != os.path.normcase(base):
+            return base, os.path.relpath(target, base).split(os.sep)
+    parent, leaf = os.path.split(target)
+    return parent, [leaf]
+
+
+def _check_config(meta, base, parts, label, bases, depth, seen):
+    """設定ファイルのすべての値を確かめ、ローカルの include（include.path・includeIf の path）の先も 10 段までたどる。
+    ~ で始まる include（利用者のホームの設定）はたどらない"""
+    text = _read_text(meta, base, parts, label)
+    if text is None:
+        return
+    entries = _config_entries(text)
+    if _config_network(text, entries):
+        meta.network.append(label)
+        return
+    includes = [decoded.strip() for section, name, _raw, decoded in entries
+                if section in ("include", "includeif") and name == "path" and decoded.strip() and not decoded.strip().startswith("~")]
+    if includes and depth >= INCLUDE_DEPTH:
+        meta.unverified.append(label)
+        return
+    config_dir = os.path.dirname(os.path.join(base, *parts))
+    for value in includes:
+        target = os.path.normpath(value if os.path.isabs(value) else os.path.join(config_dir, value))
+        key = os.path.normcase(target)
+        if key in seen:
+            continue
+        seen.add(key)
+        meta.includes += 1
+        if meta.includes > INCLUDE_MAX_FILES:
+            meta.unverified.append(label)
+            return
+        start, rel_parts = _start_for(target, bases)
+        _check_config(meta, start, rel_parts, label, bases, depth + 1, seen)
+
+
+def _check_alternates(meta, base, parts, label, depth, seen):
+    """objects のフォルダ（base の下の parts）の info/alternates の各行を確かめ、ローカルの先の alternates も 5 段まで確かめる"""
+    text = _read_text(meta, base, list(parts) + ["info", "alternates"], label)
+    if text is None:
+        return
+    objects_dir = os.path.join(base, *parts)
+    for line in text.splitlines():
+        value = line.strip()
+        if not value or value.startswith("#"):
+            continue
+        decoded = _unquote(value) if value.startswith('"') else value
+        if netspell.network_spelling(value) or netspell.network_spelling(decoded):
+            meta.network.append(label)
+            return
+        if depth + 1 >= ALTERNATES_DEPTH:
+            continue
+        target = os.path.normpath(decoded if os.path.isabs(decoded) else os.path.join(objects_dir, decoded))
+        key = os.path.normcase(target)
+        if key in seen:
+            continue
+        seen.add(key)
+        st, failed = _meta_lstat(target)
+        if failed:
+            meta.unverified.append(label)
+        elif st is not None and _meta_is_link(st):
+            _note_link(meta, target, label)
+        elif st is not None and stat.S_ISDIR(st.st_mode):
+            _check_alternates(meta, target, (), label, depth + 1, seen)
+
+
+def _scan_links(meta, folder, label):
+    """git のフォルダの直下のリンクの文字列が、ネットワークや装置の場所を指すか（ローカルのリンクは止めない。その下は B06 が
+    記録して確かめる）"""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return
+    for name in sorted(names):
+        path = os.path.join(folder, name)
+        st, failed = _meta_lstat(path)
+        if not failed and st is not None and _meta_is_link(st) and netspell.link_target_network(_meta_readlink(path)):
+            meta.network.append(label + "/" + name)
+
+
+def _check_head(meta, git_dir, common_dir, label):
+    """HEAD の指す ref の経路（refs/heads/... の各部分）のリンクの文字列を確かめる（rev-parse HEAD が開く経路）"""
+    text = _read_text(meta, git_dir, ["HEAD"], label + "/HEAD", strict=False)
+    first = (text or "").strip()
+    if not first.startswith("ref:"):
+        return
+    ref = first[4:].strip()
+    if netspell.network_spelling(ref):
+        meta.network.append(label + "/HEAD")
+        return
+    parts = [part for part in ref.split("/") if part]
+    if parts and not any(part in (".", "..") for part in parts):
+        _vet(meta, common_dir, parts, label + "/HEAD", strict=False)
+
+
+def _inspect_git_dir(meta, root, git_dir, label):
+    _scan_links(meta, git_dir, label)
+    common_dir, common_label = git_dir, label
+    text = _read_text(meta, git_dir, ["commondir"], label + "/commondir")
+    value = next((line.strip() for line in (text or "").splitlines() if line.strip()), "")
+    if value:
+        if netspell.network_spelling(value):
+            meta.network.append(label + "/commondir")
+            return
+        candidate = os.path.normpath(value if os.path.isabs(value) else os.path.join(git_dir, value))
+        st, failed = _meta_lstat(candidate)
+        if failed:
+            meta.unverified.append(label + "/commondir")
+            return
+        if st is not None and _meta_is_link(st):
+            _note_link(meta, candidate, label + "/commondir")
+            return
+        if st is not None and stat.S_ISDIR(st.st_mode) and os.path.normcase(candidate) != os.path.normcase(git_dir):
+            common_dir, common_label = candidate, ".git-common"
+            _scan_links(meta, common_dir, common_label)
+    bases = [root, git_dir, common_dir]
+    seen = set()
+    _check_config(meta, common_dir, ["config"], common_label + "/config", bases, 0, seen)
+    _check_config(meta, git_dir, ["config.worktree"], label + "/config.worktree", bases, 0, seen)
+    _check_alternates(meta, common_dir, ("objects",), common_label + "/objects/info/alternates", 0, set())
+    _check_head(meta, git_dir, common_dir, label)
+    for parts in _COMMON_FILES:
+        _vet(meta, common_dir, list(parts), common_label + "/" + "/".join(parts), strict=False)
+
+
+def _find_dot_git(cwd):
+    """cwd から上へ、git が見つける .git（フォルダ・ファイル・リンク）を lstat で探す。(作業ツリーの根, .git, stat, 失敗したか)"""
+    current = os.path.abspath(cwd)
+    while True:
+        candidate = os.path.join(current, ".git")
+        st, failed = _meta_lstat(candidate)
+        if failed or st is not None:
+            return current, candidate, st, failed
+        parent = os.path.dirname(current)
+        if parent == current:
+            return None, None, None, False
+        current = parent
+
+
+def inspect_metadata(cwd):
+    """LD-96 の (3): cwd で git が使う .git の値を、git を呼ぶ前に文字列で確かめる（Metadata を返す。ファイルシステムは
+    lstat・readlink・リンクの無い経路の小さなファイルの読み取りだけ）"""
+    meta = Metadata()
+    root, dot_git, st, failed = _find_dot_git(cwd)
+    if failed:
+        meta.unverified.append(".git")
+        return meta
+    if dot_git is None:
+        return meta
+    if _meta_is_link(st):
+        _note_link(meta, dot_git, ".git")
+        return meta
+    if stat.S_ISDIR(st.st_mode):
+        _inspect_git_dir(meta, root, dot_git, ".git")
+        return meta
+    if not stat.S_ISREG(st.st_mode):
+        return meta
+    text = _read_text(meta, root, [".git"], ".git")
+    value = None
+    for line in (text or "").splitlines():
+        stripped = line.strip()
+        if netspell.network_spelling(stripped):
+            meta.network.append(".git")
+            return meta
+        if stripped.startswith("gitdir:"):
+            value = stripped[len("gitdir:"):].strip()
+            break
+    if not value:
+        return meta
+    if netspell.network_spelling(value):
+        meta.network.append(".git")
+        return meta
+    git_dir = os.path.normpath(value if os.path.isabs(value) else os.path.join(root, value))
+    gst, gfailed = _meta_lstat(git_dir)
+    if gfailed:
+        meta.unverified.append(".git")
+    elif gst is not None and _meta_is_link(gst):
+        _note_link(meta, git_dir, ".git")
+    elif gst is not None and stat.S_ISDIR(gst.st_mode):
+        _inspect_git_dir(meta, root, git_dir, ".git-dir")
+    return meta
+
+
 def run(call_id, params=(), cwd=None, deps=None):
-    """表の ID と引数で git を読み取りだけに使う。cwd は絶対パス"""
+    """表の ID と引数で git を読み取りだけに使う。cwd は絶対パス。git を呼ぶ前に .git の値を確かめ、ネットワークや装置の
+    場所の綴りがあれば NETWORK_PATH、確かめられなければ METADATA_LINK を返して git を呼ばない（LD-96 の (3)）"""
     call = CALLS.get(call_id)
     if call is None:
         raise ValueError("呼び出し表に無い git の呼び出し: %r" % (call_id,))
     argv = build_argv(call, params)
     if not isinstance(cwd, str) or not os.path.isabs(cwd):
         raise ValueError("git の cwd は絶対パスに限る")
+    meta = inspect_metadata(cwd)
+    if meta.network:
+        return GitResult(call.call_id, argv, None, "", "", NETWORK_PATH, network=sorted(set(meta.network)))
+    if meta.unverified:
+        return GitResult(call.call_id, argv, None, "", "", METADATA_LINK)
     raw = _normalize(_runner(deps)(list(argv), cwd))
     kind = classify(call, raw)
     out = raw.out or ""
