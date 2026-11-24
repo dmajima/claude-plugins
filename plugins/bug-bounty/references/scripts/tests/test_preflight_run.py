@@ -11,8 +11,10 @@ import copy
 import io
 import json
 import os
+import stat
 import unittest
 from datetime import date, datetime, timedelta, timezone
+from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
@@ -718,6 +720,45 @@ class RemoteCheck(RunBase):
                 self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
                 self.assertIn("対象のリモートを読めないため（%s）、範囲の記録と同じ対象か確かめられません" % label, "".join(env["display"]))
                 self.assertEqual((env["data"]["remote"]["status"], env["data"]["remote"]["current"]), ("unknown", None))
+
+    def test_git_metadata_refusal_is_shown(self):
+        # LD-96 の (3): 対象の .git の値がネットワークの場所を指す・読む経路にリンクがあるとき、git_ro は git を呼ばない。
+        # B05 は読めない理由をその文で示し、非対話は範囲を確認済みとして扱わない（偽の git は remote を聞かれない）
+        backslash = chr(92)
+        network = "[core]\n\thooksPath = " + backslash * 4 + "attacker.example" + backslash * 2 + "s\n"
+        config = os.path.join(self.sb.target, ".git", "config")
+        link_stat = type("LinkStat", (), {"st_mode": stat.S_IFLNK | 0o777, "st_file_attributes": 0, "st_size": 0})()
+        real_lstat = git_ro._meta_lstat
+
+        def config_as_link(path):
+            if os.path.normcase(os.path.abspath(path)) == os.path.normcase(config):
+                return link_stat, False
+            return real_lstat(path)
+
+        rows = (("network", network, None, git_ro.NETWORK_PATH, "git の値がネットワークの場所を指すので git を呼んでいない"),
+                ("link", "[core]\n\tbare = false\n", config_as_link, git_ro.METADATA_LINK,
+                 "git が読む経路にリンクがあるので git を呼んでいない"))
+        for row_id, text, lstat_fake, kind, label in rows:
+            with self.subTest(id=row_id):
+                with open(config, "w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(text)
+                self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+                self.sb.git.remote = self.ORG
+                self.sb.git.calls[:] = []
+                self.non_interactive()
+                self.sb.make_run()
+                if os.path.exists(preflight.record_path(self.sb.deps(), RUN)):
+                    self.drop_record()
+                with contextlib.ExitStack() as stack:
+                    if lstat_fake is not None:
+                        stack.enter_context(mock.patch.object(git_ro, "_meta_lstat", lstat_fake))
+                        stack.enter_context(mock.patch.object(git_ro, "_meta_readlink", lambda path: "../config-elsewhere"))
+                    env = self.b05()
+                self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+                self.assertEqual((env["data"]["remote"]["status"], env["data"]["remote"]["reason"]), ("unknown", kind))
+                self.assertIn("対象のリモートを読めないため（%s）、範囲の記録と同じ対象か確かめられません" % label, "".join(env["display"]))
+                self.assertEqual(self.sb.git.remote_calls(), [])
+                self.assertNotIn("attacker.example", output.render(env))
 
     def test_target_outside_any_repository_needs_no_git(self):
         os.rmdir(os.path.join(self.sb.target, ".git"))

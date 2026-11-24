@@ -1010,6 +1010,9 @@ REMOTE_REASON_LABELS = {
     git_ro.UNSAFE_REPOSITORY: "safe.directory で止められた",
     git_ro.UNSAFE_GIT_PATH: "対象の中の git は使わない",
     git_ro.TIMEOUT: "時間切れ",
+    # LD-96 の (3): git_ro が .git の値を確かめて git を呼ばなかった
+    git_ro.NETWORK_PATH: "git の値がネットワークの場所を指すので git を呼んでいない",
+    git_ro.METADATA_LINK: "git が読む経路にリンクがあるので git を呼んでいない",
 }
 
 
