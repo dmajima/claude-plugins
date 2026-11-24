@@ -8,6 +8,10 @@
 # - 上限の超過・safe.directory による停止・git の失敗・時間切れは「検査不能」（unverifiable）。「差分 0」と書かない
 # - status は呼ばない（対象の .git/config の filter を固定のフラグで止められない。git_ro の WORKTREE_CONTENT_COMMANDS）
 # - リンク・junction・reparse point は追わない（先を読まず、リンクの文字列だけを記録する。2.1 の 12）
+# - 記録したリンク（経路の途中のリンクと .git のリンクを含む）の文字列が、ネットワークや装置の場所の綴り（core/netspell の
+#   link_target_network）なら、B06 は診断を止める（TARGET_LINK_NETWORK・終了コード 10。LD-93 の (1)）。判定は lstat と
+#   readlink の文字列だけで、表示と data は該当の数と対象の中の相対パスだけ（リンクの先の文字列は出さない）。
+#   対象の外を指すローカルのリンクは止めない（在庫の注意の節で示す）
 # - 書き込みは作業フォルダ（B06・B30）と、対象フォルダの runs/{run_id}/（B30。登録簿の target_dir があるとき）だけ
 import sys
 
@@ -21,7 +25,7 @@ import os
 import re
 import stat
 
-from core import BBError, jsonio, output, paths, registry, safe_io, schema, window
+from core import BBError, jsonio, netspell, output, paths, reasons, registry, safe_io, schema, window
 from core import deps as deps_mod
 from tree import git_ro
 
@@ -36,6 +40,10 @@ DEFAULT_LIMITS = {"entries": MAX_ENTRIES, "git_entries": MAX_GIT_ENTRIES, "hash_
 RECORD_MAX_READ = 64 * 1024 * 1024
 CHANGES_IN_DATA = 50
 CHANGES_IN_DISPLAY = 10
+# LD-93 の (1): ネットワークや装置の場所を指すリンクで B06 を止める理由コードと、data・表示に出す相対パスの数
+LINK_NETWORK_CODE = "TARGET_LINK_NETWORK"
+LINKS_IN_DATA = 50
+LINKS_IN_DISPLAY = 10
 
 METHOD_GIT = "git"
 METHOD_WALK = "walk"
@@ -99,6 +107,8 @@ class _Budget(object):
         self.monotonic = deps.monotonic
         self.start = deps.monotonic()
         self.ticks = 0
+        # LD-93 の (1): 文字列がネットワークや装置の場所の綴りのリンクの相対パス（記録を打ち切っても残す）
+        self.network = []
 
     def use(self, size):
         self.remaining -= size
@@ -136,6 +146,17 @@ def _readlink(path):
         return safe_io.to_slash(os.readlink(path))
     except (OSError, ValueError, NotImplementedError):
         return None
+
+
+def _note_network(budget, rel, text):
+    """LD-93 の (1): リンクの文字列がネットワークや装置の場所の綴りなら、その相対パスを覚える（文字列だけ。先をたどらない）"""
+    if netspell.link_target_network(text):
+        budget.network.append(rel)
+
+
+def _note_entry(budget, rel, entry):
+    if entry[0] == "l":
+        _note_network(budget, rel, entry[1])
 
 
 def _is_device_name(name):
@@ -223,8 +244,9 @@ def _listdir(path):
         return [], True
 
 
-def _walk(root, limit, limit_reason, budget, classify, skip):
-    """root の下をリンクを追わずに歩く。classify(rel_parts, path, name) → 記録。skip(rel_parts) が True なら記録しない"""
+def _walk(root, limit, limit_reason, budget, classify, skip, prefix=""):
+    """root の下をリンクを追わずに歩く。classify(rel_parts, path, name) → 記録。skip(rel_parts) が True なら記録しない。
+    prefix はネットワークの綴りのリンクを覚えるときの名前の頭（git のフォルダの .git/ など）"""
     entries = {}
     pending = [()]
     while pending:
@@ -246,6 +268,7 @@ def _walk(root, limit, limit_reason, budget, classify, skip):
             path = os.path.join(abs_dir, name)
             entry = classify(parts, path, name)
             entries["/".join(parts)] = entry
+            _note_entry(budget, prefix + "/".join(parts), entry)
             if len(entries) > limit:
                 raise _Stop(limit_reason)
             if entry == ["d"]:
@@ -308,6 +331,8 @@ def _base_record(target_real, run_id, phase, deps, limits):
         "git_entries": {},
         "counts": {"entries": 0, "git_entries": 0, "hashed_bytes": 0},
         "digest": None,
+        # LD-93 の (1)（比べる対象の外。digest に入れない）
+        "link_network": {"count": 0, "paths": []},
     }
 
 
@@ -346,8 +371,9 @@ def _git_call(call_id, cwd, deps):
     return result
 
 
-def _decide_method(target_real):
-    """.git の有無で方式を決める（git を呼ばない）。.git が無ければ walk、リンクなら検査不能"""
+def _decide_method(target_real, budget):
+    """.git の有無で方式を決める（git を呼ばない）。.git が無ければ walk、リンクなら検査不能（文字列がネットワークや装置の
+    場所の綴りなら覚える。LD-93 の (1)）"""
     marker = os.path.join(target_real, ".git")
     st, failed = _lstat(marker)
     if failed:
@@ -355,6 +381,7 @@ def _decide_method(target_real):
     if st is None:
         return METHOD_WALK
     if _is_link(st):
+        _note_network(budget, ".git", _readlink(marker))
         raise _Stop("git_dir_link")
     if stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode):
         return METHOD_GIT
@@ -373,8 +400,9 @@ def _safe_parts(rel, target_real):
     return parts
 
 
-def _dir_ok_cache(target_real):
-    """追跡のパスの途中のフォルダがリンクでないか（字句の経路で確かめる。結果を覚える）"""
+def _dir_ok_cache(target_real, budget):
+    """追跡のパスの途中のフォルダがリンクでないか（字句の経路で確かめる。結果を覚える）。途中のリンクの文字列が
+    ネットワークや装置の場所の綴りなら覚える（そのリンクが一覧に無いときも。LD-93 の (1)）"""
     known = {(): True}
 
     def ok(dir_parts):
@@ -382,8 +410,11 @@ def _dir_ok_cache(target_real):
             return known[dir_parts]
         good = ok(dir_parts[:-1])
         if good:
-            st, failed = _lstat(os.path.join(target_real, *dir_parts))
+            path = os.path.join(target_real, *dir_parts)
+            st, failed = _lstat(path)
             good = (not failed) and st is not None and not _is_link(st) and stat.S_ISDIR(st.st_mode)
+            if not failed and st is not None and _is_link(st):
+                _note_network(budget, "/".join(dir_parts), _readlink(path))
         known[dir_parts] = good
         return good
 
@@ -424,7 +455,7 @@ def _snapshot_git(record, target_real, deps, limits, budget):
         "git_dir": safe_io.to_slash(git_dir) if git_dir else None,
         "common_dir": safe_io.to_slash(common_dir) if common_dir else None,
     }
-    dir_ok = _dir_ok_cache(target_real)
+    dir_ok = _dir_ok_cache(target_real, budget)
     entries = {}
     for rel in all_paths:
         budget.tick()
@@ -437,6 +468,7 @@ def _snapshot_git(record, target_real, deps, limits, budget):
             entries[rel] = ["lp"]
             continue
         entries[rel] = _entry_for(os.path.join(target_real, *parts), parts[-1], budget, content=True, gitlink=rel in gitlinks)
+        _note_entry(budget, rel, entries[rel])
     record["entries"] = entries
     # git のフォルダ（worktree は共有のフォルダの中に自分のフォルダがある。別の場所なら両方を歩く）
     areas = []
@@ -449,8 +481,9 @@ def _snapshot_git(record, target_real, deps, limits, budget):
         st, failed = _lstat(area)
         if failed or st is None or _is_link(st) or not stat.S_ISDIR(st.st_mode):
             raise _Stop("git_error", {"call": "git_dir", "kind": "not_dir", "code": None})
-        walked = _walk(area, limits["git_entries"], "limit_git_entries", budget, _git_area_classifier(budget), _skip_git_area)
         prefix = ".git/" if i == 0 else ".git-dir/"
+        walked = _walk(area, limits["git_entries"], "limit_git_entries", budget, _git_area_classifier(budget), _skip_git_area,
+                       prefix=prefix)
         for rel, entry in walked.items():
             git_entries[prefix + rel] = entry
         if len(git_entries) > limits["git_entries"]:
@@ -474,7 +507,7 @@ def take_snapshot(target, deps=None, limits=None, phase="before", run_id=None):
     target_real = safe_io.realpath(target_abs)
     budget = _Budget(deps, limits)
     try:
-        method = _decide_method(target_real)
+        method = _decide_method(target_real, budget)
         record["method"] = method
         if method == METHOD_GIT:
             _snapshot_git(record, target_real, deps, limits, budget)
@@ -482,9 +515,18 @@ def take_snapshot(target, deps=None, limits=None, phase="before", run_id=None):
             record["entries"] = _walk(target_real, limits["entries"], "limit_entries", budget, _walk_classifier(budget), _skip_nested_index)
         budget.check_time()
     except _Stop as stop:
-        return _unverifiable(record, stop.reason, stop.detail)
+        record = _unverifiable(record, stop.reason, stop.detail)
+        record["link_network"] = _network_summary(budget.network)
+        return record
     record["counts"]["hashed_bytes"] = budget.used
+    record["link_network"] = _network_summary(budget.network)
     return _finish(record)
+
+
+def _network_summary(found):
+    """LD-93 の (1): ネットワークや装置の場所を指すリンクの数と相対パス（重複を除いて昇順。リンクの先の文字列は入れない）"""
+    unique = sorted(set(found))
+    return {"count": len(unique), "paths": unique[:LINKS_IN_DATA]}
 
 
 # ---- 比較 ----
@@ -572,8 +614,37 @@ def _method_text(record):
     return {"git": "git", "walk": "大きさと更新時刻"}.get(record.get("method"), "不明")
 
 
+def _shown(rel):
+    """表示と data に出す相対パス（対象の名前はデータ。制御文字・方向の制御・表せない文字は U+FFFD にする）"""
+    out = []
+    for ch in rel:
+        code = ord(ch)
+        if code < 0x20 or 0x7F <= code < 0xA0 or 0xD800 <= code <= 0xDFFF or 0x202A <= code <= 0x202E or 0x2066 <= code <= 0x2069:
+            out.append("�")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def _network_envelope(cmd, run_id, record, data):
+    """LD-93 の (1): ネットワークや装置の場所を指すリンクがあれば診断を止める（終了コード 10。リンクの先の文字列は出さない）"""
+    network = record["link_network"]
+    book = reasons.book()
+    stop = book.stop(LINK_NETWORK_CODE)
+    display = ["対象の記録: ネットワークや装置の場所を指すリンクが %d 件あります（リンクの文字列だけで判定し、リンクの先は開いていません）"
+               % network["count"]]
+    display.extend("  リンク: " + _shown(rel) for rel in network["paths"][:LINKS_IN_DISPLAY])
+    if network["count"] > LINKS_IN_DISPLAY:
+        display.append("  ほか %d 件" % (network["count"] - LINKS_IN_DISPLAY))
+    if record["status"] != STATUS_OK:
+        display.append("対象の記録: 検査不能（%s）" % _reason_text(record["reasons"]))
+    return output.envelope(cmd, run_id=run_id, exit_code=10, stop=stop, reasons=[LINK_NETWORK_CODE],
+                           display=display + reasons.display_lines(stop), data=data, book=book)
+
+
 def snapshot_envelope(run_id, deps=None, limits=None):
-    """B06 `tree snapshot --run <R>`: 事前の記録を作業フォルダに書く。検査不能は終了コード 12"""
+    """B06 `tree snapshot --run <R>`: 事前の記録を作業フォルダに書く。検査不能は終了コード 12。ネットワークや装置の場所を
+    指すリンクがあれば TARGET_LINK_NETWORK で止める（終了コード 10。LD-93 の (1)）"""
     cmd = "tree snapshot"
     deps = deps_mod.ensure(deps)
     try:
@@ -599,7 +670,13 @@ def snapshot_envelope(run_id, deps=None, limits=None):
         "reasons": record["reasons"],
         "detail": record["detail"],
         "record": safe_io.to_slash(path),
+        "link_network": {"count": record["link_network"]["count"], "paths": [_shown(rel) for rel in record["link_network"]["paths"]]},
     }
+    if record["link_network"]["count"]:
+        try:
+            return _network_envelope(cmd, run_id, record, data)
+        except BBError as exc:
+            return output.error_envelope(cmd, run_id, exc.exit_code, exc.message)
     if ok:
         display = ["対象の記録: %d 件（方式 %s・git のフォルダ %d 件）" % (data["entries"], _method_text(record), data["git_entries"])]
     else:

@@ -1,0 +1,364 @@
+# B06（tree snapshot）の、ネットワークや装置の場所を指すリンクでの停止の試験（LD-93 の (1)）
+# - 偽物の行（どの OS でも回る）: tree_guard の _lstat と _readlink を差し替え、実物は通常のファイルかフォルダのまま、指定の
+#   相対パスをリンクに見せる。walk 方式・git 方式・経路の途中のリンク・.git のリンク・上限での打ち切り・表示の上限を回し、
+#   リンクの下を一覧・open・stat・realpath しないこと（たどらないこと）を、呼ばれたら失敗する偽物で確かめる
+# - 実物の行: ローカルのリンク（Windows は junction、POSIX はシンボリックリンク）では止まらない。ネットワークの綴りの
+#   シンボリックリンク（フォルダ・ファイル・NT の綴り・git で追跡したリンク）は POSIX だけで作る（Windows では、たどると
+#   名前解決と SMB が起き得るので作らず「環境」で未実施にする。Linux の selftest で確かめる）
+# - 綴りは区切りの文字から組み立てる。ホスト名は予約のドメインだけ。実際のネットワーク・名前解決は使わない
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import contextlib
+import os
+import stat
+import unittest
+from unittest import mock
+
+HERE = os.path.dirname(os.path.realpath(__file__))
+if HERE not in sys.path:
+    sys.path.append(HERE)
+
+import tree_testlib as tl  # noqa: E402
+from core import netspell, output, paths, safe_io, window  # noqa: E402
+from tree import tree_guard  # noqa: E402
+
+B = chr(92)
+F = "/"
+HOST = "attacker.example"
+UNC_DIR = B + B + HOST + B + "s"
+UNC_FILE = B + B + HOST + B + "s" + B + "f.txt"
+SLASH_HOST = F + F + HOST + F + "s"
+EXT_UNC = B + B + "?" + B + "UNC" + B + HOST + B + "s"
+NT_UNC = B + "??" + B + "UNC" + B + HOST + B + "s"
+NT_DEVICE = B + "Device" + B + "Mup" + B + HOST + B + "s"
+EXT_DRIVE = B + B + "?" + B + "C" + ":" + B + "Users" + B + "x"
+CODE = "TARGET_LINK_NETWORK"
+
+
+def _fold(path):
+    return os.path.normcase(os.path.abspath(path))
+
+
+class _LinkStat(object):
+    """lstat がリンクを返したときの形（S_ISLNK が真）"""
+
+    st_mode = stat.S_IFLNK | 0o777
+    st_file_attributes = 0
+    st_size = 0
+    st_mtime_ns = 0
+
+
+class Followed(AssertionError):
+    """リンクの下を一覧・open・stat・realpath した（リンクをたどった）"""
+
+
+@contextlib.contextmanager
+def fake_links(root, spellings):
+    """root の下の相対パス（実物は通常のファイルかフォルダ）を、文字列 spellings[rel] のリンクに見せる。あわせて、そのリンクか
+    その下の綴りで os.listdir・os.scandir・os.open・os.stat・os.path.realpath（どれもリンクをたどる）が呼ばれたら失敗にする
+    （呼ばれた綴りを返す）"""
+    links = dict((_fold(os.path.join(root, *rel.split("/"))), text) for rel, text in spellings.items())
+    calls = []
+    original_lstat = tree_guard._lstat
+    original_readlink = tree_guard._readlink
+
+    def lstat(path):
+        if _fold(path) in links:
+            return _LinkStat(), False
+        return original_lstat(path)
+
+    def readlink(path):
+        key = _fold(path)
+        if key in links:
+            return safe_io.to_slash(links[key])
+        return original_readlink(path)
+
+    def guarded(original):
+        def fake(*args, **kwargs):
+            path = args[0] if args else kwargs.get("path")
+            if isinstance(path, (str, bytes, os.PathLike)):
+                text = _fold(os.fsdecode(os.fspath(path)))
+                for link in links:
+                    if text == link or text.startswith(link + os.sep):
+                        calls.append(text)
+                        raise Followed(text)
+            return original(*args, **kwargs)
+
+        return fake
+
+    with contextlib.ExitStack() as stack:
+        stack.enter_context(mock.patch.object(tree_guard, "_lstat", lstat))
+        stack.enter_context(mock.patch.object(tree_guard, "_readlink", readlink))
+        for module, name in ((os, "listdir"), (os, "scandir"), (os, "open"), (os, "stat"), (os.path, "realpath")):
+            stack.enter_context(mock.patch.object(module, name, guarded(getattr(module, name))))
+        yield calls
+
+
+def make_dir_link(source, link):
+    """ローカルのフォルダへのリンク（Windows は junction、POSIX はシンボリックリンク）。作れなければ False"""
+    if os.name == "nt":
+        try:
+            import _winapi
+
+            _winapi.CreateJunction(source, link)
+            return True
+        except (OSError, ImportError, AttributeError):
+            return False
+    try:
+        os.symlink(source, link, target_is_directory=True)
+        return True
+    except (OSError, NotImplementedError):
+        return False
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        self.sb = tl.Sandbox()
+        self.deps = self.sb.deps()
+        self.outside = self.sb.path("outside")
+        tl.write(os.path.join(self.outside, "sub", "f.txt"), "outside\n")
+        self.made = []
+
+    def tearDown(self):
+        for link in self.made:
+            try:
+                if os.name == "nt" and os.path.isdir(link):
+                    os.rmdir(link)
+                elif os.path.lexists(link):
+                    os.unlink(link)
+            except OSError:
+                pass
+        self.sb.close()
+
+    def walk_target(self, name="walk-target"):
+        target = self.sb.path(name)
+        tl.write(os.path.join(target, "app.py"), "print(1)\n")
+        tl.write(os.path.join(target, "docs", "readme.txt"), "docs\n")
+        tl.write(os.path.join(target, "remote.txt"), "remote\n")
+        return target
+
+    def git_target(self, tracked_docs=False):
+        target = tl.build_version(self.sb, "before", git=True, tag="ln")
+        tl.write(os.path.join(target, "docs", "readme.txt"), "docs\n")
+        tl.write(os.path.join(target, "remote.txt"), "remote\n")
+        if tracked_docs:
+            self.sb.git(["add", "-A"], target)
+            self.sb.git(["commit", "-q", "-m", "docs"], target)
+        return target
+
+    def use_target(self, target):
+        real = safe_io.to_slash(safe_io.realpath(target))
+        safe_io.ensure_dir(paths.work_dir(self.deps, tl.RUN_ID), paths.roots(self.deps))
+        state = window.new_state(tl.RUN_ID, "audit")
+        state.update(target_realpath=real, target_key=paths.target_key(real), data_root=safe_io.to_slash(self.sb.base),
+                     data_root_kind="home")
+        window.save_state(self.deps, tl.RUN_ID, state)
+
+    def snapshot(self, limits=None):
+        return tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps, limits=limits)
+
+    def before_record(self):
+        path = os.path.join(paths.work_dir(self.deps, tl.RUN_ID), tree_guard.BEFORE_NAME)
+        return safe_io.read_json(path, max_bytes=64 * 1024 * 1024)
+
+    def assert_stopped(self, env, expected_paths):
+        self.assertEqual((env["exit"], env["ok"], env["cmd"]), (10, False, "tree snapshot"), env["display"])
+        self.assertEqual(env["stop"]["code"], CODE)
+        self.assertEqual(env["reasons"], [CODE])
+        self.assertEqual(env["data"]["link_network"], {"count": len(expected_paths), "paths": sorted(expected_paths)})
+        self.assertIn("ネットワークや装置の場所を指すリンクが %d 件" % len(expected_paths), env["display"][0])
+        for rel in sorted(expected_paths)[:tree_guard.LINKS_IN_DISPLAY]:
+            self.assertIn("  リンク: " + rel, env["display"])
+        self.assertTrue(any(line.startswith("何が起きたか: ") for line in env["display"]))
+        self.assertTrue(any(line.startswith("次の手段: ") for line in env["display"]))
+        # リンクの先の文字列は、表示にも data にも出さない（封筒の全体に現れない）
+        self.assertNotIn(HOST, output.render(env))
+        # 事前の記録は書く（状態は ok か検査不能。比べる対象は従来どおり）
+        record = self.before_record()
+        self.assertEqual(record["link_network"]["count"], len(expected_paths))
+
+
+class FakeLinks(Base):
+    """偽物の行（どの OS でも回る）"""
+
+    def test_walk_network_links_stop(self):
+        target = self.walk_target()
+        self.use_target(target)
+        spellings = {"docs": UNC_DIR, "remote.txt": UNC_FILE}
+        with fake_links(target, spellings) as calls:
+            env = self.snapshot()
+        self.assert_stopped(env, ["docs", "remote.txt"])
+        self.assertEqual(calls, [])
+        self.assertEqual(self.before_record()["status"], "ok")
+
+    def test_walk_spellings(self):
+        # フォルダ・ファイル・NT の接頭辞・拡張長の UNC・/ 2 つのホスト・NT のオブジェクトの名前空間の根
+        for row_id, rel, text in (
+            ("dir-unc", "docs", UNC_DIR),
+            ("file-unc", "remote.txt", UNC_FILE),
+            ("dir-nt", "docs", NT_UNC),
+            ("dir-ext-unc", "docs", EXT_UNC),
+            ("dir-slash-host", "docs", SLASH_HOST),
+            ("file-nt-device", "remote.txt", NT_DEVICE),
+        ):
+            with self.subTest(id=row_id):
+                target = self.walk_target("walk-" + row_id)
+                self.use_target(target)
+                with fake_links(target, {rel: text}) as calls:
+                    env = self.snapshot()
+                self.assert_stopped(env, [rel])
+                self.assertEqual(calls, [])
+
+    def test_local_spellings_do_not_stop(self):
+        # Windows の readlink がローカルの絶対パスに返す形・相対・POSIX の絶対パス（対象の外を指すローカルのリンクは従来どおり）
+        for row_id, text in (("ext-drive", EXT_DRIVE), ("relative-up", ".." + B + "outside"), ("posix-absolute", F + "tmp" + F + "x")):
+            with self.subTest(id=row_id):
+                target = self.walk_target("local-" + row_id)
+                self.use_target(target)
+                with fake_links(target, {"docs": text}) as calls:
+                    env = self.snapshot()
+                self.assertEqual((env["exit"], env["stop"], env["data"]["link_network"]), (0, None, {"count": 0, "paths": []}),
+                                 env["display"])
+                self.assertTrue(env["display"][0].startswith("対象の記録: "))
+                self.assertEqual(self.before_record()["entries"]["docs"], ["l", safe_io.to_slash(text)])
+                self.assertEqual(calls, [])
+
+    def test_git_untracked_links_stop(self):
+        target = self.git_target()
+        self.use_target(target)
+        with fake_links(target, {"docs": UNC_DIR, "remote.txt": NT_UNC}) as calls:
+            env = self.snapshot()
+        self.assert_stopped(env, ["docs", "remote.txt"])
+        self.assertEqual(calls, [])
+        record = self.before_record()
+        self.assertEqual((record["status"], record["method"]), ("ok", "git"))
+
+    def test_git_link_on_the_path_of_tracked_files(self):
+        # 追跡のファイル docs/readme.txt の途中の docs がリンク（リンクそのものが一覧に無くても、途中のリンクとして見つける）
+        target = self.git_target(tracked_docs=True)
+        self.use_target(target)
+        with fake_links(target, {"docs": EXT_UNC}) as calls:
+            env = self.snapshot()
+        self.assert_stopped(env, ["docs"])
+        self.assertEqual(calls, [])
+        self.assertEqual(self.before_record()["entries"]["docs/readme.txt"], ["lp"])
+
+    def test_git_area_link(self):
+        # git のフォルダの中のリンク（記録の名前は .git/ の頭つき）
+        target = self.git_target()
+        self.use_target(target)
+        with fake_links(target, {".git/refs": UNC_DIR}) as calls:
+            env = self.snapshot()
+        self.assert_stopped(env, [".git/refs"])
+        self.assertEqual(calls, [])
+
+    def test_dot_git_link_is_unverifiable_and_stops(self):
+        # .git がネットワークの綴りのリンク: 記録は検査不能（git_dir_link）のまま、B06 は TARGET_LINK_NETWORK で止める
+        target = self.git_target()
+        self.use_target(target)
+        with fake_links(target, {".git": UNC_DIR}) as calls:
+            env = self.snapshot()
+        self.assert_stopped(env, [".git"])
+        self.assertEqual(calls, [])
+        self.assertEqual(env["data"]["status"], "unverifiable")
+        self.assertIn("対象の記録: 検査不能（.git がリンクです）", env["display"])
+        self.assertEqual(self.before_record()["reasons"], ["git_dir_link"])
+
+    def test_limit_stop_keeps_links_seen_before(self):
+        # 上限で記録を打ち切っても、それまでに見たネットワークの綴りのリンクで止める（黙って捨てない）
+        target = self.sb.path("limit-target")
+        tl.write(os.path.join(target, "a-link", "x.txt"), "x\n")
+        tl.write(os.path.join(target, "b.txt"), "b\n")
+        self.use_target(target)
+        with fake_links(target, {"a-link": UNC_DIR}) as calls:
+            env = self.snapshot(limits={"entries": 1})
+        self.assert_stopped(env, ["a-link"])
+        self.assertEqual(calls, [])
+        self.assertEqual((env["data"]["status"], env["data"]["reasons"]), ("unverifiable", ["limit_entries"]))
+        self.assertIn("対象の記録: 検査不能（記録の件数が上限を超えました）", env["display"])
+
+    def test_display_lists_up_to_the_limit(self):
+        target = self.sb.path("many-target")
+        names = ["l%02d.txt" % i for i in range(tree_guard.LINKS_IN_DISPLAY + 2)]
+        for name in names:
+            tl.write(os.path.join(target, name), "x\n")
+        self.use_target(target)
+        with fake_links(target, dict((name, UNC_FILE) for name in names)):
+            env = self.snapshot()
+        self.assert_stopped(env, names)
+        listed = [line for line in env["display"] if line.startswith("  リンク: ")]
+        self.assertEqual(listed, ["  リンク: " + name for name in names[:tree_guard.LINKS_IN_DISPLAY]])
+        self.assertIn("  ほか 2 件", env["display"])
+
+    def test_b30_record_keeps_comparable_digest(self):
+        # 事後の記録（B30 の take_snapshot）にも数を残すが、比べる対象（digest）には入れない
+        target = self.walk_target()
+        with fake_links(target, {"docs": UNC_DIR}):
+            first = tree_guard.take_snapshot(target, deps=self.deps)
+        second = tree_guard.take_snapshot(target, deps=self.deps)
+        self.assertEqual(first["link_network"]["count"], 1)
+        self.assertEqual(second["link_network"]["count"], 0)
+        with fake_links(target, {"docs": UNC_DIR}):
+            third = tree_guard.take_snapshot(target, deps=self.deps)
+        self.assertEqual(tree_guard.compare(first, third)["result"], tree_guard.UNCHANGED)
+
+    def test_shown_replaces_control_characters(self):
+        self.assertEqual(tree_guard._shown("a" + chr(7) + "b" + chr(0x202E) + "c" + chr(0x7F)), "a�b�c�")
+        self.assertEqual(tree_guard._shown("docs/日本"), "docs/日本")
+
+
+class RealLinks(Base):
+    """実物のリンクの行"""
+
+    def test_local_link_outside_does_not_stop(self):
+        target = self.walk_target()
+        link = os.path.join(target, "out")
+        if not make_dir_link(self.outside, link):
+            self.skipTest("環境: フォルダへのリンクを作れない")
+        self.made.append(link)
+        self.use_target(target)
+        env = self.snapshot()
+        self.assertEqual((env["exit"], env["data"]["link_network"]["count"]), (0, 0), env["display"])
+        entry = self.before_record()["entries"]["out"]
+        self.assertEqual(entry[0], "l")
+        if os.name == "nt":
+            # junction の readlink は拡張長の接頭辞の付いたドライブ文字の形（ネットワークの綴りとして扱わない）
+            self.assertTrue(netspell.local_drive_spelling(entry[1]), entry[1])
+        self.assertFalse(netspell.link_target_network(entry[1]))
+
+    def _network_symlinks(self, target, rows):
+        if os.name == "nt":
+            self.skipTest("環境: Windows ではネットワークの綴りのリンクを作らない（たどると名前解決と SMB が起き得る。偽物の行で確かめる）")
+        for rel, text in rows:
+            link = os.path.join(target, rel)
+            try:
+                os.symlink(text, link)
+            except (OSError, NotImplementedError):
+                self.skipTest("環境: シンボリックリンクを作れない")
+            self.made.append(link)
+
+    def test_network_symlinks_stop_walk(self):
+        target = self.walk_target()
+        rows = (("net-dir", UNC_DIR), ("net-file.txt", UNC_FILE), ("net-nt", NT_UNC), ("net-ext", EXT_UNC), ("net-slash", SLASH_HOST))
+        self._network_symlinks(target, rows)
+        self.use_target(target)
+        env = self.snapshot()
+        self.assert_stopped(env, [rel for rel, _text in rows])
+
+    def test_network_symlink_tracked_by_git_stops(self):
+        # 対象のリポジトリにコミットしたリンク（N2 の前提: core.symlinks・リンクを保つ展開）
+        target = self.git_target()
+        self._network_symlinks(target, (("shared", UNC_DIR),))
+        self.sb.git(["add", "-A"], target)
+        self.sb.git(["commit", "-q", "-m", "link"], target)
+        self.use_target(target)
+        env = self.snapshot()
+        self.assert_stopped(env, ["shared"])
+        self.assertEqual(self.before_record()["method"], "git")
+
+
+if __name__ == "__main__":
+    unittest.main()
