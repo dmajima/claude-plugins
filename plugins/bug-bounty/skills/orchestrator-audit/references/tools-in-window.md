@@ -13,7 +13,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 | AskUserQuestion | next が求めたときだけ（2 章） |
 | Agent | next が求めたときだけ。bug-bounty: 付きの 4 つ（3 章） |
 | Skill | bug-bounty: 付きの下位のスキルだけ（[handoff.md](handoff.md)） |
-| Read・Grep・Glob | 読み取り（作業フォルダの data のファイル。対象の中のファイルと、報告書・台帳・実行記録は本スキルでは開かない）。パスは、区切り 2 つで始まる綴り（UNC など）と NT の名前空間の接頭辞を使わない（止まる） |
+| Read・Grep・Glob | 読み取り（作業フォルダの data のファイル。対象の中のファイルと、報告書・台帳・実行記録は本スキルでは開かない）。パスは、区切り 2 つで始まる綴り（UNC など）と NT の名前空間の接頭辞を使わない。Grep の path と Glob の path・pattern は、途中にも区切りが 2 つ続く綴り（`//` や `\\`）と、区切り・? 2 つ・区切りの形を入れない（位置によらず止まる。波括弧の中も同じ） |
 | ToolSearch | 定義が読み込まれていない道具（AskUserQuestion など）の読み込み（`select:AskUserQuestion`） |
 
 使ってはならない道具: Edit・MultiEdit・NotebookEdit・PowerShell・WebFetch・WebSearch・MCP サーバの道具・進捗の記録の道具・定期実行と遠隔実行の道具・worktree の道具・Monitor・ほかのプラグインのスキル。フックは許可名の外の道具を止める。
@@ -35,7 +35,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 
 1. next に `{"tool":"AskUserQuestion","ref":"data.ask"}` があるときだけ出す。自分の判断で質問を足さない・選択肢を作らない
 2. 出す前に、その封筒の display（計画本文・承認画面の行など）をそのまま出す
-3. questions には data.ask.questions をそのまま渡す。question・header・options（label・description）・multiSelect と順序を変えず、選択肢を足さない・削らない。question の中の括弧（送信先・計画ダイジェスト・登録する宛先）も省かない（問の文は記録と照らすハッシュに入る）。answers・annotations の欄を入れない（入れた呼び出しは止まる。回答は利用者が選ぶ）
+3. questions には data.ask.questions をそのまま渡す。question・header・options（label・description）・multiSelect と順序を変えず、選択肢を足さない・削らない。question の中の括弧（送信先・承諾の要点と期間・結び付けの無い登録の印・計画ダイジェスト・登録する宛先）も省かない（問の文は記録と照らすハッシュに入る）。questions のほかの欄（answers・annotations・preview・metadata など）を入れない（入れた呼び出しは止まる。回答は利用者が選ぶ）
 4. 1 実行の回数を数える（上限は [flow-audit.md](flow-audit.md) の 4 章・[flow-retest.md](flow-retest.md) の 4 章）。上限を超える next は出さず、`session end --run <R>` で止める
 5. 回答を data.answer_template に入れて、next の Write の path に書く
    - answers の各要素の selected に、選んだ選択肢の label を options の綴りのまま入れる（multiSelect は選んだものすべて）
@@ -64,6 +64,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 3. run_in_background を指定しない
 4. 命令の前後にコマンドを付けない（`&&`・`;`・`|`・リダイレクト・環境変数の前置・`cd` を使わない）
 5. REST に利用者の文字列（パス・自由記入）を入れない。利用者の文字列は Write で inbox に書き、`--inbox <名前>` で渡す
+6. `--run` は封筒の next のもの（窓を開いた実行の ID）をそのまま使う。ほかの実行の ID の命令は窓の中で止まる
 
 ## 5. 入力の要求（AskUserQuestion にしないもの）
 

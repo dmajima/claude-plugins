@@ -27,7 +27,7 @@ audit-retest の表示の規則、計画の承認の質問の作法、利用者�
    - schema・question_hash・index は template のまま変えない。問ごとにちょうど 1 個の要素を置く
 6. 1 つの質問の回答は 1 回だけ書く。別の step・前の実行の回答を流用しない。B12 が終了コード 2 を返したら書き直さずに止める
 7. 選ばれた選択肢の意味を自分で言い換えて記録しない。選択肢の description の全文は B12 が実行記録に逐語で残す
-8. 窓を開いた実行では、B12 が回答を、利用者が AskUserQuestion で答えた記録と照らす。AskUserQuestion の結果のとおりに書き、選び直し・書き足しをしない（`bug-bounty:audit-scope` の回答の書き方と同じ）。AskUserQuestion の入力に answers・annotations の欄を入れない（入れた呼び出しは止まる）。結び付かなければ B12 が ANSWER_NOT_BOUND で止める（[procedures.md](procedures.md) の 4.4）
+8. 窓を開いた実行では、B12 が回答を、利用者が AskUserQuestion で答えた記録と照らす。AskUserQuestion の結果のとおりに書き、選び直し・書き足しをしない（`bug-bounty:audit-scope` の回答の書き方と同じ）。AskUserQuestion には questions だけを渡し、ほかの欄（answers・annotations・preview・metadata など）を入れない（入れた呼び出しは止まる）。結び付かなければ B12 が ANSWER_NOT_BOUND で止める（[procedures.md](procedures.md) の 4.4）
 
 ## 3. 依頼への対応
 

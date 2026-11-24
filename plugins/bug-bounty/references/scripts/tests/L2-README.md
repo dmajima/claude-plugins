@@ -40,7 +40,7 @@ self.assertEqual(flow.last_envelope("tree verify")["exit"], 0)
 | args | None | inbox の args.txt の中身（$ARGUMENTS の逐語）。None なら audit は `"<target>"`、retest は空（B04 の need_target には target.txt で target を返す） |
 | target | None | 対象のフォルダ。`build_target` で作るか、パスを渡す |
 | sandbox | None | `tree_testlib.Sandbox`。None なら作って close で消す。2 回目の実行（audit の後の retest など）は前の流れの `flow.sb` を渡す |
-| hook | "bash" | "bash"（Bash の呼び出しの前に hooks.json の command を bash で起こす）・"all"（Write・Agent・AskUserQuestion の前も）・None（フックが動かない環境） |
+| hook | "bash" | "bash"（Bash の呼び出しの前に hooks.json の command を bash で起こす）・"all"（Write・Agent の前も）・None（フックが動かない環境）。AskUserQuestion の段は、bash・all のどちらでも PreToolUse と PostToolUse を同じ tool_use_id で起こす（LD-95 の (2)） |
 | hook_only | None | Bash の段のうちフックを起こす段（REST の先頭の語の並びか関数 `(rest) -> 真`）。None はすべて。`("canary fire", "probe run")` は canary（B02）と witness（B26）に要る段だけで、staging の retest 1 回が約 5.6 秒から約 2 秒になる。フックそのものを試す試験（AC-11 など）では使わない |
 | answers | None | 問の ID → 選択肢の符号（`DEFAULT_ANSWERS` を上書き）か、関数 `(flow, envelope) -> 回答の文書` |
 | inputs | {} | 入力の要求（next の Write で、直前に質問もエージェントも無いもの）への返事。inbox の名前 → 文字列・bytes・関数 `(flow, envelope, path)` |
@@ -56,7 +56,7 @@ self.assertEqual(flow.last_envelope("tree verify")["exit"], 0)
 | client_version | "2.1.317 (Claude Code)\n" | `claude --version` の偽の出力（文字列か関数） |
 | hook_env | None | フックの子プロセスの環境に足す値（AC-11・AC-45 の L2） |
 
-- 回答の既定（`DEFAULT_ANSWERS`）: 区分は self・承認は「照会せず実行」（retest は「実施」）・環境の条件は「はい」・所有確認は受動のみ・受容は「どれも採用しない」。単一選択に並びを渡すと、選択肢にある最初の符号を選ぶ。複数選択は並びのすべて
+- 回答の既定（`DEFAULT_ANSWERS`）: 区分は self・承認は「照会せず実行」（retest は「実施」）・環境の条件は「はい」・所有確認は受動のみ・受容は「どれも採用しない」・関与する層は、前段の層が「ある」（edge: yes）・第三者の層が「無い」（layers: none）。単一選択に並びを渡すと、選択肢にある最初の符号を選ぶ。複数選択は並びのすべて
 - 入力の要求の既定: `target.txt` は target の絶対パス。ほかは inputs に無ければ `FlowError`
 - 宛先と承諾の入力の部品: `env_url_input(url, cidrs=None, production_hosts=None)`（名前の検証環境を私設アドレスとして登録するときは `cidrs=["10.0.0.0/8"]`。CIDR の無い名前は公開アドレスとみなされ、能動の確認に所有確認が要る）・`env_consent_input()`・`customer_consent_input()`（どちらも inputs の `consent-1.txt` に渡す関数）
 

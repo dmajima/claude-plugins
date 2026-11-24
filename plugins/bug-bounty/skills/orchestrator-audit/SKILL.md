@@ -104,7 +104,7 @@ audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-dep
 | 終了コード 10 | stop の 3 要素を含む display を出し、next に従って終える（next が空なら session end） |
 | 終了コード 12 | 「検査不能」「差分あり」の display を出し、next に従う（無ければ session end） |
 | 終了コード 1・2・13 | display を出し、session end を 1 回実行して終える（0 以外なら window close） |
-| next の AskUserQuestion | data.ask の questions をそのまま出し（answers・annotations の欄を入れない）、回答を data.answer_template の形で Write する |
+| next の AskUserQuestion | data.ask の questions だけをそのまま出し（answers・annotations などのほかの欄を入れない）、回答を data.answer_template の形で Write する |
 | next の Agent | data.packet の subagent_type・description・prompt で、run_in_background: false で起動する |
 | next の Write（直前に質問もエージェントも無い） | 入力の要求。display を出して利用者の返事を待ち、返事の全文を書く |
 | next の report render（B28） | 実行しない。報告書の段で `bug-bounty:audit-report` を呼ぶ（B28 は audit-report だけが実行する） |

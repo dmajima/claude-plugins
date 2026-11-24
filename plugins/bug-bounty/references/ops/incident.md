@@ -10,6 +10,8 @@
 | 道具の呼び出しが止められ、理由に「診断の後のセッションのため止めました（封印）」と「新しいセッションで作業してください」が出る | 診断したセッションの正常な動き（封印のモード）。新しいセッションで作業する。外すのは 4 章の 5 |
 | 診断していないのに同じ症状が出る | 窓や封印の残留かフックの不具合。4 章 |
 | canary の確認で「bug-bounty: フックの自己確認です。想定どおり止めました」と出る | 正常な自己確認。そのまま続ける |
+| 同じセッションで何度答えても ask record が ANSWER_NOT_BOUND で止まる | AskUserQuestion の呼び出しの前の判定が働いていないか、フックの判定の記録（hook.jsonl）が 16 MiB を超えた。session end で終え、新しいセッションで始める |
+| 開始前の記録（B06）が TARGET_LINK_NETWORK で止まった | 示したリンクを開かない（エクスプローラーやエディタでフォルダを開くとリンクをたどる）。リンクを取り除いた写しを用意して再実行する |
 
 ## 2. まず診断を中断する
 
@@ -49,7 +51,7 @@
 3. 印・封印・pending が 1 つでも残っていると、すべてのセッションのフックが判定の段（guard.sh）を起動する。残ったままにしない
 4. 診断中のフックの判定と失敗は、制御面の `hook.jsonl`（`~/.claude/.local/plugins/bug-bounty/control/{session_id}/hook.jsonl`）に残る。道具名・判定・理由の符号・コマンドのハッシュだけで、本文・コマンドの全文・環境変数は残らない。不具合のときはこのファイルを添えて開発者に報告する。ログを添える報告と脆弱性の報告は、公開の Issue ではなく非公開の経路（プラグインのルートの `SECURITY.md`。GitHub の非公開の報告）で行い、公開の Issue に顧客の情報・報告書・ログ（このファイルを含む）を貼らない。消さずに残す
 
-5. 封印（`~/.claude/.local/plugins/bug-bounty/control/{session_id}/seal.json`）は、窓を閉じても、診断を終えても残る。外れるのは、そのセッションが終わったとき（SessionEnd のフックが `~/.claude/.local/plugins/bug-bounty/sealed-ended/{session_id}.json` へ移す）と、利用者の手動の操作だけ。診断したセッションを再開（resume）すると、SessionStart のフックが封印に戻す。手動で外すときは次のとおり
+5. 封印（`~/.claude/.local/plugins/bug-bounty/control/{session_id}/seal.json`）は、窓を閉じても、診断を終えても残る。外れるのは、そのセッションが終わったとき（SessionEnd のフックが `~/.claude/.local/plugins/bug-bounty/sealed-ended/{session_id}.json` へ移す）と、利用者の手動の操作だけ。診断したセッションを再開（resume）すると、SessionStart のフックが封印に戻す（戻さないのは startup と clear のときだけで、compact・不明な種類でも戻す）。手動で外すときは次のとおり
    - Claude Code の外の端末（エクスプローラー・別のターミナル）で行う。Claude Code の会話の中でモデルに消させない（封印のモードのモデルは Bash・Write を使えない）
    - そのセッションで診断の続きを行わないこと、実行中の probe が無いことを確かめる
    - 該当する session_id のフォルダの `seal.json` を消す。異常終了などで SessionEnd のフックが動かず、終わったセッションの封印が残ったときも同じ

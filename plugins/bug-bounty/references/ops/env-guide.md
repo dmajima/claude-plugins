@@ -35,6 +35,7 @@
 | 権限モード | bypassPermissions を使わない。auto・bypassPermissions のときの扱いは固定文 FT-S3（安全機能の前提）のとおり |
 | 人の承認を代行し得るもの | 利用者が導入した mod（tool.check）・PermissionRequest のフック・AskUserQuestion などの入力を書き換えるフック（updatedInput）は、診断中は無効にするか、管理者の設定で絞る |
 | 顧客の資産 | 対象のコードと結果が AI サービスで処理されること（固定文 FT-H2）を、承諾書で顧客に確かめる |
+| Windows のリンクの評価 | ローカルのリンクから遠隔の場所への評価（SymlinkEvaluation の L2R）を無効にする（対象にネットワークの場所を指すリンクを仕込まれても、たどった時点の名前解決・SMB・NTLM の認証を起こさないため）。確かめ方と変え方は Microsoft の fsutil behavior の文書に従う（管理者の権限が要る。変更は利用者・管理者の判断で、ほかの業務への影響を確かめる）。開始前の記録（B06）はリンクの文字列でネットワークの綴りを見つけて止めるが、割り当てたネットワークドライブのドライブ文字を指すリンクは見分けられない |
 
 ### 2.3 Windows の読み取りの規則
 
@@ -51,8 +52,9 @@
 | ask | 未確認（0.1.0 は ask を使わない） |
 | 版の読み取り | `claude --version` は Bash とフックから読めた。最小の PATH では見つからず、そのときは「版不明」と表示する |
 | Bash の道具の環境 | `-p` の default で、Bash の道具が起動した子の bash に BASH_ENV・ENV・環境の関数・SHELLOPTS・BASHOPTS・PS4 が無いことを確かめた（Windows・2.1.317・確認日 2026-11-24）。Linux・macOS は未確認 |
-| AskUserQuestion の回答の記録 | 未確認（V15）。確かめる点: PreToolUse が回答を集める前の入力で走るか・PostToolUse の発火・tool_input.answers と tool_response の形・複数選択の区切り・auto と bypassPermissions で利用者に示されるか・ほかのフックの updatedInput で回答を足せるか。成り立たないときは、窓の中の B12 が ANSWER_NOT_BOUND で止まるか、AskUserQuestion の呼び出しが止まる（止める側に倒れる） |
-| SessionEnd・SessionStart のフック（封印を移す・戻す） | 未確認。確かめる点: /exit・Ctrl+D・Ctrl+C で時間の内に動くか・resume で同じ session_id になるか・--fork-session で新しい id になるか。動かない終わり方では封印が残る（`incident.md` の 4 章の 5） |
+| AskUserQuestion の回答の記録 | 未確認（V15）。確かめる点: PreToolUse が回答を集める前の入力で走るか・PreToolUse と PostToolUse の tool_use_id が同じか・PreToolUse の時点の tool_input の欄（questions のほかがあるか）・PostToolUse の発火・tool_input.answers と tool_response の形・複数選択の区切り・auto と bypassPermissions で利用者に示されるか・ほかのフックの updatedInput で回答を足せるか。成り立たないときは、窓の中の B12 が ANSWER_NOT_BOUND で止まるか、AskUserQuestion の呼び出しが止まる（止める側に倒れる） |
+| Glob の path と pattern の扱い（波括弧の展開・path と pattern のつなぎ方） | 未確認 |
+| SessionEnd・SessionStart のフック（封印を移す・戻す） | 未確認。確かめる点: /exit・Ctrl+D・Ctrl+C・端末を閉じる・/clear で時間の内に動くか・--resume・--continue・/resume で同じ session_id になるか・そのときの source の値・--fork-session で新しい id になるか。SessionStart は startup・clear のほか（resume・compact・未知の値）で封印に戻す。動かない終わり方では封印が残る（`incident.md` の 4 章の 5） |
 
 - 動的確認の可否は版ではなく能力（窓を開く前の canary の記録）で決める。版は表示だけに使う
 
