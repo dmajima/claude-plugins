@@ -77,7 +77,7 @@ REASONS = {
     "deny.nonce_used": "probe run の nonce は使い捨てです（同じ nonce の witness が既にあります）",
     "deny.witness_write": "probe run の witness を書けません",
     "deny.write_area": "Write の書き先が許可領域の外です",
-    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net の自動マウントの場所。/net は . と .. を解いた綴りでも見ます）を含むか、文字列ではありません",
+    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net の自動マウントの場所。/net は . と .. を解いた綴りと、作業ディレクトリと結んだ相対の綴りでも見ます。作業ディレクトリが分からないときは . と .. を含む相対の綴りも止めます）を含むか、文字列ではありません",
     "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
     "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
@@ -286,25 +286,34 @@ def network_anywhere(value):
     return isinstance(value, str) and bool(_DOUBLE_SEPARATOR.search(value) or _NT_PREFIX.search(value))
 
 
-def path_fields_ok(tool, tool_input):
+def _dotted_relative(value):
+    """LD-103 の (1): / で始まらない（相対の）値で、/ で分けた部分に . か .. があるか"""
+    return not value.startswith("/") and any(part in (".", "..") for part in value.split("/"))
+
+
+def path_fields_ok(tool, tool_input, cwd=None):
     """LD-88・LD-94・LD-98: Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が
     無いのはよい）。値は JS の trim と同じ文字を先頭と末尾から除いてから（LD-98 の (1)）、Read の file_path は先頭の綴り、
     Grep の path と Glob の path・pattern は位置によらず確かめる。どの欄も、Windows でない OS では /net の自動マウントの場所を
     止める（core/netspell.path_network。LD-98 の補い）。/net は、元の綴りの先頭と、. と .. を字句どおりに解いた綴り（解く途中を
-    含む）の両方で見る（LD-100 の (1)。相対の値は作業ディレクトリと結ばない）。文字列だけで決め、realpath・lstat・open などを
-    呼ばない"""
+    含む）の両方で見る（LD-100 の (1)）。LD-103 の (1): cwd（フックの入力の cwd）が / で始まる絶対パスなら、相対の値は cwd と
+    結んでから解く（netspell.path_network の base）。cwd が無い・絶対でないときは、. と .. の部分を含む相対の値を止める
+    （Windows でない OS だけ。止める側）。文字列だけで決め、realpath・lstat・open などを呼ばない"""
     fields = PATH_FIELDS.get(tool, ())
     if not fields:
         return True
     if not isinstance(tool_input, dict):
         return False
+    base = cwd if isinstance(cwd, str) and cwd.startswith("/") else None
     for name, scope in fields:
         if name in tool_input:
             value = tool_input[name]
             if not isinstance(value, str):
                 return False
             value = js_trim(value)
-            if netspell.path_network(value) or (scope == "any" and network_anywhere(value)):
+            if netspell.path_network(value, base=base) or (scope == "any" and network_anywhere(value)):
+                return False
+            if base is None and not netspell.WINDOWS and _dotted_relative(value):
                 return False
     return True
 
@@ -697,7 +706,7 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
     tool = data["tool_name"]
     tool_input = data.get("tool_input")
     if tool in allow.fast:
-        if path_fields_ok(tool, tool_input):
+        if path_fields_ok(tool, tool_input, data.get("cwd")):
             return Decision(0, "allow.sealed_fast"), None
         return denied, None
     if tool == "AskUserQuestion":
@@ -760,7 +769,7 @@ def decide_window(raw, sid, deps, plugin_root, allow=None):
     elif tool not in allow.names:
         decision = _deny("deny.not_allowed", deps, sid)
     elif tool in allow.fast:
-        if path_fields_ok(tool, tool_input):
+        if path_fields_ok(tool, tool_input, data.get("cwd")):
             decision = Decision(0, "allow.fast")
         else:
             decision = _deny("deny.network_path", deps, sid)

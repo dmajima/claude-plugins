@@ -507,7 +507,9 @@ guard_path_value_ok() {
   # LD-98 の補い（core/netspell の path_network と同じ規則）: Windows でない OS では、/net で始まる自動マウントの場所（大文字
   # 小文字を区別しない）も止める。1 文字目が空白・印字できる ASCII の外（全角空白・BOM など、JS の trim で除かれ得る文字）の値は、
   # どの欄も python の段が trim してから判定する。LD-100 の (1): . と .. の部分（区切りの間の . と ..、末尾の . と ..）を含む値は、
-  # どの欄も python の段が字句どおりに解いてから /net を判定する（/./net/…・/usr/../net/… を先頭の綴りだけで通さない）
+  # どの欄も python の段が字句どおりに解いてから /net を判定する（/./net/…・/usr/../net/… を先頭の綴りだけで通さない）。
+  # LD-103 の (2): . と .. で始まる相対の値（.・..・./…・../…）も python の段に回す（python の段が入力の cwd と結んでから判定し、
+  # cwd が分からなければ止める）
   case ${OSTYPE:-} in
     msys* | cygwin*) ;;
     *)
@@ -515,6 +517,7 @@ guard_path_value_ok() {
         /[Nn][Ee][Tt] | /[Nn][Ee][Tt]/*) return 1 ;;
         [!!-~]*) return 1 ;;
         *[/$s].[/$s]* | *[/$s]..[/$s]* | *[/$s]. | *[/$s]..) return 1 ;;
+        . | .. | .[/$s]* | ..[/$s]*) return 1 ;;
       esac
       ;;
   esac

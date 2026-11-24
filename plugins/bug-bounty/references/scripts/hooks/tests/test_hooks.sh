@@ -749,6 +749,9 @@ case "$(uname -s)" in
     # LD-100 の (1): Windows では . と .. を含む綴りも高速経路のまま（/net の判定は Windows でない OS だけ）
     th_input Read '{"file_path":"/./net/attacker.example/s"}'
     th_check hk-w-automount-dot-windows 0 - -
+    # LD-103: Windows では .. で始まる相対の値も高速経路のまま（作業ディレクトリと結ぶ判定は Windows でない OS だけ）
+    th_input Grep '{"pattern":"x","path":"../../net/attacker.example"}' "$TH_SID" /a/b
+    th_check hk-w-cwd-up-windows 0 - -
     ;;
   *)
     th_input Read '{"file_path":"/net/attacker.example/s/x"}'
@@ -771,6 +774,25 @@ case "$(uname -s)" in
     th_pycheck hk-w-automount-dot-local 0 - allow.fast
     th_input Read '{"file_path":"/x/.."}'
     th_pycheck hk-w-automount-end-up-local 0 - allow.fast
+    # LD-103: 相対の値は、フックの入力の cwd（/ で始まる絶対パス）と結んで解いても /net を判定する。bash の段は . と .. で始まる
+    # 値を python の段に回す。浅い cwd の ../../net/… は止まり、深い cwd で /net に届かない相対の値は通る。cwd が絶対パスでない
+    # （th_input の既定は x）ときは、. と .. を含む相対の値を止める
+    th_input Grep '{"pattern":"x","path":"../../net/attacker.example"}' "$TH_SID" /a/b
+    th_pycheck hk-w-cwd-shallow-grep 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*","path":"../../net/attacker.example"}' "$TH_SID" /a/b
+    th_pycheck hk-w-cwd-shallow-glob 2 'パスの欄が' deny.network_path
+    th_input Read '{"file_path":"../../net/attacker.example/s"}' "$TH_SID" /a/b
+    th_pycheck hk-w-cwd-shallow-read 2 'パスの欄が' deny.network_path
+    th_input Grep '{"pattern":"x","path":"../../net/attacker.example"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-cwd-deep-grep 0 - allow.fast
+    th_input Glob '{"pattern":"*","path":"../src"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-cwd-deep-glob 0 - allow.fast
+    th_input Grep '{"pattern":"x","path":"../src"}'
+    th_pycheck hk-w-cwd-relative-up 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"./*.py"}'
+    th_pycheck hk-w-cwd-relative-dot 2 'パスの欄が' deny.network_path
+    th_input Grep '{"pattern":"x","path":"src/x"}'
+    th_check hk-w-cwd-relative-plain 0 - -
     ;;
 esac
 th_input Read '{"file_path":"/network/x"}'
@@ -1205,6 +1227,12 @@ th_sealed_rows() {
   case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) th_check "$p-grep-automount-through-windows" 0 - - ;;
     *) th_check "$p-grep-automount-through" 2 "$TH_SEAL_MSG" - ;;
+  esac
+  # LD-103 の (2): .. で始まる相対の値も、封印のモードでは bash の段だけで止める（cwd によらない。Windows では高速経路のまま）
+  th_input Grep '{"pattern":"x","path":"../src"}' "$TH_SID" /a/b/c/d/e
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-grep-cwd-up-windows" 0 - - ;;
+    *) th_check "$p-grep-cwd-up" 2 "$TH_SEAL_MSG" - ;;
   esac
   th_input Grep '{"pattern":"x","path":"C:/src"}'
   th_check "$p-grep" 0 - -
