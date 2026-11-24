@@ -118,7 +118,7 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 
 1. next の `ask make --run <R> --step retest`（B11）を実行する。data.ask が null（動的確認の計画が無い）なら質問を出さずに 6 章の B23 へ
 2. 出す前に、この実行で出した AQ の回数（audit-scope の env の段の step=env・layers・rerun を含む）を数える。出すと上限（2 回。step=layers を出した実行は 3 回）を超えるときは、出さずに `audit-retest: 停止（質問の上限）` で戻る
-3. data.ask.questions をそのまま AQ に渡す（① 対象は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。② 計画の承認の問は、計画本文の 1 行目の末尾に、送信先・計画ダイジェストの先頭（その実行で入力した検証環境の承諾の期間と、結び付けの無い実行で登録した環境の印があればそれも）の括弧を足したもの。括弧を省かない）。questions のほかの欄（answers・annotations・preview・metadata など）を入れない。回答の書き方は [rules.md](rules.md) の 2 章
+3. data.ask.questions をそのまま AQ に渡す（① 対象は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。② 計画の承認の問は、計画本文の 1 行目の末尾に、送信先・計画ダイジェストの先頭（その実行で入力した検証環境の承諾の期間と、結び付けの無い登録の印〔窓を開いていない実行で登録した環境と、ループバックの環境〕があればそれも）の括弧を足したもの。括弧を省かない）。questions のほかの欄（answers・annotations・preview・metadata など）を入れない。回答の書き方は [rules.md](rules.md) の 2 章
 4. 回答を next の Write の path（`answer-retest.json`）に書き、next の `ask record --run <R> --step retest --inbox answer-retest.json`（B12）を実行する
 
 | AQ の結果 | 動作 |
