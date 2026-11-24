@@ -144,7 +144,8 @@ class Setups(object):
     def layers_answered(self):
         self.env_partial()
         env = self.ok(make(self.home, "layers"))
-        self.home.answer(env, [[0]])
+        # 前段の層「無い」・第三者の層「運用委託」
+        self.home.answer(env, [[2], [0]])
 
     def env_registered(self):
         """公開アドレスの検証環境 e1 を登録した（④ はこれから配置）"""
@@ -213,7 +214,8 @@ class ScopeChangeAfterRead(unittest.TestCase):
         """入口（dispatch）を通しても止まり、止めた段は state.steps に残らない（終了コード 0 以外は残さない）"""
         home = lib.Home(mode="retest")
         self.addCleanup(home.close)
-        home.set_target(hook=None)
+        # B03 を通った（窓は開いていない）実行。B03 の前の B04〜B30 は入口が使い方の誤りにする（LD-94 の (3)）
+        home.set_target(hook="not_confirmed")
         Setups(self, home).self_asset()
         set_steps(home, ["retest select", "retest static"])
         code, env = lib.call_dispatch(["ask", "make", "--run", RUN, "--step", "env"], home.deps)

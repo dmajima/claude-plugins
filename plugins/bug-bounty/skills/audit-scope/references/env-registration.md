@@ -90,11 +90,12 @@ retest の版確認（B23。SC-20）を「確認済み」にするには、配�
 
 ## 4. 関与する層（step=layers。① が「一部だけ」のとき）
 
-1. next の `ask make --run <R> --step layers` → AskUserQuestion（関与する層。複数選択）→ Write `answer-layers.json` → next の `ask record --run <R> --step layers --inbox answer-layers.json`
+1. next の `ask make --run <R> --step layers` → AskUserQuestion（関与する層の 2 問: 前段の層〔1 つ選ぶ〕・第三者の層〔複数選択〕）→ Write `answer-layers.json`（`answers` は 2 個）→ next の `ask record --run <R> --step layers --inbox answer-layers.json`
 2. B12 の next に従う。検証環境は next の `consent template` へ（5 章）。本番相当（② が「はい」以外）は next が空（reasons は PROD_UNSUPPORTED）で、`audit-scope env: 完了（登録 <env_id>・production）`
 
 - 層の質問を出した実行だけ、retest の質問は 3 回まで（step=env・step=layers・計画の承認）。回数は呼び出し元が数える
-- 「マネージド・SaaS・WAF・CDN」を選ぶと、前段がある環境として記録され、非再現は修正の証拠にならない（スクリプトが判定する）
+- 前段の層が「ある」「分からない」のときは、前段がある環境として記録され、非再現は修正の証拠にならない（スクリプトが判定する）
+- 第三者の層で何も選ばない・自由記入・「関与する第三者は無い」とほかを同時に選んだ答えは、「分からない」として両方の層が関与するものとして記録される（スクリプトが決める）。複数選択の結果を選択肢に分けられないときは B12 が ANSWER_NOT_BOUND で止める
 
 ## 5. 検証環境の承諾の入力要求（B08・B09）
 

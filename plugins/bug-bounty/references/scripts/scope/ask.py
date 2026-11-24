@@ -73,8 +73,11 @@ BINDING_TEXT = {
     "missing": "この質問への AskUserQuestion の回答の記録（フックの記録）がありません",
     "duplicate": "同じ質問への AskUserQuestion の回答の記録が 2 件以上あります（同じ質問を出し直しています）",
     "used": "この質問への AskUserQuestion の回答の記録は使用済みです",
+    "unparsed": "複数選択の回答を選択肢に分けられません（回答の区切りが想定と合いません）。選んだ項目を落とさないよう、回答を記録しません",
     "mismatch": "inbox の回答が、利用者が AskUserQuestion で答えた記録と一致しません",
 }
+# 質問を出し直したときに、前の発行への未使用の回答の記録を捨てた旨（LD-95 の (5)。件数を差し込む）
+DISCARDED_LINE = "同じ質問を出し直したため、前の質問への回答の記録 %d 件を使用済み（中止）にしました"
 # 宛先の入力の雛形。返事は行ごとに最初のコロンで見出しと値に分けるので、見出しの（…）の中にコロンを書かない
 # （雛形の行を写して値を足した返事も読めるようにする）
 ENV_URL_TEMPLATE = (
@@ -214,20 +217,43 @@ def destinations(plan_doc):
     return unique
 
 
-def binding_suffix(plan_doc):
-    """承認の問の文の 1 行目の末尾に足す括弧（送信先と計画ダイジェストの先頭。件数・確認クラス・区分は計画本文の行にある）"""
+def env_consent_text(run_doc):
+    """この実行で入力した検証環境の承諾（自身・自社）の期間（承認のときに記録するもの。計画本文は記録済みの承諾しか示さない
+    ので、承認の問の文に足して結び付ける。LD-95 の (6)）。入力が無ければ None"""
+    consent_input = run_doc.get("consent_input") if isinstance(run_doc, dict) else None
+    if isinstance(consent_input, dict) and consent_input.get("kind") == "env":
+        return "承諾 期間 %s〜%s（この実行の入力）" % (consent_input.get("start"), consent_input.get("end"))
+    return None
+
+
+def unbound_env_text(plan_doc, scope_doc):
+    """計画の動的環境が、回答の結び付けの無い実行（窓を開いていない実行）で登録されたものならその旨（LD-95 の補足）。
+    印の無い環境（印を付ける前の登録）も、結び付けを確かめられないので同じに扱う"""
+    dynamic = plan_doc.get("dynamic")
+    if not isinstance(dynamic, dict) or not isinstance(scope_doc, dict):
+        return None
+    env = scope_guard.env_by_id(scope_doc, dynamic.get("env_id"))
+    if env is None or env.get("registered_unbound") is False:
+        return None
+    return "環境 %s は回答の結び付けの無い実行で登録" % env["env_id"]
+
+
+def binding_suffix(plan_doc, extra=()):
+    """承認の問の文の 1 行目の末尾に足す括弧（送信先・extra〔承諾の期間・登録の印〕・計画ダイジェストの先頭。件数・確認クラス・
+    区分は計画本文の行にある）"""
     parts = []
     shown = destinations(plan_doc)
     if shown:
         parts.append("送信先 " + "・".join(shown))
+    parts.extend(item for item in extra if item)
     parts.append("計画 " + plan_doc["plan_hash"][:PLAN_DIGEST_HEAD])
     return "（" + "／".join(parts) + "）"
 
 
-def approval_text(plan_doc):
+def approval_text(plan_doc, run_doc=None, scope_doc=None):
     """承認の問の文: 計画本文（8 行以内）の 1 行目の末尾に必須の項目を足したもの（行の数は変えない）"""
     lines = list(plan_doc["body"][:MAX_BODY_LINES])
-    lines[0] = lines[0] + binding_suffix(plan_doc)
+    lines[0] = lines[0] + binding_suffix(plan_doc, (env_consent_text(run_doc), unbound_env_text(plan_doc, scope_doc)))
     return "\n".join(lines)
 
 
@@ -322,7 +348,20 @@ def _approval_option_texts(plan_doc, run_id, local):
     ]
 
 
-def customer_questions():
+def consent_points(consent_input):
+    """⑤ の問の文に入れる、この実行で入力した顧客の承諾の要点（顧客名・承諾書の参照・期間。問のハッシュで結び付ける。
+    LD-95 の (6)）。入力が無ければ空"""
+    if not (isinstance(consent_input, dict) and consent_input.get("kind") == "customer"):
+        return ""
+    return "（顧客 %s・承諾書 %s・期間 %s〜%s）" % (
+        consent_input.get("customer_name"),
+        consent_input.get("document_ref"),
+        consent_input.get("start"),
+        consent_input.get("end"),
+    )
+
+
+def customer_questions(consent_input=None):
     return [
         _question(
             "approver",
@@ -336,7 +375,7 @@ def customer_questions():
         ),
         _question(
             "coverage",
-            "⑤ 承諾書・受託契約・NDA は、この診断の対象・種類（静的・依存・設定）・今日の日付を許していますか",
+            "⑤ 承諾書%s・受託契約・NDA は、この診断の対象・種類（静的・依存・設定）・今日の日付を許していますか" % consent_points(consent_input),
             "承諾書の範囲",
             [
                 _option("含まない・不明", "診断しません", "unknown"),
@@ -358,10 +397,11 @@ def customer_questions():
     ]
 
 
-def approve_questions(plan_doc, run_id, with_customer):
+def approve_questions(plan_doc, run_id, with_customer, run_doc=None, scope_doc=None):
     local = isinstance(plan_doc.get("dynamic"), dict) and plan_doc["dynamic"]["class"] == "local"
-    approval = _question("approval", approval_text(plan_doc), "実行の承認", _approval_option_texts(plan_doc, run_id, local))
-    return (customer_questions() if with_customer else []) + [approval]
+    approval = _question("approval", approval_text(plan_doc, run_doc, scope_doc), "実行の承認", _approval_option_texts(plan_doc, run_id, local))
+    consent_input = (run_doc or {}).get("consent_input") if isinstance(run_doc, dict) else None
+    return (customer_questions(consent_input) if with_customer else []) + [approval]
 
 
 def rerun_questions(diffs, run_id, acceptance=None):
@@ -433,23 +473,62 @@ def env_questions(draft, run_id):
     return questions
 
 
+# 第三者が関与する層の種類（関与する層の 2 問目の選択肢。前段の層〔managed_saas_edge〕は 1 問目で 1 つ選ばせる）
+THIRD_PARTY_LAYERS = ("outsourced_ops", "partner_group")
+
+
 def layers_questions():
+    """関与する層（① が「一部だけ」の環境。LD-95 の (1)）。各 3 択以内（AC-30）に「無い」の明示の選択肢を置くため 2 問に分ける。
+    最も判定に効く前段の層（非再現を修正の証拠にしない）は、複数選択の区切りに頼らない 1 つ選ぶ問にする。何も選ばない・
+    自由記入・「無い」とほかを同時に選んだ答えは「分からない」として、関与するものとして記録する（layer_choice）"""
     return [
         _question(
+            "edge",
+            "関与する層 1: この環境の前段に、事業者が管理する層（マネージド・SaaS・WAF・CDN）がありますか（ある・分からないときは、非再現を修正の証拠にしません）",
+            "前段の層",
+            [
+                _option("分からない", "前段の層があるものとして扱います（非再現を修正の証拠にしません）", "unknown"),
+                _option("ある", "事業者が管理する層が前段にあります（非再現を修正の証拠にしません）", "yes"),
+                _option("無い", "事業者が管理する層を通らずに、配信元に直接届きます", "no"),
+            ],
+        ),
+        _question(
             "layers",
-            "関与する層をすべて選んでください（第三者が関与する層は、その管理者の承諾か事業者のポリシーの許可範囲が要ります）",
-            "関与する層",
+            "関与する層 2: 第三者が関与する層をすべて選んでください（第三者が関与する層は、その管理者の承諾か事業者のポリシーの許可範囲が要ります。何も選ばないときは、分からないとして両方が関与するものと扱います）",
+            "第三者の層",
             [
                 _option("運用委託", "運用を委託している事業者が関与します", "outsourced_ops"),
-                _option("マネージド・SaaS・WAF・CDN", "事業者が管理する層が前段にあります（非再現を修正の証拠にしません）", "managed_saas_edge"),
                 _option("取引先・グループ会社の環境", "取引先・グループ会社の環境が関与します", "partner_group"),
+                _option("関与する第三者は無い", "自社だけが管理している環境です", "none"),
             ],
             multi=True,
-        )
+        ),
     ]
 
 
-def retest_questions(plan_doc, run_id, ask_target):
+def layer_choice(answers):
+    """関与する層の 2 問の答え → (層の種類の並び〔LAYER_KINDS の順〕, edge_present, 分からないとして扱った問の見出し)。
+    1 問目は「ある」「無い」以外（分からない・自由記入・答えなし）を前段の層ありとし、2 問目は「無い」だけを選んだときだけ
+    第三者なしとする（何も選ばない・自由記入・「無い」とほかの同時の選択は、両方の種類ありとする）"""
+    unknown = []
+    edge = _single(answers, "edge", "unknown")
+    if edge not in ("yes", "no"):
+        edge = "unknown"
+        unknown.append("前段の層")
+    item = answers.get("layers") or {"codes": [], "other": False}
+    codes = list(item["codes"])
+    if codes == ["none"] and not item["other"]:
+        third = []
+    elif codes and "none" not in codes and not item["other"]:
+        third = [kind for kind in THIRD_PARTY_LAYERS if kind in codes]
+    else:
+        third = list(THIRD_PARTY_LAYERS)
+        unknown.append("第三者の層")
+    kinds = (["managed_saas_edge"] if edge != "no" else []) + third
+    return [kind for kind in scope_guard.LAYER_KINDS if kind in kinds], edge != "no", unknown
+
+
+def retest_questions(plan_doc, run_id, ask_target, run_doc=None, scope_doc=None):
     """retest の質問（① 再確認の対象〔変種があるとき〕・計画の承認）。本文は計画の body（2 行目に要求の群ごとの経路・
     パラメータ・確認のクラス・件数〔plan.content_line〕）。変種の選択肢には、その変種の計画（承認が結び付く計画ダイジェスト
     の計画）の要求の件数を出し、① を出すときの承認の件数は「最大」と書く（選んだ変種の分だけを送るため）"""
@@ -468,7 +547,7 @@ def retest_questions(plan_doc, run_id, ask_target):
     questions.append(
         _question(
             "approval",
-            approval_text(plan_doc),
+            approval_text(plan_doc, run_doc, scope_doc),
             "計画の承認",
             [
                 _option("実施しない", "動的確認をしません（静的の再検査は続けます）", "abort"),
@@ -515,6 +594,34 @@ def issue(deps, run_id, step, built, plan_hash=None):
     safe_io.write_json(ask_tmp_path(deps, run_id, step), record, roots)
     common.log_event(deps, run_id, "question_issued", {"step": step, "question_hash": record["question_hash"], "plan_hash": plan_hash})
     return record
+
+
+def discard_previous(deps, run_id, step, state):
+    """同じ step の質問を出し直す前に、前の発行への未使用の回答の記録を使用済み（中止）にする（LD-95 の (5)。窓を開いた
+    実行だけ）。捨てた記録の tool_use_id の並び"""
+    if not window_opened(state):
+        return []
+    try:
+        previous = load_issued(deps, run_id, step)
+    except BBError:
+        previous = None
+    if previous is None:
+        return []
+    discarded = askbind.discard(
+        deps, state.get("session_id"), previous["question_hash"], previous["issued_at"], window_confirmed_at(state), run_id, step
+    )
+    if discarded:
+        common.log_event(
+            deps, run_id, "answer_discarded", {"step": step, "question_hash": previous["question_hash"], "tool_use_ids": discarded, "reason": "reissued"}
+        )
+    return discarded
+
+
+def _issue(deps, run_id, step, state, built, plan_hash=None):
+    """質問を発行して ask make の封筒を返す（出し直しのときは、前の発行への未使用の回答を捨てた旨を display に出す）"""
+    discarded = discard_previous(deps, run_id, step, state)
+    record = issue(deps, run_id, step, built, plan_hash)
+    return _ask_envelope(deps, run_id, step, record, display=[DISCARDED_LINE % len(discarded)] if discarded else ())
 
 
 def load_issued(deps, run_id, step):
@@ -697,14 +804,14 @@ def make(deps, run_id, step):
     if step == "asset":
         remote, _remote_status = scope_guard.current_remote(deps, state)
         built = asset_questions(state, run_id, remote, _acceptance_question_for(deps, run_id))
-        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built))
+        return _issue(deps, run_id, step, state, built)
     if step == "rerun":
         consent_doc, _cs = consent_mod.load_consent(deps, loc)
         diffs = scope_guard.scope_diffs(deps, state, scope_doc, consent_doc, today) if scope_doc else []
         built = rerun_questions(diffs, run_id, _acceptance_question_for(deps, run_id))
         if not built:
             return _no_question(cmd, run_id, ["前回からの差分も、確かめる受容もありません（質問を出しません）"], data={"step": step})
-        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built))
+        return _issue(deps, run_id, step, state, built)
     if step in ("approve", "retest"):
         plan_doc, plan_status, loc = plan_mod.load_plan(deps, state, run_id)
         if plan_doc is None:
@@ -715,8 +822,8 @@ def make(deps, run_id, step):
                 return _no_question(cmd, run_id, ["動的確認の計画が無いため、計画の承認の質問を出しません（静的の再検査は続けます）"], data={"step": step})
             args = state.get("args") if isinstance(state.get("args"), dict) else {}
             ask_target = not args.get("finding_ids") and not args.get("report_id")
-            built = retest_questions(plan_doc, run_id, ask_target)
-            return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built, plan_doc["plan_hash"]))
+            built = retest_questions(plan_doc, run_id, ask_target, run_doc, scope_doc)
+            return _issue(deps, run_id, step, state, built, plan_doc["plan_hash"])
         pending = scope_guard.rerun_pending(deps, state, run_doc)
         if pending:
             # 再実行で差分があるときは ② の前に rerun の 1 問を答えてもらう（B07 の next が承諾の入力を先にしたときも抜けない）
@@ -736,8 +843,8 @@ def make(deps, run_id, step):
                 return common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["顧客の承諾の記録がありません"])
             # この実行で承諾を入力し直したとき（更新）は、記録が有効でも ③⑤⑥ を聞いて新しい承諾を記録する
             with_customer = consent_input is not None or not recorded_ok
-        built = approve_questions(plan_doc, run_id, with_customer)
-        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, built, plan_doc["plan_hash"]))
+        built = approve_questions(plan_doc, run_id, with_customer, run_doc, scope_doc)
+        return _issue(deps, run_id, step, state, built, plan_doc["plan_hash"])
     if step == "env":
         asset_class = _pending_asset(run_doc) or (scope_doc["asset_class"] if scope_doc else None)
         if asset_class == "customer":
@@ -750,12 +857,12 @@ def make(deps, run_id, step):
             entry = common.entry_spelling(deps, run_id)
             next_steps = [output.write_next(path), output.bash_next(entry, "ask record --run %s --step env --inbox %s" % (run_id, ENV_URL_INPUT))]
             return _no_question(cmd, run_id, list(ENV_URL_TEMPLATE), data={"step": step, "need_input": True, "inbox": path, "template": list(ENV_URL_TEMPLATE)}, next_=next_steps)
-        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, env_questions(draft, run_id)))
+        return _issue(deps, run_id, step, state, env_questions(draft, run_id))
     if step == "layers":
         draft = run_doc.get("env_draft") if isinstance(run_doc.get("env_draft"), dict) else None
         if draft is None or not draft.get("env_id"):
             raise BBError("関与する層を確かめる動的環境がありません（ask record --step env の後に呼んでください）", exit_code=1)
-        return _ask_envelope(deps, run_id, step, issue(deps, run_id, step, layers_questions()))
+        return _issue(deps, run_id, step, state, layers_questions())
     raise common.UsageError("未知の step")
 
 
@@ -807,6 +914,12 @@ def window_opened(state):
     return hook.get("status") == "confirmed"
 
 
+def window_confirmed_at(state):
+    """窓の確認の時刻（B03 が state.hook.at に書いた値。回答の記録はこれより前のものを数えない。LD-95 の (4)）"""
+    hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
+    return hook.get("at")
+
+
 def bind_answer(deps, run_id, state, record, answer):
     """inbox の回答を AskUserQuestion の回答の記録に結び付ける（LD-86 の (3)(5)）。(結び付けの記録, 止めた封筒か None)。
     窓を開いていない実行は結び付けられないので {"answer_binding": "none"}。照らす session_id は実行の状態から取る"""
@@ -819,7 +932,9 @@ def bind_answer(deps, run_id, state, record, answer):
         ]
     except (askbind.AskShapeError, KeyError):
         raise AnswerInvalid("回答を問に結び付けられません")
-    doc, why = askbind.bind(deps, state.get("session_id"), record["question_hash"], record["issued_at"], expected, run_id, record["step"])
+    doc, why = askbind.bind(
+        deps, state.get("session_id"), record["question_hash"], record["issued_at"], window_confirmed_at(state), expected, run_id, record["step"]
+    )
     if doc is None:
         stopped = common.stop_envelope(
             "ask record", run_id, "ANSWER_NOT_BOUND", display=[BINDING_TEXT[why]], data={"step": record["step"], "binding": why}
@@ -1353,6 +1468,8 @@ def record_env_input(deps, run_id, state, run_doc, inbox_name):
     scope_doc["production_hosts"] = production
     if scope_guard.is_loopback_host(target):
         env = _env_from_target(scope_guard.next_env_id(scope_doc), target, [], today, version_source)
+        # 回答の結び付けの無い実行で登録したかの印（LD-95 の補足。承認の問の文に出す）
+        env["registered_unbound"] = not window_opened(state)
         scope_doc["environments"].append(env)
         scope_guard.save_scope(deps, loc, scope_doc, run_id)
         run_doc["env_draft"] = {"env_id": env["env_id"], "registered": True, "host": target.host, "address_class": "loopback"}
@@ -1408,6 +1525,7 @@ def record_env(deps, run_id, state, run_doc, record, answers):
     env = _env_from_target(scope_guard.next_env_id(scope_doc), target, draft["cidrs"], today, version_source)
     env["condition"] = {"answer": condition, "at": common.now_iso(deps)}
     env["admin_can_change"] = admin
+    env["registered_unbound"] = not window_opened(state)
     if ownership is not None:
         env["ownership"] = {"method": "well_known" if ownership in ("will_place", "placed") else "passive_only", "token": None, "verified_at": None}
     scope_doc["environments"].append(env)
@@ -1444,9 +1562,9 @@ def record_layers(deps, run_id, state, run_doc, record, answers):
     env = scope_guard.env_by_id(scope_doc, draft.get("env_id")) if draft and scope_doc else None
     if env is None:
         raise BBError("関与する層を記録する動的環境がありません", exit_code=1)
-    selected = [code for code in (answers.get("layers") or {"codes": []})["codes"] if code in scope_guard.LAYER_KINDS]
-    env["layers"] = [{"kind": kind} for kind in scope_guard.LAYER_KINDS if kind in selected]
-    env["edge_present"] = "managed_saas_edge" in selected
+    selected, edge_present, unknown = layer_choice(answers)
+    env["layers"] = [{"kind": kind} for kind in selected]
+    env["edge_present"] = edge_present
     scope_guard.save_scope(deps, loc, scope_doc, run_id)
     draft.update({"registered": True, "layers": selected, "layers_pending": False})
     run_doc["env_draft"] = draft
@@ -1454,6 +1572,8 @@ def record_layers(deps, run_id, state, run_doc, record, answers):
     flush_records(deps, run_id, loc)
     entry = common.entry_spelling(deps, run_id)
     display = ["関与する層を記録しました（%d 件）" % len(selected)]
+    if unknown:
+        display.append("分からない・答えの無い層（%s）は、関与するものとして記録しました" % "・".join(unknown))
     if scope_guard.env_class(env) == "production":
         # 本番相当の環境は承諾の雛形を求めない（LD-58 の (2)。record_env と同じ）
         display.append(fixedtext.get("FT-M.production"))

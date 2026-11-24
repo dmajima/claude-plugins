@@ -16,8 +16,8 @@
     {"id": "next-e02", "input": {"url": "https://10.1.2.3:8443/", "answers": [2, 2]}, "expect": {"class": "staging", "reasons": [], "next": ["consent template"]}},
     {"id": "next-e03", "input": {"url": "https://staging.example.com/", "answers": [2, 1, 1]}, "expect": {"class": "production", "reasons": ["PROD_UNSUPPORTED"], "next": []}},
     {"id": "next-e04", "input": {"url": "https://10.1.2.3:8443/", "answers": [2, 0]}, "expect": {"class": "production", "reasons": ["PROD_UNSUPPORTED"], "next": []}},
-    {"id": "next-e05", "input": {"url": "https://10.1.2.3:8443/", "answers": [1, 2], "layers": [0]}, "expect": {"class": "staging", "reasons": [], "next": ["ask make"], "layers_reasons": [], "layers_next": ["consent template"]}},
-    {"id": "next-e06", "input": {"url": "https://staging.example.com/", "answers": [1, 1, 1], "layers": [1]}, "expect": {"class": "production", "reasons": ["PROD_UNSUPPORTED"], "next": ["ask make"], "layers_reasons": ["PROD_UNSUPPORTED"], "layers_next": []}}
+    {"id": "next-e05", "input": {"url": "https://10.1.2.3:8443/", "answers": [1, 2], "layers": [[2], [0]]}, "expect": {"class": "staging", "reasons": [], "next": ["ask make"], "layers_reasons": [], "layers_next": ["consent template"]}},
+    {"id": "next-e06", "input": {"url": "https://staging.example.com/", "answers": [1, 1, 1], "layers": [[1], [2]]}, "expect": {"class": "production", "reasons": ["PROD_UNSUPPORTED"], "next": ["ask make"], "layers_reasons": ["PROD_UNSUPPORTED"], "layers_next": []}}
   ],
   "show": [
     {"id": "next-s01", "input": {"envs": ["staging_yes"], "consent": "valid"}, "expect": {"steps": ["retest"], "next": [], "env_consent": null, "retest_env": "e1"}},

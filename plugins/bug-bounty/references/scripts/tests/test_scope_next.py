@@ -151,7 +151,7 @@ class EnvRegistrationNext(unittest.TestCase):
                 if expect["next"] == ["ask make"]:
                     self.assertTrue(rests(env)[0].endswith("--step layers"))
                     code, env = make(home, "layers")
-                    code, env = record(home, "layers", home.answer(env, [spec["layers"]]))
+                    code, env = record(home, "layers", home.answer(env, spec["layers"]))
                     self.assertEqual((code, env["reasons"]), (0, expect["layers_reasons"]))
                     kinds_match(self, env, expect["layers_next"])
 

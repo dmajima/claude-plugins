@@ -22,7 +22,9 @@ import scope_testlib as lib  # noqa: E402
 import scope as common  # noqa: E402
 from core import askbind, jsonio, reasons, safe_io  # noqa: E402
 from scope import ask  # noqa: E402
+from scope import consent as consent_mod  # noqa: E402
 from scope import plan as plan_mod  # noqa: E402
+from scope import scope_guard  # noqa: E402
 
 RUN = lib.RUN_ID
 TABLE = lib.load_table("ld86_answer_binding.json")
@@ -148,8 +150,16 @@ class AnswerBinding(unittest.TestCase):
         if record_kind == "changed_question":
             questions[0]["question"] += "（言い換え）"
         if record_kind == "before_issue":
-            issued = ask.load_issued(home.deps, RUN, env["data"]["step"])["issued_at"]
-            return home.hook_record(env, selections, other, recorded_at=issued)
+            issued = jsonio.parse_iso_utc(ask.load_issued(home.deps, RUN, env["data"]["step"])["issued_at"])
+            return home.hook_record(env, selections, other, recorded_at=jsonio.iso_utc(issued - timedelta(milliseconds=1)))
+        if record_kind == "future":
+            return home.hook_record(env, selections, other, recorded_at=jsonio.iso_utc(home.clock() + timedelta(milliseconds=1)))
+        if record_kind == "before_window":
+            doc = home.hook_record(env, selections, other)
+            # 窓の確認の時刻を記録より後にする（窓を開く前に置いた記録を模す。LD-95 の (4)）
+            hook = dict(home.state()["hook"], at=jsonio.iso_utc(jsonio.parse_iso_utc(doc["recorded_at"]) + timedelta(milliseconds=1)))
+            home.update_state(hook=hook)
+            return doc
         if record_kind == "duplicate":
             home.hook_record(env, selections, other, tool_use_id="toolu_dup_1")
             return home.hook_record(env, selections, other, tool_use_id="toolu_dup_2")
@@ -161,7 +171,7 @@ class AnswerBinding(unittest.TestCase):
         selections = spec["selections"]
         inbox = home.answer(env, selections, hook_record=False)
         kind = case["record"]
-        if kind in ("match", "changed_question", "before_issue", "duplicate"):
+        if kind in ("match", "changed_question", "before_issue", "future", "before_window", "duplicate"):
             self.write_hook(home, env, selections, record_kind=kind)
         elif kind == "other_choice":
             home.hook_record(env, spec["other_choice"])
@@ -323,6 +333,163 @@ class RequiredItems(unittest.TestCase):
         home.hook_record(env, selections, questions=shown)
         code, out = record(home, "retest", inbox)
         self.assertEqual((code, out["stop"]["code"], out["data"]["binding"]), (10, CODE, "missing"))
+
+
+class Hardening(unittest.TestCase):
+    """LD-95 の (5) 質問の出し直し・(6) 承諾の要点を問の文に・補足 結び付けの無い実行で登録した環境の印"""
+
+    def home(self, mode, window=True):
+        home = lib.Home(mode=mode)
+        self.addCleanup(home.close)
+        home.set_target(hook="confirmed" if window else "not_confirmed")
+        home.update_state(session_id=lib.SESSION_ID)
+        return home
+
+    def events(self, home, name):
+        loc = common.location(home.deps, home.state())
+        rows = [json.loads(line) for line in safe_io.read_text(loc.path(common.run_rel(RUN, "runlog.jsonl"))).splitlines()]
+        return [row["data"] for row in rows if row["type"] == "event" and row["data"]["name"] == name]
+
+    def test_ld95_layers_question_shape(self):
+        # 各 3 択以内で「無い」の明示の選択肢を置くため 2 問（前段の層は 1 つ選ぶ問・先頭は安全側）
+        questions = [item[0] for item in ask.layers_questions()]
+        self.assertEqual([(question["header"], question["multiSelect"]) for question in questions], [("前段の層", False), ("第三者の層", True)])
+        self.assertTrue(all(len(question["options"]) <= ask.MAX_OPTIONS for question in questions))
+        self.assertEqual([item[2] for item in ask.layers_questions()], [["unknown", "yes", "no"], ["outsourced_ops", "partner_group", "none"]])
+
+    def test_ld95_layers_unknown_is_conservative(self):
+        # 層の種類は scope_guard.LAYER_KINDS の順（運用委託・前段の層・取引先）
+        both = ["outsourced_ops", "partner_group"]
+        rows = (
+            ("yes", ["outsourced_ops"], False, ["outsourced_ops", "managed_saas_edge"], True, []),
+            ("no", ["none"], False, [], False, []),
+            ("no", ["partner_group"], False, ["partner_group"], False, []),
+            ("unknown", ["none"], False, ["managed_saas_edge"], True, ["前段の層"]),
+            (None, ["none"], False, ["managed_saas_edge"], True, ["前段の層"]),
+            ("no", [], False, both, False, ["第三者の層"]),
+            ("no", ["none", "outsourced_ops"], False, both, False, ["第三者の層"]),
+            ("no", ["none"], True, both, False, ["第三者の層"]),
+            (None, [], False, ["outsourced_ops", "managed_saas_edge", "partner_group"], True, ["前段の層", "第三者の層"]),
+        )
+        for edge, codes, other, kinds, edge_present, unknown in rows:
+            with self.subTest(edge=edge, codes=codes, other=other):
+                answers = {"layers": {"codes": codes, "labels": [], "descriptions": [], "other": other}}
+                if edge is not None:
+                    answers["edge"] = {"codes": [edge], "labels": [], "descriptions": [], "other": False}
+                self.assertEqual(ask.layer_choice(answers), (kinds, edge_present, unknown))
+
+    def test_ld95_unparsed_layers_are_not_bound(self):
+        """区切りが ", " でない層の回答は ANSWER_NOT_BOUND（unparsed）で止め、環境の層を変えない（LD-95 の (1)）"""
+        home = self.home("retest")
+        env = scenario_layers(self, home)
+        questions = env["data"]["ask"]["questions"]
+        inbox = home.answer(env, [[2], [0, 1]], hook_record=False)
+        raw = {questions[0]["question"]: "無い", questions[1]["question"]: "運用委託,取引先・グループ会社の環境"}
+        home.hook_record(env, [[2], [0, 1]], answers=raw)
+        scope_before, _status, _loc = scope_guard.load_scope(home.deps, home.state())
+        before = snapshot(home.root)
+        code, out = record(home, "layers", inbox)
+        self.assertEqual((code, out["stop"]["code"], out["data"]["binding"]), (10, CODE, "unparsed"))
+        self.assertEqual(out["display"][0], ask.BINDING_TEXT["unparsed"])
+        self.assertEqual(snapshot(home.root), before)
+        self.assertEqual(scope_guard.load_scope(home.deps, home.state())[0]["environments"], scope_before["environments"])
+
+    def test_ld95_reissue_discards_previous_answer(self):
+        home = self.home("audit")
+        env = scenario_approve(self, home)
+        # 利用者は「中止」と答えた。モデルはそれを記録せずに、同じ質問を出し直す
+        first = home.hook_record(env, [[0]])
+        env2 = ok(self, make(home, "approve"))
+        self.assertEqual(env2["display"], [ask.DISCARDED_LINE % 1])
+        marker = safe_io.read_json(askbind.answers_used_path(home.deps, lib.SESSION_ID, first["tool_use_id"]))
+        self.assertEqual((marker["reason"], marker["step"]), ("reissued", "approve"))
+        self.assertEqual([event["tool_use_ids"] for event in self.events(home, "answer_discarded")], [[first["tool_use_id"]]])
+        # 出し直した質問に利用者が答えていないのに「実行」と書いても、捨てた回答は使えない
+        inbox = home.answer(env2, [[1]], hook_record=False)
+        code, out = record(home, "approve", inbox)
+        self.assertEqual((code, out["data"]["binding"]), (10, "used"))
+        # 出し直した質問に利用者が答えれば受け付ける（出し直し自体は止めない）
+        home.hook_record(env2, [[1]])
+        code, out = record(home, "approve", inbox)
+        self.assertEqual((code, out["data"]["approved"]), (0, True))
+        # 窓の無い実行は捨てる記録が無い（結び付けをしない）
+        plain = self.home("audit", window=False)
+        env = scenario_approve(self, plain)
+        self.assertEqual(ok(self, make(plain, "approve"))["display"], [])
+
+    def customer_approve(self, home):
+        env = ok(self, make(home, "asset"))
+        ok(self, record(home, "asset", home.answer(env, [[2]])))
+        ok(self, lib.call(consent_mod, ["consent", "template", "--run", RUN], home.deps))
+        today = lib.NOW.date()
+        home.write_inbox(
+            "consent-1.txt",
+            "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n"
+            "開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat()),
+        )
+        ok(self, lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", "consent-1.txt"], home.deps))
+        ok(self, lib.call(plan_mod, ["plan", "make", "--run", RUN], home.deps))
+        env = ok(self, make(home, "approve"))
+        home.clock.advance(10)
+        return env
+
+    def test_ld95_customer_consent_points_are_bound(self):
+        home = self.home("audit")
+        env = self.customer_approve(home)
+        today = lib.NOW.date()
+        points = "（顧客 株式会社サンプル・承諾書 SOW-2026-001・期間 %s〜%s）" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat())
+        coverage = env["data"]["ask"]["questions"][1]
+        self.assertEqual(coverage["header"], "承諾書の範囲")
+        self.assertTrue(coverage["question"].startswith("⑤ 承諾書" + points + "・受託契約・NDA は"), coverage["question"])
+        # 要点を省いた問への回答は、発行と問のハッシュが合わず結び付かない
+        selections = [[1], [2], [0], [1]]
+        inbox = home.answer(env, selections, hook_record=False)
+        shown = copy.deepcopy(env["data"]["ask"]["questions"])
+        shown[1]["question"] = shown[1]["question"].replace(points, "")
+        home.hook_record(env, selections, questions=shown)
+        code, out = record(home, "approve", inbox)
+        self.assertEqual((code, out["data"]["binding"]), (10, "missing"))
+
+    def plan_stub(self, env_id="e1"):
+        return {
+            "body": ["対象: 区分 検証環境・ホスト staging.example.com", "内容: GET / HEAD のみ・計 1 件"],
+            "plan_hash": "f" * 64,
+            "intel": {"query": False, "destinations": []},
+            "dynamic": {"env_id": env_id, "class": "staging", "requests": [{"url": "https://staging.example.com/x"}]},
+        }
+
+    def test_ld95_env_consent_period_in_approval(self):
+        run_doc = {"consent_input": {"kind": "env", "start": "2026-11-22", "end": "2026-12-23"}}
+        scope_doc = {"environments": [{"env_id": "e1", "registered_unbound": False}]}
+        text = ask.approval_text(self.plan_stub(), run_doc, scope_doc)
+        self.assertEqual(
+            text.split("\n")[0],
+            "対象: 区分 検証環境・ホスト staging.example.com（送信先 https://staging.example.com:443／承諾 期間 2026-11-22〜2026-12-23（この実行の入力）／計画 ffffffffffff）",
+        )
+        self.assertEqual(len(text.split("\n")), 2)
+        # 顧客の入力・入力なしは承認の 1 行目に期間を足さない（顧客は ⑤ の問の文に要点を入れる）
+        for doc in ({"consent_input": {"kind": "customer", "start": "x", "end": "y"}}, {"consent_input": None}, None):
+            with self.subTest(run_doc=doc):
+                self.assertNotIn("承諾 期間", ask.approval_text(self.plan_stub(), doc, scope_doc))
+
+    def test_ld95_unbound_registration_is_shown(self):
+        cases = (({"env_id": "e1", "registered_unbound": True}, True), ({"env_id": "e1"}, True), ({"env_id": "e1", "registered_unbound": False}, False))
+        for env, shown in cases:
+            with self.subTest(env=env):
+                text = ask.approval_text(self.plan_stub(), {}, {"environments": [env]})
+                self.assertEqual("環境 e1 は回答の結び付けの無い実行で登録" in text, shown)
+        # 登録した実行の窓の有無を記録する
+        for window, flag in ((True, False), (False, True)):
+            with self.subTest(window=window):
+                home = self.home("retest", window=window)
+                _env_draft(self, home)
+                env = ok(self, make(home, "env"))
+                ok(self, record(home, "env", home.answer(env, [[2], [2], [0]])))
+                home.write_inbox("env-url.txt", "検証環境の URL: http://127.0.0.1:8080/\n")
+                ok(self, make(home, "env"))
+                ok(self, record(home, "env", "env-url.txt"))
+                scope_doc, _status, _loc = scope_guard.load_scope(home.deps, home.state())
+                self.assertEqual([item["registered_unbound"] for item in scope_doc["environments"]], [flag, flag])
 
 
 if __name__ == "__main__":

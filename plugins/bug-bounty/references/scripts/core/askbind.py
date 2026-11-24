@@ -4,14 +4,17 @@
 #   欄を省かない（欠けた欄・型の違う欄があれば AskShapeError で、ハッシュを作らない）。ほかの欄は正規形に入れない（観測する
 #   まで止めない。unknown_fields で一覧にできる）。questions_sha256 = 正規形の正規化 JSON の SHA-256（ask make の question_hash）
 # - 回答の 1 件分: {"question_sha256", "kind", "labels", "other_sha256"}（欄を省かない）。kind は label（1 つ選んだ）・labels
-#   （複数選択で label だけ）・other（自由記入がある。複数選択では一緒に選んだ label も labels に入れる）・none（回答なし）。
-#   labels は発行した選択肢の順。自由記入の本文は残さず、NFC にして前後の空白を除いた文字列の SHA-256 だけを残す
+#   （複数選択で label だけ）・other（自由記入がある。複数選択では一緒に選んだ label も labels に入れる）・none（回答なし）・
+#   unparsed（複数選択の回答を選択肢に分けられない。結び付けない。LD-95 の (1)）。labels は発行した選択肢の順。自由記入の本文は
+#   残さず、NFC にして前後の空白を除いた文字列の SHA-256 だけを残す
 #   - フックの側: AskUserQuestion の回答（問の文 → 文字列。複数選択は label を ", " でつないだもの。区切りは V15 で要確認）から
 #     answer_item・answer_items・build_record
 #   - B12 の側: inbox の回答（selected・other）から selection_item。両者が一致するときだけ受け付ける（bind）
 # - 記録: control/{session_id}/answers/{tool_use_id}.json（bb.answer-record/1。書くのは記録のフック。窓が開いているときだけ）。
-#   使用済みの印: control/{session_id}/answers-used/{tool_use_id}.json（bb.answer-used/1。B12 が O_EXCL で作る。消すのは B31）。
+#   使用済みの印: control/{session_id}/answers-used/{tool_use_id}.json（bb.answer-used/1。reason は bound〔B12 が結び付けた〕か
+#   reissued〔質問の出し直しで捨てた回答。LD-95 の (5)〕。O_EXCL で作る。消すのは B31）。
 #   2 つの置き場所の組み立て（answers_dir・answer_path・answers_used_dir・answers_used_path）はこのモジュールだけに置く
+# - 記録の時刻の条件（LD-95 の (4)）: 発行の時刻 ≤ recorded_at、窓の確認の時刻 ≤ recorded_at、recorded_at ≤ 今（ミリ秒の単位で比べる）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -27,7 +30,9 @@ from core import jsonio, paths, safe_io, schema
 
 RECORD_SCHEMA = "bb.answer-record/1"
 USED_SCHEMA = "bb.answer-used/1"
-KINDS = ("label", "labels", "other", "none")
+KINDS = ("label", "labels", "other", "none", "unparsed")
+# 使用済みの印の理由（bound: B12 が結び付けた・reissued: 同じ step の質問を出し直したときに捨てた回答）
+USED_REASONS = ("bound", "reissued")
 SOURCES = ("tool_input.answers", "tool_response")
 QUESTION_FIELDS = ("question", "header", "options", "multiSelect")
 OPTION_FIELDS = ("label", "description")
@@ -43,7 +48,7 @@ MAX_SPLIT_OPTIONS = 4
 SEPARATOR = ", "
 RECORD_MAX_BYTES = 256 * 1024
 # bind の理由（ask record が、結び付かないときの display の文をこの理由で選ぶ）
-NOT_BOUND = ("no_session", "missing", "duplicate", "used", "mismatch")
+NOT_BOUND = ("no_session", "missing", "duplicate", "used", "unparsed", "mismatch")
 
 _SHA = schema.Str(pattern=schema.SHA256)
 ITEM_SPEC = schema.Obj(
@@ -71,6 +76,7 @@ USED_SPEC = schema.Obj(
         "run_id": schema.Str(pattern=schema.RUN_ID),
         "step": schema.Str(pattern=schema.STEP),
         "used_at": schema.Time(),
+        "reason": schema.Str(enum=USED_REASONS),
     }
 )
 
@@ -187,17 +193,24 @@ def _item(question_text, kind, labels=(), other=None):
         "question_sha256": question_sha256(question_text),
         "kind": kind,
         "labels": list(labels),
-        "other_sha256": other_sha256(other) if kind == "other" else None,
+        "other_sha256": other_sha256(other) if kind in ("other", "unparsed") else None,
     }
 
 
+def _mentions_label(raw, labels):
+    """回答の文字列に、選択肢の label がそのまま含まれるか（区切りの違う複数選択の疑い）"""
+    return any(label and label in raw for label in labels)
+
+
 def split_multi(raw, labels):
-    """複数選択の回答の文字列を (選んだ label の集合, 自由記入か None) に分ける。
+    """複数選択の回答の文字列を (選んだ label の集合, 自由記入か None, 分けられたか) に分ける。
     - label を SEPARATOR でつないだ並びに全体が一致すれば、その label だけ（並べ方は問わない）
     - でなければ、label の並びの間か前後に自由記入を 1 つ挟んだ形のうち、label の多いもの（自由記入は label と違う空でない文字列）
-    - 分け方が 1 つに決まらないとき・選択肢が多すぎるときは、全体を自由記入とする（label を選んだことにしない）"""
+    - どの形にも合わず、label を含まない文字列は、自由記入だけの回答
+    - 分け方が 1 つに決まらない・どの形にも合わないのに label を含む（区切りが違う疑い）・選択肢が多すぎて数え上げないときは、
+      分けられない（第 3 の値が False）。利用者の選択を落とさないよう、結び付けない（LD-95 の (1)）"""
     if len(labels) > MAX_SPLIT_OPTIONS:
-        return frozenset(), raw
+        return frozenset(), raw, not _mentions_label(raw, labels)
     exact = set()
     mixed = {}
     for size in range(1, len(labels) + 1):
@@ -215,12 +228,14 @@ def split_multi(raw, labels):
                 if middle is not None and middle not in labels:
                     mixed.setdefault(size, set()).add((frozenset(seq), middle))
     if exact:
-        return (next(iter(exact)), None) if len(exact) == 1 else (frozenset(), raw)
+        return (next(iter(exact)), None, True) if len(exact) == 1 else (frozenset(), raw, False)
     if mixed:
         best = mixed[max(mixed)]
         if len(best) == 1:
-            return next(iter(best))
-    return frozenset(), raw
+            chosen, other = next(iter(best))
+            return chosen, other, True
+        return frozenset(), raw, False
+    return frozenset(), raw, not _mentions_label(raw, labels)
 
 
 def answer_item(question, raw):
@@ -237,7 +252,9 @@ def answer_item(question, raw):
         if raw in labels:
             return _item(text, "label", [raw])
         return _item(text, "other", (), raw)
-    chosen, other = split_multi(raw, labels)
+    chosen, other, parsed = split_multi(raw, labels)
+    if not parsed:
+        return _item(text, "unparsed", (), raw)
     if other is None:
         return _item(text, "labels", _ordered(chosen, labels))
     return _item(text, "other", _ordered(chosen, labels), other)
@@ -302,6 +319,8 @@ def validate_record(doc):
             errors.append(where + ": other は other_sha256 が要る")
         elif kind == "none" and (labels or other is not None):
             errors.append(where + ": none は labels が空で other_sha256 が null")
+        elif kind == "unparsed" and (labels or other is None):
+            errors.append(where + ": unparsed は labels が空で other_sha256 が要る")
     return errors
 
 
@@ -393,9 +412,16 @@ def is_used(deps, sid, tool_use_id):
     return safe_io.exists(answers_used_path(deps, sid, tool_use_id))
 
 
-def mark_used(deps, sid, tool_use_id, run_id, step):
-    """使用済みの印を O_EXCL で作る（作れたら True、既にあれば False）"""
-    marker = {"schema": USED_SCHEMA, "tool_use_id": tool_use_id, "run_id": run_id, "step": step, "used_at": jsonio.iso_utc(deps.now())}
+def mark_used(deps, sid, tool_use_id, run_id, step, reason="bound"):
+    """使用済みの印を O_EXCL で作る（作れたら True、既にあれば False）。reason は USED_REASONS のどれか"""
+    marker = {
+        "schema": USED_SCHEMA,
+        "tool_use_id": tool_use_id,
+        "run_id": run_id,
+        "step": step,
+        "used_at": jsonio.iso_utc(deps.now()),
+        "reason": reason,
+    }
     if schema.validate(marker, USED_SPEC):
         raise AskShapeError("使用済みの印の形が違います")
     roots = paths.roots(deps)
@@ -403,22 +429,39 @@ def mark_used(deps, sid, tool_use_id, run_id, step):
     return safe_io.create_exclusive(answers_used_path(deps, sid, tool_use_id), jsonio.jsonl_line(marker), roots)
 
 
-def bind(deps, sid, question_hash, issued_at, expected, run_id, step):
+def _time_or_none(text):
+    try:
+        return jsonio.parse_iso_utc(text)
+    except jsonio.JsonError:
+        return None
+
+
+def fresh_records(deps, sid, question_hash, issued_at, window_at):
+    """その発行への記録: 問のハッシュが一致し、発行の時刻 ≤ recorded_at・窓の確認の時刻 ≤ recorded_at・recorded_at ≤ 今
+    （ミリ秒の単位。窓の前に置いた記録と、未来の時刻の記録を数えない。LD-95 の (4)）。時刻が読めなければ空"""
+    issued = _time_or_none(issued_at)
+    opened = _time_or_none(window_at)
+    if issued is None or opened is None:
+        return []
+    now = jsonio.parse_iso_utc(jsonio.iso_utc(deps.now()))
+    found = []
+    for doc in list_records(deps, sid):
+        if doc["questions_sha256"] != question_hash:
+            continue
+        at = jsonio.parse_iso_utc(doc["recorded_at"])
+        if issued <= at and opened <= at and at <= now:
+            found.append(doc)
+    return found
+
+
+def bind(deps, sid, question_hash, issued_at, window_at, expected, run_id, step):
     """inbox の回答（expected: selection_item の問の順の並び）に結び付く記録を探し、使用済みにする。(記録, None) か
-    (None, 理由)。理由は NOT_BOUND のどれか: 窓のセッションが無い（no_session）・発行の後で問のハッシュが一致する記録が
-    無い（missing）・どれも使用済み（used）・未使用のものが 2 件以上（duplicate。同じ質問を 2 回以上出した。選ばせない）・
-    回答が一致しない（mismatch）"""
+    (None, 理由)。window_at は窓の確認の時刻（実行の状態の hook.at）。理由は NOT_BOUND のどれか: 窓のセッションが無い
+    （no_session）・その発行への記録（fresh_records）が無い（missing）・どれも使用済み（used）・未使用のものが 2 件以上
+    （duplicate。同じ質問を 2 回以上出した。選ばせない）・複数選択の回答を選択肢に分けられない（unparsed）・回答が一致しない（mismatch）"""
     if not schema.is_session_id(sid):
         return None, "no_session"
-    try:
-        issued = jsonio.parse_iso_utc(issued_at)
-    except jsonio.JsonError:
-        return None, "missing"
-    found = [
-        doc
-        for doc in list_records(deps, sid)
-        if doc["questions_sha256"] == question_hash and jsonio.parse_iso_utc(doc["recorded_at"]) > issued
-    ]
+    found = fresh_records(deps, sid, question_hash, issued_at, window_at)
     if not found:
         return None, "missing"
     unused = [doc for doc in found if not is_used(deps, sid, doc["tool_use_id"])]
@@ -427,8 +470,22 @@ def bind(deps, sid, question_hash, issued_at, expected, run_id, step):
     if len(unused) > 1:
         return None, "duplicate"
     doc = unused[0]
+    if any(item["kind"] == "unparsed" for item in doc["answers"]):
+        return None, "unparsed"
     if doc["answers"] != list(expected):
         return None, "mismatch"
     if not mark_used(deps, sid, doc["tool_use_id"], run_id, step):
         return None, "used"
     return doc, None
+
+
+def discard(deps, sid, question_hash, issued_at, window_at, run_id, step):
+    """同じ step の質問を出し直すときに、前の発行への未使用の記録を使用済み（reissued。中止の扱い）にする（LD-95 の (5)。
+    捨てた回答を後で結び付けない）。印を付けた tool_use_id の並び（窓のセッションが無ければ空）"""
+    if not schema.is_session_id(sid):
+        return []
+    discarded = []
+    for doc in fresh_records(deps, sid, question_hash, issued_at, window_at):
+        if not is_used(deps, sid, doc["tool_use_id"]) and mark_used(deps, sid, doc["tool_use_id"], run_id, step, reason="reissued"):
+            discarded.append(doc["tool_use_id"])
+    return discarded

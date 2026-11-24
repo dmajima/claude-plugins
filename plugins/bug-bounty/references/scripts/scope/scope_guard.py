@@ -79,7 +79,10 @@ ENV_SPEC = schema.Obj(
         ),
         "consent_ref": schema.Nullable(schema.Const(CONSENT_REF)),
         "answers_valid_until": schema.Date(),
-    }
+    },
+    # 回答の結び付けの無い実行（窓を開いていない実行）で登録したか（LD-95 の補足。承認の問の文に出す。印の無い古い登録は
+    # 結び付けを確かめられないので、印が true のときと同じに扱う）
+    optional={"registered_unbound": schema.Bool()},
 )
 
 SCOPE_SPEC = schema.Obj(

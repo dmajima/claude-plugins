@@ -46,7 +46,7 @@
 | ② で「分からない」「いいえ（どれかに当たる）」 | B12 が本番相当として登録する（display「環境の条件が「はい」でないため、本番相当として扱い、動的確認をしません」・PROD_UNSUPPORTED）。next に承諾とトークンの命令は出ない（スクリプトが求めない）。`audit-scope env: 完了（登録 e1・production）` |
 | 登録済みの e1 で承諾が無い・期限切れ（前の retest で承認しなかった。B07 の next が `consent template --run <R>`） | env-registration.md の 5 章から始める: 雛形を逐語で出す → `consent-1.txt` → `consent check` → `audit-scope env: 完了（承諾の入力）`。宛先・登録の質問・トークンは出ない |
 | ① で「できない・分からない」 | B12 が NO_ENV（登録しない）。`audit-scope env: 完了（未登録・NO_ENV）` |
-| ① で「一部だけ」 | `ask make --step layers` → AskUserQuestion（関与する層。複数選択）→ `answer-layers.json` → B12 → `consent template` へ。「参照なし（自己申告）」は B09 が受け付けない |
+| ① で「一部だけ」 | `ask make --step layers` → AskUserQuestion（関与する層の 2 問: 前段の層は 1 つ選ぶ・第三者の層は複数選択）→ `answer-layers.json`（2 個）→ B12 → `consent template` へ。「参照なし（自己申告）」は B09 が受け付けない |
 | 承諾の入力が 2 回とも不足 | 2 回目の B09 が終了コード 10（NO_ENV）。display（足りない欄と 3 要素）を出し、`audit-scope env: 停止（NO_ENV）` |
 | 宛先が本番のホストと同じ（`https://www.example.com/`） | 最初の B12 が PROD_UNSUPPORTED（登録しない）。`audit-scope env: 完了（未登録・PROD_UNSUPPORTED）` |
 | 宛先の返事に規則に合う版の取り方の行がある | 最初の B12 が下書きに持ち、登録の質問の後の B12 の display に「版の取り方を登録しました: …」の行が付く。逐語で出し、ほかは本文と同じ |

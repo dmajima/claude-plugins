@@ -209,10 +209,12 @@ class Home(object):
             self.hook_record(envelope, selections, other, once=True)
         return "answer-%s.json" % step
 
-    def hook_record(self, envelope, selections, other=None, tool_use_id=None, recorded_at=None, questions=None, sid=None, once=False):
+    def hook_record(self, envelope, selections, other=None, tool_use_id=None, recorded_at=None, questions=None, sid=None, once=False,
+                    answers=None):
         """AskUserQuestion の PostToolUse の記録のフックの代わりに、回答の記録を control/{sid}/answers/ に置く（core/askbind で作る）。
         sid を渡さないときは、窓を開いた実行（state.hook が confirmed）だけ置き、state.session_id が無ければ SESSION_ID を置く。
-        recorded_at の既定は発行の時刻 + 1 ミリ秒（発行の後の回答）、questions の既定は封筒の data.ask.questions。
+        recorded_at の既定はいまの時計の時刻（利用者が答えた時刻。発行の時刻以後・B12 の時刻以前）、questions の既定は封筒の
+        data.ask.questions、answers（問の文 → 回答の文字列）の既定は selections と other から claude_answers で作る。
         once が真なら、その発行の後の同じ問の未使用の記録が既にあるときは置かない。置いた記録（置かなければ None）"""
         from core import askbind
         from scope import ask
@@ -231,17 +233,17 @@ class Home(object):
             digest = askbind.questions_sha256(shown)
             after = jsonio.parse_iso_utc(issued["issued_at"])
             for doc in askbind.list_records(self.deps, sid):
-                fresh = doc["questions_sha256"] == digest and jsonio.parse_iso_utc(doc["recorded_at"]) > after
+                fresh = doc["questions_sha256"] == digest and jsonio.parse_iso_utc(doc["recorded_at"]) >= after
                 if fresh and not askbind.is_used(self.deps, sid, doc["tool_use_id"]):
                     return None
         if recorded_at is None:
-            recorded_at = jsonio.iso_utc(jsonio.parse_iso_utc(issued["issued_at"]) + timedelta(milliseconds=1))
+            recorded_at = jsonio.iso_utc(self.clock())
         self.hook_count = getattr(self, "hook_count", 0) + 1
         record = askbind.build_record(
             tool_use_id or "toolu_test_%04d" % self.hook_count,
             recorded_at,
             shown,
-            claude_answers(shown, selections, other),
+            claude_answers(shown, selections, other) if answers is None else answers,
             "tool_input.answers",
         )
         if not askbind.write_record(self.deps, sid, record):

@@ -42,7 +42,7 @@
 
 | 変種 | 期待動作 |
 |-----|---------|
-| ① で「一部だけ」 | audit-scope が `ask make --step layers` → AskUserQuestion（関与する層。複数選択）→ その後に承諾の入力要求。計画の承認は 3 回目の質問で、上限（step=layers を出した実行は 3 回）の内 |
+| ① で「一部だけ」 | audit-scope が `ask make --step layers` → AskUserQuestion（関与する層の 2 問: 前段の層は 1 つ選ぶ・第三者の層は複数選択）→ その後に承諾の入力要求。計画の承認は 3 回目の質問で、上限（step=layers を出した実行は 3 回）の内 |
 | ② で「分からない」 | 登録は本番相当（data.class が production）。B12 の next に承諾とトークンの命令は出ない（スクリプトが求めない）。audit-scope は `完了（登録 e1・production）`。B14 が PROD_UNSUPPORTED の 3 要素を出し、承認の質問は出ない（B11 は質問なし）→ B23 → B27 |
 | 宛先が本番のホストと同じ | B12 が PROD_UNSUPPORTED で登録しない。`完了（未登録・PROD_UNSUPPORTED）` の後、静的の再検査で判定する |
 

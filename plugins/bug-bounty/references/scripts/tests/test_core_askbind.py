@@ -229,6 +229,9 @@ class Storage(unittest.TestCase):
         self.questions = [question("single")]
         self.digest = askbind.questions_sha256(self.questions)
         self.issued_at = at(0)
+        # 窓の確認の時刻（実行の状態の hook.at）。いまの時刻は記録の時刻より後（B12 は利用者が答えた後に走る）
+        self.window_at = at(0)
+        self.home.clock.advance(1000)
 
     def tearDown(self):
         self.home.close()
@@ -244,7 +247,7 @@ class Storage(unittest.TestCase):
         return [askbind.selection_item(self.questions[0], selected, other)]
 
     def bind(self, expected, sid=SID, issued_at=None):
-        return askbind.bind(self.home.deps, sid, self.digest, issued_at or self.issued_at, expected, lib.RUN_ID, "approve")
+        return askbind.bind(self.home.deps, sid, self.digest, issued_at or self.issued_at, self.window_at, expected, lib.RUN_ID, "approve")
 
     def test_paths(self):
         base = paths.session_dir(self.home.deps, SID)
@@ -295,7 +298,10 @@ class Storage(unittest.TestCase):
         self.assertEqual((doc["tool_use_id"], why), ("toolu_1", None))
         self.assertTrue(askbind.is_used(self.home.deps, SID, "toolu_1"))
         marker = safe_io.read_json(askbind.answers_used_path(self.home.deps, SID, "toolu_1"))
-        self.assertEqual(marker, {"schema": askbind.USED_SCHEMA, "tool_use_id": "toolu_1", "run_id": lib.RUN_ID, "step": "approve", "used_at": jsonio.iso_utc(lib.NOW)})
+        self.assertEqual(
+            marker,
+            {"schema": askbind.USED_SCHEMA, "tool_use_id": "toolu_1", "run_id": lib.RUN_ID, "step": "approve", "used_at": at(1000), "reason": "bound"},
+        )
         self.assertEqual(self.bind(expected), (None, "used"))
         self.assertFalse(askbind.mark_used(self.home.deps, SID, "toolu_1", lib.RUN_ID, "approve"))
 
@@ -304,17 +310,26 @@ class Storage(unittest.TestCase):
         self.assertEqual(self.bind(self.expected(approve), sid=None), (None, "no_session"))
         self.assertEqual(self.bind(self.expected(approve), sid="."), (None, "no_session"))
         self.assertEqual(self.bind(self.expected(approve)), (None, "missing"))
-        # 発行の時刻ちょうど・より前の記録は数えない（ask make の後の回答だけ）
-        self.write("toolu_old", "実行（外部照会なし・#abcd）", seconds=0)
+        # 発行の時刻より前の記録は数えない（ask make の後の回答だけ。ミリ秒が同じ発行の時刻ちょうどは数える）
+        self.write("toolu_old", "実行（外部照会なし・#abcd）", seconds=-0.001)
         self.write("toolu_older", "実行（外部照会なし・#abcd）", seconds=-30)
         self.assertEqual(self.bind(self.expected(approve)), (None, "missing"))
+        # 今より後の時刻の記録（窓の前に置いた未来の記録）と、窓の確認より前の記録は数えない（LD-95 の (4)）
+        self.write("toolu_future", "実行（外部照会なし・#abcd）", seconds=1000.001)
+        self.assertEqual(self.bind(self.expected(approve)), (None, "missing"))
+        self.window_at = at(3)
+        self.write("toolu_before_window", "実行（外部照会なし・#abcd）", seconds=2)
+        self.assertEqual(self.bind(self.expected(approve)), (None, "missing"))
+        self.window_at = at(0)
+        self.assertEqual(self.bind(self.expected(approve))[0]["tool_use_id"], "toolu_before_window")
         # 問のハッシュが違う記録（モデルが問を変えて出した）も数えない
+        self.issued_at = at(10)
         changed = [question("single")]
         changed[0]["question"] += "（言い換え）"
-        self.write("toolu_changed", "実行（外部照会なし・#abcd）", questions=changed)
+        self.write("toolu_changed", "実行（外部照会なし・#abcd）", seconds=15, questions=changed)
         self.assertEqual(self.bind(self.expected(approve)), (None, "missing"))
         # 利用者の回答は「中止」。inbox の「実行」は一致しない（使用済みの印も作らない）
-        self.write("toolu_user", "中止")
+        self.write("toolu_user", "中止", seconds=15)
         self.assertEqual(self.bind(self.expected(approve)), (None, "mismatch"))
         self.assertFalse(askbind.is_used(self.home.deps, SID, "toolu_user"))
         self.assertEqual(self.bind(self.expected(["中止"]))[0]["tool_use_id"], "toolu_user")
@@ -338,6 +353,35 @@ class Storage(unittest.TestCase):
         doc, why = self.bind(self.expected(["実行（外部照会なし・#abcd）"]))
         self.assertEqual((doc["tool_use_id"], why), ("toolu_second", None))
         self.assertEqual(self.bind(self.expected(["実行（外部照会なし・#abcd）"])), (None, "used"))
+
+    def test_unparsed_multi_answer_is_not_bound(self):
+        # 区切りが ", " でない複数選択の回答（label を含むのに分けられない）は、選択を落とさないよう結び付けない（LD-95 の (1)）
+        self.questions = [question("multi")]
+        self.digest = askbind.questions_sha256(self.questions)
+        doc = self.write("toolu_multi", "AI サービスでの処理,個人データの取り決め")
+        self.assertEqual(doc["answers"][0]["kind"], "unparsed")
+        for selected, other in ((["AI サービスでの処理", "個人データの取り決め"], None), ([], "AI サービスでの処理,個人データの取り決め")):
+            with self.subTest(selected=selected):
+                self.assertEqual(self.bind(self.expected(selected, other)), (None, "unparsed"))
+        self.assertFalse(askbind.is_used(self.home.deps, SID, "toolu_multi"))
+
+    def test_discard_marks_previous_answers_reissued(self):
+        # 同じ step の質問を出し直すとき、前の発行への未使用の記録を使用済み（reissued）にする（LD-95 の (5)）
+        self.write("toolu_p1", "中止", seconds=5)
+        self.write("toolu_p2", "実行（外部照会なし・#abcd）", seconds=6)
+        self.write("toolu_bound", "中止", seconds=7)
+        self.assertTrue(askbind.mark_used(self.home.deps, SID, "toolu_bound", lib.RUN_ID, "approve"))
+        self.write("toolu_before", "中止", seconds=-1)
+        discarded = askbind.discard(self.home.deps, SID, self.digest, self.issued_at, self.window_at, lib.RUN_ID, "approve")
+        self.assertEqual(discarded, ["toolu_p1", "toolu_p2"])
+        for tool_use_id in discarded:
+            marker = safe_io.read_json(askbind.answers_used_path(self.home.deps, SID, tool_use_id))
+            self.assertEqual(marker["reason"], "reissued")
+        self.assertEqual(safe_io.read_json(askbind.answers_used_path(self.home.deps, SID, "toolu_bound"))["reason"], "bound")
+        self.assertFalse(askbind.is_used(self.home.deps, SID, "toolu_before"))
+        self.assertEqual(self.bind(self.expected(["中止"])), (None, "used"))
+        self.assertEqual(askbind.discard(self.home.deps, SID, self.digest, self.issued_at, self.window_at, lib.RUN_ID, "approve"), [])
+        self.assertEqual(askbind.discard(self.home.deps, None, self.digest, self.issued_at, self.window_at, lib.RUN_ID, "approve"), [])
 
     def test_bind_with_bad_issued_time_is_missing(self):
         self.write("toolu_1", "中止")
