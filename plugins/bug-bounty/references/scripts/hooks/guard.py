@@ -77,7 +77,7 @@ REASONS = {
     "deny.nonce_used": "probe run の nonce は使い捨てです（同じ nonce の witness が既にあります）",
     "deny.witness_write": "probe run の witness を書けません",
     "deny.write_area": "Write の書き先が許可領域の外です",
-    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net で始まる自動マウントの場所）を含むか、文字列ではありません",
+    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net の自動マウントの場所。/net は . と .. を解いた綴りでも見ます）を含むか、文字列ではありません",
     "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
     "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
@@ -289,8 +289,10 @@ def network_anywhere(value):
 def path_fields_ok(tool, tool_input):
     """LD-88・LD-94・LD-98: Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が
     無いのはよい）。値は JS の trim と同じ文字を先頭と末尾から除いてから（LD-98 の (1)）、Read の file_path は先頭の綴り、
-    Grep の path と Glob の path・pattern は位置によらず確かめる。どの欄も、Windows でない OS では /net で始まる自動マウントの
-    場所を止める（core/netspell.path_network と同じ規則。LD-98 の補い）。文字列だけで決め、realpath・lstat・open などを呼ばない"""
+    Grep の path と Glob の path・pattern は位置によらず確かめる。どの欄も、Windows でない OS では /net の自動マウントの場所を
+    止める（core/netspell.path_network。LD-98 の補い）。/net は、元の綴りの先頭と、. と .. を字句どおりに解いた綴り（解く途中を
+    含む）の両方で見る（LD-100 の (1)。相対の値は作業ディレクトリと結ばない）。文字列だけで決め、realpath・lstat・open などを
+    呼ばない"""
     fields = PATH_FIELDS.get(tool, ())
     if not fields:
         return True

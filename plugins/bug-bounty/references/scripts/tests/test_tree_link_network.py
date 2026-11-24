@@ -5,6 +5,9 @@
 # - 実物の行: ローカルのリンク（Windows は junction、POSIX はシンボリックリンク）では止まらない。ネットワークの綴りの
 #   シンボリックリンク（フォルダ・ファイル・NT の綴り・git で追跡したリンク）は POSIX だけで作る（Windows では、たどると
 #   名前解決と SMB が起き得るので作らず「環境」で未実施にする。Linux の selftest で確かめる）
+# - LD-100 の (2): . と .. を字句どおりに解いて /net に届く絶対の綴りは、どの OS でも止まる（Windows は区切りで始まる綴りを
+#   止め、ほかの OS は解いた経路で /net を判定する）。相対の綴りは、リンクのあるフォルダと結んで解く（判定にフォルダを渡すことは
+#   どの OS でも確かめ、/net に届く相対の綴りでの停止は、フォルダが / で始まる OS でだけ回す）
 # - 綴りは区切りの文字から組み立てる。ホスト名は予約のドメインだけ。実際のネットワーク・名前解決は使わない
 import sys
 
@@ -37,6 +40,11 @@ NT_DEVICE = B + "Device" + B + "Mup" + B + HOST + B + "s"
 EXT_DRIVE = B + B + "?" + B + "C" + ":" + B + "Users" + B + "x"
 NT_SESSIONS = B + "Sessions" + B + "1" + B + "DosDevices" + B + "x" + B + "UNC" + B + HOST
 AUTOMOUNT = F + "net" + F + HOST + F + "s"
+UP = ".." + F
+# LD-100 の (2): . と .. を字句どおりに解くと /net に届く絶対の綴り（途中で /net を通って戻るものを含む）
+AUTOMOUNT_DOT = F + "." + F + "net" + F + HOST + F + "s"
+AUTOMOUNT_UP = F + "usr" + F + ".." + F + "net" + F + HOST
+AUTOMOUNT_THROUGH = F + "tmp" + F + ".." + F + "net" + F + HOST + F + UP + UP + "tmp"
 CODE = "TARGET_LINK_NETWORK"
 
 
@@ -205,6 +213,11 @@ class FakeLinks(Base):
             ("dir-ext-unc", "docs", EXT_UNC),
             ("dir-slash-host", "docs", SLASH_HOST),
             ("file-nt-device", "remote.txt", NT_DEVICE),
+            # LD-100 の (2): . と .. を解くと /net に届く絶対の綴り（どの OS でも止まる）
+            ("dir-automount-dot", "docs", AUTOMOUNT_DOT),
+            ("file-automount-up", "remote.txt", AUTOMOUNT_UP),
+            ("dir-automount-through", "docs", AUTOMOUNT_THROUGH),
+            ("nested-automount-dot", "docs/readme.txt", AUTOMOUNT_DOT),
         ]
         if os.name == "nt":
             # LD-98 の (5): Windows では、列挙の外の NT の根と、区切りで始まるほかの綴りも止める
@@ -238,6 +251,67 @@ class FakeLinks(Base):
                                  env["display"])
                 self.assertTrue(env["display"][0].startswith("対象の記録: "))
                 self.assertEqual(self.before_record()["entries"]["docs"], ["l", safe_io.to_slash(text)])
+                self.assertEqual(calls, [])
+
+    def test_link_folders_are_passed(self):
+        # LD-100 の (2): リンクの文字列の判定（core/netspell の link_target_network）に、リンクのあるフォルダ（絶対パス）を base として
+        # 渡す。walk 方式の直下と下のフォルダ・git 方式の追跡のパスのリンクと経路の途中のリンク・.git のリンク（文字列はローカルの
+        # 相対の綴りで、どれも止まらない）
+        seen = {}
+        original = netspell.link_target_network
+
+        def spy(value, windows=None, base=None):
+            seen.setdefault(value, []).append(None if base is None else os.path.normcase(base))
+            return original(value, windows=windows, base=base)
+
+        target = self.walk_target("folders-walk")
+        self.use_target(target)
+        real = safe_io.realpath(target)
+        with fake_links(target, {"remote.txt": "t-remote", "docs/readme.txt": "t-readme"}) as calls, \
+                mock.patch.object(netspell, "link_target_network", spy):
+            env = self.snapshot()
+        self.assertEqual((env["exit"], calls), (0, []), env["display"])
+        self.assertEqual(seen.pop("t-remote"), [os.path.normcase(real)])
+        self.assertEqual(seen.pop("t-readme"), [os.path.normcase(os.path.join(real, "docs"))])
+        target = self.git_target(tracked_docs=True)
+        self.use_target(target)
+        real = safe_io.realpath(target)
+        with fake_links(target, {"docs": "t-docs", "remote.txt": "t-tracked"}) as calls, \
+                mock.patch.object(netspell, "link_target_network", spy):
+            env = self.snapshot()
+        self.assertEqual((env["exit"], calls), (0, []), env["display"])
+        self.assertEqual(seen.pop("t-docs"), [os.path.normcase(real)])
+        self.assertEqual(seen.pop("t-tracked"), [os.path.normcase(real)])
+        with fake_links(target, {".git": "t-git"}) as calls, mock.patch.object(netspell, "link_target_network", spy):
+            env = self.snapshot()
+        self.assertEqual((env["exit"], env["data"]["reasons"], calls), (12, ["git_dir_link"], []), env["display"])
+        self.assertEqual(seen.pop("t-git"), [os.path.normcase(real)])
+        # 実物のファイルとフォルダ（リンクでないもの）は判定に回らない
+        self.assertEqual(seen, {})
+
+    def test_relative_automount_posix(self):
+        # LD-100 の (2): Windows でない OS では、相対の文字列をリンクのあるフォルダと結んで解き、/net に届くリンクで止まる（../ を根の
+        # 上まで重ねた綴り・下のフォルダのリンク・途中で /net を通って戻る綴り）。解いてもローカルに届く相対の綴りでは止まらない
+        if os.name == "nt":
+            self.skipTest("環境: Windows ではリンクのあるフォルダが / で始まらず、相対の文字列は Windows の規則で判定する"
+                          "（Linux の selftest で確かめる）")
+        rows = [
+            ("root-up", "docs", UP * 64 + "net" + F + HOST + F + "s", True),
+            ("nested-up", "docs/readme.txt", UP * 64 + "net" + F + HOST, True),
+            ("through", "remote.txt", UP * 64 + "net" + F + HOST + F + UP + UP + "tmp", True),
+            ("local-up", "docs", UP * 64 + "tmp" + F + "x", False),
+            ("local-sibling", "docs", "net" + F + HOST, False),
+        ]
+        for row_id, rel, text, stops in rows:
+            with self.subTest(id=row_id):
+                target = self.walk_target("posix-rel-" + row_id)
+                self.use_target(target)
+                with fake_links(target, {rel: text}) as calls:
+                    env = self.snapshot()
+                if stops:
+                    self.assert_stopped(env, [rel])
+                else:
+                    self.assertEqual((env["exit"], env["data"]["link_network"]["count"]), (0, 0), env["display"])
                 self.assertEqual(calls, [])
 
     def test_git_untracked_links_stop(self):

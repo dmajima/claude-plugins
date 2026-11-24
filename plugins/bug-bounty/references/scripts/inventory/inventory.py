@@ -14,7 +14,8 @@ do_not_read（evidence/do-not-read.json。ダンプ・ログ・バックアッ�
 承認記録つきの範囲（scope.json の confirmed）、顧客の資産は静的でも承諾の記録（初めての顧客の B15 は入力要求を通ったこと）。
 無ければ対象を読まずに止める（ASSET_CLASS_UNKNOWN・SCOPE_UNCONFIRMED・CONSENT_*）。手順の順をモデルに任せない（fail-closed）。
 先に、事前の記録（B06 の tree-before.json）がネットワークや装置の場所を指すリンクか git の値を記録していれば止める
-（TARGET_LINK_NETWORK。LD-96 の (2)）。その実行の記録が無い・読めない・形が違うときも同じく止める（LD-98 の (4)）。
+（TARGET_LINK_NETWORK。LD-96 の (2)）。その実行の記録が無い・読めない・形が違うとき（LD-98 の (4)）と、記録の status が
+ok でないとき（B06 が検査不能で終えた。LD-100 の (4)）も同じく止める。
 
 生成物と依存のフォルダ（.git・node_modules・venv・__pycache__・.claude/.local など SKIP_DIRS と、package.json の隣の
 dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由つきで残す（範囲の規則による除外。黙って省かない）。
@@ -467,12 +468,13 @@ def inline_suppressions(text):
 
 def link_destination(abs_path, target_real):
     """リンクの先が対象の中か外か、ネットワークや装置の場所か（os.readlink の文字列だけで決める。先を開かない・たどらない）。
-    ネットワークや装置の場所の綴り（core.netspell。LD-96 の (1)）は "network" で、在庫に所在を記録しない。"""
+    ネットワークや装置の場所の綴り（core.netspell。LD-96 の (1)）は "network" で、在庫に所在を記録しない。Windows でない OS の
+    /net は、文字列をリンクのあるフォルダと結んで . と .. を字句どおりに解いた経路でも判定する（LD-100 の (2)）。"""
     try:
         dest = os.readlink(abs_path)
     except (OSError, ValueError, NotImplementedError, AttributeError):
         return "unknown"
-    if netspell.link_target_network(dest):
+    if netspell.link_target_network(dest, base=os.path.dirname(abs_path)):
         return "network"
     if dest.startswith("\\\\?\\"):
         dest = dest[4:]
@@ -911,10 +913,14 @@ _GATE_IMPACT = {
 _GATE_FALLBACK = {"inventory": "SCOPE_UNCONFIRMED", "packets": "NOT_APPROVED"}
 # LD-96 の (2): 事前の記録（B06）にネットワークや装置の場所を指すリンクか git の値が記録されていれば止める（手順の外で
 # B06 の後へ進んだときにも止める側に倒す）。LD-98 の (4): その実行の記録（schema・run_id・phase が合い、link_network の
-# 欄がある）が無い・読めない・形が違うときも止める。名前・schema・コードは tree/tree_guard.py の BEFORE_NAME・SCHEMA・
-# LINK_NETWORK_CODE と同じ（inventory は tree を import しない。同じことは試験で確かめる）
+# 欄がある）が無い・読めない・形が違うときも止める。LD-100 の (4): 記録の status が ok でない（B06 が検査不能で終えた。
+# git の段で止まり作業ツリーのリンクを確かめていない記録を含む）ときも止める。名前・schema・status・コードは
+# tree/tree_guard.py の BEFORE_NAME・SCHEMA・STATUS_OK・STATUS_UNVERIFIABLE・LINK_NETWORK_CODE と同じ（inventory は tree を
+# import しない。同じことは試験で確かめる）
 TREE_BEFORE_FILE = "tree-before.json"
 TREE_SCHEMA = "bb.tree/1"
+TREE_STATUS_OK = "ok"
+TREE_STATUSES = (TREE_STATUS_OK, "unverifiable")
 TREE_RECORD_MAX_BYTES = 64 * 1024 * 1024
 LINK_NETWORK_CODE = "TARGET_LINK_NETWORK"
 _LINK_MESSAGES = {
@@ -925,6 +931,12 @@ _RECORD_MESSAGES = {
     "inventory": "この実行の開始前の記録（tree snapshot）が無いか読めないため、リンクと git の値の確かめが済んだか分からず、在庫を作りません",
     "packets": "この実行の開始前の記録（tree snapshot）が無いか読めないため、リンクと git の値の確かめが済んだか分からず、packet を発行しません",
 }
+# LD-100 の (4): 記録はあるが B06 が検査不能で終えた（status が ok でない）とき
+_UNVERIFIED_MESSAGES = {
+    "inventory": "この実行の開始前の記録（tree snapshot）が検査不能で終わっているため、リンクと git の値の確かめが済んだか分からず、在庫を作りません",
+    "packets": "この実行の開始前の記録（tree snapshot）が検査不能で終わっているため、リンクと git の値の確かめが済んだか分からず、packet を発行しません",
+}
+_RECORD_UNVERIFIED = "record_unverifiable"
 _LINK_IMPACT = {
     "inventory": "対象のファイルを読んでいません（在庫と seed の候補を作っていません。リンクの先を開いていません）",
     "packets": "エージェントに仕事を渡していません（packet を発行していません。リンクの先を開いていません）",
@@ -932,9 +944,10 @@ _LINK_IMPACT = {
 
 
 def recorded_network(deps, run_id):
-    """LD-96 の (2)・LD-98 の (4): その実行の事前の記録（作業フォルダの tree-before.json）の link_network の数。
+    """LD-96 の (2)・LD-98 の (4)・LD-100 の (4): その実行の事前の記録（作業フォルダの tree-before.json）の link_network の数。
     (数, None) か (None, 理由)。理由は record_missing（無い）・record_unreadable（読めない）・record_invalid（schema・run_id・
-    phase が合わない・link_network の欄が無い・数が整数でない）"""
+    phase・status が合わない・link_network の欄が無い・数が整数でない）・record_unverifiable（status が ok でなく、数が 0。
+    数が 1 以上なら status によらず数を返し、関門は network で止める）"""
     path = os.path.join(paths.work_dir(deps, run_id), TREE_BEFORE_FILE)
     try:
         record = safe_io.read_json(path, base=paths.work_dir(deps, run_id), max_bytes=TREE_RECORD_MAX_BYTES, missing_ok=True)
@@ -943,12 +956,15 @@ def recorded_network(deps, run_id):
     if record is None:
         return None, "record_missing"
     if (not isinstance(record, dict) or record.get("schema") != TREE_SCHEMA or record.get("run_id") != run_id
-            or record.get("phase") != "before"):
+            or record.get("phase") != "before" or not isinstance(record.get("status"), str)
+            or record["status"] not in TREE_STATUSES):
         return None, "record_invalid"
     network = record.get("link_network")
     count = network.get("count") if isinstance(network, dict) else None
     if isinstance(count, bool) or not isinstance(count, int) or count < 0:
         return None, "record_invalid"
+    if count == 0 and record["status"] != TREE_STATUS_OK:
+        return None, _RECORD_UNVERIFIED
     return count, None
 
 
@@ -960,8 +976,8 @@ def diagnosis_gate(deps, state, run_id, stage):
     - packets（B16・B17。② の承認の後）: 加えて、対話はこの実行の承認の記録（approval.json）が登録簿と一致し、今の計画の
       plan_hash（か変種の値）を指していること（600 秒の期限と使い捨ては probe の条件なので問わない）
     結果が通らないのに理由コードが一覧に無いときは、段ごとの代わりのコードで止める。例外はそのまま上げる（対象を読まない）。
-    先に、その実行の事前の記録（tree-before.json）が無い・読めない・形が違うか、link_network の数が 1 以上なら
-    TARGET_LINK_NETWORK で止める（LD-96 の (2)・LD-98 の (4)。detail は記録の理由か network）"""
+    先に、その実行の事前の記録（tree-before.json）が無い・読めない・形が違う・status が ok でないか、link_network の数が
+    1 以上なら TARGET_LINK_NETWORK で止める（LD-96 の (2)・LD-98 の (4)・LD-100 の (4)。detail は記録の理由か network）"""
     if stage not in GATE_STAGES:
         raise ValueError("段の名前が違う: " + str(stage))
     count, problem = recorded_network(deps, run_id)
@@ -991,9 +1007,15 @@ def gate_envelope(deps, state, run_id, stage, cmd):
     code = refused["code"]
     listed = book.get(code).get("impact")
     if code == LINK_NETWORK_CODE:
-        # 一覧の影響の文（診断を始めていない）は B06 の段の文なので、段ごとの文にする。記録が無い・読めないときは別の文
+        # 一覧の影響の文（診断を始めていない）は B06 の段の文なので、段ごとの文にする。記録が無い・読めないとき、記録が検査不能で
+        # 終わっているときは別の文
         impact = _LINK_IMPACT[stage]
-        message = _LINK_MESSAGES[stage] if refused["detail"] == "network" else _RECORD_MESSAGES[stage]
+        if refused["detail"] == "network":
+            message = _LINK_MESSAGES[stage]
+        elif refused["detail"] == _RECORD_UNVERIFIED:
+            message = _UNVERIFIED_MESSAGES[stage]
+        else:
+            message = _RECORD_MESSAGES[stage]
     else:
         impact, message = (None if listed else _GATE_IMPACT[stage]), _GATE_MESSAGES[stage]
     stop = book.stop(code, impact=impact, others=refused["others"])

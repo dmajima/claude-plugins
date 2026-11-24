@@ -471,29 +471,65 @@ th_check hk-s-other-session-nopath 0 - '' PATH=
 # LD-98 の (2): 先頭の鍵で取れなくても、最上位にちょうど 1 回ある鍵から取る（自分の印も封印も無いので窓の前として通す）
 th_raw '{"tool_name":"Bash","session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"}}'
 th_check hk-s-sid-not-first 0 - ''
+# LD-100 の (3): session_id を使えない（形が違う・長すぎる・「.」で始まる・無い）PreToolUse は、封印の有無によらず止める
+# （この節は別のセッションの窓の印があるので hooks.json が guard.sh を起動する。どのセッションの記録かを決められない）
+TH_NO_SID_MSG='session_id を使えず'
 th_input Bash '{"command":"x"}' 'a/b'
-th_check hk-s-sid-slash 0 'session_id を取り出せません' ''
+th_check hk-s-sid-slash 2 "$TH_NO_SID_MSG" ''
+th_check hk-s-sid-slash-second-line 2 '新しいセッションで作業してください' ''
 th_repeat 129
 th_input Bash '{"command":"x"}' "$TH_TEXT"
-th_check hk-s-sid-129 0 'session_id を取り出せません' ''
+th_check hk-s-sid-129 2 "$TH_NO_SID_MSG" ''
 th_repeat 128
 th_input Bash '{"command":"x"}' "$TH_TEXT"
 th_check hk-s-sid-128 0 - ''
 th_input Bash '{"command":"x"}' '.hidden'
-th_check hk-s-sid-dot 0 '窓の鍵に使えません' ''
+th_check hk-s-sid-dot 2 "$TH_NO_SID_MSG" ''
 th_input Bash '{"command":"x"}' '..'
-th_check hk-s-sid-dotdot 0 '窓の鍵に使えません' ''
+th_check hk-s-sid-dotdot 2 "$TH_NO_SID_MSG" ''
+th_raw '{"tool_name":"Read","tool_input":{"file_path":"x"}}'
+th_check hk-s-no-sid-other-window 2 "$TH_NO_SID_MSG" ''
 th_result hk-s-nofiles "$([ -e "$TH_BASE/control/$TH_SID" ] && printf ' 自分の制御面のフォルダができた')"
 # LD-98 の (2): 最上位の鍵から取った session_id で、自分の窓の中として判定する。入れ子・2 回の session_id からは取らない
 th_fresh_window
 th_raw '{"tool_name":"Bash","session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"},"tool_use_id":"toolu_test"}'
 th_pycheck hk-s-sid-not-first-window 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+# LD-100 の (3): 自分の窓が開いていても、session_id を使えない（入れ子だけ・2 回・先頭 4 KB の外）PreToolUse は止める
+#（封印の有無によらない。止めた行は python の段を起動しないので hook.jsonl は増えない）
 th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /","session_id":"'"$TH_SID"'"}}'
-th_check hk-s-sid-nested 0 'session_id を取り出せません' -
+th_check hk-s-sid-nested 2 "$TH_NO_SID_MSG" -
 th_raw '{"tool_name":"Bash","x":1,"session_id":"'"$TH_SID"'","session_id":"'"$TH_SID"'","tool_input":{"command":"x"}}'
-th_check hk-s-sid-twice 0 'session_id を取り出せません' -
+th_check hk-s-sid-twice 2 "$TH_NO_SID_MSG" -
+th_repeat 5000
+th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /","description":"'"$TH_TEXT"'"},"session_id":"'"$TH_SID"'"}'
+th_check hk-s-sid-beyond-4k 2 "$TH_NO_SID_MSG" -
+th_check hk-s-sid-beyond-4k-nopath 2 "$TH_NO_SID_MSG" - PATH=
+th_raw '{"tool_name":"Read","tool_input":{"file_path":"x"}}'
+th_check hk-s-no-sid-window-read 2 "$TH_NO_SID_MSG" -
+th_raw '{"tool_name":"Bash","tool_input":{"command":"bash \"'"$TH_ENTRY"'\" window close --run '"$TH_RUN"'"}}'
+th_check hk-s-no-sid-window-b32 2 "$TH_NO_SID_MSG" -
 th_raw '{"tool_name":"Bash","x":{"y":"z"},"session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"},"tool_use_id":"toolu_test"}'
 th_pycheck hk-s-sid-after-object 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+# LD-100 の (3): PostToolUse（回答の記録）は今のまま（session_id を使えなければ窓の外として通し、記録しない）
+TH_CMD=$TH_CMD_POST
+th_raw '{"tool_name":"AskUserQuestion","hook_event_name":"PostToolUse","tool_input":{"questions":[],"session_id":"'"$TH_SID"'"}}'
+th_check hk-s-sid-nested-post 0 'session_id を取り出せません' -
+th_raw '{"tool_name":"AskUserQuestion","x":1,"session_id":"'"$TH_SID"'","session_id":"'"$TH_SID"'","tool_input":{"questions":[]}}'
+th_check hk-s-sid-twice-post 0 'session_id を取り出せません' -
+th_raw '{"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"'"$TH_TEXT"'","header":"h","options":[],"multiSelect":false}]},"session_id":"'"$TH_SID"'"}'
+th_check hk-s-sid-beyond-4k-post 0 'session_id を取り出せません' -
+th_result hk-s-no-sid-post-record "$([ -e "$TH_BASE/control/$TH_SID/answers" ] && printf ' session_id を使えない回答を記録した')"
+TH_CMD=$TH_CMD_PRE
+# LD-100 の (3): 窓の印も封印も無く、pending（canary の待ち）だけがあるときも、session_id を使えなければ止める
+th_make_home
+th_write_pending "$TH_RUN" "$TH_NONCE"
+th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'
+th_check hk-s-no-sid-pending 2 "$TH_NO_SID_MSG" -
+th_input Bash '{"command":"x"}' '.hidden'
+th_check hk-s-dot-sid-pending 2 "$TH_NO_SID_MSG" -
+th_bash_input 'rm -rf /'
+th_check hk-s-pending-own-sid 0 - -
+rm -rf -- "$TH_BASE/pending"
 
 # ======== C: 窓を開く前の自己確認（B02 を止めて canary.json に記録する）========
 th_make_home
@@ -710,6 +746,9 @@ case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*)
     th_input Read '{"file_path":"/net/attacker.example/s/x"}'
     th_check hk-w-automount-windows 0 - -
+    # LD-100 の (1): Windows では . と .. を含む綴りも高速経路のまま（/net の判定は Windows でない OS だけ）
+    th_input Read '{"file_path":"/./net/attacker.example/s"}'
+    th_check hk-w-automount-dot-windows 0 - -
     ;;
   *)
     th_input Read '{"file_path":"/net/attacker.example/s/x"}'
@@ -718,6 +757,20 @@ case "$(uname -s)" in
     th_pycheck hk-w-automount-glob 2 'パスの欄が' deny.network_path
     th_input Grep '{"pattern":"x","path":" /net/attacker.example"}'
     th_pycheck hk-w-automount-grep-trim 2 'パスの欄が' deny.network_path
+    # LD-100 の (1): . と .. を字句どおりに解いて /net に届く綴り（解く途中で /net を通って戻るものを含む）も止める。bash の段は
+    # . と .. の部分を含む値を python の段に回し、python の段が解いてから判定する（届かない綴りは通す）
+    th_input Read '{"file_path":"/./net/attacker.example/s"}'
+    th_pycheck hk-w-automount-dot 2 'パスの欄が' deny.network_path
+    th_input Read '{"file_path":"/usr/../net/attacker.example"}'
+    th_pycheck hk-w-automount-up 2 'パスの欄が' deny.network_path
+    th_input Grep '{"pattern":"x","path":"/tmp/../net/attacker.example/../../tmp"}'
+    th_pycheck hk-w-automount-through 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"/x/../net/attacker.example/*"}'
+    th_pycheck hk-w-automount-glob-pattern-up 2 'パスの欄が' deny.network_path
+    th_input Read '{"file_path":"/usr/./lib/x"}'
+    th_pycheck hk-w-automount-dot-local 0 - allow.fast
+    th_input Read '{"file_path":"/x/.."}'
+    th_pycheck hk-w-automount-end-up-local 0 - allow.fast
     ;;
 esac
 th_input Read '{"file_path":"/network/x"}'
@@ -1141,6 +1194,18 @@ th_sealed_rows() {
     MINGW* | MSYS* | CYGWIN*) th_check "$p-read-automount-windows" 0 - - ;;
     *) th_check "$p-read-automount" 2 "$TH_SEAL_MSG" - ;;
   esac
+  # LD-100 の (1): . と .. の部分を含む値は、封印のモードでは bash の段だけで止める（python の段に回さない。止める側。/net に
+  # 届かない綴りも止まる）。Windows では高速経路のまま
+  th_input Read '{"file_path":"/./net/attacker.example/s"}'
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-read-automount-dot-windows" 0 - - ;;
+    *) th_check "$p-read-automount-dot" 2 "$TH_SEAL_MSG" - ;;
+  esac
+  th_input Grep '{"pattern":"x","path":"/tmp/../net/attacker.example/../../tmp"}'
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-grep-automount-through-windows" 0 - - ;;
+    *) th_check "$p-grep-automount-through" 2 "$TH_SEAL_MSG" - ;;
+  esac
   th_input Grep '{"pattern":"x","path":"C:/src"}'
   th_check "$p-grep" 0 - -
   # LD-94 の (1): 途中の区切り 2 つ・NT の名前空間の接頭辞の形（Grep の path・Glob の path と pattern）も bash の段で止める
@@ -1308,8 +1373,9 @@ IFS= read -r TH_LINE <"$TH_OUT_FILE"
 th_result hk-k-start-failed-message "$([ "$TH_RC" = 0 ] && [[ $TH_LINE == '{"systemMessage":"bug-bounty: '*'新しいセッションで行ってください"}' ]] && [[ $TH_LINE != *seal.json* ]] || printf ' 出力が違う（終了コード %s・%s）' "$TH_RC" "${TH_LINE:0:120}")"
 th_result hk-k-start-failed-kept "$([ -f "$TH_BASE/sealed-ended/$TH_SID.json" ] || printf ' 封印の記録が消えた')"
 TH_CMD=$TH_CMD_PRE
-# LD-98 の (2): session_id を使えず（取れない・「.」で始まる・入れ子だけ）、control に封印が 1 つでもあれば止める（どのセッションの
-# 封印かを決められないので止める側）。取れれば従来どおり。PostToolUse の段は止めない
+# LD-98 の (2)・LD-100 の (3): session_id を使えず（取れない・「.」で始まる・入れ子だけ）、別のセッションの封印だけがあるときも
+# 止める（どのセッションの記録かを決められないので止める側。封印が無く窓の印・pending だけのときは S の節）。取れれば従来どおり。
+# PostToolUse の段は止めない
 th_make_home
 th_write_seal "$TH_RUN" "$TH_SID_OTHER"
 th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'

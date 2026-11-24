@@ -4,7 +4,10 @@
   UNC を「対象の中」と分類しない）。在庫は所在を links・注意・packet に残さず、counts.links_network と、path が null の
   注意 1 件（kind は link_network）だけを出す。リンクの下を一覧・open しない
 - (2) 事前の記録（作業フォルダの tree-before.json）の link_network.count が 1 以上なら、B15・B16・B17 は TARGET_LINK_NETWORK で
-  止まる（在庫も packet も作らない）。記録が無い・0・読めないときは止めない
+  止まる（在庫も packet も作らない）。LD-98 の (4): その実行の記録が無い・読めない・形が違うときも止める。LD-100 の (4): 記録の
+  status が ok でない（B06 が検査不能で終えた）ときも止める。B06 が ok で済んだ記録（数 0）なら止めない
+- LD-100 の (2): Windows でない OS の規則では、リンクの文字列をリンクのあるフォルダと結んで . と .. を字句どおりに解いた経路でも
+  /net を判定する（判定にリンクのあるフォルダを渡すこと・/ で始まるリンクのパスでの判定を、どの OS の上でも確かめる）
 - リンクは os.lstat と os.readlink の偽物で見せる（実物は通常のファイルかフォルダ）。綴りは区切りの文字から組み立てる。
   ホスト名は予約のドメインだけ。実際のネットワーク・名前解決は使わない
 """
@@ -22,7 +25,7 @@ from unittest import mock
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import inventory_support as support  # noqa: E402
-from core import jsonio, output, paths, safe_io  # noqa: E402
+from core import jsonio, netspell, output, paths, safe_io  # noqa: E402
 from inventory import inventory, seed, work  # noqa: E402
 from tree import tree_guard  # noqa: E402
 
@@ -34,6 +37,7 @@ UNC_DIR = B + B + HOST + B + "s"
 EXT_UNC = B + B + "?" + B + "UNC" + B + HOST + B + "s"
 NT_UNC = B + "??" + B + "UNC" + B + HOST + B + "s"
 SLASH_HOST = F + F + HOST + F + "s"
+UP = ".." + F
 CODE = "TARGET_LINK_NETWORK"
 FILES = {"app/db.py": "def find(pk):\n    os.system(pk)\n"}
 
@@ -143,6 +147,58 @@ class LinkDestination(unittest.TestCase):
             self.assertEqual(self.dest(B + B + "?" + B + safe_io.realpath(self.home.outside)), "outside")
             self.assertEqual(self.dest(B + B + "?" + B + os.path.join(self.home.target_real, "sub")), "inside")
 
+    def test_link_folder_is_passed(self):
+        # LD-100 の (2): 判定（core.netspell.link_target_network）に、リンクのあるフォルダを base として渡す
+        seen = []
+        original = netspell.link_target_network
+
+        def spy(value, windows=None, base=None):
+            seen.append(base)
+            return original(value, windows=windows, base=base)
+
+        with mock.patch.object(netspell, "link_target_network", spy):
+            self.assertEqual(self.dest("sub"), "inside")
+        self.assertEqual(seen, [os.path.dirname(self.link)])
+
+    def test_dotted_and_joined_automount_on_other_os(self):
+        # LD-100 の (2): Windows でない OS の規則（netspell.WINDOWS を偽にする）では、. と .. を字句どおりに解いて /net に届く文字列
+        # （解く途中で通るものを含む）は network。相対の文字列は、リンクのあるフォルダ（/ で始まるリンクのパスを渡す。readlink は
+        # 偽物）と結んでから解く。どの OS の上でも回る
+        link = F + "srv" + F + "target" + F + "docs" + F + "link"
+        root = F + "srv" + F + "target"
+        rows = (
+            ("dot", F + "." + F + "net" + F + HOST + F + "s", True),
+            ("up", F + "usr" + F + ".." + F + "net" + F + HOST, True),
+            ("pass-through", F + "tmp" + F + ".." + F + "net" + F + HOST + F + UP + UP + "tmp", True),
+            ("relative-up", UP * 3 + "net" + F + HOST + F + "s", True),
+            ("relative-many-up", UP * 64 + "net" + F + HOST, True),
+            ("relative-pass-through", UP * 3 + "net" + F + HOST + F + UP + UP + "srv" + F + "target" + F + "x", True),
+            ("relative-local", UP + "sub", False),
+            ("relative-net-word", "net" + F + HOST, False),
+            ("dot-local", F + "usr" + F + "." + F + "lib", False),
+        )
+        with mock.patch.object(netspell, "WINDOWS", False):
+            for row_id, text, network in rows:
+                with self.subTest(id=row_id):
+                    with mock.patch.object(os, "readlink", side_effect=lambda path: text):
+                        got = inventory.link_destination(link, root)
+                    if network:
+                        self.assertEqual(got, "network")
+                    else:
+                        self.assertNotEqual(got, "network")
+        # 対照: Windows の規則では、相対の文字列は network にしない（区切りで始まる文字列は従来どおり止める側）
+        with mock.patch.object(netspell, "WINDOWS", True):
+            with mock.patch.object(os, "readlink", side_effect=lambda path: UP * 3 + "net" + F + HOST):
+                self.assertNotEqual(inventory.link_destination(link, root), "network")
+
+    def test_relative_automount_real_folder_posix(self):
+        # LD-100 の (2): 実物のフォルダ（対象の中の docs）と結んで /net に届く相対の文字列（readlink は偽物。リンクを作らない）
+        if os.name == "nt":
+            self.skipTest("環境: Windows ではリンクのあるフォルダが / で始まらず、相対の文字列は Windows の規則で判定する"
+                          "（Linux の selftest で確かめる）")
+        self.assertEqual(self.dest(UP * 64 + "net" + F + HOST + F + "s"), "network")
+        self.assertEqual(self.dest(UP * 64 + "tmp" + F + "x"), "outside")
+
 
 class ScanNetworkLinks(unittest.TestCase):
     def setUp(self):
@@ -197,7 +253,8 @@ class ScanNetworkLinks(unittest.TestCase):
 
 class GateRecord(unittest.TestCase):
     """(2): 事前の記録の link_network.count が 1 以上なら B15・B16・B17 を止める。LD-98 の (4): その実行の記録が無い・読めない・
-    形が違うときも止める（TempHome.write_state は、B06 を経た実行と同じく数 0 の記録を置く）"""
+    形が違うときも止める。LD-100 の (4): 記録の status が ok でないときも止める（TempHome.write_state は、B06 を ok で経た実行と
+    同じく数 0 の記録を置く）"""
 
     def setUp(self):
         self.home = support.TempHome()
@@ -221,7 +278,12 @@ class GateRecord(unittest.TestCase):
         self.assertEqual(env["stop"]["code"], CODE)
         self.assertEqual(env["reasons"], [CODE])
         self.assertEqual(env["data"]["gate"], {"stage": stage, "code": CODE, "detail": detail, "basis": "tree_before"})
-        messages = inventory._LINK_MESSAGES if detail == "network" else inventory._RECORD_MESSAGES
+        if detail == "network":
+            messages = inventory._LINK_MESSAGES
+        elif detail == "record_unverifiable":
+            messages = inventory._UNVERIFIED_MESSAGES
+        else:
+            messages = inventory._RECORD_MESSAGES
         self.assertEqual(env["display"][0], messages[stage])
         self.assertEqual(env["stop"]["impact"], inventory._LINK_IMPACT[stage])
         self.assertEqual(env["display"][1:4], ["何が起きたか: " + env["stop"]["what"], "影響: " + env["stop"]["impact"],
@@ -238,6 +300,9 @@ class GateRecord(unittest.TestCase):
         self.assertEqual(inventory.TREE_BEFORE_FILE, tree_guard.BEFORE_NAME)
         self.assertEqual(inventory.TREE_SCHEMA, tree_guard.SCHEMA)
         self.assertEqual(inventory.LINK_NETWORK_CODE, tree_guard.LINK_NETWORK_CODE)
+        # LD-100 の (4): 記録の status の値（B06 が書く ok と検査不能の 2 つ）
+        self.assertEqual(inventory.TREE_STATUS_OK, tree_guard.STATUS_OK)
+        self.assertEqual(inventory.TREE_STATUSES, (tree_guard.STATUS_OK, tree_guard.STATUS_UNVERIFIABLE))
 
     def test_b15_stops(self):
         self.home.write_tree_record(count=2)
@@ -251,8 +316,10 @@ class GateRecord(unittest.TestCase):
         self.assertEqual((code, env["stop"]), (0, None), env["display"])
 
     def test_b15_stops_without_this_runs_record(self):
-        # LD-98 の (4): その実行の記録が無い・読めない・形が違うときも止める（B06 を経ずに進んだ実行）
-        valid = {"schema": tree_guard.SCHEMA, "run_id": RUN, "phase": "before", "link_network": {"count": 0, "paths": [], "git": []}}
+        # LD-98 の (4): その実行の記録が無い・読めない・形が違うときも止める（B06 を経ずに進んだ実行）。LD-100 の (4): status が
+        # ok でない記録（B06 が検査不能で終えた）も止める。数が 1 以上なら status によらず network
+        valid = {"schema": tree_guard.SCHEMA, "run_id": RUN, "phase": "before", "status": tree_guard.STATUS_OK,
+                 "link_network": {"count": 0, "paths": [], "git": []}}
         rows = (
             ("missing", None, None, "record_missing"),
             ("not-json", None, b"{not json", "record_unreadable"),
@@ -263,6 +330,14 @@ class GateRecord(unittest.TestCase):
             ("bad-count", dict(valid, link_network={"count": "1"}), None, "record_invalid"),
             ("negative-count", dict(valid, link_network={"count": -1}), None, "record_invalid"),
             ("bool-count", dict(valid, link_network={"count": False}), None, "record_invalid"),
+            ("unverifiable", dict(valid, status=tree_guard.STATUS_UNVERIFIABLE), None, "record_unverifiable"),
+            ("unverifiable-network", dict(valid, status=tree_guard.STATUS_UNVERIFIABLE, link_network={"count": 1, "paths": [], "git": [".git"]}),
+             None, "network"),
+            ("no-status", dict((key, value) for key, value in valid.items() if key != "status"), None, "record_invalid"),
+            ("null-status", dict(valid, status=None), None, "record_invalid"),
+            ("unknown-status", dict(valid, status="partial"), None, "record_invalid"),
+            ("upper-status", dict(valid, status="OK"), None, "record_invalid"),
+            ("list-status", dict(valid, status=["ok"]), None, "record_invalid"),
         )
         for row_id, record, raw, detail in rows:
             with self.subTest(id=row_id):
@@ -272,6 +347,21 @@ class GateRecord(unittest.TestCase):
                 code, env = self.scan()
                 self.assert_link_stop(code, env, "inventory", detail)
                 self.assertFalse(os.path.exists(self.home.tmp_path(inventory.INVENTORY_FILE)))
+        # 対照: 同じ形で status が ok・数 0 なら止めない
+        safe_io.remove_file(record_path(self.home), self.home.roots)
+        write_record(self.home, record=valid)
+        code, env = self.scan()
+        self.assertEqual((code, env["stop"]), (0, None), env["display"])
+
+    def test_b16_b17_stop_on_unverifiable_record(self):
+        # LD-100 の (4): 在庫の後に記録が検査不能のものに替わったときも、次の packet を出さない
+        code, env = self.scan()
+        self.assertEqual(code, 0)
+        self.approve(env["data"]["inventory_sha256"])
+        self.home.write_tree_record(count=0, status=tree_guard.STATUS_UNVERIFIABLE)
+        code, env = self.next_cmd()
+        self.assert_link_stop(code, env, "packets", "record_unverifiable")
+        self.assertFalse(os.path.exists(os.path.join(paths.packets_dir(self.home.deps, RUN), "p0001.json")))
 
     def test_b16_b17_stop(self):
         code, env = self.scan()
@@ -313,6 +403,26 @@ class GateRecord(unittest.TestCase):
         code, env = self.scan()
         self.assert_link_stop(code, env, "inventory")
         self.assertNotIn(HOST, output.render(env))
+
+    def test_through_b06_ok_record_passes(self):
+        # LD-100 の (4) の対照: 正しい流れ（B06 が ok で済み、数 0）では B15 も B16 も止まらない
+        env = tree_guard.snapshot_envelope(RUN, deps=self.home.deps)
+        self.assertEqual((env["exit"], env["data"]["status"], env["data"]["link_network"]["count"]), (0, "ok", 0), env["display"])
+        code, env = self.scan()
+        self.assertEqual((code, env["stop"]), (0, None), env["display"])
+        self.approve(env["data"]["inventory_sha256"])
+        code, env = self.next_cmd()
+        self.assertEqual((code, env["data"]["packet"]["id"]), (0, "p0001"), env["display"])
+
+    def test_through_b06_unverifiable_record(self):
+        # LD-100 の (4): B06 が検査不能（上限で打ち切り・終了コード 12）で終えた記録は、リンクを数え終えていないので B15 が止まる
+        # （手順は B06 が 0 以外なら session end。手順の外で B15 へ進んだとき）
+        env = tree_guard.snapshot_envelope(RUN, deps=self.home.deps, limits={"entries": 0})
+        self.assertEqual((env["exit"], env["data"]["status"], env["data"]["link_network"]["count"]), (12, "unverifiable", 0),
+                         env["display"])
+        code, env = self.scan()
+        self.assert_link_stop(code, env, "inventory", "record_unverifiable")
+        self.assertFalse(os.path.exists(self.home.tmp_path(inventory.INVENTORY_FILE)))
 
 
 if __name__ == "__main__":

@@ -7,6 +7,9 @@
 #   区切りで始まる綴りはすべて止める）と、Windows でない OS の規則（ネットワークの綴り・NT の根・/net）を、windows を渡して
 #   どの OS でも確かめる。既定（渡さない）は動いている OS の規則
 # - path_network は、network_spelling と、Windows でない OS の /net（自動マウントの場所）
+# - LD-100 の (1)(2): Windows でない OS の /net は、. と .. を字句どおりに解いた経路（解く途中で通る場所を含む）でも判定する。
+#   base（リンクのあるフォルダ・値の基点）を渡すと、相対の値は base と結んでから解く（base は / で始まるときだけ使う）。
+#   Windows の規則では base を使わない
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -110,6 +113,52 @@ PATH_ROWS = (
     ("empty", "", False, False),
 )
 
+UP = ".." + F
+# LD-100 の (1)(2): . と .. を字句どおりに解いた経路で /net を判定する綴り（base なし）。(ID, 綴り, Windows でない OS の期待)。
+# Windows の規則では、path_network は当たらず（ネットワークの綴りでない）、link_target_network は区切りで始まる綴りだけが当たる
+DOTTED_ROWS = (
+    ("dot", F + "." + F + "net" + F + HOST + F + "s", True),
+    ("up", F + "usr" + F + ".." + F + "net" + F + HOST, True),
+    ("dot-double-separator", F + "." + F + F + "net" + F + HOST, True),
+    ("above-root", F + UP + UP + "net" + F + HOST, True),
+    ("through", F + "net" + F + HOST + F + UP + UP + "tmp", True),
+    ("through-from-elsewhere", F + "tmp" + F + UP + "net" + F + HOST + F + UP + UP + "tmp", True),
+    ("end-up-to-net", F + "x" + F + UP + "net" + F + HOST + F + "..", True),
+    ("upper-dot", F + "." + F + "NET" + F + HOST, True),
+    ("dot-local", F + "usr" + F + "." + F + "lib", False),
+    ("up-local", F + "x" + F + "..", False),
+    ("end-dot", F + "x" + F + ".", False),
+    ("net2-up", F + "net2" + F + UP + "x", False),
+    ("network-up", F + "network" + F + UP + "tmp", False),
+    ("relative-up", UP + UP + "net" + F + HOST, False),
+    ("relative-dot", "." + F + "net" + F + HOST, False),
+    ("backslash-up", F + "x" + B + ".." + B + "net", False),
+)
+
+# LD-100 の (2)・LD-99 の (7): base と結んで解く綴り。(ID, base, 綴り, Windows でない OS の期待)
+JOINED_ROWS = (
+    ("rel-up", F + "srv" + F + "t" + F + "docs", UP * 3 + "net" + F + HOST + F + "s", True),
+    ("rel-many-up", F + "srv" + F + "t" + F + "docs", UP * 64 + "net" + F + HOST, True),
+    ("rel-through", F + "srv" + F + "t", UP * 2 + "net" + F + HOST + F + UP * 2 + "srv" + F + "t" + F + "x", True),
+    ("rel-from-root", F, "net" + F + HOST, True),
+    ("rel-dot-up", F + "srv" + F + "t", "." + F + UP + UP + "net" + F + HOST, True),
+    ("rel-local", F + "srv" + F + "t" + F + "docs", UP + "app", False),
+    ("rel-net-word", F + "srv" + F + "t", "net" + F + HOST, False),
+    ("rel-net-sibling", F + "srv" + F + "net", "x", False),
+    ("rel-up-to-root", F + "srv" + F + "t", UP * 5 + "tmp", False),
+    ("abs-ignores-base", F + "srv" + F + "t", F + "." + F + "net" + F + HOST, True),
+    ("abs-local-ignores-base", F + "net" + F + "fs", F + "tmp" + F + "x", False),
+    # base が /net の下（対象が自動マウントの場所にある）なら、相対の値はすべて当たる（止める側）
+    ("base-under-net", F + "net" + F + "fs" + F + "t", "sub", True),
+    ("base-under-net-dot", F + "net" + F + "fs", ".", True),
+    ("base-dotted-under-net", F + "srv" + F + ".." + F + "net" + F + "fs", "x", True),
+    # base が / で始まらない・無いときは、相対の値を解かない
+    ("base-relative", "srv" + F + "t", UP * 3 + "net" + F + HOST, False),
+    ("base-none", None, UP * 3 + "net" + F + HOST, False),
+    ("base-not-string", 7, UP * 3 + "net" + F + HOST, False),
+    ("base-windows-drive", DRIVE + B + "srv", UP * 3 + "net" + F + HOST, False),
+)
+
 
 class Spellings(unittest.TestCase):
     def test_link_target_network_rows(self):
@@ -129,6 +178,66 @@ class Spellings(unittest.TestCase):
                 self.assertIs(netspell.path_network(value, windows=False), elsewhere)
             with self.subTest(id=row_id, windows="default"):
                 self.assertIs(netspell.path_network(value), on_windows if os.name == "nt" else elsewhere)
+
+    def test_dotted_rows(self):
+        # LD-100 の (1)(2): Windows でない OS の規則では、. と .. を解いた経路で /net を判定する（元の綴りの先頭では当たらないもの・
+        # 解く途中で /net を通るもの）。Windows の規則では解かない
+        for row_id, value, elsewhere in DOTTED_ROWS:
+            with self.subTest(id=row_id):
+                self.assertIs(netspell.path_network(value, windows=False), elsewhere)
+                self.assertIs(netspell.link_target_network(value, windows=False), elsewhere)
+                self.assertIs(netspell.path_network(value, windows=True), False)
+                self.assertIs(netspell.link_target_network(value, windows=True), value[0] in netspell.SEPARATORS)
+
+    def test_joined_rows(self):
+        # LD-100 の (2)・LD-99 の (7): base と結んで解く（Windows でない OS の規則だけ。Windows の規則では base を使わない）
+        for row_id, base, value, elsewhere in JOINED_ROWS:
+            with self.subTest(id=row_id):
+                self.assertIs(netspell.path_network(value, windows=False, base=base), elsewhere)
+                self.assertIs(netspell.link_target_network(value, windows=False, base=base), elsewhere)
+                self.assertIs(netspell.path_network(value, windows=True, base=base), False)
+                self.assertIs(netspell.link_target_network(value, windows=True, base=base), value[0] in netspell.SEPARATORS)
+
+    def test_base_keeps_existing_rows(self):
+        # /net の外の base を渡しても、従来の行の結果は変わらない（ネットワークの綴り・NT の根・ローカルの綴り）
+        for base in (F + "srv" + F + "t", F):
+            for row_id, value, on_windows, elsewhere, _spelling in ROWS:
+                with self.subTest(id=row_id, base=base):
+                    if base == F and row_id == "net-relative":
+                        # 根に置いたリンクの net/... は /net に届く（LD-100 の (2)）
+                        self.assertIs(netspell.link_target_network(value, windows=False, base=base), True)
+                        continue
+                    self.assertIs(netspell.link_target_network(value, windows=True, base=base), on_windows)
+                    self.assertIs(netspell.link_target_network(value, windows=False, base=base), elsewhere)
+            for row_id, value, on_windows, elsewhere in PATH_ROWS:
+                with self.subTest(id=row_id, base=base, path=True):
+                    self.assertIs(netspell.path_network(value, windows=True, base=base), on_windows)
+                    self.assertIs(netspell.path_network(value, windows=False, base=base), elsewhere)
+
+    def test_default_os_with_dotted_and_joined(self):
+        # 既定（windows を渡さない）は動いている OS の規則
+        windows = os.name == "nt"
+        for row_id, value, elsewhere in DOTTED_ROWS:
+            with self.subTest(id=row_id):
+                self.assertIs(netspell.path_network(value), False if windows else elsewhere)
+        for row_id, base, value, elsewhere in JOINED_ROWS:
+            with self.subTest(id=row_id):
+                self.assertIs(netspell.path_network(value, base=base), False if windows else elsewhere)
+
+    def test_automount_names_follow_roots(self):
+        # 字句どおりに解いた経路の判定は AUTOMOUNT_ROOTS の名前を使う（根の下の 1 段の名前だけ）
+        self.assertEqual(netspell._AUTOMOUNT_NAMES, frozenset(["net"]))
+        self.assertTrue(all(root.count(F) == 1 and root.startswith(F) for root in netspell.AUTOMOUNT_ROOTS))
+
+    def test_long_values_are_fast(self):
+        # 長い値（区切りの多い 400 KB の綴り）でも、字句どおりに解く判定は区切りの数に比例して終わる
+        import time
+
+        value = (F + "a") * 200000
+        start = time.monotonic()
+        self.assertFalse(netspell.path_network(value, windows=False, base=F + "srv"))
+        self.assertFalse(netspell.link_target_network("a" + value, windows=False, base=F + "srv"))
+        self.assertLess(time.monotonic() - start, 5)
 
     def test_network_spelling_rows(self):
         for row_id, value, _on_windows, _elsewhere, spelling_expected in ROWS:
@@ -164,11 +273,17 @@ class Spellings(unittest.TestCase):
             raise AssertionError("ファイルシステムに触れた")
 
         with mock.patch.object(os, "lstat", boom), mock.patch.object(os, "stat", boom), \
-                mock.patch.object(os, "readlink", boom), mock.patch.object(os.path, "realpath", boom):
+                mock.patch.object(os, "readlink", boom), mock.patch.object(os.path, "realpath", boom), \
+                mock.patch.object(os.path, "abspath", boom), mock.patch.object(os, "getcwd", boom):
             for row_id, value, on_windows, elsewhere, _spelling in ROWS:
                 with self.subTest(id=row_id):
                     self.assertIs(netspell.link_target_network(value, windows=True), on_windows)
                     self.assertIs(netspell.link_target_network(value, windows=False), elsewhere)
+            # LD-100 の (1)(2): 字句どおりに解く判定も文字列だけ（作業ディレクトリも読まない）
+            for row_id, base, value, elsewhere in JOINED_ROWS:
+                with self.subTest(id=row_id):
+                    self.assertIs(netspell.link_target_network(value, windows=False, base=base), elsewhere)
+                    self.assertIs(netspell.path_network(value, windows=False, base=base), elsewhere)
 
 
 if __name__ == "__main__":

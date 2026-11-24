@@ -11,7 +11,8 @@
 # - 記録したリンク（経路の途中のリンクと .git のリンクを含む）の文字列が、ネットワークや装置の場所の綴り（core/netspell の
 #   link_target_network）なら、B06 は診断を止める（TARGET_LINK_NETWORK・終了コード 10。LD-93 の (1)）。判定は lstat と
 #   readlink の文字列だけで、表示と data は該当の数と対象の中の相対パスだけ（リンクの先の文字列は出さない）。
-#   対象の外を指すローカルのリンクは止めない（在庫の注意の節で示す）
+#   Windows でない OS の /net は、文字列をリンクのあるフォルダと結んで . と .. を字句どおりに解いた経路でも判定する
+#   （LD-100 の (2)）。対象の外を指すローカルのリンクは止めない（在庫の注意の節で示す）
 # - git_ro が .git の値（gitdir の行・設定の値・alternates の行など）にネットワークや装置の場所の綴りを見つけて git を
 #   呼ばなかったとき（NETWORK_PATH）も、所の名前を記録して同じく止める（LD-96 の (3)）。後の段（B15・B16・B17 の関門。
 #   inventory.diagnosis_gate）は記録の link_network.count を読み、1 以上なら止める（LD-96 の (2)）
@@ -156,15 +157,17 @@ def _readlink(path):
         return None
 
 
-def _note_network(budget, rel, text):
-    """LD-93 の (1): リンクの文字列がネットワークや装置の場所の綴りなら、その相対パスを覚える（文字列だけ。先をたどらない）"""
-    if netspell.link_target_network(text):
+def _note_network(budget, rel, text, folder):
+    """LD-93 の (1): リンクの文字列がネットワークや装置の場所の綴りなら、その相対パスを覚える（文字列だけ。先をたどらない）。
+    LD-100 の (2): folder はリンクのあるフォルダ（絶対パス）。Windows でない OS では、文字列をこのフォルダと結んで . と .. を
+    字句どおりに解いた経路でも /net を判定する（core/netspell の link_target_network の base）"""
+    if netspell.link_target_network(text, base=folder):
         budget.network.append(rel)
 
 
-def _note_entry(budget, rel, entry):
+def _note_entry(budget, rel, entry, folder):
     if entry[0] == "l":
-        _note_network(budget, rel, entry[1])
+        _note_network(budget, rel, entry[1], folder)
 
 
 def _is_device_name(name):
@@ -276,7 +279,7 @@ def _walk(root, limit, limit_reason, budget, classify, skip, prefix=""):
             path = os.path.join(abs_dir, name)
             entry = classify(parts, path, name)
             entries["/".join(parts)] = entry
-            _note_entry(budget, prefix + "/".join(parts), entry)
+            _note_entry(budget, prefix + "/".join(parts), entry, abs_dir)
             if len(entries) > limit:
                 raise _Stop(limit_reason)
             if entry == ["d"]:
@@ -398,7 +401,7 @@ def _decide_method(target_real, budget):
     if st is None:
         return METHOD_WALK
     if _is_link(st):
-        _note_network(budget, ".git", _readlink(marker))
+        _note_network(budget, ".git", _readlink(marker), target_real)
         raise _Stop("git_dir_link")
     if stat.S_ISDIR(st.st_mode) or stat.S_ISREG(st.st_mode):
         return METHOD_GIT
@@ -431,7 +434,7 @@ def _dir_ok_cache(target_real, budget):
             st, failed = _lstat(path)
             good = (not failed) and st is not None and not _is_link(st) and stat.S_ISDIR(st.st_mode)
             if not failed and st is not None and _is_link(st):
-                _note_network(budget, "/".join(dir_parts), _readlink(path))
+                _note_network(budget, "/".join(dir_parts), _readlink(path), os.path.dirname(path))
         known[dir_parts] = good
         return good
 
@@ -485,7 +488,7 @@ def _snapshot_git(record, target_real, deps, limits, budget):
             entries[rel] = ["lp"]
             continue
         entries[rel] = _entry_for(os.path.join(target_real, *parts), parts[-1], budget, content=True, gitlink=rel in gitlinks)
-        _note_entry(budget, rel, entries[rel])
+        _note_entry(budget, rel, entries[rel], os.path.join(target_real, *parts[:-1]))
     record["entries"] = entries
     # git のフォルダ（worktree は共有のフォルダの中に自分のフォルダがある。別の場所なら両方を歩く）
     areas = []

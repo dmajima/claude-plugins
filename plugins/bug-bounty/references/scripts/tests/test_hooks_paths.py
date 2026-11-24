@@ -254,6 +254,12 @@ class DirectFunctions(PathBase):
     AUTOMOUNT = ("/net/attacker.example/s/x", "/NET/attacker.example", "/net", "/Net/attacker.example/", " /net/attacker.example",
                  chr(0x3000) + "/net/attacker.example")
     NOT_AUTOMOUNT = ("/network/x", "/nets", "/home/net/x", "net/x", "src/net/*.py", "C:/net/x")
+    # LD-100 の (1): . と .. を字句どおりに解くと /net に届く綴り（解く途中で /net を通って戻るもの・trim の前の空白つきを含む）と、
+    # 解いても /net に届かない綴り（python の段が通す）
+    DOTTED_AUTOMOUNT = ("/./net/attacker.example/s", "/usr/../net/attacker.example", "/../net/attacker.example",
+                        "/tmp/../net/attacker.example/../../tmp", "/x/../NET/attacker.example/..", " /./net/attacker.example",
+                        "/./net")
+    DOTTED_LOCAL = ("/usr/./lib/x", "/x/..", "/x/.", "/net2/../x", "/a/b/../c", "src/../x", "./a.txt")
 
     def test_automount_on_other_os(self):
         with forbid_fs(None) as calls:
@@ -289,6 +295,44 @@ class DirectFunctions(PathBase):
                             decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
                         self.assertEqual(calls, [])
                         self.assertEqual((decision.exit_code, decision.code), (2, "deny.network_path" if mode == "window" else "deny.sealed"))
+
+    def test_dotted_automount_on_other_os(self):
+        # LD-100 の (1): Windows でない OS では、. と .. を字句どおりに解いた綴りでも /net を止める（元の綴りの先頭と両方）。
+        # 解いても /net に届かない綴りは止めない。Windows では /net を見ない
+        with forbid_fs(None) as calls:
+            with mock.patch.object(netspell, "WINDOWS", False):
+                for value in self.DOTTED_AUTOMOUNT:
+                    with self.subTest(value=value):
+                        for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
+                            self.assertFalse(guard.path_fields_ok(tool, {field: value}))
+                        self.assertFalse(guard.write_allowed(value + "/args.txt", self.win, self.deps, self.allow))
+                for value in self.DOTTED_LOCAL:
+                    with self.subTest(value=value):
+                        for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
+                            self.assertTrue(guard.path_fields_ok(tool, {field: value}))
+            with mock.patch.object(netspell, "WINDOWS", True):
+                for value in self.DOTTED_AUTOMOUNT:
+                    with self.subTest(windows=value):
+                        self.assertTrue(guard.path_fields_ok("Read", {"file_path": value}))
+        self.assertEqual(calls, [])
+
+    def test_dotted_automount_in_window_and_seal(self):
+        # LD-100 の (1): 窓の中は deny.network_path、封印のモードは deny.sealed。元の綴りでも、解いた /net の下でもファイルシステムに
+        # 触れない
+        with mock.patch.object(netspell, "WINDOWS", False):
+            for mode in ("window", "sealed"):
+                if mode == "sealed":
+                    window.create_seal(self.deps, SID, RUN)
+                    window.close_window(self.deps, SID)
+                for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "pattern")):
+                    for value in ("/./net/attacker.example/s", "/tmp/../net/attacker.example/../../tmp"):
+                        with self.subTest(mode=mode, tool=tool, value=value):
+                            raw = self.raw(tool, self.tool_input(tool, field, value))
+                            with forbid_fs(value) as calls, forbid_fs("/net") as net_calls:
+                                decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
+                            self.assertEqual((calls, net_calls), ([], []))
+                            self.assertEqual((decision.exit_code, decision.code),
+                                             (2, "deny.network_path" if mode == "window" else "deny.sealed"))
 
     def test_trim_chars_are_the_js_set(self):
         # JS の String.prototype.trim の WhiteSpace（タブ・VT・FF・空白・NBSP・BOM・Zs の全部）と LineTerminator（LF・CR・LS・PS）
@@ -526,6 +570,15 @@ class FastPathParity(unittest.TestCase):
                 rows.append(("%s-%s-not-%r" % (tool, field, value), compact(tool, {field: value}), None))
             for value in (" a.txt", chr(0x3000) + "a.txt", chr(0xFEFF) + "a.txt"):
                 rows.append(("%s-%s-lead-%r" % (tool, field, value), compact(tool, {field: value}), False))
+            # LD-100 の (1): . と .. の部分（区切りの間・末尾）を含む値は、/net に届くかによらず python の段に回す（python の段は
+            # 届くものだけを止める）。. を含むが . と .. の部分ではない値は回さなくてよい
+            for value in DirectFunctions.DOTTED_AUTOMOUNT:
+                rows.append(("%s-%s-dotted-%r" % (tool, field, value), compact(tool, {field: value}), False))
+            for value in DirectFunctions.DOTTED_LOCAL:
+                rows.append(("%s-%s-dotted-local-%r" % (tool, field, value), compact(tool, {field: value}),
+                             False if ("/." in value) else None))
+            for value in ("/a.b/c", "/x/.git/y", "/x/..y/z", "/x/y..", "/.hidden/x"):
+                rows.append(("%s-%s-dot-name-%r" % (tool, field, value), compact(tool, {field: value}), None))
         body = 'OSTYPE=linux-gnu\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
         lines = run_bash(body, [raw for _name, raw, _want in rows])
         self.assertEqual(len(lines), len(rows))
@@ -538,9 +591,12 @@ class FastPathParity(unittest.TestCase):
                         self.assertTrue(python_ok, "bash の段だけが通した")
                     if want_bash is not None:
                         self.assertEqual(line == "yes", want_bash)
-        # 対照: Windows（msys）の bash の段は /net を高速経路で通し、python の段（netspell.WINDOWS が真）も通す
-        windows_lines = run_bash(body.replace("OSTYPE=linux-gnu", "OSTYPE=msys"), [compact("Read", {"file_path": "/net/attacker.example/s"})])
-        self.assertEqual(windows_lines, ["yes"])
+        # 対照: Windows（msys）の bash の段は /net を高速経路で通し、python の段（netspell.WINDOWS が真）も通す。. と .. を含む値も
+        # Windows の bash の段では回さない
+        windows_lines = run_bash(body.replace("OSTYPE=linux-gnu", "OSTYPE=msys"),
+                                 [compact("Read", {"file_path": "/net/attacker.example/s"}),
+                                  compact("Read", {"file_path": "/./net/attacker.example/s"})])
+        self.assertEqual(windows_lines, ["yes", "yes"])
 
     def test_incomplete_head_is_not_fast(self):
         # 入力の全体が先頭 4 KB に収まらない（GUARD_COMPLETE が空）なら Read・Grep・Glob は高速経路に回さない

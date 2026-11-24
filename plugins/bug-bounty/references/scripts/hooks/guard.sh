@@ -8,6 +8,8 @@
 # - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
 # - 窓の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して窓を開く）
+# - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める（LD-100 の (3)。
+#   この段が起動されるのは、窓の印・封印・pending のどれかがあるときだけ）
 # - 封印のモード（自分の封印があり、窓が開いていない。LD-87 の (2)）: bash の段だけで判定する（B31 の後は記録した
 #   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める
 # - 窓の中: 高速経路（先頭 4 KB の中で tool_name の鍵がちょうど 1 回で、値が高速許可の名前）と、窓を閉じる命令
@@ -397,22 +399,13 @@ guard_sid_fallback() {
   GUARD_SID=$sid
 }
 
-guard_any_seal() {
-  # LD-98 の (2): control のどこかに封印（壊れたリンク・フォルダを含む）があれば 0
-  local m
-  for m in "$GUARD_BASE"/control/*/seal.json; do
-    if [ -e "$m" ] || [ -L "$m" ]; then
-      return 0
-    fi
-  done
-  return 1
-}
-
 guard_no_session() {
-  # $1 理由  $2 段（pre・post）。LD-98 の (2): session_id を使えないとき、PreToolUse で control に封印が 1 つでもあれば止める
-  # （どのセッションの封印かを決められないので止める側に倒す。2 行の固定の文。解除の方法・命令は書かない）。ほかは窓の外として通す
-  if [ "$2" != post ] && guard_any_seal; then
-    guard_note "フックの入力から session_id を使えず、診断の後のセッションの封印があるため止めました"
+  # $1 理由  $2 段（pre・post）。LD-100 の (3): session_id を使えないとき、PreToolUse は封印の有無によらず止める（hooks.json の
+  # 一段目がこの段を起動するのは、制御面に窓の印・封印・pending のどれかがあるときだけ。どのセッションの記録かを決められないので
+  # 止める側に倒す。窓の中の B32 も止まる。2 行の固定の文。解除の方法・命令は書かない）。PostToolUse（回答の記録）は窓の外として
+  # 通す（道具の呼び出しは終わっている。記録はしない）
+  if [ "$2" != post ]; then
+    guard_note "フックの入力から session_id を使えず、診断の記録（窓の印・封印・canary の待ち）があるため止めました"
     printf '%s\n' "新しいセッションで作業してください" >&2
     exit 2
   fi
@@ -513,13 +506,15 @@ guard_path_value_ok() {
   esac
   # LD-98 の補い（core/netspell の path_network と同じ規則）: Windows でない OS では、/net で始まる自動マウントの場所（大文字
   # 小文字を区別しない）も止める。1 文字目が空白・印字できる ASCII の外（全角空白・BOM など、JS の trim で除かれ得る文字）の値は、
-  # どの欄も python の段が trim してから判定する
+  # どの欄も python の段が trim してから判定する。LD-100 の (1): . と .. の部分（区切りの間の . と ..、末尾の . と ..）を含む値は、
+  # どの欄も python の段が字句どおりに解いてから /net を判定する（/./net/…・/usr/../net/… を先頭の綴りだけで通さない）
   case ${OSTYPE:-} in
     msys* | cygwin*) ;;
     *)
       case $d in
         /[Nn][Ee][Tt] | /[Nn][Ee][Tt]/*) return 1 ;;
         [!!-~]*) return 1 ;;
+        *[/$s].[/$s]* | *[/$s]..[/$s]* | *[/$s]. | *[/$s]..) return 1 ;;
       esac
       ;;
   esac
@@ -689,7 +684,7 @@ guard_main() {
   esac
   GUARD_BASE="${HOME//\\//}/.claude/.local/plugins/bug-bounty"
   # 2 session_id（先頭の { の直後の鍵で、0.2 の形のとき。取れなければ、最上位にちょうど 1 回ある鍵から取る〔LD-98 の (2)〕。
-  #   「.」で始まる値はフォルダの走査に掛からないので使わない）。使えないときは、control に封印が 1 つでもあれば止める
+  #   「.」で始まる値はフォルダの走査に掛からないので使わない）。使えないときは、PreToolUse なら止める（LD-100 の (3)）
   if [[ $GUARD_HEAD =~ $GUARD_RE_SID ]]; then
     GUARD_SID=${BASH_REMATCH[1]}
   elif ! guard_sid_fallback; then
