@@ -299,7 +299,9 @@ class RequiredItems(unittest.TestCase):
         env = scenario_retest(self, home)
         plan_doc = self.plan_of(home)
         question = self.approval_of(env)
-        self.check_lines(question, plan_doc, "（送信先 http://127.0.0.1:8080／計画 %s）" % plan_doc["plan_hash"][:12])
+        # ループバックの環境は問を経ずに登録するので、窓を開いた実行でも結び付けの無い登録の印が入る（LD-98 の (7)）
+        suffix = "（送信先 http://127.0.0.1:8080／環境 e1 は回答の結び付けの無い登録／計画 %s）" % plan_doc["plan_hash"][:12]
+        self.check_lines(question, plan_doc, suffix)
         # 件数・確認クラス・区分は計画本文の行にある（二重に書かない）
         self.assertIn("計 %d 件" % plan_doc["dynamic"]["count"], plan_doc["body"][1])
         self.assertIn("区分 ローカル", plan_doc["body"][0])
@@ -336,7 +338,7 @@ class RequiredItems(unittest.TestCase):
 
 
 class Hardening(unittest.TestCase):
-    """LD-95 の (5) 質問の出し直し・(6) 承諾の要点を問の文に・補足 結び付けの無い実行で登録した環境の印"""
+    """LD-95 の (5) 質問の出し直し・(6) 承諾の要点を問の文に・補足 結び付けの無い登録の印（LD-98 の (7) のループバックを含む）"""
 
     def home(self, mode, window=True):
         home = lib.Home(mode=mode)
@@ -477,8 +479,9 @@ class Hardening(unittest.TestCase):
         for env, shown in cases:
             with self.subTest(env=env):
                 text = ask.approval_text(self.plan_stub(), {}, {"environments": [env]})
-                self.assertEqual("環境 e1 は回答の結び付けの無い実行で登録" in text, shown)
-        # 登録した実行の窓の有無を記録する
+                self.assertEqual("環境 e1 は回答の結び付けの無い登録" in text, shown)
+        # 問を経た登録（e1）は登録した実行の窓の有無を記録し、問を経ないループバックの登録（e2）は窓の有無によらず結び付けの
+        # 無い登録（LD-98 の (7)）
         for window, flag in ((True, False), (False, True)):
             with self.subTest(window=window):
                 home = self.home("retest", window=window)
@@ -489,7 +492,24 @@ class Hardening(unittest.TestCase):
                 ok(self, make(home, "env"))
                 ok(self, record(home, "env", "env-url.txt"))
                 scope_doc, _status, _loc = scope_guard.load_scope(home.deps, home.state())
-                self.assertEqual([item["registered_unbound"] for item in scope_doc["environments"]], [flag, flag])
+                self.assertEqual([item["registered_unbound"] for item in scope_doc["environments"]], [flag, True])
+
+    def test_ld98_loopback_registration_is_unbound(self):
+        """問を経ずに登録したループバックの環境は、窓を開いた実行でも結び付けの無い登録（LD-98 の (7)）。承認の問の 1 行目に
+        印が入り、その問への回答は今までどおりフックの記録に結び付けてから受け付ける。承認で local の申告を記録しても印は残る"""
+        home = self.home("retest")
+        env = scenario_retest(self, home)
+        scope_doc, _status, _loc = scope_guard.load_scope(home.deps, home.state())
+        self.assertEqual([(item["class"], item["registered_unbound"]) for item in scope_doc["environments"]], [("local", True)])
+        plan_doc, _status, _loc = plan_mod.load_plan(home.deps, home.state(), RUN)
+        first = env["data"]["ask"]["questions"][-1]["question"].split("\n")[0]
+        self.assertEqual(first, plan_doc["body"][0] + "（送信先 http://127.0.0.1:8080／環境 e1 は回答の結び付けの無い登録／計画 %s）" % plan_doc["plan_hash"][:12])
+        out = ok(self, record(home, "retest", home.answer(env, TABLE["steps"]["retest"]["selections"])))
+        self.assertEqual((out["data"]["approved"], out["data"]["local_declaration"]), (True, True))
+        self.assertEqual(ask.load_issued(home.deps, RUN, "retest")["answer"]["binding"]["answer_binding"], "hook")
+        scope_doc, _status, _loc = scope_guard.load_scope(home.deps, home.state())
+        self.assertIsInstance(scope_doc["environments"][0]["local_declaration"], dict)
+        self.assertIs(scope_doc["environments"][0]["registered_unbound"], True)
 
 
 if __name__ == "__main__":

@@ -227,15 +227,16 @@ def env_consent_text(run_doc):
 
 
 def unbound_env_text(plan_doc, scope_doc):
-    """計画の動的環境が、回答の結び付けの無い実行（窓を開いていない実行）で登録されたものならその旨（LD-95 の補足）。
-    印の無い環境（印を付ける前の登録）も、結び付けを確かめられないので同じに扱う"""
+    """計画の動的環境が、回答の結び付けの無い登録ならその旨。結び付けの無い登録は、窓を開いていない実行での登録（LD-95 の
+    補足）と、問を経ずに登録したループバックの環境（窓を開いた実行でも。LD-98 の (7)）。印の無い環境（印を付ける前の登録）も、
+    結び付けを確かめられないので同じに扱う"""
     dynamic = plan_doc.get("dynamic")
     if not isinstance(dynamic, dict) or not isinstance(scope_doc, dict):
         return None
     env = scope_guard.env_by_id(scope_doc, dynamic.get("env_id"))
     if env is None or env.get("registered_unbound") is False:
         return None
-    return "環境 %s は回答の結び付けの無い実行で登録" % env["env_id"]
+    return "環境 %s は回答の結び付けの無い登録" % env["env_id"]
 
 
 def binding_suffix(plan_doc, extra=()):
@@ -1468,8 +1469,8 @@ def record_env_input(deps, run_id, state, run_doc, inbox_name):
     scope_doc["production_hosts"] = production
     if scope_guard.is_loopback_host(target):
         env = _env_from_target(scope_guard.next_env_id(scope_doc), target, [], today, version_source)
-        # 回答の結び付けの無い実行で登録したかの印（LD-95 の補足。承認の問の文に出す）
-        env["registered_unbound"] = not window_opened(state)
+        # 問を経ずに登録するので、窓を開いた実行でも回答の結び付けの無い登録（LD-98 の (7)。承認の問の文に印を出す）
+        env["registered_unbound"] = True
         scope_doc["environments"].append(env)
         scope_guard.save_scope(deps, loc, scope_doc, run_id)
         run_doc["env_draft"] = {"env_id": env["env_id"], "registered": True, "host": target.host, "address_class": "loopback"}
