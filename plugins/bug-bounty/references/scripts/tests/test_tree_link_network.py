@@ -35,6 +35,8 @@ EXT_UNC = B + B + "?" + B + "UNC" + B + HOST + B + "s"
 NT_UNC = B + "??" + B + "UNC" + B + HOST + B + "s"
 NT_DEVICE = B + "Device" + B + "Mup" + B + HOST + B + "s"
 EXT_DRIVE = B + B + "?" + B + "C" + ":" + B + "Users" + B + "x"
+NT_SESSIONS = B + "Sessions" + B + "1" + B + "DosDevices" + B + "x" + B + "UNC" + B + HOST
+AUTOMOUNT = F + "net" + F + HOST + F + "s"
 CODE = "TARGET_LINK_NETWORK"
 
 
@@ -196,14 +198,21 @@ class FakeLinks(Base):
 
     def test_walk_spellings(self):
         # フォルダ・ファイル・NT の接頭辞・拡張長の UNC・/ 2 つのホスト・NT のオブジェクトの名前空間の根
-        for row_id, rel, text in (
+        rows = [
             ("dir-unc", "docs", UNC_DIR),
             ("file-unc", "remote.txt", UNC_FILE),
             ("dir-nt", "docs", NT_UNC),
             ("dir-ext-unc", "docs", EXT_UNC),
             ("dir-slash-host", "docs", SLASH_HOST),
             ("file-nt-device", "remote.txt", NT_DEVICE),
-        ):
+        ]
+        if os.name == "nt":
+            # LD-98 の (5): Windows では、列挙の外の NT の根と、区切りで始まるほかの綴りも止める
+            rows += [("dir-nt-sessions", "docs", NT_SESSIONS), ("dir-rooted", "docs", F + "tmp" + F + "x")]
+        else:
+            # LD-98 の (5): Windows でない OS では、自動マウントの場所（/net）を止める
+            rows += [("dir-automount", "docs", AUTOMOUNT)]
+        for row_id, rel, text in rows:
             with self.subTest(id=row_id):
                 target = self.walk_target("walk-" + row_id)
                 self.use_target(target)
@@ -213,8 +222,12 @@ class FakeLinks(Base):
                 self.assertEqual(calls, [])
 
     def test_local_spellings_do_not_stop(self):
-        # Windows の readlink がローカルの絶対パスに返す形・相対・POSIX の絶対パス（対象の外を指すローカルのリンクは従来どおり）
-        for row_id, text in (("ext-drive", EXT_DRIVE), ("relative-up", ".." + B + "outside"), ("posix-absolute", F + "tmp" + F + "x")):
+        # Windows の readlink がローカルの絶対パスに返す形・相対・POSIX の絶対パス（Windows でない OS だけ。Windows では区切りで
+        # 始まる綴りを止める。LD-98 の (5)）。対象の外を指すローカルのリンクは従来どおり
+        rows = [("ext-drive", EXT_DRIVE), ("relative-up", ".." + B + "outside")]
+        if os.name != "nt":
+            rows.append(("posix-absolute", F + "tmp" + F + "x"))
+        for row_id, text in rows:
             with self.subTest(id=row_id):
                 target = self.walk_target("local-" + row_id)
                 self.use_target(target)

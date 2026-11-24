@@ -104,14 +104,16 @@ def scan_doc(home):
     return doc
 
 
-def write_record(home, count=None, raw=None):
-    """作業フォルダの tree-before.json（B06 の記録。試験に要る link_network だけ）"""
-    path = os.path.join(paths.work_dir(home.deps, RUN), tree_guard.BEFORE_NAME)
+def record_path(home):
+    return os.path.join(paths.work_dir(home.deps, RUN), tree_guard.BEFORE_NAME)
+
+
+def write_record(home, record=None, raw=None):
+    """作業フォルダの tree-before.json を書く（record は辞書、raw はバイト列のまま）。形の合う記録は TempHome.write_tree_record"""
     if raw is not None:
-        safe_io.write_bytes(path, raw, home.roots)
-        return path
-    safe_io.write_json(path, {"schema": tree_guard.SCHEMA, "link_network": {"count": count, "paths": [], "git": []}}, home.roots)
-    return path
+        safe_io.write_bytes(record_path(home), raw, home.roots)
+    else:
+        safe_io.write_json(record_path(home), record, home.roots)
 
 
 class LinkDestination(unittest.TestCase):
@@ -194,7 +196,8 @@ class ScanNetworkLinks(unittest.TestCase):
 
 
 class GateRecord(unittest.TestCase):
-    """(2): 事前の記録の link_network.count が 1 以上なら B15・B16・B17 を止める"""
+    """(2): 事前の記録の link_network.count が 1 以上なら B15・B16・B17 を止める。LD-98 の (4): その実行の記録が無い・読めない・
+    形が違うときも止める（TempHome.write_state は、B06 を経た実行と同じく数 0 の記録を置く）"""
 
     def setUp(self):
         self.home = support.TempHome()
@@ -213,12 +216,13 @@ class GateRecord(unittest.TestCase):
     def retry_cmd(self, packet_id):
         return support.capture(work.main, ["work", "retry", "--run", RUN, "--packet", packet_id], self.home.deps)
 
-    def assert_link_stop(self, code, env, stage):
+    def assert_link_stop(self, code, env, stage, detail="network"):
         self.assertEqual((code, env["exit"]), (10, 10))
         self.assertEqual(env["stop"]["code"], CODE)
         self.assertEqual(env["reasons"], [CODE])
-        self.assertEqual(env["data"]["gate"], {"stage": stage, "code": CODE, "detail": None, "basis": "tree_before"})
-        self.assertEqual(env["display"][0], inventory._LINK_MESSAGES[stage])
+        self.assertEqual(env["data"]["gate"], {"stage": stage, "code": CODE, "detail": detail, "basis": "tree_before"})
+        messages = inventory._LINK_MESSAGES if detail == "network" else inventory._RECORD_MESSAGES
+        self.assertEqual(env["display"][0], messages[stage])
         self.assertEqual(env["stop"]["impact"], inventory._LINK_IMPACT[stage])
         self.assertEqual(env["display"][1:4], ["何が起きたか: " + env["stop"]["what"], "影響: " + env["stop"]["impact"],
                                                "次の手段: " + env["stop"]["next"]])
@@ -232,36 +236,61 @@ class GateRecord(unittest.TestCase):
 
     def test_constants_match_tree_guard(self):
         self.assertEqual(inventory.TREE_BEFORE_FILE, tree_guard.BEFORE_NAME)
+        self.assertEqual(inventory.TREE_SCHEMA, tree_guard.SCHEMA)
         self.assertEqual(inventory.LINK_NETWORK_CODE, tree_guard.LINK_NETWORK_CODE)
 
     def test_b15_stops(self):
-        write_record(self.home, count=2)
+        self.home.write_tree_record(count=2)
         code, env = self.scan()
         self.assert_link_stop(code, env, "inventory")
         self.assertFalse(os.path.exists(self.home.tmp_path(inventory.INVENTORY_FILE)))
 
-    def test_b15_passes_without_network_record(self):
-        for row_id, kwargs in (("count-0", {"count": 0}), ("not-json", {"raw": b"{not json"}), ("bad-count", {"count": "1"})):
+    def test_b15_passes_with_this_runs_record(self):
+        self.home.write_tree_record(count=0)
+        code, env = self.scan()
+        self.assertEqual((code, env["stop"]), (0, None), env["display"])
+
+    def test_b15_stops_without_this_runs_record(self):
+        # LD-98 の (4): その実行の記録が無い・読めない・形が違うときも止める（B06 を経ずに進んだ実行）
+        valid = {"schema": tree_guard.SCHEMA, "run_id": RUN, "phase": "before", "link_network": {"count": 0, "paths": [], "git": []}}
+        rows = (
+            ("missing", None, None, "record_missing"),
+            ("not-json", None, b"{not json", "record_unreadable"),
+            ("other-run", dict(valid, run_id="r20261123T050000Z-ffffffff"), None, "record_invalid"),
+            ("after-phase", dict(valid, phase="after"), None, "record_invalid"),
+            ("other-schema", dict(valid, schema="bb.tree/0"), None, "record_invalid"),
+            ("no-link-network", dict((key, value) for key, value in valid.items() if key != "link_network"), None, "record_invalid"),
+            ("bad-count", dict(valid, link_network={"count": "1"}), None, "record_invalid"),
+            ("negative-count", dict(valid, link_network={"count": -1}), None, "record_invalid"),
+            ("bool-count", dict(valid, link_network={"count": False}), None, "record_invalid"),
+        )
+        for row_id, record, raw, detail in rows:
             with self.subTest(id=row_id):
-                write_record(self.home, **kwargs)
+                safe_io.remove_file(record_path(self.home), self.home.roots)
+                if record is not None or raw is not None:
+                    write_record(self.home, record=record, raw=raw)
                 code, env = self.scan()
-                self.assertEqual((code, env["stop"]), (0, None), env["display"])
+                self.assert_link_stop(code, env, "inventory", detail)
+                self.assertFalse(os.path.exists(self.home.tmp_path(inventory.INVENTORY_FILE)))
 
     def test_b16_b17_stop(self):
-        write_record(self.home, count=0)
         code, env = self.scan()
         self.assertEqual(code, 0)
         self.approve(env["data"]["inventory_sha256"])
         code, env = self.next_cmd()
         self.assertEqual((code, env["data"]["packet"]["id"]), (0, "p0001"))
         # B06 の後に手順の外で進んだ（記録に数がある）ときも、次の packet を出さない
-        write_record(self.home, count=1)
+        self.home.write_tree_record(count=1)
         code, env = self.next_cmd()
         self.assert_link_stop(code, env, "packets")
         self.assertFalse(os.path.exists(os.path.join(paths.packets_dir(self.home.deps, RUN), "p0002.json")))
         code, env = self.retry_cmd("p0001")
         self.assert_link_stop(code, env, "packets")
         self.assertEqual(self.home.read_packet("p0001")["attempt"], 1)
+        # 記録が消えたときも止める（LD-98 の (4)）
+        safe_io.remove_file(record_path(self.home), self.home.roots)
+        code, env = self.next_cmd()
+        self.assert_link_stop(code, env, "packets", "record_missing")
 
     def test_through_b06_record(self):
         # B06 が見つけて記録した数で、B15 が止まる（B06 の止めを越えて進んだとき）

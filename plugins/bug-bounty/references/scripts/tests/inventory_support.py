@@ -173,8 +173,18 @@ class TempHome(object):
         safe_io.write_bytes(path, data, self.setup_roots)
         return path
 
-    def write_state(self, areas=None, session_id=None, attended="interactive", asset="self"):
-        """state.json と、① の資産区分の回答（scope の実行の記録。asset が None なら書かない）"""
+    def write_tree_record(self, count=0, run_id=RUN_ID):
+        """B06 の事前の記録（作業フォルダの tree-before.json）の、B15〜B17 の関門が読む欄だけ（LD-96 の (2)・LD-98 の (4)）"""
+        path = os.path.join(paths.work_dir(self.deps, RUN_ID), "tree-before.json")
+        safe_io.write_json(path, {"schema": "bb.tree/1", "run_id": run_id, "phase": "before",
+                                  "link_network": {"count": count, "paths": [], "git": []}}, self.roots)
+        return path
+
+    def write_state(self, areas=None, session_id=None, attended="interactive", asset="self", tree_record=True):
+        """state.json と、① の資産区分の回答（scope の実行の記録。asset が None なら書かない）。tree_record が真なら、B06 を
+        経た実行と同じく事前の記録（リンクの数 0）も置く（B15〜B17 の関門はこの記録を求める）"""
+        if tree_record:
+            self.write_tree_record()
         state = window.new_state(RUN_ID, "audit")
         state["target_realpath"] = safe_io.to_slash(self.target_real)
         state["target_key"] = self.target_key
