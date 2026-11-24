@@ -330,7 +330,8 @@ class SealHook(SealBase):
     def test_resume_restores_and_startup_does_not(self):
         window.create_seal(self.deps, SID, RUN)
         self.run_hook("SessionEnd", session_input(SID, "SessionEnd", {"reason": "other"}))
-        for source in ("startup", "clear", "compact", "Resume", ""):
+        # 戻さないのは startup と clear だけ（LD-92 の (1)）
+        for source in ("startup", "clear"):
             with self.subTest(source=source):
                 rc, out, err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": source}))
                 self.assertEqual((rc, out), (0, ""))
@@ -348,6 +349,44 @@ class SealHook(SealBase):
         self.run_hook("SessionEnd", session_input(SID, "SessionEnd", {"reason": "other"}))
         self.assertFalse(window.is_sealed(self.deps, SID))
         self.assertTrue(safe_io.is_file_nofollow(self.ended_path()))
+
+    def test_unknown_sources_restore(self):
+        # LD-92 の (1): startup・clear のほか（compact・未知の値・欠落・空・大文字・鍵が 2 回）は戻す側に倒す
+        missing = json.dumps({"session_id": SID, "transcript_path": "t.jsonl", "cwd": "x", "hook_event_name": "SessionStart"}, separators=(",", ":"))
+        twice = session_input(SID, "SessionStart", {"source": "startup"}).replace('"source":"startup"', '"source":"startup","source":"resume"')
+        rows = (
+            ("resume", session_input(SID, "SessionStart", {"source": "resume"})),
+            ("compact", session_input(SID, "SessionStart", {"source": "compact"})),
+            ("continue", session_input(SID, "SessionStart", {"source": "continue"})),
+            ("fork", session_input(SID, "SessionStart", {"source": "fork"})),
+            ("empty", session_input(SID, "SessionStart", {"source": ""})),
+            ("upper", session_input(SID, "SessionStart", {"source": "Startup"})),
+            ("number", session_input(SID, "SessionStart", {"source": 7})),
+            ("missing", missing),
+            ("twice", twice),
+            # 封印に戻す側は鍵の順に頼らない（session_id の鍵がちょうど 1 回なら、先頭でなくてもよい）
+            ("sid-not-first", session_input(SID, "SessionStart", {"source": "resume"}, first=False)),
+        )
+        for name, text in rows:
+            with self.subTest(row=name):
+                window.create_seal(self.deps, SID, RUN)
+                self.run_hook("SessionEnd", session_input(SID, "SessionEnd", {"reason": "other"}))
+                self.assertFalse(window.is_sealed(self.deps, SID))
+                rc, out, _err = self.run_hook("SessionStart", text)
+                self.assertEqual((rc, out), (0, ""))
+                self.assertTrue(window.is_sealed(self.deps, SID))
+                self.assertFalse(os.path.exists(self.ended_path()))
+        # SessionStart が 2 回来ても封印のまま（2 回目は control に封印があるので何もしない）
+        rc, out, _err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": "resume"}))
+        self.assertEqual((rc, out), (0, ""))
+        self.assertEqual(window.read_seal(self.deps, SID)[0]["run_id"], RUN)
+        # session_id の鍵が 2 回ある入力は、どちらのセッションか決められないので使わない
+        self.run_hook("SessionEnd", session_input(SID, "SessionEnd", {"reason": "other"}))
+        ambiguous = session_input(SID, "SessionStart", {"source": "resume"}, first=False).replace('"cwd":"x"', '"cwd":"x","session_id":"%s"' % SID_OTHER, 1)
+        self.assertEqual(ambiguous.count('"session_id"'), 2)
+        self.assertFalse(ambiguous.startswith('{"session_id"'))
+        self.run_hook("SessionStart", ambiguous)
+        self.assertFalse(window.is_sealed(self.deps, SID))
 
     def test_no_record_is_builtins_only(self):
         # 記録が無ければ hooks.json の段は bash の組み込みだけで終わる（PATH が空でも 0・出力なし・状態のフォルダを作らない）
@@ -373,11 +412,11 @@ class SealHook(SealBase):
                 rc, out, _err = self.run_hook("SessionEnd", text)
                 self.assertEqual((rc, out), (0, ""))
                 self.assertTrue(window.is_sealed(self.deps, SID))
-        # source の鍵が 2 回ある resume は使わない
+        # source の鍵が 2 回ある入力は、未知の値として戻す側に倒す（LD-92 の (1)）
         self.run_hook("SessionEnd", session_input(SID, "SessionEnd"))
         twice = session_input(SID, "SessionStart", {"source": "resume"}).replace('"source":"resume"', '"source":"resume","source":"startup"')
         self.assertEqual(self.run_hook("SessionStart", twice)[:2], (0, ""))
-        self.assertFalse(window.is_sealed(self.deps, SID))
+        self.assertTrue(window.is_sealed(self.deps, SID))
 
     def test_existing_destination_keeps_seal(self):
         # 移し先に何かあれば移さない（このセッションは封印のまま）

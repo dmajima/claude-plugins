@@ -185,9 +185,14 @@ class HooksJson(unittest.TestCase):
     def assert_builtins_only(self, command):
         # 記録が無ければ bash の組み込みだけ（入力を読まず・外部プロセスと 2 つ目の bash を起動せずに exit 0）
         self.assertTrue(command.endswith("; done; exit 0"))
-        for forbidden in ("$(", "`", "read ", "cat", "python", "|", ">", "<"):
+        for forbidden in ("$(", "`", "read ", "cat", "python", ">", "<"):
             with self.subTest(forbidden=forbidden):
                 self.assertNotIn(forbidden, command)
+        # パイプを使わない（「-e か -L」の || は使う。LD-92 の (3)）
+        self.assertNotIn("|", command.replace("||", ""))
+        # 一段目の存在の判定は -e か -L（壊れた・フォルダの記録も記録として起こす。-f を使わない）
+        self.assertNotIn("[ -f ", command)
+        self.assertIn('if [ -e "$m" ] || [ -L "$m" ]; then', command)
 
     def test_command_shape(self):
         command = self.hook_of("PreToolUse")[1]["command"]
@@ -205,7 +210,7 @@ class HooksJson(unittest.TestCase):
         command = self.hook_of("PostToolUse")[1]["command"]
         self.assertEqual(
             command,
-            'for m in %scontrol/*/window.json; do if [ -f "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
+            'for m in %scontrol/*/window.json; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
             '"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0' % self.BASE,
         )
         self.assert_builtins_only(command)
@@ -216,7 +221,7 @@ class HooksJson(unittest.TestCase):
                 command = self.hook_of(event)[1]["command"]
                 self.assertEqual(
                     command,
-                    'for m in %s%s; do if [ -f "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
+                    'for m in %s%s; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
                     '"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" %s; fi; done; exit 0' % (self.BASE, glob, arg),
                 )
                 self.assert_builtins_only(command)

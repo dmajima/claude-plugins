@@ -3,10 +3,12 @@
 #   hooks.json の文字列が、記録があるときだけ特権モード（-p）の bash で起動する:
 #     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/seal.sh" <end|start>
 #   end（SessionEnd）: そのセッションの封印 control/{sid}/seal.json を sealed-ended/{sid}.json へ移す
-#   start（SessionStart）: source が resume で sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す
-#     （startup・clear・compact では戻さない。再開した診断のセッションは封印のまま）
+#   start（SessionStart）: source が startup か clear のときだけ戻さない。それ以外（resume・compact・未知の値・欠落・空・
+#     鍵が 2 回）は、sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す（戻す側に倒す。LD-92 の (1)。
+#     再開した診断のセッションは封印のまま）。session_id は先頭の鍵か、入力の中にちょうど 1 回ある鍵から取る
 # - 移すのはリンクでない通常のファイルだけ。基点から置き場所までのフォルダがリンクなら移さない。移し先に何かあれば移さない
-#   （移せないときは封印が control に残る側に倒れる。end で移せなければ、そのセッションは封印のまま）
+#   （移せないときは封印が control に残る側に倒れる。end で移せなければ、そのセッションは封印のまま。end の session_id は
+#   先頭の鍵だけから取る〔取れなければ移さない〕）
 # - 終了コードは常に 0。標準出力には何も出さない（SessionStart の標準出力は会話に入る）。標準エラーには失敗の 1 行だけ
 # - sealed-ended は自動では消さない（ローカルデータの削除は手動）
 # bash 3.2 の書き方に限る。入力の本文と環境変数の値を残さない
@@ -19,6 +21,8 @@ IFS=$' \t\n'
 SEAL_HEAD_MAX=4096
 # session_id は先頭の { の直後の鍵で、窓の鍵と同じ形のときだけ使う（guard.sh の GUARD_RE_SID と同じ）
 SEAL_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
+# start（封印に戻す側）だけで使う: 鍵が入力の中にちょうど 1 回あるときの値（鍵の順が変わっても戻せるように）
+SEAL_RE_SID_ANY='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
 SEAL_RE_SOURCE='"source"[[:space:]]*:[[:space:]]*"([a-z]{1,32})"'
 
 SEAL_HEAD=
@@ -75,12 +79,14 @@ seal_end() {
 }
 
 seal_start() {
-  # SessionStart: source が resume のときだけ sealed-ended/{sid}.json → control/{sid}/seal.json
+  # SessionStart: source が startup か clear のときだけ戻さない（新しい session_id のセッション）。それ以外は
+  # sealed-ended/{sid}.json → control/{sid}/seal.json（LD-92 の (1)。未知の値・欠落・空・鍵が 2 回も戻す側）
   local src="$SEAL_BASE/sealed-ended/$SEAL_SID.json" dir="$SEAL_BASE/control/$SEAL_SID"
-  if [[ $SEAL_HEAD == *'"source"'*'"source"'* ]] || ! [[ $SEAL_HEAD =~ $SEAL_RE_SOURCE ]]; then
-    exit 0
+  if [[ $SEAL_HEAD != *'"source"'*'"source"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SOURCE ]]; then
+    case ${BASH_REMATCH[1]} in
+      startup | clear) exit 0 ;;
+    esac
   fi
-  [ "${BASH_REMATCH[1]}" = resume ] || exit 0
   if seal_absent "$src"; then
     exit 0
   fi
@@ -112,8 +118,14 @@ seal_main() {
     *) exit 0 ;;
   esac
   SEAL_BASE="${HOME//\\//}/.claude/.local/plugins/bug-bounty"
-  [[ $SEAL_HEAD =~ $SEAL_RE_SID ]] || exit 0
-  SEAL_SID=${BASH_REMATCH[1]}
+  if [[ $SEAL_HEAD =~ $SEAL_RE_SID ]]; then
+    SEAL_SID=${BASH_REMATCH[1]}
+  elif [ "$event" = start ] && [[ $SEAL_HEAD != *'"session_id"'*'"session_id"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SID_ANY ]]; then
+    # 封印に戻す側は、鍵の順に頼らない（鍵がちょうど 1 回のときだけ）
+    SEAL_SID=${BASH_REMATCH[1]}
+  else
+    exit 0
+  fi
   case $SEAL_SID in
     .*) exit 0 ;;
   esac

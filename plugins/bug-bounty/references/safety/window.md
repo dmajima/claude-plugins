@@ -95,9 +95,9 @@
 | 置くとき | B03 が窓を開くとき |
 | 消さないとき | B31・B32・期限切れ・窓の消失 |
 | 封印のモード | 封印があって窓が開いていない間（印が無い・壊れた・期限切れ）。通すのは Read・Grep・Glob（3 章のパスの欄の検査つき）・ToolSearch・AskUserQuestion（3 章の回答の欄の検査つき）・SubagentHandback・TaskStop・封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・Agent・Skill・上記の外の道具は止める |
-| 判定の段 | bash の段だけで判定する（B31 の後は記録した python が無い）。検査に合わないもの（4 KB を超える入力・JSON の逃がし・回答の欄の綴り）は python の段に回さずに止める。壊れた封印も封印として扱い、B31 は通さない |
+| 判定の段 | bash の段だけで判定する（B31 の後は記録した python が無い）。検査に合わないもの（4 KB を超える入力・JSON の逃がし・回答の欄の綴り）は python の段に回さずに止める。壊れた封印（フォルダ・壊れたリンクを含む。hooks.json の一段目は -e か -L で起動する。LD-92 の (3)）も封印として扱い、B31 は通さない |
 | 理由文 | 「診断の後のセッションのため止めました（封印）」と「新しいセッションで作業してください」の 2 行。解除の方法・命令は書かない |
-| 外れるとき | SessionEnd のフックが `sealed-ended/{session_id}.json` へ移す。SessionStart のフックは、source が resume で同じ session_id の記録があれば封印に戻す（startup・clear・compact では戻さない）。利用者の手動の操作（`../ops/incident.md` の 4 章） |
+| 外れるとき | SessionEnd のフックが `sealed-ended/{session_id}.json` へ移す。SessionStart のフックは、同じ session_id の記録があれば、source が startup か clear のときを除いて封印に戻す（resume・compact・未知の値・欠落・空も戻す側に倒す。LD-92）。利用者の手動の操作（`../ops/incident.md` の 4 章） |
 | 残るもの | `sealed-ended/` は自動では消さない（ローカルデータの削除は手動） |
 
 - 診断の後の作業は新しいセッションで行う。診断したセッションを再開（resume）すると封印のまま。別の session_id になる再開（--fork-session など）では封印は引き継がれない
@@ -137,6 +137,6 @@ stateDiagram-v2
   C --> S: 同じセッションの続き
   N --> C: session end（B31）
   S --> E: SessionEnd のフック
-  E --> S: 同じ session_id の resume（SessionStart のフック）
+  E --> S: 同じ session_id の再開（startup・clear のほかの SessionStart）
   E --> [*]
 ```

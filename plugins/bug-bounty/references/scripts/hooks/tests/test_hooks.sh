@@ -414,7 +414,9 @@ th_cmd_after SessionStart && TH_CMD_START=$TH_TEXT
 # AskUserQuestion の回答を記録する PostToolUse のフック（LD-86 の (1)）
 TH_CMD_POST=
 th_cmd_after PostToolUse && TH_CMD_POST=$TH_TEXT
-th_result hk-cmd-004 "$(case $TH_CMD_POST in *'/control/*/window.json; do if [ -f "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0') ;; *) printf ' PostToolUse の command の形が違う' ;; esac)"
+th_result hk-cmd-004 "$(case $TH_CMD_POST in *'/control/*/window.json; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0') ;; *) printf ' PostToolUse の command の形が違う' ;; esac)"
+# LD-92 の (3): 4 つのイベントとも、一段目の存在の判定は -e か -L（-f を使わない）
+th_result hk-cmd-005 "$(for th_c in "$TH_CMD_PRE" "$TH_CMD_POST" "$TH_CMD_END" "$TH_CMD_START"; do case $th_c in *'[ -f '*) printf ' -f がある' ;; *'if [ -e "$m" ] || [ -L "$m" ]; then'*) ;; *) printf ' -e か -L の判定が無い' ;; esac; done)"
 th_result hk-cmd-002 "$(case $TH_CMD_END in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" end; fi; done; exit 0') ;; *) printf ' SessionEnd の command の形が違う' ;; esac)"
 th_result hk-cmd-003 "$(case $TH_CMD_START in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" start; fi; done; exit 0') ;; *) printf ' SessionStart の command の形が違う' ;; esac)"
 
@@ -940,8 +942,8 @@ for th_field in python pyvenv_cfg pyvenv_cfg_sha256 created_epoch expires_epoch;
 done
 rm -f -- "$TH_BASE/control/$TH_SID/window.json"
 mkdir -p -- "$TH_BASE/control/$TH_SID/window.json"
-# hooks.json は通常のファイルの印だけで guard.sh を起動する。guard.sh を直接起動しても窓の外（1 行）
-th_check hk-w-marker-dir-hook 0 - -
+# hooks.json はフォルダの印でも guard.sh を起動し（LD-92 の (3)。-e か -L）、読めない印は窓の外（1 行）。直接起動しても同じ
+th_check hk-w-marker-dir-hook 0 '窓の外として扱います' -
 TH_RUNNER=guard
 th_check hk-w-marker-dir 0 '窓の外として扱います' -
 TH_RUNNER=hook
@@ -1157,7 +1159,8 @@ TH_CMD=$TH_CMD_PRE
 th_bash_input 'rm -rf /'
 th_check hk-k-after-end-outside 0 - -
 TH_CMD=$TH_CMD_START
-for th_source in startup clear compact; do
+# 戻さないのは startup と clear だけ（LD-92 の (1)）
+for th_source in startup clear; do
   th_session_input SessionStart ",\"source\":\"$th_source\""
   th_check "hk-k-start-$th_source" 0 - -
   th_sealed_state
@@ -1174,6 +1177,34 @@ th_result hk-k-start-resume-restored "$([ "$TH_SEAL_STATE" = control ] || printf
 TH_CMD=$TH_CMD_PRE
 th_bash_input 'rm -rf /'
 th_check hk-k-after-resume-sealed 2 "$TH_SEAL_MSG" -
+# LD-92 の (1): startup・clear のほか（compact・未知の値・空・欠落）は戻す側に倒す
+for th_row in 'compact:,"source":"compact"' 'continue:,"source":"continue"' 'empty:,"source":""' 'missing:'; do
+  th_name=${th_row%%:*}
+  TH_CMD=$TH_CMD_END
+  th_session_input SessionEnd ',"reason":"other"'
+  th_check "hk-k-restore-$th_name-end" 0 - -
+  TH_CMD=$TH_CMD_START
+  th_session_input SessionStart "${th_row#*:}"
+  th_check "hk-k-restore-$th_name" 0 - -
+  th_sealed_state
+  th_result "hk-k-restore-$th_name-sealed" "$([ "$TH_SEAL_STATE" = control ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+done
+TH_CMD=$TH_CMD_PRE
+# LD-92 の (3): フォルダの封印・壊れたリンクの封印も封印として guard.sh を起動する（封印のモードで止める）
+th_make_home
+mkdir -p -- "$TH_BASE/control/$TH_SID/seal.json"
+th_bash_input 'rm -rf /'
+th_check hk-k-seal-dir 2 "$TH_SEAL_MSG" -
+th_input Read '{"file_path":"x"}'
+th_check hk-k-seal-dir-read 0 - -
+rmdir -- "$TH_BASE/control/$TH_SID/seal.json"
+if MSYS=winsymlinks:nativestrict ln -s -- "$TH_TMP/no-such-seal" "$TH_BASE/control/$TH_SID/seal.json" 2>/dev/null && [ -L "$TH_BASE/control/$TH_SID/seal.json" ]; then
+  th_check hk-k-seal-broken-link 2 "$TH_SEAL_MSG" -
+  rm -f -- "$TH_BASE/control/$TH_SID/seal.json"
+else
+  # Windows で権限が無いときはシンボリックリンクを作れない（Linux・macOS の selftest で確かめる）
+  printf '参考 hk-k-seal-broken-link: この環境では壊れたシンボリックリンクを作れない\n'
+fi
 # 記録が無ければ SessionEnd・SessionStart の hooks.json の段は bash の組み込みだけで終わる（PATH が空でも 0・出力なし）
 th_make_home
 TH_CMD=$TH_CMD_END
