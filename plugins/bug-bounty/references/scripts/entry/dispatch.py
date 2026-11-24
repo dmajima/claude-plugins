@@ -84,9 +84,15 @@ WINDOW_LOST_MESSAGE = "窓が閉じられたため止めました（窓の印が
 CANARY_TWICE_MESSAGE = "bb.sh の使い方の誤りです（canary check は 1 つの実行で 1 回だけ使います）"
 # LD-89 の (1): bb.sh を起動した Bash の道具の環境に、窓を開かない条件の変数があった（名前だけを入れる）
 ENTRY_ENV_MESSAGE = "bb.sh を起動した Bash の道具の環境に %s があるため、窓を開きませんでした"
+# LD-94 の (3): B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある・read_steps が空でない）
+STEPS_BEFORE_MESSAGE = "canary check の前に手順が進んでいたため、窓を開きませんでした（窓を開くには、新しい実行を session start から手順どおりに進めてください）"
 # LD-87: 窓を開いて封印を置いた実行の B31 の display の最後の 1 行（窓を閉じた後も、そのセッションは封印のモード）
 SEALED_SESSION_MESSAGE = "このセッションは診断の後のため、続きの作業は新しいセッションで行ってください"
-WINDOW_LOST_IMPACT = "窓が閉じられた後の手順を実行していない（窓の外の道具の呼び出しはフックが止めない）"
+# 窓の消失の封筒の影響の文（LD-94 の補い）。窓を開いたセッションに封印が残っていれば、そのセッションは封印のモードで、
+# フックが読み取りなどの一部の道具（window.md の 8 章）と、その実行の session end のほかを止める。封印が無ければ
+# （SessionEnd のフックが移した・利用者が外した）、窓の外の道具の呼び出しはフックが止めない
+WINDOW_LOST_IMPACT_SEALED = "窓が閉じられた後の手順を実行していない（窓を開いたセッションは封印のモードで、読み取りなどの一部の道具と、この実行の session end のほかの呼び出しはフックが止める）"
+WINDOW_LOST_IMPACT_UNSEALED = "窓が閉じられた後の手順を実行していない（窓を開いたセッションの封印も無いため、窓の外の道具の呼び出しはフックが止めない）"
 
 
 class UsageError(BBError):
@@ -362,6 +368,18 @@ def session_start(deps, mode, run_id, interp):
 # ---- B03 canary check ----
 
 
+def steps_before_canary(state):
+    """LD-94 の (3): B03 の前に手順が進んでいたか（state.steps に session start のほかの段がある、または read_steps が空でない）。
+    形の違う欄は進んでいたとして扱う（止める側に倒す）"""
+    steps = state.get("steps")
+    if not isinstance(steps, list):
+        return True
+    if any(not isinstance(step, dict) or step.get("cmd") != "session start" for step in steps):
+        return True
+    read_steps = state.get("read_steps", [])
+    return not isinstance(read_steps, list) or bool(read_steps)
+
+
 def canary_check(deps, run_id, nonce, entry_flags=None):
     """B03。entry_flags は Bash の道具の環境の印（LD-89 の (1)。試験の注入口で、既定は envpolicy.entry_env_flags）"""
     require_work(deps, run_id)
@@ -373,8 +391,13 @@ def canary_check(deps, run_id, nonce, entry_flags=None):
     result = window.check_canary(deps, run_id, nonce, entry_flags)
     pending, _status = window.read_pending(deps, nonce)
     detail = result["detail"]
+    # LD-94 の (3): B03 の前に手順が進んでいた実行は、canary の記録が合っても合格にしない（窓の無いまま進んだ段を含む実行を
+    # 「フック確認済み」にしない）。canary の記録が合わないときは、その理由（detail）のまま
+    progressed = steps_before_canary(state)
+    if result["confirmed"] and progressed:
+        detail = "steps_before"
     opened = None
-    if result["confirmed"]:
+    if result["confirmed"] and not progressed:
         venv = _venv_record(deps, run_id)
         capability = {
             "deny_effective": True,
@@ -426,6 +449,8 @@ def canary_check(deps, run_id, nonce, entry_flags=None):
     if opened is None and result.get("entry_env_flags"):
         # LD-89 の (1): あった変数の名前だけを並べる（値は出さない）
         display.append(ENTRY_ENV_MESSAGE % "・".join(envpolicy.entry_env_names(result["entry_env_flags"])))
+    if progressed:
+        display.append(STEPS_BEFORE_MESSAGE)
     return output.envelope("canary check", run_id, 0, reasons=reason_codes, display=display, data=data)
 
 
@@ -488,9 +513,20 @@ def _fallback_entry():
     return entry
 
 
-def window_lost_envelope(cmd, run_id):
-    """LD-56 の (1): 終了コード 10（HOOK_NOT_CONFIRMED）で止め、session end へ進ませる"""
-    stop = reasons.book().stop("HOOK_NOT_CONFIRMED", impact=WINDOW_LOST_IMPACT)
+def _sealed_quietly(deps, state):
+    """窓の消失の封筒の影響の文を選ぶための、窓を開いたセッションの封印の有無（確かめられなければ無いとして扱い、
+    フックが止めない側の文を出す。止める働きを言い過ぎない）"""
+    try:
+        return bool(sealed_by_run(deps, state))
+    except Exception:
+        return False
+
+
+def window_lost_envelope(cmd, run_id, sealed=False):
+    """LD-56 の (1): 終了コード 10（HOOK_NOT_CONFIRMED）で止め、session end へ進ませる。影響の文は、窓を開いたセッションに
+    封印が残っているか（sealed）で選ぶ（LD-94 の補い。封印のモードでは窓の外の道具の呼び出しもフックが止める）"""
+    impact = WINDOW_LOST_IMPACT_SEALED if sealed else WINDOW_LOST_IMPACT_UNSEALED
+    stop = reasons.book().stop("HOOK_NOT_CONFIRMED", impact=impact)
     entry = _fallback_entry()
     next_steps = [output.bash_next(entry, "session end --run " + run_id)] if entry else []
     display = [WINDOW_LOST_MESSAGE] + reasons.display_lines(stop)
@@ -536,13 +572,15 @@ def main(argv, deps=None, out=None, interp=None):
                 state = window.load_state(deps, run_id)
             except BBError:
                 state = None
+            # LD-94 の (3)（案 B）: B03 の前（state.hook が None の間）の B04〜B30 は動いたままで、フック未確認の実行と同じ扱い。
+            # 窓の無いまま進んだ段を含む実行は、その後の B03 が合格にしない（steps_before_canary）
             if state is not None:
                 try:
                     extended = window.extend_for_run(deps, run_id, state.get("session_id"))
                 except BBError:
                     extended = None
                 if window_lost(state, extended, form_id):
-                    return output.emit(window_lost_envelope(cmd, run_id), out)
+                    return output.emit(window_lost_envelope(cmd, run_id, _sealed_quietly(deps, state)), out)
             if form_id in READ_FORMS:
                 # LD-85 の穴の補い: 対象を読む段は、起動した時点で（終了コードによらず）state.read_steps に記録する。
                 # 記録できなければ段を起動しない（範囲を変える段の判定が、読んだことを見落とさないように）

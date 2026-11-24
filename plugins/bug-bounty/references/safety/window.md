@@ -25,19 +25,19 @@
 
 | 道具 | 扱い |
 |---|---|
-| Read・Grep・Glob | 通す。窓の中の読み取りはこの 3 つで行う。パスの欄（Read の file_path・Grep の path・Glob の path と pattern）が、区切り 2 つ（UNC などのネットワーク・装置の場所。/ と \ の混在を含む）か、区切り 1 つ・? 2 つ・区切り 1 つの NT の名前空間の接頭辞で始まるものと、文字列でないものは、ファイルシステムに触れる前に止める（LD-88） |
+| Read・Grep・Glob | 通す。窓の中の読み取りはこの 3 つで行う。パスの欄のうち、Read の file_path は、区切り 2 つ（UNC などのネットワーク・装置の場所。/ と \ の混在を含む）か、区切り 1 つ・? 2 つ・区切り 1 つの NT の名前空間の接頭辞で始まるもの、Grep の path と Glob の path・pattern は、位置によらずこの 2 つの形（区切りが 2 つ続く・区切り・? 2 つ・区切り）を含むもの（波括弧の中を含む。波括弧そのものは止めない）と、文字列でないものは、ファイルシステムに触れる前に止める（LD-88・LD-94 の (1)） |
 | ToolSearch | 通す |
 | AskUserQuestion | 通す。ただし入力の直下に、利用者の回答を入れる欄（answers・annotations）がある呼び出し（モデルが回答を書き込んだもの）は止める（`ask_denied_keys`。python の段で判定する。LD-86 の (2)）。ほかの欄は観測するまで止めない |
 | SubagentHandback・TaskStop | 通す（サブエージェントの報告と、止める側の道具） |
 | Skill | `skill` が `window-allowlist.json` の `skills` の 8 つ（orchestrator-audit・audit-scope・audit-static・audit-config・audit-deps・audit-report・audit-retest・maintain-references に `bug-bounty:` を付けた名前）のどれかと完全一致するときだけ通す。名前空間なし・一覧の外は止める |
 | Agent | 次をすべて満たすときだけ通す: `subagent_type` が `bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier` のどれかと完全一致する（モデルが書いた文字列のまま照合する）/ `run_in_background` が false / `tool_input` の欄が観測した 4 つ（description・prompt・subagent_type・run_in_background）だけ。名前空間なし・空・一覧の外・背景の実行（`run_in_background` が無い・true）・未知の欄（isolation など）は止める |
-| Bash・PowerShell | bb.sh の起動の許可形だけ通す。`tool_input` の直下にちょうど 1 回だけある command を照合し、入れ子の command があれば止める。読み取り専用に見えるコマンドも止める。スキルは Bash だけを使う |
+| Bash・PowerShell | bb.sh の起動の許可形だけ通す。`tool_input` の直下にちょうど 1 回だけある command を照合し、入れ子の command があれば止める。B04〜B31 は、--run が窓の印の run_id と一致するときだけ通す（別の実行を閉じる・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて。LD-94 の (2)）。読み取り専用に見えるコマンドも止める。スキルは Bash だけを使う |
 | Write | 作業フォルダの `inbox/`（直下で、名前が決まった形のもの）と `workspace/` の配下だけ通す。既存のファイルがリンクなら止める。パスがネットワーク・装置の場所の綴り（上の Read と同じ規則）なら止め、窓の印の inbox・workspace の綴りの接頭辞と文字列で一致したものだけ実体パスを確かめる（LD-88） |
 | Edit・MultiEdit・NotebookEdit | 条件なしで常に止める（許可名の照合より前に判定する） |
 | 上記の外（WebFetch・WebSearch・`mcp__*`・CronCreate・RemoteTrigger・EnterWorktree・Monitor・新しく加わった道具） | 止める |
 
 - probe run（B26）は、Bash の timeout が 1〜600,000 ミリ秒で、背景に回さないときだけ通し、通すときに witness を書く（6 章）。canary fire（B02）は窓の中では止める
-- 高速経路（Read・Grep・Glob・ToolSearch・SubagentHandback・TaskStop の 6 つ）と window close（B32）は bash の段だけで通す。Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄の鍵が 0 回か 1 回で、値が上のネットワークの綴りで始まらず、JSON の \u・\/ の逃がしを含まないときだけで、それ以外は python の段が同じ規則で判定する。入力に NUL があるときは、どちらも使わずに止める。B32 は期限の内の窓でだけ通す
+- 高速経路（Read・Grep・Glob・ToolSearch・SubagentHandback・TaskStop の 6 つ）と window close（B32）は bash の段だけで通す。Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄の鍵が 0 回か 1 回で、値が上のネットワークの綴りに当たらず（Read は先頭、Grep・Glob は位置によらず）、逃がした \ のほかの JSON の逃がし（\u・\/・\" など）を含まないときだけで、それ以外は python の段が同じ規則で判定する。入力に NUL があるときは、どちらも使わずに止める。B32 は期限の内の窓でだけ通す
 - それ以外は python の段で判定し、次のときは道具によらず止める: フックの入力が上限（256 KiB）を超える・読めない / HOME から決まるホーム側の基点と、python の段の基点（Windows は USERPROFILE から決まる）が食い違う / 記録した python を確かめられない（無い・pyvenv.cfg のハッシュの不一致）/ 判定のスクリプトや許可名のファイルが無い・読めない・失敗した / python の段で窓の印を読み直せない
 - 許可名は実機で観測した道具名から決め、推測で足さない。新しい道具は、許可名を改めるまで窓の中で止まる
 - 進捗の記録の道具は、観測するまで許可名に無い。スキルは窓の中で進捗の記録の道具を使わない
@@ -61,6 +61,7 @@
 
 - B01 の後、`next` の canary fire（B02）をそのまま実行する。フックが止めて記録するのが正常な動きで、理由文は「bug-bounty: フックの自己確認です。想定どおり止めました」
 - B03 が記録を照合する。記録に、止まったこと・permission_mode・agent の文脈があり、canary が実行されておらず、フックの環境に BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4 が無く、bb.sh を起動した Bash の道具の環境にも同じ変数が無ければ合格で、窓を開き、そのセッションに封印を置く（8 章）。Bash の道具の環境は、bb.sh が環境を除くより前に有無だけを数えて python に渡す（LD-89 の (1)。値は読まない）。あったときの表示には変数の名前だけを並べる
+- B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある、または state.read_steps が空でない）は、記録が合っても合格にせず、窓も封印も置かない（detail は steps_before。表示は「canary check の前に手順が進んでいたため、窓を開きませんでした」。LD-94 の (3)）。B03 の前の B04〜B30 は止めず、フック未確認の実行と同じ扱いになる（ローカル以外の送信は witness が無いので 0・回答の結び付けは none）
 - 不合格なら窓を開かない。静的・設定・依存は続け、報告書の冒頭に「フック未稼働。書き込みは事後検出のみ」と出す。動的確認は行わない（HOOK_NOT_CONFIRMED）。封印を置けなかったときも窓を閉じて、開かなかった扱いにする
 - B03 は 1 つの実行で 1 回だけ使う。2 回目は状態を変えずに使い方の誤り（終了コード 2）で返す。B03 は窓が開く前に走るので、窓の許可形に無い（窓の中では止まる。LD-87 の (5)）
 - canary は、動的確認の有無によらず audit・retest で毎回行う
@@ -81,7 +82,7 @@
 | 期限切れ | 1 章の期限で窓なしになる（封印があれば封印のモード） |
 | 手動の削除 | `../ops/incident.md` の手順 |
 
-- 窓の消失: 窓を開いた実行（フックの確認が合格した実行）で、窓の印が無い・閉じた・期限切れ・壊れたときは、入口（bb.sh）が B04〜B30 を終了コード 10 で止める（理由コード HOOK_NOT_CONFIRMED。表示は「窓が閉じられたため止めました」）。通すのは B31（session end）だけ
+- 窓の消失: 窓を開いた実行（フックの確認が合格した実行）で、窓の印が無い・閉じた・期限切れ・壊れたときは、入口（bb.sh）が B04〜B30 を終了コード 10 で止める（理由コード HOOK_NOT_CONFIRMED。表示は「窓が閉じられたため止めました」）。通すのは B31（session end）だけ。影響の文は、窓を開いたセッションに封印が残っていれば、そのセッションは封印のモードでフックが読み取りなどの一部の道具とその実行の session end のほかを止める旨、封印が無ければ（SessionEnd のフックが移した・利用者が外した）窓の外の道具の呼び出しはフックが止めない旨を出す
 - 窓を閉じた後・期限切れの後も、そのセッションは封印のモードで、bb.sh の外の Bash・Write・Web 系などはフックが止める（8 章）。窓を閉じても制限が外れる経路を残さない
 - 対象を読む段（B15〜B20・B22〜B30）は、起動した時点で終了コードによらず state.read_steps に残る（範囲を変える段の判定が使う。LD-85）
 

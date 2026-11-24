@@ -250,7 +250,8 @@ VENV = Obj(
     }
 )
 
-HOOK_DETAILS = ("no_record", "executed", "no_permission_mode", "env_flags", "expired", "unsafe_paths")
+# steps_before: B03 の前に手順が進んでいた実行（LD-94 の (3)。canary の記録が合っても窓を開かない）
+HOOK_DETAILS = ("no_record", "executed", "no_permission_mode", "env_flags", "expired", "unsafe_paths", "steps_before")
 
 STATE = Obj(
     required={

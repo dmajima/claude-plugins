@@ -654,6 +654,23 @@ th_pycheck hk-w-nt-glob-pattern 2 'パスの欄が' deny.network_path
 th_json_str '/??\UNC\attacker.example\s'
 th_input Grep "{\"pattern\":\"x\",\"path\":\"$TH_JSON\"}"
 th_pycheck hk-w-nt-grep-mixed 2 'パスの欄が' deny.network_path
+# LD-94 の (1): Grep の path と Glob の path・pattern は、位置によらず区切り 2 つ・NT の名前空間の接頭辞の形を止める
+# （波括弧そのものは止めない。Read の file_path は先頭だけ）
+th_input Glob '{"pattern":"src/{a,//attacker.example/s}/*"}'
+th_pycheck hk-w-mid-glob-brace 2 'パスの欄が' deny.network_path
+th_json_str 'src\{a,\\attacker.example\s}\*'
+th_input Glob "{\"pattern\":\"$TH_JSON\"}"
+th_pycheck hk-w-mid-glob-brace-backslash 2 'パスの欄が' deny.network_path
+th_input Glob '{"pattern":"*","path":"C:/x//attacker.example/s"}'
+th_pycheck hk-w-mid-glob-path 2 'パスの欄が' deny.network_path
+th_input Grep '{"pattern":"x","path":"C:/x/??/UNC/attacker.example/s"}'
+th_pycheck hk-w-mid-grep-nt 2 'パスの欄が' deny.network_path
+th_input Glob '{"pattern":"**/*.{js,ts}"}'
+th_check hk-w-glob-brace-ok 0 - -
+th_input Glob '{"pattern":"src/{a,b}/*.py","path":"C:/src"}'
+th_check hk-w-glob-brace-path-ok 0 - -
+th_input Read '{"file_path":"C:/x//y.txt"}'
+th_check hk-w-read-mid-ok 0 - -
 th_json_str '\??\C:\x\args.txt'
 th_input Write "{\"file_path\":\"$TH_JSON\",\"content\":\"c\"}"
 th_pycheck hk-w-nt-write 2 'Write の書き先が許可領域の外です' deny.write_area
@@ -689,6 +706,11 @@ th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
 th_pycheck hk-w-b31 0 - allow.form.B31
 th_bash_input "bash \"$TH_ENTRY\" ask record --run $TH_RUN --step approve --inbox answer-approve.json"
 th_pycheck hk-w-b12 0 - allow.form.B12
+# LD-94 の (2): 窓の中の B04〜B31 は、--run が窓の印の run_id と一致するときだけ通す（別の実行を閉じる・状態を動かす呼び出しを止める）
+th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN2"
+th_pycheck hk-w-b05-other-run 2 '違う実行 ID' deny.other_run
+th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN2"
+th_pycheck hk-w-b31-other-run 2 '違う実行 ID' deny.other_run
 th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" '' PowerShell
 th_pycheck hk-w-powershell 0 - allow.form.B05
 th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN"
@@ -1055,6 +1077,13 @@ th_sealed_rows() {
   th_check "$p-read-unc" 2 "$TH_SEAL_MSG" -
   th_input Grep '{"pattern":"x","path":"C:/src"}'
   th_check "$p-grep" 0 - -
+  # LD-94 の (1): 途中の区切り 2 つ・NT の名前空間の接頭辞の形（Grep の path・Glob の path と pattern）も bash の段で止める
+  th_input Glob '{"pattern":"src/{a,//attacker.example/s}/*"}'
+  th_check "$p-glob-mid" 2 "$TH_SEAL_MSG" -
+  th_input Grep '{"pattern":"x","path":"C:/x/??/UNC/attacker.example/s"}'
+  th_check "$p-grep-mid-nt" 2 "$TH_SEAL_MSG" -
+  th_input Glob '{"pattern":"**/*.{js,ts}","path":"C:/src"}'
+  th_check "$p-glob-brace" 0 - -
   th_input ToolSearch '{"query":"x"}'
   th_check "$p-toolsearch" 0 - -
   # LD-86 の (2) の検査つきの AskUserQuestion（bash の段は、回答の欄の綴り・\u の逃がし・4 KB を超える入力を止める側に倒す）

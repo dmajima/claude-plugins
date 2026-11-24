@@ -380,10 +380,12 @@ guard_head_tool() {
 }
 
 guard_path_value_ok() {
-  # LD-88 の (2): $1 の鍵が先頭に無いか、ちょうど 1 回で値が文字列で、その値（JSON の逃がしの綴りのまま）が
-  # 区切り 2 つ（/ と \ の混在を含む）で始まらず、NT の名前空間の接頭辞（区切り・? 2 つ・区切り）でも始まらず、
-  # \u・\/ の逃がしを含まないときだけ 0（ファイルシステムに触れない）
-  local key="\"$1\"" re value plain
+  # LD-88 の (2)・LD-94 の (1): $1 の鍵が先頭に無いか、ちょうど 1 回で値が文字列で、その値に区切り 2 つ（/ と \ の混在を
+  # 含む）と NT の名前空間の接頭辞（区切り・? 2 つ・区切り）の形が無いときだけ 0（ファイルシステムに触れない）。
+  # $2 が head なら値の先頭だけ（Read の file_path）、any なら位置によらず（Grep の path・Glob の path と pattern）。
+  # JSON の逃がしは、逃がした \（\\ の 2 文字）だけを 1 文字の印（\001）に戻して見る。ほかの逃がし（\u・\/・\" など）が
+  # 残る値は疑わしいものとして扱う（python の段が判定する）
+  local key="\"$1\"" re value d s=$'\001'
   case $GUARD_HEAD in
     *"$key"*"$key"*) return 1 ;;
     *"$key"*) ;;
@@ -392,24 +394,29 @@ guard_path_value_ok() {
   re="$key$GUARD_RE_STRVAL"
   [[ $GUARD_HEAD =~ $re ]] || return 1
   value=${BASH_REMATCH[1]}
-  # 逃がした \（\\ の 2 文字）を先に別の文字にしてから、残った \u・\/ を疑わしいものとして扱う
-  plain=${value//\\\\/X}
-  case $plain in
-    *'\u'* | *'\/'*) return 1 ;;
+  d=${value//\\\\/$s}
+  case $d in
+    *\\*) return 1 ;;
   esac
-  case $value in
-    '\\\\'* | '\\/'* | '/\\'* | '//'*) return 1 ;;
-    '\\??\\'* | '\\??/'* | '/??\\'* | '/??/'*) return 1 ;;
-  esac
+  if [ "${2:-head}" = any ]; then
+    case $d in
+      *[/$s][/$s]* | *[/$s]'??'[/$s]*) return 1 ;;
+    esac
+  else
+    case $d in
+      [/$s][/$s]* | [/$s]'??'[/$s]*) return 1 ;;
+    esac
+  fi
   return 0
 }
 
 guard_fast_ok() {
-  # 高速経路で通してよいか（LD-88 の (2)）。Read・Grep・Glob は入力の全体が先頭に収まり、パスの欄が上の検査に合うときだけ
+  # 高速経路で通してよいか（LD-88 の (2)・LD-94 の (1)）。Read・Grep・Glob は入力の全体が先頭に収まり、パスの欄が上の検査に
+  # 合うときだけ（Read の file_path は先頭、Grep の path と Glob の path・pattern は位置によらず）
   case $GUARD_TOOL in
-    Read) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok file_path ;;
-    Grep) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path ;;
-    Glob) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path && guard_path_value_ok pattern ;;
+    Read) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok file_path head ;;
+    Grep) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path any ;;
+    Glob) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path any && guard_path_value_ok pattern any ;;
     *) return 0 ;;
   esac
 }

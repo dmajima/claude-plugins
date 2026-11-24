@@ -73,7 +73,8 @@ REASONS = {
     "deny.nonce_used": "probe run の nonce は使い捨てです（同じ nonce の witness が既にあります）",
     "deny.witness_write": "probe run の witness を書けません",
     "deny.write_area": "Write の書き先が許可領域の外です",
-    "deny.network_path": "パスの欄が \\\\ か // で始まるか、文字列ではありません（UNC などのネットワークや装置の場所の綴りは窓の中で使いません）",
+    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞）を含むか、文字列ではありません",
+    "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
     "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
     "deny.skill": "Skill の名前が許可名と一致しません",
@@ -92,9 +93,13 @@ SEAL_LINES = ("bug-bounty: 診断の後のセッションのため止めまし�
 SEAL_END_FORM_ID = "B31"
 
 # LD-88: パスの欄（ファイルシステムに触れる前に文字列だけで確かめる。Write の file_path は write_allowed が見る）
-PATH_FIELDS = {"Read": ("file_path",), "Grep": ("path",), "Glob": ("path", "pattern")}
+# 範囲: head は先頭の綴りだけ（Read の file_path）、any は位置によらず（Grep の path・Glob の path と pattern。LD-94 の (1)。
+# Glob の展開・波括弧の中の綴りも、区切り 2 つと NT の名前空間の接頭辞の形で止める）
+PATH_FIELDS = {"Read": (("file_path", "head"),), "Grep": (("path", "any"),), "Glob": (("path", "any"), ("pattern", "any"))}
 # Windows の綴りでは / と \ を同じ区切りとして扱う（ほかの OS でも同じ規則で止める側に倒す）
 SEPARATORS = ("/", "\\")
+_DOUBLE_SEPARATOR = re.compile(r"[/\\][/\\]")
+_NT_PREFIX = re.compile(r"[/\\][?][?][/\\]")
 
 REST_CHARS = re.compile(r"[A-Za-z0-9 ._-]+")
 _MSYS_DRIVE = re.compile(r"/([A-Za-z])/(.*)", re.S)
@@ -246,18 +251,27 @@ def network_spelling(value):
     return len(value) >= 4 and value[1:3] == "??" and value[3] in SEPARATORS
 
 
+def network_anywhere(value):
+    """LD-94 の (1): 位置によらず、区切りが 2 つ続く綴り（/ と \\ の混在を含む）か、NT の名前空間の接頭辞の形（区切り・? 2 つ・
+    区切り）を含むか（文字列だけ）。波括弧そのものは止めない（波括弧の中のネットワークの綴りは、この 2 つの形で当たる）"""
+    return isinstance(value, str) and bool(_DOUBLE_SEPARATOR.search(value) or _NT_PREFIX.search(value))
+
+
 def path_fields_ok(tool, tool_input):
-    """LD-88: Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が無いのはよい）。
-    文字列だけで決め、realpath・lstat・open などを呼ばない"""
+    """LD-88・LD-94: Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が無いのはよい）。
+    Read の file_path は先頭の綴り、Grep の path と Glob の path・pattern は位置によらず確かめる。文字列だけで決め、
+    realpath・lstat・open などを呼ばない"""
     fields = PATH_FIELDS.get(tool, ())
     if not fields:
         return True
     if not isinstance(tool_input, dict):
         return False
-    for name in fields:
+    for name, scope in fields:
         if name in tool_input:
             value = tool_input[name]
-            if not isinstance(value, str) or network_spelling(value):
+            if not isinstance(value, str):
+                return False
+            if network_anywhere(value) if scope == "any" else network_spelling(value):
                 return False
     return True
 
@@ -596,6 +610,10 @@ def _decide_command(data, win, sid, deps, plugin_root, allow):
         return Decision(0, "allow.close"), command
     if form_id == allow.canary_form[0]:
         return _deny("deny.canary", deps, sid), command
+    # LD-94 の (2): 窓の中の bb.sh の命令（B04〜B31）は、--run が窓の印の run_id と一致するときだけ通す
+    # （別のセッションの実行を閉じる・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて）
+    if option_values(rest).get("--run") != win.get("run_id"):
+        return _deny("deny.other_run", deps, sid), command
     if form_id == allow.probe_form_id:
         timeout = tool_input.get("timeout")
         background = tool_input.get("run_in_background", False)

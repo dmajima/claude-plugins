@@ -170,6 +170,34 @@ class WindowLost(FlowBase):
         code, env = self.run_cmd("session", "end", "--run", RUN)
         self.assertEqual(code, 0)
 
+    def test_impact_depends_on_the_seal(self):
+        # 影響の文は、窓を開いたセッションに封印が残っていれば封印のモードの文、無ければ（SessionEnd のフックが移した・
+        # 利用者が外した）フックが止めない側の文（LD-94 の補い）。確かめられないときは止めない側（止める働きを言い過ぎない）
+        self.open()
+        window.close_for_run(self.deps, RUN)
+        cases = (
+            (None, dispatch.WINDOW_LOST_IMPACT_SEALED),
+            (mock.patch.object(window, "is_sealed", side_effect=OSError("読めない")), dispatch.WINDOW_LOST_IMPACT_UNSEALED),
+        )
+        for patcher, impact in cases:
+            with self.subTest(impact=impact):
+                with mock.patch.object(dispatch, "module_main") as handler:
+                    if patcher is None:
+                        code, env = self.run_cmd("preflight", "run", "--run", RUN)
+                    else:
+                        with patcher:
+                            code, env = self.run_cmd("preflight", "run", "--run", RUN)
+                handler.assert_not_called()
+                self.assertEqual((code, env["stop"]["code"], env["stop"]["impact"]), (10, "HOOK_NOT_CONFIRMED", impact))
+                self.assertEqual(env["display"][1:], reasons.display_lines(env["stop"]))
+        os.remove(paths.seal_path(self.deps, SID))
+        code, env = self.run_cmd("work", "next", "--run", RUN)
+        self.assertEqual((code, env["stop"]["impact"]), (10, dispatch.WINDOW_LOST_IMPACT_UNSEALED))
+        self.assertFalse(hasattr(dispatch, "WINDOW_LOST_IMPACT"))
+        for text in (dispatch.WINDOW_LOST_IMPACT_SEALED, dispatch.WINDOW_LOST_IMPACT_UNSEALED):
+            for word in ('bash "', "window close", "seal.json"):
+                self.assertNotIn(word, text)
+
     def test_expired_window_stops(self):
         self.open()
         self.clock.t += window.WINDOW_IDLE_S + 1
@@ -350,6 +378,101 @@ class ReadSteps(FlowBase):
         window.save_state(self.deps, RUN, state)
         self.run_with(["probe", "prepare", "--run", RUN], lambda argv, deps: 10)
         self.assertEqual(window.load_state(self.deps, RUN)["read_steps"], ["B25"])
+
+
+class BeforeCanary(FlowBase):
+    """LD-94 の (3)（案 B）: B03 の前（state.hook が None の間）の B04〜B30 は動いたままで、フック未確認の実行と同じ扱い。
+    B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある・read_steps が空でない）は、canary の記録が
+    合っても B03 が合格にしない（窓も封印も置かず、not_confirmed・steps_before で、その旨を表示する）"""
+
+    def run_with(self, argv, code):
+        with mock.patch.object(dispatch, "module_main", return_value=lambda argv, deps: code) as handler:
+            result = dispatch.main(list(argv), deps=self.deps, out=io.StringIO())
+        handler.assert_called_once()
+        return result
+
+    def assert_not_opened(self, env, detail):
+        self.assertEqual((env["data"]["hook"], env["data"]["detail"], env["data"]["session_id"], env["reasons"]),
+                         ("not_confirmed", detail, None, ["HOOK_NOT_CONFIRMED"]))
+        self.assertEqual(env["display"], [dispatch.STEPS_BEFORE_MESSAGE])
+        self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
+        self.assertFalse(window.is_sealed(self.deps, SID))
+        state = window.load_state(self.deps, RUN)
+        self.assertEqual((state["hook"]["status"], state["hook"]["detail"], state["session_id"]), ("not_confirmed", detail, None))
+        self.assertEqual(state["steps"][-1]["cmd"], "canary check")
+        # pending は使い終わりとして消す（従来どおり）
+        self.assertEqual(window.read_pending(self.deps, self.nonce)[0], None)
+
+    def test_steps_before_b03_still_run(self):
+        # B03 の前の B04〜B30 は使い方の誤りにしない（試験の土台の多くが B03 を通らずに状態を作る。LD-94 の (3)）
+        self.start()
+        self.assertEqual(self.run_with(["preflight", "run", "--run", RUN], 0), 0)
+        self.assertEqual(self.run_with(["scope", "show", "--run", RUN], 0), 0)
+        self.assertEqual([step["cmd"] for step in window.load_state(self.deps, RUN)["steps"]], ["session start", "preflight run", "scope show"])
+
+    def test_progressed_run_is_not_confirmed(self):
+        # canary の記録が合っても、B03 の前に終了コード 0 の段（steps）か、読む段（read_steps）があれば合格にしない
+        for argv, read in ((["args", "validate", "--run", RUN, "--inbox", "args.txt"], False), (["preflight", "run", "--run", RUN], False),
+                           (["inventory", "scan", "--run", RUN], True), (["probe", "prepare", "--run", RUN], True)):
+            with self.subTest(argv=argv):
+                shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
+                self.start()
+                self.assertEqual(self.run_with(argv, 0), 0)
+                self.assertEqual(bool(window.load_state(self.deps, RUN)["read_steps"]), read)
+                self.assertEqual(self.canary().exit_code, 2)
+                env = dispatch.canary_check(self.deps, RUN, self.nonce)
+                self.assert_not_opened(env, "steps_before")
+                # 窓を開かなかった実行と同じく、その後の段は進める（窓の消失として止めない）
+                self.assertEqual(self.run_with(["preflight", "run", "--run", RUN], 0), 0)
+
+    def test_failed_read_step_counts(self):
+        # 終了コードが 0 でない読む段は steps に残らないが、read_steps に残るので合格にしない
+        self.start()
+        self.assertEqual(self.run_with(["inventory", "scan", "--run", RUN], 12), 12)
+        state = window.load_state(self.deps, RUN)
+        self.assertEqual(([step["cmd"] for step in state["steps"]], state["read_steps"]), (["session start"], ["B15"]))
+        self.canary()
+        self.assert_not_opened(dispatch.canary_check(self.deps, RUN, self.nonce), "steps_before")
+
+    def test_hook_failure_keeps_its_detail(self):
+        # canary の記録が無い（フックが止めなかった）ときは、その理由（no_record）のまま。進んでいた旨の表示は足す
+        self.start()
+        self.run_with(["preflight", "run", "--run", RUN], 0)
+        self.assert_not_opened(dispatch.canary_check(self.deps, RUN, self.nonce), "no_record")
+
+    def test_only_session_start_opens(self):
+        # 対照: session start だけ（終了コード 0 でない読まない段は、steps にも read_steps にも残らない）なら従来どおり開く
+        self.start()
+        self.assertEqual(self.run_with(["preflight", "run", "--run", RUN], 2), 2)
+        self.canary()
+        env = dispatch.canary_check(self.deps, RUN, self.nonce)
+        self.assertEqual((env["data"]["hook"], env["display"]), ("confirmed", []))
+        self.assertTrue(window.is_sealed(self.deps, SID))
+
+    def test_rule(self):
+        base = window.new_state(RUN, "audit")
+        start = {"cmd": "session start", "at": "2026-11-23T01:02:03Z"}
+        for steps, read_steps, want in (
+            ([], [], False),
+            ([start], [], False),
+            ([start], None, False),
+            ([start, {"cmd": "preflight run", "at": "2026-11-23T01:02:04Z"}], [], True),
+            ([{"cmd": "inventory scan", "at": "2026-11-23T01:02:04Z"}], [], True),
+            ([start], ["B15"], True),
+            ([start, "x"], [], True),
+            ([start], "B15", True),
+        ):
+            with self.subTest(steps=steps, read_steps=read_steps):
+                state = dict(base, steps=steps)
+                if read_steps is None:
+                    del state["read_steps"]
+                else:
+                    state["read_steps"] = read_steps
+                self.assertEqual(dispatch.steps_before_canary(state), want)
+        self.assertTrue(dispatch.steps_before_canary(dict(base, steps=None)))
+        # 使い方の誤りにする案（BEFORE_CANARY_MESSAGE）は採らなかった
+        self.assertFalse(hasattr(dispatch, "BEFORE_CANARY_MESSAGE"))
+        self.assertEqual(dispatch.WINDOW_FORMS, tuple("B%02d" % number for number in range(4, 31)))
 
 
 class CanaryNotConfirmed(FlowBase):

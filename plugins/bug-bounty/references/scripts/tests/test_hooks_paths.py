@@ -278,6 +278,42 @@ class DirectFunctions(PathBase):
             self.assertTrue(guard.path_fields_ok("Read", {"file_path": "C:/x", "x": {"file_path": "//attacker.example/s"}}))
         self.assertEqual(calls, [])
 
+    # LD-94 の (1): 位置によらず止める綴り（Grep の path・Glob の path と pattern）と、止めない綴り
+    MIDDLE = (
+        "src/{a,//attacker.example/s}/*",
+        "src/{a,\\\\attacker.example\\s}/*",
+        "C:/x/\\\\attacker.example\\s",
+        "x//y",
+        "x\\/y",
+        "{a,\\??\\UNC\\attacker.example\\s}",
+        "src/??/x",
+        "a/??\\b",
+    )
+    PLAIN = ("**/*.{js,ts}", "src/{a,b}/*.py", "C:\\src\\**", "C:/src/**/*.md", "?/x", "a?b/??c", "x\\?\\y")
+
+    def test_network_anywhere(self):
+        for value in self.NETWORK + self.MIDDLE:
+            with self.subTest(value=value):
+                self.assertTrue(guard.network_anywhere(value))
+        for value in self.PLAIN + ("", "/", "\\", None, 7):
+            with self.subTest(value=value):
+                self.assertFalse(guard.network_anywhere(value))
+
+    def test_scope_per_field(self):
+        # Read の file_path は先頭だけ（途中の区切り 2 つは止めない）。Grep の path・Glob の path と pattern は位置によらず
+        for value in self.MIDDLE:
+            with self.subTest(value=value):
+                self.assertEqual(guard.path_fields_ok("Read", {"file_path": value}), not guard.network_spelling(value))
+                self.assertFalse(guard.path_fields_ok("Grep", {"pattern": "x", "path": value}))
+                self.assertFalse(guard.path_fields_ok("Glob", {"path": value}))
+                self.assertFalse(guard.path_fields_ok("Glob", {"pattern": value}))
+        for value in self.PLAIN:
+            with self.subTest(value=value):
+                self.assertTrue(guard.path_fields_ok("Glob", {"pattern": value}))
+                self.assertTrue(guard.path_fields_ok("Grep", {"pattern": "x", "path": value}))
+        self.assertEqual(dict((tool, tuple(scope for _name, scope in fields)) for tool, fields in guard.PATH_FIELDS.items()),
+                         {"Read": ("head",), "Grep": ("any",), "Glob": ("any", "any")})
+
 
 # ---- guard.sh の高速経路の検査との突き合わせ ----
 
@@ -336,10 +372,14 @@ class FastPathParity(unittest.TestCase):
         net = DirectFunctions.NETWORK
         rows = []
         for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern")):
+            anywhere = tool != "Read"
             for value in net:
                 rows.append(("%s-%s-net-%r" % (tool, field, value), compact(tool, {field: value}), False))
-            for value in ("C:\\Users\\x\\a.txt", "C:/Users/x/a.txt", "/home/x", "a.txt", "\\single", "**/*.py", "日本語/ファイル.txt", "C:\\\\u0041"):
+            for value in ("C:\\Users\\x\\a.txt", "C:/Users/x/a.txt", "/home/x", "a.txt", "\\single", "**/*.py", "日本語/ファイル.txt", "**/*.{js,ts}"):
                 rows.append(("%s-%s-ok-%r" % (tool, field, value), compact(tool, {field: value}), True))
+            # 途中の区切り 2 つ・NT の接頭辞の形（LD-94 の (1)）: Read は先頭だけを見るので通し、Grep・Glob は止める
+            for value in DirectFunctions.MIDDLE + ("C:\\\\u0041",):
+                rows.append(("%s-%s-middle-%r" % (tool, field, value), compact(tool, {field: value}), not anywhere))
         rows += [
             ("read-no-field", compact("Read", {}), True),
             ("grep-no-path", compact("Grep", {"pattern": "x"}), True),
