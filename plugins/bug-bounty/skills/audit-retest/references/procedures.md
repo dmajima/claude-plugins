@@ -90,6 +90,7 @@
 | 「停止」を含む・どちらも含まない 1 行で終わった | `audit-retest: 停止（<audit-scope の括弧の中>）` で戻る（B22 を実行しない） |
 
 - この段で出した AQ（step=env・layers・rerun）は、retest 全体の回数に数える（4.3）
+- B22 の後に audit-scope（args env）を呼ばない。呼んでも、範囲を変える段はスクリプトが SCOPE_CHANGE_AFTER_READ で止める（戻りの「停止（SCOPE_CHANGE_AFTER_READ）」は上の表の「停止」の行のとおり）
 
 ## 4. 静的の再検査・計画・承認（B24・B14・B11・B12）
 
@@ -117,7 +118,7 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 
 1. next の `ask make --run <R> --step retest`（B11）を実行する。data.ask が null（動的確認の計画が無い）なら質問を出さずに 6 章の B23 へ
 2. 出す前に、この実行で出した AQ の回数（audit-scope の env の段の step=env・layers・rerun を含む）を数える。出すと上限（2 回。step=layers を出した実行は 3 回）を超えるときは、出さずに `audit-retest: 停止（質問の上限）` で戻る
-3. data.ask.questions をそのまま AQ に渡す（① 対象は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。② 計画の承認の問は計画本文そのもの）。回答の書き方は [rules.md](rules.md) の 2 章
+3. data.ask.questions をそのまま AQ に渡す（① 対象は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。② 計画の承認の問は、計画本文の 1 行目の末尾に送信先と計画ダイジェストの先頭の括弧を足したもの。括弧を省かない）。answers・annotations の欄を入れない。回答の書き方は [rules.md](rules.md) の 2 章
 4. 回答を next の Write の path（`answer-retest.json`）に書き、next の `ask record --run <R> --step retest --inbox answer-retest.json`（B12）を実行する
 
 | AQ の結果 | 動作 |
@@ -133,6 +134,7 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 | 終了コード 0・data.approved が true（next が空） | display（承認の記録）を出し、5 章の B25 へ |
 | 終了コード 0・NOT_APPROVED・next が `retest version --run <R>`（② で「実施しない」・計画の作成から 600 秒を過ぎた・同じ時刻。後の 2 つは display に「この実行は動的確認をせず、静的の再検査を続けます（…retest をやり直してください）」が入る） | display を出し、next の B23 へ（6 章。動的確認なし。静的の再検査で判定する。承認と local の申告と検証環境の承諾は記録されない） |
 | 終了コード 0・NOT_APPROVED・next が session end（① 対象で「中止」〔再確認をしない選択〕・計画が質問の後に変わった・範囲が登録簿と一致しない） | display を出し、session end を実行せずに `audit-retest: 停止（NOT_APPROVED）` で戻る（orchestrator-audit が B30 → B31 で終える） |
+| 終了コード 10・ANSWER_NOT_BOUND（回答が、利用者が AskUserQuestion で答えた記録と結び付かない） | display を出し、回答を書き直さず、同じ質問を出し直さずに `audit-retest: 停止（ANSWER_NOT_BOUND）` で戻る（承認・local の申告・検証環境の承諾は記録されない。静的の再検査に進まない） |
 | 終了コード 2（回答の形・使い回し） | 1.2 の表のとおり停止。回答を書き直して再実行しない |
 
 - どの行も next のとおりに進む。質問を出し直さない・計画を作り直さない（質問の回数の上限があるため）

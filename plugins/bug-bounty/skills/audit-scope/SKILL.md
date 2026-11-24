@@ -105,7 +105,7 @@ bug-bounty の診断の「範囲の確定」と「実行の承認」と、retest
 
 - 承諾の記録の値（顧客名・承諾書の識別子・承諾者の役割・根拠の識別子・期間・時間帯）と動的環境の宛先（URL・本番のホスト・許可するアドレスの範囲・版の取り方）を、対象のリポジトリ・過去の会話・別の実行の記録・推測から埋めてはならない。利用者の返事を逐語で inbox に書くだけにする
 - 利用者の返事・回答・自由記入を、bb.sh の命令の文字列に入れてはならない。Write で inbox に書き、`next` の `--inbox <名前>` の命令で渡す
-- AskUserQuestion には `data.ask.questions` をそのまま渡す。問・`header`・選択肢の `label` と `description`・順序・`multiSelect` を変えず、選択肢を足さない（「今後は確認しない」を足さない）。問の文の末尾の括弧（送信先・計画ダイジェスト・登録する宛先）も省かない。窓を開いた実行では、B12 が inbox の回答を利用者の AskUserQuestion の回答の記録と照らし、結び付かなければ ANSWER_NOT_BOUND で止める（[references/answers.md](references/answers.md)）
+- AskUserQuestion には `data.ask.questions` をそのまま渡す。問・`header`・選択肢の `label` と `description`・順序・`multiSelect` を変えず、選択肢を足さない（「今後は確認しない」を足さない）。問の文の末尾の括弧（送信先・計画ダイジェスト・登録する宛先）も省かない。窓を開いた実行では、B12 が inbox の回答を利用者の AskUserQuestion の回答の記録と照らし、結び付かなければ ANSWER_NOT_BOUND で止める（[references/answers.md](references/answers.md)）。AskUserQuestion の入力に answers・annotations の欄を入れない（入れた呼び出しはフックが止める）
 - 回答の `label` は選ばれた文字列を逐語で書く。自由記入（Other）を肯定の選択肢に読み替えず、`other` に書く
 - 範囲・資産区分・承諾・承認の可否をモデルが判定してはならない。スクリプトの封筒（`display`・`reasons`・`stop`）だけに従う
 - 範囲を変える段（① の資産区分・動的環境の登録〔step=env・layers〕・承諾の入力要求〔B08・B09〕・所有確認のトークン〔B10〕）は、その実行で対象を読む段（B15〜B20・B22〜B30）より前にだけ進められる。後で呼ぶとスクリプトが SCOPE_CHANGE_AFTER_READ で止めるので、`display` を出して停止として戻す。範囲を足す別の手段を試さない（範囲の登録は scope-only の実行で行う）

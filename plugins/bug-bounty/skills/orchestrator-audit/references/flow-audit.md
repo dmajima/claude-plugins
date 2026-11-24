@@ -56,6 +56,7 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 | 引数で対象が決まらない（3 の B04 の data.need_target が true） | display を示して対象の絶対パスの入力を求め、返事を W `target.txt` → next の B04 |
 | 引数の誤り（B04 が終了コード 10・ARG_INVALID） | display（有効な引数の一覧を含む 3 要素）を出して 11 |
 | audit-scope の戻りが「停止（段の外の手順）」 | audit の段の手順に無い命令（retest の動的環境の登録の step=env など）が next に出た。display を出して 11 |
+| audit-scope の戻りが「停止（ANSWER_NOT_BOUND）」か「停止（SCOPE_CHANGE_AFTER_READ）」 | 回答が、利用者が AskUserQuestion で答えた記録と結び付かなかった・対象を読んだ後に範囲を変えようとした。display を出して 11（質問・入力要求を出し直さない。範囲を足す別の手段を試さない） |
 
 ## 4. AskUserQuestion の回数（audit）
 

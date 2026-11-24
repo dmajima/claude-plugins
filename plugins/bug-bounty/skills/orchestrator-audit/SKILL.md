@@ -48,8 +48,9 @@ bug-bounty の audit（診断一式）と retest（修正後の再確認）の�
 
 1. bug-bounty プラグインが有効で、bash（Windows は Git Bash）・python 3.9 以上・git がある
 2. Skill の args は「先頭の語（audit か retest）・半角空白 1 つ・コマンドの $ARGUMENTS の逐語」の形である
+3. 診断は新しいセッションで、作業ディレクトリを対象の外にして始める（スクリプトが対象を読んだと数えるのは bb.sh の段だけで、それより前の読み取りの影響は止められない。`${CLAUDE_PLUGIN_ROOT}/references/safety/scope-rules.md` の 1 章）
 
-先頭の語が audit・retest のどちらでもないときは B01 を実行せず、`/bug-bounty:audit` か `/bug-bounty:retest` で起動するよう案内して終える。
+先頭の語が audit・retest のどちらでもないときは B01 を実行せず、`/bug-bounty:audit` か `/bug-bounty:retest` で起動するよう案内して終える。この会話で先に対象のファイルを読んでいたときも B01 を実行せず、新しいセッションで起動し直すよう案内して終える。
 
 ## 実行モード判定
 
@@ -103,7 +104,7 @@ audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-dep
 | 終了コード 10 | stop の 3 要素を含む display を出し、next に従って終える（next が空なら session end） |
 | 終了コード 12 | 「検査不能」「差分あり」の display を出し、next に従う（無ければ session end） |
 | 終了コード 1・2・13 | display を出し、session end を 1 回実行して終える（0 以外なら window close） |
-| next の AskUserQuestion | data.ask の questions をそのまま出し、回答を data.answer_template の形で Write する |
+| next の AskUserQuestion | data.ask の questions をそのまま出し（answers・annotations の欄を入れない）、回答を data.answer_template の形で Write する |
 | next の Agent | data.packet の subagent_type・description・prompt で、run_in_background: false で起動する |
 | next の Write（直前に質問もエージェントも無い） | 入力の要求。display を出して利用者の返事を待ち、返事の全文を書く |
 | next の report render（B28） | 実行しない。報告書の段で `bug-bounty:audit-report` を呼ぶ（B28 は audit-report だけが実行する） |
@@ -112,7 +113,7 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 
 ### 5. 終了
 
-報告書の段で Skill `bug-bounty:audit-report` を呼ぶ。B28 は audit-report が 1 回だけ実行する。戻ったら（終了コードによらない）tree verify（B30）→ session end（B31）（report-only は B31 だけ）。B31 の display（保存先の絶対パス・顧客なら提出前の確認）をそのまま出して終える。報告書・台帳を開いて要約しない。足してよい説明は references/procedures.md の手順 4 の 3 つだけ。
+報告書の段で Skill `bug-bounty:audit-report` を呼ぶ。B28 は audit-report が 1 回だけ実行する。戻ったら（終了コードによらない）tree verify（B30）→ session end（B31）（report-only は B31 だけ）。B31 の display（保存先の絶対パス・顧客なら提出前の確認・窓を開いた実行なら診断の後のセッションの案内）を逐語で出して終える（案内の行も省かない）。報告書・台帳を開いて要約しない。足してよい説明は references/procedures.md の手順 4 の 3 つだけ。
 
 ### 6. 検証
 
