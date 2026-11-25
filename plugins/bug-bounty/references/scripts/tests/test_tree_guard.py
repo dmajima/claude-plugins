@@ -369,8 +369,12 @@ class Unverifiable(unittest.TestCase):
             self.assertEqual(record["entries"][rel], ["u"], rel)
         self.assertEqual(record["entries"]["a.txt"][0], "f")
         target_real = safe_io.realpath(target)
-        self.assertTrue(reads)
-        for path in reads:
+        # プラグイン自身の資産（evidence/do-not-read.json など）は、プロセスの中で初めて使うときに読み込まれて使い回される。
+        # 先に走った試験によって見張りに映るかどうかが変わるので数えない（確かめるのは対象の読み取りだけ）
+        assets = safe_io.realpath(paths.references_root())
+        target_reads = [path for path in reads if not safe_io.is_within(safe_io.realpath(path), assets)]
+        self.assertTrue(target_reads)
+        for path in target_reads:
             self.assertTrue(safe_io.is_within(safe_io.realpath(path), target_real), path)
 
     def test_unreadable_root(self):
