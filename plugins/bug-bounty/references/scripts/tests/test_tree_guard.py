@@ -395,6 +395,92 @@ class Unverifiable(unittest.TestCase):
         self.assertEqual(self._reasons(target, git=runner)["reasons"], ["index_unparsed"])
 
 
+class MetadataDetailLabels(unittest.TestCase):
+    """LD-106 の (12): B06・B30 の検査不能の表示は、git_ro が git を呼ばなかった細目（GitResult.detail）ごとの文。細目が無い・
+    知らない細目は git_metadata_link の文のまま。文は preflight の GIT_DETAIL_LABELS と同じ（tree は preflight を読み込まない）"""
+
+    B06_LINE = "対象の記録: 検査不能（%s）。終了時の不変の確認は「検査不能」になります"
+    B30_LINE = "対象の不変: 検査不能（%s）。「差分 0」とは書きません"
+
+    def setUp(self):
+        self.sb = tl.Sandbox()
+        self.calls = []
+        real = self.sb.runner()
+
+        def runner(argv, cwd):
+            self.calls.append(list(argv))
+            return real(argv, cwd)
+
+        self.deps = self.sb.deps(git=runner)
+
+    def tearDown(self):
+        self.sb.close()
+
+    def use_target(self, name):
+        target = self.sb.init_repo(self.sb.path(name), {"a.txt": "a\n"})
+        real = safe_io.to_slash(safe_io.realpath(target))
+        safe_io.ensure_dir(paths.work_dir(self.deps, tl.RUN_ID), paths.roots(self.deps))
+        state = window.new_state(tl.RUN_ID, "audit")
+        state.update(target_realpath=real, target_key=paths.target_key(real), data_root=safe_io.to_slash(self.sb.base),
+                     data_root_kind="home")
+        window.save_state(self.deps, tl.RUN_ID, state)
+        self.calls[:] = []
+        return target
+
+    def test_labels_match_preflight_and_cover_details(self):
+        from preflight import preflight
+
+        self.assertEqual(tree_guard.GIT_DETAIL_LABELS, preflight.GIT_DETAIL_LABELS)
+        self.assertEqual(set(tree_guard.GIT_DETAIL_LABELS), set(git_ro.DETAILS))
+
+    def test_b06_line_per_detail(self):
+        # git_ro.run を細目つきの METADATA_LINK を返す偽物にして、すべての細目の文を確かめる
+        self.use_target("per-detail")
+        rows = [(detail, tree_guard.GIT_DETAIL_LABELS[detail]) for detail in git_ro.DETAILS]
+        rows += [(None, tree_guard.REASON_LABELS["git_metadata_link"]), ("unknown_detail", tree_guard.REASON_LABELS["git_metadata_link"])]
+        for detail, label in rows:
+            with self.subTest(detail=detail):
+
+                def fake_run(call_id, params=(), cwd=None, deps=None, d=detail):
+                    return git_ro.GitResult(call_id, [], None, "", "", git_ro.METADATA_LINK, detail=d)
+
+                with mock.patch.object(git_ro, "run", fake_run):
+                    env = tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)
+                self.assertEqual((env["exit"], env["data"]["reasons"]), (12, ["git_metadata_link"]), env["display"])
+                self.assertEqual(env["display"][0], self.B06_LINE % label)
+                self.assertEqual(env["data"]["detail"]["detail"], detail)
+
+    def test_b06_real_details(self):
+        # 実際の git_ro の確かめで出る細目（include・部分 clone・core.excludesFile・remotes の項目）
+        rows = (
+            ("include", "[include]\n\tpath = x.inc\n", None, git_ro.DETAIL_INCLUDE),
+            ("partial-clone", "[extensions]\n\tpartialClone = origin\n", None, git_ro.DETAIL_PARTIAL_CLONE),
+            ("path-setting", "[core]\n\texcludesFile = x.ignore\n", None, git_ro.DETAIL_PATH_SETTING),
+            ("remote-files", None, ("remotes", "origin"), git_ro.DETAIL_REMOTE_FILES),
+        )
+        for row_id, config, extra, detail in rows:
+            with self.subTest(id=row_id):
+                target = self.use_target("real-" + row_id)
+                if config is not None:
+                    tl.append(os.path.join(target, ".git", "config"), config)
+                if extra is not None:
+                    tl.write(os.path.join(target, ".git", *extra), "URL: x\n")
+                env = tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)
+                self.assertEqual((env["exit"], env["data"]["reasons"], self.calls), (12, ["git_metadata_link"], []), env["display"])
+                self.assertEqual(env["display"][0], self.B06_LINE % tree_guard.GIT_DETAIL_LABELS[detail])
+                self.assertNotIn(tree_guard.REASON_LABELS["git_metadata_link"], env["display"][0])
+
+    def test_b30_line_uses_the_detail_of_the_after_record(self):
+        target = self.use_target("b30")
+        self.assertEqual(tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)["exit"], 0)
+        tl.append(os.path.join(target, ".git", "config"), "[include]\n\tpath = x.inc\n")
+        self.calls[:] = []
+        env = tree_guard.verify_envelope(tl.RUN_ID, deps=self.deps)
+        self.assertEqual((env["exit"], env["data"]["result"], env["data"]["reasons"], self.calls),
+                         (12, "unverifiable", ["git_metadata_link"], []), env["display"])
+        self.assertEqual(env["display"][0], self.B30_LINE % tree_guard.GIT_DETAIL_LABELS[git_ro.DETAIL_INCLUDE])
+
+
 class Compare(unittest.TestCase):
     def setUp(self):
         self.sb = tl.Sandbox()

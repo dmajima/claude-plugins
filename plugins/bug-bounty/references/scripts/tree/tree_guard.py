@@ -16,6 +16,15 @@
 # - git_ro が .git の値（gitdir の行・設定の値・alternates の行など）にネットワークや装置の場所の綴りを見つけて git を
 #   呼ばなかったとき（NETWORK_PATH）も、所の名前を記録して同じく止める（LD-96 の (3)）。後の段（B15・B16・B17 の関門。
 #   inventory.diagnosis_gate）は記録の link_network.count を読み、1 以上なら止める（LD-96 の (2)）
+# - LD-106 の (2): git の ls-files --others（未追跡の一覧）は、未追跡のフォルダの入れ子の .git を読み、その先（gitdir の値・
+#   commondir・objects・refs）を開く。呼ぶ前に作業ツリーを lstat だけでたどり（リンクに降りない・最上位の .git を除く・
+#   git が無視するフォルダの中も見る。件数の上限は記録の entries と別の MAX_WORKTREE_WALK で、本当の歯止めは時間の上限）、
+#   名前が .git に当たる項目を core/gitprobe で確かめる。ネットワークや装置の場所の綴りなら所の名前を覚えて止め
+#   （nested_git_network。B06 は TARGET_LINK_NETWORK）、確かめられなければ検査不能（nested_git_unverified。表示と data は
+#   対象の中の相対パスだけ）。どちらも --others を呼ばない。走査が上限か時間の上限を超えたときも検査不能（limit_worktree・
+#   deadline。表示に、大きなフォルダを含まない写しで診断できる旨を添える）
+# - LD-106 の (12): git_ro が METADATA_LINK で git を呼ばなかったときは、細目（GitResult.detail）を記録の detail に残し、
+#   B06・B30 の検査不能の表示を細目ごとの文（GIT_DETAIL_LABELS。preflight と同じ文）にする
 # - 書き込みは作業フォルダ（B06・B30）と、対象フォルダの runs/{run_id}/（B30。登録簿の target_dir があるとき）だけ
 import sys
 
@@ -29,7 +38,7 @@ import os
 import re
 import stat
 
-from core import BBError, jsonio, netspell, output, paths, reasons, registry, safe_io, schema, window
+from core import BBError, gitprobe, jsonio, netspell, output, paths, reasons, registry, safe_io, schema, window
 from core import deps as deps_mod
 from tree import git_ro
 
@@ -40,7 +49,13 @@ MAX_ENTRIES = 20000
 MAX_GIT_ENTRIES = 20000
 MAX_HASH_BYTES = 256 * 1024 * 1024
 DEADLINE_S = 90
-DEFAULT_LIMITS = {"entries": MAX_ENTRIES, "git_entries": MAX_GIT_ENTRIES, "hash_bytes": MAX_HASH_BYTES, "deadline_s": DEADLINE_S}
+# LD-106 の (2): 入れ子の .git の確かめの走査（git が無視するフォルダの中を含み、フォルダも数える）の件数の上限。記録の entries
+# （2 万）と別にする（2 万のままだと node_modules を持つ JavaScript のプロジェクトの多くが止まる）。本当の歯止めは時間の上限
+# （deadline_s）。超えたら検査不能（limit_worktree）で、表示に WALK_HINT を添える
+MAX_WORKTREE_WALK = 500000
+WALK_HINT = "node_modules・ビルドの出力などを含まない写しで診断できます"
+DEFAULT_LIMITS = {"entries": MAX_ENTRIES, "git_entries": MAX_GIT_ENTRIES, "hash_bytes": MAX_HASH_BYTES, "deadline_s": DEADLINE_S,
+                  "worktree_walk": MAX_WORKTREE_WALK}
 RECORD_MAX_READ = 64 * 1024 * 1024
 CHANGES_IN_DATA = 50
 CHANGES_IN_DISPLAY = 10
@@ -67,6 +82,7 @@ REASON_LABELS = {
     "target_not_dir": "対象がフォルダではありません",
     "target_link": "対象がリンクです",
     "limit_entries": "記録の件数が上限を超えました",
+    "limit_worktree": "入れ子の .git を確かめる走査の件数（git が無視するフォルダの中とフォルダを含む）が上限を超えました",
     "limit_git_entries": "git のフォルダの記録の件数が上限を超えました",
     "limit_hash_bytes": "内容を読む量が上限を超えました",
     "deadline": "時間の上限を超えました",
@@ -76,6 +92,8 @@ REASON_LABELS = {
     "git_metadata_link": "git が読む経路にリンクがあり、値を確かめられないので、git を呼んでいません",
     "git_bare": "git の探索の経路に bare の形のフォルダがあるので、git を呼んでいません",
     "git_dir_link": ".git がリンクです",
+    "nested_git_network": "作業ツリーの中の入れ子の .git（リンク・gitdir の行・commondir・git が読む所のリンク）がネットワークや装置の場所を指すので、未追跡の一覧に git を呼んでいません",
+    "nested_git_unverified": "作業ツリーの中の入れ子の .git か一覧できない所を確かめられないので、未追跡の一覧に git を呼んでいません",
     "toplevel_mismatch": "git の作業ツリーの最上位が対象と違います",
     "index_unparsed": "git の索引の一覧が読めません",
     "unreadable_root": "対象か git のフォルダを一覧できません",
@@ -84,6 +102,31 @@ REASON_LABELS = {
     "record_invalid": "記録の形が違います",
     "target_changed": "事前と事後で対象が違います",
     "do_not_read_unavailable": "読まないファイルの一覧（do-not-read.json）を読めません",
+}
+
+# LD-106 の (12): git_ro が METADATA_LINK で git を呼ばなかった細目（GitResult.detail）ごとの文。B06・B30 の検査不能の表示で、
+# git_metadata_link の文の代わりに出す（無い・知らない細目は REASON_LABELS の文のまま）。preflight の GIT_DETAIL_LABELS と同じ文
+# （tree は preflight を読み込まない〔preflight が tree の git_ro を読み込むので、読み込むと循環になる〕ので写しを持ち、
+# 試験〔test_tree_guard の MetadataDetailLabels〕で一致と git_ro.DETAILS の網羅を確かめる）
+GIT_DETAIL_LABELS = {
+    git_ro.DETAIL_LINK: "git が読む経路にリンクがあるので git を呼んでいない",
+    git_ro.DETAIL_UNREADABLE: "git が読む経路を読めない・一覧できないので git を呼んでいない",
+    git_ro.DETAIL_LIMIT: "git のフォルダが件数か大きさの上限を超えたので git を呼んでいない",
+    git_ro.DETAIL_INCLUDE: "git の設定に include（include.path・includeIf の path）があるので git を呼んでいない",
+    git_ro.DETAIL_ALTERNATES: "objects/info/alternates に行があるので git を呼んでいない",
+    git_ro.DETAIL_NONCANONICAL: ".git のファイルか commondir の値が正規の形でないので git を呼んでいない",
+    git_ro.DETAIL_NOT_ACCEPTED: "最初に見つかった .git が有効な git のフォルダの形（HEAD・objects・refs）でないので git を呼んでいない",
+    git_ro.DETAIL_GIT_VERSION: "git の版が 2.38 より古いか読めないので git を呼んでいない",
+    git_ro.DETAIL_CONFIG: "git の設定を git が読めないので git を呼んでいない",
+    git_ro.DETAIL_SCRATCH: "git の設定を確かめる作業用のフォルダを用意できないので git を呼んでいない",
+    git_ro.DETAIL_WORKTREE: "git の設定の core.worktree が確かめた作業ツリーの根と違う所を指すので git を呼んでいない",
+    git_ro.DETAIL_PATH_SETTING: "git の設定に core.excludesFile か core.attributesFile があるので git を呼んでいない",
+    git_ro.DETAIL_CONFIG_KEY: "git の設定に、名前の形が普通でない鍵（小節の中の制御文字など）があるので git を呼んでいない",
+    git_ro.DETAIL_PARTIAL_CLONE: "git の設定が部分 clone（extensions.partialClone・remote の promisor か partialCloneFilter）なので git を呼んでいない",
+    git_ro.DETAIL_REMOTE_FILES: ".git の remotes か branches のフォルダに項目があるので git を呼んでいない",
+    git_ro.DETAIL_REFSTORAGE: "git の設定の extensions.refStorage が files でない（reftable など）ので git を呼んでいない",
+    git_ro.DETAIL_CEILING: "作業ツリーの根の親の綴り（区切りの文字 ; や : ・制御文字など）のため、git が上のフォルダを探さない天井"
+                           "（GIT_CEILING_DIRECTORIES）を付けられないので git を呼んでいない",
 }
 
 # 読まないファイルの一覧（照合は名前だけで、大文字小文字を区別しない。suffixes は名前の末尾、names は名前の全体の一致）
@@ -383,7 +426,8 @@ def _git_call(call_id, cwd, deps, budget=None):
             budget.network_git.extend(result.network)
         raise _Stop("git_network")
     if result.kind == git_ro.METADATA_LINK:
-        raise _Stop("git_metadata_link")
+        # LD-106 の (12): 細目（GitResult.detail）を記録に残し、表示の文を細目ごとにする
+        raise _Stop("git_metadata_link", dict(result.summary(), detail=result.detail))
     if result.kind == git_ro.BARE_REPOSITORY:
         raise _Stop("git_bare")
     if not result.ok:
@@ -441,6 +485,92 @@ def _dir_ok_cache(target_real, budget):
     return ok
 
 
+def _same_entry(a, b):
+    """lstat の結果が同じ項目か（ファイルの番号と装置で比べる。番号が 0 の環境では同じとみなさない）"""
+    ino = getattr(a, "st_ino", 0) or 0
+    return bool(ino) and ino == (getattr(b, "st_ino", 0) or 0) and getattr(a, "st_dev", None) == getattr(b, "st_dev", None)
+
+
+def _is_top_marker(name, st, marker_st):
+    """作業ツリーの根の項目が最上位の .git（git_ro が確かめるもの）か。大文字小文字を区別しないファイルシステムの綴りの違う
+    名前は、最上位の .git の lstat と同じ項目のときだけ当てる"""
+    if name == ".git":
+        return True
+    return st is not None and marker_st is not None and gitprobe.dot_git_name(name) and _same_entry(st, marker_st)
+
+
+def _check_nested_git(target_real, limits, budget):
+    """LD-106 の (2): ls-files --others を呼ぶ前に、作業ツリーを lstat だけでたどり（リンクに降りない・最上位の .git を除く）、
+    名前が .git に当たる項目を core/gitprobe で確かめる。git の除外の規則はなぞらず、git が無視するフォルダの中も確かめる（git は
+    無視されたフォルダの入り口でも入れ子の .git を探るので、外すとなぞりの漏れになる）。git は名前が .git の項目の中へ降りない
+    ので、その中はたどらない（綴りの違う名前は、git が降りる設定があり得るので、確かめてからたどる）。
+    件数の上限は limits の worktree_walk（MAX_WORKTREE_WALK。記録の entries と別）で、超えたら limit_worktree、時間の上限は
+    deadline（どちらも detail に {"stage": "worktree"}。表示に WALK_HINT を添える）。
+    ネットワークや装置の場所の綴りは、見つけた時点で所の名前を覚え（.git のリンクは link_network の paths、gitdir の行・
+    commondir・中のリンクは git）、最後に nested_git_network で止める。確かめられない所（gitprobe の UNVERIFIED・lstat と一覧の
+    失敗）は nested_git_unverified（detail に数と対象の中の相対パス）。上限と時間切れで打ち切っても、覚えた名前は残る"""
+    try:
+        network, unverified = _walk_nested_git(target_real, limits["worktree_walk"], budget)
+    except _Stop as stop:
+        if stop.reason == "deadline":
+            raise _Stop("deadline", {"stage": "worktree"})
+        raise
+    if network:
+        raise _Stop("nested_git_network")
+    if unverified:
+        rels = sorted(set(unverified))
+        raise _Stop("nested_git_unverified", {"count": len(rels), "paths": [_shown(rel) for rel in rels[:LINKS_IN_DATA]]})
+
+
+def _walk_nested_git(target_real, limit, budget):
+    """_check_nested_git の走査。(ネットワークの綴りを見つけたか, 確かめられない所の相対パスの並び) を返す"""
+    marker_st, _failed = _lstat(os.path.join(target_real, ".git"))
+    unverified = []
+    network = False
+    count = 0
+    pending = [()]
+    while pending:
+        rel_dir = pending.pop()
+        abs_dir = os.path.join(target_real, *rel_dir) if rel_dir else target_real
+        prefix = "".join(part + "/" for part in rel_dir)
+        names, failed = _listdir(abs_dir)
+        if failed:
+            if not rel_dir:
+                raise _Stop("unreadable_root")
+            # 一覧できないフォルダの中の .git も、git は引けることがある（検索の権限だけのフォルダ）
+            unverified.append("/".join(rel_dir))
+            continue
+        subdirs = []
+        for name in names:
+            path = os.path.join(abs_dir, name)
+            st, failed = _lstat(path)
+            if not rel_dir and _is_top_marker(name, st, marker_st):
+                continue
+            count += 1
+            budget.tick()
+            if count > limit:
+                raise _Stop("limit_worktree", {"stage": "worktree"})
+            if failed:
+                unverified.append(prefix + name)
+                continue
+            if st is None:
+                continue
+            link = _is_link(st)
+            if gitprobe.dot_git_name(name):
+                status, label = gitprobe.check(path, st, _lstat, _readlink)
+                if status == gitprobe.NETWORK:
+                    network = True
+                    (budget.network if link else budget.network_git).append(prefix + label)
+                elif status == gitprobe.UNVERIFIED:
+                    unverified.append(prefix + label)
+                if name == ".git":
+                    continue
+            if not link and stat.S_ISDIR(st.st_mode):
+                subdirs.append(rel_dir + (name,))
+        pending.extend(reversed(subdirs))
+    return network, unverified
+
+
 def _snapshot_git(record, target_real, deps, limits, budget):
     top = _git_call("toplevel", target_real, deps, budget)
     top_real = git_ro.resolve_dir(top.out, target_real)
@@ -451,6 +581,8 @@ def _snapshot_git(record, target_real, deps, limits, budget):
     common_dir = git_ro.resolve_dir(_git_call("common_dir", target_real, deps, budget).out, target_real)
     head = _git_call("head", target_real, deps, budget)
     index = _git_call("index_entries", target_real, deps, budget)
+    # LD-106 の (2): 未追跡の一覧は入れ子の .git を読むので、呼ぶ前に作業ツリーを確かめる（rev-parse と ls-files -s は読まない）
+    _check_nested_git(target_real, limits, budget)
     untracked = _git_call("untracked", target_real, deps, budget)
     budget.check_time()
     try:
@@ -627,8 +759,43 @@ def _roots(deps, state):
     return paths.roots(deps, state.get("data_root"), state.get("target_realpath"))
 
 
-def _reason_text(reasons):
-    labels = [REASON_LABELS.get(code, code) for code in reasons]
+def _walk_stopped(records):
+    """LD-106 の (2): 入れ子の .git の確かめの走査が、件数の上限か時間の上限で打ち切られた記録があるか"""
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        detail = record.get("detail")
+        stage = detail.get("stage") if isinstance(detail, dict) else None
+        if stage == "worktree" and set(record.get("reasons") or []) & {"limit_worktree", "deadline"}:
+            return True
+    return False
+
+
+def _walk_hint(records):
+    """検査不能の行の末尾に足す次の手段（走査を打ち切ったときだけ。ほかは空）"""
+    return "。" + WALK_HINT if _walk_stopped(records) else ""
+
+
+def _metadata_detail(records):
+    """LD-106 の (12): 記録（並びの先のものから）の git_metadata_link の細目（GIT_DETAIL_LABELS にあるものだけ。無ければ None）"""
+    for record in records:
+        if not isinstance(record, dict) or "git_metadata_link" not in (record.get("reasons") or []):
+            continue
+        detail = record.get("detail")
+        if isinstance(detail, dict) and detail.get("detail") in GIT_DETAIL_LABELS:
+            return detail["detail"]
+    return None
+
+
+def _reason_text(reasons, records=()):
+    """理由の表示の文。git_metadata_link は、records（理由のもとの記録）に細目があればその文にする（LD-106 の (12)）"""
+    detail = _metadata_detail(records)
+    labels = []
+    for code in reasons:
+        if code == "git_metadata_link" and detail is not None:
+            labels.append(GIT_DETAIL_LABELS[detail])
+        else:
+            labels.append(REASON_LABELS.get(code, code))
     return "・".join(labels) if labels else "不明"
 
 
@@ -646,6 +813,20 @@ def _shown(rel):
         else:
             out.append(ch)
     return "".join(out)
+
+
+def _unverified_lines(record):
+    """LD-106 の (2): 確かめられなかった入れ子の .git などの、対象の中の相対パスの行（値は出さない。上限を超えた分は数だけ）"""
+    detail = record.get("detail")
+    if "nested_git_unverified" not in (record.get("reasons") or []) or not isinstance(detail, dict):
+        return []
+    rels = [rel for rel in detail.get("paths") or [] if isinstance(rel, str)]
+    lines = ["  確かめられない所: " + _shown(rel) for rel in rels[:LINKS_IN_DISPLAY]]
+    count = detail.get("count")
+    rest = (count if isinstance(count, int) else len(rels)) - len(lines)
+    if rest > 0:
+        lines.append("  ほか %d 件" % rest)
+    return lines
 
 
 def _network_envelope(cmd, run_id, record, data):
@@ -668,7 +849,7 @@ def _network_envelope(cmd, run_id, record, data):
                        % len(git_values))
         display.extend("  git の値: " + _shown(label) for label in git_values[:LINKS_IN_DISPLAY])
     if record["status"] != STATUS_OK:
-        display.append("対象の記録: 検査不能（%s）" % _reason_text(record["reasons"]))
+        display.append("対象の記録: 検査不能（%s）%s" % (_reason_text(record["reasons"], (record,)), _walk_hint((record,))))
     return output.envelope(cmd, run_id=run_id, exit_code=10, stop=stop, reasons=[LINK_NETWORK_CODE],
                            display=display + reasons.display_lines(stop), data=data, book=book)
 
@@ -712,7 +893,9 @@ def snapshot_envelope(run_id, deps=None, limits=None):
     if ok:
         display = ["対象の記録: %d 件（方式 %s・git のフォルダ %d 件）" % (data["entries"], _method_text(record), data["git_entries"])]
     else:
-        display = ["対象の記録: 検査不能（%s）。終了時の不変の確認は「検査不能」になります" % _reason_text(record["reasons"])]
+        display = ["対象の記録: 検査不能（%s）。終了時の不変の確認は「検査不能」になります%s"
+                   % (_reason_text(record["reasons"], (record,)), _walk_hint((record,)))]
+        display.extend(_unverified_lines(record))
     return output.envelope(cmd, run_id=run_id, exit_code=0 if ok else 12, display=display, data=data)
 
 
@@ -802,7 +985,9 @@ def verify_envelope(run_id, deps=None, limits=None):
             display.append("  ほか %d 件" % (len(verdict["changes"]) - CHANGES_IN_DISPLAY))
         exit_code = 12
     else:
-        display = ["対象の不変: 検査不能（%s）。「差分 0」とは書きません" % _reason_text(verdict["reasons"])]
+        display = ["対象の不変: 検査不能（%s）。「差分 0」とは書きません%s"
+                   % (_reason_text(verdict["reasons"], (after, before)), _walk_hint((after, before)))]
+        display.extend(_unverified_lines(after))
         exit_code = 12
     if not persisted["persisted"] and persisted["why"].startswith("write_failed"):
         display.append("記録を対象フォルダに写せませんでした（%s）" % persisted["why"])
