@@ -157,10 +157,12 @@ class PathBase(unittest.TestCase):
         return data
 
     def raw(self, tool, tool_input):
+        # cwd は / で始まる絶対パス（LD-103・LD-104: Windows でない OS では、相対のパスの欄をこの cwd と結んで判定する。Windows の
+        # 規則では cwd を見ない）
         data = {
             "session_id": SID,
             "transcript_path": "t.jsonl",
-            "cwd": "D:/somewhere",
+            "cwd": "/srv/somewhere",
             "permission_mode": "default",
             "hook_event_name": "PreToolUse",
             "tool_name": tool,
@@ -377,6 +379,90 @@ class DirectFunctions(PathBase):
                         with self.subTest(windows=True, cwd=cwd, value=value, tool=tool):
                             self.assertTrue(guard.path_fields_ok(tool, {field: value}, cwd))
         self.assertEqual(calls, [])
+
+    # LD-104: Glob の path と pattern の組み合わせ。(cwd, path, pattern, Windows でない OS で通すか, Windows で通すか)
+    GLOB_ROWS = (
+        # (1) Windows でない OS では、pattern を path を基点にしても解いて /net を判定する
+        (CWD_DEEP, "/", NET + "/*", False, True),
+        (CWD_DEEP, "/a", UP + "net/x/*", False, True),
+        (CWD_DEEP, "/a/b", UP * 2 + NET + "/s/*", False, True),
+        (CWD_DEEP, "/A/B", UP * 2 + "NET/attacker.example", False, True),
+        (CWD_DEEP, "/a", UP + "net/x/" + UP * 2 + "tmp/*", False, True),
+        (CWD_DEEP, "/a/b", "**/*.py", True, True),
+        (CWD_DEEP, "/a/b/c/d", UP * 2 + "src/*.py", True, True),
+        (CWD_DEEP, "/srv/net", "x/*", True, True),
+        (CWD_DEEP, "/a", "/x/*", True, True),
+        # path が相対なら cwd と結んだものを基点にする
+        (CWD_SHALLOW, UP * 2, NET + "/*", False, True),
+        (CWD_SHALLOW, "..", NET + "/*", True, True),
+        (CWD_DEEP, "src", "*.py", True, True),
+        ("/", "x", UP + NET, False, True),
+        # path が相対で cwd も使えない（無い・相対・ドライブ文字の綴り）なら止める
+        (None, "src", "*.py", False, True),
+        ("x", "src", "*.py", False, True),
+        ("C" + ":/x", "src", "*.py", False, True),
+        # path が絶対なら cwd は要らない
+        (None, "/a/b", "**/*.py", True, True),
+        (None, "/", NET + "/*", False, True),
+        # path が空は path が無いときと同じ（pattern は cwd を基点に見る。LD-103）
+        ("/", "", NET + "/*", False, True),
+        (CWD_DEEP, "", "*.py", True, True),
+        # (2) path の末尾と pattern の先頭がどちらも区切り（/ と \ の組み合わせ・trim の後の形）はどの OS でも止める
+        (CWD_DEEP, "/a/", "/x/*", False, False),
+        (CWD_DEEP, "/a/", chr(92) + "x", False, False),
+        (CWD_DEEP, "/a" + chr(92), "/x", False, False),
+        (CWD_DEEP, chr(92), chr(92) + "attacker.example" + chr(92) + "s", False, False),
+        (CWD_DEEP, "/", "/attacker.example/s/*", False, False),
+        (CWD_DEEP, "/a/ ", " /x", False, False),
+        (CWD_DEEP, "/a/" + chr(0x3000), chr(0xFEFF) + "/x", False, False),
+        (CWD_DEEP, "/a/", "x/*", True, True),
+        (CWD_DEEP, "/a", "/x", True, True),
+    )
+
+    def test_glob_path_and_pattern(self):
+        with forbid_fs(None) as calls:
+            for windows in (False, True):
+                with mock.patch.object(netspell, "WINDOWS", windows):
+                    for cwd, path, pattern, elsewhere, on_windows in self.GLOB_ROWS:
+                        with self.subTest(windows=windows, cwd=cwd, path=path, pattern=pattern):
+                            expected = on_windows if windows else elsewhere
+                            self.assertIs(guard.path_fields_ok("Glob", {"path": path, "pattern": pattern}, cwd), expected)
+                            self.assertIs(guard.path_fields_ok("Glob", {"pattern": pattern, "path": path}, cwd), expected)
+                    # 片方の欄だけ・文字列でない欄は組み合わせを見ない（欄ごとの検査だけ）
+                    self.assertTrue(guard.glob_join_ok(None, "/x", self.CWD_DEEP))
+                    self.assertTrue(guard.glob_join_ok("/a/", None, self.CWD_DEEP))
+                    self.assertTrue(guard.path_fields_ok("Glob", {"path": "/a/"}, self.CWD_DEEP))
+        self.assertEqual(calls, [])
+
+    def test_glob_join_in_window_and_seal(self):
+        # LD-104: 窓の中は deny.network_path・allow.fast、封印のモード（python の段）は deny.sealed・allow.sealed_fast。止める行は、
+        # 元の綴りでも /net の下でもファイルシステムに触れない
+        rows = (
+            (False, "/", self.NET + "/*", False),
+            (False, "/a", self.UP + "net/x/*", False),
+            (False, "/a/b", "**/*.py", True),
+            (False, "/a/", "/x/*", False),
+            (True, "/a/", "/x/*", False),
+            (True, "/", self.NET + "/*", True),
+        )
+        for mode in ("window", "sealed"):
+            if mode == "sealed":
+                window.create_seal(self.deps, SID, RUN)
+                window.close_window(self.deps, SID)
+            for windows, path, pattern, allowed in rows:
+                with self.subTest(mode=mode, windows=windows, path=path, pattern=pattern):
+                    raw = self.raw_with_cwd("Glob", {"pattern": pattern, "path": path}, self.CWD_DEEP)
+                    with mock.patch.object(netspell, "WINDOWS", windows):
+                        if allowed:
+                            decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
+                            self.assertEqual((decision.exit_code, decision.code),
+                                             (0, "allow.fast" if mode == "window" else "allow.sealed_fast"))
+                            continue
+                        with forbid_fs(path + pattern) as calls, forbid_fs("/net") as net_calls:
+                            decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
+                    self.assertEqual((calls, net_calls), ([], []))
+                    self.assertEqual((decision.exit_code, decision.code),
+                                     (2, "deny.network_path" if mode == "window" else "deny.sealed"))
 
     def raw_with_cwd(self, tool, tool_input, cwd):
         """フックの入力（cwd を指定する。None なら cwd の欄を置かない）"""
@@ -686,6 +772,13 @@ class FastPathParity(unittest.TestCase):
                 rows.append(("%s-%s-dot-start-%r" % (tool, field, value), compact(tool, {field: value}), False))
             for value in ("..x/y", ".hidden/x", "x/..."):
                 rows.append(("%s-%s-dot-start-name-%r" % (tool, field, value), compact(tool, {field: value}), None))
+        # LD-104 の (1): Windows でない OS の bash の段は、path のある Glob を python の段に回す（ふつうの組も、鍵の順によらず）。
+        # path の無い Glob は従来どおり
+        for path, pattern in (("/a/b", "**/*.py"), ("/", "net/attacker.example/*"), ("/a", "../net/x/*"), ("/a/", "/x/*"),
+                              ("src", "*.py"), ("", "*.py")):
+            rows.append(("glob-join-%r-%r" % (path, pattern), compact("Glob", {"path": path, "pattern": pattern}), False))
+            rows.append(("glob-join-reversed-%r-%r" % (path, pattern), compact("Glob", {"pattern": pattern, "path": path}), False))
+        rows.append(("glob-no-path", compact("Glob", {"pattern": "**/*.py"}), True))
         body = 'OSTYPE=linux-gnu\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
         lines = run_bash(body, [raw for _name, raw, _want in rows])
         self.assertEqual(len(lines), len(rows))
@@ -705,6 +798,33 @@ class FastPathParity(unittest.TestCase):
                                   compact("Read", {"file_path": "/./net/attacker.example/s"}),
                                   compact("Grep", {"pattern": "x", "path": "../../net/attacker.example"})])
         self.assertEqual(windows_lines, ["yes", "yes", "yes"])
+
+    def test_glob_join_parity_on_windows(self):
+        # LD-104 の (2): Windows（msys）の bash の段も、path の末尾と pattern の先頭がどちらも区切り（/ と \ の組み合わせ。端が空白など
+        # なら trim の後の形を python の段が見る）の Glob を高速経路で通さない。ふつうの組は通し、通すものは python の段
+        # （netspell.WINDOWS が真）も通す。止める組は python の段も止める
+        b = chr(92)
+        rows = (
+            ({"path": "/a/b", "pattern": "**/*.py"}, "yes"),
+            ({"path": "/", "pattern": "net/attacker.example/*"}, "yes"),
+            ({"path": "/a/", "pattern": "x/*"}, "yes"),
+            ({"path": "/a", "pattern": "/x"}, "yes"),
+            ({"path": "/a/", "pattern": "/x/*"}, "no"),
+            ({"pattern": "/x/*", "path": "/a/"}, "no"),
+            ({"path": "/a/", "pattern": b + "x"}, "no"),
+            ({"path": "/a" + b, "pattern": "/x"}, "no"),
+            ({"path": b, "pattern": b + "attacker.example" + b + "s"}, "no"),
+            ({"path": "/a/ ", "pattern": " /x"}, "no"),
+            ({"path": "/a/" + chr(0x3000), "pattern": chr(0xFEFF) + "/x"}, "no"),
+        )
+        body = 'OSTYPE=msys\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
+        lines = run_bash(body, [compact("Glob", tool_input) for tool_input, _want in rows])
+        self.assertEqual(len(lines), len(rows))
+        with mock.patch.object(netspell, "WINDOWS", True):
+            for (tool_input, want), line in zip(rows, lines):
+                with self.subTest(row=tool_input):
+                    self.assertEqual(line, want)
+                    self.assertIs(guard.path_fields_ok("Glob", tool_input, "/srv/p"), want == "yes")
 
     def test_incomplete_head_is_not_fast(self):
         # 入力の全体が先頭 4 KB に収まらない（GUARD_COMPLETE が空）なら Read・Grep・Glob は高速経路に回さない

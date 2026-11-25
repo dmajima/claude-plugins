@@ -721,8 +721,51 @@ th_input Grep '{"pattern":"x","path":"C:/x/??/UNC/attacker.example/s"}'
 th_pycheck hk-w-mid-grep-nt 2 'パスの欄が' deny.network_path
 th_input Glob '{"pattern":"**/*.{js,ts}"}'
 th_check hk-w-glob-brace-ok 0 - -
-th_input Glob '{"pattern":"src/{a,b}/*.py","path":"C:/src"}'
-th_check hk-w-glob-brace-path-ok 0 - -
+# LD-104 の (1): Windows でない OS では path のある Glob を python の段に回す（ふつうの組は python の段が通す。hook.jsonl に
+# allow.fast が残る）。Windows では高速経路のまま
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    th_input Glob '{"pattern":"src/{a,b}/*.py","path":"C:/src"}'
+    th_check hk-w-glob-brace-path-ok 0 - -
+    ;;
+  *)
+    th_input Glob '{"pattern":"src/{a,b}/*.py","path":"/src"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-brace-path-ok 0 - allow.fast
+    ;;
+esac
+# LD-104 の (2): どの OS でも、Glob の path の末尾が区切りで pattern の先頭が区切りなら止める（つなぐと区切りが 2 つ続く形。
+# / と \ の組み合わせ。bash の段は高速経路で通さず、python の段が止める）。ふつうの組は通る
+th_input Glob '{"pattern":"/x/*","path":"/a/"}' "$TH_SID" /a/b/c/d/e
+th_pycheck hk-w-glob-join-slash 2 'パスの欄が' deny.network_path
+th_input Glob '{"pattern":"\\x\\*","path":"/a/"}' "$TH_SID" /a/b/c/d/e
+th_pycheck hk-w-glob-join-backslash 2 'パスの欄が' deny.network_path
+th_input Glob '{"path":"/a\\","pattern":"/attacker.example/s/*"}' "$TH_SID" /a/b/c/d/e
+th_pycheck hk-w-glob-join-backslash-path 2 'パスの欄が' deny.network_path
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*)
+    th_input Glob '{"pattern":"x/*","path":"/a/"}'
+    th_check hk-w-glob-join-plain 0 - -
+    # LD-104 の (1) は Windows でない OS だけ（Windows では /net を見ない）
+    th_input Glob '{"pattern":"net/attacker.example/*","path":"/"}'
+    th_check hk-w-glob-join-automount-windows 0 - -
+    ;;
+  *)
+    th_input Glob '{"pattern":"x/*","path":"/a/"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-join-plain 0 - allow.fast
+    # LD-104 の (1): pattern を path を基点にしても解いて /net に届けば止める（path「/」と pattern「net/<ホスト>/*」・
+    # path「/a」と pattern「../net/x/*」・相対の path は cwd と結んだもの）。cwd も使えない相対の path は止める
+    th_input Glob '{"pattern":"net/attacker.example/*","path":"/"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-join-root 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"../net/x/*","path":"/a"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-join-up 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"net/attacker.example/*","path":"../.."}' "$TH_SID" /a/b
+    th_pycheck hk-w-glob-join-relative-path 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*.py","path":"src"}'
+    th_pycheck hk-w-glob-join-no-cwd 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"**/*.py","path":"/a/b"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-join-ordinary 0 - allow.fast
+    ;;
+esac
 th_input Read '{"file_path":"C:/x//y.txt"}'
 th_check hk-w-read-mid-ok 0 - -
 # LD-98 の (1): Read の file_path の先頭に JS の trim で除かれる文字（空白・全角空白・BOM・タブ）を置いたネットワークの綴りは、
@@ -1241,8 +1284,19 @@ th_sealed_rows() {
   th_check "$p-glob-mid" 2 "$TH_SEAL_MSG" -
   th_input Grep '{"pattern":"x","path":"C:/x/??/UNC/attacker.example/s"}'
   th_check "$p-grep-mid-nt" 2 "$TH_SEAL_MSG" -
+  # LD-104 の (1): Windows でない OS では、path のある Glob は封印のモードの bash の段で止まる（python の段に回さない。止める側）
   th_input Glob '{"pattern":"**/*.{js,ts}","path":"C:/src"}'
-  th_check "$p-glob-brace" 0 - -
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-glob-brace" 0 - - ;;
+    *) th_check "$p-glob-brace-path" 2 "$TH_SEAL_MSG" - ;;
+  esac
+  th_input Glob '{"pattern":"**/*.{js,ts}"}'
+  th_check "$p-glob-brace-no-path" 0 - -
+  # LD-104 の (2): path の末尾と pattern の先頭がどちらも区切りの Glob は、どの OS でも封印のモードで止まる
+  th_input Glob '{"pattern":"/x/*","path":"/a/"}'
+  th_check "$p-glob-join-slash" 2 "$TH_SEAL_MSG" -
+  th_input Glob '{"pattern":"\\x","path":"/a/"}'
+  th_check "$p-glob-join-backslash" 2 "$TH_SEAL_MSG" -
   th_input ToolSearch '{"query":"x"}'
   th_check "$p-toolsearch" 0 - -
   # LD-86 の (2) の検査つきの AskUserQuestion（bash の段は、回答の欄の綴り・\u の逃がし・4 KB を超える入力を止める側に倒す）

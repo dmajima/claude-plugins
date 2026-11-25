@@ -535,13 +535,62 @@ guard_path_value_ok() {
   return 0
 }
 
+guard_value_of() {
+  # $1 の鍵の文字列の値を GUARD_VALUE に入れる（guard_path_value_ok と同じ取り出し方。逃がした \ は 1 文字の印 \001 にする）。
+  # 鍵が先頭に無ければ 2、ちょうど 1 回で値が文字列で、ほかの逃がしが無ければ 0、それ以外は 1
+  local key="\"$1\"" re s=$'\001'
+  GUARD_VALUE=
+  case $GUARD_HEAD in
+    *"$key"*"$key"*) return 1 ;;
+    *"$key"*) ;;
+    *) return 2 ;;
+  esac
+  re="$key$GUARD_RE_STRVAL"
+  [[ $GUARD_HEAD =~ $re ]] || return 1
+  GUARD_VALUE=${BASH_REMATCH[1]//\\\\/$s}
+  case $GUARD_VALUE in
+    *\\*) return 1 ;;
+  esac
+  return 0
+}
+
+guard_glob_join_ok() {
+  # LD-104: Glob の path と pattern の組み合わせ（欄ごとの検査は guard_path_value_ok が先に行う）。(1) Windows でない OS では、
+  # path のある Glob を python の段に回す（python の段が pattern を path を基点にしても解いて /net を判定する）。(2) どの OS でも、
+  # path の末尾が区切りで pattern の先頭が区切りなら高速経路で通さない（つなぐと区切りが 2 つ続く形。python の段が止める）。
+  # 端が空白・印字できる ASCII の外の文字（JS の trim で除かれ得る）なら、除いた後の形を python の段が判定する
+  local path rc s=$'\001'
+  guard_value_of path
+  rc=$?
+  [ "$rc" -eq 2 ] && return 0
+  [ "$rc" -eq 0 ] || return 1
+  path=$GUARD_VALUE
+  case ${OSTYPE:-} in
+    msys* | cygwin*) ;;
+    *) return 1 ;;
+  esac
+  guard_value_of pattern
+  rc=$?
+  [ "$rc" -eq 2 ] && return 0
+  [ "$rc" -eq 0 ] || return 1
+  case $path in
+    *[/$s] | *[!!-~])
+      case $GUARD_VALUE in
+        [/$s]* | [!!-~]*) return 1 ;;
+      esac
+      ;;
+  esac
+  return 0
+}
+
 guard_fast_ok() {
   # 高速経路で通してよいか（LD-88 の (2)・LD-94 の (1)）。Read・Grep・Glob は入力の全体が先頭に収まり、パスの欄が上の検査に
-  # 合うときだけ（Read の file_path は先頭、Grep の path と Glob の path・pattern は位置によらず）
+  # 合うときだけ（Read の file_path は先頭、Grep の path と Glob の path・pattern は位置によらず）。Glob は path と pattern の
+  # 組み合わせも見る（LD-104）
   case $GUARD_TOOL in
     Read) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok file_path head ;;
     Grep) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path any ;;
-    Glob) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path any && guard_path_value_ok pattern any ;;
+    Glob) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path any && guard_path_value_ok pattern any && guard_glob_join_ok ;;
     *) return 0 ;;
   esac
 }

@@ -77,7 +77,7 @@ REASONS = {
     "deny.nonce_used": "probe run の nonce は使い捨てです（同じ nonce の witness が既にあります）",
     "deny.witness_write": "probe run の witness を書けません",
     "deny.write_area": "Write の書き先が許可領域の外です",
-    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net の自動マウントの場所。/net は . と .. を解いた綴りと、作業ディレクトリと結んだ相対の綴りでも見ます。作業ディレクトリが分からないときは . と .. を含む相対の綴りも止めます）を含むか、文字列ではありません",
+    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net の自動マウントの場所。/net は . と .. を解いた綴りと、作業ディレクトリと結んだ相対の綴りでも見ます。作業ディレクトリが分からないときは . と .. を含む相対の綴りも止めます。Glob は path と pattern をつないだ綴りでも見ます）を含むか、文字列ではありません",
     "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
     "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
@@ -298,7 +298,8 @@ def path_fields_ok(tool, tool_input, cwd=None):
     止める（core/netspell.path_network。LD-98 の補い）。/net は、元の綴りの先頭と、. と .. を字句どおりに解いた綴り（解く途中を
     含む）の両方で見る（LD-100 の (1)）。LD-103 の (1): cwd（フックの入力の cwd）が / で始まる絶対パスなら、相対の値は cwd と
     結んでから解く（netspell.path_network の base）。cwd が無い・絶対でないときは、. と .. の部分を含む相対の値を止める
-    （Windows でない OS だけ。止める側）。文字列だけで決め、realpath・lstat・open などを呼ばない"""
+    （Windows でない OS だけ。止める側）。LD-104: Glob は path と pattern の組み合わせも見る（glob_join_ok）。文字列だけで決め、
+    realpath・lstat・open などを呼ばない"""
     fields = PATH_FIELDS.get(tool, ())
     if not fields:
         return True
@@ -315,7 +316,32 @@ def path_fields_ok(tool, tool_input, cwd=None):
                 return False
             if base is None and not netspell.WINDOWS and _dotted_relative(value):
                 return False
+    if tool == "Glob":
+        return glob_join_ok(tool_input.get("path"), tool_input.get("pattern"), base)
     return True
+
+
+def glob_join_ok(path, pattern, base):
+    """LD-104: Glob の path と pattern の組み合わせ（どちらも文字列のときだけ。欄ごとの検査は path_fields_ok が先に行う）。
+    (2) どの OS でも、path の末尾が区切りで pattern の先頭が区切りなら止める（つなぐと区切りが 2 つ続く形。/ と \\ の両方を区切りと
+    して扱う）。(1) Windows でない OS では、pattern を path を基点にしても字句どおりに解いて /net を判定する（netspell.path_network の
+    base）。path が相対なら base（フックの入力の cwd）と結んだものを基点にし、cwd も使えなければ止める。path が空なら path が無い
+    ときと同じ（pattern は cwd を基点に path_fields_ok が見た）。値は JS の trim と同じ文字を前後から除いてから見る"""
+    if not isinstance(path, str) or not isinstance(pattern, str):
+        return True
+    path = js_trim(path)
+    pattern = js_trim(pattern)
+    if path and pattern and path[-1] in SEPARATORS and pattern[0] in SEPARATORS:
+        return False
+    if netspell.WINDOWS or not path:
+        return True
+    if path.startswith("/"):
+        anchor = path
+    elif base is not None:
+        anchor = base.rstrip("/") + "/" + path
+    else:
+        return False
+    return not netspell.path_network(pattern, base=anchor)
 
 
 def _below_spelling(file_path, area):
