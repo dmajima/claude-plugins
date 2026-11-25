@@ -119,6 +119,62 @@ class Classify(unittest.TestCase):
         self.assertEqual(sorted(result.summary()), ["call", "code", "kind"])
 
 
+class RemoteValue(unittest.TestCase):
+    """LD-106 の (11): remote_url の値（git の出力の終わりの改行 1 つを除いた全体）に制御文字（Cc・Zl・Zp）があれば、値を返さずに
+    CONTROL_CHARACTERS（呼び手は読めないとして扱い、値を表示にも記録にも出さない）。値は偽の実行器が返す"""
+
+    MARK = "bb-remote-mark"
+
+    def setUp(self):
+        self.sb = tl.Sandbox()
+        self.repo = self.sb.path("marker")
+        tl.make_git_marker(self.repo)
+
+    def tearDown(self):
+        self.sb.close()
+
+    def run_remote(self, code, out):
+        deps = self.sb.deps(git=lambda argv, cwd: git_ro.RawResult(code, out, "", None))
+        return git_ro.run("remote_url", cwd=self.repo, deps=deps)
+
+    def test_control_characters_refuse_the_value(self):
+        cr, esc = chr(13), chr(27)
+        rows = (
+            ("cr-hides-the-head", "https://evil.example/" + self.MARK + cr + "https://example.invalid/org/app.git\n"),
+            ("escaped-lf-in-the-value", "https://evil.example/" + self.MARK + "\nhttps://example.invalid/org/app.git\n"),
+            ("esc", "https://example.invalid/org/app.git" + esc + "[2K" + self.MARK + "\n"),
+            ("line-separator", "https://example.invalid/org/app.git" + chr(0x2028) + self.MARK + "\n"),
+            ("paragraph-separator", "https://example.invalid/" + self.MARK + chr(0x2029) + "\n"),
+            ("nel", "https://example.invalid/" + self.MARK + chr(0x85) + "\n"),
+            ("tab", "https://example.invalid/" + self.MARK + "\tx\n"),
+            ("trailing-cr", "https://example.invalid/" + self.MARK + cr + "\n"),
+            ("no-final-newline", "https://example.invalid/" + self.MARK + esc),
+        )
+        for row_id, out in rows:
+            with self.subTest(id=row_id):
+                result = self.run_remote(0, out)
+                self.assertEqual((result.kind, result.out), (git_ro.CONTROL_CHARACTERS, ""))
+                self.assertFalse(result.ok)
+                self.assertNotIn(self.MARK, repr(result.summary()) + result.out + result.err)
+
+    def test_plain_values_are_unchanged(self):
+        result = self.run_remote(0, "https://user:pw@example.invalid/org/app.git\n")
+        self.assertEqual((result.kind, result.out), (git_ro.OK, "https://example.invalid/org/app.git"))
+        result = self.run_remote(0, "git@example.invalid:org/app.git\n")
+        self.assertEqual((result.kind, result.out), (git_ro.OK, "example.invalid:org/app.git"))
+        # remote が無い（終了コード 1）は今のまま
+        result = self.run_remote(1, "")
+        self.assertEqual((result.kind, result.code, result.out), (git_ro.OK, 1, ""))
+
+    def test_has_control_characters(self):
+        for text in ("a" + chr(13), chr(27), chr(0x2028), chr(0x2029), chr(0x85), "\t", "\n", chr(0), chr(0x7F), chr(0x9B)):
+            with self.subTest(refused=repr(text)):
+                self.assertTrue(git_ro.has_control_characters(text))
+        for text in ("https://example.invalid/a b", "機能", "", None, b"\r", chr(0x200B)):
+            with self.subTest(accepted=repr(text)):
+                self.assertFalse(git_ro.has_control_characters(text))
+
+
 class Parse(unittest.TestCase):
     def test_ac55_parse_rows(self):
         for row in tl.load_table("ac55_git_parse.json"):
@@ -204,6 +260,22 @@ class RealGit(unittest.TestCase):
         git_ro.check_excluded(self.repo, deps)
         tree_guard.take_snapshot(self.repo, deps=deps)
         self.assertEqual(tl.raw_digest(self.repo), before)
+
+    def test_ld106_remote_url_with_control_characters(self):
+        # LD-106 の (11): 実際の git が返す remote の url に制御文字（ESC・引用の中の \n の逃がし）があれば、値を返さない。
+        # 前の読み方（最後の行だけを取る）では、\n の後ろの別の URL を、git の使う値と違うまま返していた
+        deps = self.sb.deps()
+        config = os.path.join(self.repo, ".git", "config")
+        rows = (("esc", "https://example.invalid/a" + chr(27) + "b"),
+                ("escaped-lf", '"https://evil.example/x' + chr(92) + 'nhttps://example.com/org/repo.git"'))
+        for row_id, text in rows:
+            with self.subTest(id=row_id):
+                self.sb.git(["config", "--unset-all", "remote.origin.url"], self.repo)
+                tl.append(config, '[remote "origin"]\n\turl = ' + text + "\n")
+                shown = self.sb.git(["config", "--get", "remote.origin.url"], self.repo, plain=True).stdout
+                self.assertTrue(git_ro.has_control_characters(shown.rstrip("\n")), repr(shown))
+                result = git_ro.run("remote_url", cwd=self.repo, deps=deps)
+                self.assertEqual((result.kind, result.out), (git_ro.CONTROL_CHARACTERS, ""))
 
     def test_git_path_inside_cwd_is_not_used(self):
         fake_dir = os.path.join(self.repo, "bin")

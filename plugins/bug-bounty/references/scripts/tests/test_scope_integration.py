@@ -242,6 +242,55 @@ class CurrentRemote(Base):
         self.assertEqual(scope_guard.git_remote(self.home.deps, self.home.target), (None, "unavailable"))
 
 
+class ControlRemote(Base):
+    """LD-106 の (11): 範囲の記録の側でも、制御文字（CR・ESC・U+2028 など）を含むリモートは読めないとして扱い、値を ① の質問・
+    計画・scope.json のどれにも出さない（① の質問は「リモートを読めない」と示す）。ふつうのリモートは CurrentRemote のまま"""
+
+    MARK = "bb-remote-mark"
+    ROWS = (("cr", "https://evil.example/" + MARK + chr(13) + REMOTE),
+            ("esc", REMOTE + chr(27) + "[2K" + MARK),
+            ("line-separator", REMOTE + chr(0x2028) + MARK))
+
+    def fresh(self, value):
+        self.home.close()
+        self.home = lib.Home(remote=value)
+        self.home.set_target()
+
+    def test_git_remote_rows(self):
+        for row_id, value in self.ROWS:
+            with self.subTest(id=row_id):
+                self.fresh(value)
+                self.assertEqual(scope_guard.git_remote(self.home.deps, self.home.target), (None, "unavailable"))
+                self.assertEqual(scope_guard.current_remote(self.home.deps, self.home.state()), (None, "unavailable"))
+
+    def test_question_plan_and_scope_do_not_show_the_value(self):
+        for row_id, value in self.ROWS:
+            with self.subTest(id=row_id):
+                self.fresh(value)
+                code, env = make(self.home, "asset")
+                self.assertIn("リモートを読めない", env["data"]["ask"]["questions"][0]["question"])
+                self.assertNotIn(self.MARK, json.dumps(env, ensure_ascii=False))
+                record(self.home, "asset", self.home.answer(env, [[1]]))
+                code, env = plan_make(self.home)
+                self.assertIn("リモートを読めない", env["data"]["body"][0])
+                self.assertNotIn(self.MARK, json.dumps(env, ensure_ascii=False))
+                code, env = make(self.home, "approve")
+                self.assertNotIn(self.MARK, json.dumps(env, ensure_ascii=False))
+                self.home.clock.advance(5)
+                record(self.home, "approve", self.home.answer(env, [[1]]))
+                scope_doc, _status, _loc = scope_guard.load_scope(self.home.deps, self.home.state())
+                self.assertIsNone(scope_doc["target"]["remote"])
+                self.assertNotIn(self.MARK, json.dumps(scope_doc, ensure_ascii=False))
+
+    def test_preflight_values_are_checked_too(self):
+        # B05 の照合（preflight.json）の今の値に制御文字があっても（B05 は書かないが）、範囲の記録の側は読めないとして扱う
+        value = REMOTE + chr(27) + self.MARK
+        self.home.write_tmp("preflight.json", {"remote": {"recorded": REMOTE, "current": value, "status": "changed", "reason": None}})
+        state = self.home.state()
+        self.assertEqual(scope_guard.current_remote(self.home.deps, state), (None, "unavailable"))
+        self.assertEqual(scope_guard.remote_state(self.home.deps, state, None), (None, REMOTE, "unknown"))
+
+
 class RestartAndConsentUpdate(Base):
     def test_changed_plan_says_start_over(self):
         self.asset(1)

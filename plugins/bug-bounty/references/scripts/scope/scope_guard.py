@@ -187,8 +187,16 @@ def validate_scope(doc, target_key=None):
 RERUN_KINDS = ("remote_changed", "config_changed")
 
 
+def _has_control(value):
+    """LD-106 の (11): リモートの値に制御文字（Cc・Zl・Zp。CR・LF・ESC・U+0085・U+2028 など）があるか"""
+    from tree import git_ro
+
+    return git_ro.has_control_characters(value)
+
+
 def git_remote(deps, target_realpath):
-    """remote.origin.url から userinfo を除いた値と状態（ok・none〔remote が無い〕・unavailable〔git が使えない・失敗〕）"""
+    """remote.origin.url から userinfo を除いた値と状態（ok・none〔remote が無い〕・unavailable〔git が使えない・失敗・値に
+    制御文字がある〕）。制御文字を含む値は返さない（LD-106 の (11)。表示にも範囲の記録にも出さない）"""
     from tree import git_ro
 
     if not target_realpath:
@@ -202,6 +210,8 @@ def git_remote(deps, target_realpath):
     value = result.out.strip()
     if result.code != 0 or not value:
         return None, "none"
+    if _has_control(value):
+        return None, "unavailable"
     return value[:2048], "ok"
 
 
@@ -225,13 +235,15 @@ def preflight_remote(deps, state):
 
 def current_remote(deps, state):
     """今のリモートと状態（ok・none・unavailable）。B05 の照合があればその current を使い（B05 の非対話の判定と同じ値）、
-    無ければ git_ro で読む。記録の場所は scope.json の target.remote"""
+    無ければ git_ro で読む。記録の場所は scope.json の target.remote。制御文字を含む値は unavailable（LD-106 の (11)）"""
     remote = preflight_remote(deps, state)
     if remote is not None:
         if remote["status"] == "unknown":
             return None, "unavailable"
         current = remote.get("current")
         if isinstance(current, str) and current:
+            if _has_control(current):
+                return None, "unavailable"
             return current[:2048], "ok"
         return None, "none"
     return git_remote(deps, state.get("target_realpath"))
@@ -257,6 +269,9 @@ def remote_state(deps, state, scope_doc):
     if remote is not None:
         current = remote.get("current") if isinstance(remote.get("current"), str) else None
         recorded = remote.get("recorded") if isinstance(remote.get("recorded"), str) else recorded
+        if current is not None and _has_control(current):
+            # LD-106 の (11): 制御文字を含む今の値は出さず、読めないとして扱う
+            return None, recorded, "unknown"
         return current, recorded, (None if remote["status"] == "match" else remote["status"])
     current, status = git_remote(deps, state.get("target_realpath"))
     if scope_doc is None:

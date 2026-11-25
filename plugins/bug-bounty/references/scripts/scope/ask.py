@@ -302,12 +302,14 @@ def acceptance_question(candidates, lower):
     )
 
 
-def asset_questions(state, run_id, remote, acceptance):
+def asset_questions(state, run_id, remote, acceptance, unreadable=False):
     target = state.get("target_realpath")
+    # LD-106 の (11): 読めないリモート（git を使えない・値に制御文字がある）は「リモートなし」と分けて示す（値は出さない）
+    shown = "リモートを読めない" if unreadable else (remote or "リモートなし")
     first = _question(
         "asset_class",
         "① 診断する対象の区分を選んでください。対象: %s（%s）。自社・自身の資産か、書面の承諾がある受託開発先の顧客の資産だけを診断します"
-        % (target, remote or "リモートなし"),
+        % (target, shown),
         "対象の区分",
         [
             _option("それ以外・分からない", "診断しません（承諾のない第三者の資産には使えません）", "unknown"),
@@ -803,8 +805,8 @@ def make(deps, run_id, step):
     scope_doc, _status, loc = scope_guard.load_scope(deps, state)
     today = common.today(deps)
     if step == "asset":
-        remote, _remote_status = scope_guard.current_remote(deps, state)
-        built = asset_questions(state, run_id, remote, _acceptance_question_for(deps, run_id))
+        remote, remote_status = scope_guard.current_remote(deps, state)
+        built = asset_questions(state, run_id, remote, _acceptance_question_for(deps, run_id), unreadable=remote_status == "unavailable")
         return _issue(deps, run_id, step, state, built)
     if step == "rerun":
         consent_doc, _cs = consent_mod.load_consent(deps, loc)

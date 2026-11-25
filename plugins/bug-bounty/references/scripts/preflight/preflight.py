@@ -821,6 +821,9 @@ def read_remote(deps, target_real):
     if result.code != 0:
         return {"value": None, "read": True, "reason": "no_remote"}
     value = result.out.strip()[:REMOTE_MAX]
+    # LD-106 の (11): 制御文字を含む値は読めないとして扱い、表示にも記録にも出さない（git_ro も値を返さないが、B05 でも確かめる）
+    if git_ro.has_control_characters(value):
+        return {"value": None, "read": False, "reason": git_ro.CONTROL_CHARACTERS}
     return {"value": value or None, "read": True, "reason": None}
 
 
@@ -1036,7 +1039,11 @@ REMOTE_REASON_LABELS = {
     git_ro.METADATA_LINK: "git が読む経路にリンクがあるので git を呼んでいない",
     # LD-97 の (2)
     git_ro.BARE_REPOSITORY: "git の探索の経路に bare の形のフォルダがあるので git を呼んでいない",
+    # LD-106 の (11)（値は出さない）
+    git_ro.CONTROL_CHARACTERS: "リモートの URL に制御文字（改行・エスケープなど）がある",
 }
+# LD-106 の (11): リモートの URL に制御文字があって読めないとして扱ったときの B05 の行（値は出さない）
+REMOTE_CONTROL_LINE = "対象のリモートの URL に制御文字（改行・エスケープなど）があるため、読めないものとして扱います（値は表示も記録もしません）"
 
 # LD-99 の (9): git_ro が METADATA_LINK で git を呼ばなかった理由の細目（GitResult.detail）ごとの文
 GIT_DETAIL_LABELS = {
@@ -1102,9 +1109,12 @@ def git_refusal_line(subject, kind, detail=None, hint=True):
 
 
 def git_refusal_lines(current_remote, storage):
-    """B05 の表示に足す、git を呼ばなかった理由の行（対象のリモートの読み取りと、保存先の除外の確認）"""
+    """B05 の表示に足す、git を呼ばなかった理由の行（対象のリモートの読み取りと、保存先の除外の確認）。リモートの URL に
+    制御文字があって読めないとして扱ったときも、その旨の行を足す（LD-106 の (11)。値は出さない）"""
     lines = []
     if current_remote and not current_remote.get("read"):
+        if current_remote.get("reason") == git_ro.CONTROL_CHARACTERS:
+            lines.append(REMOTE_CONTROL_LINE)
         line = git_refusal_line("対象", current_remote.get("reason"), current_remote.get("detail"))
         if line:
             lines.append(line)

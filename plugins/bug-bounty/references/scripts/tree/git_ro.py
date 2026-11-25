@@ -101,6 +101,9 @@ NETWORK_PATH = "network_path"
 METADATA_LINK = "metadata_link"
 # LD-97 の (2): git の探索の経路に bare の形のフォルダがあるので git を呼ばなかった
 BARE_REPOSITORY = "bare_repository"
+# LD-106 の (11): remote_url の値に制御文字（has_control_characters）があるので値を返さなかった（呼び手は読めないとして扱い、
+# 値を表示にも記録にも出さない）
+CONTROL_CHARACTERS = "control_characters"
 
 # ---- 引数の形（オプションに見える値・リビジョンの記法・パスの指定の魔法を通さない）----
 
@@ -192,7 +195,7 @@ CALLS = dict(
             "config",
             ("--get", "remote.origin.url"),
             ok_codes=(0, 1),
-            purpose="remote.origin.url（scope の target.remote。userinfo を除いて返す）",
+            purpose="remote.origin.url（scope の target.remote。userinfo を除いて返す。制御文字があれば値を返さない〔LD-106 の (11)〕）",
         ),
     )
 )
@@ -715,13 +718,19 @@ def _check_alternates(meta, folder, label):
 # 最後の . の前の全体、あるときは最初の . の前）で確かめる（正規表現の後戻りを作らない）
 _KEY_SECTION = re.compile(r"[A-Za-z0-9.-]+")
 _KEY_VARIABLE = re.compile(r"[A-Za-z0-9-]+")
-# 鍵に置かない文字の種類（制御文字〔CR・LF・TAB・NUL・DEL・U+0085 など〕と、行と段落の区切り）
-_KEY_REFUSED_CATEGORIES = frozenset(("Cc", "Zl", "Zp"))
+# 鍵と remote の URL に置かない文字の種類（制御文字〔CR・LF・TAB・ESC・NUL・DEL・U+0085 など〕と、行と段落の区切り）
+_CONTROL_CATEGORIES = frozenset(("Cc", "Zl", "Zp"))
+
+
+def has_control_characters(text):
+    """文字列に制御文字（Unicode の Cc。CR・LF・TAB・ESC・NUL・DEL・U+0085 など）か、行と段落の区切り（Zl・Zp。U+2028・
+    U+2029）があるか（LD-106 の (1)(11)。文字列でなければ偽）"""
+    return isinstance(text, str) and any(unicodedata.category(ch) in _CONTROL_CATEGORIES for ch in text)
 
 
 def config_key_ok(key):
     """`git config --list` の鍵が「節の名前＋任意の小節＋変数の名前」の形か（LD-106 の (1)）"""
-    if not isinstance(key, str) or any(unicodedata.category(ch) in _KEY_REFUSED_CATEGORIES for ch in key):
+    if not isinstance(key, str) or has_control_characters(key):
         return False
     head, dot, variable = key.rpartition(".")
     if not dot or not _KEY_VARIABLE.fullmatch(variable):
@@ -1047,7 +1056,7 @@ def run(call_id, params=(), cwd=None, deps=None):
     ネットワークや装置の場所の綴りがあれば NETWORK_PATH、確かめられなければ METADATA_LINK（細目は detail）、bare の形の段なら
     BARE_REPOSITORY、見つからなければ NOT_REPOSITORY を返して git を呼ばない（LD-96 の (3)・LD-97・LD-99）。git は確かめた
     作業ツリーの根を cwd に、その親を GIT_CEILING_DIRECTORIES にして呼ぶ。Deps.git が無い（本番）ときは、git の版が 2.38 より前か
-    読めなければ呼ばない"""
+    読めなければ呼ばない。remote_url の値に制御文字があれば、値を返さずに CONTROL_CHARACTERS（LD-106 の (11)）"""
     call = CALLS.get(call_id)
     if call is None:
         raise ValueError("呼び出し表に無い git の呼び出し: %r" % (call_id,))
@@ -1075,6 +1084,11 @@ def run(call_id, params=(), cwd=None, deps=None):
     kind = classify(call, raw)
     out = raw.out or ""
     if kind == OK and call.call_id == "remote_url":
+        # LD-106 の (11): 値（git の出力の終わりの改行 1 つを除いた全体）に制御文字があれば、値を返さない。呼び手（B05・範囲の
+        # 記録）は読めないとして扱い、値を表示にも記録にも出さない（端末の行の上書きで承認の前の表示を偽らせない。最後の行だけを
+        # 取ると、比べる値と git の使う値が食い違う）
+        if has_control_characters(out[:-1] if out.endswith("\n") else out):
+            return GitResult(call.call_id, argv, raw.code, "", (raw.err or "")[:ERR_KEEP], CONTROL_CHARACTERS)
         out = strip_userinfo(out)
     return GitResult(call.call_id, argv, raw.code, out, (raw.err or "")[:ERR_KEEP], kind)
 

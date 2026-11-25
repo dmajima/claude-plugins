@@ -878,6 +878,56 @@ class RemoteCheck(RunBase):
                 self.assertIn(line, env["display"])
                 self.assertEqual(self.sb.git.remote_calls(), [])
 
+    def assert_hidden(self, env, mark):
+        """値の印が封筒（display と data）にも開始前の検査の記録の JSON にも出ない"""
+        self.assertNotIn(mark, output.render(env))
+        with open(preflight.record_path(self.sb.deps(), RUN), "r", encoding="utf-8") as handle:
+            self.assertNotIn(mark, handle.read())
+
+    def test_remote_with_control_characters_is_unreadable(self):
+        # LD-106 の (11): remote の url に制御文字（CR・ESC・U+2028）があれば、読めないとして扱い、値を表示にも記録にも出さない
+        # （端末の行の上書きで承認の前の表示を偽らせない）。初回（範囲の記録なし）も B05 の表示に短い理由の行を出す。範囲を
+        # 確認済みの非対話は、範囲を確認済みとして扱わない。ふつうの url は test_same_remote_continues などのまま
+        mark = "bb-remote-mark"
+        rows = (("cr", "https://evil.example/" + mark + chr(13) + self.ORG),
+                ("esc", self.ORG + chr(27) + "[2K" + mark),
+                ("line-separator", self.ORG + chr(0x2028) + mark))
+        label = preflight.REMOTE_REASON_LABELS[git_ro.CONTROL_CHARACTERS]
+        for row_id, value in rows:
+            with self.subTest(id=row_id):
+                self.sb.git.remote = value
+                # 初回（範囲の記録なし。対話）
+                shutil.rmtree(paths.registry_dir(self.sb.deps()), ignore_errors=True)
+                self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "1"
+                self.sb.make_run()
+                if os.path.exists(preflight.record_path(self.sb.deps(), RUN)):
+                    self.drop_record()
+                env = self.b05()
+                self.assertIn(preflight.REMOTE_CONTROL_LINE, env["display"])
+                self.assertEqual(self.record()["remote_read"],
+                                 {"value": None, "read": False, "reason": git_ro.CONTROL_CHARACTERS, "detail": None})
+                self.assert_hidden(env, mark)
+                # 範囲を確認済み（非対話）
+                self.sb.register(asset="self", confirmed=True, remote=self.ORG)
+                self.non_interactive()
+                self.sb.make_run()
+                self.drop_record()
+                env = self.b05()
+                self.assertEqual(env["stop"]["code"], "SCOPE_UNCONFIRMED")
+                remote = env["data"]["remote"]
+                self.assertEqual((remote["status"], remote["current"], remote["reason"]), ("unknown", None, git_ro.CONTROL_CHARACTERS))
+                self.assertIn("対象のリモートを読めないため（%s）、範囲の記録と同じ対象か確かめられません" % label, "".join(env["display"]))
+                self.assertIn(preflight.REMOTE_CONTROL_LINE, env["display"])
+                self.assert_hidden(env, mark)
+
+    def test_read_remote_checks_the_value_too(self):
+        # B05 の側でも値を確かめる（git_ro が値を返したとしても、制御文字を含む値は読めないとして扱う）
+        mark = "bb-remote-mark"
+        result = git_ro.GitResult("remote_url", [], 0, self.ORG + chr(27) + mark, "", git_ro.OK)
+        with mock.patch.object(git_ro, "run", return_value=result):
+            current = preflight.read_remote(self.sb.deps(), safe_io.realpath(self.sb.target))
+        self.assertEqual(current, {"value": None, "read": False, "reason": git_ro.CONTROL_CHARACTERS})
+
     def test_every_detail_has_a_line(self):
         # git_ro の細目はどれも B05 の表示の文を持つ（LD-99 の (9)・LD-106）。天井を付けられない細目は、根の親の綴りの理由と、
         # 置き場所を変えた写しの次の手段を示す
