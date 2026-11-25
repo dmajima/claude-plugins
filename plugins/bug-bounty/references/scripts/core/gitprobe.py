@@ -1,5 +1,7 @@
 # 作業ツリーの中の入れ子の .git の探りの確かめ（LD-106 の (2)）。git を呼ばない（lstat・readlink と小さなファイルの読み取り
-# だけ。リンクをたどらない）。tree/tree_guard の B06・B30 が、git の ls-files --others を呼ぶ前に使う
+# だけ。リンクをたどらない）。tree/tree_guard の B06・B30 の作業ツリーの走査が使う
+# - LD-107 の (1) で B06・B30 は git に作業ツリーをたどらせなくなった（ls-files --others を使わない）。この確かめは、git が
+#   入れ子の .git を読む経路が別に生じたときの多層の備えとして残す（下の説明は、前の ls-files --others の経路）
 # - git の ls-files --others は、索引に無く除外もされていない未追跡のフォルダごとに is_nonbare_repository_dir（setup.c）を呼ぶ。
 #   <フォルダ>/.git を stat（リンクをたどる）で調べ、普通のファイルなら gitdir の値を切り出して値の先を、フォルダなら .git
 #   そのものを is_git_directory にかける。is_git_directory は HEAD を lstat して読み、HEAD が有効なら commondir を読んで

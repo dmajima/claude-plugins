@@ -14,9 +14,10 @@
 #   (2) log・show は log.showSignature=true のとき gpg.program を実行する → --no-show-signature を必須にする
 #   (3) 部分 clone の遅延取得は、対象の .git/config の remote.<名前>.uploadpack などを実行する（rev-parse <oid>^{commit}・
 #       merge-base --is-ancestor・cat-file で確認）→ LD-53: 環境に GIT_ALLOW_PROTOCOL=none と GIT_NO_LAZY_FETCH=1
-#       （-c protocol.allow=never は対象の protocol.<名前>.allow=always に負ける。GIT_NO_LAZY_FETCH は git 2.44 以降で有効）。
-#       GIT_NO_LAZY_FETCH を持たない git では、遅延取得の子の fetch がプロトコルの拒否の前に宛先を stat するので、部分 clone の鍵が
-#       ある対象では版によらず git を呼ばない（LD-106 の (3)。環境の固定は多層の備えとして残す）
+#       （-c protocol.allow=never は対象の protocol.<名前>.allow=always に負ける。GIT_NO_LAZY_FETCH を理解しない版の git には効かず、
+#       どの版から効くかは確かめていない。LD-107 の (5)）。GIT_NO_LAZY_FETCH を理解しない git では、遅延取得の子の fetch が
+#       プロトコルの拒否の前に宛先を stat するので、部分 clone の鍵がある対象では版によらず git を呼ばない（LD-106 の (3)。環境の
+#       固定は多層の備えとして残す）
 # - safe.directory で止められたときは上書きせず UNSAFE_REPOSITORY として返す（呼び手が「検査不能」にする。INV-43）
 # - LD-96 の (3)・LD-97・LD-99: git を呼ぶ前に、cwd から git の順で .git を探し、値とリンクを確かめる（inspect_metadata。
 #   詳しくはその節の冒頭）。ネットワークや装置の場所の綴りがあれば git を呼ばずに NETWORK_PATH（呼び手が TARGET_LINK_NETWORK で
@@ -24,6 +25,10 @@
 #   見つからなければ NOT_REPOSITORY を返す。git は確かめた作業ツリーの根を cwd に、その親を GIT_CEILING_DIRECTORIES にして呼ぶ
 #   （git にほかの場所を探させない。天井を付けられないときは、根が最上位でない限り呼ばない。LD-106 の (5)）。git の版が 2.38 より
 #   前か読めなければ呼ばない（LD-99 の (8)）
+# - LD-107 の (1): 表に、git に作業ツリーをたどらせる命令（ls-files --others など）を置かない（未追跡のフォルダの入れ子の .git を
+#   git が読むため）。B06・B30 の未追跡の一覧は tree_guard が作業ツリーを自分でたどって作り、無視の判定だけを check-ignore の
+#   標準入力で聞く（ignored_paths。標準入力を読む呼び出しは Call.stdin が真のものだけ）
+# - LD-107 の (3): 子が終わった後に出力の読み手と標準入力の書き手が時間の内に終わらなければ、途中までの出力を使わずに TIMEOUT
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -79,11 +84,16 @@ FORBIDDEN_ARGS = frozenset(
 )
 # 呼び出しごとの -c で上書きしてはならない設定（固定のフラグの値）
 PROTECTED_CONFIG = frozenset(("core.fsmonitor", "core.pager", "safe.barerepository", "core.multipackindex"))
+# LD-107 の (1): ls-files で、git に作業ツリーのフォルダをたどらせる引数（未追跡の一覧・消える候補の一覧）。表に置かない
+LS_FILES_WALK_ARGS = frozenset(("--others", "-o", "--killed", "-k", "--directory"))
 
 TIMEOUT_S = 30
 OUT_LIMIT = 32 * 1024 * 1024
 ERR_LIMIT = 64 * 1024
 ERR_KEEP = 4096
+# LD-107 の (3): 子が終わった後に、出力の読み手と標準入力の書き手を待つ秒数。待っても終わらなければ（子の子が出力の管を持ち
+# 続けるなど）、途中までの出力を使わずに TIMEOUT にする
+READER_JOIN_S = 5
 
 # ---- 結果の種類 ----
 
@@ -138,11 +148,12 @@ _SAMPLE = {"rev": "HEAD", "hex_prefix": "abcd", "relpath": "x"}
 
 
 class Call(object):
-    """呼び出し表の 1 行。params は (引数の形, 書式) の組。ok_codes は「完了」と扱う終了コード"""
+    """呼び出し表の 1 行。params は (引数の形, 書式) の組。ok_codes は「完了」と扱う終了コード。stdin は標準入力を読む呼び出しか
+    （LD-107 の (1)。--stdin を持つ命令だけ。run がバイト列を渡す）"""
 
-    __slots__ = ("call_id", "sub", "fixed", "params", "ok_codes", "config", "purpose")
+    __slots__ = ("call_id", "sub", "fixed", "params", "ok_codes", "config", "purpose", "stdin")
 
-    def __init__(self, call_id, sub, fixed=(), params=(), ok_codes=(0,), config=(), purpose=""):
+    def __init__(self, call_id, sub, fixed=(), params=(), ok_codes=(0,), config=(), purpose="", stdin=False):
         self.call_id = call_id
         self.sub = sub
         self.fixed = tuple(fixed)
@@ -150,6 +161,7 @@ class Call(object):
         self.ok_codes = tuple(ok_codes)
         self.config = tuple(config)
         self.purpose = purpose
+        self.stdin = bool(stdin)
 
 
 # 0.1.0 の呼び出し表。diff の機構を持つ命令と作業ツリーの内容を読み直す命令は使わない
@@ -179,7 +191,20 @@ CALLS = dict(
             purpose="祖先関係（0 は祖先か同一・1 は祖先でない）",
         ),
         Call("index_entries", "ls-files", ("-z", "-s"), purpose="索引の内容（モード・blob・段・パス）"),
-        Call("untracked", "ls-files", ("-z", "--others", "--exclude-standard"), purpose="未追跡の一覧（無視は除く）"),
+        # LD-107 の (1): B06・B30 の未追跡の一覧は ls-files --others を使わない（git が作業ツリーをたどり、未追跡のフォルダの
+        # 入れ子の .git を読む）。tree_guard が作業ツリーを自分でたどって候補を集め、無視の判定だけをこの呼び出しで git に聞く。
+        # check-ignore は与えたパスの規則を引くだけで作業ツリーをたどらない（.gitignore を読み、フォルダだけの規則のときにその
+        # パスを lstat する）。パスは標準入力に NUL 区切りで渡し、出力は無視されるパスだけ（入力の綴りのまま）。--no-index は索引を
+        # 読まない（索引を読むと、gitlink の下のパスで全体が致命的に失敗し、パスごとに索引の全体を照らすので遅い。索引の項目と
+        # gitlink の下は呼び手が除いて渡す）
+        Call(
+            "ignored_paths",
+            "check-ignore",
+            ("--no-index", "--stdin", "-z"),
+            ok_codes=(0, 1),
+            stdin=True,
+            purpose="与えたパスのうち無視されるもの（B06・B30 の未追跡の一覧。作業ツリーをたどらない。0 は 1 件以上・1 は無し）",
+        ),
         Call("tracked_under", "ls-files", ("-z", "--"), params=(("relpath", "{}"),), purpose="パスの下の追跡済みのファイル（除外の確認）"),
         Call(
             "check_ignore",
@@ -218,11 +243,13 @@ class RawResult(object):
 
 class GitResult(object):
     """run の返り値。kind が OK のときだけ out を使う。network は NETWORK_PATH のときの所の名前（.git・.git/config など。
-    値の文字列は入れない）。detail は git を呼ばなかった理由の細目（METADATA_LINK のときの DETAILS の 1 つ。ほかは None）"""
+    値の文字列は入れない）。detail は git を呼ばなかった理由の細目（METADATA_LINK のときの DETAILS の 1 つ。ほかは None）。
+    data は標準出力のバイト列（_spawn が受けたもの。偽物の実行器や git を呼ばなかったときは None。LD-107 の (1) でパスを入力の
+    綴りのまま照らすのに使う）"""
 
-    __slots__ = ("call_id", "argv", "code", "out", "err", "kind", "network", "detail")
+    __slots__ = ("call_id", "argv", "code", "out", "err", "kind", "network", "detail", "data")
 
-    def __init__(self, call_id, argv, code, out, err, kind, network=(), detail=None):
+    def __init__(self, call_id, argv, code, out, err, kind, network=(), detail=None, data=None):
         self.call_id = call_id
         self.argv = argv
         self.code = code
@@ -231,6 +258,7 @@ class GitResult(object):
         self.kind = kind
         self.network = tuple(network)
         self.detail = detail
+        self.data = data
 
     @property
     def ok(self):
@@ -348,9 +376,24 @@ def strict_text(raw):
         return None
 
 
-def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT):
-    """git を 1 回起動する（shell なし・標準入力なし・時間と出力の上限つき）。出力はバイト列で受け、改行を変えずに UTF-8 で解く
-    （LD-106 の (1)。out・err は不正なバイトを置き換えた文字列、data は標準出力のバイト列。上限はバイトの数）"""
+def _feed(stream, data):
+    """標準入力にバイト列を書いて閉じる（子が先に終わって管が切れたときは書くのをやめる）"""
+    try:
+        stream.write(data)
+    except (OSError, ValueError):
+        pass
+    finally:
+        try:
+            stream.close()
+        except (OSError, ValueError):
+            pass
+
+
+def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT, stdin=None):
+    """git を 1 回起動する（shell なし・時間と出力の上限つき）。標準入力は stdin（バイト列）を書いて閉じ、None なら何も渡さない
+    （LD-107 の (1)。書き手は別の thread で、読み手と同時に動かす）。出力はバイト列で受け、改行を変えずに UTF-8 で解く
+    （LD-106 の (1)。out・err は不正なバイトを置き換えた文字列、data は標準出力のバイト列。上限はバイトの数）。子が終わった後、
+    読み手か書き手が READER_JOIN_S 秒の内に終わらなければ、途中までの出力を使わずに TIMEOUT（LD-107 の (3)）"""
     try:
         # encoding・errors を渡さずにバイト列で受ける。テキストのモードは単独の CR と CRLF を LF に変え、git config --null --list の
         # 鍵の中の CR で鍵と値の切れ目がずれる（checks/ast_rules.py の check_encoding が git_ro にだけ認める形。解くのは
@@ -359,7 +402,7 @@ def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT):
             [exe] + list(argv),
             cwd=cwd,
             env=env,
-            stdin=subprocess.DEVNULL,
+            stdin=subprocess.DEVNULL if stdin is None else subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             shell=False,
@@ -369,13 +412,15 @@ def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT):
     out_parts = []
     err_parts = []
     over = []
-    readers = [
+    threads = [
         threading.Thread(target=_drain, args=(proc.stdout, out_parts, out_limit, over, proc)),
         threading.Thread(target=_drain, args=(proc.stderr, err_parts, ERR_LIMIT, None, proc)),
     ]
-    for reader in readers:
-        reader.daemon = True
-        reader.start()
+    if stdin is not None:
+        threads.append(threading.Thread(target=_feed, args=(proc.stdin, bytes(stdin))))
+    for thread in threads:
+        thread.daemon = True
+        thread.start()
     timed_out = False
     try:
         proc.wait(timeout=timeout_s)
@@ -386,14 +431,15 @@ def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT):
             proc.wait(timeout=5)
         except subprocess.TimeoutExpired:
             pass
-    for reader in readers:
-        reader.join(5)
+    for thread in threads:
+        thread.join(READER_JOIN_S)
+    unfinished = any(thread.is_alive() for thread in threads)
     for stream in (proc.stdout, proc.stderr):
         try:
             stream.close()
         except (OSError, ValueError):
             pass
-    if timed_out:
+    if timed_out or unfinished:
         kind = TIMEOUT
     elif over:
         kind = OUTPUT_LIMIT
@@ -404,8 +450,9 @@ def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT):
     return RawResult(proc.returncode, decode_output(data), decode_output(b"".join(err_parts)), kind, data)
 
 
-def default_runner(argv, cwd, environ=None, ceiling=None):
-    """Deps.git の既定の実体（7.2）。ceiling は GIT_CEILING_DIRECTORIES（run が確かめた根の親を渡す。LD-99 の (5)）"""
+def default_runner(argv, cwd, environ=None, ceiling=None, stdin=None):
+    """Deps.git の既定の実体（7.2）。ceiling は GIT_CEILING_DIRECTORIES（run が確かめた根の親を渡す。LD-99 の (5)）。stdin は
+    標準入力に渡すバイト列（標準入力を読む呼び出しだけ。LD-107 の (1)）"""
     env = git_env(environ, ceiling=ceiling)
     exe = resolve_git(env.get("PATH"))
     if exe is None:
@@ -413,7 +460,7 @@ def default_runner(argv, cwd, environ=None, ceiling=None):
     if safe_io.is_within(exe, safe_io.realpath(cwd)):
         # 対象の中の git は使わない（PATH の要素が対象を指すとき）
         return RawResult(None, "", "", UNSAFE_GIT_PATH)
-    return _spawn(exe, argv, cwd, env)
+    return _spawn(exe, argv, cwd, env, stdin=stdin)
 
 
 def _environ_of(deps):
@@ -720,12 +767,17 @@ _KEY_SECTION = re.compile(r"[A-Za-z0-9.-]+")
 _KEY_VARIABLE = re.compile(r"[A-Za-z0-9-]+")
 # 鍵と remote の URL に置かない文字の種類（制御文字〔CR・LF・TAB・ESC・NUL・DEL・U+0085 など〕と、行と段落の区切り）
 _CONTROL_CATEGORIES = frozenset(("Cc", "Zl", "Zp"))
+# LD-107 の (2): 方向の制御（表示の上で、同じ行の後ろの文字の並びを入れ替える。U+061C・U+200E・U+200F・U+202A〜U+202E・
+# U+2066〜U+2069）。tree_guard の表示の置き換え（_shown）もこの関数で決める
+_BIDI_CONTROLS = frozenset([0x061C, 0x200E, 0x200F] + list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A)))
 
 
 def has_control_characters(text):
     """文字列に制御文字（Unicode の Cc。CR・LF・TAB・ESC・NUL・DEL・U+0085 など）か、行と段落の区切り（Zl・Zp。U+2028・
-    U+2029）があるか（LD-106 の (1)(11)。文字列でなければ偽）"""
-    return isinstance(text, str) and any(unicodedata.category(ch) in _CONTROL_CATEGORIES for ch in text)
+    U+2029）か、方向の制御（LD-107 の (2)）があるか（LD-106 の (1)(11)。文字列でなければ偽）"""
+    return isinstance(text, str) and any(
+        unicodedata.category(ch) in _CONTROL_CATEGORIES or ord(ch) in _BIDI_CONTROLS for ch in text
+    )
 
 
 def config_key_ok(key):
@@ -1051,18 +1103,26 @@ def _refusal(call, argv, meta):
     return None
 
 
-def run(call_id, params=(), cwd=None, deps=None):
+def run(call_id, params=(), cwd=None, deps=None, stdin=None):
     """表の ID と引数で git を読み取りだけに使う。cwd は絶対パス。git を呼ぶ前に .git を git の順で探して確かめ、
     ネットワークや装置の場所の綴りがあれば NETWORK_PATH、確かめられなければ METADATA_LINK（細目は detail）、bare の形の段なら
     BARE_REPOSITORY、見つからなければ NOT_REPOSITORY を返して git を呼ばない（LD-96 の (3)・LD-97・LD-99）。git は確かめた
     作業ツリーの根を cwd に、その親を GIT_CEILING_DIRECTORIES にして呼ぶ。Deps.git が無い（本番）ときは、git の版が 2.38 より前か
-    読めなければ呼ばない。remote_url の値に制御文字があれば、値を返さずに CONTROL_CHARACTERS（LD-106 の (11)）"""
+    読めなければ呼ばない。remote_url の値に制御文字があれば、値を返さずに CONTROL_CHARACTERS（LD-106 の (11)）。
+    stdin は標準入力を読む呼び出し（Call.stdin）にだけ渡せるバイト列（省けば空。LD-107 の (1)）。Deps.git の偽物には、標準入力を
+    読む呼び出しのときだけ stdin を名前つきで渡す（fn(argv, cwd, stdin=...)。ほかの呼び出しは fn(argv, cwd)）"""
     call = CALLS.get(call_id)
     if call is None:
         raise ValueError("呼び出し表に無い git の呼び出し: %r" % (call_id,))
     argv = build_argv(call, params)
     if not isinstance(cwd, str) or not os.path.isabs(cwd):
         raise ValueError("git の cwd は絶対パスに限る")
+    if call.stdin:
+        stdin = b"" if stdin is None else stdin
+        if not isinstance(stdin, bytes):
+            raise ValueError("git の標準入力はバイト列に限る")
+    elif stdin is not None:
+        raise ValueError("標準入力を読まない git の呼び出しに標準入力を渡している: %r" % (call_id,))
     deps = deps_mod.ensure(deps)
     meta_git = MetaGit(deps)
     try:
@@ -1076,7 +1136,10 @@ def run(call_id, params=(), cwd=None, deps=None):
             if kind or detail:
                 return GitResult(call.call_id, argv, None, "", "", kind or METADATA_LINK, detail=detail)
             ceiling = ceiling_for(meta.work_tree)
-            raw = _normalize(default_runner(list(argv), meta.work_tree, environ=_environ_of(deps), ceiling=ceiling))
+            raw = _normalize(default_runner(list(argv), meta.work_tree, environ=_environ_of(deps), ceiling=ceiling,
+                                            stdin=stdin if call.stdin else None))
+        elif call.stdin:
+            raw = _normalize(fn(list(argv), meta.work_tree, stdin=stdin))
         else:
             raw = _normalize(fn(list(argv), meta.work_tree))
     finally:
@@ -1090,7 +1153,8 @@ def run(call_id, params=(), cwd=None, deps=None):
         if has_control_characters(out[:-1] if out.endswith("\n") else out):
             return GitResult(call.call_id, argv, raw.code, "", (raw.err or "")[:ERR_KEEP], CONTROL_CHARACTERS)
         out = strip_userinfo(out)
-    return GitResult(call.call_id, argv, raw.code, out, (raw.err or "")[:ERR_KEEP], kind)
+    data = raw.data if isinstance(raw.data, bytes) and call.call_id != "remote_url" else None
+    return GitResult(call.call_id, argv, raw.code, out, (raw.err or "")[:ERR_KEEP], kind, data=data)
 
 
 # ---- 呼び出し表の静的な検査（INV-43・LD-46。tests と checks から呼ぶ）----
@@ -1130,6 +1194,10 @@ def table_violations(calls=None):
         for arg in argv:
             if arg in FORBIDDEN_ARGS:
                 problems.append(where + ": 使わない引数 " + arg)
+            if call.sub == "ls-files" and arg in LS_FILES_WALK_ARGS:
+                problems.append(where + ": git に作業ツリーをたどらせる引数 " + arg + "（LD-107 の (1)）")
+        if call.stdin != ("--stdin" in call.fixed):
+            problems.append(where + ": 標準入力を読む呼び出しの印（stdin）と --stdin の有無が合わない")
         if len(call.config) % 2 != 0:
             problems.append(where + ": 呼び出しごとの -c の形が違う")
         for i in range(0, len(call.config) - 1, 2):

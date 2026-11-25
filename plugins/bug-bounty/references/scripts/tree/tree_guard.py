@@ -2,6 +2,13 @@
 # - git 方式（対象が git の作業ツリーの最上位）: HEAD・索引の内容（ls-files -s。stat の情報を含まない）・未追跡の一覧・
 #   追跡と未追跡のファイルの内容の SHA-256・git のフォルダの中（索引を除く。objects と lfs は名前が内容のハッシュなので
 #   大きさと mtime）。無視されたファイルは記録しない
+# - LD-107 の (1): git に作業ツリーをたどらせない（ls-files --others を使わない。git は未追跡のフォルダの入れ子の .git を読み、
+#   その先を開く。git が降りるフォルダを走査でなぞる確かめは、名前の照合・大文字小文字・reparse point の扱いで食い違う）。
+#   未追跡の一覧は、作業ツリーの走査（下の LD-106 の (2)）で集めたファイルとリンクから、索引の項目と gitlink の下と入れ子の
+#   リポジトリの下を除いたものとし、無視の判定だけを git check-ignore --no-index --stdin -z（git_ro の ignored_paths。与えた
+#   パスの規則を引くだけで作業ツリーをたどらない）に聞く。入れ子のリポジトリ（名前が .git に当たる項目を持ち、索引の項目を
+#   下に持たないフォルダ）は中へ降りずにフォルダ 1 件にする（記録の形を前の git の一覧に近く保つため。安全の判定ではない）。
+#   リンク（junction を含む）はたどらず 1 件にする（前の Git for Windows の一覧は junction の下を載せた）
 # - 読まないファイル（evidence/do-not-read.json に名前が当たるダンプ・ログ・バックアップ・本番データの複製）は、どちらの方式
 #   でも内容を開かず、大きさと mtime を記録する（SC-12・AC-52・LD-78）。一覧を読めなければ git 方式は検査不能
 # - walk 方式（git の管理外・対象がリポジトリの下のフォルダ・git が無い）: ファイルの大きさと mtime、フォルダとリンクの有無
@@ -16,12 +23,11 @@
 # - git_ro が .git の値（gitdir の行・設定の値・alternates の行など）にネットワークや装置の場所の綴りを見つけて git を
 #   呼ばなかったとき（NETWORK_PATH）も、所の名前を記録して同じく止める（LD-96 の (3)）。後の段（B15・B16・B17 の関門。
 #   inventory.diagnosis_gate）は記録の link_network.count を読み、1 以上なら止める（LD-96 の (2)）
-# - LD-106 の (2): git の ls-files --others（未追跡の一覧）は、未追跡のフォルダの入れ子の .git を読み、その先（gitdir の値・
-#   commondir・objects・refs）を開く。呼ぶ前に作業ツリーを lstat だけでたどり（リンクに降りない・最上位の .git を除く・
-#   git が無視するフォルダの中も見る。件数の上限は記録の entries と別の MAX_WORKTREE_WALK で、本当の歯止めは時間の上限）、
-#   名前が .git に当たる項目を core/gitprobe で確かめる。ネットワークや装置の場所の綴りなら所の名前を覚えて止め
+# - LD-106 の (2): 作業ツリーを lstat だけでたどり（リンクに降りない・最上位の .git を除く・git が無視するフォルダの中も見る。
+#   件数の上限は記録の entries と別の MAX_WORKTREE_WALK で、本当の歯止めは時間の上限）、名前が .git に当たる項目を
+#   core/gitprobe で確かめる（LD-107 の (1) の後も多層の備えとして残す）。ネットワークや装置の場所の綴りなら所の名前を覚えて止め
 #   （nested_git_network。B06 は TARGET_LINK_NETWORK）、確かめられなければ検査不能（nested_git_unverified。表示と data は
-#   対象の中の相対パスだけ）。どちらも --others を呼ばない。走査が上限か時間の上限を超えたときも検査不能（limit_worktree・
+#   対象の中の相対パスだけ）。どちらも無視の判定の git を呼ばない。走査が上限か時間の上限を超えたときも検査不能（limit_worktree・
 #   deadline。表示に、大きなフォルダを含まない写しで診断できる旨を添える）
 # - LD-106 の (12): git_ro が METADATA_LINK で git を呼ばなかったときは、細目（GitResult.detail）を記録の detail に残し、
 #   B06・B30 の検査不能の表示を細目ごとの文（GIT_DETAIL_LABELS。preflight と同じ文）にする
@@ -416,8 +422,12 @@ def _unverifiable(record, reason, detail=None):
     return _finish(record)
 
 
-def _git_call(call_id, cwd, deps, budget=None):
-    result = git_ro.run(call_id, cwd=cwd, deps=deps)
+def _git_call(call_id, cwd, deps, budget=None, stdin=None):
+    # stdin は標準入力を読む呼び出し（ignored_paths）だけに渡す（LD-107 の (1)）
+    if stdin is None:
+        result = git_ro.run(call_id, cwd=cwd, deps=deps)
+    else:
+        result = git_ro.run(call_id, cwd=cwd, deps=deps, stdin=stdin)
     if result.kind == git_ro.UNSAFE_REPOSITORY:
         raise _Stop("safe_directory", result.summary())
     if result.kind == git_ro.NETWORK_PATH:
@@ -499,38 +509,52 @@ def _is_top_marker(name, st, marker_st):
     return st is not None and marker_st is not None and gitprobe.dot_git_name(name) and _same_entry(st, marker_st)
 
 
-def _check_nested_git(target_real, limits, budget):
-    """LD-106 の (2): ls-files --others を呼ぶ前に、作業ツリーを lstat だけでたどり（リンクに降りない・最上位の .git を除く）、
-    名前が .git に当たる項目を core/gitprobe で確かめる。git の除外の規則はなぞらず、git が無視するフォルダの中も確かめる（git は
-    無視されたフォルダの入り口でも入れ子の .git を探るので、外すとなぞりの漏れになる）。git は名前が .git の項目の中へ降りない
-    ので、その中はたどらない（綴りの違う名前は、git が降りる設定があり得るので、確かめてからたどる）。
+class _Scan(object):
+    """作業ツリーの走査の結果（LD-106 の (2)・LD-107 の (1)）。dirs と files は未追跡の一覧の候補になり得るフォルダとファイル
+    （リンクと junction を含む。たどらない）の部分の並び、repo_dirs は名前が .git に当たる項目を持つフォルダ（根を除く）、
+    network はネットワークや装置の場所の綴りを見つけたか、unverified は確かめられない所の相対パス"""
+
+    __slots__ = ("dirs", "files", "repo_dirs", "network", "unverified")
+
+    def __init__(self):
+        self.dirs = []
+        self.files = []
+        self.repo_dirs = set()
+        self.network = False
+        self.unverified = []
+
+
+def _scan_worktree(target_real, limits, budget):
+    """LD-106 の (2)・LD-107 の (1): 作業ツリーを lstat だけでたどり（リンクに降りない・最上位の .git を除く）、名前が .git に
+    当たる項目を core/gitprobe で確かめ、未追跡の一覧の候補を集める（_Scan を返す）。git が無視するフォルダの中も確かめる。
+    名前がちょうど .git の項目の中はたどらない（git も降りない）。綴りの違う名前は確かめのためにたどるが、一覧の候補にはしない。
     件数の上限は limits の worktree_walk（MAX_WORKTREE_WALK。記録の entries と別）で、超えたら limit_worktree、時間の上限は
     deadline（どちらも detail に {"stage": "worktree"}。表示に WALK_HINT を添える）。
     ネットワークや装置の場所の綴りは、見つけた時点で所の名前を覚え（.git のリンクは link_network の paths、gitdir の行・
-    commondir・中のリンクは git）、最後に nested_git_network で止める。確かめられない所（gitprobe の UNVERIFIED・lstat と一覧の
+    commondir・中のリンクは git）、走査の後に nested_git_network で止める。確かめられない所（gitprobe の UNVERIFIED・lstat と一覧の
     失敗）は nested_git_unverified（detail に数と対象の中の相対パス）。上限と時間切れで打ち切っても、覚えた名前は残る"""
     try:
-        network, unverified = _walk_nested_git(target_real, limits["worktree_walk"], budget)
+        scan = _walk_worktree(target_real, limits["worktree_walk"], budget)
     except _Stop as stop:
         if stop.reason == "deadline":
             raise _Stop("deadline", {"stage": "worktree"})
         raise
-    if network:
+    if scan.network:
         raise _Stop("nested_git_network")
-    if unverified:
-        rels = sorted(set(unverified))
+    if scan.unverified:
+        rels = sorted(set(scan.unverified))
         raise _Stop("nested_git_unverified", {"count": len(rels), "paths": [_shown(rel) for rel in rels[:LINKS_IN_DATA]]})
+    return scan
 
 
-def _walk_nested_git(target_real, limit, budget):
-    """_check_nested_git の走査。(ネットワークの綴りを見つけたか, 確かめられない所の相対パスの並び) を返す"""
+def _walk_worktree(target_real, limit, budget):
+    """_scan_worktree の走査。listable は、そのフォルダの下が未追跡の一覧の候補になり得るか（綴りの違う .git の下は偽）"""
     marker_st, _failed = _lstat(os.path.join(target_real, ".git"))
-    unverified = []
-    network = False
+    scan = _Scan()
     count = 0
-    pending = [()]
+    pending = [((), True)]
     while pending:
-        rel_dir = pending.pop()
+        rel_dir, listable = pending.pop()
         abs_dir = os.path.join(target_real, *rel_dir) if rel_dir else target_real
         prefix = "".join(part + "/" for part in rel_dir)
         names, failed = _listdir(abs_dir)
@@ -538,7 +562,7 @@ def _walk_nested_git(target_real, limit, budget):
             if not rel_dir:
                 raise _Stop("unreadable_root")
             # 一覧できないフォルダの中の .git も、git は引けることがある（検索の権限だけのフォルダ）
-            unverified.append("/".join(rel_dir))
+            scan.unverified.append("/".join(rel_dir))
             continue
         subdirs = []
         for name in names:
@@ -551,24 +575,102 @@ def _walk_nested_git(target_real, limit, budget):
             if count > limit:
                 raise _Stop("limit_worktree", {"stage": "worktree"})
             if failed:
-                unverified.append(prefix + name)
+                scan.unverified.append(prefix + name)
                 continue
             if st is None:
                 continue
+            parts = rel_dir + (name,)
             link = _is_link(st)
+            is_dir = not link and stat.S_ISDIR(st.st_mode)
             if gitprobe.dot_git_name(name):
                 status, label = gitprobe.check(path, st, _lstat, _readlink)
                 if status == gitprobe.NETWORK:
-                    network = True
+                    scan.network = True
                     (budget.network if link else budget.network_git).append(prefix + label)
                 elif status == gitprobe.UNVERIFIED:
-                    unverified.append(prefix + label)
-                if name == ".git":
-                    continue
-            if not link and stat.S_ISDIR(st.st_mode):
-                subdirs.append(rel_dir + (name,))
+                    scan.unverified.append(prefix + label)
+                if rel_dir:
+                    scan.repo_dirs.add(rel_dir)
+                # 名前が .git に当たる項目は一覧の候補にしない（git の一覧も載せない）
+                if is_dir and name != ".git":
+                    subdirs.append((parts, False))
+                continue
+            if is_dir:
+                if listable:
+                    scan.dirs.append(parts)
+                subdirs.append((parts, listable))
+            elif listable and (link or stat.S_ISREG(st.st_mode)):
+                # git の一覧と同じく、普通のファイルとリンクだけ（FIFO などの種類は載せない）
+                scan.files.append(parts)
         pending.extend(reversed(subdirs))
-    return network, unverified
+    return scan
+
+
+def _under(parts, roots, include_self):
+    """parts が roots（部分の並びの集合）のどれかの下か（include_self なら同じものも当てる）"""
+    stop = len(parts) + (1 if include_self else 0)
+    return any(parts[:i] in roots for i in range(1, stop))
+
+
+def _ignored(candidates, target_real, deps, budget):
+    """LD-107 の (1): candidates（部分の並びの並び）のうち、git の除外の規則で無視されるものの集合。git check-ignore --no-index
+    --stdin -z（git_ro の ignored_paths）に、各パスの頭に ./ を付けて NUL 区切りで渡す（パスの指定の魔法〔:(glob) など〕を
+    読ませない。check-ignore は --literal-pathspecs を受けず、魔法の綴りで全体が止まる）。git は無視されるパスを入力の綴りの
+    まま返すので、バイト列で照らす（入力に無い綴りが返れば検査不能）"""
+    if not candidates:
+        return set()
+    keys = {}
+    chunks = []
+    for parts in candidates:
+        key = b"./" + os.fsencode("/".join(parts))
+        keys[key] = parts
+        chunks.append(key + b"\0")
+    result = _git_call("ignored_paths", target_real, deps, budget, stdin=b"".join(chunks))
+    budget.check_time()
+    data = result.data if isinstance(result.data, bytes) else (result.out or "").encode("utf-8", "surrogateescape")
+    ignored = set()
+    for item in data.split(b"\0"):
+        if not item:
+            continue
+        parts = keys.get(item)
+        if parts is None:
+            raise _Stop("git_error", {"call": "ignored_paths", "kind": "unexpected_output", "code": result.code})
+        ignored.add(parts)
+    return ignored
+
+
+def _untracked_paths(scan, tracked, gitlinks, target_real, deps, budget):
+    """LD-107 の (1): 未追跡の一覧（前の git ls-files --others --exclude-standard と同じ形の相対パスの集合。入れ子のリポジトリは
+    フォルダ 1 件）を、走査の結果と索引から作る。git に作業ツリーをたどらせず、無視の判定だけを check-ignore に聞く:
+    - 索引の項目（追跡のパス）と、gitlink（submodule）とその下は除く（git の一覧も除く）
+    - 名前が .git に当たる項目を持ち、索引の項目を下に持たないフォルダは、入れ子のリポジトリとして中へ降りずにフォルダ 1 件にする
+      （git の一覧の形に近く保つため。git がリポジトリとみなさない形もここでは 1 件になる。安全の判定ではない）
+    - 無視の判定は 2 回: 先にフォルダ（入れ子のリポジトリを含む）を渡して無視されるフォルダを決め、その下のファイルは渡さない
+      （git も無視されたフォルダに降りない。出力と時間を小さくする）。次に残りのファイルとリンクを渡す"""
+    index_dirs = set()
+    for path in tracked:
+        parts = tuple(path.split("/"))
+        for i in range(1, len(parts)):
+            index_dirs.add(parts[:i])
+    gitlink_parts = set(tuple(path.split("/")) for path in gitlinks)
+    nested = set(parts for parts in scan.repo_dirs if parts not in index_dirs and not _under(parts, gitlink_parts, True))
+
+    def hidden(parts):
+        return _under(parts, gitlink_parts, True) or _under(parts, nested, False)
+
+    dir_candidates = [parts for parts in scan.dirs if not hidden(parts)]
+    ignored_dirs = _ignored(dir_candidates, target_real, deps, budget)
+    untracked = set()
+    for parts in dir_candidates:
+        if parts in nested and not _under(parts, ignored_dirs, True):
+            untracked.add("/".join(parts))
+    file_candidates = [parts for parts in scan.files
+                       if "/".join(parts) not in tracked and not hidden(parts) and not _under(parts, ignored_dirs, False)]
+    ignored_files = _ignored(file_candidates, target_real, deps, budget)
+    for parts in file_candidates:
+        if parts not in ignored_files:
+            untracked.add("/".join(parts))
+    return untracked
 
 
 def _snapshot_git(record, target_real, deps, limits, budget):
@@ -581,10 +683,6 @@ def _snapshot_git(record, target_real, deps, limits, budget):
     common_dir = git_ro.resolve_dir(_git_call("common_dir", target_real, deps, budget).out, target_real)
     head = _git_call("head", target_real, deps, budget)
     index = _git_call("index_entries", target_real, deps, budget)
-    # LD-106 の (2): 未追跡の一覧は入れ子の .git を読むので、呼ぶ前に作業ツリーを確かめる（rev-parse と ls-files -s は読まない）
-    _check_nested_git(target_real, limits, budget)
-    untracked = _git_call("untracked", target_real, deps, budget)
-    budget.check_time()
     try:
         index_entries = git_ro.parse_index_entries(index.out)
     except ValueError:
@@ -595,7 +693,10 @@ def _snapshot_git(record, target_real, deps, limits, budget):
         tracked.add(path)
         if mode == "160000":
             gitlinks.add(path)
-    untracked_paths = set(p.rstrip("/") for p in git_ro.split_nul(untracked.out))
+    # LD-106 の (2)・LD-107 の (1): 作業ツリーを自分でたどり（入れ子の .git の確かめを含む）、git には無視の判定だけを聞く
+    # （rev-parse・ls-files -s・check-ignore は作業ツリーをたどらない）
+    scan = _scan_worktree(target_real, limits, budget)
+    untracked_paths = _untracked_paths(scan, tracked, gitlinks, target_real, deps, budget)
     all_paths = sorted(tracked | untracked_paths)
     if len(all_paths) > limits["entries"]:
         raise _Stop("limit_entries")
@@ -804,11 +905,11 @@ def _method_text(record):
 
 
 def _shown(rel):
-    """表示と data に出す相対パス（対象の名前はデータ。制御文字・方向の制御・表せない文字は U+FFFD にする）"""
+    """表示と data に出す相対パス（対象の名前はデータ。git_ro.has_control_characters が当てる文字〔制御文字・行と段落の区切り・
+    方向の制御。LD-107 の (2) で揃えた〕と、表せない文字〔サロゲート〕は U+FFFD にする）"""
     out = []
     for ch in rel:
-        code = ord(ch)
-        if code < 0x20 or 0x7F <= code < 0xA0 or 0xD800 <= code <= 0xDFFF or 0x202A <= code <= 0x202E or 0x2066 <= code <= 0x2069:
+        if git_ro.has_control_characters(ch) or 0xD800 <= ord(ch) <= 0xDFFF:
             out.append("�")
         else:
             out.append(ch)

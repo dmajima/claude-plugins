@@ -6,7 +6,9 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
 import os
+import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 if HERE not in sys.path:
@@ -83,6 +85,57 @@ class CallTable(unittest.TestCase):
         with self.assertRaises(ValueError):
             git_ro.run("toplevel", cwd="relative/dir")
 
+    def test_ld107_no_worktree_walk_in_table(self):
+        # LD-107 の (1): 表に git が作業ツリーをたどる命令を置かない（前の untracked〔ls-files --others〕を外した）。標準入力を読むのは
+        # 無視の判定（check-ignore --no-index --stdin -z）だけ
+        self.assertNotIn("untracked", git_ro.CALLS)
+        for call_id, call in sorted(git_ro.CALLS.items()):
+            with self.subTest(id=call_id):
+                argv = git_ro.build_argv(call, [git_ro._SAMPLE[kind] for kind, _ in call.params])
+                if call.sub == "ls-files":
+                    self.assertFalse(set(argv) & git_ro.LS_FILES_WALK_ARGS, argv)
+                self.assertEqual(call.stdin, call_id == "ignored_paths")
+        call = git_ro.CALLS["ignored_paths"]
+        self.assertEqual((call.sub, call.fixed, call.ok_codes, call.config), ("check-ignore", ("--no-index", "--stdin", "-z"), (0, 1), ()))
+
+    def test_ld107_table_mutants(self):
+        rows = (
+            ("ls-files-others", git_ro.Call("m1", "ls-files", ("-z", "--others", "--exclude-standard")), "作業ツリーをたどらせる引数 --others"),
+            ("ls-files-o", git_ro.Call("m2", "ls-files", ("-z", "-o")), "作業ツリーをたどらせる引数 -o"),
+            ("ls-files-directory", git_ro.Call("m3", "ls-files", ("-z", "--directory")), "作業ツリーをたどらせる引数 --directory"),
+            ("stdin-without-flag", git_ro.Call("m4", "check-ignore", ("--no-index", "--stdin", "-z")), "標準入力を読む呼び出しの印"),
+            ("flag-without-stdin", git_ro.Call("m5", "rev-parse", ("HEAD",), stdin=True), "標準入力を読む呼び出しの印"),
+        )
+        for row_id, call, expected in rows:
+            with self.subTest(id=row_id):
+                found = git_ro.table_violations({call.call_id: call})
+                self.assertTrue(any(expected in text for text in found), found)
+
+    def test_ld107_run_stdin_rules(self):
+        # 標準入力はバイト列で、標準入力を読む呼び出しにだけ渡せる（.git を探す前に止める）
+        cwd = os.path.abspath(os.sep)
+        with self.assertRaises(ValueError):
+            git_ro.run("toplevel", cwd=cwd, stdin=b"x")
+        with self.assertRaises(ValueError):
+            git_ro.run("ignored_paths", cwd=cwd, stdin="./a" + chr(0))
+
+    def test_ld107_fake_runner_gets_stdin_only_when_the_call_reads_it(self):
+        seen = []
+
+        def fake(argv, cwd, **kwargs):
+            seen.append((argv[len(git_ro.GLOBAL_FLAGS)], kwargs))
+            return git_ro.RawResult(0, "", "", None)
+
+        sb = tl.Sandbox()
+        self.addCleanup(sb.close)
+        repo = sb.path("marker")
+        tl.make_git_marker(repo)
+        deps = tl.deps_mod.default_deps(git=fake)
+        git_ro.run("head", cwd=repo, deps=deps)
+        git_ro.run("ignored_paths", cwd=repo, deps=deps, stdin=b"./a" + bytes([0]))
+        git_ro.run("ignored_paths", cwd=repo, deps=deps)
+        self.assertEqual(seen, [("rev-parse", {}), ("check-ignore", {"stdin": b"./a" + bytes([0])}), ("check-ignore", {"stdin": b""})])
+
 
 class Args(unittest.TestCase):
     def test_ac55_arg_rows(self):
@@ -149,6 +202,9 @@ class RemoteValue(unittest.TestCase):
             ("tab", "https://example.invalid/" + self.MARK + "\tx\n"),
             ("trailing-cr", "https://example.invalid/" + self.MARK + cr + "\n"),
             ("no-final-newline", "https://example.invalid/" + self.MARK + esc),
+            # LD-107 の (2): 方向の制御（同じ行の後ろの文の並びを、表示の上で入れ替える）
+            ("right-to-left-override", "https://example.invalid/" + self.MARK + chr(0x202E) + "tig.ppa\n"),
+            ("left-to-right-isolate", "https://example.invalid/" + chr(0x2066) + self.MARK + chr(0x2069) + "\n"),
         )
         for row_id, out in rows:
             with self.subTest(id=row_id):
@@ -170,7 +226,11 @@ class RemoteValue(unittest.TestCase):
         for text in ("a" + chr(13), chr(27), chr(0x2028), chr(0x2029), chr(0x85), "\t", "\n", chr(0), chr(0x7F), chr(0x9B)):
             with self.subTest(refused=repr(text)):
                 self.assertTrue(git_ro.has_control_characters(text))
-        for text in ("https://example.invalid/a b", "機能", "", None, b"\r", chr(0x200B)):
+        # LD-107 の (2): 方向の制御（U+061C・U+200E・U+200F・U+202A〜U+202E・U+2066〜U+2069）
+        for code in [0x061C, 0x200E, 0x200F] + list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A)):
+            with self.subTest(bidi=hex(code)):
+                self.assertTrue(git_ro.has_control_characters("a" + chr(code) + "b"))
+        for text in ("https://example.invalid/a b", "機能", "", None, b"\r", chr(0x200B), chr(0x200D), chr(0x2065), chr(0x206A)):
             with self.subTest(accepted=repr(text)):
                 self.assertFalse(git_ro.has_control_characters(text))
 
@@ -277,6 +337,17 @@ class RealGit(unittest.TestCase):
                 result = git_ro.run("remote_url", cwd=self.repo, deps=deps)
                 self.assertEqual((result.kind, result.out), (git_ro.CONTROL_CHARACTERS, ""))
 
+    def test_ld107_ignored_paths_with_real_git(self):
+        # LD-107 の (1): 無視の判定は与えたパスの規則だけを引き、入力の綴り（頭の ./ を含む）のまま無視されるものを返す。魔法に見える
+        # 綴りも頭の ./ で字句どおり。入力が無ければ終了 1 で空。索引を読まない（追跡の a.txt も規則だけで決まる）
+        deps = self.sb.deps()
+        stdin = b"".join(name + bytes([0]) for name in (b"./x.log", b"./a.txt", b"./:(glob)y.log", b"./sub/z.log"))
+        result = git_ro.run("ignored_paths", cwd=self.repo, deps=deps, stdin=stdin)
+        self.assertEqual((result.kind, result.code), (git_ro.OK, 0), result.err)
+        self.assertEqual(result.data, b"./x.log" + bytes([0]) + b"./:(glob)y.log" + bytes([0]) + b"./sub/z.log" + bytes([0]))
+        result = git_ro.run("ignored_paths", cwd=self.repo, deps=deps)
+        self.assertEqual((result.kind, result.code, result.out), (git_ro.OK, 1, ""))
+
     def test_git_path_inside_cwd_is_not_used(self):
         fake_dir = os.path.join(self.repo, "bin")
         name = "git.exe" if os.name == "nt" else "git"
@@ -350,6 +421,32 @@ class SpawnLimits(unittest.TestCase):
         code = self.PRELUDE + "sys.stderr.buffer.write(b'x' + bytes([13]) + b'y')"
         raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], self.sb.root, dict(self.sb.env))
         self.assertEqual((raw.err, raw.data, git_ro.strict_text(raw)), ("x\ry", b"", ""))
+
+    def test_ld107_stdin_is_written_and_closed(self):
+        # 標準入力のバイト列は別の thread で書いて閉じる（読み手と同時に動くので、大きな入力と出力でも詰まらない）
+        data = bytes(range(256)) * 12000
+        code = self.PRELUDE + "sys.stdout.buffer.write(sys.stdin.buffer.read())"
+        raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], self.sb.root, dict(self.sb.env), stdin=data)
+        self.assertEqual((raw.kind, raw.code, raw.data == data), (None, 0, True), raw.err)
+        # 標準入力を渡さないときは、読むと空（何も渡さない）
+        code = self.PRELUDE + "sys.stdout.write(str(len(sys.stdin.buffer.read())))"
+        raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], self.sb.root, dict(self.sb.env))
+        self.assertEqual((raw.kind, raw.out), (None, "0"))
+        # 子が読まずに終わっても、書き手は止まり、結果は子の終了のまま
+        code = self.PRELUDE + "sys.exit(3)"
+        raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], self.sb.root, dict(self.sb.env), stdin=b"x" * (8 * 1024 * 1024))
+        self.assertEqual((raw.kind, raw.code), (None, 3))
+
+    def test_ld107_reader_still_running_is_timeout(self):
+        # LD-107 の (3): 子が終わっても、出力の管を持ち続ける子の子がいると読み手が終わらない。待っても終わらなければ、途中までの
+        # 出力を使わずに TIMEOUT にする（子の子は 3 秒で終わる。作業フォルダの外を cwd にして、一時フォルダの片付けを妨げない）
+        code = self.PRELUDE + ("import subprocess; sys.stdout.write('partial'); sys.stdout.flush(); "
+                               "subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(3)'], stdout=sys.stdout)")
+        outside = os.path.dirname(sys.executable)
+        with mock.patch.object(git_ro, "READER_JOIN_S", 0.5):
+            raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], outside, dict(self.sb.env))
+        self.assertEqual((raw.kind, raw.code), (git_ro.TIMEOUT, 0))
+        time.sleep(3.5)
 
 
 SIGNED_COMMIT = (

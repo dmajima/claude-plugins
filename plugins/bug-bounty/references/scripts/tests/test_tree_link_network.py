@@ -280,7 +280,10 @@ class FakeLinks(Base):
                 mock.patch.object(netspell, "link_target_network", spy):
             env = self.snapshot()
         self.assertEqual((env["exit"], calls), (0, []), env["display"])
-        self.assertEqual(seen.pop("t-docs"), [os.path.normcase(real)])
+        # LD-107 の (1): 索引に docs/readme.txt があり、作業ツリーの docs がリンクのとき、docs そのものは未追跡のリンクとして一覧に
+        # 載る（git の一覧もリンクを載せる）。追跡のパスの途中のリンクとしての判定と、未追跡のリンクとしての判定の 2 回で、どちらも
+        # リンクのあるフォルダ（根）を渡す
+        self.assertEqual(seen.pop("t-docs"), [os.path.normcase(real)] * 2)
         self.assertEqual(seen.pop("t-tracked"), [os.path.normcase(real)])
         with fake_links(target, {".git": "t-git"}) as calls, mock.patch.object(netspell, "link_target_network", spy):
             env = self.snapshot()

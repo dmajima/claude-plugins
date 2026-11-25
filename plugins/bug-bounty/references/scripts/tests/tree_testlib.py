@@ -163,14 +163,15 @@ class Sandbox(object):
         return proc
 
     def runner(self, extra_env=None):
-        """Deps.git の試験用の実行器（git_ro の本番の環境に天井と extra を足す。引数の組み立ては git_ro のまま）"""
+        """Deps.git の試験用の実行器（git_ro の本番の環境に天井と extra を足す。引数の組み立ては git_ro のまま）。stdin は標準入力を
+        読む呼び出し（git_ro の Call.stdin）のときだけ git_ro.run が名前つきで渡すバイト列（LD-107 の (1)）"""
 
-        def run(argv, cwd):
+        def run(argv, cwd, stdin=None):
             env = git_ro.git_env(self.env)
             env["GIT_CEILING_DIRECTORIES"] = self.root
             if extra_env:
                 env.update(extra_env)
-            return git_ro._spawn(self.git_exe, argv, cwd, env)
+            return git_ro._spawn(self.git_exe, argv, cwd, env, stdin=stdin)
 
         return run
 
