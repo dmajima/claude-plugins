@@ -797,6 +797,15 @@ class RemoteCheck(RunBase):
             tl.write(os.path.join(dot_git, "config"), "[core]\n\tworktree = ../../elsewhere\n")
         elif row_id == "path_setting":
             tl.write(os.path.join(dot_git, "config"), "[core]\n\texcludesFile = .bb-excludes\n")
+        # LD-106 の (1)(3)(4)
+        elif row_id == "config_key":
+            tl.write(os.path.join(dot_git, "config"), '[remote "o' + chr(13) + 'rigin"]\n\turl = bb-url-marker\n')
+        elif row_id == "partial_clone":
+            tl.write(os.path.join(dot_git, "config"), "[extensions]\n\tpartialClone = origin\n")
+        elif row_id == "remote_files":
+            tl.write(os.path.join(dot_git, "remotes", "origin"), "URL: bb-remotes-marker\n")
+        elif row_id == "refstorage":
+            tl.write(os.path.join(dot_git, "config"), "[extensions]\n\trefStorage = reftable\n")
 
     @contextlib.contextmanager
     def old_git(self, enabled):
@@ -829,6 +838,14 @@ class RemoteCheck(RunBase):
              "clone し直した写しで診断できます"),
             ("path_setting", "git の設定に core.excludesFile か core.attributesFile があるので git を呼んでいない",
              "clone し直した写しで診断できます"),
+            # LD-106 の (1)(3)(4)（天井の細目は配置を作れないので test_every_detail_has_a_line で見る）
+            ("config_key", "git の設定に、名前の形が普通でない鍵（小節の中の制御文字など）があるので git を呼んでいない",
+             "clone し直した写しで診断できます"),
+            ("partial_clone", "git の設定が部分 clone（extensions.partialClone・remote の promisor か partialCloneFilter）なので git を呼んでいない",
+             "--filter を付けずに clone し直した写しで診断できます"),
+            ("remote_files", ".git の remotes か branches のフォルダに項目があるので git を呼んでいない", "clone し直した写しで診断できます"),
+            ("refstorage", "git の設定の extensions.refStorage が files でない（reftable など）ので git を呼んでいない",
+             "--ref-format=files を付けて clone し直した写しで診断できます"),
         )
         for row_id, label, hint in rows:
             with self.subTest(id=row_id):
@@ -860,6 +877,18 @@ class RemoteCheck(RunBase):
                 self.assertIn("対象のリモートを読めないため（%s）、範囲の記録と同じ対象か確かめられません" % label, "".join(env["display"]))
                 self.assertIn(line, env["display"])
                 self.assertEqual(self.sb.git.remote_calls(), [])
+
+    def test_every_detail_has_a_line(self):
+        # git_ro の細目はどれも B05 の表示の文を持つ（LD-99 の (9)・LD-106）。天井を付けられない細目は、根の親の綴りの理由と、
+        # 置き場所を変えた写しの次の手段を示す
+        for detail in git_ro.DETAILS:
+            with self.subTest(detail=detail):
+                self.assertIn(detail, preflight.GIT_DETAIL_LABELS)
+                line = preflight.git_refusal_line("対象", git_ro.METADATA_LINK, detail)
+                self.assertTrue(line.startswith("対象で git を呼んでいません（" + preflight.GIT_DETAIL_LABELS[detail] + "）"), line)
+        line = preflight.git_refusal_line("対象", git_ro.METADATA_LINK, git_ro.DETAIL_CEILING)
+        self.assertIn("GIT_CEILING_DIRECTORIES", line)
+        self.assertTrue(line.endswith("。名前に ; ・ : ・制御文字を含まないフォルダへ clone し直した写しで診断できます"), line)
 
     def test_storage_side_refusal_is_shown(self):
         # 作業ディレクトリのリポジトリで除外の確認の git を呼ばなかったときも、保存先の行の後に理由を出す（次の手段は足さない）

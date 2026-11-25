@@ -1,11 +1,15 @@
-{"ac": "AC-55", "inv": ["INV-43"], "batch": "first", "note": "LD-53: 部分クローン（--filter=blob:none。古いコミットの blob が手元に無い）の対象で、表の命令・tree_guard・除外の確認が遅延取得を起こさず、対象の .git/config の remote.origin.uploadpack を実行しないこと。対象は protocol.file.allow=always も書く（-c protocol.allow=never では負ける形）。plain の行は仕掛けが生きていることの確認（固定の環境の無い git が実行してしまう）。行ごとに clone を作り直す。args の <blob> は、試験が手元に無い blob の ID に置き換える。git の記法の「{」は JSON の Unicode のエスケープ（U+007B）で書く（読み込んだ値は同じ。公開前の検査がプレースホルダの残りと誤って読むため）", "rows": [
+{"ac": "AC-55", "inv": ["INV-43"], "batch": "first", "note": "LD-53: 部分クローン（--filter=blob:none。古いコミットの blob が手元に無い）の対象で、表の命令・tree_guard・除外の確認が遅延取得を起こさず、対象の .git/config の remote.origin.uploadpack を実行しないこと。対象は protocol.file.allow=always も書く（-c protocol.allow=never では負ける形）。plain の行は仕掛けが生きていることの確認（固定の環境の無い git が実行してしまう）。行ごとに clone を作り直す。args の <blob> は、試験が手元に無い blob の ID に置き換える。git の記法の「{」は JSON の Unicode のエスケープ（U+007B）で書く（読み込んだ値は同じ。公開前の検査がプレースホルダの残りと誤って読むため）。LD-106 の (3) の後: 部分 clone の対象では git_ro が git を呼ばない（call・all_calls・check_excluded の行は METADATA_LINK の細目 partial_clone、snapshot の行は検査不能〔前の期待の ok は (3) と合わない〕）。spawn・spawn_all の行は git_ro の確かめを通さずに、固定のフラグと決まった環境（git_env）の git で表の命令を直接動かし、git が呼ばれても遅延取得が動かないこと（LD-53 の多層の備え）を確かめる", "rows": [
   {"id": "ac55-lazy-001", "input": {"run": "call", "call": "rev_commit"}, "expect": {"uploadpack_ran": false}},
   {"id": "ac55-lazy-002", "input": {"run": "call", "call": "is_ancestor"}, "expect": {"uploadpack_ran": false}},
   {"id": "ac55-lazy-003", "input": {"run": "call", "call": "disambiguate"}, "expect": {"uploadpack_ran": false}},
   {"id": "ac55-lazy-004", "input": {"run": "all_calls"}, "expect": {"uploadpack_ran": false}},
-  {"id": "ac55-lazy-005", "input": {"run": "snapshot"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-005", "input": {"run": "snapshot"}, "expect": {"uploadpack_ran": false, "status": "unverifiable"}},
   {"id": "ac55-lazy-006", "input": {"run": "check_excluded"}, "expect": {"uploadpack_ran": false}},
   {"id": "ac55-lazy-007", "input": {"run": "plain", "args": ["rev-parse", "--verify", "-q", "<blob>^\u007bcommit}"]}, "expect": {"uploadpack_ran": true}},
   {"id": "ac55-lazy-008", "input": {"run": "plain", "args": ["merge-base", "--is-ancestor", "<blob>", "HEAD"]}, "expect": {"uploadpack_ran": true}},
-  {"id": "ac55-lazy-009", "input": {"run": "plain", "args": ["cat-file", "-t", "<blob>"]}, "expect": {"uploadpack_ran": true}}
+  {"id": "ac55-lazy-009", "input": {"run": "plain", "args": ["cat-file", "-t", "<blob>"]}, "expect": {"uploadpack_ran": true}},
+  {"id": "ac55-lazy-010", "input": {"run": "spawn", "call": "rev_commit"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-011", "input": {"run": "spawn", "call": "is_ancestor"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-012", "input": {"run": "spawn", "call": "disambiguate"}, "expect": {"uploadpack_ran": false}},
+  {"id": "ac55-lazy-013", "input": {"run": "spawn_all"}, "expect": {"uploadpack_ran": false}}
 ]}

@@ -1,7 +1,11 @@
 # git の読み取り専用の呼び出し表（08-impl-contracts の 2.1 の 7・2.3・4.2、INV-43、LD-46〔U-09〕、AC-02 (vii)・AC-55）
 # - git を起動するのはこのモジュールだけ。呼び出しは表（CALLS）の ID と検査した引数だけで作り、任意の引数の git は作らない
-# - 全命令に GLOBAL_FLAGS（--no-optional-locks・-c core.fsmonitor=false・-c core.pager=cat・-c safe.bareRepository=explicit）を
-#   付ける（LD-46・LD-97 の (1)）
+# - 全命令に GLOBAL_FLAGS（--no-optional-locks・-c core.fsmonitor=false・-c core.pager=cat・-c safe.bareRepository=explicit・
+#   -c core.multiPackIndex=false）を付ける（LD-46・LD-97 の (1)・LD-106 の (4)。multi-pack-index の pack の名前から git が作る
+#   パスを開かせない）
+# - 子の git の出力はバイト列で受け、改行を変えずに明示の UTF-8 で解く（LD-106 の (1)。テキストのモードは単独の CR と CRLF を LF に
+#   変えるので、設定の鍵の中の CR で鍵と値の切れ目がずれる）。設定の読み取りは UTF-8 として厳しく解き、表の呼び出しと標準エラーは
+#   不正なバイトを置き換える
 # - --no-ext-diff・--no-textconv は diff の機構を持つ命令（DIFF_FLAG_COMMANDS）にだけ付ける。ほかの命令
 #   （NO_DIFF_FLAG_COMMANDS）は受け付けない。status に付けるなら --ignore-submodules=all も付ける（LD-46）
 # - 実機の確認（2026-11-23・git 2.41.0.windows.2・workspace/tmp/t106-ld46/）で、固定のフラグでは止まらない経路が 3 つあった
@@ -10,13 +14,16 @@
 #   (2) log・show は log.showSignature=true のとき gpg.program を実行する → --no-show-signature を必須にする
 #   (3) 部分 clone の遅延取得は、対象の .git/config の remote.<名前>.uploadpack などを実行する（rev-parse <oid>^{commit}・
 #       merge-base --is-ancestor・cat-file で確認）→ LD-53: 環境に GIT_ALLOW_PROTOCOL=none と GIT_NO_LAZY_FETCH=1
-#       （-c protocol.allow=never は対象の protocol.<名前>.allow=always に負ける。GIT_NO_LAZY_FETCH は git 2.44 以降で有効）
+#       （-c protocol.allow=never は対象の protocol.<名前>.allow=always に負ける。GIT_NO_LAZY_FETCH は git 2.44 以降で有効）。
+#       GIT_NO_LAZY_FETCH を持たない git では、遅延取得の子の fetch がプロトコルの拒否の前に宛先を stat するので、部分 clone の鍵が
+#       ある対象では版によらず git を呼ばない（LD-106 の (3)。環境の固定は多層の備えとして残す）
 # - safe.directory で止められたときは上書きせず UNSAFE_REPOSITORY として返す（呼び手が「検査不能」にする。INV-43）
 # - LD-96 の (3)・LD-97・LD-99: git を呼ぶ前に、cwd から git の順で .git を探し、値とリンクを確かめる（inspect_metadata。
 #   詳しくはその節の冒頭）。ネットワークや装置の場所の綴りがあれば git を呼ばずに NETWORK_PATH（呼び手が TARGET_LINK_NETWORK で
 #   止める）、確かめられなければ METADATA_LINK（理由の細目は GitResult.detail）、bare の形の段なら BARE_REPOSITORY、
 #   見つからなければ NOT_REPOSITORY を返す。git は確かめた作業ツリーの根を cwd に、その親を GIT_CEILING_DIRECTORIES にして呼ぶ
-#   （git にほかの場所を探させない）。git の版が 2.38 より前か読めなければ呼ばない（LD-99 の (8)）
+#   （git にほかの場所を探させない。天井を付けられないときは、根が最上位でない限り呼ばない。LD-106 の (5)）。git の版が 2.38 より
+#   前か読めなければ呼ばない（LD-99 の (8)）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -30,13 +37,15 @@ import secrets
 import stat
 import subprocess
 import threading
+import unicodedata
 
 from core import deps as deps_mod
 from core import envpolicy, gitshape, netspell, paths, safe_io
 
 # ---- 固定のフラグと環境 ----
 
-GLOBAL_FLAGS = ("--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "safe.bareRepository=explicit")
+GLOBAL_FLAGS = ("--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "safe.bareRepository=explicit",
+                "-c", "core.multiPackIndex=false")
 DIFF_FLAGS = ("--no-ext-diff", "--no-textconv")
 STATUS_FLAGS = ("--ignore-submodules=all",)
 SIGNATURE_FLAGS = ("--no-show-signature",)
@@ -69,7 +78,7 @@ FORBIDDEN_ARGS = frozenset(
     ("--ext-diff", "--textconv", "--filters", "--show-signature", "--recurse-submodules", "--upload-pack", "--receive-pack", "--exec")
 )
 # 呼び出しごとの -c で上書きしてはならない設定（固定のフラグの値）
-PROTECTED_CONFIG = frozenset(("core.fsmonitor", "core.pager", "safe.barerepository"))
+PROTECTED_CONFIG = frozenset(("core.fsmonitor", "core.pager", "safe.barerepository", "core.multipackindex"))
 
 TIMEOUT_S = 30
 OUT_LIMIT = 32 * 1024 * 1024
@@ -190,15 +199,18 @@ CALLS = dict(
 
 
 class RawResult(object):
-    """実行器の返り値。kind は実行の段の失敗（None は git が終わった）"""
+    """実行器の返り値。kind は実行の段の失敗（None は git が終わった）。out・err は文字列（_spawn は改行を変えずに UTF-8 で解き、
+    不正なバイトを置き換えたもの）、data は _spawn が受けた標準出力のバイト列（ほかの実行器は None。設定の読み取りは strict_text で
+    厳しく解く。LD-106 の (1)）"""
 
-    __slots__ = ("code", "out", "err", "kind")
+    __slots__ = ("code", "out", "err", "kind", "data")
 
-    def __init__(self, code, out, err, kind=None):
+    def __init__(self, code, out, err, kind=None, data=None):
         self.code = code
         self.out = out
         self.err = err
         self.kind = kind
+        self.data = data
 
 
 class GitResult(object):
@@ -253,16 +265,28 @@ def git_env(environ=None, ceiling=None):
     return envpolicy.child_env(extra=dict(FIXED_ENV), environ=environ, git_ceiling=ceiling)
 
 
-def ceiling_for(root):
-    """GIT_CEILING_DIRECTORIES の値（LD-99 の (5)）: 確かめた根の親。根が最上位のとき・親の綴りに一覧の区切りの文字（os.pathsep）
-    か制御文字があるとき（envpolicy.ceiling_allowed の形でないとき）は None（付けない）"""
+def _parent_of(root):
+    """根の親（根が最上位・文字列でないときは None）"""
     if not isinstance(root, str) or not root:
         return None
     normal = os.path.normpath(root)
     parent = os.path.dirname(normal)
     if not parent or os.path.normcase(parent) == os.path.normcase(normal):
         return None
-    return parent if envpolicy.ceiling_allowed(parent) else None
+    return parent
+
+
+def ceiling_for(root):
+    """GIT_CEILING_DIRECTORIES の値（LD-99 の (5)）: 確かめた根の親。根が最上位のとき・親の綴りに一覧の区切りの文字（os.pathsep）
+    か制御文字があるとき（envpolicy.ceiling_allowed の形でないとき）は None（付けない）"""
+    parent = _parent_of(root)
+    return parent if parent is not None and envpolicy.ceiling_allowed(parent) else None
+
+
+def ceiling_missing(root):
+    """LD-106 の (5): 根が最上位でないのに天井を付けられないか（真なら git を呼ばない。天井が無いと、確かめた .git を git が
+    無効とみなしたときに上の段の確かめていない .git へ進む）"""
+    return _parent_of(root) is not None and ceiling_for(root) is None
 
 
 def resolve_git(path_value):
@@ -303,9 +327,31 @@ def _drain(stream, parts, limit, over, proc):
         pass
 
 
-def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT):
-    """git を 1 回起動する（shell なし・標準入力なし・時間と出力の上限つき）"""
+def decode_output(data):
+    """子の git の出力のバイト列を、改行を変えずに明示の UTF-8 で解く（LD-106 の (1)。表の呼び出しと標準エラー。不正なバイトは
+    置き換える）"""
+    return data.decode("utf-8", "replace")
+
+
+def strict_text(raw):
+    """設定の読み取り（git config --file）の標準出力を、改行を変えずに UTF-8 として厳しく解く（LD-106 の (1)）。_spawn が受けた
+    バイト列が無い・UTF-8 として不正なら None（呼び手は git を呼ばない。細目 config_unreadable）"""
+    data = getattr(raw, "data", None)
+    if not isinstance(data, bytes):
+        return None
     try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT):
+    """git を 1 回起動する（shell なし・標準入力なし・時間と出力の上限つき）。出力はバイト列で受け、改行を変えずに UTF-8 で解く
+    （LD-106 の (1)。out・err は不正なバイトを置き換えた文字列、data は標準出力のバイト列。上限はバイトの数）"""
+    try:
+        # encoding・errors を渡さずにバイト列で受ける。テキストのモードは単独の CR と CRLF を LF に変え、git config --null --list の
+        # 鍵の中の CR で鍵と値の切れ目がずれる（checks/ast_rules.py の check_encoding が git_ro にだけ認める形。解くのは
+        # decode_output と strict_text の明示の UTF-8）
         proc = subprocess.Popen(
             [exe] + list(argv),
             cwd=cwd,
@@ -314,8 +360,6 @@ def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT):
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             shell=False,
-            encoding="utf-8",
-            errors="replace",
         )
     except (OSError, ValueError):
         return RawResult(None, "", "", EXEC_ERROR)
@@ -352,7 +396,9 @@ def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT):
         kind = OUTPUT_LIMIT
     else:
         kind = None
-    return RawResult(proc.returncode, "".join(out_parts), "".join(err_parts), kind)
+    # 塊の境目で多バイトの文字が分かれるので、つないでから解く
+    data = b"".join(out_parts)
+    return RawResult(proc.returncode, decode_output(data), decode_output(b"".join(err_parts)), kind, data)
 
 
 def default_runner(argv, cwd, environ=None, ceiling=None):
@@ -424,7 +470,19 @@ def classify(call, raw):
 #   git を呼ばない（~ の include も同じ）。大きすぎるファイルは呼ばずに METADATA_LINK
 # - LD-102: 対象の設定に core.excludesFile・core.attributesFile があれば git を呼ばない（path_setting。パスとして開かれ、その先の
 #   リンクを git がたどり得る）。core.worktree は、確かめた根と同じ所を指すとき（submodule の .git/modules/<名前>/config の形）
-#   だけ受け、違えば git を呼ばない（worktree。比べはファイルシステムに触れずに gitshape.worktree_matches で行う）
+#   だけ受け、違えば git を呼ばない（worktree。比べはファイルシステムに触れずに gitshape.worktree_matches で行い、綴りの完全一致
+#   〔大文字小文字も揃えない。LD-106 の (6)〕）
+# - LD-106 の (1): 設定の読み取りの出力は UTF-8 として厳しく解き（不正なら config_unreadable）、鍵は「節の名前＋任意の小節＋変数の
+#   名前」の形（config_key_ok。小節に制御文字を含まない）に限る（合わない鍵が 1 つでもあれば config_key。値のネットワークの綴りは
+#   先に見る）
+# - LD-106 の (3): 部分 clone の鍵（extensions.partialClone・remote.<名前>.promisor・remote.<名前>.partialCloneFilter）があれば、
+#   版によらず git を呼ばない（partial_clone。GIT_NO_LAZY_FETCH を持たない git の遅延取得の子の fetch が、確かめていない所から
+#   宛先を決めて stat する）。url.<base>.insteadOf・pushInsteadOf は鍵の小節の base もネットワークの綴りを確かめる。共有のフォルダの
+#   remotes・branches（git が remote の URL を読む古い形）に項目があれば git を呼ばない（remote_files）
+# - LD-106 の (4): extensions.refStorage が files でなければ git を呼ばない（refstorage。reftable の tables.list の行から git が作る
+#   パスを開かせない。multi-pack-index は GLOBAL_FLAGS の core.multiPackIndex=false で使わせない）
+# - LD-106 の (5): 確かめた根に天井（GIT_CEILING_DIRECTORIES）を付けられないときは、根が最上位でない限り git を呼ばない（ceiling）。
+#   Windows でない OS の受け入れの判定の検索と読み取りの権限は core/gitshape.accept_git_dir
 # - git の版は固定の `git --version`（同じ作業用のフォルダ）で読み、2.38 より前か読めなければ git を呼ばない（LD-99 の (8)。
 #   同じ処理の中では実行ファイルごとに結果を使い回す）
 # - 設定と版の読み取りは、Deps.git の偽物ではなく本物の git（_meta_runner。Deps.env の PATH から探す）を使う
@@ -450,12 +508,31 @@ DETAIL_SCRATCH = "scratch"
 # LD-102 の (1)(2)
 DETAIL_WORKTREE = "worktree"
 DETAIL_PATH_SETTING = "path_setting"
+# LD-106 の (1)(3)(4)(5)
+DETAIL_CONFIG_KEY = "config_key"
+DETAIL_PARTIAL_CLONE = "partial_clone"
+DETAIL_REMOTE_FILES = "remote_files"
+DETAIL_REFSTORAGE = "refstorage"
+DETAIL_CEILING = "ceiling"
 DETAILS = (DETAIL_LINK, DETAIL_UNREADABLE, DETAIL_LIMIT, DETAIL_INCLUDE, DETAIL_ALTERNATES, DETAIL_NONCANONICAL,
-           DETAIL_NOT_ACCEPTED, DETAIL_GIT_VERSION, DETAIL_CONFIG, DETAIL_SCRATCH, DETAIL_WORKTREE, DETAIL_PATH_SETTING)
+           DETAIL_NOT_ACCEPTED, DETAIL_GIT_VERSION, DETAIL_CONFIG, DETAIL_SCRATCH, DETAIL_WORKTREE, DETAIL_PATH_SETTING,
+           DETAIL_CONFIG_KEY, DETAIL_PARTIAL_CLONE, DETAIL_REMOTE_FILES, DETAIL_REFSTORAGE, DETAIL_CEILING)
 # LD-102 の (2): 対象の設定にあれば git を呼ばない鍵（git の読み取りの命令がパスとして開き、その先のリンクを git がたどり得る。
 # 小文字。利用者のグローバルの設定の値は扱わない）
 PATH_SETTING_KEYS = frozenset(("core.excludesfile", "core.attributesfile"))
 WORKTREE_KEY = "core.worktree"
+# LD-106 の (3): 部分 clone の鍵（小文字。remote の鍵は remote.<名前>.<変数> の変数の名前で見る）
+PARTIAL_CLONE_KEYS = frozenset(("extensions.partialclone",))
+PARTIAL_CLONE_REMOTE_VARIABLES = (".promisor", ".partialclonefilter")
+# LD-106 の (3): URL の書き換えの鍵 url.<base>.insteadOf・url.<base>.pushInsteadOf（git は remote の URL の接頭辞を base に
+# 書き換える。鍵の小節の base もネットワークの綴りを確かめる）
+REWRITE_SECTION = "url."
+REWRITE_VARIABLES = (".insteadof", ".pushinsteadof")
+# LD-106 の (3): 共有のフォルダの中で、git が remote の URL を読む古い形のフォルダ（項目があれば git を呼ばない）
+REMOTE_FILE_FOLDERS = ("remotes", "branches")
+# LD-106 の (4): ref の保存の形の鍵と、git を呼んでよい値（files だけ。git と同じく大文字小文字を区別して比べる）
+REFSTORAGE_KEY = "extensions.refstorage"
+REFSTORAGE_FILES = "files"
 
 
 class Metadata(object):
@@ -633,9 +710,32 @@ def _check_alternates(meta, folder, label):
         return
 
 
-def parse_config_list(out):
+# LD-106 の (1): `git config --list` の鍵の形。節の名前（英数字と - と .。git は小文字にして出す）＋任意の小節（. の後。制御文字を
+# 含まない）＋変数の名前（英数字と -）。小節は . を含み得るので、変数の名前は最後の . の後、節の名前は鍵の頭（小節が無いときは
+# 最後の . の前の全体、あるときは最初の . の前）で確かめる（正規表現の後戻りを作らない）
+_KEY_SECTION = re.compile(r"[A-Za-z0-9.-]+")
+_KEY_VARIABLE = re.compile(r"[A-Za-z0-9-]+")
+# 鍵に置かない文字の種類（制御文字〔CR・LF・TAB・NUL・DEL・U+0085 など〕と、行と段落の区切り）
+_KEY_REFUSED_CATEGORIES = frozenset(("Cc", "Zl", "Zp"))
+
+
+def config_key_ok(key):
+    """`git config --list` の鍵が「節の名前＋任意の小節＋変数の名前」の形か（LD-106 の (1)）"""
+    if not isinstance(key, str) or any(unicodedata.category(ch) in _KEY_REFUSED_CATEGORIES for ch in key):
+        return False
+    head, dot, variable = key.rpartition(".")
+    if not dot or not _KEY_VARIABLE.fullmatch(variable):
+        return False
+    if _KEY_SECTION.fullmatch(head):
+        return True
+    section, dot, _subsection = head.partition(".")
+    return bool(dot) and bool(_KEY_SECTION.fullmatch(section))
+
+
+def config_records(out):
     """`git config --null --list` の出力を (鍵, 値か None) の並びにする（各項目は NUL で終わり、鍵と値は最初の改行で分かれる。
-    値の無い鍵は改行を持たない）。形が違えば None"""
+    値の無い鍵は改行を持たない。git の鍵は改行と NUL を含まないので、この切れ目は git と同じ。鍵の形は見ない）。区切りの形が
+    違えば None"""
     if not out:
         return []
     if not out.endswith("\0"):
@@ -649,9 +749,38 @@ def parse_config_list(out):
     return entries
 
 
+def parse_config_list(out):
+    """`git config --null --list` の出力を (鍵, 値か None) の並びにする（config_records）。区切りの形が違うか、鍵の形
+    （config_key_ok）が 1 つでも違えば None（LD-106 の (1)。呼び手は git を呼ばない）"""
+    entries = config_records(out)
+    if entries is None or not all(config_key_ok(key) for key, _value in entries):
+        return None
+    return entries
+
+
 def _include_key(key):
     lowered = key.lower()
     return lowered.endswith(".path") and lowered.startswith(("include.", "includeif."))
+
+
+def _partial_clone_key(key):
+    """LD-106 の (3): 部分 clone の鍵か"""
+    lowered = key.lower()
+    return lowered in PARTIAL_CLONE_KEYS or (lowered.startswith("remote.") and lowered.endswith(PARTIAL_CLONE_REMOTE_VARIABLES))
+
+
+def _rewrite_bases(entries):
+    """LD-106 の (3): url.<base>.insteadOf・url.<base>.pushInsteadOf の base（鍵の小節）の並び。節と変数の名前は、切り出した
+    部分だけを小文字にして比べる（小文字にすると長さが変わる文字で、切り出す位置をずらさない）"""
+    bases = []
+    for key, _value in entries:
+        if key[:len(REWRITE_SECTION)].lower() != REWRITE_SECTION:
+            continue
+        for variable in REWRITE_VARIABLES:
+            if len(key) >= len(REWRITE_SECTION) + len(variable) and key[len(key) - len(variable):].lower() == variable:
+                bases.append(key[len(REWRITE_SECTION):len(key) - len(variable)])
+                break
+    return bases
 
 
 class MetaGit(object):
@@ -711,7 +840,9 @@ class MetaGit(object):
         return result
 
     def list_config(self, path):
-        """(並びか None, 種類か None, 細目か None)。path は確かめた設定のファイル"""
+        """(並びか None, 種類か None, 細目か None)。path は確かめた設定のファイル。出力は UTF-8 として厳しく解く（不正なら
+        config_unreadable。LD-106 の (1)）。鍵の形が違う（parse_config_list が None で、区切りの形は合う）ときは、値の
+        ネットワークの綴りを呼び手が先に見られるよう、並びと細目 config_key の両方を返す"""
         kind, detail = self.version()
         if kind or detail:
             return None, kind, detail
@@ -724,9 +855,15 @@ class MetaGit(object):
             return None, raw.kind, None
         if raw.code != 0:
             return None, None, DETAIL_CONFIG
-        entries = parse_config_list(raw.out)
-        if entries is None:
+        text = strict_text(raw)
+        if text is None:
             return None, None, DETAIL_CONFIG
+        entries = parse_config_list(text)
+        if entries is None:
+            records = config_records(text)
+            if records is None:
+                return None, None, DETAIL_CONFIG
+            return records, None, DETAIL_CONFIG_KEY
         return entries, None, None
 
     def close(self):
@@ -750,10 +887,11 @@ def version_ok(out):
 
 
 def _check_config(meta, meta_git, folder, folder_label, name, bases=(), found=None):
-    """LD-99 の (1)・LD-102 の (1)(2): 確かめた設定のファイルを git に解かせ、値のネットワークの綴り（NETWORK_PATH）・include の鍵
-    （include）・core.excludesFile と core.attributesFile の鍵（path_setting）・確かめた根と違う所を指す core.worktree（worktree）を
-    確かめる。bases は相対の値を結ぶフォルダの候補（作業ツリーの根・git のフォルダなど。Windows でない OS の /net の判定に使う）、
-    found は受け入れた .git（core.worktree を根と比べる）"""
+    """LD-99 の (1)・LD-102 の (1)(2)・LD-106 の (1)(3)(4): 確かめた設定のファイルを git に解かせ、値と URL の書き換えの base の
+    ネットワークの綴り（NETWORK_PATH）・鍵の形（config_key）・include の鍵（include）・core.excludesFile と core.attributesFile の鍵
+    （path_setting）・部分 clone の鍵（partial_clone）・files でない extensions.refStorage（refstorage）・確かめた根と違う所を指す
+    core.worktree（worktree）を確かめる。bases は相対の値を結ぶフォルダの候補（作業ツリーの根・git のフォルダなど。Windows で
+    ない OS の /net の判定に使う）、found は受け入れた .git（core.worktree を根と比べる）"""
     label = folder_label + "/" + name
     path, st = _vet(meta, folder, [name], label)
     if path is None:
@@ -768,11 +906,17 @@ def _check_config(meta, meta_git, folder, folder_label, name, bases=(), found=No
     if kind:
         meta.failure = kind
         return
+    if entries is None:
+        meta.note(label, detail or DETAIL_CONFIG)
+        return
+    # 値と、URL の書き換えの base（鍵の小節）のネットワークの綴り。鍵の形が違っても先に見る（git の鍵は改行を含まないので、
+    # バイト列で受けた出力の鍵と値の切れ目は git と同じ）
+    if any(value is not None and _network_text(value, bases) for _key, value in entries) or \
+            any(_network_text(base, bases) for base in _rewrite_bases(entries)):
+        meta.network.append(label)
+        return
     if detail:
         meta.note(label, detail)
-        return
-    if any(value is not None and _network_text(value, bases) for _key, value in entries):
-        meta.network.append(label)
         return
     if any(_include_key(key) for key, _value in entries):
         meta.note(label, DETAIL_INCLUDE)
@@ -780,9 +924,39 @@ def _check_config(meta, meta_git, folder, folder_label, name, bases=(), found=No
     if any(key.lower() in PATH_SETTING_KEYS for key, _value in entries):
         meta.note(label, DETAIL_PATH_SETTING)
         return
+    if any(_partial_clone_key(key) for key, _value in entries):
+        meta.note(label, DETAIL_PARTIAL_CLONE)
+        return
+    # 鍵が何度あっても（git は最後の値を使う）、どれもが files のときだけ受ける。値の無い鍵も受けない
+    if any(key.lower() == REFSTORAGE_KEY and value != REFSTORAGE_FILES for key, value in entries):
+        meta.note(label, DETAIL_REFSTORAGE)
+        return
     # 鍵が何度あっても（git は最後の値を使う）、どれもが確かめた根と同じ所を指すときだけ受ける。値の無い鍵も受けない
     if any(key.lower() == WORKTREE_KEY and not gitshape.worktree_matches(value, found) for key, value in entries):
         meta.note(label, DETAIL_WORKTREE)
+
+
+def _check_remote_files(meta, folder, label):
+    """LD-106 の (3): 共有のフォルダの remotes・branches（git が remote の URL を読む古い形）に項目があれば git を呼ばない
+    （remote_files）。無い・空のフォルダなら通す。フォルダでないときも止める（止める側）。一覧に失敗したときは unreadable"""
+    for name in REMOTE_FILE_FOLDERS:
+        folder_label = label + "/" + name
+        path, st = _vet(meta, folder, [name], folder_label)
+        if meta.stopped:
+            return
+        if path is None:
+            continue
+        if not stat.S_ISDIR(st.st_mode):
+            meta.note(folder_label, DETAIL_REMOTE_FILES)
+            return
+        try:
+            names = os.listdir(path)
+        except OSError:
+            meta.note(folder_label, DETAIL_UNREADABLE)
+            return
+        if names:
+            meta.note(folder_label, DETAIL_REMOTE_FILES)
+            return
 
 
 def _discover(meta, cwd):
@@ -840,8 +1014,17 @@ def _inspect_found(meta, meta_git, found):
         if meta.stopped:
             return
         _check_config(meta, meta_git, folder, folder_label, name, bases, found)
-    if not meta.stopped:
-        meta.git_dir, meta.common_dir, meta.work_tree = git_dir, common_dir, found.root
+    if meta.stopped:
+        return
+    _check_remote_files(meta, common_dir, found.common_label)
+    if meta.stopped:
+        return
+    # LD-106 の (5): 根に天井を付けられないとき（親の綴りに一覧の区切りの文字・制御文字があるなど）は、根が最上位でない限り
+    # git を呼ばない（git が確かめた .git を無効とみなしたときに、上の段の確かめていない .git へ進ませない）
+    if ceiling_missing(found.root):
+        meta.note("..", DETAIL_CEILING)
+        return
+    meta.git_dir, meta.common_dir, meta.work_tree = git_dir, common_dir, found.root
 
 
 def _refusal(call, argv, meta):

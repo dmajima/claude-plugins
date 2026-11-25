@@ -9,6 +9,10 @@
 # - 親に有効な .git があり子の .git が git にとって無効な形で、git_ro の環境（GIT_CEILING_DIRECTORIES）の実際の git が親を使わない
 # - LD-102: 実際の git の submodule（core.worktree が根へ戻る形）は通り、core.worktree が別の場所・リンクを経た場所のとき・
 #   core.excludesFile・core.attributesFile があるときは、実際の git がその場所・印のファイルを使うことを対照に、実行器を呼ばない
+# - LD-106: 小節の単独の CR（実際の git が includeIf の印のファイルを include し、remote の url を読む）・.git/remotes と
+#   .git/branches（実際の git が remote の URL を読む）・部分 clone の鍵では実行器を呼ばない。url.<base>.insteadOf の base は実際の
+#   git が書き換えの先に使う（ローカルの base は通す）。Windows でない OS では、objects に検索の権限が無い子の .git から実際の git が
+#   親へ進むのに対し、git_ro は呼ばない
 # - 印はすべてローカルのファイル。ネットワークの綴りは使わない。git が無い環境では未実施（環境）
 import sys
 
@@ -260,6 +264,85 @@ class ReportedLayouts(Base):
         self.assert_refused(root, detail=git_ro.DETAIL_NONCANONICAL)
 
 
+class CarriageReturnKeys(Base):
+    """LD-106 の (1)（rev-sec-final3 の H1）: 小節の中の単独の CR。git は CRLF だけを LF に変えるので、CR は鍵の名前に残る。
+    改行の変換つきで出力を読むと鍵と値の切れ目がずれて include の鍵を見逃す。git_ro は出力をバイト列で受けて改行を変えずに解き、
+    鍵の形（小節に制御文字を含まない）で git を呼ばない。印はローカルのファイルと値だけ"""
+
+    CR = chr(13)
+
+    def config(self, repo):
+        return os.path.join(repo, ".git", "config")
+
+    def test_include_if_with_a_carriage_return(self):
+        # onbranch の条件の文字の組 [CR m] は main に一致するので、実際の git は印のファイルを include する
+        repo = self.repo("cr-include")
+        tl.append(self.config(repo), '[includeIf "onbranch:[' + self.CR + 'm]ain"]\n\tpath = bb-mark.cfg\n')
+        tl.write(os.path.join(repo, ".git", "bb-mark.cfg"), "[bbtest]\n\tmarker = included\n")
+        proc = self.plain_git(["config", "--get", "bbtest.marker"], repo)
+        self.assertEqual((proc.returncode, proc.stdout.strip()), (0, "included"), proc.stderr)
+        self.assert_refused(repo, detail=git_ro.DETAIL_CONFIG_KEY)
+
+    def test_remote_url_with_a_carriage_return(self):
+        # 実際の git は小節に CR を含む remote の url を読む
+        repo = self.repo("cr-remote")
+        tl.append(self.config(repo), '[remote "o' + self.CR + 'rigin"]\n\turl = bb-url-marker\n')
+        proc = self.plain_git(["config", "--get", "remote.o" + self.CR + "rigin.url"], repo)
+        self.assertEqual((proc.returncode, proc.stdout.strip()), (0, "bb-url-marker"), proc.stderr)
+        self.assert_refused(repo, detail=git_ro.DETAIL_CONFIG_KEY)
+
+    def test_spawn_keeps_the_carriage_return(self):
+        # _spawn は出力の CR を LF に変えない（設定の読み取りの git と同じ呼び方で確かめる）
+        repo = self.repo("cr-spawn")
+        tl.append(self.config(repo), '[remote "o' + self.CR + 'rigin"]\n\turl = bb-url-marker\n')
+        argv = list(git_ro.GLOBAL_FLAGS) + ["config", "--file", self.config(repo), "--no-includes", "--null", "--list"]
+        raw = git_ro._spawn(self.sb.git_exe, argv, self.sb.root, dict(self.sb.setup_env()))
+        self.assertEqual(raw.code, 0, raw.err)
+        record = "remote.o" + self.CR + "rigin.url\nbb-url-marker\0"
+        self.assertIn(record, raw.out)
+        self.assertIn(record.encode("utf-8"), raw.data)
+        self.assertIn(("remote.o" + self.CR + "rigin.url", "bb-url-marker"), git_ro.config_records(git_ro.strict_text(raw)))
+
+
+class RemoteSources(Base):
+    """LD-106 の (3)（M1）: 実際の git は .git/remotes・.git/branches から remote の URL を読み、url.<base>.insteadOf の base で
+    URL を書き換える（どれも印の値だけ。ネットワークの綴りは使わない）。git_ro は remotes・branches に項目があれば git を呼ばない。
+    ネットワークの綴りの base は test_tree_git_metadata で NETWORK_PATH になる"""
+
+    def test_remotes_and_branches_files(self):
+        rows = (("remotes", "origin", "URL: bb-remotes-marker\n", "bb-remotes-marker"),
+                ("branches", "up", "bb-branches-marker#main\n", "bb-branches-marker"))
+        for folder, name, content, url in rows:
+            with self.subTest(folder=folder):
+                repo = self.repo("rs-" + folder)
+                tl.write(os.path.join(repo, ".git", folder, name), content)
+                proc = self.plain_git(["remote", "get-url", name], repo)
+                self.assertEqual((proc.returncode, proc.stdout.strip()), (0, url), proc.stderr)
+                self.assert_refused(repo, detail=git_ro.DETAIL_REMOTE_FILES)
+
+    def test_rewrite_base_is_the_subsection(self):
+        repo = self.repo("rs-rewrite")
+        tl.append(os.path.join(repo, ".git", "config"), '[url "bb-base-marker/"]\n\tinsteadOf = bbx:\n[remote "origin"]\n\turl = bbx:repo\n')
+        proc = self.plain_git(["remote", "get-url", "origin"], repo)
+        self.assertEqual((proc.returncode, proc.stdout.strip()), (0, "bb-base-marker/repo"), proc.stderr)
+        # ローカルの綴りの base は通す（表の呼び出しは実行器が受ける）
+        self.recorder.calls[:] = []
+        self.assertEqual(git_ro.run("git_dir", cwd=repo, deps=self.deps).kind, git_ro.OK)
+        self.assertEqual(len(self.recorder.calls), 1)
+
+    def test_partial_clone_settings(self):
+        # 部分 clone の鍵は、版によらず git を呼ばない（GIT_NO_LAZY_FETCH を持たない git の遅延取得の備え。遅延取得そのものの
+        # 対照は test_tree_git_ro の LazyFetch の plain の行）
+        rows = (("extensions", "[extensions]\n\tpartialClone = origin\n"),
+                ("promisor", '[remote "origin"]\n\turl = bb-url-marker\n\tpromisor = true\n'),
+                ("filter", '[remote "origin"]\n\turl = bb-url-marker\n\tpartialCloneFilter = blob:none\n'))
+        for row_id, text in rows:
+            with self.subTest(id=row_id):
+                repo = self.repo("pc-" + row_id)
+                tl.append(os.path.join(repo, ".git", "config"), text)
+                self.assert_refused(repo, detail=git_ro.DETAIL_PARTIAL_CLONE)
+
+
 def make_dir_link(source, link):
     """フォルダのリンク（Windows は junction）を作る。作れなければ False"""
     try:
@@ -389,6 +472,26 @@ class Ceiling(Base):
         withc = git_ro._spawn(self.sb.git_exe, argv, child, env)
         self.assertEqual(withc.code, 128, withc.out)
         self.assertIn("not a git repository", withc.err)
+
+    @unittest.skipIf(WINDOWS, "環境: Windows では検索の権限を見ない（LD-106 の (5) は Windows でない OS の備え）")
+    def test_unsearchable_objects_do_not_walk_up(self):
+        # LD-106 の (5)（L2）: objects に検索の権限が無い子の .git を、実際の git は無効とみなして親の .git へ進む（天井が根の親で
+        # ないとき）。git_ro は受け入れの判定で検索の権限も求めるので、上へ進まずに git を呼ばない
+        parent = self.repo("parent-perm")
+        child = os.path.join(parent, "child")
+        for folder in ("objects", "refs"):
+            os.makedirs(os.path.join(child, ".git", folder))
+        tl.write(os.path.join(child, ".git", "HEAD"), "ref: refs/heads/main\n")
+        objects = os.path.join(child, ".git", "objects")
+        os.chmod(objects, 0o600)
+        try:
+            if os.access(objects, os.X_OK):
+                self.skipTest("環境: 権限を外せない（root など）")
+            proc = self.plain_git(["rev-parse", "--absolute-git-dir"], child)
+            self.assertEqual(real(proc.stdout.strip()), real(os.path.join(parent, ".git")), proc.stderr)
+            self.assert_refused(child, detail=git_ro.DETAIL_NOT_ACCEPTED)
+        finally:
+            os.chmod(objects, 0o755)
 
     def test_production_runner_passes_the_ceiling(self):
         repo = self.repo("prod")

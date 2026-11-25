@@ -2,6 +2,8 @@
 
 表の行: open・io.open・codecs.open はテキストのモードなら encoding を明示し、バイナリのモード（b）なら encoding を渡さず、
 mode は文字列で書くこと（tests を含む）。subprocess は encoding="utf-8"・errors="replace" を渡すこと（tests を除く）。
+LD-106 の (1): tree/git_ro.py だけは、バイト列で受けて（テキストのモードの引数・位置の引数・**kwargs を渡さない）明示の UTF-8 で
+解く形（ファイルの .decode がすべて "utf-8"。1 つ以上）も認める（e-013〜e-020）。
 実物: プラグインの配布物で違反 0 件。
 """
 import sys
@@ -25,6 +27,8 @@ import lint_support as ls  # noqa: E402
 from checks import ast_rules  # noqa: E402
 
 S = ls.SCRIPTS
+# バイト列で受ける起動（テキストのモードの引数なし）
+BYTES_POPEN = "import subprocess\np = subprocess.Popen(['git'], shell=False, env={})\n"
 ROWS = (
     ("e-001", {S + "core/x.py": ls.py("f = open('p')\n")}, ["ast.encoding"]),
     ("e-002", {S + "core/x.py": ls.py("f = open('p', encoding='utf-8')\n")}, []),
@@ -39,6 +43,17 @@ ROWS = (
     ("e-011", {S + "preflight/client_version.py": ls.py("import subprocess\nsubprocess.Popen(['claude'], shell=False, env={}, encoding='cp932', errors='replace')\n")},
      ["ast.encoding"]),
     ("e-012", {S + "core/x.py": ls.py("f = open('p', mode='w', encoding='utf-8')\n")}, []),
+    ("e-013", {S + "tree/git_ro.py": ls.py(BYTES_POPEN + "t = b''.decode('utf-8', 'replace')\nu = b''.decode(encoding='utf-8')\n")}, []),
+    ("e-014", {S + "preflight/client_version.py": ls.py(BYTES_POPEN + "t = b''.decode('utf-8', 'replace')\n")}, ["ast.encoding"]),
+    ("e-015", {S + "tree/git_ro.py": ls.py(BYTES_POPEN + "t = b''.decode()\n")}, ["ast.encoding"]),
+    ("e-016", {S + "tree/git_ro.py": ls.py(BYTES_POPEN.replace("env={}", "env={}, text=True") + "t = b''.decode('utf-8')\n")},
+     ["ast.encoding"]),
+    ("e-017", {S + "tree/git_ro.py": ls.py(BYTES_POPEN)}, ["ast.encoding"]),
+    ("e-018", {S + "tree/git_ro.py": ls.py(BYTES_POPEN + "t = b''.decode('utf-8')\nu = b''.decode('latin-1')\n")}, ["ast.encoding"]),
+    ("e-019", {S + "tree/git_ro.py": ls.py(BYTES_POPEN.replace("['git'], ", "['git'], -1, ") + "t = b''.decode('utf-8')\n")},
+     ["ast.encoding"]),
+    ("e-020", {S + "tree/git_ro.py": ls.py("kw = {}\n" + BYTES_POPEN.replace("env={}", "env={}, **kw") + "t = b''.decode('utf-8')\n")},
+     ["ast.encoding"]),
 )
 
 

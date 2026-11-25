@@ -1,4 +1,6 @@
-# git を呼ぶ前の .git の値の確かめの試験（LD-96 の (3)・LD-97・LD-99。tree/git_ro.py の inspect_metadata と run、B06 の停止）
+# git を呼ぶ前の .git の値の確かめの試験（LD-96 の (3)・LD-97・LD-99・LD-106。tree/git_ro.py の inspect_metadata と run、B06 の停止）
+# - LD-106: 設定の鍵の形（小節の制御文字）・不正な UTF-8・部分 clone の鍵・url.<base>.insteadOf の base・.git の remotes と
+#   branches・extensions.refStorage・天井を付けられない根・Windows でない OS の検索と読み取りの権限
 # - 使い捨てのリポジトリ（tree_testlib.Sandbox）の .git の値を直接書き、ネットワークや装置の場所の綴りなら git を呼ばずに
 #   NETWORK_PATH で返る行と、ローカルの値なら git を呼んで OK になる行を回す（呼ばれた git は記録する実行器で数える）
 # - 対象の設定は git_ro が本物の git（git config --file --no-includes --null --list。作業用の空のフォルダで呼ぶ）に解かせる。
@@ -291,9 +293,12 @@ class ConfigValues(Base):
     def test_worktree_setting(self):
         # LD-102 の (1): core.worktree は、字句どおりに解いた綴りが確かめた根と同じときだけ受ける（ファイルシステムに触れない。
         # 相対の値の先頭の .. で出るフォルダは、探索の中でリンクでないと確かめたものに限る。exits-the-root は根を出て戻る形で、
-        # 根そのものはリンクでないと確かめていないので受けない）。通る行は実際の git がその設定で動く
-        passes = ["parent-of-git-dir", "absolute-root"] + (["absolute-root-other-case"] if os.name == "nt" else [])
-        refused = ["elsewhere", "exits-the-root", "trailing-separator", "dot-part", "inner-dotdot", "empty", "sub-folder"]
+        # 根そのものはリンクでないと確かめていないので受けない）。通る行は実際の git がその設定で動く。
+        # LD-106 の (6): 比べは綴りの完全一致（大文字小文字も揃えない）。前の期待（Windows では absolute-root-other-case を通す）は
+        # (6) と合わない（大文字小文字を区別するフォルダでは別のフォルダを作業ツリーにし得る）ので、どの OS でも拒む
+        passes = ["parent-of-git-dir", "absolute-root"]
+        refused = ["absolute-root-other-case", "elsewhere", "exits-the-root", "trailing-separator", "dot-part", "inner-dotdot", "empty",
+                   "sub-folder"]
         for row_id in passes + refused:
             with self.subTest(id=row_id):
                 self.fresh()
@@ -325,6 +330,188 @@ class ConfigValues(Base):
     def test_config_worktree(self):
         tl.write(self.git_path("config.worktree"), "[core]\n\thooksPath = %s\n" % CFG_SLASH)
         self.assert_network([".git/config.worktree"])
+
+    def test_key_shape(self):
+        # LD-106 の (1): 鍵は「節の名前＋任意の小節（制御文字を含まない）＋変数の名前」の形に限る。小節の CR（git は CRLF だけを
+        # LF に変えるので鍵に残る）・TAB・U+0085 は include の鍵や値を隠すのに使えるので、値がローカルでも git を呼ばない
+        cr = chr(13)
+        rows = (
+            ("cr-includeif", '[includeIf "onbranch:[' + cr + 'm]ain"]\n\tpath = bb-mark.cfg\n'),
+            ("cr-remote", '[remote "o' + cr + 'rigin"]\n\turl = bb-url-marker\n'),
+            ("tab-remote", '[remote "o\trigin"]\n\turl = bb-url-marker\n'),
+            ("nel-branch", '[branch "ma' + chr(0x85) + 'in"]\n\tremote = origin\n'),
+        )
+        for row_id, text in rows:
+            with self.subTest(id=row_id):
+                self.fresh()
+                self.add_config(text)
+                self.assert_refused(git_ro.DETAIL_CONFIG_KEY)
+
+    def test_network_value_under_a_strange_key(self):
+        # 値のネットワークの綴りは鍵の形より先に見る（小節に CR を入れた remote の url も NETWORK_PATH。B06 は TARGET_LINK_NETWORK）
+        self.add_config('[remote "o' + chr(13) + 'rigin"]\n\turl = %s\n' % CFG_UNC_QUOTED)
+        self.assert_network([".git/config"])
+
+    def test_invalid_utf8_is_unreadable(self):
+        # LD-106 の (1): 設定の読み取りの出力は UTF-8 として厳しく解く（git は値のバイト列をそのまま出す）
+        with open(self.git_path("config"), "ab") as handle:
+            handle.write(b"[core]\n\teditor = a\xffb\n")
+        self.assert_refused(git_ro.DETAIL_CONFIG)
+
+
+class FakeMetaGit(object):
+    """MetaGit の偽物（設定の読み取りの結果を決めて返す。_check_config の段だけを見る）"""
+
+    def __init__(self, entries, detail=None):
+        self.entries = entries
+        self.detail = detail
+
+    def list_config(self, path):
+        return self.entries, None, self.detail
+
+
+class RemoteSettings(Base):
+    """LD-106 の (3)(4): 部分 clone の鍵・URL の書き換えの base（鍵の小節）・共有のフォルダの remotes と branches・
+    extensions.refStorage"""
+
+    def fresh(self):
+        self.tearDown()
+        self.setUp()
+
+    def test_partial_clone_keys(self):
+        # 部分 clone の鍵があれば、値と git の版によらず git を呼ばない
+        rows = (
+            ("extensions", "config", "[extensions]\n\tpartialClone = origin\n"),
+            ("promisor", "config", '[remote "origin"]\n\tpromisor = true\n'),
+            ("promisor-false", "config", '[remote "origin"]\n\tpromisor = false\n'),
+            ("filter", "config", '[remote "origin"]\n\tpartialCloneFilter = blob:none\n'),
+            ("upper-case", "config", "[EXTENSIONS]\n\tPARTIALCLONE = origin\n"),
+            ("config-worktree", "config.worktree", '[remote "origin"]\n\tpromisor = true\n'),
+        )
+        for row_id, name, text in rows:
+            with self.subTest(id=row_id):
+                self.fresh()
+                if name == "config":
+                    self.add_config(text)
+                else:
+                    tl.write(self.git_path(name), text)
+                self.assert_refused(git_ro.DETAIL_PARTIAL_CLONE)
+
+    def test_rewrite_base_network(self):
+        # url.<base>.insteadOf・pushInsteadOf の base（鍵の小節）がネットワークの綴りなら、値（接頭辞）がローカルでも NETWORK_PATH
+        # （小節の中の \\ は 1 つの \ を表す）
+        unc_base = B * 4 + HOST + B * 2 + "s" + B * 2
+        rows = (
+            ("insteadof-unc", '[url "' + unc_base + '"]\n\tinsteadOf = bbx:\n'),
+            ("pushinsteadof-slash", '[url "' + F * 2 + HOST + F + 's/"]\n\tpushInsteadOf = bbx:\n'),
+            ("upper-case", '[URL "' + F * 2 + HOST + F + 's/"]\n\tINSTEADOF = bbx:\n'),
+        )
+        for row_id, text in rows:
+            with self.subTest(id=row_id):
+                self.fresh()
+                self.add_config(text)
+                self.assert_network([".git/config"])
+        # ローカルの base は通す
+        self.fresh()
+        self.add_config('[url "https://example.invalid/"]\n\tinsteadOf = bbx:\n')
+        self.assert_passes()
+
+    def test_rewrite_bases(self):
+        entries = [("url." + F * 2 + "h/s/.insteadof", "x:"), ("url.a.b/.pushinsteadof", "y:"), ("URL.c.InsteadOf", "z:"),
+                   ("url.insteadof", "w:"), ("remote.url.insteadof", "v:"), ("url.d.insteadofx", "u:")]
+        self.assertEqual(git_ro._rewrite_bases(entries), [F * 2 + "h/s/", "a.b/", "c"])
+
+    def test_remote_files(self):
+        # 共有のフォルダの remotes・branches に項目があれば git を呼ばない（フォルダでない remotes も止める側）
+        rows = (
+            ("remotes-file", ("remotes", "origin"), "URL: bb-remotes-marker\n"),
+            ("branches-file", ("branches", "up"), "bb-branches-marker#main\n"),
+            ("remotes-subfolder", ("remotes", "sub", "x"), "x\n"),
+            ("remotes-not-a-folder", ("remotes",), "x\n"),
+        )
+        for row_id, parts, content in rows:
+            with self.subTest(id=row_id):
+                self.fresh()
+                tl.write(self.git_path(*parts), content)
+                self.assert_refused(git_ro.DETAIL_REMOTE_FILES)
+        # 空のフォルダは通す（古い git の雛形は .git/branches を空で作る）
+        self.fresh()
+        os.makedirs(self.git_path("branches"))
+        os.makedirs(self.git_path("remotes"))
+        self.assert_passes()
+
+    def test_worktree_uses_the_common_remotes(self):
+        # git worktree の作業ツリーからも、共有のフォルダ（commondir の先）の remotes を見る
+        worktree = self.sb.path("wt")
+        self.sb.git(["worktree", "add", "-q", "-b", "wt-branch", worktree], self.repo)
+        tl.write(self.git_path("remotes", "origin"), "URL: x\n")
+        self.assert_refused(git_ro.DETAIL_REMOTE_FILES, cwd=worktree)
+
+    def test_refstorage(self):
+        # LD-106 の (4): extensions.refStorage が files でなければ git を呼ばない（git と同じく大文字小文字を区別する。値の無い鍵・
+        # 2 度目の値が違う鍵も受けない）
+        rows = (
+            ("reftable", "[extensions]\n\trefStorage = reftable\n"),
+            ("upper-value", "[extensions]\n\trefStorage = Files\n"),
+            ("no-value", "[extensions]\n\trefStorage\n"),
+            ("second-value-differs", "[extensions]\n\trefStorage = files\n\trefStorage = reftable\n"),
+        )
+        for row_id, text in rows:
+            with self.subTest(id=row_id):
+                self.fresh()
+                self.add_config(text)
+                self.assert_refused(git_ro.DETAIL_REFSTORAGE)
+
+    def test_refstorage_files_passes_the_check(self):
+        # files は通す（v0 のリポジトリの extensions.refStorage の扱いが git の版で違うので、確かめの段だけを偽の読み取りで見る）
+        folder = self.git_path()
+        for entries, reasons in (([("extensions.refstorage", "files"), ("core.bare", "false")], []),
+                                 ([("extensions.refstorage", "reftable")], [git_ro.DETAIL_REFSTORAGE])):
+            with self.subTest(entries=entries):
+                meta = git_ro.Metadata()
+                git_ro._check_config(meta, FakeMetaGit(entries), folder, ".git", "config")
+                self.assertEqual((meta.reasons, meta.network), (reasons, []))
+
+    def test_key_shape_after_network(self):
+        # 鍵の形が違う並び（list_config が並びと細目 config_key を返す）は、値のネットワークの綴りを先に見てから止める
+        folder = self.git_path()
+        rows = (([("remote.o" + chr(13) + "rigin.url", RAW_UNC)], [".git/config"], []),
+                ([("remote.o" + chr(13) + "rigin.url", "x")], [], [git_ro.DETAIL_CONFIG_KEY]))
+        for entries, network, reasons in rows:
+            with self.subTest(entries=entries):
+                meta = git_ro.Metadata()
+                git_ro._check_config(meta, FakeMetaGit(entries, git_ro.DETAIL_CONFIG_KEY), folder, ".git", "config")
+                self.assertEqual((meta.network, meta.reasons), (network, reasons))
+
+
+class Ceiling(Base):
+    """LD-106 の (5): 天井（GIT_CEILING_DIRECTORIES）を付けられないとき、根が最上位でない限り git を呼ばない。Windows でない OS では、
+    受け入れの判定で objects・refs の検索の権限と HEAD の読み取りの権限も求める"""
+
+    def test_parent_with_a_list_separator(self):
+        repo = self.sb.init_repo(self.sb.path("a" + os.pathsep + "b", "repo"), {"a.txt": "a\n"})
+        self.assertIsNone(git_ro.ceiling_for(repo))
+        self.assertTrue(git_ro.ceiling_missing(repo))
+        self.assert_refused(git_ro.DETAIL_CEILING, cwd=repo)
+        # 天井を付けられる根・最上位の根（親が無い）は止めない
+        self.assertFalse(git_ro.ceiling_missing(self.repo))
+        self.assertFalse(git_ro.ceiling_missing(os.path.abspath(os.sep)))
+
+    @unittest.skipIf(os.name == "nt", "環境: Windows では検索と読み取りの権限を見ない（LD-106 の (5) は Windows でない OS の備え）")
+    def test_permissions_on_posix(self):
+        for row_id, rel, mode, need in (("objects", ("objects",), 0o600, os.X_OK), ("refs", ("refs",), 0o600, os.X_OK),
+                                        ("head", ("HEAD",), 0o200, os.R_OK)):
+            with self.subTest(id=row_id):
+                path = self.git_path(*rel)
+                original = stat.S_IMODE(os.stat(path).st_mode)
+                os.chmod(path, mode)
+                try:
+                    if os.access(path, need):
+                        self.skipTest("環境: 権限を外せない（root など）")
+                    self.recorder.calls[:] = []
+                    self.assert_refused(git_ro.DETAIL_NOT_ACCEPTED)
+                finally:
+                    os.chmod(path, original)
 
 
 class GitFile(Base):
@@ -780,6 +967,43 @@ class Parser(unittest.TestCase):
         self.assertEqual(git_ro.parse_config_list(""), [])
         for broken in ("core.bare\nfalse", "\nx\0"):
             self.assertIsNone(git_ro.parse_config_list(broken))
+            self.assertIsNone(git_ro.config_records(broken))
+
+    def test_config_key_shapes(self):
+        # LD-106 の (1): 鍵は「節の名前（英数字と - と .）＋任意の小節（制御文字を含まない）＋変数の名前（英数字と -）」の形に限る
+        cr = chr(13)
+        good = ("core.bare", "remote.Origin.url", "branch.機能.merge", "url.https://example.invalid/x/.insteadof", "remote.a b.url",
+                'remote.a"b.url', "remote..url", "legacy.sub.var", "a-1.b-2", "includeif.gitdir:~/w/.path", "x.y.z.w")
+        bad = ("includeif.onbranch:[" + cr + "m]ain.path", "remote.o" + cr + "rigin.url", "remote.o\trigin.url",
+               "remote.a" + chr(0x85) + "b.url", "remote.a" + chr(0x2028) + "b.url", "remote.a" + chr(0x7F) + "b.url",
+               "remote.x.u" + cr + "rl", "core.ba_re", "core.", ".bare", "nodot", "core bare.x", "core.b are", "")
+        for key in good:
+            with self.subTest(good=key):
+                self.assertTrue(git_ro.config_key_ok(key))
+        for key in bad:
+            with self.subTest(bad=key):
+                self.assertFalse(git_ro.config_key_ok(key))
+        # parse_config_list は鍵の形が 1 つでも違えば None。config_records は区切りだけを見る
+        out = "core.bare\nfalse\0remote.o" + cr + "rigin.url\nx\0"
+        self.assertIsNone(git_ro.parse_config_list(out))
+        self.assertEqual(git_ro.config_records(out), [("core.bare", "false"), ("remote.o" + cr + "rigin.url", "x")])
+
+    def test_long_key_is_linear(self):
+        # 鍵の形の確かめは後戻りの多い正規表現を使わない（対象の設定の長い鍵で時間を食わない）
+        import time
+
+        key = "a" + "." * 200000 + "!"
+        started = time.monotonic()
+        self.assertFalse(git_ro.config_key_ok(key))
+        self.assertLess(time.monotonic() - started, 2.0)
+
+    def test_strict_text(self):
+        # LD-106 の (1): 設定の読み取りの出力は _spawn のバイト列を UTF-8 として厳しく解く（改行は変えない）。文字列だけの
+        # 返り値（偽の実行器）と不正な UTF-8 は None
+        self.assertEqual(git_ro.strict_text(git_ro.RawResult(0, "", "", None, b"k.v\r\nx" + chr(13).encode("ascii") + b"\0")),
+                         "k.v\r\nx\r\0")
+        self.assertIsNone(git_ro.strict_text(git_ro.RawResult(0, "core.bare\nfalse\0", "", None)))
+        self.assertIsNone(git_ro.strict_text(git_ro.RawResult(0, "", "", None, b"core.editor\na\xffb\0")))
 
     def test_include_keys(self):
         for key in ("include.path", "includeif.gitdir:~/w/.path", "includeIf.GitDir:X.path", "include.sub.path"):

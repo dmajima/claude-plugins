@@ -10,7 +10,8 @@
 - check_subprocess subprocess は git_ro・client_version だけ。引数の配列・shell=False・env・timeout の形（tests は対象外）
 - check_head       すべての .py の先頭で import sys の後に標準出力・標準エラーを UTF-8 に再構成する（tests を含む）
 - check_imports    読み込み先は標準ライブラリと scripts の実体パスだけ。相対 import・sys.path の変更・依存の向き・入口の外の main（tests を含む）
-- check_encoding   open は encoding を明示（バイナリは b のモード）。subprocess は encoding="utf-8"・errors="replace"（subprocess は tests を除く）
+- check_encoding   open は encoding を明示（バイナリは b のモード）。subprocess は encoding="utf-8"・errors="replace"（subprocess は tests を除く。
+                   tree/git_ro.py だけは、バイト列で受けて明示の UTF-8 で解く形も認める。LD-106 の (1)。理由は BYTES_SUBPROCESS_ALLOWED）
 - check_cli        CLI の引数の解析器を使わず、時計・乱数・transport・状態ディレクトリを渡す引数の文字列を持たない（tests は対象外）
 
 AST は同じファイルの中身なら 1 回だけ作る。構文の誤りは check_head が報告し、ほかの検査はそのファイルを飛ばす。
@@ -34,6 +35,12 @@ NETWORK_ALLOWED = ("probe/probe_net.py", "intel/intel_net.py", "refresh/refresh_
 ENVIRON_ALLOWED = ("core/envpolicy.py",)
 WRITE_ALLOWED = ("core/safe_io.py",)
 SUBPROCESS_ALLOWED = ("tree/git_ro.py", "preflight/client_version.py")
+# LD-106 の (1): 子プロセスの出力をバイト列で受け（テキストのモードの引数を渡さない）、明示の UTF-8 で解く形も認めるファイル。
+# テキストのモードは単独の CR と CRLF を LF に変えるので、git config --null --list の鍵（小節）の中の CR で鍵と値の切れ目がずれ、
+# 設定の確かめが git の読み方と食い違う（include の鍵とネットワークの値を見逃す）。そのファイルの .decode の呼び出しは、すべて
+# 最初の引数（か encoding）が "utf-8" であること
+BYTES_SUBPROCESS_ALLOWED = ("tree/git_ro.py",)
+TEXT_MODE_KEYWORDS = ("encoding", "errors", "text", "universal_newlines")
 ENTRY_FILES = ("entry/cli.py", "hooks/guard.py", "tests/run_all.py")
 MAIN_ALLOWED = ("entry/cli.py", "hooks/guard.py")
 PLUGIN_ROOT_READER = "hooks/guard.py"
@@ -650,6 +657,26 @@ def _cycles(graph):
 
 # ---- 8. encoding（AC-55・2.1 の 6・7）----
 
+def _bytes_mode(call):
+    """子プロセスの出力をバイト列で受ける呼び出しか（テキストのモードの引数〔TEXT_MODE_KEYWORDS〕を渡さない。位置の引数は命令の
+    配列だけで、**kwargs も渡さない）"""
+    if len(call.args) > 1 or any(keyword.arg is None for keyword in call.keywords):
+        return False
+    return not any(keyword.arg in TEXT_MODE_KEYWORDS for keyword in call.keywords)
+
+
+def _utf8_decodes(tree):
+    """ファイルの .decode の呼び出しが 1 つ以上あり、すべて明示の UTF-8（最初の引数か encoding が "utf-8"）か"""
+    found = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "decode":
+            encoding = node.args[0] if node.args else _keywords(node).get("encoding")
+            if _str_const(encoding) != "utf-8":
+                return False
+            found = True
+    return found
+
+
 def check_encoding(root=None):
     root = distribution.pin(root)
     problems = []
@@ -674,8 +701,12 @@ def check_encoding(root=None):
             name = _dotted(node.func) or ""
             if source.is_test or not name.startswith("subprocess.") or name[len("subprocess."):] not in SUBPROCESS_CALLS:
                 continue
-            if _str_const(keywords.get("encoding")) != "utf-8" or _str_const(keywords.get("errors")) != "replace":
-                problems.append(_v(source, node, "ast.encoding", "subprocess に encoding=\"utf-8\"・errors=\"replace\" を渡す"))
+            if _str_const(keywords.get("encoding")) == "utf-8" and _str_const(keywords.get("errors")) == "replace":
+                continue
+            if source.script_rel in BYTES_SUBPROCESS_ALLOWED and _bytes_mode(node) and _utf8_decodes(source.tree):
+                continue
+            problems.append(_v(source, node, "ast.encoding", "subprocess に encoding=\"utf-8\"・errors=\"replace\" を渡す"
+                                                             "（tree/git_ro.py だけは、バイト列で受けて明示の UTF-8 で解く形も認める）"))
     return problems
 
 

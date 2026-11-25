@@ -1,4 +1,5 @@
-# core/gitshape の試験（LD-99 の (3)(4)(6)(7)。git の探索の形の判定。git を呼ばない）
+# core/gitshape の試験（LD-99 の (3)(4)(6)(7)・LD-106 の (5)(6)。git の探索の形の判定。git を呼ばない）
+# - LD-106 の (5): Windows でない OS の受け入れの判定の権限（_access の偽物）。(6): core.worktree の綴りの完全一致
 # - canonical_value: gitfile・commondir の値（末尾の CR・LF を除いたバイト列）の正規の形。Windows と、ほかの OS の規則の両方
 # - head_form_ok・gitfile_value・strip_line_end: git と同じ切り出しと、進む側の厳しい形
 # - locate・vet_value: 基点と結んで字句どおりに解いた経路でもネットワークの綴りを確かめてから（netspell.path_network の base）、
@@ -347,10 +348,13 @@ class WorktreeMatches(unittest.TestCase):
         self.assertFalse(gitshape.worktree_matches("../../../../deps/lib", partial))
 
     def test_absolute_and_case(self):
+        # LD-106 の (6): 綴りの完全一致で比べる。前の期待（Windows では大文字小文字の違う綴りを通す）は (6) と合わない
         found = self.found(self.root, self.git_dir, self.chain)
         spelled = self.root.replace(os.sep, "/")
         self.assertTrue(gitshape.worktree_matches(spelled, found))
-        self.assertEqual(gitshape.worktree_matches(spelled.upper(), found), os.name == "nt")
+        self.assertFalse(gitshape.worktree_matches(spelled.upper(), found))
+        # 相対の値も、部分の大文字小文字が違えば受けない
+        self.assertFalse(gitshape.worktree_matches("../../../../DEPS/lib", found))
 
     def test_refused(self):
         found = self.found(self.root, self.git_dir, self.chain)
@@ -361,6 +365,54 @@ class WorktreeMatches(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertFalse(gitshape.worktree_matches(value, found))
         self.assertFalse(gitshape.worktree_matches("..", None))
+
+
+class AcceptPermissions(unittest.TestCase):
+    """LD-106 の (5): Windows でない OS の受け入れは、HEAD の読み取りの権限（R_OK）と、共有のフォルダの objects・refs の検索の権限
+    （X_OK）も求める（git の validate_headref・is_git_directory と同じ）。権限は gitshape._access の偽物で見せる"""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-gitshape-"))
+        self.git_dir = os.path.join(self.tmp, ".git")
+        for name in ("objects", "refs"):
+            os.makedirs(os.path.join(self.git_dir, name))
+        with open(os.path.join(self.git_dir, "HEAD"), "wb") as handle:
+            handle.write(b"ref: refs/heads/main\n")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def accept(self, denied, windows):
+        calls = []
+
+        def access(path, mode):
+            calls.append((os.path.basename(path), mode))
+            return (os.path.basename(path), mode) not in denied
+
+        with mock.patch.object(gitshape, "_access", access):
+            found = gitshape.accept_git_dir(self.git_dir, ".git", windows=windows)
+        return found, calls
+
+    def test_posix_rules(self):
+        rows = (
+            ("all-allowed", set(), gitshape.FOUND),
+            ("objects-not-searchable", {("objects", os.X_OK)}, gitshape.INVALID),
+            ("refs-not-searchable", {("refs", os.X_OK)}, gitshape.INVALID),
+            ("head-not-readable", {("HEAD", os.R_OK)}, gitshape.INVALID),
+        )
+        for row_id, denied, status in rows:
+            with self.subTest(id=row_id):
+                found, calls = self.accept(denied, windows=False)
+                self.assertEqual(found.status, status)
+                if status == gitshape.INVALID:
+                    # 受け入れの不合格（上の段へも進まない）
+                    self.assertEqual((found.detail, found.label), (gitshape.NOT_ACCEPTED, ".git"))
+                else:
+                    self.assertEqual(sorted(calls), [("HEAD", os.R_OK), ("objects", os.X_OK), ("refs", os.X_OK)])
+
+    def test_windows_does_not_ask(self):
+        found, calls = self.accept({("objects", os.X_OK), ("refs", os.X_OK), ("HEAD", os.R_OK)}, windows=True)
+        self.assertEqual((found.status, calls), (gitshape.FOUND, []))
 
 
 class BareShape(unittest.TestCase):

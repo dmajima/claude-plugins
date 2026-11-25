@@ -45,6 +45,15 @@ class CallTable(unittest.TestCase):
                 for arg in argv:
                     self.assertNotIn(arg, git_ro.FORBIDDEN_ARGS)
 
+    def test_ld106_multi_pack_index_is_fixed(self):
+        # LD-106 の (4): multi-pack-index を使わせない固定のフラグ。呼び出しごとの -c で上書きさせない（ac55-mut-019）
+        flags = list(git_ro.GLOBAL_FLAGS)
+        index = flags.index("core.multiPackIndex=false")
+        self.assertEqual(flags[index - 1], "-c")
+        self.assertIn("core.multipackindex", git_ro.PROTECTED_CONFIG)
+        for call in git_ro.CALLS.values():
+            self.assertIn("core.multiPackIndex=false", git_ro.build_argv(call, [git_ro._SAMPLE[kind] for kind, _ in call.params]))
+
     def test_ld46_builder_adds_diff_and_signature_flags(self):
         argv = git_ro.build_argv(git_ro.Call("probe", "log", ("-1", "--format=%H")))
         at = argv.index("log")
@@ -253,6 +262,23 @@ class SpawnLimits(unittest.TestCase):
         raw = git_ro._spawn(os.path.join(self.sb.root, "no-such-git"), ["--version"], self.sb.root, dict(self.sb.env))
         self.assertEqual(raw.kind, git_ro.EXEC_ERROR)
 
+    def test_output_keeps_line_ends(self):
+        # LD-106 の (1): 出力はバイト列で受け、改行を変えずに UTF-8 で解く（単独の CR・CRLF が LF にならない）。out は不正な
+        # バイトを置き換え、data は受けたバイト列のまま（設定の読み取りは strict_text で厳しく解く）。多バイトの文字は塊の境目で
+        # 分かれても崩れない
+        code = self.PRELUDE + ("sys.stdout.buffer.write(b'a' + bytes([13]) + b'b' + bytes([13, 10]) + b'c' + bytes([10]) + "
+                               "bytes([0xe3, 0x81, 0x82]) * 30000 + bytes([0xff]))")
+        raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], self.sb.root, dict(self.sb.env))
+        self.assertEqual(raw.kind, None, raw.err)
+        expected = b"a\rb\r\nc\n" + bytes([0xE3, 0x81, 0x82]) * 30000 + bytes([0xFF])
+        self.assertEqual(raw.data, expected)
+        self.assertEqual(raw.out, "a\rb\r\nc\n" + chr(0x3042) * 30000 + chr(0xFFFD))
+        self.assertIsNone(git_ro.strict_text(raw))
+        # 標準エラーも改行を変えない
+        code = self.PRELUDE + "sys.stderr.buffer.write(b'x' + bytes([13]) + b'y')"
+        raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], self.sb.root, dict(self.sb.env))
+        self.assertEqual((raw.err, raw.data, git_ro.strict_text(raw)), ("x\ry", b"", ""))
+
 
 SIGNED_COMMIT = (
     "tree %s\nparent %s\nauthor t106 <t106@example.invalid> 1700000000 +0000\n"
@@ -382,7 +408,19 @@ class LazyFetch(unittest.TestCase):
             self.assertEqual(env[name], value, name)
         self.assertNotIn("GIT_DIR", env)
 
+    def _refused(self, result):
+        # LD-106 の (3): 部分 clone の対象では、git_ro は git を呼ばない（細目 partial_clone）
+        self.assertEqual((result.kind, result.detail, result.code), (git_ro.METADATA_LINK, git_ro.DETAIL_PARTIAL_CLONE, None))
+
+    def _spawn_call(self, dst, call):
+        """git_ro の確かめを通さずに、固定のフラグと環境（git_env）の git で表の命令を直接動かす（多層の備えの確かめ）"""
+        env = git_ro.git_env(self.sb.env, ceiling=git_ro.ceiling_for(dst))
+        return git_ro._spawn(self.sb.git_exe, git_ro.build_argv(call, self._params(call)), dst, env)
+
     def test_ld53_lazy_fetch_rows(self):
+        # LD-106 の (3) の後: call・all_calls・check_excluded の行は git_ro が git を呼ばないことも、snapshot の行は検査不能に
+        # なることも確かめる（前の期待〔snapshot は ok〕は (3) と合わない）。spawn・spawn_all の行は、git が呼ばれても決まった
+        # 環境（GIT_ALLOW_PROTOCOL=none など）で遅延取得が動かないこと（LD-53 の備え）を確かめる
         for row in tl.load_table("ac55_git_lazy_fetch.json"):
             with self.subTest(id=row["id"]):
                 dst = self._clone(row["id"])
@@ -390,15 +428,22 @@ class LazyFetch(unittest.TestCase):
                 deps = self.sb.deps()
                 if given["run"] == "call":
                     call = git_ro.CALLS[given["call"]]
-                    git_ro.run(call.call_id, self._params(call), cwd=dst, deps=deps)
+                    self._refused(git_ro.run(call.call_id, self._params(call), cwd=dst, deps=deps))
                 elif given["run"] == "all_calls":
                     for call_id, call in sorted(git_ro.CALLS.items()):
-                        git_ro.run(call_id, self._params(call), cwd=dst, deps=deps)
+                        self._refused(git_ro.run(call_id, self._params(call), cwd=dst, deps=deps))
                 elif given["run"] == "snapshot":
                     record = tree_guard.take_snapshot(dst, deps=deps)
-                    self.assertEqual(record["status"], tree_guard.STATUS_OK, record["reasons"])
+                    self.assertEqual(record["status"], row["expect"]["status"], record["reasons"])
                 elif given["run"] == "check_excluded":
-                    git_ro.check_excluded(dst, deps)
+                    detail = git_ro.exclusion_detail(dst, deps)
+                    self.assertEqual((detail["state"], detail["reason"], detail["detail"]),
+                                     (paths.UNKNOWN, git_ro.METADATA_LINK, git_ro.DETAIL_PARTIAL_CLONE))
+                elif given["run"] == "spawn":
+                    self._spawn_call(dst, git_ro.CALLS[given["call"]])
+                elif given["run"] == "spawn_all":
+                    for _call_id, call in sorted(git_ro.CALLS.items()):
+                        self._spawn_call(dst, call)
                 else:
                     args = [arg.replace("<blob>", self.blob) for arg in given["args"]]
                     self.sb.git(args, dst, check=False, plain=True)

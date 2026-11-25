@@ -1053,6 +1053,13 @@ GIT_DETAIL_LABELS = {
     # LD-102 の (1)(2)
     git_ro.DETAIL_WORKTREE: "git の設定の core.worktree が確かめた作業ツリーの根と違う所を指すので git を呼んでいない",
     git_ro.DETAIL_PATH_SETTING: "git の設定に core.excludesFile か core.attributesFile があるので git を呼んでいない",
+    # LD-106 の (1)(3)(4)(5)
+    git_ro.DETAIL_CONFIG_KEY: "git の設定に、名前の形が普通でない鍵（小節の中の制御文字など）があるので git を呼んでいない",
+    git_ro.DETAIL_PARTIAL_CLONE: "git の設定が部分 clone（extensions.partialClone・remote の promisor か partialCloneFilter）なので git を呼んでいない",
+    git_ro.DETAIL_REMOTE_FILES: ".git の remotes か branches のフォルダに項目があるので git を呼んでいない",
+    git_ro.DETAIL_REFSTORAGE: "git の設定の extensions.refStorage が files でない（reftable など）ので git を呼んでいない",
+    git_ro.DETAIL_CEILING: "作業ツリーの根の親の綴り（区切りの文字 ; や : ・制御文字など）のため、git が上のフォルダを探さない天井"
+                           "（GIT_CEILING_DIRECTORIES）を付けられないので git を呼んでいない",
 }
 # git_ro が確かめの結果として git を呼ばなかった種類（B05 の表示に理由を出す）
 GIT_REFUSAL_KINDS = (git_ro.NETWORK_PATH, git_ro.METADATA_LINK, git_ro.BARE_REPOSITORY)
@@ -1067,6 +1074,12 @@ GIT_REFUSAL_HINTS = {
     git_ro.DETAIL_WORKTREE: _COPY_HINT,
     git_ro.DETAIL_PATH_SETTING: _COPY_HINT,
     git_ro.DETAIL_GIT_VERSION: "git 2.38 以降を PATH に置いてください",
+    # LD-106 の (1)(3)(4)(5)
+    git_ro.DETAIL_CONFIG_KEY: _COPY_HINT,
+    git_ro.DETAIL_PARTIAL_CLONE: "--filter を付けずに clone し直した写しで診断できます",
+    git_ro.DETAIL_REMOTE_FILES: _COPY_HINT,
+    git_ro.DETAIL_REFSTORAGE: "--ref-format=files を付けて clone し直した写しで診断できます",
+    git_ro.DETAIL_CEILING: "名前に ; ・ : ・制御文字を含まないフォルダへ clone し直した写しで診断できます",
 }
 
 
