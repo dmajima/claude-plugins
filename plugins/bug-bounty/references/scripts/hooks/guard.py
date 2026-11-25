@@ -105,6 +105,12 @@ PATH_FIELDS = {"Read": (("file_path", "head"),), "Grep": (("path", "any"),), "Gl
 SEPARATORS = ("/", "\\")
 _DOUBLE_SEPARATOR = re.compile(r"[/\\][/\\]")
 _NT_PREFIX = re.compile(r"[/\\][?][?][/\\]")
+# LD-105 の (1)(3): Glob の pattern で、根の直下で引く部分にあれば止める文字（ワイルドカード・波括弧・逃がし・extglob の括弧。
+# @(…)・+(…)・!(…)・*(…)・?(…) は括弧で当たる）
+GLOB_ROOT_SPECIAL = frozenset("*?[]{}()\\")
+# LD-105 の補い: Glob の pattern の逃がし（\ と次の 1 文字。Windows でない OS の glob の書き方）と、波括弧の入れ子の上限
+_GLOB_ESCAPE = re.compile(r"\\(.)", re.S)
+BRACE_DEPTH_MAX = 16
 # LD-98 の (1): JS の String.prototype.trim が先頭と末尾から除く文字（WhiteSpace と LineTerminator。Zs の全部・U+FEFF を含む）。
 # Claude Code が道具の入力のパスを trim してから開く場合に、先頭の空白で先頭の綴りの検査を外させない
 JS_TRIM_CHARS = "".join(
@@ -321,27 +327,101 @@ def path_fields_ok(tool, tool_input, cwd=None):
     return True
 
 
-def glob_join_ok(path, pattern, base):
-    """LD-104: Glob の path と pattern の組み合わせ（どちらも文字列のときだけ。欄ごとの検査は path_fields_ok が先に行う）。
-    (2) どの OS でも、path の末尾が区切りで pattern の先頭が区切りなら止める（つなぐと区切りが 2 つ続く形。/ と \\ の両方を区切りと
-    して扱う）。(1) Windows でない OS では、pattern を path を基点にしても字句どおりに解いて /net を判定する（netspell.path_network の
-    base）。path が相対なら base（フックの入力の cwd）と結んだものを基点にし、cwd も使えなければ止める。path が空なら path が無い
-    ときと同じ（pattern は cwd を基点に path_fields_ok が見た）。値は JS の trim と同じ文字を前後から除いてから見る"""
-    if not isinstance(path, str) or not isinstance(pattern, str):
-        return True
-    path = js_trim(path)
-    pattern = js_trim(pattern)
-    if path and pattern and path[-1] in SEPARATORS and pattern[0] in SEPARATORS:
+def _lexical_parts(text):
+    """text（/ で始まる絶対パス）を字句どおりに解いた根からの部分の並び（. と空の部分は飛ばし、.. は 1 つ上へ。根の上は根）"""
+    parts = []
+    for part in text.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts:
+                parts.pop()
+        else:
+            parts.append(part)
+    return parts
+
+
+def _glob_root_special(pattern, anchor):
+    """LD-105 の (1)(3): pattern を anchor（/ で始まる絶対パス。相対の pattern のときだけ使う）と結んで字句どおりに解く途中で、根の
+    直下で引く部分にワイルドカード（* ? [ ]）・波括弧・逃がし（\\）・extglob の括弧があるか（展開すると根の直下の net に一致し得る）。
+    pattern が相対で anchor も無ければ見ない"""
+    if pattern.startswith("/"):
+        parts = []
+    elif isinstance(anchor, str) and anchor.startswith("/"):
+        parts = _lexical_parts(anchor)
+    else:
         return False
-    if netspell.WINDOWS or not path:
+    for part in pattern.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if parts:
+                parts.pop()
+            continue
+        if not parts and any(ch in GLOB_ROOT_SPECIAL for ch in part):
+            return True
+        parts.append(part)
+    return False
+
+
+def _brace_climbs(pattern):
+    """LD-105 の補い: 最上位にカンマがある波括弧の組の選択肢に、.. の部分を含むものか / で始まるものがあるか（展開すると基点の外へ
+    上がるか、根から始まる綴りになり得る）。入れ子が BRACE_DEPTH_MAX を超えれば止める側に倒す。閉じない組は展開されないので見ない"""
+    stack = []
+    for index, ch in enumerate(pattern):
+        if ch == "{":
+            if len(stack) >= BRACE_DEPTH_MAX:
+                return True
+            stack.append((index, []))
+        elif ch == "," and stack:
+            stack[-1][1].append(index)
+        elif ch == "}" and stack:
+            start, commas = stack.pop()
+            if commas:
+                cuts = [start] + commas + [index]
+                for k in range(len(cuts) - 1):
+                    alternative = pattern[cuts[k] + 1:cuts[k + 1]]
+                    if alternative.startswith("/") or ".." in alternative.split("/"):
+                        return True
+    return False
+
+
+def glob_join_ok(path, pattern, base):
+    """LD-104・LD-105: Glob の path と pattern の組み合わせ（欄ごとの検査は path_fields_ok が先に行う）。値は JS の trim と同じ文字を
+    前後から除いてから見る。path が空なら path が無いときと同じ。
+    - LD-105 の (2)（LD-104 の (2) を含む）: どの OS でも、path と pattern をつないだ綴り（path の末尾と pattern の先頭のどちらにも
+      区切りが無ければ / を 1 つ挟む）に、区切りが 2 つ続く形か NT の名前空間の接頭辞の形（network_anywhere）があれば止める
+    - Windows でない OS では、pattern を基点（path が / で始まれば path、相対なら base〔フックの入力の cwd〕と結んだもの。path が
+      無ければ base）と結んで字句どおりに解き、/net に届くか（LD-104 の (1)。netspell.path_network の base）、根の直下で引く部分に
+      ワイルドカード・波括弧・逃がし・extglob の括弧があれば止める（LD-105 の (1)(3)）。相対の path で base も使えなければ止める。
+      LD-105 の補い: 逃がし（\\ と次の 1 文字）を外した綴りでも同じく判定し（逃がした . を 2 つ並べて .. にする形で上がるもの）、
+      波括弧の選択肢が .. を含むか / で始まる組（_brace_climbs）も止める"""
+    if not isinstance(pattern, str):
         return True
-    if path.startswith("/"):
+    pattern = js_trim(pattern)
+    path = js_trim(path) if isinstance(path, str) else ""
+    if path and pattern:
+        separator = "" if (path[-1] in SEPARATORS or pattern[0] in SEPARATORS) else "/"
+        if network_anywhere(path + separator + pattern):
+            return False
+    if netspell.WINDOWS:
+        return True
+    if not path:
+        anchor = base
+    elif path.startswith("/"):
         anchor = path
     elif base is not None:
         anchor = base.rstrip("/") + "/" + path
     else:
         return False
-    return not netspell.path_network(pattern, base=anchor)
+    variants = [pattern]
+    unescaped = _GLOB_ESCAPE.sub(r"\1", pattern)
+    if unescaped != pattern:
+        variants.append(unescaped)
+    for variant in variants:
+        if netspell.path_network(variant, base=anchor) or _glob_root_special(variant, anchor) or _brace_climbs(variant):
+            return False
+    return True
 
 
 def _below_spelling(file_path, area):

@@ -434,9 +434,102 @@ class DirectFunctions(PathBase):
                     self.assertTrue(guard.path_fields_ok("Glob", {"path": "/a/"}, self.CWD_DEEP))
         self.assertEqual(calls, [])
 
+    # LD-105: Glob の pattern の展開と、path と pattern をつないだ綴り。(cwd, path, pattern, Windows でない OS で通すか, Windows で通すか)
+    BS = chr(92)
+    GLOB_EXPANSION_ROWS = (
+        # (1) Windows でない OS: 基点と結んで字句どおりに解き、根の直下で引く部分にワイルドカード・波括弧・逃がしがあれば止める
+        (CWD_DEEP, "/", "*/attacker.example/*", False, True),
+        (CWD_DEEP, "/", "n?t/attacker.example/*", False, True),
+        (CWD_DEEP, "/", "{net,x}/attacker.example/*", False, True),
+        (CWD_DEEP, "/", "[n]et/attacker.example/*", False, True),
+        (CWD_DEEP, "/", "ne[t]/attacker.example", False, True),
+        (CWD_DEEP, "/", "**/*.py", False, True),
+        (CWD_DEEP, "/a", "../*/attacker.example", False, True),
+        (CWD_SHALLOW, "../..", "*/x", False, True),
+        (CWD_DEEP, "/", "tmp/*.log", True, True),
+        # LD-105 の (3): 根の直下の extglob の括弧（@(…)・+(…)・!(…)・*(…)・?(…)）
+        (CWD_DEEP, "/", "@(net)/attacker.example/*", False, True),
+        (CWD_DEEP, "/", "+(net)/attacker.example/*", False, True),
+        (CWD_DEEP, "/", "!(x)/attacker.example/*", False, True),
+        (CWD_DEEP, "/", "*(net)/attacker.example", False, True),
+        (CWD_DEEP, "/", "?(net)/attacker.example", False, True),
+        (CWD_DEEP, "/a", "../@(net)/attacker.example", False, True),
+        (None, "", "/@(net)/attacker.example", False, True),
+        (None, "", "/+(net)/attacker.example", False, True),
+        (CWD_DEEP, "/a/b", "src/@(a|b)/*.py", True, True),
+        (CWD_DEEP, "/a/b", "+(x)/*.py", True, True),
+        (CWD_DEEP, "", "src/!(test)/*.py", True, True),
+        # 逃がしは Windows では区切りなので、/ の後の \ は区切り 2 つの形（どの OS でも止まる）
+        (CWD_DEEP, "/", BS + "net/attacker.example/*", False, False),
+        # path の無い Glob の、/ で始まる pattern
+        (None, "", "/*/attacker.example/*", False, True),
+        (None, "", "/{net,x}/attacker.example", False, True),
+        (None, "", "/n?t/attacker.example", False, True),
+        (None, "", "/tmp/*.log", True, True),
+        # 深い基点の下のワイルドカード・波括弧は通る
+        (CWD_DEEP, "/a/b", "**/*.py", True, True),
+        (CWD_DEEP, "/a/b", "**/*.{js,ts}", True, True),
+        (CWD_DEEP, "/a/b", "{src,lib}/**/*.py", True, True),
+        (CWD_DEEP, "/a/b", "{src/a,lib/b}/*.py", True, True),
+        (CWD_DEEP, "", "**/*.{js,ts}", True, True),
+        # 補い: 波括弧の選択肢が .. を含むか / で始まる・入れ子が深すぎる・逃がしを外すと上がる
+        (CWD_DEEP, "/a", "{..,x}/net/attacker.example/*", False, True),
+        (CWD_DEEP, "/a/b/c", "x/{y/../../..,z}/q", False, True),
+        (CWD_DEEP, "/a/b", "{/net/attacker.example,x}/*", False, True),
+        (CWD_DEEP, "/a/b", "{" * 17 + "x" + "}" * 17, False, True),
+        (CWD_DEEP, "/a", BS + "." + BS + "./net/attacker.example", False, True),
+        (CWD_DEEP, "/a/b", "{1..3}/*.py", True, True),
+        (CWD_DEEP, "/a/b", "{x,y", True, True),
+        # (2) どの OS でも: つないだ綴り（どちらにも区切りが無ければ / を挟む）が NT の名前空間の接頭辞の形
+        (CWD_DEEP, BS, "??" + BS + "UNC" + BS + "attacker.example" + BS + "s" + BS + "*", False, False),
+        (CWD_DEEP, "/", "??/UNC/attacker.example/s/*", False, False),
+        (CWD_DEEP, "/a", "??/UNC/attacker.example", False, False),
+        (CWD_DEEP, "/a/b", "??x/*.py", True, True),
+    )
+
+    def test_glob_expansion_and_joined_spelling(self):
+        with forbid_fs(None) as calls:
+            for windows in (False, True):
+                with mock.patch.object(netspell, "WINDOWS", windows):
+                    for cwd, path, pattern, elsewhere, on_windows in self.GLOB_EXPANSION_ROWS:
+                        with self.subTest(windows=windows, cwd=cwd, path=path, pattern=pattern):
+                            tool_input = {"pattern": pattern} if path == "" and cwd is None else {"path": path, "pattern": pattern}
+                            self.assertIs(guard.path_fields_ok("Glob", tool_input, cwd), on_windows if windows else elsewhere)
+        self.assertEqual(calls, [])
+
+    def test_glob_helpers(self):
+        # 根の直下の判定は、相対の pattern を基点と結んでから見る（基点が無い相対の pattern は見ない）
+        self.assertTrue(guard._glob_root_special("*/x", "/"))
+        self.assertTrue(guard._glob_root_special("../*", "/a"))
+        self.assertFalse(guard._glob_root_special("*/x", "/a"))
+        self.assertFalse(guard._glob_root_special("*/x", None))
+        self.assertTrue(guard._glob_root_special("/*/x", None))
+        for ch in sorted(guard.GLOB_ROOT_SPECIAL):
+            with self.subTest(ch=ch):
+                self.assertTrue(guard._glob_root_special("/a" + ch + "b/x", None))
+        self.assertEqual(guard.GLOB_ROOT_SPECIAL, frozenset("*?[]{}()" + chr(92)))
+        # 波括弧の選択肢: カンマの無い組・閉じない組は見ない。入れ子の組も見る
+        self.assertFalse(guard._brace_climbs("{a,b}/{c,d}"))
+        self.assertTrue(guard._brace_climbs("{a,{b,..}}/x"))
+        self.assertTrue(guard._brace_climbs("{,..}"))
+        self.assertFalse(guard._brace_climbs("{..}"))
+        self.assertFalse(guard._brace_climbs("{a,..{"))
+        self.assertTrue(guard._brace_climbs("{" * (guard.BRACE_DEPTH_MAX + 1)))
+        self.assertFalse(guard._brace_climbs("{" * guard.BRACE_DEPTH_MAX))
+        # 長い値でも区切りの数に比例して終わる
+        import time
+
+        start = time.monotonic()
+        value = "{a,b}/" * 20000 + "*"
+        with mock.patch.object(netspell, "WINDOWS", False):
+            self.assertTrue(guard.path_fields_ok("Glob", {"path": "/a/b", "pattern": value}, self.CWD_DEEP))
+        self.assertLess(time.monotonic() - start, 5)
+
     def test_glob_join_in_window_and_seal(self):
         # LD-104: 窓の中は deny.network_path・allow.fast、封印のモード（python の段）は deny.sealed・allow.sealed_fast。止める行は、
         # 元の綴りでも /net の下でもファイルシステムに触れない
+        bs = chr(92)
+        nt_unc = "??" + bs + "UNC" + bs + "attacker.example" + bs + "s" + bs + "*"
         rows = (
             (False, "/", self.NET + "/*", False),
             (False, "/a", self.UP + "net/x/*", False),
@@ -444,6 +537,18 @@ class DirectFunctions(PathBase):
             (False, "/a/", "/x/*", False),
             (True, "/a/", "/x/*", False),
             (True, "/", self.NET + "/*", True),
+            # LD-105: 根の直下のワイルドカード・波括弧の選択肢で上がる形・つないだ綴りの NT の接頭辞
+            (False, "/", "*/attacker.example/*", False),
+            (False, "/a", "{..,x}/net/attacker.example/*", False),
+            (False, "/a/b", "**/*.{js,ts}", True),
+            (False, bs, nt_unc, False),
+            (True, bs, nt_unc, False),
+            (True, "/", "*/attacker.example/*", True),
+            # LD-105 の (3): 根の直下の extglob の括弧は止め、深い基点の下の括弧は通す
+            (False, "/", "@(net)/attacker.example/*", False),
+            (False, "/", "!(x)/attacker.example/*", False),
+            (False, "/a/b", "src/@(a|b)/*.py", True),
+            (True, "/", "@(net)/attacker.example/*", True),
         )
         for mode in ("window", "sealed"):
             if mode == "sealed":
@@ -779,6 +884,15 @@ class FastPathParity(unittest.TestCase):
             rows.append(("glob-join-%r-%r" % (path, pattern), compact("Glob", {"path": path, "pattern": pattern}), False))
             rows.append(("glob-join-reversed-%r-%r" % (path, pattern), compact("Glob", {"pattern": pattern, "path": path}), False))
         rows.append(("glob-no-path", compact("Glob", {"pattern": "**/*.py"}), True))
+        # LD-105: path の無い Glob の、/ で始まり根の直下にワイルドカード・波括弧・逃がしがある pattern と、波括弧があって .. か
+        # 「{/」「,/」を含む pattern は回す。ふつうの波括弧・根の直下が素の名前の pattern は回さなくてよい
+        for pattern in ("/*/attacker.example/*", "/{net,x}/attacker.example", "/n?t/x", "/[n]et/x", "/" + chr(92) + "net/x",
+                        "{..,x}/net/attacker.example", "{/net/attacker.example,x}/*", "{1..3}/*.py", "a,/b{c,d}",
+                        # LD-105 の (3): 根の直下の extglob の括弧
+                        "/@(net)/attacker.example", "/+(net)/x", "/!(x)/y", "/a)b/x", "/a(b/x"):
+            rows.append(("glob-expansion-%r" % pattern, compact("Glob", {"pattern": pattern}), False))
+        for pattern in ("/tmp/*.log", "x/{a,b}/*", "**/*.{js,ts}", "src/@(a|b)/*.py", "/src/+(x)/*.py"):
+            rows.append(("glob-expansion-ok-%r" % pattern, compact("Glob", {"pattern": pattern}), True))
         body = 'OSTYPE=linux-gnu\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
         lines = run_bash(body, [raw for _name, raw, _want in rows])
         self.assertEqual(len(lines), len(rows))
@@ -816,6 +930,13 @@ class FastPathParity(unittest.TestCase):
             ({"path": b, "pattern": b + "attacker.example" + b + "s"}, "no"),
             ({"path": "/a/ ", "pattern": " /x"}, "no"),
             ({"path": "/a/" + chr(0x3000), "pattern": chr(0xFEFF) + "/x"}, "no"),
+            # LD-105 の (2): つないだ綴り（どちらにも区切りが無ければ / を挟む）が NT の名前空間の接頭辞の形
+            ({"path": b, "pattern": "??" + b + "UNC" + b + "attacker.example" + b + "s" + b + "*"}, "no"),
+            ({"path": "/", "pattern": "??/UNC/attacker.example/s/*"}, "no"),
+            ({"path": "/a", "pattern": "??/UNC/attacker.example"}, "no"),
+            ({"path": "/a/b", "pattern": "??x/*.py"}, "yes"),
+            # LD-105 の (1) は Windows でない OS だけ
+            ({"path": "/", "pattern": "*/attacker.example/*"}, "yes"),
         )
         body = 'OSTYPE=msys\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
         lines = run_bash(body, [compact("Glob", tool_input) for tool_input, _want in rows])

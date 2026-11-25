@@ -741,13 +741,22 @@ th_input Glob '{"pattern":"\\x\\*","path":"/a/"}' "$TH_SID" /a/b/c/d/e
 th_pycheck hk-w-glob-join-backslash 2 'パスの欄が' deny.network_path
 th_input Glob '{"path":"/a\\","pattern":"/attacker.example/s/*"}' "$TH_SID" /a/b/c/d/e
 th_pycheck hk-w-glob-join-backslash-path 2 'パスの欄が' deny.network_path
+# LD-105 の (2): どの OS でも、path と pattern をつないだ綴りが NT の名前空間の接頭辞の形（path「\」と pattern「??\UNC\…」）なら止める
+th_input Glob '{"pattern":"??\\UNC\\attacker.example\\s\\*","path":"\\"}' "$TH_SID" /a/b/c/d/e
+th_pycheck hk-w-glob-join-nt 2 'パスの欄が' deny.network_path
 case "$(uname -s)" in
   MINGW* | MSYS* | CYGWIN*)
     th_input Glob '{"pattern":"x/*","path":"/a/"}'
     th_check hk-w-glob-join-plain 0 - -
-    # LD-104 の (1) は Windows でない OS だけ（Windows では /net を見ない）
+    # LD-104 の (1)・LD-105 の (1) は Windows でない OS だけ（Windows では /net を見ない）
     th_input Glob '{"pattern":"net/attacker.example/*","path":"/"}'
     th_check hk-w-glob-join-automount-windows 0 - -
+    th_input Glob '{"pattern":"*/attacker.example/*","path":"/"}'
+    th_check hk-w-glob-root-wildcard-windows 0 - -
+    th_input Glob '{"pattern":"/n?t/attacker.example"}'
+    th_check hk-w-glob-abs-root-wildcard-windows 0 - -
+    th_input Glob '{"pattern":"/+(net)/attacker.example"}'
+    th_check hk-w-glob-abs-root-extglob-windows 0 - -
     ;;
   *)
     th_input Glob '{"pattern":"x/*","path":"/a/"}' "$TH_SID" /a/b/c/d/e
@@ -764,6 +773,29 @@ case "$(uname -s)" in
     th_pycheck hk-w-glob-join-no-cwd 2 'パスの欄が' deny.network_path
     th_input Glob '{"pattern":"**/*.py","path":"/a/b"}' "$TH_SID" /a/b/c/d/e
     th_pycheck hk-w-glob-join-ordinary 0 - allow.fast
+    # LD-105 の (1): 基点と結んで解き、根の直下で引く部分にワイルドカード・波括弧・逃がしがあれば止める（path の無い Glob の、/ で
+    # 始まる pattern も bash の段が回す）。補い: 波括弧の選択肢で上がる形も止める。深い基点の下のワイルドカードは通る
+    th_input Glob '{"pattern":"*/attacker.example/*","path":"/"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-root-wildcard 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"{net,x}/attacker.example/*","path":"/"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-root-brace 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"/n?t/attacker.example"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-abs-root-wildcard 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"{..,x}/net/attacker.example/*"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-brace-up 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"**/*.{js,ts}","path":"/a/b"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-deep-brace 0 - allow.fast
+    th_input Glob '{"pattern":"/tmp/*.log"}' "$TH_SID" /a/b/c/d/e
+    th_check hk-w-glob-abs-plain 0 - -
+    # LD-105 の (3): 根の直下の extglob の括弧（@(…)・+(…)・!(…)）も止める。深い基点の下の括弧は通る
+    th_input Glob '{"pattern":"@(net)/attacker.example/*","path":"/"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-root-extglob-at 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"!(x)/attacker.example/*","path":"/"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-root-extglob-not 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"/+(net)/attacker.example"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-abs-root-extglob 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"src/@(a|b)/*.py","path":"/a/b"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-deep-extglob 0 - allow.fast
     ;;
 esac
 th_input Read '{"file_path":"C:/x//y.txt"}'
@@ -1297,6 +1329,21 @@ th_sealed_rows() {
   th_check "$p-glob-join-slash" 2 "$TH_SEAL_MSG" -
   th_input Glob '{"pattern":"\\x","path":"/a/"}'
   th_check "$p-glob-join-backslash" 2 "$TH_SEAL_MSG" -
+  # LD-105 の (2): つないだ綴りが NT の名前空間の接頭辞の形の Glob は、どの OS でも封印のモードで止まる
+  th_input Glob '{"pattern":"??\\UNC\\attacker.example\\s\\*","path":"\\"}'
+  th_check "$p-glob-join-nt" 2 "$TH_SEAL_MSG" -
+  # LD-105 の (1): path の無い Glob の、/ で始まり根の直下にワイルドカードがある pattern は、Windows でない OS では封印のモードで止まる
+  th_input Glob '{"pattern":"/n?t/attacker.example"}'
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-glob-abs-root-wildcard-windows" 0 - - ;;
+    *) th_check "$p-glob-abs-root-wildcard" 2 "$TH_SEAL_MSG" - ;;
+  esac
+  # LD-105 の (3): 根の直下の extglob の括弧も同じ（Windows でない OS では封印のモードで止まる）
+  th_input Glob '{"pattern":"/@(net)/attacker.example"}'
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-glob-abs-root-extglob-windows" 0 - - ;;
+    *) th_check "$p-glob-abs-root-extglob" 2 "$TH_SEAL_MSG" - ;;
+  esac
   th_input ToolSearch '{"query":"x"}'
   th_check "$p-toolsearch" 0 - -
   # LD-86 の (2) の検査つきの AskUserQuestion（bash の段は、回答の欄の綴り・\u の逃がし・4 KB を超える入力を止める側に倒す）

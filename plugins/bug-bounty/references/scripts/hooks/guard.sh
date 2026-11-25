@@ -555,30 +555,70 @@ guard_value_of() {
 }
 
 guard_glob_join_ok() {
-  # LD-104: Glob の path と pattern の組み合わせ（欄ごとの検査は guard_path_value_ok が先に行う）。(1) Windows でない OS では、
-  # path のある Glob を python の段に回す（python の段が pattern を path を基点にしても解いて /net を判定する）。(2) どの OS でも、
-  # path の末尾が区切りで pattern の先頭が区切りなら高速経路で通さない（つなぐと区切りが 2 つ続く形。python の段が止める）。
-  # 端が空白・印字できる ASCII の外の文字（JS の trim で除かれ得る）なら、除いた後の形を python の段が判定する
-  local path rc s=$'\001'
+  # LD-104・LD-105: Glob の path と pattern の組み合わせ（欄ごとの検査は guard_path_value_ok が先に行う）。高速経路で通さないものは
+  # python の段が判定する（封印のモードでは止める）
+  # - Windows でない OS: path のある Glob はすべて回す（LD-104 の (1)。python の段が pattern を path を基点にしても解く）。path の
+  #   無い Glob は、pattern が / で始まり根の直下の部分にワイルドカード・波括弧・逃がし（\ は印 \001）・extglob の括弧があるもの
+  #   （LD-105 の (1)(3)）と、波括弧があって .. か「{/」「,/」を含むもの（LD-105 の補い。波括弧の選択肢で上がる・根から始まる形）を回す
+  # - Windows: path と pattern をつないだ綴り（path の末尾と pattern の先頭のどちらにも区切りが無ければ / を挟む）に、区切りが
+  #   2 つ続く形か NT の名前空間の接頭辞の形があれば回す（LD-105 の (2)。LD-104 の (2) を含む）。つなぐ端が空白・印字できる
+  #   ASCII の外の文字（JS の trim で除かれ得る）なら、除いた後の形を python の段が判定する
+  local path= has_path= joined first rc s=$'\001'
   guard_value_of path
   rc=$?
-  [ "$rc" -eq 2 ] && return 0
-  [ "$rc" -eq 0 ] || return 1
-  path=$GUARD_VALUE
-  case ${OSTYPE:-} in
-    msys* | cygwin*) ;;
+  case $rc in
+    0)
+      path=$GUARD_VALUE
+      has_path=1
+      ;;
+    2) ;;
     *) return 1 ;;
   esac
   guard_value_of pattern
   rc=$?
   [ "$rc" -eq 2 ] && return 0
   [ "$rc" -eq 0 ] || return 1
-  case $path in
-    *[/$s] | *[!!-~])
+  case ${OSTYPE:-} in
+    msys* | cygwin*) ;;
+    *)
+      [ -z "$has_path" ] || return 1
       case $GUARD_VALUE in
-        [/$s]* | [!!-~]*) return 1 ;;
+        /*)
+          first=${GUARD_VALUE#/}
+          first=${first%%/*}
+          case $first in
+            *[][*?{}'()'$s]*) return 1 ;;
+          esac
+          ;;
+      esac
+      case $GUARD_VALUE in
+        *[{]*)
+          case $GUARD_VALUE in
+            *..* | *[{,]/*) return 1 ;;
+          esac
+          ;;
+      esac
+      return 0
+      ;;
+  esac
+  [ -n "$path" ] || return 0
+  case $path in
+    *[!!-~]) return 1 ;;
+  esac
+  case $GUARD_VALUE in
+    [!!-~]*) return 1 ;;
+  esac
+  case $path in
+    *[/$s]) joined=$path$GUARD_VALUE ;;
+    *)
+      case $GUARD_VALUE in
+        [/$s]*) joined=$path$GUARD_VALUE ;;
+        *) joined=$path/$GUARD_VALUE ;;
       esac
       ;;
+  esac
+  case $joined in
+    *[/$s][/$s]* | *[/$s]'??'[/$s]*) return 1 ;;
   esac
   return 0
 }
