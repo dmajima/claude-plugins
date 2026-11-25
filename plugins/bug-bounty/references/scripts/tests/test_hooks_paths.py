@@ -704,6 +704,74 @@ class DirectFunctions(PathBase):
                             self.assertEqual((decision.exit_code, decision.code),
                                              (2, "deny.network_path" if mode == "window" else "deny.sealed"))
 
+    # LD-107 の (4): Windows でない OS で、~ で始まる値（~ だけ・~/…・~<名前>/…。trim の前の空白・全角空白・BOM つきを含む）は
+    # 止め、名前の途中の ~ は止めない（Claude Code が ~ をホームに展開して開くかは確かめていない）
+    HOME_SPELLINGS = ("~", "~/", "~/x", "~user/x", "~root", "~/../../n?t/attacker.example", " ~/x", chr(0x3000) + "~/x", "~" + chr(0xFEFF))
+    NOT_HOME = ("a~b", "/a/~/x", "x/~", "src/~tmp/*.py", "/tmp/a~b")
+
+    def test_home_spelling_on_other_os(self):
+        fields = (("Read", "file_path"), ("Grep", "path"), ("Glob", "path"), ("Glob", "pattern"))
+        with forbid_fs(None) as calls:
+            with mock.patch.object(netspell, "WINDOWS", False):
+                for value in self.HOME_SPELLINGS:
+                    with self.subTest(value=value):
+                        self.assertTrue(guard.home_spelling(guard.js_trim(value)))
+                        for tool, field in fields:
+                            for cwd in (self.CWD_DEEP, None):
+                                self.assertFalse(guard.path_fields_ok(tool, {field: value}, cwd))
+                        # Glob は path と pattern のどちらの欄でも、もう一方の欄があっても止める
+                        self.assertFalse(guard.path_fields_ok("Glob", {"path": value, "pattern": "*"}, self.CWD_DEEP))
+                        self.assertFalse(guard.path_fields_ok("Glob", {"path": "/a/b", "pattern": value}, self.CWD_DEEP))
+                        self.assertFalse(guard.write_allowed(value, self.win, self.deps, self.allow))
+                        self.assertFalse(guard.write_allowed(value + "/args.txt", self.win, self.deps, self.allow))
+                for value in self.NOT_HOME:
+                    with self.subTest(value=value):
+                        self.assertFalse(guard.home_spelling(value))
+                        for tool, field in fields:
+                            self.assertTrue(guard.path_fields_ok(tool, {field: value}, self.CWD_DEEP))
+            # Windows の規則は今のまま（~ を見ない。Write は許可領域の外なので止まる）
+            with mock.patch.object(netspell, "WINDOWS", True):
+                for value in self.HOME_SPELLINGS:
+                    with self.subTest(windows=value):
+                        self.assertFalse(guard.home_spelling(guard.js_trim(value)))
+                        for tool, field in fields:
+                            self.assertTrue(guard.path_fields_ok(tool, {field: value}, self.CWD_DEEP))
+                        self.assertFalse(guard.write_allowed(value + "/args.txt", self.win, self.deps, self.allow))
+        self.assertEqual(calls, [])
+
+    def test_home_spelling_in_window_and_seal(self):
+        # LD-107 の (4): Windows でない OS では、窓の中は deny.network_path（Write は deny.write_area）、封印のモード（python の段）は
+        # deny.sealed。止める行は ~ で始まる綴りでファイルシステムに触れない。名前の途中の ~ は通す。Windows の規則では ~ で始まる
+        # 値も通す（Write は許可領域の外なので、窓の中は deny.write_area のまま）
+        rows = (("Read", "file_path", "~/x"), ("Grep", "path", "~"), ("Glob", "path", "~user/x"), ("Glob", "pattern", "~/*.txt"))
+        for mode in ("window", "sealed"):
+            if mode == "sealed":
+                window.create_seal(self.deps, SID, RUN)
+                window.close_window(self.deps, SID)
+            allowed = (0, "allow.fast" if mode == "window" else "allow.sealed_fast")
+            for windows in (False, True):
+                with mock.patch.object(netspell, "WINDOWS", windows):
+                    for tool, field, value in rows:
+                        with self.subTest(mode=mode, windows=windows, tool=tool, field=field):
+                            raw = self.raw(tool, self.tool_input(tool, field, value))
+                            with forbid_fs("~") as calls:
+                                decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
+                            self.assertEqual(calls, [])
+                            if windows:
+                                self.assertEqual((decision.exit_code, decision.code), allowed)
+                            else:
+                                self.assertEqual((decision.exit_code, decision.code),
+                                                 (2, "deny.network_path" if mode == "window" else "deny.sealed"))
+                    with self.subTest(mode=mode, windows=windows, tool="Grep", value="src/a~b"):
+                        decision = guard.decide_window(self.raw("Grep", self.tool_input("Grep", "path", "src/a~b")), SID, self.deps, ROOT, self.allow)
+                        self.assertEqual((decision.exit_code, decision.code), allowed)
+                    with self.subTest(mode=mode, windows=windows, tool="Write"):
+                        raw = self.raw("Write", self.tool_input("Write", "file_path", "~/x"))
+                        with forbid_fs("~") as calls:
+                            decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
+                        self.assertEqual(calls, [])
+                        self.assertEqual((decision.exit_code, decision.code), (2, "deny.write_area" if mode == "window" else "deny.sealed"))
+
     def test_trim_chars_are_the_js_set(self):
         # JS の String.prototype.trim の WhiteSpace（タブ・VT・FF・空白・NBSP・BOM・Zs の全部）と LineTerminator（LF・CR・LS・PS）
         import unicodedata
@@ -888,6 +956,10 @@ class FastPathParity(unittest.TestCase):
             # Grep・Glob は止める
             for value in DirectFunctions.MIDDLE + ("C:\\\\u0041",):
                 rows.append(("%s-%s-middle-%r" % (tool, field, value), compact(tool, {field: value}), self.read_fast(value) if not anywhere else False))
+            # LD-107 の (4) は Windows でない OS だけ: Windows（msys）の bash の段は ~ で始まる値も高速経路のまま（Read は 1 文字目の形が
+            # 合わないので python の段が判定する）
+            for value in ("~/x", "~", "a~b"):
+                rows.append(("%s-%s-home-%r" % (tool, field, value), compact(tool, {field: value}), self.read_fast(value) if tool == "Read" else True))
         rows += [
             ("read-no-field", compact("Read", {}), True),
             ("grep-no-path", compact("Grep", {"pattern": "x"}), True),
@@ -955,6 +1027,12 @@ class FastPathParity(unittest.TestCase):
                 rows.append(("%s-%s-dot-start-%r" % (tool, field, value), compact(tool, {field: value}), False))
             for value in ("..x/y", ".hidden/x", "x/..."):
                 rows.append(("%s-%s-dot-start-name-%r" % (tool, field, value), compact(tool, {field: value}), None))
+            # LD-107 の (4): ~ で始まる値（~ だけ・~/…・~<名前>/…）は python の段に回す（python の段が止める）。名前の途中の ~ は
+            # 回さなくてよい
+            for value in ("~", "~/x", "~user/x", "~/../../n?t/attacker.example"):
+                rows.append(("%s-%s-home-%r" % (tool, field, value), compact(tool, {field: value}), False))
+            for value in ("a~b", "/a/~/x", "x/~"):
+                rows.append(("%s-%s-home-mid-%r" % (tool, field, value), compact(tool, {field: value}), None))
         # LD-104 の (1): Windows でない OS の bash の段は、path のある Glob を python の段に回す（ふつうの組も、鍵の順によらず）。
         # path の無い Glob は従来どおり
         # LD-106 の (7) の path の側の形（python の段がつないだ綴りで判定する）も回す
@@ -992,6 +1070,15 @@ class FastPathParity(unittest.TestCase):
                                   compact("Read", {"file_path": "/./net/attacker.example/s"}),
                                   compact("Grep", {"pattern": "x", "path": "../../net/attacker.example"})])
         self.assertEqual(windows_lines, ["yes", "yes", "yes"])
+        # LD-107 の (4) の対照: Windows（msys）の bash の段は ~ で始まる値も高速経路で通し、python の段（netspell.WINDOWS が真）も通す
+        home_inputs = [compact("Grep", {"pattern": "x", "path": "~/x"}), compact("Glob", {"pattern": "~/*.txt"}),
+                       compact("Glob", {"pattern": "*", "path": "~user/x"})]
+        self.assertEqual(run_bash(body.replace("OSTYPE=linux-gnu", "OSTYPE=msys"), home_inputs), ["yes", "yes", "yes"])
+        with mock.patch.object(netspell, "WINDOWS", True):
+            for raw in home_inputs:
+                data = jsonio.loads(raw)
+                with self.subTest(windows=raw):
+                    self.assertTrue(guard.path_fields_ok(data["tool_name"], data.get("tool_input"), "/srv/p"))
 
     def test_glob_join_parity_on_windows(self):
         # LD-104 の (2): Windows（msys）の bash の段も、path の末尾と pattern の先頭がどちらも区切り（/ と \ の組み合わせ。端が空白など

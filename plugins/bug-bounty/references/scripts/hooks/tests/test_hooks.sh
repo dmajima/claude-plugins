@@ -851,6 +851,11 @@ case "$(uname -s)" in
     # LD-103: Windows では .. で始まる相対の値も高速経路のまま（作業ディレクトリと結ぶ判定は Windows でない OS だけ）
     th_input Grep '{"pattern":"x","path":"../../net/attacker.example"}' "$TH_SID" /a/b
     th_check hk-w-cwd-up-windows 0 - -
+    # LD-107 の (4): Windows では ~ で始まる値も高速経路のまま（~ の判定は Windows でない OS だけ）
+    th_input Grep '{"pattern":"x","path":"~/x"}'
+    th_check hk-w-home-grep-windows 0 - -
+    th_input Glob '{"pattern":"~/*.txt"}'
+    th_check hk-w-home-glob-pattern-windows 0 - -
     ;;
   *)
     th_input Read '{"file_path":"/net/attacker.example/s/x"}'
@@ -892,10 +897,28 @@ case "$(uname -s)" in
     th_pycheck hk-w-cwd-relative-dot 2 'パスの欄が' deny.network_path
     th_input Grep '{"pattern":"x","path":"src/x"}'
     th_check hk-w-cwd-relative-plain 0 - -
+    # LD-107 の (4): ~ で始まる値（~ だけ・~/…・~<名前>/…）は、bash の段が python の段に回し、python の段が止める（Claude Code が
+    # ~ をホームに展開して開くかは確かめていない）
+    th_input Read '{"file_path":"~/x"}'
+    th_pycheck hk-w-home-read 2 'パスの欄が' deny.network_path
+    th_input Grep '{"pattern":"x","path":"~"}'
+    th_pycheck hk-w-home-grep 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*","path":"~user/x"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-home-glob-path 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"~/*.txt"}'
+    th_pycheck hk-w-home-glob-pattern 2 'パスの欄が' deny.network_path
+    th_input Grep '{"pattern":"x","path":" ~/x"}'
+    th_pycheck hk-w-home-grep-trim 2 'パスの欄が' deny.network_path
     ;;
 esac
 th_input Read '{"file_path":"/network/x"}'
 th_check hk-w-automount-not 0 - -
+# LD-107 の (4): 名前の途中の ~ は、どの OS でも高速経路のまま。~ で始まる Write の書き先は、どの OS でも許可領域の外（Windows でない
+# OS では、python の段がパスの欄の規則としても先に止める）
+th_input Grep '{"pattern":"x","path":"src/a~b"}'
+th_check hk-w-home-mid 0 - -
+th_input Write '{"file_path":"~/x","content":"c"}'
+th_pycheck hk-w-home-write 2 'Write の書き先が許可領域の外です' deny.write_area
 th_json_str '\??\C:\x\args.txt'
 th_input Write "{\"file_path\":\"$TH_JSON\",\"content\":\"c\"}"
 th_pycheck hk-w-nt-write 2 'Write の書き先が許可領域の外です' deny.write_area
@@ -1375,6 +1398,20 @@ th_sealed_rows() {
     MINGW* | MSYS* | CYGWIN*) th_check "$p-glob-path-root-wildcard-windows" 0 - - ;;
     *) th_check "$p-glob-path-root-wildcard" 2 "$TH_SEAL_MSG" - ;;
   esac
+  # LD-107 の (4): ~ で始まる値は、Windows でない OS では封印のモードの bash の段で止まる（python の段に回さない。Windows では
+  # 高速経路のまま）。名前の途中の ~ はどの OS でも通る
+  th_input Grep '{"pattern":"x","path":"~/x"}'
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-grep-home-windows" 0 - - ;;
+    *) th_check "$p-grep-home" 2 "$TH_SEAL_MSG" - ;;
+  esac
+  th_input Glob '{"pattern":"~/*.txt"}'
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-glob-home-pattern-windows" 0 - - ;;
+    *) th_check "$p-glob-home-pattern" 2 "$TH_SEAL_MSG" - ;;
+  esac
+  th_input Grep '{"pattern":"x","path":"src/a~b"}'
+  th_check "$p-grep-home-mid" 0 - -
   th_input ToolSearch '{"query":"x"}'
   th_check "$p-toolsearch" 0 - -
   # LD-86 の (2) の検査つきの AskUserQuestion（bash の段は、回答の欄の綴り・\u の逃がし・4 KB を超える入力を止める側に倒す）
