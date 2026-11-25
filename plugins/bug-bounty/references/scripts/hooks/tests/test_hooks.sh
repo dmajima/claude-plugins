@@ -757,6 +757,11 @@ case "$(uname -s)" in
     th_check hk-w-glob-abs-root-wildcard-windows 0 - -
     th_input Glob '{"pattern":"/+(net)/attacker.example"}'
     th_check hk-w-glob-abs-root-extglob-windows 0 - -
+    # LD-106 の (7) も Windows でない OS だけ（path の側の根の直下のワイルドカード・波括弧は Windows では高速経路のまま）
+    th_input Glob '{"pattern":"*","path":"/n?t/attacker.example"}'
+    th_check hk-w-glob-path-root-wildcard-windows 0 - -
+    th_input Glob '{"pattern":"*","path":"/{net,x}/attacker.example"}'
+    th_check hk-w-glob-path-root-brace-windows 0 - -
     ;;
   *)
     th_input Glob '{"pattern":"x/*","path":"/a/"}' "$TH_SID" /a/b/c/d/e
@@ -796,6 +801,25 @@ case "$(uname -s)" in
     th_pycheck hk-w-glob-abs-root-extglob 2 'パスの欄が' deny.network_path
     th_input Glob '{"pattern":"src/@(a|b)/*.py","path":"/a/b"}' "$TH_SID" /a/b/c/d/e
     th_pycheck hk-w-glob-deep-extglob 0 - allow.fast
+    # LD-106 の (7): path と pattern をつないだ綴り（path が相対なら cwd と結んだもの）も 1 つの式として、根の直下のワイルドカード・
+    # 波括弧・逃がし・extglob の括弧と、逃がしを外した綴り（逃がした . を 2 つ並べて上がる形）で止める（path「/n?t/<ホスト>」と
+    # pattern「*」など。path の側も展開され得る）。深い path の下のワイルドカード・波括弧は通る
+    th_input Glob '{"pattern":"*","path":"/n?t/attacker.example"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-path-root-wildcard 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*","path":"/{net,x}/attacker.example"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-path-root-brace 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*","path":"/[n]et/attacker.example"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-path-root-class 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*","path":"/n\\et/attacker.example"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-path-root-escape 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*","path":"/a/.\\./net/attacker.example"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-path-escape-up 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*","path":"/@(net)/attacker.example"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-path-root-extglob 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*","path":"n?t/attacker.example"}' "$TH_SID" /
+    th_pycheck hk-w-glob-path-relative-root 2 'パスの欄が' deny.network_path
+    th_input Glob '{"pattern":"*.py","path":"/a/b/{x,y}/s?c"}' "$TH_SID" /a/b/c/d/e
+    th_pycheck hk-w-glob-path-deep 0 - allow.fast
     ;;
 esac
 th_input Read '{"file_path":"C:/x//y.txt"}'
@@ -1343,6 +1367,13 @@ th_sealed_rows() {
   case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) th_check "$p-glob-abs-root-extglob-windows" 0 - - ;;
     *) th_check "$p-glob-abs-root-extglob" 2 "$TH_SEAL_MSG" - ;;
+  esac
+  # LD-106 の (7): path の側の根の直下にワイルドカードなどがある Glob も、Windows でない OS では封印のモードの bash の段で止まる
+  # （path のある Glob はすべて止まる）。Windows では高速経路のまま
+  th_input Glob '{"pattern":"*","path":"/n?t/attacker.example"}'
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) th_check "$p-glob-path-root-wildcard-windows" 0 - - ;;
+    *) th_check "$p-glob-path-root-wildcard" 2 "$TH_SEAL_MSG" - ;;
   esac
   th_input ToolSearch '{"query":"x"}'
   th_check "$p-toolsearch" 0 - -

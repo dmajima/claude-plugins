@@ -497,6 +497,60 @@ class DirectFunctions(PathBase):
                             self.assertIs(guard.path_fields_ok("Glob", tool_input, cwd), on_windows if windows else elsewhere)
         self.assertEqual(calls, [])
 
+    # LD-106 の (7): Windows でない OS では、path と pattern をつないだ綴り（path が相対なら cwd と結んだもの）も 1 つの式として、
+    # 根の直下の判定（ワイルドカード・波括弧・逃がし・extglob の括弧）・波括弧の選択肢の判定・逃がしを外した判定にかける（path の側の
+    # 部分も展開されて根の直下の net に一致し得る）。(cwd, path, pattern, Windows でない OS で通すか, Windows で通すか)
+    GLOB_PATH_ROWS = (
+        # path の根の直下のワイルドカード・波括弧・逃がし・extglob の括弧
+        (CWD_DEEP, "/n?t/attacker.example", "*", False, True),
+        (CWD_DEEP, "/{net,x}/attacker.example", "*", False, True),
+        (CWD_DEEP, "/[n]et/attacker.example", "*", False, True),
+        (CWD_DEEP, "/ne[t]/attacker.example", "*", False, True),
+        (CWD_DEEP, "/*/attacker.example", "*.txt", False, True),
+        (CWD_DEEP, "/n" + BS + "et/attacker.example", "*", False, True),
+        (CWD_DEEP, "/@(net)/attacker.example", "*", False, True),
+        (CWD_DEEP, "/+(net)/attacker.example", "*", False, True),
+        (CWD_DEEP, "/!(x)/attacker.example", "*", False, True),
+        # .. で根に戻った直下・path と pattern の境で根の直下の部分が決まる形・pattern が空（path の式だけ）
+        (CWD_DEEP, "/a/../n?t/attacker.example", "*", False, True),
+        (CWD_DEEP, "/n?t", "attacker.example/*", False, True),
+        (CWD_DEEP, "/n?t/", "attacker.example", False, True),
+        (CWD_DEEP, "/n?t/attacker.example", "", False, True),
+        # 逃がしを外すと .. で上がって /net に届く path（逃がした . を 2 つ並べた形）
+        (CWD_DEEP, "/a/." + BS + "./net/attacker.example", "*", False, True),
+        # path の波括弧の選択肢が .. を含む形と、波括弧の組が path と pattern にまたがり、選択肢が .. を含む形
+        (CWD_DEEP, "/a/{b,../..}/net/attacker.example", "*", False, True),
+        (CWD_DEEP, "/a/{x", "y,../../net}/attacker.example", False, True),
+        # 相対の path は cwd と結んでから見る（cwd が / なら path の先頭が根の直下。.. で根まで戻る形）
+        ("/", "n?t/attacker.example", "*", False, True),
+        ("/", "{net,x}/attacker.example", "*", False, True),
+        (CWD_SHALLOW, UP * 2 + "n?t/attacker.example", "*", False, True),
+        (CWD_DEEP, "n?t/attacker.example", "*", True, True),
+        # 深い path の下のワイルドカード・波括弧・逃がし・extglob の括弧は通る
+        (CWD_DEEP, "/a/b", "**/*.py", True, True),
+        (CWD_DEEP, "/a/b", "src/@(a|b)/*.py", True, True),
+        (CWD_DEEP, "/a/b/{x,y}/s?c", "*.py", True, True),
+        (CWD_DEEP, "/a/[b]/c", "*", True, True),
+        (CWD_DEEP, "/a/@(b|c)", "**/*.py", True, True),
+        (CWD_DEEP, "/a/b" + BS + "-c", "*", True, True),
+        (CWD_DEEP, "/tmp/*", "*.log", True, True),
+        (CWD_DEEP, "/a/{x", "y,z}/*.py", True, True),
+        (CWD_DEEP, "/a/b/{1..3}", "*.py", True, True),
+    )
+
+    def test_glob_path_side_joined(self):
+        with forbid_fs(None) as calls:
+            for windows in (False, True):
+                with mock.patch.object(netspell, "WINDOWS", windows):
+                    for cwd, path, pattern, elsewhere, on_windows in self.GLOB_PATH_ROWS:
+                        expected = on_windows if windows else elsewhere
+                        with self.subTest(windows=windows, cwd=cwd, path=path, pattern=pattern):
+                            self.assertIs(guard.path_fields_ok("Glob", {"path": path, "pattern": pattern}, cwd), expected)
+                            self.assertIs(guard.path_fields_ok("Glob", {"pattern": pattern, "path": path}, cwd), expected)
+                            # trim の前の空白つきの path でも同じ
+                            self.assertIs(guard.path_fields_ok("Glob", {"path": " " + path, "pattern": pattern}, cwd), expected)
+        self.assertEqual(calls, [])
+
     def test_glob_helpers(self):
         # 根の直下の判定は、相対の pattern を基点と結んでから見る（基点が無い相対の pattern は見ない）
         self.assertTrue(guard._glob_root_special("*/x", "/"))
@@ -516,13 +570,26 @@ class DirectFunctions(PathBase):
         self.assertFalse(guard._brace_climbs("{a,..{"))
         self.assertTrue(guard._brace_climbs("{" * (guard.BRACE_DEPTH_MAX + 1)))
         self.assertFalse(guard._brace_climbs("{" * guard.BRACE_DEPTH_MAX))
-        # 長い値でも区切りの数に比例して終わる
+        # LD-106 の (7): 基点と pattern をつないだ綴り（/ を 1 つ挟む綴りと、\ も区切りとして扱う綴り。同じなら 1 つ）。pattern が
+        # 空なら基点だけ。逃がしを外した綴りは違うときだけ足す
+        bs = self.BS
+        self.assertEqual(guard._glob_joined("/a", "b"), ("/a/b",))
+        self.assertEqual(guard._glob_joined("/a/", "b"), ("/a/b",))
+        self.assertEqual(guard._glob_joined("/a", "/b"), ("/a/b",))
+        self.assertEqual(guard._glob_joined("/a" + bs, "b"), ("/a" + bs + "/b", "/a" + bs + "b"))
+        self.assertEqual(guard._glob_joined("/a", bs + "b"), ("/a/" + bs + "b", "/a" + bs + "b"))
+        self.assertEqual(guard._glob_joined("/a", ""), ("/a",))
+        self.assertEqual(guard._glob_variants("a" + bs + "*b"), ("a" + bs + "*b", "a*b"))
+        self.assertEqual(guard._glob_variants("a*b"), ("a*b",))
+        # 長い値でも区切りの数に比例して終わる（path の側が長いときと、path と pattern の両方が長いときも）
         import time
 
         start = time.monotonic()
         value = "{a,b}/" * 20000 + "*"
         with mock.patch.object(netspell, "WINDOWS", False):
             self.assertTrue(guard.path_fields_ok("Glob", {"path": "/a/b", "pattern": value}, self.CWD_DEEP))
+            self.assertTrue(guard.path_fields_ok("Glob", {"path": "/a/b/" + "{a,b}/" * 20000, "pattern": "*"}, self.CWD_DEEP))
+            self.assertTrue(guard.path_fields_ok("Glob", {"path": "x/" * 20000 + "y", "pattern": value}, self.CWD_DEEP))
         self.assertLess(time.monotonic() - start, 5)
 
     def test_glob_join_in_window_and_seal(self):
@@ -549,6 +616,17 @@ class DirectFunctions(PathBase):
             (False, "/", "!(x)/attacker.example/*", False),
             (False, "/a/b", "src/@(a|b)/*.py", True),
             (True, "/", "@(net)/attacker.example/*", True),
+            # LD-106 の (7): path の側の根の直下のワイルドカード・波括弧・逃がし・extglob の括弧と、逃がしを外すと上がる path は
+            # Windows でない OS で止め、深い path の下の形は通す（Windows では通す）
+            (False, "/n?t/attacker.example", "*", False),
+            (False, "/{net,x}/attacker.example", "*", False),
+            (False, "/[n]et/attacker.example", "*", False),
+            (False, "/n" + bs + "et/attacker.example", "*", False),
+            (False, "/a/." + bs + "./net/attacker.example", "*", False),
+            (False, "/@(net)/attacker.example", "*", False),
+            (False, "/a/b/{x,y}/s?c", "*.py", True),
+            (True, "/n?t/attacker.example", "*", True),
+            (True, "/{net,x}/attacker.example", "*", True),
         )
         for mode in ("window", "sealed"):
             if mode == "sealed":
@@ -879,8 +957,10 @@ class FastPathParity(unittest.TestCase):
                 rows.append(("%s-%s-dot-start-name-%r" % (tool, field, value), compact(tool, {field: value}), None))
         # LD-104 の (1): Windows でない OS の bash の段は、path のある Glob を python の段に回す（ふつうの組も、鍵の順によらず）。
         # path の無い Glob は従来どおり
+        # LD-106 の (7) の path の側の形（python の段がつないだ綴りで判定する）も回す
         for path, pattern in (("/a/b", "**/*.py"), ("/", "net/attacker.example/*"), ("/a", "../net/x/*"), ("/a/", "/x/*"),
-                              ("src", "*.py"), ("", "*.py")):
+                              ("src", "*.py"), ("", "*.py"), ("/n?t/attacker.example", "*"), ("/{net,x}/attacker.example", "*"),
+                              ("/@(net)/attacker.example", "*"), ("/a/b/{x,y}", "*.py")):
             rows.append(("glob-join-%r-%r" % (path, pattern), compact("Glob", {"path": path, "pattern": pattern}), False))
             rows.append(("glob-join-reversed-%r-%r" % (path, pattern), compact("Glob", {"pattern": pattern, "path": path}), False))
         rows.append(("glob-no-path", compact("Glob", {"pattern": "**/*.py"}), True))
@@ -937,6 +1017,10 @@ class FastPathParity(unittest.TestCase):
             ({"path": "/a/b", "pattern": "??x/*.py"}, "yes"),
             # LD-105 の (1) は Windows でない OS だけ
             ({"path": "/", "pattern": "*/attacker.example/*"}, "yes"),
+            # LD-106 の (7)（path の側の根の直下のワイルドカード・波括弧・extglob の括弧）も Windows でない OS だけ
+            ({"path": "/n?t/attacker.example", "pattern": "*"}, "yes"),
+            ({"path": "/{net,x}/attacker.example", "pattern": "*"}, "yes"),
+            ({"path": "/@(net)/attacker.example", "pattern": "*"}, "yes"),
         )
         body = 'OSTYPE=msys\nwhile IFS= read -r h; do GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; if guard_fast_ok; then echo yes; else echo no; fi; done'
         lines = run_bash(body, [compact("Glob", tool_input) for tool_input, _want in rows])

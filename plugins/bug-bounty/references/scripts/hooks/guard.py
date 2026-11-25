@@ -106,7 +106,7 @@ SEPARATORS = ("/", "\\")
 _DOUBLE_SEPARATOR = re.compile(r"[/\\][/\\]")
 _NT_PREFIX = re.compile(r"[/\\][?][?][/\\]")
 # LD-105 の (1)(3): Glob の pattern で、根の直下で引く部分にあれば止める文字（ワイルドカード・波括弧・逃がし・extglob の括弧。
-# @(…)・+(…)・!(…)・*(…)・?(…) は括弧で当たる）
+# @(…)・+(…)・!(…)・*(…)・?(…) は括弧で当たる）。LD-106 の (7): path と pattern をつないだ綴りの根の直下の部分にも当てる
 GLOB_ROOT_SPECIAL = frozenset("*?[]{}()\\")
 # LD-105 の補い: Glob の pattern の逃がし（\ と次の 1 文字。Windows でない OS の glob の書き方）と、波括弧の入れ子の上限
 _GLOB_ESCAPE = re.compile(r"\\(.)", re.S)
@@ -304,7 +304,7 @@ def path_fields_ok(tool, tool_input, cwd=None):
     止める（core/netspell.path_network。LD-98 の補い）。/net は、元の綴りの先頭と、. と .. を字句どおりに解いた綴り（解く途中を
     含む）の両方で見る（LD-100 の (1)）。LD-103 の (1): cwd（フックの入力の cwd）が / で始まる絶対パスなら、相対の値は cwd と
     結んでから解く（netspell.path_network の base）。cwd が無い・絶対でないときは、. と .. の部分を含む相対の値を止める
-    （Windows でない OS だけ。止める側）。LD-104: Glob は path と pattern の組み合わせも見る（glob_join_ok）。文字列だけで決め、
+    （Windows でない OS だけ。止める側）。LD-104〜LD-106: Glob は path と pattern の組み合わせも見る（glob_join_ok）。文字列だけで決め、
     realpath・lstat・open などを呼ばない"""
     fields = PATH_FIELDS.get(tool, ())
     if not fields:
@@ -386,16 +386,40 @@ def _brace_climbs(pattern):
     return False
 
 
+def _glob_variants(text):
+    """LD-105 の補い: text と、逃がし（\\ と次の 1 文字）を外した綴り（違うときだけ）の並び"""
+    unescaped = _GLOB_ESCAPE.sub(r"\1", text)
+    return (text,) if unescaped == text else (text, unescaped)
+
+
+def _glob_joined(anchor, pattern):
+    """LD-106 の (7): 基点（/ で始まる絶対パス。path か、相対の path を cwd と結んだもの）と pattern をつないだ綴りの並び。基点の
+    末尾と pattern の先頭のどちらにも / が無ければ / を 1 つ挟む綴り（Windows でない OS の結び方）と、LD-105 の (2) と同じく \\ も
+    区切りとして扱う綴り（違うときだけ）。pattern が空なら基点だけ（path の部分だけでも展開され得る）"""
+    if not pattern:
+        return (anchor,)
+    spellings = []
+    for separators in (("/",), SEPARATORS):
+        joined = anchor + ("" if (anchor[-1] in separators or pattern[0] in separators) else "/") + pattern
+        if joined not in spellings:
+            spellings.append(joined)
+    return tuple(spellings)
+
+
 def glob_join_ok(path, pattern, base):
-    """LD-104・LD-105: Glob の path と pattern の組み合わせ（欄ごとの検査は path_fields_ok が先に行う）。値は JS の trim と同じ文字を
-    前後から除いてから見る。path が空なら path が無いときと同じ。
+    """LD-104・LD-105・LD-106 の (7): Glob の path と pattern の組み合わせ（欄ごとの検査は path_fields_ok が先に行う）。値は JS の
+    trim と同じ文字を前後から除いてから見る。path が空なら path が無いときと同じ。
     - LD-105 の (2)（LD-104 の (2) を含む）: どの OS でも、path と pattern をつないだ綴り（path の末尾と pattern の先頭のどちらにも
       区切りが無ければ / を 1 つ挟む）に、区切りが 2 つ続く形か NT の名前空間の接頭辞の形（network_anywhere）があれば止める
     - Windows でない OS では、pattern を基点（path が / で始まれば path、相対なら base〔フックの入力の cwd〕と結んだもの。path が
       無ければ base）と結んで字句どおりに解き、/net に届くか（LD-104 の (1)。netspell.path_network の base）、根の直下で引く部分に
       ワイルドカード・波括弧・逃がし・extglob の括弧があれば止める（LD-105 の (1)(3)）。相対の path で base も使えなければ止める。
       LD-105 の補い: 逃がし（\\ と次の 1 文字）を外した綴りでも同じく判定し（逃がした . を 2 つ並べて .. にする形で上がるもの）、
-      波括弧の選択肢が .. を含むか / で始まる組（_brace_climbs）も止める"""
+      波括弧の選択肢が .. を含むか / で始まる組（_brace_climbs）も止める
+    - LD-106 の (7): Windows でない OS で path があれば、基点と pattern をつないだ綴り（_glob_joined）も 1 つの式として、同じ判定
+      （/net・根の直下の部分・波括弧の選択肢。逃がしを外した綴りでも）にかける。上の判定は基点の部分を字句どおりの名前として並べる
+      ので、path の側のワイルドカード・波括弧・逃がし・extglob の括弧（path「/n?t/<ホスト>」と pattern「*」など）と、path と
+      pattern にまたがる波括弧の組を見ない。Glob が path と pattern を 1 つの式として展開する実装への備え"""
     if not isinstance(pattern, str):
         return True
     pattern = js_trim(pattern)
@@ -414,13 +438,14 @@ def glob_join_ok(path, pattern, base):
         anchor = base.rstrip("/") + "/" + path
     else:
         return False
-    variants = [pattern]
-    unescaped = _GLOB_ESCAPE.sub(r"\1", pattern)
-    if unescaped != pattern:
-        variants.append(unescaped)
-    for variant in variants:
+    for variant in _glob_variants(pattern):
         if netspell.path_network(variant, base=anchor) or _glob_root_special(variant, anchor) or _brace_climbs(variant):
             return False
+    if path:
+        for joined in _glob_joined(anchor, pattern):
+            for variant in _glob_variants(joined):
+                if netspell.path_network(variant) or _glob_root_special(variant, None) or _brace_climbs(variant):
+                    return False
     return True
 
 
