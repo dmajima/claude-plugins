@@ -17,9 +17,9 @@
 #   システムに git と同じ引き方で答えさせ、大文字小文字・書式の文字・フォルダごとの大文字小文字の区別の見分けに頼らない）。
 #   <フォルダ>/.gitignore の lstat がリンク・reparse point か普通でない種類なら、LD-108 の (1) と同じく止める。名前の照合
 #   （core/gitprobe の dot_git_name・ignore_file_name）は止める側の備えとして残す
-# - LD-109 の (7)(8): リンクの文字列は、記録には戻せる形（UTF-8 で表せないバイト・サロゲートは backslashreplace の形）で書き、
-#   ネットワークの判定は今の形（サロゲートを U+FFFD にした文字列）で行う。判定は (相対パス, 文字列) ごとに 1 回（走査と記録で
-#   読んだ文字列が違えば、記録の文字列も判定する）
+# - LD-109 の (7)(8): リンクの文字列は、記録には戻せる形で書き（UTF-8 で表せないときは ["l", \\ を \\\\ にして表せないバイトを
+#   \\xNN にした文字列, "b"]。印 b で表せる文字列の記録と取り違えない）、ネットワークの判定は今の形（サロゲートを U+FFFD にした
+#   文字列）で行う。判定は (相対パス, 文字列) ごとに 1 回（走査と記録で読んだ文字列が違えば、記録の文字列も判定する）
 # - LD-108 の (1)(2)(3): 無視の判定の git を呼ぶ前の走査で、名前が .gitignore に当たる項目がリンク・junction・reparse point か普通
 #   でない種類なら止め（git が開いてたどる・待つため。ignore_file_unverified か worktree_link_network）、すべてのリンクの文字列の
 #   ネットワークの判定を済ませ（当たれば worktree_link_network。無視される所と入れ子の下を含む）、UTF-8 で表せない名前は
@@ -245,7 +245,7 @@ def _representable(text):
 
 
 def _readlink(path):
-    """リンクの文字列（区切りは /。UTF-8 で表せない部分〔サロゲート〕はそのまま。判定には _link_judged、記録には _link_record の
+    """リンクの文字列（区切りは /。UTF-8 で表せない部分〔サロゲート〕はそのまま。判定には _link_judged、記録には _link_entry の
     形にして使う）。読めなければ None"""
     try:
         return safe_io.to_slash(os.readlink(path))
@@ -261,19 +261,19 @@ def _link_judged(text):
     return "".join(REPLACEMENT if 0xD800 <= ord(ch) <= 0xDFFF else ch for ch in text)
 
 
-def _link_record(text):
-    """LD-109 の (7): 記録に書く形（戻せる形）。UTF-8 で表せないときは、元のバイト列（os.fsencode。Windows でない OS は
-    surrogateescape で戻した不正なバイト、Windows は surrogatepass で符号化した対にならないサロゲート）を UTF-8 として解き、
-    表せないバイトを backslashreplace の形（\\xNN）にする。表せる文字列はそのまま。表せないバイトだけが違うリンクの差し替えも、
-    記録の違いとして B30 が見る（Windows は区切りを / にした後なので、\\ は逃がしの印だけに現れる。Windows でない OS では、
-    文字列にもともと \\x と 16 進の並びがあると、同じ記録になり得る）"""
+def _link_entry(text):
+    """LD-109 の (7): リンクの記録（戻せる形）。表せる文字列（と読めない None）は ["l", 文字列] のまま。UTF-8 で表せないときは
+    ["l", 戻せる形, "b"]: 元のバイト列（os.fsencode。Windows でない OS は surrogateescape で戻した不正なバイト、Windows は
+    surrogatepass で符号化した対にならないサロゲート）の \\ を \\\\ にしてから、UTF-8 として解いて表せないバイトを \\xNN にした
+    文字列（どのバイト列にも 1 つに決まる）。3 つ目の印 b で、もともと \\x と 16 進を含む表せる文字列の記録と取り違えない。表せない
+    バイトだけが違うリンクの差し替えも、記録の違いとして B30 が見る（前後の記録は同じ版で作る）"""
     if not isinstance(text, str) or _representable(text):
-        return text
+        return ["l", text]
     try:
         data = os.fsencode(text)
     except UnicodeEncodeError:
         data = text.encode("utf-8", "surrogatepass")
-    return data.decode("utf-8", "backslashreplace")
+    return ["l", data.replace(b"\\", b"\\\\").decode("utf-8", "backslashreplace"), "b"]
 
 
 def _readlink_judged(path):
@@ -362,8 +362,9 @@ def _content_entry(path, st, budget):
 
 def _entry_for(path, name, budget, content, gitlink=False, judge=None):
     """1 件の記録。content が True なら内容の SHA-256、False なら大きさと mtime。読まないファイル（do-not-read.json に名前が
-    当たるもの）は content が True でも開かず、大きさと mtime（LD-78）。リンクは ["l", 戻せる形の文字列]（LD-109 の (7)）で、
-    judge（_link_judge）があれば、記録した文字列と同じ読み取りの文字列（判定の形）で判定する（LD-109 の (8)）"""
+    当たるもの）は content が True でも開かず、大きさと mtime（LD-78）。リンクは _link_entry の形（["l", 文字列] か、表せない
+    文字列の ["l", 戻せる形, "b"]。LD-109 の (7)）で、judge（_link_judge）があれば、記録した文字列と同じ読み取りの文字列（判定の
+    形）で判定する（LD-109 の (8)）"""
     st, failed = _lstat(path)
     if failed:
         return ["u"]
@@ -373,7 +374,7 @@ def _entry_for(path, name, budget, content, gitlink=False, judge=None):
         text = _readlink(path)
         if judge is not None:
             judge(_link_judged(text))
-        return ["l", _link_record(text)]
+        return _link_entry(text)
     if stat.S_ISDIR(st.st_mode):
         return ["m"] if gitlink else ["d"]
     if not stat.S_ISREG(st.st_mode) or _is_device_name(name):
@@ -1071,12 +1072,12 @@ def _method_text(record):
 
 
 def _shown(rel):
-    """表示と data に出す相対パス（対象の名前はデータ。git_ro.has_control_characters が当てる文字〔制御文字・行と段落の区切り・
-    方向の制御。LD-107 の (2) で揃えた〕と、表せない文字〔サロゲート〕は U+FFFD にする）"""
+    """表示と data に出す相対パス（対象の名前はデータ。git_ro.has_control_characters が当てる文字〔制御文字・行と段落の区切りと、
+    core/hiddenchars の隠し文字の表。LD-109 の (5) で report/mask と 1 つの表にした〕と、表せない文字〔サロゲート〕は U+FFFD にする）"""
     out = []
     for ch in rel:
         if git_ro.has_control_characters(ch) or 0xD800 <= ord(ch) <= 0xDFFF:
-            out.append("�")
+            out.append(REPLACEMENT)
         else:
             out.append(ch)
     return "".join(out)

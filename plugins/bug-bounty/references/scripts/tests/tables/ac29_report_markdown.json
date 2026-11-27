@@ -16,5 +16,6 @@
   {"id": "ac29m-015", "func": "code_block", "input": "<img src=x onerror=alert(1)>\n<script>alert(1)</script>", "lang": "html", "expect": {"fence": "```", "info": "text", "contains": "<img src=x onerror=alert(1)>\n<script>alert(1)</script>\n"}},
   {"id": "ac29m-016", "func": "code_block", "input": "before\n```\nafter", "lang": "python", "expect": {"fence": "````", "info": "python", "contains": "before\n```\nafter\n"}},
   {"id": "ac29m-017", "func": "code_block", "input": "`````five", "lang": "diff", "expect": {"fence": "``````", "info": "diff", "contains": "`````five\n"}},
-  {"id": "ac29m-018", "func": "code_block", "input": [["text", "x = 1"], ["cp", 8238], ["text", "\r\ny = 2"]], "lang": "text", "expect": {"fence": "```", "info": "text", "contains": "x = 1［U+202E］\ny = 2\n"}}
+  {"id": "ac29m-018", "func": "code_block", "input": [["text", "x = 1"], ["cp", 8238], ["text", "\r\ny = 2"]], "lang": "text", "expect": {"fence": "```", "info": "text", "contains": "x = 1［U+202E］\ny = 2\n"}},
+  {"id": "ac29m-019", "func": "inline", "input": [["text", "a"], ["cp", 173], ["text", "b"], ["cp", 8298], ["text", "c"], ["cp", 65529], ["text", "d"], ["cp", 917569]], "expect": {"equals": "a［U+00AD］b［U+206A］c［U+FFF9］d［U+E0041］"}}
 ]}

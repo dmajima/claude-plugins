@@ -26,7 +26,7 @@ import binascii
 import html
 import re
 
-from core import BBError, schema
+from core import BBError, hiddenchars, schema
 from ledger import ledger as ledger_mod
 
 MASK_PREFIX = ledger_mod.MASK_PREFIX
@@ -74,36 +74,26 @@ def is_protected(text):
 
 
 # ---- 隠し文字と制御文字（ソースに文字そのものを書かず、符号位置の範囲から実行時に組み立てる）----
+# LD-109 の (5): 隠し文字の表は core/hiddenchars の 1 つ（前のこのモジュールの一覧と Unicode の Cf のすべて）を、tree/git_ro の
+# has_control_characters・tree/tree_guard の表示の置き換えと共有する。改行とタブは表に入らない（CR は先に LF にそろえる）
 
-_HIDDEN_RANGES = (
-    (0x0000, 0x0008),
-    (0x000B, 0x000C),
-    (0x000E, 0x001F),
-    (0x007F, 0x009F),
-    (0x034F, 0x034F),
-    (0x061C, 0x061C),
-    (0x115F, 0x1160),
-    (0x17B4, 0x17B5),
-    (0x180E, 0x180E),
-    (0x200B, 0x200F),
-    (0x2028, 0x202E),
-    (0x2060, 0x2069),
-    (0x3164, 0x3164),
-    (0xFEFF, 0xFEFF),
-    (0xFFA0, 0xFFA0),
-    (0xE0000, 0xE007F),
-)
-_HIDDEN_TABLE = {}
-for _low, _high in _HIDDEN_RANGES:
-    for _code in range(_low, _high + 1):
-        _HIDDEN_TABLE[_code] = "［U+%04X］" % _code
+# ASCII だけの文字列の速い経路（表の中の ASCII の制御文字）
+_ASCII_TABLE = dict((code, "［U+%04X］" % code) for code in range(0x80) if hiddenchars.is_hidden(chr(code)))
+
+
+def _mark(ch):
+    return "［U+%04X］" % ord(ch) if hiddenchars.is_hidden(ch) else ch
 
 
 def scrub(text):
-    """改行を LF にそろえ、隠し文字と制御文字（改行とタブを除く）を見える印（［U+202E］など）にする"""
+    """改行を LF にそろえ、隠し文字の表（core/hiddenchars。制御文字〔改行とタブを除く〕・方向の制御・幅の無い文字・タグ文字・
+    書式の文字など）の文字を見える印（［U+202E］など）にする"""
     if not isinstance(text, str):
         return ""
-    return text.replace("\r\n", "\n").replace("\r", "\n").translate(_HIDDEN_TABLE)
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    if text.isascii():
+        return text.translate(_ASCII_TABLE)
+    return "".join(_mark(ch) for ch in text)
 
 
 # ---- 変形した値の走査 ----

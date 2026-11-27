@@ -466,9 +466,33 @@ class ScanBeforeGit(Base):
         self.assertNotIn(HOST, output.render(env))
 
 
+@contextlib.contextmanager
+def scripted_link(root, rel, texts):
+    """rel（実物は通常のファイル）を、読むたびに texts の次の文字列を返すリンクに見せる（最後の文字列を繰り返す）。tree_guard の
+    _readlink そのものを差し替えるので、区切りを / にする前の綴り（\\ を含む文字列）もそのまま見せられる。読んだ文字列の並びを返す"""
+    key = _fold(os.path.join(root, *rel.split("/")))
+    seen = []
+    original_lstat = tree_guard._lstat
+    original_readlink = tree_guard._readlink
+
+    def lstat(path):
+        return (_LinkStat(), False) if _fold(path) == key else original_lstat(path)
+
+    def readlink(path):
+        if _fold(path) != key:
+            return original_readlink(path)
+        text = texts[min(len(seen), len(texts) - 1)]
+        seen.append(text)
+        return text
+
+    with mock.patch.object(tree_guard, "_lstat", lstat), mock.patch.object(tree_guard, "_readlink", readlink):
+        yield seen
+
+
 class LinkTextRecord(Base):
-    """LD-109 の (7): リンクの文字列は戻せる形で記録する（UTF-8 で表せないバイト・サロゲートは backslashreplace の形）。表せない
-    バイトだけが違う差し替えも B30 が変化として報告する。ネットワークの判定は今のまま（サロゲートを U+FFFD にした文字列）"""
+    """LD-109 の (7): リンクの文字列は戻せる形で記録する（UTF-8 で表せないときは ["l", \\ を \\\\ にして表せないバイトを \\xNN に
+    した文字列, "b"]）。表せないバイトだけが違う差し替えも、もともと \\x と 16 進を含む表せる文字列との差し替えも、B30 が変化として
+    報告する。ネットワークの判定は今のまま（サロゲートを U+FFFD にした文字列）"""
 
     def raw(self, low):
         """表せない文字列（Windows は対にならないサロゲート、ほかの OS は不正なバイトを os.fsdecode で戻したもの）"""
@@ -477,12 +501,16 @@ class LinkTextRecord(Base):
         return os.fsdecode(b"x" + bytes([0xE0 + low]))
 
     def recorded(self, low):
-        """raw(low) の記録の形（元のバイト列を UTF-8 として解き、表せないバイトを \\xNN にしたもの）"""
+        """raw(low) の記録の文字列（元のバイト列を UTF-8 として解き、表せないバイトを \\xNN にしたもの）"""
         if os.name == "nt":
             data = chr(0xD800 + low).encode("utf-8", "surrogatepass")
         else:
             data = bytes([0xE0 + low])
         return "x" + "".join(B + "x%02x" % byte for byte in data)
+
+    def entry(self, low):
+        """raw(low) の記録（印 b つき）"""
+        return ["l", self.recorded(low), "b"]
 
     def verify(self):
         return tree_guard.verify_envelope(tl.RUN_ID, deps=self.deps)
@@ -495,7 +523,7 @@ class LinkTextRecord(Base):
                 with fake_links(target, {"docs": self.raw(9)}) as calls:
                     env = self.snapshot()
                 self.assertEqual((env["exit"], calls), (0, []), env["display"])
-                self.assertEqual(self.before_record()["entries"]["docs"], ["l", self.recorded(9)])
+                self.assertEqual(self.before_record()["entries"]["docs"], self.entry(9))
                 # 同じ文字列なら差分 0
                 with fake_links(target, {"docs": self.raw(9)}):
                     env = self.verify()
@@ -523,8 +551,37 @@ class LinkTextRecord(Base):
         self.assertEqual(calls, [])
         self.assert_stopped(env, ["docs"])
         entry = self.before_record()["entries"]["docs"]
-        self.assertEqual(entry[0], "l")
+        self.assertEqual((entry[0], entry[2]), ("l", "b"))
         self.assertTrue(entry[1].endswith(self.recorded(9)), entry[1])
+
+    def test_not_confused_with_a_plain_text_of_escapes(self):
+        # LD-109 の (7) の残り: 表せない文字列の記録の文字列（\xNN の並び）と、もともとその並びを含む表せる文字列は、印 b で分かれる
+        # （前は同じ記録になり、その差し替えを B30 が見なかった）。_readlink を直に差し替えて、区切りを / にする前の綴りを見せる
+        target = self.walk_target("record-confusion")
+        self.use_target(target)
+        plain = self.recorded(9)
+        with scripted_link(target, "docs", [self.raw(9)]):
+            self.assertEqual(self.snapshot()["exit"], 0)
+        self.assertEqual(self.before_record()["entries"]["docs"], self.entry(9))
+        with scripted_link(target, "docs", [plain]):
+            env = self.verify()
+        self.assertEqual((env["exit"], env["data"]["result"]), (12, "changed"), env["display"])
+        self.assertIn({"area": "worktree", "path": "docs", "change": "modified"}, env["data"]["changes"])
+        after = safe_io.read_json(os.path.join(paths.work_dir(self.deps, tl.RUN_ID), tree_guard.AFTER_NAME), max_bytes=64 * 1024 * 1024)
+        self.assertEqual(after["entries"]["docs"], ["l", plain])
+
+    def test_entry_form_is_one_to_one(self):
+        # 戻せる形は、元のバイト列ごとに 1 つに決まる（もともとの \ は \\ に、表せないバイトは \xNN に）
+        if os.name == "nt":
+            first, second = "a" + B + "x" + chr(0xD800), "a" + chr(0xD800) + B + "x"
+            self.assertEqual(tree_guard._link_entry(first), ["l", "a" + B + B + "x" + B + "xed" + B + "xa0" + B + "x80", "b"])
+        else:
+            first = os.fsdecode(b"a" + bytes([92]) + b"xe9" + bytes([0xE9]))
+            second = os.fsdecode(b"a" + bytes([0xE9]) + bytes([92]) + b"xe9")
+            self.assertEqual(tree_guard._link_entry(first), ["l", "a" + B + B + "xe9" + B + "xe9", "b"])
+        self.assertNotEqual(tree_guard._link_entry(first), tree_guard._link_entry(second))
+        self.assertEqual(tree_guard._link_entry("a" + B + "xe9"), ["l", "a" + B + "xe9"])
+        self.assertEqual(tree_guard._link_entry(None), ["l", None])
 
     def test_real_symlink_bytes(self):
         # Windows でない OS の実物: 不正なバイトを持つシンボリックリンクの文字列（ローカルの相対）を差し替える
@@ -538,7 +595,7 @@ class LinkTextRecord(Base):
             self.skipTest("環境: シンボリックリンクを作れない")
         self.use_target(target)
         self.assertEqual(self.snapshot()["exit"], 0)
-        self.assertEqual(self.before_record()["entries"]["lnk"], ["l", "x" + B + "xe9"])
+        self.assertEqual(self.before_record()["entries"]["lnk"], ["l", "x" + B + "xe9", "b"])
         os.remove(link)
         os.symlink(b"x" + bytes([0xE8]), os.fsencode(link))
         env = self.verify()
@@ -550,26 +607,8 @@ class JudgeKey(Base):
     """LD-109 の (8): リンクの判定の鍵は (相対パス, 文字列)。git を呼ぶ前の走査と記録の段で読んだ文字列が違えば、記録の段の文字列も
     判定する（同じ文字列なら 1 回だけ判定する）"""
 
-    @contextlib.contextmanager
     def changing_link(self, root, rel, texts):
-        """rel（実物は通常のファイル）を、読むたびに texts の次の文字列を返すリンクに見せる（最後の文字列を繰り返す）"""
-        key = _fold(os.path.join(root, *rel.split("/")))
-        seen = []
-        original_lstat = tree_guard._lstat
-        original_readlink = tree_guard._readlink
-
-        def lstat(path):
-            return (_LinkStat(), False) if _fold(path) == key else original_lstat(path)
-
-        def readlink(path):
-            if _fold(path) != key:
-                return original_readlink(path)
-            text = texts[min(len(seen), len(texts) - 1)]
-            seen.append(text)
-            return text
-
-        with mock.patch.object(tree_guard, "_lstat", lstat), mock.patch.object(tree_guard, "_readlink", readlink):
-            yield seen
+        return scripted_link(root, rel, texts)
 
     def test_text_read_again_is_judged(self):
         # 走査で読んだときはローカルの文字列、記録の段で読み直したときはネットワークの綴り（診断の間の差し替え）。前は相対パスだけを

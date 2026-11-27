@@ -290,7 +290,14 @@ class RemoteValue(unittest.TestCase):
         for code in list(range(0x200B, 0x200E)) + list(range(0x2060, 0x2065)) + [0xFEFF]:
             with self.subTest(zero_width=hex(code)):
                 self.assertTrue(git_ro.has_control_characters("a" + chr(code) + "b"))
-        for text in ("https://example.invalid/a b", "機能", "", None, b"\r", chr(0x2065), chr(0x206A), chr(0x200A), chr(0x3000)):
+        # LD-109 の (5): 隠し文字の表（report/mask の一覧と Unicode の Cf のすべて）を共有する。前の期待（U+2065・U+206A は通す）は
+        # この決定と合わないので、通さない側へ移した（U+206A は Cf、U+2065 は report/mask の一覧の U+2060〜U+2069 の中）
+        mask_list = [0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x180E, 0x2065, 0x3164, 0xFFA0, 0xE0000, 0xE0041, 0xE007F]
+        format_chars = [0x00AD, 0x0600, 0x0605, 0x06DD, 0x070F, 0x08E2, 0x206A, 0x206F, 0xFFF9, 0xFFFB, 0x110BD, 0x1D173, 0xE0001]
+        for code in mask_list + format_chars:
+            with self.subTest(hidden=hex(code)):
+                self.assertTrue(git_ro.has_control_characters("a" + chr(code) + "b"))
+        for text in ("https://example.invalid/a b", "機能", "", None, b"\r", chr(0x200A), chr(0x3000), chr(0x00A0), chr(0xFFFC)):
             with self.subTest(accepted=repr(text)):
                 self.assertFalse(git_ro.has_control_characters(text))
 

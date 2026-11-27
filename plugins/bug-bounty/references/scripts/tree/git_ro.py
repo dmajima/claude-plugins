@@ -48,7 +48,7 @@ import threading
 import unicodedata
 
 from core import deps as deps_mod
-from core import envpolicy, gitshape, netspell, paths, safe_io
+from core import envpolicy, gitshape, hiddenchars, netspell, paths, safe_io
 
 # ---- 固定のフラグと環境 ----
 
@@ -846,22 +846,18 @@ def _check_alternates(meta, folder, label):
 # 最後の . の前の全体、あるときは最初の . の前）で確かめる（正規表現の後戻りを作らない）
 _KEY_SECTION = re.compile(r"[A-Za-z0-9.-]+")
 _KEY_VARIABLE = re.compile(r"[A-Za-z0-9-]+")
-# 鍵と remote の URL に置かない文字の種類（制御文字〔CR・LF・TAB・ESC・NUL・DEL・U+0085 など〕と、行と段落の区切り）
+# 鍵と remote の URL に置かない文字の種類（制御文字〔CR・LF・TAB・ESC・NUL・DEL・U+0085 など〕と、行と段落の区切り）。表示の上で
+# 見えずに文字の並びや区切りを変える文字は、core/hiddenchars の隠し文字の表（LD-109 の (5)。report/mask と共有する 1 つの表。方向の
+# 制御〔LD-107 の (2)〕・幅の無い文字〔LD-108 の (9)〕・タグ文字・Unicode の Cf のすべてを含む）で決める。tree_guard の表示の
+# 置き換え（_shown）もこの関数で決める
 _CONTROL_CATEGORIES = frozenset(("Cc", "Zl", "Zp"))
-# 表示の上で見えずに文字の並びや区切りを変える文字。tree_guard の表示の置き換え（_shown）もこの関数で決める:
-# - LD-107 の (2): 方向の制御（同じ行の後ろの文字の並びを入れ替える。U+061C・U+200E・U+200F・U+202A〜U+202E・U+2066〜U+2069）
-# - LD-108 の (9): 幅の無い文字（U+200B〜U+200D・U+2060〜U+2064・U+FEFF。report/mask の隠し文字の一覧にあるもの）
-_DISPLAY_CONTROLS = frozenset(
-    [0x061C, 0x200E, 0x200F] + list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A))
-    + list(range(0x200B, 0x200E)) + list(range(0x2060, 0x2065)) + [0xFEFF]
-)
 
 
 def has_control_characters(text):
     """文字列に制御文字（Unicode の Cc。CR・LF・TAB・ESC・NUL・DEL・U+0085 など）か、行と段落の区切り（Zl・Zp。U+2028・
-    U+2029）か、方向の制御（LD-107 の (2)）か、幅の無い文字（LD-108 の (9)）があるか（LD-106 の (1)(11)。文字列でなければ偽）"""
+    U+2029）か、隠し文字の表（core/hiddenchars。LD-109 の (5)）の文字があるか（LD-106 の (1)(11)。文字列でなければ偽）"""
     return isinstance(text, str) and any(
-        unicodedata.category(ch) in _CONTROL_CATEGORIES or ord(ch) in _DISPLAY_CONTROLS for ch in text
+        unicodedata.category(ch) in _CONTROL_CATEGORIES or hiddenchars.is_hidden(ch) for ch in text
     )
 
 

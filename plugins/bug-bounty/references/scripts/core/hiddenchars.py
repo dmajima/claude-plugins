@@ -1,0 +1,52 @@
+# 隠し文字の表（LD-109 の (5)。rev-sec-final6 の I-9）。表示の上で見えずに、文字の並び・区切り・読み取りを変え得る文字の 1 つの
+# 表を、tree/git_ro の has_control_characters（リモートの値と設定の鍵の判定）・tree/tree_guard の表示の置き換え（_shown）・
+# report/mask の scrub（報告書の隠し文字の印）が共有する（前は 3 か所で一覧が違い、タグ文字などが表示を通った）
+# - 表は 2 つの和: (1) RANGES（制御文字〔改行・タブ・CR を除く。CR は mask が先に LF にする〕・結合書記素の結合子・ハングルの
+#   埋め字・Khmer の見えない母音・Mongolian の母音の区切り・幅の無い文字・方向の制御・行と段落の区切り・BOM・タグ文字の範囲。
+#   前の report/mask の一覧と同じ） (2) Unicode の Cf（書式の文字）のすべて（動いている Python の unicodedata で決める。ソフト
+#   ハイフン・アラビアの数の印・U+206A〜U+206F・U+FFF9〜U+FFFB・音楽の記号の書式の文字なども入る）
+# - 文字そのものはソースに書かず、符号位置の範囲から実行時に組み立てる
+# - 呼び手ごとの違い: has_control_characters はこの表に加えて改行・タブ・CR（Unicode の Cc）も当てる。scrub は改行とタブを残す
+#   （CR は先に LF にそろえる）。_shown はこの表に当たる文字と表せない文字（サロゲート）を U+FFFD にする
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import unicodedata
+
+# 前の report/mask の一覧（符号位置の範囲。両端を含む）
+RANGES = (
+    (0x0000, 0x0008),
+    (0x000B, 0x000C),
+    (0x000E, 0x001F),
+    (0x007F, 0x009F),
+    (0x034F, 0x034F),
+    (0x061C, 0x061C),
+    (0x115F, 0x1160),
+    (0x17B4, 0x17B5),
+    (0x180E, 0x180E),
+    (0x200B, 0x200F),
+    (0x2028, 0x202E),
+    (0x2060, 0x2069),
+    (0x3164, 0x3164),
+    (0xFEFF, 0xFEFF),
+    (0xFFA0, 0xFFA0),
+    (0xE0000, 0xE007F),
+)
+# 書式の文字の分類（Unicode の Cf はすべて隠し文字に入れる）
+CATEGORY = "Cf"
+
+_CODES = frozenset(code for low, high in RANGES for code in range(low, high + 1))
+
+
+def is_hidden(ch):
+    """1 文字が隠し文字の表（RANGES か Unicode の Cf）に当たるか"""
+    return ord(ch) in _CODES or unicodedata.category(ch) == CATEGORY
+
+
+def has_hidden(text):
+    """文字列に隠し文字の表の文字があるか（文字列でなければ偽）"""
+    return isinstance(text, str) and any(is_hidden(ch) for ch in text)

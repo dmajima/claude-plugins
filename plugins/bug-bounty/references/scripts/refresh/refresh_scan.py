@@ -31,7 +31,7 @@ import re
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from core import BBError, jsonio, knowledge, output, paths, safe_io, schema, window
+from core import BBError, hiddenchars, jsonio, knowledge, output, paths, safe_io, schema, window
 from core import deps as deps_mod
 
 SCAN_SCHEMA = "bb.refresh-scan/1"
@@ -142,13 +142,13 @@ CONFIRM_TEXT = {
     "baseline_missing": "比較の基準がありません（出典台帳 provenance.json に記録したコミットが無い）",
 }
 
-# 表示に使わない文字（制御文字・行と段落の区切り・幅の無い文字・書字方向の制御・BOM）の符号位置の範囲
-_HIDDEN_RANGES = ((0x00, 0x1F), (0x7F, 0x9F), (0x200B, 0x200F), (0x2028, 0x202E), (0x2060, 0x206F), (0xFEFF, 0xFEFF))
+# 表示に使わない文字: 共有の隠し文字の表（core/hiddenchars。制御文字・行と段落の区切り・幅の無い文字・書字方向の制御・BOM・
+# タグ文字・Unicode の Cf のすべてなど。LD-109 の (5)）と、表に入らない改行・タブ・CR（前のこの節の一覧と同じく空白にする）
+_LINE_CONTROLS = ("\t", "\n", "\r")
 
 
 def _is_hidden(ch):
-    code = ord(ch)
-    return any(low <= code <= high for low, high in _HIDDEN_RANGES)
+    return ch in _LINE_CONTROLS or hiddenchars.is_hidden(ch)
 
 
 # ---- 小さな部品 ----
