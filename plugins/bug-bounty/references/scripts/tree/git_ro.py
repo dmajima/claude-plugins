@@ -43,6 +43,7 @@ import os
 import re
 import secrets
 import stat
+import struct
 import subprocess
 import threading
 import unicodedata
@@ -591,10 +592,36 @@ def classify(call, raw):
 #   Windows でない OS の受け入れの判定の検索と読み取りの権限は core/gitshape.accept_git_dir
 # - git の版は固定の `git --version`（同じ作業用のフォルダ）で読み、2.38 より前か読めなければ git を呼ばない（LD-99 の (8)。
 #   同じ処理の中では実行ファイルごとに結果を使い回す）
+# - LD-109 の (12): git のフォルダの索引（index）の頭と拡張の並びだけを厳しく読み（index_extensions。v2〜v4。項目は長さだけを
+#   数えて飛ばし、拡張の並びが末尾のハッシュの前でちょうど終わること。ハッシュの長さは対象の extensions.objectFormat による）、
+#   sparse の形（sdir の拡張）か分割の形（link の拡張）なら git を呼ばない（細目 sparse_index・split_index。git の ls-files -s は
+#   索引を読む段で、sparse の形を展開して tree のオブジェクトを .git/objects に書き〔既にあれば mtime を更新〕、分割の形の
+#   sharedindex の mtime を更新する。どちらも設定の鍵では止まらない）。形が合わなければ git を呼ばない（細目 index_unreadable）。
+#   大きさの上限は INDEX_MAX_BYTES。読み方は git を呼ぶかの判定にだけ使い、索引の中身の解釈は今までどおり git に任せる。
+#   この確かめは対象のリポジトリを読む呼び出し（run の既定）にかけ、利用者の保存先のリポジトリの除外の確認（exclusion_detail。
+#   run の storage）には、git のフォルダと共有のフォルダがその作業ツリーの根の中にあるとき（ふつうの .git）はかけない（利用者自身の
+#   リポジトリで、対象に書かない約束の外。止めすぎを避ける）。保存先は paths.resolve_data_root と _fixed_repo_still_valid が、
+#   作業ツリーの根が対象と重なるリポジトリを先に外すが、git worktree や gitfile で git のフォルダか共有のフォルダが根の外にある形は
+#   対象の中を指し得るので、その形にはかける
 # - 設定と版の読み取りは、Deps.git の偽物ではなく本物の git（_meta_runner。Deps.env の PATH から探す）を使う
 
 META_MAX_BYTES = 1024 * 1024
 WALK_MAX_ENTRIES = 100000
+# LD-109 の (12): 索引を読む大きさの上限（ls-files -s の出力の上限 OUT_LIMIT と同じ 32 MiB。索引がこれを超える対象は、出力も
+# 上限を超えて検査不能になる）と、対象の extensions.objectFormat ごとのハッシュの長さ（鍵が無ければ sha1）
+INDEX_MAX_BYTES = OUT_LIMIT
+INDEX_HASH_SIZES = {"sha1": 20, "sha256": 32}
+OBJECT_FORMAT_KEY = "extensions.objectformat"
+# 索引の拡張の印（sdir: sparse の形・link: 分割の形）
+INDEX_EXT_SPARSE = b"sdir"
+INDEX_EXT_SPLIT = b"link"
+_INDEX_SIGNATURE = b"DIRC"
+_INDEX_VERSIONS = (2, 3, 4)
+# 項目の頭（ctime・mtime の 8 バイトずつと、dev・ino・mode・uid・gid・size の 4 バイトずつ）の長さと、flags の名前の長さの部分と
+# CE_EXTENDED の印
+_INDEX_ENTRY_HEAD = 40
+_INDEX_NAME_MASK = 0x0FFF
+_INDEX_EXTENDED = 0x4000
 MIN_GIT_VERSION = (2, 38)
 _VERSION_LINE = re.compile(r"git version (\d+)\.(\d+)(?:\.(\d+))?(?:[.\s(].*)?\s*")
 # 実行ファイル（normcase）ごとの版の確かめの結果（(種類か None, 細目か None)）。同じ処理の中で使い回す
@@ -624,10 +651,14 @@ DETAIL_CEILING = "ceiling"
 # （FIFO・ソケット・装置）
 DETAIL_NAME_UNREPRESENTABLE = "name_unrepresentable"
 DETAIL_SPECIAL_FILE = "special_file"
+# LD-109 の (12): 索引が sparse の形・分割の形・形が読めない
+DETAIL_SPARSE_INDEX = "sparse_index"
+DETAIL_SPLIT_INDEX = "split_index"
+DETAIL_INDEX_UNREADABLE = "index_unreadable"
 DETAILS = (DETAIL_LINK, DETAIL_UNREADABLE, DETAIL_LIMIT, DETAIL_INCLUDE, DETAIL_ALTERNATES, DETAIL_NONCANONICAL,
            DETAIL_NOT_ACCEPTED, DETAIL_GIT_VERSION, DETAIL_CONFIG, DETAIL_SCRATCH, DETAIL_WORKTREE, DETAIL_PATH_SETTING,
            DETAIL_CONFIG_KEY, DETAIL_PARTIAL_CLONE, DETAIL_REMOTE_FILES, DETAIL_REFSTORAGE, DETAIL_CEILING,
-           DETAIL_NAME_UNREPRESENTABLE, DETAIL_SPECIAL_FILE)
+           DETAIL_NAME_UNREPRESENTABLE, DETAIL_SPECIAL_FILE, DETAIL_SPARSE_INDEX, DETAIL_SPLIT_INDEX, DETAIL_INDEX_UNREADABLE)
 # LD-102 の (2): 対象の設定にあれば git を呼ばない鍵（git の読み取りの命令がパスとして開き、その先のリンクを git がたどり得る。
 # 小文字。利用者のグローバルの設定の値は扱わない）
 PATH_SETTING_KEYS = frozenset(("core.excludesfile", "core.attributesfile"))
@@ -650,9 +681,10 @@ class Metadata(object):
     """inspect_metadata の結果。network はネットワークや装置の場所を指す値かリンクがあった所の名前（.git・.git/config など）、
     unverified は確かめられなかった所の名前、reasons はその細目（unverified と同じ順。どちらも値は入れない）。failure は git の版や
     設定を読む git を動かせなかった種類（GIT_MISSING など）。bare は bare の形の段で止めたか、git_dir・common_dir・work_tree は
-    確かめた git のフォルダ・共有のフォルダ・作業ツリーの根（見つからない・止めたときは None）"""
+    確かめた git のフォルダ・共有のフォルダ・作業ツリーの根（見つからない・止めたときは None）。object_format は共有のフォルダの
+    設定の extensions.objectFormat の値（最後のもの。無ければ None。LD-109 の (12) の索引のハッシュの長さ）"""
 
-    __slots__ = ("network", "unverified", "reasons", "failure", "bare", "git_dir", "common_dir", "work_tree")
+    __slots__ = ("network", "unverified", "reasons", "failure", "bare", "git_dir", "common_dir", "work_tree", "object_format")
 
     def __init__(self):
         self.network = []
@@ -663,6 +695,7 @@ class Metadata(object):
         self.git_dir = None
         self.common_dir = None
         self.work_tree = None
+        self.object_format = None
 
     def note(self, label, detail):
         self.unverified.append(label)
@@ -1051,6 +1084,11 @@ def _check_config(meta, meta_git, folder, folder_label, name, bases=(), found=No
     if entries is None:
         meta.note(label, detail or DETAIL_CONFIG)
         return
+    if name == "config":
+        # LD-109 の (12): 索引のハッシュの長さを決める extensions.objectFormat（git と同じく最後の値）
+        formats = [value for key, value in entries if key.lower() == OBJECT_FORMAT_KEY]
+        if formats:
+            meta.object_format = formats[-1]
     # 値と、URL の書き換えの base（鍵の小節）のネットワークの綴り。鍵の形が違っても先に見る（git の鍵は改行を含まないので、
     # バイト列で受けた出力の鍵と値の切れ目は git と同じ）
     if any(value is not None and _network_text(value, bases) for _key, value in entries) or \
@@ -1076,6 +1114,127 @@ def _check_config(meta, meta_git, folder, folder_label, name, bases=(), found=No
     # 鍵が何度あっても（git は最後の値を使う）、どれもが確かめた根と同じ所を指すときだけ受ける。値の無い鍵も受けない
     if any(key.lower() == WORKTREE_KEY and not gitshape.worktree_matches(value, found) for key, value in entries):
         meta.note(label, DETAIL_WORKTREE)
+
+
+def _index_varint(data, offset, end):
+    """git の decode_varint（索引 v4 の名前の前の削る長さ）。(値, 次の位置)。範囲の外・桁あふれは (None, None)"""
+    if offset >= end:
+        return None, None
+    byte = data[offset]
+    offset += 1
+    value = byte & 0x7F
+    while byte & 0x80:
+        if offset >= end or value > (1 << 56):
+            return None, None
+        value += 1
+        byte = data[offset]
+        offset += 1
+        value = (value << 7) + (byte & 0x7F)
+    return value, offset
+
+
+def index_extensions(data, hash_size):
+    """LD-109 の (12): 索引のバイト列の拡張の印の並び（形が合わなければ None）。頭（DIRC・版 2〜4・項目の数）を確かめ、項目は
+    長さだけを数えて飛ばす（read-cache.c の create_from_disk と同じ数え方。名前は組み立てない）。v2・v3 は名前の長さ（flags の
+    下の 12 ビット。0xFFF なら NUL まで）から 8 バイトの境までの長さで、名前の後ろの詰め物は NUL だけ。v4 は削る長さ（varint）と
+    残りの名前（NUL で終わる）で、前の項目の名前の長さから全体の長さを数える。拡張の並びは末尾のハッシュ（hash_size バイト）の前で
+    ちょうど終わること。git より厳しい所（v2 の拡張の flags・詰め物の NUL・名前の長さの食い違い・余りのバイト）も None にする"""
+    end = len(data) - hash_size
+    if end < 12 or data[:4] != _INDEX_SIGNATURE:
+        return None
+    version, count = struct.unpack(">II", data[4:12])
+    if version not in _INDEX_VERSIONS:
+        return None
+    offset = 12
+    previous = None
+    for _index in range(count):
+        flags_at = offset + _INDEX_ENTRY_HEAD + hash_size
+        if flags_at + 2 > end:
+            return None
+        flags = (data[flags_at] << 8) | data[flags_at + 1]
+        name_at = flags_at + 2
+        if flags & _INDEX_EXTENDED:
+            if version < 3:
+                return None
+            name_at += 2
+        length = flags & _INDEX_NAME_MASK
+        if version == 4:
+            strip, name_at = _index_varint(data, name_at, end)
+            if strip is None:
+                return None
+            copied = 0
+            if previous is not None:
+                if previous < strip:
+                    return None
+                copied = previous - strip
+            nul = data.find(b"\0", name_at, end)
+            if nul < 0:
+                return None
+            suffix = nul - name_at
+            if length == _INDEX_NAME_MASK:
+                length = suffix + copied
+                if length < _INDEX_NAME_MASK:
+                    return None
+            elif suffix != length - copied:
+                return None
+            previous = length
+            offset = nul + 1
+            continue
+        if length == _INDEX_NAME_MASK:
+            nul = data.find(b"\0", name_at, end)
+            if nul < 0:
+                return None
+            length = nul - name_at
+            if length < _INDEX_NAME_MASK:
+                return None
+        stop = offset + ((name_at - offset + length + 8) & ~7)
+        if stop > end or b"\0" in data[name_at:name_at + length] or any(data[name_at + length:stop]):
+            return None
+        offset = stop
+    names = []
+    while offset < end:
+        if offset + 8 > end:
+            return None
+        names.append(bytes(data[offset:offset + 4]))
+        offset += 8 + struct.unpack(">I", data[offset + 4:offset + 8])[0]
+    if offset != end:
+        return None
+    return names
+
+
+def _check_index(meta, git_dir, git_label):
+    """LD-109 の (12): git のフォルダの索引（index）の頭と拡張の並びを確かめる。sparse の形（sdir）なら sparse_index、分割の形
+    （link）なら split_index、形が合わない・objectFormat が分からないなら index_unreadable、大きすぎれば limit（どれも git を
+    呼ばない）。索引が無いなら通す（git は空の索引として扱う）"""
+    label = git_label + "/index"
+    path, st = _vet(meta, git_dir, ["index"], label)
+    if path is None:
+        return
+    if not stat.S_ISREG(st.st_mode):
+        meta.note(label, DETAIL_INDEX_UNREADABLE)
+        return
+    if st.st_size > INDEX_MAX_BYTES:
+        meta.note(label, DETAIL_LIMIT)
+        return
+    hash_size = INDEX_HASH_SIZES.get(meta.object_format if meta.object_format is not None else "sha1")
+    if hash_size is None:
+        meta.note(label, DETAIL_INDEX_UNREADABLE)
+        return
+    try:
+        data = safe_io.read_bytes(path, max_bytes=INDEX_MAX_BYTES)
+    except safe_io.SafeIOError as exc:
+        if exc.kind == "too_large":
+            meta.note(label, DETAIL_LIMIT)
+        elif exc.kind != "missing":
+            meta.note(label, DETAIL_UNREADABLE)
+        return
+    names = index_extensions(data, hash_size)
+    if names is None:
+        meta.note(label, DETAIL_INDEX_UNREADABLE)
+    elif INDEX_EXT_SPARSE in names:
+        meta.note(label, DETAIL_SPARSE_INDEX)
+    elif INDEX_EXT_SPLIT in names:
+        meta.note(label, DETAIL_SPLIT_INDEX)
 
 
 def _check_remote_files(meta, folder, label):
@@ -1119,10 +1278,11 @@ def _discover(meta, cwd):
     return None
 
 
-def inspect_metadata(cwd, deps=None, meta_git=None):
+def inspect_metadata(cwd, deps=None, meta_git=None, storage=False):
     """LD-96 の (3)・LD-97・LD-99: cwd で git が使う .git を git の順で探し、git を呼ぶ前に値とリンクを確かめる（Metadata を返す。
     ファイルシステムは lstat・readlink・リンクの無い経路の小さなファイルの読み取りと、作業用の空のフォルダの作成と削除だけ。
-    設定の読み取りは作業用のフォルダで本物の git に解かせる）"""
+    設定の読み取りは作業用のフォルダで本物の git に解かせる）。storage は利用者の保存先のリポジトリの確かめか（LD-109 の (12) の
+    索引の形の確かめを、git のフォルダが根の外にある形にだけかける）"""
     meta = Metadata()
     found = _discover(meta, cwd)
     if found is None:
@@ -1132,14 +1292,18 @@ def inspect_metadata(cwd, deps=None, meta_git=None):
         meta_git = MetaGit(deps_mod.ensure(deps))
     meta_git.avoid = (found.root, found.git_dir, found.common_dir)
     try:
-        _inspect_found(meta, meta_git, found)
+        _inspect_found(meta, meta_git, found, storage)
     finally:
         if own:
             meta_git.close()
     return meta
 
 
-def _inspect_found(meta, meta_git, found):
+def _inside(path, root):
+    return safe_io.is_within(os.path.normcase(path), os.path.normcase(root))
+
+
+def _inspect_found(meta, meta_git, found, storage=False):
     git_dir, common_dir = found.git_dir, found.common_dir
     _walk_links(meta, common_dir, found.common_label)
     if not safe_io.is_within(os.path.normcase(git_dir), os.path.normcase(common_dir)):
@@ -1159,6 +1323,12 @@ def _inspect_found(meta, meta_git, found):
     if meta.stopped:
         return
     _check_remote_files(meta, common_dir, found.common_label)
+    if meta.stopped:
+        return
+    # LD-109 の (12): 索引の形（作業ツリーごとの索引は git のフォルダの index。objectFormat は上の共有のフォルダの設定で読んだもの）。
+    # 保存先のリポジトリ（storage）は、git のフォルダと共有のフォルダが作業ツリーの根の中にあるときはかけない
+    if not storage or not (_inside(git_dir, found.root) and _inside(common_dir, found.root)):
+        _check_index(meta, git_dir, found.git_label)
     if meta.stopped:
         return
     # LD-106 の (5): 根に天井を付けられないとき（親の綴りに一覧の区切りの文字・制御文字があるなど）は、根が最上位でない限り
@@ -1184,14 +1354,16 @@ def _refusal(call, argv, meta):
     return None
 
 
-def run(call_id, params=(), cwd=None, deps=None, stdin=None):
+def run(call_id, params=(), cwd=None, deps=None, stdin=None, storage=False):
     """表の ID と引数で git を読み取りだけに使う。cwd は絶対パス。git を呼ぶ前に .git を git の順で探して確かめ、
     ネットワークや装置の場所の綴りがあれば NETWORK_PATH、確かめられなければ METADATA_LINK（細目は detail）、bare の形の段なら
     BARE_REPOSITORY、見つからなければ NOT_REPOSITORY を返して git を呼ばない（LD-96 の (3)・LD-97・LD-99）。git は確かめた
     作業ツリーの根を cwd に、その親を GIT_CEILING_DIRECTORIES にして呼ぶ。Deps.git が無い（本番）ときは、git の版が 2.38 より前か
     読めなければ呼ばない。remote_url の値に制御文字があれば、値を返さずに CONTROL_CHARACTERS（LD-106 の (11)）。
     stdin は標準入力を読む呼び出し（Call.stdin）にだけ渡せるバイト列（省けば空。LD-107 の (1)）。Deps.git の偽物には、標準入力を
-    読む呼び出しのときだけ stdin を名前つきで渡す（fn(argv, cwd, stdin=...)。ほかの呼び出しは fn(argv, cwd)）"""
+    読む呼び出しのときだけ stdin を名前つきで渡す（fn(argv, cwd, stdin=...)。ほかの呼び出しは fn(argv, cwd)）。storage は利用者の
+    保存先のリポジトリの除外の確認の呼び出しか（LD-109 の (12)。exclusion_detail だけが真にする。索引の形の確かめは
+    inspect_metadata の storage のとおり）"""
     call = CALLS.get(call_id)
     if call is None:
         raise ValueError("呼び出し表に無い git の呼び出し: %r" % (call_id,))
@@ -1207,7 +1379,7 @@ def run(call_id, params=(), cwd=None, deps=None, stdin=None):
     deps = deps_mod.ensure(deps)
     meta_git = MetaGit(deps)
     try:
-        meta = inspect_metadata(cwd, deps, meta_git)
+        meta = inspect_metadata(cwd, deps, meta_git, storage=storage)
         refused = _refusal(call, argv, meta)
         if refused is not None:
             return refused
@@ -1431,7 +1603,7 @@ def _in_repo_source(source, repo_root, deps):
         if any(part in ("", ".", "..") for part in parts):
             return False
         return source == ".git/info/exclude" or parts[-1] == ".gitignore"
-    common = run("common_dir", cwd=repo_root, deps=deps)
+    common = run("common_dir", cwd=repo_root, deps=deps, storage=True)
     if not common.ok:
         return False
     common_dir = resolve_dir(common.out, repo_root)
@@ -1439,10 +1611,11 @@ def _in_repo_source(source, repo_root, deps):
 
 
 def exclusion_detail(repo_root, deps=None):
-    """4.2 の 5 の除外の確認。{"state": paths.EXCLUDED・NOT_EXCLUDED・UNKNOWN, "reason": 符号, "source": 出どころか None}。
+    """4.2 の 5 の除外の確認（利用者の保存先のリポジトリ。git_ro.run の storage。LD-109 の (12)）。{"state": paths.EXCLUDED・
+    NOT_EXCLUDED・UNKNOWN, "reason": 符号, "source": 出どころか None}。
     git を呼べなかったときは "detail" に git を呼ばなかった理由の細目（GitResult.detail。無ければ None）も入れる（B05 の表示）"""
     root = safe_io.realpath(repo_root)
-    result = run("check_ignore", (PROBE_RELPATH,), cwd=root, deps=deps)
+    result = run("check_ignore", (PROBE_RELPATH,), cwd=root, deps=deps, storage=True)
     if not result.ok:
         return {"state": paths.UNKNOWN, "reason": result.kind, "source": None, "detail": result.detail}
     if result.code == 1:
@@ -1454,7 +1627,7 @@ def exclusion_detail(repo_root, deps=None):
         return {"state": paths.NOT_EXCLUDED, "reason": "negated", "source": parsed["source"]}
     if not _in_repo_source(parsed["source"], root, deps):
         return {"state": paths.NOT_EXCLUDED, "reason": "outside_repo_source", "source": parsed["source"]}
-    tracked = run("tracked_under", (TRACKED_RELPATH,), cwd=root, deps=deps)
+    tracked = run("tracked_under", (TRACKED_RELPATH,), cwd=root, deps=deps, storage=True)
     if not tracked.ok:
         return {"state": paths.UNKNOWN, "reason": tracked.kind, "source": parsed["source"], "detail": tracked.detail}
     if split_nul(tracked.out):

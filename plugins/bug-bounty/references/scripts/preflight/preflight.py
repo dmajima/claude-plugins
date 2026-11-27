@@ -1071,6 +1071,12 @@ GIT_DETAIL_LABELS = {
     git_ro.DETAIL_NAME_UNREPRESENTABLE: "git のフォルダの中に、UTF-8 で表せない名前（不正なバイト・対にならないサロゲート）のリンクか"
                                         "フォルダがあるので git を呼んでいない",
     git_ro.DETAIL_SPECIAL_FILE: "git のフォルダの中に、フォルダとふつうのファイルのほかの種類（FIFO・ソケット・装置）があるので git を呼んでいない",
+    # LD-109 の (12)
+    git_ro.DETAIL_SPARSE_INDEX: "git の索引が sparse の形（sparse index）なので git を呼んでいない（git は索引を読む段で tree のオブジェクトを"
+                                ".git に書くため）",
+    git_ro.DETAIL_SPLIT_INDEX: "git の索引が分割の形（split index）なので git を呼んでいない（git は索引を読む段で共有の索引の更新時刻を"
+                               "書き換えるため）",
+    git_ro.DETAIL_INDEX_UNREADABLE: "git の索引（index）の頭か拡張の並びが読めない形なので git を呼んでいない",
 }
 # git_ro が確かめの結果として git を呼ばなかった種類（B05 の表示に理由を出す）
 GIT_REFUSAL_KINDS = (git_ro.NETWORK_PATH, git_ro.METADATA_LINK, git_ro.BARE_REPOSITORY)
@@ -1094,6 +1100,10 @@ GIT_REFUSAL_HINTS = {
     # LD-109 の (6)(9)
     git_ro.DETAIL_NAME_UNREPRESENTABLE: _COPY_HINT,
     git_ro.DETAIL_SPECIAL_FILE: _COPY_HINT,
+    # LD-109 の (12)
+    git_ro.DETAIL_SPARSE_INDEX: _COPY_HINT,
+    git_ro.DETAIL_SPLIT_INDEX: _COPY_HINT,
+    git_ro.DETAIL_INDEX_UNREADABLE: _COPY_HINT,
 }
 
 
