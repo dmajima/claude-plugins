@@ -16,6 +16,9 @@
 #   作業ツリーをたどる git を呼ばずに通る
 # - 新しい未追跡の一覧は、前の ls-files --others と同じ結果になる（未追跡・無視・追跡・submodule・入れ子のリポジトリ・否定の
 #   パターン・無視されたフォルダの下・フォルダだけの規則と同じ名前のファイル。実際の git で突き合わせる）
+# - LD-109 の (2)(4): 走査は最初の git の呼び出しより前に動くので、走査が止める行は git を 1 つも呼ばない。走査はフォルダごとに
+#   <フォルダ>/.git と <フォルダ>/.gitignore を git と同じ綴りで lstat し直し、畳むのはその lstat が一覧の項目に当たるときだけ（偽物の
+#   lstat と、作れる環境ではフォルダごとの大文字小文字の区別の実物で確かめる）
 # - 綴りは区切りの文字から組み立てる。ホスト名は予約のドメインだけ。実際のネットワーク・名前解決は使わない
 import sys
 
@@ -25,6 +28,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 import contextlib
 import os
 import stat
+import subprocess
 import time
 import unittest
 from unittest import mock
@@ -90,6 +94,14 @@ class _LinkStat(object):
     st_mtime_ns = 0
 
 
+def _link_stat_for(index):
+    """偽物のリンクの lstat（項目ごとに装置と番号を持たせる。LD-109 の (4) の、git と同じ綴りの引き直しでも同じ項目に見えるように）"""
+    st = _LinkStat()
+    st.st_ino = 900000 + index
+    st.st_dev = 4242
+    return st
+
+
 class Followed(AssertionError):
     """リンクの下を一覧・open・stat・realpath した（リンクをたどった）"""
 
@@ -100,13 +112,15 @@ def fake_links(root, spellings):
     readlink の偽物。core/gitprobe にもこの 2 つが渡る）。そのリンクかその下の綴りで os.listdir・os.scandir・os.open・os.stat・
     os.path.realpath が呼ばれたら失敗にする"""
     links = dict((_fold(os.path.join(root, *rel.split("/"))), text) for rel, text in spellings.items())
+    stats = dict((key, _link_stat_for(index)) for index, key in enumerate(sorted(links)))
     calls = []
     original_lstat = tree_guard._lstat
     original_readlink = tree_guard._readlink
 
     def lstat(path):
-        if _fold(path) in links:
-            return _LinkStat(), False
+        key = _fold(path)
+        if key in links:
+            return stats[key], False
         return original_lstat(path)
 
     def readlink(path):
@@ -294,9 +308,11 @@ class Base(unittest.TestCase):
                 self.assertEqual(argv[len(git_ro.GLOBAL_FLAGS) + 1:], ["-z", "-s"])
 
     def assert_stopped_before_ignore(self):
-        """走査が止めたので、作業ツリーをたどる git も、無視の判定の git も呼ばれていない"""
+        """走査が止めたので、作業ツリーをたどる git も、無視の判定の git も呼ばれていない。LD-109 の (2) で走査は最初の git の
+        呼び出しより前に動くので、表の git は 1 つも呼ばれていない"""
         self.assert_only_safe_commands()
         self.assertEqual(self.recorder.ignore_calls(), [])
+        self.assertEqual(self.recorder.calls, [])
 
     def assert_passes(self, env):
         self.assertEqual((env["exit"], env["data"]["status"], env["data"]["link_network"]["count"]), (0, "ok", 0), env["display"])
@@ -992,6 +1008,178 @@ class IgnoreInputLimit(Base):
         self.assertEqual(env["display"][0], B06_UNVERIFIED % tree_guard.REASON_LABELS["limit_ignore_input"] + "。" + tree_guard.WALK_HINT)
         self.assertEqual(self.recorder.ignore_calls(), [])
         self.assertEqual(tree_guard.IGNORE_INPUT_LIMIT, 32 * 1024 * 1024)
+
+
+class _IdLinkStat(object):
+    """lstat がリンクを返したときの形で、装置と番号を持つもの（引き直しの lstat と同じ項目に見せる）"""
+
+    st_mode = stat.S_IFLNK | 0o777
+    st_file_attributes = 0
+    st_size = 0
+    st_mtime_ns = 0
+    st_ino = 424242
+    st_dev = 4242
+
+
+class LstatLookup(Base):
+    """LD-109 の (4)（I-13）: 走査はフォルダごとに <フォルダ>/.git と <フォルダ>/.gitignore を git と同じ綴りで lstat し直す。畳むのは、
+    その lstat が一覧の項目と同じ項目（装置と番号）のときだけ。名前の照合では当たらない名前も、lstat が .git・.gitignore として返せば
+    確かめる（細工した NTFS の大文字小文字の表など）。逆に名前の照合に当たっても lstat が当たらなければ畳まない（フォルダごとの
+    大文字小文字の区別）。.gitignore の名前の照合は止める側の備えとして残る"""
+
+    @staticmethod
+    def exact(path):
+        """綴りのまま比べる鍵（大文字小文字を揃えない。<フォルダ>/.git と <フォルダ>/.GIT を分ける）"""
+        return os.path.normpath(os.path.abspath(path))
+
+    @contextlib.contextmanager
+    def lookup_as(self, mapping):
+        """tree_guard の lstat を差し替え、mapping のパス（<フォルダ>/.git など。綴りのまま比べる）を引くと、別の項目の lstat を返す
+        （None なら無いことにする）"""
+        table = dict((self.exact(path), other) for path, other in mapping.items())
+        original = tree_guard._lstat
+
+        def lstat(path):
+            key = self.exact(path)
+            if key in table:
+                other = table[key]
+                return (None, False) if other is None else original(other)
+            return original(path)
+
+        with mock.patch.object(tree_guard, "_lstat", lstat):
+            yield
+
+    @contextlib.contextmanager
+    def link_seen_as_ignore(self, folder, name, text):
+        """folder/name（実物は通常のファイル）をリンクに見せ、folder/.gitignore の lstat も同じ項目として返す"""
+        keys = (self.exact(os.path.join(folder, name)), self.exact(os.path.join(folder, ".gitignore")))
+        original_lstat = tree_guard._lstat
+        original_readlink = tree_guard._readlink
+        fake = _IdLinkStat()
+
+        def lstat(path):
+            return (fake, False) if self.exact(path) in keys else original_lstat(path)
+
+        def readlink(path):
+            return text if self.exact(path) in keys else original_readlink(path)
+
+        with mock.patch.object(tree_guard, "_lstat", lstat), mock.patch.object(tree_guard, "_readlink", readlink):
+            yield
+
+    def test_lookup_finds_a_git_name_the_matching_misses(self):
+        # <フォルダ>/.git の lstat が、名前の照合では当たらない項目（gitdata）を返す形。その項目を入れ子の .git として確かめ（値が
+        # ネットワークの綴りなら止める）、ローカルなら畳む（前は名前の照合だけで決めたので、確かめも畳みもしなかった）
+        git_folder(self.sb.path("gd"))
+        for row_id, value in (("network", "gitdir: " + UNC + "\n"), ("local", "gitdir: ../../../gd\n")):
+            with self.subTest(id=row_id):
+                target = self.target("top-lookup-" + row_id)
+                folder = os.path.join(target, "vendor", "x")
+                tl.write(os.path.join(folder, "gitdata"), value)
+                tl.write(os.path.join(folder, "f.txt"), "f\n")
+                with self.lookup_as({os.path.join(folder, ".git"): os.path.join(folder, "gitdata")}):
+                    env = self.snapshot()
+                if row_id == "network":
+                    self.assert_network(env, values=["vendor/x/gitdata"])
+                else:
+                    self.assert_passes(env)
+                    entries = self.record(tree_guard.BEFORE_NAME)["entries"]
+                    self.assertEqual(entries.get("vendor/x"), ["d"])
+                    self.assertNotIn("vendor/x/f.txt", entries)
+                    self.assertNotIn("vendor/x/gitdata", entries)
+
+    def test_lookup_without_a_listed_item_is_checked(self):
+        # lstat が当たったのに、一覧の項目のどれとも同じ項目でない（一覧の後に置かれた・番号を持たないファイルシステム）ときも、git が
+        # 引く <フォルダ>/.git として確かめる（畳まない）。一覧から .git を抜く偽物で、一覧の後に置かれた形を見せる
+        target = self.target()
+        folder = os.path.join(target, "vendor", "x")
+        tl.write(os.path.join(folder, ".git"), "gitdir: " + UNC + "\n")
+        tl.write(os.path.join(folder, "f.txt"), "f\n")
+        original = tree_guard._listdir
+
+        def listdir(path):
+            names, failed = original(path)
+            if self.exact(path) == self.exact(folder):
+                names = [name for name in names if name != ".git"]
+            return names, failed
+
+        with mock.patch.object(tree_guard, "_listdir", listdir):
+            env = self.snapshot()
+        self.assert_network(env, values=["vendor/x/.git"])
+
+    def test_lookup_finds_an_ignore_name_the_matching_misses(self):
+        # <フォルダ>/.gitignore の lstat が、名前の照合では当たらない項目（ignorefile。リンクに見せる）を返す形で、無視の判定の git を
+        # 呼ばずに止まる（前は名前の照合だけで決めたので、ふつうのリンクとして通した）
+        for row_id, text, network in (("local", "elsewhere", False), ("network", UNC, True)):
+            with self.subTest(id=row_id):
+                target = self.target("top-ignore-" + row_id)
+                folder = os.path.join(target, "docs")
+                tl.write(os.path.join(folder, "ignorefile"), "*.log\n")
+                tl.write(os.path.join(folder, "a.log"), "x\n")
+                with self.link_seen_as_ignore(folder, "ignorefile", text):
+                    env = self.snapshot()
+                if network:
+                    self.assert_network(env, links=["docs/ignorefile"], reasons=("worktree_link_network",))
+                else:
+                    self.assert_unverified(env, ["docs/ignorefile"], reasons=("ignore_file_unverified",))
+
+    def test_name_match_without_lookup_is_not_folded(self):
+        # フォルダごとに大文字小文字を区別する設定（NTFS のフォルダの印・ext4 の casefold）の形: sub/.GIT はあるが、git と同じ綴りの
+        # lstat("sub/.git") は当たらない。git は sub を入れ子のリポジトリとみなさずに中を一覧するので、走査も畳まずに中を載せる
+        # （前は根で大文字小文字を区別しないと分かると畳んだので、B30 が sub/a.txt の変化を見なかった）
+        target = self.target()
+        sub = os.path.join(target, "sub")
+        tl.write(os.path.join(sub, ".GIT"), "")
+        tl.write(os.path.join(sub, "a.txt"), "a\n")
+        with self.lookup_as({os.path.join(sub, ".git"): None}):
+            env = self.snapshot()
+            self.assert_passes(env)
+            entries = self.record(tree_guard.BEFORE_NAME)["entries"]
+            self.assertIn("sub/a.txt", entries)
+            self.assertIn("sub/.GIT", entries)
+            tl.append(os.path.join(sub, "a.txt"), "changed\n")
+            env = self.verify()
+        self.assertEqual((env["exit"], env["data"]["result"]), (12, "changed"), env["display"])
+        self.assertIn({"area": "worktree", "path": "sub/a.txt", "change": "modified"}, env["data"]["changes"])
+
+    def test_ignore_name_match_still_stops(self):
+        # 名前の照合に当たっても <フォルダ>/.gitignore の lstat が当たらない形でも、名前の照合は止める側の備えとして残る
+        target = self.target()
+        tl.write(os.path.join(target, "docs", ".GITIGNORE"), "*.log\n")
+        with fake_links(target, {"docs/.GITIGNORE": "elsewhere"}) as calls, \
+                self.lookup_as({os.path.join(target, "docs", ".gitignore"): None}):
+            env = self.snapshot()
+        self.assertEqual(calls, [])
+        self.assert_unverified(env, ["docs/.GITIGNORE"], reasons=("ignore_file_unverified",))
+
+    def test_real_case_sensitive_folder(self):
+        # 作れる環境での実物: Windows のフォルダごとの大文字小文字の区別（fsutil の setCaseSensitiveInfo）。根は区別しない
+        if os.name != "nt":
+            self.skipTest("環境: フォルダごとの大文字小文字の区別は Windows の fsutil で作る（Linux の casefold は作れない環境が多い）")
+        if not case_insensitive(self.sb.root):
+            self.skipTest("環境: 根が大文字小文字を区別する")
+        target = self.target()
+        sub = os.path.join(target, "sub")
+        os.makedirs(sub)
+        try:
+            proc = subprocess.run(["fsutil.exe", "file", "setCaseSensitiveInfo", sub, "enable"], stdin=subprocess.DEVNULL,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace", timeout=60)
+        except (OSError, subprocess.TimeoutExpired):
+            proc = None
+        if proc is None or proc.returncode != 0:
+            self.skipTest("環境: フォルダごとの大文字小文字の区別を設定できない")
+        tl.write(os.path.join(sub, ".GIT"), "")
+        tl.write(os.path.join(sub, "a.txt"), "a\n")
+        if os.path.exists(os.path.join(sub, ".git")):
+            self.skipTest("環境: フォルダごとの大文字小文字の区別が効いていない")
+        env = self.snapshot()
+        self.assert_passes(env)
+        entries = self.record(tree_guard.BEFORE_NAME)["entries"]
+        self.assertIn("sub/a.txt", entries)
+        self.assertIn("sub/.GIT", entries)
+        tl.append(os.path.join(sub, "a.txt"), "changed\n")
+        env = self.verify()
+        self.assertEqual((env["exit"], env["data"]["result"]), (12, "changed"), env["display"])
+        self.assertIn({"area": "worktree", "path": "sub/a.txt", "change": "modified"}, env["data"]["changes"])
 
 
 class ShownAlignment(unittest.TestCase):

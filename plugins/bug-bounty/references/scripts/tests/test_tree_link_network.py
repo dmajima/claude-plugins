@@ -423,6 +423,180 @@ class FakeLinks(Base):
         self.assertEqual(tree_guard._shown("docs/日本"), "docs/日本")
 
 
+class ScanBeforeGit(Base):
+    """LD-109 の (2): 作業ツリーの走査は、最初の git の呼び出し（git_ro の中の版と設定の読み取りを含む）より前に動く。作業ツリーの
+    リンクがネットワークの綴り（偽物）なら、git を 1 つも起動せずに止まる（git の起動はすべて git_ro._spawn を通るので、そこで数える）"""
+
+    @contextlib.contextmanager
+    def spawned(self):
+        calls = []
+        original = git_ro._spawn
+
+        def spy(exe, argv, *args, **kwargs):
+            calls.append(list(argv))
+            return original(exe, argv, *args, **kwargs)
+
+        with mock.patch.object(git_ro, "_spawn", spy):
+            yield calls
+
+    def test_b06_stops_before_any_git(self):
+        target = self.git_target(tracked_docs=True)
+        self.use_target(target)
+        with self.spawned() as calls, fake_links(target, {"docs": UNC_DIR}) as followed:
+            env = self.snapshot()
+        self.assertEqual((calls, followed), ([], []))
+        self.assert_stopped(env, ["docs"])
+        record = self.before_record()
+        self.assertEqual((record["method"], record["reasons"], record["git"]), ("git", ["worktree_link_network"], None))
+        # 対照: リンクが無ければ、同じ見張りの下で git を起動する（表の ls-files -s を含む）
+        with self.spawned() as calls:
+            env = self.snapshot()
+        self.assertEqual((env["exit"], env["data"]["status"]), (0, "ok"), env["display"])
+        self.assertTrue(any("ls-files" in argv for argv in calls), calls)
+
+    def test_b30_stops_before_any_git(self):
+        target = self.git_target(tracked_docs=True)
+        self.use_target(target)
+        self.assertEqual(self.snapshot()["exit"], 0)
+        with self.spawned() as calls, fake_links(target, {"docs": UNC_DIR}) as followed:
+            env = tree_guard.verify_envelope(tl.RUN_ID, deps=self.deps)
+        self.assertEqual((calls, followed), ([], []))
+        self.assertEqual((env["exit"], env["data"]["result"], env["data"]["reasons"]), (12, "unverifiable", ["worktree_link_network"]),
+                         env["display"])
+        self.assertNotIn(HOST, output.render(env))
+
+
+class LinkTextRecord(Base):
+    """LD-109 の (7): リンクの文字列は戻せる形で記録する（UTF-8 で表せないバイト・サロゲートは backslashreplace の形）。表せない
+    バイトだけが違う差し替えも B30 が変化として報告する。ネットワークの判定は今のまま（サロゲートを U+FFFD にした文字列）"""
+
+    def raw(self, low):
+        """表せない文字列（Windows は対にならないサロゲート、ほかの OS は不正なバイトを os.fsdecode で戻したもの）"""
+        if os.name == "nt":
+            return "x" + chr(0xD800 + low)
+        return os.fsdecode(b"x" + bytes([0xE0 + low]))
+
+    def recorded(self, low):
+        """raw(low) の記録の形（元のバイト列を UTF-8 として解き、表せないバイトを \\xNN にしたもの）"""
+        if os.name == "nt":
+            data = chr(0xD800 + low).encode("utf-8", "surrogatepass")
+        else:
+            data = bytes([0xE0 + low])
+        return "x" + "".join(B + "x%02x" % byte for byte in data)
+
+    def verify(self):
+        return tree_guard.verify_envelope(tl.RUN_ID, deps=self.deps)
+
+    def test_b30_sees_a_swap_of_unrepresentable_bytes(self):
+        for method in ("walk", "git"):
+            with self.subTest(method=method):
+                target = self.walk_target("record-walk") if method == "walk" else self.git_target()
+                self.use_target(target)
+                with fake_links(target, {"docs": self.raw(9)}) as calls:
+                    env = self.snapshot()
+                self.assertEqual((env["exit"], calls), (0, []), env["display"])
+                self.assertEqual(self.before_record()["entries"]["docs"], ["l", self.recorded(9)])
+                # 同じ文字列なら差分 0
+                with fake_links(target, {"docs": self.raw(9)}):
+                    env = self.verify()
+                self.assertEqual((env["exit"], env["data"]["result"]), (0, "unchanged"), env["display"])
+                # 表せないバイトだけが違う文字列に差し替えると、変化として報告する（前は両方とも U+FFFD の記録で差分 0 だった）
+                with fake_links(target, {"docs": self.raw(8)}) as calls:
+                    env = self.verify()
+                self.assertEqual((env["exit"], env["data"]["result"], calls), (12, "changed", []), env["display"])
+                self.assertIn({"area": "worktree", "path": "docs", "change": "modified"}, env["data"]["changes"])
+
+    def test_representable_text_is_unchanged(self):
+        # 表せる文字列の記録は今のまま
+        target = self.walk_target("record-plain")
+        self.use_target(target)
+        with fake_links(target, {"docs": "t-" + chr(0x65E5) + "x"}):
+            self.assertEqual(self.snapshot()["exit"], 0)
+        self.assertEqual(self.before_record()["entries"]["docs"], ["l", "t-" + chr(0x65E5) + "x"])
+
+    def test_network_judgment_is_unchanged(self):
+        # 表せない文字が混じったネットワークの綴りも、今と同じく止まる（判定はサロゲートを U+FFFD にした文字列）。記録は JSON に書ける
+        target = self.walk_target("record-network")
+        self.use_target(target)
+        with fake_links(target, {"docs": UNC_DIR + self.raw(9)}) as calls:
+            env = self.snapshot()
+        self.assertEqual(calls, [])
+        self.assert_stopped(env, ["docs"])
+        entry = self.before_record()["entries"]["docs"]
+        self.assertEqual(entry[0], "l")
+        self.assertTrue(entry[1].endswith(self.recorded(9)), entry[1])
+
+    def test_real_symlink_bytes(self):
+        # Windows でない OS の実物: 不正なバイトを持つシンボリックリンクの文字列（ローカルの相対）を差し替える
+        if os.name == "nt":
+            self.skipTest("環境: Windows では不正なバイトの文字列のシンボリックリンクを作れない（偽物の行で確かめる）")
+        target = self.walk_target("record-real")
+        link = os.path.join(target, "lnk")
+        try:
+            os.symlink(b"x" + bytes([0xE9]), os.fsencode(link))
+        except (OSError, NotImplementedError):
+            self.skipTest("環境: シンボリックリンクを作れない")
+        self.use_target(target)
+        self.assertEqual(self.snapshot()["exit"], 0)
+        self.assertEqual(self.before_record()["entries"]["lnk"], ["l", "x" + B + "xe9"])
+        os.remove(link)
+        os.symlink(b"x" + bytes([0xE8]), os.fsencode(link))
+        env = self.verify()
+        self.assertEqual((env["exit"], env["data"]["result"]), (12, "changed"), env["display"])
+        self.assertIn({"area": "worktree", "path": "lnk", "change": "modified"}, env["data"]["changes"])
+
+
+class JudgeKey(Base):
+    """LD-109 の (8): リンクの判定の鍵は (相対パス, 文字列)。git を呼ぶ前の走査と記録の段で読んだ文字列が違えば、記録の段の文字列も
+    判定する（同じ文字列なら 1 回だけ判定する）"""
+
+    @contextlib.contextmanager
+    def changing_link(self, root, rel, texts):
+        """rel（実物は通常のファイル）を、読むたびに texts の次の文字列を返すリンクに見せる（最後の文字列を繰り返す）"""
+        key = _fold(os.path.join(root, *rel.split("/")))
+        seen = []
+        original_lstat = tree_guard._lstat
+        original_readlink = tree_guard._readlink
+
+        def lstat(path):
+            return (_LinkStat(), False) if _fold(path) == key else original_lstat(path)
+
+        def readlink(path):
+            if _fold(path) != key:
+                return original_readlink(path)
+            text = texts[min(len(seen), len(texts) - 1)]
+            seen.append(text)
+            return text
+
+        with mock.patch.object(tree_guard, "_lstat", lstat), mock.patch.object(tree_guard, "_readlink", readlink):
+            yield seen
+
+    def test_text_read_again_is_judged(self):
+        # 走査で読んだときはローカルの文字列、記録の段で読み直したときはネットワークの綴り（診断の間の差し替え）。前は相対パスだけを
+        # 鍵にしたので、読み直した文字列を判定しなかった
+        target = self.git_target()
+        self.use_target(target)
+        with self.changing_link(target, "remote.txt", ["elsewhere", UNC_FILE]) as seen:
+            env = self.snapshot()
+        self.assertEqual(seen, ["elsewhere", UNC_FILE])
+        self.assert_stopped(env, ["remote.txt"])
+
+    def test_same_text_is_judged_once(self):
+        target = self.git_target()
+        self.use_target(target)
+        judged = []
+        original = netspell.link_target_network
+
+        def spy(value, windows=None, base=None):
+            judged.append(value)
+            return original(value, windows=windows, base=base)
+
+        with self.changing_link(target, "remote.txt", ["t-same"]) as seen, mock.patch.object(netspell, "link_target_network", spy):
+            env = self.snapshot()
+        self.assertEqual((env["exit"], seen), (0, ["t-same", "t-same"]), env["display"])
+        self.assertEqual(judged.count("t-same"), 1)
+
+
 class RealLinks(Base):
     """実物のリンクの行"""
 

@@ -1067,6 +1067,10 @@ GIT_DETAIL_LABELS = {
     git_ro.DETAIL_REFSTORAGE: "git の設定の extensions.refStorage が files でない（reftable など）ので git を呼んでいない",
     git_ro.DETAIL_CEILING: "作業ツリーの根の親の綴り（区切りの文字 ; や : ・制御文字など）のため、git が上のフォルダを探さない天井"
                            "（GIT_CEILING_DIRECTORIES）を付けられないので git を呼んでいない",
+    # LD-109 の (6)(9)
+    git_ro.DETAIL_NAME_UNREPRESENTABLE: "git のフォルダの中に、UTF-8 で表せない名前（不正なバイト・対にならないサロゲート）のリンクか"
+                                        "フォルダがあるので git を呼んでいない",
+    git_ro.DETAIL_SPECIAL_FILE: "git のフォルダの中に、フォルダとふつうのファイルのほかの種類（FIFO・ソケット・装置）があるので git を呼んでいない",
 }
 # git_ro が確かめの結果として git を呼ばなかった種類（B05 の表示に理由を出す）
 GIT_REFUSAL_KINDS = (git_ro.NETWORK_PATH, git_ro.METADATA_LINK, git_ro.BARE_REPOSITORY)
@@ -1087,6 +1091,9 @@ GIT_REFUSAL_HINTS = {
     git_ro.DETAIL_REMOTE_FILES: _COPY_HINT,
     git_ro.DETAIL_REFSTORAGE: "--ref-format=files を付けて clone し直した写しで診断できます",
     git_ro.DETAIL_CEILING: "名前に ; ・ : ・制御文字を含まないフォルダへ clone し直した写しで診断できます",
+    # LD-109 の (6)(9)
+    git_ro.DETAIL_NAME_UNREPRESENTABLE: _COPY_HINT,
+    git_ro.DETAIL_SPECIAL_FILE: _COPY_HINT,
 }
 
 

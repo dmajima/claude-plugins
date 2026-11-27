@@ -10,6 +10,8 @@
 # - git のフォルダの中のリンクは、git_ro の lstat と readlink を偽物に差し替えて見せる（実物のリンクを作らない）
 # - 綴りは区切りの文字から組み立てる。ホスト名は予約のドメインだけ。実際のネットワーク・名前解決は使わない
 # - git_ro の確かめは Deps のホーム側の基点の下に作業用のフォルダを作るので、inspect_metadata にも必ず試験の Deps を渡す
+# - LD-109 の (6)(9): git のフォルダの中の、UTF-8 で表せない名前の項目（ネットワークの綴りのリンクの偽物でも）と、フォルダとふつうの
+#   ファイルのほかの種類（FIFO など。偽物の lstat と、Windows でない OS の実物）は、git を呼ばずに細目つきで止まる
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -18,6 +20,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 import contextlib
 import os
 import stat
+import time
 import unittest
 from unittest import mock
 
@@ -109,6 +112,21 @@ def fake_git_links(spellings):
 
     with mock.patch.object(git_ro, "_meta_lstat", lstat), mock.patch.object(git_ro, "_meta_readlink", readlink):
         yield
+
+
+def odd_name():
+    """UTF-8 で表せない名前（Windows は対にならないサロゲート、ほかの OS は不正なバイト。LD-109 の (6)）"""
+    return "caf" + chr(0xD800) if os.name == "nt" else os.fsdecode(b"caf" + bytes([0xE9]))
+
+
+def make_odd(case, folder):
+    """folder に表せない名前のふつうのファイルを置き、そのパスを返す（作れない環境では未実施）"""
+    path = os.path.join(folder, odd_name())
+    try:
+        tl.write(path, "x\n")
+    except (OSError, UnicodeError, ValueError):
+        case.skipTest("環境: UTF-8 で表せない名前のファイルを作れない")
+    return path
 
 
 class Base(unittest.TestCase):
@@ -664,6 +682,75 @@ class Links(Base):
         tl.write(os.path.join(loose, "cdef"), "x")
         self.assert_link_refused({os.path.join(loose, "cdef"): "../../elsewhere"})
 
+    def test_unrepresentable_link_name_is_unverified(self):
+        # LD-109 の (6)（I-10）: 表せない名前のリンクは、ネットワークの綴り（偽物）でも、所の名前に生の名前を入れずに、細目
+        # name_unrepresentable で git を呼ばない（前は network に生の名前が入り、B06 が記録を書けずに終了 1 になった）。表せない名前の
+        # フォルダも中へ降りずに同じ（中のリンクの所の名前に生の名前が入らない）
+        os.makedirs(self.git_path("hooks"), exist_ok=True)
+        odd = make_odd(self, self.git_path("hooks"))
+        with fake_git_links({odd: RAW_UNC}):
+            result = self.run_toplevel()
+            meta = self.inspect(self.repo)
+        self.assertEqual((result.kind, result.detail, result.network, self.recorder.calls),
+                         (git_ro.METADATA_LINK, git_ro.DETAIL_NAME_UNREPRESENTABLE, (), []))
+        self.assertEqual((meta.unverified, meta.network), ([".git/hooks"], []))
+        os.remove(odd)
+        folder = os.path.join(self.git_path("info"), odd_name())
+        try:
+            os.makedirs(folder)
+        except (OSError, UnicodeError, ValueError):
+            self.skipTest("環境: UTF-8 で表せない名前のフォルダを作れない")
+        tl.write(os.path.join(folder, "x"), "x\n")
+        with fake_git_links({os.path.join(folder, "x"): RAW_UNC}):
+            result = self.run_toplevel()
+        self.assertEqual((result.kind, result.detail, result.network), (git_ro.METADATA_LINK, git_ro.DETAIL_NAME_UNREPRESENTABLE, ()))
+
+    def test_unrepresentable_file_name_passes_the_check(self):
+        # 表せない名前のふつうのファイルは所の名前を作らないので、git_ro の確かめは通す（tree_guard の git のフォルダの記録が
+        # name_unrepresentable で止める。test_tree_nested_git の Unrepresentable）
+        os.makedirs(self.git_path("hooks"), exist_ok=True)
+        make_odd(self, self.git_path("hooks"))
+        self.assert_passes()
+
+    def test_special_files_are_refused(self):
+        # LD-109 の (9)（I-14）: git のフォルダの中の、フォルダとふつうのファイルのほかの種類（FIFO・ソケット・装置）は、git が開いて
+        # 待つので、リンクと同じく git を呼ばない（偽物の lstat で FIFO に見せる。どの OS でも回る）
+        os.makedirs(self.git_path("info"), exist_ok=True)
+        tl.write(self.git_path("info", "exclude"), "# none\n")
+        tl.write(self.git_path("packed-refs"), "# pack-refs with: peeled\n")
+        original = git_ro._meta_lstat
+        for rel in ("info/exclude", "packed-refs", "index"):
+            with self.subTest(rel=rel):
+                target = os.path.normcase(self.git_path(*rel.split("/")))
+
+                class _Fifo(object):
+                    st_mode = stat.S_IFIFO | 0o644
+                    st_file_attributes = 0
+                    st_size = 0
+
+                def lstat(path, target=target):
+                    return (_Fifo(), False) if os.path.normcase(os.path.abspath(path)) == target else original(path)
+
+                self.recorder.calls[:] = []
+                with mock.patch.object(git_ro, "_meta_lstat", lstat):
+                    result = self.run_toplevel()
+                self.assertEqual((result.kind, result.detail, self.recorder.calls), (git_ro.METADATA_LINK, git_ro.DETAIL_SPECIAL_FILE, []))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "環境: FIFO を作れない（Windows）")
+    def test_real_fifos_are_refused(self):
+        # Windows でない OS の実物: .git/info/exclude と packed-refs が FIFO なら、git を呼ばずに止まる（前は ls-files・check-ignore・
+        # rev-parse が開いて 30 秒の時間切れまで待った）
+        os.makedirs(self.git_path("info"), exist_ok=True)
+        for rel in ("info/exclude", "packed-refs"):
+            path = self.git_path(*rel.split("/"))
+            if os.path.exists(path):
+                os.remove(path)
+            os.mkfifo(path)
+        started = time.monotonic()
+        result = self.run_toplevel()
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual((result.kind, result.detail, self.recorder.calls), (git_ro.METADATA_LINK, git_ro.DETAIL_SPECIAL_FILE, []))
+
     def test_walk_failures_are_unverified(self):
         # 一覧に失敗したとき・件数の上限を超えたときは、確かめられないとして git を呼ばない（LD-97 の (4)）
         real_listdir = os.listdir
@@ -726,6 +813,43 @@ class SnapshotStop(Base):
         with fake_git_links({self.git_path("config"): "../../config-elsewhere"}):
             env = tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)
         self.assertEqual((env["exit"], env["data"]["reasons"], self.recorder.calls), (12, ["git_metadata_link"], []))
+
+    B06_LINE = "対象の記録: 検査不能（%s）。終了時の不変の確認は「検査不能」になります"
+
+    def before_record(self):
+        return safe_io.read_json(os.path.join(paths.work_dir(self.deps, tl.RUN_ID), tree_guard.BEFORE_NAME), max_bytes=64 * 1024 * 1024)
+
+    def test_b06_unrepresentable_link_name(self):
+        # LD-109 の (6)（I-10）: 最上位の .git/hooks の、表せない名前のネットワークの綴りのリンク（偽物）で、B06 は終了 1（記録を
+        # 書けない）でなく、理由（細目 name_unrepresentable）を持って止まる。生の名前と値は表示にも記録にも出さない
+        os.makedirs(self.git_path("hooks"), exist_ok=True)
+        odd = make_odd(self, self.git_path("hooks"))
+        self.use_target()
+        with fake_git_links({odd: RAW_UNC}):
+            env = tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)
+        self.assertEqual((env["exit"], env["data"]["reasons"], self.recorder.calls), (12, ["git_metadata_link"], []), env["display"])
+        self.assertEqual(env["data"]["detail"]["detail"], git_ro.DETAIL_NAME_UNREPRESENTABLE)
+        self.assertEqual(env["display"][0], self.B06_LINE % tree_guard.GIT_DETAIL_LABELS[git_ro.DETAIL_NAME_UNREPRESENTABLE])
+        self.assertEqual(self.before_record()["link_network"], {"count": 0, "paths": [], "git": []})
+        self.assertNotIn(HOST, output.render(env))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "環境: FIFO を作れない（Windows）")
+    def test_b06_fifos_stop_before_git(self):
+        # LD-109 の (9)（I-14）: Windows でない OS で、.git/info/exclude と packed-refs が FIFO なら、B06 は git を呼ばずに止まる
+        # （前は git が開いて 30 秒の時間切れまで待った）
+        self.use_target()
+        os.makedirs(self.git_path("info"), exist_ok=True)
+        for rel in ("info/exclude", "packed-refs"):
+            path = self.git_path(*rel.split("/"))
+            if os.path.exists(path):
+                os.remove(path)
+            os.mkfifo(path)
+        started = time.monotonic()
+        env = tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)
+        self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual((env["exit"], env["data"]["reasons"], self.recorder.calls), (12, ["git_metadata_link"], []), env["display"])
+        self.assertEqual(env["data"]["detail"]["detail"], git_ro.DETAIL_SPECIAL_FILE)
+        self.assertEqual(env["display"][0], self.B06_LINE % tree_guard.GIT_DETAIL_LABELS[git_ro.DETAIL_SPECIAL_FILE])
 
     def test_b06_local_values_unchanged(self):
         self.add_config("[core]\n\thooksPath = .githooks\n")

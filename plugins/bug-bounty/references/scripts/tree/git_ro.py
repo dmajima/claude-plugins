@@ -564,7 +564,9 @@ def classify(call, raw):
 #   git と同じに切り出した正規の形の値）でだけ受け入れ、合わなければ上へ続けずに git を呼ばない（METADATA_LINK。細目は
 #   not_accepted・noncanonical）
 # - 確かめた git のフォルダと共有のフォルダの全体を lstat でたどり、深さによらずリンクがあれば git を呼ばない（ネットワークの
-#   綴りなら NETWORK_PATH、ほかは METADATA_LINK。LD-97 の (3)）。一覧に失敗した・件数の上限を超えたときも METADATA_LINK
+#   綴りなら NETWORK_PATH、ほかは METADATA_LINK。LD-97 の (3)）。一覧に失敗した・件数の上限を超えたときも METADATA_LINK。
+#   LD-109 の (6)(9): UTF-8 で表せない名前のリンクとフォルダ（細目 name_unrepresentable。所の名前に生の名前を入れない）と、フォルダと
+#   ふつうのファイルのほかの種類（細目 special_file。FIFO・ソケット・装置。git が開いて待つ）も、git を呼ばない
 # - objects/info/alternates（git のフォルダと共有のフォルダ）は、バイト列のまま LF だけで分け、空の行と # で始まる行のほかに
 #   1 行でもあれば git を呼ばない（たどらない。LD-99 の (2)）
 # - 対象の設定（共有のフォルダの config・git のフォルダの config.worktree）は git 自身に解かせる（LD-99 の (1)）: 作業用の空の
@@ -618,9 +620,14 @@ DETAIL_PARTIAL_CLONE = "partial_clone"
 DETAIL_REMOTE_FILES = "remote_files"
 DETAIL_REFSTORAGE = "refstorage"
 DETAIL_CEILING = "ceiling"
+# LD-109 の (6)(9): git のフォルダの中の、UTF-8 で表せない名前のリンクとフォルダと、フォルダとふつうのファイルのほかの種類
+# （FIFO・ソケット・装置）
+DETAIL_NAME_UNREPRESENTABLE = "name_unrepresentable"
+DETAIL_SPECIAL_FILE = "special_file"
 DETAILS = (DETAIL_LINK, DETAIL_UNREADABLE, DETAIL_LIMIT, DETAIL_INCLUDE, DETAIL_ALTERNATES, DETAIL_NONCANONICAL,
            DETAIL_NOT_ACCEPTED, DETAIL_GIT_VERSION, DETAIL_CONFIG, DETAIL_SCRATCH, DETAIL_WORKTREE, DETAIL_PATH_SETTING,
-           DETAIL_CONFIG_KEY, DETAIL_PARTIAL_CLONE, DETAIL_REMOTE_FILES, DETAIL_REFSTORAGE, DETAIL_CEILING)
+           DETAIL_CONFIG_KEY, DETAIL_PARTIAL_CLONE, DETAIL_REMOTE_FILES, DETAIL_REFSTORAGE, DETAIL_CEILING,
+           DETAIL_NAME_UNREPRESENTABLE, DETAIL_SPECIAL_FILE)
 # LD-102 の (2): 対象の設定にあれば git を呼ばない鍵（git の読み取りの命令がパスとして開き、その先のリンクを git がたどり得る。
 # 小文字。利用者のグローバルの設定の値は扱わない）
 PATH_SETTING_KEYS = frozenset(("core.excludesfile", "core.attributesfile"))
@@ -729,9 +736,24 @@ def _vet(meta, base, parts, label):
     return (current, st) if st is not None else (None, None)
 
 
+def _representable(text):
+    """UTF-8 で表せる文字列か（Windows でない OS の不正なバイトを表すサロゲート・Windows の対にならないサロゲートを含まない）"""
+    try:
+        text.encode("utf-8")
+        return True
+    except UnicodeEncodeError:
+        return False
+
+
 def _walk_links(meta, folder, label):
     """git のフォルダの全体を lstat でたどる（リンクの先に降りない）。深さによらずリンクがあれば文字列を確かめて記録する
-    （_note_link。ネットワークなら network、ほかは unverified）。一覧の失敗と件数の上限は unverified"""
+    （_note_link。ネットワークなら network、ほかは unverified）。一覧の失敗と件数の上限は unverified。
+    LD-109 の (6): UTF-8 で表せない名前のリンクとフォルダは、所の名前に生の名前を入れずに（それを持つフォルダの所の名前で）
+    unverified にする（細目 name_unrepresentable。リンクの文字列を確かめず、フォルダの中へ降りない。記録と表示に載せられない名前を
+    network の所の名前に入れない。表せない名前のふつうのファイルは所の名前を作らないので通し、tree_guard の git のフォルダの記録が
+    name_unrepresentable で止める）。
+    LD-109 の (9): フォルダとふつうのファイルのほかの種類（FIFO・ソケット・装置）は、git が開いて待つ（index・info/exclude・
+    packed-refs など）ので、リンクと同じく git を呼ばない（細目 special_file）"""
     pending = [(folder, label)]
     count = 0
     while pending:
@@ -754,10 +776,15 @@ def _walk_links(meta, folder, label):
                 return
             if st is None:
                 continue
-            if _meta_is_link(st):
+            link = _meta_is_link(st)
+            if (link or stat.S_ISDIR(st.st_mode)) and not _representable(name):
+                meta.note(current_label, DETAIL_NAME_UNREPRESENTABLE)
+            elif link:
                 _note_link(meta, path, child_label)
             elif stat.S_ISDIR(st.st_mode):
                 pending.append((path, child_label))
+            elif not stat.S_ISREG(st.st_mode):
+                meta.note(child_label, DETAIL_SPECIAL_FILE)
 
 
 def _quoted_head(text):
