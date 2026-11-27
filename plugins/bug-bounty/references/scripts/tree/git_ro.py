@@ -29,6 +29,8 @@
 #   git が読むため）。B06・B30 の未追跡の一覧は tree_guard が作業ツリーを自分でたどって作り、無視の判定だけを check-ignore の
 #   標準入力で聞く（ignored_paths。標準入力を読む呼び出しは Call.stdin が真のものだけ）
 # - LD-107 の (3): 子が終わった後に出力の読み手と標準入力の書き手が時間の内に終わらなければ、途中までの出力を使わずに TIMEOUT
+#   （LD-108 の (7): そのときは管を閉じずに返す。読み手が持つロックを close が待ち、戻らなくなるため）
+# - LD-108 の (5): 表の各行の引数を、呼び出しごとの許可の一覧（ALLOWED_CALLS）と完全一致で突き合わせる（table_violations）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -193,10 +195,13 @@ CALLS = dict(
         Call("index_entries", "ls-files", ("-z", "-s"), purpose="索引の内容（モード・blob・段・パス）"),
         # LD-107 の (1): B06・B30 の未追跡の一覧は ls-files --others を使わない（git が作業ツリーをたどり、未追跡のフォルダの
         # 入れ子の .git を読む）。tree_guard が作業ツリーを自分でたどって候補を集め、無視の判定だけをこの呼び出しで git に聞く。
-        # check-ignore は与えたパスの規則を引くだけで作業ツリーをたどらない（.gitignore を読み、フォルダだけの規則のときにその
-        # パスを lstat する）。パスは標準入力に NUL 区切りで渡し、出力は無視されるパスだけ（入力の綴りのまま）。--no-index は索引を
-        # 読まない（索引を読むと、gitlink の下のパスで全体が致命的に失敗し、パスごとに索引の全体を照らすので遅い。索引の項目と
-        # gitlink の下は呼び手が除いて渡す）
+        # check-ignore は作業ツリーを一覧しない。触れるのは、与えたパスの祖先のフォルダ（根を含み、除外されたフォルダで止まる）の
+        # .gitignore を開くこと、祖先の部分の lstat（パスがリンクの先へ進まないことの確かめ）、フォルダだけの規則のときのパスそのものの
+        # lstat だけ。Git for Windows は .gitignore が junction だとリンクとして拒まずに開くので（LD-108 の (1)。2.41.0.windows.2 で
+        # 「unable to access … Permission denied」の警告を確かめた）、tree_guard は名前が .gitignore に当たる項目がリンク・reparse
+        # point・普通でない種類ならこの呼び出しをしない。パスは標準入力に NUL 区切りで渡し、出力は無視されるパスだけ（入力の綴りの
+        # まま）。--no-index は索引を読まない（索引を読むと、gitlink の下のパスで全体が致命的に失敗し、パスごとに索引の全体を照らす
+        # ので遅い。索引の項目と gitlink の下は呼び手が除いて渡す）
         Call(
             "ignored_paths",
             "check-ignore",
@@ -224,6 +229,31 @@ CALLS = dict(
         ),
     )
 )
+
+# LD-108 の (5): 呼び出しごとの引数の許可の一覧（完全一致）。値は (命令, 呼び出しごとの -c, 固定の引数, 引数の形と書式)。表の行を
+# 足し・変えるときは、ここも同じ形で足し・変える（table_violations が突き合わせる）。否定の一覧（FORBIDDEN_ARGS・
+# LS_FILES_WALK_ARGS）は、長いオプションの省略（--oth）・束ねた短いオプション（-zo）・作業ツリーを読むほかの引数（-m・-d・--eol・
+# -X・--exclude-from）を当てないので、許可の一覧を正とする
+ALLOWED_CALLS = {
+    "toplevel": ("rev-parse", (), ("--show-toplevel",), ()),
+    "git_dir": ("rev-parse", (), ("--absolute-git-dir",), ()),
+    "common_dir": ("rev-parse", (), ("--git-common-dir",), ()),
+    "head": ("rev-parse", (), ("--verify", "-q", "HEAD"), ()),
+    "is_shallow": ("rev-parse", (), ("--is-shallow-repository",), ()),
+    "rev_commit": ("rev-parse", (), ("--verify", "-q"), (("rev", "{}^{{commit}}"),)),
+    "disambiguate": ("rev-parse", (), (), (("hex_prefix", "--disambiguate={}"),)),
+    "is_ancestor": ("merge-base", (), ("--is-ancestor",), (("rev", "{}"), ("rev", "{}"))),
+    "index_entries": ("ls-files", (), ("-z", "-s"), ()),
+    "ignored_paths": ("check-ignore", (), ("--no-index", "--stdin", "-z"), ()),
+    "tracked_under": ("ls-files", (), ("-z", "--"), (("relpath", "{}"),)),
+    "check_ignore": ("check-ignore", ("-c", "core.quotePath=false"), ("-v", "--"), (("relpath", "{}"),)),
+    "remote_url": ("config", (), ("--get", "remote.origin.url"), ()),
+}
+
+
+def call_shape(call):
+    """許可の一覧と比べる呼び出しの形（命令, 呼び出しごとの -c, 固定の引数, 引数の形と書式）"""
+    return (call.sub, tuple(call.config), tuple(call.fixed), tuple(tuple(param) for param in call.params))
 
 
 class RawResult(object):
@@ -434,12 +464,16 @@ def _spawn(exe, argv, cwd, env, timeout_s=TIMEOUT_S, out_limit=OUT_LIMIT, stdin=
     for thread in threads:
         thread.join(READER_JOIN_S)
     unfinished = any(thread.is_alive() for thread in threads)
+    if unfinished:
+        # LD-108 の (7): 終わらない読み手は読みの中で管のロックを持つので、close はその読みが返るまで待つ（子の子が管を持ち続ける
+        # 限り戻らない）。閉じずに daemon の読み手を残して、止める側の種類を返す
+        return RawResult(proc.returncode, "", "", TIMEOUT, b"")
     for stream in (proc.stdout, proc.stderr):
         try:
             stream.close()
         except (OSError, ValueError):
             pass
-    if timed_out or unfinished:
+    if timed_out:
         kind = TIMEOUT
     elif over:
         kind = OUTPUT_LIMIT
@@ -767,16 +801,20 @@ _KEY_SECTION = re.compile(r"[A-Za-z0-9.-]+")
 _KEY_VARIABLE = re.compile(r"[A-Za-z0-9-]+")
 # 鍵と remote の URL に置かない文字の種類（制御文字〔CR・LF・TAB・ESC・NUL・DEL・U+0085 など〕と、行と段落の区切り）
 _CONTROL_CATEGORIES = frozenset(("Cc", "Zl", "Zp"))
-# LD-107 の (2): 方向の制御（表示の上で、同じ行の後ろの文字の並びを入れ替える。U+061C・U+200E・U+200F・U+202A〜U+202E・
-# U+2066〜U+2069）。tree_guard の表示の置き換え（_shown）もこの関数で決める
-_BIDI_CONTROLS = frozenset([0x061C, 0x200E, 0x200F] + list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A)))
+# 表示の上で見えずに文字の並びや区切りを変える文字。tree_guard の表示の置き換え（_shown）もこの関数で決める:
+# - LD-107 の (2): 方向の制御（同じ行の後ろの文字の並びを入れ替える。U+061C・U+200E・U+200F・U+202A〜U+202E・U+2066〜U+2069）
+# - LD-108 の (9): 幅の無い文字（U+200B〜U+200D・U+2060〜U+2064・U+FEFF。report/mask の隠し文字の一覧にあるもの）
+_DISPLAY_CONTROLS = frozenset(
+    [0x061C, 0x200E, 0x200F] + list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A))
+    + list(range(0x200B, 0x200E)) + list(range(0x2060, 0x2065)) + [0xFEFF]
+)
 
 
 def has_control_characters(text):
     """文字列に制御文字（Unicode の Cc。CR・LF・TAB・ESC・NUL・DEL・U+0085 など）か、行と段落の区切り（Zl・Zp。U+2028・
-    U+2029）か、方向の制御（LD-107 の (2)）があるか（LD-106 の (1)(11)。文字列でなければ偽）"""
+    U+2029）か、方向の制御（LD-107 の (2)）か、幅の無い文字（LD-108 の (9)）があるか（LD-106 の (1)(11)。文字列でなければ偽）"""
     return isinstance(text, str) and any(
-        unicodedata.category(ch) in _CONTROL_CATEGORIES or ord(ch) in _BIDI_CONTROLS for ch in text
+        unicodedata.category(ch) in _CONTROL_CATEGORIES or ord(ch) in _DISPLAY_CONTROLS for ch in text
     )
 
 
@@ -1160,15 +1198,25 @@ def run(call_id, params=(), cwd=None, deps=None, stdin=None):
 # ---- 呼び出し表の静的な検査（INV-43・LD-46。tests と checks から呼ぶ）----
 
 
-def table_violations(calls=None):
-    """呼び出し表の違反の一覧（空なら合格）"""
+def table_violations(calls=None, allowed=None):
+    """呼び出し表の違反の一覧（空なら合格）。allowed は呼び出しごとの引数の許可の一覧（省けば ALLOWED_CALLS。LD-108 の (5)。
+    否定の規則だけを確かめる試験は、確かめる行そのものの形を渡す）"""
+    real = calls is None
     calls = CALLS if calls is None else calls
+    allowed = ALLOWED_CALLS if allowed is None else allowed
     problems = []
+    if real:
+        for call_id in sorted(set(allowed) - set(calls)):
+            problems.append("%s: 許可の一覧の行が表に無い（LD-108 の (5)）" % call_id)
     for call_id in sorted(calls):
         call = calls[call_id]
         where = "%s（git %s）" % (call_id, call.sub)
         if call.call_id != call_id:
             problems.append(where + ": ID が表の鍵と違う")
+        if call_id not in allowed:
+            problems.append(where + ": 呼び出しごとの引数の許可の一覧（ALLOWED_CALLS）に無い（LD-108 の (5)）")
+        elif tuple(allowed[call_id]) != call_shape(call):
+            problems.append(where + ": 引数が許可の一覧と完全一致しない（LD-108 の (5)）")
         try:
             argv = build_argv(call, [_SAMPLE.get(kind, "") for kind, _ in call.params])
         except ValueError as exc:

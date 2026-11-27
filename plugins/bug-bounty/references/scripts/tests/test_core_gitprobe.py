@@ -138,6 +138,28 @@ class DotGitName(unittest.TestCase):
             with self.subTest(name=repr(name)):
                 self.assertEqual(gitprobe.dot_git_name(name), expected)
 
+    def test_ignore_file_name(self):
+        # LD-108 の (1): .gitignore も同じ照合（大文字小文字・末尾の空白とピリオド・書式の文字）で当てる
+        rows = [
+            (".gitignore", True),
+            (".GITIGNORE", True),
+            (".GitIgnore", True),
+            (".gitignore.", True),
+            (".gitignore ", True),
+            (".git" + chr(0x200B) + "ignore", True),
+            (".g" + chr(0x131) + "tignore", True),
+            ("gitignore", False),
+            (".gitignore2", False),
+            (".gitignored", False),
+            (".gitattributes", False),
+            (".git", False),
+            ("", False),
+            (None, False),
+        ]
+        for name, expected in rows:
+            with self.subTest(name=repr(name)):
+                self.assertEqual(gitprobe.ignore_file_name(name), expected)
+
 
 class Base(unittest.TestCase):
     def setUp(self):

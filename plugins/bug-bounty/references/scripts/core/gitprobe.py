@@ -47,13 +47,24 @@ _PROBED = ("HEAD", "objects", "refs")
 _COMMON_PROBED = ("objects", "refs")
 
 
-def dot_git_name(name):
-    """名前が、git の「.git」の引き方で当たり得るか（止める側に倒す）。書式の文字を除き、末尾の空白とピリオドを除いて、
-    大文字小文字を揃えて比べる"""
+def _loose_equal(name, lower, upper):
+    """書式の文字を除き、末尾の空白とピリオドを除いて、大文字小文字を揃えて比べる（止める側に倒す照合）"""
     if not isinstance(name, str):
         return False
     kept = "".join(ch for ch in name if unicodedata.category(ch) != "Cf").rstrip(" .")
-    return kept.casefold() == ".git" or kept.upper() == ".GIT"
+    return kept.casefold() == lower or kept.upper() == upper
+
+
+def dot_git_name(name):
+    """名前が、git の「.git」の引き方で当たり得るか（止める側に倒す）。書式の文字を除き、末尾の空白とピリオドを除いて、
+    大文字小文字を揃えて比べる"""
+    return _loose_equal(name, ".git", ".GIT")
+
+
+def ignore_file_name(name):
+    """名前が、git の「.gitignore」の引き方で当たり得るか（LD-108 の (1)。dot_git_name と同じく止める側に倒す。git check-ignore は
+    与えたパスの祖先のフォルダの .gitignore を開き、Git for Windows は junction をリンクとして拒まずに開く）"""
+    return _loose_equal(name, ".gitignore", ".GITIGNORE")
 
 
 def _read(path, limit):

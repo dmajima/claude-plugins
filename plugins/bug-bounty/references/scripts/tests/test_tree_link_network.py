@@ -280,10 +280,9 @@ class FakeLinks(Base):
                 mock.patch.object(netspell, "link_target_network", spy):
             env = self.snapshot()
         self.assertEqual((env["exit"], calls), (0, []), env["display"])
-        # LD-107 の (1): 索引に docs/readme.txt があり、作業ツリーの docs がリンクのとき、docs そのものは未追跡のリンクとして一覧に
-        # 載る（git の一覧もリンクを載せる）。追跡のパスの途中のリンクとしての判定と、未追跡のリンクとしての判定の 2 回で、どちらも
-        # リンクのあるフォルダ（根）を渡す
-        self.assertEqual(seen.pop("t-docs"), [os.path.normcase(real)] * 2)
+        # LD-108 の (2): リンクの文字列は git を呼ぶ前の走査で判定し、同じ相対パスは 1 回だけ判定する（索引に docs/readme.txt が
+        # あって docs が未追跡のリンクとして一覧に載り、追跡のパスの途中のリンクにもなるが、判定は 1 回。リンクのあるフォルダ〔根〕を渡す）
+        self.assertEqual(seen.pop("t-docs"), [os.path.normcase(real)])
         self.assertEqual(seen.pop("t-tracked"), [os.path.normcase(real)])
         with fake_links(target, {".git": "t-git"}) as calls, mock.patch.object(netspell, "link_target_network", spy):
             env = self.snapshot()
@@ -318,6 +317,8 @@ class FakeLinks(Base):
                 self.assertEqual(calls, [])
 
     def test_git_untracked_links_stop(self):
+        # LD-108 の (2): リンクの文字列は、無視の判定の git を呼ぶ前の走査で判定する。当たれば記録を作らずに止める（前は記録を
+        # 作り終えてから止めたので、記録の状態は ok だった）
         target = self.git_target()
         self.use_target(target)
         with fake_links(target, {"docs": UNC_DIR, "remote.txt": NT_UNC}) as calls:
@@ -325,17 +326,23 @@ class FakeLinks(Base):
         self.assert_stopped(env, ["docs", "remote.txt"])
         self.assertEqual(calls, [])
         record = self.before_record()
-        self.assertEqual((record["status"], record["method"]), ("ok", "git"))
+        self.assertEqual((record["status"], record["method"], record["reasons"]), ("unverifiable", "git", ["worktree_link_network"]))
 
     def test_git_link_on_the_path_of_tracked_files(self):
-        # 追跡のファイル docs/readme.txt の途中の docs がリンク（リンクそのものが一覧に無くても、途中のリンクとして見つける）
+        # 追跡のファイル docs/readme.txt の途中の docs がリンク。ネットワークの綴りなら走査が見つけて止め（LD-108 の (2)）、ローカルの
+        # 文字列なら記録に進み、途中のリンクの下の追跡のファイルを開かずに lp と記録する
         target = self.git_target(tracked_docs=True)
         self.use_target(target)
         with fake_links(target, {"docs": EXT_UNC}) as calls:
             env = self.snapshot()
         self.assert_stopped(env, ["docs"])
         self.assertEqual(calls, [])
-        self.assertEqual(self.before_record()["entries"]["docs/readme.txt"], ["lp"])
+        self.assertEqual(self.before_record()["reasons"], ["worktree_link_network"])
+        with fake_links(target, {"docs": "elsewhere"}) as calls:
+            env = self.snapshot()
+        self.assertEqual((env["exit"], calls), (0, []), env["display"])
+        record = self.before_record()
+        self.assertEqual((record["entries"]["docs/readme.txt"], record["entries"]["docs"]), (["lp"], ["l", "elsewhere"]))
 
     def test_git_area_link(self):
         # git のフォルダの中のリンク: git を呼ぶ前の git_ro の確かめ（LD-97 の (3)。git のフォルダの全体を lstat でたどる）が

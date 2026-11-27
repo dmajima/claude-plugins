@@ -25,6 +25,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 import contextlib
 import os
 import stat
+import time
 import unittest
 from unittest import mock
 
@@ -220,13 +221,13 @@ class Base(unittest.TestCase):
 
     def tearDown(self):
         for link in self.made:
-            try:
-                if os.name == "nt" and os.path.isdir(link):
-                    os.rmdir(link)
-                elif os.path.lexists(link):
-                    os.unlink(link)
-            except OSError:
-                pass
+            # junction はフォルダの印なので rmdir で外す（ファイルを指す junction も同じ）。シンボリックリンクは unlink
+            for remove in (os.rmdir, os.unlink):
+                try:
+                    remove(link)
+                    break
+                except OSError:
+                    pass
         self.sb.close()
 
     def target(self, name="top", files=None):
@@ -259,23 +260,24 @@ class Base(unittest.TestCase):
         path = os.path.join(paths.work_dir(self.deps, tl.RUN_ID), name)
         return safe_io.read_json(path, max_bytes=64 * 1024 * 1024)
 
-    def assert_network(self, env, links=(), values=()):
+    def assert_network(self, env, links=(), values=(), reasons=("nested_git_network",)):
         self.assertEqual((env["exit"], env["ok"], env["stop"]["code"], env["reasons"]), (10, False, CODE, [CODE]), env["display"])
         self.assertEqual(env["data"]["link_network"],
                          {"count": len(links) + len(values), "paths": sorted(links), "git": sorted(values)})
-        self.assertEqual((env["data"]["status"], env["data"]["reasons"]), ("unverifiable", ["nested_git_network"]))
+        self.assertEqual((env["data"]["status"], env["data"]["reasons"]), ("unverifiable", list(reasons)))
         for rel in links:
             self.assertIn("  リンク: " + rel, env["display"])
         for label in values:
             self.assertIn("  git の値: " + label, env["display"])
-        self.assertIn("対象の記録: 検査不能（%s）" % tree_guard.REASON_LABELS["nested_git_network"], env["display"])
+        labels = "・".join(tree_guard.REASON_LABELS[reason] for reason in reasons)
+        self.assertIn("対象の記録: 検査不能（%s）" % labels, env["display"])
         self.assertNotIn(HOST, output.render(env))
         self.assert_stopped_before_ignore()
         self.assertEqual(self.record(tree_guard.BEFORE_NAME)["link_network"]["count"], len(links) + len(values))
 
-    def assert_unverified(self, env, rels):
+    def assert_unverified(self, env, rels, reasons=("nested_git_unverified",)):
         self.assertEqual((env["exit"], env["stop"]), (12, None), env["display"])
-        self.assertEqual((env["data"]["status"], env["data"]["reasons"]), ("unverifiable", ["nested_git_unverified"]))
+        self.assertEqual((env["data"]["status"], env["data"]["reasons"]), ("unverifiable", list(reasons)))
         self.assertEqual(env["data"]["detail"], {"count": len(rels), "paths": sorted(rels)})
         self.assertEqual(env["data"]["link_network"]["count"], 0)
         for rel in sorted(rels)[:tree_guard.LINKS_IN_DISPLAY]:
@@ -357,13 +359,16 @@ class NetworkStops(Base):
                 self.assert_network(env, values=["vendor/v/.git/" + name])
         for name in ("objects", "refs"):
             with self.subTest(common=name):
+                # commondir の先の vendor/common は作業ツリーの中なので、走査はそのリンクも作業ツリーのリンクとして判定する
+                # （LD-108 の (2)。入れ子の .git の確かめと両方で当たる）
                 target = self.target("top-common-" + name)
                 git_folder(os.path.join(target, "vendor", "v", ".git"), commondir="../../common\n")
                 git_folder(os.path.join(target, "vendor", "common"))
                 with fake_links(target, {"vendor/common/" + name: UNC}) as calls:
                     env = self.snapshot()
                 self.assertEqual(calls, [])
-                self.assert_network(env, values=["vendor/v/.git-common/" + name])
+                self.assert_network(env, links=["vendor/common/" + name], values=["vendor/v/.git-common/" + name],
+                                    reasons=("nested_git_network", "worktree_link_network"))
 
     def test_case_variant_name(self):
         # 綴りの違う名前（.GIT）も .git として確かめる（Windows の既定では git の stat が .GIT も開く）
@@ -756,6 +761,237 @@ class Limit(Base):
         # 根の app.py・vendor と、vendor の lib、lib の .git・lib.py（5 件）
         env = self.snapshot(limits={"worktree_walk": 5})
         self.assertEqual((env["exit"], env["data"]["status"]), (0, "ok"), env["display"])
+
+
+REPLACED = chr(0xFFFD)
+B06_UNVERIFIED = "対象の記録: 検査不能（%s）。終了時の不変の確認は「検査不能」になります"
+
+
+class IgnoreFileStops(Base):
+    """LD-108 の (1)（M-2）: 名前が .gitignore に当たる項目がリンク・junction・reparse point か、普通のファイルとフォルダ以外なら、
+    無視の判定の git（check-ignore）を呼ばずに止める（git は与えたパスの祖先のフォルダの .gitignore を開き、Git for Windows は
+    junction をリンクとして拒まずに開く。FIFO は開いて待つ）"""
+
+    def test_fake_links(self):
+        rows = (
+            ("local", "docs/.gitignore", "../outside-ignore.txt", False),
+            ("root", ".gitignore", "elsewhere", False),
+            ("upper-case", "docs/.GITIGNORE", "elsewhere", False),
+            ("network", "docs/.gitignore", UNC, True),
+        )
+        for row_id, rel, text, network in rows:
+            with self.subTest(id=row_id):
+                target = self.target("top-" + row_id)
+                tl.write(os.path.join(target, *rel.split("/")), "*.log\n")
+                tl.write(os.path.join(target, "docs", "a.log"), "x\n")
+                with fake_links(target, {rel: text}) as calls:
+                    env = self.snapshot()
+                self.assertEqual(calls, [])
+                if network:
+                    self.assert_network(env, links=[rel], reasons=("worktree_link_network",))
+                else:
+                    self.assert_unverified(env, [rel], reasons=("ignore_file_unverified",))
+
+    def test_real_junction_control(self):
+        # Windows の実物: docs/.gitignore を、「*.log」を書いた対象の外のファイルへの junction にする。本物の git の check-ignore は
+        # それをリンクとして拒まずに開こうとする（2.41.0.windows.2 では、ファイルを指す junction の中身は読めず「unable to access
+        # 'docs/.gitignore': Permission denied」と警告した。中身を読めれば ./docs/a.log を無視と答える。どちらも git が junction に
+        # 触れた証拠）。同じ配置で、B06 は check-ignore を呼ばずに止まる
+        if os.name != "nt":
+            self.skipTest("環境: junction は Windows だけ")
+        target = self.target()
+        outside = self.sb.path("outside-ignore.txt")
+        tl.write(outside, "*.log\n")
+        tl.write(os.path.join(target, "docs", "a.log"), "x\n")
+        link = os.path.join(target, "docs", ".gitignore")
+        try:
+            import _winapi
+
+            _winapi.CreateJunction(outside, link)
+        except (OSError, ImportError, AttributeError):
+            self.skipTest("環境: junction を作れない")
+        self.made.append(link)
+        argv = ["check-ignore", "--no-index", "--stdin", "-z"]
+        raw = git_ro._spawn(self.sb.git_exe, argv, target, self.sb.setup_env(), stdin=b"./docs/a.log" + bytes([0]))
+        self.assertTrue(raw.data == b"./docs/a.log" + bytes([0]) or "docs/.gitignore" in raw.err, (raw.code, raw.data, raw.err))
+        env = self.snapshot()
+        self.assert_unverified(env, ["docs/.gitignore"], reasons=("ignore_file_unverified",))
+
+    def test_fifo(self):
+        # Linux など: .gitignore が FIFO なら、git は開いて待つ（30 秒の時間切れまで戻らない）。走査が見つけて止める
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("環境: FIFO を作れない（Windows）")
+        target = self.target()
+        os.makedirs(os.path.join(target, "docs"))
+        os.mkfifo(os.path.join(target, "docs", ".gitignore"))
+        tl.write(os.path.join(target, "docs", "a.txt"), "x\n")
+        started = time.monotonic()
+        env = self.snapshot()
+        self.assertLess(time.monotonic() - started, 20)
+        self.assert_unverified(env, ["docs/.gitignore"], reasons=("ignore_file_unverified",))
+
+    def test_plain_gitignore_files_pass(self):
+        # 対照: 普通のファイルの .gitignore（根と下のフォルダ）と、.gitignore という名前のフォルダは通る
+        target = self.target(files={"app.py": "x\n", ".gitignore": "*.log\n"})
+        tl.write(os.path.join(target, "docs", ".gitignore"), "*.tmp\n")
+        tl.write(os.path.join(target, "docs", "a.tmp"), "x\n")
+        os.makedirs(os.path.join(target, "other", ".gitignore"))
+        self.recorder.calls[:] = []
+        env = self.snapshot()
+        self.assert_passes(env)
+        self.assertNotIn("docs/a.tmp", self.record(tree_guard.BEFORE_NAME)["entries"])
+
+
+class LinksBeforeGit(Base):
+    """LD-108 の (2): すべてのリンクの文字列のネットワークの判定を、無視の判定の git を呼ぶ前の走査で行う（git が無視するフォルダと
+    入れ子のリポジトリの下を含む）"""
+
+    def test_network_links_anywhere_stop_before_ignore(self):
+        rows = (
+            ("ignored-folder", {"app.py": "x\n", ".gitignore": "build/\n"}, False, "build/out"),
+            ("nested-repository", None, True, "vendor/lib/shared"),
+            ("untracked", None, False, "notes/remote"),
+        )
+        for row_id, files, nested, rel in rows:
+            with self.subTest(id=row_id):
+                target = self.target("top-" + row_id, files=files)
+                if nested:
+                    self.sb.init_repo(os.path.join(target, "vendor", "lib"), {"lib.py": "x\n"})
+                    self.recorder.calls[:] = []
+                tl.write(os.path.join(target, *rel.split("/")), "placeholder\n")
+                with fake_links(target, {rel: UNC}) as calls:
+                    env = self.snapshot()
+                self.assertEqual(calls, [])
+                self.assert_network(env, links=[rel], reasons=("worktree_link_network",))
+
+
+class Unrepresentable(Base):
+    """LD-108 の (3)（L-2）: UTF-8 で表せない名前（Linux などの不正なバイト・Windows の対にならないサロゲート）は、終了 1（想定外の
+    例外）でなく、理由を持つ検査不能（name_unrepresentable。表示は置き換えを通す）。B06・B30・walk 方式・git のフォルダの記録"""
+
+    def odd_name(self):
+        if os.name == "nt":
+            return "caf" + chr(0xD800) + ".txt"
+        return os.fsdecode(b"caf" + bytes([0xE9]) + b".txt")
+
+    def make(self, folder):
+        name = self.odd_name()
+        try:
+            tl.write(os.path.join(folder, name), "x\n")
+        except (OSError, UnicodeError, ValueError):
+            self.skipTest("環境: UTF-8 で表せない名前のファイルを作れない")
+        return "caf" + REPLACED + ".txt"
+
+    def test_b06_and_b30_untracked(self):
+        target = self.target()
+        self.assertEqual(self.snapshot()["exit"], 0)
+        shown = self.make(target)
+        env = self.verify()
+        self.assertEqual((env["exit"], env["data"]["result"], env["data"]["reasons"]), (12, "unverifiable", ["name_unrepresentable"]),
+                         env["display"])
+        self.assertIn(SHOWN + shown, env["display"])
+        self.recorder.calls[:] = []
+        env = self.snapshot()
+        self.assert_unverified(env, [shown], reasons=("name_unrepresentable",))
+
+    def test_tracked(self):
+        # 追跡しているファイル（索引の名前は置き換えた綴りで返るので、走査の名前と一致しない）。git が名前を受けられる OS だけ
+        if os.name == "nt":
+            self.skipTest("環境: Windows の git は対にならないサロゲートの名前を追跡できない")
+        target = self.target()
+        shown = self.make(target)
+        self.sb.git(["add", "-A"], target)
+        self.sb.git(["commit", "-q", "-m", "odd"], target)
+        self.recorder.calls[:] = []
+        env = self.snapshot()
+        self.assert_unverified(env, [shown], reasons=("name_unrepresentable",))
+
+    def test_walk_method_and_git_area(self):
+        walk = self.sb.path("walk-odd")
+        os.makedirs(walk)
+        tl.write(os.path.join(walk, "a.txt"), "a\n")
+        shown = self.make(walk)
+        record = tree_guard.take_snapshot(walk, deps=self.deps)
+        self.assertEqual((record["status"], record["reasons"], record["detail"]),
+                         ("unverifiable", ["name_unrepresentable"], {"count": 1, "paths": [shown]}))
+        target = self.target("git-odd")
+        self.make(os.path.join(target, ".git"))
+        record = tree_guard.take_snapshot(target, deps=self.deps)
+        self.assertEqual((record["status"], record["reasons"], record["detail"]),
+                         ("unverifiable", ["name_unrepresentable"], {"count": 1, "paths": [".git/" + shown]}))
+
+
+class CaseVariantListed(Base):
+    """LD-108 の (4)（L-3）: 中へ降りずにフォルダ 1 件に畳むのは、名前がちょうど .git（大文字小文字を区別しないファイルシステムでは
+    揃えた .git）の項目を持つフォルダだけ。綴りの違う名前は確かめだけにして中を一覧に載せる（B30 が中の変化を見る）"""
+
+    def variant(self):
+        # 区別するファイルシステムでは .GIT（報告の配置）、区別しないファイルシステムでは書式の文字を挟んだ綴り（git の stat は
+        # 当たらない。dot_git_name は当たる）
+        return ".g" + chr(0x200C) + "it" if case_insensitive(self.sb.root) else ".GIT"
+
+    def test_b30_sees_changes_beside_a_variant(self):
+        target = self.target()
+        name = self.variant()
+        tl.write(os.path.join(target, "sub", name), "")
+        tl.write(os.path.join(target, "sub", "a.txt"), "a\n")
+        env = self.snapshot()
+        self.assert_passes(env)
+        entries = self.record(tree_guard.BEFORE_NAME)["entries"]
+        self.assertIn("sub/a.txt", entries)
+        self.assertIn("sub/" + name, entries)
+        tl.append(os.path.join(target, "sub", "a.txt"), "changed\n")
+        env = self.verify()
+        self.assertEqual((env["exit"], env["data"]["result"]), (12, "changed"), env["display"])
+        self.assertIn({"area": "worktree", "path": "sub/a.txt", "change": "modified"}, env["data"]["changes"])
+
+    def test_exact_name_is_still_folded(self):
+        # 対照: ちょうど .git（区別しないファイルシステムでは .GIT も）の項目を持つフォルダは 1 件に畳む
+        target = self.target()
+        names = [".git"] + ([".GIT"] if case_insensitive(self.sb.root) else [])
+        for i, name in enumerate(names):
+            tl.write(os.path.join(target, "sub%d" % i, name), "")
+            tl.write(os.path.join(target, "sub%d" % i, "a.txt"), "a\n")
+        self.recorder.calls[:] = []
+        env = self.snapshot()
+        self.assert_passes(env)
+        entries = self.record(tree_guard.BEFORE_NAME)["entries"]
+        for i in range(len(names)):
+            self.assertEqual(entries.get("sub%d" % i), ["d"])
+            self.assertNotIn("sub%d/a.txt" % i, entries)
+
+
+class ShownInVerify(Base):
+    """LD-108 の (6)（I-5）: B30 の差分の行と data の changes のパスは、表示の置き換え（_shown）を通す"""
+
+    def test_changed_name_with_a_direction_control(self):
+        target = self.target()
+        name = "a" + chr(0x202E) + "txt.exe"
+        tl.write(os.path.join(target, name), "x\n")
+        self.assertEqual(self.snapshot()["exit"], 0)
+        tl.append(os.path.join(target, name), "y\n")
+        env = self.verify()
+        shown = "a" + REPLACED + "txt.exe"
+        self.assertEqual((env["exit"], env["data"]["result"]), (12, "changed"), env["display"])
+        self.assertIn("  変更: " + shown, env["display"])
+        self.assertIn({"area": "worktree", "path": shown, "change": "modified"}, env["data"]["changes"])
+        self.assertNotIn(chr(0x202E), output.render(env))
+
+
+class IgnoreInputLimit(Base):
+    """LD-108 の (8)（I-7）: 無視の判定の git に渡す量が上限を超えたら、git を呼ばずに検査不能（表示に写しの旨を添える）"""
+
+    def test_limit(self):
+        target = self.target()
+        for i in range(5):
+            tl.write(os.path.join(target, "u%d.txt" % i), "x\n")
+        with mock.patch.object(tree_guard, "IGNORE_INPUT_LIMIT", 10):
+            env = self.snapshot()
+        self.assertEqual((env["exit"], env["data"]["reasons"], env["data"]["detail"]), (12, ["limit_ignore_input"], {"stage": "worktree"}),
+                         env["display"])
+        self.assertEqual(env["display"][0], B06_UNVERIFIED % tree_guard.REASON_LABELS["limit_ignore_input"] + "。" + tree_guard.WALK_HINT)
+        self.assertEqual(self.recorder.ignore_calls(), [])
+        self.assertEqual(tree_guard.IGNORE_INPUT_LIMIT, 32 * 1024 * 1024)
 
 
 class ShownAlignment(unittest.TestCase):

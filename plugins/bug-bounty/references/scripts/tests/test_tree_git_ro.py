@@ -64,10 +64,12 @@ class CallTable(unittest.TestCase):
         self.assertIn("--ignore-submodules=all", argv)
 
     def test_ac55_mutants(self):
+        # 否定の規則（読み取りの命令・使わない引数・固定の設定など）の行。LD-108 の (5) の呼び出しごとの許可の一覧は、確かめる行
+        # そのものの形を渡して外す（許可の一覧の行は test_ld108_allowlist_mutants）
         for row in tl.load_table("ac55_git_mutants.json"):
             with self.subTest(id=row["id"]):
                 call = _call_from(row["input"])
-                found = git_ro.table_violations({call.call_id: call})
+                found = git_ro.table_violations({call.call_id: call}, allowed={call.call_id: git_ro.call_shape(call)})
                 expected = row["expect"]["violation"]
                 if expected is None:
                     self.assertEqual(found, [])
@@ -110,6 +112,33 @@ class CallTable(unittest.TestCase):
             with self.subTest(id=row_id):
                 found = git_ro.table_violations({call.call_id: call})
                 self.assertTrue(any(expected in text for text in found), found)
+
+    def test_ld108_allowlist_mutants(self):
+        # LD-108 の (5): 表の各行の引数は、呼び出しごとの許可の一覧と完全一致でなければならない。否定の一覧が当てない形（長い
+        # オプションの省略・束ねた短いオプション・作業ツリーを読むほかの引数・除外のファイルを開く引数）も当たる
+        self.assertEqual(sorted(git_ro.ALLOWED_CALLS), sorted(git_ro.CALLS))
+        base = git_ro.CALLS["index_entries"]
+        rows = (
+            ("abbreviated-others", ("-z", "--oth")),
+            ("bundled-short", ("-zo",)),
+            ("modified", ("-z", "-s", "-m")),
+            ("deleted", ("-z", "-s", "-d")),
+            ("eol", ("-z", "-s", "--eol")),
+            ("exclude-pattern", ("-z", "-s", "-X", "x")),
+            ("exclude-from", ("-z", "-s", "--exclude-from=x")),
+            ("reordered", ("-s", "-z")),
+        )
+        for row_id, fixed in rows:
+            with self.subTest(id=row_id):
+                call = git_ro.Call(base.call_id, base.sub, fixed)
+                found = git_ro.table_violations({call.call_id: call})
+                self.assertTrue(any("許可の一覧と完全一致しない" in text for text in found), found)
+        found = git_ro.table_violations({"new_call": git_ro.Call("new_call", "rev-parse", ("--show-toplevel",))})
+        self.assertTrue(any("許可の一覧（ALLOWED_CALLS）に無い" in text for text in found), found)
+        # 表の外の行（許可の一覧にだけある行）も違反
+        extra = dict(git_ro.ALLOWED_CALLS, ghost=("rev-parse", (), ("--show-toplevel",), ()))
+        with mock.patch.object(git_ro, "ALLOWED_CALLS", extra):
+            self.assertTrue(any("許可の一覧の行が表に無い" in text for text in git_ro.table_violations()))
 
     def test_ld107_run_stdin_rules(self):
         # 標準入力はバイト列で、標準入力を読む呼び出しにだけ渡せる（.git を探す前に止める）
@@ -230,7 +259,12 @@ class RemoteValue(unittest.TestCase):
         for code in [0x061C, 0x200E, 0x200F] + list(range(0x202A, 0x202F)) + list(range(0x2066, 0x206A)):
             with self.subTest(bidi=hex(code)):
                 self.assertTrue(git_ro.has_control_characters("a" + chr(code) + "b"))
-        for text in ("https://example.invalid/a b", "機能", "", None, b"\r", chr(0x200B), chr(0x200D), chr(0x2065), chr(0x206A)):
+        # LD-108 の (9): 幅の無い文字（U+200B〜U+200D・U+2060〜U+2064・U+FEFF）。前の期待（U+200B と U+200D は通す）はこの決定と
+        # 合わないので、通さない側へ移した
+        for code in list(range(0x200B, 0x200E)) + list(range(0x2060, 0x2065)) + [0xFEFF]:
+            with self.subTest(zero_width=hex(code)):
+                self.assertTrue(git_ro.has_control_characters("a" + chr(code) + "b"))
+        for text in ("https://example.invalid/a b", "機能", "", None, b"\r", chr(0x2065), chr(0x206A), chr(0x200A), chr(0x3000)):
             with self.subTest(accepted=repr(text)):
                 self.assertFalse(git_ro.has_control_characters(text))
 
@@ -438,15 +472,19 @@ class SpawnLimits(unittest.TestCase):
         self.assertEqual((raw.kind, raw.code), (None, 3))
 
     def test_ld107_reader_still_running_is_timeout(self):
-        # LD-107 の (3): 子が終わっても、出力の管を持ち続ける子の子がいると読み手が終わらない。待っても終わらなければ、途中までの
-        # 出力を使わずに TIMEOUT にする（子の子は 3 秒で終わる。作業フォルダの外を cwd にして、一時フォルダの片付けを妨げない）
+        # LD-107 の (3)・LD-108 の (7): 子が終わっても、出力の管を持ち続ける子の子がいると読み手が終わらない。待っても終わらなければ、
+        # 途中までの出力を使わずに TIMEOUT にし、管を閉じずに時間の内に戻る（閉じると、読み手が持つロックを待って、子の子が終わる
+        # まで戻らない）。子の子は 6 秒で終わる。作業フォルダの外を cwd にして、一時フォルダの片付けを妨げない
         code = self.PRELUDE + ("import subprocess; sys.stdout.write('partial'); sys.stdout.flush(); "
-                               "subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(3)'], stdout=sys.stdout)")
+                               "subprocess.Popen([sys.executable, '-I', '-c', 'import time; time.sleep(6)'], stdout=sys.stdout)")
         outside = os.path.dirname(sys.executable)
+        started = time.monotonic()
         with mock.patch.object(git_ro, "READER_JOIN_S", 0.5):
             raw = git_ro._spawn(sys.executable, ["-I", "-B", "-c", code], outside, dict(self.sb.env))
-        self.assertEqual((raw.kind, raw.code), (git_ro.TIMEOUT, 0))
-        time.sleep(3.5)
+        elapsed = time.monotonic() - started
+        self.assertEqual((raw.kind, raw.code, raw.out, raw.data), (git_ro.TIMEOUT, 0, "", b""))
+        self.assertLess(elapsed, 4.0)
+        time.sleep(max(0.0, 6.5 - elapsed))
 
 
 SIGNED_COMMIT = (
