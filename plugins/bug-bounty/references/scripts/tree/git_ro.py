@@ -1,8 +1,9 @@
 # git の読み取り専用の呼び出し表（08-impl-contracts の 2.1 の 7・2.3・4.2、INV-43、LD-46〔U-09〕、AC-02 (vii)・AC-55）
 # - git を起動するのはこのモジュールだけ。呼び出しは表（CALLS）の ID と検査した引数だけで作り、任意の引数の git は作らない
 # - 全命令に GLOBAL_FLAGS（--no-optional-locks・-c core.fsmonitor=false・-c core.pager=cat・-c safe.bareRepository=explicit・
-#   -c core.multiPackIndex=false）を付ける（LD-46・LD-97 の (1)・LD-106 の (4)。multi-pack-index の pack の名前から git が作る
-#   パスを開かせない）
+#   -c core.multiPackIndex=false・-c core.sparseCheckout=false・-c sparse.expectFilesOutsideOfPatterns=true・-c index.sparse=false）を
+#   付ける（LD-46・LD-97 の (1)・LD-106 の (4)・LD-109 の (1)。multi-pack-index の pack の名前から git が作るパスを開かせない。
+#   索引を読む段で、skip-worktree の項目の名前を lstat させず、tree のオブジェクトを書かせない。鍵の点検は GLOBAL_FLAGS の上の注記）
 # - 子の git の出力はバイト列で受け、改行を変えずに明示の UTF-8 で解く（LD-106 の (1)。テキストのモードは単独の CR と CRLF を LF に
 #   変えるので、設定の鍵の中の CR で鍵と値の切れ目がずれる）。設定の読み取りは UTF-8 として厳しく解き、表の呼び出しと標準エラーは
 #   不正なバイトを置き換える
@@ -51,8 +52,26 @@ from core import envpolicy, gitshape, netspell, paths, safe_io
 
 # ---- 固定のフラグと環境 ----
 
+# LD-109 の (1)(3): 読み取りの命令に索引や作業ツリーの名前を触らせる設定の鍵は、ここ（GLOBAL_FLAGS）で固定し、PROTECTED_CONFIG と
+# 表の試験（test_tree_git_ro の CallTable）で呼び出しごとの -c の上書きから守る（コマンド行の -c は対象の設定〔config.worktree を
+# 含む〕に勝つ）。git の版を上げるときの点検の項目: 表の命令（B06・B30 では rev-parse・ls-files -z -s・check-ignore --no-index
+# --stdin -z）が索引を読む所（repository.c の repo_read_index・read-cache.c の do_read_index・read_index_from・
+# post_read_index_from）と、パスを lstat・open する所を git のソースで読み、当たる鍵をここに足す
+# - core.sparseCheckout=false・sparse.expectFilesOutsideOfPatterns=true: 索引を読むときの sparse-index.c の
+#   clear_skip_worktree_from_present_files が、skip-worktree の印の項目の名前（索引の値。確かめていないので、根の外へ出る相対の
+#   名前やネットワークの綴りも通る）を、作業ツリーの根からのパスとして lstat する（path_found）。どちらか 1 つで止まる
+#   （2.41.0.windows.2 と Linux の 2.53.0 で確かめた。ls-files -t の印が H にならず S のまま）
+# - index.sparse=false: 索引を読むときの ensure_correct_sparsity → convert_to_sparse が、cache_tree_update（無い tree も書く形）で
+#   tree のオブジェクトを書く（既にあれば mtime を更新する。cone と index.sparse=true の対象で確かめた）。is_sparse_index_allowed は
+#   core.sparseCheckout・core.sparseCheckoutCone・index.sparse のすべてを求めるので、core.sparseCheckout=false の備えの 2 つ目
+# - 2026-11-28 の点検（git 2.41.0 と Git for Windows 2.41.0.windows.2 のソース）で、当たらないので足さなかった鍵:
+#   core.preloadIndex（preload_index を呼ぶのは repo_read_index_preload と refresh_index だけで、3 つの命令は呼ばない）・
+#   core.fscache（Git for Windows。enable_fscache を呼ぶ所〔refresh_index・preload_index など〕の中でだけ効き、3 つの命令は呼ばない）・
+#   core.untrackedCache と feature.manyFiles（tweak_untracked_cache は記憶の中の形を変えるだけ）・core.splitIndex（tweak_split_index も
+#   記憶の中だけ）・Git for Windows の core.useBuiltinFSMonitor（core.fsmonitor に値があるときは読まれない）
 GLOBAL_FLAGS = ("--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "safe.bareRepository=explicit",
-                "-c", "core.multiPackIndex=false")
+                "-c", "core.multiPackIndex=false", "-c", "core.sparseCheckout=false", "-c", "sparse.expectFilesOutsideOfPatterns=true",
+                "-c", "index.sparse=false")
 DIFF_FLAGS = ("--no-ext-diff", "--no-textconv")
 STATUS_FLAGS = ("--ignore-submodules=all",)
 SIGNATURE_FLAGS = ("--no-show-signature",)
@@ -84,8 +103,9 @@ READ_SUBCOMMANDS = (DIFF_FLAG_COMMANDS | NO_DIFF_FLAG_COMMANDS) - WORKTREE_CONTE
 FORBIDDEN_ARGS = frozenset(
     ("--ext-diff", "--textconv", "--filters", "--show-signature", "--recurse-submodules", "--upload-pack", "--receive-pack", "--exec")
 )
-# 呼び出しごとの -c で上書きしてはならない設定（固定のフラグの値）
-PROTECTED_CONFIG = frozenset(("core.fsmonitor", "core.pager", "safe.barerepository", "core.multipackindex"))
+# 呼び出しごとの -c で上書きしてはならない設定（固定のフラグの値。小文字。LD-109 の (1) の 3 つを含む）
+PROTECTED_CONFIG = frozenset(("core.fsmonitor", "core.pager", "safe.barerepository", "core.multipackindex", "core.sparsecheckout",
+                              "sparse.expectfilesoutsideofpatterns", "index.sparse"))
 # LD-107 の (1): ls-files で、git に作業ツリーのフォルダをたどらせる引数（未追跡の一覧・消える候補の一覧）。表に置かない
 LS_FILES_WALK_ARGS = frozenset(("--others", "-o", "--killed", "-k", "--directory"))
 
@@ -1195,7 +1215,8 @@ def run(call_id, params=(), cwd=None, deps=None, stdin=None):
     return GitResult(call.call_id, argv, raw.code, out, (raw.err or "")[:ERR_KEEP], kind, data=data)
 
 
-# ---- 呼び出し表の静的な検査（INV-43・LD-46。tests と checks から呼ぶ）----
+# ---- 呼び出し表の静的な検査（INV-43・LD-46。試験〔test_tree_git_ro・test_tree_git_metadata〕から呼ぶ。checks からは呼ばない。
+# 実行時は CALLS だけを使い、ALLOWED_CALLS との突き合わせは試験の中でだけ働く）----
 
 
 def table_violations(calls=None, allowed=None):

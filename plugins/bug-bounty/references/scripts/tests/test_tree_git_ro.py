@@ -56,6 +56,32 @@ class CallTable(unittest.TestCase):
         for call in git_ro.CALLS.values():
             self.assertIn("core.multiPackIndex=false", git_ro.build_argv(call, [git_ro._SAMPLE[kind] for kind, _ in call.params]))
 
+    def test_ld109_sparse_overrides_are_fixed(self):
+        # LD-109 の (1): 索引を読む段で skip-worktree の項目の名前を lstat させず、tree のオブジェクトを書かせない 3 つの上書き。
+        # 固定のフラグの -c の後ろにあり、どの呼び出しの引数にも入り、PROTECTED_CONFIG に入っていて、呼び出しごとの -c（大文字小文字を
+        # 変えた綴りも）で外せない（ac55-mut-020〜022 も同じ）
+        flags = list(git_ro.GLOBAL_FLAGS)
+        for setting in ("core.sparseCheckout=false", "sparse.expectFilesOutsideOfPatterns=true", "index.sparse=false"):
+            with self.subTest(setting=setting):
+                index = flags.index(setting)
+                self.assertEqual(flags[index - 1], "-c")
+                self.assertIn(setting.split("=", 1)[0].lower(), git_ro.PROTECTED_CONFIG)
+                for call in git_ro.CALLS.values():
+                    self.assertIn(setting, git_ro.build_argv(call, [git_ro._SAMPLE[kind] for kind, _ in call.params]))
+        for setting in ("core.sparseCheckout=true", "Core.SparseCheckout=true", "sparse.expectFilesOutsideOfPatterns=false",
+                        "SPARSE.expectfilesoutsideofpatterns=false", "index.sparse=true", "Index.Sparse=true"):
+            with self.subTest(override=setting):
+                call = git_ro.Call("override", "rev-parse", ("HEAD",), config=("-c", setting))
+                found = git_ro.table_violations({call.call_id: call}, allowed={call.call_id: git_ro.call_shape(call)})
+                self.assertTrue(any("固定の設定を上書き" in text for text in found), found)
+
+    def test_ld109_fixed_settings_are_all_protected(self):
+        # LD-109 の (3): 固定のフラグの -c の鍵は、どれも呼び出しごとの -c から守る（固定のフラグに鍵を足したら PROTECTED_CONFIG にも
+        # 足す。git の版を上げるときの点検の項目）
+        flags = list(git_ro.GLOBAL_FLAGS)
+        keys = set(flags[index + 1].split("=", 1)[0].lower() for index in range(len(flags) - 1) if flags[index] == "-c")
+        self.assertEqual(keys, set(git_ro.PROTECTED_CONFIG))
+
     def test_ld46_builder_adds_diff_and_signature_flags(self):
         argv = git_ro.build_argv(git_ro.Call("probe", "log", ("-1", "--format=%H")))
         at = argv.index("log")

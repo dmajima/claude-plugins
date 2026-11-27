@@ -17,5 +17,8 @@
   {"id": "ac55-mut-016", "input": {"call_id": "ok128", "sub": "rev-parse", "fixed": ["HEAD"], "ok_codes": [0, 128]}, "expect": {"violation": "128・129"}},
   {"id": "ac55-mut-017", "input": {"call_id": "log_ok", "sub": "log", "fixed": ["-1", "--format=%H"]}, "expect": {"violation": null}},
   {"id": "ac55-mut-018", "input": {"call_id": "diff_tree_ok", "sub": "diff-tree", "fixed": ["-r", "--name-only", "HEAD"]}, "expect": {"violation": null}},
-  {"id": "ac55-mut-019", "input": {"call_id": "override_midx", "sub": "rev-parse", "fixed": ["HEAD"], "config": ["-c", "core.multiPackIndex=true"]}, "expect": {"violation": "固定の設定を上書き"}}
+  {"id": "ac55-mut-019", "input": {"call_id": "override_midx", "sub": "rev-parse", "fixed": ["HEAD"], "config": ["-c", "core.multiPackIndex=true"]}, "expect": {"violation": "固定の設定を上書き"}},
+  {"id": "ac55-mut-020", "input": {"call_id": "override_sparse_checkout", "sub": "ls-files", "fixed": ["-z", "-s"], "config": ["-c", "core.sparseCheckout=true"]}, "expect": {"violation": "固定の設定を上書き"}},
+  {"id": "ac55-mut-021", "input": {"call_id": "override_expect_outside", "sub": "ls-files", "fixed": ["-z", "-s"], "config": ["-c", "sparse.expectFilesOutsideOfPatterns=false"]}, "expect": {"violation": "固定の設定を上書き"}},
+  {"id": "ac55-mut-022", "input": {"call_id": "override_index_sparse", "sub": "ls-files", "fixed": ["-z", "-s"], "config": ["-c", "Index.Sparse=true"]}, "expect": {"violation": "固定の設定を上書き"}}
 ]}
