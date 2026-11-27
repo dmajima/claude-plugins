@@ -188,7 +188,8 @@ RERUN_KINDS = ("remote_changed", "config_changed")
 
 
 def _has_control(value):
-    """LD-106 の (11): リモートの値に制御文字（Cc・Zl・Zp。CR・LF・ESC・U+0085・U+2028 など）があるか"""
+    """LD-106 の (11): リモートの値に制御文字（Cc・Zl・Zp。CR・LF・ESC・U+0085・U+2028 など）・方向の制御（LD-107 の (2)）・
+    幅の無い文字（LD-108 の (9)）があるか。判定は git_ro.has_control_characters に従う"""
     from tree import git_ro
 
     return git_ro.has_control_characters(value)
