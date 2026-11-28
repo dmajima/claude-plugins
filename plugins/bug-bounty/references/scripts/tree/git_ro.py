@@ -1,9 +1,10 @@
 # git の読み取り専用の呼び出し表（08-impl-contracts の 2.1 の 7・2.3・4.2、INV-43、LD-46〔U-09〕、AC-02 (vii)・AC-55）
 # - git を起動するのはこのモジュールだけ。呼び出しは表（CALLS）の ID と検査した引数だけで作り、任意の引数の git は作らない
 # - 全命令に GLOBAL_FLAGS（--no-optional-locks・-c core.fsmonitor=false・-c core.pager=cat・-c safe.bareRepository=explicit・
-#   -c core.multiPackIndex=false・-c core.sparseCheckout=false・-c sparse.expectFilesOutsideOfPatterns=true・-c index.sparse=false）を
-#   付ける（LD-46・LD-97 の (1)・LD-106 の (4)・LD-109 の (1)。multi-pack-index の pack の名前から git が作るパスを開かせない。
-#   索引を読む段で、skip-worktree の項目の名前を lstat させず、tree のオブジェクトを書かせない。鍵の点検は GLOBAL_FLAGS の上の注記）
+#   -c core.multiPackIndex=false・-c core.sparseCheckout=false・-c sparse.expectFilesOutsideOfPatterns=true・-c index.sparse=false・
+#   -c index.threads=1）を付ける（LD-46・LD-97 の (1)・LD-106 の (4)・LD-109 の (1)・LD-110 の (1)。multi-pack-index の pack の名前
+#   から git が作るパスを開かせない。索引を読む段で、skip-worktree の項目の名前を lstat させず、tree のオブジェクトを書かせず、
+#   EOIE・IEOT の offset から読ませない。鍵の点検は GLOBAL_FLAGS の上の注記）
 # - 子の git の出力はバイト列で受け、改行を変えずに明示の UTF-8 で解く（LD-106 の (1)。テキストのモードは単独の CR と CRLF を LF に
 #   変えるので、設定の鍵の中の CR で鍵と値の切れ目がずれる）。設定の読み取りは UTF-8 として厳しく解き、表の呼び出しと標準エラーは
 #   不正なバイトを置き換える
@@ -39,6 +40,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
+import hashlib
 import os
 import re
 import secrets
@@ -53,11 +55,16 @@ from core import envpolicy, gitshape, hiddenchars, netspell, paths, safe_io
 
 # ---- 固定のフラグと環境 ----
 
-# LD-109 の (1)(3): 読み取りの命令に索引や作業ツリーの名前を触らせる設定の鍵は、ここ（GLOBAL_FLAGS）で固定し、PROTECTED_CONFIG と
-# 表の試験（test_tree_git_ro の CallTable）で呼び出しごとの -c の上書きから守る（コマンド行の -c は対象の設定〔config.worktree を
-# 含む〕に勝つ）。git の版を上げるときの点検の項目: 表の命令（B06・B30 では rev-parse・ls-files -z -s・check-ignore --no-index
-# --stdin -z）が索引を読む所（repository.c の repo_read_index・read-cache.c の do_read_index・read_index_from・
-# post_read_index_from）と、パスを lstat・open する所を git のソースで読み、当たる鍵をここに足す
+# LD-109 の (1)(3)・LD-110 の (1)(3): 読み取りの命令に索引や作業ツリーの名前を触らせる設定の鍵と、索引の読み方を変える設定の鍵は、
+# ここ（GLOBAL_FLAGS）で固定し、PROTECTED_CONFIG と表の試験（test_tree_git_ro の CallTable）で呼び出しごとの -c の上書きから守る
+# （コマンド行の -c は対象の設定〔config.worktree を含む〕と利用者のグローバルの設定に勝つ）。git の版を上げるときの点検の項目:
+# (a) 表の命令（B06・B30 では rev-parse・ls-files -z -s・check-ignore --no-index --stdin -z）が索引を読む所（repository.c の
+# repo_read_index・read-cache.c の do_read_index・read_index_from・post_read_index_from）と、パスを lstat・open する所を git の
+# ソースで読み、当たる鍵をここに足す (b) 索引の読み方を変える設定（index.threads と、ハッシュの長さを決める
+# core.repositoryformatversion・extensions.objectFormat〔setup.c の read_repository_format〕）が増えていないか、EOIE の読み方
+# （read-cache.c の read_eoie_extension の位置と長さ）が変わっていないかを読み、index_extensions と _check_config の objectFormat の
+# 決め方を git と同じ読み方にそろえる (c) 新しい拡張の印（read-cache.c の CACHE_EXT_ と read_index_extension）を読み、記憶の中だけで
+# 扱う印に限って INDEX_EXT_ALLOWED に足す（足さない印は index_unreadable で止まる）
 # - core.sparseCheckout=false・sparse.expectFilesOutsideOfPatterns=true: 索引を読むときの sparse-index.c の
 #   clear_skip_worktree_from_present_files が、skip-worktree の印の項目の名前（索引の値。確かめていないので、根の外へ出る相対の
 #   名前やネットワークの綴りも通る）を、作業ツリーの根からのパスとして lstat する（path_found）。どちらか 1 つで止まる
@@ -65,6 +72,10 @@ from core import envpolicy, gitshape, hiddenchars, netspell, paths, safe_io
 # - index.sparse=false: 索引を読むときの ensure_correct_sparsity → convert_to_sparse が、cache_tree_update（無い tree も書く形）で
 #   tree のオブジェクトを書く（既にあれば mtime を更新する。cone と index.sparse=true の対象で確かめた）。is_sparse_index_allowed は
 #   core.sparseCheckout・core.sparseCheckoutCone・index.sparse のすべてを求めるので、core.sparseCheckout=false の備えの 2 つ目
+# - index.threads=1（LD-110 の (1)）: do_read_index は index.threads（対象の設定でも利用者のグローバルの設定でも決まる。true は
+#   項目の数と CPU の数による）が 2 以上なら、末尾の EOIE の offset から拡張を別の thread で読み、3 以上なら IEOT の offset から
+#   項目も読む（項目の後ろから順に読む index_extensions と食い違い、sdir・link の確かめを迂回される）。1 なら EOIE も IEOT も使わず、
+#   項目の後ろから順に読む（2.41.0.windows.2 で確かめた）。index_extensions の EOIE の確かめは、この鍵が効かない版への備え
 # - 2026-11-28 の点検（git 2.41.0 と Git for Windows 2.41.0.windows.2 のソース）で、当たらないので足さなかった鍵:
 #   core.preloadIndex（preload_index を呼ぶのは repo_read_index_preload と refresh_index だけで、3 つの命令は呼ばない）・
 #   core.fscache（Git for Windows。enable_fscache を呼ぶ所〔refresh_index・preload_index など〕の中でだけ効き、3 つの命令は呼ばない）・
@@ -72,7 +83,7 @@ from core import envpolicy, gitshape, hiddenchars, netspell, paths, safe_io
 #   記憶の中だけ）・Git for Windows の core.useBuiltinFSMonitor（core.fsmonitor に値があるときは読まれない）
 GLOBAL_FLAGS = ("--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "-c", "safe.bareRepository=explicit",
                 "-c", "core.multiPackIndex=false", "-c", "core.sparseCheckout=false", "-c", "sparse.expectFilesOutsideOfPatterns=true",
-                "-c", "index.sparse=false")
+                "-c", "index.sparse=false", "-c", "index.threads=1")
 DIFF_FLAGS = ("--no-ext-diff", "--no-textconv")
 STATUS_FLAGS = ("--ignore-submodules=all",)
 SIGNATURE_FLAGS = ("--no-show-signature",)
@@ -104,9 +115,9 @@ READ_SUBCOMMANDS = (DIFF_FLAG_COMMANDS | NO_DIFF_FLAG_COMMANDS) - WORKTREE_CONTE
 FORBIDDEN_ARGS = frozenset(
     ("--ext-diff", "--textconv", "--filters", "--show-signature", "--recurse-submodules", "--upload-pack", "--receive-pack", "--exec")
 )
-# 呼び出しごとの -c で上書きしてはならない設定（固定のフラグの値。小文字。LD-109 の (1) の 3 つを含む）
+# 呼び出しごとの -c で上書きしてはならない設定（固定のフラグの値。小文字。LD-109 の (1) の 3 つと LD-110 の (1) を含む）
 PROTECTED_CONFIG = frozenset(("core.fsmonitor", "core.pager", "safe.barerepository", "core.multipackindex", "core.sparsecheckout",
-                              "sparse.expectfilesoutsideofpatterns", "index.sparse"))
+                              "sparse.expectfilesoutsideofpatterns", "index.sparse", "index.threads"))
 # LD-107 の (1): ls-files で、git に作業ツリーのフォルダをたどらせる引数（未追跡の一覧・消える候補の一覧）。表に置かない
 LS_FILES_WALK_ARGS = frozenset(("--others", "-o", "--killed", "-k", "--directory"))
 
@@ -592,11 +603,13 @@ def classify(call, raw):
 #   Windows でない OS の受け入れの判定の検索と読み取りの権限は core/gitshape.accept_git_dir
 # - git の版は固定の `git --version`（同じ作業用のフォルダ）で読み、2.38 より前か読めなければ git を呼ばない（LD-99 の (8)。
 #   同じ処理の中では実行ファイルごとに結果を使い回す）
-# - LD-109 の (12): git のフォルダの索引（index）の頭と拡張の並びだけを厳しく読み（index_extensions。v2〜v4。項目は長さだけを
-#   数えて飛ばし、拡張の並びが末尾のハッシュの前でちょうど終わること。ハッシュの長さは対象の extensions.objectFormat による）、
-#   sparse の形（sdir の拡張）か分割の形（link の拡張）なら git を呼ばない（細目 sparse_index・split_index。git の ls-files -s は
-#   索引を読む段で、sparse の形を展開して tree のオブジェクトを .git/objects に書き〔既にあれば mtime を更新〕、分割の形の
-#   sharedindex の mtime を更新する。どちらも設定の鍵では止まらない）。形が合わなければ git を呼ばない（細目 index_unreadable）。
+# - LD-109 の (12)・LD-110 の (1)(2): git のフォルダの索引（index）の頭と拡張の並びだけを厳しく読み（index_extensions。v2〜v4。
+#   項目は長さだけを数えて飛ばし、拡張の並びが末尾のハッシュの前でちょうど終わること。EOIE があれば並びの最後で、その offset が
+#   項目の終わりで頭の並びのハッシュが合うこと。ハッシュの長さは、対象の core.repositoryformatversion が 1 のときの
+#   extensions.objectFormat による）、sparse の形（sdir の拡張）か分割の形（link の拡張）なら git を呼ばない（細目 sparse_index・
+#   split_index。git の ls-files -s は索引を読む段で、sparse の形を展開して tree のオブジェクトを .git/objects に書き〔既にあれば
+#   mtime を更新〕、分割の形の sharedindex の mtime を更新する。どちらも設定の鍵では止まらない）。形が合わない・許可の一覧
+#   （INDEX_EXT_ALLOWED）に無い印がある・objectFormat を使えないなら git を呼ばない（細目 index_unreadable）。
 #   大きさの上限は INDEX_MAX_BYTES。読み方は git を呼ぶかの判定にだけ使い、索引の中身の解釈は今までどおり git に任せる。
 #   この確かめは対象のリポジトリを読む呼び出し（run の既定）にかけ、利用者の保存先のリポジトリの除外の確認（exclusion_detail。
 #   run の storage）には、git のフォルダと共有のフォルダがその作業ツリーの根の中にあるとき（ふつうの .git）はかけない（利用者自身の
@@ -607,14 +620,28 @@ def classify(call, raw):
 
 META_MAX_BYTES = 1024 * 1024
 WALK_MAX_ENTRIES = 100000
-# LD-109 の (12): 索引を読む大きさの上限（ls-files -s の出力の上限 OUT_LIMIT と同じ 32 MiB。索引がこれを超える対象は、出力も
-# 上限を超えて検査不能になる）と、対象の extensions.objectFormat ごとのハッシュの長さ（鍵が無ければ sha1）
+# LD-109 の (12)・LD-110 の (3): 索引を読む大きさの上限（ls-files -s の出力の上限 OUT_LIMIT と同じ 32 MiB。超える索引は git を
+# 呼ばずに limit で止める。v2・v3 の項目は出力の 1 件より大きい〔SHA-1 で 12〜21 バイト・SHA-256 で 0〜9 バイト〕ので、32 MiB を
+# 少し超える索引でも出力は上限に収まり得て、その幅は止めすぎになる。v4 は名前を詰めるので、上限より小さい索引でも出力が上限を
+# 超えて検査不能になり得る）と、対象の extensions.objectFormat ごとのハッシュの長さ（使うのは版が 1 のときだけ。鍵が無ければ sha1）
 INDEX_MAX_BYTES = OUT_LIMIT
 INDEX_HASH_SIZES = {"sha1": 20, "sha256": 32}
 OBJECT_FORMAT_KEY = "extensions.objectformat"
+# LD-110 の (2): objectFormat を使う条件の鍵（git と同じく、同じ config の最後の値がちょうど 1 のときだけ使う）と、使えないときの
+# 印（INDEX_HASH_SIZES に無い値。_check_index が index_unreadable にする）
+FORMAT_VERSION_KEY = "core.repositoryformatversion"
+OBJECT_FORMAT_UNUSABLE = ""
 # 索引の拡張の印（sdir: sparse の形・link: 分割の形）
 INDEX_EXT_SPARSE = b"sdir"
 INDEX_EXT_SPLIT = b"link"
+# LD-110 の (1): 拡張の印の許可の一覧（git が記憶の中だけで扱う TREE・REUC・UNTR・FSMN と、読み方の索引の EOIE・IEOT）。sdir・link は
+# 上の細目で止め、ほかの印はすべて index_unreadable（git の版が上がって書き込みを伴う新しい印が増えても止める側に倒れる）
+INDEX_EXT_EOIE = b"EOIE"
+INDEX_EXT_ALLOWED = frozenset((b"TREE", b"REUC", b"UNTR", b"FSMN", INDEX_EXT_EOIE, b"IEOT"))
+# git の read_eoie_extension が読む EOIE の本体の長さ（offset の 4 バイト＋SHA-1 の長さ。2.41 では対象のハッシュによらず固定。git が
+# 書く本体は 4＋対象のハッシュの長さ）と、ハッシュの長さごとの EOIE のハッシュ（頭の並びのハッシュは対象のハッシュで作る）
+INDEX_EOIE_READ_SIZE = 4 + 20
+INDEX_EOIE_HASHES = {20: hashlib.sha1, 32: hashlib.sha256}
 _INDEX_SIGNATURE = b"DIRC"
 _INDEX_VERSIONS = (2, 3, 4)
 # 項目の頭（ctime・mtime の 8 バイトずつと、dev・ino・mode・uid・gid・size の 4 バイトずつ）の長さと、flags の名前の長さの部分と
@@ -682,7 +709,8 @@ class Metadata(object):
     unverified は確かめられなかった所の名前、reasons はその細目（unverified と同じ順。どちらも値は入れない）。failure は git の版や
     設定を読む git を動かせなかった種類（GIT_MISSING など）。bare は bare の形の段で止めたか、git_dir・common_dir・work_tree は
     確かめた git のフォルダ・共有のフォルダ・作業ツリーの根（見つからない・止めたときは None）。object_format は共有のフォルダの
-    設定の extensions.objectFormat の値（最後のもの。無ければ None。LD-109 の (12) の索引のハッシュの長さ）"""
+    設定の extensions.objectFormat の値（最後のもの。無ければ None。同じ設定の core.repositoryformatversion の最後の値がちょうど 1
+    でないか、objectFormat の値が無ければ OBJECT_FORMAT_UNUSABLE。LD-109 の (12)・LD-110 の (2) の索引のハッシュの長さ）"""
 
     __slots__ = ("network", "unverified", "reasons", "failure", "bare", "git_dir", "common_dir", "work_tree", "object_format")
 
@@ -1085,10 +1113,15 @@ def _check_config(meta, meta_git, folder, folder_label, name, bases=(), found=No
         meta.note(label, detail or DETAIL_CONFIG)
         return
     if name == "config":
-        # LD-109 の (12): 索引のハッシュの長さを決める extensions.objectFormat（git と同じく最後の値）
+        # LD-109 の (12)・LD-110 の (2): 索引のハッシュの長さを決める extensions.objectFormat（git と同じく最後の値）。git と同じく、
+        # 同じ config の core.repositoryformatversion の最後の値がちょうど 1 のときだけ使う（版の鍵が無いと git は objectFormat を
+        # 捨てて SHA-1 で読み、版が 0 なら止まる。setup.c の read_repository_format）。objectFormat があるのに版が 1 でないか、値が
+        # 無ければ、索引を確かめない（OBJECT_FORMAT_UNUSABLE。_check_index が index_unreadable にする）
         formats = [value for key, value in entries if key.lower() == OBJECT_FORMAT_KEY]
         if formats:
-            meta.object_format = formats[-1]
+            versions = [value for key, value in entries if key.lower() == FORMAT_VERSION_KEY]
+            usable = bool(versions) and versions[-1] == "1" and formats[-1] is not None
+            meta.object_format = formats[-1] if usable else OBJECT_FORMAT_UNUSABLE
     # 値と、URL の書き換えの base（鍵の小節）のネットワークの綴り。鍵の形が違っても先に見る（git の鍵は改行を含まないので、
     # バイト列で受けた出力の鍵と値の切れ目は git と同じ）
     if any(value is not None and _network_text(value, bases) for _key, value in entries) or \
@@ -1138,7 +1171,8 @@ def index_extensions(data, hash_size):
     長さだけを数えて飛ばす（read-cache.c の create_from_disk と同じ数え方。名前は組み立てない）。v2・v3 は名前の長さ（flags の
     下の 12 ビット。0xFFF なら NUL まで）から 8 バイトの境までの長さで、名前の後ろの詰め物は NUL だけ。v4 は削る長さ（varint）と
     残りの名前（NUL で終わる）で、前の項目の名前の長さから全体の長さを数える。拡張の並びは末尾のハッシュ（hash_size バイト）の前で
-    ちょうど終わること。git より厳しい所（v2 の拡張の flags・詰め物の NUL・名前の長さの食い違い・余りのバイト）も None にする"""
+    ちょうど終わること。EOIE は _index_eoie_ok で確かめる（LD-110 の (1)）。git より厳しい所（v2 の拡張の flags・詰め物の NUL・
+    名前の長さの食い違い・余りのバイト・EOIE の位置）も None にする。印の許可の一覧は呼び手（_check_index）が見る"""
     end = len(data) - hash_size
     if end < 12 or data[:4] != _INDEX_SIGNATURE:
         return None
@@ -1191,21 +1225,62 @@ def index_extensions(data, hash_size):
         if stop > end or b"\0" in data[name_at:name_at + length] or any(data[name_at + length:stop]):
             return None
         offset = stop
-    names = []
+    entries_end = offset
+    heads = []
     while offset < end:
         if offset + 8 > end:
             return None
-        names.append(bytes(data[offset:offset + 4]))
+        heads.append((bytes(data[offset:offset + 4]), offset))
         offset += 8 + struct.unpack(">I", data[offset + 4:offset + 8])[0]
-    if offset != end:
+    if offset != end or not _index_eoie_ok(data, heads, entries_end, end, hash_size):
         return None
-    return names
+    return [name for name, _at in heads]
+
+
+def _index_eoie_ok(data, heads, entries_end, end, hash_size):
+    """LD-110 の (1): EOIE（項目の終わりの印）の確かめ。git は index.threads が 2 以上なら、末尾のハッシュの前の決まった位置
+    （本体の長さ INDEX_EOIE_READ_SIZE の EOIE の頭の位置）に EOIE の頭の形があれば、その offset から拡張を読む（read-cache.c の
+    read_eoie_extension）。その位置か git が書く形の位置（本体の長さ 4＋ハッシュの長さ）に EOIE の頭の形があるか、並び（heads。
+    印と頭の位置）に EOIE があれば、それが並びの最後の拡張で、本体の長さが 4＋ハッシュの長さ、offset が項目の終わりの位置
+    （entries_end）、ハッシュがその前の拡張の頭（印と長さの 8 バイト）の並びのハッシュと同じことを求める（固定のフラグの
+    index.threads=1 が効かない版への備え。項目の中や別の拡張の本体の中の EOIE の形も止める）"""
+    seen = []
+    for size in sorted(set((INDEX_EOIE_READ_SIZE, 4 + hash_size))):
+        at = end - 8 - size
+        if at >= 12 and data[at:at + 4] == INDEX_EXT_EOIE and struct.unpack(">I", data[at + 4:at + 8])[0] == size:
+            seen.append(at)
+    listed = [at for name, at in heads if name == INDEX_EXT_EOIE]
+    if not seen and not listed:
+        return True
+    last_name, last_at = heads[-1] if heads else (None, None)
+    if last_name != INDEX_EXT_EOIE or listed != [last_at] or any(at != last_at for at in seen):
+        return False
+    if end - last_at - 8 != 4 + hash_size or struct.unpack(">I", data[last_at + 8:last_at + 12])[0] != entries_end:
+        return False
+    hasher = INDEX_EOIE_HASHES.get(hash_size)
+    try:
+        digest = hasher() if hasher is not None else None
+    except ValueError:
+        digest = None
+    if digest is None:
+        return False
+    for _name, at in heads[:-1]:
+        digest.update(data[at:at + 8])
+    return digest.digest() == bytes(data[last_at + 12:end])
+
+
+def _index_hash_size(meta):
+    """LD-109 の (12)・LD-110 の (2): 索引のハッシュの長さ（objectFormat が無ければ sha1。使えない・分からないなら None）"""
+    if meta.object_format is None:
+        return INDEX_HASH_SIZES["sha1"]
+    return INDEX_HASH_SIZES.get(meta.object_format)
 
 
 def _check_index(meta, git_dir, git_label):
-    """LD-109 の (12): git のフォルダの索引（index）の頭と拡張の並びを確かめる。sparse の形（sdir）なら sparse_index、分割の形
-    （link）なら split_index、形が合わない・objectFormat が分からないなら index_unreadable、大きすぎれば limit（どれも git を
-    呼ばない）。索引が無いなら通す（git は空の索引として扱う）"""
+    """LD-109 の (12)・LD-110 の (1)(2): git のフォルダの索引（index）の頭と拡張の並びを確かめる。sparse の形（sdir）なら
+    sparse_index、分割の形（link）なら split_index、形が合わない・許可の一覧（INDEX_EXT_ALLOWED）に無い印がある・objectFormat が
+    分からないか使えない（版が 1 でない）なら index_unreadable、大きすぎれば limit（どれも git を呼ばない）。索引が無いなら通す
+    （git は空の索引として扱う）"""
     label = git_label + "/index"
     path, st = _vet(meta, git_dir, ["index"], label)
     if path is None:
@@ -1216,7 +1291,7 @@ def _check_index(meta, git_dir, git_label):
     if st.st_size > INDEX_MAX_BYTES:
         meta.note(label, DETAIL_LIMIT)
         return
-    hash_size = INDEX_HASH_SIZES.get(meta.object_format if meta.object_format is not None else "sha1")
+    hash_size = _index_hash_size(meta)
     if hash_size is None:
         meta.note(label, DETAIL_INDEX_UNREADABLE)
         return
@@ -1235,6 +1310,8 @@ def _check_index(meta, git_dir, git_label):
         meta.note(label, DETAIL_SPARSE_INDEX)
     elif INDEX_EXT_SPLIT in names:
         meta.note(label, DETAIL_SPLIT_INDEX)
+    elif any(name not in INDEX_EXT_ALLOWED for name in names):
+        meta.note(label, DETAIL_INDEX_UNREADABLE)
 
 
 def _check_remote_files(meta, folder, label):

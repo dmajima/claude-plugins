@@ -82,6 +82,22 @@ class CallTable(unittest.TestCase):
         keys = set(flags[index + 1].split("=", 1)[0].lower() for index in range(len(flags) - 1) if flags[index] == "-c")
         self.assertEqual(keys, set(git_ro.PROTECTED_CONFIG))
 
+    def test_ld110_index_threads_is_fixed(self):
+        # LD-110 の (1)（M-3）: index.threads が 2 以上だと、git は索引の末尾の EOIE の offset から拡張を読む。-c index.threads=1 は
+        # 固定のフラグの -c の後ろにあり、どの呼び出しの引数にも入り、PROTECTED_CONFIG に入っていて、呼び出しごとの -c（大文字小文字を
+        # 変えた綴り・true・0 も）で外せない（ac55-mut-023 も同じ）
+        flags = list(git_ro.GLOBAL_FLAGS)
+        index = flags.index("index.threads=1")
+        self.assertEqual(flags[index - 1], "-c")
+        self.assertIn("index.threads", git_ro.PROTECTED_CONFIG)
+        for call in git_ro.CALLS.values():
+            self.assertIn("index.threads=1", git_ro.build_argv(call, [git_ro._SAMPLE[kind] for kind, _ in call.params]))
+        for setting in ("index.threads=2", "Index.Threads=2", "INDEX.THREADS=true", "index.threads=0"):
+            with self.subTest(override=setting):
+                call = git_ro.Call("override", "ls-files", ("-z", "-s"), config=("-c", setting))
+                found = git_ro.table_violations({call.call_id: call}, allowed={call.call_id: git_ro.call_shape(call)})
+                self.assertTrue(any("固定の設定を上書き" in text for text in found), found)
+
     def test_ld46_builder_adds_diff_and_signature_flags(self):
         argv = git_ro.build_argv(git_ro.Call("probe", "log", ("-1", "--format=%H")))
         at = argv.index("log")
