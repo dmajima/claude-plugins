@@ -157,6 +157,95 @@ def _mutations(sb):
     }
 
 
+class FsmonitorWorkFiles(unittest.TestCase):
+    """LD-111 の (1)（rev-sec-final7 の I-18）: git の内蔵 fsmonitor の常駐の作業ファイル（fsmonitor--daemon.ipc のソケット・
+    fsmonitor--daemon/cookies の下）は、git のフォルダの記録の根の直下と、linked worktree の git のフォルダ（共有のフォルダの
+    worktrees/<id>/）の直下の、fsmonitor--daemon で始まる名前とその下を記録しない（常駐が診断の間に書いても、B30 の比べ〔compare〕が
+    対象の変化として出さない）。ほかの名前・ほかの深さの項目は今どおり記録する。対象は linked worktree（記録の根は共有のフォルダ）"""
+
+    def setUp(self):
+        self.sb = tl.Sandbox()
+        self.repo = self.sb.init_repo(self.sb.path("main"), {"app.py": "print(1)\n"})
+        self.worktree = self.sb.path("wt")
+        self.sb.git(["worktree", "add", "-q", "-b", "wt-branch", self.worktree], self.repo)
+        self.area = os.path.join(self.repo, ".git", "worktrees", os.path.basename(self.worktree))
+        self.assertTrue(os.path.isdir(self.area))
+        self.prefix = ".git/worktrees/" + os.path.basename(self.worktree) + "/"
+        self.deps = self.sb.deps()
+
+    def tearDown(self):
+        self.sb.close()
+
+    def snapshot(self, phase="before"):
+        record = tree_guard.take_snapshot(self.worktree, deps=self.deps, phase=phase, run_id=tl.RUN_ID)
+        self.assertEqual(record["status"], tree_guard.STATUS_OK, record["reasons"])
+        return record
+
+    def test_work_files_are_not_recorded(self):
+        # Windows でもソケットの代わりにふつうのファイルで回す（外すかどうかは名前と所で決まる）
+        skipped = ("fsmonitor--daemon.ipc", "fsmonitor--daemon/cookies/1234-0")
+        kept = ("other--daemon.ipc", "sub/fsmonitor--daemon.ipc")
+        for rel in skipped + kept:
+            tl.write(os.path.join(self.area, *rel.split("/")), "x\n")
+        # 記録の根の直下（前から外す）と、worktrees の直下（<id> の外。記録する）
+        tl.write(os.path.join(self.repo, ".git", "fsmonitor--daemon", "cookies", "1"), "x\n")
+        tl.write(os.path.join(self.repo, ".git", "worktrees", "fsmonitor--daemon.ipc"), "x\n")
+        before = self.snapshot()
+        entries = before["git_entries"]
+        for rel in skipped + ("fsmonitor--daemon", "fsmonitor--daemon/cookies"):
+            self.assertNotIn(self.prefix + rel, entries)
+        for rel in kept + ("sub",):
+            self.assertIn(self.prefix + rel, entries)
+        self.assertNotIn(".git/fsmonitor--daemon", entries)
+        self.assertIn(".git/worktrees/fsmonitor--daemon.ipc", entries)
+        self.assertIn(self.prefix + "HEAD", entries)
+        # 常駐が書く形（cookies の作成と削除・ソケットの所の書き換え）は変化として出ない
+        tl.write(os.path.join(self.area, "fsmonitor--daemon", "cookies", "1234-1"), "y\n")
+        os.remove(os.path.join(self.area, "fsmonitor--daemon", "cookies", "1234-0"))
+        tl.append(os.path.join(self.area, "fsmonitor--daemon.ipc"), "z\n")
+        verdict = tree_guard.compare(before, self.snapshot("after"))
+        self.assertEqual(verdict["result"], tree_guard.UNCHANGED, verdict["changes"][:5])
+        # ほかの名前・ほかの深さの変化は今どおり出る
+        tl.append(os.path.join(self.area, "other--daemon.ipc"), "z\n")
+        tl.append(os.path.join(self.area, "sub", "fsmonitor--daemon.ipc"), "z\n")
+        tl.append(os.path.join(self.repo, ".git", "worktrees", "fsmonitor--daemon.ipc"), "z\n")
+        verdict = tree_guard.compare(before, self.snapshot("after"))
+        self.assertEqual(changes_of(verdict), {("git", self.prefix + "other--daemon.ipc", "modified"),
+                                               ("git", self.prefix + "sub/fsmonitor--daemon.ipc", "modified"),
+                                               ("git", ".git/worktrees/fsmonitor--daemon.ipc", "modified")})
+
+    @unittest.skipIf(os.name == "nt", "環境: Unix のソケットを作れない（Windows）")
+    def test_real_socket_in_the_linked_worktree(self):
+        # Windows でない OS の実物: linked worktree の git のフォルダの直下の fsmonitor--daemon.ipc の Unix のソケット（git_ro が
+        # 通す。LD-110 の (6)）は記録に入らず、常駐がソケットを置き直して cookies を書いても変化として出ない
+        import socket
+        import stat
+
+        if not hasattr(socket, "AF_UNIX"):
+            self.skipTest("環境: Unix のソケットを作れない")
+        path = os.path.join(self.area, "fsmonitor--daemon.ipc")
+
+        def bind():
+            server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+            try:
+                server.bind(path)
+            except OSError as exc:
+                self.skipTest("環境: ソケットを置けない（" + type(exc).__name__ + "）")
+            finally:
+                server.close()
+
+        bind()
+        self.assertTrue(stat.S_ISSOCK(os.lstat(path).st_mode))
+        tl.write(os.path.join(self.area, "fsmonitor--daemon", "cookies", "1"), "x\n")
+        before = self.snapshot()
+        self.assertNotIn(self.prefix + "fsmonitor--daemon.ipc", before["git_entries"])
+        os.remove(path)
+        bind()
+        tl.write(os.path.join(self.area, "fsmonitor--daemon", "cookies", "2"), "y\n")
+        verdict = tree_guard.compare(before, self.snapshot("after"))
+        self.assertEqual(verdict["result"], tree_guard.UNCHANGED, verdict["changes"][:5])
+
+
 class Mutations(unittest.TestCase):
     """事前の記録の後に対象を変えると差分ありになり、記録の外の変化（無視・空のフォルダ・索引の stat）は差分 0"""
 

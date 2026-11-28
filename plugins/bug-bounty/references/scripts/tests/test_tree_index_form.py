@@ -182,6 +182,34 @@ class Parser(unittest.TestCase):
         self.assertEqual(git_ro.index_extensions(index_bytes(2, [raw]), SHA1), [])
         self.assertEqual(git_ro.index_extensions(index_bytes(2, entries, [(b"UNTR", bytes(len(hidden)))]), SHA1), [b"UNTR"])
 
+    def test_eoie_hash_is_not_for_security(self):
+        # LD-111 の (2): EOIE のハッシュは usedforsecurity=False で作る（FIPS の Python は usedforsecurity を付けない sha1 を断り得る）。
+        # usedforsecurity=False のときだけ作れる偽物に差し替えても、git が書く形の EOIE つきの索引（sha1・sha256）は通る
+        def fips_like(real):
+            def constructor(*args, **kwargs):
+                if kwargs.get("usedforsecurity", True):
+                    raise ValueError("unsupported hash type")
+                return real(*args, **kwargs)
+
+            return constructor
+
+        def refuse(*args, **kwargs):
+            raise ValueError("unsupported hash type")
+
+        entries = [entry_v2("a.txt")]
+        sha1_index = index_bytes(2, entries, [(b"EOIE", eoie(12 + len(entries[0])))])
+        sha256_entries = [entry_v2("a.txt", SHA256)]
+        sha256_index = index_bytes(2, sha256_entries, [(b"EOIE", eoie(12 + len(sha256_entries[0]), (), SHA256))], SHA256)
+        with mock.patch.dict(git_ro.INDEX_EOIE_HASHES, {SHA1: fips_like(hashlib.sha1), SHA256: fips_like(hashlib.sha256)}):
+            with self.assertRaises(ValueError):
+                git_ro.INDEX_EOIE_HASHES[SHA1]()
+            self.assertEqual(git_ro.index_extensions(sha1_index, SHA1), [b"EOIE"])
+            self.assertEqual(git_ro.index_extensions(sha256_index, SHA256), [b"EOIE"])
+        # usedforsecurity=False でも作れないハッシュは止める側（EOIE つきの索引は index_unreadable になる）
+        with mock.patch.dict(git_ro.INDEX_EOIE_HASHES, {SHA1: refuse}):
+            self.assertIsNone(git_ro.index_extensions(sha1_index, SHA1))
+        self.assertEqual(git_ro.index_extensions(sha1_index, SHA1), [b"EOIE"])
+
     def test_malformed(self):
         good = index_bytes(2, [entry_v2("a.txt"), entry_v2("b.txt")], [(b"TREE", b"\x00" * 7)])
         body = good[:-SHA1]

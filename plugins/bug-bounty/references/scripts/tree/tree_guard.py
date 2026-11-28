@@ -432,6 +432,10 @@ def _walk(root, limit, limit_reason, budget, classify, skip, prefix=""):
     return entries
 
 
+# git の内蔵 fsmonitor の常駐の作業ファイルの名前の頭（記録の根と worktrees/<id>/ の直下で外す。_skip_git_area）
+FSMONITOR_DAEMON_PREFIX = "fsmonitor--daemon"
+
+
 def _skip_nested_index(parts):
     """walk 方式: 入れ子の .git の索引（IDE などが stat の情報を書き直す）を記録しない"""
     if len(parts) < 2 or parts[-2] != ".git":
@@ -441,8 +445,13 @@ def _skip_nested_index(parts):
 
 
 def _skip_git_area(parts):
-    """git のフォルダの索引と fsmonitor の常駐の作業ファイルを記録しない（AC-01 の「.git/index を除く」）"""
-    if parts and parts[0].startswith("fsmonitor--daemon"):
+    """git のフォルダの索引と fsmonitor の常駐の作業ファイルを記録しない（AC-01 の「.git/index を除く」）。fsmonitor の常駐の作業
+    ファイル（fsmonitor--daemon.ipc のソケット・fsmonitor--daemon/cookies の下など。git の内蔵 fsmonitor の常駐が書く）は、記録の根の
+    直下と、linked worktree の git のフォルダ（共有のフォルダの worktrees/<id>/。LD-110 の (6) で git_ro がそのソケットを通す）の
+    直下の、fsmonitor--daemon で始まる名前とその下を外す（LD-111 の (1)。常駐が診断の間に書いても B30 が対象の変化として出さない）"""
+    if parts and parts[0].startswith(FSMONITOR_DAEMON_PREFIX):
+        return True
+    if len(parts) >= 3 and parts[0] == "worktrees" and parts[2].startswith(FSMONITOR_DAEMON_PREFIX):
         return True
     name = parts[-1]
     parent = parts[:-1]

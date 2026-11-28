@@ -641,7 +641,8 @@ INDEX_EXT_SPLIT = b"link"
 INDEX_EXT_EOIE = b"EOIE"
 INDEX_EXT_ALLOWED = frozenset((b"TREE", b"REUC", b"UNTR", b"FSMN", INDEX_EXT_EOIE, b"IEOT"))
 # git の read_eoie_extension が読む EOIE の本体の長さ（offset の 4 バイト＋SHA-1 の長さ。2.41 では対象のハッシュによらず固定。git が
-# 書く本体は 4＋対象のハッシュの長さ）と、ハッシュの長さごとの EOIE のハッシュ（頭の並びのハッシュは対象のハッシュで作る）
+# 書く本体は 4＋対象のハッシュの長さ）と、ハッシュの長さごとの EOIE のハッシュ（頭の並びのハッシュは対象のハッシュで作る。
+# usedforsecurity=False で作る。LD-111 の (2)）
 INDEX_EOIE_READ_SIZE = 4 + 20
 INDEX_EOIE_HASHES = {20: hashlib.sha1, 32: hashlib.sha256}
 _INDEX_SIGNATURE = b"DIRC"
@@ -1269,9 +1270,11 @@ def _index_eoie_ok(data, heads, entries_end, end, hash_size):
         return False
     if end - last_at - 8 != 4 + hash_size or struct.unpack(">I", data[last_at + 8:last_at + 12])[0] != entries_end:
         return False
+    # LD-111 の (2): ハッシュは改ざんの検出でなく git と同じ形の突き合わせに使うので usedforsecurity=False（FIPS の Python で sha1 が
+    # 断られて EOIE つきの索引がすべて止まるのを避ける）。それでも作れなければ止める側
     hasher = INDEX_EOIE_HASHES.get(hash_size)
     try:
-        digest = hasher() if hasher is not None else None
+        digest = hasher(usedforsecurity=False) if hasher is not None else None
     except ValueError:
         digest = None
     if digest is None:
