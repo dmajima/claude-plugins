@@ -12,6 +12,8 @@
 # - git_ro の確かめは Deps のホーム側の基点の下に作業用のフォルダを作るので、inspect_metadata にも必ず試験の Deps を渡す
 # - LD-109 の (6)(9): git のフォルダの中の、UTF-8 で表せない名前の項目（ネットワークの綴りのリンクの偽物でも）と、フォルダとふつうの
 #   ファイルのほかの種類（FIFO など。偽物の lstat と、Windows でない OS の実物）は、git を呼ばずに細目つきで止まる
+# - LD-110 の (6): git のフォルダの直下の fsmonitor--daemon.ipc が Unix のソケットのときだけ通す（偽物の lstat と、Windows でない
+#   OS の実物）
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -749,6 +751,71 @@ class Links(Base):
         started = time.monotonic()
         result = self.run_toplevel()
         self.assertLess(time.monotonic() - started, 20)
+        self.assertEqual((result.kind, result.detail, self.recorder.calls), (git_ro.METADATA_LINK, git_ro.DETAIL_SPECIAL_FILE, []))
+
+    def test_fsmonitor_socket_passes(self):
+        # LD-110 の (6)（I-17）: git のフォルダの直下の fsmonitor--daemon.ipc が Unix のソケットのときだけ通す（macOS の git の内蔵
+        # fsmonitor の常駐が置く。固定のフラグの core.fsmonitor=false で git は触れず、ソケットは open しても待たない）。ほかの名前の
+        # ソケット・下のフォルダの同じ名前のソケット・大文字小文字の違う名前のソケット・その名前の FIFO と装置は今どおり止める
+        # （偽物の lstat。どの OS でも回る）
+        os.makedirs(self.git_path("info"), exist_ok=True)
+        rows = (
+            ("socket", "fsmonitor--daemon.ipc", stat.S_IFSOCK, True),
+            ("other-name", "other--daemon.ipc", stat.S_IFSOCK, False),
+            ("nested", "info/fsmonitor--daemon.ipc", stat.S_IFSOCK, False),
+            ("case", "FSMONITOR--DAEMON.IPC", stat.S_IFSOCK, False),
+            ("fifo", "fsmonitor--daemon.ipc", stat.S_IFIFO, False),
+            ("device", "fsmonitor--daemon.ipc", stat.S_IFCHR, False),
+        )
+        original = git_ro._meta_lstat
+        for row_id, rel, kind, passes in rows:
+            with self.subTest(id=row_id):
+                path = self.git_path(*rel.split("/"))
+                tl.write(path, "")
+                target = os.path.normcase(path)
+
+                class _Special(object):
+                    st_mode = kind | 0o644
+                    st_file_attributes = 0
+                    st_size = 0
+
+                def lstat(candidate, target=target, special=_Special):
+                    return (special(), False) if os.path.normcase(os.path.abspath(candidate)) == target else original(candidate)
+
+                self.recorder.calls[:] = []
+                try:
+                    with mock.patch.object(git_ro, "_meta_lstat", lstat):
+                        if passes:
+                            self.assert_passes()
+                        else:
+                            result = self.run_toplevel()
+                            self.assertEqual((result.kind, result.detail, self.recorder.calls),
+                                             (git_ro.METADATA_LINK, git_ro.DETAIL_SPECIAL_FILE, []))
+                finally:
+                    os.remove(path)
+
+    @unittest.skipIf(os.name == "nt", "環境: Unix のソケットを作れない（Windows）")
+    def test_real_fsmonitor_socket_passes(self):
+        # Windows でない OS の実物: git のフォルダの直下の fsmonitor--daemon.ipc に Unix のソケットを置いても git を呼ぶ。同じソケットを
+        # ほかの名前にすると止まる
+        import socket
+
+        if not hasattr(socket, "AF_UNIX"):
+            self.skipTest("環境: Unix のソケットを作れない")
+        path = self.git_path("fsmonitor--daemon.ipc")
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            server.bind(path)
+        except OSError as exc:
+            self.skipTest("環境: ソケットを置けない（" + type(exc).__name__ + "）")
+        finally:
+            server.close()
+        self.assertTrue(stat.S_ISSOCK(os.lstat(path).st_mode))
+        self.recorder.calls[:] = []
+        self.assert_passes()
+        os.rename(path, self.git_path("other.ipc"))
+        self.recorder.calls[:] = []
+        result = self.run_toplevel()
         self.assertEqual((result.kind, result.detail, self.recorder.calls), (git_ro.METADATA_LINK, git_ro.DETAIL_SPECIAL_FILE, []))
 
     def test_walk_failures_are_unverified(self):

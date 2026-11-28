@@ -578,7 +578,9 @@ def classify(call, raw):
 # - 確かめた git のフォルダと共有のフォルダの全体を lstat でたどり、深さによらずリンクがあれば git を呼ばない（ネットワークの
 #   綴りなら NETWORK_PATH、ほかは METADATA_LINK。LD-97 の (3)）。一覧に失敗した・件数の上限を超えたときも METADATA_LINK。
 #   LD-109 の (6)(9): UTF-8 で表せない名前のリンクとフォルダ（細目 name_unrepresentable。所の名前に生の名前を入れない）と、フォルダと
-#   ふつうのファイルのほかの種類（細目 special_file。FIFO・ソケット・装置。git が開いて待つ）も、git を呼ばない
+#   ふつうのファイルのほかの種類（細目 special_file。FIFO・ソケット・装置。git が開いて待つ）も、git を呼ばない。LD-110 の (6): git の
+#   フォルダの直下の fsmonitor--daemon.ipc が Unix のソケットのときだけ通す（git の内蔵 fsmonitor の常駐が置く。固定のフラグの
+#   core.fsmonitor=false で git は触れず、ソケットは open しても待たない）
 # - objects/info/alternates（git のフォルダと共有のフォルダ）は、バイト列のまま LF だけで分け、空の行と # で始まる行のほかに
 #   1 行でもあれば git を呼ばない（たどらない。LD-99 の (2)）
 # - 対象の設定（共有のフォルダの config・git のフォルダの config.worktree）は git 自身に解かせる（LD-99 の (1)）: 作業用の空の
@@ -678,6 +680,8 @@ DETAIL_CEILING = "ceiling"
 # （FIFO・ソケット・装置）
 DETAIL_NAME_UNREPRESENTABLE = "name_unrepresentable"
 DETAIL_SPECIAL_FILE = "special_file"
+# LD-110 の (6): special_file にしない、git のフォルダの直下の git の内蔵 fsmonitor の常駐の Unix のソケットの名前
+FSMONITOR_SOCKET_NAME = "fsmonitor--daemon.ipc"
 # LD-109 の (12): 索引が sparse の形・分割の形・形が読めない
 DETAIL_SPARSE_INDEX = "sparse_index"
 DETAIL_SPLIT_INDEX = "split_index"
@@ -806,7 +810,14 @@ def _representable(text):
         return False
 
 
-def _walk_links(meta, folder, label):
+def _fsmonitor_socket(folder, name, st, git_dir):
+    """LD-110 の (6)（I-17）: git のフォルダ（git_dir）の直下の fsmonitor--daemon.ipc が Unix のソケットか（git の内蔵 fsmonitor の
+    常駐が置く。固定のフラグの core.fsmonitor=false で git は触れず、ソケットは open しても待たずに失敗する）。名前は綴りのまま比べ、
+    ほかの所・ほかの名前のソケットと、その名前の FIFO・装置は当てない"""
+    return git_dir is not None and name == FSMONITOR_SOCKET_NAME and stat.S_ISSOCK(st.st_mode) and _same(folder, git_dir)
+
+
+def _walk_links(meta, folder, label, git_dir=None):
     """git のフォルダの全体を lstat でたどる（リンクの先に降りない）。深さによらずリンクがあれば文字列を確かめて記録する
     （_note_link。ネットワークなら network、ほかは unverified）。一覧の失敗と件数の上限は unverified。
     LD-109 の (6): UTF-8 で表せない名前のリンクとフォルダは、所の名前に生の名前を入れずに（それを持つフォルダの所の名前で）
@@ -814,7 +825,8 @@ def _walk_links(meta, folder, label):
     network の所の名前に入れない。表せない名前のふつうのファイルは所の名前を作らないので通し、tree_guard の git のフォルダの記録が
     name_unrepresentable で止める）。
     LD-109 の (9): フォルダとふつうのファイルのほかの種類（FIFO・ソケット・装置）は、git が開いて待つ（index・info/exclude・
-    packed-refs など）ので、リンクと同じく git を呼ばない（細目 special_file）"""
+    packed-refs など）ので、リンクと同じく git を呼ばない（細目 special_file）。LD-110 の (6): git のフォルダ（git_dir）の直下の
+    fsmonitor--daemon.ipc の Unix のソケットだけは通す（_fsmonitor_socket）"""
     pending = [(folder, label)]
     count = 0
     while pending:
@@ -844,7 +856,7 @@ def _walk_links(meta, folder, label):
                 _note_link(meta, path, child_label)
             elif stat.S_ISDIR(st.st_mode):
                 pending.append((path, child_label))
-            elif not stat.S_ISREG(st.st_mode):
+            elif not stat.S_ISREG(st.st_mode) and not _fsmonitor_socket(current, name, st, git_dir):
                 meta.note(child_label, DETAIL_SPECIAL_FILE)
 
 
@@ -1382,9 +1394,9 @@ def _inside(path, root):
 
 def _inspect_found(meta, meta_git, found, storage=False):
     git_dir, common_dir = found.git_dir, found.common_dir
-    _walk_links(meta, common_dir, found.common_label)
+    _walk_links(meta, common_dir, found.common_label, git_dir)
     if not safe_io.is_within(os.path.normcase(git_dir), os.path.normcase(common_dir)):
-        _walk_links(meta, git_dir, found.git_label)
+        _walk_links(meta, git_dir, found.git_label, git_dir)
     if meta.stopped:
         return
     _check_alternates(meta, git_dir, found.git_label)

@@ -846,6 +846,25 @@ class IgnoreFileStops(Base):
         self.assertLess(time.monotonic() - started, 20)
         self.assert_unverified(env, ["docs/.gitignore"], reasons=("ignore_file_unverified",))
 
+    def test_real_fifo_linked_as_git_and_ignore(self):
+        # LD-110 の (4)（I-15）の実物（Linux など）: 1 つの FIFO を vendor/x/.git と vendor/x/.gitignore の 2 つの名前でハードリンク
+        # する。走査が 2 つの名前の項目を .gitignore として見つけて止める（git は check-ignore で <フォルダ>/.gitignore を開いて待つ）
+        if not hasattr(os, "mkfifo"):
+            self.skipTest("環境: FIFO を作れない（Windows）")
+        target = self.target()
+        folder = os.path.join(target, "vendor", "x")
+        os.makedirs(folder)
+        os.mkfifo(os.path.join(folder, ".git"))
+        try:
+            os.link(os.path.join(folder, ".git"), os.path.join(folder, ".gitignore"))
+        except OSError:
+            self.skipTest("環境: FIFO のハードリンクを作れない")
+        tl.write(os.path.join(folder, "f.txt"), "f\n")
+        started = time.monotonic()
+        env = self.snapshot()
+        self.assertLess(time.monotonic() - started, 20)
+        self.assert_unverified(env, ["vendor/x/.git", "vendor/x/.gitignore"], reasons=("ignore_file_unverified",))
+
     def test_plain_gitignore_files_pass(self):
         # 対照: 普通のファイルの .gitignore（根と下のフォルダ）と、.gitignore という名前のフォルダは通る
         target = self.target(files={"app.py": "x\n", ".gitignore": "*.log\n"})
@@ -1021,6 +1040,17 @@ class _IdLinkStat(object):
     st_dev = 4242
 
 
+class _IdFifoStat(object):
+    """lstat が FIFO を返したときの形で、装置と番号を持つもの（2 つの名前で同じ項目に見せる。LD-110 の (4)）"""
+
+    st_mode = stat.S_IFIFO | 0o644
+    st_file_attributes = 0
+    st_size = 0
+    st_mtime_ns = 0
+    st_ino = 434343
+    st_dev = 4242
+
+
 class LstatLookup(Base):
     """LD-109 の (4)（I-13）: 走査はフォルダごとに <フォルダ>/.git と <フォルダ>/.gitignore を git と同じ綴りで lstat し直す。畳むのは、
     その lstat が一覧の項目と同じ項目（装置と番号）のときだけ。名前の照合では当たらない名前も、lstat が .git・.gitignore として返せば
@@ -1140,6 +1170,26 @@ class LstatLookup(Base):
             env = self.verify()
         self.assertEqual((env["exit"], env["data"]["result"]), (12, "changed"), env["display"])
         self.assertIn({"area": "worktree", "path": "sub/a.txt", "change": "modified"}, env["data"]["changes"])
+
+    def test_same_item_as_git_and_ignore(self):
+        # LD-110 の (4)（I-15）: <フォルダ>/.git と <フォルダ>/.gitignore の引き直しが同じ FIFO の項目を返す形（FIFO を 2 つの名前で
+        # ハードリンクした形を偽物の lstat で見せる。どの OS でも回る）。.git の項目として畳んでも、2 つの名前の項目をどちらも
+        # .gitignore として確かめ、無視の判定の git を呼ばずに止まる（前は .git の枝が先で、.gitignore の確かめを飛ばした）
+        target = self.target()
+        folder = os.path.join(target, "vendor", "x")
+        for name in (".git", ".gitignore"):
+            tl.write(os.path.join(folder, name), "")
+        tl.write(os.path.join(folder, "f.txt"), "f\n")
+        keys = set(self.exact(os.path.join(folder, name)) for name in (".git", ".gitignore"))
+        original = tree_guard._lstat
+        fake = _IdFifoStat()
+
+        def lstat(path):
+            return (fake, False) if self.exact(path) in keys else original(path)
+
+        with mock.patch.object(tree_guard, "_lstat", lstat):
+            env = self.snapshot()
+        self.assert_unverified(env, ["vendor/x/.git", "vendor/x/.gitignore"], reasons=("ignore_file_unverified",))
 
     def test_ignore_name_match_still_stops(self):
         # 名前の照合に当たっても <フォルダ>/.gitignore の lstat が当たらない形でも、名前の照合は止める側の備えとして残る

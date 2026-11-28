@@ -74,12 +74,17 @@ def eoie(offset, heads=(), hash_size=SHA1):
     return struct.pack(">I", offset) + digest.digest()
 
 
-def m3_index():
-    """M-3 の形（main の確かめと同じ）: 項目 0・拡張 ZZZZ（本体の頭に sdir・長さ 0 と YYYY・長さ 16 の 2 つの頭）・EOIE（offset 20。
-    その 2 つの頭のハッシュ）。前から順に読めば ZZZZ と EOIE、EOIE の offset から読めば sdir"""
+def m3_index(carrier=b"ZZZZ"):
+    """M-3 の形（main の確かめと同じ）: 項目 0・拡張 carrier（本体の頭に sdir・長さ 0 と YYYY・長さ 16 の 2 つの頭）・EOIE（offset 20。
+    その 2 つの頭のハッシュ）。前から順に読めば carrier と EOIE、EOIE の offset から読めば sdir。carrier を許可の一覧の印（UNTR）に
+    すると、許可の一覧では止まらず EOIE の確かめだけで止まる形になる"""
     inner = [(b"sdir", b""), (b"YYYY", bytes(16))]
     body = b"".join(signature + struct.pack(">I", len(payload)) for signature, payload in inner) + bytes(16)
-    return index_bytes(2, [], [(b"ZZZZ", body), (b"EOIE", eoie(20, inner))])
+    return index_bytes(2, [], [(carrier, body), (b"EOIE", eoie(20, inner))])
+
+
+# M-3 の運び手（git が知らない印と、許可の一覧の印）
+M3_CARRIERS = (b"ZZZZ", b"UNTR")
 
 
 def m4_index():
@@ -159,6 +164,7 @@ class Parser(unittest.TestCase):
         self.assertEqual(len(planted), 64)
         bad = (
             ("m3-offset-into-extension", m3_index(), SHA1),
+            ("m3-allowed-carrier", m3_index(b"UNTR"), SHA1),
             ("offset-not-entries-end", index_bytes(2, entries, [tree, (b"EOIE", eoie(12, [tree]))]), SHA1),
             ("hash-differs", index_bytes(2, entries, [tree, (b"EOIE", eoie(start, [(b"TREX", bytes(7))]))]), SHA1),
             ("not-last", index_bytes(2, entries, [(b"EOIE", eoie(start)), tree]), SHA1),
@@ -513,28 +519,33 @@ class ExtensionAllowList(Base):
 
 
 class ThreadedRead(Base):
-    """LD-110 の (1)（M-3）: 対象の設定の index.threads=2 と、EOIE の offset が別の拡張（ZZZZ）の本体の中の sdir を指す索引。前の
-    固定のフラグの ls-files は EOIE の offset から拡張を読んで空の tree を書き（対照）、-c index.threads=1 を足した今の固定のフラグは
-    書かない。B06・B30 は git を 1 つも呼ばずに index_unreadable で止まり、.git に何も書かない"""
+    """LD-110 の (1)（M-3）: 対象の設定の index.threads=2 と、EOIE の offset が別の拡張（運び手。ZZZZ と許可の一覧の UNTR）の本体の
+    中の sdir を指す索引。前の固定のフラグの ls-files は EOIE の offset から拡張を読んで空の tree を書き（対照）、-c index.threads=1 を
+    足した今の固定のフラグは書かない。B06・B30 は git を 1 つも呼ばずに index_unreadable で止まり、.git に何も書かない（UNTR の形は
+    EOIE の確かめだけで止まる）"""
 
-    def make(self):
-        repo = self.repo("threads")
+    def make(self, carrier):
+        repo = self.repo("threads-" + carrier.decode("ascii").lower())
         self.sb.git(["config", "index.threads", "2"], repo)
-        tl.write(self.index_path(repo), m3_index())
+        tl.write(self.index_path(repo), m3_index(carrier))
         self.assertIsNone(git_ro.index_extensions(self.read_index(repo), SHA1))
         return repo
 
     def test_control_reads_from_the_eoie_offset(self):
-        repo = self.make()
-        self.age(repo)
-        before = self.git_files(repo)
-        self.plain_ls_files(repo)
-        self.assertEqual(self.changed(before, self.git_files(repo)), [])
-        self.plain_ls_files(repo, flags_without_threads())
-        self.assertIn(EMPTY_TREE, self.changed(before, self.git_files(repo)))
+        for carrier in M3_CARRIERS:
+            with self.subTest(carrier=carrier):
+                repo = self.make(carrier)
+                self.age(repo)
+                before = self.git_files(repo)
+                self.plain_ls_files(repo)
+                self.assertEqual(self.changed(before, self.git_files(repo)), [])
+                self.plain_ls_files(repo, flags_without_threads())
+                self.assertIn(EMPTY_TREE, self.changed(before, self.git_files(repo)))
 
     def test_b06_and_b30_stop_without_writing(self):
-        self.assert_b06_and_b30_refused(self.make(), git_ro.DETAIL_INDEX_UNREADABLE)
+        for carrier in M3_CARRIERS:
+            with self.subTest(carrier=carrier):
+                self.assert_b06_and_b30_refused(self.make(carrier), git_ro.DETAIL_INDEX_UNREADABLE)
 
 
 class HashLength(Base):

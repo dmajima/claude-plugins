@@ -3,8 +3,11 @@
 # report/mask の scrub（報告書の隠し文字の印）が共有する（前は 3 か所で一覧が違い、タグ文字などが表示を通った）
 # - 表は 2 つの和: (1) RANGES（制御文字〔改行・タブ・CR を除く。CR は mask が先に LF にする〕・結合書記素の結合子・ハングルの
 #   埋め字・Khmer の見えない母音・Mongolian の母音の区切り・幅の無い文字・方向の制御・行と段落の区切り・BOM・タグ文字の範囲。
-#   前の report/mask の一覧と同じ） (2) Unicode の Cf（書式の文字）のすべて（動いている Python の unicodedata で決める。ソフト
-#   ハイフン・アラビアの数の印・U+206A〜U+206F・U+FFF9〜U+FFFB・音楽の記号の書式の文字なども入る）
+#   前の report/mask の一覧と同じ。LD-110 の (5)〔rev-sec-final7 の I-16〕で、Unicode の既定で無視される文字
+#   〔Default_Ignorable_Code_Point〕のうち Cf でない、異体字セレクタ・Mongolian の自由異体字セレクタ・既定で無視される未割り当ての
+#   範囲を足した。異体字セレクタは 256 個あり、絵文字などの後ろに人には見えない文を埋める手口に使われる） (2) Unicode の Cf（書式の
+#   文字）のすべて（動いている Python の unicodedata で決める。ソフトハイフン・アラビアの数の印・U+206A〜U+206F・U+FFF9〜U+FFFB・
+#   音楽の記号の書式の文字なども入る。Cf の範囲は Python の Unicode の版で変わるので、試験は unicodedata.unidata_version を記録する）
 # - 文字そのものはソースに書かず、符号位置の範囲から実行時に組み立てる
 # - 呼び手ごとの違い: has_control_characters はこの表に加えて改行・タブ・CR（Unicode の Cc）も当てる。scrub は改行とタブを残す
 #   （CR は先に LF にそろえる）。_shown はこの表に当たる文字と表せない文字（サロゲート）を U+FFFD にする
@@ -17,7 +20,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import unicodedata
 
-# 前の report/mask の一覧（符号位置の範囲。両端を含む）
+# 前の report/mask の一覧と、LD-110 の (5) で足した範囲（符号位置の範囲。両端を含む）
 RANGES = (
     (0x0000, 0x0008),
     (0x000B, 0x000C),
@@ -35,6 +38,14 @@ RANGES = (
     (0xFEFF, 0xFEFF),
     (0xFFA0, 0xFFA0),
     (0xE0000, 0xE007F),
+    # LD-110 の (5): 異体字セレクタ（U+FE00〜U+FE0F・U+E0100〜U+E01EF）・Mongolian の自由異体字セレクタ（U+180B〜U+180D・U+180F）・
+    # 既定で無視される未割り当ての範囲（U+FFF0〜U+FFF8・U+E0080〜U+E0FFF。後者は U+E0100〜U+E01EF を含む）
+    (0xFE00, 0xFE0F),
+    (0xE0100, 0xE01EF),
+    (0x180B, 0x180D),
+    (0x180F, 0x180F),
+    (0xFFF0, 0xFFF8),
+    (0xE0080, 0xE0FFF),
 )
 # 書式の文字の分類（Unicode の Cf はすべて隠し文字に入れる）
 CATEGORY = "Cf"

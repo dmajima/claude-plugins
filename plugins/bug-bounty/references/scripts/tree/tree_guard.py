@@ -672,9 +672,9 @@ def _probe_nested(scan, budget, prefix, path, st):
 
 
 def _check_ignore_file(scan, budget, rel, path, st, folder):
-    """名前か引き直しの lstat が .gitignore に当たる項目（LD-108 の (1)・LD-109 の (4)）。リンク・junction・reparse point なら
-    文字列を判定し（ネットワークの綴りなら worktree_link_network、ほかは ignore_file_unverified）、フォルダとふつうのファイルの
-    ほかの種類（FIFO など）も ignore_file_unverified"""
+    """名前か引き直しの lstat が .gitignore に当たる項目（LD-108 の (1)・LD-109 の (4)。.git にも当たる項目を含む。LD-110 の (4)）。
+    リンク・junction・reparse point なら文字列を判定し（ネットワークの綴りなら worktree_link_network、ほかは
+    ignore_file_unverified）、フォルダとふつうのファイルのほかの種類（FIFO など）も ignore_file_unverified"""
     if _is_link(st):
         if _note_network(budget, rel, _readlink_judged(path), folder):
             scan.link_network = True
@@ -741,6 +741,11 @@ def _walk_worktree(target_real, limit, budget):
             parts = rel_dir + (name,)
             link = _is_link(st)
             is_dir = not link and stat.S_ISDIR(st.st_mode)
+            # LD-110 の (4): .gitignore に当たる項目は、.git に当たるかどうかによらず確かめる（同じ項目を .git と .gitignore の 2 つの
+            # 名前で置いた形。畳む .git の項目も、畳む前に確かめる）
+            ignore_hit = ignore_item or gitprobe.ignore_file_name(name)
+            if ignore_hit:
+                _check_ignore_file(scan, budget, rel, path, st, abs_dir)
             if git_item or gitprobe.dot_git_name(name):
                 # 名前の照合（dot_git_name）は止める側の備え。畳むのは引き直しの lstat が当たった項目だけ
                 _probe_nested(scan, budget, prefix, path, st)
@@ -750,9 +755,7 @@ def _walk_worktree(target_real, limit, budget):
                     folded = True
                     scan.repo_dirs.add(rel_dir)
                     continue
-            elif ignore_item or gitprobe.ignore_file_name(name):
-                _check_ignore_file(scan, budget, rel, path, st, abs_dir)
-            elif link and _note_network(budget, rel, _readlink_judged(path), abs_dir):
+            elif not ignore_hit and link and _note_network(budget, rel, _readlink_judged(path), abs_dir):
                 scan.link_network = True
             if is_dir:
                 scan.dirs.append(parts)
