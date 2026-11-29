@@ -611,9 +611,18 @@ class Main(GuardBase):
                 code, err = self.run_main(argv, hook_input("Read", {}))
                 self.assertEqual(code, 2)
                 self.assertIn("引数の形", err)
-        self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X", None))
-        self.assertEqual(guard.parse_args(good + ["--remain", "19"]), ("window", SID, "", 19))
-        self.assertEqual(guard.parse_args(good + ["--remain", "0"]), ("window", SID, "", 0))
+        self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X", None, {}))
+        self.assertEqual(guard.parse_args(good + ["--remain", "19"]), ("window", SID, "", 19, {}))
+        self.assertEqual(guard.parse_args(good + ["--remain", "0"]), ("window", SID, "", 0, {}))
+        # 分かれた形の canary の段（split）だけが --remain と --base と --client を受け付ける（--client の - は版が読めなかった）
+        DRIVE_W = "C" + ":" + "/w/.claude/.local/plugins/bug-bounty"  # ドライブ文字の綴りは組み立てる
+        split = ["--phase", "split", "--sid", SID, "--env-flags", "B", "--remain", "24", "--base", DRIVE_W, "--client", "-"]
+        self.assertEqual(guard.parse_args(split), ("split", SID, "B", 24, {"base": DRIVE_W, "client": None}))
+        self.assertEqual(guard.parse_args(split[:-1] + ["2.1.330 (Claude Code)"])[4]["client"], "2.1.330 (Claude Code)")
+        for argv in (split[:6] + split[8:], split[:-2], split[:-1] + ["x" * (guard.CLIENT_LINE_MAX + 1)], split[:9] + [""] + split[10:],
+                     good + ["--remain", "19", "--base", "x", "--client", "-"], split + ["x"]):
+            with self.subTest(argv=argv):
+                self.assertIsNone(guard.parse_args(argv))
         self.assertEqual(self.run_main(good + ["--remain", "19"], hook_input("Read", {}))[0], 0)
 
     def test_unexpected_errors(self):

@@ -29,8 +29,16 @@
 # - シェルの鍵の一覧と側（LD-114 の (2)(3)。window-allowlist.json の command_tools と同じ値）: 窓の中の B32 と封印のモードの B31 を
 #   bash の段で通すのは、入力の全体が先頭 4 KB に収まり（GUARD_COMPLETE）、tool_input の直下の鍵がその道具の input_keys の中
 #   だけで、道具がそのセッションの側（錨の無いセッションは host）のシェルのときだけ
-# bash 3.2 の書き方に限る。JSON を書かない（書くのは guard.py）。入力の本文と環境変数の値を残さない
-# 試験は「source guard.sh --source-only」で関数の定義だけを読み込める（本番の第 1 引数は B・E・BE・空・post だけ）
+# - 分かれた形（Cowork。12-desktop-cowork-design の 3.4）:
+#   - 第 1 引数が split（splitB・splitE・splitBE）: hooks.json の仮想マシンのシェルだけの入り口（一段目なし）。tool_name が vm の名前・
+#     先頭に canary fire の形・session_id が使える・自分の錨が無い、がすべて揃うときだけ、候補（CLAUDE_PROJECT_DIR・入力の cwd の順）の
+#     W の基点に nonce の pending を探し、フックの python（ホームの hookrun/<run>/.venv）を setup_venv.sh で作り、guard.py の split の段に
+#     見つけた基点と claude --version の 1 行を渡す（ほかは 0。L6。締め切りは 25 秒で、達したら 0）
+#   - 自分の錨（ホームの control/{sid}/split.json）があるセッション: 端末の窓の写し（split-window.json）が期限の内なら窓の中、無ければ
+#     端末の封印で封印のモード、どちらも無ければ窓の前（開く段）。W の窓の印・封印は読まない（INV-S6）。外部の命令を起動する前に、
+#     cwd を hookrun の下にし、PATH から相対の項目と W の下の項目を除く。起動する python は錨の hookrun の python だけ（INV-S2）
+# bash 3.2 の書き方に限る。JSON を書かない（書くのは guard.py）。入力の本文と環境変数の値を残さない。W に書かない（書くのは guard.py）
+# 試験は「source guard.sh --source-only」で関数の定義だけを読み込める（本番の第 1 引数は B・E・BE・空・post・split〔B・E・BE〕だけ）
 
 umask 077
 LC_ALL=C
@@ -58,9 +66,16 @@ GUARD_HEAD_MAX=4096
 GUARD_FILE_MAX=65536
 GUARD_ENTRY_MAX=1024
 GUARD_WINDOW_MAX_S=28800
-# 締め切り（秒。LD-121 の (1)）と、python の予算を残りより短くする幅（秒。LD-121 の (3)）
+# 締め切り（秒。LD-121 の (1)。分かれた形の canary は venv の作成を含めて 25 秒）と、python の予算を残りより短くする幅（秒。LD-121 の (3)）
 GUARD_DEADLINE_S=20
+GUARD_SPLIT_DEADLINE_S=25
 GUARD_BUDGET_MARGIN_S=3
+# claude --version の上限（秒。12 の 3.4.5）
+GUARD_CLIENT_MAX_S=3
+# 分かれた形の canary の段が W を探す候補の順（面の表の cowork.hook_base_sources と同じ値。試験で一致を確かめる）
+GUARD_BASE_SOURCES='project_dir input_cwd'
+# B02 の REST（canary_form.re）
+GUARD_CANARY_REST='canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})'
 
 # ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は 0.2 の形）----
 GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
@@ -75,6 +90,12 @@ GUARD_RE_CLOSE="$GUARD_RE_CMD_HEAD$GUARD_CLOSE_REST"'"[[:space:]]*[,}]'
 # B31: B32 と同じ形の照合（封印のモードで使う）
 GUARD_RE_END="$GUARD_RE_CMD_HEAD$GUARD_END_REST"'"[[:space:]]*[,}]'
 GUARD_RE_CANARY=' canary fire --run ('"$GUARD_RUN_RE"') --nonce '
+# 分かれた形の canary の段: 先頭の canary fire の形（run_id と nonce を取り出す。命令の全体の形は python の段が確かめる）
+GUARD_RE_CANARY_N=" $GUARD_CANARY_REST"
+# 錨（入れ子の無い正規の JSON）の bash が読む欄
+GUARD_RE_A_VIEW='"file_view":"(host|vm)"'
+GUARD_RE_A_ENTRY='"entry":"([^"\\]+)"'
+GUARD_RE_A_BASE='"base":"([^"\\]+)"'
 GUARD_RE_VJ_RUN='"run_id":"([^"\\]*)"'
 GUARD_RE_PY='"python":"([^"\\]+)"'
 GUARD_RE_CFG='"pyvenv_cfg":"([^"\\]+)"'
@@ -123,8 +144,23 @@ GUARD_ANCHORED=
 GUARD_REMAIN=
 GUARD_PY_PID=
 GUARD_WATCH_PID=
+GUARD_WATCH=
 GUARD_DEADLINE_EXIT=0
 GUARD_ERRF=
+GUARD_ANCHOR=
+GUARD_A_RUN=
+GUARD_A_VIEW=
+GUARD_A_ENTRY=
+GUARD_A_BASE=
+GUARD_CWD=
+GUARD_CLIENT=-
+GUARD_CLIENT_LATE=
+GUARD_SPLIT_HR=
+GUARD_PY_EXTRA=()
+GUARD_CANDS=()
+# 錨のあるセッションで file_view が vm なら 1（パスの欄の検査を、端末が Windows でも POSIX の規則にする。12 の 3.3.3）
+GUARD_VIEW_POSIX=
+GUARD_VIEW_NOW=
 
 guard_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
@@ -291,6 +327,21 @@ guard_remaining() {
   [ "$remain" -gt "$GUARD_BUDGET_MARGIN_S" ]
 }
 
+guard_watch() {
+  # $1 秒  $2 シグナルの名前。$1 秒の後に自分（$$）へ $2 を送る見張りの子を起こし、その PID を GUARD_WATCH に入れる（sleep の子は相対の
+  # 時間なので壁時計の戻りに依らない）。見張りの子を TERM で止めると、眠っている子も止める。cwd は /（残った子が hookrun の下を cwd に
+  # したままにならない）。標準入出力は閉じる（フックの標準出力と標準エラーを開いたままにしない）
+  (
+    cd / 2>/dev/null
+    trap 'kill "$s" 2>/dev/null; exit 0' TERM
+    sleep "$1" &
+    s=$!
+    wait "$s"
+    kill -"$2" $$ 2>/dev/null
+  ) </dev/null >/dev/null 2>&1 &
+  GUARD_WATCH=$!
+}
+
 guard_deadline_exit() {
   # LD-121 の (2): 締め切りに達した。GUARD_DEADLINE_EXIT が 2 の段（窓の中・封印のモード・開く段）は 2 行の理由文で 2、ほか（canary・
   # PostToolUse）は 0 で終える
@@ -310,11 +361,16 @@ guard_on_deadline() {
   if [ -n "$GUARD_ERRF" ]; then
     rm -f -- "$GUARD_ERRF" 2>/dev/null
   fi
+  if [ -n "$GUARD_SPLIT_HR" ]; then
+    # 分かれた形の canary の段でフックの python を作っている途中だった（待っているほかの写しのフックに、作れなかったことを知らせる）
+    : >"$GUARD_SPLIT_HR/.failed" 2>/dev/null
+  fi
   guard_deadline_exit
 }
 
 guard_run_python() {
-  # $1 記録した python  $2 段（window・canary・answer）  $3 締め切りに達したときの終了コード（0 か 2）。入力の全体を渡し、
+  # $1 記録した python  $2 段（window・canary・answer・split）  $3 締め切りに達したときの終了コード（0 か 2）  [$4 締め切りの秒
+  # （既定は GUARD_DEADLINE_S）]。GUARD_PY_EXTRA の引数を最後に足す（split の段の --base・--client）。入力の全体を渡し、
   # 終了コードを GUARD_RC に入れる。python には締め切りの残り（--remain）を渡す。見張りは sleep の子（相対の時間なので壁時計の
   # 戻りに依らない）で、締め切りに USR1 を送る。USR1 の trap は wait をすぐに返させる（bash 3.2 でも同じ）。
   # 終了コード 2 で終える段は、python の標準エラーを一時ファイル（自分のセッションのフォルダ。noclobber で作る）に受け、終わった後に
@@ -322,7 +378,7 @@ guard_run_python() {
   local errf= content rc
   GUARD_ERRF=
   GUARD_DEADLINE_EXIT=${3:-0}
-  guard_remaining "$GUARD_DEADLINE_S" || guard_deadline_exit
+  guard_remaining "${4:-$GUARD_DEADLINE_S}" || guard_deadline_exit
   guard_scrub_env
   export MSYS_NO_PATHCONV=1
   export MSYS2_ARG_CONV_EXCL='*'
@@ -343,19 +399,16 @@ guard_run_python() {
     {
       printf '%s' "$GUARD_HEAD"
       cat
-    } 2>/dev/null | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" --remain "$GUARD_REMAIN" >/dev/null 2>>"$errf" &
+    } 2>/dev/null | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" --remain "$GUARD_REMAIN" "${GUARD_PY_EXTRA[@]}" >/dev/null 2>>"$errf" &
   else
     {
       printf '%s' "$GUARD_HEAD"
       cat
-    } 2>/dev/null | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" --remain "$GUARD_REMAIN" >/dev/null &
+    } 2>/dev/null | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" --remain "$GUARD_REMAIN" "${GUARD_PY_EXTRA[@]}" >/dev/null &
   fi
   GUARD_PY_PID=$!
-  (
-    sleep "$GUARD_REMAIN"
-    kill -USR1 $$
-  ) </dev/null >/dev/null 2>&1 &
-  GUARD_WATCH_PID=$!
+  guard_watch "$GUARD_REMAIN" USR1
+  GUARD_WATCH_PID=$GUARD_WATCH
   wait "$GUARD_PY_PID"
   GUARD_RC=$?
   # 遅れて届いた USR1 で bash が終わらない（既定の動作は終了）よう、外さずに無視にする
@@ -509,7 +562,12 @@ guard_form_ok() {
   entry=${BASH_REMATCH[2]}
   run=${BASH_REMATCH[3]}
   [ -n "$2" ] && [ "$run" = "$2" ] || return 1
-  guard_entry_ok "$entry" || return 1
+  if [ -n "$GUARD_ANCHORED" ]; then
+    # LD-114 の (4): 錨のあるセッションの ENTRY は錨の綴りと完全一致（正規化しない。ドライブ文字の大小を区別しない扱いもしない）
+    [ -n "$GUARD_A_ENTRY" ] && [ "$entry" = "$GUARD_A_ENTRY" ] || return 1
+  else
+    guard_entry_ok "$entry" || return 1
+  fi
   guard_input_keys_ok
 }
 
@@ -609,11 +667,11 @@ guard_sid_fallback() {
 
 guard_no_session() {
   # $1 理由  $2 段（pre・post）。LD-100 の (3): session_id を使えないとき、PreToolUse は封印の有無によらず止める（hooks.json の
-  # 一段目がこの段を起動するのは、制御面に窓の印・封印・pending のどれかがあるときだけ。どのセッションの記録かを決められないので
+  # 一段目がこの段を起動するのは、制御面に窓の印・封印・pending・錨のどれかがあるときだけ。どのセッションの記録かを決められないので
   # 止める側に倒す。窓の中の B32 も止まる。2 行の固定の文。解除の方法・命令は書かない）。PostToolUse（回答の記録）は窓の外として
   # 通す（道具の呼び出しは終わっている。記録はしない）
   if [ "$2" != post ]; then
-    guard_note "フックの入力から session_id を使えず、診断の記録（窓の印・封印・canary の待ち）があるため止めました"
+    guard_note "フックの入力から session_id を使えず、診断の記録（窓の印・封印・canary の待ち・錨）があるため止めました"
     printf '%s\n' "新しいセッションで作業してください" >&2
     exit 2
   fi
@@ -691,6 +749,17 @@ guard_head_tool() {
   fi
 }
 
+guard_view_os() {
+  # パスの欄の検査に当てる OS の規則を GUARD_VIEW_NOW に入れる（windows か posix）。フックの OS（OSTYPE）で決め、錨のあるセッションで
+  # 綴りの側（file_view）が vm なら posix（12 の 3.3.3）
+  GUARD_VIEW_NOW=posix
+  if [ -z "$GUARD_VIEW_POSIX" ]; then
+    case ${OSTYPE:-} in
+      msys* | cygwin*) GUARD_VIEW_NOW=windows ;;
+    esac
+  fi
+}
+
 guard_path_value_ok() {
   # LD-88 の (2)・LD-94 の (1): $1 の鍵が先頭に無いか、ちょうど 1 回で値が文字列で、その値に区切り 2 つ（/ と \ の混在を
   # 含む）と NT の名前空間の接頭辞（区切り・? 2 つ・区切り）の形が無いときだけ 0（ファイルシステムに触れない）。
@@ -719,8 +788,9 @@ guard_path_value_ok() {
   # LD-103 の (2): . と .. で始まる相対の値（.・..・./…・../…）も python の段に回す（python の段が入力の cwd と結んでから判定し、
   # cwd が分からなければ止める）。LD-107 の (4): ~ で始まる値（~ だけ・~/…・~<名前>/…）も python の段に回す（python の段が止める。
   # Claude Code が ~ をホームに展開するかは確かめていない）。case の型の ~ はホームに展開されないよう引用で書く
-  case ${OSTYPE:-} in
-    msys* | cygwin*) ;;
+  guard_view_os
+  case $GUARD_VIEW_NOW in
+    windows) ;;
     *)
       case $d in
         /[Nn][Ee][Tt] | /[Nn][Ee][Tt]/*) return 1 ;;
@@ -788,8 +858,9 @@ guard_glob_join_ok() {
   rc=$?
   [ "$rc" -eq 2 ] && return 0
   [ "$rc" -eq 0 ] || return 1
-  case ${OSTYPE:-} in
-    msys* | cygwin*) ;;
+  guard_view_os
+  case $GUARD_VIEW_NOW in
+    windows) ;;
     *)
       [ -z "$has_path" ] || return 1
       case $GUARD_VALUE in
@@ -960,6 +1031,483 @@ guard_post() {
   exit 0
 }
 
+# ---- 分かれた形（Cowork。12-desktop-cowork-design の 3.4.3〜3.4.5・LD-114〜LD-117・LD-125）----
+
+guard_split_native() {
+  # $1 の綴りを python に渡せる形にし、区切りを / にして GUARD_NATIVE に入れる
+  guard_native "$1"
+  GUARD_NATIVE=${GUARD_NATIVE//\\//}
+}
+
+guard_under() {
+  # $1 が $2 そのものか、区切りの境目で $2 の下か（綴りだけで比べる。MSYS の綴りはドライブ文字の綴りにそろえ、Windows では大文字
+  # 小文字を区別しない）
+  local a b rc
+  guard_normalize "$1"
+  a=${GUARD_NORM%/}
+  guard_normalize "$2"
+  b=${GUARD_NORM%/}
+  [ -n "$a" ] && [ -n "$b" ] || return 1
+  case ${OSTYPE:-} in
+    msys* | cygwin*)
+      shopt -s nocasematch
+      [[ $a == "$b" || $a == "$b"/* ]]
+      rc=$?
+      shopt -u nocasematch
+      return $rc
+      ;;
+  esac
+  [[ $a == "$b" || $a == "$b"/* ]]
+}
+
+guard_safe_path() {
+  # INV-S2（LD-116 の (4)）: PATH から空・相対の項目と、引数の場所（W・候補）の下の項目を除いた値を PATH にする。以後の外部の命令は、
+  # この PATH で見つかる絶対パスの実行ファイルだけが動く（相対の項目と W の下の実行ファイルを見つけない）。MSYS・Cygwin の PATH の
+  # 項目は、端末の PATH を mount の表で変えた綴り（%TEMP% の下は /tmp/...、Git の置き場所の下は /usr/...）なので、引数の場所も同じ
+  # 変え方の綴り（子のシェルで cd した後の PWD。論理と物理の 2 通り）を足して比べる（cwd は変えない。外部の命令を起動しない）
+  local item out= skip keep skips IFS=:
+  skips=("$@")
+  case ${OSTYPE:-} in
+    msys* | cygwin*)
+      for skip in "$@"; do
+        [ -n "$skip" ] || continue
+        item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && [ -n "$item" ] && skips[${#skips[@]}]=$item
+        item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && [ -n "$item" ] && skips[${#skips[@]}]=$item
+      done
+      ;;
+  esac
+  set -f
+  for item in $PATH; do
+    case $item in
+      /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+      *) continue ;;
+    esac
+    keep=1
+    for skip in "${skips[@]}"; do
+      if [ -n "$skip" ] && guard_under "$item" "$skip"; then
+        keep=
+        break
+      fi
+    done
+    [ -n "$keep" ] && out=${out:+$out:}$item
+  done
+  set +f
+  PATH=$out
+  export PATH
+  hash -r
+}
+
+guard_plain_dir() {
+  # $1 がリンクでないフォルダなら 0
+  [ -d "$1" ] && [ ! -L "$1" ]
+}
+
+guard_hookrun_cd() {
+  # $1 run_id。cwd を端末のホーム側の基点の hookrun/<run> にする（無ければ hookrun、それも無ければ基点。リンクは使わない。INV-S2）
+  local d
+  guard_plain_dir "$GUARD_BASE" || return 1
+  for d in "$GUARD_BASE/hookrun/$1" "$GUARD_BASE/hookrun" "$GUARD_BASE"; do
+    if guard_plain_dir "$d" && cd -- "$d" 2>/dev/null; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+guard_anchor_fields() {
+  # 錨（ホームの control/{sid}/split.json。フックだけが書く。入れ子の無い正規の JSON）の bash が読む欄を GUARD_A_* と GUARD_M_PY・
+  # GUARD_M_CFG・GUARD_M_SHA に入れる。読めない・欠ける・別のセッションのものなら 1
+  GUARD_A_RUN=
+  GUARD_A_VIEW=
+  GUARD_A_ENTRY=
+  GUARD_A_BASE=
+  guard_read_file "$GUARD_ANCHOR" || return 1
+  [[ $GUARD_CONTENT == *'"schema":"bb.split/1"'* && $GUARD_CONTENT == *"\"session_id\":\"$GUARD_SID\""* ]] || return 1
+  [[ $GUARD_CONTENT =~ $GUARD_RE_RUN ]] || return 1
+  GUARD_A_RUN=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_A_VIEW ]] || return 1
+  GUARD_A_VIEW=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_A_ENTRY ]] || return 1
+  GUARD_A_ENTRY=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_A_BASE ]] || return 1
+  GUARD_A_BASE=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_PY ]] || return 1
+  GUARD_M_PY=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_CFG ]] || return 1
+  GUARD_M_CFG=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]] || return 1
+  GUARD_M_SHA=${BASH_REMATCH[1]}
+  return 0
+}
+
+guard_copy_open() {
+  # 端末の窓の写し（ホームの control/{sid}/split-window.json）が錨の run_id で、端末の時計で期限の内（作成が今より後でない）なら 0
+  local copy="$GUARD_BASE/control/$GUARD_SID/split-window.json" now deadline
+  guard_read_file "$copy" || return 1
+  [[ $GUARD_CONTENT == *'"schema":"bb.split-window/1"'* && $GUARD_CONTENT == *"\"session_id\":\"$GUARD_SID\""* ]] || return 1
+  [[ $GUARD_CONTENT =~ $GUARD_RE_RUN ]] && [ "${BASH_REMATCH[1]}" = "$GUARD_A_RUN" ] || return 1
+  [[ $GUARD_CONTENT =~ $GUARD_RE_CREATED ]] || return 1
+  GUARD_M_CREATED=${BASH_REMATCH[1]}
+  [[ $GUARD_CONTENT =~ $GUARD_RE_EXPIRES ]] || return 1
+  GUARD_M_EXPIRES=${BASH_REMATCH[1]}
+  now=$(date -u +%s 2>/dev/null) || return 1
+  [[ $now =~ $GUARD_RE_EPOCH ]] || return 1
+  [ "$GUARD_M_CREATED" -le "$now" ] || return 1
+  deadline=$GUARD_M_EXPIRES
+  if [ $((GUARD_M_CREATED + GUARD_WINDOW_MAX_S)) -lt "$deadline" ]; then
+    deadline=$((GUARD_M_CREATED + GUARD_WINDOW_MAX_S))
+  fi
+  [ "$now" -le "$deadline" ]
+}
+
+guard_anchored() {
+  # $1 段（pre か post）。12 の 2.4: 錨のあるセッション。判定の材料は端末の錨・窓の写し・封印だけ（INV-S6。W の窓の印・封印・判定の
+  # 記録の写しを読まない）。外部の命令を起動する前に、cwd を hookrun の下にし、PATH から相対の項目と W の下の項目を除く（INV-S2）
+  local mode=${1:-pre} w
+  GUARD_ANCHORED=1
+  guard_head_tool
+  if ! guard_anchor_fields; then
+    # 錨を読めない: PostToolUse は記録しない。PreToolUse は封印のモード（B31 も通さない。GUARD_A_ENTRY は空。bash の段だけで決まる）
+    [ "$mode" = post ] && exit 0
+    GUARD_A_ENTRY=
+    guard_sealed
+  fi
+  # 綴りの側（file_view）が vm なら、端末が Windows でもパスの欄は POSIX の規則（3.3.3）
+  [ "$GUARD_A_VIEW" = vm ] && GUARD_VIEW_POSIX=1
+  w=${GUARD_A_BASE%/.claude/.local/plugins/bug-bounty}
+  if ! guard_hookrun_cd "$GUARD_A_RUN"; then
+    [ "$mode" = post ] && exit 0
+    guard_deny "フックの python の置き場所（ホーム側の基点）を確かめられません"
+  fi
+  guard_safe_path "$w"
+  if [ "$mode" = post ]; then
+    # 12 の 3.5 の 1: 窓が開いている（端末の窓の写し）ときだけ、錨の python で回答を W の answers に記録する（常に 0）
+    guard_copy_open || exit 0
+    [ -z "$GUARD_MALFORMED" ] || exit 0
+    guard_python_ok "$GUARD_M_PY" "$GUARD_M_CFG" "$GUARD_M_SHA" || exit 0
+    guard_locate || exit 0
+    guard_run_python "$GUARD_M_PY" answer 0
+    exit 0
+  fi
+  if guard_copy_open; then
+    guard_anchored_window
+  fi
+  if guard_seal_present; then
+    guard_sealed
+  fi
+  guard_pre_open
+}
+
+guard_anchored_window() {
+  # 錨のあるセッションの窓の中（端末の窓の写しが期限の内）。高速経路と B32（bash の段。通す前に写しを消す）のほかは、錨の python を
+  # 確かめて python の段（締め切りで 2）
+  local copy="$GUARD_BASE/control/$GUARD_SID/split-window.json"
+  if [ -n "$GUARD_TOOL" ]; then
+    case " $GUARD_FAST_PATH " in
+      *" $GUARD_TOOL "*)
+        if guard_fast_ok; then
+          exit 0
+        fi
+        ;;
+    esac
+  fi
+  GUARD_W_RUN=$GUARD_A_RUN
+  if guard_close_ok; then
+    # 12 の 3.4.4 の 4: 通す前に端末の窓の写しを消す（リンクならリンクだけ。触れるのは端末のホーム側の基点だけ）。消せなければ止める
+    rm -f -- "$copy" 2>/dev/null
+    if [ -e "$copy" ] || [ -L "$copy" ]; then
+      guard_deny "端末の窓の写しを消せません"
+    fi
+    exit 0
+  fi
+  guard_anchored_python
+}
+
+guard_anchored_python() {
+  # 錨のあるセッションの python の段（窓の中・窓の前の開く段。どちらも締め切りで 2。N1）。起動するのは錨の hookrun の python だけ
+  if [ -n "$GUARD_MALFORMED" ]; then
+    guard_deny "フックの入力に NUL があります"
+  fi
+  if ! guard_python_ok "$GUARD_M_PY" "$GUARD_M_CFG" "$GUARD_M_SHA"; then
+    guard_deny "記録した python を確かめられません（無い・pyvenv.cfg のハッシュの不一致）"
+  fi
+  if ! guard_locate; then
+    guard_deny "判定のスクリプト（guard.py）が見つかりません"
+  fi
+  guard_run_python "$GUARD_M_PY" window 2
+  case $GUARD_RC in
+    0) exit 0 ;;
+    2) exit 2 ;;
+  esac
+  guard_deny "判定のスクリプト（guard.py）が失敗しました（終了コード $GUARD_RC）"
+}
+
+guard_pre_open() {
+  # 12 の 3.4.4 の 1・N1: 錨のある窓の前（端末の窓の写しも封印も無い）。仮想マシンのシェルのほかの道具は通す。仮想マシンのシェルでも、
+  # 入力の全体が先頭に収まり、逃がし（\）が無く、錨の ENTRY の綴りを含まない命令は通す。ほかは錨の python の段（開く段）が決める
+  # （開く形に完全一致なら封印と窓の写しを置いて allow の行を書いてから通し、錨の ENTRY を含むほかの形は止める）
+  if [ -n "$GUARD_TOOL" ]; then
+    case " $GUARD_VM_TOOLS " in
+      *" $GUARD_TOOL "*) ;;
+      *) exit 0 ;;
+    esac
+    if [ -n "$GUARD_COMPLETE" ] && [[ $GUARD_HEAD != *'\'* ]] && [[ $GUARD_HEAD != *"$GUARD_A_ENTRY"* ]]; then
+      exit 0
+    fi
+  fi
+  guard_anchored_python
+}
+
+guard_cwd_value() {
+  # 入力の cwd（最上位にちょうど 1 回ある鍵の文字列の値。逃がしは \\ と \/ だけを戻す。ほかの逃がしがあれば使わない）を GUARD_CWD に
+  local re="[{,][[:space:]]*\"cwd\"$GUARD_RE_STRVAL" value s=$'\001'
+  GUARD_CWD=
+  case $GUARD_HEAD in
+    *'"cwd"'*'"cwd"'*) return 1 ;;
+    *'"cwd"'*) ;;
+    *) return 1 ;;
+  esac
+  [[ $GUARD_HEAD =~ $re ]] || return 1
+  value=${BASH_REMATCH[1]}
+  guard_skeleton "${GUARD_HEAD%%'"cwd"'*}" || return 1
+  guard_depth_of "$GUARD_SKEL"
+  [ "$GUARD_DEPTH" -eq 1 ] || return 1
+  value=${value//\\\\/$s}
+  value=${value//\\\//\/}
+  case $value in
+    *\\*) return 1 ;;
+  esac
+  GUARD_CWD=${value//$s/\\}
+}
+
+guard_candidate_ok() {
+  # 12 の 3.4.3 の 2: 候補（区切りを / にし、末尾の / を除いた綴り）が、絶対パス（根そのものとドライブの根を除く）・制御文字なし・
+  # " $ ` を含まない・ネットワークの綴りでない（区切り 2 つ・NT の名前空間の接頭辞・Windows でない OS の /net）・. と .. の部分と続く
+  # 区切りが無いなら 0（文字列だけ。lstat の前に確かめる）
+  local c=$1
+  [ -n "$c" ] && [ "${#c}" -le "$GUARD_ENTRY_MAX" ] || return 1
+  case $c in
+    *[[:cntrl:]]* | *[\"\$\`]*) return 1 ;;
+    //* | /[?][?]/* | *//*) return 1 ;;
+    */./* | */../* | */. | */..) return 1 ;;
+    /* | [A-Za-z]:/*) ;;
+    *) return 1 ;;
+  esac
+  case ${OSTYPE:-} in
+    msys* | cygwin*) ;;
+    *)
+      case $c in
+        /[Nn][Ee][Tt] | /[Nn][Ee][Tt]/*) return 1 ;;
+      esac
+      ;;
+  esac
+  return 0
+}
+
+guard_pending_at() {
+  # $1 候補  $2 nonce の SHA-256。<候補>/.claude/.local/plugins/bug-bounty/pending/<SHA-256>.json が、リンクでない通常のファイルで、
+  # 候補から pending までの各部分がリンクでないフォルダなら 0（lstat。文字列の確かめの後に呼ぶ）
+  local d=$1 part
+  for part in .claude .local plugins bug-bounty pending; do
+    d="$d/$part"
+    guard_plain_dir "$d" || return 1
+  done
+  [ -f "$d/$2.json" ] && [ ! -L "$d/$2.json" ]
+}
+
+guard_text_sha256() {
+  # $1 の文字列の SHA-256 を GUARD_SUM に（sha256sum か shasum。PATH は guard_safe_path の後の値）
+  local out
+  GUARD_SUM=
+  if command -v sha256sum >/dev/null 2>&1; then
+    out=$(printf '%s' "$1" | sha256sum 2>/dev/null) || return 1
+  elif command -v shasum >/dev/null 2>&1; then
+    out=$(printf '%s' "$1" | shasum -a 256 2>/dev/null) || return 1
+  else
+    return 1
+  fi
+  GUARD_SUM=${out:0:64}
+  [[ $GUARD_SUM =~ $GUARD_RE_SUM ]]
+}
+
+guard_hookrun_root() {
+  # 端末のホーム側の基点の hookrun（無ければ作る）に cwd を移す。基点と hookrun がリンクでないフォルダのときだけ 0（INV-S2。hookrun を
+  # 作る mkdir も、入力の cwd〔W のことがある〕でなく / を cwd にして起動する）
+  [ ! -L "$GUARD_BASE" ] && [ ! -L "$GUARD_BASE/hookrun" ] || return 1
+  if [ ! -e "$GUARD_BASE/hookrun" ]; then
+    cd / 2>/dev/null || return 1
+    mkdir -p -- "$GUARD_BASE/hookrun" 2>/dev/null || return 1
+  fi
+  guard_plain_dir "$GUARD_BASE" && guard_plain_dir "$GUARD_BASE/hookrun" || return 1
+  cd -- "$GUARD_BASE/hookrun" 2>/dev/null
+}
+
+guard_hookrun_python() {
+  # $1 hookrun/<run>。フックの python（.venv の Scripts/python.exe か bin/python）の綴りを GUARD_HOOK_PY に（実行できるファイルのとき 0）。
+  # .venv と bin・Scripts のフォルダはリンクでないこと。Windows の Scripts/python.exe はリンクでない通常のファイルだけ。POSIX の bin/python
+  # は、python -m venv の POSIX の既定で元の python へのリンクとして作られるので、リンクでも、たどった先が実行できる通常のファイルなら
+  # 使う（hookrun はこのフックが作ったホーム側の基点の下で W の外。元の python は除いた PATH から setup_venv.sh が選ぶ）
+  local py
+  GUARD_HOOK_PY=
+  guard_plain_dir "$1/.venv" || return 1
+  py="$1/.venv/Scripts/python.exe"
+  if guard_plain_dir "$1/.venv/Scripts" && [ -f "$py" ] && [ -x "$py" ] && [ ! -L "$py" ]; then
+    guard_split_native "$py"
+    GUARD_HOOK_PY=$GUARD_NATIVE
+    return 0
+  fi
+  py="$1/.venv/bin/python"
+  if guard_plain_dir "$1/.venv/bin" && [ -f "$py" ] && [ -x "$py" ]; then
+    guard_split_native "$py"
+    GUARD_HOOK_PY=$GUARD_NATIVE
+    return 0
+  fi
+  return 1
+}
+
+guard_make_hookrun() {
+  # $1 run_id。12 の 3.4.5 の R1: フックの python を端末のホーム側の基点の hookrun/<run> に setup_venv.sh で作る（作った写しのフックは
+  # .ready、作れなかったら .failed を置く。同じ実行の B02 にほかの写しのフックも来ていれば、.ready を待って同じ python を使う）。
+  # setup_venv.sh は -p の bash で、標準入出力を閉じて起動する（元の python は除いた PATH から探す）。作れたら 0
+  local hr="$GUARD_BASE/hookrun/$1" rc
+  if mkdir -- "$hr" 2>/dev/null; then
+    GUARD_SPLIT_HR=$hr
+    guard_split_native "$hr"
+    "$BASH" -p "$GUARD_SCRIPTS_NATIVE/setup/setup_venv.sh" "$GUARD_NATIVE" </dev/null >/dev/null 2>&1 &
+    GUARD_PY_PID=$!
+    wait "$GUARD_PY_PID"
+    rc=$?
+    GUARD_PY_PID=
+    GUARD_SPLIT_HR=
+    if [ "$rc" != 0 ] || ! guard_hookrun_python "$hr"; then
+      : >"$hr/.failed" 2>/dev/null
+      return 1
+    fi
+    : >"$hr/.ready" 2>/dev/null || return 1
+  else
+    guard_plain_dir "$hr" || return 1
+    while [ ! -e "$hr/.ready" ]; do
+      [ ! -e "$hr/.failed" ] || return 1
+      sleep 1
+    done
+    guard_hookrun_python "$hr" || return 1
+  fi
+  cd -- "$hr" 2>/dev/null
+}
+
+guard_client_line() {
+  # N9・L-a: claude --version の最初の行（200 文字まで）を GUARD_CLIENT に（読めない・時間内に終わらない・絶対パスで見つからないときは
+  # -）。除いた PATH から探した絶対パスで、標準入力を閉じ、GUARD_CLIENT_MAX_S 秒の上限を付けて起動する（版の形は python の段が確かめる）
+  local bin out="$GUARD_BASE/hookrun/$1/.client-version" rc line
+  GUARD_CLIENT=-
+  GUARD_CLIENT_LATE=
+  bin=$(command -v claude 2>/dev/null) || return 0
+  case $bin in
+    /* | [A-Za-z]:/*) ;;
+    *) return 0 ;;
+  esac
+  "$bin" --version </dev/null >"$out" 2>/dev/null &
+  GUARD_CLIENT_PID=$!
+  trap 'GUARD_CLIENT_LATE=1' USR2
+  guard_watch "$GUARD_CLIENT_MAX_S" USR2
+  GUARD_CLIENT_WATCH=$GUARD_WATCH
+  wait "$GUARD_CLIENT_PID"
+  rc=$?
+  trap '' USR2
+  kill "$GUARD_CLIENT_WATCH" 2>/dev/null
+  if [ -n "$GUARD_CLIENT_LATE" ] || [ "$rc" != 0 ]; then
+    kill "$GUARD_CLIENT_PID" 2>/dev/null
+    return 0
+  fi
+  line=
+  IFS= read -r line <"$out" 2>/dev/null
+  rm -f -- "$out" 2>/dev/null
+  line=${line//[[:cntrl:]]/}
+  [ -n "$line" ] && GUARD_CLIENT=${line:0:200}
+  return 0
+}
+
+guard_split_main() {
+  # 12 の 3.4.3 の 1〜3（L6）: 仮想マシンのシェルだけの入り口（一段目なし）。tool_name が vm の名前と完全一致・先頭に canary fire の形・
+  # session_id が使える・自分の錨が無い、がすべて揃うときだけ動き、ほかは（読めない入力・session_id の欠落を含めて）0。候補
+  # （CLAUDE_PROJECT_DIR・入力の cwd の順）の W の基点に nonce の pending があれば、フックの python を作り、guard.py の split の段に
+  # 見つけた基点を渡す（錨 → canary.json の順に書くのは python。締め切りは 25 秒で、達したら 0〔窓を開かない側〕）
+  local run nonce src cand base
+  [ -z "$GUARD_MALFORMED" ] || exit 0
+  guard_home || exit 0
+  GUARD_BASE="$GUARD_HOME/.claude/.local/plugins/bug-bounty"
+  if [[ $GUARD_HEAD =~ $GUARD_RE_SID ]]; then
+    GUARD_SID=${BASH_REMATCH[1]}
+  elif ! guard_sid_fallback; then
+    exit 0
+  fi
+  case $GUARD_SID in
+    .*) exit 0 ;;
+  esac
+  guard_head_tool
+  case " $GUARD_VM_TOOLS " in
+    *" $GUARD_TOOL "*) ;;
+    *) exit 0 ;;
+  esac
+  [[ $GUARD_HEAD =~ $GUARD_RE_CANARY_N ]] || exit 0
+  run=${BASH_REMATCH[1]}
+  nonce=${BASH_REMATCH[2]}
+  GUARD_ANCHOR="$GUARD_BASE/control/$GUARD_SID/split.json"
+  if [ -e "$GUARD_ANCHOR" ] || [ -L "$GUARD_ANCHOR" ]; then
+    exit 0
+  fi
+  # 候補は文字列で確かめてから使う（ネットワークの綴りを lstat しない）。外部の命令を起動する前に、PATH から相対の項目と候補の下の
+  # 項目を除き、cwd をホーム側の基点の hookrun にする（INV-S2）
+  guard_cwd_value
+  GUARD_CANDS=()
+  for src in $GUARD_BASE_SOURCES; do
+    case $src in
+      project_dir) cand=${CLAUDE_PROJECT_DIR:-} ;;
+      input_cwd) cand=$GUARD_CWD ;;
+      *) cand= ;;
+    esac
+    cand=${cand//\\//}
+    while [[ $cand == */ ]]; do
+      cand=${cand%/}
+    done
+    if guard_candidate_ok "$cand"; then
+      GUARD_CANDS[${#GUARD_CANDS[@]}]=$cand
+    fi
+  done
+  [ "${#GUARD_CANDS[@]}" -gt 0 ] || exit 0
+  guard_safe_path "${GUARD_CANDS[@]}"
+  guard_hookrun_root || exit 0
+  guard_text_sha256 "$nonce" || exit 0
+  base=
+  for cand in "${GUARD_CANDS[@]}"; do
+    if guard_pending_at "$cand" "$GUARD_SUM"; then
+      base="$cand/.claude/.local/plugins/bug-bounty"
+      break
+    fi
+  done
+  [ -n "$base" ] || exit 0
+  # 締め切り（25 秒。venv の作成を含む）の見張り。達したら 0（何も書かずに B02 を通す。B03 は窓を開かない）
+  GUARD_DEADLINE_EXIT=0
+  guard_remaining "$GUARD_SPLIT_DEADLINE_S" || exit 0
+  trap guard_on_deadline USR1
+  guard_watch "$GUARD_REMAIN" USR1
+  GUARD_WATCH_PID=$GUARD_WATCH
+  guard_locate || exit 0
+  # setup_venv.sh・元の python・claude を起動する前に bb.sh と同じ集合を消す（INV-44）
+  guard_scrub_env
+  guard_make_hookrun "$run" || exit 0
+  guard_client_line "$run"
+  trap '' USR1
+  kill "$GUARD_WATCH_PID" 2>/dev/null
+  guard_split_native "$base"
+  GUARD_PY_EXTRA=(--base "$GUARD_NATIVE" --client "$GUARD_CLIENT")
+  guard_run_python "$GUARD_HOOK_PY" split 0 "$GUARD_SPLIT_DEADLINE_S"
+  if [ "$GUARD_RC" = 2 ]; then
+    exit 2
+  fi
+  exit 0
+}
+
 guard_main() {
   local rc marker mode=pre
   case ${1:-} in
@@ -968,6 +1516,11 @@ guard_main() {
       # LD-86 の (1): hooks.json の PostToolUse（AskUserQuestion）の段
       mode=post
       GUARD_FLAGS=
+      ;;
+    split | splitB | splitE | splitBE)
+      # 12 の 3.4.4: hooks.json の仮想マシンのシェルだけの入り口（一段目なし。BASH_ENV・ENV の有無の印を後ろに付ける）
+      mode=split
+      GUARD_FLAGS=${1#split}
       ;;
     *) GUARD_FLAGS=X ;;
   esac
@@ -979,6 +1532,9 @@ guard_main() {
     GUARD_MALFORMED=1
   elif [ "$rc" -ne 0 ]; then
     GUARD_COMPLETE=1
+  fi
+  if [ "$mode" = split ]; then
+    guard_split_main
   fi
   # LD-120 の (1): ホームを確かめられなければ、印を探さずに窓の外として通す（POSIX で HOME が空のときの今の扱いと同じ）
   guard_home || guard_outside "ホーム（HOME・USERPROFILE）を確かめられません"
@@ -993,7 +1549,13 @@ guard_main() {
   case $GUARD_SID in
     .*) guard_no_session "session_id の形が窓の鍵に使えません" "$mode" ;;
   esac
-  # 3 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ窓の前（4）。印があれば窓の中（5）
+  # 3 自分の錨があれば分かれた形（12 の 2.4。ホームの錨・端末の窓の写し・端末の封印だけで判定する）
+  GUARD_SEAL="$GUARD_BASE/control/$GUARD_SID/seal.json"
+  GUARD_ANCHOR="$GUARD_BASE/control/$GUARD_SID/split.json"
+  if [ -e "$GUARD_ANCHOR" ] || [ -L "$GUARD_ANCHOR" ]; then
+    guard_anchored "$mode"
+  fi
+  # 4 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ窓の前。印があれば窓の中
   marker="$GUARD_BASE/control/$GUARD_SID/window.json"
   GUARD_SEAL="$GUARD_BASE/control/$GUARD_SID/seal.json"
   if [ "$mode" = post ]; then

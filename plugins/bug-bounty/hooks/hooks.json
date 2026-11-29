@@ -1,5 +1,5 @@
 {
-  "description": "bug-bounty: 診断の窓の中と、窓を開いたセッションの封印の間だけ道具の呼び出しを検査し、窓の中の AskUserQuestion の回答を記録する。窓・封印・pending が無ければ bash の組み込みだけで即終了する",
+  "description": "bug-bounty: 診断の窓の中と、窓を開いたセッションの封印の間だけ道具の呼び出しを検査し、窓の中の AskUserQuestion の回答を記録する。窓・封印・pending・錨が無ければ bash の組み込みだけで即終了する。Cowork の仮想マシンのシェルの入り口は、自己確認の命令のときだけ作業フォルダの pending を探す",
   "hooks": {
     "PreToolUse": [
       {
@@ -9,7 +9,18 @@
             "type": "command",
             "shell": "bash",
             "timeout": 30,
-            "command": "f=\"${BASH_ENV+B}${ENV+E}\"; h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/control/*/window.json \"$h\"/.claude/.local/plugins/bug-bounty/control/*/seal.json \"$h\"/.claude/.local/plugins/bug-bounty/pending/*.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" \"$f\"; fi; done; exit 0"
+            "command": "f=\"${BASH_ENV+B}${ENV+E}\"; h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/control/*/window.json \"$h\"/.claude/.local/plugins/bug-bounty/control/*/seal.json \"$h\"/.claude/.local/plugins/bug-bounty/pending/*.json \"$h\"/.claude/.local/plugins/bug-bounty/control/*/split.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" \"$f\"; fi; done; exit 0"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__workspace__bash",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "timeout": 30,
+            "command": "f=\"${BASH_ENV+B}${ENV+E}\"; BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" \"split$f\""
           }
         ]
       }
@@ -22,7 +33,7 @@
             "type": "command",
             "shell": "bash",
             "timeout": 30,
-            "command": "h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/control/*/window.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" post; fi; done; exit 0"
+            "command": "h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/control/*/window.json \"$h\"/.claude/.local/plugins/bug-bounty/control/*/split.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" post; fi; done; exit 0"
           }
         ]
       }
@@ -34,7 +45,7 @@
             "type": "command",
             "shell": "bash",
             "timeout": 10,
-            "command": "h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/control/*/seal.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh\" end; fi; done; exit 0"
+            "command": "h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/control/*/seal.json \"$h\"/.claude/.local/plugins/bug-bounty/control/*/split.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh\" end; fi; done; exit 0"
           }
         ]
       }

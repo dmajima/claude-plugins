@@ -174,6 +174,15 @@ class GuardShellConstants(unittest.TestCase):
         # 錨の無いセッションのシェル（guard.py の定数）も同じ
         self.assertEqual(sorted(guard.COMMAND_TOOLS), sorted(tool for tool, spec in tools.items() if spec["side"] == "host"))
 
+    def test_split_constants(self):
+        # 分かれた形の canary の段: B02 の REST・候補の順（面の表の cowork.hook_base_sources）・締め切り 25 秒・版の上限
+        self.assertEqual(shell_constant(self.text, "GUARD_CANARY_REST"), self.data["canary_form"]["re"])
+        profiles = read_json(os.path.join(PLUGIN, "references", "safety", "surface-profiles.json"))
+        self.assertEqual(shell_constant(self.text, "GUARD_BASE_SOURCES").split(" "), profiles["surfaces"]["cowork"]["hook_base_sources"]["value"])
+        self.assertEqual(self.number("GUARD_SPLIT_DEADLINE_S"), 25)
+        self.assertEqual(self.number("GUARD_CLIENT_MAX_S"), 3)
+        self.assertLess(self.number("GUARD_SPLIT_DEADLINE_S"), 30)
+
     def test_deadline_constants(self):
         # LD-121: 締め切り 20 秒と python の予算の幅 3 秒は、bash の段と python の段で同じ。hooks.json の timeout（30 秒）より短い
         self.assertEqual(self.number("GUARD_DEADLINE_S"), guard.DEADLINE_S)
@@ -183,10 +192,12 @@ class GuardShellConstants(unittest.TestCase):
         self.assertLessEqual(guard.REMAIN_MAX_S, 60)
 
     def test_exit_codes_only_0_and_2(self):
-        # フックの終了コードは 0 か 2 だけ（2.4）。封印のフック（SessionEnd・SessionStart）は止めないので 0 だけ
-        codes = set(re.findall(r"\bexit\s+(\S+)", self.text))
+        # フックの終了コードは 0 か 2 だけ（2.4）。封印のフック（SessionEnd・SessionStart）は止めないので 0 だけ。trap の文字列の
+        # 中の exit（見張りの子の `exit 0'`）も数える（引用符と ; で切る）
+        pattern = r"\bexit\s+([^\s;'\"]+)"
+        codes = set(re.findall(pattern, self.text))
         self.assertEqual(codes, {"0", "2"})
-        self.assertEqual(set(re.findall(r"\bexit\s+(\S+)", read_text(SEAL_SH))), {"0"})
+        self.assertEqual(set(re.findall(pattern, read_text(SEAL_SH))), {"0"})
 
     def test_seal_lines_agree(self):
         # 封印のモードの理由文（2 行）は bash の段と python の段で同じ（LD-87 の (2)。解除の方法・命令を書かない）
@@ -200,10 +211,12 @@ class GuardShellConstants(unittest.TestCase):
 
 
 class HooksJson(unittest.TestCase):
-    # PreToolUse（窓と封印の検査）・PostToolUse（AskUserQuestion の回答の記録。LD-86 の (1)）・SessionEnd と SessionStart（封印を
-    # 移す・戻す。LD-87 の (3)(4)）
+    # PreToolUse（窓と封印の検査。分かれた形の仮想マシンのシェルの入り口〔12 の 3.4.4〕を足して 2 本）・PostToolUse（AskUserQuestion の
+    # 回答の記録。LD-86 の (1)）・SessionEnd と SessionStart（封印を移す・戻す。LD-87 の (3)(4)）
     EVENTS = ["PreToolUse", "PostToolUse", "SessionEnd", "SessionStart"]
-    MATCHERS = {"PreToolUse": "*", "PostToolUse": "AskUserQuestion"}
+    MATCHERS = {"PreToolUse": ["*", "mcp__workspace__bash"], "PostToolUse": ["AskUserQuestion"]}
+    # 12 の 3.4.4: 仮想マシンのシェルだけの入り口（一段目なし。BASH_ENV・ENV の有無の印を split の後ろに付ける）
+    SPLIT_COMMAND = 'f="${BASH_ENV+B}${ENV+E}"; BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "split$f"'
     # LD-121 の (4): PreToolUse と PostToolUse は 30 秒（guard.sh の締め切り 20 秒より長い）、SessionStart・SessionEnd は 10 秒のまま
     TIMEOUTS = {"PreToolUse": 30, "PostToolUse": 30, "SessionEnd": 10, "SessionStart": 10}
     # LD-120 の (1): 4 つの一段目は同じ規則でホームを決める（guard.sh・seal.sh・bb.sh と同じ。test_hooks.sh の hk-home で振る舞いを
@@ -215,26 +228,42 @@ class HooksJson(unittest.TestCase):
     def setUp(self):
         self.data = read_json(HOOKS_JSON)
 
-    def hook_of(self, event):
+    def hook_of(self, event, index=0):
         entries = self.data["hooks"][event]
-        self.assertEqual(len(entries), 1)
-        self.assertEqual(len(entries[0]["hooks"]), 1)
-        return entries[0], entries[0]["hooks"][0]
+        self.assertEqual(len(entries), len(self.MATCHERS.get(event, [None])))
+        self.assertEqual(len(entries[index]["hooks"]), 1)
+        return entries[index], entries[index]["hooks"][0]
 
     def test_events_and_hook_shape(self):
         self.assertEqual(sorted(self.data), ["description", "hooks"])
         self.assertEqual(list(self.data["hooks"]), self.EVENTS)
         for event in self.EVENTS:
-            with self.subTest(event=event):
-                entry, hook = self.hook_of(event)
-                self.assertEqual(sorted(hook), ["command", "shell", "timeout", "type"])
-                self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", self.TIMEOUTS[event]))
-                self.assertIn(self.HOME_RULE + "for m in ", hook["command"])
-                if event in self.MATCHERS:
-                    self.assertEqual(entry["matcher"], self.MATCHERS[event])
-                else:
-                    # source・reason の絞り込みは seal.sh が入力で行う（matcher に頼らない）
-                    self.assertEqual(sorted(entry), ["hooks"])
+            for index in range(len(self.MATCHERS.get(event, [None]))):
+                with self.subTest(event=event, index=index):
+                    entry, hook = self.hook_of(event, index)
+                    self.assertEqual(sorted(hook), ["command", "shell", "timeout", "type"])
+                    self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", self.TIMEOUTS[event]))
+                    if event in self.MATCHERS:
+                        self.assertEqual(entry["matcher"], self.MATCHERS[event][index])
+                    else:
+                        # source・reason の絞り込みは seal.sh が入力で行う（matcher に頼らない）
+                        self.assertEqual(sorted(entry), ["hooks"])
+                    if entry.get("matcher") == "mcp__workspace__bash":
+                        self.assertEqual(hook["command"], self.SPLIT_COMMAND)
+                    else:
+                        self.assertIn(self.HOME_RULE + "for m in ", hook["command"])
+
+    def test_split_entry_matches_vm_tools(self):
+        # 13-desktop-contracts の 6 章: matcher が * でない PreToolUse の入り口の名前の集合は、command_tools の side が vm の名前の集合と同じ
+        tools = read_json(ALLOWLIST)["command_tools"]
+        vm = sorted(name for name, spec in tools.items() if spec["side"] == "vm")
+        entries = [entry for entry in self.data["hooks"]["PreToolUse"] if entry["matcher"] != "*"]
+        self.assertEqual([sorted(entry["matcher"].split("|")) for entry in entries], [vm])
+        # 一段目が無いので、guard.sh の split の段が L6 の条件をすべて確かめる（ほかは 0）。外部の命令と入力の読み取りを含まない
+        command = entries[0]["hooks"][0]["command"]
+        for forbidden in ("$(", "`", "read ", "cat", "python", ">", "<", "for "):
+            with self.subTest(forbidden=forbidden):
+                self.assertNotIn(forbidden, command)
 
     def test_no_on_failure(self):
         self.assertNotIn("onFailure", read_text(HOOKS_JSON))
@@ -258,22 +287,27 @@ class HooksJson(unittest.TestCase):
         # 封印（LD-87 の (4)）があるときも guard.sh を起動する（窓の印・pending と同じ扱い）
         self.assertIn(self.BASE + "control/*/seal.json", command)
         self.assertIn(self.BASE + "pending/*.json", command)
+        # 分かれた形の錨（12 の 3.4.4）があるときも guard.sh を起動する
+        self.assertIn(self.BASE + "control/*/split.json", command)
         # 2 つ目の bash は特権モード（-p）: 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)）
         self.assertIn('BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "$f"', command)
         self.assert_builtins_only(command)
 
     def test_post_tool_use_command(self):
-        # 窓の印があるときだけ guard.sh を post で起こす（封印・pending だけでは起こさない。記録は窓が開いているときだけ）
+        # 窓の印か錨があるときだけ guard.sh を post で起こす（封印・pending だけでは起こさない。記録は窓が開いているときだけ。錨の
+        # あるセッションは端末の窓の写しで判定する）
         command = self.hook_of("PostToolUse")[1]["command"]
         self.assertEqual(
             command,
-            self.HOME_RULE + 'for m in %scontrol/*/window.json; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
-            '"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0' % self.BASE,
+            self.HOME_RULE + 'for m in %scontrol/*/window.json %scontrol/*/split.json; do if [ -e "$m" ] || [ -L "$m" ]; then '
+            'BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0' % (self.BASE, self.BASE),
         )
         self.assert_builtins_only(command)
 
     def test_session_commands(self):
-        for event, glob, arg in (("SessionEnd", "control/*/seal.json", "end"), ("SessionStart", "sealed-ended/*.json", "start")):
+        # SessionEnd は封印か錨（封印の無い錨も消す）があるとき、SessionStart は終わったセッションの封印があるとき（錨は封印と一緒に戻す）
+        end_globs = "control/*/seal.json %scontrol/*/split.json" % self.BASE
+        for event, glob, arg in (("SessionEnd", end_globs, "end"), ("SessionStart", "sealed-ended/*.json", "start")):
             with self.subTest(event=event):
                 command = self.hook_of(event)[1]["command"]
                 self.assertEqual(
