@@ -116,7 +116,7 @@ WORK_FOLDER_MESSAGE = "Cowork では、Git のリポジトリの外に空の診�
 PLUGIN_WRITABLE_MESSAGE = "プラグインのフォルダが仮想マシンから書き換えられるため止めました"
 # B01 で bash の作業フォルダと python の基点の種類が食い違う（CLI の HOME と USERPROFILE の違いは今の文のまま）
 HOME_MISMATCH_MESSAGE = "bash が作った作業フォルダと python のホーム側の基点が食い違います（HOME と USERPROFILE を確かめてください）"
-WORK_BASE_IS_HOME_MESSAGE = "--base work の作業フォルダの基点がホーム側の基点と同じです（Cowork では、作業フォルダ W をホームの外に作ってください）"
+WORK_BASE_IS_HOME_MESSAGE = "--base work の作業フォルダの基点がホーム側の基点と同じです（Cowork では、作業フォルダ W を、ホームそのもの・ホームの祖先・~/.claude の下ではない所に作ってください。ホームの下のフォルダでかまいません）"
 # B02 以降で、作業フォルダ W の基点の条件が外れた（W の直下・W/.claude・版管理の印・プラグインのフォルダが変わった）か、CLI の
 # HOME と USERPROFILE が違う
 WORK_BASE_LOST_MESSAGE = "作業フォルダの基点を確かめられないので止めました（Cowork では W の直下・W/.claude の中身・版管理の印・プラグインのフォルダを、CLI では HOME と USERPROFILE を確かめてください）"
@@ -136,7 +136,7 @@ SPLIT_DETAIL_MESSAGES = {
 }
 # canary.fail の決まった印（L4。印のほかの中身は出さない）
 CANARY_FAIL_MESSAGES = {
-    "w_location": "フックが作業フォルダ（W）の置き場所か W/.claude の中身を受け付けませんでした（ローカルの固定のドライブで、同期のフォルダと端末のホームの外に置き、W/.claude には .local だけを置いてください）",
+    "w_location": "フックが作業フォルダ（W）の置き場所か W/.claude の中身を受け付けませんでした（W はローカルの固定のドライブの、同期のフォルダの外で、ホームそのもの・ホームの祖先・~/.claude の下ではない所に置き〔ホームの下のフォルダでかまいません〕、W/.claude には .local だけを置いてください）",
     "entry_shape": "フックが bb.sh の綴り（ENTRY）の形を受け付けませんでした（仮想マシンから見えるプラグインの置き場の型が未観測か、版のフォルダ名が違います）",
     "anchor_write": "フックが端末の記録（錨）を書けませんでした（同じセッションで別の canary が先に記録したか、端末のホーム側の基点に書けません）",
     "digest": "フックが見たプラグインの中身と、仮想マシンのプラグインの中身が違います（版を合わせてください）",
