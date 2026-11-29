@@ -8,8 +8,8 @@
 
 | フォルダ | 内容 |
 |---|---|
-| `entry/` | `bb.sh`（唯一の入口）・`cli.py`・`dispatch.py`（サブコマンドの表） |
-| `core/` | 共通の部品（注入口・safe_io・パス・登録簿・窓・環境変数の扱い・JSON・スキーマ・理由コード・封筒・固定文・知識資産・宛先の判定・保持・retest の対象の指定の案内の文・AskUserQuestion の問の正規形と回答の記録の結び付け〔askbind〕・ネットワークや装置の場所を指す綴りの判定〔netspell〕・git の探索と .git の形の判定〔gitshape〕・作業ツリーの中の入れ子の .git の探りの確かめ〔gitprobe〕・表示と判定で共有する隠し文字の表〔hiddenchars〕） |
+| `entry/` | `bb.sh`（唯一の入口。B01 は入口のスキル〔orchestrator-audit・maintain-references〕の起動の部品 `scripts/bb-start.sh` が渡す）・`cli.py`・`dispatch.py`（サブコマンドの表） |
+| `core/` | 共通の部品（注入口・safe_io・パス・登録簿・窓・環境変数の扱い・JSON・スキーマ・理由コード・封筒・固定文・知識資産・宛先の判定・保持・retest の対象の指定の案内の文・AskUserQuestion の問の正規形と回答の記録の結び付け〔askbind〕・ネットワークや装置の場所を指す綴りの判定〔netspell〕・git の探索と .git の形の判定〔gitshape〕・作業ツリーの中の入れ子の .git の探りの確かめ〔gitprobe〕・表示と判定で共有する隠し文字の表〔hiddenchars〕・面の表と許可名の /2 の読み方と面の判定〔surface〕・プラグインのダイジェスト〔plugindigest〕） |
 | `scope/` | 引数の検証・範囲・承諾・計画と計画ダイジェスト・質問と回答と承認の記録 |
 | `probe/` | 動的確認の唯一の送信路（GET・HEAD）・witness の照合・遮断器 |
 | `runlog/` | 実行記録（連番と前の行の SHA-256 の連鎖）と照合の集計 |
@@ -28,7 +28,7 @@
 
 ## 利用ルール
 
-1. モデルはスクリプトを直接起動しない。Bash では、bb.sh の封筒の `next` にある命令の文字列をそのまま実行する（最初の `session start` だけは SKILL.md の命令で呼ぶ）
+1. モデルはスクリプトを直接起動しない。シェルの道具（Bash。Claude Desktop の Cowork は mcp__workspace__bash に command の欄だけ）では、bb.sh の封筒の `next` にある命令の文字列をそのまま実行する（最初の `session start` だけは SKILL.md の命令で、起動の部品 `bb-start.sh` を通して呼ぶ。Cowork は `--base work` を付ける）
 2. bb.sh への引数に、利用者の文字列（パス・自由記入）を入れない。Write で inbox に書き、`--inbox <名前>` で渡す
 3. Python は、bb.sh が記録した venv の python に `-I -B` を付けて起動する（`-B` はこのフォルダに __pycache__ を書かないため）。モデルが python を直接呼ばない。pip で何も入れない
 4. ネットワークを使うのは `probe/probe_net.py`・`intel/intel_net.py`・`refresh/refresh_net.py` の 3 つだけ

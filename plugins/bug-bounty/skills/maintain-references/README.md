@@ -29,7 +29,7 @@ frontmatter に `disallowed-tools` を持つスキルは、起動そのものが
 
 | 命令 | 文字列 |
 |---|---|
-| C1 | `bash "<ENTRY>" session start --mode refresh` |
+| C1 | `bash "<部品のパス>" session start --mode refresh`（`<部品のパス>` はこのスキルの `scripts/bb-start.sh` の絶対パス。Cowork は末尾に `--base work`） |
 | C2 | `bash "<ENTRY>" refresh scan --run <R>` |
 | C3 | `bash "<ENTRY>" refresh fetch --run <R>` |
 | C4 | `bash "<ENTRY>" refresh report --run <R>` |
@@ -59,8 +59,10 @@ flowchart LR
   E --> F["最終応答: 報告の行だけ"]
 ```
 
-- どれかの命令が終了コード 0 以外か封筒なしで終わると、そこで止まり、その命令の表示（封筒が無いときは Bash の出力の末尾）だけが最終応答になります。以後の命令は実行しません
-- C1 の `${CLAUDE_PLUGIN_ROOT}` が展開されない環境では、bb.sh が見つからずに C1 で止まります（終了コード 127）。スキルは bb.sh の綴りを推測で作り直しません
+- どれかの命令が終了コード 0 以外か封筒なしで終わると、そこで止まり、その命令の表示（封筒が無いときは Bash の出力の末尾。C1 の封筒が無いときは bb.sh を起動できない旨の固定文 FT-SF2）だけが最終応答になります。以後の命令は実行しません
+- C1 は起動の部品（`scripts/bb-start.sh`）が bb.sh に渡します。部品か bash が見つからないと C1 は終了コード 127 で止まり、部品はあって bb.sh が見えないと部品が FT-SF2 の封筒を返します。スキルは綴りを推測で作り直しません
+- シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面（Claude Desktop の Chat など）では、C1 を試みずに、診断を実行できない旨の固定文 FT-SF1 だけを返します
+- Claude Desktop の Cowork では、C1 に `--base work` を付け、C1〜C5 を mcp__workspace__bash で実行します。取得に失敗したときは、C3 の表示の外向きの許可先の案内の 1 行が、報告の行の後ろに付きます
 - 取得の失敗（403・時間切れ・形式の変化など）は命令の失敗ではなく、報告の「点検不能」に出ます
 
 ## 動作例（報告の形）
@@ -114,6 +116,8 @@ skills/maintain-references/
 │   ├── procedures.md        命令ごとの処理・封筒の読み方・最終応答の作り方・止めたときの扱い
 │   ├── rules.md             してはならないこと・データの扱い・版の範囲
 │   └── agents.md            エージェントの運用（起動しない）
+├── scripts/
+│   └── bb-start.sh          起動の部品（C1 を bb.sh に渡す。orchestrator-audit と同じ中身）
 └── evals/
     ├── README.md
     ├── case-01_routine_complete.md

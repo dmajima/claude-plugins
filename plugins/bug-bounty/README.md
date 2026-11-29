@@ -47,14 +47,29 @@ flowchart LR
 
 ## 導入手順
 
+### 使える面
+
+| 面 | 扱い |
+|----|------|
+| Claude Code（CLI） | 対象。いままでどおり |
+| Claude Desktop の Code の面（local と SSH のセッション） | 対象。CLI と同じ手順・同じ保存先で動きます（SSH のセッションは、その先の機械の CLI と同じ扱いです） |
+| Claude Desktop の Cowork | 対象。接続した作業フォルダ（W）で診断します（「F. Cowork の作業フォルダ（W）を作る」）。動的確認はしません（この版の範囲外）。依存の照会は自身・自社の資産だけで、顧客の資産は照会せずに未照合として報告します。照会には外向きの許可先の設定が要ります |
+| Claude Desktop の Chat | 対象の外。シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面では、診断を始めず、この面では診断を実行できない旨の固定文だけを出します（ほかの名前のシェルは数えません） |
+| クラウドのセッション（Code の面のクラウド・Cowork のクラウドでの実行） | 対象の外。開始の時に止まります（SURFACE_UNSUPPORTED） |
+| Code の面の WSL のセッション | 対象の外（プラグインを使えません） |
+
+Desktop の面ごとの事実（入口の値・Cowork の仮想マシンから見えるプラグインの置き場など）の一部は、実機で観測する前の仮定です。観測で確かめて置き換えるまで、その仮定に頼る働き（Cowork の診断の窓など）は止まる側に倒れます（「最低版と実機の確認」の節）。
+
 ### 前提
 
 | 要件 | 必須 | 用途 |
 |------|------|------|
 | Claude Code | 必須 | 最低版の扱いは「最低版と実機の確認」の節 |
 | bash | 必須 | 入口のスクリプト（`bb.sh`）とフック。Windows は Git Bash |
-| Python 3.9 以上（標準ライブラリのみ） | 必須 | 診断のスクリプト。実行のたびにプラグインが作業フォルダに venv を作り、終わると消す（パッケージは入れない） |
+| Python 3.9 以上（標準ライブラリのみ。venv の部品つき） | 必須 | 診断のスクリプト。実行のたびにプラグインが作業フォルダに venv を作り、終わると消す（パッケージは入れない）。Debian 系では python3-venv が要る |
 | git 2.38 以上 | 必須 | 対象リポジトリの読み取り（読み取りの決まった呼び出しだけ）。2.38 より古いか版を読めないときは git を呼ばず、診断は進みません（safe.bareRepository=explicit が 2.38 より前の版では黙って効かないため） |
+| sha256sum か shasum | 必須 | 記録した python の確かめ。どちらも無ければ、開始の時に止まります |
+| Cowork の仮想マシンの bash・Python 3.9 以上（venv の部品つき）・git 2.38 以上・sha256sum か shasum と、端末の側のフックのための bash（Windows は Git Bash）・Python 3.9 以上 | Cowork を使うとき | Cowork では bb.sh が仮想マシンの中で、フックが端末の上で動きます |
 
 ### A. マーケットプレイス経由インストール（推奨）
 
@@ -99,6 +114,28 @@ git checkout main
 
 依存関係なし（`plugin.json` の `dependencies` は空）。
 
+### E. Claude Desktop で入れる
+
+- Desktop の Customize > Plugins から、マーケットプレイスを追加する（GitHub の `dmajima/claude-plugins`）か、プラグインのフォルダ・.zip をアップロードして入れます。Code の面は、プロンプト欄の「+」の Add plugins からも入れられます（公式の文書の経路です）
+- Desktop で入れたプラグインはアカウントに保存され、CLI の Claude Code にも同期されます。CLI でも同じプラグインを入れていると 2 つの写しが同時に有効になり、診断の窓を開かずに止まります（表示に「bug-bounty が 2 つ有効です」）。どちらか片方だけを有効にしてください
+- Windows の Code の面では Git for Windows（Git Bash）が要ります。無いと Bash の道具の代わりに PowerShell になり、bb.sh を起動できない旨の固定文を出して止まります
+- 顧客の環境を診断するときは、CLI と同じく審査した版を使ってください（「C. 自動更新の有効化」の注意）
+
+### F. Cowork の作業フォルダ（W）を作る
+
+Cowork では、診断の状態（範囲・承諾と承認の記録・指摘台帳・報告書・窓の印）を、接続した作業フォルダ W の `.claude/.local/plugins/bug-bounty/` に置きます。W は次の形で作ります（形が合わないと、開始の時に作業フォルダを作らずに止まります）。
+
+1. Git のリポジトリの外に、空のフォルダを作ります。利用者のホームの下でかまいません。ホームそのもの・ホームを含むフォルダ（ホームの祖先）・`~/.claude` の下には作れません
+2. 固定のローカルのドライブに置きます。同期のフォルダ（OneDrive・Dropbox・iCloud Drive・Google Drive など）・ネットワークのドライブ・取り外せるドライブには置かないでください
+3. 診断する対象（clone した写しなど）を、W の直下に置きます（`W/<対象>`）。W の中の深い所（`W/<フォルダ>/<対象>`）と、W の直下のリンクで外や深い所を指すものは、対象にできません
+4. W の直下には、対象のフォルダとプラグインが作る `.claude/` のほかに、ふつうのファイルを置かないでください（OS が置く .DS_Store・desktop.ini・Thumbs.db は構いません）。W と上のフォルダに、.git などの版管理の印を置かないでください
+5. `W/.claude` の中には、プラグインが作る `.local/plugins/` のほかを置かないでください（settings.json・CLAUDE.md・skills などの設定を置かない）
+6. Cowork で W を接続してタスクを始め、`/bug-bounty:audit target="<対象のフォルダの名前>"` で起動します（相対の綴りは W から解きます）
+
+- 同じ W で、別のタスク（「見つけた脆弱性を直して」など）を動かさないでください。登録簿と指摘台帳は W ごとで、CLI・Code の面の登録とは別です（retest は audit と同じ W で行います）
+- W には状態と報告書が残ります。人に渡さず、同期やバックアップの対象から外し、顧客ごとに W を分けてください
+- 仮想マシンからプラグインのフォルダに書ける作りでは、開始の時に止まります
+
 ### 動作確認（自己試験）
 
 プラグインのルートで次を実行すると、単体・結合の試験と lint とフックの試験を、順序を変えた 2 回を並列で回します（Windows・Git Bash で約 8 分、Linux で約 2 分）。
@@ -123,6 +160,12 @@ bash references/scripts/entry/bb.sh selftest
 診断は新しいセッションで始めてください。同じ会話で先に対象を読ませると、範囲を登録する段の前にモデルが対象の文言に触れ、範囲の判断が影響を受け得ます（スクリプトが「対象を読んだ」と数えるのは bb.sh の段だけです。「限界と未確認の点」の節）。
 
 retest も audit と同じく `target=` で対象を指定します。指摘 ID・`ids=`・`report=` と併せて使え、その対象の指摘から選びます（指摘を指定しなければ、最新の報告の未解消の指摘から選びます）。別の対象の指摘 ID・報告 ID を併せると、どちらも捨てずに引数の誤りとして止まります。`target=` を省くと、指摘 ID か報告 ID の対象、どちらも無ければ作業ディレクトリの Git のルートが対象になり、そこに範囲が登録されていなければ、`target=` で対象を指定する手順を表示します。
+
+### Claude Desktop（Code の面・Cowork）
+
+- Code の面では、CLI と同じく、作業領域を作業ディレクトリにした新しいセッションで同じコマンドを使います
+- Cowork では、「F. Cowork の作業フォルダ（W）を作る」の形の W を接続した新しいタスクで、`/bug-bounty:audit target="<対象のフォルダの名前>"`・`/bug-bounty:retest target="<対象のフォルダの名前>"` のように W の直下の対象を指定します。範囲を登録した後も、Cowork では毎回、資産区分（①）の確認が出ます（audit は承認〔②〕と合わせて 2 回、retest は ① の 1 回）
+- Code の面と Cowork で、Claude Code の対話の印（CLAUDE_CODE_SESSION_ATTENDED）が無いときは、対話か非対話かを「確認中」として始め、最初の確認への回答で決めます（「Claude Desktop での振る舞い」の節）
 
 ### 自然言語
 
@@ -166,6 +209,15 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 - 窓が開いていない実行（フック未確認）は照らせないので、回答は AI が書いた申告のまま受け付け、実行記録に answer_binding: none を残します。このとき、ローカル以外への送信は 0 件です。
 - 範囲（動的環境）・資産区分・承諾・所有確認のトークンを変えられるのは、その実行で bb.sh の対象を読む段より前の対話（scope-only と、audit・retest の範囲の確定・動的環境の登録の段）だけです。その段の後は、スクリプトが変更を受け付けません（SCOPE_CHANGE_AFTER_READ）。範囲は `/bug-bounty:audit target="<対象の絶対パス>" scope-only` で登録し直します。
 
+### Claude Desktop での振る舞い（Code の面・Cowork）
+
+- 確認中: Code の面と Cowork で CLAUDE_CODE_SESSION_ATTENDED が無いときは、対話か非対話かを「確認中」として扱います（観測した対話の入口の値で、診断の窓が開いた実行だけ。観測するまでは今の判定〔判別できないため非対話〕のままです）。最初の確認（audit と Cowork の retest は ①、ほかの retest は計画の承認か動的環境の登録の問）への回答がフックの記録と結び付いたときに対話になります。結び付かなければ ANSWER_NOT_BOUND で止まり、確認中のあいだ 2 回目の質問は出しません（MODE_UNDETERMINED）。対話に上がった後も、判定のたびに回答の記録・使用済みの印・窓を照らし、外れたら確認中に戻して止めます。CLAUDE_CODE_SESSION_ATTENDED が 0 のときは確認中にしません
+- 範囲の持ち越し: Cowork（と確認中の Code の面の audit）では、範囲を登録した後の audit でも毎回 ① と ② の 2 回の確認が出ます。前回からの差分の確認は ① と同じ呼び出しで出ます。Cowork の ② の問の文には、使う範囲の記録の要点（区分・顧客名・承諾書・期間）と、自身・自社の資産では対象の中の Claude Code の設定（CLAUDE.md・CLAUDE.local.md・.claude/・.mcp.json・.claude-plugin/）の数と相対パスの先頭 3 件が出ます。承認の時に記録の要点が問の文と違えば、承認を記録しません。Cowork の retest も、毎回 ① の確認が 1 回出ます（動的確認をしないので、計画の承認の問は出ません）。非対話の Cowork の実行は、登録した範囲を使わずに開始前の検査で止まります
+- 対象の設定: Cowork の顧客の資産は、対象の中に Claude Code の設定が 1 つでもあると（数え切れないときを含む）診断を始めません（CWD_IN_TARGET）
+- 動的確認と照会: Cowork では動的確認をしません（この版の範囲外。送信は 0 件で、retest は静的の再検査を続けます）。local（127.0.0.1・localhost）の動的環境も登録しません（仮想マシンの 127.0.0.1 は端末の上の検証環境ではないため）。依存の照会は自身・自社の資産だけを行い、届かなければ未照合（LOOKUP_FAILED）で、外向きの許可先の案内の 1 行が出ます。顧客の資産の依存は、外向きの経路に TLS の中継が無いと確かめるまで照会せず、未照合として件数を出します。報告書には「Cowork の動的確認: 未実施（この版の範囲外）」と「照会していない依存（Cowork の顧客の資産）」が出ます。どちらも「解消」「該当なし」ではありません。動的確認と顧客の資産の照会は、CLI か Code の面で行ってください。Cowork かどうかは、canary check の面の判定の記録か、起動した venv の場所（作業フォルダの基点）のどちらかで決まり、canary check を飛ばしても変わりません
+- フックの判定: Cowork では、フックが端末の上で、bb.sh が仮想マシンの中で動きます。フックの判定の材料（診断の窓・封印・判定の記録）は端末の側だけに置き、W の記録では判定しません。W を移す・消す・名前を変えても封印は外れません
+- 窓を開かなかった実行: Cowork では、フックの自己確認の記録を書けなかった実行や、canary check（B03）が窓を開かなかった実行でも、そのセッションは封印のモードになり得ます（CLI のフック未確認〔窓も封印も無く、静的の診断を続ける〕と振る舞いが違います）。診断の続きと診断の後の作業は、新しいタスクで行ってください
+
 ### 限界と未確認の点
 
 - フックが動かない実行（フック未確認）では、モデルが作業フォルダの実行の状態（state.json）を書き換えられるので、対象を読んだ後の範囲の変更を止める判定を外せます。この実行は回答も結び付けません（answer_binding: none）。ローカル以外への送信は、witness が無いので 0 件のままです。
@@ -180,6 +232,7 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 - 1 つのセッションのフックの判定の記録（hook.jsonl）が 16 MiB を超えると、そのセッションでは回答を記録しません（結び付けが止まります。新しいセッションで作業してください）。
 - 窓の中の Glob の pattern・path と Grep の path は、位置によらず、区切りが 2 つ続く綴りと NT の名前空間の接頭辞の形を含むと止まります（波括弧の中も含みます）。このため、src/??/ のような 2 文字の名前のフォルダを表す Glob の pattern（区切り・? 2 つ・区切りの形）も止まります。Read の file_path は、JS の trim と同じ文字（空白・全角空白・BOM など）を前後から除いた先頭の綴りで判定します（Windows の 2.1.317 の `-p` では、Claude Code が先頭の空白・全角空白・BOM・タブを除き、区切りを `\` にした絶対パスに直してからフックに渡し、その形で開くことを確かめました。ほかの OS と版は未確認です）。Glob の path と pattern をつないだ綴り（path の末尾と pattern の先頭のどちらにも区切りが無ければ / を挟みます）が、区切り 2 つか NT の名前空間の接頭辞の形を含むと止まります（どの OS でも。path を付けた Glob では、pattern が ??/ で始まる形も止まります）。Windows でない OS では、pattern を path を基点にしても解いて /net を判定し、根の直下に来る部分のワイルドカード・波括弧・逃がし・extglob の括弧も止めます。path の部分も展開される実装に備えて、path と pattern を / でつないだ綴りも 1 つの式として同じ判定にかけます（path の側の根の直下のワイルドカードなども止まります）。Claude Code の Glob が path と pattern をどうつなぎ、どの実装で展開するかは確かめていません。
 - 対象の中のシンボリックリンク・junction は、開始前の記録（tree snapshot）でリンクの文字列だけを確かめ、ネットワークや装置の場所（UNC・NT の名前空間の接頭辞など）を指すものがあれば診断を止めます（TARGET_LINK_NETWORK。示すのは数と対象の中の相対パスだけで、リンクの先は開きません）。開始前の記録は、割り当てたネットワークドライブのドライブ文字を指すリンク・読めない種類の reparse point（クラウドの同期のプレースホルダなど）を見分けられません。開始前の記録と終了時の比較は、git が無視するフォルダと入れ子のリポジトリの中を含むすべてのリンクの文字列を、その中の最初の git を呼ぶ前に確かめ、ネットワークの綴りなら診断を止めます（作業ツリーの走査は、開始前の記録と終了時の比較の中のどの git の呼び出しよりも前に動くので、作業ツリーのリンクを経る形は git に触れずに止まります。それより前の段の git〔対象を決める rev-parse・リモートを読む config --get〕は、作業ツリーにも索引にも触れません）。判定しないのは、入れ子の .git のフォルダの中のリンク（多層の備えとして確かめる HEAD・objects・refs・commondir のほか）・リンクの先のリンク・lstat が「無い」と返す名前のリンク（Windows の末尾のピリオドや空白の名前など）です。リンクの文字列は戻せる形で記録します（UTF-8 で表せないときは、表せないバイトを \xNN にし、印を付けて区別します）。開始前の記録と終了時の比較は git に作業ツリーをたどらせないので、junction の下を git が一覧して入れ子の .git を読むこともありません（junction はほかのリンクと同じく、たどらずに 1 件として記録します）。git が無視するファイルの中のリンクでもネットワークの綴りなら在庫（B15）はたどらずに報告書の注意の節に数だけを出し、開始前の記録にネットワークのリンクか git の値があれば B15〜B17 も同じ理由（TARGET_LINK_NETWORK）で止まります。開始前の記録が無い・読めない・形が違う・検査不能で終わっている（B06 が上限や git の段で記録を打ち切った）ときも、B15〜B17 は同じ理由で止まります。
+- 開始前の記録（tree snapshot）は、対象の中のどの深さでも、名前が CLAUDE.md・CLAUDE.local.md・.claude・.mcp.json・.claude-plugin の項目を数えて記録します。一覧の名前だけで数え、中身を開かず、リンクはたどらずにその名前の 1 件として数えます。名前は大文字小文字・書式の文字・末尾の空白とピリオドの違いによらずに比べます。示す相対パスは先頭の決まった件数までで、隠し文字などは置き換えます。数える所は開始前の記録が歩く所と同じで、git が無視するフォルダと入れ子のリポジトリの作業ツリーを含みます。数えないのは、1 件に畳んだ入れ子のリポジトリの .git のフォルダの中・リンクの先・一覧できない所・対象の外です。Claude Desktop の Cowork では、顧客の資産なら 1 つでもあれば診断を始めず（CWD_IN_TARGET）、自身・自社の資産なら承認の質問に数と相対パスを出して確かめます。CLI では記録するだけで止めません（推奨の起動では作業ディレクトリが対象の外にあり、対象の中の CLAUDE.md は読み込まれません）。Cowork では W から対象までの間のフォルダを確かめないので、対象は W の直下に置きます（深い所の対象は開始の時に止まります）。
 - .git の値（.git のファイルの gitdir の行・commondir・.git/config と config.worktree の値・objects/info/alternates の行）にネットワークや装置の場所の綴りがあると、git を呼ばずに診断を止めます（TARGET_LINK_NETWORK）。設定の値は git 自身に解かせ（作業用の空のフォルダで `git config --file … --no-includes --null --list` を呼びます）、その出力を改行を変えずにバイト列から読んで、git が解いた鍵と値で判定します。出力が UTF-8 として不正なときと、名前の形が普通でない鍵（小節の中の CR・TAB などの制御文字）があるときは git を呼びません。url.<base>.insteadOf・pushInsteadOf は、書き換えの先（鍵の小節の base）もネットワークの綴りを確かめます。gitdir の行と commondir は git と同じ規則でバイト列から切り出し、基点と結んで . と .. を字句どおりに解いた経路でも確かめてから、元の綴りのまま部分ごとにリンクを確かめます。社内のファイルサーバーを core.hooksPath やリモート（remote の url）に使うリポジトリも止まるので、その場合はそれらの設定を含まない写しで診断してください。git を呼ばなかったときは、開始前の検査（B05）の表示に「対象で git を呼んでいません（理由）」の行が出ます。開始前の記録（tree snapshot）と終了時の比較（tree verify）の「検査不能」の表示にも、同じ理由の文が出ます。
 - 開始前の記録（tree snapshot）と終了時の比較（tree verify）は、git に作業ツリーをたどらせません（`git ls-files --others` と `git status` を使いません。git は未追跡のフォルダの中の入れ子の .git〔.git のファイル・フォルダ・リンク〕を読み、その gitdir の行・commondir の値と、その先の HEAD・objects・refs を開くためです）。索引は `git ls-files -s` で読みます（sparse checkout の設定を無効にして呼ぶので、git が索引の skip-worktree の項目の名前を確かめに lstat することはありません）。未追跡の一覧は、作業ツリーを lstat だけでたどって集め（リンク・junction の下へは降りず、1 件として記録します。最上位の .git を除き、git が無視するフォルダの中も見ます）、索引の項目と submodule の下を除き、無視の判定だけを `git check-ignore --no-index --stdin` に聞いて作ります（check-ignore は作業ツリーを一覧しません。与えたパスの祖先のフォルダの .gitignore を開くので〔Git for Windows は、その .gitignore が junction だとリンクとして拒まずに開きます〕、名前が .gitignore に当たる項目と、フォルダごとに git と同じ綴りで引き直した <フォルダ>/.gitignore が、リンク・junction・reparse point か普通でない種類〔FIFO など〕なら、.git の名前にも当たる同じ項目であっても、git を呼ばずに止めます。ネットワークの綴りなら TARGET_LINK_NETWORK、ほかは「検査不能」です）。入れ子のリポジトリ（フォルダごとに git と同じ綴りで <フォルダ>/.git を lstat で引き直し、当たった項目を持つフォルダ。大文字小文字の扱いは、フォルダごとの区別を含めてファイルシステムが決めます）は、中の項目を一覧に載せずにフォルダ 1 件として記録します。引き直しで当たらない綴りの違う .git（.GIT や書式の文字を挟んだものなど）は確かめるだけで、ほかの項目と同じく中も記録します。走査の中で入れ子の .git（大文字小文字・末尾の空白とピリオドの違う綴りを含みます）を多層の備えとして確かめ、.git のリンクの文字列・gitdir の行・commondir の値か、git が開く所（HEAD・objects・refs・commondir）のリンクの文字列がネットワークや装置の場所を指すと診断を止め（TARGET_LINK_NETWORK）、.git がリンク・値が正規の形でない・git が開く所がリンク・一覧できないフォルダがあると、記録は「検査不能」になります（示すのは対象の中の相対パスだけです）。この走査はフォルダと git が無視するもの（node_modules・ビルドの出力など）も数え、50 万件か記録の時間の上限（90 秒）を超えると「検査不能」になります（その場合は、それらを含まない写しで診断してください）。入れ子の gitdir の行の絶対パスが割り当てたネットワークドライブのドライブ文字で始まるときは、最上位の .git と同じく、確かめの lstat がその共有に接続します。UTF-8 で表せない名前（不正なバイト・対にならないサロゲート）の項目があると記録は「検査不能」になります（表示では U+FFFD に置き換えます）。無視の判定に渡すパスの量が 32 MiB を超えたときも「検査不能」です。終了時の比較は、1 件に畳んだ入れ子のリポジトリの中・リンクと junction の先・git が無視するファイル・一覧できない所・lstat が「無い」と返す名前の変化を見ません。
 - git は、確かめた作業ツリーの根を作業ディレクトリに、その親を GIT_CEILING_DIRECTORIES に（根が最上位のときを除く）して、safe.bareRepository=explicit・core.multiPackIndex=false と、sparse checkout の設定を無効にする core.sparseCheckout=false・sparse.expectFilesOutsideOfPatterns=true・index.sparse=false と、索引を項目の後ろから順に読ませる index.threads=1 を付けて呼びます（対象の設定〔config.worktree を含みます〕にこれらの鍵があっても、コマンド行の値が勝ちます。sparse checkout の対象では、git が索引を読むときに skip-worktree の項目の名前〔索引の値で、根の外やネットワークの場所の綴りもあり得ます〕を lstat し、cone と index.sparse の対象では索引を読む段で tree のオブジェクトを .git/objects に書くためです。index.threads が 2 以上だと、git は索引の末尾の EOIE が指す位置から拡張を読み、プラグインの索引の確かめと読み方が食い違うためです）。次のときは git を呼びません（開始前の検査でリモートを読めず、開始前の記録〔tree snapshot〕は「検査不能」になり、診断は進みません）: git の探索の経路（対象から最初の .git まで）に bare の形のフォルダ（HEAD があり、objects/ と refs/ か commondir を持つもの）がある / 最初に見つかった .git が厳しい形でない（HEAD がリンクでないファイルで「ref: refs/」と名前と改行だけか、小文字の 16 進のコミットの値と改行だけ、objects/ と refs/ がリンクでないフォルダ。合わないときは上のフォルダの .git へも進みません） / gitdir の行・commondir の値が正規の形でない（前後の空白・制御文字・U+2028 などの区切り・引用符・UTF-8 として不正なバイト、Windows ではドライブの無い絶対パスとドライブ相対など） / .git/config か config.worktree に include（include.path・includeIf の path。~ で始まるものを含む）がある / 対象の設定に core.excludesFile か core.attributesFile がある / core.worktree が確かめた作業ツリーの根と違う所を指す / objects/info/alternates に、空の行と # で始まる行のほかの行がある / 対象の .git の中（hooks・objects・refs など、深さによらず）にシンボリックリンク・junction・reparse point（クラウドの同期のプレースホルダを含む）がある / 対象の .git の中（深さによらず）に、UTF-8 で表せない名前のリンクかフォルダ、または FIFO・ソケット・装置がある（git のフォルダの直下の fsmonitor--daemon.ipc の Unix のソケットは除きます。macOS の git の内蔵 fsmonitor の常駐が置くもので、固定のフラグの core.fsmonitor=false で git は触れません。常駐の作業ファイル〔fsmonitor--daemon.ipc と fsmonitor--daemon/ の下〕は、git のフォルダの直下と linked worktree の git のフォルダ〔worktrees/<id>/〕の直下のものを、開始前の記録と終了時の比較に載せません。git worktree のほかの作業ツリーの常駐のソケットでは止まるので、git fsmonitor--daemon stop の後か写しで診断してください） / 対象の索引（.git/index）が sparse の形（sparse index）か分割の形（split index）か、頭と拡張の並びが読めない形（EOIE が並びの最後でないか 2 つある・EOIE の offset が項目の終わりと違う・頭の並びのハッシュが合わない・git が見る位置〔末尾のハッシュの前〕に EOIE の形がある・TREE・REUC・UNTR・FSMN・EOIE・IEOT のほかの拡張の印がある）か、32 MiB を超える（git は索引を読む段で、sparse の形では tree のオブジェクトを、分割の形では sharedindex の更新時刻を .git に書くため） / 対象の索引（.git/index）があり、対象の設定に extensions.objectFormat があるのに、core.repositoryformatversion の最後の値が 1 でない（版の鍵が無いと、git は objectFormat を捨てて SHA-1 で索引を読むため） / .git の中が 10 万件を超える / 根の親の綴りに一覧の区切りの文字（Windows は ;、ほかの OS は :）か制御文字があって天井を付けられない（根が最上位のときを除く） / Windows でない OS で、HEAD を読めないか、objects/・refs/ に検索の権限が無い（git はその .git を無効とみなして上のフォルダの .git へ進むため） / 対象の設定に部分 clone の鍵（extensions.partialClone・remote の promisor・partialCloneFilter）がある / extensions.refStorage が files でない（reftable など） / .git の remotes か branches のフォルダに項目がある（git が remote の URL を読む古い形） / git の版が 2.38 より古いか読めない。include・alternates・リンク・部分 clone・reftable・sparse index・split index を使うリポジトリは、clone し直した写し（部分 clone は --filter を付けずに、reftable は --ref-format=files を付けて）で診断してください。
@@ -193,6 +246,12 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 - 同じ session_id のセッションを 2 つの端末で開くと、先に終わった方の SessionEnd のフックが封印を移し、残った方は封印なしで続きます。診断したセッションを複数の端末で開かないでください。
 - フックの入力から session_id を読めないときは、制御面に窓の印・封印・canary の待ち（pending）のどれかがあれば、フックはその道具の呼び出しを止めます（どのセッションの記録かを決められないため。窓の中の window close も止まります）。session_id を読めない呼び出しは、残った記録を Claude Code の外で外すまで止まり続けます（外し方は `references/ops/incident.md` の 4 章の 2 と 5）。AskUserQuestion の回答の記録（PostToolUse）は止めず、回答も記録しません。
 - canary check（B03）の前の手順の記録（実行の状態の steps・steps_started・read_steps）は、窓が開く前のモデルが書き換えられます。B03 の前に手順を進めたかの判定は、この記録に頼ります。
+- Claude Desktop の Cowork では、窓の前（診断の始まりの前）の作業フォルダ W への書き込みに、利用者の確認が出ない見込みです。W の記録（範囲・登録簿・実行の状態）は、窓の前のモデル・同じ W の別のタスク・仮想マシンの中で動き続ける処理が書き換え得ます（CLI では ~/.claude の下への書き込みと Bash に確認が出るので、Cowork はそれより書き換えの手間が小さい）。フックの判定の材料を端末に置き、範囲の持ち越しに毎回の確認を求めて補いますが、窓の前の書き換えそのものは止められません。登録簿とデータ面が同じ W にあるので、判定に効くファイルのハッシュの照合も、同じ者による書き換えを見分けません。
+- Cowork の W の .claude には、設定（settings.json・settings.local.json）・CLAUDE.md・skills などを置かないでください。同じ W で別のタスクも動かさないでください。開始の時は W/.claude の中身を確かめて止めますが、診断の後に W/.claude へ設定を書かれると、Cowork が W をプロジェクトとして読む作りなら、開き直したタスクでフックが外れ得ます（診断の後の書き込みは止められません）。
+- Cowork の W は人に渡さず、同期のフォルダの外に置いてください（状態と報告書が残ります）。同期のフォルダの判定は名前による最善の努力で、取り外せるドライブ（USB など）は見分けられません。
+- Cowork では、入口のスキルが最初の命令（session start）に `--base work` を付けます。付かない実行（手順の外で最初の命令を打ち直したときなど）は、状態が仮想マシンのホームに置かれ、診断の窓が開かず、Cowork の制限（動的確認と local の登録をしない・顧客の資産の依存を照会しない）の判定にも当たりません。その実行は使わず、新しいタスクで始め直してください。
+- 回答の結び付けが確かめるのは「ハーネスの AskUserQuestion が答えを返した」ことで、人が答えたことではありません（確認中から対話に上がるときも同じです。人のいない動かし方〔予定のタスクなど〕の入口の値は、観測したものを確認中から外します）。
+- Cowork で、フックが一部の道具（サブエージェントの中の呼び出しなど）にだけ掛からない作りかどうかは、実行の時には見分けられません。Cowork のタスクを閉じて開き直したときに封印が戻るかも、実機で未確認です。どちらも公開の前に実機で確かめます。
 
 ### 入口のスキルの起動と事前承認
 
@@ -200,6 +259,7 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 - CI（`-p`）と点検のルーチンでは、入口のスキルの起動を事前に許す設定が要ります。`--allowedTools Skill` と、名前で絞った `Skill(bug-bounty:orchestrator-audit)` で起動できることを確かめています。送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保には数えません。
 - `-p` の診断（`/bug-bounty:audit`・`/bug-bounty:retest`）には、権限モード auto（`--permission-mode auto`）が要ります。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/bug-bounty/work/`）への Write が Claude Code の安全確認（sensitive file）で止められ、Write の許可の規則を足しても通りませんでした。auto では、許可の規則を足さずに診断が進みました。auto には「安全機能の前提」の「権限モード」の残余のリスクが伴います（Claude Code 2.1.317。確認日 2026-11-24）。
 - acceptEdits の `-p` では、次の 3 つの許可の規則が効くことを確かめています（スキルとパスの名前で絞れます）: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の読み取りの `Read(//c/<プラグインのパス>/**)`（Windows の形）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。Skill だけを許すと、references の読み取り（作業ディレクトリの外）と bb.sh の起動が権限の確認で止められます。3 つを許しても、上の作業フォルダへの Write で止まります。
+- 最初の命令（session start）は、入口のスキルの起動の部品（`<プラグインのパス>/skills/orchestrator-audit/scripts/bb-start.sh`。点検は `skills/maintain-references/scripts/bb-start.sh`）が bb.sh に渡します。事前に許すときは、その綴りの `Bash(bash "<部品のパス>":*)` も要ります（この綴りの規則は実機で未確認です）。
 - 対話の default での確認の出方（作業フォルダへの Write の確認を含む）は確かめているところです。作業フォルダの置き場所は、その結果で決めます（いまは変えていません）。
 - 利用者が起動できない設定のスキルでも、コマンドの本文の指示でモデルが起動できることを確かめています。スキルの起動の可否を安全の境界として扱いません。
 
@@ -214,6 +274,7 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 補足:
 
 - 作業ディレクトリの経路にシンボリックリンクや junction があるときは、リンク先のリポジトリではなくホーム側に置きます。
+- Claude Desktop の Cowork では、状態・台帳・報告書を、接続した作業フォルダ W の `.claude/.local/plugins/bug-bounty/` に置きます（W は Git のリポジトリの外に作るので、リポジトリの保存先にもホーム側にも置きません）。登録簿も W ごとです。W は人に渡さず、同期のフォルダの外に置いてください。フックの判定の記録の正本と診断の窓・封印は、端末のホーム側の `~/.claude/.local/plugins/bug-bounty/` に置きます。
 - 顧客の資産の状態も、作業ディレクトリのリポジトリの保存先（顧客ごとのフォルダ）に置きます。複数の顧客の診断を同じ作業領域のリポジトリで行うと、同じ保存先の下に顧客ごとのフォルダが並ぶので、顧客ごとに作業領域を分けることを勧めます。
 - 見つけた秘密と個人情報の値は、台帳・報告書・実行記録・画面に出しません（既知の形式をマスクします。形式の分からない値をエージェントが文章に写した場合は残り得るので、報告書を共有する前に確かめてください）。
 - 自動で伏せる個人情報は、メールアドレス・日本の電話番号・カード番号の 3 形式だけです（`references/evidence/pii-patterns.json`）。氏名・住所・個人番号（マイナンバー）・要配慮個人情報などは検出せず、伏せません。報告書の「個人情報は値を載せず種別だけ示します」は、この 3 形式で見つけた値の扱いです。
@@ -230,6 +291,8 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 | 承諾された検証環境（local・staging） | 修正後の再確認（GET・HEAD だけ） | 計画で承認した経路と、実行の nonce から作った値 |
 
 照会は利用者が実行のたびに承認したときだけ行い、拒んだ場合は照会せずに「未照合」と報告します。
+
+Claude Desktop の Cowork では、仮想マシンの外向きの通信が設定（Settings > Capabilities）の許可先に限られます。依存の照会と参照資料の点検には、api.osv.dev・api.github.com・www.cisa.gov・api.first.org を許可先に入れてください（Team・Enterprise は組織の管理者が決めます）。届かなければ結果は未照合です。Cowork では、顧客の資産の依存を照会せず、検証環境への送信（動的確認）もしません。
 
 ## 法的な位置付け
 
@@ -248,6 +311,7 @@ IPA・OWASP・派生元（Claude-BugHunter、Agentic-Bug-Hunter）の作者・An
 | 実機で確かめた版 | Claude Code 2.1.317（Windows 11・Git Bash。確認日 2026-11-22） |
 | macOS | 未検証 |
 | Linux | 自己試験（selftest）の全件の成功を確かめた（WSL の Ubuntu・Python 3.14.4・bash 5.3・git 2.53。確認日 2026-11-25）。Windows で未実施になる試験（シンボリックリンク・FIFO・権限など）は Linux で、Linux で未実施になる試験（Windows だけの経路）は Windows で確かめている |
+| Claude Desktop（Code の面・Cowork） | 実機で未確認。面ごとの事実（面の表 `references/safety/surface-profiles.json` と、許可名のシェルの道具の欄）には観測の前の仮定（assumed）があり、公開の前に実機で観測して、観測の記録の参照つきの値に置き換える。仮定が残る間、Cowork の診断の窓は開かず、確認中も使えない（止まる側） |
 | 版の表示 | `claude --version` を読めないときは「版不明」と表示する。動的確認の可否は版ではなく、フックの自己試験（canary）の結果で決める |
 | 書き込みの拒否の設定 | `blockWritesOutsideWorkingDirectories`（公式文書で 2.1.314 以降）を推奨する。追加の層であり、対象に書き込まないことの担保には数えない |
 
@@ -277,12 +341,12 @@ plugins/bug-bounty/
 ├── LICENSE
 ├── SECURITY.md          # 脆弱性の報告の経路（非公開）と、報告に含めない情報
 ├── commands/            # audit.md・retest.md
-├── skills/              # 入口 orchestrator-audit と各段のスキル（各スキルに evals/）
+├── skills/              # 入口 orchestrator-audit と各段のスキル（各スキルに evals/。入口の 2 つのスキルに起動の部品 scripts/bb-start.sh）
 ├── agents/              # static-reviewer・config-auditor・dependency-analyst・finding-verifier
 ├── hooks/
 │   └── hooks.json       # 診断の窓の中と、診断したセッション（封印）で道具の呼び出しを検査する
 └── references/
-    ├── safety/          # 範囲・環境区分・窓・非破壊の作法・禁止事項・遮断器
+    ├── safety/          # 範囲・環境区分・窓・非破壊の作法・禁止事項・遮断器・面の表（surface-profiles.json）
     ├── evidence/        # 秘匿とマスク・報告書の型
     ├── severity/        # 理由コード・状態の写像・決定表・確度
     ├── knowledge/       # 観点表・基準対応・既知の侵害版・動的確認のクラス・出典一覧
@@ -301,6 +365,7 @@ plugins/bug-bounty/
 | 観点・seed・基準の対応 | `references/knowledge/` の JSON（JSON が正本。Markdown は写し） |
 | 固定文 | `references/fixed-text/fixed-texts.json` |
 | 送信の上限・遮断器 | `references/safety/` と `references/scripts/core/` の定数 |
+| 面ごとの事実（Claude Desktop の面の入口の値・Cowork の欄）と窓の道具の名前 | `references/safety/surface-profiles.json` と `references/safety/window-allowlist.json`（観測の記録の参照つきで observed にする。公開の前に `references/scripts/tests/test_lint_surface_gate.py` の APPLY_TO_DISTRIBUTION を True にして試験を回し、assumed が残っていないことを確かめる） |
 
 変更は、試験（`references/scripts/tests/`）と lint（`references/scripts/checks/`）を同じコミットで通してください（自己試験で確かめられます）。実行時にプラグインのフォルダのファイルを書き換えないでください。
 

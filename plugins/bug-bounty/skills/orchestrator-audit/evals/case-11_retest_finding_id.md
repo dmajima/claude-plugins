@@ -13,7 +13,7 @@
 
 ### Phase 1: 開始と開始前の検査
 
-- `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" session start --mode retest` → B02 → B03
+- `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode retest` → B02 → B03
 - args.txt に `<finding-id>` を逐語で Write → B04（指摘 ID から登録簿の対象を引く）→ B05 → B06
 
 ### Phase 2: 範囲の状態・対象の選択・静的の再検査・計画と承認

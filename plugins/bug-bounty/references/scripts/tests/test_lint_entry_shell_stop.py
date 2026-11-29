@@ -1,0 +1,241 @@
+"""入口のファイルのシェルの道具の確かめと固定文の試験（12-desktop-cowork-design の 3.9・3.6.1・LD-118・LD-123 の (1)(2)）。
+fixed_text.check_verbatim は「FT-<ID>「…」」の引用があるときに逐語を確かめるだけなので、入口のファイルに FT-SF1・FT-SF2 の文が
+「ある」ことと、置き場所をここで確かめる。
+
+表の行: 実物の 4 つの入口のファイル（skill 2 つ・コマンド 2 つ）の写しに差し替えを当てた fixture で、次を確かめる:
+- 本文の冒頭に FT-SF1 の文が逐語である。冒頭は frontmatter の後から、最初の構造の行（## 以下の見出し・コードの囲み・表の行）より前
+  （# の見出し・地の文の段落・箇条書きは冒頭に含む）。あわせて FT-SF1 は、本文の最初の起動の指示（Skill ツール・bb-start.sh）より前にある
+  （シェルの道具が無い面では、スキルの起動も B01 も試みずに止めるため）
+- 2 つの skill の本文に FT-SF2 の文が逐語である
+- 4 つのファイルの本文に、シェルの道具の 3 つの名前（Bash・PowerShell・mcp__workspace__bash）が語として書かれている
+固定文は references/fixed-text/fixed-texts.json から読む（試験に文を書き写さない）。行の位置でなく、見出しと段落の形で冒頭を決める
+（O6 が冒頭を ## の見出しの節に移すときは、この試験の冒頭の決め方を同じコミットで直す）。
+実物: 4 つの入口のファイルで違反 0 件。
+"""
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import json
+import os
+import re
+import unittest
+
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+_SCRIPTS = os.path.dirname(_TESTS)
+if _SCRIPTS not in sys.path:
+    sys.path[:0] = [_SCRIPTS]
+if _TESTS not in sys.path:
+    sys.path[:0] = [_TESTS]
+
+import lint_support as ls  # noqa: E402
+from checks import distribution  # noqa: E402
+
+APPLY_TO_DISTRIBUTION = True
+
+FIXED = "references/fixed-text/fixed-texts.json"
+SKILLS = ("skills/orchestrator-audit/SKILL.md", "skills/maintain-references/SKILL.md")
+COMMANDS = ("commands/audit.md", "commands/retest.md")
+ENTRY_FILES = SKILLS + COMMANDS
+SHELL_NAMES = ("Bash", "PowerShell", "mcp__workspace__bash")
+# 本文の起動の指示の目印（コマンドはスキルの起動、skill は B01・C1 の起動の部品）
+START_MARKERS = ("Skill ツール", "bb-start.sh")
+FENCE = "`" * 3
+# 冒頭の終わりの行: ## 以下の見出し・コードの囲み・表の行
+_END_OF_OPENING = re.compile(r"(#{2,}[ \t]|[ \t]*" + re.escape(FENCE) + r"|[ \t]*[|])")
+_FRONTMATTER_END = "\n---\n"
+
+
+def body_of(text):
+    """frontmatter（先頭の --- の行から次の --- の行まで）の後の本文。frontmatter が無ければ None"""
+    if not text.startswith("---\n"):
+        return None
+    end = text.find(_FRONTMATTER_END, 3)
+    if end < 0:
+        return None
+    return text[end + len(_FRONTMATTER_END):]
+
+
+def opening_of(body):
+    """本文の冒頭（最初の ## 以下の見出し・コードの囲み・表の行より前）"""
+    lines = []
+    for line in body.split("\n"):
+        if _END_OF_OPENING.match(line):
+            break
+        lines.append(line)
+    return "\n".join(lines)
+
+
+def has_word(name, text):
+    return re.search(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", text) is not None
+
+
+def problems(root=None):
+    """(相対パス, 内容) の並び（違反が無ければ空）"""
+    root = distribution.pin(root)
+    try:
+        texts = json.loads(distribution.text_of(root, FIXED))["texts"]
+        stop_text, start_text = texts["FT-SF1"], texts["FT-SF2"]
+        if not (isinstance(stop_text, str) and stop_text and isinstance(start_text, str) and start_text):
+            raise ValueError("empty")
+    except (TypeError, ValueError, KeyError):
+        return [(FIXED, "FT-SF1・FT-SF2 の文を読めない")]
+    found = []
+    for rel in ENTRY_FILES:
+        text = distribution.text_of(root, rel)
+        if text is None:
+            found.append((rel, "ファイルが無い"))
+            continue
+        body = body_of(text)
+        if body is None:
+            found.append((rel, "frontmatter の後の本文が無い"))
+            continue
+        if stop_text not in opening_of(body):
+            found.append((rel, "本文の冒頭に FT-SF1 の文が逐語で無い"))
+        else:
+            starts = [body.find(marker) for marker in START_MARKERS if marker in body]
+            if starts and body.find(stop_text) > min(starts):
+                found.append((rel, "FT-SF1 が本文の最初の起動の指示より後にある"))
+        if rel in SKILLS and start_text not in body:
+            found.append((rel, "FT-SF2 の文が逐語で無い"))
+        for name in SHELL_NAMES:
+            if not has_word(name, body):
+                found.append((rel, "シェルの道具の名前 %s が本文に無い" % name))
+    return found
+
+
+# ---- fixture（実物の写しに差し替えを当てる）----
+
+
+def real_texts():
+    return dict((rel, ls.read_real(rel).decode("utf-8")) for rel in ENTRY_FILES + (FIXED,))
+
+
+def stop_text():
+    return json.loads(ls.read_real(FIXED).decode("utf-8"))["texts"]["FT-SF1"]
+
+
+def start_text():
+    return json.loads(ls.read_real(FIXED).decode("utf-8"))["texts"]["FT-SF2"]
+
+
+def _paragraph_with(text, needle):
+    """needle を含む段落（空行で区切ったまとまり）の (始まり, 終わり)"""
+    index = text.index(needle)
+    start = text.rfind("\n\n", 0, index)
+    end = text.find("\n\n", index)
+    return (0 if start < 0 else start + 2), (len(text) if end < 0 else end)
+
+
+def drop_stop(text):
+    return text.replace(stop_text(), "")
+
+
+def alter_stop(text):
+    # 句点を 1 つ落とす（言い換え・省略の検出）
+    stop = stop_text()
+    return text.replace(stop, stop[:-1])
+
+
+def move_stop_below_first_section(text):
+    # FT-SF1 の段落を、最初の ## の見出しの直後へ移す（冒頭の外）
+    start, end = _paragraph_with(text, stop_text())
+    paragraph = text[start:end]
+    rest = text[:start] + text[end:]
+    match = re.search(r"^## .*$", rest, re.M)
+    return rest[:match.end()] + "\n\n" + paragraph + rest[match.end():]
+
+
+def move_stop_after_start(text):
+    # FT-SF1 の段落を、起動の指示（Skill ツール）の段落の後ろへ移す（冒頭の中のまま、順だけが逆）
+    start, end = _paragraph_with(text, stop_text())
+    paragraph = text[start:end]
+    rest = text[:start] + text[end:]
+    s_start, s_end = _paragraph_with(rest, START_MARKERS[0])
+    return rest[:s_end] + "\n\n" + paragraph + rest[s_end:]
+
+
+def drop_frontmatter(text):
+    return text[text.index(_FRONTMATTER_END, 3) + len(_FRONTMATTER_END):]
+
+
+def rename_vm_shell(text):
+    return text.replace("mcp__workspace__bash", "mcp__other__bash")
+
+
+def add_prose_before_stop(text):
+    # 冒頭に地の文の段落と、FT-SF1 の段落の中に文を足す（行の位置が動いても通る）
+    start, _end = _paragraph_with(text, stop_text())
+    return text[:start] + "この段落は試験で足した地の文。\n\n" + text[start:].replace(stop_text(), stop_text() + "（試験で足した文）", 1)
+
+
+def stop_in_list_item(text):
+    # FT-SF1 の段落を箇条書きの 1 行にする（箇条書きは冒頭に含む）
+    start, _end = _paragraph_with(text, stop_text())
+    return text[:start] + "- " + text[start:]
+
+
+def change_book(text):
+    data = json.loads(text)
+    data["texts"]["FT-SF1"] = data["texts"]["FT-SF1"].replace("診断を実行できません", "診断できません")
+    return json.dumps(data, ensure_ascii=False)
+
+
+def tree(changes=(), drop=()):
+    """実物の 4 つの入口のファイルと固定文の正本の写しに、(相対パス, 差し替え) を当てた fixture のファイル"""
+    files = real_texts()
+    for rel, change in changes:
+        files[rel] = change(files[rel])
+    for rel in drop:
+        files.pop(rel)
+    return files
+
+
+A, M = SKILLS
+C, R = COMMANDS
+ROWS = (
+    ("es-001", tree(), []),
+    ("es-002", tree([(C, drop_stop)]), [(C, "本文の冒頭に FT-SF1 の文が逐語で無い")]),
+    ("es-003", tree([(A, alter_stop)]), [(A, "本文の冒頭に FT-SF1 の文が逐語で無い")]),
+    ("es-004", tree([(M, move_stop_below_first_section)]), [(M, "本文の冒頭に FT-SF1 の文が逐語で無い")]),
+    ("es-005", tree([(R, move_stop_after_start)]), [(R, "FT-SF1 が本文の最初の起動の指示より後にある")]),
+    ("es-006", tree([(M, lambda text: text.replace(start_text(), ""))]), [(M, "FT-SF2 の文が逐語で無い")]),
+    ("es-007", tree([(C, rename_vm_shell)]), [(C, "シェルの道具の名前 mcp__workspace__bash が本文に無い")]),
+    ("es-008", tree([(R, drop_frontmatter)]), [(R, "frontmatter の後の本文が無い")]),
+    ("es-009", tree([(FIXED, change_book)]), [(rel, "本文の冒頭に FT-SF1 の文が逐語で無い") for rel in ENTRY_FILES]),
+    ("es-010", tree(drop=(A,)), [(A, "ファイルが無い")]),
+    ("es-011", tree(drop=(FIXED,)), [(FIXED, "FT-SF1・FT-SF2 の文を読めない")]),
+    ("es-012", tree([(A, add_prose_before_stop), (C, add_prose_before_stop)]), []),
+    ("es-013", tree([(M, stop_in_list_item), (R, stop_in_list_item)]), []),
+    ("es-014", tree([(A, lambda text: text.replace("PowerShell", "Power Shell"))]), [(A, "シェルの道具の名前 PowerShell が本文に無い")]),
+)
+
+
+class EntryShellStop(unittest.TestCase):
+    def test_ld123_fixture_rows(self):
+        for row_id, files, expect in ROWS:
+            with self.subTest(id=row_id):
+                with ls.Tree(files) as root:
+                    self.assertEqual(sorted(problems(root)), sorted(expect))
+
+    def test_opening_rule(self):
+        body = "# 見出し\n\n地の文。\n\n- 箇条書き\n\n## 節\n\n後ろ\n"
+        self.assertEqual(opening_of(body), "# 見出し\n\n地の文。\n\n- 箇条書き\n")
+        self.assertEqual(opening_of("前\n" + FENCE + "text\nx\n" + FENCE + "\n"), "前")
+        self.assertEqual(opening_of("前\n| 表 |\n"), "前")
+        self.assertIsNone(body_of("本文だけ\n"))
+        self.assertEqual(body_of("---\na: b\n---\n本文\n"), "本文\n")
+        self.assertTrue(has_word("Bash", "Git Bash の"))
+        self.assertFalse(has_word("Bash", "Bashful"))
+        self.assertFalse(has_word("Bash", "mcp__workspace__bash"))
+
+    if APPLY_TO_DISTRIBUTION:
+        def test_ld123_distribution(self):
+            self.assertEqual(problems(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

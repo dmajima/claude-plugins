@@ -79,7 +79,7 @@ audit の流れ（対話・自分または自社の資産の初回）:
 
 1. 入口のスキルの起動を事前に許す: `--allowedTools Skill` と、名前で絞った `Skill(bug-bounty:orchestrator-audit)` で起動できることを確かめています。送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保に数えません
 2. `-p` の診断には権限モード auto（`--permission-mode auto`）が要ります。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/bug-bounty/work/`）への Write が Claude Code の安全確認（sensitive file）で止められ、Write の許可の規則を足しても通りませんでした。auto には、プラグインの README の「安全機能の前提」の「権限モード」の残余のリスクが伴います（確認日 2026-11-24）。bypassPermissions は使わないでください
-3. acceptEdits の `-p` で効くことを確かめた許可の規則は 3 つです: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の読み取りの `Read(//c/<プラグインのパス>/**)`（Windows の形）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。3 つを許しても、上の作業フォルダへの Write で止まります。Bash の許可は bb.sh の命令に限り、ほかの Bash を許可しないでください。非対話では質問を出さず、動的確認の送信は行いません（NON_INTERACTIVE）
+3. acceptEdits の `-p` で効くことを確かめた許可の規則は 3 つです: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の読み取りの `Read(//c/<プラグインのパス>/**)`（Windows の形）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。3 つを許しても、上の作業フォルダへの Write で止まります。最初の session start は起動の部品（`<プラグインのパス>/skills/orchestrator-audit/scripts/bb-start.sh`）が bb.sh に渡すので、事前に許すときはその綴りの規則も要ります（この綴りの規則は実機で未確認）。Bash の許可は bb.sh の命令に限り、ほかの Bash を許可しないでください。非対話では質問を出さず、動的確認の送信は行いません（NON_INTERACTIVE）
 4. 承認記録つきの範囲（scope）が要ります。作業ディレクトリが対象の配下なら、対話で記録した設定の基準も要ります。使い捨ての CI では基準のハッシュを CI の secrets か変数で渡し、workflow のファイルに書かないでください。作業ディレクトリを対象の外にして `target=` に対象の絶対パスを渡す構成なら、基準は要りません
 5. CI の構成（基準のハッシュの渡し方・作業領域から対象を絶対パスで指定する形）は、プラグインの README の「CI での利用」と「入口のスキルの起動と事前承認」の節を参照してください
 
@@ -115,6 +115,8 @@ skills/orchestrator-audit/
 │   ├── tools-in-window.md      窓の中の道具の作法・入力の要求・依頼への対応
 │   ├── handoff.md              下位のスキルへの引き渡し
 │   └── agents.md               エージェントの段
+├── scripts/
+│   └── bb-start.sh             起動の部品（B01 を bb.sh に渡す。bb.sh が無ければ FT-SF2 の封筒）
 └── evals/
     ├── README.md               ケース一覧
     ├── demo.sh                 動作デモ（既定は計画の表示だけ）

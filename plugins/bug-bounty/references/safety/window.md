@@ -12,11 +12,11 @@
 | 壊れたとき | 印が読めない・欄が欠ける・期限切れなら、フックは窓なしとして扱う（標準エラーに 1 行）。窓を開いた実行では、入口がその後の手順を止める（7 章） |
 | 作業ディレクトリ | 窓の途中で cd や worktree を移っても、窓の規則は変わらない（印は作業ディレクトリを使わない） |
 
-窓を開かない実行: maintain-references（点検）と selftest。
+窓を開かない実行: maintain-references（点検）と selftest。Claude Desktop の Cowork（フックが端末、bb.sh が仮想マシンで動く分かれた形）では、bb.sh の窓の印を作業フォルダ W の基点に置き、フックは端末の側の写しで窓を判定する（11 章）。
 
 ## 2. 窓の外
 
-- 制御面に窓の印も封印も pending（canary の待ち）も無ければ、フックは bash の組み込みだけで、入力を読まずに終わる（2 つ目の bash を起動しない）
+- 制御面に窓の印も封印も pending（canary の待ち）も錨（Cowork の `control/{session_id}/split.json`）も無ければ、フックは bash の組み込みだけで、入力を読まずに終わる（2 つ目の bash を起動しない）。Cowork の仮想マシンのシェルの呼び出しには、canary の形のときだけ動く入り口が別にある（11 章）
 - 印・封印・pending のどれかがあるときだけ guard.sh を起動し、入力の先頭（4 KB 以内）から session_id を読む（先頭の鍵で読めなければ、最上位にちょうど 1 回ある鍵から読む。それでも読めない・「.」で始まるときは、PreToolUse は止める。この段が起動されるのは印・封印・pending のどれかがあるときなので、封印の有無によらない。PostToolUse は止めず、回答も記録しない。LD-98 の (2)・LD-100 の (3)）。自分の session_id の印も封印も無ければ何もせずに終わる（別のセッションの道具の呼び出しを止めない）
 - 窓の前は、pending があり、入力の先頭に canary fire（B02）の形があるときだけ python の段を起動して、B02 を止めて記録する（5 章）
 - guard.sh は、BASH_ENV・ENV を空にした特権モード（-p）の bash で起動する。環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まず、BASH_ENV・ENV の値も受け取らない（有無の印だけを渡す）
@@ -31,7 +31,7 @@
 | SubagentHandback・TaskStop | 通す（サブエージェントの報告と、止める側の道具） |
 | Skill | `skill` が `window-allowlist.json` の `skills` の 8 つ（orchestrator-audit・audit-scope・audit-static・audit-config・audit-deps・audit-report・audit-retest・maintain-references に `bug-bounty:` を付けた名前）のどれかと完全一致するときだけ通す。名前空間なし・一覧の外は止める |
 | Agent | 次をすべて満たすときだけ通す: `subagent_type` が `bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier` のどれかと完全一致する（モデルが書いた文字列のまま照合する）/ `run_in_background` が false / `tool_input` の欄が観測した 4 つ（description・prompt・subagent_type・run_in_background）だけ。名前空間なし・空・一覧の外・背景の実行（`run_in_background` が無い・true）・未知の欄（isolation など）は止める |
-| Bash・PowerShell | bb.sh の起動の許可形だけ通す。`tool_input` の直下にちょうど 1 回だけある command を照合し、入れ子の command があれば止める。B04〜B31 は、--run が窓の印の run_id と一致するときだけ通す（別の実行を閉じる・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて。LD-94 の (2)）。読み取り専用に見えるコマンドも止める。スキルは Bash だけを使う |
+| Bash・PowerShell・mcp__workspace__bash（シェルの道具。名前と側は許可名の `command_tools`） | bb.sh の起動の許可形だけ通す。`tool_input` の直下にちょうど 1 回だけある command を照合し、入れ子の command があれば止める。`tool_input` の直下の欄は、道具ごとの鍵の一覧（`input_keys`。Bash は観測した command・description・timeout、PowerShell と mcp__workspace__bash は観測の前で command だけ）の外があれば止める（LD-114 の (2)）。側の縛り: 錨の無いセッションでは端末のシェル（Bash・PowerShell）だけを、錨のあるセッション（Cowork）では仮想マシンのシェル（mcp__workspace__bash）だけをシェルとして扱い、もう片方は止める（LD-114 の (3)）。B04〜B31 は、--run が窓の印の run_id と一致するときだけ通す（別の実行を閉じる・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて。LD-94 の (2)）。読み取り専用に見えるコマンドも止める。スキルは Bash（Cowork は mcp__workspace__bash）だけを使う |
 | Write | 作業フォルダの `inbox/`（直下で、名前が決まった形のもの）と `workspace/` の配下だけ通す。既存のファイルがリンクなら止める。パスがネットワーク・装置の場所の綴り（上の Read と同じ規則。Windows でない OS の ~ で始まる値を含む）なら止め、窓の印の inbox・workspace の綴りの接頭辞と文字列で一致したものだけ実体パスを確かめる（LD-88） |
 | Edit・MultiEdit・NotebookEdit | 条件なしで常に止める（許可名の照合より前に判定する） |
 | 上記の外（WebFetch・WebSearch・`mcp__*`・CronCreate・RemoteTrigger・EnterWorktree・Monitor・新しく加わった道具） | 止める |
@@ -48,7 +48,7 @@
 ## 4. 窓の中のモデルの作法
 
 1. 読み取りは Read・Grep・Glob で行う
-2. bb.sh は、封筒の `next` にある命令の文字列をそのまま実行する。ENTRY（bb.sh の綴り）は B01 の封筒の `data.entry` を使う。`${CLAUDE_PLUGIN_ROOT}` を含む命令は B01 だけに使う
+2. bb.sh は、封筒の `next` にある命令の文字列をそのまま、その面のシェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash で command の欄だけ）で実行する。ENTRY（bb.sh の綴り）は B01 の封筒の `data.entry` を使う。B01 は入口のスキルの起動の部品（`${CLAUDE_SKILL_DIR}/scripts/bb-start.sh`）で呼び、`${CLAUDE_SKILL_DIR}` を含む命令は B01 だけに使う
 3. 引数・利用者の自由記入・エージェントの最終の応答は、Write で inbox に逐語で書き、`--inbox <名前>` で渡す。命令の文字列に入れない
 4. probe を起動する Bash には、`next` の `timeout_ms` を timeout に入れ、背景に回さない
 5. Agent は名前空間つきの名前で、`run_in_background: false` を必ず書いて同期で呼ぶ。`tool_input` に 4 つの欄のほかを入れない
@@ -62,7 +62,9 @@
 - B01 の後、`next` の canary fire（B02）をそのまま実行する。フックが止めて記録するのが正常な動きで、理由文は「bug-bounty: フックの自己確認です。想定どおり止めました」
 - B03 が記録を照合する。記録に、止まったこと・permission_mode・agent の文脈があり、canary が実行されておらず、フックの環境に BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4 が無く、bb.sh を起動した Bash の道具の環境にも同じ変数が無ければ合格で、窓を開き、そのセッションに封印を置く（8 章）。Bash の道具の環境は、bb.sh が環境を除くより前に有無だけを数えて python に渡す（LD-89 の (1)。値は読まない）。あったときの表示には変数の名前だけを並べる
 - B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある、state.read_steps が空でない、または state.steps_started〔起動した B04〜B30。終了コードによらず起動の時点で記録し、記録できなければ段を起動しない。LD-98 の (3)〕が空でない）は、記録が合っても合格にせず、窓も封印も置かない（detail は steps_before。表示は「canary check の前に手順が進んでいたため、窓を開きませんでした」。LD-94 の (3)）。B03 の前の B04〜B30 は止めず、フック未確認の実行と同じ扱いになる（ローカル以外の送信は witness が無いので 0・回答の結び付けは none）
-- 不合格なら窓を開かない。静的・設定・依存は続け、報告書の冒頭に「フック未稼働。書き込みは事後検出のみ」と出す。動的確認は行わない（HOOK_NOT_CONFIRMED）。封印を置けなかったときも窓を閉じて、開かなかった扱いにする
+- B03 は窓を開くとき、対話の判定（attended）と確認中の最初の質問の発行の記録を判定の前に戻す（窓の前に書かれた値を使わせない。LD-113 の (4)）。面（CLI・Desktop の Code の面・Cowork・判別不能）は、フックが canary で見た道具の名前とフックの環境の入口の値から B03 が決める（LD-112）
+- Cowork（B01 に `--base work`）の B03 は、さらに canary.json の錨の要約（run_id・基点の実体パス）・端末と仮想マシンの時計のずれ（5 秒の幅）・プラグインのダイジェスト・OS と綴りの形・同じプラグインの 2 つの写し（canary-seen）と、フックが窓を開く段の最後に書いた自分の命令の allow の行（判定の記録の写し）を照らし、どれかが外れたら窓を開かない（11 章）
+- 不合格なら窓を開かない。静的・設定・依存は続け、報告書の冒頭に「フック未稼働。書き込みは事後検出のみ」と出す。動的確認は行わない（HOOK_NOT_CONFIRMED）。封印を置けなかったときも窓を閉じて、開かなかった扱いにする。不合格の表示には、理由の行と原因の例の 1 行（`../ops/incident.md` の 4 章への案内）が出る
 - B03 は 1 つの実行で 1 回だけ使う。2 回目は状態を変えずに使い方の誤り（終了コード 2）で返す。B03 は窓が開く前に走るので、窓の許可形に無い（窓の中では止まる。LD-87 の (5)）
 - canary は、動的確認の有無によらず audit・retest で毎回行う
 
@@ -154,3 +156,23 @@ stateDiagram-v2
   E --> S: 同じ session_id の再開（startup・clear のほかの SessionStart）
   E --> [*]
 ```
+
+## 11. Cowork（分かれた形）
+
+Claude Desktop の Cowork では、フックが端末の上で動き、bb.sh は仮想マシン（Linux）のシェル（mcp__workspace__bash）で動く（分かれた形）。bb.sh の状態は接続した作業フォルダ W の基点（`W/.claude/.local/plugins/bug-bounty/`）に置き、フックの判定の材料（錨・窓・封印・判定の記録）は端末のホーム側の基点だけに置いて、W からは読まない（LD-125）。面ごとの事実は `surface-profiles.json` にあり、観測の前の値（assumed）は公開の前に観測で置き換える（LD-124）。
+
+| 項目 | 内容 |
+|---|---|
+| 開始 | B01 に `--base work` を付ける。W の条件は `scope-rules.md` の 11 章。外れたら作業フォルダを作らずに終了コード 13 で止める |
+| フックが W を知る手段 | canary（B02）だけ。仮想マシンのシェルで来た canary の nonce に当たる pending を、CLAUDE_PROJECT_DIR・入力の cwd の順に W の基点から探す。W の置き場所（固定のローカルのドライブ・同期のフォルダの外・端末のホーム側の基点や ~/.claude と重ならない・W/.claude の中身）・ENTRY の型・OS と綴り・プラグインのダイジェストを確かめてから、端末のホーム側の基点に錨（`control/{session_id}/split.json`）を書き、W に canary.json を書く（この順）。確かめに外れたときは錨を書かず、書けるときだけ W に canary.fail の決まった印を残す（B03 が表示に写す） |
+| フックの python | 錨のあるセッションでは、フックは端末のホーム側の基点の `hookrun/{run_id}/.venv`（canary のときに作る実行ごとの venv）の python と決まった道具だけを起動し、W の中の物と W の記録から取った綴りの実行ファイルを起動しない。SessionEnd のフックが消す |
+| 窓と封印の正本 | フックが B03 の PreToolUse を通すときに、端末の封印（`control/{session_id}/seal.json`）と端末の窓の写し（`control/{session_id}/split-window.json`）を置く。許可した bb.sh の命令で写しの期限を延ばし（1 章と同じ値）、B31・B32 の PreToolUse で写しを消す。W の窓の印と封印は bb.sh の側の記録で、フックは読まない。W を移す・消す・名前を変えても封印は外れない |
+| 判定の記録 | 正本は端末の `control/{session_id}/hook.jsonl`。同じ行を W の `control/{session_id}/hook.jsonl`（写し）にも書き、フックは写しを読まない。B03 は、フックが窓を開く段の最後に書いた自分の命令の allow の行を写しで確かめてから窓を開き、写しを空にする。B04〜B30 は、自分の命令の allow の行（行の時刻から 60 秒の内・未使用）が写しに無ければ HOOK_NOT_CONFIRMED で止まる |
+| 道具の判定 | 3 章のシェルの道具の側の縛りと鍵の一覧のとおり。Read・Grep・Glob・Write のパスの欄は仮想マシンの綴り（POSIX の規則）で判定し、Write は錨の基点と run_id から作った inbox と workspace だけを通す |
+| 回答の記録 | PostToolUse のフックが、端末の正本の allow.ask を確かめてから W の answers に書く。B03・B04〜B30・B12 は、フックの記録が無ければ 200 ミリ秒おきに最長 2 秒読み直し、境界をまたぐ時刻の比べに 5 秒の幅を置く |
+
+- 錨があり、端末の窓の写しと封印がまだ無い間は、錨の ENTRY を含むのに B03 の開く形に完全一致しない仮想マシンのシェルの命令を、フックが止める。窓を開く段（端末の封印と写しを置く段）が終わらないときも、フックが B03 を止める。そのセッションでは診断を続けられないので、新しいタスクで始める
+- canary の記録を書けなかった実行や、B03 が窓を開かなかった実行でも、そのセッションは封印のモードになり得る（CLI の HOOK_NOT_CONFIRMED と違う）。診断の後の作業は新しいタスクで行う
+- Desktop から同期した写しと CLI で入れた写しのように、同じプラグインが 2 つ有効なら、B03 が窓を開かない（片方を無効にする旨を表示する）
+- 窓の前（B03 より前）の W への書き込みには利用者の確認が出ない見込みで、窓の前のモデル・同じ W の別のタスク・仮想マシンの中で動き続ける処理が W の記録（範囲・登録簿・実行の状態）を書き換え得る。止められるのは窓の中と封印のモードの道具の呼び出しだけで、範囲の持ち越しは毎回の ①・② の確認で補う（`scope-rules.md` の 11 章）
+- フックが一部の道具（サブエージェントの中の呼び出しなど）にだけ掛からない作りは、実行の時には見分けられない。公開の前に、全部の種類の道具にフックが掛かることを観測で確かめる（LD-124）

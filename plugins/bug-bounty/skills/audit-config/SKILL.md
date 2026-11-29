@@ -127,7 +127,7 @@ B16 の `data.done` が true になったら、その封筒のまま `bug-bounty
 - 見つかった秘密の値を画面に出してはならない。秘密を使ってはならず、有効性を確かめてはならない
 - モデルは設定を自分で判定してはならない。指摘・ID・行番号・数値を足してはならない
 - エージェントの dynamic_hint を足す・直す・選び直すことをしてはならない。送る値を書いてはならない
-- Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch・進捗の記録の道具・`next` の外の Bash を使ってはならない
+- Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch・進捗の記録の道具・`next` の外の Bash を使ってはならない。Bash は、その面のシェルの道具を指す（Cowork は mcp__workspace__bash に command の欄だけを入れ、timeout を入れない）
 - 総合判定の語（PASS・OK・安全・問題なし）を出してはならない。P2・P3 の未判定を「異常なし」「該当なし」と書いてはならない
 - パスポータビリティを守る（自己参照は `${CLAUDE_SKILL_DIR}`、プラグインの資料は `${CLAUDE_PLUGIN_ROOT}`）
 
@@ -142,3 +142,5 @@ B16 の `data.done` が true になったら、その封筒のまま `bug-bounty
 | エージェントの出力の形 | `${CLAUDE_PLUGIN_ROOT}/references/verify/agent-output.md` |
 | 秘匿とマスク | `${CLAUDE_PLUGIN_ROOT}/references/evidence/masking.md` |
 | 動作例 | [evals/](evals/) |
+
+`${CLAUDE_PLUGIN_ROOT}` が展開されていないときは、`<ENTRY>`（B01 の封筒の data.entry）から末尾の `/references/scripts/entry/bb.sh` を除いた部分をプラグインのルートとして読む。

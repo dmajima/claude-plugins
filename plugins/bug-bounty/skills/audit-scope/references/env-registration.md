@@ -58,6 +58,7 @@ flowchart TD
 | data.registered が true・data.class が local（ループバック） | display を出し、`audit-scope env: 完了（登録 <data.env_id>・local）`。質問は無い（local の申告は、この後の計画の承認の説明に含まれて 1 回記録される） |
 | data.registered が false・next に `ask make --run <R> --step env` | 3 章 |
 | data.registered が false・reasons に OUT_OF_SCOPE・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED・VERSION_UNVERIFIED（URL を使えない・クエリつき・範囲が広すぎる・本番のホスト・顧客・版の取り方を使えない） | display を出し、`audit-scope env: 完了（未登録・<reasons の先頭>）`。入力要求を出し直さない |
+| data.registered が false・reasons に OUT_OF_RELEASE_SCOPE・data.detail が cowork_local（Cowork のループバックの宛先。display に「Cowork の仮想マシンの 127.0.0.1 は、端末の上の検証環境ではありません。local の動的環境を登録しません」と 3 要素） | display を出し、`audit-scope env: 完了（未登録・OUT_OF_RELEASE_SCOPE）`。入力要求を出し直さない。0.1.0 の Cowork は動的確認をせず、retest の B07 は env の段を求めないので、ふつうはこの段に来ない |
 | 終了コード 0 以外 | 停止 |
 
 ### 版の取り方の欄（任意）

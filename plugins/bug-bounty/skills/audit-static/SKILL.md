@@ -116,7 +116,7 @@ B16 の `data.done` が true になったら、その封筒（`data.summary`・`
 - モデルは対象のコードを自分で判定してはならない。指摘・候補・ID・行番号・数値を足してはならない。判定はエージェントとスクリプトが行う
 - エージェントの dynamic_hint を足す・直す・選び直すことをしてはならない。送る値を書いてはならない（[references/rules.md](references/rules.md) の 7 章）
 - エージェントの応答を要約・整形して inbox に書いてはならない。応答の本文を画面に転記しない（台帳と報告書が正本）
-- Bash は封筒の `next` の command だけを実行する。前後にコマンドを付けない。背景に回さない
+- Bash は封筒の `next` の command だけを実行する。前後にコマンドを付けない。背景に回さない。Bash は、その面のシェルの道具を指す（Cowork は mcp__workspace__bash に command の欄だけを入れ、timeout を入れない）
 - Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch・進捗の記録の道具を使ってはならない。Write は `next` が示す inbox のパスにだけ使う
 - 総合判定の語（PASS・OK・安全・問題なし）を出してはならない。未判定・未実施を「異常なし」「該当なし」と書いてはならない
 - 秘密と個人情報の値を出してはならない
@@ -134,3 +134,5 @@ B16 の `data.done` が true になったら、その封筒（`data.summary`・`
 | 窓の中の道具 | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
 | bb.sh の使い方・終了コード | `${CLAUDE_PLUGIN_ROOT}/references/scripts/CLAUDE.md` |
 | 動作例 | [evals/](evals/) |
+
+`${CLAUDE_PLUGIN_ROOT}` が展開されていないときは、`<ENTRY>`（B01 の封筒の data.entry）から末尾の `/references/scripts/entry/bb.sh` を除いた部分をプラグインのルートとして読む。

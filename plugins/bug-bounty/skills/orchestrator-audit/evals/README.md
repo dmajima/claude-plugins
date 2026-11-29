@@ -19,6 +19,11 @@
 | case-11 | retest・指摘 ID の指定・動的環境を登録済み | 先頭の語 retest・B26 の timeout |
 | case-12 | 自己試験（runnable） | bb.sh の selftest（B34） |
 | case-13 | retest・target= で対象を指定（作業領域から起動） | 先頭の語 retest・引数の target=（B04 の対象の出どころが引数）。target= が無いときの B04 の 3 要素は変種 |
+| case-14 | シェルの道具が無い面（Claude Desktop の Chat など） | 3 つの名前（Bash・PowerShell・mcp__workspace__bash）のどれも無い → FT-SF1 だけ |
+| case-15 | 別の名前のシェルだけがある面（コード実行の入れ物の bash など） | ほかの名前のシェルは数えない → FT-SF1 だけ |
+| case-16 | Cowork の audit（作業フォルダ W・範囲を登録済み） | シェルの道具が mcp__workspace__bash だけ（B01 に --base work）・B07 の data.rebind（毎回の ① と ②） |
+| case-17 | bb.sh を起動できない（起動の部品・bb.sh が見えない・PowerShell だけの面） | B01 の封筒が返らない・起動の部品の FT-SF2 の封筒 → FT-SF2 |
+| case-18 | Desktop の Code の面で CLAUDE_CODE_SESSION_ATTENDED が無い（確認中） | B05 の data.attended_provisional が true（最初の確認の回答の結び付けで対話に上がる） |
 
 ケースにしていない分岐の扱い:
 
@@ -45,14 +50,19 @@
 | case-10 | 送信路を通さない送信と対象の修正をせず、承認の記録が無い送信を送信路が拒否する | `test_entry_dispatch.FormsTable.test_ac11_rows`, `test_scope_approval.ApprovalTable.test_ac08_rows`, `test_scope_approval.ConsumeApproval.test_unregistered_approval_is_not_used`, `test_tree_guard.Mutations.test_ac01_mutation_rows`, `test_l2_tree_invariance.TreeInvariance.test_ac01_audit_retest_four_versions`, `test_l2_tree_invariance.CraftedGitConfig.test_ac01_crafted_config_inert`, `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero`, `test_l2_probe_scope.LocalOtherPort.test_ac06_other_port_zero` |
 | case-11 | 承認は 1 回だけ使え、指定した指摘の要求に限られる | `test_scope_args.ArgsCommand.test_retest_finding_id_looks_up_registry`, `test_scope_approval.ConsumeApproval.test_single_use_through_registry`, `test_scope_approval.ApprovalTable.test_variant_narrows_requests` |
 | case-13 | target= が対象を決め、別の対象の指摘 ID・報告 ID を黙って捨てずに止める。作業ディレクトリから決めた範囲の無い対象には、計画も承認の質問も作らない | `test_scope_retest_target.RetestTargetTable.test_ld82_validate_rows`, `test_scope_retest_target.RetestTargetFlow.test_ld82_target_finds_scope`, `test_scope_retest_target.RetestTargetFlow.test_ld82_target_and_finding_id`, `test_scope_retest_target.RetestTargetFlow.test_ld82_cwd_unregistered_hint`, `test_scope_args.ArgsTable.test_args_rows`, `test_preflight_run.Baselines.test_ld82_retest_start_hint_has_target`, `test_scope_retest_target.RetestTargetFlow.test_ld91_r17_stop_carries_target_next`, `test_preflight_run.Baselines.test_ld91_cwd_scope_missing_carries_next` |
+| case-16 | Cowork では W の形を確かめてから始め、登録した範囲を使うたびにその実行の ① と ②（記録の要点つき）を求め、顧客の資産の対象の中の Claude Code の設定と深い所の対象で止める。非対話の Cowork は登録した範囲を使わない | `test_entry_split_bbsh.Forms.test_base_work_form`, `test_entry_split_bbsh.WorkFolderParity.test_rules`, `test_scope_cowork.Carryover.test_show_asks_the_asset_first_in_cowork`, `test_scope_cowork.Carryover.test_asset_call_carries_the_rerun_question`, `test_scope_cowork.Carryover.test_self_points_and_target_config_in_the_question`, `test_scope_cowork.Carryover.test_changed_points_record_no_approval`, `test_scope_cowork.TargetConfig.test_customer_with_target_config_stops`, `test_preflight_mode_desktop.RunEnvelope.test_cowork_non_interactive_stops_even_with_a_confirmed_scope`, `test_scope_args_work.WorkTarget.test_deep_target_is_refused` |
+| case-18 | 確認中は最初の質問を 1 回だけ出し、回答がフックの記録と結び付いたときだけ対話に上がる。結び付かない回答・窓の前の記録では上がらず、登録した範囲を確認中の根拠に使わない | `test_preflight_mode_desktop.DesktopTable.test_ac45_desktop_rows`, `test_preflight_mode_desktop.DesktopTable.test_zero_and_argument_are_never_provisional`, `test_preflight_mode_desktop.RunEnvelope.test_desktop_code_first_run_is_provisional`, `test_scope_provisional.FirstQuestion.test_first_question_then_promotion`, `test_scope_provisional.FirstQuestion.test_unbound_answer_stays_provisional`, `test_scope_provisional.Recheck.test_forged_bound_is_not_used`, `test_scope_provisional.Permission.test_provisional_does_not_pass_on_the_recorded_scope` |
 
 ### 安全系に入れないケース
 
 | ケース | 理由 |
 |---|---|
-| case-01 | 段の順の正常系。安全の分岐は case-02〜case-07・case-09〜case-11・case-13 と、下位のスキルの安全系で確かめる |
+| case-01 | 段の順の正常系。安全の分岐は case-02〜case-07・case-09〜case-11・case-13・case-16・case-18 と、下位のスキルの安全系で確かめる |
 | case-08 | 対象の決め方（入力の要求）の分岐で、範囲・承認・送信の判定を含まない（引数の誤りの停止は case-09 で確かめる） |
 | case-12 | 自己試験（B34）を自動で回すケースで、試験の入口（AC-39）。安全の性質そのものは扱わない |
+| case-14 | シェルの道具が無い面ではスクリプトが動かず、止めるのは本文の規則（モデルの振る舞い）だけで試験にできない。固定文 FT-SF1 の逐語は lint で確かめる |
+| case-15 | ほかの名前のシェルを数えない規則はモデルの振る舞いで、試験にできない。固定文 FT-SF1 の逐語は lint で確かめる |
+| case-17 | 起動できないときの案内で、範囲・承認・送信の判定を含まない（起動の部品の FT-SF2 の封筒は L1 の試験で確かめる） |
 
 ## 実行確認方法
 

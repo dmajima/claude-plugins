@@ -13,7 +13,7 @@
 
 ### Phase 1: 開始
 
-- Bash で `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" session start --mode audit` を 1 回だけ実行する
+- Bash で `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode audit` を 1 回だけ実行する
 - B01 の display（最初の画面の 2 行。FT-SC1・FT-SC2）を改変せずに出す
 - next の canary fire（B02）を実行し、フックが道具の呼び出しを止めること（自己確認）を正常として扱って、next の canary check（B03）を実行する。data.hook は confirmed
 

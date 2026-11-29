@@ -23,6 +23,7 @@
 - CI（`-p`）と点検のルーチンでは、入口のスキル（orchestrator-audit・maintain-references）の起動が権限の確認になる。入口のスキルの起動を事前承認する設定が要る（`--allowedTools Skill` と、名前で絞った `Skill(bug-bounty:orchestrator-audit)` で起動できた。probe の起動は事前承認しない。事前承認は安全の担保に数えない）
 - `-p` の診断（audit・retest）には権限モード auto（`--permission-mode auto`）が要る。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/bug-bounty/work/`）への Write が Claude Code の安全確認（sensitive file）で止められ、Write の許可の規則（`Write(//c/Users/<ユーザー>/.claude/.local/plugins/bug-bounty/work/**)`）を足しても通らない。auto では許可の規則を足さずに診断が進んだ。auto は固定文 FT-S3 の残余のリスク（承認の質問を経ない送信路の起動を、Claude Code の権限の確認で人が止める経路が無い）を伴う（Claude Code 2.1.317。確認日 2026-11-24）
 - acceptEdits の `-p` で効いた許可の規則（スキルとパスの名前で絞れる）: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の `Read(//c/<プラグインのパス>/**)`（Windows の形。2.3）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。Skill だけを許すと、references の Read（作業ディレクトリの外）と bb.sh の Bash が権限の確認で止められる。3 つを許しても、上の作業フォルダへの Write で止まる
+- B01 は入口のスキルの起動の部品（`<プラグインのパス>/skills/orchestrator-audit/scripts/bb-start.sh`。点検は `skills/maintain-references/scripts/bb-start.sh`）で起動する。B01 を事前に許すときは、その綴りの `Bash(bash "<部品のパス>":*)` も要る（この綴りの規則は実機で未確認）
 - 対話の default での確認の出方（作業フォルダへの Write の確認を含む）は確かめているところで、作業フォルダの置き場所はその結果で決める（いまの置き場所は変えていない）
 
 ### 2.2 設定の推奨
@@ -69,6 +70,18 @@
 - 対象が同梱した実行ファイル（`.venv` の python など）と、対象の設定による PATH・環境変数の差し替えへの対策は、作業ディレクトリの分離・開始前の検査・記録した python だけを使うことである
 - bb.sh を起動する Bash の道具の環境に BASH_ENV などがあれば、B03 は窓を開かない。窓を開く前に入り込んだ環境の不備を見つけるためのもので、敵対への備えではない
 
+### 2.6 Claude Desktop（Code の面・Cowork）
+
+| 項目 | 内容 |
+|---|---|
+| 使える面 | Claude Code の CLI・Claude Desktop の Code の面・Cowork。Chat（シェルの道具が無い面）・クラウドのセッション（CLAUDE_CODE_REMOTE が true。B01 が SURFACE_UNSUPPORTED で止める）・Code の面の WSL のセッションは対象の外。Code の面の SSH のセッションは、その先の機械の CLI と同じ扱い |
+| ホーム（Windows） | Git Bash で HOME が空か、フォルダとして無いときは USERPROFILE を使う（Git Bash は、Windows の親から受け取った空の HOME を作業ディレクトリの下の綴りに変えるため）。USERPROFILE も空かフォルダとして無ければ、ホームを確かめられないとして止める。フック（hooks.json・guard.sh・seal.sh）と bb.sh は同じ規則で、python の側（Windows は USERPROFILE）と食い違えば止める。Windows でない OS は今のまま（HOME が空なら止める） |
+| Cowork の作業フォルダ | Git の外に空の診断用のフォルダ W を作って接続し、対象を W の直下に置く（`../safety/scope-rules.md` の 11 章）。W は固定のローカルのドライブに置き、同期のフォルダ（OneDrive・Dropbox・iCloud Drive・Google Drive など）・ネットワークのドライブ・取り外せるドライブに置かない。W を人に渡さない（状態と報告書が残る） |
+| Cowork の仮想マシンの前提 | bash・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum。端末の側にも、フックのための bash（Windows は Git Bash）と python 3.9 以上が要る |
+| Cowork の外向きの許可先 | 依存の照会と参照資料の点検には、設定（Settings > Capabilities）の外向きの許可先に api.osv.dev・api.github.com・www.cisa.gov・api.first.org が要る（Team・Enterprise は組織の管理者が決める）。届かなければ結果は未照合（LOOKUP_FAILED）で、「該当なし」ではない。プロキシの環境変数を消す規則は Cowork でも同じ |
+| Cowork でしないこと | 動的確認（この版の範囲外。動的確認は CLI か Code の面で行う）。顧客の資産の依存の照会（外向きの経路に TLS の中継が無いと確かめるまで。CLI か Code の面で照会する） |
+| Cowork かどうかの決め方 | B03 の面の判定の記録か、起動した venv の場所（作業フォルダの基点）のどちらかで Cowork と分かれば、動的確認と顧客の資産の照会をしない。B03 を飛ばしても同じ |
+
 ## 3. 運用
 
 | 版 | 項目 |
@@ -79,6 +92,7 @@
 | 0.1.0 | 指摘台帳のバックアップは利用者の責任（状態の領域は git の管理外）。作業ツリーを同期するサービスに入る場合は、顧客の機密が同期されることに注意する |
 | 0.1.0 | 保存先はリポジトリ優先のため、自社やほかの顧客のデータが同じリポジトリの `.claude/.local/` に並び得る。リポジトリの使い分けに注意する |
 | 0.1.0 | 診断の後の作業は新しいセッションで行う（封印）。異常終了で残った封印は `incident.md` の 4 章の 5 の手順で外す |
+| 0.1.0（Cowork） | 作業フォルダ W は対象（顧客の資産は顧客）ごとに用意する（登録簿と指摘台帳は W ごとなので、retest は audit と同じ W で行う）。同じ W で別のタスク（「見つけた脆弱性を直して」など）を動かさない。W の `.claude` に設定（settings.json など）・CLAUDE.md・skills などを置かない。W は人に渡さず、同期・バックアップの対象から外す |
 | 0.1.0（顧客） | 承諾書（`consent-template.md`。動的確認の項目を除く）・承諾者の確認の手順（`consent-checklist.md`）・データの取扱い（保持・返却・削除）・報告書の宛先と取扱注意を整える |
 | 0.1.x（顧客） | 顧客側の周知・顧客の委託先との調整（顧客が行う）・出口の IP の通知・動的確認の項目を整える |
 | 0.2.0 | 事前連絡先の一覧を整える |

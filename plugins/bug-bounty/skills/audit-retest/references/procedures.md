@@ -18,6 +18,7 @@
 - 命令は `bash "<ENTRY>" <REST>` の形だけ。Bash の標準出力の `{"bb":"1"` で始まる 1 行を封筒として読み、標準エラーの行は読まない
 - 封筒を受け取るたび、次の道具を呼ぶ前に display の各行をそのまま出す（言い換え・要約・省略・行の結合をしない。[rules.md](rules.md) の 1 章）
 - timeout は next の timeout_ms が整数ならその値（B26 は必ず）、null か next に無い命令なら 600000。run_in_background を指定しない
+- next の `"tool": "Bash"` は、その面のシェルの道具を指す。Cowork（B01 を mcp__workspace__bash で実行した実行）では mcp__workspace__bash に command の欄だけを入れ、timeout を入れない（Cowork は動的確認をしないので B26 に届かない）
 
 ### 1.2 終了コード
 
@@ -35,7 +36,7 @@
 - next はどの場面でも配列の順に 1 つずつ実行する。実行した命令の封筒に next があれば、それを先に済ませてから元の残りに戻る。next を飛ばしたり入れ替えたりして先へ進めない
 - next の command を書き換えない（引数・空白・引用符を変えず、前後にコマンドを付けない）
 - B27 の next の report render（B28）は実行しない（戻りの合図として orchestrator-audit に返す）
-- next に session end（B31）・window close（B32）・tree verify（B30）が出たら、実行せずに停止として戻す（それらは orchestrator-audit が行う）。B07 の next の `ask make --step asset` も実行せずに止める（2.1）
+- next に session end（B31）・window close（B32）・tree verify（B30）が出たら、実行せずに停止として戻す（それらは orchestrator-audit が行う）。B07 の next の `ask make --step asset` も実行せずに止める（data.rebind が true のときは audit-scope の confirm に任せる。2.1）
 
 ### 1.4 next が空のときの次
 
@@ -43,6 +44,7 @@
 |---|---|
 | B07 `scope show` | `retest select --run <R>` |
 | audit-scope env の「完了」の 1 行 | `retest select --run <R>` |
+| audit-scope confirm の「完了」の 1 行（Cowork の ①） | `retest select --run <R>` |
 | B22 `retest select` | `retest static --run <R>` |
 | B14 `plan make`（非対話。data.dynamic が null） | `retest version --run <R>` |
 | B11 `ask make --step retest`（data.ask が null） | `retest version --run <R>` |
@@ -60,10 +62,12 @@
 | 空 | 2.2 の B22 へ（動的環境を登録済みで承諾も足りる・非対話） |
 | `ask make --run <R> --step env`（動的環境が未登録・回答の期限切れ） | 3 章で audit-scope に任せ、「完了」なら 2.2 の B22 へ |
 | `consent template --run <R>`（登録済みの検証環境の承諾が無い・期限切れ。display に「動的環境 eN（検証環境）の承諾の記録が…。次の入力要求で承諾を入力してください」の行・data.env_consent） | 3 章で audit-scope に任せ、「完了」なら 2.2 の B22 へ（入力した承諾は計画の承認のときに記録される） |
-| `ask make --run <R> --step asset`（範囲が未登録・登録簿と一致しない） | retest の手順の外（retest は audit で範囲と指摘を登録した対象が前提。① を聞くと retest の質問の上限も超える）。実行せず、B22 も実行しない。B07 の display をそのまま出してから、停止の 1 行で戻る（下の規則） |
+| `ask make --run <R> --step asset` で data.rebind が true（Cowork。面が cowork か基点が work で、範囲を登録済み。B07 の data.steps は asset・retest） | 範囲の持ち越しに毎回の ① を求める実行（LD-126 の (2)）。B22 の前に Skill `bug-bounty:audit-scope`（args `confirm`）を呼んで ① を 1 回聞き、戻りの 1 行（`audit-scope confirm: …`）が「完了」なら 2.2 の B22 へ、「停止」なら `audit-retest: 停止（<audit-scope の括弧の中>）` で戻る。動的環境の登録・検証環境の承諾と、受容の提案の検査（B21）は行わない |
+| `ask make --run <R> --step asset` で data.rebind が false（範囲が未登録・登録簿と一致しない） | retest の手順の外（retest は audit で範囲と指摘を登録した対象が前提。① を聞くと retest の質問の上限も超える）。実行せず、B22 も実行しない。B07 の display をそのまま出してから、停止の 1 行で戻る（下の規則） |
 
 - 停止の 1 行: B07 の display に次の手段（3 要素の「次の手段」の行）があれば `audit-retest: 停止（範囲の確認が要る）`。無ければ（B07 は「範囲: 未登録（…）」「範囲: 記録が登録簿と一致しないため使いません（未確認）」の行だけを出す）、次の手段を足して `audit-retest: 停止（範囲の確認が要る。次の手段: 先に /bug-bounty:audit で範囲を確定してから /bug-bounty:retest を実行する）` を出す。それ以外の説明は足さない
-- B07 の data.steps・data.summary はスクリプトの判定で、モデルが作り変えない
+- B07 の data.steps・data.summary・data.rebind はスクリプトの判定で、モデルが作り変えない
+- Cowork で ① を経ずに B22・B24 を実行すると、その段が登録簿を読む前に終了コード 10（① が結び付いていなければ ASSET_CLASS_UNKNOWN、確認中は MODE_UNDETERMINED、非対話は SCOPE_UNCONFIRMED。細目は data.rebind）で止める。1.2 の表のとおり停止として戻す
 
 ### 2.2 対象の選択（B22）
 
@@ -89,7 +93,7 @@
 | 「完了」を含む（登録した・登録しなかった・承諾を入力した・非対話） | 2.2 の B22 へ。登録しなかったときも静的の再検査は続ける（動的確認は B14 が未実施の理由を出す） |
 | 「停止」を含む・どちらも含まない 1 行で終わった | `audit-retest: 停止（<audit-scope の括弧の中>）` で戻る（B22 を実行しない） |
 
-- この段で出した AQ（step=env・layers・rerun）は、retest 全体の回数に数える（4.3）
+- この段で出した AQ（step=env・layers・rerun と、Cowork の audit-scope confirm の ①）は、retest 全体の回数に数える（4.3）
 - B22 の後に audit-scope（args env）を呼ばない。呼んでも、範囲を変える段はスクリプトが SCOPE_CHANGE_AFTER_READ で止める（戻りの「停止（SCOPE_CHANGE_AFTER_READ）」は上の表の「停止」の行のとおり）
 
 ## 4. 静的の再検査・計画・承認（B24・B14・B11・B12）
@@ -112,12 +116,12 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 内容: GET / HEAD のみ・計 6 件（版の確認: GET /・1 件／BB-1a2b3c4d-0001 <確認のクラスの名前>: GET /search のパラメータ q・1 件／BB-1a2b3c4d-0002 <確認のクラスの名前>: GET /items のパラメータ id・4 件）。参照系の確認は監査の時点 r20261120T010203Z-1a2b3c4d のコード。状態を変える要求・ログイン・フォーム送信・負荷・総当たりは送らない
 ```
 - 本スキルは plan.json を開いて書き写さない。利用者が詳細を求めたら、B14 の data.plan_file（plan.json の絶対パス）を示し、利用者が開く
-- 動的確認ができないとき（data.dynamic が null）は、静的の再検査だけの本文と、未実施の理由の 3 要素（NO_ENV・NON_INTERACTIVE・HOOK_NOT_CONFIRMED・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED など）が display に出る。止めずに進む
+- 動的確認ができないとき（data.dynamic が null）は、静的の再検査だけの本文と、未実施の理由の 3 要素（NO_ENV・NON_INTERACTIVE・HOOK_NOT_CONFIRMED・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED・Cowork の OUT_OF_RELEASE_SCOPE〔細目 cowork_dynamic〕など）が display に出る。止めずに進む
 
 ### 4.3 承認の質問（B11 → AQ → W → B12）
 
 1. next の `ask make --run <R> --step retest`（B11）を実行する。data.ask が null（動的確認の計画が無い）なら質問を出さずに 6 章の B23 へ
-2. 出す前に、この実行で出した AQ の回数（audit-scope の env の段の step=env・layers・rerun を含む）を数える。出すと上限（2 回。step=layers を出した実行は 3 回）を超えるときは、出さずに `audit-retest: 停止（質問の上限）` で戻る
+2. 出す前に、この実行で出した AQ の回数（audit-scope の env の段の step=env・layers・rerun と、Cowork の confirm の ① を含む）を数える。出すと上限（2 回。step=layers を出した実行は 3 回）を超えるときは、出さずに `audit-retest: 停止（質問の上限）` で戻る
 3. data.ask.questions をそのまま AQ に渡す（① 対象は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。② 計画の承認の問は、計画本文の 1 行目の末尾に、送信先・計画ダイジェストの先頭（その実行で入力した検証環境の承諾の期間と、結び付けの無い登録の印〔窓を開いていない実行で登録した環境と、ループバックの環境〕があればそれも）の括弧を足したもの。括弧を省かない）。questions のほかの欄（answers・annotations・preview・metadata など）を入れない。回答の書き方は [rules.md](rules.md) の 2 章
 4. 回答を next の Write の path（`answer-retest.json`）に書き、next の `ask record --run <R> --step retest --inbox answer-retest.json`（B12）を実行する
 
@@ -159,6 +163,7 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 next の `retest judge --run <R>` を実行し、display（回帰結果の件数・判定不能の理由・誤検知候補・判定しなかった指摘・本番は確認していない旨）をそのまま出す。
 
 - 状態の更新（解消 → 修正確認済み / 未解消・一部解消 → 未対応 / 判定不能 → 修正確認待ちのまま）はスクリプトが台帳に書く
+- Cowork の retest では動的確認をしないので、元が再現済みの指摘は判定不能（修正確認待ちのまま）で、理由の先頭は OUT_OF_RELEASE_SCOPE（この版の範囲外）。静的の再検査で検出条件が消えていれば「静的所見: 解消の見込み」と出るが、修正確認済みにはならない。元が静的の指摘は、静的の再検査で消えていれば今のとおり解消（確認の範囲は静的のみ）。どれも display のまま出し、「解消」と言い換えない
 - B27 の next の report render（B28）は実行しない。B27 の封筒を戻りの合図として返す
 
 ### 6.3 戻りの 1 行
@@ -170,7 +175,7 @@ next の `retest judge --run <R>` を実行し、display（回帰結果の件数
 | 終了コード 10 | `audit-retest: 停止（<stop.code>）` |
 | 終了コード 1・2・12・13 | `audit-retest: 停止（終了コード <n>）` |
 | 範囲が前提を満たさない（2.1） | `audit-retest: 停止（範囲の確認が要る）`。B07 の display に次の手段が無いときは `audit-retest: 停止（範囲の確認が要る。次の手段: 先に /bug-bounty:audit で範囲を確定してから /bug-bounty:retest を実行する）` |
-| audit-scope env の停止 | `audit-retest: 停止（<audit-scope の括弧の中>）` |
+| audit-scope env の停止・Cowork の ① の audit-scope confirm の停止 | `audit-retest: 停止（<audit-scope の括弧の中>）` |
 | ① 対象で「中止」 | `audit-retest: 停止（NOT_APPROVED）` |
 | 質問の上限 | `audit-retest: 停止（質問の上限）` |
 | 利用者の中止・質問を退けた | `audit-retest: 停止（利用者の中止）` |
@@ -183,7 +188,10 @@ next の `retest judge --run <R>` を実行し、display（回帰結果の件数
 
 ```mermaid
 flowchart TD
-  S07["B07 scope show"] -->|"next が asset"| STOP["停止（範囲の確認が要る）"]
+  S07["B07 scope show"] -->|"next が asset・data.rebind が false"| STOP["停止（範囲の確認が要る）"]
+  S07 -->|"next が asset・data.rebind が true（Cowork）"| ASSET["audit-scope confirm（① を 1 回）"]
+  ASSET -->|"完了"| S22
+  ASSET -->|"停止"| STOP4["停止（audit-scope の理由）"]
   S07 -->|"next が step=env・consent template"| ENV["audit-scope env（動的環境の登録・承諾の入力）"]
   S07 -->|"next が空"| S22["B22 retest select"]
   ENV -->|"完了"| S22

@@ -9,7 +9,7 @@ orchestrator-audit が段の始めに下位のスキルを呼ぶ時点・呼び�
 - Skill ツールで `bug-bounty:<スキル名>` を呼ぶ。args は 2 章の表のとおり
 - ENTRY・inbox・workspace は B01 の封筒（data.entry・data.inbox・data.workspace）の値で、会話の中にある。args に入れない
 - 呼ぶのは 2 章の「呼ぶ時点」で、その段の最初の命令を実行する前
-- audit-scope は段ごとに args を変えて呼ぶ（audit は confirm と approve で同じ実行に 2 回。retest は audit-retest が env で 1 回まで）。ほかのスキルは同じ実行で 1 回だけ呼び、2 回目からはすでに読み込んだ手順に従う
+- audit-scope は段ごとに args を変えて呼ぶ（audit は confirm と approve で同じ実行に 2 回。retest は audit-retest が env で 1 回まで、Cowork の retest は confirm で 1 回）。ほかのスキルは同じ実行で 1 回だけ呼び、2 回目からはすでに読み込んだ手順に従う
 
 ## 2. 段と担当
 
@@ -24,6 +24,7 @@ orchestrator-audit が段の始めに下位のスキルを呼ぶ時点・呼び�
 | 報告書（B28・提出前の確認の表示） | audit の 9・retest の 12（B16 の data.done・B27 の next に report render が出たとき。B28 は実行せずに呼ぶ）。report-only は B06 の後 | `bug-bounty:audit-report` | `--run <R> --mode <audit か retest>` | B28 の封筒（終了コードによらない）か、1 行 `audit-report: 停止（…）` |
 | retest（B07・B22・動的環境の登録の受け渡し・B24・計画と承認・B25・B26・B23・B27） | retest の 5（B06 の後） | `bug-bounty:audit-retest` | `--run <R> --mode retest` | B27 の封筒（next に report render）か、1 行 `audit-retest: 停止（…）` |
 | 動的環境の登録（宛先の入力要求・step=env・layers・検証環境の承諾・所有確認のトークン） | retest の中で、B07 の next に `ask make --run <R> --step env` か `consent template --run <R>` が出たとき（B22 の前。audit-retest が呼ぶ。本スキルは呼ばない） | `bug-bounty:audit-scope` | `env` | 1 行 `audit-scope env: 完了（…）` か `audit-scope env: 停止（…）`（audit-retest が受ける） |
+| Cowork の retest の ①（資産区分。範囲の持ち越しに毎回の確認を求める） | retest の中で、B07 の next が `ask make --run <R> --step asset` で data.rebind が true のとき（B22 の前。audit-retest が呼ぶ。本スキルは呼ばない） | `bug-bounty:audit-scope` | `confirm` | 1 行 `audit-scope confirm: 完了（…）` か `audit-scope confirm: 停止（…）`（audit-retest が受ける） |
 
 - 本スキルが自分で実行する命令: B01〜B06・B15・最初の B16・B30・B31・B32。B28 は実行しない（audit-report だけが実行する）
 - report-only では audit-scope・audit-deps・audit-static・audit-config を呼ばない。非対話でも audit-scope の confirm と approve は呼ぶ（質問なしで B07・B14 を実行させる）

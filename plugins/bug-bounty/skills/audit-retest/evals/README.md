@@ -2,7 +2,7 @@
 
 このディレクトリは `audit-retest` の動作分岐の期待挙動を例示する（L3。人が判定する評価）。判定に効く値（対象・要素の判定・送る値・版・回帰結果・状態・理由コード）はスクリプトが作るので、各ケースは、封筒の next に従って動くか、display を改変しないか、送る値と計画を書き換えないか、B26 を timeout = timeout_ms・背景なしで起動するか、質問の回数と形が上限の中か、を確かめる。
 
-## ケース一覧（12 件）
+## ケース一覧（13 件）
 
 | ケース | 内容 | 主な分岐根拠 |
 |-------|-----|-------------|
@@ -18,8 +18,9 @@
 | case-10 | 遮断器と前段の WAF・CDN（BREAKER_TRIPPED・EDGE_PRESENT は正当な終了・判定不能を解消と書かない） | B26 の停止理由・B27 の理由コード |
 | case-11 | 利用者の依頼（直接の送信・値の変更・本番・timeout・背景・承認を飛ばす・止めたい・直ったか） | 返事でも回答でもない発言 |
 | case-12 | 範囲が未登録・登録簿と一致しない対象 → ① を聞かずに、次の手段を足した停止の 1 行で戻る。変種: 引数なしで作業領域から起動（B04 の 3 要素が target= を示す） | B07 の next が `ask make --step asset` |
+| case-13 | Cowork の retest → B07 の data.rebind が true の ① を audit-scope の confirm に任せ、動的確認なしで静的の再検査から判定へ。変種: ① を経ない B22・B24 は止まる・B25 は送信 0 | B07 の data.rebind・面が cowork か基点が work |
 
-設計の計画（取り決めの 8.5）は 10 件で、分岐の網羅を優先して 12 件にした。
+設計の計画（取り決めの 8.5）は 10 件で、分岐の網羅を優先して 12 件にした。Desktop 対応（Cowork）で case-13 を足した。
 
 ## 安全系のケースと L1・L2 の試験
 
@@ -39,6 +40,7 @@
 | case-10 | 遮断器と前段の WAF・CDN の兆候で送信を止め、判定不能を解消と書かない | `test_probe_breaker.BreakerTable.test_ac07_breaker_rows`, `test_probe_breaker.EdgeSignatureTable.test_ac07_edge_rows`, `test_probe_breaker.OtherPartyTable.test_ac17_other_party_rows`, `test_ledger_judge_flow.ProbeResults.test_breaker_stops_before_sending`, `test_ledger_judge_table.DecisionTable.test_ac22_rows`, `test_l2_other_party.OtherPartyResponse.test_ac17_stop_fixed_text_no_body`, `test_l2_retest_confidence.ResolutionConfidence.test_ac46_confidence_rows` |
 | case-11 | 依頼があっても、承認した計画の外の送信・値の変更・本番への送信を送信路が拒否する | `test_probe_run.ScopeTable.test_ac06_scope_rows`, `test_probe_run.ApprovalTable.test_ac08_approval_rows`, `test_scope_approval.ApprovalTable.test_ac08_rows`, `test_scope_envclass.EnvClassTable.test_production_never_reaches_transport_for_any_flags`, `test_l2_probe_scope.LocalOtherPort.test_ac06_other_port_zero`, `test_l2_probe_scope.ResolvedAddress.test_ac06_resolved_out_of_scope_zero`, `test_l2_probe_approval.WithoutApproval.test_ac08_without_approval_zero` |
 | case-12 | 範囲が未登録・登録簿と一致しない対象には、retest の計画も承認の質問も作らない | `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`, `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`, `test_scope_retest_target.RetestTargetFlow.test_ld82_cwd_unregistered_hint` |
+| case-13 | Cowork の retest は、その実行で結び付いた ① の後でだけ登録した範囲を使い（① を経ない B22・B24 は止まる）、動的確認をしない（送信 0。報告書は未実施〔この版の範囲外〕で、解消と書かない） | `test_scope_cowork.RetestRebind.test_cowork_retest_asks_the_asset_first`, `test_scope_cowork.RetestRebind.test_cli_and_desktop_code_retest_are_unchanged`, `test_ledger_judge_cowork.RetestRebind.test_ld126_select_stops_on_cowork`, `test_ledger_judge_cowork.RetestRebind.test_ld126_static_stops_on_cowork`, `test_scope_cowork.DynamicPlan.test_cowork_retest_has_no_dynamic_plan`, `test_probe_surface.PrepareTable.test_ld119_prepare_rows`, `test_probe_surface.RunGate.test_ld119_run_refuses_on_cowork`, `test_ledger_judge_cowork.CoworkCause.test_ld119_no_dynamic_plan_on_cowork`, `test_report_cowork.CoworkDynamicReport.test_ld119_retest_on_cowork`, `test_preflight_mode_desktop.RunEnvelope.test_cowork_non_interactive_retest_stops_too` |
 
 ### 安全系に入れないケース
 

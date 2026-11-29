@@ -27,7 +27,7 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 
 | `tool` | 実行のしかた |
 |---|---|
-| `Bash` | `command` の文字列をそのまま Bash の道具で実行する。`cd`・`&&`・`;`・環境変数の前置・リダイレクト・引用符の付け替え・空白の変更をしない。`timeout_ms` が数値なら Bash の timeout に入れ、背景に回さない |
+| `Bash` | `command` の文字列をそのまま、その面のシェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash）で実行する。`cd`・`&&`・`;`・環境変数の前置・リダイレクト・引用符の付け替え・空白の変更をしない。`timeout_ms` が数値なら Bash の timeout に入れ、背景に回さない。Cowork の mcp__workspace__bash には command の欄だけを入れる |
 | `AskUserQuestion` | `ref` が指す `data.ask` の `questions` をそのまま AskUserQuestion に渡す（[answers.md](answers.md) の 1 章） |
 | `Write` | `path` の絶対パスに Write で書く。中身は段ごとに決まる（回答は [answers.md](answers.md)、承諾の返事は [consent-input.md](consent-input.md)）。`path` を変えない・別の名前にしない |
 
@@ -51,6 +51,7 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 - 終了コード 10 の `stop` の `code` と `others` を、モデルが別のコードに言い換えない。一覧に無いコードを作らない
 - SCOPE_CHANGE_AFTER_READ（対象を読む段の後に範囲を変える段を呼んだ）も 10 の停止で、同じ命令・入力要求・質問を出し直さず、範囲を足す別の手段を試さない（[procedures.md](procedures.md) の冒頭）
 - ANSWER_NOT_BOUND（inbox の回答が、利用者が AskUserQuestion で答えた記録と結び付かない）も 10 の停止で、回答を書き直さず、同じ質問を出し直さない（[answers.md](answers.md) の 4 章）
+- MODE_UNDETERMINED の 10 の停止（`data.provisional` が fresh・issued・failed。確認中の 2 回目の質問・最初の問の外の回答・対話の根拠の照らし直しに落ちた後）も同じ扱いで、質問を出し直さず、`display` を出して停止として戻す
 
 ## 4. 戻し方
 
@@ -64,7 +65,7 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 | approve が終わった | `audit-scope approve: 完了（承認 <choice>）` | B12 の `data.choice`（`run_with_intel`・`run_without_intel`） |
 | approve が終わった（非対話） | `audit-scope approve: 完了（非対話・承認の質問なし）` | — |
 | env で動的環境を登録した | `audit-scope env: 完了（登録 <env_id>・<class>）` | B12 の `data.env_id`・`data.class`（local・staging・production） |
-| env で登録しなかった | `audit-scope env: 完了（未登録・<code>）` | B11・B12 の `reasons` の先頭（NO_ENV・OUT_OF_SCOPE・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED・VERSION_UNVERIFIED）。利用者が登録しないと答えたときは「登録しない」 |
+| env で登録しなかった | `audit-scope env: 完了（未登録・<code>）` | B11・B12 の `reasons` の先頭（NO_ENV・OUT_OF_SCOPE・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED・VERSION_UNVERIFIED・OUT_OF_RELEASE_SCOPE〔Cowork の local〕）。利用者が登録しないと答えたときは「登録しない」 |
 | env で登録済みの検証環境の承諾の入力を受け付けた | `audit-scope env: 完了（承諾の入力）` | B07 の `next` の consent template から始め、B09 が受け付けたとき |
 | env が終わった（非対話・B13 で切り替えた） | `audit-scope env: 完了（非対話・質問なし）` | — |
 | 終了コード 10・NOT_APPROVED | `audit-scope <段>: 停止（<code>）` | `stop.code`、無ければ `reasons` の先頭 |

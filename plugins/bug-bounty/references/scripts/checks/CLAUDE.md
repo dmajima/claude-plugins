@@ -22,6 +22,7 @@
 | `synthetic.py` | fixture・evals・デモの合成データ（`check`）。値の許可（予約名・許可台帳・代表の公開アドレス・電話の形）の定数もここ（LD-72） | AC-32 |
 | `knowledge_lint.py` | 知識資産の鮮度の 6 欄（`check`） | AC-27・LD-51 |
 | `traceability.py` | evals の安全系の表と安全系に入れないケースの表の振り分け・ケースの「- 関連する試験:」の 1 行と表の ID の一致・ID の実在（`check`） | AC-38・LD-62 |
+| `surface_lint.py` | 面の表の形と 0.1.0 の不変条件（`check_profiles`）・許可名の /2 の規則と面の表・hooks.json の matcher との突き合わせ（`check_allowlist`）・公開の関門（`check_release_gate`。試験の APPLY_TO_DISTRIBUTION が False の間は実物に当てない） | LD-114・LD-124 |
 
 ## 利用ルール
 
@@ -34,6 +35,7 @@
 7. 検査文字列の照合（`classc.check_teststrings`）は窓の数（配布物の正規化の後の文字数 × 18 の長さ。約 6,500 万）に比例して重く、約 26〜30 秒かかる（2026-11-23。Windows・Python 3.14）。速さの工夫と実測は `classc.py` の冒頭に書いてある
 8. 違反が見つかったら、検査を緩めて通さない。直すのは本体（違反のファイル）で、検査の誤りのときだけ検査を直す（そのときは誤りの根拠を試験の行に足す）
 9. 実物への適用を待つ検査（直しの待ち・タスク 10 の README など）は、試験のファイルの `APPLY_TO_DISTRIBUTION` を False にして実物のメソッドを定義しない（skip にしない）。有効にするときはこの定数を True にする。`traceability.py` は定数の値を見て ID の実在を決める
+10. 公開の関門（`surface_lint.check_release_gate`）: 公開の前に `../tests/test_lint_surface_gate.py` の `APPLY_TO_DISTRIBUTION` を True にして `../tests/run_all.py` を回す。面の表（`../../safety/surface-profiles.json`）と許可名（`../../safety/window-allowlist.json`）に assumed の値が 1 件でも残るか、observed・decided の値に参照が無いと落ちる（LD-124）
 
 ## 関連フォルダ
 

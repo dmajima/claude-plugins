@@ -36,6 +36,7 @@ audit-scope の段ごとの手順と分岐。命令の形の正本はプラグ�
 |---|---|
 | B07 の `data.target_dir` が null でない（登録簿にある対象。audit・scope-only とも、対話・非対話とも） | `bash "<ENTRY>" acceptance check --run <R>` を毎回実行し、`display` を出す。提案ファイル（`<対象>/.bug-bounty/acceptance.json`）が無い・消えたときの扱いも B21 が決める |
 | B07 の `data.target_dir` が null（初回の未登録の対象） | B21 を実行しない（登録簿に対象が無いと B21 は検査不能で止まる） |
+| retest（Cowork の ①。`bug-bounty:audit-retest` が confirm で呼んだとき） | B21 を実行しない（retest の受容の扱いを CLI の retest と同じに保つ。受容の採用は audit で行う） |
 
 - 提案ファイルを Read・Glob で調べない（検査は B21 が行う。中身は信頼しない入力）
 - B21 の後も、続きは B07 の `next` に従う（1.3）
@@ -54,7 +55,8 @@ audit-scope の段ごとの手順と分岐。命令の形の正本はプラグ�
 ### 1.4 資産区分（step=asset）
 
 1. `next` のとおり `ask make`（B11）→ AQ → Write（`answer-asset.json`）→ `ask record`（B12）
-2. 質問は ① 対象の区分の 1 問。受容の確認の候補があるときは、2 問目（複数選択。3 件まで）が付く
+2. 質問は ① 対象の区分の 1 問。受容の確認の候補があるときは、2 問目（複数選択。3 件まで）が付く。Cowork（面が cowork か基点が work）と確認中（Desktop の面で CLAUDE_CODE_SESSION_ATTENDED が無い）の再実行では、範囲を登録済みでも ① を先に聞き（B07 の data.rebind が true）、前回との差分の問を ① と同じ呼び出しの 2 問目に入れる（B07 の steps に rerun は並ばない）。AskUserQuestion は 1 回で出し、回答は問の順に書く
+3. Cowork の retest では、audit-retest が confirm で呼び、聞くのは ① だけ（B21 を実行しない。動的環境の登録と検証環境の承諾は求めない。顧客の記録の承諾が足りないときだけ、B12 の `next` に 1.6 の承諾の入力要求が出る）。B12 の後は 1.7 で戻る
 
 | B12 の結果 | 動作 |
 |---|---|
@@ -62,7 +64,8 @@ audit-scope の段ごとの手順と分岐。命令の形の正本はプラグ�
 | 終了コード 0・`customer`・`next` に `consent template` | 1.6 |
 | 終了コード 0・`customer`・`next` が空（記録済みの承諾を使う） | 1.7 |
 | 終了コード 10・ASSET_CLASS_UNKNOWN（「それ以外・分からない」・自由記入） | 停止 |
-| 終了コード 10・CWD_IN_TARGET ほか（区分ごとの開始前の検査） | 停止 |
+| 終了コード 10・CWD_IN_TARGET ほか（区分ごとの開始前の検査。Cowork の顧客の資産で、対象の中に Claude Code の設定〔CLAUDE.md・CLAUDE.local.md・.claude・.mcp.json・.claude-plugin〕が 1 つでもあるか数え切れていないときの細目 cowork_target_config を含む） | 停止 |
+| 終了コード 10・MODE_UNDETERMINED（確認中の 2 回目の質問・最初の問の外の回答・照らし直しに落ちた後。data.provisional） | 停止。質問を出し直さない（ANSWER_NOT_BOUND と同じ） |
 | 終了コード 2（回答の形の誤り・使い回し） | 停止 |
 
 ### 1.5 前回との差分（step=rerun）
@@ -112,11 +115,14 @@ audit-scope の段ごとの手順と分岐。命令の形の正本はプラグ�
 | scope-only（範囲の登録だけ） | ② の 1 問（「中止」・「登録する」） |
 | 顧客で、この実行で承諾を入力した（audit・scope-only とも） | ③ 承諾者・⑤ 承諾書の範囲・⑥ 契約の確認（複数選択）・② 実行の承認の 4 問 |
 
+- Cowork の ② の問の文（1 行目の括弧）には、使う範囲の記録の要点（区分・顧客名・承諾書・期間）と、自身・自社の資産では対象の中の Claude Code の設定の数と相対パスの先頭 3 件（隠し文字などを含む名前は出さずに数だけ）が入る。② はこの実行で結び付いた ① の区分だけで作られ、承認のときに今の記録の要点が問の文と違えば、B12 が承認を記録せずに NOT_APPROVED を返す（下の表の NOT_APPROVED の行）。括弧を省かずにそのまま出す
+
 | B12 の結果 | 動作 |
 |---|---|
 | 終了コード 0・`data.approved` が true | `display`（承認の記録・基準の記録・契約の未確認の警告）を出し、envelope.md の 4 章の 1 行（`data.choice`）を出して戻る |
-| 終了コード 0・NOT_APPROVED（「中止」・計画の変化・期限切れ） | `display` を出して停止（`next` の session end は実行しない） |
+| 終了コード 0・NOT_APPROVED（「中止」・計画の変化・期限切れ・Cowork の記録の要点の変化） | `display` を出して停止（`next` の session end は実行しない） |
 | 終了コード 10・CONSENT_MISSING・CONSENT_SCOPE・AI_PROCESSING_UNCONFIRMED・CONTRACT_UNCONFIRMED | 停止。承諾の記録と承認はどちらも書かれていない |
+| 終了コード 10・MODE_UNDETERMINED（対話の根拠の照らし直しに落ちた。data.provisional） | 停止。質問を出し直さない |
 | 終了コード 2 | 停止 |
 
 - 「計画が質問の後に変わった」で NOT_APPROVED になったときも、このスキルで plan make と ask make をやり直さない（同じ step の質問を出し直さない）。停止として戻す
