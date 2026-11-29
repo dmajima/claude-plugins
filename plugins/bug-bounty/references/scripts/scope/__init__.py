@@ -18,6 +18,14 @@
 # - 渡す関数: scope_guard.load_scope・check_destination・consume_approval・check_approval・verify_token_response・
 #   dynamic_codes（probe・preflight）/ consent.load_consent・gate_codes・contract_warnings（preflight・report）/
 #   plan.load_plan・b2_line・harness_note（probe・report・runlog）
+# - 対話の判定の見方（12-desktop-cowork-design の 3.2.2・LD-113・LD-126 の (2)）:
+#   - attended_value は記録の値のまま（確認中は undetermined。新しい呼び手は既定で非対話の側に倒れる）
+#   - 確認中の段（provisional_stage）: fresh（最初の質問の前）・issued（最初の質問を出した後、結び付く前）・failed（結び付いた
+#     対話が照らし直しに落ちて戻った）。質問を出せるのは対話か fresh だけ（may_ask・flow_attended）。承認・承諾・基準・環境の
+#     登録・受容の記録は、B12 が回答をフックの記録に結び付けた後だけ書く
+#   - load_state は attended_bound の根拠を毎回照らし（checked_attended）、外れたら確認中に戻して state と窓の印に書く
+#   - 面が cowork（基点が work を含む）の実行は、登録した範囲を使うたびに、その実行で結び付いた ① と ② を求める（K1。
+#     rebind_required。① の呼び出しに前回からの差分の問を入れる）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -27,7 +35,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 
-from core import BBError, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema, window
+from core import BBError, askbind, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema, surface, window
 
 RUN_FILE = "scope-run.json"
 RUN_SCHEMA = "bb.scope-run/1"
@@ -76,22 +84,31 @@ def parse_argv(argv, verbs, options=()):
 
 
 def load_state(deps, run_id):
-    """state.json（無ければ 13、壊れていれば 12）。作業フォルダが無ければ 13"""
+    """state.json（無ければ 13、壊れていれば 12）。作業フォルダが無ければ 13。attended_bound の根拠を照らし直した値を返す
+    （checked_attended。12 の 3.2.2 の 6）"""
     if not safe_io.is_dir_nofollow(paths.work_dir(deps, run_id)):
         raise BBError("作業フォルダが見つかりません: " + safe_io.to_slash(paths.work_dir(deps, run_id)), exit_code=13)
-    return window.load_state(deps, run_id)
+    return checked_attended(deps, window.load_state(deps, run_id))
 
 
 def save_state(deps, run_id, state):
     return window.save_state(deps, run_id, state)
 
 
+def attended_record(state):
+    """state.json の attended（無い・形の外は空の辞書）"""
+    return state.get("attended") if isinstance(state.get("attended"), dict) else {}
+
+
 def attended_value(state):
-    """対話・非対話の判定（B05 が state.json に書いた値）。--non-interactive の引数があれば非対話。無ければ判定不能"""
+    """対話・非対話の判定（B05 が state.json に書いた値）。--non-interactive の引数があれば非対話。無ければ判定不能。
+    確認中は記録の値（undetermined）のまま。attended_bound を名乗る値は形が合うときだけ対話（根拠の照らし直しは load_state）"""
     args = state.get("args") if isinstance(state.get("args"), dict) else {}
-    attended = state.get("attended") if isinstance(state.get("attended"), dict) else {}
+    attended = attended_record(state)
     value = attended.get("value")
     if value not in ("interactive", "non_interactive", "undetermined"):
+        value = "undetermined"
+    if value == "interactive" and askbind.claims_bound(attended) and not askbind.is_bound(attended):
         value = "undetermined"
     if value == "interactive" and args.get("non_interactive") is True:
         value = "non_interactive"
@@ -101,6 +118,245 @@ def attended_value(state):
 def non_interactive_code(value):
     """非対話の理由コード（判定不能は MODE_UNDETERMINED）"""
     return "MODE_UNDETERMINED" if value == "undetermined" else "NON_INTERACTIVE"
+
+
+# ---- 確認中と対話の昇格（12 の 3.2.2・LD-113）----
+
+PROVISIONAL_FRESH = "fresh"
+PROVISIONAL_ISSUED = "issued"
+PROVISIONAL_FAILED = "failed"
+
+
+def provisional_stage(state):
+    """確認中の段（確認中でなければ None。--non-interactive の引数があれば None）: fresh（最初の質問の前）・issued（最初の
+    質問を出した後。state の provisional_issued がある）・failed（照らし直しに落ちて戻った。attended の rebind_failed）"""
+    args = state.get("args") if isinstance(state.get("args"), dict) else {}
+    attended = attended_record(state)
+    if args.get("non_interactive") is True or not askbind.is_provisional(attended):
+        return None
+    if attended.get("rebind_failed"):
+        return PROVISIONAL_FAILED
+    if state.get("provisional_issued") is not None:
+        return PROVISIONAL_ISSUED
+    return PROVISIONAL_FRESH
+
+
+def may_ask(state):
+    """質問（AskUserQuestion）を出してよいか: 対話か、確認中で最初の質問の前（12 の 3.2.2 の 3・4）"""
+    return attended_value(state) == "interactive" or provisional_stage(state) == PROVISIONAL_FRESH
+
+
+def flow_attended(state):
+    """利用者の手順（skill）に封筒の data.attended で返す値・計画を作る形: 質問を出せる確認中は interactive（範囲の確定へ
+    段の順を進める。承認・承諾・基準・登録の記録は B12 の結び付けを経るので、結び付く前には書かれない）。ほかは attended_value"""
+    return "interactive" if may_ask(state) else attended_value(state)
+
+
+def surface_record(state):
+    """B03 の面の判定の記録（state.json の surface。無い・形の外は None）"""
+    record = state.get("surface") if isinstance(state, dict) else None
+    if not isinstance(record, dict) or schema.validate(record, schema.SURFACE_RECORD):
+        return None
+    return record
+
+
+# 面の判定の記録が無い実行（B03 の前・記録を書かない版）の面と基点の種類（probe/__init__.py の NO_SURFACE と同じ）
+NO_SURFACE = ("unknown", "home")
+
+
+def surface_of(state, deps=None):
+    """B03 の面の判定の記録の (面の名前, 基点の種類)。無ければ NO_SURFACE。deps を渡すと、起動した python の venv の場所から
+    求めた基点の種類（core/paths.base_kind）も見て、記録とどちらかが work なら work（B03 を飛ばした実行でも Cowork の基点を
+    見落とさない。base_kind が None なら記録のまま）。probe/__init__.py の surface_of と同じ規則（scope は probe を読まないので
+    写しを持ち、tests/test_scope_cowork.py が一致を確かめる）"""
+    record = surface_record(state)
+    name, base = (record["name"], record["base"]) if record is not None else NO_SURFACE
+    if deps is not None and paths.base_kind(deps) == "work":
+        base = "work"
+    return name, base
+
+
+def is_cowork(state, deps=None):
+    """Cowork の実行か（面が cowork か、基点が work。基点は surface_of の規則。LD-126 の K1・U12 の判定に使う）"""
+    name, base = surface_of(state, deps)
+    return name == "cowork" or base == "work"
+
+
+# Cowork の動的確認の関門（U12・LD-119 の (1)。OUT_OF_RELEASE_SCOPE の細目 cowork_dynamic）。文は probe/__init__.py の
+# COWORK_DYNAMIC_LINE・COWORK_DYNAMIC_RETEST・COWORK_DYNAMIC_NEXT と同じ（scope は probe を読まないので写しを持ち、
+# tests/test_scope_cowork.py が一致を確かめる）
+COWORK_DYNAMIC = "cowork_dynamic"
+COWORK_DYNAMIC_LINE = "Cowork の実行のため、動的確認をしません（この版の範囲外。送信は 0 件）"
+COWORK_DYNAMIC_RETEST = "静的の再検査は続けます"
+COWORK_DYNAMIC_NEXT = "動的確認は Claude Code の CLI か Desktop の Code の面で行う"
+
+
+def dynamic_surface_allowed(state, deps=None):
+    """動的確認を始めてよい面か（core/surface の dynamic_allowed。面と基点の種類は surface_of で、probe の面の関門と同じ規則）。
+    面の判定の記録が無く基点が work でない実行（CLI の今の形）は真（今のまま）。ほかで面の表を読めなければ偽（計画しない側）"""
+    name, base = surface_of(state, deps)
+    if surface_record(state) is None and base != "work":
+        return True
+    try:
+        profiles = surface.load_profiles()
+    except BBError:
+        return False
+    return surface.dynamic_allowed(profiles, name, base)
+
+
+def is_split(state):
+    """分かれた形の実行か（面の判定の topology が split。境界をまたぐ記録の読み直しと時計の幅を使う）"""
+    record = surface_record(state)
+    return record is not None and record["topology"] == "split"
+
+
+def rebind_required(state, deps=None):
+    """その実行で ①（資産区分）を最初に求めるか（report-only を除く）: audit（scope-only を含む）は、面が cowork（K1。登録した
+    範囲を使うたびに、その実行で結び付いた ① と ② を求める。LD-126 の (2)）か、確認中で最初の質問の前（最初の質問は ①。
+    12 の 3.2.2 の 9）。retest は面が cowork のときだけ（K1。確認中の Code の面の retest は今のまま、最初の質問は計画の承認）。
+    Cowork は基点の種類（surface_of）でも決める"""
+    args = state.get("args") if isinstance(state.get("args"), dict) else {}
+    if args.get("report_only"):
+        return False
+    if state.get("mode") == "audit":
+        return is_cowork(state, deps) or provisional_stage(state) == PROVISIONAL_FRESH
+    if state.get("mode") == "retest":
+        return is_cowork(state, deps)
+    return False
+
+
+def rebind_problem(deps, state, run_id):
+    """Cowork の範囲の持ち越しの照らし（K1。LD-126 の (2)）: 登録した範囲を使う段（retest の B22・B24 など）の前に呼ぶ。
+    None（使ってよい。Cowork でない実行は常に None）か (理由コード, 細目): 確認中（MODE_UNDETERMINED・provisional_*）・
+    非対話（SCOPE_UNCONFIRMED・cowork_rebind）・この実行の ① が結び付いていない（ASSET_CLASS_UNKNOWN・asset_not_answered）"""
+    if not is_cowork(state, deps):
+        return None
+    state = checked_attended(deps, state)
+    stage = provisional_stage(state)
+    if stage is not None:
+        return "MODE_UNDETERMINED", "provisional_" + stage
+    if attended_value(state) != "interactive":
+        return "SCOPE_UNCONFIRMED", "cowork_rebind"
+    if bound_asset(deps, state, load_run_doc(deps, run_id)) is None:
+        return "ASSET_CLASS_UNKNOWN", "asset_not_answered"
+    return None
+
+
+# ① の選択肢の label（scope/ask.py の asset_questions が使う。自身・自社は末尾に「 #」と run_id の末尾 4 桁が付く）。bound_asset が
+# 結び付いた回答の記録の label から区分を照らす
+ASSET_LABEL_SELF = "自分または自社の資産"
+ASSET_LABEL_CUSTOMER = "受託開発先の顧客の資産"
+
+
+def asset_class_of_label(label):
+    """① の選択肢の label → 区分（self・customer か None）"""
+    if not isinstance(label, str):
+        return None
+    if label == ASSET_LABEL_CUSTOMER:
+        return "customer"
+    if label.startswith(ASSET_LABEL_SELF + " #"):
+        return "self"
+    return None
+
+
+def bound_asset(deps, state, run_doc):
+    """この実行の ①（資産区分）の回答が、フックの記録と結び付いて記録されたものなら run_doc の asset を返す（K1。B11・B12 の
+    ② と、範囲を使う段が照らす）。使用済みの印（B12 の結び付けの印・この実行・step asset）と、結び付いた回答の記録の 1 問目の
+    label の区分が run_doc の区分と同じことを照らす。無い・照らせなければ None"""
+    asset = run_doc.get("asset") if isinstance(run_doc, dict) and isinstance(run_doc.get("asset"), dict) else None
+    if asset is None or asset.get("class") not in ("self", "customer"):
+        return None
+    sid = state.get("session_id")
+    tool_use_id = asset.get("tool_use_id")
+    if not schema.is_session_id(sid) or not schema.matches(askbind.TOOL_USE_ID, tool_use_id):
+        return None
+    used = askbind.read_used(deps, sid, tool_use_id)
+    if used is None or used["reason"] != "bound" or used["run_id"] != state.get("run_id") or used["step"] != "asset":
+        return None
+    record = askbind.read_record(deps, sid, tool_use_id)
+    first = record["answers"][0] if record is not None else None
+    if first is None or first["kind"] != "label" or len(first["labels"]) != 1 or asset_class_of_label(first["labels"][0]) != asset["class"]:
+        return None
+    return asset
+
+
+def boundary_tolerance(state):
+    """分かれた形の (時計の幅の秒, 読み直しの上限のミリ秒)。面の表の cowork.skew_tolerance_s・read_retry_ms（LD-117 の (3)(4)）。
+    分かれた形でない・面の表を読めないときは (0, 0)（幅も待ちも置かない狭い側）"""
+    if not is_split(state):
+        return 0, 0
+    try:
+        profiles = surface.load_profiles()
+    except BBError:
+        return 0, 0
+    skew = profiles.value("cowork", "skew_tolerance_s", 0)
+    retry = profiles.value("cowork", "read_retry_ms", 0)
+    skew = skew if isinstance(skew, int) and not isinstance(skew, bool) else 0
+    retry = retry if isinstance(retry, int) and not isinstance(retry, bool) else 0
+    return skew, retry
+
+
+def window_open(deps, state):
+    """その実行の窓が開いているか（state.hook が confirmed で、state の session_id の窓の印が有効で同じ run_id）"""
+    hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
+    sid = state.get("session_id")
+    if hook.get("status") != "confirmed" or not schema.is_session_id(sid):
+        return False
+    try:
+        win, status = window.read_window(deps, sid)
+    except BBError:
+        return False
+    return status == window.STATUS_OK and isinstance(win, dict) and win.get("run_id") == state.get("run_id")
+
+
+def bound_problem(deps, state):
+    """attended_bound の根拠の照らし直し（12 の 3.2.2 の 6）。None（根拠がある）か理由（askbind.REBIND_PROBLEMS）"""
+    if not window_open(deps, state):
+        return "window_closed"
+    hook = state["hook"]
+    skew, retry = boundary_tolerance(state)
+    return askbind.basis_problem(deps, state["session_id"], attended_record(state), hook.get("at"), state.get("run_id"), skew, retry)
+
+
+def _window_attended(attended):
+    """窓の印に書く attended（value と reason だけ。preflight/mode.window_view と同じ形）"""
+    reason = attended.get("reason")
+    return {"value": attended.get("value"), "reason": reason if isinstance(reason, str) and len(reason) <= 256 else None}
+
+
+def checked_attended(deps, state):
+    """attended_bound を名乗る値の根拠を照らし、外れたら確認中に戻した state を返す（戻した値を state.json と窓の印に書く。
+    書けなくても、この呼び出しでは確認中として扱う）。ほかの値はそのまま"""
+    attended = attended_record(state)
+    if not askbind.claims_bound(attended):
+        return state
+    problem = bound_problem(deps, state) if askbind.is_bound(attended) else "bound_invalid"
+    if problem is None:
+        return state
+    state["attended"] = askbind.provisional_again(attended, problem)
+    try:
+        window.save_state(deps, state["run_id"], state)
+        window.update_window(deps, state["run_id"], attended=_window_attended(state["attended"]))
+    except (BBError, safe_io.SafeIOError, ValueError):
+        pass
+    return state
+
+
+def promote(deps, run_id, state, tool_use_id, question_sha256, step):
+    """確認中の最初の回答が結び付いたら、回答を記録する前に対話（attended_bound）に上げ、state.json と窓の印に書く
+    （12 の 3.2.2 の 5）。上げた state か None（窓が開いていない・形が作れない。上げない）"""
+    if not window_open(deps, state):
+        return None
+    try:
+        attended = askbind.bound_attended(attended_record(state), tool_use_id, question_sha256, step, now_iso(deps))
+    except ValueError:
+        return None
+    attended["at"] = attended["bound"]["bound_at"]
+    attended["by"] = "ask record"
+    state["attended"] = attended
+    window.save_state(deps, run_id, state)
+    window.update_window(deps, run_id, attended=_window_attended(attended))
+    return state
 
 
 def today(deps):
@@ -417,10 +673,11 @@ def variant_digest(plan, variant):
 # ---- 封筒 ----
 
 
-def stop_envelope(cmd, run_id, code, impact=None, others=(), next_extra=None, display=(), data=None, next_=()):
-    """実行単位の停止（終了コード 10）。3 要素は一覧の逐語（影響だけは呼び手が件数から作れる）"""
+def stop_envelope(cmd, run_id, code, impact=None, others=(), next_extra=None, display=(), data=None, next_=(), detail=None):
+    """実行単位の停止（終了コード 10）。3 要素は一覧の逐語（影響だけは呼び手が件数から作れる）。detail は一覧の細目の ID
+    （CWD_IN_TARGET の cowork_target_config など。stop の detail に残す）"""
     book = reasons.book()
-    stop = book.stop(code, impact=impact, others=others, next_extra=next_extra)
+    stop = book.stop(code, impact=impact, detail=detail, others=others, next_extra=next_extra)
     lines = list(display) + reasons.display_lines(stop)
     return output.envelope(cmd, run_id, 10, stop=stop, reasons=[code] + list(others), display=lines, next_=next_, data=data, book=book)
 
