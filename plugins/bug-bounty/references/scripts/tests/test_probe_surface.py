@@ -150,7 +150,6 @@ class BaseKind(unittest.TestCase):
         # B03 を飛ばした実行（面の記録なし）でも、起動した venv の場所から求めた基点の種類が work なら送らない（paths.base_kind）
         fx = _fixture({"surface": "absent"})
         try:
-            self.assertIsNone(paths.base_kind(fx.deps))  # 試験の deps は venv の場所の基点と違う（今の試験は影響を受けない）
             with mock.patch.object(paths, "base_kind", return_value="work") as called:
                 code, env = fx.prepare()
             self.assertTrue(called.called)

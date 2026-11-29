@@ -2256,6 +2256,19 @@ def _empty_reason(result):
 
 def retest_select(deps, run_id):
     state = window.load_state(deps, run_id)
+    # Cowork の範囲の持ち越しの照らし（K1。LD-126 の (2)）: 対象と登録簿を読む前に scope.rebind_problem を呼び、通らなければ
+    # その理由コードで止める（scope.stop_envelope の形。終了コード 10・細目は data.rebind・next は session end。Cowork でない実行は
+    # 常に通る）。scope は ledger を読まないので、関数の中で import しても循環しない
+    import scope as scope_common
+
+    problem = scope_common.rebind_problem(deps, state, run_id)
+    if problem is not None:
+        return scope_common.stop_envelope(
+            "retest select", run_id, problem[0], impact="再確認の対象を選んでいません（台帳を変えていません）",
+            display=["Cowork の retest では、この実行の ①（資産区分）の確認に答えた後でだけ、登録した範囲を使います。確かめに通らないため、再確認の対象を選びません"],
+            data={"rebind": {"code": problem[0], "detail": problem[1]}},
+            next_=[output.bash_next(scope_common.entry_spelling(deps, run_id), "session end --run " + run_id)],
+        )
     ctx = run_log.target_context(deps, run_id, state)
     result = select_for_retest(deps, ctx, state)
     run_log.append_event(

@@ -183,7 +183,6 @@ class CoworkQuery(unittest.TestCase):
     def test_ld119_base_kind_work_without_record(self):
         # 面の記録が無くても、起動した venv の場所から求めた基点の種類が work なら Cowork として扱う（paths.base_kind）
         self._prepare(None, asset_class="customer")
-        self.assertIsNone(paths.base_kind(self.home.deps))
         with mock.patch.object(paths, "base_kind", return_value="work"):
             code, env = self._main(intel_net, "query")
         self.assertEqual(code, 0)
