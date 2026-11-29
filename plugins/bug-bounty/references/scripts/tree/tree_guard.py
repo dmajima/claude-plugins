@@ -47,6 +47,18 @@
 #   deadline。表示に、大きなフォルダを含まない写しで診断できる旨を添える）
 # - LD-106 の (12): git_ro が METADATA_LINK で git を呼ばなかったときは、細目（GitResult.detail）を記録の detail に残し、
 #   B06・B30 の検査不能の表示を細目ごとの文（GIT_DETAIL_LABELS。preflight と同じ文）にする
+# - LD-126 の (3)・N6（Claude Desktop の Cowork では対象を作業ディレクトリの中に置くので、Claude Code が対象の中の入れ子の
+#   CLAUDE.md・.claude を読み込み得る）: 対象の中の Claude Code の設定の物（TARGET_CONFIG_NAMES）を、今の走査に重ねて、どの深さ
+#   でも名前だけで数える（一覧の名前だけを見る。リンクをたどらず、リンクの項目もその名前の 1 件に数える）。名前は、書式の文字
+#   （Unicode の Cf）を除き、末尾の空白とピリオドを除いて、大文字小文字によらずに比べる（大文字小文字を区別しないファイルシステムの
+#   綴りの違う名前を数える側に倒す。_config_kind）。記録の target_config に、数・種類ごとの数・対象の中の相対パス（生の綴りの昇順の
+#   先頭 TARGET_CONFIG_IN_DATA 件を、記録の detail の paths と同じく表示の置き換え〔_shown。隠し文字・制御文字・表せない文字を
+#   U+FFFD〕に通したもの）・数え終えたか（complete。記録の status が ok のときだけ真。検査不能で打ち切った記録の数は、それまでに
+#   見つけた分）を残す（比べる対象の外。digest に入れない）。走査の止め・上限・時間の上限・リンクの判定は変えない。数える所は記録の
+#   走査が歩く所と同じ: git 方式は作業ツリーの走査（git が無視するフォルダと入れ子のリポジトリの作業ツリーを含む）と、対象の最上位の
+#   .git のフォルダの走査（対象の外の git のフォルダは数えない）、walk 方式は対象のすべて。git 方式で 1 件に畳んだ入れ子のリポジトリの .git の中と、記録から外す git の
+#   索引・fsmonitor の常駐の作業ファイルの所は数えない（走査が降りない）。B06 の表示は変えない。読む側（Cowork の顧客の資産の
+#   CWD_IN_TARGET の細目 cowork_target_config の停止と、自身・自社の承認の問の文）は recorded_target_config で読む
 # - 書き込みは作業フォルダ（B06・B30）と、対象フォルダの runs/{run_id}/（B30。登録簿の target_dir があるとき）だけ
 import sys
 
@@ -59,6 +71,7 @@ import hashlib
 import os
 import re
 import stat
+import unicodedata
 
 from core import BBError, gitprobe, jsonio, netspell, output, paths, reasons, registry, safe_io, schema, window
 from core import deps as deps_mod
@@ -89,6 +102,11 @@ CHANGES_IN_DISPLAY = 10
 LINK_NETWORK_CODE = "TARGET_LINK_NETWORK"
 LINKS_IN_DATA = 50
 LINKS_IN_DISPLAY = 10
+# LD-126 の (3)・N6: 数える Claude Code の設定の物の名前（記録の target_config の kinds の鍵。比べるときは _config_kind の規則）と、
+# 記録と data に出す相対パスの数
+TARGET_CONFIG_NAMES = ("CLAUDE.md", "CLAUDE.local.md", ".claude", ".mcp.json", ".claude-plugin")
+TARGET_CONFIG_IN_DATA = 50
+TARGET_CONFIG_KEYS = ("complete", "count", "kinds", "paths")
 # 表示と判定で、表せない文字・見えない文字の代わりに置く文字（U+FFFD）
 REPLACEMENT = chr(0xFFFD)
 
@@ -209,6 +227,9 @@ class _Budget(object):
         # LD-108 の (2)・LD-109 の (8): リンクの文字列を判定した (相対パス, 文字列) と、当たったか（走査と記録の両方で同じリンクを
         # 見るので、同じ文字列なら 1 回だけ判定する。読み直した文字列が違えば判定し直す）
         self.judged = {}
+        # LD-126 の (3): 名前が対象の設定の物に当たった項目の対象の中の相対パス → 種類（TARGET_CONFIG_NAMES の値）。記録を打ち切っても
+        # 残す（同じ項目を 2 つの走査で見ても 1 件）
+        self.config = {}
 
     def use(self, size):
         self.remaining -= size
@@ -475,6 +496,89 @@ def _walk_classifier(budget):
     return classify
 
 
+# ---- 対象の設定の数え（LD-126 の (3)・N6。今の走査に重ねる。記録の entries と digest は変えない）----
+
+_CONFIG_FOLDED = dict((name.casefold(), name) for name in TARGET_CONFIG_NAMES)
+_CONFIG_UPPER = dict((name.upper(), name) for name in TARGET_CONFIG_NAMES)
+
+
+def _config_kind(name):
+    """名前（パスの最後の要素）が対象の設定の物に当たり得るなら、その種類（TARGET_CONFIG_NAMES の値）、当たらなければ None。
+    書式の文字（Unicode の Cf。HFS+ が名前の比べで無視する U+200C などを含む）を除き、正準の合成（NFC）にし、末尾の空白とピリオドを
+    除いて（Windows の名前の正規化）、casefold か upper の一方が一致すれば当てる（大文字にすると U+017F は S に、U+0131 は I になる。
+    大文字の表で比べるファイルシステムの備え）。core/gitprobe の dot_git_name と同じく数える側に倒す。ASCII の名前は小文字にして比べる
+    だけ（速さのため。結果は同じ）"""
+    if not isinstance(name, str):
+        return None
+    if name.isascii():
+        return _CONFIG_FOLDED.get(name.rstrip(" .").lower())
+    kept = unicodedata.normalize("NFC", "".join(ch for ch in name if unicodedata.category(ch) != "Cf")).rstrip(" .")
+    return _CONFIG_FOLDED.get(kept.casefold()) or _CONFIG_UPPER.get(kept.upper())
+
+
+def _note_config(budget, rel, name):
+    """名前が対象の設定の物に当たれば、その項目の対象の中の相対パスを覚える（一覧の名前だけを見る。lstat の結果・種類によらず、
+    中身を開かず、リンクをたどらない）"""
+    kind = _config_kind(name)
+    if kind is not None:
+        budget.config[rel] = kind
+
+
+def _config_classifier(budget, classify, prefix=""):
+    """_walk の classify に対象の設定の数えを重ねる（記録は classify のまま）。prefix は歩く根の、対象の根からの相対の頭（対象の根なら
+    空、対象の最上位の .git のフォルダなら「.git/」）"""
+
+    def counted(parts, path, name, judge):
+        _note_config(budget, prefix + "/".join(parts), name)
+        return classify(parts, path, name, judge)
+
+    return counted
+
+
+def _is_top_git_area(area, area_st, target_real):
+    """git のフォルダ area（実体パス。area_st はその lstat）が、対象の最上位の .git のフォルダか（作業ツリーの走査が除く所なので、
+    中の設定の物は git のフォルダの走査で数える。ほかの所の git のフォルダは、対象の中なら作業ツリーの走査が歩き、外なら数えない）"""
+    marker = os.path.join(target_real, ".git")
+    if os.path.normcase(area) == os.path.normcase(marker):
+        return True
+    marker_st, failed = _lstat(marker)
+    return not failed and marker_st is not None and _same_entry(area_st, marker_st)
+
+
+def _config_summary(hits, complete):
+    """記録の target_config: 数え終えたか（complete）・数・種類ごとの数（kinds。鍵は TARGET_CONFIG_NAMES）・対象の中の相対パス
+    （paths。生の綴りの昇順の先頭 TARGET_CONFIG_IN_DATA 件を、記録の detail の paths と同じく表示の置き換え〔_shown〕に通したもの。
+    置き換えの後は昇順・重複なしとは限らない。count が paths の数より大きければ切り詰めている）"""
+    kinds = dict((name, 0) for name in TARGET_CONFIG_NAMES)
+    for kind in hits.values():
+        kinds[kind] += 1
+    rels = sorted(hits)
+    return {"complete": bool(complete), "count": len(rels), "kinds": kinds, "paths": [_shown(rel) for rel in rels[:TARGET_CONFIG_IN_DATA]]}
+
+
+def _valid_config(summary, ok):
+    """記録の target_config が _config_summary の形で、数が互いに合い、complete が記録の status（ok は status が ok か）と合うか。
+    paths は、部分が空・.・.. でなく、最後の部分が（置き換えの U+FFFD を除いて）設定の物の名前に当たること"""
+    if not isinstance(summary, dict) or sorted(summary) != sorted(TARGET_CONFIG_KEYS):
+        return False
+    count, kinds, rels = summary["count"], summary["kinds"], summary["paths"]
+    if summary["complete"] is not ok or isinstance(count, bool) or not isinstance(count, int) or count < 0:
+        return False
+    if not isinstance(kinds, dict) or sorted(kinds) != sorted(TARGET_CONFIG_NAMES):
+        return False
+    if any(isinstance(n, bool) or not isinstance(n, int) or n < 0 for n in kinds.values()) or sum(kinds.values()) != count:
+        return False
+    if not isinstance(rels, list) or len(rels) != min(count, TARGET_CONFIG_IN_DATA):
+        return False
+    for rel in rels:
+        if not isinstance(rel, str):
+            return False
+        parts = rel.split("/")
+        if any(part in ("", ".", "..") for part in parts) or _config_kind(parts[-1].replace(REPLACEMENT, "")) is None:
+            return False
+    return True
+
+
 # ---- 記録 ----
 
 
@@ -497,6 +601,8 @@ def _base_record(target_real, run_id, phase, deps, limits):
         "digest": None,
         # LD-93 の (1)・LD-96 の (3)（比べる対象の外。digest に入れない）
         "link_network": {"count": 0, "paths": [], "git": []},
+        # LD-126 の (3)（比べる対象の外。digest に入れない。走査をしなかった記録は数え終えていない）
+        "target_config": _config_summary({}, False),
     }
 
 
@@ -734,6 +840,8 @@ def _walk_worktree(target_real, limit, budget):
             if count > limit:
                 raise _Stop("limit_worktree", {"stage": "worktree"})
             rel = prefix + name
+            # LD-126 の (3): 対象の設定の物の名前を数える（下の確かめの前。lstat の失敗・種類・畳む .git によらず、一覧の名前だけを見る）
+            _note_config(budget, rel, name)
             git_item = git_st is not None and st is not None and _same_entry(st, git_st)
             ignore_item = ignore_st is not None and st is not None and _same_entry(st, ignore_st)
             git_matched = git_matched or git_item
@@ -919,8 +1027,11 @@ def _snapshot_git(record, target_real, deps, limits, budget):
         if failed or st is None or _is_link(st) or not stat.S_ISDIR(st.st_mode):
             raise _Stop("git_error", {"call": "git_dir", "kind": "not_dir", "code": None})
         prefix = ".git/" if i == 0 else ".git-dir/"
-        walked = _walk(area, limits["git_entries"], "limit_git_entries", budget, _git_area_classifier(budget), _skip_git_area,
-                       prefix=prefix)
+        classify = _git_area_classifier(budget)
+        if _is_top_git_area(area, st, target_real):
+            # LD-126 の (3): 対象の最上位の .git のフォルダの中の設定の物も数える（相対パスは対象の根から）
+            classify = _config_classifier(budget, classify, ".git/")
+        walked = _walk(area, limits["git_entries"], "limit_git_entries", budget, classify, _skip_git_area, prefix=prefix)
         for rel, entry in walked.items():
             git_entries[prefix + rel] = entry
         if len(git_entries) > limits["git_entries"]:
@@ -949,14 +1060,17 @@ def take_snapshot(target, deps=None, limits=None, phase="before", run_id=None):
         if method == METHOD_GIT:
             _snapshot_git(record, target_real, deps, limits, budget)
         else:
-            record["entries"] = _walk(target_real, limits["entries"], "limit_entries", budget, _walk_classifier(budget), _skip_nested_index)
+            record["entries"] = _walk(target_real, limits["entries"], "limit_entries", budget,
+                                      _config_classifier(budget, _walk_classifier(budget)), _skip_nested_index)
         budget.check_time()
     except _Stop as stop:
         record = _unverifiable(record, stop.reasons, stop.detail)
         record["link_network"] = _network_summary(budget)
+        record["target_config"] = _config_summary(budget.config, False)
         return record
     record["counts"]["hashed_bytes"] = budget.used
     record["link_network"] = _network_summary(budget)
+    record["target_config"] = _config_summary(budget.config, record["status"] == STATUS_OK)
     return _finish(record)
 
 
@@ -1171,6 +1285,10 @@ def snapshot_envelope(run_id, deps=None, limits=None):
         "record": safe_io.to_slash(path),
         "link_network": {"count": record["link_network"]["count"], "paths": [_shown(rel) for rel in record["link_network"]["paths"]],
                          "git": [_shown(label) for label in record["link_network"].get("git") or []]},
+        # LD-126 の (3): 対象の設定の数え（記録と同じ値。相対パスは記録の前に表示の置き換えを通してある。表示の行は足さない。止める
+        # 判定と問の文は読む側が recorded_target_config で行う）
+        "target_config": dict(record["target_config"], kinds=dict(record["target_config"]["kinds"]),
+                              paths=list(record["target_config"]["paths"])),
     }
     if record["link_network"]["count"]:
         try:
@@ -1197,6 +1315,28 @@ def _load_before(deps, run_id):
     if not _valid_record(record) or record.get("run_id") != run_id or record.get("phase") != "before":
         return None, "before_invalid"
     return record, None
+
+
+def recorded_target_config(deps, run_id):
+    """LD-126 の (3)・N6: その実行の事前の記録（作業フォルダの tree-before.json）の、対象の中の Claude Code の設定の物の数え。
+    (summary, problem) を返す（run_id の形が違えば paths の BBError のまま）。
+    - summary は {"complete", "count", "kinds", "paths"}（記録の target_config の写し）。paths は対象の中の相対パス（/ 区切り）で、
+      生の綴りの昇順の先頭 TARGET_CONFIG_IN_DATA 件を表示の置き換え（_shown。隠し文字・制御文字・表せない文字を REPLACEMENT の
+      U+FFFD）に通したもの。count が paths の数より大きければ切り詰めている。対象の文字列なので、問の文に出す前に読む側が長さと
+      置き換えの有無で確かめる（N7。REPLACEMENT を含む値は、隠し文字などを含んでいた名前）
+    - problem は None（記録の status が ok で、数え終えた）・record_unverifiable（記録が検査不能で終わった。summary の数はそれまでに
+      見つけた分で、0 でも「無い」とは言えない）・record_missing（記録が無い）・record_invalid（読めない・schema・run_id・phase・
+      digest・target_config の形が合わない。target_config の無い前の版の記録を含む。summary は None）
+    読む側は、problem が None でないとき数を 0 と扱わない（止める側に倒す）"""
+    record, problem = _load_before(deps, run_id)
+    if problem is not None:
+        return None, "record_missing" if problem == "no_before" else "record_invalid"
+    ok = record.get("status") == STATUS_OK
+    summary = record.get("target_config")
+    if not _valid_config(summary, ok):
+        return None, "record_invalid"
+    copy = dict(summary, kinds=dict(summary["kinds"]), paths=list(summary["paths"]))
+    return copy, None if ok else "record_unverifiable"
 
 
 def _persist(deps, state, run_id, before, after):
