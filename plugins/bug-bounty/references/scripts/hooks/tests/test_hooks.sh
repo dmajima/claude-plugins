@@ -2281,6 +2281,7 @@ th_write_anchor_raw() {
 }
 th_write_copy() {
   # 端末の窓の写し（$1 created_epoch  $2 expires_epoch  [$3 run_id]）。開いた窓の形を作るので、閉じた印（L-6）は消す
+  mkdir -p -- "$TH_BASE/control/$TH_SID"
   rm -rf -- "$TH_BASE/control/$TH_SID/split-window.closed"
   printf '{"anchor":{"base_vm":"%s","created_at":"2026-11-29T00:00:00.000Z","plugin_root_sha256":"%s"},"created_epoch":%s,"expires_epoch":%s,"run_id":"%s","schema":"bb.split-window/1","session_id":"%s","updated_epoch":%s}\n' \
     "$TH_W_BASE_VM" "$TH_SUM_E" "$1" "$2" "${3:-$TH_RUN}" "$TH_SID" "$1" >"$TH_BASE/control/$TH_SID/split-window.json"
@@ -3134,8 +3135,12 @@ th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
 # 決まった場所に python があっても、錨の python の欄が hookrun の外（記録を書き出す偽の python）なら起動しない
 th_bind_py "$TH_FAKEPY0"
 th_write_anchor_raw "$TH_ENVPY" "$TH_BOUND_CFG" "$TH_CFG_SUM"
+# 区切り 3: 窓の中（端末の窓の写しが期限の内）の形で確かめる（写しを置けていないと窓の前の段と、記録しない PostToolUse になる）
+th_result hk-x-anchor-py-outside-copy "$([ -f "$TH_BASE/control/$TH_SID/split-window.json" ] || printf ' 窓の写しを置けていない')"
 th_vm_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
 th_check hk-x-anchor-py-outside 2 '記録した python を確かめられません' - "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
+th_result hk-x-anchor-py-outside-pre-nothing "$([ ! -e "$TH_TMP/env.dump" ] || printf ' hookrun の外の python が PreToolUse で動いた')"
+rm -f -- "$TH_TMP/env.dump"
 TH_CMD=$TH_CMD_POST
 th_post_input "{\"questions\":$TH_ASK_Q}" ",\"tool_response\":{\"answers\":$TH_ASK_A}"
 th_check hk-x-anchor-py-outside-post 0 - - "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
