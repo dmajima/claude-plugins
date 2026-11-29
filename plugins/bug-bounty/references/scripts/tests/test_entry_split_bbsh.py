@@ -487,6 +487,63 @@ class SetupHookrun(ShBase):
         self.assertIn("python3-venv", stderr)
 
 
+class TreeWalk(ShBase):
+    """N-2: bb.sh の bb_tree_writable は、一覧できない（-r が無い）・たどれない（-x が無い）フォルダを、空として通さず書き換えられる
+    側に数える（core/paths.plugin_tree_problem の OSError と同じ）。bb.sh から関数を取り出し、書き込みの権限の判定（bb_writable）を
+    「書けない」に差し替えた小さな bash で、関数を直に呼んで確かめる（持ち主の規則に先に当たらないように）"""
+
+    FUNCTIONS = ("bb_dir_listable", "bb_tree_writable", "bb_plugin_writable")
+
+    def setUp(self):
+        ShBase.setUp(self)
+        self.root = os.path.join(self.tmp, "plugin")
+        for rel in ("hooks/hooks.json", "references/safety/a.json", "references/scripts/entry/bb.sh", "references/scripts/core/x.py"):
+            self.write(os.path.join(self.root, *rel.split("/")))
+        text = bb_text()
+        bodies = []
+        for name in self.FUNCTIONS:
+            match = re.search(r"^%s\(\) \{\n.*?^\}\n" % name, text, re.M | re.S)
+            self.assertIsNotNone(match, name)
+            bodies.append(match.group(0))
+        lines = [
+            "BB_TREE_MAX=%s" % re.search(r"^BB_TREE_MAX=([0-9]+)$", text, re.M).group(1),
+            "BB_DIGEST_PARTS='%s'" % bb_constant("BB_DIGEST_PARTS"),
+        ] + bodies + [
+            "bb_writable() { return 1; }",
+            'if [ -n "${2:-}" ]; then',
+            '  bb_dir_listable() { [ "$1" != "$STUB_PATH" ] && [ -r "$1" ] && [ -x "$1" ]; }',
+            "fi",
+            'STUB_PATH=${2:-}',
+            'if bb_plugin_writable "$1"; then echo writable; else echo clean; fi',
+        ]
+        self.harness = self.write(os.path.join(self.tmp, "harness.sh"), "\n".join(lines) + "\n")
+
+    def walk(self, stub=""):
+        code, lines, stderr = self.run_sh(self.harness, safe_io.to_slash(self.root), stub, cwd=self.tmp)
+        self.assertEqual(code, 0, stderr)
+        return lines
+
+    def test_function_rows(self):
+        self.assertEqual(self.walk(), ["clean"])
+        for rel in ("references/scripts/core", "references/safety", "hooks"):
+            with self.subTest(rel=rel):
+                self.assertEqual(self.walk(safe_io.to_slash(self.root) + "/" + rel), ["writable"])
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "環境: フォルダの r と x の権限を外して確かめるのは root でない POSIX だけ")
+    def test_permission_rows(self):
+        folder = os.path.join(self.root, "references", "scripts", "core")
+        for mode in (0o000, 0o300, 0o100, 0o400):
+            with self.subTest(mode=oct(mode)):
+                os.chmod(folder, mode)
+                try:
+                    self.assertEqual(self.walk(), ["writable"])
+                    with mock.patch.object(paths, "plugin_writable", return_value=False):
+                        self.assertTrue(paths.plugin_tree_problem(self.root))
+                finally:
+                    os.chmod(folder, 0o700)
+        self.assertEqual(self.walk(), ["clean"])
+
+
 class BaseLinks(ShBase):
     """LD-128 の (5) の L-5: 基点の下の work・pending・control・registry のリンクは、B01 が作業フォルダと venv を作る前に止める
     （ホーム側の基点でも Cowork の W の基点でも）"""

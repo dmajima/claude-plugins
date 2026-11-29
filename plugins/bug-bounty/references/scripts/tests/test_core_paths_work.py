@@ -362,6 +362,41 @@ class PluginTree(unittest.TestCase):
         shutil.rmtree(os.path.join(self.root, "hooks"))
         self.assertTrue(paths.plugin_tree_problem(self.root))
 
+    def test_unlistable_folders_count_as_writable(self):
+        # N-2: 一覧できない（listdir の OSError）・たどれない（中の lstat の OSError）フォルダは、確かめ切れないので書き換えられる側
+        # （bb.sh の bb_dir_listable と同じ。bash の側は test_entry_split_bbsh.TreeWalk）
+        real_listdir = os.listdir
+        real_lstat = os.lstat
+        for rel, broken in (("references/scripts/core", "listdir"), ("references/safety", "listdir"), ("references/scripts/core", "lstat")):
+            target = os.path.normcase(os.path.join(self.root, *rel.split("/")))
+            with self.subTest(rel=rel, broken=broken):
+                def listdir(path, target=target, broken=broken):
+                    if broken == "listdir" and os.path.normcase(os.path.abspath(path)) == target:
+                        raise PermissionError("x")
+                    return real_listdir(path)
+
+                def lstat(path, target=target, broken=broken):
+                    if broken == "lstat" and os.path.normcase(os.path.dirname(os.path.abspath(path))) == target:
+                        raise PermissionError("x")
+                    return real_lstat(path)
+
+                with mock.patch.object(paths.os, "listdir", listdir), mock.patch.object(paths.os, "lstat", lstat):
+                    self.assertTrue(paths.plugin_tree_problem(self.root))
+        self.assertFalse(paths.plugin_tree_problem(self.root))
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "環境: フォルダの r と x の権限を外して確かめるのは root でない POSIX だけ")
+    def test_unlistable_folders_on_posix(self):
+        folder = os.path.join(self.root, "references", "scripts", "core")
+        # r も x も無い・r が無い（x と w だけ・x だけ）・x が無い（r だけ）
+        for mode in (0o000, 0o300, 0o100, 0o400):
+            with self.subTest(mode=oct(mode)):
+                os.chmod(folder, mode)
+                try:
+                    self.assertTrue(paths.plugin_tree_problem(self.root))
+                finally:
+                    os.chmod(folder, 0o700)
+        self.assertFalse(paths.plugin_tree_problem(self.root))
+
     def test_problems_use_the_tree(self):
         w = os.path.join(self.tmp, "W")
         os.makedirs(os.path.join(w, "target"))

@@ -408,10 +408,18 @@ bb_writable() {
   [ -w "$1" ] || [ -O "$1" ] || [ "${EUID:-}" = 0 ]
 }
 
+bb_dir_listable() {
+  # $1 のフォルダを一覧でき（-r）、たどれる（-x）か。どちらかが無いと中を確かめ切れない（core/paths.plugin_tree_problem は一覧や
+  # lstat の OSError で書き換えられる側にする。N-2）
+  [ -r "$1" ] && [ -x "$1" ]
+}
+
 bb_tree_writable() {
   # $1 の下の全部のファイルとフォルダ（リンクはたどらず、書き換えられる側に数える）に bb_writable を当てる。書き換えられる物が
-  # あれば 0。数えた数（BB_TREE_COUNT）が BB_TREE_MAX を超えたら、確かめ切れないので書き換えられる側（0）
+  # あれば 0。数えた数（BB_TREE_COUNT）が BB_TREE_MAX を超えたら、確かめ切れないので書き換えられる側（0）。一覧できない・たどれない
+  # フォルダも、確かめ切れないので書き換えられる側（0。空として通さない）
   local path
+  bb_dir_listable "$1" || return 0
   for path in "$1"/* "$1"/.[!.]* "$1"/..?*; do
     [ -e "$path" ] || [ -L "$path" ] || continue
     BB_TREE_COUNT=$((BB_TREE_COUNT + 1))
