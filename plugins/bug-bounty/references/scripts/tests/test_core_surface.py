@@ -121,6 +121,7 @@ PROFILE_MUTATIONS = (
     ("pattern_regex", lambda d: set_fact(d, "cowork", "vm_plugin_root_pattern", "(")),
     ("remote_missing", lambda d: d["unsupported"].pop("remote_value")),
     ("remote_env_shape", lambda d: d["unsupported"]["remote_env"].update({"value": "claude_code_remote"})),
+    ("egress_relay", lambda d: set_fact(d, "cowork", "egress_tls_relay", "relay")),
 )
 
 
@@ -429,7 +430,27 @@ class Gates(unittest.TestCase):
         # none と観測されたときだけ照会する。none でも assumed・relay と観測なら照会しない（L5）
         self.assertTrue(surface.customer_lookup_allowed(profiles(("cowork", "egress_tls_relay", "none")), "cowork", "work"))
         self.assertFalse(surface.customer_lookup_allowed(profiles(("cowork", "egress_tls_relay", "none", "assumed")), "cowork", "work"))
-        self.assertFalse(surface.customer_lookup_allowed(profiles(("cowork", "egress_tls_relay", "relay")), "cowork", "work"))
+        # relay の面の表は読み込みで止まる（invariants。下の test_relay_is_refused_on_read）。形の確かめを経ない表でも照会しない
+        relay = set_fact(profiles_fixture(), "cowork", "egress_tls_relay", "relay")
+        self.assertFalse(surface.customer_lookup_allowed(surface.Profiles(relay), "cowork", "work"))
+
+    def test_relay_is_refused_on_read(self):
+        # LD-128 の (5) の L-4・N-3: 中継の扱い（自身・自社の承認の問の文に中継を出す）を実装するまで、relay の面の表は
+        # lint を回さずに置いても、読み込みが SurfaceError で止まる（observed でも assumed でも）
+        for status in ("observed", "assumed"):
+            with self.subTest(status=status):
+                data = set_fact(profiles_fixture(), "cowork", "egress_tls_relay", "relay", status)
+                self.assertTrue(any("egress_tls_relay" in error for error in surface.invariants(data)))
+                self.assertTrue(surface.profile_errors(data))
+                with self.assertRaises(surface.SurfaceError):
+                    surface.parse_profiles(data)
+        # none と unknown は読める（印によらない）
+        for value, status in (("none", "observed"), ("none", "assumed"), ("unknown", "assumed"), ("unknown", "observed")):
+            with self.subTest(value=value, status=status):
+                p = surface.parse_profiles(set_fact(profiles_fixture(), "cowork", "egress_tls_relay", value, status))
+                self.assertEqual(p.value("cowork", "egress_tls_relay"), value)
+        self.assertEqual(surface.EGRESS_ALLOWED, ("none", "unknown"))
+        self.assertTrue(set(surface.EGRESS_ALLOWED) < set(surface.EGRESS_VALUES))
 
     def test_is_remote(self):
         for value, expect in (("true", True), (" TRUE ", True), ("True", True), ("false", False), ("1", False), ("", False), (None, False)):

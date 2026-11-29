@@ -29,6 +29,9 @@ STATUSES = ("assumed", "observed", "decided")
 TOOL_STATUSES = ("assumed", "observed")
 DYNAMIC_VALUES = ("allowed", "none")
 EGRESS_VALUES = ("unknown", "none", "relay")
+# 0.1.0 の面の表に置いてよい egress_tls_relay の値（relay は、中継があるときに自身・自社の承認の問の文へ中継を出す扱い
+# 〔12 の 3.7・LD-119 の (3)〕を実装するまで置かない。LD-128 の (5) の L-4・N-3。読み込みと lint の両方で拒む）
+EGRESS_ALLOWED = ("none", "unknown")
 HOOK_BASE_SOURCES = ("project_dir", "input_cwd")
 MAX_BYTES = 1024 * 1024
 
@@ -293,6 +296,9 @@ def invariants(data):
         errors.append("cowork の base は work（U13）")
     if value("cowork", "dynamic") != "none":
         errors.append("cowork の dynamic は none（U12。0.1.0 の Cowork では動的確認をしない）")
+    if value("cowork", "egress_tls_relay") not in EGRESS_ALLOWED:
+        errors.append("cowork の egress_tls_relay は none か unknown（relay は、中継があるときに自身・自社の承認の問の文へ中継を出す扱いを"
+                      "実装するまで置かない。LD-128 の (5) の L-4）")
     for name in ("cli", "desktop-code"):
         if value(name, "base") != "home":
             errors.append("%s の base は home（LD-115 の (1)）" % name)

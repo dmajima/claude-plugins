@@ -6,7 +6,7 @@
     "値はどれも {value, status} の入れ物に入れる。status は assumed（実機で確かめていない）・observed（観測の記録の参照 observed つき）・decided（決定の参照 decided つき）のどれか",
     "入口の値の一覧（entrypoints・unattended_entrypoints）には観測した値だけを入れる。推測で足さない。人のいない動かし方の入口の値は unattended_entrypoints に記録し、確認中にしない",
     "assumed の値は、試験の偽物で確かめた後に実機で観測し、observed にして観測の記録の参照（bbv-d の行・版・日付）を書く。assumed が 0 件になるまで公開しない（LD-124 の (2)。checks/surface_lint の公開の関門）",
-    "0.1.0 の不変条件（surface.invariants）: cli の provisional は false・cowork の base は work・cowork の dynamic は none・入口の値の一覧は面をまたいで重ならない"
+    "0.1.0 の不変条件（surface.invariants。読み込みと lint の両方で確かめる）: cli の provisional は false・cowork の base は work・cowork の dynamic は none・cowork の egress_tls_relay は none か unknown（relay は中継の扱いを実装するまで置かない）・入口の値の一覧は面をまたいで重ならない"
   ],
   "surfaces": {
     "cli": {

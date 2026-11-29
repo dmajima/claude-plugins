@@ -5,7 +5,8 @@
   （cli の provisional は false・cowork の base は work・cowork の dynamic は none・入口の値の一覧が面をまたいで重ならない）。
   unsupported の remote_env が core/envpolicy の READ_ALLOWED にあること。cowork の egress_tls_relay は none か unknown だけ
   （relay と観測されたときの「自身・自社の承認の問の文に中継を出す」〔12 の 3.7・LD-119 の (3)〕は未実装なので、relay の面の表を
-  拒む。LD-128 の (5) の L-4。実装は観測の後）
+  拒む。規則は core/surface.py の invariants〔EGRESS_ALLOWED〕に 1 つだけ置き、読み込み〔SurfaceError〕と lint の両方で効く。
+  LD-128 の (5) の L-4・N-3。実装は観測の後）
 - check_allowlist: references/safety/window-allowlist.json が /2 で、command_tools・file_tools・check_form の規則
   （host の名前は conditional に bb_forms、vm の名前は conditional に入れない・input_keys に実行されるものを変える鍵を置かない など）。
   面の表との突き合わせ（cowork の topology が split なら vm の名前がある）と、hooks/hooks.json の PreToolUse の matcher が * でない
@@ -27,8 +28,6 @@ from core import envpolicy, jsonio, surface
 PROFILES = "references/safety/surface-profiles.json"
 ALLOWLIST = "references/safety/window-allowlist.json"
 HOOKS_JSON = "hooks/hooks.json"
-# LD-128 の (5) の L-4: 中継（relay）の扱い（承認の問の文に中継を出す）を実装するまで、面の表に置いてよい egress_tls_relay の値
-EGRESS_ALLOWED = ("none", "unknown")
 
 
 def _load(root, rel, rule):
@@ -62,12 +61,6 @@ def check_profiles(root=None):
     if name not in envpolicy.READ_ALLOWED:
         problems.append(distribution.violation(PROFILES, 0, "surface.profiles",
                                                "unsupported.remote_env の %s が core/envpolicy の READ_ALLOWED に無い（B01 が読めない）" % name))
-    egress = profiles.value("cowork", "egress_tls_relay")
-    if egress not in EGRESS_ALLOWED:
-        problems.append(distribution.violation(
-            PROFILES, 0, "surface.profiles",
-            "cowork の egress_tls_relay が %s（none か unknown だけ。中継があるときに自身・自社の承認の問の文へ中継を出す扱いを"
-            "実装するまで置かない。LD-128 の (5) の L-4）" % egress))
     return problems
 
 

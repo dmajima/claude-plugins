@@ -44,15 +44,26 @@ def _material():
     return {("PyPI", "requests", "2.31.0"): [GHSA]}, records, kev, epss
 
 
-def _profiles_with_egress(value):
-    """実物の面の表の cowork の egress_tls_relay を observed の値に差し替えた表"""
+def _egress_data(value):
+    """実物の面の表の写し（辞書）の cowork の egress_tls_relay を observed の値に差し替えたもの"""
     data = copy.deepcopy(surface.load_profiles().data)
     data["surfaces"]["cowork"]["egress_tls_relay"] = {
         "value": value,
         "status": "observed",
         "observed": {"ref": "試験の観測の記録", "client_version": "2.1.330", "date": "2026-11-29"},
     }
-    return surface.parse_profiles(data)
+    return data
+
+
+def _profiles_with_egress(value):
+    """差し替えた表を、形と不変条件を確かめて読む（0.1.0 の不変条件は relay を拒むので、読めるのは none と unknown）"""
+    return surface.parse_profiles(_egress_data(value))
+
+
+def _unchecked_profiles_with_egress(value):
+    """差し替えた表を、形と不変条件を経ずに作る（照会の関門〔customer_lookup_allowed〕だけを確かめるため。relay の表は
+    読み込みでは作れないが、関門も relay では照会しない側であることを、読み込みの拒否とは別に確かめる）"""
+    return surface.Profiles(_egress_data(value))
 
 
 class CoworkQuery(unittest.TestCase):
@@ -141,12 +152,14 @@ class CoworkQuery(unittest.TestCase):
                 self.assertEqual(results["counts"]["out_of_release_scope"], 0)
 
     def test_ld119_observed_egress_decides_customer(self):
-        # 中継の無いことが観測されたら照会し、中継ありと観測されたら照会しない（面の表の値で決まる）
-        for value, withheld in (("none", False), ("relay", True), ("unknown", True)):
+        # 中継の無いことが観測されたら照会し、それ以外は照会しない（面の表の値で決まる）。relay の表は読み込みで拒まれる
+        # （test_ld119_relay_table_is_refused_on_read）ので、関門だけを確かめる行は形の確かめを経ない表で渡す
+        rows = (("none", _profiles_with_egress, False), ("unknown", _profiles_with_egress, True), ("relay", _unchecked_profiles_with_egress, True))
+        for value, make, withheld in rows:
             with self.subTest(egress=value):
                 self.fake.calls.clear()
                 self._prepare("cowork", asset_class="customer")
-                with mock.patch.object(surface, "load_profiles", return_value=_profiles_with_egress(value)):
+                with mock.patch.object(surface, "load_profiles", return_value=make(value)):
                     code, env = self._main(intel_net, "query")
                 self.assertEqual(code, 0)
                 if withheld:
@@ -154,6 +167,24 @@ class CoworkQuery(unittest.TestCase):
                 else:
                     self.assertEqual((env["reasons"], env["stop"]), ([], None))
                     self.assertTrue(self.fake.calls)
+
+    def test_ld119_relay_table_is_refused_on_read(self):
+        # 0.1.0 の不変条件（core/surface.py の invariants）: relay の面の表は読み込みで SurfaceError になる。顧客の資産の B19 は
+        # 表を読めないので内部エラー（終了コード 1）で止まり、何も送らない。自身の資産は表を読まずに今のまま照会する
+        data = _egress_data("relay")
+        with self.assertRaises(surface.SurfaceError):
+            surface.parse_profiles(data)
+        self._prepare("cowork", asset_class="customer")
+        with mock.patch.object(surface, "load_profiles", side_effect=lambda: surface.parse_profiles(data)):
+            with self.assertRaises(surface.SurfaceError) as caught:
+                intel_net.main(["intel", "query", "--run", support.RUN_ID], self.home.deps)
+        self.assertEqual(caught.exception.exit_code, 1)
+        self.assertEqual(self.fake.calls, [])
+        self._prepare("cowork", asset_class="self")
+        with mock.patch.object(surface, "load_profiles", side_effect=lambda: surface.parse_profiles(data)):
+            code, env = self._main(intel_net, "query")
+        self.assertEqual((code, env["reasons"], env["stop"]), (0, [], None))
+        self.assertTrue(self.fake.calls)
 
     def test_ld119_self_on_cowork_queries_and_guides_on_failure(self):
         # 自身・自社の資産は Cowork でも今のまま照会し、届かなければ未照合と許可先の案内
