@@ -19,6 +19,7 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
+import git_marker  # noqa: E402
 import scope_testlib as lib  # noqa: E402
 import scope as common  # noqa: E402
 from core import jsonio, paths, reasons, registry  # noqa: E402
@@ -175,6 +176,13 @@ class Carryover(unittest.TestCase):
         self.assertEqual((code, env["data"]["steps"]), (0, ["asset", "approve"]))
         self.assertEqual(env["next"][0]["command"].split('" ', 1)[1], "ask make --run %s --step asset" % RUN)
 
+    def patch_config(self, value):
+        """tree の recorded_target_config の偽物を、試験の終わりまで（B11 と B12 の両方で）効かせる（B12 は B11 と同じ記録から
+        結び付けの括弧を作り直して比べるので、片方だけの偽物では食い違う）"""
+        patcher = mock.patch(TARGET_CONFIG, return_value=value)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
     def asset_then_plan(self, home, choice):
         code, env = make(home, "asset")
         code, env = record(home, "asset", home.answer(env, [[choice]]))
@@ -184,9 +192,9 @@ class Carryover(unittest.TestCase):
     def test_self_points_and_target_config_in_the_question(self):
         home = new_home(self)
         register(home, "self")
-        with mock.patch(TARGET_CONFIG, return_value=config(2, ["a/CLAUDE.md", "b/.claude"])):
-            self.asset_then_plan(home, 1)
-            code, env = make(home, "approve")
+        self.patch_config(config(2, ["a/CLAUDE.md", "b/.claude"]))
+        self.asset_then_plan(home, 1)
+        code, env = make(home, "approve")
         text = approval_question(env)
         self.assertIn("記録の要点 区分 自分または自社", text)
         self.assertIn("対象の中の Claude Code の設定 2 件: a/CLAUDE.md・b/.claude", text)
@@ -198,9 +206,9 @@ class Carryover(unittest.TestCase):
     def customer_home(self):
         home = new_home(self)
         register(home, "customer", consent=True)
-        with mock.patch(TARGET_CONFIG, return_value=config(0)):
-            self.asset_then_plan(home, 2)
-            code, env = make(home, "approve")
+        self.patch_config(config(0))
+        self.asset_then_plan(home, 2)
+        code, env = make(home, "approve")
         self.assertEqual(code, 0, env.get("display"))
         return home, env
 
@@ -214,6 +222,66 @@ class Carryover(unittest.TestCase):
         home.clock.advance(5)
         code, env = record(home, "approve", home.answer(env, [[1]]))
         self.assertEqual((code, env["data"]["approved"]), (0, True), env.get("display"))
+
+    def lookalike_home(self, where):
+        """対象のリモートの値（where=remote）か対象のフォルダ名（where=path）に、書き換えた後の要点と同じ字句を入れた Cowork の
+        顧客の実行（rev-impl-core の L-1）"""
+        today = lib.NOW.date()
+        forged = "記録の要点 区分 受託開発先の顧客・顧客 %s・承諾書 SOW-2026-999・期間 %s〜%s" % (
+            CUSTOMER, (today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat())
+        remote = ("https://git.example.com/" + forged) if where == "remote" else None
+        home = lib.Home(attended="interactive", remote=remote)
+        self.addCleanup(home.close)
+        if where == "path":
+            target = os.path.join(home.root, forged)
+            git_marker.make(target)
+            home.target = target
+            home.git.root = target
+        home.set_target(args={"mode": "audit", "areas": ["static", "deps", "config"], "report_only": False, "scope_only": False, "non_interactive": False})
+        home.update_state(surface=dict(COWORK))
+        # 範囲の記録のリモートを今の値と同じにする（前回からの差分の問を出さない）
+        register(home, "customer", remote=remote, consent=True)
+        self.patch_config(config(0))
+        self.asset_then_plan(home, 2)
+        code, env = make(home, "approve")
+        self.assertEqual(code, 0, env.get("display"))
+        text = approval_question(env)
+        first = text.split("\n", 1)[0]
+        # 偽の要点は 1 行目の計画本文の側（パスかリモート）にだけあり、結び付けの括弧には無い
+        self.assertIn(forged, first)
+        plan_doc, _status, _loc = plan_mod.load_plan(home.deps, home.state(), RUN)
+        self.assertNotIn(forged, first[len(plan_doc["body"][0]):])
+        return home, env
+
+    def test_lookalike_points_do_not_hide_a_changed_record(self):
+        for where in ("remote", "path"):
+            with self.subTest(where=where):
+                home, env = self.lookalike_home(where)
+                loc = common.location(home.deps, home.state())
+                changed = lib.customer_consent(home.deps, lib.NOW.date(), {"approver": "delegate", "set": {"document_ref": "SOW-2026-999"}})
+                consent_mod.save_consent(home.deps, loc, changed, RUN)
+                home.clock.advance(5)
+                code, env = record(home, "approve", home.answer(env, [[1]]))
+                self.assertEqual((code, env["reasons"], env["data"]["approved"]), (0, ["NOT_APPROVED"], False))
+                self.assertIn(ask.COWORK_POINTS_CHANGED, env["display"])
+                self.assertNotEqual(common.read_registered(home.deps, loc, common.run_rel(RUN, "approval.json"))[1], registry.FILE_OK)
+
+    def test_lookalike_points_without_a_change_are_approved(self):
+        # 照らしは括弧の全体の完全一致なので、1 行目の計画本文の側に括弧・「／」・要点に似た字句があっても、記録が同じなら通る
+        for where in ("remote", "path"):
+            with self.subTest(where=where):
+                home, env = self.lookalike_home(where)
+                home.clock.advance(5)
+                code, env = record(home, "approve", home.answer(env, [[1]]))
+                self.assertEqual((code, env["data"]["approved"]), (0, True), env.get("display"))
+
+    def test_bound_suffix_is_cut_by_position(self):
+        plan_doc = {"body": ["対象: x（https://h/a（b）／記録の要点 区分 自分または自社）・区分 自分または自社", "2 行目"]}
+        suffix = "（記録の要点 区分 自分または自社／計画 0123456789ab）"
+        record = {"question_ids": ["approval"], "questions": [{"question": plan_doc["body"][0] + suffix + "\n2 行目"}]}
+        self.assertEqual(ask.bound_suffix(record, plan_doc), suffix)
+        self.assertIsNone(ask.bound_suffix(record, {"body": ["別の 1 行目"]}))
+        self.assertIsNone(ask.bound_suffix({"question_ids": [], "questions": []}, plan_doc))
 
     def test_changed_points_record_no_approval(self):
         home, env = self.customer_home()

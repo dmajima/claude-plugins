@@ -294,12 +294,17 @@ def binding_suffix(plan_doc, extra=()):
     return "（" + "／".join(parts) + "）"
 
 
-def approval_text(plan_doc, run_doc=None, scope_doc=None, extra=()):
-    """承認の問の文: 計画本文（8 行以内）の 1 行目の末尾に必須の項目を足したもの（行の数は変えない）。extra は Cowork の
-    記録の要点と対象の中の設定の数（K1・N7）"""
-    lines = list(plan_doc["body"][:MAX_BODY_LINES])
+def approval_suffix(plan_doc, run_doc=None, scope_doc=None, extra=()):
+    """承認の問の文の 1 行目の末尾の結び付けの括弧（B11 の approval_text と、B12 の K1 の照らしが同じ関数で作る）。extra は
+    Cowork の記録の要点と対象の中の設定の数（K1・N7）"""
     parts = (env_consent_text(run_doc), unbound_env_text(plan_doc, scope_doc)) + tuple(extra)
-    lines[0] = lines[0] + binding_suffix(plan_doc, parts)
+    return binding_suffix(plan_doc, parts)
+
+
+def approval_text(plan_doc, run_doc=None, scope_doc=None, extra=()):
+    """承認の問の文: 計画本文（8 行以内）の 1 行目の末尾に必須の項目（approval_suffix）を足したもの（行の数は変えない）"""
+    lines = list(plan_doc["body"][:MAX_BODY_LINES])
+    lines[0] = lines[0] + approval_suffix(plan_doc, run_doc, scope_doc, extra)
     return "\n".join(lines)
 
 
@@ -409,18 +414,38 @@ def question_text(record, qid):
     return question.get("question") if isinstance(question, dict) else None
 
 
-def cowork_points_problem(deps, state, run_doc, record, loc, today):
-    """K1 の B12 の照らし（Cowork の承認）: この実行で結び付いた ① があり、今の記録から作った要点が、結び付いた承認の問の文に
-    あるか。None（記録してよい）か display の 1 行"""
+def bound_suffix(record, plan_doc):
+    """結び付いた承認の問の文の 1 行目から、計画本文の 1 行目（plan_hash で縛った計画の body の先頭）の後ろ（結び付けの括弧）を
+    位置で切り出す。対象の実体パスやリモートの値（計画本文の 1 行目に入る。対象を作った者が決められる）の中の同じ字句は、括弧の
+    項目に数えない（rev-impl-core の L-1・LD-128）。形が合わなければ None"""
+    text = question_text(record, "approval")
+    body = plan_doc.get("body") if isinstance(plan_doc, dict) else None
+    head = body[0] if isinstance(body, list) and body and isinstance(body[0], str) else None
+    if not isinstance(text, str) or head is None:
+        return None
+    first = text.split("\n", 1)[0]
+    if not first.startswith(head):
+        return None
+    return first[len(head):]
+
+
+def cowork_points_problem(deps, state, run_doc, record, plan_doc, loc, today):
+    """K1 の B12 の照らし（Cowork の承認）: この実行で結び付いた ① があり、今の記録から作り直した結び付けの括弧（記録の要点・
+    対象の中の設定の数・承諾の期間・登録の印・送信先・計画ダイジェストの先頭）が、結び付いた承認の問の文の 1 行目の括弧と
+    完全に一致するか（括弧は bound_suffix で位置で切り出す。項目の中の「／」〔顧客名など〕で分け方が崩れないよう、括弧の全体で
+    比べる）。None（記録してよい）か display の 1 行"""
     asset = bound_asset(deps, state, run_doc)
     if asset is None:
         return COWORK_ASSET_UNBOUND
     consent_input = consent_doc = None
     if asset["class"] == "customer":
         _recorded_ok, consent_input, consent_doc = _customer_consent_state(deps, loc, run_doc, today)
-    points = scope_points(asset["class"], consent_doc, consent_input)
-    text = question_text(record, "approval")
-    if points is None or text is None or points not in text:
+    extra, stopped = cowork_approval_parts("ask record", deps, state["run_id"], asset["class"], consent_doc, consent_input)
+    if stopped is not None:
+        return COWORK_POINTS_CHANGED
+    scope_doc, _status, _loc = scope_guard.load_scope(deps, state, loc)
+    actual = bound_suffix(record, plan_doc)
+    if actual is None or actual != approval_suffix(plan_doc, run_doc, scope_doc, extra):
         return COWORK_POINTS_CHANGED
     return None
 
@@ -1441,7 +1466,7 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
         return _abort(cmd, run_id, deps, ["前回からの差分の確認（rerun の質問）に答えていないため、承認を記録しません。" + RESTART])
     if common.is_cowork(state, deps):
         # K1: この実行で結び付いた ① の区分と今の記録の要点が、結び付いた承認の問の文と一致するときだけ記録する（LD-126 の (2)）
-        problem = cowork_points_problem(deps, state, run_doc, record, loc, common.today(deps))
+        problem = cowork_points_problem(deps, state, run_doc, record, plan_doc, loc, common.today(deps))
         if problem is not None:
             return _abort(cmd, run_id, deps, [problem])
     choice = _single(answers, "approval", "abort")
