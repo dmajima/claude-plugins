@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# bb.sh の起動の部品（12-desktop-cowork-design の 3.6.1 の E1・LD-118 の (1)。入口の 2 つのスキルに同じ中身で置く）
+#   bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" <bb.sh のサブコマンド>（例: session start --mode audit。Cowork は末尾に --base work）
+# - 自分の綴り（<プラグインのルート>/skills/<スキル>/scripts/bb-start.sh）からプラグインのルートを字句で求め、
+#   references/scripts/entry/bb.sh があれば、引数と環境をそのまま渡して exec する（綴りの . と .. は bb.sh が字句で畳む）
+# - 無ければ FT-SF2 の封筒（終了コード 13）を出す。スキルは綴りを作り直さず、FT-SF2 を出して終える
+# - 関数を作らず、環境の変数を変えない（bb.sh の環境の印〔LD-89 の (1)〕を変えない）
+# bash 3.2 の書き方に限る。標準出力は封筒 1 行だけ
+start_self=${BASH_SOURCE[0]}
+start_self=${start_self//\\//}
+case $start_self in
+  /* | [A-Za-z]:/*) ;;
+  *) start_self="$PWD/$start_self" ;;
+esac
+start_root=
+case $start_self in
+  */skills/orchestrator-audit/scripts/bb-start.sh | */skills/maintain-references/scripts/bb-start.sh)
+    start_root=${start_self%/skills/*/scripts/bb-start.sh}
+    ;;
+esac
+start_entry="$start_root/references/scripts/entry/bb.sh"
+if [ -n "$start_root" ] && [ -f "$start_entry" ]; then
+  exec "$BASH" "$start_entry" "$@"
+fi
+# FT-SF2（references/fixed-text/fixed-texts.json の逐語。試験で突き合わせる）
+start_message='bug-bounty: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。'
+start_word='^[a-z]+$'
+start_cmd='?'
+if [ "${1:-}" = selftest ]; then
+  start_cmd=selftest
+elif [[ ${1:-} =~ $start_word ]] && [[ ${2:-} =~ $start_word ]]; then
+  start_cmd="$1 $2"
+fi
+printf '{"bb":"1","cmd":"%s","run_id":null,"ok":false,"exit":13,"stop":null,"reasons":[],"display":["%s"],"next":[],"data":{}}\n' "$start_cmd" "$start_message"
+exit 13

@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # venv の構築（08-impl-contracts の 2.3・5.12、SC-16・INV-42）
 #   bash setup_venv.sh <作業フォルダ>     （-WorkDir <作業フォルダ> も受け付ける）
+# - 受け付ける場所は 2 つの形だけ: bb.sh の作業フォルダ .claude/.local/plugins/bug-bounty/work/<run_id> と、分かれた形（Cowork）の
+#   フックの python のフォルダ .claude/.local/plugins/bug-bounty/hookrun/<run_id>（12-desktop-cowork-design の 3.4.5・LD-116。
+#   フックが端末のホーム側の基点に canary のときに作り、SessionEnd で消す）
 # - <作業フォルダ>/.venv を元の python の -I -B -m venv --without-pip で作る（依存のインストールとネットワークを使わない）
-# - 既に .venv があり、venv.json が無いか一致しないなら断る（記録の無い .venv を使わない）
-# - 最低の版は python 3.9。requirements.txt は標準ライブラリだけなので空
+# - 既に .venv があり、venv.json が無いか一致しないなら断る（記録の無い .venv を使わない。hookrun には venv.json を置かないので、
+#   既にある .venv は使わない）
+# - 最低の版は python 3.9。requirements.txt は標準ライブラリだけなので空。venv の部品（Debian 系では python3-venv）が要る
 # 人向けの行は標準エラーにだけ出す（bb.sh の標準出力は封筒 1 行だけ）
 # 終了コード: 0 構築・再利用 / 1 使い方 / 3 記録の無い .venv / 4 python が無い / 5 作成の失敗
 # bash 3.2 の書き方に限る
@@ -35,9 +39,9 @@ done
   exit 1
 }
 normalized=${work_dir//\\//}
-run_re='/\.claude/\.local/plugins/bug-bounty/work/r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
+run_re='/\.claude/\.local/plugins/bug-bounty/(work|hookrun)/r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
 if ! [[ $normalized =~ $run_re ]]; then
-  say "作業フォルダが .claude/.local/plugins/bug-bounty/work/<run_id> ではないので作りません"
+  say "作業フォルダが .claude/.local/plugins/bug-bounty/work/<run_id> か hookrun/<run_id> ではないので作りません"
   exit 1
 fi
 if [ ! -d "$work_dir" ] || [ -L "$work_dir" ]; then
@@ -102,11 +106,11 @@ if [ -z "$base" ]; then
 fi
 
 if ! "$base" -I -B -m venv --without-pip "$venv_dir" >&2; then
-  say "venv を作れません"
+  say "venv を作れません（venv の部品が要ります。Debian 系では python3-venv）"
   exit 5
 fi
 if [ ! -f "$venv_dir/pyvenv.cfg" ]; then
-  say "venv の pyvenv.cfg がありません"
+  say "venv の pyvenv.cfg がありません（venv の部品が要ります。Debian 系では python3-venv）"
   exit 5
 fi
 say "venv を作りました（python $version）"

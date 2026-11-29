@@ -3,6 +3,16 @@
 # - session start（B01）・canary check（B03）・session end（B31）の python の段はここで処理する
 # - ほかは担当のモジュールの main(argv, deps=None) に渡す（argv は REST の語の並びのまま）
 # - 想定外の例外は終了コード 1 と短い封筒にする（traceback を出さない。2.1 の 11）
+# Desktop 対応（12-desktop-cowork-design の 3.1.2・3.2.2 の 2・3.4.2・3.4.3 の 7・3.4.4 の 7・3.5。形は 13-desktop-contracts）:
+# - python の側の基点は、起動した venv の場所（<基点>/work/<R>/.venv）から求める（launch_deps。環境変数と引数から渡さない）。
+#   ホーム側の基点でなければ作業フォルダ W の基点として W の確かめ（core/paths.work_folder_problems）をもう一度行う
+# - B01 の --base work は、pending に作業フォルダの基点の欄（base_kind・base_vm・uname・plugin_digest）を書く
+# - B03 は面を surface.decide で決め（state.surface と窓の印の surface・topology・views）、canary-seen をその実行の run_id だけ
+#   数える。分かれた形（pending の base_kind が work）では、canary の記録の読み直し・時計の幅・錨の要約と自分の基点の実体パス・
+#   ダイジェスト・OS と綴り・フックの開く段の allow の行（allow.open）を照らし、確かめてから判定の記録の写しを空にする。
+#   窓を開くときは attended と provisional_issued を判定の前に戻す（M5）
+# - 分かれた形で窓を開いた実行の B04〜B30 は、判定の記録の写しで自分の命令の allow の行を探して使用済みとして残し、無ければ
+#   HOOK_NOT_CONFIRMED で止める（N1・N8）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -12,8 +22,9 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 import platform
+from datetime import timedelta
 
-from core import BBError, deps as deps_mod, envpolicy, fixedtext, jsonio, output, paths, reasons, registry, safe_io, schema, window
+from core import BBError, deps as deps_mod, envpolicy, fixedtext, hiddenchars, jsonio, output, paths, plugindigest, reasons, registry, safe_io, schema, surface, window
 
 # 3.1 の部品（M は B01 の --mode の値）
 PARTS = {
@@ -70,6 +81,10 @@ REST_FORMS = (
 BASH_ONLY = ("B02", "B32", "B34")
 # B01 は bb.sh が作った run_id を足して python を起動する（python の側だけの形）
 PY_B01_FORM = "session start --mode <M> --run <R>"
+# B01 の任意の --base work（12 の 3.4.2 の 1・5。Cowork で作業フォルダ W の基点を使う。窓の前の命令なので窓の許可形には無い）。
+# bb.sh の形と、bb.sh が run_id を足した python の側の形
+REST_B01_WORK_FORM = "session start --mode <M> --base work"
+PY_B01_WORK_FORM = "session start --mode <M> --base work --run <R>"
 
 USAGE_MESSAGE = "bb.sh の使い方の誤りです（未知のサブコマンドか、引数の形の誤り）"
 INTERNAL_MESSAGE = "内部エラーです。送信はしていません"
@@ -94,6 +109,48 @@ SEALED_SESSION_MESSAGE = "このセッションは診断の後のため、続き
 # （SessionEnd のフックが移した・利用者が外した）、窓の外の道具の呼び出しはフックが止めない
 WINDOW_LOST_IMPACT_SEALED = "窓が閉じられた後の手順を実行していない（窓を開いたセッションは封印のモードで、読み取りなどの一部の道具と、この実行の session end のほかの呼び出しはフックが止める）"
 WINDOW_LOST_IMPACT_UNSEALED = "窓が閉じられた後の手順を実行していない（窓を開いたセッションの封印も無いため、窓の外の道具の呼び出しはフックが止めない）"
+
+# ---- Desktop 対応の固定の文（12-desktop-cowork-design の 3.1.5・3.4.2・3.4.4 の 7・3.4.5・3.6.2・N9）----
+# 作業フォルダ W の確かめ（bb.sh の bash の段の BB_MSG_W・BB_MSG_W_PLUGIN と同じ文。試験で突き合わせる）
+WORK_FOLDER_MESSAGE = "Cowork では、Git のリポジトリの外に空の診断用のフォルダを作って接続し、対象はその中に置いてください"
+PLUGIN_WRITABLE_MESSAGE = "プラグインのフォルダが仮想マシンから書き換えられるため止めました"
+# B01 で bash の作業フォルダと python の基点の種類が食い違う（CLI の HOME と USERPROFILE の違いは今の文のまま）
+HOME_MISMATCH_MESSAGE = "bash が作った作業フォルダと python のホーム側の基点が食い違います（HOME と USERPROFILE を確かめてください）"
+WORK_BASE_IS_HOME_MESSAGE = "--base work の作業フォルダの基点がホーム側の基点と同じです（Cowork では、作業フォルダ W をホームの外に作ってください）"
+# B02 以降で、作業フォルダ W の基点の条件が外れた（W の直下・W/.claude・版管理の印・プラグインのフォルダが変わった）か、CLI の
+# HOME と USERPROFILE が違う
+WORK_BASE_LOST_MESSAGE = "作業フォルダの基点を確かめられないので止めました（Cowork では W の直下・W/.claude の中身・版管理の印・プラグインのフォルダを、CLI では HOME と USERPROFILE を確かめてください）"
+# B03 の不合格の表示（窓を開かない。HOOK_NOT_CONFIRMED）
+COPIES_MESSAGE = "bug-bounty が 2 つ有効です（Desktop から同期した写しと CLI で入れた写しなど）。片方を無効にしてください"
+SURFACE_TABLE_MESSAGE = "面の表か許可名（references/safety の surface-profiles.json・window-allowlist.json）を読めないため、窓を開きませんでした"
+TOOL_UNKNOWN_MESSAGE = "フックが見たシェルの道具の名前が許可名の表にないため、窓を開きませんでした"
+SIDE_BASE_MESSAGE = "シェルの道具の側と基点の種類が合わないため、窓を開きませんでした（Cowork のシェルでは session start に --base work を付け、CLI と Code の面では付けません）"
+SPLIT_CAUSE_MESSAGE = "窓を開きませんでした。原因の例: 端末の bash と python・作業フォルダ（W）の置き場所・bb.sh の綴り（ENTRY）の形・同じプラグインの 2 つの写し・フックの無効化（詳しくは references/ops/incident.md の 4 章）"
+SPLIT_DETAIL_MESSAGES = {
+    "anchor_mismatch": "フックの記録の作業フォルダの基点と、bb.sh の基点が違います",
+    "clock_skew": "端末と仮想マシンの時計のずれが、面の表の時計の幅を超えています",
+    "digest_mismatch": "フックが見たプラグインの中身と、仮想マシンのプラグインの中身が違います（版を合わせてください）",
+    "shape_mismatch": "フックと bb.sh の OS と綴りの形が、面の表の想定と違います",
+    "open_line": "フックが窓を開く段の記録（判定の記録の写しの allow の行）が見つかりません",
+}
+# canary.fail の決まった印（L4。印のほかの中身は出さない）
+CANARY_FAIL_MESSAGES = {
+    "w_location": "フックが作業フォルダ（W）の置き場所か W/.claude の中身を受け付けませんでした（ローカルの固定のドライブで、同期のフォルダと端末のホームの外に置き、W/.claude には .local だけを置いてください）",
+    "entry_shape": "フックが bb.sh の綴り（ENTRY）の形を受け付けませんでした（仮想マシンから見えるプラグインの置き場の型が未観測か、版のフォルダ名が違います）",
+    "anchor_write": "フックが端末の記録（錨）を書けませんでした（同じセッションで別の canary が先に記録したか、端末のホーム側の基点に書けません）",
+    "digest": "フックが見たプラグインの中身と、仮想マシンのプラグインの中身が違います（版を合わせてください）",
+    "os_shape": "フックと bb.sh の OS と綴りの形が、面の表の想定と違います",
+}
+VERSION_MESSAGE = "フックの側の Claude Code の版（%s）は、面の表で観測した版（%s）と違います（止めていません。観測の記録を確かめてください）"
+# B04〜B30 で判定の記録の写しに自分の命令の allow の行が無い（12 の 3.4.4 の 7）
+HOOK_LINE_MESSAGE = "フックの判定の記録が見つからないため止めました"
+HOOK_LINE_IMPACT = "フックが通した記録を確かめられない命令を実行していない（窓を開いたセッションは封印のモードのまま。続きの作業は新しいセッションで行う）"
+# surface.decide の不合格の理由 → state.hook.detail（13-desktop-contracts の 4.11。split_check は照合ごとの detail）
+SURFACE_DETAILS = {"profiles": "surface_table", "copies": "copies", "tool": "tool_unknown", "side_base": "side_base"}
+DETAIL_MESSAGES = {"copies": COPIES_MESSAGE, "surface_table": SURFACE_TABLE_MESSAGE, "tool_unknown": TOOL_UNKNOWN_MESSAGE, "side_base": SIDE_BASE_MESSAGE}
+# フックの開く段の allow の行の符号（13-desktop-contracts の 4.9。O2 が書く）と、窓の中の bb.sh の命令の符号の頭
+OPEN_LINE_CODE = "allow.open"
+FORM_LINE_PREFIX = "allow.form."
 
 
 class UsageError(BBError):
@@ -140,10 +197,17 @@ def rest_regexes(form_id):
 
 
 def classify(argv):
-    """(form_id, 値) を返す。bash だけの形・B01 の REST の形（run の無いもの）・合わない形は UsageError"""
+    """(form_id, 値) を返す。bash だけの形・B01 の REST の形（run の無いもの）・合わない形は UsageError。
+    B01 の --base work の形は、値に BASE（work）を足して返す"""
     values = match_form(argv, PY_B01_FORM)
     if values is not None:
         return "B01", values
+    values = match_form(argv, PY_B01_WORK_FORM)
+    if values is not None:
+        values["BASE"] = "work"
+        return "B01", values
+    if match_form(argv, REST_B01_WORK_FORM) is not None:
+        raise UsageError("このサブコマンドは bb.sh の段で処理します（python には渡しません）")
     for form_id, form in REST_FORMS:
         values = match_form(argv, form)
         if values is None:
@@ -296,15 +360,78 @@ def _work_paths(deps, run_id):
     }
 
 
+# ---- python の側の基点（12 の 3.4.2 の 6）----
+
+
+def launch_deps(prefix=None, home=None):
+    """本番の注入口を作る。python の側の基点を、起動した venv の場所（sys.prefix。<基点>/work/<R>/.venv）から求め、環境変数と
+    引数からは渡さない。(deps, 基点の種類)。種類は home（Path.home() の基点と同じ）・work（ほかの基点。W の確かめは呼び手）・
+    None（venv の場所が基点の形でない。今の既定の基点を使い、作業フォルダの照合が食い違いを止める）"""
+    prefix = sys.prefix if prefix is None else prefix
+    home = deps_mod.default_home_base() if home is None else home
+    base = paths.base_from_prefix(prefix)
+    if base is None:
+        return deps_mod.default_deps(), None
+    if safe_io.same_path(base, home):
+        return deps_mod.default_deps(), "home"
+    return deps_mod.default_deps(home_base=base), "work"
+
+
+def work_folder_error(problems, message=None):
+    """W の確かめに外れたときの終了コード 13（表示は固定の文。data.work_folder に問題の鍵）"""
+    if message is None:
+        message = PLUGIN_WRITABLE_MESSAGE if problems == [paths.W_PLUGIN_WRITABLE] else WORK_FOLDER_MESSAGE
+    return BBError(message, exit_code=13, data={"work_folder": list(problems)})
+
+
+def check_work_base(deps, message=None):
+    """作業フォルダ W の基点の確かめ（12 の 3.4.2 の 2 を python の側でもう一度）。外れたら work_folder_error"""
+    work_folder = paths.work_folder_of_base(deps.home_base)
+    problems = paths.work_folder_problems(work_folder, paths.plugin_root(), deps_mod.default_home_base()) if work_folder else [paths.W_NOT_ABSOLUTE]
+    if problems:
+        raise work_folder_error(problems, message)
+
+
+def _check_launch(form_id, values, launched, deps):
+    """本番の起動で、bash の作業フォルダの基点の種類と python の求めた基点の種類が合うか（B01 は --base の有無とも）"""
+    if form_id == "B01":
+        wanted = values.get("BASE", "home")
+        if wanted == "work" and launched == "home":
+            raise BBError(WORK_BASE_IS_HOME_MESSAGE, exit_code=13)
+        if wanted != "work" and launched == "work":
+            raise BBError(HOME_MISMATCH_MESSAGE, exit_code=13)
+        return
+    if launched == "work":
+        check_work_base(deps, WORK_BASE_LOST_MESSAGE)
+
+
+def _uname():
+    """bb.sh の側の OS の名前（uname -s と同じ値。pending の uname。形に合わなければ unknown）"""
+    name = os.uname().sysname if hasattr(os, "uname") else platform.system()
+    return name if schema.matches(schema.UNAME, name) else "unknown"
+
+
+def _work_pending_fields(deps):
+    """--base work の B01 が pending に書く欄（13-desktop-contracts の 4.2）。基点の実体パス・uname・プラグインのダイジェスト"""
+    return {
+        "base_vm": safe_io.to_slash(paths.home_base(deps)),
+        "uname": _uname(),
+        "plugin_digest": plugindigest.plugin_digest(paths.plugin_root()),
+    }
+
+
 # ---- B01 session start（python の段）----
 
 
-def session_start(deps, mode, run_id, interp):
+def session_start(deps, mode, run_id, interp, base_kind="home"):
+    """B01。base_kind が work（--base work）なら、作業フォルダ W の基点の確かめを行い、pending に基点の欄を書く"""
     work = require_work(deps, run_id)
     roots = paths.roots(deps)
     venv = paths.venv_dir(deps, run_id)
     if not safe_io.same_path(interp.prefix, venv):
-        raise BBError("bash が作った作業フォルダと python のホーム側の基点が食い違います（HOME と USERPROFILE を確かめてください）", exit_code=13)
+        raise BBError(HOME_MISMATCH_MESSAGE, exit_code=13)
+    if base_kind == "work":
+        check_work_base(deps)
     if mode != "selftest" and safe_io.exists(paths.global_stop_path(deps)):
         raise BBError(
             "停止ファイルが残っているので開始しません。削除してから始めてください: " + safe_io.to_slash(paths.global_stop_path(deps)),
@@ -357,7 +484,7 @@ def session_start(deps, mode, run_id, interp):
         display.append("前回までの実行で残った作業フォルダが %d 件あります（自動では消しません）: %s" % (leftover, safe_io.to_slash(paths.work_root(deps))))
     next_steps = []
     if mode in ("audit", "retest"):
-        nonce = window.issue_pending(deps, run_id, entry)
+        nonce = window.issue_pending(deps, run_id, entry, work=_work_pending_fields(deps) if base_kind == "work" else None)
         data["canary"] = {"nonce": nonce}
         rest = "--run %s --nonce %s" % (run_id, nonce)
         next_steps = [output.bash_next(entry, "canary fire " + rest), output.bash_next(entry, "canary check " + rest)]
@@ -385,61 +512,158 @@ def steps_before_canary(state):
     return False
 
 
-def canary_check(deps, run_id, nonce, entry_flags=None):
-    """B03。entry_flags は Bash の道具の環境の印（LD-89 の (1)。試験の注入口で、既定は envpolicy.entry_env_flags）"""
+def surface_tables():
+    """(面の表, 許可名の表)。読めない・形が違う方は None（surface.decide が unknown にする。13-desktop-contracts の 3 章の 1 行目）"""
+    found = []
+    for loader in (surface.load_profiles, surface.load_allowlist):
+        try:
+            found.append(loader())
+        except BBError:
+            found.append(None)
+    return found[0], found[1]
+
+
+def split_config(profiles):
+    """分かれた形の時計の幅（INV-S4）・読み直しの時間（INV-S5。面の表の cowork）と間隔（surface の定数）"""
+    return {
+        "skew_s": int(profiles.value("cowork", "skew_tolerance_s")),
+        "retry_ms": int(profiles.value("cowork", "read_retry_ms")),
+        "interval_ms": surface.READ_RETRY_INTERVAL_MS,
+    }
+
+
+def _own_command(interp, rest):
+    """bb.sh が自分の ENTRY と引数から作り直した命令の文字列（bash "<ENTRY>" <REST>）と、その SHA-256（UTF-8）"""
+    entry = entry_spelling((interp or Interp.current()).argv0)
+    command = 'bash "%s" %s' % (entry, rest)
+    return jsonio.sha256_hex(command)
+
+
+def _spelled(view):
+    try:
+        return surface.normalize_root(view)
+    except ValueError:
+        return None
+
+
+def split_checks(deps, run_id, nonce, pending, record, profiles, sid, config, interp=None):
+    """仮想マシンのシェルの canary の記録（分かれた形）の B03 の照合（12 の 3.1.2・3.4.3 の 7・3.4.4 の 7。13-desktop-contracts の
+    3 章の split_ok）。(合格か, detail)。detail は anchor_mismatch・clock_skew・digest_mismatch・shape_mismatch・open_line"""
+    if schema.validate(record, schema.CANARY_SPLIT) or schema.validate(pending, schema.PENDING_WORK):
+        return False, "shape_mismatch"
+    own = safe_io.to_slash(paths.home_base(deps))
+    anchor = record["anchor"]
+    # 錨の要約の基点（I1・INV-S1）と pending の基点が、自分の基点の実体パスと同じ（錨の run_id は canary.json の run_id）
+    if anchor["base_vm"] != own or pending["base_vm"] != own:
+        return False, "anchor_mismatch"
+    skew = timedelta(seconds=config["skew_s"])
+    issued = jsonio.parse_iso_utc(pending["issued_at"])
+    created = jsonio.parse_iso_utc(anchor["created_at"])
+    if created < issued - skew or created > deps.now() + skew:
+        return False, "clock_skew"
+    if record["plugin_digest"] != pending["plugin_digest"]:
+        return False, "digest_mismatch"
+    # OS と綴りが面の表の topology どおり（split なら、bb.sh の OS が vm_os で、フックの OS と違い、基点の 2 つの綴りが違う）
+    own_os = surface.os_family(pending["uname"])
+    host_view = _spelled(record["base_host"])
+    if own_os != profiles.value("cowork", "vm_os") or host_view is None:
+        return False, "shape_mismatch"
+    alike = record["hook_os"] == own_os or host_view == _spelled(own)
+    same = record["hook_os"] == own_os and host_view == _spelled(own)
+    topology = profiles.value("cowork", "topology")
+    if (topology == "split" and alike) or (topology != "split" and not same):
+        return False, "shape_mismatch"
+    # フックが開く段の最後に書いた B03 の allow の行（I-1・N1。分かれた形の B03 だけ）を、判定の記録の写しの中から読み直しの待ちつきで
+    try:
+        sha = _own_command(interp, "canary check --run %s --nonce %s" % (run_id, nonce))
+    except BBError:
+        return False, "open_line"
+    ttl = timedelta(seconds=surface.HOOK_LINE_TTL_S)
+
+    def attempt():
+        now = deps.now()
+        lines = window.read_hook_copy(deps, sid, surface.HOOK_COPY_MAX_BYTES)
+        return window.find_hook_line(lines, OPEN_LINE_CODE, sha, max(issued - skew, now - ttl - skew), now + skew)
+
+    try:
+        line = window.read_retry(deps, attempt, config["retry_ms"], config["interval_ms"])
+    except window.HookCopyTooLarge:
+        return False, "open_line"
+    if line is None:
+        return False, "open_line"
+    return True, None
+
+
+def _views(deps, record):
+    """bb.sh の窓の印の views（分かれた形の基点の 2 つの綴り。host は canary.json の base_host を、制御文字と隠し文字の表で確かめて
+    から写す。合わなければ null。12 の 3.4.2 の 7・L4）"""
+    host = record.get("base_host")
+    if not isinstance(host, str) or not host or len(host) > 4096 or hiddenchars.has_hidden(host) or any(ord(ch) < 0x20 for ch in host):
+        host = None
+    return {"vm": safe_io.to_slash(paths.home_base(deps)), "host": host}
+
+
+def _version_line(profiles, record):
+    """N9: フックの側の Claude Code の版が、面の表の cowork の observed の版と違えば表示の 1 行（形の合わない版は出さない。I-4）"""
+    version = surface.clean_version(record.get("client_version"))
+    observed = sorted(profiles.observed_versions("cowork")) if profiles is not None else []
+    if version is None or not observed or version in observed:
+        return None
+    return VERSION_MESSAGE % (version, "・".join(observed))
+
+
+def canary_check(deps, run_id, nonce, entry_flags=None, interp=None):
+    """B03。entry_flags は Bash の道具の環境の印（LD-89 の (1)。試験の注入口で、既定は envpolicy.entry_env_flags）。
+    interp は分かれた形の命令の作り直しに使う bb.sh の綴り（cli.py の起動の綴り。既定は今の python）"""
     require_work(deps, run_id)
     state = window.load_state(deps, run_id)
     # LD-87 の (5): B03 は 1 つの実行で 1 回だけ（窓の中で再実行して state.hook を書き換え、窓の消失の検出を外す経路を塞ぐ）。
     # 状態を変えずに使い方の誤り（終了コード 2）で返す
     if state.get("hook") is not None:
         raise UsageError(CANARY_TWICE_MESSAGE)
-    result = window.check_canary(deps, run_id, nonce, entry_flags)
     pending, _status = window.read_pending(deps, nonce)
+    base_kind = window.pending_base_kind(pending)
+    profiles, table = surface_tables()
+    config = split_config(profiles) if base_kind == "work" and profiles is not None else None
+    result = window.check_canary(deps, run_id, nonce, entry_flags, split=config)
+    record = result["record"] or {}
+    sid = result["session_id"] if result["confirmed"] else None
+    # I-b: canary-seen はその実行の run_id のものだけ数える（2 つ以上なら同じプラグインの 2 つの写し）
+    seen = len(window.canary_seen_roots(deps, sid, run_id)) if sid else 0
+    tool_name = record.get("tool_name")
+    side = "host" if tool_name is None else (table.side_of(tool_name) if table is not None else None)
+    split_ok, split_detail = None, None
+    if result["confirmed"] and side == "vm" and base_kind == "work" and config is not None and seen < 2:
+        split_ok, split_detail = split_checks(deps, run_id, nonce, pending, record, profiles, sid, config, interp)
+    decided = surface.decide(profiles, table, result["confirmed"], tool_name, record.get("hook_entrypoint"), base_kind, split_ok=split_ok, seen=seen)
+    decided["client_version"] = surface.clean_version(record.get("client_version"))
+    split = base_kind == "work"
     detail = result["detail"]
+    if result["confirmed"] and decided["name"] == surface.UNKNOWN:
+        detail = split_detail if decided["reason"] == "split_check" and split_detail else SURFACE_DETAILS.get(decided["reason"], "no_record")
     # LD-94 の (3): B03 の前に手順が進んでいた実行は、canary の記録が合っても合格にしない（窓の無いまま進んだ段を含む実行を
     # 「フック確認済み」にしない）。canary の記録が合わないときは、その理由（detail）のまま
     progressed = steps_before_canary(state)
-    if result["confirmed"] and progressed:
+    if result["confirmed"] and decided["name"] != surface.UNKNOWN and progressed:
         detail = "steps_before"
     opened = None
-    if result["confirmed"] and not progressed:
-        venv = _venv_record(deps, run_id)
-        capability = {
-            "deny_effective": True,
-            "permission_mode": result["permission_mode"],
-            "agent_context": result["agent_context"],
-            "canary_at": result["record"]["observed_at"],
-        }
-        try:
-            opened = window.create_window(
-                deps,
-                result["session_id"],
-                run_id,
-                state["mode"],
-                venv,
-                pending["entry"],
-                _work_paths(deps, run_id),
-                capability,
-            )
-        except window.WindowUnsafe:
-            detail = "unsafe_paths"
-        if opened is not None:
-            # LD-95 の (4): 窓を開くときに、そのセッションの回答の記録（answers・answers-used）を消す（窓の前に置いた記録を、窓の中の
-            # B12 に使わせない）。窓を開いた後に消す（窓の中ではモデルが制御面に書けない）。消せなければ窓を閉じて、開かなかった扱い
+    if result["confirmed"] and decided["name"] != surface.UNKNOWN and not progressed:
+        # M5（12 の 3.2.2 の 2）: 窓を開くときは、attended を判定の前（null）に戻し、provisional_issued を消す（窓の前に state.json に
+        # 書かれた値を使わせない）。書けなければ窓を開かない（BBError のまま返る）
+        state["attended"] = None
+        state.pop("provisional_issued", None)
+        window.save_state(deps, run_id, state)
+        ready = True
+        if split:
+            # 12 の 3.4.4 の 7: allow の行を確かめた後に判定の記録の写しを空にする（窓の前に書かれた行を使わせない）
             try:
-                window.clear_answers(deps, result["session_id"])
+                window.clear_hook_copy(deps, sid)
             except (safe_io.SafeIOError, OSError):
-                window.close_window(deps, result["session_id"])
-                opened = None
+                ready = False
                 detail = "unsafe_paths"
-        if opened is not None:
-            # LD-87 の (1): 窓を開いたセッションに封印を置く（窓を閉じても残る）。置けなければ窓も閉じて、開かなかった扱いにする
-            # （封印の無い窓を残さない。封印を先に置くと、窓を開けなかったときに静的・設定・依存まで止まるので後に置く）
-            try:
-                window.create_seal(deps, result["session_id"], run_id)
-            except (window.WindowUnsafe, safe_io.SafeIOError):
-                window.close_window(deps, result["session_id"])
-                opened = None
+        if ready:
+            opened = _open_window(deps, run_id, state, result, pending, decided, record if split else None)
+            if opened is None:
                 detail = "unsafe_paths"
     if pending is not None:
         window.remove_pending(deps, nonce)
@@ -449,6 +673,10 @@ def canary_check(deps, run_id, nonce, entry_flags=None):
         state["hook"] = {"status": "confirmed", "detail": None, "at": now}
     else:
         state["hook"] = {"status": "not_confirmed", "detail": detail, "at": now}
+    marks = window.canary_fail_marks(deps, run_id) if split and opened is None else []
+    if marks:
+        state["hook"]["mark"] = marks[0]
+    state["surface"] = decided
     state["steps"].append({"cmd": "canary check", "at": now})
     window.save_state(deps, run_id, state)
     data = {
@@ -465,7 +693,63 @@ def canary_check(deps, run_id, nonce, entry_flags=None):
         display.append(ENTRY_ENV_MESSAGE % "・".join(envpolicy.entry_env_names(result["entry_env_flags"])))
     if progressed:
         display.append(STEPS_BEFORE_MESSAGE)
+    if opened is None and detail in DETAIL_MESSAGES:
+        display.append(DETAIL_MESSAGES[detail])
+    if split:
+        if opened is None and detail in SPLIT_DETAIL_MESSAGES:
+            display.append(SPLIT_DETAIL_MESSAGES[detail])
+        display.extend(CANARY_FAIL_MESSAGES[mark] for mark in marks)
+        if result["confirmed"]:
+            line = _version_line(profiles, record)
+            if line:
+                display.append(line)
+        if opened is None:
+            display.append(SPLIT_CAUSE_MESSAGE)
     return output.envelope("canary check", run_id, 0, reasons=reason_codes, display=display, data=data)
+
+
+def _open_window(deps, run_id, state, result, pending, decided, split_record):
+    """窓の印・回答の記録の初期化・封印（今の B03 の順）。開けなければ None（開いた物は閉じる）。split_record は分かれた形の
+    canary の記録（窓の印の views を作る。CLI は None）"""
+    venv = _venv_record(deps, run_id)
+    capability = {
+        "deny_effective": True,
+        "permission_mode": result["permission_mode"],
+        "agent_context": result["agent_context"],
+        "canary_at": result["record"]["observed_at"],
+    }
+    sid = result["session_id"]
+    try:
+        opened = window.create_window(
+            deps,
+            sid,
+            run_id,
+            state["mode"],
+            venv,
+            pending["entry"],
+            _work_paths(deps, run_id),
+            capability,
+            surface=decided["name"],
+            topology=decided["topology"],
+            views=_views(deps, split_record) if split_record is not None else None,
+        )
+    except window.WindowUnsafe:
+        return None
+    # LD-95 の (4): 窓を開くときに、そのセッションの回答の記録（answers・answers-used）を消す（窓の前に置いた記録を、窓の中の
+    # B12 に使わせない）。窓を開いた後に消す（窓の中ではモデルが制御面に書けない）。消せなければ窓を閉じて、開かなかった扱い
+    try:
+        window.clear_answers(deps, sid)
+    except (safe_io.SafeIOError, OSError):
+        window.close_window(deps, sid)
+        return None
+    # LD-87 の (1): 窓を開いたセッションに封印を置く（窓を閉じても残る）。置けなければ窓も閉じて、開かなかった扱いにする
+    # （封印の無い窓を残さない。封印を先に置くと、窓を開けなかったときに静的・設定・依存まで止まるので後に置く）
+    try:
+        window.create_seal(deps, sid, run_id)
+    except (window.WindowUnsafe, safe_io.SafeIOError):
+        window.close_window(deps, sid)
+        return None
+    return opened
 
 
 # ---- B31 session end（python の段。venv と作業フォルダの削除は bash の段）----
@@ -547,6 +831,75 @@ def window_lost_envelope(cmd, run_id, sealed=False):
     return output.envelope(cmd, run_id, 10, stop=stop, display=display, next_=next_steps, data={"window": "lost"})
 
 
+def split_window(state):
+    """分かれた形で窓を開いた実行か（state.hook が confirmed で state.surface.topology が split。bb.sh は端末の錨を読めないので
+    state で見分ける。12 の 3.4.4 の 7）"""
+    hook = state.get("hook") if isinstance(state, dict) else None
+    found = state.get("surface") if isinstance(state, dict) else None
+    return isinstance(hook, dict) and hook.get("status") == "confirmed" and isinstance(found, dict) and found.get("topology") == "split"
+
+
+def hook_line_check(deps, run_id, state, form_id, argv, interp=None):
+    """12 の 3.4.4 の 7（H1 の (3)・N1・N8）: 分かれた形の B04〜B30 は、判定の記録の写しの中から、自分の命令（bash "<ENTRY>" <REST>）
+    の SHA-256 の allow の行（code は allow.form.<段の ID>）を、窓の確認の時刻 − 幅より後・今 −（60 秒 + 幅）より後・今 + 幅より前・
+    未使用の行として、200 ミリ秒おきに最長 2 秒（面の表の read_retry_ms）探す。見つかれば state.hook_lines_used に残して True。
+    無い・写しが 16 MiB を超える・面の表を読めないときは False（呼び手が HOOK_NOT_CONFIRMED で止める）"""
+    profiles, _table = surface_tables()
+    if profiles is None:
+        return False
+    config = split_config(profiles)
+    skew = timedelta(seconds=config["skew_s"])
+    ttl = timedelta(seconds=surface.HOOK_LINE_TTL_S)
+    sid = state.get("session_id")
+    try:
+        opened_at = jsonio.parse_iso_utc(state["hook"]["at"])
+        sha = _own_command(interp, " ".join(argv))
+    except (BBError, jsonio.JsonError, KeyError, TypeError):
+        return False
+    used = [window.hook_line_key(item) for item in state.get("hook_lines_used", []) if isinstance(item, dict)]
+    code = FORM_LINE_PREFIX + form_id
+
+    def attempt():
+        now = deps.now()
+        lines = window.read_hook_copy(deps, sid, surface.HOOK_COPY_MAX_BYTES)
+        return window.find_hook_line(lines, code, sha, max(opened_at - skew, now - ttl - skew), now + skew, used)
+
+    try:
+        line = window.read_retry(deps, attempt, config["retry_ms"], config["interval_ms"])
+    except window.HookCopyTooLarge:
+        return False
+    if line is None:
+        return False
+    item = {"command_sha256": line["command_sha256"], "at": line["at"]}
+    if line.get("tool_use_id") is not None:
+        item["tool_use_id"] = line["tool_use_id"]
+    used_lines = state.get("hook_lines_used")
+    state["hook_lines_used"] = (list(used_lines) if isinstance(used_lines, list) else []) + [item]
+    window.save_state(deps, run_id, state)
+    return True
+
+
+def _note_hook_line(deps, run_id):
+    """B04〜B30 の停止を state.hook.detail に hook_line と残す（status は confirmed のまま。窓の外の扱いに変えると、続く段が
+    判定の記録の照らしを通らずに動くため）。残せなくても停止は変えない"""
+    try:
+        state = window.load_state(deps, run_id)
+        if isinstance(state.get("hook"), dict):
+            state["hook"]["detail"] = "hook_line"
+            window.save_state(deps, run_id, state)
+    except Exception:
+        output.note("判定の記録が見つからない停止を state に残せませんでした")
+
+
+def hook_line_envelope(cmd, run_id):
+    """12 の 3.4.4 の 7: 判定の記録の写しに自分の命令の許可が無いときの停止（終了コード 10・HOOK_NOT_CONFIRMED。session end へ）"""
+    stop = reasons.book().stop("HOOK_NOT_CONFIRMED", impact=HOOK_LINE_IMPACT)
+    entry = _fallback_entry()
+    next_steps = [output.bash_next(entry, "session end --run " + run_id)] if entry else []
+    display = [HOOK_LINE_MESSAGE] + reasons.display_lines(stop)
+    return output.envelope(cmd, run_id, 10, stop=stop, display=display, next_=next_steps, data={"window": "hook_line"})
+
+
 def _record_started(deps, run_id, form_id):
     """起動する B04〜B30 の段の ID を state.steps_started に（LD-98 の (3)）、対象を読む段なら state.read_steps にも（LD-85）足す
     （同じ ID は 1 回だけ。起動の順。1 回の書き込み）。読めない・書けなければ BBError（呼び手は段を起動しない）"""
@@ -578,13 +931,16 @@ def main(argv, deps=None, out=None, interp=None):
     run_id = None
     output.configure(sanitizer=_load_sanitizer())
     try:
-        deps = deps_mod.ensure(deps)
         form_id, values = classify(argv)
         run_id = values.get("R")
+        if deps is None:
+            # 12 の 3.4.2 の 6: 本番は python の側の基点を venv の場所から求め、bash の作業フォルダの基点の種類と照らす
+            deps, launched = launch_deps()
+            _check_launch(form_id, values, launched, deps)
         if form_id == "B01":
-            env = session_start(deps, values["M"], run_id, interp or Interp.current())
+            env = session_start(deps, values["M"], run_id, interp or Interp.current(), base_kind=values.get("BASE", "home"))
         elif form_id == "B03":
-            env = canary_check(deps, run_id, values["N"])
+            env = canary_check(deps, run_id, values["N"], interp=interp)
         elif form_id == "B31":
             env = session_end(deps, run_id)
         else:
@@ -602,6 +958,11 @@ def main(argv, deps=None, out=None, interp=None):
                     extended = None
                 if window_lost(state, extended, form_id):
                     return output.emit(window_lost_envelope(cmd, run_id, _sealed_quietly(deps, state)), out)
+                # 12 の 3.4.4 の 7: 分かれた形で窓を開いた実行の B04〜B30 は、フックの判定の記録の写しで自分の命令の許可を確かめる
+                # （幻の窓の補いの検出。無ければ段を起動しない）
+                if form_id in WINDOW_FORMS and split_window(state) and not hook_line_check(deps, run_id, state, form_id, argv, interp):
+                    _note_hook_line(deps, run_id)
+                    return output.emit(hook_line_envelope(cmd, run_id), out)
             if form_id in WINDOW_FORMS:
                 # LD-98 の (3): B04〜B30 は、起動した時点で（終了コードによらず）state.steps_started に記録する（B03 の
                 # steps_before が見る）。LD-85 の穴の補い: 対象を読む段は state.read_steps にも記録する（範囲を変える段の判定が、

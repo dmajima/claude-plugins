@@ -7,6 +7,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -44,6 +45,13 @@ BASH = find_bash()
 
 def sample_rest(form):
     return [SAMPLES[token[1:-1]] if token.startswith("<") else token for token in form.split(" ")]
+
+
+def bb_text_constant(name):
+    """bb.sh の固定文の定数（NAME='…' の行）の値（無ければ None）"""
+    with open(BB, "r", encoding="utf-8") as handle:
+        match = re.search(r"^%s='([^']*)'$" % name, handle.read(), re.M)
+    return match.group(1) if match else None
 
 
 @unittest.skipIf(BASH is None, "bash が見つからない")
@@ -193,12 +201,40 @@ class RecordedPython(BbShBase):
                 code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE)
                 self.assertEqual((code, env["display"]), (13, bash_message))
 
+    def real_venv(self):
+        """作業フォルダの .venv に本物の venv を作り、venv.json に記録する。python の段の基点は起動した venv の場所から求める
+        （12-desktop-cowork-design の 3.4.2 の 6）ので、記録する python は作業フォルダの venv のものにする（試験の python の
+        sys.prefix の形〔selftest ではホーム側の基点の work/<run_id>/.venv〕に頼らない）"""
+        venv = os.path.join(self.work(), ".venv")
+        done = subprocess.run([sys.executable, "-I", "-B", "-m", "venv", "--without-pip", venv], stdin=subprocess.DEVNULL, capture_output=True,
+                              encoding="utf-8", errors="replace", timeout=300)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        python = os.path.join(venv, "Scripts", "python.exe") if os.name == "nt" else os.path.join(venv, "bin", "python")
+        cfg = os.path.join(venv, "pyvenv.cfg")
+        with open(cfg, "rb") as handle:
+            digest = jsonio.sha256_hex(handle.read())
+        self.venv_record(python=safe_io.to_slash(python), python_realpath=safe_io.to_slash(python), pyvenv_cfg=safe_io.to_slash(cfg),
+                         pyvenv_cfg_sha256=digest)
+
+    def venv_record(self, **overrides):
+        record = {
+            "schema": "bb.venv/1",
+            "run_id": RUN,
+            "base_executable": None,
+            "base_prefix": safe_io.to_slash(sys.base_prefix),
+            "python_version": "3.9.0",
+            "created_at": "2026-11-23T01:02:03.000Z",
+        }
+        record.update(overrides)
+        self.write(os.path.join(self.work(), "venv.json"), jsonio.jsonl_line(record))
+
     def test_hands_over_to_recorded_python(self):
-        self.venv_json()
-        code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE)
+        self.real_venv()
+        code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE, timeout=300)
         # python の段まで届き、state.json が無いので python が 13 を返す（bash の段の文とは違う）
         self.assertEqual(code, 13)
         self.assertIn("state.json", env["display"][0])
+        self.assertNotIn(env["display"][0], (bb_text_constant("BB_MSG_VENV"), bb_text_constant("BB_MSG_NO_WORK")))
 
 
 class SetupScripts(BbShBase):

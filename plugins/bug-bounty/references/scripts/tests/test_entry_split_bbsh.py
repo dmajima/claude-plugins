@@ -1,0 +1,483 @@
+# bb.sh の bash の段の Desktop 対応の試験（12-desktop-cowork-design の 3.4.2・3.6・3.8.1、LD-112 の (5)・LD-115・LD-118・LD-120）
+# - B01 の --base work: 作業フォルダ W の確かめ（core/paths.work_folder_problems と同じ規則。同じ偽物で bash と python を突き合わせる）
+# - B02 以降の作業フォルダの探し（ホーム側の基点・作業ディレクトリの W の基点・両方にあれば止める）
+# - クラウドのセッション（CLAUDE_CODE_REMOTE）の SURFACE_UNSUPPORTED・sha256sum か shasum の無い PATH・HOME が空のときの USERPROFILE
+# - ENTRY の字句の正規化（. と ..）・起動の部品 bb-start.sh（FT-SF2）・data.entry とフックの CLAUDE_PLUGIN_ROOT の綴りの一致（I-d）
+# - setup_venv.sh の hookrun/<run_id> と venv の部品の表示
+# HOME（Windows は USERPROFILE も）を一時フォルダに差し替えて、利用者のホーム側の基点に触れない。ネットワークは使わない
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import json
+import os
+import re
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+from unittest import mock
+
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+_SCRIPTS = os.path.dirname(_TESTS)
+if _SCRIPTS not in sys.path:
+    sys.path[:0] = [_SCRIPTS]
+
+from core import envpolicy, fixedtext, output, paths, plugindigest, reasons, safe_io, schema, surface  # noqa: E402
+from entry import dispatch  # noqa: E402
+from hooks import guard  # noqa: E402
+from test_entry_bbsh import BASH  # noqa: E402  （Git Bash か POSIX の bash の探し方は bb.sh の試験と同じ）
+
+BB = os.path.join(_SCRIPTS, "entry", "bb.sh")
+SETUP = os.path.join(_SCRIPTS, "setup", "setup_venv.sh")
+PLUGIN = paths.plugin_root()
+STARTS = [os.path.join(PLUGIN, "skills", name, "scripts", "bb-start.sh") for name in ("orchestrator-audit", "maintain-references")]
+RUN = "r20261129T010203Z-1a2b3c4d"
+NONCE = "0123456789abcdef0123456789abcdef"
+REL = (".claude", ".local", "plugins", "bug-bounty")
+ENVELOPE_KEYS = ["bb", "cmd", "run_id", "ok", "exit", "stop", "reasons", "display", "next", "data"]
+WORK_START = ["session", "start", "--mode", "audit", "--base", "work"]
+
+
+def bb_text():
+    with open(BB, "r", encoding="utf-8") as handle:
+        return handle.read()
+
+
+def bb_constant(name):
+    match = re.search(r"^%s='([^']*)'$" % name, bb_text(), re.M)
+    return match.group(1) if match else None
+
+
+def link_dir(target, link):
+    """Windows はシンボリックリンクの代わりに junction（権限が要らない）でフォルダのリンクを作る"""
+    if os.name == "nt":
+        import _winapi
+
+        _winapi.CreateJunction(target, link)
+        return
+    os.symlink(target, link, target_is_directory=True)
+
+
+@unittest.skipIf(BASH is None, "環境: bash が見つからない")
+class ShBase(unittest.TestCase):
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-split-sh-"))
+        self.home = safe_io.to_slash(os.path.join(self.tmp, "home"))
+        os.makedirs(self.home)
+        self.home_base = os.path.join(self.home, *REL)
+        self.w = os.path.join(self.tmp, "W")
+        os.makedirs(os.path.join(self.w, "target"))
+        self.w_base = os.path.join(self.w, *REL)
+        self.env = envpolicy.child_env()
+        self.env["HOME"] = self.home
+        self.env["USERPROFILE"] = self.home
+        self.env.pop("CLAUDE_CODE_REMOTE", None)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_sh(self, script, *args, cwd=None, env=None, timeout=120):
+        done = subprocess.run(
+            [BASH, script] + list(args),
+            cwd=cwd or self.w,
+            env=env or self.env,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=timeout,
+        )
+        return done.returncode, done.stdout.splitlines(), done.stderr
+
+    def bb(self, *args, script=BB, cwd=None, env=None, timeout=120):
+        code, lines, stderr = self.run_sh(script, *args, cwd=cwd, env=env, timeout=timeout)
+        self.assertEqual(len(lines), 1, "標準出力は封筒 1 行だけ: %r %r" % (lines, stderr))
+        envelope = json.loads(lines[0])
+        self.assertEqual(list(envelope), ENVELOPE_KEYS)
+        self.assertEqual((envelope["exit"], envelope["ok"]), (code, code == 0))
+        return code, envelope
+
+    def write(self, path, data="x\n"):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(data if isinstance(data, bytes) else data.encode("utf-8"))
+        return path
+
+
+class Forms(ShBase):
+    def test_base_work_form(self):
+        # 形に合う --base work は W の確かめまで進む（開発の木のプラグインは書けるので plugin_writable で止まる）
+        code, env = self.bb(*WORK_START)
+        self.assertEqual((code, env["cmd"], env["data"]), (13, "session start", {"work_folder": ["plugin_writable"]}))
+        for argv in (["session", "start", "--mode", "audit", "--base"], ["session", "start", "--mode", "audit", "--base", "home"],
+                     WORK_START + ["x"], ["session", "start", "--base", "work", "--mode", "audit"], ["session", "start", "--mode", "audit", "--base", "work", "--run", RUN]):
+            with self.subTest(argv=argv):
+                self.assertEqual(self.bb(*argv)[0], 2)
+        self.assertFalse(os.path.exists(os.path.join(self.w, ".claude")))
+        self.assertFalse(os.path.exists(self.home_base))
+
+    def test_python_forms(self):
+        self.assertEqual(dispatch.classify(["session", "start", "--mode", "retest", "--base", "work", "--run", RUN]),
+                         ("B01", {"M": "retest", "R": RUN, "BASE": "work"}))
+        with self.assertRaises(dispatch.UsageError):
+            dispatch.classify(WORK_START)
+        # 窓の中の許可形には当たらない（B01 は窓の前の命令）
+        allow = guard.load_allowlist()
+        command = 'bash "%s/%s" %s' % (safe_io.to_slash(PLUGIN), allow.entry_relative, " ".join(WORK_START))
+        self.assertIsNone(guard.match_command(command, safe_io.to_slash(PLUGIN), allow, allow.forms))
+
+    def test_messages_match_python(self):
+        self.assertEqual(bb_constant("BB_MSG_W"), dispatch.WORK_FOLDER_MESSAGE)
+        self.assertEqual(bb_constant("BB_MSG_W_PLUGIN"), dispatch.PLUGIN_WRITABLE_MESSAGE)
+        self.assertEqual(tuple(bb_constant("BB_VCS_MARKERS").split(" ")), paths.VCS_MARKERS)
+        self.assertEqual(bb_constant("BB_BASE_REL"), "/".join(REL))
+        match = re.search(r"^  for part in (.*); do$", bb_text(), re.M)
+        parts = tuple("" if part == "''" else part for part in match.group(1).split(" "))
+        self.assertEqual(parts, paths.PLUGIN_READONLY_PARTS)
+        self.assertIn("python3-venv", bb_constant("BB_MSG_SETUP"))
+
+
+class WorkFolderParity(ShBase):
+    """bash の段と python の段の W の確かめが、同じ偽物で同じ問題の鍵を返す"""
+
+    def assert_both(self, key):
+        code, env = self.bb(*WORK_START)
+        self.assertEqual((code, env["data"]), (13, {"work_folder": [key]}), env)
+        self.assertEqual(env["display"], [dispatch.PLUGIN_WRITABLE_MESSAGE if key == "plugin_writable" else dispatch.WORK_FOLDER_MESSAGE])
+        # python の側も同じ鍵（開発の木のプラグインは書けるので、実物の W_OK の確かめのまま）
+        found = paths.work_folder_problems(self.w, PLUGIN, self.home_base)
+        self.assertEqual(found[0] if found else None, key)
+        # 止めたときは作業フォルダを作らない
+        self.assertFalse(os.path.exists(os.path.join(self.w_base, "work")))
+        self.assertFalse(os.path.exists(os.path.join(self.home_base, "work")))
+
+    def test_clean_folder_reaches_the_plugin_check(self):
+        self.assert_both("plugin_writable")
+        for name in (".DS_Store", "desktop.ini", "Thumbs.db"):
+            self.write(os.path.join(self.w, name))
+        os.makedirs(os.path.join(self.w, ".claude", ".local", "plugins", "other", "x"))
+        self.assert_both("plugin_writable")
+
+    def test_rules(self):
+        rows = [
+            ("root_entry", lambda: self.write(os.path.join(self.w, "notes.txt"))),
+            ("root_entry", lambda: os.makedirs(os.path.join(self.w, ".Claude"))),
+            ("vcs_marker", lambda: os.makedirs(os.path.join(self.w, ".git"))),
+            ("vcs_marker", lambda: self.write(os.path.join(self.w, ".git"), "gitdir: x\n")),
+            ("vcs_marker", lambda: self.write(os.path.join(self.tmp, ".hg"))),
+            ("vcs_marker", lambda: self.write(os.path.join(self.w, "_FOSSIL_"))),
+            ("claude_contents", lambda: self.write(os.path.join(self.w, ".claude", "settings.json"), "{}\n")),
+            ("claude_contents", lambda: self.write(os.path.join(self.w, ".claude", "CLAUDE.md"))),
+            ("claude_contents", lambda: self.write(os.path.join(self.w, ".claude", ".local", "x.txt"))),
+            ("claude_contents", lambda: self.write(os.path.join(self.w, *REL))),
+        ]
+        for key, make in rows:
+            with self.subTest(key=key, make=make):
+                make()
+                try:
+                    self.assert_both(key)
+                finally:
+                    for name in os.listdir(self.w):
+                        if name != "target":
+                            path = os.path.join(self.w, name)
+                            shutil.rmtree(path) if os.path.isdir(path) and not os.path.islink(path) else os.remove(path)
+                    hg = os.path.join(self.tmp, ".hg")
+                    if os.path.exists(hg):
+                        os.remove(hg)
+
+    def test_links(self):
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(outside)
+        link_dir(outside, os.path.join(self.w, "linked"))
+        self.assert_both("root_entry")
+
+    def test_home_overlap(self):
+        # W がホームそのもの・ホームが W の下（W の基点がホーム側の基点と重なる）
+        os.rmdir(os.path.join(self.w, "target"))
+        self.w = self.home
+        self.w_base = self.home_base
+        self.assert_both("home_overlap")
+        self.w = self.tmp
+        self.w_base = os.path.join(self.tmp, *REL)
+        self.assert_both("home_overlap")
+
+
+class Remote(ShBase):
+    def test_cloud_session_is_stopped_before_work_folders(self):
+        book = reasons.book()
+        stop = book.stop("SURFACE_UNSUPPORTED")
+        expected = output.envelope("session start", None, 10, stop=stop, reasons=["SURFACE_UNSUPPORTED"], display=reasons.display_lines(stop))
+        for value in ("true", " TRUE ", "True\n", "\ttrue"):
+            with self.subTest(value=value):
+                env = dict(self.env, CLAUDE_CODE_REMOTE=value)
+                for argv in (["session", "start", "--mode", "audit"], WORK_START):
+                    code, envelope = self.bb(*argv, env=env)
+                    self.assertEqual((code, envelope), (10, expected))
+        self.assertFalse(os.path.exists(self.home_base))
+        self.assertFalse(os.path.exists(os.path.join(self.w, ".claude")))
+
+    def test_other_values_go_on(self):
+        for value in ("false", "", "1", "yes", "truee"):
+            with self.subTest(value=value):
+                code, env = self.bb(*WORK_START, env=dict(self.env, CLAUDE_CODE_REMOTE=value))
+                self.assertEqual((code, env["data"]), (13, {"work_folder": ["plugin_writable"]}))
+
+    def test_names_match_the_profiles(self):
+        profiles = surface.load_profiles()
+        self.assertEqual(profiles.unsupported("remote_env"), "CLAUDE_CODE_REMOTE")
+        self.assertEqual(profiles.unsupported("remote_value"), "true")
+        self.assertIn("${CLAUDE_CODE_REMOTE-}", bb_text())
+        item = reasons.book().get("SURFACE_UNSUPPORTED")
+        self.assertEqual((bb_constant("BB_SU_WHAT"), bb_constant("BB_SU_IMPACT"), bb_constant("BB_SU_NEXT")), (item["what"], item["impact"], item["next"]))
+
+
+class Prerequisites(ShBase):
+    def test_sha_tool_is_required(self):
+        empty = os.path.join(self.tmp, "empty-path")
+        os.makedirs(empty)
+        env = dict(self.env, PATH=empty)
+        for argv in (["session", "start", "--mode", "audit"], WORK_START):
+            with self.subTest(argv=argv):
+                code, envelope = self.bb(*argv, env=env)
+                self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_SHA")]))
+        self.assertFalse(os.path.exists(self.home_base))
+
+    @unittest.skipIf(os.name != "nt", "環境: USERPROFILE への後退は Windows（MSYS・Cygwin）だけ")
+    def test_empty_home_falls_back_to_userprofile(self):
+        os.makedirs(os.path.join(self.home_base, "work", RUN))
+        env = dict(self.env, HOME="")
+        code, envelope = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, env=env)
+        self.assertEqual((code, envelope["data"]), (13, {"canary": "executed"}))
+        self.assertTrue(os.path.exists(os.path.join(self.home_base, "work", RUN, "canary.ran")))
+
+    def test_empty_home_without_fallback_is_13(self):
+        env = dict(self.env, HOME="", USERPROFILE="")
+        code, envelope = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, env=env)
+        self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_HOME")]))
+
+
+class WorkLookup(ShBase):
+    def test_canary_fire_finds_the_work_base(self):
+        os.makedirs(os.path.join(self.w_base, "work", RUN))
+        code, env = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE)
+        self.assertEqual((code, env["data"]), (13, {"canary": "executed"}))
+        self.assertTrue(os.path.exists(os.path.join(self.w_base, "work", RUN, "canary.ran")))
+        self.assertFalse(os.path.exists(self.home_base))
+
+    def test_both_bases_stop(self):
+        for base in (self.w_base, self.home_base):
+            os.makedirs(os.path.join(base, "work", RUN))
+        for argv in (["canary", "fire", "--run", RUN, "--nonce", NONCE], ["preflight", "run", "--run", RUN], ["session", "end", "--run", RUN]):
+            with self.subTest(argv=argv):
+                code, env = self.bb(*argv)
+                self.assertEqual((code, env["display"]), (13, [bb_constant("BB_MSG_WORK_BOTH")]))
+        for base in (self.w_base, self.home_base):
+            self.assertFalse(os.path.exists(os.path.join(base, "work", RUN, "canary.ran")))
+            self.assertTrue(os.path.isdir(os.path.join(base, "work", RUN)))
+
+    def test_same_folder_through_two_spellings_is_one(self):
+        # 作業ディレクトリがホームそのもの（W の基点の綴りがホーム側の基点と同じフォルダ）は 1 つに数える（CLI の今の扱い）
+        os.makedirs(os.path.join(self.home_base, "work", RUN))
+        code, env = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, cwd=self.home)
+        self.assertEqual((code, env["data"]), (13, {"canary": "executed"}))
+
+    def test_missing_everywhere(self):
+        code, env = self.bb("preflight", "run", "--run", RUN)
+        self.assertEqual((code, env["display"]), (13, [bb_constant("BB_MSG_NO_WORK")]))
+
+    def test_window_close_in_the_work_base(self):
+        os.makedirs(os.path.join(self.w_base, "work", RUN))
+        for base in (self.w_base, self.home_base):
+            self.write(os.path.join(base, "control", "s1", "window.json"), '{"run_id":"%s","schema":"bb.window/1"}\n' % RUN)
+            self.write(os.path.join(base, "control", "s1", "seal.json"), "{}\n")
+        code, env = self.bb("window", "close", "--run", RUN)
+        self.assertEqual((code, env["data"]), (0, {"closed": 1}))
+        self.assertFalse(os.path.exists(os.path.join(self.w_base, "control", "s1", "window.json")))
+        # ほかの基点（ホーム側）の印には触れない・封印は残る
+        self.assertTrue(os.path.exists(os.path.join(self.home_base, "control", "s1", "window.json")))
+        self.assertTrue(os.path.exists(os.path.join(self.w_base, "control", "s1", "seal.json")))
+        # 両方に作業フォルダがあれば両方で閉じる（閉じる向き）
+        os.makedirs(os.path.join(self.home_base, "work", RUN))
+        self.write(os.path.join(self.w_base, "control", "s1", "window.json"), '{"run_id":"%s","schema":"bb.window/1"}\n' % RUN)
+        code, env = self.bb("window", "close", "--run", RUN)
+        self.assertEqual((code, env["data"]), (0, {"closed": 2}))
+
+    def test_session_end_removes_the_work_base_folder(self):
+        os.makedirs(os.path.join(self.w_base, "work", RUN))
+        code, env = self.bb("session", "end", "--run", RUN)
+        self.assertEqual((code, env["display"]), (13, [bb_constant("BB_MSG_VENV_END")]))
+        self.assertFalse(os.path.exists(os.path.join(self.w_base, "work", RUN)))
+
+    def test_network_working_directory_is_not_a_candidate(self):
+        # 綴りの判定は文字列だけで、OS に渡さない（作業ディレクトリをネットワークの綴りにはできないので、関数の規則を本文で確かめる）
+        self.assertIn('if [ -n "$w" ] && ! bb_network_spelling "$w"; then', bb_text())
+
+
+class EntryFold(ShBase):
+    def fired_entry(self, script, cwd=None):
+        os.makedirs(os.path.join(self.home_base, "work", RUN), exist_ok=True)
+        code, env = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, script=script, cwd=cwd)
+        self.assertEqual(code, 13, env)
+        command = env["next"][0]["command"]
+        return command[len('bash "'):command.index('" canary check')]
+
+    def test_dots_are_folded(self):
+        want = safe_io.to_slash(BB)
+        entry_dir = os.path.dirname(BB)
+        for script in (os.path.join(entry_dir, "..", "entry", ".", "bb.sh"), entry_dir + "/./bb.sh", os.path.dirname(entry_dir) + "//entry/bb.sh"):
+            with self.subTest(script=script):
+                self.assertEqual(self.fired_entry(script), want)
+
+    def test_relative_spelling(self):
+        # 相対の綴りは作業ディレクトリの綴り（Git Bash では /<ドライブ>/ の形）に結んでから畳む。比べるのはフックの正規化の後
+        got = self.fired_entry(os.path.join("..", "entry", "bb.sh"), cwd=os.path.join(_SCRIPTS, "setup"))
+        self.assertNotIn("/../", got)
+        self.assertEqual(guard.normalize_entry(got).lower(), guard.normalize_entry(safe_io.to_slash(BB)).lower())
+
+    @unittest.skipIf(os.name == "nt", "環境: シンボリックリンクと .. の組み合わせは POSIX で確かめる")
+    def test_fold_that_points_elsewhere_is_refused(self):
+        os.symlink(os.path.dirname(BB), os.path.join(self.tmp, "L"))
+        os.makedirs(os.path.join(self.home_base, "work", RUN))
+        # L/.. は字句では一時フォルダ、実体では scripts。字句で畳んだ綴りは起動された bb.sh を指さないので使わない
+        code, env = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, script=os.path.join(self.tmp, "L", "..", "entry", "bb.sh"))
+        self.assertEqual((code, env["display"]), (13, [bb_constant("BB_MSG_HOME")]))
+
+
+class StartPart(ShBase):
+    def test_two_copies_are_the_same(self):
+        with open(STARTS[0], "rb") as one, open(STARTS[1], "rb") as two:
+            first = one.read()
+            self.assertEqual(first, two.read())
+        text = first.decode("utf-8")
+        self.assertNotIn(b"\r", first)
+        # 関数を作らず、環境の変数を変えない（bb.sh の環境の印を変えない）
+        self.assertIsNone(re.search(r"^\s*(export|unset|declare|local)\b|\(\)\s*\{", text, re.M))
+        self.assertIn("'%s'" % fixedtext.get("FT-SF2"), text)
+
+    def test_hands_over_to_bb_sh(self):
+        os.makedirs(os.path.join(self.home_base, "work", RUN))
+        for start in STARTS:
+            for spelled in (start, os.path.join(PLUGIN, ".", "skills", os.path.basename(os.path.dirname(os.path.dirname(start))), "scripts", "bb-start.sh")):
+                with self.subTest(start=spelled):
+                    code, env = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, script=spelled)
+                    self.assertEqual((code, env["data"]), (13, {"canary": "executed"}))
+                    self.assertEqual(env["next"][0]["command"], 'bash "%s" canary check --run %s --nonce %s' % (safe_io.to_slash(BB), RUN, NONCE))
+
+    def test_missing_bb_sh_is_ft_sf2(self):
+        fake = os.path.join(self.tmp, "plugin", "skills", "orchestrator-audit", "scripts", "bb-start.sh")
+        elsewhere = os.path.join(self.tmp, "other", "bb-start.sh")
+        for path in (fake, elsewhere):
+            os.makedirs(os.path.dirname(path))
+            shutil.copyfile(STARTS[0], path)
+        for path, argv, cmd in ((fake, ["session", "start", "--mode", "audit"], "session start"), (elsewhere, ["selftest"], "selftest"), (fake, ["x"], "?")):
+            with self.subTest(path=path, argv=argv):
+                code, env = self.bb(*argv, script=path)
+                self.assertEqual((code, env["cmd"], env["display"], env["next"]), (13, cmd, [fixedtext.get("FT-SF2")], []))
+
+    def test_data_entry_matches_the_hook(self):
+        # I-d: CLAUDE_SKILL_DIR から作る起動の部品の data.entry が、フックの CLAUDE_PLUGIN_ROOT と entry_relative を正規化した綴りと
+        # 一致する（Windows はバックスラッシュの綴り、POSIX は / の綴り。末尾の区切りの有無によらない）
+        skill_dir = os.path.join(PLUGIN, "skills", "orchestrator-audit")
+        code, env = self.bb("session", "start", "--mode", "selftest", script=skill_dir + "/scripts/bb-start.sh", cwd=self.tmp, timeout=300)
+        self.assertEqual(code, 0, env)
+        entry = env["data"]["entry"]
+        try:
+            allow = guard.load_allowlist()
+            self.assertEqual(entry, safe_io.to_slash(BB))
+            for root in (PLUGIN, safe_io.to_slash(PLUGIN), PLUGIN + os.sep):
+                with self.subTest(root=root):
+                    self.assertTrue(guard.entry_matches(entry, root, allow.entry_relative))
+        finally:
+            self.assertEqual(self.bb("session", "end", "--run", env["run_id"], script=BB, cwd=self.tmp, timeout=300)[0], 0)
+
+
+class SetupHookrun(ShBase):
+    def hookrun(self, run=RUN):
+        folder = os.path.join(self.home_base, "hookrun", run)
+        os.makedirs(folder, exist_ok=True)
+        return safe_io.to_slash(folder)
+
+    def test_path_shapes(self):
+        for bad in (os.path.join(self.home_base, "hookrun", "bad"), os.path.join(self.home, ".claude", ".local", "plugins", "other", "hookrun", RUN),
+                    os.path.join(self.home_base, "hookruns", RUN)):
+            with self.subTest(path=bad):
+                os.makedirs(bad, exist_ok=True)
+                self.assertEqual(self.run_sh(SETUP, safe_io.to_slash(bad))[0], 1)
+                self.assertFalse(os.path.exists(os.path.join(bad, ".venv")))
+
+    def test_existing_venv_without_record_is_refused(self):
+        folder = self.hookrun()
+        self.write(os.path.join(folder, ".venv", "marker.txt"))
+        code, lines, _stderr = self.run_sh(SETUP, folder)
+        self.assertEqual((code, lines), (3, []))
+
+    def test_builds_the_hook_python(self):
+        folder = self.hookrun()
+        code, lines, stderr = self.run_sh(SETUP, folder, timeout=300)
+        self.assertEqual((code, lines), (0, []), stderr)
+        self.assertTrue(os.path.isfile(os.path.join(folder, ".venv", "pyvenv.cfg")))
+
+    def test_venv_parts_message(self):
+        # venv の部品の無い python（-m venv が失敗する偽物）。表示に「venv の部品（Debian 系では python3-venv）」を出す
+        fake = os.path.join(self.tmp, "fake-python")
+        script = self.write(os.path.join(fake, "python3"), "#!/bin/sh\ncase \"$*\" in *\"-m venv\"*) exit 1 ;; esac\nprintf '3.12'\n")
+        os.chmod(script, 0o755)
+        env = dict(self.env, PATH=fake + os.pathsep + (envpolicy.get("PATH") or ""))
+        code, lines, stderr = self.run_sh(SETUP, self.hookrun(), env=env)
+        self.assertEqual((code, lines), (5, []), stderr)
+        self.assertIn("python3-venv", stderr)
+
+
+class ReadOnlyPlugin(ShBase):
+    """仮想マシンからプラグインのフォルダに書けない形（読み取り専用の写し）で、--base work の B01 が通る（POSIX の権限で確かめる）"""
+
+    def setUp(self):
+        ShBase.setUp(self)
+        self.copy = os.path.join(self.tmp, "plugin")
+        shutil.copytree(PLUGIN, self.copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        for folder, dirs, files in os.walk(self.copy):
+            for name in files:
+                path = os.path.join(folder, name)
+                os.chmod(path, stat.S_IMODE(os.lstat(path).st_mode) & ~0o222)
+        for folder, dirs, files in os.walk(self.copy, topdown=False):
+            os.chmod(folder, stat.S_IMODE(os.lstat(folder).st_mode) & ~0o222)
+        if any(os.access(os.path.join(self.copy, *part.split("/")) if part else self.copy, os.W_OK) for part in paths.PLUGIN_READONLY_PARTS):
+            # setUp の skip では tearDown が走らないので、ここで片付ける
+            self.tearDown()
+            self.skipTest("環境: プラグインの写しを読み取り専用にできない（Windows か root で動いている）")
+
+    def tearDown(self):
+        self.writable_again()
+        ShBase.tearDown(self)
+
+    def writable_again(self):
+        for folder, dirs, files in os.walk(self.copy):
+            os.chmod(folder, 0o700)
+            for name in files:
+                os.chmod(os.path.join(folder, name), 0o600)
+
+    def test_work_base_start_and_end(self):
+        entry = os.path.join(self.copy, "references", "scripts", "entry", "bb.sh")
+        code, env = self.bb(*WORK_START, script=entry, timeout=300)
+        self.assertEqual(code, 0, env)
+        run = env["run_id"]
+        self.assertTrue(os.path.isdir(os.path.join(self.w_base, "work", run)))
+        self.assertFalse(os.path.exists(self.home_base))
+        pending = [name for name in os.listdir(os.path.join(self.w_base, "pending"))]
+        self.assertEqual(len(pending), 1)
+        record = safe_io.read_json(os.path.join(self.w_base, "pending", pending[0]))
+        self.assertEqual(schema.validate(record, schema.PENDING_WORK), [])
+        self.assertEqual(record["base_vm"], safe_io.to_slash(os.path.realpath(self.w_base)))
+        self.assertEqual(record["uname"], os.uname().sysname)
+        self.assertEqual(record["plugin_digest"], plugindigest.plugin_digest(self.copy))
+        self.assertEqual(env["data"]["entry"], safe_io.to_slash(entry))
+        code, end = self.bb("session", "end", "--run", run, script=entry, timeout=300)
+        self.assertEqual(code, 0, end)
+        self.assertFalse(os.path.exists(os.path.join(self.w_base, "work", run)))
+
+
+if __name__ == "__main__":
+    unittest.main()
