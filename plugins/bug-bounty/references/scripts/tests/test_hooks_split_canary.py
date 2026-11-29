@@ -368,17 +368,19 @@ class WriteOrder(SplitCanaryBase):
     def test_w_control_link_stays_inside(self):
         # 設計の 6 章の L1（INV-S2）: W の control/{sid} をリンクにしても、書き込みが W の外へ出ない（canary-seen を書けないので何も
         # 書かずに通す。錨も書かない）
+        # rev-impl-tests の Major 1: Windows は権限の要らない junction（os.path.islink が偽を返す形）、ほかの OS はシンボリックリンク
         outside = os.path.join(self.tmp, "outside")
         os.makedirs(outside)
         session = paths.session_dir(self.wdeps(), SID)
         os.makedirs(os.path.dirname(session), exist_ok=True)
-        try:
-            os.symlink(outside, session, target_is_directory=True)
-        except (OSError, NotImplementedError):
-            self.skipTest("シンボリックリンクを作れない環境")
+        kind = ss.make_dir_link(outside, session)
+        if kind is None:
+            self.skipTest("フォルダのリンクを作れない環境")
+        self.addCleanup(lambda: ss.is_dir_link(session) and ss.remove_dir_link(session))
+        self.assertTrue(ss.is_dir_link(session))
         decision = self.run_canary()
         self.assertEqual(decision.exit_code, 0)
-        self.assertEqual(os.listdir(outside), [])
+        self.assertEqual(os.listdir(outside), [], kind)
         self.assertIsNone(self.anchor())
 
     def test_two_copies(self):
@@ -432,15 +434,18 @@ class Location(unittest.TestCase):
             self.assertEqual(self.problem(realpath=lambda p: B + B + "server" + B + "share" + B + "W", stat=self.same_dev), "network")
 
     def test_darwin_volume(self):
+        # rev-impl-tests の Minor 6: Windows の回でアサート 0 件の合格にしない（未実施として数える）
+        if os.name == "nt":
+            self.skipTest("macOS の綴り（/ で始まる W・/Volumes）は Windows の realpath で別の綴りになる（POSIX の回で確かめる）")
+
         class Other(object):
             st_dev = 2
 
         def stat(path):
             return Other() if path == self.w or os.path.realpath(path) == os.path.realpath(self.w) else self.same_dev(path)
 
-        if os.name != "nt":
-            self.assertEqual(self.problem(platform="darwin", stat=stat), "volume")
-            self.assertEqual(self.problem(platform="darwin", realpath=lambda p: "/Volumes/usb/W", stat=self.same_dev), "volume")
+        self.assertEqual(self.problem(platform="darwin", stat=stat), "volume")
+        self.assertEqual(self.problem(platform="darwin", realpath=lambda p: "/Volumes/usb/W", stat=self.same_dev), "volume")
 
     def test_sync_names(self):
         for name in ("OneDrive", "OneDrive - Contoso", "Dropbox", "iCloud Drive", "Google Drive", "CloudStorage"):

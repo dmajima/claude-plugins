@@ -133,8 +133,16 @@ class GuardShellConstants(unittest.TestCase):
         self.assertEqual(self.number("GUARD_ENTRY_MAX"), 1024)
         self.assertEqual(guard.INPUT_LIMIT, 262144)
 
-    def number(self, name):
-        match = re.search(r"^%s=(\d+)$" % name, self.text, re.M)
+    def test_seal_constants(self):
+        # rev-impl-tests の Major 3: seal.sh の先頭の上限も guard.sh と同じ 4,096 バイトで、どちらも LC_ALL=C（バイト単位）で読む
+        seal = read_text(SEAL_SH)
+        self.assertEqual(self.number("SEAL_HEAD_MAX", seal), 4096)
+        self.assertEqual(self.number("SEAL_FILE_MAX", seal), 65536)
+        for text in (self.text, seal):
+            self.assertRegex(text, r"(?m)^LC_ALL=C$")
+
+    def number(self, name, text=None):
+        match = re.search(r"^%s=(\d+)$" % name, self.text if text is None else text, re.M)
         self.assertIsNotNone(match, name)
         return int(match.group(1))
 

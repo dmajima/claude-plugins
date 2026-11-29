@@ -1170,10 +1170,17 @@ guard_launch_ok() {
   guard_cwd_value
   guard_pwd_spellings
   if [ -n "$cli" ]; then
-    if guard_home_inside "${GUARD_PWDS[@]}" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"; then
-      GUARD_EXPOSED=1
-      return 1
-    fi
+    # 直しの確かめの新しい弱さの 1: MSYS・Cygwin はホームを USERPROFILE に固定したので偽のホームの形は起きない（ドライブの根やホームの
+    # 上での起動を止めない）。案 B は POSIX だけで当てる
+    case ${OSTYPE:-} in
+      msys* | cygwin*) ;;
+      *)
+        if guard_home_inside "${GUARD_PWDS[@]}" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"; then
+          GUARD_EXPOSED=1
+          return 1
+        fi
+        ;;
+    esac
   elif guard_base_exposed "${GUARD_PWDS[@]}" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD" "$@"; then
     GUARD_EXPOSED=1
     return 1
@@ -1603,9 +1610,10 @@ guard_skipped() {
 
 guard_venv_home_ok() {
   # M-1（LD-128 の (2)）: $1 の .venv の pyvenv.cfg の home と executable の値（Windows の Scripts/python.exe は home の python を起動する）と、
-  # POSIX の bin/python のリンクの先（readlink で 8 段まで）が、GUARD_SKIPS の下でなければ 0。pyvenv.cfg を読めない・home の行が無い・
-  # リンクを読めない・8 段を超えるときは 1（起動しない側）
-  local venv=$1 rest line key value home= py target i=0 nl=$'\n'
+  # POSIX の bin/python のリンクの先（readlink で 8 段まで。相対の綴りは字句で . と .. を畳む）が、GUARD_SKIPS の下でなければ 0。鍵は
+  # python の venv の読み方（最初の = の前と後ろの前後の空白を除き、鍵は大文字小文字によらない）に合わせ、同じ鍵が何回あっても全部を
+  # 確かめる。pyvenv.cfg を読めない・home の行が無い・リンクを読めない・8 段を超えるときは 1（起動しない側）
+  local venv=$1 rest line key value home= py target i=0 nl=$'\n' hit
   guard_read_file "$venv/pyvenv.cfg" || return 1
   rest=$GUARD_CONTENT
   while [ -n "$rest" ]; do
@@ -1621,11 +1629,19 @@ guard_venv_home_ok() {
       *) continue ;;
     esac
     key=${line%%=*}
-    key=${key//[[:space:]]/}
+    key=${key#"${key%%[![:space:]]*}"}
+    key=${key%"${key##*[![:space:]]}"}
     value=${line#*=}
     value=${value#"${value%%[![:space:]]*}"}
     value=${value%"${value##*[![:space:]]}"}
+    hit=
+    shopt -s nocasematch
     case $key in
+      home) hit=home ;;
+      executable) hit=executable ;;
+    esac
+    shopt -u nocasematch
+    case $hit in
       home)
         [ -n "$value" ] && home=$value
         guard_skipped "$value" && return 1
@@ -1645,11 +1661,38 @@ guard_venv_home_ok() {
       /*) ;;
       *) target="${py%/*}/$target" ;;
     esac
+    guard_fold_dots "$target"
+    target=$GUARD_FOLDED
     guard_skipped "$target" && return 1
     py=$target
     i=$((i + 1))
   done
   return 0
+}
+
+guard_fold_dots() {
+  # $1（/ で始まる綴り）の空の部分・. ・.. を字句で畳んだ綴りを GUARD_FOLDED に入れる（ファイルシステムに触れない。根より上の .. は
+  # 根で止める）。/ で始まらない綴りはそのまま
+  local IFS=/ part parts n
+  GUARD_FOLDED=$1
+  case $1 in
+    /*) ;;
+    *) return 0 ;;
+  esac
+  parts=()
+  set -f
+  for part in $1; do
+    case $part in
+      '' | .) ;;
+      ..)
+        n=${#parts[@]}
+        [ "$n" -gt 0 ] && parts=("${parts[@]:0:$((n - 1))}")
+        ;;
+      *) parts[${#parts[@]}]=$part ;;
+    esac
+  done
+  set +f
+  GUARD_FOLDED="/${parts[*]}"
 }
 
 guard_anchor_python_ok() {

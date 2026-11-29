@@ -77,6 +77,20 @@ seal_home() {
   SEAL_HOME=${home//\\//}
 }
 
+seal_scrub_env() {
+  # 外部の命令（mv・mkdir・rm・sleep）を起動する前に bb.sh と同じ集合を消す（INV-44。guard.sh の guard_scrub_env と同じ。LD_ と DYLD_ は
+  # 起動の時点で効く）
+  local name names
+  names=$(compgen -e 2>/dev/null) || names=
+  for name in $names; do
+    case $name in
+      [Ss][Ss][Ll]_[Cc][Ee][Rr][Tt]_* | [Bb][Aa][Ss][Hh]_[Ee][Nn][Vv] | [Ee][Nn][Vv] | [Ll][Dd]_* | [Dd][Yy][Ll][Dd]_* | [Gg][Ii][Tt]_* | *_[Pp][Rr][Oo][Xx][Yy])
+        unset "$name" 2>/dev/null
+        ;;
+    esac
+  done
+}
+
 seal_plain_dir() {
   # $1 がリンクでないフォルダなら 0
   [ -d "$1" ] && [ ! -L "$1" ]
@@ -320,6 +334,8 @@ seal_main() {
     end | start) ;;
     *) exit 0 ;;
   esac
+  # 区切り 2（rev-impl-hooks の Info の (a) と同じ扱い）: 最初の外部の命令より前に、環境から bb.sh と同じ集合を消す
+  seal_scrub_env
   # 先頭 4 KB（NUL で止まった入力は使わない）
   IFS= read -r -d '' -n "$SEAL_HEAD_MAX" SEAL_HEAD
   rc=$?
