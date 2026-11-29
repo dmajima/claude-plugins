@@ -60,11 +60,15 @@ SPLIT_FIELDS = {"tool_name": "mcp__workspace__bash", "hook_entrypoint": None, "h
                 "base_host": "W-host-spelling", "plugin_digest": SHA}
 
 
+# canary の段でフックが見た綴り（W と候補。MSYS・Cygwin では cd した後の PWD も）の偽物
+SKIP_PATHS = ["W-host-spelling", "W-host-spelling/sub", "/w/host-spelling"]
+
+
 def anchor(**extra):
     record = {"schema": "bb.split/1", "session_id": SID, "run_id": RUN, "nonce_sha256": SHA, "base": "W-host-spelling",
               "base_real": "W-host-spelling", "base_vm": VM_BASE, "file_view": "vm", "entry": VM_ENTRY, "python": "hookrun/python",
               "pyvenv_cfg": "hookrun/pyvenv.cfg", "pyvenv_cfg_sha256": SHA, "plugin_root_sha256": SHA, "plugin_digest": SHA,
-              "client_version": "2.1.330", "created_at": T0}
+              "client_version": "2.1.330", "skip_paths": list(SKIP_PATHS), "created_at": T0}
     record.update(extra)
     return record
 
@@ -172,6 +176,22 @@ class NewRecords(unittest.TestCase):
         for change in ({"file_view": "both"}, {"client_version": "2.1"}, {"anchor": dict(SUMMARY)}, {"run_id": "r1"}):
             with self.subTest(change=change):
                 self.assertTrue(schema.validate(anchor(**change), schema.ANCHOR))
+
+    def test_anchor_skip_paths(self):
+        # skip_paths（LD-128 の (1)(3)）: 必須・1〜12 件・どの綴りも bash がエスケープなしで扱える値（" と \ と制御文字を含めない）
+        self.assertEqual(schema.validate(anchor(skip_paths=["W-host-spelling"]), schema.ANCHOR), [])
+        self.assertEqual(schema.validate(anchor(skip_paths=["p%d" % index for index in range(12)]), schema.ANCHOR), [])
+        missing = anchor()
+        missing.pop("skip_paths")
+        self.assertTrue(schema.validate(missing, schema.ANCHOR))
+        for bad in ([], ["p%d" % index for index in range(13)], ["ok", 'a"b'], ["ok", "a" + BACKSLASH + "b"], ["a\nb"], [""], "W-host-spelling",
+                    [None], [{"path": "x"}]):
+            with self.subTest(skip_paths=bad):
+                self.assertTrue(schema.validate(anchor(skip_paths=bad), schema.ANCHOR))
+        # 綴りの配列は入れ子のオブジェクトでなく、bash の段の「"鍵":"値"」の正規表現の当たりを増やさない
+        text = jsonio.canonical(anchor())
+        self.assertEqual(text.count('"entry":'), 1)
+        self.assertIn('"skip_paths":["W-host-spelling","W-host-spelling/sub","/w/host-spelling"]', text)
 
     def test_anchor_has_no_nested_objects(self):
         # 入れ子のオブジェクトを持たない（bash の段の「"鍵":"値"」の正規表現が一意に当たる）

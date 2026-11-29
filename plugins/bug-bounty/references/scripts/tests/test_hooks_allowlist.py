@@ -219,10 +219,11 @@ class HooksJson(unittest.TestCase):
     SPLIT_COMMAND = 'f="${BASH_ENV+B}${ENV+E}"; BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "split$f"'
     # LD-121 の (4): PreToolUse と PostToolUse は 30 秒（guard.sh の締め切り 20 秒より長い）、SessionStart・SessionEnd は 10 秒のまま
     TIMEOUTS = {"PreToolUse": 30, "PostToolUse": 30, "SessionEnd": 10, "SessionStart": 10}
-    # LD-120 の (1): 4 つの一段目は同じ規則でホームを決める（guard.sh・seal.sh・bb.sh と同じ。test_hooks.sh の hk-home で振る舞いを
-    # 突き合わせる）。ホームを確かめられなければ、印を探さずに 0
-    HOME_RULE = ('h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z "$h" ] || [ ! -d "$h" ]; }; '
-                 'then h=${USERPROFILE:-}; [ -n "$h" ] && [ -d "$h" ] || exit 0; fi; [ -n "$h" ] || exit 0; ')
+    # LD-120 の補い 3（LD-128 の (1)）: 4 つの一段目は同じ規則でホームを決める（guard.sh・seal.sh・bb.sh と同じ。test_hooks.sh の
+    # hk-home で振る舞いを突き合わせる）。MSYS・Cygwin は USERPROFILE だけ（HOME の値は使わない）。ホームを確かめられなければ、印を
+    # 探さずに 0
+    HOME_RULE = ('if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]]; then h=${USERPROFILE:-}; [ -n "$h" ] && [ -d "$h" ] || exit 0; '
+                 'else h=${HOME:-}; [ -n "$h" ] || exit 0; fi; ')
     BASE = '"$h"/.claude/.local/plugins/bug-bounty/'
 
     def setUp(self):

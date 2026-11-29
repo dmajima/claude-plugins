@@ -13,7 +13,8 @@
 # - B01 は、クラウドのセッション（CLAUDE_CODE_REMOTE が true）を作業フォルダを作る前に SURFACE_UNSUPPORTED で止め、
 #   sha256sum か shasum が無ければ終了コード 13 で止める（CLI にも効く）
 # - ENTRY は BASH_SOURCE の綴りの . と .. を字句で畳んだもの（リンクは解かない。CLI で CLAUDE_PLUGIN_ROOT の綴りと同じになる）
-# - Windows（MSYS・Cygwin）で HOME が空なら USERPROFILE を使う（hooks.json の一段目・guard.sh・seal.sh と同じ規則）
+# - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。hooks.json の一段目・guard.sh・seal.sh・guard.py と
+#   同じ規則。LD-120 の補い 3）
 
 umask 077
 IFS=$' \t\n'
@@ -99,10 +100,15 @@ BB_RE_VJ_SHA='"pyvenv_cfg_sha256":"([0-9a-f]{64})"'
 BB_BASE_REL='.claude/.local/plugins/bug-bounty'
 # W と W の上のどのフォルダにも置かれていてはならない版管理の印（core/paths.VCS_MARKERS と同じ。試験で突き合わせる）
 BB_VCS_MARKERS='.git .svn .hg .bzr _darcs CVS _FOSSIL_ .fslckout'
+# 基点の下の、無いかリンクでないフォルダであることを求める場所（core/paths.BASE_SUBDIRS と同じ。L-5）
+BB_BASE_SUBDIRS='work pending control registry'
+# 書き換えられないことを全部のファイルとフォルダで確かめるプラグインの部分と数の上限（core/plugindigest.DIGEST_PARTS・MAX_FILES と同じ。L-3）
+BB_DIGEST_PARTS='hooks references/safety references/scripts'
+BB_TREE_MAX=20000
 
 # ---- 封筒の固定文（" と \ を含めない）----
 BB_MSG_USAGE='bb.sh の使い方の誤りです（未知のサブコマンドか、引数の形の誤り）'
-BB_MSG_HOME='ホーム（HOME）か bb.sh の場所を確かめられません'
+BB_MSG_HOME='ホーム（HOME。Windows は USERPROFILE）か bb.sh の場所を確かめられません'
 BB_MSG_WORK='作業フォルダを作れません'
 BB_MSG_SETUP='venv を作れません（python 3.9 以上と venv の部品〔Debian 系では python3-venv〕が要ります。既にある記録の無い .venv は使いません）'
 BB_MSG_NO_WORK='作業フォルダが見つかりません（ホーム側の基点の食い違いか、終わった実行）'
@@ -118,6 +124,8 @@ BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確か
 # 作業フォルダ W の確かめ（entry/dispatch.py の WORK_FOLDER_MESSAGE・PLUGIN_WRITABLE_MESSAGE と同じ文）
 BB_MSG_W='Cowork では、Git のリポジトリの外に空の診断用のフォルダを作って接続し、対象はその中に置いてください'
 BB_MSG_W_PLUGIN='プラグインのフォルダが仮想マシンから書き換えられるため止めました'
+# 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文。L-5）
+BB_MSG_BASE_LINK='基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました'
 # SURFACE_UNSUPPORTED の 3 要素（severity/reason-codes.json の逐語。試験で突き合わせる）
 BB_SU_WHAT='この面（Claude Code のクラウドのセッション。CLAUDE_CODE_REMOTE が true）は、この版の対象の外'
 BB_SU_IMPACT='診断を始めていない（作業フォルダを作っていない）'
@@ -255,16 +263,17 @@ bb_init_paths() {
   BB_SCRIPTS=${BB_SELF%/entry/bb.sh}
   bb_native "$BB_SCRIPTS"
   BB_SCRIPTS_NATIVE=$BB_NATIVE
-  # LD-120 の (1): Windows（MSYS・Cygwin）で HOME が空なら USERPROFILE（python の Path.home() と同じ場所）。Windows の親が空の HOME を
-  # 渡すと、Git Bash はそれを作業ディレクトリの下の綴り（<作業ディレクトリ>/=）に変えて渡すので、空のほかにフォルダとして無い
-  # ときも USERPROFILE にする（作業ディレクトリの下に基点を作らない）。USERPROFILE もフォルダとして無ければ確かめられない
-  home=${HOME:-}
+  # LD-120 の補い 3（LD-128 の (1)・H-1）: MSYS・Cygwin のホームは USERPROFILE だけ（HOME の値は使わない。python の Path.home() と
+  # 同じ場所）。Git Bash は Windows の親から渡された空の HOME を <作業ディレクトリ>/= の綴りに変え、そのフォルダが在れば HOME の値は
+  # 作業ディレクトリの下を指すので使わない。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられない（BB_MSG_HOME・
+  # 終了コード 13）。POSIX は今のまま（HOME。空なら確かめられない）
   case ${OSTYPE:-} in
     msys* | cygwin*)
-      if [ -z "$home" ] || [ ! -d "$home" ]; then
-        home=${USERPROFILE:-}
-        [ -n "$home" ] && [ -d "$home" ] || return 1
-      fi
+      home=${USERPROFILE:-}
+      [ -n "$home" ] && [ -d "$home" ] || return 1
+      ;;
+    *)
+      home=${HOME:-}
       ;;
   esac
   case $home in
@@ -383,6 +392,60 @@ bb_claude_ok() {
   bb_plain_dir "$1/$BB_BASE_REL"
 }
 
+bb_base_dirs_ok() {
+  # LD-128 の (5) の L-5: 基点 $1 の下の work・pending・control・registry が、無いかリンクでないフォルダ（core/paths.BASE_SUBDIRS と同じ並び）。
+  # 作業フォルダと venv を作る前に確かめる（リンクの先〔対象の中など〕に作らない）
+  local name
+  for name in $BB_BASE_SUBDIRS; do
+    bb_plain_dir "$1/$name" || return 1
+  done
+  return 0
+}
+
+bb_writable() {
+  # LD-128 の (5) の L-3: 今の利用者が $1 を書き換えられるか（core/paths.plugin_writable と同じ規則）: access の W_OK が真・
+  # 今の利用者が持ち主（chmod で書けるようにできる）・今の利用者が root
+  [ -w "$1" ] || [ -O "$1" ] || [ "${EUID:-}" = 0 ]
+}
+
+bb_tree_writable() {
+  # $1 の下の全部のファイルとフォルダ（リンクはたどらず、書き換えられる側に数える）に bb_writable を当てる。書き換えられる物が
+  # あれば 0。数えた数（BB_TREE_COUNT）が BB_TREE_MAX を超えたら、確かめ切れないので書き換えられる側（0）
+  local path
+  for path in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [ -e "$path" ] || [ -L "$path" ] || continue
+    BB_TREE_COUNT=$((BB_TREE_COUNT + 1))
+    [ "$BB_TREE_COUNT" -le "$BB_TREE_MAX" ] || return 0
+    [ -L "$path" ] && return 0
+    bb_writable "$path" && return 0
+    if [ -d "$path" ]; then
+      bb_tree_writable "$path" && return 0
+    fi
+  done
+  return 1
+}
+
+bb_plugin_writable() {
+  # M3・M6・L-3: 仮想マシンから、プラグインのルート・references・hooks・ENTRY の bb.sh とその上のフォルダと、ダイジェストの部分
+  # （hooks・references/safety・references/scripts）の下の全部のファイルとフォルダを、書き換えられるか（書かずに確かめる。
+  # core/paths.plugin_tree_problem と同じ範囲と規則）。書き換えられる物があれば 0
+  local root=$1 part path
+  for part in '' references references/scripts references/scripts/entry references/scripts/entry/bb.sh hooks; do
+    path=$root${part:+/$part}
+    bb_writable "$path" && return 0
+  done
+  BB_TREE_COUNT=0
+  for part in $BB_DIGEST_PARTS; do
+    path="$root/$part"
+    if [ -L "$path" ] || [ ! -d "$path" ]; then
+      return 0
+    fi
+    bb_writable "$path" && return 0
+    bb_tree_writable "$path" && return 0
+  done
+  return 1
+}
+
 bb_check_work() {
   # $1 は W。合格なら 0、外れたら BB_W_PROBLEM に問題の鍵（core/paths の W_* と同じ値）を入れて 1
   local w=$1 phys home_phys root part path
@@ -444,6 +507,10 @@ bb_check_work() {
     BB_W_PROBLEM=claude_contents
     return 1
   fi
+  if ! bb_base_dirs_ok "${w%/}/$BB_BASE_REL"; then
+    BB_W_PROBLEM=base_link
+    return 1
+  fi
   # ホーム（その実体パス）が W そのものか W の下なら止める（W の基点がホーム側の基点と重なる）
   home_phys=$(cd -P -- "$BB_HOME" 2>/dev/null && pwd -P) || home_phys=
   if [ -n "$home_phys" ]; then
@@ -454,19 +521,12 @@ bb_check_work() {
         ;;
     esac
   fi
-  # M3・M6: 仮想マシンから、プラグインのルート・references・hooks と ENTRY の bb.sh とその上のフォルダに書けない（書かずに W_OK で）
+  # M3・M6・L-3: 仮想マシンからプラグインのフォルダを書き換えられない（書かずに確かめる。bb_plugin_writable）
   root=${BB_SCRIPTS%/references/scripts}
-  if [ "$root" = "$BB_SCRIPTS" ]; then
+  if [ "$root" = "$BB_SCRIPTS" ] || bb_plugin_writable "$root"; then
     BB_W_PROBLEM=plugin_writable
     return 1
   fi
-  for part in '' references references/scripts references/scripts/entry references/scripts/entry/bb.sh hooks; do
-    path=$root${part:+/$part}
-    if [ -w "$path" ]; then
-      BB_W_PROBLEM=plugin_writable
-      return 1
-    fi
-  done
   return 0
 }
 
@@ -474,9 +534,10 @@ bb_use_work_folder() {
   # B01 の --base work: 作業ディレクトリ W を確かめて、その基点を BB_BASE にする（作業フォルダを作る前。外れたら終了コード 13）
   local w=${PWD//\\//}
   if ! bb_check_work "$w"; then
-    if [ "$BB_W_PROBLEM" = plugin_writable ]; then
-      bb_fail 13 "session start" "" "$BB_MSG_W_PLUGIN" "{\"work_folder\":[\"$BB_W_PROBLEM\"]}"
-    fi
+    case $BB_W_PROBLEM in
+      plugin_writable) bb_fail 13 "session start" "" "$BB_MSG_W_PLUGIN" "{\"work_folder\":[\"$BB_W_PROBLEM\"]}" ;;
+      base_link) bb_fail 13 "session start" "" "$BB_MSG_BASE_LINK" "{\"work_folder\":[\"$BB_W_PROBLEM\"]}" ;;
+    esac
     bb_fail 13 "session start" "" "$BB_MSG_W" "{\"work_folder\":[\"$BB_W_PROBLEM\"]}"
   fi
   BB_BASE="${w%/}/$BB_BASE_REL"
@@ -673,6 +734,8 @@ bb_session_start() {
   if [ "$base" = work ]; then
     bb_use_work_folder
   fi
+  # L-5: 基点の下の work・pending・control・registry のリンクは、作業フォルダと venv を作る前に止める（ホーム側の基点でも同じ）
+  bb_base_dirs_ok "$BB_BASE" || bb_fail 13 "session start" "" "$BB_MSG_BASE_LINK"
   bb_new_run || bb_fail 13 "session start" "" "$BB_MSG_WORK"
   bb_setup_new_venv "session start"
   if [ "$base" = work ]; then
@@ -759,6 +822,7 @@ bb_python_cmd() {
 bb_selftest() {
   # B34: 自己試験の実行を作り、tests/run_all.py と hooks/tests/test_hooks.sh を回して片付ける（基点はホーム側の基点）
   local rc hooks=missing out line
+  bb_base_dirs_ok "$BB_BASE" || bb_fail 13 selftest "" "$BB_MSG_BASE_LINK"
   bb_new_run || bb_fail 13 selftest "" "$BB_MSG_WORK"
   bb_setup_new_venv selftest
   if ! "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" session start --mode selftest --run "$BB_RUN" >/dev/null 2>&1; then

@@ -37,14 +37,19 @@ HOST_ROOT_TAIL = "0.1.0"
 
 
 class FakeChecks(object):
-    def __init__(self, location=True, digest=DIGEST):
+    def __init__(self, location=True, digest=DIGEST, candidate=True):
         self.location = location
+        self.candidate = candidate
         self.value = digest
         self.calls = []
 
     def w_location(self, work_folder, deps, plugin_root):
         self.calls.append(("w_location", work_folder))
         return self.location
+
+    def candidate_location(self, folder, deps, plugin_root):
+        self.calls.append(("candidate_location", folder))
+        return self.candidate
 
     def digest(self):
         self.calls.append(("digest",))
@@ -54,7 +59,23 @@ class FakeChecks(object):
 # ドライブ文字・UNC の綴りは試験のデータにそのまま書かずに組み立てる
 DRIVE = "C" + ":"
 B = chr(92)
-INTERP = {"python": DRIVE + "/home/hookrun/r/.venv/Scripts/python.exe", "pyvenv_cfg": DRIVE + "/home/hookrun/r/.venv/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
+# run_canary の interpreter の既定（setUp で作る hookrun/<run>/.venv の決まった場所の偽の python。M-1）
+BOUND = "bound"
+
+
+def bound_interp(deps, run_id):
+    """M-1（LD-128 の (2)）: 錨の python・pyvenv_cfg は hookrun/<run>/.venv の決まった場所（Windows は Scripts/python.exe、POSIX は
+    bin/python）だけ。その形のフォルダと偽の python・pyvenv.cfg を作り、錨に書く欄の値を返す"""
+    venv = paths.hookrun_venv_dir(deps, run_id)
+    folder = os.path.join(venv, "Scripts" if os.name == "nt" else "bin")
+    os.makedirs(folder, exist_ok=True)
+    python = os.path.join(folder, "python.exe" if os.name == "nt" else "python")
+    with open(python, "w", encoding="utf-8") as handle:
+        handle.write("")
+    cfg = os.path.join(venv, "pyvenv.cfg")
+    with open(cfg, "w", encoding="utf-8") as handle:
+        handle.write("home = x\n")
+    return {"python": safe_io.to_slash(python), "pyvenv_cfg": safe_io.to_slash(cfg), "pyvenv_cfg_sha256": "a" * 64}
 
 
 class SplitCanaryBase(unittest.TestCase):
@@ -71,6 +92,7 @@ class SplitCanaryBase(unittest.TestCase):
         self.allow = guard.load_allowlist()
         self.profiles = ss.profiles_with(("cowork", "vm_plugin_root_pattern", PATTERN))
         self.checks = FakeChecks()
+        self.interp = bound_interp(self.deps, RUN)
         self.pending = self.tree.write_pending(RUN, NONCE, clock=self.clock, plugin_digest=DIGEST)
         self.clock.advance(1)
 
@@ -81,11 +103,13 @@ class SplitCanaryBase(unittest.TestCase):
         data.update(extra)
         return json.dumps(data).encode("utf-8")
 
-    def run_canary(self, raw=None, base=None, client="2.1.330 (Claude Code)", profiles=None, checks=None, interpreter=INTERP, hook_os="windows",
-                   budget=None, deps=None, env_flags=""):
+    def run_canary(self, raw=None, base=None, client="2.1.330 (Claude Code)", profiles=None, checks=None, interpreter=BOUND, hook_os="windows",
+                   budget=None, deps=None, env_flags="", candidates=None):
         base = self.tree.base_host() if base is None else base
+        interpreter = self.interp if interpreter == BOUND else interpreter
         return guard.decide_split_canary(raw or self.raw(), SID, env_flags, deps or self.deps, self.plugin_root, base,
-                                         client, self.allow, profiles or self.profiles, budget, checks or self.checks, interpreter, hook_os)
+                                         client, self.allow, profiles or self.profiles, budget, checks or self.checks, interpreter, hook_os,
+                                         candidates=candidates)
 
     def wdeps(self):
         return self.deps.replace(home_base=self.tree.base_host())
@@ -115,7 +139,9 @@ class Happy(SplitCanaryBase):
         self.assertEqual((anchor["run_id"], anchor["entry"], anchor["base_vm"], anchor["file_view"]), (RUN, self.tree.entry(), self.tree.base_vm(), "vm"))
         self.assertEqual(anchor["base"], safe_io.to_slash(self.tree.base_host()))
         self.assertEqual(anchor["nonce_sha256"], jsonio.sha256_hex(NONCE))
-        self.assertEqual((anchor["python"], anchor["pyvenv_cfg_sha256"]), (INTERP["python"], INTERP["pyvenv_cfg_sha256"]))
+        self.assertEqual((anchor["python"], anchor["pyvenv_cfg_sha256"]), (self.interp["python"], self.interp["pyvenv_cfg_sha256"]))
+        # L-4・M-2: canary の段で見た綴り（直の呼び出しは W の綴りだけ）
+        self.assertEqual(anchor["skip_paths"], [safe_io.to_slash(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(self.tree.base_host())))))])
         self.assertEqual(anchor["plugin_root_sha256"], surface.plugin_root_sha256(self.plugin_root))
         self.assertEqual(anchor["client_version"], "2.1.330")
         record = self.canary()
@@ -211,6 +237,62 @@ class Refusals(SplitCanaryBase):
 
     def test_w_location(self):
         self.assert_passed(self.run_canary(checks=FakeChecks(location=False)), mark="w_location")
+
+    def w_folder(self):
+        return os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(self.tree.base_host()))))
+
+    def test_project_dir_must_be_w(self):
+        # M-2（LD-128 の (3)）: CLAUDE_PROJECT_DIR の候補が使える綴りなら、W はそれと同じ（違えば w_location。W の下・上のフォルダも違う）
+        w = self.w_folder()
+        for name, project in (("parent", os.path.dirname(w)), ("child", os.path.join(w, "sub")), ("other", os.path.join(self.tmp, "x"))):
+            with self.subTest(row=name):
+                shutil.rmtree(paths.session_dir(self.wdeps(), SID), ignore_errors=True)
+                self.assert_passed(self.run_canary(candidates={"project": project, "cwd": w, "skips": [safe_io.to_slash(w)]}), mark="w_location")
+        # 同じ綴り（末尾の区切り・Windows の大文字小文字の違いは同じとみなす）なら錨を書く
+        shutil.rmtree(paths.session_dir(self.wdeps(), SID), ignore_errors=True)
+        same = (w.upper() if os.name == "nt" else w) + os.sep
+        self.assertEqual(self.run_canary(candidates={"project": same, "cwd": None, "skips": [safe_io.to_slash(w)]}).code, "deny.canary")
+        self.assertIsNotNone(self.anchor())
+
+    def test_other_candidates_location(self):
+        # M-2: W でない候補（入力の cwd）が端末のフォルダとして在れば、その置き場所も確かめる（W/.claude の中身は見ない）。無いフォルダ
+        # （仮想マシンの綴りなど）は確かめない
+        w = self.w_folder()
+        other = os.path.join(self.tmp, "cwd-folder")
+        os.makedirs(other)
+        checks = FakeChecks(candidate=False)
+        self.assert_passed(self.run_canary(checks=checks, candidates={"project": w, "cwd": other, "skips": [safe_io.to_slash(w), safe_io.to_slash(other)]}), mark="w_location")
+        self.assertIn(("candidate_location", other), checks.calls)
+        shutil.rmtree(paths.session_dir(self.wdeps(), SID), ignore_errors=True)
+        checks = FakeChecks(candidate=False)
+        missing = "/sessions/s/mnt/elsewhere"
+        self.assertEqual(self.run_canary(checks=checks, candidates={"project": None, "cwd": missing, "skips": [safe_io.to_slash(w)]}).code, "deny.canary")
+        self.assertNotIn(("candidate_location", missing), checks.calls)
+        # W そのものの候補は w_location（W/.claude の中身まで）だけで確かめる
+        self.assertEqual([call for call in checks.calls if call[0] == "candidate_location"], [])
+
+    def test_skip_paths_recorded(self):
+        # L-4・M-2: guard.sh の --skip（canary の段で見た綴り）を錨の skip_paths に記録する（W の綴りが無ければ先頭に足す）
+        w = safe_io.to_slash(self.w_folder())
+        self.run_canary(candidates={"project": None, "cwd": None, "skips": ["/tmp/w-alias", w]})
+        self.assertEqual(self.anchor()["skip_paths"], ["/tmp/w-alias", w])
+        os.remove(paths.anchor_path(self.deps, SID))
+        shutil.rmtree(paths.session_dir(self.wdeps(), SID), ignore_errors=True)
+        self.run_canary(candidates={"project": None, "cwd": None, "skips": ["/tmp/w-alias"]})
+        self.assertEqual(self.anchor()["skip_paths"], [w, "/tmp/w-alias"])
+        # 12 を超える（W を足して 13）と錨を書かない（anchor_write）
+        os.remove(paths.anchor_path(self.deps, SID))
+        shutil.rmtree(paths.session_dir(self.wdeps(), SID), ignore_errors=True)
+        many = ["/s%d" % index for index in range(12)]
+        self.assert_passed(self.run_canary(candidates={"project": None, "cwd": None, "skips": many}), mark="anchor_write")
+
+    def test_interpreter_must_be_bound(self):
+        # M-1（LD-128 の (2)）: 錨に書く python・pyvenv_cfg が hookrun/<run>/.venv の決まった場所でなければ錨を書かない（anchor_write）
+        other = dict(self.interp, python=safe_io.to_slash(os.path.join(self.tree.base_host(), "python.exe")))
+        self.assert_passed(self.run_canary(interpreter=other), mark="anchor_write")
+        shutil.rmtree(paths.session_dir(self.wdeps(), SID), ignore_errors=True)
+        other_run = bound_interp(self.deps, "r20261129T000000Z-00000000")
+        self.assert_passed(self.run_canary(interpreter=other_run), mark="anchor_write")
 
     def test_entry_shape(self):
         rows = (
@@ -374,6 +456,45 @@ class Location(unittest.TestCase):
         inside = os.path.join(self.home, "W")
         os.makedirs(os.path.join(inside, ".claude", ".local", "plugins", "bug-bounty"))
         self.assertEqual(self.problem(w=inside, stat=self.same_dev), "overlap")
+
+    def test_desktop_config_overlap(self):
+        # Info の (d): W が Claude Desktop の設定のフォルダ（Windows は AppData/Roaming/Claude、macOS は Library/Application Support/Claude。
+        # ホームからの決まった綴り）そのもの・その下・それを含むなら overlap
+        platform, family = ("win32", "windows") if os.name == "nt" else ("darwin", "darwin")
+        config = os.path.join(self.homedir, *guard.DESKTOP_CONFIG_RELATIVE[family])
+        for w in (config, os.path.join(config, "W"), os.path.dirname(config)):
+            with self.subTest(w=w):
+                os.makedirs(os.path.join(w, ".claude", ".local", "plugins", "bug-bounty"), exist_ok=True)
+                self.assertEqual(self.problem(w=w, platform=platform, stat=self.same_dev), "overlap")
+
+    def test_darwin_inode_overlap(self):
+        # L-3: macOS では、綴りに依らず (st_dev, st_ino) で祖先をたどって重なりを確かめる（大文字小文字を区別しないボリュームと
+        # Unicode の正規化の違い）。ホームの名前に NFC の文字を使い、W を NFD の綴りで指す（綴りの比べでは重ならない）
+        import unicodedata
+        nfc = "h" + chr(0xF4) + "m" + chr(0xE9)
+        homedir = os.path.join(self.tmp, nfc)
+        home = os.path.join(homedir, ".claude", ".local", "plugins", "bug-bounty")
+        os.makedirs(home)
+        deps = Deps(home_base=home, env={})
+
+        def key(path):
+            return unicodedata.normalize("NFC", os.path.normcase(os.path.abspath(path))).casefold()
+
+        class St(object):
+            def __init__(self, path):
+                self.st_dev = 1
+                self.st_ino = key(path)
+
+        def problem(w):
+            return guard.w_location_problem(w, deps, self.root, platform="darwin", realpath=os.path.abspath, stat=St)
+
+        inside = unicodedata.normalize("NFD", os.path.join(home, "W"))
+        self.assertNotEqual(inside, os.path.join(home, "W"))
+        self.assertEqual(problem(inside), "overlap")
+        self.assertIn(problem(unicodedata.normalize("NFD", homedir)), ("overlap", "home"))
+        # st_ino の無い stat（確かめられない）では、綴りの比べだけになる（外れない）
+        self.assertNotIn(guard.w_location_problem(inside, deps, self.root, platform="darwin", realpath=os.path.abspath, stat=self.same_dev),
+                         ("overlap", "home"))
 
     def test_claude_shape(self):
         # N3: W/.claude の直下が .local だけ、.local の直下が plugins だけ

@@ -529,7 +529,10 @@ CANARY_FAIL = Obj(
 )
 
 # 錨（ホームの control/{sid}/split.json。フックだけが書き、フックだけが読む）。bash の段が読むのは run_id・file_view・entry・
-# python・pyvenv_cfg・pyvenv_cfg_sha256（入れ子のオブジェクトを持たないので「"鍵":"値"」の正規表現が一意に当たる）
+# python・pyvenv_cfg・pyvenv_cfg_sha256（入れ子のオブジェクトを持たないので「"鍵":"値"」の正規表現が一意に当たる）。
+# skip_paths: canary の段でフックが見た綴り（W・文字列の確かめを通った候補〔CLAUDE_PROJECT_DIR・入力の cwd〕と、MSYS・Cygwin では
+# それぞれを子のシェルで cd した後の PWD〔論理と物理〕）。後の段のフックと seal.sh が、PATH の除外と「基点が候補・W の下か」の
+# 確かめに、ファイルシステムに触れずに使う（LD-128 の (1)(3)。rev-impl-hooks の M-2・L-4）
 ANCHOR = Obj(
     required={
         "schema": Const("bb.split/1"),
@@ -547,6 +550,7 @@ ANCHOR = Obj(
         "plugin_root_sha256": Str(pattern=SHA256),
         "plugin_digest": Str(pattern=SHA256),
         "client_version": Nullable(Str(pattern=CLIENT_VERSION)),
+        "skip_paths": Arr(BASH_SAFE_PATH, min_items=1, max_items=12),
         "created_at": Time(),
     }
 )

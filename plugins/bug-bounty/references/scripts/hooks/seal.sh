@@ -13,12 +13,14 @@
 #   {"systemMessage": ...} の 1 行だけ（LD-98 の (6)。利用者に知らせる。解除の方法・命令は書かない）。ほかは何も出さない
 #   （SessionStart の JSON でない標準出力は会話に入る）
 # - sealed-ended は自動では消さない（ローカルデータの削除は手動）
-# - ホームは guard.sh と同じ規則（LD-120 の (1)。seal_home）。確かめられなければ何もしない
+# - ホームは guard.sh と同じ規則（LD-120 の補い 3・LD-128 の (1)。seal_home。MSYS・Cygwin は USERPROFILE だけ）。確かめられなければ
+#   何もしない
 # - 分かれた形（Cowork。12 の 3.4.4 の 8・13-desktop-contracts の 8 章の (1)）: 錨（control/{sid}/split.json）のあるセッションでは、end は
 #   端末の窓の写し（split-window.json）とフックの python（hookrun/<錨の run_id>）を消し、封印を移せたら錨を sealed-ended/split/{sid}.json
 #   へ移す（封印が control に残るときは錨も残す。封印の無い錨〔B02 の後で B03 の前に終わったセッション〕は消す）。start は封印を戻した
-#   後に、同じ sid の sealed-ended/split/{sid}.json を戻す。W には触れない。外部の命令を起動する前に、PATH から相対の項目と W（錨の base）の
-#   下の項目を除き、cwd を基点にする（INV-S2）
+#   後に、同じ sid の sealed-ended/split/{sid}.json を戻す。W には触れない。外部の命令を起動する前に、PATH から相対の項目と W（錨の base）・
+#   錨の skip_paths（canary の段で見た綴り）の下の項目を綴りだけで除き（L-4・M-2）、cwd を基点にする（INV-S2）。窓の写しを消す前に
+#   閉じた印（split-window.closed）を置く（L-6）
 # bash 3.2 の書き方に限る。入力の本文と環境変数の値を残さない
 # 試験は「source seal.sh --source-only」で関数の定義だけを読み込める
 
@@ -38,6 +40,7 @@ SEAL_START_FAILED='bug-bounty: 診断の後のセッションの封印を戻せ�
 # 錨の欄（入れ子の無い正規の JSON。guard.sh と同じ形）
 SEAL_RE_RUN='"run_id":"(r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})"'
 SEAL_RE_BASE='"base":"([^"\\]+)"'
+SEAL_RE_SKIPS='"skip_paths":\[("[^"\\]+"(,"[^"\\]+")*)\]'
 SEAL_FILE_MAX=65536
 
 SEAL_HEAD=
@@ -46,24 +49,26 @@ SEAL_BASE=
 SEAL_HOME=
 SEAL_A_RUN=
 SEAL_A_BASE=
+SEAL_A_SKIPS=()
 
 seal_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
 }
 
 seal_home() {
-  # LD-120 の (1)（guard.sh の guard_home・bb.sh・hooks.json の一段目と同じ規則。試験で一致を確かめる）: OSTYPE が msys か cygwin の
-  # とき、HOME が空か、フォルダとして無いなら USERPROFILE を使う。USERPROFILE も空かフォルダとして無ければ確かめられない（1）。
-  # ほかの OSTYPE は HOME のまま（空なら確かめられない）。絶対パスでなければ確かめられない。区切りを / にした値を SEAL_HOME に入れる
-  local home=${HOME:-}
+  # LD-120 の補い 3（LD-128 の (1)・H-1。guard.sh の guard_home・bb.sh の bb_init_paths・hooks.json の一段目・guard.py の bash_home と
+  # 同じ規則。試験で一致を確かめる）: MSYS・Cygwin のホームは USERPROFILE だけ（HOME の値は使わない。python の Path.home() と同じ場所）。
+  # Git Bash は Windows の親から渡された空の HOME を <作業ディレクトリ>/= の綴りに変え、そのフォルダが在れば HOME の値は作業ディレクトリの
+  # 下を指すので使わない。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられない（1。フックは何もせずに通す）。POSIX は今の
+  # まま（HOME。空なら確かめられない）。絶対パスでなければ確かめられない。区切りを / にした値を SEAL_HOME に入れる
+  local home
   SEAL_HOME=
   case ${OSTYPE:-} in
     msys* | cygwin*)
-      if [ -z "$home" ] || [ ! -d "$home" ]; then
-        home=${USERPROFILE:-}
-        [ -n "$home" ] && [ -d "$home" ] || return 1
-      fi
+      home=${USERPROFILE:-}
+      [ -n "$home" ] && [ -d "$home" ] || return 1
       ;;
+    *) home=${HOME:-} ;;
   esac
   case $home in
     /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
@@ -101,7 +106,8 @@ seal_move() {
 }
 
 seal_under() {
-  # $1 が $2 そのものか、区切りの境目で $2 の下か（綴りだけ。MSYS の /c/ をドライブ文字の綴りにそろえ、Windows は大文字小文字によらない）
+  # $1 が $2 そのものか、区切りの境目で $2 の下か（綴りだけ。MSYS の /c/ をドライブ文字の綴りにそろえ、Windows と macOS は大文字小文字
+  # によらない〔L-3。PATH の除外を広げる側〕）
   local a=${1//\\//} b=${2//\\//} rc
   case $a in /[A-Za-z]/*) a="${a:1:1}:${a:2}" ;; esac
   case $b in /[A-Za-z]/*) b="${b:1:1}:${b:2}" ;; esac
@@ -109,7 +115,7 @@ seal_under() {
   b=${b%/}
   [ -n "$a" ] && [ -n "$b" ] || return 1
   case ${OSTYPE:-} in
-    msys* | cygwin*)
+    msys* | cygwin* | darwin*)
       shopt -s nocasematch
       [[ $a == "$b" || $a == "$b"/* ]]
       rc=$?
@@ -121,20 +127,14 @@ seal_under() {
 }
 
 seal_safe_env() {
-  # $1 W（錨の base の上。空なら W を除かない）。INV-S2: PATH から空・相対の項目と W の下の項目を除き、cwd を基点にする（1 は基点に移れない）。
-  # MSYS・Cygwin の PATH の項目は端末の PATH を mount の表で変えた綴り（%TEMP% の下は /tmp/...）なので、W も同じ変え方の綴り（子のシェルで
-  # cd した後の PWD。論理と物理の 2 通り）を足して比べる（guard.sh の guard_safe_path と同じ。外部の命令を起動しない）
+  # 引数 W（錨の base の上）と錨の skip_paths（canary の段で見た綴り。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りを含む）。
+  # INV-S2: PATH から空・相対の項目と、引数の綴りの下の項目を除き、cwd を基点にする（1 は基点に移れない）。L-4: 綴りだけで比べる（W に
+  # ファイルシステムで触れない。guard.sh の guard_safe_path --recorded と同じ。外部の命令を起動しない）。空の引数は使わない
   local item out= skip skips IFS=:
   skips=()
-  if [ -n "$1" ]; then
-    skips=("$1")
-    case ${OSTYPE:-} in
-      msys* | cygwin*)
-        item=$(CDPATH= cd -- "$1" 2>/dev/null && printf '%s' "$PWD") && [ -n "$item" ] && skips[${#skips[@]}]=$item
-        item=$(CDPATH= cd -P -- "$1" 2>/dev/null && printf '%s' "$PWD") && [ -n "$item" ] && skips[${#skips[@]}]=$item
-        ;;
-    esac
-  fi
+  for skip in "$@"; do
+    [ -n "$skip" ] && skips[${#skips[@]}]=$skip
+  done
   set -f
   for item in $PATH; do
     case $item in
@@ -156,10 +156,12 @@ seal_safe_env() {
 }
 
 seal_anchor_fields() {
-  # 錨（リンクでない通常のファイルで、自分の session_id のもの）の run_id と base を SEAL_A_RUN・SEAL_A_BASE に（読めなければ 1）
-  local content=
+  # 錨（リンクでない通常のファイルで、自分の session_id のもの）の run_id・base・skip_paths を SEAL_A_RUN・SEAL_A_BASE・SEAL_A_SKIPS に
+  # （読めなければ 1）
+  local content= rest item
   SEAL_A_RUN=
   SEAL_A_BASE=
+  SEAL_A_SKIPS=()
   if [ -L "$1" ] || [ ! -f "$1" ]; then
     return 1
   fi
@@ -168,6 +170,21 @@ seal_anchor_fields() {
   [[ $content =~ $SEAL_RE_RUN ]] || return 1
   SEAL_A_RUN=${BASH_REMATCH[1]}
   [[ $content =~ $SEAL_RE_BASE ]] && SEAL_A_BASE=${BASH_REMATCH[1]}
+  # L-4・M-2: canary の段で見た綴り（skip_paths。" と \ を含まない文字列の配列）
+  if [[ $content =~ $SEAL_RE_SKIPS ]]; then
+    rest=${BASH_REMATCH[1]}
+    while [ -n "$rest" ]; do
+      item=${rest%%'","'*}
+      if [ "$item" = "$rest" ]; then
+        rest=
+      else
+        rest=${rest#*'","'}
+      fi
+      item=${item#\"}
+      item=${item%\"}
+      [ -n "$item" ] && SEAL_A_SKIPS[${#SEAL_A_SKIPS[@]}]=$item
+    done
+  fi
   return 0
 }
 
@@ -204,7 +221,7 @@ seal_end() {
   local dir="$SEAL_BASE/control/$SEAL_SID" anchor="$SEAL_BASE/control/$SEAL_SID/split.json" moved= sealed=
   if ! seal_absent "$anchor"; then
     seal_anchor_fields "$anchor"
-    seal_safe_env "${SEAL_A_BASE%/.claude/.local/plugins/bug-bounty}"
+    seal_safe_env "${SEAL_A_BASE%/.claude/.local/plugins/bug-bounty}" "${SEAL_A_SKIPS[@]}"
   fi
   if ! seal_absent "$dir/seal.json"; then
     sealed=1
@@ -229,6 +246,11 @@ seal_end_split() {
   if ! seal_plain_dir "$SEAL_BASE" || ! seal_plain_dir "$SEAL_BASE/control" || ! seal_plain_dir "$dir"; then
     seal_note "錨の置き場所を確かめられないので、錨を移しません"
     return 0
+  fi
+  # L-6: 写しがあれば（窓が開いていた）、消す前に閉じた印（control/{sid}/split-window.closed。フォルダ。在るだけで印）を置く（guard.sh・
+  # guard.py と同じ。窓を開く前に終わったセッションには置かない〔再開したセッションは錨の無い形から窓を開ける〕）
+  if ! seal_absent "$dir/split-window.json"; then
+    seal_absent "$dir/split-window.closed" && mkdir -- "$dir/split-window.closed" 2>/dev/null
   fi
   seal_remove_file "$dir/split-window.json" || seal_note "端末の窓の写しを消せませんでした"
   if [ -n "$2" ]; then
@@ -268,7 +290,7 @@ seal_start() {
   if ! seal_absent "$SEAL_BASE/sealed-ended/split/$SEAL_SID.json"; then
     # 錨のあったセッション: 外部の命令（mv・mkdir）を起動する前に、PATH から相対の項目と W の下の項目を除く（INV-S2）
     seal_anchor_fields "$SEAL_BASE/sealed-ended/split/$SEAL_SID.json"
-    seal_safe_env "${SEAL_A_BASE%/.claude/.local/plugins/bug-bounty}"
+    seal_safe_env "${SEAL_A_BASE%/.claude/.local/plugins/bug-bounty}" "${SEAL_A_SKIPS[@]}"
   fi
   if ! seal_plain_dir "$SEAL_BASE" || ! seal_plain_dir "$SEAL_BASE/sealed-ended" || ! seal_make_dir "$SEAL_BASE/control" ||
     ! seal_make_dir "$dir"; then

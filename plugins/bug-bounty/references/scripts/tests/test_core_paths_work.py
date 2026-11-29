@@ -286,12 +286,145 @@ class WorkFolderRules(WorkFolderBase):
         self.assertEqual(set(paths.PLUGIN_READONLY_PARTS) >= {"", "references", "hooks"}, True)
 
     def test_real_writable_check_uses_access(self):
-        # 書かずに access の W_OK で確かめる（12 の 3.4.2 の 2）
-        for answer in (False, True):
-            with self.subTest(answer=answer):
-                with mock.patch.object(paths.os, "access", return_value=answer) as access:
-                    self.assertEqual(REAL_PLUGIN_WRITABLE("x"), answer)
+        # 書かずに確かめる（12 の 3.4.2 の 2・LD-128 の (5) の L-3）: access の W_OK・持ち主・root
+        class St(object):
+            st_uid = 1234
+
+        rows = [
+            # (access の答え, 今の利用者の uid〔None は POSIX の uid が無い OS〕, 持ち主の uid, 書き換えられるか)
+            (True, None, None, True),
+            (False, None, None, False),
+            (False, 999, 1234, False),
+            (False, 1234, 1234, True),
+            (False, 0, 1234, True),
+        ]
+        for answer, uid, owner, expected in rows:
+            with self.subTest(access=answer, uid=uid, owner=owner):
+                geteuid = None if uid is None else (lambda uid=uid: uid)
+                with mock.patch.object(paths.os, "access", return_value=answer) as access, \
+                        mock.patch.object(paths.os, "geteuid", geteuid, create=True):
+                    self.assertEqual(REAL_PLUGIN_WRITABLE("x", St() if owner else None), expected)
                 access.assert_called_once_with("x", os.W_OK)
+        # 持ち主を lstat で確かめる（st を渡さないとき。無い場所は書けない側）
+        with mock.patch.object(paths.os, "access", return_value=False), mock.patch.object(paths.os, "geteuid", lambda: 4321, create=True):
+            self.assertFalse(REAL_PLUGIN_WRITABLE(os.path.join(self.tmp, "missing")))
+
+
+class PluginTree(unittest.TestCase):
+    """L-3: プラグインのルートと、ダイジェストの部分の下の全部のファイルとフォルダを、書き換えられないことで確かめる"""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-ptree-"))
+        self.root = os.path.join(self.tmp, "plugin")
+        for rel in ("hooks/hooks.json", "references/safety/a.json", "references/scripts/entry/bb.sh", "references/scripts/core/x.py",
+                    "references/scripts/core/__pycache__/x.cpython-312.pyc", "skills/s/SKILL.md"):
+            path = os.path.join(self.root, *rel.split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as handle:
+                handle.write(b"x\n")
+        self.flagged = set()
+        patcher = mock.patch.object(paths, "plugin_writable", side_effect=self.writable)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def writable(self, path, st=None):
+        return os.path.normcase(os.path.abspath(path)) in self.flagged
+
+    def flag(self, rel):
+        self.flagged = {os.path.normcase(os.path.join(self.root, *rel.split("/")) if rel else self.root)}
+
+    def test_every_file_and_folder_is_checked(self):
+        self.assertFalse(paths.plugin_tree_problem(self.root))
+        for rel in ("", "references", "references/scripts/entry/bb.sh", "hooks/hooks.json", "references/safety", "references/scripts/core",
+                    "references/scripts/core/x.py", "references/scripts/core/__pycache__", "references/scripts/core/__pycache__/x.cpython-312.pyc"):
+            with self.subTest(rel=rel):
+                self.flag(rel)
+                self.assertTrue(paths.plugin_tree_problem(self.root))
+        # ダイジェストの部分の外（skills）は見ない
+        self.flag("skills/s/SKILL.md")
+        self.assertFalse(paths.plugin_tree_problem(self.root))
+
+    def test_links_limits_and_missing_parts(self):
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(outside)
+        link = os.path.join(self.root, "references", "scripts", "linked")
+        _link_dir(outside, link)
+        self.assertTrue(paths.plugin_tree_problem(self.root))
+        _unlink_dir(link)
+        self.assertFalse(paths.plugin_tree_problem(self.root))
+        from core import plugindigest
+
+        with mock.patch.object(plugindigest, "MAX_FILES", 3):
+            self.assertTrue(paths.plugin_tree_problem(self.root))
+        shutil.rmtree(os.path.join(self.root, "hooks"))
+        self.assertTrue(paths.plugin_tree_problem(self.root))
+
+    def test_problems_use_the_tree(self):
+        w = os.path.join(self.tmp, "W")
+        os.makedirs(os.path.join(w, "target"))
+        self.assertEqual(paths.work_folder_problems(w, self.root), [])
+        self.flag("references/scripts/core/x.py")
+        self.assertEqual(paths.work_folder_problems(w, self.root), [paths.W_PLUGIN_WRITABLE])
+
+
+class BaseDirs(WorkFolderBase):
+    """L-5: 基点の下の work・pending・control・registry は、無いかリンクでないフォルダ"""
+
+    def test_links_and_files(self):
+        base = os.path.join(self.w, *REL)
+        os.makedirs(base)
+        self.assertFalse(paths.base_dirs_problem(base))
+        self.assertEqual(self.problems(), [])
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(outside)
+        self.assertEqual(paths.BASE_SUBDIRS, ("work", "pending", "control", "registry"))
+        for name in paths.BASE_SUBDIRS:
+            with self.subTest(name=name, kind="link"):
+                link = os.path.join(base, name)
+                _link_dir(outside, link)
+                try:
+                    self.assertTrue(paths.base_dirs_problem(base))
+                    self.assertEqual(self.problems(), [paths.W_BASE_LINK])
+                finally:
+                    _unlink_dir(link)
+            with self.subTest(name=name, kind="file"):
+                path = os.path.join(base, name)
+                with open(path, "w", encoding="utf-8") as handle:
+                    handle.write("x\n")
+                try:
+                    self.assertTrue(paths.base_dirs_problem(base))
+                finally:
+                    os.remove(path)
+            with self.subTest(name=name, kind="folder"):
+                os.makedirs(os.path.join(base, name))
+                self.assertFalse(paths.base_dirs_problem(base))
+        self.assertEqual(os.listdir(outside), [])
+
+
+class MountFlag(unittest.TestCase):
+    def test_read_only_mark_is_only_recorded(self):
+        class Vfs(object):
+            def __init__(self, flag):
+                self.f_flag = flag
+
+        rdonly = getattr(os, "ST_RDONLY", 1)
+        with mock.patch.object(paths.os, "ST_RDONLY", rdonly, create=True):
+            for flag, expected in ((rdonly, True), (0, False)):
+                with self.subTest(flag=flag):
+                    with mock.patch.object(paths.os, "statvfs", lambda root, flag=flag: Vfs(flag), create=True):
+                        self.assertEqual(paths.plugin_mount_read_only("x"), expected)
+
+            def broken(root):
+                raise OSError("x")
+
+            with mock.patch.object(paths.os, "statvfs", broken, create=True):
+                self.assertIsNone(paths.plugin_mount_read_only("x"))
+        with mock.patch.object(paths.os, "statvfs", None, create=True):
+            self.assertIsNone(paths.plugin_mount_read_only("x"))
+        self.assertIn(paths.plugin_mount_read_only(paths.plugin_root()), (True, False, None))
 
 
 class WorkTarget(WorkFolderBase):

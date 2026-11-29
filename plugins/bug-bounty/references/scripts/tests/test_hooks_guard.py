@@ -221,29 +221,33 @@ class MarkerStates(GuardBase):
         self.assertEqual(self.decide(raw).code, "pass.marker_invalid")
 
     def test_base_mismatch(self):
-        # LD-56 の (5): HOME（bash の段の基点）と python の段のホーム側の基点が食い違えば止める
+        # LD-56 の (5): bash の段の基点（Windows は USERPROFILE、ほかは HOME。LD-128 の (1)）と python の段のホーム側の基点が食い違えば止める
         self.open_window()
         raw = hook_input("Read", {"file_path": "x"})
         home = os.path.join(self.tmp, "home")
         other = os.path.join(self.tmp, "other")
         os.makedirs(other)
-        for env, code in (({}, "allow.fast"), ({"HOME": home}, "allow.fast"), ({"HOME": other}, "deny.base_mismatch"), ({"HOME": ""}, "allow.fast")):
+        key = "USERPROFILE" if os.name == "nt" else "HOME"
+        for env, code in (({}, "allow.fast"), ({key: home}, "allow.fast"), ({key: other}, "deny.base_mismatch"), ({key: ""}, "allow.fast")):
             with self.subTest(env=env):
                 deps = self.deps.replace(env=env)
                 self.assertEqual(guard.decide_window(raw, SID, deps, ROOT, self.allow).code, code)
         if os.name == "nt":
             msys = "/" + home[0].lower() + "/" + home[3:].replace("\\", "/")
-            self.assertEqual(guard.decide_window(raw, SID, self.deps.replace(env={"HOME": msys}), ROOT, self.allow).code, "allow.fast")
+            self.assertEqual(guard.decide_window(raw, SID, self.deps.replace(env={"USERPROFILE": msys}), ROOT, self.allow).code, "allow.fast")
 
     def test_base_mismatch_follows_home_rule(self):
-        # LD-120 の (1): bash の段は、Windows で HOME が空か、フォルダとして無い（Git Bash の <作業ディレクトリ>/= の綴りなど）と
-        # USERPROFILE を使う。python の段も同じ規則でホームを決めてから比べる（ほかの OS は HOME のまま）
+        # LD-120 の補い 3（LD-128 の (1)）: bash の段は、Windows では USERPROFILE だけを使い、HOME の値は使わない（Git Bash の
+        # <作業ディレクトリ>/= の綴りがフォルダとして在っても使わない）。python の段も同じ規則でホームを決めてから比べる（ほかの OS は
+        # HOME のまま）
         self.open_window()
         raw = hook_input("Read", {"file_path": "x"})
         home = os.path.join(self.tmp, "home")
         other = os.path.join(self.tmp, "other")
         os.makedirs(other)
         bogus = os.path.join(self.tmp, "cwd", "=")
+        bogus_dir = os.path.join(self.tmp, "cwd2", "=")
+        os.makedirs(bogus_dir)
         not_dir = os.path.join(self.tmp, "afile")
         with open(not_dir, "w", encoding="utf-8") as handle:
             handle.write("x")
@@ -251,9 +255,11 @@ class MarkerStates(GuardBase):
             rows = (
                 ({"HOME": "", "USERPROFILE": home}, "allow.fast"),
                 ({"HOME": bogus, "USERPROFILE": home}, "allow.fast"),
+                ({"HOME": bogus_dir, "USERPROFILE": home}, "allow.fast"),
                 ({"HOME": not_dir, "USERPROFILE": home}, "allow.fast"),
                 ({"HOME": bogus, "USERPROFILE": other}, "deny.base_mismatch"),
-                ({"HOME": other, "USERPROFILE": home}, "deny.base_mismatch"),
+                ({"HOME": other, "USERPROFILE": home}, "allow.fast"),
+                ({"HOME": home, "USERPROFILE": other}, "deny.base_mismatch"),
                 # ホームを確かめられない（bash の段は窓の外として通すので、python の段は比べない）
                 ({"HOME": bogus, "USERPROFILE": ""}, "allow.fast"),
                 ({"HOME": bogus, "USERPROFILE": os.path.join(self.tmp, "nope")}, "allow.fast"),
@@ -269,6 +275,9 @@ class MarkerStates(GuardBase):
                 deps = self.deps.replace(env=env)
                 self.assertEqual(guard.decide_window(raw, SID, deps, ROOT, self.allow).code, code)
         self.assertEqual(guard.bash_home({"HOME": "", "USERPROFILE": home}, windows=True), guard.normalize_entry(home))
+        self.assertEqual(guard.bash_home({"HOME": bogus_dir, "USERPROFILE": home}, windows=True), guard.normalize_entry(home))
+        self.assertIsNone(guard.bash_home({"HOME": home}, windows=True))
+        self.assertIsNone(guard.bash_home({"HOME": home, "USERPROFILE": bogus}, windows=True))
         self.assertIsNone(guard.bash_home({"HOME": ""}, windows=False))
         self.assertEqual(guard.bash_home({"HOME": bogus}, windows=False), bogus)
 
@@ -614,13 +623,26 @@ class Main(GuardBase):
         self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X", None, {}))
         self.assertEqual(guard.parse_args(good + ["--remain", "19"]), ("window", SID, "", 19, {}))
         self.assertEqual(guard.parse_args(good + ["--remain", "0"]), ("window", SID, "", 0, {}))
-        # 分かれた形の canary の段（split）だけが --remain と --base と --client を受け付ける（--client の - は版が読めなかった）
-        DRIVE_W = "C" + ":" + "/w/.claude/.local/plugins/bug-bounty"  # ドライブ文字の綴りは組み立てる
-        split = ["--phase", "split", "--sid", SID, "--env-flags", "B", "--remain", "24", "--base", DRIVE_W, "--client", "-"]
-        self.assertEqual(guard.parse_args(split), ("split", SID, "B", 24, {"base": DRIVE_W, "client": None}))
-        self.assertEqual(guard.parse_args(split[:-1] + ["2.1.330 (Claude Code)"])[4]["client"], "2.1.330 (Claude Code)")
-        for argv in (split[:6] + split[8:], split[:-2], split[:-1] + ["x" * (guard.CLIENT_LINE_MAX + 1)], split[:9] + [""] + split[10:],
-                     good + ["--remain", "19", "--base", "x", "--client", "-"], split + ["x"]):
+        # 分かれた形の canary の段（split）だけが --remain と --base・--client・--project・--cwd・--skip（1〜12 個）を受け付ける
+        # （--client の - は版が読めなかった。--project・--cwd の - は候補が使えなかった。M-2・L-4）
+        DRIVE = "C" + ":"  # ドライブ文字の綴りは組み立てる
+        DRIVE_W = DRIVE + "/w/.claude/.local/plugins/bug-bounty"
+        split = ["--phase", "split", "--sid", SID, "--env-flags", "B", "--remain", "24", "--base", DRIVE_W, "--client", "-",
+                 "--project", DRIVE + "/w", "--cwd", "-", "--skip", DRIVE + "/w", "--skip", "/tmp/w"]
+        self.assertEqual(guard.parse_args(split), ("split", SID, "B", 24, {"base": DRIVE_W, "client": None, "project": DRIVE + "/w", "cwd": None,
+                                                                           "skips": [DRIVE + "/w", "/tmp/w"]}))
+        client = split[:11] + ["2.1.330 (Claude Code)"] + split[12:]
+        self.assertEqual(guard.parse_args(client)[4]["client"], "2.1.330 (Claude Code)")
+        self.assertEqual(guard.parse_args(split[:13] + ["-"] + split[14:])[4]["project"], None)
+        twelve = split[:16] + sum((["--skip", "/s%d" % index] for index in range(12)), [])
+        self.assertEqual(len(guard.parse_args(twelve)[4]["skips"]), 12)
+        self.assertEqual(guard.parse_args(split[:-2])[4]["skips"], [DRIVE + "/w"])
+        for argv in (split[:6] + split[8:], split[:16], split[:11] + ["x" * (guard.CLIENT_LINE_MAX + 1)] + split[12:],
+                     split[:9] + [""] + split[10:], split[:13] + [""] + split[14:], split[:15] + [""] + split[16:],
+                     good + ["--remain", "19", "--base", "x", "--client", "-"], split + ["x"], split + ["--skip"], twelve + ["--skip", "/s12"],
+                     split[:17] + ["relative"] + split[18:], split[:17] + ["/"] + split[18:], split[:17] + [DRIVE + "/a" + chr(34)] + split[18:],
+                     split[:17] + ["/a" + chr(92) + "b"] + split[18:], split[:17] + ["/a" + chr(10)] + split[18:], split[:16] + ["--other", "/x"] + split[18:],
+                     split[:12] + ["--cwd", "-", "--project", DRIVE + "/w"] + split[16:]):
             with self.subTest(argv=argv):
                 self.assertIsNone(guard.parse_args(argv))
         self.assertEqual(self.run_main(good + ["--remain", "19"], hook_input("Read", {}))[0], 0)

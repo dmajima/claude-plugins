@@ -138,6 +138,11 @@ class Forms(ShBase):
         parts = tuple("" if part == "''" else part for part in match.group(1).split(" "))
         self.assertEqual(parts, paths.PLUGIN_READONLY_PARTS)
         self.assertIn("python3-venv", bb_constant("BB_MSG_SETUP"))
+        # L-3・L-5 の範囲と上限と文（bash の段と python の段で同じ）
+        self.assertEqual(tuple(bb_constant("BB_BASE_SUBDIRS").split(" ")), paths.BASE_SUBDIRS)
+        self.assertEqual(tuple(bb_constant("BB_DIGEST_PARTS").split(" ")), plugindigest.DIGEST_PARTS)
+        self.assertEqual(int(re.search(r"^BB_TREE_MAX=([0-9]+)$", bb_text(), re.M).group(1)), plugindigest.MAX_FILES)
+        self.assertEqual(bb_constant("BB_MSG_BASE_LINK"), dispatch.BASE_LINK_MESSAGE)
 
 
 class WorkFolderParity(ShBase):
@@ -245,18 +250,69 @@ class Prerequisites(ShBase):
                 self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_SHA")]))
         self.assertFalse(os.path.exists(self.home_base))
 
-    @unittest.skipIf(os.name != "nt", "環境: USERPROFILE への後退は Windows（MSYS・Cygwin）だけ")
-    def test_empty_home_falls_back_to_userprofile(self):
-        os.makedirs(os.path.join(self.home_base, "work", RUN))
-        env = dict(self.env, HOME="")
-        code, envelope = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, env=env)
-        self.assertEqual((code, envelope["data"]), (13, {"canary": "executed"}))
-        self.assertTrue(os.path.exists(os.path.join(self.home_base, "work", RUN, "canary.ran")))
-
     def test_empty_home_without_fallback_is_13(self):
         env = dict(self.env, HOME="", USERPROFILE="")
         code, envelope = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, env=env)
         self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_HOME")]))
+
+
+class HomeRule(ShBase):
+    """LD-120 の補い 3（LD-128 の (1)・H-1）: MSYS・Cygwin のホームは USERPROFILE だけ（HOME の値は使わない）。POSIX は HOME"""
+
+    def fire(self, env, cwd=None):
+        return self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, env=env, cwd=cwd)
+
+    def other_base(self, name):
+        other = os.path.join(self.tmp, name)
+        os.makedirs(os.path.join(other, *REL, "work", RUN))
+        return other
+
+    @unittest.skipIf(os.name != "nt", "環境: USERPROFILE の規則は Windows（MSYS・Cygwin）だけ")
+    def test_windows_uses_userprofile_only(self):
+        os.makedirs(os.path.join(self.home_base, "work", RUN))
+        # Git Bash は空の HOME を <作業ディレクトリ>/= に変える。そのフォルダが在っても、その下を基点にしない
+        planted = os.path.join(self.w, "=", *REL, "work", RUN)
+        os.makedirs(planted)
+        other = self.other_base("other-home")
+        rows = [("empty", dict(self.env, HOME="")), ("other_folder", dict(self.env, HOME=safe_io.to_slash(other))), ("missing", dict(self.env))]
+        rows[2][1].pop("HOME", None)
+        for name, env in rows:
+            with self.subTest(row=name):
+                trace = os.path.join(self.home_base, "work", RUN, "canary.ran")
+                if os.path.exists(trace):
+                    os.remove(trace)
+                code, envelope = self.fire(env)
+                self.assertEqual((code, envelope["data"]), (13, {"canary": "executed"}))
+                self.assertTrue(os.path.exists(trace))
+                self.assertFalse(os.path.exists(os.path.join(planted, "canary.ran")))
+                self.assertFalse(os.path.exists(os.path.join(other, *REL, "work", RUN, "canary.ran")))
+
+    @unittest.skipIf(os.name != "nt", "環境: USERPROFILE の規則は Windows（MSYS・Cygwin）だけ")
+    def test_windows_without_userprofile_is_13(self):
+        other = self.other_base("other-home")
+        missing = dict(self.env, HOME=safe_io.to_slash(other))
+        missing.pop("USERPROFILE", None)
+        for name, env in (("unset", missing), ("not_a_folder", dict(self.env, HOME=safe_io.to_slash(other), USERPROFILE=os.path.join(self.tmp, "nope")))):
+            with self.subTest(row=name):
+                code, envelope = self.fire(env)
+                self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_HOME")]))
+        self.assertFalse(os.path.exists(os.path.join(other, *REL, "work", RUN, "canary.ran")))
+
+    @unittest.skipIf(os.name == "nt", "環境: HOME の規則は POSIX だけ")
+    def test_posix_uses_home(self):
+        os.makedirs(os.path.join(self.home_base, "work", RUN))
+        other = self.other_base("other-profile")
+        code, envelope = self.fire(dict(self.env, USERPROFILE=other))
+        self.assertEqual((code, envelope["data"]), (13, {"canary": "executed"}))
+        self.assertTrue(os.path.exists(os.path.join(self.home_base, "work", RUN, "canary.ran")))
+        self.assertFalse(os.path.exists(os.path.join(other, *REL, "work", RUN, "canary.ran")))
+        code, envelope = self.fire(dict(self.env, HOME="", USERPROFILE=self.home))
+        self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_HOME")]))
+
+    def test_rule_text_in_bb_sh(self):
+        text = bb_text()
+        self.assertIn("msys* | cygwin*)\n      home=${USERPROFILE:-}", text)
+        self.assertIn("LD-120 の補い 3", text)
 
 
 class WorkLookup(ShBase):
@@ -431,8 +487,54 @@ class SetupHookrun(ShBase):
         self.assertIn("python3-venv", stderr)
 
 
+class BaseLinks(ShBase):
+    """LD-128 の (5) の L-5: 基点の下の work・pending・control・registry のリンクは、B01 が作業フォルダと venv を作る前に止める
+    （ホーム側の基点でも Cowork の W の基点でも）"""
+
+    def link(self, base, name):
+        outside = os.path.join(self.tmp, "outside-" + name)
+        os.makedirs(outside, exist_ok=True)
+        os.makedirs(base, exist_ok=True)
+        link_dir(outside, os.path.join(base, name))
+        return outside
+
+    def unlink(self, base, name):
+        path = os.path.join(base, name)
+        if os.name == "nt":
+            os.rmdir(path)
+        else:
+            os.remove(path)
+
+    def test_home_base_links_stop_b01_and_selftest(self):
+        for name in paths.BASE_SUBDIRS:
+            with self.subTest(name=name):
+                outside = self.link(self.home_base, name)
+                try:
+                    for argv in (["session", "start", "--mode", "audit"], ["selftest"]):
+                        code, env = self.bb(*argv, cwd=self.tmp)
+                        self.assertEqual((code, env["display"]), (13, [bb_constant("BB_MSG_BASE_LINK")]), argv)
+                    self.assertEqual(os.listdir(outside), [])
+                finally:
+                    self.unlink(self.home_base, name)
+
+    def test_work_base_links_stop_b01(self):
+        for name in paths.BASE_SUBDIRS:
+            with self.subTest(name=name):
+                outside = self.link(self.w_base, name)
+                try:
+                    code, env = self.bb(*WORK_START)
+                    self.assertEqual((code, env["display"], env["data"]), (13, [dispatch.BASE_LINK_MESSAGE], {"work_folder": ["base_link"]}))
+                    # python の段も同じ鍵（W の確かめの最初の問題）
+                    self.assertEqual(paths.work_folder_problems(self.w, PLUGIN, self.home_base)[0], paths.W_BASE_LINK)
+                    self.assertEqual(os.listdir(outside), [])
+                finally:
+                    self.unlink(self.w_base, name)
+
+
 class ReadOnlyPlugin(ShBase):
-    """仮想マシンからプラグインのフォルダに書けない形（読み取り専用の写し）で、--base work の B01 が通る（POSIX の権限で確かめる）"""
+    """L-3: 書き込みのビットを外した写しでも、今の利用者が持ち主なら（chmod で書けるようにできるので）書き換えられる側に数え、
+    --base work の B01 は作業フォルダを作る前に止める（POSIX の権限で確かめる）。持ち主でない読み取り専用のマウントで通る形は、
+    python の段の偽物の試験（test_entry_split_session）と実機の確かめで見る"""
 
     def setUp(self):
         ShBase.setUp(self)
@@ -459,24 +561,16 @@ class ReadOnlyPlugin(ShBase):
             for name in files:
                 os.chmod(os.path.join(folder, name), 0o600)
 
-    def test_work_base_start_and_end(self):
+    def test_owned_read_only_copy_is_refused(self):
         entry = os.path.join(self.copy, "references", "scripts", "entry", "bb.sh")
         code, env = self.bb(*WORK_START, script=entry, timeout=300)
-        self.assertEqual(code, 0, env)
-        run = env["run_id"]
-        self.assertTrue(os.path.isdir(os.path.join(self.w_base, "work", run)))
-        self.assertFalse(os.path.exists(self.home_base))
-        pending = [name for name in os.listdir(os.path.join(self.w_base, "pending"))]
-        self.assertEqual(len(pending), 1)
-        record = safe_io.read_json(os.path.join(self.w_base, "pending", pending[0]))
-        self.assertEqual(schema.validate(record, schema.PENDING_WORK), [])
-        self.assertEqual(record["base_vm"], safe_io.to_slash(os.path.realpath(self.w_base)))
-        self.assertEqual(record["uname"], os.uname().sysname)
-        self.assertEqual(record["plugin_digest"], plugindigest.plugin_digest(self.copy))
-        self.assertEqual(env["data"]["entry"], safe_io.to_slash(entry))
-        code, end = self.bb("session", "end", "--run", run, script=entry, timeout=300)
-        self.assertEqual(code, 0, end)
-        self.assertFalse(os.path.exists(os.path.join(self.w_base, "work", run)))
+        self.assertEqual((code, env["display"], env["data"]), (13, [dispatch.PLUGIN_WRITABLE_MESSAGE], {"work_folder": ["plugin_writable"]}))
+        self.assertFalse(os.path.exists(os.path.join(self.w_base, "work")))
+        # python の段も同じ（W_OK は偽でも持ち主なので書き換えられる側）
+        self.assertEqual(paths.work_folder_problems(self.w, self.copy, self.home_base), [paths.W_PLUGIN_WRITABLE])
+        with mock.patch.object(paths.os, "geteuid", lambda: os.lstat(self.copy).st_uid + 1, create=True):
+            # 持ち主でない利用者の見え方なら、読み取り専用の写しは通る（範囲の全部のファイルとフォルダが書けない）
+            self.assertEqual(paths.work_folder_problems(self.w, self.copy, self.home_base), [])
 
 
 if __name__ == "__main__":

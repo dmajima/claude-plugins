@@ -232,6 +232,53 @@ class SessionStartWork(SplitSessionBase):
                 dispatch.session_start(self.deps, "audit", RUN, self.interp, base_kind="work")
         self.assertEqual((caught.exception.exit_code, caught.exception.message), (13, dispatch.PLUGIN_WRITABLE_MESSAGE))
 
+    def test_mount_mark_is_recorded_not_required(self):
+        # L-3: statvfs の読み取り専用の印は B01 の data に残すだけ（読み取り専用でなくても止めない。CLI の data には足さない）
+        for mark in (True, False, None):
+            with self.subTest(mark=mark):
+                self.fresh_work()
+                with mock.patch.object(paths, "plugin_mount_read_only", return_value=mark):
+                    env = dispatch.session_start(self.deps, "audit", RUN, self.interp, base_kind="work")
+                self.assertEqual((env["exit"], env["data"]["plugin_mount_read_only"]), (0, mark))
+        self.fresh_work()
+        self.assertNotIn("plugin_mount_read_only", dispatch.session_start(self.deps, "audit", RUN, self.interp)["data"])
+
+    def fresh_work(self):
+        for path in (paths.work_dir(self.deps, RUN), paths.pending_dir(self.deps)):
+            if os.path.isdir(path):
+                shutil.rmtree(path)
+        self.make_venv()
+
+    def test_base_links_are_13(self):
+        # L-5: 基点の下の work・pending・control・registry のリンクは、W の基点でもホーム側の基点（CLI）でも止める
+        outside = os.path.join(self.tree.parent, "outside")
+        os.makedirs(outside)
+        for name in ("pending", "control", "registry"):
+            for base_kind in ("work", "home"):
+                with self.subTest(name=name, base_kind=base_kind):
+                    link = os.path.join(self.base, name)
+                    if os.name == "nt":
+                        import _winapi
+
+                        _winapi.CreateJunction(outside, link)
+                    else:
+                        os.symlink(outside, link, target_is_directory=True)
+                    try:
+                        with self.assertRaises(BBError) as caught:
+                            dispatch.session_start(self.deps, "audit", RUN, self.interp, base_kind=base_kind)
+                        self.assertEqual((caught.exception.exit_code, caught.exception.message), (13, dispatch.BASE_LINK_MESSAGE))
+                    finally:
+                        os.rmdir(link) if os.name == "nt" else os.remove(link)
+        self.assertEqual(os.listdir(outside), [])
+
+    def test_error_message_follows_the_first_problem(self):
+        rows = [([paths.W_PLUGIN_WRITABLE], dispatch.PLUGIN_WRITABLE_MESSAGE), ([paths.W_BASE_LINK, paths.W_PLUGIN_WRITABLE], dispatch.BASE_LINK_MESSAGE),
+                ([paths.W_ROOT_ENTRY, paths.W_PLUGIN_WRITABLE], dispatch.WORK_FOLDER_MESSAGE), ([], dispatch.WORK_FOLDER_MESSAGE)]
+        for problems, message in rows:
+            with self.subTest(problems=problems):
+                error = dispatch.work_folder_error(problems)
+                self.assertEqual((error.exit_code, error.message, error.data), (13, message, {"work_folder": problems}))
+
 
 class LaunchDeps(SplitSessionBase):
     def test_base_from_the_venv_location(self):

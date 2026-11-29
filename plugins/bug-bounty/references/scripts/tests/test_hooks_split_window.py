@@ -58,7 +58,20 @@ class AnchoredBase(unittest.TestCase):
         self.entry = self.tree.entry()
         self.anchor = self.write_anchor()
 
+    def bound_python(self, run_id=RUN):
+        """M-1: hookrun/<run>/.venv の決まった場所（Windows は Scripts/python.exe、POSIX は bin/python）の偽の python と pyvenv.cfg を作り、
+        錨の python・pyvenv_cfg の綴りを返す"""
+        venv = paths.hookrun_venv_dir(self.deps, run_id)
+        folder = os.path.join(venv, "Scripts" if os.name == "nt" else "bin")
+        os.makedirs(folder, exist_ok=True)
+        python = os.path.join(folder, "python.exe" if os.name == "nt" else "python")
+        for path, text in ((python, ""), (os.path.join(venv, "pyvenv.cfg"), "home = x\n")):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(text)
+        return safe_io.to_slash(python), safe_io.to_slash(os.path.join(venv, "pyvenv.cfg"))
+
     def write_anchor(self, **overrides):
+        python, cfg = self.bound_python()
         anchor = {
             "schema": "bb.split/1",
             "session_id": SID,
@@ -69,12 +82,13 @@ class AnchoredBase(unittest.TestCase):
             "base_vm": self.tree.base_vm(),
             "file_view": "vm",
             "entry": self.entry,
-            "python": DRIVE + "/h/hookrun/r/.venv/Scripts/python.exe",
-            "pyvenv_cfg": DRIVE + "/h/hookrun/r/.venv/pyvenv.cfg",
+            "python": python,
+            "pyvenv_cfg": cfg,
             "pyvenv_cfg_sha256": "a" * 64,
             "plugin_root_sha256": surface.plugin_root_sha256(ROOT),
             "plugin_digest": "d" * 64,
             "client_version": None,
+            "skip_paths": [safe_io.to_slash(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(self.tree.base_host())))))],
             "created_at": jsonio.iso_utc(self.clock.now()),
         }
         anchor.update(overrides)
@@ -277,13 +291,50 @@ class InWindow(AnchoredBase):
         for rest, code in (("window close --run %s" % RUN, "allow.close"), ("session end --run %s" % RUN, "allow.form.B31")):
             with self.subTest(rest=rest):
                 if self.copy() is None:
+                    # 試験のための作り直し（封印と閉じた印を消して開き直す。本来のセッションでは起きない）
                     safe_io.remove_file(paths.seal_path(self.deps, SID), self.roots)
+                    shutil.rmtree(guard.split_closed_path(self.deps, SID), ignore_errors=True)
                     self.open()
+                self.assertFalse(guard.split_closed(self.deps, SID))
                 decision = self.shell(self.command(rest))
                 self.assertEqual((decision.exit_code, decision.code), (0, code))
                 self.assertIsNone(self.copy())
+                # L-6: 写しを消す前に閉じた印を置いた
+                self.assertTrue(guard.split_closed(self.deps, SID))
                 # 以後は端末の封印で封印のモード（B05 は止まる）
                 self.assertEqual(self.shell(self.command("preflight run --run %s" % RUN)).code, "deny.sealed")
+
+    def test_closed_mark(self):
+        # L-6: 閉じた印が在れば、写しが在っても窓は閉じている（読む側）。延長は在る写しの置き換えだけで、印があれば書かず、消えた写しを
+        # 作り直さない。封印が無くても、印があれば窓を開き直さない（deny.open）
+        copy, status = guard.read_split_window(self.deps, SID, self.anchor)
+        self.assertEqual(status, window.STATUS_OK)
+        self.assertTrue(guard.extend_split_window(self.deps, SID, copy))
+        safe_io.ensure_dir(guard.split_closed_path(self.deps, SID), self.roots)
+        self.assertEqual(guard.read_split_window(self.deps, SID, self.anchor), (None, window.STATUS_MISSING))
+        self.assertFalse(guard.extend_split_window(self.deps, SID, copy))
+        shutil.rmtree(guard.split_closed_path(self.deps, SID))
+        self.assertTrue(guard.remove_split_window(self.deps, SID, mark=False))
+        self.assertFalse(guard.extend_split_window(self.deps, SID, copy))
+        self.assertIsNone(self.copy())
+        # 延長の書き込みと並んで閉じた（書いた後に印が現れた）: 書いた写しを消す
+        self.open_copy_again(copy)
+        real_write = safe_io.write_json
+
+        def write_then_close(path, obj, roots, **kwargs):
+            real_write(path, obj, roots, **kwargs)
+            safe_io.ensure_dir(guard.split_closed_path(self.deps, SID), self.roots)
+
+        with mock.patch.object(guard.safe_io, "write_json", side_effect=write_then_close):
+            self.assertFalse(guard.extend_split_window(self.deps, SID, copy))
+        self.assertIsNone(self.copy())
+        safe_io.remove_file(paths.seal_path(self.deps, SID), self.roots)
+        decision = self.shell(self.b03())
+        self.assertEqual((decision.exit_code, decision.code), (2, "deny.open"))
+        self.assertIsNone(self.copy())
+
+    def open_copy_again(self, copy):
+        safe_io.write_json(paths.split_window_path(self.deps, SID), copy, self.roots)
 
     def test_copy_removal_failure_stops(self):
         with mock.patch.object(guard, "remove_split_window", return_value=False):
@@ -439,6 +490,50 @@ class Sealed(AnchoredBase):
         # 封印が無くても、錨を読めなければ封印のモードの規則で判定する（開く段に進まない）
         safe_io.remove_file(paths.seal_path(self.deps, SID), self.roots)
         self.assertEqual(self.shell(self.b03()).code, "deny.sealed")
+
+    def test_anchor_python_must_be_bound(self):
+        # M-1（LD-128 の (2)）: 錨の python・pyvenv_cfg が、ホーム側の基点の hookrun/<錨の run>/.venv の決まった場所でなければ、錨を
+        # 読めないものとして扱う（封印のモード。B31 も通さず、開く段に進まない）
+        python, cfg = self.bound_python()
+        windows = os.name == "nt"
+        other_venv = paths.hookrun_venv_dir(self.deps, RUN2)
+        os.makedirs(os.path.join(other_venv, "Scripts" if windows else "bin"))
+        w_python = safe_io.to_slash(os.path.join(self.tree.base_host(), "python.exe"))
+        rows = (
+            ("in-w", {"python": w_python}),
+            ("other-run", {"python": safe_io.to_slash(os.path.join(other_venv, "Scripts" if windows else "bin", "python.exe" if windows else "python"))}),
+            ("other-name", {"python": python[: -len(os.path.basename(python))] + "pythonw.exe"}),
+            ("cfg-elsewhere", {"pyvenv_cfg": safe_io.to_slash(os.path.join(self.tree.base_host(), "pyvenv.cfg"))}),
+            ("dotdot", {"python": python.replace("/.venv/", "/.venv/../.venv/x/../")}),
+        )
+        for name, override in rows:
+            with self.subTest(row=name):
+                self.write_anchor(**override)
+                self.assertEqual(guard.read_anchor(self.deps, SID)[1], window.STATUS_INVALID)
+                self.assertEqual(self.shell(self.command("session end --run %s" % RUN)).code, "deny.sealed")
+        # 決まった場所なら読める（Windows は大文字小文字の違いを同じとみなす）
+        self.write_anchor(python=python.upper() if windows else python, pyvenv_cfg=cfg)
+        self.assertEqual(guard.read_anchor(self.deps, SID)[1], window.STATUS_OK)
+        # 決まった場所のフォルダ・python が無い・python がフォルダなら読めない
+        shutil.rmtree(os.path.dirname(python))
+        self.assertEqual(guard.read_anchor(self.deps, SID)[1], window.STATUS_INVALID)
+        os.makedirs(python)
+        if windows:
+            self.assertEqual(guard.read_anchor(self.deps, SID)[1], window.STATUS_INVALID)
+
+    def test_anchor_venv_junction_is_refused(self):
+        # M-1: .venv・Scripts がリンク（Windows は権限なしで作れるジャンクション）なら、決まった場所の綴りでも読めない
+        if os.name != "nt":
+            self.skipTest("ジャンクションは Windows だけ（リンクは POSIX の試験で確かめる）")
+        import _winapi
+        python, _cfg = self.bound_python()
+        venv = paths.hookrun_venv_dir(self.deps, RUN)
+        real = os.path.join(self.tmp, "elsewhere-venv")
+        shutil.move(venv, real)
+        _winapi.CreateJunction(real, venv)
+        self.addCleanup(lambda: os.path.isdir(venv) and os.rmdir(venv))
+        self.write_anchor(python=python)
+        self.assertEqual(guard.read_anchor(self.deps, SID)[1], window.STATUS_INVALID)
 
 
 class Answers(AnchoredBase):

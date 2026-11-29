@@ -4,8 +4,9 @@
 #   封印の後の錨）。名前は core/surface.py の定数と同じ値（surface が paths を import するので、ここからは import しない。
 #   一致は試験で確かめる）
 # - 作業フォルダ W の基点（12-desktop-cowork-design の 3.4.2。U13・LD-115）: 起動した venv の場所から基点を求める・W の確かめ
-#   （版管理の印・直下のふつうのファイル・W/.claude の中身・経路のリンク・ネットワークの綴り・プラグインのフォルダの W_OK・
-#   ホームとの重なり）・B04 の「対象が W の下」。bb.sh の bash の段が同じ確かめを先に行う（作業フォルダを作る前）
+#   （版管理の印・直下のふつうのファイル・W/.claude の中身・経路のリンク・基点の下の work などのリンク〔L-5〕・ネットワークの綴り・
+#   ホームとの重なり・プラグインのフォルダを書き換えられないこと〔全部のファイルとフォルダの W_OK・持ち主・root。L-3〕）・B04 の
+#   「対象が W の直下」。bb.sh の bash の段が同じ確かめを先に行う（作業フォルダを作る前）
 # - データ面の基点の解決（4.2。git を呼ばない。除外の確認だけ呼び手が渡す関数を使う）
 # - 対象・顧客のフォルダ名（4.3）
 import sys
@@ -22,7 +23,7 @@ import stat
 import unicodedata
 
 from core import deps as deps_mod
-from core import envpolicy, gitshape, jsonio, netspell, safe_io, schema
+from core import envpolicy, gitshape, jsonio, netspell, plugindigest, safe_io, schema
 
 DATA_ROOT_RELATIVE = (".claude", ".local", "plugins", "bug-bounty")
 SLUG_MAX = 32
@@ -555,6 +556,9 @@ W_ROOT_ENTRY = "root_entry"
 W_CLAUDE = "claude_contents"
 W_HOME = "home_overlap"
 W_PLUGIN_WRITABLE = "plugin_writable"
+W_BASE_LINK = "base_link"
+# 基点の下の、無いかリンクでないフォルダであることを求める場所（LD-128 の (5) の L-5。bb.sh の BB_BASE_SUBDIRS と同じ並び）
+BASE_SUBDIRS = ("work", "pending", "control", "registry")
 # B04 の問題の鍵（scope/args.py の ARG_INVALID の文に写す）
 TARGET_IS_WORK = "target_is_work"
 TARGET_OUTSIDE_WORK = "target_outside_work"
@@ -609,9 +613,72 @@ def base_kind(deps, prefix=None, home=None):
     return "home" if safe_io.same_path(base, home) else "work"
 
 
-def plugin_writable(path):
-    """仮想マシンからそのプラグインの場所に書けるか（書かずに access の W_OK で確かめる。無い場所は書けない側）"""
-    return os.access(path, os.W_OK)
+def plugin_writable(path, st=None):
+    """仮想マシンからそのプラグインの場所を書き換えられるか（書かずに確かめる。LD-128 の (5) の L-3）: access の W_OK が真・今の
+    利用者が持ち主（今は書き込みのビットが無くても chmod で書けるようにできる）・今の利用者が root（POSIX）のどれか。無い場所は
+    書けない側（st は lstat の結果を渡せる）"""
+    if os.access(path, os.W_OK):
+        return True
+    geteuid = getattr(os, "geteuid", None)
+    if geteuid is None:
+        return False
+    uid = geteuid()
+    if uid == 0:
+        return True
+    st = safe_io.lstat_or_none(path) if st is None else st
+    return st is not None and st.st_uid == uid
+
+
+def plugin_tree_problem(root):
+    """M3・M6・L-3: プラグインのルート・references・hooks・ENTRY の bb.sh とその上のフォルダ（PLUGIN_READONLY_PARTS）と、ダイジェストの
+    部分（plugindigest.DIGEST_PARTS）の下の全部のファイルとフォルダの中に、書き換えられる物（plugin_writable）があるか。リンクは
+    たどらず書き換えられる側。__pycache__ も見る（-B でも既にある .pyc は読まれるため）。数えた数が plugindigest.MAX_FILES を
+    超える・読めないときは、確かめ切れないので書き換えられる側（bb.sh の bb_plugin_writable と同じ範囲と規則）"""
+    for part in PLUGIN_READONLY_PARTS:
+        if plugin_writable(os.path.join(root, *part.split("/")) if part else root):
+            return True
+    count = 0
+    try:
+        for part in plugindigest.DIGEST_PARTS:
+            top = os.path.join(root, *part.split("/"))
+            if not safe_io.is_dir_nofollow(top) or plugin_writable(top):
+                return True
+            folders = [top]
+            while folders:
+                folder = folders.pop()
+                for name in sorted(os.listdir(folder)):
+                    path = os.path.join(folder, name)
+                    st = os.lstat(path)
+                    count += 1
+                    if count > plugindigest.MAX_FILES or safe_io.is_link_like(path) or plugin_writable(path, st):
+                        return True
+                    if stat.S_ISDIR(st.st_mode):
+                        folders.append(path)
+    except OSError:
+        return True
+    return False
+
+
+def plugin_mount_read_only(root):
+    """プラグインのルートのマウントの読み取り専用の印（statvfs の ST_RDONLY）。観測の前の条件にはせず、B01 の記録に残すだけ
+    （LD-128 の (5) の L-3）。確かめられない OS（Windows）・読めないときは None"""
+    statvfs = getattr(os, "statvfs", None)
+    flag = getattr(os, "ST_RDONLY", None)
+    if statvfs is None or flag is None:
+        return None
+    try:
+        return bool(statvfs(root).f_flag & flag)
+    except OSError:
+        return None
+
+
+def base_dirs_problem(base):
+    """LD-128 の (5) の L-5: 基点の下の work・pending・control・registry のどれかが、リンクかフォルダでない物か（無いのはよい）"""
+    for name in BASE_SUBDIRS:
+        path = os.path.join(base, name)
+        if safe_io.exists(path) and not safe_io.is_dir_nofollow(path):
+            return True
+    return False
 
 
 def _ancestors(path):
@@ -708,6 +775,8 @@ def work_folder_problems(work_folder, plugin_root, home_base_path=None):
             problems.append(W_ROOT_ENTRY)
         if not _claude_shape_ok(given):
             problems.append(W_CLAUDE)
+        if base_dirs_problem(work_base_of(given)):
+            problems.append(W_BASE_LINK)
     except OSError:
         return [W_UNREADABLE]
     if home_base_path:
@@ -715,7 +784,7 @@ def work_folder_problems(work_folder, plugin_root, home_base_path=None):
         if home is not None and safe_io.is_within(safe_io.realpath(home), real):
             problems.append(W_HOME)
     root = os.path.abspath(plugin_root) if isinstance(plugin_root, str) and plugin_root else None
-    if root is None or any(plugin_writable(os.path.join(root, *part.split("/")) if part else root) for part in PLUGIN_READONLY_PARTS):
+    if root is None or plugin_tree_problem(root):
         problems.append(W_PLUGIN_WRITABLE)
     return problems
 

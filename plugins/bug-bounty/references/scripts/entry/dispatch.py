@@ -114,6 +114,8 @@ WINDOW_LOST_IMPACT_UNSEALED = "窓が閉じられた後の手順を実行して�
 # 作業フォルダ W の確かめ（bb.sh の bash の段の BB_MSG_W・BB_MSG_W_PLUGIN と同じ文。試験で突き合わせる）
 WORK_FOLDER_MESSAGE = "Cowork では、Git のリポジトリの外に空の診断用のフォルダを作って接続し、対象はその中に置いてください"
 PLUGIN_WRITABLE_MESSAGE = "プラグインのフォルダが仮想マシンから書き換えられるため止めました"
+# 基点の下の work・pending・control・registry のリンク（LD-128 の (5) の L-5。bb.sh の BB_MSG_BASE_LINK と同じ文）
+BASE_LINK_MESSAGE = "基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました"
 # B01 で bash の作業フォルダと python の基点の種類が食い違う（CLI の HOME と USERPROFILE の違いは今の文のまま）
 HOME_MISMATCH_MESSAGE = "bash が作った作業フォルダと python のホーム側の基点が食い違います（HOME と USERPROFILE を確かめてください）"
 WORK_BASE_IS_HOME_MESSAGE = "--base work の作業フォルダの基点がホーム側の基点と同じです（Cowork では、作業フォルダ W を、ホームそのもの・ホームの祖先・~/.claude の下ではない所に作ってください。ホームの下のフォルダでかまいません）"
@@ -379,9 +381,11 @@ def launch_deps(prefix=None, home=None):
 
 
 def work_folder_error(problems, message=None):
-    """W の確かめに外れたときの終了コード 13（表示は固定の文。data.work_folder に問題の鍵）"""
+    """W の確かめに外れたときの終了コード 13（表示は最初の問題の鍵で選ぶ固定の文〔bb.sh の bb_use_work_folder と同じ〕。
+    data.work_folder に問題の鍵）"""
     if message is None:
-        message = PLUGIN_WRITABLE_MESSAGE if problems == [paths.W_PLUGIN_WRITABLE] else WORK_FOLDER_MESSAGE
+        first = problems[0] if problems else None
+        message = {paths.W_PLUGIN_WRITABLE: PLUGIN_WRITABLE_MESSAGE, paths.W_BASE_LINK: BASE_LINK_MESSAGE}.get(first, WORK_FOLDER_MESSAGE)
     return BBError(message, exit_code=13, data={"work_folder": list(problems)})
 
 
@@ -433,6 +437,9 @@ def session_start(deps, mode, run_id, interp, base_kind="home"):
         raise BBError(HOME_MISMATCH_MESSAGE, exit_code=13)
     if base_kind == "work":
         check_work_base(deps)
+    elif paths.base_dirs_problem(paths.home_base(deps)):
+        # L-5: ホーム側の基点でも、基点の下の work・pending・control・registry のリンクは止める（bash の段が先に止める。その写し）
+        raise BBError(BASE_LINK_MESSAGE, exit_code=13)
     if mode != "selftest" and safe_io.exists(paths.global_stop_path(deps)):
         raise BBError(
             "停止ファイルが残っているので開始しません。削除してから始めてください: " + safe_io.to_slash(paths.global_stop_path(deps)),
@@ -477,6 +484,9 @@ def session_start(deps, mode, run_id, interp, base_kind="home"):
         "leftover_work": leftover,
         "canary": None,
     }
+    if base_kind == "work":
+        # L-3: プラグインのルートのマウントの読み取り専用の印は、観測の前の条件にせず記録だけに残す（確かめられなければ null）
+        data["plugin_mount_read_only"] = paths.plugin_mount_read_only(paths.plugin_root())
     # 表示を先に作る（固定文が読めずに失敗したとき、pending を残さない）
     display = []
     if mode in ("audit", "retest") and _first_time(deps):
