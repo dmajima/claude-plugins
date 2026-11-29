@@ -75,8 +75,8 @@
 | 項目 | 内容 |
 |---|---|
 | 使える面 | Claude Code の CLI・Claude Desktop の Code の面・Cowork。Chat（シェルの道具が無い面）・クラウドのセッション（CLAUDE_CODE_REMOTE が true。B01 が SURFACE_UNSUPPORTED で止める）・Code の面の WSL のセッションは対象の外。Code の面の SSH のセッションは、その先の機械の CLI と同じ扱い |
-| ホーム（Windows） | Git Bash で HOME が空か、フォルダとして無いときは USERPROFILE を使う（Git Bash は、Windows の親から受け取った空の HOME を作業ディレクトリの下の綴りに変えるため）。USERPROFILE も空かフォルダとして無ければ、ホームを確かめられないとして止める。フック（hooks.json・guard.sh・seal.sh）と bb.sh は同じ規則で、python の側（Windows は USERPROFILE）と食い違えば止める。Windows でない OS は今のまま（HOME が空なら止める） |
-| Cowork の作業フォルダ | Git の外に空の診断用のフォルダ W を作って接続し、対象を W の直下に置く（`../safety/scope-rules.md` の 11 章）。W は固定のローカルのドライブに置き、同期のフォルダ（OneDrive・Dropbox・iCloud Drive・Google Drive など）・ネットワークのドライブ・取り外せるドライブに置かない。W を人に渡さない（状態と報告書が残る） |
+| ホーム（Windows） | Git Bash で HOME が空か、フォルダとして無いときは USERPROFILE を使う（Git Bash は、Windows の親から受け取った空の HOME を作業ディレクトリの下の綴りに変えるため）。USERPROFILE も空かフォルダとして無ければ、ホームを確かめられないとして、bb.sh は止め（終了コード 13）、フックは何もしない（canary check〔B03〕は窓を開かない）。フック（hooks.json の一段目・guard.sh・seal.sh）と bb.sh は同じ規則で、python の段の基点と食い違えば止める。Windows でない OS は今のまま（HOME が空なら同じ扱い） |
+| Cowork の作業フォルダ | Git の外に空の診断用のフォルダ W を作って接続し、対象を W の直下に置く（`../safety/scope-rules.md` の 11 章）。W は固定のローカルのドライブに置き、同期のフォルダ（OneDrive・Dropbox・iCloud Drive・Google Drive など）・ネットワークのドライブ・取り外せるドライブに置かない（フックは窓を開く前に端末の側で置き場所を確かめるが、取り外せる USB の装置と名前を変えた同期のフォルダは見分けられない。端末が Windows・macOS でなければ窓を開かない）。W の中を PATH に入れない（フックが外部の命令の前に PATH から W の下の項目を除くのは綴りの比べで、リンクなどの別の綴りは除けないことがある）。W を人に渡さない（状態と報告書が残る） |
 | Cowork の仮想マシンの前提 | bash・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum。端末の側にも、フックのための bash（Windows は Git Bash）と python 3.9 以上が要る |
 | Cowork の外向きの許可先 | 依存の照会と参照資料の点検には、設定（Settings > Capabilities）の外向きの許可先に api.osv.dev・api.github.com・www.cisa.gov・api.first.org が要る（Team・Enterprise は組織の管理者が決める）。届かなければ結果は未照合（LOOKUP_FAILED）で、「該当なし」ではない。プロキシの環境変数を消す規則は Cowork でも同じ |
 | Cowork でしないこと | 動的確認（この版の範囲外。動的確認は CLI か Code の面で行う）。顧客の資産の依存の照会（外向きの経路に TLS の中継が無いと確かめるまで。CLI か Code の面で照会する） |

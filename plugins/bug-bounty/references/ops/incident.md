@@ -7,9 +7,13 @@
 | 症状 | 行うこと |
 |---|---|
 | 道具の呼び出しが止められ、理由に「bug-bounty: 診断の窓の中なので止めました」と「STOP ファイルの案内」が出る | 診断の窓の中の正常な動き。続けるか、2 章で中断する |
+| 理由の括弧の中が「フックの判定が時間内に終わりませんでした」 | フックの python の段が締め切り（20 秒）の内に終わらなかった（端末の負荷・遅いディスク・ウイルス対策の走査など）。同じ呼び出しを続けて繰り返さない。続くときは 4 章の 4 の hook.jsonl（判定にかかった時間 elapsed_ms が残る）を添えて報告する |
+| 理由の括弧の中が「シェルの道具の入力に、許可名の一覧（input_keys）の外の欄があります」 | 窓の中のシェルの呼び出しに、鍵の一覧の外の欄（Bash の run_in_background など）があった。手順の外の呼び出しなので繰り返さない。Claude Code の版の更新で道具の欄が増えたときは、観測と審査を経た許可名の更新まで、窓の中のシェルが止まる（報告する） |
+| 理由の括弧の中が「このセッションでは、このシェルの道具を使いません（作業フォルダの側のシェルだけを使います）」 | Cowork の錨のあるセッションで、端末のシェル（Bash・PowerShell）を呼んだ。手順のシェルは mcp__workspace__bash で、同じ呼び出しを繰り返さない |
+| 理由の括弧の中が「窓を開く前は、bb.sh の命令は窓を開く命令（canary check）の形だけを使います」「窓を開く段の記録（端末の封印・窓の写し・判定の記録）を書けません」「端末の窓の写しを消せません」 | Cowork の窓を開く前の命令の形の外れか、端末のホーム側の基点への書き込みの失敗。そのセッションでは診断を続けず、新しいタスクで始める。書き込みの失敗が続くときは、ホーム側の基点（`~/.claude/.local/plugins/bug-bounty/control/`）のリンク・権限・空きを確かめる |
 | 道具の呼び出しが止められ、理由に「診断の後のセッションのため止めました（封印）」と「新しいセッションで作業してください」が出る | 診断したセッションの正常な動き（封印のモード）。新しいセッションで作業する。外すのは 4 章の 5 |
 | 診断していないのに同じ症状が出る | 窓や封印の残留かフックの不具合。4 章 |
-| 理由に「フックの入力から session_id を使えず、診断の記録（窓の印・封印・canary の待ち）があるため止めました」が出る | 制御面に窓の印・封印・pending のどれかが残り、フックの入力から session_id を読めない（Claude Code の版の違いなど）。window close を含むすべての道具の呼び出しが止まる。4 章の 2 と 5 の手順で、残った印・pending・封印を Claude Code の外で確かめて外す |
+| 理由に「フックの入力から session_id を使えず、診断の記録（窓の印・封印・canary の待ち）があるため止めました」が出る | 制御面に窓の印・封印・pending・錨のどれかが残り、フックの入力から session_id を読めない（Claude Code の版の違いなど）。window close を含むすべての道具の呼び出しが止まる。4 章の 2・5・7 の手順で、残った印・pending・封印・錨を Claude Code の外で確かめて外す |
 | 起動のときに「診断の後のセッションの封印を戻せませんでした」と出る | そのセッションでは制限が働かない。このセッションを終え（/exit など）、新しいセッションで作業する |
 | canary の確認で「bug-bounty: フックの自己確認です。想定どおり止めました」と出る | 正常な自己確認。そのまま続ける |
 | 同じセッションで何度答えても ask record が ANSWER_NOT_BOUND で止まる | AskUserQuestion の呼び出しの前の判定が働いていないか、フックの判定の記録（hook.jsonl）が 16 MiB を超えた。session end で終え、新しいセッションで始める |
@@ -56,7 +60,7 @@
    - ほかに診断を実行しているセッションが無いことを確かめる
    - 該当する session_id のフォルダの `window.json` を消す
    - `~/.claude/.local/plugins/bug-bounty/pending/` に残った json（窓を開く前の canary の発行の記録。期限 600 秒。Cowork は W の基点の `pending/`）を消す
-3. 印・封印・pending が 1 つでも残っていると、すべてのセッションのフックが判定の段（guard.sh）を起動する。残ったままにしない
+3. 印・封印・pending・錨（Cowork の `control/{session_id}/split.json`）が 1 つでも残っていると、すべてのセッションのフックが判定の段（guard.sh）を起動する。残ったままにしない（錨の片付けは 7）
 4. 診断中のフックの判定と失敗は、制御面の `hook.jsonl`（`~/.claude/.local/plugins/bug-bounty/control/{session_id}/hook.jsonl`）に残る。道具名・判定・理由の符号・コマンドのハッシュだけで、本文・コマンドの全文・環境変数は残らない。不具合のときはこのファイルを添えて開発者に報告する。ログを添える報告と脆弱性の報告は、公開の Issue ではなく非公開の経路（プラグインのルートの `SECURITY.md`。GitHub の非公開の報告）で行い、公開の Issue に顧客の情報・報告書・ログ（このファイルを含む）を貼らない。消さずに残す
 
 5. 封印（`~/.claude/.local/plugins/bug-bounty/control/{session_id}/seal.json`）は、窓を閉じても、診断を終えても残る。外れるのは、そのセッションが終わったとき（SessionEnd のフックが `~/.claude/.local/plugins/bug-bounty/sealed-ended/{session_id}.json` へ移す）と、利用者の手動の操作だけ。診断したセッションを再開（resume）すると、SessionStart のフックが封印に戻す（戻さないのは startup と clear のときだけで、compact・不明な種類でも戻す）。手動で外すときは次のとおり
@@ -64,10 +68,10 @@
    - そのセッションで診断の続きを行わないこと、実行中の probe が無いことを確かめる
    - 該当する session_id のフォルダの `seal.json` を消す。異常終了などで SessionEnd のフックが動かず、終わったセッションの封印が残ったときも同じ
    - `sealed-ended/` の json は自動では消さない。そのセッションを再開しないなら、手で消してよい（残すと再開したときに封印に戻る）
-6. 封印のモードで止まった呼び出しは `hook.jsonl` に残らない（bash の段だけで判定するため）
-7. Cowork（分かれた形）のセッションでは、フックが端末のホーム側の基点に、錨（`control/{session_id}/split.json`）・端末の窓の写し（`control/{session_id}/split-window.json`）・端末の封印（`control/{session_id}/seal.json`）・フックの python（`hookrun/{run_id}/`。数 MB の venv）を置く。SessionEnd のフックが、封印を `sealed-ended/{session_id}.json` へ、錨を `sealed-ended/split/{session_id}.json` へ移し、窓の写しとフックの python を消す。アプリを閉じたときなどに SessionEnd のフックが動かないと、これらが残り、すべてのセッションの道具の呼び出しで guard.sh が起動する。手で片付けるときは次のとおり
+6. 封印のモードで止まった呼び出しは `hook.jsonl` に残らない（bash の段だけで判定するため）。締め切り（20 秒）で止めた直後に、セッションのフォルダ（`control/{session_id}/`）に `.guard-stderr.<数字>` が残ることがある（Windows で python が開いたままのとき）。消してかまわない
+7. Cowork（分かれた形）のセッションでは、フックが端末のホーム側の基点に、錨（`control/{session_id}/split.json`）・端末の窓の写し（`control/{session_id}/split-window.json`）・端末の封印（`control/{session_id}/seal.json`）・フックの python（`hookrun/{run_id}/`。数 MB の venv）を置く。SessionEnd のフックは、窓の写しとフックの python を消し、封印を `sealed-ended/{session_id}.json` へ移せたときは錨を `sealed-ended/split/{session_id}.json` へ移す（封印が control に残るときは錨も残す。封印の無い錨〔B02 の後で B03 の前に終わったセッション〕は消す）。SessionStart のフックは、封印を戻した後に同じ session_id の錨も戻す。アプリを閉じたときなどに SessionEnd のフックが動かないと、これらが残り、すべてのセッションの道具の呼び出しで guard.sh が起動する。手で片付けるときは次のとおり
    - Claude Code の外の端末（エクスプローラー・別のターミナル）で行い、そのセッションで診断の続きを行わないことを確かめる
-   - 窓の写し・錨・フックの python のフォルダを消してよい。錨や写しを消しても封印は外れない（封印は端末の `seal.json` で、外し方は 5 の手順）。W の中の記録（canary.json・判定の記録の写し・回答の記録・bb.sh の窓の印と封印）はフックの判定に使われないので、消しても封印は外れない
+   - 窓の写し・錨・フックの python のフォルダを消してよい。錨や写しを消しても封印は外れない（封印は端末の `seal.json` で、外し方は 5 の手順）。`sealed-ended/split/` の錨も、そのセッションを再開しないなら消してよい（残すと、再開して封印を戻したときに錨も戻る）。W の中の記録（canary.json・判定の記録の写し・回答の記録・bb.sh の窓の印と封印）はフックの判定に使われないので、消しても封印は外れない
    - W の作業フォルダ（`W/.claude/.local/plugins/bug-bounty/work/{run_id}/`）は、5 章の 3 と同じく中身を確かめてから消す
 8. canary check（B03）の不合格の表示と対処（理由の行は封筒の display のとおり。原因の例の 1 行は CLI でも出る）
 

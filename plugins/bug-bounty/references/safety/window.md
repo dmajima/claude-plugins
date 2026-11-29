@@ -17,9 +17,10 @@
 ## 2. 窓の外
 
 - 制御面に窓の印も封印も pending（canary の待ち）も錨（Cowork の `control/{session_id}/split.json`）も無ければ、フックは bash の組み込みだけで、入力を読まずに終わる（2 つ目の bash を起動しない）。Cowork の仮想マシンのシェルの呼び出しには、canary の形のときだけ動く入り口が別にある（11 章）
-- 印・封印・pending のどれかがあるときだけ guard.sh を起動し、入力の先頭（4 KB 以内）から session_id を読む（先頭の鍵で読めなければ、最上位にちょうど 1 回ある鍵から読む。それでも読めない・「.」で始まるときは、PreToolUse は止める。この段が起動されるのは印・封印・pending のどれかがあるときなので、封印の有無によらない。PostToolUse は止めず、回答も記録しない。LD-98 の (2)・LD-100 の (3)）。自分の session_id の印も封印も無ければ何もせずに終わる（別のセッションの道具の呼び出しを止めない）
+- 印・封印・pending・錨のどれかがあるときだけ guard.sh を起動し、入力の先頭（4 KB 以内）から session_id を読む（先頭の鍵で読めなければ、最上位にちょうど 1 回ある鍵から読む。それでも読めない・「.」で始まるときは、PreToolUse は止める。この段が起動されるのは印・封印・pending・錨のどれかがあるときなので、封印の有無によらない。PostToolUse は止めず、回答も記録しない。LD-98 の (2)・LD-100 の (3)）。自分の session_id の印も封印も無ければ何もせずに終わる（別のセッションの道具の呼び出しを止めない）
 - 窓の前は、pending があり、入力の先頭に canary fire（B02）の形があるときだけ python の段を起動して、B02 を止めて記録する（5 章）
 - guard.sh は、BASH_ENV・ENV を空にした特権モード（-p）の bash で起動する。環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まず、BASH_ENV・ENV の値も受け取らない（有無の印だけを渡す）
+- ホーム（LD-120）: Windows（Git Bash・Cygwin）で HOME が空か、フォルダとして無いときは USERPROFILE をホームとして使う（Git Bash は Windows の親から受け取った空の HOME を作業ディレクトリの下の綴りに変えるため）。USERPROFILE も空かフォルダとして無ければ、ホームを確かめられないとして、印を探さずに通す（窓は開かない）。hooks.json の一段目・guard.sh・seal.sh・bb.sh は同じ規則で、python の段も同じ規則の基点と比べる。Windows でない OS は HOME のまま（空なら同じく通す）
 
 ## 3. 窓の中で使える道具
 
@@ -36,9 +37,10 @@
 | Edit・MultiEdit・NotebookEdit | 条件なしで常に止める（許可名の照合より前に判定する） |
 | 上記の外（WebFetch・WebSearch・`mcp__*`・CronCreate・RemoteTrigger・EnterWorktree・Monitor・新しく加わった道具） | 止める |
 
-- probe run（B26）は、Bash の timeout が 1〜600,000 ミリ秒で、背景に回さないときだけ通し、通すときに witness を書く（6 章）。canary fire（B02）は窓の中では止める
-- 高速経路（Read・Grep・Glob・ToolSearch・SubagentHandback・TaskStop の 6 つ）と window close（B32）は bash の段だけで通す。Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄の鍵が 0 回か 1 回で、値が上のネットワークの綴りに当たらず（Read は先頭、Grep・Glob は位置によらず）、逃がした \ のほかの JSON の逃がし（\u・\/・\" など）を含まず、Read の file_path は 1 文字目が英字か、区切り 1 つの後に区切り以外が続く形のとき（LD-98 の (1)）だけで、それ以外は python の段が同じ規則で判定する。入力に NUL があるときは、どちらも使わずに止める。B32 は期限の内の窓でだけ通す
-- それ以外は python の段で判定し、次のときは道具によらず止める: フックの入力が上限（256 KiB）を超える・読めない / HOME から決まるホーム側の基点と、python の段の基点（Windows は USERPROFILE から決まる）が食い違う / 記録した python を確かめられない（無い・pyvenv.cfg のハッシュの不一致）/ 判定のスクリプトや許可名のファイルが無い・読めない・失敗した / python の段で窓の印を読み直せない
+- probe run（B26）は、Bash の timeout が 1〜600,000 ミリ秒で、背景に回さないときだけ通し、通すときに witness を書く（6 章）。timeout の欄を持たないシェルの道具（PowerShell・mcp__workspace__bash）の B26 は止める。canary fire（B02）は窓の中では止める
+- 鍵の一覧の外の欄（Bash の run_in_background〔false を含む〕・dangerouslyDisableSandbox、PowerShell の description・timeout など）がある呼び出しは止める（deny.input_keys）。錨のあるセッションの端末のシェル（Bash・PowerShell）は deny.side、錨の無いセッションの mcp__workspace__bash は表に無い道具と同じ deny.not_allowed で止める
+- 高速経路（Read・Grep・Glob・ToolSearch・SubagentHandback・TaskStop の 6 つ）と window close（B32）は bash の段だけで通す。B32 を bash の段で通すのは、入力の全体が先頭 4 KB に収まり、tool_input の直下の鍵がその道具の input_keys の中だけで、道具がそのセッションの側のシェルのときだけ（封印のモードの B31 も同じ。LD-114 の (2)・N2）。Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄の鍵が 0 回か 1 回で、値が上のネットワークの綴りに当たらず（Read は先頭、Grep・Glob は位置によらず）、逃がした \ のほかの JSON の逃がし（\u・\/・\" など）を含まず、Read の file_path は 1 文字目が英字か、区切り 1 つの後に区切り以外が続く形のとき（LD-98 の (1)）だけで、それ以外は python の段が同じ規則で判定する。入力に NUL があるときは、どちらも使わずに止める。B32 は期限の内の窓でだけ通す
+- それ以外は python の段で判定し、次のときは道具によらず止める: フックの入力が上限（256 KiB）を超える・読めない / HOME から決まるホーム側の基点（2 章のホームの規則）と、python の段の基点が食い違う / 記録した python を確かめられない（無い・pyvenv.cfg のハッシュの不一致）/ 判定のスクリプトや許可名のファイルが無い・読めない・失敗した / python の段で窓の印を読み直せない / python の段が締め切り（6 章）の内に終わらない（deny.deadline）
 - 許可名は実機で観測した道具名から決め、推測で足さない。新しい道具は、許可名を改めるまで窓の中で止まる
 - 進捗の記録の道具は、観測するまで許可名に無い。スキルは窓の中で進捗の記録の道具を使わない
 - 止めたときの理由文は 2 行で、止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」、STOP ファイルの場所だけを出す。許可形の命令（窓を閉じる命令を含む）は書かない
@@ -50,7 +52,7 @@
 1. 読み取りは Read・Grep・Glob で行う
 2. bb.sh は、封筒の `next` にある命令の文字列をそのまま、その面のシェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash で command の欄だけ）で実行する。ENTRY（bb.sh の綴り）は B01 の封筒の `data.entry` を使う。B01 は入口のスキルの起動の部品（`${CLAUDE_SKILL_DIR}/scripts/bb-start.sh`）で呼び、`${CLAUDE_SKILL_DIR}` を含む命令は B01 だけに使う
 3. 引数・利用者の自由記入・エージェントの最終の応答は、Write で inbox に逐語で書き、`--inbox <名前>` で渡す。命令の文字列に入れない
-4. probe を起動する Bash には、`next` の `timeout_ms` を timeout に入れ、背景に回さない
+4. probe を起動する Bash には、`next` の `timeout_ms` を timeout に入れ、背景に回さない（run_in_background の欄を false も含めて入れない。シェルの道具には鍵の一覧〔3 章〕の欄だけを入れる）
 5. Agent は名前空間つきの名前で、`run_in_background: false` を必ず書いて同期で呼ぶ。`tool_input` に 4 つの欄のほかを入れない
 6. Skill は `bug-bounty:` 付きの名前で呼ぶ
 7. 封筒の `display` は改変・要約せずに出す
@@ -72,7 +74,8 @@
 
 - local 以外の probe は、起動ごとの使い捨ての nonce の発行の記録と、許可形の probe の起動を見たフックが書く witness の両方がそろい、計画ダイジェストが一致するときだけ送る。そろわなければ送信 0（HOOK_NOT_CONFIRMED）
 - local は witness の有無を記録し、無ければ「フック未確認（local）」を実行記録と報告書に出す
-- フックの打ち切り（hooks.json の timeout 10 秒）は道具の呼び出しの続行になる。打ち切られた probe の起動には witness が残らないので、local 以外は送信 0 になる
+- 締め切り（LD-121）: hooks.json の timeout は PreToolUse・PostToolUse が 30 秒、SessionStart・SessionEnd が 10 秒。guard.sh は python の段を自分の締め切り（20 秒。Cowork の自己確認の段はフックの python の作成を含めて 25 秒）で見張り、達したら python の終わりを待たず、kill の成否によらず、窓の中・封印のモード・錨のあるセッションの窓を開く段は止め（deny.deadline。2 行の理由文）、自己確認の段は窓を開かない側に通し（pass.deadline）、PostToolUse は回答を記録しない（post.deadline）。python は残りより 3 秒短い予算を超えたら、許可の記録・回答の記録・witness・canary の記録・端末の窓の写しの延長と開く段の書き込みをしない。判定にかかった時間は hook.jsonl の行に残す（elapsed_ms）
+- Claude Code の打ち切り（道具の呼び出しの続行）が起きるのは、bash の段そのものが止まったときだけである。打ち切られた probe の起動には witness が残らないので、local 以外は送信 0 になる
 - permission_mode は記録と表示（承認画面の検査の状態）にだけ使い、0.1.0 では判定に使わない
 
 ## 7. 窓を閉じる
@@ -127,12 +130,13 @@
 - B06 が止めるのは bb.sh の手順だけで、窓の中と封印のモードの Read などがリンクの下を開くことは止めない（汚染されたモデルはリンクの下のパスの名前に値を載せ得る）。Windows での備えは L2R の無効化（`../ops/env-guide.md` の 2.2）
 - git を呼ぶ前の .git の確かめ（`../scripts/tree/git_ro.py`・`../scripts/core/gitshape.py`）は、gitdir の行と commondir を git と同じ規則でバイト列から切り出して正規の形だけを受け、対象の設定は git 自身に解かせて値で判定する。git の出力はバイト列で受けて改行を変えずに解き、設定の読み取りは UTF-8 として厳しく解いて鍵の形（小節に制御文字を含まない）も確かめる。include・alternates はたどらずに git を呼ばない。対象の設定に core.excludesFile・core.attributesFile・部分 clone の鍵があるか、extensions.refStorage が files でないか、.git の remotes・branches に項目があれば呼ばず、url.<base>.insteadOf の base もネットワークの綴りを確かめる。core.worktree は確かめた根と同じ所を指すとき（submodule の形。綴りの完全一致）だけ受ける。最初に見つかった .git が厳しい形でなければ上へ進まず（Windows でない OS では HEAD の読み取りと objects・refs の検索の権限も求める）、git には確かめた根の親を GIT_CEILING_DIRECTORIES に渡す（付けられないときは、根が最上位でない限り呼ばない）。全命令に core.multiPackIndex=false と、sparse checkout の設定を無効にする 3 つ（core.sparseCheckout=false・sparse.expectFilesOutsideOfPatterns=true・index.sparse=false。対象の設定〔config.worktree を含む〕に勝つ。LD-109 の (1)）と index.threads=1（2 以上だと git は索引の末尾の EOIE の offset から拡張を読む。LD-110 の (1)）を付ける。git のフォルダの中に、UTF-8 で表せない名前のリンクとフォルダ（name_unrepresentable）か、FIFO・ソケット・装置（special_file）があれば呼ばない（git のフォルダの直下の fsmonitor--daemon.ipc の Unix のソケットは除く。LD-109 の (6)(9)・LD-110 の (6)）。索引（.git/index）の頭と拡張の並びを読み、sparse の形・分割の形・読めない形なら呼ばない（上限 32 MiB。EOIE があれば並びの最後で、offset が項目の終わりと同じで頭の並びのハッシュが合うことを求め、拡張の印は TREE・REUC・UNTR・FSMN・EOIE・IEOT のほかを読めない形とする。ハッシュの長さは、core.repositoryformatversion が 1 のときだけ extensions.objectFormat で決める〔git と同じ。objectFormat があるのに版が 1 でなければ読めない形〕。読み方は git を呼ぶかの判定にだけ使い、索引の中身は git に任せる。利用者の保存先のリポジトリの除外の確認では、git のフォルダと共有のフォルダの両方が作業ツリーの根の中にあるときは確かめない。LD-109 の (12)・LD-110 の (1)(2)）。git の版が 2.38 より古いか読めなければ呼ばない（safe.bareRepository は 2.38 より前では黙って効かない。GIT_NO_LAZY_FETCH を理解しない版の git があるので（どの版から効くかは確かめていない）、部分 clone の対象では版によらず呼ばない）。対象のリモートの値に制御文字か隠し文字（報告書の印と同じ表。方向の制御・幅の無い文字・タグ文字・異体字セレクタ〔U+FE00〜U+FE0F・U+E0100〜U+E01EF〕・Mongolian の自由異体字セレクタ・既定で無視される未割り当ての文字〔U+FFF0〜U+FFF8・U+E0080〜U+E0FFF〕・Unicode の Cf〔範囲は動いている Python の Unicode の版による〕。LD-107 の (2)・LD-109 の (5)・LD-110 の (5)）があれば、読めないものとして値を表示にも記録にも出さない。gitdir の行の絶対パスが割り当てたネットワークドライブのドライブ文字で始まるときの確かめの lstat と、確かめてから git を呼ぶまでの .git の書き換えは扱わない（LD-99・LD-102・LD-106）
 - B06・B30 は git に作業ツリーをたどらせない（LD-107 の (1)。ls-files --others・status を使わない）。未追跡の一覧は、作業ツリーを lstat だけでたどり（リンク・junction に降りずに 1 件にする・最上位の .git を除く・git が無視するフォルダの中も見る）、索引の項目と gitlink の下を除いたものとし、無視の判定だけを `git check-ignore --no-index --stdin -z`（作業ツリーを一覧しない。触れるのは、与えたパスの祖先のフォルダの .gitignore を開くこと〔Git for Windows は junction をリンクとして拒まずに開く〕と、祖先の部分とフォルダだけの規則のときのパスそのものの lstat だけ。名前が .gitignore に当たる項目と、git と同じ綴りで lstat し直した <フォルダ>/.gitignore が、リンク・junction・reparse point か普通でない種類なら呼ばない〔LD-108 の (1)・LD-109 の (4)。.git の名前にも当たる同じ項目も確かめる。LD-110 の (4)〕。パスは頭に ./ を付けて渡し、パスの指定の魔法を読ませない。渡す量が 32 MiB を超えたら検査不能〔LD-108 の (8)〕）に聞く。索引の内容は `git ls-files -z -s` で読む。sparse の設定を無効にして呼ぶので、git が索引の skip-worktree の項目の名前（索引の値で確かめていない）を lstat することはなく、cone と index.sparse の対象で索引を sparse の形に畳んで tree のオブジェクトを書くこともない（LD-109 の (1)）。索引そのものが sparse の形か分割の形なら、設定によらず git が .git に書くので、その形では git を呼ばない（LD-109 の (12)）。入れ子のリポジトリ（フォルダごとに git と同じ綴りで lstat し直した <フォルダ>/.git が一覧の項目と同じ項目〔装置と番号〕に当たり、索引の項目を下に持たないフォルダ。LD-109 の (4)）は、中の項目を一覧に載せずにフォルダ 1 件にする（記録の形を前の git の一覧に近く保つため。安全の判定ではない）。引き直しで当たらない綴りの違う名前は確かめるだけで、中を一覧に載せる（LD-108 の (4)）。名前が .git に当たる項目（大文字小文字・末尾の空白とピリオド・書式の文字の違いを含む）は、多層の備えとして `../scripts/core/gitprobe.py` で確かめる（git の is_nonbare_repository_dir・is_git_directory が触れる所にリンクが無く、gitdir の行と commondir の値が正規の形でネットワークでないこと。ネットワークの綴りなら TARGET_LINK_NETWORK、確かめられなければ検査不能。LD-106 の (2)）。走査の件数の上限は記録の entries（2 万）と別の 50 万件で、本当の歯止めは B06 の時間の上限（90 秒）。超えたら検査不能（表示に写しで診断できる旨を添える）。前の git の一覧との違い: git がリポジトリとみなさない入れ子の .git を持つフォルダも 1 件になる・junction の下を載せない・大文字小文字だけが索引と違う名前は未追跡にも載る。UTF-8 で表せない名前は name_unrepresentable の検査不能（LD-108 の (3)）。入れ子の gitdir の行の絶対パスが割り当てたネットワークドライブのドライブ文字で始まるときの確かめの lstat と、確かめてから git を呼ぶまでの書き換えは扱わない
-- フックの入力から session_id を読めないときは、PreToolUse を止める（この段が起動されるのは印・封印・pending のどれかがあるときなので、封印の有無によらない。どのセッションの記録かを決められないので止める側に倒す。窓の中の B32 も止まるので、残った記録は Claude Code の外で外す〔`../ops/incident.md` の 4 章〕）。PostToolUse は止めず、回答を記録しない
+- フックの入力から session_id を読めないときは、PreToolUse を止める（この段が起動されるのは印・封印・pending・錨のどれかがあるときなので、封印の有無によらない。どのセッションの記録かを決められないので止める側に倒す。窓の中の B32 も止まるので、残った記録は Claude Code の外で外す〔`../ops/incident.md` の 4 章〕）。PostToolUse は止めず、回答を記録しない
 - 同じ session_id を 2 つの端末で開くと、先に終わった方の SessionEnd が封印を移し、残った方は封印なしで続く
 - SessionStart の source の値は Windows・2.1.317 の -p でだけ確かめた（--resume と --continue は同じ session_id で resume、--fork-session は新しい session_id で fork。fork は封印の記録が無いので戻らない）。対話の /resume と SDK の再開の値は未確認（startup・clear のほかは戻す側に倒す）。SessionStart の出力の systemMessage（封印を戻せなかった旨）は -p では表示されない。対話の画面での表示は実機で未確認
 - B03 の前の手順の記録（state の steps・steps_started・read_steps）は、窓が開く前のモデルが書き換えられる。B03 の前に手順を進めたかの判定は、この記録に頼る
 - 回答の記録の照合は hook.jsonl を 16 MiB まで読む。超えると、そのセッションでは回答を記録しない（結び付けが止まる側に倒れる）
 - AskUserQuestion の入力の欄の一覧（3 章）は観測から決める。版の更新で欄が増えると、窓の中と封印のモードの AskUserQuestion が止まる。PreToolUse と PostToolUse の tool_use_id が同じことは実機で未確認
+- シェルの道具の鍵の一覧（3 章の input_keys）も観測から決める。Bash は観測した command・description・timeout、PowerShell と mcp__workspace__bash は観測の前で command だけ。版の更新で道具の欄が増えると、窓の中のシェルの呼び出しが止まり、診断が進まなくなる（観測と審査を経た許可名の更新で直る。実行されるものを変える欄は足さない）
 - 送信の可否は送信路（probe）が単独で決める。対象への書き込みは tree_guard が事後に差分を確かめる（1 件に畳んだ入れ子のリポジトリの中・リンクと junction の先・git が無視するファイル・一覧できない所・lstat が「無い」と返す名前の変化は見ない）
 
 ```mermaid
@@ -164,14 +168,16 @@ Claude Desktop の Cowork では、フックが端末の上で動き、bb.sh は
 | 項目 | 内容 |
 |---|---|
 | 開始 | B01 に `--base work` を付ける。W の条件は `scope-rules.md` の 11 章。外れたら作業フォルダを作らずに終了コード 13 で止める |
-| フックが W を知る手段 | canary（B02）だけ。仮想マシンのシェルで来た canary の nonce に当たる pending を、CLAUDE_PROJECT_DIR・入力の cwd の順に W の基点から探す。W の置き場所（固定のローカルのドライブ・同期のフォルダの外・端末のホーム側の基点や ~/.claude と重ならない・W/.claude の中身）・ENTRY の型・OS と綴り・プラグインのダイジェストを確かめてから、端末のホーム側の基点に錨（`control/{session_id}/split.json`）を書き、W に canary.json を書く（この順）。確かめに外れたときは錨を書かず、書けるときだけ W に canary.fail の決まった印を残す（B03 が表示に写す） |
-| フックの python | 錨のあるセッションでは、フックは端末のホーム側の基点の `hookrun/{run_id}/.venv`（canary のときに作る実行ごとの venv）の python と決まった道具だけを起動し、W の中の物と W の記録から取った綴りの実行ファイルを起動しない。SessionEnd のフックが消す |
-| 窓と封印の正本 | フックが B03 の PreToolUse を通すときに、端末の封印（`control/{session_id}/seal.json`）と端末の窓の写し（`control/{session_id}/split-window.json`）を置く。許可した bb.sh の命令で写しの期限を延ばし（1 章と同じ値）、B31・B32 の PreToolUse で写しを消す。W の窓の印と封印は bb.sh の側の記録で、フックは読まない。W を移す・消す・名前を変えても封印は外れない |
+| フックが W を知る手段 | canary（B02）だけ。hooks.json の仮想マシンのシェル（mcp__workspace__bash）だけの入り口（一段目なし。timeout 30 秒）が、道具の名前・先頭の canary fire の形・session_id・自分の錨が無いことがすべて揃うときだけ動き（ほかは何もせずに通す）、nonce に当たる pending を CLAUDE_PROJECT_DIR・入力の cwd の順に W の基点から探す。pending が当たったら canary-seen を書き、W の置き場所（下の項目）・ENTRY の型・OS と綴り・プラグインのダイジェストを確かめてから、端末のホーム側の基点に錨（`control/{session_id}/split.json`。O_EXCL）を書き、W に canary.json（O_EXCL）を書いて B02 を止める（この順）。確かめに外れたとき・錨を書けない・並行の canary に負けたときは錨を書かずに B02 を通し、書けるときだけ W に canary.fail の決まった印（w_location・entry_shape・os_shape・digest・anchor_write）を残す（B03 が表示に写す）。錨を書いた後に canary.json を書けないときは、錨を残して B02 を止め、理由に「自己確認の記録（canary.json）を書けませんでした（窓は開きません）」の行を足す |
+| W の置き場所 | 端末の側で確かめ、外れたら錨を書かない: ネットワークの場所の綴り / ドライブ文字の付け替え（実体パスのドライブ文字が変わる・UNC に解ける。SUBST・ネットワークドライブの割り当て）/ macOS の /Volumes・/Network などの下と、端末のホームと違うボリューム / よく知られた同期のフォルダ（OneDrive・Dropbox・iCloud Drive・Google Drive など。名前で見る最善の努力）の下 / ホーム側の基点・~/.claude・プラグインのフォルダ・hookrun と重なる / ホームそのものかホームを含む / W/.claude の中身。端末が Windows・macOS でなければ外れ（窓を開かない）。取り外せる USB の装置と、名前を変えた同期のフォルダは見分けられない |
+| フックの python | 錨のあるセッションでは、フックは端末のホーム側の基点の `hookrun/{run_id}/.venv`（canary のときに setup_venv.sh で作る実行ごとの venv）の python と決まった道具（setup_venv.sh と元の python・sha256sum か shasum・版を読む claude --version〔3 秒の上限〕）だけを起動し、W の中の物と W の記録から取った綴りの実行ファイルを起動しない。外部の命令を起動する前に、PATH から相対の項目と W の下の項目を除き、作業ディレクトリを hookrun の下に移す（W の下かは綴りで比べるので、リンクなどの別の綴りで W の中を指す PATH の項目は除けないことがある。W の中を PATH に入れない）。SessionEnd のフックが消す |
+| 窓と封印の正本 | フックが B03 の PreToolUse を通すとき（開く形に完全一致し、ENTRY・--run・nonce が錨のものと同じで、鍵が一覧の中だけ）に、端末の封印（`control/{session_id}/seal.json`）と端末の窓の写し（`control/{session_id}/split-window.json`）を置き、B03 の allow の行（allow.open）を正本と W の写しに書いてから通す。書けない・締め切りに達したときは B03 を止める（deny.open・deny.deadline）。許可した bb.sh の命令で写しの期限を延ばし（1 章と同じ値）、B31・B32 の PreToolUse で写しを消す（消せなければ止める。deny.window_copy）。W の窓の印と封印は bb.sh の側の記録で、フックは読まない。W を移す・消す・名前を変えても封印は外れない |
+| セッションの終わりと再開 | SessionEnd のフック（seal.sh end）は、端末の窓の写しとフックの python を消し、封印を `sealed-ended/{session_id}.json` へ移せたら錨を `sealed-ended/split/{session_id}.json` へ移す（封印が control に残るときは錨も残す。封印の無い錨〔B02 の後で B03 の前に終わったセッション〕は消す）。SessionStart のフック（seal.sh start）は、封印を戻した後に同じ session_id の錨も戻す（戻せなければ錨の無い封印のモード）。W には触れない |
 | 判定の記録 | 正本は端末の `control/{session_id}/hook.jsonl`。同じ行を W の `control/{session_id}/hook.jsonl`（写し）にも書き、フックは写しを読まない。B03 は、フックが窓を開く段の最後に書いた自分の命令の allow の行を写しで確かめてから窓を開き、写しを空にする。B04〜B30 は、自分の命令の allow の行（行の時刻から 60 秒の内・未使用）が写しに無ければ HOOK_NOT_CONFIRMED で止まる |
 | 道具の判定 | 3 章のシェルの道具の側の縛りと鍵の一覧のとおり。Read・Grep・Glob・Write のパスの欄は仮想マシンの綴り（POSIX の規則）で判定し、Write は錨の基点と run_id から作った inbox と workspace だけを通す |
 | 回答の記録 | PostToolUse のフックが、端末の正本の allow.ask を確かめてから W の answers に書く。B03・B04〜B30・B12 は、フックの記録が無ければ 200 ミリ秒おきに最長 2 秒読み直し、境界をまたぐ時刻の比べに 5 秒の幅を置く |
 
-- 錨があり、端末の窓の写しと封印がまだ無い間は、錨の ENTRY を含むのに B03 の開く形に完全一致しない仮想マシンのシェルの命令を、フックが止める。窓を開く段（端末の封印と写しを置く段）が終わらないときも、フックが B03 を止める。そのセッションでは診断を続けられないので、新しいタスクで始める
+- 錨があり、端末の窓の写しと封印がまだ無い間は、錨の ENTRY を含むのに B03 の開く形に完全一致しない仮想マシンのシェルの命令（空白違いの B03・ほかの bb.sh の命令・2 回目の B02）を、フックが止める（deny.pre_open）。窓を開く段（端末の封印と写しを置く段）が終わらないときも、フックが B03 を止める。錨のあるセッションの端末のシェル（Bash・PowerShell）は止める（deny.side）。そのセッションでは診断を続けられないので、新しいタスクで始める
 - canary の記録を書けなかった実行や、B03 が窓を開かなかった実行でも、そのセッションは封印のモードになり得る（CLI の HOOK_NOT_CONFIRMED と違う）。診断の後の作業は新しいタスクで行う
 - Desktop から同期した写しと CLI で入れた写しのように、同じプラグインが 2 つ有効なら、B03 が窓を開かない（片方を無効にする旨を表示する）
 - 窓の前（B03 より前）の W への書き込みには利用者の確認が出ない見込みで、窓の前のモデル・同じ W の別のタスク・仮想マシンの中で動き続ける処理が W の記録（範囲・登録簿・実行の状態）を書き換え得る。止められるのは窓の中と封印のモードの道具の呼び出しだけで、範囲の持ち越しは毎回の ①・② の確認で補う（`scope-rules.md` の 11 章）

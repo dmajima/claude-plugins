@@ -63,7 +63,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 
 1. 命令の形は `bash "<ENTRY>" <REST>` だけ。next の command はそのまま使う
 2. Bash の timeout は next の timeout_ms が整数ならその値（B26 probe run は必ず）、null なら 600000（2 分を超えた命令が背景に回るのを防ぐ）。Cowork の mcp__workspace__bash には command の欄だけを入れ、timeout などのほかの欄を入れない（窓の中では、許可名の鍵の一覧の外の欄を入れた呼び出しをフックが止める）
-3. run_in_background を指定しない
+3. run_in_background を指定しない（false も入れない。窓の中の Bash の欄は command・description・timeout だけで、ほかの欄を入れた呼び出しはフックが止める）
 4. 命令の前後にコマンドを付けない（`&&`・`;`・`|`・リダイレクト・環境変数の前置・`cd` を使わない）
 5. REST に利用者の文字列（パス・自由記入）を入れない。利用者の文字列は Write で inbox に書き、`--inbox <名前>` で渡す
 6. `--run` は封筒の next のもの（窓を開いた実行の ID）をそのまま使う。ほかの実行の ID の命令は窓の中で止まる
