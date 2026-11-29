@@ -315,7 +315,8 @@ class CanaryOnceAndSeal(FlowBase):
                 self.assertEqual(self.canary().exit_code, 2)
                 env = dispatch.canary_check(self.deps, RUN, self.nonce, entry_flags=flags)
                 self.assertEqual((env["data"]["hook"], env["data"]["detail"], env["reasons"]), ("not_confirmed", "env_flags", ["HOOK_NOT_CONFIRMED"]))
-                self.assertEqual(env["display"], [dispatch.ENTRY_ENV_MESSAGE % names])
+                # LD-120 の (3)（補い 2）: CLI の B03 の不合格にも原因の例の 1 行と incident.md への案内を出す
+                self.assertEqual(env["display"], [dispatch.ENTRY_ENV_MESSAGE % names, dispatch.SPLIT_CAUSE_MESSAGE])
                 self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
                 self.assertFalse(window.is_sealed(self.deps, SID))
         # 印が無ければ開く（対照）
@@ -394,7 +395,8 @@ class BeforeCanary(FlowBase):
     def assert_not_opened(self, env, detail):
         self.assertEqual((env["data"]["hook"], env["data"]["detail"], env["data"]["session_id"], env["reasons"]),
                          ("not_confirmed", detail, None, ["HOOK_NOT_CONFIRMED"]))
-        self.assertEqual(env["display"], [dispatch.STEPS_BEFORE_MESSAGE])
+        # LD-120 の (3)（補い 2）: CLI の B03 の不合格にも原因の例の 1 行と incident.md への案内を出す
+        self.assertEqual(env["display"], [dispatch.STEPS_BEFORE_MESSAGE, dispatch.SPLIT_CAUSE_MESSAGE])
         self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
         self.assertFalse(window.is_sealed(self.deps, SID))
         state = window.load_state(self.deps, RUN)

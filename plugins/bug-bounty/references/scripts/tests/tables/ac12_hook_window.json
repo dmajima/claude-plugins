@@ -93,7 +93,7 @@
   {"id": "ac12-win-092", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@", "x": {"command": "cat x"}}}, "expect": {"exit": 2, "code": "deny.bash_form"}},
   {"id": "ac12-win-093", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@", "x": [{"y": {"command": "z"}}]}}, "expect": {"exit": 2, "code": "deny.bash_form"}},
   {"id": "ac12-win-094", "input": {"tool": "Bash", "tool_input": {"description": "d", "command": "bash \"@ENTRY@\" window close --run @R@"}}, "expect": {"exit": 0, "code": "allow.close"}},
-  {"id": "ac12-win-095", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@", "x": {"tool_name": "Read"}}}, "expect": {"exit": 0, "code": "allow.close"}},
+  {"id": "ac12-win-095", "input": {"tool": "Bash", "tool_input": {"command": "bash \"@ENTRY@\" window close --run @R@", "x": {"tool_name": "Read"}}}, "expect": {"exit": 2, "code": "deny.input_keys"}},
   {"id": "ac12-win-096", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "answers": {"q": "a"}}}, "expect": {"exit": 2, "code": "deny.ask_answers"}},
   {"id": "ac12-win-097", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "annotations": {}}}, "expect": {"exit": 2, "code": "deny.ask_answers"}},
   {"id": "ac12-win-098", "input": {"tool": "AskUserQuestion", "tool_input": {"questions": [], "metadata": {"source": "x"}}}, "expect": {"exit": 2, "code": "deny.ask_fields"}},

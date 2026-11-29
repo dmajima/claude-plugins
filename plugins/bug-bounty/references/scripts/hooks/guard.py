@@ -1,13 +1,20 @@
 # bug-bounty の窓のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
 #   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer> --sid <session_id> --env-flags <B・E・BE・空>
+#     [--remain <締め切りの残りの秒>]
 # 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
 # - answer: AskUserQuestion の PostToolUse。窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask があるときだけ回答を
 #   control/{sid}/answers/ に記録する（LD-86 の (1)・LD-95 の (2)。常に 0）
 # - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
 #   python の段で窓が開いていない（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）
-# - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）
-# 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy・askbind と、綴りの判定の netspell だけ
-# （起動を速くする。2.2）
+# - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）。pending が
+#   当たったら、ENTRY の一致によらず control/{sid}/canary-seen/{プラグインのルートの SHA-256}.json も書く（LD-122 の (1)）
+# - シェルの道具は許可名の /2 の command_tools（core/surface.py の AllowTable）で扱う: 錨の無いセッションは side が host の名前だけ
+#   （vm の名前は表に無い道具と同じく止める）・tool_input の直下の鍵は input_keys の中だけ（LD-114 の (2)(3)）
+# - 締め切り（LD-121 の (3)）: --remain の残りより 3 秒短い予算（起動からの monotonic）を超えたら、許可の記録・回答の記録・witness・
+#   canary の記録を書かずに終える（窓の中は deny.deadline で止め、canary と回答の記録は書かずに通す）。判定の記録の行には判定に
+#   かかった時間（elapsed_ms）を残す（LD-121 の (5)）
+# 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy・askbind と、綴りの判定の netspell と、
+# 面の表と許可名の /2 の読み方の surface だけ（起動を速くする。2.2）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -43,6 +50,7 @@ envpolicy.scrub()
 
 import hashlib  # noqa: E402
 import re  # noqa: E402
+import time  # noqa: E402
 
 from core import deps as deps_mod  # noqa: E402
 from core import askbind, jsonio, netspell, paths, safe_io, schema, surface, window  # noqa: E402
@@ -57,9 +65,15 @@ TIMEOUT_MAX_MS = 600000
 ENV_FLAGS = ("", "B", "E", "BE")
 ENV_FLAGS_RE = re.compile(r"[BEXFSOP]{0,8}")
 PHASES = ("window", "canary", "answer")
+# 錨の無いセッションのシェルの道具（許可名の /2 の command_tools の side が host の名前。試験で表との一致を確かめる）と、
+# その有効な conditional（command_tools の名前は bb_forms。13-desktop-contracts の 2.2）
 COMMAND_TOOLS = ("Bash", "PowerShell")
 CONDITIONAL_RULES = {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills", "AskUserQuestion": "ask_fields"}
 ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
+# LD-121: guard.sh の締め切り（秒）と、python の予算を残りより短くする幅（秒）。--remain が無いときの残りは締め切り − 1 秒
+DEADLINE_S = 20
+BUDGET_MARGIN_S = 3
+REMAIN_MAX_S = 60
 
 CANARY_MESSAGE = "bug-bounty: フックの自己確認です。想定どおり止めました"
 DENY_HEAD = "bug-bounty: 診断の窓の中なので止めました（"
@@ -86,6 +100,12 @@ REASONS = {
     "deny.base_mismatch": "HOME と python の段のホーム側の基点が食い違っています",
     "deny.marker_missing": "python の段で窓の印を読み直せません",
     "deny.internal": "フックの判定で想定外の失敗がありました",
+    # LD-114 の (2)(3)・LD-121・LD-125（13-desktop-contracts の 4.9 の O2 が決める符号）
+    "deny.input_keys": "シェルの道具の入力に、許可名の一覧（input_keys）の外の欄があります",
+    "deny.side": "このセッションでは、このシェルの道具を使いません（作業フォルダの側のシェルだけを使います）",
+    "deny.deadline": "フックの判定が時間内に終わりませんでした",
+    "deny.open": "窓を開く段の記録（端末の封印・窓の写し・判定の記録）を書けません",
+    "deny.pre_open": "窓を開く前は、bb.sh の命令は窓を開く命令（canary check）の形だけを使います",
 }
 OUTSIDE_LINES = {
     "pass.no_window": "bug-bounty: 窓の印が見つからないので、窓の外として扱います",
@@ -177,10 +197,15 @@ class Allowlist(object):
             raise AllowlistError("AskUserQuestion の許可する欄に回答の欄があります")
         self.entry_relative = data["entry_relative"]
         for name, rule in self.conditional.items():
-            if CONDITIONAL_RULES.get(name) != rule:
+            # シェルの道具（command_tools の名前）は bb_forms、ほかは判定を持つ道具の規則だけ
+            expected = "bb_forms" if name in self.table.command_tools else CONDITIONAL_RULES.get(name)
+            if expected != rule:
                 raise AllowlistError("判定を持たない条件つきの道具です: " + name)
-        self.names = frozenset(self.fast) | frozenset(self.conditional)
-        if self.names & frozenset(self.always_deny):
+        if set(self.table.names_on("host")) != set(COMMAND_TOOLS):
+            raise AllowlistError("錨の無いセッションのシェルの道具が command_tools の host の名前と違います")
+        # 錨の無いセッションの許可名（LD-114 の (3)。vm の名前は表に無い道具と同じく止める）
+        self.names = self.names_for("host")
+        if (self.names | self.names_for("vm")) & frozenset(self.always_deny):
             raise AllowlistError("常に止める道具が許可名にあります")
         if ".." in self.entry_relative.split("/"):
             raise AllowlistError("entry_relative の形が違います")
@@ -197,6 +222,43 @@ class Allowlist(object):
         self.probe_form_id = data["probe_form_id"]
         if self.probe_form_id not in [form_id for form_id, _pattern in self.forms]:
             raise AllowlistError("probe_form_id が bb_forms にありません")
+
+    def names_for(self, side):
+        """そのセッションの側（host・vm）の許可名（fast_path + progress_tools + その場の有効な conditional の鍵。13-desktop-contracts の 2.2）"""
+        return frozenset(self.fast) | frozenset(self.table.effective_conditional(side))
+
+    def shells(self, side):
+        """そのセッションの側のシェルの道具の名前（command_tools の side）"""
+        return frozenset(self.table.names_on(side))
+
+    def input_keys(self, tool):
+        """シェルの道具の tool_input の直下に許す鍵（command_tools の input_keys）"""
+        return self.table.input_keys(tool)
+
+    def field(self, tool, role):
+        """シェルの道具の入力の欄の名前（command・timeout・background。無ければ None）"""
+        return self.table.input_field(tool, role)
+
+
+class Budget(object):
+    """LD-121 の (3): guard.sh から渡された締め切りの残り（秒）より BUDGET_MARGIN_S 短い予算を、起動からの経過（monotonic）で測る。
+    remain が None（試験の直の呼び出し）なら予算を超えない"""
+
+    def __init__(self, remain=None, clock=None):
+        self.clock = clock if callable(clock) else time.monotonic
+        self.start = self.clock()
+        self.remain = remain
+
+    def ok(self):
+        if self.remain is None:
+            return True
+        return (self.clock() - self.start) < (self.remain - BUDGET_MARGIN_S)
+
+    def elapsed_ms(self):
+        return max(0, int((self.clock() - self.start) * 1000))
+
+
+UNLIMITED = Budget()
 
 
 _ALLOW_CACHE = {}
@@ -575,11 +637,8 @@ def _deny(code, deps, sid, reason_key=None):
     return Decision(2, code, deny_lines(REASONS[reason_key or code], deps, sid))
 
 
-def log_decision(deps, sid, tool, decision, command=None, tool_use_id=None):
-    """判定を control/{sid}/hook.jsonl に追記する（道具名・判定・符号・命令の SHA-256・tool_use_id だけ）。
-    セッションのフォルダが無ければ書かない。失敗は判定を変えず、理由文に 1 行を足す"""
-    if not safe_io.is_dir_nofollow(paths.session_dir(deps, sid)):
-        return
+def hook_record(deps, tool, decision, command=None, tool_use_id=None, budget=None):
+    """判定の記録の 1 行（bb.hook/1。道具名・判定・符号・命令の SHA-256・tool_use_id と、予算があれば判定にかかった時間）"""
     record = {
         "schema": "bb.hook/1",
         "at": jsonio.iso_utc(deps.now()),
@@ -589,6 +648,20 @@ def log_decision(deps, sid, tool, decision, command=None, tool_use_id=None):
         "command_sha256": _command_sha256(command) if isinstance(command, str) else None,
         "tool_use_id": _short(tool_use_id, 256),
     }
+    if budget is not None and budget is not UNLIMITED:
+        record["elapsed_ms"] = budget.elapsed_ms()
+    return record
+
+
+def log_decision(deps, sid, tool, decision, command=None, tool_use_id=None, budget=None):
+    """判定を control/{sid}/hook.jsonl に追記する（道具名・判定・符号・命令の SHA-256・tool_use_id だけ）。
+    セッションのフォルダが無ければ書かない。予算を超えていれば書かない（LD-121 の (3)。許可の記録は呼び手が先に止めに替える）。
+    失敗は判定を変えず、理由文に 1 行を足す"""
+    if budget is not None and not budget.ok():
+        return
+    if not safe_io.is_dir_nofollow(paths.session_dir(deps, sid)):
+        return
+    record = hook_record(deps, tool, decision, command, tool_use_id, budget)
     try:
         safe_io.append_jsonl(paths.hook_log_path(deps, sid), record, paths.roots(deps))
     except Exception:
@@ -711,15 +784,30 @@ def nested_key(value, key, depth=0):
     return False
 
 
-def base_mismatch(deps):
-    """LD-56 の (5): bash の段が使う HOME の基点と、python の段のホーム側の基点（Windows は USERPROFILE）が食い違うか。
-    HOME が無ければ比べない（bash の段は HOME が無いと窓の外として通す）"""
-    env = deps.env if isinstance(deps.env, dict) else {}
+def bash_home(env, windows=None):
+    """LD-120 の (1): bash の段（guard.sh の guard_home・hooks.json の一段目・seal.sh・bb.sh）がホームに使う綴り（確かめられなければ
+    None）。Windows では、HOME が空か、フォルダとして無いなら USERPROFILE（それも空かフォルダとして無ければ None）。ほかの OS は
+    HOME のまま（空なら None）。MSYS の綴り（/c/…）はドライブ文字の綴りに直してから確かめる"""
+    env = env if isinstance(env, dict) else {}
+    windows = os.name == "nt" if windows is None else windows
     home = env.get("HOME")
-    if not isinstance(home, str) or not home:
+    home = home if isinstance(home, str) else ""
+    if windows:
+        home = normalize_entry(home) if home else ""
+        if not home or not os.path.isdir(home):
+            profile = env.get("USERPROFILE")
+            home = normalize_entry(profile) if isinstance(profile, str) and profile else ""
+            if not home or not os.path.isdir(home):
+                return None
+    return home or None
+
+
+def base_mismatch(deps):
+    """LD-56 の (5): bash の段が使うホームの基点（bash_home。LD-120 の (1) の規則）と、python の段のホーム側の基点（Windows は
+    USERPROFILE）が食い違うか。bash の段がホームを確かめられないときは比べない（bash の段は窓の外として通す）"""
+    home = bash_home(deps.env)
+    if home is None:
         return False
-    if os.name == "nt":
-        home = normalize_entry(home)
     try:
         bash_base = os.path.realpath(os.path.join(home, *deps_mod.HOME_BASE_RELATIVE))
     except (OSError, ValueError):
@@ -727,9 +815,9 @@ def base_mismatch(deps):
     return os.path.normcase(bash_base) != os.path.normcase(paths.home_base(deps))
 
 
-def record_witness(data, sid, deps, run_id, plan_hash, nonce, timeout_ms):
+def record_witness(data, sid, deps, run_id, plan_hash, nonce, timeout_ms, budget=None):
     """B26: 制御面の発行の記録（run_id・plan_hash が一致・期限内・未消費）を確かめて witness を書く（5.9）。
-    書けたら None、だめなら 6.4 の符号（deny.nonce_unknown・deny.witness_write）"""
+    書けたら None、だめなら 6.4 の符号（deny.nonce_unknown・deny.witness_write。予算を超えたら書かずに deny.deadline）"""
     digest = jsonio.sha256_hex(nonce)
     base = paths.home_base(deps)
     try:
@@ -762,6 +850,8 @@ def record_witness(data, sid, deps, run_id, plan_hash, nonce, timeout_ms):
     }
     if schema.validate(witness, schema.WITNESS):
         return "deny.witness_write"
+    if budget is not None and not budget.ok():
+        return "deny.deadline"
     try:
         roots = paths.roots(deps)
         safe_io.ensure_dir(paths.witness_dir(deps, sid), roots)
@@ -771,15 +861,29 @@ def record_witness(data, sid, deps, run_id, plan_hash, nonce, timeout_ms):
     return None
 
 
-def _decide_command(data, win, sid, deps, plugin_root, allow):
-    """3.3 の 7（Bash・PowerShell）。(判定, 命令の文字列か None)。command の欄は tool_input の直下にちょうど 1 回だけ
-    （入れ子の command は止める。LD-56 の (6)）。B32 は窓の印の run_id と一致するときだけ（LD-56 の (1)）"""
-    tool_input = data.get("tool_input")
-    command = tool_input.get("command") if isinstance(tool_input, dict) else None
+def shell_input(tool, tool_input, allow):
+    """シェルの道具の入力の検査（3.3 の 7・LD-56 の (6)・LD-114 の (2)）。(命令の文字列か None, 止める符号か None)。command の欄は
+    tool_input の直下にちょうど 1 回だけ（入れ子の command は止める）、直下の鍵はその道具の input_keys の中だけ"""
+    field = allow.field(tool, "command") or "command"
+    command = tool_input.get(field) if isinstance(tool_input, dict) else None
     if not isinstance(command, str):
-        return _deny("deny.bash_form", deps, sid), None
-    if any(nested_key(item, "command") for item in tool_input.values()):
-        return _deny("deny.bash_form", deps, sid), command
+        return None, "deny.bash_form"
+    if any(nested_key(item, field) for item in tool_input.values()):
+        return command, "deny.bash_form"
+    if not set(tool_input) <= allow.input_keys(tool):
+        return command, "deny.input_keys"
+    return command, None
+
+
+def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
+    """3.3 の 7（シェルの道具。錨の無いセッションは Bash・PowerShell）。(判定, 命令の文字列か None)。command の欄は tool_input の
+    直下にちょうど 1 回だけ（入れ子の command は止める。LD-56 の (6)）、直下の鍵は input_keys の中だけ（LD-114 の (2)）。
+    B32 は窓の印の run_id と一致するときだけ（LD-56 の (1)）"""
+    tool = data["tool_name"]
+    tool_input = data.get("tool_input")
+    command, failure = shell_input(tool, tool_input, allow)
+    if failure is not None:
+        return _deny(failure, deps, sid), command
     forms = [allow.close_form, allow.canary_form] + list(allow.forms)
     matched = match_command(command, plugin_root, allow, forms)
     if matched is None:
@@ -796,12 +900,16 @@ def _decide_command(data, win, sid, deps, plugin_root, allow):
     if option_values(rest).get("--run") != win.get("run_id"):
         return _deny("deny.other_run", deps, sid), command
     if form_id == allow.probe_form_id:
-        timeout = tool_input.get("timeout")
-        background = tool_input.get("run_in_background", False)
+        # input.timeout が無い道具（PowerShell・mcp__workspace__bash）は B26 を止める（12 の 3.3.2）。背景の欄は input_keys に無ければ
+        # 鍵の一覧の照らしで止まっている（Bash の run_in_background）
+        timeout_field = allow.field(tool, "timeout")
+        background_field = allow.field(tool, "background")
+        timeout = tool_input.get(timeout_field) if timeout_field else None
+        background = tool_input.get(background_field, False) if background_field else False
         if isinstance(timeout, bool) or not isinstance(timeout, int) or not 1 <= timeout <= TIMEOUT_MAX_MS or background is not False:
             return _deny("deny.bash_form", deps, sid, reason_key="deny.probe_args"), command
         values = option_values(rest)
-        code = record_witness(data, sid, deps, values.get("--run"), values.get("--plan-hash"), values.get("--nonce"), timeout)
+        code = record_witness(data, sid, deps, values.get("--run"), values.get("--plan-hash"), values.get("--nonce"), timeout, budget)
         if code is not None:
             return _deny(code, deps, sid), command
     return Decision(0, "allow.form." + form_id), command
@@ -827,11 +935,11 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
         if ask_allowed(tool_input, allow):
             return Decision(0, "allow.sealed_ask"), None
         return denied, None
-    if tool not in COMMAND_TOOLS or not isinstance(tool_input, dict):
+    if tool not in allow.shells("host") or not isinstance(tool_input, dict):
         return denied, None
-    command = tool_input.get("command")
-    if not isinstance(command, str) or any(nested_key(item, "command") for item in tool_input.values()):
-        return denied, command if isinstance(command, str) else None
+    command, failure = shell_input(tool, tool_input, allow)
+    if failure is not None:
+        return denied, command
     seal, _status = window.read_seal(deps, sid)
     forms = [(form_id, pattern) for form_id, pattern in allow.forms if form_id == SEAL_END_FORM_ID]
     matched = match_command(command, plugin_root, allow, forms)
@@ -840,54 +948,64 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
     return Decision(0, "allow.sealed_end"), command
 
 
-def decide_window(raw, sid, deps, plugin_root, allow=None):
+def _within_budget(decision, deps, sid, budget):
+    """LD-121 の (3): 予算を超えたら許可を止めに替える（許可の記録を書かない。guard.sh の締め切りと同じ向き）"""
+    if decision.exit_code == 0 and decision.verdict == "allow" and not budget.ok():
+        return _deny("deny.deadline", deps, sid)
+    return decision
+
+
+def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
     """3.3 の guard.py --phase window（上から順に判定する）。guard.sh は自分の印を見つけたときだけここに来るので、
-    基点の食い違い（LD-56 の (5)）と、印を読み直せないこと（同じ理由が多い）は止める側に倒す"""
+    基点の食い違い（LD-56 の (5)）と、印を読み直せないこと（同じ理由が多い）は止める側に倒す。budget は LD-121 の (3) の予算"""
+    budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
         decision = _deny(failure, deps, sid)
-        log_decision(deps, sid, "?", decision)
+        log_decision(deps, sid, "?", decision, budget=budget)
         return decision
     tool = data["tool_name"]
     tool_use_id = data.get("tool_use_id")
     if base_mismatch(deps):
         decision = _deny("deny.base_mismatch", deps, sid)
-        log_decision(deps, sid, tool, decision, None, tool_use_id)
+        log_decision(deps, sid, tool, decision, None, tool_use_id, budget)
         return decision
     win, status = window.read_window(deps, sid)
     if status != window.STATUS_OK and window.is_sealed(deps, sid):
         # LD-87 の (2): 窓が開いていない（印が無い・壊れた・期限切れ）間は、封印があれば封印のモード
         decision, command = decide_sealed(data, sid, deps, plugin_root, allow)
-        log_decision(deps, sid, tool, decision, command, tool_use_id)
+        decision = _within_budget(decision, deps, sid, budget)
+        log_decision(deps, sid, tool, decision, command, tool_use_id, budget)
         return decision
     if status == window.STATUS_MISSING:
         decision = _deny("deny.marker_missing", deps, sid)
-        log_decision(deps, sid, tool, decision, None, tool_use_id)
+        log_decision(deps, sid, tool, decision, None, tool_use_id, budget)
         return decision
     if status != window.STATUS_OK:
         code = "pass.expired" if status == window.STATUS_EXPIRED else "pass.marker_invalid"
         decision = Decision(0, code, [OUTSIDE_LINES[code]])
-        log_decision(deps, sid, tool, decision, None, tool_use_id)
+        log_decision(deps, sid, tool, decision, None, tool_use_id, budget)
         return decision
     command = None
     try:
         allow = load_allowlist() if allow is None else allow
     except AllowlistError:
         decision = _deny("deny.internal", deps, sid)
-        log_decision(deps, sid, tool, decision, None, tool_use_id)
+        log_decision(deps, sid, tool, decision, None, tool_use_id, budget)
         return decision
     tool_input = data.get("tool_input")
     if tool in allow.always_deny:
         decision = _deny("deny.edit_family", deps, sid)
     elif tool not in allow.names:
+        # LD-114 の (3): 錨の無いセッションの vm の名前のシェルも、表に無い道具と同じく止める
         decision = _deny("deny.not_allowed", deps, sid)
     elif tool in allow.fast:
         if path_fields_ok(tool, tool_input, data.get("cwd")):
             decision = Decision(0, "allow.fast")
         else:
             decision = _deny("deny.network_path", deps, sid)
-    elif tool in COMMAND_TOOLS:
-        decision, command = _decide_command(data, win, sid, deps, plugin_root, allow)
+    elif tool in allow.shells("host"):
+        decision, command = _decide_command(data, win, sid, deps, plugin_root, allow, budget)
     elif tool == "Write":
         file_path = tool_input.get("file_path") if isinstance(tool_input, dict) else None
         if write_allowed(file_path, win, deps, allow):
@@ -913,33 +1031,84 @@ def decide_window(raw, sid, deps, plugin_root, allow=None):
             decision = _deny("deny.skill", deps, sid)
     else:
         decision = _deny("deny.not_allowed", deps, sid)
-    log_decision(deps, sid, tool, decision, command, tool_use_id)
+    decision = _within_budget(decision, deps, sid, budget)
+    log_decision(deps, sid, tool, decision, command, tool_use_id, budget)
     return decision
 
 
 # ---- 窓を開く前の自己確認（guard.py --phase canary）----
 
+_ATTENDED = re.compile(r"[A-Za-z0-9]{0,8}")
 
-def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None):
-    """B02 の形（ENTRY の照合を含む）で pending があり run_id が一致して期限内なら、canary.json を書いて止める。
-    それ以外は通す（窓の外）。入力の上限・読めない入力は窓の中と同じく止める"""
+
+def hook_facts(deps):
+    """canary の記録に残すフックの環境の事実（13-desktop-contracts の 4.3。どれも形を確かめた値か null）"""
+    env = deps.env if isinstance(deps.env, dict) else {}
+    attended = env.get("CLAUDE_CODE_SESSION_ATTENDED")
+    return {
+        "hook_entrypoint": surface.clean_entrypoint(env.get("CLAUDE_CODE_ENTRYPOINT")),
+        "hook_attended": attended if isinstance(attended, str) and _ATTENDED.fullmatch(attended) else None,
+        "hook_os": surface.os_family(sys.platform),
+    }
+
+
+def seen_record(run_id, root_sha256, deps):
+    return {"schema": "bb.canary-seen/1", "run_id": run_id, "plugin_root_sha256": root_sha256, "observed_at": jsonio.iso_utc(deps.now())}
+
+
+def write_canary_seen(deps, sid, run_id, plugin_root):
+    """LD-122 の (1): pending のある基点（deps の基点）の control/{sid}/canary-seen/{プラグインのルートの SHA-256}.json を書く（置き換え）。
+    書けたら True"""
+    try:
+        root_sha = surface.plugin_root_sha256(plugin_root)
+        record = seen_record(run_id, root_sha, deps)
+        if schema.validate(record, schema.CANARY_SEEN):
+            return False
+        roots = paths.roots(deps)
+        safe_io.ensure_dir(paths.canary_seen_dir(deps, sid), roots)
+        safe_io.write_json(paths.canary_seen_path(deps, sid, root_sha), record, roots)
+    except Exception:
+        return False
+    return True
+
+
+def canary_parts(tool, tool_input, allow):
+    """B02 の形の命令の (ENTRY, run_id, nonce, 命令の文字列) か None（ENTRY の一致は見ない。窓の前の自己確認なので、鍵の一覧の
+    照らし〔窓の中の規則〕は当てない。今の CLI の canary の段と同じく command の欄だけを見る）"""
+    field = allow.field(tool, "command") or "command"
+    command = tool_input.get(field) if isinstance(tool_input, dict) else None
+    parts = split_command(command)
+    if parts is None or not allow.canary_form[1].fullmatch(parts[1]):
+        return None
+    values = option_values(parts[1])
+    return parts[0], values.get("--run"), values.get("--nonce"), command
+
+
+def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=None):
+    """B02 の形で pending があり run_id が一致して期限内なら、ENTRY の一致によらず canary-seen を書き（LD-122 の (1)）、ENTRY が
+    フックの CLAUDE_PLUGIN_ROOT の bb.sh と一致すれば canary.json を書いて止める（同じルートの古い実行の記録は置き換える）。
+    それ以外は通す（窓の外）。入力の上限・読めない入力は窓の中と同じく止める。予算を超えたら何も書かずに通す（LD-121 の (2)(3)）"""
+    budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
         return Decision(2, failure, [DENY_HEAD + REASONS[failure] + DENY_TAIL])
     passed = Decision(0, "pass.no_window")
-    if data["tool_name"] not in COMMAND_TOOLS:
-        return passed
-    tool_input = data.get("tool_input")
-    command = tool_input.get("command") if isinstance(tool_input, dict) else None
     allow = load_allowlist() if allow is None else allow
-    matched = match_command(command, plugin_root, allow, [allow.canary_form])
-    if matched is None:
+    tool = data["tool_name"]
+    if tool not in allow.shells("host"):
         return passed
-    values = option_values(matched[1])
-    run_id = values.get("--run")
-    nonce = values.get("--nonce")
+    found = canary_parts(tool, data.get("tool_input"), allow)
+    if found is None:
+        return passed
+    entry, run_id, nonce, command = found
     pending, status = window.read_pending(deps, nonce)
     if pending is None or status != window.STATUS_OK or pending.get("run_id") != run_id:
+        return passed
+    if not budget.ok():
+        return Decision(0, "pass.deadline")
+    seen = write_canary_seen(deps, sid, run_id, plugin_root)
+    if not entry_matches(entry, plugin_root, allow.entry_relative):
+        # ほかの写しのプラグインの bb.sh を指す命令（canary-seen だけを残す。B03 が 2 つ以上を数えたら窓を開かない）
         return passed
     decision = Decision(2, "deny.canary", [CANARY_MESSAGE])
     record = {
@@ -954,16 +1123,23 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None):
         "tool_use_id": _short(data.get("tool_use_id"), 256),
         "observed_at": jsonio.iso_utc(deps.now()),
         "decision": "deny",
+        "tool_name": tool,
+        "topology": "same",
     }
+    record.update(hook_facts(deps))
     try:
+        if not seen:
+            raise ValueError("canary-seen を書けません")
         if schema.validate(record, schema.CANARY):
             raise ValueError("canary の記録の形が違います")
+        if not budget.ok():
+            raise ValueError("予算を超えました")
         roots = paths.roots(deps)
         safe_io.ensure_dir(paths.session_dir(deps, sid), roots)
         safe_io.write_json(paths.canary_path(deps, sid), record, roots)
     except Exception:
         decision.lines.append("bug-bounty: 自己確認の記録（canary.json）を書けませんでした（窓は開きません）")
-    log_decision(deps, sid, data["tool_name"], decision, command, data.get("tool_use_id"))
+    log_decision(deps, sid, tool, decision, command, data.get("tool_use_id"), budget)
     return decision
 
 
@@ -1009,13 +1185,14 @@ def _answers_of(data):
     return None, None
 
 
-def decide_answer(raw, sid, deps):
+def decide_answer(raw, sid, deps, budget=None):
     """LD-86 の (1): AskUserQuestion の PostToolUse。そのセッションの窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask
     （PreToolUse の判定。LD-95 の (2)）があるときだけ、問の正規形の SHA-256・選ばれた回答
     （選択肢の label と一致すればその label、一致しなければ other と自由記入の SHA-256）・tool_use_id・時刻を
     control/{sid}/answers/{tool_use_id}.json に書く（askbind.build_record・write_record。safe_io の規則）。自由記入と問の本文は
     残さない。回答が取れない・形が違う・tool_use_id の形が違う・allow.ask が無いときは記録しない。道具の呼び出しは止めない
-    （常に終了コード 0）。判定の符号は hook.jsonl に残す（回答の中身は残さない）"""
+    （常に終了コード 0）。判定の符号は hook.jsonl に残す（回答の中身は残さない）。予算を超えたら書かない（LD-121 の (3)）"""
+    budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
         return Decision(0, "post.unreadable")
@@ -1044,6 +1221,8 @@ def decide_answer(raw, sid, deps):
                 record = None
             if record is None:
                 decision = Decision(0, "post.shape")
+            elif not budget.ok():
+                decision = Decision(0, "post.deadline")
             else:
                 try:
                     written = askbind.write_record(deps, sid, record)
@@ -1053,22 +1232,30 @@ def decide_answer(raw, sid, deps):
                     decision = Decision(0, "post.write_failed", ["bug-bounty: 回答の記録を書けませんでした（answers）"])
                 else:
                     decision = Decision(0, "post.recorded" if written else "post.duplicate")
-    log_decision(deps, sid, tool, decision, None, tool_use_id if isinstance(tool_use_id, str) else None)
+    log_decision(deps, sid, tool, decision, None, tool_use_id if isinstance(tool_use_id, str) else None, budget)
     return decision
 
 
 # ---- 入口 ----
 
+_REMAIN = re.compile(r"[0-9]{1,3}")
+
 
 def parse_args(argv):
-    """--phase X --sid Y --env-flags Z の固定の形（argparse を使わない。起動を速くし、余分な引数を受け付けない）。
-    (段, session_id, 環境の印) か None。環境の印が 4 つの値の外なら X（B03 は合格にしない）"""
-    if len(argv) != 6 or argv[0] != "--phase" or argv[2] != "--sid" or argv[4] != "--env-flags":
+    """--phase X --sid Y --env-flags Z [--remain N] の固定の形（argparse を使わない。起動を速くし、余分な引数を受け付けない）。
+    (段, session_id, 環境の印, 締め切りの残りの秒か None) か None。環境の印が 4 つの値の外なら X（B03 は合格にしない）。
+    残りは 0〜REMAIN_MAX_S の整数（guard.sh の guard_remaining の値）"""
+    if len(argv) not in (6, 8) or argv[0] != "--phase" or argv[2] != "--sid" or argv[4] != "--env-flags":
         return None
+    remain = None
+    if len(argv) == 8:
+        if argv[6] != "--remain" or not _REMAIN.fullmatch(argv[7]) or int(argv[7]) > REMAIN_MAX_S:
+            return None
+        remain = int(argv[7])
     phase, sid, flags = argv[1], argv[3], argv[5]
     if phase not in PHASES or not usable_session_id(sid):
         return None
-    return phase, sid, flags if flags in ENV_FLAGS else "X"
+    return phase, sid, flags if flags in ENV_FLAGS else "X", remain
 
 
 def _write_lines(stream, lines):
@@ -1088,18 +1275,20 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
     if parsed is None:
         _write_lines(stderr, ["bug-bounty: フックの内部の誤りです（guard.py の引数の形が違います）"])
         return 2
-    phase, sid, flags = parsed
+    phase, sid, flags, remain = parsed
     try:
         deps = deps_mod.default_deps() if deps is None else deps
+        # LD-121 の (3): 起動からの経過で測る予算（残りが無い直の呼び出しは締め切り − 1 秒を残りとする）
+        budget = Budget(DEADLINE_S - 1 if remain is None else remain, getattr(deps, "monotonic", None))
         plugin_root = envpolicy.get_plugin_root() if plugin_root is None else plugin_root
         raw = read_input(sys.stdin.buffer if stdin is None else stdin)
         if phase == "window":
-            decision = decide_window(raw, sid, deps, plugin_root, allow)
+            decision = decide_window(raw, sid, deps, plugin_root, allow, budget)
         elif phase == "answer":
-            decision = decide_answer(raw, sid, deps)
+            decision = decide_answer(raw, sid, deps, budget)
         else:
             # hooks.json の段の印（B・E）に、この処理の環境の F・S・O・P を足す（LD-56 の (2)。B03 は空のときだけ合格）
-            decision = decide_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, allow)
+            decision = decide_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, allow, budget)
     except Exception as exc:
         if phase == "window":
             decision = Decision(2, "deny.internal", [DENY_HEAD + REASONS["deny.internal"] + "・" + exc.__class__.__name__ + DENY_TAIL])

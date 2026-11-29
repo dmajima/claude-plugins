@@ -2,7 +2,9 @@
 # - window-allowlist.json の形・許可名・agents の欄が agents/ のファイル名と一致すること（INV-51）
 # - bb_forms・canary_form・close_form が entry/dispatch の 3.2 の表と同じ正規表現であること
 # - guard.sh の定数（高速許可・B32 の REST・entry_relative）が JSON と一致すること
-# - hooks.json が PreToolUse 1 本・matcher "*"・shell bash・timeout 10 で、onFailure を使わないこと（OP-11）
+# - hooks.json の形（shell bash・PreToolUse と PostToolUse は timeout 30・SessionStart と SessionEnd は 10〔LD-121 の (4)〕・一段目の
+#   ホームの規則〔LD-120 の (1)〕）と、onFailure を使わないこと（OP-11）
+# - guard.sh のシェルの道具の名前・側・鍵の一覧と締め切りの定数が、許可名の /2 の command_tools と guard.py と同じこと
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -154,6 +156,32 @@ class GuardShellConstants(unittest.TestCase):
         self.assertIsNotNone(shell_constant(self.text, "GUARD_RE_SK_STR"))
         self.assertIsNotNone(shell_constant(self.text, "GUARD_RE_SK_OTHER"))
 
+    def test_command_tool_constants(self):
+        # 13-desktop-contracts の 6 章: guard.sh の GUARD_RE_CMD_HEAD の道具の名前・側の名前・鍵の一覧は、許可名の /2 の command_tools と同じ
+        tools = self.data["command_tools"]
+        head = shell_constant(self.text, "GUARD_RE_CMD_HEAD")
+        match = re.search(r'"tool_name"\[\[:space:\]\]\*:\[\[:space:\]\]\*"\(([^)]*)\)"', head)
+        self.assertIsNotNone(match)
+        self.assertEqual(sorted(match.group(1).split("|")), sorted(tools))
+        for side, name in (("host", "GUARD_HOST_TOOLS"), ("vm", "GUARD_VM_TOOLS")):
+            with self.subTest(side=side):
+                self.assertEqual(shell_constant(self.text, name).split(" "), sorted(tool for tool, spec in tools.items() if spec["side"] == side))
+        pairs = dict(item.split("=", 1) for item in shell_constant(self.text, "GUARD_INPUT_KEYS").split(" "))
+        self.assertEqual(sorted(pairs), sorted(tools))
+        for tool, spec in tools.items():
+            with self.subTest(tool=tool):
+                self.assertEqual(pairs[tool].split(","), spec["input_keys"])
+        # 錨の無いセッションのシェル（guard.py の定数）も同じ
+        self.assertEqual(sorted(guard.COMMAND_TOOLS), sorted(tool for tool, spec in tools.items() if spec["side"] == "host"))
+
+    def test_deadline_constants(self):
+        # LD-121: 締め切り 20 秒と python の予算の幅 3 秒は、bash の段と python の段で同じ。hooks.json の timeout（30 秒）より短い
+        self.assertEqual(self.number("GUARD_DEADLINE_S"), guard.DEADLINE_S)
+        self.assertEqual(guard.DEADLINE_S, 20)
+        self.assertEqual(self.number("GUARD_BUDGET_MARGIN_S"), guard.BUDGET_MARGIN_S)
+        self.assertEqual(guard.BUDGET_MARGIN_S, 3)
+        self.assertLessEqual(guard.REMAIN_MAX_S, 60)
+
     def test_exit_codes_only_0_and_2(self):
         # フックの終了コードは 0 か 2 だけ（2.4）。封印のフック（SessionEnd・SessionStart）は止めないので 0 だけ
         codes = set(re.findall(r"\bexit\s+(\S+)", self.text))
@@ -176,7 +204,13 @@ class HooksJson(unittest.TestCase):
     # 移す・戻す。LD-87 の (3)(4)）
     EVENTS = ["PreToolUse", "PostToolUse", "SessionEnd", "SessionStart"]
     MATCHERS = {"PreToolUse": "*", "PostToolUse": "AskUserQuestion"}
-    BASE = '"${HOME:-}"/.claude/.local/plugins/bug-bounty/'
+    # LD-121 の (4): PreToolUse と PostToolUse は 30 秒（guard.sh の締め切り 20 秒より長い）、SessionStart・SessionEnd は 10 秒のまま
+    TIMEOUTS = {"PreToolUse": 30, "PostToolUse": 30, "SessionEnd": 10, "SessionStart": 10}
+    # LD-120 の (1): 4 つの一段目は同じ規則でホームを決める（guard.sh・seal.sh・bb.sh と同じ。test_hooks.sh の hk-home で振る舞いを
+    # 突き合わせる）。ホームを確かめられなければ、印を探さずに 0
+    HOME_RULE = ('h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z "$h" ] || [ ! -d "$h" ]; }; '
+                 'then h=${USERPROFILE:-}; [ -n "$h" ] && [ -d "$h" ] || exit 0; fi; [ -n "$h" ] || exit 0; ')
+    BASE = '"$h"/.claude/.local/plugins/bug-bounty/'
 
     def setUp(self):
         self.data = read_json(HOOKS_JSON)
@@ -194,7 +228,8 @@ class HooksJson(unittest.TestCase):
             with self.subTest(event=event):
                 entry, hook = self.hook_of(event)
                 self.assertEqual(sorted(hook), ["command", "shell", "timeout", "type"])
-                self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", 10))
+                self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", self.TIMEOUTS[event]))
+                self.assertIn(self.HOME_RULE + "for m in ", hook["command"])
                 if event in self.MATCHERS:
                     self.assertEqual(entry["matcher"], self.MATCHERS[event])
                 else:
@@ -218,7 +253,7 @@ class HooksJson(unittest.TestCase):
 
     def test_command_shape(self):
         command = self.hook_of("PreToolUse")[1]["command"]
-        self.assertTrue(command.startswith('f="${BASH_ENV+B}${ENV+E}"; for m in '))
+        self.assertTrue(command.startswith('f="${BASH_ENV+B}${ENV+E}"; ' + self.HOME_RULE + 'for m in '))
         self.assertIn(self.BASE + "control/*/window.json", command)
         # 封印（LD-87 の (4)）があるときも guard.sh を起動する（窓の印・pending と同じ扱い）
         self.assertIn(self.BASE + "control/*/seal.json", command)
@@ -232,7 +267,7 @@ class HooksJson(unittest.TestCase):
         command = self.hook_of("PostToolUse")[1]["command"]
         self.assertEqual(
             command,
-            'for m in %scontrol/*/window.json; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
+            self.HOME_RULE + 'for m in %scontrol/*/window.json; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
             '"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0' % self.BASE,
         )
         self.assert_builtins_only(command)
@@ -243,7 +278,7 @@ class HooksJson(unittest.TestCase):
                 command = self.hook_of(event)[1]["command"]
                 self.assertEqual(
                     command,
-                    'for m in %s%s; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
+                    self.HOME_RULE + 'for m in %s%s; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
                     '"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" %s; fi; done; exit 0' % (self.BASE, glob, arg),
                 )
                 self.assert_builtins_only(command)

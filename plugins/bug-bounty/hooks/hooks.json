@@ -8,8 +8,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "timeout": 10,
-            "command": "f=\"${BASH_ENV+B}${ENV+E}\"; for m in \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/control/*/window.json \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/control/*/seal.json \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/pending/*.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" \"$f\"; fi; done; exit 0"
+            "timeout": 30,
+            "command": "f=\"${BASH_ENV+B}${ENV+E}\"; h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/control/*/window.json \"$h\"/.claude/.local/plugins/bug-bounty/control/*/seal.json \"$h\"/.claude/.local/plugins/bug-bounty/pending/*.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" \"$f\"; fi; done; exit 0"
           }
         ]
       }
@@ -21,8 +21,8 @@
           {
             "type": "command",
             "shell": "bash",
-            "timeout": 10,
-            "command": "for m in \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/control/*/window.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" post; fi; done; exit 0"
+            "timeout": 30,
+            "command": "h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/control/*/window.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh\" post; fi; done; exit 0"
           }
         ]
       }
@@ -34,7 +34,7 @@
             "type": "command",
             "shell": "bash",
             "timeout": 10,
-            "command": "for m in \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/control/*/seal.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh\" end; fi; done; exit 0"
+            "command": "h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/control/*/seal.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh\" end; fi; done; exit 0"
           }
         ]
       }
@@ -46,7 +46,7 @@
             "type": "command",
             "shell": "bash",
             "timeout": 10,
-            "command": "for m in \"${HOME:-}\"/.claude/.local/plugins/bug-bounty/sealed-ended/*.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh\" start; fi; done; exit 0"
+            "command": "h=${HOME:-}; if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]] && { [ -z \"$h\" ] || [ ! -d \"$h\" ]; }; then h=${USERPROFILE:-}; [ -n \"$h\" ] && [ -d \"$h\" ] || exit 0; fi; [ -n \"$h\" ] || exit 0; for m in \"$h\"/.claude/.local/plugins/bug-bounty/sealed-ended/*.json; do if [ -e \"$m\" ] || [ -L \"$m\" ]; then BASH_ENV= ENV= exec \"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh\" start; fi; done; exit 0"
           }
         ]
       }

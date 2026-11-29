@@ -13,6 +13,7 @@
 #   {"systemMessage": ...} の 1 行だけ（LD-98 の (6)。利用者に知らせる。解除の方法・命令は書かない）。ほかは何も出さない
 #   （SessionStart の JSON でない標準出力は会話に入る）
 # - sealed-ended は自動では消さない（ローカルデータの削除は手動）
+# - ホームは guard.sh と同じ規則（LD-120 の (1)。seal_home）。確かめられなければ何もしない
 # bash 3.2 の書き方に限る。入力の本文と環境変数の値を残さない
 # 試験は「source seal.sh --source-only」で関数の定義だけを読み込める
 
@@ -33,9 +34,31 @@ SEAL_START_FAILED='bug-bounty: 診断の後のセッションの封印を戻せ�
 SEAL_HEAD=
 SEAL_SID=
 SEAL_BASE=
+SEAL_HOME=
 
 seal_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
+}
+
+seal_home() {
+  # LD-120 の (1)（guard.sh の guard_home・bb.sh・hooks.json の一段目と同じ規則。試験で一致を確かめる）: OSTYPE が msys か cygwin の
+  # とき、HOME が空か、フォルダとして無いなら USERPROFILE を使う。USERPROFILE も空かフォルダとして無ければ確かめられない（1）。
+  # ほかの OSTYPE は HOME のまま（空なら確かめられない）。絶対パスでなければ確かめられない。区切りを / にした値を SEAL_HOME に入れる
+  local home=${HOME:-}
+  SEAL_HOME=
+  case ${OSTYPE:-} in
+    msys* | cygwin*)
+      if [ -z "$home" ] || [ ! -d "$home" ]; then
+        home=${USERPROFILE:-}
+        [ -n "$home" ] && [ -d "$home" ] || return 1
+      fi
+      ;;
+  esac
+  case $home in
+    /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+    *) return 1 ;;
+  esac
+  SEAL_HOME=${home//\\//}
 }
 
 seal_plain_dir() {
@@ -125,11 +148,9 @@ seal_main() {
   if [ "$rc" -eq 0 ] && [ "${#SEAL_HEAD}" -lt "$SEAL_HEAD_MAX" ]; then
     exit 0
   fi
-  case ${HOME:-} in
-    /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
-    *) exit 0 ;;
-  esac
-  SEAL_BASE="${HOME//\\//}/.claude/.local/plugins/bug-bounty"
+  # LD-120 の (1): ホームを確かめられなければ何もしない
+  seal_home || exit 0
+  SEAL_BASE="$SEAL_HOME/.claude/.local/plugins/bug-bounty"
   if [[ $SEAL_HEAD =~ $SEAL_RE_SID ]]; then
     SEAL_SID=${BASH_REMATCH[1]}
   elif [ "$event" = start ] && [[ $SEAL_HEAD != *'"session_id"'*'"session_id"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SID_ANY ]]; then

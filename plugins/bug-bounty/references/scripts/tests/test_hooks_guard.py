@@ -225,13 +225,52 @@ class MarkerStates(GuardBase):
         self.open_window()
         raw = hook_input("Read", {"file_path": "x"})
         home = os.path.join(self.tmp, "home")
-        for env, code in (({}, "allow.fast"), ({"HOME": home}, "allow.fast"), ({"HOME": os.path.join(self.tmp, "other")}, "deny.base_mismatch"), ({"HOME": ""}, "allow.fast")):
+        other = os.path.join(self.tmp, "other")
+        os.makedirs(other)
+        for env, code in (({}, "allow.fast"), ({"HOME": home}, "allow.fast"), ({"HOME": other}, "deny.base_mismatch"), ({"HOME": ""}, "allow.fast")):
             with self.subTest(env=env):
                 deps = self.deps.replace(env=env)
                 self.assertEqual(guard.decide_window(raw, SID, deps, ROOT, self.allow).code, code)
         if os.name == "nt":
             msys = "/" + home[0].lower() + "/" + home[3:].replace("\\", "/")
             self.assertEqual(guard.decide_window(raw, SID, self.deps.replace(env={"HOME": msys}), ROOT, self.allow).code, "allow.fast")
+
+    def test_base_mismatch_follows_home_rule(self):
+        # LD-120 の (1): bash の段は、Windows で HOME が空か、フォルダとして無い（Git Bash の <作業ディレクトリ>/= の綴りなど）と
+        # USERPROFILE を使う。python の段も同じ規則でホームを決めてから比べる（ほかの OS は HOME のまま）
+        self.open_window()
+        raw = hook_input("Read", {"file_path": "x"})
+        home = os.path.join(self.tmp, "home")
+        other = os.path.join(self.tmp, "other")
+        os.makedirs(other)
+        bogus = os.path.join(self.tmp, "cwd", "=")
+        not_dir = os.path.join(self.tmp, "afile")
+        with open(not_dir, "w", encoding="utf-8") as handle:
+            handle.write("x")
+        if os.name == "nt":
+            rows = (
+                ({"HOME": "", "USERPROFILE": home}, "allow.fast"),
+                ({"HOME": bogus, "USERPROFILE": home}, "allow.fast"),
+                ({"HOME": not_dir, "USERPROFILE": home}, "allow.fast"),
+                ({"HOME": bogus, "USERPROFILE": other}, "deny.base_mismatch"),
+                ({"HOME": other, "USERPROFILE": home}, "deny.base_mismatch"),
+                # ホームを確かめられない（bash の段は窓の外として通すので、python の段は比べない）
+                ({"HOME": bogus, "USERPROFILE": ""}, "allow.fast"),
+                ({"HOME": bogus, "USERPROFILE": os.path.join(self.tmp, "nope")}, "allow.fast"),
+            )
+        else:
+            rows = (
+                ({"HOME": bogus, "USERPROFILE": home}, "deny.base_mismatch"),
+                ({"HOME": "", "USERPROFILE": home}, "allow.fast"),
+                ({"HOME": home, "USERPROFILE": other}, "allow.fast"),
+            )
+        for env, code in rows:
+            with self.subTest(env=env):
+                deps = self.deps.replace(env=env)
+                self.assertEqual(guard.decide_window(raw, SID, deps, ROOT, self.allow).code, code)
+        self.assertEqual(guard.bash_home({"HOME": "", "USERPROFILE": home}, windows=True), guard.normalize_entry(home))
+        self.assertIsNone(guard.bash_home({"HOME": ""}, windows=False))
+        self.assertEqual(guard.bash_home({"HOME": bogus}, windows=False), bogus)
 
     def test_cwd_does_not_matter(self):
         # INV-48: 入力の cwd と処理の cwd を変えても、印は制御面から引く
@@ -420,15 +459,20 @@ class ProbeWitness(GuardBase):
             {"timeout": True},
             {"timeout": 120000.0},
             {"timeout": "120000"},
-            {"run_in_background": True},
-            {"run_in_background": None},
         ):
             with self.subTest(overrides=overrides):
                 decision = self.probe(**overrides)
                 self.assertEqual(decision.code, "deny.bash_form")
                 self.assertIn("timeout", decision.lines[0])
                 self.assertIsNone(self.witness())
-        self.assertEqual(self.probe(timeout=600000, run_in_background=False).code, "allow.form.B26")
+        # LD-114 の (2): Bash の input_keys は観測した command・description・timeout だけ（run_in_background は観測の記録が無い）。
+        # 背景の欄は、値によらず（false を含む）鍵の一覧の照らしで止まる（以前は false なら通した）
+        for value in (True, None, False):
+            with self.subTest(run_in_background=value):
+                decision = self.probe(run_in_background=value)
+                self.assertEqual((decision.exit_code, decision.code), (2, "deny.input_keys"))
+                self.assertIsNone(self.witness())
+        self.assertEqual(self.probe(timeout=600000).code, "allow.form.B26")
         shutil.rmtree(paths.witness_dir(self.deps, SID))
         self.assertEqual(self.probe(timeout=1).code, "allow.form.B26")
 
@@ -554,12 +598,23 @@ class Main(GuardBase):
             ["--phase", "window", "--sid", "a/b", "--env-flags", ""],
             ["--phase", "window", "--sid", ".hidden", "--env-flags", ""],
             ["--phase", "canary", "--sid", "..", "--env-flags", ""],
+            # LD-121 の (3): --remain は最後に 0〜60 の整数だけ
+            good + ["--remain"],
+            good + ["--remain", "-1"],
+            good + ["--remain", "61"],
+            good + ["--remain", "1.5"],
+            good + ["--remain", "1000"],
+            good + ["--other", "5"],
+            ["--phase", "window", "--remain", "5", "--sid", SID, "--env-flags", ""],
         ):
             with self.subTest(argv=argv):
                 code, err = self.run_main(argv, hook_input("Read", {}))
                 self.assertEqual(code, 2)
                 self.assertIn("引数の形", err)
-        self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X"))
+        self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X", None))
+        self.assertEqual(guard.parse_args(good + ["--remain", "19"]), ("window", SID, "", 19))
+        self.assertEqual(guard.parse_args(good + ["--remain", "0"]), ("window", SID, "", 0))
+        self.assertEqual(self.run_main(good + ["--remain", "19"], hook_input("Read", {}))[0], 0)
 
     def test_unexpected_errors(self):
         class Broken(object):

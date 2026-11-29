@@ -18,12 +18,25 @@
 #   接頭辞）で始まらないときだけ（LD-88 の (2)）。それ以外は、印に記録した python を確かめてから
 #   guard.py --phase window に入力の全体（読んだ先頭と残り）を渡す
 # - 止めたときの理由文に許可形の命令を書かない（LD-56 の (1)）
+# - ホーム（LD-120 の (1)。bb.sh・hooks.json の一段目・seal.sh と同じ規則。guard_home）: OSTYPE が msys か cygwin のとき、HOME が
+#   空か、フォルダとして無いなら USERPROFILE を使う。USERPROFILE も空かフォルダとして無ければ、ホームを確かめられないとして
+#   印を探さずに 0 で通す。ほかの OSTYPE は HOME のまま（空なら同じく 0）
+# - 締め切り（LD-121。guard_run_python）: python の段を、締め切り（20 秒）の残りを眠る sleep の子と python の終わりの早いほうで
+#   見張る（sleep の子が USR1 を送る）。締め切りに達したら python の終わりを待たず、kill の成否によらず、窓の中と封印のモードは
+#   2、canary の段は 0、PostToolUse は記録せずに 0 で終える。残り（秒）を python に渡し、python はそれより 3 秒短い予算で書き込みを
+#   止める。2 で終える段の python の標準エラーは一時ファイルに受けてから写す（残った python がフックの標準エラーを開いたままに
+#   しないため）
+# - シェルの鍵の一覧と側（LD-114 の (2)(3)。window-allowlist.json の command_tools と同じ値）: 窓の中の B32 と封印のモードの B31 を
+#   bash の段で通すのは、入力の全体が先頭 4 KB に収まり（GUARD_COMPLETE）、tool_input の直下の鍵がその道具の input_keys の中
+#   だけで、道具がそのセッションの側（錨の無いセッションは host）のシェルのときだけ
 # bash 3.2 の書き方に限る。JSON を書かない（書くのは guard.py）。入力の本文と環境変数の値を残さない
 # 試験は「source guard.sh --source-only」で関数の定義だけを読み込める（本番の第 1 引数は B・E・BE・空・post だけ）
 
 umask 077
 LC_ALL=C
 IFS=$' \t\n'
+# 締め切りの経過は guard.sh の起動から測る（環境から受け継いだ値を使わない）
+SECONDS=0
 
 # ---- 定数（window-allowlist.json と同じ値にする。試験で一致を確かめる）----
 # 高速許可（fast_path と progress_tools。Skill は名前の完全一致が要るので python の段で判定する〔LD-56 の (3)〕。
@@ -35,11 +48,19 @@ GUARD_CLOSE_REST='window close --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
 GUARD_END_REST='session end --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
 # bb.sh のプラグインからの相対（entry_relative）
 GUARD_ENTRY_RELATIVE='references/scripts/entry/bb.sh'
+# シェルの道具の側（command_tools の side。錨の無いセッションは host、錨のあるセッションは vm の名前だけをシェルとして扱う）
+GUARD_HOST_TOOLS='Bash PowerShell'
+GUARD_VM_TOOLS='mcp__workspace__bash'
+# シェルの道具ごとの tool_input の直下に許す鍵（command_tools の input_keys。「名前=鍵,鍵」を空白で並べる）
+GUARD_INPUT_KEYS='Bash=command,description,timeout PowerShell=command mcp__workspace__bash=command'
 
 GUARD_HEAD_MAX=4096
 GUARD_FILE_MAX=65536
 GUARD_ENTRY_MAX=1024
 GUARD_WINDOW_MAX_S=28800
+# 締め切り（秒。LD-121 の (1)）と、python の予算を残りより短くする幅（秒。LD-121 の (3)）
+GUARD_DEADLINE_S=20
+GUARD_BUDGET_MARGIN_S=3
 
 # ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は 0.2 の形）----
 GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
@@ -47,8 +68,9 @@ GUARD_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"
 # LD-98 の (2): 先頭の鍵で取れないときの session_id（{ か , の後の鍵。最上位でちょうど 1 回のときだけ使う）
 GUARD_RE_SID_ANY='[{,][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
 GUARD_RE_TOOL='"tool_name"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_]{1,64})"'
-# B32: tool_name の直後の tool_input の最初の欄が command で、その値が B32 の形に全体一致する（入れ子の command に固定しない）
-GUARD_RE_CMD_HEAD='"tool_name"[[:space:]]*:[[:space:]]*"(Bash|PowerShell)"[[:space:]]*,[[:space:]]*"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"bash \\"([^"\\]+)\\" '
+# B32: tool_name の直後の tool_input の最初の欄が command で、その値が B32 の形に全体一致する（入れ子の command に固定しない）。
+# 道具の名前は command_tools の全部の名前（どの名前を通すかは guard_side_tool がセッションの側で決める）
+GUARD_RE_CMD_HEAD='"tool_name"[[:space:]]*:[[:space:]]*"(Bash|PowerShell|mcp__workspace__bash)"[[:space:]]*,[[:space:]]*"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"bash \\"([^"\\]+)\\" '
 GUARD_RE_CLOSE="$GUARD_RE_CMD_HEAD$GUARD_CLOSE_REST"'"[[:space:]]*[,}]'
 # B31: B32 と同じ形の照合（封印のモードで使う）
 GUARD_RE_END="$GUARD_RE_CMD_HEAD$GUARD_END_REST"'"[[:space:]]*[,}]'
@@ -94,6 +116,15 @@ GUARD_M_CREATED=
 GUARD_M_EXPIRES=
 GUARD_SKEL=
 GUARD_DEPTH=
+GUARD_HOME=
+GUARD_KEYS=
+# 錨のあるセッション（分かれた形）なら 1（側の縛り・綴りの側の検査が変わる）
+GUARD_ANCHORED=
+GUARD_REMAIN=
+GUARD_PY_PID=
+GUARD_WATCH_PID=
+GUARD_DEADLINE_EXIT=0
+GUARD_ERRF=
 
 guard_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
@@ -128,6 +159,28 @@ guard_deny() {
   guard_native "$GUARD_BASE"
   printf '%s\n' "送信を止める停止ファイル: $GUARD_NATIVE/control/STOP（このセッションだけなら $GUARD_NATIVE/control/$GUARD_SID/STOP）" >&2
   exit 2
+}
+
+guard_home() {
+  # LD-120 の (1)（bb.sh の bb_init_paths・hooks.json の一段目・seal.sh の seal_home と同じ規則。試験で一致を確かめる）: OSTYPE が
+  # msys か cygwin のとき、HOME が空か、フォルダとして無いなら USERPROFILE を使う（Windows の親が空の HOME を渡すと、Git Bash は
+  # <作業ディレクトリ>/= の綴りに変える）。USERPROFILE も空かフォルダとして無ければ確かめられない（1）。ほかの OSTYPE は HOME の
+  # まま（空なら確かめられない）。絶対パスでなければ確かめられない。区切りを / にした値を GUARD_HOME に入れる
+  local home=${HOME:-}
+  GUARD_HOME=
+  case ${OSTYPE:-} in
+    msys* | cygwin*)
+      if [ -z "$home" ] || [ ! -d "$home" ]; then
+        home=${USERPROFILE:-}
+        [ -n "$home" ] && [ -d "$home" ] || return 1
+      fi
+      ;;
+  esac
+  case $home in
+    /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+    *) return 1 ;;
+  esac
+  GUARD_HOME=${home//\\//}
 }
 
 guard_normalize() {
@@ -226,16 +279,96 @@ guard_scrub_env() {
   done
 }
 
+guard_remaining() {
+  # LD-121 の (3)・I-3: $1 の締め切り（秒）から guard.sh の起動からの経過（SECONDS。1 秒の粒度の壁時計）を引き、さらに 1 秒を
+  # 引いて小さい側に丸めた残りを GUARD_REMAIN に入れる。締め切りより大きい値（壁時計の戻り）は締め切り − 1 秒にする。
+  # 残りが予算の幅（3 秒）以下なら 1（python を起動せずに締め切りに達した扱い）
+  local remain=$(($1 - SECONDS - 1))
+  if [ "$remain" -gt "$(($1 - 1))" ]; then
+    remain=$(($1 - 1))
+  fi
+  GUARD_REMAIN=$remain
+  [ "$remain" -gt "$GUARD_BUDGET_MARGIN_S" ]
+}
+
+guard_deadline_exit() {
+  # LD-121 の (2): 締め切りに達した。GUARD_DEADLINE_EXIT が 2 の段（窓の中・封印のモード・開く段）は 2 行の理由文で 2、ほか（canary・
+  # PostToolUse）は 0 で終える
+  if [ "$GUARD_DEADLINE_EXIT" = 2 ]; then
+    guard_deny "フックの判定が時間内に終わりませんでした"
+  fi
+  exit 0
+}
+
+guard_on_deadline() {
+  # USR1（見張りの sleep の子が締め切りに送る）。python の終わりを待たず、kill の成否によらず終える（L2）。python の標準エラーの
+  # 一時ファイルは写さずに消す（python が開いたままで消せない OS では残る）
+  trap '' USR1
+  if [ -n "$GUARD_PY_PID" ]; then
+    kill "$GUARD_PY_PID" 2>/dev/null
+  fi
+  if [ -n "$GUARD_ERRF" ]; then
+    rm -f -- "$GUARD_ERRF" 2>/dev/null
+  fi
+  guard_deadline_exit
+}
+
 guard_run_python() {
-  # $1 記録した python  $2 段（window か canary）。入力の全体を渡し、終了コードを GUARD_RC に入れる
+  # $1 記録した python  $2 段（window・canary・answer）  $3 締め切りに達したときの終了コード（0 か 2）。入力の全体を渡し、
+  # 終了コードを GUARD_RC に入れる。python には締め切りの残り（--remain）を渡す。見張りは sleep の子（相対の時間なので壁時計の
+  # 戻りに依らない）で、締め切りに USR1 を送る。USR1 の trap は wait をすぐに返させる（bash 3.2 でも同じ）。
+  # 終了コード 2 で終える段は、python の標準エラーを一時ファイル（自分のセッションのフォルダ。noclobber で作る）に受け、終わった後に
+  # 写す（締め切りで先に終えても、残った python・cat・sleep がフックの標準出力と標準エラーを開いたままにしない）
+  local errf= content rc
+  GUARD_ERRF=
+  GUARD_DEADLINE_EXIT=${3:-0}
+  guard_remaining "$GUARD_DEADLINE_S" || guard_deadline_exit
   guard_scrub_env
   export MSYS_NO_PATHCONV=1
   export MSYS2_ARG_CONV_EXCL='*'
-  {
-    printf '%s' "$GUARD_HEAD"
-    cat
-  } | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" >/dev/null
+  if [ "$GUARD_DEADLINE_EXIT" = 2 ]; then
+    errf="$GUARD_BASE/control/$GUARD_SID/.guard-stderr.$$"
+    rc=1
+    if [ ! -L "$GUARD_BASE/control/$GUARD_SID" ] && [ -d "$GUARD_BASE/control/$GUARD_SID" ]; then
+      set -C
+      { : >"$errf"; } 2>/dev/null
+      rc=$?
+      set +C
+    fi
+    [ "$rc" = 0 ] || guard_deny "判定の一時ファイルを作れません"
+    GUARD_ERRF=$errf
+  fi
+  trap guard_on_deadline USR1
+  if [ -n "$errf" ]; then
+    {
+      printf '%s' "$GUARD_HEAD"
+      cat
+    } 2>/dev/null | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" --remain "$GUARD_REMAIN" >/dev/null 2>>"$errf" &
+  else
+    {
+      printf '%s' "$GUARD_HEAD"
+      cat
+    } 2>/dev/null | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" --remain "$GUARD_REMAIN" >/dev/null &
+  fi
+  GUARD_PY_PID=$!
+  (
+    sleep "$GUARD_REMAIN"
+    kill -USR1 $$
+  ) </dev/null >/dev/null 2>&1 &
+  GUARD_WATCH_PID=$!
+  wait "$GUARD_PY_PID"
   GUARD_RC=$?
+  # 遅れて届いた USR1 で bash が終わらない（既定の動作は終了）よう、外さずに無視にする
+  trap '' USR1
+  kill "$GUARD_WATCH_PID" 2>/dev/null
+  GUARD_PY_PID=
+  if [ -n "$errf" ]; then
+    content=
+    IFS= read -r -d '' content <"$errf"
+    [ -z "$content" ] || printf '%s' "$content" >&2
+    rm -f -- "$errf" 2>/dev/null
+    GUARD_ERRF=
+  fi
 }
 
 guard_read_file() {
@@ -276,22 +409,96 @@ guard_before_window() {
   sha=${BASH_REMATCH[1]}
   guard_python_ok "$py" "$cfg" "$sha" || exit 0
   guard_locate || exit 0
-  guard_run_python "$py" canary
+  guard_run_python "$py" canary 0
   if [ "$GUARD_RC" = 2 ]; then
     exit 2
   fi
   exit 0
 }
 
-guard_form_ok() {
-  # $1 命令の照合の正規表現（GUARD_RE_CLOSE か GUARD_RE_END）  $2 --run に求める run_id（空なら通さない）
-  # tool_name・tool_input・command の鍵が先頭 4 KB にちょうど 1 回ずつで、tool_name の直後の tool_input の最初の欄の
-  # command が形に全体一致し、ENTRY が一致し、--run が $2 と一致する（LD-56 の (1)・(6)）
-  local entry run
-  case $GUARD_TOOL in
-    Bash | PowerShell) ;;
+guard_side_tool() {
+  # LD-114 の (3): $1 がそのセッションの側のシェル（錨の無いセッションは host の名前、錨のあるセッションは vm の名前）なら 0
+  local names=$GUARD_HOST_TOOLS
+  if [ -n "$GUARD_ANCHORED" ]; then
+    names=$GUARD_VM_TOOLS
+  fi
+  case " $names " in
+    *" $1 "*) return 0 ;;
+  esac
+  return 1
+}
+
+guard_keys_of() {
+  # $1 のシェルの道具の input_keys（GUARD_INPUT_KEYS）を、前後と間を空白にした並びで GUARD_KEYS に入れる（表に無い道具は 1）
+  local item
+  GUARD_KEYS=
+  for item in $GUARD_INPUT_KEYS; do
+    if [ "${item%%=*}" = "$1" ]; then
+      GUARD_KEYS=" ${item#*=} "
+      GUARD_KEYS=${GUARD_KEYS//,/ }
+      return 0
+    fi
+  done
+  return 1
+}
+
+guard_input_keys_ok() {
+  # N2（LD-114 の (2)）: 入力の全体が先頭 4 KB に収まり（GUARD_COMPLETE）、骨組みの tool_input の鍵がちょうど 1 回で最上位
+  # （深さ 1）にあり、その値のオブジェクトの直下の鍵がどれも道具の input_keys の中で、重ならないときだけ 0（入れ子の中の鍵は見ない。
+  # 入れ子の command は先頭の command の数で止める）
+  local after i=1 n ch depth=0 name seen=' '
+  [ -n "$GUARD_COMPLETE" ] || return 1
+  guard_keys_of "$GUARD_TOOL" || return 1
+  guard_skeleton "$GUARD_HEAD" || return 1
+  case $GUARD_SKEL in
+    *@tool_input:*@tool_input:*) return 1 ;;
+    *@tool_input:*) ;;
     *) return 1 ;;
   esac
+  guard_depth_of "${GUARD_SKEL%%@tool_input:*}"
+  [ "$GUARD_DEPTH" -eq 1 ] || return 1
+  after=${GUARD_SKEL#*@tool_input:}
+  [ "${after:0:1}" = '{' ] || return 1
+  n=${#after}
+  while [ "$i" -lt "$n" ]; do
+    ch=${after:$i:1}
+    case $ch in
+      '{' | '[') depth=$((depth + 1)) ;;
+      '}' | ']')
+        if [ "$depth" -eq 0 ]; then
+          [ "$ch" = '}' ]
+          return
+        fi
+        depth=$((depth - 1))
+        ;;
+      @)
+        name=${after:$((i + 1))}
+        name=${name%%:*}
+        if [ "$depth" -eq 0 ]; then
+          case $GUARD_KEYS in
+            *" $name "*) ;;
+            *) return 1 ;;
+          esac
+          case $seen in
+            *" $name "*) return 1 ;;
+          esac
+          seen="$seen$name "
+        fi
+        i=$((i + ${#name} + 1))
+        ;;
+    esac
+    i=$((i + 1))
+  done
+  return 1
+}
+
+guard_form_ok() {
+  # $1 命令の照合の正規表現（GUARD_RE_CLOSE か GUARD_RE_END）  $2 --run に求める run_id（空なら通さない）
+  # 道具がそのセッションの側のシェルで（LD-114 の (3)）、tool_name・tool_input・command の鍵が先頭 4 KB にちょうど 1 回ずつで、
+  # tool_name の直後の tool_input の最初の欄の command が形に全体一致し、ENTRY が一致し、--run が $2 と一致し、入力の全体が先頭に
+  # 収まって tool_input の直下の鍵が input_keys の中だけのとき（LD-56 の (1)・(6)・LD-114 の (2)）
+  local entry run
+  guard_side_tool "$GUARD_TOOL" || return 1
   if [[ $GUARD_HEAD != *'"tool_input"'* ]] || [[ $GUARD_HEAD == *'"tool_input"'*'"tool_input"'* ]]; then
     return 1
   fi
@@ -302,7 +509,8 @@ guard_form_ok() {
   entry=${BASH_REMATCH[2]}
   run=${BASH_REMATCH[3]}
   [ -n "$2" ] && [ "$run" = "$2" ] || return 1
-  guard_entry_ok "$entry"
+  guard_entry_ok "$entry" || return 1
+  guard_input_keys_ok
 }
 
 guard_close_ok() {
@@ -725,7 +933,7 @@ guard_in_window() {
     guard_deny "判定のスクリプト（guard.py）が見つかりません"
   fi
   # g python の段（0 と 2 以外は 2 にする）
-  guard_run_python "$GUARD_M_PY" window
+  guard_run_python "$GUARD_M_PY" window 2
   case $GUARD_RC in
     0) exit 0 ;;
     2) exit 2 ;;
@@ -748,7 +956,7 @@ guard_post() {
   fi
   guard_python_ok "$GUARD_M_PY" "$GUARD_M_CFG" "$GUARD_M_SHA" || exit 0
   guard_locate || exit 0
-  guard_run_python "$GUARD_M_PY" answer
+  guard_run_python "$GUARD_M_PY" answer 0
   exit 0
 }
 
@@ -772,11 +980,9 @@ guard_main() {
   elif [ "$rc" -ne 0 ]; then
     GUARD_COMPLETE=1
   fi
-  case ${HOME:-} in
-    /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
-    *) guard_outside "ホーム（HOME）を確かめられません" ;;
-  esac
-  GUARD_BASE="${HOME//\\//}/.claude/.local/plugins/bug-bounty"
+  # LD-120 の (1): ホームを確かめられなければ、印を探さずに窓の外として通す（POSIX で HOME が空のときの今の扱いと同じ）
+  guard_home || guard_outside "ホーム（HOME・USERPROFILE）を確かめられません"
+  GUARD_BASE="$GUARD_HOME/.claude/.local/plugins/bug-bounty"
   # 2 session_id（先頭の { の直後の鍵で、0.2 の形のとき。取れなければ、最上位にちょうど 1 回ある鍵から取る〔LD-98 の (2)〕。
   #   「.」で始まる値はフォルダの走査に掛からないので使わない）。使えないときは、PreToolUse なら止める（LD-100 の (3)）
   if [[ $GUARD_HEAD =~ $GUARD_RE_SID ]]; then

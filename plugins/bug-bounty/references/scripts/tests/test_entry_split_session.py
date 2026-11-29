@@ -463,8 +463,8 @@ class CanaryCheckSplit(SplitSessionBase):
         self.hook_canary()
         env = self.check()
         self.assertEqual((env["data"]["hook"], env["data"]["detail"]), ("not_confirmed", "side_base"))
-        # 基点が home の実行の表示には分かれた形の原因の行を足さない
-        self.assertNotIn(dispatch.SPLIT_CAUSE_MESSAGE, env["display"])
+        # LD-120 の (3) の補い 2: 基点が home の実行（CLI の B03）の不合格にも、原因の例の 1 行と incident.md への案内を出す
+        self.assertIn(dispatch.SPLIT_CAUSE_MESSAGE, env["display"])
         self.assertIn(dispatch.SIDE_BASE_MESSAGE, env["display"])
 
     def test_unreadable_tables(self):

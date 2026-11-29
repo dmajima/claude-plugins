@@ -156,13 +156,20 @@ class CloseParity(unittest.TestCase):
             ("input_before_name", head("Bash", {"command": b32}, run_first=False), None),
             ("tool_read", head("Read", {"command": b32}), False),
             ("escaped_slash", head("Bash", {"command": b32}).replace("/plug", "\\/plug"), None),
+            # LD-114 の (2): tool_input の直下の鍵は input_keys の中だけ（bash の段も鍵の並びを照らす。python の段は deny.input_keys）
+            ("extra_key", head("Bash", {"command": b32, "description": "d", "x": 1}), False),
+            ("background_key", head("Bash", {"command": b32, "run_in_background": False}), False),
+            ("powershell_description", head("PowerShell", {"command": b32, "description": "d"}), False),
+            ("duplicate_key", head("Bash", {"command": b32, "description": "d"}).replace('"description":"d"', '"description":"d","description":"e"'), False),
+            # LD-114 の (3): 錨の無いセッションでは vm の名前のシェルを通さない
+            ("vm_tool", head("mcp__workspace__bash", {"command": b32}), False),
         )
 
     def test_bash_close_implies_python_close(self):
         rows = self.rows()
         body = (
             'GUARD_W_RUN=%s\n'
-            'for h in "$@"; do GUARD_HEAD=$h; GUARD_MALFORMED=; guard_head_tool; '
+            'for h in "$@"; do GUARD_HEAD=$h; GUARD_MALFORMED=; GUARD_COMPLETE=1; guard_head_tool; '
             'if guard_close_ok; then echo yes; else echo no; fi; done' % RUN
         )
         lines = run_bash(body, [raw for _name, raw, _want in rows], root=self.ROOT)
@@ -172,7 +179,11 @@ class CloseParity(unittest.TestCase):
         deps = Deps(home_base=os.path.join(tempfile.gettempdir(), "bb-parity-unused"), env={})
         for (name, raw, want_bash), line in zip(rows, lines):
             with self.subTest(row=name):
-                data = jsonio.loads(raw)
+                try:
+                    data = jsonio.loads(raw)
+                except jsonio.JsonError:
+                    # 重複した鍵は python の段で読めない入力（deny.parse_error）
+                    data = {"tool_name": None}
                 decision, _command = guard._decide_command(data, {"run_id": RUN}, SID, deps, self.ROOT, allow) if data["tool_name"] in guard.COMMAND_TOOLS else (None, None)
                 python_close = decision is not None and decision.code == "allow.close"
                 if line == "yes":
@@ -181,6 +192,15 @@ class CloseParity(unittest.TestCase):
                     self.assertEqual(line == "yes", want_bash)
                 if name in ("description_first", "input_before_name"):
                     self.assertTrue(python_close)
+                if name in ("extra_key", "background_key", "powershell_description"):
+                    self.assertEqual(decision.code, "deny.input_keys")
+
+    def test_incomplete_head_is_not_closed_in_bash(self):
+        # 入力の全体が先頭 4 KB に収まらない（GUARD_COMPLETE が空）ときは bash の段で通さない（python の段が鍵の一覧で判定する）
+        entry = self.ROOT + "/" + RELATIVE
+        raw = head("Bash", {"command": 'bash "%s" window close --run %s' % (entry, RUN), "description": "d"})
+        body = 'GUARD_W_RUN=%s\nGUARD_HEAD=$1; GUARD_MALFORMED=; GUARD_COMPLETE=; guard_head_tool; if guard_close_ok; then echo yes; else echo no; fi' % RUN
+        self.assertEqual(run_bash(body, [raw], root=self.ROOT), ["no"])
 
 
 if __name__ == "__main__":

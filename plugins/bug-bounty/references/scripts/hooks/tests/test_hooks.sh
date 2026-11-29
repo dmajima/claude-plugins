@@ -163,9 +163,11 @@ th_has_python() {
 }
 
 # ---- 起動 ----
-# TH_RUNNER: hook（hooks.json の command を bash -c で）か guard（guard.sh を直接。TH_GUARD_ARG を第 1 引数に）
+# TH_RUNNER: hook（hooks.json の command を bash -c で）か guard（guard.sh を直接。TH_GUARD_ARG を第 1 引数に）か guardfn（guard.sh を
+# 読み込み、締め切り GUARD_DEADLINE_S を TH_DEADLINE に差し替えてから guard_main を呼ぶ。LD-121 の行だけが使う）
 TH_RUNNER=hook
 TH_GUARD_ARG=
+TH_DEADLINE=20
 
 th_spawn() {
   (
@@ -183,16 +185,15 @@ th_spawn() {
       esac
     done
     cd "$TH_RUN_CWD" || exit 99
+    case $TH_RUNNER in
+      guard) th_argv=("$BASH" -p "$TH_GUARD" "$TH_GUARD_ARG") ;;
+      guardfn) th_argv=("$BASH" -p -c 'source "$1" --source-only || exit 99; GUARD_DEADLINE_S=$2; SECONDS=${TH_SECONDS_SET:-0}; eval "${TH_MUTATE:-}"; shift 2; guard_main "$@"' th-guard "$TH_GUARD" "$TH_DEADLINE" "$TH_GUARD_ARG") ;;
+      *) th_argv=("$BASH" -c "$TH_CMD") ;;
+    esac
     if [ "${#th_envs[@]}" -gt 0 ]; then
-      if [ "$TH_RUNNER" = guard ]; then
-        exec env "${th_envs[@]}" "$BASH" -p "$TH_GUARD" "$TH_GUARD_ARG"
-      fi
-      exec env "${th_envs[@]}" "$BASH" -c "$TH_CMD"
+      exec env "${th_envs[@]}" "${th_argv[@]}"
     fi
-    if [ "$TH_RUNNER" = guard ]; then
-      exec "$BASH" -p "$TH_GUARD" "$TH_GUARD_ARG"
-    fi
-    exec "$BASH" -c "$TH_CMD"
+    exec "${th_argv[@]}"
   )
 }
 
@@ -278,6 +279,13 @@ th_bash_input() {
   # $1 命令の文字列  [$2 tool_input に足す JSON の欄（先頭の , を含む）]  [$3 tool_name]
   th_json_str "$1"
   th_input "${3:-Bash}" "{\"command\":\"$TH_JSON\",\"description\":\"d\"${2:-}}"
+}
+
+th_cmd_input() {
+  # $1 命令の文字列  [$2 tool_name]  [$3 tool_input に足す JSON の欄（先頭の , を含む）]。description を付けない（PowerShell と
+  # mcp__workspace__bash の input_keys は command だけ。LD-114 の (2)）
+  th_json_str "$1"
+  th_input "${2:-Bash}" "{\"command\":\"$TH_JSON\"${3:-}}"
 }
 
 th_raw() {
@@ -375,7 +383,12 @@ printf '#!/bin/sh\nexit 7\n' >"$TH_TMP/fakebin/fakepy"
 printf '#!/bin/sh\nexit 0\n' >"$TH_TMP/fakebin/fakepy0"
 printf '#!/bin/sh\nexit 2\n' >"$TH_TMP/fakebin/fakepy2"
 printf '#!/bin/sh\nenv >"$TH_ENV_DUMP"\nfor a in "$@"; do printf "[%%s]\\n" "$a"; done >"$TH_ARG_DUMP"\nexit 0\n' >"$TH_TMP/fakebin/envpy"
-chmod +x "$TH_TMP/fakebin/date" "$TH_TMP/fakebin/fakepy" "$TH_TMP/fakebin/fakepy0" "$TH_TMP/fakebin/fakepy2" "$TH_TMP/fakebin/envpy" 2>/dev/null
+# LD-121 の行: 眠る偽の python（TERM と INT を無視するので kill が効かない。眠っている間は TH_SLOW_DIR に印を置く）と、標準エラーに
+# 1 行を書いて 2 を返す偽の python
+mkdir -p -- "$TH_TMP/slow"
+printf '#!/bin/sh\ntrap "" TERM INT\n: >"%s/$$"\nsleep 9\nrm -f "%s/$$"\nexit 0\n' "$TH_TMP/slow" "$TH_TMP/slow" >"$TH_TMP/fakebin/slowpy"
+printf '#!/bin/sh\nprintf "%%s\\n" "FAKE-PYTHON-LINE" >&2\nexit 2\n' >"$TH_TMP/fakebin/noisepy"
+chmod +x "$TH_TMP/fakebin/date" "$TH_TMP/fakebin/fakepy" "$TH_TMP/fakebin/fakepy0" "$TH_TMP/fakebin/fakepy2" "$TH_TMP/fakebin/envpy" "$TH_TMP/fakebin/slowpy" "$TH_TMP/fakebin/noisepy" 2>/dev/null
 th_native "$TH_TMP/fakebin/fakepy"
 TH_FAKEPY=$TH_NATIVE
 th_native "$TH_TMP/fakebin/fakepy0"
@@ -384,6 +397,10 @@ th_native "$TH_TMP/fakebin/fakepy2"
 TH_FAKEPY2=$TH_NATIVE
 th_native "$TH_TMP/fakebin/envpy"
 TH_ENVPY=$TH_NATIVE
+th_native "$TH_TMP/fakebin/slowpy"
+TH_SLOWPY=$TH_NATIVE
+th_native "$TH_TMP/fakebin/noisepy"
+TH_NOISEPY=$TH_NATIVE
 : >"$TH_TMP/empty-env.sh"
 th_native "$TH_TMP/empty-env.sh"
 TH_EMPTY_ENV=$TH_NATIVE
@@ -594,6 +611,14 @@ th_canary_row hk-c-powershell 2 'フックの自己確認です' '"decision":"de
 th_canary_reset
 th_bash_input "bash \"$TH_ENTRY_OTHER\" canary fire --run $TH_RUN --nonce $TH_NONCE"
 th_canary_row hk-c-other-entry 0 - -
+# LD-122 の (1): ENTRY が別の写しの bb.sh でも、pending が当たったら canary-seen を書く（canary.json は書かない）
+th_seen_n=0
+for th_f in "$TH_BASE/control/$TH_SID/canary-seen/"*.json; do
+  [ -f "$th_f" ] && th_seen_n=$((th_seen_n + 1))
+done
+if th_has_python; then
+  th_result hk-c-other-entry-seen "$([ "$th_seen_n" = 1 ] || printf ' canary-seen が %s 件（期待 1）' "$th_seen_n")"
+fi
 th_canary_reset
 th_bash_input "bash \"$TH_ENTRY\" canary fire --run $TH_RUN --nonce $TH_NONCE2"
 th_canary_row hk-c-unknown-nonce 0 - -
@@ -959,8 +984,16 @@ th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN2"
 th_pycheck hk-w-b05-other-run 2 '違う実行 ID' deny.other_run
 th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN2"
 th_pycheck hk-w-b31-other-run 2 '違う実行 ID' deny.other_run
-th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" '' PowerShell
+th_cmd_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" PowerShell
 th_pycheck hk-w-powershell 0 - allow.form.B05
+# LD-114 の (2): PowerShell の input_keys は command だけ（観測の記録が無い。推測で鍵を足さない）。description・timeout を付けると止める
+th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" '' PowerShell
+th_pycheck hk-w-powershell-description 2 'input_keys' deny.input_keys
+th_cmd_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" PowerShell ',"timeout":1000'
+th_pycheck hk-w-powershell-timeout 2 'input_keys' deny.input_keys
+# LD-114 の (3): 錨の無いセッションでは vm の名前のシェルを表に無い道具と同じく止める
+th_cmd_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" mcp__workspace__bash
+th_pycheck hk-w-vm-shell 2 '一覧にありません' deny.not_allowed
 th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN"
 # バックスラッシュの CLAUDE_PLUGIN_ROOT は Windows の綴り。Linux・macOS では Claude Code がこの形を渡さず、パスとしても存在しないので行を登録しない
 case "$(uname -s)" in
@@ -1041,10 +1074,11 @@ th_bash_input "$TH_B26"
 th_pycheck hk-w-b26-no-timeout 2 'timeout' deny.bash_form
 th_bash_input "$TH_B26" ',"timeout":600001'
 th_pycheck hk-w-b26-timeout-over 2 'timeout' deny.bash_form
+# LD-114 の (2): Bash の input_keys に run_in_background は無い（観測の記録が無い）ので、値によらず鍵の一覧の照らしで止める
 th_bash_input "$TH_B26" ',"timeout":600000,"run_in_background":true'
-th_pycheck hk-w-b26-background 2 'timeout' deny.bash_form
+th_pycheck hk-w-b26-background 2 'input_keys' deny.input_keys
 th_bash_input "$TH_B26" ',"timeout":600000,"run_in_background":false'
-th_pycheck hk-w-b26-background-false 0 - allow.form.B26
+th_pycheck hk-w-b26-background-false 2 'input_keys' deny.input_keys
 th_write_nonce "$TH_PLAN" '"2026-11-23T00:00:00.000Z"'
 th_bash_input "$TH_B26" ',"timeout":120000'
 th_pycheck hk-w-b26-consumed 2 'nonce の発行の記録がありません' deny.nonce_unknown
@@ -1144,8 +1178,37 @@ th_check hk-w-close-bash 0 - -
 th_check hk-w-close-nopath 0 - - PATH=
 th_json_str "$TH_B32"
 TH_B32_JSON=$TH_JSON
+# LD-114 の (2): tool_input の直下の鍵が input_keys の外（x）なので、bash の段は通さず、python の段が止める
 th_input Bash "{\"command\":\"$TH_B32_JSON\",\"x\":{\"tool_name\":\"Bash\"}}"
-th_pycheck hk-w-close-python 0 - allow.close
+th_pycheck hk-w-close-python 2 'input_keys' deny.input_keys
+# N2: bash の段の B32 は、入力の全体が先頭 4 KB に収まり、直下の鍵が input_keys の中だけ・道具が錨の無いセッションの側（host）のとき
+th_bash_input "$TH_B32" ',"timeout":1000'
+th_check hk-n2-b32-timeout 0 - -
+th_bash_input "$TH_B32" ',"x":1'
+th_pycheck hk-n2-b32-extra 2 'input_keys' deny.input_keys
+th_bash_input "$TH_B32" ',"dangerouslyDisableSandbox":true'
+th_pycheck hk-n2-b32-sandbox 2 'input_keys' deny.input_keys
+th_bash_input "$TH_B32" ',"run_in_background":false'
+th_pycheck hk-n2-b32-background 2 'input_keys' deny.input_keys
+th_cmd_input "$TH_B32" PowerShell
+th_check hk-n2-b32-powershell 0 - -
+th_bash_input "$TH_B32" '' PowerShell
+th_pycheck hk-n2-b32-powershell-description 2 'input_keys' deny.input_keys
+th_cmd_input "$TH_B32" mcp__workspace__bash
+th_pycheck hk-n2-b32-vm-shell 2 '一覧にありません' deny.not_allowed
+th_bash_input "$TH_B32" ',"description":"e"'
+th_pycheck hk-n2-b32-duplicate 2 'フックの入力を読めません' deny.parse_error
+# 入力が先頭 4 KB に収まらない B32 は bash の段で通さない（python の段が判定して通す）
+th_repeat 5000
+th_input Bash "{\"command\":\"$TH_B32_JSON\",\"description\":\"$TH_TEXT\"}"
+th_pycheck hk-n2-b32-beyond-4k 0 - allow.close
+# 骨組みの鍵の照らしは入力の長さに対して線形に近い（先頭 4 KB の小さな値の並び）
+th_repeat 1600
+th_text=${TH_TEXT//a/1,}
+th_input Bash "{\"command\":\"$TH_B32_JSON\",\"description\":[${th_text}1]}"
+TH_MAX_S=3
+th_check hk-n2-b32-many-values 0 - -
+TH_MAX_S=
 th_input Bash "{\"description\":\"d\",\"command\":\"$TH_B32_JSON\"}"
 th_pycheck hk-w-close-description-first 0 - allow.close
 th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN2"
@@ -1232,6 +1295,10 @@ th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN2"
 th_check hk-w-python-missing-b32-other-run 2 '記録した python を確かめられません' -
 th_input Bash "{\"command\":\"cat x\",\"x\":{\"command\":\"$TH_B32_JSON\"}}"
 th_check hk-w-python-missing-b32-nested 2 '記録した python を確かめられません' -
+th_bash_input "$TH_B32" ',"x":1'
+th_check hk-n2-python-missing-b32-extra 2 '記録した python を確かめられません' -
+th_cmd_input "$TH_B32" mcp__workspace__bash
+th_check hk-n2-python-missing-b32-vm-shell 2 '記録した python を確かめられません' -
 th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" 0000000000000000000000000000000000000000000000000000000000000000 "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
 th_input Edit '{"file_path":"x"}'
 th_check hk-w-cfg-mismatch 2 'ハッシュの不一致' -
@@ -1268,8 +1335,11 @@ for th_name in CLAUDE_PLUGIN_ROOT MSYS_NO_PATHCONV; do
 done
 th_result hk-w-env-scrub-names "$th_detail"
 th_native "$TH_GUARD"
-th_want_args="[-I]"$'\n'"[-B]"$'\n'"[${TH_NATIVE%/guard.sh}/guard.py]"$'\n'"[--phase]"$'\n'"[window]"$'\n'"[--sid]"$'\n'"[$TH_SID]"$'\n'"[--env-flags]"$'\n'"[]"$'\n'
-th_result hk-w-env-scrub-args "$([ "$th_arg_dump" = "$th_want_args" ] || printf ' python に渡した引数の形が違う（%s）' "${th_arg_dump//$'\n'/ }")"
+th_want_args="[-I]"$'\n'"[-B]"$'\n'"[${TH_NATIVE%/guard.sh}/guard.py]"$'\n'"[--phase]"$'\n'"[window]"$'\n'"[--sid]"$'\n'"[$TH_SID]"$'\n'"[--env-flags]"$'\n'"[]"$'\n'"[--remain]"$'\n'
+# LD-121 の (3): 最後は締め切りの残り（20 − 経過 − 1。ふつうは 19）
+th_rest=${th_arg_dump#"$th_want_args"}
+th_re_remain=$'^\\[(19|1[0-8]|[4-9])\\]\n$'
+th_result hk-w-env-scrub-args "$([ "$th_rest" != "$th_arg_dump" ] && [[ $th_rest =~ $th_re_remain ]] || printf ' python に渡した引数の形が違う（%s）' "${th_arg_dump//$'\n'/ }")"
 # 自分の session_id でない入力は窓の外。英大文字と「_」を含む session_id も窓の鍵に使える
 th_fresh_window
 th_input Edit '{"file_path":"x"}' "$TH_SID_OTHER"
@@ -1436,8 +1506,23 @@ th_sealed_rows() {
   th_check "$p-ask-escapes" 0 - -
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
   th_check "$p-b31" 0 - -
-  th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" '' PowerShell
+  th_cmd_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" PowerShell
   th_check "$p-b31-powershell" 0 - -
+  # N2: 封印のモードの B31 も、入力の全体が先頭 4 KB に収まり、直下の鍵が input_keys の中だけ・道具が側（host）のときだけ通す
+  th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" '' PowerShell
+  th_check "$p-b31-powershell-description" 2 "$TH_SEAL_MSG" -
+  th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" ',"x":1'
+  th_check "$p-b31-extra" 2 "$TH_SEAL_MSG" -
+  th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" ',"env":{"A":"b"}'
+  th_check "$p-b31-env" 2 "$TH_SEAL_MSG" -
+  th_cmd_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" mcp__workspace__bash
+  th_check "$p-b31-vm-shell" 2 "$TH_SEAL_MSG" -
+  th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" ',"timeout":1000'
+  th_check "$p-b31-timeout" 0 - -
+  th_repeat 5000
+  th_json_str "bash \"$TH_ENTRY\" session end --run $TH_RUN"
+  th_input Bash "{\"command\":\"$TH_JSON\",\"description\":\"$TH_TEXT\"}"
+  th_check "$p-b31-beyond-4k" 2 "$TH_SEAL_MSG" -
 }
 # 窓を閉じた後（B31・B32 の後。印は無く封印だけがある）。記録した python が無くても bash の段だけで決まる
 th_make_home
@@ -1743,6 +1828,291 @@ for th_arg in '' B E BE zz 'B E' '-p'; do
 done
 TH_RUNNER=hook
 TH_GUARD_ARG=
+
+# ======== H: ホーム（LD-120 の (1)。hooks.json の一段目・guard.sh・seal.sh・bb.sh の 4 か所が同じ規則でホームを決める）========
+# 規則: OSTYPE が msys か cygwin のとき、HOME が空か、フォルダとして無いなら USERPROFILE（それも空かフォルダとして無ければ、ホームを
+# 確かめられない）。ほかの OSTYPE は HOME のまま（空なら確かめられない）。フックはホームを確かめられなければ印を探さずに 0、bb.sh は 13
+th_make_home
+th_native "$TH_TMP/homeA"
+TH_HA=$TH_NATIVE
+th_native "$TH_TMP/homeB"
+TH_HB=$TH_NATIVE
+th_native "$TH_TMP/home-file"
+TH_H_FILE=$TH_NATIVE
+th_native "$TH_TMP/nope-home"
+TH_H_NOPE=$TH_NATIVE
+th_native "$TH_TMP/cwd/="
+TH_H_BOGUS=$TH_NATIVE
+mkdir -p -- "$TH_HA" "$TH_HB"
+: >"$TH_H_FILE"
+# hooks.json の 4 つの一段目の頭（for m in の前まで）。一段目の規則を、そのまま取り出して評価する
+TH_RULE_PRE=${TH_CMD_PRE%%for m in*}
+TH_RULE_POST=${TH_CMD_POST%%for m in*}
+TH_RULE_END=${TH_CMD_END%%for m in*}
+TH_RULE_START=${TH_CMD_START%%for m in*}
+th_result hk-home-rule-same "$([ "${TH_RULE_PRE#*; }" = "$TH_RULE_POST" ] && [ "$TH_RULE_POST" = "$TH_RULE_END" ] && [ "$TH_RULE_END" = "$TH_RULE_START" ] || printf ' 4 つの一段目のホームの規則が違う')"
+th_home_probe() {
+  # $1 OSTYPE  $2 HOME（「-」は unset）  $3 USERPROFILE（「-」は unset）。guard.sh の guard_home・seal.sh の seal_home・hooks.json の
+  # 一段目の頭（4 つ）の結果（ホームの綴りか none）を、空白で区切って TH_HOME_OUT に入れる
+  TH_HOME_OUT=$("$BASH" -c '
+    source "$1" --source-only || exit 99
+    source "$2" --source-only || exit 99
+    OSTYPE=$3
+    if [ "$4" = - ]; then unset HOME; else HOME=$4; fi
+    if [ "$5" = - ]; then unset USERPROFILE; else USERPROFILE=$5; fi
+    if guard_home; then g=$GUARD_HOME; else g=none; fi
+    if seal_home; then s=$SEAL_HOME; else s=none; fi
+    out="$g $s"
+    shift 5
+    for rule in "$@"; do
+      h=$(eval "$rule"'"'"' printf "%s" "$h"'"'"')
+      out="$out ${h:-none}"
+    done
+    printf "%s" "$out"
+  ' th-home "$TH_GUARD" "$TH_HOOKS/seal.sh" "$1" "$2" "$3" "$TH_RULE_PRE" "$TH_RULE_POST" "$TH_RULE_END" "$TH_RULE_START")
+}
+th_home_row() {
+  # $1 行の ID  $2 OSTYPE  $3 HOME  $4 USERPROFILE  $5 期待のホーム（none は確かめられない）
+  local want=$5
+  th_home_probe "$2" "$3" "$4"
+  th_result "$1" "$([ "$TH_HOME_OUT" = "$want $want $want $want $want $want" ] || printf ' guard・seal・一段目 4 つの結果が「%s」（期待 %s）' "$TH_HOME_OUT" "$want")"
+}
+for th_os in msys cygwin; do
+  th_home_row "hk-home-$th_os-home" "$th_os" "$TH_HA" "$TH_HB" "$TH_HA"
+  th_home_row "hk-home-$th_os-empty" "$th_os" "" "$TH_HB" "$TH_HB"
+  th_home_row "hk-home-$th_os-bogus" "$th_os" "$TH_H_BOGUS" "$TH_HB" "$TH_HB"
+  th_home_row "hk-home-$th_os-file" "$th_os" "$TH_H_FILE" "$TH_HB" "$TH_HB"
+  th_home_row "hk-home-$th_os-unset" "$th_os" - "$TH_HB" "$TH_HB"
+  th_home_row "hk-home-$th_os-both-empty" "$th_os" "" "" none
+  th_home_row "hk-home-$th_os-profile-missing" "$th_os" "" "$TH_H_NOPE" none
+  th_home_row "hk-home-$th_os-profile-unset" "$th_os" "$TH_H_BOGUS" - none
+  th_home_row "hk-home-$th_os-both-missing" "$th_os" "$TH_H_NOPE" "$TH_H_NOPE" none
+  th_home_row "hk-home-$th_os-profile-file" "$th_os" "" "$TH_H_FILE" none
+done
+for th_os in linux-gnu darwin23; do
+  th_home_row "hk-home-$th_os-home" "$th_os" "$TH_HA" "$TH_HB" "$TH_HA"
+  th_home_row "hk-home-$th_os-empty" "$th_os" "" "$TH_HB" none
+  th_home_row "hk-home-$th_os-unset" "$th_os" - "$TH_HB" none
+  th_home_row "hk-home-$th_os-bogus" "$th_os" "$TH_H_BOGUS" "$TH_HB" "$TH_H_BOGUS"
+  th_home_row "hk-home-$th_os-file" "$th_os" "$TH_H_FILE" "$TH_HB" "$TH_H_FILE"
+done
+# 4 か所の実際の起動（この端末の OSTYPE）: 一段目（A だけ・B だけに印）・guard.sh（両方に印）・seal.sh の end（両方に封印）・
+# bb.sh の window close（両方に窓の印）が、同じ基点を選ぶ（期待の基点 A・B か、ほか〔確かめられない・それ以外のホーム〕）
+th_home_marks() {
+  # $1 基点のホーム（A か B）  $2 window か seal か both。記録した python は無い（guard.sh は窓の中で止め、停止ファイルの場所に基点が出る）
+  local keep=$TH_BASE
+  TH_BASE="$1/.claude/.local/plugins/bug-bounty"
+  rm -rf -- "$TH_BASE"
+  th_now
+  case $2 in
+    window | both) th_write_window "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))" ;;
+  esac
+  case $2 in
+    seal | both) th_write_seal "$TH_RUN" ;;
+  esac
+  TH_BASE=$keep
+}
+th_home_env() {
+  # $1 HOME  $2 USERPROFILE（「-」は unset）→ th_spawn の指定を TH_HOME_SPECS に
+  TH_HOME_SPECS=()
+  if [ "$1" = - ]; then TH_HOME_SPECS[0]=-HOME; else TH_HOME_SPECS[0]="HOME=$1"; fi
+  if [ "$2" = - ]; then TH_HOME_SPECS[1]=-USERPROFILE; else TH_HOME_SPECS[1]="USERPROFILE=$2"; fi
+}
+th_home_bb() {
+  # bb.sh の window close を $1 HOME・$2 USERPROFILE で起動して終了コードを TH_BB_RC に
+  (
+    cd "$TH_RUN_CWD" || exit 99
+    if [ "$1" = - ]; then unset HOME; else export HOME="$1"; fi
+    if [ "$2" = - ]; then unset USERPROFILE; else export USERPROFILE="$2"; fi
+    exec "$BASH" "$TH_BB" window close --run "$TH_RUN"
+  ) >/dev/null 2>&1
+  TH_BB_RC=$?
+}
+th_home_live() {
+  # $1 行の ID  $2 HOME  $3 USERPROFILE  $4 期待（A・B・other・none）
+  local id=$1 want=$4 detail= base
+  th_home_env "$2" "$3"
+  TH_RUNNER=hook
+  th_input Edit '{"file_path":"x"}'
+  for base in A B; do
+    th_home_marks "$TH_HA" none
+    th_home_marks "$TH_HB" none
+    if [ "$base" = A ]; then th_home_marks "$TH_HA" window; else th_home_marks "$TH_HB" window; fi
+    th_exec "${TH_HOME_SPECS[@]}"
+    if [ "$want" = "$base" ]; then
+      [ "$TH_RC" = 2 ] || detail="$detail 一段目が $base の印を見ない（終了コード $TH_RC）"
+    else
+      [ "$TH_RC" = 0 ] || detail="$detail 一段目が $base の印で起動した（終了コード $TH_RC）"
+    fi
+  done
+  th_home_marks "$TH_HA" both
+  th_home_marks "$TH_HB" both
+  TH_RUNNER=guard
+  th_exec "${TH_HOME_SPECS[@]}"
+  case $want in
+    A) [[ $TH_RC = 2 && $TH_ERR == *"$TH_HA/.claude/.local/plugins/bug-bounty/control/STOP"* ]] || detail="$detail guard.sh が A を使わない" ;;
+    B) [[ $TH_RC = 2 && $TH_ERR == *"$TH_HB/.claude/.local/plugins/bug-bounty/control/STOP"* ]] || detail="$detail guard.sh が B を使わない" ;;
+    *) [ "$TH_RC" = 0 ] || detail="$detail guard.sh が A か B を使った（終了コード $TH_RC）" ;;
+  esac
+  TH_RUNNER=hook
+  printf '{"session_id":"%s","hook_event_name":"SessionEnd","reason":"other"}' "$TH_SID" >"$TH_IN"
+  (
+    cd "$TH_RUN_CWD" || exit 99
+    if [ "$2" = - ]; then unset HOME; else export HOME="$2"; fi
+    if [ "$3" = - ]; then unset USERPROFILE; else export USERPROFILE="$3"; fi
+    exec "$BASH" -p "$TH_HOOKS/seal.sh" end <"$TH_IN"
+  ) >/dev/null 2>&1
+  for base in A B; do
+    if [ "$base" = A ]; then th_b="$TH_HA/.claude/.local/plugins/bug-bounty"; else th_b="$TH_HB/.claude/.local/plugins/bug-bounty"; fi
+    if [ "$want" = "$base" ]; then
+      [ -f "$th_b/sealed-ended/$TH_SID.json" ] || detail="$detail seal.sh が $base の封印を移さない"
+    else
+      [ ! -e "$th_b/sealed-ended/$TH_SID.json" ] || detail="$detail seal.sh が $base の封印を移した"
+    fi
+  done
+  th_home_bb "$2" "$3"
+  for base in A B; do
+    if [ "$base" = A ]; then th_b="$TH_HA/.claude/.local/plugins/bug-bounty"; else th_b="$TH_HB/.claude/.local/plugins/bug-bounty"; fi
+    if [ "$want" = "$base" ]; then
+      [ ! -e "$th_b/control/$TH_SID/window.json" ] || detail="$detail bb.sh が $base の窓の印を閉じない（終了コード $TH_BB_RC）"
+    else
+      [ -e "$th_b/control/$TH_SID/window.json" ] || detail="$detail bb.sh が $base の窓の印を閉じた"
+    fi
+  done
+  if [ "$want" = none ]; then
+    [ "$TH_BB_RC" = 13 ] || detail="$detail bb.sh の終了コード $TH_BB_RC（期待 13）"
+  fi
+  TH_ERR=
+  th_result "$id" "$detail"
+}
+case ${OSTYPE:-} in
+  msys* | cygwin*)
+    th_home_live hk-home-live-home "$TH_HA" "$TH_HB" A
+    th_home_live hk-home-live-empty "" "$TH_HB" B
+    th_home_live hk-home-live-bogus "$TH_H_BOGUS" "$TH_HB" B
+    th_home_live hk-home-live-file "$TH_H_FILE" "$TH_HB" B
+    th_home_live hk-home-live-none "" "" none
+    th_home_live hk-home-live-profile-missing "$TH_H_BOGUS" "$TH_H_NOPE" none
+    ;;
+  *)
+    th_home_live hk-home-live-home "$TH_HA" "$TH_HB" A
+    th_home_live hk-home-live-empty "" "$TH_HB" none
+    th_home_live hk-home-live-bogus "$TH_H_BOGUS" "$TH_HB" other
+    ;;
+esac
+TH_RUNNER=hook
+
+# ======== DL: 締め切り（LD-121。guard.sh が python の段を sleep の子で見張り、kill の成否によらず終える）========
+th_wait_slow() {
+  # 眠る偽の python（TERM を無視する）が終わるのを待つ（一時フォルダを消す前に。最長 15 秒）
+  local i=0 f found
+  while [ "$i" -lt 30 ]; do
+    found=
+    for f in "$TH_TMP/slow/"*; do
+      [ -e "$f" ] && found=1
+    done
+    [ -z "$found" ] && return 0
+    sleep 1
+    i=$((i + 2))
+  done
+}
+th_make_home
+TH_RUNNER=guardfn
+TH_DEADLINE=6
+th_now
+th_write_window "$TH_SLOWPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_input Edit '{"file_path":"x"}'
+TH_MAX_S=8
+th_check hk-dl-window 2 'フックの判定が時間内に終わりませんでした' -
+th_result hk-dl-window-seconds "$([ "$TH_SECONDS" -ge 3 ] || printf ' 締め切りの前に終わった（%s 秒）' "$TH_SECONDS")"
+th_check hk-dl-window-second-line 2 '窓の中で使えるのは bb.sh 経由だけ' -
+# 締め切りで先に終えても、残った python がフックの標準エラーを開いたままにしない（$( ) は書き手が全部閉じるまで待つ）
+th_t0=$SECONDS
+th_err_all=$( { cat -- "$TH_IN" | th_spawn >/dev/null; } 2>&1)
+th_result hk-dl-stderr-released "$([ $((SECONDS - th_t0)) -le 8 ] && [[ $th_err_all == *'時間内に終わりませんでした'* ]] || printf ' 標準エラーが閉じるまで %s 秒（%s）' "$((SECONDS - th_t0))" "${th_err_all:0:120}")"
+# 窓を開く前の自己確認（B02）は、締め切りに達したら 0（窓を開かない側）
+th_write_venv_json "$TH_RUN" "$TH_SLOWPY" "$TH_CFG" "$TH_CFG_SUM"
+rm -f -- "$TH_BASE/control/$TH_SID/window.json"
+th_write_pending "$TH_RUN" "$TH_NONCE"
+th_bash_input "$TH_B02"
+th_check hk-dl-canary 0 '' -
+th_result hk-dl-canary-record "$([ ! -e "$TH_BASE/control/$TH_SID/canary.json" ] || printf ' canary.json ができた')"
+rm -rf -- "$TH_BASE/pending"
+# PostToolUse（回答の記録）は、締め切りに達したら記録しないで 0
+th_write_window "$TH_SLOWPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+TH_GUARD_ARG=post
+th_input AskUserQuestion '{"questions":[]}'
+th_check hk-dl-post 0 '' -
+TH_GUARD_ARG=
+# 残りが予算の幅（3 秒）以下なら python を起動しない（環境を書き出す偽の python が呼ばれない）
+TH_DEADLINE=4
+th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
+th_input Edit '{"file_path":"x"}'
+TH_MAX_S=3
+th_check hk-dl-no-start 2 'フックの判定が時間内に終わりませんでした' - "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
+th_result hk-dl-no-start-python "$([ ! -e "$TH_TMP/arg.dump" ] || printf ' python を起動した')"
+# I-3: 壁時計の戻り（経過が負）は締め切り − 1 秒に丸める。進み（経過が締め切りを超える）は起動せずに締め切りの扱い
+TH_DEADLINE=6
+th_check hk-dl-clock-back 0 - - "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump" "TH_SECONDS_SET=-100"
+th_arg_dump=
+[ -f "$TH_TMP/arg.dump" ] && IFS= read -r -d '' th_arg_dump <"$TH_TMP/arg.dump"
+th_result hk-dl-clock-back-remain "$([[ $th_arg_dump == *'[--remain]'$'\n''[5]'$'\n' ]] || printf ' 残りが 5 でない（%s）' "${th_arg_dump//$'\n'/ }")"
+rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
+th_check hk-dl-clock-forward 2 'フックの判定が時間内に終わりませんでした' - "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump" "TH_SECONDS_SET=100"
+th_result hk-dl-clock-forward-python "$([ ! -e "$TH_TMP/arg.dump" ] || printf ' python を起動した')"
+# python の標準エラーは一時ファイルを通して写し、一時ファイルを残さない
+TH_DEADLINE=20
+TH_MAX_S=
+th_wait_slow
+th_temp_count() {
+  local f
+  TH_TEMP_N=0
+  for f in "$TH_BASE/control/$TH_SID/".guard-stderr.*; do
+    [ -e "$f" ] && TH_TEMP_N=$((TH_TEMP_N + 1))
+  done
+}
+th_temp_count
+# 締め切りで先に終えた行の一時ファイルは、python が開いたままでも消す（消せない OS では残る。参考の行）
+if [ "$TH_TEMP_N" != 0 ]; then
+  printf '参考 hk-dl-temp-after-deadline: 締め切りで終えた行の一時ファイルが %s 件残った（開いたままのファイルを消せない環境）\n' "$TH_TEMP_N"
+fi
+th_temp_before=$TH_TEMP_N
+th_write_window "$TH_NOISEPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_check hk-dl-stderr-copied 2 'FAKE-PYTHON-LINE' -
+th_temp_count
+th_result hk-dl-no-temp-left "$([ "$TH_TEMP_N" = "$th_temp_before" ] || printf ' 一時ファイルが残った')"
+# セッションのフォルダがリンクかフォルダでないときは、一時ファイルを作らずに止める（python を起動しない）
+rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
+th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+mv -- "$TH_BASE/control/$TH_SID" "$TH_BASE/control/real-$TH_SID"
+mkdir -p -- "$TH_BASE/control/$TH_SID"
+cp -- "$TH_BASE/control/real-$TH_SID/window.json" "$TH_BASE/control/$TH_SID/window.json"
+chmod 500 "$TH_BASE/control/$TH_SID" 2>/dev/null
+if (: >"$TH_BASE/control/$TH_SID/probe") 2>/dev/null; then
+  rm -f -- "$TH_BASE/control/$TH_SID/probe"
+  printf '参考 hk-dl-temp-unwritable: この環境では chmod 500 でフォルダへの書き込みを止められない（Linux・macOS で確かめる）\n'
+else
+  th_check hk-dl-temp-unwritable 2 '判定の一時ファイルを作れません' - "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
+  th_result hk-dl-temp-unwritable-python "$([ ! -e "$TH_TMP/arg.dump" ] || printf ' python を起動した')"
+fi
+chmod 700 "$TH_BASE/control/$TH_SID" 2>/dev/null
+# 試験が誤りを捕まえることの確かめ（本体の関数を差し替えた guard.sh では、上の行の期待が外れる）
+TH_DEADLINE=6
+th_write_window "$TH_SLOWPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_input Edit '{"file_path":"x"}'
+th_exec "TH_MUTATE=guard_remaining() { GUARD_REMAIN=59; return 0; }"
+th_result hk-dl-mutation-no-deadline "$([ "$TH_RC" != 2 ] || [ "$TH_SECONDS" -gt 8 ] || printf ' 締め切りを外した本体でも行が通る')"
+TH_DEADLINE=20
+th_write_window "$TH_FAKEPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN" ',"x":1'
+th_exec
+th_result hk-n2-mutation-base "$([ "$TH_RC" = 2 ] || printf ' 鍵の外の B32 が bash の段で通った')"
+th_exec "TH_MUTATE=guard_input_keys_ok() { return 0; }"
+th_result hk-n2-mutation-no-keys "$([ "$TH_RC" = 0 ] || printf ' 鍵の照らしを外した本体でも B32 が止まる（終了コード %s）' "$TH_RC")"
+TH_ERR=
+th_wait_slow
+TH_RUNNER=hook
 
 # ======== F: B01 → B02（フック）→ B03 → 窓の中 → B32 の流れ（core・entry とつながること）========
 th_flow() {

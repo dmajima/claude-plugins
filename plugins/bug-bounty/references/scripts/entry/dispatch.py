@@ -125,7 +125,8 @@ COPIES_MESSAGE = "bug-bounty が 2 つ有効です（Desktop から同期した�
 SURFACE_TABLE_MESSAGE = "面の表か許可名（references/safety の surface-profiles.json・window-allowlist.json）を読めないため、窓を開きませんでした"
 TOOL_UNKNOWN_MESSAGE = "フックが見たシェルの道具の名前が許可名の表にないため、窓を開きませんでした"
 SIDE_BASE_MESSAGE = "シェルの道具の側と基点の種類が合わないため、窓を開きませんでした（Cowork のシェルでは session start に --base work を付け、CLI と Code の面では付けません）"
-SPLIT_CAUSE_MESSAGE = "窓を開きませんでした。原因の例: 端末の bash と python・作業フォルダ（W）の置き場所・bb.sh の綴り（ENTRY）の形・同じプラグインの 2 つの写し・フックの無効化（詳しくは references/ops/incident.md の 4 章）"
+# B03 の不合格の原因の例の 1 行（設計 3.8.1 の最後の項の並び。LD-120 の (3) とその補い 2 で、CLI の B03 にも出す）
+SPLIT_CAUSE_MESSAGE = "窓を開きませんでした。原因の例: フックと bb.sh のホームが違う（HOME・USERPROFILE）・Cowork の --base work・端末の bash と python・作業フォルダ（W）の置き場所・同じプラグインの 2 つの写し・フックの無効化（詳しくは references/ops/incident.md の 4 章）"
 SPLIT_DETAIL_MESSAGES = {
     "anchor_mismatch": "フックの記録の作業フォルダの基点と、bb.sh の基点が違います",
     "clock_skew": "端末と仮想マシンの時計のずれが、面の表の時計の幅を超えています",
@@ -703,8 +704,9 @@ def canary_check(deps, run_id, nonce, entry_flags=None, interp=None):
             line = _version_line(profiles, record)
             if line:
                 display.append(line)
-        if opened is None:
-            display.append(SPLIT_CAUSE_MESSAGE)
+    if opened is None:
+        # LD-120 の (3) とその補い 2: 不合格の原因の例の 1 行と incident.md への案内は、CLI の B03 にも出す
+        display.append(SPLIT_CAUSE_MESSAGE)
     return output.envelope("canary check", run_id, 0, reasons=reason_codes, display=display, data=data)
 
 
