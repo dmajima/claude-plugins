@@ -1,6 +1,7 @@
 # 動的確認の唯一の送信路（08-impl-contracts の 0.3・2.3・3.2 の B26・4.4・5.7・5.9、SC-3・SC-4・SC-5・SC-6・SC-7・SC-12・
 # SC-13・SC-21、AC-06・AC-07・AC-08・AC-10・AC-11・AC-17・AC-47、INV-02・INV-05〜09・INV-21・INV-26〜29・INV-33）
 # B26 `probe run --run <R> --plan-hash <H> --nonce <N>`。条件が 1 つでも欠ければ送らない（fail-closed）
+# - 最初に面の関門（probe.surface_gate。Cowork は 0.1.0 では送らない。U12・LD-119 の (1)。細目 cowork_dynamic）
 # - 送る前に全部を確かめる: 停止ファイル（2 か所）・計画と承認の束縛（今の計画ダイジェスト・使い捨て・計画より後で新しい）・
 #   範囲と資産区分（顧客は送らない）・環境区分（local・staging だけ）・対話・承諾・握手（local 以外は発行の記録と witness
 #   の両方）・Bash の timeout（next の timeout_ms 以上）・対象単位のロック
@@ -1584,7 +1585,7 @@ def write_results(deps, ctx, log_ctx, doc):
 
 def refused(deps, ctx, cmd, plan_hash, result, codes, detail, next_):
     """送らない（送信 0。終了コード 0 で、3 要素を stop に出す）"""
-    stop, ordered = probe.not_sent_stop(codes)
+    stop, ordered = probe.not_sent_stop(codes, detail=detail)
     witness.log_event(deps, ctx, "probe_refused", {"stage": "run", "code": ordered[0], "detail": detail}, quiet=True)
     path = None
     try:
@@ -1595,7 +1596,8 @@ def refused(deps, ctx, cmd, plan_hash, result, codes, detail, next_):
     except BBError:
         output.note("probe-results.json を書けませんでした")
     data = {"sent": 0, "detail": detail, "plan_hash": plan_hash, "results_file": safe_io.to_slash(path) if path else None}
-    return output.envelope(cmd, ctx.run_id, 0, stop=stop, reasons=ordered, display=reasons.display_lines(stop), next_=next_, data=data)
+    display = probe.not_sent_lines(stop, retest=witness.run_mode(ctx) == "retest")
+    return output.envelope(cmd, ctx.run_id, 0, stop=stop, reasons=ordered, display=display, next_=next_, data=data)
 
 
 def _display(ctx, result, session, handshake, collation, path, ordered, stop):
@@ -1634,10 +1636,13 @@ def _display(ctx, result, session, handshake, collation, path, ordered, stop):
 def run(deps, run_id, plan_hash, nonce, nt=None):
     cmd = "probe run"
     ctx = probe.Context(deps, run_id)
-    present = probe.stop_present(deps, ctx.session_id)
-    if present:
-        return probe.leftover_envelope(cmd, run_id, present, nt)
-    result = probe.gate(ctx, plan_hash)
+    # 面の関門は停止ファイルの確かめより前（B25 と同じ。送らない面では残った停止ファイルで手順を止めない）
+    result = probe.surface_gate(ctx)
+    if result is None:
+        present = probe.stop_present(deps, ctx.session_id)
+        if present:
+            return probe.leftover_envelope(cmd, run_id, present, nt)
+        result = probe.gate(ctx, plan_hash)
     next_after = witness.after_steps(ctx)
     if not result.ok:
         return refused(deps, ctx, cmd, plan_hash, result, result.codes, result.detail, next_after)

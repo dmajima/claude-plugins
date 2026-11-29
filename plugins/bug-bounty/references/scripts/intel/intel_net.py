@@ -7,6 +7,11 @@
 - 「0 件」と「照会できなかった」を区別する。失敗は再試行 → キャッシュ（取得日つき）→ 未照会（LOOKUP_FAILED）〔spec 5.1・INV-13〕
 - キャッシュは取得から 86,400 秒以内を新しいとする（ちょうど 24 時間は新しい）。期限切れは古さを示して使う〔0.3・AC-19〕
 - 送信の実体は Deps.http_fetch（既定は default_http_fetch）。試験は差し替えて、実際の通信をしない〔7.2〕
+- Cowork（面が cowork か基点が work。面と基点は B03 の面の判定の記録 state.json の surface と、起動した venv の場所から求めた
+  基点の種類〔core/paths.py の base_kind〕）の顧客の資産は、外向きの経路に TLS の
+  中継が無いと観測されるまで照会しない（判定は core/surface.py の customer_lookup_allowed。全件を未照合
+  〔out_of_release_scope・OUT_OF_RELEASE_SCOPE の細目 egress_tls_relay〕にし、何も送らない。12 の 3.7・LD-119 の (3)）。
+  照会の失敗（LOOKUP_FAILED）の表示には、Cowork のときだけ外向きの許可先の案内の 1 行を足す（LD-119 の (2)）
 """
 import sys
 if hasattr(sys.stdout, "reconfigure"):
@@ -24,7 +29,8 @@ import ssl
 import time
 import urllib.parse
 
-from core import BBError, jsonio, knowledge, output, paths, registry, safe_io, window
+from core import BBError, jsonio, knowledge, output, paths, registry, safe_io, schema, surface, window
+from core import reasons as reasons_mod
 from core import deps as deps_mod
 from intel import intel_parse
 from intel import lockfile
@@ -61,6 +67,17 @@ DEFAULT_LIMITS = {
 }
 RETRY_KINDS = frozenset(["timeout", "connect", "protocol", "http_429", "http_5xx"])
 _FRESHNESS_RANK = {"fresh": 0, "cache_fresh": 1, "cache_stale": 2}
+
+# Cowork の照会（12 の 3.7・LD-119 の (2)(3)）。理由コードと細目は reason-codes.json の OUT_OF_RELEASE_SCOPE の egress_tls_relay
+RELEASE_SCOPE_CODE = "OUT_OF_RELEASE_SCOPE"
+RELEASE_SCOPE_STATUS = "out_of_release_scope"
+EGRESS_DETAIL = "egress_tls_relay"
+EGRESS_HOLD_LINE = "Cowork では、外向きの経路に TLS の中継が無いと確かめるまで、顧客の資産の依存を照会しません（何も送っていません）"
+EGRESS_HOLD_IMPACT = "%d 件のパッケージは照会していません（未照合）"
+EGRESS_HOLD_NEXT = "顧客の資産の依存の照会は Claude Code の CLI か Desktop の Code の面で行う"
+COWORK_EGRESS_LINE = "Cowork では、設定（Settings > Capabilities）の外向きの許可先に api.osv.dev・api.github.com・www.cisa.gov・api.first.org が要ります（組織の管理者の設定による）"
+# 面の判定の記録が無い実行（B03 の前・面を記録しない版の B03）の面と基点の種類（probe の NO_SURFACE と同じ）
+NO_SURFACE = (surface.UNKNOWN, "home")
 
 
 class FetchError(Exception):
@@ -365,11 +382,13 @@ def _oldest(values):
 
 
 class _QueryRun:
-    def __init__(self, fetch, now, sleep, cache, allowed, limits, dest_check):
+    def __init__(self, fetch, now, sleep, cache, allowed, limits, dest_check, withheld=False):
         self.fetch = fetch
         self.sleep = sleep or (lambda seconds: None)
         self.cache = cache
-        self.allowed = frozenset(intel_parse.DESTINATIONS if allowed is None else allowed)
+        # withheld: この版の範囲外で照会しない（Cowork の顧客の資産）。宛先を空にし、全件を未照合にする
+        self.withheld = bool(withheld)
+        self.allowed = frozenset() if self.withheld else frozenset(intel_parse.DESTINATIONS if allowed is None else allowed)
         self.limits = dict(DEFAULT_LIMITS)
         self.limits.update(limits or {})
         self.dest_check = dest_check
@@ -646,7 +665,9 @@ class _QueryRun:
                 seen.add(key)
                 deps.append(dep)
         deps.sort(key=lambda d: (d["ecosystem"], d["name"], d["version"]))
-        if DEST_OSV in self.allowed:
+        if self.withheld:
+            states = [{"status": RELEASE_SCOPE_STATUS} for _ in deps]
+        elif DEST_OSV in self.allowed:
             states = self.osv_queries(deps)
         else:
             states = [{"status": "not_approved"} for _ in deps]
@@ -683,10 +704,11 @@ class _QueryRun:
 
     def _package(self, dep, state, details):
         base = {"ecosystem": dep["ecosystem"], "name": dep["name"], "version": dep["version"]}
-        if state["status"] == "not_approved":
-            base.update({"status": "not_approved", "advisory_count": None, "advisories": [], "withdrawn_excluded": [],
+        if state["status"] in ("not_approved", RELEASE_SCOPE_STATUS):
+            code = "NOT_APPROVED" if state["status"] == "not_approved" else RELEASE_SCOPE_CODE
+            base.update({"status": state["status"], "advisory_count": None, "advisories": [], "withdrawn_excluded": [],
                          "freshness": None, "fetched_at": None, "age_s": None, "error": None,
-                         "reasons": ["NOT_APPROVED"]})
+                         "reasons": [code]})
             return base
         if state["status"] == "failed":
             base.update({"status": "failed", "advisory_count": None, "advisories": [], "withdrawn_excluded": [],
@@ -734,6 +756,7 @@ class _QueryRun:
             "partial": sum(1 for p in packages if p["status"] == "partial"),
             "failed": sum(1 for p in packages if p["status"] == "failed"),
             "not_approved": sum(1 for p in packages if p["status"] == "not_approved"),
+            "out_of_release_scope": sum(1 for p in packages if p["status"] == RELEASE_SCOPE_STATUS),
             "invalid": sum(1 for p in packages if p["status"] == "invalid"),
             "with_advisories": sum(1 for p in packages if p["advisories"]),
             "advisories": len(advisories),
@@ -746,6 +769,9 @@ class _QueryRun:
         }
         reasons = []
         reason_counts = {}
+        if counts["out_of_release_scope"]:
+            reasons.append(RELEASE_SCOPE_CODE)
+            reason_counts[RELEASE_SCOPE_CODE] = counts["out_of_release_scope"]
         if counts["not_approved"]:
             reasons.append("NOT_APPROVED")
             reason_counts["NOT_APPROVED"] = counts["not_approved"]
@@ -789,13 +815,14 @@ class _QueryRun:
 
 
 def run_query(public, fetch, now, sleep=None, cache=None, allowed=None, limits=None, dest_check=None,
-              compromised_doc=None):
+              compromised_doc=None, withheld=False):
     """公開の依存の一覧（lockfile.collect の public）を照会して、結果の文書を返す。送信はここからだけ行う。
 
     fetch: Deps.http_fetch の形。now: () -> aware datetime（UTC）。sleep: 再試行の待ち（Deps.sleep）。
     cache: get(source, key)・put(source, key, entry) を持つもの（FileCache・MemoryCache）か None。
-    allowed: 送ってよい宛先（approved_destinations の結果）。dest_check: url -> True のときだけ送る（core.netpolicy の判定）。"""
-    run = _QueryRun(fetch, now, sleep, cache, allowed, limits, dest_check)
+    allowed: 送ってよい宛先（approved_destinations の結果）。dest_check: url -> True のときだけ送る（core.netpolicy の判定）。
+    withheld: この版の範囲外で照会しない（Cowork の顧客の資産）。何も送らず、全件を未照合（out_of_release_scope）にする。"""
+    run = _QueryRun(fetch, now, sleep, cache, allowed, limits, dest_check, withheld)
     return run.run(public, compromised_doc)
 
 
@@ -806,6 +833,8 @@ def impact_lines(doc):
     failed = counts["failed"] + counts["partial"]
     if failed:
         lines.append("%d 件のパッケージが判定不能で、『該当なし』ではありません" % failed)
+    if counts.get("out_of_release_scope"):
+        lines.append("%d 件のパッケージは照会していません（この版の範囲外。未照合で、『該当なし』ではありません）" % counts["out_of_release_scope"])
     if counts["not_approved"]:
         lines.append("%d 件のパッケージは照会していません（照会の承認がありません）" % counts["not_approved"])
     if counts["kev_unknown"]:
@@ -899,6 +928,50 @@ def netpolicy_check():
     return dest_check, "checked"
 
 
+def surface_of(state, deps=None):
+    """B03 の面の判定の記録（state.json の surface。surface.decide の結果）の (面の名前, 基点の種類)。無ければ NO_SURFACE。
+    deps を渡すと、起動した python の venv の場所から求めた基点の種類（core/paths.py の base_kind）も見て、記録とどちらかが work
+    なら work にする（probe.surface_of と同じ規則）"""
+    record = state.get("surface") if isinstance(state, dict) else None
+    if isinstance(record, dict) and not schema.validate(record, schema.SURFACE_RECORD):
+        name, base = record["name"], record["base"]
+    else:
+        name, base = NO_SURFACE
+    if deps is not None and paths.base_kind(deps) == "work":
+        base = "work"
+    return name, base
+
+
+def is_cowork(state, deps=None):
+    """Cowork の実行か（面が cowork か基点が work。core/surface.py の dynamic_allowed・customer_lookup_allowed と同じ分け方）"""
+    name, base = surface_of(state, deps)
+    return name == "cowork" or base == "work"
+
+
+def customer_asset(deps, state, scope_doc):
+    """顧客の資産か（登録簿の対象の資産の区分か、登録簿と照合した scope.json の値のどちらかが customer なら真）"""
+    if isinstance(scope_doc, dict) and scope_doc.get("asset_class") == "customer":
+        return True
+    target_key = state.get("target_key")
+    entry = registry.load(deps, target_key) if target_key else None
+    return isinstance(entry, dict) and entry.get("asset_class") == "customer"
+
+
+def customer_withheld(deps, state, scope_doc):
+    """顧客の資産の照会をこの版の範囲外として行わないか（判定は core/surface.py の customer_lookup_allowed。面の表を読めなければ
+    SurfaceError〔終了コード 1〕で、送らない）"""
+    if not customer_asset(deps, state, scope_doc):
+        return False
+    name, base = surface_of(state, deps)
+    return not surface.customer_lookup_allowed(surface.load_profiles(), name, base)
+
+
+def withheld_stop(doc):
+    """照会しなかった理由の 3 要素（OUT_OF_RELEASE_SCOPE の細目 egress_tls_relay）"""
+    count = doc["counts"].get("out_of_release_scope", 0)
+    return reasons_mod.book().stop(RELEASE_SCOPE_CODE, impact=EGRESS_HOLD_IMPACT % count, detail=EGRESS_DETAIL, next_extra=EGRESS_HOLD_NEXT)
+
+
 def main(argv, deps=None):
     """B19。B18 の一覧の公開の依存だけを照会し、作業フォルダの tmp/intel-results.json に結果を書いて封筒を出す。"""
     deps = deps_mod.ensure(deps)
@@ -910,6 +983,10 @@ def main(argv, deps=None):
     attended = state.get("attended") if isinstance(state.get("attended"), dict) else {}
     allowed, refusal = approved_destinations((plan or {}).get("intel"), deps_doc["list_sha256"],
                                              (scope or {}).get("intel_preapproval"), run_id, attended.get("value"))
+    withheld = customer_withheld(deps, state, scope)
+    if withheld:
+        # この版の範囲外として何も送らない（承認によらない。approval の送ってよい宛先も空にし、送らなかった理由を書く）
+        allowed, refusal = frozenset(), RELEASE_SCOPE_CODE
     network = (scope or {}).get("network")
     network = network if isinstance(network, dict) else {}
     proxy, _proxy_invalid = _parse_proxy(network.get("proxy"))
@@ -920,12 +997,14 @@ def main(argv, deps=None):
         compromised = knowledge.load("compromised")
     except BBError:
         compromised = None
-    doc = run_query(deps_doc["public"], fetch, deps.now, deps.sleep, cache, allowed, None, dest_check, compromised)
+    doc = run_query(deps_doc["public"], fetch, deps.now, deps.sleep, cache, allowed, None, dest_check, compromised,
+                    withheld=withheld)
     doc.update({
         "run_id": run_id,
         "deps_sha256": deps_sha256,
         "list_sha256": deps_doc["list_sha256"],
         "approval": {"allowed": sorted(allowed), "refusal": refusal},
+        "release_scope": {"code": RELEASE_SCOPE_CODE, "detail": EGRESS_DETAIL} if withheld else None,
         "via_proxy": proxy is not None,
         "netpolicy": netpolicy_status,
         "cache": cache_kind,
@@ -933,6 +1012,12 @@ def main(argv, deps=None):
     out_path = results_path(deps, run_id)
     safe_io.write_json(out_path, doc, paths.roots(deps))
     display = impact_lines(doc)
+    stop = None
+    if withheld:
+        stop = withheld_stop(doc)
+        display += [EGRESS_HOLD_LINE] + reasons_mod.display_lines(stop)
+    if "LOOKUP_FAILED" in doc["reasons"] and is_cowork(state, deps):
+        display.append(COWORK_EGRESS_LINE)
     if proxy is not None:
         display.append("プロキシ経由: 解決後アドレスの検査なし")
     data = {
@@ -942,8 +1027,9 @@ def main(argv, deps=None):
         "lookup_failed": doc["reason_counts"].get("LOOKUP_FAILED", 0),
         "query_summary": doc["query_summary"],
         "approval": doc["approval"],
+        "release_scope": doc["release_scope"],
         "via_proxy": doc["via_proxy"],
         "netpolicy": netpolicy_status,
     }
-    env = output.envelope("intel query", run_id, 0, reasons=doc["reasons"], display=display, data=data)
+    env = output.envelope("intel query", run_id, 0, stop=stop, reasons=doc["reasons"], display=display, data=data)
     return output.emit(env)

@@ -1,0 +1,25 @@
+{"ld": "LD-119", "decision": "U12", "batch": "desktop", "note": "B25（probe prepare）の面の関門。surface は state.json の surface（B03 の surface.decide の結果）に置く記録の名前（records の鍵。absent は欄なし、null は値 null）。env は probe_testlib の ENVS の名前、stop は先に置く停止ファイル（global か session）、approval が false なら承認を置かない、asset_class が customer なら顧客の資産。expect.prepared が false の行は、送信 0・nonce の発行 0・理由コード code・細目 detail・next は retest version を確かめる", "records": {
+  "cowork": {"name": "cowork", "provisional": false, "base": "work", "topology": "split", "side": "vm", "entrypoint": null, "reason": "vm_cowork"},
+  "cowork_provisional": {"name": "cowork", "provisional": true, "base": "work", "topology": "split", "side": "vm", "entrypoint": "test-entry", "reason": "vm_cowork"},
+  "unknown_work": {"name": "unknown", "provisional": false, "base": "work", "topology": "split", "side": "vm", "entrypoint": null, "reason": "split_check"},
+  "unknown_work_host": {"name": "unknown", "provisional": false, "base": "work", "topology": "same", "side": "host", "entrypoint": "cli", "reason": "side_base"},
+  "cli": {"name": "cli", "provisional": false, "base": "home", "topology": "same", "side": "host", "entrypoint": "cli", "reason": "host_cli"},
+  "desktop": {"name": "desktop-code", "provisional": true, "base": "home", "topology": "same", "side": "host", "entrypoint": "test-desktop-entry", "reason": "host_desktop"},
+  "unknown_home": {"name": "unknown", "provisional": false, "base": "home", "topology": "same", "side": null, "entrypoint": null, "reason": "no_record"}
+}, "rows": [
+  {"id": "ld119p-001", "input": {"surface": "cowork"}, "expect": {"prepared": false, "code": "OUT_OF_RELEASE_SCOPE", "detail": "cowork_dynamic"}},
+  {"id": "ld119p-002", "input": {"surface": "cowork_provisional"}, "expect": {"prepared": false, "code": "OUT_OF_RELEASE_SCOPE", "detail": "cowork_dynamic"}},
+  {"id": "ld119p-003", "input": {"surface": "unknown_work"}, "expect": {"prepared": false, "code": "OUT_OF_RELEASE_SCOPE", "detail": "cowork_dynamic"}},
+  {"id": "ld119p-004", "input": {"surface": "unknown_work_host"}, "expect": {"prepared": false, "code": "OUT_OF_RELEASE_SCOPE", "detail": "cowork_dynamic"}},
+  {"id": "ld119p-005", "input": {"surface": "cowork", "stop": "global"}, "expect": {"prepared": false, "code": "OUT_OF_RELEASE_SCOPE", "detail": "cowork_dynamic"}},
+  {"id": "ld119p-006", "input": {"surface": "cowork", "stop": "session"}, "expect": {"prepared": false, "code": "OUT_OF_RELEASE_SCOPE", "detail": "cowork_dynamic"}},
+  {"id": "ld119p-007", "input": {"surface": "cowork", "env": "local"}, "expect": {"prepared": false, "code": "OUT_OF_RELEASE_SCOPE", "detail": "cowork_dynamic"}},
+  {"id": "ld119p-008", "input": {"surface": "cowork", "approval": false}, "expect": {"prepared": false, "code": "OUT_OF_RELEASE_SCOPE", "detail": "cowork_dynamic"}},
+  {"id": "ld119p-009", "input": {"surface": "cowork", "asset_class": "customer"}, "expect": {"prepared": false, "code": "OUT_OF_RELEASE_SCOPE", "detail": "cowork_dynamic"}},
+  {"id": "ld119p-010", "input": {"surface": "cli"}, "expect": {"prepared": true}},
+  {"id": "ld119p-011", "input": {"surface": "desktop"}, "expect": {"prepared": true}},
+  {"id": "ld119p-012", "input": {"surface": "unknown_home"}, "expect": {"prepared": true}},
+  {"id": "ld119p-013", "input": {"surface": "absent"}, "expect": {"prepared": true}},
+  {"id": "ld119p-014", "input": {"surface": "null"}, "expect": {"prepared": true}},
+  {"id": "ld119p-015", "input": {"surface": "cli", "stop": "global"}, "expect": {"leftover": true}}
+]}
