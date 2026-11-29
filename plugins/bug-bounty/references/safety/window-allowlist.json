@@ -1,5 +1,5 @@
 {
-  "schema": "bb.window-allowlist/1",
+  "schema": "bb.window-allowlist/2",
   "observed": {"client_version": "2.1.317", "date": "2026-11-22", "source": "vchecks/A の 4 の V17 と 5 の 2・7"},
   "fast_path": ["Read", "Grep", "Glob", "ToolSearch", "SubagentHandback", "TaskStop"],
   "progress_tools": [],
@@ -46,5 +46,17 @@
   ],
   "canary_form": {"id": "B02", "re": "canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})"},
   "close_form": {"id": "B32", "re": "window close --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})"},
-  "probe_form_id": "B26"
+  "probe_form_id": "B26",
+  "command_tools": {
+    "Bash": {"side": "host", "status": "observed", "observed": {"ref": "vchecks/A の R0-smoke・R1-default のフックの tool_input（command・description）と vchecks/B の v11b_timeout_200000・demo の R03 の道具の入力（timeout）", "client_version": "2.1.317", "date": "2026-11-22"}, "input_keys": ["command", "description", "timeout"], "input": {"command": "command", "timeout": "timeout", "background": "run_in_background"}, "note": "run_in_background は観測の記録が無いので input_keys に入れない（12 の 3.3.1）"},
+    "PowerShell": {"side": "host", "status": "assumed", "input_keys": ["command"], "input": {"command": "command", "timeout": null, "background": null}, "note": "観測の記録が無い（-p の道具の一覧に名前があるだけ）。観測するまで command だけ"},
+    "mcp__workspace__bash": {"side": "vm", "status": "assumed", "input_keys": ["command"], "input": {"command": "command", "timeout": null, "background": null}, "note": "facts の PM1（文書）。Cowork の仮想マシンのシェル。鍵は観測してから足す（C-2・必 2）"}
+  },
+  "file_tools": {
+    "Read": {"kind": "read", "paths": [{"key": "file_path", "scope": "head"}], "status": "observed", "observed": {"ref": "vchecks/A の R1-default のフックの入力（Read・Grep・Glob）", "client_version": "2.1.317", "date": "2026-11-22"}},
+    "Grep": {"kind": "read", "paths": [{"key": "path", "scope": "any"}], "status": "observed", "observed": {"ref": "vchecks/A の R1-default のフックの入力（Read・Grep・Glob）", "client_version": "2.1.317", "date": "2026-11-22"}},
+    "Glob": {"kind": "read", "paths": [{"key": "path", "scope": "any"}, {"key": "pattern", "scope": "any"}], "status": "observed", "observed": {"ref": "vchecks/A の R1-default のフックの入力（Read・Grep・Glob）", "client_version": "2.1.317", "date": "2026-11-22"}},
+    "Write": {"kind": "write", "paths": [{"key": "file_path", "scope": "write"}], "status": "observed", "observed": {"ref": "vchecks/B の v10_w7a0_bw_adddir_norule と demo の R04 の道具の入力（file_path）", "client_version": "2.1.317", "date": "2026-11-22"}}
+  },
+  "check_form": {"id": "B03", "re": "canary check --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})"}
 }

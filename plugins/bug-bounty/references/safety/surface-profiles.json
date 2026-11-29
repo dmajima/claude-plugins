@@ -1,0 +1,47 @@
+{
+  "schema": "bb.surface-profiles/1",
+  "source": "Desktop 対応の設計（12-desktop-cowork-design の第 3.1 版の 3.1.3・LD-112・LD-113・LD-115・LD-119・LD-124）と形の取り決め（13-desktop-contracts の 1 章）",
+  "note": [
+    "面ごとの事実の正本（core/surface.py が読む）。道具の名前はここに置かない（window-allowlist.json の 1 か所）",
+    "値はどれも {value, status} の入れ物に入れる。status は assumed（実機で確かめていない）・observed（観測の記録の参照 observed つき）・decided（決定の参照 decided つき）のどれか",
+    "入口の値の一覧（entrypoints・unattended_entrypoints）には観測した値だけを入れる。推測で足さない。人のいない動かし方の入口の値は unattended_entrypoints に記録し、確認中にしない",
+    "assumed の値は、試験の偽物で確かめた後に実機で観測し、observed にして観測の記録の参照（bbv-d の行・版・日付）を書く。assumed が 0 件になるまで公開しない（LD-124 の (2)。checks/surface_lint の公開の関門）",
+    "0.1.0 の不変条件（surface.invariants）: cli の provisional は false・cowork の base は work・cowork の dynamic は none・入口の値の一覧は面をまたいで重ならない"
+  ],
+  "surfaces": {
+    "cli": {
+      "entrypoints": {"value": ["cli", "sdk-cli"], "status": "observed", "observed": {"ref": "vchecks/A の V12（-p のフックの環境の sdk-cli）と LD-35（対話のセッションの cli）", "client_version": "2.1.317", "date": "2026-11-22"}},
+      "base": {"value": "home", "status": "decided", "decided": {"ref": "LD-115 の (1)"}},
+      "provisional": {"value": false, "status": "decided", "decided": {"ref": "LD-113 の (1)"}},
+      "dynamic": {"value": "allowed", "status": "decided", "decided": {"ref": "U1・U6・LD-112"}},
+      "topology": {"value": "same", "status": "observed", "observed": {"ref": "demo の records（CLI でフックと bb.sh が同じホーム側の基点を使って窓が開いた。R03 ほか）", "client_version": "2.1.317", "date": "2026-11-24"}}
+    },
+    "desktop-code": {
+      "entrypoints": {"value": [], "status": "assumed", "note": "P16。観測した対話の入口の値だけを入れる（D-1）。空の間は CLI と同じ判定"},
+      "unattended_entrypoints": {"value": [], "status": "assumed", "note": "P25。予定のタスク・遠隔の操作などの入口の値（D-1）"},
+      "base": {"value": "home", "status": "decided", "decided": {"ref": "LD-115 の (1)"}},
+      "provisional": {"value": true, "status": "decided", "decided": {"ref": "LD-113 の (2)"}},
+      "dynamic": {"value": "allowed", "status": "decided", "decided": {"ref": "LD-112・LD-113"}},
+      "topology": {"value": "same", "status": "assumed", "note": "P17。フックと bb.sh が同じ端末で動く（D-1・D-2）"}
+    },
+    "cowork": {
+      "entrypoints": {"value": [], "status": "assumed", "note": "P26。観測するまで Cowork は確認中にならない（C-1・必 7）"},
+      "unattended_entrypoints": {"value": [], "status": "assumed", "note": "P25（C-7・必 6）"},
+      "base": {"value": "work", "status": "decided", "decided": {"ref": "U13・LD-115"}},
+      "provisional": {"value": true, "status": "decided", "decided": {"ref": "LD-113 の (2)"}},
+      "dynamic": {"value": "none", "status": "decided", "decided": {"ref": "U12・LD-119"}},
+      "topology": {"value": "split", "status": "assumed", "note": "P1。フックは端末、bb.sh は仮想マシン（C-1・必 1）"},
+      "hook_base_sources": {"value": ["project_dir", "input_cwd"], "status": "assumed", "note": "P4。フックが W を探す候補の順（CLAUDE_PROJECT_DIR・入力の cwd。C-3・必 11）"},
+      "file_view": {"value": "vm", "status": "assumed", "note": "P8。ファイルの道具のパスの綴りの側。観測（C-6）ではファイルの道具の名前が同じことも確かめる"},
+      "vm_plugin_root_pattern": {"value": null, "status": "assumed", "note": "P29・M3。仮想マシンから見えるプラグインのルートの綴りの型。null の間は canary の段が錨を書かない（C-4・必 10）"},
+      "vm_os": {"value": "linux", "status": "assumed", "note": "bb.sh の uname -s の種類（C-5）"},
+      "egress_tls_relay": {"value": "unknown", "status": "assumed", "note": "P30。none と観測されるまで顧客の資産の照会をしない（C-9・必 13）"},
+      "skew_tolerance_s": {"value": 5, "status": "decided", "decided": {"ref": "INV-S4"}},
+      "read_retry_ms": {"value": 2000, "status": "decided", "decided": {"ref": "INV-S5・LD-117 の (3)"}}
+    }
+  },
+  "unsupported": {
+    "remote_env": {"value": "CLAUDE_CODE_REMOTE", "status": "assumed", "note": "facts の E1（文書）。P20・必 16。B01 は値が remote_value なら SURFACE_UNSUPPORTED で止める"},
+    "remote_value": {"value": "true", "status": "assumed", "note": "P20・必 16"}
+  }
+}

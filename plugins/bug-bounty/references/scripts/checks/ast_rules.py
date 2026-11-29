@@ -56,9 +56,10 @@ OTHER_METHODS = ("POST", "PUT", "DELETE", "PATCH", "CONNECT", "TRACE", "OPTIONS"
                  "COPY", "MOVE", "LOCK", "UNLOCK", "PURGE")
 
 ENVIRON_ATTRS = ("environ", "environb", "getenv", "getenvb", "putenv", "unsetenv")
-# 読んでよい名前（AC-02 (iv)。PWD は LD-71 の (5)〔保存先の決定で呼び出し元の bash の論理パスを読む〕で足した）
+# 読んでよい名前（AC-02 (iv)。PWD は LD-71 の (5)〔保存先の決定で呼び出し元の bash の論理パスを読む〕、CLAUDE_CODE_REMOTE は
+# LD-112 の (5)〔B01 がクラウドのセッションを SURFACE_UNSUPPORTED で止める〕で足した）
 READ_ALLOWED = ("HOME", "USERPROFILE", "PATH", "SYSTEMROOT", "WINDIR", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT",
-                "PWD")
+                "PWD", "CLAUDE_CODE_REMOTE")
 HOOK_ONLY_ALLOWED = ("CLAUDE_PLUGIN_ROOT",)
 ENVPOLICY_FILE = "core/envpolicy.py"
 

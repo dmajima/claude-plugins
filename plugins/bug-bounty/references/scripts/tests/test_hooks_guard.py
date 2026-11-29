@@ -673,7 +673,7 @@ class AllowlistRules(unittest.TestCase):
             ("probe_missing", lambda d: d.update({"probe_form_id": "B98"})),
             ("entry_dotdot", lambda d: d.update({"entry_relative": "references/../bb.sh"})),
             ("unknown_key", lambda d: d.update({"extra": 1})),
-            ("schema", lambda d: d.update({"schema": "bb.window-allowlist/2"})),
+            ("schema", lambda d: d.update({"schema": "bb.window-allowlist/1"})),
             # LD-95 の (3): AskUserQuestion の許可する欄の一覧
             ("ask_input_without_questions", lambda d: d.update({"ask_input_keys": ["metadata"]})),
             ("ask_question_without_options", lambda d: d.update({"ask_question_keys": ["question", "header"]})),

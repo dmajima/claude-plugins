@@ -45,7 +45,7 @@ import hashlib  # noqa: E402
 import re  # noqa: E402
 
 from core import deps as deps_mod  # noqa: E402
-from core import askbind, jsonio, netspell, paths, safe_io, schema, window  # noqa: E402
+from core import askbind, jsonio, netspell, paths, safe_io, schema, surface, window  # noqa: E402
 
 INPUT_LIMIT = 262144
 DRAIN_LIMIT = 64 * 1024 * 1024
@@ -123,45 +123,9 @@ REST_CHARS = re.compile(r"[A-Za-z0-9 ._-]+")
 _MSYS_DRIVE = re.compile(r"/([A-Za-z])/(.*)", re.S)
 _DRIVE = re.compile(r"[A-Za-z]:/")
 _FOLD = dict((ord(ch), ord(ch) + 32) for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
-_TOOL_NAME = schema.Str(pattern=r"[A-Za-z0-9_.:-]{1,128}")
-_FORM = schema.Obj(required={"id": schema.Str(pattern=r"B[0-9]{2}"), "re": schema.Str(min_len=1, max_len=1024)})
 
-ALLOWLIST = schema.Obj(
-    required={
-        "schema": schema.Const("bb.window-allowlist/1"),
-        "observed": schema.Obj(
-            required={
-                "client_version": schema.Str(min_len=1, max_len=64),
-                "date": schema.Date(),
-                "source": schema.Str(min_len=1, max_len=512),
-            }
-        ),
-        "fast_path": schema.Arr(_TOOL_NAME, max_items=64),
-        "progress_tools": schema.Arr(_TOOL_NAME, max_items=64),
-        "conditional": schema.Map(_TOOL_NAME, schema.Str(enum=("bb_forms", "write_areas", "agents", "skills", "ask_fields")), max_items=16),
-        "ask_denied_keys": schema.Arr(schema.Str(pattern=r"[a-z_]{1,64}"), min_items=1, max_items=16),
-        # LD-95 の (3): AskUserQuestion の入力で許可する欄（直下・問・選択肢。観測で足りない欄が分かったら、観測から足す）
-        "ask_input_keys": schema.Arr(schema.Str(pattern=r"[A-Za-z_]{1,64}"), min_items=1, max_items=16),
-        "ask_question_keys": schema.Arr(schema.Str(pattern=r"[A-Za-z_]{1,64}"), min_items=1, max_items=16),
-        "ask_option_keys": schema.Arr(schema.Str(pattern=r"[A-Za-z_]{1,64}"), min_items=1, max_items=16),
-        "always_deny": schema.Arr(_TOOL_NAME, min_items=1, max_items=64),
-        "skills": schema.Arr(schema.Str(pattern=r"bug-bounty:[a-z0-9-]{1,64}"), min_items=1, max_items=16),
-        "agents": schema.Arr(schema.Str(pattern=r"bug-bounty:[a-z0-9-]{1,64}"), min_items=1, max_items=16),
-        "agent_input_keys": schema.Arr(schema.Str(pattern=r"[a-z_]{1,64}"), min_items=1, max_items=16),
-        "write_areas": schema.Obj(
-            required={
-                "inbox": schema.Const("direct"),
-                "workspace": schema.Const("below"),
-                "inbox_name_re": schema.Str(min_len=1, max_len=256),
-            }
-        ),
-        "entry_relative": schema.Str(pattern=r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*", max_len=256),
-        "bb_forms": schema.Arr(_FORM, min_items=1, max_items=64),
-        "canary_form": _FORM,
-        "close_form": _FORM,
-        "probe_form_id": schema.Str(pattern=r"B[0-9]{2}"),
-    }
-)
+# 許可名の /2 の形（今の欄の形は /1 と同じ。command_tools・file_tools・check_form を足した。13-desktop-contracts の 2 章）
+ALLOWLIST = surface.ALLOWLIST_SPEC
 
 
 class Decision(object):
@@ -188,6 +152,11 @@ class Allowlist(object):
         errors = schema.validate(data, ALLOWLIST)
         if errors:
             raise AllowlistError("許可名のファイルの形が違います: " + errors[0])
+        # /2 の command_tools・file_tools・check_form の規則（core/surface.py）。表は分かれた形の判定で使う
+        try:
+            self.table = surface.parse_allowlist(data)
+        except surface.SurfaceError as exc:
+            raise AllowlistError(exc.message)
         self.fast = tuple(data["fast_path"]) + tuple(data["progress_tools"])
         self.conditional = dict(data["conditional"])
         self.always_deny = tuple(data["always_deny"])

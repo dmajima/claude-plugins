@@ -54,7 +54,7 @@ class AllowlistFile(unittest.TestCase):
 
     def test_names_from_observation(self):
         # 5.11 の形（観測した道具名。進捗の道具は観測するまで入れない〔LD-41〕）。Skill は完全一致の照合（LD-56 の (3)）
-        self.assertEqual(self.data["schema"], "bb.window-allowlist/1")
+        self.assertEqual(self.data["schema"], "bb.window-allowlist/2")
         # AskUserQuestion は回答の欄（answers・annotations）を確かめるので高速経路に入れない（LD-86 の (2)）
         self.assertEqual(self.data["fast_path"], ["Read", "Grep", "Glob", "ToolSearch", "SubagentHandback", "TaskStop"])
         self.assertEqual(self.data["progress_tools"], [])

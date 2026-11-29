@@ -46,7 +46,7 @@ ORDERED = [
 RUN_ONLY = [
     "ARG_INVALID", "ASSET_CLASS_UNKNOWN", "CONSENT_MISSING", "AI_PROCESSING_UNCONFIRMED", "CONTRACT_UNCONFIRMED",
     "SCOPE_UNCONFIRMED", "CWD_IN_TARGET", "TARGET_CONFIG_CHANGED", "TARGET_ENV_OVERRIDE", "LIMIT_EXCEEDED",
-    "SCOPE_CHANGE_AFTER_READ", "ANSWER_NOT_BOUND", "TARGET_LINK_NETWORK",
+    "SCOPE_CHANGE_AFTER_READ", "ANSWER_NOT_BOUND", "TARGET_LINK_NETWORK", "SURFACE_UNSUPPORTED",
 ]
 
 
@@ -138,11 +138,20 @@ class Order(unittest.TestCase):
         for code in RUN_ONLY:
             with self.subTest(code=code):
                 self.assertIsNone(book.get(code)["order"])
+        # Desktop 対応（LD-119・LD-126 の (3)）の細目: Cowork の local と動的確認・顧客の資産の照会、Cowork の対象の中の設定
         self.assertEqual(
-            book.detail_ids["OUT_OF_RELEASE_SCOPE"], ["config_p2", "a10", "lockfile_format", "seed_language", "companion_tool"]
+            book.detail_ids["OUT_OF_RELEASE_SCOPE"],
+            ["config_p2", "a10", "lockfile_format", "seed_language", "companion_tool", "cowork_local", "cowork_dynamic", "egress_tls_relay"],
         )
+        self.assertEqual(book.detail_ids["CWD_IN_TARGET"], ["cowork_target_config"])
         stop = book.stop("OUT_OF_RELEASE_SCOPE", impact="1 件", detail="lockfile_format")
         self.assertEqual(stop["detail"], "lockfile_format")
+        self.assertEqual(book.stop("CWD_IN_TARGET", detail="cowork_target_config")["detail"], "cowork_target_config")
+        # LD-112 の (5): B01 がクラウドのセッションで止める実行単位のコード（作業フォルダを作る前）
+        surface_stop = book.stop("SURFACE_UNSUPPORTED")
+        self.assertIsNone(book.get("SURFACE_UNSUPPORTED")["order"])
+        self.assertEqual(book.get("SURFACE_UNSUPPORTED")["stage"], "run")
+        self.assertIn("CLAUDE_CODE_REMOTE", surface_stop["what"])
         for code in ("PERMISSION_MODE", "CLIENT_TOO_OLD", "TOOL_MISSING"):
             with self.subTest(since=code):
                 with self.assertRaises(reasons.ReasonError):

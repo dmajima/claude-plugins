@@ -235,6 +235,44 @@ PATH_STR = Str(min_len=1, max_len=4096)
 # bash が読む欄（5.8）: エスケープの要らない値に限る（" と \ と制御文字を含めない）
 BASH_SAFE_PATH = Str(pattern=r"[^\x00-\x1f\x7f\"\\]{1,4096}", max_len=4096)
 
+# ---- 面と分かれた形の名前（12-desktop-cowork-design の 3.1・3.4。形の取り決めは 13-desktop-contracts の 4 章）----
+# 入口の値（CLAUDE_CODE_ENTRYPOINT）・版（数字と点だけ。N9・I-4）・道具の名前・bb.sh の uname -s の形
+ENTRYPOINT = r"[A-Za-z0-9._-]{1,64}"
+CLIENT_VERSION = r"[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,6}"
+TOOL_NAME = r"[A-Za-z0-9_.:-]{1,128}"
+UNAME = r"[A-Za-z0-9._-]{1,64}"
+SURFACE_NAMES = ("cli", "desktop-code", "cowork", "unknown")
+# 窓が開くのは面が決まったときだけ（unknown では窓を開かない）
+WINDOW_SURFACES = ("cli", "desktop-code", "cowork")
+TOPOLOGIES = ("same", "split")
+BASE_KINDS = ("home", "work")
+# シェルの道具の側とパスの綴りの側（host は端末、vm は仮想マシン）
+SIDES = ("host", "vm")
+OS_FAMILIES = ("windows", "darwin", "linux", "other")
+# 分かれた形の canary の段が W に残す印（canary.fail。B03 はこの印だけを固定の表示に写す。L4）
+CANARY_FAIL_MARKS = ("w_location", "entry_shape", "anchor_write", "digest", "os_shape")
+# surface.decide の結果の理由（13-desktop-contracts の 3 章の表の行）
+SURFACE_REASONS = ("profiles", "no_record", "copies", "tool", "side_base", "split_check", "host_desktop", "host_cli", "vm_cowork")
+# フックの判定の記録の行の符号（判定の語 + 点で区切った 1〜3 個の部分。例 allow.form.B04・post.recorded）
+HOOK_CODE = r"(allow|deny|pass|post)([.][A-Za-z0-9_]{1,64}){1,3}"
+
+# 錨の要約（canary.json と端末の窓の写しに入れる。錨の run_id は入れ物の run_id と同じなので重ねて書かない）
+ANCHOR_SUMMARY = Obj(required={"created_at": Time(), "base_vm": BASH_SAFE_PATH, "plugin_root_sha256": Str(pattern=SHA256)})
+
+# 面の判定の記録（state.json の surface。B03 が surface.decide の結果を書く）
+SURFACE_RECORD = Obj(
+    required={
+        "name": Str(enum=SURFACE_NAMES),
+        "provisional": Bool(),
+        "base": Str(enum=BASE_KINDS),
+        "topology": Str(enum=TOPOLOGIES),
+        "side": Nullable(Str(enum=SIDES)),
+        "entrypoint": Nullable(Str(pattern=ENTRYPOINT)),
+        "reason": Str(enum=SURFACE_REASONS),
+    },
+    optional={"client_version": Nullable(Str(pattern=CLIENT_VERSION))},
+)
+
 VENV = Obj(
     required={
         "schema": Const("bb.venv/1"),
@@ -251,7 +289,12 @@ VENV = Obj(
 )
 
 # steps_before: B03 の前に手順が進んでいた実行（LD-94 の (3)。canary の記録が合っても窓を開かない）
-HOOK_DETAILS = ("no_record", "executed", "no_permission_mode", "env_flags", "expired", "unsafe_paths", "steps_before")
+# 2 行目は面と分かれた形の B03・B04〜B30 の不合格（13-desktop-contracts の 4.11）: canary-seen が 2 つ以上・道具の名前が表に無い・
+# シェルの側と基点の種類の食い違い・錨の要約と自分の基点・時計の幅・ダイジェスト・OS と綴りの形・B03 の allow の行が無い・
+# B04〜B30 の allow の行が無い・面の表を読めない
+HOOK_DETAILS = ("no_record", "executed", "no_permission_mode", "env_flags", "expired", "unsafe_paths", "steps_before",
+                "copies", "tool_unknown", "side_base", "anchor_mismatch", "clock_skew", "digest_mismatch", "shape_mismatch",
+                "open_line", "hook_line", "surface_table")
 
 STATE = Obj(
     required={
@@ -265,7 +308,9 @@ STATE = Obj(
                     "status": Str(enum=("confirmed", "not_confirmed")),
                     "detail": Nullable(Str(enum=HOOK_DETAILS)),
                     "at": Time(),
-                }
+                },
+                # mark: 分かれた形の canary の段が W に残した canary.fail の印（B03 が写す。13-desktop-contracts の 4.11）
+                optional={"mark": Nullable(Str(enum=CANARY_FAIL_MARKS))},
             )
         ),
         "args": Nullable(Obj(extra=True)),
@@ -280,7 +325,18 @@ STATE = Obj(
         "local_nonce": Nullable(Obj(extra=True)),
     },
     # steps_started: 起動した B04〜B30 の段の ID（LD-98 の (3)。終了コードによらず、起動の時点で dispatch が足す）
-    optional={"read_steps": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64), "steps_started": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64)},
+    # surface: B03 の面の判定（surface.decide）。provisional_issued: 確認中の最初の質問の発行（12 の 3.2.2 の 4。B03 が消す）。
+    # hook_lines_used: 分かれた形の B04〜B30 が使った判定の記録の行（12 の N8。同じ行を 2 回使わない）
+    optional={
+        "read_steps": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64),
+        "steps_started": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64),
+        "surface": Nullable(SURFACE_RECORD),
+        "provisional_issued": Nullable(Obj(required={"question_sha256": Str(pattern=SHA256), "issued_at": Time()})),
+        "hook_lines_used": Arr(
+            Obj(required={"command_sha256": Str(pattern=SHA256), "at": Time()}, optional={"tool_use_id": Nullable(Str(max_len=256))}),
+            max_items=10000,
+        ),
+    },
 )
 
 WINDOW = Obj(
@@ -313,8 +369,22 @@ WINDOW = Obj(
             }
         ),
         "plugin_version": Str(min_len=1, max_len=64),
-    }
+    },
+    # 面と分かれた形の bb.sh の側の記録（12 の 3.4.2 の 7）。フックは読まない（INV-S6）。views は基点の 2 つの綴り
+    optional={
+        "surface": Str(enum=WINDOW_SURFACES),
+        "topology": Str(enum=TOPOLOGIES),
+        "views": Obj(required={"vm": PATH_STR, "host": Nullable(PATH_STR)}),
+    },
 )
+
+# 分かれた形の B01（--base work）は 4 つの任意の欄を全部書く（PENDING_WORK。13-desktop-contracts の 4.2）
+_PENDING_WORK_FIELDS = {
+    "base_kind": Str(enum=BASE_KINDS),
+    "base_vm": BASH_SAFE_PATH,
+    "uname": Str(pattern=UNAME),
+    "plugin_digest": Str(pattern=SHA256),
+}
 
 PENDING = Obj(
     required={
@@ -324,7 +394,8 @@ PENDING = Obj(
         "entry": PATH_STR,
         "issued_at": Time(),
         "expires_at": Time(),
-    }
+    },
+    optional=_PENDING_WORK_FIELDS,
 )
 
 CANARY = Obj(
@@ -340,7 +411,19 @@ CANARY = Obj(
         "tool_use_id": Nullable(Str(max_len=256)),
         "observed_at": Time(),
         "decision": Const("deny"),
-    }
+    },
+    # 面の判定の材料（新しいフックは CLI でも書く）と、分かれた形の欄（13-desktop-contracts の 4.3）
+    optional={
+        "tool_name": Str(pattern=TOOL_NAME),
+        "hook_entrypoint": Nullable(Str(pattern=ENTRYPOINT)),
+        "hook_attended": Nullable(Str(pattern=r"[A-Za-z0-9]{0,8}")),
+        "hook_os": Str(enum=OS_FAMILIES),
+        "topology": Str(enum=TOPOLOGIES),
+        "anchor": ANCHOR_SUMMARY,
+        "base_host": PATH_STR,
+        "plugin_digest": Str(pattern=SHA256),
+        "client_version": Nullable(Str(pattern=CLIENT_VERSION)),
+    },
 )
 
 NONCE_RECORD = Obj(
@@ -404,6 +487,97 @@ REGISTRY_TARGET = Obj(
     }
 )
 
+# ---- 分かれた形の記録（12 の 3.4.3〜3.4.5・3.1.5。置き場・書き手・読み手は 13-desktop-contracts の 4.1）----
+
+# 分かれた形の pending（B01 の --base work が書き、フックの分かれた形の canary の段と B03 が照らす）
+PENDING_WORK = Obj(required=dict(PENDING.required, base_kind=Const("work"), base_vm=_PENDING_WORK_FIELDS["base_vm"],
+                                 uname=_PENDING_WORK_FIELDS["uname"], plugin_digest=_PENDING_WORK_FIELDS["plugin_digest"]))
+
+# 分かれた形の canary.json（フックが W に O_EXCL で書く。B03 が照らす）
+CANARY_SPLIT = Obj(
+    required=dict(
+        CANARY.required,
+        tool_name=CANARY.optional["tool_name"],
+        hook_entrypoint=CANARY.optional["hook_entrypoint"],
+        hook_os=CANARY.optional["hook_os"],
+        topology=Const("split"),
+        anchor=ANCHOR_SUMMARY,
+        base_host=PATH_STR,
+        plugin_digest=Str(pattern=SHA256),
+    ),
+    optional={"hook_attended": CANARY.optional["hook_attended"], "client_version": CANARY.optional["client_version"]},
+)
+
+# canary-seen（pending のある基点の control/{sid}/canary-seen/{plugin_root_sha256}.json。L1・I-b）
+CANARY_SEEN = Obj(
+    required={
+        "schema": Const("bb.canary-seen/1"),
+        "run_id": Str(pattern=RUN_ID),
+        "plugin_root_sha256": Str(pattern=SHA256),
+        "observed_at": Time(),
+    }
+)
+
+# canary.fail（W の control/{sid}/canary.fail。決まった印だけ。L4）
+CANARY_FAIL = Obj(
+    required={
+        "schema": Const("bb.canary-fail/1"),
+        "run_id": Str(pattern=RUN_ID),
+        "mark": Str(enum=CANARY_FAIL_MARKS),
+        "at": Time(),
+    }
+)
+
+# 錨（ホームの control/{sid}/split.json。フックだけが書き、フックだけが読む）。bash の段が読むのは run_id・file_view・entry・
+# python・pyvenv_cfg・pyvenv_cfg_sha256（入れ子のオブジェクトを持たないので「"鍵":"値"」の正規表現が一意に当たる）
+ANCHOR = Obj(
+    required={
+        "schema": Const("bb.split/1"),
+        "session_id": Str(pattern=SESSION_ID),
+        "run_id": Str(pattern=RUN_ID),
+        "nonce_sha256": Str(pattern=SHA256),
+        "base": PATH_STR,
+        "base_real": PATH_STR,
+        "base_vm": BASH_SAFE_PATH,
+        "file_view": Str(enum=SIDES),
+        "entry": BASH_SAFE_PATH,
+        "python": BASH_SAFE_PATH,
+        "pyvenv_cfg": BASH_SAFE_PATH,
+        "pyvenv_cfg_sha256": Str(pattern=SHA256),
+        "plugin_root_sha256": Str(pattern=SHA256),
+        "plugin_digest": Str(pattern=SHA256),
+        "client_version": Nullable(Str(pattern=CLIENT_VERSION)),
+        "created_at": Time(),
+    }
+)
+
+# 端末の窓の写し（ホームの control/{sid}/split-window.json。時刻は端末の時計の秒。bash の段が読むのは run_id・created_epoch・expires_epoch）
+SPLIT_WINDOW = Obj(
+    required={
+        "schema": Const("bb.split-window/1"),
+        "session_id": Str(pattern=SESSION_ID),
+        "run_id": Str(pattern=RUN_ID),
+        "created_epoch": Int(minimum=0),
+        "updated_epoch": Int(minimum=0),
+        "expires_epoch": Int(minimum=0),
+        "anchor": ANCHOR_SUMMARY,
+    }
+)
+
+# フックの判定の記録の 1 行（control/{sid}/hook.jsonl の正本と W の写し。elapsed_ms は判定にかかった時間〔LD-121 の (5)〕）
+HOOK_LINE = Obj(
+    required={
+        "schema": Const("bb.hook/1"),
+        "at": Time(),
+        "tool": Str(min_len=1, max_len=128),
+        "decision": Str(enum=("allow", "deny", "pass", "post")),
+        "code": Str(pattern=HOOK_CODE),
+        "command_sha256": Nullable(Str(pattern=SHA256)),
+        "tool_use_id": Nullable(Str(max_len=256)),
+    },
+    optional={"elapsed_ms": Int(minimum=0)},
+)
+
 # schema の欄の値 → 形（core が持つものだけ。ほかのモジュールの形はそれぞれが持つ）
 SPECS = {
     "bb.venv/1": VENV,
@@ -414,6 +588,11 @@ SPECS = {
     "bb.nonce/1": NONCE_RECORD,
     "bb.witness/1": WITNESS,
     "bb.registry-target/1": REGISTRY_TARGET,
+    "bb.canary-seen/1": CANARY_SEEN,
+    "bb.canary-fail/1": CANARY_FAIL,
+    "bb.split/1": ANCHOR,
+    "bb.split-window/1": SPLIT_WINDOW,
+    "bb.hook/1": HOOK_LINE,
 }
 
 

@@ -13,6 +13,7 @@ from core import netspell
 
 # 読んでよい名前（AC-02 (iv)）。CLAUDE_PLUGIN_ROOT は hooks/guard.py の ENTRY の照合だけに使う。
 # PWD（呼び出し元の bash の論理パス）は保存先のリンクの検査（core/paths.py の storage_cwd）だけに使う（LD-71 の (5)。CHILD_BASE には足さない）
+# CLAUDE_CODE_REMOTE（クラウドのセッションの印）は B01 の面の判定（SURFACE_UNSUPPORTED。止める向き）だけに使う（LD-112 の (5)）
 READ_ALLOWED = (
     "HOME",
     "USERPROFILE",
@@ -22,6 +23,7 @@ READ_ALLOWED = (
     "CLAUDE_CODE_SESSION_ATTENDED",
     "CLAUDE_CODE_ENTRYPOINT",
     "PWD",
+    "CLAUDE_CODE_REMOTE",
 )
 HOOK_ONLY_ALLOWED = ("CLAUDE_PLUGIN_ROOT",)
 
