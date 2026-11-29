@@ -33,8 +33,11 @@ NON_REASON = frozenset((
     "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_SESSION_ID", "BASH_ENV", "BASH_REMATCH", "BASH_SOURCE",
     # クラウドのセッションの印（B01 の面の判定。LD-112 の (5)）とフックが W を探す候補（12 の 3.4.3。面の表の hook_base_sources）
     "CLAUDE_CODE_REMOTE", "CLAUDE_PROJECT_DIR",
-    # Python の os の access の定数（B01 がプラグインのフォルダに書けないことを書かずに確かめる。12 の 3.4.2 の 2）
-    "W_OK", "R_OK", "X_OK", "F_OK",
+    # Python の os の定数（access の W_OK など: B01 がプラグインのフォルダに書けないことを書かずに確かめる。12 の 3.4.2 の 2。
+    # statvfs の ST_RDONLY: プラグインのルートのマウントの読み取り専用の印〔core/paths.py〕）
+    "W_OK", "R_OK", "X_OK", "F_OK", "ST_RDONLY",
+    # 公開の手順で公開の関門を実物に当てる試験の環境変数（tests/test_lint_surface_gate.py。LD-128 の (6)）
+    "BB_RELEASE_GATE",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH",
     "NODE_OPTIONS", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "GIT_CONFIG_NOSYSTEM", "GIT_PAGER",
     "GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_NO_LAZY_FETCH", "GIT_DIR", "GIT_SSH_COMMAND", "GIT_CONFIG_GLOBAL",

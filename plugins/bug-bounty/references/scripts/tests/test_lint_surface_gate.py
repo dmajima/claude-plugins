@@ -1,11 +1,13 @@
-"""公開の関門の lint の試験（12-desktop-cowork-design の 3.1.3・LD-124 の (2)・13-desktop-contracts の 6 章。
+"""公開の関門の lint の試験（12-desktop-cowork-design の 3.1.3・LD-124 の (2)・LD-128 の (6)・13-desktop-contracts の 6 章。
 checks/surface_lint.py の check_release_gate）。
 
-表の行: 面の表と許可名の assumed の値を 1 件ずつ違反にすること・全部を observed か decided にした fixture では 0 件・
-形が違う・読めないときも違反（関門を通さない）。
+表の行: 面の表と許可名の assumed の値を 1 件ずつ違反にすること（全部を assumed にした偽物の表で数える。実物の印に依らない）・
+全部を observed か decided にした fixture では 0 件・形が違う・読めないときも違反（関門を通さない）。
 実物: 0.1.0 の面の表と許可名は実機の観測の前なので assumed を含む。ふだんの自己試験を落とさないよう APPLY_TO_DISTRIBUTION は
-False にし、実物に当てるメソッドを作らない（checks/CLAUDE.md の利用ルール 9）。公開の前に、観測で assumed を 0 件にしたコミットで
-True にする。
+False にし、実物に当てるメソッドを作らない（checks/CLAUDE.md の利用ルール 9）。関門を実物に当てるのは次の 2 つのとき:
+- 公開の手順: 環境変数 BB_RELEASE_GATE=1 で run_all.py を回す（APPLY_TO_DISTRIBUTION によらず実物に当てる）
+- 観測で assumed を 0 件にしたコミット: APPLY_TO_DISTRIBUTION を True にする。assumed が 0 件なのに False のままなら、メタ試験
+  （ReleaseGateFlag）が落ちる（関門の有効化の漏れで、assumed が残ったまま公開できる形を塞ぐ。LD-128 の (6)）
 """
 import sys
 
@@ -32,20 +34,35 @@ from core import surface  # noqa: E402
 
 # 公開の関門を実物に当てるか（観測で assumed が 0 件になったら True にする。LD-124 の (2)）
 APPLY_TO_DISTRIBUTION = False
+# 公開の手順で関門を実物に当てる環境変数（値が 1 のとき。試験の中だけで読む）
+GATE_ENV = "BB_RELEASE_GATE"
+GATE_REQUESTED = os.environ.get(GATE_ENV) == "1"
+
+
+def _set_status(fact, status):
+    fact.pop("observed", None)
+    fact.pop("decided", None)
+    fact["status"] = status
+    if status == "observed":
+        fact["observed"] = dict(ss.TEST_OBSERVED)
+    elif status == "decided":
+        fact["decided"] = dict(ss.TEST_DECIDED)
+
+
+def _profiles_facts(data):
+    for name in surface.SURFACES:
+        for fact in data["surfaces"][name].values():
+            yield fact
+    for fact in data["unsupported"].values():
+        yield fact
 
 
 def all_observed_profiles():
     """面の表の assumed の値を、どれも観測の参照つきの observed にした辞書"""
     data = ss.profiles_data()
-    for name in surface.SURFACES:
-        for field, fact in data["surfaces"][name].items():
-            if fact["status"] == "assumed":
-                fact["status"] = "observed"
-                fact["observed"] = dict(ss.TEST_OBSERVED)
-    for fact in data["unsupported"].values():
+    for fact in _profiles_facts(data):
         if fact["status"] == "assumed":
-            fact["status"] = "observed"
-            fact["observed"] = dict(ss.TEST_OBSERVED)
+            _set_status(fact, "observed")
     return data
 
 
@@ -59,6 +76,23 @@ def all_observed_allowlist():
     return data
 
 
+def all_assumed_profiles():
+    """面の表の全部の値を assumed にした偽物（実物の今の印に依らずに、関門の数えを確かめる）"""
+    data = ss.profiles_data()
+    for fact in _profiles_facts(data):
+        _set_status(fact, "assumed")
+    return data
+
+
+def all_assumed_allowlist():
+    data = ss.allowlist_data()
+    for group in ("command_tools", "file_tools"):
+        for spec in data[group].values():
+            spec.pop("observed", None)
+            spec["status"] = "assumed"
+    return data
+
+
 def tree(profiles=None, allowlist=None, raw_profiles=None):
     files = {
         surface_lint.PROFILES: raw_profiles if raw_profiles is not None else json.dumps(profiles or ss.profiles_data(), ensure_ascii=False),
@@ -67,27 +101,27 @@ def tree(profiles=None, allowlist=None, raw_profiles=None):
     return files
 
 
-def assumed_count():
-    return len(surface.parse_profiles(ss.profiles_data()).assumed()) + sum(
-        1 for _where, status, _spec in surface.parse_allowlist(ss.allowlist_data()).tool_status() if status == "assumed")
-
-
 class ReleaseGate(unittest.TestCase):
     def test_all_observed_passes(self):
         with ls.Tree(tree(all_observed_profiles(), all_observed_allowlist())) as root:
             self.assertEqual(ls.render(surface_lint.check_release_gate(root)), "")
 
     def test_each_assumed_value_is_a_violation(self):
-        with ls.Tree(tree()) as root:
+        profiles = all_assumed_profiles()
+        allowlist = all_assumed_allowlist()
+        self.assertEqual(surface.profile_errors(profiles), [])
+        self.assertEqual(surface.allowlist_errors(allowlist), [])
+        where = [where for where, _fact in surface.parse_profiles(profiles).facts()]
+        where += ["%s.%s" % (group, name) for group in ("command_tools", "file_tools") for name in sorted(allowlist[group])]
+        with ls.Tree(tree(profiles, allowlist)) as root:
             found = surface_lint.check_release_gate(root)
-        self.assertEqual(len(found), assumed_count())
-        self.assertTrue(found)
+        # 全部の値が 1 件ずつ違反になる（面の表の欄・unsupported・command_tools と file_tools の名前ごと）
+        self.assertEqual(len(found), len(where))
         self.assertEqual(set(ls.rules(found)), {"surface.gate"})
-        details = " ".join(item.detail for item in found)
-        for where in ("surfaces.cowork.vm_plugin_root_pattern", "unsupported.remote_env", "command_tools.mcp__workspace__bash",
-                      "command_tools.PowerShell"):
-            with self.subTest(where=where):
-                self.assertIn(where, details)
+        self.assertEqual(sorted(item.detail.split(" ")[0] for item in found), sorted(where))
+        for item in found:
+            with self.subTest(where=item.detail.split(" ")[0]):
+                self.assertIn("assumed", item.detail)
 
     def test_one_assumed_value(self):
         profiles = all_observed_profiles()
@@ -116,9 +150,26 @@ class ReleaseGate(unittest.TestCase):
                 with ls.Tree(files) as root:
                     self.assertTrue(surface_lint.check_release_gate(root))
 
-    if APPLY_TO_DISTRIBUTION:
+    if APPLY_TO_DISTRIBUTION or GATE_REQUESTED:
         def test_distribution(self):
             self.assertEqual(ls.render(surface_lint.check_release_gate()), "")
+
+
+class ReleaseGateFlag(unittest.TestCase):
+    """メタ試験（LD-128 の (6)）: 実物の assumed が 0 件になったのに APPLY_TO_DISTRIBUTION が False のままなら落とす"""
+
+    def test_flag_follows_the_real_state(self):
+        found = surface_lint.check_release_gate()
+        if not found:
+            self.assertTrue(APPLY_TO_DISTRIBUTION, "面の表と許可名の assumed が 0 件になった。test_lint_surface_gate.py の "
+                                                   "APPLY_TO_DISTRIBUTION を True にして、公開の関門を有効にする")
+        else:
+            # assumed（か形の誤り）が残る間は、関門を有効にした版を公開しない（True のままなら test_distribution が落ちる）
+            self.assertEqual(set(ls.rules(found)), {"surface.gate"}, ls.render(found))
+
+    def test_env_name(self):
+        # 公開の手順で使う環境変数の名前（13-desktop-contracts の 6 章と同じ）
+        self.assertEqual(GATE_ENV, "BB_RELEASE_GATE")
 
 
 if __name__ == "__main__":

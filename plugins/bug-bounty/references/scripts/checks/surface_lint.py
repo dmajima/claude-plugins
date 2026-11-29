@@ -3,13 +3,16 @@
 
 - check_profiles: references/safety/surface-profiles.json の形（欄ごとの事実の入れ物・面ごとの欄・値の形）と 0.1.0 の不変条件
   （cli の provisional は false・cowork の base は work・cowork の dynamic は none・入口の値の一覧が面をまたいで重ならない）。
-  unsupported の remote_env が core/envpolicy の READ_ALLOWED にあること
+  unsupported の remote_env が core/envpolicy の READ_ALLOWED にあること。cowork の egress_tls_relay は none か unknown だけ
+  （relay と観測されたときの「自身・自社の承認の問の文に中継を出す」〔12 の 3.7・LD-119 の (3)〕は未実装なので、relay の面の表を
+  拒む。LD-128 の (5) の L-4。実装は観測の後）
 - check_allowlist: references/safety/window-allowlist.json が /2 で、command_tools・file_tools・check_form の規則
   （host の名前は conditional に bb_forms、vm の名前は conditional に入れない・input_keys に実行されるものを変える鍵を置かない など）。
   面の表との突き合わせ（cowork の topology が split なら vm の名前がある）と、hooks/hooks.json の PreToolUse の matcher が * でない
   入り口の名前の集合が vm の名前の集合と同じこと
 - check_release_gate: 公開の関門（LD-124 の (2)）。面の表と許可名の assumed の値を 1 件ずつ違反にする。ふだんの自己試験では
-  実物に当てない（試験の APPLY_TO_DISTRIBUTION を True にするコミットで有効にする。13-desktop-contracts の 6 章）
+  実物に当てない（公開の手順では試験を環境変数 BB_RELEASE_GATE=1 で回して実物に当て、観測で assumed を 0 件にしたコミットで
+  試験の APPLY_TO_DISTRIBUTION を True にする。0 件なのに False のままならメタ試験が落ちる。LD-128 の (6)・13-desktop-contracts の 6 章）
 """
 import sys
 
@@ -24,6 +27,8 @@ from core import envpolicy, jsonio, surface
 PROFILES = "references/safety/surface-profiles.json"
 ALLOWLIST = "references/safety/window-allowlist.json"
 HOOKS_JSON = "hooks/hooks.json"
+# LD-128 の (5) の L-4: 中継（relay）の扱い（承認の問の文に中継を出す）を実装するまで、面の表に置いてよい egress_tls_relay の値
+EGRESS_ALLOWED = ("none", "unknown")
 
 
 def _load(root, rel, rule):
@@ -57,6 +62,12 @@ def check_profiles(root=None):
     if name not in envpolicy.READ_ALLOWED:
         problems.append(distribution.violation(PROFILES, 0, "surface.profiles",
                                                "unsupported.remote_env の %s が core/envpolicy の READ_ALLOWED に無い（B01 が読めない）" % name))
+    egress = profiles.value("cowork", "egress_tls_relay")
+    if egress not in EGRESS_ALLOWED:
+        problems.append(distribution.violation(
+            PROFILES, 0, "surface.profiles",
+            "cowork の egress_tls_relay が %s（none か unknown だけ。中継があるときに自身・自社の承認の問の文へ中継を出す扱いを"
+            "実装するまで置かない。LD-128 の (5) の L-4）" % egress))
     return problems
 
 

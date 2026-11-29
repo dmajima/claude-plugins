@@ -174,18 +174,17 @@ class RealAllowlist(unittest.TestCase):
         self.assertEqual(self.table.names_on("vm"), ("mcp__workspace__bash",))
         self.assertEqual(set(self.table.names_on("host")), set(guard.COMMAND_TOOLS))
         self.assertEqual(self.table.input_keys("Bash"), frozenset(("command", "description", "timeout")))
-        self.assertEqual(self.table.input_keys("PowerShell"), frozenset(("command",)))
-        self.assertEqual(self.table.input_keys("mcp__workspace__bash"), frozenset(("command",)))
         self.assertEqual(self.table.input_keys("Edit"), frozenset())
         self.assertEqual(self.table.input_field("Bash", "timeout"), "timeout")
         self.assertEqual(self.table.input_field("Bash", "background"), "run_in_background")
-        self.assertIsNone(self.table.input_field("mcp__workspace__bash", "timeout"))
-        self.assertIsNone(self.table.input_field("mcp__workspace__bash", "background"))
         self.assertIsNone(self.table.input_field("Edit", "command"))
+        # どの道具も command の欄を鍵の一覧に持つ（PowerShell と mcp__workspace__bash の印・鍵の一覧・入力の欄は観測で変わるので、
+        # test_core_surface_profiles.py の ObservationState で確かめる。LD-128 の (6)）
+        for tool in self.table.command_tools:
+            with self.subTest(tool=tool):
+                self.assertIn(self.table.input_field(tool, "command"), self.table.input_keys(tool))
         statuses = dict((where, status) for where, status, _spec in self.table.tool_status())
         self.assertEqual(statuses["command_tools.Bash"], "observed")
-        self.assertEqual(statuses["command_tools.PowerShell"], "assumed")
-        self.assertEqual(statuses["command_tools.mcp__workspace__bash"], "assumed")
 
     def test_effective_conditional_keeps_cli(self):
         # 錨の無いセッションの有効な表は今の conditional と同じ（guard.py の CONDITIONAL_RULES とも同じ）
@@ -256,6 +255,19 @@ def _tool(data, name):
     return data["command_tools"][name]
 
 
+def _observed_without_ref(data):
+    # 印の変異は印を書いてから当てる（実物の今の印に依らない。LD-128 の (6)）
+    spec = _tool(data, "Bash")
+    spec["status"] = "observed"
+    spec.pop("observed", None)
+
+
+def _observed_on_assumed(data):
+    spec = _tool(data, "PowerShell")
+    spec["status"] = "assumed"
+    spec["observed"] = dict(OBSERVED)
+
+
 def _no_host(data):
     # 端末のシェルを全部 vm にし、conditional からも外す（host の名前が 1 つも無い）
     for name in ("Bash", "PowerShell"):
@@ -276,8 +288,8 @@ ALLOW_MUTATIONS = (
     ("duplicate_key", lambda d: _tool(d, "PowerShell")["input_keys"].append("command")),
     ("command_not_in_keys", lambda d: _tool(d, "PowerShell")["input"].update({"command": "script"})),
     ("timeout_not_in_keys", lambda d: _tool(d, "PowerShell")["input"].update({"timeout": "timeout"})),
-    ("observed_missing", lambda d: _tool(d, "Bash").pop("observed")),
-    ("observed_on_assumed", lambda d: _tool(d, "PowerShell").update({"observed": dict(OBSERVED)})),
+    ("observed_missing", lambda d: _observed_without_ref(d)),
+    ("observed_on_assumed", lambda d: _observed_on_assumed(d)),
     ("decided_status", lambda d: _tool(d, "PowerShell").update({"status": "decided"})),
     ("side_unknown", lambda d: _tool(d, "PowerShell").update({"side": "remote"})),
     ("tool_in_fast_path", lambda d: d["fast_path"].append("mcp__workspace__bash")),

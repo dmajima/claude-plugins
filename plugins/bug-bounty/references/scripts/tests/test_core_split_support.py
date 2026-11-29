@@ -2,7 +2,8 @@
 # - SplitTree: 2 通りの綴りの置き換え（境目で一致する接頭辞だけ・外の綴りは ValueError・兄弟の名前を下に数えない）・実体パス・
 #   基点の作成・--base work の pending の形
 # - OneWayFolder: 片方向だけ見える（遅れて見える・見えない）・追記の写し・消すことの写し・偽の時計の sleep
-# - FakeClock と、面の表の差し替え（profiles_with・set_fact）
+# - FakeClock と、面の表の差し替え（profiles_with・set_fact。実物の今の値に依らない）
+# - フォルダのリンクの部品（make_dir_link・remove_dir_link・is_dir_link。Windows は junction）
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -10,6 +11,8 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import json
 import os
+import shutil
+import tempfile
 import unittest
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
@@ -158,17 +161,57 @@ class OneWay(unittest.TestCase):
             self.assertEqual(folder.now(), folder.clock.now())
 
 
+class DirLinks(unittest.TestCase):
+    """フォルダのリンクの部品（Windows は junction、ほかの OS はシンボリックリンク）"""
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-dirlink-"))
+        self.target = os.path.join(self.tmp, "target")
+        os.makedirs(self.target)
+        with open(os.path.join(self.target, "x.txt"), "w", encoding="utf-8") as handle:
+            handle.write("x")
+
+    def tearDown(self):
+        link = os.path.join(self.tmp, "link")
+        if ss.is_dir_link(link):
+            ss.remove_dir_link(link)
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_make_and_remove(self):
+        link = os.path.join(self.tmp, "link")
+        kind = ss.make_dir_link(self.target, link)
+        if kind is None:
+            self.skipTest("環境: フォルダのリンクを作れない")
+        self.assertEqual(kind, "junction" if os.name == "nt" else "symlink")
+        self.assertTrue(ss.is_dir_link(link))
+        self.assertTrue(os.path.isfile(os.path.join(link, "x.txt")))
+        if kind == "junction":
+            # os.path.islink は junction に偽を返す（本体がリンクの検出を islink だけに頼ると素通りする形）
+            self.assertFalse(os.path.islink(link))
+        ss.remove_dir_link(link)
+        self.assertFalse(os.path.lexists(link))
+        self.assertTrue(os.path.isfile(os.path.join(self.target, "x.txt")))
+
+    def test_is_dir_link_on_plain_paths(self):
+        self.assertFalse(ss.is_dir_link(self.target))
+        self.assertFalse(ss.is_dir_link(os.path.join(self.target, "x.txt")))
+        self.assertFalse(ss.is_dir_link(os.path.join(self.tmp, "missing")))
+
+
 class ProfileChanges(unittest.TestCase):
     def test_profiles_with(self):
-        p = ss.profiles_with(("cowork", "egress_tls_relay", "none"), ("cowork", "vm_plugin_root_pattern", "/sessions/s/mnt/.remote-plugins/.*"))
-        self.assertEqual(p.value("cowork", "egress_tls_relay"), "none")
+        # 実物の今の値と違う値を入れる（実物の印に依らない）
+        real = ss.profiles_data()["surfaces"]["cowork"]["egress_tls_relay"]["value"]
+        other = [value for value in surface.EGRESS_VALUES if value != real][0]
+        p = ss.profiles_with(("cowork", "egress_tls_relay", other), ("cowork", "vm_plugin_root_pattern", "/sessions/s/mnt/.remote-plugins/.*"))
+        self.assertEqual(p.value("cowork", "egress_tls_relay"), other)
         self.assertEqual(p.status("cowork", "egress_tls_relay"), "observed")
         self.assertEqual(p.fact("cowork", "egress_tls_relay")["observed"], ss.TEST_OBSERVED)
         data = ss.set_fact(ss.profiles_data(), "cowork", "skew_tolerance_s", 3, "decided")
         self.assertEqual(data["surfaces"]["cowork"]["skew_tolerance_s"], {"value": 3, "status": "decided", "decided": ss.TEST_DECIDED})
         self.assertEqual(surface.profile_errors(data), [])
         # 写しを変えても実物の読み込み（キャッシュ）は変わらない
-        self.assertEqual(surface.load_profiles().value("cowork", "egress_tls_relay"), "unknown")
+        self.assertEqual(surface.load_profiles().value("cowork", "egress_tls_relay"), real)
 
 
 if __name__ == "__main__":

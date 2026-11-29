@@ -2,7 +2,8 @@
 checks/surface_lint.py の check_profiles）。
 
 表の行: 実物の面の表の写しに変異を当てた fixture で、欄ごとの入れ物の形・面ごとの欄・値の形・0.1.0 の不変条件・
-remote_env が READ_ALLOWED にあることを確かめる。ファイルが無い・JSON として読めない（重複した鍵を含む）ときは違反。
+remote_env が READ_ALLOWED にあること・cowork の egress_tls_relay が none か unknown だけ（relay は中継の扱いを実装するまで置かない。
+LD-128 の (5) の L-4）を確かめる。ファイルが無い・JSON として読めない（重複した鍵を含む）ときは違反。
 実物: プラグインの面の表で違反 0 件。
 """
 import sys
@@ -59,6 +60,11 @@ ROWS = (
     ("sp-011", tree(lambda d: d["unsupported"]["remote_env"].update({"value": "BB_REMOTE"})), ["surface.profiles"]),
     ("sp-012", tree(lambda d: ss.set_fact(d, "cowork", "entrypoints", ["x-task"])), []),
     ("sp-013", tree(lambda d: ss.set_fact(d, "cowork", "vm_plugin_root_pattern", "[")), ["surface.profiles"]),
+    # LD-128 の (5) の L-4: 中継の扱いを実装するまで relay を置かない（observed でも assumed でも）。none と unknown は置ける
+    ("sp-014", tree(lambda d: ss.set_fact(d, "cowork", "egress_tls_relay", "relay")), ["surface.profiles"]),
+    ("sp-015", tree(lambda d: ss.set_fact(d, "cowork", "egress_tls_relay", "relay", "assumed")), ["surface.profiles"]),
+    ("sp-016", tree(lambda d: ss.set_fact(d, "cowork", "egress_tls_relay", "none")), []),
+    ("sp-017", tree(lambda d: ss.set_fact(d, "cowork", "egress_tls_relay", "unknown", "assumed")), []),
 )
 
 

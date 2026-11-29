@@ -3,6 +3,7 @@
 # - SplitTree: 1 つの一時フォルダ W を、端末の綴り（実体パス）と仮想マシンの綴り（/sessions/s/mnt/W の形）の 2 通りで読む
 # - OneWayFolder: 端末の側と仮想マシンの側の 2 つの実フォルダ。片方に書いた物を、偽の時計で決めた遅れの後に、もう片方へ写す
 #   （None の遅れは写さない。片方向だけ見えるフォルダ）
+# - make_dir_link・remove_dir_link・is_dir_link: フォルダのリンク（Windows は junction、ほかの OS はシンボリックリンク）の作成と外し
 # - profiles_data・profiles_with・allowlist_data・set_fact: 実物の面の表と許可名を写し、欄を差し替えた辞書と表
 # 試験の外では使わない（書き込みは一時フォルダの中だけ）
 import sys
@@ -17,6 +18,7 @@ import datetime
 import os
 import posixpath
 import shutil
+import stat
 import tempfile
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
@@ -255,6 +257,45 @@ class OneWayFolder(object):
 
     def now(self):
         return self.clock.now()
+
+
+# ---- フォルダのリンク（Windows の回でもリンクの停止を確かめる。rev-impl-tests の不足 1・LD-128 の (6)）----
+
+# Windows の FILE_ATTRIBUTE_REPARSE_POINT（junction とシンボリックリンク）
+REPARSE_POINT = 0x400
+
+
+def make_dir_link(target, link):
+    """link の場所に target を指すフォルダのリンクを作り、種類（"junction"・"symlink"）を返す。作れなければ None（呼ぶ側が
+    skip か失敗を決める）。Windows は junction（権限が要らない。Python 3.8 以降の os.path.islink は junction に偽を返すので、本体が
+    リンクの検出を islink だけに頼ると素通りする形を、Windows の回で確かめられる）、ほかの OS はシンボリックリンク"""
+    try:
+        if os.name == "nt":
+            import _winapi
+
+            _winapi.CreateJunction(target, link)
+            return "junction"
+        os.symlink(target, link, target_is_directory=True)
+        return "symlink"
+    except (OSError, AttributeError, ImportError):
+        return None
+
+
+def remove_dir_link(link):
+    """リンクそのものだけを外す（先には触れない。Windows の junction は rmdir で外す）"""
+    if os.name == "nt":
+        os.rmdir(link)
+    else:
+        os.remove(link)
+
+
+def is_dir_link(path):
+    """シンボリックリンクか junction（Windows の reparse point）か（lstat の属性で見る。無ければ偽）"""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return False
+    return stat.S_ISLNK(st.st_mode) or bool(getattr(st, "st_file_attributes", 0) & REPARSE_POINT)
 
 
 # ---- 実物の面の表と許可名を写して差し替える ----
