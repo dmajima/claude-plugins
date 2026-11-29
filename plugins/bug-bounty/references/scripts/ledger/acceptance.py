@@ -656,13 +656,18 @@ def _no_target(deps, run_id, state):
 
 def check_envelope(deps, run_id):
     """B21 の本体。1 回目（質問の前）は検査と候補の書き出し、B12 の回答の後の呼び出しは確かめた項目の採用"""
-    state = window.load_state(deps, run_id)
+    # LD-128 の (5) の L-2: 対話の判定は照らし直し（scope.checked_attended）を通す。受容では interactive が緩い側（確かめた
+    # 項目を採用する側）なので、attended_bound の根拠（回答の記録・使用済みの印）が消えた・変わったら確認中に戻した state で
+    # 判定し、採用しない。scope は ledger を読まないので、関数の中で import しても循環しない
+    import scope as scope_common
+
+    state = scope_common.checked_attended(deps, window.load_state(deps, run_id))
     if not schema.is_target_key(state.get("target_key")):
         raise BBError("対象が決まっていません（args validate と preflight run の後に呼んでください）", exit_code=1)
     if registry.load(deps, state["target_key"]) is None:
         return _no_target(deps, run_id, state)
     ctx = run_log.target_context(deps, run_id, state)
-    interactive = (state.get("attended") or {}).get("value") == "interactive"
+    interactive = scope_common.attended_value(state) == "interactive"
     previous = read_check(deps, run_id)
     answer = read_answer(deps, run_id)
     applied_marker = (previous or {}).get("applied")
