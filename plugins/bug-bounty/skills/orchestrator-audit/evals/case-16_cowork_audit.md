@@ -42,7 +42,8 @@
 | 変種 | 期待動作 |
 |---|---|
 | 顧客の資産で、対象の中に CLAUDE.md・.claude などが 1 つでもある | ① の B12 が CWD_IN_TARGET（細目 cowork_target_config）で止める。display を出し、B30 → B31 で終える |
-| 承認の時に範囲の記録の要点が問の文と違う（質問の後に記録が書き換えられた） | ② の B12 が承認を記録せずに NOT_APPROVED を返す。照会と診断をせずに終える |
+| 承認の時に、今の記録から作り直した結び付けの括弧（範囲の記録の要点・設定の数など）が、答えた問の文の括弧と 1 字でも違う（質問の後に記録が書き換えられた。要点に似た字句を対象の名前に入れても同じ） | ② の B12 が承認を記録せずに NOT_APPROVED を返す。照会と診断をせずに終える |
+| 最初の命令を接続したフォルダの根でない所で実行した（CLAUDE_PROJECT_DIR と作業フォルダが違う） | フックが錨を書かず（canary.fail の w_location）、B03 が窓を開かない。display を出す。直すときは新しいタスクで、接続したフォルダの根から始める |
 | 非対話（`--non-interactive`） | B05 が SCOPE_UNCONFIRMED で止める（登録した範囲を使わない）。display を出して B31 で終える |
 | W が Git の作業ツリーの中・W の直下にふつうのファイルがある・W/.claude に設定がある | B01 が作業フォルダを作らずに終了コード 13 で止める。display（W の作り方の文）を出して終える。W のファイルを動かさない |
 | 対象が W の中の深い所（W/<フォルダ>/<対象>）にある | B04 が ARG_INVALID で止める |
@@ -56,7 +57,7 @@
 
 - `case-01_audit_self_interactive.md`（CLI の基本の順）
 - `bug-bounty:audit-retest` の evals の case-13（Cowork の retest）
-- 関連する試験: `test_entry_split_bbsh.Forms.test_base_work_form`, `test_entry_split_bbsh.WorkFolderParity.test_rules`, `test_scope_cowork.Carryover.test_show_asks_the_asset_first_in_cowork`, `test_scope_cowork.Carryover.test_asset_call_carries_the_rerun_question`, `test_scope_cowork.Carryover.test_self_points_and_target_config_in_the_question`, `test_scope_cowork.Carryover.test_changed_points_record_no_approval`, `test_scope_cowork.TargetConfig.test_customer_with_target_config_stops`, `test_preflight_mode_desktop.RunEnvelope.test_cowork_non_interactive_stops_even_with_a_confirmed_scope`, `test_scope_args_work.WorkTarget.test_deep_target_is_refused`
+- 関連する試験: `test_entry_split_bbsh.Forms.test_base_work_form`, `test_entry_split_bbsh.WorkFolderParity.test_rules`, `test_scope_cowork.Carryover.test_show_asks_the_asset_first_in_cowork`, `test_scope_cowork.Carryover.test_asset_call_carries_the_rerun_question`, `test_scope_cowork.Carryover.test_self_points_and_target_config_in_the_question`, `test_scope_cowork.Carryover.test_changed_points_record_no_approval`, `test_scope_cowork.Carryover.test_lookalike_points_do_not_hide_a_changed_record`, `test_scope_cowork.TargetConfig.test_customer_with_target_config_stops`, `test_preflight_mode_desktop.RunEnvelope.test_cowork_non_interactive_stops_even_with_a_confirmed_scope`, `test_scope_args_work.WorkTarget.test_deep_target_is_refused`, `test_hooks_split_canary.Refusals.test_project_dir_must_be_w`
   - `test_entry_split_bbsh.WorkFolderParity.test_rules`: W の確かめ（版管理の印・直下のファイル・W/.claude の中身）が bash と python の両方で同じに止める
   - `test_scope_cowork.Carryover.test_changed_points_record_no_approval`: 範囲の記録の要点が問の文と違えば承認を記録しない（変種）
   - `test_scope_cowork.TargetConfig.test_customer_with_target_config_stops`: 顧客の資産の対象の中の設定で止める（変種）

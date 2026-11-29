@@ -64,7 +64,7 @@ description に依頼の言い回しの例を入れないのは、ルーチン�
 bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode refresh
 ```
 
-- Bash が無く mcp__workspace__bash がある面（Cowork）では、C1 の末尾に ` --base work` を付け、C1〜C5 を mcp__workspace__bash で実行する。command の欄だけを入れ、timeout などのほかの欄を入れない。PowerShell だけがある面では C1 を試みず、FT-SF2 だけを出して終える
+- Bash が無く mcp__workspace__bash がある面（Cowork）では、C1 の末尾に ` --base work` を付け、C1〜C5 を mcp__workspace__bash で実行する。command の欄だけを入れ、timeout などのほかの欄を入れない。接続したフォルダの根のまま実行する（cd などを付けない）。PowerShell だけがある面では C1 を試みず、FT-SF2 だけを出して終える
 - 出力: 封筒（シェルの道具の出力のうち `{"bb":"1"` で始まる 1 行の JSON）。`run_id`・`data.entry`・`next` を以後に使う
 - C1 が封筒なしで終わったとき（起動の部品か bb.sh が見つからない終了コード 127 を含む。道具の呼び出しが許可されなかったときを除く）は止め、綴りを作り直さず、FT-SF2「bug-bounty: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」を最終応答にする
 

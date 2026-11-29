@@ -65,7 +65,7 @@ Desktop の面ごとの事実（入口の値・Cowork の仮想マシンから�
 | 要件 | 必須 | 用途 |
 |------|------|------|
 | Claude Code | 必須 | 最低版の扱いは「最低版と実機の確認」の節 |
-| bash | 必須 | 入口のスクリプト（`bb.sh`）とフック。Windows は Git Bash |
+| bash | 必須 | 入口のスクリプト（`bb.sh`）とフック。Windows は Git Bash（Windows のホーム側の基点は USERPROFILE の下だけを使い、HOME の値は使いません。USERPROFILE が無いと開始の時に止まります） |
 | Python 3.9 以上（標準ライブラリのみ。venv の部品つき） | 必須 | 診断のスクリプト。実行のたびにプラグインが作業フォルダに venv を作り、終わると消す（パッケージは入れない）。Debian 系では python3-venv が要る |
 | git 2.38 以上 | 必須 | 対象リポジトリの読み取り（読み取りの決まった呼び出しだけ）。2.38 より古いか版を読めないときは git を呼ばず、診断は進みません（safe.bareRepository=explicit が 2.38 より前の版では黙って効かないため） |
 | sha256sum か shasum | 必須 | 記録した python の確かめ。どちらも無ければ、開始の時に止まります |
@@ -130,7 +130,8 @@ Cowork では、診断の状態（範囲・承諾と承認の記録・指摘台�
 3. 診断する対象（clone した写しなど）を、W の直下に置きます（`W/<対象>`）。W の中の深い所（`W/<フォルダ>/<対象>`）と、W の直下のリンクで外や深い所を指すものは、対象にできません
 4. W の直下には、対象のフォルダとプラグインが作る `.claude/` のほかに、ふつうのファイルを置かないでください（OS が置く .DS_Store・desktop.ini・Thumbs.db は構いません）。W と上のフォルダに、.git などの版管理の印を置かないでください
 5. `W/.claude` の中には、プラグインが作る `.local/plugins/` のほかを置かないでください（settings.json・CLAUDE.md・skills などの設定を置かない）
-6. Cowork で W を接続してタスクを始め、`/bug-bounty:audit target="<対象のフォルダの名前>"` で起動します（相対の綴りは W から解きます）
+6. Cowork で W を接続してタスクを始め、`/bug-bounty:audit target="<対象のフォルダの名前>"` で起動します（相対の綴りは W から解きます）。最初の命令（session start）は接続したフォルダの根で実行されます（フックは CLAUDE_PROJECT_DIR が使えるとき、作業フォルダがそれと同じことを求めます）
+7. Claude Desktop の設定のフォルダ（`%APPDATA%\Claude`・`~/Library/Application Support/Claude`）を含むフォルダやその下を接続しないでください。接続したフォルダの中を PATH に入れないでください
 
 - 同じ W で、別のタスク（「見つけた脆弱性を直して」など）を動かさないでください。登録簿と指摘台帳は W ごとで、CLI・Code の面の登録とは別です（retest は audit と同じ W で行います）
 - W には状態と報告書が残ります。人に渡さず、同期やバックアップの対象から外し、顧客ごとに W を分けてください
@@ -191,7 +192,7 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 
 - フックのスクリプト（`guard.sh`）が見つからない・起動できないとき、フックの command は終了コード 127 などで終わります。Claude Code はこれを止める合図として扱わないので、道具の呼び出しはそのまま進みます（素通り）。このとき witness が残らないので、送信路はローカル以外への送信を 0 件にします。
 - フックの判定（python の段）は 20 秒で打ち切り、窓の中と封印のモードでは道具の呼び出しを止める側に倒します（窓を開く前の自己確認は窓を開かない側、回答の記録は記録しない側）。Cowork の自己確認の段は、フックの python の作成を含めて 25 秒で打ち切ります。`hooks.json` の timeout は 30 秒（SessionStart・SessionEnd は 10 秒）です。Claude Code の打ち切り（道具の呼び出しの続行）が起きるのは bash の段そのものが止まったときだけで、そのときは witness が残らないので、ローカル以外への送信は 0 件です。
-- Windows でフックの環境の HOME が空か、フォルダとして無いとき（Git Bash は空の HOME を `<作業ディレクトリ>/=` の綴りに変えます）、フック・seal.sh・bb.sh は USERPROFILE をホームとして使います。USERPROFILE も無ければ、ホームを確かめられないとして、フックは何もせず（canary check〔B03〕は窓を開きません）、bb.sh は開始の時に止まります。
+- Windows の端末（Git Bash・Cygwin）では、フック・seal.sh・bb.sh のホームは USERPROFILE だけを使い、HOME の値は使いません（python の側と同じ場所。Git Bash は Windows の親から渡された空の HOME を `<作業ディレクトリ>/=` の綴りに変え、作業ディレクトリの下を指すため）。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられないとして、フックは何もせず（canary check〔B03〕は窓を開きません）、bb.sh は開始の時に止まります。
 - フックの環境か、bb.sh を起動する Bash の道具の環境に、`BASH_ENV`・`ENV`・`BASH_FUNC_` で始まる変数・`SHELLOPTS`・`BASHOPTS`・`PS4` があると、診断の窓を開きません（表示に変数の名前が出ます）。静的・設定・依存の診断は続け、動的確認は行いません（HOOK_NOT_CONFIRMED）。Bash の道具の環境に既定でこれらの変数が無いことは、Windows（Claude Code 2.1.317）で確かめました。Linux・macOS では未確認です。
 - canary check の前に手順を進めた実行は、フックが働いていても窓を開きません（表示に「canary check の前に手順が進んでいたため、窓を開きませんでした」と出ます）。静的・設定・依存の診断は続け、動的確認は行いません。窓を開くには、新しい実行を session start から手順どおりに進めてください。
 
@@ -213,7 +214,7 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 ### Claude Desktop での振る舞い（Code の面・Cowork）
 
 - 確認中: Code の面と Cowork で CLAUDE_CODE_SESSION_ATTENDED が無いときは、対話か非対話かを「確認中」として扱います（観測した対話の入口の値で、診断の窓が開いた実行だけ。観測するまでは今の判定〔判別できないため非対話〕のままです）。最初の確認（audit と Cowork の retest は ①、ほかの retest は計画の承認か動的環境の登録の問）への回答がフックの記録と結び付いたときに対話になります。結び付かなければ ANSWER_NOT_BOUND で止まり、確認中のあいだ 2 回目の質問は出しません（MODE_UNDETERMINED）。対話に上がった後も、判定のたびに回答の記録・使用済みの印・窓を照らし、外れたら確認中に戻して止めます。CLAUDE_CODE_SESSION_ATTENDED が 0 のときは確認中にしません
-- 範囲の持ち越し: Cowork（と確認中の Code の面の audit）では、範囲を登録した後の audit でも毎回 ① と ② の 2 回の確認が出ます。前回からの差分の確認は ① と同じ呼び出しで出ます。Cowork の ② の問の文には、使う範囲の記録の要点（区分・顧客名・承諾書・期間）と、自身・自社の資産では対象の中の Claude Code の設定（CLAUDE.md・CLAUDE.local.md・.claude/・.mcp.json・.claude-plugin/）の数と相対パスの先頭 3 件が出ます。承認の時に記録の要点が問の文と違えば、承認を記録しません。Cowork の retest も、毎回 ① の確認が 1 回出ます（動的確認をしないので、計画の承認の問は出ません）。非対話の Cowork の実行は、登録した範囲を使わずに開始前の検査で止まります
+- 範囲の持ち越し: Cowork（と確認中の Code の面の audit）では、範囲を登録した後の audit でも毎回 ① と ② の 2 回の確認が出ます。前回からの差分の確認は ① と同じ呼び出しで出ます。Cowork の ② の問の文には、使う範囲の記録の要点（区分・顧客名・承諾書・期間）と、自身・自社の資産では対象の中の Claude Code の設定（CLAUDE.md・CLAUDE.local.md・.claude/・.mcp.json・.claude-plugin/）の数と相対パスの先頭 3 件が出ます。承認の時に、範囲の記録から作り直した問の文の結び付けの項目（記録の要点・対象の中の設定の数・承諾の期間など）が、利用者が答えた問の文と 1 字でも違えば、承認を記録しません。Cowork の retest も、毎回 ① の確認が 1 回出ます（動的確認をしないので、計画の承認の問は出ません）。非対話の Cowork の実行は、登録した範囲を使わずに開始前の検査で止まります
 - 対象の設定: Cowork の顧客の資産は、対象の中に Claude Code の設定が 1 つでもあると（数え切れないときを含む）診断を始めません（CWD_IN_TARGET）
 - 動的確認と照会: Cowork では動的確認をしません（この版の範囲外。送信は 0 件で、retest は静的の再検査を続けます）。local（127.0.0.1・localhost）の動的環境も登録しません（仮想マシンの 127.0.0.1 は端末の上の検証環境ではないため）。依存の照会は自身・自社の資産だけを行い、届かなければ未照合（LOOKUP_FAILED）で、外向きの許可先の案内の 1 行が出ます。顧客の資産の依存は、外向きの経路に TLS の中継が無いと確かめるまで照会せず、未照合として件数を出します。報告書には「Cowork の動的確認: 未実施（この版の範囲外）」と「照会していない依存（Cowork の顧客の資産）」が出ます。どちらも「解消」「該当なし」ではありません。動的確認と顧客の資産の照会は、CLI か Code の面で行ってください。Cowork かどうかは、canary check の面の判定の記録か、起動した venv の場所（作業フォルダの基点）のどちらかで決まり、canary check を飛ばしても変わりません
 - フックの判定: Cowork では、フックが端末の上で、bb.sh が仮想マシンの中で動きます。フックの判定の材料（診断の窓・封印・判定の記録）は端末の側だけに置き、W の記録では判定しません。W を移す・消す・名前を変えても封印は外れません
@@ -252,8 +253,11 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 - Claude Desktop の Cowork では、窓の前（診断の始まりの前）の作業フォルダ W への書き込みに、利用者の確認が出ない見込みです。W の記録（範囲・登録簿・実行の状態）は、窓の前のモデル・同じ W の別のタスク・仮想マシンの中で動き続ける処理が書き換え得ます（CLI では ~/.claude の下への書き込みと Bash に確認が出るので、Cowork はそれより書き換えの手間が小さい）。フックの判定の材料を端末に置き、範囲の持ち越しに毎回の確認を求めて補いますが、窓の前の書き換えそのものは止められません。登録簿とデータ面が同じ W にあるので、判定に効くファイルのハッシュの照合も、同じ者による書き換えを見分けません。
 - Cowork の W の .claude には、設定（settings.json・settings.local.json）・CLAUDE.md・skills などを置かないでください。同じ W で別のタスクも動かさないでください。開始の時は W/.claude の中身を確かめて止めますが、診断の後に W/.claude へ設定を書かれると、Cowork が W をプロジェクトとして読む作りなら、開き直したタスクでフックが外れ得ます（診断の後の書き込みは止められません）。
 - Cowork の W は人に渡さず、同期のフォルダの外に置いてください（状態と報告書が残ります）。
-- Cowork で診断の窓を開く前に、端末の側で作業フォルダの置き場所を確かめます。次の場所にある作業フォルダでは窓を開きません: ネットワークの場所、ドライブ文字の付け替え（SUBST・ネットワークドライブの割り当て）、macOS の /Volumes・/Network の下と端末のホームと違うボリューム、よく知られた同期のフォルダ（OneDrive・Dropbox・iCloud Drive・Google Drive など。フォルダの名前で見分けます）の下。取り外せる USB の装置と、名前を変えた同期のフォルダは見分けられません。端末が Windows か macOS でないときは、Cowork の診断の窓を開きません。
-- Cowork のセッションのフックは、外部の命令を起動する前に、PATH から相対の項目と作業フォルダの下の項目を除き、作業ディレクトリをホーム側の保存先（hookrun）に移します。作業フォルダの下かどうかは綴りで比べるので、シンボリックリンクなどの別の綴りで作業フォルダの中を指す PATH の項目は除けないことがあります。作業フォルダの中を PATH に入れないでください。
+- Cowork で診断の窓を開く前に、端末の側で作業フォルダの置き場所を確かめます。次の場所にある作業フォルダでは窓を開きません: ネットワークの場所、ドライブ文字の付け替え（SUBST・ネットワークドライブの割り当て）、macOS の /Volumes・/Network の下と端末のホームと違うボリューム、よく知られた同期のフォルダ（OneDrive・Dropbox・iCloud Drive・Google Drive など。フォルダの名前で見分けます）の下。Claude Desktop の設定のフォルダ（`%APPDATA%\Claude`・`~/Library/Application Support/Claude`）と重なる所と、CLAUDE_PROJECT_DIR が使えるときにそれと違う作業フォルダでも、窓を開きません（最初の命令は接続したフォルダの根で実行します）。取り外せる USB の装置と、名前を変えた同期のフォルダは見分けられません。端末が Windows か macOS でないときは、Cowork の診断の窓を開きません。macOS の端末での Cowork のフックの動き（ボリュームの見分けを含む）は、実機で未確認です。
+- Cowork のセッションのフックは、外部の命令を起動する前に、PATH から相対の項目と接続したフォルダ（作業フォルダ）の下の項目を除き、環境の変数を掃除し、作業ディレクトリをホーム側の保存先（hookrun）に移します。作業フォルダの下かどうかは綴り（自己確認の段で見た綴りを錨に記録したもの）で比べるので、シンボリックリンクなどの別の綴りで作業フォルダの中を指す PATH の項目は除けないことがあります。接続したフォルダの中を PATH に入れないでください。
+- ホーム（.claude）が Cowork の接続したフォルダ・CLAUDE_PROJECT_DIR・フックの作業ディレクトリの下にあると、Cowork のフックは何も起動しません（窓が開かないか、窓の中の道具が止まります）。macOS・Linux の CLI（Claude Code・Desktop の Code の面）では、ホームの上のフォルダ（/Users・/home など）で起動すると、窓を開く自己確認が記録されず、窓の中の道具の呼び出しも止まります。ホーム・ホームの下のフォルダ・/ で起動してください（Windows の CLI はホームを USERPROFILE に固定しているので、この確かめを当てません）。
+- Cowork の最初の命令（session start）は、仮想マシンからプラグインのフォルダ（ルート・hooks・references/safety・references/scripts の下の全部のファイルとフォルダ。__pycache__ を含む）を書き換えられないこと（書き込みの権限が無い・持ち主でない・root でない）を確かめ、書き換えられれば止めます。仮想マシンのシェルが root か、プラグインのファイルの持ち主の利用者で動く作りでは、Cowork を使えません（実機の観測で確かめます）。マウントが読み取り専用かどうかは記録するだけで、条件にはしません。
+- Cowork の canary check（B03）の「フック確認済み」は、窓の前（B03 より前）にモデルが自己確認の記録と判定の記録の写しを偽った場合には、端末のフックが窓の中の道具を止めていることまでは示しません（錨が無いので端末のフックは窓の前のままで、bb.sh の側だけが窓を開いた扱いになり得ます）。CLI では、偽った記録があってもフックがホーム側の窓の印で止めるので、偽って得る物はありません。窓の前の偽装は、Cowork でも CLI と同じく敵対への備えの外です。
 - Cowork では、入口のスキルが最初の命令（session start）に `--base work` を付けます。付かない実行（手順の外で最初の命令を打ち直したときなど）は、状態が仮想マシンのホームに置かれ、診断の窓が開かず、Cowork の制限（動的確認と local の登録をしない・顧客の資産の依存を照会しない）の判定にも当たりません。その実行は使わず、新しいタスクで始め直してください。
 - 回答の結び付けが確かめるのは「ハーネスの AskUserQuestion が答えを返した」ことで、人が答えたことではありません（確認中から対話に上がるときも同じです。人のいない動かし方〔予定のタスクなど〕の入口の値は、観測したものを確認中から外します）。
 - Cowork で、フックが一部の道具（サブエージェントの中の呼び出しなど）にだけ掛からない作りかどうかは、実行の時には見分けられません。Cowork のタスクを閉じて開き直したときに封印が戻るかも、実機で未確認です。どちらも公開の前に実機で確かめます。
@@ -316,7 +320,7 @@ IPA・OWASP・派生元（Claude-BugHunter、Agentic-Bug-Hunter）の作者・An
 | 実機で確かめた版 | Claude Code 2.1.317（Windows 11・Git Bash。確認日 2026-11-22） |
 | macOS | 未検証 |
 | Linux | 自己試験（selftest）の全件の成功を確かめた（WSL の Ubuntu・Python 3.14.4・bash 5.3・git 2.53。確認日 2026-11-25）。Windows で未実施になる試験（シンボリックリンク・FIFO・権限など）は Linux で、Linux で未実施になる試験（Windows だけの経路）は Windows で確かめている |
-| Claude Desktop（Code の面・Cowork） | 実機で未確認。面ごとの事実（面の表 `references/safety/surface-profiles.json` と、許可名のシェルの道具の欄）には観測の前の仮定（assumed）があり、公開の前に実機で観測して、観測の記録の参照つきの値に置き換える。仮定が残る間、Cowork の診断の窓は開かず、確認中も使えない（止まる側） |
+| Claude Desktop（Code の面・Cowork） | 実機で未確認（Cowork の macOS の端末を含む）。面ごとの事実（面の表 `references/safety/surface-profiles.json` と、許可名のシェルの道具の欄）には観測の前の仮定（assumed）があり、公開の前に実機で観測して、観測の記録の参照つきの値に置き換える。仮定が残る間、Cowork の診断の窓は開かず、確認中も使えない（止まる側） |
 | 版の表示 | `claude --version` を読めないときは「版不明」と表示する。動的確認の可否は版ではなく、フックの自己試験（canary）の結果で決める |
 | 書き込みの拒否の設定 | `blockWritesOutsideWorkingDirectories`（公式文書で 2.1.314 以降）を推奨する。追加の層であり、対象に書き込まないことの担保には数えない |
 
@@ -370,7 +374,7 @@ plugins/bug-bounty/
 | 観点・seed・基準の対応 | `references/knowledge/` の JSON（JSON が正本。Markdown は写し） |
 | 固定文 | `references/fixed-text/fixed-texts.json` |
 | 送信の上限・遮断器 | `references/safety/` と `references/scripts/core/` の定数 |
-| 面ごとの事実（Claude Desktop の面の入口の値・Cowork の欄）と窓の道具の名前 | `references/safety/surface-profiles.json` と `references/safety/window-allowlist.json`（観測の記録の参照つきで observed にする。公開の前に `references/scripts/tests/test_lint_surface_gate.py` の APPLY_TO_DISTRIBUTION を True にして試験を回し、assumed が残っていないことを確かめる） |
+| 面ごとの事実（Claude Desktop の面の入口の値・Cowork の欄）と窓の道具の名前 | `references/safety/surface-profiles.json` と `references/safety/window-allowlist.json`（観測の記録の参照つきで observed にする。公開の手順では、環境変数 BB_RELEASE_GATE=1 で `references/scripts/tests/test_lint_surface_gate.py` を回し、assumed が残っていないことを確かめる。assumed が 0 件になったら、同じ試験の APPLY_TO_DISTRIBUTION を True にする。手順の細部は `references/scripts/checks/CLAUDE.md` の利用ルール 10） |
 
 変更は、試験（`references/scripts/tests/`）と lint（`references/scripts/checks/`）を同じコミットで通してください（自己試験で確かめられます）。実行時にプラグインのフォルダのファイルを書き換えないでください。
 

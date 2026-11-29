@@ -83,7 +83,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode audit
 | 面 | シェルの道具と命令 |
 |---|---|
 | Bash がある（CLI・Code の面） | Bash で上の命令をそのまま実行する（timeout 600000） |
-| Bash が無く mcp__workspace__bash がある（Cowork） | 上の命令の末尾に ` --base work` を付け、mcp__workspace__bash で実行する。command の欄だけを入れ、timeout などのほかの欄を入れない |
+| Bash が無く mcp__workspace__bash がある（Cowork） | 上の命令の末尾に ` --base work` を付け、mcp__workspace__bash で実行する。command の欄だけを入れ、timeout などのほかの欄を入れない。接続したフォルダの根のまま実行する（cd などを付けない） |
 | PowerShell だけがある | bb.sh を起動できないので B01 を試みず、下の FT-SF2 だけを出して終える |
 
 封筒が返らない（終了コード 127 など。道具の呼び出しが許可されなかったときを除く）ときは、綴りを作り直さず、ほかの道具や形で試さず、FT-SF2「bug-bounty: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを出して終える。封筒が返って B01 が止まったとき（起動の部品の FT-SF2 の封筒を含む）は、display を出して終える（run_id が無いので B31・B32 は実行しない）。
