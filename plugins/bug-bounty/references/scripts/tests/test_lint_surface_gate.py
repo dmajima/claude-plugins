@@ -3,8 +3,10 @@ checks/surface_lint.py の check_release_gate）。
 
 表の行: 面の表と許可名の assumed の値を 1 件ずつ違反にすること（全部を assumed にした偽物の表で数える。実物の印に依らない）・
 全部を observed か decided にした fixture では 0 件・形が違う・読めないときも違反（関門を通さない）。
-実物: 0.1.0 の面の表と許可名は実機の観測の前なので assumed を含む。ふだんの自己試験を落とさないよう APPLY_TO_DISTRIBUTION は
-False にし、実物に当てるメソッドを作らない（checks/CLAUDE.md の利用ルール 9）。関門を実物に当てるのは次の 2 つのとき:
+実物: 観測（vchecks/A・vchecks/D）と LD-129 の決定で、関門で数える assumed が 0 件になったので APPLY_TO_DISTRIBUTION を True に
+した（Cowork は 0.1.0 では対応の外で、cowork の enabled が false の間は cowork の欄と side が vm の道具を数えない。LD-129 の (3)(6)）。
+ふだんの自己試験も実物に当て、assumed が 1 件でも戻れば test_distribution が落ちる。関門を有効にする前の動かし方（checks/CLAUDE.md の
+利用ルール 9・10）:
 - 公開の手順: 環境変数 BB_RELEASE_GATE=1 で run_all.py を回す（APPLY_TO_DISTRIBUTION によらず実物に当てる）
 - 観測で assumed を 0 件にしたコミット: APPLY_TO_DISTRIBUTION を True にする。assumed が 0 件なのに False のままなら、メタ試験
   （ReleaseGateFlag）が落ちる（関門の有効化の漏れで、assumed が残ったまま公開できる形を塞ぐ。LD-128 の (6)）
@@ -32,8 +34,8 @@ import split_support as ss  # noqa: E402
 from checks import surface_lint  # noqa: E402
 from core import surface  # noqa: E402
 
-# 公開の関門を実物に当てるか（観測で assumed が 0 件になったら True にする。LD-124 の (2)）
-APPLY_TO_DISTRIBUTION = False
+# 公開の関門を実物に当てるか（観測で assumed が 0 件になったら True にする。LD-124 の (2)。2026-11-30 に 0 件になった）
+APPLY_TO_DISTRIBUTION = True
 # 公開の手順で関門を実物に当てる環境変数（値が 1 のとき。試験の中だけで読む）
 GATE_ENV = "BB_RELEASE_GATE"
 GATE_REQUESTED = os.environ.get(GATE_ENV) == "1"
@@ -184,9 +186,16 @@ class ReleaseGate(unittest.TestCase):
                 with ls.Tree(files) as root:
                     self.assertTrue(surface_lint.check_release_gate(root))
 
-    if APPLY_TO_DISTRIBUTION or GATE_REQUESTED:
+    # checks/traceability.py の試験の索引は「if 定数:」の形だけを読むので、定数の枝と環境変数の枝を分ける（定数が True なら索引にも載る）
+    if APPLY_TO_DISTRIBUTION:
         def test_distribution(self):
-            self.assertEqual(ls.render(surface_lint.check_release_gate()), "")
+            self.check_distribution()
+    elif GATE_REQUESTED:
+        def test_distribution(self):
+            self.check_distribution()
+
+    def check_distribution(self):
+        self.assertEqual(ls.render(surface_lint.check_release_gate()), "")
 
 
 class ReleaseGateFlag(unittest.TestCase):

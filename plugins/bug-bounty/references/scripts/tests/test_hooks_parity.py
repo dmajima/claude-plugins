@@ -159,7 +159,8 @@ class CloseParity(unittest.TestCase):
             # LD-114 の (2): tool_input の直下の鍵は input_keys の中だけ（bash の段も鍵の並びを照らす。python の段は deny.input_keys）
             ("extra_key", head("Bash", {"command": b32, "description": "d", "x": 1}), False),
             ("background_key", head("Bash", {"command": b32, "run_in_background": False}), False),
-            ("powershell_description", head("PowerShell", {"command": b32, "description": "d"}), False),
+            # PowerShell の input_keys は観測した command・description（vchecks/A の R13-ps）。一覧の外の鍵は上の 2 行と同じく止める
+            ("powershell_description", head("PowerShell", {"command": b32, "description": "d"}), True),
             ("duplicate_key", head("Bash", {"command": b32, "description": "d"}).replace('"description":"d"', '"description":"d","description":"e"'), False),
             # LD-114 の (3): 錨の無いセッションでは vm の名前のシェルを通さない
             ("vm_tool", head("mcp__workspace__bash", {"command": b32}), False),
@@ -192,7 +193,7 @@ class CloseParity(unittest.TestCase):
                     self.assertEqual(line == "yes", want_bash)
                 if name in ("description_first", "input_before_name"):
                     self.assertTrue(python_close)
-                if name in ("extra_key", "background_key", "powershell_description"):
+                if name in ("extra_key", "background_key"):
                     self.assertEqual(decision.code, "deny.input_keys")
 
     def test_incomplete_head_is_not_closed_in_bash(self):

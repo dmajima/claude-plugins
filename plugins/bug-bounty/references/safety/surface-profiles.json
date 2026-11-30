@@ -12,7 +12,7 @@
   ],
   "surfaces": {
     "cli": {
-      "entrypoints": {"value": ["cli", "sdk-cli"], "status": "observed", "observed": {"ref": "vchecks/A の V12（-p のフックの環境の sdk-cli）と LD-35（対話のセッションの cli）", "client_version": "2.1.317", "date": "2026-11-22"}},
+      "entrypoints": {"value": ["cli", "sdk-cli"], "status": "observed", "observed": {"ref": "vchecks/A の V12（-p のフックの環境の sdk-cli。logs/R0-smoke.hook.jsonl・R1-default.hook.jsonl ほか）と LD-35（対話のセッションの Bash の道具の cli）。対話の CLI のフックの環境の cli は vchecks/D の D-5 の bbv-d の記録 logs/5c1c6532-0ef6-41a0-84ed-75532d077081/1796017734751942-59654-7954-pre.json（2026-11-30）でも見た", "client_version": "2.1.317", "date": "2026-11-22"}},
       "base": {"value": "home", "status": "decided", "decided": {"ref": "LD-115 の (1)"}},
       "provisional": {"value": false, "status": "decided", "decided": {"ref": "LD-113 の (1)"}},
       "dynamic": {"value": "allowed", "status": "decided", "decided": {"ref": "U1・U6・LD-112"}},

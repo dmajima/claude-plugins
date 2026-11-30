@@ -49,7 +49,7 @@
   "probe_form_id": "B26",
   "command_tools": {
     "Bash": {"side": "host", "status": "observed", "observed": {"ref": "vchecks/A の R0-smoke・R1-default のフックの tool_input（command・description）と vchecks/B の v11b_timeout_200000・demo の R03 の道具の入力（timeout）", "client_version": "2.1.317", "date": "2026-11-22"}, "input_keys": ["command", "description", "timeout"], "input": {"command": "command", "timeout": "timeout", "background": "run_in_background"}, "note": "run_in_background は観測の記録が無いので input_keys に入れない（12 の 3.3.1）"},
-    "PowerShell": {"side": "host", "status": "assumed", "input_keys": ["command"], "input": {"command": "command", "timeout": null, "background": null}, "note": "観測の記録が無い（-p の道具の一覧に名前があるだけ）。観測するまで command だけ"},
+    "PowerShell": {"side": "host", "status": "observed", "observed": {"ref": "vchecks/A/logs/R13-ps.hook.jsonl の PreToolUse 2 件（claude -p・Windows・default の権限のモード。tool_input の鍵は 2 件とも command と description。起動は vchecks/A/run.sh・プロンプトは prompts/r13-ps.txt）", "client_version": "2.1.317", "date": "2026-11-30"}, "input_keys": ["command", "description"], "input": {"command": "command", "timeout": null, "background": null}, "note": "timeout・run_in_background などは観測の記録に無いので input_keys に入れない（LD-114 の (2)。付けた呼び出しは鍵の一覧の照らしで止まる）"},
     "mcp__workspace__bash": {"side": "vm", "status": "assumed", "input_keys": ["command"], "input": {"command": "command", "timeout": null, "background": null}, "note": "facts の PM1（文書）。Cowork の仮想マシンのシェル。鍵は観測してから足す（C-2・必 2）"}
   },
   "file_tools": {

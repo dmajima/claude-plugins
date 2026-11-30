@@ -146,9 +146,13 @@ class ObservationState(unittest.TestCase):
         t = self.table
         statuses = dict((where, status) for where, status, _spec in t.tool_status())
         self.assertEqual(statuses["command_tools.Bash"], "observed")
-        self.assertEqual(statuses["command_tools.PowerShell"], "assumed")
+        # PowerShell は CLI の観測（vchecks/A/logs/R13-ps.hook.jsonl・2.1.317・2026-11-30）の鍵だけ。観測していない timeout などは足さない
+        self.assertEqual(statuses["command_tools.PowerShell"], "observed")
+        observed = t.command_tools["PowerShell"]["observed"]
+        self.assertEqual((observed["client_version"], observed["date"]), ("2.1.317", "2026-11-30"))
+        self.assertIn("R13-ps.hook.jsonl", observed["ref"])
         self.assertEqual(statuses["command_tools.mcp__workspace__bash"], "assumed")
-        self.assertEqual(t.input_keys("PowerShell"), frozenset(("command",)))
+        self.assertEqual(t.input_keys("PowerShell"), frozenset(("command", "description")))
         self.assertEqual(t.input_keys("mcp__workspace__bash"), frozenset(("command",)))
         for tool in ("PowerShell", "mcp__workspace__bash"):
             for role in ("timeout", "background"):

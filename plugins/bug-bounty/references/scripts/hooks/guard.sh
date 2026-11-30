@@ -65,7 +65,7 @@ GUARD_ENTRY_RELATIVE='references/scripts/entry/bb.sh'
 GUARD_HOST_TOOLS='Bash PowerShell'
 GUARD_VM_TOOLS='mcp__workspace__bash'
 # シェルの道具ごとの tool_input の直下に許す鍵（command_tools の input_keys。「名前=鍵,鍵」を空白で並べる）
-GUARD_INPUT_KEYS='Bash=command,description,timeout PowerShell=command mcp__workspace__bash=command'
+GUARD_INPUT_KEYS='Bash=command,description,timeout PowerShell=command,description mcp__workspace__bash=command'
 
 GUARD_HEAD_MAX=4096
 GUARD_FILE_MAX=65536

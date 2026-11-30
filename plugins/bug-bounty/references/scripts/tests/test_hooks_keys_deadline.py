@@ -1,7 +1,8 @@
 # フックの python の段の鍵の一覧・側の縛り・締め切りの予算・canary-seen の試験（12-desktop-cowork-design の 3.3.2・3.8.2・3.1.5。
 # LD-114 の (2)(3)・LD-121 の (3)(5)・LD-122 の (1)。CLI と Code の面にも効く分）
 # - 鍵の一覧: 窓の中と封印のモードのシェルの道具は、tool_input の直下の鍵が許可名の /2 の input_keys の中だけ（Bash は command・
-#   description・timeout、PowerShell は command だけ）。窓の前の自己確認（canary）には当てない（今の CLI の振る舞い）
+#   description・timeout、PowerShell は観測した command・description〔vchecks/A の R13-ps〕）。窓の前の自己確認（canary）には当てない
+#   （今の CLI の振る舞い）
 # - 側の縛り: 錨の無いセッションでは vm の名前のシェル（mcp__workspace__bash）を表に無い道具と同じく止める
 # - 予算: --remain の残りより 3 秒短い予算を超えたら、許可を止めに替え、許可の記録・witness・canary の記録・回答の記録を書かない
 # - canary-seen: pending が当たったら、ENTRY の一致によらず pending のある基点の control/{sid}/canary-seen/{ルートの SHA-256}.json
@@ -118,7 +119,7 @@ class InputKeys(Base):
         ("bash-nested-first", "Bash", {"command": "cat x", "description": {"command": B05}}, "deny.bash_form"),
         ("bash-no-command", "Bash", {"description": "d"}, "deny.bash_form"),
         ("powershell-command", "PowerShell", {"command": B05}, "allow.form.B05"),
-        ("powershell-description", "PowerShell", {"command": B05, "description": "d"}, "deny.input_keys"),
+        ("powershell-description", "PowerShell", {"command": B05, "description": "d"}, "allow.form.B05"),
         ("powershell-timeout", "PowerShell", {"command": B05, "timeout": 1000}, "deny.input_keys"),
         # LD-114 の (3): 錨の無いセッションでは vm の名前のシェルは表に無い道具と同じ
         ("vm-shell", "mcp__workspace__bash", {"command": B05}, "deny.not_allowed"),
@@ -152,7 +153,7 @@ class InputKeys(Base):
         for tool, tool_input, code in (
             ("Bash", {"command": B31, "description": "d"}, "allow.sealed_end"),
             ("Bash", {"command": B31, "x": 1}, "deny.sealed"),
-            ("PowerShell", {"command": B31, "description": "d"}, "deny.sealed"),
+            ("PowerShell", {"command": B31, "description": "d"}, "allow.sealed_end"),
             ("PowerShell", {"command": B31}, "allow.sealed_end"),
             ("mcp__workspace__bash", {"command": B31}, "deny.sealed"),
         ):
@@ -160,11 +161,11 @@ class InputKeys(Base):
                 self.assertEqual(self.decide(tool, tool_input).code, code)
 
     def test_canary_keeps_cli_behaviour(self):
-        # 窓の前の自己確認には鍵の一覧を当てない（PowerShell に description を付けた B02 も今どおり記録する）
+        # 窓の前の自己確認には鍵の一覧を当てない（PowerShell に一覧の外の鍵 timeout を付けた B02 も今どおり記録する）
         nonce = window.issue_pending(self.deps, RUN, ENTRY)
         self.clock.t += 1
         command = 'bash "%s" canary fire --run %s --nonce %s' % (ENTRY, RUN, nonce)
-        decision = guard.decide_canary(hook_input("PowerShell", {"command": command, "description": "d"}), SID, "", self.deps, ROOT, self.allow)
+        decision = guard.decide_canary(hook_input("PowerShell", {"command": command, "timeout": 1000}), SID, "", self.deps, ROOT, self.allow)
         self.assertEqual((decision.exit_code, decision.code), (2, "deny.canary"))
         record = safe_io.read_json(paths.canary_path(self.deps, SID))
         self.assertEqual(record["tool_name"], "PowerShell")

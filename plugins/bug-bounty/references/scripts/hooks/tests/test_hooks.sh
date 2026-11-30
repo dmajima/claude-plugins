@@ -295,8 +295,8 @@ th_bash_input() {
 }
 
 th_cmd_input() {
-  # $1 命令の文字列  [$2 tool_name]  [$3 tool_input に足す JSON の欄（先頭の , を含む）]。description を付けない（PowerShell と
-  # mcp__workspace__bash の input_keys は command だけ。LD-114 の (2)）
+  # $1 命令の文字列  [$2 tool_name]  [$3 tool_input に足す JSON の欄（先頭の , を含む）]。description を付けない
+  # （mcp__workspace__bash の input_keys は command だけ。PowerShell は command と description だけ。LD-114 の (2)）
   th_json_str "$1"
   th_input "${2:-Bash}" "{\"command\":\"$TH_JSON\"${3:-}}"
 }
@@ -1011,9 +1011,10 @@ th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN2"
 th_pycheck hk-w-b31-other-run 2 '違う実行 ID' deny.other_run
 th_cmd_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" PowerShell
 th_pycheck hk-w-powershell 0 - allow.form.B05
-# LD-114 の (2): PowerShell の input_keys は command だけ（観測の記録が無い。推測で鍵を足さない）。description・timeout を付けると止める
+# LD-114 の (2): PowerShell の input_keys は観測した command と description（vchecks/A の R13-ps。推測で鍵を足さない）。description は通し、
+# 観測していない鍵（timeout など）を付けると止める
 th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" '' PowerShell
-th_pycheck hk-w-powershell-description 2 'input_keys' deny.input_keys
+th_pycheck hk-w-powershell-description 0 - allow.form.B05
 th_cmd_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" PowerShell ',"timeout":1000'
 th_pycheck hk-w-powershell-timeout 2 'input_keys' deny.input_keys
 # LD-114 の (3): 錨の無いセッションでは vm の名前のシェルを表に無い道具と同じく止める
@@ -1218,7 +1219,7 @@ th_pycheck hk-n2-b32-background 2 'input_keys' deny.input_keys
 th_cmd_input "$TH_B32" PowerShell
 th_check hk-n2-b32-powershell 0 - -
 th_bash_input "$TH_B32" '' PowerShell
-th_pycheck hk-n2-b32-powershell-description 2 'input_keys' deny.input_keys
+th_check hk-n2-b32-powershell-description 0 - -
 th_cmd_input "$TH_B32" mcp__workspace__bash
 th_pycheck hk-n2-b32-vm-shell 2 '一覧にありません' deny.not_allowed
 th_bash_input "$TH_B32" ',"description":"e"'
@@ -1539,7 +1540,7 @@ th_sealed_rows() {
   th_check "$p-b31-powershell" 0 - -
   # N2: 封印のモードの B31 も、入力の全体が先頭 4 KB に収まり、直下の鍵が input_keys の中だけ・道具が側（host）のときだけ通す
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" '' PowerShell
-  th_check "$p-b31-powershell-description" 2 "$TH_SEAL_MSG" -
+  th_check "$p-b31-powershell-description" 0 - -
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" ',"x":1'
   th_check "$p-b31-extra" 2 "$TH_SEAL_MSG" -
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" ',"env":{"A":"b"}'
