@@ -3,6 +3,8 @@
 #   ハッシュが一致し・未使用で・回答が inbox と一致する記録がちょうど 1 件あるときだけ受け付け、記録を使用済みにする
 # - 無い・食い違う・使用済み・2 件以上は ANSWER_NOT_BOUND で止め、ファイルを 1 バイトも変えない（同じ質問を出し直さない）
 # - 窓を開いていない実行は今までどおり受け付け、answer_binding: none を残す
+# - LD-129 の (5): Desktop の Code の面の複数選択の回答（文字列の配列。自由記入が先頭）も、CLI の文字列と同じ記録になって受け付け、
+#   分けられない配列と 1 つだけ選ぶ問への配列は unparsed で止める（DesktopArrays）
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -121,6 +123,24 @@ def scenario_retest(test, home):
     ok(test, lib.call(plan_mod, ["plan", "make", "--run", RUN], home.deps))
     env = ok(test, make(home, "retest"))
     home.clock.advance(15)
+    return env
+
+
+def scenario_customer_approve(test, home):
+    """顧客の初回の承認（③ 承諾者・⑤ 承諾書の範囲・⑥ 契約の確認〔複数選択〕・② 実行の承認の 4 問）を発行した封筒"""
+    env = ok(test, make(home, "asset"))
+    ok(test, record(home, "asset", home.answer(env, [[2]])))
+    ok(test, lib.call(consent_mod, ["consent", "template", "--run", RUN], home.deps))
+    today = lib.NOW.date()
+    home.write_inbox(
+        "consent-1.txt",
+        "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n"
+        "開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat()),
+    )
+    ok(test, lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", "consent-1.txt"], home.deps))
+    ok(test, lib.call(plan_mod, ["plan", "make", "--run", RUN], home.deps))
+    env = ok(test, make(home, "approve"))
+    home.clock.advance(10)
     return env
 
 
@@ -420,20 +440,7 @@ class Hardening(unittest.TestCase):
         self.assertEqual(ok(self, make(plain, "approve"))["display"], [])
 
     def customer_approve(self, home):
-        env = ok(self, make(home, "asset"))
-        ok(self, record(home, "asset", home.answer(env, [[2]])))
-        ok(self, lib.call(consent_mod, ["consent", "template", "--run", RUN], home.deps))
-        today = lib.NOW.date()
-        home.write_inbox(
-            "consent-1.txt",
-            "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n"
-            "開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat()),
-        )
-        ok(self, lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", "consent-1.txt"], home.deps))
-        ok(self, lib.call(plan_mod, ["plan", "make", "--run", RUN], home.deps))
-        env = ok(self, make(home, "approve"))
-        home.clock.advance(10)
-        return env
+        return scenario_customer_approve(self, home)
 
     def test_ld95_customer_consent_points_are_bound(self):
         home = self.home("audit")
@@ -510,6 +517,134 @@ class Hardening(unittest.TestCase):
         scope_doc, _status, _loc = scope_guard.load_scope(home.deps, home.state())
         self.assertIsInstance(scope_doc["environments"][0]["local_declaration"], dict)
         self.assertIs(scope_doc["environments"][0]["registered_unbound"], True)
+
+
+# ---- LD-129 の (5): Desktop の Code の面の複数選択の回答（文字列の配列。自由記入が先頭）の結び付けの通し ----
+
+
+def desktop_answers(questions, selections, other=None):
+    """Desktop の Code の面の AskUserQuestion の回答の形（問の文 → 回答）。1 つだけ選ぶ問は文字列（CLI と同じ。何も無い問は鍵を
+    置かない）。複数選択の問は文字列の配列で、自由記入（その他）が先頭、続いて選んだ label（観測の形。何も無い問は空の配列）"""
+    answers = {}
+    for index, question in enumerate(questions):
+        chosen = selections[index] if index < len(selections) else []
+        labels = [question["options"][item]["label"] if isinstance(item, int) else item for item in chosen]
+        note = (other or {}).get(index)
+        if question["multiSelect"]:
+            answers[question["question"]] = ([note] if note else []) + labels
+        elif note or labels:
+            answers[question["question"]] = note if note else labels[0]
+    return answers
+
+
+class DesktopArrays(unittest.TestCase):
+    """Desktop の Code の面の複数選択の配列の回答も、CLI の文字列と同じ回答の記録になり、B12 が受け付ける（関与する層・承諾の ⑥）。
+    分けられない配列と 1 つだけ選ぶ問への配列は ANSWER_NOT_BOUND（unparsed）で止め、ファイルを 1 バイトも変えない"""
+
+    def home(self, mode):
+        home = lib.Home(mode=mode)
+        self.addCleanup(home.close)
+        home.set_target(hook="confirmed")
+        home.update_state(session_id=lib.SESSION_ID)
+        return home
+
+    def test_layers_array_is_bound(self):
+        both = ["outsourced_ops", "partner_group"]
+        rows = (
+            # (第三者の層で選んだ選択肢の位置, 自由記入, 記録される層の種類。前段の層は「無い」)
+            ([0, 1], None, both),
+            ([1], None, ["partner_group"]),
+            ([2], None, []),
+            # 自由記入（配列の先頭）と、何も選ばない（空の配列）は「分からない」として両方の層が関与する
+            ([0], "顧客に確認中", both),
+            ([], None, both),
+        )
+        for chosen, note, kinds in rows:
+            with self.subTest(chosen=chosen, note=note):
+                home = self.home("retest")
+                env = scenario_layers(self, home)
+                questions = env["data"]["ask"]["questions"]
+                selections = [[2], chosen]
+                other = {1: note} if note else None
+                inbox = home.answer(env, selections, other, hook_record=False)
+                raw = desktop_answers(questions, selections, other)
+                self.assertIsInstance(raw[questions[1]["question"]], list)
+                doc = home.hook_record(env, selections, other, answers=raw)
+                # CLI の文字列の形の記録と同じ（B12 から見て違いが無い）
+                self.assertEqual(doc["answers"], askbind.answer_items(questions, lib.claude_answers(questions, selections, other)))
+                out = ok(self, record(home, "layers", inbox))
+                self.assertEqual(out["data"]["layers"], kinds)
+                binding = ask.load_issued(home.deps, RUN, "layers")["answer"]["binding"]
+                self.assertEqual((binding["answer_binding"], binding["tool_use_id"]), ("hook", doc["tool_use_id"]))
+
+    def test_unparsed_arrays_stop_without_changes(self):
+        def answers_of(questions, name):
+            # inbox は「前段の層 無い・第三者の層 運用委託」。フックの記録は、その選び方の分けられない配列
+            edge = questions[0]["options"][2]["label"]
+            first = questions[1]["options"][0]["label"]
+            if name == "single-select":
+                # 1 つだけ選ぶ問（前段の層）への配列
+                return {questions[0]["question"]: [edge], questions[1]["question"]: [first]}
+            values = {
+                "duplicate": [first, first],
+                "two-free-texts": ["顧客に確認中", "別の記入", first],
+                "not-string": [first, 1],
+                "empty-string": ["", first],
+            }
+            return {questions[0]["question"]: edge, questions[1]["question"]: values[name]}
+
+        for name in ("duplicate", "two-free-texts", "not-string", "empty-string", "single-select"):
+            with self.subTest(row=name):
+                home = self.home("retest")
+                env = scenario_layers(self, home)
+                questions = env["data"]["ask"]["questions"]
+                inbox = home.answer(env, [[2], [0]], hook_record=False)
+                doc = home.hook_record(env, [[2], [0]], answers=answers_of(questions, name))
+                self.assertIn("unparsed", [item["kind"] for item in doc["answers"]])
+                scope_before, _status, _loc = scope_guard.load_scope(home.deps, home.state())
+                before = snapshot(home.root)
+                code, out = record(home, "layers", inbox)
+                self.assertEqual((code, out["stop"]["code"], out["data"]["binding"]), (10, CODE, "unparsed"), out.get("display"))
+                self.assertEqual(out["display"][0], ask.BINDING_TEXT["unparsed"])
+                self.assertEqual(snapshot(home.root), before)
+                self.assertEqual(scope_guard.load_scope(home.deps, home.state())[0]["environments"], scope_before["environments"])
+                self.assertFalse(askbind.is_used(home.deps, lib.SESSION_ID, doc["tool_use_id"]))
+
+    def test_contract_array_is_bound(self):
+        # 承諾の ⑥（契約の確認。複数選択）を Desktop の配列（自由記入が先頭）で答えても、承諾と承認の記録まで進む
+        home = self.home("audit")
+        env = scenario_customer_approve(self, home)
+        questions = env["data"]["ask"]["questions"]
+        self.assertEqual([(question["header"], question["multiSelect"]) for question in questions],
+                         [("承諾者", False), ("承諾書の範囲", False), ("契約の確認", True), ("実行の承認", False)])
+        selections = [[1], [2], [0, 1], [1]]
+        other = {2: "顧客の法務に確認済み"}
+        inbox = home.answer(env, selections, other, hook_record=False)
+        raw = desktop_answers(questions, selections, other)
+        self.assertEqual(raw[questions[2]["question"]], ["顧客の法務に確認済み"] + [questions[2]["options"][index]["label"] for index in (0, 1)])
+        doc = home.hook_record(env, selections, other, answers=raw)
+        self.assertEqual(doc["answers"], askbind.answer_items(questions, lib.claude_answers(questions, selections, other)))
+        code, out = record(home, "approve", inbox)
+        self.assertEqual((code, out["data"]["approved"]), (0, True), out.get("display"))
+        issued = ask.load_issued(home.deps, RUN, "approve")
+        self.assertEqual((issued["answer"]["binding"]["answer_binding"], issued["answer"]["binding"]["tool_use_id"]), ("hook", doc["tool_use_id"]))
+        contract = [item for item in issued["answer"]["items"] if item["question_id"] == "contract"]
+        self.assertEqual([(item["labels"], item["other_given"]) for item in contract], [([questions[2]["options"][index]["label"] for index in (0, 1)], True)])
+
+    def test_contract_duplicate_array_is_not_bound(self):
+        home = self.home("audit")
+        env = scenario_customer_approve(self, home)
+        questions = env["data"]["ask"]["questions"]
+        selections = [[1], [2], [0], [1]]
+        inbox = home.answer(env, selections, hook_record=False)
+        raw = desktop_answers(questions, selections)
+        raw[questions[2]["question"]] = raw[questions[2]["question"]] * 2
+        home.hook_record(env, selections, answers=raw)
+        before = snapshot(home.root)
+        code, out = record(home, "approve", inbox)
+        self.assertEqual((code, out["stop"]["code"], out["data"]["binding"]), (10, CODE, "unparsed"), out.get("display"))
+        self.assertIsNone(ask.load_issued(home.deps, RUN, "approve")["used_at"])
+        self.assertEqual(snapshot(home.root), before)
 
 
 if __name__ == "__main__":

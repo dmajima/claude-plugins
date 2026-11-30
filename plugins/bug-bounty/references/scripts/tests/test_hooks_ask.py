@@ -8,6 +8,8 @@
 #   tool_use_id の allow.ask（PreToolUse の判定）があるときだけ、問の正規形の SHA-256・選ばれた回答（label か、自由記入の SHA-256）・
 #   tool_use_id・時刻を control/{sid}/answers/{tool_use_id}.json に書く。回答は入力の answers を先に見て、無ければ tool_response から
 #   取る。どちらからも取れない・形が違えば記録しない。自由記入と問の本文は残さない
+# - LD-129 の (5): 回答の値は文字列（CLI）か文字列の配列（Desktop の Code の面の複数選択。自由記入が先頭）。配列は要素ごとに label と
+#   照らし、分けられない配列と 1 つだけ選ぶ問への配列は unparsed で記録する（B12 が結び付けない）
 # 制御面は一時のホームに作る（利用者のホーム側の基点に触れない）。ネットワークは使わない
 import sys
 
@@ -43,6 +45,10 @@ QUESTIONS = [
     {"question": "確かめる層を選んでください", "header": "層",
      "options": [{"label": "ヘッダ", "description": "h"}, {"label": "本文", "description": "b"}, {"label": "状態", "description": "s"}], "multiSelect": True},
 ]
+# Desktop の Code の面の観測の問（複数選択の回答が ["自由記入のテスト", "りんご", "ぶどう"] の配列で来た問。LD-129 の (5)）
+DESKTOP_Q = {"question": "[BBV_D] 複数選択の確認です", "header": "複数",
+             "options": [{"label": "りんご", "description": "1 つめの選択肢"}, {"label": "みかん", "description": "2 つめの選択肢"},
+                         {"label": "ぶどう", "description": "3 つめの選択肢"}], "multiSelect": True}
 
 
 class Clock(object):
@@ -226,7 +232,10 @@ class AnswerRecord(AskBase):
             ("response-not-object", {"questions": QUESTIONS}, {"tool_response": "User answered: 実施する"}, "post.no_answers"),
             ("answers-not-object", {"questions": QUESTIONS, "answers": ["実施する"]}, {}, "post.no_answers"),
             ("unknown-question", {"questions": QUESTIONS, "answers": {"別の問": "実施する"}}, {}, "post.shape"),
-            ("value-not-string", {"questions": QUESTIONS, "answers": {QUESTIONS[0]["question"]: ["実施する"]}}, {}, "post.shape"),
+            # 値は文字列か配列だけ（配列は LD-129 の (5)。1 つだけ選ぶ問への配列は記録して unparsed にする。test_desktop_array_rows）
+            ("value-not-string-or-array", {"questions": QUESTIONS, "answers": {QUESTIONS[0]["question"]: {"label": "実施する"}}}, {}, "post.shape"),
+            ("value-number", {"questions": QUESTIONS, "answers": {QUESTIONS[1]["question"]: 1}}, {}, "post.shape"),
+            ("value-null", {"questions": QUESTIONS, "answers": {QUESTIONS[1]["question"]: None}}, {}, "post.shape"),
             ("questions-missing", {"answers": self.answers()}, {}, "post.shape"),
         )
         for name, tool_input, extra, code in rows:
@@ -234,6 +243,55 @@ class AnswerRecord(AskBase):
                 decision = self.post(tool_input, tool_use_id="toolu_" + name.replace("-", "_"), **extra)
                 self.assertEqual((decision.exit_code, decision.code), (0, code))
         self.assertEqual(askbind.list_records(self.deps, SID), [])
+
+    def test_desktop_observed_array(self):
+        # LD-129 の (5): Desktop の Code の面の複数選択の回答は、tool_input.answers と tool_response の answers のどちらも文字列の
+        # 配列（自由記入が先頭、続いて選んだ label。観測の形をそのまま使う）。label は発行の順、自由記入は SHA-256 だけを残す
+        self.open_window()
+        questions = [DESKTOP_Q]
+        answers = {DESKTOP_Q["question"]: ["自由記入のテスト", "りんご", "ぶどう"]}
+        for tool_use_id, tool_input, extra, source in (
+            ("toolu_desk1", {"questions": questions, "answers": answers}, {"tool_response": {"questions": questions, "answers": answers}}, "tool_input.answers"),
+            ("toolu_desk2", {"questions": questions}, {"tool_response": {"questions": questions, "answers": answers}}, "tool_response"),
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(self.pre(tool_input={"questions": questions}, tool_use_id=tool_use_id).code, "allow.ask")
+                decision = self.post(tool_input, tool_use_id=tool_use_id, pre=False, **extra)
+                self.assertEqual((decision.exit_code, decision.code), (0, "post.recorded"))
+                doc = askbind.read_record(self.deps, SID, tool_use_id)
+                self.assertEqual(doc["source"], source)
+                self.assertEqual(doc["questions_sha256"], askbind.questions_sha256(questions))
+                self.assertEqual([(item["kind"], item["labels"]) for item in doc["answers"]], [("other", ["りんご", "ぶどう"])])
+                self.assertEqual(doc["answers"][0]["other_sha256"], askbind.other_sha256("自由記入のテスト"))
+                self.assertNotIn("自由記入のテスト", self.record_text(tool_use_id))
+                # B12 の側（inbox の selected・other）と同じ 1 件分。CLI の文字列の形の記録とも同じ
+                self.assertEqual(doc["answers"], [askbind.selection_item(DESKTOP_Q, ["ぶどう", "りんご"], "自由記入のテスト")])
+                self.assertEqual(doc["answers"], askbind.answer_items(questions, {DESKTOP_Q["question"]: "りんご, ぶどう, 自由記入のテスト"}))
+
+    def test_desktop_array_rows(self):
+        # 配列の行: 分けられるものは文字列の形と同じ kind で記録し、分けられないもの（要素の重なり・自由記入が 2 つ以上・文字列でない
+        # 要素・空の要素・1 つだけ選ぶ問への配列）は unparsed で記録する（B12 が結び付けない）。空の配列は none
+        self.open_window()
+        rows = (
+            ("labels", {QUESTIONS[1]["question"]: ["状態", "ヘッダ"]}, [("none", []), ("labels", ["ヘッダ", "状態"])]),
+            ("free-text-only", {QUESTIONS[1]["question"]: [FREE_TEXT]}, [("none", []), ("other", [])]),
+            ("empty", {QUESTIONS[0]["question"]: "実施しない", QUESTIONS[1]["question"]: []}, [("label", ["実施しない"]), ("none", [])]),
+            ("duplicate", {QUESTIONS[1]["question"]: ["本文", "本文"]}, [("none", []), ("unparsed", [])]),
+            ("two-free-texts", {QUESTIONS[1]["question"]: [FREE_TEXT, "別の記入", "本文"]}, [("none", []), ("unparsed", [])]),
+            ("not-string", {QUESTIONS[1]["question"]: ["本文", 1]}, [("none", []), ("unparsed", [])]),
+            ("empty-string", {QUESTIONS[1]["question"]: ["", "本文"]}, [("none", []), ("unparsed", [])]),
+            ("single-select", {QUESTIONS[0]["question"]: ["実施する"]}, [("unparsed", []), ("none", [])]),
+            ("single-select-empty", {QUESTIONS[0]["question"]: []}, [("unparsed", []), ("none", [])]),
+        )
+        for index, (name, answers, kinds) in enumerate(rows):
+            with self.subTest(row=name):
+                tool_use_id = "toolu_rows_%d" % index
+                decision = self.post({"questions": QUESTIONS, "answers": answers}, tool_use_id=tool_use_id)
+                self.assertEqual((decision.exit_code, decision.code), (0, "post.recorded"))
+                doc = askbind.read_record(self.deps, SID, tool_use_id)
+                self.assertEqual([(item["kind"], item["labels"]) for item in doc["answers"]], kinds)
+                self.assertEqual(askbind.validate_record(doc), [])
+                self.assertNotIn(FREE_TEXT, self.record_text(tool_use_id))
 
     def test_bad_tool_use_id_and_duplicates(self):
         self.open_window()

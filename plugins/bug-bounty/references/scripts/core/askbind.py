@@ -5,10 +5,12 @@
 #   まで止めない。unknown_fields で一覧にできる）。questions_sha256 = 正規形の正規化 JSON の SHA-256（ask make の question_hash）
 # - 回答の 1 件分: {"question_sha256", "kind", "labels", "other_sha256"}（欄を省かない）。kind は label（1 つ選んだ）・labels
 #   （複数選択で label だけ）・other（自由記入がある。複数選択では一緒に選んだ label も labels に入れる）・none（回答なし）・
-#   unparsed（複数選択の回答を選択肢に分けられない。結び付けない。LD-95 の (1)）。labels は発行した選択肢の順。自由記入の本文は
-#   残さず、NFC にして前後の空白を除いた文字列の SHA-256 だけを残す
-#   - フックの側: AskUserQuestion の回答（問の文 → 文字列。複数選択は label を ", " でつないだもの。区切りは V15 で要確認）から
-#     answer_item・answer_items・build_record
+#   unparsed（複数選択の回答を選択肢に分けられない・1 つだけ選ぶ問への配列。結び付けない。LD-95 の (1)・LD-129 の (5)）。labels は
+#   発行した選択肢の順。自由記入の本文は残さず、NFC にして前後の空白を除いた文字列の SHA-256 だけを残す
+#   - フックの側: AskUserQuestion の回答（問の文 → 文字列か文字列の配列）から answer_item・answer_items・build_record。1 つだけ
+#     選ぶ問は文字列。複数選択は、CLI が label を ", " でつないだ 1 つの文字列（自由記入も同じ区切りで後ろに付く）、Desktop の Code
+#     の面が文字列の配列（自由記入が先頭、続いて選んだ label）。配列は要素ごとに label と完全一致で照らす（split_list。LD-129 の
+#     (5)）。どちらの形でも 1 件分の形は同じ
 #   - B12 の側: inbox の回答（selected・other）から selection_item。両者が一致するときだけ受け付ける（bind）
 # - 記録: control/{session_id}/answers/{tool_use_id}.json（bb.answer-record/1。書くのは記録のフック。窓が開いているときだけ）。
 #   使用済みの印: control/{session_id}/answers-used/{tool_use_id}.json（bb.answer-used/1。reason は bound〔B12 が結び付けた〕か
@@ -52,7 +54,8 @@ MAX_QUESTIONS = 16
 MAX_OPTIONS = 16
 # 複数選択の回答を label に分けるのは、選択肢がこの数までのとき（並べ方を数え上げる。ask make は 3 択以内、AskUserQuestion は 4 択以内）
 MAX_SPLIT_OPTIONS = 4
-# AskUserQuestion の複数選択の回答の区切り（Claude Agent SDK の文書の形。実機の形は V15 で確かめる）
+# AskUserQuestion の複数選択の回答を 1 つの文字列で返す面（CLI）の区切り（実機で確かめた形。Desktop の Code の面は文字列の配列で
+# 返す〔split_list〕。LD-129 の (5)）
 SEPARATOR = ", "
 RECORD_MAX_BYTES = 256 * 1024
 # bind の理由（ask record が、結び付かないときの display の文をこの理由で選ぶ）
@@ -264,42 +267,85 @@ def split_multi(raw, labels):
     return frozenset(), raw, not _mentions_label(raw, labels)
 
 
+def split_list(raw, labels):
+    """複数選択の回答の文字列の配列（Desktop の Code の面の形。自由記入〔その他〕が先頭、続いて選んだ label。LD-129 の (5)）を
+    (選んだ label の集合, 自由記入か None, 分けられたか) に分ける。
+    - 要素ごとに選択肢の label と完全一致で照らす。label でない要素は自由記入（normalize_other を通す。1 つまで）。要素の順は問わない
+    - 文字列でない要素・空の文字列か空白だけの要素・同じ要素の重なり・自由記入が 2 つ以上のときは、分けられない（第 3 の値が
+      False。利用者の選択を落とさないよう、結び付けない）。空の配列は呼び手が none にする"""
+    chosen = set()
+    other = None
+    seen = set()
+    for element in raw:
+        if not isinstance(element, str) or element in seen:
+            return frozenset(), None, False
+        seen.add(element)
+        if element in labels:
+            chosen.add(element)
+            continue
+        note = normalize_other(element)
+        if note is None or other is not None:
+            return frozenset(), None, False
+        other = note
+    return frozenset(chosen), other, True
+
+
+def _list_text(raw):
+    """分けられない配列の回答の other_sha256 の元（正規化 JSON の文字列。比べには使わず、本文は SHA-256 にだけ入る）。JSON に
+    できない値（Python から直に渡した値）は AskShapeError"""
+    try:
+        return jsonio.canonical(raw)
+    except (TypeError, ValueError, RecursionError):
+        raise AskShapeError("回答の配列を JSON にできません")
+
+
 def answer_item(question, raw):
-    """フックの側の 1 件分。raw は AskUserQuestion の回答の文字列（その問の回答が無ければ None）"""
+    """フックの側の 1 件分。raw は AskUserQuestion の回答（その問の回答が無ければ None）: 文字列か、複数選択の文字列の配列
+    （LD-129 の (5)。空の配列は none。1 つだけ選ぶ問への配列は、空の配列も含めて unparsed）"""
     canon = canonical_question(question)
     text = canon["question"]
     if raw is None:
         return _item(text, "none")
-    raw = _text(raw, "回答")
-    if normalize_other(raw) is None:
-        return _item(text, "none")
     labels = _labels_of(canon)
-    if not canon["multiSelect"]:
-        if raw in labels:
-            return _item(text, "label", [raw])
-        return _item(text, "other", (), raw)
-    chosen, other, parsed = split_multi(raw, labels)
-    if not parsed:
-        return _item(text, "unparsed", (), raw)
+    if isinstance(raw, list):
+        if not canon["multiSelect"]:
+            return _item(text, "unparsed", (), _list_text(raw))
+        if not raw:
+            return _item(text, "none")
+        chosen, other, parsed = split_list(raw, labels)
+        if not parsed:
+            return _item(text, "unparsed", (), _list_text(raw))
+    else:
+        raw = _text(raw, "回答")
+        if normalize_other(raw) is None:
+            return _item(text, "none")
+        if not canon["multiSelect"]:
+            if raw in labels:
+                return _item(text, "label", [raw])
+            return _item(text, "other", (), raw)
+        chosen, other, parsed = split_multi(raw, labels)
+        if not parsed:
+            return _item(text, "unparsed", (), raw)
     if other is None:
         return _item(text, "labels", _ordered(chosen, labels))
     return _item(text, "other", _ordered(chosen, labels), other)
 
 
 def answer_items(questions, answers):
-    """フックの側の回答の記録の answers（問の順）。answers は AskUserQuestion の回答（問の文 → 文字列）。
-    問の文が重なる・回答の鍵に問の文の外がある・値が文字列でないときは AskShapeError（記録しない）"""
+    """フックの側の回答の記録の answers（問の順）。answers は AskUserQuestion の回答（問の文 → 文字列か文字列の配列）。
+    問の文が重なる・回答の鍵に問の文の外がある・値が文字列でも配列でもないときは AskShapeError（記録しない）。配列の要素の形の
+    違い（文字列でない要素など）は answer_item が unparsed にする（記録はするが結び付けない）"""
     canon = canonical_questions(questions)
     texts = [question["question"] for question in canon]
     if len(set(texts)) != len(texts):
         raise AskShapeError("同じ文の問が 2 つあり、回答を問に結び付けられません")
     if not isinstance(answers, dict):
-        raise AskShapeError("回答が「問の文 → 文字列」の対応ではありません")
+        raise AskShapeError("回答が「問の文 → 回答」の対応ではありません")
     for key, value in answers.items():
         if not isinstance(key, str) or key not in texts:
             raise AskShapeError("回答の鍵に、問の文に無いものがあります")
-        if not isinstance(value, str):
-            raise AskShapeError("回答の値が文字列ではありません")
+        if not isinstance(value, (str, list)):
+            raise AskShapeError("回答の値が文字列でも配列でもありません")
     return [answer_item(question, answers.get(question["question"])) for question in canon]
 
 

@@ -1,6 +1,8 @@
 # core/askbind（AskUserQuestion の問の正規形とハッシュ・回答の 1 件分・回答の記録と使用済みの印・結び付け）の L1（LD-86 の (1)(3)(4)）
 # - 問の正規形: 5 欄を問と選択肢の順のまま・欠けた欄と型の違いは作らない・ほかの欄は入れない（ask make の question_hash と同じ値）
 # - 回答の 1 件分: 表 tables/ld86_answer_items.json（フックの側の answer_item と B12 の側の selection_item の一致・不一致）
+# - 配列の回答（LD-129 の (5)。Desktop の Code の面の複数選択は文字列の配列で、自由記入が先頭）: 表 ARRAY_ROWS・UNPARSED_ARRAYS と、
+#   文字列の形との一致・記録・bind（DesktopArrays・DesktopArrayBinding）
 # - 記録の形・置き場所・O_EXCL の使用済みの印・bind の理由（no_session・missing・duplicate・used・mismatch）
 import sys
 
@@ -158,7 +160,9 @@ class AnswerItems(unittest.TestCase):
         self.assertEqual([item["kind"] for item in items], ["label", "labels"])
         # 回答の無い問は none
         self.assertEqual(askbind.answer_items(questions, {questions[0]["question"]: "中止"})[1]["kind"], "none")
-        for bad in ({"別の問": "中止"}, {questions[0]["question"]: ["中止"]}, [("x", "y")], None):
+        # 値は文字列か配列だけ（配列は LD-129 の (5)。1 つだけ選ぶ問への配列は記録して unparsed にする。DesktopArrays を参照）
+        bad_values = ({questions[0]["question"]: 1}, {questions[0]["question"]: None}, {questions[0]["question"]: {"label": "中止"}}, {questions[1]["question"]: True})
+        for bad in ({"別の問": "中止"},) + bad_values + ([("x", "y")], None):
             with self.subTest(answers=str(bad)[:30]):
                 with self.assertRaises(askbind.AskShapeError):
                     askbind.answer_items(questions, bad)
@@ -386,6 +390,189 @@ class Storage(unittest.TestCase):
     def test_bind_with_bad_issued_time_is_missing(self):
         self.write("toolu_1", "中止")
         self.assertEqual(self.bind(self.expected(["中止"]), issued_at="2026-11-23"), (None, "missing"))
+
+
+# ---- LD-129 の (5): 配列の回答（Desktop の Code の面の複数選択。自由記入〔その他〕が先頭、続いて選んだ label）----
+
+# Desktop の Code の面の観測の問（PostToolUse の tool_input.answers の値が ["自由記入のテスト", "りんご", "ぶどう"] だった問）
+DESKTOP_QUESTIONS = {
+    "desktop": {
+        "question": "[BBV_D] 複数選択の確認です",
+        "header": "複数",
+        "options": [
+            {"label": "りんご", "description": "1 つめの選択肢"},
+            {"label": "みかん", "description": "2 つめの選択肢"},
+            {"label": "ぶどう", "description": "3 つめの選択肢"},
+        ],
+        "multiSelect": True,
+    },
+    # 5 択（文字列の形は MAX_SPLIT_OPTIONS の 4 択までしか分けない。配列は選択肢の数によらず分ける）
+    "wide": {"question": "5 択の複数選択", "header": "5 択", "options": [{"label": name, "description": "d"} for name in "ABCDE"], "multiSelect": True},
+}
+OBSERVED = ["自由記入のテスト", "りんご", "ぶどう"]
+NFD_GA = chr(0x304B) + chr(0x3099)
+NFC_GA = chr(0x304C)
+# 分けられる配列: (行の ID, 問の名前, 配列の回答, 期待〔kind・labels・自由記入の比べる文字列〕, 同じ回答の inbox〔selected・other〕)
+ARRAY_ROWS = (
+    ("desk-01-observed", "desktop", OBSERVED, ("other", ["りんご", "ぶどう"], "自由記入のテスト"), (["りんご", "ぶどう"], "自由記入のテスト")),
+    ("desk-02-labels-any-order", "desktop", ["ぶどう", "りんご"], ("labels", ["りんご", "ぶどう"], None), (["ぶどう", "りんご"], None)),
+    ("desk-03-one-label", "desktop", ["みかん"], ("labels", ["みかん"], None), (["みかん"], None)),
+    ("desk-04-all-labels", "desktop", ["みかん", "ぶどう", "りんご"], ("labels", ["りんご", "みかん", "ぶどう"], None), (["りんご", "みかん", "ぶどう"], None)),
+    ("desk-05-free-text-only", "desktop", ["自由記入のテスト"], ("other", [], "自由記入のテスト"), ([], "自由記入のテスト")),
+    ("desk-06-free-text-last", "desktop", ["りんご", "自由記入のテスト"], ("other", ["りんご"], "自由記入のテスト"), (["りんご"], "自由記入のテスト")),
+    ("desk-07-free-text-nfc-strip", "desktop", [" " + NFD_GA + " ", "ぶどう"], ("other", ["ぶどう"], NFC_GA), (["ぶどう"], NFC_GA)),
+    # label と完全一致しない要素は、label に似ていても自由記入（label の選択にしない）
+    ("desk-08-label-like-free-text", "desktop", [" りんご"], ("other", [], "りんご"), ([], " りんご")),
+    # 区切りの文字を含む label も、配列なら分けられる（文字列の形の ld86a-024 は分けられない）
+    ("desk-09-comma-label", "comma", ["A, B"], ("labels", ["A, B"], None), (["A, B"], None)),
+    ("desk-10-comma-labels", "comma", ["B", "A"], ("labels", ["A", "B"], None), (["A", "B"], None)),
+    ("desk-11-wide", "wide", ["E", "A"], ("labels", ["A", "E"], None), (["A", "E"], None)),
+    ("desk-12-contract", "multi", ["顧客に確認中", "AI サービスでの処理"], ("other", ["AI サービスでの処理"], "顧客に確認中"), (["AI サービスでの処理"], "顧客に確認中")),
+    # 空の配列は回答なし（none）
+    ("desk-13-empty", "desktop", [], ("none", [], None), ([], None)),
+)
+# 分けられない配列（unparsed。結び付けない）: (行の ID, 問の名前, 配列の回答)
+UNPARSED_ARRAYS = (
+    ("desk-u01-duplicate-label", "desktop", ["りんご", "りんご"]),
+    ("desk-u02-duplicate-with-free-text", "desktop", ["自由記入のテスト", "りんご", "りんご"]),
+    ("desk-u03-two-free-texts", "desktop", ["自由記入のテスト", "別の記入", "りんご"]),
+    ("desk-u04-same-free-text-twice", "desktop", ["自由記入のテスト", "自由記入のテスト"]),
+    ("desk-u05-free-texts-equal-after-nfc", "desktop", [NFD_GA, NFC_GA]),
+    ("desk-u06-number", "desktop", [1, "りんご"]),
+    ("desk-u07-null", "desktop", [None]),
+    ("desk-u08-nested-array", "desktop", [["りんご"]]),
+    ("desk-u09-object", "desktop", [{"label": "りんご"}]),
+    ("desk-u10-bool", "desktop", ["りんご", True]),
+    ("desk-u11-empty-string", "desktop", ["", "りんご"]),
+    ("desk-u12-blank", "desktop", ["   "]),
+    ("desk-u13-ideographic-space", "desktop", [chr(0x3000)]),
+    # 1 つだけ選ぶ問への配列（空の配列も含む）
+    ("desk-u14-single-select", "single", ["中止"]),
+    ("desk-u15-single-select-empty", "single", []),
+    ("desk-u16-single-select-free-text", "single", ["やっぱり後で"]),
+)
+
+
+def any_question(name):
+    return copy.deepcopy(DESKTOP_QUESTIONS[name]) if name in DESKTOP_QUESTIONS else question(name)
+
+
+def labels_in(q, raw):
+    """配列の回答のうち、その問の label と完全一致する要素（重なりを除く）"""
+    labels = [option["label"] for option in q["options"]]
+    return sorted(set(value for value in raw if isinstance(value, str) and value in labels))
+
+
+class DesktopArrays(unittest.TestCase):
+    """配列の回答の 1 件分（LD-129 の (5)）。要素ごとに label と完全一致で照らし、label でない要素は自由記入（1 つまで）。
+    1 件分の形（kind・labels・other_sha256）は文字列の形と同じで、B12 の側の selection_item と比べられる"""
+
+    def test_array_rows(self):
+        for row_id, name, raw, (kind, labels, other), (selected, inbox_other) in ARRAY_ROWS:
+            with self.subTest(row=row_id):
+                q = any_question(name)
+                item = askbind.answer_item(q, raw)
+                self.assertEqual(item, expected_item(q, {"kind": kind, "labels": labels, "other": other}))
+                self.assertEqual(askbind.selection_item(q, selected, inbox_other), item)
+
+    def test_label_like_free_text_is_not_a_label(self):
+        # 前後に空白のある「りんご」を label の選択と申告した inbox は一致しない（自由記入を肯定の選択にしない）
+        q = any_question("desktop")
+        self.assertNotEqual(askbind.selection_item(q, ["りんご"], None), askbind.answer_item(q, [" りんご"]))
+
+    def test_unparsed_arrays(self):
+        for row_id, name, raw in UNPARSED_ARRAYS:
+            with self.subTest(row=row_id):
+                q = any_question(name)
+                item = askbind.answer_item(q, raw)
+                self.assertEqual((item["kind"], item["labels"]), ("unparsed", []))
+                self.assertRegex(item["other_sha256"], "^[0-9a-f]{64}$")
+                self.assertEqual(item["question_sha256"], jsonio.sha256_hex(q["question"]))
+                # 自由記入の本文は残さない
+                self.assertNotIn("自由記入のテスト", json.dumps(item, ensure_ascii=False))
+                # inbox の回答（selection_item）は unparsed にならないので、どの申告とも一致しない
+                for selected, other in (([], None), (labels_in(q, raw), None), ([], "自由記入のテスト")):
+                    try:
+                        side = askbind.selection_item(q, selected, other)
+                    except askbind.AskShapeError:
+                        continue
+                    self.assertNotEqual(side, item)
+
+    def test_same_item_as_the_cli_string(self):
+        # 同じ選び方なら、Desktop の配列と CLI の文字列（", " でつなぐ。自由記入は後ろ）の 1 件分は同じ（B12 から見て違いが無い）
+        rows = (
+            ("desktop", OBSERVED, "りんご, ぶどう, 自由記入のテスト"),
+            ("desktop", ["ぶどう", "りんご"], "りんご, ぶどう"),
+            ("desktop", ["自由記入のテスト"], "自由記入のテスト"),
+            ("desktop", [], None),
+            ("desktop", [], ""),
+            ("multi", ["個人データの取り決め", "AI サービスでの処理"], "AI サービスでの処理, 個人データの取り決め"),
+            ("multi", ["確認中", "AI サービスでの処理", "返却・削除の取り決め"], "AI サービスでの処理, 確認中, 返却・削除の取り決め"),
+        )
+        for name, array, text in rows:
+            with self.subTest(array=array, text=text):
+                q = any_question(name)
+                self.assertEqual(askbind.answer_item(q, array), askbind.answer_item(q, text))
+
+    def test_answer_items_and_record(self):
+        questions = [question("single"), any_question("desktop")]
+        answers = {questions[0]["question"]: "中止", questions[1]["question"]: list(OBSERVED)}
+        self.assertEqual([item["kind"] for item in askbind.answer_items(questions, answers)], ["label", "other"])
+        doc = askbind.build_record("toolu_desk_1", at(5), questions, answers, "tool_input.answers")
+        self.assertEqual(askbind.validate_record(doc), [])
+        self.assertEqual(doc["answers"][1]["labels"], ["りんご", "ぶどう"])
+        self.assertEqual(doc["answers"][1]["other_sha256"], jsonio.sha256_hex("自由記入のテスト"))
+        self.assertNotIn("自由記入のテスト", json.dumps(doc, ensure_ascii=False))
+        # 分けられない配列と、1 つだけ選ぶ問への配列も、記録の形（unparsed は labels が空で other_sha256 がある）を通る
+        answers = {questions[0]["question"]: ["中止"], questions[1]["question"]: ["りんご", "りんご"]}
+        doc = askbind.build_record("toolu_desk_2", at(5), questions, answers, "tool_response")
+        self.assertEqual([item["kind"] for item in doc["answers"]], ["unparsed", "unparsed"])
+        self.assertEqual(askbind.validate_record(doc), [])
+
+
+class DesktopArrayBinding(unittest.TestCase):
+    """配列の回答の記録も、文字列の記録と同じ bind の規則で結び付く。分けられない配列は unparsed で結び付けず、使用済みにしない"""
+
+    def setUp(self):
+        self.home = lib.Home()
+        safe_io.ensure_dir(paths.session_dir(self.home.deps, SID), self.home.roots)
+        self.questions = [any_question("desktop")]
+        self.digest = askbind.questions_sha256(self.questions)
+        self.home.clock.advance(1000)
+
+    def tearDown(self):
+        self.home.close()
+
+    def write(self, tool_use_id, raw, seconds=5):
+        doc = askbind.build_record(tool_use_id, at(seconds), self.questions, {self.questions[0]["question"]: raw}, "tool_input.answers")
+        self.assertTrue(askbind.write_record(self.home.deps, SID, doc))
+        return doc
+
+    def bind(self, selected, other=None, issued=0):
+        expected = [askbind.selection_item(self.questions[0], selected, other)]
+        return askbind.bind(self.home.deps, SID, self.digest, at(issued), at(0), expected, lib.RUN_ID, "approve")
+
+    def test_observed_array_binds_once(self):
+        self.write("toolu_desk", list(OBSERVED))
+        # 自由記入を落とした inbox・選択を足した inbox は一致しない（使用済みにもしない）
+        self.assertEqual(self.bind(["りんご", "ぶどう"]), (None, "mismatch"))
+        self.assertEqual(self.bind(["りんご", "みかん", "ぶどう"], "自由記入のテスト"), (None, "mismatch"))
+        self.assertFalse(askbind.is_used(self.home.deps, SID, "toolu_desk"))
+        # inbox の selected の順は問わない
+        doc, why = self.bind(["ぶどう", "りんご"], "自由記入のテスト")
+        self.assertEqual((doc["tool_use_id"], why), ("toolu_desk", None))
+        self.assertEqual(self.bind(["ぶどう", "りんご"], "自由記入のテスト"), (None, "used"))
+
+    def test_unparsed_arrays_are_not_bound(self):
+        for index, (row_id, name, raw) in enumerate(row for row in UNPARSED_ARRAYS if row[1] == "desktop"):
+            with self.subTest(row=row_id):
+                # 発行ごとに時刻をずらし、前の行の記録を数えない（どれも今〔+1000 秒〕より前）
+                issued = 10 * (index + 1)
+                tool_use_id = "toolu_bad_%d" % index
+                self.write(tool_use_id, raw, seconds=issued + 5)
+                for selected, other in ((labels_in(self.questions[0], raw), None), ([], "自由記入のテスト"), ([], None)):
+                    self.assertEqual(self.bind(selected, other, issued=issued), (None, "unparsed"))
+                self.assertFalse(askbind.is_used(self.home.deps, SID, tool_use_id))
 
 
 if __name__ == "__main__":

@@ -1825,6 +1825,16 @@ th_answer_file toolu_post4
 if th_has_python; then
   th_result hk-p-free-text-hashed "$([[ $TH_ANSWER == *'"kind":"other"'* && $TH_ANSWER != *'自由記入の本文'* ]] || printf ' 自由記入の扱いが違う')"
 fi
+# LD-129 の (5): Desktop の Code の面の複数選択の回答は文字列の配列（自由記入が先頭、続いて選んだ label。観測の形）。label と完全
+# 一致で照らし、label は発行の順、自由記入は SHA-256 だけを残す
+TH_ASK_QM='[{"question":"複数選択の確認です","header":"複数","options":[{"label":"りんご","description":"1"},{"label":"みかん","description":"2"},{"label":"ぶどう","description":"3"}],"multiSelect":true}]'
+th_ask_pre toolu_post7 hk-p-pre7 "{\"questions\":$TH_ASK_QM}"
+th_post_input "{\"questions\":$TH_ASK_QM,\"answers\":{\"複数選択の確認です\":[\"自由記入の本文\",\"ぶどう\",\"りんご\"]}}" '' toolu_post7
+th_pycheck hk-p-desktop-array 0 - post.recorded
+th_answer_file toolu_post7
+if th_has_python; then
+  th_result hk-p-desktop-array-file "$([[ $TH_ANSWER == *'"kind":"other"'* && $TH_ANSWER == *'"labels":["りんご","ぶどう"]'* && $TH_ANSWER != *'自由記入の本文'* ]] || printf ' 配列の回答の記録の形が違う（%s）' "${TH_ANSWER:0:200}")"
+fi
 # NUL の入り・記録した python を確かめられない・期限切れの窓 → 記録しない（止めもしない）
 printf '{"session_id":"%s","hook_event_name":"PostToolUse"\0,"tool_name":"AskUserQuestion"}' "$TH_SID" >"$TH_IN"
 th_check hk-p-nul 0 - -

@@ -2054,7 +2054,8 @@ def ask_pre_allowed(deps, sid, tool_use_id):
 
 
 def _answers_of(data):
-    """(回答〔問の文 → 文字列〕, 出どころ) か (None, None)。入力の answers の欄を先に見て、無ければ tool_response の answers"""
+    """(回答〔問の文 → 文字列か文字列の配列。配列は Desktop の Code の面の複数選択。値の読み方は core/askbind の answer_item。
+    LD-129 の (5)〕, 出どころ) か (None, None)。入力の answers の欄を先に見て、無ければ tool_response の answers"""
     tool_input = data.get("tool_input")
     if isinstance(tool_input, dict) and isinstance(tool_input.get("answers"), dict):
         return tool_input["answers"], "tool_input.answers"
