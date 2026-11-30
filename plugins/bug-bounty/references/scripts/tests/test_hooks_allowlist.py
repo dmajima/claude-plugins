@@ -5,6 +5,8 @@
 # - hooks.json の形（shell bash・PreToolUse と PostToolUse は timeout 30・SessionStart と SessionEnd は 10〔LD-121 の (4)〕・一段目の
 #   ホームの規則〔LD-120 の (1)〕）と、onFailure を使わないこと（OP-11）
 # - guard.sh のシェルの道具の名前・側・鍵の一覧と締め切りの定数が、許可名の /2 の command_tools と guard.py と同じこと
+# - LD-129 の (4): 進捗の道具（progress_tools）を、guard.py が fast_path と同じく読み込み、guard.sh の bash の段（窓の中・封印のモード・
+#   錨のある窓）も高速経路で通すこと
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -13,6 +15,8 @@ sys.stderr.reconfigure(encoding="utf-8")
 import json
 import os
 import re
+import subprocess
+import tempfile
 import unittest
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
@@ -20,9 +24,11 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
-from core import askbind, envpolicy, paths, schema, window  # noqa: E402
+from core import askbind, envpolicy, paths, schema, surface, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
+from test_entry_bbsh import BASH  # noqa: E402  （Git Bash か POSIX の bash の探し方は bb.sh の試験と同じ）
+from test_hooks_guard import RUN, SID, GuardBase, hook_input  # noqa: E402  （窓と封印の偽物は guard の試験と同じ）
 
 PLUGIN = paths.plugin_root()
 ALLOWLIST = os.path.join(PLUGIN, "references", "safety", "window-allowlist.json")
@@ -59,7 +65,10 @@ class AllowlistFile(unittest.TestCase):
         self.assertEqual(self.data["schema"], "bb.window-allowlist/2")
         # AskUserQuestion は回答の欄（answers・annotations）を確かめるので高速経路に入れない（LD-86 の (2)）
         self.assertEqual(self.data["fast_path"], ["Read", "Grep", "Glob", "ToolSearch", "SubagentHandback", "TaskStop"])
-        self.assertEqual(self.data["progress_tools"], [])
+        # LD-129 の (4): Desktop の Code の面でモデルが自分で呼ぶ、画面の計画と締めくくりの表示だけの道具（vchecks/D の観測）
+        self.assertEqual(self.data["progress_tools"], ["mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up"])
+        self.assertEqual((self.data["observed"]["client_version"], self.data["observed"]["date"]), ("2.1.330", "2026-11-30"))
+        self.assertIn("vchecks/D/results.md", self.data["observed"]["source"])
         self.assertEqual(self.data["conditional"], {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills",
                                                     "AskUserQuestion": "ask_fields"})
         self.assertEqual(self.data["ask_denied_keys"], ["answers", "annotations"])
@@ -109,6 +118,90 @@ class AllowlistFile(unittest.TestCase):
         self.assertNotIn("\\", text)
         self.assertNotIn("\r", text)
         self.assertLessEqual(text.count("\n"), 300)
+
+
+class ProgressTools(GuardBase):
+    """LD-129 の (4): progress_tools の 2 つの名前を、guard.py が fast_path と同じく読み込んで通す（窓の中は allow.fast、封印のモードは
+    allow.sealed_fast。パスの欄を持たないので入力によらない）。同じ面の Desktop の道具のほかの名前（mcp__ccd_session__ など）は今のまま
+    止める。guard.py は編集しない（読み込みの作りの試験）"""
+
+    NAMES = ("mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up")
+    # 観測した入力の鍵（vchecks/D の bbv-d の記録の Pre の tool_input）
+    INPUTS = {"mcp__ccd_turn__update_plan": {"items": [{"content": "x", "status": "pending"}], "scope": "turn", "advance": True},
+              "mcp__ccd_turn__wrap_up": {"recap": "x"}}
+
+    def test_loaded_like_fast_path(self):
+        data = read_json(ALLOWLIST)
+        allow = guard.Allowlist(data)
+        for name in self.NAMES:
+            with self.subTest(name=name):
+                self.assertIn(name, allow.fast)
+                self.assertIn(name, allow.names)
+                self.assertIn(name, allow.names_for("vm"))
+                self.assertNotIn(name, allow.always_deny)
+                self.assertNotIn(name, allow.conditional)
+                self.assertIsNone(allow.table.side_of(name))
+                self.assertEqual(allow.table.file_paths(name), ())
+                self.assertNotIn(name, guard.PATH_FIELDS)
+        # 許可名の /2 の規則（fast_path・進捗・常に止めるの重なり）にも合う
+        self.assertEqual(surface.allowlist_errors(data), [])
+        # 進捗の道具の名前を常に止める道具に入れた許可名は読めない
+        broken = read_json(ALLOWLIST)
+        broken["always_deny"].append(self.NAMES[0])
+        with self.assertRaises(guard.AllowlistError):
+            guard.Allowlist(broken)
+
+    def test_window_and_sealed_decisions(self):
+        self.open_window()
+        for name in self.NAMES:
+            for tool_input in (self.INPUTS[name], {}, {"items": "x", "recap": 1}):
+                with self.subTest(name=name, tool_input=tool_input):
+                    self.assertEqual(self.decide(hook_input(name, tool_input)).code, "allow.fast")
+        for other in ("mcp__ccd_session__mark_chapter", "mcp__ccd_turn__other", "mcp__ccd_session_mgmt__set_session_permission_mode"):
+            with self.subTest(other=other):
+                self.assertEqual(self.decide(hook_input(other, {})).code, "deny.not_allowed")
+        # 封印のモード（窓を閉じた後）でも通す
+        window.close_window(self.deps, SID)
+        window.create_seal(self.deps, SID, RUN)
+        for name in self.NAMES:
+            with self.subTest(sealed=name):
+                self.assertEqual(self.decide(hook_input(name, self.INPUTS[name])).code, "allow.sealed_fast")
+        self.assertEqual(self.decide(hook_input("mcp__ccd_session__mark_chapter", {})).code, "deny.sealed")
+
+    @unittest.skipIf(BASH is None, "環境: bash が見つからない")
+    def test_bash_stage_passes_them(self):
+        # guard.sh の bash の段だけで決まる所（窓の中の高速経路・封印のモード〔guard_sealed〕・錨のある窓〔guard_anchored_window〕）でも、
+        # 2 つの名前は高速経路の 0 で通り、ほかの mcp__ccd_ の名前は通さない（封印のモードは 2、錨のある窓は錨の python の確かめで 2）。
+        # 関数の定義だけを読み込み（source guard.sh --source-only）、先頭 4 KB の入力を直に渡す（test_hooks_seal の SealedParity と同じ）
+        tools = [(name, self.INPUTS[name], "0") for name in self.NAMES] + [("mcp__ccd_session__mark_chapter", {}, "2"), ("mcp__ccd_turn__other", {}, "2")]
+        inputs = os.path.join(self.tmp, "inputs.txt")
+        with open(inputs, "w", encoding="utf-8", newline="\n") as handle:
+            for tool, tool_input, _expect in tools:
+                handle.write(json.dumps(json.loads(hook_input(tool, tool_input).decode("utf-8")), ensure_ascii=False, separators=(",", ":")) + "\n")
+        base = os.path.join(self.tmp, "anchored")
+        script = (
+            'source "$GUARD_SH_PATH" --source-only || exit 3\n'
+            'GUARD_SID=%s\nGUARD_SEAL="$BASE/seal.json"\nGUARD_BASE="$BASE"\nGUARD_A_RUN=%s\n'
+            'while IFS= read -r h; do\n'
+            '  ( GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_in_window "$BASE/window.json" ) >/dev/null 2>&1; w=$?\n'
+            '  ( GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_sealed ) >/dev/null 2>&1; s=$?\n'
+            '  ( GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; guard_anchored_window ) >/dev/null 2>&1; a=$?\n'
+            '  echo "$w $s $a"\n'
+            'done <"$INPUTS"\n' % (SID, RUN)
+        )
+        env = envpolicy.child_env()
+        env.update({"GUARD_SH_PATH": os.path.join(_SCRIPTS, "hooks", "guard.sh").replace("\\", "/"), "BASE": base.replace("\\", "/"),
+                    "INPUTS": inputs.replace("\\", "/"), "CLAUDE_PLUGIN_ROOT": "/plug"})
+        done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+        lines = done.stdout.splitlines()
+        self.assertEqual(len(lines), len(tools), done.stderr[:500])
+        for (tool, _tool_input, expect), line in zip(tools, lines):
+            window_code, sealed_code, anchored_code = line.split(" ")
+            with self.subTest(tool=tool):
+                self.assertEqual((sealed_code, anchored_code), (expect, expect))
+                if expect == "0":
+                    # 窓の中の高速経路（印を読む前に 0。ほかの名前の窓の中の判定は python の段で、上の test_window_and_sealed_decisions）
+                    self.assertEqual(window_code, "0")
 
 
 class GuardShellConstants(unittest.TestCase):

@@ -13,6 +13,11 @@
 #   窓を開くときは attended と provisional_issued を判定の前に戻す（M5）
 # - 分かれた形で窓を開いた実行の B04〜B30 は、判定の記録の写しで自分の命令の allow の行を探して使用済みとして残し、無ければ
 #   HOOK_NOT_CONFIRMED で止める（N1・N8）
+# 0.1.0 の面の絞り込み（LD-129 の (2)(3)。bash の段の B01 が先に止め、ここはその後の段）:
+# - B01 の --base work は、面の表の cowork の enabled が偽なら SURFACE_UNSUPPORTED（細目 split）で止める（作業フォルダの確かめより前）
+# - B03 の判定が対応の外の面（surface.is_unsupported。端末のシェルの入口の値が一覧に無い・仮想マシンのシェル）なら、窓を開かずに
+#   SURFACE_UNSUPPORTED（細目 entrypoint・split。終了コード 10・session end へ）で止め、state の surface に残す
+# - その実行の B04〜B30 は、state の surface が対応の外の面なら SURFACE_UNSUPPORTED で止める（知らない面で診断を進めない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -148,12 +153,29 @@ VERSION_MESSAGE = "フックの側の Claude Code の版（%s）は、面の表�
 # B04〜B30 で判定の記録の写しに自分の命令の allow の行が無い（12 の 3.4.4 の 7）
 HOOK_LINE_MESSAGE = "フックの判定の記録が見つからないため止めました"
 HOOK_LINE_IMPACT = "フックが通した記録を確かめられない命令を実行していない（窓を開いたセッションは封印のモードのまま。続きの作業は新しいセッションで行う）"
-# surface.decide の不合格の理由 → state.hook.detail（13-desktop-contracts の 4.11。split_check は照合ごとの detail）
-SURFACE_DETAILS = {"profiles": "surface_table", "copies": "copies", "tool": "tool_unknown", "side_base": "side_base"}
+# surface.decide の不合格の理由 → state.hook.detail（13-desktop-contracts の 4.11。split_check は照合ごとの detail。entrypoint・
+# disabled は対応の外の面で、B03 は SURFACE_UNSUPPORTED で止める。LD-129 の (2)(3)）
+SURFACE_DETAILS = {"profiles": "surface_table", "copies": "copies", "tool": "tool_unknown", "side_base": "side_base",
+                   "entrypoint": "surface_unsupported", "disabled": "surface_unsupported"}
 DETAIL_MESSAGES = {"copies": COPIES_MESSAGE, "surface_table": SURFACE_TABLE_MESSAGE, "tool_unknown": TOOL_UNKNOWN_MESSAGE, "side_base": SIDE_BASE_MESSAGE}
 # フックの開く段の allow の行の符号（13-desktop-contracts の 4.9。O2 が書く）と、窓の中の bb.sh の命令の符号の頭
 OPEN_LINE_CODE = "allow.open"
 FORM_LINE_PREFIX = "allow.form."
+
+# ---- 0.1.0 の面の絞り込み（LD-129 の (2)(3)。理由コード SURFACE_UNSUPPORTED の細目と表示の 1 行目）----
+SURFACE_UNSUPPORTED = "SURFACE_UNSUPPORTED"
+# surface.decide の対応の外の理由 → SURFACE_UNSUPPORTED の細目（bash の段の B01 の細目 remote・entrypoint・split と同じ名前）
+UNSUPPORTED_DETAILS = {"entrypoint": "entrypoint", "disabled": "split"}
+# 表示の 1 行目（entrypoint の %s は、形を確かめた入口の値〔[A-Za-z0-9._-] の 64 文字まで〕の「値」の、か、無いか形が違う）
+UNSUPPORTED_MESSAGES = {
+    "entrypoint": "フックの環境の入口の値（CLAUDE_CODE_ENTRYPOINT）が%sため止めました（この版で使える面は Claude Code の CLI と Claude Desktop の Code の面だけです）",
+    "split": "Cowork の分かれた形（--base work・仮想マシンのシェル）は、この版では使えないため止めました",
+}
+UNSUPPORTED_ENTRY_SHOWN = "「%s」の"
+UNSUPPORTED_ENTRY_NONE = "無いか形が違う"
+# B03 と B04〜B30 の停止の影響の文（B01 の一覧の影響の文〔作業フォルダを作っていない〕は、作業フォルダを作った後の段に合わない）
+UNSUPPORTED_IMPACT = "診断を始めていない（窓を開いていない。この実行は session end で終える）"
+UNSUPPORTED_RUN_MESSAGE = "この実行は、B03（canary check）で対応の外の面と判定されたため止めました"
 
 
 class UsageError(BBError):
@@ -428,14 +450,30 @@ def _work_pending_fields(deps):
 # ---- B01 session start（python の段）----
 
 
+def split_disabled_error():
+    """LD-129 の (3): 分かれた形を使わない面の表（cowork の enabled が偽か、表を読めない）での B01 の --base work の停止
+    （終了コード 10。bash の段の B01 が先に止める。その写し）"""
+    stop = reasons.book().stop(SURFACE_UNSUPPORTED, detail=UNSUPPORTED_DETAILS["disabled"])
+    return BBError(UNSUPPORTED_MESSAGES["split"], exit_code=10, reasons=[SURFACE_UNSUPPORTED], stop=stop)
+
+
+def split_enabled():
+    """面の表の cowork の enabled が真か（読めない・形が違えば偽。止める向き）"""
+    profiles, _table = surface_tables()
+    return profiles is not None and profiles.split_enabled()
+
+
 def session_start(deps, mode, run_id, interp, base_kind="home"):
-    """B01。base_kind が work（--base work）なら、作業フォルダ W の基点の確かめを行い、pending に基点の欄を書く"""
+    """B01。base_kind が work（--base work）なら、面の表の cowork の enabled が真のときだけ（LD-129 の (3)）、作業フォルダ W の基点の
+    確かめを行い、pending に基点の欄を書く"""
     work = require_work(deps, run_id)
     roots = paths.roots(deps)
     venv = paths.venv_dir(deps, run_id)
     if not safe_io.same_path(interp.prefix, venv):
         raise BBError(HOME_MISMATCH_MESSAGE, exit_code=13)
     if base_kind == "work":
+        if not split_enabled():
+            raise split_disabled_error()
         check_work_base(deps)
     elif paths.base_dirs_problem(paths.home_base(deps)):
         # L-5: ホーム側の基点でも、基点の下の work・pending・control・registry のリンクは止める（bash の段が先に止める。その写し）
@@ -644,7 +682,8 @@ def canary_check(deps, run_id, nonce, entry_flags=None, interp=None):
     tool_name = record.get("tool_name")
     side = "host" if tool_name is None else (table.side_of(tool_name) if table is not None else None)
     split_ok, split_detail = None, None
-    if result["confirmed"] and side == "vm" and base_kind == "work" and config is not None and seen < 2:
+    # LD-129 の (3): 分かれた形を使わない表では照合を行わない（decide が disabled で止める）
+    if result["confirmed"] and side == "vm" and base_kind == "work" and config is not None and seen < 2 and profiles.split_enabled():
         split_ok, split_detail = split_checks(deps, run_id, nonce, pending, record, profiles, sid, config, interp)
     decided = surface.decide(profiles, table, result["confirmed"], tool_name, record.get("hook_entrypoint"), base_kind, split_ok=split_ok, seen=seen)
     decided["client_version"] = surface.clean_version(record.get("client_version"))
@@ -697,6 +736,9 @@ def canary_check(deps, run_id, nonce, entry_flags=None, interp=None):
         "permission_mode": result["permission_mode"],
         "agent_context": result["agent_context"],
     }
+    if surface.is_unsupported(decided):
+        # LD-129 の (2)(3): 対応の外の面は、窓の無いまま診断を進めず、実行を止める（state の surface は B04〜B30 が見る）
+        return unsupported_envelope("canary check", run_id, decided, data)
     reason_codes = [] if opened is not None else ["HOOK_NOT_CONFIRMED"]
     display = []
     if opened is None and result.get("entry_env_flags"):
@@ -912,6 +954,30 @@ def hook_line_envelope(cmd, run_id):
     return output.envelope(cmd, run_id, 10, stop=stop, display=display, next_=next_steps, data={"window": "hook_line"})
 
 
+def unsupported_line(decided):
+    """対応の外の面の表示の 1 行目（入口の値は形を確かめた値だけを出す）"""
+    detail = UNSUPPORTED_DETAILS.get(decided.get("reason"), "entrypoint")
+    if detail != "entrypoint":
+        return UNSUPPORTED_MESSAGES[detail]
+    value = surface.clean_entrypoint(decided.get("entrypoint"))
+    return UNSUPPORTED_MESSAGES["entrypoint"] % (UNSUPPORTED_ENTRY_SHOWN % value if value else UNSUPPORTED_ENTRY_NONE)
+
+
+def unsupported_envelope(cmd, run_id, decided, data, message=None):
+    """LD-129 の (2)(3): 対応の外の面の停止（B03 と、その実行の B04〜B30。終了コード 10・SURFACE_UNSUPPORTED・session end へ）。
+    decided は surface.decide の結果（state の surface）"""
+    stop = reasons.book().stop(SURFACE_UNSUPPORTED, impact=UNSUPPORTED_IMPACT, detail=UNSUPPORTED_DETAILS.get(decided.get("reason"), "entrypoint"))
+    entry = _fallback_entry()
+    next_steps = [output.bash_next(entry, "session end --run " + run_id)] if entry else []
+    display = [message or unsupported_line(decided)] + reasons.display_lines(stop)
+    return output.envelope(cmd, run_id, 10, stop=stop, reasons=[SURFACE_UNSUPPORTED], display=display, next_=next_steps, data=data)
+
+
+def unsupported_run(state):
+    """B03 が対応の外の面と判定した実行か（state の surface。B04〜B30 を止める）"""
+    return isinstance(state, dict) and surface.is_unsupported(state.get("surface"))
+
+
 def _record_started(deps, run_id, form_id):
     """起動する B04〜B30 の段の ID を state.steps_started に（LD-98 の (3)）、対象を読む段なら state.read_steps にも（LD-85）足す
     （同じ ID は 1 回だけ。起動の順。1 回の書き込み）。読めない・書けなければ BBError（呼び手は段を起動しない）"""
@@ -963,6 +1029,9 @@ def main(argv, deps=None, out=None, interp=None):
                 state = None
             # LD-94 の (3)（案 B）: B03 の前（state.hook が None の間）の B04〜B30 は動いたままで、フック未確認の実行と同じ扱い。
             # 窓の無いまま進んだ段を含む実行は、その後の B03 が合格にしない（steps_before_canary）
+            # LD-129 の (2)(3): B03 が対応の外の面と判定した実行の B04〜B30 は、段を起動せずに止める（B31 は通す）
+            if form_id in WINDOW_FORMS and unsupported_run(state):
+                return output.emit(unsupported_envelope(cmd, run_id, state["surface"], {"surface": "unsupported"}, UNSUPPORTED_RUN_MESSAGE), out)
             if state is not None:
                 try:
                     extended = window.extend_for_run(deps, run_id, state.get("session_id"))

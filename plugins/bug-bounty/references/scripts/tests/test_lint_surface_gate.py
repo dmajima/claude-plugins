@@ -76,11 +76,20 @@ def all_observed_allowlist():
     return data
 
 
-def all_assumed_profiles():
-    """面の表の全部の値を assumed にした偽物（実物の今の印に依らずに、関門の数えを確かめる）"""
+def all_assumed_profiles(split=True):
+    """面の表の全部の値を assumed にした偽物（実物の今の印に依らずに、関門の数えを確かめる）。split が真なら cowork の enabled の
+    値を真にする（分かれた形を対応の内として、cowork の欄も数える。LD-129 の (3)(6)）"""
     data = ss.profiles_data()
     for fact in _profiles_facts(data):
         _set_status(fact, "assumed")
+    data["surfaces"]["cowork"]["enabled"]["value"] = bool(split)
+    return data
+
+
+def split_observed_profiles():
+    """all_observed_profiles の cowork の enabled を真にした表（cowork の欄も関門で数える）"""
+    data = all_observed_profiles()
+    data["surfaces"]["cowork"]["enabled"]["value"] = True
     return data
 
 
@@ -123,13 +132,38 @@ class ReleaseGate(unittest.TestCase):
             with self.subTest(where=item.detail.split(" ")[0]):
                 self.assertIn("assumed", item.detail)
 
+    def test_split_disabled_skips_cowork(self):
+        # LD-129 の (3)(6): cowork の enabled が偽の間は、cowork の欄（enabled を除く）と side が vm の command_tools を数えない
+        profiles = all_assumed_profiles(split=False)
+        allowlist = all_assumed_allowlist()
+        where = [where for where, _fact in surface.parse_profiles(profiles).facts()
+                 if not where.startswith("surfaces.cowork.") or where == "surfaces.cowork.enabled"]
+        where += ["%s.%s" % (group, name) for group in ("command_tools", "file_tools") for name in sorted(allowlist[group])
+                  if allowlist[group][name].get("side") != "vm"]
+        with ls.Tree(tree(profiles, allowlist)) as root:
+            found = surface_lint.check_release_gate(root)
+        self.assertEqual(sorted(item.detail.split(" ")[0] for item in found), sorted(where))
+        self.assertIn("command_tools.Bash", where)
+        self.assertNotIn("command_tools.mcp__workspace__bash", where)
+        self.assertNotIn("surfaces.cowork.topology", where)
+
+    def test_unreadable_profiles_count_vm_tools(self):
+        # 面の表を読めないときは、分かれた形を対応の内として数える（関門を緩めない）
+        with ls.Tree(tree(None, all_assumed_allowlist(), raw_profiles="{")) as root:
+            found = [item.detail.split(" ")[0] for item in surface_lint.check_release_gate(root)]
+        self.assertIn("command_tools.mcp__workspace__bash", found)
+
     def test_one_assumed_value(self):
-        profiles = all_observed_profiles()
+        profiles = split_observed_profiles()
         ss.set_fact(profiles, "cowork", "egress_tls_relay", "none", "assumed")
         with ls.Tree(tree(profiles, all_observed_allowlist())) as root:
             found = surface_lint.check_release_gate(root)
         self.assertEqual(len(found), 1)
         self.assertIn("surfaces.cowork.egress_tls_relay", found[0].detail)
+        # 同じ値も、cowork の enabled が偽なら数えない（対応の外の面）
+        profiles["surfaces"]["cowork"]["enabled"]["value"] = False
+        with ls.Tree(tree(profiles, all_observed_allowlist())) as root:
+            self.assertEqual(ls.render(surface_lint.check_release_gate(root)), "")
         allowlist = all_observed_allowlist()
         allowlist["file_tools"]["Write"]["status"] = "assumed"
         allowlist["file_tools"]["Write"].pop("observed")

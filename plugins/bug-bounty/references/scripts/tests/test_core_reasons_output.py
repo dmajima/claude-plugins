@@ -152,6 +152,12 @@ class Order(unittest.TestCase):
         self.assertIsNone(book.get("SURFACE_UNSUPPORTED")["order"])
         self.assertEqual(book.get("SURFACE_UNSUPPORTED")["stage"], "run")
         self.assertIn("CLAUDE_CODE_REMOTE", surface_stop["what"])
+        # LD-129 の (2)(3): 入口の値が一覧に無い面と Cowork の分かれた形でも止める（細目で止めた所を分ける）。文は 0.1.0 で使える面を示し、
+        # Cowork を勧めない
+        self.assertEqual(book.detail_ids["SURFACE_UNSUPPORTED"], ["remote", "entrypoint", "split"])
+        self.assertEqual(book.stop("SURFACE_UNSUPPORTED", detail="entrypoint")["detail"], "entrypoint")
+        self.assertIn("CLAUDE_CODE_ENTRYPOINT", surface_stop["what"])
+        self.assertNotIn("Cowork", surface_stop["next"])
         for code in ("PERMISSION_MODE", "CLIENT_TOO_OLD", "TOOL_MISSING"):
             with self.subTest(since=code):
                 with self.assertRaises(reasons.ReasonError):

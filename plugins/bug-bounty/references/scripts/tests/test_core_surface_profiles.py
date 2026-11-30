@@ -45,6 +45,11 @@ class RealProfiles(unittest.TestCase):
         self.assertEqual((p.value("cowork", "skew_tolerance_s"), p.value("cowork", "read_retry_ms")), (5, 2000))
         self.assertEqual(p.status("cli", "entrypoints"), "observed")
         self.assertEqual(p.entrypoints("cli"), ("cli", "sdk-cli"))
+        # LD-129 の (3): 0.1.0 は分かれた形を止める（cowork の enabled は偽の決定。真にするのは 0.2.0 の対応のコミット）
+        self.assertIs(p.value("cowork", "enabled"), False)
+        self.assertEqual(p.status("cowork", "enabled"), "decided")
+        self.assertIn("LD-129", p.fact("cowork", "enabled")["decided"]["ref"])
+        self.assertFalse(p.split_enabled())
 
     def test_remote_name_is_readable(self):
         # B01 が python で読めること（READ_ALLOWED にある名前。名前が観測で変わっても成り立つ）
@@ -75,37 +80,56 @@ class ObservationState(unittest.TestCase):
 
     def test_initial_marks(self):
         p = self.profiles
-        # 最初の版の desktop-code と cowork の入口の値は空（観測するまで確認中にしない。12 の 3.1.2）
-        for name in ("desktop-code", "cowork"):
-            with self.subTest(surface=name):
-                self.assertEqual(p.entrypoints(name), ())
-                self.assertEqual(p.unattended(name), ())
-                self.assertEqual(p.status(name, "entrypoints"), "assumed")
-                self.assertEqual(p.status(name, "unattended_entrypoints"), "assumed")
+        # LD-129 の (6): Desktop の Code の面（Local のセッション）の入口の値と topology は vchecks/D の観測（2.1.330・2026-11-30）。
+        # 人のいない動かし方の入口の値は、一覧に無い値を止める決定（LD-129 の (2)）で観測を待たない
+        self.assertEqual(p.entrypoints("desktop-code"), ("claude-desktop",))
+        self.assertEqual(p.unattended("desktop-code"), ())
+        self.assertEqual((p.status("desktop-code", "entrypoints"), p.status("desktop-code", "topology")), ("observed", "observed"))
+        self.assertEqual(p.value("desktop-code", "topology"), "same")
+        self.assertEqual(p.status("desktop-code", "unattended_entrypoints"), "decided")
+        self.assertIn("LD-129", p.fact("desktop-code", "unattended_entrypoints")["decided"]["ref"])
+        for field in ("entrypoints", "topology"):
+            with self.subTest(observed=field):
+                observed = p.fact("desktop-code", field)["observed"]
+                self.assertEqual((observed["client_version"], observed["date"]), ("2.1.330", "2026-11-30"))
+                self.assertIn("vchecks/D/results.md", observed["ref"])
+        self.assertIn("1796015764830235-45557-19829-ups.json", p.fact("desktop-code", "entrypoints")["observed"]["ref"])
+        self.assertEqual(p.host_entrypoints(), ("cli", "sdk-cli", "claude-desktop"))
+        # cowork の入口の値は空（観測するまで確認中にしない。12 の 3.1.2）。0.1.0 は対応の外で、観測を待つ値のまま
+        self.assertEqual((p.entrypoints("cowork"), p.unattended("cowork")), ((), ()))
+        for field in ("entrypoints", "unattended_entrypoints"):
+            with self.subTest(cowork=field):
+                self.assertEqual(p.status("cowork", field), "assumed")
         # 観測前の型は null（錨を書かない。M3）・TLS の中継は不明・分かれた形は assumed
         self.assertIsNone(p.value("cowork", "vm_plugin_root_pattern"))
         self.assertEqual(p.value("cowork", "egress_tls_relay"), "unknown")
         for field in ("topology", "hook_base_sources", "file_view", "vm_plugin_root_pattern", "vm_os", "egress_tls_relay"):
             with self.subTest(field=field):
                 self.assertEqual(p.status("cowork", field), "assumed")
-        self.assertEqual(p.status("desktop-code", "topology"), "assumed")
         self.assertEqual(p.value("cowork", "hook_base_sources"), ["project_dir", "input_cwd"])
         self.assertEqual(p.value("cowork", "file_view"), "vm")
         self.assertEqual(p.value("cowork", "vm_os"), "linux")
 
     def test_remote_values(self):
+        # LD-129 の (2): 止める向きにだけ使う値なので、観測を公開の前提にしない決定（通すかは入口の値の一覧が決める）
         p = self.profiles
         self.assertEqual((p.unsupported("remote_env"), p.unsupported("remote_value")), ("CLAUDE_CODE_REMOTE", "true"))
         for field in ("remote_env", "remote_value"):
             with self.subTest(field=field):
-                self.assertEqual(p.data["unsupported"][field]["status"], "assumed")
+                self.assertEqual(p.data["unsupported"][field]["status"], "decided")
+                self.assertIn("LD-129", p.data["unsupported"][field]["decided"]["ref"])
 
     def test_assumed_list_and_versions(self):
         assumed = self.profiles.assumed()
         self.assertIn("surfaces.cowork.entrypoints", assumed)
-        self.assertIn("unsupported.remote_env", assumed)
+        self.assertNotIn("unsupported.remote_env", assumed)
         self.assertNotIn("surfaces.cli.entrypoints", assumed)
+        self.assertNotIn("surfaces.desktop-code.entrypoints", assumed)
+        # 公開の関門で数える面の表の assumed は 0 件（cowork は enabled が偽の間は数えない。LD-129 の (3)(6)）
+        self.assertEqual(self.profiles.release_assumed(), [])
+        self.assertTrue(all(where.startswith("surfaces.cowork.") for where in assumed))
         self.assertEqual(self.profiles.observed_versions("cli"), {"2.1.317"})
+        self.assertEqual(self.profiles.observed_versions("desktop-code"), {"2.1.330"})
         self.assertEqual(self.profiles.observed_versions("cowork"), set())
 
     def test_gates_on_the_real_table(self):

@@ -4,7 +4,11 @@
 # - クラウドのセッション（CLAUDE_CODE_REMOTE）の SURFACE_UNSUPPORTED・sha256sum か shasum の無い PATH・HOME が空のときの USERPROFILE
 # - ENTRY の字句の正規化（. と ..）・起動の部品 bb-start.sh（FT-SF2）・data.entry とフックの CLAUDE_PLUGIN_ROOT の綴りの一致（I-d）
 # - setup_venv.sh の hookrun/<run_id> と venv の部品の表示
+# - LD-129 の (2)(3): B01 の入口の値の一覧（BB_ENTRYPOINTS）と、--base work の面の表の印（cowork の enabled）での SURFACE_UNSUPPORTED。
+#   0.1.0 の実物の表は分かれた形を止めるので、--base work の W の確かめなど分かれた形の bash の段の試験は、印を真にしたプラグインの写し
+#   （split_support.shared_split_plugin）の bb.sh で回す（0.2.0 のために残す）
 # HOME（Windows は USERPROFILE も）を一時フォルダに差し替えて、利用者のホーム側の基点に触れない。ネットワークは使わない
+# 子の環境は envpolicy.child_env の最小の環境なので、CLI の B01 の入口の値（CLAUDE_CODE_ENTRYPOINT=cli）を足して渡す
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -25,6 +29,7 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
+import split_support as ss  # noqa: E402
 from core import envpolicy, fixedtext, output, paths, plugindigest, reasons, safe_io, schema, surface  # noqa: E402
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
@@ -51,6 +56,22 @@ def bb_constant(name):
     return match.group(1) if match else None
 
 
+def split_root():
+    """分かれた形を有効にしたプラグインの写しのルート（印を真にした試験用の表。LD-129 の (3)）"""
+    return ss.shared_split_plugin()
+
+
+def split_bb():
+    """その写しの bb.sh"""
+    return os.path.join(split_root(), "references", "scripts", "entry", "bb.sh")
+
+
+def unsupported(detail):
+    """B01 の bash の段の SURFACE_UNSUPPORTED の封筒（細目つき。表示は 3 要素だけ）"""
+    stop = reasons.book().stop("SURFACE_UNSUPPORTED", detail=detail)
+    return output.envelope("session start", None, 10, stop=stop, reasons=["SURFACE_UNSUPPORTED"], display=reasons.display_lines(stop))
+
+
 def link_dir(target, link):
     """Windows はシンボリックリンクの代わりに junction（権限が要らない）でフォルダのリンクを作る"""
     if os.name == "nt":
@@ -75,6 +96,8 @@ class ShBase(unittest.TestCase):
         self.env["HOME"] = self.home
         self.env["USERPROFILE"] = self.home
         self.env.pop("CLAUDE_CODE_REMOTE", None)
+        # LD-129 の (2): B01 は入口の値が一覧に無いと止めるので、CLI の値を渡す（無い・ほかの値の行は EntrypointRule）
+        self.env["CLAUDE_CODE_ENTRYPOINT"] = "cli"
 
     def tearDown(self):
         shutil.rmtree(self.tmp, ignore_errors=True)
@@ -109,13 +132,18 @@ class ShBase(unittest.TestCase):
 
 class Forms(ShBase):
     def test_base_work_form(self):
-        # 形に合う --base work は W の確かめまで進む（開発の木のプラグインは書けるので plugin_writable で止まる）
+        # LD-129 の (3): 0.1.0 の実物の面の表（cowork の enabled が false）では、形に合う --base work は W の確かめより前に
+        # SURFACE_UNSUPPORTED（細目 split）で止まる（今までは W の確かめまで進んだ）
         code, env = self.bb(*WORK_START)
+        self.assertEqual((code, env), (10, unsupported("split")))
+        # 印を真にした写しでは W の確かめまで進む（開発の木の写しのプラグインは書けるので plugin_writable で止まる）
+        code, env = self.bb(*WORK_START, script=split_bb())
         self.assertEqual((code, env["cmd"], env["data"]), (13, "session start", {"work_folder": ["plugin_writable"]}))
         for argv in (["session", "start", "--mode", "audit", "--base"], ["session", "start", "--mode", "audit", "--base", "home"],
                      WORK_START + ["x"], ["session", "start", "--base", "work", "--mode", "audit"], ["session", "start", "--mode", "audit", "--base", "work", "--run", RUN]):
             with self.subTest(argv=argv):
                 self.assertEqual(self.bb(*argv)[0], 2)
+                self.assertEqual(self.bb(*argv, script=split_bb())[0], 2)
         self.assertFalse(os.path.exists(os.path.join(self.w, ".claude")))
         self.assertFalse(os.path.exists(self.home_base))
 
@@ -146,14 +174,14 @@ class Forms(ShBase):
 
 
 class WorkFolderParity(ShBase):
-    """bash の段と python の段の W の確かめが、同じ偽物で同じ問題の鍵を返す"""
+    """bash の段と python の段の W の確かめが、同じ偽物で同じ問題の鍵を返す（分かれた形を有効にした写しの bb.sh で。LD-129 の (3)）"""
 
     def assert_both(self, key):
-        code, env = self.bb(*WORK_START)
+        code, env = self.bb(*WORK_START, script=split_bb())
         self.assertEqual((code, env["data"]), (13, {"work_folder": [key]}), env)
         self.assertEqual(env["display"], [dispatch.PLUGIN_WRITABLE_MESSAGE if key == "plugin_writable" else dispatch.WORK_FOLDER_MESSAGE])
-        # python の側も同じ鍵（開発の木のプラグインは書けるので、実物の W_OK の確かめのまま）
-        found = paths.work_folder_problems(self.w, PLUGIN, self.home_base)
+        # python の側も同じ鍵（開発の木の写しのプラグインは書けるので、実物の W_OK の確かめのまま）
+        found = paths.work_folder_problems(self.w, split_root(), self.home_base)
         self.assertEqual(found[0] if found else None, key)
         # 止めたときは作業フォルダを作らない
         self.assertFalse(os.path.exists(os.path.join(self.w_base, "work")))
@@ -212,14 +240,14 @@ class WorkFolderParity(ShBase):
 
 class Remote(ShBase):
     def test_cloud_session_is_stopped_before_work_folders(self):
-        book = reasons.book()
-        stop = book.stop("SURFACE_UNSUPPORTED")
-        expected = output.envelope("session start", None, 10, stop=stop, reasons=["SURFACE_UNSUPPORTED"], display=reasons.display_lines(stop))
+        expected = unsupported("remote")
         for value in ("true", " TRUE ", "True\n", "\ttrue"):
             with self.subTest(value=value):
                 env = dict(self.env, CLAUDE_CODE_REMOTE=value)
-                for argv in (["session", "start", "--mode", "audit"], WORK_START):
-                    code, envelope = self.bb(*argv, env=env)
+                # クラウドの印は、入口の値と分かれた形の印より先に見る（入口の値が一覧に無くても細目は remote）
+                for argv, script, extra in ((["session", "start", "--mode", "audit"], BB, {}), (WORK_START, BB, {}), (WORK_START, split_bb(), {}),
+                                            (["session", "start", "--mode", "audit"], BB, {"CLAUDE_CODE_ENTRYPOINT": "remote"})):
+                    code, envelope = self.bb(*argv, script=script, env=dict(env, **extra))
                     self.assertEqual((code, envelope), (10, expected))
         self.assertFalse(os.path.exists(self.home_base))
         self.assertFalse(os.path.exists(os.path.join(self.w, ".claude")))
@@ -227,7 +255,7 @@ class Remote(ShBase):
     def test_other_values_go_on(self):
         for value in ("false", "", "1", "yes", "truee"):
             with self.subTest(value=value):
-                code, env = self.bb(*WORK_START, env=dict(self.env, CLAUDE_CODE_REMOTE=value))
+                code, env = self.bb(*WORK_START, script=split_bb(), env=dict(self.env, CLAUDE_CODE_REMOTE=value))
                 self.assertEqual((code, env["data"]), (13, {"work_folder": ["plugin_writable"]}))
 
     def test_names_match_the_profiles(self):
@@ -237,6 +265,131 @@ class Remote(ShBase):
         self.assertIn("${CLAUDE_CODE_REMOTE-}", bb_text())
         item = reasons.book().get("SURFACE_UNSUPPORTED")
         self.assertEqual((bb_constant("BB_SU_WHAT"), bb_constant("BB_SU_IMPACT"), bb_constant("BB_SU_NEXT")), (item["what"], item["impact"], item["next"]))
+        # LD-129 の (2)(3): bash の段の入口の値の一覧と、面の表の印を読む文字の形は、面の表・core/surface と同じ
+        self.assertEqual(tuple(bb_constant("BB_ENTRYPOINTS").split(" ")), profiles.host_entrypoints())
+        self.assertEqual(bb_constant("BB_RE_SPLIT_ENABLED"), surface.BASH_ENABLED_RE)
+        self.assertIn("${CLAUDE_CODE_ENTRYPOINT-}", bb_text())
+        # 細目は bash の段の 3 つ（クラウド・入口の値・分かれた形）。python の段の細目もこの中
+        self.assertEqual(reasons.book().detail_ids["SURFACE_UNSUPPORTED"], ["remote", "entrypoint", "split"])
+        self.assertTrue(set(dispatch.UNSUPPORTED_DETAILS.values()) <= {"entrypoint", "split"})
+        for detail in ("remote", "entrypoint", "split"):
+            with self.subTest(detail=detail):
+                self.assertIn("bb_unsupported %s" % detail, bb_text())
+
+
+class EntrypointRule(ShBase):
+    """LD-129 の (2): B01 は bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が一覧（cli・sdk-cli・claude-desktop）の値と完全に同じときだけ進む。
+    無い・空・ほかの値（大文字小文字・前後の空白の違いを含む）は、作業フォルダを作る前に SURFACE_UNSUPPORTED（細目 entrypoint）"""
+
+    STOPPED = (None, "", "claude-vscode", "sdk-ts", "CLI", " cli", "cli ", "Claude-Desktop", "claude-desktop-x", "cowork", "remote", "cli;x")
+
+    def test_unknown_values_stop_before_work_folders(self):
+        expected = unsupported("entrypoint")
+        for value in self.STOPPED:
+            with self.subTest(value=value):
+                env = dict(self.env)
+                if value is None:
+                    env.pop("CLAUDE_CODE_ENTRYPOINT")
+                else:
+                    env["CLAUDE_CODE_ENTRYPOINT"] = value
+                # どの --mode でも、--base work（分かれた形の印より前）でも同じ。全部の形は値が無いときと知らない値で回す
+                forms = [["session", "start", "--mode", "audit"]]
+                if value in (None, "claude-vscode"):
+                    forms += [["session", "start", "--mode", "refresh"], ["session", "start", "--mode", "selftest"], WORK_START]
+                for argv in forms:
+                    code, envelope = self.bb(*argv, env=env)
+                    self.assertEqual((code, envelope), (10, expected), argv)
+        self.assertFalse(os.path.exists(self.home_base))
+        self.assertFalse(os.path.exists(os.path.join(self.w, ".claude")))
+
+    def test_listed_values_go_on(self):
+        # 一覧の値は入口の値の確かめを通る（sha256sum の無い PATH で、その後の確かめの 13 で止まる。--base work は分かれた形の印で止まる）
+        empty = os.path.join(self.tmp, "empty-path")
+        os.makedirs(empty)
+        for value in surface.load_profiles().host_entrypoints():
+            with self.subTest(value=value):
+                env = dict(self.env, CLAUDE_CODE_ENTRYPOINT=value, PATH=empty)
+                code, envelope = self.bb("session", "start", "--mode", "audit", env=env)
+                self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_SHA")]))
+                code, envelope = self.bb(*WORK_START, env=env)
+                self.assertEqual((code, envelope), (10, unsupported("split")))
+        self.assertFalse(os.path.exists(self.home_base))
+
+    def test_only_session_start_reads_it(self):
+        # B02 以降の bash の段は入口の値を見ない（B03 はフックの環境の入口の値で決める）
+        os.makedirs(os.path.join(self.home_base, "work", RUN))
+        env = dict(self.env)
+        env.pop("CLAUDE_CODE_ENTRYPOINT")
+        code, envelope = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, env=env)
+        self.assertEqual((code, envelope["data"]), (13, {"canary": "executed"}))
+        code, envelope = self.bb("window", "close", "--run", RUN, env=env)
+        self.assertEqual(code, 0)
+
+
+class SplitMarker(ShBase):
+    """LD-129 の (3): bb.sh の bb_split_enabled は、面の表の cowork の enabled を文字の形（BB_RE_SPLIT_ENABLED）で読み、true のときだけ
+    --base work を通す。無い・リンク・形に当たらない・true でないときは止める。bb.sh から関数を取り出し、BB_SCRIPTS を一時フォルダに
+    した小さな bash で、python の同じ意味の形（core/surface.PY_ENABLED_RE）と突き合わせる"""
+
+    def setUp(self):
+        ShBase.setUp(self)
+        self.scripts = os.path.join(self.tmp, "plugin", "references", "scripts")
+        os.makedirs(self.scripts)
+        self.table = os.path.join(self.tmp, "plugin", "references", "safety", "surface-profiles.json")
+        match = re.search(r"^bb_split_enabled\(\) \{\n.*?^\}\n", bb_text(), re.M | re.S)
+        self.assertIsNotNone(match)
+        lines = [
+            "BB_RE_SPLIT_ENABLED='%s'" % bb_constant("BB_RE_SPLIT_ENABLED"),
+            "BB_SCRIPTS='%s'" % safe_io.to_slash(self.scripts),
+            match.group(0),
+            "if bb_split_enabled; then echo on; else echo off; fi",
+        ]
+        self.harness = self.write(os.path.join(self.tmp, "harness.sh"), "\n".join(lines) + "\n")
+
+    def answer(self):
+        code, lines, stderr = self.run_sh(self.harness, cwd=self.tmp)
+        self.assertEqual(code, 0, stderr)
+        return lines
+
+    def test_rows_agree_with_python(self):
+        real = ss.profiles_data()
+        rows = (
+            ("real", json.dumps(real, ensure_ascii=False, indent=2), "off"),
+            ("on", None, "on"),
+            ("spaces", '{"surfaces": {"cowork":\n  {\n    "enabled" : {"value" :  true , "status": "decided"}}}}', "off"),
+            ("tight", '{"surfaces":{"cowork":{"enabled":{"value":true,"status":"decided"}}}}', "on"),
+            ("not_first", '{"surfaces": {"cowork": {"base": {"value": "work"}, "enabled": {"value": true}}}}', "off"),
+            ("status_first", '{"surfaces": {"cowork": {"enabled": {"status": "decided", "value": true}}}}', "off"),
+            ("string", '{"surfaces": {"cowork": {"enabled": {"value": "true", "status": "decided"}}}}', "off"),
+            ("first_match_wins", '{"surfaces": {"cowork": {"enabled": {"value": false, "x": 1}}}, "cowork": {"enabled": {"value": true, "x": 1}}}', "off"),
+        )
+        for row_id, text, expect in rows:
+            with self.subTest(row=row_id):
+                if text is None:
+                    with open(os.path.join(split_root(), "references", "safety", "surface-profiles.json"), "r", encoding="utf-8") as handle:
+                        text = handle.read()
+                self.write(self.table, text)
+                self.assertEqual(self.answer(), [expect])
+                match = surface.PY_ENABLED_RE.search(text)
+                self.assertEqual("on" if match and match.group(1) == "true" else "off", expect)
+
+    def test_missing_and_link_are_off(self):
+        self.assertEqual(self.answer(), ["off"])
+        target = self.write(os.path.join(self.tmp, "elsewhere.json"), '{"cowork": {"enabled": {"value": true, "status": "decided"}}}')
+        os.makedirs(os.path.dirname(self.table))
+        try:
+            os.symlink(target, self.table)
+        except (OSError, NotImplementedError):
+            self.skipTest("環境: ファイルのシンボリックリンクを作れない（Windows の権限）")
+        self.assertEqual(self.answer(), ["off"])
+
+    def test_real_table_stops_before_the_work_folder_checks(self):
+        # 実物の表では、W に問題があっても W の確かめより前に止まる（作業フォルダを作らない。W の中を変えない）
+        notes = self.write(os.path.join(self.w, "notes.txt"))
+        code, env = self.bb(*WORK_START)
+        self.assertEqual((code, env), (10, unsupported("split")))
+        self.assertEqual(sorted(os.listdir(self.w)), ["notes.txt", "target"])
+        self.assertTrue(os.path.exists(notes))
 
 
 class Prerequisites(ShBase):
@@ -244,9 +397,10 @@ class Prerequisites(ShBase):
         empty = os.path.join(self.tmp, "empty-path")
         os.makedirs(empty)
         env = dict(self.env, PATH=empty)
-        for argv in (["session", "start", "--mode", "audit"], WORK_START):
+        # --base work は分かれた形を有効にした写しで（実物の表では印で先に止まる。EntrypointRule.test_listed_values_go_on）
+        for argv, script in ((["session", "start", "--mode", "audit"], BB), (WORK_START, split_bb())):
             with self.subTest(argv=argv):
-                code, envelope = self.bb(*argv, env=env)
+                code, envelope = self.bb(*argv, script=script, env=env)
                 self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_SHA")]))
         self.assertFalse(os.path.exists(self.home_base))
 
@@ -575,14 +729,15 @@ class BaseLinks(ShBase):
                     self.unlink(self.home_base, name)
 
     def test_work_base_links_stop_b01(self):
+        # 分かれた形を有効にした写しの bb.sh で（LD-129 の (3)。0.2.0 のための試験）
         for name in paths.BASE_SUBDIRS:
             with self.subTest(name=name):
                 outside = self.link(self.w_base, name)
                 try:
-                    code, env = self.bb(*WORK_START)
+                    code, env = self.bb(*WORK_START, script=split_bb())
                     self.assertEqual((code, env["display"], env["data"]), (13, [dispatch.BASE_LINK_MESSAGE], {"work_folder": ["base_link"]}))
                     # python の段も同じ鍵（W の確かめの最初の問題）
-                    self.assertEqual(paths.work_folder_problems(self.w, PLUGIN, self.home_base)[0], paths.W_BASE_LINK)
+                    self.assertEqual(paths.work_folder_problems(self.w, split_root(), self.home_base)[0], paths.W_BASE_LINK)
                     self.assertEqual(os.listdir(outside), [])
                 finally:
                     self.unlink(self.w_base, name)
@@ -596,7 +751,8 @@ class ReadOnlyPlugin(ShBase):
     def setUp(self):
         ShBase.setUp(self)
         self.copy = os.path.join(self.tmp, "plugin")
-        shutil.copytree(PLUGIN, self.copy, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        # 分かれた形を有効にした写し（LD-129 の (3)。0.1.0 の実物の表は --base work を印で先に止める）
+        ss.split_plugin_copy(self.copy)
         for folder, dirs, files in os.walk(self.copy):
             for name in files:
                 path = os.path.join(folder, name)

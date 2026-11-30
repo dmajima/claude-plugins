@@ -7,6 +7,9 @@
 #   決まった印だけを写す。版が面の表の観測と違えば表示に出す（止めない）
 # - B04〜B30: 判定の記録の写しの自分の命令の allow の行（期限 60 秒と時計の幅・窓の確認の後・未使用・上限の大きさ）が無ければ
 #   HOOK_NOT_CONFIRMED
+# - LD-129 の (3): 0.1.0 の実物の面の表（cowork の enabled が偽）では、B01 の --base work と B03 の仮想マシンのシェルを
+#   SURFACE_UNSUPPORTED で止め、その実行の B04〜B30 も止める（SplitDisabled）。ほかのクラスは分かれた形を有効にした試験用の表
+#   （split_support.enable_split）で回す（0.2.0 のために残す）
 # W の実体は 1 つの一時フォルダ（split_support の SplitTree）。端末の綴りは文字列として比べるだけで OS に渡さない。ネットワークは使わない
 import sys
 
@@ -30,7 +33,7 @@ from core import BBError, fixedtext, jsonio, paths, plugindigest, reasons, safe_
 from core import deps as deps_mod  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from entry import dispatch  # noqa: E402
-from split_support import FakeClock, SplitTree, profiles_with  # noqa: E402
+from split_support import FakeClock, SplitTree, enable_split, profiles_with, split_profiles_with  # noqa: E402
 
 RUN = "r20261129T010203Z-1a2b3c4d"
 OTHER_RUN = "r20261129T010203Z-99999999"
@@ -43,7 +46,9 @@ HOST_BASE = "/Users/u/W/.claude/.local/plugins/bug-bounty"
 OTHER_BASE = "/sessions/s/mnt/other/.claude/.local/plugins/bug-bounty"
 TEXTS = fixedtext.FixedTexts({"FT-SC1": "最初の 1 行目", "FT-SC2": "最初の 2 行目", "FT-L": "提出前の確認"})
 BOOK = reasons.ReasonBook(
-    [{"code": "HOOK_NOT_CONFIRMED", "group": "environment", "order": 13, "stage": "item", "since": "0.1.0", "what": "w", "impact": None, "next": "n", "details": None}]
+    [{"code": "HOOK_NOT_CONFIRMED", "group": "environment", "order": 13, "stage": "item", "since": "0.1.0", "what": "w", "impact": None, "next": "n", "details": None},
+     {"code": "SURFACE_UNSUPPORTED", "group": None, "order": None, "stage": "run", "since": "0.1.0", "what": "sw", "impact": "si", "next": "sn",
+      "details": [{"id": "remote", "label": "r"}, {"id": "entrypoint", "label": "e"}, {"id": "split", "label": "s"}]}]
 )
 
 
@@ -82,6 +87,8 @@ class SplitSessionBase(unittest.TestCase):
         for patcher in patches:
             patcher.start()
             self.addCleanup(patcher.stop)
+        # LD-129 の (3): 分かれた形の実装の試験は、cowork の enabled を真にした試験用の表で回す（SplitDisabled は実物の表に戻す）
+        enable_split(self)
 
     def make_venv(self):
         venv = paths.venv_dir(self.deps, RUN)
@@ -529,7 +536,7 @@ class CanaryCheckSplit(SplitSessionBase):
         self.assertTrue(os.path.exists(paths.hook_log_path(self.deps, SID)))
 
     def test_version_line(self):
-        observed = profiles_with(("cowork", "topology", "split", "observed"))
+        observed = split_profiles_with(("cowork", "topology", "split", "observed"))
         for version, shown in (("2.1.400", True), ("2.1.317", False), (None, False)):
             with self.subTest(version=version):
                 self.fresh()
@@ -540,7 +547,7 @@ class CanaryCheckSplit(SplitSessionBase):
                     env = self.check()
                 self.assertEqual(env["data"]["hook"], "confirmed", env)
                 self.assertEqual(env["display"], [dispatch.VERSION_MESSAGE % ("2.1.400", "2.1.317")] if shown else [])
-        # 観測の版が無い面の表（今の実物の cowork）では比べない
+        # 観測の版が無い面の表（分かれた形を有効にした実物の写しの cowork）では比べない
         self.fresh()
         self.hook_canary(client_version="2.1.400")
         self.seen()
@@ -647,6 +654,85 @@ class WindowLines(SplitSessionBase):
         window.save_state(self.deps, RUN, state)
         code, _env = self.run_b05()
         self.assertEqual((code, len(self.calls), self.sleeps), (0, 1, []))
+
+
+class SplitDisabled(SplitSessionBase):
+    """LD-129 の (3): 0.1.0 の実物の面の表（cowork の enabled が偽）では、分かれた形を止める。B01 の --base work は作業フォルダの
+    確かめより前に、B03 の仮想マシンのシェルは窓を開かずに、どちらも SURFACE_UNSUPPORTED（細目 split）。その実行の B04〜B30 も止める"""
+
+    def setUp(self):
+        SplitSessionBase.setUp(self)
+        self.real = profiles_with()
+        self.assertFalse(self.real.split_enabled())
+        self.calls = []
+
+    def use_real_table(self):
+        patcher = mock.patch.object(surface, "load_profiles", return_value=self.real)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def handler(self, argv, deps):
+        self.calls.append(list(argv))
+        return 0
+
+    def test_b01_base_work_is_stopped(self):
+        self.use_real_table()
+        # W の問題があっても、作業フォルダの確かめより前に止める
+        with open(os.path.join(self.w, "notes.txt"), "w", encoding="utf-8") as handle:
+            handle.write("x\n")
+        with self.assertRaises(BBError) as caught:
+            dispatch.session_start(self.deps, "audit", RUN, self.interp, base_kind="work")
+        error = caught.exception
+        self.assertEqual((error.exit_code, error.message, error.reasons), (10, dispatch.UNSUPPORTED_MESSAGES["split"], ["SURFACE_UNSUPPORTED"]))
+        self.assertEqual((error.stop["code"], error.stop["detail"]), ("SURFACE_UNSUPPORTED", "split"))
+        self.assertFalse(os.path.exists(paths.venv_json_path(self.deps, RUN)))
+        self.assertEqual(safe_io.listdir(paths.pending_dir(self.deps)), [])
+        out = io.StringIO()
+        code = dispatch.main(["session", "start", "--mode", "audit", "--base", "work", "--run", RUN], deps=self.deps, out=out, interp=self.interp)
+        env = json.loads(out.getvalue())
+        self.assertEqual((code, env["stop"]["detail"], env["reasons"]), (10, "split", ["SURFACE_UNSUPPORTED"]))
+        self.assertEqual(env["display"][0], dispatch.UNSUPPORTED_MESSAGES["split"])
+        # 面の表を読めないときも止める（止める向き）。CLI の B01 は印によらない
+        with mock.patch.object(surface, "load_profiles", side_effect=surface.SurfaceError("x")):
+            with self.assertRaises(BBError) as caught:
+                dispatch.session_start(self.deps, "audit", RUN, self.interp, base_kind="work")
+            self.assertEqual(caught.exception.exit_code, 10)
+        os.remove(os.path.join(self.w, "notes.txt"))
+        self.assertEqual(dispatch.session_start(self.deps, "audit", RUN, self.interp)["exit"], 0)
+
+    def test_b03_vm_shell_is_stopped_and_later_steps_too(self):
+        # 分かれた形の B01 は有効にした表で済ませ（0.2.0 の形の pending）、B03 を実物の表で判定する
+        self.prepared()
+        self.use_real_table()
+        env = self.check()
+        self.assertEqual((env["exit"], env["stop"]["code"], env["stop"]["detail"], env["reasons"]), (10, "SURFACE_UNSUPPORTED", "split", ["SURFACE_UNSUPPORTED"]))
+        self.assertEqual(env["stop"]["impact"], dispatch.UNSUPPORTED_IMPACT)
+        self.assertEqual(env["display"][0], dispatch.UNSUPPORTED_MESSAGES["split"])
+        self.assertEqual(env["next"][0]["command"].split('" ', 1)[1], "session end --run " + RUN)
+        self.assertEqual((env["data"]["hook"], env["data"]["detail"]), ("not_confirmed", "surface_unsupported"))
+        # 窓を開かない・封印を置かない・判定の記録の写しを空にしない・pending を消す
+        self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
+        self.assertFalse(window.is_sealed(self.deps, SID))
+        self.assertTrue(os.path.exists(paths.hook_log_path(self.deps, SID)))
+        self.assertEqual(window.read_pending(self.deps, self.nonce)[1], window.STATUS_MISSING)
+        state = window.load_state(self.deps, RUN)
+        self.assertEqual((state["hook"]["status"], state["hook"]["detail"]), ("not_confirmed", "surface_unsupported"))
+        self.assertEqual((state["surface"]["name"], state["surface"]["reason"], state["surface"]["side"]), ("unknown", "disabled", "vm"))
+        self.assertEqual(schema.validate(state, schema.STATE), [])
+        # その実行の B04〜B30 は段を起動せずに止める（B31 は通す）
+        with mock.patch.object(dispatch, "module_main", return_value=self.handler):
+            for argv in (["args", "validate", "--run", RUN, "--inbox", "a.json"], ["preflight", "run", "--run", RUN], ["tree", "verify", "--run", RUN]):
+                with self.subTest(argv=argv):
+                    out = io.StringIO()
+                    code = dispatch.main(argv, deps=self.deps, out=out, interp=self.interp)
+                    stopped = json.loads(out.getvalue())
+                    self.assertEqual((code, stopped["stop"]["code"], stopped["stop"]["detail"], stopped["data"]), (10, "SURFACE_UNSUPPORTED", "split", {"surface": "unsupported"}))
+                    self.assertEqual(stopped["display"][0], dispatch.UNSUPPORTED_RUN_MESSAGE)
+        self.assertEqual(self.calls, [])
+        # 起動しなかった段は steps_started にも足さない
+        self.assertEqual(window.load_state(self.deps, RUN).get("steps_started"), [])
+        out = io.StringIO()
+        self.assertEqual(dispatch.main(["session", "end", "--run", RUN], deps=self.deps, out=out, interp=self.interp), 0)
 
 
 if __name__ == "__main__":

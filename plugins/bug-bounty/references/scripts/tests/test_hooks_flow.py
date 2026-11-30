@@ -62,7 +62,9 @@ class FlowBase(unittest.TestCase):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-hookflow-"))
         self.home = os.path.join(self.tmp, "home", ".claude", ".local", "plugins", "bug-bounty")
         self.clock = Clock()
-        self.deps = Deps(now=self.clock.now, token_hex=Tokens(), local_tz=timezone.utc, home_base=self.home, env={})
+        # LD-129 の (2): フックの環境の入口の値（guard の canary の段が canary の記録の hook_entrypoint に写す）が無いと B03 が止めるので、
+        # CLI のセッションの値を渡す
+        self.deps = Deps(now=self.clock.now, token_hex=Tokens(), local_tz=timezone.utc, home_base=self.home, env={"CLAUDE_CODE_ENTRYPOINT": "cli"})
         venv = os.path.join(paths.work_dir(self.deps, RUN), ".venv")
         os.makedirs(os.path.join(venv, "Scripts"))
         with open(os.path.join(venv, "pyvenv.cfg"), "w", encoding="utf-8") as handle:

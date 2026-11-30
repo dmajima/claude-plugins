@@ -5,6 +5,9 @@
 # - 許可名の /2 references/safety/window-allowlist.json: command_tools（側・tool_input の鍵の一覧・入力の欄の名前）・file_tools・
 #   check_form と、その場の有効な conditional（effective_conditional）
 # - 面の判定（decide。決まらない・食い違う・表を読めないときは unknown）と、動的確認・顧客の資産の照会の可否
+# - LD-129 の (2)(3): 端末のシェルの入口の値は cli と desktop-code の entrypoints（観測した値）だけを通し、ほかの値・値が無いときは
+#   unknown（reason は entrypoint）。分かれた形（仮想マシンのシェル）は面の表の cowork の enabled が真のときだけ（0.1.0 は偽で、
+#   reason は disabled）。この 2 つの unknown は対応の外の面で、B03 は SURFACE_UNSUPPORTED で実行を止める（UNSUPPORTED_REASONS）
 # - 記録の名前・記録に入れる前の値の形の確かめ（入口の値・版）・OS の種類・プラグインのルートの綴りの SHA-256
 # core のほかを import しない（hooks/guard.py から読むので軽く保つ）。ファイルを書かない
 import sys
@@ -24,6 +27,10 @@ PROFILES_SCHEMA = "bb.surface-profiles/1"
 ALLOWLIST_SCHEMA = "bb.window-allowlist/2"
 SURFACES = ("cli", "desktop-code", "cowork")
 UNKNOWN = "unknown"
+# decide の unknown のうち、対応の外の面（LD-129 の (2)(3)。B03 は窓の無いまま進めず、SURFACE_UNSUPPORTED で実行を止める）。
+# entrypoint: 端末のシェルの入口の値が cli と desktop-code の entrypoints に無い（値が無い・形に合わないときも）。
+# disabled: 仮想マシンのシェル（分かれた形）で、面の表の cowork の enabled が偽
+UNSUPPORTED_REASONS = ("entrypoint", "disabled")
 STATUSES = ("assumed", "observed", "decided")
 # 許可名の値は観測だけで決める（決定で足す道具の名前は無い）
 TOOL_STATUSES = ("assumed", "observed")
@@ -69,6 +76,10 @@ FACT_SPEC = schema.Obj(
 )
 # 面の表の欄 → 値の形
 VALUE_SPECS = {
+    # cowork だけの欄。分かれた形（B01 の --base work・仮想マシンのシェルの段）を使うか（LD-129 の (3)。0.1.0 は偽〔lint の
+    # 規則〕。真にした表は 0.2.0 のための試験だけが使う）。bb.sh は表の文字の形で読むので、cowork の最初の欄・値の最初の鍵に置く
+    # （surface_lint.check_profiles と BASH_ENABLED_RE）
+    "enabled": schema.Bool(),
     "entrypoints": _ENTRY_LIST,
     "unattended_entrypoints": _ENTRY_LIST,
     "base": schema.Str(enum=schema.BASE_KINDS),
@@ -85,12 +96,17 @@ VALUE_SPECS = {
 }
 _COMMON = ("entrypoints", "base", "provisional", "dynamic", "topology")
 _SPLIT = ("hook_base_sources", "file_view", "vm_plugin_root_pattern", "vm_os", "egress_tls_relay", "skew_tolerance_s", "read_retry_ms")
-# 面ごとの欄（ちょうどこの欄を持つ。cowork だけが分かれた形の欄を持つ）
+# 面ごとの欄（ちょうどこの欄を持つ。cowork だけが分かれた形の欄と enabled を持つ）
 SURFACE_FIELDS = {
     "cli": _COMMON,
     "desktop-code": _COMMON + ("unattended_entrypoints",),
-    "cowork": _COMMON + ("unattended_entrypoints",) + _SPLIT,
+    "cowork": ("enabled",) + _COMMON + ("unattended_entrypoints",) + _SPLIT,
 }
+# bb.sh（bash の段の B01）が面の表の文字から cowork の enabled を読む形（13-desktop-contracts の 1.2。bash の [[ =~ ]] と
+# python の re.search で同じ意味。最初に当たった所を読み、当たらなければ偽として止める）。surface_lint が、この形で読んだ値が
+# JSON として読んだ値と同じことを確かめる
+BASH_ENABLED_RE = r'"cowork":[[:space:]]*[{][[:space:]]*"enabled":[[:space:]]*[{][[:space:]]*"value":[[:space:]]*(true|false)[[:space:]]*,'
+PY_ENABLED_RE = re.compile(BASH_ENABLED_RE.replace("[[:space:]]", r"\s"))
 UNSUPPORTED_SPECS = {
     "remote_env": schema.Str(pattern=r"[A-Z][A-Z0-9_]{0,63}"),
     "remote_value": schema.Str(min_len=1, max_len=64),
@@ -352,6 +368,14 @@ class Profiles(object):
     def unattended(self, surface):
         return tuple(self.value(surface, "unattended_entrypoints", ()))
 
+    def host_entrypoints(self):
+        """端末のシェルで通す入口の値（cli と desktop-code の entrypoints。LD-129 の (2)。bb.sh の BB_ENTRYPOINTS と同じ並び）"""
+        return self.entrypoints("cli") + self.entrypoints("desktop-code")
+
+    def split_enabled(self):
+        """分かれた形（Cowork の --base work・仮想マシンのシェル）を使うか（cowork の enabled が真。LD-129 の (3)。0.1.0 は偽）"""
+        return self.value("cowork", "enabled") is True
+
     def unsupported(self, field):
         return self.data["unsupported"][field]["value"]
 
@@ -366,8 +390,15 @@ class Profiles(object):
         return found
 
     def assumed(self):
-        """status が assumed の値の場所の並び（公開の関門。LD-124 の (2)）"""
+        """status が assumed の値の場所の並び（LD-124 の (2)）"""
         return [where for where, fact in self.facts() if fact["status"] == "assumed"]
+
+    def release_assumed(self):
+        """公開の関門で数える assumed の値の場所（LD-124 の (2)・LD-129 の (6)）。cowork の enabled が偽なら、cowork の欄は対応の外の
+        面の値なので数えない（enabled そのものは数える）"""
+        skip = "surfaces.cowork."
+        return [where for where in self.assumed()
+                if self.split_enabled() or not where.startswith(skip) or where == skip + "enabled"]
 
     def observed_versions(self, surface):
         """その面の observed の値に記録した Claude Code の版の集合（12 の N9。B03 の表示の比べに使う）"""
@@ -554,7 +585,10 @@ def decide(profiles, table, record_ok, tool_name, entrypoint, base_kind, split_o
     """B03 の面の判定。record_ok: canary の記録が今の照合を通った。tool_name・entrypoint: canary.json の tool_name・
     hook_entrypoint（tool_name が無い記録は今の版のフックが書いたもので、端末のシェルとして扱う）。base_kind: B01 の基点の種類。
     split_ok: 仮想マシンのシェルのとき、分かれた形の照合がすべて通ったか。seen: その実行の canary-seen の数。
-    決まらない・食い違う・表を読めないときは unknown（確認中を許さない）"""
+    決まらない・食い違う・表を読めないときは unknown（確認中を許さない）。
+    LD-129 の (2): 端末のシェルは、入口の値が cli か desktop-code の entrypoints にあるときだけ面を決め、ほかの値・値が無い
+    （hook_entrypoint の無い古い形の記録を含む）・形に合わないときは unknown（reason は entrypoint）。
+    LD-129 の (3): 仮想マシンのシェルは、cowork の enabled が偽なら unknown（reason は disabled。基点の種類と分かれた形の照合より前）"""
     entry = clean_entrypoint(entrypoint)
     base = base_kind if base_kind in schema.BASE_KINDS else "home"
     if profiles is None or table is None:
@@ -576,8 +610,12 @@ def decide(profiles, table, record_ok, tool_name, entrypoint, base_kind, split_o
             return _result(UNKNOWN, False, base, "same", side, entry, "side_base")
         if entry is not None and entry in profiles.entrypoints("desktop-code") and entry not in profiles.unattended("desktop-code"):
             return _result("desktop-code", profiles.value("desktop-code", "provisional") is True, base, "same", side, entry, "host_desktop")
-        return _result("cli", False, base, "same", side, entry, "host_cli")
+        if entry is not None and entry in profiles.entrypoints("cli"):
+            return _result("cli", False, base, "same", side, entry, "host_cli")
+        return _result(UNKNOWN, False, base, "same", side, entry, "entrypoint")
     topology = profiles.value("cowork", "topology")
+    if not profiles.split_enabled():
+        return _result(UNKNOWN, False, base, topology, side, entry, "disabled")
     if base_kind != "work":
         return _result(UNKNOWN, False, base, topology, side, entry, "side_base")
     if split_ok is not True:
@@ -585,6 +623,11 @@ def decide(profiles, table, record_ok, tool_name, entrypoint, base_kind, split_o
     provisional = (profiles.value("cowork", "provisional") is True and entry is not None
                    and entry in profiles.entrypoints("cowork") and entry not in profiles.unattended("cowork"))
     return _result("cowork", provisional, base, topology, side, entry, "vm_cowork")
+
+
+def is_unsupported(result):
+    """decide の結果（か state.json の surface）が対応の外の面か（LD-129 の (2)(3)。B03 と B04〜B30 が実行を止める）"""
+    return isinstance(result, dict) and result.get("name") == UNKNOWN and result.get("reason") in UNSUPPORTED_REASONS
 
 
 def dynamic_allowed(profiles, surface_name, base_kind):

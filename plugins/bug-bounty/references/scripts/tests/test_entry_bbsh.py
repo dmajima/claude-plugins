@@ -67,6 +67,9 @@ class BbShBase(unittest.TestCase):
         self.env = envpolicy.child_env()
         self.env["HOME"] = self.home
         self.env["USERPROFILE"] = self.home
+        # LD-129 の (2): B01 は bb.sh の環境の入口の値が一覧に無いと止めるので、CLI の対話のセッションの値を渡す
+        # （無い・ほかの値の行は test_entry_split_bbsh の EntrypointRule）
+        self.env["CLAUDE_CODE_ENTRYPOINT"] = "cli"
 
     def tearDown(self):
         try:

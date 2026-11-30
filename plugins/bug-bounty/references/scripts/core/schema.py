@@ -251,8 +251,10 @@ SIDES = ("host", "vm")
 OS_FAMILIES = ("windows", "darwin", "linux", "other")
 # 分かれた形の canary の段が W に残す印（canary.fail。B03 はこの印だけを固定の表示に写す。L4）
 CANARY_FAIL_MARKS = ("w_location", "entry_shape", "anchor_write", "digest", "os_shape")
-# surface.decide の結果の理由（13-desktop-contracts の 3 章の表の行）
-SURFACE_REASONS = ("profiles", "no_record", "copies", "tool", "side_base", "split_check", "host_desktop", "host_cli", "vm_cowork")
+# surface.decide の結果の理由（13-desktop-contracts の 3 章の表の行）。entrypoint・disabled は対応の外の面（LD-129 の (2)(3)。
+# 端末のシェルの入口の値が一覧に無い・分かれた形を使わない表。surface.UNSUPPORTED_REASONS）
+SURFACE_REASONS = ("profiles", "no_record", "copies", "tool", "side_base", "split_check", "host_desktop", "host_cli", "vm_cowork",
+                   "entrypoint", "disabled")
 # フックの判定の記録の行の符号（判定の語 + 点で区切った 1〜3 個の部分。例 allow.form.B04・post.recorded）
 HOOK_CODE = r"(allow|deny|pass|post)([.][A-Za-z0-9_]{1,64}){1,3}"
 
@@ -291,10 +293,11 @@ VENV = Obj(
 # steps_before: B03 の前に手順が進んでいた実行（LD-94 の (3)。canary の記録が合っても窓を開かない）
 # 2 行目は面と分かれた形の B03・B04〜B30 の不合格（13-desktop-contracts の 4.11）: canary-seen が 2 つ以上・道具の名前が表に無い・
 # シェルの側と基点の種類の食い違い・錨の要約と自分の基点・時計の幅・ダイジェスト・OS と綴りの形・B03 の allow の行が無い・
-# B04〜B30 の allow の行が無い・面の表を読めない
+# B04〜B30 の allow の行が無い・面の表を読めない。surface_unsupported は対応の外の面（LD-129 の (2)(3)。B03 が SURFACE_UNSUPPORTED で
+# 実行を止める）
 HOOK_DETAILS = ("no_record", "executed", "no_permission_mode", "env_flags", "expired", "unsafe_paths", "steps_before",
                 "copies", "tool_unknown", "side_base", "anchor_mismatch", "clock_skew", "digest_mismatch", "shape_mismatch",
-                "open_line", "hook_line", "surface_table")
+                "open_line", "hook_line", "surface_table", "surface_unsupported")
 
 STATE = Obj(
     required={

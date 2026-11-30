@@ -58,7 +58,7 @@ def profiles_fixture():
                     "dynamic": fact("allowed", "decided"), "topology": fact("same", "observed")},
             "desktop-code": {"entrypoints": fact([]), "unattended_entrypoints": fact([]), "base": fact("home", "decided"),
                              "provisional": fact(True, "decided"), "dynamic": fact("allowed", "decided"), "topology": fact("same")},
-            "cowork": {"entrypoints": fact([]), "unattended_entrypoints": fact([]), "base": fact("work", "decided"),
+            "cowork": {"enabled": fact(False, "decided"), "entrypoints": fact([]), "unattended_entrypoints": fact([]), "base": fact("work", "decided"),
                        "provisional": fact(True, "decided"), "dynamic": fact("none", "decided"), "topology": fact("split"),
                        "hook_base_sources": fact(["project_dir", "input_cwd"]), "file_view": fact("vm"), "vm_plugin_root_pattern": fact(None),
                        "vm_os": fact("linux"), "egress_tls_relay": fact("unknown"), "skew_tolerance_s": fact(5, "decided"),
@@ -122,6 +122,11 @@ PROFILE_MUTATIONS = (
     ("remote_missing", lambda d: d["unsupported"].pop("remote_value")),
     ("remote_env_shape", lambda d: d["unsupported"]["remote_env"].update({"value": "claude_code_remote"})),
     ("egress_relay", lambda d: set_fact(d, "cowork", "egress_tls_relay", "relay")),
+    # LD-129 の (3): 分かれた形の印は cowork だけの真偽の欄
+    ("enabled_missing", lambda d: d["surfaces"]["cowork"].pop("enabled")),
+    ("enabled_type", lambda d: _fact(d, "cowork", "enabled").update({"value": "false"})),
+    ("enabled_on_cli", lambda d: d["surfaces"]["cli"].update({"enabled": fact(True, "decided")})),
+    ("enabled_on_desktop", lambda d: d["surfaces"]["desktop-code"].update({"enabled": fact(True, "decided")})),
 )
 
 
@@ -143,7 +148,41 @@ class ProfileShape(unittest.TestCase):
         self.assertIn("unsupported.remote_value", assumed)
         self.assertNotIn("surfaces.cli.entrypoints", assumed)
         self.assertNotIn("surfaces.cowork.dynamic", assumed)
-        self.assertEqual(len(p.facts()), 5 + 6 + 13 + 2)
+        self.assertEqual(len(p.facts()), 5 + 6 + 14 + 2)
+        # LD-129 の (2)(3): 端末のシェルで通す入口の値・分かれた形の印
+        self.assertEqual(p.host_entrypoints(), ("cli", "sdk-cli"))
+        self.assertFalse(p.split_enabled())
+        self.assertEqual(profiles(("desktop-code", "entrypoints", ["desk-int"])).host_entrypoints(), ("cli", "sdk-cli", "desk-int"))
+        self.assertTrue(profiles(("cowork", "enabled", True, "decided")).split_enabled())
+
+    def test_release_assumed_skips_cowork_while_disabled(self):
+        # LD-129 の (3)(6): cowork の enabled が偽の間は、cowork の欄（enabled を除く）を公開の関門で数えない
+        p = profiles(("cowork", "enabled", False, "assumed"))
+        released = p.release_assumed()
+        self.assertIn("surfaces.cowork.enabled", released)
+        self.assertIn("unsupported.remote_value", released)
+        self.assertIn("surfaces.desktop-code.entrypoints", released)
+        self.assertEqual([where for where in released if where.startswith("surfaces.cowork.")], ["surfaces.cowork.enabled"])
+        # 真にすると、cowork の assumed の欄も全部数える
+        on = profiles(("cowork", "enabled", True, "decided"))
+        self.assertEqual(on.release_assumed(), on.assumed())
+        self.assertIn("surfaces.cowork.topology", on.release_assumed())
+
+    def test_bash_form_of_enabled(self):
+        # bb.sh が読む文字の形（BASH_ENABLED_RE）と、python の同じ意味の形（PY_ENABLED_RE）。最初に当たった所を読む
+        rows = (
+            ('"cowork": {"enabled": {"value": false, "status": "decided"}', "false"),
+            ('"cowork": {\n      "enabled": {"value": true, "status": "decided"}', "true"),
+            ('"cowork":{"enabled":{"value":true,"status":"decided"}', "true"),
+            ('"cowork": {"entrypoints": {"value": []}, "enabled": {"value": true, "status": "decided"}', None),
+            ('"cowork": {"enabled": {"status": "decided", "value": true}', None),
+            ('"cowork": {"enabled": {"value": "true", "status": "decided"}', None),
+        )
+        for text, expect in rows:
+            with self.subTest(text=text):
+                match = surface.PY_ENABLED_RE.search(text)
+                self.assertEqual(match.group(1) if match else None, expect)
+        self.assertEqual(surface.PY_ENABLED_RE.pattern, surface.BASH_ENABLED_RE.replace("[[:space:]]", BACKSLASH + "s"))
 
     def test_mutations_are_refused(self):
         for name, change in PROFILE_MUTATIONS:
@@ -322,17 +361,23 @@ class AllowlistMutations(unittest.TestCase):
                     surface.parse_allowlist(data)
 
 
+SPLIT_ON = ("cowork", "enabled", True, "decided")
+
+
 class Decide(unittest.TestCase):
-    """12 の 3.1.2 の表（13-desktop-contracts の 3 章の 10 行）"""
+    """12 の 3.1.2 の表（13-desktop-contracts の 3 章の 10 行）と、LD-129 の (2)(3) の対応の外の面（entrypoint・disabled）。
+    仮想マシンのシェルの行（8〜10）は、分かれた形を有効にした表（cowork の enabled が真。0.2.0 のための試験）で確かめる"""
 
     def setUp(self):
         self.table = surface.parse_allowlist(allowlist_data())
         self.plain = profiles()
+        self.split = profiles(SPLIT_ON)
         self.observed = profiles(
             ("desktop-code", "entrypoints", ["desk-int"]),
             ("desktop-code", "unattended_entrypoints", ["desk-sched"]),
             ("cowork", "entrypoints", ["cowork-int"]),
             ("cowork", "unattended_entrypoints", ["cowork-sched"]),
+            SPLIT_ON,
         )
 
     def decide(self, profiles=None, record_ok=True, tool_name="Bash", entrypoint="cli", base_kind="home", split_ok=None, seen=1, table=True):
@@ -347,11 +392,14 @@ class Decide(unittest.TestCase):
 
     def test_rows(self):
         o = self.observed
+        s = self.split
         vm = "mcp__workspace__bash"
         rows = (
             ("r1_no_table", dict(table=False), ("unknown", False, "profiles")),
             ("r2_no_record", dict(record_ok=False), ("unknown", False, "no_record")),
             ("r2_not_bool", dict(record_ok=1), ("unknown", False, "no_record")),
+            # 記録の無い（canary が届かない）実行は、入口の値を見る前に no_record（フック未確認。今の CLI の扱い）
+            ("r2_no_record_unknown_entry", dict(record_ok=False, entrypoint="claude-vscode"), ("unknown", False, "no_record")),
             ("r3_copies", dict(seen=2), ("unknown", False, "copies")),
             ("r3_seen_not_int", dict(seen="1"), ("unknown", False, "copies")),
             ("r3_seen_zero", dict(seen=0), ("cli", False, "host_cli")),
@@ -359,18 +407,29 @@ class Decide(unittest.TestCase):
             ("r4_tool_not_str", dict(tool_name=["Bash"]), ("unknown", False, "tool")),
             ("r5_host_work", dict(base_kind="work"), ("unknown", False, "side_base")),
             ("r6_desktop", dict(profiles=o, entrypoint="desk-int"), ("desktop-code", True, "host_desktop")),
-            ("r6_desktop_unattended", dict(profiles=o, entrypoint="desk-sched"), ("cli", False, "host_cli")),
-            ("r6_desktop_unobserved", dict(entrypoint="desk-int"), ("cli", False, "host_cli")),
+            # LD-129 の (2): entrypoints に無い値は止める（人のいない動かし方の値・観測していない値・cowork の値・形の違う値・無い値）。
+            # 今までは cli として通していた
+            ("r6_desktop_unattended", dict(profiles=o, entrypoint="desk-sched"), ("unknown", False, "entrypoint")),
+            ("r6_desktop_unobserved", dict(entrypoint="desk-int"), ("unknown", False, "entrypoint")),
             ("r7_cli", dict(), ("cli", False, "host_cli")),
             ("r7_sdk", dict(entrypoint="sdk-cli"), ("cli", False, "host_cli")),
-            ("r7_cowork_value_on_host", dict(profiles=o, entrypoint="cowork-int"), ("cli", False, "host_cli")),
-            ("r7_missing_entry", dict(entrypoint=None), ("cli", False, "host_cli")),
+            ("r7_cowork_value_on_host", dict(profiles=o, entrypoint="cowork-int"), ("unknown", False, "entrypoint")),
+            ("r7_missing_entry", dict(entrypoint=None), ("unknown", False, "entrypoint")),
+            ("r7_unknown_entry", dict(entrypoint="claude-vscode"), ("unknown", False, "entrypoint")),
+            ("r7_case", dict(entrypoint="CLI"), ("unknown", False, "entrypoint")),
+            ("r7_bad_shape", dict(entrypoint="cli "), ("unknown", False, "entrypoint")),
             ("r7_legacy_record", dict(tool_name=None), ("cli", False, "host_cli")),
+            # hook_entrypoint の無い古い形の canary の記録（tool_name も無い）は止める
+            ("r7_legacy_record_no_entry", dict(tool_name=None, entrypoint=None), ("unknown", False, "entrypoint")),
             ("r7_powershell", dict(tool_name="PowerShell"), ("cli", False, "host_cli")),
-            ("r8_vm_home", dict(tool_name=vm, split_ok=True), ("unknown", False, "side_base")),
-            ("r9_vm_split_fail", dict(tool_name=vm, base_kind="work", split_ok=False), ("unknown", False, "split_check")),
-            ("r9_vm_split_none", dict(tool_name=vm, base_kind="work"), ("unknown", False, "split_check")),
-            ("r10_cowork_unobserved", dict(tool_name=vm, base_kind="work", split_ok=True, entrypoint="cowork-int"), ("cowork", False, "vm_cowork")),
+            # LD-129 の (3): 分かれた形を使わない表（0.1.0 の実物と同じ）では、仮想マシンのシェルは基点と照合より前に止める
+            ("r8_vm_disabled", dict(tool_name=vm, base_kind="work", split_ok=True, entrypoint="cowork-int"), ("unknown", False, "disabled")),
+            ("r8_vm_disabled_home", dict(tool_name=vm, split_ok=True), ("unknown", False, "disabled")),
+            ("r8_vm_disabled_no_split", dict(tool_name=vm, base_kind="work"), ("unknown", False, "disabled")),
+            ("r8_vm_home", dict(profiles=s, tool_name=vm, split_ok=True), ("unknown", False, "side_base")),
+            ("r9_vm_split_fail", dict(profiles=s, tool_name=vm, base_kind="work", split_ok=False), ("unknown", False, "split_check")),
+            ("r9_vm_split_none", dict(profiles=s, tool_name=vm, base_kind="work"), ("unknown", False, "split_check")),
+            ("r10_cowork_unobserved", dict(profiles=s, tool_name=vm, base_kind="work", split_ok=True, entrypoint="cowork-int"), ("cowork", False, "vm_cowork")),
             ("r10_cowork_observed", dict(profiles=o, tool_name=vm, base_kind="work", split_ok=True, entrypoint="cowork-int"),
              ("cowork", True, "vm_cowork")),
             ("r10_cowork_unattended", dict(profiles=o, tool_name=vm, base_kind="work", split_ok=True, entrypoint="cowork-sched"),
@@ -381,8 +440,26 @@ class Decide(unittest.TestCase):
         )
         for row_id, kwargs, expect in rows:
             with self.subTest(row=row_id):
-                self.check(self.decide(**kwargs), *expect)
+                result = self.decide(**kwargs)
+                self.check(result, *expect)
+                # 対応の外の面（B03 が SURFACE_UNSUPPORTED で止める）は entrypoint と disabled の行だけ
+                self.assertEqual(surface.is_unsupported(result), expect[2] in ("entrypoint", "disabled"))
         self.check(surface.decide(None, self.table, True, "Bash", "cli", "home"), "unknown", False, "profiles")
+        self.assertEqual(surface.UNSUPPORTED_REASONS, ("entrypoint", "disabled"))
+        self.assertTrue(set(surface.UNSUPPORTED_REASONS) < set(schema.SURFACE_REASONS))
+        for value in (None, {}, "unknown", {"name": "cli", "reason": "entrypoint"}, {"name": "unknown", "reason": "tool"}):
+            with self.subTest(not_unsupported=value):
+                self.assertFalse(surface.is_unsupported(value))
+
+    def test_host_entrypoints_are_the_only_ones_passed(self):
+        # LD-129 の (2): 端末のシェルで面が決まるのは、host_entrypoints の値だけ（ほかは全部 entrypoint で止まる）
+        o = self.observed
+        for value in o.host_entrypoints():
+            with self.subTest(value=value):
+                self.assertIn(self.decide(profiles=o, entrypoint=value)["name"], ("cli", "desktop-code"))
+        for value in ("cowork-int", "cowork-sched", "desk-sched", "sdk-ts", "claude-desktop", "remote", "x"):
+            with self.subTest(stopped=value):
+                self.assertEqual(self.decide(profiles=o, entrypoint=value)["reason"], "entrypoint")
 
     def test_fields(self):
         result = self.decide(profiles=self.observed, tool_name="mcp__workspace__bash", base_kind="work", split_ok=True, entrypoint="cowork-int")
@@ -399,7 +476,7 @@ class Decide(unittest.TestCase):
     def test_provisional_follows_table(self):
         # 面として確認中を許すかは面の表の provisional の値（決定の値）に従う
         p = profiles(("desktop-code", "entrypoints", ["desk-int"]), ("desktop-code", "provisional", False, "decided"),
-                     ("cowork", "entrypoints", ["cowork-int"]), ("cowork", "provisional", False, "decided"))
+                     ("cowork", "entrypoints", ["cowork-int"]), ("cowork", "provisional", False, "decided"), SPLIT_ON)
         self.check(self.decide(profiles=p, entrypoint="desk-int"), "desktop-code", False, "host_desktop")
         self.check(self.decide(profiles=p, tool_name="mcp__workspace__bash", base_kind="work", split_ok=True, entrypoint="cowork-int"),
                    "cowork", False, "vm_cowork")

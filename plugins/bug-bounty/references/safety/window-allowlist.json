@@ -1,8 +1,8 @@
 {
   "schema": "bb.window-allowlist/2",
-  "observed": {"client_version": "2.1.317", "date": "2026-11-22", "source": "vchecks/A の 4 の V17 と 5 の 2・7"},
+  "observed": {"client_version": "2.1.330", "date": "2026-11-30", "source": "vchecks/A の 4 の V17 と 5 の 2・7（2.1.317・2026-11-22）と、vchecks/D/results.md の A と bbv-d の記録 logs/55bf1cda-ea28-4205-b562-51fcc1bade6b/1796015805095845-45979-32704-pre.json ほか（progress_tools の mcp__ccd_turn__update_plan は入力の鍵 items・scope・advance、mcp__ccd_turn__wrap_up は recap。Desktop 6.28899.6 の Code の面でモデルが自分で呼ぶ画面の計画と締めくくりの表示だけの道具。LD-129 の (4)）"},
   "fast_path": ["Read", "Grep", "Glob", "ToolSearch", "SubagentHandback", "TaskStop"],
-  "progress_tools": [],
+  "progress_tools": ["mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up"],
   "conditional": {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills", "AskUserQuestion": "ask_fields"},
   "ask_denied_keys": ["answers", "annotations"],
   "ask_input_keys": ["questions"],

@@ -12,6 +12,9 @@
 #   ちょうど 1 つのときだけ使う（両方にあれば止める）
 # - B01 は、クラウドのセッション（CLAUDE_CODE_REMOTE が true）を作業フォルダを作る前に SURFACE_UNSUPPORTED で止め、
 #   sha256sum か shasum が無ければ終了コード 13 で止める（CLI にも効く）
+# - LD-129 の (2)(3): B01 は、bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が面の表の cli と desktop-code の entrypoints（BB_ENTRYPOINTS）の
+#   どれとも同じでない（無い・空を含む）とき、--base work は面の表の cowork の enabled が true でないときも、作業フォルダを作る前に
+#   SURFACE_UNSUPPORTED で止める（細目 entrypoint・split。クラウドは remote）。B03 はフックの環境の入口の値でもう一度決める
 # - ENTRY は BASH_SOURCE の綴りの . と .. を字句で畳んだもの（リンクは解かない。CLI で CLAUDE_PLUGIN_ROOT の綴りと同じになる）
 # - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。hooks.json の一段目・guard.sh・seal.sh・guard.py と
 #   同じ規則。LD-120 の補い 3）
@@ -96,6 +99,11 @@ BB_RE_VJ_RUN='"run_id":"([^"\\]*)"'
 BB_RE_VJ_PY='"python":"([^"\\]+)"'
 BB_RE_VJ_CFG='"pyvenv_cfg":"([^"\\]+)"'
 BB_RE_VJ_SHA='"pyvenv_cfg_sha256":"([0-9a-f]{64})"'
+# LD-129 の (2): B01 で通す bb.sh の環境の CLAUDE_CODE_ENTRYPOINT（面の表の cli と desktop-code の entrypoints をこの並びで。
+# core/surface.Profiles.host_entrypoints と同じ。試験で突き合わせる）
+BB_ENTRYPOINTS='cli sdk-cli claude-desktop'
+# LD-129 の (3): 面の表の cowork の enabled を読む文字の形（core/surface.BASH_ENABLED_RE と同じ。試験で突き合わせる）
+BB_RE_SPLIT_ENABLED='"cowork":[[:space:]]*[{][[:space:]]*"enabled":[[:space:]]*[{][[:space:]]*"value":[[:space:]]*(true|false)[[:space:]]*,'
 # 基点のホームからの相対（作業フォルダ W の基点も W からの同じ相対）
 BB_BASE_REL='.claude/.local/plugins/bug-bounty'
 # W と W の上のどのフォルダにも置かれていてはならない版管理の印（core/paths.VCS_MARKERS と同じ。試験で突き合わせる）
@@ -127,9 +135,9 @@ BB_MSG_W_PLUGIN='プラグインのフォルダが仮想マシンから書き換
 # 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文。L-5）
 BB_MSG_BASE_LINK='基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました'
 # SURFACE_UNSUPPORTED の 3 要素（severity/reason-codes.json の逐語。試験で突き合わせる）
-BB_SU_WHAT='この面（Claude Code のクラウドのセッション。CLAUDE_CODE_REMOTE が true）は、この版の対象の外'
+BB_SU_WHAT='この面は、この版の対象の外（使えるのは Claude Code の CLI と、Claude Desktop の Code の面〔Local のセッション〕だけ。Cowork・チャット・クラウドのセッション〔CLAUDE_CODE_REMOTE が true〕と、入口の値〔CLAUDE_CODE_ENTRYPOINT〕が無いか一覧に無いセッションでは始めない）'
 BB_SU_IMPACT='診断を始めていない（作業フォルダを作っていない）'
-BB_SU_NEXT='Claude Code の CLI か、Claude Desktop の Code の面・Cowork（利用者のパソコンで動くセッション）で実行する'
+BB_SU_NEXT='Claude Code の CLI か、Claude Desktop の Code の面（Local のセッション）で実行する'
 
 bb_emit() {
   # $1 終了コード  $2 cmd（検証した語）  $3 run_id（検証済みか空）  $4 表示の 1 行（固定文）
@@ -149,10 +157,32 @@ bb_fail() {
 }
 
 bb_unsupported() {
-  # LD-112 の (5): クラウドのセッションを、作業フォルダを作る前に止める（実行単位の停止。終了コード 10）
-  printf '{"bb":"1","cmd":"session start","run_id":null,"ok":false,"exit":10,"stop":{"code":"SURFACE_UNSUPPORTED","detail":null,"what":"%s","impact":"%s","next":"%s","others":[]},"reasons":["SURFACE_UNSUPPORTED"],"display":["何が起きたか: %s","影響: %s","次の手段: %s"],"next":[],"data":{}}\n' \
-    "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT" "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT"
+  # LD-112 の (5)・LD-129 の (2)(3): 対応の外の面を、作業フォルダを作る前に止める（実行単位の停止。終了コード 10）。
+  # $1 は細目（remote・entrypoint・split。reason-codes.json の SURFACE_UNSUPPORTED の details）
+  printf '{"bb":"1","cmd":"session start","run_id":null,"ok":false,"exit":10,"stop":{"code":"SURFACE_UNSUPPORTED","detail":"%s","what":"%s","impact":"%s","next":"%s","others":[]},"reasons":["SURFACE_UNSUPPORTED"],"display":["何が起きたか: %s","影響: %s","次の手段: %s"],"next":[],"data":{}}\n' \
+    "$1" "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT" "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT"
   exit 10
+}
+
+bb_entry_supported() {
+  # LD-129 の (2): bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が BB_ENTRYPOINTS のどれかと完全に同じか（無い・空・ほかの値は偽。通す
+  # 向きの判定なので、前後の空白も大文字小文字もそろえない）
+  local value=${CLAUDE_CODE_ENTRYPOINT-} item
+  [ -n "$value" ] || return 1
+  for item in $BB_ENTRYPOINTS; do
+    [ "$value" = "$item" ] && return 0
+  done
+  return 1
+}
+
+bb_split_enabled() {
+  # LD-129 の (3): 面の表（references/safety/surface-profiles.json）の cowork の enabled が true か。文字の形（BB_RE_SPLIT_ENABLED）で
+  # 読み、無い・リンク・読めない・形に当たらないときは偽（止める向き。bb_init_paths の後に呼ぶ）
+  local file="${BB_SCRIPTS%/scripts}/safety/surface-profiles.json" content=
+  [ -f "$file" ] && [ ! -L "$file" ] || return 1
+  { IFS= read -r -d '' content <"$file"; } 2>/dev/null
+  [[ $content =~ $BB_RE_SPLIT_ENABLED ]] || return 1
+  [ "${BASH_REMATCH[1]}" = true ]
 }
 
 bb_is_remote() {
@@ -737,6 +767,10 @@ bb_setup_new_venv() {
 bb_session_start() {
   # $1 mode  $2 基点の種類（work か空）
   local mode=$1 base=$2 rc
+  # LD-129 の (3): 分かれた形（--base work）は、面の表の cowork の enabled が true のときだけ（W の確かめより前に止める）
+  if [ "$base" = work ] && ! bb_split_enabled; then
+    bb_unsupported split
+  fi
   # 3.6.2: 記録した python の確かめ（bb_load_venv）に sha256sum か shasum が要る（作業フォルダを作る前に止める）
   bb_has_sha_tool || bb_fail 13 "session start" "" "$BB_MSG_SHA"
   if [ "$base" = work ]; then
@@ -873,7 +907,11 @@ bb_main() {
   done
   # LD-112 の (5): クラウドのセッションは、B01 が作業フォルダを作る前に止める
   if [ "$1 $2" = "session start" ] && bb_is_remote; then
-    bb_unsupported
+    bb_unsupported remote
+  fi
+  # LD-129 の (2): 入口の値が一覧に無い（無い・空を含む）面も、B01 が作業フォルダを作る前に止める
+  if [ "$1 $2" = "session start" ] && ! bb_entry_supported; then
+    bb_unsupported entrypoint
   fi
   bb_init_paths || bb_fail 13 "$(bb_cmd_word "$@")" "$run" "$BB_MSG_HOME"
   if [ "$1" = selftest ]; then

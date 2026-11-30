@@ -3368,10 +3368,12 @@ TH_RUN_CWD="$TH_TMP/cwd"
 TH_CMD=$TH_CMD_PRE
 
 # ======== F: B01 → B02（フック）→ B03 → 窓の中 → B32 の流れ（core・entry とつながること）========
+# LD-129 の (2): B01 は bb.sh の環境の、B03 はフックの環境の CLAUDE_CODE_ENTRYPOINT（canary の記録の hook_entrypoint）が一覧に無いと
+# 止めるので、B01 と canary の行に CLI のセッションの値を渡す（親の環境の値に頼らない。th_spawn はフックの行の親の値を外す）
 th_flow() {
   local out re rc fire_entry run nonce cmd
   th_make_home
-  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow.err")
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" CLAUDE_CODE_ENTRYPOINT=cli "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow.err")
   rc=$?
   re='"command":"bash \\"([^"\\]+)\\" canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})"'
   if [ "$rc" != 0 ] || ! [[ $out =~ $re ]]; then
@@ -3383,7 +3385,7 @@ th_flow() {
   nonce=${BASH_REMATCH[3]}
   th_result hk-f-start ""
   th_bash_input "bash \"$fire_entry\" canary fire --run $run --nonce $nonce" ',"timeout":600000'
-  th_check hk-f-canary-denied 2 'フックの自己確認です。想定どおり止めました' ''
+  th_check hk-f-canary-denied 2 'フックの自己確認です。想定どおり止めました' '' CLAUDE_CODE_ENTRYPOINT=cli
   out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow.err")
   th_result hk-f-check-confirmed "$([[ $out == *'"hook":"confirmed"'* ]] || printf ' canary check が confirmed でない（%s）' "${out:0:300}")"
   th_result hk-f-window-opened "$([ -f "$TH_BASE/control/$TH_SID/window.json" ] || printf ' 窓の印が無い')"
@@ -3425,7 +3427,7 @@ th_flow_tool_env() {
   # LD-89 の (1)(5): bb.sh を起動する Bash の道具の側にだけ BASH_ENV があるとき、フックの canary が通っても B03 は窓を開かない
   local out re rc fire_entry run nonce
   th_make_home
-  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow2.err")
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" CLAUDE_CODE_ENTRYPOINT=cli "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow2.err")
   rc=$?
   re='"command":"bash \\"([^"\\]+)\\" canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})"'
   if [ "$rc" != 0 ] || ! [[ $out =~ $re ]]; then
@@ -3436,7 +3438,7 @@ th_flow_tool_env() {
   run=${BASH_REMATCH[2]}
   nonce=${BASH_REMATCH[3]}
   th_bash_input "bash \"$fire_entry\" canary fire --run $run --nonce $nonce" ',"timeout":600000'
-  th_check hk-f2-canary-denied 2 'フックの自己確認です。想定どおり止めました' ''
+  th_check hk-f2-canary-denied 2 'フックの自己確認です。想定どおり止めました' '' CLAUDE_CODE_ENTRYPOINT=cli
   out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" BASH_ENV="$TH_EMPTY_ENV" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow2.err")
   th_result hk-f2-not-confirmed "$([[ $out == *'"hook":"not_confirmed"'* && $out == *'"detail":"env_flags"'* && $out == *'HOOK_NOT_CONFIRMED'* ]] || printf ' canary check が窓を開かない形でない（%s）' "${out:0:300}")"
   th_result hk-f2-display-names "$([[ $out == *'Bash の道具の環境に BASH_ENV がある'* ]] || printf ' 表示に BASH_ENV の名前が無い（%s）' "${out:0:300}")"

@@ -519,6 +519,9 @@ class HookRunner(object):
         env["HOME"] = safe_io.to_slash(home)
         env["USERPROFILE"] = home
         env["CLAUDE_PLUGIN_ROOT"] = safe_io.to_slash(plugin_root)
+        # LD-129 の (2): Claude Code はフックにも CLAUDE_CODE_ENTRYPOINT を渡し、B03 はその値（canary の記録の hook_entrypoint）が
+        # 一覧に無いと止める。CLI のセッションの値を既定にする（extra_env で上書きできる）
+        env["CLAUDE_CODE_ENTRYPOINT"] = "cli"
         env.update(extra_env or {})
         self.env = env
         self.results = []

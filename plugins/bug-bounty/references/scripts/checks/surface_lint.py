@@ -6,14 +6,18 @@
   unsupported の remote_env が core/envpolicy の READ_ALLOWED にあること。cowork の egress_tls_relay は none か unknown だけ
   （relay と観測されたときの「自身・自社の承認の問の文に中継を出す」〔12 の 3.7・LD-119 の (3)〕は未実装なので、relay の面の表を
   拒む。規則は core/surface.py の invariants〔EGRESS_ALLOWED〕に 1 つだけ置き、読み込み〔SurfaceError〕と lint の両方で効く。
-  LD-128 の (5) の L-4・N-3。実装は観測の後）
+  LD-128 の (5) の L-4・N-3。実装は観測の後）。LD-129 の (3): cowork の enabled は false（0.1.0 は分かれた形を止める。0.2.0 で
+  対応するコミットでこの規則を直す）で、bb.sh が読む文字の形（cowork の最初の欄・value が入れ物の最初の鍵。
+  core/surface.BASH_ENABLED_RE）で読んだ値が JSON として読んだ値と同じこと
 - check_allowlist: references/safety/window-allowlist.json が /2 で、command_tools・file_tools・check_form の規則
   （host の名前は conditional に bb_forms、vm の名前は conditional に入れない・input_keys に実行されるものを変える鍵を置かない など）。
   面の表との突き合わせ（cowork の topology が split なら vm の名前がある）と、hooks/hooks.json の PreToolUse の matcher が * でない
   入り口の名前の集合が vm の名前の集合と同じこと
 - check_release_gate: 公開の関門（LD-124 の (2)）。面の表と許可名の assumed の値を 1 件ずつ違反にする。ふだんの自己試験では
   実物に当てない（公開の手順では試験を環境変数 BB_RELEASE_GATE=1 で回して実物に当て、観測で assumed を 0 件にしたコミットで
-  試験の APPLY_TO_DISTRIBUTION を True にする。0 件なのに False のままならメタ試験が落ちる。LD-128 の (6)・13-desktop-contracts の 6 章）
+  試験の APPLY_TO_DISTRIBUTION を True にする。0 件なのに False のままならメタ試験が落ちる。LD-128 の (6)・13-desktop-contracts の 6 章）。
+  LD-129 の (3)(6): cowork の enabled が false の間は、対応の外の面の値（cowork の欄〔enabled を除く〕と、side が vm の command_tools）を
+  数えない
 """
 import sys
 
@@ -61,6 +65,14 @@ def check_profiles(root=None):
     if name not in envpolicy.READ_ALLOWED:
         problems.append(distribution.violation(PROFILES, 0, "surface.profiles",
                                                "unsupported.remote_env の %s が core/envpolicy の READ_ALLOWED に無い（B01 が読めない）" % name))
+    if profiles.split_enabled():
+        problems.append(distribution.violation(PROFILES, 0, "surface.profiles",
+                                               "cowork の enabled が true（LD-129 の (3)。0.1.0 では分かれた形を止める）"))
+    match = surface.PY_ENABLED_RE.search(distribution.text_of(root, PROFILES) or "")
+    if match is None or (match.group(1) == "true") != profiles.split_enabled():
+        problems.append(distribution.violation(
+            PROFILES, 0, "surface.profiles",
+            "cowork の enabled が bb.sh の読む文字の形でない（cowork の最初の欄にし、value を入れ物の最初の鍵にする。core/surface.BASH_ENABLED_RE）"))
     return problems
 
 
@@ -114,8 +126,10 @@ def check_release_gate(root=None):
     root = distribution.pin(root)
     profiles, problems = _profiles(root)
     if profiles is not None:
-        for where in profiles.assumed():
+        for where in profiles.release_assumed():
             problems.append(distribution.violation(PROFILES, 0, "surface.gate", "%s が assumed（公開の前に観測して observed にする）" % where))
+    # 面の表を読めないときは、分かれた形を対応の内として数える（関門を緩めない）
+    split = profiles is None or profiles.split_enabled()
     data, load_problems = _load(root, ALLOWLIST, "surface.gate")
     problems.extend(load_problems)
     if data is not None:
@@ -123,8 +137,8 @@ def check_release_gate(root=None):
         if errors:
             problems.extend(distribution.violation(ALLOWLIST, 0, "surface.gate", error) for error in errors)
         else:
-            for where, status, _spec in surface.AllowTable(data).tool_status():
-                if status == "assumed":
+            for where, status, spec in surface.AllowTable(data).tool_status():
+                if status == "assumed" and (split or spec.get("side") != "vm"):
                     problems.append(distribution.violation(ALLOWLIST, 0, "surface.gate",
                                                            "%s が assumed（公開の前に観測して observed にする）" % where))
     return problems

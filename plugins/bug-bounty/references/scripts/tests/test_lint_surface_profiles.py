@@ -3,7 +3,8 @@ checks/surface_lint.py の check_profiles）。
 
 表の行: 実物の面の表の写しに変異を当てた fixture で、欄ごとの入れ物の形・面ごとの欄・値の形・0.1.0 の不変条件・
 remote_env が READ_ALLOWED にあること・cowork の egress_tls_relay が none か unknown だけ（relay は中継の扱いを実装するまで置かない。
-LD-128 の (5) の L-4）を確かめる。ファイルが無い・JSON として読めない（重複した鍵を含む）ときは違反。
+LD-128 の (5) の L-4）・cowork の enabled が false で bb.sh の読む文字の形（LD-129 の (3)）を確かめる。ファイルが無い・JSON として
+読めない（重複した鍵を含む）ときは違反。
 実物: プラグインの面の表で違反 0 件。
 """
 import sys
@@ -65,6 +66,13 @@ ROWS = (
     ("sp-015", tree(lambda d: ss.set_fact(d, "cowork", "egress_tls_relay", "relay", "assumed")), ["surface.profiles"]),
     ("sp-016", tree(lambda d: ss.set_fact(d, "cowork", "egress_tls_relay", "none")), []),
     ("sp-017", tree(lambda d: ss.set_fact(d, "cowork", "egress_tls_relay", "unknown", "assumed")), []),
+    # LD-129 の (3): 0.1.0 は分かれた形を止める（cowork の enabled が true の表は配らない）。bb.sh が読む文字の形（cowork の最初の欄・
+    # value が入れ物の最初の鍵）でない表も違反（bash の段が読めずに止める側に倒れるが、JSON の値と食い違う）
+    ("sp-018", tree(lambda d: ss.set_fact(d, "cowork", "enabled", True, "decided")), ["surface.profiles"]),
+    ("sp-019", tree(lambda d: d["surfaces"]["cowork"].update({"enabled": d["surfaces"]["cowork"].pop("enabled")})), ["surface.profiles"]),
+    ("sp-020", tree(lambda d: d["surfaces"]["cowork"].update({"enabled": {"status": "decided", "value": False, "decided": {"ref": "x"}}})),
+     ["surface.profiles"]),
+    ("sp-021", tree(lambda d: d["surfaces"]["cowork"].pop("enabled")), ["surface.profiles"]),
 )
 
 

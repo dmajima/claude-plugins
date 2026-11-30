@@ -54,7 +54,7 @@ SECONDS=0
 # ---- 定数（window-allowlist.json と同じ値にする。試験で一致を確かめる）----
 # 高速許可（fast_path と progress_tools。Skill は名前の完全一致が要るので python の段で判定する〔LD-56 の (3)〕。
 # AskUserQuestion は回答の欄と許可する欄の一覧の検査が要るので、窓の中は python の段で判定する〔LD-86 の (2)・LD-95 の (3)〕）
-GUARD_FAST_PATH='Read Grep Glob ToolSearch SubagentHandback TaskStop'
+GUARD_FAST_PATH='Read Grep Glob ToolSearch SubagentHandback TaskStop mcp__ccd_turn__update_plan mcp__ccd_turn__wrap_up'
 # B32 の REST（close_form.re）
 GUARD_CLOSE_REST='window close --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
 # B31 の REST（bb_forms の B31 の re。封印のモードで、封印した実行の B31 だけを通す。LD-87 の (2)）

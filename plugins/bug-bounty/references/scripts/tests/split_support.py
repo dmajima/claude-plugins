@@ -5,6 +5,9 @@
 #   （None の遅れは写さない。片方向だけ見えるフォルダ）
 # - make_dir_link・remove_dir_link・is_dir_link: フォルダのリンク（Windows は junction、ほかの OS はシンボリックリンク）の作成と外し
 # - profiles_data・profiles_with・allowlist_data・set_fact: 実物の面の表と許可名を写し、欄を差し替えた辞書と表
+# - split_profiles_with・enable_split・split_plugin_copy: 分かれた形を有効にした（cowork の enabled を真にした）試験用の表と、その表を
+#   読み込みに返す差し替え・プラグインの写し（LD-129 の (3)。0.1.0 の実物は偽で止める。分かれた形の実装の試験は 0.2.0 のために
+#   この表で回す）
 # 試験の外では使わない（書き込みは一時フォルダの中だけ）
 import sys
 
@@ -13,6 +16,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
+import atexit
 import copy
 import datetime
 import os
@@ -20,13 +24,14 @@ import posixpath
 import shutil
 import stat
 import tempfile
+from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
-from core import jsonio, surface  # noqa: E402
+from core import jsonio, paths, surface  # noqa: E402
 
 VM_MOUNT = "/sessions/s/mnt"
 BASE_PARTS = (".claude", ".local", "plugins", "bug-bounty")
@@ -333,3 +338,53 @@ def profiles_with(*changes):
     for change in changes:
         set_fact(data, *change)
     return surface.parse_profiles(data)
+
+
+# ---- 分かれた形を有効にした試験用の表（LD-129 の (3)）----
+
+# cowork の enabled を真にする差し替え（印は decided。試験の決定の参照）
+SPLIT_ON = ("cowork", "enabled", True, "decided")
+
+
+def split_profiles_with(*changes):
+    """分かれた形を有効にした面の表に、さらに差し替えを当てて読んだ表（0.2.0 のための分かれた形の試験）"""
+    return profiles_with(SPLIT_ON, *changes)
+
+
+def enable_split(case, *changes):
+    """surface.load_profiles が、分かれた形を有効にした面の表（と差し替え）を返すようにする（case の addCleanup で戻す。
+    dispatch・probe・scope・guard などの本体は呼んだ時に surface.load_profiles を引くので、どの読み手にも効く）。読んだ表を返す"""
+    table = split_profiles_with(*changes)
+    patcher = mock.patch.object(surface, "load_profiles", return_value=table)
+    patcher.start()
+    case.addCleanup(patcher.stop)
+    return table
+
+
+def split_plugin_copy(dest):
+    """開発の木のプラグインを dest に写し（__pycache__ を除く）、写しの面の表の cowork の enabled を、bb.sh の読む文字の形のまま
+    true にする（bash の段の分かれた形の試験。LD-129 の (3)）。写しのプラグインのルートを返す"""
+    shutil.copytree(paths.plugin_root(), dest, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    target = os.path.join(dest, "references", "safety", "surface-profiles.json")
+    with open(target, "r", encoding="utf-8", newline="") as handle:
+        text = handle.read()
+    match = surface.PY_ENABLED_RE.search(text)
+    if match is None:
+        raise AssertionError("面の表の cowork の enabled が bb.sh の読む形でない")
+    text = text[:match.start(1)] + "true" + text[match.end(1):]
+    with open(target, "w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+    return dest
+
+
+_SHARED = {}
+
+
+def shared_split_plugin():
+    """split_plugin_copy の写しを、試験の処理の中で 1 つだけ作って返す（試験は種で混ぜて回すので、モジュールの setUp にしない。
+    写しを書き換えない試験だけが使う。処理の終わりに消す）"""
+    if "root" not in _SHARED:
+        parent = tempfile.mkdtemp(prefix="bb-split-plugin-")
+        atexit.register(shutil.rmtree, parent, True)
+        _SHARED["root"] = split_plugin_copy(os.path.join(parent, "bug-bounty"))
+    return _SHARED["root"]
