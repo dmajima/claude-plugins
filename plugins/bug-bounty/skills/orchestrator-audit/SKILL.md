@@ -7,7 +7,7 @@ disallowed-tools: Edit, MultiEdit, NotebookEdit, WebFetch, WebSearch
 
 # Orchestrator Audit
 
-最初に、この面のシェルの道具を確かめる。シェルの道具として数えるのは Bash・PowerShell・mcp__workspace__bash の 3 つの名前だけで、ほかの名前のシェル（コード実行の入れ物の bash など）は無いものとして扱う。3 つのどれも無いときは、B01 を試みず、貼られたコードや会話の中の文書で診断の真似もせず、次の固定文だけを出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面。Claude Desktop の Chat など）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面・Cowork で実行してください。」
+最初に、この面のシェルの道具を確かめる。シェルの道具として数えるのは Bash・PowerShell・mcp__workspace__bash の 3 つの名前だけで、ほかの名前のシェル（コード実行の入れ物の bash など）は無いものとして扱う。3 つのどれも無いときは、B01 を試みず、貼られたコードや会話の中の文書で診断の真似もせず、次の固定文だけを出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」
 
 bug-bounty の audit（診断一式）と retest（修正後の再確認）の入口である。範囲・承諾・宛先・重大度・状態・理由コードの判定と、記録と送信は bb.sh（スクリプト）が行う。本スキルは bb.sh の封筒（標準出力の 1 行の JSON）に従って道具を呼び、利用者への表示・質問と、下位のスキルとエージェントへの引き渡しをまとめる。
 
@@ -48,9 +48,9 @@ bug-bounty の audit（診断一式）と retest（修正後の再確認）の�
 
 ## 前提
 
-1. bug-bounty プラグインが有効で、bash（Windows は Git Bash）・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum がある（Cowork では仮想マシンの中に）
+1. bug-bounty プラグインが有効で、bash（Windows は Git Bash）・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum がある（Cowork の分かれた形〔0.2.0 のために残す〕では仮想マシンの中に）
 2. Skill の args は「先頭の語（audit か retest）・半角空白 1 つ・コマンドの引数の逐語」の形である
-3. 診断は新しいセッションで、作業ディレクトリを対象の外にして始める（スクリプトが対象を読んだと数えるのは bb.sh の段だけで、それより前の読み取りの影響は止められない。`${CLAUDE_PLUGIN_ROOT}/references/safety/scope-rules.md` の 1 章）。Cowork では、Git の外に作った空の作業フォルダ（W）を接続してセッションを始め、対象は W の直下に置く（同じ文書の 11 章）
+3. 診断は新しいセッションで、作業ディレクトリを対象の外にして始める（スクリプトが対象を読んだと数えるのは bb.sh の段だけで、それより前の読み取りの影響は止められない。`${CLAUDE_PLUGIN_ROOT}/references/safety/scope-rules.md` の 1 章）。0.1.0 で使える面は CLI と Desktop の Code の面（Local のセッション）だけで、Cowork とチャットは B01 か B03 が SURFACE_UNSUPPORTED で止める。Cowork の分かれた形の作業フォルダ（W）の置き方（同じ文書の 11 章）は 0.2.0 のために残す
 
 先頭の語が audit・retest のどちらでもないときは B01 を実行せず、`/bug-bounty:audit` か `/bug-bounty:retest` で起動するよう案内して終える。この会話で先に対象のファイルを読んでいたときも B01 を実行せず、新しいセッションで起動し直すよう案内して終える。
 
@@ -59,7 +59,7 @@ bug-bounty の audit（診断一式）と retest（修正後の再確認）の�
 | 入力 | モード | 動作 |
 |---|---|---|
 | args に `--non-interactive` がある、または封筒の reasons に NON_INTERACTIVE・MODE_UNDETERMINED がある（下の確認中を除く） | 非対話 | AskUserQuestion と入力の要求を出さない。封筒と段の順の表に従う |
-| B05 の data.attended_provisional が true（Desktop の Code の面・Cowork で CLAUDE_CODE_SESSION_ATTENDED が無い。reasons には MODE_UNDETERMINED が入る） | 確認中 | next が求めた最初の AskUserQuestion だけを出す。回答がフックの記録と結び付けば対話に上がる（判定はスクリプト）。B11・B12 が MODE_UNDETERMINED（終了コード 10）で止めたら、質問を出し直さずに終える |
+| B05 の data.attended_provisional が true（Desktop の Code の面で CLAUDE_CODE_SESSION_ATTENDED が無い。reasons には MODE_UNDETERMINED が入る） | 確認中 | next が求めた最初の AskUserQuestion だけを出す。回答がフックの記録と結び付けば対話に上がる（判定はスクリプト）。B11・B12 が MODE_UNDETERMINED（終了コード 10）で止めたら、質問を出し直さずに終える |
 | 対話のはずが AskUserQuestion を使えない・応答が返らない | 非対話へ切り替え | 回答を書かずに `mode downgrade`（B13）を実行し、その封筒に従う。同じ質問を出し直さない |
 | 利用者が AskUserQuestion を拒否した（Esc・却下） | 中止 | 回答を書かず、B13 にしないで session end で終える |
 | 上記以外 | 対話 | next が求めたときだけ AskUserQuestion と入力の要求を出す |
@@ -83,7 +83,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode audit
 | 面 | シェルの道具と命令 |
 |---|---|
 | Bash がある（CLI・Code の面） | Bash で上の命令をそのまま実行する（timeout 600000） |
-| Bash が無く mcp__workspace__bash がある（Cowork） | 上の命令の末尾に ` --base work` を付け、mcp__workspace__bash で実行する。command の欄だけを入れ、timeout などのほかの欄を入れない。接続したフォルダの根のまま実行する（cd などを付けない） |
+| Bash が無く mcp__workspace__bash がある（Cowork の分かれた形） | 上の命令の末尾に ` --base work` を付け、mcp__workspace__bash で実行する。command の欄だけを入れ、timeout などのほかの欄を入れない。接続したフォルダの根のまま実行する（cd などを付けない）。0.1.0 では Cowork は対象の外で、この B01 は SURFACE_UNSUPPORTED（細目 split）で止まるので、display を出して終える（この行の手順は 0.2.0 のために残す） |
 | PowerShell だけがある | bb.sh を起動できないので B01 を試みず、下の FT-SF2 だけを出して終える |
 
 封筒が返らない（終了コード 127 など。道具の呼び出しが許可されなかったときを除く）ときは、綴りを作り直さず、ほかの道具や形で試さず、FT-SF2「bug-bounty: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを出して終える。封筒が返って B01 が止まったとき（起動の部品の FT-SF2 の封筒を含む）は、display を出して終える（run_id が無いので B31・B32 は実行しない）。

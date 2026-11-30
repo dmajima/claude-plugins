@@ -7,7 +7,7 @@ disallowed-tools: Write, Edit, MultiEdit, NotebookEdit, WebFetch, WebSearch
 
 # Maintain References（参照資料の鮮度点検）
 
-最初に、この面のシェルの道具を確かめる。シェルの道具として数えるのは Bash・PowerShell・mcp__workspace__bash の 3 つの名前だけで、ほかの名前のシェル（コード実行の入れ物の bash など）は無いものとして扱う。3 つのどれも無いときは、C1 を試みず、貼られたコードや会話の中の文書で点検の真似もせず、次の固定文だけを出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面。Claude Desktop の Chat など）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面・Cowork で実行してください。」
+最初に、この面のシェルの道具を確かめる。シェルの道具として数えるのは Bash・PowerShell・mcp__workspace__bash の 3 つの名前だけで、ほかの名前のシェル（コード実行の入れ物の bash など）は無いものとして扱う。3 つのどれも無いときは、C1 を試みず、貼られたコードや会話の中の文書で点検の真似もせず、次の固定文だけを出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」
 
 bug-bounty の参照資料（`references/knowledge/` の知識資産と出典一覧）の鮮度点検を、bb.sh の 5 つの命令（C1〜C5）で行う内部スキル。最終応答は C4（`refresh report`）の封筒の `display` だけ（Cowork で取得に失敗したときは C3 の許可先の案内の 1 行を後ろに足す）で、改変・要約しない。窓を開かず、質問せず、資料・リポジトリに書き込まない。
 
@@ -42,7 +42,7 @@ description に依頼の言い回しの例を入れないのは、ルーチン�
 ## 前提
 
 1. bug-bounty プラグインが有効で、起動の部品 `${CLAUDE_SKILL_DIR}/scripts/bb-start.sh` と、プラグインの bb.sh（`references/scripts/entry/bb.sh`）がある
-2. bash・Python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・sha256sum か shasum がある（bb.sh が作業フォルダに venv を作り、標準ライブラリだけで動く。Cowork では仮想マシンの中に要る）
+2. bash・Python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・sha256sum か shasum がある（bb.sh が作業フォルダに venv を作り、標準ライブラリだけで動く。Cowork の分かれた形〔0.2.0 のために残す〕では仮想マシンの中に要る）
 3. ルーチンと `claude -p` では、このスキルの起動と、C1〜C5 の実行が事前承認されている
 4. 引数を取らない。渡された文字列は命令に入れず、使わない
 
@@ -64,7 +64,7 @@ description に依頼の言い回しの例を入れないのは、ルーチン�
 bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode refresh
 ```
 
-- Bash が無く mcp__workspace__bash がある面（Cowork）では、C1 の末尾に ` --base work` を付け、C1〜C5 を mcp__workspace__bash で実行する。command の欄だけを入れ、timeout などのほかの欄を入れない。接続したフォルダの根のまま実行する（cd などを付けない）。PowerShell だけがある面では C1 を試みず、FT-SF2 だけを出して終える
+- Bash が無く mcp__workspace__bash がある面（Cowork の分かれた形）では、C1 の末尾に ` --base work` を付け、C1〜C5 を mcp__workspace__bash で実行する。command の欄だけを入れ、timeout などのほかの欄を入れない。接続したフォルダの根のまま実行する（cd などを付けない）。0.1.0 では Cowork は対象の外で、この C1 は SURFACE_UNSUPPORTED（細目 split）で止まるので、5 の表のとおり C1 の `display` を最終応答にする（分かれた形の手順は 0.2.0 のために残す）。PowerShell だけがある面では C1 を試みず、FT-SF2 だけを出して終える
 - 出力: 封筒（シェルの道具の出力のうち `{"bb":"1"` で始まる 1 行の JSON）。`run_id`・`data.entry`・`next` を以後に使う
 - C1 が封筒なしで終わったとき（起動の部品か bb.sh が見つからない終了コード 127 を含む。道具の呼び出しが許可されなかったときを除く）は止め、綴りを作り直さず、FT-SF2「bug-bounty: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」を最終応答にする
 
@@ -86,7 +86,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode refresh
 
 | 命令 | シェルの道具で実行する文字列 | 出どころ |
 |---|---|---|
-| C1 | `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode refresh`（Cowork は末尾に ` --base work`） | このファイルの 1 |
+| C1 | `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode refresh`（Cowork の分かれた形は末尾に ` --base work`。0.1.0 では SURFACE_UNSUPPORTED で止まる） | このファイルの 1 |
 | C2 | `bash "<ENTRY>" refresh scan --run <R>` | C1 の封筒の `next` |
 | C3 | `bash "<ENTRY>" refresh fetch --run <R>` | C2 の封筒の `next` |
 | C4 | `bash "<ENTRY>" refresh report --run <R>` | C3 の封筒の `next` |

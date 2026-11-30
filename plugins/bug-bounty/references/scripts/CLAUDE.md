@@ -28,7 +28,7 @@
 
 ## 利用ルール
 
-1. モデルはスクリプトを直接起動しない。シェルの道具（Bash。Claude Desktop の Cowork は mcp__workspace__bash に command の欄だけ）では、bb.sh の封筒の `next` にある命令の文字列をそのまま実行する（最初の `session start` だけは SKILL.md の命令で、起動の部品 `bb-start.sh` を通して呼ぶ。Cowork は `--base work` を付ける）
+1. モデルはスクリプトを直接起動しない。シェルの道具（Bash。Cowork の分かれた形は mcp__workspace__bash に command の欄だけ）では、bb.sh の封筒の `next` にある命令の文字列をそのまま実行する（最初の `session start` だけは SKILL.md の命令で、起動の部品 `bb-start.sh` を通して呼ぶ。分かれた形は `--base work` を付ける）。0.1.0 で使える面は CLI と Desktop の Code の面（Local のセッション）だけで、Cowork（分かれた形とクラウドの形）とチャットは対象の外（B01 の `--base work` と B03 の仮想マシンのシェルは SURFACE_UNSUPPORTED で止まる。分かれた形の手順は 0.2.0 のために残す）
 2. bb.sh への引数に、利用者の文字列（パス・自由記入）を入れない。Write で inbox に書き、`--inbox <名前>` で渡す
 3. Python は、bb.sh が記録した venv の python に `-I -B` を付けて起動する（`-B` はこのフォルダに __pycache__ を書かないため）。モデルが python を直接呼ばない。pip で何も入れない
 4. ネットワークを使うのは `probe/probe_net.py`・`intel/intel_net.py`・`refresh/refresh_net.py` の 3 つだけ

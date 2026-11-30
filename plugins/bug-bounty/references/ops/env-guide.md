@@ -55,11 +55,12 @@
 | ask | 未確認（0.1.0 は ask を使わない） |
 | 版の読み取り | `claude --version` は Bash とフックから読めた。最小の PATH では見つからず、そのときは「版不明」と表示する |
 | Bash の道具の環境 | `-p` の default で、Bash の道具が起動した子の bash に BASH_ENV・ENV・環境の関数・SHELLOPTS・BASHOPTS・PS4 が無いことを確かめた（Windows・2.1.317・確認日 2026-11-24）。Linux・macOS は未確認 |
-| AskUserQuestion の回答の記録 | 未確認（V15）。確かめる点: PreToolUse が回答を集める前の入力で走るか・PreToolUse と PostToolUse の tool_use_id が同じか・PreToolUse の時点の tool_input の欄（questions のほかがあるか）・PostToolUse の発火・tool_input.answers と tool_response の形・複数選択の区切り・auto と bypassPermissions で利用者に示されるか・ほかのフックの updatedInput で回答を足せるか。成り立たないときは、窓の中の B12 が ANSWER_NOT_BOUND で止まるか、AskUserQuestion の呼び出しが止まる（止める側に倒れる） |
+| AskUserQuestion の回答の記録 | 確かめた（Windows の対話の CLI と Desktop の Code の面〔Desktop 6.28899.6・同梱の Claude Code 2.1.330〕。確認日 2026-11-30）: PreToolUse の入力に answers は無く、PostToolUse の tool_input.answers は {問の文: 回答}、tool_response は questions と answers を持つ。PreToolUse と PostToolUse の tool_use_id は同じ。auto と bypassPermissions でも質問は利用者に示され、回答を待った。モデルが PreToolUse の入力に先に書いた answers は使われなかった。ほかのフックの updatedInput の answers では、質問が利用者に示されずに、その回答が入った（併用しない。2.2 の「人の承認を代行し得るもの」）。複数選択の形: CLI は label を「, 」でつないだ 1 つの文字列（自由記入も同じ区切りで後ろに付く）、Desktop の Code の面は文字列の配列（自由記入が先頭。tool_response の answers も同じ形）。スクリプトは両方を受ける。版の更新で形や欄が変わったときは、窓の中の B12 が ANSWER_NOT_BOUND で止まるか、AskUserQuestion の呼び出しが止まる（止める側に倒れる） |
 | Glob の path と pattern の扱い（波括弧の展開・path と pattern のつなぎ方） | 未確認 |
 | Read の file_path の trim（先頭の空白・全角空白・BOM・タブを除いてから開くか） | `-p` の default で、モデルが先頭に空白・全角空白・BOM・タブを付けた file_path は、PreToolUse のフックに渡る前に除かれ、区切りを `\` にした絶対パスになり、その形で開いた（Windows・2.1.317・確認日 2026-11-24）。Linux・macOS は未確認 |
-| SessionStart の systemMessage の表示（封印を戻せなかった旨が利用者に見えるか） | `-p` では表示されない（text の出力にも stream-json の本文にも出ず、`--include-hook-events` のフックのイベントの中にだけある。Windows・2.1.317・確認日 2026-11-24）。対話の画面での表示は未確認 |
-| SessionEnd・SessionStart のフック（封印を移す・戻す） | `-p` で確かめた（Windows・2.1.317・確認日 2026-11-24）: 始めは source=startup。`--resume <id>` と `--continue` は同じ session_id で source=resume。`--resume <id> --fork-session` は新しい session_id で source=fork（入力に元の id は無く、封印の記録が無いので戻らない）。SessionEnd は reason=other で動いた。未確認: 対話の /exit・Ctrl+D・Ctrl+C・端末を閉じる・/clear で時間の内に動くか・対話の /resume と SDK の再開の値。SessionStart は startup・clear のほか（resume・compact・fork・未知の値）で、同じ session_id の記録があれば封印に戻す。動かない終わり方では封印が残る（`incident.md` の 4 章の 5） |
+| SessionStart の systemMessage の表示（封印を戻せなかった旨が利用者に見えるか） | `-p` では表示されない（text の出力にも stream-json の本文にも出ず、`--include-hook-events` のフックのイベントの中にだけある。Windows・2.1.317・確認日 2026-11-24）。対話の CLI では、会話の記録に hook_system_message として残る（Windows・確認日 2026-11-30） |
+| SessionEnd・SessionStart のフック（封印を移す・戻す） | `-p` で確かめた（Windows・2.1.317・確認日 2026-11-24）: 始めは source=startup。`--resume <id>` と `--continue` は同じ session_id で source=resume。`--resume <id> --fork-session` は新しい session_id で source=fork（入力に元の id は無く、封印の記録が無いので戻らない）。SessionEnd は reason=other で動いた。対話の CLI（Windows・確認日 2026-11-30）: /exit・Ctrl+C の 2 回・Ctrl+D は SessionEnd の reason=prompt_input_exit。--continue と --resume は同じ session_id で source=resume。/clear は SessionEnd の reason=clear の後に、新しい session_id で source=clear。--continue --fork-session は新しい session_id で source=fork。ターミナルのウィンドウを閉じたときは SessionEnd が来なかった。Desktop の Code の面（6.28899.6・同梱の 2.1.330・確認日 2026-11-30）: セッションを画面で終えると SessionEnd の reason=other。アプリを終えたときは SessionEnd が来ず、再起動の後に開くと同じ session_id で source=resume。未確認: SDK の再開の値。SessionStart は startup・clear のほか（resume・compact・fork・未知の値）で、同じ session_id の記録があれば封印に戻す。SessionEnd が来ない終わり方（ターミナルのウィンドウを閉じる・Desktop のアプリを終える・異常終了）では封印が残る（`incident.md` の 4 章の 5） |
+| 利用者の「!」（シェルのモード）の命令 | フックを通らない（PreToolUse が来ない。会話の記録には bash-input と bash-stdout が残る。Windows の対話の CLI・確認日 2026-11-30）。フックが見るのはモデルの道具の呼び出しだけ |
 
 - 動的確認の可否は版ではなく能力（窓を開く前の canary の記録）で決める。版は表示だけに使う
 
@@ -70,17 +71,20 @@
 - 対象が同梱した実行ファイル（`.venv` の python など）と、対象の設定による PATH・環境変数の差し替えへの対策は、作業ディレクトリの分離・開始前の検査・記録した python だけを使うことである
 - bb.sh を起動する Bash の道具の環境に BASH_ENV などがあれば、B03 は窓を開かない。窓を開く前に入り込んだ環境の不備を見つけるためのもので、敵対への備えではない
 
-### 2.6 Claude Desktop（Code の面・Cowork）
+### 2.6 Claude Desktop（Code の面）
+
+表の [0.2.0] の行は、Cowork の分かれた形（フックが端末、bb.sh が手元の仮想マシンで動く形）の前提で、0.2.0 のために残したもの。0.1.0 では session start か canary check が SURFACE_UNSUPPORTED で止めるので当たらない。
 
 | 項目 | 内容 |
 |---|---|
-| 使える面 | Claude Code の CLI・Claude Desktop の Code の面・Cowork。Chat（シェルの道具が無い面）・クラウドのセッション（CLAUDE_CODE_REMOTE が true。B01 が SURFACE_UNSUPPORTED で止める）・Code の面の WSL のセッションは対象の外。Code の面の SSH のセッションは、その先の機械の CLI と同じ扱い |
+| 使える面 | 0.1.0 で使えるのは、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。Cowork（クラウドの形と、手元の仮想マシンの形の両方）・チャット（今の Desktop では Cowork と 1 つの形で、クラウドで動き、フォルダの許可で手元に触れる）・クラウドのセッション（CLAUDE_CODE_REMOTE が true）・入口の値（CLAUDE_CODE_ENTRYPOINT）が cli・sdk-cli・claude-desktop のどれでもない面（値が無いときと、IDE の拡張・Code の面の SSH のセッションなどの確かめていない面を含む）は、session start（B01）か canary check（B03）が SURFACE_UNSUPPORTED で止める。クラウドの Cowork とチャットへの対応は 0.2.0 の予定。シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面は、入口のスキルが FT-SF1 だけを出して終える。Code の面の WSL のセッションは対象の外（プラグインを使えない） |
+| Code の面で観測したこと | Windows・Desktop 6.28899.6・同梱の Claude Code 2.1.330（確認日 2026-11-30）: 入口の値は claude-desktop、CLAUDE_CODE_SESSION_ATTENDED は 1。フックは端末の Git Bash で動き、フックの cwd・CLAUDE_PROJECT_DIR・入力の cwd は、セッションで開いたフォルダの根。HOME は USERPROFILE と同じ値（空の HOME は見ていない）。権限のモードの既定は、利用者の設定の既定のモード（観測では auto。auto の扱いは 2.2 の「権限モード」）。Desktop だけの道具 mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up をモデルが自分で呼ぶ（窓の中と封印のモードで通す。`../safety/window.md` の 3 章）。アップロードしたプラグインは CLI に出ない（CLI では別に入れる） |
 | ホーム（Windows） | Windows（Git Bash・Cygwin）では、ホーム側の基点は USERPROFILE の下（`<USERPROFILE>/.claude/.local/plugins/bug-bounty`）だけを使い、HOME の値は見ない（python の Path.home() と同じ場所。Git Bash は、Windows の親から受け取った空の HOME を作業ディレクトリの下の綴りに変えるため）。USERPROFILE が空かフォルダとして無ければ、ホームを確かめられないとして、bb.sh は止め（終了コード 13）、フックは何もしない（canary check〔B03〕は窓を開かない）。フック（hooks.json の一段目・guard.sh・seal.sh・guard.py）と bb.sh は同じ規則。ホーム（.claude）が作業ディレクトリ・CLAUDE_PROJECT_DIR・Cowork の接続したフォルダの下にあると、フックは判定の部品を起動しない（macOS・Linux の CLI は、ホームそのものがその下にあって同じでないときだけ止める。ホームの上のフォルダ〔/Users・/home など〕で起動すると窓が開かず、窓の中の道具の呼び出しも止まるので、ホーム・ホームの下のフォルダ・/ で起動する。Windows の CLI には当てない）。Windows でない OS は今のまま（HOME。空なら同じ扱い） |
-| Cowork の作業フォルダ | Git の外に空の診断用のフォルダ W を作って接続し、対象を W の直下に置く（`../safety/scope-rules.md` の 11 章）。W は固定のローカルのドライブに置き、同期のフォルダ（OneDrive・Dropbox・iCloud Drive・Google Drive など）・ネットワークのドライブ・取り外せるドライブに置かない（フックは窓を開く前に端末の側で置き場所を確かめるが、取り外せる USB の装置と名前を変えた同期のフォルダは見分けられない。端末が Windows・macOS でなければ窓を開かない）。W の中を PATH に入れない（フックが外部の命令の前に PATH から W の下の項目を除くのは綴りの比べで、リンクなどの別の綴りは除けないことがある）。Claude Desktop の設定のフォルダ（`%APPDATA%\Claude`・`~/Library/Application Support/Claude`）を含むフォルダやその下を接続しない。B01 は接続したフォルダの根で実行する（CLAUDE_PROJECT_DIR が使えるとき、フックは W がそれと同じことを求める）。W を人に渡さない（状態と報告書が残る）。macOS の端末は実機で未確認 |
-| Cowork の仮想マシンの前提 | bash・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum。端末の側にも、フックのための bash（Windows は Git Bash）と python 3.9 以上が要る。B01 は、仮想マシンからプラグインのフォルダ（ルート・hooks・references/safety・references/scripts の下の全部のファイルとフォルダ。__pycache__ を含む）を書き換えられないこと（書き込みの権限が無い・持ち主でない・root でない）を確かめ、書き換えられれば止める。仮想マシンのシェルが root か、プラグインのファイルの持ち主の利用者で動く作りでは Cowork を使えない（実機の観測で確かめる）。マウントの読み取り専用の印は B01 の data.plugin_mount_read_only に記録するだけで、条件にしない |
-| Cowork の外向きの許可先 | 依存の照会と参照資料の点検には、設定（Settings > Capabilities）の外向きの許可先に api.osv.dev・api.github.com・www.cisa.gov・api.first.org が要る（Team・Enterprise は組織の管理者が決める）。届かなければ結果は未照合（LOOKUP_FAILED）で、「該当なし」ではない。プロキシの環境変数を消す規則は Cowork でも同じ |
-| Cowork でしないこと | 動的確認（この版の範囲外。動的確認は CLI か Code の面で行う）。顧客の資産の依存の照会（外向きの経路に TLS の中継が無いと確かめるまで。CLI か Code の面で照会する） |
-| Cowork かどうかの決め方 | B03 の面の判定の記録か、起動した venv の場所（作業フォルダの基点）のどちらかで Cowork と分かれば、動的確認と顧客の資産の照会をしない。B03 を飛ばしても同じ |
+| [0.2.0] Cowork の作業フォルダ | Git の外に空の診断用のフォルダ W を作って接続し、対象を W の直下に置く（`../safety/scope-rules.md` の 11 章）。W は固定のローカルのドライブに置き、同期のフォルダ（OneDrive・Dropbox・iCloud Drive・Google Drive など）・ネットワークのドライブ・取り外せるドライブに置かない（フックは窓を開く前に端末の側で置き場所を確かめるが、取り外せる USB の装置と名前を変えた同期のフォルダは見分けられない。端末が Windows・macOS でなければ窓を開かない）。W の中を PATH に入れない（フックが外部の命令の前に PATH から W の下の項目を除くのは綴りの比べで、リンクなどの別の綴りは除けないことがある）。Claude Desktop の設定のフォルダ（`%APPDATA%\Claude`・`~/Library/Application Support/Claude`）を含むフォルダやその下を接続しない。B01 は接続したフォルダの根で実行する（CLAUDE_PROJECT_DIR が使えるとき、フックは W がそれと同じことを求める）。W を人に渡さない（状態と報告書が残る）。macOS の端末は実機で未確認 |
+| [0.2.0] Cowork の仮想マシンの前提 | bash・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum。端末の側にも、フックのための bash（Windows は Git Bash）と python 3.9 以上が要る。B01 は、仮想マシンからプラグインのフォルダ（ルート・hooks・references/safety・references/scripts の下の全部のファイルとフォルダ。__pycache__ を含む）を書き換えられないこと（書き込みの権限が無い・持ち主でない・root でない）を確かめ、書き換えられれば止める。仮想マシンのシェルが root か、プラグインのファイルの持ち主の利用者で動く作りでは Cowork を使えない（実機の観測で確かめる）。マウントの読み取り専用の印は B01 の data.plugin_mount_read_only に記録するだけで、条件にしない |
+| [0.2.0] Cowork の外向きの許可先 | 依存の照会と参照資料の点検には、設定（Settings > Capabilities）の外向きの許可先に api.osv.dev・api.github.com・www.cisa.gov・api.first.org が要る（Team・Enterprise は組織の管理者が決める）。届かなければ結果は未照合（LOOKUP_FAILED）で、「該当なし」ではない。プロキシの環境変数を消す規則は Cowork でも同じ |
+| [0.2.0] Cowork でしないこと | 動的確認（この版の範囲外。動的確認は CLI か Code の面で行う）。顧客の資産の依存の照会（外向きの経路に TLS の中継が無いと確かめるまで。CLI か Code の面で照会する） |
+| [0.2.0] Cowork かどうかの決め方 | B03 の面の判定の記録か、起動した venv の場所（作業フォルダの基点）のどちらかで Cowork と分かれば、動的確認と顧客の資産の照会をしない。B03 を飛ばしても同じ |
 
 ## 3. 運用
 
@@ -92,7 +96,7 @@
 | 0.1.0 | 指摘台帳のバックアップは利用者の責任（状態の領域は git の管理外）。作業ツリーを同期するサービスに入る場合は、顧客の機密が同期されることに注意する |
 | 0.1.0 | 保存先はリポジトリ優先のため、自社やほかの顧客のデータが同じリポジトリの `.claude/.local/` に並び得る。リポジトリの使い分けに注意する |
 | 0.1.0 | 診断の後の作業は新しいセッションで行う（封印）。異常終了で残った封印は `incident.md` の 4 章の 5 の手順で外す |
-| 0.1.0（Cowork） | 作業フォルダ W は対象（顧客の資産は顧客）ごとに用意する（登録簿と指摘台帳は W ごとなので、retest は audit と同じ W で行う）。同じ W で別のタスク（「見つけた脆弱性を直して」など）を動かさない。W の `.claude` に設定（settings.json など）・CLAUDE.md・skills などを置かない。W は人に渡さず、同期・バックアップの対象から外す |
+| 0.2.0（Cowork の分かれた形） | 作業フォルダ W は対象（顧客の資産は顧客）ごとに用意する（登録簿と指摘台帳は W ごとなので、retest は audit と同じ W で行う）。同じ W で別のタスク（「見つけた脆弱性を直して」など）を動かさない。W の `.claude` に設定（settings.json など）・CLAUDE.md・skills などを置かない。W は人に渡さず、同期・バックアップの対象から外す |
 | 0.1.0（顧客） | 承諾書（`consent-template.md`。動的確認の項目を除く）・承諾者の確認の手順（`consent-checklist.md`）・データの取扱い（保持・返却・削除）・報告書の宛先と取扱注意を整える |
 | 0.1.x（顧客） | 顧客側の周知・顧客の委託先との調整（顧客が行う）・出口の IP の通知・動的確認の項目を整える |
 | 0.2.0 | 事前連絡先の一覧を整える |

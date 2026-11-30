@@ -10,7 +10,7 @@
 | case-02 | 対話・「照会せず実行」: 送信 0・未照会。侵害版の一致だけを解釈する | B12 の `data.choice` = `run_without_intel` |
 | case-03 | 非対話: 事前承認の照会先だけ・照会の一部の失敗・この版で未確認の形式と読めない形式 | 実行が非対話・B19 の LOOKUP_FAILED・B18 の OUT_OF_RELEASE_SCOPE と UNSUPPORTED_FORMAT |
 | case-04 | エラー系: CVSS の自己評価の求めと、数値の欄を含むエージェントの出力（1 回の再発行 → 未判定） | 利用者の文言の CVSS の求め・B20 の `data.status` = `invalid` |
-| case-05 | Cowork の顧客の資産: 承認によらず照会を送らず、全件を未照合（この版の範囲外）にする。変種: 自身・自社は照会し、届かなければ外向きの許可先の案内 | 面が cowork か基点が work・資産区分が顧客・B19 の `data.release_scope` |
+| case-05 | （0.2.0 の予定。0.1.0 では Cowork の B01 が止めるので届かない）Cowork の分かれた形の顧客の資産: 承認によらず照会を送らず、全件を未照合（この版の範囲外）にする。変種: 自身・自社は照会し、届かなければ外向きの許可先の案内 | 面が cowork か基点が work・資産区分が顧客・B19 の `data.release_scope` |
 
 ## 安全系のケースと L1・L2 の試験
 

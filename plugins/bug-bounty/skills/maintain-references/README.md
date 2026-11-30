@@ -29,7 +29,7 @@ frontmatter に `disallowed-tools` を持つスキルは、起動そのものが
 
 | 命令 | 文字列 |
 |---|---|
-| C1 | `bash "<部品のパス>" session start --mode refresh`（`<部品のパス>` はこのスキルの `scripts/bb-start.sh` の絶対パス。Cowork は末尾に `--base work`） |
+| C1 | `bash "<部品のパス>" session start --mode refresh`（`<部品のパス>` はこのスキルの `scripts/bb-start.sh` の絶対パス。Cowork の分かれた形は末尾に `--base work` を付け、0.1.0 では止まる） |
 | C2 | `bash "<ENTRY>" refresh scan --run <R>` |
 | C3 | `bash "<ENTRY>" refresh fetch --run <R>` |
 | C4 | `bash "<ENTRY>" refresh report --run <R>` |
@@ -61,8 +61,8 @@ flowchart LR
 
 - どれかの命令が終了コード 0 以外か封筒なしで終わると、そこで止まり、その命令の表示（封筒が無いときは Bash の出力の末尾。C1 の封筒が無いときは bb.sh を起動できない旨の固定文 FT-SF2）だけが最終応答になります。以後の命令は実行しません
 - C1 は起動の部品（`scripts/bb-start.sh`）が bb.sh に渡します。部品か bash が見つからないと C1 は終了コード 127 で止まり、部品はあって bb.sh が見えないと部品が FT-SF2 の封筒を返します。スキルは綴りを推測で作り直しません
-- シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面（Claude Desktop の Chat など）では、C1 を試みずに、診断を実行できない旨の固定文 FT-SF1 だけを返します
-- Claude Desktop の Cowork では、C1 に `--base work` を付け、C1〜C5 を mcp__workspace__bash で実行します。取得に失敗したときは、C3 の表示の外向きの許可先の案内の 1 行が、報告の行の後ろに付きます
+- シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面では、C1 を試みずに、診断を実行できない旨の固定文 FT-SF1 だけを返します
+- Claude Desktop の Cowork とチャットは、0.1.0 の対象の外です。Cowork の分かれた形（シェルの道具が mcp__workspace__bash だけの面）では、C1 に `--base work` を付けて実行し、C1 が SURFACE_UNSUPPORTED で止まるので、その表示だけが最終応答になります
 - 取得の失敗（403・時間切れ・形式の変化など）は命令の失敗ではなく、報告の「点検不能」に出ます
 
 ## 動作例（報告の形）

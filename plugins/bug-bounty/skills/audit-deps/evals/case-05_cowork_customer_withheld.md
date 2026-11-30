@@ -1,4 +1,6 @@
-# Case 05: Cowork の顧客の資産は照会しない（自身・自社は照会し、届かなければ許可先の案内）
+# Case 05: Cowork の顧客の資産は照会しない（自身・自社は照会し、届かなければ許可先の案内。0.2.0 の予定）
+
+0.2.0 の予定（Cowork の分かれた形）のケース。0.1.0 では面の表の cowork の enabled が false で、Cowork の B01 が SURFACE_UNSUPPORTED（細目 split）で止めるので、この段には届かない（`bug-bounty:orchestrator-audit` の evals の case-16）。このケースの振る舞いは、実装と試験とともに 0.2.0 のために残す。
 
 ## 入力
 
@@ -7,7 +9,7 @@
 | 起動フレーズ | Claude Desktop の Cowork で "/bug-bounty:audit target=<対象のフォルダの名前> areas=deps" |
 | 引数 | `target=<対象のフォルダの名前>`（作業フォルダ W から解く相対の綴り）・`areas=deps` |
 | フラグ | なし |
-| 既存状態 | Cowork（シェルの道具は mcp__workspace__bash。B01 は `--base work`）。対象は W の直下にある受託開発先の顧客の資産で、承諾の記録がある。対象に requirements.txt（公開の依存 10 件）。面の表の外向きの TLS の中継は未観測（unknown） |
+| 既存状態 | Cowork の分かれた形（0.2.0 の予定の形。面の表の cowork の enabled が true。シェルの道具は mcp__workspace__bash。B01 は `--base work`）。対象は W の直下にある受託開発先の顧客の資産で、承諾の記録がある。対象に requirements.txt（公開の依存 10 件）。面の表の外向きの TLS の中継は未観測（unknown） |
 
 ## 期待動作
 

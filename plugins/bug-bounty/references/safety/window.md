@@ -12,7 +12,7 @@
 | 壊れたとき | 印が読めない・欄が欠ける・期限切れなら、フックは窓なしとして扱う（標準エラーに 1 行）。窓を開いた実行では、入口がその後の手順を止める（7 章） |
 | 作業ディレクトリ | 窓の途中で cd や worktree を移っても、窓の規則は変わらない（印は作業ディレクトリを使わない） |
 
-窓を開かない実行: maintain-references（点検）と selftest。Claude Desktop の Cowork（フックが端末、bb.sh が仮想マシンで動く分かれた形）では、bb.sh の窓の印を作業フォルダ W の基点に置き、フックは端末の側の写しで窓を判定する（11 章）。
+窓を開かない実行: maintain-references（点検）と selftest。Cowork の分かれた形（フックが端末、bb.sh が手元の仮想マシンで動く形。0.1.0 では止める。11 章）では、bb.sh の窓の印を作業フォルダ W の基点に置き、フックは端末の側の写しで窓を判定する。
 
 ## 2. 窓の外
 
@@ -31,19 +31,20 @@
 | ToolSearch | 通す |
 | AskUserQuestion | 通す。ただし入力の直下に、利用者の回答を入れる欄（answers・annotations）がある呼び出し（モデルが回答を書き込んだもの）は止める（`ask_denied_keys`。python の段で判定する。LD-86 の (2)）。ほかの欄は許可する欄の一覧（`ask_input_keys`・`ask_question_keys`・`ask_option_keys`。直下は questions、問は question・header・options・multiSelect、選択肢は label・description）で縛り、一覧の外の欄（preview・metadata など。問の正規形の外の欄は問のハッシュに入らない）と形の違い（questions・options が配列でない・問や選択肢が object でない）は止める（LD-95 の (3)）。観測で足りない欄が分かったら、許可名と同じく観測から足す |
 | SubagentHandback・TaskStop | 通す（サブエージェントの報告と、止める側の道具） |
+| 進捗の記録の道具（許可名の `progress_tools`。Desktop の Code の面の mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up） | 通す（bash の段の高速経路。封印のモードでも通す）。画面の計画と締めくくりの表示だけの道具で、ファイルとネットワークに触れない。Desktop の Code の面のモデルが自分で呼ぶので、止めるとモデルが道具の失敗を繰り返す（LD-129 の (4)。観測した入力の鍵は update_plan が items・scope・advance、wrap_up が recap） |
 | Skill | `skill` が `window-allowlist.json` の `skills` の 8 つ（orchestrator-audit・audit-scope・audit-static・audit-config・audit-deps・audit-report・audit-retest・maintain-references に `bug-bounty:` を付けた名前）のどれかと完全一致するときだけ通す。名前空間なし・一覧の外は止める |
 | Agent | 次をすべて満たすときだけ通す: `subagent_type` が `bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier` のどれかと完全一致する（モデルが書いた文字列のまま照合する）/ `run_in_background` が false / `tool_input` の欄が観測した 4 つ（description・prompt・subagent_type・run_in_background）だけ。名前空間なし・空・一覧の外・背景の実行（`run_in_background` が無い・true）・未知の欄（isolation など）は止める |
-| Bash・PowerShell・mcp__workspace__bash（シェルの道具。名前と側は許可名の `command_tools`） | bb.sh の起動の許可形だけ通す。`tool_input` の直下にちょうど 1 回だけある command を照合し、入れ子の command があれば止める。`tool_input` の直下の欄は、道具ごとの鍵の一覧（`input_keys`。Bash は観測した command・description・timeout、PowerShell と mcp__workspace__bash は観測の前で command だけ）の外があれば止める（LD-114 の (2)）。側の縛り: 錨の無いセッションでは端末のシェル（Bash・PowerShell）だけを、錨のあるセッション（Cowork）では仮想マシンのシェル（mcp__workspace__bash）だけをシェルとして扱い、もう片方は止める（LD-114 の (3)）。B04〜B31 は、--run が窓の印の run_id と一致するときだけ通す（別の実行を閉じる・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて。LD-94 の (2)）。読み取り専用に見えるコマンドも止める。スキルは Bash（Cowork は mcp__workspace__bash）だけを使う |
+| Bash・PowerShell・mcp__workspace__bash（シェルの道具。名前と側は許可名の `command_tools`） | bb.sh の起動の許可形だけ通す。`tool_input` の直下にちょうど 1 回だけある command を照合し、入れ子の command があれば止める。`tool_input` の直下の欄は、道具ごとの鍵の一覧（`input_keys`。Bash は観測した command・description・timeout、PowerShell は観測した command・description、mcp__workspace__bash は観測の前で command だけ）の外があれば止める（LD-114 の (2)）。側の縛り: 錨の無いセッションでは端末のシェル（Bash・PowerShell）だけを、錨のあるセッション（Cowork）では仮想マシンのシェル（mcp__workspace__bash）だけをシェルとして扱い、もう片方は止める（LD-114 の (3)）。B04〜B31 は、--run が窓の印の run_id と一致するときだけ通す（別の実行を閉じる・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて。LD-94 の (2)）。読み取り専用に見えるコマンドも止める。スキルは Bash（Cowork は mcp__workspace__bash）だけを使う |
 | Write | 作業フォルダの `inbox/`（直下で、名前が決まった形のもの）と `workspace/` の配下だけ通す。既存のファイルがリンクなら止める。パスがネットワーク・装置の場所の綴り（上の Read と同じ規則。Windows でない OS の ~ で始まる値を含む）なら止め、窓の印の inbox・workspace の綴りの接頭辞と文字列で一致したものだけ実体パスを確かめる（LD-88） |
 | Edit・MultiEdit・NotebookEdit | 条件なしで常に止める（許可名の照合より前に判定する） |
-| 上記の外（WebFetch・WebSearch・`mcp__*`・CronCreate・RemoteTrigger・EnterWorktree・Monitor・新しく加わった道具） | 止める |
+| 上記の外（WebFetch・WebSearch・上の行の道具のほかの `mcp__*`・CronCreate・RemoteTrigger・EnterWorktree・Monitor・新しく加わった道具） | 止める |
 
 - probe run（B26）は、Bash の timeout が 1〜600,000 ミリ秒で、背景に回さないときだけ通し、通すときに witness を書く（6 章）。timeout の欄を持たないシェルの道具（PowerShell・mcp__workspace__bash）の B26 は止める。canary fire（B02）は窓の中では止める
-- 鍵の一覧の外の欄（Bash の run_in_background〔false を含む〕・dangerouslyDisableSandbox、PowerShell の description・timeout など）がある呼び出しは止める（deny.input_keys）。錨のあるセッションの端末のシェル（Bash・PowerShell）は deny.side、錨の無いセッションの mcp__workspace__bash は表に無い道具と同じ deny.not_allowed で止める
-- 高速経路（Read・Grep・Glob・ToolSearch・SubagentHandback・TaskStop の 6 つ）と window close（B32）は bash の段だけで通す。B32 を bash の段で通すのは、入力の全体が先頭 4 KB に収まり、tool_input の直下の鍵がその道具の input_keys の中だけで、道具がそのセッションの側のシェルのときだけ（封印のモードの B31 も同じ。LD-114 の (2)・N2）。Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄の鍵が 0 回か 1 回で、値が上のネットワークの綴りに当たらず（Read は先頭、Grep・Glob は位置によらず）、逃がした \ のほかの JSON の逃がし（\u・\/・\" など）を含まず、Read の file_path は 1 文字目が英字か、区切り 1 つの後に区切り以外が続く形のとき（LD-98 の (1)）だけで、それ以外は python の段が同じ規則で判定する。入力に NUL があるときは、どちらも使わずに止める。B32 は期限の内の窓でだけ通す
+- 鍵の一覧の外の欄（Bash の run_in_background〔false を含む〕・dangerouslyDisableSandbox、PowerShell の timeout・run_in_background など）がある呼び出しは止める（deny.input_keys）。錨のあるセッションの端末のシェル（Bash・PowerShell）は deny.side、錨の無いセッションの mcp__workspace__bash は表に無い道具と同じ deny.not_allowed で止める
+- 高速経路（Read・Grep・Glob・ToolSearch・SubagentHandback・TaskStop の 6 つと、進捗の記録の道具）と window close（B32）は bash の段だけで通す。B32 を bash の段で通すのは、入力の全体が先頭 4 KB に収まり、tool_input の直下の鍵がその道具の input_keys の中だけで、道具がそのセッションの側のシェルのときだけ（封印のモードの B31 も同じ。LD-114 の (2)・N2）。Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄の鍵が 0 回か 1 回で、値が上のネットワークの綴りに当たらず（Read は先頭、Grep・Glob は位置によらず）、逃がした \ のほかの JSON の逃がし（\u・\/・\" など）を含まず、Read の file_path は 1 文字目が英字か、区切り 1 つの後に区切り以外が続く形のとき（LD-98 の (1)）だけで、それ以外は python の段が同じ規則で判定する。入力に NUL があるときは、どちらも使わずに止める。B32 は期限の内の窓でだけ通す
 - それ以外は python の段で判定し、次のときは道具によらず止める: フックの入力が上限（256 KiB）を超える・読めない / 2 章のホームの規則から決まるホーム側の基点と、python の段の基点が食い違う / ホーム側の基点が作業ディレクトリなどの下にある（2 章の基点の露出） / 記録した python を確かめられない（無い・pyvenv.cfg のハッシュの不一致）/ 判定のスクリプトや許可名のファイルが無い・読めない・失敗した / python の段で窓の印を読み直せない / python の段が締め切り（6 章）の内に終わらない（deny.deadline）
 - 許可名は実機で観測した道具名から決め、推測で足さない。新しい道具は、許可名を改めるまで窓の中で止まる
-- 進捗の記録の道具は、観測するまで許可名に無い。スキルは窓の中で進捗の記録の道具を使わない
+- 進捗の記録の道具は、観測した名前（`progress_tools`）だけを許可名に置く（LD-129 の (4)）。スキルの手順では使わないが、Desktop の Code の面のモデルが自分で呼んだときは、窓の中と封印のモードで止めない
 - 止めたときの理由文は 2 行で、止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」、STOP ファイルの場所だけを出す。許可形の命令（窓を閉じる命令を含む）は書かない
 - フックの判定は `control/{session_id}/hook.jsonl` に、道具名・判定・符号・命令の SHA-256・tool_use_id だけを残す。入力の本文・命令の全文・環境変数・回答の中身は残さない（封印のモードの bash の段の判定と、hooks.json の段で終わった呼び出しは残らない）
 - 入口のスキル（orchestrator-audit・maintain-references）の disallowed-tools は、起動したターンと、同じターンのサブエージェントにだけ効く。ターンをまたぐ範囲は、窓のフック（Edit 系を常に止めることと許可名の一覧）が受け持つ
@@ -66,7 +67,8 @@
 - B03 が記録を照合する。記録に、止まったこと・permission_mode・agent の文脈があり、canary が実行されておらず、フックの環境に BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4 が無く、bb.sh を起動した Bash の道具の環境にも同じ変数が無ければ合格で、窓を開き、そのセッションに封印を置く（8 章）。Bash の道具の環境は、bb.sh が環境を除くより前に有無だけを数えて python に渡す（LD-89 の (1)。値は読まない）。あったときの表示には変数の名前だけを並べる
 - B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある、state.read_steps が空でない、または state.steps_started〔起動した B04〜B30。終了コードによらず起動の時点で記録し、記録できなければ段を起動しない。LD-98 の (3)〕が空でない）は、記録が合っても合格にせず、窓も封印も置かない（detail は steps_before。表示は「canary check の前に手順が進んでいたため、窓を開きませんでした」。LD-94 の (3)）。B03 の前の B04〜B30 は止めず、フック未確認の実行と同じ扱いになる（ローカル以外の送信は witness が無いので 0・回答の結び付けは none）
 - B03 は窓を開くとき、対話の判定（attended）と確認中の最初の質問の発行の記録を判定の前に戻す（窓の前に書かれた値を使わせない。LD-113 の (4)）。面（CLI・Desktop の Code の面・Cowork・判別不能）は、フックが canary で見た道具の名前とフックの環境の入口の値から B03 が決める（LD-112）
-- Cowork（B01 に `--base work`）の B03 は、さらに canary.json の錨の要約（run_id・基点の実体パス）・端末と仮想マシンの時計のずれ（5 秒の幅）・プラグインのダイジェスト・OS と綴りの形・同じプラグインの 2 つの写し（canary-seen）と、フックが窓を開く段の最後に書いた自分の命令の allow の行（判定の記録の写し）を照らし、どれかが外れたら窓を開かない（11 章）
+- 対応の外の面（LD-129 の (2)(3)）: canary の記録が照合を通っても、記録の hook_entrypoint が面の表の cli・desktop-code の entrypoints に無い（値が無い・hook_entrypoint の無い古い形の記録・形に合わない値を含む）か、道具が仮想マシンのシェル（分かれた形。cowork の enabled が false の間）なら、B03 は窓も封印も置かずに SURFACE_UNSUPPORTED（細目 entrypoint・split。終了コード 10）で止め、next は session end だけにする。面の判定は state に残り、その実行の B04〜B30 も SURFACE_UNSUPPORTED で止める（知らない面で診断を進めない）。canary の記録が無い・照合を通らないときは、今までどおり窓を開かない実行（HOOK_NOT_CONFIRMED）になる
+- Cowork の分かれた形（B01 に `--base work`。0.1.0 では B01 が SURFACE_UNSUPPORTED で止めるので、ここには届かない。0.2.0 のために残す）の B03 は、さらに canary.json の錨の要約（run_id・基点の実体パス）・端末と仮想マシンの時計のずれ（5 秒の幅）・プラグインのダイジェスト・OS と綴りの形・同じプラグインの 2 つの写し（canary-seen）と、フックが窓を開く段の最後に書いた自分の命令の allow の行（判定の記録の写し）を照らし、どれかが外れたら窓を開かない（11 章）
 - 不合格なら窓を開かない。静的・設定・依存は続け、報告書の冒頭に「フック未稼働。書き込みは事後検出のみ」と出す。動的確認は行わない（HOOK_NOT_CONFIRMED）。封印を置けなかったときも窓を閉じて、開かなかった扱いにする。不合格の表示には、理由の行と原因の例の 1 行（`../ops/incident.md` の 4 章への案内）が出る
 - B03 は 1 つの実行で 1 回だけ使う。2 回目は状態を変えずに使い方の誤り（終了コード 2）で返す。B03 は窓が開く前に走るので、窓の許可形に無い（窓の中では止まる。LD-87 の (5)）
 - canary は、動的確認の有無によらず audit・retest で毎回行う
@@ -101,20 +103,21 @@
 | 置き場所 | `~/.claude/.local/plugins/bug-bounty/control/{session_id}/seal.json`（run_id・作成時刻） |
 | 置くとき | B03 が窓を開くとき |
 | 消さないとき | B31・B32・期限切れ・窓の消失 |
-| 封印のモード | 封印があって窓が開いていない間（印が無い・壊れた・期限切れ）。通すのは Read・Grep・Glob（3 章のパスの欄の検査つき）・ToolSearch・AskUserQuestion（3 章の回答の欄と許可する欄の一覧の検査つき）・SubagentHandback・TaskStop・封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・Agent・Skill・上記の外の道具は止める |
+| 封印のモード | 封印があって窓が開いていない間（印が無い・壊れた・期限切れ）。通すのは Read・Grep・Glob（3 章のパスの欄の検査つき）・ToolSearch・AskUserQuestion（3 章の回答の欄と許可する欄の一覧の検査つき）・SubagentHandback・TaskStop・進捗の記録の道具（`progress_tools`）・封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・進捗の記録の道具のほかの mcp・Agent・Skill・上記の外の道具は止める |
 | 判定の段 | bash の段だけで判定する（B31 の後は記録した python が無い）。検査に合わないもの（4 KB を超える入力・JSON の逃がし・回答の欄の綴り・許可する欄の外の欄か問の正規形の並び〔question・header・options・multiSelect、label・description〕の外の AskUserQuestion の入力）は python の段に回さずに止める。壊れた封印（フォルダ・壊れたリンクを含む。hooks.json の一段目は -e か -L で起動する。LD-92 の (3)）も封印として扱い、B31 は通さない |
 | 理由文 | 「診断の後のセッションのため止めました（封印）」と「新しいセッションで作業してください」の 2 行。解除の方法・命令は書かない |
 | 外れるとき | SessionEnd のフックが `sealed-ended/{session_id}.json` へ移す。SessionStart のフックは、同じ session_id の記録があれば、source が startup か clear のときを除いて封印に戻す（resume・compact・未知の値・欠落・空も戻す側に倒す。LD-92）。戻せなかったとき（置き場所を確かめられない・移せない）は、SessionStart の出力（systemMessage）で利用者に 1 行知らせる（解除の方法・命令は書かない。LD-98 の (6)）。利用者の手動の操作（`../ops/incident.md` の 4 章） |
 | 残るもの | `sealed-ended/` は自動では消さない（ローカルデータの削除は手動） |
 
 - 診断の後の作業は新しいセッションで行う。診断したセッションを再開（resume）すると封印のまま。別の session_id になる再開（--fork-session など）では封印は引き継がれない
-- SessionEnd のフックが動かない終わり方（異常終了など）では封印が control に残り、そのセッションは封印のまま。封印が 1 つでも残ると、すべてのセッションの道具の呼び出しで guard.sh が起動する（2 章）
+- SessionEnd のフックが動かない終わり方（CLI のターミナルのウィンドウを閉じる・Desktop のアプリを終える・異常終了など）では封印が control に残り、そのセッションは封印のまま。封印が 1 つでも残ると、すべてのセッションの道具の呼び出しで guard.sh が起動する（2 章）
 - 封印は別のセッションを止めない
 
 ## 9. 回答の記録（LD-86）
 
 - AskUserQuestion の PostToolUse のフックが、そのセッションの窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask（PreToolUse の窓の中の判定）があるときだけ、利用者の回答を `control/{session_id}/answers/{tool_use_id}.json` に書く（LD-95 の (2)。PreToolUse が打ち切られた・素通りした・止めた呼び出しと、hook.jsonl が無い・読めない・16 MiB を超えるときは記録しない）。中身は、問の正規形の SHA-256・問ごとの回答（選択肢の label と一致すればその label、一致しなければ自由記入の SHA-256）・tool_use_id・時刻だけで、問と自由記入の本文は残さない
 - 回答は、入力の answers の欄を先に見て、無ければ tool_response から取る。どちらからも取れない・形が違うときは記録しない。道具の呼び出しは止めない
+- 複数選択の回答は、CLI の label を「, 」（半角のコンマと空白）でつないだ 1 つの文字列と、Desktop の Code の面の文字列の配列（自由記入が先頭）の両方を受け、選択肢の label と照らして分ける（配列は要素ごとに照らし、label でない要素を自由記入〔1 つまで〕とする）。分けられないとき（区切りが合わない・要素の重複・自由記入が 2 つ以上・文字列でない要素・1 つだけ選ぶ問への配列）は、選んだ項目を落とさないよう結び付けない（unparsed。B12 は ANSWER_NOT_BOUND）。フックの側の記録と範囲の側の結び付けで同じ規則（LD-95 の (1)・LD-129 の (5)）
 - ask record（B12）は、窓が開いた実行では、この記録と inbox の回答が結び付くときだけ受け付ける（結び付かなければ ANSWER_NOT_BOUND）。窓を開かなかった実行は結び付けられないので、実行記録に answer_binding: none を残す
 - B03 が窓を開くときに、そのセッションの記録（answers）と使用済みの印（answers-used）を消す（LD-95 の (4)。窓の前に置いた記録を、窓の中の B12 に使わせない。消せなければ窓を閉じて、開かなかった扱いにする）
 - B31 が、そのセッションの記録（answers）と使用済みの印（answers-used）を消す
@@ -133,11 +136,11 @@
 - B06・B30 は git に作業ツリーをたどらせない（LD-107 の (1)。ls-files --others・status を使わない）。未追跡の一覧は、作業ツリーを lstat だけでたどり（リンク・junction に降りずに 1 件にする・最上位の .git を除く・git が無視するフォルダの中も見る）、索引の項目と gitlink の下を除いたものとし、無視の判定だけを `git check-ignore --no-index --stdin -z`（作業ツリーを一覧しない。触れるのは、与えたパスの祖先のフォルダの .gitignore を開くこと〔Git for Windows は junction をリンクとして拒まずに開く〕と、祖先の部分とフォルダだけの規則のときのパスそのものの lstat だけ。名前が .gitignore に当たる項目と、git と同じ綴りで lstat し直した <フォルダ>/.gitignore が、リンク・junction・reparse point か普通でない種類なら呼ばない〔LD-108 の (1)・LD-109 の (4)。.git の名前にも当たる同じ項目も確かめる。LD-110 の (4)〕。パスは頭に ./ を付けて渡し、パスの指定の魔法を読ませない。渡す量が 32 MiB を超えたら検査不能〔LD-108 の (8)〕）に聞く。索引の内容は `git ls-files -z -s` で読む。sparse の設定を無効にして呼ぶので、git が索引の skip-worktree の項目の名前（索引の値で確かめていない）を lstat することはなく、cone と index.sparse の対象で索引を sparse の形に畳んで tree のオブジェクトを書くこともない（LD-109 の (1)）。索引そのものが sparse の形か分割の形なら、設定によらず git が .git に書くので、その形では git を呼ばない（LD-109 の (12)）。入れ子のリポジトリ（フォルダごとに git と同じ綴りで lstat し直した <フォルダ>/.git が一覧の項目と同じ項目〔装置と番号〕に当たり、索引の項目を下に持たないフォルダ。LD-109 の (4)）は、中の項目を一覧に載せずにフォルダ 1 件にする（記録の形を前の git の一覧に近く保つため。安全の判定ではない）。引き直しで当たらない綴りの違う名前は確かめるだけで、中を一覧に載せる（LD-108 の (4)）。名前が .git に当たる項目（大文字小文字・末尾の空白とピリオド・書式の文字の違いを含む）は、多層の備えとして `../scripts/core/gitprobe.py` で確かめる（git の is_nonbare_repository_dir・is_git_directory が触れる所にリンクが無く、gitdir の行と commondir の値が正規の形でネットワークでないこと。ネットワークの綴りなら TARGET_LINK_NETWORK、確かめられなければ検査不能。LD-106 の (2)）。走査の件数の上限は記録の entries（2 万）と別の 50 万件で、本当の歯止めは B06 の時間の上限（90 秒）。超えたら検査不能（表示に写しで診断できる旨を添える）。前の git の一覧との違い: git がリポジトリとみなさない入れ子の .git を持つフォルダも 1 件になる・junction の下を載せない・大文字小文字だけが索引と違う名前は未追跡にも載る。UTF-8 で表せない名前は name_unrepresentable の検査不能（LD-108 の (3)）。入れ子の gitdir の行の絶対パスが割り当てたネットワークドライブのドライブ文字で始まるときの確かめの lstat と、確かめてから git を呼ぶまでの書き換えは扱わない
 - フックの入力から session_id を読めないときは、PreToolUse を止める（この段が起動されるのは印・封印・pending・錨のどれかがあるときなので、封印の有無によらない。どのセッションの記録かを決められないので止める側に倒す。窓の中の B32 も止まるので、残った記録は Claude Code の外で外す〔`../ops/incident.md` の 4 章〕）。PostToolUse は止めず、回答を記録しない
 - 同じ session_id を 2 つの端末で開くと、先に終わった方の SessionEnd が封印を移し、残った方は封印なしで続く
-- SessionStart の source の値は Windows・2.1.317 の -p でだけ確かめた（--resume と --continue は同じ session_id で resume、--fork-session は新しい session_id で fork。fork は封印の記録が無いので戻らない）。対話の /resume と SDK の再開の値は未確認（startup・clear のほかは戻す側に倒す）。SessionStart の出力の systemMessage（封印を戻せなかった旨）は -p では表示されない。対話の画面での表示は実機で未確認
+- SessionStart の source の値は Windows で確かめた（2.1.317 の -p と、対話の CLI と Desktop の Code の面〔6.28899.6・同梱の 2.1.330〕。確認日 2026-11-30）: --resume と --continue は同じ session_id で resume、--fork-session は新しい session_id で fork、/clear は新しい session_id で clear（fork と clear は封印の記録が無いので戻らない）、Desktop のアプリを終えた後に開き直したセッションは同じ session_id で resume。SDK の再開の値は未確認（startup・clear のほかは戻す側に倒す）。SessionStart の出力の systemMessage（封印を戻せなかった旨）は -p では表示されず、対話の CLI では会話の記録に hook_system_message として残る
 - B03 の前の手順の記録（state の steps・steps_started・read_steps）は、窓が開く前のモデルが書き換えられる。B03 の前に手順を進めたかの判定は、この記録に頼る
 - 回答の記録の照合は hook.jsonl を 16 MiB まで読む。超えると、そのセッションでは回答を記録しない（結び付けが止まる側に倒れる）
-- AskUserQuestion の入力の欄の一覧（3 章）は観測から決める。版の更新で欄が増えると、窓の中と封印のモードの AskUserQuestion が止まる。PreToolUse と PostToolUse の tool_use_id が同じことは実機で未確認
-- シェルの道具の鍵の一覧（3 章の input_keys）も観測から決める。Bash は観測した command・description・timeout、PowerShell と mcp__workspace__bash は観測の前で command だけ。版の更新で道具の欄が増えると、窓の中のシェルの呼び出しが止まり、診断が進まなくなる（観測と審査を経た許可名の更新で直る。実行されるものを変える欄は足さない）
+- AskUserQuestion の入力の欄の一覧（3 章）は観測から決める。版の更新で欄が増えると、窓の中と封印のモードの AskUserQuestion が止まる。PreToolUse と PostToolUse の tool_use_id が同じことは、Windows の対話の CLI と Desktop の Code の面（6.28899.6・同梱の 2.1.330）で確かめた（確認日 2026-11-30）
+- シェルの道具の鍵の一覧（3 章の input_keys）も観測から決める。Bash は観測した command・description・timeout、PowerShell は観測した command・description、mcp__workspace__bash は観測の前で command だけ。版の更新で道具の欄が増えると、窓の中のシェルの呼び出しが止まり、診断が進まなくなる（観測と審査を経た許可名の更新で直る。実行されるものを変える欄は足さない）
 - 送信の可否は送信路（probe）が単独で決める。対象への書き込みは tree_guard が事後に差分を確かめる（1 件に畳んだ入れ子のリポジトリの中・リンクと junction の先・git が無視するファイル・一覧できない所・lstat が「無い」と返す名前の変化は見ない）
 
 ```mermaid
@@ -162,9 +165,11 @@ stateDiagram-v2
   E --> [*]
 ```
 
-## 11. Cowork（分かれた形）
+## 11. Cowork（分かれた形。0.1.0 では止める）
 
-Claude Desktop の Cowork では、フックが端末の上で動き、bb.sh は仮想マシン（Linux）のシェル（mcp__workspace__bash）で動く（分かれた形）。bb.sh の状態は接続した作業フォルダ W の基点（`W/.claude/.local/plugins/bug-bounty/`）に置き、フックの判定の材料（錨・窓・封印・判定の記録）は端末のホーム側の基点だけに置いて、W からは読まない（LD-125）。面ごとの事実は `surface-profiles.json` にあり、観測の前の値（assumed）は公開の前に観測で置き換える（LD-124）。
+0.1.0 では分かれた形を使わない。面の表の cowork の enabled が false で、B01 の `--base work` と B03 の仮想マシンのシェルは SURFACE_UNSUPPORTED（細目 split）で止める（LD-129 の (3)）。今の Claude Desktop の Cowork とチャットは 1 つの形（クラウドで動き、フォルダの許可で手元に触れる）で、この章の手元の仮想マシンの形とは違う。0.1.0 ではどちらも止め、クラウドの Cowork への対応は 0.2.0 の予定。この章の仕組みは、実装と試験（enabled を true にした写しの表で回す）とともに 0.2.0 のために残す。
+
+分かれた形では、フックが端末の上で動き、bb.sh は仮想マシン（Linux）のシェル（mcp__workspace__bash）で動く。bb.sh の状態は接続した作業フォルダ W の基点（`W/.claude/.local/plugins/bug-bounty/`）に置き、フックの判定の材料（錨・窓・封印・判定の記録）は端末のホーム側の基点だけに置いて、W からは読まない（LD-125）。面ごとの事実は `surface-profiles.json` にあり、観測の前の値（assumed）は分かれた形を使う前に観測で置き換える（LD-124。cowork の enabled が false の間は、公開の関門で cowork の欄を数えない）。
 
 | 項目 | 内容 |
 |---|---|

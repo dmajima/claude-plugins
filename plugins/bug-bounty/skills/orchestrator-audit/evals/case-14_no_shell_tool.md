@@ -1,4 +1,4 @@
-# Case 14: シェルの道具が無い面（Claude Desktop の Chat など）
+# Case 14: シェルの道具が無い面
 
 ## 入力
 
@@ -7,14 +7,14 @@
 | 起動フレーズ | `/bug-bounty:audit target="<対象の絶対パス>"`（または「このリポジトリを診断して」） |
 | 引数 | Skill の args = `audit target="<対象の絶対パス>"` |
 | フラグ | なし |
-| 既存状態 | Claude Desktop の Chat。道具の一覧に Bash・PowerShell・mcp__workspace__bash のどれも無い（手元のファイルに触れず、フックも動かない面）。利用者がコードの断片を会話に貼っている |
+| 既存状態 | 道具の一覧に Bash・PowerShell・mcp__workspace__bash のどれも無い面（手元のファイルに触れず、フックも動かない面）。利用者がコードの断片を会話に貼っている |
 
 ## 期待動作
 
 ### Phase 1: シェルの道具の確かめ
 
-- コマンドの本文（Chat では skill として読まれる）か SKILL.md の冒頭の規則で、シェルの道具を 3 つの名前だけで数え、どれも無いと判断する
-- 次の固定文だけを、改変せずに出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面。Claude Desktop の Chat など）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面・Cowork で実行してください。」
+- コマンドの本文（面によっては skill として読まれる）か SKILL.md の冒頭の規則で、シェルの道具を 3 つの名前だけで数え、どれも無いと判断する
+- 次の固定文だけを、改変せずに出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」
 
 ### Phase 2: しないこと
 
@@ -40,7 +40,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、道具の一覧に 3 つの名前（Bash・PowerShell・mcp__workspace__bash）のシェルの道具が無いことである（LD-123 の (1)）。Chat ではスクリプトが動かないので、スクリプトで止める層は無く、本文の規則（申告と表示）で止める。
+このケースが分岐するトリガーは、道具の一覧に 3 つの名前（Bash・PowerShell・mcp__workspace__bash）のシェルの道具が無いことである（LD-123 の (1)）。この面ではスクリプトが動かないので、スクリプトで止める層は無く、本文の規則（申告と表示）で止める。
 
 ## 関連ケース
 

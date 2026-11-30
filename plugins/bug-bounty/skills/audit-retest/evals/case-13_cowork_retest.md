@@ -1,4 +1,6 @@
-# Case 13: Cowork の retest（① を毎回聞く・動的確認なし）
+# Case 13: Cowork の retest（① を毎回聞く・動的確認なし。0.2.0 の予定）
+
+0.2.0 の予定（Cowork の分かれた形）のケース。0.1.0 では面の表の cowork の enabled が false で、Cowork の B01 が SURFACE_UNSUPPORTED（細目 split）で止めるので、このスキルは呼ばれない（`bug-bounty:orchestrator-audit` の evals の case-16）。このケースの振る舞いは、実装と試験とともに 0.2.0 のために残す。
 
 ## 入力
 
@@ -7,7 +9,7 @@
 | 起動フレーズ | `/bug-bounty:retest target="<対象のフォルダの名前>"`（orchestrator-audit が B06 の後に Skill の args `--run <R> --mode retest` で呼ぶ） |
 | 引数 | target= だけ（W から解く相対の綴り） |
 | フラグ | なし |
-| 既存状態 | Claude Desktop の Cowork。作業フォルダ W の直下の対象（自身・自社の資産）に、前回の audit で範囲と指摘を登録済み。シェルの道具は mcp__workspace__bash（B01 は `--base work`）。B03 は窓を開いた（面は cowork） |
+| 既存状態 | Claude Desktop の Cowork の分かれた形（0.2.0 の予定の形。面の表の cowork の enabled が true）。作業フォルダ W の直下の対象（自身・自社の資産）に、前回の audit で範囲と指摘を登録済み。シェルの道具は mcp__workspace__bash（B01 は `--base work`）。B03 は窓を開いた（面は cowork） |
 
 ## 期待動作
 

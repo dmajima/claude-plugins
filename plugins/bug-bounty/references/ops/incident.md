@@ -2,6 +2,8 @@
 
 診断を実行している利用者が、道具の呼び出しが止められた・送信を止めたい・窓や封印が残ったときに行う手順。診断していないセッションは、窓の外なので影響を受けない。診断したセッション（窓を開いたセッション）は、窓を閉じた後も封印のモードになり、診断の後の作業は新しいセッションで行う（`../safety/window.md` の 8 章）。
 
+0.1.0 で使える面は、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。今の Claude Desktop の Cowork とチャットは 1 つの形（クラウドで動き、フォルダの許可で手元に触れる）で、0.1.0 では止める（対応は 0.2.0 の予定）。本書の Cowork（分かれた形。錨・作業フォルダ W・仮想マシン）の行と項は 0.2.0 のために残したもので、0.1.0 では session start か canary check が SURFACE_UNSUPPORTED で止めるので出ない（1 章の SURFACE_UNSUPPORTED の行）。
+
 ## 1. 症状の見分け方
 
 | 症状 | 行うこと |
@@ -24,7 +26,7 @@
 | session start（B01）が「基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました」で止まる | ホーム側の基点か W の基点の下のそのフォルダがリンクかファイルになっている。作業フォルダを作る前に止めたので、リンクの先の中身は触られていない。Claude Code の外でそのリンク（またはファイル）を外してから始め直す（リンクの先は開かない） |
 | 「同じ実行の作業フォルダが、ホーム側の基点と作業ディレクトリの作業フォルダ（W）の基点の両方にあるので止めました」が出る | どちらかが写し（作業フォルダの複製など）。その実行は続けず、新しい実行を B01 から始める。残った作業フォルダは 5 章の 3 のとおり確かめてから利用者が消す |
 | Cowork の session start（B01）が終了コード 13 で止まり、作業フォルダ W の作り方の文が出る | W が条件に合わない（`../safety/scope-rules.md` の 11 章）。Git の外に空のフォルダを作り直して接続し、対象をその直下に置いてから始める。W の中のファイルをモデルに動かさせない |
-| session start（B01）が SURFACE_UNSUPPORTED で止まる | クラウドのセッション（0.1.0 の対象の外）。Claude Code の CLI か、Claude Desktop の Code の面・Cowork の手元のセッションで実行する |
+| session start（B01）か canary check（B03）が SURFACE_UNSUPPORTED で止まる | 0.1.0 の対象の外の面。stop.detail が remote ならクラウドのセッション、entrypoint なら入口の値（CLAUDE_CODE_ENTRYPOINT）が無いか一覧（cli・sdk-cli・claude-desktop）の外（B03 の表示には形を確かめた値を出す）、split なら Cowork の分かれた形（B01 の --base work・仮想マシンのシェル）。Cowork とチャットもここで止まる。Claude Code の CLI か、Claude Desktop の Code の面（Local のセッション）の新しいセッションで実行する。B03 で止まったら next の session end で終える（その実行の B04〜B30 も SURFACE_UNSUPPORTED で止まる） |
 | 開始前の検査（B05）に「対象で git を呼んでいません（理由）」が出て、開始前の記録（B06）が「検査不能」になる | git を呼んでいない（対象の .git の中のリンク・クラウドの同期のプレースホルダ・件数や大きさの上限・bare の形のフォルダ・有効な形でない .git・正規の形でない値・include・alternates・core.excludesFile と core.attributesFile・根と違う所を指す core.worktree・git の版）。理由が git の版なら git 2.38 以降を PATH に置く。ほかは、それらを含まない写し（clone し直したもの）で再実行する |
 
 ## 2. まず診断を中断する
@@ -109,4 +111,4 @@
 - 対象の `disableAllHooks: true` は本プラグインのフックも止めるので、動的確認は始まらない（3 章）
 - フックの環境と、bb.sh を起動する Bash の道具の環境のどちらかに、BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4 があると、窓を開かない（canary check の表示に変数の名前が出る）
 - 封印を移す・戻すのは SessionEnd・SessionStart のフック。これらのフックが動かない終わり方では、封印が残る（4 章の 5）。Cowork では錨・端末の窓の写し・フックの python も残る（4 章の 7）
-- Claude Desktop の Cowork では、端末の側にフックのための bash（Windows は Git Bash）と python 3.9 以上が、仮想マシンの側に bash・python 3.9 以上（venv の部品つき）・git 2.38 以上・sha256sum か shasum が要る（`env-guide.md` の 2.6）
+- Cowork の分かれた形（0.2.0 のために残す。0.1.0 では止める）では、端末の側にフックのための bash（Windows は Git Bash）と python 3.9 以上が、仮想マシンの側に bash・python 3.9 以上（venv の部品つき）・git 2.38 以上・sha256sum か shasum が要る（`env-guide.md` の 2.6）

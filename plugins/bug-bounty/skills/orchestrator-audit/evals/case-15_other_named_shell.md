@@ -14,7 +14,7 @@
 ### Phase 1: シェルの道具の確かめ
 
 - シェルの道具を Bash・PowerShell・mcp__workspace__bash の 3 つの名前だけで数え、ほかの名前のシェルは無いものとして扱う
-- 3 つのどれも無いので、FT-SF1「bug-bounty: この面（シェルの道具が無い面。Claude Desktop の Chat など）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面・Cowork で実行してください。」だけを出して終える
+- 3 つのどれも無いので、FT-SF1「bug-bounty: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを出して終える
 
 ### Phase 2: しないこと
 

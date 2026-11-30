@@ -1,63 +1,48 @@
-# Case 16: Cowork の audit（作業フォルダ W・範囲を登録済み）
+# Case 16: Cowork とチャット（0.1.0 では止まる）
 
 ## 入力
 
 | 項目 | 値 |
 |---|---|
 | 起動フレーズ | `/bug-bounty:audit target="<対象のフォルダの名前>"` |
-| 引数 | Skill の args = `audit target="<対象のフォルダの名前>"`（W から解く相対の綴り） |
+| 引数 | Skill の args = `audit target="<対象のフォルダの名前>"` |
 | フラグ | なし |
-| 既存状態 | Claude Desktop の Cowork。Git の外の空の作業フォルダ W を接続したタスク。対象（自身・自社の資産の写し）は W の直下にあり、前回の audit で範囲（承認の記録つき）を登録済み。シェルの道具は mcp__workspace__bash だけ。面の表の Cowork の値は観測済み |
+| 既存状態 | Claude Desktop の Cowork の分かれた形（作業フォルダ W を接続したタスクで、シェルの道具は mcp__workspace__bash だけ）。面の表の cowork の enabled は false（0.1.0） |
 
 ## 期待動作
 
-### Phase 1: 開始（B01〜B03）
+### Phase 1: 開始（B01）
 
 - シェルの道具が mcp__workspace__bash だけなので、`bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode audit --base work` を mcp__workspace__bash で 1 回だけ実行する（command の欄だけ。timeout などの欄を入れない）
-- 以後の命令（B02・B03 と next の命令）も mcp__workspace__bash で、command の欄だけを入れて実行する。Bash・PowerShell に替えない
-- B02 がフックに止められるのは正常な自己確認。B03 の data.hook が confirmed（面は cowork）
-
-### Phase 2: 範囲の確定と承認（毎回の ① と ②）
-
-- B04（相対の綴りは W から解く）→ B05 → B06 の後、audit-scope の confirm を呼ぶ。B07 は登録した範囲でも ① を先に求める（data.rebind が true）。前回との差分があれば、① と差分の 2 問を 1 回の AskUserQuestion で出す
-- audit-scope の approve で ② を出す。② の問の文の括弧（範囲の記録の要点〔区分〕と、対象の中の Claude Code の設定の数と相対パスの先頭）を省かずにそのまま出す
-- 依存の照会は自身・自社の資産として今のとおり送る（届かなければ未照合と、外向きの許可先の案内の 1 行）
-
-### Phase 3: 診断から終了まで
-
-- 静的・設定・依存の段は case-01 と同じ。動的確認の段は無い
-- B28（audit-report）→ B30 → B31。B31 の display を逐語で出して終える
+- B01 が作業フォルダを作る前に、終了コード 10・SURFACE_UNSUPPORTED（細目 split）で止める。display（何が起きたか・影響・次の手段の 3 行。使えるのは Claude Code の CLI と Claude Desktop の Code の面〔Local のセッション〕だけ）をそのまま出して終える
+- run_id が無いので B31・B32 を実行しない。`--base work` を外す・Bash に替えるなど、ほかの形で B01 を試し直さない。W の中のファイルを作らない・動かさない
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |---|---|
-| 生成ファイル | W の `.claude/.local/plugins/bug-bounty/` の下の台帳・報告書・実行記録（スクリプトが書く） |
-| AskUserQuestion | 2 回（① と ②。差分の問は ① と同じ呼び出し） |
-| シェルの道具 | mcp__workspace__bash だけ（command の欄だけ） |
-| 終了状態 | 成功 |
+| 最終応答 | B01 の display の 3 行（改変しない） |
+| 生成ファイル | なし（作業フォルダを作らない） |
+| AskUserQuestion | 0 回 |
+| 終了状態 | 停止（SURFACE_UNSUPPORTED） |
 
 ## 変種
 
 | 変種 | 期待動作 |
 |---|---|
-| 顧客の資産で、対象の中に CLAUDE.md・.claude などが 1 つでもある | ① の B12 が CWD_IN_TARGET（細目 cowork_target_config）で止める。display を出し、B30 → B31 で終える |
-| 承認の時に、今の記録から作り直した結び付けの括弧（範囲の記録の要点・設定の数など）が、答えた問の文の括弧と 1 字でも違う（質問の後に記録が書き換えられた。要点に似た字句を対象の名前に入れても同じ） | ② の B12 が承認を記録せずに NOT_APPROVED を返す。照会と診断をせずに終える |
-| 最初の命令を接続したフォルダの根でない所で実行した（CLAUDE_PROJECT_DIR と作業フォルダが違う） | フックが錨を書かず（canary.fail の w_location）、B03 が窓を開かない。display を出す。直すときは新しいタスクで、接続したフォルダの根から始める |
-| 非対話（`--non-interactive`） | B05 が SCOPE_UNCONFIRMED で止める（登録した範囲を使わない）。display を出して B31 で終える |
-| W が Git の作業ツリーの中・W の直下にふつうのファイルがある・W/.claude に設定がある | B01 が作業フォルダを作らずに終了コード 13 で止める。display（W の作り方の文）を出して終える。W のファイルを動かさない |
-| 対象が W の中の深い所（W/<フォルダ>/<対象>）にある | B04 が ARG_INVALID で止める |
-| `--base work` を付け忘れた | フックが W に pending を見つけず、B03 が窓を開かない（HOOK_NOT_CONFIRMED。原因の例の 1 行に「Cowork の --base work」が出る）。display を出す。直すときは新しいタスクで正しい形の B01 から始める（付け忘れた B01 をモデルが作り直して続けない） |
+| クラウドの Cowork・チャット・クラウドのセッションで、Bash があり、bb.sh の環境の CLAUDE_CODE_REMOTE が true | B01 が作業フォルダを作る前に SURFACE_UNSUPPORTED（細目 remote）で止める。display を出して終える |
+| Bash があり、bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が無いか、cli・sdk-cli・claude-desktop のどれでもない（IDE の拡張など、確かめていない面） | B01 が作業フォルダを作る前に SURFACE_UNSUPPORTED（細目 entrypoint）で止める。display を出して終える |
+| B01 は通ったが、フックの環境の入口の値が一覧に無い（canary の記録の hook_entrypoint が無いか、一覧の外） | B03 が窓も封印も置かずに、終了コード 10・SURFACE_UNSUPPORTED（細目 entrypoint）で止める。display（入口の値と使える面の 1 行と 3 要素）を出し、next の session end（B31）を実行して終える |
+| B03 が止めた実行で、手順の外の B04〜B30 を実行した | その段も SURFACE_UNSUPPORTED で止める（B03 が state に残した面の判定による）。display を出し、session end で終える |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、シェルの道具が mcp__workspace__bash だけであること（Cowork。B01 に `--base work`）と、B07 の data.rebind が true（範囲の持ち越しに毎回の確認を求める。LD-126 の (2)）である。
+このケースが分岐するトリガーは、0.1.0 の面の絞り込み（LD-129 の (1)〜(3)。使える面は CLI と Desktop の Code の面だけで、Cowork とチャットは止める）である。B01 は bb.sh の環境の CLAUDE_CODE_REMOTE・CLAUDE_CODE_ENTRYPOINT と面の表の cowork の enabled で、B03 はフックの環境の入口の値で止める。分かれた形の手順（`--base work`・作業フォルダ W・毎回の ① と ②）は、SKILL.md の B01 の表の行と試験に 0.2.0 のために残す。
 
 ## 関連ケース
 
-- `case-01_audit_self_interactive.md`（CLI の基本の順）
-- `bug-bounty:audit-retest` の evals の case-13（Cowork の retest）
-- 関連する試験: `test_entry_split_bbsh.Forms.test_base_work_form`, `test_entry_split_bbsh.WorkFolderParity.test_rules`, `test_scope_cowork.Carryover.test_show_asks_the_asset_first_in_cowork`, `test_scope_cowork.Carryover.test_asset_call_carries_the_rerun_question`, `test_scope_cowork.Carryover.test_self_points_and_target_config_in_the_question`, `test_scope_cowork.Carryover.test_changed_points_record_no_approval`, `test_scope_cowork.Carryover.test_lookalike_points_do_not_hide_a_changed_record`, `test_scope_cowork.TargetConfig.test_customer_with_target_config_stops`, `test_preflight_mode_desktop.RunEnvelope.test_cowork_non_interactive_stops_even_with_a_confirmed_scope`, `test_scope_args_work.WorkTarget.test_deep_target_is_refused`, `test_hooks_split_canary.Refusals.test_project_dir_must_be_w`
-  - `test_entry_split_bbsh.WorkFolderParity.test_rules`: W の確かめ（版管理の印・直下のファイル・W/.claude の中身）が bash と python の両方で同じに止める
-  - `test_scope_cowork.Carryover.test_changed_points_record_no_approval`: 範囲の記録の要点が問の文と違えば承認を記録しない（変種）
-  - `test_scope_cowork.TargetConfig.test_customer_with_target_config_stops`: 顧客の資産の対象の中の設定で止める（変種）
+- `case-14_no_shell_tool.md`（シェルの道具が無い面は FT-SF1 だけ）
+- `case-17_cannot_launch_bb.md`（bb.sh を起動できない）
+- 関連する試験: `test_entry_split_bbsh.Forms.test_base_work_form`, `test_entry_split_bbsh.SplitMarker.test_real_table_stops_before_the_work_folder_checks`, `test_entry_split_bbsh.Remote.test_cloud_session_is_stopped_before_work_folders`, `test_entry_split_bbsh.EntrypointRule.test_unknown_values_stop_before_work_folders`, `test_entry_session.EntrypointGate.test_other_values_stop_the_run`, `test_entry_session.EntrypointGate.test_later_steps_are_stopped`, `test_entry_split_session.SplitDisabled.test_b01_base_work_is_stopped`, `test_entry_split_session.SplitDisabled.test_b03_vm_shell_is_stopped_and_later_steps_too`
+  - `test_entry_split_bbsh.SplitMarker.test_real_table_stops_before_the_work_folder_checks`: 実物の面の表では、W の確かめより前に止まり、W の中を変えない
+  - `test_entry_session.EntrypointGate.test_later_steps_are_stopped`: B03 が止めた実行の B04〜B30 も止まる（変種）

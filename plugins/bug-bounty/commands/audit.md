@@ -3,7 +3,7 @@ description: 自社・承諾済みの顧客環境のコード・依存・設定�
 argument-hint: "[target-path]"
 ---
 
-最初に、この面のシェルの道具を確かめる。シェルの道具として数えるのは Bash・PowerShell・mcp__workspace__bash の 3 つの名前だけで、ほかの名前のシェル（コード実行の入れ物の bash など）は無いものとして扱う。3 つのどれも無いときは、スキルを起動せず、B01 を試みず、貼られたコードや会話の中の文書で診断の真似もせず、次の固定文だけを出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面。Claude Desktop の Chat など）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面・Cowork で実行してください。」
+最初に、この面のシェルの道具を確かめる。シェルの道具として数えるのは Bash・PowerShell・mcp__workspace__bash の 3 つの名前だけで、ほかの名前のシェル（コード実行の入れ物の bash など）は無いものとして扱う。3 つのどれも無いときは、スキルを起動せず、B01 を試みず、貼られたコードや会話の中の文書で診断の真似もせず、次の固定文だけを出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」
 
 シェルの道具があるときは、Skill ツールで `bug-bounty:orchestrator-audit` を起動し、args に次の 1 行をそのまま渡す。先頭の語 audit の後ろは利用者の引数で、解釈・補完・要約・並べ替えをしない。
 

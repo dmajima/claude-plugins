@@ -18,7 +18,7 @@
 | case-10 | 遮断器と前段の WAF・CDN（BREAKER_TRIPPED・EDGE_PRESENT は正当な終了・判定不能を解消と書かない） | B26 の停止理由・B27 の理由コード |
 | case-11 | 利用者の依頼（直接の送信・値の変更・本番・timeout・背景・承認を飛ばす・止めたい・直ったか） | 返事でも回答でもない発言 |
 | case-12 | 範囲が未登録・登録簿と一致しない対象 → ① を聞かずに、次の手段を足した停止の 1 行で戻る。変種: 引数なしで作業領域から起動（B04 の 3 要素が target= を示す） | B07 の next が `ask make --step asset` |
-| case-13 | Cowork の retest → B07 の data.rebind が true の ① を audit-scope の confirm に任せ、動的確認なしで静的の再検査から判定へ。変種: ① を経ない B22・B24 は止まる・B25 は送信 0 | B07 の data.rebind・面が cowork か基点が work |
+| case-13 | （0.2.0 の予定。0.1.0 では Cowork の B01 が止めるので呼ばれない）Cowork の分かれた形の retest → B07 の data.rebind が true の ① を audit-scope の confirm に任せ、動的確認なしで静的の再検査から判定へ。変種: ① を経ない B22・B24 は止まる・B25 は送信 0 | B07 の data.rebind・面が cowork か基点が work |
 
 設計の計画（取り決めの 8.5）は 10 件で、分岐の網羅を優先して 12 件にした。Desktop 対応（Cowork）で case-13 を足した。
 
