@@ -24,7 +24,7 @@
 
 | 順 | 道具 | 入れる値 | 守ること |
 |---|---|---|---|
-| 1 | Agent | `subagent_type` = `data.packet.subagent_type`（`bug-bounty:config-auditor`）・`description` = `data.packet.description`・`prompt` = `data.packet.prompt`。`run_in_background` は `data.packet` にあるとき（`-p` の実行）だけ、その値（JSON の真偽値の false。引用符で囲まない）を入れ、無いとき（対話のセッション。エージェントは背景で動く）は入れない | 値を書き換えない・足さない。P1・P2 の説明を prompt に足さない。この 4 つの欄のほかを渡さない（`id`・`area`・`path`・`out_inbox` などは渡さない） |
+| 1 | Agent | `subagent_type` = `data.packet.subagent_type`（`bug-bounty:config-auditor`）・`description` = `data.packet.description`・`prompt` = `data.packet.prompt`。`run_in_background` は `data.packet` にあるとき（`-p` の実行）だけ、その値（JSON の真偽値の false。引用符で囲まない）を入れ、無いとき（対話のセッション。エージェントは背景で動く）は入れない | 値を書き換えない・足さない。P1・P2 の説明を prompt に足さない。この 4 つの欄のほかを渡さない（`id`・`area`・`path`・`out_inbox` などは渡さない）。対象と作業フォルダの外を読ませる指示を prompt に足さない（窓の中のサブエージェントの Read・Grep・Glob は、フックが対象〔packet の target.root〕とその実行の作業フォルダの下だけを通す。例外は関門の文書 references/verify/gate.md の 1 つ） |
 | 2 | Write | `file_path` = `next` の Write の `path`・`content` = エージェントの最終の応答の全文（最後の json ブロックまで）。背景で動いたときは完了の知らせで届いた最終の応答の全文、SubagentHandback で返ったときは届いた handback の message の全文（3 章） | 逐語で書く。要約・整形・伏せ字・削除・JSON の手直し・前後への文の追加をしない |
 | 3 | Bash | `command` = `next` の Bash の `command`（B20） | 文字列をそのまま使う。timeout は `timeout_ms` が整数ならその値、null なら 600000。背景に回さない |
 

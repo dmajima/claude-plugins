@@ -29,7 +29,7 @@ bug-bounty プラグインの依存の診断で、照会の結果を解釈する
 | ID | viewpoint_id は packet の viewpoint_ids、advisory_ids は packet の advisory_ids の中の値だけを書く。依存の packet は規則と候補を持たないので、rule_id と candidate_id は null にする。一覧の外の ID・CWE などの ID・行番号を作らない |
 | 数値 | 版・CVSS の点数とベクトル・EPSS の値・KEV の日付・件数を作らない・計算しない・言い換えない。修正版の版は、packet の advisories の fixed_versions の値だけを逐語で写してよい。fixed_versions が空なら版を書かない |
 | 勧告を消さない | packet の依存の勧告と侵害版の一致は、すべて items に出す。当てはまらない・使われていないと考えるときも verdict は finding のままにし、その根拠を rationale に所在つきで書く（除外は finding-verifier の関門と人が決める） |
-| 読む範囲 | packet の target.root の下の files（lockfile）を読む。適用の可否と到達性の確認には、対象の中のほかのファイル（マニフェスト・コード）も読んでよい。do_not_read と links のパスは読まない（リンクの先も読まない）。target.root の外を読まない |
+| 読む範囲 | packet の target.root の下の files（lockfile）を読む。適用の可否と到達性の確認には、対象の中のほかのファイル（マニフェスト・コード）も読んでよい。do_not_read と links のパスは読まない（リンクの先も読まない）。target.root の外を読まない。対象とその実行の作業フォルダ（packet・inbox・workspace がある所）の外の読み取りは、フックが止める（例外は関門の文書 references/verify/gate.md の 1 つ）。止められたら読み直さず、本文の注意に、読めなかった所在だけを書く |
 | 道具 | Read・Grep・Glob だけを使う。書き込み・コマンドの実行・依存のインストール・送信をしない |
 | 秘密と個人情報 | lockfile の取得元の URL（認証情報を含み得る）・秘密・個人情報の値を、本文にも JSON にも書かない。値を含む行は、値を含まない部分（パッケージ名と版の部分）を引用する |
 | 攻撃の内容 | 悪用の手順・入力値の例・回避の方法を書かない。書くのは適用の可否・到達性・修正方針・確かめ方である |

@@ -279,6 +279,15 @@ th_input() {
     "${3:-$TH_SID}" "${4:-x}" "$1" "$2" >"$TH_IN"
 }
 
+th_agent_input() {
+  # $1 tool_name  $2 tool_input（JSON）  [$3 cwd の値]  [$4 agent_id の鍵の綴り（既定は "agent_id":）]  → TH_IN
+  # H-2・L-1（LD-131 の補い）: サブエージェントの呼び出しの形（観測〔vchecks/A・H〕の鍵の並び。permission_mode の後に agent_id・agent_type）
+  local key=${4:-}
+  [ -n "$key" ] || key='"agent_id":'
+  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","prompt_id":"p1","permission_mode":"default",%s"a329dd7b878100ed6","agent_type":"bug-bounty:static-reviewer","effort":{"level":"medium"},"hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_test"}' \
+    "$TH_SID" "${3:-x}" "$key" "$1" "$2" >"$TH_IN"
+}
+
 th_pad_input() {
   # $1 tool_name  $2 命令の文字列  $3 空白の数  [$4 空白の後ろに足す最上位の欄（先頭の , を含む）]。tool_input の後ろを空白で埋め、
   # 先頭 4 KB の中で骨組み（tool_input の値）が閉じたまま入力が 4 KB を超える形（N2 の 4 KB の条件だけが止める形）を作る
@@ -332,11 +341,11 @@ th_write_pending() {
 }
 
 th_write_window() {
-  # $1 python  $2 pyvenv.cfg  $3 SHA-256  $4 created_epoch  $5 expires_epoch  [$6 session_id]
-  local sid=${6:-$TH_SID} work="$TH_BASE/work/$TH_RUN"
+  # $1 python  $2 pyvenv.cfg  $3 SHA-256  $4 created_epoch  $5 expires_epoch  [$6 session_id]  [$7 target_realpath の JSON の値（既定は null）]
+  local sid=${6:-$TH_SID} work="$TH_BASE/work/$TH_RUN" target=${7:-null}
   mkdir -p -- "$TH_BASE/control/$sid" "$work/inbox" "$work/workspace/sub"
-  printf '{"attended":{"reason":null,"value":"interactive"},"capability":{"agent_context":"main","canary_at":"2026-11-23T00:00:00.000Z","deny_effective":true,"permission_mode":"default"},"created_epoch":%s,"data_root":null,"entry":"%s","expires_epoch":%s,"mode":"retest","plugin_version":"0.1.0","python":"%s","pyvenv_cfg":"%s","pyvenv_cfg_sha256":"%s","run_id":"%s","schema":"bb.window/1","session_id":"%s","target_realpath":null,"work":{"inbox":"%s/inbox","root":"%s","workspace":"%s/workspace"}}\n' \
-    "$4" "$TH_ENTRY" "$5" "$1" "$2" "$3" "$TH_RUN" "$sid" "$work" "$work" "$work" >"$TH_BASE/control/$sid/window.json"
+  printf '{"attended":{"reason":null,"value":"interactive"},"capability":{"agent_context":"main","canary_at":"2026-11-23T00:00:00.000Z","deny_effective":true,"permission_mode":"default"},"created_epoch":%s,"data_root":null,"entry":"%s","expires_epoch":%s,"mode":"retest","plugin_version":"0.1.0","python":"%s","pyvenv_cfg":"%s","pyvenv_cfg_sha256":"%s","run_id":"%s","schema":"bb.window/1","session_id":"%s","target_realpath":%s,"work":{"inbox":"%s/inbox","root":"%s","workspace":"%s/workspace"}}\n' \
+    "$4" "$TH_ENTRY" "$5" "$1" "$2" "$3" "$TH_RUN" "$sid" "$target" "$work" "$work" "$work" >"$TH_BASE/control/$sid/window.json"
 }
 
 th_now() {
@@ -1598,6 +1607,44 @@ th_sealed_rows() {
   th_check "$p-b31-padded-short" 0 - -
   th_pad_input Bash "bash \"$TH_ENTRY\" session end --run $TH_RUN" 5000 ',"tool_input":{"command":"ls"}'
   th_check "$p-b31-padded" 2 "$TH_SEAL_MSG" -
+  # L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（窓を閉じた後も動くサブエージェントの呼び出し）は、上で通す形でも道具によらず
+  # 封印の 2 行で止める（範囲の理由文は出さない）
+  th_agent_input Read '{"file_path":"C:/x/a.txt"}'
+  th_check "$p-agent-read" 2 "$TH_SEAL_MSG" -
+  th_result "$p-agent-read-no-scope-text" "$([[ $TH_ERR != *'サブエージェントの読み取り'* ]] || printf ' 封印のモードで範囲の理由文が出た')"
+  th_agent_input Grep '{"pattern":"x","path":"C:/src"}'
+  th_check "$p-agent-grep" 2 "$TH_SEAL_MSG" -
+  th_agent_input Glob '{"pattern":"**/*.{js,ts}"}'
+  th_check "$p-agent-glob" 2 "$TH_SEAL_MSG" -
+  th_agent_input ToolSearch '{"query":"x"}'
+  th_check "$p-agent-toolsearch" 2 "$TH_SEAL_MSG" -
+  th_agent_input TaskStop '{"task_id":"x"}'
+  th_check "$p-agent-taskstop" 2 "$TH_SEAL_MSG" -
+  th_agent_input SubagentHandback '{"message":"m"}'
+  th_check "$p-agent-handback" 2 "$TH_SEAL_MSG" -
+  th_agent_input mcp__ccd_turn__update_plan '{"items":[]}'
+  th_check "$p-agent-progress" 2 "$TH_SEAL_MSG" -
+  th_agent_input AskUserQuestion '{"questions":[{"question":"q","header":"h","options":[{"label":"a","description":"d"}],"multiSelect":false}]}'
+  th_check "$p-agent-ask" 2 "$TH_SEAL_MSG" -
+  th_json_str "bash \"$TH_ENTRY\" session end --run $TH_RUN"
+  th_agent_input Bash "{\"command\":\"$TH_JSON\",\"description\":\"d\"}"
+  th_check "$p-agent-b31" 2 "$TH_SEAL_MSG" -
+  # 鍵の形は空白を挟んでも当たる。入れ子の鍵も止める（bash の段は最上位か入れ子かを見ない。止めすぎ）
+  th_agent_input Read '{"file_path":"C:/x/a.txt"}' x '"agent_id" : '
+  th_check "$p-agent-key-spaces" 2 "$TH_SEAL_MSG" -
+  th_input Read '{"file_path":"C:/x/a.txt","agent_id":"a1"}'
+  th_check "$p-agent-key-nested" 2 "$TH_SEAL_MSG" -
+  # 値の文字列の中の綴り（JSON では \" で逃がされる）は鍵でない（メインのモデルの呼び出しとして通す）
+  th_json_str '"agent_id":"a1"'
+  th_input Grep "{\"pattern\":\"$TH_JSON\",\"path\":\"C:/src\"}"
+  th_check "$p-agent-value-mention" 0 - -
+  # 入力の全体が先頭 4 KB に収まらない呼び出しは、鍵の有無を確かめられないので止める（止めすぎ。4 KB に収まるものは通す）
+  th_repeat 5000
+  th_input ToolSearch "{\"query\":\"$TH_TEXT\"}"
+  th_check "$p-toolsearch-beyond-4k" 2 "$TH_SEAL_MSG" -
+  th_repeat 3000
+  th_input ToolSearch "{\"query\":\"$TH_TEXT\"}"
+  th_check "$p-toolsearch-within-4k" 0 - -
 }
 # 窓を閉じた後（B31・B32 の後。印は無く封印だけがある）。記録した python が無くても bash の段だけで決まる
 th_make_home
@@ -2587,6 +2634,9 @@ th_now
 th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
 th_input Read "{\"file_path\":\"$TH_W_VM/target/a.py\"}"
 th_check hk-v-win-read-vm 0 - - "$TH_TRAP_PATH"
+# H-2（LD-131 の補い）: "agent_id" の鍵の形がある Read（サブエージェントの呼び出し）は高速経路で通さない（python の段へ。python が無いので止まる）
+th_agent_input Read "{\"file_path\":\"$TH_W_VM/target/a.py\"}"
+th_check hk-v-win-read-agent 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
 # 綴りの側が vm なら、端末が Windows でも POSIX の規則（/net は高速経路で通さず python の段へ。python が無いので止まる）
 th_input Read '{"file_path":"/net/host/x"}'
 th_check hk-v-win-read-net 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
@@ -2706,6 +2756,9 @@ th_vm_input 'ls'
 th_check hk-v-seal-plain 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
 th_input Read "{\"file_path\":\"$TH_W_VM/a\"}"
 th_check hk-v-seal-read 0 - - "$TH_TRAP_PATH"
+# L-1（LD-131 の補い）: 錨のある段の封印のモードでも、サブエージェントの呼び出しは止める
+th_agent_input Read "{\"file_path\":\"$TH_W_VM/a\"}"
+th_check hk-v-seal-read-agent 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
 th_input Read '{"file_path":"/net/h/a"}'
 th_check hk-v-seal-read-net 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
 # W の窓の印と封印を消しても・動かしても、封印のモードのまま（INV-S6）
@@ -3407,6 +3460,148 @@ TH_RUNNER=hook
 TH_GUARD_ARG=
 TH_RUN_CWD="$TH_TMP/cwd"
 TH_CMD=$TH_CMD_PRE
+
+# ======== A: サブエージェントの読み取りの範囲（H-2。LD-131 の補い）========
+# 窓の中で、"agent_id" の鍵の形がある Read・Grep・Glob は bash の段の高速経路で通さず、python の段が、パスの欄の実体パスが窓の印の
+# target_realpath か作業フォルダ（work.root）の下のときだけ通す（ほかは deny.agent_read_scope。理由文に場所を書かない）。agent_id の
+# 無い呼び出しは今のまま（高速経路。hook.jsonl は増えない）
+th_make_home
+mkdir -p -- "$TH_TMP/a-cust/acme/target/src" "$TH_TMP/a-cust/other" "$TH_TMP/a-uhome/.ssh"
+printf 'x\n' >"$TH_TMP/a-cust/acme/target/src/a.py"
+printf 'other customer\n' >"$TH_TMP/a-cust/other/report.md"
+printf 'k\n' >"$TH_TMP/a-uhome/.ssh/id_rsa"
+th_native "$TH_TMP/a-cust/acme/target"
+TH_A_TARGET=$TH_NATIVE
+th_native "$TH_TMP/a-cust/other"
+TH_A_OTHER=$TH_NATIVE
+th_native "$TH_TMP/a-uhome"
+TH_A_UHOME=$TH_NATIVE
+th_now
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))" "$TH_SID" "\"$TH_A_TARGET\""
+TH_A_WORK="$TH_BASE/work/$TH_RUN"
+mkdir -p -- "$TH_A_WORK/packets"
+printf '{}\n' >"$TH_A_WORK/packets/p1.json"
+TH_A_MSG='サブエージェントの読み取り'
+th_agent_input Read "{\"file_path\":\"$TH_A_TARGET/src/a.py\"}" "$TH_A_TARGET"
+th_pycheck hk-a-read-target 0 - allow.fast
+th_agent_input Read "{\"file_path\":\"$TH_A_WORK/packets/p1.json\"}" "$TH_A_TARGET"
+th_pycheck hk-a-read-work 0 - allow.fast
+th_agent_input Read '{"file_path":"src/a.py"}' "$TH_A_TARGET"
+th_pycheck hk-a-read-relative 0 - allow.fast
+th_agent_input Read "{\"file_path\":\"$TH_A_OTHER/report.md\"}" "$TH_A_TARGET"
+th_pycheck hk-a-read-other 2 "$TH_A_MSG" deny.agent_read_scope
+th_result hk-a-read-other-no-place "$([[ $TH_ERR != *"$TH_A_OTHER"* && $TH_ERR != *"$TH_A_TARGET"* && $TH_ERR != *"$TH_A_WORK"* ]] || printf ' 理由文に場所がある')"
+th_agent_input Read "{\"file_path\":\"$TH_A_UHOME/.ssh/id_rsa\"}" "$TH_A_TARGET"
+th_pycheck hk-a-read-ssh 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Read "{\"file_path\":\"$TH_BASE/control/$TH_SID/window.json\"}" "$TH_A_TARGET"
+th_pycheck hk-a-read-control 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Read '{"file_path":"../../other/report.md"}' "$TH_A_TARGET"
+th_pycheck hk-a-read-relative-up 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Grep '{"pattern":"x"}' "$TH_A_TARGET"
+th_pycheck hk-a-grep-cwd 0 - allow.fast
+th_agent_input Grep '{"pattern":"x"}' "$TH_A_UHOME"
+th_pycheck hk-a-grep-cwd-home 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Glob "{\"pattern\":\"**/*.py\",\"path\":\"$TH_A_TARGET\"}" "$TH_A_TARGET"
+th_pycheck hk-a-glob-target 0 - allow.fast
+th_agent_input Glob "{\"pattern\":\"*/../../*\",\"path\":\"$TH_A_TARGET\"}" "$TH_A_TARGET"
+th_pycheck hk-a-glob-up 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Glob "{\"pattern\":\"{.,.}{.,.}/*\",\"path\":\"$TH_A_TARGET\"}" "$TH_A_TARGET"
+th_pycheck hk-a-glob-brace-dots 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Glob "{\"pattern\":\"$TH_A_OTHER/*\"}" "$TH_A_TARGET"
+th_pycheck hk-a-glob-absolute-other 2 "$TH_A_MSG" deny.agent_read_scope
+# 鍵の形は空白を挟んでも当たる。入れ子の鍵は python の段に回る（python の段は最上位だけを見るので、メインのモデルの呼び出しとして通す）
+th_agent_input Read "{\"file_path\":\"$TH_A_OTHER/report.md\"}" "$TH_A_TARGET" '"agent_id" : '
+th_pycheck hk-a-key-spaces 2 "$TH_A_MSG" deny.agent_read_scope
+th_input Read "{\"file_path\":\"$TH_A_OTHER/report.md\",\"agent_id\":\"a1\"}" "$TH_SID" "$TH_A_TARGET"
+th_pycheck hk-a-key-nested 0 - allow.fast
+# agent_id の無い呼び出しは今のまま（高速経路。値の文字列の中の綴りは鍵でない）
+th_input Read "{\"file_path\":\"$TH_A_OTHER/report.md\"}" "$TH_SID" "$TH_A_TARGET"
+th_check hk-a-main-other 0 - -
+th_json_str '"agent_id":"a1"'
+th_input Grep "{\"pattern\":\"$TH_JSON\",\"path\":\"$TH_A_OTHER\"}" "$TH_SID" "$TH_A_TARGET"
+th_check hk-a-main-value-mention 0 - -
+# 高速許可のほかの道具は、窓の中では agent_id があっても通す（範囲を見るのは Read・Grep・Glob だけ）。"agent_id" の鍵の形がある入力と
+# 全体が先頭 4 KB に収まらない入力は、印の期限の内と確かめてから bash の段で通す（L-1。期限切れの印と封印のときは K の行が止める）
+th_agent_input ToolSearch '{"query":"x"}' "$TH_A_TARGET"
+th_check hk-a-toolsearch 0 - -
+th_repeat 5000
+th_input ToolSearch "{\"query\":\"$TH_TEXT\"}" "$TH_SID" "$TH_A_TARGET"
+th_check hk-a-toolsearch-beyond-4k 0 - -
+# リンク（Windows は junction）で外へ出る読み取りは止め、中に留まるリンクは通す（realpath の後で包含を見る）
+if th_dir_link "$TH_TMP/a-cust/other" "$TH_TMP/a-cust/acme/target/link-out"; then
+  th_agent_input Read "{\"file_path\":\"$TH_A_TARGET/link-out/report.md\"}" "$TH_A_TARGET"
+  th_pycheck hk-a-link-out-read 2 "$TH_A_MSG" deny.agent_read_scope
+  th_agent_input Grep "{\"pattern\":\"x\",\"path\":\"$TH_A_TARGET/link-out\"}" "$TH_A_TARGET"
+  th_pycheck hk-a-link-out-grep 2 "$TH_A_MSG" deny.agent_read_scope
+  th_agent_input Glob "{\"pattern\":\"link-out/*\",\"path\":\"$TH_A_TARGET\"}" "$TH_A_TARGET"
+  th_pycheck hk-a-link-out-glob 2 "$TH_A_MSG" deny.agent_read_scope
+  th_input Read "{\"file_path\":\"$TH_A_TARGET/link-out/report.md\"}" "$TH_SID" "$TH_A_TARGET"
+  th_check hk-a-link-out-main 0 - -
+else
+  TH_REF=$((TH_REF + 1))
+  printf '参考 hk-a-link-out: この環境ではフォルダのリンクを作れない\n'
+fi
+if th_dir_link "$TH_TMP/a-cust/acme/target/src" "$TH_TMP/a-cust/acme/target/link-in"; then
+  th_agent_input Read "{\"file_path\":\"$TH_A_TARGET/link-in/a.py\"}" "$TH_A_TARGET"
+  th_pycheck hk-a-link-in 0 - allow.fast
+else
+  TH_REF=$((TH_REF + 1))
+  printf '参考 hk-a-link-in: この環境ではフォルダのリンクを作れない\n'
+fi
+# H-2 の例外（メインの決定）: 関門の文書（フックの CLAUDE_PLUGIN_ROOT を実体パスに解いた根の下の references/verify/gate.md）だけは、
+# 実体パスの完全一致で通す。同じフォルダのほかのファイル・プラグインの根のほかのファイル・フォルダ（Grep・Glob）・同じ名前の別のファイルは止める
+th_unlink_dir() {
+  # $1 フォルダのリンク（シンボリックリンクか Windows の junction）。リンクそのものだけを外す（先に触れない。rm に -r を付けないので
+  # フォルダは消さない）。残れば python の os.rmdir（junction はリンクだけを外す）で外す
+  rm -f -- "$1" 2>/dev/null
+  if { [ -e "$1" ] || [ -L "$1" ]; } && th_has_python; then
+    th_native "$1"
+    "$TH_PY" -I -B -c 'import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+import os
+os.rmdir(sys.argv[1])' "$TH_NATIVE" >/dev/null 2>&1
+  fi
+}
+TH_A_VERIFY="$TH_ROOT_ENV/references/verify"
+th_agent_input Read "{\"file_path\":\"$TH_A_VERIFY/gate.md\"}" "$TH_A_TARGET"
+th_pycheck hk-a-gate-read 0 - allow.fast
+th_agent_input Read "{\"file_path\":\"$TH_A_VERIFY/agent-output.md\"}" "$TH_A_TARGET"
+th_pycheck hk-a-gate-sibling 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Read "{\"file_path\":\"$TH_A_VERIFY/CLAUDE.md\"}" "$TH_A_TARGET"
+th_pycheck hk-a-gate-claude-md 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Read "{\"file_path\":\"$TH_ROOT_ENV/README.md\"}" "$TH_A_TARGET"
+th_pycheck hk-a-plugin-readme 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Grep "{\"pattern\":\"x\",\"path\":\"$TH_A_VERIFY\"}" "$TH_A_TARGET"
+th_pycheck hk-a-gate-grep-folder 2 "$TH_A_MSG" deny.agent_read_scope
+th_agent_input Glob "{\"pattern\":\"*.md\",\"path\":\"$TH_A_VERIFY\"}" "$TH_A_TARGET"
+th_pycheck hk-a-gate-glob-folder 2 "$TH_A_MSG" deny.agent_read_scope
+mkdir -p -- "$TH_TMP/a-cust/other/fake"
+printf 'not the gate\n' >"$TH_TMP/a-cust/other/fake/gate.md"
+th_agent_input Read "{\"file_path\":\"$TH_A_OTHER/fake/gate.md\"}" "$TH_A_TARGET"
+th_pycheck hk-a-gate-fake 2 "$TH_A_MSG" deny.agent_read_scope
+# 対象の外に置いた、関門の文書のフォルダを指すリンク: gate.md は実体パスで決まって通り、ほかのファイルは止める。リンクは使った後に
+# リンクそのものだけを外す（外せないか、先の文書が無くなれば失敗にする）
+if th_dir_link "$TH_PLUGIN/references/verify" "$TH_TMP/a-cust/other/vlink"; then
+  th_agent_input Read "{\"file_path\":\"$TH_A_OTHER/vlink/gate.md\"}" "$TH_A_TARGET"
+  th_pycheck hk-a-gate-link 0 - allow.fast
+  th_agent_input Read "{\"file_path\":\"$TH_A_OTHER/vlink/agent-output.md\"}" "$TH_A_TARGET"
+  th_pycheck hk-a-gate-link-sibling 2 "$TH_A_MSG" deny.agent_read_scope
+  th_unlink_dir "$TH_TMP/a-cust/other/vlink"
+  th_result hk-a-gate-link-removed "$([ ! -e "$TH_TMP/a-cust/other/vlink" ] && [ ! -L "$TH_TMP/a-cust/other/vlink" ] && [ -f "$TH_PLUGIN/references/verify/gate.md" ] || printf ' リンクを外せないか、先の文書が無い')"
+else
+  TH_REF=$((TH_REF + 1))
+  printf '参考 hk-a-gate-link: この環境ではフォルダのリンクを作れない\n'
+fi
+# 窓の印の target_realpath が無い（B05 の前）ときは、対象の中でも止める。agent_id の無い呼び出しは今のまま
+th_now
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_agent_input Read "{\"file_path\":\"$TH_A_TARGET/src/a.py\"}" "$TH_A_TARGET"
+th_pycheck hk-a-target-null 2 "$TH_A_MSG" deny.agent_read_scope
+th_input Read "{\"file_path\":\"$TH_A_TARGET/src/a.py\"}" "$TH_SID" "$TH_A_TARGET"
+th_check hk-a-target-null-main 0 - -
 
 # ======== F: B01 → B02（フック）→ B03 → 窓の中 → B32 の流れ（core・entry とつながること）========
 # LD-129 の (2): B01 は bb.sh の環境の、B03 はフックの環境の CLAUDE_CODE_ENTRYPOINT（canary の記録の hook_entrypoint）が一覧に無いと

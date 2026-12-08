@@ -6,7 +6,9 @@
 # - answer: AskUserQuestion の PostToolUse。窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask があるときだけ回答を
 #   control/{sid}/answers/ に記録する（LD-86 の (1)・LD-95 の (2)。常に 0）
 # - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
-#   python の段で窓が開いていない（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）
+#   python の段で窓が開いていない（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）。
+#   サブエージェント（入力の最上位に agent_id）の Read・Grep・Glob は、窓の中は対象と作業フォルダの下だけを通し、封印のモードでは
+#   agent_id のある呼び出しを道具によらず止める（H-2・L-1。LD-131 の補い）
 # - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）。pending が
 #   当たったら、ENTRY の一致によらず control/{sid}/canary-seen/{プラグインのルートの SHA-256}.json も書く（LD-122 の (1)）
 # - シェルの道具は許可名の /2 の command_tools（core/surface.py の AllowTable）で扱う: 錨の無いセッションは side が host の名前だけ
@@ -102,6 +104,9 @@ REASONS = {
     "deny.write_area": "Write の書き先が許可領域の外です",
     "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net の自動マウントの場所。/net は . と .. を解いた綴りと、作業ディレクトリと結んだ相対の綴りでも見ます。作業ディレクトリが分からないときは . と .. を含む相対の綴りも止めます。Windows でない OS では ~ で始まる綴りも止めます。Glob は path と pattern をつないだ綴りでも見ます）を含むか、文字列ではありません",
     "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
+    # H-2（LD-131 の補い）: 理由文に場所の一覧や許可の形は書かない（LD-56 の (1)）
+    "deny.agent_read_scope": "サブエージェントの読み取り（Read・Grep・Glob）のパスが、診断の対象と作業フォルダの外です（リンクの先が外のもの・"
+                             "範囲を決められないものを含みます）",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
     "deny.agent_background": "Agent の run_in_background の値が、窓の中で使える形ではありません。run_in_background は packet に"
                              "あるときだけ引用符で囲まない JSON の真偽値の false で入れ、packet に無いときは入れないでください。"
@@ -515,6 +520,267 @@ def glob_join_ok(path, pattern, base, windows=None):
     return True
 
 
+# ---- H-2・L-1（LD-131 の補い）: サブエージェントの読み取りの範囲 ----
+# 背景で動くサブエージェントの道具の呼び出しには、入力の最上位に agent_id・agent_type が入る（メインのモデルの呼び出しには無い。vchecks/H）。
+# 窓の中のサブエージェントの Read・Grep・Glob は、パスの欄を実体パスに解き、窓の印の target_realpath か、その実行の作業フォルダ（窓の印の
+# work.root。packet・inbox・workspace がある所）の下のときだけ通す（LD-88 の文字列の検査の後）。封印のモードでは、agent_id のある呼び出しを
+# 道具によらず止める（窓を閉じた後も動くサブエージェント。L-1）
+AGENT_READ_TOOLS = ("Read", "Grep", "Glob")
+# 範囲の判定に使う値の長さの上限（文字。サブエージェントのパスの欄はふつう短い。超えたら止める）
+SCOPE_TEXT_MAX = 4096
+# Glob の波括弧を展開した綴りの数の上限（超えたら止める）
+SCOPE_EXPANSIONS_MAX = 256
+# Glob の式で展開が始まり得る文字（extglob は @( !( +( の組。*( ?( は * ? で当たる）。逃がしの \\ は Windows でない OS だけ（Windows は区切り）
+_SCOPE_GLOB_START = frozenset("*?[{")
+_SCOPE_EXTGLOB = frozenset("@!+")
+_SCOPE_SPLIT = re.compile(r"[/\\]")
+_WIN_ABSOLUTE = re.compile(r"[A-Za-z]:[/\\]")
+_WIN_DRIVE = re.compile(r"[A-Za-z]:")
+# H-2 の例外（メインの決定）: サブエージェントが読んでよいプラグインの文書は、7 問の関門（finding-verifier の正の文書。packet の指示も
+# 名指しする。秘密を含まない固定の文書）の 1 つのファイルだけ。プラグインの根（フックの plugin_root）を realpath で解いた下のこの綴りと、
+# 読み取りの実体パスが完全に一致するときだけ通す（フォルダの下は通さない）
+GATE_RELATIVE = ("references", "verify", "gate.md")
+GATE_NAME = GATE_RELATIVE[-1]
+
+
+def subagent_call(data):
+    """H-2・L-1: 入力の最上位に agent_id があるか（null でない値。空でない文字列のほか、形の違う値も止める側に倒す）。メインのモデルの
+    呼び出しには agent_id の鍵が無い（vchecks/H）。tool_input の中の鍵は見ない（モデルが書ける。bash の段は入れ子の鍵の綴りでも、窓の中は
+    python の段に回し、封印のモードは止める）"""
+    return isinstance(data, dict) and data.get("agent_id") is not None
+
+
+def _scope_absolute(value, windows):
+    """絶対パスか（Windows はドライブ文字と区切りで始まる形だけ。区切り 1 つで始まる形は cwd のドライブと結ぶ）"""
+    if windows:
+        return bool(_WIN_ABSOLUTE.match(value))
+    return value.startswith("/")
+
+
+def _scope_rooted(value, windows):
+    """cwd の外を指す形か（絶対パスと、Windows の区切り 1 つで始まる形）"""
+    return _scope_absolute(value, windows) or (windows and value[:1] in SEPARATORS)
+
+
+def _scope_join(value, cwd, windows):
+    """value を絶対パスにする（相対は入力の cwd と結ぶ）。決められなければ None: 文字列でない・空・長すぎる・制御文字・~ で始まる
+    （Claude Code が展開するかを確かめていない）・Windows のドライブ文字だけの相対（C:x）・相対で cwd が絶対パスでない"""
+    if not isinstance(value, str) or not value or len(value) > SCOPE_TEXT_MAX or _has_control(value) or value.startswith("~"):
+        return None
+    if windows and _WIN_DRIVE.match(value) and not _WIN_ABSOLUTE.match(value):
+        return None
+    if _scope_absolute(value, windows):
+        return value
+    if not isinstance(cwd, str) or len(cwd) > SCOPE_TEXT_MAX or _has_control(cwd) or not _scope_absolute(cwd, windows):
+        return None
+    return os.path.join(cwd, value)
+
+
+def _scope_roots(win, windows):
+    """(字句の根の並び, 実体の根の並び)。窓の印の target_realpath と work.root（どちらも絶対パスで、制御文字とネットワークの綴りの無い文字列）
+    から作る。字句の根は綴りを字句どおりに整えたものと実体パス、実体の根は実体パス。どちらかが無い・使えないときは None（止める）"""
+    if not isinstance(win, dict):
+        return None
+    work = win.get("work")
+    lexical, real = [], []
+    for value in (win.get("target_realpath"), work.get("root") if isinstance(work, dict) else None):
+        if not isinstance(value, str) or not value or _has_control(value) or not _scope_absolute(value, windows):
+            return None
+        if netspell.path_network(value, windows=windows):
+            return None
+        try:
+            resolved = os.path.realpath(value)
+        except (OSError, ValueError):
+            return None
+        lexical.extend((os.path.normpath(value), resolved))
+        real.append(resolved)
+    return lexical, real
+
+
+def _gate_real(plugin_root, windows):
+    """H-2 の例外: 関門の文書の綴り（plugin_root を realpath で解いた根の下の references/verify/gate.md）。plugin_root が文字列の絶対パス
+    でない・制御文字・ネットワークの綴りなら None（例外を使わない。realpath を呼ばない）"""
+    if not isinstance(plugin_root, str) or not plugin_root or _has_control(plugin_root) or not _scope_absolute(plugin_root, windows):
+        return None
+    if netspell.path_network(plugin_root, windows=windows):
+        return None
+    try:
+        return os.path.join(os.path.realpath(plugin_root), *GATE_RELATIVE)
+    except (OSError, ValueError):
+        return None
+
+
+def _scope_inside(text, roots, windows, gate=None):
+    """text（絶対パス）が根のどれかの下か、関門の文書（gate。_gate_real）そのものか。ネットワークの綴りはファイルシステムに触れずに止め
+    （LD-88）、字句どおりに整えた綴りが根の外なら realpath を呼ばずに止める（リンクで中に入る綴りは止めすぎ）。ただし名前が gate.md の
+    綴りは、根の外でも realpath で解いて関門の文書と比べる（リンクで指す形も実体パスで決める。ほかの名前のリンクは解かずに止める）。中なら
+    realpath で解いた実体パスでも確かめる（リンク・junction で外へ出るものを止める）"""
+    lexical_roots, real_roots = roots
+    if not isinstance(text, str) or _has_control(text) or netspell.path_network(text, windows=windows):
+        return False
+    try:
+        lexical = os.path.normpath(text)
+        inside = any(safe_io.is_within(lexical, root) for root in lexical_roots)
+        named_gate = gate is not None and os.path.normcase(os.path.basename(lexical)) == os.path.normcase(GATE_NAME)
+        if not inside and not named_gate:
+            return False
+        real = os.path.realpath(text)
+    except (OSError, ValueError):
+        return False
+    if gate is not None and os.path.normcase(real) == os.path.normcase(gate):
+        return True
+    return inside and any(safe_io.is_within(real, root) for root in real_roots)
+
+
+def _glob_start(text, escape):
+    """Glob の式 text で展開が始まり得る最初の位置（* ? [ { と extglob の @( !( +(。escape なら逃がしの \\ も。無ければ len(text)）"""
+    for index, ch in enumerate(text):
+        if ch in _SCOPE_GLOB_START or (escape and ch == "\\"):
+            return index
+        if ch in _SCOPE_EXTGLOB and text[index + 1:index + 2] == "(":
+            return index
+    return len(text)
+
+
+def _first_brace(text):
+    """最初の、閉じていて最上位にカンマのある波括弧の組の (開始, 終わり, 選択肢の区切りの位置の並び)。無ければ None"""
+    for index, ch in enumerate(text):
+        if ch != "{":
+            continue
+        depth = 0
+        commas = []
+        for end in range(index, len(text)):
+            if text[end] == "{":
+                depth += 1
+            elif text[end] == "}":
+                depth -= 1
+                if depth == 0:
+                    if commas:
+                        return index, end, [index] + commas + [end]
+                    break
+            elif text[end] == "," and depth == 1:
+                commas.append(end)
+    return None
+
+
+def _brace_expansions(text):
+    """text の波括弧の選択肢を展開した綴りの並び（入れ子・続く組も展開する。カンマの無い組は字句のまま）。組の中に .. がある（選択肢の
+    つなぎ・{1..3} などの範囲で .. の部分を作り得る）・入れ子が BRACE_DEPTH_MAX を超える・数が SCOPE_EXPANSIONS_MAX を超えるときは None"""
+    depth = deepest = 0
+    for ch in text:
+        if ch == "{":
+            depth += 1
+            deepest = max(deepest, depth)
+        elif ch == "}" and depth:
+            depth -= 1
+    if deepest > BRACE_DEPTH_MAX:
+        return None
+    done, todo, steps = [], [text], 0
+    while todo:
+        steps += 1
+        if steps > SCOPE_EXPANSIONS_MAX * 8:
+            return None
+        current = todo.pop()
+        group = _first_brace(current)
+        if group is None:
+            done.append(current)
+            if len(done) > SCOPE_EXPANSIONS_MAX:
+                return None
+            continue
+        start, end, cuts = group
+        if ".." in current[start:end + 1]:
+            return None
+        for k in range(len(cuts) - 1):
+            todo.append(current[:start] + current[cuts[k] + 1:cuts[k + 1]] + current[end + 1:])
+    return done
+
+
+def _glob_folder(expression, windows):
+    """Glob の式（絶対パス）の、展開が始まる位置より前のフォルダ（式に展開が無ければ式そのもの）。展開が始まる位置より後ろに .. がある
+    （静的に解けない）・前に区切りが無いときは None"""
+    start = _glob_start(expression, not windows)
+    if ".." in expression[start:]:
+        return None
+    if start == len(expression):
+        return expression
+    head = expression[:start]
+    cut = max(head.rfind(separator) for separator in (SEPARATORS if windows else ("/",)))
+    return head[:cut + 1] if cut >= 0 else None
+
+
+def _glob_scope_texts(path_value, pattern, cwd, windows):
+    """Glob の範囲を確かめる絶対パスの並び（決められない・止める形なら None）。基点は path（無ければ cwd）。pattern と、逃がし（\\ と
+    次の 1 文字）を外した綴りの波括弧を展開し、展開ごとに、基点と結んだ式（どちらにも区切りが無ければ / を挟む。Windows のドライブ文字で
+    始まる pattern は除く）と、絶対の pattern ならそれだけの式（Windows の区切り 1 つで始まる形は cwd と基点のドライブの根から）の、
+    展開が始まる位置より前のフォルダを並べる（_glob_folder）。基点に波括弧がある（path と pattern にまたがる組）・~ で始まる・ドライブ文字
+    だけの相対の pattern は止める"""
+    base = _scope_join(path_value, cwd, windows) if path_value else _scope_join(cwd, None, windows)
+    if base is None or "{" in base or "}" in base:
+        return None
+    if not isinstance(pattern, str) or len(pattern) > SCOPE_TEXT_MAX or _has_control(pattern):
+        return None
+    texts = []
+    for variant in _glob_variants(pattern):
+        expansions = _brace_expansions(variant)
+        if expansions is None:
+            return None
+        for item in expansions:
+            if item.startswith("~") or (windows and _WIN_DRIVE.match(item) and not _WIN_ABSOLUTE.match(item)):
+                return None
+            joined = base if not item else base + ("" if (base[-1] in SEPARATORS or item[0] in SEPARATORS) else "/") + item
+            # Windows のドライブ文字で始まる pattern は、基点とつないだ綴りがパスにならない（開けない）ので、それだけの式で見る
+            expressions = [] if (windows and _WIN_ABSOLUTE.match(item)) else [joined]
+            if item and _scope_rooted(item, windows):
+                # 絶対の pattern はそれだけで（Windows の区切り 1 つで始まる形は cwd と基点のドライブの根から）
+                expressions.extend((_scope_join(item, cwd, windows), _scope_join(item, base, windows)))
+            for expression in expressions:
+                folder = _glob_folder(expression, windows) if expression is not None else None
+                if folder is None:
+                    return None
+                texts.append(folder)
+    return texts
+
+
+def agent_read_texts(tool, tool_input, cwd, windows=None):
+    """H-2: サブエージェントの Read・Grep・Glob で、範囲を確かめる絶対パスの並び（決められない・止める形なら None）。値は JS の trim と同じ
+    文字を前後から除いてから見る。Read は file_path、Grep は path（無いか空なら cwd）、Glob は _glob_scope_texts。windows は実体パスを解く
+    OS の規則（None ならフックの OS）"""
+    windows = (os.name == "nt") if windows is None else windows
+    if tool not in AGENT_READ_TOOLS or not isinstance(tool_input, dict):
+        return None
+    values = {}
+    for name in ("file_path", "path", "pattern"):
+        value = tool_input.get(name)
+        if value is not None and not isinstance(value, str):
+            return None
+        values[name] = js_trim(value) if isinstance(value, str) else ""
+    if tool == "Read":
+        joined = _scope_join(values["file_path"], cwd, windows)
+        return None if joined is None else [joined]
+    if tool == "Grep":
+        base = _scope_join(values["path"], cwd, windows) if values["path"] else _scope_join(cwd, None, windows)
+        return None if base is None else [base]
+    if "pattern" not in tool_input:
+        return None
+    return _glob_scope_texts(values["path"], values["pattern"], cwd, windows)
+
+
+def agent_read_ok(tool, tool_input, cwd, win, windows=None, plugin_root=None):
+    """H-2（LD-131 の補い）: サブエージェントの Read・Grep・Glob を通してよいか（ネットワークの綴りの検査〔path_fields_ok〕の後に呼ぶ）。
+    範囲を確かめる絶対パス（agent_read_texts）のすべてが、窓の印の target_realpath か work.root の下（字句どおりに整えた綴りと、realpath で
+    解いた実体パスの両方で）か、関門の文書（plugin_root の下の references/verify/gate.md。実体パスの完全一致。フォルダは通さない）の
+    ときだけ真。target_realpath が無い（B05 の前・錨のある段の端末の窓の写し）ときは偽（関門の文書も通さない）"""
+    windows = (os.name == "nt") if windows is None else windows
+    roots = _scope_roots(win, windows)
+    if roots is None:
+        return False
+    texts = agent_read_texts(tool, tool_input, cwd, windows)
+    if not texts:
+        return False
+    gate = _gate_real(plugin_root, windows) if plugin_root is not None else None
+    return all(_scope_inside(text, roots, windows, gate) for text in texts)
+
+
 def _below_spelling(file_path, area):
     """file_path の綴りが area（窓の印の work.inbox・work.workspace）の綴りの配下か（文字列だけ。Windows は os.path.normcase で
     大文字小文字と区切りの / と \\ をそろえる）。area がネットワークの綴りなら不可"""
@@ -777,8 +1043,9 @@ def agent_check(tool_input, allow):
     - deny.agent_background: そのうえで run_in_background が、欄が無い・真偽値の false・文字列の "false" のどれでもない（true・
       "true"・"False"・数・null など。LD-131 の (1)。LD-56 の (4) と LD-130 の (1) を改めた形）。この照らしは、もう前景を約束
       しない（欄が無いと、対話のセッションでも -p でも背景で動く）。スキルが求めない形を見分ける印である。背景で動く
-      サブエージェントの道具の呼び出しにもフックが掛かるので、窓の中は許可の一覧、窓の後は封印（LD-87）で読み取りの道具だけに
-      なる。真偽値の true（背景の要求）は、スキルが一度も求めない形なので通さない"""
+      サブエージェントの道具の呼び出しにもフックが掛かるので、窓の中は許可の一覧と読み取りの範囲（対象と作業フォルダの下。
+      agent_read_ok）、窓の後は封印（LD-87）でサブエージェントの呼び出しを道具によらず止める（LD-131 の補いの L-1）。
+      真偽値の true（背景の要求）は、スキルが一度も求めない形なので通さない"""
     if not isinstance(tool_input, dict) or not set(tool_input) <= allow.agent_input_keys:
         return "deny.agent"
     subagent = tool_input.get("subagent_type")
@@ -964,8 +1231,11 @@ def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
 def decide_sealed(data, sid, deps, plugin_root, allow=None):
     """LD-87 の (2): 封印のモードの判定（guard.sh の guard_sealed と同じ規則）。(判定, 命令の文字列か None)。
     通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・AskUserQuestion（回答の欄と許可する欄の一覧の検査つき）と、
-    封印した実行の B31 だけ。ほかは SEAL_LINES で止める"""
+    封印した実行の B31 だけ。ほかは SEAL_LINES で止める。L-1（LD-131 の補い）: 入力の最上位に agent_id がある呼び出し（窓を閉じた後も
+    動くサブエージェント）は、道具によらず止める"""
     denied = Decision(2, "deny.sealed", list(SEAL_LINES))
+    if subagent_call(data):
+        return denied, None
     try:
         allow = load_allowlist() if allow is None else allow
     except AllowlistError:
@@ -1055,10 +1325,13 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
         # LD-114 の (3): 錨の無いセッションの vm の名前のシェルも、表に無い道具と同じく止める
         decision = _deny("deny.not_allowed", deps, sid)
     elif tool in allow.fast:
-        if path_fields_ok(tool, tool_input, data.get("cwd")):
-            decision = Decision(0, "allow.fast")
-        else:
+        if not path_fields_ok(tool, tool_input, data.get("cwd")):
             decision = _deny("deny.network_path", deps, sid)
+        elif tool in AGENT_READ_TOOLS and subagent_call(data) and not agent_read_ok(tool, tool_input, data.get("cwd"), win, plugin_root=plugin_root):
+            # H-2（LD-131 の補い）: サブエージェントの読み取りは、対象と作業フォルダの下と関門の文書だけ（文字列の検査の後に実体パスで見る）
+            decision = _deny("deny.agent_read_scope", deps, sid)
+        else:
+            decision = Decision(0, "allow.fast")
     elif tool in allow.shells("host"):
         decision, command = _decide_command(data, win, sid, deps, plugin_root, allow, budget)
     elif tool == "Write":
@@ -1535,9 +1808,13 @@ def decide_split_window(data, sid, deps, allow, budget, anchor, copy):
     if tool not in allow.names_for("vm"):
         return _deny("deny.not_allowed", deps, sid), None
     if tool in allow.fast:
-        if path_fields_ok(tool, tool_input, split_cwd(data.get("cwd"), anchor), windows=view_windows(anchor)):
-            return Decision(0, "allow.fast"), None
-        return _deny("deny.network_path", deps, sid), None
+        if not path_fields_ok(tool, tool_input, split_cwd(data.get("cwd"), anchor), windows=view_windows(anchor)):
+            return _deny("deny.network_path", deps, sid), None
+        if tool in AGENT_READ_TOOLS and subagent_call(data) and not agent_read_ok(tool, tool_input, data.get("cwd"), None):
+            # H-2（LD-131 の補い）: 端末の窓の写しには対象の実体パスが無い（INV-S6。W の窓の印は読まない）ので、サブエージェントの
+            # 読み取りは止める（agent_read_ok は target_realpath が無ければ偽）
+            return _deny("deny.agent_read_scope", deps, sid), None
+        return Decision(0, "allow.fast"), None
     if tool in allow.shells("vm"):
         return _decide_split_command(data, sid, deps, allow, budget, anchor, copy)
     if tool == "Write":
@@ -1564,8 +1841,11 @@ def _decide_other(tool, tool_input, deps, sid, allow):
 
 def decide_sealed_split(data, sid, deps, anchor, allow):
     """錨のあるセッションの封印のモード（guard.sh の guard_sealed と同じ規則。綴りの側の検査・仮想マシンのシェルの B31 は錨の ENTRY と
-    完全一致・封印の run_id）。錨を読めないときは B31 も通さない。(判定, 命令の文字列か None)"""
+    完全一致・封印の run_id）。錨を読めないときは B31 も通さない。L-1（LD-131 の補い）: 入力の最上位に agent_id がある呼び出しは道具に
+    よらず止める。(判定, 命令の文字列か None)"""
     denied = Decision(2, "deny.sealed", list(SEAL_LINES))
+    if subagent_call(data):
+        return denied, None
     tool = data["tool_name"]
     tool_input = data.get("tool_input")
     if tool in allow.fast:

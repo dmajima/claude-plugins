@@ -143,10 +143,17 @@ ROOT = "C:/plug"
 ENTRY = ROOT + "/references/scripts/entry/bb.sh"
 
 
-def hook_input(tool, tool_input, sid=SID):
-    data = {"session_id": sid, "transcript_path": "t.jsonl", "cwd": "x", "permission_mode": "default", "hook_event_name": "PreToolUse",
-            "tool_name": tool, "tool_input": tool_input, "tool_use_id": "toolu_01"}
+def hook_input(tool, tool_input, sid=SID, **extra):
+    """extra は permission_mode の後に入れる最上位の欄（サブエージェントの呼び出しの agent_id・agent_type。観測の鍵の並び）"""
+    data = {"session_id": sid, "transcript_path": "t.jsonl", "cwd": "x", "permission_mode": "default"}
+    data.update(extra)
+    data.update({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input, "tool_use_id": "toolu_01"})
     return json.dumps(data, ensure_ascii=False).encode("utf-8")
+
+
+# L-1（LD-131 の補い）: サブエージェントの呼び出し（入力の最上位に agent_id・agent_type）は、封印のモードでは道具によらず封印の 2 行で止める
+# （窓を閉じた後も動く背景のサブエージェント）。表の通す行と同じ入力でも止める
+AGENT_KEYS = {"agent_id": "a329dd7b878100ed6", "agent_type": "bug-bounty:static-reviewer"}
 
 
 def sealed_rows():
@@ -202,6 +209,17 @@ def sealed_rows():
     )
 
 
+def sealed_agent_rows():
+    """(名前, 道具, tool_input, 最上位に足す欄)。sealed_rows の通す行（と、進捗の記録の道具・AskUserQuestion・B31）を、サブエージェントの
+    呼び出しにしたもの。封印のモードではどれも止める（L-1）"""
+    rows = [("agent-" + name, tool, tool_input, dict(AGENT_KEYS)) for name, tool, tool_input, allowed in sealed_rows() if allowed]
+    rows.append(("agent-progress", "mcp__ccd_turn__update_plan", {"items": []}, dict(AGENT_KEYS)))
+    # 形の違う agent_id（空の文字列・数）も止める側（python の段は null でない値、bash の段は鍵の形で見る）
+    rows.append(("agent-empty-id", "Read", {"file_path": "C:/x/a.txt"}, {"agent_id": ""}))
+    rows.append(("agent-number-id", "ToolSearch", {"query": "x"}, {"agent_id": 7}))
+    return tuple(rows)
+
+
 class SealedDecisions(SealBase):
     def setUp(self):
         SealBase.setUp(self)
@@ -222,6 +240,20 @@ class SealedDecisions(SealBase):
                     self.assertEqual((decision.exit_code, decision.code, decision.lines), (2, "deny.sealed", list(guard.SEAL_LINES)))
                     # 封印のモードでは直し方の文（LD-130 の (4) の例外）を出さない
                     self.assertNotIn(guard.REASONS["deny.agent_background"], "\n".join(decision.lines))
+
+    def test_agent_rows_without_window(self):
+        # L-1（LD-131 の補い）: サブエージェントの呼び出しは、メインのモデルなら通す形でも、封印の 2 行で止める（範囲の理由文も出さない）
+        window.create_seal(self.deps, SID, RUN)
+        for name, tool, tool_input, extra in sealed_agent_rows():
+            with self.subTest(row=name):
+                raw = hook_input(tool, tool_input, **extra)
+                decision = guard.decide_window(raw, SID, self.deps, ROOT, self.allow)
+                self.assertEqual((decision.exit_code, decision.code, decision.lines), (2, "deny.sealed", list(guard.SEAL_LINES)))
+                self.assertNotIn(guard.REASONS["deny.agent_read_scope"], "\n".join(decision.lines))
+        # agent_id が null の呼び出しと、tool_input の中の agent_id（モデルが書ける）は、メインのモデルの呼び出しとして今のまま
+        self.assertEqual(guard.decide_window(hook_input("Read", {"file_path": "C:/x/a.txt"}, agent_id=None), SID, self.deps, ROOT, self.allow).code,
+                         "allow.sealed_fast")
+        self.assertEqual(self.decide("Read", {"file_path": "C:/x/a.txt", "agent_id": "a1"}).code, "allow.sealed_fast")
 
     def test_expired_and_broken_window(self):
         # 期限切れ・壊れた印でも、封印があれば封印のモード（窓の外として通さない）
@@ -268,31 +300,67 @@ class SealedParity(SealBase):
     """guard.sh の封印のモード（guard_sealed）と python の段（decide_sealed）は同じ表で同じ判定（bash の段は保守的で、
     bash が通すものは python も通す）"""
 
-    def test_bash_and_python_agree(self):
-        window.create_seal(self.deps, SID, RUN)
-        rows = sealed_rows()
+    def bash_codes(self, texts):
+        """guard.sh の guard_sealed を、入力（1 行の JSON の文字列）ごとに回した終了コードの並び。入力の全体が先頭 4 KB に収まるかは、
+        guard_main の読み方（4,096 バイト未満で終わりに達したか）と同じく長さで決める"""
         inputs = os.path.join(self.tmp, "inputs.txt")
         with open(inputs, "w", encoding="utf-8", newline="\n") as handle:
-            for _name, tool, tool_input, _allowed in rows:
-                handle.write(json.dumps(json.loads(hook_input(tool, tool_input).decode("utf-8")), ensure_ascii=False, separators=(",", ":")) + "\n")
+            for text in texts:
+                handle.write(text + "\n")
         guard_sh = os.path.join(_SCRIPTS, "hooks", "guard.sh").replace("\\", "/")
         script = (
             'source "$GUARD_SH_PATH" --source-only || exit 3\n'
             'GUARD_SID=%s\nGUARD_SEAL="$SEAL_PATH"\n'
-            'while IFS= read -r h; do ( GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_sealed ) 2>/dev/null; echo $?; done <"$INPUTS"\n' % SID
+            'while IFS= read -r h; do ( GUARD_HEAD=${h:0:$GUARD_HEAD_MAX}; GUARD_COMPLETE=; [ "${#h}" -lt "$GUARD_HEAD_MAX" ] && GUARD_COMPLETE=1; '
+            'GUARD_MALFORMED=; guard_sealed ) 2>/dev/null; echo $?; done <"$INPUTS"\n' % SID
         )
         env = envpolicy.child_env()
-        env.update({"GUARD_SH_PATH": guard_sh, "SEAL_PATH": safe_io.to_slash(paths.seal_path(self.deps, SID)), "INPUTS": safe_io.to_slash(inputs), "CLAUDE_PLUGIN_ROOT": ROOT})
+        env.update({"GUARD_SH_PATH": guard_sh, "SEAL_PATH": safe_io.to_slash(paths.seal_path(self.deps, SID)), "INPUTS": safe_io.to_slash(inputs),
+                    "CLAUDE_PLUGIN_ROOT": ROOT, "LC_ALL": "C"})
         done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
         codes = done.stdout.split()
-        self.assertEqual(len(codes), len(rows), done.stderr[:300])
+        self.assertEqual(len(codes), len(texts), done.stderr[:300])
+        return codes
+
+    @staticmethod
+    def compact(raw):
+        return json.dumps(json.loads(raw.decode("utf-8")), ensure_ascii=False, separators=(",", ":"))
+
+    def test_bash_and_python_agree(self):
+        window.create_seal(self.deps, SID, RUN)
+        # (名前, 入力, 通すか)。L-1（LD-131 の補い）: サブエージェントの呼び出しの行は、どちらの段も止める
+        rows = [(name, hook_input(tool, tool_input), allowed) for name, tool, tool_input, allowed in sealed_rows()]
+        rows += [(name, hook_input(tool, tool_input, **extra), False) for name, tool, tool_input, extra in sealed_agent_rows()]
+        codes = self.bash_codes([self.compact(raw) for _name, raw, _allowed in rows])
         allow = guard.load_allowlist()
-        for (name, tool, tool_input, allowed), code in zip(rows, codes):
+        for (name, raw, allowed), code in zip(rows, codes):
             with self.subTest(row=name):
-                data = json.loads(hook_input(tool, tool_input).decode("utf-8"))
+                data = json.loads(raw.decode("utf-8"))
                 decision, _command = guard.decide_sealed(data, SID, self.deps, ROOT, allow)
                 self.assertEqual(code, "0" if allowed else "2")
                 self.assertEqual(decision.exit_code, 0 if allowed else 2)
+
+    def test_bash_is_conservative(self):
+        # bash の段は保守的（止めすぎ）で、python の段が通す次の形も止める: 入れ子の "agent_id" の鍵（python の段は最上位だけを見る）・
+        # agent_id が null（鍵の形がある）・入力の全体が先頭 4 KB に収まらない入力（鍵の有無を確かめられない。L-1）。逆（bash の段だけが
+        # 通す）は無い
+        window.create_seal(self.deps, SID, RUN)
+        rows = (
+            ("nested-agent-key", hook_input("Read", {"file_path": "C:/x/a.txt", "agent_id": "a1"})),
+            ("null-agent-id", hook_input("Read", {"file_path": "C:/x/a.txt"}, agent_id=None)),
+            ("toolsearch-beyond-4k", hook_input("ToolSearch", {"query": "q" * 5000})),
+            ("taskstop-beyond-4k", hook_input("TaskStop", {"task_id": "t" * 5000})),
+        )
+        codes = self.bash_codes([self.compact(raw) for _name, raw in rows])
+        allow = guard.load_allowlist()
+        for (name, raw), code in zip(rows, codes):
+            with self.subTest(row=name):
+                decision, _command = guard.decide_sealed(json.loads(raw.decode("utf-8")), SID, self.deps, ROOT, allow)
+                self.assertEqual((code, decision.exit_code, decision.code), ("2", 0, "allow.sealed_fast"))
+        # 対照: 値の文字列の中の綴り（JSON の \" の逃がし）は鍵でないので、どちらの段も通す
+        mention = hook_input("Grep", {"pattern": '"agent_id":"a1"', "path": "C:/src"})
+        self.assertEqual(self.bash_codes([self.compact(mention)]), ["0"])
+        self.assertEqual(guard.decide_sealed(json.loads(mention.decode("utf-8")), SID, self.deps, ROOT, allow)[0].exit_code, 0)
 
 
 # ---- seal.sh（hooks.json の command を bash -c で起こす）----

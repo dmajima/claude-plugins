@@ -11,12 +11,15 @@
 # - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める（LD-100 の (3)。
 #   この段が起動されるのは、窓の印・封印・pending のどれかがあるときだけ）
 # - 封印のモード（自分の封印があり、窓が開いていない。LD-87 の (2)）: bash の段だけで判定する（B31 の後は記録した
-#   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める
+#   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める。"agent_id" の鍵の形がある
+#   入力（閉じた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める（L-1。LD-131 の補い）
 # - 窓の中: 高速経路（先頭 4 KB の中で tool_name の鍵がちょうど 1 回で、値が高速許可の名前）と、窓を閉じる命令
 #   （B32。tool_input の直下の command がちょうど 1 回で、印の run_id と一致し、期限の内のときだけ）は bash だけで通す。
 #   Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄が区切り 2 つ（または NT の名前空間の
-#   接頭辞）で始まらないときだけ（LD-88 の (2)）。それ以外は、印に記録した python を確かめてから
-#   guard.py --phase window に入力の全体（読んだ先頭と残り）を渡す
+#   接頭辞）で始まらず（LD-88 の (2)）、"agent_id" の鍵の形が無いとき（H-2。サブエージェントの読み取りの範囲は python の段が見る）
+#   だけ。高速許可のほかの道具も、"agent_id" の鍵の形がある入力と全体が先頭 4 KB に収まらない入力は、印の期限の内と確かめてから通す
+#   （期限切れの印と封印のときは封印のモードで止める。L-1）。それ以外は、印に記録した python を確かめてから guard.py --phase window に
+#   入力の全体（読んだ先頭と残り）を渡す
 # - 止めたときの理由文に許可形の命令を書かない（LD-56 の (1)）
 # - ホーム（LD-120 の補い 3・LD-128 の (1)。bb.sh・hooks.json の一段目・seal.sh と同じ規則。guard_home）: OSTYPE が msys か cygwin の
 #   とき、ホームは USERPROFILE だけ（HOME の値は使わない）。USERPROFILE が空かフォルダとして無ければ、ホームを確かめられないとして
@@ -88,6 +91,9 @@ GUARD_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"
 # LD-98 の (2): 先頭の鍵で取れないときの session_id（{ か , の後の鍵。最上位でちょうど 1 回のときだけ使う）
 GUARD_RE_SID_ANY='[{,][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
 GUARD_RE_TOOL='"tool_name"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_]{1,64})"'
+# H-2・L-1（LD-131 の補い）: サブエージェントの呼び出しの印。"agent_id" の鍵の形（引用符で囲んだ名前の後に、空白を挟んでもよい : が
+# 続く形）。最上位か入れ子かは見ない。値の文字列の中の綴りは、JSON では引用符が \" で逃がされるので当たらない
+GUARD_RE_AGENT_KEY='"agent_id"[[:space:]]*:'
 # B32: tool_name の直後の tool_input の最初の欄が command で、その値が B32 の形に全体一致する（入れ子の command に固定しない）。
 # 道具の名前は command_tools の全部の名前（どの名前を通すかは guard_side_tool がセッションの側で決める）
 GUARD_RE_CMD_HEAD='"tool_name"[[:space:]]*:[[:space:]]*"(Bash|PowerShell|mcp__workspace__bash)"[[:space:]]*,[[:space:]]*"tool_input"[[:space:]]*:[[:space:]]*[{][[:space:]]*"command"[[:space:]]*:[[:space:]]*"bash \\"([^"\\]+)\\" '
@@ -141,6 +147,8 @@ GUARD_M_CFG=
 GUARD_M_SHA=
 GUARD_M_CREATED=
 GUARD_M_EXPIRES=
+# 窓の印の期限の内と確かめられたら 1（guard_marker_expired が入れる。L-1 の遅らせた高速経路が使う）
+GUARD_M_LIVE=
 GUARD_SKEL=
 GUARD_DEPTH=
 GUARD_HOME=
@@ -730,6 +738,11 @@ guard_sealed() {
   # 封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・
   # Agent・Skill・上記の外の道具は止める。検査に合わないものは、python の段に回さずに止める
   guard_head_tool
+  # L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（窓を閉じた後も動くサブエージェントの呼び出し）は、道具によらず止める。入力の
+  # 全体が先頭 4 KB に収まらないときは、鍵の有無を確かめられないので止める（止めすぎ。python の段は全体を見る）
+  if [ -z "$GUARD_COMPLETE" ] || guard_agent_key; then
+    guard_seal_deny
+  fi
   if [ -n "$GUARD_TOOL" ]; then
     case " $GUARD_FAST_PATH " in
       *" $GUARD_TOOL "*)
@@ -777,6 +790,12 @@ guard_head_tool() {
     [[ $GUARD_HEAD =~ $GUARD_RE_TOOL ]]; then
     GUARD_TOOL=${BASH_REMATCH[1]}
   fi
+}
+
+guard_agent_key() {
+  # H-2・L-1（LD-131 の補い）: 先頭（GUARD_HEAD）に "agent_id" の鍵の形（GUARD_RE_AGENT_KEY）があれば 0。最上位か入れ子かは見ない
+  # （入れ子も、窓の中は python の段に回し、封印のモードは止める側に倒す。python の段は最上位だけを見る）
+  [[ $GUARD_HEAD =~ $GUARD_RE_AGENT_KEY ]]
 }
 
 guard_view_os() {
@@ -937,7 +956,11 @@ guard_glob_join_ok() {
 guard_fast_ok() {
   # 高速経路で通してよいか（LD-88 の (2)・LD-94 の (1)）。Read・Grep・Glob は入力の全体が先頭に収まり、パスの欄が上の検査に
   # 合うときだけ（Read の file_path は先頭、Grep の path と Glob の path・pattern は位置によらず）。Glob は path と pattern の
-  # 組み合わせも見る（LD-104）
+  # 組み合わせも見る（LD-104）。H-2（LD-131 の補い）: "agent_id" の鍵の形がある Read・Grep・Glob（サブエージェントの呼び出し）は
+  # 通さない（窓の中は python の段が読み取りの範囲を見る。封印のモードは止める）
+  case $GUARD_TOOL in
+    Read | Grep | Glob) guard_agent_key && return 1 ;;
+  esac
   case $GUARD_TOOL in
     Read) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok file_path head ;;
     Grep) [ -n "$GUARD_COMPLETE" ] && guard_path_value_ok path any ;;
@@ -986,27 +1009,39 @@ guard_marker_fields() {
 }
 
 guard_marker_expired() {
-  # 読んだ印の期限（expires_epoch と作成 + 28,800 秒の早いほう）を過ぎていれば 0。時刻が読めなければ 1（python の段に任せる）
+  # 読んだ印の期限（expires_epoch と作成 + 28,800 秒の早いほう）を過ぎていれば 0。時刻が読めなければ 1（python の段に任せる）。
+  # 期限の内と確かめられたときだけ GUARD_M_LIVE を 1 にする（時刻が読めないときは空）
   local now deadline
+  GUARD_M_LIVE=
   now=$(date -u +%s 2>/dev/null) || now=
   [[ $now =~ $GUARD_RE_EPOCH ]] || return 1
   deadline=$GUARD_M_EXPIRES
   if [ $((GUARD_M_CREATED + GUARD_WINDOW_MAX_S)) -lt "$deadline" ]; then
     deadline=$((GUARD_M_CREATED + GUARD_WINDOW_MAX_S))
   fi
-  [ "$now" -gt "$deadline" ]
+  if [ "$now" -gt "$deadline" ]; then
+    return 0
+  fi
+  GUARD_M_LIVE=1
+  return 1
 }
 
 guard_in_window() {
   # 3.3 の 5: 窓の中（自分の session_id の印のファイルがある）
-  local marker=$1
+  local marker=$1 late=
   guard_head_tool
-  # a 高速経路（bash の組み込みだけ。読み込みは先頭 4 KB だけ）。パスの欄の検査に合わないものは python の段が判定する
+  # a 高速経路（bash の組み込みだけ。読み込みは先頭 4 KB だけ）。パスの欄の検査に合わないものは python の段が判定する。
+  #   L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（サブエージェントの呼び出し）と、全体が先頭 4 KB に収まらない入力は、すぐには
+  #   通さず、d で窓の期限の内と確かめてから通す（期限切れの印と封印のときは封印のモードで止める。Read・Grep・Glob の "agent_id" は
+  #   guard_fast_ok が通さないので python の段が範囲を見る〔H-2〕）
   if [ -n "$GUARD_TOOL" ]; then
     case " $GUARD_FAST_PATH " in
       *" $GUARD_TOOL "*)
         if guard_fast_ok; then
-          exit 0
+          if [ -n "$GUARD_COMPLETE" ] && ! guard_agent_key; then
+            exit 0
+          fi
+          late=1
         fi
         ;;
     esac
@@ -1020,6 +1055,10 @@ guard_in_window() {
   # 封印があれば封印のモード（B32 も止める。LD-87 の (2)）、無ければ窓の外。B32 の判定より前に確かめる
   if guard_marker_expired; then
     guard_outside_or_sealed "窓の期限が切れています"
+  fi
+  # a の続き: 遅らせた高速経路の道具は、期限の内と確かめられた窓でだけ通す（時刻が読めなければ python の段が判定する）
+  if [ -n "$late" ] && [ -n "$GUARD_M_LIVE" ]; then
+    exit 0
   fi
   # b 窓を閉じる命令（B32）。python が壊れていても通す（malformed のときは GUARD_TOOL が空なので通らない）
   if guard_close_ok; then

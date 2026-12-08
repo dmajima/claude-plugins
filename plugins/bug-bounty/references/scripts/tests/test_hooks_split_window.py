@@ -420,6 +420,28 @@ class InWindow(AnchoredBase):
             with self.subTest(tool=tool, tool_input=tool_input):
                 self.assertEqual(self.decide(tool, tool_input).code, code)
 
+    def test_agent_reads_are_stopped(self):
+        # H-2（LD-131 の補い）: 錨のある段の端末の窓の写しには対象の実体パスが無い（INV-S6）ので、サブエージェント（入力の最上位に
+        # agent_id）の Read・Grep・Glob は、W の中でも止める（deny.agent_read_scope。文字列の検査が先）。agent_id の無い呼び出しは今のまま
+        vm = self.tree.vm_root
+        agent = {"agent_id": "a329dd7b878100ed6", "agent_type": "bug-bounty:static-reviewer"}
+        rows = (
+            ("Read", {"file_path": vm + "/target/a.py"}, "deny.agent_read_scope"),
+            ("Grep", {"pattern": "x", "path": vm + "/target"}, "deny.agent_read_scope"),
+            ("Glob", {"pattern": "**/*.py", "path": vm + "/target"}, "deny.agent_read_scope"),
+            ("Read", {"file_path": "/net/host/a"}, "deny.network_path"),
+        )
+        for tool, tool_input, code in rows:
+            with self.subTest(tool=tool, tool_input=tool_input):
+                decision = self.decide(tool, tool_input, **agent)
+                self.assertEqual((decision.exit_code, decision.code), (2, code))
+                self.assertEqual(len(decision.lines), 2)
+                self.assertIn(guard.REASONS[code], decision.lines[0])
+                if code == "deny.agent_read_scope":
+                    self.assertEqual(self.decide(tool, tool_input).code, "allow.fast")
+        self.assertEqual(self.decide("ToolSearch", {"query": "x"}, **agent).code, "allow.fast")
+        self.assertEqual(self.lines()[-1]["code"], "allow.fast")
+
     def test_relative_values_use_vm_cwd(self):
         # 相対の値は、入力の cwd が W の仮想マシンの綴りの下のときだけ結んで解く（端末の綴りの cwd は使わない）
         self.assertEqual(self.decide("Read", {"file_path": "../target/a.py"}).code, "allow.fast")
@@ -521,6 +543,24 @@ class Sealed(AnchoredBase):
         for tool, tool_input, code in rows:
             with self.subTest(tool=tool, code=code, tool_input=tool_input):
                 self.assertEqual(self.decide(tool, tool_input).code, code)
+
+    def test_agent_calls_are_stopped(self):
+        # L-1（LD-131 の補い）: 錨のある段の封印のモードでも、サブエージェントの呼び出しは道具によらず封印の 2 行で止める（錨を読めない
+        # ときも同じ）
+        agent = {"agent_id": "a329dd7b878100ed6", "agent_type": "bug-bounty:static-reviewer"}
+        rows = (
+            ("Read", {"file_path": self.tree.vm("a")}),
+            ("ToolSearch", {"query": "x"}),
+            ("AskUserQuestion", {"questions": QUESTIONS}),
+            ("mcp__workspace__bash", {"command": self.command("session end --run %s" % RUN)}),
+        )
+        for tool, tool_input in rows:
+            with self.subTest(tool=tool):
+                decision = self.decide(tool, tool_input, **agent)
+                self.assertEqual((decision.exit_code, decision.code, decision.lines), (2, "deny.sealed", list(guard.SEAL_LINES)))
+        safe_io.write_bytes(paths.anchor_path(self.deps, SID), b"{", self.roots)
+        self.assertEqual(self.decide("Read", {"file_path": "x"}, **agent).code, "deny.sealed")
+        self.assertEqual(self.decide("Read", {"file_path": "x"}).code, "allow.sealed_fast")
 
     def test_broken_anchor(self):
         # 錨を読めないときは封印のモード（B31 も通さない）
