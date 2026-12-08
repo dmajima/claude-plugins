@@ -5,6 +5,8 @@
 # - 版区分が 0.1.0 でない項目: 0.1.x・0.2.0・対象外 → unsupported、範囲外 → out_of_scope（固定注記に出し、表の行にしない）
 # - この実行の診断の種類（areas）に当たらない項目 → not_performed（area_not_selected）
 # - 判定の記録（台帳の取り込み）が無い項目は未判定 → not_performed（undetermined）。blocked の記録は not_performed（blocked）
+# - 取り込みの終わっていない packet（H-1。発行したのに結果を台帳に取り込んでいない）の観点には、報告書（report_render）が
+#   blocked（not_ingested）の記録を足す。ほかの packet の clean があっても「異常なし」にしない（上限の limit_exceeded と同じ形）
 # - LLM が提案した除外（not_applicable・out_of_scope）は blocked として受け取る（取り込みの側で変換する）
 # - 対象外（not_applicable）はスクリプトが範囲の規則で決めて、呼び手が not_applicable に渡す
 # - retest でだけ使う観点（coverage_scope が retest）は audit の閉包に入れず、other_mode に件数を出す
@@ -42,6 +44,7 @@ REASON_LABELS = {
     "blocked": "判定できなかった（エージェントの出力の不正・判定の保留）",
     "llm_exclusion": "エージェントの除外の提案（スクリプトの範囲の規則で決めていない）",
     "limit_exceeded": "診断全体の上限で未完了",
+    "not_ingested": "取り込みの終わっていない packet",
     "not_queried": "照会していない",
     "unverified_quote": "引用を対象の内容と照合できなかった",
     "finding_unverified": "網羅の欄の「指摘あり」に、照合できた指摘が無い",
@@ -52,6 +55,8 @@ REASON_LABELS = {
     "lookup_failed": "照会の失敗",
 }
 DETERMINED = ("finding", "clean", "blocked")
+# 取り込みの終わっていない packet の未判定の理由の符号（H-1 の (c)。report/report_render.py が packet の観点に足す）
+NOT_INGESTED = "not_ingested"
 AREAS = ("static", "config", "deps")
 RELEASE_CURRENT = "0.1.0"
 RELEASE_OUT_OF_SCOPE = "範囲外"

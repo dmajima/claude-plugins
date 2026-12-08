@@ -20,6 +20,9 @@
 #   acceptance_checked・probe_capability の出来事）・作業フォルダの tmp/ の preflight.json（B05）・inventory.json（B15）・
 #   intel-deps.json（B18）・intel-results.json（B19）・work.json（B16）・知識資産（観点表・出典一覧）と参照資料の鮮度
 #   （refresh/refresh_scan の freshness_summary。期限切れでも止めない〔LD-27〕）
+# - 取り込みの終わっていない packet（H-1。LD-131 の補いの (c)）: 発行済み（work.json）で実行記録に取り込みの終わり（ok か blocked）
+#   が無い packet は、作業フォルダの packets/ の packet の観点とファイルを、上限の未判定（_limit_records）と同じ形で未判定にする
+#   （その段は SKIPPED〔取り込みの終わっていない packet〕、観点は「異常なし」にしない）。冒頭の注記に件数、詳細の冒頭に一覧を出す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -34,6 +37,7 @@ import scope as scope_common
 from core import BBError, fixedtext, jsonio, knowledge, output, paths, reasons, safe_io, schema, surface, window
 from core import deps as deps_mod
 from inventory import inventory as inventory_mod
+from inventory import work as work_mod
 from ledger import acceptance, coverage, severity, state_map
 from ledger import ledger as ledger_mod
 from refresh import refresh_scan
@@ -160,6 +164,7 @@ MANUAL_NOTE = "手動確認の観点表を参照"  # AC-50・F-6
 OUT_OF_SCOPE_RESULT = "判定不能（範囲外）"  # spec 8.2 の P3・AC-50
 NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
 DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
+PENDING_FILES_SHOWN = 10  # 詳細の冒頭の、取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 
@@ -277,6 +282,21 @@ def cowork_dynamic_off(state, base_kind=None):
         return True
 
 
+def pending_packets(deps, run_id, work, events):
+    """H-1 の (c): 取り込みの終わっていない packet（inventory/work.py の outstanding）と、その範囲。観点は packet のファイルの
+    viewpoint_ids（候補の観点を含む）、ファイルは packet の files のパス。packet のファイルを読めないときは、観点を None（報告書が
+    その段の観点すべてで補う）、ファイルを作業の状態の files にする"""
+    out = []
+    for item in work_mod.outstanding(work, events):
+        packet = ledger_mod.load_packet(deps, run_id, item["id"])
+        if packet is None:
+            out.append(dict(item, viewpoints=None))
+            continue
+        files = [entry["path"] for entry in packet.doc.get("files") or [] if isinstance(entry, dict) and isinstance(entry.get("path"), str)]
+        out.append(dict(item, viewpoints=sorted(packet.viewpoint_ids), files=files or item["files"]))
+    return out
+
+
 def collect(deps, run_id):
     """報告書の材料を読む（書き込みなし）。台帳か実行記録の連鎖が一致しなければ ChainBroken（終了コード 12）"""
     state = window.load_state(deps, run_id)
@@ -332,6 +352,8 @@ def collect(deps, run_id):
         "capability": run_log.capability_of(loaded),
         "tmp": tmp,
         "tmp_status": tmp_status,
+        # 取り込みの終わっていない packet（H-1 の (c)。作業の状態と実行記録の取り込みの出来事から）
+        "pending": pending_packets(deps, run_id, tmp["work"], loaded["events"]),
         "freshness": refresh_scan.freshness_summary(today),
         "viewpoints": knowledge.items("viewpoints"),
         "sources": sources,
@@ -409,6 +431,8 @@ class Report(object):
         self.hook_confirmed = isinstance(hook, dict) and hook.get("status") == "confirmed"
         record = m["tmp"]["preflight"] or {}
         self.k_notes = [ft for ft in ("FT-K1", "FT-K2") if ft in (record.get("report_notes") or [])]
+        # 取り込みの終わっていない packet（H-1 の (c)。網羅の前に読む）
+        self.pending = [item for item in m.get("pending") or [] if isinstance(item, dict) and isinstance(item.get("id"), str)]
         self.coverage = self._coverage()
         # Cowork の retest は動的確認をしない（U12。網羅の行に「未実施（この版の範囲外）」を出す）
         self.cowork_dynamic = self.coverage["kind"] == "retest" and cowork_dynamic_off(m["state"], m.get("base_kind"))
@@ -482,9 +506,14 @@ class Report(object):
                 if isinstance(packet, dict) and packet.get("status") == "incomplete" and packet.get("area") in areas:
                     limited_areas.add(packet["area"])
         intel = (m["plan"] or {}).get("intel") or {}
+        pending_areas = set(item.get("area") for item in self.pending)
         for area in areas:
             if area in limited_areas:
                 skips[area] = "limit_exceeded"
+                continue
+            # H-1 の (c): 取り込みの終わっていない packet のある段は「実施済み」としない（SKIPPED〔取り込みの終わっていない packet〕）
+            if area in pending_areas:
+                skips[area] = coverage.NOT_INGESTED
                 continue
             # 依存の段は、照会の失敗の記録（依存の packet の取り込みで足したもの）があれば「実施済み」としない
             # （SKIPPED〔照会の失敗。影響 N 件〕。LD-74 の (1)）
@@ -516,6 +545,25 @@ class Report(object):
                 added.add(vid)
         return merged, added
 
+    def _pending_records(self, records):
+        """H-1 の (c): 取り込みの終わっていない packet の観点（packet のファイルの viewpoint_ids。読めなければその段の観点すべて）に、
+        未判定の記録（not_ingested）を 1 件ずつ足した写しと、足した観点の ID の集合。同じ観点にほかの packet の「異常なし」が
+        あっても、取り込んでいない packet の分を黙って「異常なし」にしない（_limit_records と同じ形。指摘ありは一部未判定、それ
+        以外は未実施）。元の records は変えない"""
+        if not self.pending:
+            return records, set()
+        merged = dict((vid, list(entries)) for vid, entries in records.items())
+        added = set()
+        for item in self.pending:
+            vids = item.get("viewpoints")
+            if not isinstance(vids, list):
+                vids = [vid for vid, info in self.vp.items() if item.get("area") in (info.get("areas") or [])]
+            for vid in vids:
+                if isinstance(vid, str) and vid not in added:
+                    merged.setdefault(vid, []).append({"result": "blocked", "reason": coverage.NOT_INGESTED})
+                    added.add(vid)
+        return merged, added
+
     def _coverage(self):
         m = self.m
         if m["mode"] == "retest":
@@ -524,11 +572,16 @@ class Report(object):
         records = self._records()
         skips = self._area_skips(areas, records)
         records, limited = self._limit_records(records, skips)
+        records, waiting = self._pending_records(records)
         closure = coverage.closure(m["viewpoints"], areas, records, area_skips=skips, mode="audit")
         for row in closure["rows"]:
+            blocked = row.get("blocked_reasons") or []
             # 上限で止めた段の観点の未実施は、ほかの未判定の理由より上限を先に示す（「未実施（診断全体の上限で未完了）」）
-            if row["viewpoint_id"] in limited and row["result"] == "not_performed" and "limit_exceeded" in (row.get("blocked_reasons") or []):
+            if row["viewpoint_id"] in limited and row["result"] == "not_performed" and "limit_exceeded" in blocked:
                 row["reason"] = "limit_exceeded"
+            # 取り込みの終わっていない packet の観点の未実施は、上限の次に先に示す（H-1 の (c)）
+            elif row["viewpoint_id"] in waiting and row["result"] == "not_performed" and coverage.NOT_INGESTED in blocked:
+                row["reason"] = coverage.NOT_INGESTED
         return {
             "kind": "audit",
             "areas": areas,
@@ -670,6 +723,35 @@ class Report(object):
             return "在庫が上限で打ち切られたため、診断は未完了です"
         return None
 
+    def pending_line(self):
+        """H-1 の (c): 取り込みの終わっていない packet の注記（要約と詳細の冒頭。ファイルの所在は詳細の冒頭の一覧だけに出す）"""
+        if not self.pending:
+            return None
+        return ("取り込みの終わっていない packet が %d 件あります（エージェントの結果を台帳に取り込む前に報告書を作りました）。"
+                "その packet の範囲（ファイルと観点）は未判定で、「異常なし」に数えていません" % len(self.pending))
+
+    def pending_text(self, item):
+        """詳細の冒頭の、取り込みの終わっていない packet の 1 行（packet・担当・段・試行・待ちの種類・ファイル・観点の数）"""
+        files = [path for path in item.get("files") or [] if isinstance(path, str)]
+        shown = _join(mask.inline(path) for path in files[:PENDING_FILES_SHOWN])
+        if len(files) > PENDING_FILES_SHOWN:
+            shown += "・ほか %d 件" % (len(files) - PENDING_FILES_SHOWN)
+        stage = "結果の取り込み待ち" if item.get("stage") == "ingest" else "出力の不正を記録し、再発行待ち"
+        if isinstance(item.get("viewpoints"), list):
+            scope = "観点 %d 件" % len(item["viewpoints"])
+        else:
+            scope = "packet のファイルを読めないため、その段の観点すべて"
+        return "%s（%s・%s の段・%d 回目の試行・%s）: ファイル %d 件（%s）・%s" % (
+            mask.inline(item["id"]),
+            mask.inline(item.get("agent") or "担当の記録なし"),
+            work_mod.PHASE_LABELS.get(item.get("area"), "段の記録なし"),
+            _count(item.get("attempt")),
+            stage,
+            len(files),
+            shown or "記録なし",
+            scope,
+        )
+
     def notes(self, detail=False):
         """冒頭の注記の行（固定文は逐語のまま）"""
         lines = [self.freshness_line()]
@@ -686,6 +768,9 @@ class Report(object):
         limit = self.limit_info()
         if limit:
             lines.append(limit)
+        pending = self.pending_line()
+        if pending:
+            lines.append(pending)
         lines.append(self.coverage_line("一覧は下と 5 部" if detail else "一覧は詳細の冒頭の注記と 5 部"))
         if self.m["asset_class"] == "customer":
             lines.append(CUSTOMER_DYNAMIC_LINE)
@@ -1002,6 +1087,9 @@ class Report(object):
         if isinstance(work, dict) and isinstance(work.get("limit"), dict):
             stop = self.book.stop("LIMIT_EXCEEDED", impact=self.limit_info())
             lines += ["  - " + line for line in reasons.display_lines(stop)]
+        if self.pending:
+            lines.append("- 取り込みの終わっていない packet の一覧（%d 件。範囲は未判定）:" % len(self.pending))
+            lines += ["  - " + self.pending_text(item) for item in self.pending]
         cov = self.coverage
         if cov["kind"] == "audit" and cov["not_performed"]:
             groups = []
@@ -1868,6 +1956,10 @@ def render(deps, run_id):
         "指摘 %d 件（人の確認待ち %d 件・推定 %d 件・判定不能 %d 件）・%s"
         % (facts["findings"], facts["waiting"], facts["tentative"], facts["indeterminate"], report.coverage_line("一覧は詳細の冒頭の注記と 5 部")),
     ]
+    if report.pending:
+        # H-1 の (c): 取り込みの終わっていない packet の範囲を未判定として出したこと（「異常なし」に数えていない）
+        display.append("取り込みの終わっていない packet %d 件（%s）は、結果を台帳に取り込んでいないため、その範囲を未判定として"
+                       "報告書に出しました（「異常なし」に数えていません）" % (len(report.pending), _join(item["id"] for item in report.pending)))
     if report.customer:
         display.append("提出前の確認:")
         display += [line.replace(MASKED_SLOT, "%d" % masked) for line in report.submission_lines(markdown=False)]
@@ -1888,6 +1980,7 @@ def render(deps, run_id):
         "residual_masked": residual,
         "previous_report": m["previous_report"],
         "ledger_rows": m["ledger_rows"],
+        "not_ingested": [item["id"] for item in report.pending],
     }
     return output.envelope(CMD, run_id, 0, reasons=_envelope_reasons(report), display=display, next_=next_steps, data=data)
 

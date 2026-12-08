@@ -7,6 +7,11 @@
 #   UTF-16・Unicode の正規化・巨大・バイナリ）、一致しなければ未検証として取り込まない。行番号・CWE などの ID・版・数値は
 #   スクリプトが引用の位置・知識資産・照会の結果から入れる（LLM の値を使わない）。文章の欄はマスクしてから入れる
 # - 不正な出力（取り出せない・形が違う）は packet ごとに 1 回だけ再発行（B17）を促し、2 回目も不正なら blocked
+# - 受ける inbox（H-1。LD-131 の補いの (b)）: 今待っている packet（作業の状態 tmp/work.json で発行済み・実行記録に取り込みの終わり
+#   〔ok か blocked〕が無い）の、今の試行の inbox（out-<P>.txt。B17 の再発行は out-<P>-retry.txt）だけを 1 回だけ受ける
+#   （判定は inventory/work.py の ingest_gate）。未発行・取り込み済み（同じ packet の 2 回目の知らせを書いた形を含む）・今の試行で
+#   ない inbox・報告書（report_rendered）の後は、使い方の誤り（終了コード 2。IngestRefused。理由コードは足さない。B03 の 2 回目と
+#   同じ扱い）で止め、作業の状態・台帳・実行記録（不正の記録を含む）・検証キューを変えない
 # - packet は inventory/work.py の bb.packet/1（viewpoint_ids・rule_ids・advisory_ids・candidate_ids・target_refs・candidates・
 #   packages・targets）。inbox は out-<P>.txt（再発行は out-<P>-retry.txt）。取り込みで指摘になったものは、
 #   finding-verifier に回す検証キュー（作業フォルダの tmp/verify-queue.json。bb.verify-queue/1。B16 が読む）に足す
@@ -39,6 +44,7 @@ import re
 
 from core import BBError, jsonio, knowledge, output, paths, registry, safe_io, schema, window
 from core import deps as deps_mod
+from inventory import work as work_mod
 from ledger import coverage, fingerprint, severity, state_map
 from runlog import run_log
 
@@ -95,6 +101,14 @@ _PATTERNS = {}
 class LedgerError(BBError):
     def __init__(self, message, exit_code=1):
         BBError.__init__(self, message, exit_code=exit_code)
+
+
+class IngestRefused(LedgerError):
+    """B20 が受けない inbox（H-1 の (b)）。使い方の誤り（終了コード 2）で、作業の状態・台帳・実行記録・検証キューを変えていない。
+    data は {packet_id, status: refused, refused: 理由の符号（inventory/work.py の REFUSED_LABELS の鍵）, waiting: 今待っている packet}"""
+
+    def __init__(self, message, data):
+        BBError.__init__(self, message, exit_code=2, data=data)
 
 
 # ---- 数値の欄の形 ----
@@ -1807,10 +1821,26 @@ def _entry_spelling(deps, run_id):
     return entry
 
 
-def _packet_from_inbox(name):
-    """inbox の名前の packet（out-<P>.txt。B17 の再発行は out-<P>-retry.txt）"""
-    match = re.fullmatch(r"out-(p[0-9]{4})(?:-retry)?\.txt", name)
-    return match.group(1) if match else None
+def _awaited_packet(deps, ctx, run_id, inbox_name):
+    """H-1 の (b): inbox が今待っている packet の今の試行のものなら、その packet の ID。違えば IngestRefused（終了コード 2）。
+    判定は作業の状態（tmp/work.json）と実行記録の出来事（ledger_ingest・report_rendered）だけを読み、何も書かない"""
+    view = run_log.load(deps, ctx)
+    if view["status"] != run_log.STATUS_OK:
+        raise run_log.ChainBroken(run_log.rel_path(run_id), view, "実行記録")
+    work = work_mod.load_work(deps, run_id)
+    packet_id, code = work_mod.ingest_gate(work, view["events"], inbox_name)
+    if code is None:
+        return packet_id
+    # 報告書の後は、どの packet の取り込みも待たない
+    waiting = [] if code == "after_report" else [item for item in work_mod.outstanding(work, view["events"]) if item["stage"] == "ingest"]
+    if waiting:
+        now = "今待っている packet: " + "・".join("%s（inbox: %s）" % (item["id"], item["inbox"]) for item in waiting)
+    else:
+        now = "今、結果の取り込みを待っている packet はありません"
+    message = ("bb.sh の使い方の誤りです（ledger ingest は、今待っている packet の今の試行の inbox を 1 回だけ受けます）: %s は"
+               "%s。%s。作業の状態・台帳・実行記録は変えていません" % (inbox_name, work_mod.REFUSED_LABELS[code], now))
+    raise IngestRefused(message, {"packet_id": packet_id, "status": "refused", "refused": code,
+                                  "waiting": [item["id"] for item in waiting]})
 
 
 def _read_inbox(deps, run_id, name):
@@ -1828,18 +1858,15 @@ def _read_inbox(deps, run_id, name):
 
 
 def ingest(deps, run_id, inbox_name):
-    """B20 の本体。封筒を返す"""
+    """B20 の本体。封筒を返す（今待っている packet の今の試行の inbox でなければ IngestRefused。H-1 の (b)）"""
     ctx = run_log.target_context(deps, run_id)
-    packet_id = _packet_from_inbox(inbox_name)
+    packet_id = _awaited_packet(deps, ctx, run_id, inbox_name)
     text, why = _read_inbox(deps, run_id, inbox_name)
     doc = None
     if text is not None:
         doc, why = parse_output(text)
-    if doc is not None:
-        if packet_id is None:
-            packet_id = doc["packet_id"]
-        elif doc["packet_id"] != packet_id:
-            doc, why = None, "packet_mismatch"
+    if doc is not None and doc["packet_id"] != packet_id:
+        doc, why = None, "packet_mismatch"
     packet = load_packet(deps, run_id, packet_id) if packet_id else None
     if doc is not None and packet is None:
         doc, why = None, "packet_missing"

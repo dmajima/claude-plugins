@@ -76,7 +76,8 @@ audit-static/
     ├── case-07_dynamic_hint_output.md
     ├── case-08_dynamic_hint_withheld.md
     ├── case-09_agent_background_retry.md
-    └── case-10_agent_background_launch.md
+    ├── case-10_agent_background_launch.md
+    └── case-11_ingest_wait.md
 ```
 
 ## 関連スキル

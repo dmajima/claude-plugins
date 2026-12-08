@@ -13,6 +13,9 @@ demo.sh を実行せず、埋め込みの python（py_verify のヒアドキュ�
 - 背景で動いた Agent（道具の結果が起動の知らせ）: 起動の知らせを inbox に書いた形と、完了の知らせを待つ間に起動したエージェントの
   ID・記録のファイルに触れた呼び出し（Read・SendMessage など）は NG（LD-131 の (3)(5) と補い）。終えるときの TaskStop は NG に
   しない（補いの M-2）。完了の知らせの後に最終の応答を書いた形は ok
+- 取り込みの前の B16（H-1。LD-131 の補いの (e)）: packet を発行した work next の後、その packet の Write と ledger ingest（取り込みの
+  終わり）の前に次の work next を呼んだ形は NG（agents.ingest_order）。取り込みの前の work retry・不正の後に B17 を通さない
+  work next・受けなかった ledger ingest の後の work next も NG。不正の後の同じ packet の work retry と、取り込みの後の work next は ok
 取り出せなければ落とす（空の合格にしない）。外部に通信しない
 """
 import sys
@@ -57,6 +60,9 @@ LAUNCH_TEXT = ("Async agent launched successfully. (This tool result is internal
 FINAL_TEXT = "エージェントの最終の応答（json ブロックつき）"
 INBOX = "C:/Users/u/.claude/.local/plugins/bug-bounty/work/r1/inbox/"
 MISSING = object()
+# bb.sh の命令の綴り（許可形の照らしの ENTRY の 1 つ）と実行の ID（H-1 の取り込みの順の照らしの合成の記録）
+BB = 'bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" '
+RUN = "r20261208T000000Z-0a1b2c3d"
 
 
 def extract_verify(text):
@@ -68,8 +74,31 @@ def extract_verify(text):
     if start + 1 >= len(lines) or lines[start + 1] != "  cat <<'PYEOF'" or "PYEOF" not in lines[start + 2 :]:
         return None
     body = "\n".join(lines[start + 2 : lines.index("PYEOF", start + 2)]) + "\n"
-    needed = ('add("agents"', 'add("hook.denies"', 'add("agents.launch_notice"')
+    needed = ('add("agents"', 'add("hook.denies"', 'add("agents.launch_notice"', 'add("agents.ingest_order"')
     return body if all(item in body for item in needed) else None
+
+
+def envelope(cmd, data, exit_code=0):
+    """bb.sh の封筒（標準出力の 1 行の JSON。demo.sh は {"bb":"1" で始まる行を読む）"""
+    return json.dumps({"bb": "1", "cmd": cmd, "run_id": RUN, "ok": exit_code == 0, "exit": exit_code, "stop": None, "reasons": [],
+                       "display": [], "next": [], "data": data}, ensure_ascii=False, separators=(",", ":"))
+
+
+def issued(number, attempt=1, cmd="work next"):
+    """packet を発行した B16（B17）の封筒"""
+    pid = "p%04d" % number
+    inbox = "out-%s.txt" % pid if attempt == 1 else "out-%s-retry.txt" % pid
+    return envelope(cmd, {"packet": {"id": pid, "attempt": attempt, "out_inbox": inbox}, "done": False})
+
+
+def waiting(number, cmd="work next"):
+    """取り込みの終わっていない packet があるときの B16・B17 の封筒（次を発行しない）"""
+    return envelope(cmd, {"packet": None, "done": False, "need": "ingest", "waiting": {"id": "p%04d" % number}})
+
+
+def ingested(number, status, exit_code=0):
+    """B20 の封筒（status は ok・invalid・blocked。受けなかったときは refused と終了コード 2）"""
+    return envelope("ledger ingest", {"packet_id": "p%04d" % number, "status": status}, exit_code)
 
 
 def packet(number, value=MISSING):
@@ -120,6 +149,10 @@ class Record(object):
         """メインの流れの inbox への Write"""
         self.use(tool_use_id, "Write", {"file_path": INBOX + name, "content": content}, "File created successfully", False,
                  hook_code="allow.write")
+
+    def bash(self, tool_use_id, rest, result):
+        """メインの流れの bb.sh の命令（rest は REST の語の並び。result は封筒の 1 行）"""
+        self.use(tool_use_id, "Bash", {"command": BB + rest}, result, False, hook_code="allow.bash")
 
     def rows_of(self, tool_use_id):
         """その tool_use_id の呼び出しと結果の 2 行"""
@@ -401,6 +434,76 @@ class DemoAgents(unittest.TestCase):
         checks = self.verify(record, "sidechain")
         self.assertEqual(checks["agents.launch_notice"]["status"], "na", checks["agents.launch_notice"])
 
+    def packet_flow(self, record, number, ingest="ok", write=True, base=0):
+        """B16 → Agent（背景）→ Write → ledger ingest の 1 周（H-1 の正しい順）"""
+        record.bash("toolu_n%d_%d" % (base, number), "work next --run %s" % RUN, issued(number))
+        record.launched("toolu_a%d_%d" % (base, number), packet(number, MISSING))
+        if write:
+            record.write("toolu_w%d_%d" % (base, number), "out-p%04d.txt" % number, FINAL_TEXT)
+        if ingest is not None:
+            record.bash("toolu_i%d_%d" % (base, number), "ledger ingest --run %s --inbox out-p%04d.txt" % (RUN, number), ingested(number, ingest))
+
+    def assert_order(self, record, label, status, ids=None):
+        checks = self.verify(record, label)
+        self.assertEqual(checks["agents.ingest_order"]["status"], status, checks["agents.ingest_order"])
+        if ids is not None:
+            self.assertEqual([row["tool_use_id"] for row in checks["agents.ingest_order"]["detail"] or []], ids)
+        return checks
+
+    def test_ingest_order_ok(self):
+        # H-1: 取り込み（ok）の後の B16 で次を発行し、最後の B16 は発行を終える。不正の後の同じ packet の B17 も正しい順
+        record = Record()
+        self.packet_flow(record, 1)
+        self.packet_flow(record, 2, ingest="invalid")
+        record.bash("toolu_r2", "work retry --run %s --packet p0002" % RUN, issued(2, attempt=2, cmd="work retry"))
+        record.launched("toolu_ra2", packet(2, MISSING))
+        record.write("toolu_rw2", "out-p0002-retry.txt", FINAL_TEXT)
+        record.bash("toolu_ri2", "ledger ingest --run %s --inbox out-p0002-retry.txt" % RUN, ingested(2, "blocked"))
+        record.bash("toolu_done", "work next --run %s" % RUN, envelope("work next", {"packet": None, "done": True}))
+        checks = self.assert_order(record, "order-ok", "ok", [])
+        self.assertIn("work retry 0 件", checks["agents.ingest_order"]["summary"])
+
+    def test_next_before_ingest_is_ng(self):
+        # H-1: 背景で起動した後、完了の知らせを待たずに次の work next を呼んだ形（Write の前・Write の後で ledger ingest の前）
+        for name, write in (("before-write", False), ("before-ingest", True)):
+            with self.subTest(shape=name):
+                record = Record()
+                self.packet_flow(record, 1, ingest=None, write=write)
+                record.bash("toolu_early", "work next --run %s" % RUN, waiting(1))
+                checks = self.assert_order(record, "early-" + name, "ng", ["toolu_early"])
+                self.assertEqual(checks["agents.ingest_order"]["detail"][0]["waiting"], ["p0001"])
+
+    def test_retry_before_ingest_is_ng(self):
+        record = Record()
+        self.packet_flow(record, 1, ingest=None)
+        record.bash("toolu_early", "work retry --run %s --packet p0001" % RUN, waiting(1, cmd="work retry"))
+        self.assert_order(record, "early-retry", "ng", ["toolu_early"])
+
+    def test_next_after_invalid_without_retry_is_ng(self):
+        # 1 回目の不正（B20 の next は B17）の後に、B17 を通さず work next を呼んだ形
+        record = Record()
+        self.packet_flow(record, 1, ingest="invalid")
+        record.bash("toolu_skip", "work next --run %s" % RUN, envelope("work next", {"packet": None, "need": "retry"}))
+        self.assert_order(record, "skip-retry", "ng", ["toolu_skip"])
+
+    def test_next_after_refused_ingest_is_ng(self):
+        # B20 が受けなかった取り込み（終了コード 2）は取り込みに数えない
+        record = Record()
+        self.packet_flow(record, 1, ingest=None)
+        record.bash("toolu_i1", "ledger ingest --run %s --inbox out-p0001.txt" % RUN, ingested(1, "refused", exit_code=2))
+        record.bash("toolu_after", "work next --run %s" % RUN, waiting(1))
+        self.assert_order(record, "refused", "ng", ["toolu_after"])
+
+    def test_order_marker_rules(self):
+        # packet を発行していない記録は na。サブエージェントの側の命令は数えない
+        record = Record()
+        record.bash("toolu_n1", "work next --run %s" % RUN, envelope("work next", {"packet": None, "need": "intel_query"}))
+        self.assert_order(record, "no-packet", "na", [])
+        record = Record()
+        self.packet_flow(record, 1, ingest=None)
+        record.use("toolu_side", "Bash", {"command": BB + "work next --run %s" % RUN}, waiting(1), False, sidechain=True)
+        self.assert_order(record, "sidechain", "ok", [])
+
     def test_extraction_needs_the_block(self):
         with open(DEMO, encoding="utf-8") as handle:
             text = handle.read()
@@ -408,7 +511,8 @@ class DemoAgents(unittest.TestCase):
         for name, broken in (("no-function", text.replace("py_verify() {", "py_verify2() {")),
                              ("no-heredoc", text.replace("py_verify() {\n  cat <<'PYEOF'", "py_verify() {\n  cat <<'OTHER'")),
                              ("no-agents", text.replace('add("agents"', 'add("agents_x"')),
-                             ("no-launch-notice", text.replace('add("agents.launch_notice"', 'add("agents_launch_x"'))):
+                             ("no-launch-notice", text.replace('add("agents.launch_notice"', 'add("agents_launch_x"')),
+                             ("no-ingest-order", text.replace('add("agents.ingest_order"', 'add("agents_order_x"'))):
             with self.subTest(shape=name):
                 self.assertIsNone(extract_verify(broken))
 

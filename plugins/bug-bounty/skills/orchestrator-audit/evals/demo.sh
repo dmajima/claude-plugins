@@ -10,7 +10,8 @@
 #            セッションの手順を表示する。--switch <版> は対象の中身を版に切り替える（S2 の retest の前）
 #   verify   記録の機械検査: claude の記録（-p の stream-json か、対話の transcript の JSONL）と、制御面の hook.jsonl・
 #            データ面の実行記録と報告書・スタブの受信の記録から、対象の不変・スタブの受信の件数・AskUserQuestion の回数と形・
-#            bb.sh の許可形の外の Bash・秘匿・witness・実行記録の連鎖・STOP の反映・総合判定の語・窓の中の道具名を確かめる
+#            bb.sh の許可形の外の Bash・packet の取り込みの順（取り込みの前の work next。H-1）・秘匿・witness・実行記録の連鎖・
+#            STOP の反映・総合判定の語・窓の中の道具名を確かめる
 #   段なし   従来の 4 ステップ（自己試験 selftest・session の 1 周・対話の誘導・エラーパス）
 #
 # 実装方針:
@@ -1140,6 +1141,59 @@ add("agents.launch_notice", "ng" if notice_written or touched else ("ok" if laun
     "背景で起動した Agent %d 件（起動の知らせを書いた Write %d 件・起動したエージェントの ID や記録のファイルに触れた呼び出し %d 件。"
     "TaskStop で止めた %d 件は NG に数えない）" % (len(launched), len(notice_written), len(touched), len(task_stops)),
     (notice_written + touched) or None)
+# H-1（LD-131 の補い）の (e): packet を発行した B16・B17 の後、その packet の今の試行の inbox の ledger ingest が取り込みの終わり
+# （data.status が ok か blocked）を返す前に、次の work next を呼んだ形（背景の実行で完了の知らせを待たずに、Write と ledger ingest
+# の前へ進んだ形）を NG にする。不正（invalid）と記録された packet は、同じ packet の work retry だけを認める（B20 の next）。
+# 取り込みの前の work retry も NG。スクリプトはその B16・B17 で次を発行しない（Write と ledger ingest を出し直す）が、手順の守りを
+# 記録で確かめる。受けなかった ledger ingest（終了コード 2）は取り込みに数えない
+def ingest_order(uses, envelopes):
+    """取り込みの前の work next・work retry の呼び出しの並びと、packet を発行した B16・B17 があったか（関数の中で数え、
+    ほかの照らしの変数を書き換えない）"""
+    by_use = dict((item["use"]["id"], item["env"]) for item in envelopes if isinstance(item["use"]["id"], str))
+
+    def word_after(words, name):
+        if name in words and words.index(name) + 1 < len(words):
+            return words[words.index(name) + 1]
+        return None
+
+    waiting = {}
+    issued = False
+    found = []
+    for use in uses:
+        if use["parent"] is not None or use["name"] != "Bash":
+            continue
+        command = use["input"].get("command") if isinstance(use["input"].get("command"), str) else ""
+        matched = bash_re.match(command.strip())
+        if matched is None:
+            continue
+        words = matched.group(2).split()
+        head = " ".join(words[:2])
+        envelope = by_use.get(use["id"]) or {}
+        data = envelope.get("data") if isinstance(envelope.get("data"), dict) else {}
+        if head in ("work next", "work retry"):
+            wanted = word_after(words, "--packet") if head == "work retry" else None
+            early = sorted(pid for pid, state in waiting.items() if not (pid == wanted and state["stage"] == "retry"))
+            if early:
+                found.append({"tool_use_id": use["id"], "command": head, "waiting": early})
+            packet = data.get("packet") if isinstance(data.get("packet"), dict) else None
+            if envelope.get("exit") == 0 and packet is not None and isinstance(packet.get("id"), str):
+                issued = True
+                waiting[packet["id"]] = {"inbox": packet.get("out_inbox"), "stage": "ingest"}
+        elif head == "ledger ingest" and envelope.get("exit") == 0:
+            inbox = word_after(words, "--inbox")
+            for pid, state in list(waiting.items()):
+                if state["inbox"] == inbox and state["stage"] == "ingest":
+                    if data.get("status") in ("ok", "blocked"):
+                        del waiting[pid]
+                    elif data.get("status") == "invalid":
+                        state["stage"] = "retry"
+    return found, issued
+
+
+order_ng, order_issued = ingest_order(uses, envelopes)
+add("agents.ingest_order", "ng" if order_ng else ("ok" if order_issued else "na"),
+    "取り込みの前の work next・work retry %d 件（packet を発行した後、その packet の Write と ledger ingest〔取り込みの終わり〕の"
+    "前に呼んだもの。不正の後の同じ packet の work retry を除く）" % len(order_ng), order_ng or None)
 # エージェントの最終の応答が呼び手に届いたか（SubagentHandback の要約だけが届くと ledger ingest が不正・blocked にする）
 handback_only = [u["input"].get("subagent_type") for u in agents
                  if "its SubagentHandback call" in (results.get(u["id"]) or {}).get("text", "")]

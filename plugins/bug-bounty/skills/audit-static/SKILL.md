@@ -91,6 +91,7 @@ Bash で `next` の B20 の command をそのまま実行し、display を出す
 | B16 の `data.packet.agent` が `static-reviewer`・`finding-verifier` | 2 に戻る |
 | B16 の `data.packet.agent` が `config-auditor` | `bug-bounty:audit-config` の規則で処理する（同じ実行でまだ読み込んでいなければ Skill で読み込む） |
 | B16 の `data.packet.agent` が `dependency-analyst`、または `data.need` が `intel_query` | `bug-bounty:audit-deps` の規則で処理する |
+| B16・B17 の `data.need` が `ingest`（`next` は Write と B20 だけ）か `retry`（`next` は B17） | 新しい Agent を起動せず、`next` のとおりに進む（[references/procedures.md](references/procedures.md) の 4 章） |
 | B16 の `data.done` が true（`next` は B28） | display を出し、B28 を実行せずに `bug-bounty:orchestrator-audit` の段の順の報告書の段に戻る（B28 は `bug-bounty:audit-report` だけが実行する） |
 | 終了コードが 0 以外 | display と `stop` をそのまま出し、`bug-bounty:orchestrator-audit` の封筒の扱いに戻る |
 

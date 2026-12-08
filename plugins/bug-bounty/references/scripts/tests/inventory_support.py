@@ -3,6 +3,8 @@
 - 表の本文の展開: 隠し文字と秘密の形の値は表に書かず、試験の中で組み立てる（{U+202E} は文字、{AWS_KEY} などは秘密の形）
 - TempHome: 一時のホーム側の基点・対象・データ面の基点・state.json・登録簿・計画（plan.json）を作る
 - 封筒の取り出し（main の標準出力の 1 行）・リンクの作成（作れなければ None）
+- 取り込みの記録の写し（record_ingest・settle）: B20 が実行記録に書く ledger_ingest の出来事のうち、B16・B17 が読む欄（H-1。
+  B16・B17 は取り込みの終わっていない packet があると次を発行しない）
 """
 import sys
 sys.stdout.reconfigure(encoding="utf-8")
@@ -285,3 +287,33 @@ class TempHome(object):
     def read_packet(self, packet_id):
         path = os.path.join(paths.packets_dir(self.deps, RUN_ID), packet_id + ".json")
         return safe_io.read_json(path, base=self.home, max_bytes=64 * 1024 * 1024)
+
+
+def record_ingest(home, packet_id, status="ok", attempt=1, agent="static-reviewer"):
+    """B20 の取り込みの記録の写し（ledger/ledger.py が実行記録に書く ledger_ingest の出来事の、B16・B17・B31 が読む欄。
+    ok は取り込み済み、invalid は 1 回目の不正〔B17 を待つ〕、blocked は 2 回目の不正〔取り込みの終わり〕）"""
+    from runlog import run_log
+
+    ctx = run_log.target_context(home.deps, RUN_ID)
+    fields = {"packet_id": packet_id, "agent": agent, "status": status, "coverage": []}
+    if status != "ok":
+        fields["attempt"] = attempt
+    run_log.append_event(home.deps, ctx, "ledger_ingest", fields)
+
+
+def settle(home, retry=None):
+    """B16・B17 の前の取り込みの写し（H-1）: 発行済みで今の試行の結果の取り込みを待つ packet に、B20 の取り込みの記録を足す。
+    retry を渡すと、その packet だけを不正（invalid。B20 の next が B17 の形）にし、ほかには足さない。retry が無ければ、待っている
+    packet すべてを取り込み済み（ok）にする。発行の順と予算を見る試験が、B20 を通さずに B16・B17 を続けて呼ぶために使う"""
+    from inventory import work
+
+    doc = safe_io.read_json(home.tmp_path(work.WORK_FILE), base=home.home, max_bytes=64 * 1024 * 1024, missing_ok=True)
+    if not isinstance(doc, dict) or not any(packet.get("status") in work.ISSUED for packet in doc.get("packets") or []):
+        return []
+    done = []
+    for item in work.outstanding(doc, work.run_events(home.deps, RUN_ID)):
+        if item["stage"] != "ingest" or (retry is not None and item["id"] != retry):
+            continue
+        record_ingest(home, item["id"], "invalid" if retry is not None else "ok", item["attempt"], item["agent"] or "static-reviewer")
+        done.append(item["id"])
+    return done

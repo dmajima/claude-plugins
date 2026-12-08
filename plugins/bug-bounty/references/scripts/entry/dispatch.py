@@ -109,6 +109,8 @@ ENTRY_ENV_MESSAGE = "bb.sh を起動した Bash の道具の環境に %s があ�
 STEPS_BEFORE_MESSAGE = "canary check の前に手順が進んでいたため、窓を開きませんでした（窓を開くには、新しい実行を session start から手順どおりに進めてください）"
 # LD-87: 窓を開いて封印を置いた実行の B31 の display の最後の 1 行（窓を閉じた後も、そのセッションは封印のモード）
 SEALED_SESSION_MESSAGE = "このセッションは診断の後のため、続きの作業は新しいセッションで行ってください"
+# H-1 の (d): B31 で packet の結果の取り込みを確かめられなかったとき（想定外の失敗。B31 は止めない）
+NOT_INGESTED_UNCHECKED = "packet の結果の取り込みを確かめられません。この実行の結果を「異常なし」と読まないでください"
 # 窓の消失の封筒の影響の文（LD-94 の補い）。窓を開いたセッションに封印が残っていれば、そのセッションは封印のモードで、
 # フックが読み取りなどの一部の道具（window.md の 8 章）と、その実行の session end のほかを止める。封印が無ければ
 # （SessionEnd のフックが移した・利用者が外した）、窓の外の道具の呼び出しはフックが止めない
@@ -818,6 +820,17 @@ def sealed_by_run(deps, state):
     return hook.get("status") == "confirmed" and schema.is_session_id(sid) and window.is_sealed(deps, sid)
 
 
+def _not_ingested(deps, run_id, state):
+    """H-1（LD-131 の補い）の (d): 取り込みの終わっていない packet の display の行と ID の並び（inventory/work.py の end_lines。
+    B31 は止めないので、読み込みの失敗は確かめられない旨の行にする）"""
+    try:
+        from inventory import work as work_mod
+
+        return work_mod.end_lines(deps, run_id, state)
+    except Exception:
+        return [NOT_INGESTED_UNCHECKED], []
+
+
 def session_end(deps, run_id):
     require_work(deps, run_id)
     state = window.load_state(deps, run_id)
@@ -832,6 +845,11 @@ def session_end(deps, run_id):
             display.append("保存先: " + entry["target_dir"])
             if entry["asset_class"] == "customer":
                 display.append(fixedtext.get("FT-L"))
+    # H-1 の (d): 発行したのに結果を台帳に取り込んでいない packet を出す（その範囲は「異常なし」ではない）
+    pending_lines, pending_ids = _not_ingested(deps, run_id, state)
+    display.extend(pending_lines)
+    if pending_ids:
+        data["not_ingested"] = pending_ids
     # 窓を開かなかった実行（HOOK_NOT_CONFIRMED）には封印が無いので出さない
     if sealed_by_run(deps, state):
         display.append(SEALED_SESSION_MESSAGE)

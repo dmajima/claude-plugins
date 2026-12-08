@@ -226,7 +226,8 @@ class StaticIngest(IngestBase):
         ctx = self.env.ctx()
         ledger.select_for_retest(self.env.deps, ctx, {"args": {"finding_ids": [first["finding_id"]]}})
         ledger.record_regressions(self.env.deps, ctx, [{"finding_id": first["finding_id"], "last_regression": support.regression("resolved", run_id=support.RUN2, confidence="confirmed"), "state": "fixed"}])
-        self.ingest(support.output_doc("p0001", [moved]), packet=packet)
+        # 同じ実行の別の packet の再検出（H-1: 取り込み済みの p0001 の inbox は B20 が受けないので、次の packet で取り込む）
+        self.ingest(support.output_doc("p0002", [moved]), packet_id="p0002", packet=packet)
         reopened = self.view()["findings"][first["finding_id"]]
         self.assertEqual(reopened["state"]["value"], "open")
         self.assertEqual(reopened["state"]["history"][-1]["by"], "redetect")

@@ -39,6 +39,15 @@ next の命令: B16・B17 は [Agent（ref data.packet）, Write（inbox/out-<P>
 Bash（ledger ingest --run <R> --inbox <その名前>）]。照会の結果を待つときは [B19, B16]、終わったら [B28]、
 LIMIT_EXCEEDED は [B31]。
 
+取り込みの待ち（H-1。LD-131 の補いの (a)）: 背景で動くサブエージェント（対話のセッション）では、発行 → 結果の Write →
+ledger ingest（B20）→ 次の発行の順を、モデルの待ち方だけが保つ。B16・B17 は、発行済み（issued・reissued）で取り込みの終わり
+（実行記録の ledger_ingest の ok か blocked）の無い packet があれば、次の packet を発行せず、「発行を終えました」（data.done と
+B28 の next）も出さず、状態（work.json と予算）を変えずに、その packet の今の試行の [Write（inbox）, Bash（ledger ingest）]
+を next に出し直す（data.need は ingest。Agent を含まない）。今の試行の出力が不正（invalid）と記録され再発行を待つ packet だけなら
+[Bash（work retry）] を出す（data.need は retry）。B17 が再発行するのは、今の試行の出力が不正と記録された packet だけで、
+取り込み済みの packet の B17 は使い方の誤り（終了コード 2。状態を変えない）。B20 の受け方（今待っている packet の今の試行の
+inbox を 1 回だけ）は ingest_gate、B31 の表示は end_lines、報告書（B28）の未判定は outstanding を使う。
+
 data.packet の run_in_background（LD-131 の (2)）: 窓を開いた実行の入口の値（B03 がフックの環境から state の surface に記録した
 entrypoint）が sdk-cli（-p）のときだけ false を入れ、前景で動かして道具の結果で最終の応答を受ける。対話のセッション（cli・
 claude-desktop）の Agent の道具には欄が無く（モデルが書くと文字列で届く）、サブエージェントは常に背景で動くので入れない。入口の
@@ -52,11 +61,13 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 import os
+import re
 
 from core import BBError, jsonio, output, paths, reasons, registry, safe_io, schema, surface, window
 from core import deps as deps_mod
 from inventory import inventory as inventory_mod
 from inventory import seed as seed_mod
+from runlog import run_log
 
 SCHEMA = "bb.work/1"
 PACKET_SCHEMA = "bb.packet/1"
@@ -565,8 +576,141 @@ def build_packet(deps, run_id, record, inventory_doc, candidates, ruleset, queue
     }
 
 
+def inbox_name(packet_id, attempt):
+    """その試行の結果の inbox の名前（1 回目は out-<P>.txt、B17 の再発行は out-<P>-retry.txt）"""
+    return "out-%s.txt" % packet_id if attempt <= 1 else "out-%s-retry.txt" % packet_id
+
+
 def _out_inbox(record):
-    return "out-%s.txt" % record["id"] if record["attempt"] <= 1 else "out-%s-retry.txt" % record["id"]
+    return inbox_name(record["id"], record["attempt"])
+
+
+# ---------------------------------------------------------------- 取り込みの待ち（H-1。LD-131 の補い）
+
+INGEST_EVENT = "ledger_ingest"  # ledger/ledger.py が取り込みのたびに実行記録に書く出来事の名前
+INGEST_FINAL = ("ok", "blocked")  # 取り込みの終わり（ok は取り込み済み、blocked は 2 回目の不正で未判定として記録済み）
+INGEST_INVALID = "invalid"  # 1 回目の不正（B17 の再発行を待つ。取り込みの終わりではない）
+REPORT_EVENT = "report_rendered"  # report/report_render.py の EVENT_NAME（B28 が報告の完了に書く）
+ISSUED = ("issued", "reissued")
+INBOX_RE = re.compile(r"out-(p[0-9]{4})(?:-retry)?\.txt")
+# B20 が受けない inbox の理由（封筒の data.refused。理由コードの一覧〔reason-codes.json〕の符号ではなく、使い方の誤りの細目）
+REFUSED_LABELS = {
+    "after_report": "報告書を作った後の取り込みです（報告書を作った後は台帳を変えません）",
+    "not_inbox": "packet の結果の inbox の名前（out-<packet>.txt か out-<packet>-retry.txt）ではありません",
+    "not_issued": "発行していない packet の inbox です",
+    "not_awaited": "取り込みを待っていない packet（上限で「未完了」にした packet）の inbox です",
+    "ingested": "取り込み済みの packet の inbox です（同じ packet の 2 回目の知らせは取り込みません）",
+    "attempt_ingested": "この試行の出力は取り込み済みです（不正と記録し、再発行〔work retry〕を待っています）",
+    "not_current_attempt": "今の試行の inbox ではありません",
+}
+
+
+def _attempt(record):
+    """packet の今の試行（発行済みは 1 か 2。形が違えば 1）"""
+    value = record.get("attempt") if isinstance(record, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 1 else 1
+
+
+def ingest_records(events):
+    """実行記録の event（run_log.load の events）から、packet の ID ごとの取り込みの記録 [{status, attempt}]（記録の順）"""
+    found = {}
+    for event in events or []:
+        if not isinstance(event, dict) or event.get("name") != INGEST_EVENT or not isinstance(event.get("packet_id"), str):
+            continue
+        attempt = event.get("attempt")
+        found.setdefault(event["packet_id"], []).append(
+            {"status": event.get("status"), "attempt": attempt if isinstance(attempt, int) and not isinstance(attempt, bool) else None})
+    return found
+
+
+def report_rendered(events):
+    """この実行で報告書を作ったか（実行記録に report_rendered がある）"""
+    return any(isinstance(event, dict) and event.get("name") == REPORT_EVENT for event in events or [])
+
+
+def outstanding(work, events):
+    """発行済み（issued・reissued）で、取り込みの終わり（ok か blocked）の記録が無い packet（H-1。発行の順）。work は work.json の
+    中身（無ければ None）、events は実行記録の event の並び。項目は {id, area, agent, attempt, inbox, stage, files}。stage は ingest
+    （今の試行の結果の取り込みを待つ。next は Write と B20）か retry（今の試行の出力が不正と記録され、B17 の再発行を待つ）。
+    files は作業の状態の判定の対象のファイル（静的・設定の packet。依存と検証は packet のファイルにある）"""
+    records = ingest_records(events)
+    out = []
+    for packet in (work.get("packets") or []) if isinstance(work, dict) else []:
+        if not isinstance(packet, dict) or packet.get("status") not in ISSUED or not isinstance(packet.get("id"), str):
+            continue
+        seen = records.get(packet["id"], [])
+        if any(item["status"] in INGEST_FINAL for item in seen):
+            continue
+        attempt = _attempt(packet)
+        retry = any(item["status"] == INGEST_INVALID and item["attempt"] == attempt for item in seen)
+        files = [path for path in packet.get("files") or [] if isinstance(path, str)] if isinstance(packet.get("files"), list) else []
+        out.append({"id": packet["id"], "area": packet.get("area"), "agent": packet.get("agent"), "attempt": attempt,
+                    "inbox": inbox_name(packet["id"], attempt), "stage": "retry" if retry else "ingest", "files": files})
+    return out
+
+
+def ingest_gate(work, events, inbox):
+    """B20 が受ける inbox か（H-1 の (b)）: 今待っている packet（発行済みで取り込みの終わりが無い）の、今の試行の inbox だけを
+    1 回だけ受ける。戻り値は (packet の ID か None, 受けない理由の符号〔REFUSED_LABELS の鍵〕か None〔受ける〕)"""
+    if report_rendered(events):
+        return None, "after_report"
+    match = INBOX_RE.fullmatch(inbox) if isinstance(inbox, str) else None
+    if match is None:
+        return None, "not_inbox"
+    packet_id = match.group(1)
+    packets = (work.get("packets") or []) if isinstance(work, dict) else []
+    record = next((item for item in packets if isinstance(item, dict) and item.get("id") == packet_id), None)
+    if record is None or record.get("status") == "planned":
+        return packet_id, "not_issued"
+    if record.get("status") not in ISSUED:
+        return packet_id, "not_awaited"
+    seen = ingest_records(events).get(packet_id, [])
+    if any(item["status"] in INGEST_FINAL for item in seen):
+        return packet_id, "ingested"
+    attempt = _attempt(record)
+    if inbox != inbox_name(packet_id, attempt):
+        return packet_id, "not_current_attempt"
+    if any(item["status"] == INGEST_INVALID and item["attempt"] == attempt for item in seen):
+        return packet_id, "attempt_ingested"
+    return packet_id, None
+
+
+def run_events(deps, run_id, state=None):
+    """この実行の実行記録の event の並び（連鎖を登録簿と照合する。合わなければ ChainBroken〔検査不能。終了コード 12〕）"""
+    ctx = run_log.target_context(deps, run_id, state)
+    view = run_log.load(deps, ctx)
+    if view["status"] != run_log.STATUS_OK:
+        raise run_log.ChainBroken(run_log.rel_path(run_id), view, "実行記録")
+    return view["events"]
+
+
+def load_work(deps, run_id):
+    """作業の状態（tmp/work.json）。無ければ None、形が違えば WorkError（検査不能。終了コード 12）"""
+    return _load_work(deps, run_id)
+
+
+def end_lines(deps, run_id, state=None):
+    """B31（session end）の display の行（H-1 の (d)）と、取り込みの終わっていない packet の ID の並び。packet を発行していない
+    実行（作業の状態が無い・発行済みの packet が無い）は ([], [])。B31 は止めないので、作業の状態か実行記録を読めないときは、
+    確かめられない旨と発行済みの packet を出す（「異常なし」と読ませない）"""
+    try:
+        work = _load_work(deps, run_id)
+    except BBError:
+        return ["作業の状態（work.json）を読めないため、packet の結果の取り込みを確かめられません"], []
+    issued = [item["id"] for item in (work or {}).get("packets") or []
+              if isinstance(item, dict) and item.get("status") in ISSUED and isinstance(item.get("id"), str)]
+    if not issued:
+        return [], []
+    try:
+        pending = outstanding(work, run_events(deps, run_id, state))
+    except BBError:
+        return ["実行記録を検査できないため、発行した packet（%s）の結果の取り込みを確かめられません。この実行の結果を"
+                "「異常なし」と読まないでください" % "・".join(issued)], issued
+    if not pending:
+        return [], []
+    shown = "・".join("%s（%s）" % (item["id"], item["agent"] or "担当の記録なし") for item in pending)
+    return ["取り込みの終わっていない packet: %s。この実行では、その packet の範囲（ファイルと観点）の結果を台帳に取り込んで"
+            "いません（「異常なし」ではありません）" % shown], [item["id"] for item in pending]
 
 
 # LD-131 の (2): packet に run_in_background: false を入れる入口の値（-p だけ。対話のセッションの cli・claude-desktop は入れない）
@@ -706,6 +850,43 @@ def _issue_envelope(ctx, cmd, record):
     return output.emit(env)
 
 
+def _outstanding_now(ctx):
+    """今の作業の状態で、取り込みの終わっていない packet（H-1 の (a)）。発行済みの packet が無ければ実行記録を読まない"""
+    work = ctx.work
+    packets = (work.get("packets") or []) if isinstance(work, dict) else []
+    if not any(isinstance(item, dict) and item.get("status") in ISSUED for item in packets):
+        return []
+    return outstanding(work, run_events(ctx.deps, ctx.run_id, ctx.state))
+
+
+def _pending_envelope(ctx, cmd, pending):
+    """H-1 の (a): 取り込みの終わっていない packet があるときの B16・B17 の封筒。次の packet を発行せず、「発行を終えました」も
+    出さず、状態（work.json と予算）を変えない。今の試行の結果を待つ packet があれば、その packet の Write（今の試行の inbox）と
+    ledger ingest を next に出し直す（Agent を含めない）。不正と記録して再発行を待つ packet だけなら、その work retry を出す"""
+    first = next((item for item in pending if item["stage"] == "ingest"), pending[0])
+    label = "%s（%s・%s の段）" % (first["id"], first["agent"] or "担当の記録なし",
+                                PHASE_LABELS.get(first["area"], first["area"] or "段の記録なし"))
+    display = ["取り込みの終わっていない packet があります（%s）。次の packet は発行しません"
+               % "・".join(item["id"] for item in pending)]
+    if first["stage"] == "ingest":
+        inbox_path = safe_io.to_slash(os.path.join(paths.inbox_dir(ctx.deps, ctx.run_id), first["inbox"]))
+        display.append("packet %s のサブエージェントの完了の知らせを待ち、届いた最終の応答の全文を inbox の %s に書いてから、"
+                       "ledger ingest を実行してください（新しいエージェントは起動しません）" % (label, first["inbox"]))
+        next_steps = [output.write_next(inbox_path),
+                      output.bash_next(ctx.entry, "ledger ingest --run %s --inbox %s" % (ctx.run_id, first["inbox"]))]
+        need = "ingest"
+    else:
+        display.append("packet %s の出力は不正と記録され、再発行を待っています。work retry を実行してください" % label)
+        next_steps = [output.bash_next(ctx.entry, "work retry --run %s --packet %s" % (ctx.run_id, first["id"]))]
+        need = "retry"
+    data = {"packet": None, "done": False, "need": need,
+            "waiting": {"id": first["id"], "agent": first["agent"], "area": first["area"], "attempt": first["attempt"],
+                        "out_inbox": first["inbox"]},
+            "pending": [item["id"] for item in pending], "summary": _summary(ctx.work)}
+    env = output.envelope(cmd, ctx.run_id, 0, display=display, data=data, next_=next_steps)
+    return output.emit(env)
+
+
 def _plan_phase(ctx, phase):
     """段の packet を計画に足す。依存の段で照会の結果を待つときは "need_intel" を返す。"""
     work = ctx.work
@@ -776,6 +957,11 @@ def work_next(ctx):
         raise WorkError("計画か在庫が packet の発行の途中で変わりました")
     if work["limit"] is not None:
         return _limit_envelope(ctx, cmd, _stop_for(work))
+    # H-1 の (a): 発行済みで取り込みの終わり（ok か blocked）が無い packet があれば、次を発行しない（「発行を終えました」も出さない）。
+    # 検証の段の計画（検証キュー）も、前の段の取り込みが終わってから作る
+    pending = _outstanding_now(ctx)
+    if pending:
+        return _pending_envelope(ctx, cmd, pending)
     for phase in PHASES:
         record = next((item for item in work["packets"] if item["status"] == "planned"), None)
         if record is not None:
@@ -827,6 +1013,13 @@ def work_retry(ctx, packet_id):
     record = next((item for item in work["packets"] if item["id"] == packet_id), None)
     if record is None or record["status"] not in ("issued", "reissued"):
         raise BBError("発行していない packet です: " + packet_id, exit_code=2)
+    # H-1 の (a): 今の試行の結果の取り込みを待つ packet があれば、再発行せずにその Write と ledger ingest を出し直す。再発行するのは、
+    # 今の試行の出力が不正と記録された（B20 の next が B17 の）packet だけ。取り込み済みの packet は使い方の誤り（状態を変えない）
+    pending = _outstanding_now(ctx)
+    if any(item["stage"] == "ingest" for item in pending):
+        return _pending_envelope(ctx, cmd, pending)
+    if not any(item["id"] == packet_id and item["stage"] == "retry" for item in pending):
+        raise BBError("再発行を待っていない packet です（取り込み済みの packet は出し直しません）: " + packet_id, exit_code=2)
     # 上限で出し直せない packet は、再発行を待ったまま「未完了」に数える（LD-79）
     if record["attempt"] - 1 >= work["limits"]["retries_per_packet"]:  # 再発行の済んだ回数が上限に達している
         return _limit_envelope(ctx, cmd, _limit_stop(work, "retries_per_packet", packet_id, waiting=packet_id))

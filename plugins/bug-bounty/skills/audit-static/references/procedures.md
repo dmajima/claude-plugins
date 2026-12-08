@@ -16,8 +16,9 @@ bb.sh の各サブコマンドは、標準出力の最後の行に 1 行の JSON
 | `next` | 次に実行する道具の並び。配列の順に 1 つずつ実行する（3 章・4 章） |
 | `data.packet` | 発行した packet（`id`・`agent`・`subagent_type`・`area`・`attempt`・`path`・`out_inbox`・`description`・`prompt`。`run_in_background` は `-p` の実行のときだけある） |
 | `data.done` | true なら packet の発行が終わった |
-| `data.need` | `intel_query` なら依存の照会（B19）を待っている |
-| `data.status`（B20） | `ok`（取り込み済み）・`invalid`（1 回目の不正。再発行を待つ）・`blocked`（2 回目の不正。未判定として記録済み） |
+| `data.need` | `intel_query` なら依存の照会（B19）を待っている。`ingest` なら取り込みの終わっていない packet の結果を待っている（`next` は Write と B20 だけで、Agent を含まない）。`retry` なら不正と記録した packet の再発行（B17）を待っている |
+| `data.waiting`・`data.pending`（B16・B17） | 取り込みの終わっていない packet（`id`・`agent`・`area`・`attempt`・`out_inbox`）と、その ID の並び |
+| `data.status`（B20） | `ok`（取り込み済み）・`invalid`（1 回目の不正。再発行を待つ）・`blocked`（2 回目の不正。未判定として記録済み）。受けなかったときは終了コード 2 で `refused`（`data.refused` に理由の符号） |
 
 - `next` の各要素は `{"tool": "Agent", "ref": "data.packet"}`・`{"tool": "Write", "path": "<inbox の絶対パス>"}`・`{"tool": "Bash", "command": "bash \"<ENTRY>\" ...", "timeout_ms": <整数か null>}` のどれか
 - 大きな値（packet の本文・候補・在庫）は作業フォルダのファイルにあり、封筒には絶対パスだけが入る。本スキルは packet のファイルを読まなくてよい（読むのはエージェント）
@@ -37,6 +38,9 @@ flowchart TD
   B16 --> Q
   R -->|"work retry（1 回目の不正）"| B17["Bash: work retry（B17）"]
   B17 --> AG
+  Q -->|"data.need = ingest（next は Write と B20 だけ）"| PW["新しい Agent を起動せず、data.waiting の packet の完了の知らせを待つ"]
+  PW --> W
+  Q -->|"data.need = retry"| B17
   Q -->|"agent が config-auditor"| CF["audit-config の規則で同じ形の処理"]
   CF --> B16
   Q -->|"agent が dependency-analyst・data.need = intel_query"| DP["audit-deps の規則で処理"]
@@ -49,6 +53,7 @@ flowchart TD
 - B16 の発行の順はスクリプトが決める: 静的（static-reviewer）→ 設定（config-auditor）→ 依存（dependency-analyst）→ 検証（finding-verifier）。計画の areas に無い段の packet は出ない
 - 検証の段の packet は、静的・設定・依存の取り込みで指摘になったもの（検証キュー）からスクリプトが作る。指摘が 0 件なら検証の packet は出ない
 - モデルは順番を変えたり、packet を飛ばしたり、自分で packet を作ったりしてはならない
+- B16・B17 は、取り込みの終わっていない packet があると次を発行しない。待たずに B16 を呼んでも先へは進めず、その packet の Write と ledger ingest が出し直される（4 章）
 
 ## 3. 1 packet の処理
 
@@ -71,13 +76,17 @@ flowchart TD
 | work next / work retry | `data.packet.agent` が config-auditor | `bug-bounty:audit-config` の規則で処理する（同じ実行でまだ読み込んでいなければ Skill で読み込む） |
 | work next / work retry | `data.packet.agent` が dependency-analyst | `bug-bounty:audit-deps` の規則で処理する |
 | work next | `data.need` が `intel_query`（`next` は B19 と B16） | `bug-bounty:audit-deps` の規則で `next` を順に実行する |
+| work next / work retry | `data.need` が `ingest`（`data.packet` は null。`next` は Write と B20 だけ） | display を出す。新しいエージェントを起動しない。`data.waiting` の packet の完了の知らせがまだ届いていなければ、ほかの道具を呼ばずに待つ（6 章の背景の行と同じ）。届いた最終の応答の全文を `next` の Write の path に逐語で書き、`next` の B20 を実行する。既に届いた知らせは、その同じ全文を書く（作り直さない・要約しない） |
+| work next / work retry | `data.need` が `retry`（`next` は B17） | display を出し、`next` の B17 を実行する |
 | work next | `data.done` が true（`next` は B28） | display を出し、B28 を実行せずに呼び出し元の段の順の報告書の段に戻る。B28 は `bug-bounty:audit-report` だけが実行する（入口も `next` の B28 を実行せず、audit-report を呼ぶ） |
 | ledger ingest | `data.status` が `ok`（`next` は B16） | display を出し、B16 を実行する |
 | ledger ingest | `data.status` が `invalid`（`next` は B17） | display を出し、B17 を実行する。同じ packet が再発行される（`attempt` は 2、inbox は `out-<packet>-retry.txt`） |
 | ledger ingest | `data.status` が `blocked`（`next` は B16） | display を出し、B16 を実行する。この packet をもう一度出し直さない |
+| ledger ingest | 終了コード 2（`data.status` が `refused`） | display を出し、5 章のとおり止める。inbox を書き直したり、別の inbox の名前で ledger ingest を作り直したりしない |
 | どれでも | 終了コードが 0 以外 | 5 章 |
 
-- B17 を実行するのは、B20 の `next` が B17 のときだけである。モデルの判断で B17 を実行してはならない
+- B17 を実行するのは、`next` が B17 のとき（B20 の `data.status` が `invalid`、または B16・B17 の `data.need` が `retry`）だけである。モデルの判断で B17 を実行してはならない
+- Agent を呼ぶのは `next` に Agent があるときだけ、ledger ingest を実行するのは `next` にある inbox の名前でだけである。取り込み済みの packet の知らせ（6 章）で ledger ingest を作って実行しない（B20 は 2 回目を受けず、終了コード 2 で止める）
 - B20 の display の件数（新規・更新・撤回・取り込まなかった項目・未判定）はスクリプトの集計で、言い換えずに出す
 
 ## 5. 終了コードの扱い
@@ -87,7 +96,7 @@ flowchart TD
 | コード | 意味 | 本スキルで守ること |
 |---|---|---|
 | 1 | 内部エラー（送信はしていない） | 同じ命令を繰り返さない |
-| 2 | bb.sh の使い方の誤り | 命令を自分で作り直して再実行しない |
+| 2 | bb.sh の使い方の誤り。B20 の 2 は、今待っている packet の今の試行の inbox でない（未発行・取り込み済み・今の試行でない・報告書の後）ため取り込まなかったことを示す（状態と記録は変わっていない） | 命令を自分で作り直して再実行しない |
 | 10 | 実行単位の停止（LIMIT_EXCEEDED など） | 残りの packet を自分で処理しない（スクリプトが「未完了」として記録する） |
 | 12 | 検査不能・対象の変化（計画や在庫が途中で変わった・台帳の連鎖の不一致） | 「異常なし」と言い換えない |
 | 13 | 環境の不備（記録した python が無い・ハッシュの不一致） | 原因を推測で直さない（設定やファイルを変えない） |

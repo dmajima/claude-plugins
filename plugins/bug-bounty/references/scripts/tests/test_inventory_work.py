@@ -28,11 +28,19 @@ except ImportError:
 RUN = support.RUN_ID
 
 
-def next_cmd(home, limits=None):
+def next_cmd(home, limits=None, settle=True):
+    """B16。settle が真なら、先に、発行済みで今の試行の結果の取り込みを待つ packet の取り込みの記録（ok）を足す（H-1: B16 は取り込みの
+    終わっていない packet があると次を発行しない。この試験は発行の順・packet の中身・予算を見るので、B20 の ok を写して進める。
+    取り込みの待ちそのものは test_inventory_ingest_wait.py が settle=False で確かめる）"""
+    if settle:
+        support.settle(home)
     return support.capture(work.main, ["work", "next", "--run", RUN], home.deps, limits=limits)
 
 
-def retry_cmd(home, packet_id, limits=None):
+def retry_cmd(home, packet_id, limits=None, settle=True):
+    """B17。settle が真なら、先にその packet の今の試行の取り込みを不正（invalid。B20 の next が B17 の形）として記録する"""
+    if settle:
+        support.settle(home, retry=packet_id)
     return support.capture(work.main, ["work", "retry", "--run", RUN, "--packet", packet_id], home.deps, limits=limits)
 
 
@@ -503,6 +511,7 @@ class ThroughDispatch(unittest.TestCase):
         self.home.register_plan(inventory_sha256=env["data"]["inventory_sha256"])
         code, env = self._dispatch(["work", "next", "--run", RUN])
         self.assertEqual((code, env["cmd"], env["data"]["packet"]["id"]), (0, "work next", "p0001"))
+        support.settle(self.home, retry="p0001")  # B20 の 1 回目の不正（next が B17）の写し（H-1）
         code, env = self._dispatch(["work", "retry", "--run", RUN, "--packet", "p0001"])
         self.assertEqual((code, env["cmd"], env["data"]["packet"]["attempt"]), (0, "work retry", 2))
         code, env = self._dispatch(["work", "retry", "--run", RUN, "--packet", "p0009"])

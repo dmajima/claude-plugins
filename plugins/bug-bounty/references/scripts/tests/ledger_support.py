@@ -112,14 +112,45 @@ class Env(object):
             handle.write(data)
         return path
 
-    def write_packet(self, packet_id, doc):
+    def write_packet(self, packet_id, doc, issue=True):
+        """packet のファイルを書く。issue が真なら、B16・B17 の発行の写しとして、作業の状態（tmp/work.json）にその packet を発行済み
+        （attempt は doc の値。無ければ 1）として記録する（H-1: B20 は今待っている packet の今の試行の inbox だけを受ける）"""
         doc = dict(doc)
         doc.setdefault("packet_id", packet_id)
         doc.setdefault("run_id", self.run_id)
         path = os.path.join(paths.packets_dir(self.deps, self.run_id), packet_id + ".json")
         with open(path, "w", encoding="utf-8") as handle:
             json.dump(doc, handle, ensure_ascii=False)
+        if issue:
+            attempt = doc.get("attempt") if isinstance(doc.get("attempt"), int) and not isinstance(doc.get("attempt"), bool) else 1
+            self.issue(packet_id, attempt, doc.get("area"), doc.get("agent"))
         return path
+
+    def work_path(self):
+        return os.path.join(paths.tmp_dir(self.deps, self.run_id), "work.json")
+
+    def issue(self, packet_id, attempt=1, area=None, agent=None, status=None):
+        """作業の状態（inventory/work.py の bb.work/1 の、B20 と B31 と報告書が読む欄）に packet を記録する。status を渡さなければ、
+        1 回目は issued、再発行（attempt 2 以上）は reissued"""
+        path = self.work_path()
+        work = None
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8") as handle:
+                work = json.load(handle)
+        if not isinstance(work, dict) or work.get("run_id") != self.run_id:
+            work = {"schema": "bb.work/1", "run_id": self.run_id, "limit": None, "used": {"launches": 0, "retries": 0}, "packets": []}
+        record = next((item for item in work["packets"] if item.get("id") == packet_id), None)
+        if record is None:
+            record = {"id": packet_id, "area": area, "agent": agent, "files": []}
+            work["packets"].append(record)
+        record.update(status=status or ("issued" if attempt <= 1 else "reissued"), attempt=attempt)
+        if area is not None:
+            record["area"] = area
+        if agent is not None:
+            record["agent"] = agent
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(work, handle, ensure_ascii=False)
+        return work
 
     def write_inbox(self, name, text):
         path = os.path.join(paths.inbox_dir(self.deps, self.run_id), name)

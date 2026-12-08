@@ -117,7 +117,7 @@ audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-dep
 | 終了コード 1・2・13 | display を出し、session end を 1 回実行して終える（0 以外なら window close） |
 | next の AskUserQuestion | data.ask の questions だけをそのまま出し（answers・annotations などのほかの欄を入れない）、回答を data.answer_template の形で Write する |
 | next の Agent | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち、data.packet に値のある欄だけで起動する（id・area・path・out_inbox などは渡さない）。結果が背景の起動の知らせなら、inbox に書かずに完了の知らせを待つ（references/tools-in-window.md の 3 章）。フックに止められたときは references/envelope.md の 2 章 |
-| next の Write（直前に質問もエージェントも無い） | 入力の要求。display を出して利用者の返事を待ち、返事の全文を書く |
+| next の Write（直前に質問もエージェントも無い） | 入力の要求。display を出して利用者の返事を待ち、返事の全文を書く。ただし B16・B17 の data.need が ingest の Write は入力の要求でない（data.waiting の packet の最終の応答を書く。references/tools-in-window.md の 3 章の 1） |
 | next の report render（B28） | 実行しない。報告書の段で `bug-bounty:audit-report` を呼ぶ（B28 は audit-report だけが実行する） |
 
 B06 の後に終える audit（report-only・scope-only を除く）と retest は、どの経路でも session end の前に tree verify（B30。読み取りだけ）を 1 回実行する（references/envelope.md の 2 章）。

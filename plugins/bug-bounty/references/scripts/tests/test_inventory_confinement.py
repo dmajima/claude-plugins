@@ -2,7 +2,8 @@
 
 配布物全体の lint は checks/ の担当（T3-01）。ここは在庫と seed のモジュールが約束を破っていないことだけを見る:
 先頭の UTF-8 の再構成・ネットワークと subprocess の API を import しない・open と書き込みの呼び出しを使わない（読み書きは
-core.safe_io だけ）・環境変数を読まない・eval と exec を使わない・core のほかは inventory の中だけを import する。
+core.safe_io だけ）・環境変数を読まない・eval と exec を使わない・core のほかは inventory の中だけを import する（例外は
+読むためだけの scope と runlog。ALLOWED_PACKAGES の注記）。
 """
 import sys
 sys.stdout.reconfigure(encoding="utf-8")
@@ -22,8 +23,10 @@ FORBIDDEN_IMPORTS = {
     "pickle", "marshal", "ctypes", "importlib", "shelve", "yaml", "requests", "shutil", "tempfile",
 }
 FORBIDDEN_BUILTINS = {"eval", "exec", "compile", "__import__", "open"}
-# scope は診断を始める前の確かめ（承認の記録・承認記録つきの範囲・顧客の承諾）を読むためだけに使う（リードの依頼。書き込まない）
-ALLOWED_PACKAGES = {"core", "inventory", "scope"}
+# scope は診断を始める前の確かめ（承認の記録・承認記録つきの範囲・顧客の承諾）を読むためだけに使う（リードの依頼。書き込まない）。
+# runlog は packet の取り込みの記録（実行記録の ledger_ingest・report_rendered の出来事）を読むためだけに使う（H-1。LD-131 の補いの
+# (a)。B16・B17 が取り込みの終わっていない packet を数える。書き込まない）
+ALLOWED_PACKAGES = {"core", "inventory", "scope", "runlog"}
 STDLIB = {"sys", "os", "re", "stat", "fnmatch", "json", "hashlib", "datetime"}
 
 
