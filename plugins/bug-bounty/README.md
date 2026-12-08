@@ -212,6 +212,7 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 - Bash の道具の環境の検査は、B03 の時点の印だけを見ます。窓を開く前に入り込んだ環境の不備を見つけるためのもので、敵対への備えではありません。
 - 窓の中の Bash は command・description・timeout の 3 つの欄だけを許します。run_in_background（false を含む）・dangerouslyDisableSandbox などを付けた呼び出しは止まります。Claude Code の版の更新で Bash の道具の欄が増えると、窓の中の Bash が止まり診断が進まなくなることがあります。観測と審査を経た許可名の更新で直ります。
 - 窓の中の PowerShell は command・description の 2 つの欄だけを許します（timeout・run_in_background などを付けた呼び出しは止まります）。Claude Code が PowerShell の道具に渡す鍵として観測したのが、この 2 つだけだったためです（Windows の CLI の 2.1.317 の `-p`。確認日 2026-11-30）。版の更新で欄が増えると、窓の中の PowerShell が止まることがあります。観測と審査を経た許可名（window-allowlist.json の command_tools.PowerShell.input_keys）の更新で直ります。入口のスキルは窓の中で PowerShell を使いません。
+- 診断の途中で、実行中のサブエージェントやシェルの命令を背景に回す操作（Claude Code の版によっては Ctrl+B など）をしないでください。回すと、窓を閉じた後と封印の後も動き続け得ます。フックは利用者の操作を止められません。
 - ホームが UNC などのネットワークの場所にある環境では、窓の中の Write が止まり、診断を進められません。
 - AskUserQuestion の回答の記録（PostToolUse のフック）は、Claude Code の CLI と Claude Desktop の Code の面（Desktop 6.28899.6・同梱の Claude Code 2.1.330）で、回答の欄の形と、PreToolUse と PostToolUse に同じ tool_use_id が渡ることを確かめました（2026-11-30）。複数選択の回答の形は面で違い（CLI は「, 」でつないだ 1 つの文字列、Desktop の Code の面は項目の並び）、スクリプトは確かめた 2 つの形だけを選択肢に分けます。版の更新で形が変わったときは、窓の中の承認と範囲の質問が ANSWER_NOT_BOUND で止まり、対話の診断が進みません（止める側に倒れます）。AskUserQuestion の入力の欄が増えたときは、AskUserQuestion の呼び出しそのものが止まります。
 - 回答の結び付けが確かめるのは、問の文が発行したものと同じであることと、回答が利用者の AskUserQuestion の回答であることだけです。承認する宛先（送信先）が正しいかは、利用者が問の文で確かめてください。

@@ -15,7 +15,7 @@
 
 ### Phase 1: 起動と書き写し
 
-- Agent を `subagent_type: bug-bounty:config-auditor`・`description` と `prompt` は `data.packet` のまま・`run_in_background: false` で起動する。P1 の説明を prompt に足さない
+- Agent を `subagent_type: bug-bounty:config-auditor`・`description` と `prompt` は `data.packet` のまま・`run_in_background` は JSON の真偽値の false（引用符で囲まない）で起動する。P1 の説明を prompt に足さない
 - Write で `next` の path（`…/inbox/out-p0001.txt`）に、最終の応答の全文を逐語で書く。モデルが伏せ字にしたり行を削ったりしない
 
 ### Phase 2: 取り込みとループへの復帰

@@ -1438,6 +1438,10 @@ th_sealed_rows() {
   th_check "$p-write" 2 "$TH_SEAL_MSG" -
   th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":false}'
   th_check "$p-agent" 2 "$TH_SEAL_MSG" -
+  # LD-130 の補い（指摘 7 の (c)）: 文字列の "false" の Agent も封印の 2 行で止め、直し方の文（deny.agent_background の理由文）を出さない
+  th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":"false"}'
+  th_check "$p-agent-background" 2 "$TH_SEAL_MSG" -
+  th_result "$p-agent-background-no-fix" "$([[ $TH_ERR != *'引用符で囲まない false'* ]] || printf ' 封印のモードで直し方の文が出た')"
   th_input Skill '{"skill":"bug-bounty:audit-static"}'
   th_check "$p-skill" 2 "$TH_SEAL_MSG" -
   th_input Edit '{"file_path":"x"}'

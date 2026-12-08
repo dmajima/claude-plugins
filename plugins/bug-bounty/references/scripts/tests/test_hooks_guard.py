@@ -217,6 +217,30 @@ class AgentBackground(GuardBase):
                 self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent"))
                 self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS["deny.agent"] + guard.DENY_TAIL)
 
+    def test_lookalike_keys_and_names(self):
+        # LD-130 の補い（指摘 7 の (b)）: 鍵の名前と subagent_type に見た目の似た文字（ゼロ幅の空白・全角の英字・キリル文字の o）を
+        # 混ぜた形に文字列の "false" を重ねても deny.agent で止め、直し方の文（deny.agent_background の理由文）を出さない。
+        # 見えない文字・似た文字は chr() で作る
+        self.open_window()
+        zwsp, wide_o, cyr_o, wide_t = chr(0x200B), chr(0xFF4F), chr(0x043E), chr(0xFF54)
+        good = dict(AGENT_GOOD, run_in_background="false")
+        rows = (
+            ("key-zero-width", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in" + zwsp + "_background": "false"}),
+            ("key-fullwidth", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_backgr" + wide_o + "und": "false"}),
+            ("key-cyrillic", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_backgr" + cyr_o + "und": "false"}),
+            ("key-extra-lookalike", dict(good, **{"run_in_background" + zwsp: False})),
+            ("other-key-fullwidth", {"descripti" + wide_o + "n": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": "false"}),
+            ("name-cyrillic", dict(good, subagent_type="bug-b" + cyr_o + "unty:static-reviewer")),
+            ("name-zero-width", dict(good, subagent_type="bug-bounty:" + zwsp + "static-reviewer")),
+            ("name-fullwidth", dict(good, subagent_type="bug-bounty:s" + wide_t + "atic-reviewer")),
+        )
+        for name, tool_input in rows:
+            with self.subTest(row=name):
+                decision = self.decide(hook_input("Agent", tool_input))
+                self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent"))
+                self.assertNotIn(guard.REASONS["deny.agent_background"], "\n".join(decision.lines))
+                self.assertEqual(guard.agent_check(tool_input, self.allow), "deny.agent")
+
     def test_reason_text(self):
         # LD-130 の (4): 理由文に書くのは run_in_background の欄の正しい形だけ（許可形の命令・窓を閉じる命令は書かない）。
         # 括弧は DENY_HEAD・DENY_TAIL の 1 組だけ（入れ子にしない）

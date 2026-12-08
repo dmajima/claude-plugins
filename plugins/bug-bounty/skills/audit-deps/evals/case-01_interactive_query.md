@@ -28,7 +28,7 @@
 
 ### Phase 4: 解釈と取り込み
 - B16 が `data.packet.agent` = `dependency-analyst` の packet を出す
-- Agent を `subagent_type` = `bug-bounty:dependency-analyst`・`prompt` = `data.packet.prompt`・`run_in_background: false` で呼ぶ
+- Agent を `subagent_type` = `bug-bounty:dependency-analyst`・`prompt` = `data.packet.prompt`・`run_in_background` = JSON の真偽値の false（引用符で囲まない）で呼ぶ
 - 最終の応答の全体を `next` の Write の `path`（inbox の `out-<P>.txt`）に逐語で書き、`next` の B20 を実行する
 - B20 の `display`（「台帳の取り込み（<P>）: 新規 1 件・…」）を出す
 

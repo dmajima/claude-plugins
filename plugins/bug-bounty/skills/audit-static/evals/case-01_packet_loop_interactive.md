@@ -20,7 +20,7 @@
 
 ### Phase 2: 静的の packet（p0001・p0002）
 
-- Agent を `subagent_type: bug-bounty:static-reviewer`・`description` と `prompt` は `data.packet` のまま・`run_in_background: false` で 1 体だけ起動する
+- Agent を `subagent_type: bug-bounty:static-reviewer`・`description` と `prompt` は `data.packet` のまま・`run_in_background` は JSON の真偽値の false（引用符で囲まない）で 1 体だけ起動する
 - Write で `next` の path（`…/inbox/out-p0001.txt`）に、エージェントの最終の応答の全文を逐語で書く
 - Bash で `next` の `ledger ingest --run <run_id> --inbox out-p0001.txt` を実行し、display を出す
 - B20 の `next`（work next）を実行し、p0002 を同じ手順で処理する

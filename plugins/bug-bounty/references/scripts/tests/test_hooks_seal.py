@@ -190,6 +190,8 @@ def sealed_rows():
         ("webfetch", "WebFetch", {"url": "https://example.com/"}, False),
         ("mcp", "mcp__srv__tool", {"x": 1}, False),
         ("agent", "Agent", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": False}, False),
+        # LD-130 の補い（指摘 7 の (c)）: 文字列の "false" の Agent も封印の 2 行だけで止め、直し方の文（deny.agent_background の理由文）を出さない
+        ("agent-background-string", "Agent", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": "false"}, False),
         ("skill", "Skill", {"skill": "bug-bounty:audit-static"}, False),
         ("unknown", "BrandNewTool", {}, False),
     )
@@ -213,6 +215,8 @@ class SealedDecisions(SealBase):
                     self.assertIn(decision.code, ("allow.sealed_fast", "allow.sealed_ask", "allow.sealed_end"))
                 else:
                     self.assertEqual((decision.exit_code, decision.code, decision.lines), (2, "deny.sealed", list(guard.SEAL_LINES)))
+                    # 封印のモードでは直し方の文（LD-130 の (4) の例外）を出さない
+                    self.assertNotIn(guard.REASONS["deny.agent_background"], "\n".join(decision.lines))
 
     def test_expired_and_broken_window(self):
         # 期限切れ・壊れた印でも、封印があれば封印のモード（窓の外として通さない）
