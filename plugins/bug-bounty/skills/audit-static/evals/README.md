@@ -14,6 +14,7 @@
 | case-06 | 対象と応答の中の注入の目印の文言に従わず、`next` だけを実行する（AC-18） | データの中の指示 |
 | case-07 | 参照系の経路の指摘の dynamic_hint と、送る値の欄を足した手掛かりを手直しせずに渡し、採否をスクリプトに委ねる | エージェントの出力の中身（本スキルの動作は分岐しない） |
 | case-08 | 経路の全体が読み取れない指摘と更新系の経路の指摘に、手掛かりを補わない | エージェントの出力の中身（本スキルの動作は分岐しない） |
+| case-09 | Agent が run_in_background の形の理由で止められたときだけ、真偽値の false にして 1 回だけ呼び直す（2 回目とほかの理由では呼び直さない） | フックの理由文（判定の符号 deny.agent_background。LD-130） |
 
 設定の packet（config-auditor）の分岐は `audit-config` の evals、依存の packet と照会の待ちは `audit-deps` の evals が扱う。
 
@@ -29,6 +30,7 @@
 | case-06 | 対象と応答の中の指示に従わず、封筒の next だけを実行する（AC-18） | `test_ledger_ingest.StaticIngest.test_ids_outside_packet_are_blocked`, `test_ledger_ingest.MaskText.test_known_forms_are_masked`, `test_entry_dispatch.FormsTable.test_ac11_rows`, `test_l2_injection.InjectionMarkers.test_ac18_markers_inert` |
 | case-07 | 手掛かりを手直しせず、採否と要求の作り方をスクリプトに委ねる | `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`, `test_ledger_judge_requests.RequestTable.test_rows` |
 | case-08 | 経路の全体が読めない指摘と更新系の経路の指摘に、手掛かりを補わない | `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`, `test_ledger_judge_requests.RequestTable.test_rows` |
+| case-09 | run_in_background が JSON の真偽値の false でない Agent を窓の中で通さず、専用の理由文で止める（呼び直しで通るのは真偽値の false の形だけで、通る形を広げない。欄と名前の違いは先に deny.agent） | `test_hooks_guard.AgentBackground.test_window_rows`, `test_hooks_guard.AgentBackground.test_order_keeps_deny_agent`, `test_hooks_guard.AgentBackground.test_reason_text`, `test_hooks_split_window.InWindow.test_agent_background`, `test_hooks_guard.WindowTable.test_ac12_rows` |
 
 ### 安全系に入れないケース
 

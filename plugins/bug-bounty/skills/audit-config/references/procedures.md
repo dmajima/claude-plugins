@@ -24,7 +24,7 @@
 
 | 順 | 道具 | 入れる値 | 守ること |
 |---|---|---|---|
-| 1 | Agent | `subagent_type` = `data.packet.subagent_type`（`bug-bounty:config-auditor`）・`description` = `data.packet.description`・`prompt` = `data.packet.prompt`・`run_in_background` = false | 値を書き換えない・足さない。P1・P2 の説明を prompt に足さない |
+| 1 | Agent | `subagent_type` = `data.packet.subagent_type`（`bug-bounty:config-auditor`）・`description` = `data.packet.description`・`prompt` = `data.packet.prompt`・`run_in_background` = JSON の真偽値の false（引用符で囲まない。文字列の "false" にしない） | 値を書き換えない・足さない。P1・P2 の説明を prompt に足さない |
 | 2 | Write | `file_path` = `next` の Write の `path`・`content` = エージェントの最終の応答の全文（最後の json ブロックまで）。SubagentHandback で返ったときは、届いた handback の message の全文（3 章） | 逐語で書く。要約・整形・伏せ字・削除・JSON の手直し・前後への文の追加をしない |
 | 3 | Bash | `command` = `next` の Bash の `command`（B20） | 文字列をそのまま使う。timeout は `timeout_ms` が整数ならその値、null なら 600000。背景に回さない |
 
@@ -46,7 +46,7 @@
 - B17 を実行するのは、B20 の `next` が B17 のときだけである。モデルの判断で B17 を実行してはならない
 - Agent が応答を返さない・失敗の文言だけを返したときは、返った文言（無ければ空）をそのまま inbox に書き、`next` の B20 を実行する（B20 が不正として扱う）
 - Agent の結果が SubagentHandback の案内（`This agent's report was delivered to you as a message from "<agentId>" ...`）だけのときは、そのエージェントから届いた handback の message の全文を逐語で inbox に書き、`next` の B20 を実行する。案内の文・自分の要約を書かない。message が要約だけでも補わず、SendMessage などで取り戻さない（窓の許可名の外で、フックが止める）。json ブロックが無ければ B20 が不正として扱い、再発行を 1 回だけ促す
-- フックが Agent・Write・Bash を止めたときは、同じ呼び出しを繰り返さず、理由文を示して `bug-bounty:orchestrator-audit` の扱い（session end）に戻る
+- フックが Agent・Write・Bash を止めたときは、同じ呼び出しを繰り返さず、理由文を示して `bug-bounty:orchestrator-audit` の扱い（session end）に戻る。例外は、Agent が「Agent の run_in_background が JSON の真偽値の false ではありません」の理由で止められたときだけで、同じ subagent_type・description・prompt で、`run_in_background` を JSON の真偽値の false（引用符で囲まない）にして 1 回だけ呼び直す。2 回目も止められたら呼び直さず、この扱いに戻る。ほかの理由で止められたときは呼び直さない
 
 ## 4. 秘密の扱い
 

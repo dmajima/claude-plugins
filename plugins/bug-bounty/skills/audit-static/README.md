@@ -73,7 +73,8 @@ audit-static/
     ├── case-05_outside_seed_and_coverage.md
     ├── case-06_injection_canary.md
     ├── case-07_dynamic_hint_output.md
-    └── case-08_dynamic_hint_withheld.md
+    ├── case-08_dynamic_hint_withheld.md
+    └── case-09_agent_background_retry.md
 ```
 
 ## 関連スキル

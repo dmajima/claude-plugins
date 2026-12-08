@@ -17,7 +17,7 @@
 | subagent_type | `data.packet.subagent_type`（`bug-bounty:config-auditor`。書き換えない） |
 | description | `data.packet.description` |
 | prompt | `data.packet.prompt`（スクリプトが作る。packet のファイルの絶対パスを含む） |
-| run_in_background | false（同期） |
+| run_in_background | JSON の真偽値の false（引用符で囲まない。同期） |
 
 - 1 回に起動するのは 1 体だけである。並列に起動しない
 - 起動の回数と再発行の回数の上限はスクリプトが数える

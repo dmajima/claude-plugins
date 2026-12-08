@@ -1158,10 +1158,33 @@ for th_agent in '"static-reviewer"' '"general-purpose"' '""' '"bug-bounty:static
 done
 th_input Agent '{"description":"d","prompt":"p","run_in_background":false}'
 th_pycheck hk-w-agent-missing 2 "$TH_A_DENY" deny.agent
+# LD-130 の (1)(5): 欄と subagent_type が許可の形のまま run_in_background だけが真偽値の false でない形は deny.agent_background（理由文に
+# 欄の正しい形を書く。LD-130 の (4)）。鍵の一覧の外・subagent_type の違いは、run_in_background の形によらず deny.agent（先に判定する）
+TH_AB_DENY='Agent の run_in_background が JSON の真偽値の false ではありません。引用符で囲まない false を入れてください'
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer"}'
-th_pycheck hk-w-agent-no-background-key 2 "$TH_A_DENY" deny.agent
+th_pycheck hk-w-agent-no-background-key 2 "$TH_AB_DENY" deny.agent_background
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":true}'
-th_pycheck hk-w-agent-background 2 "$TH_A_DENY" deny.agent
+th_pycheck hk-w-agent-background 2 "$TH_AB_DENY" deny.agent_background
+th_i=0
+for th_bg in '"false"' '"False"' '"true"' 0 1 null; do
+  th_i=$((th_i + 1))
+  th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"bug-bounty:static-reviewer\",\"run_in_background\":$th_bg}"
+  th_pycheck "hk-w-agent-background-$th_i" 2 "$TH_AB_DENY" deny.agent_background
+done
+# 理由文は 2 行（止めた理由〔括弧は 1 組〕と停止ファイルの場所）。最後の行の標準エラーで確かめる（Windows の python の標準エラーの
+# 行末の CR は除いてから比べる）
+if th_has_python; then
+  th_err=${TH_ERR//$'\r'/}
+  th_l1=${th_err%%$'\n'*}
+  th_rest=${th_err#*$'\n'}
+  th_l2=${th_rest%%$'\n'*}
+  th_tail=${th_rest#*$'\n'}
+  th_result hk-w-agent-background-lines "$([[ $th_l1 == "bug-bounty: 診断の窓の中なので止めました（$TH_AB_DENY"* && $th_l1 == *'）。窓の中で使えるのは bb.sh 経由だけです' && $th_l2 == '送信を止める停止ファイル: '* && -z $th_tail ]] || printf ' 理由文が 2 行の形でない（%s）' "${TH_ERR:0:300}")"
+fi
+th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":"false","isolation":"worktree"}'
+th_pycheck hk-w-agent-order-key 2 "$TH_A_DENY" deny.agent
+th_input Agent '{"description":"d","prompt":"p","subagent_type":"general-purpose","run_in_background":"false"}'
+th_pycheck hk-w-agent-order-subagent 2 "$TH_A_DENY" deny.agent
 for th_iso in worktree remote; do
   th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"bug-bounty:static-reviewer\",\"run_in_background\":false,\"isolation\":\"$th_iso\"}"
   th_pycheck "hk-w-agent-isolation-$th_iso" 2 "$TH_A_DENY" deny.agent

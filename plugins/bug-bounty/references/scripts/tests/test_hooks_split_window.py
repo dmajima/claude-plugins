@@ -363,6 +363,35 @@ class InWindow(AnchoredBase):
             with self.subTest(tool=tool, code=code):
                 self.assertEqual(self.decide(tool, tool_input).code, code)
 
+    def test_agent_background(self):
+        # LD-130 の (1)(5): 錨のある段（_decide_other）も、欄と subagent_type が許可の形のまま run_in_background だけが真偽値の false で
+        # ない Agent を deny.agent_background で止める（理由文は 2 行。判定の記録は端末の正本に残る）。鍵の一覧の外・subagent_type の
+        # 違いは、run_in_background の形によらず deny.agent（こちらを先に判定する）
+        good = {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": False}
+        self.assertEqual(self.decide("Agent", dict(good)).code, "allow.agent")
+        missing = object()
+        for value in ("false", "False", "true", 0, 1, None, True, missing):
+            with self.subTest(run_in_background="(欄が無い)" if value is missing else repr(value)):
+                tool_input = dict(good)
+                if value is missing:
+                    del tool_input["run_in_background"]
+                else:
+                    tool_input["run_in_background"] = value
+                decision = self.decide("Agent", tool_input)
+                self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent_background"))
+                self.assertEqual(len(decision.lines), 2)
+                self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL)
+                self.assertIn("/control/" + SID + "/STOP", decision.lines[1])
+                self.assertEqual(self.lines()[-1]["code"], "deny.agent_background")
+        for name, tool_input in (
+            ("extra-key", dict(good, run_in_background="false", isolation="worktree")),
+            ("bad-subagent", dict(good, run_in_background="false", subagent_type="general-purpose")),
+            ("no-subagent", {"description": "d", "prompt": "p", "run_in_background": True}),
+        ):
+            with self.subTest(order=name):
+                decision = self.decide("Agent", tool_input)
+                self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent"))
+
     def test_view_rules(self):
         # 12 の 3.3.3: 綴りの側が vm なら、端末が Windows でも POSIX の規則（/sessions/… は止めない・/net・~・区切り 2 つは止める）
         vm = self.tree.vm_root

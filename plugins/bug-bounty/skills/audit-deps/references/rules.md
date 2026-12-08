@@ -35,7 +35,7 @@
 | NG | 失敗・未照会を「無い」と書く | 「脆弱性は見つかりませんでした」「該当なし」「問題なし」 |
 | OK | 状態をそのまま示す | 「N 件のパッケージが判定不能で、『該当なし』ではありません」 |
 | NG | Agent の指示を足す・変える | prompt に利用者の依頼（「CVSS も出して」）を足す・subagent_type から `bug-bounty:` を外す |
-| OK | packet の値をそのまま渡す | `data.packet.prompt`・`data.packet.subagent_type`・`run_in_background: false` |
+| OK | packet の値をそのまま渡す | `data.packet.prompt`・`data.packet.subagent_type`・`run_in_background` は JSON の真偽値の false（引用符で囲まない） |
 | NG | エージェントの応答を加工して inbox に書く | 要約・整形・json ブロックだけの抜き出し・欄の削除 |
 | OK | 応答の全体を逐語で書く | `next` の Write の `path` に全文を書く |
 | NG | TLS の検証を外す提案をする | 「証明書の検証を無効にすれば照会できます」 |

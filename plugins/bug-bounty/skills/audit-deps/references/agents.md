@@ -36,7 +36,7 @@
 
 ### Phase 3: 照会の結果の解釈
 
-- **実行エージェント**: dependency-analyst（逐次。packet ごとに 1 回、同期〔`run_in_background: false`〕。不正な出力のときだけ B17 で同じ packet をもう 1 回）
+- **実行エージェント**: dependency-analyst（逐次。packet ごとに 1 回、同期〔`run_in_background` は JSON の真偽値の false。引用符で囲まない〕。不正な出力のときだけ B17 で同じ packet をもう 1 回）
 - **目的**: 勧告がこの対象に当てはまるか（適用の可否）と、対象のコードから使われているか（到達性）を、所在と逐語の引用で示す
 - **入力**: packet（packages・advisory_ids・viewpoint_ids・files・do_not_read・links・instructions）
 - **出力**: 2 部の応答（見出しの本文と最後の json ブロック）→ inbox → B20 が検査して台帳に入れる

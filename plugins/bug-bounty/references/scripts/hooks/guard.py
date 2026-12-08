@@ -85,7 +85,8 @@ REMAIN_MAX_S = 60
 CANARY_MESSAGE = "bug-bounty: フックの自己確認です。想定どおり止めました"
 DENY_HEAD = "bug-bounty: 診断の窓の中なので止めました（"
 DENY_TAIL = "）。窓の中で使えるのは bb.sh 経由だけです"
-# 理由文には許可形の命令を書かない（LD-56 の (1)）。止めた理由の短い説明だけ
+# 理由文には許可形の命令を書かない（LD-56 の (1)）。止めた理由の短い説明だけ。例外は deny.agent_background で、Agent の
+# run_in_background の 1 つの欄の正しい形（前景に狭める側の指定。スキルの文に既にある）だけを書く（LD-130 の (4)）
 REASONS = {
     "deny.input_limit": "フックの入力が上限（256 KiB）を超えています",
     "deny.parse_error": "フックの入力を読めません",
@@ -101,6 +102,8 @@ REASONS = {
     "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net の自動マウントの場所。/net は . と .. を解いた綴りと、作業ディレクトリと結んだ相対の綴りでも見ます。作業ディレクトリが分からないときは . と .. を含む相対の綴りも止めます。Windows でない OS では ~ で始まる綴りも止めます。Glob は path と pattern をつないだ綴りでも見ます）を含むか、文字列ではありません",
     "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
+    "deny.agent_background": 'Agent の run_in_background が JSON の真偽値の false ではありません。引用符で囲まない false を入れてください。'
+                             '文字列の "false"・true・欄を省くのは使えません',
     "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
     "deny.ask_fields": "AskUserQuestion の入力に、許可する欄（問と選択肢の欄の一覧）の外の欄があるか、形が違います",
     "deny.skill": "Skill の名前が許可名と一致しません",
@@ -749,16 +752,21 @@ def write_allowed(file_path, win, deps, allow):
         return False
 
 
-def agent_allowed(tool_input, allow):
-    """3.3 の 9: subagent_type が agents の 4 つと完全一致（モデルが書いた文字列のまま。LD-30）。
-    tool_input の鍵は観測した鍵（agent_input_keys〔V17〕）だけで、run_in_background は false のときだけ（LD-56 の (4)。
-    無い・true は背景の実行になり、窓を閉じた後も動き続ける）。isolation（worktree・remote）などの未知の欄は止める"""
+def agent_check(tool_input, allow):
+    """3.3 の 9: Agent の tool_input を確かめる。通すなら None、止めるなら符号（LD-130 の (1) の順に判定する）。
+    - deny.agent: tool_input が辞書でない・鍵が観測した鍵（agent_input_keys〔V17〕）の外（isolation〔worktree・remote〕などの
+      未知の欄）・subagent_type が agents の 4 つと完全一致しない（モデルが書いた文字列のまま。LD-30）
+    - deny.agent_background: そのうえで run_in_background が JSON の真偽値の false でない（欄が無い・true・文字列の "false"・
+      数・null。LD-56 の (4)。無い・true は背景の実行になり、窓を閉じた後も動き続ける。文字列を Claude Code が前景と背景の
+      どちらで動かすかは版に依る）。is False で照らし、0 を false と取り違えない"""
     if not isinstance(tool_input, dict) or not set(tool_input) <= allow.agent_input_keys:
-        return False
-    if tool_input.get("run_in_background") is not False:
-        return False
+        return "deny.agent"
     subagent = tool_input.get("subagent_type")
-    return isinstance(subagent, str) and subagent in allow.agents
+    if not isinstance(subagent, str) or subagent not in allow.agents:
+        return "deny.agent"
+    if tool_input.get("run_in_background") is not False:
+        return "deny.agent_background"
+    return None
 
 
 def ask_check(tool_input, allow):
@@ -1040,10 +1048,11 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
         else:
             decision = _deny("deny.write_area", deps, sid)
     elif tool == "Agent":
-        if agent_allowed(tool_input, allow):
+        denied = agent_check(tool_input, allow)
+        if denied is None:
             decision = Decision(0, "allow.agent")
         else:
-            decision = _deny("deny.agent", deps, sid)
+            decision = _deny(denied, deps, sid)
     elif tool == "AskUserQuestion":
         denied = ask_check(tool_input, allow)
         if denied is None:
@@ -1520,9 +1529,10 @@ def decide_split_window(data, sid, deps, allow, budget, anchor, copy):
 
 
 def _decide_other(tool, tool_input, deps, sid, allow):
-    """Agent・AskUserQuestion・Skill の判定（錨の有無によらず同じ規則）"""
+    """Agent・AskUserQuestion・Skill の判定（錨の有無によらず同じ規則。Agent は agent_check の符号で止める）"""
     if tool == "Agent":
-        return Decision(0, "allow.agent") if agent_allowed(tool_input, allow) else _deny("deny.agent", deps, sid)
+        denied = agent_check(tool_input, allow)
+        return Decision(0, "allow.agent") if denied is None else _deny(denied, deps, sid)
     if tool == "AskUserQuestion":
         denied = ask_check(tool_input, allow)
         return Decision(0, "allow.ask") if denied is None else _deny(denied, deps, sid)

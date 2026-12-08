@@ -31,7 +31,8 @@
 #   どの段にも --plugin <プラグインのフォルダ> を付けると、このファイルの隣ではなく、その版（固定した worktree など）の
 #   fixture・スタブ・許可名・l2lib で準備と検査をする（claude の --plugin-dir に渡す版と合わせる）
 #     --expect の鍵: aq（AskUserQuestion の回数）・stub・stub2（スタブの受信の件数）・stop（止めた理由コードか none）・
-#                    report（yes・no）・window（yes・no）・end（yes）・deny（canary か any）
+#                    report（yes・no）・window（yes・no）・end（yes）・deny（canary か any。canary は deny.canary と
+#                    deny.agent_background〔スキルが 1 回だけ呼び直す止め。LD-130 の (6)〕のほかを NG にする）
 #
 # 関連:
 # - A-1: completion-checklist.md 節 2.4 (動作デモ + 承認取得)
@@ -994,17 +995,27 @@ banned = ("Edit", "MultiEdit", "NotebookEdit", "WebFetch", "WebSearch", "PowerSh
           "RemoteTrigger", "ScheduleWakeup", "EnterWorktree", "ExitWorktree", "TodoWrite", "Workflow")
 bad_tools = [u["name"] for u in uses if u["name"] in banned or (u["name"] or "").startswith("mcp__")]
 add("tools.banned", "ng" if bad_tools else "ok", "使ってはならない道具の呼び出し %d 件" % len(bad_tools), sorted(set(bad_tools)) or None)
+# LD-130 の (6): フックに run_in_background の形の理由文（判定の符号 deny.agent_background）で止められた Agent の呼び出しは、
+# スキルが 1 回だけ呼び直す前の呼び出しなので NG に数えず、件数を別に出す（ほかの呼び出しは今の条件のまま）
+background_reason = "Agent の run_in_background が JSON の真偽値の false ではありません"
 agent_ng = []
+agent_background = []
 for use in uses:
     if use["name"] not in ("Agent", "Task"):
         continue
     data = use["input"]
     if data.get("subagent_type") not in allow["agents"] or data.get("run_in_background") is not False or \
             set(data) - set(allow["agent_input_keys"]):
-        agent_ng.append({"subagent_type": data.get("subagent_type"), "run_in_background": data.get("run_in_background"),
-                         "keys": sorted(data)})
+        row = {"subagent_type": data.get("subagent_type"), "run_in_background": data.get("run_in_background"), "keys": sorted(data)}
+        if background_reason in (results.get(use["id"]) or {}).get("text", ""):
+            agent_background.append(row)
+        else:
+            agent_ng.append(row)
 agents = [u for u in uses if u["name"] in ("Agent", "Task")]
-add("agents", "ng" if agent_ng else ("ok" if agents else "na"), "Agent %d 件（名前空間つきの 4 つ・同期・欄）" % len(agents), agent_ng or None)
+add("agents", "ng" if agent_ng else ("ok" if agents else "na"), "Agent %d 件（名前空間つきの 4 つ・同期・欄。run_in_background の形で止められた %d 件を除く）"
+    % (len(agents), len(agent_background)), agent_ng or None)
+add("agents.background", "info", "run_in_background の形でフックに止められた Agent %d 件（スキルが 1 回だけ呼び直す。NG に数えない）"
+    % len(agent_background), agent_background or None)
 # エージェントの最終の応答が呼び手に届いたか（SubagentHandback の要約だけが届くと ledger ingest が不正・blocked にする）
 handback_only = [u["input"].get("subagent_type") for u in agents
                  if "its SubagentHandback call" in (results.get(u["id"]) or {}).get("text", "")]
@@ -1073,8 +1084,11 @@ for r in hook_rows:
     summary[key] = summary.get(key, 0) + 1
 denies = sorted(set(r.get("code") for r in hook_rows if r.get("decision") == "deny"))
 deny_rule = expect.get("deny", "canary")
-deny_ng = [c for c in denies if deny_rule == "canary" and c != "deny.canary"]
+# LD-130 の (6): deny.agent_background（スキルが 1 回だけ呼び直す止め）は、canary と同じく NG に数えない（件数は下の行）
+deny_ng = [c for c in denies if deny_rule == "canary" and c not in ("deny.canary", "deny.agent_background")]
 add("hook.denies", "ng" if deny_ng else "ok", "フックが止めた呼び出しの符号 %s（期待 %s）" % (", ".join(denies) or "なし", deny_rule), summary or None)
+add("hook.agent_background", "info", "hook.jsonl の deny.agent_background の行 %d 件（NG に数えない）"
+    % len([r for r in hook_rows if r.get("code") == "deny.agent_background"]))
 stream_denied = ["%s: %s" % (h.get("hook_name"), (h.get("stderr") or "").strip().splitlines()[0][:120] if (h.get("stderr") or "").strip() else "")
                  for h in hook_events if h.get("exit_code") == 2]
 add("hook.stream", "info", "stream-json の hook_response の exit 2: %d 件" % len(stream_denied), stream_denied or None)

@@ -27,7 +27,7 @@ config-auditor と dependency-analyst の packet も同じループで回るが�
 | subagent_type | `data.packet.subagent_type`（`bug-bounty:` 付き。書き換えない） |
 | description | `data.packet.description` |
 | prompt | `data.packet.prompt`（スクリプトが作る。packet のファイルの絶対パスを含む） |
-| run_in_background | false（同期。結果が次のターンに回ると、取り込みの順が乱れる） |
+| run_in_background | JSON の真偽値の false（引用符で囲まない。同期。結果が次のターンに回ると、取り込みの順が乱れる） |
 
 - 1 回に起動するのは 1 体だけである（B16 は 1 回に 1 つの packet を発行する）。並列に起動しない
 - 起動の回数と再発行の回数の上限はスクリプトが数える。超えると LIMIT_EXCEEDED で止まる

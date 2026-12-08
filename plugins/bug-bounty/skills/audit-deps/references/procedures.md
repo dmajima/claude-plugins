@@ -112,7 +112,7 @@
 ### 処理
 
 1. `display`（「packet p0004 を発行しました（dependency-analyst・依存の段・…）。エージェントの起動 N / 40 回」）を出す
-2. Agent を呼ぶ: `subagent_type` は `data.packet.subagent_type` の文字列のまま（名前空間 `bug-bounty:` を外さない）、`prompt` は `data.packet.prompt` のまま、`description` は `data.packet.description`、`run_in_background: false`
+2. Agent を呼ぶ: `subagent_type` は `data.packet.subagent_type` の文字列のまま（名前空間 `bug-bounty:` を外さない）、`prompt` は `data.packet.prompt` のまま、`description` は `data.packet.description`、`run_in_background` は JSON の真偽値の false（引用符で囲まない。文字列の "false" にしない）
 3. Agent の結果の本文（エージェントの最終の応答）の全体を、`next` の Write の `path` に逐語で書く。最後の ```` ```json ```` ブロックだけを抜き出したり、欄を足し引きしたりしない。Agent の結果が SubagentHandback の案内（`This agent's report was delivered to you as a message from "<agentId>" ...`）だけのときは、そのエージェントから届いた handback の message の全体を書く。案内の文・自分の要約を書かず、message が要約だけでも補わない。SendMessage などで取り戻さない（窓の許可名の外で、フックが止める）。json ブロックが無ければ B20 が不正として扱い、再発行を 1 回だけ促す
 4. `next` の B20 を実行し、`display` を出す
 5. B20 の封筒で分岐する
@@ -125,6 +125,7 @@
 
 - 取り込まなかった項目（`data.rejected`。未検証の引用・packet の外の ID・助言の不明など）を、モデルが直して出し直さない。再発行は B20 の `next` が B17 を示したときだけ
 - B16・B17 が LIMIT_EXCEEDED（終了コード 10）で止まったら、`stop` の 3 要素をそのまま出し、`next` の `session end` に従う（`bug-bounty:orchestrator-audit` の扱い）
+- フックが Agent・Write・Bash を止めたときは、同じ呼び出しを繰り返さず、理由文を示して `bug-bounty:orchestrator-audit` の扱い（session end）に戻る。例外は、Agent が「Agent の run_in_background が JSON の真偽値の false ではありません」の理由で止められたときだけで、同じ subagent_type・description・prompt で、`run_in_background` を JSON の真偽値の false（引用符で囲まない）にして 1 回だけ呼び直す。2 回目も止められたら呼び直さず、この扱いに戻る。ほかの理由で止められたときは呼び直さない
 
 ## 5. 手順の終わり
 

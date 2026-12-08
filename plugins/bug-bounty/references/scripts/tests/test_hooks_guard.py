@@ -9,6 +9,7 @@ import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -152,6 +153,95 @@ class WindowTable(GuardBase):
                     self.assertEqual(decision.lines, [])
 
 
+# LD-130 の (1)(5): Agent の run_in_background。欄・subagent_type が許可の形のまま run_in_background だけが真偽値の false でない形は
+# deny.agent_background（is False で照らす。0・空・null・欄が無いも false と取り違えない）。MISSING は欄が無い形
+AGENT_GOOD = {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": False}
+MISSING = object()
+AGENT_BACKGROUND_VALUES = ("false", "False", "true", "", 0, 1, 0.0, None, True, [], {}, MISSING)
+# 判定の順: 辞書でない・鍵が一覧の外・subagent_type が違うときは、run_in_background の形によらず deny.agent（こちらを先に判定する）
+AGENT_ORDER_ROWS = (
+    ("extra-key", dict(AGENT_GOOD, run_in_background="false", isolation="worktree")),
+    ("extra-key-true", dict(AGENT_GOOD, run_in_background=True, model="opus")),
+    ("bad-subagent", dict(AGENT_GOOD, run_in_background="false", subagent_type="general-purpose")),
+    ("no-namespace", dict(AGENT_GOOD, run_in_background=None, subagent_type="static-reviewer")),
+    ("subagent-not-string", dict(AGENT_GOOD, run_in_background="false", subagent_type=["bug-bounty:static-reviewer"])),
+    ("no-subagent", {"description": "d", "prompt": "p", "run_in_background": "false"}),
+    ("not-object", ["bug-bounty:static-reviewer", "false"]),
+)
+
+
+# デモの確かめ（orchestrator-audit/evals/demo.sh の agents。LD-130 の (6)）が、run_in_background の形で止められた Agent の呼び出しを
+# 見分けるために持つ理由文の決まった部分の代入の行（demo.sh は文字列として読み、実行しない）
+DEMO_REASON = re.compile(r'^background_reason = "([^"\\\n]+)"$', re.MULTILINE)
+
+
+def agent_input(value):
+    """AGENT_GOOD の run_in_background を value にした tool_input（MISSING なら欄を除く）"""
+    tool_input = dict(AGENT_GOOD)
+    if value is MISSING:
+        del tool_input["run_in_background"]
+    else:
+        tool_input["run_in_background"] = value
+    return tool_input
+
+
+class AgentBackground(GuardBase):
+    """LD-130 の (1)(4)(5): 窓の段（錨の無いセッション）の Agent の run_in_background の判定と理由文の 2 行"""
+
+    def assert_background_lines(self, decision):
+        base = safe_io.to_slash(paths.home_base(self.deps))
+        self.assertEqual(len(decision.lines), 2)
+        self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL)
+        self.assertIn(base + "/control/" + SID + "/STOP", decision.lines[1])
+
+    def test_window_rows(self):
+        self.open_window()
+        decision = self.decide(hook_input("Agent", dict(AGENT_GOOD)))
+        self.assertEqual((decision.exit_code, decision.code, decision.lines), (0, "allow.agent", []))
+        for value in AGENT_BACKGROUND_VALUES:
+            with self.subTest(run_in_background="(欄が無い)" if value is MISSING else repr(value)):
+                before = len(self.log_lines())
+                decision = self.decide(hook_input("Agent", agent_input(value)))
+                self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent_background"))
+                self.assert_background_lines(decision)
+                logged = self.log_lines()
+                self.assertEqual(len(logged), before + 1)
+                self.assertEqual((logged[-1]["tool"], logged[-1]["decision"], logged[-1]["code"]), ("Agent", "deny", "deny.agent_background"))
+                self.assertEqual(schema.validate(logged[-1], schema.HOOK_LINE), [])
+
+    def test_order_keeps_deny_agent(self):
+        self.open_window()
+        for name, tool_input in AGENT_ORDER_ROWS:
+            with self.subTest(row=name):
+                decision = self.decide(hook_input("Agent", tool_input))
+                self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent"))
+                self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS["deny.agent"] + guard.DENY_TAIL)
+
+    def test_reason_text(self):
+        # LD-130 の (4): 理由文に書くのは run_in_background の欄の正しい形だけ（許可形の命令・窓を閉じる命令は書かない）。
+        # 括弧は DENY_HEAD・DENY_TAIL の 1 組だけ（入れ子にしない）
+        reason = guard.REASONS["deny.agent_background"]
+        for text in ("run_in_background", "JSON の真偽値の false", "引用符で囲まない false", '文字列の "false"', "true", "欄を省く"):
+            with self.subTest(text=text):
+                self.assertIn(text, reason)
+        for text in ("bash", "window close", "bb.sh", "（", "）", "\n"):
+            with self.subTest(absent=text):
+                self.assertNotIn(text, reason)
+        self.assertNotEqual(reason, guard.REASONS["deny.agent"])
+
+    def test_demo_matches_reason(self):
+        # demo.sh の background_reason は、この理由文の部分で、ほかの理由文には無い（理由文を変えたら demo.sh も直す。ずれると、
+        # デモが呼び直しの前の呼び出しを NG に数えるか、ほかの理由で止められた呼び出しを NG から外す）。代入の行がちょうど 1 つ
+        # 取り出せなければ落とす（空の合格にしない）
+        path = os.path.join(paths.plugin_root(), "skills", "orchestrator-audit", "evals", "demo.sh")
+        with open(path, encoding="utf-8") as handle:
+            found = DEMO_REASON.findall(handle.read())
+        self.assertEqual(len(found), 1, "demo.sh に background_reason の代入の行がちょうど 1 つありません（%d 行）" % len(found))
+        marker = found[0]
+        self.assertIn(marker, guard.REASONS["deny.agent_background"])
+        self.assertEqual([code for code, text in sorted(guard.REASONS.items()) if marker in text], ["deny.agent_background"])
+
+
 class DenyText(GuardBase):
     def test_reason_has_no_allowed_command(self):
         # LD-56 の (1): 理由文は固定の文と停止ファイルの場所だけで、許可形の命令（窓を閉じる命令を含む）を書かない
@@ -162,6 +252,8 @@ class DenyText(GuardBase):
             hook_input("Bash", {"command": 'bash "%s" window close --run %s ' % (ENTRY, RUN)}),
             hook_input("Bash", {"command": B26, "timeout": True}),
             hook_input("Agent", {"subagent_type": "x", "run_in_background": False}),
+            # LD-130 の (4): run_in_background の欄の正しい形だけを書く理由文でも、許可形の命令は書かない
+            hook_input("Agent", dict(AGENT_GOOD, run_in_background="false")),
             b"{",
         )
         base = safe_io.to_slash(paths.home_base(self.deps))
@@ -723,17 +815,29 @@ class Helpers(unittest.TestCase):
         self.assertTrue(guard.nested_key(deep, "command"))
 
     def test_agent_allowed(self):
+        # agent_check: 通すなら None、止めるなら符号（LD-130 の (1)。run_in_background だけが違う形は deny.agent_background）
         allow = guard.load_allowlist()
-        good = {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": False}
-        self.assertTrue(guard.agent_allowed(good, allow))
-        for change in ({"run_in_background": True}, {"run_in_background": None}, {"run_in_background": 0}, {"isolation": "worktree"}, {"model": "x"}):
+        self.assertIsNone(guard.agent_check(dict(AGENT_GOOD), allow))
+        rows = (
+            ({"run_in_background": True}, "deny.agent_background"),
+            ({"run_in_background": None}, "deny.agent_background"),
+            ({"run_in_background": 0}, "deny.agent_background"),
+            ({"run_in_background": "false"}, "deny.agent_background"),
+            ({"isolation": "worktree"}, "deny.agent"),
+            ({"model": "x"}, "deny.agent"),
+            ({"subagent_type": "general-purpose"}, "deny.agent"),
+        )
+        for change, code in rows:
             with self.subTest(change=change):
-                value = dict(good)
+                value = dict(AGENT_GOOD)
                 value.update(change)
-                self.assertFalse(guard.agent_allowed(value, allow))
-        value = dict(good)
+                self.assertEqual(guard.agent_check(value, allow), code)
+        value = dict(AGENT_GOOD)
         del value["run_in_background"]
-        self.assertFalse(guard.agent_allowed(value, allow))
+        self.assertEqual(guard.agent_check(value, allow), "deny.agent_background")
+        for value in (None, "bug-bounty:static-reviewer", ["bug-bounty:static-reviewer"], 0):
+            with self.subTest(tool_input=value):
+                self.assertEqual(guard.agent_check(value, allow), "deny.agent")
 
 
 class AllowlistRules(unittest.TestCase):

@@ -72,7 +72,7 @@ bug-bounty の audit の診断と検証の段（B16 `work next` → Agent → in
 - 出力: エージェントの最終の応答
 - 参照: [references/agents.md](references/agents.md)
 
-Agent を `subagent_type` = `data.packet.subagent_type`・`description` = `data.packet.description`・`prompt` = `data.packet.prompt`・`run_in_background: false` で呼ぶ。値を書き換えない・足さない。subagent_type が `bug-bounty:` 付きの 4 つの名前のどれとも一致しなければ起動せず、呼び出し元の扱いに戻る。
+Agent を `subagent_type` = `data.packet.subagent_type`・`description` = `data.packet.description`・`prompt` = `data.packet.prompt`・`run_in_background` = JSON の真偽値の false（引用符で囲まない）で呼ぶ。値を書き換えない・足さない。subagent_type が `bug-bounty:` 付きの 4 つの名前のどれとも一致しなければ起動せず、呼び出し元の扱いに戻る。フックに止められたときは [references/procedures.md](references/procedures.md) の 6 章に従う。
 
 ### 3. 最終の応答を inbox に書く
 

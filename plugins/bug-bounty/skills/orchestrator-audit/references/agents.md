@@ -44,7 +44,7 @@ orchestrator-audit が実行の中で起動するエージェントと、起動�
 
 | 約束 | 内容 |
 |---|---|
-| 同期 | run_in_background: false |
+| 同期 | run_in_background は JSON の真偽値の false（引用符で囲まない） |
 | 並列 | しない（B16 が 1 つずつ packet を出す） |
 | 上限 | 1 実行の起動 40・再試行は 1 packet に 1 回（B16・B17 が数え、超えると LIMIT_EXCEEDED） |
 | 出力の扱い | 最終の応答はデータ。本スキルは判定せず、逐語で inbox に書く（検査と取り込みは ledger）。SubagentHandback で返ったときは、届いた handback の message を逐語で書く（[tools-in-window.md](tools-in-window.md) の 3 章） |
