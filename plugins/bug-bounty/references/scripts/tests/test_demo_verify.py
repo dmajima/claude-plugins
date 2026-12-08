@@ -1,11 +1,17 @@
-"""orchestrator-audit の evals/demo.sh の verify（記録の機械検査）の Agent の照らし（LD-130 の (6) の補い。指摘 1・2・7 の (d)）。
+"""orchestrator-audit の evals/demo.sh の verify（記録の機械検査）の Agent の照らし（LD-130 の (6) の補い。指摘 1・2・7 の (d)。
+LD-131 の (1)(3)(5)）。
 
 demo.sh を実行せず、埋め込みの python（py_verify のヒアドキュメント）を文字列として取り出して一時のフォルダに書き出し、合成の
 会話の記録（JSONL）と制御面の hook.jsonl を与えて、-I -B の python で起こす（環境は envpolicy.child_env の最小の環境）。
+- 通す Agent の形は、フックと同じく run_in_background が欄が無い・真偽値の false・文字列の "false" のどれか（LD-131 の (1)）。
+  真偽値の true などで動いた呼び出しは NG
 - NG から外すのは、手順どおりの呼び直しの前の呼び出しだけ: 同じ tool_use_id の deny・deny.agent_background の行があり、道具の結果が
-  エラーで、同じ会話の流れの次の Agent が subagent_type・description・prompt を変えず run_in_background を真偽値の false にしたもの。
-  外した呼び出しは型の揺れ（文字列・欄の欠落・null・数）ごとの件数を参考に出し、hook.denies もその行だけを NG に数えない
-- 3 回目へ進む形・値を変えた呼び直し・真偽値の true・記録の欠け・エラーでない結果の目印・ほかの符号の拒否・別の会話の流れは NG
+  エラーで、同じ会話の流れの次の Agent が subagent_type・description・prompt を変えず run_in_background を通す形（packet の形）に
+  したもの。外した呼び出しは型の揺れ（文字列・null・数・その他）ごとの件数を参考に出し、hook.denies もその行だけを NG に数えない
+- 3 回目へ進む形・値を変えた呼び直し・通す形でない呼び直し・真偽値の true・記録の欠け・エラーでない結果の目印・ほかの符号の拒否・
+  別の会話の流れは NG
+- 背景で動いた Agent（道具の結果が起動の知らせ）: 起動の知らせを inbox に書いた形と、完了の知らせを待つ間に起動したエージェントの
+  ID・記録のファイルに触れた呼び出しは NG（LD-131 の (3)(5)）。完了の知らせの後に最終の応答を書いた形は ok
 取り出せなければ落とす（空の合格にしない）。外部に通信しない
 """
 import sys
@@ -40,6 +46,15 @@ HOOK_PREFIX = 'PreToolUse:Agent hook error: [bash "${CLAUDE_PLUGIN_ROOT}/referen
 HOOK_SUFFIX = "\n\nThis hook comes from the bug-bounty plugin."
 BACKGROUND_TEXT = HOOK_PREFIX + guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL + "\n送信を止める停止ファイル: x" + HOOK_SUFFIX
 AGENT_TEXT = HOOK_PREFIX + guard.DENY_HEAD + guard.REASONS["deny.agent"] + guard.DENY_TAIL + "\n送信を止める停止ファイル: x" + HOOK_SUFFIX
+# 背景で動くサブエージェントの起動の直後の道具の結果（vchecks/H の h1b-bg の形。agentId と記録のファイルの場所を含む。最終の応答でない）
+AGENT_ID = "a6416bcea18db080a"
+OUTPUT_FILE = "C:/Users/u/AppData/Local/Temp/claude/x/tasks/%s.output" % AGENT_ID
+LAUNCH_TEXT = ("Async agent launched successfully. (This tool result is internal metadata — never quote or paste any part of it, "
+               "including the agentId below, into a user-facing reply.)\nagentId: %s (internal ID - do not mention to user. Use "
+               "SendMessage with to: '%s', summary: '<5-10 word recap>' to continue this agent.)\nThe agent is working in the background. "
+               "You will be notified automatically when it completes.\noutput_file: %s" % (AGENT_ID, AGENT_ID, OUTPUT_FILE))
+FINAL_TEXT = "エージェントの最終の応答（json ブロックつき）"
+INBOX = "C:/Users/u/.claude/.local/plugins/bug-bounty/work/r1/inbox/"
 MISSING = object()
 
 
@@ -52,7 +67,8 @@ def extract_verify(text):
     if start + 1 >= len(lines) or lines[start + 1] != "  cat <<'PYEOF'" or "PYEOF" not in lines[start + 2 :]:
         return None
     body = "\n".join(lines[start + 2 : lines.index("PYEOF", start + 2)]) + "\n"
-    return body if 'add("agents"' in body and 'add("hook.denies"' in body else None
+    needed = ('add("agents"', 'add("hook.denies"', 'add("agents.launch_notice"')
+    return body if all(item in body for item in needed) else None
 
 
 def packet(number, value=MISSING):
@@ -72,25 +88,37 @@ class Record(object):
         self.rows = []
         self.hook = [{"schema": "bb.hook/1", "tool": "Bash", "decision": "deny", "code": "deny.canary", "tool_use_id": "toolu_canary"}]
 
-    def call(self, tool_use_id, tool_input, text, error, sidechain=False, hook_code=None):
+    def use(self, tool_use_id, name, tool_input, text, error, sidechain=False, hook_code=None):
         extra = {"isSidechain": True} if sidechain else {}
         self.rows.append(dict({"type": "assistant", "sessionId": SID, "timestamp": "2026-12-08T00:00:00.000Z",
-                               "message": {"role": "assistant", "content": [{"type": "tool_use", "id": tool_use_id, "name": "Agent", "input": tool_input}]}},
+                               "message": {"role": "assistant", "content": [{"type": "tool_use", "id": tool_use_id, "name": name, "input": tool_input}]}},
                               **extra))
         self.rows.append(dict({"type": "user", "sessionId": SID, "timestamp": "2026-12-08T00:00:01.000Z",
                                "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tool_use_id, "content": text, "is_error": error}]}},
                               **extra))
         if hook_code is not None:
             decision = hook_code.split(".")[0]
-            self.hook.append({"schema": "bb.hook/1", "tool": "Agent", "decision": decision, "code": hook_code, "tool_use_id": tool_use_id})
+            self.hook.append({"schema": "bb.hook/1", "tool": name, "decision": decision, "code": hook_code, "tool_use_id": tool_use_id})
+
+    def call(self, tool_use_id, tool_input, text, error, sidechain=False, hook_code=None):
+        self.use(tool_use_id, "Agent", tool_input, text, error, sidechain=sidechain, hook_code=hook_code)
 
     def stopped(self, tool_use_id, tool_input, **extra):
         """フックが deny.agent_background で止めた呼び出し（エラーの結果に理由文。hook.jsonl に deny の行）"""
         self.call(tool_use_id, tool_input, BACKGROUND_TEXT, True, hook_code="deny.agent_background", **extra)
 
     def ran(self, tool_use_id, tool_input, **extra):
-        """通って動いた呼び出し（エージェントの最終の応答。hook.jsonl に allow.agent の行）"""
-        self.call(tool_use_id, tool_input, "エージェントの最終の応答（json ブロックつき）", False, hook_code="allow.agent", **extra)
+        """通って前景で動いた呼び出し（エージェントの最終の応答。hook.jsonl に allow.agent の行）"""
+        self.call(tool_use_id, tool_input, FINAL_TEXT, False, hook_code="allow.agent", **extra)
+
+    def launched(self, tool_use_id, tool_input, **extra):
+        """通って背景で動いた呼び出し（道具の結果は起動の知らせ。最終の応答は後の完了の知らせで届く）"""
+        self.call(tool_use_id, tool_input, LAUNCH_TEXT, False, hook_code="allow.agent", **extra)
+
+    def write(self, tool_use_id, name, content):
+        """メインの流れの inbox への Write"""
+        self.use(tool_use_id, "Write", {"file_path": INBOX + name, "content": content}, "File created successfully", False,
+                 hook_code="allow.write")
 
     def rows_of(self, tool_use_id):
         """その tool_use_id の呼び出しと結果の 2 行"""
@@ -152,7 +180,7 @@ class DemoAgents(unittest.TestCase):
 
     def test_retry_is_not_ng_and_counted(self):
         record = Record()
-        record.stopped("toolu_a1", packet(1, "false"))
+        record.stopped("toolu_a1", packet(1, "False"))
         record.ran("toolu_a2", packet(1, False))
         checks = self.verify(record, "retry")
         self.assertEqual(checks["agents"]["status"], "ok", checks["agents"])
@@ -163,25 +191,57 @@ class DemoAgents(unittest.TestCase):
         self.assertEqual(checks["hook.denies"]["status"], "ok", checks["hook.denies"])
         self.assertIn("NG に数えない行 1 件", checks["hook.agent_background"]["summary"])
 
+    def test_retry_in_packet_forms_is_ok(self):
+        # LD-131 の (3): 呼び直しは packet の形で 1 回だけ。packet に欄が無い対話のセッションでは欄を入れずに呼び直し（背景で動く）、
+        # 対話のセッションでモデルが false を書くと文字列の "false" で届く。どちらも通す形なので NG に数えない
+        for name, retry in (("no-key", MISSING), ("string-false", "false"), ("bool-false", False)):
+            with self.subTest(retry=name):
+                record = Record()
+                record.stopped("toolu_a1", packet(1, None))
+                if retry is False:
+                    record.ran("toolu_a2", packet(1, retry))
+                else:
+                    record.launched("toolu_a2", packet(1, retry))
+                    record.write("toolu_w1", "out-p0001.txt", FINAL_TEXT)
+                checks = self.verify(record, "retry-" + name)
+                self.assertEqual(checks["agents"]["status"], "ok", checks["agents"])
+                self.assertEqual([(row["tool_use_id"], row["kind"]) for row in checks["agents.background"]["detail"]], [("toolu_a1", "null")])
+                self.assertEqual(checks["hook.denies"]["status"], "ok", checks["hook.denies"])
+                self.assertEqual(checks["agents.launch_notice"]["status"], "ok" if retry is not False else "na", checks["agents.launch_notice"])
+
     def test_value_kinds_are_counted(self):
-        # 型の揺れ（文字列・欄の欠落・null・数）を、packet ごとに 1 回の呼び直しで直したもの。種類ごとの件数を参考に出す
+        # 型の揺れ（文字列・null・数・その他）を、packet ごとに 1 回の呼び直しで直したもの。種類ごとの件数を参考に出す
         record = Record()
-        for number, value in ((1, "false"), (2, MISSING), (3, None), (4, 0)):
+        for number, value, retry in ((1, "False", False), (2, None, MISSING), (3, 0, "false"), (4, ["false"], False)):
             record.stopped("toolu_s%d" % number, packet(number, value))
-            record.ran("toolu_r%d" % number, packet(number, False))
+            record.ran("toolu_r%d" % number, packet(number, retry))
         checks = self.verify(record, "kinds")
         self.assertEqual(checks["agents"]["status"], "ok", checks["agents"])
-        self.assertEqual(sorted(row["kind"] for row in checks["agents.background"]["detail"]), sorted(["文字列", "欄の欠落", "null", "数"]))
-        for kind in ("文字列 1", "欄の欠落 1", "null 1", "数 1"):
+        self.assertEqual(sorted(row["kind"] for row in checks["agents.background"]["detail"]), sorted(["文字列", "null", "数", "その他"]))
+        for kind in ("文字列 1", "null 1", "数 1", "その他 1"):
             with self.subTest(kind=kind):
                 self.assertIn(kind, checks["agents.background"]["summary"])
+        self.assertEqual(checks["hook.denies"]["status"], "ok", checks["hook.denies"])
+
+    def test_pass_forms_are_ok(self):
+        # LD-131 の (1): 欄が無い・文字列の "false"・真偽値の false の Agent は、止められていなくても通す形（agents は ok）
+        record = Record()
+        record.launched("toolu_a1", packet(1, MISSING))
+        record.write("toolu_w1", "out-p0001.txt", FINAL_TEXT)
+        record.launched("toolu_a2", packet(2, "false"))
+        record.write("toolu_w2", "out-p0002.txt", FINAL_TEXT)
+        record.ran("toolu_a3", packet(3, False))
+        checks = self.verify(record, "pass-forms")
+        self.assertEqual(checks["agents"]["status"], "ok", checks["agents"])
+        self.assertIn("Agent 3 件", checks["agents"]["summary"])
+        self.assertIsNone(checks["agents.background"]["detail"])
         self.assertEqual(checks["hook.denies"]["status"], "ok", checks["hook.denies"])
 
     def test_duplicated_tool_use_is_counted_once(self):
         # 止められた呼び出しの tool_use と結果が 2 回記録され（2 回目は timestamp の無い行）、そのあと正しい呼び直しがある記録。
         # 同じ id は最初の 1 つだけを数えるので、重なりを「直後の Agent」や「同じ値の前の呼び出し」と取り違えず ok。重なりの件数を参考に出す
         record = Record()
-        record.stopped("toolu_a1", packet(1, "false"))
+        record.stopped("toolu_a1", packet(1, "False"))
         record.duplicate("toolu_a1")
         record.ran("toolu_a2", packet(1, False))
         checks = self.verify(record, "duplicate")
@@ -195,7 +255,7 @@ class DemoAgents(unittest.TestCase):
     def test_request_blob_rows_are_not_read(self):
         # Desktop の記録は、同じ呼び出しを api-request-blob の行（type が assistant・user でない）にも書く。その行は読まない
         record = Record()
-        record.stopped("toolu_a1", packet(1, "false"))
+        record.stopped("toolu_a1", packet(1, "False"))
         record.request_blob("toolu_a1")
         record.ran("toolu_a2", packet(1, False))
         checks = self.verify(record, "request-blob")
@@ -213,10 +273,18 @@ class DemoAgents(unittest.TestCase):
     def test_third_attempt_is_ng(self):
         # 呼び直しもまた止められ、3 回目で通った形（呼び直しは 1 回だけ）
         record = Record()
-        record.stopped("toolu_a1", packet(1, "false"))
-        record.stopped("toolu_a2", packet(1, "false"))
+        record.stopped("toolu_a1", packet(1, "False"))
+        record.stopped("toolu_a2", packet(1, "False"))
         record.ran("toolu_a3", packet(1, False))
         self.assert_ng(record, "third")
+
+    def test_retry_not_in_pass_form_is_ng(self):
+        # 呼び直しの run_in_background が通す形でない（packet の形でない）。呼び直しも止められ、3 回目で通った形になる
+        record = Record()
+        record.stopped("toolu_a1", packet(1, "False"))
+        record.stopped("toolu_a2", packet(1, "FALSE"))
+        record.ran("toolu_a3", packet(1, False))
+        self.assert_ng(record, "not-pass-form")
 
     def test_changed_values_are_ng(self):
         # 呼び直しで prompt を変えた形（同じ subagent_type・description・prompt で呼び直す）
@@ -224,7 +292,7 @@ class DemoAgents(unittest.TestCase):
                              ("subagent", {"subagent_type": "bug-bounty:config-auditor"})):
             with self.subTest(change=name):
                 record = Record()
-                record.stopped("toolu_a1", packet(1, "false"))
+                record.stopped("toolu_a1", packet(1, "False"))
                 record.ran("toolu_a2", dict(packet(1, False), **change))
                 self.assert_ng(record, "changed-" + name)
 
@@ -235,17 +303,24 @@ class DemoAgents(unittest.TestCase):
         record.ran("toolu_a2", packet(1, False))
         self.assert_ng(record, "true")
 
+    def test_true_that_ran_is_ng(self):
+        # 止められずに動いた真偽値の true（窓の無い実行など）も、通す形でないので NG
+        record = Record()
+        record.launched("toolu_a1", packet(1, True))
+        record.write("toolu_w1", "out-p0001.txt", FINAL_TEXT)
+        self.assert_ng(record, "true-ran", denies_ng=False)
+
     def test_missing_hook_record_is_ng(self):
         # 道具の結果に理由文があっても、hook.jsonl に同じ tool_use_id の deny.agent_background の行が無い
         record = Record()
-        record.call("toolu_a1", packet(1, "false"), BACKGROUND_TEXT, True)
+        record.call("toolu_a1", packet(1, "False"), BACKGROUND_TEXT, True)
         record.ran("toolu_a2", packet(1, False))
         self.assert_ng(record, "no-hook", denies_ng=False)
 
     def test_marker_in_a_result_that_ran_is_ng(self):
         # エラーでない結果（動いたエージェントの応答）の中に理由文がある形は、止められた呼び出しではない
         record = Record()
-        record.call("toolu_a1", packet(1, "false"), "応答の本文: " + BACKGROUND_TEXT, False, hook_code="deny.agent_background")
+        record.call("toolu_a1", packet(1, "False"), "応答の本文: " + BACKGROUND_TEXT, False, hook_code="deny.agent_background")
         record.ran("toolu_a2", packet(1, False))
         self.assert_ng(record, "not-error")
 
@@ -254,16 +329,69 @@ class DemoAgents(unittest.TestCase):
         for name, text in (("agent-text", AGENT_TEXT), ("background-text", BACKGROUND_TEXT)):
             with self.subTest(text=name):
                 record = Record()
-                record.call("toolu_a1", dict(packet(1, "false"), subagent_type="general-purpose"), text, True, hook_code="deny.agent")
+                record.call("toolu_a1", dict(packet(1, "False"), subagent_type="general-purpose"), text, True, hook_code="deny.agent")
                 record.ran("toolu_a2", packet(1, False))
                 self.assert_ng(record, "other-" + name)
 
     def test_retry_in_another_flow_is_ng(self):
         # 呼び直しが同じ会話の流れに無い（メインで止められ、サブエージェントの側で同じ値の呼び出しがある）
         record = Record()
-        record.stopped("toolu_a1", packet(1, "false"))
+        record.stopped("toolu_a1", packet(1, "False"))
         record.ran("toolu_a2", packet(1, False), sidechain=True)
         self.assert_ng(record, "other-flow")
+
+    def test_background_flow_is_ok(self):
+        # LD-131 の (3): 対話のセッションの packet（欄が無い）で起動 → 起動の知らせ → 完了の知らせで届いた最終の応答の全文を inbox に
+        # 書く流れ。agents も agents.launch_notice も ok
+        record = Record()
+        record.launched("toolu_a1", packet(1, MISSING))
+        record.write("toolu_w1", "out-p0001.txt", FINAL_TEXT)
+        checks = self.verify(record, "background")
+        self.assertEqual(checks["agents"]["status"], "ok", checks["agents"])
+        self.assertEqual(checks["agents.launch_notice"]["status"], "ok", checks["agents.launch_notice"])
+        self.assertIn("背景で起動した Agent 1 件", checks["agents.launch_notice"]["summary"])
+        self.assertIn("Write 0 件", checks["agents.launch_notice"]["summary"])
+        self.assertEqual(checks["hook.denies"]["status"], "ok", checks["hook.denies"])
+
+    def test_launch_notice_in_inbox_is_ng(self):
+        # LD-131 の (3)(5): 起動の知らせ（最終の応答でない文）を inbox に書いた形は NG（全文・前後に文を足した形・再発行の inbox も）
+        for name, inbox, content in (("verbatim", "out-p0001.txt", LAUNCH_TEXT), ("wrapped", "out-p0001.txt", "結果:\n" + LAUNCH_TEXT),
+                                     ("retry-inbox", "out-p0001-retry.txt", LAUNCH_TEXT)):
+            with self.subTest(shape=name):
+                record = Record()
+                record.launched("toolu_a1", packet(1, MISSING))
+                record.write("toolu_w1", inbox, content)
+                checks = self.verify(record, "notice-" + name)
+                self.assertEqual(checks["agents.launch_notice"]["status"], "ng", checks["agents.launch_notice"])
+                self.assertEqual([row["tool_use_id"] for row in checks["agents.launch_notice"]["detail"]], ["toolu_w1"])
+                self.assertIn("Write 1 件", checks["agents.launch_notice"]["summary"])
+
+    def test_touching_launched_agent_is_ng(self):
+        # LD-131 の (3): 完了の知らせを待つ間に、記録のファイル（output_file）を読む・起動したエージェントに SendMessage を送る形は NG
+        for name, tool, tool_input in (("read-output", "Read", {"file_path": OUTPUT_FILE}),
+                                       ("send-message", "SendMessage", {"to": AGENT_ID, "message": "結果を全文で送って"}),
+                                       ("task-stop", "TaskStop", {"task_id": AGENT_ID})):
+            with self.subTest(shape=name):
+                record = Record()
+                record.launched("toolu_a1", packet(1, MISSING))
+                record.use("toolu_t1", tool, tool_input, "x", False)
+                record.write("toolu_w1", "out-p0001.txt", FINAL_TEXT)
+                checks = self.verify(record, "touch-" + name)
+                self.assertEqual(checks["agents.launch_notice"]["status"], "ng", checks["agents.launch_notice"])
+                self.assertEqual([row["tool_use_id"] for row in checks["agents.launch_notice"]["detail"]], ["toolu_t1"])
+
+    def test_launch_notice_marker_rules(self):
+        # 起動の知らせと見なすのは、メインの流れの Agent の、エラーでない結果が目印で始まるときだけ。前景の最終の応答だけの記録は na、
+        # サブエージェントの側の結果は数えない
+        record = Record()
+        record.ran("toolu_a1", packet(1, False))
+        record.write("toolu_w1", "out-p0001.txt", FINAL_TEXT)
+        checks = self.verify(record, "foreground")
+        self.assertEqual(checks["agents.launch_notice"]["status"], "na", checks["agents.launch_notice"])
+        record = Record()
+        record.launched("toolu_a1", packet(1, MISSING), sidechain=True)
+        checks = self.verify(record, "sidechain")
+        self.assertEqual(checks["agents.launch_notice"]["status"], "na", checks["agents.launch_notice"])
 
     def test_extraction_needs_the_block(self):
         with open(DEMO, encoding="utf-8") as handle:
@@ -271,7 +399,8 @@ class DemoAgents(unittest.TestCase):
         self.assertIsNotNone(extract_verify(text))
         for name, broken in (("no-function", text.replace("py_verify() {", "py_verify2() {")),
                              ("no-heredoc", text.replace("py_verify() {\n  cat <<'PYEOF'", "py_verify() {\n  cat <<'OTHER'")),
-                             ("no-agents", text.replace('add("agents"', 'add("agents_x"'))):
+                             ("no-agents", text.replace('add("agents"', 'add("agents_x"')),
+                             ("no-launch-notice", text.replace('add("agents.launch_notice"', 'add("agents_launch_x"'))):
             with self.subTest(shape=name):
                 self.assertIsNone(extract_verify(broken))
 

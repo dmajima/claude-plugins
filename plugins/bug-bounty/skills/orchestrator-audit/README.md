@@ -152,8 +152,8 @@ sequenceDiagram
   B-->>O: 封筒（display・next・data）
   O->>U: display をそのまま表示
   O->>B: next の命令（canary・引数・開始前の検査）
-  O->>S: 段の始めに Skill・packet ごとに Agent（同期）
-  S-->>O: 最終の応答
+  O->>S: 段の始めに Skill・packet ごとに Agent（packet の形）
+  S-->>O: 最終の応答（背景で動いたときは完了の知らせで届く）
   O->>B: inbox に書いて ledger ingest
   O->>U: 質問（next が求めたときだけ）
   O->>S: 報告書の段（audit-report だけが report render を実行）

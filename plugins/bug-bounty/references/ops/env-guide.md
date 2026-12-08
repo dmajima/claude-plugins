@@ -25,6 +25,7 @@
 - acceptEdits の `-p` で効いた許可の規則（スキルとパスの名前で絞れる）: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の `Read(//c/<プラグインのパス>/**)`（Windows の形。2.3）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。Skill だけを許すと、references の Read（作業ディレクトリの外）と bb.sh の Bash が権限の確認で止められる。3 つを許しても、上の作業フォルダへの Write で止まる
 - B01 は入口のスキルの起動の部品（`<プラグインのパス>/skills/orchestrator-audit/scripts/bb-start.sh`。点検は `skills/maintain-references/scripts/bb-start.sh`）で起動する。B01 を事前に許すときは、その綴りの `Bash(bash "<部品のパス>":*)` も要る（この綴りの規則は実機で未確認）
 - 対話の default での確認の出方（作業フォルダへの Write の確認を含む）は確かめているところで、作業フォルダの置き場所はその結果で決める（いまの置き場所は変えていない）
+- 対話のセッション（CLI の対話・Desktop の Code の面）では、診断のサブエージェントは背景で動く（Claude Code の Agent の道具に前景を選ぶ欄が無い。`-p` は packet の指定で前景で動く）。スキルは完了の知らせを待ってから次へ進むので、待つ間に別の作業を頼まない（割り込むと手順が乱れ、診断が止まることがある）。背景のサブエージェントの道具の呼び出しにも窓のフックが掛かり、診断の後（窓を閉じた後）は封印のモードで読み取りの道具などだけになる（`../safety/window.md` の 8 章）。対象が作業ディレクトリの外にあるとき、背景のサブエージェントの対象の読み取りに許可の確認が出るか、権限のモードで決まるかは、版と権限のモードによる（2.4）
 
 ### 2.2 設定の推奨
 
@@ -60,6 +61,7 @@
 | Read の file_path の trim（先頭の空白・全角空白・BOM・タブを除いてから開くか） | `-p` の default で、モデルが先頭に空白・全角空白・BOM・タブを付けた file_path は、PreToolUse のフックに渡る前に除かれ、区切りを `\` にした絶対パスになり、その形で開いた（Windows・2.1.317・確認日 2026-11-24）。Linux・macOS は未確認 |
 | SessionStart の systemMessage の表示（封印を戻せなかった旨が利用者に見えるか） | `-p` では表示されない（text の出力にも stream-json の本文にも出ず、`--include-hook-events` のフックのイベントの中にだけある。Windows・2.1.317・確認日 2026-11-24）。対話の CLI では、会話の記録に hook_system_message として残る（Windows・確認日 2026-11-30） |
 | SessionEnd・SessionStart のフック（封印を移す・戻す） | `-p` で確かめた（Windows・2.1.317・確認日 2026-11-24）: 始めは source=startup。`--resume <id>` と `--continue` は同じ session_id で source=resume。`--resume <id> --fork-session` は新しい session_id で source=fork（入力に元の id は無く、封印の記録が無いので戻らない）。SessionEnd は reason=other で動いた。対話の CLI（Windows・確認日 2026-11-30）: /exit・Ctrl+C の 2 回・Ctrl+D は SessionEnd の reason=prompt_input_exit。--continue と --resume は同じ session_id で source=resume。/clear は SessionEnd の reason=clear の後に、新しい session_id で source=clear。--continue --fork-session は新しい session_id で source=fork。ターミナルのウィンドウを閉じたときは SessionEnd が来なかった。Desktop の Code の面（6.28899.6・同梱の 2.1.330・確認日 2026-11-30）: セッションを画面で終えると SessionEnd の reason=other。アプリを終えたときは SessionEnd が来ず、再起動の後に開くと同じ session_id で source=resume。未確認: SDK の再開の値。SessionStart は startup・clear のほか（resume・compact・fork・未知の値）で、同じ session_id の記録があれば封印に戻す。SessionEnd が来ない終わり方（ターミナルのウィンドウを閉じる・Desktop のアプリを終える・異常終了）では封印が残る（`incident.md` の 4 章の 5） |
+| 背景で動くサブエージェント | 対話のセッションの Agent の道具に run_in_background の欄が無く、サブエージェントは常に背景で動く（Desktop の Code の面〔同梱の Claude Code 2.1.317〕と CLI の対話の会話の記録の道具の定義。確認日 2026-12-08）。`-p`（Windows・2.1.335・確認日 2026-12-09）: run_in_background を入れない Agent は背景で動き、道具の結果は起動の知らせ（Async agent launched）で、最終の応答は完了の知らせで全文が届いた。サブエージェントの道具の呼び出しにも PreToolUse・PostToolUse のフックが掛かり、入力に agent_id と agent_type があった。背景のサブエージェントは許可の確認を出せず、作業ディレクトリの外のファイルの Read は許可されなかった（`-p` の前景も作業ディレクトリの外は許可されなかった）。対話のセッションでの完了の知らせの形と長さの上限・許可の確認の出方は未確認 |
 | 利用者の「!」（シェルのモード）の命令 | フックを通らない（PreToolUse が来ない。会話の記録には bash-input と bash-stdout が残る。Windows の対話の CLI・確認日 2026-11-30）。フックが見るのはモデルの道具の呼び出しだけ |
 
 - 動的確認の可否は版ではなく能力（窓を開く前の canary の記録）で決める。版は表示だけに使う

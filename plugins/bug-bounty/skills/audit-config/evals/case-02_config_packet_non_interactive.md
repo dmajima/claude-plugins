@@ -15,7 +15,7 @@
 
 ### Phase 1: 処理
 
-- case-01 と同じ手順（config-auditor の同期の起動 → 逐語の Write → B20）で処理する
+- case-01 と同じ手順（config-auditor の packet の形の起動 → 逐語の Write → B20）で処理する
 - 途中で利用者に確認を求めない。AskUserQuestion を 1 回も呼ばない
 
 ### Phase 2: 次の封筒

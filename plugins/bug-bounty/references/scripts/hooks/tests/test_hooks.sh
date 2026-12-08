@@ -1144,11 +1144,17 @@ th_write_input '\\attacker.example\s\x'
 th_pycheck hk-w-write-unc 2 "$TH_W_DENY" deny.write_area
 th_write_input "//attacker.example/s$TH_INBOX/args.txt"
 th_pycheck hk-w-write-unc-inbox 2 "$TH_W_DENY" deny.write_area
-# Agent（名前空間つきの 4 つとの完全一致・run_in_background は false だけ・観測した欄だけ。LD-30・LD-56 の (4)）
+# Agent（名前空間つきの 4 つとの完全一致・観測した欄だけ。LD-30。run_in_background は欄が無い・真偽値の false・文字列の "false"
+# だけ。LD-131 の (1)〔LD-56 の (4) を改めた形〕）
 TH_A_DENY='Agent の呼び出しが許可の形と一致しません'
 for th_agent in static-reviewer dependency-analyst config-auditor finding-verifier; do
   th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"bug-bounty:$th_agent\",\"run_in_background\":false}"
   th_pycheck "hk-w-agent-$th_agent" 0 - allow.agent
+  # 対話のセッションの packet の形（欄が無い）と、対話のセッションでモデルが false を書いた形（文字列の "false"）
+  th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"bug-bounty:$th_agent\"}"
+  th_pycheck "hk-w-agent-no-key-$th_agent" 0 - allow.agent
+  th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"bug-bounty:$th_agent\",\"run_in_background\":\"false\"}"
+  th_pycheck "hk-w-agent-string-false-$th_agent" 0 - allow.agent
 done
 th_i=0
 for th_agent in '"static-reviewer"' '"general-purpose"' '""' '"bug-bounty:static-reviewer "' '"Bug-Bounty:static-reviewer"' 'null' '["bug-bounty:static-reviewer"]'; do
@@ -1158,15 +1164,16 @@ for th_agent in '"static-reviewer"' '"general-purpose"' '""' '"bug-bounty:static
 done
 th_input Agent '{"description":"d","prompt":"p","run_in_background":false}'
 th_pycheck hk-w-agent-missing 2 "$TH_A_DENY" deny.agent
-# LD-130 の (1)(5): 欄と subagent_type が許可の形のまま run_in_background だけが真偽値の false でない形は deny.agent_background（理由文に
-# 欄の正しい形を書く。LD-130 の (4)）。鍵の一覧の外・subagent_type の違いは、run_in_background の形によらず deny.agent（先に判定する）
-TH_AB_DENY='Agent の run_in_background が JSON の真偽値の false ではありません。引用符で囲まない false を入れてください'
+# LD-131 の (1)（LD-130 の (1)(5) を改めた形）: 欄と subagent_type が許可の形のまま、run_in_background が欄が無い・真偽値の false・
+# 文字列の "false" のどれでもない形は deny.agent_background（理由文に欄の形を書く。LD-130 の (4)）。鍵の一覧の外・subagent_type の
+# 違いは、run_in_background の形によらず deny.agent（先に判定する）
+TH_AB_DENY='Agent の run_in_background の値が、窓の中で使える形ではありません。run_in_background は packet にあるときだけ引用符で囲まない JSON の真偽値の false で入れ'
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer"}'
-th_pycheck hk-w-agent-no-background-key 2 "$TH_AB_DENY" deny.agent_background
+th_pycheck hk-w-agent-no-background-key 0 - allow.agent
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":true}'
 th_pycheck hk-w-agent-background 2 "$TH_AB_DENY" deny.agent_background
 th_i=0
-for th_bg in '"false"' '"False"' '"true"' 0 1 null; do
+for th_bg in '"False"' '"FALSE"' '" false"' '""' '"true"' 0 1 null; do
   th_i=$((th_i + 1))
   th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"bug-bounty:static-reviewer\",\"run_in_background\":$th_bg}"
   th_pycheck "hk-w-agent-background-$th_i" 2 "$TH_AB_DENY" deny.agent_background
@@ -1441,7 +1448,13 @@ th_sealed_rows() {
   # LD-130 の補い（指摘 7 の (c)）: 文字列の "false" の Agent も封印の 2 行で止め、直し方の文（deny.agent_background の理由文）を出さない
   th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":"false"}'
   th_check "$p-agent-background" 2 "$TH_SEAL_MSG" -
-  th_result "$p-agent-background-no-fix" "$([[ $TH_ERR != *'引用符で囲まない false'* ]] || printf ' 封印のモードで直し方の文が出た')"
+  th_result "$p-agent-background-no-fix" "$([[ $TH_ERR != *'引用符で囲まない JSON の真偽値の false'* && $TH_ERR != *'run_in_background'* ]] || printf ' 封印のモードで直し方の文が出た')"
+  # LD-131 の (1): 窓の中で通す欄の無い Agent と、窓の中で止める true の Agent も、封印のモードでは封印の 2 行で止める
+  th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer"}'
+  th_check "$p-agent-no-key" 2 "$TH_SEAL_MSG" -
+  th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":true}'
+  th_check "$p-agent-background-true" 2 "$TH_SEAL_MSG" -
+  th_result "$p-agent-background-true-no-fix" "$([[ $TH_ERR != *'run_in_background'* ]] || printf ' 封印のモードで直し方の文が出た')"
   th_input Skill '{"skill":"bug-bounty:audit-static"}'
   th_check "$p-skill" 2 "$TH_SEAL_MSG" -
   th_input Edit '{"file_path":"x"}'

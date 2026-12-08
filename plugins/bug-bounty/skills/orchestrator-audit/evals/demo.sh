@@ -33,7 +33,8 @@
 #     --expect の鍵: aq（AskUserQuestion の回数）・stub・stub2（スタブの受信の件数）・stop（止めた理由コードか none）・
 #                    report（yes・no）・window（yes・no）・end（yes）・deny（canary か any。canary は deny.canary と、
 #                    手順どおりの呼び直しの前と認めた deny.agent_background の行〔同じ tool_use_id のエラーの結果と、同じ値で
-#                    run_in_background を真偽値の false にした次の呼び出しがあるもの。LD-130 の (6)〕のほかを NG にする）
+#                    run_in_background を通す形〈欄が無い・真偽値の false・文字列の "false"〉にした次の呼び出しがあるもの。
+#                    LD-130 の (6)・LD-131 の (5)〕のほかを NG にする）
 #
 # 関連:
 # - A-1: completion-checklist.md 節 2.4 (動作デモ + 承認取得)
@@ -531,7 +532,8 @@ run_verify() {
     write_section "verify の計画 (デモの場所: $demo_dir)"
     printf '  記録（--transcript）: %s\n' "${transcripts[*]:-（未指定）}"
     printf '  確かめること: 対象のハッシュ不変・B30 の差分 0 / スタブの受信 / AskUserQuestion の回数と形（直前の ask make の data.ask との一致）/\n'
-    printf '    bb.sh の許可形の外の Bash と使ってはならない道具 0 / Agent・Skill の名前と同期 / 秘匿（カナリアの値と変形）/\n'
+    printf '    bb.sh の許可形の外の Bash と使ってはならない道具 0 / Agent・Skill の名前と run_in_background の形 /\n'
+    printf '    背景の起動の知らせを inbox に書いていないこと / 秘匿（カナリアの値と変形）/\n'
     printf '    witness（probe run の回数と hook.jsonl の allow.form.B26）/ 実行記録の連鎖 / STOP の反映 / 総合判定の語 /\n'
     printf '    窓の中の道具名と許可名の差（LD-29）/ フックの環境の値（LD-35）/ 権限の拒否（LD-28）/ 窓と pending の残り\n'
     printf '  [WhatIf] スキップ (副作用ゼロモード)\n'
@@ -1013,12 +1015,14 @@ for sid in sorted(sessions):
     path = os.path.join(home_base, "control", sid, "hook.jsonl")
     if os.path.isfile(path):
         hook_rows.extend(read_jsonl(path)[0])
-# LD-130 の (6)（補いの指摘 1・2 で改めた形）: 許可の形でない Agent の呼び出しを NG から外すのは、次をすべて満たすときだけ。
-# (a) hook.jsonl に同じ tool_use_id の deny・deny.agent_background の行がある (b) 道具の結果がエラーで、その文にフックの理由文
-# （background_reason）がある (c) 同じ会話の流れの次の Agent・Task の呼び出しが、subagent_type・description・prompt を変えず、
-# run_in_background が真偽値の false である。真偽値の true（背景の要求）と、同じ値の前の呼び出しも止められていた形（呼び直しが
-# また止められた。3 回目へ進む形）は外さない。外した呼び出しは、run_in_background の値の種類（型の揺れ）ごとの件数を参考に出す
-background_reason = "Agent の run_in_background が JSON の真偽値の false ではありません"
+# LD-131 の (1)(5): 通す Agent の形は、名前空間つきの 4 つの名前・欄が許可名の鍵の中・run_in_background が欄が無い・真偽値の
+# false・文字列の "false"（小文字の完全一致）のどれか（フックの agent_check と同じ）。
+# LD-130 の (6)（補いの指摘 1・2 で改め、LD-131 の (5) で呼び直しの形を改めた）: 許可の形でない Agent の呼び出しを NG から外すのは、
+# 次をすべて満たすときだけ。(a) hook.jsonl に同じ tool_use_id の deny・deny.agent_background の行がある (b) 道具の結果がエラーで、
+# その文にフックの理由文（background_reason）がある (c) 同じ会話の流れの次の Agent・Task の呼び出しが、subagent_type・description・
+# prompt を変えず、run_in_background が通す形である。真偽値の true（背景の要求）と、同じ値の前の呼び出しも止められていた形（呼び直し
+# がまた止められた。3 回目へ進む形）は外さない。外した呼び出しは、run_in_background の値の種類（型の揺れ）ごとの件数を参考に出す
+background_reason = "Agent の run_in_background の値が、窓の中で使える形ではありません"
 agents = [u for u in uses if u["name"] in ("Agent", "Task")]
 background_rows = set(r.get("tool_use_id") for r in hook_rows
                       if r.get("decision") == "deny" and r.get("code") == "deny.agent_background" and isinstance(r.get("tool_use_id"), str))
@@ -1028,8 +1032,16 @@ def agent_data(use):
     return use["input"] if isinstance(use["input"], dict) else {}
 
 
+def background_ok(data):
+    """run_in_background が通す形（欄が無い・真偽値の false・文字列の "false"）か"""
+    if "run_in_background" not in data:
+        return True
+    value = data["run_in_background"]
+    return value is False or (isinstance(value, str) and value == "false")
+
+
 def agent_allowed(data):
-    return data.get("subagent_type") in allow["agents"] and data.get("run_in_background") is False and \
+    return data.get("subagent_type") in allow["agents"] and background_ok(data) and \
         not set(data) - set(allow["agent_input_keys"])
 
 
@@ -1075,7 +1087,7 @@ for use in agents:
            "keys": sorted(data)}
     after = neighbor(use, 1)
     before = neighbor(use, -1)
-    retried = after is not None and same_call(data, agent_data(after)) and agent_data(after).get("run_in_background") is False
+    retried = after is not None and same_call(data, agent_data(after)) and background_ok(agent_data(after))
     repeated = before is not None and same_call(data, agent_data(before)) and stopped_for_background(before)
     if data.get("run_in_background") is not True and stopped_for_background(use) and retried and not repeated:
         agent_background.append(dict(row, kind=value_kind(data)))
@@ -1086,10 +1098,41 @@ kinds = {}
 for row in agent_background:
     kinds[row["kind"]] = kinds.get(row["kind"], 0) + 1
 add("agents", "ng" if agent_ng else ("ok" if agents else "na"),
-    "Agent %d 件（名前空間つきの 4 つ・同期・欄。手順どおりの呼び直しの前と認めた %d 件を除く）" % (len(agents), len(agent_background)),
+    "Agent %d 件（名前空間つきの 4 つ・run_in_background の形・欄。手順どおりの呼び直しの前と認めた %d 件を除く）" % (len(agents), len(agent_background)),
     agent_ng or None)
 add("agents.background", "info", "run_in_background の形で止められ、同じ値で 1 回だけ呼び直した Agent %d 件（型の揺れ: %s。NG に数えない）"
     % (len(agent_background), "・".join("%s %d" % (key, kinds[key]) for key in sorted(kinds)) or "なし"), agent_background or None)
+# LD-131 の (3)(5): 背景で動いた Agent（道具の結果が起動の知らせ〔launch_marker で始まる文〕）。起動の知らせは最終の応答でないので、
+# inbox に書いた形（メインの流れの Write の content に launch_marker がある）を NG にする。完了の知らせを待つ間に、起動した
+# エージェントの ID（記録のファイル〔output_file〕の名前と SendMessage の宛先に入る）に触れたメインの流れの呼び出しも NG にする
+launch_marker = "Async agent launched"
+agent_id_re = re.compile(r"agentId:\s*([A-Za-z0-9_-]{6,64})")
+launched = []
+for use in agents:
+    text = (results.get(use["id"]) or {}).get("text", "")
+    if use["parent"] is None and not (results.get(use["id"]) or {}).get("error") and text.lstrip().startswith(launch_marker):
+        found = agent_id_re.search(text)
+        launched.append({"tool_use_id": use["id"], "order": use["order"], "agent_id": found.group(1) if found else None})
+notice_written = []
+touched = []
+for use in uses:
+    if use["parent"] is not None:
+        continue
+    if use["name"] == "Write":
+        content = use["input"].get("content") if isinstance(use["input"], dict) else None
+        if isinstance(content, str) and launch_marker in content:
+            notice_written.append({"tool_use_id": use["id"], "file_path": str(use["input"].get("file_path"))[-80:]})
+            continue
+    if use["name"] in ("Agent", "Task"):
+        continue
+    blob = json.dumps(use["input"], ensure_ascii=False)
+    for item in launched:
+        if item["agent_id"] and use["order"] > item["order"] and item["agent_id"] in blob:
+            touched.append({"tool_use_id": use["id"], "tool": use["name"], "agent_tool_use_id": item["tool_use_id"]})
+            break
+add("agents.launch_notice", "ng" if notice_written or touched else ("ok" if launched else "na"),
+    "背景で起動した Agent %d 件（起動の知らせを書いた Write %d 件・起動したエージェントの ID や記録のファイルに触れた呼び出し %d 件）"
+    % (len(launched), len(notice_written), len(touched)), (notice_written + touched) or None)
 # エージェントの最終の応答が呼び手に届いたか（SubagentHandback の要約だけが届くと ledger ingest が不正・blocked にする）
 handback_only = [u["input"].get("subagent_type") for u in agents
                  if "its SubagentHandback call" in (results.get(u["id"]) or {}).get("text", "")]

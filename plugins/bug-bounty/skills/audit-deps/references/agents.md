@@ -36,7 +36,7 @@
 
 ### Phase 3: 照会の結果の解釈
 
-- **実行エージェント**: dependency-analyst（逐次。packet ごとに 1 回、同期〔`run_in_background` は JSON の真偽値の false。引用符で囲まない〕。不正な出力のときだけ B17 で同じ packet をもう 1 回）
+- **実行エージェント**: dependency-analyst（逐次。packet ごとに 1 回。`run_in_background` は `data.packet` にあるとき〔`-p` の実行。JSON の真偽値の false で前景〕だけ入れ、対話のセッションでは入れない〔背景で動き、完了の知らせを待つ〕。不正な出力のときだけ B17 で同じ packet をもう 1 回）
 - **目的**: 勧告がこの対象に当てはまるか（適用の可否）と、対象のコードから使われているか（到達性）を、所在と逐語の引用で示す
 - **入力**: packet（packages・advisory_ids・viewpoint_ids・files・do_not_read・links・instructions）
 - **出力**: 2 部の応答（見出しの本文と最後の json ブロック）→ inbox → B20 が検査して台帳に入れる
@@ -51,5 +51,5 @@
 ## 並列にしない理由
 
 - B16 は packet を 1 つずつ発行し、B20 の取り込みの後に次を出す。指摘台帳のハッシュの連鎖と、エージェントの起動と再試行の予算（起動 40・再試行 10・1 packet に 1 回）が逐次を前提にしている
-- Agent は同期で呼ぶ（背景に回すと結果が次のターンに回り、取り込みの順が乱れる）
+- Agent は packet の形で呼び、最終の応答が届くまで次へ進まない（背景で動いたときは完了の知らせを待つ。待たずに次へ進むと、取り込みの順が乱れる。受け方は [procedures.md](procedures.md) の 4 章）
 - 多角的な判断は、dependency-analyst の解釈と finding-verifier の敵対的な検証の 2 段で行う。ほかのレビューのエージェントを足さない

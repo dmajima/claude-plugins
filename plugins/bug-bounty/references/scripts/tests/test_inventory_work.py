@@ -120,7 +120,9 @@ class Flow(unittest.TestCase):
         packet = env["data"]["packet"]
         self.assertEqual((packet["id"], packet["agent"], packet["subagent_type"], packet["area"], packet["attempt"]),
                          ("p0001", "static-reviewer", "bug-bounty:static-reviewer", "static", 1))
-        self.assertFalse(packet["run_in_background"])
+        # LD-131 の (2): 面の判定（state の surface）の無い実行は入口の値が分からないので、run_in_background の欄を入れない
+        # （入口の値ごとの形は PacketForm）
+        self.assertNotIn("run_in_background", packet)
         self.assertIn(packet["path"], packet["prompt"])
         self.assertEqual(env["next"][0], {"tool": "Agent", "ref": "data.packet"})
         inbox = safe_io.to_slash(paths.inbox_dir(self.home.deps, RUN))
@@ -279,6 +281,82 @@ class Flow(unittest.TestCase):
         self.assertEqual(prompt[1], work._RETRY_INSTRUCTION + "。")
         self.assertIn("```json ブロックが無かった", prompt[1])
         self.assertIn(work._HANDBACK_INSTRUCTION, prompt[2])
+
+
+def surface_record(entrypoint, name="cli", reason="host_cli", provisional=False):
+    """state.json の surface（B03 の面の判定の記録。core/schema の SURFACE_RECORD の形）"""
+    return {"name": name, "provisional": provisional, "base": "home", "topology": "same", "side": "host", "entrypoint": entrypoint,
+            "reason": reason}
+
+
+# 入口の値ごとの面の判定の記録と、packet に run_in_background: false を入れるか（LD-131 の (2)。None は surface の欄が無い実行）
+PACKET_FORM_ROWS = (
+    ("sdk-cli", surface_record("sdk-cli"), True),
+    ("cli", surface_record("cli"), False),
+    ("claude-desktop", surface_record("claude-desktop", name="desktop-code", reason="host_desktop", provisional=True), False),
+    ("entrypoint-null", surface_record(None, name="unknown", reason="no_record"), False),
+    ("other-entrypoint", surface_record("sdk-ts", name="unknown", reason="entrypoint"), False),
+    ("no-surface", None, False),
+)
+
+
+class PacketForm(unittest.TestCase):
+    """LD-131 の (2): data.packet の run_in_background は、窓を開いた実行の入口の値（B03 が記録した state の surface の entrypoint）
+    が sdk-cli（-p）のときだけ false を入れ、対話のセッション（cli・claude-desktop）と入口の値が分からないときは入れない。B16 の
+    初回と B17 の再発行で同じ。packet のほかの欄（next の Agent が使う subagent_type・description・prompt）は変わらない"""
+
+    def run_row(self, record):
+        home = support.TempHome()
+        self.addCleanup(home.close)
+        prepare(home, SAMPLE)
+        if record is not None:
+            state = window.load_state(home.deps, RUN)
+            state["surface"] = record
+            window.save_state(home.deps, RUN, state)
+        code, first = next_cmd(home)
+        self.assertEqual(code, 0)
+        code, again = retry_cmd(home, "p0001")
+        self.assertEqual(code, 0)
+        return first["data"]["packet"], again["data"]["packet"]
+
+    def test_entrypoints(self):
+        for name, record, foreground in PACKET_FORM_ROWS:
+            with self.subTest(entrypoint=name):
+                first, again = self.run_row(record)
+                for packet in (first, again):
+                    if foreground:
+                        self.assertIs(packet["run_in_background"], False)
+                    else:
+                        self.assertNotIn("run_in_background", packet)
+                    self.assertEqual((packet["id"], packet["subagent_type"]), ("p0001", "bug-bounty:static-reviewer"))
+                    self.assertEqual(packet["description"], "bug-bounty packet p0001（static-reviewer）")
+                    self.assertIn(packet["path"], packet["prompt"])
+                self.assertEqual((first["attempt"], again["attempt"]), (1, 2))
+
+    def test_foreground_packet_shapes(self):
+        # 入口の値の読み方: surface の entrypoint を形の確かめ（surface.clean_entrypoint）に通してから sdk-cli と完全一致で比べる。
+        # state・surface・entrypoint が無い・形が違う・似た値（大文字・空白・接尾辞・bb.sh の環境の値〔attended の entrypoint〕
+        # だけがある）ときは入れない
+        for name, record, foreground in PACKET_FORM_ROWS:
+            with self.subTest(row=name):
+                state = {} if record is None else {"surface": record}
+                self.assertIs(work.foreground_packet(state), foreground)
+        rows = (
+            ("state-none", None),
+            ("state-list", ["sdk-cli"]),
+            ("surface-none", {"surface": None}),
+            ("surface-string", {"surface": "sdk-cli"}),
+            ("entrypoint-missing", {"surface": {"name": "cli"}}),
+            ("entrypoint-upper", {"surface": surface_record("SDK-CLI")}),
+            ("entrypoint-space", {"surface": surface_record("sdk-cli ")}),
+            ("entrypoint-suffix", {"surface": surface_record("sdk-cli2")}),
+            ("entrypoint-list", {"surface": surface_record(["sdk-cli"])}),
+            ("entrypoint-bytes", {"surface": surface_record(b"sdk-cli")}),
+            ("attended-only", {"surface": surface_record("cli"), "attended": {"value": "interactive", "entrypoint": "sdk-cli"}}),
+        )
+        for name, state in rows:
+            with self.subTest(shape=name):
+                self.assertIs(work.foreground_packet(state), False)
 
 
 class Checks(unittest.TestCase):

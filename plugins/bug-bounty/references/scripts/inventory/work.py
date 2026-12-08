@@ -38,6 +38,11 @@ advisory_ids}]}。static・config・deps の packet の取り込みで finding �
 next の命令: B16・B17 は [Agent（ref data.packet）, Write（inbox/out-<P>.txt。再発行は out-<P>-retry.txt）,
 Bash（ledger ingest --run <R> --inbox <その名前>）]。照会の結果を待つときは [B19, B16]、終わったら [B28]、
 LIMIT_EXCEEDED は [B31]。
+
+data.packet の run_in_background（LD-131 の (2)）: 窓を開いた実行の入口の値（B03 がフックの環境から state の surface に記録した
+entrypoint）が sdk-cli（-p）のときだけ false を入れ、前景で動かして道具の結果で最終の応答を受ける。対話のセッション（cli・
+claude-desktop）の Agent の道具には欄が無く（モデルが書くと文字列で届く）、サブエージェントは常に背景で動くので入れない。入口の
+値が分からない（記録が無い・形が違う）ときも入れない。スキルは packet にある欄だけを Agent に渡す。
 """
 import sys
 if hasattr(sys.stdout, "reconfigure"):
@@ -47,7 +52,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 
-from core import BBError, jsonio, output, paths, reasons, registry, safe_io, schema, window
+from core import BBError, jsonio, output, paths, reasons, registry, safe_io, schema, surface, window
 from core import deps as deps_mod
 from inventory import inventory as inventory_mod
 from inventory import seed as seed_mod
@@ -563,6 +568,18 @@ def _out_inbox(record):
     return "out-%s.txt" % record["id"] if record["attempt"] <= 1 else "out-%s-retry.txt" % record["id"]
 
 
+# LD-131 の (2): packet に run_in_background: false を入れる入口の値（-p だけ。対話のセッションの cli・claude-desktop は入れない）
+FOREGROUND_ENTRYPOINTS = ("sdk-cli",)
+
+
+def foreground_packet(state):
+    """packet に run_in_background: false を入れるか（LD-131 の (2)）。state の surface（B03 の面の判定）の entrypoint を、
+    面の判定と同じ形の確かめ（surface.clean_entrypoint）を通してから比べる。記録が無い・形が違うときは入れない"""
+    record = state.get("surface") if isinstance(state, dict) else None
+    entry = surface.clean_entrypoint(record.get("entrypoint")) if isinstance(record, dict) else None
+    return entry is not None and entry in FOREGROUND_ENTRYPOINTS
+
+
 def _prompt(record, path):
     retry = _RETRY_INSTRUCTION + "。\n" if record["attempt"] > 1 else ""
     return ("bug-bounty の packet %s（%s）を処理してください。packet のファイル（JSON）: %s\n%s"
@@ -665,10 +682,14 @@ def _issue_envelope(ctx, cmd, record):
     packet = {
         "id": record["id"], "agent": AGENTS[record["area"]], "subagent_type": body["subagent_type"],
         "area": record["area"], "attempt": record["attempt"], "path": slash, "out_inbox": inbox,
-        "run_in_background": False, "description": "bug-bounty packet %s（%s）" % (record["id"], AGENTS[record["area"]]),
+    }
+    if foreground_packet(ctx.state):
+        packet["run_in_background"] = False
+    packet.update({
+        "description": "bug-bounty packet %s（%s）" % (record["id"], AGENTS[record["area"]]),
         "prompt": _prompt(record, slash), "files": len(body["files"]), "candidates": len(body["candidates"]),
         "targets": len(body["targets"]), "packages": len(body["packages"]),
-    }
+    })
     inbox_path = safe_io.to_slash(os.path.join(paths.inbox_dir(ctx.deps, ctx.run_id), inbox))
     display = ["packet %s を発行しました（%s・%s の段・ファイル %d・候補 %d%s）。エージェントの起動 %d / %d 回"
                % (record["id"], AGENTS[record["area"]], PHASE_LABELS[record["area"]], packet["files"],

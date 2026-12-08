@@ -27,9 +27,9 @@ config-auditor と dependency-analyst の packet も同じループで回るが�
 | subagent_type | `data.packet.subagent_type`（`bug-bounty:` 付き。書き換えない） |
 | description | `data.packet.description` |
 | prompt | `data.packet.prompt`（スクリプトが作る。packet のファイルの絶対パスを含む） |
-| run_in_background | JSON の真偽値の false（引用符で囲まない。同期。結果が次のターンに回ると、取り込みの順が乱れる） |
+| run_in_background | `data.packet` にあるとき（`-p` の実行）だけ、その値（JSON の真偽値の false。引用符で囲まない。前景で動き、道具の結果が最終の応答）。無いとき（対話のセッション）は入れない（エージェントは背景で動き、最終の応答は完了の知らせで届く。受け方は [procedures.md](procedures.md) の 6 章） |
 
-- 1 回に起動するのは 1 体だけである（B16 は 1 回に 1 つの packet を発行する）。並列に起動しない
+- 1 回に起動するのは 1 体だけである（B16 は 1 回に 1 つの packet を発行する）。並列に起動しない。背景で動いたときも、完了の知らせを待ってから次へ進む（結果を待たずに次へ進むと、取り込みの順が乱れる）
 - 起動の回数と再発行の回数の上限はスクリプトが数える。超えると LIMIT_EXCEEDED で止まる
 
 ## フェーズ定義

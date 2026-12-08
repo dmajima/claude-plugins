@@ -94,8 +94,8 @@ bug-bounty の audit で、対象の依存の記録（lockfile）を棚卸しし
 - 出力: inbox の `out-<P>.txt`（再発行は `out-<P>-retry.txt`）と、指摘台帳の行（B20 が書く）
 - 参照: [references/procedures.md](references/procedures.md) の 4 章・[references/agents.md](references/agents.md)
 
-1. Agent を、`subagent_type` = `data.packet.subagent_type`（`bug-bounty:dependency-analyst`）・`description` = `data.packet.description`・`prompt` = `data.packet.prompt`・`run_in_background` = JSON の真偽値の false（引用符で囲まない）で呼ぶ。フックに止められたときは [references/procedures.md](references/procedures.md) の 4 章に従う
-2. エージェントの最終の応答の全体を、`next` の Write の `path` に逐語で書く（要約・整形・抜き出しをしない）。Agent の結果が SubagentHandback の案内（`This agent's report was delivered to you as a message from ...`）なら、届いた handback の message の全体を書く（案内の文を書かない。SendMessage で取り戻さない）
+1. Agent を `data.packet` にある欄だけで呼ぶ（`subagent_type`〔`bug-bounty:dependency-analyst`〕・`description`・`prompt` と、packet にあるときだけ `run_in_background`）。packet に無い欄を足さない。フックに止められたときは [references/procedures.md](references/procedures.md) の 4 章に従う
+2. エージェントの最終の応答の全体を、`next` の Write の `path` に逐語で書く（要約・整形・抜き出しをしない）。Agent の結果が背景の起動の知らせ（`Async agent launched` で始まる文）なら、それを書かずに、ほかの道具を呼ばずに完了の知らせを待ち、届いた最終の応答を書く（[references/procedures.md](references/procedures.md) の 4 章）。SubagentHandback の案内（`This agent's report was delivered to you as a message from ...`）なら、届いた handback の message の全体を書く（案内の文を書かない。SendMessage で取り戻さない）
 3. `next` の B20 を実行し、`display` を出す。B20 の `next` が `work retry` なら B17 を実行して 1〜3 をもう一度行う。2 回目も不正なら B20 が未判定（blocked）として記録する
 
 ### 5. 検証
@@ -104,7 +104,7 @@ bug-bounty の audit で、対象の依存の記録（lockfile）を棚卸しし
 - [ ] `display` を要約・言い換えずに出し、件数をモデルが作っていない
 - [ ] 「照会せず実行」の実行で、外部への照会（B19 の送信・WebFetch・WebSearch・ほかの手段）が 0 件である
 - [ ] 照会の失敗・未照会・未確認の形式・読めない形式を「該当なし」「問題なし」と書いていない
-- [ ] エージェントの応答を要約・整形せずに inbox に書いた
+- [ ] エージェントの応答を要約・整形せずに inbox に書いた（背景の起動の知らせは書かず、完了の知らせが届くまでほかの道具を呼ばなかった）
 
 ### 6. 引き渡し
 

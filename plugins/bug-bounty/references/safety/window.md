@@ -33,7 +33,7 @@
 | SubagentHandback・TaskStop | 通す（サブエージェントの報告と、止める側の道具） |
 | 進捗の記録の道具（許可名の `progress_tools`。Desktop の Code の面の mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up） | 通す（bash の段の高速経路。封印のモードでも通す）。画面の計画と締めくくりの表示だけの道具で、ファイルとネットワークに触れない。Desktop の Code の面のモデルが自分で呼ぶので、止めるとモデルが道具の失敗を繰り返す（LD-129 の (4)。観測した入力の鍵は update_plan が items・scope・advance、wrap_up が recap） |
 | Skill | `skill` が `window-allowlist.json` の `skills` の 8 つ（orchestrator-audit・audit-scope・audit-static・audit-config・audit-deps・audit-report・audit-retest・maintain-references に `bug-bounty:` を付けた名前）のどれかと完全一致するときだけ通す。名前空間なし・一覧の外は止める |
-| Agent | 次をすべて満たすときだけ通す: `subagent_type` が `bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier` のどれかと完全一致する（モデルが書いた文字列のまま照合する）/ `run_in_background` が JSON の真偽値の false（引用符で囲まない）/ `tool_input` の欄が観測した 4 つ（description・prompt・subagent_type・run_in_background）だけ。名前空間なし・空・一覧の外・未知の欄（isolation など）は止める（deny.agent。こちらを先に判定する）。欄と名前が合っていて `run_in_background` だけが真偽値の false でない呼び出し（欄が無い・true・文字列の "false"・数・null。背景の実行になり得る）は、専用の理由文で止める（deny.agent_background。LD-130 の (1)） |
+| Agent | 次をすべて満たすときだけ通す: `subagent_type` が `bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier` のどれかと完全一致する（モデルが書いた文字列のまま照合する）/ `tool_input` の欄が観測した 4 つ（description・prompt・subagent_type・run_in_background）だけ / `run_in_background` が、欄が無い・JSON の真偽値の false・文字列の "false"（小文字の完全一致）のどれか（LD-131 の (1)。対話のセッション〔CLI の対話・Desktop の Code の面〕の Agent の道具には欄が無く、サブエージェントは常に背景で動く。モデルが書いた false は定義に無い欄なので文字列で届く。`-p` は packet の真偽値の false で前景に狭める）。名前空間なし・空・一覧の外・未知の欄（isolation など）は止める（deny.agent。こちらを先に判定する）。欄と名前が合っていて `run_in_background` だけがほかの形（true・"true"・"False"・数・null など）の呼び出しは、専用の理由文で止める（deny.agent_background。LD-130 の (1)）。背景で動くサブエージェントの道具の呼び出しにもフックが掛かる（入力に agent_id・agent_type がある。vchecks/H）ので、窓の中は許可の一覧、窓の後は封印（8 章）で判定する |
 | Bash・PowerShell・mcp__workspace__bash（シェルの道具。名前と側は許可名の `command_tools`） | bb.sh の起動の許可形だけ通す。`tool_input` の直下にちょうど 1 回だけある command を照合し、入れ子の command があれば止める。`tool_input` の直下の欄は、道具ごとの鍵の一覧（`input_keys`。Bash は観測した command・description・timeout、PowerShell は観測した command・description、mcp__workspace__bash は観測の前で command だけ）の外があれば止める（LD-114 の (2)）。側の縛り: 錨の無いセッションでは端末のシェル（Bash・PowerShell）だけを、錨のあるセッション（Cowork）では仮想マシンのシェル（mcp__workspace__bash）だけをシェルとして扱い、もう片方は止める（LD-114 の (3)）。B04〜B31 は、--run が窓の印の run_id と一致するときだけ通す（別の実行を閉じる・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて。LD-94 の (2)）。読み取り専用に見えるコマンドも止める。スキルは Bash（Cowork は mcp__workspace__bash）だけを使う |
 | Write | 作業フォルダの `inbox/`（直下で、名前が決まった形のもの）と `workspace/` の配下だけ通す。既存のファイルがリンクなら止める。パスがネットワーク・装置の場所の綴り（上の Read と同じ規則。Windows でない OS の ~ で始まる値を含む）なら止め、窓の印の inbox・workspace の綴りの接頭辞と文字列で一致したものだけ実体パスを確かめる（LD-88） |
 | Edit・MultiEdit・NotebookEdit | 条件なしで常に止める（許可名の照合より前に判定する） |
@@ -45,7 +45,7 @@
 - それ以外は python の段で判定し、次のときは道具によらず止める: フックの入力が上限（256 KiB）を超える・読めない / 2 章のホームの規則から決まるホーム側の基点と、python の段の基点が食い違う / ホーム側の基点が作業ディレクトリなどの下にある（2 章の基点の露出） / 記録した python を確かめられない（無い・pyvenv.cfg のハッシュの不一致）/ 判定のスクリプトや許可名のファイルが無い・読めない・失敗した / python の段で窓の印を読み直せない / python の段が締め切り（6 章）の内に終わらない（deny.deadline）
 - 許可名は実機で観測した道具名から決め、推測で足さない。新しい道具は、許可名を改めるまで窓の中で止まる
 - 進捗の記録の道具は、観測した名前（`progress_tools`）だけを許可名に置く（LD-129 の (4)）。スキルの手順では使わないが、Desktop の Code の面のモデルが自分で呼んだときは、窓の中と封印のモードで止めない
-- 止めたときの理由文は 2 行で、止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」、STOP ファイルの場所だけを出す。許可形の命令（窓を閉じる命令を含む）は書かない。例外は deny.agent_background で、Agent の run_in_background の 1 つの欄の正しい形（JSON の真偽値の false。前景に狭める側の指定で、スキルの文に既にある）だけを理由文に書く（LD-130 の (4)）
+- 止めたときの理由文は 2 行で、止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」、STOP ファイルの場所だけを出す。許可形の命令（窓を閉じる命令を含む）は書かない。例外は deny.agent_background で、Agent の run_in_background の 1 つの欄の形（packet にあるときだけ JSON の真偽値の false で入れ、無いときは入れない。スキルの文に既にある）だけを理由文に書く（LD-130 の (4)・LD-131 の (1)）
 - フックの判定は `control/{session_id}/hook.jsonl` に、道具名・判定・符号・命令の SHA-256・tool_use_id だけを残す。入力の本文・命令の全文・環境変数・回答の中身は残さない（封印のモードの bash の段の判定と、hooks.json の段で終わった呼び出しは残らない）
 - 入口のスキル（orchestrator-audit・maintain-references）の disallowed-tools は、起動したターンと、同じターンのサブエージェントにだけ効く。ターンをまたぐ範囲は、窓のフック（Edit 系を常に止めることと許可名の一覧）が受け持つ
 
@@ -55,7 +55,7 @@
 2. bb.sh は、封筒の `next` にある命令の文字列をそのまま、その面のシェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash で command の欄だけ）で実行する。ENTRY（bb.sh の綴り）は B01 の封筒の `data.entry` を使う。B01 は入口のスキルの起動の部品（`${CLAUDE_SKILL_DIR}/scripts/bb-start.sh`）で呼び、`${CLAUDE_SKILL_DIR}` を含む命令は B01 だけに使う
 3. 引数・利用者の自由記入・エージェントの最終の応答は、Write で inbox に逐語で書き、`--inbox <名前>` で渡す。命令の文字列に入れない
 4. probe を起動する Bash には、`next` の `timeout_ms` を timeout に入れ、背景に回さない（run_in_background の欄を false も含めて入れない。シェルの道具には鍵の一覧〔3 章〕の欄だけを入れる）
-5. Agent は名前空間つきの名前で、`run_in_background` に JSON の真偽値の false（引用符で囲まない。文字列の "false"・true・欄を省くのは止まる）を必ず入れて同期で呼ぶ。`tool_input` に 4 つの欄のほかを入れない。run_in_background の形で止められたとき（deny.agent_background）の 1 回だけの呼び直しは、診断のスキルの手順に従う（LD-130 の (2)）
+5. Agent は名前空間つきの名前で、packet（B16・B17 の `data.packet`）にある欄だけを入れて呼ぶ。`run_in_background` は packet にあるとき（`-p`。窓を開いた実行の入口の値が sdk-cli）だけ JSON の真偽値の false（引用符で囲まない）を入れ、無いとき（対話のセッション）は入れない（LD-131 の (2)）。`tool_input` に 4 つの欄のほかを入れない。対話のセッションではサブエージェントが背景で動く。道具の結果の起動の知らせ（最終の応答でない文）を inbox に書かず、完了の知らせを待つ間はほかの道具を呼ばず、完了の知らせで届いた最終の応答を書く。窓を閉じる命令（B31・B32）は、完了の知らせがすべて届いてから実行する（LD-131 の (3)(4)）。run_in_background の形で止められたとき（deny.agent_background）の、packet の形での 1 回だけの呼び直しは、診断のスキルの手順に従う（LD-130 の (2)・LD-131 の (3)）
 6. Skill は `bug-bounty:` 付きの名前で呼ぶ
 7. 封筒の `display` は改変・要約せずに出す
 8. AskUserQuestion には `data.ask.questions` をそのまま渡し、ほかの欄（answers・annotations・preview・metadata など）を入れない（回答は利用者が選ぶ）
@@ -141,6 +141,7 @@
 - 回答の記録の照合は hook.jsonl を 16 MiB まで読む。超えると、そのセッションでは回答を記録しない（結び付けが止まる側に倒れる）
 - AskUserQuestion の入力の欄の一覧（3 章）は観測から決める。版の更新で欄が増えると、窓の中と封印のモードの AskUserQuestion が止まる。PreToolUse と PostToolUse の tool_use_id が同じことは、Windows の対話の CLI と Desktop の Code の面（6.28899.6・同梱の 2.1.330）で確かめた（確認日 2026-11-30）
 - シェルの道具の鍵の一覧（3 章の input_keys）も観測から決める。Bash は観測した command・description・timeout、PowerShell は観測した command・description、mcp__workspace__bash は観測の前で command だけ。版の更新で道具の欄が増えると、窓の中のシェルの呼び出しが止まり、診断が進まなくなる（観測と審査を経た許可名の更新で直る。実行されるものを変える欄は足さない）
+- 対話のセッションのサブエージェントは背景で動く（LD-131）。窓の中ではその道具の呼び出しもフックが許可の一覧で判定し、窓を閉じた後（B31・B32・期限切れ）は封印のモードで読み取りの道具などだけになる。完了の知らせの前に窓を閉じたときも同じで、その結果は台帳に入らない。フックで「動いているサブエージェントが無い」ことを照らすのは後の版の候補で、0.1.0 はスキルの手順（完了の知らせの後に窓を閉じる）と封印で受ける（LD-131 の (4)）。完了の知らせの形と長さの上限と、対象が作業フォルダの外のときの許可の確認の出方は、版と権限のモードに依る（`-p` の背景のサブエージェントは確認を出せず、作業フォルダの外の読み取りは許可されなかった。vchecks/H。対話のセッションは未確認）
 - 送信の可否は送信路（probe）が単独で決める。対象への書き込みは tree_guard が事後に差分を確かめる（1 件に畳んだ入れ子のリポジトリの中・リンクと junction の先・git が無視するファイル・一覧できない所・lstat が「無い」と返す名前の変化は見ない）
 
 ```mermaid

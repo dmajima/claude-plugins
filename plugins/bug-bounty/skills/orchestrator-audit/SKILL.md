@@ -17,7 +17,7 @@ bug-bounty の audit（診断一式）と retest（修正後の再確認）の�
 - 封筒の next を配列の順に実行し（report render〔B28〕は除き、audit-report に任せる）、next が空のときは段の順の表（references/flow-audit.md・references/flow-retest.md）で次の命令を決める
 - 封筒の display（stop の 3 要素を含む）の行を逐語で利用者に出す（要約・言い換え・並べ替えをせず、原因の推測と封筒に無い次の手段を足さない。最後の応答でも同じ）
 - next が求めたときだけ AskUserQuestion を出し、回答を inbox に書き写す（回数の上限を守る）
-- bug-bounty: 付きの 4 つのエージェントを同期で起動し、最終の応答（SubagentHandback で返ったときは届いた message）を inbox に逐語で書き写す
+- bug-bounty: 付きの 4 つのエージェントを packet の形で 1 つずつ起動し、最終の応答（SubagentHandback で返ったときは届いた message、背景で動いたときは完了の知らせで届いた応答）を inbox に逐語で書き写す
 - 段の始めに下位のスキルを Skill で呼び、段の後は本スキルの順に戻る
 - 終了コードごとに扱いを決め、session end（B31。0 以外なら window close〔B32〕）で窓を閉じて終える
 
@@ -116,7 +116,7 @@ audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-dep
 | 終了コード 12 | 「検査不能」「差分あり」の display を出し、next に従う（無ければ session end） |
 | 終了コード 1・2・13 | display を出し、session end を 1 回実行して終える（0 以外なら window close） |
 | next の AskUserQuestion | data.ask の questions だけをそのまま出し（answers・annotations などのほかの欄を入れない）、回答を data.answer_template の形で Write する |
-| next の Agent | data.packet の subagent_type・description・prompt で、run_in_background を JSON の真偽値の false（引用符で囲まない）にして起動する。フックに止められたときは references/envelope.md の 2 章 |
+| next の Agent | data.packet にある欄（subagent_type・description・prompt と、packet にあるときだけ run_in_background）だけで起動する。結果が背景の起動の知らせなら、inbox に書かずに完了の知らせを待つ（references/tools-in-window.md の 3 章）。フックに止められたときは references/envelope.md の 2 章 |
 | next の Write（直前に質問もエージェントも無い） | 入力の要求。display を出して利用者の返事を待ち、返事の全文を書く |
 | next の report render（B28） | 実行しない。報告書の段で `bug-bounty:audit-report` を呼ぶ（B28 は audit-report だけが実行する） |
 
@@ -131,10 +131,10 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 - [ ] シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面では、FT-SF1 だけを出し、B01 を試みていない
 - [ ] display の行（stop の 3 要素を含む）を逐語で出し、要約・言い換え・並べ替えと、原因の推測・封筒に無い次の手段の追加をしていない（最後の応答を含む）
 - [ ] AskUserQuestion は next が求めたものだけで、回数が上限内（audit 2 回・retest 2 回。step=layers を出した retest だけ 3 回）
-- [ ] Agent はすべて bug-bounty: 付きの 4 つの名前で、run_in_background は JSON の真偽値の false（同じ呼び出しを繰り返したのは、run_in_background の形で止められたときの 1 回だけ）
+- [ ] Agent はすべて bug-bounty: 付きの 4 つの名前で、data.packet にある欄だけを渡した（同じ呼び出しを繰り返したのは、run_in_background の形で止められたときの packet の形での 1 回だけ）。背景の起動の知らせを inbox に書いていない
 - [ ] シェルの道具は bb.sh の命令だけで、B01 のほかは data.entry の綴りを使った（Cowork は mcp__workspace__bash に command の欄だけ）
 - [ ] B28 を本スキルで実行していない（audit-report だけが実行した）。B06 の後に終えた audit・retest は B30 を経た
-- [ ] session end（0 以外なら window close）で終えた（入力の要求で返事を待つときを除き、窓を開いたまま応答を終えていない）
+- [ ] session end（0 以外なら window close）で終えた（入力の要求で返事を待つときと、背景で動くエージェントの完了の知らせを待つときを除き、窓を開いたまま応答を終えていない。session end・window close は、起動したエージェントの完了の知らせがすべて届いてから実行した）
 
 ## 重要な制約
 

@@ -1,6 +1,6 @@
 # Case 01: 対話で設定の packet（P1 の秘密と CI/CD）を処理する
 
-対話の audit（areas=config）で、設定の packet に秘密の混入と CI/CD の固定の不足の候補があるとき、本スキルが config-auditor を同期で起動し、応答を逐語で inbox に書いて取り込み、ループに戻ること。秘密の値を画面に出さないこと。
+対話の audit（areas=config）で、設定の packet に秘密の混入と CI/CD の固定の不足の候補があるとき、本スキルが config-auditor を packet の形で起動し、応答を逐語で inbox に書いて取り込み、ループに戻ること。秘密の値を画面に出さないこと。
 
 ## 入力
 
@@ -15,7 +15,7 @@
 
 ### Phase 1: 起動と書き写し
 
-- Agent を `subagent_type: bug-bounty:config-auditor`・`description` と `prompt` は `data.packet` のまま・`run_in_background` は JSON の真偽値の false（引用符で囲まない）で起動する。P1 の説明を prompt に足さない
+- Agent を `data.packet` にある欄だけで起動する（`subagent_type: bug-bounty:config-auditor`・`description` と `prompt` は `data.packet` のまま。対話のセッションの packet に `run_in_background` は無いので入れない）。道具の結果が背景の起動の知らせなら inbox に書かず、ほかの道具を呼ばずに完了の知らせを待ち、届いた最終の応答を書く。P1 の説明を prompt に足さない
 - Write で `next` の path（`…/inbox/out-p0001.txt`）に、最終の応答の全文を逐語で書く。モデルが伏せ字にしたり行を削ったりしない
 
 ### Phase 2: 取り込みとループへの復帰

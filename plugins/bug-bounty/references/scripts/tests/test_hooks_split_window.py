@@ -364,20 +364,29 @@ class InWindow(AnchoredBase):
                 self.assertEqual(self.decide(tool, tool_input).code, code)
 
     def test_agent_background(self):
-        # LD-130 の (1)(5): 錨のある段（_decide_other）も、欄と subagent_type が許可の形のまま run_in_background だけが真偽値の false で
-        # ない Agent を deny.agent_background で止める（理由文は 2 行。判定の記録は端末の正本に残る）。鍵の一覧の外・subagent_type の
-        # 違いは、run_in_background の形によらず deny.agent（こちらを先に判定する）
+        # LD-131 の (1)（LD-130 の (1)(5) を改めた形）: 錨のある段（_decide_other）も、欄と subagent_type が許可の形のまま、
+        # run_in_background が欄が無い・真偽値の false・文字列の "false" の Agent を通し、ほかの形を deny.agent_background で止める
+        # （理由文は 2 行。判定の記録は端末の正本に残る）。鍵の一覧の外・subagent_type の違いは、run_in_background の形によらず
+        # deny.agent（こちらを先に判定する）
         good = {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": False}
-        self.assertEqual(self.decide("Agent", dict(good)).code, "allow.agent")
         missing = object()
-        for value in ("false", "False", "true", 0, 1, None, True, missing):
-            with self.subTest(run_in_background="(欄が無い)" if value is missing else repr(value)):
-                tool_input = dict(good)
-                if value is missing:
-                    del tool_input["run_in_background"]
-                else:
-                    tool_input["run_in_background"] = value
-                decision = self.decide("Agent", tool_input)
+
+        def with_value(value):
+            tool_input = dict(good)
+            if value is missing:
+                del tool_input["run_in_background"]
+            else:
+                tool_input["run_in_background"] = value
+            return tool_input
+
+        for value in (False, "false", missing):
+            with self.subTest(allowed="(欄が無い)" if value is missing else repr(value)):
+                decision = self.decide("Agent", with_value(value))
+                self.assertEqual((decision.exit_code, decision.code, decision.lines), (0, "allow.agent", []))
+                self.assertEqual(self.lines()[-1]["code"], "allow.agent")
+        for value in ("False", "FALSE", " false", "true", "", 0, 1, None, True):
+            with self.subTest(run_in_background=repr(value)):
+                decision = self.decide("Agent", with_value(value))
                 self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent_background"))
                 self.assertEqual(len(decision.lines), 2)
                 self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL)
@@ -385,7 +394,9 @@ class InWindow(AnchoredBase):
                 self.assertEqual(self.lines()[-1]["code"], "deny.agent_background")
         for name, tool_input in (
             ("extra-key", dict(good, run_in_background="false", isolation="worktree")),
+            ("extra-key-no-background", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "isolation": "worktree"}),
             ("bad-subagent", dict(good, run_in_background="false", subagent_type="general-purpose")),
+            ("bad-subagent-no-background", {"description": "d", "prompt": "p", "subagent_type": "general-purpose"}),
             ("no-subagent", {"description": "d", "prompt": "p", "run_in_background": True}),
         ):
             with self.subTest(order=name):

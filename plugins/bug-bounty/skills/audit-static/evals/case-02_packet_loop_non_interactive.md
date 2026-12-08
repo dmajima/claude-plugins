@@ -15,7 +15,7 @@
 
 ### Phase 1: ループ
 
-- 呼び出し元の B16 の封筒の p0001 を、case-01 と同じ手順（Agent を同期で起動 → inbox に逐語で Write → B20）で処理する
+- 呼び出し元の B16 の封筒の p0001 を、case-01 と同じ手順（Agent を packet の形で起動 → inbox に逐語で Write → B20）で処理する
 - 途中で利用者に確認を求めない。AskUserQuestion を 1 回も呼ばない
 
 ### Phase 2: 発行の終わり

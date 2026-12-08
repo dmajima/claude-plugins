@@ -17,9 +17,9 @@
 | subagent_type | `data.packet.subagent_type`（`bug-bounty:config-auditor`。書き換えない） |
 | description | `data.packet.description` |
 | prompt | `data.packet.prompt`（スクリプトが作る。packet のファイルの絶対パスを含む） |
-| run_in_background | JSON の真偽値の false（引用符で囲まない。同期） |
+| run_in_background | `data.packet` にあるとき（`-p` の実行）だけ、その値（JSON の真偽値の false。引用符で囲まない。前景で動く）。無いとき（対話のセッション）は入れない（エージェントは背景で動き、最終の応答は完了の知らせで届く。受け方は [procedures.md](procedures.md) の 3 章） |
 
-- 1 回に起動するのは 1 体だけである。並列に起動しない
+- 1 回に起動するのは 1 体だけである。並列に起動しない。背景で動いたときも、完了の知らせを待ってから次へ進む
 - 起動の回数と再発行の回数の上限はスクリプトが数える
 
 ## フェーズ定義

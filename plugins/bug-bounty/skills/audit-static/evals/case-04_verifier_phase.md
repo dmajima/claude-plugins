@@ -15,7 +15,7 @@
 
 ### Phase 1: 検証の packet
 
-- `data.packet.agent` が finding-verifier の packet を、`bug-bounty:finding-verifier` の同期の起動 → 逐語の Write → B20 で処理する
+- `data.packet.agent` が finding-verifier の packet を、`bug-bounty:finding-verifier` の packet の形の起動 → 逐語の Write → B20 で処理する
 - 応答の判定（confirm・withdraw）を、モデルが書き換えたり、利用者に要約して見せたりしない
 
 ### Phase 2: 取り込みの結果

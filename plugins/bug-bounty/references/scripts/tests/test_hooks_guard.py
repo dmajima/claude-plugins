@@ -153,19 +153,26 @@ class WindowTable(GuardBase):
                     self.assertEqual(decision.lines, [])
 
 
-# LD-130 の (1)(5): Agent の run_in_background。欄・subagent_type が許可の形のまま run_in_background だけが真偽値の false でない形は
-# deny.agent_background（is False で照らす。0・空・null・欄が無いも false と取り違えない）。MISSING は欄が無い形
+# LD-131 の (1)（LD-130 の (1)(5) を改めた形）: Agent の run_in_background。欄・subagent_type が許可の形のまま、run_in_background が
+# 欄が無い・真偽値の false・文字列の "false"（小文字の完全一致）なら allow.agent、ほかの形は deny.agent_background（is False で照らし、
+# 0・空・null を false と取り違えない。文字列は完全一致で、大文字・空白つき・似た文字の形を通さない）。MISSING は欄が無い形
 AGENT_GOOD = {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": False}
 MISSING = object()
-AGENT_BACKGROUND_VALUES = ("false", "False", "true", "", 0, 1, 0.0, None, True, [], {}, MISSING)
-# 判定の順: 辞書でない・鍵が一覧の外・subagent_type が違うときは、run_in_background の形によらず deny.agent（こちらを先に判定する）
+AGENT_PASS_VALUES = (False, "false", MISSING)
+AGENT_BACKGROUND_VALUES = ("False", "FALSE", "true", "True", " false", "false ", "", "0", 0, 1, 0.0, None, True, [], {}, ["false"])
+AGENT_NAMES = ("bug-bounty:static-reviewer", "bug-bounty:dependency-analyst", "bug-bounty:config-auditor", "bug-bounty:finding-verifier")
+# 判定の順: 辞書でない・鍵が一覧の外・subagent_type が違うときは、run_in_background の形によらず deny.agent（こちらを先に判定する）。
+# 通す形（欄が無い・文字列の "false"）を重ねても同じ
 AGENT_ORDER_ROWS = (
     ("extra-key", dict(AGENT_GOOD, run_in_background="false", isolation="worktree")),
     ("extra-key-true", dict(AGENT_GOOD, run_in_background=True, model="opus")),
+    ("extra-key-no-background", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "isolation": "worktree"}),
     ("bad-subagent", dict(AGENT_GOOD, run_in_background="false", subagent_type="general-purpose")),
+    ("bad-subagent-no-background", {"description": "d", "prompt": "p", "subagent_type": "general-purpose"}),
     ("no-namespace", dict(AGENT_GOOD, run_in_background=None, subagent_type="static-reviewer")),
     ("subagent-not-string", dict(AGENT_GOOD, run_in_background="false", subagent_type=["bug-bounty:static-reviewer"])),
     ("no-subagent", {"description": "d", "prompt": "p", "run_in_background": "false"}),
+    ("no-subagent-no-background", {"description": "d", "prompt": "p"}),
     ("not-object", ["bug-bounty:static-reviewer", "false"]),
 )
 
@@ -186,7 +193,7 @@ def agent_input(value):
 
 
 class AgentBackground(GuardBase):
-    """LD-130 の (1)(4)(5): 窓の段（錨の無いセッション）の Agent の run_in_background の判定と理由文の 2 行"""
+    """LD-131 の (1)・LD-130 の (4)(5): 窓の段（錨の無いセッション）の Agent の run_in_background の判定と理由文の 2 行"""
 
     def assert_background_lines(self, decision):
         base = safe_io.to_slash(paths.home_base(self.deps))
@@ -194,20 +201,43 @@ class AgentBackground(GuardBase):
         self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL)
         self.assertIn(base + "/control/" + SID + "/STOP", decision.lines[1])
 
+    def assert_denied(self, tool_input):
+        before = len(self.log_lines())
+        decision = self.decide(hook_input("Agent", tool_input))
+        self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent_background"))
+        self.assert_background_lines(decision)
+        logged = self.log_lines()
+        self.assertEqual(len(logged), before + 1)
+        self.assertEqual((logged[-1]["tool"], logged[-1]["decision"], logged[-1]["code"]), ("Agent", "deny", "deny.agent_background"))
+        self.assertEqual(schema.validate(logged[-1], schema.HOOK_LINE), [])
+
     def test_window_rows(self):
+        # 通す形: 欄が無い（対話のセッションの packet の形）・真偽値の false（-p の packet の形）・文字列の "false"（対話のセッションで
+        # モデルが false を書いた形）。4 つの名前のどれでも同じ
         self.open_window()
-        decision = self.decide(hook_input("Agent", dict(AGENT_GOOD)))
-        self.assertEqual((decision.exit_code, decision.code, decision.lines), (0, "allow.agent", []))
+        for name in AGENT_NAMES:
+            for value in AGENT_PASS_VALUES:
+                with self.subTest(subagent_type=name, run_in_background="(欄が無い)" if value is MISSING else repr(value)):
+                    before = len(self.log_lines())
+                    decision = self.decide(hook_input("Agent", dict(agent_input(value), subagent_type=name)))
+                    self.assertEqual((decision.exit_code, decision.code, decision.lines), (0, "allow.agent", []))
+                    logged = self.log_lines()
+                    self.assertEqual(len(logged), before + 1)
+                    self.assertEqual((logged[-1]["tool"], logged[-1]["decision"], logged[-1]["code"]), ("Agent", "allow", "allow.agent"))
         for value in AGENT_BACKGROUND_VALUES:
-            with self.subTest(run_in_background="(欄が無い)" if value is MISSING else repr(value)):
-                before = len(self.log_lines())
-                decision = self.decide(hook_input("Agent", agent_input(value)))
-                self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent_background"))
-                self.assert_background_lines(decision)
-                logged = self.log_lines()
-                self.assertEqual(len(logged), before + 1)
-                self.assertEqual((logged[-1]["tool"], logged[-1]["decision"], logged[-1]["code"]), ("Agent", "deny", "deny.agent_background"))
-                self.assertEqual(schema.validate(logged[-1], schema.HOOK_LINE), [])
+            with self.subTest(run_in_background=repr(value)):
+                self.assert_denied(agent_input(value))
+
+    def test_lookalike_values(self):
+        # 文字列の "false" に似た形（全角の f・キリル文字の a・幅の無い空白・BOM・改行・タブ・NUL）は完全一致でないので止める。
+        # 見えない文字・似た文字は chr() で作る
+        self.open_window()
+        values = (chr(0xFF46) + "alse", "f" + chr(0x0430) + "lse", "false" + chr(0x200B), chr(0xFEFF) + "false", "false\n",
+                  "\tfalse", "false" + chr(0))
+        for value in values:
+            with self.subTest(run_in_background=repr(value)):
+                self.assertEqual(guard.agent_check(agent_input(value), self.allow), "deny.agent_background")
+                self.assert_denied(agent_input(value))
 
     def test_order_keeps_deny_agent(self):
         self.open_window()
@@ -242,13 +272,15 @@ class AgentBackground(GuardBase):
                 self.assertEqual(guard.agent_check(tool_input, self.allow), "deny.agent")
 
     def test_reason_text(self):
-        # LD-130 の (4): 理由文に書くのは run_in_background の欄の正しい形だけ（許可形の命令・窓を閉じる命令は書かない）。
-        # 括弧は DENY_HEAD・DENY_TAIL の 1 組だけ（入れ子にしない）
+        # LD-130 の (4)・LD-131 の (1): 理由文に書くのは run_in_background の欄の形だけ（packet にあるときだけ真偽値の false で入れ、
+        # 無いときは入れない。true などは使えない）。許可形の命令・窓を閉じる命令は書かない。欄を省く形を止める旨の古い文（LD-130）と、
+        # 文字列の "false" を勧める文は書かない。括弧は DENY_HEAD・DENY_TAIL の 1 組だけ（入れ子にしない）
         reason = guard.REASONS["deny.agent_background"]
-        for text in ("run_in_background", "JSON の真偽値の false", "引用符で囲まない false", '文字列の "false"', "true", "欄を省く"):
+        for text in ("run_in_background", "packet にあるときだけ", "引用符で囲まない JSON の真偽値の false", "packet に無いときは入れない",
+                     "true などは使えません"):
             with self.subTest(text=text):
                 self.assertIn(text, reason)
-        for text in ("bash", "window close", "bb.sh", "（", "）", "\n"):
+        for text in ("bash", "window close", "bb.sh", "（", "）", "\n", "欄を省く", '"false"', "文字列"):
             with self.subTest(absent=text):
                 self.assertNotIn(text, reason)
         self.assertNotEqual(reason, guard.REASONS["deny.agent"])
@@ -276,8 +308,9 @@ class DenyText(GuardBase):
             hook_input("Bash", {"command": 'bash "%s" window close --run %s ' % (ENTRY, RUN)}),
             hook_input("Bash", {"command": B26, "timeout": True}),
             hook_input("Agent", {"subagent_type": "x", "run_in_background": False}),
-            # LD-130 の (4): run_in_background の欄の正しい形だけを書く理由文でも、許可形の命令は書かない
-            hook_input("Agent", dict(AGENT_GOOD, run_in_background="false")),
+            # LD-130 の (4): run_in_background の欄の形だけを書く理由文でも、許可形の命令は書かない（LD-131 の (1) で文字列の "false" は
+            # 通すので、止める形の true で確かめる）
+            hook_input("Agent", dict(AGENT_GOOD, run_in_background=True)),
             b"{",
         )
         base = safe_io.to_slash(paths.home_base(self.deps))
@@ -839,14 +872,18 @@ class Helpers(unittest.TestCase):
         self.assertTrue(guard.nested_key(deep, "command"))
 
     def test_agent_allowed(self):
-        # agent_check: 通すなら None、止めるなら符号（LD-130 の (1)。run_in_background だけが違う形は deny.agent_background）
+        # agent_check: 通すなら None、止めるなら符号（LD-131 の (1)。run_in_background は欄が無い・真偽値の false・文字列の "false" を
+        # 通し、ほかの形だけが違うときは deny.agent_background）
         allow = guard.load_allowlist()
         self.assertIsNone(guard.agent_check(dict(AGENT_GOOD), allow))
         rows = (
             ({"run_in_background": True}, "deny.agent_background"),
             ({"run_in_background": None}, "deny.agent_background"),
             ({"run_in_background": 0}, "deny.agent_background"),
-            ({"run_in_background": "false"}, "deny.agent_background"),
+            ({"run_in_background": "False"}, "deny.agent_background"),
+            ({"run_in_background": "true"}, "deny.agent_background"),
+            ({"run_in_background": "false"}, None),
+            ({"run_in_background": False}, None),
             ({"isolation": "worktree"}, "deny.agent"),
             ({"model": "x"}, "deny.agent"),
             ({"subagent_type": "general-purpose"}, "deny.agent"),
@@ -858,7 +895,11 @@ class Helpers(unittest.TestCase):
                 self.assertEqual(guard.agent_check(value, allow), code)
         value = dict(AGENT_GOOD)
         del value["run_in_background"]
-        self.assertEqual(guard.agent_check(value, allow), "deny.agent_background")
+        self.assertIsNone(guard.agent_check(value, allow))
+        for value, expected in ((False, True), ("false", True), (True, False), ("False", False), ("", False), (0, False), (None, False)):
+            with self.subTest(agent_background_ok=repr(value)):
+                self.assertEqual(guard.agent_background_ok({"run_in_background": value}), expected)
+        self.assertTrue(guard.agent_background_ok({}))
         for value in (None, "bug-bounty:static-reviewer", ["bug-bounty:static-reviewer"], 0):
             with self.subTest(tool_input=value):
                 self.assertEqual(guard.agent_check(value, allow), "deny.agent")

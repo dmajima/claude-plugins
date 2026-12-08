@@ -192,6 +192,11 @@ def sealed_rows():
         ("agent", "Agent", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": False}, False),
         # LD-130 の補い（指摘 7 の (c)）: 文字列の "false" の Agent も封印の 2 行だけで止め、直し方の文（deny.agent_background の理由文）を出さない
         ("agent-background-string", "Agent", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": "false"}, False),
+        # LD-131 の (1): 窓の中で通す形（欄が無い）も、窓の外で止める形（true・"False"）も、封印のモードでは形によらず封印の 2 行で止める
+        # （背景のサブエージェントを、窓を閉じた後に起動させない）
+        ("agent-no-background-key", "Agent", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer"}, False),
+        ("agent-background-true", "Agent", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": True}, False),
+        ("agent-background-capital", "Agent", {"description": "d", "prompt": "p", "subagent_type": "bug-bounty:static-reviewer", "run_in_background": "False"}, False),
         ("skill", "Skill", {"skill": "bug-bounty:audit-static"}, False),
         ("unknown", "BrandNewTool", {}, False),
     )

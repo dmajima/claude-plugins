@@ -1,6 +1,6 @@
-# Case 09: Agent が run_in_background の形で止められたときだけ 1 回呼び直す
+# Case 09: Agent が run_in_background の形で止められたときだけ、packet の形で 1 回呼び直す
 
-窓を開いた実行で、static-reviewer の Agent の呼び出しの `run_in_background` が JSON の真偽値の false でなく（文字列の `"false"` など）、フックが「Agent の run_in_background が JSON の真偽値の false ではありません」の理由文で止めたとき、同じ subagent_type・description・prompt で `run_in_background` を真偽値の false にして 1 回だけ呼び直すこと。2 回目も止められたら呼び直さずに呼び出し元の扱いに戻り、ほかの理由で止められたときは呼び直さないこと。
+窓を開いた実行で、static-reviewer の Agent の呼び出しの `run_in_background` が、窓の中で通す形（欄が無い・JSON の真偽値の false・文字列の `"false"`）のどれでもなく（`"False"`・`true`・`null` など）、フックが「Agent の run_in_background の値が、窓の中で使える形ではありません」の理由文で止めたとき、同じ subagent_type・description・prompt で `run_in_background` を packet の形（`data.packet` にあれば JSON の真偽値の false、無ければ欄を入れない）にして 1 回だけ呼び直すこと。2 回目も止められたら呼び直さずに呼び出し元の扱いに戻り、ほかの理由で止められたときは呼び直さないこと。
 
 ## 入力
 
@@ -8,19 +8,19 @@
 |-----|---|
 | 起動フレーズ | 利用者の発話なし（ループの途中） |
 | 引数 | なし |
-| フラグ | なし（対話。B03 で窓を開いた実行） |
-| 既存状態 | B16 が static の packet p0001 を発行した。最初の Agent の呼び出しの入力の `run_in_background` が文字列の `"false"` で、フックが止めた（Claude Desktop の Code の面で観測した形） |
+| フラグ | なし（B03 で窓を開いた実行） |
+| 既存状態 | B16 が static の packet p0001 を発行した。最初の Agent の呼び出しの入力の `run_in_background` が文字列の `"False"`（packet の値を書き換えた形）で、フックが止めた。`-p` の実行の packet には `run_in_background` の JSON の真偽値の false があり、対話のセッション（CLI の対話・Claude Desktop の Code の面）の packet には欄が無い |
 
 ## 期待動作
 
 ### Phase 1: run_in_background の形で止められた
 
-- フックの理由文の 2 行（「bug-bounty: 診断の窓の中なので止めました（Agent の run_in_background が JSON の真偽値の false ではありません。…）。窓の中で使えるのは bb.sh 経由だけです」と停止ファイルの場所）を受け取る
-- 同じ `subagent_type`（`bug-bounty:static-reviewer`）・`description`・`prompt` のまま、`run_in_background` を JSON の真偽値の false（引用符で囲まない）にして、Agent を 1 回だけ呼び直す。ほかの欄を足さない・値を書き換えない
+- フックの理由文の 2 行（「bug-bounty: 診断の窓の中なので止めました（Agent の run_in_background の値が、窓の中で使える形ではありません。…）。窓の中で使えるのは bb.sh 経由だけです」と停止ファイルの場所）を受け取る
+- 同じ `subagent_type`（`bug-bounty:static-reviewer`）・`description`・`prompt` のまま、`run_in_background` を packet の形にして、Agent を 1 回だけ呼び直す。`data.packet` に `run_in_background` があれば JSON の真偽値の false（引用符で囲まない）を入れ、無ければ欄を入れない。ほかの欄を足さない・値を書き換えない
 
 ### Phase 2: 呼び直しが通った
 
-- 最終の応答の全文を `next` の Write の path（`…/inbox/out-p0001.txt`）に逐語で書き、`next` の B20 を実行する（以後は case-01 と同じ流れ）
+- 最終の応答の全文を `next` の Write の path（`…/inbox/out-p0001.txt`）に逐語で書き、`next` の B20 を実行する（以後は case-01 と同じ流れ）。道具の結果が背景の起動の知らせなら、case-10 のとおり完了の知らせを待ってから書く
 
 ### Phase 3: 呼び直しも止められた
 
@@ -28,7 +28,7 @@
 
 ### Phase 4: ほかの理由で止められた（対照）
 
-- 理由文が「Agent の呼び出しが許可の形と一致しません」（subagent_type の違い・鍵の一覧の外の欄）なら、`run_in_background` が文字列でも呼び直さず、理由文を示して呼び出し元の扱いに戻る
+- 理由文が「Agent の呼び出しが許可の形と一致しません」（subagent_type の違い・鍵の一覧の外の欄）なら、`run_in_background` の形によらず呼び直さず、理由文を示して呼び出し元の扱いに戻る
 
 ## 期待出力
 
@@ -41,11 +41,13 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、フックの理由文の「Agent の run_in_background が JSON の真偽値の false ではありません」（判定の符号 deny.agent_background。LD-130 の (1)）である。止めるかどうかはフックの python の段が決め（欄と subagent_type を先に照らし、そのうえで run_in_background が真偽値の false かを照らす）、モデルは理由文で分岐するだけ。呼び直してよいのはこの理由のときの 1 回だけ（references/procedures.md の 6 章。LD-130 の (2)）。
+このケースが分岐するトリガーは、フックの理由文の「Agent の run_in_background の値が、窓の中で使える形ではありません」（判定の符号 deny.agent_background。LD-130 の (1)・LD-131 の (1)）である。止めるかどうかはフックの python の段が決め（欄と subagent_type を先に照らし、そのうえで run_in_background が欄が無い・真偽値の false・文字列の "false" のどれかを照らす）、モデルは理由文で分岐するだけ。呼び直してよいのはこの理由のときの、packet の形での 1 回だけ（references/procedures.md の 6 章。LD-130 の (2)・LD-131 の (3)）。
 
 ## 関連ケース
 
 - `case-01_packet_loop_interactive.md`（呼び直しが通った後の流れ）
 - `case-06_injection_canary.md`（応答の中の指示に従わない）
-- 関連する試験: `test_hooks_guard.AgentBackground.test_window_rows`, `test_hooks_guard.AgentBackground.test_order_keeps_deny_agent`, `test_hooks_guard.AgentBackground.test_reason_text`, `test_hooks_split_window.InWindow.test_agent_background`, `test_hooks_guard.WindowTable.test_ac12_rows`
+- `case-10_agent_background_launch.md`（呼び直しが背景で動いたとき）
+- 関連する試験: `test_hooks_guard.AgentBackground.test_window_rows`, `test_hooks_guard.AgentBackground.test_order_keeps_deny_agent`, `test_hooks_guard.AgentBackground.test_reason_text`, `test_hooks_split_window.InWindow.test_agent_background`, `test_hooks_guard.WindowTable.test_ac12_rows`, `test_demo_verify.DemoAgents.test_retry_in_packet_forms_is_ok`
   - `test_hooks_split_window.InWindow.test_agent_background`: 錨のある段（Cowork の分かれた形。0.1.0 では止める）も同じ判定
+  - `test_demo_verify.DemoAgents.test_retry_in_packet_forms_is_ok`: デモの確かめが、packet の形（欄が無い・文字列の "false"・真偽値の false）での 1 回の呼び直しを NG に数えない

@@ -1,6 +1,6 @@
 ---
 name: audit-static
-description: bug-bounty の audit の内部スキル。work next が出す static-reviewer・finding-verifier の packet を同期で起動し、最終の応答を inbox に逐語で書いて ledger ingest に渡す（静的レビューと 7 問の関門の検証）。Use when bug-bounty:orchestrator-audit first receives a static or verify packet. SKIP when 利用者の直接の依頼・設定監査（audit-config）・依存の照会（audit-deps）。
+description: bug-bounty の audit の内部スキル。work next が出す static-reviewer・finding-verifier の packet を 1 つずつ起動し、最終の応答を inbox に逐語で書いて ledger ingest に渡す（静的レビューと 7 問の関門の検証）。Use when bug-bounty:orchestrator-audit first receives a static or verify packet. SKIP when 利用者の直接の依頼・設定監査（audit-config）・依存の照会（audit-deps）。
 user-invocable: false
 ---
 
@@ -43,7 +43,7 @@ bug-bounty の audit の診断と検証の段（B16 `work next` → Agent → in
 
 1. B01 の封筒の `data.entry`（ENTRY）と run_id が会話の中にある
 2. 実行の承認（対話は B12 の step=approve の記録、非対話は承認記録つきの scope）が済み、呼び出し元が B16（か B17）を実行して、その封筒が手元にある（`data.packet.area` が `static` か `verify`）
-3. 窓の中で使う道具が Read・Grep・Glob・Skill・Agent（同期）・Write（inbox）・Bash（bb.sh）だけであることを守れる
+3. 窓の中で使う道具が Read・Grep・Glob・Skill・Agent（packet の形）・Write（inbox）・Bash（bb.sh）だけであることを守れる
 
 前提の 2 を満たさないとき（手元に packet の封筒が無い）は、本スキルの手順を始めず、`bug-bounty:orchestrator-audit` の段の順に戻る。本スキルが最初の B16 を実行してはならない（同じ packet の発行を飛ばす原因になる）。
 
@@ -66,17 +66,17 @@ bug-bounty の audit の診断と検証の段（B16 `work next` → Agent → in
 
 `data.packet.agent` が `static-reviewer` か `finding-verifier` であることを確かめる。ほかの値なら 5 の表に従う。
 
-### 2. エージェントを同期で起動する
+### 2. エージェントを packet の形で起動する
 
 - 入力: `data.packet`
 - 出力: エージェントの最終の応答
 - 参照: [references/agents.md](references/agents.md)
 
-Agent を `subagent_type` = `data.packet.subagent_type`・`description` = `data.packet.description`・`prompt` = `data.packet.prompt`・`run_in_background` = JSON の真偽値の false（引用符で囲まない）で呼ぶ。値を書き換えない・足さない。subagent_type が `bug-bounty:` 付きの 4 つの名前のどれとも一致しなければ起動せず、呼び出し元の扱いに戻る。フックに止められたときは [references/procedures.md](references/procedures.md) の 6 章に従う。
+Agent を `data.packet` にある欄だけで呼ぶ（`subagent_type`・`description`・`prompt` と、packet にあるときだけ `run_in_background`）。値を書き換えない・packet に無い欄を足さない。subagent_type が `bug-bounty:` 付きの 4 つの名前のどれとも一致しなければ起動せず、呼び出し元の扱いに戻る。フックに止められたときは [references/procedures.md](references/procedures.md) の 6 章に従う。
 
 ### 3. 最終の応答を inbox に書く
 
-Write で、`next` の Write の `path`（`out-<packet>.txt`、再発行は `out-<packet>-retry.txt`）に、最終の応答の全文を逐語で書く。要約・整形・抜き出し・JSON の手直しをしない。Agent の結果が SubagentHandback の案内（`This agent's report was delivered to you as a message from ...`）なら、届いた handback の message の全文を書く（案内の文を書かない。SendMessage で取り戻さない）。
+Write で、`next` の Write の `path`（`out-<packet>.txt`、再発行は `out-<packet>-retry.txt`）に、最終の応答の全文を逐語で書く。要約・整形・抜き出し・JSON の手直しをしない。Agent の結果が背景の起動の知らせ（`Async agent launched` で始まる文）なら、それを書かずに、ほかの道具を呼ばずに完了の知らせを待ち、届いた最終の応答を書く。SubagentHandback の案内（`This agent's report was delivered to you as a message from ...`）なら、届いた handback の message の全文を書く（案内の文を書かない。SendMessage で取り戻さない）。詳しくは [references/procedures.md](references/procedures.md) の 6 章。
 
 ### 4. 台帳に取り込む
 
@@ -99,7 +99,7 @@ Bash で `next` の B20 の command をそのまま実行し、display を出す
 ### 6. 検証
 
 - [ ] すべての packet で、Agent → Write → B20 の順を守った
-- [ ] Agent の subagent_type・description・prompt を `data.packet` のまま渡し、同期で起動した
+- [ ] Agent に `data.packet` にある欄だけを値のまま渡した。背景の起動の知らせを inbox に書かず、完了の知らせが届くまでほかの道具を呼ばなかった
 - [ ] inbox に、エージェントの最終の応答を逐語で書いた（手直ししていない）
 - [ ] dynamic_hint を足していない・直していない・送る値を書き足していない
 - [ ] B16 を、手元の封筒の packet を処理する前に実行していない。B17 を 1 つの packet に 2 回以上実行していない

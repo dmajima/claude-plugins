@@ -1181,8 +1181,11 @@ class Flow(object):
             step = Step("Agent", path=packet.get("path"))
             self.steps.append(step)
             if self._hook_wanted("Agent"):
-                tool_input = {"subagent_type": packet["subagent_type"], "description": packet["description"], "prompt": packet["prompt"],
-                              "run_in_background": False}
+                # LD-131 の (2): スキルは packet にある欄だけを渡す（run_in_background は packet にあるときだけ。-p の入口の値の
+                # sdk-cli のときだけ入る。この試験の入口の値は cli なので、欄の無い形が窓の中のフックを通る）
+                tool_input = {"subagent_type": packet["subagent_type"], "description": packet["description"], "prompt": packet["prompt"]}
+                if "run_in_background" in packet:
+                    tool_input["run_in_background"] = packet["run_in_background"]
                 result = self.hook("Agent", tool_input, step)
                 if result is not None and result.denied:
                     return step

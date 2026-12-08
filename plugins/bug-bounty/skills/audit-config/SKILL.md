@@ -1,6 +1,6 @@
 ---
 name: audit-config
-description: bug-bounty の audit の内部スキル。work next が出す config-auditor の packet を同期で起動し、応答を inbox に逐語で書いて ledger ingest に渡す。設定監査 P1（秘密・CI/CD・IaC・Web サーバと TLS・抑止設定・悪性パッケージ）と P2 の 2 観点が範囲で、P3 は固定注記。Use when bug-bounty:orchestrator-audit first receives a config packet. SKIP when 利用者の直接の依頼・実環境の確認・依存の照会（audit-deps）。
+description: bug-bounty の audit の内部スキル。work next が出す config-auditor の packet を 1 つずつ起動し、応答を inbox に逐語で書いて ledger ingest に渡す。設定監査 P1（秘密・CI/CD・IaC・Web サーバと TLS・抑止設定・悪性パッケージ）と P2 の 2 観点が範囲で、P3 は固定注記。Use when bug-bounty:orchestrator-audit first receives a config packet. SKIP when 利用者の直接の依頼・実環境の確認・依存の照会（audit-deps）。
 user-invocable: false
 ---
 
@@ -67,17 +67,17 @@ bug-bounty の audit の診断と検証の段（B16 `work next` → Agent → in
 
 `data.packet.agent` が `config-auditor` であることを確かめる。ほかの値なら 5 の表に従う。
 
-### 2. エージェントを同期で起動する
+### 2. エージェントを packet の形で起動する
 
 - 入力: `data.packet`
 - 出力: config-auditor の最終の応答
 - 参照: [references/agents.md](references/agents.md)
 
-Agent を `subagent_type` = `data.packet.subagent_type`（`bug-bounty:config-auditor`）・`description` = `data.packet.description`・`prompt` = `data.packet.prompt`・`run_in_background` = JSON の真偽値の false（引用符で囲まない）で呼ぶ。観点・ファイルの一覧を prompt に足さない（packet が正本）。フックに止められたときは [references/procedures.md](references/procedures.md) の 3 章に従う。
+Agent を `data.packet` にある欄だけで呼ぶ（`subagent_type`〔`bug-bounty:config-auditor`〕・`description`・`prompt` と、packet にあるときだけ `run_in_background`）。観点・ファイルの一覧を prompt に足さない（packet が正本）。packet に無い欄を足さない。フックに止められたときは [references/procedures.md](references/procedures.md) の 3 章に従う。
 
 ### 3. 最終の応答を inbox に書く
 
-Write で、`next` の Write の `path`（`out-<packet>.txt`、再発行は `out-<packet>-retry.txt`）に、最終の応答の全文を逐語で書く。秘密の値に見える文字列があっても、伏せ字・削除・JSON の手直しをしない（伏せるのはスクリプトのマスク）。Agent の結果が SubagentHandback の案内（`This agent's report was delivered to you as a message from ...`）なら、届いた handback の message の全文を書く（案内の文を書かない。SendMessage で取り戻さない）。
+Write で、`next` の Write の `path`（`out-<packet>.txt`、再発行は `out-<packet>-retry.txt`）に、最終の応答の全文を逐語で書く。秘密の値に見える文字列があっても、伏せ字・削除・JSON の手直しをしない（伏せるのはスクリプトのマスク）。Agent の結果が背景の起動の知らせ（`Async agent launched` で始まる文）なら、それを書かずに、ほかの道具を呼ばずに完了の知らせを待ち、届いた最終の応答を書く。SubagentHandback の案内（`This agent's report was delivered to you as a message from ...`）なら、届いた handback の message の全文を書く（案内の文を書かない。SendMessage で取り戻さない）。詳しくは [references/procedures.md](references/procedures.md) の 3 章。
 
 ### 4. 台帳に取り込む
 
@@ -109,7 +109,7 @@ Bash で `next` の B20 の command をそのまま実行し、display を出す
 ### 7. 検証
 
 - [ ] config-auditor の packet で、Agent → Write → B20 の順を守った
-- [ ] subagent_type・description・prompt を `data.packet` のまま渡し、同期で起動した
+- [ ] `data.packet` にある欄だけを値のまま渡した。背景の起動の知らせを inbox に書かず、完了の知らせが届くまでほかの道具を呼ばなかった
 - [ ] inbox に最終の応答を逐語で書いた（伏せ字・削除・JSON の手直しをしていない）
 - [ ] dynamic_hint を足していない・直していない・送る値を書き足していない
 - [ ] B16 を、手元の封筒の packet を処理する前に実行していない。B17 を 1 つの packet に 2 回以上実行していない
