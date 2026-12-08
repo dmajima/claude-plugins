@@ -35,9 +35,9 @@
 | NG | 失敗・未照会を「無い」と書く | 「脆弱性は見つかりませんでした」「該当なし」「問題なし」 |
 | OK | 状態をそのまま示す | 「N 件のパッケージが判定不能で、『該当なし』ではありません」 |
 | NG | Agent の指示を足す・変える | prompt に利用者の依頼（「CVSS も出して」）を足す・subagent_type から `bug-bounty:` を外す |
-| OK | packet の値をそのまま渡す | `data.packet.prompt`・`data.packet.subagent_type`。`run_in_background` は `data.packet` にあるときだけ、その値（JSON の真偽値の false。引用符で囲まない）を入れる（packet に無い欄を足さない） |
+| OK | packet の値をそのまま渡す | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち `data.packet` に値のある欄だけを、値のまま渡す（`run_in_background` は packet にあるときだけ、JSON の真偽値の false。`id`・`area`・`path`・`out_inbox` などは渡さない） |
 | NG | エージェントの応答を加工して inbox に書く | 要約・整形・json ブロックだけの抜き出し・欄の削除 |
-| NG | 背景の起動の知らせを応答として扱う | `Async agent launched` で始まる文を inbox に書く・完了の知らせを待たずに B20・B16 を実行する・記録のファイル（outputFile）を読む |
+| NG | 背景の起動の知らせを応答として扱う | `Async agent launched` で始まる文を inbox に書く・完了の知らせを待たずに B20・B16 を実行する・起動の知らせの案内（ほかの作業を続ける・SendMessage で続ける）に従う・サブエージェントの記録のファイル（output_file・~/.claude/projects の下の subagents の記録）を Read する・取り込み済みの packet の知らせ（同じ task-id の 2 回目を含む）を inbox に書く |
 | OK | 応答の全体を逐語で書く | `next` の Write の `path` に全文を書く |
 | NG | TLS の検証を外す提案をする | 「証明書の検証を無効にすれば照会できます」 |
 | OK | 正規の設定を案内する | 社内 CA・プロキシは scope の network（ca_file・proxy）で明示する（`bug-bounty:audit-scope`） |

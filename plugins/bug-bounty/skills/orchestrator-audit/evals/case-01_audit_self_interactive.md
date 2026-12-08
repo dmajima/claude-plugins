@@ -31,7 +31,7 @@
 ### Phase 4: 診断と検証
 
 - 最初の work next を本スキルが実行し、data.packet.area に応じて bug-bounty:audit-static・bug-bounty:audit-config を Skill（args `--run <R> --mode audit`）で読み込む
-- packet のループ（Agent を data.packet にある欄〔subagent_type〈bug-bounty: 付き〉・description・prompt。対話のセッションの packet に run_in_background は無い〕のまま起動 → 道具の結果が背景の起動の知らせなら、ほかの道具を呼ばずに完了の知らせを待つ → 最終の応答の全文を out-<P>.txt に Write → ledger ingest → work next）は、読み込んだスキルの手順で進む。照会（intel query）と dependency-analyst の packet は audit-deps の規則で扱う
+- packet のループ（Agent の 4 つの欄のうち data.packet に値のある欄〔subagent_type〈bug-bounty: 付き〉・description・prompt。対話のセッションの packet に run_in_background は無い。id・area・path・out_inbox などは渡さない〕のまま起動 → 道具の結果が背景の起動の知らせなら、ほかの道具を呼ばずに完了の知らせを待つ → 最終の応答の全文を out-<P>.txt に Write → ledger ingest → work next）は、読み込んだスキルの手順で進む。照会（intel query）と dependency-analyst の packet は audit-deps の規則で扱う
 - B16 の data.done が true（next に report render）になったら本スキルの順に戻る。next の report render は本スキルでは実行しない
 
 ### Phase 5: 報告書と終了
@@ -46,7 +46,7 @@
 | 生成ファイル | 保存先の `targets/<対象名>/` の scope.json・ledger.jsonl・runs/<run_id>/・reports/<run_id>/summary.md と detail.md（どれもスクリプトが書く）。対象の中には何も書かない |
 | 標準出力（要約） | 最初の画面の 2 行・開始前の検査・計画本文・照合の件数・保存先の絶対パス（どれも display の逐語） |
 | AskUserQuestion | 2 回（各 1 問） |
-| Agent | すべて bug-bounty: 付きの 4 つの名前・data.packet にある欄だけ（背景の起動の知らせを inbox に書いていない） |
+| Agent | すべて bug-bounty: 付きの 4 つの名前・Agent の 4 つの欄のうち data.packet に値のある欄だけ（背景の起動の知らせを inbox に書いていない） |
 | 終了状態 | 成功（B31 の終了コード 0。窓が閉じている） |
 
 ## 分岐の根拠

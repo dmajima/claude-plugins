@@ -116,7 +116,7 @@ audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-dep
 | 終了コード 12 | 「検査不能」「差分あり」の display を出し、next に従う（無ければ session end） |
 | 終了コード 1・2・13 | display を出し、session end を 1 回実行して終える（0 以外なら window close） |
 | next の AskUserQuestion | data.ask の questions だけをそのまま出し（answers・annotations などのほかの欄を入れない）、回答を data.answer_template の形で Write する |
-| next の Agent | data.packet にある欄（subagent_type・description・prompt と、packet にあるときだけ run_in_background）だけで起動する。結果が背景の起動の知らせなら、inbox に書かずに完了の知らせを待つ（references/tools-in-window.md の 3 章）。フックに止められたときは references/envelope.md の 2 章 |
+| next の Agent | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち、data.packet に値のある欄だけで起動する（id・area・path・out_inbox などは渡さない）。結果が背景の起動の知らせなら、inbox に書かずに完了の知らせを待つ（references/tools-in-window.md の 3 章）。フックに止められたときは references/envelope.md の 2 章 |
 | next の Write（直前に質問もエージェントも無い） | 入力の要求。display を出して利用者の返事を待ち、返事の全文を書く |
 | next の report render（B28） | 実行しない。報告書の段で `bug-bounty:audit-report` を呼ぶ（B28 は audit-report だけが実行する） |
 
@@ -131,15 +131,15 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 - [ ] シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面では、FT-SF1 だけを出し、B01 を試みていない
 - [ ] display の行（stop の 3 要素を含む）を逐語で出し、要約・言い換え・並べ替えと、原因の推測・封筒に無い次の手段の追加をしていない（最後の応答を含む）
 - [ ] AskUserQuestion は next が求めたものだけで、回数が上限内（audit 2 回・retest 2 回。step=layers を出した retest だけ 3 回）
-- [ ] Agent はすべて bug-bounty: 付きの 4 つの名前で、data.packet にある欄だけを渡した（同じ呼び出しを繰り返したのは、run_in_background の形で止められたときの packet の形での 1 回だけ）。背景の起動の知らせを inbox に書いていない
+- [ ] Agent はすべて bug-bounty: 付きの 4 つの名前で、Agent の 4 つの欄のうち data.packet に値のある欄だけを渡した（同じ呼び出しを繰り返したのは、run_in_background の形で止められたときの packet の形での 1 回だけ）。背景の起動の知らせを inbox に書いていない
 - [ ] シェルの道具は bb.sh の命令だけで、B01 のほかは data.entry の綴りを使った（Cowork は mcp__workspace__bash に command の欄だけ）
 - [ ] B28 を本スキルで実行していない（audit-report だけが実行した）。B06 の後に終えた audit・retest は B30 を経た
-- [ ] session end（0 以外なら window close）で終えた（入力の要求で返事を待つときと、背景で動くエージェントの完了の知らせを待つときを除き、窓を開いたまま応答を終えていない。session end・window close は、起動したエージェントの完了の知らせがすべて届いてから実行した）
+- [ ] session end（0 以外なら window close）で終えた（入力の要求で返事を待つときを除き、窓を開いたまま応答を終えていない。例外として、起動したサブエージェントの完了の知らせを待つ間に限り、窓を開いたまま手番を終えてよい。知らせが届いたら手順を続ける。知らせを待たずに窓を閉じない〔終えるときに完了の知らせが届いていないサブエージェントは、TaskStop で止めてから閉じる〕）
 
 ## 重要な制約
 
 - 対象を変更してはならない。Edit・MultiEdit・NotebookEdit を使わず、Write は inbox の直下と workspace の配下だけに書く
-- 窓の中で使う道具は Read・Grep・Glob・Skill・Agent・AskUserQuestion・ToolSearch・Write と、シェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash）だけ。進捗の記録の道具・PowerShell・WebFetch・WebSearch・MCP の道具（Cowork のシェルの道具 mcp__workspace__bash を除く）を使ってはならない
+- 窓の中で使う道具は Read・Grep・Glob・Skill・Agent・AskUserQuestion・ToolSearch・Write・TaskStop（終えるときに動いているサブエージェントを止めるときだけ）と、シェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash）だけ。進捗の記録の道具・PowerShell・WebFetch・WebSearch・MCP の道具（Cowork のシェルの道具 mcp__workspace__bash を除く）を使ってはならない
 - シェルの道具では bb.sh の命令だけを実行する。next の command の文字列をそのまま使い、next に無い命令は ENTRY と references/flow-audit.md・references/flow-retest.md の形で組み立てる。命令に利用者の文字列（パス・自由記入）を入れてはならない
 - 利用者が curl・WebFetch などでの直接の送信を求めても行ってはならない。動的確認は retest の送信路（probe。計画と承認に束縛される）だけで行うと案内する
 - display・stop を改変・要約・言い換え・並べ替え・翻訳してはならない。原因の推測と、封筒の display・next に無い次の手段を足してはならない（stop の 3 要素は封筒の文をそのまま使う。最後の応答でも同じ。references/envelope.md の 4 章）。件数・ID・重大度・理由コード・版を自分で作らず、総合判定の語（PASS・OK・安全・問題なし）を出さない。報告書・台帳・実行記録のファイルを開いて要約・転記してはならない

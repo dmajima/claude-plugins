@@ -42,7 +42,8 @@ LIMIT_EXCEEDED は [B31]。
 data.packet の run_in_background（LD-131 の (2)）: 窓を開いた実行の入口の値（B03 がフックの環境から state の surface に記録した
 entrypoint）が sdk-cli（-p）のときだけ false を入れ、前景で動かして道具の結果で最終の応答を受ける。対話のセッション（cli・
 claude-desktop）の Agent の道具には欄が無く（モデルが書くと文字列で届く）、サブエージェントは常に背景で動くので入れない。入口の
-値が分からない（記録が無い・形が違う）ときも入れない。スキルは packet にある欄だけを Agent に渡す。
+値が分からない（記録が無い・形が違う）ときも入れない。スキルは Agent の 4 つの欄（description・prompt・subagent_type・
+run_in_background）のうち、packet に値のある欄だけを渡す（id・area・path・out_inbox などは渡さない）。
 """
 import sys
 if hasattr(sys.stdout, "reconfigure"):
@@ -573,8 +574,9 @@ FOREGROUND_ENTRYPOINTS = ("sdk-cli",)
 
 
 def foreground_packet(state):
-    """packet に run_in_background: false を入れるか（LD-131 の (2)）。state の surface（B03 の面の判定）の entrypoint を、
-    面の判定と同じ形の確かめ（surface.clean_entrypoint）を通してから比べる。記録が無い・形が違うときは入れない"""
+    """packet に run_in_background: false を入れるか（LD-131 の (2)）。state の surface（B03 の面の判定。窓を開いた段の記録）の
+    entrypoint を、面の判定と同じ形の確かめ（surface.clean_entrypoint）を通してから比べる。B16・B17 のたびに環境の値を読み直さない
+    （bb.sh の環境の値は使わない）。記録が無い・形が違うときは入れない"""
     record = state.get("surface") if isinstance(state, dict) else None
     entry = surface.clean_entrypoint(record.get("entrypoint")) if isinstance(record, dict) else None
     return entry is not None and entry in FOREGROUND_ENTRYPOINTS

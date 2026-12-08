@@ -53,7 +53,7 @@ orchestrator-audit が段の始めに下位のスキルを呼ぶ時点・呼び�
 |---|---|
 | display・stop を改変・要約せずに出す | [envelope.md](envelope.md) の 4 章 |
 | AskUserQuestion は next が求めたときだけで、回数は実行の全体で数える | [tools-in-window.md](tools-in-window.md) の 2 章 |
-| Agent は bug-bounty: 付きの 4 つの名前で、data.packet にある欄だけを渡す（背景で動いたときは完了の知らせを待つ） | [tools-in-window.md](tools-in-window.md) の 3 章 |
+| Agent は bug-bounty: 付きの 4 つの名前で、Agent の 4 つの欄のうち data.packet に値のある欄だけを渡す（背景で動いたときは完了の知らせを待つ） | [tools-in-window.md](tools-in-window.md) の 3 章 |
 | Bash は bb.sh の命令だけ | [tools-in-window.md](tools-in-window.md) の 4 章 |
 | 終了コードの扱い | [envelope.md](envelope.md) の 2 章 |
 

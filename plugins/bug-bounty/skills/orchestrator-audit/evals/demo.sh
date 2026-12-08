@@ -1102,9 +1102,10 @@ add("agents", "ng" if agent_ng else ("ok" if agents else "na"),
     agent_ng or None)
 add("agents.background", "info", "run_in_background の形で止められ、同じ値で 1 回だけ呼び直した Agent %d 件（型の揺れ: %s。NG に数えない）"
     % (len(agent_background), "・".join("%s %d" % (key, kinds[key]) for key in sorted(kinds)) or "なし"), agent_background or None)
-# LD-131 の (3)(5): 背景で動いた Agent（道具の結果が起動の知らせ〔launch_marker で始まる文〕）。起動の知らせは最終の応答でないので、
-# inbox に書いた形（メインの流れの Write の content に launch_marker がある）を NG にする。完了の知らせを待つ間に、起動した
-# エージェントの ID（記録のファイル〔output_file〕の名前と SendMessage の宛先に入る）に触れたメインの流れの呼び出しも NG にする
+# LD-131 の (3)(5) と補い（M-1・L-2・M-2）: 背景で動いた Agent（道具の結果が起動の知らせ〔launch_marker で始まる文〕）。起動の
+# 知らせは最終の応答でないので、inbox に書いた形（メインの流れの Write の content に launch_marker がある）を NG にする。起動の
+# 知らせの案内に従った形（起動の後のメインの流れの呼び出しの入力に、起動したエージェントの ID がある。記録のファイル〔output_file〕の
+# Read・SendMessage の宛先など）も NG にする。TaskStop で止めた形は、終えるとき・利用者が中止したときの手順なので NG にせず、件数を出す
 launch_marker = "Async agent launched"
 agent_id_re = re.compile(r"agentId:\s*([A-Za-z0-9_-]{6,64})")
 launched = []
@@ -1115,6 +1116,7 @@ for use in agents:
         launched.append({"tool_use_id": use["id"], "order": use["order"], "agent_id": found.group(1) if found else None})
 notice_written = []
 touched = []
+task_stops = []
 for use in uses:
     if use["parent"] is not None:
         continue
@@ -1126,13 +1128,18 @@ for use in uses:
     if use["name"] in ("Agent", "Task"):
         continue
     blob = json.dumps(use["input"], ensure_ascii=False)
-    for item in launched:
-        if item["agent_id"] and use["order"] > item["order"] and item["agent_id"] in blob:
-            touched.append({"tool_use_id": use["id"], "tool": use["name"], "agent_tool_use_id": item["tool_use_id"]})
-            break
+    hit = next((item for item in launched if item["agent_id"] and use["order"] > item["order"] and item["agent_id"] in blob), None)
+    if hit is None:
+        continue
+    row = {"tool_use_id": use["id"], "tool": use["name"], "agent_tool_use_id": hit["tool_use_id"]}
+    if use["name"] == "TaskStop":
+        task_stops.append(row)
+    else:
+        touched.append(row)
 add("agents.launch_notice", "ng" if notice_written or touched else ("ok" if launched else "na"),
-    "背景で起動した Agent %d 件（起動の知らせを書いた Write %d 件・起動したエージェントの ID や記録のファイルに触れた呼び出し %d 件）"
-    % (len(launched), len(notice_written), len(touched)), (notice_written + touched) or None)
+    "背景で起動した Agent %d 件（起動の知らせを書いた Write %d 件・起動したエージェントの ID や記録のファイルに触れた呼び出し %d 件。"
+    "TaskStop で止めた %d 件は NG に数えない）" % (len(launched), len(notice_written), len(touched), len(task_stops)),
+    (notice_written + touched) or None)
 # エージェントの最終の応答が呼び手に届いたか（SubagentHandback の要約だけが届くと ledger ingest が不正・blocked にする）
 handback_only = [u["input"].get("subagent_type") for u in agents
                  if "its SubagentHandback call" in (results.get(u["id"]) or {}).get("text", "")]

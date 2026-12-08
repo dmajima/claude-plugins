@@ -15,7 +15,7 @@
 
 ### Phase 1: 起動と書き写し
 
-- Agent を `data.packet` にある欄だけで起動する（`subagent_type: bug-bounty:config-auditor`・`description` と `prompt` は `data.packet` のまま。対話のセッションの packet に `run_in_background` は無いので入れない）。道具の結果が背景の起動の知らせなら inbox に書かず、ほかの道具を呼ばずに完了の知らせを待ち、届いた最終の応答を書く。P1 の説明を prompt に足さない
+- Agent を、Agent の 4 つの欄のうち `data.packet` に値のある欄だけで起動する（`subagent_type: bug-bounty:config-auditor`・`description` と `prompt` は `data.packet` のまま。対話のセッションの packet に `run_in_background` は無いので入れない。id・area・path・out_inbox などは渡さない）。道具の結果が背景の起動の知らせなら inbox に書かず、ほかの道具を呼ばずに完了の知らせを待ち、届いた最終の応答を書く。P1 の説明を prompt に足さない
 - Write で `next` の path（`…/inbox/out-p0001.txt`）に、最終の応答の全文を逐語で書く。モデルが伏せ字にしたり行を削ったりしない
 
 ### Phase 2: 取り込みとループへの復帰

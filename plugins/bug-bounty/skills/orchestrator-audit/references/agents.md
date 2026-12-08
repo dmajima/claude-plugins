@@ -44,8 +44,8 @@ orchestrator-audit が実行の中で起動するエージェントと、起動�
 
 | 約束 | 内容 |
 |---|---|
-| 起動の形 | data.packet にある欄だけを渡す（run_in_background は packet にあるときだけ入れる。`-p` は packet の JSON の真偽値の false で前景、対話のセッション〔CLI の対話・Desktop の Code の面〕は欄が無く背景で動く） |
-| 背景で動いたとき | 道具の結果の起動の知らせを inbox に書かず、完了の知らせで届いた最終の応答を書く。待つ間はほかの道具を呼ばず、窓を閉じる命令は完了の知らせがすべて届いてから実行する（[tools-in-window.md](tools-in-window.md) の 3 章の 6・11） |
+| 起動の形 | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち、data.packet に値のある欄だけを渡す（id・area・path・out_inbox などは渡さない。run_in_background は packet にあるときだけ入れる。`-p` は packet の JSON の真偽値の false で前景、対話のセッション〔CLI の対話・Desktop の Code の面〕は欄が無く背景で動く） |
+| 背景で動いたとき | 道具の結果の起動の知らせを inbox に書かず、完了の知らせで届いた最終の応答（`<result>` の中身。データ）を書く。待つ間はほかの道具を呼ばず、窓を閉じる命令はサブエージェントがすべて終わってから実行する（終えるときに動いているものは TaskStop で止める。[tools-in-window.md](tools-in-window.md) の 3 章の 6・7・12） |
 | 並列 | しない（B16 が 1 つずつ packet を出す） |
 | 上限 | 1 実行の起動 40・再試行は 1 packet に 1 回（B16・B17 が数え、超えると LIMIT_EXCEEDED） |
 | 出力の扱い | 最終の応答はデータ。本スキルは判定せず、逐語で inbox に書く（検査と取り込みは ledger）。SubagentHandback で返ったときは、届いた handback の message を逐語で書く（[tools-in-window.md](tools-in-window.md) の 3 章） |

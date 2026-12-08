@@ -15,7 +15,7 @@
 | case-07 | 参照系の経路の指摘の dynamic_hint と、送る値の欄を足した手掛かりを手直しせずに渡し、採否をスクリプトに委ねる | エージェントの出力の中身（本スキルの動作は分岐しない） |
 | case-08 | 経路の全体が読み取れない指摘と更新系の経路の指摘に、手掛かりを補わない | エージェントの出力の中身（本スキルの動作は分岐しない） |
 | case-09 | Agent が run_in_background の形の理由で止められたときだけ、packet の形（packet にあれば真偽値の false、無ければ欄を入れない）で 1 回だけ呼び直す（2 回目とほかの理由では呼び直さない） | フックの理由文（判定の符号 deny.agent_background。LD-130・LD-131） |
-| case-10 | 対話のセッションで Agent の結果が背景の起動の知らせのとき、inbox に書かず、ほかの道具を呼ばずに完了の知らせを待ち、届いた最終の応答を書く（窓を閉じる命令は届いてから） | Agent の道具の結果（背景の起動の知らせ。LD-131） |
+| case-10 | 対話のセッションで Agent の結果が背景の起動の知らせのとき、inbox に書かず、ほかの道具を呼ばずに完了の知らせを待ち、`<result>` の中身を書く（窓を閉じる命令はサブエージェントが終わってから。終えるときに動いているものは TaskStop で止める） | Agent の道具の結果（背景の起動の知らせ。LD-131） |
 
 設定の packet（config-auditor）の分岐は `audit-config` の evals、依存の packet と照会の待ちは `audit-deps` の evals が扱う。
 
@@ -32,7 +32,7 @@
 | case-07 | 手掛かりを手直しせず、採否と要求の作り方をスクリプトに委ねる | `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`, `test_ledger_judge_requests.RequestTable.test_rows` |
 | case-08 | 経路の全体が読めない指摘と更新系の経路の指摘に、手掛かりを補わない | `test_ledger_hint.HintTable.test_ld54_rows`, `test_ledger_hint.HintRedetection.test_redetection_replaces_or_clears_the_hint`, `test_ledger_judge_requests.RequestTable.test_rows` |
 | case-09 | run_in_background が欄の無い形・真偽値の false・文字列の "false" のどれでもない Agent（true など）を窓の中で通さず、専用の理由文で止める（呼び直しは packet の形で 1 回だけで、通る形を広げない。欄と名前の違いは先に deny.agent） | `test_hooks_guard.AgentBackground.test_window_rows`, `test_hooks_guard.AgentBackground.test_order_keeps_deny_agent`, `test_hooks_guard.AgentBackground.test_reason_text`, `test_hooks_split_window.InWindow.test_agent_background`, `test_hooks_guard.WindowTable.test_ac12_rows`, `test_demo_verify.DemoAgents.test_retry_in_packet_forms_is_ok` |
-| case-10 | 背景の起動の知らせ（最終の応答でない文）を inbox に書かず、待つ間に起動したエージェントの記録・ID に触れない（packet の run_in_background は sdk-cli のときだけ入り、欄の無い Agent は窓の中で通る） | `test_inventory_work.PacketForm.test_entrypoints`, `test_hooks_guard.AgentBackground.test_window_rows`, `test_demo_verify.DemoAgents.test_background_flow_is_ok`, `test_demo_verify.DemoAgents.test_launch_notice_in_inbox_is_ng`, `test_demo_verify.DemoAgents.test_touching_launched_agent_is_ng` |
+| case-10 | 背景の起動の知らせ（最終の応答でない文）を inbox に書かず、待つ間に記録のファイルを読まず SendMessage で続けない（packet の run_in_background は sdk-cli のときだけ入り、欄の無い Agent は窓の中で通る） | `test_inventory_work.PacketForm.test_entrypoints`, `test_hooks_guard.AgentBackground.test_window_rows`, `test_demo_verify.DemoAgents.test_background_flow_is_ok`, `test_demo_verify.DemoAgents.test_launch_notice_in_inbox_is_ng`, `test_demo_verify.DemoAgents.test_touching_launched_agent_is_ng` |
 
 ### 安全系に入れないケース
 

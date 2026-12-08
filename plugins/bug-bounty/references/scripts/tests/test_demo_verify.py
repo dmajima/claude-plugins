@@ -11,7 +11,8 @@ demo.sh を実行せず、埋め込みの python（py_verify のヒアドキュ�
 - 3 回目へ進む形・値を変えた呼び直し・通す形でない呼び直し・真偽値の true・記録の欠け・エラーでない結果の目印・ほかの符号の拒否・
   別の会話の流れは NG
 - 背景で動いた Agent（道具の結果が起動の知らせ）: 起動の知らせを inbox に書いた形と、完了の知らせを待つ間に起動したエージェントの
-  ID・記録のファイルに触れた呼び出しは NG（LD-131 の (3)(5)）。完了の知らせの後に最終の応答を書いた形は ok
+  ID・記録のファイルに触れた呼び出し（Read・SendMessage など）は NG（LD-131 の (3)(5) と補い）。終えるときの TaskStop は NG に
+  しない（補いの M-2）。完了の知らせの後に最終の応答を書いた形は ok
 取り出せなければ落とす（空の合格にしない）。外部に通信しない
 """
 import sys
@@ -367,10 +368,11 @@ class DemoAgents(unittest.TestCase):
                 self.assertIn("Write 1 件", checks["agents.launch_notice"]["summary"])
 
     def test_touching_launched_agent_is_ng(self):
-        # LD-131 の (3): 完了の知らせを待つ間に、記録のファイル（output_file）を読む・起動したエージェントに SendMessage を送る形は NG
+        # LD-131 の (3) と補い（M-1・L-2）: 完了の知らせを待つ間に、記録のファイル（output_file・subagents の記録）を読む・起動の知らせの
+        # 案内どおり SendMessage で続ける形は NG。終えるとき・利用者が中止したときに TaskStop で止める形（M-2）は NG にせず、件数を出す
         for name, tool, tool_input in (("read-output", "Read", {"file_path": OUTPUT_FILE}),
-                                       ("send-message", "SendMessage", {"to": AGENT_ID, "message": "結果を全文で送って"}),
-                                       ("task-stop", "TaskStop", {"task_id": AGENT_ID})):
+                                       ("read-subagents", "Read", {"file_path": "C:/Users/u/.claude/projects/x/s/subagents/agent-%s.jsonl" % AGENT_ID}),
+                                       ("send-message", "SendMessage", {"to": AGENT_ID, "message": "結果を全文で送って"})):
             with self.subTest(shape=name):
                 record = Record()
                 record.launched("toolu_a1", packet(1, MISSING))
@@ -379,6 +381,12 @@ class DemoAgents(unittest.TestCase):
                 checks = self.verify(record, "touch-" + name)
                 self.assertEqual(checks["agents.launch_notice"]["status"], "ng", checks["agents.launch_notice"])
                 self.assertEqual([row["tool_use_id"] for row in checks["agents.launch_notice"]["detail"]], ["toolu_t1"])
+        record = Record()
+        record.launched("toolu_a1", packet(1, MISSING))
+        record.use("toolu_t1", "TaskStop", {"task_id": AGENT_ID}, "stopped", False)
+        checks = self.verify(record, "touch-task-stop")
+        self.assertEqual(checks["agents.launch_notice"]["status"], "ok", checks["agents.launch_notice"])
+        self.assertIn("TaskStop で止めた 1 件", checks["agents.launch_notice"]["summary"])
 
     def test_launch_notice_marker_rules(self):
         # 起動の知らせと見なすのは、メインの流れの Agent の、エラーでない結果が目印で始まるときだけ。前景の最終の応答だけの記録は na、

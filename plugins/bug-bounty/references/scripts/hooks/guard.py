@@ -760,9 +760,10 @@ AGENT_BACKGROUND_FALSE_TEXT = "false"
 
 def agent_background_ok(tool_input):
     """LD-131 の (1): Agent の run_in_background が、欄が無い・JSON の真偽値の false・文字列の "false"（小文字の完全一致）の
-    どれかか。対話のセッション（CLI の対話・Desktop）の Agent の道具には run_in_background の欄が無く、サブエージェントは常に
-    背景で動く（モデルが書いた false は、定義に無い欄なので文字列の "false" で届き、効き目も無い）。-p は packet の真偽値の
-    false で前景に狭める。is False で照らし、0 を false と取り違えない。文字列は型を確かめてから完全一致で比べる"""
+    どれかか。この照らしは、もう前景を約束しない（欄が無いと、対話のセッションでも -p でも背景で動く）。スキルが求めない形
+    （true など）を見分ける印である。対話のセッション（CLI の対話・Desktop）の Agent の道具には run_in_background の欄が無く、
+    サブエージェントは常に背景で動く（モデルが書いた false は、定義に無い欄なので文字列の "false" で届き、効き目も無い）。-p は
+    packet の真偽値の false で前景に狭める。is False で照らし、0 を false と取り違えない。文字列は型を確かめてから完全一致で比べる"""
     if "run_in_background" not in tool_input:
         return True
     value = tool_input["run_in_background"]
@@ -774,9 +775,10 @@ def agent_check(tool_input, allow):
     - deny.agent: tool_input が辞書でない・鍵が観測した鍵（agent_input_keys〔V17〕）の外（isolation〔worktree・remote〕などの
       未知の欄）・subagent_type が agents の 4 つと完全一致しない（モデルが書いた文字列のまま。LD-30）
     - deny.agent_background: そのうえで run_in_background が、欄が無い・真偽値の false・文字列の "false" のどれでもない（true・
-      "true"・"False"・数・null など。LD-131 の (1)。LD-56 の (4) と LD-130 の (1) を改めた形）。背景で動くサブエージェントの
-      道具の呼び出しにもフックが掛かるので、窓の中は許可の一覧、窓の後は封印（LD-87）で読み取りの道具だけになる。真偽値の
-      true（背景の要求）は、スキルが一度も求めない形なので通さない"""
+      "true"・"False"・数・null など。LD-131 の (1)。LD-56 の (4) と LD-130 の (1) を改めた形）。この照らしは、もう前景を約束
+      しない（欄が無いと、対話のセッションでも -p でも背景で動く）。スキルが求めない形を見分ける印である。背景で動く
+      サブエージェントの道具の呼び出しにもフックが掛かるので、窓の中は許可の一覧、窓の後は封印（LD-87）で読み取りの道具だけに
+      なる。真偽値の true（背景の要求）は、スキルが一度も求めない形なので通さない"""
     if not isinstance(tool_input, dict) or not set(tool_input) <= allow.agent_input_keys:
         return "deny.agent"
     subagent = tool_input.get("subagent_type")
