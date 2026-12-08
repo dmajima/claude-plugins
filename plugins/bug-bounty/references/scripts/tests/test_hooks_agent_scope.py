@@ -3,8 +3,9 @@
 #   target_realpath か作業フォルダ（work.root）の下のときだけ通す（ほかは deny.agent_read_scope）。agent_id の無い呼び出しは今のまま
 # - 直接: target_realpath が無いときは止める・agent_id の形・~ で始まる値・理由文（場所と許可の形を書かない）・ネットワークの綴りは
 #   ファイルシステムに触れる前に止める（LD-88 の検査が先）・判定の記録
-# - リンク: POSIX のシンボリックリンク（作れない環境は未実施）と Windows の junction（Windows だけ）で、対象と作業フォルダの外へ出る
-#   読み取りを止める（realpath の後で包含を見る）
+# - リンク: POSIX のシンボリックリンクと Windows の junction で、対象と作業フォルダの外へ出る読み取りを止める（realpath の後で包含を
+#   見る）。I-d（LD-131 の補い 2）: リンクを作れるはずの環境（Windows の junction・Windows でない OS のシンボリックリンク）で作れなければ
+#   失敗にする。Windows のシンボリックリンク（開発者モードが要る）は、作れなければ環境の未実施
 # - bash の段（guard_fast_ok）: "agent_id" の鍵の形がある Read・Grep・Glob は高速経路で通さない（python の段が範囲を見る）。bash の段が
 #   通すものは python の段も通す
 # 制御面と対象は一時フォルダに作る（利用者のホーム側の基点に触れない）。ネットワークは使わない（ホスト名は予約のドメインだけ）
@@ -74,6 +75,30 @@ def make_dir_link(target, link):
     except (OSError, NotImplementedError):
         return False
     return os.path.islink(link)
+
+
+# I-d（LD-131 の補い 2）: リンクを作れるはずの環境（Windows の junction・Windows でない OS のシンボリックリンク）で作れなければ、試験を
+# 失敗にする（空の合格を避ける）。Windows のシンボリックリンクは開発者モードが要るので、作れなければ今のまま環境の未実施
+SYMLINKS_EXPECTED = not WINDOWS
+
+
+def require_dir_link(test, target, link):
+    """フォルダのシンボリックリンクを作る。作れなければ、作れるはずの環境では失敗、Windows では環境の未実施"""
+    if make_dir_link(target, link):
+        return
+    if not SYMLINKS_EXPECTED:
+        test.skipTest("環境: Windows のシンボリックリンクは開発者モードが要る（junction の試験で確かめる）")
+    test.fail("シンボリックリンクを作れるはずの環境で作れない: " + link)
+
+
+def require_junction(test, target, link):
+    """Windows の junction を作る（権限が要らないので、作れなければ失敗）"""
+    import _winapi
+
+    try:
+        _winapi.CreateJunction(target, link)
+    except OSError as exc:
+        test.fail("junction を作れるはずの環境で作れない: %s（%s）" % (link, exc))
 
 
 class ScopeBase(unittest.TestCase):
@@ -358,11 +383,9 @@ class AgentScopeLinks(ScopeBase):
     def test_posix_symlink(self):
         out_link = os.path.join(self.target, "link-out")
         in_link = os.path.join(self.target, "link-in")
-        if not make_dir_link(self.other, out_link):
-            self.skipTest("環境: シンボリックリンクを作れない")
+        require_dir_link(self, self.other, out_link)
         self.links.append(out_link)
-        if not make_dir_link(os.path.join(self.target, "src"), in_link):
-            self.skipTest("環境: シンボリックリンクを作れない")
+        require_dir_link(self, os.path.join(self.target, "src"), in_link)
         self.links.append(in_link)
         self.check_links(out_link, in_link)
         # ファイルのリンクで外へ出る形と、作業フォルダの中のリンクで外へ出る形
@@ -377,20 +400,15 @@ class AgentScopeLinks(ScopeBase):
 
     @unittest.skipUnless(WINDOWS, "環境: junction は Windows だけ")
     def test_windows_junction(self):
-        import _winapi
-
         out_link = os.path.join(self.target, "j-out")
         in_link = os.path.join(self.target, "j-in")
-        try:
-            _winapi.CreateJunction(self.other, out_link)
-            self.links.append(out_link)
-            _winapi.CreateJunction(os.path.join(self.target, "src"), in_link)
-            self.links.append(in_link)
-        except OSError:
-            self.skipTest("環境: junction を作れない")
+        require_junction(self, self.other, out_link)
+        self.links.append(out_link)
+        require_junction(self, os.path.join(self.target, "src"), in_link)
+        self.links.append(in_link)
         self.check_links(out_link, in_link)
         work_link = os.path.join(self.work, "workspace", "j")
-        _winapi.CreateJunction(self.other, work_link)
+        require_junction(self, self.other, work_link)
         self.links.append(work_link)
         self.assert_scope_denied(self.decide("Read", {"file_path": safe_io.to_slash(work_link) + "/report.md"}))
 
@@ -420,19 +438,16 @@ class GateLinks(ScopeBase):
 
     @unittest.skipUnless(WINDOWS, "環境: junction は Windows だけ")
     def test_windows_junction_to_gate_folder(self):
-        import _winapi
-
         self.open_window()
         link = os.path.join(self.other, "vj")
-        _winapi.CreateJunction(os.path.dirname(os.path.realpath(GATE)), link)
+        require_junction(self, os.path.dirname(os.path.realpath(GATE)), link)
         self.links.append(link)
         self.check(self.gate_rows(safe_io.to_slash(link)))
 
     def test_posix_symlinks(self):
         self.open_window()
         folder = os.path.join(self.other, "vd")
-        if not make_dir_link(os.path.dirname(os.path.realpath(GATE)), folder):
-            self.skipTest("環境: シンボリックリンクを作れない")
+        require_dir_link(self, os.path.dirname(os.path.realpath(GATE)), folder)
         self.links.append(folder)
         self.check(self.gate_rows(safe_io.to_slash(folder)))
         # ファイルのリンク: 名前が gate.md で関門の文書を指すものは通し、ほかの名前のリンク（解かずに止める）と、gate.md の名前で別の
@@ -472,14 +487,9 @@ class GateLinks(ScopeBase):
         self.open_window()
         link = os.path.join(self.tmp, "plugin-link")
         if WINDOWS:
-            import _winapi
-
-            try:
-                _winapi.CreateJunction(os.path.realpath(ROOT), link)
-            except OSError:
-                self.skipTest("環境: junction を作れない")
-        elif not make_dir_link(os.path.realpath(ROOT), link):
-            self.skipTest("環境: シンボリックリンクを作れない")
+            require_junction(self, os.path.realpath(ROOT), link)
+        else:
+            require_dir_link(self, os.path.realpath(ROOT), link)
         self.links.append(link)
         cwd = safe_io.to_slash(self.target)
         for path, code in ((GATE, "allow.fast"), (ROOT + "/references/verify/agent-output.md", "deny.agent_read_scope")):

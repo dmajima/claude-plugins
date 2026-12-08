@@ -162,6 +162,13 @@ class Flow(unittest.TestCase):
         # 結果の渡し方（LD-80）: 呼び手に届く文（SubagentHandback の message か最終の応答）に全文を入れる指示が、instructions の
         # 最後と prompt にある。初回の packet には再発行の旨を入れない
         self.assertEqual(body["instructions"][-1], work._HANDBACK_INSTRUCTION)
+        # LD-131 の補い 2 の L-a: Grep・Glob の path に target.root の下の絶対パスを入れる指示と、範囲の外で止められた所を別の綴りで
+        # 読み直さない指示（対象の中を target.root の下の絶対パスで指すのはよい）が、共通の指示にある
+        self.assertIn(work.READ_PATH_INSTRUCTION, body["instructions"])
+        self.assertIn(work.REREAD_INSTRUCTION, body["instructions"])
+        self.assertIn("Grep・Glob の path には、target.root の下の絶対パスを入れてください", work.READ_PATH_INSTRUCTION)
+        self.assertIn("範囲の外で止められた所を、別の綴りで読み直さないでください", work.REREAD_INSTRUCTION)
+        self.assertIn("対象の中を target.root の下の絶対パスで指すのはかまいません", work.REREAD_INSTRUCTION)
         for phrase in ("SubagentHandback の message", "全文", "「上記のとおり」", "「直前の応答のとおり」"):
             self.assertIn(phrase, packet["prompt"])
         self.assertNotIn(work._RETRY_INSTRUCTION, body["instructions"])

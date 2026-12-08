@@ -9,9 +9,12 @@
 # - 不正な出力（取り出せない・形が違う）は packet ごとに 1 回だけ再発行（B17）を促し、2 回目も不正なら blocked
 # - 受ける inbox（H-1。LD-131 の補いの (b)）: 今待っている packet（作業の状態 tmp/work.json で発行済み・実行記録に取り込みの終わり
 #   〔ok か blocked〕が無い）の、今の試行の inbox（out-<P>.txt。B17 の再発行は out-<P>-retry.txt）だけを 1 回だけ受ける
-#   （判定は inventory/work.py の ingest_gate）。未発行・取り込み済み（同じ packet の 2 回目の知らせを書いた形を含む）・今の試行で
-#   ない inbox・報告書（report_rendered）の後は、使い方の誤り（終了コード 2。IngestRefused。理由コードは足さない。B03 の 2 回目と
-#   同じ扱い）で止め、作業の状態・台帳・実行記録（不正の記録を含む）・検証キューを変えない
+#   （判定は inventory/work.py の ingest_gate）。受けない inbox は、作業の状態・台帳・実行記録（不正の記録を含む）・検証キューを
+#   変えない。無害な重複と遅れた知らせ（取り込み済み〔同じ packet の 2 回目の知らせ〕・今の試行でない inbox・不正と記録した試行の
+#   2 回目。SOFT_REFUSALS）は、終了コード 0・data.status refused で、next に今の待ち（待っている packet の Write と ledger ingest）
+#   か B16 を出す（LD-131 の補い 2 の L-b。1 つの packet の扱いで済む失敗で、実行全体を終わらせない）。未発行・名前の形の外・
+#   報告書（report_rendered）の後・上限で「未完了」にした packet は、使い方の誤り（終了コード 2。IngestRefused。理由コードは
+#   足さない。B03 の 2 回目と同じ扱い）で止める
 # - packet は inventory/work.py の bb.packet/1（viewpoint_ids・rule_ids・advisory_ids・candidate_ids・target_refs・candidates・
 #   packages・targets）。inbox は out-<P>.txt（再発行は out-<P>-retry.txt）。取り込みで指摘になったものは、
 #   finding-verifier に回す検証キュー（作業フォルダの tmp/verify-queue.json。bb.verify-queue/1。B16 が読む）に足す
@@ -104,8 +107,10 @@ class LedgerError(BBError):
 
 
 class IngestRefused(LedgerError):
-    """B20 が受けない inbox（H-1 の (b)）。使い方の誤り（終了コード 2）で、作業の状態・台帳・実行記録・検証キューを変えていない。
-    data は {packet_id, status: refused, refused: 理由の符号（inventory/work.py の REFUSED_LABELS の鍵）, waiting: 今待っている packet}"""
+    """B20 が受けない inbox のうち、使い方の誤り（終了コード 2）で止めるもの（H-1 の (b)。未発行・名前の形の外・報告書の後・
+    上限で「未完了」にした packet）。作業の状態・台帳・実行記録・検証キューを変えていない。data は {packet_id, status: refused,
+    refused: 理由の符号（inventory/work.py の REFUSED_LABELS の鍵）, waiting: 今待っている packet}。無害な重複と遅れた知らせ
+    （SOFT_REFUSALS）は、この例外でなく終了コード 0 の封筒にする（LD-131 の補い 2 の L-b）"""
 
     def __init__(self, message, data):
         BBError.__init__(self, message, exit_code=2, data=data)
@@ -1821,8 +1826,32 @@ def _entry_spelling(deps, run_id):
     return entry
 
 
+# B20 が受けない inbox のうち、無害な重複と遅れた知らせ（LD-131 の補い 2 の L-b）。終了コード 0・data.status refused で、
+# next に今の待ち（待っている packet の Write と ledger ingest）か B16 を出す。ほかの理由は IngestRefused（終了コード 2）
+SOFT_REFUSALS = ("ingested", "not_current_attempt", "attempt_ingested")
+
+
+def _soft_refusal(deps, run_id, inbox_name, code, waiting, data):
+    """無害な重複・遅れた知らせの封筒（終了コード 0。何も書かない）。今の試行の結果を待つ packet があれば、その Write と
+    ledger ingest を next に出す（今の待ちに戻す）。無ければ B16（再発行を待つ packet があれば、B16 が B17 を出す）"""
+    entry = _entry_spelling(deps, run_id)
+    display = ["この知らせは取り込みません: %s は%s。作業の状態・台帳・実行記録は変えていません" % (inbox_name, work_mod.REFUSED_LABELS[code])]
+    if waiting:
+        first = waiting[0]
+        inbox_path = safe_io.to_slash(os.path.join(paths.inbox_dir(deps, run_id), first["inbox"]))
+        display.append("今待っている packet %s（inbox: %s）に戻ります。その packet のサブエージェントの完了の知らせを待ち、届いた最終の"
+                       "応答の全文を inbox に書いてから、ledger ingest を実行してください" % (first["id"], first["inbox"]))
+        next_steps = [output.write_next(inbox_path),
+                      output.bash_next(entry, "ledger ingest --run %s --inbox %s" % (run_id, first["inbox"]))] if entry else []
+    else:
+        display.append("今、結果の取り込みを待っている packet はありません。next の work next に進んでください")
+        next_steps = [output.bash_next(entry, "work next --run " + run_id)] if entry else []
+    return output.envelope("ledger ingest", run_id, 0, display=display, next_=next_steps, data=data)
+
+
 def _awaited_packet(deps, ctx, run_id, inbox_name):
-    """H-1 の (b): inbox が今待っている packet の今の試行のものなら、その packet の ID。違えば IngestRefused（終了コード 2）。
+    """H-1 の (b): inbox が今待っている packet の今の試行のものなら (その packet の ID, None)。無害な重複と遅れた知らせ
+    （SOFT_REFUSALS）なら (packet の ID, 終了コード 0 の封筒)。ほかは IngestRefused（終了コード 2）。
     判定は作業の状態（tmp/work.json）と実行記録の出来事（ledger_ingest・report_rendered）だけを読み、何も書かない"""
     view = run_log.load(deps, ctx)
     if view["status"] != run_log.STATUS_OK:
@@ -1830,17 +1859,19 @@ def _awaited_packet(deps, ctx, run_id, inbox_name):
     work = work_mod.load_work(deps, run_id)
     packet_id, code = work_mod.ingest_gate(work, view["events"], inbox_name)
     if code is None:
-        return packet_id
+        return packet_id, None
     # 報告書の後は、どの packet の取り込みも待たない
     waiting = [] if code == "after_report" else [item for item in work_mod.outstanding(work, view["events"]) if item["stage"] == "ingest"]
+    data = {"packet_id": packet_id, "status": "refused", "refused": code, "waiting": [item["id"] for item in waiting]}
+    if code in SOFT_REFUSALS:
+        return packet_id, _soft_refusal(deps, run_id, inbox_name, code, waiting, data)
     if waiting:
         now = "今待っている packet: " + "・".join("%s（inbox: %s）" % (item["id"], item["inbox"]) for item in waiting)
     else:
         now = "今、結果の取り込みを待っている packet はありません"
     message = ("bb.sh の使い方の誤りです（ledger ingest は、今待っている packet の今の試行の inbox を 1 回だけ受けます）: %s は"
                "%s。%s。作業の状態・台帳・実行記録は変えていません" % (inbox_name, work_mod.REFUSED_LABELS[code], now))
-    raise IngestRefused(message, {"packet_id": packet_id, "status": "refused", "refused": code,
-                                  "waiting": [item["id"] for item in waiting]})
+    raise IngestRefused(message, data)
 
 
 def _read_inbox(deps, run_id, name):
@@ -1858,9 +1889,12 @@ def _read_inbox(deps, run_id, name):
 
 
 def ingest(deps, run_id, inbox_name):
-    """B20 の本体。封筒を返す（今待っている packet の今の試行の inbox でなければ IngestRefused。H-1 の (b)）"""
+    """B20 の本体。封筒を返す（今待っている packet の今の試行の inbox でなければ、無害な重複と遅れた知らせは終了コード 0 の
+    refused の封筒、ほかは IngestRefused。H-1 の (b)・LD-131 の補い 2 の L-b）"""
     ctx = run_log.target_context(deps, run_id)
-    packet_id = _awaited_packet(deps, ctx, run_id, inbox_name)
+    packet_id, refused = _awaited_packet(deps, ctx, run_id, inbox_name)
+    if refused is not None:
+        return refused
     text, why = _read_inbox(deps, run_id, inbox_name)
     doc = None
     if text is not None:

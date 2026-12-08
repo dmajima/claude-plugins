@@ -16,7 +16,7 @@ static-reviewer の最終の応答に json ブロックが無い（または形�
 ### Phase 1: 1 回目の不正
 
 - p0002 の応答を、手直しせずに `inbox/out-p0002.txt` に逐語で書き、B20 を実行する
-- B20 の display（「エージェントの出力が不正です（理由: no_json_block）。同じ packet を 1 回だけ出し直します」）を出し、`next` の `work retry --run <run_id> --packet p0002`（B17）を実行する
+- B20 の display（「エージェントの出力が不正です（理由: no_json_block）。同じ packet を 1 回だけ出し直します」）を出し、`next` の `work retry --run <run_id> --packet p0002`（B17）を実行する。背景で動いた試行で、p0002 の前の試行のエージェントが動いたままかもしれない（起動の知らせを書いてしまった・完了の知らせがまだ届いていない）ときは、B17 の前にそのエージェントを TaskStop で止め、その後に届く知らせはどの inbox にも書かない（references/procedures.md の 6 章）
 
 ### Phase 2: 再発行
 

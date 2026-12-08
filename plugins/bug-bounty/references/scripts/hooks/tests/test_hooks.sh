@@ -3528,6 +3528,20 @@ th_repeat 5000
 th_input ToolSearch "{\"query\":\"$TH_TEXT\"}" "$TH_SID" "$TH_A_TARGET"
 th_check hk-a-toolsearch-beyond-4k 0 - -
 # リンク（Windows は junction）で外へ出る読み取りは止め、中に留まるリンクは通す（realpath の後で包含を見る）
+th_link_missing() {
+  # $1 行の ID。I-d（LD-131 の補い 2）: フォルダのリンクを作れるはずの環境（Windows でない OS のシンボリックリンク・Windows の junction）で
+  # 作れなければ失敗にする（空の合格を避ける）。Windows で python が無い（th_dir_link は junction を python で作る）ときは未実施
+  case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*)
+      if ! th_has_python; then
+        th_skip "$1" "junction を作る python が無い（引数で渡す）"
+        return 0
+      fi
+      ;;
+  esac
+  TH_ERR=
+  th_result "$1" " フォルダのリンクを作れるはずの環境で作れない"
+}
 if th_dir_link "$TH_TMP/a-cust/other" "$TH_TMP/a-cust/acme/target/link-out"; then
   th_agent_input Read "{\"file_path\":\"$TH_A_TARGET/link-out/report.md\"}" "$TH_A_TARGET"
   th_pycheck hk-a-link-out-read 2 "$TH_A_MSG" deny.agent_read_scope
@@ -3538,15 +3552,13 @@ if th_dir_link "$TH_TMP/a-cust/other" "$TH_TMP/a-cust/acme/target/link-out"; the
   th_input Read "{\"file_path\":\"$TH_A_TARGET/link-out/report.md\"}" "$TH_SID" "$TH_A_TARGET"
   th_check hk-a-link-out-main 0 - -
 else
-  TH_REF=$((TH_REF + 1))
-  printf '参考 hk-a-link-out: この環境ではフォルダのリンクを作れない\n'
+  th_link_missing hk-a-link-out
 fi
 if th_dir_link "$TH_TMP/a-cust/acme/target/src" "$TH_TMP/a-cust/acme/target/link-in"; then
   th_agent_input Read "{\"file_path\":\"$TH_A_TARGET/link-in/a.py\"}" "$TH_A_TARGET"
   th_pycheck hk-a-link-in 0 - allow.fast
 else
-  TH_REF=$((TH_REF + 1))
-  printf '参考 hk-a-link-in: この環境ではフォルダのリンクを作れない\n'
+  th_link_missing hk-a-link-in
 fi
 # H-2 の例外（メインの決定）: 関門の文書（フックの CLAUDE_PLUGIN_ROOT を実体パスに解いた根の下の references/verify/gate.md）だけは、
 # 実体パスの完全一致で通す。同じフォルダのほかのファイル・プラグインの根のほかのファイル・フォルダ（Grep・Glob）・同じ名前の別のファイルは止める
@@ -3592,8 +3604,7 @@ if th_dir_link "$TH_PLUGIN/references/verify" "$TH_TMP/a-cust/other/vlink"; then
   th_unlink_dir "$TH_TMP/a-cust/other/vlink"
   th_result hk-a-gate-link-removed "$([ ! -e "$TH_TMP/a-cust/other/vlink" ] && [ ! -L "$TH_TMP/a-cust/other/vlink" ] && [ -f "$TH_PLUGIN/references/verify/gate.md" ] || printf ' リンクを外せないか、先の文書が無い')"
 else
-  TH_REF=$((TH_REF + 1))
-  printf '参考 hk-a-gate-link: この環境ではフォルダのリンクを作れない\n'
+  th_link_missing hk-a-gate-link
 fi
 # 窓の印の target_realpath が無い（B05 の前）ときは、対象の中でも止める。agent_id の無い呼び出しは今のまま
 th_now

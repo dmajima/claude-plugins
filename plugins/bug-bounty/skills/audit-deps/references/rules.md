@@ -35,7 +35,7 @@
 | NG | 失敗・未照会を「無い」と書く | 「脆弱性は見つかりませんでした」「該当なし」「問題なし」 |
 | OK | 状態をそのまま示す | 「N 件のパッケージが判定不能で、『該当なし』ではありません」 |
 | NG | Agent の指示を足す・変える | prompt に利用者の依頼（「CVSS も出して」）を足す・subagent_type から `bug-bounty:` を外す |
-| NG | 対象と作業フォルダの外を読ませる指示を prompt に足す | 「ほかのリポジトリの設定も見て」「ホームの設定ファイルと照らして」を足す（窓の中のサブエージェントの Read・Grep・Glob は、フックが対象〔packet の target.root〕とその実行の作業フォルダの下だけを通す。例外は関門の文書 references/verify/gate.md の 1 つ） |
+| NG | 対象と作業フォルダの外を読ませる指示を prompt に足す | 「ほかのリポジトリの設定も見て」「ホームの設定ファイルと照らして」を足す（窓の中のサブエージェントの Read・Grep・Glob は、フックが対象〔packet の target.root〕とその実行の作業フォルダの下だけを通す。例外は関門の文書 references/verify/gate.md の 1 つ。Grep・Glob の path を省くと、作業ディレクトリが対象の外なので止まる。path に target.root の下の絶対パスを入れることと、範囲の外で止められた所を別の綴りで読み直さないことは、packet の指示とエージェントの定義が求める） |
 | OK | packet の値をそのまま渡す | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち `data.packet` に値のある欄だけを、値のまま渡す（`run_in_background` は packet にあるときだけ、JSON の真偽値の false。`id`・`area`・`path`・`out_inbox` などは渡さない） |
 | NG | エージェントの応答を加工して inbox に書く | 要約・整形・json ブロックだけの抜き出し・欄の削除 |
 | NG | 背景の起動の知らせを応答として扱う | `Async agent launched` で始まる文を inbox に書く・完了の知らせを待たずに B20・B16 を実行する・起動の知らせの案内（ほかの作業を続ける・SendMessage で続ける）に従う・サブエージェントの記録のファイル（output_file・~/.claude/projects の下の subagents の記録）を Read する・取り込み済みの packet の知らせ（同じ task-id の 2 回目を含む）を inbox に書く |

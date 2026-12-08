@@ -117,7 +117,7 @@ audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-dep
 | 終了コード 1・2・13 | display を出し、session end を 1 回実行して終える（0 以外なら window close） |
 | next の AskUserQuestion | data.ask の questions だけをそのまま出し（answers・annotations などのほかの欄を入れない）、回答を data.answer_template の形で Write する |
 | next の Agent | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち、data.packet に値のある欄だけで起動する（id・area・path・out_inbox などは渡さない）。結果が背景の起動の知らせなら、inbox に書かずに完了の知らせを待つ（references/tools-in-window.md の 3 章）。フックに止められたときは references/envelope.md の 2 章 |
-| next の Write（直前に質問もエージェントも無い） | 入力の要求。display を出して利用者の返事を待ち、返事の全文を書く。ただし B16・B17 の data.need が ingest の Write は入力の要求でない（data.waiting の packet の最終の応答を書く。references/tools-in-window.md の 3 章の 1） |
+| next の Write（直前に質問もエージェントも無い） | 入力の要求。display を出して利用者の返事を待ち、返事の全文を書く。ただし B16・B17 の data.need が ingest の Write と、B20 の data.status が refused（終了コード 0）の Write は入力の要求でない（data.waiting の packet の最終の応答を書く。references/tools-in-window.md の 3 章の 1・7） |
 | next の report render（B28） | 実行しない。報告書の段で `bug-bounty:audit-report` を呼ぶ（B28 は audit-report だけが実行する） |
 
 B06 の後に終える audit（report-only・scope-only を除く）と retest は、どの経路でも session end の前に tree verify（B30。読み取りだけ）を 1 回実行する（references/envelope.md の 2 章）。
@@ -139,7 +139,7 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 ## 重要な制約
 
 - 対象を変更してはならない。Edit・MultiEdit・NotebookEdit を使わず、Write は inbox の直下と workspace の配下だけに書く
-- 窓の中で使う道具は Read・Grep・Glob・Skill・Agent・AskUserQuestion・ToolSearch・Write・TaskStop（終えるときに動いているサブエージェントを止めるときだけ）と、シェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash）だけ。進捗の記録の道具・PowerShell・WebFetch・WebSearch・MCP の道具（Cowork のシェルの道具 mcp__workspace__bash を除く）を使ってはならない
+- 窓の中で使う道具は Read・Grep・Glob・Skill・Agent・AskUserQuestion・ToolSearch・Write・TaskStop（終えるときと再発行の前に、動いているサブエージェントを止めるときだけ）と、シェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash）だけ。進捗の記録の道具・PowerShell・WebFetch・WebSearch・MCP の道具（Cowork のシェルの道具 mcp__workspace__bash を除く）を使ってはならない
 - シェルの道具では bb.sh の命令だけを実行する。next の command の文字列をそのまま使い、next に無い命令は ENTRY と references/flow-audit.md・references/flow-retest.md の形で組み立てる。命令に利用者の文字列（パス・自由記入）を入れてはならない
 - 利用者が curl・WebFetch などでの直接の送信を求めても行ってはならない。動的確認は retest の送信路（probe。計画と承認に束縛される）だけで行うと案内する
 - display・stop を改変・要約・言い換え・並べ替え・翻訳してはならない。原因の推測と、封筒の display・next に無い次の手段を足してはならない（stop の 3 要素は封筒の文をそのまま使う。最後の応答でも同じ。references/envelope.md の 4 章）。件数・ID・重大度・理由コード・版を自分で作らず、総合判定の語（PASS・OK・安全・問題なし）を出さない。報告書・台帳・実行記録のファイルを開いて要約・転記してはならない

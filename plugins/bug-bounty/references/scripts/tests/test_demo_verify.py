@@ -97,7 +97,8 @@ def waiting(number, cmd="work next"):
 
 
 def ingested(number, status, exit_code=0):
-    """B20 の封筒（status は ok・invalid・blocked。受けなかったときは refused と終了コード 2）"""
+    """B20 の封筒（status は ok・invalid・blocked。受けなかったときは refused で、使い方の誤りは終了コード 2、無害な重複と遅れた
+    知らせは終了コード 0）"""
     return envelope("ledger ingest", {"packet_id": "p%04d" % number, "status": status}, exit_code)
 
 
@@ -487,12 +488,24 @@ class DemoAgents(unittest.TestCase):
         self.assert_order(record, "skip-retry", "ng", ["toolu_skip"])
 
     def test_next_after_refused_ingest_is_ng(self):
-        # B20 が受けなかった取り込み（終了コード 2）は取り込みに数えない
+        # B20 が受けなかった取り込みは取り込みに数えない（使い方の誤りの終了コード 2 も、無害な重複・遅れた知らせの終了コード 0 の
+        # refused も。LD-131 の補い 2 の L-b）
+        for name, exit_code in (("usage", 2), ("soft", 0)):
+            with self.subTest(refused=name):
+                record = Record()
+                self.packet_flow(record, 1, ingest=None)
+                record.bash("toolu_i1", "ledger ingest --run %s --inbox out-p0001.txt" % RUN, ingested(1, "refused", exit_code=exit_code))
+                record.bash("toolu_after", "work next --run %s" % RUN, waiting(1))
+                self.assert_order(record, "refused-" + name, "ng", ["toolu_after"])
+
+    def test_soft_refused_then_ingest_is_ok(self):
+        # 終了コード 0 の refused（前の試行の遅れた知らせ）の後に、今の待ちの Write と ledger ingest で取り込んでから次へ進む形は ok
         record = Record()
         self.packet_flow(record, 1, ingest=None)
-        record.bash("toolu_i1", "ledger ingest --run %s --inbox out-p0001.txt" % RUN, ingested(1, "refused", exit_code=2))
-        record.bash("toolu_after", "work next --run %s" % RUN, waiting(1))
-        self.assert_order(record, "refused", "ng", ["toolu_after"])
+        record.bash("toolu_late", "ledger ingest --run %s --inbox out-p0001-retry.txt" % RUN, ingested(1, "refused"))
+        record.bash("toolu_i1", "ledger ingest --run %s --inbox out-p0001.txt" % RUN, ingested(1, "ok"))
+        record.bash("toolu_n2", "work next --run %s" % RUN, issued(2))
+        self.assert_order(record, "soft-ok", "ok", [])
 
     def test_order_marker_rules(self):
         # packet を発行していない記録は na。サブエージェントの側の命令は数えない

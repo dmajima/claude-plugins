@@ -1145,7 +1145,7 @@ add("agents.launch_notice", "ng" if notice_written or touched else ("ok" if laun
 # （data.status が ok か blocked）を返す前に、次の work next を呼んだ形（背景の実行で完了の知らせを待たずに、Write と ledger ingest
 # の前へ進んだ形）を NG にする。不正（invalid）と記録された packet は、同じ packet の work retry だけを認める（B20 の next）。
 # 取り込みの前の work retry も NG。スクリプトはその B16・B17 で次を発行しない（Write と ledger ingest を出し直す）が、手順の守りを
-# 記録で確かめる。受けなかった ledger ingest（終了コード 2）は取り込みに数えない
+# 記録で確かめる。受けなかった ledger ingest（終了コード 2 と、終了コード 0 の refused）は取り込みに数えない
 def ingest_order(uses, envelopes):
     """取り込みの前の work next・work retry の呼び出しの並びと、packet を発行した B16・B17 があったか（関数の中で数え、
     ほかの照らしの変数を書き換えない）"""

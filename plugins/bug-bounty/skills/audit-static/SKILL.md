@@ -87,10 +87,11 @@ Bash で `next` の B20 の command をそのまま実行し、display を出す
 | 封筒 | 動作 |
 |-----|------|
 | B20 の `next` が B16（取り込み済み・2 回目の不正で未判定） | B16 を実行し、その封筒でこの表に戻る |
-| B20 の `next` が B17（1 回目の不正） | B17 を実行し、再発行の packet で 2 に戻る（1 packet に 1 回だけ） |
+| B20 の `next` が B17（1 回目の不正） | B17 を実行し（背景のときは、動いたままかもしれない前の試行のエージェントを先に TaskStop で止める）、再発行の packet で 2 に戻る（1 packet に 1 回だけ） |
 | B16 の `data.packet.agent` が `static-reviewer`・`finding-verifier` | 2 に戻る |
 | B16 の `data.packet.agent` が `config-auditor` | `bug-bounty:audit-config` の規則で処理する（同じ実行でまだ読み込んでいなければ Skill で読み込む） |
 | B16 の `data.packet.agent` が `dependency-analyst`、または `data.need` が `intel_query` | `bug-bounty:audit-deps` の規則で処理する |
+| B20 の `data.status` が `refused`（終了コード 0。`next` は今の待ちの Write と B20 か B16） | 受けなかった知らせをもう書かず、`next` のとおりに進む（[references/procedures.md](references/procedures.md) の 4 章） |
 | B16・B17 の `data.need` が `ingest`（`next` は Write と B20 だけ）か `retry`（`next` は B17） | 新しい Agent を起動せず、`next` のとおりに進む（[references/procedures.md](references/procedures.md) の 4 章） |
 | B16 の `data.done` が true（`next` は B28） | display を出し、B28 を実行せずに `bug-bounty:orchestrator-audit` の段の順の報告書の段に戻る（B28 は `bug-bounty:audit-report` だけが実行する） |
 | 終了コードが 0 以外 | display と `stop` をそのまま出し、`bug-bounty:orchestrator-audit` の封筒の扱いに戻る |

@@ -27,9 +27,9 @@ bb.sh の各サブコマンドが標準出力に出す封筒（1 行の JSON）�
 
 | 終了コード | 意味 | 扱い |
 |---|---|---|
-| 0 | 完了。「未実施（理由）」「送信 0（理由）」「遮断で停止」も正当な終了 | display を出し、next に従う。next が空なら段の順の表 |
+| 0 | 完了。「未実施（理由）」「送信 0（理由）」「遮断で停止」も正当な終了 | display を出し、next に従う。next が空なら段の順の表。ledger ingest（B20）の data.status が refused でも終了コード 0 なら、取り込みの失敗ではなく、無害な重複と遅れた知らせを受けなかった印である（next に従う） |
 | 1 | 内部エラー（送信はしていない） | display を出して止める。`session end --run <R>` を 1 回実行し、0 以外なら `window close --run <R>`（window close もフックに止められたときは、繰り返さずに終える） |
-| 2 | bb.sh の使い方の誤り（本スキルが命令を誤った）。ledger ingest（B20）の 2（data.status が refused）は、今待っている packet の今の試行の inbox でないため取り込まなかったことを示す（状態と記録は変わっていない） | 1 と同じ。命令を作り直して再実行しない（inbox を書き直したり、別の inbox の名前で ledger ingest を作り直したりしない） |
+| 2 | bb.sh の使い方の誤り（本スキルが命令を誤った）。ledger ingest（B20）の 2（data.status が refused）は、受けられない inbox（未発行・名前の形の外・報告書の後・上限で「未完了」にした packet）のため取り込まなかったことを示す（状態と記録は変わっていない） | 1 と同じ。命令を作り直して再実行しない（inbox を書き直したり、別の inbox の名前で ledger ingest を作り直したりしない） |
 | 10 | 実行単位の停止（stop に 3 要素） | 3 要素を含む display を出す。next（通常は session end）に従い、無ければ `session end --run <R>`。次の段に進まない |
 | 12 | 検査不能・対象の変化（登録簿や連鎖の不一致・tree verify の差分あり など） | 「検査不能」「差分あり」の display を出す。next に従い、無ければ `session end --run <R>`。「異常なし」と言い換えない |
 | 13 | 環境の不備（記録した python・ハッシュ・記録の無い .venv・ホームの食い違い・記録の書き込み不能・STOP ファイルの残り・sha256sum か shasum の不足・Cowork の作業フォルダ W の確かめ・同じ実行の作業フォルダがホーム側の基点と W の基点の両方にある） | 1 と同じ。送信はしていない。原因を推測で直さない（設定やファイルを変えない） |
@@ -67,7 +67,7 @@ bb.sh の各サブコマンドが標準出力に出す封筒（1 行の JSON）�
 | `{"tool":"Bash","command":"bash \"<ENTRY>\" …","timeout_ms":…}` | その面のシェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash）で command の文字列をそのまま実行する。Bash の timeout は timeout_ms が整数ならその値（B26 は必ず）、null なら 600000。run_in_background を指定しない。Cowork の mcp__workspace__bash には command の欄だけを入れる（[tools-in-window.md](tools-in-window.md) の 4 章） |
 | `{"tool":"AskUserQuestion","ref":"data.ask"}` | [tools-in-window.md](tools-in-window.md) の 2 章 |
 | `{"tool":"Agent","ref":"data.packet"}` | [tools-in-window.md](tools-in-window.md) の 3 章 |
-| `{"tool":"Write","path":"<inbox の絶対パス>"}` | [tools-in-window.md](tools-in-window.md) の 1 章。直前が AskUserQuestion なら回答、Agent なら最終の応答（SubagentHandback の案内なら届いた message、背景の起動の知らせなら完了の知らせで届いた応答。同 3 章）、B16・B17 の data.need が ingest なら data.waiting の packet の最終の応答（同 3 章の 1）、どれでもなければ入力の要求（同 5 章） |
+| `{"tool":"Write","path":"<inbox の絶対パス>"}` | [tools-in-window.md](tools-in-window.md) の 1 章。直前が AskUserQuestion なら回答、Agent なら最終の応答（SubagentHandback の案内なら届いた message、背景の起動の知らせなら完了の知らせで届いた応答。同 3 章）、B16・B17 の data.need が ingest か、B20 の data.status が refused（終了コード 0）なら data.waiting の packet の最終の応答（同 3 章の 1・7）、どれでもなければ入力の要求（同 5 章） |
 
 - next は配列の順に、1 つずつ実行する。途中の命令が 0 以外で終わったら、残りを実行しない
 - next の report render（B28）は実行しない。B28 は bug-bounty:audit-report だけが実行する。B16・B27 の next に B28 が出たら、報告書の段として audit-report を呼ぶ（B28 の 2 回の実行を防ぐ）
