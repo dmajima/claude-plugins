@@ -407,9 +407,12 @@ class HooksJson(unittest.TestCase):
         self.assert_builtins_only(command)
 
     def test_session_commands(self):
-        # SessionEnd は封印か錨（封印の無い錨も消す）があるとき、SessionStart は終わったセッションの封印があるとき（錨は封印と一緒に戻す）
-        end_globs = "control/*/seal.json %scontrol/*/split.json" % self.BASE
-        for event, glob, arg in (("SessionEnd", end_globs, "end"), ("SessionStart", "sealed-ended/*.json", "start")):
+        # SessionEnd は封印か錨（封印の無い錨も消す）があるとき、SessionStart は終わったセッションの封印があるとき（錨は封印と一緒に戻す）。
+        # LD-132: /clear の持ち越しのため、SessionEnd は窓の印があるときも、SessionStart は封印・窓の印・/clear で終わったセッションの
+        # 記録（clear-handoff/ended）があるときも起こす（/clear の後の新しいセッションの SessionStart が先に来ても、記録を残せるように）
+        end_globs = "control/*/seal.json %scontrol/*/window.json %scontrol/*/split.json" % (self.BASE, self.BASE)
+        start_globs = "sealed-ended/*.json %scontrol/*/seal.json %scontrol/*/window.json %sclear-handoff/ended/*.json" % (self.BASE, self.BASE, self.BASE)
+        for event, glob, arg in (("SessionEnd", end_globs, "end"), ("SessionStart", start_globs, "start")):
             with self.subTest(event=event):
                 command = self.hook_of(event)[1]["command"]
                 self.assertEqual(

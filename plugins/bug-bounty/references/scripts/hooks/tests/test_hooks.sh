@@ -1816,6 +1816,71 @@ else
   TH_REF=$((TH_REF + 1))
   printf '参考 hk-k-seal-broken-link: この環境では壊れたシンボリックリンクを作れない\n'
 fi
+# LD-132: /clear の後の新しいセッションへの封印の持ち越し。窓か封印のあるセッションの SessionEnd（reason が clear）と、同じ作業フォルダで
+# 時間の内に始まる新しいセッションの SessionStart（source が clear）を、どちらの順でも結ぶ。持ち越した封印は今の封印のモードと同じに効く
+th_clear_input() {
+  # $1 hook_event_name  $2 session_id  $3 cwd の値（JSON の文字列の中身）  $4 足す欄（先頭の , を含む）
+  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","hook_event_name":"%s"%s}' "$2" "$3" "$1" "$4" >"$TH_IN"
+}
+TH_NEW_SID='8676ca15-0000-4000-8000-000000000002'
+TH_CLEAR_MSG='直前の /clear の前のセッションで診断の窓か封印があったため'
+mkdir -p -- "$TH_TMP/clear-a" "$TH_TMP/clear-b"
+th_native "$TH_TMP/clear-a"
+TH_CLEAR_A=$TH_NATIVE
+th_native "$TH_TMP/clear-b"
+TH_CLEAR_B=$TH_NATIVE
+th_make_home
+th_write_seal "$TH_RUN"
+TH_CMD=$TH_CMD_END
+th_clear_input SessionEnd "$TH_SID" "$TH_CLEAR_A" ',"reason":"clear"'
+th_check hk-k-clear-end 0 - -
+th_result hk-k-clear-end-record "$([ -f "$TH_BASE/clear-handoff/ended/$TH_SID.json" ] && [ -f "$TH_BASE/sealed-ended/$TH_SID.json" ] || printf ' 持ち越しの記録か終わったセッションの封印が無い')"
+TH_CMD=$TH_CMD_START
+th_clear_input SessionStart "$TH_NEW_SID" "$TH_CLEAR_A" ',"source":"clear"'
+th_exec
+TH_LINE=
+IFS= read -r TH_LINE <"$TH_OUT_FILE"
+th_result hk-k-clear-start-carried "$([ "$TH_RC" = 0 ] && [[ $TH_LINE == '{"systemMessage":"bug-bounty: '*"$TH_CLEAR_MSG"*'新しいセッション（新しい会話）で作業してください"}' ]] && [[ $TH_LINE != *seal.json* ]] && [ -f "$TH_BASE/control/$TH_NEW_SID/seal.json" ] || printf ' 持ち越していない（終了コード %s・%s）' "$TH_RC" "${TH_LINE:0:120}")"
+th_result hk-k-clear-carried-run "$([[ "$(cat -- "$TH_BASE/control/$TH_NEW_SID/seal.json" 2>/dev/null)" == *"\"run_id\":\"$TH_RUN\""*"\"session_id\":\"$TH_NEW_SID\""* ]] || printf ' 持ち越した封印の形が違う')"
+th_result hk-k-clear-records-used "$([ ! -e "$TH_BASE/clear-handoff/ended/$TH_SID.json" ] && [ ! -e "$TH_BASE/clear-handoff/started/$TH_NEW_SID.json" ] || printf ' 使った記録が残った')"
+TH_CMD=$TH_CMD_PRE
+th_input Bash '{"command":"rm -rf /"}' "$TH_NEW_SID"
+th_check hk-k-clear-carried-bash 2 "$TH_SEAL_MSG" -
+th_raw '{"session_id":"'"$TH_NEW_SID"'","transcript_path":"t.jsonl","cwd":"x","permission_mode":"default","agent_id":"ae4ccda1121407e68","agent_type":"bbv-bg2:slow-reader","hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"C:/x/a.txt"},"tool_use_id":"toolu_test"}'
+th_check hk-k-clear-carried-agent-read 2 "$TH_SEAL_MSG" -
+th_input Read '{"file_path":"C:/x/a.txt"}' "$TH_NEW_SID"
+th_check hk-k-clear-carried-main-read 0 - -
+# 逆の順（SessionStart が先）: 新しいセッションは記録を残して始まり（知らせは出せない）、後から来た SessionEnd が封印を持ち越す
+th_make_home
+th_write_seal "$TH_RUN"
+TH_CMD=$TH_CMD_START
+th_clear_input SessionStart "$TH_NEW_SID" "$TH_CLEAR_A" ',"source":"clear"'
+th_check hk-k-clear-start-first 0 - -
+th_result hk-k-clear-start-first-waiting "$([ ! -e "$TH_BASE/control/$TH_NEW_SID/seal.json" ] && [ -f "$TH_BASE/clear-handoff/started/$TH_NEW_SID.json" ] || printf ' 先に始まった新しいセッションの記録が違う')"
+TH_CMD=$TH_CMD_END
+th_clear_input SessionEnd "$TH_SID" "$TH_CLEAR_A" ',"reason":"clear"'
+th_check hk-k-clear-end-second 0 - -
+th_result hk-k-clear-end-second-carried "$([ -f "$TH_BASE/control/$TH_NEW_SID/seal.json" ] && [ ! -e "$TH_BASE/clear-handoff/started/$TH_NEW_SID.json" ] || printf ' 後から来た SessionEnd が持ち越していない')"
+# 別の作業フォルダの /clear と、封印も窓も無いセッションの /clear は持ち越さない
+th_make_home
+th_write_seal "$TH_RUN"
+TH_CMD=$TH_CMD_END
+th_clear_input SessionEnd "$TH_SID" "$TH_CLEAR_A" ',"reason":"clear"'
+th_check hk-k-clear-other-cwd-end 0 - -
+TH_CMD=$TH_CMD_START
+th_clear_input SessionStart "$TH_NEW_SID" "$TH_CLEAR_B" ',"source":"clear"'
+th_check hk-k-clear-other-cwd 0 - -
+th_result hk-k-clear-other-cwd-free "$([ ! -e "$TH_BASE/control/$TH_NEW_SID/seal.json" ] || printf ' 別の作業フォルダの新しいセッションに持ち越した')"
+th_make_home
+th_write_seal "$TH_RUN" "$TH_SID_OTHER"
+TH_CMD=$TH_CMD_END
+th_clear_input SessionEnd "$TH_SID" "$TH_CLEAR_A" ',"reason":"clear"'
+th_check hk-k-clear-no-seal-end 0 - -
+TH_CMD=$TH_CMD_START
+th_clear_input SessionStart "$TH_NEW_SID" "$TH_CLEAR_A" ',"source":"clear"'
+th_check hk-k-clear-no-seal 0 - -
+th_result hk-k-clear-no-seal-free "$([ ! -e "$TH_BASE/control/$TH_NEW_SID/seal.json" ] || printf ' 封印も窓も無いセッションの /clear で持ち越した')"
+TH_CMD=$TH_CMD_PRE
 # 記録が無ければ SessionEnd・SessionStart の hooks.json の段は bash の組み込みだけで終わる（PATH が空でも 0・出力なし）
 th_make_home
 TH_CMD=$TH_CMD_END
