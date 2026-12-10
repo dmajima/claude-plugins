@@ -310,6 +310,39 @@ class GuardShellConstants(unittest.TestCase):
             for word in ("window close", "bash \"", "seal.json", "sealed-ended", "削除", "消して"):
                 self.assertNotIn(word, line)
 
+    def test_clear_handoff_lines_agree(self):
+        # LD-132 の補い（M-1 の (b)）: /clear の持ち越しの記録で止めたときの理由文（2 行。符号は deny.clear_handoff）は guard.sh の
+        # guard_clear_deny と guard.py の定数で同じ。封印と同じく解除の方法・命令・置き場所・待つ時間を書かない（2 行目は封印と同じ）
+        self.assertEqual(guard.CLEAR_HANDOFF_CODE, "deny.clear_handoff")
+        first = guard.CLEAR_HANDOFF_LINES[0][len("bug-bounty: "):]
+        self.assertTrue(guard.CLEAR_HANDOFF_LINES[0].startswith("bug-bounty: "))
+        body = self.text[self.text.index("\nguard_clear_deny() {"):]
+        body = body[: body.index("\n}\n")]
+        self.assertIn('guard_note "%s"' % first, body)
+        self.assertIn("printf '%%s\\n' \"%s\" >&2" % guard.CLEAR_HANDOFF_LINES[1], body)
+        self.assertIn("exit 2", body)
+        self.assertEqual(guard.CLEAR_HANDOFF_LINES[1], guard.SEAL_LINES[1])
+        for line in guard.CLEAR_HANDOFF_LINES:
+            for word in ("window close", "bash \"", "seal.json", "sealed-ended", "clear-handoff", "削除", "消して", "外し", "待って", "秒", "分後"):
+                self.assertNotIn(word, line)
+
+    def test_clear_handoff_constants(self):
+        # LD-132 の補い（M-1 の (b)）: guard.sh が読む持ち越しの記録の置き場所・結ぶ時間（60 秒）・走査で消す古さ（時間の 2 倍）・欄の正規表現は
+        # seal.sh と同じ
+        seal = read_text(SEAL_SH)
+        for guard_name, seal_name in (("GUARD_CLEAR_DIR", "SEAL_CLEAR_DIR"), ("GUARD_RE_CLEAR_KEY", "SEAL_RE_REC_KEY"),
+                                      ("GUARD_RE_CLEAR_EPOCH", "SEAL_RE_REC_EPOCH")):
+            with self.subTest(name=guard_name):
+                guard_value = re.search(r"^%s=('[^']*'|\S+)$" % guard_name, self.text, re.M)
+                seal_value = re.search(r"^%s=('[^']*'|\S+)$" % seal_name, seal, re.M)
+                self.assertIsNotNone(guard_value)
+                self.assertIsNotNone(seal_value)
+                self.assertEqual(guard_value.group(1), seal_value.group(1))
+        self.assertEqual(self.number("GUARD_CLEAR_WINDOW_S"), self.number("SEAL_CLEAR_WINDOW_S", seal))
+        self.assertEqual(self.number("GUARD_CLEAR_WINDOW_S"), 60)
+        self.assertEqual(self.number("GUARD_CLEAR_KEEP_S"), self.number("SEAL_CLEAR_KEEP_S", seal))
+        self.assertEqual(self.number("GUARD_CLEAR_KEEP_S"), 2 * self.number("GUARD_CLEAR_WINDOW_S"))
+
 
 class HooksJson(unittest.TestCase):
     # PreToolUse（窓と封印の検査。分かれた形の仮想マシンのシェルの入り口〔12 の 3.4.4〕を足して 2 本）・PostToolUse（AskUserQuestion の
@@ -391,6 +424,9 @@ class HooksJson(unittest.TestCase):
         self.assertIn(self.BASE + "pending/*.json", command)
         # 分かれた形の錨（12 の 3.4.4）があるときも guard.sh を起動する
         self.assertIn(self.BASE + "control/*/split.json", command)
+        # LD-132 の補い（M-1 の (b)）: /clear の持ち越しの記録（clear-handoff/ended）だけがあるときも guard.sh を起動する（封印の無いセッションの
+        # サブエージェントの呼び出しを、持ち越しの封印ができる前から止める）
+        self.assertIn(self.BASE + "clear-handoff/ended/*.json", command)
         # 2 つ目の bash は特権モード（-p）: 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)）
         self.assertIn('BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "$f"', command)
         self.assert_builtins_only(command)

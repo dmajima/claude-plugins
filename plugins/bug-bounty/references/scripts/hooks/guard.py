@@ -132,6 +132,14 @@ OUTSIDE_LINES = {
 }
 # LD-87 の (2): 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。解除の方法・命令は書かない）
 SEAL_LINES = ("bug-bounty: 診断の後のセッションのため止めました（封印）", "新しいセッションで作業してください")
+# LD-132 の補い（M-1 の (b)）: 窓の印も封印も錨も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
+# 持ち越しの記録（制御面の clear-handoff/ended）で止めたときの符号と 2 行の固定の文。判定は guard.sh の bash の段だけが行う（guard_clear_handoff・
+# guard_clear_deny。hook.jsonl には残らない）。文書と試験が使う。解除の方法・命令は書かない
+CLEAR_HANDOFF_CODE = "deny.clear_handoff"
+CLEAR_HANDOFF_LINES = (
+    "bug-bounty: 同じ作業フォルダで、診断の窓か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）",
+    "新しいセッションで作業してください",
+)
 # 封印のモードで通す bb.sh の命令（封印した実行の B31 だけ）
 SEAL_END_FORM_ID = "B31"
 # L-6: 端末の窓の写しを閉じた印の名前（control/{sid}/ の下のフォルダ。guard.sh・seal.sh と同じ）

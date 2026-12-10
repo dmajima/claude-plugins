@@ -36,14 +36,17 @@ BASH_FIELDS = ("python", "pyvenv_cfg", "pyvenv_cfg_sha256", "created_epoch", "ex
 
 # 封印（LD-87。置き場所は paths.seal_path・paths.sealed_ended_path）。bash の段（guard.sh）は run_id と session_id だけを読む。
 # SessionEnd のフック（seal.sh）が sealed-ended/{sid}.json へ移し、SessionStart（resume）のフックが戻す。
-# sealed-ended は自動では消さない（ローカルデータの削除は手動）
+# sealed-ended は自動では消さない（ローカルデータの削除は手動）。
+# 任意の欄 carried_from（LD-132 の補いの I-5）: seal.sh が /clear の後の新しいセッションに持ち越して作った封印の、前のセッションの session_id
+# （新しいセッションの SessionEnd が、前のセッションの control の封印を sealed-ended へ移すのに使う）。B03 が置く封印には入れない
 SEAL = schema.Obj(
     required={
         "schema": schema.Const("bb.seal/1"),
         "session_id": schema.Str(pattern=schema.SESSION_ID),
         "run_id": schema.Str(pattern=schema.RUN_ID),
         "created_at": schema.Time(),
-    }
+    },
+    optional={"carried_from": schema.Str(pattern=schema.SESSION_ID)},
 )
 
 

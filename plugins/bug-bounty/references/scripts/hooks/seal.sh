@@ -2,20 +2,31 @@
 # bug-bounty の封印のフック（SessionEnd・SessionStart。LD-87 の (3)(4)）
 #   hooks.json の文字列が、記録があるときだけ特権モード（-p）の bash で起動する:
 #     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/seal.sh" <end|start>
-#   end（SessionEnd）: そのセッションの封印 control/{sid}/seal.json を sealed-ended/{sid}.json へ移す
-#   start（SessionStart）: source が startup か clear のときだけ戻さない。それ以外（resume・compact・未知の値・欠落・空・
-#     鍵が 2 回）は、sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す（戻す側に倒す。LD-92 の (1)。
-#     再開した診断のセッションは封印のまま）。session_id は先頭の鍵か、入力の中にちょうど 1 回ある鍵から取る
-#   LD-132（/clear の持ち越し）: end の reason が clear（鍵が無い・2 回・形の違う値も clear として扱う）で、そのセッションに封印か窓の印が
-#     あれば clear-handoff/ended/{sid}.json を、start の source が clear なら clear-handoff/started/{sid}.json を書く。どちらも自分の記録を
-#     先に書いてから相手の記録を見て、同じ作業フォルダ（cwd の実体パス）で 60 秒の内の組の新しいセッションに、封印（control/{sid}/seal.json。
-#     run_id は前のセッションのもの）を作る。迷う形（作業フォルダを決められない・記録を読めない・記録の置き場所を確かめられない・同じ作業
-#     フォルダで 2 つ以上）は封印する側。start で持ち越したら systemMessage で知らせる（封印を外す方法は書かない）
+#   end（SessionEnd）: そのセッションの封印 control/{sid}/seal.json を sealed-ended/{sid}.json へ移す（/clear で持ち越す end を除く。下）
+#   start（SessionStart）: source が startup のときは何もしない。clear は持ち越しだけを確かめる。それ以外（resume・compact・未知の値・
+#     欠落・空・鍵が 2 回）は、sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す（戻す側に倒す。LD-92 の (1)。再開した
+#     診断のセッションは封印のまま）。session_id は、end も start も、先頭の鍵か、入力の中にちょうど 1 回ある鍵から取る（LD-132 の補いの
+#     L-1 の (1)）
+#   LD-132（/clear の持ち越し）とその補い（M-1・L-1〜L-4・I-1・I-5）:
+#   - end の reason が clear（鍵が無い・2 回・形の違う値も clear として扱う）で、そのセッションに封印か窓の印があれば（持ち越す end）、処理の
+#     最初に clear-handoff/ended/{sid}.json を書き、自分の封印は control に残す（古い session_id で来る呼び出しを封印のままにする。M-1 の (a)）
+#   - start の source が clear なら、control に窓の印か封印があるときだけ clear-handoff/started/{sid}.json を書く（L-4）
+#   - どちらも自分の記録を先に書いてから相手の記録を見て、同じ作業フォルダ（cwd の実体パス）で 60 秒の内の組の新しいセッションに、封印
+#     （control/{sid}/seal.json。run_id は前のセッションのもの。前の session_id を carried_from に入れる。I-5）を作る。start で持ち越したら
+#     systemMessage で知らせる（封印を外す方法は書かない）
+#   - ended の記録は、結んでも消さずに時間切れまで残す（guard.sh が、封印の無いセッションのサブエージェントの呼び出しを止めるのに使う。
+#     M-1 の (b)・L-2）。走査では、時間の 2 倍（120 秒）より古い、読める通常のファイルの記録を消す
+#   - 迷う形は封印する側: 作業フォルダを決められない・同じ作業フォルダで 2 つ以上・control に窓の印か封印があるのに記録の置き場所を確かめ
+#     られない（L-3 の (1)。過去の sealed-ended だけでは封印しない）。壊れた記録（通常のファイルでない・リンク・読めない・時刻が無い）は
+#     一度は結び、結んだ後に clear-handoff/broken/ へ名前を変えて移す（L-3 の (2)）
+#   - end で、自分の封印に carried_from があれば、そのセッションの control の封印を sealed-ended へ移す（前のセッションの end の移しを、
+#     後継の終わりまで遅らせる。M-1 の (a)）
+#   - session_id を決められない end は、reason が clear か読めない形で、control に窓の印か封印があれば、「分からない」の ended の記録を書く
+#     （L-1 の (2)）。start の source が無い・2 回・形の違う値・未知の値のときは、戻す扱いの後に clear と同じく持ち越しも確かめる（L-1 の (3)）
 # - 移すのはリンクでない通常のファイルだけ。基点から置き場所までのフォルダがリンクなら移さない。移し先に何かあれば移さない
-#   （移せないときは封印が control に残る側に倒れる。end で移せなければ、そのセッションは封印のまま。end の session_id は
-#   先頭の鍵だけから取る〔取れなければ移さない〕）
-# - 終了コードは常に 0。標準エラーには失敗の 1 行だけ。標準出力は、start で封印を戻せなかったときの
-#   {"systemMessage": ...} の 1 行だけ（LD-98 の (6)。利用者に知らせる。解除の方法・命令は書かない）。ほかは何も出さない
+#   （移せないときは封印が control に残る側に倒れる。end で移せなければ、そのセッションは封印のまま）
+# - 終了コードは常に 0。標準エラーには失敗の 1 行だけ。標準出力は、start で封印を戻せなかったときか持ち越したときの
+#   {"systemMessage": ...} の 1 行だけ（LD-98 の (6)・LD-132 の (3)。利用者に知らせる。解除の方法・命令は書かない）。ほかは何も出さない
 #   （SessionStart の JSON でない標準出力は会話に入る）
 # - sealed-ended は自動では消さない（ローカルデータの削除は手動）
 # - ホームは guard.sh と同じ規則（LD-120 の補い 3・LD-128 の (1)。seal_home。MSYS・Cygwin は USERPROFILE だけ）。確かめられなければ
@@ -52,6 +63,8 @@ SEAL_FILE_MAX=65536
 # 新しいセッションに封印を持ち越す。どちらの向きでも、自分の記録を先に書いてから相手の記録を見る（同時でも片方が必ず結ぶ）
 SEAL_CLEAR_DIR=clear-handoff
 SEAL_CLEAR_WINDOW_S=60
+# LD-132 の補い: 走査で消す記録の古さ（秒。時間の 2 倍。guard.sh の GUARD_CLEAR_KEEP_S と同じ。試験で一致を確かめる）
+SEAL_CLEAR_KEEP_S=120
 SEAL_RE_REASON='"reason"[[:space:]]*:[[:space:]]*"([a-z_]{1,32})"'
 SEAL_RE_CWD='[{,][[:space:]]*"cwd"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
 SEAL_RE_EPOCH='^(0|[1-9][0-9]{0,11})$'
@@ -59,8 +72,15 @@ SEAL_RE_AT='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.000Z$'
 SEAL_RE_SID_NAME='^[A-Za-z0-9._-]{1,128}$'
 SEAL_RE_REC_KEY='"cwd_key":"([^"\\]+)"'
 SEAL_RE_REC_EPOCH='"epoch":(0|[1-9][0-9]{0,11})[,}]'
-# 持ち越す元の run_id が分からないときの封印の run_id（どの実行にも当たらない形。封印のモードの B31 を通さない）
+SEAL_RE_REC_SID='"session_id":"([A-Za-z0-9._-]{1,128})"'
+# I-5: 持ち越した封印の前の session_id（bb.seal/1 の任意の欄）
+SEAL_RE_CARRIED='"carried_from":"([A-Za-z0-9._-]{1,128})"'
+# I-1: 持ち越す元の run_id が分からないときの封印の run_id（どの実行にも当たらない形）。フックは封印のモードでこの run_id の B31 の形を通すが、
+# bb.sh がその実行を見つけられずに止める。持ち越した前の実行の run_id の B31 は、新しいセッションからも通る（前の実行を閉じる正しい経路）
 SEAL_CLEAR_RUN_UNKNOWN='r00000000T000000Z-00000000'
+# L-1 の (2): session_id を決められない end の「分からない」の ended の記録の名前の頭（session_id の形に無い + で始め、ended/*.json の
+# 走査に掛かり、session_id の名前の記録とぶつからない）
+SEAL_CLEAR_UNKNOWN_HEAD='+unknown'
 # LD-132 の (3): 持ち越した封印のセッションの SessionStart の出力（systemMessage）の 1 行（封印を外す方法は書かない。JSON の文字列に
 # そのまま入れるので、" と \ と制御文字を含めない。試験で確かめる）
 SEAL_CLEAR_CARRIED='bug-bounty: 直前の /clear の前のセッションで診断の窓か封印があったため、このセッションも封印しました。新しいセッション（新しい会話）で作業してください'
@@ -79,6 +99,15 @@ SEAL_R_KEY='?'
 SEAL_R_EPOCH=
 SEAL_R_RUN=
 SEAL_CARRY_RUN=
+# LD-132 の補い: 読んだ記録の session_id と壊れた印（L-3 の (2)）・start で結んだか（SEAL_HIT）と持ち越す前の session_id（I-5）・
+# 自分の started の記録を書いたか・走査で集めた古い記録（消す）と壊れた記録（broken へ移す）
+SEAL_R_SID=
+SEAL_R_BROKEN=
+SEAL_HIT=
+SEAL_CARRY_FROM=
+SEAL_OWN_STARTED=
+SEAL_OLD=()
+SEAL_BROKEN=()
 
 seal_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
@@ -268,9 +297,11 @@ seal_now() {
 
 seal_cwd_key() {
   # LD-132 の (2): 入力の cwd（ちょうど 1 回ある鍵の文字列の値。逃がしは \\ と \/ だけを戻す）を、実体パスにして区切りを / にそろえた
-  # 綴りを SEAL_KEY に入れる（MSYS の /c/ はドライブ文字の綴りにそろえる。大文字小文字は比べるときにそろえる〔seal_same_key〕）。決められ
-  # ない（鍵が無い・2 回・ほかの逃がし・絶対パスでない・" か制御文字を含む）ときは ?（どの作業フォルダとも結ぶ。封印する側）。区切り 2 つで
-  # 始まる綴り（ネットワークの場所）は実体パスに解かずに綴りのまま使う（フックから接続を起こさない）
+  # 綴りを SEAL_KEY に入れる（MSYS の実体パスは組み込みの pwd -W の Windows の綴り〔/tmp などの mount の表の綴り・/c/ の綴り・junction を
+  # 同じフォルダで 1 つにそろえる〕。実体パスに解けない綴りの /c/ はドライブ文字の綴りにそろえる。大文字小文字は比べるときにそろえる
+  # 〔seal_same_key〕）。決められない（鍵が無い・2 回・ほかの逃がし・絶対パスでない・" か制御文字を含む）ときは ?（どの作業フォルダとも
+  # 結ぶ。封印する側）。区切り 2 つで始まる綴り（ネットワークの場所）は実体パスに解かずに綴りのまま使う（フックから接続を起こさない）。
+  # guard.sh の guard_clear_key と同じ規則（試験で一致を確かめる）
   local value s=$'\001' real
   SEAL_KEY='?'
   case $SEAL_HEAD in
@@ -290,7 +321,10 @@ seal_cwd_key() {
   case $value in
     //*) ;;
     /* | [A-Za-z]:/*)
-      real=$(cd -P -- "$value" 2>/dev/null && pwd -P) || real=
+      case ${OSTYPE:-} in
+        msys*) real=$(cd -P -- "$value" 2>/dev/null && pwd -W) || real= ;;
+        *) real=$(cd -P -- "$value" 2>/dev/null && pwd -P) || real= ;;
+      esac
       [ -n "$real" ] && value=$real
       ;;
     *) return 0 ;;
@@ -335,14 +369,30 @@ seal_recent() {
   [ "$d" -le "$SEAL_CLEAR_WINDOW_S" ]
 }
 
+seal_old() {
+  # $1 記録の時刻（秒。空は読めない）。LD-132 の補い: 今（SEAL_NOW）との差が SEAL_CLEAR_KEEP_S 秒（時間の 2 倍）を超えれば 0（走査で消す。
+  # 時計が戻って先の時刻になった記録も、同じ差で消す）。どちらかが読めなければ 1（消さない）
+  local d
+  if [ -z "$1" ] || [ -z "$SEAL_NOW" ]; then
+    return 1
+  fi
+  d=$((SEAL_NOW - $1))
+  [ "$d" -lt 0 ] && d=$((0 - d))
+  [ "$d" -gt "$SEAL_CLEAR_KEEP_S" ]
+}
+
 seal_record() {
-  # $1 記録のファイル。作業フォルダの綴り・時刻・run_id を SEAL_R_KEY・SEAL_R_EPOCH・SEAL_R_RUN に入れる。リンク・通常のファイルでない・
-  # 読めない記録と欠けた欄は、分からない形（? と空）にする（どの組とも結ぶ。封印する側）
+  # $1 記録のファイル。作業フォルダの綴り・時刻・run_id・session_id を SEAL_R_KEY・SEAL_R_EPOCH・SEAL_R_RUN・SEAL_R_SID に入れる。欠けた欄は
+  # 分からない形（? と空）にする（どの組とも結ぶ。封印する側）。L-3 の (2): リンク・通常のファイルでない・読めない・時刻の無い記録は
+  # SEAL_R_BROKEN を 1 にする（一度は結び、結んだ後に broken へ移す）
   local content=
   SEAL_R_KEY='?'
   SEAL_R_EPOCH=
   SEAL_R_RUN=
+  SEAL_R_SID=
+  SEAL_R_BROKEN=
   if [ -L "$1" ] || [ ! -f "$1" ]; then
+    SEAL_R_BROKEN=1
     return 0
   fi
   IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$1"
@@ -351,9 +401,14 @@ seal_record() {
   fi
   if [[ $content =~ $SEAL_RE_REC_EPOCH ]]; then
     SEAL_R_EPOCH=${BASH_REMATCH[1]}
+  else
+    SEAL_R_BROKEN=1
   fi
   if [[ $content =~ $SEAL_RE_RUN ]]; then
     SEAL_R_RUN=${BASH_REMATCH[1]}
+  fi
+  if [[ $content =~ $SEAL_RE_REC_SID ]]; then
+    SEAL_R_SID=${BASH_REMATCH[1]}
   fi
   return 0
 }
@@ -374,20 +429,27 @@ seal_write_record() {
 }
 
 seal_carry() {
-  # $1 新しいセッションの session_id  $2 持ち越す run_id（空なら SEAL_CLEAR_RUN_UNKNOWN）。LD-132 の (1): そのセッションの封印
-  # control/{sid}/seal.json を、今の封印と同じ形（bb.seal/1）で作る。既にあれば何もしない。作れたか既にあれば 0
-  local dir="$SEAL_BASE/control/$1" run=${2:-$SEAL_CLEAR_RUN_UNKNOWN} at
+  # $1 新しいセッションの session_id  $2 持ち越す run_id（空なら SEAL_CLEAR_RUN_UNKNOWN）  [$3 前のセッションの session_id]。LD-132 の (1):
+  # そのセッションの封印 control/{sid}/seal.json を、今の封印と同じ形（bb.seal/1）で作る。I-5: $3 が session_id の形で、「.」で始まらず、$1 と
+  # 違えば、任意の欄 carried_from に入れる（後継の end が前のセッションの封印を移すのに使う）。既にあれば何もしない。作れたか既にあれば 0
+  local dir="$SEAL_BASE/control/$1" run=${2:-$SEAL_CLEAR_RUN_UNKNOWN} from=${3:-} at field=
   [[ $1 =~ $SEAL_RE_SID_NAME ]] || return 1
   case $1 in
     .*) return 1 ;;
   esac
+  if [ -n "$from" ] && [[ $from =~ $SEAL_RE_SID_NAME ]] && [ "$from" != "$1" ]; then
+    case $from in
+      .*) ;;
+      *) field="\"carried_from\":\"$from\"," ;;
+    esac
+  fi
   if ! seal_plain_dir "$SEAL_BASE" || ! seal_make_dir "$SEAL_BASE/control" || ! seal_make_dir "$dir"; then
     return 1
   fi
   seal_absent "$dir/seal.json" || return 0
   at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null) || at=
   [[ $at =~ $SEAL_RE_AT ]] || at='1970-01-01T00:00:00.000Z'
-  seal_write_record "$dir/seal.json" "{\"created_at\":\"$at\",\"run_id\":\"$run\",\"schema\":\"bb.seal/1\",\"session_id\":\"$1\"}"
+  seal_write_record "$dir/seal.json" "{$field\"created_at\":\"$at\",\"run_id\":\"$run\",\"schema\":\"bb.seal/1\",\"session_id\":\"$1\"}"
 }
 
 seal_clear_dirs() {
@@ -396,14 +458,58 @@ seal_clear_dirs() {
   seal_plain_dir "$SEAL_BASE" && seal_make_dir "$dir" && seal_make_dir "$dir/ended" && seal_make_dir "$dir/started"
 }
 
+seal_reason_clear() {
+  # SessionEnd の reason が clear なら 0（鍵が無い・2 回・形の違う値も clear として扱う。封印する側）
+  if [[ $SEAL_HEAD != *'"reason"'*'"reason"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_REASON ]] && [ "${BASH_REMATCH[1]}" != clear ]; then
+    return 1
+  fi
+  return 0
+}
+
+seal_control_live() {
+  # LD-132 の補い（L-3 の (1)・L-4）: control に窓の印か封印が（どのセッションのものでも。壊れていても）あれば 0。過去の sealed-ended だけ
+  # では 1
+  local m
+  for m in "$SEAL_BASE"/control/*/seal.json "$SEAL_BASE"/control/*/window.json; do
+    if [ -e "$m" ] || [ -L "$m" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+seal_clear_tidy() {
+  # $1 記録の種類（ended か started。broken へ移すときの名前の頭）。LD-132 の補い: 走査で集めた古い記録と使い終えた started の記録
+  # （SEAL_OLD。読めるリンクでない通常のファイル）を 1 回の rm で消し（L-4・M-1 の (b)）、壊れた記録（SEAL_BROKEN）を clear-handoff/broken/
+  # へ名前を変えて移す（L-3 の (2)。移せなければ標準エラーの 1 行）。封印を作った後に呼ぶ（封印を失わない順）
+  local dir="$SEAL_BASE/$SEAL_CLEAR_DIR" rec dst i=0
+  if [ "${#SEAL_OLD[@]}" -gt 0 ]; then
+    rm -f -- "${SEAL_OLD[@]}" 2>/dev/null
+  fi
+  SEAL_OLD=()
+  [ "${#SEAL_BROKEN[@]}" -gt 0 ] || return 0
+  if ! seal_make_dir "$dir/broken"; then
+    seal_note "/clear の持ち越しの壊れた記録を脇へ移せません"
+    SEAL_BROKEN=()
+    return 0
+  fi
+  for rec in "${SEAL_BROKEN[@]}"; do
+    i=$((i + 1))
+    dst="$dir/broken/$1.${rec##*/}.${SEAL_NOW:-0}.$$.$i"
+    if ! seal_absent "$dst" || ! mv -f -- "$rec" "$dst" 2>/dev/null; then
+      seal_note "/clear の持ち越しの壊れた記録を脇へ移せません"
+    fi
+  done
+  SEAL_BROKEN=()
+  return 0
+}
+
 seal_end_wants_carry() {
   # LD-132 の (1): SessionEnd の reason が clear（鍵が無い・2 回・形の違う値も、clear として扱う。封印する側）で、このセッションに封印か
   # 窓の印があった（壊れていても）なら 0。持ち越す run_id（封印か窓の印の run_id。読めなければ空）を SEAL_CARRY_RUN に入れる
   local dir="$SEAL_BASE/control/$SEAL_SID" file content
   SEAL_CARRY_RUN=
-  if [[ $SEAL_HEAD != *'"reason"'*'"reason"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_REASON ]] && [ "${BASH_REMATCH[1]}" != clear ]; then
-    return 1
-  fi
+  seal_reason_clear || return 1
   if seal_absent "$dir/seal.json" && seal_absent "$dir/window.json"; then
     return 1
   fi
@@ -421,16 +527,25 @@ seal_end_wants_carry() {
 }
 
 seal_end_clear() {
-  # LD-132 の (1)(2): /clear で終わる、封印か窓のあったセッション。先に clear-handoff/ended/{sid}.json を書いてから、同じ作業フォルダで
-  # 時間の内の clear-handoff/started/*.json（先に始まった新しいセッション）に封印を持ち越す。結んだ記録は消す（使い終えた）
-  local dir="$SEAL_BASE/$SEAL_CLEAR_DIR" rec sid bound=
+  # LD-132 の (1)(2) と補い: /clear で終わる、封印か窓のあったセッション（SEAL_SID が空なら、session_id を決められない end の「分からない」の
+  # 記録。L-1 の (2)）。先に clear-handoff/ended/ に自分の記録を書いてから、同じ作業フォルダで時間の内の clear-handoff/started/*.json（先に
+  # 始まった新しいセッション）に封印を持ち越す（前の session_id を carried_from に。結んだ started の記録は消す）。自分の ended の記録は
+  # 結んでも消さずに時間切れまで残す（後から始まる新しいセッションと guard.sh が使う。M-1 の (b)・L-2）。走査では、時間の 2 倍より古い記録を
+  # 消し（L-4）、壊れた記録は一度結んでから broken へ移す（L-3 の (2)）
+  local dir="$SEAL_BASE/$SEAL_CLEAR_DIR" rec sid name="$SEAL_SID.json" field="\"$SEAL_SID\""
+  SEAL_OLD=()
+  SEAL_BROKEN=()
   seal_now
   seal_cwd_key
   if ! seal_clear_dirs; then
     seal_note "/clear の持ち越しの記録の置き場所を確かめられません（新しいセッションに封印が掛からないことがあります）"
     return 0
   fi
-  seal_write_record "$dir/ended/$SEAL_SID.json" "{\"cwd_key\":\"$SEAL_KEY\",\"epoch\":${SEAL_NOW:-null},\"run_id\":\"${SEAL_CARRY_RUN:-$SEAL_CLEAR_RUN_UNKNOWN}\",\"schema\":\"bb.clear-ended/1\",\"session_id\":\"$SEAL_SID\"}" ||
+  if [ -z "$SEAL_SID" ]; then
+    name="$SEAL_CLEAR_UNKNOWN_HEAD.${SEAL_NOW:-0}.$$.$RANDOM.json"
+    field=null
+  fi
+  seal_write_record "$dir/ended/$name" "{\"cwd_key\":\"$SEAL_KEY\",\"epoch\":${SEAL_NOW:-null},\"run_id\":\"${SEAL_CARRY_RUN:-$SEAL_CLEAR_RUN_UNKNOWN}\",\"schema\":\"bb.clear-ended/1\",\"session_id\":$field}" ||
     seal_note "/clear の持ち越しの記録を書けません（新しいセッションに封印が掛からないことがあります）"
   for rec in "$dir"/started/*.json; do
     seal_absent "$rec" && continue
@@ -438,74 +553,175 @@ seal_end_clear() {
     sid=${sid%.json}
     [ "$sid" = "$SEAL_SID" ] && continue
     seal_record "$rec"
+    if [ -n "$SEAL_R_BROKEN" ]; then
+      # 走査の間に消えた記録は見ない。壊れた記録は一度は結ぶ（封印する側）
+      seal_absent "$rec" && continue
+      seal_carry "$sid" "$SEAL_CARRY_RUN" "$SEAL_SID" || seal_note "新しいセッションに封印を持ち越せませんでした"
+      SEAL_BROKEN[${#SEAL_BROKEN[@]}]=$rec
+      continue
+    fi
+    if seal_old "$SEAL_R_EPOCH"; then
+      SEAL_OLD[${#SEAL_OLD[@]}]=$rec
+      continue
+    fi
     if seal_same_key "$SEAL_KEY" "$SEAL_R_KEY" && seal_recent "$SEAL_R_EPOCH"; then
-      if seal_carry "$sid" "$SEAL_CARRY_RUN"; then
-        rm -f -- "$rec" 2>/dev/null
-        bound=1
+      if seal_carry "$sid" "$SEAL_CARRY_RUN" "$SEAL_SID"; then
+        SEAL_OLD[${#SEAL_OLD[@]}]=$rec
       else
         seal_note "新しいセッションに封印を持ち越せませんでした"
       fi
     fi
   done
-  if [ -n "$bound" ]; then
-    rm -f -- "$dir/ended/$SEAL_SID.json" 2>/dev/null
+  seal_clear_tidy started
+  return 0
+}
+
+seal_end_unknown() {
+  # L-1 の (2): session_id を決められない SessionEnd。reason が clear か読めない形で、control に窓の印か封印が（どのセッションのものでも）
+  # あれば、「分からない」の ended の記録（名前は SEAL_CLEAR_UNKNOWN_HEAD で始まる。run_id は SEAL_CLEAR_RUN_UNKNOWN）を書き、先に始まった
+  # 新しいセッションにも封印を持ち越す（結ぶ側）
+  seal_reason_clear || return 0
+  seal_control_live || return 0
+  SEAL_CARRY_RUN=
+  seal_end_clear
+}
+
+seal_end_release() {
+  # M-1 の (a)・I-5: 自分の封印（リンクでない通常のファイルで、自分の session_id のもの）に carried_from があれば、そのセッションの control の
+  # 封印を sealed-ended/{前の sid}.json へ移す（前のセッションの end が残した封印を、後継の end で移す）。前の session_id の形・自分と同じで
+  # ない・置き場所がリンクでないフォルダ・封印がリンクでない通常のファイル・中の session_id がその名前と同じ・移し先が無い・前のセッションに
+  # 錨が無い、のときだけ移す。移せないときは残す（止める側。手動の削除の対象）
+  local own="$SEAL_BASE/control/$SEAL_SID/seal.json" content= prev src
+  if [ -L "$own" ] || [ ! -f "$own" ]; then
+    return 0
+  fi
+  IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$own"
+  [[ $content == *"\"session_id\":\"$SEAL_SID\""* ]] || return 0
+  [[ $content =~ $SEAL_RE_CARRIED ]] || return 0
+  prev=${BASH_REMATCH[1]}
+  case $prev in
+    .*) return 0 ;;
+  esac
+  [ "$prev" != "$SEAL_SID" ] || return 0
+  src="$SEAL_BASE/control/$prev/seal.json"
+  seal_absent "$src" && return 0
+  if ! seal_plain_dir "$SEAL_BASE" || ! seal_plain_dir "$SEAL_BASE/control" || ! seal_plain_dir "$SEAL_BASE/control/$prev" ||
+    ! seal_absent "$SEAL_BASE/control/$prev/split.json" || ! seal_make_dir "$SEAL_BASE/sealed-ended"; then
+    seal_note "/clear の前のセッションの封印の置き場所を確かめられないので、その封印を移しません（封印のままです）"
+    return 0
+  fi
+  content=
+  if [ -f "$src" ] && [ ! -L "$src" ]; then
+    IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$src"
+  fi
+  if [[ $content != *"\"session_id\":\"$prev\""* ]] || ! seal_move "$src" "$SEAL_BASE/sealed-ended/$prev.json"; then
+    seal_note "/clear の前のセッションの封印を移せませんでした（封印のままです）"
   fi
   return 0
 }
 
 seal_start_clear() {
-  # LD-132 の (1)(2)(3): SessionStart の source が clear（新しいセッション）。先に clear-handoff/started/{sid}.json を書いてから、同じ作業
-  # フォルダで時間の内の clear-handoff/ended/*.json（/clear で終わった、封印か窓のあったセッション）があれば、このセッションに封印を
-  # 持ち越して、利用者に 1 行で知らせる（結んだ記録は消す）。記録の置き場所を確かめられないときは封印する側（この段が起動されたのは、
-  # 封印・窓・終わったセッションの封印・持ち越しの記録のどれかがあるとき）。結ばなければ started の記録を残す（後から来る SessionEnd が結ぶ）
-  local dir="$SEAL_BASE/$SEAL_CLEAR_DIR" own="$SEAL_BASE/$SEAL_CLEAR_DIR/started/$SEAL_SID.json" rec run= matched=
+  # LD-132 の (1)(2)(3) と補い: SessionStart の source が clear（L-1 の (3): 無い・2 回・形の違う値・未知の値も）。control に窓の印か封印が
+  # あるときだけ、先に clear-handoff/started/{sid}.json を書いてから（L-4）、同じ作業フォルダで時間の内の clear-handoff/ended/*.json（/clear
+  # で終わった、封印か窓のあったセッション）を探す。結べば SEAL_HIT を 1 にし、持ち越す run_id と前の session_id を SEAL_CARRY_RUN・
+  # SEAL_CARRY_FROM に入れる（結んだ記録のうち、名前と中の session_id が合うもの、その中でも control に封印が残っているセッションのもの
+  # 〔carried_from は後継の end がその封印を移すのに使う〕を先に選び、同じ順位なら時刻の最も近いもの）。ended の記録は消さない（M-1 の
+  # (b)・L-2）。壊れた記録は結び（L-3 の (2)）、古い記録と、結んだときの自分の started の記録は、封印を作った後の seal_clear_tidy が
+  # 片付ける。記録の置き場所を確かめられないときは、control に窓の印か封印があるときだけ封印する側（L-3 の (1)）。結ばなければ started の
+  # 記録を残す（後から来る SessionEnd が結ぶ）
+  local dir="$SEAL_BASE/$SEAL_CLEAR_DIR" own="$SEAL_BASE/$SEAL_CLEAR_DIR/started/$SEAL_SID.json" rec name live= best= d rank
+  SEAL_HIT=
+  SEAL_CARRY_RUN=
+  SEAL_CARRY_FROM=
+  SEAL_OWN_STARTED=
+  SEAL_OLD=()
+  SEAL_BROKEN=()
   seal_now
   seal_cwd_key
+  seal_control_live && live=1
   if ! seal_clear_dirs; then
-    seal_note "/clear の持ち越しの記録の置き場所を確かめられないので、このセッションを封印します"
-    seal_start_carried ""
+    if [ -n "$live" ]; then
+      seal_note "/clear の持ち越しの記録の置き場所を確かめられないので、このセッションを封印します"
+      SEAL_HIT=1
+    fi
+    return 0
   fi
-  seal_write_record "$own" "{\"cwd_key\":\"$SEAL_KEY\",\"epoch\":${SEAL_NOW:-null},\"schema\":\"bb.clear-started/1\",\"session_id\":\"$SEAL_SID\"}" ||
-    seal_note "/clear の持ち越しの記録を書けません"
+  if [ -n "$live" ]; then
+    if seal_write_record "$own" "{\"cwd_key\":\"$SEAL_KEY\",\"epoch\":${SEAL_NOW:-null},\"schema\":\"bb.clear-started/1\",\"session_id\":\"$SEAL_SID\"}"; then
+      SEAL_OWN_STARTED=1
+    else
+      seal_note "/clear の持ち越しの記録を書けません"
+    fi
+  fi
   for rec in "$dir"/ended/*.json; do
     seal_absent "$rec" && continue
-    [ "${rec##*/}" = "$SEAL_SID.json" ] && continue
+    name=${rec##*/}
+    [ "$name" = "$SEAL_SID.json" ] && continue
     seal_record "$rec"
+    if [ -n "$SEAL_R_BROKEN" ]; then
+      # 走査の間に消えた記録は見ない。壊れた記録は一度は結ぶ（封印する側）
+      seal_absent "$rec" && continue
+      SEAL_HIT=1
+      SEAL_BROKEN[${#SEAL_BROKEN[@]}]=$rec
+      continue
+    fi
+    if seal_old "$SEAL_R_EPOCH"; then
+      SEAL_OLD[${#SEAL_OLD[@]}]=$rec
+      continue
+    fi
     if seal_same_key "$SEAL_KEY" "$SEAL_R_KEY" && seal_recent "$SEAL_R_EPOCH"; then
-      matched=1
-      [ -n "$SEAL_R_RUN" ] && [ "$SEAL_R_RUN" != "$SEAL_CLEAR_RUN_UNKNOWN" ] && run=$SEAL_R_RUN
-      rm -f -- "$rec" 2>/dev/null
+      SEAL_HIT=1
+      name=${name%.json}
+      # 順位: 0 は control に封印が残るセッション、1 はほかの session_id の記録、2 は session_id の分からない記録
+      rank=2
+      if [ -n "$SEAL_R_SID" ] && [ "$SEAL_R_SID" = "$name" ]; then
+        rank=1
+        seal_absent "$SEAL_BASE/control/$name/seal.json" || rank=0
+      fi
+      d=0
+      if [ -n "$SEAL_NOW" ]; then
+        d=$((SEAL_NOW - SEAL_R_EPOCH))
+        [ "$d" -lt 0 ] && d=$((0 - d))
+      fi
+      d=$((rank * 1000000000000 + d))
+      if [ -z "$best" ] || [ "$d" -lt "$best" ]; then
+        best=$d
+        SEAL_CARRY_RUN=
+        [ "$SEAL_R_RUN" != "$SEAL_CLEAR_RUN_UNKNOWN" ] && SEAL_CARRY_RUN=$SEAL_R_RUN
+        SEAL_CARRY_FROM=
+        [ "$rank" -lt 2 ] && SEAL_CARRY_FROM=$name
+      fi
     fi
   done
-  [ -n "$matched" ] || exit 0
-  rm -f -- "$own" 2>/dev/null
-  seal_start_carried "$run"
-}
-
-seal_start_carried() {
-  # $1 持ち越す run_id。このセッションに封印を作り、作れたか既にあれば利用者に知らせる（作れなければ失敗の 1 行）。0 で終える
-  if seal_carry "$SEAL_SID" "$1"; then
-    printf '{"systemMessage":"%s"}\n' "$SEAL_CLEAR_CARRIED"
-    exit 0
+  if [ -n "$SEAL_HIT" ] && [ -n "$SEAL_OWN_STARTED" ]; then
+    SEAL_OLD[${#SEAL_OLD[@]}]=$own
   fi
-  seal_start_failed "/clear の前のセッションの封印を持ち越せませんでした"
+  return 0
 }
 
 seal_end() {
   # SessionEnd: control/{sid}/seal.json → sealed-ended/{sid}.json。錨のあるセッションは、錨も sealed-ended/split/{sid}.json へ
-  # （封印が残るときは残し、封印が無ければ消す）。端末の窓の写しとフックの python は消す
+  # （封印が残るときは残し、封印が無ければ消す）。端末の窓の写しとフックの python は消す。
+  # M-1 の (a)（LD-132 の補い）: 持ち越す end（reason が clear で、封印か窓の印があった）は、外部の命令の前の環境の扱い（錨のあるときの
+  # seal_safe_env。組み込みだけ）の直後、封印と錨の扱いより前に ended の記録を書き、自分の封印を control に残す（/clear の後も古い
+  # session_id で来る呼び出しを封印のままにする。後継の end が carried_from で移す）。I-5: 自分の封印に carried_from があれば、前のセッションの
+  # control の封印を移す（自分の封印を移す前に読む）
   local dir="$SEAL_BASE/control/$SEAL_SID" anchor="$SEAL_BASE/control/$SEAL_SID/split.json" moved= sealed= carry=
   if ! seal_absent "$anchor"; then
     seal_anchor_fields "$anchor"
     seal_safe_env "${SEAL_A_BASE%/.claude/.local/plugins/bug-bounty}" "${SEAL_A_SKIPS[@]}"
   fi
-  # LD-132: /clear で終わる、封印か窓のあったセッションは、封印を移す前に持ち越す run_id を読んでおく（持ち越しは移した後に行う）
   if seal_end_wants_carry; then
     carry=1
+    seal_end_clear
   fi
+  seal_end_release
   if ! seal_absent "$dir/seal.json"; then
     sealed=1
-    if ! seal_plain_dir "$SEAL_BASE" || ! seal_plain_dir "$SEAL_BASE/control" || ! seal_plain_dir "$dir" ||
+    if [ -n "$carry" ]; then
+      # 持ち越す end は移さない（このセッションは封印のまま）
+      :
+    elif ! seal_plain_dir "$SEAL_BASE" || ! seal_plain_dir "$SEAL_BASE/control" || ! seal_plain_dir "$dir" ||
       ! seal_make_dir "$SEAL_BASE/sealed-ended"; then
       seal_note "封印の置き場所を確かめられないので、封印を移しません（このセッションは封印のままです）"
     elif seal_move "$dir/seal.json" "$SEAL_BASE/sealed-ended/$SEAL_SID.json"; then
@@ -513,9 +729,6 @@ seal_end() {
     else
       seal_note "封印を移せませんでした（このセッションは封印のままです）"
     fi
-  fi
-  if [ -n "$carry" ]; then
-    seal_end_clear
   fi
   if ! seal_absent "$anchor"; then
     seal_end_split "$sealed" "$moved"
@@ -551,26 +764,19 @@ seal_end_split() {
 }
 
 seal_start_failed() {
-  # $1 標準エラーの 1 行。LD-98 の (6): 封印を戻せなかったことを、標準出力の {"systemMessage": ...} の 1 行で利用者に知らせる
-  seal_note "$1"
+  # $1 標準エラーの 1 行（空なら出さない）。LD-98 の (6): 封印を戻せなかったこと（持ち越せなかったこと）を、標準出力の
+  # {"systemMessage": ...} の 1 行で利用者に知らせる
+  [ -z "$1" ] || seal_note "$1"
   printf '{"systemMessage":"%s"}\n' "$SEAL_START_FAILED"
   exit 0
 }
 
-seal_start() {
-  # SessionStart: source が startup か clear のときだけ戻さない（新しい session_id のセッション）。それ以外は
-  # sealed-ended/{sid}.json → control/{sid}/seal.json（LD-92 の (1)。未知の値・欠落・空・鍵が 2 回も戻す側）。
-  # 戻せなければ利用者に知らせる（seal_start_failed。LD-98 の (6)）。LD-132: clear は、/clear で終わった封印か窓のあるセッションの
-  # 封印を、同じ作業フォルダの新しいセッションに持ち越す（seal_start_clear）
+seal_start_restore() {
+  # sealed-ended/{sid}.json → control/{sid}/seal.json（control に封印があれば移さない）と、同じ sid の錨を戻す（seal_start_split）。戻すものが
+  # 無い・戻せたら 0。戻せなければ標準エラーの 1 行を出して 1（利用者への知らせは呼び手が出す）
   local src="$SEAL_BASE/sealed-ended/$SEAL_SID.json" dir="$SEAL_BASE/control/$SEAL_SID"
-  if [[ $SEAL_HEAD != *'"source"'*'"source"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SOURCE ]]; then
-    case ${BASH_REMATCH[1]} in
-      startup) exit 0 ;;
-      clear) seal_start_clear ;;
-    esac
-  fi
   if seal_absent "$src"; then
-    exit 0
+    return 0
   fi
   if ! seal_absent "$SEAL_BASE/sealed-ended/split/$SEAL_SID.json"; then
     # 錨のあったセッション: 外部の命令（mv・mkdir）を起動する前に、PATH から相対の項目と W の下の項目を除く（INV-S2）
@@ -579,12 +785,53 @@ seal_start() {
   fi
   if ! seal_plain_dir "$SEAL_BASE" || ! seal_plain_dir "$SEAL_BASE/sealed-ended" || ! seal_make_dir "$SEAL_BASE/control" ||
     ! seal_make_dir "$dir"; then
-    seal_start_failed "封印の置き場所を確かめられないので、封印を戻せません"
+    seal_note "封印の置き場所を確かめられないので、封印を戻せません"
+    return 1
   fi
   if seal_absent "$dir/seal.json"; then
-    seal_move "$src" "$dir/seal.json" || seal_start_failed "封印を戻せませんでした"
+    if ! seal_move "$src" "$dir/seal.json"; then
+      seal_note "封印を戻せませんでした"
+      return 1
+    fi
   fi
   seal_start_split
+  return 0
+}
+
+seal_start() {
+  # SessionStart: source が startup なら何もしない（新しい session_id のセッション）。resume・compact は sealed-ended/{sid}.json →
+  # control/{sid}/seal.json（LD-92 の (1)）。LD-132: clear は、/clear で終わった封印か窓のあるセッションの封印を、同じ作業フォルダの
+  # 新しいセッションに持ち越す（seal_start_clear）。L-1 の (3): source が無い・2 回・形の違う値・未知の値は、戻す扱いの後に clear と同じく
+  # 持ち越しも確かめる（戻す扱いを先にして、どちらの失敗でも先に終えずに、封印を失わない順にする）。持ち越したら SEAL_CLEAR_CARRIED を、
+  # 戻せなかった・持ち越せなかったら SEAL_START_FAILED を知らせる（どちらか 1 行。LD-98 の (6)）。古い記録と壊れた記録は、封印を作った後に
+  # 片付ける
+  local kind=other failed=
+  if [[ $SEAL_HEAD != *'"source"'*'"source"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SOURCE ]]; then
+    case ${BASH_REMATCH[1]} in
+      startup) exit 0 ;;
+      clear) kind=clear ;;
+      resume | compact) kind=same ;;
+    esac
+  fi
+  if [ "$kind" != clear ]; then
+    seal_start_restore || failed=1
+    if [ "$kind" = same ]; then
+      [ -z "$failed" ] || seal_start_failed ""
+      exit 0
+    fi
+  fi
+  seal_start_clear
+  if [ -n "$SEAL_HIT" ]; then
+    if seal_carry "$SEAL_SID" "$SEAL_CARRY_RUN" "$SEAL_CARRY_FROM"; then
+      seal_clear_tidy ended
+      printf '{"systemMessage":"%s"}\n' "$SEAL_CLEAR_CARRIED"
+      exit 0
+    fi
+    seal_clear_tidy ended
+    seal_start_failed "/clear の前のセッションの封印を持ち越せませんでした"
+  fi
+  seal_clear_tidy ended
+  [ -z "$failed" ] || seal_start_failed ""
   exit 0
 }
 
@@ -616,17 +863,24 @@ seal_main() {
   # LD-120 の (1): ホームを確かめられなければ何もしない
   seal_home || exit 0
   SEAL_BASE="$SEAL_HOME/.claude/.local/plugins/bug-bounty"
+  # session_id は先頭の鍵か、鍵の順に頼らずに入力の中にちょうど 1 回ある鍵から取る（L-1 の (1)。end も start と同じ）。「.」で始まる値は
+  # 使わない
+  SEAL_SID=
   if [[ $SEAL_HEAD =~ $SEAL_RE_SID ]]; then
     SEAL_SID=${BASH_REMATCH[1]}
-  elif [ "$event" = start ] && [[ $SEAL_HEAD != *'"session_id"'*'"session_id"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SID_ANY ]]; then
-    # 封印に戻す側は、鍵の順に頼らない（鍵がちょうど 1 回のときだけ）
+  elif [[ $SEAL_HEAD != *'"session_id"'*'"session_id"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SID_ANY ]]; then
     SEAL_SID=${BASH_REMATCH[1]}
-  else
-    exit 0
   fi
   case $SEAL_SID in
-    .*) exit 0 ;;
+    .*) SEAL_SID= ;;
   esac
+  if [ -z "$SEAL_SID" ]; then
+    # L-1 の (2): session_id を決められない end は「分からない」の記録を確かめる（start は封印を作る先が無いので何もしない）
+    if [ "$event" = end ]; then
+      seal_end_unknown
+    fi
+    exit 0
+  fi
   if [ "$event" = end ]; then
     seal_end
   fi

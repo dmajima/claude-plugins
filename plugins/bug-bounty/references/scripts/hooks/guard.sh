@@ -9,7 +9,12 @@
 # - 窓の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して窓を開く）
 # - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める（LD-100 の (3)。
-#   この段が起動されるのは、窓の印・封印・pending のどれかがあるときだけ）
+#   この段が起動されるのは、窓の印・封印・pending・錨・/clear の持ち越しの記録のどれかがあるときだけ）
+# - /clear の持ち越し（LD-132 の補いの M-1 の (b)。guard_clear_handoff）: 自分の窓の印も封印も錨も無いセッションで、制御面の
+#   clear-handoff/ended の下に記録があるとき、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力は、同じ作業フォルダ（入力の
+#   cwd を seal.sh と同じ規則でそろえた綴り。決められなければ結ぶ）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い
+#   記録も結ぶ）があれば止める（deny.clear_handoff。2 行の固定の文）。メインのモデルの呼び出しは止めない。走査では、120 秒より古い、読める
+#   通常のファイルの記録を消す（読めない記録は消さない。移すのは seal.sh）
 # - 封印のモード（自分の封印があり、窓が開いていない。LD-87 の (2)）: bash の段だけで判定する（B31 の後は記録した
 #   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める。"agent_id" の鍵の形がある
 #   入力（閉じた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める（L-1。LD-131 の補い）
@@ -84,6 +89,11 @@ GUARD_CLIENT_MAX_S=3
 GUARD_BASE_SOURCES='project_dir input_cwd'
 # B02 の REST（canary_form.re）
 GUARD_CANARY_REST='canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})'
+# LD-132 の補い（M-1 の (b)）: /clear の持ち越しの記録の置き場所（制御面の下）・結ぶ時間（秒）・走査で消す古さ（秒。時間の 2 倍）。seal.sh の
+# SEAL_CLEAR_DIR・SEAL_CLEAR_WINDOW_S・SEAL_CLEAR_KEEP_S と同じ値（試験で一致を確かめる）
+GUARD_CLEAR_DIR=clear-handoff
+GUARD_CLEAR_WINDOW_S=60
+GUARD_CLEAR_KEEP_S=120
 
 # ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は 0.2 の形）----
 GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
@@ -122,6 +132,9 @@ GUARD_RE_MSYSDRIVE='^/([A-Za-z])/(.*)$'
 GUARD_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
 # 鍵の後の文字列の値（JSON の逃がしの綴りのまま取り出す）
 GUARD_RE_STRVAL='[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
+# LD-132 の補い: 持ち越しの記録（seal.sh が書く 1 行の JSON）の作業フォルダの綴りと時刻（seal.sh の SEAL_RE_REC_KEY・SEAL_RE_REC_EPOCH と同じ）
+GUARD_RE_CLEAR_KEY='"cwd_key":"([^"\\]+)"'
+GUARD_RE_CLEAR_EPOCH='"epoch":(0|[1-9][0-9]{0,11})[,}]'
 # LD-95 の (3)・LD-98 の (2): 入力の骨組み（guard_skeleton。封印のモードの AskUserQuestion と session_id の深さ）を作る部品。逃がしを 1 文字の印にした後の
 # 1 つの文字列（後ろに : が続けば鍵）と、文字列の外の 1 かたまり
 GUARD_RE_SK_STR='^"([^"]*)"([[:space:]]*:)?'
@@ -191,6 +204,9 @@ GUARD_CLIENT_WATCH=
 GUARD_SKIPS=()
 # 錨の skip_paths（canary の段で見た綴り。錨のある段は、W にファイルシステムで触れずにこれを使う。L-4）
 GUARD_A_SKIPS=()
+# LD-132 の補い（M-1 の (b)）: 入力の作業フォルダの綴り（seal.sh の SEAL_KEY と同じ形。決められなければ ?）と、走査で集めた古い記録（消す）
+GUARD_CLEAR_KEY='?'
+GUARD_CLEAR_OLD=()
 
 guard_note() {
   printf 'bug-bounty: %s\n' "$1" >&2
@@ -705,11 +721,11 @@ guard_sid_fallback() {
 
 guard_no_session() {
   # $1 理由  $2 段（pre・post）。LD-100 の (3): session_id を使えないとき、PreToolUse は封印の有無によらず止める（hooks.json の
-  # 一段目がこの段を起動するのは、制御面に窓の印・封印・pending・錨のどれかがあるときだけ。どのセッションの記録かを決められないので
-  # 止める側に倒す。窓の中の B32 も止まる。2 行の固定の文。解除の方法・命令は書かない）。PostToolUse（回答の記録）は窓の外として
-  # 通す（道具の呼び出しは終わっている。記録はしない）
+  # 一段目がこの段を起動するのは、制御面に窓の印・封印・pending・錨・/clear の持ち越しの記録のどれかがあるときだけ。どのセッションの記録かを
+  # 決められないので止める側に倒す。窓の中の B32 も止まる。2 行の固定の文。解除の方法・命令は書かない）。PostToolUse（回答の記録）は
+  # 窓の外として通す（道具の呼び出しは終わっている。記録はしない）
   if [ "$2" != post ]; then
-    guard_note "フックの入力から session_id を使えず、診断の記録（窓の印・封印・canary の待ち・錨）があるため止めました"
+    guard_note "フックの入力から session_id を使えず、診断の記録（窓の印・封印・canary の待ち・錨・/clear の持ち越しの記録）があるため止めました"
     printf '%s\n' "新しいセッションで作業してください" >&2
     exit 2
   fi
@@ -777,6 +793,153 @@ guard_outside_or_sealed() {
     guard_sealed
   fi
   guard_outside "$1"
+}
+
+guard_clear_deny() {
+  # M-1 の (b)（LD-132 の補い）: /clear の持ち越しの記録で止めたときの 2 行の固定の文（符号は deny.clear_handoff。guard.py の
+  # CLEAR_HANDOFF_LINES と同じ。解除の方法・命令は書かない）
+  guard_note "同じ作業フォルダで、診断の窓か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）"
+  printf '%s\n' "新しいセッションで作業してください" >&2
+  exit 2
+}
+
+guard_clear_key() {
+  # M-1 の (b): seal.sh の seal_cwd_key と同じ規則（試験で一致を確かめる）。入力の cwd（ちょうど 1 回ある鍵の文字列の値。逃がしは \\ と \/
+  # だけを戻す）を、実体パスにして区切りを / にそろえた綴りを GUARD_CLEAR_KEY に入れる（MSYS の実体パスは組み込みの pwd -W の Windows の
+  # 綴り。実体パスに解けない綴りの /c/ はドライブ文字の綴りにそろえる。大文字小文字は比べるときにそろえる〔guard_clear_same〕）。決められない
+  # （鍵が無い・2 回・ほかの逃がし・絶対パスでない・" か制御文字を含む）ときは ?（どの作業フォルダとも結ぶ。止める側）。区切り 2 つで始まる
+  # 綴り（ネットワークの場所）は実体パスに解かずに綴りのまま使う（フックから接続を起こさない）
+  local value s=$'\001' real re="[{,][[:space:]]*\"cwd\"$GUARD_RE_STRVAL"
+  GUARD_CLEAR_KEY='?'
+  case $GUARD_HEAD in
+    *'"cwd"'*'"cwd"'*) return 0 ;;
+    *'"cwd"'*) ;;
+    *) return 0 ;;
+  esac
+  [[ $GUARD_HEAD =~ $re ]] || return 0
+  value=${BASH_REMATCH[1]}
+  value=${value//\\\\/$s}
+  value=${value//\\\//\/}
+  case $value in
+    *\\*) return 0 ;;
+  esac
+  value=${value//$s/\\}
+  value=${value//\\//}
+  case $value in
+    //*) ;;
+    /* | [A-Za-z]:/*)
+      case ${OSTYPE:-} in
+        msys*) real=$(cd -P -- "$value" 2>/dev/null && pwd -W) || real= ;;
+        *) real=$(cd -P -- "$value" 2>/dev/null && pwd -P) || real= ;;
+      esac
+      [ -n "$real" ] && value=$real
+      ;;
+    *) return 0 ;;
+  esac
+  case $value in
+    /[A-Za-z]) value="${value:1:1}:/" ;;
+    /[A-Za-z]/*) value="${value:1:1}:${value:2}" ;;
+  esac
+  [ "${#value}" -gt 3 ] && value=${value%/}
+  case $value in
+    *\"* | *[[:cntrl:]]*) return 0 ;;
+  esac
+  GUARD_CLEAR_KEY=$value
+}
+
+guard_clear_same() {
+  # $1 $2 作業フォルダの綴り（GUARD_CLEAR_KEY の形）。同じなら 0（seal.sh の seal_same_key と同じ規則）。どちらかが ? なら結ぶ（止める側）。
+  # Windows と macOS は大文字小文字によらない
+  local rc
+  if [ "$1" = '?' ] || [ "$2" = '?' ]; then
+    return 0
+  fi
+  case ${OSTYPE:-} in
+    msys* | cygwin* | darwin*)
+      shopt -s nocasematch
+      [[ $1 == "$2" ]]
+      rc=$?
+      shopt -u nocasematch
+      return $rc
+      ;;
+  esac
+  [ "$1" = "$2" ]
+}
+
+guard_clear_handoff() {
+  # M-1 の (b)（LD-132 の補い）: 自分の窓の印も封印も錨も無いセッション（guard_main が確かめてから呼ぶ）。制御面の clear-handoff/ended の下に
+  # 記録があるとき、"agent_id" の鍵の形がある入力か、全体が先頭 4 KB に収まらない入力（鍵の有無を確かめられない）は、同じ作業フォルダ
+  # （guard_clear_key。決められなければ結ぶ）で時間の内（GUARD_CLEAR_WINDOW_S 秒）の記録があれば止める（/clear の直後に、持ち越しの封印が
+  # できる前の新しいセッションと、同じ作業フォルダのほかのセッションのサブエージェントの呼び出し）。リンク・通常のファイルでない・読めない・
+  # 時刻の無い記録と、置き場所（clear-handoff・ended）がリンクのときの記録は結ぶ（消さない。broken へ移すのは seal.sh）。今の時刻を読めない
+  # ときは時間の内として結ぶ。メインのモデルの呼び出し（agent_id の無い、先頭に収まる入力）は止めない。走査では、時間の 2 倍
+  # （GUARD_CLEAR_KEEP_S 秒）より古い、読める通常のファイルの記録を 1 回の rm で消す（一段目の起動が続かないように）。外部の命令（date・rm）は
+  # guard_launch_ok の後だけ起動する。止めなければ 0 で戻る
+  local dir="$GUARD_BASE/$GUARD_CLEAR_DIR/ended" rec content found= want= hit= now= linked= epoch d key
+  for rec in "$dir"/*.json; do
+    if [ -e "$rec" ] || [ -L "$rec" ]; then
+      found=1
+      break
+    fi
+  done
+  [ -n "$found" ] || return 0
+  if [ -z "$GUARD_COMPLETE" ] || guard_agent_key; then
+    want=1
+  fi
+  if guard_launch_ok --cli; then
+    now=$(date -u +%s 2>/dev/null) || now=
+    [[ $now =~ $GUARD_RE_EPOCH ]] || now=
+  fi
+  # メインのモデルの呼び出しで時刻も読めなければ、何もしない（止めず、消さない）
+  [ -n "$want" ] || [ -n "$now" ] || return 0
+  if ! guard_plain_dir "$GUARD_BASE/$GUARD_CLEAR_DIR" || ! guard_plain_dir "$dir"; then
+    linked=1
+  fi
+  if [ -n "$want" ]; then
+    guard_clear_key
+  fi
+  GUARD_CLEAR_OLD=()
+  for rec in "$dir"/*.json; do
+    if [ ! -e "$rec" ] && [ ! -L "$rec" ]; then
+      continue
+    fi
+    content=
+    if [ -z "$linked" ] && [ -f "$rec" ] && [ ! -L "$rec" ]; then
+      IFS= read -r -d '' -n "$GUARD_FILE_MAX" content 2>/dev/null <"$rec"
+    fi
+    if ! [[ $content =~ $GUARD_RE_CLEAR_EPOCH ]]; then
+      # 壊れた記録は結ぶ（走査の間に消えた記録は見ない）
+      if [ -e "$rec" ] || [ -L "$rec" ]; then
+        hit=1
+      fi
+      continue
+    fi
+    epoch=${BASH_REMATCH[1]}
+    if [ -n "$now" ]; then
+      d=$((now - epoch))
+      [ "$d" -lt 0 ] && d=$((0 - d))
+      if [ "$d" -gt "$GUARD_CLEAR_KEEP_S" ]; then
+        GUARD_CLEAR_OLD[${#GUARD_CLEAR_OLD[@]}]=$rec
+        continue
+      fi
+      [ "$d" -le "$GUARD_CLEAR_WINDOW_S" ] || continue
+    fi
+    [ -n "$want" ] || continue
+    key='?'
+    if [[ $content =~ $GUARD_RE_CLEAR_KEY ]]; then
+      key=${BASH_REMATCH[1]}
+    fi
+    if guard_clear_same "$GUARD_CLEAR_KEY" "$key"; then
+      hit=1
+    fi
+  done
+  if [ "${#GUARD_CLEAR_OLD[@]}" -gt 0 ]; then
+    rm -f -- "${GUARD_CLEAR_OLD[@]}" 2>/dev/null
+  fi
+  if [ -n "$want" ] && [ -n "$hit" ]; then
+    guard_clear_deny
+  fi
+  return 0
 }
 
 guard_head_tool() {
@@ -1979,7 +2142,8 @@ guard_main() {
   if [ -e "$GUARD_ANCHOR" ] || [ -L "$GUARD_ANCHOR" ]; then
     guard_anchored "$mode"
   fi
-  # 4 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ窓の前。印があれば窓の中
+  # 4 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ /clear の持ち越しの記録を見てから（M-1 の (b)）窓の前。
+  #   印があれば窓の中
   marker="$GUARD_BASE/control/$GUARD_SID/window.json"
   GUARD_SEAL="$GUARD_BASE/control/$GUARD_SID/seal.json"
   if [ "$mode" = post ]; then
@@ -1989,6 +2153,7 @@ guard_main() {
     if guard_seal_present; then
       guard_sealed
     fi
+    guard_clear_handoff
     guard_before_window
   fi
   guard_in_window "$marker"
