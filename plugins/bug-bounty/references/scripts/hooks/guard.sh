@@ -14,7 +14,9 @@
 #   clear-handoff/ended の下に記録があるとき、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力は、同じ作業フォルダ（入力の
 #   cwd を seal.sh と同じ規則でそろえた綴り。決められなければ結ぶ）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い
 #   記録も結ぶ）があれば止める（deny.clear_handoff。2 行の固定の文）。メインのモデルの呼び出しは止めない。走査では、120 秒より古い、読める
-#   通常のファイルの記録を消す（読めない記録は消さない。移すのは seal.sh）
+#   通常のファイルの記録を消す（読めない記録は消さない。移すのは seal.sh）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS（guard_now）
+# - PATH（LD-132 の補い 2 の N-2）: guard_main が最初に、PATH から空と相対の項目を除く（guard_safe_path を引数なしで。作業ディレクトリ〔対象の
+#   リポジトリのこともある〕に置かれた date・rm・sha256sum などを動かさない。項目が残らなければ /dev/null にして作業ディレクトリを探させない）
 # - 封印のモード（自分の封印があり、窓が開いていない。LD-87 の (2)）: bash の段だけで判定する（B31 の後は記録した
 #   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める。"agent_id" の鍵の形がある
 #   入力（閉じた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める（L-1。LD-131 の補い）
@@ -94,6 +96,9 @@ GUARD_CANARY_REST='canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce (
 GUARD_CLEAR_DIR=clear-handoff
 GUARD_CLEAR_WINDOW_S=60
 GUARD_CLEAR_KEEP_S=120
+# LD-132 の補い 2 の N-2: PATH から項目がすべて除かれたときの値（空の PATH は作業ディレクトリを探すので使わない。seal.sh の SEAL_PATH_NONE と
+# 同じ）
+GUARD_PATH_NONE=/dev/null
 
 # ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は 0.2 の形）----
 GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
@@ -866,6 +871,18 @@ guard_clear_same() {
   [ "$1" = "$2" ]
 }
 
+guard_now() {
+  # 今の時刻（秒）を GUARD_NOW に入れる（読めなければ空）。LD-132 の補い 2 の N-2: bash 5 以降は組み込みの EPOCHSECONDS（環境の値と代入で
+  # 上書きされない動的な変数。外部の命令を起動しない）を使い、それより前の版だけ date を起動する（bash 3.2・4 の EPOCHSECONDS はただの変数で、
+  # 環境から入り得るので読まない）。呼ぶのは guard_launch_ok の後（date を起動し得るため）
+  GUARD_NOW=
+  [ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && GUARD_NOW=${EPOCHSECONDS:-}
+  if ! [[ $GUARD_NOW =~ $GUARD_RE_EPOCH ]]; then
+    GUARD_NOW=$(date -u +%s 2>/dev/null) || GUARD_NOW=
+    [[ $GUARD_NOW =~ $GUARD_RE_EPOCH ]] || GUARD_NOW=
+  fi
+}
+
 guard_clear_handoff() {
   # M-1 の (b)（LD-132 の補い）: 自分の窓の印も封印も錨も無いセッション（guard_main が確かめてから呼ぶ）。制御面の clear-handoff/ended の下に
   # 記録があるとき、"agent_id" の鍵の形がある入力か、全体が先頭 4 KB に収まらない入力（鍵の有無を確かめられない）は、同じ作業フォルダ
@@ -887,8 +904,8 @@ guard_clear_handoff() {
     want=1
   fi
   if guard_launch_ok --cli; then
-    now=$(date -u +%s 2>/dev/null) || now=
-    [[ $now =~ $GUARD_RE_EPOCH ]] || now=
+    guard_now
+    now=$GUARD_NOW
   fi
   # メインのモデルの呼び出しで時刻も読めなければ、何もしない（止めず、消さない）
   [ -n "$want" ] || [ -n "$now" ] || return 0
@@ -1432,7 +1449,8 @@ guard_safe_path() {
   # 項目は、端末の PATH を mount の表で変えた綴り（%TEMP% の下は /tmp/...、Git の置き場所の下は /usr/...）なので、引数の場所も同じ
   # 変え方の綴り（子のシェルで cd した後の PWD。論理と物理の 2 通り）を足して比べる（cwd は変えない。外部の命令を起動しない）。
   # 比べた綴り（空と重複を除く）は GUARD_SKIPS に残す（分かれた形の canary の段が錨に記録させる。L-4）。第 1 引数が --recorded なら、
-  # 残りは錨に記録した綴りなので、子のシェルで cd しない（L-4: 錨のある段は W にファイルシステムで触れない）
+  # 残りは錨に記録した綴りなので、子のシェルで cd しない（L-4: 錨のある段は W にファイルシステムで触れない）。
+  # LD-132 の補い 2 の N-2: guard_main が引数なしで最初に呼ぶ（空・相対の項目だけを除く）。項目が残らなければ GUARD_PATH_NONE にする
   local item out= skip keep IFS=: walk=1
   if [ "${1:-}" = --recorded ]; then
     walk=
@@ -1467,6 +1485,8 @@ guard_safe_path() {
     [ -n "$keep" ] && out=${out:+$out:}$item
   done
   set +f
+  # LD-132 の補い 2 の N-2: 項目が残らなければ、作業ディレクトリを探さない値にする（空の PATH は作業ディレクトリを探す）
+  [ -n "$out" ] || out=$GUARD_PATH_NONE
   PATH=$out
   export PATH
   hash -r
@@ -2097,6 +2117,9 @@ guard_main() {
   trap guard_on_exit EXIT
   # LD-128 の (1): 入り口の作業ディレクトリの綴り（bash の PWD。ファイルシステムに触れない〔L-4〕）
   GUARD_PWD0=$PWD
+  # LD-132 の補い 2 の N-2: 最初の外部の命令より前に、PATH から空と相対の項目を除く（作業ディレクトリに置かれた命令を動かさない。分かれた
+  # 形と錨のある段は、後で W などの下の項目も除く）
+  guard_safe_path
   case ${1:-} in
     '' | B | E | BE) GUARD_FLAGS=${1:-} ;;
     post)

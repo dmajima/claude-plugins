@@ -24,6 +24,7 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
+from checks import sh_rules  # noqa: E402
 from core import askbind, envpolicy, paths, schema, surface, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
@@ -342,6 +343,13 @@ class GuardShellConstants(unittest.TestCase):
         self.assertEqual(self.number("GUARD_CLEAR_WINDOW_S"), 60)
         self.assertEqual(self.number("GUARD_CLEAR_KEEP_S"), self.number("SEAL_CLEAR_KEEP_S", seal))
         self.assertEqual(self.number("GUARD_CLEAR_KEEP_S"), 2 * self.number("GUARD_CLEAR_WINDOW_S"))
+        # LD-132 の補い 2 の N-2: PATH から項目がすべて除かれたときの値（作業ディレクトリを探さない絶対の綴り）も同じ
+        guard_none = re.search(r"^GUARD_PATH_NONE=(\S+)$", self.text, re.M)
+        seal_none = re.search(r"^SEAL_PATH_NONE=(\S+)$", seal, re.M)
+        self.assertIsNotNone(guard_none)
+        self.assertIsNotNone(seal_none)
+        self.assertEqual(guard_none.group(1), seal_none.group(1))
+        self.assertTrue(guard_none.group(1).startswith("/"))
 
 
 class HooksJson(unittest.TestCase):
@@ -521,7 +529,18 @@ class ShellSyntax(unittest.TestCase):
             stripped = line.lstrip()
             if stripped.startswith("#"):
                 continue
+            # LD-132 の補い 2 の N-2: 版で分けた 1 行の形の EPOCHSECONDS だけは数えない（checks/sh_rules.py の GUARDED_EPOCHSECONDS と同じ例外）
+            if sh_rules.GUARDED_EPOCHSECONDS.match(line):
+                line = line.replace("${EPOCHSECONDS:-}", "")
             yield number, line
+
+    def test_epochseconds_only_behind_the_version_check(self):
+        # LD-132 の補い 2 の N-2: guard.sh と seal.sh は、今の時刻に bash 5 以降の EPOCHSECONDS を版で分けた 1 行の形だけで使う（それぞれ 1 か所）
+        for path in (GUARD_SH, SEAL_SH):
+            with self.subTest(file=os.path.basename(path)):
+                lines = [line for _number, line in enumerate(read_text(path).split("\n")) if "EPOCHSECONDS" in line and not line.lstrip().startswith("#")]
+                self.assertEqual(len(lines), 1, lines)
+                self.assertIsNotNone(sh_rules.GUARDED_EPOCHSECONDS.match(lines[0]), lines[0])
 
     def test_no_bash4_constructs(self):
         for path in (GUARD_SH, SEAL_SH, TEST_HOOKS_SH):

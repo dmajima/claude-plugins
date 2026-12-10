@@ -10,7 +10,7 @@
 |---|---|---|
 | `distribution.py` | 配布物の列挙（`snapshot`・`pin`。ここ 1 か所）と検査の対象の決め（試験と誤検知ベンチの検体の除外と許可。「検査の対象」の節）・同梱しない形式（`check_bundle`）・references の 300 行（`check_line_limit`） | AC-33・LD-52 |
 | `ast_rules.py` | Python の AST の 9 検査（`check_network`・`check_environ`・`check_writes`・`check_forbidden`・`check_subprocess`・`check_head`・`check_imports`・`check_encoding`・`check_cli`） | AC-02 (iii)〜(vi)・AC-55 |
-| `sh_rules.py` | 全 `*.sh` と hooks.json の command の bash 4 以降の構文・LF・shebang（`check`） | AC-55 |
+| `sh_rules.py` | 全 `*.sh` と hooks.json の command の bash 4 以降の構文・LF・shebang（`check`。例外は、版で分けた 1 行の形の EPOCHSECONDS だけ〔bash 3.2・4 では読まれない。LD-132 の補い 2 の N-2〕） | AC-55 |
 | `frontmatter.py` | スキル・エージェント・コマンドの frontmatter（`check`） | AC-02 (i)(ii) |
 | `reason_codes.py` | 配布物の大文字の符号が理由コードの一覧の中（`check`） | AC-24 (d) |
 | `fixed_text.py` | 固定文の逐語（`check_verbatim`）と長さ（`check_length`） | AC-43 |

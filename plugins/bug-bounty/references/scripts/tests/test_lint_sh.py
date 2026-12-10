@@ -55,6 +55,14 @@ ROWS = (
     ("sh-018", {"hooks/hooks.json": hooks('for m in "${HOME:-}"/x/*.json; do if [ -f "$m" ]; then exit 0; fi; done; exit 0')}, []),
     ("sh-019", {SH: HEAD + "read -r -N 3 code\n"}, ["sh.bash4"]),
     ("sh-020", {SH: HEAD + "case $x in a) echo a ;& b) echo b ;; esac\n"}, ["sh.bash4"]),
+    # LD-132 の補い 2 の N-2: 版で分けた 1 行の形の EPOCHSECONDS だけを例外にする（bash 3.2・4 では読まれない。bash 5 では環境で上書きされない）
+    ("sh-021", {SH: HEAD + 'f() {\n  now=\n  [ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && now=${EPOCHSECONDS:-}\n}\n'}, []),
+    ("sh-022", {SH: HEAD + "now=${EPOCHSECONDS:-}\n"}, ["sh.bash4"]),
+    ("sh-023", {SH: HEAD + '[ "${BASH_VERSINFO[0]:-0}" -ge 4 ] && now=${EPOCHSECONDS:-}\n'}, ["sh.bash4"]),
+    ("sh-024", {SH: HEAD + '[ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && now=${EPOCHREALTIME:-}\n'}, ["sh.bash4"]),
+    # 1 行の形の後ろに続けた行は例外にしない（EPOCHSECONDS と ${now,,} の 2 件）
+    ("sh-025", {SH: HEAD + '[ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && now=${EPOCHSECONDS:-} && echo "${now,,}"\n'}, ["sh.bash4", "sh.bash4"]),
+    ("sh-026", {SH: HEAD + '[ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && now=$EPOCHSECONDS\n'}, ["sh.bash4"]),
 )
 
 

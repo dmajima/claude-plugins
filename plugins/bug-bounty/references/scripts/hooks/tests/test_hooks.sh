@@ -1932,10 +1932,59 @@ th_check hk-k-clear-old-removed 0 - -
 th_result hk-k-clear-old-removed-files "$([ ! -e "$TH_BASE/clear-handoff/ended/old.json" ] && [ -d "$TH_BASE/clear-handoff/ended/rec-dir.json" ] || printf ' 古い記録が残ったか、読めない記録を消した')"
 th_clear_pre "$TH_NEW_SID" "$TH_CLEAR_B" "$TH_AGENT_KEYS"
 th_check hk-k-clear-broken-record-agent 2 "$TH_CLEAR_DENY_MSG" -
+# LD-132 の補い 2 の N-2: フックは最初に PATH から空と相対の項目を除き、項目が残らなければ /dev/null にする（作業ディレクトリに置いた date・
+# rm などを動かさない）。作業ディレクトリに偽の命令を置き、PATH が空のときと先頭に空の項目があるときに、古い記録を消す rm と持ち越しの
+# mkdir・mv が偽の命令でないことを確かめる
+mkdir -p -- "$TH_TMP/evil"
+for th_c in date rm mkdir mv cat sha256sum shasum cygpath; do
+  printf '#!/bin/sh\nprintf "%%s\\n" "%s" >>"%s"\nexit 0\n' "$th_c" "$TH_TMP/evil-ran" >"$TH_TMP/evil/$th_c"
+  chmod +x "$TH_TMP/evil/$th_c" 2>/dev/null
+done
+th_evil_ran() {
+  # 作業ディレクトリの偽の命令が動いていれば、その名前を並べる（th_result の失敗の文）
+  [ -e "$TH_TMP/evil-ran" ] && printf ' 作業ディレクトリの命令が動いた（%s）' "$(tr '\n' ' ' <"$TH_TMP/evil-ran")"
+}
+TH_RUN_CWD_SAVED=$TH_RUN_CWD
+TH_RUN_CWD="$TH_TMP/evil"
+printf '{"cwd_key":"Z:/x15-nowhere","epoch":1,"schema":"bb.clear-ended/1","session_id":null}\n' >"$TH_BASE/clear-handoff/ended/old2.json"
 th_check hk-k-clear-broken-record-agent-nopath 2 "$TH_CLEAR_DENY_MSG" - PATH=
 th_clear_pre "$TH_NEW_SID" "$TH_CLEAR_B"
 th_check hk-k-clear-broken-record-main-nopath 0 - - PATH=
-th_result hk-k-clear-broken-record-kept "$([ -d "$TH_BASE/clear-handoff/ended/rec-dir.json" ] || printf ' 読めない記録を消した')"
+th_result hk-k-clear-broken-record-kept "$([ -d "$TH_BASE/clear-handoff/ended/rec-dir.json" ] && [ -f "$TH_BASE/clear-handoff/ended/old2.json" ] || printf ' 読めない記録を消したか、PATH が空なのに古い記録を消した')"
+th_result hk-k-clear-nopath-cwd-not-run "$(th_evil_ran)"
+th_check hk-k-clear-path-empty-item-main 0 - - "PATH=:$PATH"
+th_result hk-k-clear-path-empty-item-removed "$([ ! -e "$TH_BASE/clear-handoff/ended/old2.json" ] || printf ' 古い記録を本物の rm で消していない')"
+th_result hk-k-clear-path-empty-item-not-run "$(th_evil_ran)"
+# seal.sh: 持ち越す SessionEnd と /clear の後の SessionStart（mkdir・mv・date）も、作業ディレクトリの命令を動かさない
+th_make_home
+th_write_seal "$TH_RUN"
+TH_CMD=$TH_CMD_END
+th_clear_input SessionEnd "$TH_SID" "$TH_CLEAR_A" ',"reason":"clear"'
+th_check hk-k-clear-path-seal-end 0 - - "PATH=:$PATH"
+TH_CMD=$TH_CMD_START
+th_clear_input SessionStart "$TH_NEW_SID" "$TH_CLEAR_A" ',"source":"clear"'
+th_exec "PATH=:$PATH"
+th_result hk-k-clear-path-seal-start "$([ "$TH_RC" = 0 ] && [ -f "$TH_BASE/control/$TH_NEW_SID/seal.json" ] || printf ' 持ち越していない（終了コード %s）' "$TH_RC")$(th_evil_ran)"
+TH_CMD=$TH_CMD_PRE
+TH_RUN_CWD=$TH_RUN_CWD_SAVED
+# LD-132 の補い 2 の N-1: 再開した前のセッション（SessionStart の resume が「再開した印」を置く）の封印は、後継（carried_from がそのセッション）の
+# 終わりでも移さない。前のセッション自身の終わりが封印を移し、印を外す
+TH_CMD=$TH_CMD_START
+th_session_input SessionStart ',"source":"resume"'
+th_check hk-k-clear-resume-old 0 - -
+th_result hk-k-clear-resume-old-marked "$([ -f "$TH_BASE/control/$TH_SID/resumed" ] || printf ' 再開した印が無い')"
+TH_CMD=$TH_CMD_END
+th_clear_input SessionEnd "$TH_NEW_SID" "$TH_CLEAR_A" ',"reason":"prompt_input_exit"'
+th_check hk-k-clear-resume-successor-end 0 - -
+th_result hk-k-clear-resume-old-kept "$([ -f "$TH_BASE/control/$TH_SID/seal.json" ] && [ ! -e "$TH_BASE/sealed-ended/$TH_SID.json" ] || printf ' 再開した前のセッションの封印を移した')"
+TH_CMD=$TH_CMD_PRE
+th_bash_input 'rm -rf /'
+th_check hk-k-clear-resume-old-sealed 2 "$TH_SEAL_MSG" -
+TH_CMD=$TH_CMD_END
+th_session_input SessionEnd ',"reason":"prompt_input_exit"'
+th_check hk-k-clear-resume-old-end 0 - -
+th_result hk-k-clear-resume-old-end-moved "$([ ! -e "$TH_BASE/control/$TH_SID/seal.json" ] && [ -f "$TH_BASE/sealed-ended/$TH_SID.json" ] && [ ! -e "$TH_BASE/control/$TH_SID/resumed" ] || printf ' 封印を移していないか、印を外していない')"
+TH_CMD=$TH_CMD_PRE
 # 別の作業フォルダの /clear と、封印も窓も無いセッションの /clear は持ち越さない
 th_make_home
 th_write_seal "$TH_RUN"

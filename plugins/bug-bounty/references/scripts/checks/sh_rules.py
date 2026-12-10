@@ -3,6 +3,9 @@
 macOS の bash 3.2 は実機で未検証のため、この走査が唯一の担保（AC-55）。あわせて、*.sh が LF だけで、
 先頭が「#!/usr/bin/env bash」、末尾が改行で終わることを確かめる。行の先頭が # の行（注記）は構文の走査から除く。
 試験の test_hooks_allowlist.ShellSyntax（フックの 2 ファイル）と同じ型を、全 *.sh と command に広げたもの。
+例外は 1 つだけ（LD-132 の補い 2 の N-2）: 版で分けた 1 行の形 `[ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && 名前=${EPOCHSECONDS:-}`
+（GUARDED_EPOCHSECONDS）の EPOCHSECONDS は数えない。bash 3.2・4 では前の判定が偽なので読まれない（その版の EPOCHSECONDS は
+ただの変数で、環境から入り得る）。bash 5 では組み込みの動的な変数で、環境の値と代入で上書きされない。同じ行のほかの構文は数える。
 """
 import sys
 
@@ -44,10 +47,14 @@ BASH4 = (
     (r"\{-?0[0-9]+\.\.-?[0-9]+\}", "0 埋めのブレース展開（{01..10}）"),
 )
 _COMPILED = tuple((re.compile(pattern), label) for pattern, label in BASH4)
+# 版で分けた EPOCHSECONDS の 1 行（モジュールの説明の例外）。この形の行だけ、${EPOCHSECONDS:-} を除いてから走査する
+GUARDED_EPOCHSECONDS = re.compile(r'^\s*\[ "\$\{BASH_VERSINFO\[0\]:-0\}" -ge 5 \] && [A-Za-z_][A-Za-z0-9_]*=\$\{EPOCHSECONDS:-\}\s*$')
 
 
 def scan_line(line):
     """1 行の bash 4 以降の構文の名前の一覧"""
+    if GUARDED_EPOCHSECONDS.match(line):
+        line = line.replace("${EPOCHSECONDS:-}", "")
     return [label for pattern, label in _COMPILED if pattern.search(line)]
 
 
