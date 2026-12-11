@@ -200,7 +200,7 @@ GET https://dashboard.ailead.app/api/v1/share/password?key=<share-key>
 
 | 項目 | 説明 |
 |------|------|
-| `operationHash` の有効期限 | ailead のデプロイごとに変更される可能性がある。取得失敗時は JS チャンクからハッシュを再抽出する |
+| `operationHash` の有効期限 | ailead のデプロイごとに変更される可能性がある。失効したハッシュは HTTP 400 + `BAD_REQUEST`（`GraphQL operations must contain a non-empty query ...`）で拒否される（2026-12-10 確認）。取得失敗時は JS チャンクからハッシュを再抽出する |
 | `buildId` の更新 | デプロイごとに変更される。HTML から毎回動的に取得するため通常は問題ない |
 | 共有リンクの有効期限 | `expirationDatetime` を超過するとデータ取得不可 |
 | `transcripts[].startTime` | 正規化値（0.0〜1.0）。実秒数は `startTime * duration` で算出 |
@@ -209,8 +209,9 @@ GET https://dashboard.ailead.app/api/v1/share/password?key=<share-key>
 
 ## 7. 確認済みの operationHash（参考）
 
-| 確認日 | hash | buildId 例 |
-|-------|------|-----------|
-| 2026-05-26 | `4a1237bbe10bf7ef3a7e9586ef2eb3a171b96311f6d3dbd6323be604b207f037` | `e4cd6bf-20260519` |
+| 確認日 | hash | buildId 例 | 備考 |
+|-------|------|-----------|------|
+| 2026-05-26 | `4a1237bbe10bf7ef3a7e9586ef2eb3a171b96311f6d3dbd6323be604b207f037` | `e4cd6bf-20260519` | 2026-12-10 時点で失効 |
+| 2026-12-10 | `953510d7be8901003017064916c598bb71e0a63c6d5efa4709167cff4de59785` | `3fe4196b3c-20261209` | |
 
 デプロイ更新で変更される可能性があるため、取得失敗時は JS チャンクから再抽出すること。

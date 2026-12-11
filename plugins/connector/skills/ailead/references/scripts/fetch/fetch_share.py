@@ -16,7 +16,8 @@ from typing import Optional
 import requests
 
 KNOWN_HASHES = [
-    "4a1237bbe10bf7ef3a7e9586ef2eb3a171b96311f6d3dbd6323be604b207f037",
+    # 2026-12-10 確認（buildId 3fe4196b3c-20261209）。履歴は references/api-spec.md の 7 章
+    "953510d7be8901003017064916c598bb71e0a63c6d5efa4709167cff4de59785",
 ]
 
 GRAPHQL_ENDPOINT = "https://dashboard.ailead.app/api/v2/graphql"
@@ -29,7 +30,14 @@ SHARE_URL_PATTERN = re.compile(
 HASH_RETRY_CODES = frozenset({
     "CLIENT_CODE_OUT_OF_DATE",
     "PERSISTED_QUERY_NOT_FOUND",
+    # 失効した operationHash は HTTP 400 + BAD_REQUEST で拒否される（2026-12-10 確認）
+    "BAD_REQUEST",
 })
+# safe-api-access.md 5 章: 想定外の HTTP エラーはレスポンス先頭 300 文字を添えて報告する
+ERROR_PREVIEW_CHARS = 300
+# 例外の説明（HTTP の reason 句など外部由来の文字列を含みうる）の上限。
+# 応答の抜粋（ERROR_PREVIEW_CHARS 文字）を含む RuntimeError の説明も切らない長さにする
+ERROR_DESCRIPTION_CHARS = 600
 
 
 def extract_key(url: str) -> str:
@@ -48,6 +56,59 @@ def _check_response_size(resp: requests.Response) -> None:
             f"Response size {len(resp.content)} exceeds "
             f"{MAX_RESPONSE_BYTES} byte limit"
         )
+
+
+def _preview(text: str, limit: int = ERROR_PREVIEW_CHARS) -> str:
+    """外部由来のテキストを、制御文字・改行を空白に潰した 1 行にし、先頭 limit 文字に切り詰める。"""
+    # 空白の連続は 1 つに縮むため、縮んだ後も limit 文字を確保できるよう limit の 4 倍まで見る
+    head = text[: limit * 4]
+    printable = "".join(ch if ch.isprintable() else " " for ch in head)
+    return " ".join(printable.split())[:limit]
+
+
+def _describe_request_error(e: Exception) -> str:
+    """例外の説明を 1 行に整え、HTTP 応答があれば本文の先頭（_preview）を添える。
+
+    HTTPError の説明にはサーバが返した reason 句（外部由来の文字列）が含まれるため、本文と同じく整える。
+    """
+    description = _preview(str(e), ERROR_DESCRIPTION_CHARS)
+    resp = getattr(e, "response", None)
+    if resp is None:
+        return description
+    return f"{description} / response: {_preview(resp.text)}"
+
+
+def _graphql_error_body(resp: requests.Response) -> Optional[dict]:
+    """GraphQL のエラー応答（{"errors": [...]}）なら dict を返し、それ以外は None を返す。"""
+    try:
+        body = resp.json()
+    except ValueError:
+        return None
+    if isinstance(body, dict) and isinstance(body.get("errors"), list) and body["errors"]:
+        return body
+    return None
+
+
+def _parse_graphql_json(resp: requests.Response) -> dict:
+    """応答本文を dict として返す。JSON でない、または dict でない場合は本文の先頭を添えて RuntimeError を送出する。"""
+    try:
+        body = resp.json()
+    except ValueError:
+        body = None
+    if not isinstance(body, dict):
+        raise RuntimeError(
+            f"Unexpected GraphQL response (HTTP {resp.status_code}): {_preview(resp.text)}"
+        )
+    return body
+
+
+def _first_error_code(result: dict) -> str:
+    """先頭のエラーの extensions.code を返す。想定外の形のときは空文字を返す。"""
+    errors = result.get("errors")
+    first = errors[0] if isinstance(errors, list) and errors else None
+    ext = first.get("extensions") if isinstance(first, dict) else None
+    code = ext.get("code") if isinstance(ext, dict) else None
+    return code if isinstance(code, str) else ""
 
 
 def fetch_share_page(key: str) -> tuple:
@@ -114,25 +175,25 @@ def query_graphql(key: str, operation_hash: str, build_id: str) -> dict:
             f"GraphQL redirect detected (HTTP {resp.status_code}). "
             "Redirect follow is disabled per safe-api-access policy."
         )
-    resp.raise_for_status()
     _check_response_size(resp)
-    return resp.json()
+    if resp.status_code == 400:
+        # 失効した operationHash はサーバが認識できず、HTTP 400 + BAD_REQUEST
+        # （"GraphQL operations must contain a non-empty `query` ..."）で拒否される。
+        # GraphQL のエラー応答として呼び出し元へ返し、ハッシュ再抽出の要否を判定させる
+        error_body = _graphql_error_body(resp)
+        if error_body is not None:
+            return error_body
+    resp.raise_for_status()
+    return _parse_graphql_json(resp)
 
 
 def try_known_hashes(key: str, build_id: str) -> tuple:
+    # 通信エラー等の例外は送出したままにし、main() で ERROR 表示して終了する
     for h in KNOWN_HASHES:
-        try:
-            result = query_graphql(key, h, build_id)
-        except requests.exceptions.RequestException as e:
-            print(f"       Network error with hash {h[:16]}...: {e}", file=sys.stderr)
-            raise
+        result = query_graphql(key, h, build_id)
         if "errors" not in result:
             return result, h
-        err_code = (
-            result.get("errors", [{}])[0]
-            .get("extensions", {})
-            .get("code", "")
-        )
+        err_code = _first_error_code(result)
         if err_code in HASH_RETRY_CODES:
             print(f"       Hash {h[:16]}... returned {err_code}, trying next...", file=sys.stderr)
             continue
@@ -296,11 +357,19 @@ def main():
     print(f"       buildId: {build_id}")
 
     print("[2/5] Querying GraphQL API with known hashes...")
-    result, used_hash = try_known_hashes(key, build_id)
+    try:
+        result, used_hash = try_known_hashes(key, build_id)
+    except (requests.exceptions.RequestException, RuntimeError) as e:
+        print(f"ERROR: GraphQL query failed: {_describe_request_error(e)}", file=sys.stderr)
+        sys.exit(1)
 
     if result is None:
         print("       Known hashes failed. Extracting from JS chunk...")
-        new_hash = extract_operation_hash_from_js(html)
+        try:
+            new_hash = extract_operation_hash_from_js(html)
+        except (requests.exceptions.RequestException, RuntimeError) as e:
+            print(f"ERROR: Failed to fetch JS chunk: {_describe_request_error(e)}", file=sys.stderr)
+            sys.exit(1)
         if not new_hash:
             print(
                 "ERROR: Could not extract operationHash from JS chunk.",
@@ -308,16 +377,24 @@ def main():
             )
             sys.exit(1)
         print(f"       New hash: {new_hash}")
+        if new_hash in KNOWN_HASHES:
+            # 拒否されたハッシュと同じ値で再送しても同じ結果になるため、再送せずに終了する
+            print(
+                f"ERROR: The operationHash in the JS chunk ({new_hash[:16]}...) is the same as "
+                "a known hash that was already rejected. The cause is likely not a stale hash.",
+                file=sys.stderr,
+            )
+            sys.exit(1)
         try:
             result = query_graphql(key, new_hash, build_id)
-        except requests.exceptions.RequestException as e:
-            print(f"ERROR: GraphQL query failed: {e}", file=sys.stderr)
+        except (requests.exceptions.RequestException, RuntimeError) as e:
+            print(f"ERROR: GraphQL query failed: {_describe_request_error(e)}", file=sys.stderr)
             sys.exit(1)
         used_hash = new_hash
 
     if "errors" in result:
         errors_json = json.dumps(result["errors"], ensure_ascii=False)
-        print(f"ERROR: GraphQL returned errors: {errors_json}", file=sys.stderr)
+        print(f"ERROR: GraphQL returned errors: {_preview(errors_json)}", file=sys.stderr)
         sys.exit(1)
 
     print(f"       Success (hash: {used_hash[:16]}...)")
