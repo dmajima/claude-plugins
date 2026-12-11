@@ -10,6 +10,27 @@
   ],
   "plugins": [
     {
+      "name": "anaguma",
+      "source": "./plugins/anaguma",
+      "description": "自社と、書面の承諾がある顧客のコード・依存・設定を防御的にセキュリティ診断するプラグイン（それ以外の第三者の資産の試験〔報奨金制度を含む〕には使わない）",
+      "category": "security",
+      "author": {
+        "name": "dmajima"
+      },
+      "keywords": [
+        "security",
+        "security-audit",
+        "static-analysis",
+        "dependency-audit",
+        "cve",
+        "configuration-audit",
+        "ipa",
+        "regression-test",
+        "defensive",
+        "japanese"
+      ]
+    },
+    {
       "name": "coding",
       "source": "./plugins/coding",
       "description": "対象リポジトリの言語・フレームワークを自動検出し、プロジェクト規約準拠の実装・設計を統括する多言語対応プラグイン。",
