@@ -4,7 +4,7 @@
 
 ## 利用可能なエージェント一覧
 
-診断の窓の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（`bug-bounty:static-reviewer` など）と完全一致させる。グローバルのエージェント（`~/.claude/agents/`）と、プラグインの外のエージェントは使わない（窓のフックが止める。プラグインが利用者の環境に依存しないため）。4 エージェントは audit の packet のループで指摘の候補を扱うためのもので、報告書の段では使わない。
+診断の窓の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（例: `bug-bounty:static-reviewer`）と完全一致させる。グローバルのエージェント（`~/.claude/agents/`）と、プラグインの外のエージェントは使わない（窓のフックが止める。プラグインが利用者の環境に依存しないため）。4 エージェントは audit の packet のループで指摘の候補を扱うためのもので、報告書の段では使わない。
 
 ## このスキルで使用するエージェント
 

@@ -15,12 +15,12 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 | `next` | 次に実行する道具の並び（2 章）。上から順に実行する |
 | `stop` | 実行単位の停止の 3 要素。同じ内容が `display` に「何が起きたか / 影響 / 次の手段」の 3 行で入っている |
 | `reasons` | 判定不能・未実施の理由コード。先頭が主な理由 |
-| `data` | 命令ごとの値（`data.ask`・`data.question_hash`・`data.answer_template`・`data.inbox`・`data.steps`・`data.attended` など） |
+| `data` | 命令ごとの値（例: `data.ask`・`data.question_hash`・`data.answer_template`・`data.inbox`・`data.steps`・`data.attended`） |
 
 `display` の出し方:
 
 - 封筒を受け取るたび、次の道具を呼ぶ前に `display` の行を逐語で出す。非対話（`-p` を含む）でも省かない
-- 原因の推測（「〜が原因の可能性」「〜のためと思われる」など）と、封筒の `display`・`next` に無い次の手段（権限モード・設定・許可の変更、別の起動の形など）を足さない。止まった理由・影響・次の手段は、`stop` の 3 行の文をそのまま使う
+- 原因の推測（例: 「〜が原因の可能性」「〜のためと思われる」）と、封筒の `display`・`next` に無い次の手段（例: 権限モード・設定・許可の変更、別の起動の形）を足さない。止まった理由・影響・次の手段は、`stop` の 3 行の文をそのまま使う
 - 最後の応答（`-p` では結果として残る文）でも同じにする。止まった理由や次の手段に触れるときは `stop` の 3 行を逐語で写し、言い換えた要約に代えない（4 章の 1 行は `display` を出し終えてから出す）
 
 ## 2. next の 3 種類
@@ -34,7 +34,7 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 - `next` に複数の命令があるときは上から 1 つずつ実行し、実行した命令の封筒に `next` があれば、それを先に済ませてから元の残りに戻る（例: env の段の B12 の `next` の `consent template` → その `next` の入力要求と `consent check` → 元の残りの `scope token`）
 - `next` に無い bb.sh の命令は、[procedures.md](procedures.md) に書いた形（B07・B21・B14・B13 と、1.7 の rerun の補い）と、env の段の最初の命令（呼び出し元の B07 の `next` の `ask make --run <R> --step env` か `consent template --run <R>`）だけを `bash "<ENTRY>" <REST>` の形で実行する。`next` を飛ばしたり入れ替えたりして先へ進めない。`<ENTRY>` は B01 の `data.entry`、`<R>` は `run_id`。`${CLAUDE_PLUGIN_ROOT}` を含む命令を窓の中で使わない
 - `next` に `session end`（B31）があっても、このスキルでは実行しない（4 章の停止として戻し、呼び出し元が実行する）
-- 窓の中のフックが Bash や Write を止めたとき（理由文「窓の中で使えるのは bb.sh 経由だけ」など）は、命令の形を変えて試し直さない。止められた旨と理由文を出し、停止として戻す
+- 窓の中のフックが Bash や Write を止めたとき（例: 理由文「窓の中で使えるのは bb.sh 経由だけ」）は、命令の形を変えて試し直さない。止められた旨と理由文を出し、停止として戻す
 - Write が「既にあるファイルは先に Read が要る」の誤りで失敗したときは、そのファイルを Read してから同じ中身で Write し直す（読んだ中身は使わない）。Write の `path` は変えない
 
 ## 3. 終了コード
@@ -44,7 +44,7 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 | 0 | 完了（「未実施（理由）」も正当な完了） | `display` を出し、`next` を続ける。`next` が空ならその段を終える |
 | 10 | 実行単位の停止（`stop` に 3 要素） | `display` を逐語で出し、`next` を実行せずに停止として戻す |
 | 2 | bb.sh の使い方の誤り（スキルの誤り。回答の形・使い回しの誤りを含む） | `display` を出し、停止として戻す。命令や回答を作り直して再実行しない |
-| 1・12・13 | 内部エラー・検査不能（登録簿の不一致など）・環境の不備 | `display` を出し、停止として戻す |
+| 1・12・13 | 内部エラー・検査不能（例: 登録簿の不一致）・環境の不備 | `display` を出し、停止として戻す |
 
 - 終了コード 0 でも、`reasons` が NOT_APPROVED のとき（中止・計画の変化・期限切れ）は停止として戻す
 - 終了コード 0 で `reasons` に NON_INTERACTIVE か MODE_UNDETERMINED があるとき（非対話）は、質問と入力要求を出さずにその段を終える
@@ -59,8 +59,8 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 
 | 結果 | 出す 1 行 | 括弧の中の値の出どころ |
 |---|---|---|
-| confirm が終わった（① を聞いた） | `audit-scope confirm: 完了（区分 <asset_class>）` | step=asset の B12 の `data.asset_class`（`self`・`customer`） |
-| confirm が終わった（① を聞いていない。範囲が記録済み） | `audit-scope confirm: 完了（区分 <asset_class>・記録済み）` | B07 の `data.summary.asset_class`（`self`・`company`・`customer`） |
+| confirm が終わった（「対象の区分」を聞いた） | `audit-scope confirm: 完了（区分 <asset_class>）` | step=asset の B12 の `data.asset_class`（`self`・`customer`） |
+| confirm が終わった（「対象の区分」を聞いていない。範囲が記録済み） | `audit-scope confirm: 完了（区分 <asset_class>・記録済み）` | B07 の `data.summary.asset_class`（`self`・`company`・`customer`） |
 | confirm が終わった（非対話） | `audit-scope confirm: 完了（非対話・質問なし）` | — |
 | approve が終わった | `audit-scope approve: 完了（承認 <choice>）` | B12 の `data.choice`（`run_with_intel`・`run_without_intel`） |
 | approve が終わった（非対話） | `audit-scope approve: 完了（非対話・承認の質問なし）` | — |
@@ -72,7 +72,7 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 | 終了コード 1・2・12・13 | `audit-scope <段>: 停止（終了コード <n>）` | 封筒の `exit` |
 | 利用者が中止を求めた・AskUserQuestion を退けた | `audit-scope <段>: 停止（利用者の中止）` | — |
 | フックが止めた | `audit-scope <段>: 停止（フックが止めた）` | — |
-| 段の手順の外の命令が `next` に出た（confirm・approve の段の step=env、env の段の plan make・ask make --step approve・retest・probe など） | `audit-scope <段>: 停止（段の外の手順）` | — |
+| 段の手順の外の命令が `next` に出た（例: confirm・approve の段の step=env、env の段の plan make・ask make --step approve・retest・probe） | `audit-scope <段>: 停止（段の外の手順）` | — |
 | 呼ばれた段の前提がそろっていない | `audit-scope <段>: 停止（前提の不足）` | — |
 
 - `run_with_intel` は「照会して実行」で、呼び出し元は依存の照会（B19）に進む。`run_without_intel` は「照会せず実行」「実行（外部照会なし）」「登録する」で、照会を送らない

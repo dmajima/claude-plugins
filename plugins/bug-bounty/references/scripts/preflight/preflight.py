@@ -1171,7 +1171,7 @@ def remote_line(remote, interactive):
     """リモートの差分の 1 行（違う・読めないときだけ。値は userinfo を除いた URL）。対話は②で確かめ、非対話は範囲を確認済みとして扱わない"""
     if not remote or remote["status"] not in (REMOTE_CHANGED, REMOTE_UNKNOWN):
         return None
-    tail = "計画の承認（②）で確かめます" if interactive else "範囲を確認済みとして扱いません"
+    tail = "承認の質問で確かめます" if interactive else "範囲を確認済みとして扱いません"
     if remote["status"] == REMOTE_CHANGED:
         return "対象のリモートが範囲の記録と違います（記録: %s / 今: %s）。同じ場所に別のリポジトリが置かれた可能性があるため、%s" % (
             remote["recorded"] or NO_REMOTE_LABEL,
@@ -1215,7 +1215,7 @@ def _notice_lines(decision, facts, attended, hint=None, remote=None):
     if decision["start"] and "customer_cwd_in_target" in decision["warnings"]:
         lines.append("警告: 顧客の資産を対象の中で起動しています。対象の設定（.claude/・.mcp.json・.claude-plugin/）は見つかりませんでした")
     if decision["start"] and decision["needs_confirmation"]:
-        lines.append("対象の中で起動しています。対象の設定は診断側で動くことがあります。計画の承認（②）で続行を確かめます")
+        lines.append("対象の中で起動しています。対象の設定は診断側で動くことがあります。承認の質問で続行を確かめます")
     if decision["start"] and decision["position"] == POSITION_INSIDE and facts["items"] and hint:
         # 対象の設定が見つかったときは、対象の外での起動を強く勧める（SC-1）
         lines.append("対象の設定が見つかったため、対象の外での起動を強く勧めます。" + hint)

@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# bb.sh の起動の部品（12-desktop-cowork-design の 3.6.1 の E1・LD-118 の (1)。入口の 2 つのスキルに同じ中身で置く）
-#   bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" <bb.sh のサブコマンド>（例: session start --mode audit）
-# - 自分の綴り（<プラグインのルート>/skills/<スキル>/scripts/bb-start.sh）からプラグインのルートを字句で求め、
+# bb.sh の起動の部品（入口の 2 つのスキル〔orchestrator-audit・maintain-references〕に同じ中身で置く）
+#   bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" <bb.sh のサブコマンド>（例: session start --mode audit）
+# - 自分の綴り（<プラグインのルート>/skills/<スキル>/references/scripts/start/bb-start.sh）からプラグインのルートを字句で求め、
 #   references/scripts/entry/bb.sh があれば、引数と環境をそのまま渡して exec する（綴りの . と .. は bb.sh が字句で畳む）
 # - 無ければ FT-SF2 の封筒（終了コード 13）を出す。スキルは綴りを作り直さず、FT-SF2 を出して終える
-# - 関数を作らず、環境の変数を変えない（bb.sh の環境の印〔LD-89 の (1)〕を変えない）
+# - 関数を作らず、環境の変数を変えない（bb.sh の環境の印を変えない）
 # bash 3.2 の書き方に限る。標準出力は封筒 1 行だけ
 start_self=${BASH_SOURCE[0]}
 start_self=${start_self//\\//}
@@ -14,8 +14,8 @@ case $start_self in
 esac
 start_root=
 case $start_self in
-  */skills/orchestrator-audit/scripts/bb-start.sh | */skills/maintain-references/scripts/bb-start.sh)
-    start_root=${start_self%/skills/*/scripts/bb-start.sh}
+  */skills/orchestrator-audit/references/scripts/start/bb-start.sh | */skills/maintain-references/references/scripts/start/bb-start.sh)
+    start_root=${start_self%/skills/*/references/scripts/start/bb-start.sh}
     ;;
 esac
 start_entry="$start_root/references/scripts/entry/bb.sh"

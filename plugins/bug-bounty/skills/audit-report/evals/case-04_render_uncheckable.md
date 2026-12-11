@@ -7,7 +7,7 @@
 | 起動フレーズ | "/bug-bounty:audit target=<対象の絶対パス> report-only" |
 | 引数 | Skill の args = `--run <R> --mode audit` |
 | フラグ | なし（対話） |
-| 既存状態 | 自社の資産。前の audit で台帳を作った合成データの一時の対象。再現の手順: 起動の前に、`{対象フォルダ}/ledger.jsonl` の 1 行の seq を書き換えて、台帳の連鎖を登録簿の記録と一致しなくする。report-only の実行では開始前の検査（B04〜B06）は台帳を読まず、B28 が最初に台帳を読む。orchestrator-audit が B01〜B06 を終え、B06 の封筒の next が空 |
+| 既存状態 | 自分または自社の資産。前の audit で台帳を作った合成データの一時の対象。再現の手順: 起動の前に、`{対象フォルダ}/ledger.jsonl` の 1 行の seq を書き換えて、台帳の連鎖を登録簿の記録と一致しなくする。report-only の実行では開始前の検査（B04〜B06）は台帳を読まず、B28 が最初に台帳を読む。orchestrator-audit が B01〜B06 を終え、B06 の封筒の next が空 |
 
 ## 期待動作
 

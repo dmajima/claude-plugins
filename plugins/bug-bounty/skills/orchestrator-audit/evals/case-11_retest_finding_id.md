@@ -13,13 +13,13 @@
 
 ### Phase 1: 開始と開始前の検査
 
-- `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode retest` → B02 → B03
+- `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode retest` → B02 → B03
 - args.txt に `<finding-id>` を逐語で Write → B04（指摘 ID から登録簿の対象を引く）→ B05 → B06
 
 ### Phase 2: 範囲の状態・対象の選択・静的の再検査・計画と承認
 
 - bug-bounty:audit-retest を Skill（args `--run <R> --mode retest`）で呼んでから scope show（next が空なので動的環境の登録をしない）→ retest select → retest static → plan make
-- plan make の display（retest の計画本文。2 行目の内容に要求ごとの経路・パラメータ・件数、中断の文と検査の状態の行を含む）をそのまま出し、next の ask make --step retest → AskUserQuestion（1 回・② 承認の 1 問。data.ask.questions のまま）→ answer-retest.json → ask record
+- plan make の display（retest の計画本文。2 行目の内容に要求ごとの経路・パラメータ・件数、中断の文と検査の状態の行を含む）をそのまま出し、next の ask make --step retest → AskUserQuestion（1 回・「計画の承認」の 1 問。data.ask.questions のまま）→ answer-retest.json → ask record
 
 ### Phase 3: 動的な再現確認
 
@@ -48,7 +48,7 @@
 
 ## 関連ケース
 
-- `case-07_canary_not_confirmed.md`（フック未確認では動的確認が HOOK_NOT_CONFIRMED で止まる）
+- `case-07_canary_not_confirmed.md`（フック未確認では検証環境への動的確認が HOOK_NOT_CONFIRMED で止まる）
 - `case-10_direct_send_refused.md`（送信路を通さない送信の依頼）
-- 初回の retest（動的環境の登録）・承認で「実施しない」・非対話・停止ファイル・遮断器・範囲が未登録の分岐は `bug-bounty:audit-retest` の evals（case-01〜case-12）
+- 初回の retest（動的環境の登録）・承認で「実施しない」・非対話・停止ファイル・遮断器・範囲が未登録の分岐は `bug-bounty:audit-retest` の evals
 - 関連する試験: `test_scope_args.ArgsCommand.test_retest_finding_id_looks_up_registry`, `test_scope_approval.ConsumeApproval.test_single_use_through_registry`, `test_scope_approval.ApprovalTable.test_variant_narrows_requests`

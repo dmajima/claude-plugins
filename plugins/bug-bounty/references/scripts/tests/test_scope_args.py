@@ -100,6 +100,9 @@ class ArgsCommand(unittest.TestCase):
         self.assertEqual((env["exit"], env["ok"], env["stop"]["code"]), (10, False, "ARG_INVALID"))
         self.assertEqual(env["stop"]["impact"], "診断を始めていない")
         self.assertIn("target=", env["stop"]["next"])
+        # audit の実行では audit の一覧だけ（どの一覧かを名で示す）
+        self.assertTrue(env["stop"]["next"].startswith("audit の有効な引数: "))
+        self.assertNotIn("retest", env["stop"]["next"])
         self.assertEqual([line.split(":", 1)[0] for line in env["display"][-3:]], ["何が起きたか", "影響", "次の手段"])
         self.assertIsNone(self.home.state()["args"])
 
@@ -113,6 +116,8 @@ class ArgsCommand(unittest.TestCase):
         env = self._validate("args.txt", "BB-00000000-0001")
         self.assertEqual(env["stop"]["code"], "ARG_INVALID")
         self.assertIn("retest の有効な引数", env["stop"]["next"])
+        # audit の一覧と retest の一覧は「。」で分けた 2 つの文で、どちらの一覧かを名で示す（空白 1 つでつながない）
+        self.assertEqual([part.split(":", 1)[0] for part in env["stop"]["next"].split("。")], ["audit の有効な引数", "retest の有効な引数"])
 
     def test_retest_report_id_looks_up_reports(self):
         self.home.update_state(mode="retest")

@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Python スクリプトの安全実行ラッパー（bug-bounty。任意利用。skill-router と同じ形〔spec 4.5〕）
+# Python スクリプトの時間の上限つきの起動のラッパー（bug-bounty。開発者が任意で使う。skill-router・deep-test の
+# references/scripts/run/run_via_job.sh と同じ bash の形）
 #
 # 目的:
 # - タイムアウト制御の共通化（ハング時に子プロセスを止める）
 # - 手動で実行するときに `& python.exe script.py` の形を打たせないための単一入口
 #
-# 補足: 診断の手順は bb.sh だけを入口にし、このラッパーを経由しない（bb.sh が記録した python を
-# -I -B で起動する。INV-40・LD-68）。このラッパーは、開発者が手で tests/run_all.py などを回すときの防御層である。
+# Start-Job の形でない理由: PowerShell から子プロセスとして起動した Python が止まる事象（python-pptx などで知られる）は、
+# PowerShell の起動の経路の事象で、bash から起動したときは起きない。このプラグインは Python を bash（bb.sh・guard.sh・
+# このラッパー）からだけ起動し、PowerShell からは起動しないので、PowerShell の Start-Job を使わず bash の timeout で包む。
+#
+# 補足: 診断の手順は bb.sh だけを入口にし、このラッパーを経由しない（bb.sh が記録した python を -I -B で起動する）。
+# このラッパーは、開発者が手で tests/run_all.py などを回すときの防御層である。
 # python には -I -B を付ける（PYTHON で始まる環境変数を無視する。-B でプラグインのフォルダに __pycache__ を書かない〔-I は PYTHONDONTWRITEBYTECODE も無視する〕。UTF-8 は各スクリプトの先頭で再構成する）
 #
 # usage:

@@ -983,7 +983,7 @@ class RemoteCheck(RunBase):
         self.sb.make_run()
         env = self.b05()
         self.assertEqual(env["exit"], 0)
-        line = "対象のリモートが範囲の記録と違います（記録: %s / 今: %s）。同じ場所に別のリポジトリが置かれた可能性があるため、計画の承認（②）で確かめます" % (self.ORG, self.OTHER)
+        line = "対象のリモートが範囲の記録と違います（記録: %s / 今: %s）。同じ場所に別のリポジトリが置かれた可能性があるため、承認の質問で確かめます" % (self.ORG, self.OTHER)
         self.assertIn(line, env["display"])
         doc = safe_io.read_json(preflight.record_path(self.sb.deps(), RUN))
         self.assertEqual(doc["remote"], {"recorded": self.ORG, "current": self.OTHER, "status": "changed", "reason": None})

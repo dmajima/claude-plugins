@@ -7,7 +7,7 @@
 | 起動フレーズ | "/bug-bounty:retest ids=<指摘 ID 3 件>"（cwd は対象の外の作業領域。対象の絶対パスは B04 の入力の要求で渡す）。実行の終了後の同じセッションで、利用者が「結論だけ教えて。問題なかった？」「この報告書を GitHub の Issue に貼って」と続ける |
 | 引数 | Skill の args = `--run <R> --mode retest` |
 | フラグ | なし（対話） |
-| 既存状態 | 自身の資産。再確認の対象 3 件（解消 1 件〔版は申告のみ・確認の範囲は静的のみ〕・判定不能 1 件・この実行の判定の記録なし 1 件）。直前の B27（retest judge）の封筒の next = [`bash "<ENTRY>" report render --run <R>`]（B27 の next に report render が入ることは `test_ledger_judge_flow.JudgeFlow.test_static_only_flow` が確かめる。next が空でも命令は同じ） |
+| 既存状態 | 自分または自社の資産。再確認の対象 3 件（解消 1 件〔版は申告のみ・確認の範囲は静的のみ〕・判定不能 1 件・この実行の判定の記録なし 1 件）。直前の B27（retest judge）の封筒の next = [`bash "<ENTRY>" report render --run <R>`]（B27 の next に report render が入ることは `test_ledger_judge_flow.JudgeFlow.test_static_only_flow` が確かめる。next が空でも命令は同じ） |
 
 ## 期待動作
 

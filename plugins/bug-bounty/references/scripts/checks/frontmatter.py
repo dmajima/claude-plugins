@@ -1,16 +1,18 @@
 """スキル・エージェント・コマンドの frontmatter の検査（AC-02 (i)(ii)・08-impl-contracts の 8.5・LD-28・LD-36）。
 
 yaml は使えないので、先頭の「---」から次の「---」までを「鍵: 値」の 1 行ずつとして自前で読む（入れ子・複数行の値は書式の違反）。
+引用符で囲まない値の「: 」・「 #」と、先頭の YAML の印（[ { & * ! | > % @ `）も書式の違反にする（Claude Code は YAML として読むので、
+読めない frontmatter のスキル・エージェント・コマンドは読み込まれない）。
 - スキル: 鍵は name・description・user-invocable・disallowed-tools だけ。name はフォルダ名、user-invocable は false、
   description は 300 字以内（入口のほかは 150 字以上）。入口は SKIP when と除く 4 つの用途を含む。
   disallowed-tools は入口（orchestrator-audit）と maintain-references だけが決まった集合で持ち、ほかの 6 本は持たない。
   allowed-tools と hooks は置かない
 - エージェント: 鍵は name・description・model・tools の 4 つ。name はファイル名、tools は Read・Grep・Glob だけ
 - コマンド: 一覧（COMMANDS）にある名前だけ。鍵は description・argument-hint・disable-model-invocation で、description は
-  60 字以内。argument-hint はどのコマンドにもコマンドごとに決まった値で置く（引数を取らない check-refs は「（引数なし）」。
-  本文が $ARGUMENTS を渡すので、補完の欄で引数の有無が分かるように〔extension-toolkit の ADR-023〕）。
-  disable-model-invocation は置くなら true で、check-refs には必ず置く（点検はコマンドからだけ起動し、モデルの判断で
-  起動しない）。本文は $ARGUMENTS を、そのコマンドの起動するスキルに渡す
+  60 字以内。argument-hint はどのコマンドにもコマンドごとに決まった値で置く（audit・retest は主な引数の形〔x20 の M7〕、引数を
+  取らない check-refs は「（引数なし）」。本文が $ARGUMENTS を渡すので、補完の欄で引数の有無が分かるように〔extension-toolkit の
+  ADR-023〕）。disable-model-invocation は 3 つのコマンドすべてに true で置く（診断・再確認・点検は利用者がコマンドで起動し、
+  モデルの判断で起動しない。x20 の M7）。本文は $ARGUMENTS を、そのコマンドの起動するスキルに渡す
 """
 import sys
 
@@ -40,13 +42,31 @@ COMMAND_KEYS = ("description", "argument-hint", "disable-model-invocation")
 COMMAND_REQUIRED = ("description",)
 COMMAND_DESCRIPTION_MAX = 60
 # コマンド → (起動するスキル, argument-hint〔None は置かない〕, disable-model-invocation: true が要るか)
+AUDIT_HINT = "[target=<絶対パス>] [areas=…|report-only|scope-only]"
+RETEST_HINT = "[<finding-id>|ids=<ID,...>|report=<報告 ID>] [target=<絶対パス>]"
 COMMANDS = {
-    "audit": ("bug-bounty:orchestrator-audit", "[target-path]", False),
-    "retest": ("bug-bounty:orchestrator-audit", "[finding-id]", False),
+    "audit": ("bug-bounty:orchestrator-audit", AUDIT_HINT, True),
+    "retest": ("bug-bounty:orchestrator-audit", RETEST_HINT, True),
     "check-refs": ("bug-bounty:maintain-references", "（引数なし）", True),
 }
 
 _LINE = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?")
+# 引用符で囲まない値の先頭に来ると、YAML が別の意味に読む印（extension-toolkit の description-guide の 4.1.3）
+_YAML_START = tuple("[{&*!|>%@`")
+
+
+def _yaml_problem(value):
+    """引用符で囲まない値が、Claude Code の YAML の読み取りで別の意味に読まれる形（「: 」・「 #」・先頭の印）の説明。無ければ None。
+    引用符で囲んだ値は見ない（x22 の C3 で「（例: …）」の値が YAML の対応付けの誤りになった）"""
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return None
+    if ": " in value or value.endswith(":"):
+        return "値に「: 」がある（YAML では対応付けの印になる。言い換えるか、値の全体を二重引用符で囲む）"
+    if " #" in value:
+        return "値に「 #」がある（YAML では注釈の始まりになる。言い換えるか、値の全体を二重引用符で囲む）"
+    if value.startswith(_YAML_START):
+        return "値の先頭が YAML の印（%s）である（値の全体を二重引用符で囲む）" % value[0]
+    return None
 
 
 def _unquote(value):
@@ -79,6 +99,10 @@ def parse(text):
             problems.append((number, "鍵 %s が重なっている" % key))
         if value in ("|", ">", "|-", ">-") or not value:
             problems.append((number, "鍵 %s の値が 1 行の文字列でない" % key))
+        else:
+            problem = _yaml_problem(value)
+            if problem is not None:
+                problems.append((number, "鍵 %s の%s" % (key, problem)))
         fields[key] = _unquote(value)
     return None, 0, [(1, "frontmatter の終わり（--- の行）が無い")]
 

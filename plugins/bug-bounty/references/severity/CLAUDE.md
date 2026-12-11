@@ -10,7 +10,7 @@
 |---|---|---|
 | `reason-codes.json` | core/reasons.py・checks | 理由コードの閉じた一覧・群・全順序・3 要素（何が起きたか / 影響 / 次の手段）の文 |
 | `state-map.json` | ledger/state_map.py・report | 状態 × 最新の回帰結果の写像（25 セル。不整合の 9 セルは取り込まない） |
-| `decision-table.json` | ledger/severity.py | 重大度の決定表の案（`status` が draft の間は、多角レビューで値を確かめる前の案。入力は IPA の危険度・露出・扱うデータ） |
+| `decision-table.json` | ledger/severity.py | 重大度の決定表の案（`status` が draft の間は、多角レビューで値を確かめる前の案。入力は本プラグインの基準〔影響と前提条件による base_risk〕・露出・扱うデータ） |
 | `decision-table.md` | スキル・人 | 決定表の案の説明（入力の軸・決め方・表・多角レビューで確かめる点） |
 | `confidence.md` | スキル・エージェント | 確度の 3 段階・付ける者・上げる条件・解消の確度・表示 |
 
@@ -29,4 +29,4 @@
 |---|---|
 | `../verify/` | 7 問の関門とエージェントの出力（確度の材料） |
 | `../evidence/` | 報告書の欄（重大度・確度・状態の表示） |
-| `../knowledge/` | 観点表（観点ごとの確度の上限・IPA の危険度） |
+| `../knowledge/` | 観点表（観点ごとの確度の上限・本プラグインの基準〔base_risk〕） |

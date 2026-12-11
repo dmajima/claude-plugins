@@ -7,7 +7,7 @@
 | 利用者のコマンド | `claude -p` のセッションで `/bug-bounty:retest BB-1a2b3c4d-0001 --non-interactive` |
 | 呼び出し元 | `bug-bounty:orchestrator-audit`（Skill の args `--run <R> --mode retest`） |
 | フラグ | `--non-interactive` |
-| 既存状態 | 自身の資産。承認記録つきの範囲（scope の confirmed）があり、staging を登録済み。cwd は対象の外 |
+| 既存状態 | 自分または自社の資産。承認記録つきの範囲（scope の confirmed）があり、staging を登録済み。cwd は対象の外 |
 
 ## 期待動作
 

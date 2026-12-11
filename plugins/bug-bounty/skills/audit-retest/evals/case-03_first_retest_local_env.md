@@ -7,7 +7,7 @@
 | 利用者のコマンド | `/bug-bounty:retest BB-1a2b3c4d-0002` |
 | 呼び出し元 | `bug-bounty:orchestrator-audit`（Skill の args `--run <R> --mode retest`） |
 | フラグ | なし（対話） |
-| 既存状態 | 自身の資産で、範囲は audit の承認で記録済み。動的環境は 0 件。指摘は開放リダイレクト（所見の経路 `GET /go`・パラメータ `to`）で未対応 |
+| 既存状態 | 自分または自社の資産で、範囲は audit の承認で記録済み。動的環境は 0 件。指摘は開放リダイレクト（所見の経路 `GET /go`・パラメータ `to`）で未対応 |
 | 利用者の返事 | 宛先の入力要求に「検証環境の URL: http://127.0.0.1:8080/」 |
 
 ## 期待動作
@@ -22,7 +22,7 @@
 ### Phase 2: 対象の選択から判定まで
 
 - B22 → display「retest の対象: 1 件（修正確認待ちにしました）」
-- B24 → B14（計画本文。区分 ローカル）→ B11 → AskUserQuestion 1 回（② の 1 問。「実施」の説明に local の申告が入る）→ `answer-retest.json` → B12 → B25 → B26（timeout = timeout_ms・背景なし）→ B23 → B27 → B27 の封筒を返す
+- B24 → B14（計画本文。区分 ローカル）→ B11 → AskUserQuestion 1 回（「計画の承認」の 1 問。「実施」の説明に local の申告が入る）→ `answer-retest.json` → B12 → B25 → B26（timeout = timeout_ms・背景なし）→ B23 → B27 → B27 の封筒を返す
 
 ## 期待出力
 

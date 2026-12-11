@@ -45,11 +45,12 @@ SID = "5b82308b-4773-4dea-9424-e47e5e450d22"
 GOOD = {"description": "bug-bounty packet p0001（static-reviewer）", "prompt": "p0001 の packet を読む",
         "subagent_type": "bug-bounty:static-reviewer", "run_in_background": False}
 # Claude Code がフックの止め（PreToolUse の終了コード 2）を道具の結果に入れる形。is_error が真で、本文は「PreToolUse:<道具> hook
-# error: [<命令>]: <標準エラー>」と後ろの案内（vchecks/A の R1-default の Bash の止めの記録の形。理由文の 2 行は標準エラーのまま）
+# error: [<命令>]: <標準エラー>」と後ろの案内（vchecks/A の R1-default の Bash の止めの記録の形。理由文は標準エラーのまま。Agent の
+# 形の止めは無害な止めなので、停止ファイルの行が無い 1 行）
 HOOK_PREFIX = 'PreToolUse:Agent hook error: [bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh"]: '
 HOOK_SUFFIX = "\n\nThis hook comes from the bug-bounty plugin."
-BACKGROUND_TEXT = HOOK_PREFIX + guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL + "\n送信を止める停止ファイル: x" + HOOK_SUFFIX
-AGENT_TEXT = HOOK_PREFIX + guard.DENY_HEAD + guard.REASONS["deny.agent"] + guard.DENY_TAIL + "\n送信を止める停止ファイル: x" + HOOK_SUFFIX
+BACKGROUND_TEXT = HOOK_PREFIX + guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL + HOOK_SUFFIX
+AGENT_TEXT = HOOK_PREFIX + guard.DENY_HEAD + guard.REASONS["deny.agent"] + guard.DENY_TAIL + HOOK_SUFFIX
 # 背景で動くサブエージェントの起動の直後の道具の結果（vchecks/H の h1b-bg の形。agentId と記録のファイルの場所を含む。最終の応答でない）
 AGENT_ID = "a6416bcea18db080a"
 OUTPUT_FILE = "C:/Users/u/AppData/Local/Temp/claude/x/tasks/%s.output" % AGENT_ID

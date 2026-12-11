@@ -211,10 +211,12 @@ guard_native() {
 }
 
 guard_deny() {
-  # $1 理由（短い説明）。固定の文と停止ファイルの場所を添えて、終了コード 2 で止める（許可形の命令は書かない。LD-56 の (1)）
+  # $1 理由（短い説明）。固定の文と停止ファイルの場所を添えて、終了コード 2 で止める（許可形の命令は書かない。LD-56 の (1)）。
+  # この段が止めるのは判定の失敗（締め切り・部品を起動できない・入力の NUL など）だけなので、停止ファイルの行を常に出す
+  # （guard.py の STOP_LINE と同じ形）
   guard_note "診断の窓の中なので止めました（$1）。窓の中で使えるのは bb.sh 経由だけです"
   guard_native "$GUARD_BASE"
-  printf '%s\n' "送信を止める停止ファイル: $GUARD_NATIVE/control/STOP（このセッションだけなら $GUARD_NATIVE/control/$GUARD_SID/STOP）" >&2
+  printf '%s\n' "送信を止める停止ファイル（作ると、消すまで次の診断を始められません）: $GUARD_NATIVE/control/STOP（このセッションだけなら $GUARD_NATIVE/control/$GUARD_SID/STOP）" >&2
   exit 2
 }
 
@@ -614,7 +616,7 @@ guard_seal_present() {
 guard_seal_deny() {
   # LD-87 の (2): 封印のモードで止めたときの 2 行の固定の文（解除の方法・命令は書かない）
   guard_note "診断の後のセッションのため止めました（封印）"
-  printf '%s\n' "新しいセッションで作業してください" >&2
+  printf '%s\n' "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）" >&2
   exit 2
 }
 
@@ -702,7 +704,7 @@ guard_no_session() {
   # 窓の外として通す（道具の呼び出しは終わっている。記録はしない）
   if [ "$2" != post ]; then
     guard_note "フックの入力から session_id を使えず、診断の記録（窓の印・封印・canary の待ち・/clear の持ち越しの記録）があるため止めました"
-    printf '%s\n' "新しいセッションで作業してください" >&2
+    printf '%s\n' "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）" >&2
     exit 2
   fi
   guard_outside "$1"
@@ -779,7 +781,7 @@ guard_clear_deny() {
   # M-1 の (b)（LD-132 の補い）: /clear の持ち越しの記録で止めたときの 2 行の固定の文（符号は deny.clear_handoff。guard.py の
   # CLEAR_HANDOFF_LINES と同じ。解除の方法・命令は書かない）
   guard_note "同じ作業フォルダで、診断の窓か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）"
-  printf '%s\n' "新しいセッションで作業してください" >&2
+  printf '%s\n' "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）" >&2
   exit 2
 }
 

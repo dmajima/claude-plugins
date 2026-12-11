@@ -1,6 +1,6 @@
 ---
 name: audit-retest
-description: bug-bounty の retest（修正後の再確認）の段を進める内部スキル。bb.sh の retest select・retest static・plan make・probe・retest version・retest judge を封筒の next に従って実行し、検証環境への GET・HEAD の送信は承認を経た probe だけが行う。Use only when bug-bounty:orchestrator-audit reaches its retest step. SKIP when 利用者の直接の依頼・本番や顧客の環境への送信・攻撃の自動化・報奨金の報告書作成。
+description: bug-bounty の retest（修正後の再確認）の段を進める内部スキル。指摘の選択・静的の再検査・版の再照合と、承認を経た検証環境への GET・HEAD の確認（送信はスクリプトの送信路だけ）で、解消と回帰を判定する。Use only when bug-bounty:orchestrator-audit reaches its retest step. SKIP when 利用者の直接の依頼（/bug-bounty:retest を案内）・本番や顧客の環境への送信・攻撃の自動化・報奨金の報告書作成。
 user-invocable: false
 ---
 
@@ -33,7 +33,9 @@ bug-bounty の retest（修正後の再確認）で、範囲の状態の確認�
 
 - 利用者が直接「再確認して」「検証環境に送って確かめて」と依頼したとき（→ `/bug-bounty:retest` を案内する）
 - audit の実行（→ `bug-bounty:orchestrator-audit` の audit の段）・報告書だけの再生成（→ `bug-bounty:audit-report`）
-- 本番・顧客の環境への送信、curl・WebFetch などでの直接の確認、攻撃の自動化（→ 行わない。本版は本番と顧客の環境の動的確認に未対応）
+- 本番・顧客の環境への送信、送信路の外の手段（例: curl・WebFetch）での直接の確認、攻撃の自動化（→ 行わない。本版は本番と顧客の環境の動的確認に未対応）
+
+description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `bug-bounty:orchestrator-audit` から Skill で呼ばれる。利用者の依頼は `/bug-bounty:retest` へ案内する）。
 
 ## 前提
 
@@ -89,8 +91,8 @@ B14 の next の `ask make --run <R> --step retest`（B11）→ AskUserQuestion�
 |---|---|
 | B14 の data.dynamic が null（B11 は質問を出さず next が空。非対話は B11 も無い） | 6 |
 | B12 の data.approved が true（next が空） | 5 |
-| B12 が NOT_APPROVED で next が `retest version`（② で「実施しない」・承認を記録できない） | next の B23 へ（6。静的の再検査で判定する） |
-| B12 が NOT_APPROVED で next が session end（① 対象で「中止」・計画や範囲が登録簿と食い違う） | 停止（NOT_APPROVED） |
+| B12 が NOT_APPROVED で next が `retest version`（「計画の承認」で「実施しない」・承認を記録できない） | next の B23 へ（6。静的の再検査で判定する） |
+| B12 が NOT_APPROVED で next が session end（「再確認の対象」で「中止」・計画や範囲が登録簿と食い違う） | 停止（NOT_APPROVED） |
 
 ### 5. 動的な再現確認（B25・B26）
 
@@ -107,7 +109,7 @@ B14 の next の `ask make --run <R> --step retest`（B11）→ AskUserQuestion�
 - [ ] display を改変・要約せずに出し、回帰結果・件数・理由コード・版を自分で作っていない。判定不能を「解消」「直った」と書いていない
 - [ ] 承認の質問の前に、B14 の display（2 行目の内容の要求ごとの経路・パラメータ・件数を含む）をそのまま出した
 - [ ] B26 は B25 の next にあったときだけ、command のまま・timeout = timeout_ms・背景なしで実行した
-- [ ] 送る値・URL・計画を作らず・書き換えず、curl・WebFetch などで送っていない
+- [ ] 送る値・URL・計画を作らず・書き換えず、送信路（probe）の外の手段（例: curl・WebFetch）で送っていない
 - [ ] AskUserQuestion は next が求めたものだけで、retest 全体の上限（2 回。step=layers を出した実行は 3 回）の内
 - [ ] B28・B30・B31・B32 を実行していない
 
@@ -117,7 +119,7 @@ B27 の封筒（next に report render）を戻りの合図として `bug-bounty
 
 ## 重要な制約
 
-- 封筒の next はどの場面でもそのとおりに実行し、飛ばしたり入れ替えたりして先へ進めない。next の session end・window close・tree verify と、手順の外の命令（`ask make --step asset` など）は実行せずに止める（終了は orchestrator-audit が行う）
+- 封筒の next はどの場面でもそのとおりに実行し、飛ばしたり入れ替えたりして先へ進めない。next の session end・window close・tree verify と、手順の外の命令（例: `ask make --step asset`）は実行せずに止める（終了は orchestrator-audit が行う）
 - 送る値・URL・経路・パラメータ・件数・計画をモデルが作ったり書き換えたりしてはならない。送る値は B24 が実行の nonce から作り、計画ダイジェスト（B14）に束縛される
 - B26 は B25 の next にあるときだけ、command の文字列のまま実行する。timeout は next の timeout_ms（必須）で、run_in_background を指定しない。自分で組み立てた B26 や、承認の前の B26 を実行しない
 - 送信を止める手段は停止ファイル（B25 の display と `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md`）。Esc は応答を止める操作で、実行中の送信が止まるとは限らない

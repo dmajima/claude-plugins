@@ -29,6 +29,10 @@ TH_SID_OTHER='9c2a1f00-0000-4000-8000-000000000001'
 TH_RE_SUM='^[0-9a-f]{64}$'
 TH_RE_MSYSDRIVE='^/([A-Za-z])/(.*)$'
 TH_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
+# 封印・/clear の持ち越し・session_id を使えないときの 2 行目（新しいセッションの作り方を添える。解除の方法・命令は書かない）と、
+# 停止ファイルの行に添える文（送信の恐れのある止めと判定の失敗だけに出す）
+TH_NEW_SESSION_LINE='新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）'
+TH_STOP_NOTE='送信を止める停止ファイル（作ると、消すまで次の診断を始められません）: '
 
 # ---- 場所 ----
 th_self=${BASH_SOURCE[0]}
@@ -579,7 +583,7 @@ th_check hk-s-sid-not-first 0 - ''
 TH_NO_SID_MSG='session_id を使えず'
 th_input Bash '{"command":"x"}' 'a/b'
 th_check hk-s-sid-slash 2 "$TH_NO_SID_MSG" ''
-th_check hk-s-sid-slash-second-line 2 '新しいセッションで作業してください' ''
+th_check hk-s-sid-slash-second-line 2 "$TH_NEW_SESSION_LINE" ''
 th_repeat 129
 th_input Bash '{"command":"x"}' "$TH_TEXT"
 th_check hk-s-sid-129 2 "$TH_NO_SID_MSG" ''
@@ -1049,6 +1053,8 @@ for th_tool in Edit MultiEdit NotebookEdit; do
   th_input "$th_tool" '{"file_path":"x"}'
   th_pycheck "hk-w-$th_tool" 2 '常に止めます' deny.edit_family
 done
+# 無害な止め（Edit 系・欄の形など）には停止ファイルの行を出さない
+th_pycheck hk-w-edit-no-stop 2 '!/control/STOP' deny.edit_family
 for th_tool in WebFetch WebSearch mcp__srv__tool CronCreate RemoteTrigger EnterWorktree Monitor TodoWrite TaskCreate BrandNewTool; do
   th_input "$th_tool" '{"x":1}'
   th_pycheck "hk-w-deny-$th_tool" 2 '窓の中で使えるのは bb.sh 経由だけ' deny.not_allowed
@@ -1056,6 +1062,8 @@ done
 th_input WebFetch '{"url":"x"}'
 th_pycheck hk-w-deny-no-command 2 '!window close' deny.not_allowed
 th_pycheck hk-w-deny-has-stop 2 '/control/STOP' deny.not_allowed
+# 送信の恐れのある止めの停止ファイルの行には、作ると次の診断を始められないことを添える
+th_pycheck hk-w-deny-stop-note 2 "$TH_STOP_NOTE" deny.not_allowed
 # bb.sh の許可形（全体一致）
 th_bash_input "bash \"$TH_ENTRY\" args validate --run $TH_RUN --inbox args.txt" ',"timeout":600000'
 th_pycheck hk-w-b04 0 - allow.form.B04
@@ -1239,15 +1247,13 @@ for th_bg in '"False"' '"FALSE"' '" false"' '""' '"true"' 0 1 null; do
   th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"bug-bounty:static-reviewer\",\"run_in_background\":$th_bg}"
   th_pycheck "hk-w-agent-background-$th_i" 2 "$TH_AB_DENY" deny.agent_background
 done
-# 理由文は 2 行（止めた理由〔括弧は 1 組〕と停止ファイルの場所）。最後の行の標準エラーで確かめる（Windows の python の標準エラーの
-# 行末の CR は除いてから比べる）
+# 理由文は 1 行（止めた理由〔括弧は 1 組〕。欄の形の止めなので停止ファイルの行は出さない）。最後の行の標準エラーで確かめる
+# （Windows の python の標準エラーの行末の CR は除いてから比べる）
 if th_has_python; then
   th_err=${TH_ERR//$'\r'/}
   th_l1=${th_err%%$'\n'*}
   th_rest=${th_err#*$'\n'}
-  th_l2=${th_rest%%$'\n'*}
-  th_tail=${th_rest#*$'\n'}
-  th_result hk-w-agent-background-lines "$([[ $th_l1 == "bug-bounty: 診断の窓の中なので止めました（$TH_AB_DENY"* && $th_l1 == *'）。窓の中で使えるのは bb.sh 経由だけです' && $th_l2 == '送信を止める停止ファイル: '* && -z $th_tail ]] || printf ' 理由文が 2 行の形でない（%s）' "${TH_ERR:0:300}")"
+  th_result hk-w-agent-background-lines "$([[ $th_l1 == "bug-bounty: 診断の窓の中なので止めました（$TH_AB_DENY"* && $th_l1 == *'）。窓の中で使えるのは bb.sh 経由だけです' && -z $th_rest ]] || printf ' 理由文が 1 行の形でない（%s）' "${TH_ERR:0:300}")"
 fi
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"bug-bounty:static-reviewer","run_in_background":"false","isolation":"worktree"}'
 th_pycheck hk-w-agent-order-key 2 "$TH_A_DENY" deny.agent
@@ -1281,6 +1287,8 @@ TH_MAX_S=
 # NUL（malformed）は止める（高速経路にも回さない）。窓の中の非 UTF-8 は python の段が読めないので止める
 printf '{"session_id":"%s","tool_name":"Read","tool_input":{"file_path":"x\0"}}' "$TH_SID" >"$TH_IN"
 th_check hk-w-nul 2 'NUL' -
+# bash の段の止め（判定の失敗）も、停止ファイルの行に作ると次の診断を始められないことを添える
+th_check hk-w-nul-stop-note 2 "$TH_STOP_NOTE" -
 printf '{"session_id":"%s","tool_name":"Bash","tool_input":{"command":"\377\376"}}' "$TH_SID" >"$TH_IN"
 th_pycheck hk-w-nonutf8 2 'フックの入力を読めません' deny.parse_error
 # INV-48: cwd を変えても同じ規則（判定は入力の cwd によらない。入力の cwd は PATH の除外〔M1 の節〕に使う）
@@ -1495,7 +1503,7 @@ th_sealed_rows() {
   local p=$1
   th_bash_input 'rm -rf /'
   th_check "$p-bash" 2 "$TH_SEAL_MSG" -
-  th_check "$p-bash-second-line" 2 '新しいセッションで作業してください' -
+  th_check "$p-bash-second-line" 2 "$TH_NEW_SESSION_LINE" -
   th_bash_input 'rm -rf /' '' PowerShell
   th_check "$p-powershell" 2 "$TH_SEAL_MSG" -
   th_bash_input "bash \"$TH_ENTRY\" args validate --run $TH_RUN --inbox args.txt"
@@ -1861,7 +1869,7 @@ th_make_home
 th_write_seal "$TH_RUN" "$TH_SID_OTHER"
 th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'
 th_check hk-k-no-sid-sealed 2 'session_id を使えず' -
-th_check hk-k-no-sid-sealed-second-line 2 '新しいセッションで作業してください' -
+th_check hk-k-no-sid-sealed-second-line 2 "$TH_NEW_SESSION_LINE" -
 th_input Bash '{"command":"x"}' '.hidden'
 th_check hk-k-dot-sid-sealed 2 'session_id を使えず' -
 th_raw '{"tool_name":"Bash","tool_input":{"command":"x","session_id":"'"$TH_SID"'"}}'
@@ -1961,7 +1969,7 @@ th_result hk-k-clear-end-record "$([ -f "$TH_BASE/clear-handoff/ended/$TH_SID.js
 TH_CMD=$TH_CMD_PRE
 th_clear_pre "$TH_NEW_SID" "$TH_CLEAR_A" "$TH_AGENT_KEYS"
 th_check hk-k-clear-gap-agent 2 "$TH_CLEAR_DENY_MSG" -
-th_check hk-k-clear-gap-agent-second-line 2 '新しいセッションで作業してください' -
+th_check hk-k-clear-gap-agent-second-line 2 "$TH_NEW_SESSION_LINE" -
 th_clear_pre "$TH_NEW_SID" "$TH_CLEAR_A"
 th_check hk-k-clear-gap-main 0 - -
 th_clear_pre "$TH_NEW_SID" "$TH_CLEAR_A" '' Bash '{"command":"ls"}'

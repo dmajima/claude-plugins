@@ -1,7 +1,8 @@
 """重大度の L1（AC-25・SC-17・LD-47）。表は tables/ac25_severity.json。
 
-自社コードは決定表の全 60 行（試験の側で骨子から計算し直して比べる）・欠けは未評価・表に無い種別は未分類・
-不明は厳しい側と前提の記録・注記（IPA の危険度基準を基に作成・自己評価）。依存は照会元の区分と「未検算」の CVSS。
+自社コードは決定表の全 60 行（試験の側で骨子から計算し直して比べる）・欠けは未評価・基準で決められないものは未分類・
+不明は厳しい側と前提の記録・注記（本プラグインの基準〔影響と前提条件〕による自己評価。LD-134 の (1)）。依存は照会元の区分と
+「未検算」の CVSS。基点の入力は base_risk で、IPA の危険度の区分（ipa_risk・ipa_mode）は受け取らない。
 """
 import sys
 
@@ -21,9 +22,9 @@ from ledger import ledger, severity  # noqa: E402
 ORDER = ("low", "medium", "high", "critical")
 
 
-def expected_level(ipa_risk, exposure, data_class):
+def expected_level(base_risk, exposure, data_class):
     """LD-47 の骨子（試験の側の計算。決定表の derivation を読まない）"""
-    step = {"high": 2, "mid": 1, "low": 0}[ipa_risk]
+    step = {"high": 2, "mid": 1, "low": 0}[base_risk]
     if exposure in ("public_unauth", "unknown"):
         step += 1
     if data_class in ("personal", "credential", "payment", "unknown"):
@@ -37,14 +38,16 @@ class DecisionTable(unittest.TestCase):
 
     def test_all_60_rows(self):
         count = 0
-        for ipa_risk in severity.IPA_RISKS:
+        for base_risk in severity.BASE_RISKS:
             for exposure in severity.EXPOSURES:
                 for data_class in severity.DATA_CLASSES:
-                    with self.subTest(row="%s.%s.%s" % (ipa_risk, exposure, data_class)):
-                        result = self.table.decide({"ipa_risk": ipa_risk, "exposure": exposure, "data_class": data_class, "ipa_mode": "active"})
-                        self.assertEqual(result["level"], expected_level(ipa_risk, exposure, data_class))
+                    with self.subTest(row="%s.%s.%s" % (base_risk, exposure, data_class)):
+                        result = self.table.decide({"base_risk": base_risk, "exposure": exposure, "data_class": data_class})
+                        self.assertEqual(result["level"], expected_level(base_risk, exposure, data_class))
                         self.assertEqual(result["source"], "decision_table")
-                        self.assertEqual(result["basis"]["row_id"], "%s.%s.%s" % (ipa_risk, exposure, data_class))
+                        self.assertEqual(result["basis"]["row_id"], "%s.%s.%s" % (base_risk, exposure, data_class))
+                        self.assertNotIn("ipa_risk", result["basis"])
+                        self.assertNotIn("ipa_mode", result["basis"])
                         strict = [axis for axis, value in (("exposure", exposure), ("data_class", data_class)) if value == "unknown"]
                         self.assertEqual(result["basis"]["assumed_strict"], strict)
                         count += 1
@@ -59,7 +62,25 @@ class DecisionTable(unittest.TestCase):
                 self.assertEqual(result["basis"]["row_id"], row["expect"]["row_id"])
                 if "assumed_strict" in row["expect"]:
                     self.assertEqual(result["basis"]["assumed_strict"], row["expect"]["assumed_strict"])
-        self.assertEqual(severity.notices(), ["IPA の危険度基準を基に作成", "自己評価"])
+        self.assertEqual(severity.notices(), ["本プラグインの基準（影響と前提条件）による自己評価"])
+
+    def test_base_risk_definitions(self):
+        # LD-134 の (1): 基点は本プラグインの基準 base_risk（high・mid・low をそれぞれ本プラグインの言葉で定める）。
+        # IPA の危険度の区分（ipa_risk）と能動・受動（ipa_mode）の入力は決定表に無い
+        with open(severity.default_path(), encoding="utf-8") as handle:
+            doc = json.load(handle)
+        self.assertEqual(sorted(doc["inputs"]), ["base_risk", "data_class", "exposure"])
+        definitions = dict((item["id"], item.get("definition")) for item in doc["inputs"]["base_risk"])
+        self.assertEqual(sorted(definitions), ["high", "low", "mid"])
+        for key, text in definitions.items():
+            with self.subTest(base_risk=key):
+                self.assertTrue(isinstance(text, str) and text.strip())
+        self.assertNotIn("ipa_risk", json.dumps(doc, ensure_ascii=False))
+        self.assertNotIn("ipa_mode", json.dumps(doc, ensure_ascii=False))
+        broken = copy.deepcopy(doc)
+        broken["inputs"]["ipa_mode"] = [{"id": "active", "label": "能動"}, {"id": "passive", "label": "受動"}]
+        with self.assertRaises(severity.SeverityError):
+            severity.DecisionTable(broken)
 
     def test_advisory_rows(self):
         doc = support.load_table("ac25_severity.json")

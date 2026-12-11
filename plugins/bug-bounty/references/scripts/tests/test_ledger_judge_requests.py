@@ -1,7 +1,8 @@
-"""B24 の動的な再確認の要求の作り方の L1（LD-54・LD-55・U10）。表は tables/ld54_judge_requests.json。
+"""B24 の動的な再確認の要求の作り方の L1（LD-54・LD-55・U10・LD-134）。表は tables/ld54_judge_requests.json。
 
-- 能動の 6 クラス（XSS-REFL・REDIRECT・HDRINJ・ERROR・SQLI-CMP・PATH）は指摘の dynamic_hint と環境の base_urls[0] から、
+- 能動の 4 クラス（XSS-REFL・REDIRECT・HDRINJ・ERROR）は指摘の dynamic_hint と環境の base_urls[0] から、
   送る値を judge.active_values の 1 か所が実行の nonce から決めて作る（モデルが値を書く経路は無い）。認可は作らない
+- SQL 注入とパス・トラバーサルは static_only（STATIC-SQLI・STATIC-PATH。LD-134 の (2)）で、値も要求も作らない
 - 受動の確認は観点の判断の規則（probe の derive）が決まるものだけ。経路は規則と同じクラスの受動の hint（param は null）の
   route、hint が無ければ設定の指摘だけ / 。版の識別子を取る要求は先頭の 1 件
 - 値は nonce が同じなら同じ、違えば違う。要求の URL は core/netpolicy の形の検査を通る（HDRINJ の CR LF は除く）
@@ -13,6 +14,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
+import json
 import os
 import re
 import unittest
@@ -23,25 +25,16 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import ledger_support as support  # noqa: E402
 import scope_testlib  # noqa: E402
-from core import netpolicy  # noqa: E402
+from core import knowledge, netpolicy  # noqa: E402
 from ledger import judge, ledger  # noqa: E402
 from scope import scope_guard  # noqa: E402
 
 FINDING_ID = "BB-12345678-0001"
 NONCE = "0123456789abcdef0123456789abcdef"
 OTHER_NONCE = "fedcba9876543210fedcba9876543210"
-DERIVES = (
-    "reflection",
-    "location",
-    "header_injection",
-    "error_markers",
-    "sqli_original",
-    "sqli_true",
-    "sqli_false",
-    "sqli_original_repeat",
-    "path_traversal:unix",
-    "path_traversal:windows",
-)
+DERIVES = ("reflection", "location", "header_injection", "error_markers")
+# 0.1.0 で動的に確かめないクラス（LD-134 の (2)）と、知識資産で置き換えた static_only のクラス
+REMOVED_CLASSES = {"DYN-A-SQLI-CMP": "STATIC-SQLI", "DYN-A-PATH": "STATIC-PATH"}
 
 
 HINT_RUN = "r20261120T010203Z-0a1b2c3d"  # 手掛かりを記録した監査の run_id
@@ -114,16 +107,18 @@ class RequestTable(unittest.TestCase):
         for class_id in ledger.HINT_CLASSES:
             found.update(derive for derive, _value in judge.active_values(class_id, "0" * 16))
         self.assertEqual(found, set(DERIVES))
-        self.assertEqual(judge.active_values("DYN-A-AUTHZ", "0" * 16), [])
+        for class_id in ("DYN-A-AUTHZ",) + tuple(REMOVED_CLASSES) + tuple(REMOVED_CLASSES.values()):
+            self.assertEqual(judge.active_values(class_id, "0" * 16), [], class_id)
         self.assertEqual(
             sorted(rule for _class_id, _method, rule in judge.PASSIVE_RULES.values()),
-            sorted(["frame_protection", "csp_present", "cookie_secure", "cookie_secure", "https_valid"]),
+            sorted(["frame_protection", "csp_present", "cookie_secure", "https_valid"]),
         )
 
     def test_values_follow_the_nonce(self):
         """値は実行の nonce・指摘・クラスだけで決まる（同じなら同じ・違えば違う）。目印に nonce そのものを出さない"""
-        spec = {"viewpoint": "VP-ASW-01", "area": "static", "hint": {"class_id": "DYN-A-SQLI-CMP", "route": "/users", "param": "id"}}
+        spec = {"viewpoint": "VP-IPA20-05", "area": "static", "hint": {"class_id": "DYN-A-ERROR", "route": "/users", "param": "id"}}
         first = judge.build_requests(finding_of(spec), env_of("http://127.0.0.1:8080/"), self.classes, NONCE)
+        self.assertEqual(len(first), 1)
         again = judge.build_requests(finding_of(spec), env_of("http://127.0.0.1:8080/"), self.classes, NONCE)
         other = judge.build_requests(finding_of(spec), env_of("http://127.0.0.1:8080/"), self.classes, OTHER_NONCE)
         self.assertEqual(first, again)
@@ -145,6 +140,71 @@ class RequestTable(unittest.TestCase):
         finally:
             judge.REQUEST_BUILDERS["DYN-A-XSS-REFL"] = original
         self.assertEqual(len(judge.build_requests(finding_of(spec), env_of("http://127.0.0.1:8080/"), self.classes, NONCE)), 1)
+
+
+class StaticOnlyClasses(unittest.TestCase):
+    """LD-134 の (2)・U27: SQL 注入の比較（DYN-A-SQLI-CMP）とパス・トラバーサル（DYN-A-PATH）を static_only のクラス
+    （STATIC-SQLI・STATIC-PATH）に替えた。知識資産・台帳の手掛かりのクラス・B24 のどこにも、送らなくなったクラスと値が
+    残っていないこと"""
+
+    def test_knowledge_has_static_only_classes(self):
+        items = dict((item["id"], item) for item in knowledge.items("dynamic-classes"))
+        static_keys = sorted(items["STATIC-CSRF"])
+        for old_id, new_id in REMOVED_CLASSES.items():
+            with self.subTest(class_id=new_id):
+                self.assertNotIn(old_id, items)
+                item = items[new_id]
+                # static_only のクラスの欄の形（observes・side_effects・production・extra_conditions・if_dynamic_unavailable を持たない）
+                self.assertEqual(sorted(item), static_keys)
+                self.assertEqual((item["mode"], item["methods"], item["env_allowed"], item["confidence_ceiling"]), ("static_only", [], [], "追跡済み"))
+                self.assertTrue(knowledge.field("dynamic-classes", item, "static_only"))
+                self.assertIn("LD-134", item["reason"])
+        self.assertIn("U27", items["STATIC-SQLI"]["reason"])
+        self.assertEqual(items["STATIC-SQLI"]["viewpoints"], ["VP-ASW-01", "VP-SQL-01"])
+        self.assertEqual(items["STATIC-PATH"]["viewpoints"], ["VP-ASW-03"])
+        classes = judge._dynamic_classes()
+        for old_id, new_id in REMOVED_CLASSES.items():
+            self.assertNotIn(old_id, classes)
+            self.assertTrue(classes[new_id]["static_only"])
+
+    def test_viewpoints_point_to_the_static_classes(self):
+        text = json.dumps(knowledge.load("viewpoints"), ensure_ascii=False)
+        for old_id in REMOVED_CLASSES:
+            self.assertNotIn(old_id, text)
+        viewpoints = dict((item["id"], item) for item in knowledge.items("viewpoints"))
+        for vid, class_id in (("VP-ASW-01", "STATIC-SQLI"), ("VP-SQL-01", "STATIC-SQLI"), ("VP-ASW-03", "STATIC-PATH")):
+            with self.subTest(viewpoint=vid):
+                item = viewpoints[vid]
+                self.assertEqual(item["dynamic_class"], class_id)
+                self.assertEqual(item["confidence_ceiling"], {"audit": "追跡済み", "retest": "追跡済み"})
+                self.assertIn("回帰: 直した後のコードの静的な再検査で確かめる。動的に確かめない（%s）" % class_id, item["verify"])
+                # 動的に再現しても確度を再現済みに上げない（観点の retest の上限が追跡済み）
+                self.assertFalse(judge._raise_allowed({"class": {"viewpoint_id": vid}}))
+
+    def test_no_values_or_requests_for_the_removed_classes(self):
+        self.assertFalse(hasattr(judge, "TRAVERSAL_DEPTH"))
+        classes = judge._dynamic_classes()
+        for old_id in REMOVED_CLASSES:
+            with self.subTest(class_id=old_id):
+                self.assertNotIn(old_id, ledger.HINT_CLASSES)
+                self.assertNotIn(old_id, judge.REQUEST_BUILDERS)
+                for vid in ("VP-ASW-01", "VP-ASW-03"):
+                    spec = {"viewpoint": vid, "area": "static", "hint": {"class_id": old_id, "route": "/users", "param": "id"}}
+                    self.assertEqual(judge.build_requests(finding_of(spec), env_of("http://127.0.0.1:8080/"), classes, NONCE), [])
+
+    def test_static_only_viewpoints_get_no_requests_from_any_class(self):
+        """SQL 注入とパス・トラバーサルの観点の指摘は、残ったどのクラスの手掛かりからも要求を作らない（エラー表示の確認
+        DYN-A-ERROR が扱う観点はエラー表示の VP-IPA20-05 だけ。LD-134 の (2)・U27）"""
+        classes = judge._dynamic_classes()
+        self.assertEqual(classes["DYN-A-ERROR"]["viewpoints"], ["VP-IPA20-05"])
+        for vid in ("VP-ASW-01", "VP-SQL-01", "VP-ASW-03"):
+            for class_id in ledger.HINT_ACTIVE_CLASSES:
+                with self.subTest(viewpoint=vid, class_id=class_id):
+                    spec = {"viewpoint": vid, "area": "static", "hint": {"class_id": class_id, "route": "/users", "param": "id"}}
+                    self.assertEqual(judge.build_requests(finding_of(spec), env_of("http://127.0.0.1:8080/"), classes, NONCE), [])
+        # 同じ手掛かりでも、エラー表示の観点の指摘なら要求を作る（上の空が、クラスの扱う観点の照合によること）
+        spec = {"viewpoint": "VP-IPA20-05", "area": "static", "hint": {"class_id": "DYN-A-ERROR", "route": "/users", "param": "id"}}
+        self.assertEqual(len(judge.build_requests(finding_of(spec), env_of("http://127.0.0.1:8080/"), classes, NONCE)), 1)
 
 
 TODAY = date(2026, 11, 23)

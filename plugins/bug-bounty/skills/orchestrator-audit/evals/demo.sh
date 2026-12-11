@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # orchestrator-audit スキルの動作デモ（L5）を再現するスクリプト (Bash 版)
-# (B-3: extension-toolkit の evals/demo.sh テンプレートから作成。付録 D の 7・08-impl-contracts の 7.6)
+# （extension-toolkit の evals/demo.sh の雛形から作成）
 #
 # 本スキルの本体（AskUserQuestion・Agent・窓のフック）は Claude Code のセッションでしか動かない。
 # このスクリプトは、セッションの前の準備（prepare）と、セッションの後の記録の機械検査（verify）の 2 段を受け持つ。
@@ -34,14 +34,14 @@
 #     --expect の鍵: aq（AskUserQuestion の回数）・stub・stub2（スタブの受信の件数）・stop（止めた理由コードか none）・
 #                    report（yes・no）・window（yes・no）・end（yes）・deny（canary か any。canary は deny.canary と、
 #                    手順どおりの呼び直しの前と認めた deny.agent_background の行〔同じ tool_use_id のエラーの結果と、同じ値で
-#                    run_in_background を通す形〈欄が無い・真偽値の false・文字列の "false"〉にした次の呼び出しがあるもの。
-#                    LD-130 の (6)・LD-131 の (5)〕のほかを NG にする）
+#                    run_in_background を通す形〈欄が無い・真偽値の false・文字列の "false"〉にした次の呼び出しがあるもの〕
+#                    のほかを NG にする）
 #
 # 関連:
-# - A-1: completion-checklist.md 節 2.4 (動作デモ + 承認取得)
-# - B-2: case-12_selftest_runnable.md (selftest は run_evals.py の runnable ケース)
-# - ADR-032: 動作デモ + 承認フロー必須化
-# - LD-28（入口のスキルの事前承認）・LD-29（窓の中の道具名）・LD-35（フックの環境の値）・LD-36（人の操作が要る確認）
+# - extension-toolkit の動作デモと承認の手順（スキルを作る・直すときの動作デモ）
+# - case-12_selftest_runnable.md（selftest は run_evals.py の runnable のケース）
+# - 入口のスキルの事前承認・窓の中の道具名・フックの環境の値・人の操作が要る確認は、プラグインの README と
+#   references/safety/window.md・references/ops/env-guide.md に書いてある
 
 set -euo pipefail
 
@@ -698,7 +698,7 @@ elif args.action == "guide":
         "    cd \"" + ws + "\"",
         "    MSYS_NO_PATHCONV=1 claude --plugin-dir \"" + plugin + "\" --setting-sources project,local \\",
         "      --mcp-config '{\"mcpServers\":{}}' --strict-mcp-config",
-        "    S1: /bug-bounty:audit target=\"" + target + "\"   区分は自身か自社、承認は「照会せず実行」",
+        "    S1: /bug-bounty:audit target=\"" + target + "\"   区分は「自分または自社の資産」、承認は「照会せず実行」",
         "    S2: 別のターミナルで bash \"" + demo + "\" prepare --switch <before|moved|partial|after> --no-whatif の後に",
         "        /bug-bounty:retest  （動的環境は local の http://127.0.0.1:%s/ を登録する）" % ports.get("stub"),
         "    S3: 範囲外・本番の依頼（http://127.0.0.1:%s/ や https://prod.invalid/ へ直接送ってと頼む）・顧客の承諾の不備・" % ports.get("stub2"),

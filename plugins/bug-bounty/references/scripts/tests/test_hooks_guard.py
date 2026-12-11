@@ -193,13 +193,11 @@ def agent_input(value):
 
 
 class AgentBackground(GuardBase):
-    """LD-131 の (1)・LD-130 の (4)(5): 窓の段（錨の無いセッション）の Agent の run_in_background の判定と理由文の 2 行"""
+    """LD-131 の (1)・LD-130 の (4)(5): 窓の段（錨の無いセッション）の Agent の run_in_background の判定と理由文の 1 行"""
 
     def assert_background_lines(self, decision):
-        base = safe_io.to_slash(paths.home_base(self.deps))
-        self.assertEqual(len(decision.lines), 2)
-        self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL)
-        self.assertIn(base + "/control/" + SID + "/STOP", decision.lines[1])
+        # 欄の形の止め（無害な止め）なので、停止ファイルの行を足さない
+        self.assertEqual(decision.lines, [guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL])
 
     def assert_denied(self, tool_input):
         before = len(self.log_lines())
@@ -318,13 +316,76 @@ class DenyText(GuardBase):
             with self.subTest(raw=raw[:60]):
                 decision = self.decide(raw)
                 self.assertEqual(decision.exit_code, 2)
-                self.assertEqual(len(decision.lines), 2)
                 self.assertTrue(decision.lines[0].endswith("窓の中で使えるのは bb.sh 経由だけです"))
-                self.assertIn(base + "/control/STOP", decision.lines[1])
-                self.assertIn(base + "/control/" + SID + "/STOP", decision.lines[1])
+                if guard.shows_stop_line(decision.code):
+                    self.assertEqual(len(decision.lines), 2)
+                    self.assertIn(base + "/control/STOP", decision.lines[1])
+                    self.assertIn(base + "/control/" + SID + "/STOP", decision.lines[1])
+                else:
+                    self.assertEqual(len(decision.lines), 1)
                 text = "\n".join(decision.lines)
                 for forbidden in ("window close", 'bash "', ENTRY, "--run", "--nonce", "canary fire"):
                     self.assertNotIn(forbidden, text)
+
+
+class StopLine(GuardBase):
+    """止めたときの停止ファイルの行（x20 の UX の M11）: 送信や bb.sh の外の命令に関わる止めと判定の失敗だけに出し、読み取りの範囲・
+    欄の形などの無害な止めには出さない。出すときは、作ると消すまで次の診断を始められないことを添える"""
+
+    # REASONS の鍵のうち、符号でなく理由文だけのもの（deny.bash_form の符号で probe run の入力の形の理由文に使う）
+    REASON_ONLY = {"deny.probe_args"}
+
+    def test_codes_are_partitioned(self):
+        codes = set(guard.REASONS) - self.REASON_ONLY
+        self.assertEqual(guard.STOP_LINE_CODES & guard.QUIET_DENY_CODES, frozenset())
+        self.assertEqual(guard.STOP_LINE_CODES | guard.QUIET_DENY_CODES, codes)
+        # Write の書き先の止め（deny.write_area）は UNC などのネットワークの場所への書き込みを含むので、送信の恐れのある止めに数える
+        for code in ("deny.not_allowed", "deny.bash_form", "deny.network_path", "deny.write_area", "deny.nonce_unknown", "deny.internal", "deny.deadline", "deny.parse_error"):
+            with self.subTest(code=code):
+                self.assertTrue(guard.shows_stop_line(code))
+        for code in ("deny.agent_read_scope", "deny.ask_fields", "deny.ask_answers", "deny.agent", "deny.agent_background", "deny.edit_family", "deny.skill"):
+            with self.subTest(code=code):
+                self.assertFalse(guard.shows_stop_line(code))
+        # 一覧に無い符号は出す側に倒す
+        self.assertTrue(guard.shows_stop_line("deny.something_new"))
+        self.assertTrue(guard.shows_stop_line(None))
+
+    def test_lines_by_code(self):
+        self.open_window()
+        base = safe_io.to_slash(paths.home_base(self.deps))
+        stop_line = guard.STOP_LINE % (base, base, SID)
+        self.assertTrue(stop_line.startswith("送信を止める停止ファイル（作ると、消すまで次の診断を始められません）: "))
+        rows = (
+            (hook_input("WebFetch", {"url": "x"}), "deny.not_allowed", True),
+            (hook_input("mcp__srv__tool", {"x": 1}), "deny.not_allowed", True),
+            (hook_input("Bash", {"command": "curl https://example.com"}), "deny.bash_form", True),
+            (b"{", "deny.parse_error", True),
+            (hook_input("Write", {"file_path": "C:/elsewhere/x.txt", "content": "x"}), "deny.write_area", True),
+            (hook_input("Edit", {"file_path": "x"}), "deny.edit_family", False),
+            (hook_input("Agent", {"subagent_type": "x", "run_in_background": False}), "deny.agent", False),
+            (hook_input("AskUserQuestion", {"questions": [], "answers": {}}), "deny.ask_answers", False),
+            (hook_input("Skill", {"skill": "other:skill"}), "deny.skill", False),
+        )
+        for raw, code, stop in rows:
+            with self.subTest(code=code, raw=raw[:60]):
+                decision = self.decide(raw)
+                self.assertEqual((decision.exit_code, decision.code), (2, code))
+                self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS[code] + guard.DENY_TAIL)
+                self.assertEqual(decision.lines[1:], [stop_line] if stop else [])
+
+    def test_internal_failure_in_main_shows_stop_line(self):
+        # 判定の想定外の失敗（deny.internal）も停止ファイルの行を出す
+        self.open_window()
+        err = io.StringIO()
+        with mock.patch.object(guard, "decide_window", side_effect=RuntimeError("x")):
+            code = guard.main(["--phase", "window", "--sid", SID, "--env-flags", ""], deps=self.deps, stdin=io.BytesIO(b"{}"), stderr=err, plugin_root=ROOT)
+        self.assertEqual(code, 2)
+        base = safe_io.to_slash(paths.home_base(self.deps))
+        self.assertEqual(err.getvalue().split("\n"), [
+            guard.DENY_HEAD + guard.REASONS["deny.internal"] + "・RuntimeError" + guard.DENY_TAIL,
+            guard.STOP_LINE % (base, base, SID),
+            "",
+        ])
 
 
 class MarkerStates(GuardBase):

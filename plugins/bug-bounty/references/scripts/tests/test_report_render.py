@@ -245,7 +245,7 @@ class Fixture(object):
         finding["severity"] = {
             "level": item.get("level", "high"),
             "source": "advisory",
-            "basis": {"ipa_risk": None, "ipa_mode": None, "exposure": None, "data_class": None, "row_id": None, "assumed_strict": [], "label_source": "GHSA"},
+            "basis": {"base_risk": None, "exposure": None, "data_class": None, "row_id": None, "assumed_strict": [], "label_source": "GHSA"},
             "raised_by": raised,
         }
         finding["source"] = {

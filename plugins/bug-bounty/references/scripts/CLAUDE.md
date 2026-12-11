@@ -8,7 +8,7 @@
 
 | フォルダ | 内容 |
 |---|---|
-| `entry/` | `bb.sh`（唯一の入口。B01 は入口のスキル〔orchestrator-audit・maintain-references〕の起動の部品 `scripts/bb-start.sh` が渡す）・`cli.py`・`dispatch.py`（サブコマンドの表） |
+| `entry/` | `bb.sh`（唯一の入口。B01 は入口のスキル〔orchestrator-audit・maintain-references〕の起動の部品〔各スキルの `references/scripts/start/bb-start.sh`〕が渡す）・`cli.py`・`dispatch.py`（サブコマンドの表） |
 | `core/` | 共通の部品（注入口・safe_io・パス・登録簿・窓・環境変数の扱い・JSON・スキーマ・理由コード・封筒・固定文・知識資産・宛先の判定・保持・retest の対象の指定の案内の文・AskUserQuestion の問の正規形と回答の記録の結び付け〔askbind〕・ネットワークや装置の場所を指す綴りの判定〔netspell〕・git の探索と .git の形の判定〔gitshape〕・作業ツリーの中の入れ子の .git の探りの確かめ〔gitprobe〕・表示と判定で共有する隠し文字の表〔hiddenchars〕・面の表と許可名の /2 の読み方と面の判定〔surface〕） |
 | `scope/` | 引数の検証・範囲・承諾・計画と計画ダイジェスト・質問と回答と承認の記録 |
 | `probe/` | 動的確認の唯一の送信路（GET・HEAD）・witness の照合・遮断器 |
@@ -23,7 +23,7 @@
 | `hooks/` | フックの判定（guard.sh・guard.py）と試験 |
 | `checks/` | 決定論の検査（lint） |
 | `setup/` | venv の構築と破棄（`requirements.txt` は空） |
-| `run/` | 任意で使う起動のラッパー |
+| `run/` | 開発者が手で試験などを回すときに任意で使う、時間の上限つきの起動のラッパー（`run_via_job.sh`。bash の timeout で包む。Python を PowerShell から起動しないので Start-Job は使わない。診断の手順からは使わない） |
 | `tests/` | 試験（unittest）・表・fixture・スタブ |
 
 ## 利用ルール

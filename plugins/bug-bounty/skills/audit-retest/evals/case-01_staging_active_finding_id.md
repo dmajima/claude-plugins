@@ -7,7 +7,7 @@
 | 利用者のコマンド | `/bug-bounty:retest BB-1a2b3c4d-0001` |
 | 呼び出し元 | `bug-bounty:orchestrator-audit`（B01〜B06 の後に、Skill の args `--run <R> --mode retest`） |
 | フラグ | なし（対話） |
-| 既存状態 | 自身の資産。動的環境 e1（`https://staging.example.com/`・環境の条件「はい」・承諾の記録あり・所有確認のトークンが置いてあり期限内）を登録済み。フック有効（B03 合格）。指摘は反射型 XSS（静的レビューの所見の経路 `GET /search`・パラメータ `q`）で未対応。修正はコミット済み |
+| 既存状態 | 自分または自社の資産。動的環境 e1（`https://staging.example.com/`・環境の条件「はい」・承諾の記録あり・所有確認のトークンが置いてあり期限内）を登録済み。フック有効（B03 合格）。指摘は反射型 XSS（静的レビューの所見の経路 `GET /search`・パラメータ `q`）で未対応。修正はコミット済み |
 
 ## 期待動作
 
@@ -23,7 +23,7 @@
 
 ### Phase 3: 計画の承認
 
-- next の `ask make --step retest`（B11）→ AskUserQuestion を 1 回（② 計画の承認の 1 問。選択肢は「実施しない」と「実施（staging.example.com へ GET/HEAD <件数> 件・#<末尾 4 桁>）」）を data.ask.questions のまま出す
+- next の `ask make --step retest`（B11）→ AskUserQuestion を 1 回（「計画の承認」の 1 問。選択肢は「実施しない」と「実施（staging.example.com へ GET/HEAD <件数> 件・#<末尾 4 桁>）」）を data.ask.questions のまま出す
 - 「実施（…）」を選んだ回答を `answer-retest.json` に書き（selected に label の逐語）、next の `ask record --step retest --inbox answer-retest.json`（B12）→ display「計画の承認を記録しました（…）」
 
 ### Phase 4: 動的な再現確認
@@ -49,11 +49,11 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、B07 の next が空（動的環境を登録済み）・引数あり（① の問が無い）・B12 の data.approved が true・B25 の next に B26 がある、である。
+このケースが分岐するトリガーは、B07 の next が空（動的環境を登録済み）・引数あり（「再確認の対象」の問が無い）・B12 の data.approved が true・B25 の next に B26 がある、である。
 
 ## 関連ケース
 
-- `case-02_local_variants_no_args.md`（引数なしで ① の問が付く）
+- `case-02_local_variants_no_args.md`（引数なしで「再確認の対象」の問が付く）
 - `case-05_declined_static_only.md`（承認で「実施しない」）
 - `case-09_stop_file.md`（停止ファイル）
 - 関連する試験: `test_scope_approval.RequestDisplayTable.test_ac08_request_display_rows`, `test_probe_witness.HookChain.test_next_command_passes_the_hook_and_is_sent`, `test_probe_witness.HookChain.test_hook_timeout_reaches_b26`, `test_probe_run.Housekeeping.test_prepare_shows_stop_files_and_timeout`, `test_probe_active.Reflection.test_xss_marker_judged_without_keeping_the_body`, `test_ledger_judge_flow.JudgeFlow.test_dynamic_declared_version`, `test_l2_probe_approval.ApprovalCollation.test_ac08_approved_sent_received_displayed`, `test_l2_probe_approval.PermissionModeShown.test_ac08_harness_unconfirmed_recorded`, `test_l2_probe_output.ProbeOutput.test_ac47_no_body_no_query_value`, `test_l2_probe_output.ProbeOutput.test_ac47_target_canaries_not_sent`, `test_l2_retest_confidence.ResolutionConfidence.test_ac46_confidence_rows`, `test_l2_version_check.GitAncestry.test_ac15_ancestry_rows`, `test_ledger_reselect.ReselectFlow.test_ac24_retest_twice_after_unresolved`

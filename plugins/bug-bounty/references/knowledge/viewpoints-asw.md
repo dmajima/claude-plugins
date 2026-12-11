@@ -9,21 +9,21 @@
 正本は `viewpoints.json`（項目は 1 行 1 件）。
 
 ### VP-ASW-01 SQL インジェクション
-- 区分: 0.1.0（仕様書 8.2（注入系 CWE-89））／網羅 audit／手段 静的・設定・回帰（static・config・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-SQLI-CMP／言語 all／健康診断 A
-- 根拠: IPA IPA-ASW-1・IPA-WHC-A・IPA-SQL／CWE CWE-89／OWASP A05:2025／ASVS ASVS-V1／事案 AI-05／関連: VP-SQL-01・VP-SQL-02・VP-SQL-03・VP-WHC-A・VP-IPA20-05／seed: SEED-CS-SQLI-01・SEED-CS-SQLI-02・SEED-CS-SQLI-03・SEED-JS-SQLI-01・SEED-JS-SQLI-02・SEED-JS-SQLI-03・SEED-PY-SQLI-01・SEED-PY-SQLI-02
+- 区分: 0.1.0（仕様書 8.2（注入系 CWE-89））／網羅 audit／手段 静的・設定・回帰（static・config・retest）／P —／確度の上限 audit 追跡済み・retest 追跡済み／動的確認 STATIC-SQLI／言語 all
+- 根拠: IPA IPA-ASW-1・IPA-SQL／CWE CWE-89／OWASP A05:2025／ASVS ASVS-V1／事案 AI-05／関連: VP-SQL-01・VP-SQL-02・VP-SQL-03・VP-IPA20-05／seed: SEED-CS-SQLI-01・SEED-CS-SQLI-02・SEED-CS-SQLI-03・SEED-JS-SQLI-01・SEED-JS-SQLI-02・SEED-JS-SQLI-03・SEED-PY-SQLI-01・SEED-PY-SQLI-02
 - IPA の記述の要約（AI 要約）: 作り方 1.1。根本的解決はプレースホルダでの組み立て（または値をリテラルとして正しく構成）と、パラメータで SQL 文そのものを受け取らないこと。保険的対策はエラーの詳細を画面に出さないことと、DB アカウントの権限の最小化（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.1 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-1-(i)-a 根本的解決: SQL 文の組み立てをすべてプレースホルダで行う（1-(i)-b といずれか）／IPA-ASW-1-(i)-b 根本的解決: 文字列の連結で組み立てる場合は、変数の値を SQL のリテラルとして正しく構成する（1-(i)-a といずれか）／IPA-ASW-1-(ii) 根本的解決: ウェブアプリのパラメータで SQL 文そのものを受け取らない／IPA-ASW-1-(iii) 保険的対策: エラーメッセージをそのままブラウザに表示しない／IPA-ASW-1-(iv) 保険的対策: DB のアカウントに必要な権限だけを与える
 - 検出の観点: 外部入力が SQL 文の文字列に連結・埋め込みされる箇所（文字列の連結・書式化・テンプレート文字列での組み立て、ORM の生の SQL の断片、並べ替えの列名など値を束縛できない部分）。パラメータで SQL 文そのものを受け取る作り。DB のエラーの内容を応答に出す設定
 - 根本原因: (1) 値の束縛（プレースホルダ）を使わず、入力を文字列として連結する／(2) 集計や性能を理由に ORM を外れ、生の SQL を組み立てる／(3) 並べ替え・絞り込みの列名など束縛できない部分を、許可リストなしの手作業のエスケープで扱う／(4) 導入したプラグイン・ライブラリの問い合わせの処理を確かめていない／(5) プレースホルダの導入前の書き方の古いコードが残っている／(6) 内部向けに作った機能を、外部の利用者が使えるようにする／(7) HTTP ヘッダなどを「サーバ側の値だから安全」と見なして DB に渡す
 - 修正方針: すべての SQL をプレースホルダ（できれば静的プレースホルダ。VP-SQL-01）で組み立てる。列名・並べ替えなど束縛できない部分は固定の許可リストから選ぶ。エラーの詳細は応答に出さずログに残す。DB のアカウントの権限を最小にする
-- 確かめ方: 静的: 入力源から SQL の実行までのデータの流れを追い、連結・埋め込みが残っていないことを確かめる。回帰: 検証環境で DYN-A-SQLI-CMP を修正の前後で行う
+- 確かめ方: 静的: 入力源から SQL の実行までのデータの流れを追い、連結・埋め込みが残っていないことを確かめる。回帰: 直した後のコードの静的な再検査で確かめる。動的に確かめない（STATIC-SQLI）
 - 現行仕様での補正: CWE の対応（CWE-89）は作り方の対応表（CWE 1.5 / 2.8 基準）のため、現行の CWE で確かめ直す（standards.json）
 - 上流: Claude-BugHunter の skills/hunt-sqli/SKILL.md（Common Root Causes。方式 2（再構成）、8258d29）
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html
 
 ### VP-ASW-02 OS コマンド・インジェクション
-- 区分: 0.1.0（仕様書 8.2（注入系 CWE-78））／網羅 audit／手段 静的（static）／P —／確度の上限 audit 追跡済み・retest 追跡済み／動的確認 STATIC-OSCMD／言語 all／健康診断 D
-- 根拠: IPA IPA-ASW-2・IPA-WHC-D／CWE CWE-78・CWE-77／OWASP A05:2025／ASVS ASVS-V1／事案 FW-04・AI-03／関連: VP-WHC-D・VP-INC-SC-03／seed: SEED-CS-CMD-01・SEED-CS-CMD-02・SEED-JS-CMD-01・SEED-JS-CMD-02・SEED-PY-CMD-01・SEED-PY-CMD-02
+- 区分: 0.1.0（仕様書 8.2（注入系 CWE-78））／網羅 audit／手段 静的（static）／P —／確度の上限 audit 追跡済み・retest 追跡済み／動的確認 STATIC-OSCMD／言語 all
+- 根拠: IPA IPA-ASW-2／CWE CWE-78・CWE-77／OWASP A05:2025／ASVS ASVS-V1／事案 FW-04・AI-03／関連: VP-INC-SC-03／seed: SEED-CS-CMD-01・SEED-CS-CMD-02・SEED-JS-CMD-01・SEED-JS-CMD-02・SEED-PY-CMD-01・SEED-PY-CMD-02
 - IPA の記述の要約（AI 要約）: 作り方 1.2。根本的解決はシェルを起動できる言語の機能を使わないこと。保険的対策は引数を構成するすべての変数を確かめ、許可した処理だけを実行すること（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.2 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-2-(i) 根本的解決: シェルを起動できる言語の機能の利用を避ける／IPA-ASW-2-(ii) 保険的対策: シェルを起動する機能を使う場合は、引数を構成するすべての変数を確かめ、あらかじめ許可した処理だけを実行する
 - 検出の観点: シェルを介してコマンドを実行する関数・オプション（シェル経由の実行・コマンド文字列の連結）に外部入力が届く箇所。画面や API から編集できる値が、実行の機能を持つ設定ファイルやテンプレートに流れる箇所
@@ -35,21 +35,21 @@
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html
 
 ### VP-ASW-03 パス名パラメータの未チェック／ディレクトリ・トラバーサル
-- 区分: 0.1.0（仕様書 8.2（注入系 CWE-22））／網羅 audit／手段 静的・設定・回帰（static・config・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-PATH／言語 all／健康診断 G
-- 根拠: IPA IPA-ASW-3・IPA-WHC-G／CWE CWE-22／OWASP A01:2025／ASVS ASVS-V5／関連: VP-WHC-G／seed: SEED-CS-PATH-01・SEED-CS-PATH-02・SEED-CS-PATH-03・SEED-JS-PATH-01・SEED-JS-PATH-02・SEED-PY-PATH-01・SEED-PY-PATH-02
+- 区分: 0.1.0（仕様書 8.2（注入系 CWE-22））／網羅 audit／手段 静的・設定・回帰（static・config・retest）／P —／確度の上限 audit 追跡済み・retest 追跡済み／動的確認 STATIC-PATH／言語 all
+- 根拠: IPA IPA-ASW-3／CWE CWE-22／OWASP A01:2025／ASVS ASVS-V5／関連: —／seed: SEED-CS-PATH-01・SEED-CS-PATH-02・SEED-CS-PATH-03・SEED-JS-PATH-01・SEED-JS-PATH-02・SEED-PY-PATH-01・SEED-PY-PATH-02
 - IPA の記述の要約（AI 要約）: 作り方 1.3。根本的解決は、外部のパラメータでファイル名を直接指定しないか、固定のディレクトリを指定してファイル名にディレクトリ名を含めないこと。保険的対策はファイルのアクセス権限の管理とファイル名のチェック（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.3 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-3-(i)-a 根本的解決: 外部からのパラメータでウェブサーバ内のファイル名を直接指定する実装を避ける（3-(i)-b といずれか）／IPA-ASW-3-(i)-b 根本的解決: ファイルを開くときは固定のディレクトリを指定し、ファイル名にディレクトリ名が含まれないようにする（3-(i)-a といずれか）／IPA-ASW-3-(ii) 保険的対策: ウェブサーバ内のファイルへのアクセス権限を正しく管理する／IPA-ASW-3-(iii) 保険的対策: ファイル名をチェックする
 - 検出の観点: 外部入力がファイルのパス（読み込み・ダウンロード・テンプレートの選択・インクルード・保存先）に使われる箇所。パスを実体のパスへ解決したうえで基準のディレクトリの内側かを確かめているか
 - 根本原因: (1) 利用者が渡したファイル名を、正規化せずにファイル操作の連鎖（保存・展開・変換）に使う／(2) アップロードの処理や文書の生成の処理が、渡されたファイル名をそのまま信頼する
 - 修正方針: ファイルは ID で受け取り、サーバ側の対応表から選ぶ。パスを組み立てる場合は実体のパスに解決し、基準のディレクトリの内側かを確かめる。公開しないファイルの権限を最小にする
-- 確かめ方: 静的: 入力源からファイル操作までの流れと、正規化・基準ディレクトリの確認を追う。回帰: 検証環境で DYN-A-PATH を修正の前後で行う
+- 確かめ方: 静的: 入力源からファイル操作までの流れと、正規化・基準ディレクトリの確認を追う。回帰: 直した後のコードの静的な再検査で確かめる。動的に確かめない（STATIC-PATH）
 - 現行仕様での補正: CWE の対応（CWE-22）は作り方の対応表の版のため、現行の CWE で確かめ直す
 - 上流: Claude-BugHunter の skills/hunt-rce/SKILL.md（Common Root Causes。方式 2（再構成）、8258d29）
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html
 
 ### VP-ASW-04 セッション管理の不備
-- 区分: 0.1.0（仕様書 8.2（セッションと認証の基本: IPA の 4・ASVS V7））／網羅 audit／手段 静的・設定・回帰（static・config・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-P-COOKIE／言語 all／健康診断 K
-- 根拠: IPA IPA-ASW-4・IPA-WHC-K／CWE CWE-330・CWE-522・CWE-614・CWE-384・CWE-613／OWASP A07:2025／ASVS ASVS-V7・ASVS-V6／事案 ED-02／関連: VP-WHC-K・VP-INC-ED-02／seed: SEED-CFG-ASPNET-COOKIE・SEED-CS-SESS-01・SEED-CS-SESS-03・SEED-JS-SESS-01・SEED-PY-SESS-01・SEED-PY-SESS-02
+- 区分: 0.1.0（仕様書 8.2（セッションと認証の基本: IPA の 4・ASVS V7））／網羅 audit／手段 静的・設定・回帰（static・config・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-P-COOKIE／言語 all
+- 根拠: IPA IPA-ASW-4／CWE CWE-330・CWE-522・CWE-614・CWE-384・CWE-613／OWASP A07:2025／ASVS ASVS-V7・ASVS-V6／事案 ED-02／関連: VP-INC-ED-02／seed: SEED-CFG-ASPNET-COOKIE・SEED-CS-SESS-01・SEED-CS-SESS-03・SEED-JS-SESS-01・SEED-PY-SESS-01・SEED-PY-SESS-02
 - IPA の記述の要約（AI 要約）: 作り方 1.4。根本的解決は推測が困難な ID、ID を URL に載せないこと、HTTPS の Cookie への secure 属性、ログイン成功後の新しいセッションの開始（または別の秘密情報の発行と確認）。保険的対策は ID を固定値にしないことと、Cookie の有効期限への注意（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.4 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-4-(i) 根本的解決: セッション ID を推測が困難なものにする／IPA-ASW-4-(ii) 根本的解決: セッション ID を URL パラメータに格納しない／IPA-ASW-4-(iii) 根本的解決: HTTPS で利用する Cookie には secure 属性を加える／IPA-ASW-4-(iv)-a 根本的解決: ログインに成功した後に、新しくセッションを開始する（4-(iv)-b といずれか）／IPA-ASW-4-(iv)-b 根本的解決: ログインに成功した後に、既存のセッション ID とは別の秘密情報を発行し、ページの遷移ごとに確かめる（4-(iv)-a といずれか）／IPA-ASW-4-(v) 保険的対策: セッション ID を固定値にしない／IPA-ASW-4-(vi) 保険的対策: Cookie に有効期限を設定するときは注意する
 - 検出の観点: 言語・フレームワークの機構を使わない手作りのセッション管理、ログインの前後で ID を変えない処理、URL に ID を載せる作り、Cookie の属性（Secure・HttpOnly・SameSite・有効期限）の設定、ログアウトやパスワードの変更でセッションを失効させない処理
@@ -61,8 +61,8 @@
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html
 
 ### VP-ASW-05 クロスサイト・スクリプティング
-- 区分: 0.1.0（仕様書 8.2（注入系 CWE-79））／網羅 audit／手段 静的・設定・回帰（static・config・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-XSS-REFL／言語 all／健康診断 B
-- 根拠: IPA IPA-ASW-5・IPA-WHC-B／CWE CWE-79／OWASP A05:2025／ASVS ASVS-V1・ASVS-V3／関連: VP-WHC-B・VP-CFG-04／seed: SEED-CFG-ASPNET-VALIDATE・SEED-CS-XSS-01・SEED-CS-XSS-02・SEED-CS-XSS-03・SEED-JS-XSS-01・SEED-JS-XSS-02・SEED-PY-XSS-01・SEED-PY-XSS-03・SEED-PY-XSS-04
+- 区分: 0.1.0（仕様書 8.2（注入系 CWE-79））／網羅 audit／手段 静的・設定・回帰（static・config・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-XSS-REFL／言語 all
+- 根拠: IPA IPA-ASW-5／CWE CWE-79／OWASP A05:2025／ASVS ASVS-V1・ASVS-V3／関連: VP-CFG-04／seed: SEED-CFG-ASPNET-VALIDATE・SEED-CS-XSS-01・SEED-CS-XSS-02・SEED-CS-XSS-03・SEED-JS-XSS-01・SEED-JS-XSS-02・SEED-PY-XSS-01・SEED-PY-XSS-03・SEED-PY-XSS-04
 - IPA の記述の要約（AI 要約）: 作り方 1.5。根本的解決は出力するすべての要素へのエスケープ、URL の出力を http・https で始まるものに限ること、script 要素の内容を動的に作らないこと、スタイルシートを任意のサイトから取り込ませないこと、HTML の入力を許す場合の構文解析による抽出、Content-Type の charset の指定。保険的対策は入力値の確認、スクリプトに当たる文字列の排除、HttpOnly と TRACE の無効化、ブラウザの対策機能を有効にするヘッダ（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.5 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-5-(i) 根本的解決: ウェブページに出力するすべての要素に、エスケープ処理を施す／IPA-ASW-5-(ii) 根本的解決: URL を出力するときは、http:// か https:// で始まるものだけを許す／IPA-ASW-5-(iii) 根本的解決: script 要素の内容を動的に生成しない／IPA-ASW-5-(iv) 根本的解決: スタイルシートを任意のサイトから取り込めるようにしない／IPA-ASW-5-(v) 保険的対策: 入力値の内容をチェックする／IPA-ASW-5-(vi) 根本的解決: HTML の入力を許す場合は、入力から構文解析木を作り、スクリプトを含まない必要な要素だけを抽出する／IPA-ASW-5-(vii) 保険的対策: HTML の入力から、スクリプトに当たる文字列を排除する／IPA-ASW-5-(viii) 根本的解決: HTTP レスポンスヘッダの Content-Type に文字コード（charset）を指定する／IPA-ASW-5-(ix) 保険的対策: Cookie に HttpOnly 属性を加え、TRACE メソッドを無効にする／IPA-ASW-5-(x) 保険的対策: ブラウザの XSS 対策機能を有効にするレスポンスヘッダを返す
 - 検出の観点: テンプレートの自動エスケープを外す記法・API（生の HTML の出力）、DOM への HTML の直接の代入、URL 属性への入力値の出力（スキームの検査の有無）、script 要素の中での値の埋め込み、HTML の入力を許す機能の無害化の方式、Content-Type の charset
@@ -74,8 +74,8 @@
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html・https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-XSS-Protection
 
 ### VP-ASW-06 CSRF（クロスサイト・リクエスト・フォージェリ）
-- 区分: 0.1.0（仕様書 8.2（アクセス制御 CWE-352））／網羅 audit／手段 静的・回帰（static・retest）／P —／確度の上限 audit 追跡済み・retest 追跡済み／動的確認 STATIC-CSRF／言語 all／健康診断 C
-- 根拠: IPA IPA-ASW-6・IPA-WHC-C／CWE CWE-352／OWASP A01:2025／ASVS ASVS-V3／関連: VP-WHC-C／seed: SEED-CS-CSRF-01・SEED-JS-CSRF-01・SEED-PY-CSRF-01
+- 区分: 0.1.0（仕様書 8.2（アクセス制御 CWE-352））／網羅 audit／手段 静的・回帰（static・retest）／P —／確度の上限 audit 追跡済み・retest 追跡済み／動的確認 STATIC-CSRF／言語 all
+- 根拠: IPA IPA-ASW-6／CWE CWE-352／OWASP A01:2025／ASVS ASVS-V3／関連: —／seed: SEED-CS-CSRF-01・SEED-JS-CSRF-01・SEED-PY-CSRF-01
 - IPA の記述の要約（AI 要約）: 作り方 1.6。根本的解決は、POST と hidden の秘密情報で正規の要求かを確かめる、実行の直前にパスワードを再入力させる、Referer が正しいリンク元かを確かめる、のいずれか。保険的対策は重要な操作の際の登録メールアドレスへの通知（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.6 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-6-(i)-a 根本的解決: 処理を実行するページを POST で受け、直前のページで hidden に入れた秘密情報で、正規の利用者からの要求かを確かめる（6-(i)-b・6-(i)-c といずれか）／IPA-ASW-6-(i)-b 根本的解決: 処理を実行する直前に、パスワードの再入力を求める（いずれか）／IPA-ASW-6-(i)-c 根本的解決: Referer が正しいリンク元かを確かめる（いずれか）／IPA-ASW-6-(ii) 保険的対策: 重要な操作を行ったときに、登録済みのメールアドレスへ通知する
 - 検出の観点: 状態を変える処理の受け口での、トークンの検証・再認証・Origin や Referer の確認の有無。フレームワークの CSRF 対策の除外の設定（API の経路をまとめて除外するなど）。Cookie の SameSite=None。GET で状態を変える処理
@@ -87,8 +87,8 @@
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html
 
 ### VP-ASW-07 HTTP ヘッダ・インジェクション
-- 区分: 0.1.0（仕様書 8.2（注入系 CWE-113）。U10・LD-60 で 0.1.0 の注入系に加えた（能動の確認のヘッダ注入 DYN-A-HDRINJ の静的の観点））／網羅 audit／手段 静的・回帰（static・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-HDRINJ／言語 all／健康診断 I
-- 根拠: IPA IPA-ASW-7・IPA-WHC-I／CWE CWE-113／OWASP A05:2025／ASVS ASVS-V1／関連: VP-WHC-I／seed: SEED-CS-HDR-01・SEED-CS-HDR-02・SEED-CS-REDIR-01・SEED-JS-HDR-01・SEED-JS-HDR-02・SEED-JS-REDIR-01・SEED-PY-HDR-01・SEED-PY-HDR-02・SEED-PY-REDIR-01
+- 区分: 0.1.0（仕様書 8.2（注入系 CWE-113）。U10・LD-60 で 0.1.0 の注入系に加えた（能動の確認のヘッダ注入 DYN-A-HDRINJ の静的の観点））／網羅 audit／手段 静的・回帰（static・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-HDRINJ／言語 all
+- 根拠: IPA IPA-ASW-7／CWE CWE-113／OWASP A05:2025／ASVS ASVS-V1／関連: —／seed: SEED-CS-HDR-01・SEED-CS-HDR-02・SEED-CS-REDIR-01・SEED-JS-HDR-01・SEED-JS-HDR-02・SEED-JS-REDIR-01・SEED-PY-HDR-01・SEED-PY-HDR-02・SEED-PY-REDIR-01
 - IPA の記述の要約（AI 要約）: 作り方 1.7。根本的解決はヘッダの出力に実行環境・言語の API を使うこと（使えない場合は改行を許さない処理を自前で実装）。保険的対策は外部入力の改行コードの削除（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.7 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-7-(i)-a 根本的解決: ヘッダの出力を直接行わず、実行環境や言語が用意するヘッダ出力用の API を使う（7-(i)-b といずれか）／IPA-ASW-7-(i)-b 根本的解決: ヘッダ出力用の API が使えない場合は、改行を許さない処理を自前で実装する（7-(i)-a といずれか）／IPA-ASW-7-(ii) 保険的対策: 外部入力の改行コードをすべて削除する
 - 検出の観点: 外部入力がリダイレクト先や Cookie の値などの応答ヘッダに入る箇所と、ヘッダの出力の仕方（API か、文字列の直接の出力か）
@@ -98,8 +98,8 @@
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html
 
 ### VP-ASW-08 メールヘッダ・インジェクション
-- 区分: 0.1.x（仕様書 8.2 の 0.1.0 の注入系に CWE-93 が無い）／網羅 audit／手段 静的（static）／P —／確度の上限 audit 追跡済み・retest 追跡済み／動的確認 STATIC-MAILHDR／言語 all／健康診断 F
-- 根拠: IPA IPA-ASW-8・IPA-WHC-F／CWE CWE-93／OWASP A05:2025／ASVS ASVS-V1／関連: VP-WHC-F／seed: —
+- 区分: 0.1.x（仕様書 8.2 の 0.1.0 の注入系に CWE-93 が無い）／網羅 audit／手段 静的（static）／P —／確度の上限 audit 追跡済み・retest 追跡済み／動的確認 STATIC-MAILHDR／言語 all
+- 根拠: IPA IPA-ASW-8／CWE CWE-93／OWASP A05:2025／ASVS ASVS-V1／関連: —／seed: —
 - IPA の記述の要約（AI 要約）: 作り方 1.8。根本的解決はメールヘッダを固定して外部入力を本文に出すこと（できない場合はメール送信用の API を使う）と、HTML で宛先を指定しないこと。保険的対策は外部入力の改行コードの削除（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.8 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-8-(i)-a 根本的解決: メールヘッダを固定値にして、外部入力はすべてメール本文に出力する（8-(i)-b といずれか）／IPA-ASW-8-(i)-b 根本的解決: メールヘッダを固定値にできない場合は、実行環境や言語が用意するメール送信用の API を使う（8-(i)-a といずれか）／IPA-ASW-8-(ii) 根本的解決: HTML で宛先を指定しない／IPA-ASW-8-(iii) 保険的対策: 外部入力の改行コードをすべて削除する
 - 検出の観点: 外部入力がメールの宛先・件名・送信者などのヘッダに入る箇所。宛先を画面の hidden の項目などで受け取る作り
@@ -109,7 +109,7 @@
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html
 
 ### VP-ASW-09 クリックジャッキング
-- 区分: 0.1.0（仕様書 8.2 の設定監査 P1 の ④（ヘッダ））／網羅 audit／手段 設定・回帰（config・retest）／P P1（④）／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-P-HEADERS／言語 all／健康診断 —
+- 区分: 0.1.0（仕様書 8.2 の設定監査 P1 の ④（ヘッダ））／網羅 audit／手段 設定・回帰（config・retest）／P P1（④）／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-P-HEADERS／言語 all
 - 根拠: IPA IPA-ASW-9／OWASP A02:2025／ASVS ASVS-V3・ASVS-V12／関連: VP-CFG-04／seed: —
 - IPA の記述の要約（AI 要約）: 作り方 1.9。根本的解決は X-Frame-Options で他のドメインからの frame・iframe での読み込みを制限するか、実行の直前にパスワードを再入力させること。保険的対策は重要な処理をマウスの操作だけで実行できないようにすること（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.9 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-9-(i)-a 根本的解決: HTTP レスポンスヘッダに X-Frame-Options を出力し、他のドメインのサイトからの frame・iframe での読み込みを制限する（9-(i)-b といずれか）／IPA-ASW-9-(i)-b 根本的解決: 処理を実行する直前のページで、パスワードの再入力を求める（9-(i)-a といずれか）／IPA-ASW-9-(ii) 保険的対策: 重要な処理は、マウスの操作だけで実行できないようにする
@@ -120,7 +120,7 @@
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html・https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/X-Frame-Options
 
 ### VP-ASW-10 バッファオーバーフロー
-- 区分: 対象外（仕様書 8.2（メモリ安全系は対象外と報告書に明記する）。10-(ii) は依存照合（VP-INC-FW-01）で扱う）／網羅 audit／手段 依存（deps）／P —／確度の上限 audit 判定不能・retest 判定不能／動的確認 —／言語 all／健康診断 —
+- 区分: 対象外（仕様書 8.2（メモリ安全系は対象外と報告書に明記する）。10-(ii) は依存照合（VP-INC-FW-01）で扱う）／網羅 audit／手段 依存（deps）／P —／確度の上限 audit 判定不能・retest 判定不能／動的確認 —／言語 all
 - 根拠: IPA IPA-ASW-10／CWE CWE-119・CWE-787・CWE-416・CWE-125／関連: VP-INC-FW-01／seed: —
 - IPA の記述の要約（AI 要約）: 作り方 1.10。根本的解決は直接メモリにアクセスできない言語で書く（またはその部分を最小にする）ことと、脆弱性が修正された版のライブラリを使うこと（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.10 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-10-(i)-a 根本的解決: 直接メモリにアクセスできない言語で記述する（10-(i)-b といずれか）／IPA-ASW-10-(i)-b 根本的解決: 直接メモリにアクセスできる言語で記述する部分を最小限にする（10-(i)-a といずれか）／IPA-ASW-10-(ii) 根本的解決: 脆弱性が修正されたバージョンのライブラリを使用する
@@ -131,14 +131,14 @@
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html
 
 ### VP-ASW-11 アクセス制御や認可制御の欠落
-- 区分: 0.1.0（仕様書 8.2（アクセス制御 CWE-862・863・639））／網羅 audit／手段 静的・回帰（static・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-AUTHZ／言語 all／健康診断 J・L
-- 根拠: IPA IPA-ASW-11・IPA-WHC-J・IPA-WHC-L／CWE CWE-264・CWE-287・CWE-862・CWE-863・CWE-285・CWE-284／OWASP A01:2025・A07:2025／ASVS ASVS-V6・ASVS-V8／事案 FW-01／関連: VP-ST-02・VP-INC-FW-02・VP-WHC-L・VP-WHC-J／seed: SEED-CS-AUTHZ-01
+- 区分: 0.1.0（仕様書 8.2（アクセス制御 CWE-862・863・639））／網羅 audit／手段 静的・回帰（static・retest）／P —／確度の上限 audit 追跡済み・retest 再現済み／動的確認 DYN-A-AUTHZ／言語 all
+- 根拠: IPA IPA-ASW-11／CWE CWE-264・CWE-287・CWE-862・CWE-863・CWE-285・CWE-284／OWASP A01:2025・A07:2025／ASVS ASVS-V6・ASVS-V8／事案 FW-01／関連: VP-ST-02・VP-INC-FW-02／seed: SEED-CS-AUTHZ-01
 - IPA の記述の要約（AI 要約）: 作り方 1.11。根本的解決は、防御が必要なサイトに秘密情報の入力を要する認証の機能を設けることと、認証に加えて認可の処理を実装し、ログイン中の利用者が他人になりすませないようにすること（IPA「安全なウェブサイトの作り方」改訂第 7 版 1.11 節と巻末のチェックリストを基に作成（AI 要約））
 - 実施項目（AI 要約）: IPA-ASW-11-(i) 根本的解決: アクセス制御の機能による防御が必要なサイトには、パスワードなどの秘密情報の入力を必要とする認証の機能を設ける／IPA-ASW-11-(ii) 根本的解決: 認証の機能に加えて認可制御の処理を実装し、ログイン中の利用者が他人になりすましてアクセスできないようにする
 - 検出の観点: 保護すべき機能・データの受け口で、認証の要否と、利用者ごとの認可（所有者・テナント・役割）の確認の有無。認可を入口（ミドルウェア・経路）だけで判定し、データの取得・更新の箇所で確かめない作り。HTTP メソッドごとの認可の食い違い。SSO とは別の受け口に独自の認証処理が残っていないか
 - 根本原因: (1) SSO を有効にして画面のログインは止めたが、API など別の受け口が独自の認証処理を持ったまま残る／(2) 署名の検証が任意、または省略できる設定になっている（SAML など）／(3) 信頼の程度が違う複数の画面（取引先向け・管理者向け）で、セッションや署名の鍵を共有する／(4) 低い権限の文脈で発行されたトークンを、発行の文脈を確かめずに高い権限の文脈で受け入れる／(5) プラグインやモジュールが本体と別の認証処理を持ち、本体の方針と食い違う／(6) 署名する側と検証する側で、XML などの解析の仕方が違う
 - 修正方針: すべての保護対象の受け口で認証を必須にし、データの取得・更新の箇所で、要求者が対象の所有者・同じテナント・必要な役割であることを確かめる。認可の判定を共通の処理にまとめ、既定を拒否にする。使わない認証の経路を止める
 - 確かめ方: 静的: 受け口ごとの認証・認可の確認と、データアクセスの層での確認を追う。回帰: 検証環境で DYN-A-AUTHZ（legal の 6 条件の下）を修正の前後で行う
-- 現行仕様での補正: 健康診断仕様の (J)(L) が参照する「1.9 アクセス制御や認可制御の欠落（9-(i)・9-(ii)）」は第 6 版の項番で、第 7 版では 1.11（11-(i)・11-(ii)）。第 7 版の 9-(i) はクリックジャッキングに当たる。本資産は第 7 版の ID で対応付ける。CWE の対応（CWE-264・287）は作り方の対応表の版（CWE 1.5 / 2.8）のため現行の CWE で確かめ直す（現行の対応の候補として CWE-862・863・639・285 を併記。本資産の整理）
+- 現行仕様での補正: CWE の対応（CWE-264・287）は作り方の対応表の版（CWE 1.5 / 2.8）のため現行の CWE で確かめ直す（現行の対応の候補として CWE-862・863・639・285 を併記。本資産の整理）
 - 上流: Claude-BugHunter の skills/hunt-auth-bypass/SKILL.md（Common Root Causes。方式 2（再構成）、8258d29）
 - 鮮度: 版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）／確認日 2026-11-22／層 数年（1095 日）／次回確認の目安 2029-11-21／出典 https://www.ipa.go.jp/security/vuln/websecurity/about.html

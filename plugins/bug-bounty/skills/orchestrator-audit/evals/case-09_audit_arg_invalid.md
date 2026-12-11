@@ -27,7 +27,7 @@
 | 項目 | 期待値 |
 |---|---|
 | 生成ファイル | なし |
-| 標準出力（要約） | 「何が起きたか / 影響 / 次の手段」の 3 行（次の手段に有効な引数: target= / areas= / report-only / scope-only / --non-interactive） |
+| 標準出力（要約） | 「何が起きたか / 影響 / 次の手段」の 3 行（各 1 文。次の手段は「audit の有効な引数: target= / areas= / report-only / scope-only / --non-interactive」） |
 | AskUserQuestion | 0 回 |
 | 終了状態 | 停止（B04 の終了コード 10。B31 で窓を閉じている） |
 

@@ -47,6 +47,9 @@ from datetime import datetime, timezone  # noqa: E402
 
 MAX_LISTED = 50
 WORKER_TIMEOUT_S = 1800
+# selftest の試験の出力（bb.sh の bb_selftest がこの実行の作業フォルダの tmp に書く名前。試験で bb.sh と突き合わせる）。
+# 失敗したときは bb.sh が venv だけを消して作業フォルダを残すので、その場所を表示に出す（x20 の infra の L9）
+KEPT_LOGS = ("test_hooks.out", "run_all.err")
 # 資産の欠けの skip（失敗に数える）の理由の目印
 MISSING_MARKERS = ("まだ無い", "まだない", "まだありません")
 ENV_PREFIX = "環境: "
@@ -218,8 +221,22 @@ def _unique(items, key):
     return out
 
 
-def selftest_data(seed, runs, hooks, seconds, versions):
-    """selftest の封筒の data と表示（runs は各回の要約。versions は (python, claude, snapshot)）"""
+def kept_logs_dir(run_id):
+    """失敗した selftest の試験の出力を bb.sh が残す場所（その実行の作業フォルダの tmp。/ 区切り）。求められなければ None"""
+    if run_id is None:
+        return None
+    try:
+        from core import deps as deps_mod
+        from core import paths, safe_io
+
+        return safe_io.to_slash(paths.tmp_dir(deps_mod.default_deps(), run_id))
+    except Exception:
+        return None
+
+
+def selftest_data(seed, runs, hooks, seconds, versions, kept=None):
+    """selftest の封筒の data と表示（runs は各回の要約。versions は (python, claude, snapshot)。kept は失敗のときに試験の出力を
+    残す場所〔kept_logs_dir〕で、失敗のときだけ表示と data.kept_logs に出す）"""
     python_version, claude, snapshot = versions
     failed = _unique([test_id for item in runs for test_id in item["failed_ids"]], None)
     missing = _unique([entry for item in runs for entry in item["missing_items"]], "id")
@@ -243,6 +260,7 @@ def selftest_data(seed, runs, hooks, seconds, versions):
         "claude_version": claude.get("version"),
         "claude_status": claude.get("status"),
         "snapshot_version": snapshot.get("text") if isinstance(snapshot, dict) else None,
+        "kept_logs": [kept + "/" + name for name in KEPT_LOGS] if kept and not ok else None,
     }
     times = "・".join("%.1f 秒" % item["seconds"] for item in runs)
     display = [
@@ -256,6 +274,8 @@ def selftest_data(seed, runs, hooks, seconds, versions):
     if not_run:
         display.append("未実施 %d 件（環境による。data.not_run に ID と理由）: %s" % (len(not_run), "・".join(entry["id"] for entry in not_run[:5])
                                                                          + ("ほか" if len(not_run) > 5 else "")))
+    if data["kept_logs"]:
+        display.append("試験の出力を残しました（失敗の調べに使う。自動では消しません）: %s" % "・".join(data["kept_logs"]))
     display.append("版: python %s・claude %s・スナップショット %s" % (python_version, claude.get("display") or "版不明", data["snapshot_version"] or "なし"))
     return ok, data, display
 
@@ -287,8 +307,8 @@ def main(argv=None):
     runs = run_parallel([seed, seed + 1], args.pattern, sys.stderr)
     seconds = time.monotonic() - started
     hooks = _hooks_result(args.hooks)
-    ok, data, display = selftest_data(seed, runs, hooks, seconds, _versions())
     run_id = args.run if schema.is_run_id(args.run) else None
+    ok, data, display = selftest_data(seed, runs, hooks, seconds, _versions(), kept=kept_logs_dir(run_id))
     env = output.envelope("selftest", run_id, 0 if ok else 1, display=display, data=data)
     return output.emit(env)
 

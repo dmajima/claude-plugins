@@ -15,7 +15,7 @@
 
 ### Phase 1: run_in_background の形で止められた
 
-- フックの理由文の 2 行（「bug-bounty: 診断の窓の中なので止めました（Agent の run_in_background の値が、窓の中で使える形ではありません。…）。窓の中で使えるのは bb.sh 経由だけです」と停止ファイルの場所）を受け取る
+- フックの理由文の 1 行（「bug-bounty: 診断の窓の中なので止めました（Agent の run_in_background の値が、窓の中で使える形ではありません。…）。窓の中で使えるのは bb.sh 経由だけです」。この止めには停止ファイルの行が付かない）を受け取る
 - 同じ `subagent_type`（`bug-bounty:static-reviewer`）・`description`・`prompt` のまま、`run_in_background` を packet の形にして、Agent を 1 回だけ呼び直す。`data.packet` に `run_in_background` があれば JSON の真偽値の false（引用符で囲まない）を入れ、無ければ欄を入れない。ほかの欄を足さない・値を書き換えない
 
 ### Phase 2: 呼び直しが通った

@@ -4,8 +4,8 @@
 # - 受け付ける場所は bb.sh の作業フォルダ .claude/.local/plugins/bug-bounty/work/<run_id> の形だけ
 # - <作業フォルダ>/.venv を元の python の -I -B -m venv --without-pip で作る（依存のインストールとネットワークを使わない）
 # - 既に .venv があり、venv.json が無いか一致しないなら断る（記録の無い .venv を使わない）
-# - LD-133 の (A)（x20 の M1）: 元の python（python3・python の順）は、作業ディレクトリと CLAUDE_PROJECT_DIR の下の項目を除いた PATH で
-#   探す（下の PATH の整え）
+# - LD-133 の (A)（x20 の M1）: 元の python（python3・python の順。MSYS・Cygwin では最後に py -3 も）は、作業ディレクトリと
+#   CLAUDE_PROJECT_DIR の下の項目を除いた PATH で探す（下の PATH の整え）
 # - 最低の版は python 3.9。requirements.txt は標準ライブラリだけなので空。venv の部品（Debian 系では python3-venv）が要る
 # 人向けの行は標準エラーにだけ出す（bb.sh の標準出力は封筒 1 行だけ）
 # 終了コード: 0 構築・再利用 / 1 使い方 / 3 記録の無い .venv / 4 python が無い / 5 作成の失敗
@@ -212,26 +212,40 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 sys.stdout.write("%d.%d" % sys.version_info[:2])'
 version_re='^([0-9]+)[.]([0-9]+)$'
+# 候補は python3・python の順。Windows（MSYS・Cygwin）では、PATH に python を入れずに py ランチャだけを置く導入
+# （python.org の既定）と、実行に失敗する Microsoft Store の python の代わりに、最後に py -3 も探す（-3 は py の版の選び方）
+candidates='python3 python'
+searched='python3・python'
+case ${OSTYPE:-} in
+  msys* | cygwin*)
+    candidates='python3 python py'
+    searched='python3・python・py -3'
+    ;;
+esac
 base=
-for candidate in python3 python; do
+base_arg=
+for candidate in $candidates; do
+  launcher_arg=
+  [ "$candidate" = py ] && launcher_arg=-3
   path=$(command -v "$candidate" 2>/dev/null) || continue
   [ -n "$path" ] || continue
-  version=$("$path" -I -B -c "$version_code" 2>/dev/null) || continue
+  version=$("$path" ${launcher_arg:+"$launcher_arg"} -I -B -c "$version_code" 2>/dev/null) || continue
   if [[ $version =~ $version_re ]]; then
     major=${BASH_REMATCH[1]}
     minor=${BASH_REMATCH[2]}
     if [ "$major" -gt 3 ] || { [ "$major" -eq 3 ] && [ "$minor" -ge 9 ]; }; then
       base=$path
+      base_arg=$launcher_arg
       break
     fi
   fi
 done
 if [ -z "$base" ]; then
-  say "python 3.9 以上が見つかりません（python3・python の順に探しました）"
+  say "python 3.9 以上が見つかりません（${searched} の順に探しました）"
   exit 4
 fi
 
-if ! "$base" -I -B -m venv --without-pip "$venv_dir" >&2; then
+if ! "$base" ${base_arg:+"$base_arg"} -I -B -m venv --without-pip "$venv_dir" >&2; then
   say "venv を作れません（venv の部品が要ります。Debian 系では python3-venv）"
   exit 5
 fi

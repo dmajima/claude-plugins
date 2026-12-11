@@ -6,7 +6,7 @@
   {"id": "v-005", "input": {"derive": "frame_protection", "status": 404}, "expect": {"verdict": "inconclusive", "precondition": "route_gone", "origin_evidence": false}},
   {"id": "v-006", "input": {"derive": "csp_present", "status": 200}, "expect": {"verdict": "reproduced"}},
   {"id": "v-007", "input": {"derive": "cookie_secure", "status": 200, "headers": [["Set-Cookie", "sid=1; HttpOnly"], ["Set-Cookie", "p=2; Secure"]]}, "expect": {"verdict": "reproduced"}},
-  {"id": "v-008", "input": {"derive": "VP-WHC-K", "status": 302, "headers": [["Set-Cookie", "sid=1; Secure; HttpOnly"]]}, "expect": {"verdict": "not_reproduced"}},
+  {"id": "v-008", "input": {"derive": "VP-ASW-04", "status": 302, "headers": [["Set-Cookie", "sid=1; Secure; HttpOnly"]]}, "expect": {"verdict": "not_reproduced"}},
   {"id": "v-009", "input": {"derive": "cookie_secure", "status": 200}, "expect": {"verdict": "inconclusive", "precondition": "needs_state_change"}},
   {"id": "v-010", "input": {"derive": "cookie_secure", "status": 200, "url": "http://127.0.0.1:8080/", "headers": [["Set-Cookie", "sid=1"]]}, "expect": {"verdict": "inconclusive", "precondition": null}},
   {"id": "v-011", "input": {"derive": "cookie_httponly", "status": 200, "headers": [["Set-Cookie", "sid=1; Secure"]]}, "expect": {"verdict": "reproduced"}},

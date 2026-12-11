@@ -201,8 +201,7 @@ def item(viewpoint_id, path, quote, candidate_id=None, verdict="finding", **extr
         "dataflow": extra.pop("dataflow", []),
         "exposure": extra.pop("exposure", "public_unauth"),
         "data_class": extra.pop("data_class", "personal"),
-        "ipa_risk": extra.pop("ipa_risk", "high"),
-        "ipa_mode": extra.pop("ipa_mode", "active"),
+        "base_risk": extra.pop("base_risk", "high"),
         "remediation": extra.pop(
             "remediation", {"diff": "- 連結\n+ プレースホルダ", "root_fix": "プレースホルダにする", "mitigation": "権限を最小にする", "regression_test": "def test_x(): pass"}
         ),
@@ -254,7 +253,7 @@ def make_finding(env, number=1, state="open", regression=None, confidence="firm"
         "severity": {
             "level": level,
             "source": "decision_table",
-            "basis": {"ipa_risk": "high", "ipa_mode": None, "exposure": "internal", "data_class": "other", "row_id": None, "assumed_strict": [], "label_source": None},
+            "basis": {"base_risk": "high", "exposure": "internal", "data_class": "other", "row_id": None, "assumed_strict": [], "label_source": None},
             "raised_by": [],
         },
         "state": {"value": state, "since": created, "history": history},

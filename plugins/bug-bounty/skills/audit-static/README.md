@@ -11,7 +11,7 @@ bug-bounty の診断（/bug-bounty:audit）の中で、静的レビューと検�
 - 診断と検証の段（`work next` → エージェント → inbox への書き写し → `ledger ingest` の繰り返し）で、静的レビュー（static-reviewer）と指摘の検証（finding-verifier。7 問の関門）の packet を扱います
 - 段の順（最初の `work next` から終了まで）は入口の orchestrator-audit が持ちます。報告書の生成（`report render`）を実行するのは audit-report だけです。設定（config-auditor）と依存（dependency-analyst）の packet は、それぞれ audit-config と audit-deps の規則で同じ形で処理されます
 - 判定・引用の照合・採番・確度・重大度・網羅の集計はスクリプト（ledger）が行います。モデルはコードを自分で判定せず、エージェントの応答を手直ししません
-- 名称にかかわらず、報奨金制度とは無関係です。自社・自身の資産、または書面の承諾がある顧客の資産の防御的な診断に使い、診断対象には書き込みません
+- 名称にかかわらず、報奨金制度とは無関係です。自分または自社の資産、または書面の承諾がある受託開発先の顧客の資産の防御的な診断に使い、診断対象には書き込みません
 
 ## 導入手順
 
@@ -77,7 +77,10 @@ audit-static/
     ├── case-08_dynamic_hint_withheld.md
     ├── case-09_agent_background_retry.md
     ├── case-10_agent_background_launch.md
-    └── case-11_ingest_wait.md
+    ├── case-11_ingest_wait.md
+    ├── case-12_subagent_handback.md
+    ├── case-13_foreground_p_mode.md
+    └── case-14_limit_exceeded.md
 ```
 
 ## 関連スキル

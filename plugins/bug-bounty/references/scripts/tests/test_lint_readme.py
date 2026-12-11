@@ -6,6 +6,9 @@ LD-90 の (2) の固定文（法的な位置付けの FT-D2・FT-D3、出典と�
 言い換えた・別の節にある・改行で割った・ライセンスの節が無い・正本に ID が無い（fail-closed）。
 rd-021〜rd-024 の行: commands/ のコマンドが README に「/プラグインの名前:コマンドの名前」で書かれているか（無い・長い名前の一部だけ・
 2 つのうち 1 つだけ）。
+rd-025〜rd-030 の行: 冒頭の節は FT-OV と 3 文以内（概要が長すぎる指摘〔x20 の M15〕に応えた形）・名称と限界（FT-A1〜A4）は
+「使う前に」の節で、その節が最短の手順・導入手順・使い方の節より前（冒頭へ戻す・文が 4 つ・節が無い・節が後ろ・コードの囲みと
+見出しの句点は数えない）。
 実物の README への適用は LD-64 によりタスク 10（README の整備）で有効にした（APPLY_TO_DISTRIBUTION は True）。
 """
 import sys
@@ -54,7 +57,10 @@ def attribution_lines():
 def good_readme():
     t = texts()
     parts = ["# bug-bounty", "", t["FT-OV"], ""]
-    parts += [t[ft_id] for ft_id in ("FT-A1", "FT-A2", "FT-A3", "FT-A4")]
+    parts += ["## このドキュメントについて", "", "人間向けのリファレンスです。", ""]
+    parts += ["## 使う前に知っておくこと", ""] + ["- " + t[ft_id] for ft_id in ("FT-A1", "FT-A2", "FT-A3", "FT-A4")]
+    parts += ["", "## 導入手順", "", "導入する。"]
+    parts += ["", "## 使い方", "", "使う。"]
     parts += ["", "## 安全機能の前提", ""] + ["- " + t["FT-S%d" % n] for n in range(1, 8)]
     parts += ["", "## 通信とデータの扱い", ""] + ["- " + t["FT-H%d" % n] for n in range(1, 5)]
     parts += ["", "## 最低版の扱い", "", "実機で確かめた版と確認日を書く。macOS は未検証。版を取れなければ版不明と出す。"]
@@ -101,6 +107,19 @@ def drop_section(title):
     return change
 
 
+def move_section_after(title, anchor):
+    """見出し「## title」の節（次の「## 」の前まで）を、見出し「## anchor」の節の後ろへ移す"""
+    def change(text):
+        start = text.index("## " + title)
+        end = text.find("\n## ", start + 1)
+        block = text[start:end + 1]
+        rest = text[:start] + text[end + 1:]
+        at = rest.index("## " + anchor)
+        after = rest.find("\n## ", at + 1)
+        return rest[:after + 1] + block + rest[after + 1:]
+    return change
+
+
 ROWS = (
     ("rd-001", tree(), []),
     ("rd-002", tree(drop_section("法的な位置付け")), ["readme.section"]),
@@ -131,6 +150,14 @@ ROWS = (
     ("rd-023", dict(tree(lambda text: text + "\n`/bug-bounty:check-refs-all` で行う。\n"), **{"commands/check-refs.md": "x\n"}), ["readme.command"]),
     ("rd-024", dict(tree(lambda text: text + "\n`/bug-bounty:audit` で行う。\n"),
                     **{"commands/audit.md": "x\n", "commands/retest.md": "x\n"}), ["readme.command"]),
+    # 冒頭の節は FT-OV と 3 文以内。名称と限界（FT-A1〜A4）は「使う前に」の節で、導入と使い方の節より前
+    ("rd-025", tree(lambda text: text.replace("- " + texts()["FT-A1"] + "\n", "").replace(texts()["FT-OV"] + "\n", texts()["FT-OV"] + "\n" + texts()["FT-A1"] + "\n")),
+     ["readme.fixed_text", "readme.overview"]),
+    ("rd-026", tree(lambda text: text.replace(texts()["FT-OV"] + "\n", texts()["FT-OV"] + "\n補足の一文です。もう一文です。\n")), ["readme.overview"]),
+    ("rd-027", tree(lambda text: text.replace(texts()["FT-OV"] + "\n", texts()["FT-OV"] + "\n補足の一文です。\n")), []),
+    ("rd-028", tree(drop_section("使う前に知っておくこと")), ["readme.section"]),
+    ("rd-029", tree(move_section_after("使う前に知っておくこと", "使い方")), ["readme.order", "readme.order"]),
+    ("rd-030", tree(lambda text: text.replace(texts()["FT-OV"] + "\n", texts()["FT-OV"] + "\n\n```text\n例。例。例。\n```\n\n### 見出し。\n")), []),
 )
 
 

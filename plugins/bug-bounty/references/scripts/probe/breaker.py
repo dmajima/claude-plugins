@@ -6,8 +6,8 @@
 #   一度止めたら戻らない（自動で再開しない）
 # - Signatures: 遮断の兆候の署名表（references/safety/edge-signatures.json）。当たらなくても「遮断なし」と言わない
 # - PiiPatterns: 個人情報の既知の形式（references/evidence/pii-patterns.json）。件数だけを返し、値を返さない
-# - ObserveSignatures: 能動の確認の応答の観察の署名（references/safety/observe-signatures.json。エラー表示と、パストラバーサルで
-#   読めたファイルの先頭の形）。当たった署名の ID だけを返す（U10・LD-54 の (3)）
+# - ObserveSignatures: 能動の確認の応答の観察の署名（references/safety/observe-signatures.json。エラー表示の型）。
+#   当たった署名の ID だけを返す（U10・LD-54 の (3)。パス・トラバーサルは LD-134 の (2) で動的に確かめないので署名を持たない）
 # ファイルを読むのは 3 つの表の読み込みだけ。形の誤りは BreakerConfigError（probe は送らない）
 import sys
 
@@ -381,10 +381,10 @@ def observe_signatures_path():
 
 
 class ObserveSignatures(object):
-    """エラー表示（error）と、パストラバーサルで読めたファイルの先頭の形（path）の署名。当たった ID だけを返す"""
+    """エラー表示（error）の署名。当たった ID だけを返す"""
 
-    TOP = ("schema", "version", "status", "source", "note", "body_window_bytes", "error", "path")
-    GROUPS = ("error", "path")
+    TOP = ("schema", "version", "status", "source", "note", "body_window_bytes", "error")
+    GROUPS = ("error",)
 
     def __init__(self, doc):
         _keys_exact(doc, self.TOP, "観察の署名の表")

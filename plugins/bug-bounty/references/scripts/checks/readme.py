@@ -1,7 +1,10 @@
 """プラグインの README の検査（AC-43・AC-08・AC-33・AC-45・付録 B の 9.2・9.10 の ③・LD-64・LD-90 の (2)）。
 
 LD-64 により、実物の README への適用はタスク 10（README の整備）で有効にした。fixture の README でも試験する。
-- 冒頭の節（最初の「## 」の見出しより前）に FT-OV と FT-A1〜A4（名称と限界）が逐語である
+- 冒頭の節（最初の「## 」の見出しより前）に FT-OV が逐語であり、冒頭の節の文は 3 つ以内（句点「。」の数。README の規約の
+  「概要は 1〜3 文」。名称と限界を冒頭に並べて概要が長くなった指摘〔x20 の M15〕に応えて、FT-A1〜A4 は次の節へ移した）
+- 見出しに「使う前に」を含む節に FT-A1〜A4（名称と限界）が逐語であり、その節が、見出しに「最短の手順」「導入手順」「使い方」を
+  含む節より前にある（導入と使い方の前に名称と限界を読めるように）
 - 見出し（# の行）に次の語を含む節があり、節の中に固定文が逐語である（固定文は 1 行に書く）:
   「安全機能の前提」に FT-S1〜S7（FT-S3 が「権限モード」の項。U5 の残余リスク。AC-08 の人が止められない残余リスクを含む）/
   「通信とデータの扱い」に FT-H1〜H4 / 「法的な位置付け」に FT-LG と FT-D2・FT-D3（誤りと利用者の責任・非公認。LD-90 の (2)）/
@@ -28,8 +31,14 @@ import re
 from checks import classc, distribution, fixed_text, provenance
 
 README = "README.md"
-TOP_IDS = ("FT-OV", "FT-A1", "FT-A2", "FT-A3", "FT-A4")
+TOP_IDS = ("FT-OV",)
+# 冒頭の節（最初の「## 」より前）の文の数の上限（句点の数で数える。README の規約の「概要は 1〜3 文」）
+TOP_MAX_SENTENCES = 3
+BEFORE_USE = "使う前に"
+# BEFORE_USE の節より後に置く節（見出しにこの語を含む節）
+AFTER_BEFORE_USE = ("最短の手順", "導入手順", "使い方")
 SECTIONS = (
+    (BEFORE_USE, ("FT-A1", "FT-A2", "FT-A3", "FT-A4"), ()),
     ("安全機能の前提", ("FT-S1", "FT-S2", "FT-S3", "FT-S4", "FT-S5", "FT-S6", "FT-S7"), ()),
     ("通信とデータの扱い", ("FT-H1", "FT-H2", "FT-H3", "FT-H4"), ()),
     ("法的な位置付け", ("FT-LG", "FT-D2", "FT-D3"), ()),
@@ -83,6 +92,32 @@ def top_part(text):
     return text
 
 
+def top_sentences(text):
+    """冒頭の節の文の数（見出しの行とコードの囲みを除いた行の句点「。」の数）"""
+    count = 0
+    inside = False
+    for line in top_part(text).split("\n"):
+        if FENCE.match(line):
+            inside = not inside
+        elif not inside and not HEADING.fullmatch(line):
+            count += line.count("。")
+    return count
+
+
+def order_problems(text, rel):
+    """BEFORE_USE の節が AFTER_BEFORE_USE の語を含む節より後にあれば違反（BEFORE_USE の節が無いときは section の検査が見る）"""
+    marks = headings(text)
+    first = next((line for line, _level, title, _start in marks if BEFORE_USE in title), None)
+    if first is None:
+        return []
+    problems = []
+    for keyword in AFTER_BEFORE_USE:
+        earlier = next((line for line, _level, title, _start in marks if keyword in title and line < first), None)
+        if earlier is not None:
+            problems.append(distribution.violation(rel, first, "readme.order", "「%s」の節が「%s」の節（%d 行）より後にある（名称と限界は導入と使い方の前に置く）" % (BEFORE_USE, keyword, earlier)))
+    return problems
+
+
 def _attribution_needs(data):
     """出典と帰属の節に要る語（台帳の上流とライセンスから作る）"""
     needs = []
@@ -125,7 +160,11 @@ def check(root=None, rel=README):
     top = top_part(text)
     for ft_id in TOP_IDS:
         if not _verbatim(book, ft_id, top):
-            problems.append(distribution.violation(rel, 1, "readme.fixed_text", "冒頭の節に %s が逐語で無い（名称と限界・概要）" % ft_id))
+            problems.append(distribution.violation(rel, 1, "readme.fixed_text", "冒頭の節に %s が逐語で無い（概要）" % ft_id))
+    sentences = top_sentences(text)
+    if sentences > TOP_MAX_SENTENCES:
+        problems.append(distribution.violation(rel, 1, "readme.overview", "冒頭の節の文が %d あり、%d を超える（概要は 1〜3 文。名称と限界は「%s」の節へ）" % (sentences, TOP_MAX_SENTENCES, BEFORE_USE)))
+    problems.extend(order_problems(text, rel))
     for keyword, ids, words in SECTIONS:
         found = section(text, keyword)
         if found is None:

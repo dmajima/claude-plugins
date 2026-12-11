@@ -7,6 +7,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import json
 import os
+import re
 import unittest
 from datetime import timedelta
 
@@ -16,7 +17,7 @@ if _TESTS not in sys.path:
 
 import scope_testlib as lib  # noqa: E402
 import scope as common  # noqa: E402
-from core import fixedtext, jsonio, paths, registry, safe_io, window  # noqa: E402
+from core import fixedtext, jsonio, paths, reasons, registry, safe_io, window  # noqa: E402
 from probe import probe_net  # noqa: E402
 from scope import ask  # noqa: E402
 from scope import consent as consent_mod  # noqa: E402
@@ -25,6 +26,8 @@ from scope import scope_guard  # noqa: E402
 
 RUN = lib.RUN_ID
 SAFE_FIRST = ("unknown", "abort", "no_or_unknown", "passive_only", "outsourced_ops", "ai", "accept:k1", "none")
+# 利用者に見える問の文・選択肢に丸数字を振らない（条件で出ない問があり、画面の番号が飛ぶため。問は見出しで区別する）
+CIRCLED = re.compile("[①-⑳]")
 
 
 def make(home, step):
@@ -62,15 +65,24 @@ def check_question_shape(test, envelope, run_id=RUN):
     questions = envelope["data"]["ask"]["questions"]
     issued = ask.load_issued(envelope_deps[0], run_id, envelope["data"]["step"])
     test.assertLessEqual(len(questions), ask.MAX_QUESTIONS)
+    # 同じ呼び出しの問は見出しで区別する（番号を振らない）
+    headers = [question["header"] for question in questions]
+    test.assertEqual(len(headers), len(set(headers)), headers)
+    mark = ask._suffix(run_id)
     for index, question in enumerate(questions):
         test.assertLessEqual(len(question["header"]), 12)
         test.assertTrue(2 <= len(question["options"]) <= ask.MAX_OPTIONS)
         test.assertLessEqual(len(question["question"].split("\n")), ask.MAX_BODY_LINES)
+        test.assertIsNone(CIRCLED.search(question["question"]), question["question"])
         codes = issued["option_codes"][index]
         if not question["multiSelect"]:
             test.assertIn(codes[0], SAFE_FIRST)
         for option in question["options"]:
             test.assertNotIn("今後は確認しない", option["label"] + option["description"])
+            test.assertIsNone(CIRCLED.search(option["label"] + option["description"]), option)
+            # label の末尾の実行の印（#xxxx）は、その選択肢の説明で何かを示す
+            if mark in option["label"]:
+                test.assertTrue(option["description"].endswith(ask.MARK_NOTE % mark), option["description"])
     test.assertEqual(issued["question_hash"], jsonio.sha256_obj(questions))
 
 
@@ -332,6 +344,10 @@ class CustomerAudit(Base):
         questions = env["data"]["ask"]["questions"]
         self.assertEqual([question["header"] for question in questions], ["承諾者", "承諾書の範囲", "契約の確認", "実行の承認"])
         check_question_shape(self, env)
+        # 必須の選択肢は label で分かる（選び忘れると AI_PROCESSING_UNCONFIRMED で止まる）
+        issued = ask.load_issued(self.home.deps, RUN, "approve")
+        ai_label = questions[2]["options"][issued["option_codes"][2].index("ai")]["label"]
+        self.assertEqual(ai_label, "AI サービスでの処理（必須）")
         self.home.clock.advance(10)
         code, env = record(self.home, "approve", self.home.answer(env, [[1], [2], [0], [1]]))
         self.assertEqual((code, env["data"]["approved"]), (0, True))
@@ -479,7 +495,11 @@ class RetestPlan(Base):
         for index, count in enumerate(counts):
             self.assertIn("（要求 %d 件）" % count, questions[0]["options"][index + 1]["description"])
         self.assertIn("GET/HEAD 最大 %d 件" % planned["dynamic"]["count"], questions[1]["options"][1]["label"])
-        self.assertIn("① で選んだ対象の要求だけ", questions[1]["options"][1]["description"])
+        self.assertIn("「再確認の対象」で選んだ対象の要求だけ", questions[1]["options"][1]["description"])
+        # 対象の問は「既定」を言わず、先頭の選択肢（Enter で選ばれる安全側の「中止」）の働きを示す
+        self.assertEqual(questions[0]["options"][0]["label"], "中止")
+        self.assertNotIn("既定", questions[0]["question"])
+        self.assertIn("先頭の「中止」を選ぶと、再確認をしません", questions[0]["question"])
         self.home.clock.advance(15)
         code, env = record(self.home, "retest", self.home.answer(env, [[2], [1]]))
         self.assertEqual((code, env["data"]["approved"], env["data"]["local_declaration"]), (0, True, True))
@@ -588,41 +608,53 @@ class RetestPlan(Base):
         送る値は本文にも質問にも出さない。変種が無ければ承認の件数は計画の件数そのもの"""
         self.set_version_source({"kind": "header", "name": "X-App-Version", "pattern": "^(.+)$"})
         # 送る値は中立の値にする（LD-59 の (6)）。表示に出ないことだけを確かめる
-        values = ["value-original", "value-second", "value-third", "value-original"]
-        roles = ["sqli_original", "sqli_true", "sqli_false", "sqli_original_repeat"]
-        sqli = [
-            {"kind": "check", "finding_id": self.ids[1], "method": "GET", "url": "http://127.0.0.1:8080/items?id=" + value, "check_class": "DYN-A-SQLI-CMP", "derive": role, "route": "/items", "param": "id"}
-            for value, role in zip(values, roles)
-        ]
         marker = "bb0123456789abcdef"
         hint_run = "r20261120T010000Z-aaaaaaaa"
         xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + marker, "check_class": "DYN-A-XSS-REFL", "derive": "reflection", "route": "/search", "param": "q",
                "hint_run_id": hint_run}
-        self.write_requests([self.VERSION, xss] + sqli)
+        error = {"kind": "check", "finding_id": self.ids[1], "method": "GET", "url": "http://127.0.0.1:8080/items?id=" + marker + "x", "check_class": "DYN-A-ERROR", "derive": "error_markers", "route": "/items", "param": "id"}
+        self.write_requests([self.VERSION, xss, error])
         code, env = plan_make(self.home)
         self.assertEqual(code, 0)
         plan_doc, _status, _loc = plan_mod.load_plan(self.home.deps, self.home.state(), RUN)
-        self.assertEqual(plan_doc["dynamic"]["count"], 6)
+        self.assertEqual(plan_doc["dynamic"]["count"], 3)
         line = env["data"]["body"][1]
         self.assertEqual(line, plan_doc["body"][1])
         self.assertEqual(line, plan_mod.content_line(plan_doc["dynamic"]))
         classes = plan_mod._dynamic_classes()
-        self.assertIn("計 6 件（版の確認: GET /・1 件／", line)
+        self.assertIn("計 3 件（版の確認: GET /・1 件／", line)
         self.assertIn("%s %s: GET /search のパラメータ q・1 件" % (self.ids[0], classes["DYN-A-XSS-REFL"]["title"]), line)
-        self.assertIn("%s %s: GET /items のパラメータ id・4 件" % (self.ids[1], classes["DYN-A-SQLI-CMP"]["title"]), line)
+        self.assertIn("%s %s: GET /items のパラメータ id・1 件" % (self.ids[1], classes["DYN-A-ERROR"]["title"]), line)
         # 手掛かりから作った要求の古さ（LD-59 の (1)）: 計画に写した hint_run_id から「監査の時点」の文を出す
-        self.assertEqual([item.get("hint_run_id") for item in plan_doc["dynamic"]["requests"]], [None, hint_run, None, None, None, None])
+        self.assertEqual([item.get("hint_run_id") for item in plan_doc["dynamic"]["requests"]], [None, hint_run, None])
         self.assertIn("）。参照系の確認は監査の時点 %s のコード。" % hint_run, line)
         code, env = make(self.home, "retest")
         check_question_shape(self, env)
         questions = env["data"]["ask"]["questions"]
         self.assertEqual([question["header"] for question in questions], ["計画の承認"])
         self.assertEqual(questions[0]["question"].split("\n")[1], line)
-        self.assertIn("GET/HEAD 6 件", questions[0]["options"][1]["label"])
+        self.assertIn("GET/HEAD 3 件", questions[0]["options"][1]["label"])
         self.assertNotIn("最大", questions[0]["options"][1]["label"])
         for text in (line, questions[0]["question"], json.dumps(questions, ensure_ascii=False)):
-            for value in (marker, "value-"):
-                self.assertNotIn(value, text)
+            self.assertNotIn(marker, text)
+
+    def test_static_only_classes_are_not_planned(self):
+        """SQL 注入の比較とパス・トラバーサルは static_only（LD-134 の (2)）。古い要求のファイルに残っていても、確認クラスの
+        表に送るクラスが無いので計画に入れない（OUT_OF_RELEASE_SCOPE）"""
+        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=bb0123456789abcdef", "check_class": "DYN-A-XSS-REFL", "derive": "reflection"}
+        removed = [
+            {"kind": "check", "finding_id": self.ids[1], "method": "GET", "url": "http://127.0.0.1:8080/items?id=1", "check_class": "DYN-A-SQLI-CMP", "derive": None},
+            {"kind": "check", "finding_id": self.ids[2], "method": "GET", "url": "http://127.0.0.1:8080/download?file=a", "check_class": "DYN-A-PATH", "derive": None},
+        ]
+        self.write_requests([xss] + removed)
+        code, env = plan_make(self.home)
+        self.assertEqual(code, 0)
+        self.assertEqual((env["data"]["dynamic"]["count"], env["data"]["excluded"]), (1, 2))
+        self.assertIn("OUT_OF_RELEASE_SCOPE", env["reasons"])
+        plan_doc, _status, _loc = plan_mod.load_plan(self.home.deps, self.home.state(), RUN)
+        self.assertEqual([item["check_class"] for item in plan_doc["dynamic"]["requests"]], ["DYN-A-XSS-REFL"])
+        # 承諾の記録の許可された行為（確認クラスのうち検証環境で使えるもの）にも入らない
+        self.assertFalse({"DYN-A-SQLI-CMP", "DYN-A-PATH", "STATIC-SQLI", "STATIC-PATH"} & set(ask._allowed_actions("staging")))
 
     def test_hint_run_and_observed_name_are_copied(self):
         """手掛かりから作った要求の hint_run_id（承認画面の監査の run_id）と observe_name（観察する Cookie の名前）を計画に写す。
@@ -680,6 +712,45 @@ class HdrinjCheckUrl(unittest.TestCase):
         # 値の中の改行だけを除き、鍵の中の改行・ほかのクラスは写しを作らない
         self.assertEqual(plan_mod.destination_check_url({"check_class": "DYN-A-HDRINJ", "url": cases[0][1]})[0], base + "?l=bb1X-BB-Probe%3A%20bb1")
         self.assertEqual(plan_mod.destination_check_url({"check_class": "DYN-A-HDRINJ", "url": base + "?l%0A=bb1"}), (base + "?l%0A=bb1", None))
+
+
+class Wording(unittest.TestCase):
+    """利用者に見える問の文と理由の文の言い方（x20 の UX の M11）: 区分の呼び方を選択肢の名にそろえ、必須の選択肢の選び忘れを
+    顧客への確認と分けて示す"""
+
+    NAMES = ("それ以外・分からない", "自分または自社の資産", "受託開発先の顧客の資産")
+
+    def asset_labels(self):
+        question, _qid, codes = ask.asset_questions({"target_realpath": "C:/t"}, RUN, None, None)[0]
+        labels = dict(zip(codes, [option["label"] for option in question["options"]]))
+        return question, labels
+
+    def test_asset_class_names_match_options(self):
+        question, labels = self.asset_labels()
+        self.assertEqual((labels["unknown"], labels["self"].rsplit(" ", 1)[0], labels["customer"]), self.NAMES)
+        book = reasons.load_book()
+        what = book.get("ASSET_CLASS_UNKNOWN")["what"]
+        for name in self.NAMES:
+            self.assertIn("「%s」" % name, what)
+        texts = [question["question"]]
+        for code, item in sorted(book.by_code.items()):
+            if item["since"] == reasons.RELEASE:
+                texts.extend(item[key] for key in ("what", "impact", "next") if item[key])
+        for text in texts:
+            for old in ("自社・自身", "自身・自社", "承諾済みの顧客の環境に限って"):
+                self.assertNotIn(old, text)
+
+    def test_ai_processing_stop_separates_forgotten_choice(self):
+        contract = ask.customer_questions()[2][0]
+        label = contract["options"][0]["label"]
+        self.assertTrue(label.endswith("（必須）"))
+        item = reasons.load_book().get("AI_PROCESSING_UNCONFIRMED")
+        # 選び忘れは選び直せばよいこと（選択肢の名を逐語で示す）と、顧客の了解が要る場合を 1 文の中で分けて示す
+        self.assertIn("選び忘れなら", item["next"])
+        self.assertIn("「%s」" % label, item["next"])
+        self.assertIn("顧客の了解がまだなら", item["next"])
+        self.assertIn("（%s）" % contract["header"], item["what"])
+        self.assertIn("（%s）" % ask.customer_questions()[1][0]["header"], reasons.load_book().get("CONTRACT_UNCONFIRMED")["what"])
 
 
 if __name__ == "__main__":

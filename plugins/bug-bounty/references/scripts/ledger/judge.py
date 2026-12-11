@@ -16,7 +16,8 @@
 #   （LD-54・LD-55。要求を作る関数は確認クラスごとに REQUEST_BUILDERS で差し替えられる）
 #   受動: 観点の判断の規則が PASSIVE_RULES にある指摘だけ。規則と同じクラスの受動の dynamic_hint（param は null）が
 #     あればその経路、無ければ設定の指摘（area が config）だけ base_urls[0] に 1 件
-#   能動（U10 の 6 クラス）: 指摘の dynamic_hint（台帳が形を確かめたクラス・経路・名前）と base_urls[0] から、
+#   能動（XSS-REFL・REDIRECT・HDRINJ・ERROR の 4 クラス。SQL 注入とパス・トラバーサルは static_only で、静的の
+#     再検査だけ。LD-134 の (2)）: 指摘の dynamic_hint（台帳が形を確かめたクラス・経路・名前）と base_urls[0] から、
 #     active_values が実行の nonce から決めた値を入れた GET。hint の無い指摘は要求を作らない（元が再現済みなら
 #     B27 で DYNAMIC_NOT_PERFORMED）。値を作るのは active_values の 1 か所だけで、モデルが値を書く経路は無い
 #   版: 環境に version_source があれば、版の識別子を取る要求（kind が version・finding_id なし・check_class が VERSION）を
@@ -73,12 +74,9 @@
 #   DYNAMIC_NOT_PERFORMED、元が静的の指摘は静的の再検査で判定する）。欄が欠ける・形が違うときも同じく安全側に扱う
 # - 要求の derive（probe が判定に使う役割の ID。LD-55 の (1)）: 受動は規則の ID（frame_protection・csp_present・
 #   cookie_secure・https_valid）、能動は reflection（XSS-REFL）・location（REDIRECT）・header_injection（HDRINJ）・
-#   error_markers（ERROR）・sqli_original|sqli_true|sqli_false|sqli_original_repeat（SQLI-CMP の 4 件の組。probe の
-#   SQLI_ROLES）・path_traversal:unix|windows（PATH）、版は version_id。HDRINJ と PATH の derive は probe の導出の一覧の
-#   外なので、probe は確認クラスの既定の導出を使い、判定は確認クラスで決める。組で決まる判定（SQL 注入の比較）は、
-#   組のすべての要求の derived に同じ verdict と precondition を入れる約束。送らなかった要求（intent が無い）は送信の
-#   未実施で、理由は probe-results.json の items[].code（skip は理由の種類。実行記録の probe_results の SHA-256 と
-#   照合したもの）から読む
+#   error_markers（ERROR）、版は version_id。HDRINJ の derive は probe の導出の一覧の外なので、probe は確認クラスの
+#   既定の導出を使い、判定は確認クラスで決める。送らなかった要求（intent が無い）は送信の未実施で、理由は
+#   probe-results.json の items[].code（skip は理由の種類。実行記録の probe_results の SHA-256 と照合したもの）から読む
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -134,7 +132,6 @@ DNP = "DYNAMIC_NOT_PERFORMED"
 # 表の正本は台帳（ledger.PASSIVE_RULES。台帳が受動の手掛かりを取り込む観点と同じ表を使う。LD-59 の (5)）
 PASSIVE_RULES = ledger_mod.PASSIVE_RULES
 VERSION_CHECK_CLASS = "VERSION"  # 版の識別子を取る要求の check_class（kind が version。plan.py が通す）
-TRAVERSAL_DEPTH = 8  # パストラバーサルの確認でたどる上の階層の数
 # probe の導出値の precondition → 理由コード（None は理由コードの無い前提確認の NG。動的は実施できない扱い）
 PRECONDITION_CODES = {
     "baseline_unstable": "BASELINE_UNSTABLE",
@@ -1091,19 +1088,6 @@ def active_values(class_id, token):
         return [("header_injection", "%s\r\nX-BB-Probe: %s" % (marker, marker))]
     if class_id == "DYN-A-ERROR":
         return [("error_markers", marker + "x")]
-    if class_id == "DYN-A-SQLI-CMP":
-        # 役割の名前は probe の SQLI_ROLES と同じ（probe が 4 件を組にして比べる）
-        left = 11 + int(token[:4], 16) % 80
-        right = left + 1 + int(token[4:6], 16) % 7
-        return [
-            ("sqli_original", "1"),
-            ("sqli_true", "1 AND %d=%d" % (left, left)),
-            ("sqli_false", "1 AND %d=%d" % (left, right)),
-            ("sqli_original_repeat", "1"),
-        ]
-    if class_id == "DYN-A-PATH":
-        up = "../" * TRAVERSAL_DEPTH
-        return [("path_traversal:unix", up + "etc/passwd"), ("path_traversal:windows", up + "windows/win.ini")]
     return []
 
 
@@ -1724,7 +1708,7 @@ def dynamic_observations(deps, state, run_id, static_doc, log, ctx=None):
             out[fid] = {"observed": False, "codes": ["NOT_APPROVED"]}
             continue
         # 要求ごとに最後の試行の結果を使う（probe は接続できないアドレスの後に別のアドレスで送り直す）。送らなかった要求と
-        # 結果の無い要求は None（一部だけ送った組〔SQL 注入の比較の 4 件など〕の非再現を修正の証拠にしない）
+        # 結果の無い要求は None（指摘の要求を一部だけ送ったときの非再現を修正の証拠にしない）
         rows = []
         sent_any = False
         for request in planned:

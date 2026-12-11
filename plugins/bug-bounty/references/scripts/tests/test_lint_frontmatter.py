@@ -3,8 +3,8 @@
 表の行: スキル（name がフォルダ名・user-invocable は false・description は 300 字以内で入口のほかは 150 字以上・入口は SKIP when と
 除く用途を含む・disallowed-tools は入口と maintain-references だけが決まった集合で持つ・allowed-tools と hooks を置かない）、
 エージェント（鍵は 4 つ・tools は Read, Grep, Glob だけ）、コマンド（一覧の名前だけ・description は 60 字以内・argument-hint は
-コマンドごとに決まった値で置く〔引数を取らない check-refs は「（引数なし）」〕・disable-model-invocation は置くなら true で check-refs には必ず置く・
-本文は $ARGUMENTS をそのコマンドのスキルに渡す）の形。
+コマンドごとに決まった値で置く〔audit・retest は主な引数の形、引数を取らない check-refs は「（引数なし）」〕・disable-model-invocation は
+3 つのコマンドすべてに true で置く〔x20 の M7〕・本文は $ARGUMENTS をそのコマンドのスキルに渡す）の形。
 実物: プラグインの配布物で違反 0 件。
 """
 import sys
@@ -44,8 +44,12 @@ def agent(name, lines):
     return {"agents/%s.md" % name: "---\n" + lines + "---\n" + AGENT_BODY}
 
 
-def command(name, description, hint, body=COMMAND_BODY):
-    return {"commands/%s.md" % name: "---\ndescription: %s\nargument-hint: \"%s\"\n---\n%s" % (description, hint, body)}
+AUDIT_HINT = "[target=<絶対パス>] [areas=…|report-only|scope-only]"
+RETEST_HINT = "[<finding-id>|ids=<ID,...>|report=<報告 ID>] [target=<絶対パス>]"
+
+
+def command(name, description, hint, body=COMMAND_BODY, invocation="disable-model-invocation: true\n"):
+    return {"commands/%s.md" % name: "---\ndescription: %s\nargument-hint: \"%s\"\n%s---\n%s" % (description, hint, invocation, body)}
 
 
 def plain_command(name, lines, body=REFS_BODY):
@@ -73,9 +77,9 @@ ROWS = (
     ("fm-010", agent("static-reviewer", GOOD_AGENT.replace("Glob", "Glob, Bash")), ["frontmatter.tools"]),
     ("fm-011", agent("static-reviewer", GOOD_AGENT + "permissionMode: bypassPermissions\n"), ["frontmatter.key"]),
     ("fm-012", agent("static-reviewer", GOOD_AGENT.replace("model: sonnet\n", "")), ["frontmatter.missing"]),
-    ("fm-013", command("audit", "長" * 61, "[target-path]"), ["frontmatter.description"]),
+    ("fm-013", command("audit", "長" * 61, AUDIT_HINT), ["frontmatter.description"]),
     ("fm-014", command("audit", "診断する", "[path]"), ["frontmatter.hint"]),
-    ("fm-015", command("retest", "再確認する", "[finding-id]", body="\n本文\n"), ["frontmatter.body"]),
+    ("fm-015", command("retest", "再確認する", RETEST_HINT, body="\n本文\n"), ["frontmatter.body"]),
     ("fm-016", skill("audit-static", extra="hooks: x\n"), ["frontmatter.key"]),
     ("fm-017", agent("static-reviewer", GOOD_AGENT.replace("tools: Read, Grep, Glob\n", "tools:\n  - Read\n")),
      ["frontmatter.syntax", "frontmatter.syntax", "frontmatter.tools"]),
@@ -83,7 +87,7 @@ ROWS = (
     ("fm-019", skill("maintain-references", extra="disallowed-tools: %s\n" % MAINT), []),
     ("fm-020", skill("orchestrator-audit", extra="disallowed-tools: %s\n" % ORCH, description=ENTRY), []),
     ("fm-021", agent("static-reviewer", GOOD_AGENT), []),
-    ("fm-022", command("retest", "再確認する", "[finding-id]"), []),
+    ("fm-022", command("retest", "再確認する", RETEST_HINT), []),
     # 参照資料の点検のコマンド（check-refs）: 引数を取らず、maintain-references を起動し、モデルの判断で起動しない
     ("fm-023", plain_command("check-refs", REFS_GOOD), []),
     ("fm-024", plain_command("check-refs", REFS_GOOD.replace("disable-model-invocation: true\n", "")), ["frontmatter.invocation"]),
@@ -94,10 +98,23 @@ ROWS = (
     ("fm-027", plain_command("check-refs", REFS_GOOD, body=COMMAND_BODY), ["frontmatter.body"]),
     ("fm-028", plain_command("check-refs", REFS_GOOD, body=REFS_BODY.replace(" $ARGUMENTS", "")), ["frontmatter.body"]),
     ("fm-029", plain_command("refresh", REFS_GOOD), ["frontmatter.command"]),
-    ("fm-030", plain_command("audit", "description: 診断する\n", body=COMMAND_BODY), ["frontmatter.hint"]),
-    ("fm-031", plain_command("audit", "description: 診断する\nargument-hint: \"[target-path]\"\ndisable-model-invocation: true\n", body=COMMAND_BODY), []),
-    ("fm-032", plain_command("retest", "description: 再確認する\nargument-hint: \"[finding-id]\"\ndisable-model-invocation: yes\n", body=COMMAND_BODY),
+    ("fm-030", plain_command("audit", "description: 診断する\n", body=COMMAND_BODY), ["frontmatter.hint", "frontmatter.invocation"]),
+    ("fm-031", plain_command("audit", "description: 診断する\nargument-hint: \"%s\"\ndisable-model-invocation: true\n" % AUDIT_HINT, body=COMMAND_BODY), []),
+    ("fm-032", plain_command("retest", "description: 再確認する\nargument-hint: \"%s\"\ndisable-model-invocation: yes\n" % RETEST_HINT, body=COMMAND_BODY),
      ["frontmatter.invocation"]),
+    # x20 の M7: audit・retest も、モデルの判断で起動しない（disable-model-invocation: true が要る）。argument-hint は主な引数の形
+    ("fm-034", command("audit", "診断する", AUDIT_HINT, invocation=""), ["frontmatter.invocation"]),
+    ("fm-035", command("retest", "再確認する", RETEST_HINT, invocation=""), ["frontmatter.invocation"]),
+    ("fm-036", command("audit", "診断する", "[target-path]"), ["frontmatter.hint"]),
+    ("fm-037", command("retest", "再確認する", "[finding-id]"), ["frontmatter.hint"]),
+    # 引用符で囲まない値の YAML の印: 「: 」は対応付け、「 #」は注釈の始まり、先頭の [ などは別の型に読まれる（Claude Code は YAML として
+    # 読むので、読めない frontmatter は読み込まれない）。囲んだ値と、コロンの後に空白の無い綴り（/bug-bounty:audit）は通す
+    ("fm-038", skill("audit-static", description=LONG + "（例: 注入）"), ["frontmatter.syntax"]),
+    ("fm-039", agent("static-reviewer", GOOD_AGENT.replace("静的レビュー担当", "静的レビュー担当 #1")), ["frontmatter.syntax"]),
+    ("fm-040", skill("audit-static", description="[" + LONG + "]"), ["frontmatter.syntax"]),
+    ("fm-041", skill("audit-static", description="\"" + LONG + "（例: 注入）\""), []),
+    ("fm-042", skill("audit-static", description=LONG + "（/bug-bounty:audit を案内）・C#"), []),
+    ("fm-043", plain_command("check-refs", REFS_GOOD.replace("description: 参照資料の鮮度を点検する", "description: 点検: 参照資料")), ["frontmatter.syntax"]),
 )
 
 

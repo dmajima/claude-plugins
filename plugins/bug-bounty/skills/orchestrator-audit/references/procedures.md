@@ -38,8 +38,8 @@
 0. シェルの道具（Bash・PowerShell の 2 つの名前だけを数える。Cowork の mcp__workspace__bash やコード実行の入れ物の bash は数えない）が無い面では、ここから先へ進まず、SKILL.md の冒頭の FT-SF1 だけを出して終える
 1. args の最初の半角空白までを先頭の語とし、残り（先頭の語の後ろの半角空白 1 つを除いた文字列。空でもよい）を引数の逐語とする
 2. 先頭の語が audit・retest のどちらでもなければ、B01 を実行せずに `/bug-bounty:audit` か `/bug-bounty:retest` での起動を案内して終える
-3. シェルの道具で `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode <audit|retest>` を 1 回だけ実行する（`${CLAUDE_SKILL_DIR}` を含む命令はこの B01 だけ）。CLI・Code の面は Bash（timeout 600000）。PowerShell だけの面では実行せず、4 の FT-SF2 を出して終える
-4. 封筒が出ない（起動の部品か bash が見つからない終了コード 127・JSON でない。道具の呼び出しが許可されなかったときを除く）ときは、パスを推測して作り直さず、SKILL.md の FT-SF2 だけを出して終える。封筒が出て B01 が止まったとき（起動の部品の FT-SF2 の封筒・SURFACE_UNSUPPORTED・環境の不備の終了コード 13 など）は display を出して終える
+3. シェルの道具で `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode <audit|retest>` を 1 回だけ実行する（`${CLAUDE_SKILL_DIR}` を含む命令はこの B01 だけ）。CLI・Code の面は Bash（timeout 600000）。PowerShell だけの面では実行せず、4 の FT-SF2 を出して終える
+4. 封筒が出ない（起動の部品か bash が見つからない終了コード 127・JSON でない。道具の呼び出しが許可されなかったときを除く）ときは、パスを推測して作り直さず、SKILL.md の FT-SF2 だけを出して終える。封筒が出て B01 が止まったとき（例: 起動の部品の FT-SF2 の封筒・SURFACE_UNSUPPORTED・環境の不備の終了コード 13）は display を出して終える
 5. display をそのまま出し、next の B02（canary fire）と B03（canary check）を順に実行する（[envelope.md](envelope.md) の 2 章の B02 の例外）。以後の命令も B01 と同じシェルの道具で実行する（[tools-in-window.md](tools-in-window.md) の 4 章）
 
 ## 手順 2: 引数と開始前の検査
@@ -80,7 +80,7 @@
 | args の先頭の語が audit | flow-audit.md の順 |
 | args の先頭の語が retest | flow-retest.md の順 |
 | args の先頭の語がそれ以外 | B01 を実行せずに案内して終える |
-| B03 の data.hook が not_confirmed | 続ける。フックを確認できなかったこと（動的確認は行わず、対象への書き込みは事後の確認〔tree verify〕だけで見つける）を 1 文で伝える |
+| B03 の data.hook が not_confirmed | 続ける。フックを確認できなかったこと（検証環境への動的確認は行わず〔ローカルへの確認は「フック未確認（local）」と記録して続く〕、対象への書き込みは事後の確認〔tree verify〕だけで見つける）を 1 文で伝える |
 | 非対話（[../SKILL.md](../SKILL.md) の実行モード判定） | AskUserQuestion と入力の要求を出さない |
 | 終了コード 0 以外 | [envelope.md](envelope.md) の 2 章 |
 | 利用者が実行の途中で中止を求めた | 実行中の命令の後に、終える前の事後の確認（B06 の後の audit・retest は B30）を経て `session end --run <R>` で終える（送信の停止は STOP ファイル。[tools-in-window.md](tools-in-window.md) の 6 章） |

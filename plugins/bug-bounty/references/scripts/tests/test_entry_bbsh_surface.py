@@ -36,7 +36,10 @@ BB = os.path.join(_SCRIPTS, "entry", "bb.sh")
 SETUP = os.path.join(_SCRIPTS, "setup", "setup_venv.sh")
 TEARDOWN = os.path.join(_SCRIPTS, "setup", "teardown_venv.sh")
 PLUGIN = paths.plugin_root()
-STARTS = [os.path.join(PLUGIN, "skills", name, "scripts", "bb-start.sh") for name in ("orchestrator-audit", "maintain-references")]
+# 起動の部品の場所（各スキルの references/scripts/start/。x20 の H4・U22）
+START_NAMES = ("orchestrator-audit", "maintain-references")
+START_REL = ("references", "scripts", "start", "bb-start.sh")
+STARTS = [os.path.join(PLUGIN, "skills", name, *START_REL) for name in START_NAMES]
 RUN = "r20261129T010203Z-1a2b3c4d"
 NONCE = "0123456789abcdef0123456789abcdef"
 REL = (".claude", ".local", "plugins", "bug-bounty")
@@ -394,17 +397,27 @@ class StartPart(ShBase):
         self.assertIsNone(re.search(r"^\s*(export|unset|declare|local)\b|\(\)\s*\{", text, re.M))
         self.assertIn("'%s'" % fixedtext.get("FT-SF2"), text)
 
+    def test_no_scripts_folder_directly_under_skills(self):
+        # 実行のスクリプトは各スキルの references/scripts/ の下に置き、スキル直下に scripts/ を置かない（x20 の H4・U22）
+        skills = os.path.join(PLUGIN, "skills")
+        for name in sorted(os.listdir(skills)):
+            with self.subTest(skill=name):
+                self.assertFalse(os.path.exists(os.path.join(skills, name, "scripts")))
+        for start in STARTS:
+            with self.subTest(start=start):
+                self.assertTrue(os.path.isfile(start))
+
     def test_hands_over_to_bb_sh(self):
         os.makedirs(os.path.join(self.home_base, "work", RUN))
-        for start in STARTS:
-            for spelled in (start, os.path.join(PLUGIN, ".", "skills", os.path.basename(os.path.dirname(os.path.dirname(start))), "scripts", "bb-start.sh")):
+        for name, start in zip(START_NAMES, STARTS):
+            for spelled in (start, os.path.join(PLUGIN, ".", "skills", name, *START_REL)):
                 with self.subTest(start=spelled):
                     code, env = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, script=spelled)
                     self.assertEqual((code, env["data"]), (13, {"canary": "executed"}))
                     self.assertEqual(env["next"][0]["command"], 'bash "%s" canary check --run %s --nonce %s' % (safe_io.to_slash(BB), RUN, NONCE))
 
     def test_missing_bb_sh_is_ft_sf2(self):
-        fake = os.path.join(self.tmp, "plugin", "skills", "orchestrator-audit", "scripts", "bb-start.sh")
+        fake = os.path.join(self.tmp, "plugin", "skills", "orchestrator-audit", *START_REL)
         elsewhere = os.path.join(self.tmp, "other", "bb-start.sh")
         for path in (fake, elsewhere):
             os.makedirs(os.path.dirname(path))
@@ -418,7 +431,7 @@ class StartPart(ShBase):
         # I-d: CLAUDE_SKILL_DIR から作る起動の部品の data.entry が、フックの CLAUDE_PLUGIN_ROOT と entry_relative を正規化した綴りと
         # 一致する（Windows はバックスラッシュの綴り、POSIX は / の綴り。末尾の区切りの有無によらない）
         skill_dir = os.path.join(PLUGIN, "skills", "orchestrator-audit")
-        code, env = self.bb("session", "start", "--mode", "selftest", script=skill_dir + "/scripts/bb-start.sh", cwd=self.tmp, timeout=300)
+        code, env = self.bb("session", "start", "--mode", "selftest", script=skill_dir + "/" + "/".join(START_REL), cwd=self.tmp, timeout=300)
         self.assertEqual(code, 0, env)
         entry = env["data"]["entry"]
         try:
@@ -464,6 +477,28 @@ class SetupShapes(ShBase):
         code, lines, stderr = self.run_sh(SETUP, self.work(), env=env)
         self.assertEqual((code, lines), (5, []), stderr)
         self.assertIn("python3-venv", stderr)
+
+    def test_py_launcher_only_on_windows(self):
+        # x20 の impl の L8・infra の M7: PATH に python3・python が無く py ランチャだけがあるとき、Windows（MSYS・Cygwin）では
+        # py -3 で版を確かめて venv を作る。ほかの OS では py を探さない。偽の py は引数の先頭の 4 つを記録し、-3 なら残りの引数で
+        # 本物の python を起動する（py の版の選び方と同じ）。PATH は偽の py の場所だけにする
+        fake = os.path.join(self.tmp, "only-py")
+        log = os.path.join(self.tmp, "py-args")
+        script = self.write(os.path.join(fake, "py"), '#!/bin/sh\nprintf "%%s|%%s|%%s|%%s\\n" "$1" "$2" "$3" "$4" >>"%s"\n'
+                            '[ "$1" = "-3" ] || exit 9\nshift\nexec "%s" "$@"\n' % (safe_io.to_slash(log), safe_io.to_slash(sys.executable)))
+        os.chmod(script, 0o755)
+        folder = self.work()
+        code, lines, stderr = self.run_sh(SETUP, folder, env=dict(self.env, PATH=fake), timeout=300)
+        if os.name == "nt":
+            self.assertEqual((code, lines), (0, []), stderr)
+            self.assertTrue(os.path.isfile(os.path.join(folder, ".venv", "pyvenv.cfg")))
+            with open(log, "r", encoding="utf-8") as handle:
+                self.assertEqual(handle.read().splitlines(), ["-3|-I|-B|-c", "-3|-I|-B|-m"])
+        else:
+            self.assertEqual((code, lines), (4, []), stderr)
+            self.assertIn("python3・python の順", stderr)
+            self.assertFalse(os.path.exists(log))
+            self.assertFalse(os.path.exists(os.path.join(folder, ".venv")))
 
 
 class BaseLinks(ShBase):

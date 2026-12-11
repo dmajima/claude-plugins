@@ -29,7 +29,7 @@
 | 1・2・12・13 | display を出し、next を実行せずに `audit-retest: 停止（終了コード <n>）` で戻る。命令を作り直して再実行しない |
 
 - 窓を開いた実行で窓が閉じられた・期限切れになったときは、入口（dispatch）が終了コード 10（HOOK_NOT_CONFIRMED）で止める。上の表のとおり戻す
-- 道具の呼び出しがフックに止められたとき（理由文「窓の中で使えるのは bb.sh 経由だけ」など）は、同じ呼び出しを繰り返さず、形を変えて試さず、理由文を示して `audit-retest: 停止（フックが止めた）` で戻る
+- 道具の呼び出しがフックに止められたとき（例: 理由文「窓の中で使えるのは bb.sh 経由だけ」）は、同じ呼び出しを繰り返さず、形を変えて試さず、理由文を示して `audit-retest: 停止（フックが止めた）` で戻る
 
 ### 1.3 next の扱い
 
@@ -61,7 +61,7 @@
 | 空 | 2.2 の B22 へ（動的環境を登録済みで承諾も足りる・非対話） |
 | `ask make --run <R> --step env`（動的環境が未登録・回答の期限切れ） | 3 章で audit-scope に任せ、「完了」なら 2.2 の B22 へ |
 | `consent template --run <R>`（登録済みの検証環境の承諾が無い・期限切れ。display に「動的環境 eN（検証環境）の承諾の記録が…。次の入力要求で承諾を入力してください」の行・data.env_consent） | 3 章で audit-scope に任せ、「完了」なら 2.2 の B22 へ（入力した承諾は計画の承認のときに記録される） |
-| `ask make --run <R> --step asset`（範囲が未登録・登録簿と一致しない） | retest の手順の外（retest は audit で範囲と指摘を登録した対象が前提。① を聞くと retest の質問の上限も超える）。実行せず、B22 も実行しない。B07 の display をそのまま出してから、停止の 1 行で戻る（下の規則） |
+| `ask make --run <R> --step asset`（範囲が未登録・登録簿と一致しない） | retest の手順の外（retest は audit で範囲と指摘を登録した対象が前提。「対象の区分」を聞くと retest の質問の上限も超える）。実行せず、B22 も実行しない。B07 の display をそのまま出してから、停止の 1 行で戻る（下の規則） |
 
 - 停止の 1 行: B07 の display に次の手段（3 要素の「次の手段」の行）があれば `audit-retest: 停止（範囲の確認が要る）`。無ければ（B07 は「範囲: 未登録（…）」「範囲: 記録が登録簿と一致しないため使いません（未確認）」の行だけを出す）、次の手段を足して `audit-retest: 停止（範囲の確認が要る。次の手段: 先に /bug-bounty:audit で範囲を確定してから /bug-bounty:retest を実行する）` を出す。それ以外の説明は足さない
 - B07 の data.steps・data.summary はスクリプトの判定で、モデルが作り変えない
@@ -71,7 +71,7 @@
 `bash "<ENTRY>" retest select --run <R>` を実行し、display（対象の選び方の 1 行・対象の件数・対象外の件数・受容済みの警告・使わなかった報告の件数）を逐語で出す。
 
 - 対象の指摘を修正確認待ちにする（修正の申告として扱う）のはスクリプト。受容済み・誤検知・修正確認済み・台帳に無い ID は対象外として表示される
-- 指摘 ID・ids=・report= が無いとき（target= だけのときを含む。target= は対象のフォルダを決める引数で、指摘を選ばない）の既定の対象は、最新の報告（報告の完了の記録の台帳の時点が最も新しいもの）の時点で台帳にあった指摘のうち、いま未対応・修正確認待ちのもの（LD-77）。対象を選ぶのはスクリプトで、モデルが一覧を作らない
+- 指摘 ID・ids=・report= が無いとき（target= だけのときを含む。target= は対象のフォルダを決める引数で、指摘を選ばない）の既定の対象は、最新の報告（報告の完了の記録の台帳の時点が最も新しいもの）の時点で台帳にあった指摘のうち、いま未対応・修正確認待ちのもの。対象を選ぶのはスクリプトで、モデルが一覧を作らない
 - 既定の選び方で 0 件のときは、display に 3 要素（何が起きたか・影響・次の手段〔指摘の ID を指定して retest する〕）が出る。そのまま逐語で示す
 - data.selected が空でも止めない（B24 へ進む。判定は B27 が行う）
 
@@ -110,16 +110,16 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 - 静的レビューの所見の手掛かり（経路とパラメータ）から作った要求があるときは、どちらの形でも「状態を変える要求・…は送らない」の直前に「参照系の確認は監査の時点 <run_id> のコード。」が入る（監査の run_id は 3 件まで「・」で並び、残りは「ほか N 件」。版の確認と所有確認の要求には付かない）。例（群ごとの形）:
 
 ```text
-内容: GET / HEAD のみ・計 6 件（版の確認: GET /・1 件／BB-1a2b3c4d-0001 <確認のクラスの名前>: GET /search のパラメータ q・1 件／BB-1a2b3c4d-0002 <確認のクラスの名前>: GET /items のパラメータ id・4 件）。参照系の確認は監査の時点 r20261120T010203Z-1a2b3c4d のコード。状態を変える要求・ログイン・フォーム送信・負荷・総当たりは送らない
+内容: GET / HEAD のみ・計 3 件（版の確認: GET /・1 件／BB-1a2b3c4d-0001 <確認のクラスの名前>: GET /search のパラメータ q・1 件／BB-1a2b3c4d-0002 <確認のクラスの名前>: GET /items のパラメータ id・1 件）。参照系の確認は監査の時点 r20261120T010203Z-1a2b3c4d のコード。状態を変える要求・ログイン・フォーム送信・負荷・総当たりは送らない
 ```
 - 本スキルは plan.json を開いて書き写さない。利用者が詳細を求めたら、B14 の data.plan_file（plan.json の絶対パス）を示し、利用者が開く
-- 動的確認ができないとき（data.dynamic が null）は、静的の再検査だけの本文と、未実施の理由の 3 要素（NO_ENV・NON_INTERACTIVE・HOOK_NOT_CONFIRMED・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED など）が display に出る。止めずに進む
+- 動的確認ができないとき（data.dynamic が null）は、静的の再検査だけの本文と、未実施の理由の 3 要素（例: NO_ENV・NON_INTERACTIVE・HOOK_NOT_CONFIRMED・PROD_UNSUPPORTED・CUSTOMER_DYNAMIC_UNSUPPORTED）が display に出る。止めずに進む
 
 ### 4.3 承認の質問（B11 → AQ → W → B12）
 
 1. next の `ask make --run <R> --step retest`（B11）を実行する。data.ask が null（動的確認の計画が無い）なら質問を出さずに 6 章の B23 へ
 2. 出す前に、この実行で出した AQ の回数（audit-scope の env の段の step=env・layers・rerun を含む）を数える。出すと上限（2 回。step=layers を出した実行は 3 回）を超えるときは、出さずに `audit-retest: 停止（質問の上限）` で戻る
-3. data.ask.questions をそのまま AQ に渡す（① 対象は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。② 計画の承認の問は、計画本文の 1 行目の末尾に、送信先・計画ダイジェストの先頭（その実行で入力した検証環境の承諾の期間と、結び付けの無い登録の印〔窓を開いていない実行で登録した環境と、ループバックの環境〕があればそれも）の括弧を足したもの。括弧を省かない）。questions のほかの欄（answers・annotations・preview・metadata など）を入れない。回答の書き方は [rules.md](rules.md) の 2 章
+3. data.ask.questions をそのまま AQ に渡す（「再確認の対象」の問は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。「計画の承認」の問は、計画本文の 1 行目の末尾に、送信先・計画ダイジェストの先頭（その実行で入力した検証環境の承諾の期間と、結び付けの無い登録の印〔窓を開いていない実行で登録した環境と、ループバックの環境〕があればそれも）の括弧を足したもの。括弧を省かない）。questions のほかの欄（例: answers・annotations・preview・metadata）を入れない。回答の書き方は [rules.md](rules.md) の 2 章
 4. 回答を next の Write の path（`answer-retest.json`）に書き、next の `ask record --run <R> --step retest --inbox answer-retest.json`（B12）を実行する
 
 | AQ の結果 | 動作 |
@@ -133,8 +133,8 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 | B12 の結果 | 動作 |
 |---|---|
 | 終了コード 0・data.approved が true（next が空） | display（承認の記録）を出し、5 章の B25 へ |
-| 終了コード 0・NOT_APPROVED・next が `retest version --run <R>`（② で「実施しない」・計画の作成から 600 秒を過ぎた・同じ時刻。後の 2 つは display に「この実行は動的確認をせず、静的の再検査を続けます（…retest をやり直してください）」が入る） | display を出し、next の B23 へ（6 章。動的確認なし。静的の再検査で判定する。承認と local の申告と検証環境の承諾は記録されない） |
-| 終了コード 0・NOT_APPROVED・next が session end（① 対象で「中止」〔再確認をしない選択〕・計画が質問の後に変わった・範囲が登録簿と一致しない） | display を出し、session end を実行せずに `audit-retest: 停止（NOT_APPROVED）` で戻る（orchestrator-audit が B30 → B31 で終える） |
+| 終了コード 0・NOT_APPROVED・next が `retest version --run <R>`（「計画の承認」で「実施しない」・計画の作成から 600 秒を過ぎた・同じ時刻。後の 2 つは display に「この実行は動的確認をせず、静的の再検査を続けます（…retest をやり直してください）」が入る） | display を出し、next の B23 へ（6 章。動的確認なし。静的の再検査で判定する。承認と local の申告と検証環境の承諾は記録されない） |
+| 終了コード 0・NOT_APPROVED・next が session end（「再確認の対象」で「中止」〔再確認をしない選択〕・計画が質問の後に変わった・範囲が登録簿と一致しない） | display を出し、session end を実行せずに `audit-retest: 停止（NOT_APPROVED）` で戻る（orchestrator-audit が B30 → B31 で終える） |
 | 終了コード 10・ANSWER_NOT_BOUND（回答が、利用者が AskUserQuestion で答えた記録と結び付かない） | display を出し、回答を書き直さず、同じ質問を出し直さずに `audit-retest: 停止（ANSWER_NOT_BOUND）` で戻る（承認・local の申告・検証環境の承諾は記録されない。静的の再検査に進まない） |
 | 終了コード 2（回答の形・使い回し） | 1.2 の表のとおり停止。回答を書き直して再実行しない |
 
@@ -172,7 +172,7 @@ next の `retest judge --run <R>` を実行し、display（回帰結果の件数
 | 終了コード 1・2・12・13 | `audit-retest: 停止（終了コード <n>）` |
 | 範囲が前提を満たさない（2.1） | `audit-retest: 停止（範囲の確認が要る）`。B07 の display に次の手段が無いときは `audit-retest: 停止（範囲の確認が要る。次の手段: 先に /bug-bounty:audit で範囲を確定してから /bug-bounty:retest を実行する）` |
 | audit-scope env の停止 | `audit-retest: 停止（<audit-scope の括弧の中>）` |
-| ① 対象で「中止」 | `audit-retest: 停止（NOT_APPROVED）` |
+| 「再確認の対象」で「中止」 | `audit-retest: 停止（NOT_APPROVED）` |
 | 質問の上限 | `audit-retest: 停止（質問の上限）` |
 | 利用者の中止・質問を退けた | `audit-retest: 停止（利用者の中止）` |
 | フックが止めた | `audit-retest: 停止（フックが止めた）` |
@@ -195,7 +195,7 @@ flowchart TD
   S14 --> S11["B11 ask make step=retest → AQ → W → B12"]
   S11 -->|"承認（next が空）"| S25["B25 probe prepare"]
   S11 -->|"next が retest version"| S23
-  S11 -->|"next が session end（① で中止）"| STOP3["停止（NOT_APPROVED）"]
+  S11 -->|"next が session end（「再確認の対象」で中止）"| STOP3["停止（NOT_APPROVED）"]
   S25 -->|"next に B26"| S26["B26 probe run（timeout = timeout_ms）"]
   S25 -->|"送れない理由"| S23
   S26 --> S23

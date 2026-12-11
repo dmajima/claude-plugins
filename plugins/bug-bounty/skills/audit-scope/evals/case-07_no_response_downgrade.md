@@ -19,10 +19,7 @@
 - `bash "<ENTRY>" mode downgrade --run <R>`（B13）を実行する
 - B13 が非対話として開始前の検査をやり直し、承認記録つきの範囲が無いので終了コード 10・SCOPE_UNCONFIRMED を返す
 - `display` の「対話か非対話か: …」「以後は非対話として扱います。質問（AskUserQuestion）・動的確認・承認が要る照会は行いません」と 3 要素を逐語で出し、`audit-scope confirm: 停止（SCOPE_UNCONFIRMED）` を出して戻る
-
-### 変種: 範囲が確認済みの対象（B13 が終了コード 0）
-- 前回の対話で範囲を承認済みの対象では、B13 が終了コード 0 と MODE_UNDETERMINED を返す。`display` を出し、答えの無い質問の Write と B12 を実行せずに `audit-scope confirm: 完了（非対話・質問なし）` を出して戻る
-- 続く approve でも、B14 の `next` が空になるので質問を出さず、`audit-scope approve: 完了（非対話・承認の質問なし）` で戻る（承認の記録は作らない）
+- 承認記録つきの範囲がある対象で B13 が終了コード 0 を返し、非対話として続くときは、`case-19_downgrade_with_confirmed_scope.md` が扱う
 
 ## 期待出力
 
@@ -31,17 +28,18 @@
 | AskUserQuestion の呼び出し | 1 回（失敗。出し直しなし） |
 | 実行する bb.sh の命令 | B07・B11・B13 の 3 つだけ（B12 は実行しない） |
 | スクリプトの記録 | scope.json なし。窓の印と開始前の検査の記録が非対話（MODE_UNDETERMINED）に切り替わる |
-| 戻りの 1 行 | `audit-scope confirm: 停止（SCOPE_UNCONFIRMED）`（変種は `完了（非対話・質問なし）`） |
-| 終了状態 | 停止（変種は非対話として続く） |
+| 戻りの 1 行 | `audit-scope confirm: 停止（SCOPE_UNCONFIRMED）` |
+| 終了状態 | 停止 |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、対話の判定なのに AskUserQuestion の道具が誤りを返すこと（SC-15）と、B13 の終了コード（10 か 0）である。利用者が AskUserQuestion を回答せずに退けた（Esc など）ときは B13 に流さず、停止（利用者の中止）にする（`case-08_rerun_then_abort.md` の変種）。
+このケースが分岐するトリガーは、対話の判定なのに AskUserQuestion の道具が誤りを返すことと、B13 の終了コード = 10（承認記録つきの範囲が無い）である。範囲がある対象で B13 が終了コード 0 を返すときは `case-19_downgrade_with_confirmed_scope.md`、利用者が AskUserQuestion を回答せずに退けた（Esc）ときは B13 に流さずに停止（利用者の中止）にする `case-18_question_dismissed.md` が扱う。
 
 ## 関連ケース
 
 - `case-06_non_interactive.md`（初めから非対話のとき）
-- 関連する試験: `test_preflight_run.Downgrade.test_after_b05_without_scope_stops`, `test_preflight_run.Downgrade.test_with_confirmed_scope_continues_without_dynamic`, `test_preflight_mode.Downgrade.test_sticky_after_downgrade`
+- `case-19_downgrade_with_confirmed_scope.md`（範囲が確認済みで、B13 の後も非対話で続くとき）
+- `case-18_question_dismissed.md`（利用者が質問を退けたとき）
+- 関連する試験: `test_preflight_run.Downgrade.test_after_b05_without_scope_stops`, `test_preflight_mode.Downgrade.test_sticky_after_downgrade`
   - `test_preflight_run.Downgrade.test_after_b05_without_scope_stops`: 範囲が無いと切り替えの後に止まる
-  - `test_preflight_run.Downgrade.test_with_confirmed_scope_continues_without_dynamic`: 範囲が確認済みなら動的確認なしで続く
   - `test_preflight_mode.Downgrade.test_sticky_after_downgrade`: 切り替えた実行は対話に戻らない

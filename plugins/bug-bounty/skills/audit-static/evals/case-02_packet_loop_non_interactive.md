@@ -38,5 +38,6 @@
 ## 関連ケース
 
 - `case-01_packet_loop_interactive.md`（対話で同じ流れ）
+- `case-13_foreground_p_mode.md`（`claude -p` の実行で、packet に run_in_background の false が入り、エージェントが前景で動くとき）
 - 関連する試験: `test_inventory_work.Flow.test_order_until_done`, `test_inventory_work.Flow.test_verify_queue_packets`, `test_preflight_mode.ModeTable.test_ac45_mode_rows`
   - `test_preflight_mode.ModeTable.test_ac45_mode_rows`: 非対話の判定

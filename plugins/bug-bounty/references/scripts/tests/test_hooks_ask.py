@@ -136,7 +136,9 @@ class AskFields(AskBase):
                     self.assertEqual((decision.exit_code, decision.code), (0, "allow.ask"))
                 else:
                     self.assertEqual((decision.exit_code, decision.code), (2, code))
-                    self.assertEqual(len(decision.lines), 2)
+                    # 問の欄の形の止め（無害な止め）なので、停止ファイルの行を足さない 1 行
+                    self.assertFalse(guard.shows_stop_line(code))
+                    self.assertEqual(len(decision.lines), 1)
                     self.assertIn(guard.REASONS[code], decision.lines[0])
                     self.assertNotIn("window close", "\n".join(decision.lines))
                 self.assertEqual(guard.ask_check(tool_input, self.allow), code)

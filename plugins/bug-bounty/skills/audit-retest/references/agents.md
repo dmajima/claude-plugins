@@ -2,7 +2,7 @@
 
 ## 利用可能なエージェント一覧
 
-窓の中で起動できるのは、bug-bounty プラグインに同梱した 4 つ（`bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier`）だけである。利用者の環境のエージェント（`~/.claude/agents/` の役割のエージェントなど）は、実行の中で起動しない。
+窓の中で起動できるのは、bug-bounty プラグインに同梱した 4 つ（`bug-bounty:static-reviewer`・`bug-bounty:dependency-analyst`・`bug-bounty:config-auditor`・`bug-bounty:finding-verifier`）だけである。利用者の環境のエージェント（例: `~/.claude/agents/` の役割のエージェント）は、実行の中で起動しない。
 
 ## このスキルで使用するエージェント
 

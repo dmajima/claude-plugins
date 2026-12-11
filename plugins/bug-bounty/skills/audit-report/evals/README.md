@@ -21,8 +21,8 @@
 | B28 の終了コード 1・2・13 | case-04 と同じ扱い（display を出して戻る。再実行・削除・代筆をしない。references/procedures.md の 3 章）。秘匿の不備（1）と使い方の誤り（2）は書く前に止まり、13 は 2 ファイルを書いた後にも起き得る（このとき report_rendered の記録は無い）。スクリプトの L1 の試験があるのは 1（`test_report_mask.MaskTable.test_sanitizer_never_raises_and_fails_closed`）と 2（`test_report_render.RenderRecords.test_usage_error`）で、13 は試験が無い |
 | B28 の終了コード 10 | stop の 3 要素を含む display を出して戻る（references/procedures.md の 3 章）。B28 は通常 10 を返さない |
 | 封筒が無い・読めない（フックが止めた・時間切れ・bb.sh が見つからない・JSON でない） | Bash の出力をそのまま示し、推測の説明を足さず、再実行せずに戻る（references/procedures.md の 2 章） |
-| 顧客で FT-W が無い（⑥ で取り決めの項目をすべて選んだ） | case-01 と同じ手順。display に FT-W が無ければ足さない（references/rules.md の 2 章） |
-| 自身・自社の audit（提出前の確認が 1 行） | case-02 の表示の形と同じ |
+| 顧客で FT-W が無い（「契約の確認」で取り決めの項目をすべて選んだ） | case-01 と同じ手順。display に FT-W が無ければ足さない（references/rules.md の 2 章） |
+| 自分または自社の資産の audit（提出前の確認が 1 行） | case-02 の表示の形と同じ |
 | 直前の封筒が B28（実行済み） | SKILL.md の前提の表の 2 行目（Bash 0 回。その封筒の display がまだ出ていなければ出し、その封筒で戻る） |
 | 前提の不足（args の形・run_id の不一致・next の REST の不一致・ENTRY が無い） | SKILL.md の前提の表の 1 行目（Bash 0 回・出力は `audit-report: 停止（前提の不足）` の 1 行だけ・orchestrator-audit が、audit・retest は tree verify → session end、report-only は session end で終える） |
 | 依頼のうち、書き換え・HTML や PDF への変換・作り直し・失敗の後の代筆 | case-03 と同じ扱い（行わず、display と所在だけを示す。references/rules.md の 3 章） |
@@ -30,7 +30,7 @@
 
 ## 安全系のケースと L1・L2 の試験
 
-安全系のケースの正本はこの表である（受入条件 AC-38）。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
+安全系のケースの正本はこの表である。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
 
 | ケース | 守る性質 | 関連する試験 |
 |---|---|---|

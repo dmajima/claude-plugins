@@ -84,10 +84,13 @@ def fresh_fields(tier="monthly", reviewed=REVIEWED):
             "source_urls": ["https://example.invalid/source"], "tier": tier, "review_interval_days": interval}
 
 
-def source(sid, kind="api", method="api", auto=True, terms="yes", extract=(), fetch_urls=(), affects=("compromised.json",)):
+def source(sid, kind="api", method="api", auto=True, use="conditional", extract=(), fetch_urls=(), affects=("compromised.json",)):
+    """合成の出典。use は許容する用途（sources.json の use。None なら欄を置かない = 用途の記録が無い出典）"""
     item = {"id": sid, "title": "試験の出典 " + sid, "kind": kind, "fetch_method": method, "auto_check": auto,
-            "terms_ok": terms, "extract": list(extract), "fetch_urls": list(fetch_urls), "last_checked": None,
+            "extract": list(extract), "fetch_urls": list(fetch_urls), "last_checked": None,
             "affects": list(affects)}
+    if use is not None:
+        item["use"] = use
     item.update(fresh_fields())
     return item
 
@@ -106,8 +109,8 @@ def sources_doc():
         source("SRC-UP-X", kind="tool", extract=["github_commit", "github_release"], fetch_urls=[COMMITS, RELEASES],
                affects=["references/provenance"]),
         source("SRC-COMPROMISED", kind="compromised_list", extract=["osv_record", "ghsa_record"]),
-        source("SRC-KEV", auto=False, terms="unknown"),
-        source("SRC-HTML", kind="guide", method="html", auto=False, terms="unknown", affects=["viewpoints.json"]),
+        source("SRC-KEV", auto=False, use=None),
+        source("SRC-HTML", kind="guide", method="html", auto=False, affects=["viewpoints.json"]),
     ]}
 
 
@@ -121,6 +124,36 @@ def compromised_doc():
 
 def provenance_doc():
     return {"upstreams": [{"id": "UP-X", "source_id": "SRC-UP-X", "commit": RECORDED, "commit_short": RECORDED[:7]}]}
+
+
+# 合成の GitHub の勧告の ID に使える文字（refresh_scan.GHSA_ID の文字の集合）
+_GHSA_CHARS = "23456789cfghjmpqrvwx"
+
+
+def synthetic_check_entries(count=18):
+    """侵害版の一覧の合成の項目（count 件。各項目に OSV と GitHub の勧告の記録の URL を 1 つずつ）。配布物の一覧は持ち主の判定で
+    「使う」となった項目だけで 0.1.0 は 0 件（U26）なので、本物の出典一覧で点検の取得を通す試験はこの合成の一覧を使う"""
+    entries = []
+    for index in range(count):
+        ghsa = "GHSA-2222-3333-%s%sxx" % (_GHSA_CHARS[index // len(_GHSA_CHARS) % len(_GHSA_CHARS)], _GHSA_CHARS[index % len(_GHSA_CHARS)])
+        osv = "EXAMPLE-2026-%04d" % (index + 1)
+        entries.append(entry("CMP-9%02d" % index, ["https://api.osv.dev/v1/vulns/" + osv, "https://api.github.com/advisories/" + ghsa],
+                             {"ghsa": [ghsa]}))
+    return {"entries": entries}
+
+
+def real_docs_with_synthetic_entries(count=18):
+    """本物の出典一覧と出典台帳に、合成の侵害版の一覧（synthetic_check_entries）を合わせた写し（資産のファイルは書き換えない）。
+    0.1.0 は一覧が 0 件で SRC-OSV・SRC-GHSA の auto_check が false なので、一覧に項目を戻したときの設定（true）に写しの中で変える"""
+    docs, errors = refresh_scan.load_documents()
+    if errors:
+        raise AssertionError("資産を読めません: %r" % (errors,))
+    docs = copy.deepcopy(docs)
+    for item in docs["sources"]["sources"]:
+        if item.get("id") in ("SRC-OSV", "SRC-GHSA"):
+            item["auto_check"] = True
+    docs["compromised"] = synthetic_check_entries(count)
+    return docs
 
 
 def patched(doc, key, patches):

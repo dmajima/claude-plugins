@@ -186,7 +186,8 @@ class ScopeBase(unittest.TestCase):
 
     def assert_scope_denied(self, decision):
         self.assertEqual((decision.exit_code, decision.code), (2, "deny.agent_read_scope"))
-        self.assertEqual(len(decision.lines), 2)
+        # 読み取りの範囲の止め（無害な止め）なので、停止ファイルの行を足さない 1 行
+        self.assertEqual(len(decision.lines), 1)
         self.assertIn(guard.REASONS["deny.agent_read_scope"], decision.lines[0])
         self.assertTrue(decision.lines[0].endswith("窓の中で使えるのは bb.sh 経由だけです"))
         # LD-56 の (1): 理由文に場所の一覧・許可の形・命令を書かない
@@ -219,7 +220,8 @@ class AgentScopeTable(ScopeBase):
                 if expect["code"] == "deny.agent_read_scope":
                     self.assert_scope_denied(decision)
                 elif expect["exit"] == 2:
-                    self.assertEqual(len(decision.lines), 2)
+                    # 停止ファイルの行は、送信の恐れのある止め（ネットワークの場所の綴りなど）と判定の失敗だけに足す
+                    self.assertEqual(len(decision.lines), 2 if guard.shows_stop_line(expect["code"]) else 1)
                     self.assertIn(guard.REASONS[expect["code"]], decision.lines[0])
                 else:
                     self.assertEqual(decision.lines, [])

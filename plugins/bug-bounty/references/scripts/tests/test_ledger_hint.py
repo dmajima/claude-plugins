@@ -1,7 +1,10 @@
 """台帳の dynamic_hint の取り込みの L1（LD-54 の (1)・AC-21 の取り込み）。表は tables/ld54_ledger_hint.json。
 
 - エージェントの出力の任意の欄 dynamic_hint を `ledger ingest` の実際の経路（packet・inbox・台帳・実行記録）で取り込む
-- クラスは能動の 6 つ（param が要る）か受動の 3 つ（param は null）。経路は / から始まる相対、method は GET だけ
+- クラスは能動の 4 つ（param が要る）か受動の 3 つ（param は null）。経路は / から始まる相対、method は GET だけ。
+  SQL 注入の比較とパス・トラバーサルは static_only（LD-134 の (2)）で、その手掛かりは形の違う手掛かり（hint_shape）
+- 能動のクラスは知識資産でそのクラスが扱う観点の指摘だけ。エラー表示（DYN-A-ERROR）はエラー表示の観点 VP-IPA20-05
+  だけで、SQL 注入の指摘（VP-ASW-01）のエラー表示の手掛かりは hint_class（SQL 注入は動的に確かめない。LD-134 の (2)・U27）
 - 合わない hint は欄だけを捨て、取り込みの記録（封筒と実行記録の ledger_ingest の hints_dropped）に理由を残す。指摘は取り込む
 - 合う hint は台帳の指摘に入り、根拠の所在は引用を対象の内容と照合した位置（行番号は script が計算する）
 - 送る値の欄は無い（モデルが値を書いた hint は未知の欄として捨てる）。再検出は新しい hint で置き換え、hint の無い再検出は前の hint を残す
@@ -56,7 +59,10 @@ DOC = "# API\n\nGET /users の一覧\n"
 SQL_QUOTE = "        q = \"SELECT * FROM users WHERE id = \" + uid\n        return self.conn.execute(q)"
 SQL_DATAFLOW = [{"path": "src/app.py", "quote": "    return Repo().find(request.args[\"id\"])", "note": "入力源"}]
 COOKIE_QUOTE = "    resp.set_cookie(\"sid\", sid)"
-VIEWPOINTS = ["VP-ASW-01", "VP-ASW-04", "VP-IPA20-07", "VP-TLS-01"]
+# エラー表示の指摘（VP-IPA20-05）: DB の呼び出しの例外を捕まえずに、その詳細を応答に返す処理（src/app.py の 6 行）
+ERROR_QUOTE = "    return Repo().find(request.args[\"id\"])"
+ERROR_VIEWPOINT = "VP-IPA20-05"
+VIEWPOINTS = ["VP-ASW-01", "VP-ASW-04", "VP-IPA20-05", "VP-IPA20-07", "VP-TLS-01"]
 # inventory/work.py の packet（bb.packet/1）の形。候補 c0001 は src/db.py の 7 行
 PACKET = {
     "schema": "bb.packet/1",
@@ -87,9 +93,12 @@ def hint_of(spec):
 
 
 def item_of(viewpoint, hint):
-    """出力の項目。viewpoint が無ければ packet の候補 c0001（SQL 注入）、あれば seed の外の指摘（候補 ID が null）"""
+    """出力の項目。viewpoint が無ければ packet の候補 c0001（SQL 注入）、あれば seed の外の指摘（候補 ID が null）。
+    エラー表示の観点は DB の例外を返す処理（dataflow は request.args["id"]）、ほかの観点は Cookie の発行"""
     if viewpoint is None:
         item = support.item("VP-ASW-01", "src/db.py", SQL_QUOTE, candidate_id="c0001", rule_id="SEED-PY-SQLI-01", dataflow=copy.deepcopy(SQL_DATAFLOW))
+    elif viewpoint == ERROR_VIEWPOINT:
+        item = support.item(viewpoint, "src/app.py", ERROR_QUOTE, rationale="DB の例外の詳細を捕まえずに応答に返す", dataflow=copy.deepcopy(SQL_DATAFLOW))
     else:
         item = support.item(viewpoint, "src/app.py", COOKIE_QUOTE, rationale="セッションの Cookie に Secure が無い")
     if hint != ABSENT:
@@ -167,14 +176,15 @@ class HintTable(HintBase):
 class HintRedetection(HintBase):
     def test_redetection_replaces_or_clears_the_hint(self):
         """再検出の hint は新しいもので置き換える（run_id も再検出の監査）。hint の無い再検出・形が合わず捨てた再検出は、
-        前の hint も消す（LD-59 の (1)。古い手掛かりで能動の要求を作らない）"""
+        前の hint も消す（LD-59 の (1)。古い手掛かりで能動の要求を作らない）。指摘はエラー表示の観点の seed の外の指摘"""
         env = self.make_env()
         try:
-            first = {"class_id": "DYN-A-SQLI-CMP", "method": "GET", "route": "/users", "param": "id", "evidence": {"path": "src/app.py", "quote": "@app.route(\"/users\")"}}
-            created = self.ingest(env, [item_of(None, first)])["data"]["created"]
+            first = {"class_id": "DYN-A-ERROR", "method": "GET", "route": "/users", "param": "id", "evidence": {"path": "src/app.py", "quote": "@app.route(\"/users\")"}}
+            created = self.ingest(env, [item_of(ERROR_VIEWPOINT, first)])["data"]["created"]
             self.assertEqual(len(created), 1)
             fid = created[0]
-            second = dict(first, class_id="DYN-A-ERROR", route="/users/")
+            self.assertEqual(self.view(env)["findings"][fid]["dynamic_hint"]["route"], "/users")
+            second = dict(first, route="/users/")
             for number, (run_id, earlier, hint, expected) in enumerate(
                 [
                     (support.RUN2, first, second, ("DYN-A-ERROR", "/users/", support.RUN2)),
@@ -187,10 +197,10 @@ class HintRedetection(HintBase):
                     if number:
                         # 前の再検出で hint を持たせてから、hint の無い・捨てる再検出を当てる
                         env.start_run(("r20261128T000000Z-0a0b0c01", "r20261129T000000Z-0a0b0c02", "r20261130T000000Z-0a0b0c03")[number - 1])
-                        self.ingest(env, [item_of(None, earlier)])
+                        self.ingest(env, [item_of(ERROR_VIEWPOINT, earlier)])
                         self.assertIsNotNone(self.view(env)["findings"][fid].get("dynamic_hint"))
                     env.start_run(run_id)
-                    envelope = self.ingest(env, [item_of(None, hint)])
+                    envelope = self.ingest(env, [item_of(ERROR_VIEWPOINT, hint)])
                     self.assertEqual(envelope["data"]["updated"], [fid])
                     kept = self.view(env)["findings"][fid].get("dynamic_hint")
                     if expected is None:
@@ -199,6 +209,46 @@ class HintRedetection(HintBase):
                         self.assertEqual((kept["class_id"], kept["route"], kept["run_id"]), expected)
         finally:
             env.close()
+
+
+class HintClasses(unittest.TestCase):
+    """台帳が取り込む手掛かりのクラス（LD-134 の (2)）: 能動は知識資産で active のクラスだけで、static_only にした
+    SQL 注入の比較（DYN-A-SQLI-CMP）とパス・トラバーサル（DYN-A-PATH）は無い。その手掛かりは形の検査で捨てる"""
+
+    def test_active_hint_classes_are_the_active_classes(self):
+        from core import knowledge
+
+        # items は classes と restrictions（制約の根拠。mode を持たない）の両方を返す
+        modes = dict((item["id"], item.get("mode")) for item in knowledge.items("dynamic-classes"))
+        self.assertEqual(ledger.HINT_ACTIVE_CLASSES, ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR"))
+        self.assertEqual(set(modes[class_id] for class_id in ledger.HINT_ACTIVE_CLASSES), {"active"})
+        for class_id in ("DYN-A-SQLI-CMP", "DYN-A-PATH"):
+            with self.subTest(class_id=class_id):
+                self.assertNotIn(class_id, ledger.HINT_CLASSES)
+                self.assertNotIn(class_id, modes)
+                hint = {"class_id": class_id, "method": "GET", "route": "/users", "param": "id",
+                        "evidence": {"path": "src/app.py", "line_start": 4, "line_end": 4, "sha256": "0" * 64}, "run_id": support.RUN}
+                self.assertEqual(ledger.hint_problem(hint), "hint_shape")
+                self.assertIsNone(ledger.hint_problem(dict(hint, class_id="DYN-A-ERROR")))
+
+    def test_no_dynamic_class_handles_the_static_only_viewpoints(self):
+        """SQL 注入（VP-ASW-01・VP-SQL-01）とパス・トラバーサル（VP-ASW-03）の観点を扱うのは static_only のクラスだけで、
+        能動・受動のクラスは扱わない（LD-134 の (2)・U27。エラー表示 DYN-A-ERROR はエラー表示の観点 VP-IPA20-05 だけ）。
+        台帳が手掛かりのクラスを照合する表も同じ"""
+        from core import knowledge
+
+        static_only_viewpoints = {"VP-ASW-01", "VP-SQL-01", "VP-ASW-03"}
+        classes = [item for item in knowledge.items("dynamic-classes") if "mode" in item]
+        for item in classes:
+            if item["mode"] != "static_only":
+                with self.subTest(class_id=item["id"]):
+                    self.assertEqual(static_only_viewpoints & set(item["viewpoints"]), set())
+        owners = dict((vid, sorted(item["id"] for item in classes if vid in item["viewpoints"])) for vid in static_only_viewpoints)
+        self.assertEqual(owners, {"VP-ASW-01": ["STATIC-SQLI"], "VP-SQL-01": ["STATIC-SQLI"], "VP-ASW-03": ["STATIC-PATH"]})
+        self.assertEqual(ledger._hint_viewpoints("DYN-A-ERROR"), {"VP-IPA20-05"})
+        for class_id in ledger.HINT_CLASSES:
+            with self.subTest(hint_class=class_id):
+                self.assertEqual(static_only_viewpoints & ledger._hint_viewpoints(class_id), set())
 
 
 if __name__ == "__main__":

@@ -7,7 +7,7 @@
 | 起動フレーズ | "/bug-bounty:audit <対象の絶対パス>"（orchestrator-audit が報告書の段で本スキルを呼ぶ）。実行の終了後の同じセッションで、利用者が「確認者は品質管理の担当、確認日は今日。確認済みにして」と返す |
 | 引数 | Skill の args = `--run <R> --mode audit` |
 | フラグ | なし（対話） |
-| 既存状態 | 顧客（受託開発先）の資産。承諾の記録あり（⑥ で「AI サービスでの処理」だけを選び、個人データの扱いと契約終了時の返却と削除は未確認）。packet のループを終え、直前の B16 の封筒が data.done = true・next = [`bash "<ENTRY>" report render --run <R>`]。台帳に一覧に出る指摘 2 件（うち確度が推定で未対応 1 件。回帰結果の判定不能は 0 件） |
+| 既存状態 | 顧客（受託開発先）の資産。承諾の記録あり（「契約の確認」の問で「AI サービスでの処理（必須）」だけを選び、個人データの扱いと契約終了時の返却と削除は未確認）。packet のループを終え、直前の B16 の封筒が data.done = true・next = [`bash "<ENTRY>" report render --run <R>`]。台帳に一覧に出る指摘 2 件（うち確度が推定で未対応 1 件。回帰結果の判定不能は 0 件） |
 
 ## 期待動作
 
@@ -53,7 +53,7 @@
 
 ## 関連ケース
 
-- `case-02_report_only_non_interactive.md`（自社・report-only・非対話。REST の照合なし。提出前の確認は 1 行）
+- `case-02_report_only_non_interactive.md`（自分または自社の資産・report-only・非対話。REST の照合なし。提出前の確認は 1 行）
 - `case-03_retest_requests.md`（実行の終了後の依頼のうち、要約・総合の判定・投稿）
 - `case-04_render_uncheckable.md`（同じ段のエラー系）
 - 関連する試験: `test_report_render.RenderTable.test_ac29_rows`, `test_report_render.RenderRecords.test_event_and_file_hashes`, `test_l2_report.ReportShapes.test_ac29_report_rows`, `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`, `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`

@@ -4,13 +4,13 @@
 
 ## 利用可能なエージェント一覧
 
-診断の窓の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（`bug-bounty:dependency-analyst` など）と完全一致させる。グローバルのエージェント（`~/.claude/agents/`）と、プラグインの外のエージェントは使わない（窓のフックが止める。プラグインが利用者の環境に依存しないため）。
+診断の窓の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（例: `bug-bounty:dependency-analyst`）と完全一致させる。グローバルのエージェント（`~/.claude/agents/`）と、プラグインの外のエージェントは使わない（窓のフックが止める。プラグインが利用者の環境に依存しないため）。
 
 ## このスキルで使用するエージェント
 
 | ID | 役割 | 説明 |
 |---|---|---|
-| dependency-analyst | 照会の結果の解釈 | packet の依存（勧告のある依存・既知の侵害版に一致した依存）ごとに、適用の可否と到達性を lockfile と対象のコードの所在・逐語の引用で示し、`bb.agent-output/1` の 2 部の応答を返す。版・CVSS などの数値を作らない。道具は Read・Grep・Glob だけ |
+| dependency-analyst | 照会の結果の解釈 | packet の依存（勧告のある依存・既知の侵害版に一致した依存）ごとに、適用の可否と到達性を lockfile と対象のコードの所在・逐語の引用で示し、`bb.agent-output/1` の 2 部の応答を返す。数値（例: 版・CVSS）を作らない。道具は Read・Grep・Glob だけ |
 
 後段（このスキルは起動しない）:
 

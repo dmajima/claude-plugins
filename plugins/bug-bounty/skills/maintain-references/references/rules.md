@@ -11,25 +11,25 @@
 | AskUserQuestion | 使わない（点検は非対話） |
 | Agent | 使わない（[agents.md](agents.md)） |
 | Skill | 使わない（ほかのスキルを呼ばない） |
-| Write・Edit・MultiEdit・NotebookEdit | disallowed-tools で使えない。Bash のリダイレクトなど、ほかの手段でも書かない |
-| WebFetch・WebSearch | disallowed-tools で使えない。curl・wget・python などのほかの手段でも取得しない |
+| Write・Edit・MultiEdit・NotebookEdit | disallowed-tools で使えない。ほかのどの手段（例: Bash のリダイレクト）でも書かない |
+| WebFetch・WebSearch | disallowed-tools で使えない。ほかのどの手段（例: curl・wget・python）でも取得しない |
 | Grep・Glob・ToolSearch・進捗の道具 | 使わない（点検の手順に要らない） |
 
 ## 2. NG と OK
 
 | 判定 | 行い | 理由 |
 |---|---|---|
-| NG | 報告の要更新・要確認の行を見て、`sources.json` などの資料を直す・コミットする・PR や Issue を作る | 更新はメンテナが一次情報で照合し、レビューを経たリリースで配る。0.1.0 は Issue を作らない |
-| NG | 点検不能の出典を WebFetch・curl などで確かめ直す | 取得は refresh_net だけが、robots.txt・識別できる User-Agent・上限・リダイレクトを追わない条件で行う |
+| NG | 報告の要更新・要確認の行を見て、資料（例: `sources.json`）を直す・コミットする・PR や Issue を作る | 更新はメンテナが一次情報で照合し、レビューを経たリリースで配る。0.1.0 は Issue を作らない |
+| NG | 点検不能の出典を、refresh_net のほかの手段（例: WebFetch・curl）で確かめ直す | 取得は refresh_net だけが、robots.txt・識別できる User-Agent・上限・リダイレクトを追わない条件で行う |
 | NG | C3（`refresh fetch`）を 2 回以上実行する | 取得先への負荷を点検 1 回につき 1 回・低負荷に保つ。結果は 1 回目の記録で報告する |
 | NG | `/bug-bounty:check-refs` の外（自然文の依頼・スキルの名指し）で起動されたときに点検する | 点検はメンテナがコマンドで起動する。SKILL.md の実行フローの 0 で止め、コマンドを案内する 1 行だけを出す |
-| NG | Bash の確認を断られた後に、同じ命令を出し直す・PowerShell などで代わりに実行する・会話の中で点検の真似をする | 利用者が断った命令を別の形で通さない。止めて、SKILL.md の実行フローの 5 の表の 1 行だけを出す |
+| NG | Bash の確認を断られた後に、同じ命令を出し直す・ほかの道具（例: PowerShell）で代わりに実行する・会話の中で点検の真似をする | 利用者が断った命令を別の形で通さない。止めて、SKILL.md の実行フローの 5 の表の 1 行だけを出す |
 | NG | 取得の失敗を「更新なし」「異常なし」と書く | 取得の失敗は判定不能（点検不能）で、更新なしではない |
 | NG | 終了コード 0 以外の後に、命令を組み立てて続ける | bb.sh は SKILL.md の C1 と封筒の `next` の形でだけ起動する |
 | NG | bb.sh が見つからない（C1 が終了コード 127）ときに、パスを推測して bb.sh の綴りを作り直す | 同上。止めて、Bash の出力をそのまま出す |
 | NG | 停止ファイルを消して C1 をやり直す | 停止ファイルは利用者が置き、利用者が消す |
 | NG | 依頼に応じて引数・対象のパス・URL を命令に足す | 点検は引数を取らず、対象リポジトリ・指摘台帳・認証情報を読まない |
-| NG | canary・window close・probe・selftest など、C1〜C5 以外の bb.sh のサブコマンドを実行する | 点検は窓を開かず、送信路（probe）を使わない |
+| NG | C1〜C5 以外の bb.sh のサブコマンド（例: canary・window close・probe・selftest）を実行する | 点検は窓を開かず、送信路（probe）を使わない |
 | OK | C1〜C5 を順に 1 回ずつ実行し、C4（`refresh report`）の `display` をそのまま出す | — |
 | OK | 終了コード 0 以外で止め、その封筒の `display` をそのまま出す | — |
 

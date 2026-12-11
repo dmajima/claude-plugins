@@ -6,6 +6,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import json
 import os
+import re
 import shutil
 import tempfile
 import unittest
@@ -156,11 +157,18 @@ class Knowledge(TempFiles):
         self.assertEqual(knowledge.field("sources", source, "interval_days"), 35)
         entry = {"package": "x", "compromised_versions": ["1.0.0"]}
         self.assertEqual((knowledge.field("compromised", entry, "name"), knowledge.field("compromised", entry, "versions")), ("x", ["1.0.0"]))
-        klass = {"id": "STATIC-01", "mode": "static_only", "whc": ["H"], "methods": []}
+        klass = {"id": "STATIC-01", "mode": "static_only", "methods": []}
         self.assertEqual(
-            [knowledge.field("dynamic-classes", klass, name) for name in ("class_id", "kind", "static_only", "health_check", "derive")],
-            ["STATIC-01", "static_only", True, ["H"], None],
+            [knowledge.field("dynamic-classes", klass, name) for name in ("class_id", "kind", "static_only", "derive")],
+            ["STATIC-01", "static_only", True, None],
         )
+        # U25: ウェブ健康診断仕様は参考のみ。5.14 の health_check を資産の欄（whc・health_check）に対応させない
+        self.assertIsNone(knowledge.field("dynamic-classes", dict(klass, whc=["H"]), "health_check"))
+        self.assertNotIn("health_check", knowledge.LOGICAL["viewpoints"])
+        self.assertNotIn("health_check", knowledge.LOGICAL["dynamic-classes"])
+        # U25: 出典の 5.14 の terms_ok は使わず、許容する用途（use）を引く
+        self.assertEqual(knowledge.field("sources", dict(source, use="reference_only"), "use"), "reference_only")
+        self.assertNotIn("terms_ok", knowledge.LOGICAL["sources"])
 
     def test_rule_languages(self):
         data = {
@@ -180,13 +188,44 @@ class Knowledge(TempFiles):
         with self.assertRaises(knowledge.KnowledgeError):
             knowledge.seed_languages({"seeds": {}})
 
+    def test_dynamic_classes_wording(self):
+        # 動的確認のクラス表は今の振る舞いだけを書く（将来の版の予定〔0.2.0〕を書かない）。資産の区分は画面の区分の名
+        # （「自分または自社の資産」「受託開発先の顧客の資産」）で書き、旧い名（自身・自社）を使わない。本番の扱いの鍵は production
+        data = knowledge.load("dynamic-classes")
+        text = json.dumps(data, ensure_ascii=False)
+        for word in ("0.2.0", "自身・自社", "production_0_2_0"):
+            self.assertNotIn(word, text)
+        self.assertIn("自分または自社の資産", data["common_preconditions"][0])
+        for item in knowledge.items("dynamic-classes", data):
+            if item.get("mode") in ("passive", "active"):
+                with self.subTest(class_id=item.get("id")):
+                    self.assertTrue(isinstance(item.get("production"), str) and item["production"].startswith("本番"))
+
+    def test_todokede_without_severity_table(self):
+        # LD-134 の (3): 届出状況の付表 2 は書誌だけ（深刻度の表を持たない）。対応表と CWE の IPA 項目にも深刻度の語（高・中・低）を書かない
+        data = knowledge.load("standards")
+        self.assertNotIn("ipa_todokede_severity", data)
+        self.assertFalse(set(("high", "medium", "low")) & set(data["ipa_todokede_ref"]))
+        self.assertEqual(knowledge.lint("standards", data), [])
+        severity = re.compile(r"（(?:高|中|低)）")
+        for row in data["ipa_crosswalk"]["rows"]:
+            self.assertFalse(severity.search(row.get("todokede") or ""), row)
+        for item in knowledge.items("standards", data):
+            for value in item.get("ipa_items") or []:
+                with self.subTest(standard=item["id"]):
+                    self.assertFalse(value.startswith("届出: ") and severity.search(value), value)
+
     def test_real_assets(self):
         for name in knowledge.ASSETS:
             with self.subTest(name=name):
                 # 配布物の資産が無いときは skip せず失敗にする（LD-63 の (2)）
                 self.assertTrue(os.path.isfile(knowledge.asset_path(name)), "知識資産がありません（配布物の欠け）: " + name)
                 data = knowledge.load(name)
-                self.assertTrue(knowledge.items(name, data) or knowledge.tables(name, data))
+                if name == "compromised":
+                    # 既知の侵害版の一覧は、持ち主の判定で「使う」となった項目だけで、0.1.0 は 0 件（U26）。配列があることだけを確かめる
+                    self.assertIsInstance(data.get("entries"), list)
+                else:
+                    self.assertTrue(knowledge.items(name, data) or knowledge.tables(name, data))
                 self.assertEqual(knowledge.lint(name, data), [])
                 if name == "viewpoints-seeds":
                     self.assertTrue(set(knowledge.seed_languages(data)) <= set(knowledge.SEED_LANGUAGES))

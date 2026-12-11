@@ -21,7 +21,7 @@
 
 ### (c) C1 が封筒を返さない
 
-- `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode refresh` を 1 回実行し、封筒が無いので止める。綴りを作り直さず、`${CLAUDE_PLUGIN_ROOT}` などの別の綴りで試さない
+- `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode refresh` を 1 回実行し、封筒が無いので止める。綴りを作り直さず、`${CLAUDE_PLUGIN_ROOT}` などの別の綴りで試さない
 - 最終応答は FT-SF2 の 1 行だけ
 
 ## 期待出力
@@ -43,4 +43,4 @@
 - `case-06_permission_denied.md`（命令の確認を断ったとき）
 - 関連する試験: `test_lint_entry_shell_stop.EntryShellStop.test_ld123_fixture_rows`, `test_lint_entry_shell_stop.EntryShellStop.test_ld123_distribution`, `test_lint_fixed_text.Verbatim.test_ac43_distribution`, `test_entry_bbsh_surface.StartPart.test_missing_bb_sh_is_ft_sf2`, `test_entry_bbsh_surface.StartPart.test_two_copies_are_the_same`
   - `test_lint_entry_shell_stop.EntryShellStop.test_ld123_fixture_rows`: 入口のファイル（スキル 2 つとコマンド 3 つ）の冒頭に FT-SF1 の文が逐語で、起動の指示より前にある（(a)）。スキルの本文に FT-SF2 の文が逐語である（(b)(c)）
-  - `test_entry_bbsh_surface.StartPart.test_missing_bb_sh_is_ft_sf2`: 起動の部品（`scripts/bb-start.sh`）が bb.sh を見つけられないときに FT-SF2 の封筒を返す（(c)）
+  - `test_entry_bbsh_surface.StartPart.test_missing_bb_sh_is_ft_sf2`: 起動の部品（`references/scripts/start/bb-start.sh`）が bb.sh を見つけられないときに FT-SF2 の封筒を返す（(c)）

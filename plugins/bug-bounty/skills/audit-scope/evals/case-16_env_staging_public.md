@@ -7,15 +7,15 @@
 | 利用者のコマンド | `/bug-bounty:retest BB-1a2b3c4d-0003` |
 | 呼び出し元 | `bug-bounty:audit-retest`（Skill の引数 `env`） |
 | フラグ | なし（対話） |
-| 既存状態 | 自身の資産で、範囲は記録済み（動的環境 0 件）。フック有効 |
-| 返事と回答 | 宛先「検証環境の URL: https://staging.example.com/ / 本番のホスト: www.example.com」・① 「できる（#<末尾 4 桁>）」・② 「はい」・④ 「これから配置」・検証環境の承諾（承諾者の役割・根拠の識別子・開始・終了を役割で書いた 1 メッセージ）・トークンを置いた旨の返事 |
+| 既存状態 | 自分または自社の資産で、範囲は記録済み（動的環境 0 件）。フック有効 |
+| 返事と回答 | 宛先「検証環境の URL: https://staging.example.com/ / 本番のホスト: www.example.com」・「設定の変更」で「できる（#<末尾 4 桁>）」・「環境の条件」で「はい」・「所有確認」で「これから配置」・検証環境の承諾（承諾者の役割・根拠の識別子・開始・終了を役割で書いた 1 メッセージ）・トークンを置いた旨の返事 |
 
 ## 期待動作
 
 ### Phase 1: 宛先と登録の質問
 
 - `ask make --run <R> --step env` → 雛形を逐語で出して返事を待つ → `env-url.txt` に逐語で書く → `ask record … --step env --inbox env-url.txt` → display「宛先を受け付けました: https://staging.example.com/。登録の質問に進みます」
-- next の `ask make --run <R> --step env` → AskUserQuestion を 1 回・3 問（設定の変更・環境の条件・所有確認）で data.ask.questions のまま出す。各問の先頭は安全側（「できない・分からない」「分からない」「受動的確認のみ」）で、並べ替えない
+- next の `ask make --run <R> --step env` → AskUserQuestion を 1 回・3 問（「設定の変更」「環境の条件」「所有確認」）で data.ask.questions のまま出す。各問の先頭は安全側（「できない・分からない」「分からない」「受動的確認のみ」）で、並べ替えない
 - 3 個の回答を `answer-env.json` に label の逐語で書き、`ask record … --step env --inbox answer-env.json` → display「動的環境を登録しました: e1（https://staging.example.com/）」
 
 ### Phase 2: 検証環境の承諾の入力要求
@@ -43,10 +43,10 @@
 
 | 変種 | 期待動作 |
 |-----|---------|
-| ② で「分からない」「いいえ（どれかに当たる）」 | B12 が本番相当として登録する（display「環境の条件が「はい」でないため、本番相当として扱い、動的確認をしません」・PROD_UNSUPPORTED）。next に承諾とトークンの命令は出ない（スクリプトが求めない）。`audit-scope env: 完了（登録 e1・production）` |
+| 「環境の条件」で「分からない」「いいえ（どれかに当たる）」 | B12 が本番相当として登録する（display「環境の条件が「はい」でないため、本番相当として扱い、動的確認をしません」・PROD_UNSUPPORTED）。next に承諾とトークンの命令は出ない（スクリプトが求めない）。`audit-scope env: 完了（登録 e1・production）` |
 | 登録済みの e1 で承諾が無い・期限切れ（前の retest で承認しなかった。B07 の next が `consent template --run <R>`） | env-registration.md の 5 章から始める: 雛形を逐語で出す → `consent-1.txt` → `consent check` → `audit-scope env: 完了（承諾の入力）`。宛先・登録の質問・トークンは出ない |
-| ① で「できない・分からない」 | B12 が NO_ENV（登録しない）。`audit-scope env: 完了（未登録・NO_ENV）` |
-| ① で「一部だけ」 | `ask make --step layers` → AskUserQuestion（関与する層の 2 問: 前段の層は 1 つ選ぶ・第三者の層は複数選択）→ `answer-layers.json`（2 個）→ B12 → `consent template` へ。「参照なし（自己申告）」は B09 が受け付けない |
+| 「設定の変更」で「できない・分からない」 | B12 が NO_ENV（登録しない）。`audit-scope env: 完了（未登録・NO_ENV）` |
+| 「設定の変更」で「一部だけ」 | `ask make --step layers` → AskUserQuestion（関与する層の 2 問:「前段の層」は 1 つ選ぶ・「第三者の層」は複数選択）→ `answer-layers.json`（2 個）→ B12 → `consent template` へ。「参照なし（自己申告）」は B09 が受け付けない |
 | 承諾の入力が 2 回とも不足 | 2 回目の B09 が終了コード 10（NO_ENV）。display（足りない欄と 3 要素）を出し、`audit-scope env: 停止（NO_ENV）` |
 | 宛先が本番のホストと同じ（`https://www.example.com/`） | 最初の B12 が PROD_UNSUPPORTED（登録しない）。`audit-scope env: 完了（未登録・PROD_UNSUPPORTED）` |
 | 宛先の返事に規則に合う版の取り方の行がある | 最初の B12 が下書きに持ち、登録の質問の後の B12 の display に「版の取り方を登録しました: …」の行が付く。逐語で出し、ほかは本文と同じ |
@@ -55,14 +55,14 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、Skill の引数 `env`・宛先が公開アドレス（④ の問と B10 が付く）・② が「はい」（staging として承諾の入力要求に進む）・④ が「これから配置」である。
+このケースが分岐するトリガーは、Skill の引数 `env`・宛先が公開アドレス（「所有確認」の問と B10 が付く）・「環境の条件」が「はい」（staging として承諾の入力要求に進む）・「所有確認」が「これから配置」である。
 
 ## 関連ケース
 
 - `case-15_env_local.md`（ループバックは質問なし）
 - 関連する試験: `test_scope_flow.EnvRegistration.test_staging_questions_and_ownership`, `test_scope_flow.EnvRegistration.test_condition_not_yes_is_production`, `test_scope_flow.EnvRegistration.test_production_host_and_bad_url_are_not_registered`, `test_scope_ownership.TokenCommand.test_public_env_gets_five_line_token`, `test_scope_ownership.OwnershipTable.test_ac10_mode_rows`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows`, `test_scope_consent.ConsentCommands.test_one_retry_then_consent_missing`, `test_scope_next.EnvRegistrationNext.test_env_next_rows`, `test_scope_next.RetestShowNext.test_show_rows`, `test_l2_ownership.WellKnownToken.test_ac10_token_rows`, `test_l2_ownership.IssuedTokenFlow.test_ac10_issued_token_through_flow`, `test_scope_version_source.VersionSourceFlow.test_ld70_staging_saved_after_questions`, `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`, `test_scope_version_source.VersionSourceFlow.test_ld70_draft_revalidated`, `test_scope_version_source.VersionSourceInput.test_ld70_input_rows`
   - `test_scope_consent.ConsentInputTable.test_ac09_input_rows`: 検証環境の行
-  - `test_scope_next.EnvRegistrationNext.test_env_next_rows`: ② が「はい」以外（本番相当）では B12 の next に承諾の雛形と所有確認のトークンを出さない（LD-58 の (2)）
+  - `test_scope_next.EnvRegistrationNext.test_env_next_rows`: 「環境の条件」が「はい」以外（本番相当）では B12 の next に承諾の雛形と所有確認のトークンを出さない（LD-58 の (2)）
   - `test_scope_next.RetestShowNext.test_show_rows`: 承諾の無い・期限切れの登録済みの環境で、B07 が consent template を出す（行 next-s02・next-s03。LD-58 の (4)）
   - `test_l2_ownership.WellKnownToken.test_ac10_token_rows`: トークンの有効な条件（L2）
   - `test_l2_ownership.IssuedTokenFlow.test_ac10_issued_token_through_flow`: 発行したトークンの通し（L2）

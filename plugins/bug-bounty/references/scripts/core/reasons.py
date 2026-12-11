@@ -154,9 +154,19 @@ class ReasonBook(object):
         ids = self.detail_ids.get(code)
         if detail is not None and (ids is None or detail not in ids):
             raise ReasonError("一覧に無い細目: %s %s" % (code, detail))
-        next_text = item["next"] if not next_extra else item["next"] + " " + next_extra
+        next_text = join_next(item["next"], next_extra)
         rest = [other for other in self.sort(others) if other != code]
         return {"code": code, "detail": detail, "what": item["what"], "impact": impact, "next": next_text, "others": rest}
+
+
+def join_next(base, extra):
+    """次の手段の逐語（base）の後ろに、場面の文（extra）を足す。extra が括弧で始まるときは base に続け、ほかは「。」で区切って
+    別の文にする（audit の引数の一覧と retest の引数の一覧のように、2 つの文が空白 1 つでつながって 1 つに読めないようにする）"""
+    if not extra:
+        return base
+    if extra.startswith("（") or base.endswith("。"):
+        return base + extra
+    return base + "。" + extra
 
 
 def load_book(path=None):

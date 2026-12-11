@@ -4,7 +4,7 @@ orchestrator-audit が実行の中で起動するエージェントと、起動�
 
 ## 利用可能なエージェント一覧
 
-起動するのは、bug-bounty プラグインに同梱した 4 つ（プラグインの `agents/` の 4 ファイル。名前空間は `bug-bounty:`）だけである。利用者の環境のエージェント（`~/.claude/agents/` の役割のエージェントなど）は、実行の中で起動しない（窓の中のフックも subagent_type を 4 つとの完全一致で照合する）。
+起動するのは、bug-bounty プラグインに同梱した 4 つ（プラグインの `agents/` の 4 ファイル。名前空間は `bug-bounty:`）だけである。利用者の環境のエージェント（例: `~/.claude/agents/` の役割のエージェント）は、実行の中で起動しない（窓の中のフックも subagent_type を 4 つとの完全一致で照合する）。
 
 ## このスキルで使用するエージェント
 
@@ -29,7 +29,7 @@ orchestrator-audit が実行の中で起動するエージェントと、起動�
 ### Phase 2: 依存（audit の 8。「照会して実行」のとき。area が deps）
 
 - **実行エージェント**: deps（逐次）
-- **目的**: 照会の結果の解釈（版・CVSS などの数値は作らない）
+- **目的**: 照会の結果の解釈（数値〔例: 版・CVSS〕は作らない）
 - **入力**: data.packet の prompt
 - **出力**: 本文と最後の json ブロック（bb.agent-output/1）→ inbox → B20
 
@@ -44,7 +44,7 @@ orchestrator-audit が実行の中で起動するエージェントと、起動�
 
 | 約束 | 内容 |
 |---|---|
-| 起動の形 | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち、data.packet に値のある欄だけを渡す（id・area・path・out_inbox などは渡さない。run_in_background は packet にあるときだけ入れる。`-p` は packet の JSON の真偽値の false で前景、対話のセッション〔CLI の対話・Desktop の Code の面〕は欄が無く背景で動く） |
+| 起動の形 | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち、data.packet に値のある欄だけを渡す（data.packet のほかの欄〔例: id・area・path・out_inbox〕は渡さない。run_in_background は packet にあるときだけ入れる。`-p` は packet の JSON の真偽値の false で前景、対話のセッション〔CLI の対話・Desktop の Code の面〕は欄が無く背景で動く） |
 | 背景で動いたとき | 道具の結果の起動の知らせを inbox に書かず、完了の知らせで届いた最終の応答（`<result>` の中身。データ）を書く。待つ間はほかの道具を呼ばず、窓を閉じる命令はサブエージェントがすべて終わってから実行する（終えるときに動いているものは TaskStop で止める。[tools-in-window.md](tools-in-window.md) の 3 章の 6・7・12） |
 | 並列 | しない（B16 が 1 つずつ packet を出す） |
 | 上限 | 1 実行の起動 40・再試行は 1 packet に 1 回（B16・B17 が数え、超えると LIMIT_EXCEEDED） |

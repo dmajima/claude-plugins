@@ -136,8 +136,8 @@ class KnowledgeRules(unittest.TestCase):
 
 class StaticRedirectAndHeader(unittest.TestCase):
     """LD-60・LD-61: 開放リダイレクト（VP-ST-03）とヘッダ注入（VP-ASW-07）は audit の静的の観点で、3 言語の seed が候補を作る。
-    設定の packet の観点ではない。健康診断の (H)（VP-WHC-H）と (I)（VP-WHC-I）は retest の観点のまま。
-    能動の確認のクラスの観点（dynamic-classes.json。台帳の手掛かりの照合）に静的の観点が入っている"""
+    設定の packet の観点ではない。能動の確認のクラスの観点（dynamic-classes.json。台帳の手掛かりの照合）に静的の観点が入っている。
+    U25: IPA「ウェブ健康診断仕様」は参考のみで、観点表に健康診断の観点（VP-WHC-*）を持たない（retest の回帰は同じ観点で行う）"""
 
     def test_static_packet_viewpoints(self):
         rules = ruleset()
@@ -145,14 +145,13 @@ class StaticRedirectAndHeader(unittest.TestCase):
         config = work.area_viewpoints(rules, "config")
         classes = dict((knowledge.field("dynamic-classes", item, "class_id"), item.get("viewpoints") or [])
                        for item in knowledge.items("dynamic-classes"))
-        for class_id, vid, whc in (("DYN-A-REDIRECT", "VP-ST-03", "VP-WHC-H"), ("DYN-A-HDRINJ", "VP-ASW-07", "VP-WHC-I")):
+        for class_id, vid in (("DYN-A-REDIRECT", "VP-ST-03"), ("DYN-A-HDRINJ", "VP-ASW-07")):
             with self.subTest(viewpoint=vid):
                 self.assertIn(vid, static)
                 self.assertNotIn(vid, config)
                 self.assertIn(vid, classes[class_id])  # 台帳が static の手掛かりを捨てない
-                self.assertIn(whc, classes[class_id])
-                self.assertNotIn(whc, static)  # 健康診断の観点は retest の網羅に出す
-                self.assertEqual(rules.viewpoints[whc]["coverage_scope"], "retest")
+                self.assertIn("retest", rules.viewpoints[vid]["areas"])  # 回帰も同じ観点で行う
+                self.assertEqual(classes[class_id], [vid])
 
     def test_seeds_in_three_languages(self):
         rules = ruleset()
@@ -160,17 +159,16 @@ class StaticRedirectAndHeader(unittest.TestCase):
             with self.subTest(viewpoint=vid):
                 languages = set(rule.language for rule in rules.rules if vid in rule.viewpoints)
                 self.assertTrue({"python", "javascript", "csharp"} <= languages, languages)
-        self.assertFalse([rule.rule_id for rule in rules.rules if "VP-WHC-H" in rule.viewpoints])
+        self.assertFalse([rule.rule_id for rule in rules.rules if any(vid.startswith("VP-WHC") for vid in rule.viewpoints)])
 
     def test_redirect_standards(self):
         # LD-61 の (5): CWE-601 と A01:2025 が VP-ST-03 を指し、VP-ST-03 の根拠がその 2 つを持つ
         entries = dict((knowledge.field("standards", item, "id"), item) for item in knowledge.items("standards"))
         viewpoints = dict((item["id"], item) for item in knowledge.items("viewpoints"))
-        self.assertEqual(entries["CWE-601"]["viewpoints"], ["VP-ST-03", "VP-WHC-H"])
-        self.assertIn("IPA-WHC-H", entries["CWE-601"]["ipa_items"])
+        self.assertEqual(entries["CWE-601"]["viewpoints"], ["VP-ST-03"])
+        self.assertEqual(entries["CWE-601"]["ipa_items"], [])
         self.assertIsNone(entries["CWE-601"]["top25_2025_rank"])
         self.assertIn("VP-ST-03", entries["A01:2025"]["viewpoints"])
-        self.assertIn("VP-WHC-H", entries["A01:2025"]["viewpoints"])
         self.assertIn("CWE-601", knowledge.field("viewpoints", viewpoints["VP-ST-03"], "cwe"))
         self.assertIn("A01:2025", knowledge.field("viewpoints", viewpoints["VP-ST-03"], "owasp"))
         for item in viewpoints.values():  # 観点の根拠の基準の ID は standards.json にある
@@ -179,21 +177,28 @@ class StaticRedirectAndHeader(unittest.TestCase):
                     with self.subTest(viewpoint=item["id"], standard=sid):
                         self.assertIn(sid, entries)
 
-    def test_audit_and_retest_pairs(self):
-        # LD-61: 静的の観点と健康診断の観点の組（VP-ST-03 と VP-WHC-H、VP-ASW-07 と VP-WHC-I）は同じ形にする。
-        # 互いを related に持ち、同じ CWE を根拠に持ち、その CWE の行が両方を指し、OWASP の対応も一致する
-        entries = dict((knowledge.field("standards", item, "id"), item) for item in knowledge.items("standards"))
+    def test_whc_reference_only(self):
+        # U25（2026-12-12 の出典の利用条件の確認）: ウェブ健康診断仕様は参考のみ。観点表・動的確認のクラス・基準対応・付表に、
+        # 健康診断の観点（VP-WHC-*）・項目（IPA-WHC-*）・出典（SRC-IPA-WHC）・記号の欄（health_check・whc）・危険度の欄を持たない
+        sources = dict((item["id"], item) for item in knowledge.items("sources"))
+        self.assertEqual(sources["SRC-IPA-WHC"]["use"], "reference_only")
+        self.assertEqual(sources["SRC-IPA-WHC"]["affects"], [])
+        for name in ("viewpoints", "viewpoints-incidents", "standards", "dynamic-classes"):
+            with self.subTest(asset=name):
+                data = knowledge.load(name)
+                text = json.dumps(dict((key, value) for key, value in data.items() if key != "notices"), ensure_ascii=False)
+                for word in ("VP-WHC", "IPA-WHC", "SRC-IPA-WHC", '"health_check"', '"whc"', '"ipa_risk"', '"ipa_attack_type"', "健康診断"):
+                    self.assertNotIn(word, text)
         viewpoints = dict((item["id"], item) for item in knowledge.items("viewpoints"))
-        for audit, retest, cwe in (("VP-ST-03", "VP-WHC-H", "CWE-601"), ("VP-ASW-07", "VP-WHC-I", "CWE-113")):
-            with self.subTest(pair=audit + "・" + retest):
-                self.assertIn(retest, viewpoints[audit]["related"])
-                self.assertIn(audit, viewpoints[retest]["related"])
-                for vid in (audit, retest):
-                    self.assertIn(cwe, knowledge.field("viewpoints", viewpoints[vid], "cwe"))
-                    self.assertIn(vid, entries[cwe]["viewpoints"])
-                owasp = knowledge.field("viewpoints", viewpoints[audit], "owasp")
-                self.assertTrue(owasp)
-                self.assertEqual(owasp, knowledge.field("viewpoints", viewpoints[retest], "owasp"))
+        # 開放リダイレクトの上流の考え方の参照（方式 1）は VP-ST-03 が持つ（出典台帳の行も VP-ST-03）
+        self.assertEqual([item["path"] for item in viewpoints["VP-ST-03"]["upstream"]], ["skills/hunt-open-redirect/SKILL.md"])
+        # 受動の確認の観点の表（台帳の PASSIVE_RULES・probe の VIEWPOINT_RULES）は観点表にある観点だけを指す
+        from ledger import ledger as ledger_mod
+        from probe import probe_net
+        for table in (ledger_mod.PASSIVE_RULES, probe_net.VIEWPOINT_RULES):
+            for vid in table:
+                with self.subTest(viewpoint=vid):
+                    self.assertIn(vid, viewpoints)
 
 
 class Candidates(unittest.TestCase):

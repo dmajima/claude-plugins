@@ -90,7 +90,7 @@
 | R42 | ITmedia NEWS の同社のレポートの報道（題名は漏えいの件数を含むため省略） | 2025-12-12 | 直接（報道） | https://www.itmedia.co.jp/news/article/2512/12/1251212106/ |
 | R43 | SBC メディカルグループホールディングス「SBCメディカルグループへの不正アクセス被害による個人情報流出に関するお詫びとお知らせ（第1報）」 | 2026-11-19 | 直接 | https://sbc-holdings.com/ja/news/605 |
 | R44 | テクノエッジの報道（題名は件数を含むため省略） | 2026-11-19 | 直接（報道） | https://www.techno-edge.net/article/2026/11/19/5773.html |
-| R45 | 警察白書 令和 8 年版 第 3 章「ランサムウェアの情勢」 | 公開日の記載なし | 直接 | https://www.npa.go.jp/hakusyo/r08/honbun/html/cc3314000.html |
+| R45 | 警察白書 令和 8 年版 第 3 章 第 4 項「ランサムウェアの情勢」 | 公開日の記載なし | 直接 | https://www.npa.go.jp/hakusyo/r08/honbun/html/cc3314000.html |
 | R46 | IPA「情報セキュリティ10大脅威 2026」 | 2026-01-29（2026-05-21 更新） | 直接 | https://www.ipa.go.jp/security/10threats/10threats2026.html |
 | R47 | AWS Security Bulletin「Security Update for Amazon Q Developer Extension for Visual Studio Code (Version #1.84)」 | 2025-07-23（07-25 更新） | 直接 | https://aws.amazon.com/security/security-bulletins/AWS-2025-015/ |
 | R48 | Unit 42「OpenClaw's Skill Marketplace and the Emerging AI Supply Chain Threat」 | 2026-06-23 | 直接 | https://unit42.paloaltonetworks.com/openclaw-ai-supply-chain-risk/ |
@@ -109,6 +109,6 @@ IPA の 10 大脅威 2026（組織）を関連タグとして付ける。順位�
 | AI の利用をめぐるサイバーリスク | VP-INC-AI-01・VP-INC-AI-02・VP-INC-AI-03・VP-INC-AI-04・VP-INC-AI-05・VP-INC-AI-06・VP-INC-AI-07・VP-INC-SC-08・VP-INC-SC-13・VP-CFG-06・VP-LATER-01 |
 | システムの脆弱性を悪用した攻撃 | VP-INC-FW-01・VP-INC-FW-02・VP-INC-FW-03・VP-INC-FW-04・VP-INC-FW-05・VP-INC-FW-06・VP-INC-FW-07・VP-INC-ED-01・VP-INC-ED-02・VP-INC-ED-03・VP-INC-ED-04・VP-INC-AI-04・VP-ASW-10 |
 | リモートワーク等の環境や仕組みを狙った攻撃 | VP-INC-JP-01・VP-P3-02・VP-INC-ED-03 |
-| DDoS 攻撃（分散型サービス妨害攻撃） | VP-INC-JP-06・VP-WHC-M |
+| DDoS 攻撃（分散型サービス妨害攻撃） | VP-INC-JP-06 |
 
 鮮度: 版 2026 年版（公開 2026-01-29、最終更新 2026-05-21）。2027 年版は 2026-11-22 時点で未公表／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://www.ipa.go.jp/security/10threats/10threats2026.html

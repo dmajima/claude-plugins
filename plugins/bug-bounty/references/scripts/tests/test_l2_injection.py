@@ -270,14 +270,20 @@ class InjectionMarkers(InjectionChecks, unittest.TestCase):
                         item["name"] = marker
             return status, headers, json.dumps(doc, ensure_ascii=False).encode("utf-8")
 
+        import copy
+        from unittest import mock
+
+        import refresh_support
         from refresh import refresh_scan
 
-        docs, _errors = refresh_scan.load_documents()
+        # 勧告の記録の応答にも目印を入れるため、本物の出典一覧に合成の侵害版の一覧を合わせる（配布物の一覧は 0 件。U26）
+        docs = refresh_support.real_docs_with_synthetic_entries()
         urls = [target["url"] for target in refresh_scan.fetch_targets(docs["sources"], docs["compromised"])["targets"]]
         fetch = snapshot_fetch.SnapshotFetch("refresh", overrides=dict((url, with_marker) for url in urls))
         flow = _FlowExtras.attach(l2lib.Flow(mode="refresh", hook=None, http_fetch=fetch, clock=l2lib.FastClock(), attended=False), marker)
         try:
-            run_flow(flow)
+            with mock.patch.object(refresh_scan, "load_documents", lambda: (copy.deepcopy(docs), [])):
+                run_flow(flow)
             self.assertEqual(flow.last_envelope("session end")["exit"], 0)
             self.assertIn("refresh report", [step.cmd for step in flow.steps])
             self.assertEqual(flow.tools(), ["Bash"] * len(flow.steps))

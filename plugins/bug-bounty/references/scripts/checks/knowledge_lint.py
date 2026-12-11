@@ -7,6 +7,14 @@
 - tier は monthly・yearly・multiyear のどれかで、review_interval_days はその層の確認間隔（35・400・1,095）
 - next_review_due は last_reviewed + review_interval_days（更新の手順の 3。計算し直していない値を見つける）
 期限切れ（今日 > next_review_due）は違反にしない（止めない。refresh_scan の期限切れの一覧と報告書の鮮度の欄に出す。AC-27）。
+
+出典の利用条件（knowledge.terms。U25）: sources.json の各出典は、根拠の確認（terms_checked は今日より後でない日付・terms_status は
+空でない文字列・terms_urls は https:// で始まる URL の空でない配列）と許容する用途（use は core/knowledge.SOURCE_USES のどれか・
+use_scope と use_conditions は空でない文字列）を持つ。分ける前の欄（terms_ok・terms）は置かない。use が自動点検の用途
+（AUTO_FETCH_USES）でない出典（保留・不採用）は auto_check を true にしない。report_notice は置くなら空でない文字列。
+
+既知の侵害版の一覧（knowledge.compromised。U26）: compromised.json の entries の各項目は、持ち主の判定で「使う」となったもの
+だけ（adoption.verdict が use・adoption.decided は今日より後でない日付）。matching.enabled が false の項目（注記だけ）は置かない。
 """
 import sys
 
@@ -65,6 +73,63 @@ def freshness_problems(item, today):
     return problems
 
 
+def _text(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
+def terms_problems(item, today):
+    """出典 1 件の根拠の確認と許容する用途の違反の内容の一覧（U25）"""
+    problems = []
+    for name in knowledge.RETIRED_SOURCE_FIELDS:
+        if name in item:
+            problems.append("%s は使わない（根拠の確認と許容する用途の欄に分ける）" % name)
+    checked = _date(item.get("terms_checked"))
+    if checked is None:
+        problems.append("terms_checked が日付（YYYY-MM-DD）でない")
+    elif checked > today:
+        problems.append("terms_checked が今日より後（未来日は不正）")
+    if not _text(item.get("terms_status")):
+        problems.append("terms_status が空でない文字列でない")
+    urls = item.get("terms_urls")
+    if not isinstance(urls, list) or not urls or not all(isinstance(url, str) and url.startswith("https://") for url in urls):
+        problems.append("terms_urls が https:// で始まる URL の空でない配列でない")
+    use = item.get("use")
+    if use not in knowledge.SOURCE_USES:
+        problems.append("use が %s のどれでもない" % "・".join(knowledge.SOURCE_USES))
+    for name in ("use_scope", "use_conditions"):
+        if not _text(item.get(name)):
+            problems.append("%s が空でない文字列でない" % name)
+    if item.get("auto_check") is True and use in knowledge.SOURCE_USES and use not in knowledge.AUTO_FETCH_USES:
+        problems.append("use が %s の出典の auto_check が true（自動点検は %s だけ）" % (use, "・".join(knowledge.AUTO_FETCH_USES)))
+    if "report_notice" in item and not _text(item.get("report_notice")):
+        problems.append("report_notice が空でない文字列でない")
+    return problems
+
+
+def adoption_problems(entry, today):
+    """既知の侵害版の 1 項目の違反の内容の一覧（U26。持ち主の判定で「使う」となった項目だけを置く）"""
+    problems = []
+    adoption = entry.get("adoption")
+    if not isinstance(adoption, dict) or adoption.get("verdict") != "use":
+        problems.append("adoption.verdict が use でない（持ち主の判定で「使う」となった項目だけを置く）")
+    else:
+        decided = _date(adoption.get("decided"))
+        if decided is None:
+            problems.append("adoption.decided が日付（YYYY-MM-DD）でない")
+        elif decided > today:
+            problems.append("adoption.decided が今日より後（未来日は不正）")
+    matching = entry.get("matching")
+    if isinstance(matching, dict) and matching.get("enabled") is not True:
+        problems.append("matching.enabled が true でない（照合に使わない注記だけの項目は置かない）")
+    return problems
+
+
+CONTENT_RULES = {
+    "sources": ("knowledge.terms", terms_problems),
+    "compromised": ("knowledge.compromised", adoption_problems),
+}
+
+
 def check(root=None, today=None):
     """today（datetime.date）を渡さなければ端末の今日の日付"""
     root = distribution.pin(root)
@@ -78,17 +143,21 @@ def check(root=None, today=None):
             continue
         try:
             data = json.loads(text)
-            rows = [(str(item.get("id", "#%d" % index)), item) for index, item in enumerate(knowledge.items(name, data))]
-            rows += list(knowledge.tables(name, data))
+            items = [(str(item.get("id", "#%d" % index)), item) for index, item in enumerate(knowledge.items(name, data))]
+            rows = items + list(knowledge.tables(name, data))
         except (ValueError, knowledge.KnowledgeError, AttributeError):
             problems.append(distribution.violation(rel, 0, "knowledge.asset", "知識資産を読めないか、項目の配列が無い"))
             continue
-        for where, item in rows:
-            details = freshness_problems(item, today)
+        rule = CONTENT_RULES.get(name)
+        for position, (where, item) in enumerate(rows):
+            details = [("knowledge.freshness", detail) for detail in freshness_problems(item, today)]
+            # 内容の規則は項目（配列の要素）にだけ当てる（表の全体には当てない）
+            if rule is not None and position < len(items):
+                details += [(rule[0], detail) for detail in rule[1](item, today)]
             if not details:
                 continue
             found = text.find('"id": "%s"' % where)
             line = distribution.line_of(text, found) if found >= 0 else 0
-            for detail in details:
-                problems.append(distribution.violation(rel, line, "knowledge.freshness", "%s: %s" % (where, detail)))
+            for rule_name, detail in details:
+                problems.append(distribution.violation(rel, line, rule_name, "%s: %s" % (where, detail)))
     return problems

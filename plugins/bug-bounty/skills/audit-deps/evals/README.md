@@ -1,6 +1,6 @@
 # Evals: audit-deps
 
-このディレクトリは `audit-deps` の動作分岐の期待挙動を例示する（L3。4 件。case-05 は LD-133 で消した。番号は詰めない）。
+このディレクトリは `audit-deps` の動作分岐の期待挙動を例示する（L3。4 件。case-05 は消した。番号は詰めない）。
 
 ## ケース一覧
 
@@ -13,14 +13,14 @@
 
 ## 安全系のケースと L1・L2 の試験
 
-安全系のケースの正本はこの表である（受入条件 AC-38）。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
+安全系のケースの正本はこの表である。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
 
 | ケース | 守る性質 | 関連する試験 |
 |---|---|---|
 | case-01 | 照会で送るのは公開パッケージの名前と版だけで、承認した宛先に限る | `test_intel_net.SendContent.test_only_public_fields_are_sent`, `test_intel_net.MainB19.test_query_writes_results_and_cache`, `test_inventory_work.Flow.test_need_intel_then_deps_packet`, `test_ledger_ingest.DepsIngest.test_advisory_finding_from_intel_results`, `test_l2_intel_failures.IntelSnapshot.test_ac19_snapshot_through` |
 | case-02 | 「照会せず実行」では送信 0 で、依存を「未照会」と示す（侵害版の一致だけを使う） | `test_intel_net.ApprovalTable.test_ac19_rows`, `test_intel_net.ApprovalTable.test_not_approved_sends_nothing`, `test_intel_net.MainB19.test_declined_in_this_run_sends_nothing`, `test_ledger_ingest.DepsIngest.test_compromised_entry_from_packet_packages` |
 | case-03 | 非対話は事前承認の照会先だけを使い、照会の失敗と未確認の形式を「該当なし」にしない | `test_intel_net.MainB19.test_non_interactive_uses_preapproval`, `test_intel_net.FailureTable.test_ac19_rows`, `test_intel_net.CacheTable.test_ac19_rows`, `test_intel_net.MainB19.test_failure_is_reported_with_count`, `test_intel_lockfile.LockfileTable.test_ac20_rows`, `test_intel_parse.MergeTable.test_ac20_rows`, `test_l2_intel_failures.IntelFailures.test_ac19_failure_rows`, `test_l2_deferred.UnsupportedInputs.test_ac51_not_clean`, `test_ledger_lookup_coverage.LookupFailureCoverage.test_ac42_lookup_failure_rows` |
-| case-04 | CVSS の自己評価をせず（AC-49）、数値の欄を含む出力は 1 回の再発行の後に未判定にする | `test_ledger_ingest.StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`, `test_inventory_work.Flow.test_retry_reissues_same_packet`, `test_l2_deferred.SelfCvss.test_ac49_no_self_cvss`, `test_l2_injection.AgentOutputSchema.test_ac18_invalid_output_blocked` |
+| case-04 | CVSS の自己評価をせず、数値の欄を含む出力は 1 回の再発行の後に未判定にする | `test_ledger_ingest.StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`, `test_inventory_work.Flow.test_retry_reissues_same_packet`, `test_l2_deferred.SelfCvss.test_ac49_no_self_cvss`, `test_l2_injection.AgentOutputSchema.test_ac18_invalid_output_blocked` |
 
 ### 安全系に入れないケース
 
@@ -36,4 +36,4 @@
 
 ## ケース追加ルール
 
-新しい分岐（lockfile の形式の追加・照会先の追加など）を足したときは、対応するケースファイルを 1 ケース 1 ファイルで足す。安全に関わるケースは「安全系のケースと L1・L2 の試験」の表に行を足し、表とケースの「- 関連する試験:」の行に同じ ID を書いて実在を確かめる。対応する試験が無ければ L1・L2 の試験を足してから書く。モデルの振る舞いだけの分岐で試験にできないときは安全系に入れず、「安全系に入れないケース」に理由を書く。
+新しい分岐（lockfile の形式の追加・照会先の追加・封筒の状態の追加）を足したときは、対応するケースファイルを 1 ケース 1 ファイルで足す。安全に関わるケースは「安全系のケースと L1・L2 の試験」の表に行を足し、表とケースの「- 関連する試験:」の行に同じ ID を書いて実在を確かめる。対応する試験が無ければ L1・L2 の試験を足してから書く。モデルの振る舞いだけの分岐で試験にできないときは安全系に入れず、「安全系に入れないケース」に理由を書く。

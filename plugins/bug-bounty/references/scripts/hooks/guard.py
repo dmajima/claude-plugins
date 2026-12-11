@@ -117,20 +117,40 @@ REASONS = {
     "deny.input_keys": "シェルの道具の入力に、許可名の一覧（input_keys）の外の欄があります",
     "deny.deadline": "フックの判定が時間内に終わりませんでした",
 }
+# 止めたときに停止ファイルの行を足す符号: 送信や bb.sh の外の命令に関わる止め（シェル・ネットワーク・MCP など送信の恐れのある道具。
+# Write の書き先の止めは UNC などのネットワークの場所を含むので足す。probe run の nonce と witness を含む）と、判定の失敗。guard.sh の
+# guard_deny（判定の失敗だけで呼ぶ）も同じ行を出す
+STOP_LINE_CODES = frozenset((
+    "deny.not_allowed", "deny.bash_form", "deny.input_keys", "deny.other_run", "deny.network_path", "deny.write_area",
+    "deny.nonce_unknown", "deny.nonce_used", "deny.witness_write",
+    "deny.input_limit", "deny.parse_error", "deny.base_mismatch", "deny.marker_missing", "deny.internal", "deny.deadline",
+))
+# 停止ファイルの行を足さない無害な止め（読み取りの範囲・欄の形・名前の不一致・Edit 系・窓の中の自己確認の命令。送信の恐れのある
+# 道具を動かしていない）。どちらの集合にも無い符号は、行を足す側に倒す（試験が REASONS の符号を 2 つの集合に分け切っていることを
+# 確かめる）
+QUIET_DENY_CODES = frozenset((
+    "deny.edit_family", "deny.canary", "deny.agent_read_scope", "deny.agent", "deny.agent_background",
+    "deny.ask_answers", "deny.ask_fields", "deny.skill",
+))
+# 停止ファイルの行（作ると、消すまで次の診断を始められないことを添える）。guard.sh の guard_deny と同じ形
+STOP_LINE = "送信を止める停止ファイル（作ると、消すまで次の診断を始められません）: %s/control/STOP（このセッションだけなら %s/control/%s/STOP）"
 OUTSIDE_LINES = {
     "pass.no_window": "bug-bounty: 窓の印が見つからないので、窓の外として扱います",
     "pass.marker_invalid": "bug-bounty: 窓の印が読めないか壊れているので、窓の外として扱います",
     "pass.expired": "bug-bounty: 窓の期限が切れているので、窓の外として扱います",
 }
+# 封印と /clear の持ち越しで止めたときの 2 行目（guard.sh の guard_seal_deny・guard_clear_deny・guard_no_session と同じ）。新しい
+# セッションの作り方（CLI は起動し直し・Claude Desktop は新しい会話）だけを書き、解除の方法・命令は書かない
+NEW_SESSION_LINE = "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）"
 # LD-87 の (2): 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。解除の方法・命令は書かない）
-SEAL_LINES = ("bug-bounty: 診断の後のセッションのため止めました（封印）", "新しいセッションで作業してください")
+SEAL_LINES = ("bug-bounty: 診断の後のセッションのため止めました（封印）", NEW_SESSION_LINE)
 # LD-132 の補い（M-1 の (b)）: 窓の印も封印も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
 # 持ち越しの記録（制御面の clear-handoff/ended）で止めたときの符号と 2 行の固定の文。判定は guard.sh の bash の段だけが行う（guard_clear_handoff・
 # guard_clear_deny。hook.jsonl には残らない）。文書と試験が使う。解除の方法・命令は書かない
 CLEAR_HANDOFF_CODE = "deny.clear_handoff"
 CLEAR_HANDOFF_LINES = (
     "bug-bounty: 同じ作業フォルダで、診断の窓か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）",
-    "新しいセッションで作業してください",
+    NEW_SESSION_LINE,
 )
 # 封印のモードで通す bb.sh の命令（封印した実行の B31 だけ）
 SEAL_END_FORM_ID = "B31"
@@ -912,18 +932,23 @@ def agent_context(data):
 # ---- 理由文と記録 ----
 
 
-def deny_lines(reason, deps, sid):
-    """止めたときの理由文（2 行）: 止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」・停止ファイルの場所。
-    許可形の命令（窓を閉じる命令を含む）は書かない（LD-56 の (1)）"""
-    base = safe_io.to_slash(paths.home_base(deps))
-    return [
-        DENY_HEAD + reason + DENY_TAIL,
-        "送信を止める停止ファイル: %s/control/STOP（このセッションだけなら %s/control/%s/STOP）" % (base, base, sid),
-    ]
+def shows_stop_line(code):
+    """止めた符号に停止ファイルの行を足すか（無害な止め〔QUIET_DENY_CODES〕だけ足さない）"""
+    return code not in QUIET_DENY_CODES
+
+
+def deny_lines(reason, deps, sid, code=None):
+    """止めたときの理由文: 止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」の 1 行と、送信の恐れのある止めと判定の失敗
+    （shows_stop_line）では停止ファイルの場所の行（STOP_LINE）。許可形の命令（窓を閉じる命令を含む）は書かない（LD-56 の (1)）"""
+    lines = [DENY_HEAD + reason + DENY_TAIL]
+    if shows_stop_line(code):
+        base = safe_io.to_slash(paths.home_base(deps))
+        lines.append(STOP_LINE % (base, base, sid))
+    return lines
 
 
 def _deny(code, deps, sid, reason_key=None):
-    return Decision(2, code, deny_lines(REASONS[reason_key or code], deps, sid))
+    return Decision(2, code, deny_lines(REASONS[reason_key or code], deps, sid, code))
 
 
 def hook_record(deps, tool, decision, command=None, tool_use_id=None, budget=None):
@@ -1624,7 +1649,13 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
             decision = decide_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, allow, budget)
     except Exception as exc:
         if phase == "window":
-            decision = Decision(2, "deny.internal", [DENY_HEAD + REASONS["deny.internal"] + "・" + exc.__class__.__name__ + DENY_TAIL])
+            reason = REASONS["deny.internal"] + "・" + exc.__class__.__name__
+            try:
+                # 判定の失敗なので停止ファイルの行も出す（基点を決められなければ 1 行だけ）
+                lines = deny_lines(reason, deps, sid, "deny.internal")
+            except Exception:
+                lines = [DENY_HEAD + reason + DENY_TAIL]
+            decision = Decision(2, "deny.internal", lines)
         elif phase == "answer":
             decision = Decision(0, "post.internal", ["bug-bounty: 回答の記録で想定外の失敗がありました（" + exc.__class__.__name__ + "。記録していません）"])
         else:

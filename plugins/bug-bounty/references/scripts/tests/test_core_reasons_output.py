@@ -7,6 +7,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 import io
 import json
 import os
+import re
 import unittest
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
@@ -14,7 +15,7 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
-from core import output, reasons  # noqa: E402
+from core import output, paths, reasons  # noqa: E402
 
 
 def entry(code, order, stage="item", since="0.1.0", impact=None, details=None):
@@ -78,6 +79,17 @@ class Order(unittest.TestCase):
         with self.assertRaises(reasons.ReasonError):
             MINI.stop("HOOK_NOT_CONFIRMED")
         self.assertTrue(MINI.stop("ARG_INVALID", next_extra="C:/t を絶対パスで指定").get("next").endswith("C:/t を絶対パスで指定"))
+        # 場面の文は「。」で区切った別の文として足す（2 つの一覧が空白 1 つでつながって読めないようにする）
+        self.assertEqual(MINI.stop("ARG_INVALID", next_extra="retest の有効な引数: x")["next"], "ARG_INVALID の次の手段。retest の有効な引数: x")
+
+    def test_join_next(self):
+        self.assertEqual(reasons.join_next("前の文", "足す文"), "前の文。足す文")
+        self.assertEqual(reasons.join_next("前の文。", "足す文"), "前の文。足す文")
+        # 括弧で始まる文は前の文に続ける
+        self.assertEqual(reasons.join_next("前の文", "（補足）"), "前の文（補足）")
+        for extra in (None, ""):
+            with self.subTest(extra=extra):
+                self.assertEqual(reasons.join_next("前の文", extra), "前の文")
 
     def test_details(self):
         self.assertEqual(MINI.stop("OUT_OF_RELEASE_SCOPE", impact="1 件", detail="lockfile_format")["detail"], "lockfile_format")
@@ -155,10 +167,83 @@ class Order(unittest.TestCase):
         self.assertEqual(book.stop("SURFACE_UNSUPPORTED", detail="entrypoint")["detail"], "entrypoint")
         self.assertIn("CLAUDE_CODE_ENTRYPOINT", surface_stop["what"])
         self.assertNotIn("Cowork", surface_stop["next"])
+        # 何が起きたかは括弧の中も含めて 1 文（bb.sh の BB_SU_WHAT と同じ文。一致は test_entry_bbsh_surface が見る）
+        self.assertNotIn("。", book.get("SURFACE_UNSUPPORTED")["what"])
         for code in ("PERMISSION_MODE", "CLIENT_TOO_OLD", "TOOL_MISSING"):
             with self.subTest(since=code):
                 with self.assertRaises(reasons.ReasonError):
                     book.check_emittable(code)
+
+
+# 画面の 3 行（何が起きたか / 影響 / 次の手段）の各行の文字数の上限
+LINE_MAX = 200
+OPEN_BRACKETS = "（〔「『【(["
+CLOSE_BRACKETS = "）〕」』】)]"
+
+
+def top_level_sentences(text):
+    """括弧の外の「。」で区切った文の数（末尾の「。」は区切りに数えない）"""
+    depth = 0
+    count = 1
+    for index, char in enumerate(text):
+        if char in OPEN_BRACKETS:
+            depth += 1
+        elif char in CLOSE_BRACKETS:
+            depth = max(0, depth - 1)
+        elif char == "。" and depth == 0 and index < len(text) - 1:
+            count += 1
+    return count
+
+
+class DisplayText(unittest.TestCase):
+    """x20 の UX の M11: この版で出す理由コードの 3 要素は、画面の 3 行の各 1 文に収める（長い手順は incident.md の章を示す）"""
+
+    def setUp(self):
+        self.book = reasons.load_book()
+        self.items = [item for _code, item in sorted(self.book.by_code.items()) if item["since"] == reasons.RELEASE]
+
+    def texts(self):
+        for item in self.items:
+            for key in ("what", "impact", "next"):
+                if item[key]:
+                    yield item["code"], key, item[key]
+
+    def test_each_line_is_one_sentence(self):
+        for code, key, text in self.texts():
+            with self.subTest(code=code, key=key):
+                self.assertEqual(top_level_sentences(text), 1, text)
+                self.assertLessEqual(len(text), LINE_MAX, text)
+                # 問の番号（丸数字）は画面に出さないので、理由の文でも使わない
+                self.assertIsNone(re.search("[①-⑳]", text), text)
+        self.assertEqual(top_level_sentences("前の文。後の文"), 2)
+        self.assertEqual(top_level_sentences("前の文（補足。補足）"), 1)
+
+    def test_incident_chapters_exist(self):
+        path = os.path.join(paths.references_root(), "ops", "incident.md")
+        with open(path, encoding="utf-8") as handle:
+            chapters = set(re.findall(r"^## (\d+)\. ", handle.read(), re.M))
+        cited = []
+        for code, key, text in self.texts():
+            for number in re.findall(r"references/ops/incident\.md の (\d+) 章", text):
+                cited.append(number)
+                with self.subTest(code=code, key=key, chapter=number):
+                    self.assertIn(number, chapters)
+        self.assertTrue(cited, "incident.md の章を示す次の手段がありません")
+
+    def test_answer_not_bound_does_not_blame_the_user(self):
+        item = self.book.get("ANSWER_NOT_BOUND")
+        self.assertIn("利用者の操作の誤りではない", item["what"])
+        self.assertIn("最初からやり直し", item["next"])
+        # 窓を開いた実行でだけ起きる（B03 が窓を開くときに封印を置く）ので、同じセッションではやり直せない
+        self.assertIn("新しいセッション", item["next"])
+        self.assertIn("CLI は Claude Code を起動し直し", item["next"])
+        self.assertIn("Claude Desktop は新しい会話", item["next"])
+        for key in ("what", "next"):
+            with self.subTest(key=key):
+                self.assertNotIn("inbox", item[key])
+
+    def test_arg_invalid_names_the_audit_list(self):
+        self.assertTrue(self.book.get("ARG_INVALID")["next"].startswith("audit の有効な引数: "))
 
 
 class Envelope(unittest.TestCase):

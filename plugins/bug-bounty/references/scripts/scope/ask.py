@@ -186,6 +186,15 @@ def _suffix(run_id):
     return "#" + run_id[-4:]
 
 
+# 選択肢の label の末尾の印（_suffix）が何かを、その選択肢の説明の末尾で示す文
+MARK_NOTE = "（%s はこの実行の印で、実行ごとに変わります）"
+
+
+def _marked(description, run_id):
+    """印（_suffix）を label に入れた選択肢の説明: 説明の末尾に印の説明（MARK_NOTE）を足す"""
+    return description + MARK_NOTE % _suffix(run_id)
+
+
 def _option(label, description, code):
     return {"label": label, "description": description}, code
 
@@ -322,12 +331,12 @@ def asset_questions(state, run_id, remote, acceptance, unreadable=False, rerun=N
     shown = "リモートを読めない" if unreadable else (remote or "リモートなし")
     first = _question(
         "asset_class",
-        "① 診断する対象の区分を選んでください。対象: %s（%s）。自社・自身の資産か、書面の承諾がある受託開発先の顧客の資産だけを診断します"
+        "診断する対象の区分を選んでください。対象: %s（%s）。自分または自社の資産か、書面の承諾がある受託開発先の顧客の資産だけを診断します"
         % (target, shown),
         "対象の区分",
         [
             _option("それ以外・分からない", "診断しません（承諾のない第三者の資産には使えません）", "unknown"),
-            _option("自分または自社の資産 " + _suffix(run_id), "自分か自社が管理する資産として診断します", "self"),
+            _option("自分または自社の資産 " + _suffix(run_id), _marked("自分か自社が管理する資産として診断します", run_id), "self"),
             _option("受託開発先の顧客の資産", "書面の承諾がある顧客の資産として診断します（静的を含めて承諾の記録が要ります）", "customer"),
         ],
     )
@@ -350,20 +359,27 @@ def _approval_option_texts(plan_doc, run_id, local):
             _option("中止", "診断を始めません", "abort"),
             _option(
                 "照会して実行（%d 宛先へ %d 件・%s）" % (len(intel["destinations"]), intel["public_count"], suffix),
-                "公開パッケージ %d 件の名前と版を %s へ送って診断します。ソースコードは送りません。%s%s"
-                % (intel["public_count"], destinations, note, declaration),
+                _marked(
+                    "公開パッケージ %d 件の名前と版を %s へ送って診断します。ソースコードは送りません。%s%s"
+                    % (intel["public_count"], destinations, note, declaration),
+                    run_id,
+                ),
                 "run_with_intel",
             ),
-            _option("照会せず実行（%s）" % suffix, "外部照会をせずに診断します（依存は「未照会」と表示します）。" + note + declaration, "run_without_intel"),
+            _option(
+                "照会せず実行（%s）" % suffix,
+                _marked("外部照会をせずに診断します（依存は「未照会」と表示します）。" + note + declaration, run_id),
+                "run_without_intel",
+            ),
         ]
     if plan_doc["mode"] == "scope":
         return [
             _option("中止", "範囲を登録しません", "abort"),
-            _option("登録する（%s）" % suffix, "範囲と承諾の記録を登録します。" + note + declaration, "run_without_intel"),
+            _option("登録する（%s）" % suffix, _marked("範囲と承諾の記録を登録します。" + note + declaration, run_id), "run_without_intel"),
         ]
     return [
         _option("中止", "診断を始めません", "abort"),
-        _option("実行（外部照会なし・%s）" % suffix, "外部照会をせずに診断します。" + note + declaration, "run_without_intel"),
+        _option("実行（外部照会なし・%s）" % suffix, _marked("外部照会をせずに診断します。" + note + declaration, run_id), "run_without_intel"),
     ]
 
 
@@ -384,7 +400,7 @@ def customer_questions(consent_input=None):
     return [
         _question(
             "approver",
-            "③ 承諾書で確かめた承諾者を選んでください（承諾者の権限と承諾書の真正性はプラグインでは確かめられず、申告の記録になります）",
+            "承諾書で確かめた承諾者を選んでください（承諾者の権限と承諾書の真正性はプラグインでは確かめられず、申告の記録になります）",
             "承諾者",
             [
                 _option("確認できない・分からない", "診断しません", "unknown"),
@@ -394,7 +410,7 @@ def customer_questions(consent_input=None):
         ),
         _question(
             "coverage",
-            "⑤ 承諾書%s・受託契約・NDA は、この診断の対象・種類（静的・依存・設定）・今日の日付を許していますか" % consent_points(consent_input),
+            "承諾書%s・受託契約・NDA は、この診断の対象・種類（静的・依存・設定）・今日の日付を許していますか" % consent_points(consent_input),
             "承諾書の範囲",
             [
                 _option("含まない・不明", "診断しません", "unknown"),
@@ -404,10 +420,14 @@ def customer_questions(consent_input=None):
         ),
         _question(
             "contract",
-            "⑥ 顧客との契約で確かめた項目をすべて選んでください（AI サービスでの処理の了解は必須です）",
+            "顧客との契約で確かめた項目をすべて選んでください（AI サービスでの処理の了解は必須です）",
             "契約の確認",
             [
-                _option("AI サービスでの処理", "対象のコード・結果を AI サービス（Claude Code の提供元）で処理してよい（必須）", "ai"),
+                _option(
+                    "AI サービスでの処理（必須）",
+                    "対象のコード・結果を AI サービス（Claude Code の提供元）で処理してよい（選ばないと診断を始めません）",
+                    "ai",
+                ),
                 _option("個人データの取り決め", "個人データの取り決めがある、または個人データを扱わない", "personal"),
                 _option("返却・削除の取り決め", "契約終了時の返却・削除の取り決めがある", "return"),
             ],
@@ -444,7 +464,7 @@ def rerun_question(diffs, run_id):
         "前回との差分",
         [
             _option("中止", "診断を始めません", "abort"),
-            _option("差分を確かめて続行（%s）" % _suffix(run_id), "差分を確かめました。続けて実行の承認に進みます", "continue"),
+            _option("差分を確かめて続行（%s）" % _suffix(run_id), _marked("差分を確かめました。続けて実行の承認に進みます", run_id), "continue"),
         ],
     )
 
@@ -465,17 +485,17 @@ def env_questions(draft, run_id):
     questions = [
         _question(
             "admin",
-            "① 自社の担当者が、%s の OS・Web サーバの設定を自分で変更できますか%s" % (host, env_destination_text(draft)),
+            "自社の担当者が、%s の OS・Web サーバの設定を自分で変更できますか%s" % (host, env_destination_text(draft)),
             "設定の変更",
             [
                 _option("できない・分からない", "動的確認をしません（環境を登録しません）", "no_or_unknown"),
                 _option("一部だけ", "関与する層を次に確かめます", "partial"),
-                _option("できる（%s）" % _suffix(run_id), "自社の担当者が設定を変更できます", "yes"),
+                _option("できる（%s）" % _suffix(run_id), _marked("自社の担当者が設定を変更できます", run_id), "yes"),
             ],
         ),
         _question(
             "condition",
-            "② この環境は、本番データの複製を含まず、実在の外部連携先に接続せず、本番とデータ・認証情報を共有していませんか",
+            "この環境は、本番データの複製を含まず、実在の外部連携先に接続せず、本番とデータ・認証情報を共有していませんか",
             "環境の条件",
             [
                 _option("分からない", "本番相当として扱い、動的確認をしません", "unknown"),
@@ -488,7 +508,7 @@ def env_questions(draft, run_id):
         questions.append(
             _question(
                 "ownership",
-                "④ 公開アドレスの所有確認の手段を選んでください（ドメインの管理の確認で、承諾の代わりではありません）",
+                "公開アドレスの所有確認の手段を選んでください（ドメインの管理の確認で、承諾の代わりではありません）",
                 "所有確認",
                 [
                     _option("受動的確認のみ", "トークンを置かず、受動的な確認だけを行います", "passive_only"),
@@ -567,7 +587,7 @@ def retest_questions(plan_doc, run_id, ask_target, run_doc=None, scope_doc=None)
             count = common.variant_plan(plan_doc, variant)["dynamic"]["count"]
             options.append(_option(variant["label"][:60], "指摘 %d 件を再確認します（要求 %d 件）" % (len(variant["finding_ids"]), count), "variant:%d" % index))
         if len(options) >= 2:
-            questions.append(_question("target", "① 再確認する対象を選んでください（既定は最新の報告の未解消すべて）", "再確認の対象", options))
+            questions.append(_question("target", "再確認する対象を選んでください（先頭の「中止」を選ぶと、再確認をしません）", "再確認の対象", options))
     host = netpolicy.parse_url(dynamic["requests"][0]["url"]).host
     declaration = " " + LOCAL_DECLARATION if dynamic["class"] == "local" else ""
     narrowed = bool(questions)
@@ -580,8 +600,11 @@ def retest_questions(plan_doc, run_id, ask_target, run_doc=None, scope_doc=None)
                 _option("実施しない", "動的確認をしません（静的の再検査は続けます）", "abort"),
                 _option(
                     "実施（%s へ GET/HEAD %s%d 件・%s）" % (host, "最大 " if narrowed else "", dynamic["count"], _suffix(run_id)),
-                    "計画のとおり GET と HEAD だけを送ります（%s最長 %d 秒。STOP ファイルで止められます）。この承認は記録で、権限の証明ではありません。%s"
-                    % ("① で選んだ対象の要求だけ。" if narrowed else "", dynamic["deadline_s"], declaration),
+                    _marked(
+                        "計画のとおり GET と HEAD だけを送ります（%s最長 %d 秒。STOP ファイルで止められます）。この承認は記録で、権限の証明ではありません。%s"
+                        % ("「再確認の対象」で選んだ対象の要求だけ。" if narrowed else "", dynamic["deadline_s"], declaration),
+                        run_id,
+                    ),
                     "run",
                 ),
             ],
@@ -1078,7 +1101,9 @@ def record_asset(deps, run_id, state, run_doc, record, answers):
     cmd = "ask record"
     code = _single(answers, "asset_class", "unknown")
     if code not in ("self", "customer"):
-        return common.stop_envelope(cmd, run_id, "ASSET_CLASS_UNKNOWN", display=["対象の区分が自社・自身でも承諾済みの顧客でもないため、診断しません"])
+        return common.stop_envelope(
+            cmd, run_id, "ASSET_CLASS_UNKNOWN", display=["対象の区分が「自分または自社の資産」でも「受託開発先の顧客の資産」でもないため、診断しません"]
+        )
     rerun = "rerun" in record["question_ids"]
     if rerun and _single(answers, "rerun", "abort") != "continue":
         # 確認中の ① の呼び出しに入れた前回からの差分の問
@@ -1101,9 +1126,9 @@ def record_asset(deps, run_id, state, run_doc, record, answers):
         scope_doc, _status, _loc = scope_guard.load_scope(deps, state, loc)
         if recorded_ok and scope_doc is not None and scope_doc["asset_class"] == "customer":
             flush_records(deps, run_id, loc)
-            return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客（記録済みの承諾を使います）"], next_=acceptance_next, data=data)
+            return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客の資産（記録済みの承諾を使います）"], next_=acceptance_next, data=data)
         next_steps = acceptance_next + [output.bash_next(entry, "consent template --run " + run_id)]
-        return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客。承諾の記録の入力に進みます"], next_=next_steps, data=data)
+        return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客の資産（承諾の記録の入力に進みます）"], next_=next_steps, data=data)
     loc = common.location(deps, state, asset_class="self", create=True)
     scope_doc, _status, loc = scope_guard.load_scope(deps, state, loc)
     remote, _remote_status = scope_guard.current_remote(deps, state)

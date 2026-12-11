@@ -11,9 +11,10 @@
 #   （3xx はそのまま応答として扱う）。SNI と証明書の検証は元の名前。プロキシは使わない（範囲に proxy があれば送らない）
 # - 応答本文は保存せず、標準出力に返さない。導出値（derived）だけを実行記録と probe-results.json に残す
 # - 再現の判定（LD-55）: probe がクラスごとに verdict（reproduced・not_reproduced・inconclusive）を決めて derived に入れる。
-#   受動（HEADERS・COOKIE・TLS）は derive の規則か観点 ID、能動（U10 の 6 クラス。AUTHZ は 0.1.x で送らない）は計画の
-#   要求のクエリの値の目印と観察の署名（references/safety/observe-signatures.json）。SQL 注入の比較は同じ指摘の 4 件
-#   （derive が役割）がそろってから同じ verdict を 4 行に書く。前提の崩れは precondition と inconclusive
+#   受動（HEADERS・COOKIE・TLS）は derive の規則か観点 ID、能動（XSS-REFL・REDIRECT・HDRINJ・ERROR。AUTHZ は要求を
+#   作らず送らない）は計画の要求のクエリの値の目印と観察の署名（エラー表示。references/safety/observe-signatures.json）。
+#   前提の崩れは precondition と inconclusive。SQL 注入とパス・トラバーサルは static_only（LD-134 の (2)）で、確認
+#   クラスの表に送るクラスが無いので、計画に紛れても送らない（OUT_OF_RELEASE_SCOPE）
 # - 計画の要求はそのまま送る（URL・値を作り直さない）。ヘッダ注入の確認だけは、クエリの値の中の符号化した改行を除いた写しで
 #   宛先を判定する（netpolicy はクエリの値の制御文字を拒むため。送るのは元の URL）
 # - 版の要求（finding_id なし・kind が version か確認クラスが VERSION）は環境の version_source で derived.version_id を取る
@@ -66,8 +67,6 @@ DERIVE_DEFAULTS = {
     "DYN-A-REDIRECT": "location",
     "DYN-A-ERROR": "error_markers",
     "DYN-A-XSS-REFL": "reflection",
-    "DYN-A-PATH": "fingerprint",
-    "DYN-A-SQLI-CMP": "fingerprint",
     "DYN-A-HDRINJ": "fingerprint",
     "DYN-A-AUTHZ": "status_only",
     OWNERSHIP_CLASS: "ownership_token",
@@ -76,20 +75,16 @@ DERIVE_IDS = ("headers", "cookies", "tls", "dirlist", "location", "error_markers
 
 # 能動の確認（U10・LD-54 の (3)）。要求は B24 が作った計画の URL をそのまま送り、probe は応答を観察して再現を判定する
 # （送る値を probe で作り直さない）。目印は要求のクエリの値から読む: XSS は < " ' を含む値、REDIRECT は .invalid で
-# 終わるホストの URL の値、HDRINJ は値の中の改行の後の「名前: 値」。ERROR と PATH は観察の署名
-# （references/safety/observe-signatures.json）。SQLI-CMP は同じ指摘の 4 件（derive が役割）を比べる
+# 終わるホストの URL の値、HDRINJ は値の中の改行の後の「名前: 値」。ERROR は観察の署名
+# （references/safety/observe-signatures.json）
 ACTIVE_OBSERVE = {
     "DYN-A-XSS-REFL": "xss",
     "DYN-A-REDIRECT": "redirect",
     "DYN-A-HDRINJ": "hdrinj",
     "DYN-A-ERROR": "error",
-    "DYN-A-SQLI-CMP": "sqli",
-    "DYN-A-PATH": "path",
 }
-# 0.1.0 では送らない確認クラス（U10: 認可は 0.1.x）
+# 送らない確認クラス（U10: 認可の確認は要求を作らず送らない）
 RELEASE_EXCLUDED_CLASSES = ("DYN-A-AUTHZ",)
-SQLI_CLASS = "DYN-A-SQLI-CMP"
-SQLI_ROLES = ("sqli_original", "sqli_original_repeat", "sqli_true", "sqli_false")
 HDRINJ_CLASS = "DYN-A-HDRINJ"
 # 版の識別子を取る要求（LD-55 の (2)。finding_id なし。kind が version か、確認クラスが VERSION）
 VERSION_CLASS = "VERSION"
@@ -113,7 +108,6 @@ VIEWPOINT_RULES = {
     "VP-ASW-09": "frame_protection",
     "VP-ASW-05": "csp_present",
     "VP-ASW-04": "cookie_secure",
-    "VP-WHC-K": "cookie_secure",
     "VP-IPA20-07": "https_valid",
 }
 # 2xx でだけ判断する規則（エラーやリダイレクトの応答のヘッダは表示する頁の設定と限らない）
@@ -853,10 +847,10 @@ def injected_headers(values):
 
 
 def active_verdict(kind, response, hmap, query, observe):
-    """能動の確認の (verdict, precondition)。kind は xss・redirect・hdrinj・error・path（sqli は群で決める）"""
+    """能動の確認の (verdict, precondition)。kind は xss・redirect・hdrinj・error"""
     status = response.status
-    if kind in ("error", "path"):
-        if observe.hits(kind, response.body):
+    if kind == "error":
+        if observe.hits("error", response.body):
             return "reproduced", None
         pre = status_precondition(status)
         if pre is not None:
@@ -893,33 +887,6 @@ def active_verdict(kind, response, hmap, query, observe):
     return "inconclusive", None
 
 
-def sqli_fingerprint(response):
-    """SQL 注入の比較の応答の特徴（状態コード・長さ・本文のハッシュ。本文は残さない）"""
-    return {"status": response.status, "bytes": len(response.body), "sha256": jsonio.sha256_hex(response.body)}
-
-
-def sqli_verdict(members):
-    """SQL 注入の比較（LD-54 の (3)）。members は {役割: 特徴か None（送れなかった・応答が無い）}。
-    元の値を 2 回送って揺れれば baseline_unstable。真が元と同じで偽が違えば再現。4 件がそろわなければ inconclusive"""
-    if any(role not in members for role in SQLI_ROLES):
-        return "inconclusive", None
-    if any(members[role] is None for role in SQLI_ROLES):
-        return "inconclusive", "unreachable"
-    for role in SQLI_ROLES:
-        pre = status_precondition(members[role]["status"])
-        if pre is not None:
-            return pre
-    original = members["sqli_original"]
-    if not 200 <= original["status"] <= 299 or original["bytes"] == 0:
-        # 元の値の応答に中身が無い（2xx でない・本文が空）と、比べても証拠にならない
-        return "inconclusive", None
-    if members["sqli_original_repeat"] != original:
-        return "inconclusive", "baseline_unstable"
-    if members["sqli_true"] == original and members["sqli_false"] != original:
-        return "reproduced", None
-    return "not_reproduced", None
-
-
 def observe_kind(item):
     """要求の観察の種類（version・能動の種類・passive）"""
     if is_version_request(item):
@@ -929,15 +896,13 @@ def observe_kind(item):
 
 def judgement(item, response, hmap, target, edge, env, observe=None, query=None):
     """judge が読む欄: verdict・origin_evidence・edge_signature・precondition・positive_control（0.1.0 は null）・version_id
-    （版の要求だけ）。SQL 注入の比較の verdict は群がそろってから Session が書き直す。query は送ったクエリ（既定は target）"""
+    （版の要求だけ）。query は送ったクエリ（既定は target）"""
     observe = observe or breaker.load_observe()
     kind = observe_kind(item)
     version_id = None
     if kind == "version":
         verdict, precondition = status_precondition(response.status) or ("inconclusive", None)
         version_id = version_of(env, response, hmap, target)
-    elif kind == "sqli":
-        verdict, precondition = "inconclusive", None
     elif kind == "passive":
         verdict, precondition = judge_rule(verdict_rule(item), response, hmap, target, item.get("observe_name"))
     else:
@@ -1098,9 +1063,6 @@ class Session(object):
         self.pii = pii
         self.observe = observe or breaker.load_observe()
         self.deadline_s = deadline_s
-        # SQL 注入の比較の群（finding_id → {members: {役割: 特徴か None}, pending: [書いていない result], invalid}）。
-        # 4 件の応答がそろってから同じ verdict を 4 行の result に書く（intent は送る前に書いて fsync する）
-        self.sqli_groups = {}
         self.requests = list(self.dynamic["requests"])[: netpolicy.MAX_REQUESTS]
         floor = netpolicy.interval_ms(self.klass) or netpolicy.INTERVAL_MS["staging"]
         self.interval_ms = max(int(self.dynamic["interval_ms"]), int(floor))
@@ -1129,58 +1091,11 @@ class Session(object):
         if self.stop is not None:
             return
         self.stop = {"reason": reason, "at": jsonio.iso_utc(self.deps.now()), "plan_item_id": plan_item_id, "recorded": True}
-        # まだ書いていない SQL 注入の比較の result を先に書く（群はそろわないので inconclusive）
-        self.flush_groups()
         try:
             run_log.append_stop(self.deps, self.log_ctx, reason)
         except Exception:
             self.stop["recorded"] = False
             output.note("実行記録に停止の行を書けませんでした")
-
-    # ---- SQL 注入の比較の群 ----
-
-    def _sqli_role(self, item):
-        if item.get("check_class") != SQLI_CLASS or item.get("finding_id") is None:
-            return None
-        return item.get("derive") if item.get("derive") in SQLI_ROLES else None
-
-    def _defer(self, item, role, request_id, status, elapsed_ms, derived, error, record, fingerprint):
-        """群の result を書かずに持つ。4 件がそろったら判定して書く。書けなければ False"""
-        group = self.sqli_groups.setdefault(item["finding_id"], {"members": {}, "pending": [], "invalid": False})
-        if role in group["members"] or (isinstance(derived, dict) and derived.get("kind") == "withheld"):
-            # 同じ役割が 2 件ある（計画の形の誤り）・他者のデータらしき応答（比べない）。群は判定しない
-            group["invalid"] = True
-        group["members"][role] = fingerprint
-        group["pending"].append((request_id, status, elapsed_ms, derived, error, record))
-        record.update({"status": status, "elapsed_ms": elapsed_ms, "error": error, "derived": derived})
-        if not group["invalid"] and all(name in group["members"] for name in SQLI_ROLES):
-            return self._write_group(item["finding_id"])
-        return True
-
-    def _write_group(self, finding_id):
-        group = self.sqli_groups.pop(finding_id, None)
-        if group is None:
-            return True
-        if group["invalid"]:
-            verdict, precondition = "inconclusive", None
-        else:
-            verdict, precondition = sqli_verdict(group["members"])
-        ok = True
-        for request_id, status, elapsed_ms, derived, error, record in group["pending"]:
-            if isinstance(derived, dict) and derived.get("kind") != "withheld" and not derived.get("edge_signature"):
-                derived["verdict"] = verdict
-                derived["precondition"] = precondition
-            if ok and not self._result(request_id, status, elapsed_ms, derived, error, record):
-                ok = False
-        return ok
-
-    def flush_groups(self):
-        """そろわなかった群の result を書く（inconclusive）。書けなければ False"""
-        ok = True
-        for finding_id in list(self.sqli_groups):
-            if not self._write_group(finding_id):
-                ok = False
-        return ok
 
     def stop_code(self):
         if self.stop is not None and self.stop["reason"] in breaker.TRIPPING:
@@ -1243,7 +1158,7 @@ class Session(object):
                 return "class", "OUT_OF_SCOPE"
             return None
         if check_class in RELEASE_EXCLUDED_CLASSES:
-            # 認可の確認は 0.1.x（U10）
+            # 認可の確認は送らない（U10）
             return "class", "OUT_OF_RELEASE_SCOPE"
         found = self.classes.get(check_class)
         if found is None:
@@ -1377,24 +1292,17 @@ class Session(object):
         other = {}
         edge = {"block": [], "markers": []}
         status = None
-        fingerprint = None
         if response is not None:
             status = response.status
             try:
                 derived, edge, other = self._derive(item, target, response, send_query)
-                fingerprint = sqli_fingerprint(response)
             except Exception:
                 # 導出の失敗（想定外）。結果の行を残してから止める（呼び手が内部エラーとして扱う）
                 response = None
                 self._result(request_id, status, elapsed_ms, None, "derive_failed", record)
                 raise
             response = None
-        role = self._sqli_role(item)
-        if role is not None and error != "connect":
-            # SQL 注入の比較は 4 件の応答がそろってから同じ verdict を書く
-            written = self._defer(item, role, request_id, status, elapsed_ms, derived, error, record, fingerprint)
-        else:
-            written = self._result(request_id, status, elapsed_ms, derived, error, record)
+        written = self._result(request_id, status, elapsed_ms, derived, error, record)
         if not written:
             self.halt("write_failure", item.get("plan_item_id"))
             return "halted"
@@ -1444,12 +1352,6 @@ class Session(object):
                 result = self._verify_token(response)
                 self.ownership["result"] = result
                 derived["result"] = result
-            role = self._sqli_role(item)
-            if role is not None:
-                derived["role"] = role
-            if observe_kind(item) == "path":
-                # 当たった署名の ID だけ（読めたファイルの中身は残さない。エラー表示は markers に同じ ID がある）
-                derived["signatures"] = self.observe.hits("path", response.body)
         derived["edge"] = {"block": list(edge["block"]), "markers": list(edge["markers"])}
         return derived, edge, other
 
@@ -1479,20 +1381,11 @@ class Session(object):
 
     def run(self):
         self._resolve_production()
-        try:
-            for item in self.requests:
-                if self.stop is not None:
-                    self._skip(item, "stopped", self.stop_code())
-                    continue
-                self._one(item)
-        finally:
-            # そろわなかった SQL 注入の比較の群の result を書く（想定外の例外のときも、intent だけの行を残さない）
-            try:
-                written = self.flush_groups()
-            except Exception:
-                written = False
-            if not written and self.stop is None:
-                self.halt("write_failure")
+        for item in self.requests:
+            if self.stop is not None:
+                self._skip(item, "stopped", self.stop_code())
+                continue
+            self._one(item)
         return self
 
 

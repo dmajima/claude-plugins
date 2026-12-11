@@ -1,6 +1,6 @@
 ---
 name: audit-static
-description: bug-bounty の audit の内部スキル。work next が出す static-reviewer・finding-verifier の packet を 1 つずつ起動し、最終の応答を inbox に逐語で書いて ledger ingest に渡す（静的レビューと 7 問の関門の検証）。Use when bug-bounty:orchestrator-audit first receives a static or verify packet. SKIP when 利用者の直接の依頼・設定監査（audit-config）・依存の照会（audit-deps）。
+description: bug-bounty の audit で、コードの静的レビュー（static-reviewer）と 7 問の関門の検証（finding-verifier）を起動し、応答を逐語で台帳に取り込ませる内部スキル。orchestrator-audit が呼ぶ。Use when bug-bounty:orchestrator-audit receives a static or verify task. SKIP when 利用者の直接の依頼（/bug-bounty:audit を案内）・設定監査（audit-config）・依存の照会（audit-deps）・報告書（audit-report）。
 user-invocable: false
 ---
 
@@ -37,6 +37,8 @@ bug-bounty の audit の診断と検証の段（B16 `work next` → Agent → in
 - retest（B16 の packet が出ない。→ `bug-bounty:audit-retest`）
 - 承諾のない第三者の資産の調査・報奨金の報告書の作成・攻撃の手順の作成・本番への送信（どのスキルでも行わない）
 
+description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `bug-bounty:orchestrator-audit` から Skill で呼ばれる。利用者の依頼は `/bug-bounty:audit` へ案内する）。
+
 ## 前提
 
 呼び出し前に以下が済んでいること:
@@ -72,7 +74,7 @@ bug-bounty の audit の診断と検証の段（B16 `work next` → Agent → in
 - 出力: エージェントの最終の応答
 - 参照: [references/agents.md](references/agents.md)
 
-Agent の 4 つの欄（`description`・`prompt`・`subagent_type`・`run_in_background`）のうち、`data.packet` に値のある欄だけを渡して呼ぶ（`id`・`area`・`path`・`out_inbox` などは渡さない）。値を書き換えない。subagent_type が `bug-bounty:` 付きの 4 つの名前のどれとも一致しなければ起動せず、呼び出し元の扱いに戻る。フックに止められたときは [references/procedures.md](references/procedures.md) の 6 章に従う。
+Agent の 4 つの欄（`description`・`prompt`・`subagent_type`・`run_in_background`）のうち、`data.packet` に値のある欄だけを渡して呼ぶ（`data.packet` のほかの欄〔例: `id`・`area`・`path`・`out_inbox`〕は渡さない）。値を書き換えない。subagent_type が `bug-bounty:` 付きの 4 つの名前のどれとも一致しなければ起動せず、呼び出し元の扱いに戻る。フックに止められたときは [references/procedures.md](references/procedures.md) の 6 章に従う。
 
 ### 3. 最終の応答を inbox に書く
 

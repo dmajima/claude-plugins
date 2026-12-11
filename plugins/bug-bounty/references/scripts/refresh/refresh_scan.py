@@ -7,8 +7,9 @@
   next_review_due より後なら期限切れ（当日は期限内）。欄の欠け・日付の形の誤り・未来の確認日・
   last_reviewed + review_interval_days と next_review_due の不一致は「欄の不正」。どちらも止めない
 - 許可リスト（fetch_targets）: 点検の取得先は、sources.json の auto_check が true で、取得方法が構造化（api・atom）で、
-  利用条件の確認が yes の出典の fetch_urls と、compromised.json の check_urls（その取り出しの型を extract に持つ
-  同じ条件の出典があるもの）だけ。URL は取り出しの型（EXTRACTORS）の形に全体一致するものだけ。refresh_net もこれを使う
+  許容する用途（use）が core.knowledge.AUTO_FETCH_USES（適合・条件付き適合・参考のみ）の出典の fetch_urls と、
+  compromised.json の check_urls（その取り出しの型を extract に持つ同じ条件の出典があるもの）だけ。保留・不採用・用途の
+  記録の無い出典は取得しない（U25）。URL は取り出しの型（EXTRACTORS）の形に全体一致するものだけ。refresh_net もこれを使う
 - 報告（report）: 走査と取得の結果（refresh_net が作業フォルダに書いたもの）を合わせ、資料の項目を 4 区分（要更新・
   要確認・異常なし・点検不能）のちょうど 1 つに分け、先頭 1 行に状態（完了・一部失敗・失敗）と件数を出す。
   40 行以内・質問なし・資料への書き込みなし。取得した本文の自由文を出さない（版・日付・件数だけを出す）
@@ -135,8 +136,9 @@ PROC_MANUAL = "references/ops/check-refs.md の 2 章（手動確認の枠）"
 PROC_SOURCES = "references/knowledge/README.md の「自動点検の範囲」"
 
 CONFIRM_TEXT = {
-    "terms_unknown": "確認不能（利用条件が未確認のため取得していません。手動確認が必要）",
-    "terms_no": "確認不能（利用条件が自動取得を禁じるため取得していません。手動確認が必要）",
+    "use_unknown": "確認不能（許容する用途が記録されていないため取得していません。手動確認が必要）",
+    "use_on_hold": "確認不能（利用が保留の出典のため取得していません。手動確認が必要）",
+    "use_rejected": "確認不能（不採用の出典のため取得していません。再判定は手動確認）",
     "not_auto": "自動点検の対象外（手動確認が必要）",
     "config_mismatch": "確認不能（自動点検の設定と取得方法が合いません。手動確認が必要）",
     "no_targets": "確認不能（取得先がありません。fetch_urls と extract を確かめる）",
@@ -392,8 +394,9 @@ def url_record_id(extract, url):
 
 
 def eligible_source(item):
-    """自動で取得してよい出典か（auto_check が true・構造化・利用条件の確認が yes）"""
-    return item.get("auto_check") is True and item.get("fetch_method") in STRUCTURED_METHODS and item.get("terms_ok") == "yes"
+    """自動で取得してよい出典か（auto_check が true・構造化・許容する用途が AUTO_FETCH_USES）"""
+    return (item.get("auto_check") is True and item.get("fetch_method") in STRUCTURED_METHODS
+            and item.get("use") in knowledge.AUTO_FETCH_USES)
 
 
 def _add_target(targets, rejected, url, extract, source_id, entry_id, where, owner, index):
@@ -651,12 +654,15 @@ def _eval_source(ctx, sid, targets, outcome, changed_entries):
     item = ctx.sources[sid]
     structured = item.get("fetch_method") in STRUCTURED_METHODS
     auto = item.get("auto_check") is True
-    terms = item.get("terms_ok")
-    if structured and terms == "no":
-        finding["confirm"].append("terms_no")
+    use = item.get("use")
+    if structured and use == "rejected":
+        finding["confirm"].append("use_rejected")
         return finding
-    if structured and terms != "yes":
-        finding["confirm"].append("terms_unknown")
+    if structured and use == "on_hold":
+        finding["confirm"].append("use_on_hold")
+        return finding
+    if structured and use not in knowledge.AUTO_FETCH_USES:
+        finding["confirm"].append("use_unknown")
         return finding
     if structured and not auto:
         finding["confirm"].append("not_auto")
@@ -751,7 +757,7 @@ def _source_line(ctx, unit, finding, category):
             procedure = PROC_COMPROMISED
         else:
             parts.append(CONFIRM_TEXT[reason])
-            procedure = PROC_MANUAL if reason.startswith("terms") or reason == "not_auto" else PROC_SOURCES
+            procedure = PROC_MANUAL if reason.startswith("use_") or reason == "not_auto" else PROC_SOURCES
     if finding["manual"]:
         parts.append("確認不能（%s。手動確認が必要）" % _kinds_text(finding["manual"]))
         procedure = PROC_MANUAL

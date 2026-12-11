@@ -27,7 +27,8 @@ ITEM_PATHS = {
 TABLE_PATHS = {
     "viewpoints-seeds": (("seeds",),),
     "viewpoints-incidents": (("ipa_10t_2026_tags",),),
-    "standards": (("ipa_crosswalk",), ("ipa_todokede_severity",)),
+    # 届出状況の付表 2 は書誌だけ（ipa_todokede_ref。深刻度の表は持たない。LD-134 の (3)）
+    "standards": (("ipa_crosswalk",), ("ipa_todokede_ref",)),
 }
 # AC-27 の lint の欄（LD-51）
 FRESHNESS_FIELDS = ("version", "last_reviewed", "next_review_due", "source_urls", "tier", "review_interval_days")
@@ -37,6 +38,15 @@ TIER_DAYS = {"monthly": 35, "yearly": 400, "multiyear": 1095}
 SEED_LANGUAGES = ("python", "javascript", "typescript", "vue", "csharp")
 # 観点の means（成果物の値）→ 5.14 の method の値
 MEANS_LOGICAL = {"静的": "static", "依存": "deps", "設定": "config", "回帰": "regression"}
+# 出典の許容する用途（sources.json の use。U25: 2026-12-12 の利用条件の確認で、5.14 の terms_ok を根拠の確認〔terms_checked・
+# terms_status・terms_urls〕と許容する用途〔use・use_scope・use_conditions〕に分けた。一律に可としない）
+SOURCE_USES = ("fit", "conditional", "reference_only", "on_hold", "rejected")
+# 点検（refresh）で自動で取得してよい用途。取り出すのは公開のメタデータ（版・日付・識別子）だけで、内容を取り込まない
+# （参考のみの上流は、人が確かめるための比較だけ）。保留・不採用・記録の無い出典は取得しない
+AUTO_FETCH_USES = ("fit", "conditional", "reference_only")
+# 出典の根拠の確認と許容する用途の欄（knowledge_lint が確かめる）と、分ける前の欄（残っていれば違反）
+SOURCE_TERMS_FIELDS = ("terms_checked", "terms_status", "terms_urls", "use", "use_scope", "use_conditions")
+RETIRED_SOURCE_FIELDS = ("terms_ok", "terms")
 
 
 def _means_to_logical(values):
@@ -78,7 +88,7 @@ LOGICAL = {
         "owasp": "basis.owasp",
         "asvs": "basis.asvs",
         "ipa": "basis.ipa",
-        "health_check": "health_check",
+        # 5.14 の health_check（ウェブ健康診断の記号）は対応させない（U25: 健康診断仕様は参考のみで、資産に欄が無い）
         "languages": "languages",
         "p_level": "p_level",
         "in_release": ("release", _release_is_current),
@@ -104,7 +114,6 @@ LOGICAL = {
     },
     "dynamic-classes": {
         "class_id": "id",
-        "health_check": "whc",
         "method": "methods",
         "kind": "mode",
         "env_allowed": "env_allowed",
@@ -117,7 +126,8 @@ LOGICAL = {
         "extract": "extract",
         "last_checked": "last_checked",
         "auto_check": "auto_check",
-        "terms_ok": "terms_ok",
+        # 5.14 の terms_ok は使わない（SOURCE_USES の注記）。許容する用途は use
+        "use": "use",
         "fetch": ("fetch_method", _fetch_to_logical),
     },
 }

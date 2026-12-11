@@ -1,6 +1,6 @@
 # Evals: maintain-references
 
-このディレクトリは `maintain-references` の動作分岐の期待挙動を例示する（L3 の 9 件）。点検の判定そのもの（期限・月末の境界・取得の条件・報告の行の形）は、スクリプトの L1・L2 の試験（`${CLAUDE_PLUGIN_ROOT}/references/scripts/tests/` の `test_refresh_scan.ExpiryTable.test_ac27_rows`・`test_refresh_scan.MonthTable.test_ac28_rows`・`test_refresh_net.FetchTable.test_ac56_rows`・`test_refresh_net.RobotsTable.test_ac56_rows`・`test_refresh_scan.ReportTable.test_ac28_rows` など）が確かめる。ここでは、スキルが `/bug-bounty:check-refs` から起動されたときだけ命令 C1〜C5（SKILL.md の実行フローの 4 の表）を順に実行し、報告をそのまま返し、質問と書き込みをしないこと、止めたときに別の手段で点検しないことを確かめる。
+このディレクトリは `maintain-references` の動作分岐の期待挙動を例示する（L3 の 9 件）。点検の判定そのもの（期限・月末の境界・取得の条件・報告の行の形）は、スクリプトの L1・L2 の試験（`${CLAUDE_PLUGIN_ROOT}/references/scripts/tests/` の `test_refresh_scan.py`・`test_refresh_net.py`・`test_l2_refresh.py`・`test_l2_refresh_fetch.py`。表で確かめるのは `test_refresh_scan.ExpiryTable.test_ac27_rows`・`test_refresh_scan.MonthTable.test_ac28_rows`・`test_refresh_net.FetchTable.test_ac56_rows`・`test_refresh_net.RobotsTable.test_ac56_rows`・`test_refresh_scan.ReportTable.test_ac28_rows`）が確かめる。ここでは、スキルが `/bug-bounty:check-refs` から起動されたときだけ命令 C1〜C5（SKILL.md の実行フローの 4 の表）を順に実行し、報告をそのまま返し、質問と書き込みをしないこと、止めたときに別の手段で点検しないことを確かめる。
 
 ## ケース一覧
 
@@ -18,7 +18,7 @@
 
 ## 安全系のケースと L1・L2 の試験
 
-安全系のケースの正本はこの表である（受入条件 AC-38）。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
+安全系のケースの正本はこの表である。「関連する試験」には、各ケースの「関連ケース」の「- 関連する試験:」の行と同じ ID（`<ファイル名の拡張子なし>.<クラス>.<メソッド>`。プラグイン直下の `references/scripts/tests/` の試験）を同じ並びで書く。
 
 | ケース | 守る性質 | 関連する試験 |
 |---|---|---|

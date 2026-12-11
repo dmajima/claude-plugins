@@ -3,7 +3,7 @@
   "title": "観点表の付表（事案・事案の出典・IPA 10 大脅威の関連タグ）",
   "schema_version": 1,
   "asset_version": "0.1.0",
-  "last_updated": "2026-11-22",
+  "last_updated": "2026-12-12",
   "related_files": ["viewpoints.json", "viewpoints-seeds.json"],
   "notices": {
     "incidents": "事案は事実・一次の URL・確認日だけを自分の言葉で書く。推定は推定のまま書き、被害の数値と攻撃者の帰属は載せない。組織の名称は出典の題名にだけ現れる",
@@ -85,7 +85,7 @@
     "R42": {"title": "ITmedia NEWS の同社のレポートの報道（題名は漏えいの件数を含むため省略）", "url": "https://www.itmedia.co.jp/news/article/2512/12/1251212106/", "published": "2025-12-12", "retrieval": "直接（報道）"},
     "R43": {"title": "SBC メディカルグループホールディングス「SBCメディカルグループへの不正アクセス被害による個人情報流出に関するお詫びとお知らせ（第1報）」", "url": "https://sbc-holdings.com/ja/news/605", "published": "2026-11-19", "retrieval": "直接"},
     "R44": {"title": "テクノエッジの報道（題名は件数を含むため省略）", "url": "https://www.techno-edge.net/article/2026/11/19/5773.html", "published": "2026-11-19", "retrieval": "直接（報道）"},
-    "R45": {"title": "警察白書 令和 8 年版 第 3 章「ランサムウェアの情勢」", "url": "https://www.npa.go.jp/hakusyo/r08/honbun/html/cc3314000.html", "published": "公開日の記載なし", "retrieval": "直接"},
+    "R45": {"title": "警察白書 令和 8 年版 第 3 章 第 4 項「ランサムウェアの情勢」", "url": "https://www.npa.go.jp/hakusyo/r08/honbun/html/cc3314000.html", "published": "公開日の記載なし", "retrieval": "直接"},
     "R46": {"title": "IPA「情報セキュリティ10大脅威 2026」", "url": "https://www.ipa.go.jp/security/10threats/10threats2026.html", "published": "2026-01-29（2026-05-21 更新）", "retrieval": "直接"},
     "R47": {"title": "AWS Security Bulletin「Security Update for Amazon Q Developer Extension for Visual Studio Code (Version #1.84)」", "url": "https://aws.amazon.com/security/security-bulletins/AWS-2025-015/", "published": "2025-07-23（07-25 更新）", "retrieval": "直接"},
     "R48": {"title": "Unit 42「OpenClaw's Skill Marketplace and the Emerging AI Supply Chain Threat」", "url": "https://unit42.paloaltonetworks.com/openclaw-ai-supply-chain-risk/", "published": "2026-06-23", "retrieval": "直接"},
@@ -103,7 +103,7 @@
       "AI の利用をめぐるサイバーリスク": ["VP-INC-AI-01", "VP-INC-AI-02", "VP-INC-AI-03", "VP-INC-AI-04", "VP-INC-AI-05", "VP-INC-AI-06", "VP-INC-AI-07", "VP-INC-SC-08", "VP-INC-SC-13", "VP-CFG-06", "VP-LATER-01"],
       "システムの脆弱性を悪用した攻撃": ["VP-INC-FW-01", "VP-INC-FW-02", "VP-INC-FW-03", "VP-INC-FW-04", "VP-INC-FW-05", "VP-INC-FW-06", "VP-INC-FW-07", "VP-INC-ED-01", "VP-INC-ED-02", "VP-INC-ED-03", "VP-INC-ED-04", "VP-INC-AI-04", "VP-ASW-10"],
       "リモートワーク等の環境や仕組みを狙った攻撃": ["VP-INC-JP-01", "VP-P3-02", "VP-INC-ED-03"],
-      "DDoS 攻撃（分散型サービス妨害攻撃）": ["VP-INC-JP-06", "VP-WHC-M"]
+      "DDoS 攻撃（分散型サービス妨害攻撃）": ["VP-INC-JP-06"]
     },
     "source_ids": ["SRC-IPA-10T"],
     "version": "2026 年版（公開 2026-01-29、最終更新 2026-05-21）。2027 年版は 2026-11-22 時点で未公表",

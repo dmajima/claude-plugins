@@ -8,16 +8,15 @@ README・画面・報告書に出す固定文の正本を置く。全箇所で�
 
 | ファイル | 読み手 | 内容 |
 |---|---|---|
-| `fixed-texts.json` | core/fixedtext.py・report・checks | `texts`（固定文の ID → 逐語）・`composites`（1 行に複数の文がある FT-B2・FT-M の部分）・`since`（出す版。FT-I は 0.2.0） |
+| `fixed-texts.json` | core/fixedtext.py・report・checks | `texts`（固定文の ID → 逐語）・`composites`（1 行に複数の文がある FT-B2・FT-M の部分）・`since`（出し始める版。今は空） |
 
 ## 固定文の ID と使う場所
 
 | 場所 | ID |
 |---|---|
-| README | FT-OV（概要）・FT-A1〜A4（名称と限界）・FT-S1〜S7（安全機能の前提）・FT-H1〜H4（通信とデータの扱い）・FT-LG・FT-D2・FT-D3（法的な位置付け）・FT-C3（出典と帰属）・FT-D1（ライセンス） |
+| README | FT-OV（冒頭の概要。最初の「## 」の前は 3 文以内）・FT-A1〜A4（名称と限界。「使う前に」の節で、導入と使い方の節より前）・FT-S1〜S7（安全機能の前提）・FT-H1〜H4（通信とデータの扱い）・FT-LG・FT-D2・FT-D3（法的な位置付け）・FT-C3（出典と帰属）・FT-D1（ライセンス） |
 | 画面 | FT-SC1・FT-SC2（最初の画面。初回だけ）・FT-B1〜B3（承認画面）・FT-G（他者のデータらしき応答での停止）・FT-M（未対応の案内）・FT-W（顧客の承諾の入力を受け付けた画面〔B09〕・計画〔B14〕・承認〔B12〕の画面。個人データの扱い・返却と削除が未確認のとき）・FT-SF1（シェルの道具が無い面で skill が出して終える。入口の 2 つのスキルと 2 つのコマンドの本文の冒頭）・FT-SF2（起動の部品か bb.sh を起動できない。起動の部品の封筒と、入口のスキルの本文） |
 | 報告書 | FT-C1〜C3・FT-R1・FT-R2・FT-D1〜D4・FT-E1・FT-E2・FT-F1・FT-F2・FT-K1・FT-K2・FT-L・FT-W |
-| 使わない | FT-I（0.2.0 以降の本番用。0.1.0 では表示しない） |
 
 報告書の中の置き場所と出す条件は `../evidence/report-structure.md` の 3 章。
 

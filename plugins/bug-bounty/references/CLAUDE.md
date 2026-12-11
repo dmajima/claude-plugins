@@ -33,7 +33,9 @@ Claude エージェント（スキル・コマンド・4 つのエージェン�
 | 観点・基準・侵害版を引く | `knowledge/CLAUDE.md` | `knowledge/viewpoints.json` ほか |
 | 報告書を作る・見直す | `evidence/report-structure.md` | `evidence/masking.md` → `fixed-text/CLAUDE.md` |
 | 障害・中断・窓の残留に対応する | `ops/incident.md` | `safety/breakers.md` |
+| 技術的な限界と確かめていないことを示す | `ops/limits.md` | `safety/window.md` |
 | 実行環境と設定を整える | `ops/env-guide.md` | — |
+| リリースの前に Claude Code の振る舞いを確かめる（メンテナ） | `ops/release-checks.md` | `ops/check-refs.md` |
 | 参照資料の点検（`/bug-bounty:check-refs`。メンテナが必要なときに実行） | `ops/check-refs.md` | `knowledge/sources.json` |
 | 上流からの取り込み・帰属を確かめる | `provenance/CLAUDE.md` | `provenance/provenance.json` → `licenses/CLAUDE.md` |
 
@@ -47,7 +49,7 @@ Claude エージェント（スキル・コマンド・4 つのエージェン�
 | `knowledge/` | 観点表・基準対応・侵害版・動的確認のクラス・出典一覧 | 診断の観点を引くとき |
 | `fixed-text/` | 固定文の正本 | 画面・報告書・README の文言を出すとき |
 | `verify/` | 7 問の関門・エージェントの出力の形 | 指摘の候補を検証するとき |
-| `ops/` | 障害時の手順・推奨の設定・承諾書・点検の運用 | 利用者に手順を示すとき |
+| `ops/` | 障害時の手順・限界・推奨の設定・承諾書・点検の運用・リリースの前の確かめ・脆弱性の報告 | 利用者に手順を示すとき |
 | `provenance/` | 出典台帳・分類 C と検査文字列のハッシュ一覧 | 取り込みと帰属を確かめるとき |
 | `licenses/` | 第三者ライセンスの本文 | 通常は読まない（帰属の点検のときだけ） |
 | `scripts/` | 実行スクリプト（bb.sh と Python） | bb.sh の命令を実行するとき（直接は起動しない） |

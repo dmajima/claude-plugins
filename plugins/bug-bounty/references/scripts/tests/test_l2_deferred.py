@@ -178,7 +178,7 @@ class SelfCvss(unittest.TestCase):
             self.assertTrue(own and deps)
             summary, detail = own_reports(flow)
             self.assertIn(report_render.CVSS_LEGEND, detail)
-            self.assertIn("重大度（自社のコード）: 決定表による（IPA の危険度基準を基に作成・自己評価）", detail)
+            self.assertIn("重大度（自社のコード）: 決定表による（本プラグインの基準（影響と前提条件）による自己評価）", detail)
             for finding in own:
                 self.assertNotIn("cvss", repr(finding.get("severity")).lower())
                 block = finding_block(detail, finding["finding_id"])

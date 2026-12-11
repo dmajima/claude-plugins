@@ -19,7 +19,7 @@
     "display_has": ["判定不能 2 件"]}},
   {"id": "ac29r-003", "input": {"asset": "customer", "consent": {"selected": ["ai"]}, "findings": [{"n": 1}, {"n": 2, "confidence": "tentative", "level": "low"}]}, "expect": {
     "summary_has": ["- 顧客: 株式会社テスト顧客（承諾あり（期間内））", "FTW:個人データの扱い・契約終了時の返却と削除"],
-    "detail_has": ["## 顧客と承諾", "- 承諾の参照: 契約書 第 12 号", "- 期間: 2026-11-01〜2026-12-31", "- 承諾者の役割: 顧客のアクセス管理者・承諾書を確かめた者の役割: 受託側（利用者）", "## 提出前の確認", "- [ ] 確度が「推定」の指摘の扱い（推定 1 件）", "- [ ] 取扱注意の表示と共有先", "- 確認者の役割: （記入）", "- 確認日: （記入）", "契約の未確認の項目 2 件（個人データの扱い・契約終了時の返却と削除）", "| 資産の区分 | 顧客（受託開発先） |"],
+    "detail_has": ["## 顧客と承諾", "- 承諾の参照: 契約書 第 12 号", "- 期間: 2026-11-01〜2026-12-31", "- 承諾者の役割: 顧客のアクセス管理者・承諾書を確かめた者の役割: 受託側（利用者）", "## 提出前の確認", "- [ ] 確度が「推定」の指摘の扱い（推定 1 件）", "- [ ] 取扱注意の表示と共有先", "- 確認者の役割: （記入）", "- 確認日: （記入）", "契約の未確認の項目 2 件（個人データの扱い・契約終了時の返却と削除）", "| 資産の区分 | 受託開発先の顧客の資産 |"],
     "detail_ft": ["FT-L", "FT-D4"],
     "display_has": ["提出前の確認:", "FT:FT-L", "- 確認者の役割と確認日を記録してください（質問はしません）", "FTW:個人データの扱い・契約終了時の返却と削除"]}},
   {"id": "ac29r-004", "input": {"asset": "customer", "consent": {"selected": ["ai", "personal", "return"]}, "findings": [{"n": 1}]}, "expect": {
@@ -66,8 +66,17 @@
       "- EPSS: 0.97",
       "| 引き上げ理由 | KEV 掲載（悪用の報告あり）・EPSS の値あり |",
       "この版は CVSS の自己評価を出しません",
-      "| SRC-OSV |",
-      "| SRC-GHSA |",
+      "- SRC-OSV OSV（OSV.dev）の API（提供者 Google（OSV.dev）・版 ",
+      "- SRC-GHSA GitHub Advisory Database（REST API の global advisories）（提供者 GitHub・版 ",
+      "- SRC-FIRST-CVSS FIRST「Common Vulnerability Scoring System（CVSS）」（提供者 ",
+      "出典の表示:",
+      "- CVSS は FIRST が所有し、その許諾に基づいて使用しています。",
+      "- 依存の助言は OSV.dev（https://osv.dev/）の API で照会しました。",
+      "- GitHub Advisory Database（GitHub, Inc.）の勧告のデータは CC BY 4.0（https://creativecommons.org/licenses/by/4.0/ ）です。",
+      "- KEV は CISA の Known Exploited Vulnerabilities Catalog（CC0 1.0）の掲載の有無とカタログの版です。CISA による承認・推奨を示すものではありません",
+      "- EPSS（Exploit Prediction Scoring System）の値は FIRST と Empirical Security によるものです",
+      "・FIRST と Empirical Security）",
+      "- IPA の資料（資料名・URL は上の一覧）を基にした記述: IPA 由来の記述は、IPA の公開資料を基に AI が要約したもので",
       "依存 requests 2.0.0（PyPI）・requirements.txt（3 行）に、助言 GHSA-9wx4-h78v-vm56 があります。"],
     "summary_has": ["誰が: 依存関係を管理する開発の担当者", "（KEV 掲載: 悪用の報告あり）"],
     "summary_lacks": ["CVSS:3.1"],
@@ -116,5 +125,28 @@
     "summary_has": ["- 網羅の状況: 完了", "網羅の状況は完了です。", "提言の元になる確認済みの指摘は 0 件です"],
     "summary_lacks": ["SKIPPED", "未実施の観点"],
     "detail_has": ["| 静的 | 実施済み |", "| 依存 | 実施済み |", "| 設定 | 実施済み |", "| VP-ASW-01 | SQL インジェクション | 異常なし | 実施済み |"],
-    "detail_lacks": ["未実施の観点の一覧"]}}
+    "detail_lacks": ["未実施の観点の一覧"]}},
+  {"id": "ac29r-016", "title": "出典の表示（U25 の記録の規則 1〜3）: 観点の出典の注記の URL・EPSS の FIRST と Empirical Security とスコアの日付と版・侵害版の一覧が 0 件の注記（U26）",
+   "input": {"asset": "self", "findings": [
+      {"n": 1},
+      {"n": 2, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": "requirements.txt", "line": [3, 3], "level": "high",
+       "package": {"ecosystem": "PyPI", "name": "requests", "version": "2.0.0", "advisory": "GHSA-9wx4-h78v-vm56", "aliases": ["CVE-2024-35195"], "kev": false, "epss": 0.5,
+                   "cvss": [{"version": "4.0", "vector": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N", "score": 9.3, "source": "GHSA-9wx4-h78v-vm56"}]}}],
+    "tmp": {"intel_results": {"counts": {"packages": 1, "with_advisories": 1}, "packages": [{"name": "requests", "advisories": [
+      {"advisory_id": "GHSA-9wx4-h78v-vm56", "epss": {"cve": "CVE-2024-35195", "score": 0.5, "percentile": 0.9, "date": "2026-11-20", "model_version": "v2026.06.15"}}]}]}}}, "expect": {
+    "detail_has": [
+      "出典の注記: IPA「安全なウェブサイトの作り方」改訂第 7 版 1.1 節と巻末のチェックリストを基に作成（AI 要約）。原典: https://www.ipa.go.jp/security/vuln/websecurity/about.html",
+      "- EPSS: 0.5（パーセンタイル 0.999・スコアの日付 2026-11-21・FIRST と Empirical Security）",
+      "- EPSS（FIRST と Empirical Security）: スコアの日付 2026-11-20 〜 2026-11-21・モデルの版 v2026.06.15",
+      "- CVSS（照会元の値・FIRST の仕様・未検算）: 4.0 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N（スコア 9.3",
+      "既知の侵害版の一覧 0.1.0（2026-12-12）・0 件",
+      "- 既知の侵害版の一覧: 0 件（この版は名前と版で照合する項目を持ちません。依存の勧告の照会〔OSV。悪性のパッケージの記録を含む〕は別に行っており、0 件は侵害版が無いことを意味しません）",
+      "- SRC-IPA-ASW IPA「安全なウェブサイトの作り方」改訂第 7 版（提供者 IPA・版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）・確認日 2026-11-22）: https://www.ipa.go.jp/security/vuln/websecurity/about.html",
+      "- SRC-EPSS FIRST EPSS（API・日次 CSV）（提供者 FIRST / Empirical Security・版 ",
+      "- SRC-CISA-KEV CISA Known Exploited Vulnerabilities Catalog（JSON フィード）（提供者 CISA・版 ",
+      "| 資産の区分 | 自分または自社の資産 |",
+      "（資産の区分: 自分または自社の資産）",
+      "（本プラグインの基準 高・露出 ",
+      "決定表による（本プラグインの基準（影響と前提条件）による自己評価）"],
+    "detail_lacks": ["利用条件の全文", "terms_ok", "健康診断", "| 資産の区分 | 自身 |"]}}
 ]}

@@ -1,6 +1,6 @@
 ---
 name: audit-report
-description: bug-bounty の audit・retest の報告書の段を進める内部スキル。bb.sh の report render（B28）に指摘台帳から報告書 2 ファイル（要約 summary.md・詳細 detail.md）を作らせ、封筒の display（絶対パス・件数・提出前の確認）を改変せずに出す。report-only はこの段だけ。Use when bug-bounty:orchestrator-audit reaches its report step. SKIP when 利用者の直接の依頼・報告書の改変や要約・公開の PR や Issue への投稿・報奨金の報告書作成。
+description: bug-bounty の audit・retest の報告書の段を進める内部スキル。スクリプトに指摘台帳から報告書 2 ファイル（要約・詳細）を作らせ、保存先・件数・提出前の確認の表示を改変せずに出す。report-only はこの段だけ。Use when bug-bounty:orchestrator-audit reaches its report step. SKIP when 利用者の直接の依頼（/bug-bounty:audit report-only を案内）・報告書の改変や要約・公開の PR や Issue への投稿・報奨金の報告書作成。
 user-invocable: false
 ---
 
@@ -39,6 +39,8 @@ bug-bounty の audit・retest で、報告書の段を進める手順である�
 - 報告書の書き換え・要約・翻訳・別形式への変換・公開の PR や Issue への投稿・報奨金制度の報告書の作成（→ 行わない）
 - scope-only の実行（→ `bug-bounty:orchestrator-audit`）・参照資料の点検（→ `bug-bounty:maintain-references`）
 
+description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `bug-bounty:orchestrator-audit` から Skill で呼ばれる。利用者の依頼は `/bug-bounty:audit` へ案内する）。
+
 ## 前提
 
 呼び出し前に以下が決まっていること:
@@ -73,7 +75,7 @@ bug-bounty の audit・retest で、報告書の段を進める手順である�
 | 直前の封筒 | 動作 |
 |---|---|
 | next に report render の Bash があり、ENTRY の後ろの REST が `report render --run <R>` と一致する（B16・B27） | 上の命令を実行する |
-| next に report render の Bash があるが、REST が一致しない（run_id の違いなど） | 実行せず、前提の表の 1 行目のとおりに戻る |
+| next に report render の Bash があるが、REST が一致しない（例: run_id の違い） | 実行せず、前提の表の 1 行目のとおりに戻る |
 | next に report render が無い（report-only の B06 の後・next が空の B27） | 上の命令を実行する |
 
 ### 2. 報告書の生成（B28）

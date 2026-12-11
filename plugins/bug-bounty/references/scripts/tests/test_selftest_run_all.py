@@ -124,6 +124,37 @@ class SelftestEnvelope(unittest.TestCase):
         self.assertEqual((data["claude_version"], data["snapshot_version"]), (None, None))
         self.assertIn("claude 版不明", display[-1])
 
+    def test_kept_logs_only_when_failed(self):
+        # x20 の infra の L9: 失敗のときだけ、bb.sh が残す試験の出力（作業フォルダの tmp の 2 つ）の場所を表示と data.kept_logs に出す
+        kept = "base/.claude/.local/plugins/bug-bounty/work/r20261123T010203Z-1a2b3c4d/tmp"
+        runs = [run_all.summarize(seed, _result(["pass"]), 1.0) for seed in (5, 6)]
+        ok, data, display = run_all.selftest_data(5, runs, run_all._hooks_result("0"), 2.0, VERSIONS, kept=kept)
+        self.assertTrue(ok)
+        self.assertIsNone(data["kept_logs"])
+        self.assertFalse(any("試験の出力を残しました" in line for line in display))
+        expected = [kept + "/test_hooks.out", kept + "/run_all.err"]
+        self.assertEqual([kept + "/" + name for name in run_all.KEPT_LOGS], expected)
+        for case, hooks_value in (("hooks_fail", "1"), ("hooks_missing", "missing")):
+            with self.subTest(case=case):
+                ok, data, display = run_all.selftest_data(5, runs, run_all._hooks_result(hooks_value), 2.0, VERSIONS, kept=kept)
+                self.assertFalse(ok)
+                self.assertEqual(data["kept_logs"], expected)
+                lines = [line for line in display if "試験の出力を残しました" in line]
+                self.assertEqual(len(lines), 1)
+                self.assertTrue(lines[0].endswith(": " + "・".join(expected)), lines[0])
+                self.assertTrue(display[-1].startswith("版: "))
+        # 場所を求められない（kept が None）ときは出さない
+        ok, data, display = run_all.selftest_data(5, runs, run_all._hooks_result("1"), 2.0, VERSIONS)
+        self.assertFalse(ok)
+        self.assertIsNone(data["kept_logs"])
+        self.assertFalse(any("試験の出力を残しました" in line for line in display))
+        # bb.sh の bb_selftest が tmp に書く名前と同じ
+        with open(os.path.join(os.path.dirname(_TESTS), "entry", "bb.sh"), "r", encoding="utf-8") as handle:
+            bb = handle.read()
+        for name in run_all.KEPT_LOGS:
+            with self.subTest(name=name):
+                self.assertIn('"$BB_WORK/tmp/%s"' % name, bb)
+
     def test_ac39_parallel_workers(self):
         # 2 つの種を別のプロセスで回す経路（試験の無い型で回し、要約と標準エラーのまとめを確かめる）
         err = io.StringIO()

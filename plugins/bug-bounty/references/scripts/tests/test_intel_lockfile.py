@@ -11,6 +11,7 @@ import io
 import json
 import os
 import unittest
+from unittest import mock
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
@@ -236,13 +237,39 @@ class MainB18(unittest.TestCase):
         self.assertEqual(len(env["display"]), 1)
 
     def test_compromised_from_knowledge(self):
-        # 既知の侵害版の一覧（knowledge/compromised.json の項目）と名前・版が一致する依存を数える
-        self.home.write_target("requirements.txt", b"litellm==1.82.7\n")
+        # 既知の侵害版の一覧（knowledge/compromised.json の形）と名前・版が一致する依存を数える。配布物の一覧は持ち主の判定で
+        # 「使う」となった項目だけで 0.1.0 は 0 件（U26）なので、読み込みを合成の一覧に差し替える（本物の侵害版を試験の前提にしない）
+        synthetic = {"entries": [
+            {"id": "CMP-901", "ecosystem": "pypi", "package": "example-compromised-pkg", "compromised_versions": ["9.9.1"],
+             "identifiers": {"mal": ["MAL-0000-0001"]}, "adoption": {"verdict": "use", "decided": "2026-12-12"},
+             "matching": {"enabled": True}},
+            {"id": "CMP-902", "ecosystem": "pypi", "package": "example-note-only-pkg", "compromised_versions": ["1.0.0"],
+             "identifiers": {}, "matching": {"enabled": False}},
+        ]}
+        real_load = lockfile.knowledge.load
+
+        def load(name, path=None):
+            return synthetic if name == "compromised" else real_load(name, path)
+
+        self.home.write_target("requirements.txt", b"example-compromised-pkg==9.9.1\nexample-note-only-pkg==1.0.0\nrequests==2.31.0\n")
+        self.home.write_inventory(["requirements.txt"])
+        self.home.write_state()
+        with mock.patch.object(lockfile.knowledge, "load", load):
+            code, env = self._run()
+        self.assertEqual(code, 0)
+        self.assertEqual(env["data"]["compromised_list"], "loaded")
+        # 照合に使うのは matching.enabled が true の項目だけ（注記だけの項目は数えない）
+        self.assertEqual(env["data"]["compromised"], 1)
+
+    def test_compromised_list_empty_in_distribution(self):
+        # 配布物の一覧は 0 件（U26）。読めること（loaded）と、一致 0 件で表示に侵害版の行を出さないことを確かめる
+        self.home.write_target("requirements.txt", b"requests==2.31.0\n")
         self.home.write_inventory(["requirements.txt"])
         self.home.write_state()
         code, env = self._run()
         self.assertEqual(code, 0)
-        self.assertEqual(env["data"]["compromised"], 1)
+        self.assertEqual((env["data"]["compromised_list"], env["data"]["compromised"]), ("loaded", 0))
+        self.assertFalse(any("既知の侵害版" in line for line in env["display"]))
 
     def test_missing_inventory_and_target(self):
         self.home.write_state()

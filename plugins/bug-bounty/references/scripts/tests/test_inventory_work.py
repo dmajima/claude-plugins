@@ -154,7 +154,7 @@ class Flow(unittest.TestCase):
         self.assertEqual(sorted(item["id"] for item in body["viewpoints"]), sorted(allowed["viewpoint_ids"]))
         self.assertEqual(sorted(rule["id"] for rule in body["rules"]), sorted(allowed["rule_ids"]))
         self.assertIn("VP-ASW-01", allowed["viewpoint_ids"])
-        self.assertNotIn("VP-WHC-A", allowed["viewpoint_ids"])  # retest でだけ使う観点は audit の packet に入れない
+        self.assertNotIn("VP-INC-FW-07", allowed["viewpoint_ids"])  # retest でだけ使う観点は audit の packet に入れない
         self.assertEqual(body["context_files"], {"items": ["Views/Index.cshtml"], "total": 1})
         self.assertEqual(body["do_not_read"], {"items": ["data/dump.sql"], "total": 1})
         self.assertTrue(body["instructions"])

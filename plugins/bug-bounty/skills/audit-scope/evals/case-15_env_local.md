@@ -7,7 +7,7 @@
 | 利用者のコマンド | `/bug-bounty:retest BB-1a2b3c4d-0002` |
 | 呼び出し元 | `bug-bounty:audit-retest`（Skill の引数 `env`。retest の B07 の next が `ask make --run <R> --step env`。対象の選択〔B22〕の前） |
 | フラグ | なし（対話） |
-| 既存状態 | 自身の資産で、範囲は記録済み（動的環境 0 件）。作業ディレクトリは対象の外 |
+| 既存状態 | 自分または自社の資産で、範囲は記録済み（動的環境 0 件）。作業ディレクトリは対象の外 |
 | 返事 | 宛先の入力要求に「検証環境の URL: http://127.0.0.1:8080/」 |
 
 ## 期待動作
@@ -59,4 +59,4 @@
   - `test_scope_version_source.VersionSourceFlow.test_ld70_omitted_is_declared`: 版の取り方が無い・空なら version_source は null で、版の確認は申告のみ（LD-70）
   - `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`: 版の取り方の形が違えば VERSION_UNVERIFIED で登録しない（変種。LD-70）
   - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_env_scenes_three_elements`: 顧客の資産の retest の B11 は宛先の雛形を出さず、固定文と 3 要素（変種。LD-76）
-  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_outside_retest_and_self_unchanged`: retest の外は固定文だけ、自身の資産は宛先の雛形のまま（LD-76）
+  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_outside_retest_and_self_unchanged`: retest の外は固定文だけ、自分または自社の資産は宛先の雛形のまま（LD-76）

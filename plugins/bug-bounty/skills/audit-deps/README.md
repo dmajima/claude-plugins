@@ -36,7 +36,7 @@ Claude（要約）:
 
 | 場面 | 画面に出る行（例） |
 |---|---|
-| この版で未確認の形式（yarn.lock など） | 「この版では未確認の形式の依存の記録: 1 ファイル（『該当なし』ではありません）」 |
+| この版で未確認の形式（例: yarn.lock） | 「この版では未確認の形式の依存の記録: 1 ファイル（『該当なし』ではありません）」 |
 | 照会の一部の失敗 | 「12 件のパッケージが判定不能で、『該当なし』ではありません」 |
 | 照会せず実行 | 「120 件のパッケージは照会していません（照会の承認がありません）」 |
 | CVSS の自己評価を求めた | 「この版は CVSS の自己評価を出しません」 |
@@ -54,7 +54,7 @@ Claude（要約）:
 
 ## カスタマイズ・拡張
 
-- lockfile の形式の追加（yarn.lock・poetry.lock など）は 0.1.x の予定です。追加するときは、プラグイン直下の `references/scripts/intel/lockfile.py` と試験（`references/scripts/tests/`）を同じ変更で直します
+- この版で読める lockfile の形式は「動作要件」の表の 3 つです（例: yarn.lock・poetry.lock は「未確認」と表示します）。形式を足すときは、プラグイン直下の `references/scripts/intel/lockfile.py` と試験（`references/scripts/tests/`）を同じ変更で直します
 - 照会先と上限の値は、プラグイン直下の `references/scripts/intel/intel_net.py` の定数です。実行時に変える手段はありません
 - 手順の文言を変えたときは、`evals/` の該当するケースも直します
 

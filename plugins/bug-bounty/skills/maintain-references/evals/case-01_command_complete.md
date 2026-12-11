@@ -18,7 +18,7 @@
 
 ### Phase 1: 点検を始める（C1）
 
-- Bash で `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode refresh` を timeout 600000 で 1 回実行する
+- Bash で `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode refresh` を timeout 600000 で 1 回実行する
 - 封筒の `exit` が 0 で、`next` の 1 つ目が `bash "<data.entry>" refresh scan --run <run_id>` の形であることを確かめる
 - C1 の封筒の `display` を最終応答に入れない
 

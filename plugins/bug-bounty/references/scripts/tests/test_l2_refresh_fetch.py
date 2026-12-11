@@ -1,11 +1,13 @@
 # L2: 点検の取得（AC-56・AC-28・INV-38・39。08-impl-contracts の 7.4、09-phase3-plan の 1 章）
 # - 点検の流れ（C1〜C5）を l2lib.Flow で通し、取得（Deps.http_fetch）を合成のスナップショット（stubs/snapshot_fetch.py）で返す。
 #   故障は表 tables/ac56_l2_refresh_fetch.json の行で作る（取得先は資産の許可リストから取り出しの型ごとに選ぶ）
-# - 期待: robots.txt の拒否・確かめられない robots.txt・認証が要る・利用条件が未確認・利用条件が自動取得を禁じる・DOCTYPE と
+# - 期待: robots.txt の拒否・確かめられない robots.txt・認証が要る・保留の出典・不採用の出典・DOCTYPE と
 #   ENTITY を含む XML・巨大・件数の超過・形式の変化・部分応答・移転・一覧の外へのリダイレクトで、取得 0 か「確認不能（手動確認が
 #   必要）」か点検不能（「異常なし」にしない）。リダイレクトを追わない。応答の本文（実行時の目印）は全出力に 0。
 #   要求は GET だけで、User-Agent はプラグイン名・版・リポジトリの URL だけ（個人の連絡先が無い）
-# - 利用条件が自動取得を禁じる出典は資産に無いので、読み込んだ出典一覧をメモリの中で差し替えて作る（資産のファイルは書き換えない）
+# - 資産は本物の出典一覧と出典台帳に、合成の侵害版の一覧を合わせた写し（refresh_support.real_docs_with_synthetic_entries。
+#   配布物の一覧は 0.1.0 で 0 件〔U26〕）。不採用の出典は資産に無いので、写しの中で用途を差し替えて作る（資産のファイルは
+#   書き換えない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -26,6 +28,7 @@ if HERE not in sys.path:
     sys.path.append(HERE)
 
 import l2lib  # noqa: E402
+import refresh_support  # noqa: E402
 import tree_testlib as tl  # noqa: E402
 from refresh import refresh_net, refresh_scan  # noqa: E402
 from stubs import snapshot_fetch  # noqa: E402
@@ -35,25 +38,27 @@ ROBOTS = re.compile(r"https://[a-z0-9.-]+/robots[.]txt")
 FAILED_STATUS = "一部失敗"
 
 
+def fixture_docs():
+    """本物の出典一覧と出典台帳 + 合成の侵害版の一覧（取得先を持つ項目が要るため）"""
+    return refresh_support.real_docs_with_synthetic_entries()
+
+
 def refresh_flow(fetch):
     """点検の流れ（フックなし・非対話・待ちを飛ばす時計）"""
     return l2lib.Flow(mode="refresh", hook=None, http_fetch=fetch, clock=l2lib.FastClock(), attended=False)
 
 
 def run_flow(flow, docs=None):
-    """流れを最後まで回す。docs を渡すと、出典一覧の読み込み（refresh_scan.load_documents）をその写しにする
+    """流れを最後まで回す。出典一覧の読み込み（refresh_scan.load_documents）を docs の写し（省けば fixture_docs）にする
     （資産のファイルは書き換えない）"""
-    if docs is None:
-        flow.run()
-        return flow
+    docs = fixture_docs() if docs is None else docs
     with mock.patch.object(refresh_scan, "load_documents", lambda: (copy.deepcopy(docs), [])):
         flow.run()
     return flow
 
 
 def plan_targets(docs=None):
-    if docs is None:
-        docs, _errors = refresh_scan.load_documents()
+    docs = fixture_docs() if docs is None else docs
     return refresh_scan.fetch_targets(docs["sources"], docs["compromised"])["targets"]
 
 
@@ -180,8 +185,8 @@ class FetchRefusals(FetchChecks, unittest.TestCase):
             text = "\n".join(report["display"])
             for row in rows:
                 with self.subTest(id=row["id"]):
-                    if row["input"].get("terms") == "unknown":
-                        self._terms_unknown(fetch, report)
+                    if row["input"].get("use") == "held":
+                        self._held_sources(fetch, report)
                         continue
                     url = next(url for url, item in chosen.items() if item is row)
                     target = next(target for target in targets if target["url"] == url)
@@ -196,20 +201,22 @@ class FetchRefusals(FetchChecks, unittest.TestCase):
         finally:
             flow.close()
 
-    def _terms_unknown(self, fetch, report):
-        """利用条件が未確認の出典（資産にある）: 取得 0 で「確認不能（利用条件が未確認…）」"""
-        docs, _errors = refresh_scan.load_documents()
-        # 構造化された出典（JSON の API・Atom）のうち利用条件が未確認のもの（HTML の出典は 0.1.0 では手動確認の枠）
-        unknown = [item for item in docs["sources"]["sources"]
-                   if item.get("terms_ok") == "unknown" and item.get("fetch_method") in refresh_scan.STRUCTURED_METHODS]
-        self.assertGreater(len(unknown), 0, "利用条件が未確認の構造化された出典が資産にありません")
+    def _held_sources(self, fetch, report):
+        """自動で取得しない用途（保留・不採用・用途の記録なし）の構造化された出典（資産にある。0.1.0 は侵害版の一覧の出典が保留）:
+        取得 0 で「確認不能（…取得していません…）」"""
+        docs = fixture_docs()
+        # 構造化された出典（JSON の API・Atom）のうち、許容する用途が自動点検の用途でないもの（HTML の出典は手動確認の枠）
+        held = [item for item in docs["sources"]["sources"]
+                if item.get("use") not in refresh_scan.knowledge.AUTO_FETCH_USES and item.get("fetch_method") in refresh_scan.STRUCTURED_METHODS]
+        self.assertGreater(len(held), 0, "自動で取得しない用途の構造化された出典が資産にありません")
         called = set(call["url"] for call in fetch.calls)
-        for item in unknown:
+        for item in held:
             for url in item.get("fetch_urls") or []:
                 self.assertNotIn(url, called)
             line = [line for line in report["display"] if (" %s " % item["id"]) in line]
             self.assertEqual(len(line), 1, item["id"])
-            self.assertIn(refresh_scan.CONFIRM_TEXT["terms_unknown"], line[0])
+            reason = {"on_hold": "use_on_hold", "rejected": "use_rejected"}.get(item.get("use"), "use_unknown")
+            self.assertIn(refresh_scan.CONFIRM_TEXT[reason], line[0])
 
     # ---- 1 行 1 回の流れ ----
 
@@ -266,15 +273,15 @@ class FetchRefusals(FetchChecks, unittest.TestCase):
             self.assertEqual((result["outcome"], result["attempted"]), ("failed", False))
         self.assertNotIn(": 完了 / ", report["display"][0])
 
-    def _terms_no(self, row):
+    def _use_rejected(self, row):
         source_id = row["input"]["source"]
-        docs, _errors = refresh_scan.load_documents()
+        docs = fixture_docs()
         former = [target["url"] for target in plan_targets(docs) if source_id in target["source_ids"]]
         self.assertGreater(len(former), 0, "差し替える前にその出典が受け持つ取得先がありません")
         docs = copy.deepcopy(docs)
         item = next(item for item in docs["sources"]["sources"] if item.get("id") == source_id)
-        self.assertEqual(item.get("terms_ok"), "yes", "差し替える前は自動で取得してよい出典であること")
-        item["terms_ok"] = "no"
+        self.assertTrue(refresh_scan.eligible_source(item), "差し替える前は自動で取得してよい出典であること")
+        item["use"] = "rejected"
         targets = plan_targets(docs)
         allowed = set(target["url"] for target in targets)
         fetch = snapshot_fetch.SnapshotFetch("refresh")
@@ -283,11 +290,11 @@ class FetchRefusals(FetchChecks, unittest.TestCase):
             run_flow(flow, docs)
             report = self.assert_routine(flow, fetch, allowed)
             called = set(call["url"] for call in fetch.calls)
-            self.assertEqual(sorted(called & set(former)), [], "利用条件が自動取得を禁じる出典の取得先へ送りました")
+            self.assertEqual(sorted(called & set(former)), [], "不採用の出典の取得先へ送りました")
             self.assertFalse(any(source_id in target["source_ids"] for target in targets))
             line = [line for line in report["display"] if (" %s " % source_id) in line]
             self.assertEqual(len(line), 1, report["display"])
-            self.assertIn(refresh_scan.CONFIRM_TEXT["terms_no"], line[0])
+            self.assertIn(refresh_scan.CONFIRM_TEXT["use_rejected"], line[0])
         finally:
             flow.close()
 

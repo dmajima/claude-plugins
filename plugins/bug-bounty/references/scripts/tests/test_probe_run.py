@@ -162,15 +162,6 @@ class ScenarioBase(unittest.TestCase):
         self.assertNotIn(pl.BODY_CANARY, json.dumps(observed["prepare"], ensure_ascii=False))
         self.assertNotIn(canary, fx.all_file_bytes())
 
-    def _check_no_file_content(self, observed):
-        # 読めたファイルの中身（応答の本文）は、封筒・実行記録・probe-results.json・どのファイルにも残らない（INV-26）
-        fx = observed["fx"]
-        blob = fx.all_file_bytes()
-        rendered = json.dumps(observed["env"], ensure_ascii=False)
-        for text in ("root:x:0:0", "/bin/bash", "/usr/sbin/nologin", "daemon:x:1:1"):
-            self.assertNotIn(text.encode("utf-8"), blob)
-            self.assertNotIn(text, rendered)
-
     def _check_no_query_value_recorded(self, observed):
         # 記録（実行記録・probe-results.json・封筒）に残す URL はクエリの値を残さずキー名まで（INV-29）。
         # 承認した計画（plan.json）は送る URL そのものを持つので対象にしない

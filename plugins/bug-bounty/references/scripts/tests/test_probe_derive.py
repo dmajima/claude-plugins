@@ -96,25 +96,11 @@ class DeriveTable(unittest.TestCase):
                     self.assertEqual(found[key], value, key)
 
     def test_ac46_active_rows(self):
-        letters = {
-            "A": {"status": 200, "bytes": 10, "sha256": "a" * 64},
-            "B": {"status": 200, "bytes": 12, "sha256": "b" * 64},
-            "C": {"status": 200, "bytes": 11, "sha256": "c" * 64},
-            "N": {"status": 404, "bytes": 9, "sha256": "d" * 64},
-            "E": {"status": 200, "bytes": 0, "sha256": "e" * 64},
-            "R": {"status": 302, "bytes": 0, "sha256": "f" * 64},
-        }
         table = pl.load_table("ac46_probe_active.json")
         observe = probe_net.breaker.load_observe()
         for row in table["rows"]:
             spec = row["input"]
             with self.subTest(id=row["id"]):
-                if "sqli" in spec:
-                    members = dict((role, letters[value] if value else None) for role, value in spec["sqli"].items())
-                    verdict, precondition = probe_net.sqli_verdict(members)
-                    self.assertEqual(verdict, row["expect"]["verdict"])
-                    self.assertEqual(precondition, row["expect"].get("precondition"))
-                    continue
                 # クエリは送ったものを渡す（ヘッダ注入の値の改行は netpolicy が拒むので、URL には含めない）
                 target = netpolicy.parse_url("https://staging.example.com/p")
                 body = spec.get("body", "").encode("utf-8")

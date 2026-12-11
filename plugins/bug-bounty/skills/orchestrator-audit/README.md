@@ -17,8 +17,10 @@
 
 このスキルは `/` のメニューに出ません（`user-invocable: false`）。次のコマンドから起動されます。
 
-- `/bug-bounty:audit [target-path]`
-- `/bug-bounty:retest [finding-id]`（対象のフォルダは `target=` で指定できます）
+- `/bug-bounty:audit [target=<絶対パス>] [areas=…|report-only|scope-only]`
+- `/bug-bounty:retest [<finding-id>|ids=<ID,...>|report=<報告 ID>] [target=<絶対パス>]`
+
+2 つのコマンドは `disable-model-invocation: true` で、モデルの判断では起動しません（利用者が入力したときだけ動きます）。会話で bug-bounty を名指しして診断・再確認を頼んだときは、モデルがこのスキルを直接呼ぶことがあります。
 
 スキルの frontmatter に `disallowed-tools` があるため、スキルの起動そのものが権限の確認になることがあります（対話のセッションでは確認が表示されます）。CI での扱いは「CI での起動」を参照してください。
 
@@ -38,7 +40,7 @@ audit の流れ（対話・自分または自社の資産の初回）:
 1. 初回だけ、最初の画面の 2 行が表示されます
 2. フックの自己確認が 1 回行われ、道具の呼び出しが 1 回止められます（正常な動きです）
 3. 開始前の検査（対象の中の Claude の設定・保存先・検査の状態）の結果が表示されます
-4. 1 回目の質問: 対象の区分（自分または自社 / 承諾のある顧客 / それ以外・分からない）
+4. 1 回目の質問: 対象の区分（自分または自社の資産 / 受託開発先の顧客の資産 / それ以外・分からない）
 5. 2 回目の質問: 計画本文を確かめて、実行の承認（照会して実行 / 照会せず実行 / 中止）
 6. 静的レビュー・設定監査・依存の照会と検証が進み、最後に報告書 2 ファイル（要約・詳細）の保存先の絶対パスが表示されます
 
@@ -68,20 +70,19 @@ audit の流れ（対話・自分または自社の資産の初回）:
 | `/bug-bounty:audit <対象の絶対パス> --non-interactive`（範囲が未確認） | 「何が起きたか / 影響 / 次の手段」の 3 行（SCOPE_UNCONFIRMED） | なし（開始しない） |
 | `/bug-bounty:audit report-only` | 報告書の保存先 | 報告書 2 ファイル（台帳は変えない） |
 | `/bug-bounty:retest <finding-id>` | 計画本文 → 承認の質問 → 照合の結果 → 回帰結果 | 報告書・台帳の状態の更新 |
-| `/bug-bounty:retest target="<対象の絶対パス>"`（作業領域から起動） | 範囲の要約 → 計画本文 → 承認の質問（対象の変種があれば ① 対象と ② 承認の 2 問）→ 照合の結果 → 回帰結果 | 報告書・台帳の状態の更新 |
+| `/bug-bounty:retest target="<対象の絶対パス>"`（作業領域から起動） | 範囲の要約 → 計画本文 → 承認の質問（対象の変種があれば「再確認の対象」と「計画の承認」の 2 問）→ 照合の結果 → 回帰結果 | 報告書・台帳の状態の更新 |
 | `/bug-bounty:retest`（作業領域から起動・`target=` なし。作業領域の Git のルートに範囲が無い） | 「何が起きたか / 影響 / 次の手段」の 3 行（次の手段: `target=` で対象を指定して retest をやり直す）→ 範囲の確認が要るとして停止 | なし（計画と承認の質問を作らない） |
 
 保存先は、作業ディレクトリがリポジトリならそのルートの `.claude/.local/plugins/bug-bounty/`（`.gitignore` で除外されているとき）、それ以外は `~/.claude/.local/plugins/bug-bounty/` です。実行のたびに表示されます。
 
 ## CI での起動
 
-入口のスキル（本スキル）は `disallowed-tools` を持つため、起動が権限の確認になります。実機の確認（Claude Code 2.1.317）では、承認する人がいない `claude -p` の acceptEdits で起動が止められ、auto・bypassPermissions では許されました。CI で使うときは次を満たしてください。
+CI（`claude -p`）で診断するときの設定の正本は、プラグインの README の「CI での利用」の節（実行の例・範囲と基準の要件・報告書の回収・合否を返さないこと）と、プラグインの `references/ops/limits.md` の 8 章（入口のスキルの起動と事前の許可の観測の記録。確かめた版と日付もここ）です。要点は次のとおりです。
 
-1. 入口のスキルの起動を事前に許す: `--allowedTools Skill` と、名前で絞った `Skill(bug-bounty:orchestrator-audit)` で起動できることを確かめています。送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保に数えません
-2. `-p` の診断には権限モード auto（`--permission-mode auto`）が要ります。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/bug-bounty/work/`）への Write が Claude Code の安全確認（sensitive file）で止められ、Write の許可の規則を足しても通りませんでした。auto には、プラグインの README の「安全機能の前提」の「権限モード」の残余のリスクが伴います（確認日 2026-11-24）。bypassPermissions は使わないでください
-3. acceptEdits の `-p` で効くことを確かめた許可の規則は 3 つです: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の読み取りの `Read(//c/<プラグインのパス>/**)`（Windows の形）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。3 つを許しても、上の作業フォルダへの Write で止まります。最初の session start は起動の部品（`<プラグインのパス>/skills/orchestrator-audit/scripts/bb-start.sh`）が bb.sh に渡すので、事前に許すときはその綴りの規則も要ります（この綴りの規則は実機で未確認）。Bash の許可は bb.sh の命令に限り、ほかの Bash を許可しないでください。非対話では質問を出さず、動的確認の送信は行いません（NON_INTERACTIVE）
-4. 承認記録つきの範囲（scope）が要ります。作業ディレクトリが対象の配下なら、対話で記録した設定の基準も要ります。使い捨ての CI では基準のハッシュを CI の secrets か変数で渡し、workflow のファイルに書かないでください。作業ディレクトリを対象の外にして `target=` に対象の絶対パスを渡す構成なら、基準は要りません
-5. CI の構成（基準のハッシュの渡し方・作業領域から対象を絶対パスで指定する形）は、プラグインの README の「CI での利用」と「入口のスキルの起動と事前承認」の節を参照してください
+1. `-p` の診断には権限モード auto（`--permission-mode auto`）が要ります。default・acceptEdits では、作業フォルダへの書き込みが Claude Code の保護で止まります。auto では、入口のスキルの起動に事前の許可は要りません
+2. auto の残りの危険は、プラグインの README の「使い方」の「権限モード」のとおりです。bypassPermissions は使わないでください
+3. 送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保に数えません。default・acceptEdits の `-p` で効くことを確かめた許可の規則は limits.md の 8 章にありますが、それらを許しても作業フォルダへの書き込みで止まります
+4. 非対話の診断は、対話で登録した範囲（承認の記録つき）がある対象でだけ動き、質問を出さず、動的確認の送信を行いません（NON_INTERACTIVE）。範囲と基準の要件は、プラグインの README の「CI での利用」の節を参照してください
 
 参照資料の点検（`/bug-bounty:check-refs` が起動する `bug-bounty:maintain-references`）を `-p` で実行するときの設定は、そのスキルの README を参照してください。
 
@@ -92,7 +93,7 @@ audit の流れ（対話・自分または自社の資産の初回）:
 | bash（Windows は Git Bash） | 必須 | bb.sh とフック |
 | Python 3.9 以上（標準ライブラリのみ） | 必須 | スクリプト（bb.sh が実行ごとに venv を作って使い、終わりに消します） |
 | git | 必須 | 対象のリポジトリの読み取り |
-| bug-bounty のフック（`hooks/hooks.json`） | 動的確認に必須 | 窓の中の道具の検査。確かめられないときは、静的・設定・依存だけを行います |
+| bug-bounty のフック（`hooks/hooks.json`） | 検証環境への動的確認に必須 | 窓の中の道具の検査。確かめられないときは、静的・設定・依存の診断を続け、検証環境への動的確認は行いません（ローカルへの確認は「フック未確認（local）」と記録して行います） |
 
 ## カスタマイズ・拡張
 
@@ -114,13 +115,14 @@ skills/orchestrator-audit/
 │   ├── envelope.md             封筒の欄・終了コード・next・display の出し方
 │   ├── tools-in-window.md      窓の中の道具の作法・入力の要求・依頼への対応
 │   ├── handoff.md              下位のスキルへの引き渡し
-│   └── agents.md               エージェントの段
-├── scripts/
-│   └── bb-start.sh             起動の部品（B01 を bb.sh に渡す。bb.sh が無ければ FT-SF2 の封筒）
+│   ├── agents.md               エージェントの段
+│   └── scripts/
+│       └── start/
+│           └── bb-start.sh     起動の部品（B01 を bb.sh に渡す。bb.sh が無ければ FT-SF2 の封筒）
 └── evals/
     ├── README.md               ケース一覧
     ├── demo.sh                 動作デモ（既定は計画の表示だけ）
-    └── case-01〜13_*.md        動作分岐の期待挙動（case-12 は runnable の自己試験）
+    └── case-01〜32_*.md        動作分岐の期待挙動（32 件。一覧は evals/README.md。case-12 は runnable の自己試験）
 ```
 
 ## 関連スキル

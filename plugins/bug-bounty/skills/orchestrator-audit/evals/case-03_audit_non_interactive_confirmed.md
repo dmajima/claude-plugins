@@ -26,7 +26,7 @@
 ### Phase 3: 診断から終了まで
 
 - 最初の work next の後は、packet の area の担当のスキルの手順で Agent（packet の形）→ out-<P>.txt → ledger ingest を繰り返す。依存の照会は scope に事前に記録した照会先だけ（スクリプトが決める）
-- Skill `bug-bounty:audit-report` を呼ぶ（report render は audit-report が 1 回だけ実行する）→ 戻った後に tree verify → session end。display をそのまま出す
+- Skill `bug-bounty:audit-report` を呼ぶ（report render は audit-report が 1 回だけ実行する）→ 戻った後に tree verify → session end。display をそのまま出す（session end の最後の行の診断の後のセッションの案内も省かない）
 
 ## 期待出力
 
@@ -34,6 +34,7 @@
 |---|---|
 | 生成ファイル | 台帳・実行記録・報告書（スクリプトが書く） |
 | 標準出力（要約） | 開始前の検査（非対話）・照合の件数・保存先の絶対パス |
+| B31 の display | 保存先の絶対パスの行と、最後の行の診断の後のセッションの案内（続きの作業は新しいセッションで行う旨）。窓を開くかは B03 のフックの確認で決まり、対話か非対話かによらないので、非対話でも出る |
 | AskUserQuestion | 0 回 |
 | 動的確認 | 行わない（retest でないため送信路を起動しない） |
 | 終了状態 | 成功 |

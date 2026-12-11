@@ -236,7 +236,7 @@ class RequestDisplayTable(unittest.TestCase):
 
     def test_class_names_come_from_the_class_table(self):
         # 確認のクラスは dynamic-classes.json の title で示す（ID のままにしない）。版の識別子の要求は「版の確認」
-        for class_id in ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR", "DYN-A-SQLI-CMP", "DYN-A-PATH", "DYN-P-HEADERS"):
+        for class_id in ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR", "DYN-P-HEADERS"):
             with self.subTest(class_id=class_id):
                 label = plan_mod.check_label(class_id, self.classes)
                 self.assertEqual(label, self.classes[class_id]["title"])

@@ -9,15 +9,9 @@
       {"f": 1, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/search", "q": "q=bb0123456789abcdef"}
     ]}, "expect": {"listed": true, "contains": ["内容: GET / HEAD のみ・計 2 件（", "版の確認: GET /・1 件／", "{F1} {L:DYN-A-XSS-REFL}: GET /search のパラメータ q・1 件）"], "absent": ["bb0123456789abcdef", "VERSION"]}},
     {"id": "ac08-d02", "input": {"requests": [
-      {"f": 1, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/items", "q": "id=value-original"},
-      {"f": 1, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/items", "q": "id=value-second"},
-      {"f": 1, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/items", "q": "id=value-third"},
-      {"f": 1, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/items", "q": "id=value-original"}
-    ]}, "expect": {"listed": true, "contains": ["計 4 件（{F1} {L:DYN-A-SQLI-CMP}: GET /items のパラメータ id・4 件）"], "absent": ["value-"]}},
-    {"id": "ac08-d03", "input": {"requests": [
-      {"f": 1, "c": "DYN-A-PATH", "m": "GET", "path": "/files", "q": "name=value-one"},
-      {"f": 1, "c": "DYN-A-PATH", "m": "GET", "path": "/files", "q": "name=value-two"}
-    ]}, "expect": {"listed": true, "contains": ["{F1} {L:DYN-A-PATH}: GET /files のパラメータ name・2 件"], "absent": ["value-"]}},
+      {"f": 1, "c": "DYN-A-ERROR", "m": "GET", "path": "/items", "q": "id=value-one"},
+      {"f": 1, "c": "DYN-A-ERROR", "m": "GET", "path": "/items", "q": "id=value-two"}
+    ]}, "expect": {"listed": true, "contains": ["計 2 件（{F1} {L:DYN-A-ERROR}: GET /items のパラメータ id・2 件）"], "absent": ["value-"]}},
     {"id": "ac08-d04", "input": {"requests": [
       {"f": 1, "c": "DYN-A-HDRINJ", "m": "GET", "path": "/lang", "q": "l=bb0123456789abcdef%0D%0Abb0123456789abcdef"}
     ]}, "expect": {"listed": true, "contains": ["{F1} {L:DYN-A-HDRINJ}: GET /lang のパラメータ l・1 件"], "absent": ["%0D", "%0A", "bb0123456789abcdef"]}},
@@ -44,16 +38,10 @@
       {"f": null, "c": "VERSION", "m": "GET", "path": "/", "q": null},
       {"f": 1, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s1", "q": "q=bb0123456789abcdef"},
       {"f": 2, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s2", "q": "q=bb0123456789abcdef"},
-      {"f": 3, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/i3", "q": "id=value-original"},
-      {"f": 3, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/i3", "q": "id=value-second"},
-      {"f": 3, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/i3", "q": "id=value-third"},
-      {"f": 3, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/i3", "q": "id=value-original"},
-      {"f": 4, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/i4", "q": "id=value-original"},
-      {"f": 4, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/i4", "q": "id=value-second"},
-      {"f": 4, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/i4", "q": "id=value-third"},
-      {"f": 4, "c": "DYN-A-SQLI-CMP", "m": "GET", "path": "/i4", "q": "id=value-original"},
+      {"f": 3, "c": "DYN-A-ERROR", "m": "GET", "path": "/i3", "q": "id=bb0123456789abcdefx"},
+      {"f": 4, "c": "DYN-A-ERROR", "m": "GET", "path": "/i4", "q": "id=bb0123456789abcdefy"},
       {"f": 5, "c": "DYN-P-HEADERS", "m": "HEAD", "path": "/", "q": null}
-    ]}, "expect": {"listed": false, "contains": ["内容: 指摘 {F1}・{F2}・{F3} ほか 2 件・GET / HEAD のみ・計 12 件（確認のクラスごとの件数: 版の確認 1 件／{L:DYN-A-XSS-REFL} 2 件／{L:DYN-A-SQLI-CMP} 8 件／{L:DYN-P-HEADERS} 1 件。"], "absent": ["/s1", "/i3", "value-", "bb0123456789abcdef", "参照系の確認は監査の時点"]}},
+    ]}, "expect": {"listed": false, "contains": ["内容: 指摘 {F1}・{F2}・{F3} ほか 2 件・GET / HEAD のみ・計 6 件（確認のクラスごとの件数: 版の確認 1 件／{L:DYN-A-XSS-REFL} 2 件／{L:DYN-A-ERROR} 2 件／{L:DYN-P-HEADERS} 1 件。"], "absent": ["/s1", "/i3", "bb0123456789abcdef", "参照系の確認は監査の時点"]}},
     {"id": "ac08-d14", "input": {"requests": [
       {"f": null, "c": "VERSION", "m": "GET", "path": "/", "q": null},
       {"f": 1, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/search", "q": "q=bb0123456789abcdef", "h": "r20261120T010000Z-aaaaaaaa"}

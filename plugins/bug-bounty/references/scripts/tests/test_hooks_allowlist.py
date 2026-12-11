@@ -345,6 +345,26 @@ class GuardShellConstants(unittest.TestCase):
             for word in ("window close", "bash \"", "seal.json", "sealed-ended", "clear-handoff", "削除", "消して", "外し", "待って", "秒", "分後"):
                 self.assertNotIn(word, line)
 
+    def test_new_session_line(self):
+        # x20 の UX の M11: 封印・/clear の持ち越し・session_id を使えないときの 2 行目は同じ文で、新しいセッションの作り方（CLI は
+        # 起動し直し・Claude Desktop は新しい会話）を示す。bash の段の 3 か所（guard_seal_deny・guard_no_session・guard_clear_deny）も同じ文
+        line = guard.NEW_SESSION_LINE
+        self.assertEqual((guard.SEAL_LINES[1], guard.CLEAR_HANDOFF_LINES[1]), (line, line))
+        self.assertTrue(line.startswith("新しいセッションで作業してください"))
+        for word in ("CLI", "起動し直し", "Claude Desktop", "新しい会話"):
+            self.assertIn(word, line)
+        self.assertEqual(self.text.count("printf '%%s\\n' \"%s\" >&2" % line), 3)
+        self.assertNotIn("printf '%s\\n' \"新しいセッションで作業してください\" >&2", self.text)
+
+    def test_stop_line_agrees(self):
+        # 停止ファイルの行（判定の失敗で止める bash の段の guard_deny と、python の段の STOP_LINE）は同じ形で、作ると消すまで次の診断を
+        # 始められないことを添える
+        body = self.text[self.text.index("\nguard_deny() {"):]
+        body = body[: body.index("\n}\n")]
+        bash_line = guard.STOP_LINE % ("$GUARD_NATIVE", "$GUARD_NATIVE", "$GUARD_SID")
+        self.assertIn("printf '%%s\\n' \"%s\" >&2" % bash_line, body)
+        self.assertIn("（作ると、消すまで次の診断を始められません）", guard.STOP_LINE)
+
     def test_clear_handoff_constants(self):
         # LD-132 の補い（M-1 の (b)）: guard.sh が読む持ち越しの記録の置き場所・結ぶ時間（60 秒）・走査で消す古さ（時間の 2 倍）・欄の正規表現は
         # seal.sh と同じ。LD-132 の補い 4（I-a）: プロジェクトの鍵の欄の正規表現も同じ

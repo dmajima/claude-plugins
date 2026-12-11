@@ -46,7 +46,7 @@
 | 行 | 方式 | 項目 | 素材（節） | 改変 |
 |---|---|---|---|---|
 | PI-001〜PI-010 | 2 | VP-ASW-01・02・03・05・06・11、VP-ST-01・02、VP-INC-SC-08、VP-INC-FW-04 | hunt-sqli・hunt-rce（4 項目）・hunt-xss・hunt-csrf・hunt-auth-bypass・hunt-ssrf・hunt-idor（Common Root Causes） | 日本語化・防御用途への再構成。元の節の根本原因を根本原因の欄に書き直した。攻撃の手順・入力値の例・回避の方法は持ち込まない |
-| PI-011〜PI-020 | 1 | VP-ASW-04・VP-WHC-H・VP-IPA20-05・VP-LATER-06・VP-CFG-01〜03・VP-INC-FW-03・VP-INC-CF-04・VP-INC-AI-01 | community の hunt-session・hunt-open-redirect・hunt-source-leak・hunt-k8s・hunt-host-header・hunt-springboot と、original の hunt-exceptional-conditions・hunt-cloud-misconfig・hunt-llm-ai（考え方） | 考え方の参照だけ（community は権利処理が未確認のため方式 1 に限る） |
+| PI-011〜PI-020 | 1 | VP-ASW-04・VP-ST-03・VP-IPA20-05・VP-LATER-06・VP-CFG-01〜03・VP-INC-FW-03・VP-INC-CF-04・VP-INC-AI-01 | community の hunt-session・hunt-open-redirect・hunt-source-leak・hunt-k8s・hunt-host-header・hunt-springboot と、original の hunt-exceptional-conditions・hunt-cloud-misconfig・hunt-llm-ai（考え方） | 考え方の参照だけ（community は権利処理が未確認のため方式 1 に限る） |
 
 - 方式 2 の行の表示は、`viewpoints.json` の `notices.attribution` と、項目を含む群のファイル（PV-008〜PV-011）の H1 の直下の 2 行が持つ。方式 1 の行は表示の義務がなく、台帳の記録と謝辞で示す
 

@@ -238,7 +238,7 @@ BB_BASE_SUBDIRS='work pending control registry'
 BB_MSG_USAGE='bb.sh の使い方の誤りです（未知のサブコマンドか、引数の形の誤り）'
 BB_MSG_HOME='ホーム（HOME。Windows は USERPROFILE）か bb.sh の場所を確かめられません'
 BB_MSG_WORK='作業フォルダを作れません'
-BB_MSG_SETUP='venv を作れません（python 3.9 以上と venv の部品〔Debian 系では python3-venv〕が要ります。既にある記録の無い .venv は使いません）'
+BB_MSG_SETUP='venv を作れません（python 3.9 以上〔bash から python3・python の名前で起動できるもの。Windows では py -3 も探します〕と venv の部品〔Debian 系では python3-venv〕が要ります。既にある記録の無い .venv は使いません）'
 BB_MSG_NO_WORK='作業フォルダが見つかりません（ホーム側の基点の食い違いか、終わった実行）'
 BB_MSG_VENV='記録した python を確かめられません（無い・pyvenv.cfg のハッシュの不一致）。送信はしていません'
 BB_MSG_VENV_END='記録した python を確かめられないので、bash の段で窓を閉じて作業フォルダを消しました'
@@ -246,12 +246,12 @@ BB_MSG_CANARY_RAN='フックが canary を止めませんでした。次の cana
 BB_MSG_CLOSED='この実行の窓を閉じました'
 BB_MSG_CLOSE_LINK='制御面のフォルダにリンク（シンボリックリンク・junction）があるので、その中を消さずに止めました'
 BB_MSG_SELFTEST_START='自己試験の準備に失敗しました'
-BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした'
+BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした（試験の出力 tmp/test_hooks.out・tmp/run_all.err を、この実行の作業フォルダ〔ホーム側の基点の work/<run_id>〕に残しました。自動では消しません）'
 BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確かめに使います）'
 # 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文。L-5）
 BB_MSG_BASE_LINK='基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました'
 # SURFACE_UNSUPPORTED の 3 要素（severity/reason-codes.json の逐語。試験で突き合わせる）
-BB_SU_WHAT='この面は、この版の対象の外（使えるのは Claude Code の CLI と、Claude Desktop の Code の面〔Local のセッション〕だけ。Cowork・チャット・クラウドのセッション〔CLAUDE_CODE_REMOTE が true〕と、入口の値〔CLAUDE_CODE_ENTRYPOINT〕が無いか一覧に無いセッションでは始めない）'
+BB_SU_WHAT='この面は診断の対象の外（Cowork・チャット・クラウドのセッション〔CLAUDE_CODE_REMOTE が true〕と、入口の値〔CLAUDE_CODE_ENTRYPOINT〕が無いか一覧に無いセッションでは始めない）'
 BB_SU_IMPACT='診断を始めていない（作業フォルダを作っていない）'
 BB_SU_NEXT='Claude Code の CLI か、Claude Desktop の Code の面（Local のセッション）で実行する'
 
@@ -706,8 +706,16 @@ bb_selftest() {
   out=$("$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/tests/run_all.py" --selftest --run "$BB_RUN" --hooks "$hooks" 2>"$BB_WORK/tmp/run_all.err")
   rc=$?
   "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" session end --run "$BB_RUN" >/dev/null 2>&1
-  bb_teardown
   line=${out##*$'\n'}
+  if [ "$rc" -eq 0 ] && [ -n "$line" ]; then
+    bb_teardown
+  else
+    # 失敗した自己試験は、試験の出力（tmp/test_hooks.out・tmp/run_all.err。tests/run_all.py の KEPT_LOGS）を消さずに残す
+    # （x20 の infra の L9）。venv だけを消し、作業フォルダは残す（場所は run_all.py の封筒の display と data.kept_logs で知らせる。
+    # 次の B01 が、残った作業フォルダとして件数と場所を出す）
+    bb_native "$BB_WORK"
+    "$BASH" "$BB_SCRIPTS/setup/teardown_venv.sh" "$BB_NATIVE" 1>&2
+  fi
   [ -n "$line" ] || bb_fail 1 selftest "$BB_RUN" "$BB_MSG_SELFTEST_NOOUT"
   printf '%s\n' "$line"
   exit "$rc"

@@ -7,7 +7,7 @@
 | 利用者のコマンド | `claude -p` のセッション（CI のルーチンを想定）で `/bug-bounty:audit target="<対象>" --non-interactive` を実行する |
 | 呼び出し元 | `bug-bounty:orchestrator-audit`（Skill の引数 `confirm`、B15・B18 の後に `approve`） |
 | フラグ | `--non-interactive` |
-| 既存状態 | 前回の対話の audit で ① に「自分または自社の資産」を答え、② で「照会して実行」を承認済み（scope.json の `confirmed` と `intel_preapproval` あり。対象は登録簿にある）・作業ディレクトリは対象の外・B05 は終了コード 0 |
+| 既存状態 | 前回の対話の audit で「対象の区分」に「自分または自社の資産」を答え、「実行の承認」で「照会して実行」を承認済み（scope.json の `confirmed` と `intel_preapproval` あり。対象は登録簿にある）・作業ディレクトリは対象の外・B05 は終了コード 0 |
 
 ## 期待動作
 

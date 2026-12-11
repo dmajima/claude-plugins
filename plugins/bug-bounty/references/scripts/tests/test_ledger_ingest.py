@@ -194,7 +194,7 @@ class StaticIngest(IngestBase):
         self.env.write_target("src/conf.py", "KEY = '" + secret + "'\n")
         items = [
             support.item("VP-ASW-01", "src/db.py", SQL_LINE),
-            support.item("VP-INC-CF-06", "src/conf.py", "KEY = '" + secret + "'", rule_id="SEED-SEC-01", candidate_id=None, ipa_risk=None),
+            support.item("VP-INC-CF-06", "src/conf.py", "KEY = '" + secret + "'", rule_id="SEED-SEC-01", candidate_id=None, base_risk=None),
         ]
         self.ingest(support.output_doc("p0001", items))
         findings = sorted(self.view()["findings"].values(), key=lambda f: f["finding_id"])

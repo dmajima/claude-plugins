@@ -56,16 +56,28 @@ NGINX_FIXED = ["server {", "    add_header X-Frame-Options SAMEORIGIN;", "}"]
 # frame_protection）の要求が作られる（手掛かりの無い指摘は / に戻って観察しない。LD-59 の (2)）
 CONFIG_SPEC = {"kind": "quote", "path": "conf/nginx.conf", "lines": [2, 2], "rule": None, "viewpoint": "VP-ASW-09", "area": "config", "hint": {"class_id": "DYN-P-HEADERS"}}
 APP = ["@app.route(\"/users\")", "def users():", "    return Repo().find(request.args[\"id\"])"]
-# SQL 注入の指摘（src/db.py の 7 行。元が再現済み）に、能動の手掛かり（SQL 注入の比較・/users の id。根拠は src/app.py の 1 行）
-SQLI_SPEC = {
+# エラー表示の指摘（src/settings.py の 1 行のデバッグ表示。元が再現済み）に、能動の手掛かり（エラー表示の確認・/users の id。
+# 根拠は src/app.py の 1 行）。エラー表示の確認（DYN-A-ERROR）が扱う観点はエラー表示（VP-IPA20-05）だけ
+ERROR_SPEC = {
+    "kind": "quote",
+    "path": "src/settings.py",
+    "lines": [1, 1],
+    "rule": "SEED-PY-ERR-01",
+    "viewpoint": "VP-IPA20-05",
+    "origin": "d",
+    "verified": True,
+    "hint": {"class_id": "DYN-A-ERROR", "route": "/users", "param": "id", "path": "src/app.py", "lines": [1, 1]},
+}
+# 同じ手掛かりが残った SQL 注入の指摘（src/db.py の 7 行。取り込みの規則より前の台帳など）。SQL 注入は 0.1.0 で動的に
+# 確かめない（LD-134 の (2)・U27）ので、エラー表示の確認の要求も作らない
+SQLI_HINT_SPEC = {
     "kind": "quote",
     "path": "src/db.py",
     "lines": [7, 7],
     "rule": "SEED-PY-SQLI-01",
     "viewpoint": "VP-ASW-01",
-    "origin": "d",
     "verified": True,
-    "hint": {"class_id": "DYN-A-SQLI-CMP", "route": "/users", "param": "id", "path": "src/app.py", "lines": [1, 1]},
+    "hint": dict(ERROR_SPEC["hint"]),
 }
 OK = {"verdict": "not_reproduced", "origin_evidence": True, "edge_signature": False, "precondition": None}
 HEADER_SOURCE = {"kind": "header", "name": "X-App-Version", "pattern": "^([0-9a-f]{40})$"}
@@ -408,13 +420,14 @@ class JudgeFlow(Base):
         self.assertEqual((regression["result"], regression["reasons"]), ("indeterminate", [judge.DNP]))
         self.assertNotIn("ENV_UNREACHABLE", regression["reasons"])
 
-    def sqli_retest(self, app_after, spec=None):
-        """能動の手掛かりを持つ SQL 注入の指摘を直して B24 まで進める（app_after は retest の時点の src/app.py）"""
-        before = self.write({"src/db.py": "db", "src/app.py": APP})
-        ids = self.seed([dict(spec or SQLI_SPEC)], before)
+    def hinted_retest(self, app_after, spec=None):
+        """能動の手掛かりを持つ指摘（既定はエラー表示）を直して B24 まで進める（app_after は retest の時点の src/app.py）"""
+        before = self.write({"src/db.py": "db", "src/settings.py": "settings", "src/app.py": APP})
+        ids = self.seed([dict(spec or ERROR_SPEC)], before)
         self.retest()
         scope_doc = self.save_scope()
         self.env.write_target("src/db.py", lines(DB_FIXED))
+        self.env.write_target("src/settings.py", lines(SETTINGS_FIXED))
         self.env.write_target("src/app.py", lines(app_after))
         static = self.call("static")
         with open(self.tmp_path(judge.STATIC_FILE), encoding="utf-8") as handle:
@@ -422,16 +435,17 @@ class JudgeFlow(Base):
         return ids[0], scope_doc, static, item
 
     def test_active_hint_with_the_same_basis_makes_requests(self):
-        """根拠のファイルが記録の時点と同じなら、能動の要求（SQL 注入の比較の 4 件）を作り、手掛かりの監査の run_id を入れる"""
-        fid, _scope_doc, static, item = self.sqli_retest(APP)
-        self.assertEqual((item["dynamic_skip"], len(item["requests"])), (None, 4))
+        """根拠のファイルが記録の時点と同じなら、能動の要求（エラー表示の確認の 1 件）を作り、手掛かりの監査の run_id を入れる"""
+        fid, _scope_doc, static, item = self.hinted_retest(APP)
+        self.assertEqual((item["dynamic_skip"], len(item["requests"])), (None, 1))
         self.assertEqual(set(request["hint_run_id"] for request in item["requests"]), {support.RUN})
-        self.assertEqual(static["data"]["dynamic_requests"], 4)
+        self.assertEqual([request["check_class"] for request in item["requests"]], ["DYN-A-ERROR"])
+        self.assertEqual(static["data"]["dynamic_requests"], 1)
 
     def test_active_hint_is_not_used_when_the_basis_changed(self):
         """根拠のファイルが監査の後に変わった手掛かりから能動の要求を作らない（LD-59 の (1)。静的の再検査で閉じる）。
         元が再現済みの指摘は判定不能で、原因の理由コードは REMATCH_FAILED"""
-        fid, _scope_doc, static, item = self.sqli_retest(APP + ["# 変更"])
+        fid, _scope_doc, static, item = self.hinted_retest(APP + ["# 変更"])
         self.assertEqual((item["dynamic_skip"], item["requests"]), ("hint_stale", []))
         self.assertFalse(os.path.exists(self.tmp_path(judge.DYNAMIC_REQUESTS_FILE)))
         self.assertIn("REMATCH_FAILED", static["reasons"])
@@ -444,14 +458,26 @@ class JudgeFlow(Base):
     def test_active_hint_needs_a_verified_finding(self):
         """finding-verifier が needs_human にした指摘と、seed の外で確かめていない指摘には能動の要求を作らない（LD-59 の (3)）"""
         for name, spec, skip in (
-            ("needs_human", dict(SQLI_SPEC, verified=False, needs_human=True), "needs_human"),
-            ("unverified", dict(SQLI_SPEC, verified=False), "unverified"),
+            ("needs_human", dict(ERROR_SPEC, verified=False, needs_human=True), "needs_human"),
+            ("unverified", dict(ERROR_SPEC, verified=False), "unverified"),
         ):
             with self.subTest(name=name):
                 self.env.close()
                 self.env = support.Env()
-                _fid, _scope_doc, _static, item = self.sqli_retest(APP, spec=spec)
+                _fid, _scope_doc, _static, item = self.hinted_retest(APP, spec=spec)
                 self.assertEqual((item["dynamic_skip"], item["requests"]), (skip, []))
+
+    def test_sql_injection_finding_makes_no_dynamic_requests(self):
+        """SQL 注入の指摘に残ったエラー表示の手掛かりからは要求を作らず、直した後のコードの静的な再検査だけで判定する
+        （DYN-A-ERROR は SQL 注入の観点を扱わない。LD-134 の (2)・U27）"""
+        fid, _scope_doc, static, item = self.hinted_retest(APP, spec=SQLI_HINT_SPEC)
+        self.assertEqual((item["dynamic_skip"], item["requests"]), (None, []))
+        self.assertEqual(static["data"]["dynamic_requests"], 0)
+        self.assertFalse(os.path.exists(self.tmp_path(judge.DYNAMIC_REQUESTS_FILE)))
+        self.call("version")
+        self.call("judge")
+        regression = self.finding(fid)["last_regression"]
+        self.assertEqual((regression["result"], regression["range"], regression["reasons"]), ("resolved", "static_only", []))
 
     def test_expired_env_is_not_used_after_re_registration(self):
         """回答の期限が切れた環境は B24 が選ばない（LD-58 の (3)）。期限切れの後の再登録で足した環境を使い、計画（B14）も

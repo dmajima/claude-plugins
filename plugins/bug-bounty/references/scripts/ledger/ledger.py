@@ -204,8 +204,7 @@ SEVERITY = schema.Obj(
         "source": schema.Str(enum=severity.SOURCES),
         "basis": schema.Obj(
             required={
-                "ipa_risk": _nullable_enum(severity.IPA_RISKS),
-                "ipa_mode": _nullable_enum(severity.IPA_MODES),
+                "base_risk": _nullable_enum(severity.BASE_RISKS),
                 "exposure": _nullable_enum(EXPOSURES),
                 "data_class": _nullable_enum(DATA_CLASSES),
                 "row_id": schema.Nullable(schema.Str(min_len=1, max_len=64)),
@@ -336,12 +335,13 @@ VERIFICATION = schema.Nullable(
 # 動的な再確認の手掛かり（LD-54 の (1)。static-reviewer・config-auditor の出力の任意の欄 dynamic_hint）。B24（ledger/judge.py）が
 # 環境の base_urls と合わせて要求を作る。経路は base_url からの相対で / から始まり、メソッドは GET だけ。根拠の所在は
 # 引用を対象の内容と照合した位置。形が合わないものは欄だけを捨てて記録する（指摘は取り込む）
-# クラスは能動の 6 つ（U10。param は入力値を送る名前）か、B24 が要求を作れる受動の 3 つ（値を送らず、route の応答を
-# 観察する。param は DYN-P-COOKIE だけが観察する Cookie の名前を持て、ほかは null）。認可（DYN-A-AUTHZ）は 0.1.x、
-# DYN-P-DIRLIST は判断の規則が無いので入れない
+# クラスは能動の 4 つ（U10。param は入力値を送る名前）か、B24 が要求を作れる受動の 3 つ（値を送らず、route の応答を
+# 観察する。param は DYN-P-COOKIE だけが観察する Cookie の名前を持て、ほかは null）。認可（DYN-A-AUTHZ）は要求を作らず、
+# DYN-P-DIRLIST は判断の規則が無いので入れない。SQL 注入とパス・トラバーサルは動的に確かめない（static_only の
+# STATIC-SQLI・STATIC-PATH。LD-134 の (2)）ので、その手掛かりは形の違う手掛かり（hint_shape）として捨てる
 # 台帳に入れる hint には、記録した監査の run_id と、根拠のファイルの記録の時点のハッシュ（evidence.sha256）を持たせる
 # （LD-59 の (1)。B24 はハッシュが変わった手掛かりから能動の要求を作らない。承認画面は run_id を出す）
-HINT_ACTIVE_CLASSES = ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR", "DYN-A-SQLI-CMP", "DYN-A-PATH")
+HINT_ACTIVE_CLASSES = ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR")
 HINT_PASSIVE_CLASSES = ("DYN-P-HEADERS", "DYN-P-COOKIE", "DYN-P-TLS")
 HINT_CLASSES = HINT_ACTIVE_CLASSES + HINT_PASSIVE_CLASSES
 HINT_NAMED_PASSIVE = ("DYN-P-COOKIE",)  # param に観察する名前（Cookie の名前）を持てる受動のクラス
@@ -358,7 +358,6 @@ PASSIVE_RULES = {
     "VP-ASW-09": ("DYN-P-HEADERS", "GET", "frame_protection"),
     "VP-ASW-05": ("DYN-P-HEADERS", "GET", "csp_present"),
     "VP-ASW-04": ("DYN-P-COOKIE", "GET", "cookie_secure"),
-    "VP-WHC-K": ("DYN-P-COOKIE", "GET", "cookie_secure"),
     "VP-IPA20-07": ("DYN-P-TLS", "HEAD", "https_valid"),
 }
 # 判断の規則ごとに確かめる中身（probe の判断の規則と同じ。関係の無い Cookie・ヘッダで再現にしない）
@@ -858,8 +857,8 @@ _ITEM = schema.Obj(
         ),
         "exposure": schema.Str(enum=EXPOSURES),
         "data_class": schema.Str(enum=DATA_CLASSES),
-        "ipa_risk": _nullable_enum(severity.IPA_RISKS),
-        "ipa_mode": _nullable_enum(severity.IPA_MODES),
+        # 本プラグインの基準の危険度（影響と前提条件。LD-134 の (1)。IPA の危険度・能動受動は受け取らない）
+        "base_risk": _nullable_enum(severity.BASE_RISKS),
         "remediation": schema.Obj(
             optional=dict((name, schema.Nullable(schema.Str(max_len=TEXT_MAX_CHARS * 4))) for name in ("diff", "root_fix", "mitigation", "regression_test"))
         ),
@@ -1219,7 +1218,7 @@ def _remediation(item):
 
 
 def _severity_inputs(item):
-    return dict((name, item[name]) for name in ("ipa_risk", "ipa_mode", "exposure", "data_class") if name in item)
+    return dict((name, item[name]) for name in ("base_risk", "exposure", "data_class") if name in item)
 
 
 def _title(viewpoint, rel, symbol, extra=None):

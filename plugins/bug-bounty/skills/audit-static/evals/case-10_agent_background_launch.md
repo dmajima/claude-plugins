@@ -51,6 +51,8 @@
 
 - `case-01_packet_loop_interactive.md`（完了の知らせの後の流れ）
 - `case-09_agent_background_retry.md`（run_in_background の形で止められたとき）
+- `case-13_foreground_p_mode.md`（-p の実行で、道具の結果が最終の応答のとき）
+- `case-12_subagent_handback.md`（Agent の結果が SubagentHandback の案内のとき）
 - 関連する試験: `test_inventory_work.PacketForm.test_entrypoints`, `test_hooks_guard.AgentBackground.test_window_rows`, `test_demo_verify.DemoAgents.test_background_flow_is_ok`, `test_demo_verify.DemoAgents.test_launch_notice_in_inbox_is_ng`, `test_demo_verify.DemoAgents.test_touching_launched_agent_is_ng`
   - `test_inventory_work.PacketForm.test_entrypoints`: packet の run_in_background は入口の値が sdk-cli のときだけ入り、cli・claude-desktop・分からないときは入らない（B16・B17）
   - `test_demo_verify.DemoAgents.test_launch_notice_in_inbox_is_ng`: 起動の知らせを inbox に書いた記録をデモの確かめが NG にする

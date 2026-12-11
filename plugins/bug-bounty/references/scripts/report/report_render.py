@@ -65,7 +65,8 @@ TMP_DOCS = {
 
 # ---- 表示のラベル（内部の符号は日本語のラベルだけで出す〔F-7〕）----
 
-ASSET_LABELS = {"self": "自身", "company": "自社", "customer": "顧客（受託開発先）"}
+# 資産の区分の表示名（画面の区分の名〔scope/ask.py の選択肢の label〕にそろえる。company は self と同じ区分の名）
+ASSET_LABELS = {"self": "自分または自社の資産", "company": "自分または自社の資産", "customer": "受託開発先の顧客の資産"}
 # 顧客の資産の網羅の行（AC-48・LD-76 の (2)。audit と retest の両方。版を約束しない形）。detail の 5 部の 3 要素の影響は、一覧が
 # null なので場面の文（retest は計画〔B14〕と同じ scope/consent.py の文、audit は下の文）
 CUSTOMER_DYNAMIC_LINE = "顧客の動的確認: 未対応"
@@ -82,8 +83,8 @@ MODE_LABELS = {"audit": "診断（audit）", "retest": "再確認（retest）"}
 REPORT_ONLY_LABEL = "報告書の再生成（report-only）"
 EXPOSURE_LABELS = {"public_unauth": "公開・認証不要", "public_auth": "公開・認証あり", "internal": "内部", "unknown": "不明"}
 DATA_LABELS = {"personal": "個人情報", "credential": "認証情報", "payment": "決済", "other": "その他", "unknown": "不明"}
-IPA_RISK_LABELS = {"high": "高", "mid": "中", "low": "低"}
-IPA_MODE_LABELS = {"active": "能動", "passive": "受動"}
+# 本プラグインの基準の危険度（影響と前提条件。severity の base_risk。LD-134 の (1)。IPA の危険度の区分は使わない）
+BASE_RISK_LABELS = {"high": "高", "mid": "中", "low": "低"}
 STRICT_LABELS = {"exposure": "露出", "data_class": "扱うデータ"}
 VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ（版は未検証）", "unverifiable": "確認不能"}
 BASIS_LABELS = {
@@ -151,6 +152,11 @@ OUT_OF_SCOPE_RESULT = "判定不能（範囲外）"  # spec 8.2 の P3・AC-50
 NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
 DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
 PENDING_FILES_SHOWN = 10  # 詳細の冒頭の、取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
+# 出典とデータ源の IPA の資料の注記の頭（記録の規則 3。U25: IPA を参照した記述は資料名・IPA・URL と AI 要約の注記を表示する）
+IPA_SOURCE_NOTE = "IPA の資料（資料名・URL は上の一覧）を基にした記述: "
+# 既知の侵害版の一覧が 0 件のときの注記（U26。0.1.0 は持ち主の判定で「使う」となった項目が無く、一覧は 0 件）
+COMPROMISED_EMPTY_NOTE = ("既知の侵害版の一覧: 0 件（この版は名前と版で照合する項目を持ちません。依存の勧告の照会〔OSV。悪性のパッケージの記録を含む〕は"
+                          "別に行っており、0 件は侵害版が無いことを意味しません）")
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 
@@ -238,8 +244,19 @@ def _asset_versions():
         text = str(version) if version not in (None, "") else "版の記載なし"
         if isinstance(doc.get("last_updated"), str) and doc["last_updated"]:
             text += "（%s）" % doc["last_updated"]
+        if name == "compromised" and isinstance(doc.get("entries"), list):
+            text += "・%d 件" % len(doc["entries"])  # U26: 持ち主の判定で「使う」となった項目だけ（0 件のときは実施概要に注記）
         out.append((label, text))
     return out
+
+
+def _compromised_count():
+    """既知の侵害版の一覧の件数（読めなければ None）"""
+    try:
+        entries = knowledge.load("compromised").get("entries")
+    except BBError:
+        return None
+    return len(entries) if isinstance(entries, list) else None
 
 
 def pending_packets(deps, run_id, work, events):
@@ -318,6 +335,7 @@ def collect(deps, run_id):
         "viewpoints": knowledge.items("viewpoints"),
         "sources": sources,
         "asset_versions": _asset_versions(),
+        "compromised_count": _compromised_count(),
         "decision_notices": list(table.notices),
         "decision_status": table.status,
         "plugin_version": paths.plugin_version(),
@@ -829,7 +847,7 @@ class Report(object):
             return "既知の脆弱性の助言がある版が使われ続けます%s" % ("（KEV 掲載: 悪用の報告あり）" if kev else "")
         basis = (finding.get("severity") or {}).get("basis") or {}
         if first["level"] in severity.NON_LEVELS:
-            return "重大度の入力が欠けているか表に無い種別のため、影響の大きさは人が確かめる必要があります"
+            return "重大度の入力が欠けているか本プラグインの基準で決められないため、影響の大きさは人が確かめる必要があります"
         return "重大度 %s の根拠（露出: %s、扱うデータ: %s）に当たる欠陥が残ります" % (
             severity.label(first["level"]),
             EXPOSURE_LABELS.get(basis.get("exposure"), "不明"),
@@ -1093,6 +1111,10 @@ class Report(object):
             "- 参照資料の版: " + _join("%s %s" % (label, mask.inline(text)) for label, text in m["asset_versions"]),
             "- " + self.freshness_line() + freshness_breakdown(m["freshness"]),
         ]
+        # U26: 侵害版の一覧が 0 件のとき、依存を診断した実行では 0 件の意味を添える（依存の勧告の照会は別に働く）
+        deps_run = "deps" in (m["args"].get("areas") or []) or isinstance(m["tmp"]["intel_results"], dict)
+        if m.get("compromised_count") == 0 and deps_run:
+            lines.append("- " + COMPROMISED_EMPTY_NOTE)
         return lines
 
     @staticmethod
@@ -1318,18 +1340,16 @@ class Report(object):
             lines.append("- " + self._kev_text(source.get("kev")))
             lines.append("- " + self._epss_text(source.get("epss")))
         elif view["level"] == "unrated":
-            lines.append("- 重大度 未評価: 決定表の入力（IPA の危険度・露出・扱うデータ）が欠けたため、低くは付けていません")
+            lines.append("- 重大度 未評価: 決定表の入力（本プラグインの基準・露出・扱うデータ）が欠けたため、低くは付けていません")
         elif view["level"] == "unclassified":
-            lines.append("- 重大度 未分類: 決定表に無い種別です。人が重大度を決めてください")
+            lines.append("- 重大度 未分類: 本プラグインの基準（影響と前提条件）で決められませんでした。人が重大度を決めてください")
         else:
-            mode = IPA_MODE_LABELS.get(basis.get("ipa_mode"))
             lines.append(
-                "- 重大度 %s: 決定表の行 %s（IPA の危険度 %s%s・露出 %s・扱うデータ %s）"
+                "- 重大度 %s: 決定表の行 %s（本プラグインの基準 %s・露出 %s・扱うデータ %s）"
                 % (
                     label,
                     mask.inline(basis.get("row_id") or "記録なし"),
-                    IPA_RISK_LABELS.get(basis.get("ipa_risk"), "不明"),
-                    "（%s）" % mode if mode else "",
+                    BASE_RISK_LABELS.get(basis.get("base_risk"), "不明"),
                     EXPOSURE_LABELS.get(basis.get("exposure"), "不明"),
                     DATA_LABELS.get(basis.get("data_class"), "不明"),
                 )
@@ -1365,10 +1385,11 @@ class Report(object):
     def _epss_text(epss):
         if not isinstance(epss, dict):
             return "EPSS: 値の記録がありません"
-        return "EPSS: %s（パーセンタイル %s・%s）" % (
+        # EPSS の出典の表示（SRC-EPSS）: FIRST と Empirical Security とスコアの日付（モデルの版は付録の「照会の取得日」）
+        return "EPSS: %s（パーセンタイル %s・スコアの日付 %s・FIRST と Empirical Security）" % (
             epss.get("score"),
             epss.get("percentile") if epss.get("percentile") is not None else "記載なし",
-            epss.get("date") or "日付の記載なし",
+            epss.get("date") or "記載なし",
         )
 
     def remediation_lines(self, view):
@@ -1477,8 +1498,11 @@ class Report(object):
         finding = view["finding"]
         lines = ["### %s %s" % (view["id"], mask.inline(finding["title"])), ""] + self.heading_rows(view)
         viewpoint = view["viewpoint"]
-        if viewpoint.get("ipa_derived") and isinstance(viewpoint.get("attribution"), str) and viewpoint["attribution"]:
-            lines += ["", "出典の注記: " + mask.inline(viewpoint["attribution"])]
+        # 出典の注記（記録の規則 3。U25）: 観点の出典の表示（資料名・提供者・AI 要約か加工の旨）と原典の URL
+        attribution = viewpoint.get("attribution")
+        if isinstance(attribution, str) and attribution:
+            urls = [url for url in viewpoint.get("source_urls") or [] if isinstance(url, str) and url.startswith("https://")]
+            lines += ["", "出典の注記: " + mask.inline(attribution + ("。原典: " + "・".join(urls) if urls else ""))]
         lines += ["", "#### 要点", self.point_text(view), ""]
         lines += ["#### 根拠"] + self.basis_lines(view) + [""]
         lines += ["#### 影響"] + self.impact_lines(view) + [""]
@@ -1494,7 +1518,7 @@ class Report(object):
             lines += ["- " + fixedtext.get("FT-E1"), "- " + fixedtext.get("FT-E2")]
         lines.append("- " + DETECTION_NOTE)
         lines.append(
-            "- 重大度（自社のコード）: 決定表による（%s）。%s。表に無い種別は「未分類」、入力が欠けたものは「未評価」で、低くは付けていません"
+            "- 重大度（自社のコード）: 決定表による（%s）。%s。本プラグインの基準で決められないものは「未分類」、入力が欠けたものは「未評価」で、低くは付けていません"
             % (notices or "注記なし", CVSS_LEGEND)
         )
         if self.m["decision_status"] == "draft":
@@ -1514,7 +1538,7 @@ class Report(object):
 
     def customer_dynamic_lines(self):
         """顧客の資産の網羅の行（AC-48・LD-76 の (2)）: 「顧客の動的確認: 未対応」・固定文 FT-M.customer・3 要素・理由コード。
-        自身・自社の資産は空"""
+        自分または自社の資産は空"""
         if self.m["asset_class"] != "customer":
             return []
         impact = consent_mod.RETEST_STATIC_ONLY_IMPACT if self.coverage["kind"] == "retest" else CUSTOMER_DYNAMIC_AUDIT_IMPACT
@@ -1754,20 +1778,33 @@ class Report(object):
         return ids
 
     def source_lines(self):
+        """出典とデータ源（記録の規則 1〜3。U25）: 使った出典ごとに名称・提供者・版・確認日・URL を出し（表のセルは 40 字で切れるので
+        1 件 1 行）、IPA の資料には AI 要約の注記（FT-C3）、各出典の表示の条件（sources.json の report_notice。CVSS・EPSS・GitHub
+        Advisory・OSV・KEV・警察庁の統計など）を続ける"""
         by_id = dict((item.get("id"), item) for item in self.m["sources"] if isinstance(item, dict))
         ids = [sid for sid in self._used_source_ids() if sid in by_id]
         if not ids:
             return ["- この報告書が参照した出典の記録はありません"]
-        lines = ["| ID | 名称 | 確認日 | 利用条件 |", "|---|---|---|---|"]
-        full = []
+        lines = []
         for sid in ids:
             item = by_id[sid]
-            terms = item.get("terms") if isinstance(item.get("terms"), str) else "記載なし"
-            lines.append("| %s | %s | %s | %s |" % (mask.cell(sid), mask.cell(item.get("title") or sid), mask.cell(item.get("last_reviewed") or "記載なし"), mask.cell(terms)))
-            if mask.cell(terms) != mask.inline(terms):
-                full.append("- %s: %s" % (mask.inline(sid), mask.inline(terms)))
-        if full:
-            lines += ["", "利用条件の全文（表で切り詰めたもの）:"] + full
+            lines.append("- %s %s（提供者 %s・版 %s・確認日 %s）: %s" % (
+                mask.inline(sid),
+                mask.inline(item.get("title") or sid),
+                mask.inline(item.get("publisher") or "記載なし"),
+                mask.inline(item.get("version") or "記載なし"),
+                mask.inline(item.get("last_reviewed") or "記載なし"),
+                mask.inline(item.get("url") or "URL の記載なし"),
+            ))
+        notices = []
+        if any(by_id[sid].get("publisher") == "IPA" for sid in ids):
+            notices.append(IPA_SOURCE_NOTE + fixedtext.get("FT-C3"))
+        for sid in ids:
+            notice = by_id[sid].get("report_notice")
+            if isinstance(notice, str) and notice.strip():
+                notices.append(mask.inline(notice))
+        if notices:
+            lines += ["", "出典の表示:"] + ["- " + text for text in notices]
         dates = self.fetch_dates()
         if dates:
             lines += ["", "照会の取得日:"] + ["- " + line for line in dates]
@@ -1776,16 +1813,35 @@ class Report(object):
     def fetch_dates(self):
         out = []
         stamps = []
+        epss_days = []
         for view in self.listed + self.accepted + self.withdrawn:
             source = view["finding"].get("source") or {}
             if isinstance(source.get("fetched_at"), str):
                 stamps.append(source["fetched_at"])
+            epss = source.get("epss") if isinstance(source.get("epss"), dict) else {}
+            if isinstance(epss.get("date"), str) and epss["date"]:
+                epss_days.append(epss["date"])
         if stamps:
             out.append("依存の助言（%s）: %s 〜 %s" % ("OSV ほか", mask.inline(min(stamps)), mask.inline(max(stamps))))
         results = self.m["tmp"]["intel_results"]
         kev = ((results or {}).get("sources") or {}).get("kev") if isinstance(results, dict) else None
         if isinstance(kev, dict) and kev.get("catalog_version"):
             out.append("KEV: カタログ %s（公開 %s）" % (mask.inline(str(kev["catalog_version"])), mask.inline(str(kev.get("date_released") or "記載なし"))))
+        models = []
+        packages = results.get("packages") if isinstance(results, dict) and isinstance(results.get("packages"), list) else []
+        for package in packages:
+            advisories = package.get("advisories") if isinstance(package, dict) and isinstance(package.get("advisories"), list) else []
+            for advisory in advisories:
+                epss = advisory.get("epss") if isinstance(advisory, dict) and isinstance(advisory.get("epss"), dict) else {}
+                if isinstance(epss.get("date"), str) and epss["date"]:
+                    epss_days.append(epss["date"])
+                if isinstance(epss.get("model_version"), str) and epss["model_version"] and epss["model_version"] not in models:
+                    models.append(epss["model_version"])
+        if epss_days:
+            # EPSS の出典の表示の条件（SRC-EPSS）: FIRST と Empirical Security・スコアの日付・版
+            out.append("EPSS（FIRST と Empirical Security）: スコアの日付 %s 〜 %s・モデルの版 %s" % (
+                mask.inline(min(epss_days)), mask.inline(max(epss_days)),
+                mask.inline("・".join(sorted(models))) if models else "この実行の照会の記録なし"))
         return out
 
     # ---- 2 ファイル ----

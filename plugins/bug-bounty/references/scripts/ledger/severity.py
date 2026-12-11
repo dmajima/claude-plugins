@@ -1,6 +1,7 @@
 # 重大度（08-impl-contracts の 5.6、spec 7.2・SC-17・AC-25・LD-47）
 # - 自社コード（severity.source = decision_table）: references/severity/decision-table.json の決定表だけで決める。
-#   入力の欄が欠けたら unrated（未評価。低く付けない）、ipa_risk が null（表に無い種別）なら unclassified（未分類）、
+#   基点は本プラグインの基準 base_risk（影響と前提条件。LD-134 の (1)。IPA の危険度の区分は使わない）。
+#   入力の欄が欠けたら unrated（未評価。低く付けない）、base_risk が null（基準で決められない）なら unclassified（未分類）、
 #   露出・データが unknown なら厳しい側の行（倒した軸を basis.assumed_strict に記録して報告書の前提に出す）
 # - 依存（source = advisory）: 照会元の重大度の区分を使う（CVSS は版・ベクトル・出典・取得日つきで「未検算」と示すだけで、
 #   0.1.0 は計算しない）。区分が無ければ unrated。KEV・EPSS は段を変えず、引き上げ理由（raised_by）と並び順に使う
@@ -24,9 +25,8 @@ NON_LEVELS = ("unclassified", "unrated")
 ALL_LEVELS = LEVELS + NON_LEVELS
 LABELS = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "unclassified": "未分類", "unrated": "未評価"}
 _RANK = {"unrated": 0, "unclassified": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
-INPUT_AXES = ("ipa_risk", "exposure", "data_class")
-IPA_RISKS = ("high", "mid", "low")
-IPA_MODES = ("active", "passive")
+INPUT_AXES = ("base_risk", "exposure", "data_class")
+BASE_RISKS = ("high", "mid", "low")
 EXPOSURES = ("public_unauth", "public_auth", "internal", "unknown")
 DATA_CLASSES = ("personal", "credential", "payment", "other", "unknown")
 SOURCES = ("decision_table", "advisory")
@@ -82,16 +82,16 @@ class DecisionTable(object):
         if not isinstance(inputs, dict):
             raise SeverityError("決定表の inputs がありません")
         if (
-            _ids(inputs.get("ipa_risk")) != IPA_RISKS
-            or _ids(inputs.get("ipa_mode")) != IPA_MODES
+            sorted(inputs) != sorted(INPUT_AXES)
+            or _ids(inputs.get("base_risk")) != BASE_RISKS
             or _ids(inputs.get("exposure")) != EXPOSURES
             or _ids(inputs.get("data_class")) != DATA_CLASSES
         ):
             raise SeverityError("決定表の入力の値が違います")
         self.derivation = doc.get("derivation")
         self.fallbacks = doc.get("fallbacks")
-        if not isinstance(self.fallbacks, dict) or self.fallbacks.get("missing_input") != "unrated" or self.fallbacks.get("ipa_risk_null") != "unclassified":
-            raise SeverityError("決定表の fallbacks が規則（欠け = 未評価・表に無い種別 = 未分類）と違います")
+        if not isinstance(self.fallbacks, dict) or self.fallbacks.get("missing_input") != "unrated" or self.fallbacks.get("base_risk_null") != "unclassified":
+            raise SeverityError("決定表の fallbacks が規則（欠け = 未評価・基準で決められない = 未分類）と違います")
         notices = doc.get("notices")
         if not isinstance(notices, list) or not all(isinstance(text, str) and text for text in notices):
             raise SeverityError("決定表の notices の形が違います")
@@ -99,10 +99,10 @@ class DecisionTable(object):
         self.status = doc.get("status")
         self.rows = {}
         for row in doc.get("rows") or []:
-            if not isinstance(row, dict) or sorted(row) != ["assumed_strict", "data_class", "exposure", "ipa_risk", "level", "row_id"]:
+            if not isinstance(row, dict) or sorted(row) != ["assumed_strict", "base_risk", "data_class", "exposure", "level", "row_id"]:
                 raise SeverityError("決定表の行の欄が違います")
-            key = (row["ipa_risk"], row["exposure"], row["data_class"])
-            if key[0] not in IPA_RISKS or key[1] not in EXPOSURES or key[2] not in DATA_CLASSES or key in self.rows:
+            key = (row["base_risk"], row["exposure"], row["data_class"])
+            if key[0] not in BASE_RISKS or key[1] not in EXPOSURES or key[2] not in DATA_CLASSES or key in self.rows:
                 raise SeverityError("決定表の行の組が違うか重複しています")
             if row["row_id"] != "%s.%s.%s" % key or row["level"] not in LEVELS:
                 raise SeverityError("決定表の行の row_id か段が違います: " + str(row.get("row_id")))
@@ -112,17 +112,17 @@ class DecisionTable(object):
             if row["level"] != self.derive(*key):
                 raise SeverityError("決定表の行の段が derivation と合いません: " + row["row_id"])
             self.rows[key] = row
-        if len(self.rows) != len(IPA_RISKS) * len(EXPOSURES) * len(DATA_CLASSES):
+        if len(self.rows) != len(BASE_RISKS) * len(EXPOSURES) * len(DATA_CLASSES):
             raise SeverityError("決定表の行が 60 行ではありません")
 
-    def derive(self, ipa_risk, exposure, data_class):
+    def derive(self, base_risk, exposure, data_class):
         """derivation（基点・1 段上げ・上限）からの段"""
         derivation = self.derivation
         if not isinstance(derivation, dict) or not isinstance(derivation.get("base"), dict):
             raise SeverityError("決定表の derivation の形が違います")
-        base = derivation["base"].get(ipa_risk)
+        base = derivation["base"].get(base_risk)
         if base not in LEVELS:
-            raise SeverityError("決定表の基点が違います: " + str(ipa_risk))
+            raise SeverityError("決定表の基点が違います: " + str(base_risk))
         raise_on = derivation.get("raise_one_step") or {}
         step = LEVELS.index(base)
         if exposure in (raise_on.get("exposure") or []):
@@ -135,12 +135,11 @@ class DecisionTable(object):
         return LEVELS[min(step, LEVELS.index(cap))]
 
     def decide(self, inputs):
-        """自社コードの重大度（5.6 の severity）。inputs は ipa_risk・ipa_mode・exposure・data_class の辞書で、
+        """自社コードの重大度（5.6 の severity）。inputs は base_risk・exposure・data_class の辞書で、
         欄が無いものは「欠け」として扱う（低く付けない）。値が一覧の外なら欠けと同じに扱う"""
         inputs = dict(inputs or {})
         basis = {
-            "ipa_risk": inputs.get("ipa_risk"),
-            "ipa_mode": inputs.get("ipa_mode") if inputs.get("ipa_mode") in IPA_MODES else None,
+            "base_risk": inputs.get("base_risk"),
             "exposure": inputs.get("exposure"),
             "data_class": inputs.get("data_class"),
             "row_id": None,
@@ -152,12 +151,12 @@ class DecisionTable(object):
             return result
         if inputs["exposure"] not in EXPOSURES or inputs["data_class"] not in DATA_CLASSES:
             return result
-        if inputs["ipa_risk"] is None:
+        if inputs["base_risk"] is None:
             result["level"] = "unclassified"
             return result
-        if inputs["ipa_risk"] not in IPA_RISKS:
+        if inputs["base_risk"] not in BASE_RISKS:
             return result
-        row = self.rows[(inputs["ipa_risk"], inputs["exposure"], inputs["data_class"])]
+        row = self.rows[(inputs["base_risk"], inputs["exposure"], inputs["data_class"])]
         basis["row_id"] = row["row_id"]
         basis["assumed_strict"] = list(row["assumed_strict"])
         result["level"] = row["level"]
@@ -184,7 +183,7 @@ def decide(inputs, table=None):
 
 
 def notices(table=None):
-    """報告書に出す注記（「IPA の危険度基準を基に作成」「自己評価」）"""
+    """報告書に出す注記（「本プラグインの基準（影響と前提条件）による自己評価」）"""
     return list((table or load()).notices)
 
 
@@ -203,8 +202,7 @@ def from_advisory(advisory):
     if advisory.get("epss_status") == "ok" and advisory.get("epss"):
         raised.append("epss")
     basis = {
-        "ipa_risk": None,
-        "ipa_mode": None,
+        "base_risk": None,
         "exposure": None,
         "data_class": None,
         "row_id": None,

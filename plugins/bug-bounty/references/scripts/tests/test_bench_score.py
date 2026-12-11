@@ -595,7 +595,7 @@ class Matching(BenchCase):
             ("other-file", finding("F", "src/b01.py", 4, 4, viewpoint="VP-ASW-01"), False, ["sqli"]),
             ("wrong-class", finding("F", "b01.py", 4, 4, viewpoint="VP-ASW-05"), False, ["xss"]),
             ("cwe-only", finding("F", "b01.py", 4, 4, viewpoint=None, cwe=["CWE-89"]), True, []),
-            ("unknown-viewpoint-cwe", finding("F", "b01.py", 4, 4, viewpoint="VP-WHC-A", cwe=["CWE-89"]), True, []),
+            ("unknown-viewpoint-cwe", finding("F", "b01.py", 4, 4, viewpoint="VP-INC-FW-07", cwe=["CWE-89"]), True, []),
             ("unknown-class", finding("F", "b01.py", 4, 4, viewpoint="VP-ASW-06", cwe=["CWE-352"]), False, ["other"]),
             ("viewpoint-wins", finding("F", "b01.py", 4, 4, viewpoint="VP-ASW-05", cwe=["CWE-89"]), False, ["xss"]),
             ("two-cwe-classes", finding("F", "b01.py", 4, 4, viewpoint=None, cwe=["CWE-79", "CWE-89"]), True, []),

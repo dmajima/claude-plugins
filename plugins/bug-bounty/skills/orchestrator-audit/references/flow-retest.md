@@ -4,7 +4,7 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 
 関連: [procedures.md](procedures.md)・[flow-audit.md](flow-audit.md)・[handoff.md](handoff.md)・[envelope.md](envelope.md)・[tools-in-window.md](tools-in-window.md)
 
-## 1. 基本の順（対話・自身または自社・動的環境を登録済み）
+## 1. 基本の順（対話・自分または自社の資産・動的環境を登録済み）
 
 | 順 | 段 | 実行するもの | next が空のときの次 | 担当 |
 |---|---|---|---|---|
@@ -27,18 +27,18 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 
 | 条件 | 違い |
 |---|---|
-| 引数なし（target= だけのときを含む） | 8 の AQ は ① 対象（既定は最新の報告の未解消すべて。変種は 2 つまで）と ② 承認の 2 問を 1 回で出す |
-| 引数あり（finding-id・ids=・report=。target= と併せても同じ） | 8 の AQ は ② 承認の 1 問 |
+| 引数なし（target= だけのときを含む） | 8 の AQ は「再確認の対象」（先頭は「中止」で、既定の選択は無い。変種は 2 つまで）と「計画の承認」の 2 問を 1 回で出す |
+| 引数あり（finding-id・ids=・report=。target= と併せても同じ） | 8 の AQ は「計画の承認」の 1 問 |
 | 対象の決まり方（3 の B04） | target= があればその対象（指摘 ID・ids=・report= はその対象の中から選び、別の対象の ID は B04 が ARG_INVALID で止める）。無ければ指摘 ID・報告 ID の対象、どれも無ければ作業ディレクトリの Git のルート（Git の外なら flow-audit.md と同じ入力の要求） |
-| 作業ディレクトリから決めた対象に範囲が未登録（target=・指摘 ID・report= が無い） | B04 は終了コード 0 で、display に 3 要素（次の手段: target= で対象を指定する）が出る。そのまま出して next の B05 へ。範囲の無い対象は、非対話なら B05 の SCOPE_UNCONFIRMED、対話なら 5 の B07（下の「範囲が未登録」の行）で止まる。止めた封筒（B05・B13）の display と next にも同じ次の手段が入り、起動手順の target= は作業領域のパスではなく置き場所の文になる（LD-91） |
-| 動的環境が未登録（初回）・回答の期限切れ | 5 の B07 の next に `ask make --run <R> --step env` が出る。audit-retest が B22 の前に Skill `bug-bounty:audit-scope`（args `env`）を呼び、登録をその手順で行う（宛先の入力要求。local は質問なし。local 以外は step=env を 1 回、① が「一部だけ」なら step=layers をもう 1 回。検証環境の承諾の入力要求・公開アドレスの所有確認のトークン）。戻りが「完了」なら 6、「停止」なら audit-retest が停止の 1 行で戻る。B22 の後に登録しようとすると、スクリプトが SCOPE_CHANGE_AFTER_READ で止める（範囲の登録は audit の scope-only で行う） |
+| 作業ディレクトリから決めた対象に範囲が未登録（target=・指摘 ID・report= が無い） | B04 は終了コード 0 で、display に 3 要素（次の手段: target= で対象を指定する）が出る。そのまま出して next の B05 へ。範囲の無い対象は、非対話なら B05 の SCOPE_UNCONFIRMED、対話なら 5 の B07（下の「範囲が未登録」の行）で止まる。止めた封筒（B05・B13）の display と next にも同じ次の手段が入り、起動手順の target= は作業領域のパスではなく置き場所の文になる |
+| 動的環境が未登録（初回）・回答の期限切れ | 5 の B07 の next に `ask make --run <R> --step env` が出る。audit-retest が B22 の前に Skill `bug-bounty:audit-scope`（args `env`）を呼び、登録をその手順で行う（宛先の入力要求。local は質問なし。local 以外は step=env を 1 回、「設定の変更」が「一部だけ」なら step=layers をもう 1 回。検証環境の承諾の入力要求・公開アドレスの所有確認のトークン）。戻りが「完了」なら 6、「停止」なら audit-retest が停止の 1 行で戻る。B22 の後に登録しようとすると、スクリプトが SCOPE_CHANGE_AFTER_READ で止める（範囲の登録は audit の scope-only で行う） |
 | 登録済みの検証環境の承諾が無い・期限切れ | 5 の B07 の next に `consent template --run <R>` が出る。audit-retest が B22 の前に audit-scope（args `env`）を呼び、承諾の記録の入力要求だけを行う（質問の回数に数えない） |
-| 範囲が未登録・登録簿と一致しない（B07 の next が `ask make --step asset`） | retest の手順の外（① は聞かない）。audit-retest が B07 の display を出し、B22 を実行せずに停止の 1 行（次の手段「先に /bug-bounty:audit で範囲を確定してから /bug-bounty:retest を実行する」を含む）で戻る。13 → 14 |
+| 範囲が未登録・登録簿と一致しない（B07 の next が `ask make --step asset`） | retest の手順の外（「対象の区分」は聞かない）。audit-retest が B07 の display を出し、B22 を実行せずに停止の 1 行（次の手段「先に /bug-bounty:audit で範囲を確定してから /bug-bounty:retest を実行する」を含む）で戻る。13 → 14 |
 | 非対話 | 5 の B07 の next は空。8 の B14 は動的確認の計画を作らず（NON_INTERACTIVE の 3 要素）、B11・B25・B26 を実行しない。静的の再検査で判定まで進む |
 | フック未確認 | local 以外は 8 の B14 が計画を作らない（HOOK_NOT_CONFIRMED）。local は計画を作り、B25・B26 の display に「フック未確認（local）」が出る |
 | 顧客の環境・本番相当 | 動的確認は質問を出さずに未実施（CUSTOMER_DYNAMIC_UNSUPPORTED・PROD_UNSUPPORTED）。静的の再検査で判定まで進む |
-| 8 で ② に「実施しない」・承認を記録できない（計画の作成から 600 秒超など） | B12 は NOT_APPROVED で next に `retest version --run <R>` を出す。audit-retest は next のとおり 10 へ進む（「静的の再検査は続けます」のとおり）。B25・B26 は実行しない |
-| 8 で ① に「中止」・計画や範囲が登録簿と食い違う | B12 の next は session end で、audit-retest がそれを実行せずに `audit-retest: 停止（NOT_APPROVED）` で戻る。13 → 14 |
+| 8 で「計画の承認」に「実施しない」・承認を記録できない（例: 計画の作成から 600 秒超） | B12 は NOT_APPROVED で next に `retest version --run <R>` を出す。audit-retest は next のとおり 10 へ進む（「静的の再検査は続けます」のとおり）。B25・B26 は実行しない |
+| 8 で「再確認の対象」に「中止」・計画や範囲が登録簿と食い違う | B12 の next は session end で、audit-retest がそれを実行せずに `audit-retest: 停止（NOT_APPROVED）` で戻る。13 → 14 |
 | 8 の B12 が終了コード 10・ANSWER_NOT_BOUND（回答が、利用者が AskUserQuestion で答えた記録と結び付かない） | audit-retest が display を出し、回答を書き直さず、同じ質問を出し直さずに `audit-retest: 停止（ANSWER_NOT_BOUND）` で戻る。承認は記録されない。13 → 14 |
 | 9 の B25 の next に B26 が無い（送れない理由） | B26 を実行せずに 10 へ |
 | 9 の B25 が終了コード 13（停止ファイルが残っている） | audit-retest が停止の 1 行で戻る。13 → 14（停止ファイルを消すのは利用者） |
@@ -56,7 +56,7 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 
 | 場面 | 回数 |
 |---|---|
-| 動的環境を登録済み | 1 回（② だけ、または ① と ②） |
+| 動的環境を登録済み | 1 回（「計画の承認」だけ、または「再確認の対象」と「計画の承認」） |
 | 初回・local | 1 回（local の登録は質問なし。local の申告は承認の選択肢の説明に含まれる） |
 | 初回・local 以外 | 2 回（step=env と step=retest） |
 | 初回・第三者が関与する環境 | 3 回（step=env・step=layers・step=retest） |
@@ -78,7 +78,7 @@ flowchart TD
   ST --> PL["8 計画と承認（B14・B11・B12）"]
   PL -->|"承認"| PR["9 probe prepare（B25）"]
   PL -->|"計画なし・next が retest version"| V["10 版確認（B23）"]
-  PL -->|"① で中止"| T
+  PL -->|"「再確認の対象」で中止"| T
   PR -->|"next に B26"| RUN["9 probe run（B26。timeout は next の値）"]
   PR -->|"送れない理由"| V
   RUN --> V

@@ -31,12 +31,21 @@ DATA_REL = (".claude", ".local", "plugins", "bug-bounty")
 
 
 def find_bash():
-    """Git Bash か POSIX の bash（Windows の System32 の bash は WSL を起動するので使わない）"""
+    """Git Bash か POSIX の bash（Windows の System32 の bash は WSL を起動するので使わない）。
+    Windows で Git の bin\\bash.exe に当たったときは、同じ Git の usr\\bin\\bash.exe を使う。bin\\bash.exe は PATH の先頭に Git の
+    mingw64\\bin・usr\\bin を足してから usr\\bin\\bash.exe を起動する包みで、PATH を差し替える試験（sha256sum の無い PATH など）が
+    成り立たない（PATH に Git の usr\\bin が無いシェル〔PowerShell など〕から試験を起動すると、ここに当たる）"""
     folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
     if os.name == "nt":
         folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
+        folders.append(r"C:\Program Files\Git\usr\bin")
         folders.append(r"C:\Program Files\Git\bin")
     found = shutil.which("bash", path=os.pathsep.join(folders))
+    if found and os.name == "nt":
+        folder = os.path.dirname(os.path.normpath(found))
+        inner = os.path.join(os.path.dirname(folder), "usr", "bin", "bash.exe")
+        if os.path.basename(folder).lower() == "bin" and os.path.isfile(inner):
+            found = inner
     return found
 
 

@@ -449,7 +449,8 @@ class Hardening(unittest.TestCase):
         points = "（顧客 株式会社サンプル・承諾書 SOW-2026-001・期間 %s〜%s）" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat())
         coverage = env["data"]["ask"]["questions"][1]
         self.assertEqual(coverage["header"], "承諾書の範囲")
-        self.assertTrue(coverage["question"].startswith("⑤ 承諾書" + points + "・受託契約・NDA は"), coverage["question"])
+        # 問は見出しで区別し、問の文に丸数字を振らない（条件で出ない問があり、画面の番号が飛ぶため）
+        self.assertTrue(coverage["question"].startswith("承諾書" + points + "・受託契約・NDA は"), coverage["question"])
         # 要点を省いた問への回答は、発行と問のハッシュが合わず結び付かない
         selections = [[1], [2], [0], [1]]
         inbox = home.answer(env, selections, hook_record=False)

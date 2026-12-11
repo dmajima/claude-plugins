@@ -1,5 +1,6 @@
 # 能動の確認（U10・LD-54・LD-55）を B26 で通す L1（AC-46・INV-26）。計画の要求をそのまま送り（probe で作り直さない）、
-# どの要求も同じ確かめを通り、応答の本文が記録に残らないこと。transport・resolver・時計を差し替え、実際に送らない
+# どの要求も同じ確かめを通り、応答の本文が記録に残らないこと。SQL 注入の比較とパス・トラバーサルは static_only で
+# 送らない（LD-134 の (2)）。transport・resolver・時計を差し替え、実際に送らない
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -18,37 +19,8 @@ if _TESTS not in sys.path:
 import probe_testlib as pl  # noqa: E402
 from probe import probe_net  # noqa: E402
 
-SQLI_PATHS = {
-    "sqli_original": "/item?id=bbx-v-original",
-    "sqli_original_repeat": "/item?id=bbx-v-original",
-    "sqli_true": "/item?id=bbx-v-true",
-    "sqli_false": "/item?id=bbx-v-false",
-}
-
-
-def sqli_requests(holder):
-    out = []
-    for index, role in enumerate(probe_net.SQLI_ROLES, 1):
-        out.append(
-            {
-                "plan_item_id": "i%04d" % index,
-                "finding_id": holder.finding(7),
-                "method": "GET",
-                "url": holder.base_url() + SQLI_PATHS[role],
-                "check_class": probe_net.SQLI_CLASS,
-                "derive": role,
-            }
-        )
-    return out
-
-
-def by_target(bodies):
-    """要求のパスとクエリで応答を返す transport の既定（本文は合成）"""
-
-    def respond(request, count):
-        return pl.response(status=200, body=bodies.get(request.target, b"default"))
-
-    return respond
+# 0.1.0 で動的に確かめないクラス（LD-134 の (2)。知識資産では static_only の STATIC-SQLI・STATIC-PATH）
+REMOVED_CLASSES = ("DYN-A-SQLI-CMP", "DYN-A-PATH")
 
 
 class Base(unittest.TestCase):
@@ -64,61 +36,52 @@ class Base(unittest.TestCase):
         return dict((item["plan_item_id"], item) for item in fx.results()["items"])
 
 
-class SqliGroup(Base):
-    def test_group_verdict_is_written_to_all_four_rows(self):
-        fx = pl.Fixture(requests=sqli_requests)
+class StaticOnlyClasses(Base):
+    """LD-134 の (2): SQL 注入の比較とパス・トラバーサルは 0.1.0 では動的に確かめない。probe は組の比べとパスの署名の
+    定義を持たず、計画に紛れたその確認クラスの要求も送らない（確認クラスの表に送るクラスが無い）"""
+
+    def test_removed_classes_are_not_sent(self):
+        def requests(holder):
+            return [holder.request(1, "/item?id=bbx-v-1", "DYN-A-SQLI-CMP"), holder.request(2, "/download?file=bbx-path-1", "DYN-A-PATH")]
+
+        fx = pl.Fixture(requests=requests)
         try:
-            fx.transport.default = by_target(
-                {"/item?id=bbx-v-original": b"<p>item 1</p>", "/item?id=bbx-v-true": b"<p>item 1</p>", "/item?id=bbx-v-false": b"<p>no item</p>"}
-            )
             code, env = self.run_probe(fx)
-            self.assertEqual((code, fx.sent()), (0, 4))
-            results = fx.rows_of("result")
-            self.assertEqual(len(results), 4)
-            self.assertEqual([row["derived"]["verdict"] for row in results], ["reproduced"] * 4)
-            self.assertEqual([row["derived"]["role"] for row in results], list(probe_net.SQLI_ROLES))
-            self.assertEqual(env["data"]["collation"]["unknown"], 0)
+            self.assertEqual((code, fx.sent()), (0, 0), env["display"])
+            self.assertEqual(fx.transport.calls, [])
             items = self.results_by_item(fx)
-            self.assertEqual(set(item["derived"]["verdict"] for item in items.values()), {"reproduced"})
-            self.assertNotIn(b"<p>item 1</p>", fx.all_file_bytes())
+            for plan_item_id in ("i0001", "i0002"):
+                self.assertEqual((items[plan_item_id]["skip"], items[plan_item_id]["code"]), ("class", "OUT_OF_RELEASE_SCOPE"))
+            self.assertEqual(fx.rows_of("intent"), [])
         finally:
             fx.close()
 
-    def test_unstable_baseline_is_inconclusive(self):
-        fx = pl.Fixture(requests=sqli_requests)
-        try:
-            calls = []
+    def test_no_definitions_for_the_removed_checks(self):
+        for name in ("SQLI_CLASS", "SQLI_ROLES", "sqli_fingerprint", "sqli_verdict"):
+            self.assertFalse(hasattr(probe_net, name), name)
+        for name in ("flush_groups", "_defer", "_write_group", "_sqli_role"):
+            self.assertFalse(hasattr(probe_net.Session, name), name)
+        for class_id in REMOVED_CLASSES:
+            with self.subTest(class_id=class_id):
+                self.assertNotIn(class_id, probe_net.ACTIVE_OBSERVE)
+                self.assertNotIn(class_id, probe_net.DERIVE_DEFAULTS)
+                self.assertNotIn(class_id, probe_net.classes_table())
+        # 能動の観察の種類は 4 つ（組の比べ〔sqli〕とパスの署名〔path〕は無い）
+        self.assertEqual(sorted(set(probe_net.ACTIVE_OBSERVE.values())), ["error", "hdrinj", "redirect", "xss"])
 
-            def respond(request, count):
-                calls.append(request.target)
-                if request.target == "/item?id=bbx-v-original":
-                    return pl.response(body=("<p>token %d</p>" % len(calls)).encode("ascii"))
-                return pl.response(body=b"<p>x</p>")
-
-            fx.transport.default = respond
-            code, env = self.run_probe(fx)
-            results = fx.rows_of("result")
-            self.assertEqual([row["derived"]["verdict"] for row in results], ["inconclusive"] * 4)
-            self.assertEqual(set(row["derived"]["precondition"] for row in results), {"baseline_unstable"})
-        finally:
-            fx.close()
-
-    def test_stop_mid_group_writes_pending_rows(self):
-        # 2 件目の応答の待ちの最中に停止ファイル。書いていない result を inconclusive で書いてから止める（intent だけの行を残さない）
-        fx = pl.Fixture(requests=sqli_requests)
-        try:
-            fx.transport.script = [pl.response(body=b"a"), pl.response(body=b"a", on_send=lambda request, count: fx.stop_file("global"))]
-            code, env = self.run_probe(fx)
-            self.assertEqual((code, fx.sent(), env["data"]["stop"]), (0, 2, "user_stop"))
-            results = fx.rows_of("result")
-            self.assertEqual(len(results), 2)
-            self.assertEqual([row["derived"]["verdict"] for row in results], ["inconclusive"] * 2)
-            self.assertEqual(env["data"]["collation"]["unknown"], 0)
-            rows = fx.runlog_rows()
-            stop_index = [index for index, row in enumerate(rows) if row["type"] == "stop"][0]
-            self.assertTrue(all(index < stop_index for index, row in enumerate(rows) if row["type"] == "result"))
-        finally:
-            fx.close()
+    def test_observe_signatures_have_no_path_group(self):
+        self.assertEqual(probe_net.breaker.ObserveSignatures.GROUPS, ("error",))
+        self.assertEqual(list(probe_net.breaker.load_observe().groups), ["error"])
+        with open(probe_net.breaker.observe_signatures_path(), encoding="utf-8") as handle:
+            text = handle.read()
+        doc = json.loads(text)
+        self.assertNotIn("path", doc)
+        for word in ("DYN-A-PATH", "passwd", "win.ini", "win_ini", "fonts"):
+            self.assertNotIn(word, text)
+        # path の群を足した表は、形の誤りとして読み込みで拒む（probe は送らない）
+        doc["path"] = [{"id": "x_signature", "pattern": "x"}]
+        with self.assertRaises(probe_net.breaker.BreakerConfigError):
+            probe_net.breaker.ObserveSignatures(doc)
 
 
 class HeaderInjection(Base):
@@ -275,7 +238,6 @@ class B24ValueShapes(Base):
             ("DYN-A-REDIRECT", "location", "/go?next=" + quote("https://%s.invalid/" % marker, safe=""), pl.response(status=302, headers=[("Location", "https://%s.invalid/" % marker)])),
             ("DYN-A-HDRINJ", "header_injection", "/l?lang=" + quote(marker + "\r\nX-BB-Probe: " + marker, safe=""), pl.response(headers=[("X-BB-Probe", marker)])),
             ("DYN-A-ERROR", "error_markers", "/i?id=" + quote(marker + "x", safe=""), pl.response(status=500, body=b"Traceback (most recent call last):")),
-            ("DYN-A-PATH", "path_traversal:unix", "/d?file=" + quote("../" * 8 + "etc/passwd", safe=""), pl.response(body=b"root:x:0:0:root:/root:/bin/sh\n")),
         ]
 
         def requests(holder):
@@ -296,7 +258,6 @@ class B24ValueShapes(Base):
                         with open(fx.loc.path(rel), "rb") as handle:
                             data = handle.read()
                         self.assertNotIn(marker.encode("ascii"), data, rel)
-                        self.assertNotIn(b"root:x:0:0", data, rel)
                         self.assertNotIn(b"Traceback", data, rel)
                 finally:
                     fx.close()
