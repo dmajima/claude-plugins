@@ -644,6 +644,13 @@ WINDOWS = os.name == "nt"
 CASE_FOLD = WINDOWS or sys.platform == "darwin"
 # どの試験の作業フォルダとも違う作業フォルダの綴り（手で書く記録の cwd_key）
 NOWHERE = "Z:/x15-nowhere"
+# LD-132 の補い 4（I-a）: 会話の記録のフォルダの根（Claude Code の ~/.claude/projects。Windows は \ の綴り）。プロジェクトの鍵は、この下の名前
+# （Claude Code が起動した作業フォルダの綴りの英数字のほかを - にしたもの）
+PROJECTS = "C:\\Users\\u\\.claude\\projects" if WINDOWS else "/home/u/.claude/projects"
+# どの試験の作業フォルダとも違うプロジェクトの鍵（手で書く記録の project_key）
+NOWHERE_PROJECT = "Z--x17-nowhere"
+# pre の transcript_path を、作業フォルダ（か project）から作る印
+DERIVED = object()
 
 
 def new_sid(number):
@@ -651,10 +658,23 @@ def new_sid(number):
     return "8676ca15-0000-4000-8000-%012d" % number
 
 
-def clear_input(sid, event, cwd, extra=None):
+def project_name(cwd):
+    """作業フォルダの綴りから、Claude Code と同じ形の会話の記録のフォルダの名前（プロジェクトの鍵）を作る"""
+    return re.sub(r"[^A-Za-z0-9]", "-", cwd)
+
+
+def transcript(sid, project, agent=None, root=PROJECTS):
+    """会話の記録のパス（root の区切りでつなぐ）。agent があれば、サブエージェントの記録の形（<名前>/<sid>/subagents/agent-<agent>.jsonl）"""
+    sep = "\\" if "\\" in root else "/"
+    tail = [sid + ".jsonl"] if agent is None else [sid, "subagents", "agent-%s.jsonl" % agent]
+    return sep.join([root, project] + tail)
+
+
+def clear_input(sid, event, cwd, extra=None, project=None):
     """観測（vchecks/I の 3 章）の鍵の SessionEnd・SessionStart の入力（cwd は Claude Code と同じく端末の綴り。JSON の逃がしつき）。
-    extra の値が None の鍵は入れない（鍵の無い入力）"""
-    data = {"session_id": sid, "transcript_path": "t.jsonl", "cwd": cwd, "hook_event_name": event}
+    transcript_path は project（省略は cwd から作った名前）の下の会話の記録。extra の値が None の鍵は入れない（鍵の無い入力）"""
+    project = project_name(cwd) if project is None else project
+    data = {"session_id": sid, "transcript_path": transcript(sid, project), "cwd": cwd, "hook_event_name": event}
     if event == "SessionEnd":
         data.update({"prompt_id": "p1", "reason": "clear", "scratchpad_dir": "s"})
     else:
@@ -705,11 +725,11 @@ class ClearBase(SealBase):
                               cwd=workdir)
         return done.returncode, done.stdout, done.stderr
 
-    def end(self, sid=SID, cwd=None, extra=None, **options):
-        return self.run_hook("SessionEnd", clear_input(sid, "SessionEnd", cwd or self.work_a, extra), **options)
+    def end(self, sid=SID, cwd=None, extra=None, project=None, **options):
+        return self.run_hook("SessionEnd", clear_input(sid, "SessionEnd", cwd or self.work_a, extra, project), **options)
 
-    def start(self, sid=NEW_SID, cwd=None, extra=None, **options):
-        return self.run_hook("SessionStart", clear_input(sid, "SessionStart", cwd or self.work_a, extra), **options)
+    def start(self, sid=NEW_SID, cwd=None, extra=None, project=None, **options):
+        return self.run_hook("SessionStart", clear_input(sid, "SessionStart", cwd or self.work_a, extra, project), **options)
 
     def record(self, kind, sid):
         return os.path.join(self.home, "clear-handoff", kind, sid + ".json")
@@ -743,13 +763,15 @@ class ClearBase(SealBase):
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(re.sub(r'"epoch":(?:\d+|null)', '"epoch":%d' % (int(time.time()) + delta), text))
 
-    def write_record(self, kind, name, key=NOWHERE, delta=0):
-        """seal.sh と同じ形の 1 行の記録を手で書く（key は作業フォルダの綴り。既定はどの試験の作業フォルダとも違う綴り）"""
+    def write_record(self, kind, name, key=NOWHERE, delta=0, project=NOWHERE_PROJECT):
+        """seal.sh と同じ形の 1 行の記録を手で書く（key は作業フォルダの綴り、project はプロジェクトの鍵。既定はどの試験の作業フォルダとも違う
+        綴り。project が None なら、プロジェクトの欄の無い古い形の記録）"""
         folder = os.path.join(self.home, "clear-handoff", kind)
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, name)
+        field = "" if project is None else '"project_key":"%s",' % project
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write('{"cwd_key":"%s","epoch":%d,"schema":"bb.clear-%s/1","session_id":null}\n' % (key, int(time.time()) + delta, kind))
+            handle.write('{"cwd_key":"%s","epoch":%d,%s"schema":"bb.clear-%s/1","session_id":null}\n' % (key, int(time.time()) + delta, field, kind))
         return path
 
     def write_text(self, path, text):
@@ -766,9 +788,16 @@ class ClearBase(SealBase):
             os.symlink(target, link, target_is_directory=True)
         self.links.append(link)
 
-    def pre(self, sid, cwd, tool="Read", tool_input=None, agent=True, **options):
-        """PreToolUse の hooks.json の command を起こす（agent が真なら、最上位に agent_id・agent_type のあるサブエージェントの呼び出し）"""
-        data = {"session_id": sid, "transcript_path": "t.jsonl", "cwd": cwd, "permission_mode": "default"}
+    def pre(self, sid, cwd, tool="Read", tool_input=None, agent=True, project=None, subagent=False, transcript_path=DERIVED, **options):
+        """PreToolUse の hooks.json の command を起こす（agent が真なら、最上位に agent_id・agent_type のあるサブエージェントの呼び出し）。
+        transcript_path は既定で project（省略は cwd から作った名前）の下の会話の記録（subagent が真なら、サブエージェントの記録の形）。値を
+        渡せばその値で、None なら鍵を入れない"""
+        if transcript_path is DERIVED:
+            transcript_path = transcript(sid, project_name(cwd) if project is None else project, agent=SUBAGENT["agent_id"] if subagent else None)
+        data = {"session_id": sid}
+        if transcript_path is not None:
+            data["transcript_path"] = transcript_path
+        data.update({"cwd": cwd, "permission_mode": "default"})
         if agent:
             data.update(SUBAGENT)
         data.update({"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"file_path": "C:/x/a.txt"} if tool_input is None else tool_input,
@@ -788,9 +817,9 @@ class ClearBase(SealBase):
 
 
 class ClearCarry(ClearBase):
-    """LD-132 の (1)〜(5): 窓か封印のあるセッションが /clear で終わったら（SessionEnd の reason が clear）、同じ作業フォルダで時間の内に
-    始まる新しいセッション（SessionStart の source が clear）に封印を持ち越す。どちらの順でも結ぶ。持ち越した封印は今の封印のモードと
-    同じに効く"""
+    """LD-132 の (1)〜(5): 窓か封印のあるセッションが /clear で終わったら（SessionEnd の reason が clear）、同じ作業フォルダ（か同じ
+    プロジェクト。ClearProjectKey）で時間の内に始まる新しいセッション（SessionStart の source が clear）に封印を持ち越す。どちらの順でも
+    結ぶ。持ち越した封印は今の封印のモードと同じに効く"""
 
     def test_message_text(self):
         # LD-132 の (3): 封印を外す方法・命令・置き場所を書かない。JSON の文字列にそのまま入れる（" と \ と制御文字を含めない）
@@ -1112,7 +1141,7 @@ class ClearUnknown(ClearBase):
 
     def end_text(self, **fields):
         """session_id の無い SessionEnd の入力（fields の値が None の鍵は入れない）"""
-        data = {"transcript_path": "t.jsonl", "cwd": self.work_a, "hook_event_name": "SessionEnd", "reason": "clear"}
+        data = {"transcript_path": transcript("s", project_name(self.work_a)), "cwd": self.work_a, "hook_event_name": "SessionEnd", "reason": "clear"}
         data.update(fields)
         return json.dumps(dict((key, value) for key, value in data.items() if value is not None), ensure_ascii=False, separators=(",", ":"))
 
@@ -1360,8 +1389,8 @@ class ClearRecordLifetime(ClearBase):
 
 class ClearHandoffGuard(ClearBase):
     """M-1 の (b)（LD-132 の補い）: guard.sh は、窓の印も封印も錨も無いセッションのサブエージェントの呼び出しと、全体が先頭 4 KB に収まらない
-    入力を、同じ作業フォルダで時間の内の /clear の持ち越しの記録（clear-handoff/ended）で止める（deny.clear_handoff の 2 行）。メインのモデルの
-    呼び出しは止めない"""
+    入力を、同じ作業フォルダ（か同じプロジェクト。ClearProjectKey）で時間の内の /clear の持ち越しの記録（clear-handoff/ended）で止める
+    （deny.clear_handoff の 2 行）。メインのモデルの呼び出しは止めない"""
 
     def test_gap_before_the_carried_seal(self):
         # 持ち越す end の後、新しいセッションの封印ができる前（SessionStart の前）の呼び出し
@@ -1507,11 +1536,12 @@ class ClearHandoffGuard(ClearBase):
         self.assertTrue(os.path.isfile(os.path.join(elsewhere, "ended", "rec.json")))
 
     def test_unknown_cwd_binds_everywhere(self):
-        # 入力の cwd を決められない（相対・鍵が無い・2 回）ときと、記録の cwd_key が無いときは、どの作業フォルダとも結ぶ
+        # 入力の cwd を決められない（相対・鍵が無い・2 回）ときと、記録の cwd_key が無いときは、どの作業フォルダとも結ぶ（プロジェクトの鍵は
+        # 記録と違う形にして、作業フォルダの鍵だけで結ぶことを見る）
         self.write_record("ended", "rec.json", key=NOWHERE)
         self.assertEqual(self.pre(NEW_SID, self.work_a), (0, "", ""))
         self.assert_clear_denied(self.pre(NEW_SID, "x"))
-        base = {"session_id": NEW_SID, "transcript_path": "t.jsonl", "permission_mode": "default", "agent_id": "a1",
+        base = {"session_id": NEW_SID, "transcript_path": transcript(NEW_SID, project_name(self.work_a)), "permission_mode": "default", "agent_id": "a1",
                 "hook_event_name": "PreToolUse", "tool_name": "Read", "tool_input": {"file_path": "C:/x/a.txt"}}
         self.assert_clear_denied(self.run_hook("PreToolUse", json.dumps(base)))
         twice = json.dumps(dict(base, cwd=self.work_a)).replace('"cwd":', '"cwd": "x", "cwd":', 1)
@@ -1521,6 +1551,128 @@ class ClearHandoffGuard(ClearBase):
         with open(self.record("ended", "rec"), "w", encoding="utf-8", newline="\n") as handle:
             handle.write('{"epoch":%d,"schema":"bb.clear-ended/1","session_id":null}\n' % int(time.time()))
         self.assert_clear_denied(self.pre(NEW_SID, self.work_a))
+
+
+class ClearProjectKey(ClearBase):
+    """LD-132 の補い 4（I-a）: cd の後の /clear は、SessionEnd の cwd が移った先で、SessionStart の cwd が元のフォルダになる（vchecks/J の 3 章）
+    ので、作業フォルダの鍵では結べない。会話の記録のフォルダ（入力の transcript_path の最後の projects の次の名前。プロジェクトの鍵）は前と
+    新しいセッションで同じなので、作業フォルダの鍵かプロジェクトの鍵のどちらかが同じなら結ぶ（片方の鍵を決められないときも結ぶ。止める側）。
+    seal.sh の start と end、guard.sh の guard_clear_handoff で同じ規則"""
+
+    def setUp(self):
+        ClearBase.setUp(self)
+        # 観測の形: 元のフォルダ（work_a）で起動し、その下の sub へ cd してから /clear する。会話の記録は元のフォルダのプロジェクトの下
+        self.sub = os.path.join(self.work_a, "sub")
+        os.makedirs(self.sub)
+        self.project = project_name(self.work_a)
+        self.other = project_name(self.work_b)
+
+    def read_record(self, kind, name):
+        with open(self.record(kind, name), encoding="utf-8") as handle:
+            return json.load(handle)
+
+    def test_cd_then_clear(self):
+        # 観測の順（SessionEnd が先）: SessionEnd の cwd は sub、SessionStart の cwd は元のフォルダ。プロジェクトの鍵で結んで持ち越す
+        window.create_seal(self.deps, SID, RUN)
+        self.assertEqual(self.end(cwd=self.sub, project=self.project), (0, "", ""))
+        self.assertEqual(self.read_record("ended", SID)["project_key"], self.project)
+        rc, out, err = self.start(cwd=self.work_a, project=self.project)
+        self.assertEqual((rc, err), (0, ""))
+        self.assert_carried(out)
+        # 新しい session_id のサブエージェントの呼び出し（cwd は sub のまま）は封印のモードで止まる
+        self.assert_seal_denied(self.pre(NEW_SID, self.sub, project=self.project, subagent=True))
+
+    def test_cd_then_clear_start_first(self):
+        # 逆の順（SessionStart が先）: started の記録にもプロジェクトの鍵が入り、後から来た SessionEnd がその鍵で結ぶ
+        window.create_seal(self.deps, SID, RUN)
+        self.assertEqual(self.start(cwd=self.work_a, project=self.project), (0, "", ""))
+        self.assertEqual(self.read_record("started", NEW_SID)["project_key"], self.project)
+        self.assertEqual(self.end(cwd=self.sub, project=self.project), (0, "", ""))
+        self.assert_carried("", message=False)
+        self.assertFalse(os.path.lexists(self.record("started", NEW_SID)))
+
+    def test_gap_with_other_cwd_same_project(self):
+        # guard.sh（M-1 の (b)）: 持ち越しの封印ができる前の、cwd の違う同じプロジェクトのサブエージェントの呼び出しを止める（会話の記録の形と
+        # サブエージェントの記録の形のどちらの transcript_path でも）。別のプロジェクトで別の作業フォルダの呼び出しと、メインのモデルの呼び出しは
+        # 止めない
+        window.create_seal(self.deps, SID, RUN)
+        self.end(cwd=self.sub, project=self.project)
+        self.assert_clear_denied(self.pre(NEW_SID, self.work_b, project=self.project))
+        self.assert_clear_denied(self.pre(NEW_SID, self.work_b, project=self.project, subagent=True))
+        self.assertEqual(self.pre(NEW_SID, self.work_b, project=self.other, subagent=True), (0, "", ""))
+        self.assertEqual(self.pre(NEW_SID, self.work_b, project=self.project, agent=False), (0, "", ""))
+        # 大文字小文字は Windows と macOS だけ見ない（作業フォルダの鍵と同じ）
+        upper = self.pre(NEW_SID, self.work_b, project=self.project.upper())
+        if CASE_FOLD:
+            self.assert_clear_denied(upper)
+        else:
+            self.assertEqual(upper, (0, "", ""))
+
+    def test_other_folder_and_project_do_not_bind(self):
+        # 作業フォルダもプロジェクトも違えば結ばない（どちらの向きも）
+        window.create_seal(self.deps, SID, RUN)
+        self.end(cwd=self.sub, project=self.project)
+        self.assertEqual(self.start(cwd=self.work_b, project=self.other), (0, "", ""))
+        self.assertFalse(window.is_sealed(self.deps, NEW_SID))
+        shutil.rmtree(os.path.join(self.home, "clear-handoff"))
+        sid = "5b82308b-4773-4dea-9424-e47e5e450d55"
+        self.assertEqual(self.start(NEW_SID2, cwd=self.work_b, project=self.other), (0, "", ""))
+        window.create_seal(self.deps, sid, RUN)
+        self.assertEqual(self.end(sid, cwd=self.sub, project=self.project), (0, "", ""))
+        self.assertFalse(window.is_sealed(self.deps, NEW_SID2))
+        self.assertTrue(os.path.isfile(self.record("started", NEW_SID2)))
+
+    def test_missing_transcript_binds(self):
+        # transcript_path の無い入力（プロジェクトを決められない）は、作業フォルダが違っても結ぶ（止める側）
+        window.create_seal(self.deps, SID, RUN)
+        self.end(cwd=self.sub, project=self.project)
+        self.assert_clear_denied(self.pre(NEW_SID2, self.work_b, transcript_path=None))
+        self.assert_clear_denied(self.pre(NEW_SID2, self.work_b, transcript_path="t.jsonl"))
+        rc, out, err = self.start(cwd=self.work_b, extra={"transcript_path": None})
+        self.assertEqual((rc, err), (0, ""))
+        self.assert_carried(out)
+        # transcript_path の無い SessionEnd の記録（プロジェクトの鍵は ?）は、別の作業フォルダで別のプロジェクトの新しいセッションも封印する
+        shutil.rmtree(os.path.join(self.home, "clear-handoff"))
+        sid = "5b82308b-4773-4dea-9424-e47e5e450d66"
+        window.create_seal(self.deps, sid, RUN2)
+        self.assertEqual(self.end(sid, cwd=self.sub, extra={"transcript_path": None}), (0, "", ""))
+        self.assertEqual(self.read_record("ended", sid)["project_key"], "?")
+        rc, out, err = self.start(NEW_SID2, cwd=self.work_b, project=self.other)
+        self.assertEqual((rc, err), (0, ""))
+        self.assert_carried(out, sid=NEW_SID2, run=RUN2, carried_from=sid)
+
+    def test_old_form_records_bind(self):
+        # プロジェクトの欄の無い古い形の記録は ? として扱い、作業フォルダが違っても結ぶ（seal.sh の start・end と guard.sh）
+        window.create_seal(self.deps, SID_OTHER, RUN2)
+        self.write_record("ended", "old-form.json", project=None)
+        self.assert_clear_denied(self.pre(NEW_SID2, self.work_b, project=self.other))
+        rc, out, _err = self.start(cwd=self.work_b, project=self.other)
+        self.assertEqual(rc, 0)
+        self.assert_carried(out, run=UNKNOWN_RUN, carried_from=None)
+        # 対照: 欄のある同じ形の記録（別のプロジェクト）は結ばない
+        shutil.rmtree(os.path.join(self.home, "clear-handoff"))
+        self.write_record("ended", "new-form.json")
+        self.assertEqual(self.pre(NEW_SID2, self.work_b, project=self.other), (0, "", ""))
+        self.assertEqual(self.start(NEW_SID2, cwd=self.work_b, project=self.other), (0, "", ""))
+        self.assertFalse(window.is_sealed(self.deps, NEW_SID2))
+        # 古い形の started の記録も、後から来る持ち越す SessionEnd が結ぶ
+        shutil.rmtree(os.path.join(self.home, "clear-handoff"))
+        target = new_sid(102)
+        self.write_record("started", target + ".json", project=None)
+        window.create_seal(self.deps, SID, RUN)
+        self.assertEqual(self.end(cwd=self.sub, project=self.project), (0, "", ""))
+        self.assert_carried("", sid=target, message=False)
+
+    def test_windows_spelling(self):
+        # Windows の \ の綴り（JSON では \\）の transcript_path と、/ の綴りは、同じプロジェクトの鍵になる（OS によらず綴りだけでそろえる）
+        window.create_seal(self.deps, SID, RUN)
+        back = transcript(SID, self.project, root="C:\\Users\\u\\.claude\\projects")
+        self.assertEqual(self.end(cwd=self.sub, extra={"transcript_path": back}), (0, "", ""))
+        self.assertEqual(self.read_record("ended", SID)["project_key"], self.project)
+        self.assert_clear_denied(self.pre(NEW_SID, self.work_b, transcript_path=transcript(NEW_SID, self.project, agent="a1", root="C:/Users/u/.claude/projects")))
+        rc, out, err = self.start(cwd=self.work_a, extra={"transcript_path": transcript(NEW_SID, self.project, root="/c/Users/u/.claude/projects")})
+        self.assertEqual((rc, err), (0, ""))
+        self.assert_carried(out)
 
 
 class ClearResumed(ClearBase):
@@ -1891,6 +2043,74 @@ class ClearKeyParity(ClearBase):
         # 同じフォルダの綴り（末尾の区切り・区切りの向き・リンク）は同じ綴りになる
         same = [keys[values.index(value)] for value in (self.work_a, self.work_a + os.sep, link, safe_io.to_slash(self.work_a))]
         self.assertEqual(len(set(same)), 1, same)
+
+    def test_guard_and_seal_projects_agree(self):
+        # LD-132 の補い 4（I-a）: guard.sh の guard_clear_project と seal.sh の seal_project_key は、同じ入力で同じプロジェクトの鍵を出す（入力の
+        # transcript_path の区切りを / にそろえた、最後の /projects/ の次の名前。決められない形は ?）。綴りだけで決め、OS によらない
+        rows = [
+            ("C:\\Users\\u\\.claude\\projects\\C--Users-u-ws\\8f3a.jsonl", "C--Users-u-ws"),
+            ("/home/u/.claude/projects/-home-u-ws/8f3a.jsonl", "-home-u-ws"),
+            # サブエージェントの記録の形
+            ("C:\\Users\\u\\.claude\\projects\\C--Users-u-ws\\8f3a\\subagents\\agent-a1.jsonl", "C--Users-u-ws"),
+            ("/home/u/.claude/projects/-home-u-ws/8f3a/subagents/agent-a1.jsonl", "-home-u-ws"),
+            # 区切りの混ざった綴り・最後の projects（ホームの上のフォルダの名前が projects でも）
+            ("C:/Users/u/.claude/projects\\C--Users-u-ws\\8f3a.jsonl", "C--Users-u-ws"),
+            ("/srv/projects/x/.claude/projects/-srv-projects-x-ws/s.jsonl", "-srv-projects-x-ws"),
+            # 決められない形: projects が無い・名前の後に区切りが無い・名前が空・大文字の PROJECTS・" とタブ（JSON のほかの逃がし）・空
+            ("t.jsonl", "?"),
+            ("/home/u/.claude/projects/n", "?"),
+            ("/home/u/.claude/projects//s.jsonl", "?"),
+            ("/home/u/.claude/PROJECTS/n/s.jsonl", "?"),
+            ('/home/u/.claude/projects/a"b/s.jsonl', "?"),
+            ("/home/u/.claude/projects/a\tb/s.jsonl", "?"),
+            ("", "?"),
+        ]
+        heads = [json.dumps({"session_id": SID, "transcript_path": value, "cwd": "x", "hook_event_name": "SessionEnd"}) for value, _want in rows]
+        wants = [want for _value, want in rows]
+        # JSON の \/ の逃がし（戻す）・鍵が 2 回・鍵が無い・\u の逃がし・文字列でない値・区切りの後の空白
+        raw = [
+            ('{"session_id":"%s","transcript_path":"\\/home\\/u\\/.claude\\/projects\\/n2\\/s.jsonl"}' % SID, "n2"),
+            ('{"session_id":"%s","transcript_path":"/x/projects/a/s.jsonl","transcript_path":"/x/projects/b/s.jsonl"}' % SID, "?"),
+            ('{"session_id":"%s","cwd":"/x"}' % SID, "?"),
+            ('{"session_id":"%s","transcript_path":"/x/projects/\\u0041/s.jsonl"}' % SID, "?"),
+            ('{"session_id":"%s","transcript_path":7}' % SID, "?"),
+            ('{"session_id":"%s", "transcript_path" : "/x/projects/n3/s.jsonl"}' % SID, "n3"),
+        ]
+        heads += [head for head, _want in raw]
+        wants += [want for _head, want in raw]
+        inputs = os.path.join(self.tmp, "heads.txt")
+        with open(inputs, "w", encoding="utf-8", newline="\n") as handle:
+            for head in heads:
+                handle.write(head + "\n")
+        script = ('source "$SEAL_SH_PATH" --source-only || exit 3\nsource "$GUARD_SH_PATH" --source-only || exit 4\n'
+                  'while IFS= read -r h; do SEAL_HEAD=$h; seal_project_key; GUARD_HEAD=$h; guard_clear_project; '
+                  'printf "%s\\t%s\\n" "$SEAL_PROJ" "$GUARD_CLEAR_PROJ"; done <"$INPUTS"\n')
+        env = envpolicy.child_env()
+        env.update({"SEAL_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "seal.sh")),
+                    "GUARD_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "guard.sh")), "INPUTS": safe_io.to_slash(inputs),
+                    "CLAUDE_PLUGIN_ROOT": ROOT, "LC_ALL": "C"})
+        done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+        lines = done.stdout.split("\n")[:-1]
+        self.assertEqual(len(lines), len(heads), done.stderr[:300])
+        for head, want, line in zip(heads, wants, lines):
+            with self.subTest(head=head):
+                seal_proj, guard_proj = line.split("\t")
+                self.assertEqual((seal_proj, guard_proj), (want, want))
+
+    def test_written_project_key_is_read_back(self):
+        # seal.sh が記録に書いたプロジェクトの鍵は、seal.sh と guard.sh の記録の読み方（SEAL_RE_REC_PROJ・GUARD_RE_CLEAR_PROJ）で同じ値に戻る
+        window.create_seal(self.deps, SID, RUN)
+        project = project_name(self.work_a)
+        self.end(project=project)
+        script = ('source "$SEAL_SH_PATH" --source-only || exit 3\nsource "$GUARD_SH_PATH" --source-only || exit 4\n'
+                  'seal_record "$REC"; IFS= read -r -d "" c <"$REC"; [[ $c =~ $GUARD_RE_CLEAR_PROJ ]] && g=${BASH_REMATCH[1]}; '
+                  'printf "%s\\t%s\\n" "$SEAL_R_PROJ" "$g"\n')
+        env = envpolicy.child_env()
+        env.update({"SEAL_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "seal.sh")),
+                    "GUARD_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "guard.sh")),
+                    "REC": safe_io.to_slash(self.record("ended", SID)), "CLAUDE_PLUGIN_ROOT": ROOT, "LC_ALL": "C"})
+        done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+        self.assertEqual(done.stdout, "%s\t%s\n" % (project, project), done.stderr[:300])
 
 
 if __name__ == "__main__":

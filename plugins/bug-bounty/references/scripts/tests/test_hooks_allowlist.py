@@ -329,10 +329,10 @@ class GuardShellConstants(unittest.TestCase):
 
     def test_clear_handoff_constants(self):
         # LD-132 の補い（M-1 の (b)）: guard.sh が読む持ち越しの記録の置き場所・結ぶ時間（60 秒）・走査で消す古さ（時間の 2 倍）・欄の正規表現は
-        # seal.sh と同じ
+        # seal.sh と同じ。LD-132 の補い 4（I-a）: プロジェクトの鍵の欄の正規表現も同じ
         seal = read_text(SEAL_SH)
         for guard_name, seal_name in (("GUARD_CLEAR_DIR", "SEAL_CLEAR_DIR"), ("GUARD_RE_CLEAR_KEY", "SEAL_RE_REC_KEY"),
-                                      ("GUARD_RE_CLEAR_EPOCH", "SEAL_RE_REC_EPOCH")):
+                                      ("GUARD_RE_CLEAR_EPOCH", "SEAL_RE_REC_EPOCH"), ("GUARD_RE_CLEAR_PROJ", "SEAL_RE_REC_PROJ")):
             with self.subTest(name=guard_name):
                 guard_value = re.search(r"^%s=('[^']*'|\S+)$" % guard_name, self.text, re.M)
                 seal_value = re.search(r"^%s=('[^']*'|\S+)$" % seal_name, seal, re.M)

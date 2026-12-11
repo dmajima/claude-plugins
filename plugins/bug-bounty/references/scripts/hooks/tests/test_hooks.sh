@@ -1821,18 +1821,48 @@ fi
 # LD-132: /clear の後の新しいセッションへの封印の持ち越し。窓か封印のあるセッションの SessionEnd（reason が clear）と、同じ作業フォルダで
 # 時間の内に始まる新しいセッションの SessionStart（source が clear）を、どちらの順でも結ぶ。持ち越した封印は今の封印のモードと同じに効く。
 # LD-132 の補い: 持ち越す end は自分の封印を control に残し（M-1 の (a)）、ended の記録は時間切れまで残す（M-1 の (b)・L-2）。窓の印も封印も
-# 無いセッションのサブエージェントの呼び出しと 4 KB を超える入力は、同じ作業フォルダで時間の内の ended の記録で止める（deny.clear_handoff）
+# 無いセッションのサブエージェントの呼び出しと 4 KB を超える入力は、同じ作業フォルダで時間の内の ended の記録で止める（deny.clear_handoff）。
+# LD-132 の補い 4（I-a）: 作業フォルダの鍵か、プロジェクトの鍵（transcript_path の会話の記録のフォルダの名前）のどちらかが同じなら結ぶ。入力の
+# transcript_path は、既定で cwd から作ったプロジェクトの下の会話の記録（作業フォルダが違えばプロジェクトも違う形）
+th_clear_project() {
+  # $1 cwd の値（JSON の文字列の中身）→ TH_PROJ。LD-132 の補い 4（I-a）: Claude Code と同じく、英数字のほかを - にした会話の記録のフォルダの名前
+  # （プロジェクトの鍵）
+  TH_PROJ=${1//[!A-Za-z0-9]/-}
+}
+th_clear_transcript() {
+  # $1 session_id  $2 プロジェクトの鍵  [$3 agent_id（あればサブエージェントの記録の形 <名前>/<sid>/subagents/agent-<id>.jsonl）]
+  # → TH_TRANSCRIPT（会話の記録のパス。JSON の文字列の中身）
+  if [ -n "${3:-}" ]; then
+    TH_TRANSCRIPT="/home/u/.claude/projects/$2/$1/subagents/agent-$3.jsonl"
+  else
+    TH_TRANSCRIPT="/home/u/.claude/projects/$2/$1.jsonl"
+  fi
+}
 th_clear_input() {
-  # $1 hook_event_name  $2 session_id  $3 cwd の値（JSON の文字列の中身）  $4 足す欄（先頭の , を含む）
-  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","hook_event_name":"%s"%s}' "$2" "$3" "$1" "$4" >"$TH_IN"
+  # $1 hook_event_name  $2 session_id  $3 cwd の値（JSON の文字列の中身）  $4 足す欄（先頭の , を含む）  [$5 プロジェクトの鍵（既定は cwd から
+  # 作る）]
+  local proj=${5:-}
+  if [ -z "$proj" ]; then
+    th_clear_project "$3"
+    proj=$TH_PROJ
+  fi
+  th_clear_transcript "$2" "$proj"
+  printf '{"session_id":"%s","transcript_path":"%s","cwd":"%s","hook_event_name":"%s"%s}' "$2" "$TH_TRANSCRIPT" "$3" "$1" "$4" >"$TH_IN"
 }
 th_clear_pre() {
   # $1 session_id  $2 cwd の値（JSON の文字列の中身）  [$3 足す最上位の欄（先頭の , を含む。サブエージェントの印）]  [$4 tool_name]
-  # [$5 tool_input（JSON）]  → TH_IN（PreToolUse）
-  local input=${5:-}
+  # [$5 tool_input（JSON）]  [$6 プロジェクトの鍵（既定は cwd から作る）]  [$7 sub ならサブエージェントの記録の形の transcript_path]
+  # → TH_IN（PreToolUse）
+  local input=${5:-} proj=${6:-} agent=
   [ -n "$input" ] || input='{"file_path":"C:/x/a.txt"}'
-  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","permission_mode":"default"%s,"hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_test"}' \
-    "$1" "$2" "${3:-}" "${4:-Read}" "$input" >"$TH_IN"
+  if [ -z "$proj" ]; then
+    th_clear_project "$2"
+    proj=$TH_PROJ
+  fi
+  [ "${7:-}" = sub ] && agent=ae4ccda1121407e68
+  th_clear_transcript "$1" "$proj" "$agent"
+  printf '{"session_id":"%s","transcript_path":"%s","cwd":"%s","permission_mode":"default"%s,"hook_event_name":"PreToolUse","tool_name":"%s","tool_input":%s,"tool_use_id":"toolu_test"}' \
+    "$1" "$TH_TRANSCRIPT" "$2" "${3:-}" "${4:-Read}" "$input" >"$TH_IN"
 }
 TH_NEW_SID='8676ca15-0000-4000-8000-000000000002'
 TH_NEW_SID2='8676ca15-0000-4000-8000-000000000003'
@@ -1995,6 +2025,37 @@ TH_CMD=$TH_CMD_START
 th_clear_input SessionStart "$TH_NEW_SID" "$TH_CLEAR_B" ',"source":"clear"'
 th_check hk-k-clear-other-cwd 0 - -
 th_result hk-k-clear-other-cwd-free "$([ ! -e "$TH_BASE/control/$TH_NEW_SID/seal.json" ] || printf ' 別の作業フォルダの新しいセッションに持ち越した')"
+# LD-132 の補い 4（I-a）: cd の後の /clear。SessionEnd の cwd は移った先（sub）、SessionStart の cwd は元のフォルダで、作業フォルダの鍵では
+# 結べない。会話の記録のフォルダ（transcript_path の最後の projects の次の名前。プロジェクトの鍵）が同じなら結ぶ（新しいセッションの
+# transcript_path は Windows の \ の綴り）。guard.sh も同じ規則で、cwd の違う同じプロジェクトのサブエージェントの呼び出し（サブエージェントの
+# 記録の形の transcript_path）を止め、作業フォルダもプロジェクトも違う呼び出しは止めない。transcript_path の無い呼び出しは結ぶ（止める側）
+mkdir -p -- "$TH_TMP/clear-a/sub"
+th_clear_project "$TH_CLEAR_A"
+TH_PROJ_A=$TH_PROJ
+th_clear_project "$TH_CLEAR_B"
+TH_PROJ_B=$TH_PROJ
+th_make_home
+th_write_seal "$TH_RUN"
+TH_CMD=$TH_CMD_END
+th_clear_input SessionEnd "$TH_SID" "$TH_CLEAR_A/sub" ',"reason":"clear"' "$TH_PROJ_A"
+th_check hk-k-clear-cd-end 0 - -
+th_result hk-k-clear-cd-end-record "$([[ "$(cat -- "$TH_BASE/clear-handoff/ended/$TH_SID.json" 2>/dev/null)" == *"\"project_key\":\"$TH_PROJ_A\""* ]] || printf ' 持ち越しの記録にプロジェクトの鍵が無い')"
+TH_CMD=$TH_CMD_PRE
+th_clear_pre "$TH_NEW_SID" "$TH_CLEAR_B" "$TH_AGENT_KEYS" '' '' "$TH_PROJ_A" sub
+th_check hk-k-clear-cd-gap-agent 2 "$TH_CLEAR_DENY_MSG" -
+th_clear_pre "$TH_NEW_SID" "$TH_CLEAR_B" "$TH_AGENT_KEYS" '' '' "$TH_PROJ_B" sub
+th_check hk-k-clear-cd-gap-other 0 - -
+th_raw '{"session_id":"'"$TH_NEW_SID"'","cwd":"'"$TH_CLEAR_B"'","permission_mode":"default"'"$TH_AGENT_KEYS"',"hook_event_name":"PreToolUse","tool_name":"Read","tool_input":{"file_path":"C:/x/a.txt"},"tool_use_id":"toolu_test"}'
+th_check hk-k-clear-cd-gap-no-transcript 2 "$TH_CLEAR_DENY_MSG" -
+TH_CMD=$TH_CMD_START
+th_backslashes "/Users/u/.claude/projects/$TH_PROJ_A/$TH_NEW_SID.jsonl"
+th_json_str "C:$TH_TEXT"
+th_raw '{"session_id":"'"$TH_NEW_SID"'","transcript_path":"'"$TH_JSON"'","cwd":"'"$TH_CLEAR_A"'","hook_event_name":"SessionStart","source":"clear"}'
+th_exec
+TH_LINE=
+IFS= read -r TH_LINE <"$TH_OUT_FILE"
+th_result hk-k-clear-cd-start-carried "$([ "$TH_RC" = 0 ] && [[ $TH_LINE == '{"systemMessage":"bug-bounty: '*"$TH_CLEAR_MSG"* ]] && [ -f "$TH_BASE/control/$TH_NEW_SID/seal.json" ] || printf ' cd の後の /clear で持ち越していない（終了コード %s・%s）' "$TH_RC" "${TH_LINE:0:120}")"
+TH_CMD=$TH_CMD_PRE
 th_make_home
 th_write_seal "$TH_RUN" "$TH_SID_OTHER"
 TH_CMD=$TH_CMD_END

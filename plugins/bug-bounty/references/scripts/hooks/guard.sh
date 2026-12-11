@@ -12,8 +12,9 @@
 #   この段が起動されるのは、窓の印・封印・pending・錨・/clear の持ち越しの記録のどれかがあるときだけ）
 # - /clear の持ち越し（LD-132 の補いの M-1 の (b)。guard_clear_handoff）: 自分の窓の印も封印も錨も無いセッションで、制御面の
 #   clear-handoff/ended の下に記録があるとき、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力は、同じ作業フォルダ（入力の
-#   cwd を seal.sh と同じ規則でそろえた綴り。決められなければ結ぶ）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い
-#   記録も結ぶ）があれば止める（deny.clear_handoff。2 行の固定の文）。メインのモデルの呼び出しは止めない。走査では、120 秒より古い、読める
+#   cwd を seal.sh と同じ規則でそろえた綴り。決められなければ結ぶ）か同じプロジェクト（入力の transcript_path の最後の projects の次の名前。
+#   決められなければ結ぶ。LD-132 の補い 4 の I-a）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い記録も結ぶ）があれば
+#   止める（deny.clear_handoff。2 行の固定の文）。メインのモデルの呼び出しは止めない。走査では、120 秒より古い、読める
 #   通常のファイルの記録を消す（読めない記録は消さない。移すのは seal.sh）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS（guard_now）
 # - PATH（LD-132 の補い 2 の N-2）: guard_main が最初に、PATH から空と相対の項目を除く（guard_safe_path を引数なしで。作業ディレクトリ〔対象の
 #   リポジトリのこともある〕に置かれた date・rm・sha256sum などを動かさない。項目が残らなければ /dev/null にして作業ディレクトリを探させない）
@@ -140,6 +141,8 @@ GUARD_RE_STRVAL='[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
 # LD-132 の補い: 持ち越しの記録（seal.sh が書く 1 行の JSON）の作業フォルダの綴りと時刻（seal.sh の SEAL_RE_REC_KEY・SEAL_RE_REC_EPOCH と同じ）
 GUARD_RE_CLEAR_KEY='"cwd_key":"([^"\\]+)"'
 GUARD_RE_CLEAR_EPOCH='"epoch":(0|[1-9][0-9]{0,11})[,}]'
+# LD-132 の補い 4（I-a）: 持ち越しの記録のプロジェクトの鍵（欄の無い古い形の記録は ? として扱う。seal.sh の SEAL_RE_REC_PROJ と同じ）
+GUARD_RE_CLEAR_PROJ='"project_key":"([^"\\]+)"'
 # LD-95 の (3)・LD-98 の (2): 入力の骨組み（guard_skeleton。封印のモードの AskUserQuestion と session_id の深さ）を作る部品。逃がしを 1 文字の印にした後の
 # 1 つの文字列（後ろに : が続けば鍵）と、文字列の外の 1 かたまり
 GUARD_RE_SK_STR='^"([^"]*)"([[:space:]]*:)?'
@@ -209,8 +212,10 @@ GUARD_CLIENT_WATCH=
 GUARD_SKIPS=()
 # 錨の skip_paths（canary の段で見た綴り。錨のある段は、W にファイルシステムで触れずにこれを使う。L-4）
 GUARD_A_SKIPS=()
-# LD-132 の補い（M-1 の (b)）: 入力の作業フォルダの綴り（seal.sh の SEAL_KEY と同じ形。決められなければ ?）と、走査で集めた古い記録（消す）
+# LD-132 の補い（M-1 の (b)）: 入力の作業フォルダの綴り（seal.sh の SEAL_KEY と同じ形。決められなければ ?）と、走査で集めた古い記録（消す）。
+# LD-132 の補い 4（I-a）: 入力のプロジェクトの鍵（seal.sh の SEAL_PROJ と同じ形。決められなければ ?）
 GUARD_CLEAR_KEY='?'
+GUARD_CLEAR_PROJ='?'
 GUARD_CLEAR_OLD=()
 
 guard_note() {
@@ -852,9 +857,47 @@ guard_clear_key() {
   GUARD_CLEAR_KEY=$value
 }
 
+guard_clear_project() {
+  # LD-132 の補い 4（I-a）: seal.sh の seal_project_key と同じ規則（試験で一致を確かめる）。入力の transcript_path（ちょうど 1 回ある鍵の
+  # 文字列の値。逃がしは \\ と \/ だけを戻す）の区切りを / にそろえ、最後の /projects/ の次の名前（次の / まで）を GUARD_CLEAR_PROJ に入れる
+  # （会話の記録のフォルダの名前。cd の後の /clear でも前と新しいセッションで同じで、サブエージェントの記録の綴り〔<名前>/<sid>/subagents/
+  # agent-*.jsonl〕でも同じ名前になる）。決められない（鍵が無い・2 回・ほかの逃がし・/projects/ が無い・名前の後に / が無い・名前が空・" か
+  # 制御文字を含む）ときは ?（どのプロジェクトとも結ぶ。止める側）。綴りだけで決める（外部の命令を起動しない）
+  local value s=$'\001' rest re="[{,][[:space:]]*\"transcript_path\"$GUARD_RE_STRVAL"
+  GUARD_CLEAR_PROJ='?'
+  case $GUARD_HEAD in
+    *'"transcript_path"'*'"transcript_path"'*) return 0 ;;
+    *'"transcript_path"'*) ;;
+    *) return 0 ;;
+  esac
+  [[ $GUARD_HEAD =~ $re ]] || return 0
+  value=${BASH_REMATCH[1]}
+  value=${value//\\\\/$s}
+  value=${value//\\\//\/}
+  case $value in
+    *\\*) return 0 ;;
+  esac
+  value=${value//$s/\\}
+  value=${value//\\//}
+  case $value in
+    */projects/*) ;;
+    *) return 0 ;;
+  esac
+  rest=${value##*/projects/}
+  case $rest in
+    */*) ;;
+    *) return 0 ;;
+  esac
+  value=${rest%%/*}
+  case $value in
+    '' | *\"* | *[[:cntrl:]]*) return 0 ;;
+  esac
+  GUARD_CLEAR_PROJ=$value
+}
+
 guard_clear_same() {
-  # $1 $2 作業フォルダの綴り（GUARD_CLEAR_KEY の形）。同じなら 0（seal.sh の seal_same_key と同じ規則）。どちらかが ? なら結ぶ（止める側）。
-  # Windows と macOS は大文字小文字によらない
+  # $1 $2 作業フォルダの綴り（GUARD_CLEAR_KEY の形）かプロジェクトの鍵（GUARD_CLEAR_PROJ の形）。同じなら 0（seal.sh の seal_same_key と同じ
+  # 規則）。どちらかが ? なら結ぶ（止める側）。Windows と macOS は大文字小文字によらない
   local rc
   if [ "$1" = '?' ] || [ "$2" = '?' ]; then
     return 0
@@ -886,13 +929,14 @@ guard_now() {
 guard_clear_handoff() {
   # M-1 の (b)（LD-132 の補い）: 自分の窓の印も封印も錨も無いセッション（guard_main が確かめてから呼ぶ）。制御面の clear-handoff/ended の下に
   # 記録があるとき、"agent_id" の鍵の形がある入力か、全体が先頭 4 KB に収まらない入力（鍵の有無を確かめられない）は、同じ作業フォルダ
-  # （guard_clear_key。決められなければ結ぶ）で時間の内（GUARD_CLEAR_WINDOW_S 秒）の記録があれば止める（/clear の直後に、持ち越しの封印が
-  # できる前の新しいセッションと、同じ作業フォルダのほかのセッションのサブエージェントの呼び出し）。リンク・通常のファイルでない・読めない・
-  # 時刻の無い記録と、置き場所（clear-handoff・ended）がリンクのときの記録は結ぶ（消さない。broken へ移すのは seal.sh）。今の時刻を読めない
-  # ときは時間の内として結ぶ。メインのモデルの呼び出し（agent_id の無い、先頭に収まる入力）は止めない。走査では、時間の 2 倍
-  # （GUARD_CLEAR_KEEP_S 秒）より古い、読める通常のファイルの記録を 1 回の rm で消す（一段目の起動が続かないように）。外部の命令（date・rm）は
-  # guard_launch_ok の後だけ起動する。止めなければ 0 で戻る
-  local dir="$GUARD_BASE/$GUARD_CLEAR_DIR/ended" rec content found= want= hit= now= linked= epoch d key
+  # （guard_clear_key。決められなければ結ぶ）か同じプロジェクト（guard_clear_project。決められなければ結ぶ。欄の無い古い形の記録も結ぶ。
+  # LD-132 の補い 4 の I-a。seal.sh の seal_same_place と同じ規則）で時間の内（GUARD_CLEAR_WINDOW_S 秒）の記録があれば止める（/clear の直後に、
+  # 持ち越しの封印ができる前の新しいセッションと、同じ作業フォルダか同じプロジェクトのほかのセッションのサブエージェントの呼び出し）。
+  # リンク・通常のファイルでない・読めない・時刻の無い記録と、置き場所（clear-handoff・ended）がリンクのときの記録は結ぶ（消さない。broken へ
+  # 移すのは seal.sh）。今の時刻を読めないときは時間の内として結ぶ。メインのモデルの呼び出し（agent_id の無い、先頭に収まる入力）は止めない。
+  # 走査では、時間の 2 倍（GUARD_CLEAR_KEEP_S 秒）より古い、読める通常のファイルの記録を 1 回の rm で消す（一段目の起動が続かないように）。
+  # 外部の命令（date・rm）は guard_launch_ok の後だけ起動する。止めなければ 0 で戻る
+  local dir="$GUARD_BASE/$GUARD_CLEAR_DIR/ended" rec content found= want= hit= now= linked= epoch d key proj
   for rec in "$dir"/*.json; do
     if [ -e "$rec" ] || [ -L "$rec" ]; then
       found=1
@@ -914,6 +958,7 @@ guard_clear_handoff() {
   fi
   if [ -n "$want" ]; then
     guard_clear_key
+    guard_clear_project
   fi
   GUARD_CLEAR_OLD=()
   for rec in "$dir"/*.json; do
@@ -946,7 +991,11 @@ guard_clear_handoff() {
     if [[ $content =~ $GUARD_RE_CLEAR_KEY ]]; then
       key=${BASH_REMATCH[1]}
     fi
-    if guard_clear_same "$GUARD_CLEAR_KEY" "$key"; then
+    proj='?'
+    if [[ $content =~ $GUARD_RE_CLEAR_PROJ ]]; then
+      proj=${BASH_REMATCH[1]}
+    fi
+    if guard_clear_same "$GUARD_CLEAR_KEY" "$key" || guard_clear_same "$GUARD_CLEAR_PROJ" "$proj"; then
       hit=1
     fi
   done
