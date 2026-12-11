@@ -1,0 +1,25 @@
+{
+  "name": "anaguma",
+  "version": "0.1.0",
+  "description": "自社と、書面の承諾がある顧客のコード・依存・設定を防御的にセキュリティ診断するプラグイン（それ以外の第三者の資産の試験〔報奨金制度を含む〕には使わない）",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins/tree/main/plugins/anaguma",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "category": "security",
+  "keywords": [
+    "security",
+    "security-audit",
+    "static-analysis",
+    "dependency-audit",
+    "cve",
+    "configuration-audit",
+    "ipa",
+    "regression-test",
+    "defensive",
+    "japanese"
+  ],
+  "dependencies": []
+}

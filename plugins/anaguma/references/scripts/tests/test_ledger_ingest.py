@@ -1,0 +1,413 @@
+"""台帳の取り込み（B20）と retest の対象（B22）の L1（SC-11・SC-12・INV-10・INV-16・AC-21 の取り込み・5.13）。
+
+- エージェントの出力の最後の ```json ブロックだけを検査し、ID は packet の一覧の中だけ（一覧外は blocked）
+- 引用は対象の内容と照合し、行番号・CWE などは script が入れる（LLM の値の欄は未知の欄としてスキーマ違反）
+- 不正な出力は 1 回だけ再発行、2 回目は blocked。未判定の候補は blocked
+- 再検出は同じ指紋の更新（修正確認済みは未対応に戻す）。確度は観点の上限を超えない。文章の欄と断片はマスクする
+- finding-verifier の判定（却下には照合できた所在が要る）。依存の助言は照会の結果から入れる
+秘密の形の値は実行時に組み立てる（ファイルに書かない）。
+"""
+import sys
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+
+import json
+import os
+import unittest
+from unittest import mock
+
+sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
+
+import ledger_support as support  # noqa: E402
+from ledger import fingerprint, ledger, state_map  # noqa: E402
+from runlog import run_log  # noqa: E402
+
+DB = "\n".join(
+    [
+        "import os",
+        "",
+        "class Repo:",
+        "    def find(self, uid):",
+        "        q = \"SELECT * FROM users WHERE id = \" + uid",
+        "        return self.conn.execute(q)",
+        "",
+    ]
+)
+API = "def handler(req):\n    return Repo().find(req.args['id'])\n"
+SQL_LINE = "        q = \"SELECT * FROM users WHERE id = \" + uid"
+# inventory/work.py の packet（bb.packet/1）の形: 候補は candidate_id・path・line・rule_id・viewpoint_ids（配列）
+PACKET = {
+    "schema": "bb.packet/1",
+    "agent": "static-reviewer",
+    "area": "static",
+    "attempt": 1,
+    "viewpoint_ids": ["VP-ASW-01", "VP-INC-CF-06"],
+    "rule_ids": ["SEED-PY-SQLI-01", "SEED-SEC-01"],
+    "candidate_ids": ["c0001", "c0002"],
+    "target_refs": [],
+    "candidates": [
+        {"candidate_id": "c0001", "path": "src/db.py", "line": 5, "column": 9, "length": 40, "rule_id": "SEED-PY-SQLI-01", "kind": "seed", "viewpoint_ids": ["VP-ASW-01"], "symbol": "Repo.find"},
+        {"candidate_id": "c0002", "path": "src/other.py", "line": 1, "column": 1, "length": 5, "rule_id": "SEED-PY-SQLI-01", "kind": "seed", "viewpoint_ids": ["VP-ASW-01"], "symbol": ""},
+    ],
+    "packages": [],
+    "targets": [],
+}
+
+
+def token():
+    return "gh" + "p_" + "Q" * 36
+
+
+class IngestBase(unittest.TestCase):
+    def setUp(self):
+        self.env = support.Env()
+        self.env.write_target("src/db.py", DB)
+        self.env.write_target("src/api.py", API)
+        self.env.write_target("src/other.py", "x = 1\n")
+
+    def tearDown(self):
+        self.env.close()
+
+    def ingest(self, doc, packet_id="p0001", packet=None, raw=None, name=None):
+        self.env.write_packet(packet_id, packet if packet is not None else PACKET)
+        name = name or "out-%s.txt" % packet_id
+        self.env.write_inbox(name, raw if raw is not None else support.agent_response(doc))
+        code, envelope = support.call_main(ledger.main, ["ledger", "ingest", "--run", self.env.run_id, "--inbox", name], self.env.deps)
+        self.assertEqual(code, 0)
+        return envelope
+
+    def sql_item(self, **extra):
+        defaults = {
+            "candidate_id": "c0001",
+            "rule_id": "SEED-PY-SQLI-01",
+            "dataflow": [{"path": "src/api.py", "quote": "return Repo().find(req.args['id'])", "note": "入力源"}],
+        }
+        defaults.update(extra)
+        return support.item("VP-ASW-01", "src/db.py", SQL_LINE + "\n        return self.conn.execute(q)", **defaults)
+
+    def view(self):
+        view = ledger.load(self.env.deps, self.env.ctx())
+        self.assertEqual(view["status"], "ok", view["problems"])
+        return view
+
+    def events(self):
+        return [event for event in run_log.load(self.env.deps, self.env.ctx())["events"] if event["name"] == "ledger_ingest"]
+
+
+class StaticIngest(IngestBase):
+    def test_finding_is_built_by_script(self):
+        secret = token()
+        item = self.sql_item(rationale="連結した SQL。見つけた値 " + secret, remediation={"diff": "- q = ... + uid\n+ params", "root_fix": "プレースホルダ", "mitigation": "", "regression_test": "assert True"})
+        envelope = self.ingest(support.output_doc("p0001", [item], [{"viewpoint_id": "VP-ASW-01", "paths": ["src/db.py"], "result": "finding"}]))
+        self.assertEqual(envelope["data"]["counts"]["created"], 1)
+        # 窓の印が無い実行（フック未確認）でも次の命令（B16）を出す。ENTRY はスクリプトの場所の bb.sh
+        entry, rest = envelope["next"][0]["command"][len('bash "'):].split('" ', 1)
+        self.assertTrue(entry.endswith("/references/scripts/entry/bb.sh"))
+        self.assertEqual(rest, "work next --run " + self.env.run_id)
+        finding = list(self.view()["findings"].values())[0]
+        self.assertEqual((finding["location"]["line_start"], finding["location"]["line_end"]), (5, 6))
+        self.assertEqual(finding["location"]["symbol"], "Repo.find")
+        self.assertEqual(finding["detection"]["location"]["line_start"], 5)  # 候補の行を指紋の範囲にする
+        self.assertEqual(finding["class"]["cwe"], ["CWE-89"])  # 知識資産から（LLM の値を使わない）
+        self.assertEqual(finding["confidence"]["level"], "firm")
+        self.assertEqual(finding["severity"]["level"], "critical")
+        self.assertEqual(finding["severity"]["basis"]["row_id"], "high.public_unauth.personal")
+        self.assertNotIn(secret, json.dumps(finding, ensure_ascii=False))
+        self.assertIn(ledger.MASK_PREFIX, finding["analysis"]["rationale"])
+        text = fingerprint.normalize_text(DB)
+        expected = fingerprint.for_region("SEED-PY-SQLI-01", "src/db.py", text, 5, 5, "Repo.find", "python")["fingerprint"]
+        self.assertEqual(finding["fingerprint"], expected)
+        evidence = ledger.evidence_path(self.env.ctx(), finding["finding_id"], finding["snippet"]["sha256"])
+        with open(evidence, "rb") as handle:
+            data = handle.read()
+        self.assertLessEqual(len(data), ledger.SNIPPET_MAX_BYTES)
+        self.assertEqual(len(data), finding["snippet"]["bytes"])
+        self.assertIn(b"SELECT", data)
+        coverage = self.events()[-1]["coverage"]
+        self.assertIn({"viewpoint_id": "VP-INC-CF-06", "result": "blocked", "reason": "undetermined"}, coverage)
+        self.assertIn({"viewpoint_id": "VP-ASW-01", "result": "blocked", "reason": "undetermined"}, coverage)  # c0002 は未判定
+        # finding-verifier に回す検証キュー（inventory/work.py の B16 が読む）
+        with open(ledger.verify_queue_path(self.env.deps, self.env.run_id), encoding="utf-8") as handle:
+            queue = json.load(handle)
+        self.assertEqual((queue["schema"], queue["run_id"]), (ledger.VERIFY_QUEUE_SCHEMA, self.env.run_id))
+        self.assertEqual(
+            queue["items"],
+            [{"target_ref": finding["finding_id"], "source_packet": "p0001", "area": "static", "path": "src/db.py", "line_start": 5, "line_end": 6,
+              "viewpoint_id": "VP-ASW-01", "rule_id": "SEED-PY-SQLI-01", "advisory_ids": []}],
+        )
+
+    def test_unverified_quote_is_not_ingested(self):
+        item = support.item("VP-ASW-01", "src/db.py", "q = \"SELECT * FROM members WHERE id = \" + uid", candidate_id="c0001", rule_id="SEED-PY-SQLI-01")
+        coverage = [{"viewpoint_id": "VP-ASW-01", "paths": ["src/db.py"], "result": "finding"}]
+        envelope = self.ingest(support.output_doc("p0001", [item], coverage))
+        self.assertEqual(envelope["data"]["counts"]["created"], 0)
+        self.assertEqual(envelope["data"]["rejected"], [{"index": 0, "reason": "unverified_quote"}])
+        self.assertEqual(self.view()["count"], 0)
+        entries = [entry for entry in self.events()[-1]["coverage"] if entry["viewpoint_id"] == "VP-ASW-01"]
+        self.assertNotIn("finding", [entry["result"] for entry in entries])  # 網羅の欄だけで指摘ありにしない
+        self.assertIn({"viewpoint_id": "VP-ASW-01", "result": "blocked", "reason": "finding_unverified"}, entries)
+
+    def test_ids_outside_packet_are_blocked(self):
+        items = [
+            support.item("VP-ASW-99", "src/db.py", SQL_LINE),
+            support.item("VP-ASW-01", "src/db.py", SQL_LINE, rule_id="SEED-JS-SQLI-01"),
+            support.item("VP-ASW-01", "src/db.py", SQL_LINE, candidate_id="c9999"),
+            support.item("VP-ASW-01", "src/db.py", SQL_LINE, advisory_ids=["GHSA-aaaa-bbbb-cccc"]),
+        ]
+        envelope = self.ingest(support.output_doc("p0001", items))
+        self.assertEqual([item["reason"] for item in envelope["data"]["rejected"]], ["id_outside_packet"] * 4)
+        self.assertEqual(self.view()["count"], 0)
+
+    def test_llm_numbers_make_output_invalid_then_blocked(self):
+        """LLM が行番号や CWE を書いた出力は未知の欄としてスキーマ違反（1 回目は再発行、2 回目は blocked）"""
+        item = self.sql_item()
+        item["line"] = 5
+        item["cwe"] = "CWE-89"
+        doc = support.output_doc("p0001", [item])
+        first = self.ingest(doc)
+        self.assertEqual((first["data"]["status"], first["data"]["reason"]), ("invalid", "schema"))
+        second = self.ingest(doc, packet=dict(PACKET, attempt=2), name="out-p0001-retry.txt")  # B17 の再発行の後
+        self.assertEqual(second["data"]["status"], "blocked")
+        self.assertEqual(self.view()["count"], 0)
+        blocked = self.events()[-1]["coverage"]
+        self.assertEqual(sorted(entry["viewpoint_id"] for entry in blocked), ["VP-ASW-01", "VP-INC-CF-06"])
+
+    def test_no_json_block_and_last_block_wins(self):
+        envelope = self.ingest(None, raw="本文だけで json ブロックが無い")
+        self.assertEqual(envelope["data"]["reason"], "no_json_block")
+        doc = support.output_doc("p0001", [self.sql_item()])
+        raw = "前置き\n```json\n{\"schema\": \"bb.other/1\"}\n```\n本文\n" + support.agent_response(doc)
+        envelope = self.ingest(None, packet_id="p0003", raw=raw.replace("p0001", "p0003"))
+        self.assertEqual(envelope["data"]["status"], "ok")
+
+    def test_llm_exclusion_is_blocked(self):
+        items = [support.item("VP-ASW-01", "src/db.py", SQL_LINE, candidate_id="c0001", verdict="not_applicable")]
+        coverage = [{"viewpoint_id": "VP-INC-CF-06", "paths": ["src"], "result": "out_of_scope"}]
+        self.ingest(support.output_doc("p0001", items, coverage))
+        entries = self.events()[-1]["coverage"]
+        self.assertIn({"viewpoint_id": "VP-ASW-01", "result": "blocked", "reason": "llm_exclusion"}, entries)
+        self.assertIn({"viewpoint_id": "VP-INC-CF-06", "result": "blocked", "reason": "llm_exclusion"}, entries)
+
+    def test_outside_seed_is_tentative_and_secret_seed_has_no_snippet(self):
+        secret = "AK" + "IA" + "Z" * 16
+        self.env.write_target("src/conf.py", "KEY = '" + secret + "'\n")
+        items = [
+            support.item("VP-ASW-01", "src/db.py", SQL_LINE),
+            support.item("VP-INC-CF-06", "src/conf.py", "KEY = '" + secret + "'", rule_id="SEED-SEC-01", candidate_id=None, base_risk=None),
+        ]
+        self.ingest(support.output_doc("p0001", items))
+        findings = sorted(self.view()["findings"].values(), key=lambda f: f["finding_id"])
+        self.assertEqual([f["confidence"]["level"] for f in findings], ["tentative", "tentative"])
+        self.assertEqual(findings[0]["confidence"]["basis"], "outside_seed")
+        self.assertIsNone(findings[1]["snippet"])  # 秘密の形の seed は断片を残さない
+        self.assertEqual(findings[1]["severity"]["level"], "unclassified")
+        self.assertNotIn(secret, json.dumps(findings, ensure_ascii=False))
+
+    def test_redetection_updates_and_reopens(self):
+        self.ingest(support.output_doc("p0001", [self.sql_item()]))
+        first = list(self.view()["findings"].values())[0]
+        # 次の実行: 行がずれ、空白とコメントだけが変わった
+        self.env.start_run(support.RUN2)
+        self.env.write_target("src/db.py", "# 先頭に足した行\n\n" + DB.replace(SQL_LINE, SQL_LINE + "  # 直す"))
+        packet = dict(PACKET, candidates=[dict(PACKET["candidates"][0], line=7)], candidate_ids=["c0001"])
+        moved = support.item(
+            "VP-ASW-01", "src/db.py", SQL_LINE + "  # 直す\n        return self.conn.execute(q)", candidate_id="c0001", rule_id="SEED-PY-SQLI-01"
+        )
+        envelope = self.ingest(support.output_doc("p0001", [moved]), packet=packet)
+        self.assertEqual(envelope["data"]["counts"]["updated"], 1, envelope["data"])
+        view = self.view()
+        self.assertEqual(len(view["findings"]), 1)
+        second = view["findings"][first["finding_id"]]
+        self.assertEqual(second["fingerprint"], first["fingerprint"])
+        self.assertEqual((second["location"]["line_start"], second["last_run_id"]), (7, support.RUN2))
+        self.assertEqual(second["confidence"]["level"], "firm")  # 結果で下げない
+        # 修正確認済みにした後の再検出は未対応（再発）
+        ctx = self.env.ctx()
+        ledger.select_for_retest(self.env.deps, ctx, {"args": {"finding_ids": [first["finding_id"]]}})
+        ledger.record_regressions(self.env.deps, ctx, [{"finding_id": first["finding_id"], "last_regression": support.regression("resolved", run_id=support.RUN2, confidence="confirmed"), "state": "fixed"}])
+        # 同じ実行の別の packet の再検出（H-1: 取り込み済みの p0001 の inbox は B20 が受けないので、次の packet で取り込む）
+        self.ingest(support.output_doc("p0002", [moved]), packet_id="p0002", packet=packet)
+        reopened = self.view()["findings"][first["finding_id"]]
+        self.assertEqual(reopened["state"]["value"], "open")
+        self.assertEqual(reopened["state"]["history"][-1]["by"], "redetect")
+        self.assertTrue(state_map.load().display(reopened).startswith("未対応（再発。"))
+
+
+class VerifierIngest(IngestBase):
+    def setUp(self):
+        IngestBase.setUp(self)
+        self.ingest(support.output_doc("p0001", [self.sql_item(dataflow=[])]))
+        self.fid = list(self.view()["findings"])[0]
+
+    def verdict(self, decision, evidence=True, gates=None, confidence="firm"):
+        return {
+            "target_ref": self.fid,
+            "gates": gates or dict(("q%d" % number, "pass") for number in range(1, 8)),
+            "decision": decision,
+            "confidence": confidence,
+            "evidence": [{"path": "src/db.py", "quote": SQL_LINE}] if evidence else [],
+            "note": "所在を確かめた",
+        }
+
+    def run_verifier(self, verdicts, packet_id="p0002"):
+        doc = {"schema": "bb.verifier-output/1", "packet_id": packet_id, "agent": "finding-verifier", "verdicts": verdicts}
+        packet = {"schema": "bb.packet/1", "agent": "finding-verifier", "area": "verify", "target_refs": [self.fid], "targets": [{"target_ref": self.fid, "path": "src/db.py"}]}
+        return self.ingest(doc, packet_id=packet_id, packet=packet)
+
+    def test_confirm_and_gate_failure(self):
+        self.assertEqual(self.view()["findings"][self.fid]["confidence"]["level"], "tentative")
+        self.run_verifier([self.verdict("confirm")])
+        finding = self.view()["findings"][self.fid]
+        self.assertEqual((finding["confidence"]["level"], finding["verification"]["decision"]), ("firm", "confirm"))
+        gates = dict(("q%d" % number, "pass") for number in range(1, 8))
+        gates["q3"] = "fail"
+        self.run_verifier([self.verdict("confirm", gates=gates)], packet_id="p0003")
+        finding = self.view()["findings"][self.fid]
+        self.assertEqual((finding["verification"]["decision"], finding["confidence"]["level"]), ("needs_human", "tentative"))
+
+    def test_withdraw_needs_location(self):
+        self.run_verifier([self.verdict("withdraw", evidence=False)])
+        finding = self.view()["findings"][self.fid]
+        self.assertEqual((finding["state"]["value"], finding["verification"]["decision"]), ("open", "needs_human"))
+        self.run_verifier([self.verdict("withdraw")], packet_id="p0003")
+        finding = self.view()["findings"][self.fid]
+        self.assertEqual(finding["state"]["value"], "withdrawn")
+        self.assertEqual(finding["verification"]["evidence"], [{"path": "src/db.py", "line_start": 5, "line_end": 5}])
+
+    def test_target_outside_packet(self):
+        verdict = self.verdict("confirm")
+        verdict["target_ref"] = "BB-%s-0099" % self.env.key[:8]
+        envelope = self.run_verifier([verdict])
+        self.assertEqual(envelope["data"]["rejected"], [{"index": 0, "reason": "id_outside_packet"}])
+
+
+class DepsIngest(IngestBase):
+    def test_advisory_finding_from_intel_results(self):
+        self.env.write_target("requirements.txt", "requests==2.31.0\nflask==3.0.0\n")
+        advisory = {
+            "advisory_id": "GHSA-9wx4-h78v-vm56",
+            "aliases": ["CVE-2024-35195"],
+            "record_ids": ["GHSA-9wx4-h78v-vm56"],
+            "detail_status": "ok",
+            "cvss": [{"version": "3.1", "vector": "CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:H/A:N", "score": None, "source": "GHSA-9wx4-h78v-vm56", "fetched_at": "2026-11-23T00:00:00Z"}],
+            "severity_label": {"level": "medium", "source": "GHSA-9wx4-h78v-vm56"},
+            "cwe_ids": ["CWE-670"],
+            "kev_status": "not_listed",
+            "kev": None,
+            "epss_status": "ok",
+            "epss": {"score": 0.001, "percentile": 0.2, "date": "2026-11-22"},
+            "fetched_at": "2026-11-23T00:00:00Z",
+            "data_source": "osv",
+        }
+        self.env.write_intel(
+            {"schema": "bb.intel-results/1", "packages": [{"ecosystem": "PyPI", "name": "requests", "version": "2.31.0", "status": "ok", "advisories": [advisory]}]}
+        )
+        packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-FW-01"], "advisory_ids": ["GHSA-9wx4-h78v-vm56", "GHSA-none-none-none"]}
+        item = support.item("VP-INC-FW-01", "requirements.txt", "requests==2.31.0", advisory_ids=["GHSA-9wx4-h78v-vm56"])
+        unknown = support.item("VP-INC-FW-01", "requirements.txt", "flask==3.0.0", advisory_ids=["GHSA-none-none-none"])
+        envelope = self.ingest(support.output_doc("p0004", [item, unknown], agent="dependency-analyst"), packet_id="p0004", packet=packet)
+        self.assertEqual(envelope["data"]["rejected"], [{"index": 1, "reason": "advisory_unknown"}])
+        finding = list(self.view()["findings"].values())[0]
+        self.assertEqual(finding["area"], "deps")
+        self.assertEqual(finding["location"]["package"], {"ecosystem": "PyPI", "name": "requests", "version": "2.31.0"})
+        self.assertEqual((finding["severity"]["source"], finding["severity"]["level"], finding["severity"]["raised_by"]), ("advisory", "medium", ["epss"]))
+        self.assertEqual(finding["source"]["cvss"][0]["note"], "未検算")
+        self.assertIn("CWE-670", finding["class"]["cwe"])
+        self.assertEqual(finding["detection"]["condition"]["kind"], "advisory")
+
+    def test_compromised_entry_from_packet_packages(self):
+        """既知の侵害版の一致（packet の packages の compromised の ID）も、照会の結果と同じく所在を照合して入れる"""
+        self.env.write_target("package-lock.json", '{\n  "packages": {\n    "node_modules/evil-pkg": {"version": "1.0.1"}\n  }\n}\n')
+        packet = {
+            "schema": "bb.packet/1",
+            "agent": "dependency-analyst",
+            "area": "deps",
+            "viewpoint_ids": ["VP-INC-SC-01"],
+            "advisory_ids": ["CMP-001"],
+            "packages": [{"ecosystem": "npm", "name": "evil-pkg", "version": "1.0.1", "advisories": [], "compromised": ["CMP-001"], "locations": [{"path": "package-lock.json", "line": 3}]}],
+        }
+        item = support.item("VP-INC-SC-01", "package-lock.json", '"node_modules/evil-pkg": {"version": "1.0.1"}', advisory_ids=["CMP-001"])
+        self.ingest(support.output_doc("p0005", [item], agent="dependency-analyst"), packet_id="p0005", packet=packet)
+        finding = list(self.view()["findings"].values())[0]
+        self.assertEqual((finding["source"]["advisory_id"], finding["source"]["data_source"]), ("CMP-001", "compromised"))
+        self.assertEqual(finding["severity"]["level"], "unrated")  # 照会元の区分が無い（低く付けない）
+        self.assertEqual(finding["location"]["line_start"], 3)
+
+
+class RetestSelect(IngestBase):
+    def test_b22_selection(self):
+        findings = [
+            support.make_finding(self.env, 1),
+            support.make_finding(self.env, 2, state="accepted", suppression={"kind": "accepted", "reason": "r", "approver_role": "a", "expires": "2027-01-01", "fingerprint": "%064x" % 1002, "source_sha256": "c" * 64, "confirmed_at": support.iso(support.START)}),
+            support.make_finding(self.env, 3, state="withdrawn"),
+            support.make_finding(self.env, 4, state="fix_pending"),
+        ]
+        support.seed_ledger(self.env, findings)
+        ids = [finding["finding_id"] for finding in findings] + ["BB-%s-0777" % self.env.key[:8]]
+        self.env.start_run(support.RUN2, mode="retest", args={"finding_ids": ids})
+        code, envelope = support.call_main(ledger.main, ["retest", "select", "--run", support.RUN2], self.env.deps)
+        self.assertEqual(code, 0)
+        self.assertEqual([item[-4:] for item in envelope["data"]["selected"]], ["0001", "0004"])
+        self.assertEqual(sorted((item["finding_id"][-4:], item["reason"]) for item in envelope["data"]["excluded"]), [("0002", "accepted"), ("0003", "withdrawn"), ("0777", "unknown")])
+        self.assertTrue(any("受容済み" in line for line in envelope["display"]))
+        view = self.view()
+        self.assertEqual(view["findings"][ids[0]]["state"]["value"], "fix_pending")
+        self.assertEqual(view["findings"][ids[0]]["state"]["history"][-1]["by"], "retest_select")
+
+
+class DispatchWiring(IngestBase):
+    """bb.sh の表（entry/dispatch）から B20・B21・B22・B29 を呼ぶ。next の命令は窓の許可形（3.2）に全体一致する"""
+
+    def test_through_dispatch(self):
+        from entry import dispatch
+
+        entry = "C:/plugins/anaguma/references/scripts/entry/bb.sh"
+        fake_window = {"entry": entry, "capability": {"permission_mode": "auto"}}
+        self.env.write_packet("p0001", PACKET)
+        self.env.write_inbox("out-p0001.txt", "json ブロックが無い応答")
+        with mock.patch.object(ledger.window, "find_window_by_run", return_value=("sid", fake_window, "ok")):
+            code, envelope = support.call_main(lambda argv, deps: dispatch.main(argv, deps=deps), ["ledger", "ingest", "--run", self.env.run_id, "--inbox", "out-p0001.txt"], self.env.deps)
+        self.assertEqual((code, envelope["data"]["status"]), (0, "invalid"))
+        command = envelope["next"][0]["command"]
+        self.assertTrue(command.startswith('bash "%s" ' % entry))
+        rest = command[len('bash "%s" ' % entry):]
+        self.assertEqual(dispatch.classify(rest.split(" "))[0], "B17")
+        for argv in (["acceptance", "check", "--run", self.env.run_id], ["retest", "select", "--run", self.env.run_id], ["ledger", "nsm", "--run", self.env.run_id]):
+            with self.subTest(argv=argv):
+                code, envelope = support.call_main(lambda a, deps: dispatch.main(a, deps=deps), argv, self.env.deps)
+                self.assertEqual((code, envelope["ok"]), (0, True))
+        steps = [step["cmd"] for step in ledger.window.load_state(self.env.deps, self.env.run_id)["steps"]]
+        self.assertEqual(steps, ["ledger ingest", "acceptance check", "retest select", "ledger nsm"])
+        header = run_log.load(self.env.deps, self.env.ctx())["header"]
+        self.assertEqual(header["permission_mode"]["canary"], "auto")
+        self.assertEqual(header["harness_note"], run_log.HARNESS_NOTE)
+
+
+class MaskText(unittest.TestCase):
+    def test_known_forms_are_masked(self):
+        long_token = token()
+        aws = "AK" + "IA" + "Y" * 16
+        password = "pass" + "word" + " = '" + "s" * 30 + "'"
+        email = "user" + "@" + "example.com"
+        card = "4111" + " 1111" * 3
+        text = "a %s b %s c %s d %s e %s" % (long_token, aws, password, email, card)
+        masked, found = ledger.mask_text(text)
+        for value in (long_token, aws, "s" * 30, email, card):
+            self.assertNotIn(value, masked)
+        self.assertIn(long_token[:4], masked)  # 24 文字以上は先頭 4 文字と末尾 4 文字
+        self.assertIn("［伏せた値: キー・20 文字］", masked)  # 24 文字未満は種別と長さ
+        self.assertIn("［伏せた値: パスワード］", masked)  # パスワードは長さによらず全部
+        self.assertIn("［個人情報: メールアドレス］", masked)
+        self.assertIn("［カード番号: 末尾 1111］", masked)
+        self.assertEqual(ledger.mask_text(masked)[0], masked)  # 伏せた後の文は伏せ直さない
+        self.assertEqual(len(found), 5)
+        self.assertEqual(ledger.mask_text("no secrets here")[1], [])
+
+    def test_hidden_characters_are_removed(self):
+        text = ledger._clean_text("a" + chr(0x202E) + "b" + chr(0x200B) + "c\x00d\nok", 100)
+        self.assertEqual(text, "abcd\nok")
+
+
+if __name__ == "__main__":
+    unittest.main()
