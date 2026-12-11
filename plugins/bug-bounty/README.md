@@ -59,7 +59,7 @@ flowchart LR
 | Code の面の WSL のセッション | 対象の外（プラグインを使えません） |
 | シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面 | 対象の外。診断を始めず、この面では診断を実行できない旨の固定文だけを出します（ほかの名前のシェルは数えません） |
 
-止まったときは、表示の「次の手段」のとおり、使える面の新しいセッションで始めてください。Cowork とチャットで止まることと、そこでの入口の値は、まだ実機で確かめていません（「限界と未確認の点」の節）。
+止まったときは、表示の「次の手段」のとおり、使える面の新しいセッションで始めてください。Cowork とチャットでは、開始の時（session start）に SURFACE_UNSUPPORTED（終了コード 10）で止まることを確かめました（確認日 2026-12-08。そこでの入口の値は「限界と未確認の点」の節）。
 
 CLI の対話と Code の面（対話のセッション）では、診断のサブエージェントは背景で動きます（`-p` は前景で動きます）。完了を待つ間の注意は「限界と未確認の点」の節にあります。
 
@@ -252,7 +252,7 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 - macOS・Linux の CLI（Claude Code・Desktop の Code の面）では、ホームの上のフォルダ（/Users・/home など）で起動すると、窓を開く自己確認が記録されず、窓の中の道具の呼び出しも止まります。ホーム・ホームの下のフォルダ・/ で起動してください（Windows の CLI はホームを USERPROFILE に固定しているので、この確かめを当てません）。
 - 回答の結び付けが確かめるのは「ハーネスの AskUserQuestion が答えを返した」ことで、人が答えたことではありません（確認中から対話に上がるときも同じです）。人のいない動かし方（予定のタスクなど）は、入口の値が一覧（cli・sdk-cli・claude-desktop）に無ければ、開始の時か canary check で止まります。一覧の値で動く作りかは確かめていません。
 - 利用者が「!」（シェルのモード）で打つ命令は、フックを通りません（PreToolUse が来ません。Windows の CLI。確認日 2026-11-30）。フックが検査するのはモデルの道具の呼び出しだけで、診断の窓の中や封印のモードのセッションでも、利用者の「!」の命令は止まりません。
-- Cowork とチャット（クラウドで動く形）で、開始の時か canary check で止まることと、そこでの入口の値（CLAUDE_CODE_ENTRYPOINT・CLAUDE_CODE_REMOTE）は、まだ実機で確かめていません。クラウドの入れ物の bash の入口の値が一覧の値と同じで、そこでフックが動かない作りなら、開始の時には止まらず、窓を開かない実行（フック未確認。静的・設定・依存だけを続け、動的確認はしません）になり得ます。Cowork とチャットでは診断を始めないでください。
+- Cowork とチャット（クラウドで動く形）では、入口の値（CLAUDE_CODE_ENTRYPOINT）が一覧に無い remote_cowork で、CLAUDE_CODE_REMOTE が true なので、開始の時（session start）に SURFACE_UNSUPPORTED（終了コード 10）で止まります（確認日 2026-12-08。2026-12-09 の観測でも同じ値でした）。プラグインのフックも、クラウドの入れ物の中で動きます（確認日 2026-12-09）。クラウドで動く Claude Code の版は分かっていません。版の更新で振る舞いが変わることがあるので、Cowork とチャットでは診断を始めないでください。
 
 ### 入口のスキルの起動と事前承認
 
@@ -311,8 +311,8 @@ IPA・OWASP・派生元（Claude-BugHunter、Agentic-Bug-Hunter）の作者・An
 | 実機で確かめた版 | Claude Code 2.1.317（Windows 11・Git Bash。確認日 2026-11-22） |
 | macOS | 未検証 |
 | Linux | 自己試験（selftest）の全件の成功を確かめた（WSL の Ubuntu・Python 3.14.4・bash 5.3・git 2.53。確認日 2026-11-25）。Windows で未実施になる試験（シンボリックリンク・FIFO・権限など）は Linux で、Linux で未実施になる試験（Windows だけの経路）は Windows で確かめている |
-| Claude Desktop の Code の面 | Windows で観測した（Desktop 6.28899.6・同梱の Claude Code 2.1.330。確認日 2026-11-30。入口の値・対話の印・フックの場所とシェル・AskUserQuestion の回答の形・セッションの終わり方）。面の表（`references/safety/surface-profiles.json`）と許可名（`references/safety/window-allowlist.json`）の Code の面と CLI の値は、観測の記録か決定の参照つきの値にしてある。診断を最後まで通す確かめはまだ。macOS の Desktop は未検証 |
-| Claude Desktop の Cowork とチャット | 0.1.0 の対象の外（開始の時か canary check で止める。止まることの実機の確かめはまだ） |
+| Claude Desktop の Code の面 | Windows で観測した（Desktop 6.28899.6・同梱の Claude Code 2.1.330。確認日 2026-11-30。入口の値・対話の印・フックの場所とシェル・AskUserQuestion の回答の形・セッションの終わり方）。面の表（`references/safety/surface-profiles.json`）と許可名（`references/safety/window-allowlist.json`）の Code の面と CLI の値は、観測の記録か決定の参照つきの値にしてある。診断を最後まで通した（audit は報告書まで。権限のモード auto・同梱の Claude Code 2.1.335・確認日 2026-12-09。scope-only は封印まで。同梱の Claude Code 2.1.341・確認日 2026-12-10）。macOS の Desktop は未検証 |
+| Claude Desktop の Cowork とチャット | 0.1.0 の対象の外。クラウドで動く形（入口の値 remote_cowork・CLAUDE_CODE_REMOTE が true）で、開始の時に SURFACE_UNSUPPORTED（終了コード 10）で止まることを確かめた（確認日 2026-12-08） |
 | 版の表示 | `claude --version` を読めないときは「版不明」と表示する。動的確認の可否は版ではなく、フックの自己試験（canary）の結果で決める |
 | 書き込みの拒否の設定 | `blockWritesOutsideWorkingDirectories`（公式文書で 2.1.314 以降）を推奨する。追加の層であり、対象に書き込まないことの担保には数えない |
 
