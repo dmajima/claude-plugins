@@ -36,7 +36,7 @@ https://dashboard.ailead.app/share/<有効な share-key>
 
 ## 確認方法
 
-実サーバではタイムアウトや JSON でない HTTP 400 を起こせないため、外部通信なしのオフライン検証（`references/scripts/evals/verify_offline.py`）の S08（JSON でない HTTP 400）・S09（タイムアウト）をはじめとする S08〜S19（分類 B「既知ハッシュでの呼び出しの失敗」）で確認する。
+実サーバではタイムアウトや JSON でない HTTP 400 を起こせないため、外部通信なしのオフライン検証（`references/scripts/evals/verify_offline.py`）の S08（JSON でない HTTP 400）・S09（タイムアウト）をはじめとする、分類 B「既知ハッシュでの呼び出しの失敗」のシナリオで確認する（シナリオ番号は `README.md` の対応表）。
 
 ## 分岐根拠
 

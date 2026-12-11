@@ -129,6 +129,20 @@ def check_preview_300(o: dict):
     return None
 
 
+def check_errors_preview_300(o: dict):
+    """GraphQL のエラー一覧の表示（ERROR: GraphQL returned errors）が 1 行・300 文字に整えられているか。"""
+    prefix = "ERROR: GraphQL returned errors: "
+    lines = [ln for ln in o["stderr"].splitlines() if ln.startswith(prefix)]
+    if not lines:
+        return "エラー一覧の抜粋が見つからない"
+    preview = lines[0][len(prefix):]
+    if len(preview) != 300:
+        return f"エラー一覧の抜粋が 300 文字でない（{len(preview)} 文字）"
+    if not preview.isprintable():
+        return "エラー一覧の抜粋に制御文字が残っている"
+    return None
+
+
 # ---- シナリオ ---------------------------------------------------------------
 
 SCENARIOS = []
@@ -245,6 +259,31 @@ scenario("S37", "E", "共有ページが 404（期限切れのリンク。case-0
          expect=("exit", 1), calls=(1, 0), err_has=["ERROR: Share page returned 404"], same_as_baseline=True)
 scenario("S38", "E", "ailead 以外の URL（case-07）", known=OK, url="https://example.com/share/abc",
          expect=("exit", 1), calls=(0, 0), err_has=["ERROR: Invalid ailead share URL"], same_as_baseline=True)
+
+# 応答の形の判定（HTTP 400 の GraphQL エラー応答の見分け・JSON の検証・エラーコードの取り出し）の
+# 条件を 1 つずつ外しても検出できるように、想定外の形の応答を追加する
+scenario("S39", "B", "HTTP 400 + JSON だが GraphQL のエラー応答でない（errors の無いオブジェクト）",
+         known=J(400, {"message": "Bad Request"}), expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
+         err_has=["ERROR: GraphQL query failed: 400 Client Error", 'response: {"message": "Bad Request"}'])
+scenario("S40", "B", "HTTP 400 + JSON の null", known=J(400, None), expect=("exit", 1), calls=(1, 1),
+         out_not=["Known hashes failed"], err_has=["ERROR: GraphQL query failed: 400 Client Error", "response: null"])
+scenario("S41", "B", "HTTP 400 + JSON の配列", known=J(400, [{"message": "Bad Request"}]), expect=("exit", 1),
+         calls=(1, 1), out_not=["Known hashes failed"],
+         err_has=["ERROR: GraphQL query failed: 400 Client Error", 'response: [{"message": "Bad Request"}]'])
+scenario("S42", "B", "HTTP 400 + errors が配列でない（GraphQL のエラー応答とみなさない）",
+         known=J(400, {"errors": "BAD_REQUEST"}), expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
+         err_has=["ERROR: GraphQL query failed: 400 Client Error"], err_not=["GraphQL returned errors"])
+scenario("S43", "B", "HTTP 200 で本文が JSON の配列", known=J(200, []), expect=("exit", 1), calls=(1, 1),
+         err_has=["ERROR: GraphQL query failed: Unexpected GraphQL response (HTTP 200): []"])
+scenario("S44", "C", "HTTP 200 + ハッシュ以外のエラーで、エラー一覧が長い（行区切りの文字を含む）→ 抜粋は 1 行 300 文字",
+         known=J(200, gql_error("NOT_FOUND", "x" * 400 + " " + "y" * 50)), expect=("exit", 1), calls=(1, 1),
+         out_not=["Known hashes failed"], check=check_errors_preview_300)
+scenario("S45", "C", "HTTP 200 + data と空の errors（errors があれば失敗として扱う現状の挙動）",
+         known=J(200, {**sample(), "errors": []}), expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
+         err_has=["ERROR: GraphQL returned errors: []"])
+scenario("S46", "C", "HTTP 200 + errors の要素が文字列（想定外の形）", known=J(200, {"errors": ["BAD_REQUEST"]}),
+         expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
+         err_has=['ERROR: GraphQL returned errors: ["BAD_REQUEST"]'])
 
 
 # ---- 実行 -------------------------------------------------------------------
