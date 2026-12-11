@@ -16,7 +16,8 @@ from typing import Optional
 import requests
 
 KNOWN_HASHES = [
-    "4a1237bbe10bf7ef3a7e9586ef2eb3a171b96311f6d3dbd6323be604b207f037",
+    # 2026-12-10 確認（buildId 3fe4196b3c-20261209）。履歴は references/api-spec.md の 7 章
+    "953510d7be8901003017064916c598bb71e0a63c6d5efa4709167cff4de59785",
 ]
 
 GRAPHQL_ENDPOINT = "https://dashboard.ailead.app/api/v2/graphql"
