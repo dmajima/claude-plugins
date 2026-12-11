@@ -108,6 +108,11 @@ def X(factory):
     return ("raise", factory)
 
 
+def TR(status, text, reason, content_type="text/html"):
+    """reason 句（HTTP の状態行の説明。サーバが決める文字列）を指定した応答。"""
+    return ("body", status, text.encode("utf-8"), content_type, reason)
+
+
 BAD_REQ = J(400, gql_error("BAD_REQUEST", "GraphQL operations must contain a non-empty `query` "
                                           "or a `persistedQuery` extension."))
 OK = J(200, sample())
@@ -140,6 +145,20 @@ def check_errors_preview_300(o: dict):
         return f"エラー一覧の抜粋が 300 文字でない（{len(preview)} 文字）"
     if not preview.isprintable():
         return "エラー一覧の抜粋に制御文字が残っている"
+    return None
+
+
+def check_description_one_line(o: dict):
+    """ERROR 行の例外の説明（reason 句を含む）が、制御文字の無い 1 行・600 文字以内に整えられているか。"""
+    prefix = "ERROR: GraphQL query failed: "
+    lines = [ln for ln in o["stderr"].splitlines() if ln.startswith(prefix)]
+    if not lines:
+        return "ERROR 行が見つからない"
+    if not lines[0].isprintable():
+        return "ERROR 行に制御文字が残っている"
+    description = lines[0][len(prefix):].split(" / response: ", 1)[0]
+    if len(description) > 600:
+        return f"例外の説明が 600 文字を超えている（{len(description)} 文字）"
     return None
 
 
@@ -284,6 +303,11 @@ scenario("S45", "C", "HTTP 200 + data と空の errors（errors があれば失�
 scenario("S46", "C", "HTTP 200 + errors の要素が文字列（想定外の形）", known=J(200, {"errors": ["BAD_REQUEST"]}),
          expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
          err_has=['ERROR: GraphQL returned errors: ["BAD_REQUEST"]'])
+scenario("S47", "B", "HTTP 400 で reason 句に制御文字（ESC・BEL）を含み長い → 例外の説明も 1 行・上限以内",
+         known=TR(400, "<html>Bad Request</html>", "Bad Request \x1b[31m\x07" + "z" * 1000), expect=("exit", 1),
+         calls=(1, 1), out_not=["Known hashes failed"],
+         err_has=["ERROR: GraphQL query failed: 400 Client Error: Bad Request", "response: <html>Bad Request</html>"],
+         check=check_description_one_line)
 
 
 # ---- 実行 -------------------------------------------------------------------
@@ -302,7 +326,7 @@ def make_response(spec, url: str) -> requests.Response:
     resp = requests.models.Response()
     resp.url = url
     resp.status_code = spec[1]
-    resp.reason = REASONS.get(spec[1], "")
+    resp.reason = spec[4] if spec[0] == "body" and len(spec) > 4 else REASONS.get(spec[1], "")
     if spec[0] == "redirect":
         resp.headers["Location"] = "https://example.invalid/"
         resp._content = b""

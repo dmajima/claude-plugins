@@ -35,6 +35,9 @@ HASH_RETRY_CODES = frozenset({
 })
 # safe-api-access.md 5 章: 想定外の HTTP エラーはレスポンス先頭 300 文字を添えて報告する
 ERROR_PREVIEW_CHARS = 300
+# 例外の説明（HTTP の reason 句など外部由来の文字列を含みうる）の上限。
+# 応答の抜粋（ERROR_PREVIEW_CHARS 文字）を含む RuntimeError の説明も切らない長さにする
+ERROR_DESCRIPTION_CHARS = 600
 
 
 def extract_key(url: str) -> str:
@@ -55,19 +58,24 @@ def _check_response_size(resp: requests.Response) -> None:
         )
 
 
-def _preview(text: str) -> str:
-    """外部由来の応答本文を、制御文字・改行を空白に潰した 1 行にし、先頭 ERROR_PREVIEW_CHARS 文字に切り詰める。"""
-    head = text[: ERROR_PREVIEW_CHARS * 4]
+def _preview(text: str, limit: int = ERROR_PREVIEW_CHARS) -> str:
+    """外部由来のテキストを、制御文字・改行を空白に潰した 1 行にし、先頭 limit 文字に切り詰める。"""
+    # 空白の連続は 1 つに縮むため、縮んだ後も limit 文字を確保できるよう limit の 4 倍まで見る
+    head = text[: limit * 4]
     printable = "".join(ch if ch.isprintable() else " " for ch in head)
-    return " ".join(printable.split())[:ERROR_PREVIEW_CHARS]
+    return " ".join(printable.split())[:limit]
 
 
 def _describe_request_error(e: Exception) -> str:
-    """例外の説明に、HTTP 応答があれば本文の先頭（_preview）を添える。"""
+    """例外の説明を 1 行に整え、HTTP 応答があれば本文の先頭（_preview）を添える。
+
+    HTTPError の説明にはサーバが返した reason 句（外部由来の文字列）が含まれるため、本文と同じく整える。
+    """
+    description = _preview(str(e), ERROR_DESCRIPTION_CHARS)
     resp = getattr(e, "response", None)
     if resp is None:
-        return str(e)
-    return f"{e} / response: {_preview(resp.text)}"
+        return description
+    return f"{description} / response: {_preview(resp.text)}"
 
 
 def _graphql_error_body(resp: requests.Response) -> Optional[dict]:
