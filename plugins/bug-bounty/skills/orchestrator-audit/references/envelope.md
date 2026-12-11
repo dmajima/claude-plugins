@@ -32,7 +32,7 @@ bb.sh の各サブコマンドが標準出力に出す封筒（1 行の JSON）�
 | 2 | bb.sh の使い方の誤り（本スキルが命令を誤った）。ledger ingest（B20）の 2（data.status が refused）は、受けられない inbox（未発行・名前の形の外・報告書の後・上限で「未完了」にした packet）のため取り込まなかったことを示す（状態と記録は変わっていない） | 1 と同じ。命令を作り直して再実行しない（inbox を書き直したり、別の inbox の名前で ledger ingest を作り直したりしない） |
 | 10 | 実行単位の停止（stop に 3 要素） | 3 要素を含む display を出す。next（通常は session end）に従い、無ければ `session end --run <R>`。次の段に進まない |
 | 12 | 検査不能・対象の変化（登録簿や連鎖の不一致・tree verify の差分あり など） | 「検査不能」「差分あり」の display を出す。next に従い、無ければ `session end --run <R>`。「異常なし」と言い換えない |
-| 13 | 環境の不備（記録した python・ハッシュ・記録の無い .venv・ホームの食い違い・記録の書き込み不能・STOP ファイルの残り・sha256sum か shasum の不足・Cowork の作業フォルダ W の確かめ・同じ実行の作業フォルダがホーム側の基点と W の基点の両方にある） | 1 と同じ。送信はしていない。原因を推測で直さない（設定やファイルを変えない） |
+| 13 | 環境の不備（記録した python・ハッシュ・記録の無い .venv・ホームの食い違い・記録の書き込み不能・STOP ファイルの残り・sha256sum か shasum の不足） | 1 と同じ。送信はしていない。原因を推測で直さない（設定やファイルを変えない） |
 
 ### 終える前の事後の確認（B30）
 
@@ -45,7 +45,7 @@ bb.sh の各サブコマンドが標準出力に出す封筒（1 行の JSON）�
 
 - B02 はフックに道具の呼び出しを止められるのが正常な自己確認（理由文「bug-bounty: フックの自己確認です。想定どおり止めました」）。止めずに next の B03 を実行する
 - B02 が終了コード 13（フックが止めなかった）で返ったときも、止めずに next の B03 を実行する。B03 がフック未確認を記録する
-- B03（canary check）は 1 つの実行で 1 回だけ実行する。2 回目は使い方の誤り（終了コード 2）で、状態は変わらない。B03 の display（窓を開かなかった理由。Bash の道具の環境の変数の名前・同じプラグインの 2 つの写し・Cowork の照合の不一致・原因の例の 1 行など。対処は `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md` の 4 章）はそのまま出す。display に「canary check の前に手順が進んでいたため、窓を開きませんでした」の行があれば、窓を開かない実行として手順を続ける（動的確認は行わない）。窓が要るときは、利用者に新しい実行を session start から始めるよう伝える。B01 の後は、B02・B03 のほかの段を先に実行しない
+- B03（canary check）は 1 つの実行で 1 回だけ実行する。2 回目は使い方の誤り（終了コード 2）で、状態は変わらない。B03 の display（窓を開かなかった理由。Bash の道具の環境の変数の名前・同じプラグインの 2 つの写し・原因の例の 1 行など。対処は `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md` の 4 章）はそのまま出す。display に「canary check の前に手順が進んでいたため、窓を開きませんでした」の行があれば、窓を開かない実行として手順を続ける（動的確認は行わない）。窓が要るときは、利用者に新しい実行を session start から始めるよう伝える。B01 の後は、B02・B03 のほかの段を先に実行しない
 
 ### B02 のほかの呼び出しがフックに止められたとき
 
@@ -58,13 +58,13 @@ bb.sh の各サブコマンドが標準出力に出す封筒（1 行の JSON）�
 ### B01 の前と B01 が失敗したとき
 
 - 窓はまだ開いていない。display（あれば）を示して終える。封筒が無いとき（起動の部品か bash が見つからない終了コード 127 など）は、綴りを作り直さずに FT-SF2 だけを出す（SKILL.md の実行フローの 1）。B31・B32 は実行しない（run_id が無い）
-- Cowork の B01 の終了コード 13（作業フォルダ W の確かめに当たった。Git や版管理の中・W の直下のふつうのファイル・W/.claude の中身・リンク・ネットワークの綴り・ホームとの重なり・仮想マシンから書けるプラグインのフォルダ・前提の道具の不足）は、display の文のとおり利用者が W を作り直す。モデルが W の中のファイルを動かしたり消したりしない
+- B01 の SURFACE_UNSUPPORTED（終了コード 10。クラウドのセッション・入口の値が一覧に無い面）は作業フォルダを作る前の停止で、display を出して終える。別の道具・別の形で B01 を試し直さない
 
 ## 3. next の 4 つの形
 
 | 形 | 動作 |
 |---|---|
-| `{"tool":"Bash","command":"bash \"<ENTRY>\" …","timeout_ms":…}` | その面のシェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash）で command の文字列をそのまま実行する。Bash の timeout は timeout_ms が整数ならその値（B26 は必ず）、null なら 600000。run_in_background を指定しない。Cowork の mcp__workspace__bash には command の欄だけを入れる（[tools-in-window.md](tools-in-window.md) の 4 章） |
+| `{"tool":"Bash","command":"bash \"<ENTRY>\" …","timeout_ms":…}` | その面のシェルの道具（CLI・Code の面の Bash）で command の文字列をそのまま実行する。Bash の timeout は timeout_ms が整数ならその値（B26 は必ず）、null なら 600000。run_in_background を指定しない（[tools-in-window.md](tools-in-window.md) の 4 章） |
 | `{"tool":"AskUserQuestion","ref":"data.ask"}` | [tools-in-window.md](tools-in-window.md) の 2 章 |
 | `{"tool":"Agent","ref":"data.packet"}` | [tools-in-window.md](tools-in-window.md) の 3 章 |
 | `{"tool":"Write","path":"<inbox の絶対パス>"}` | [tools-in-window.md](tools-in-window.md) の 1 章。直前が AskUserQuestion なら回答、Agent なら最終の応答（SubagentHandback の案内なら届いた message、背景の起動の知らせなら完了の知らせで届いた応答。同 3 章）、B16・B17 の data.need が ingest か、B20 の data.status が refused（終了コード 0）なら data.waiting の packet の最終の応答（同 3 章の 1・7）、どれでもなければ入力の要求（同 5 章） |

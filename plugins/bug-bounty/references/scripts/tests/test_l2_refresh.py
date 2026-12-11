@@ -132,7 +132,7 @@ def stable_report(envelope):
     """冪等の比べ方: 表示の全行と、実行ごとに変わらない data の欄"""
     data = dict(envelope["data"])
     return {"display": list(envelope["display"]), "status": data.get("status"), "counts": data.get("counts"), "items": data.get("items"),
-            "next_run": data.get("next_run"), "blind_spots": data.get("blind_spots")}
+            "last_success": data.get("last_success"), "blind_spots": data.get("blind_spots")}
 
 
 class RefreshChecks(object):
@@ -200,19 +200,28 @@ class RefreshExpiry(RefreshChecks, unittest.TestCase):
             self.assertTrue(any(refresh_scan.PROC_EXPIRED in line for line in report["display"]), report["display"])
         finally:
             flow.close()
-        # audit の報告書の冒頭の注記（参照資料の鮮度）にも同じ件数が出て、診断は止まらない
+        # audit の報告書の冒頭の注記（参照資料の鮮度）にも、確認の目安を過ぎた資料として同じ件数が出て、診断は止まらない。
+        # 詳細の実施概要には資産ごとの内訳が出る。点検は必要なときに行うので、点検の記録（前回の成功日）と点検の状態の警告は出さない
         audit = l2lib.Flow(mode="audit", hook=None, clock=FixedClock(later))
         try:
             audit.build_target("before")
             audit.run()
             self.assertEqual(audit.last_envelope("session end")["exit"], 0)
-            summary = [path for path in audit.report_files() if path.endswith("summary.md")]
+            files = audit.report_files()
+            summary = [path for path in files if path.endswith("summary.md")]
             self.assertEqual(len(summary), 1)
-            with open(summary[0], "r", encoding="utf-8") as handle:
-                text = handle.read()
-            found = re.search(r"参照資料の鮮度: 最も古い確認日 ([0-9-]+|不明)・期限切れ ([0-9]+) 件", text)
+            texts = {}
+            for path in files:
+                with open(path, "r", encoding="utf-8") as handle:
+                    texts[path] = handle.read()
+            found = re.search(r"参照資料の鮮度: 最も古い確認日 ([0-9-]+|不明)・確認の目安を過ぎた資料 ([0-9]+) 件", texts[summary[0]])
             self.assertIsNotNone(found, "報告書に参照資料の鮮度の行がありません")
             self.assertEqual(int(found.group(2)), expired)
+            breakdown = [text for path, text in texts.items() if path not in summary and "件（内訳: " in text]
+            self.assertEqual(len(breakdown), 1, "詳細の報告書に参照資料の鮮度の内訳がありません")
+            for path, text in texts.items():
+                for word in ("前回の成功日", "点検の状態", "期限切れ %d 件" % expired, "次回予定日"):
+                    self.assertNotIn(word, text, path)
         finally:
             audit.close()
 

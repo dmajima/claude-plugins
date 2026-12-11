@@ -374,8 +374,7 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
         if env_id is None:
             return None, [], [], 0, 0
     env = scope_guard.env_by_id(scope_doc, env_id) if schema.matches(schema.ENV_ID, env_id) else None
-    # state を渡し、Cowork（動的確認を始めてよい面でない）は動的の計画を作らない（U12・LD-119 の (1)。OUT_OF_RELEASE_SCOPE）
-    codes = scope_guard.dynamic_codes(asset_class, env, attended, hook_confirmed, consent_doc, today, phase="plan", state=state, deps=deps)
+    codes = scope_guard.dynamic_codes(asset_class, env, attended, hook_confirmed, consent_doc, today, phase="plan")
     if codes:
         return None, [], codes, 0, 0
     klass = scope_guard.env_class(env)
@@ -806,18 +805,11 @@ def make(deps, run_id):
     if mode == "retest" and dynamic is None and item_codes:
         # 送信の未実施の主な理由（3 要素。実行は止めず、静的の再検査を続ける。F-6）
         ordered = reasons.book().sort(item_codes)
-        # Cowork の面の関門（細目 cowork_dynamic と、次の手段に CLI か Code の面。probe の面の関門と同じ文）
-        cowork = ordered[0] == "OUT_OF_RELEASE_SCOPE" and not common.dynamic_surface_allowed(state, deps)
-        stop = reasons.book().stop(
-            ordered[0], impact=consent_mod.RETEST_STATIC_ONLY_IMPACT, others=ordered[1:],
-            detail=common.COWORK_DYNAMIC if cowork else None, next_extra=common.COWORK_DYNAMIC_NEXT if cowork else None,
-        )
+        stop = reasons.book().stop(ordered[0], impact=consent_mod.RETEST_STATIC_ONLY_IMPACT, others=ordered[1:])
         if "CUSTOMER_DYNAMIC_UNSUPPORTED" in ordered:
             display.append(fixedtext.get("FT-M.customer"))
         elif "PROD_UNSUPPORTED" in ordered:
             display.append(fixedtext.get("FT-M.production"))
-        elif cowork:
-            display.append(common.COWORK_DYNAMIC_LINE + "。" + common.COWORK_DYNAMIC_RETEST)
         display.extend(reasons.display_lines(stop))
     entry = common.entry_spelling(deps, run_id)
     next_steps = []

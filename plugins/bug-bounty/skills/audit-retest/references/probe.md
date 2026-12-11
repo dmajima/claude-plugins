@@ -16,11 +16,8 @@ retest の動的な再現確認（検証環境への GET・HEAD）の起動の�
 |---|---|
 | 終了コード 0・data.prepared が true・next に `probe run …`（B26） | display をそのまま出し、3 章で B26 を起動する |
 | 終了コード 0・data.prepared が false（送れない理由の 3 要素。NOT_APPROVED・HOOK_NOT_CONFIRMED・NO_ENV・PROD_UNSUPPORTED など） | display を出し、B26 を実行せずに next の `retest version --run <R>` へ |
-| 終了コード 0・data.prepared が false・data.detail が cowork_dynamic（Cowork。OUT_OF_RELEASE_SCOPE） | display をそのまま出し、B26 を実行せずに next の `retest version --run <R>` へ。この場合は停止ファイルが残っていても終了コード 13 にならない |
 | 終了コード 13（停止ファイルが残っている〔display に消し方〕・記録の書き込みの失敗など） | display を出して `audit-retest: 停止（終了コード 13）`。停止ファイルを消すのは利用者で、本スキルは消さない |
 | 終了コード 1・2・12 | display を出して停止（[procedures.md](procedures.md) の 1.2） |
-
-Cowork では B26 も最初に同じ確かめをし、送信 0（data.sent が 0・data.detail が cowork_dynamic）で返す。Cowork の計画には動的確認が無いので、ふつうは B25 に届かない。
 
 準備ができたときの display（そのまま出す）:
 

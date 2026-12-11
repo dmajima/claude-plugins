@@ -5,19 +5,20 @@
 # session start（B01）・session end（B31）の前後（run_id・作業フォルダ・venv の構築と破棄）
 # python は作業フォルダの venv.json に記録した python だけを -I -B で起動する（INV-40。-B は LD-68: プラグインのフォルダに __pycache__ を書かない）
 # bash 3.2 の書き方に限る。JSON を書くのは python の側で、ここが書くのは固定文の短い封筒だけ
-# Desktop 対応（12-desktop-cowork-design の 3.4.2・3.6・3.8.1、LD-112 の (5)・LD-115・LD-118・LD-120）:
-# - B01 の任意の --base work（Cowork）: B01 を実行したシェルの作業ディレクトリ W の .claude/.local/plugins/bug-bounty を基点にする。
-#   作業フォルダを作る前に W を確かめ（core/paths.work_folder_problems と同じ規則）、外れたら終了コード 13
-# - B02 以降は --run の作業フォルダを、ホーム側の基点の work/<run>、無ければ作業ディレクトリの W の基点の work/<run> の順に探し、
-#   ちょうど 1 つのときだけ使う（両方にあれば止める）
+# Desktop 対応（12-desktop-cowork-design の 3.6・3.8.1、LD-112 の (5)・LD-118・LD-120）:
+# - 作業フォルダの基点はホーム側の基点だけ
 # - B01 は、クラウドのセッション（CLAUDE_CODE_REMOTE が true）を作業フォルダを作る前に SURFACE_UNSUPPORTED で止め、
 #   sha256sum か shasum が無ければ終了コード 13 で止める（CLI にも効く）
-# - LD-129 の (2)(3): B01 は、bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が面の表の cli と desktop-code の entrypoints（BB_ENTRYPOINTS）の
-#   どれとも同じでない（無い・空を含む）とき、--base work は面の表の cowork の enabled が true でないときも、作業フォルダを作る前に
-#   SURFACE_UNSUPPORTED で止める（細目 entrypoint・split。クラウドは remote）。B03 はフックの環境の入口の値でもう一度決める
+# - LD-129 の (2): B01 は、bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が面の表の cli と desktop-code の entrypoints（BB_ENTRYPOINTS）の
+#   どれとも同じでない（無い・空を含む）とき、作業フォルダを作る前に SURFACE_UNSUPPORTED で止める（細目 entrypoint。クラウドは
+#   remote）。B03 はフックの環境の入口の値でもう一度決める（Cowork とチャットはここで止まる）
 # - ENTRY は BASH_SOURCE の綴りの . と .. を字句で畳んだもの（リンクは解かない。CLI で CLAUDE_PLUGIN_ROOT の綴りと同じになる）
 # - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。hooks.json の一段目・guard.sh・seal.sh・guard.py と
 #   同じ規則。LD-120 の補い 3）
+# - LD-133 の (A)（x20 の M1）: 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の
+#   項目を除く（sp_safe_path。作業ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに
+#   置かれた date・od・mkdir・rm・sha256sum・python3 などを動かさない。根〔/・ドライブの根〕と、ホームそのものかホームの上の場所は除く場所に
+#   しない。項目が残らなければ /dev/null にして作業ディレクトリを探させない。guard.sh・seal.sh・setup_venv.sh・teardown_venv.sh と同じ規則）
 
 umask 077
 IFS=$' \t\n'
@@ -65,6 +66,133 @@ bb_scrub_env
 export MSYS_NO_PATHCONV=1
 export MSYS2_ARG_CONV_EXCL='*'
 
+# ---- PATH の整え（LD-133 の (A)・x20 の M1。bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。試験で一致を確かめる）----
+# 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の項目を除く（作業ディレクトリ
+# 〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに置かれた date・od・mkdir・rm・sha256sum・
+# python3 などを動かさない）。根（/・ドライブの根と、MSYS・Cygwin のドライブの綴り /c・/cygdrive/c）と、ホームそのものかホームの上の
+# 場所は除く場所にしない（作業ディレクトリが根やホームのときに PATH の項目を全部除かない。利用者が入れた道具〔Windows の利用者ごとの
+# Python など〕の項目を残す）。項目が残らなければ /dev/null にして作業ディレクトリを探させない（空の PATH は作業ディレクトリを探す）。
+# 組み込みだけを使う（MSYS・Cygwin では、場所を子のシェルで cd した後の PWD〔論理と物理。mount の表で変えた /tmp/... などの綴り。MSYS では pwd -W の C:/... の綴りも〕も
+# 足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path・seal.sh の seal_safe_env と
+# 同じ規則
+SP_PATH_NONE=/dev/null
+SP_SKIPS=()
+
+sp_under() {
+  # $1 が $2 そのものか、区切りの境目で $2 の下か（綴りだけ。\ を / に・MSYS の /c/ をドライブ文字の綴りに・続く / を 1 つにそろえ、
+  # Windows と macOS は大文字小文字によらない）
+  local a=${1//\\//} b=${2//\\//} rc
+  case $a in /[A-Za-z]/*) a="${a:1:1}:${a:2}" ;; esac
+  case $b in /[A-Za-z]/*) b="${b:1:1}:${b:2}" ;; esac
+  while [[ $a == *//* ]]; do a="${a%%//*}/${a#*//}"; done
+  while [[ $b == *//* ]]; do b="${b%%//*}/${b#*//}"; done
+  a=${a%/}
+  b=${b%/}
+  [ -n "$a" ] && [ -n "$b" ] || return 1
+  case ${OSTYPE:-} in
+    msys* | cygwin* | darwin*)
+      shopt -s nocasematch
+      [[ $a == "$b" || $a == "$b"/* ]]
+      rc=$?
+      shopt -u nocasematch
+      return $rc
+      ;;
+  esac
+  [[ $a == "$b" || $a == "$b"/* ]]
+}
+
+sp_home() {
+  # ホームの綴り（bb.sh の bb_init_paths と同じ規則。MSYS・Cygwin は USERPROFILE だけ、ほかは HOME。絶対パスでなければ空）
+  local home
+  case ${OSTYPE:-} in
+    msys* | cygwin*) home=${USERPROFILE:-} ;;
+    *) home=${HOME:-} ;;
+  esac
+  case $home in
+    /* | [A-Za-z]:/* | [A-Za-z]:\\*) printf '%s' "${home//\\//}" ;;
+  esac
+}
+
+sp_skip_add() {
+  # $1 を SP_SKIPS に足す（区切りは / にする）。$2 はホーム。空・相対の綴り・根・ホームそのものかホームの上の場所・同じ綴りの重複は足さない
+  local s v=${1//\\//} t
+  case $v in
+    /?* | [A-Za-z]:/?*) ;;
+    *) return 0 ;;
+  esac
+  t=$v
+  while [ "${#t}" -gt 1 ] && [ "${t%/}" != "$t" ]; do
+    t=${t%/}
+  done
+  case $t in
+    / | [A-Za-z]: | [A-Za-z]:/) return 0 ;;
+  esac
+  case ${OSTYPE:-} in
+    msys* | cygwin*)
+      case $t in
+        /[A-Za-z] | /cygdrive | /cygdrive/[A-Za-z]) return 0 ;;
+      esac
+      ;;
+  esac
+  if [ -n "${2:-}" ] && sp_under "$2" "$v"; then
+    return 0
+  fi
+  for s in "${SP_SKIPS[@]}"; do
+    [ "$s" = "$v" ] && return 0
+  done
+  SP_SKIPS[${#SP_SKIPS[@]}]=$v
+}
+
+sp_safe_path() {
+  # 引数の場所（作業ディレクトリ・CLAUDE_PROJECT_DIR）の下の項目と、空・相対の項目を除いた値を PATH にする
+  local item out= skip home keep IFS=:
+  home=$(sp_home)
+  SP_SKIPS=()
+  for skip in "$@"; do
+    sp_skip_add "$skip" "$home"
+  done
+  case ${OSTYPE:-} in
+    msys* | cygwin*)
+      for skip in "$@"; do
+        # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。接続を起こさない）
+        case ${skip//\\//} in
+          //*) continue ;;
+          /* | [A-Za-z]:/*) ;;
+          *) continue ;;
+        esac
+        item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
+        item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
+        # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
+        if [[ ${OSTYPE:-} == msys* ]]; then
+          item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home"
+        fi
+      done
+      ;;
+  esac
+  set -f
+  for item in $PATH; do
+    case $item in
+      /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+      *) continue ;;
+    esac
+    keep=1
+    for skip in "${SP_SKIPS[@]}"; do
+      if sp_under "$item" "$skip"; then
+        keep=
+        break
+      fi
+    done
+    [ -n "$keep" ] && out=${out:+$out:}$item
+  done
+  set +f
+  [ -n "$out" ] || out=$SP_PATH_NONE
+  PATH=$out
+  export PATH
+  hash -r
+}
+# ---- PATH の整え（ここまで）----
+sp_safe_path "$PWD" "${CLAUDE_PROJECT_DIR:-}"
+
 # ---- 名前の形（0.2。bash 3.2 の [[ =~ ]] と python の re.fullmatch で同じ意味の形）----
 BB_R='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
 BB_N='[0-9a-f]{32}'
@@ -75,9 +203,8 @@ BB_E='e[0-9]{1,3}'
 BB_S='(asset|approve|env|layers|retest|rerun)'
 BB_M='(audit|retest|refresh|selftest)'
 BB_RUN_ONLY='(preflight run|tree snapshot|scope show|consent template|mode downgrade|plan make|inventory scan|work next|intel lockfiles|intel query|acceptance check|retest select|retest version|retest static|probe prepare|retest judge|report render|ledger nsm|tree verify|session end|window close|refresh scan|refresh fetch|refresh report)'
-# B01 の --base work は窓の前の命令なので、窓の許可形（window-allowlist.json の bb_forms）には無い（12 の 3.4.2 の 5）
 BB_FORMS=(
-  "^session start --mode $BB_M( --base work)?\$"
+  "^session start --mode $BB_M\$"
   "^canary (fire|check) --run ($BB_R) --nonce ($BB_N)\$"
   "^(args validate|consent check|ledger ingest) --run ($BB_R) --inbox ($BB_I)\$"
   "^$BB_RUN_ONLY --run ($BB_R)\$"
@@ -102,17 +229,10 @@ BB_RE_VJ_SHA='"pyvenv_cfg_sha256":"([0-9a-f]{64})"'
 # LD-129 の (2): B01 で通す bb.sh の環境の CLAUDE_CODE_ENTRYPOINT（面の表の cli と desktop-code の entrypoints をこの並びで。
 # core/surface.Profiles.host_entrypoints と同じ。試験で突き合わせる）
 BB_ENTRYPOINTS='cli sdk-cli claude-desktop'
-# LD-129 の (3): 面の表の cowork の enabled を読む文字の形（core/surface.BASH_ENABLED_RE と同じ。試験で突き合わせる）
-BB_RE_SPLIT_ENABLED='"cowork":[[:space:]]*[{][[:space:]]*"enabled":[[:space:]]*[{][[:space:]]*"value":[[:space:]]*(true|false)[[:space:]]*,'
-# 基点のホームからの相対（作業フォルダ W の基点も W からの同じ相対）
+# 基点のホームからの相対
 BB_BASE_REL='.claude/.local/plugins/bug-bounty'
-# W と W の上のどのフォルダにも置かれていてはならない版管理の印（core/paths.VCS_MARKERS と同じ。試験で突き合わせる）
-BB_VCS_MARKERS='.git .svn .hg .bzr _darcs CVS _FOSSIL_ .fslckout'
 # 基点の下の、無いかリンクでないフォルダであることを求める場所（core/paths.BASE_SUBDIRS と同じ。L-5）
 BB_BASE_SUBDIRS='work pending control registry'
-# 書き換えられないことを全部のファイルとフォルダで確かめるプラグインの部分と数の上限（core/plugindigest.DIGEST_PARTS・MAX_FILES と同じ。L-3）
-BB_DIGEST_PARTS='hooks references/safety references/scripts'
-BB_TREE_MAX=20000
 
 # ---- 封筒の固定文（" と \ を含めない）----
 BB_MSG_USAGE='bb.sh の使い方の誤りです（未知のサブコマンドか、引数の形の誤り）'
@@ -120,7 +240,6 @@ BB_MSG_HOME='ホーム（HOME。Windows は USERPROFILE）か bb.sh の場所を
 BB_MSG_WORK='作業フォルダを作れません'
 BB_MSG_SETUP='venv を作れません（python 3.9 以上と venv の部品〔Debian 系では python3-venv〕が要ります。既にある記録の無い .venv は使いません）'
 BB_MSG_NO_WORK='作業フォルダが見つかりません（ホーム側の基点の食い違いか、終わった実行）'
-BB_MSG_WORK_BOTH='同じ実行の作業フォルダが、ホーム側の基点と作業ディレクトリの作業フォルダ（W）の基点の両方にあるので止めました'
 BB_MSG_VENV='記録した python を確かめられません（無い・pyvenv.cfg のハッシュの不一致）。送信はしていません'
 BB_MSG_VENV_END='記録した python を確かめられないので、bash の段で窓を閉じて作業フォルダを消しました'
 BB_MSG_CANARY_RAN='フックが canary を止めませんでした。次の canary check でフック未確認として記録し、診断は続けます'
@@ -129,9 +248,6 @@ BB_MSG_CLOSE_LINK='制御面のフォルダにリンク（シンボリックリ�
 BB_MSG_SELFTEST_START='自己試験の準備に失敗しました'
 BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした'
 BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確かめに使います）'
-# 作業フォルダ W の確かめ（entry/dispatch.py の WORK_FOLDER_MESSAGE・PLUGIN_WRITABLE_MESSAGE と同じ文）
-BB_MSG_W='Cowork では、Git のリポジトリの外に空の診断用のフォルダを作って接続し、対象はその中に置いてください'
-BB_MSG_W_PLUGIN='プラグインのフォルダが仮想マシンから書き換えられるため止めました'
 # 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文。L-5）
 BB_MSG_BASE_LINK='基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました'
 # SURFACE_UNSUPPORTED の 3 要素（severity/reason-codes.json の逐語。試験で突き合わせる）
@@ -157,8 +273,8 @@ bb_fail() {
 }
 
 bb_unsupported() {
-  # LD-112 の (5)・LD-129 の (2)(3): 対応の外の面を、作業フォルダを作る前に止める（実行単位の停止。終了コード 10）。
-  # $1 は細目（remote・entrypoint・split。reason-codes.json の SURFACE_UNSUPPORTED の details）
+  # LD-112 の (5)・LD-129 の (2): 対応の外の面を、作業フォルダを作る前に止める（実行単位の停止。終了コード 10）。
+  # $1 は細目（remote・entrypoint。reason-codes.json の SURFACE_UNSUPPORTED の details）
   printf '{"bb":"1","cmd":"session start","run_id":null,"ok":false,"exit":10,"stop":{"code":"SURFACE_UNSUPPORTED","detail":"%s","what":"%s","impact":"%s","next":"%s","others":[]},"reasons":["SURFACE_UNSUPPORTED"],"display":["何が起きたか: %s","影響: %s","次の手段: %s"],"next":[],"data":{}}\n' \
     "$1" "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT" "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT"
   exit 10
@@ -173,16 +289,6 @@ bb_entry_supported() {
     [ "$value" = "$item" ] && return 0
   done
   return 1
-}
-
-bb_split_enabled() {
-  # LD-129 の (3): 面の表（references/safety/surface-profiles.json）の cowork の enabled が true か。文字の形（BB_RE_SPLIT_ENABLED）で
-  # 読み、無い・リンク・読めない・形に当たらないときは偽（止める向き。bb_init_paths の後に呼ぶ）
-  local file="${BB_SCRIPTS%/scripts}/safety/surface-profiles.json" content=
-  [ -f "$file" ] && [ ! -L "$file" ] || return 1
-  { IFS= read -r -d '' content <"$file"; } 2>/dev/null
-  [[ $content =~ $BB_RE_SPLIT_ENABLED ]] || return 1
-  [ "${BASH_REMATCH[1]}" = true ]
 }
 
 bb_is_remote() {
@@ -334,62 +440,7 @@ bb_has_sha_tool() {
   command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1
 }
 
-# ---- 作業フォルダ W の確かめ（12 の 3.4.2 の 2。core/paths.work_folder_problems と同じ規則。試験で突き合わせる）----
-
-bb_network_spelling() {
-  # ネットワークや装置の場所を指す綴りか（core/netspell.path_network の規則の bash の写し。文字列だけで決め、OS に渡さない）
-  case $1 in
-    //* | /\?\?/*) return 0 ;;
-  esac
-  case ${OSTYPE:-} in
-    msys* | cygwin*) return 1 ;;
-  esac
-  case $1 in
-    /[Nn][Ee][Tt] | /[Nn][Ee][Tt]/*) return 0 ;;
-  esac
-  return 1
-}
-
-bb_has_vcs() {
-  # $1 と $1 の上のどのフォルダかに、版管理の印（BB_VCS_MARKERS。種類によらず lstat で）があるか。git を呼ばない
-  local folder=$1 marker path
-  while :; do
-    for marker in $BB_VCS_MARKERS; do
-      path="${folder%/}/$marker"
-      if [ -e "$path" ] || [ -L "$path" ]; then
-        return 0
-      fi
-    done
-    case $folder in
-      / | '') return 1 ;;
-    esac
-    folder=${folder%/*}
-    [ -n "$folder" ] || folder=/
-  done
-}
-
-bb_root_entries_ok() {
-  # W の直下が、リンクでないフォルダ（対象）・.claude（中身は bb_claude_ok）・OS が置く付属のファイル（.DS_Store・desktop.ini・
-  # Thumbs.db。大文字小文字によらない）だけか
-  local path name
-  for path in "$1"/* "$1"/.[!.]* "$1"/..?*; do
-    [ -e "$path" ] || [ -L "$path" ] || continue
-    name=${path##*/}
-    case $name in
-      .claude) continue ;;
-      [.][Cc][Ll][Aa][Uu][Dd][Ee]) return 1 ;;
-    esac
-    [ -L "$path" ] && return 1
-    [ -d "$path" ] && continue
-    if [ -f "$path" ]; then
-      case $name in
-        [.][Dd][Ss]_[Ss][Tt][Oo][Rr][Ee] | [Dd][Ee][Ss][Kk][Tt][Oo][Pp].[Ii][Nn][Ii] | [Tt][Hh][Uu][Mm][Bb][Ss].[Dd][Bb]) continue ;;
-      esac
-    fi
-    return 1
-  done
-  return 0
-}
+# ---- 基点と作業フォルダ ----
 
 bb_plain_dir() {
   # $1 が無いか、リンクでないフォルダか
@@ -397,29 +448,6 @@ bb_plain_dir() {
     return 0
   fi
   [ ! -L "$1" ] && [ -d "$1" ]
-}
-
-bb_only_child() {
-  # $1 が無いか、リンクでないフォルダで直下の名前が $2 だけ（$2 も無いか、リンクでないフォルダ）
-  local path
-  if [ ! -e "$1" ] && [ ! -L "$1" ]; then
-    return 0
-  fi
-  bb_plain_dir "$1" || return 1
-  for path in "$1"/* "$1"/.[!.]* "$1"/..?*; do
-    [ -e "$path" ] || [ -L "$path" ] || continue
-    [ "${path##*/}" = "$2" ] || return 1
-  done
-  bb_plain_dir "$1/$2"
-}
-
-bb_claude_ok() {
-  # N3: W/.claude の直下が .local だけ、W/.claude/.local の直下が plugins だけ（どれもリンクでないフォルダ）。plugins の下の
-  # ほかのプラグインのローカルデータは見ない。基点の bug-bounty もリンクでないフォルダ
-  bb_only_child "$1/.claude" .local || return 1
-  bb_only_child "$1/.claude/.local" plugins || return 1
-  bb_plain_dir "$1/.claude/.local/plugins" || return 1
-  bb_plain_dir "$1/$BB_BASE_REL"
 }
 
 bb_base_dirs_ok() {
@@ -432,192 +460,11 @@ bb_base_dirs_ok() {
   return 0
 }
 
-bb_writable() {
-  # LD-128 の (5) の L-3: 今の利用者が $1 を書き換えられるか（core/paths.plugin_writable と同じ規則）: access の W_OK が真・
-  # 今の利用者が持ち主（chmod で書けるようにできる）・今の利用者が root
-  [ -w "$1" ] || [ -O "$1" ] || [ "${EUID:-}" = 0 ]
-}
-
-bb_dir_listable() {
-  # $1 のフォルダを一覧でき（-r）、たどれる（-x）か。どちらかが無いと中を確かめ切れない（core/paths.plugin_tree_problem は一覧や
-  # lstat の OSError で書き換えられる側にする。N-2）
-  [ -r "$1" ] && [ -x "$1" ]
-}
-
-bb_tree_writable() {
-  # $1 の下の全部のファイルとフォルダ（リンクはたどらず、書き換えられる側に数える）に bb_writable を当てる。書き換えられる物が
-  # あれば 0。数えた数（BB_TREE_COUNT）が BB_TREE_MAX を超えたら、確かめ切れないので書き換えられる側（0）。一覧できない・たどれない
-  # フォルダも、確かめ切れないので書き換えられる側（0。空として通さない）
-  local path
-  bb_dir_listable "$1" || return 0
-  for path in "$1"/* "$1"/.[!.]* "$1"/..?*; do
-    [ -e "$path" ] || [ -L "$path" ] || continue
-    BB_TREE_COUNT=$((BB_TREE_COUNT + 1))
-    [ "$BB_TREE_COUNT" -le "$BB_TREE_MAX" ] || return 0
-    [ -L "$path" ] && return 0
-    bb_writable "$path" && return 0
-    if [ -d "$path" ]; then
-      bb_tree_writable "$path" && return 0
-    fi
-  done
-  return 1
-}
-
-bb_plugin_writable() {
-  # M3・M6・L-3: 仮想マシンから、プラグインのルート・references・hooks・ENTRY の bb.sh とその上のフォルダと、ダイジェストの部分
-  # （hooks・references/safety・references/scripts）の下の全部のファイルとフォルダを、書き換えられるか（書かずに確かめる。
-  # core/paths.plugin_tree_problem と同じ範囲と規則）。書き換えられる物があれば 0
-  local root=$1 part path
-  for part in '' references references/scripts references/scripts/entry references/scripts/entry/bb.sh hooks; do
-    path=$root${part:+/$part}
-    bb_writable "$path" && return 0
-  done
-  BB_TREE_COUNT=0
-  for part in $BB_DIGEST_PARTS; do
-    path="$root/$part"
-    if [ -L "$path" ] || [ ! -d "$path" ]; then
-      return 0
-    fi
-    bb_writable "$path" && return 0
-    bb_tree_writable "$path" && return 0
-  done
-  return 1
-}
-
-bb_check_work() {
-  # $1 は W。合格なら 0、外れたら BB_W_PROBLEM に問題の鍵（core/paths の W_* と同じ値）を入れて 1
-  local w=$1 phys home_phys root part path
-  BB_W_PROBLEM=
-  case $w in
-    *[\"\\]* | *[[:cntrl:]]*)
-      BB_W_PROBLEM=chars
-      return 1
-      ;;
-  esac
-  case $w in
-    /*) ;;
-    *)
-      BB_W_PROBLEM=not_absolute
-      return 1
-      ;;
-  esac
-  if bb_network_spelling "$w"; then
-    BB_W_PROBLEM=network
-    return 1
-  fi
-  case $w in
-    /) BB_W_PROBLEM=root ;;
-  esac
-  case ${OSTYPE:-} in
-    msys* | cygwin*)
-      case $w in
-        /[A-Za-z] | /[A-Za-z]/ | /cygdrive/[A-Za-z] | /cygdrive/[A-Za-z]/) BB_W_PROBLEM=root ;;
-      esac
-      ;;
-  esac
-  [ -z "$BB_W_PROBLEM" ] || return 1
-  if [ ! -d "$w" ]; then
-    BB_W_PROBLEM=missing
-    return 1
-  fi
-  phys=$(cd -P -- "$w" 2>/dev/null && pwd -P) || phys=
-  if [ -z "$phys" ]; then
-    BB_W_PROBLEM=unreadable
-    return 1
-  fi
-  if bb_network_spelling "$phys"; then
-    BB_W_PROBLEM=network
-    return 1
-  fi
-  if [ "$phys" = / ]; then
-    BB_W_PROBLEM=root
-    return 1
-  fi
-  if bb_has_vcs "$w" || bb_has_vcs "$phys"; then
-    BB_W_PROBLEM=vcs_marker
-    return 1
-  fi
-  if ! bb_root_entries_ok "$w"; then
-    BB_W_PROBLEM=root_entry
-    return 1
-  fi
-  if ! bb_claude_ok "$w"; then
-    BB_W_PROBLEM=claude_contents
-    return 1
-  fi
-  if ! bb_base_dirs_ok "${w%/}/$BB_BASE_REL"; then
-    BB_W_PROBLEM=base_link
-    return 1
-  fi
-  # ホーム（その実体パス）が W そのものか W の下なら止める（W の基点がホーム側の基点と重なる）
-  home_phys=$(cd -P -- "$BB_HOME" 2>/dev/null && pwd -P) || home_phys=
-  if [ -n "$home_phys" ]; then
-    case "${home_phys%/}/" in
-      "${phys%/}/"*)
-        BB_W_PROBLEM=home_overlap
-        return 1
-        ;;
-    esac
-  fi
-  # M3・M6・L-3: 仮想マシンからプラグインのフォルダを書き換えられない（書かずに確かめる。bb_plugin_writable）
-  root=${BB_SCRIPTS%/references/scripts}
-  if [ "$root" = "$BB_SCRIPTS" ] || bb_plugin_writable "$root"; then
-    BB_W_PROBLEM=plugin_writable
-    return 1
-  fi
-  return 0
-}
-
-bb_use_work_folder() {
-  # B01 の --base work: 作業ディレクトリ W を確かめて、その基点を BB_BASE にする（作業フォルダを作る前。外れたら終了コード 13）
-  local w=${PWD//\\//}
-  if ! bb_check_work "$w"; then
-    case $BB_W_PROBLEM in
-      plugin_writable) bb_fail 13 "session start" "" "$BB_MSG_W_PLUGIN" "{\"work_folder\":[\"$BB_W_PROBLEM\"]}" ;;
-      base_link) bb_fail 13 "session start" "" "$BB_MSG_BASE_LINK" "{\"work_folder\":[\"$BB_W_PROBLEM\"]}" ;;
-    esac
-    bb_fail 13 "session start" "" "$BB_MSG_W" "{\"work_folder\":[\"$BB_W_PROBLEM\"]}"
-  fi
-  BB_BASE="${w%/}/$BB_BASE_REL"
-}
-
-bb_find_work() {
-  # 12 の 3.4.2 の 5: --run の作業フォルダを、ホーム側の基点、作業ディレクトリの W の基点の順に探す。ちょうど 1 つなら BB_BASE と
-  # BB_WORK に入れて 0、無ければ 1（BB_BASE はホーム側の基点）、両方にあれば 2（同じフォルダを指す 2 つの綴りは 1 つに数える）。
-  # ネットワークの綴りの作業ディレクトリは候補にしない（OS に渡さない）
-  local run=$1 home_work w work_base found=
-  home_work="$BB_HOME_BASE/work/$run"
-  BB_BASE=$BB_HOME_BASE
-  BB_WORK=$home_work
-  if [ -d "$home_work" ]; then
-    found=home
-  fi
-  w=${PWD//\\//}
-  case $w in
-    /*) ;;
-    *) w= ;;
-  esac
-  if [ -n "$w" ] && ! bb_network_spelling "$w"; then
-    work_base="${w%/}/$BB_BASE_REL"
-    if [ -d "$work_base/work/$run" ] && ! [ "$work_base/work/$run" -ef "$home_work" ]; then
-      [ -z "$found" ] || return 2
-      BB_BASE=$work_base
-      BB_WORK="$work_base/work/$run"
-      found=work
-    fi
-  fi
-  [ -n "$found" ]
-}
-
 bb_require_work() {
-  # $1 run  $2 cmd。作業フォルダをちょうど 1 つ見つけるか、終了コード 13 で止める
-  local rc=0
-  bb_find_work "$1" || rc=$?
-  case $rc in
-    0) ;;
-    2) bb_fail 13 "$2" "$1" "$BB_MSG_WORK_BOTH" ;;
-    *) bb_fail 13 "$2" "$1" "$BB_MSG_NO_WORK" ;;
-  esac
+  # $1 run  $2 cmd。--run の作業フォルダ（ホーム側の基点の work/<run>）を BB_WORK に入れる。無ければ終了コード 13 で止める
+  BB_BASE=$BB_HOME_BASE
+  BB_WORK="$BB_HOME_BASE/work/$1"
+  [ -d "$BB_WORK" ] || bb_fail 13 "$2" "$1" "$BB_MSG_NO_WORK"
 }
 
 bb_new_run() {
@@ -765,26 +612,15 @@ bb_setup_new_venv() {
 # ---- サブコマンド ----
 
 bb_session_start() {
-  # $1 mode  $2 基点の種類（work か空）
-  local mode=$1 base=$2 rc
-  # LD-129 の (3): 分かれた形（--base work）は、面の表の cowork の enabled が true のときだけ（W の確かめより前に止める）
-  if [ "$base" = work ] && ! bb_split_enabled; then
-    bb_unsupported split
-  fi
+  # $1 mode
+  local mode=$1 rc
   # 3.6.2: 記録した python の確かめ（bb_load_venv）に sha256sum か shasum が要る（作業フォルダを作る前に止める）
   bb_has_sha_tool || bb_fail 13 "session start" "" "$BB_MSG_SHA"
-  if [ "$base" = work ]; then
-    bb_use_work_folder
-  fi
-  # L-5: 基点の下の work・pending・control・registry のリンクは、作業フォルダと venv を作る前に止める（ホーム側の基点でも同じ）
+  # L-5: 基点の下の work・pending・control・registry のリンクは、作業フォルダと venv を作る前に止める
   bb_base_dirs_ok "$BB_BASE" || bb_fail 13 "session start" "" "$BB_MSG_BASE_LINK"
   bb_new_run || bb_fail 13 "session start" "" "$BB_MSG_WORK"
   bb_setup_new_venv "session start"
-  if [ "$base" = work ]; then
-    "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" session start --mode "$mode" --base work --run "$BB_RUN"
-  else
-    "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" session start --mode "$mode" --run "$BB_RUN"
-  fi
+  "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" session start --mode "$mode" --run "$BB_RUN"
   rc=$?
   if [ "$rc" -ne 0 ]; then
     bb_teardown
@@ -810,14 +646,9 @@ bb_canary_fire() {
 
 bb_window_close() {
   # B32: 窓を閉じる（封印は残る。LD-87 の (5)）。制御面のフォルダにリンクがあれば、その中を消さずに止める（LD-89 の (4)）。
-  # 作業フォルダが見つからない実行は、ホーム側の基点で閉じる（今の扱い）。両方にあれば両方の基点で閉じる（閉じる向き）
-  local run=$1 rc=0 work_base
-  bb_find_work "$run" || rc=$?
+  # 作業フォルダが見つからない実行も、ホーム側の基点で閉じる
+  local run=$1
   bb_close_run "$run"
-  if [ "$rc" = 2 ]; then
-    work_base="${PWD//\\//}"
-    bb_close_base "$run" "${work_base%/}/$BB_BASE_REL"
-  fi
   if [ -n "$BB_CLOSE_LINK" ]; then
     bb_fail 13 "window close" "$run" "$BB_MSG_CLOSE_LINK" "{\"closed\":$BB_CLOSED}"
   fi
@@ -826,13 +657,10 @@ bb_window_close() {
 }
 
 bb_session_end() {
-  local run=$1 rc=0
+  local run=$1 rc
   shift
-  bb_find_work "$run" || rc=$?
-  if [ "$rc" = 2 ]; then
-    bb_fail 13 "session end" "$run" "$BB_MSG_WORK_BOTH"
-  fi
-  if [ "$rc" != 0 ]; then
+  BB_WORK="$BB_HOME_BASE/work/$run"
+  if [ ! -d "$BB_WORK" ]; then
     bb_close_run "$run"
     bb_fail 13 "session end" "$run" "$BB_MSG_NO_WORK"
   fi
@@ -886,7 +714,7 @@ bb_selftest() {
 }
 
 bb_main() {
-  local arg prev run= nonce= form ok= base=
+  local arg prev run= nonce= form ok=
   [ $# -ge 1 ] || bb_fail 2 "?" "" "$BB_MSG_USAGE"
   for arg in "$@"; do
     [[ $arg =~ $BB_ARG_RE ]] || bb_fail 2 "$(bb_cmd_word "$@")" "" "$BB_MSG_USAGE"
@@ -902,7 +730,6 @@ bb_main() {
   for arg in "$@"; do
     [ "$prev" = "--run" ] && run=$arg
     [ "$prev" = "--nonce" ] && nonce=$arg
-    [ "$prev" = "--base" ] && base=$arg
     prev=$arg
   done
   # LD-112 の (5): クラウドのセッションは、B01 が作業フォルダを作る前に止める
@@ -918,7 +745,7 @@ bb_main() {
     bb_selftest
   fi
   case "$1 $2" in
-    "session start") bb_session_start "$4" "$base" ;;
+    "session start") bb_session_start "$4" ;;
     "canary fire") bb_canary_fire "$run" "$nonce" ;;
     "window close") bb_window_close "$run" ;;
     "session end") bb_session_end "$run" "$@" ;;

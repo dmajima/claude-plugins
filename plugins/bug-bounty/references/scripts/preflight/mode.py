@@ -3,7 +3,7 @@
 # - 対話とみなすのは、引数に --non-interactive が無く、CLAUDE_CODE_SESSION_ATTENDED がちょうど "1" のときだけ（CLI と、面が
 #   unknown・cli のときは今のまま。LD-113 の (1)）
 # - "0" は NON_INTERACTIVE。欠落・空・"01"・空白付き・"true" などの想定外は MODE_UNDETERMINED（どちらも非対話として扱う）
-# - 確認中（LD-113 の (2)）: 欠落・空・想定外のうち、面が cowork か desktop-code で、B03 の面の判定（state.json の surface）が
+# - 確認中（LD-113 の (2)）: 欠落・空・想定外のうち、面が desktop-code で、B03 の面の判定（state.json の surface）が
 #   確認中を許し、その入口の値（フックが canary で見た CLAUDE_CODE_ENTRYPOINT）が面の表のその面の entrypoints（観測した対話の
 #   値）にあって unattended_entrypoints に無く、窓が開いた（state.hook が confirmed で窓の印が有効）実行は、value を
 #   undetermined のまま provisional を真にする（provisional_allowed）。最初の質問を 1 回だけ出せ、その回答がフックの記録と
@@ -46,7 +46,7 @@ REASON_BOUND = askbind.REASON_BOUND
 REASONS = (REASON_ATTENDED, REASON_NOT_ATTENDED, REASON_ARGUMENT, REASON_MISSING, REASON_EMPTY, REASON_UNEXPECTED, REASON_DOWNGRADED,
            REASON_BOUND)
 # 確認中を許す面（12 の 3.2.2 の 1。cli・unknown は今の判定のまま）
-PROVISIONAL_SURFACES = ("cowork", "desktop-code")
+PROVISIONAL_SURFACES = ("desktop-code",)
 
 LABELS = {INTERACTIVE: "対話", NON_INTERACTIVE: "非対話", UNDETERMINED: "判別できないため非対話として扱う"}
 REASON_LABELS = {
@@ -134,7 +134,7 @@ def is_provisional(attended):
 
 def provisional_allowed(surface_record, window_open, profiles):
     """確認中を許すか（12 の 3.2.2 の 1 の表の 5 行目）: 窓が開き（window_open。state.hook が confirmed で窓の印が有効）、
-    B03 の面の判定（surface_record。state.json の surface）が cowork か desktop-code で確認中を許し、その入口の値が面の表
+    B03 の面の判定（surface_record。state.json の surface）が desktop-code で確認中を許し、その入口の値が面の表
     （profiles。core/surface の Profiles）のその面の provisional が真・entrypoints にあり・unattended に無い。面の表を
     読めない（None）・形が違うときは許さない"""
     if window_open is not True or profiles is None or not isinstance(surface_record, dict):

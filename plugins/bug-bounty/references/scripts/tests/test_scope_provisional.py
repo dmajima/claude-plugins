@@ -1,13 +1,12 @@
 # 確認中・回答の結び付けによる昇格・使うたびの照らし直し（12-desktop-cowork-design の 3.2.2 の 2〜7・LD-113 の (2)〜(6)・
-# LD-117・INV-B）の L1
+# INV-B）の L1
 # - 確認中の B11 は最初の 1 回だけ質問を出し（provisional_issued を先に書く）、2 回目は MODE_UNDETERMINED で止める
 # - B12 は、最初の問の回答がフックの記録と結び付いたときだけ、記録の前に対話（attended_bound）に上げる。結び付かない・窓が
 #   閉じた・最初の問の外の回答は上げない（ANSWER_NOT_BOUND か MODE_UNDETERMINED。状態を変えない）
 # - 照らし直し（scope.load_state）: 使用済みの印が無い・回答の記録が無い・窓が閉じた・窓の確認の前・形の違う attended_bound は、
 #   確認中に戻して state.json と窓の印に書き、質問を出さない。窓の前に置いた attended_bound（B03 の初期化の外）も使われない
-# - 分かれた形（Cowork）は、記録の時刻に時計の幅（面の表の 5 秒）を置く
 # - 確認中の最初の質問の前の宛先の入力（env-url.txt。質問ではない）は受ける。CLI の形（provisional の無い undetermined）は今のまま
-# - 写しの値の一致: core/askbind の理由の値と preflight/mode・preflight の is_cowork と scope の is_cowork
+# - 写しの値の一致: core/askbind の理由の値と preflight/mode
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -26,7 +25,7 @@ if _TESTS not in sys.path:
 import scope_testlib as lib  # noqa: E402
 import scope as common  # noqa: E402
 from core import askbind, jsonio, paths, safe_io, window  # noqa: E402
-from preflight import mode, preflight  # noqa: E402
+from preflight import mode  # noqa: E402
 from scope import ask, scope_guard  # noqa: E402
 from scope import plan as plan_mod  # noqa: E402
 
@@ -62,36 +61,28 @@ def open_window(home, sid=SID):
     home.update_state(session_id=sid)
 
 
-def surface_record(name):
-    cowork = name == "cowork"
-    return {
-        "name": name,
-        "provisional": True,
-        "base": "work" if cowork else "home",
-        "topology": "split" if cowork else "same",
-        "side": "vm" if cowork else "host",
-        "entrypoint": "test-cowork" if cowork else "test-desktop",
-        "reason": "vm_cowork" if cowork else "host_desktop",
-    }
+def surface_record():
+    """B03 の面の判定の記録（確認中を許す Desktop の Code の面）"""
+    return {"name": "desktop-code", "provisional": True, "entrypoint": "test-desktop", "reason": "host_desktop"}
 
 
 def provisional_attended():
     return {"value": "undetermined", "reason": "attended_missing", "code": "MODE_UNDETERMINED", "entrypoint": None, "provisional": True}
 
 
-def provisional_home(test, surface="desktop-code", mode_name="audit"):
+def provisional_home(test, mode_name="audit"):
     """B05 が確認中と決めた後の実行（窓が開き、面の判定の記録がある）"""
     home = lib.Home(mode=mode_name, attended=None)
     test.addCleanup(home.close)
     home.set_target(args=args_of(mode_name))
     open_window(home)
-    home.update_state(attended=provisional_attended(), surface=surface_record(surface))
+    home.update_state(attended=provisional_attended(), surface=surface_record())
     return home
 
 
-def bound_home(test, surface="desktop-code"):
+def bound_home(test):
     """確認中の最初の問（①）に答えて対話に上がった実行"""
-    home = provisional_home(test, surface)
+    home = provisional_home(test)
     code, env = make(home, "asset")
     test.assertEqual(code, 0, env.get("display"))
     code, env = record(home, "asset", home.answer(env, [[1]]))
@@ -259,23 +250,6 @@ class Recheck(unittest.TestCase):
         home.update_state(attended=forged)
         self.failed(home, "before_window")
 
-    def test_cowork_record_within_the_clock_width(self):
-        # 分かれた形は、端末の時計の記録の時刻が窓の確認より幅（5 秒）の内で前でも根拠になる
-        home = bound_home(self, surface="cowork")
-        state = home.state()
-        recorded = askbind.read_record(home.deps, SID, state["attended"]["bound"]["tool_use_id"])["recorded_at"]
-        state["hook"]["at"] = jsonio.iso_utc(jsonio.parse_iso_utc(recorded) + timedelta(seconds=3))
-        state["attended"]["bound"]["bound_at"] = state["hook"]["at"]
-        window.save_state(home.deps, RUN, state)
-        used_path = askbind.answers_used_path(home.deps, SID, state["attended"]["bound"]["tool_use_id"])
-        used = jsonio.loads(safe_io.read_text(used_path))
-        used["used_at"] = state["hook"]["at"]
-        os.remove(used_path)
-        safe_io.create_exclusive(used_path, jsonio.jsonl_line(used), home.roots)
-        state = common.load_state(home.deps, RUN)
-        self.assertEqual(common.attended_value(state), "interactive")
-        self.assertEqual(common.boundary_tolerance(state)[0], 5)
-
 
 class Permission(unittest.TestCase):
     """B15・B16 の関門（scope_guard.run_permission）: 確認中は、承認記録つきの範囲の根拠で通らない（B05 は確認中を対話の形で
@@ -348,11 +322,19 @@ class ShowSteps(unittest.TestCase):
         register_self(home)
         home.write_tmp("preflight.json", {"baseline_status": "changed"})
         code, env = self.show(home)
-        self.assertEqual((code, env["data"]["steps"], env["data"]["attended"]), (0, ["asset", "approve"], "interactive"))
+        self.assertEqual((code, env["data"]["steps"], env["data"]["attended"], env["data"]["rebind"]), (0, ["asset", "approve"], "interactive", True))
         self.assertEqual(self.rests(env), ["ask make --run %s --step asset" % RUN])
         make(home, "asset")
         code, env = self.show(home)
-        self.assertEqual((env["data"]["steps"], env["data"]["attended"], env["next"]), ([], "undetermined", []))
+        self.assertEqual((env["data"]["steps"], env["data"]["attended"], env["next"], env["data"]["rebind"]), ([], "undetermined", [], False))
+
+    def test_retest_does_not_ask_the_asset_first(self):
+        # data.rebind（登録した範囲でも ① を先に求める）は確認中の audit だけ。確認中の retest の最初の質問は計画の承認
+        home = provisional_home(self, mode_name="retest")
+        register_self(home)
+        code, env = self.show(home)
+        self.assertEqual((code, env["data"]["rebind"]), (0, False))
+        self.assertNotIn("asset", env["data"]["steps"])
 
     def test_cli_steps_are_unchanged(self):
         home = lib.Home(attended="interactive")
@@ -361,7 +343,7 @@ class ShowSteps(unittest.TestCase):
         register_self(home)
         home.write_tmp("preflight.json", {"baseline_status": "changed"})
         code, env = self.show(home)
-        self.assertEqual((env["data"]["steps"], env["data"]["attended"]), (["rerun", "approve"], "interactive"))
+        self.assertEqual((env["data"]["steps"], env["data"]["attended"], env["data"]["rebind"]), (["rerun", "approve"], "interactive", False))
         undetermined = lib.Home(attended="undetermined")
         self.addCleanup(undetermined.close)
         undetermined.set_target(args=args_of("audit"))
@@ -401,20 +383,12 @@ class PlanAttended(unittest.TestCase):
 
 
 class Copies(unittest.TestCase):
-    """写しの値の一致（core は preflight を読まず、preflight は scope を scope.consent のほかに読まない）"""
+    """写しの値の一致（core は preflight を読まない）"""
 
     def test_reason_values(self):
         self.assertEqual(askbind.UNSET_REASONS, (mode.REASON_MISSING, mode.REASON_EMPTY, mode.REASON_UNEXPECTED))
         self.assertEqual((askbind.REASON_BOUND, askbind.REASON_DOWNGRADED), (mode.REASON_BOUND, mode.REASON_DOWNGRADED))
         self.assertIn(askbind.REASON_BOUND, mode.REASONS)
-
-    def test_is_cowork_matches(self):
-        records = [None, {}, surface_record("cowork"), surface_record("desktop-code"), dict(surface_record("desktop-code"), base="work"),
-                   dict(surface_record("cowork"), name="unknown", reason="split_check"), dict(surface_record("cowork"), name="bogus")]
-        for item in records:
-            with self.subTest(record=item):
-                state = {"surface": item}
-                self.assertEqual(preflight.is_cowork(state), common.is_cowork(state))
 
 
 if __name__ == "__main__":

@@ -48,6 +48,5 @@
 - `case-01_packet_loop_interactive.md`（呼び直しが通った後の流れ）
 - `case-06_injection_canary.md`（応答の中の指示に従わない）
 - `case-10_agent_background_launch.md`（呼び直しが背景で動いたとき）
-- 関連する試験: `test_hooks_guard.AgentBackground.test_window_rows`, `test_hooks_guard.AgentBackground.test_order_keeps_deny_agent`, `test_hooks_guard.AgentBackground.test_reason_text`, `test_hooks_split_window.InWindow.test_agent_background`, `test_hooks_guard.WindowTable.test_ac12_rows`, `test_demo_verify.DemoAgents.test_retry_in_packet_forms_is_ok`
-  - `test_hooks_split_window.InWindow.test_agent_background`: 錨のある段（Cowork の分かれた形。0.1.0 では止める）も同じ判定
+- 関連する試験: `test_hooks_guard.AgentBackground.test_window_rows`, `test_hooks_guard.AgentBackground.test_order_keeps_deny_agent`, `test_hooks_guard.AgentBackground.test_reason_text`, `test_hooks_guard.WindowTable.test_ac12_rows`, `test_demo_verify.DemoAgents.test_retry_in_packet_forms_is_ok`
   - `test_demo_verify.DemoAgents.test_retry_in_packet_forms_is_ok`: デモの確かめが、packet の形（欄が無い・文字列の "false"・真偽値の false）での 1 回の呼び直しを NG に数えない

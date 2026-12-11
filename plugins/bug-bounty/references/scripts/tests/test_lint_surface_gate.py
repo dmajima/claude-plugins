@@ -3,13 +3,12 @@ checks/surface_lint.py の check_release_gate）。
 
 表の行: 面の表と許可名の assumed の値を 1 件ずつ違反にすること（全部を assumed にした偽物の表で数える。実物の印に依らない）・
 全部を observed か decided にした fixture では 0 件・形が違う・読めないときも違反（関門を通さない）。
-実物: 観測（vchecks/A・vchecks/D）と LD-129 の決定で、関門で数える assumed が 0 件になったので APPLY_TO_DISTRIBUTION を True に
-した（Cowork は 0.1.0 では対応の外で、cowork の enabled が false の間は cowork の欄と side が vm の道具を数えない。LD-129 の (3)(6)）。
-ふだんの自己試験も実物に当て、assumed が 1 件でも戻れば test_distribution が落ちる。関門を有効にする前の動かし方（checks/CLAUDE.md の
-利用ルール 9・10）:
+実物: 観測（vchecks/A・vchecks/D）と LD-129・LD-133 の決定で、assumed が 0 件（Cowork の面と仮想マシンのシェルは表に無い）なので
+APPLY_TO_DISTRIBUTION は True。ふだんの自己試験も実物に当て、assumed が 1 件でも戻れば test_distribution が落ちる。関門の動かし方
+（checks/CLAUDE.md の利用ルール 9・10）:
 - 公開の手順: 環境変数 BB_RELEASE_GATE=1 で run_all.py を回す（APPLY_TO_DISTRIBUTION によらず実物に当てる）
-- 観測で assumed を 0 件にしたコミット: APPLY_TO_DISTRIBUTION を True にする。assumed が 0 件なのに False のままなら、メタ試験
-  （ReleaseGateFlag）が落ちる（関門の有効化の漏れで、assumed が残ったまま公開できる形を塞ぐ。LD-128 の (6)）
+- assumed が 0 件なのに APPLY_TO_DISTRIBUTION が False なら、メタ試験（ReleaseGateFlag）が落ちる（関門の有効化の漏れで、assumed が
+  残ったまま公開できる形を塞ぐ。LD-128 の (6)）
 """
 import sys
 
@@ -30,7 +29,7 @@ if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
 import lint_support as ls  # noqa: E402
-import split_support as ss  # noqa: E402
+import surface_support as ss  # noqa: E402
 from checks import surface_lint  # noqa: E402
 from core import surface  # noqa: E402
 
@@ -78,20 +77,11 @@ def all_observed_allowlist():
     return data
 
 
-def all_assumed_profiles(split=True):
-    """面の表の全部の値を assumed にした偽物（実物の今の印に依らずに、関門の数えを確かめる）。split が真なら cowork の enabled の
-    値を真にする（分かれた形を対応の内として、cowork の欄も数える。LD-129 の (3)(6)）"""
+def all_assumed_profiles():
+    """面の表の全部の値を assumed にした偽物（実物の今の印に依らずに、関門の数えを確かめる）"""
     data = ss.profiles_data()
     for fact in _profiles_facts(data):
         _set_status(fact, "assumed")
-    data["surfaces"]["cowork"]["enabled"]["value"] = bool(split)
-    return data
-
-
-def split_observed_profiles():
-    """all_observed_profiles の cowork の enabled を真にした表（cowork の欄も関門で数える）"""
-    data = all_observed_profiles()
-    data["surfaces"]["cowork"]["enabled"]["value"] = True
     return data
 
 
@@ -134,38 +124,13 @@ class ReleaseGate(unittest.TestCase):
             with self.subTest(where=item.detail.split(" ")[0]):
                 self.assertIn("assumed", item.detail)
 
-    def test_split_disabled_skips_cowork(self):
-        # LD-129 の (3)(6): cowork の enabled が偽の間は、cowork の欄（enabled を除く）と side が vm の command_tools を数えない
-        profiles = all_assumed_profiles(split=False)
-        allowlist = all_assumed_allowlist()
-        where = [where for where, _fact in surface.parse_profiles(profiles).facts()
-                 if not where.startswith("surfaces.cowork.") or where == "surfaces.cowork.enabled"]
-        where += ["%s.%s" % (group, name) for group in ("command_tools", "file_tools") for name in sorted(allowlist[group])
-                  if allowlist[group][name].get("side") != "vm"]
-        with ls.Tree(tree(profiles, allowlist)) as root:
-            found = surface_lint.check_release_gate(root)
-        self.assertEqual(sorted(item.detail.split(" ")[0] for item in found), sorted(where))
-        self.assertIn("command_tools.Bash", where)
-        self.assertNotIn("command_tools.mcp__workspace__bash", where)
-        self.assertNotIn("surfaces.cowork.topology", where)
-
-    def test_unreadable_profiles_count_vm_tools(self):
-        # 面の表を読めないときは、分かれた形を対応の内として数える（関門を緩めない）
-        with ls.Tree(tree(None, all_assumed_allowlist(), raw_profiles="{")) as root:
-            found = [item.detail.split(" ")[0] for item in surface_lint.check_release_gate(root)]
-        self.assertIn("command_tools.mcp__workspace__bash", found)
-
     def test_one_assumed_value(self):
-        profiles = split_observed_profiles()
-        ss.set_fact(profiles, "cowork", "egress_tls_relay", "none", "assumed")
+        profiles = all_observed_profiles()
+        ss.set_fact(profiles, "desktop-code", "unattended_entrypoints", [], "assumed")
         with ls.Tree(tree(profiles, all_observed_allowlist())) as root:
             found = surface_lint.check_release_gate(root)
         self.assertEqual(len(found), 1)
-        self.assertIn("surfaces.cowork.egress_tls_relay", found[0].detail)
-        # 同じ値も、cowork の enabled が偽なら数えない（対応の外の面）
-        profiles["surfaces"]["cowork"]["enabled"]["value"] = False
-        with ls.Tree(tree(profiles, all_observed_allowlist())) as root:
-            self.assertEqual(ls.render(surface_lint.check_release_gate(root)), "")
+        self.assertIn("surfaces.desktop-code.unattended_entrypoints", found[0].detail)
         allowlist = all_observed_allowlist()
         allowlist["file_tools"]["Write"]["status"] = "assumed"
         allowlist["file_tools"]["Write"].pop("observed")

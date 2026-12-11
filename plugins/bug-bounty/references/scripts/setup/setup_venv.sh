@@ -1,18 +1,144 @@
 #!/usr/bin/env bash
 # venv の構築（08-impl-contracts の 2.3・5.12、SC-16・INV-42）
 #   bash setup_venv.sh <作業フォルダ>     （-WorkDir <作業フォルダ> も受け付ける）
-# - 受け付ける場所は 2 つの形だけ: bb.sh の作業フォルダ .claude/.local/plugins/bug-bounty/work/<run_id> と、分かれた形（Cowork）の
-#   フックの python のフォルダ .claude/.local/plugins/bug-bounty/hookrun/<run_id>（12-desktop-cowork-design の 3.4.5・LD-116。
-#   フックが端末のホーム側の基点に canary のときに作り、SessionEnd で消す）
+# - 受け付ける場所は bb.sh の作業フォルダ .claude/.local/plugins/bug-bounty/work/<run_id> の形だけ
 # - <作業フォルダ>/.venv を元の python の -I -B -m venv --without-pip で作る（依存のインストールとネットワークを使わない）
-# - 既に .venv があり、venv.json が無いか一致しないなら断る（記録の無い .venv を使わない。hookrun には venv.json を置かないので、
-#   既にある .venv は使わない）
+# - 既に .venv があり、venv.json が無いか一致しないなら断る（記録の無い .venv を使わない）
+# - LD-133 の (A)（x20 の M1）: 元の python（python3・python の順）は、作業ディレクトリと CLAUDE_PROJECT_DIR の下の項目を除いた PATH で
+#   探す（下の PATH の整え）
 # - 最低の版は python 3.9。requirements.txt は標準ライブラリだけなので空。venv の部品（Debian 系では python3-venv）が要る
 # 人向けの行は標準エラーにだけ出す（bb.sh の標準出力は封筒 1 行だけ）
 # 終了コード: 0 構築・再利用 / 1 使い方 / 3 記録の無い .venv / 4 python が無い / 5 作成の失敗
 # bash 3.2 の書き方に限る
 
 umask 077
+
+# ---- PATH の整え（LD-133 の (A)・x20 の M1。bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。試験で一致を確かめる）----
+# 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の項目を除く（作業ディレクトリ
+# 〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに置かれた date・od・mkdir・rm・sha256sum・
+# python3 などを動かさない）。根（/・ドライブの根と、MSYS・Cygwin のドライブの綴り /c・/cygdrive/c）と、ホームそのものかホームの上の
+# 場所は除く場所にしない（作業ディレクトリが根やホームのときに PATH の項目を全部除かない。利用者が入れた道具〔Windows の利用者ごとの
+# Python など〕の項目を残す）。項目が残らなければ /dev/null にして作業ディレクトリを探させない（空の PATH は作業ディレクトリを探す）。
+# 組み込みだけを使う（MSYS・Cygwin では、場所を子のシェルで cd した後の PWD〔論理と物理。mount の表で変えた /tmp/... などの綴り。MSYS では pwd -W の C:/... の綴りも〕も
+# 足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path・seal.sh の seal_safe_env と
+# 同じ規則
+SP_PATH_NONE=/dev/null
+SP_SKIPS=()
+
+sp_under() {
+  # $1 が $2 そのものか、区切りの境目で $2 の下か（綴りだけ。\ を / に・MSYS の /c/ をドライブ文字の綴りに・続く / を 1 つにそろえ、
+  # Windows と macOS は大文字小文字によらない）
+  local a=${1//\\//} b=${2//\\//} rc
+  case $a in /[A-Za-z]/*) a="${a:1:1}:${a:2}" ;; esac
+  case $b in /[A-Za-z]/*) b="${b:1:1}:${b:2}" ;; esac
+  while [[ $a == *//* ]]; do a="${a%%//*}/${a#*//}"; done
+  while [[ $b == *//* ]]; do b="${b%%//*}/${b#*//}"; done
+  a=${a%/}
+  b=${b%/}
+  [ -n "$a" ] && [ -n "$b" ] || return 1
+  case ${OSTYPE:-} in
+    msys* | cygwin* | darwin*)
+      shopt -s nocasematch
+      [[ $a == "$b" || $a == "$b"/* ]]
+      rc=$?
+      shopt -u nocasematch
+      return $rc
+      ;;
+  esac
+  [[ $a == "$b" || $a == "$b"/* ]]
+}
+
+sp_home() {
+  # ホームの綴り（bb.sh の bb_init_paths と同じ規則。MSYS・Cygwin は USERPROFILE だけ、ほかは HOME。絶対パスでなければ空）
+  local home
+  case ${OSTYPE:-} in
+    msys* | cygwin*) home=${USERPROFILE:-} ;;
+    *) home=${HOME:-} ;;
+  esac
+  case $home in
+    /* | [A-Za-z]:/* | [A-Za-z]:\\*) printf '%s' "${home//\\//}" ;;
+  esac
+}
+
+sp_skip_add() {
+  # $1 を SP_SKIPS に足す（区切りは / にする）。$2 はホーム。空・相対の綴り・根・ホームそのものかホームの上の場所・同じ綴りの重複は足さない
+  local s v=${1//\\//} t
+  case $v in
+    /?* | [A-Za-z]:/?*) ;;
+    *) return 0 ;;
+  esac
+  t=$v
+  while [ "${#t}" -gt 1 ] && [ "${t%/}" != "$t" ]; do
+    t=${t%/}
+  done
+  case $t in
+    / | [A-Za-z]: | [A-Za-z]:/) return 0 ;;
+  esac
+  case ${OSTYPE:-} in
+    msys* | cygwin*)
+      case $t in
+        /[A-Za-z] | /cygdrive | /cygdrive/[A-Za-z]) return 0 ;;
+      esac
+      ;;
+  esac
+  if [ -n "${2:-}" ] && sp_under "$2" "$v"; then
+    return 0
+  fi
+  for s in "${SP_SKIPS[@]}"; do
+    [ "$s" = "$v" ] && return 0
+  done
+  SP_SKIPS[${#SP_SKIPS[@]}]=$v
+}
+
+sp_safe_path() {
+  # 引数の場所（作業ディレクトリ・CLAUDE_PROJECT_DIR）の下の項目と、空・相対の項目を除いた値を PATH にする
+  local item out= skip home keep IFS=:
+  home=$(sp_home)
+  SP_SKIPS=()
+  for skip in "$@"; do
+    sp_skip_add "$skip" "$home"
+  done
+  case ${OSTYPE:-} in
+    msys* | cygwin*)
+      for skip in "$@"; do
+        # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。接続を起こさない）
+        case ${skip//\\//} in
+          //*) continue ;;
+          /* | [A-Za-z]:/*) ;;
+          *) continue ;;
+        esac
+        item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
+        item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
+        # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
+        if [[ ${OSTYPE:-} == msys* ]]; then
+          item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home"
+        fi
+      done
+      ;;
+  esac
+  set -f
+  for item in $PATH; do
+    case $item in
+      /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
+      *) continue ;;
+    esac
+    keep=1
+    for skip in "${SP_SKIPS[@]}"; do
+      if sp_under "$item" "$skip"; then
+        keep=
+        break
+      fi
+    done
+    [ -n "$keep" ] && out=${out:+$out:}$item
+  done
+  set +f
+  [ -n "$out" ] || out=$SP_PATH_NONE
+  PATH=$out
+  export PATH
+  hash -r
+}
+# ---- PATH の整え（ここまで）----
+sp_safe_path "$PWD" "${CLAUDE_PROJECT_DIR:-}"
 export MSYS_NO_PATHCONV=1
 export MSYS2_ARG_CONV_EXCL='*'
 
@@ -39,9 +165,9 @@ done
   exit 1
 }
 normalized=${work_dir//\\//}
-run_re='/\.claude/\.local/plugins/bug-bounty/(work|hookrun)/r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
+run_re='/\.claude/\.local/plugins/bug-bounty/work/r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
 if ! [[ $normalized =~ $run_re ]]; then
-  say "作業フォルダが .claude/.local/plugins/bug-bounty/work/<run_id> か hookrun/<run_id> ではないので作りません"
+  say "作業フォルダが .claude/.local/plugins/bug-bounty/work/<run_id> ではないので作りません"
   exit 1
 fi
 if [ ! -d "$work_dir" ] || [ -L "$work_dir" ]; then

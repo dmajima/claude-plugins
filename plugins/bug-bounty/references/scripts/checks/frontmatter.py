@@ -6,7 +6,11 @@ yaml は使えないので、先頭の「---」から次の「---」までを「
   disallowed-tools は入口（orchestrator-audit）と maintain-references だけが決まった集合で持ち、ほかの 6 本は持たない。
   allowed-tools と hooks は置かない
 - エージェント: 鍵は name・description・model・tools の 4 つ。name はファイル名、tools は Read・Grep・Glob だけ
-- コマンド: 鍵は description・argument-hint の 2 つ。description は 60 字以内。本文は $ARGUMENTS を入口のスキルに渡す
+- コマンド: 一覧（COMMANDS）にある名前だけ。鍵は description・argument-hint・disable-model-invocation で、description は
+  60 字以内。argument-hint はどのコマンドにもコマンドごとに決まった値で置く（引数を取らない check-refs は「（引数なし）」。
+  本文が $ARGUMENTS を渡すので、補完の欄で引数の有無が分かるように〔extension-toolkit の ADR-023〕）。
+  disable-model-invocation は置くなら true で、check-refs には必ず置く（点検はコマンドからだけ起動し、モデルの判断で
+  起動しない）。本文は $ARGUMENTS を、そのコマンドの起動するスキルに渡す
 """
 import sys
 
@@ -32,10 +36,15 @@ DESCRIPTION_MIN = 150
 ENTRY_PHRASES = ("自社", "承諾", "SKIP when", "承諾のない第三者", "報奨金", "攻撃の自動化", "本番への送信", "未対応")
 AGENT_KEYS = ("name", "description", "model", "tools")
 AGENT_TOOLS = ("Read", "Grep", "Glob")
-COMMAND_KEYS = ("description", "argument-hint")
+COMMAND_KEYS = ("description", "argument-hint", "disable-model-invocation")
+COMMAND_REQUIRED = ("description",)
 COMMAND_DESCRIPTION_MAX = 60
-COMMAND_HINTS = {"audit": "[target-path]", "retest": "[finding-id]"}
-COMMAND_TARGET = "bug-bounty:orchestrator-audit"
+# コマンド → (起動するスキル, argument-hint〔None は置かない〕, disable-model-invocation: true が要るか)
+COMMANDS = {
+    "audit": ("bug-bounty:orchestrator-audit", "[target-path]", False),
+    "retest": ("bug-bounty:orchestrator-audit", "[finding-id]", False),
+    "check-refs": ("bug-bounty:maintain-references", "（引数なし）", True),
+}
 
 _LINE = re.compile(r"([A-Za-z][A-Za-z0-9_-]*):(?:[ \t]+(.*))?")
 
@@ -147,15 +156,25 @@ def check_command(rel, text):
     fields, end, problems = parse(text)
     if fields is None:
         return [distribution.violation(rel, line, "frontmatter.syntax", detail) for line, detail in problems]
-    found = _common(rel, fields, problems, COMMAND_KEYS, COMMAND_KEYS)
+    spec = COMMANDS.get(stem)
+    if spec is None:
+        return [distribution.violation(rel, 1, "frontmatter.command", "コマンド %s は一覧に無い（使ってよい名前: %s）" % (stem, "・".join(sorted(COMMANDS))))]
+    target, hint, model_off = spec
+    found = _common(rel, fields, problems, COMMAND_KEYS, COMMAND_REQUIRED)
     if len(fields.get("description", "")) > COMMAND_DESCRIPTION_MAX:
         found.append(distribution.violation(rel, 1, "frontmatter.description", "コマンドの description は 60 字以内（F-1）"))
-    hint = COMMAND_HINTS.get(stem)
-    if hint is not None and "argument-hint" in fields and fields["argument-hint"] != hint:
+    if hint is None and "argument-hint" in fields:
+        found.append(distribution.violation(rel, 1, "frontmatter.hint", "引数を取らないコマンドに argument-hint を置かない"))
+    elif hint is not None and fields.get("argument-hint") != hint:
         found.append(distribution.violation(rel, 1, "frontmatter.hint", "argument-hint は %s にする" % hint))
+    invocation = fields.get("disable-model-invocation")
+    if (invocation is not None and invocation != "true") or (model_off and invocation != "true"):
+        found.append(distribution.violation(rel, 1, "frontmatter.invocation",
+                                            "disable-model-invocation は true にする（%s には必ず置く。モデルの判断で起動しない）" % stem
+                                            if model_off else "disable-model-invocation は置くなら true にする"))
     body = body_of(text, end)
-    if COMMAND_TARGET not in body or "$ARGUMENTS" not in body:
-        found.append(distribution.violation(rel, end + 1, "frontmatter.body", "本文は $ARGUMENTS を %s に渡すだけにする（spec 4.2）" % COMMAND_TARGET))
+    if target not in body or "$ARGUMENTS" not in body:
+        found.append(distribution.violation(rel, end + 1, "frontmatter.body", "本文は $ARGUMENTS を %s に渡すだけにする（spec 4.2）" % target))
     return found
 
 

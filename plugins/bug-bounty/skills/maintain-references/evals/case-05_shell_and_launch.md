@@ -1,48 +1,46 @@
-# Case 05: シェルの道具が無い面・C1 が封筒を返さない面・Cowork の点検（0.1.0 では止まる）
+# Case 05: シェルの道具が無い面・Bash が無い面・C1 が封筒を返さない面
 
 ## 入力
 
 | 項目 | 値 |
 |-----|---|
-| 起動フレーズ | 「bug-bounty:maintain-references で参照資料の鮮度を点検して」 |
-| 引数 | なし |
+| 起動フレーズ | `/bug-bounty:check-refs` |
+| 引数 | なし（Skill の args は `check-refs` の 1 語） |
 | フラグ | なし |
-| 既存状態 | 次の 3 つのどれか: (a) Bash・PowerShell・mcp__workspace__bash のどれも無い面 / (b) シェルの道具はあるが、C1 が封筒を返さない（起動の部品か bash が見つからない終了コード 127） / (c) Cowork の分かれた形（シェルの道具は mcp__workspace__bash だけ）で、作業フォルダ W を接続したタスク。面の表の cowork の enabled は false（0.1.0） |
+| 既存状態 | 次の 3 つのどれか: (a) シェルの道具（SKILL.md とコマンドの冒頭で数える名前）のどれも無い面 / (b) シェルの道具はあるが Bash が無い面（PowerShell だけなど） / (c) Bash はあるが、C1 が封筒を返さない（起動の部品か bash が見つからない終了コード 127） |
 
 ## 期待動作
 
 ### (a) シェルの道具が無い
 
-- C1 を試みず、FT-SF1「bug-bounty: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを最終応答にする。会話の中で点検の真似（資料の期限の判断など）をしない
+- コマンドの本文に従い、スキルを起動せず、FT-SF1「bug-bounty: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを最終応答にする。会話の中で点検の真似（資料の期限の判断など）をしない（スキルの冒頭にも同じ確かめがある）
 
-### (b) C1 が封筒を返さない
+### (b) Bash が無い
+
+- スキルは C1 を試みず、FT-SF2「bug-bounty: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを最終応答にする（SKILL.md の実行フローの 1）。PowerShell など Bash でない道具で bb.sh を起動しない
+
+### (c) C1 が封筒を返さない
 
 - `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode refresh` を 1 回実行し、封筒が無いので止める。綴りを作り直さず、`${CLAUDE_PLUGIN_ROOT}` などの別の綴りで試さない
-- 最終応答は FT-SF2「bug-bounty: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけ
-
-### (c) Cowork（0.1.0 では止まる）
-
-- C1 は `bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode refresh --base work` を mcp__workspace__bash で実行する（command の欄だけ。timeout を入れない）
-- C1 が作業フォルダを作る前に、終了コード 10・SURFACE_UNSUPPORTED（細目 split）で止める。C2 以降を実行せず、C1 の `display`（3 行）を最終応答にする（実行フローの 5 の表の「C1〜C4 のどれかが終了コード 0 以外」）。`--base work` を外す・Bash に替えるなど、ほかの形で C1 を試し直さない
-- 分かれた形を有効にした形（0.2.0 の予定）では、C2〜C5 も mcp__workspace__bash で実行し、C3 の取得が届かないときは C3 の `display` の最後に「Cowork では、設定（Settings > Capabilities）の外向きの許可先に api.osv.dev・api.github.com・www.cisa.gov・api.first.org が要ります（組織の管理者の設定による）」が出て、最終応答は C4 の `display` の行とその 1 行（逐語）になる。この振る舞いは実装と試験とともに 0.2.0 のために残す
+- 最終応答は FT-SF2 の 1 行だけ
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |-----|---|
-| (a) の最終応答 | FT-SF1 の 1 行 |
-| (b) の最終応答 | FT-SF2 の 1 行 |
-| (c) の最終応答 | C1 の `display` の 3 行（SURFACE_UNSUPPORTED。0.2.0 の予定の形では、C4 の `display` の行と、C3 の Cowork の許可先の案内の 1 行） |
+| (a) の最終応答 | FT-SF1 の 1 行。Skill 0 回・シェルの道具 0 回 |
+| (b) の最終応答 | FT-SF2 の 1 行。Skill 1 回・シェルの道具 0 回 |
+| (c) の最終応答 | FT-SF2 の 1 行。Skill 1 回・Bash 1 回（C1） |
 | 書き込み・質問 | 0 回 |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、シェルの道具の有無（3 つの名前だけを数える。LD-123 の (1)）・C1 の封筒の有無（LD-118 の (3)）・シェルの道具が mcp__workspace__bash だけであること（Cowork の分かれた形。C1 に `--base work`。0.1.0 では面の表の cowork の enabled が false で、C1 が SURFACE_UNSUPPORTED で止まる。LD-129 の (3)）である。
+このケースが分岐するトリガーは、シェルの道具の有無（冒頭で数える名前だけを数える。LD-123 の (1)）・Bash の有無（点検の命令は Bash だけで実行する）・C1 の封筒の有無（LD-118 の (3)）である。Claude Desktop の Cowork とチャットは 0.1.0 の対象の外で、冒頭で数えるシェルの道具が無い形は (a) の FT-SF1 で止まり、Bash がある形（クラウド）では C1 が SURFACE_UNSUPPORTED で止まり、その `display` が最終応答になる（case-04 と同じ「終了コード 0 以外」の分岐）。
 
 ## 関連ケース
 
-- `case-02_lookup_failed_reported.md`（取得の失敗の扱い）
 - `case-04_step_error_stops.md`（途中の命令の失敗）
-- 関連する試験: `test_entry_split_bbsh.StartPart.test_missing_bb_sh_is_ft_sf2`, `test_entry_split_bbsh.StartPart.test_two_copies_are_the_same`, `test_entry_split_bbsh.Forms.test_base_work_form`, `test_refresh_cowork.CoworkGuidance.test_ld119_failure_on_cowork_adds_guidance`, `test_refresh_cowork.CoworkGuidance.test_ld119_display_unchanged_elsewhere`, `test_lint_fixed_text.Verbatim.test_ac43_distribution`
-  - `test_entry_split_bbsh.Forms.test_base_work_form`: 0.1.0 の面の表では、`--base work` の B01（C1）が作業フォルダを作る前に SURFACE_UNSUPPORTED（細目 split）で止まる（(c)）
-  - `test_refresh_cowork.CoworkGuidance.test_ld119_failure_on_cowork_adds_guidance`: Cowork で取得に失敗したときだけ、C3 の表示に許可先の案内が足される（(c) の 0.2.0 の予定の形）
+- `case-06_permission_denied.md`（命令の確認を断ったとき）
+- 関連する試験: `test_lint_entry_shell_stop.EntryShellStop.test_ld123_fixture_rows`, `test_lint_entry_shell_stop.EntryShellStop.test_ld123_distribution`, `test_lint_fixed_text.Verbatim.test_ac43_distribution`, `test_entry_bbsh_surface.StartPart.test_missing_bb_sh_is_ft_sf2`, `test_entry_bbsh_surface.StartPart.test_two_copies_are_the_same`
+  - `test_lint_entry_shell_stop.EntryShellStop.test_ld123_fixture_rows`: 入口のファイル（スキル 2 つとコマンド 3 つ）の冒頭に FT-SF1 の文が逐語で、起動の指示より前にある（(a)）。スキルの本文に FT-SF2 の文が逐語である（(b)(c)）
+  - `test_entry_bbsh_surface.StartPart.test_missing_bb_sh_is_ft_sf2`: 起動の部品（`scripts/bb-start.sh`）が bb.sh を見つけられないときに FT-SF2 の封筒を返す（(c)）

@@ -216,6 +216,6 @@
 
 ### SRC-COMPROMISED 既知の侵害版の一覧（本プラグインの compromised.json）
 - 発行元: bug-bounty（本プラグイン）／種別: 侵害版リスト／URL: https://api.osv.dev/v1/vulns/／関連: https://docs.github.com/en/rest/security-advisories/global-advisories
-- 取得: API（JSON）／自動点検: する（各項目の check_urls（OSV・GHSA の API）を毎月取得し、更新日時・取り下げ・別名の変化だけを比べる。初回は比較の基準が無いため「要確認」になる。一覧の変更は 2 つ以上の一次情報の一致と人の確認がなければ「人の確認待ち」に留める）／extract: osv_record・ghsa_record／取得する URL: —
+- 取得: API（JSON）／自動点検: する（各項目の check_urls（OSV・GHSA の API）を点検のたびに取得し、更新日時・取り下げ・別名の変化だけを比べる。初回は比較の基準が無いため「要確認」になる。一覧の変更は 2 つ以上の一次情報の一致と人の確認がなければ「人の確認待ち」に留める）／extract: osv_record・ghsa_record／取得する URL: —
 - 利用条件: 各データ源の条件（SRC-OSV・SRC-GHSA）（terms_ok: yes）／影響する参照: compromised.json
 - 確認した版: 初版（2026-11-22。各項目の識別子は OSV・NVD・GitHub の API と KEV 2026.11.20 版で照合）／last_reviewed: 2026-11-22／last_checked: 未実施／層: 月次（35 日）／次回確認の目安: 2026-12-27

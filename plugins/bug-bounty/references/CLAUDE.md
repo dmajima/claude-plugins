@@ -34,7 +34,7 @@ Claude エージェント（スキル・コマンド・4 つのエージェン�
 | 報告書を作る・見直す | `evidence/report-structure.md` | `evidence/masking.md` → `fixed-text/CLAUDE.md` |
 | 障害・中断・窓の残留に対応する | `ops/incident.md` | `safety/breakers.md` |
 | 実行環境と設定を整える | `ops/env-guide.md` | — |
-| 参照資料の点検（月次） | `ops/refresh-routine.md` | `knowledge/sources.json` |
+| 参照資料の点検（`/bug-bounty:check-refs`。メンテナが必要なときに実行） | `ops/check-refs.md` | `knowledge/sources.json` |
 | 上流からの取り込み・帰属を確かめる | `provenance/CLAUDE.md` | `provenance/provenance.json` → `licenses/CLAUDE.md` |
 
 ## ディレクトリ構成

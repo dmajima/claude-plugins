@@ -8,7 +8,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 
 | 道具 | 使い方 |
 |---|---|
-| Bash（Cowork は mcp__workspace__bash） | bb.sh の命令だけ（4 章） |
+| Bash | bb.sh の命令だけ（4 章） |
 | Write | inbox の直下と workspace の配下だけ（1 章） |
 | AskUserQuestion | next が求めたときだけ（2 章） |
 | Agent | next が求めたときだけ。bug-bounty: 付きの 4 つ（3 章） |
@@ -17,7 +17,7 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 | Read・Grep・Glob | 読み取り（作業フォルダの data のファイル。対象の中のファイルと、報告書・台帳・実行記録と、サブエージェントの記録のファイル〔output_file・~/.claude/projects の下の subagents の記録〕は本スキルでは開かない）。パスは、区切り 2 つで始まる綴り（UNC など）と NT の名前空間の接頭辞を使わない。Grep の path と Glob の path・pattern は、途中にも区切りが 2 つ続く綴り（`//` や `\\`）と、区切り・? 2 つ・区切りの形を入れない（位置によらず止まる。波括弧の中も同じ） |
 | ToolSearch | 定義が読み込まれていない道具（AskUserQuestion など）の読み込み（`select:AskUserQuestion`） |
 
-使ってはならない道具: Edit・MultiEdit・NotebookEdit・PowerShell・WebFetch・WebSearch・MCP サーバの道具・進捗の記録の道具・定期実行と遠隔実行の道具・worktree の道具・Monitor・ほかのプラグインのスキル。Cowork のシェルの道具（mcp__workspace__bash）は Bash と同じ扱いで、bb.sh の命令だけに使う。ほかの名前のシェル（コード実行の入れ物の bash など）は使わない。フックは許可名の外の道具を止める。
+使ってはならない道具: Edit・MultiEdit・NotebookEdit・PowerShell・WebFetch・WebSearch・MCP サーバの道具・進捗の記録の道具・定期実行と遠隔実行の道具・worktree の道具・Monitor・ほかのプラグインのスキル。ほかの名前のシェル（Cowork の mcp__workspace__bash・コード実行の入れ物の bash など）は使わない（数えないシェルで、許可名の外）。フックは許可名の外の道具を止める。進捗の記録の道具（mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up）は、フックの環境の入口の値が claude-desktop のとき（Desktop の Code の面）だけ、モデルが自分で呼んでもフックが止めない（ほかの面では止める）が、手順では使わない。
 
 ## 1. Write
 
@@ -63,10 +63,10 @@ orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、�
 
 ## 4. Bash
 
-封筒の next の `"tool": "Bash"` は「その面のシェルの道具」を表す。CLI・Code の面は Bash で、B01 を mcp__workspace__bash で実行した Cowork の実行は mcp__workspace__bash で実行する。どちらも B01 と同じ道具を使い、途中で替えない。
+封筒の next の `"tool": "Bash"` は「その面のシェルの道具」（CLI・Desktop の Code の面の Bash）を表す。B01 と同じ道具を使い、途中で替えない。
 
 1. 命令の形は `bash "<ENTRY>" <REST>` だけ。next の command はそのまま使う
-2. Bash の timeout は next の timeout_ms が整数ならその値（B26 probe run は必ず）、null なら 600000（2 分を超えた命令が背景に回るのを防ぐ）。Cowork の mcp__workspace__bash には command の欄だけを入れ、timeout などのほかの欄を入れない（窓の中では、許可名の鍵の一覧の外の欄を入れた呼び出しをフックが止める）
+2. Bash の timeout は next の timeout_ms が整数ならその値（B26 probe run は必ず）、null なら 600000（2 分を超えた命令が背景に回るのを防ぐ）
 3. run_in_background を指定しない（false も入れない。窓の中の Bash の欄は command・description・timeout だけで、ほかの欄を入れた呼び出しはフックが止める）
 4. 命令の前後にコマンドを付けない（`&&`・`;`・`|`・リダイレクト・環境変数の前置・`cd` を使わない）
 5. REST に利用者の文字列（パス・自由記入）を入れない。利用者の文字列は Write で inbox に書き、`--inbox <名前>` で渡す

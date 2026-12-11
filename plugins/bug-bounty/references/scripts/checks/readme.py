@@ -12,6 +12,8 @@ LD-64 により、実物の README への適用はタスク 10（README の整�
   （MIT・CC BY 4.0）と CC BY の URL・無保証・改変・追記の語と、FT-C3（IPA 由来の記述の注意。LD-90 の (2)）の逐語。
   README のどこかに再配布の語（再配布時は同様の表示が要る）
 - 固定文の正本に無い ID は、逐語が無いものとして違反にする（fail-closed）
+- 配布物の commands/ のコマンドが、README のどこかに「/<プラグインの名前>:<コマンドの名前>」の形で書かれている（コマンドを
+  足したときに README の案内が抜けないように。参照資料の点検 /bug-bounty:check-refs を足したときに入れた）
 語の決まり（フックの機能の文の語・allowed-tools）は wording.check_hooks が README も含めて確かめる。
 """
 import sys
@@ -23,7 +25,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import re
 
-from checks import distribution, fixed_text, provenance
+from checks import classc, distribution, fixed_text, provenance
 
 README = "README.md"
 TOP_IDS = ("FT-OV", "FT-A1", "FT-A2", "FT-A3", "FT-A4")
@@ -102,6 +104,16 @@ def _verbatim(book, ft_id, body):
     return bool(expected) and expected in body
 
 
+def command_names(root):
+    """配布物の commands/ の直下の .md の名前（拡張子なし。辞書順）"""
+    names = set()
+    for item in distribution.snapshot(root):
+        parts = item.rel.split("/")
+        if len(parts) == 2 and parts[0] == "commands" and parts[1].endswith(".md"):
+            names.add(parts[1][: -len(".md")])
+    return sorted(names)
+
+
 def check(root=None, rel=README):
     root = distribution.pin(root)
     text = distribution.text_of(root, rel)
@@ -146,4 +158,8 @@ def check(root=None, rel=README):
     for word in README_WORDS:
         if word not in text:
             problems.append(distribution.violation(rel, 0, "readme.attribution", "ライセンスの節に「%s」の語（再配布時は同様の表示が要る）が無い" % word))
+    for name in command_names(root):
+        spelled = "/%s:%s" % (classc.PLUGIN_NAME, name)
+        if not re.search(re.escape(spelled) + r"(?![A-Za-z0-9_-])", text):
+            problems.append(distribution.violation(rel, 0, "readme.command", "コマンド %s が README に書かれていない（提供機能と使い方に足す）" % spelled))
     return problems

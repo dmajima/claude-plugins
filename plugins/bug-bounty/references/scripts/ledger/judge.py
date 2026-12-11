@@ -60,10 +60,6 @@
 #              （DYNAMIC_NOT_PERFORMED と原因の理由コード。静的所見は「解消の見込み」。NSM の分子外）
 #            元が静的: 解消（firm。確認の範囲は静的のみ。版確認は動的だけに効く）
 #   理由コードは 6.1 の全順序（reasons.book().sort）。上流の原因が無ければ DYNAMIC_NOT_PERFORMED が先頭（LD-10）
-#   Cowork（面が cowork か基点が work）の動的確認は 0.1.0 の範囲外（U12・LD-119 の (1)）。動的の計画のある実行で、B25・B26 が
-#   面の関門（細目 cowork_dynamic）で送らなかった記録があるか、面の判定の記録が動的確認をしない面（probe.dynamic_allowed が偽）
-#   なら、送らなかった指摘と承認の無い指摘の原因に OUT_OF_RELEASE_SCOPE を付ける（元が再現済みの指摘は判定不能のまま）。
-#   動的の計画が無い実行（Cowork の B14 は計画を作らない）の原因の判定し直しにも state を渡し、同じ理由コードを載せる
 #
 # probe（T2-02）との受け渡し（取り決めに細部が無いもの。本モジュールで決めた欄）
 # - 実行記録の intent（plan_item_id・request_id）と result（request_id・status・derived・error）、stop（reason）を読む。
@@ -95,9 +91,8 @@ import os
 import re
 import secrets
 
-import probe as probe_mod
 import scope as scope_common
-from core import BBError, jsonio, knowledge, netpolicy, output, paths, reasons, registry, safe_io, schema, surface, window
+from core import BBError, jsonio, knowledge, netpolicy, output, paths, reasons, registry, safe_io, schema, window
 from core import deps as deps_mod
 from intel import intel_parse, lockfile
 from inventory import inventory as inventory_mod
@@ -997,9 +992,7 @@ def _advisory_elements(session, finding):
     return elements
 
 
-# out_of_release_scope: B19 が Cowork の顧客の資産で照会しなかった依存（intel/intel_net.py の RELEASE_SCOPE_STATUS。LD-119 の (3)）
-_LOOKUP_CODES = {"failed": "LOOKUP_FAILED", "partial": "LOOKUP_FAILED", "not_approved": "NOT_APPROVED", "invalid": "UNSUPPORTED_FORMAT",
-                 "out_of_release_scope": "OUT_OF_RELEASE_SCOPE"}
+_LOOKUP_CODES = {"failed": "LOOKUP_FAILED", "partial": "LOOKUP_FAILED", "not_approved": "NOT_APPROVED", "invalid": "UNSUPPORTED_FORMAT"}
 
 
 def _requery(session, ecosystem, entry, ids):
@@ -1304,25 +1297,6 @@ def _retest_state(deps, run_id):
     return state
 
 
-# Cowork の範囲の持ち越しの照らし（K1。LD-126 の (2)）: B24 の入口で、対象と登録簿を読む前に scope.rebind_problem を呼ぶ
-REBIND_STATIC_LINE = "Cowork の retest では、この実行の ①（資産区分）の確認に答えた後でだけ、登録した範囲を使います。確かめに通らないため、静的の再検査をしません"
-REBIND_STATIC_IMPACT = "静的の再検査をしていません（対象を読んでいません）"
-
-
-def rebind_stop(deps, state, run_id, cmd, line, impact):
-    """Cowork の範囲の持ち越しの照らしに通らなければ止める封筒（scope.stop_envelope の形。終了コード 10・理由コードは
-    rebind_problem の値で、細目は data.rebind に残す・next は session end）。通れば（Cowork でない実行は常に）None"""
-    problem = scope_common.rebind_problem(deps, state, run_id)
-    if problem is None:
-        return None
-    code, detail = problem
-    rest = "session end --run " + run_id
-    return scope_common.stop_envelope(
-        cmd, run_id, code, impact=impact, display=[line], data={"rebind": {"code": code, "detail": detail}},
-        next_=[output.bash_next(scope_common.entry_spelling(deps, run_id), rest)],
-    )
-
-
 def _origin(finding):
     return "d" if ((finding.get("confidence") or {}).get("level")) == "confirmed" else "s"
 
@@ -1406,9 +1380,6 @@ def static_recheck(deps, run_id, limits=None):
     """B24 の本体。封筒を返す"""
     cmd = "retest static"
     state = _retest_state(deps, run_id)
-    stopped = rebind_stop(deps, state, run_id, cmd, REBIND_STATIC_LINE, REBIND_STATIC_IMPACT)
-    if stopped is not None:
-        return stopped
     ctx = run_log.target_context(deps, run_id, state)
     log = _runlog(deps, ctx)
     selected_event = _last_event(log, EVENT_SELECTED)
@@ -1651,9 +1622,7 @@ def _approved_ids(deps, state, run_id, plan):
 
 
 def _plan_codes(deps, state, static_doc):
-    """動的確認の計画が作られなかったときの原因（scope_guard.dynamic_codes で計画の段と同じ判定をし直す。B14 と同じく state と
-    deps を渡すので、Cowork の面〔動的確認を始めてよい面でない。面の記録か、起動した venv の場所の基点の種類で決まる〕では
-    OUT_OF_RELEASE_SCOPE も載る。LD-119 の (1)）"""
+    """動的確認の計画が作られなかったときの原因（scope_guard.dynamic_codes で計画の段と同じ判定をし直す）"""
     try:
         scope_doc, _status, loc = scope_guard.load_scope(deps, state)
         consent_doc, _consent_status = consent_mod.load_consent(deps, loc)
@@ -1662,8 +1631,7 @@ def _plan_codes(deps, state, static_doc):
         hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
         return list(
             scope_guard.dynamic_codes(
-                asset_class, env, scope_common.attended_value(state), hook.get("status") == "confirmed", consent_doc, scope_common.today(deps), phase="plan",
-                state=state, deps=deps,
+                asset_class, env, scope_common.attended_value(state), hook.get("status") == "confirmed", consent_doc, scope_common.today(deps), phase="plan"
             )
         )
     except (BBError, KeyError, TypeError):
@@ -1689,25 +1657,6 @@ class _Probe(object):
 
 PROBE_RESULTS_NAME = "probe-results.json"  # probe の結果（{対象フォルダ}/runs/{run_id}/。probe/__init__.py の RESULTS_NAME）
 PROBE_RESULTS_EVENT = "probe_results"  # probe が結果のファイルの SHA-256 を残す実行記録の event
-PROBE_REFUSED_EVENT = "probe_refused"  # probe（B25・B26）が送らなかったときの実行記録の event（detail に門の理由）
-
-
-def cowork_dynamic_off(state, log, deps=None):
-    """Cowork の面の関門で動的確認をしない実行か（LD-119 の (1)）。この実行の B25・B26 が面の関門（細目 cowork_dynamic）で
-    送らなかった記録があるか、面と基点の種類（probe.surface_of。面の判定の記録と、deps を渡せば起動した venv の場所から求めた
-    基点の種類）が Cowork（面が cowork か基点が work）で probe.dynamic_allowed が偽なら真。面の表を読めなければ、Cowork の
-    ときだけ真（送信路も送らない）。Cowork でない実行は表を読まずに偽"""
-    for row in log.get("rows") or []:
-        data = row.get("data") if isinstance(row, dict) and isinstance(row.get("data"), dict) else {}
-        if row.get("type") == "event" and data.get("name") == PROBE_REFUSED_EVENT and data.get("detail") == probe_mod.COWORK_DYNAMIC:
-            return True
-    name, base = probe_mod.surface_of(state, deps)
-    if name != "cowork" and base != "work":
-        return False
-    try:
-        return not probe_mod.dynamic_allowed(state, deps)
-    except surface.SurfaceError:
-        return True
 
 
 def not_sent_codes(deps, ctx, log):
@@ -1764,8 +1713,6 @@ def dynamic_observations(deps, state, run_id, static_doc, log, ctx=None):
     env = scope_guard.env_by_id(scope_doc, dynamic.get("env_id"))
     edge_declared = isinstance(env, dict) and env.get("edge_present") is True
     hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
-    # Cowork の面の関門（LD-119 の (1)）: 送らなかった・承認の無い指摘の原因に OUT_OF_RELEASE_SCOPE を付ける（上流の原因が先頭）
-    release_scope = [probe_mod.RELEASE_SCOPE_CODE] if cowork_dynamic_off(state, log, deps) else []
     for item in static_doc["findings"]:
         fid = item["finding_id"]
         planned = [request for request in dynamic.get("requests") or [] if request.get("finding_id") == fid]
@@ -1774,7 +1721,7 @@ def dynamic_observations(deps, state, run_id, static_doc, log, ctx=None):
             out[fid] = {"observed": False, "codes": [SKIP_CODES[item["dynamic_skip"]]] if item.get("dynamic_skip") in SKIP_CODES else []}
             continue
         if fid not in approved:
-            out[fid] = {"observed": False, "codes": release_scope + ["NOT_APPROVED"]}
+            out[fid] = {"observed": False, "codes": ["NOT_APPROVED"]}
             continue
         # 要求ごとに最後の試行の結果を使う（probe は接続できないアドレスの後に別のアドレスで送り直す）。送らなかった要求と
         # 結果の無い要求は None（一部だけ送った組〔SQL 注入の比較の 4 件など〕の非再現を修正の証拠にしない）
@@ -1788,7 +1735,7 @@ def dynamic_observations(deps, state, run_id, static_doc, log, ctx=None):
             else:
                 rows.append(None)
         if not sent_any:
-            codes = release_scope + [unsent[request.get("plan_item_id")] for request in planned if request.get("plan_item_id") in unsent]
+            codes = [unsent[request.get("plan_item_id")] for request in planned if request.get("plan_item_id") in unsent]
             if "breaker_edge" in probe.stops:
                 codes.extend(["EDGE_PRESENT", "BREAKER_TRIPPED"])
             elif any(stop in BREAKER_STOPS for stop in probe.stops):

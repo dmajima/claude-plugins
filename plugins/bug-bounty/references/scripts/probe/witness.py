@@ -10,8 +10,6 @@
 #   環境の不備の検出として扱う（SC-7）
 # B25 `probe prepare --run <R>`: 停止ファイル（2 か所）と送る前の門を確かめてから nonce を発行し、probe run の命令と
 # Bash の timeout（next の timeout_ms。計画の予定所要 + 余裕。上限 600,000）・停止ファイルの作り方を返す。
-# 面の関門（probe.surface_gate。Cowork は 0.1.0 では送らない）は停止ファイルの確かめより前に見る（送らない面では、残った
-# 停止ファイルで手順を止めず、retest は静的の再検査の続き〔after_steps〕へ進める。U12）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -24,7 +22,7 @@ from datetime import timedelta
 
 import probe
 import scope as scope_common
-from core import BBError, jsonio, output, paths, safe_io, schema, window
+from core import BBError, jsonio, output, paths, reasons, safe_io, schema, window
 from core import deps as deps_mod
 from scope import plan as plan_mod
 from runlog import run_log
@@ -299,24 +297,22 @@ def prepare(deps, run_id, nt=None):
     cmd = "probe prepare"
     ctx = probe.Context(deps, run_id)
     plan_hash = ctx.approval.get("plan_hash") if isinstance(ctx.approval, dict) else None
-    result = probe.surface_gate(ctx)
-    if result is None:
-        present = probe.stop_present(deps, ctx.session_id)
-        if present:
-            return probe.leftover_envelope(cmd, run_id, present, nt)
-        if schema.matches(schema.PLAN_HASH, plan_hash):
-            result = probe.gate(ctx, plan_hash)
-        else:
-            result = probe.Gate(["NOT_APPROVED"], "approval_" + str(ctx.approval_status))
-        if result.ok and result.env_class != "local" and ctx.window_sid is None:
-            # 窓が無い（期限切れ・未確認）と、フックが握手を書けない。local 以外は送らない
-            result = probe.Gate(["HOOK_NOT_CONFIRMED"], "no_window", result.dynamic, result.label, result.env, result.env_class)
+    present = probe.stop_present(deps, ctx.session_id)
+    if present:
+        return probe.leftover_envelope(cmd, run_id, present, nt)
+    if schema.matches(schema.PLAN_HASH, plan_hash):
+        result = probe.gate(ctx, plan_hash)
+    else:
+        result = probe.Gate(["NOT_APPROVED"], "approval_" + str(ctx.approval_status))
+    if result.ok and result.env_class != "local" and ctx.window_sid is None:
+        # 窓が無い（期限切れ・未確認）と、フックが握手を書けない。local 以外は送らない
+        result = probe.Gate(["HOOK_NOT_CONFIRMED"], "no_window", result.dynamic, result.label, result.env, result.env_class)
     next_after = after_steps(ctx)
     if not result.ok:
-        stop, ordered = probe.not_sent_stop(result.codes, detail=result.detail)
+        stop, ordered = probe.not_sent_stop(result.codes)
         log_event(deps, ctx, "probe_refused", {"stage": "prepare", "code": ordered[0], "detail": result.detail}, quiet=True)
         data = {"prepared": False, "detail": result.detail, "plan_hash": plan_hash if schema.matches(schema.PLAN_HASH, plan_hash) else None}
-        display = probe.not_sent_lines(stop, retest=run_mode(ctx) == "retest")
+        display = reasons.display_lines(stop)
         return output.envelope(cmd, run_id, 0, stop=stop, reasons=ordered, display=display, next_=next_after, data=data)
     nonce, record, where = issue(deps, ctx, plan_hash, result.env_class)
     dynamic = result.dynamic

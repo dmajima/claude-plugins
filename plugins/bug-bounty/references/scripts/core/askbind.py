@@ -16,10 +16,8 @@
 #   使用済みの印: control/{session_id}/answers-used/{tool_use_id}.json（bb.answer-used/1。reason は bound〔B12 が結び付けた〕か
 #   reissued〔質問の出し直しで捨てた回答。LD-95 の (5)〕。O_EXCL で作る。消すのは B31）。
 #   2 つの置き場所の組み立て（answers_dir・answer_path・answers_used_dir・answers_used_path）はこのモジュールだけに置く
-# - 記録の時刻の条件（LD-95 の (4)）: 発行の時刻 ≤ recorded_at、窓の確認の時刻 ≤ recorded_at、recorded_at ≤ 今（ミリ秒の単位で比べる）
-# - 分かれた形（Cowork。記録を書くフックは端末、読む B12 は仮想マシン。LD-117 の (3)(4)）: 呼び手が時計の幅（skew_s。面の表の
-#   cowork.skew_tolerance_s）と読み直しの上限（retry_ms。cowork.read_retry_ms）を渡す。時刻の 3 つの比べに幅を置き、その発行への
-#   記録が無ければ surface.READ_RETRY_INTERVAL_MS おきに最長 retry_ms 読み直す。CLI・Code の面は両方 0（今のまま）
+# - 記録の時刻の条件（LD-95 の (4)）: 発行の時刻 ≤ recorded_at、窓の確認の時刻 ≤ recorded_at、recorded_at ≤ 今（ミリ秒の単位で比べる）。
+#   記録を書くフックと読む B12 は同じ端末で動くので、時計の幅を置かず、読み直さない
 # - 対話の昇格（12-desktop-cowork-design の 3.2.2・LD-113）: 確認中（attended の provisional が真）の最初の回答が結び付いたら、
 #   attended を attended_bound（bound に tool_use_id・問のハッシュ・step・時刻）にする（bound_attended）。使うたびに根拠
 #   （回答の記録・使用済みの印・窓の確認の時刻より後）を照らし（basis_problem）、外れたら確認中に戻す（provisional_again。
@@ -34,9 +32,8 @@ if hasattr(sys.stderr, "reconfigure"):
 import itertools
 import os
 import unicodedata
-from datetime import timedelta
 
-from core import jsonio, paths, safe_io, schema, surface
+from core import jsonio, paths, safe_io, schema
 
 RECORD_SCHEMA = "bb.answer-record/1"
 USED_SCHEMA = "bb.answer-used/1"
@@ -519,39 +516,14 @@ def _time_or_none(text):
         return None
 
 
-def _width(skew_s):
-    """時計の幅（0〜60 秒の整数だけ。ほかは 0 = 幅なし）"""
-    if isinstance(skew_s, bool) or not isinstance(skew_s, int) or not 0 <= skew_s <= 60:
-        return timedelta(0)
-    return timedelta(seconds=skew_s)
+def within(at, lower, now):
+    """記録の時刻 at が「lower の並び（発行・窓の確認）のどれ ≤ at」かつ「at ≤ now」か（どれも datetime）"""
+    return all(item <= at for item in lower) and at <= now
 
 
-def within(at, lower, now, skew_s=0):
-    """記録の時刻 at が「lower の並び（発行・窓の確認）のどれ ≤ at」かつ「at ≤ now」か（どれも datetime。分かれた形は
-    skew_s 秒の幅を両方の向きに置く。LD-117 の (4)）"""
-    width = _width(skew_s)
-    return all(item - width <= at for item in lower) and at <= now + width
-
-
-def read_again(deps, read, retry_ms=0):
-    """read() が空でない値を返すまで、surface.READ_RETRY_INTERVAL_MS おきに最長 retry_ms 読み直す（retry_ms が 0 なら 1 回。
-    分かれた形の共有のフォルダの遅れ。LD-117 の (3)）。待ちは deps.sleep で、待った合計で数える"""
-    found = read()
-    if isinstance(retry_ms, bool) or not isinstance(retry_ms, int) or retry_ms <= 0:
-        return found
-    waited = 0
-    while not found and waited < retry_ms:
-        pause = min(surface.READ_RETRY_INTERVAL_MS, retry_ms - waited)
-        deps.sleep(pause / 1000.0)
-        waited += pause
-        found = read()
-    return found
-
-
-def fresh_records(deps, sid, question_hash, issued_at, window_at, skew_s=0):
+def fresh_records(deps, sid, question_hash, issued_at, window_at):
     """その発行への記録: 問のハッシュが一致し、発行の時刻 ≤ recorded_at・窓の確認の時刻 ≤ recorded_at・recorded_at ≤ 今
-    （ミリ秒の単位。窓の前に置いた記録と、未来の時刻の記録を数えない。LD-95 の (4)）。時刻が読めなければ空。
-    skew_s は分かれた形の時計の幅（記録の時刻は端末の時計、ほかは仮想マシンの時計）"""
+    （ミリ秒の単位。窓の前に置いた記録と、未来の時刻の記録を数えない。LD-95 の (4)）。時刻が読めなければ空"""
     issued = _time_or_none(issued_at)
     opened = _time_or_none(window_at)
     if issued is None or opened is None:
@@ -562,20 +534,19 @@ def fresh_records(deps, sid, question_hash, issued_at, window_at, skew_s=0):
         if doc["questions_sha256"] != question_hash:
             continue
         at = jsonio.parse_iso_utc(doc["recorded_at"])
-        if within(at, (issued, opened), now, skew_s):
+        if within(at, (issued, opened), now):
             found.append(doc)
     return found
 
 
-def bind(deps, sid, question_hash, issued_at, window_at, expected, run_id, step, skew_s=0, retry_ms=0):
+def bind(deps, sid, question_hash, issued_at, window_at, expected, run_id, step):
     """inbox の回答（expected: selection_item の問の順の並び）に結び付く記録を探し、使用済みにする。(記録, None) か
     (None, 理由)。window_at は窓の確認の時刻（実行の状態の hook.at）。理由は NOT_BOUND のどれか: 窓のセッションが無い
     （no_session）・その発行への記録（fresh_records）が無い（missing）・どれも使用済み（used）・未使用のものが 2 件以上
-    （duplicate。同じ質問を 2 回以上出した。選ばせない）・複数選択の回答を選択肢に分けられない（unparsed）・回答が一致しない（mismatch）。
-    skew_s・retry_ms は分かれた形の時計の幅と読み直しの上限（CLI・Code の面は 0）。読み直すのは、その発行への記録が無いときだけ"""
+    （duplicate。同じ質問を 2 回以上出した。選ばせない）・複数選択の回答を選択肢に分けられない（unparsed）・回答が一致しない（mismatch）"""
     if not schema.is_session_id(sid):
         return None, "no_session"
-    found = read_again(deps, lambda: fresh_records(deps, sid, question_hash, issued_at, window_at, skew_s), retry_ms)
+    found = fresh_records(deps, sid, question_hash, issued_at, window_at)
     if not found:
         return None, "missing"
     unused = [doc for doc in found if not is_used(deps, sid, doc["tool_use_id"])]
@@ -593,14 +564,14 @@ def bind(deps, sid, question_hash, issued_at, window_at, expected, run_id, step,
     return doc, None
 
 
-def discard(deps, sid, question_hash, issued_at, window_at, run_id, step, skew_s=0):
+def discard(deps, sid, question_hash, issued_at, window_at, run_id, step):
     """同じ step の質問を出し直すときに、前の発行への未使用の記録を使用済み（reissued。中止の扱い）にする（LD-95 の (5)。
-    捨てた回答を後で結び付けない）。印を付けた tool_use_id の並び（窓のセッションが無ければ空）。skew_s は bind と同じ幅
-    （bind が数える記録を、捨てる側も数える）"""
+    捨てた回答を後で結び付けない）。印を付けた tool_use_id の並び（窓のセッションが無ければ空）。数える記録は bind と同じ
+    （fresh_records）"""
     if not schema.is_session_id(sid):
         return []
     discarded = []
-    for doc in fresh_records(deps, sid, question_hash, issued_at, window_at, skew_s):
+    for doc in fresh_records(deps, sid, question_hash, issued_at, window_at):
         if not is_used(deps, sid, doc["tool_use_id"]) and mark_used(deps, sid, doc["tool_use_id"], run_id, step, reason="reissued"):
             discarded.append(doc["tool_use_id"])
     return discarded
@@ -668,11 +639,11 @@ def provisional_again(attended, problem):
     }
 
 
-def basis_problem(deps, sid, attended, window_at, run_id, skew_s=0, retry_ms=0):
+def basis_problem(deps, sid, attended, window_at, run_id):
     """attended_bound の根拠の照らし直し（12 の 3.2.2 の 6。窓が開いていることは呼び手が照らす）。None（根拠がある）か
     REBIND_PROBLEMS の理由: bound の欄の形が違う（bound_invalid）・その tool_use_id の回答の記録が無い・読めない・問のハッシュが
     違う（record_missing）・使用済みの印が無い・B12 の結び付けの印でない・別の実行か step の印（used_missing）・記録・印・結び付けの
-    時刻が窓の確認の時刻より前（before_window。記録の時刻は端末の時計なので分かれた形は skew_s の幅）"""
+    時刻が窓の確認の時刻より前（before_window）"""
     if not is_bound(attended) or not schema.is_session_id(sid):
         return "bound_invalid"
     opened = _time_or_none(window_at)
@@ -680,7 +651,7 @@ def basis_problem(deps, sid, attended, window_at, run_id, skew_s=0, retry_ms=0):
         return "before_window"
     bound = attended["bound"]
     tool_use_id = bound["tool_use_id"]
-    record = read_again(deps, lambda: read_record(deps, sid, tool_use_id), retry_ms)
+    record = read_record(deps, sid, tool_use_id)
     if record is None or record["questions_sha256"] != bound["question_sha256"]:
         return "record_missing"
     used = read_used(deps, sid, tool_use_id)
@@ -689,6 +660,6 @@ def basis_problem(deps, sid, attended, window_at, run_id, skew_s=0, retry_ms=0):
     recorded = jsonio.parse_iso_utc(record["recorded_at"])
     used_at = _time_or_none(used["used_at"])
     bound_at = _time_or_none(bound["bound_at"])
-    if recorded + _width(skew_s) < opened or used_at is None or used_at < opened or bound_at is None or bound_at < opened:
+    if recorded < opened or used_at is None or used_at < opened or bound_at is None or bound_at < opened:
         return "before_window"
     return None

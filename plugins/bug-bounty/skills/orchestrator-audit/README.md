@@ -20,7 +20,7 @@
 - `/bug-bounty:audit [target-path]`
 - `/bug-bounty:retest [finding-id]`（対象のフォルダは `target=` で指定できます）
 
-スキルの frontmatter に `disallowed-tools` があるため、スキルの起動そのものが権限の確認になることがあります（対話のセッションでは確認が表示されます）。CI での扱いは「CI と点検のルーチンでの起動」を参照してください。
+スキルの frontmatter に `disallowed-tools` があるため、スキルの起動そのものが権限の確認になることがあります（対話のセッションでは確認が表示されます）。CI での扱いは「CI での起動」を参照してください。
 
 ## 利用方法（基本）
 
@@ -73,7 +73,7 @@ audit の流れ（対話・自分または自社の資産の初回）:
 
 保存先は、作業ディレクトリがリポジトリならそのルートの `.claude/.local/plugins/bug-bounty/`（`.gitignore` で除外されているとき）、それ以外は `~/.claude/.local/plugins/bug-bounty/` です。実行のたびに表示されます。
 
-## CI と点検のルーチンでの起動
+## CI での起動
 
 入口のスキル（本スキル）は `disallowed-tools` を持つため、起動が権限の確認になります。実機の確認（Claude Code 2.1.317）では、承認する人がいない `claude -p` の acceptEdits で起動が止められ、auto・bypassPermissions では許されました。CI で使うときは次を満たしてください。
 
@@ -83,7 +83,7 @@ audit の流れ（対話・自分または自社の資産の初回）:
 4. 承認記録つきの範囲（scope）が要ります。作業ディレクトリが対象の配下なら、対話で記録した設定の基準も要ります。使い捨ての CI では基準のハッシュを CI の secrets か変数で渡し、workflow のファイルに書かないでください。作業ディレクトリを対象の外にして `target=` に対象の絶対パスを渡す構成なら、基準は要りません
 5. CI の構成（基準のハッシュの渡し方・作業領域から対象を絶対パスで指定する形）は、プラグインの README の「CI での利用」と「入口のスキルの起動と事前承認」の節を参照してください
 
-点検のルーチン（`bug-bounty:maintain-references`）の起動の設定は、そのスキルの README を参照してください。
+参照資料の点検（`/bug-bounty:check-refs` が起動する `bug-bounty:maintain-references`）を `-p` で実行するときの設定は、そのスキルの README を参照してください。
 
 ## 動作要件
 

@@ -769,29 +769,14 @@ class Main(GuardBase):
                 code, err = self.run_main(argv, hook_input("Read", {}))
                 self.assertEqual(code, 2)
                 self.assertIn("引数の形", err)
-        self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X", None, {}))
-        self.assertEqual(guard.parse_args(good + ["--remain", "19"]), ("window", SID, "", 19, {}))
-        self.assertEqual(guard.parse_args(good + ["--remain", "0"]), ("window", SID, "", 0, {}))
-        # 分かれた形の canary の段（split）だけが --remain と --base・--client・--project・--cwd・--skip（1〜12 個）を受け付ける
-        # （--client の - は版が読めなかった。--project・--cwd の - は候補が使えなかった。M-2・L-4）
-        DRIVE = "C" + ":"  # ドライブ文字の綴りは組み立てる
-        DRIVE_W = DRIVE + "/w/.claude/.local/plugins/bug-bounty"
-        split = ["--phase", "split", "--sid", SID, "--env-flags", "B", "--remain", "24", "--base", DRIVE_W, "--client", "-",
-                 "--project", DRIVE + "/w", "--cwd", "-", "--skip", DRIVE + "/w", "--skip", "/tmp/w"]
-        self.assertEqual(guard.parse_args(split), ("split", SID, "B", 24, {"base": DRIVE_W, "client": None, "project": DRIVE + "/w", "cwd": None,
-                                                                           "skips": [DRIVE + "/w", "/tmp/w"]}))
-        client = split[:11] + ["2.1.330 (Claude Code)"] + split[12:]
-        self.assertEqual(guard.parse_args(client)[4]["client"], "2.1.330 (Claude Code)")
-        self.assertEqual(guard.parse_args(split[:13] + ["-"] + split[14:])[4]["project"], None)
-        twelve = split[:16] + sum((["--skip", "/s%d" % index] for index in range(12)), [])
-        self.assertEqual(len(guard.parse_args(twelve)[4]["skips"]), 12)
-        self.assertEqual(guard.parse_args(split[:-2])[4]["skips"], [DRIVE + "/w"])
-        for argv in (split[:6] + split[8:], split[:16], split[:11] + ["x" * (guard.CLIENT_LINE_MAX + 1)] + split[12:],
-                     split[:9] + [""] + split[10:], split[:13] + [""] + split[14:], split[:15] + [""] + split[16:],
-                     good + ["--remain", "19", "--base", "x", "--client", "-"], split + ["x"], split + ["--skip"], twelve + ["--skip", "/s12"],
-                     split[:17] + ["relative"] + split[18:], split[:17] + ["/"] + split[18:], split[:17] + [DRIVE + "/a" + chr(34)] + split[18:],
-                     split[:17] + ["/a" + chr(92) + "b"] + split[18:], split[:17] + ["/a" + chr(10)] + split[18:], split[:16] + ["--other", "/x"] + split[18:],
-                     split[:12] + ["--cwd", "-", "--project", DRIVE + "/w"] + split[16:]):
+        self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X", None))
+        self.assertEqual(guard.parse_args(good + ["--remain", "19"]), ("window", SID, "", 19))
+        self.assertEqual(guard.parse_args(good + ["--remain", "0"]), ("window", SID, "", 0))
+        # LD-133: 分かれた形の canary の段（split）と、その段だけの引数（--base・--client・--project・--cwd・--skip）は受け付けない
+        for argv in (["--phase", "split", "--sid", SID, "--env-flags", "B", "--remain", "24"],
+                     ["--phase", "split", "--sid", SID, "--env-flags", "B"],
+                     good + ["--remain", "19", "--base", "x", "--client", "-"],
+                     good + ["--project", "/w"], good + ["--cwd", "-"], good + ["--skip", "/tmp/w"]):
             with self.subTest(argv=argv):
                 self.assertIsNone(guard.parse_args(argv))
         self.assertEqual(self.run_main(good + ["--remain", "19"], hook_input("Read", {}))[0], 0)

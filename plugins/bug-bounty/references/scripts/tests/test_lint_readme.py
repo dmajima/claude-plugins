@@ -4,6 +4,8 @@
 出典と帰属・ライセンス）と、冒頭の節と各節の固定文の逐語、出典と帰属の必須の項目、再配布の語を確かめる。
 LD-90 の (2) の固定文（法的な位置付けの FT-D2・FT-D3、出典と帰属の FT-C3、ライセンスの FT-D1）は rd-012〜rd-020 の行: 欠ける・
 言い換えた・別の節にある・改行で割った・ライセンスの節が無い・正本に ID が無い（fail-closed）。
+rd-021〜rd-024 の行: commands/ のコマンドが README に「/プラグインの名前:コマンドの名前」で書かれているか（無い・長い名前の一部だけ・
+2 つのうち 1 つだけ）。
 実物の README への適用は LD-64 によりタスク 10（README の整備）で有効にした（APPLY_TO_DISTRIBUTION は True）。
 """
 import sys
@@ -123,6 +125,12 @@ ROWS = (
     ("rd-018", tree(drop_section("ライセンス")), ["readme.attribution", "readme.section"]),
     ("rd-019", tree(move_to("FT-D2", "通信とデータの扱い")), ["readme.fixed_text"]),
     ("rd-020", dict(tree(), **{fixed_text.BOOK: book_without("FT-D1")}), ["readme.fixed_text"]),
+    # commands/ のコマンドは README に「/プラグインの名前:コマンドの名前」で書く（参照資料の点検のコマンドを足したときに入れた）
+    ("rd-021", dict(tree(), **{"commands/check-refs.md": "x\n"}), ["readme.command"]),
+    ("rd-022", dict(tree(lambda text: text + "\n参照資料の点検は `/bug-bounty:check-refs` で行う。\n"), **{"commands/check-refs.md": "x\n"}), []),
+    ("rd-023", dict(tree(lambda text: text + "\n`/bug-bounty:check-refs-all` で行う。\n"), **{"commands/check-refs.md": "x\n"}), ["readme.command"]),
+    ("rd-024", dict(tree(lambda text: text + "\n`/bug-bounty:audit` で行う。\n"),
+                    **{"commands/audit.md": "x\n", "commands/retest.md": "x\n"}), ["readme.command"]),
 )
 
 

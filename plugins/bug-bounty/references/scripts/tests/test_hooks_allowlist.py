@@ -4,9 +4,9 @@
 # - guard.sh の定数（高速許可・B32 の REST・entry_relative）が JSON と一致すること
 # - hooks.json の形（shell bash・PreToolUse と PostToolUse は timeout 30・SessionStart と SessionEnd は 10〔LD-121 の (4)〕・一段目の
 #   ホームの規則〔LD-120 の (1)〕）と、onFailure を使わないこと（OP-11）
-# - guard.sh のシェルの道具の名前・側・鍵の一覧と締め切りの定数が、許可名の /2 の command_tools と guard.py と同じこと
-# - LD-129 の (4): 進捗の道具（progress_tools）を、guard.py が fast_path と同じく読み込み、guard.sh の bash の段（窓の中・封印のモード・
-#   錨のある窓）も高速経路で通すこと
+# - guard.sh のシェルの道具の名前・鍵の一覧と締め切りの定数が、許可名の /2 の command_tools と guard.py と同じこと
+# - LD-129 の (4)・LD-133 の (A)（x20 の M3）: 進捗の道具（progress_tools）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が
+#   progress_entrypoints（claude-desktop）のときだけ、guard.py と guard.sh の bash の段（窓の中の高速経路・封印のモード）が通すこと
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -29,7 +29,7 @@ from core import askbind, envpolicy, paths, schema, surface, window  # noqa: E40
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
 from test_entry_bbsh import BASH  # noqa: E402  （Git Bash か POSIX の bash の探し方は bb.sh の試験と同じ）
-from test_hooks_guard import RUN, SID, GuardBase, hook_input  # noqa: E402  （窓と封印の偽物は guard の試験と同じ）
+from test_hooks_guard import ROOT, RUN, SID, GuardBase, hook_input  # noqa: E402  （窓と封印の偽物は guard の試験と同じ）
 
 PLUGIN = paths.plugin_root()
 ALLOWLIST = os.path.join(PLUGIN, "references", "safety", "window-allowlist.json")
@@ -122,30 +122,37 @@ class AllowlistFile(unittest.TestCase):
 
 
 class ProgressTools(GuardBase):
-    """LD-129 の (4): progress_tools の 2 つの名前を、guard.py が fast_path と同じく読み込んで通す（窓の中は allow.fast、封印のモードは
-    allow.sealed_fast。パスの欄を持たないので入力によらない）。同じ面の Desktop の道具のほかの名前（mcp__ccd_session__ など）は今のまま
-    止める。guard.py は編集しない（読み込みの作りの試験）"""
+    """LD-129 の (4)・LD-133 の (A)（x20 の M3）: progress_tools の 2 つの名前は、フックの環境の CLAUDE_CODE_ENTRYPOINT が
+    progress_entrypoints（claude-desktop）と完全に同じときだけ、窓の中（allow.fast）と封印のモード（allow.sealed_fast）で通す（パスの欄を
+    持たないので入力によらない）。ほかの面（cli・sdk-cli・値が無い・大文字小文字や空白の違う値）では、窓の中は許可の一覧の外
+    （deny.not_allowed）、封印のモードは止める（deny.sealed）。同じ面の Desktop の道具のほかの名前（mcp__ccd_session__ など）は面によらず止める"""
 
     NAMES = ("mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up")
     # 観測した入力の鍵（vchecks/D の bbv-d の記録の Pre の tool_input）
     INPUTS = {"mcp__ccd_turn__update_plan": {"items": [{"content": "x", "status": "pending"}], "scope": "turn", "advance": True},
               "mcp__ccd_turn__wrap_up": {"recap": "x"}}
+    DESKTOP = {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop"}
+    OTHERS = ({}, {"CLAUDE_CODE_ENTRYPOINT": "cli"}, {"CLAUDE_CODE_ENTRYPOINT": "sdk-cli"}, {"CLAUDE_CODE_ENTRYPOINT": "Claude-Desktop"},
+              {"CLAUDE_CODE_ENTRYPOINT": " claude-desktop"}, {"CLAUDE_CODE_ENTRYPOINT": ""}, {"CLAUDE_CODE_ENTRYPOINT": "claude-desktop-x"})
 
-    def test_loaded_like_fast_path(self):
+    def decide_env(self, raw, env):
+        return guard.decide_window(raw, SID, self.deps.replace(env=env), ROOT, self.allow)
+
+    def test_loaded_as_progress_tools(self):
         data = read_json(ALLOWLIST)
         allow = guard.Allowlist(data)
         for name in self.NAMES:
             with self.subTest(name=name):
-                self.assertIn(name, allow.fast)
+                self.assertIn(name, allow.progress)
+                self.assertNotIn(name, allow.fast)
                 self.assertIn(name, allow.names)
-                self.assertIn(name, allow.names_for("vm"))
                 self.assertNotIn(name, allow.always_deny)
                 self.assertNotIn(name, allow.conditional)
-                self.assertIsNone(allow.table.side_of(name))
                 self.assertEqual(allow.table.file_paths(name), ())
                 self.assertNotIn(name, guard.PATH_FIELDS)
-        # 許可名の /2 の規則（fast_path・進捗・常に止めるの重なり）にも合う
+        # 許可名の /2 の規則（fast_path・進捗・常に止めるの重なり・progress_entrypoints）にも合う
         self.assertEqual(surface.allowlist_errors(data), [])
+        self.assertEqual(data["progress_entrypoints"], ["claude-desktop"])
         # 進捗の道具の名前を常に止める道具に入れた許可名は読めない
         broken = read_json(ALLOWLIST)
         broken["always_deny"].append(self.NAMES[0])
@@ -157,52 +164,62 @@ class ProgressTools(GuardBase):
         for name in self.NAMES:
             for tool_input in (self.INPUTS[name], {}, {"items": "x", "recap": 1}):
                 with self.subTest(name=name, tool_input=tool_input):
-                    self.assertEqual(self.decide(hook_input(name, tool_input)).code, "allow.fast")
+                    self.assertEqual(self.decide_env(hook_input(name, tool_input), self.DESKTOP).code, "allow.fast")
+            for env in self.OTHERS:
+                with self.subTest(name=name, env=env):
+                    self.assertEqual(self.decide_env(hook_input(name, self.INPUTS[name]), env).code, "deny.not_allowed")
         for other in ("mcp__ccd_session__mark_chapter", "mcp__ccd_turn__other", "mcp__ccd_session_mgmt__set_session_permission_mode"):
             with self.subTest(other=other):
-                self.assertEqual(self.decide(hook_input(other, {})).code, "deny.not_allowed")
-        # 封印のモード（窓を閉じた後）でも通す
+                self.assertEqual(self.decide_env(hook_input(other, {}), self.DESKTOP).code, "deny.not_allowed")
+        # 封印のモード（窓を閉じた後）でも、Desktop の面だけで通す
         window.close_window(self.deps, SID)
         window.create_seal(self.deps, SID, RUN)
         for name in self.NAMES:
             with self.subTest(sealed=name):
-                self.assertEqual(self.decide(hook_input(name, self.INPUTS[name])).code, "allow.sealed_fast")
-        self.assertEqual(self.decide(hook_input("mcp__ccd_session__mark_chapter", {})).code, "deny.sealed")
+                self.assertEqual(self.decide_env(hook_input(name, self.INPUTS[name]), self.DESKTOP).code, "allow.sealed_fast")
+            for env in self.OTHERS:
+                with self.subTest(sealed=name, env=env):
+                    self.assertEqual(self.decide_env(hook_input(name, self.INPUTS[name]), env).code, "deny.sealed")
+        self.assertEqual(self.decide_env(hook_input("mcp__ccd_session__mark_chapter", {}), self.DESKTOP).code, "deny.sealed")
 
     @unittest.skipIf(BASH is None, "環境: bash が見つからない")
-    def test_bash_stage_passes_them(self):
-        # guard.sh の bash の段だけで決まる所（窓の中の高速経路・封印のモード〔guard_sealed〕・錨のある窓〔guard_anchored_window〕）でも、
-        # 2 つの名前は高速経路の 0 で通り、ほかの mcp__ccd_ の名前は通さない（封印のモードは 2、錨のある窓は錨の python の確かめで 2）。
-        # 関数の定義だけを読み込み（source guard.sh --source-only）、先頭 4 KB の入力を直に渡す（test_hooks_seal の SealedParity と同じ）
-        tools = [(name, self.INPUTS[name], "0") for name in self.NAMES] + [("mcp__ccd_session__mark_chapter", {}, "2"), ("mcp__ccd_turn__other", {}, "2")]
+    def test_bash_stage_follows_the_entrypoint(self):
+        # guard.sh の bash の段だけで決まる所（窓の中の高速経路・封印のモード〔guard_sealed〕）でも、2 つの名前はフックの環境の入口の値が
+        # claude-desktop のときだけ 0 で通り、ほかの面とほかの mcp__ccd_ の名前は通さない。印の無い窓の中（高速経路に乗らない呼び出し）は
+        # 封印のモードに回る（封印を置いた基点で回す）ので、高速経路に乗らなければ 2 になる。関数の定義だけを読み込み（source guard.sh
+        # --source-only）、先頭 4 KB の入力を直に渡す（test_hooks_seal の SealedParity と同じ）
+        tools = [(name, self.INPUTS[name]) for name in self.NAMES] + [("mcp__ccd_session__mark_chapter", {}), ("mcp__ccd_turn__other", {})]
         inputs = os.path.join(self.tmp, "inputs.txt")
         with open(inputs, "w", encoding="utf-8", newline="\n") as handle:
-            for tool, tool_input, _expect in tools:
+            for tool, tool_input in tools:
                 handle.write(json.dumps(json.loads(hook_input(tool, tool_input).decode("utf-8")), ensure_ascii=False, separators=(",", ":")) + "\n")
-        base = os.path.join(self.tmp, "anchored")
+        base = os.path.join(self.tmp, "sealed-base")
+        os.makedirs(base)
+        with open(os.path.join(base, "seal.json"), "w", encoding="utf-8") as handle:
+            handle.write("{}\n")
         script = (
             'source "$GUARD_SH_PATH" --source-only || exit 3\n'
-            'GUARD_SID=%s\nGUARD_SEAL="$BASE/seal.json"\nGUARD_BASE="$BASE"\nGUARD_A_RUN=%s\n'
+            'GUARD_SID=%s\nGUARD_SEAL="$BASE/seal.json"\nGUARD_BASE="$BASE"\n'
             'while IFS= read -r h; do\n'
             '  ( GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_in_window "$BASE/window.json" ) >/dev/null 2>&1; w=$?\n'
             '  ( GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_sealed ) >/dev/null 2>&1; s=$?\n'
-            '  ( GUARD_HEAD=$h; GUARD_COMPLETE=1; GUARD_MALFORMED=; guard_head_tool; guard_anchored_window ) >/dev/null 2>&1; a=$?\n'
-            '  echo "$w $s $a"\n'
-            'done <"$INPUTS"\n' % (SID, RUN)
+            '  echo "$w $s"\n'
+            'done <"$INPUTS"\n' % SID
         )
-        env = envpolicy.child_env()
-        env.update({"GUARD_SH_PATH": os.path.join(_SCRIPTS, "hooks", "guard.sh").replace("\\", "/"), "BASE": base.replace("\\", "/"),
-                    "INPUTS": inputs.replace("\\", "/"), "CLAUDE_PLUGIN_ROOT": "/plug"})
-        done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
-        lines = done.stdout.splitlines()
-        self.assertEqual(len(lines), len(tools), done.stderr[:500])
-        for (tool, _tool_input, expect), line in zip(tools, lines):
-            window_code, sealed_code, anchored_code = line.split(" ")
-            with self.subTest(tool=tool):
-                self.assertEqual((sealed_code, anchored_code), (expect, expect))
-                if expect == "0":
-                    # 窓の中の高速経路（印を読む前に 0。ほかの名前の窓の中の判定は python の段で、上の test_window_and_sealed_decisions）
-                    self.assertEqual(window_code, "0")
+        rows = [("desktop", self.DESKTOP)] + [("other_%d" % index, env) for index, env in enumerate(self.OTHERS)]
+        for row_id, extra in rows:
+            env = envpolicy.child_env()
+            env.pop("CLAUDE_CODE_ENTRYPOINT", None)
+            env.update({"GUARD_SH_PATH": os.path.join(_SCRIPTS, "hooks", "guard.sh").replace("\\", "/"), "BASE": base.replace("\\", "/"),
+                        "INPUTS": inputs.replace("\\", "/"), "CLAUDE_PLUGIN_ROOT": "/plug"})
+            env.update(extra)
+            done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+            lines = done.stdout.splitlines()
+            self.assertEqual(len(lines), len(tools), done.stderr[:500])
+            for (tool, _tool_input), line in zip(tools, lines):
+                with self.subTest(row=row_id, tool=tool):
+                    expect = "0 0" if row_id == "desktop" and tool in self.NAMES else "2 2"
+                    self.assertEqual(line, expect)
 
 
 class GuardShellConstants(unittest.TestCase):
@@ -212,7 +229,11 @@ class GuardShellConstants(unittest.TestCase):
 
     def test_fast_path_constant(self):
         value = shell_constant(self.text, "GUARD_FAST_PATH")
-        self.assertEqual(value.split(" "), self.data["fast_path"] + self.data["progress_tools"])
+        self.assertEqual(value.split(" "), self.data["fast_path"])
+        # LD-133 の (A)（x20 の M3）: 進捗の道具と、それを通す入口の値も許可名と同じ
+        self.assertEqual(shell_constant(self.text, "GUARD_PROGRESS_TOOLS").split(" "), self.data["progress_tools"])
+        self.assertEqual(shell_constant(self.text, "GUARD_PROGRESS_ENTRYPOINTS").split(" "), self.data["progress_entrypoints"])
+        self.assertIn("${CLAUDE_CODE_ENTRYPOINT-}", self.text)
 
     def test_close_and_entry_constants(self):
         self.assertEqual(shell_constant(self.text, "GUARD_CLOSE_REST"), self.data["close_form"]["re"])
@@ -259,31 +280,28 @@ class GuardShellConstants(unittest.TestCase):
         self.assertIsNotNone(shell_constant(self.text, "GUARD_RE_SK_OTHER"))
 
     def test_command_tool_constants(self):
-        # 13-desktop-contracts の 6 章: guard.sh の GUARD_RE_CMD_HEAD の道具の名前・側の名前・鍵の一覧は、許可名の /2 の command_tools と同じ
+        # 13-desktop-contracts の 6 章: guard.sh の GUARD_RE_CMD_HEAD の道具の名前・シェルの道具の名前・鍵の一覧は、許可名の /2 の
+        # command_tools と同じ
         tools = self.data["command_tools"]
         head = shell_constant(self.text, "GUARD_RE_CMD_HEAD")
         match = re.search(r'"tool_name"\[\[:space:\]\]\*:\[\[:space:\]\]\*"\(([^)]*)\)"', head)
         self.assertIsNotNone(match)
         self.assertEqual(sorted(match.group(1).split("|")), sorted(tools))
-        for side, name in (("host", "GUARD_HOST_TOOLS"), ("vm", "GUARD_VM_TOOLS")):
-            with self.subTest(side=side):
-                self.assertEqual(shell_constant(self.text, name).split(" "), sorted(tool for tool, spec in tools.items() if spec["side"] == side))
+        self.assertEqual(shell_constant(self.text, "GUARD_SHELL_TOOLS").split(" "), sorted(tools))
         pairs = dict(item.split("=", 1) for item in shell_constant(self.text, "GUARD_INPUT_KEYS").split(" "))
         self.assertEqual(sorted(pairs), sorted(tools))
         for tool, spec in tools.items():
             with self.subTest(tool=tool):
                 self.assertEqual(pairs[tool].split(","), spec["input_keys"])
-        # 錨の無いセッションのシェル（guard.py の定数）も同じ
-        self.assertEqual(sorted(guard.COMMAND_TOOLS), sorted(tool for tool, spec in tools.items() if spec["side"] == "host"))
+        # guard.py の定数も同じ
+        self.assertEqual(sorted(guard.COMMAND_TOOLS), sorted(tools))
 
-    def test_split_constants(self):
-        # 分かれた形の canary の段: B02 の REST・候補の順（面の表の cowork.hook_base_sources）・締め切り 25 秒・版の上限
-        self.assertEqual(shell_constant(self.text, "GUARD_CANARY_REST"), self.data["canary_form"]["re"])
-        profiles = read_json(os.path.join(PLUGIN, "references", "safety", "surface-profiles.json"))
-        self.assertEqual(shell_constant(self.text, "GUARD_BASE_SOURCES").split(" "), profiles["surfaces"]["cowork"]["hook_base_sources"]["value"])
-        self.assertEqual(self.number("GUARD_SPLIT_DEADLINE_S"), 25)
-        self.assertEqual(self.number("GUARD_CLIENT_MAX_S"), 3)
-        self.assertLess(self.number("GUARD_SPLIT_DEADLINE_S"), 30)
+    def test_split_constants_are_gone(self):
+        # LD-133（U20）: Cowork の分かれた形の canary の段・錨・フックの python の部品は guard.sh に無い
+        for name in ("GUARD_VM_TOOLS", "GUARD_HOST_TOOLS", "GUARD_CANARY_REST", "GUARD_BASE_SOURCES", "GUARD_SPLIT_DEADLINE_S",
+                     "GUARD_CLIENT_MAX_S", "guard_split_main", "guard_anchored", "hookrun", "split.json", "split-window", "mcp__workspace__bash"):
+            with self.subTest(name=name):
+                self.assertNotIn(name, self.text)
 
     def test_deadline_constants(self):
         # LD-121: 締め切り 20 秒と python の予算の幅 3 秒は、bash の段と python の段で同じ。hooks.json の timeout（30 秒）より短い
@@ -353,12 +371,10 @@ class GuardShellConstants(unittest.TestCase):
 
 
 class HooksJson(unittest.TestCase):
-    # PreToolUse（窓と封印の検査。分かれた形の仮想マシンのシェルの入り口〔12 の 3.4.4〕を足して 2 本）・PostToolUse（AskUserQuestion の
+    # PreToolUse（窓と封印の検査。LD-133: Cowork の仮想マシンのシェルの入り口は外したので 1 本）・PostToolUse（AskUserQuestion の
     # 回答の記録。LD-86 の (1)）・SessionEnd と SessionStart（封印を移す・戻す。LD-87 の (3)(4)）
     EVENTS = ["PreToolUse", "PostToolUse", "SessionEnd", "SessionStart"]
-    MATCHERS = {"PreToolUse": ["*", "mcp__workspace__bash"], "PostToolUse": ["AskUserQuestion"]}
-    # 12 の 3.4.4: 仮想マシンのシェルだけの入り口（一段目なし。BASH_ENV・ENV の有無の印を split の後ろに付ける）
-    SPLIT_COMMAND = 'f="${BASH_ENV+B}${ENV+E}"; BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "split$f"'
+    MATCHERS = {"PreToolUse": ["*"], "PostToolUse": ["AskUserQuestion"]}
     # LD-121 の (4): PreToolUse と PostToolUse は 30 秒（guard.sh の締め切り 20 秒より長い）、SessionStart・SessionEnd は 10 秒のまま
     TIMEOUTS = {"PreToolUse": 30, "PostToolUse": 30, "SessionEnd": 10, "SessionStart": 10}
     # LD-120 の補い 3（LD-128 の (1)）: 4 つの一段目は同じ規則でホームを決める（guard.sh・seal.sh・bb.sh と同じ。test_hooks.sh の
@@ -391,22 +407,15 @@ class HooksJson(unittest.TestCase):
                     else:
                         # source・reason の絞り込みは seal.sh が入力で行う（matcher に頼らない）
                         self.assertEqual(sorted(entry), ["hooks"])
-                    if entry.get("matcher") == "mcp__workspace__bash":
-                        self.assertEqual(hook["command"], self.SPLIT_COMMAND)
-                    else:
-                        self.assertIn(self.HOME_RULE + "for m in ", hook["command"])
+                    self.assertIn(self.HOME_RULE + "for m in ", hook["command"])
 
-    def test_split_entry_matches_vm_tools(self):
-        # 13-desktop-contracts の 6 章: matcher が * でない PreToolUse の入り口の名前の集合は、command_tools の side が vm の名前の集合と同じ
-        tools = read_json(ALLOWLIST)["command_tools"]
-        vm = sorted(name for name, spec in tools.items() if spec["side"] == "vm")
-        entries = [entry for entry in self.data["hooks"]["PreToolUse"] if entry["matcher"] != "*"]
-        self.assertEqual([sorted(entry["matcher"].split("|")) for entry in entries], [vm])
-        # 一段目が無いので、guard.sh の split の段が L6 の条件をすべて確かめる（ほかは 0）。外部の命令と入力の読み取りを含まない
-        command = entries[0]["hooks"][0]["command"]
-        for forbidden in ("$(", "`", "read ", "cat", "python", ">", "<", "for "):
-            with self.subTest(forbidden=forbidden):
-                self.assertNotIn(forbidden, command)
+    def test_no_split_entry(self):
+        # LD-133（U20）: 道具の名前ごとの PreToolUse の入り口（Cowork の仮想マシンのシェルの段）と、錨の記録の走査は無い
+        self.assertEqual([entry["matcher"] for entry in self.data["hooks"]["PreToolUse"]], ["*"])
+        text = read_text(HOOKS_JSON)
+        for word in ("mcp__workspace__bash", "split", "Cowork"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, text)
 
     def test_no_on_failure(self):
         self.assertNotIn("onFailure", read_text(HOOKS_JSON))
@@ -430,8 +439,6 @@ class HooksJson(unittest.TestCase):
         # 封印（LD-87 の (4)）があるときも guard.sh を起動する（窓の印・pending と同じ扱い）
         self.assertIn(self.BASE + "control/*/seal.json", command)
         self.assertIn(self.BASE + "pending/*.json", command)
-        # 分かれた形の錨（12 の 3.4.4）があるときも guard.sh を起動する
-        self.assertIn(self.BASE + "control/*/split.json", command)
         # LD-132 の補い（M-1 の (b)）: /clear の持ち越しの記録（clear-handoff/ended）だけがあるときも guard.sh を起動する（封印の無いセッションの
         # サブエージェントの呼び出しを、持ち越しの封印ができる前から止める）
         self.assertIn(self.BASE + "clear-handoff/ended/*.json", command)
@@ -440,21 +447,20 @@ class HooksJson(unittest.TestCase):
         self.assert_builtins_only(command)
 
     def test_post_tool_use_command(self):
-        # 窓の印か錨があるときだけ guard.sh を post で起こす（封印・pending だけでは起こさない。記録は窓が開いているときだけ。錨の
-        # あるセッションは端末の窓の写しで判定する）
+        # 窓の印があるときだけ guard.sh を post で起こす（封印・pending だけでは起こさない。記録は窓が開いているときだけ）
         command = self.hook_of("PostToolUse")[1]["command"]
         self.assertEqual(
             command,
-            self.HOME_RULE + 'for m in %scontrol/*/window.json %scontrol/*/split.json; do if [ -e "$m" ] || [ -L "$m" ]; then '
-            'BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0' % (self.BASE, self.BASE),
+            self.HOME_RULE + 'for m in %scontrol/*/window.json; do if [ -e "$m" ] || [ -L "$m" ]; then '
+            'BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0' % self.BASE,
         )
         self.assert_builtins_only(command)
 
     def test_session_commands(self):
-        # SessionEnd は封印か錨（封印の無い錨も消す）があるとき、SessionStart は終わったセッションの封印があるとき（錨は封印と一緒に戻す）。
+        # SessionEnd は封印があるとき、SessionStart は終わったセッションの封印があるとき。
         # LD-132: /clear の持ち越しのため、SessionEnd は窓の印があるときも、SessionStart は封印・窓の印・/clear で終わったセッションの
         # 記録（clear-handoff/ended）があるときも起こす（/clear の後の新しいセッションの SessionStart が先に来ても、記録を残せるように）
-        end_globs = "control/*/seal.json %scontrol/*/window.json %scontrol/*/split.json" % (self.BASE, self.BASE)
+        end_globs = "control/*/seal.json %scontrol/*/window.json" % self.BASE
         start_globs = "sealed-ended/*.json %scontrol/*/seal.json %scontrol/*/window.json %sclear-handoff/ended/*.json" % (self.BASE, self.BASE, self.BASE)
         for event, glob, arg in (("SessionEnd", end_globs, "end"), ("SessionStart", start_globs, "start")):
             with self.subTest(event=event):

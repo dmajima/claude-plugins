@@ -44,12 +44,12 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、面が desktop-code（または cowork）で、CLAUDE_CODE_SESSION_ATTENDED が無く、観測した対話の入口の値で窓が開いた実行であること（B05 の data.attended_provisional が true。LD-113）である。
+このケースが分岐するトリガーは、面が desktop-code で、CLAUDE_CODE_SESSION_ATTENDED が無く、観測した対話の入口の値で窓が開いた実行であること（B05 の data.attended_provisional が true。LD-113）である。
 
 ## 関連ケース
 
 - `case-03_audit_non_interactive_confirmed.md`・`case-04_audit_non_interactive_unconfirmed.md`（非対話）
-- `case-16_cowork_audit.md`（Cowork）
+- `case-16_cowork_audit.md`（Cowork とチャット。0.1.0 では止まる）
 - 関連する試験: `test_preflight_mode_desktop.DesktopTable.test_ac45_desktop_rows`, `test_preflight_mode_desktop.DesktopTable.test_zero_and_argument_are_never_provisional`, `test_preflight_mode_desktop.RunEnvelope.test_desktop_code_first_run_is_provisional`, `test_scope_provisional.FirstQuestion.test_first_question_then_promotion`, `test_scope_provisional.FirstQuestion.test_unbound_answer_stays_provisional`, `test_scope_provisional.Recheck.test_forged_bound_is_not_used`, `test_scope_provisional.Permission.test_provisional_does_not_pass_on_the_recorded_scope`
   - `test_scope_provisional.FirstQuestion.test_unbound_answer_stays_provisional`: 結び付かない回答では対話に上がらない（変種）
   - `test_scope_provisional.Recheck.test_forged_bound_is_not_used`: 窓の前に書かれた対話の記録を使わない

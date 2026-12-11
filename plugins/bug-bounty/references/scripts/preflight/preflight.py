@@ -31,8 +31,6 @@
 # - 確認中（12-desktop-cowork-design の 3.2.2・LD-113）: B03 の面の判定（state.surface）・窓（state.hook と窓の印）・面の表から
 #   mode.provisional_allowed を決めて mode.decide に渡す。確認中は「質問を出してよい側」として D19 の関門を評価し（範囲の確定へ
 #   段の順を進める）、基準・承認・承諾の記録は B12 の結び付けを経るまでどの段もしない
-# - Cowork（面が cowork か基点が work。LD-126 の (2) の K1）の非対話は、登録した範囲を確認済みとして扱わない（範囲を使うたびに、
-#   その実行で結び付いた ① と ② を求める。SCOPE_UNCONFIRMED）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -410,21 +408,17 @@ def consent_codes(consent, status, today, areas=KNOWN_AREAS):
 
 
 def evaluate(attended, position, asset=None, scope_confirmed=False, config_found=False, claude_md=False,
-             env_override=False, baseline_status=None, consent_codes=(), remote_status=None, provisional=False, cowork=False):
+             env_override=False, baseline_status=None, consent_codes=(), remote_status=None, provisional=False):
     """D19（spec 5.5 の表）と 6.2 の順の判定。attended は mode の値（形の外は判別できないとして扱う）。
     asset は self・company・customer・unknown（出所不明）か None（対話の初回で未定）。
     baseline_status は baseline.compare の status（cwd が対象の配下のときだけ意味を持つ）。
     remote_status は確認済みの範囲に記録したリモートと今の対象のリモートの比較（match・changed・unknown か None）。
     非対話で changed・unknown なら、範囲を確認済みとして扱わない（SCOPE_UNCONFIRMED。F-2 の「範囲の差分があれば停止」）。
-    provisional は確認中（attended が undetermined のときだけ効く）: 「質問を出してよい側」として関門を評価する（12 の 3.2.2 の 3）。
-    cowork は Cowork の実行: 非対話は登録した範囲を確認済みとして扱わない（K1。LD-126 の (2)）"""
+    provisional は確認中（attended が undetermined のときだけ効く）: 「質問を出してよい側」として関門を評価する（12 の 3.2.2 の 3）"""
     if attended not in mode.VALUES:
         attended = mode.UNDETERMINED
     provisional = provisional is True and attended == mode.UNDETERMINED
     interactive = attended == mode.INTERACTIVE or provisional
-    cowork_rebind = bool(cowork) and not interactive and bool(scope_confirmed)
-    if cowork_rebind:
-        scope_confirmed = False
     inside = position == POSITION_INSIDE
     remote_differs = scope_confirmed and remote_status in (REMOTE_CHANGED, REMOTE_UNKNOWN)
     hits = []
@@ -488,7 +482,6 @@ def evaluate(attended, position, asset=None, scope_confirmed=False, config_found
         "asset_pending": interactive and asset is None,
         "attended": attended,
         "provisional": provisional,
-        "cowork_rebind": cowork_rebind,
         "position": position,
     }
 
@@ -604,20 +597,6 @@ def surface_profiles():
         return surface.load_profiles()
     except BBError:
         return None
-
-
-def is_cowork(state, deps=None):
-    """Cowork の実行か（B03 の面の判定の記録の面が cowork か、基点が work。deps を渡すと、起動した python の venv の場所から求めた
-    基点の種類〔core/paths.base_kind〕が work でも work。B03 を飛ばした実行の備え）。scope の is_cowork と同じ規則（preflight は
-    scope を scope.consent のほかに読まないので写しを持ち、tests/test_scope_provisional.py と test_scope_cowork.py が一致を確かめる）"""
-    record = state.get("surface") if isinstance(state, dict) else None
-    if isinstance(record, dict) and not schema.validate(record, schema.SURFACE_RECORD):
-        name, base = record["name"], record["base"]
-    else:
-        name, base = "unknown", "home"
-    if deps is not None and paths.base_kind(deps) == "work":
-        base = "work"
-    return name == "cowork" or base == "work"
 
 
 def hook_key(state, disable_all_hooks=False):
@@ -891,9 +870,8 @@ def remote_check_of(scope, current):
     return compare_remote(scope["remote"], current)
 
 
-def judge(facts, attended_value, scope, consent, current, remote=None, provisional=False, cowork=False):
-    """事実・モード・scope・承諾・リモートの比較から、今の判定と区分ごとの判定を作る（provisional は確認中、cowork は Cowork の
-    実行。evaluate に渡す）"""
+def judge(facts, attended_value, scope, consent, current, remote=None, provisional=False):
+    """事実・モード・scope・承諾・リモートの比較から、今の判定と区分ごとの判定を作る（provisional は確認中。evaluate に渡す）"""
     position = facts["position"]
     compare_result = baseline.compare(scope["config_baseline"], current) if position == POSITION_INSIDE else None
     common = {
@@ -906,7 +884,6 @@ def judge(facts, attended_value, scope, consent, current, remote=None, provision
         "baseline_status": compare_result["status"] if compare_result else None,
         "remote_status": remote["status"] if remote else None,
         "provisional": provisional,
-        "cowork": cowork,
     }
     known = scope["asset_class"] if scope["status"] == registry.FILE_OK else None
     decision = evaluate(asset=known, consent_codes=consent["codes"], **common)
@@ -1227,12 +1204,6 @@ def _detail_lines(codes, facts, compare_result, remote=None):
     return lines
 
 
-COWORK_REBIND_LINE = (
-    "Cowork では、登録した範囲を使うたびに、その実行の ①（資産区分）と ②（承認）の確認への回答が要ります。"
-    "非対話では登録した範囲を確認済みとして扱いません"
-)
-
-
 def _notice_lines(decision, facts, attended, hint=None, remote=None):
     lines = []
     # 確認中は、② の承認でリモートの差分を確かめる側（対話と同じ文）
@@ -1382,9 +1353,7 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     # 今のリモートは毎回読み（B13 が読み直さずに使う）、登録簿と一致する scope があるときだけ記録と比べる
     current_remote = read_remote(deps, target_real)
     remote = remote_check_of(scope, current_remote)
-    compare_result, decision, by_asset = judge(
-        facts, attended["value"], scope, consent, current, remote, mode.is_provisional(attended), is_cowork(state, deps)
-    )
+    compare_result, decision, by_asset = judge(facts, attended["value"], scope, consent, current, remote, mode.is_provisional(attended))
     version = client_version.resolve(deps, avoid=[target_real])
     b2 = b2_material(hook_key(state, position == POSITION_INSIDE and facts["disable_all_hooks"]), permission_mode_of(deps, run_id, win), version["display"])
     record = {
@@ -1426,8 +1395,6 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     data = _data(record, record_path(deps, run_id), decision)
     # LD-99 の (9): git を呼ばなかった理由（include・alternates・正規の形でない値・.git の受け入れの不合格・git の版など）
     head = _storage_lines(root) + git_refusal_lines(current_remote, root) + [decision["plan_line"]["text"]]
-    if decision["cowork_rebind"]:
-        head.append(COWORK_REBIND_LINE)
     entry_text = entry_of(win)
     if not decision["start"]:
         return _stop_envelope(
@@ -1468,9 +1435,7 @@ def downgrade_envelope(run_id, deps=None):
         current = record["baseline"]
         if current is not None:
             current = dict((name, value) for name, value in current.items() if name != "compare")
-        compare_result, decision, by_asset = judge(
-            record["facts"], attended["value"], scope, consent, current, remote, cowork=is_cowork(state, deps)
-        )
+        compare_result, decision, by_asset = judge(record["facts"], attended["value"], scope, consent, current, remote)
         record.update(
             {
                 "cmd": cmd,
@@ -1492,8 +1457,6 @@ def downgrade_envelope(run_id, deps=None):
     _save_attended(deps, run_id, state, attended)
     window.update_window(deps, run_id, attended=mode.window_view(attended))
     head = [mode.label(attended), "以後は非対話として扱います。質問（AskUserQuestion）・動的確認・承認が要る照会は行いません"]
-    if decision is not None and decision["cowork_rebind"]:
-        head.append(COWORK_REBIND_LINE)
     win = None
     sid, found, status = window.find_window_by_run(deps, run_id)
     if sid is not None:

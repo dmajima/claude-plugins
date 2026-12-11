@@ -2,15 +2,17 @@
 fixed_text.check_verbatim は「FT-<ID>「…」」の引用があるときに逐語を確かめるだけなので、入口のファイルに FT-SF1・FT-SF2 の文が
 「ある」ことと、置き場所をここで確かめる。
 
-表の行: 実物の 4 つの入口のファイル（skill 2 つ・コマンド 2 つ）の写しに差し替えを当てた fixture で、次を確かめる:
+表の行: 実物の 5 つの入口のファイル（skill 2 つ・コマンド 3 つ。参照資料の点検のコマンド check-refs を含む）の写しに差し替えを当てた
+fixture で、次を確かめる:
 - 本文の冒頭に FT-SF1 の文が逐語である。冒頭は frontmatter の後から、最初の構造の行（## 以下の見出し・コードの囲み・表の行）より前
   （# の見出し・地の文の段落・箇条書きは冒頭に含む）。あわせて FT-SF1 は、本文の最初の起動の指示（Skill ツール・bb-start.sh）より前にある
   （シェルの道具が無い面では、スキルの起動も B01 も試みずに止めるため）
 - 2 つの skill の本文に FT-SF2 の文が逐語である
-- 4 つのファイルの本文に、シェルの道具の 3 つの名前（Bash・PowerShell・mcp__workspace__bash）が語として書かれている
+- 5 つのファイルの本文の冒頭に、シェルの道具の数え方の文（数えるのは Bash・PowerShell の 2 つの名前だけ）がある。LD-133 で Cowork の
+  mcp__workspace__bash を数えないことにしたので、数え方に戻すと違反になる
 固定文は references/fixed-text/fixed-texts.json から読む（試験に文を書き写さない）。行の位置でなく、見出しと段落の形で冒頭を決める
 （O6 が冒頭を ## の見出しの節に移すときは、この試験の冒頭の決め方を同じコミットで直す）。
-実物: 4 つの入口のファイルで違反 0 件。
+実物: 5 つの入口のファイルで違反 0 件。
 """
 import sys
 
@@ -38,9 +40,11 @@ APPLY_TO_DISTRIBUTION = True
 
 FIXED = "references/fixed-text/fixed-texts.json"
 SKILLS = ("skills/orchestrator-audit/SKILL.md", "skills/maintain-references/SKILL.md")
-COMMANDS = ("commands/audit.md", "commands/retest.md")
+COMMANDS = ("commands/audit.md", "commands/retest.md", "commands/check-refs.md")
 ENTRY_FILES = SKILLS + COMMANDS
-SHELL_NAMES = ("Bash", "PowerShell", "mcp__workspace__bash")
+SHELL_NAMES = ("Bash", "PowerShell")
+# 冒頭の数え方の文（Cowork の mcp__workspace__bash などのほかの名前のシェルは数えない）
+COUNTED = "シェルの道具として数えるのは %s の %d つの名前だけ" % ("・".join(SHELL_NAMES), len(SHELL_NAMES))
 # 本文の起動の指示の目印（コマンドはスキルの起動、skill は B01・C1 の起動の部品）
 START_MARKERS = ("Skill ツール", "bb-start.sh")
 FENCE = "`" * 3
@@ -67,10 +71,6 @@ def opening_of(body):
             break
         lines.append(line)
     return "\n".join(lines)
-
-
-def has_word(name, text):
-    return re.search(r"(?<![A-Za-z0-9_])" + re.escape(name) + r"(?![A-Za-z0-9_])", text) is not None
 
 
 def problems(root=None):
@@ -101,9 +101,8 @@ def problems(root=None):
                 found.append((rel, "FT-SF1 が本文の最初の起動の指示より後にある"))
         if rel in SKILLS and start_text not in body:
             found.append((rel, "FT-SF2 の文が逐語で無い"))
-        for name in SHELL_NAMES:
-            if not has_word(name, body):
-                found.append((rel, "シェルの道具の名前 %s が本文に無い" % name))
+        if COUNTED not in opening_of(body):
+            found.append((rel, "本文の冒頭にシェルの道具の数え方の文が無い"))
     return found
 
 
@@ -162,8 +161,9 @@ def drop_frontmatter(text):
     return text[text.index(_FRONTMATTER_END, 3) + len(_FRONTMATTER_END):]
 
 
-def rename_vm_shell(text):
-    return text.replace("mcp__workspace__bash", "mcp__other__bash")
+def count_vm_shell(text):
+    # 数え方に Cowork の mcp__workspace__bash を戻す（LD-133 の前の文）
+    return text.replace("Bash・PowerShell の 2 つ", "Bash・PowerShell・mcp__workspace__bash の 3 つ")
 
 
 def add_prose_before_stop(text):
@@ -185,7 +185,7 @@ def change_book(text):
 
 
 def tree(changes=(), drop=()):
-    """実物の 4 つの入口のファイルと固定文の正本の写しに、(相対パス, 差し替え) を当てた fixture のファイル"""
+    """実物の 5 つの入口のファイルと固定文の正本の写しに、(相対パス, 差し替え) を当てた fixture のファイル"""
     files = real_texts()
     for rel, change in changes:
         files[rel] = change(files[rel])
@@ -195,22 +195,27 @@ def tree(changes=(), drop=()):
 
 
 A, M = SKILLS
-C, R = COMMANDS
+C, R, K = COMMANDS
 ROWS = (
     ("es-001", tree(), []),
     ("es-002", tree([(C, drop_stop)]), [(C, "本文の冒頭に FT-SF1 の文が逐語で無い")]),
     ("es-003", tree([(A, alter_stop)]), [(A, "本文の冒頭に FT-SF1 の文が逐語で無い")]),
-    ("es-004", tree([(M, move_stop_below_first_section)]), [(M, "本文の冒頭に FT-SF1 の文が逐語で無い")]),
+    # 数え方の文は FT-SF1 と同じ段落にあるので、段落ごと冒頭の外へ移すと 2 つとも違反
+    ("es-004", tree([(M, move_stop_below_first_section)]), [(M, "本文の冒頭に FT-SF1 の文が逐語で無い"), (M, "本文の冒頭にシェルの道具の数え方の文が無い")]),
     ("es-005", tree([(R, move_stop_after_start)]), [(R, "FT-SF1 が本文の最初の起動の指示より後にある")]),
     ("es-006", tree([(M, lambda text: text.replace(start_text(), ""))]), [(M, "FT-SF2 の文が逐語で無い")]),
-    ("es-007", tree([(C, rename_vm_shell)]), [(C, "シェルの道具の名前 mcp__workspace__bash が本文に無い")]),
+    ("es-007", tree([(C, count_vm_shell)]), [(C, "本文の冒頭にシェルの道具の数え方の文が無い")]),
     ("es-008", tree([(R, drop_frontmatter)]), [(R, "frontmatter の後の本文が無い")]),
     ("es-009", tree([(FIXED, change_book)]), [(rel, "本文の冒頭に FT-SF1 の文が逐語で無い") for rel in ENTRY_FILES]),
     ("es-010", tree(drop=(A,)), [(A, "ファイルが無い")]),
     ("es-011", tree(drop=(FIXED,)), [(FIXED, "FT-SF1・FT-SF2 の文を読めない")]),
     ("es-012", tree([(A, add_prose_before_stop), (C, add_prose_before_stop)]), []),
     ("es-013", tree([(M, stop_in_list_item), (R, stop_in_list_item)]), []),
-    ("es-014", tree([(A, lambda text: text.replace("PowerShell", "Power Shell"))]), [(A, "シェルの道具の名前 PowerShell が本文に無い")]),
+    ("es-014", tree([(A, lambda text: text.replace("PowerShell", "Power Shell"))]), [(A, "本文の冒頭にシェルの道具の数え方の文が無い")]),
+    # 参照資料の点検のコマンド（check-refs）も入口のファイル: スキルを起動する前に、シェルの道具が無い面で FT-SF1 だけを出して止める
+    ("es-015", tree([(K, drop_stop)]), [(K, "本文の冒頭に FT-SF1 の文が逐語で無い")]),
+    ("es-016", tree([(K, move_stop_after_start)]), [(K, "FT-SF1 が本文の最初の起動の指示より後にある")]),
+    ("es-017", tree(drop=(K,)), [(K, "ファイルが無い")]),
 )
 
 
@@ -228,9 +233,7 @@ class EntryShellStop(unittest.TestCase):
         self.assertEqual(opening_of("前\n| 表 |\n"), "前")
         self.assertIsNone(body_of("本文だけ\n"))
         self.assertEqual(body_of("---\na: b\n---\n本文\n"), "本文\n")
-        self.assertTrue(has_word("Bash", "Git Bash の"))
-        self.assertFalse(has_word("Bash", "Bashful"))
-        self.assertFalse(has_word("Bash", "mcp__workspace__bash"))
+        self.assertEqual(COUNTED, "シェルの道具として数えるのは Bash・PowerShell の 2 つの名前だけ")
 
     if APPLY_TO_DISTRIBUTION:
         def test_ld123_distribution(self):

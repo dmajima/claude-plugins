@@ -34,7 +34,7 @@
 
 | 変種 | 期待動作 |
 |---|---|
-| シェルの道具が PowerShell だけ（Bash も mcp__workspace__bash も無い） | B01 を試みず、FT-SF2 だけを出して終える（PowerShell で bash を探さない） |
+| シェルの道具が PowerShell だけ（Bash が無い） | B01 を試みず、FT-SF2 だけを出して終える（PowerShell で bash を探さない） |
 | B01 の道具の呼び出しを利用者が許可しなかった | FT-SF2 を出さない。許可されなかったことを伝えて終える |
 
 ## 分岐の根拠
@@ -44,5 +44,5 @@
 ## 関連ケース
 
 - `case-14_no_shell_tool.md`（シェルの道具が無い面。FT-SF1）
-- 関連する試験: `test_entry_split_bbsh.StartPart.test_missing_bb_sh_is_ft_sf2`, `test_entry_split_bbsh.StartPart.test_hands_over_to_bb_sh`, `test_entry_split_bbsh.StartPart.test_two_copies_are_the_same`, `test_lint_fixed_text.Verbatim.test_ac43_distribution`
-  - `test_entry_split_bbsh.StartPart.test_missing_bb_sh_is_ft_sf2`: 起動の部品が bb.sh を見つけられないとき、FT-SF2 の封筒（終了コード 13）を出す
+- 関連する試験: `test_entry_bbsh_surface.StartPart.test_missing_bb_sh_is_ft_sf2`, `test_entry_bbsh_surface.StartPart.test_hands_over_to_bb_sh`, `test_entry_bbsh_surface.StartPart.test_two_copies_are_the_same`, `test_lint_fixed_text.Verbatim.test_ac43_distribution`
+  - `test_entry_bbsh_surface.StartPart.test_missing_bb_sh_is_ft_sf2`: 起動の部品が bb.sh を見つけられないとき、FT-SF2 の封筒（終了コード 13）を出す

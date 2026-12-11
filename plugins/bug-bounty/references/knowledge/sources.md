@@ -21,9 +21,9 @@
 ## 規則
 
 - `next_review_due`: last_reviewed に review_interval_days を日数で足した日（数年の層は 3 年を 1,095 日として数える）
-- `expired`: today が next_review_due より後なら期限切れ（当日は期限内）。期限切れでも診断は止めず、報告書の「参照資料の鮮度」欄に最も古い確認日と件数を出す
+- `expired`: today が next_review_due より後なら期限切れ（当日は期限内）。期限切れでも診断は止めず、報告書の「参照資料の鮮度」の行に、最も古い確認日と、確認の目安を過ぎた資料の件数を出す（確認の間隔は出典の変わる速さで決めたもので、点検の頻度ではない）
 - `compromised_list`: 侵害版リストは期限切れでも使う
-- `last_checked`: 自動の点検日（maintain-references の点検をメンテナが確かめ、リリースで記入する）。自動点検の対象外、または未実施なら null
+- `last_checked`: 点検の日（メンテナが /bug-bounty:check-refs の報告を確かめ、リリースで記入する。定期の実行はしない）。自動点検の対象外、または未実施なら null
 - `auto_check_scope`: 0.1.0 の自動点検は、構造化された出典（JSON の API・Atom）のうち利用条件を確認できたもの（OSV・GHSA）と、上流（派生元）の新しいコミット・リリース（GitHub の API。LD-04）だけ。HTML・PDF は手動確認の枠。利用条件を確認できていない取得先は取得せず「確認不能」と報告する（付録 B 9.6 (1)）
 - `fetch_allowlist`: refresh_net の許可リストは、auto_check が true の項目の fetch_urls と、compromised.json の各項目の check_urls だけ
 
@@ -32,7 +32,7 @@
 ```mermaid
 flowchart LR
   A["sources.json（出典の固定の一覧）"] --> B{"auto_check"}
-  B -->|"true（OSV・GHSA・上流の GitHub API）"| C["refresh_net が毎月取得して版・日付だけを比べる"]
+  B -->|"true（OSV・GHSA・上流の GitHub API）"| C["refresh_net が点検のたびに取得して版・日付だけを比べる"]
   B -->|"false（HTML・PDF・利用条件が未確認）"| D["手動確認の枠（期限切れの一覧に出す）"]
   C --> E["maintain-references の報告（最終応答だけ）"]
   D --> E

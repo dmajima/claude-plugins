@@ -8,7 +8,7 @@
 
 | 項目 | 規則 |
 |---|---|
-| 命令 | 封筒の `next` の `command` の文字列をそのまま Bash で実行する。形は `bash "<ENTRY>" <REST>` で、ENTRY は B01 の封筒の `data.entry` の綴り。Bash は、その面のシェルの道具を指す（Cowork は mcp__workspace__bash に command の欄だけを入れ、timeout を入れない） |
+| 命令 | 封筒の `next` の `command` の文字列をそのまま Bash で実行する。形は `bash "<ENTRY>" <REST>` で、ENTRY は B01 の封筒の `data.entry` の綴り。Bash は、その面のシェルの道具（CLI・Desktop の Code の面の Bash）を指す |
 | 順序 | `next` に複数の命令があるときは、並んだ順に 1 つずつ実行する。前の命令の終了コードが 0 でなければ、残りを実行しない |
 | 表示 | 封筒の `display` の各行を、順序も含めて改変・要約せずに出す |
 | 値 | 件数・理由コード・送信の可否は封筒の値を使う。モデルが数え直さない・推測で補わない |
@@ -77,8 +77,6 @@
 |---|---|
 | 「N 件のパッケージが判定不能で、『該当なし』ではありません」 | 照会の失敗（タイムアウト・429・5xx・不正 JSON・ページングの途中の失敗・遮断）。理由コード LOOKUP_FAILED |
 | 「N 件のパッケージは照会していません（照会の承認がありません）」 | 承認が無い（「照会せず実行」・事前承認なし・計画と一覧の不一致）。理由コード NOT_APPROVED |
-| 「N 件のパッケージは照会していません（この版の範囲外。未照合で、『該当なし』ではありません）」 | Cowork の顧客の資産（外向きの経路に TLS の中継が無いと確かめるまで送らない）。続けて説明の 1 行と 3 要素。理由コード OUT_OF_RELEASE_SCOPE（細目 egress_tls_relay） |
-| 「Cowork では、設定（Settings > Capabilities）の外向きの許可先に api.osv.dev・api.github.com・www.cisa.gov・api.first.org が要ります（組織の管理者の設定による）」 | Cowork で LOOKUP_FAILED があったとき、最後に出る案内の 1 行 |
 | 「N 件の助言は KEV の掲載を確かめられず、『未掲載』ではありません」 | KEV を取得できなかった |
 | 「N 件の助言は EPSS の値を取得できませんでした」 | EPSS を取得できなかった |
 | 「N 件のパッケージは期限切れのキャッシュ（取得日つき）の結果です」 | 取得から 24 時間を超えたキャッシュを、古さを示して使った |
@@ -89,11 +87,10 @@
 | 欄 | 意味 |
 |---|---|
 | `results_file` | 照会の結果（`tmp/intel-results.json`）の絶対パス |
-| `counts` | packages・ok・partial・failed・not_approved・invalid・with_advisories・advisories・cache_stale・kev_listed・kev_unknown・epss_unknown・epss_missing・compromised・out_of_release_scope（0 でも常に置く） |
+| `counts` | packages・ok・partial・failed・not_approved・invalid・with_advisories・advisories・cache_stale・kev_listed・kev_unknown・epss_unknown・epss_missing・compromised（0 でも常に置く） |
 | `lookup_failed`・`reason_counts` | 判定不能の件数と、理由コードごとの件数 |
 | `query_summary` | 送った要求の数（宛先ごと）。「照会せず実行」なら 0 |
-| `approval` | `allowed`（送ってよかった宛先）と `refusal`（送らなかった理由。NOT_APPROVED・OUT_OF_RELEASE_SCOPE か null。OUT_OF_RELEASE_SCOPE のとき allowed は空） |
-| `release_scope` | null か `{"code": "OUT_OF_RELEASE_SCOPE", "detail": "egress_tls_relay"}`（Cowork の顧客の資産で照会しなかったとき。そのときだけ封筒に stop が入る） |
+| `approval` | `allowed`（送ってよかった宛先）と `refusal`（送らなかった理由。NOT_APPROVED か null。NOT_APPROVED のとき allowed は空） |
 | `via_proxy`・`netpolicy` | プロキシの有無と、宛先の判定を通したか |
 
 ## 4. 解釈（B16・B17 → Agent → Write → B20）

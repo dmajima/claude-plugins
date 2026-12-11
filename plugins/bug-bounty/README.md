@@ -17,6 +17,7 @@
 |-----|------|------|
 | `/bug-bounty:audit` | コマンド | 診断一式。範囲と承諾の確認 → 静的レビュー → 依存と公開 CVE の照合 → 設定監査 → 指摘の検証 → 報告書（要約と詳細の 2 ファイル） |
 | `/bug-bounty:retest` | コマンド | 修正後の再確認。版確認・静的の再検査と、自身・自社の検証環境（local・staging）への GET・HEAD だけの再現確認 |
+| `/bug-bounty:check-refs` | コマンド | 参照資料（知識資産と出典一覧）の鮮度の点検（メンテナ向け。リリースの前など必要なときに実行し、報告だけを返す） |
 | `orchestrator-audit` | スキル | audit と retest の入口。封筒の `next` に従って各段を進める |
 | `audit-scope` | スキル | 資産の区分・範囲・承諾・動的環境の登録 |
 | `audit-static` | スキル | 静的レビュー（IPA「安全なウェブサイトの作り方」・健康診断・10 大脅威・事案に基づく観点） |
@@ -24,12 +25,12 @@
 | `audit-deps` | スキル | lockfile の依存と OSV・GitHub Advisory・KEV・EPSS の照合 |
 | `audit-report` | スキル | 報告書の生成と表示 |
 | `audit-retest` | スキル | 修正後の再確認の手順 |
-| `maintain-references` | スキル | 知識資産と出典の鮮度の点検（月次の運用向け） |
+| `maintain-references` | スキル | 知識資産と出典の鮮度の点検（`/bug-bounty:check-refs` からだけ起動する） |
 | `static-reviewer` | エージェント | 静的レビュー（packet ごと） |
 | `config-auditor` | エージェント | 設定監査（packet ごと） |
 | `dependency-analyst` | エージェント | 照会の結果の解釈（到達性・適用の可否） |
 | `finding-verifier` | エージェント | 指摘の候補の検証（7 問の関門） |
-| `hooks/hooks.json` | フック | 診断の窓の中と、診断したセッションの封印のモードで道具の呼び出しを検査する（それ以外は bash の組み込みだけで即終了。mcp__workspace__bash の名前の道具の呼び出しでは毎回 guard.sh が起動し、自己確認の命令のときだけ判定する） |
+| `hooks/hooks.json` | フック | 診断の窓の中と、診断したセッションの封印のモードで道具の呼び出しを検査する（それ以外は bash の組み込みだけで即終了） |
 
 範囲・承諾・宛先・重大度・状態・理由コードの判定は、モデルではなくスクリプト（`references/scripts/`。Python の標準ライブラリだけ）が行います。
 
@@ -53,11 +54,11 @@ flowchart LR
 |----|------|
 | Claude Code（CLI） | 対象 |
 | Claude Desktop の Code の面（Local のセッション） | 対象。CLI と同じ手順・同じ保存先で動きます |
-| Claude Desktop の Cowork とチャット | 対象の外。今の Claude Desktop では、Cowork とチャットは 1 つの形で、クラウドで動き、フォルダの許可で手元のファイルに触れます。0.1.0 では、開始の時（session start）か canary check が止めます（SURFACE_UNSUPPORTED）。対応は 0.2.0 の予定です（予定であり約束ではありません） |
+| Claude Desktop の Cowork とチャット | 対象の外。今の Claude Desktop では、Cowork とチャットは 1 つの形で、クラウドで動き、フォルダの許可で手元のファイルに触れます。0.1.0 では検出して止めるだけです（シェルの道具が無ければ、入口がこの表の「シェルの道具が無い面」の固定文だけを出し、シェルの道具があれば、開始の時〔session start〕か canary check が SURFACE_UNSUPPORTED で止めます） |
 | クラウドのセッション（CLAUDE_CODE_REMOTE が true） | 対象の外。開始の時に止まります（SURFACE_UNSUPPORTED） |
 | ほかの面（IDE の拡張・Code の面の SSH のセッションなど、確かめていない面） | 対象の外。入口の値（CLAUDE_CODE_ENTRYPOINT）が cli・sdk-cli・claude-desktop のどれでもない（値が無いときを含む）と、開始の時か canary check で止まります（SURFACE_UNSUPPORTED） |
 | Code の面の WSL のセッション | 対象の外（プラグインを使えません） |
-| シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面 | 対象の外。診断を始めず、この面では診断を実行できない旨の固定文だけを出します（ほかの名前のシェルは数えません） |
+| シェルの道具（Bash・PowerShell）が無い面 | 対象の外。診断を始めず、この面では診断を実行できない旨の固定文だけを出します（Cowork の mcp__workspace__bash など、ほかの名前のシェルは数えません） |
 
 止まったときは、表示の「次の手段」のとおり、使える面の新しいセッションで始めてください。Cowork とチャットでは、開始の時（session start）に SURFACE_UNSUPPORTED（終了コード 10）で止まることを確かめました（確認日 2026-12-08。そこでの入口の値は「限界と未確認の点」の節）。
 
@@ -161,7 +162,12 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 |-------|-----|
 | 「このリポジトリをセキュリティ診断して」 | `orchestrator-audit`（audit） |
 | 「直したので再確認して」 | `orchestrator-audit`（retest） |
-| 「参照資料の鮮度を点検して」 | `maintain-references` |
+
+### 参照資料の点検（メンテナ向け）
+
+- 参照資料（`references/knowledge/` の知識資産と出典一覧）の鮮度は、メンテナがリリースの前など必要なときに `/bug-bounty:check-refs` で点検します（引数なし。定期の実行には登録しません）。報告（40 行以内）だけを返し、プラグインの資料・リポジトリには書き込みません。手順と報告の読み方は `references/ops/check-refs.md` にあります
+- 自然文の依頼（「参照資料の鮮度を点検して」など）では点検を始めません。コマンドを使ってください
+- 診断の報告書の冒頭には、参照資料の最も古い確認日と、確認の目安（資料ごとの確認の間隔）を過ぎた資料の件数が出ます。目安を過ぎた資料も診断に使い、その確認日より後の変化（新しい侵害版など）を含まないことがあります。新しくするには、プラグインを更新してください
 
 ## 安全機能の前提
 
@@ -247,7 +253,7 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 - 同じ session_id のセッションを 2 つの端末で開くと、先に終わった方の SessionEnd のフックが封印を移し、残った方は封印なしで続きます。診断したセッションを複数の端末で開かないでください。
 - /clear の後の封印の持ち越しは、/clear の前のセッションの終わり（SessionEnd）と新しいセッションの始まり（SessionStart）を、作業フォルダか会話の記録のフォルダ（フックの入力の transcript_path の、`~/.claude/projects/` の下の名前）と、時刻で結び付けます（フックの入力に前のセッションの ID が無いため）。cd で移った後の /clear では、前のセッションの終わりと新しいセッションの始まりで作業フォルダが違うので、会話の記録のフォルダでも結び付けます。この結び付けは、フックの入力の transcript_path が、前のセッションの終わり・新しいセッションの始まり・サブエージェントの呼び出しで、`~/.claude/projects/` の下の同じフォルダを指すことに頼ります。Claude Code 2.1.345 の Desktop の Code の面と CLI の -p で、これを確かめました（サブエージェントの呼び出しの transcript_path は、新しいセッションの会話の記録を指していました。確認日 2026-12-11）。版の更新でこの前提が外れると、cd で移った後の /clear は作業フォルダだけで結ぶ形に戻り、新しいセッションに封印が掛かりません（Claude Code の更新のたびに確かめます。`references/ops/env-guide.md` の 2.7）。会話の記録のフォルダを決められない入力は、どの記録とも結び付けます（止めすぎになる側）。新しいセッションの始まりが先に来たときは、前のセッションの終わりが来るまでの間、新しいセッションのサブエージェントの呼び出しを止めません（観測では終わりが先に来ました）。持ち越しの記録を書けないとき（制御面のフォルダの書き込みの権限が無いなど）は、後から始まる新しいセッションに封印が掛からないことがあります。SessionEnd・SessionStart のフックが動かなかったときも持ち越しません。
 - 制御面（ホーム側の基点 `~/.claude/.local/plugins/bug-bounty/` の下の control・sealed-ended・clear-handoff）は、同じ利用者のほかのプロセスからは守れません。同じ利用者で動くほかのプログラム（制限の無い別の Claude Code のセッションを含みます）は、封印や /clear の持ち越しの記録を消して封印を外すことも、記録を置いてほかのセッションを止めることもできます。
-- フックの入力から session_id を読めないときは、制御面に窓の印・封印・canary の待ち（pending）・/clear の持ち越しの記録のどれかがあれば、フックはその道具の呼び出しを止めます（どのセッションの記録かを決められないため。窓の中の window close も止まります）。session_id を読めない呼び出しは、残った記録を Claude Code の外で外すまで止まり続けます（外し方は `references/ops/incident.md` の 4 章の 2・5・7）。AskUserQuestion の回答の記録（PostToolUse）は止めず、回答も記録しません。
+- フックの入力から session_id を読めないときは、制御面に窓の印・封印・canary の待ち（pending）・/clear の持ち越しの記録のどれかがあれば、フックはその道具の呼び出しを止めます（どのセッションの記録かを決められないため。窓の中の window close も止まります）。session_id を読めない呼び出しは、残った記録を Claude Code の外で外すまで止まり続けます（外し方は `references/ops/incident.md` の 4 章の 2・5）。AskUserQuestion の回答の記録（PostToolUse）は止めず、回答も記録しません。
 - canary check（B03）の前の手順の記録（実行の状態の steps・steps_started・read_steps）は、窓が開く前のモデルが書き換えられます。B03 の前に手順を進めたかの判定は、この記録に頼ります。
 - macOS・Linux の CLI（Claude Code・Desktop の Code の面）では、ホームの上のフォルダ（/Users・/home など）で起動すると、窓を開く自己確認が記録されず、窓の中の道具の呼び出しも止まります。ホーム・ホームの下のフォルダ・/ で起動してください（Windows の CLI はホームを USERPROFILE に固定しているので、この確かめを当てません）。
 - 回答の結び付けが確かめるのは「ハーネスの AskUserQuestion が答えを返した」ことで、人が答えたことではありません（確認中から対話に上がるときも同じです）。人のいない動かし方（予定のタスクなど）は、入口の値が一覧（cli・sdk-cli・claude-desktop）に無ければ、開始の時か canary check で止まります。一覧の値で動く作りかは確かめていません。
@@ -257,7 +263,7 @@ retest も audit と同じく `target=` で対象を指定します。指摘 ID�
 ### 入口のスキルの起動と事前承認
 
 - 入口のスキル（`orchestrator-audit`・`maintain-references`）は、診断中に使わない道具（Edit・WebFetch など）を `disallowed-tools` で外しています。実機の確認（Claude Code 2.1.317）では、この起動が権限の確認になり、`-p` の acceptEdits では起動が止められ、auto・bypassPermissions では許されました。外した道具の効く範囲は、起動したターンと、そのターンのサブエージェントだけです。
-- CI（`-p`）と点検のルーチンでは、入口のスキルの起動を事前に許す設定が要ります。`--allowedTools Skill` と、名前で絞った `Skill(bug-bounty:orchestrator-audit)` で起動できることを確かめています。送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保には数えません。
+- CI（`-p`）と、`-p` で参照資料を点検するとき（`claude -p "/bug-bounty:check-refs"`）は、入口のスキルの起動を事前に許す設定が要ります。`--allowedTools Skill` と、名前で絞った `Skill(bug-bounty:orchestrator-audit)` で起動できることを確かめています。送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保には数えません。
 - `-p` の診断（`/bug-bounty:audit`・`/bug-bounty:retest`）には、権限モード auto（`--permission-mode auto`）が要ります。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/bug-bounty/work/`）への Write が Claude Code の安全確認（sensitive file）で止められ、Write の許可の規則を足しても通りませんでした。auto では、許可の規則を足さずに診断が進みました。auto には「安全機能の前提」の「権限モード」の残余のリスクが伴います（Claude Code 2.1.317。確認日 2026-11-24）。
 - acceptEdits の `-p` では、次の 3 つの許可の規則が効くことを確かめています（スキルとパスの名前で絞れます）: `Skill(bug-bounty:orchestrator-audit)`・プラグインの references の読み取りの `Read(//c/<プラグインのパス>/**)`（Windows の形）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。Skill だけを許すと、references の読み取り（作業ディレクトリの外）と bb.sh の起動が権限の確認で止められます。3 つを許しても、上の作業フォルダへの Write で止まります。
 - 最初の命令（session start）は、入口のスキルの起動の部品（`<プラグインのパス>/skills/orchestrator-audit/scripts/bb-start.sh`。点検は `skills/maintain-references/scripts/bb-start.sh`）が bb.sh に渡します。事前に許すときは、その綴りの `Bash(bash "<部品のパス>":*)` も要ります（この綴りの規則は実機で未確認です）。
@@ -341,7 +347,7 @@ plugins/bug-bounty/
 ├── README.md
 ├── LICENSE
 ├── SECURITY.md          # 脆弱性の報告の経路（非公開）と、報告に含めない情報
-├── commands/            # audit.md・retest.md
+├── commands/            # audit.md・retest.md・check-refs.md（参照資料の点検）
 ├── skills/              # 入口 orchestrator-audit と各段のスキル（各スキルに evals/。入口の 2 つのスキルに起動の部品 scripts/bb-start.sh）
 ├── agents/              # static-reviewer・config-auditor・dependency-analyst・finding-verifier
 ├── hooks/
@@ -366,7 +372,7 @@ plugins/bug-bounty/
 | 観点・seed・基準の対応 | `references/knowledge/` の JSON（JSON が正本。Markdown は写し） |
 | 固定文 | `references/fixed-text/fixed-texts.json` |
 | 送信の上限・遮断器 | `references/safety/` と `references/scripts/core/` の定数 |
-| 面ごとの事実（Claude Desktop の面の入口の値・Cowork の欄）と窓の道具の名前 | `references/safety/surface-profiles.json` と `references/safety/window-allowlist.json`（観測の記録の参照つきで observed にする。assumed が残っていないことを確かめる公開の関門は、`references/scripts/tests/test_lint_surface_gate.py` がふだんの試験で実物に当てている。0.1.0 の間は Cowork の欄と仮想マシンのシェルの道具を数えない。手順の細部は `references/scripts/checks/CLAUDE.md` の利用ルール 10） |
+| 面ごとの事実（CLI と Claude Desktop の Code の面の入口の値）と窓の道具の名前 | `references/safety/surface-profiles.json` と `references/safety/window-allowlist.json`（観測の記録の参照つきで observed にする。assumed が残っていないことを確かめる公開の関門は、`references/scripts/tests/test_lint_surface_gate.py` がふだんの試験で実物に当てている。手順の細部は `references/scripts/checks/CLAUDE.md` の利用ルール 10） |
 
 変更は、試験（`references/scripts/tests/`）と lint（`references/scripts/checks/`）を同じコミットで通してください（自己試験で確かめられます）。実行時にプラグインのフォルダのファイルを書き換えないでください。
 

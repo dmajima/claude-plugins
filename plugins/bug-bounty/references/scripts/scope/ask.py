@@ -27,14 +27,8 @@
 # - 確認中（12-desktop-cowork-design の 3.2.2・LD-113）: B11 は最初の 1 回だけ質問を発行し（state の provisional_issued に問の
 #   ハッシュと時刻を先に書く）、2 回目と、照らし直しに落ちた後は MODE_UNDETERMINED で止める。B12 は、その最初の問の回答が
 #   フックの記録と結び付いた（answer_binding: hook）ときだけ、回答を記録する前に対話（attended_bound）に上げる（scope.promote）。
-#   宛先の入力（env-url.txt）は質問ではないので、最初の質問の前でも受ける
-# - 分かれた形（Cowork）の結び付けは、時計の幅と読み直しの上限を面の表から取る（scope.boundary_tolerance。LD-117）
-# - Cowork（LD-126 の (2)(3)・U12）: ① の呼び出しに前回からの差分の問を入れる（範囲を使うたびに ① と ② を求める K1）。② は、
-#   その実行で結び付いた ① の区分だけで作り、問の文に記録の要点（区分・顧客・承諾書・期間）と、自身・自社なら対象の中の
-#   Claude Code の設定の数（tree の recorded_target_config。相対パスは隠し文字・制御文字・長さで確かめ、合わなければ数だけ）を
-#   入れ、B12 で今の記録の要点が問の文と一致するときだけ承認を記録する。顧客の資産は対象の中に設定の物が 1 つでもある（数え
-#   切れないを含む）と CWD_IN_TARGET（細目 cowork_target_config）で止める。local（127.0.0.1）の動的環境は登録しない
-#   （OUT_OF_RELEASE_SCOPE の細目 cowork_local）
+#   宛先の入力（env-url.txt）は質問ではないので、最初の質問の前でも受ける。確認中の audit は、登録した範囲があっても最初の
+#   質問を ① にし、前回からの差分の問を ① の呼び出しに入れる（scope.rebind_required）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -48,7 +42,7 @@ import unicodedata
 from datetime import timedelta
 
 import scope as common
-from core import BBError, askbind, fixedtext, hiddenchars, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema
+from core import BBError, askbind, fixedtext, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema
 from core import deps as deps_mod
 from scope import consent as consent_mod
 from scope import plan as plan_mod
@@ -96,31 +90,6 @@ PROVISIONAL_LINES = {
     "fresh": "確認中（CLAUDE_CODE_SESSION_ATTENDED が無い面）のため、この実行で出した最初の質問への回答だけを記録します",
 }
 PROVISIONAL_IMPACT = "質問を出していない・回答を記録していない（範囲・承諾・承認を変えていない）"
-# Cowork の local の拒否（U12・LD-119 の (1)。OUT_OF_RELEASE_SCOPE の細目 cowork_local）
-RELEASE_SCOPE_CODE = "OUT_OF_RELEASE_SCOPE"
-COWORK_LOCAL = "cowork_local"
-COWORK_LOCAL_LINE = "Cowork の仮想マシンの 127.0.0.1 は、端末の上の検証環境ではありません。local の動的環境を登録しません"
-COWORK_LOCAL_IMPACT = "動的環境を登録していない（送信は 0 件）"
-COWORK_LOCAL_NEXT = "local の動的確認は Claude Code の CLI か Desktop の Code の面で行う"
-# Cowork の範囲の持ち越し（K1。LD-126 の (2)）
-COWORK_ASSET_LINE = "Cowork では、登録した範囲を使うたびに、この実行の ①（資産区分）の確認への回答が要ります。① の回答がこの実行のフックの記録と結び付いていないため、計画の承認の質問を出しません"
-COWORK_POINTS_CHANGED = "範囲の記録の要点（区分・顧客・承諾書・期間）が質問の後に変わったか、読めないため、承認を記録しません。" + RESTART
-COWORK_ASSET_UNBOUND = "この実行の ①（資産区分）の回答の結び付けを確かめられないため、承認を記録しません。" + RESTART
-# Cowork の対象の中の Claude Code の設定（LD-126 の (3)・N6・N7。tree の recorded_target_config の数）
-CONFIG_SHOWN = 3
-CONFIG_PATH_MAX = 200
-# 問の文の括弧と並びの区切りに使う文字（相対パスに含まれれば出さずに数だけにする）
-_CONFIG_BREAKS = ("（", "）", "／", "・")
-TARGET_CONFIG_DETAIL = "cowork_target_config"
-TARGET_CONFIG_LINE = (
-    "Cowork では、顧客の資産の対象の中に Claude Code の設定（CLAUDE.md・CLAUDE.local.md・.claude/・.mcp.json・.claude-plugin/）が"
-    "あると診断しません（%s）"
-)
-TARGET_CONFIG_UNKNOWN = "対象の中の Claude Code の設定を数え切れていない（開始前の記録が無い・読めない・検査不能）"
-TARGET_CONFIG_NEXT = (
-    "Cowork では対象を作業フォルダの中に置くので、Claude Code の設定を含まない写しを置き直すか、Claude Code の CLI か Desktop の"
-    " Code の面で対象の外のフォルダから実行する"
-)
 # 宛先の入力の雛形。返事は行ごとに最初のコロンで見出しと値に分けるので、見出しの（…）の中にコロンを書かない
 # （雛形の行を写して値を足した返事も読めるようにする）
 ENV_URL_TEMPLATE = (
@@ -294,165 +263,12 @@ def binding_suffix(plan_doc, extra=()):
     return "（" + "／".join(parts) + "）"
 
 
-def approval_suffix(plan_doc, run_doc=None, scope_doc=None, extra=()):
-    """承認の問の文の 1 行目の末尾の結び付けの括弧（B11 の approval_text と、B12 の K1 の照らしが同じ関数で作る）。extra は
-    Cowork の記録の要点と対象の中の設定の数（K1・N7）"""
-    parts = (env_consent_text(run_doc), unbound_env_text(plan_doc, scope_doc)) + tuple(extra)
-    return binding_suffix(plan_doc, parts)
-
-
-def approval_text(plan_doc, run_doc=None, scope_doc=None, extra=()):
-    """承認の問の文: 計画本文（8 行以内）の 1 行目の末尾に必須の項目（approval_suffix）を足したもの（行の数は変えない）"""
+def approval_text(plan_doc, run_doc=None, scope_doc=None):
+    """承認の問の文: 計画本文（8 行以内）の 1 行目の末尾に必須の項目（binding_suffix。この実行で入力した検証環境の承諾の期間・
+    結び付けの無い登録の印・送信先・計画ダイジェストの先頭）を足したもの（行の数は変えない）"""
     lines = list(plan_doc["body"][:MAX_BODY_LINES])
-    lines[0] = lines[0] + approval_suffix(plan_doc, run_doc, scope_doc, extra)
+    lines[0] = lines[0] + binding_suffix(plan_doc, (env_consent_text(run_doc), unbound_env_text(plan_doc, scope_doc)))
     return "\n".join(lines)
-
-
-# ---- Cowork の範囲の持ち越し（K1）と対象の中の設定（N6・N7）----
-
-
-def scope_points(asset_class, consent_doc, consent_input):
-    """Cowork の ② の問の文に入れる、使う範囲の記録の要点（区分。顧客は顧客名・承諾書・期間。LD-126 の (2)・LD-95 の (6) の
-    形）。この実行で承諾を入力したときは入力の値、ほかは記録した承諾の値。作れなければ None"""
-    if asset_class in ("self", "company"):
-        return "記録の要点 区分 自分または自社"
-    if asset_class != "customer":
-        return None
-    if isinstance(consent_input, dict) and consent_input.get("kind") == "customer":
-        values = (consent_input.get("customer_name"), consent_input.get("document_ref"), consent_input.get("start"), consent_input.get("end"))
-    elif isinstance(consent_doc, dict) and not consent_mod.validate_consent(consent_doc) and consent_doc["asset_class"] == "customer":
-        values = (consent_doc["customer"]["name"], consent_doc["document_ref"], consent_doc["period"]["start"], consent_doc["period"]["end"])
-    else:
-        return None
-    if not all(isinstance(value, str) and value for value in values):
-        return None
-    return "記録の要点 区分 受託開発先の顧客・顧客 %s・承諾書 %s・期間 %s〜%s" % values
-
-
-def config_path_ok(rel):
-    """② の問の文に出してよい対象の中の相対パスか（N7）: 1〜200 字・隠し文字（core/hiddenchars）・制御文字・表せない文字
-    （サロゲート）・置き換えの文字（tree が隠し文字と表せない文字を U+FFFD にした印）・問の括弧と並びの区切りの文字を含まない"""
-    if not isinstance(rel, str) or not 0 < len(rel) <= CONFIG_PATH_MAX or hiddenchars.has_hidden(rel) or chr(0xFFFD) in rel:
-        return False
-    if any(unicodedata.category(ch) in ("Cc", "Cs") for ch in rel):
-        return False
-    return not any(mark in rel for mark in _CONFIG_BREAKS)
-
-
-def target_config_material(deps, run_id):
-    """開始前の記録（tree-before.json）の対象の中の Claude Code の設定の物の数え（O8 の recorded_target_config）。
-    (数か None, 先頭の相対パスか None, 数え終えたか)。数は記録が無い・読めないとき None。相対パスは先頭 CONFIG_SHOWN 件が
-    どれも config_path_ok のときだけ（1 つでも合わなければ数だけを出す）"""
-    try:
-        from tree import tree_guard
-
-        summary, problem = tree_guard.recorded_target_config(deps, run_id)
-    except (BBError, ImportError, AttributeError, TypeError, ValueError):
-        # 数えの部品や記録を読めないときは、数え切れていないとして扱う（顧客は止め、自身・自社は問の文に出す）
-        return None, None, False
-    if not isinstance(summary, dict):
-        return None, None, False
-    shown = list(summary.get("paths") or [])[:CONFIG_SHOWN]
-    if not all(config_path_ok(rel) for rel in shown):
-        shown = None
-    return summary.get("count"), shown, problem is None
-
-
-def _paths_text(count, shown):
-    if not shown:
-        return ""
-    text = "・".join(shown)
-    if count > len(shown):
-        text += " ほか %d 件" % (count - len(shown))
-    return ": " + text
-
-
-def target_config_text(count, shown, complete):
-    """自身・自社の ② の問の文に足す項目（数え終えて 0 件なら None）。数え切れていないときは、その旨と見つけた数"""
-    if not isinstance(count, int) or isinstance(count, bool):
-        return TARGET_CONFIG_UNKNOWN
-    if complete and count == 0:
-        return None
-    head = "対象の中の Claude Code の設定 %d 件" % count if complete else "対象の中の Claude Code の設定 %d 件以上（数え切れていない）" % count
-    return head + _paths_text(count, shown)
-
-
-def customer_config_stop(cmd, run_id, count, shown, complete):
-    """Cowork の顧客の資産の対象の中に設定の物がある（数え切れていないを含む）ときの停止（CWD_IN_TARGET の細目
-    cowork_target_config。LD-126 の (3)）。止めなくてよければ None"""
-    if isinstance(count, int) and not isinstance(count, bool) and complete and count == 0:
-        return None
-    if isinstance(count, int) and not isinstance(count, bool) and complete:
-        found = "%d 件%s" % (count, _paths_text(count, shown))
-    else:
-        found = TARGET_CONFIG_UNKNOWN
-    return common.stop_envelope(
-        cmd, run_id, "CWD_IN_TARGET", detail=TARGET_CONFIG_DETAIL, next_extra=TARGET_CONFIG_NEXT, display=[TARGET_CONFIG_LINE % found],
-        data={"target_config": {"count": count, "complete": bool(complete)}},
-    )
-
-
-def cowork_approval_parts(cmd, deps, run_id, asset_class, consent_doc, consent_input):
-    """Cowork の ② の問の文に足す項目（記録の要点・自身と自社の対象の中の設定の数）と、止めた封筒か None。顧客の資産は
-    対象の中に設定の物があれば（数え切れないを含む）止める（LD-126 の (3)）"""
-    points = scope_points(asset_class, consent_doc, consent_input)
-    if points is None:
-        return (), common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["顧客の承諾の記録の要点（顧客名・承諾書・期間）を読めません"])
-    count, shown, complete = target_config_material(deps, run_id)
-    if asset_class == "customer":
-        stopped = customer_config_stop(cmd, run_id, count, shown, complete)
-        return (points,), stopped
-    return (points, target_config_text(count, shown, complete)), None
-
-
-def question_text(record, qid):
-    """発行の記録の問の文（問の ID から。無ければ None）"""
-    ids = record.get("question_ids") or []
-    if qid not in ids:
-        return None
-    question = record["questions"][ids.index(qid)]
-    return question.get("question") if isinstance(question, dict) else None
-
-
-def bound_suffix(record, plan_doc):
-    """結び付いた承認の問の文の 1 行目から、計画本文の 1 行目（plan_hash で縛った計画の body の先頭）の後ろ（結び付けの括弧）を
-    位置で切り出す。対象の実体パスやリモートの値（計画本文の 1 行目に入る。対象を作った者が決められる）の中の同じ字句は、括弧の
-    項目に数えない（rev-impl-core の L-1・LD-128）。形が合わなければ None"""
-    text = question_text(record, "approval")
-    body = plan_doc.get("body") if isinstance(plan_doc, dict) else None
-    head = body[0] if isinstance(body, list) and body and isinstance(body[0], str) else None
-    if not isinstance(text, str) or head is None:
-        return None
-    first = text.split("\n", 1)[0]
-    if not first.startswith(head):
-        return None
-    return first[len(head):]
-
-
-def cowork_points_problem(deps, state, run_doc, record, plan_doc, loc, today):
-    """K1 の B12 の照らし（Cowork の承認）: この実行で結び付いた ① があり、今の記録から作り直した結び付けの括弧（記録の要点・
-    対象の中の設定の数・承諾の期間・登録の印・送信先・計画ダイジェストの先頭）が、結び付いた承認の問の文の 1 行目の括弧と
-    完全に一致するか（括弧は bound_suffix で位置で切り出す。項目の中の「／」〔顧客名など〕で分け方が崩れないよう、括弧の全体で
-    比べる）。None（記録してよい）か display の 1 行"""
-    asset = bound_asset(deps, state, run_doc)
-    if asset is None:
-        return COWORK_ASSET_UNBOUND
-    consent_input = consent_doc = None
-    if asset["class"] == "customer":
-        _recorded_ok, consent_input, consent_doc = _customer_consent_state(deps, loc, run_doc, today)
-    extra, stopped = cowork_approval_parts("ask record", deps, state["run_id"], asset["class"], consent_doc, consent_input)
-    if stopped is not None:
-        return COWORK_POINTS_CHANGED
-    scope_doc, _status, _loc = scope_guard.load_scope(deps, state, loc)
-    actual = bound_suffix(record, plan_doc)
-    if actual is None or actual != approval_suffix(plan_doc, run_doc, scope_doc, extra):
-        return COWORK_POINTS_CHANGED
-    return None
-
-
-def bound_asset(deps, state, run_doc):
-    """この実行の ① の結び付いた回答（scope.bound_asset。K1）"""
-    return common.bound_asset(deps, state, run_doc)
 
 
 def version_text(source):
@@ -500,7 +316,7 @@ def acceptance_question(candidates, lower):
 
 
 def asset_questions(state, run_id, remote, acceptance, unreadable=False, rerun=None):
-    """① の呼び出し（資産区分・Cowork と確認中の再実行は前回からの差分・受容の確認。4 問以内）"""
+    """① の呼び出し（資産区分・確認中の再実行は前回からの差分・受容の確認。4 問以内）"""
     target = state.get("target_realpath")
     # LD-106 の (11): 読めないリモート（git を使えない・値に制御文字がある）は「リモートなし」と分けて示す（値は出さない）
     shown = "リモートを読めない" if unreadable else (remote or "リモートなし")
@@ -511,9 +327,8 @@ def asset_questions(state, run_id, remote, acceptance, unreadable=False, rerun=N
         "対象の区分",
         [
             _option("それ以外・分からない", "診断しません（承諾のない第三者の資産には使えません）", "unknown"),
-            # label は scope の ASSET_LABEL_*（K1 の bound_asset が結び付いた回答の label から区分を照らす）
-            _option(common.ASSET_LABEL_SELF + " " + _suffix(run_id), "自分か自社が管理する資産として診断します", "self"),
-            _option(common.ASSET_LABEL_CUSTOMER, "書面の承諾がある顧客の資産として診断します（静的を含めて承諾の記録が要ります）", "customer"),
+            _option("自分または自社の資産 " + _suffix(run_id), "自分か自社が管理する資産として診断します", "self"),
+            _option("受託開発先の顧客の資産", "書面の承諾がある顧客の資産として診断します（静的を含めて承諾の記録が要ります）", "customer"),
         ],
     )
     questions = [first]
@@ -601,9 +416,9 @@ def customer_questions(consent_input=None):
     ]
 
 
-def approve_questions(plan_doc, run_id, with_customer, run_doc=None, scope_doc=None, extra=()):
+def approve_questions(plan_doc, run_id, with_customer, run_doc=None, scope_doc=None):
     local = isinstance(plan_doc.get("dynamic"), dict) and plan_doc["dynamic"]["class"] == "local"
-    approval = _question("approval", approval_text(plan_doc, run_doc, scope_doc, extra), "実行の承認", _approval_option_texts(plan_doc, run_id, local))
+    approval = _question("approval", approval_text(plan_doc, run_doc, scope_doc), "実行の承認", _approval_option_texts(plan_doc, run_id, local))
     consent_input = (run_doc or {}).get("consent_input") if isinstance(run_doc, dict) else None
     return (customer_questions(consent_input) if with_customer else []) + [approval]
 
@@ -619,7 +434,7 @@ RERUN_LABELS = {
 
 
 def rerun_question(diffs, run_id):
-    """前回からの差分の確認の 1 問（rerun の呼び出しと、Cowork・確認中の ① の呼び出しの 2 問目。差分が無ければ None）"""
+    """前回からの差分の確認の 1 問（rerun の呼び出しと、確認中の ① の呼び出しの 2 問目。差分が無ければ None）"""
     if not diffs:
         return None
     shown = "・".join(sorted(set(RERUN_LABELS.get(diff["kind"], diff["kind"]) for diff in diffs)))
@@ -819,10 +634,7 @@ def discard_previous(deps, run_id, step, state):
         previous = None
     if previous is None:
         return []
-    skew, _retry = common.boundary_tolerance(state)
-    discarded = askbind.discard(
-        deps, state.get("session_id"), previous["question_hash"], previous["issued_at"], window_confirmed_at(state), run_id, step, skew
-    )
+    discarded = askbind.discard(deps, state.get("session_id"), previous["question_hash"], previous["issued_at"], window_confirmed_at(state), run_id, step)
     if discarded:
         common.log_event(
             deps, run_id, "answer_discarded", {"step": step, "question_hash": previous["question_hash"], "tool_use_ids": discarded, "reason": "reissued"}
@@ -1006,7 +818,7 @@ def _customer_consent_state(deps, loc, run_doc, today):
     consent_input = run_doc.get("consent_input")
     if not (isinstance(consent_input, dict) and consent_input.get("kind") == "customer"):
         consent_input = None
-    return recorded_ok, consent_input, consent_doc
+    return recorded_ok, consent_input
 
 
 # ---- B11 ask make ----
@@ -1038,8 +850,8 @@ def make(deps, run_id, step):
     if step == "asset":
         remote, remote_status = scope_guard.current_remote(deps, state)
         rerun = None
-        if scope_doc is not None and common.rebind_required(state, deps) and state.get("mode") == "audit":
-            # Cowork と確認中は、登録した範囲を使う前に ① を求めるので、前回からの差分の問を ① の呼び出しに入れる（K1。質問の回数の上限の内）
+        if scope_doc is not None and common.rebind_required(state):
+            # 確認中の audit は、登録した範囲を使う前に ① を求めるので、前回からの差分の問を ① の呼び出しに入れる（質問の回数の上限の内）
             rerun = rerun_question(scope_guard.rerun_pending(deps, state, run_doc), run_id)
         built = asset_questions(
             state, run_id, remote, _acceptance_question_for(deps, run_id), unreadable=remote_status == "unavailable", rerun=rerun
@@ -1064,13 +876,6 @@ def make(deps, run_id, step):
             ask_target = not args.get("finding_ids") and not args.get("report_id")
             built = retest_questions(plan_doc, run_id, ask_target, run_doc, scope_doc)
             return _issue(deps, run_id, step, state, built, plan_doc["plan_hash"])
-        cowork = common.is_cowork(state, deps)
-        if cowork:
-            # K1: Cowork の ② は、この実行で結び付いた ① の区分だけで作る（登録簿の区分に戻らない。LD-126 の (2)）
-            asset = bound_asset(deps, state, run_doc)
-            if asset is None:
-                return common.stop_envelope(cmd, run_id, "ASSET_CLASS_UNKNOWN", display=[COWORK_ASSET_LINE], data={"step": step})
-            asset_class = asset["class"]
         pending = scope_guard.rerun_pending(deps, state, run_doc)
         if pending:
             # 再実行で差分があるときは ② の前に rerun の 1 問を答えてもらう（B07 の next が承諾の入力を先にしたときも抜けない）
@@ -1083,20 +888,14 @@ def make(deps, run_id, step):
                 next_=[output.bash_next(entry, "ask make --run %s --step rerun" % run_id)],
             )
         with_customer = False
-        consent_input = consent_doc = None
         if asset_class == "customer":
-            recorded_ok, consent_input, consent_doc = _customer_consent_state(deps, loc, run_doc, today)
+            recorded_ok, consent_input = _customer_consent_state(deps, loc, run_doc, today)
             if not recorded_ok and consent_input is None:
                 # 承諾の入力は対象を読む前の範囲の確定の段だけで受け付ける（LD-85）。ここで入力要求に戻さない
                 return common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["顧客の承諾の記録がありません"])
             # この実行で承諾を入力し直したとき（更新）は、記録が有効でも ③⑤⑥ を聞いて新しい承諾を記録する
             with_customer = consent_input is not None or not recorded_ok
-        extra = ()
-        if cowork:
-            extra, stopped = cowork_approval_parts(cmd, deps, run_id, asset_class, consent_doc, consent_input)
-            if stopped is not None:
-                return stopped
-        built = approve_questions(plan_doc, run_id, with_customer, run_doc, scope_doc, extra)
+        built = approve_questions(plan_doc, run_id, with_customer, run_doc, scope_doc)
         return _issue(deps, run_id, step, state, built, plan_doc["plan_hash"])
     if step == "env":
         asset_class = _pending_asset(run_doc) or (scope_doc["asset_class"] if scope_doc else None)
@@ -1185,11 +984,8 @@ def bind_answer(deps, run_id, state, record, answer):
         ]
     except (askbind.AskShapeError, KeyError):
         raise AnswerInvalid("回答を問に結び付けられません")
-    # 分かれた形は、境界をまたぐ記録の時計の幅と読み直しの上限を置く（LD-117 の (3)(4)。CLI・Code の面は 0）
-    skew, retry = common.boundary_tolerance(state)
     doc, why = askbind.bind(
-        deps, state.get("session_id"), record["question_hash"], record["issued_at"], window_confirmed_at(state), expected, run_id, record["step"],
-        skew_s=skew, retry_ms=retry,
+        deps, state.get("session_id"), record["question_hash"], record["issued_at"], window_confirmed_at(state), expected, run_id, record["step"]
     )
     if doc is None:
         stopped = common.stop_envelope(
@@ -1285,28 +1081,14 @@ def record_asset(deps, run_id, state, run_doc, record, answers):
         return common.stop_envelope(cmd, run_id, "ASSET_CLASS_UNKNOWN", display=["対象の区分が自社・自身でも承諾済みの顧客でもないため、診断しません"])
     rerun = "rerun" in record["question_ids"]
     if rerun and _single(answers, "rerun", "abort") != "continue":
-        # Cowork・確認中の ① の呼び出しに入れた前回からの差分の問（K1）
+        # 確認中の ① の呼び出しに入れた前回からの差分の問
         return _abort(cmd, run_id, deps, ["差分の確認が得られなかったため、始めません"])
-    if code == "customer" and common.is_cowork(state, deps):
-        # Cowork の顧客の資産は、対象の中に Claude Code の設定の物が 1 つでもあれば始めない（LD-126 の (3)。数え切れないを含む）
-        count, shown, complete = target_config_material(deps, run_id)
-        stopped = customer_config_stop(cmd, run_id, count, shown, complete)
-        if stopped is not None:
-            return stopped
     stopped = _asset_gate(deps, run_id, state, code)
     if stopped is not None:
         return stopped
     acceptance, acceptance_next = _record_acceptance(deps, run_id, record, answers)
     labels = answers["asset_class"]["labels"]
-    binding = (record.get("answer") or {}).get("binding") or {}
-    # 結び付けの印（K1 の ② が、この実行で結び付いた ① かを使用済みの印で照らす）
-    run_doc["asset"] = {
-        "class": code,
-        "at": common.now_iso(deps),
-        "label": labels[0] if labels else None,
-        "binding": binding.get("answer_binding"),
-        "tool_use_id": binding.get("tool_use_id"),
-    }
+    run_doc["asset"] = {"class": code, "at": common.now_iso(deps), "label": labels[0] if labels else None}
     if rerun:
         run_doc["notes"]["rerun_confirmed_at"] = common.now_iso(deps)
     common.save_run_doc(deps, run_id, run_doc)
@@ -1315,7 +1097,7 @@ def record_asset(deps, run_id, state, run_doc, record, answers):
     if code == "customer":
         today = common.today(deps)
         loc = common.location(deps, state)
-        recorded_ok, _consent_input, _doc = _customer_consent_state(deps, loc, run_doc, today)
+        recorded_ok, _consent_input = _customer_consent_state(deps, loc, run_doc, today)
         scope_doc, _status, _loc = scope_guard.load_scope(deps, state, loc)
         if recorded_ok and scope_doc is not None and scope_doc["asset_class"] == "customer":
             flush_records(deps, run_id, loc)
@@ -1464,11 +1246,6 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
         return _abort(cmd, run_id, deps, [RESTART_PLAN_CHANGED])
     if scope_guard.rerun_pending(deps, state, run_doc):
         return _abort(cmd, run_id, deps, ["前回からの差分の確認（rerun の質問）に答えていないため、承認を記録しません。" + RESTART])
-    if common.is_cowork(state, deps):
-        # K1: この実行で結び付いた ① の区分と今の記録の要点が、結び付いた承認の問の文と一致するときだけ記録する（LD-126 の (2)）
-        problem = cowork_points_problem(deps, state, run_doc, record, plan_doc, loc, common.today(deps))
-        if problem is not None:
-            return _abort(cmd, run_id, deps, [problem])
     choice = _single(answers, "approval", "abort")
     item = answers.get("approval")
     today = common.today(deps)
@@ -1711,13 +1488,6 @@ def _env_from_target(env_id, target, cidrs, today, version_source=None):
     }
 
 
-def cowork_local_refusal(cmd, run_id):
-    """Cowork の local の動的環境の登録の拒否（OUT_OF_RELEASE_SCOPE の細目 cowork_local。終了コード 0 で、登録しない）"""
-    stop = reasons.book().stop(RELEASE_SCOPE_CODE, impact=COWORK_LOCAL_IMPACT, detail=COWORK_LOCAL, next_extra=COWORK_LOCAL_NEXT)
-    display = [COWORK_LOCAL_LINE] + reasons.display_lines(stop)
-    return _no_question(cmd, run_id, display, [RELEASE_SCOPE_CODE], {"registered": False, "detail": COWORK_LOCAL})
-
-
 def record_env_input(deps, run_id, state, run_doc, inbox_name):
     cmd = "ask record"
     scope_doc, _status, loc = scope_guard.load_scope(deps, state)
@@ -1733,9 +1503,6 @@ def record_env_input(deps, run_id, state, run_doc, inbox_name):
         return _no_question(cmd, run_id, ["宛先の URL を使えません（%s）。登録しません" % exc.detail], ["OUT_OF_SCOPE"], {"registered": False})
     if target.query:
         return _no_question(cmd, run_id, ["宛先の URL にクエリは書けません。登録しません"], ["OUT_OF_SCOPE"], {"registered": False})
-    if scope_guard.is_loopback_host(target) and common.is_cowork(state, deps):
-        # U12・LD-119 の (1): 仮想マシンの 127.0.0.1 は端末の上の検証環境ではないので、Cowork では local を登録しない（何も書かない）
-        return cowork_local_refusal(cmd, run_id)
     production = list(scope_doc["production_hosts"])
     for host in values["production_hosts"]:
         if netpolicy.host_entry_problem(host, wildcard=True) is not None:

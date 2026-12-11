@@ -8,10 +8,6 @@
 # - 承認した plan_hash の範囲（計画の値なら計画の dynamic、変種の値なら変種の指摘に絞った dynamic）
 # - 送る前の門（gate）: 計画・承認の束縛（SC-7 の R-3）・範囲・資産区分（顧客は送らない）・環境区分（production は送らない）・
 #   対話（非対話は送らない）・承諾・local の申告。どれか 1 つでも欠ければ送らない（fail-closed）
-# - 面の関門（surface_gate。gate の最初と、B25・B26 の停止ファイルの確かめの前）: 動的確認を始めてよい面かを、B03 の面の判定の
-#   記録（state.json の surface）・起動した venv の場所から求めた基点の種類（core/paths.py の base_kind）と面の表（core/surface.py
-#   の dynamic_allowed）で決める。Cowork（面が cowork か基点が work）は 0.1.0 では送らない（U12・LD-119 の (1)。
-#   OUT_OF_RELEASE_SCOPE の細目 cowork_dynamic。retest は静的の再検査だけを続ける）
 # ネットワークを使わない（INV-39。送信は probe_net だけ）。書き込みは core/safe_io と scope・runlog の関数だけを通す
 import sys
 
@@ -23,7 +19,7 @@ if hasattr(sys.stderr, "reconfigure"):
 import os
 
 import scope as scope_common
-from core import BBError, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema, surface, window
+from core import BBError, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema, window
 from scope import consent as consent_mod
 from scope import plan as plan_mod
 from scope import scope_guard
@@ -36,35 +32,6 @@ OWNERSHIP_CLASS = plan_mod.OWNERSHIP_CLASS
 NOT_SENT_IMPACT = "動的確認の送信は 0 件です。回帰の結果は、動的確認を行わなかったものとして判定します"
 LOCAL_HOOK_NOTE = "フック未確認（local）: フックの記録が無いまま、ローカルへの確認を行います（ローカルは記録を求めず、記録と報告書に残します）"
 CLASS_LABELS = {"local": "ローカル", "staging": "検証環境"}
-# 面の関門（U12・LD-119 の (1)）。理由コードと細目は reason-codes.json の OUT_OF_RELEASE_SCOPE の cowork_dynamic
-RELEASE_SCOPE_CODE = "OUT_OF_RELEASE_SCOPE"
-COWORK_DYNAMIC = "cowork_dynamic"
-COWORK_DYNAMIC_LINE = "Cowork の実行のため、動的確認をしません（この版の範囲外。送信は 0 件）"
-COWORK_DYNAMIC_RETEST = "静的の再検査は続けます"
-COWORK_DYNAMIC_NEXT = "動的確認は Claude Code の CLI か Desktop の Code の面で行う"
-# 面の判定の記録が無い実行（B03 の前・面を記録しない版の B03）の面と基点の種類（基点の既定は pending の base_kind と同じ）
-NO_SURFACE = (surface.UNKNOWN, "home")
-
-
-def surface_of(state, deps=None):
-    """B03 の面の判定の記録（state.json の surface。surface.decide の結果）の (面の名前, 基点の種類)。無ければ NO_SURFACE。
-    deps を渡すと、起動した python の venv の場所から求めた基点の種類（core/paths.py の base_kind）も見て、記録とどちらかが work
-    なら work にする（B03 を飛ばした実行でも Cowork の基点を見落とさない。base_kind が None なら記録のまま）"""
-    record = state.get("surface") if isinstance(state, dict) else None
-    if isinstance(record, dict) and not schema.validate(record, schema.SURFACE_RECORD):
-        name, base = record["name"], record["base"]
-    else:
-        name, base = NO_SURFACE
-    if deps is not None and paths.base_kind(deps) == "work":
-        base = "work"
-    return name, base
-
-
-def dynamic_allowed(state, deps=None):
-    """動的確認を始めてよい面か（判定は core/surface.py の dynamic_allowed。面と基点の種類は surface_of。面の表を読めなければ
-    SurfaceError〔終了コード 1〕で、送らない）"""
-    name, base = surface_of(state, deps)
-    return surface.dynamic_allowed(surface.load_profiles(), name, base)
 
 
 # ---- 停止ファイル（STOP）----
@@ -242,20 +209,10 @@ class Gate(object):
         return not self.codes
 
 
-def surface_gate(ctx):
-    """面の関門。動的確認を始めてよい面でなければ OUT_OF_RELEASE_SCOPE（細目 cowork_dynamic）の Gate、よければ None"""
-    if dynamic_allowed(ctx.state, ctx.deps):
-        return None
-    return Gate([RELEASE_SCOPE_CODE], COWORK_DYNAMIC)
-
-
 def gate(ctx, plan_hash):
-    """面・計画・承認・範囲・資産区分・環境区分・対話・承諾を確かめる（どれも欠けていなければ送ってよい）。
+    """計画・承認・範囲・資産区分・環境区分・対話・承諾を確かめる（どれも欠けていなければ送ってよい）。
     承認は確かめるだけで使わない（使い捨ての印は送る直前に scope_guard.consume_approval が書く）"""
     deps = ctx.deps
-    blocked = surface_gate(ctx)
-    if blocked is not None:
-        return blocked
     if ctx.plan is None:
         return Gate(["NOT_APPROVED"], "plan_" + str(ctx.plan_status))
     if ctx.plan.get("mode") not in ("retest", "scope") or not isinstance(ctx.plan.get("dynamic"), dict):
@@ -282,24 +239,11 @@ def gate(ctx, plan_hash):
     return Gate([], None, dynamic, label, env, klass)
 
 
-def not_sent_stop(codes, impact=None, detail=None):
-    """送信の未実施の主な理由（6.3 の 3 要素。先頭は 6.1 の順の先頭、残りは「ほか」）。detail が面の関門の細目（cowork_dynamic）で
-    先頭が OUT_OF_RELEASE_SCOPE なら、3 要素に細目と次の手段（CLI か Code の面）を足す"""
+def not_sent_stop(codes, impact=None):
+    """送信の未実施の主な理由（6.3 の 3 要素。先頭は 6.1 の順の先頭、残りは「ほか」）。(stop, 並べた理由コード)"""
     book = reasons.book()
     ordered = book.sort(list(codes))
-    if detail == COWORK_DYNAMIC and ordered[0] == RELEASE_SCOPE_CODE:
-        stop = book.stop(ordered[0], impact=impact or NOT_SENT_IMPACT, detail=COWORK_DYNAMIC, others=ordered[1:], next_extra=COWORK_DYNAMIC_NEXT)
-        return stop, ordered
     return book.stop(ordered[0], impact=impact or NOT_SENT_IMPACT, others=ordered[1:]), ordered
-
-
-def not_sent_lines(stop, retest=False):
-    """送らなかったときの display（6.3 の 3 行。面の関門は先頭に 1 行を足す。retest は静的の再検査を続けることも書く）"""
-    lines = reasons.display_lines(stop)
-    if stop.get("detail") != COWORK_DYNAMIC:
-        return lines
-    head = COWORK_DYNAMIC_LINE + ("。" + COWORK_DYNAMIC_RETEST if retest else "")
-    return [head] + lines
 
 
 def host_of(env):

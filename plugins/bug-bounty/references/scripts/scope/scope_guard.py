@@ -471,15 +471,10 @@ def env_ownership(env, asset_class, consent_ok, today):
     return ownership_mode(address_class_of(env), asset_class, token_ok, consent_ok, confirmed)
 
 
-def dynamic_codes(asset_class, env, attended, hook_confirmed, consent_doc, today, phase="plan", state=None, deps=None):
+def dynamic_codes(asset_class, env, attended, hook_confirmed, consent_doc, today, phase="plan"):
     """動的確認を始められない理由コード（6.1 の順。空なら始められる）。phase=plan は計画の段（local の申告は承認で行う）、
-    send は送信の段（local の申告が要る）。顧客の資産は承諾の記録の有無にかかわらず CUSTOMER_DYNAMIC_UNSUPPORTED（AC-48）。
-    state を渡すと、計画の段で、動的確認を始めてよい面でない実行（Cowork。scope.dynamic_surface_allowed が偽）に
-    OUT_OF_RELEASE_SCOPE（細目 cowork_dynamic）を足す（U12・LD-119 の (1)。動的の計画と ② の動的の問を作らず静的の続きへ。
-    送信の段は probe の面の関門が止める）。deps も渡すと、基点の種類（B03 を飛ばした実行の work）も見る（scope.surface_of）"""
+    send は送信の段（local の申告が要る）。顧客の資産は承諾の記録の有無にかかわらず CUSTOMER_DYNAMIC_UNSUPPORTED（AC-48）"""
     codes = []
-    if phase == "plan" and state is not None and not common.dynamic_surface_allowed(state, deps):
-        codes.append("OUT_OF_RELEASE_SCOPE")
     if asset_class == "customer":
         codes.append("CUSTOMER_DYNAMIC_UNSUPPORTED")
     klass = None
@@ -688,13 +683,9 @@ def run_permission(deps, state, run_id, stage):
     if provisional is not None:
         # 確認中（結び付く前・照らし直しに落ちた後）は、承認記録つきの範囲の根拠を使わせない（B05 は確認中を対話の形で評価した）
         return _permission(False, "MODE_UNDETERMINED", detail="provisional_" + provisional)
-    cowork = common.is_cowork(state, deps)
     scope_doc, scope_status, loc = load_scope(deps, state)
     consent_doc, _consent_status = consent_mod.load_consent(deps, loc)
     if common.attended_value(state) != "interactive":
-        if cowork:
-            # K1（LD-126 の (2)）: Cowork の非対話は登録した範囲を根拠にしない（B05 も SCOPE_UNCONFIRMED で止める）
-            return _permission(False, "SCOPE_UNCONFIRMED", detail="cowork_rebind")
         if scope_doc is None or scope_doc["confirmed"] is None:
             return _permission(False, "SCOPE_UNCONFIRMED", detail="scope_" + (scope_status if scope_doc is None else "unconfirmed"))
         codes = consent_mod.gate_codes(scope_doc["asset_class"], consent_doc, today, "static")
@@ -703,12 +694,7 @@ def run_permission(deps, state, run_id, stage):
         return _permission(True, basis="confirmed_scope")
     run_doc = common.load_run_doc(deps, run_id)
     pending = run_doc.get("asset") if isinstance(run_doc.get("asset"), dict) else {}
-    if cowork:
-        # K1: Cowork の資産区分は、この実行で結び付いた ① だけ（登録簿の値に戻らない）
-        bound = common.bound_asset(deps, state, run_doc)
-        asset_class = bound["class"] if bound else None
-    else:
-        asset_class = pending.get("class") or (scope_doc["asset_class"] if scope_doc else None)
+    asset_class = pending.get("class") or (scope_doc["asset_class"] if scope_doc else None)
     if asset_class not in ASSET_CLASSES:
         return _permission(False, "ASSET_CLASS_UNKNOWN", detail="asset_not_answered")
     consent_input = run_doc.get("consent_input") if isinstance(run_doc.get("consent_input"), dict) else None
@@ -820,10 +806,9 @@ def env_consent_needed(scope_doc, consent_doc, today):
     return env is not None and env_class(env) == "staging" and bool(consent_mod.env_consent_codes(consent_doc, today))
 
 
-def required_steps(state, scope_status, scope_doc, consent_ok, diffs, today=None, consent_doc=None, deps=None):
+def required_steps(state, scope_status, scope_doc, consent_ok, diffs, today=None, consent_doc=None):
     """この実行で要る質問の場面（5.5 の step）と、承諾の入力要求が要るか。retest は、回答の期限内の環境（retest_env）が
-    無ければ step=env、使う環境の検証環境の承諾が足りなければ承諾の入力要求（B24 の前に入力し、計画の承認で記録する）。
-    deps は Cowork の基点の種類の判定（scope.surface_of）に使う"""
+    無ければ step=env、使う環境の検証環境の承諾が足りなければ承諾の入力要求（B24 の前に入力し、計画の承認で記録する）"""
     args = state.get("args") if isinstance(state.get("args"), dict) else {}
     if args.get("report_only"):
         return [], False
@@ -832,10 +817,6 @@ def required_steps(state, scope_status, scope_doc, consent_ok, diffs, today=None
     if state.get("mode") == "retest":
         if scope_status != registry.FILE_OK:
             return ["asset"], False
-        if common.rebind_required(state, deps):
-            # K1（LD-126 の (2)）: Cowork の retest も、この実行で結び付いた ① の後でだけ登録した範囲を使う。動的確認をしない（U12）
-            # ので、動的環境の登録と検証環境の承諾は求めない。顧客は記録した承諾が開始の条件を満たすこと（今のまま）
-            return ["asset", "retest"], customer and not consent_ok
         if today is None or retest_env(scope_doc, today) is None:
             steps.append("env")
         steps.append("retest")
@@ -844,9 +825,9 @@ def required_steps(state, scope_status, scope_doc, consent_ok, diffs, today=None
         return steps, today is not None and "env" not in steps and env_consent_needed(scope_doc, consent_doc, today)
     if scope_status != registry.FILE_OK:
         steps.append("asset")
-    elif common.rebind_required(state, deps):
-        # K1（Cowork。LD-126 の (2)）と確認中（最初の質問は ①。12 の 3.2.2 の 9）: 登録した範囲を使う前に ① を求める。
-        # 前回からの差分の問は ① の呼び出しに入る（scope/ask.py。質問の回数の上限の内）
+    elif common.rebind_required(state):
+        # 確認中（最初の質問は ①。12 の 3.2.2 の 9）: 登録した範囲を使う前に ① を求める。前回からの差分の問は ① の呼び出しに
+        # 入る（scope/ask.py。質問の回数の上限の内）
         steps.append("asset")
     elif [diff for diff in diffs if diff["kind"] in RERUN_KINDS]:
         steps.append("rerun")
@@ -865,7 +846,7 @@ def show(deps, run_id):
         scope_doc["asset_class"] if scope_doc else None, consent_doc, today, "static"
     )
     diffs = scope_diffs(deps, state, scope_doc, consent_doc, today) if scope_doc else []
-    steps, need_consent = required_steps(state, scope_status, scope_doc, consent_ok, diffs, today, consent_doc, deps)
+    steps, need_consent = required_steps(state, scope_status, scope_doc, consent_ok, diffs, today, consent_doc)
     attended = common.attended_value(state)
     # 質問を出してよいか（対話か、確認中で最初の質問の前。12 の 3.2.2 の 3）。承諾の入力要求は対話に上がった後だけ
     asking = common.may_ask(state)
@@ -918,9 +899,9 @@ def show(deps, run_id):
         "env_consent": env_consent,
         # 利用者の手順（skill）が質問を出すかを決める値（質問を出せる確認中は interactive。scope.flow_attended）
         "attended": common.flow_attended(state),
-        # 登録した範囲でも ① を先に求める実行（Cowork の audit と retest・確認中の audit。scope.rebind_required）。retest の手順は、
-        # これが真のときの ask make --step asset を手順の中として扱う（範囲が未登録の asset と見分ける）
-        "rebind": common.rebind_required(state, deps),
+        # 登録した範囲でも ① を先に求める実行（確認中の audit で最初の質問の前。scope.rebind_required）。retest では常に偽で、
+        # retest の ask make --step asset は範囲が未登録か登録簿と一致しないときだけ
+        "rebind": common.rebind_required(state),
         "target_dir": loc.target_dir if loc is not None else None,
     }
     return output.envelope("scope show", run_id, 0, display=display, next_=next_steps, data=data)

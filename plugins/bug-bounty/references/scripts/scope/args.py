@@ -72,10 +72,6 @@ PROBLEM_TEXT = {
     "report_not_found": "報告 ID に当たる対象が見つかりません",
     "report_ambiguous": "報告 ID に当たる対象が複数あります",
     "report_other_target": "報告 ID の報告が target= の対象にありません",
-    # 12-desktop-cowork-design の 3.4.2 の 4（作業フォルダ W の基点の実行だけ。core/paths.work_target_problem の鍵）
-    "target_is_work": "対象には作業フォルダ（W）そのものではなく、その中のフォルダを指定してください",
-    "target_outside_work": "Cowork では、対象は作業フォルダ（W）の中に置いてください",
-    "target_not_direct": "Cowork では、対象は作業フォルダ（W）の直下に置いてください（W の中の深い所のフォルダは対象にできません）",
 }
 
 
@@ -432,9 +428,6 @@ def validate(deps, run_id, inbox_name, cwd=None):
                 "at": common.now_iso(deps),
             }
         )
-        problem = paths.work_target_problem(deps, state, target)
-        if problem:
-            return _invalid(run_id, mode, ArgProblem(problem))
         _store(deps, run_id, state, args, target)
         return _success(deps, run_id, args, target)
     text = common.decode_text(raw)
@@ -457,9 +450,6 @@ def validate(deps, run_id, inbox_name, cwd=None):
         }
     )
     args[retest_hint.CWD_SCOPE_MISSING] = cwd_scope_missing(deps, args, target)
-    problem = paths.work_target_problem(deps, state, target) if target is not None else None
-    if problem:
-        return _invalid(run_id, mode, ArgProblem(problem))
     _store(deps, run_id, state, args, target)
     return _success(deps, run_id, args, target)
 

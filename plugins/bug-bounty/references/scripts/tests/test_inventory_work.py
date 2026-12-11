@@ -300,8 +300,7 @@ class Flow(unittest.TestCase):
 
 def surface_record(entrypoint, name="cli", reason="host_cli", provisional=False):
     """state.json の surface（B03 の面の判定の記録。core/schema の SURFACE_RECORD の形）"""
-    return {"name": name, "provisional": provisional, "base": "home", "topology": "same", "side": "host", "entrypoint": entrypoint,
-            "reason": reason}
+    return {"name": name, "provisional": provisional, "entrypoint": entrypoint, "reason": reason}
 
 
 # 入口の値ごとの面の判定の記録と、packet に run_in_background: false を入れるか（LD-131 の (2)。None は surface の欄が無い実行）

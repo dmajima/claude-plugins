@@ -1,6 +1,6 @@
 # maintain-references (skill)
 
-bug-bounty プラグインの参照資料（`references/knowledge/` の知識資産と出典一覧）の鮮度を月次で点検し、報告を返す内部スキルです。月次の点検ルーチンから Skill ツールで呼びます。プラグインの資料・リポジトリには書き込みません。
+bug-bounty プラグインの参照資料（`references/knowledge/` の知識資産と出典一覧）の鮮度を点検し、報告を返す内部スキルです。メンテナがリリースの前など必要なときに、コマンド `/bug-bounty:check-refs` で起動します（定期の実行には登録しません）。プラグインの資料・リポジトリには書き込みません。
 
 ## このドキュメントについて
 
@@ -8,28 +8,30 @@ bug-bounty プラグインの参照資料（`references/knowledge/` の知識資
 
 ## 導入手順（起動のしかた）
 
-- bug-bounty プラグインを入れると使えます。`user-invocable: false` のため、`/` のメニューには出ません
-- 月次の点検ルーチンの本文から、Skill ツールで `bug-bounty:maintain-references` を起動します
-- 対話のセッションで名指しして依頼しても、同じ手順で動きます（質問は出ません）
-- ルーチンの登録は main が行います。登録の前に、頻度・点検の対象・報告先・権限・失敗の通知先をユーザーが確かめます（[`../../references/ops/refresh-routine.md`](../../references/ops/refresh-routine.md) の 2 章）
+- bug-bounty プラグインを入れると使えます。スキルは `user-invocable: false` のため、`/` のメニューには出ません。起動の入口はコマンド `/bug-bounty:check-refs` です（プラグインの `commands/check-refs.md`）
+- コマンドは `disable-model-invocation: true` で、モデルの判断では起動しません。引数は取りません（付けると、点検を始めずに止まります）
+- 自然文の依頼やスキルの名指しでは点検しません（スキルが起動されたときは、コマンドを案内する 1 行だけを返します）
+- 診断の後のセッション（封印）では、スキルの起動をフックが止めます。新しいセッションで実行してください
 
-## ルーチンと `claude -p` での事前承認
+## 権限の確認と `claude -p`
 
-frontmatter に `disallowed-tools` を持つスキルは、起動そのものが権限の確認になります。人が承認できないルーチンと `claude -p` では、事前承認が無いとこのスキルを起動できません。表の「実機で確認済み」は、Claude Code 2.1.317・Windows 11・Git Bash の `claude -p` で 2026-11-22 に確かめた結果です。
+frontmatter に `disallowed-tools` を持つスキルは、起動そのものが権限の確認になります。対話のセッションでは、スキルの起動と点検の命令（C1〜C5）で確認が出たら承認してください。確認を断ると、点検はそこで止まり、止めた旨の 1 行だけが返ります（ほかの手段で点検し直しません。途中で止まって残った作業フォルダは、次の点検の始めに件数と場所が出ます）。
+
+人が承認できない `claude -p` で実行するときは、事前承認が要ります。表の「実機で確認済み」は、Claude Code 2.1.317・Windows 11・Git Bash の `claude -p` で 2026-11-22 に確かめた結果です。
 
 | 項目 | 内容 | 状態 |
 |---|---|---|
 | acceptEdits の `claude -p` | 承認する人がいないので起動できなかった。`--allowedTools Skill` を付けると起動した | 実機で確認済み |
 | auto・bypassPermissions | 確認なしで起動した。bypassPermissions は使いません（[`../../references/ops/env-guide.md`](../../references/ops/env-guide.md) の 2.2） | 実機で確認済み |
-| default の `claude -p` | 起動の扱いは未確認 | 未確認 |
-| このスキルだけの事前承認（例: `Skill(bug-bounty:maintain-references)`） | 規則の書式が効くかは、完了前のデモで確かめてから記します | 未確認 |
-| 点検の命令の事前承認（例: `Bash(bash "<ENTRY>" refresh scan:*)`） | `<ENTRY>` はルーチンの環境の bb.sh の絶対パス。書式は完了前のデモで確かめてから記します | 未確認 |
+| default の `claude -p` | 起動の扱いは確かめていません | 未確認 |
+| このスキルだけの事前承認（例: `Skill(bug-bounty:maintain-references)`） | 名前で絞る規則がこのスキルで効くかは確かめていません（入口の診断のスキルでは `Skill(bug-bounty:orchestrator-audit)` が効きました）。確かめるまでは `--allowedTools Skill` を使ってください | 未確認 |
+| 点検の命令の事前承認（例: `Bash(bash "<ENTRY>" refresh scan:*)`） | `<ENTRY>` は点検する環境の bb.sh の絶対パス。この書式が効くかは確かめていません。確かめるまでは対話のセッションで実行してください | 未確認 |
 
 点検の命令の事前承認は、次の 5 つの形に限ります（`<R>` は実行ごとの run_id。C1〜C5 は `SKILL.md` の命令の呼び名）。
 
 | 命令 | 文字列 |
 |---|---|
-| C1 | `bash "<部品のパス>" session start --mode refresh`（`<部品のパス>` はこのスキルの `scripts/bb-start.sh` の絶対パス。Cowork の分かれた形は末尾に `--base work` を付け、0.1.0 では止まる） |
+| C1 | `bash "<部品のパス>" session start --mode refresh`（`<部品のパス>` はこのスキルの `scripts/bb-start.sh` の絶対パス） |
 | C2 | `bash "<ENTRY>" refresh scan --run <R>` |
 | C3 | `bash "<ENTRY>" refresh fetch --run <R>` |
 | C4 | `bash "<ENTRY>" refresh report --run <R>` |
@@ -41,28 +43,30 @@ frontmatter に `disallowed-tools` を持つスキルは、起動そのものが
 
 ## 利用方法（最小例）
 
-ルーチンの本文の例:
-
 ```text
-Skill ツールで bug-bounty:maintain-references を起動し、その手順に従ってください。
-最終応答は、そのスキルが返す鮮度点検の報告だけにしてください。
+/bug-bounty:check-refs
 ```
+
+最終応答は、鮮度点検の報告（40 行以内）だけです。`claude -p` では `claude -p "/bug-bounty:check-refs"` の形で、上の事前承認を付けて実行します。
 
 ## 動作の流れ
 
 ```mermaid
 flowchart LR
-  A["C1 session start --mode refresh"] --> B["C2 refresh scan（期限切れの判定）"]
-  B --> C["C3 refresh fetch（固定の URL を GET）"]
-  C --> D["C4 refresh report（報告の行）"]
-  D --> E["C5 session end（作業フォルダを片付ける）"]
-  E --> F["最終応答: 報告の行だけ"]
+  A["/bug-bounty:check-refs"] --> Z["起動の確かめ（args が check-refs だけ）"]
+  Z --> B["C1 session start --mode refresh"]
+  B --> C["C2 refresh scan（期限切れの判定）"]
+  C --> D["C3 refresh fetch（固定の URL を GET）"]
+  D --> E["C4 refresh report（報告の行）"]
+  E --> F["C5 session end（作業フォルダを片付ける）"]
+  F --> G["最終応答: 報告の行だけ"]
 ```
 
 - どれかの命令が終了コード 0 以外か封筒なしで終わると、そこで止まり、その命令の表示（封筒が無いときは Bash の出力の末尾。C1 の封筒が無いときは bb.sh を起動できない旨の固定文 FT-SF2）だけが最終応答になります。以後の命令は実行しません
+- 命令の確認を断ったときも止まり、止めた旨の 1 行だけが最終応答になります
 - C1 は起動の部品（`scripts/bb-start.sh`）が bb.sh に渡します。部品か bash が見つからないと C1 は終了コード 127 で止まり、部品はあって bb.sh が見えないと部品が FT-SF2 の封筒を返します。スキルは綴りを推測で作り直しません
-- シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面では、C1 を試みずに、診断を実行できない旨の固定文 FT-SF1 だけを返します
-- Claude Desktop の Cowork とチャットは、0.1.0 の対象の外です。Cowork の分かれた形（シェルの道具が mcp__workspace__bash だけの面）では、C1 に `--base work` を付けて実行し、C1 が SURFACE_UNSUPPORTED で止まるので、その表示だけが最終応答になります
+- シェルの道具が無い面では、C1 を試みずに、診断を実行できない旨の固定文 FT-SF1 だけを返します。Bash が無い面（PowerShell だけなど）では FT-SF2 だけを返します
+- Claude Desktop の Cowork とチャットは、0.1.0 の対象の外です（点検は始まらず、止めた旨の表示〔FT-SF1 か、C1 の SURFACE_UNSUPPORTED〕だけが最終応答になります）
 - 取得の失敗（403・時間切れ・形式の変化など）は命令の失敗ではなく、報告の「点検不能」に出ます
 
 ## 動作例（報告の形）
@@ -74,12 +78,13 @@ flowchart LR
 - 要更新 期限切れ viewpoints.json: 2 件（最も古い確認日 2025-10-01。VP-A・VP-B） / 手順: references/knowledge/README.md の「更新の手順」
 - 点検不能 LOOKUP_FAILED SRC-X 出典の題名: 取得失敗 1 件（時間切れ 1） / 前回の成功: 2026-11-01
 次にすること 1: 期限切れ・欄の不正の資料を一次情報で確かめ、version・last_reviewed・next_review_due を改める
-次にすること 2: 取得できなかった出典を手動で確かめ、次回の点検の結果を見る
-前回の成功日: 2026-11-01 / 次回予定日（月次の目安）: 2027-01-01
+次にすること 2: 取得できなかった出典を手動で確かめる（時間をおいて点検をやり直すと取れることがある）
+前回の成功日: 2026-11-01
 ```
 
-- 先頭 1 行に状態（完了・一部失敗・失敗）と件数、40 行以内、質問なし
-- 報告の読み方と月次の作業は [`../../references/ops/refresh-routine.md`](../../references/ops/refresh-routine.md) の 3 章・4 章
+- 先頭 1 行に状態（完了・一部失敗・失敗）と件数、40 行以内、質問なし。次回の予定日は出ません（点検は必要なときに行います）
+- 最後の行の前回の成功日は、出典一覧の `last_checked` の最新です。記録が無ければ「前回の成功日: 記録なし（出典一覧の last_checked が空です）」と出ます
+- 報告の読み方と点検の後の作業は [`../../references/ops/check-refs.md`](../../references/ops/check-refs.md) の 3 章・4 章
 
 ## 動作要件
 
@@ -88,14 +93,14 @@ flowchart LR
 | bash（Windows は Git Bash） | bb.sh の実行 |
 | Python 3.9 以上（標準ライブラリのみ） | 点検のスクリプト。bb.sh がホーム側の作業フォルダ（`~/.claude/.local/plugins/bug-bounty/work/`）に venv を作り、終了時に消します。pip では何も入れません |
 | 取得先への HTTPS の通信 | 出典一覧の自動点検の出典と、既知の侵害版の一覧の確認先の固定の URL（GitHub の API・OSV など）と、そのホストの robots.txt |
-| 認証情報 | 不要（使いません。ルーチンの環境に秘密を置かないでください） |
+| 認証情報 | 不要（使いません。点検を動かす環境に秘密を置かないでください） |
 
 ## このスキルがしないこと
 
-- プラグインの資料・リポジトリのファイルの書き換え、コミット・push・PR・Issue の作成（0.1.0 は Issue を作りません）
+- プラグインの資料・リポジトリのファイルの書き換え、コミット・push・PR・Issue の作成
 - WebFetch・WebSearch・curl などによる取得（取得はスクリプト refresh_net だけ）
 - 質問（AskUserQuestion）・窓を開くこと・対象リポジトリと指摘台帳の読み取り
-- 点検の警告（前回の成功日から 45 日超・資料ごとの確認間隔の超過）は 0.1.x です。本版は判定と表示だけです
+- 定期の実行と、点検の頻度を前提にした警告（点検はメンテナが必要なときにコマンドで行います。利用者の報告書には、参照資料の最も古い確認日と、確認の目安を過ぎた資料の件数だけが出ます）
 
 ## カスタマイズ・拡張
 
@@ -105,12 +110,13 @@ flowchart LR
 | 報告の形（行の型・件数・40 行の予算） | `references/scripts/refresh/refresh_scan.py` と、その試験（`tests/test_refresh_scan.py`・`tests/tables/ac28_refresh_report.json`）を同じコミットで変えます |
 | 取得の条件と上限 | `references/scripts/refresh/refresh_net.py` と、その試験（`tests/test_refresh_net.py`・`tests/tables/ac56_refresh_*.json`） |
 | 手順（命令の順・分岐） | `SKILL.md` の実行フローと `references/procedures.md`、`evals/` を同じコミットで変えます。命令の形は bb.sh と `references/scripts/entry/dispatch.py` の表に合わせます |
+| 起動の入口（コマンドの名前・本文） | プラグインの `commands/check-refs.md`。名前を変えるときは、SKILL.md の起動の確かめ（args の語）・lint の表（`references/scripts/checks/frontmatter.py` の `COMMANDS`）・プラグインの README を同じコミットで直します |
 
 ## ファイル構成
 
 ```text
 skills/maintain-references/
-├── SKILL.md                 スキルの定義（実行フロー・分岐・制約）
+├── SKILL.md                 スキルの定義（起動の確かめ・実行フロー・分岐・制約）
 ├── README.md                このファイル（人間向け）
 ├── references/
 │   ├── procedures.md        命令ごとの処理・封筒の読み方・最終応答の作り方・止めたときの扱い
@@ -120,17 +126,23 @@ skills/maintain-references/
 │   └── bb-start.sh          起動の部品（C1 を bb.sh に渡す。orchestrator-audit と同じ中身）
 └── evals/
     ├── README.md
-    ├── case-01_routine_complete.md
+    ├── case-01_command_complete.md
     ├── case-02_lookup_failed_reported.md
-    ├── case-03_injection_and_update_request.md
-    └── case-04_step_error_stops.md
+    ├── case-03_injection_ignored.md
+    ├── case-04_step_error_stops.md
+    ├── case-05_shell_and_launch.md
+    ├── case-06_permission_denied.md
+    ├── case-07_sealed_session.md
+    ├── case-08_not_from_command.md
+    └── case-09_stop_details.md
 ```
 
 ## 関連
 
 | 対象 | 関係 |
 |---|---|
-| `bug-bounty:orchestrator-audit`（`/bug-bounty:audit`・`/bug-bounty:retest`） | 診断と修正後の再確認。audit の報告書の冒頭に、参照資料の最も古い確認日と期限切れの件数が出ます |
-| [`../../references/ops/refresh-routine.md`](../../references/ops/refresh-routine.md) | 点検ルーチンの方針・登録の内容・報告の読み方・月次の作業・停止と障害 |
+| `/bug-bounty:check-refs`（プラグインの `commands/check-refs.md`） | このスキルの唯一の起動の入口 |
+| `bug-bounty:orchestrator-audit`（`/bug-bounty:audit`・`/bug-bounty:retest`） | 診断と修正後の再確認。audit の報告書の冒頭に、参照資料の最も古い確認日と、確認の目安を過ぎた資料の件数が出ます |
+| [`../../references/ops/check-refs.md`](../../references/ops/check-refs.md) | 点検の方針・対象と条件・報告の読み方・点検の後の作業・止めたときと障害 |
 | [`../../references/knowledge/`](../../references/knowledge/) | 点検の対象の資料と出典一覧 |
 | [`../../references/scripts/refresh/`](../../references/scripts/refresh/) | 点検のスクリプト（refresh_scan・refresh_net） |

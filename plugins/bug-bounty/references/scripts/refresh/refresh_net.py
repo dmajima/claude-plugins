@@ -9,15 +9,12 @@
   （5xx・429・時間切れ・リダイレクト・大きすぎる・規則が多すぎる）ときは全体を拒否とみなして取得しない。
   4xx（429 を除く）は制限なしとみなす
 - 上限: 1 要求の待ち 10 秒・1 実行の時間・要求の件数（robots.txt を含む総ページ数）・応答の大きさ・総量・応答の中の件数。
-  同じホストへの要求は間隔を空ける（月 1 回・低負荷）
+  同じホストへの要求は間隔を空ける（点検は必要なときに 1 回ずつ・低負荷）
 - 証明書を検証する（TLS 1.2 以上）。名前解決の結果がすべて公開のアドレスのときだけ、そのアドレスに接続する
 - DOCTYPE と ENTITY を含む XML は解析せずに拒否する
 - 本文はデータとして扱い、保存も転載もしない。取り出すのは版・日付・件数・形を確かめた ID だけ（本文の自由文を残さない）
 - User-Agent はプラグイン名・版・リポジトリの URL だけ（利用者の連絡先などの個人の情報を入れない）
 - 送信の実体は Deps.http_fetch（既定は default_http_fetch）。試験は差し替えて、実際の通信をしない〔7.2〕
-- Cowork（state.json の surface の面が cowork か基点が work。基点は起動した venv の場所〔paths.base_kind〕でも見る）で取得に
-  失敗した対象があれば、表示に外向きの許可先の案内の 1 行を足す（12-desktop-cowork-design の 3.7・LD-119 の (2)。届かなければ
-  未照合のままで、取得の扱いは変えない）
 """
 import sys
 
@@ -37,7 +34,7 @@ import xml.etree.ElementTree as ElementTree
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from core import jsonio, output, paths, safe_io, schema, surface
+from core import jsonio, output, paths, safe_io
 from core import deps as deps_mod
 from refresh import refresh_scan
 
@@ -78,24 +75,6 @@ GITHUB_API_VERSION = "2022-11-28"
 RETRY_KINDS = ("timeout", "connect", "http_5xx")
 LIMIT_KINDS = ("count_limit", "time_limit", "size_limit")
 ATOM = "{http://www.w3.org/2005/Atom}"
-# Cowork の外向きの許可先の案内（intel/intel_net.py の COWORK_EGRESS_LINE と同じ文。照会と点検の宛先の 4 つ）
-COWORK_EGRESS_LINE = "Cowork では、設定（Settings > Capabilities）の外向きの許可先に api.osv.dev・api.github.com・www.cisa.gov・api.first.org が要ります（組織の管理者の設定による）"
-# 面の判定の記録が無い実行（B03 の前・面を記録しない版の B03）の面と基点の種類（probe・intel_net の NO_SURFACE と同じ）
-NO_SURFACE = (surface.UNKNOWN, "home")
-
-
-def is_cowork(state, deps=None):
-    """Cowork の実行か（state.json の surface〔B03 の surface.decide の結果〕の面が cowork か基点が work。
-    core/surface.py の dynamic_allowed・customer_lookup_allowed と同じ分け方）。deps を渡すと、起動した python の venv の
-    場所から求めた基点の種類（core/paths.py の base_kind）が work のときも真（probe.surface_of と同じ規則）。記録が無ければ偽"""
-    record = state.get("surface") if isinstance(state, dict) else None
-    if isinstance(record, dict) and not schema.validate(record, schema.SURFACE_RECORD):
-        name, base = record["name"], record["base"]
-    else:
-        name, base = NO_SURFACE
-    if deps is not None and paths.base_kind(deps) == "work":
-        base = "work"
-    return name == "cowork" or base == "work"
 
 
 class FetchError(Exception):
@@ -732,7 +711,7 @@ def main(argv, deps=None, argv0=None):
     """B33 の fetch。許可リストの出典を取得し、作業フォルダの tmp/refresh-fetch.json に記録を書いて封筒を出す"""
     deps = deps_mod.ensure(deps)
     run_id = refresh_scan.run_argument(argv, "fetch")
-    state = refresh_scan.require_refresh(deps, run_id)
+    refresh_scan.require_refresh(deps, run_id)
     docs, errors = refresh_scan.load_documents()
     plan = refresh_scan.fetch_targets(docs["sources"], docs["compromised"])
     fetch = deps.http_fetch if deps.http_fetch is not None else default_http_fetch(deps.resolver)
@@ -745,8 +724,6 @@ def main(argv, deps=None, argv0=None):
     counts = doc["counts"]
     display = ["点検の取得: 対象 %d 件（取得 %d・手動確認 %d・失敗 %d）・要求 %d 件" % (
         counts["targets"], counts["ok"], counts["manual"], counts["failed"], doc["requests"])]
-    if counts["failed"] and is_cowork(state, deps):
-        display.append(COWORK_EGRESS_LINE)
     data = {
         "fetch_file": safe_io.to_slash(path),
         "counts": counts,

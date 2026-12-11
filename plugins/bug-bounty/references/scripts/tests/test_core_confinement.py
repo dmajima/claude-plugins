@@ -106,16 +106,10 @@ class Confinement(unittest.TestCase):
                     with self.subTest(rel=rel):
                         self.assertNotIn("argparse", names)
         options = set()
-        # B01 の --base は決まった語 work だけを取る（場所は渡さない。W は bash の作業ディレクトリ、python の基点は venv の場所から
-        # 求める。12-desktop-cowork-design の 3.4.2 の 1・6）
-        b01_forms = (("B01", dispatch.PY_B01_FORM), ("B01", dispatch.REST_B01_WORK_FORM), ("B01", dispatch.PY_B01_WORK_FORM))
-        for _form_id, form in dispatch.REST_FORMS + b01_forms:
+        # B01 は --mode だけを取る（LD-133 で、分かれた形の --base work を外した。場所を渡す引数は無い）
+        for _form_id, form in dispatch.REST_FORMS + (("B01", dispatch.PY_B01_FORM),):
             options.update(token for token in form.split(" ") if token.startswith("--"))
-        self.assertEqual(options, {"--mode", "--run", "--nonce", "--inbox", "--env", "--step", "--packet", "--plan-hash", "--base"})
-        for form in (dispatch.REST_B01_WORK_FORM, dispatch.PY_B01_WORK_FORM):
-            with self.subTest(form=form):
-                tokens = form.split(" ")
-                self.assertEqual(tokens[tokens.index("--base") + 1], "work")
+        self.assertEqual(options, {"--mode", "--run", "--nonce", "--inbox", "--env", "--step", "--packet", "--plan-hash"})
 
 
 if __name__ == "__main__":

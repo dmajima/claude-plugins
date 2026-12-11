@@ -707,9 +707,9 @@ class ClearBase(SealBase):
                 pass
         SealBase.tearDown(self)
 
-    def run_hook(self, event, text, index=0, workdir=None, prefix=""):
+    def run_hook(self, event, text, index=0, workdir=None, prefix="", env_extra=None):
         """hooks.json の command を bash -c で起こす（workdir はフックの作業ディレクトリ。prefix は command の前に置く bash の文〔PATH に空の
-        項目を足すなど〕）。(終了コード, 標準出力, 標準エラー)"""
+        項目を足すなど〕。env_extra はフックの環境に足す値〔PATH・CLAUDE_PROJECT_DIR など〕）。(終了コード, 標準出力, 標準エラー)"""
         lines_file = os.path.join(self.tmp, "input.json")
         with open(lines_file, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
@@ -718,6 +718,7 @@ class ClearBase(SealBase):
         env["USERPROFILE"] = self.home_dir
         env["CLAUDE_PLUGIN_ROOT"] = safe_io.to_slash(PLUGIN)
         env["INPUT_FILE"] = safe_io.to_slash(lines_file)
+        env.update(env_extra or {})
         with open(HOOKS_JSON, encoding="utf-8") as handle:
             command = json.load(handle)["hooks"][event][index]["hooks"][0]["command"]
         script = 'exec <"$INPUT_FILE" || exit 99\n' + prefix + command
@@ -1035,13 +1036,13 @@ class ClearKeepsOldSeal(ClearBase):
         self.assertEqual(self.pre(SID, self.work_a, agent=False), (0, "", ""))
 
     def test_end_writes_the_record_first(self):
-        # ended の記録は end の処理の最初に書く（前のセッションの封印の扱い・自分の封印の扱い・錨の処理より前。外部の命令の前の環境の扱い
-        # 〔錨のあるときの seal_safe_env。組み込みだけ〕の後）
+        # ended の記録は end の処理の最初に書く（前のセッションの封印の扱い・自分の封印の扱いより前）。外部の命令の前の環境の扱い（seal_safe_env）は
+        # seal_main が end より前に済ませる（ClearSafePath.test_main_cleans_the_path_first）
         with open(os.path.join(_SCRIPTS, "hooks", "seal.sh"), encoding="utf-8", newline="") as handle:
             text = handle.read()
         body = text[text.index("\nseal_end() {"):]
         body = body[: body.index("\n}\n")]
-        order = [body.index(word) for word in ("seal_safe_env", "seal_end_wants_carry", "seal_end_clear", "seal_end_release", "seal_move", "seal_end_split")]
+        order = [body.index(word) for word in ("seal_end_wants_carry", "seal_end_clear", "seal_end_release", "seal_move")]
         self.assertEqual(order, sorted(order))
 
     def test_successor_end_moves_the_old_seal(self):
@@ -1071,7 +1072,7 @@ class ClearKeepsOldSeal(ClearBase):
 
     def test_release_checks(self):
         # carried_from で移すのは、前の session_id の形が合い・自分と違い・置き場所がリンクでないフォルダ・封印がリンクでない通常のファイルで中の
-        # session_id がその名前と同じ・移し先が無い・前のセッションに錨が無いときだけ（移せないときは残す。止める側）
+        # session_id がその名前と同じ・移し先が無いときだけ（移せないときは残す。止める側）
         prev_seal = paths.seal_path(self.deps, SID)
         end_other = clear_input(NEW_SID, "SessionEnd", self.work_a, {"reason": "prompt_input_exit"})
 
@@ -1091,10 +1092,6 @@ class ClearKeepsOldSeal(ClearBase):
         def seal_dir():
             os.makedirs(prev_seal)
 
-        def anchor():
-            prev()
-            safe_io.write_bytes(os.path.join(paths.session_dir(self.deps, SID), "split.json"), b"{}\n", self.roots)
-
         # (名前, 前のセッションの準備, 自分の封印の carried_from, 自分の封印の session_id, 前の封印が残るか, 標準エラーの文)
         rows = (
             ("moved", prev, SID, None, False, ""),
@@ -1105,7 +1102,6 @@ class ClearKeepsOldSeal(ClearBase):
             ("foreign-content", foreign_content, SID, None, True, "移せませんでした"),
             ("destination", destination, SID, None, True, "移せませんでした"),
             ("seal-dir", seal_dir, SID, None, True, "移せませんでした"),
-            ("anchor", anchor, SID, None, True, "置き場所を確かめられない"),
         )
         for name, make, carried_from, session_id, kept, note in rows:
             with self.subTest(row=name):
@@ -1178,10 +1174,9 @@ class ClearUnknown(ClearBase):
         shutil.rmtree(os.path.join(self.home, "clear-handoff"))
         self.assertEqual(self.run_hook("SessionEnd", self.end_text(reason="logout")), (0, "", ""))
         self.assertEqual(self.handoff_names("ended"), [])
-        # control に窓の印も封印も無い（錨だけで段が起動された）ときは書かない
+        # control に窓の印も封印も無いときは書かない
         for sid in (SID_OTHER, NEW_SID):
             safe_io.remove_file(paths.seal_path(self.deps, sid), self.roots)
-        safe_io.write_bytes(os.path.join(paths.session_dir(self.deps, SID_OTHER), "split.json"), b"{}\n", self.roots)
         self.assertEqual(self.run_hook("SessionEnd", self.end_text()), (0, "", ""))
         self.assertEqual(self.handoff_names("ended"), [])
 
@@ -1388,7 +1383,7 @@ class ClearRecordLifetime(ClearBase):
 
 
 class ClearHandoffGuard(ClearBase):
-    """M-1 の (b)（LD-132 の補い）: guard.sh は、窓の印も封印も錨も無いセッションのサブエージェントの呼び出しと、全体が先頭 4 KB に収まらない
+    """M-1 の (b)（LD-132 の補い）: guard.sh は、窓の印も封印も無いセッションのサブエージェントの呼び出しと、全体が先頭 4 KB に収まらない
     入力を、同じ作業フォルダ（か同じプロジェクト。ClearProjectKey）で時間の内の /clear の持ち越しの記録（clear-handoff/ended）で止める
     （deny.clear_handoff の 2 行）。メインのモデルの呼び出しは止めない"""
 
@@ -1878,9 +1873,10 @@ class ClearResumed(ClearBase):
 
 
 class ClearSafePath(ClearBase):
-    """N-2（LD-132 の補い 2）: guard.sh と seal.sh は、最初の外部の命令より前に PATH から空と相対の項目を除く（作業ディレクトリ〔対象のリポジトリの
-    こともある〕に置かれた date・rm・mkdir・mv などを動かさない。項目が残らなければ /dev/null にして作業ディレクトリを探させない）。今の時刻は
-    bash 5 以降は組み込みの EPOCHSECONDS を使い、それより前の版だけ date を起動する"""
+    """N-2（LD-132 の補い 2）と LD-133 の (A)（x20 の M1）: guard.sh と seal.sh は、最初の外部の命令より前に PATH から空と相対の項目と、入り口の
+    作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（作業ディレクトリ〔対象のリポジトリのこともある〕とその下の bin
+    などに置かれた date・rm・mkdir・mv などを動かさない。根・ホーム・ホームの上は除く場所にしない。項目が残らなければ /dev/null にして作業
+    ディレクトリを探させない）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS を使い、それより前の版だけ date を起動する"""
 
     COMMANDS = ("date", "rm", "mkdir", "mv", "sha256sum", "shasum", "cygpath", "cat")
 
@@ -1982,18 +1978,164 @@ class ClearSafePath(ClearBase):
                 self.assertLess(abs(int(lines[name]) - now), 30, (out, err[:300]))
         self.assertEqual(self.ran_names(), [])
 
+    def place_with_fakes(self, name):
+        """tmp の下の name の場所と、その下の bin に偽の命令を置く。(場所, bin)"""
+        place = os.path.join(self.tmp, name)
+        folder = os.path.join(place, "bin")
+        os.makedirs(folder)
+        for command in self.COMMANDS:
+            shutil.copy(os.path.join(self.evil, command), os.path.join(folder, command))
+        return place, folder
+
+    def test_hooks_do_not_run_commands_under_the_working_places(self):
+        # LD-133 の (A)（x20 の M1）: PATH の先頭に、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd のどれかの下の bin（絶対の綴り）を
+        # 置いても、フックはそこの偽の命令を動かさない（本物の命令で、持ち越し・記録の片付け・封印の移しが動く）
+        real_path = envpolicy.get("PATH") or ""
+        for row in ("pwd", "project", "input-cwd"):
+            with self.subTest(row=row):
+                place, folder = self.place_with_fakes("place-" + row)
+                shutil.rmtree(self.home, ignore_errors=True)
+                safe_io.ensure_dir(self.home, self.roots)
+                env_extra = {"PATH": os.pathsep.join([safe_io.to_slash(folder), real_path])}
+                workdir, cwd = self.work_b, self.work_a
+                if row == "pwd":
+                    workdir = place
+                elif row == "project":
+                    env_extra["CLAUDE_PROJECT_DIR"] = place
+                else:
+                    cwd = place
+                options = {"workdir": workdir, "env_extra": env_extra}
+                window.create_seal(self.deps, SID, RUN)
+                self.assertEqual(self.end(cwd=cwd, **options), (0, "", ""))
+                old = self.write_record("ended", "old.json", delta=-500)
+                self.assert_clear_denied(self.pre(NEW_SID, cwd, **options))
+                self.assertFalse(os.path.lexists(old))
+                rc, out, err = self.start(cwd=cwd, **options)
+                self.assertEqual((rc, err), (0, ""))
+                self.assert_carried(out)
+                self.assertEqual(self.end(NEW_SID, cwd=cwd, extra={"reason": "prompt_input_exit"}, **options), (0, "", ""))
+                self.assertFalse(window.is_sealed(self.deps, NEW_SID))
+                self.assertEqual(self.ran_names(), [])
+
+    @staticmethod
+    def bash_path(path):
+        """bash の PATH の項目の綴り（Windows の C:/x は MSYS の /c/x。そのほかはそのまま）"""
+        text = safe_io.to_slash(path)
+        match = re.match(r"^([A-Za-z]):(/.*)?$", text)
+        if WINDOWS and match:
+            return "/" + match.group(1).lower() + (match.group(2) or "/")
+        return text
+
+    def path_after(self, function, entries, skips, home=None):
+        """guard.sh と seal.sh を読み込み、ホームを home（省略は self.home_dir）、PATH を entries（bash の綴り）にして、function
+        （guard_safe_path か seal_safe_env）を skips の場所で呼んだ後の PATH"""
+        home = safe_io.to_slash(self.home_dir if home is None else home)
+        lines = ['source "$SEAL_SH_PATH" --source-only || exit 3', 'source "$GUARD_SH_PATH" --source-only || exit 4',
+                 "GUARD_HOME='%s'" % home, "SEAL_HOME='%s'" % home,
+                 "SEAL_BASE='%s'" % safe_io.to_slash(self.home), "PATH='%s'" % ":".join(entries), '%s "$@"' % function, 'printf "%s\\n" "$PATH"']
+        env = envpolicy.child_env()
+        env.update({"SEAL_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "seal.sh")),
+                    "GUARD_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "guard.sh")), "LC_ALL": "C"})
+        done = subprocess.run([BASH, "-c", "\n".join(lines) + "\n", "bash"] + [safe_io.to_slash(item) for item in skips], env=env,
+                              stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120, cwd=self.tmp)
+        self.assertEqual(done.returncode, 0, done.stderr[:300])
+        out = done.stdout.split("\n")[:-1]
+        self.assertEqual(len(out), 1, out)
+        return out[0]
+
+    def test_rows_match_the_entry(self):
+        # 除く場所の規則は bb.sh・setup_venv.sh・teardown_venv.sh の写し（test_entry_bbsh_surface.SafePath.test_rows）と同じ表: 引数の場所の下と、
+        # 空・相対の項目を除く。根・ホーム・ホームの上は除く場所にしない。区切りの重なった綴り（a//b）も同じに比べる
+        project = os.path.join(self.tmp, "project")
+        inner = os.path.join(project, "node_modules", ".bin")
+        other = os.path.join(self.tmp, "tools", "bin")
+        home_bin = os.path.join(self.home_dir, "bin")
+        for folder in (inner, other, home_bin):
+            os.makedirs(folder, exist_ok=True)
+        doubled = self.bash_path(project).replace("/project", "//project") + "/dbl"
+        entries = ["", ".", "rel/bin"] + [self.bash_path(item) for item in (inner, project, other, home_bin)] + [doubled]
+        everything = [self.bash_path(item) for item in (inner, project, other, home_bin)] + [doubled]
+        rows = (
+            ("project", [project], [self.bash_path(item) for item in (other, home_bin)]),
+            ("root", ["/"], everything),
+            ("home", [self.home_dir], everything),
+            ("home_parent", [os.path.dirname(self.home_dir)], everything),
+            ("under_home", [home_bin], [self.bash_path(item) for item in (inner, project, other)] + [doubled]),
+            ("two_places", [project, os.path.join(self.tmp, "tools")], [self.bash_path(home_bin)]),
+            ("none", [], everything),
+        )
+        if WINDOWS:
+            # ドライブの根（C:/）と MSYS のドライブの綴り（/c）も根として扱う
+            drive = os.path.splitdrive(self.tmp)[0]
+            rows += (("drive_root", [drive + "/"], everything), ("msys_drive", ["/" + drive[0].lower()], everything))
+        for function in ("guard_safe_path", "seal_safe_env"):
+            for row_id, skips, kept in rows:
+                with self.subTest(function=function, row=row_id):
+                    self.assertEqual(self.path_after(function, entries, skips).split(":"), kept)
+            with self.subTest(function=function, row="dev_null"):
+                self.assertEqual(self.path_after(function, ["", "x", self.bash_path(inner)], [project]), "/dev/null")
+            if WINDOWS:
+                # ホームが別のドライブにあって、ドライブの根がホームの上でないときも、ドライブの根（区切りの重なった C:// の綴りを含む）は
+                # 除く場所にしない（根の規則は、ホームの上の規則と別に効く）
+                with self.subTest(function=function, row="drive_root_other_home"):
+                    got = self.path_after(function, entries, [drive + "/", drive + "//"], home="Z:/x21-nohome")
+                    self.assertEqual(got.split(":"), everything)
+
+    @staticmethod
+    def msys_logical(path):
+        """bash で path に cd した後の綴り（Git Bash では mount の表で %TEMP% の下が /tmp/... などに変わる）"""
+        done = subprocess.run([BASH, "-c", 'cd -- "$1" && printf "%s" "$PWD"', "bash", safe_io.to_slash(path)], env=envpolicy.child_env(),
+                              stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        return done.stdout
+
+    def test_mount_spelling_of_the_place(self):
+        # LD-133 の (A)（x20 の M1）: Git Bash で場所が mount の表の別の綴り（%TEMP% の下は /tmp/...）で渡されても、同じ場所のドライブの綴り
+        # （/c/...）の PATH の項目も除く（cd した後の pwd -W の綴りも足す）
+        if not WINDOWS:
+            self.skipTest("環境: mount の表の綴りは Windows の Git Bash だけ")
+        project = os.path.join(self.tmp, "project")
+        other = os.path.join(self.tmp, "tools", "bin")
+        for folder in (os.path.join(project, "bin"), other):
+            os.makedirs(folder)
+        mount = self.msys_logical(project)
+        if not mount or mount.lower() == self.bash_path(project).lower():
+            self.skipTest("環境: 一時フォルダが mount の表の別の綴りにならない")
+        for function in ("guard_safe_path", "seal_safe_env"):
+            with self.subTest(function=function):
+                got = self.path_after(function, [self.bash_path(os.path.join(project, "bin")), self.bash_path(other)], [mount])
+                self.assertEqual(got, self.bash_path(other))
+
+    def test_network_spellings_are_compared_but_not_entered(self):
+        # // で始まるネットワークの綴りの場所は、綴りの比べで除くが、MSYS・Cygwin の別の綴りを作るための cd をしない（フックから接続を起こさない）
+        other = os.path.join(self.tmp, "tools", "bin")
+        os.makedirs(other)
+        for function, name in (("guard_safe_path", "guard.sh"), ("seal_safe_env", "seal.sh")):
+            with self.subTest(function=function):
+                got = self.path_after(function, ["//nohost.invalid/share/bin", self.bash_path(other)], ["//nohost.invalid/share"])
+                self.assertEqual(got, self.bash_path(other))
+                with open(os.path.join(_SCRIPTS, "hooks", name), encoding="utf-8", newline="") as handle:
+                    text = handle.read()
+                body = text[text.index("\n%s() {" % function):]
+                body = body[: body.index("\n}\n")]
+                self.assertLess(body.index("//*) continue ;;"), body.index("cd -- "))
+
     def test_main_cleans_the_path_first(self):
-        # guard_main と seal_main は、最初の外部の命令より前（入力を読んで session_id を取る前後の組み込みだけの処理の中）で PATH を整える
-        for name, function, call in (("guard.sh", "guard_main", "guard_safe_path"), ("seal.sh", "seal_main", "seal_safe_env")):
+        # guard_main と seal_main は、最初の外部の命令より前（入力を読んで session_id を取る前後の組み込みだけの処理の中）で PATH を整える。渡す
+        # 場所は入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd（LD-133 の (A)。入力の cwd は、整える前に組み込みだけで取り出す）
+        rows = (("guard.sh", "guard_main", "guard_safe_path", '"$GUARD_PWD0" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"', "guard_cwd_value"),
+                ("seal.sh", "seal_main", "seal_safe_env", '"$PWD" "${CLAUDE_PROJECT_DIR:-}" "$SEAL_CWD"', "seal_input_cwd"))
+        for name, function, call, args, cwd_part in rows:
             with self.subTest(file=name):
                 with open(os.path.join(_SCRIPTS, "hooks", name), encoding="utf-8", newline="") as handle:
                     text = handle.read()
                 body = text[text.index("\n%s() {" % function):]
                 body = body[: body.index("\n}\n")]
                 code = [line.strip() for line in body.split("\n") if line.strip() and not line.strip().startswith("#")]
-                self.assertIn(call, code)
-                first = code.index(call)
-                # 整える前は、組み込みだけの処理（trap・代入・case・read・ホームの確かめ・環境から消す処理）
+                calls = [index for index, line in enumerate(code) if line.split(" ")[0] == call]
+                self.assertEqual([code[index] for index in calls], ["%s %s" % (call, args)])
+                first = calls[0]
+                self.assertIn(cwd_part, code[1:first])
+                # 整える前は、組み込みだけの処理（trap・代入・case・read・ホームの確かめ・入力の cwd の取り出し・環境から消す処理）
                 for line in code[1:first]:
                     for word in ("date", "rm ", "mkdir", "mv ", "python", "seal_end", "seal_start", "guard_run_python", "guard_clear_handoff"):
                         self.assertNotIn(word, line)

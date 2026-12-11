@@ -1,7 +1,6 @@
 # bug-bounty の窓のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
-#   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer|split> --sid <session_id> --env-flags <B・E・BE・空>
-#     [--remain <締め切りの残りの秒>]（split は --remain が要り、後ろに --base <W の基点> --client <claude --version の 1 行か ->
-#     --project <CLAUDE_PROJECT_DIR の候補か -> --cwd <入力の cwd の候補か -> を足す）
+#   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer> --sid <session_id> --env-flags <B・E・BE・空>
+#     [--remain <締め切りの残りの秒>]
 # 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
 # - answer: AskUserQuestion の PostToolUse。窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask があるときだけ回答を
 #   control/{sid}/answers/ に記録する（LD-86 の (1)・LD-95 の (2)。常に 0）
@@ -11,19 +10,16 @@
 #   agent_id のある呼び出しを道具によらず止める（H-2・L-1。LD-131 の補い）
 # - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）。pending が
 #   当たったら、ENTRY の一致によらず control/{sid}/canary-seen/{プラグインのルートの SHA-256}.json も書く（LD-122 の (1)）
-# - シェルの道具は許可名の /2 の command_tools（core/surface.py の AllowTable）で扱う: 錨の無いセッションは side が host の名前だけ
-#   （vm の名前は表に無い道具と同じく止める）・tool_input の直下の鍵は input_keys の中だけ（LD-114 の (2)(3)）
-# - split（分かれた形の canary。Cowork の仮想マシンのシェルの入り口。--base <W の基点> --client <claude --version の 1 行か ->）:
-#   W の pending を確かめ直し、canary-seen・W の置き場所・ENTRY の型・OS と綴り・ダイジェストを確かめて、錨（ホーム。O_EXCL）→
-#   canary.json（W。O_EXCL）の順に書いて止める（12 の 3.4.3。LD-115〜LD-117）
-# - 錨のあるセッション（ホームの control/{sid}/split.json）は、端末の窓の写し（split-window.json）・端末の封印（seal.json）・錨だけで
-#   判定する（INV-S6。W の窓の印・封印・判定の記録の写しは読まない）。窓の前は開く形（B03）に完全一致するときだけ封印と窓の写しを
-#   置いて allow.open の行を書く（N1）。判定の記録は端末の正本と W の写しに同じ行を書く（LD-117 の (2)）
+# - シェルの道具は許可名の /2 の command_tools（core/surface.py の AllowTable）で扱う: 名前は Bash と PowerShell だけ（表に無い名前の
+#   シェルは表に無い道具と同じく止める）・tool_input の直下の鍵は input_keys の中だけ（LD-114 の (2)）
+# - 進捗の道具（許可名の progress_tools。LD-129 の (4)）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が許可名の progress_entrypoints
+#   （claude-desktop）のどれかと完全に同じときだけ、窓の中と封印のモードで通す。ほかの面では許可の一覧の外として止める（LD-133 の (A)・
+#   x20 の M3。同じ名前の別の MCP のサーバの道具を、Desktop でない面で通さない）
 # - 締め切り（LD-121 の (3)）: --remain の残りより 3 秒短い予算（起動からの monotonic）を超えたら、許可の記録・回答の記録・witness・
 #   canary の記録を書かずに終える（窓の中は deny.deadline で止め、canary と回答の記録は書かずに通す）。判定の記録の行には判定に
 #   かかった時間（elapsed_ms）を残す（LD-121 の (5)）
 # 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy・askbind と、綴りの判定の netspell と、
-# 面の表と許可名の /2 の読み方の surface と、プラグインのダイジェストの plugindigest だけ（起動を速くする。2.2）
+# 面の表と許可名の /2 の読み方の surface だけ（起動を速くする。2.2）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -62,7 +58,7 @@ import re  # noqa: E402
 import time  # noqa: E402
 
 from core import deps as deps_mod  # noqa: E402
-from core import BBError, askbind, jsonio, netspell, paths, plugindigest, safe_io, schema, surface, window  # noqa: E402
+from core import askbind, jsonio, netspell, paths, safe_io, schema, surface, window  # noqa: E402
 
 INPUT_LIMIT = 262144
 DRAIN_LIMIT = 64 * 1024 * 1024
@@ -73,9 +69,9 @@ TIMEOUT_MAX_MS = 600000
 # hooks.json の段の印（BASH_ENV・ENV）。python の段が envpolicy.hook_env_flags で F・S・O・P を足す（LD-56 の (2)）
 ENV_FLAGS = ("", "B", "E", "BE")
 ENV_FLAGS_RE = re.compile(r"[BEXFSOP]{0,8}")
-PHASES = ("window", "canary", "answer", "split")
-# 錨の無いセッションのシェルの道具（許可名の /2 の command_tools の side が host の名前。試験で表との一致を確かめる）と、
-# その有効な conditional（command_tools の名前は bb_forms。13-desktop-contracts の 2.2）
+PHASES = ("window", "canary", "answer")
+# シェルの道具（許可名の /2 の command_tools の名前。試験で表との一致を確かめる）と、その有効な conditional（command_tools の名前は
+# bb_forms。13-desktop-contracts の 2.2）
 COMMAND_TOOLS = ("Bash", "PowerShell")
 CONDITIONAL_RULES = {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills", "AskUserQuestion": "ask_fields"}
 ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
@@ -117,13 +113,9 @@ REASONS = {
     "deny.base_mismatch": "HOME と python の段のホーム側の基点が食い違っています",
     "deny.marker_missing": "python の段で窓の印を読み直せません",
     "deny.internal": "フックの判定で想定外の失敗がありました",
-    # LD-114 の (2)(3)・LD-121・LD-125（13-desktop-contracts の 4.9 の O2 が決める符号）
+    # LD-114 の (2)・LD-121（13-desktop-contracts の 4.9 の O2 が決める符号）
     "deny.input_keys": "シェルの道具の入力に、許可名の一覧（input_keys）の外の欄があります",
-    "deny.side": "このセッションでは、このシェルの道具を使いません（作業フォルダの側のシェルだけを使います）",
     "deny.deadline": "フックの判定が時間内に終わりませんでした",
-    "deny.open": "窓を開く段の記録（端末の封印・窓の写し・判定の記録）を書けません",
-    "deny.pre_open": "窓を開く前は、bb.sh の命令は窓を開く命令（canary check）の形だけを使います",
-    "deny.window_copy": "端末の窓の写しを消せません",
 }
 OUTSIDE_LINES = {
     "pass.no_window": "bug-bounty: 窓の印が見つからないので、窓の外として扱います",
@@ -132,7 +124,7 @@ OUTSIDE_LINES = {
 }
 # LD-87 の (2): 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。解除の方法・命令は書かない）
 SEAL_LINES = ("bug-bounty: 診断の後のセッションのため止めました（封印）", "新しいセッションで作業してください")
-# LD-132 の補い（M-1 の (b)）: 窓の印も封印も錨も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
+# LD-132 の補い（M-1 の (b)）: 窓の印も封印も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
 # 持ち越しの記録（制御面の clear-handoff/ended）で止めたときの符号と 2 行の固定の文。判定は guard.sh の bash の段だけが行う（guard_clear_handoff・
 # guard_clear_deny。hook.jsonl には残らない）。文書と試験が使う。解除の方法・命令は書かない
 CLEAR_HANDOFF_CODE = "deny.clear_handoff"
@@ -142,8 +134,6 @@ CLEAR_HANDOFF_LINES = (
 )
 # 封印のモードで通す bb.sh の命令（封印した実行の B31 だけ）
 SEAL_END_FORM_ID = "B31"
-# L-6: 端末の窓の写しを閉じた印の名前（control/{sid}/ の下のフォルダ。guard.sh・seal.sh と同じ）
-SPLIT_CLOSED_NAME = "split-window.closed"
 
 # LD-88: パスの欄（ファイルシステムに触れる前に文字列だけで確かめる。Write の file_path は write_allowed が見る）
 # 範囲: head は先頭の綴りだけ（Read の file_path）、any は位置によらず（Grep の path・Glob の path と pattern。LD-94 の (1)。
@@ -172,8 +162,11 @@ _MSYS_DRIVE = re.compile(r"/([A-Za-z])/(.*)", re.S)
 _DRIVE = re.compile(r"[A-Za-z]:/")
 _FOLD = dict((ord(ch), ord(ch) + 32) for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
-# 許可名の /2 の形（今の欄の形は /1 と同じ。command_tools・file_tools・check_form を足した。13-desktop-contracts の 2 章）
+# 許可名の /2 の形（今の欄の形は /1 と同じ。command_tools・file_tools・check_form・progress_entrypoints を足した。13-desktop-contracts の
+# 2 章・LD-133 の (A)）
 ALLOWLIST = surface.ALLOWLIST_SPEC
+# 進捗の道具を通すかを決めるフックの環境の変数（LD-133 の (A)）
+PROGRESS_ENV = "CLAUDE_CODE_ENTRYPOINT"
 
 
 class Decision(object):
@@ -194,18 +187,20 @@ class AllowlistError(ValueError):
 
 
 class Allowlist(object):
-    """window-allowlist.json（5.11）。許可名 = fast_path + progress_tools + conditional のキー"""
+    """window-allowlist.json（5.11）。許可名 = fast_path + conditional のキー（+ 入口の値が progress_entrypoints のときだけ progress_tools）"""
 
     def __init__(self, data):
         errors = schema.validate(data, ALLOWLIST)
         if errors:
             raise AllowlistError("許可名のファイルの形が違います: " + errors[0])
-        # /2 の command_tools・file_tools・check_form の規則（core/surface.py）。表は分かれた形の判定で使う
+        # /2 の command_tools・file_tools・check_form・progress_entrypoints の規則（core/surface.py）
         try:
             self.table = surface.parse_allowlist(data)
         except surface.SurfaceError as exc:
             raise AllowlistError(exc.message)
-        self.fast = tuple(data["fast_path"]) + tuple(data["progress_tools"])
+        self.fast = tuple(data["fast_path"])
+        # LD-133 の (A)（x20 の M3）: 進捗の道具は、フックの環境の入口の値が progress_entrypoints のときだけ通す（progress_allowed）
+        self.progress = tuple(data["progress_tools"])
         self.conditional = dict(data["conditional"])
         self.always_deny = tuple(data["always_deny"])
         self.skills = tuple(data["skills"])
@@ -229,11 +224,11 @@ class Allowlist(object):
             expected = "bb_forms" if name in self.table.command_tools else CONDITIONAL_RULES.get(name)
             if expected != rule:
                 raise AllowlistError("判定を持たない条件つきの道具です: " + name)
-        if set(self.table.names_on("host")) != set(COMMAND_TOOLS):
-            raise AllowlistError("錨の無いセッションのシェルの道具が command_tools の host の名前と違います")
-        # 錨の無いセッションの許可名（LD-114 の (3)。vm の名前は表に無い道具と同じく止める）
-        self.names = self.names_for("host")
-        if (self.names | self.names_for("vm")) & frozenset(self.always_deny):
+        if set(self.table.shell_names()) != set(COMMAND_TOOLS):
+            raise AllowlistError("シェルの道具が command_tools の名前と違います")
+        # 許可名（fast_path・progress_tools・その場の有効な conditional の鍵。13-desktop-contracts の 2.2）
+        self.names = frozenset(self.fast) | frozenset(self.progress) | frozenset(self.table.effective_conditional())
+        if self.names & frozenset(self.always_deny):
             raise AllowlistError("常に止める道具が許可名にあります")
         if ".." in self.entry_relative.split("/"):
             raise AllowlistError("entry_relative の形が違います")
@@ -251,13 +246,15 @@ class Allowlist(object):
         if self.probe_form_id not in [form_id for form_id, _pattern in self.forms]:
             raise AllowlistError("probe_form_id が bb_forms にありません")
 
-    def names_for(self, side):
-        """そのセッションの側（host・vm）の許可名（fast_path + progress_tools + その場の有効な conditional の鍵。13-desktop-contracts の 2.2）"""
-        return frozenset(self.fast) | frozenset(self.table.effective_conditional(side))
+    def shells(self):
+        """シェルの道具の名前（command_tools の名前）"""
+        return frozenset(self.table.shell_names())
 
-    def shells(self, side):
-        """そのセッションの側のシェルの道具の名前（command_tools の side）"""
-        return frozenset(self.table.names_on(side))
+    def progress_allowed(self, tool, env):
+        """LD-133 の (A): tool が進捗の道具で、フックの環境（env）の CLAUDE_CODE_ENTRYPOINT が progress_entrypoints のどれかと
+        完全に同じか（無い・空・ほかの値は偽）"""
+        env = env if isinstance(env, dict) else {}
+        return tool in self.progress and self.table.progress_allowed(env.get(PROGRESS_ENV))
 
     def input_keys(self, tool):
         """シェルの道具の tool_input の直下に許す鍵（command_tools の input_keys）"""
@@ -324,11 +321,6 @@ def _short(value, limit):
     return value[:limit].encode("utf-8", "replace").decode("utf-8")
 
 
-def _safe_text(value):
-    """bash の段が「"鍵":"値"」の正規表現で読む欄に入れてよい文字列か（空でなく、" と \\ と制御文字を含まない）"""
-    return isinstance(value, str) and value != "" and not _has_control(value) and '"' not in value and "\\" not in value
-
-
 def _command_sha256(command):
     return hashlib.sha256(command.encode("utf-8", "surrogatepass")).hexdigest()
 
@@ -365,7 +357,7 @@ def home_spelling(value, windows=None):
     """LD-107 の (4): Windows でない OS で、値が ~ で始まるか（~ だけ・~/…・~<名前>/…。値は JS の trim の後に渡す）。Claude Code が
     ~ をホームに展開して開くかは確かめていないので、止める側に倒す（展開されると、相対の綴りとして cwd と結んだ判定が外れる）。
     名前の途中の ~ は当たらない。Windows では当たらない（規則は今のまま）。文字列だけで決める。windows は綴りの側の OS の規則
-    （None ならフックの OS。分かれた形で file_view が vm なら False。12 の 3.3.3）"""
+    （None ならフックの OS。試験の注入口）"""
     windows = netspell.WINDOWS if windows is None else windows
     return not windows and isinstance(value, str) and value.startswith("~")
 
@@ -379,8 +371,7 @@ def path_fields_ok(tool, tool_input, cwd=None, windows=None):
     結んでから解く（netspell.path_network の base）。cwd が無い・絶対でないときは、. と .. の部分を含む相対の値を止める
     （Windows でない OS だけ。止める側）。LD-107 の (4): Windows でない OS では、~ で始まる値も止める（home_spelling）。
     LD-104〜LD-106: Glob は path と pattern の組み合わせも見る（glob_join_ok）。文字列だけで決め、realpath・lstat・open などを
-    呼ばない。windows は綴りの側の OS の規則（None ならフックの OS。12 の 3.3.3: 分かれた形で file_view が vm なら、端末が Windows
-    でも仮想マシン〔POSIX〕の規則で判定する）"""
+    呼ばない。windows は綴りの側の OS の規則（None ならフックの OS。試験の注入口）"""
     windows = netspell.WINDOWS if windows is None else windows
     fields = PATH_FIELDS.get(tool, ())
     if not fields:
@@ -541,7 +532,6 @@ SCOPE_EXPANSIONS_MAX = 256
 # Glob の式で展開が始まり得る文字（extglob は @( !( +( の組。*( ?( は * ? で当たる）。逃がしの \\ は Windows でない OS だけ（Windows は区切り）
 _SCOPE_GLOB_START = frozenset("*?[{")
 _SCOPE_EXTGLOB = frozenset("@!+")
-_SCOPE_SPLIT = re.compile(r"[/\\]")
 _WIN_ABSOLUTE = re.compile(r"[A-Za-z]:[/\\]")
 _WIN_DRIVE = re.compile(r"[A-Za-z]:")
 # H-2 の例外（メインの決定）: サブエージェントが読んでよいプラグインの文書は、7 問の関門（finding-verifier の正の文書。packet の指示も
@@ -777,7 +767,7 @@ def agent_read_ok(tool, tool_input, cwd, win, windows=None, plugin_root=None):
     """H-2（LD-131 の補い）: サブエージェントの Read・Grep・Glob を通してよいか（ネットワークの綴りの検査〔path_fields_ok〕の後に呼ぶ）。
     範囲を確かめる絶対パス（agent_read_texts）のすべてが、窓の印の target_realpath か work.root の下（字句どおりに整えた綴りと、realpath で
     解いた実体パスの両方で）か、関門の文書（plugin_root の下の references/verify/gate.md。実体パスの完全一致。フォルダは通さない）の
-    ときだけ真。target_realpath が無い（B05 の前・錨のある段の端末の窓の写し）ときは偽（関門の文書も通さない）"""
+    ときだけ真。target_realpath が無い（B05 の前）ときは偽（関門の文書も通さない）"""
     windows = (os.name == "nt") if windows is None else windows
     roots = _scope_roots(win, windows)
     if roots is None:
@@ -1197,7 +1187,7 @@ def shell_input(tool, tool_input, allow):
 
 
 def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
-    """3.3 の 7（シェルの道具。錨の無いセッションは Bash・PowerShell）。(判定, 命令の文字列か None)。command の欄は tool_input の
+    """3.3 の 7（シェルの道具。Bash・PowerShell）。(判定, 命令の文字列か None)。command の欄は tool_input の
     直下にちょうど 1 回だけ（入れ子の command は止める。LD-56 の (6)）、直下の鍵は input_keys の中だけ（LD-114 の (2)）。
     B32 は窓の印の run_id と一致するときだけ（LD-56 の (1)）"""
     tool = data["tool_name"]
@@ -1221,7 +1211,7 @@ def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
     if option_values(rest).get("--run") != win.get("run_id"):
         return _deny("deny.other_run", deps, sid), command
     if form_id == allow.probe_form_id:
-        # input.timeout が無い道具（PowerShell・mcp__workspace__bash）は B26 を止める（12 の 3.3.2）。背景の欄は input_keys に無ければ
+        # input.timeout が無い道具（PowerShell）は B26 を止める（12 の 3.3.2）。背景の欄は input_keys に無ければ
         # 鍵の一覧の照らしで止まっている（Bash の run_in_background）
         timeout_field = allow.field(tool, "timeout")
         background_field = allow.field(tool, "background")
@@ -1238,9 +1228,9 @@ def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
 
 def decide_sealed(data, sid, deps, plugin_root, allow=None):
     """LD-87 の (2): 封印のモードの判定（guard.sh の guard_sealed と同じ規則）。(判定, 命令の文字列か None)。
-    通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・AskUserQuestion（回答の欄と許可する欄の一覧の検査つき）と、
-    封印した実行の B31 だけ。ほかは SEAL_LINES で止める。L-1（LD-131 の補い）: 入力の最上位に agent_id がある呼び出し（窓を閉じた後も
-    動くサブエージェント）は、道具によらず止める"""
+    通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・進捗の道具（フックの環境の入口の値が progress_entrypoints の
+    ときだけ。LD-133 の (A)）・AskUserQuestion（回答の欄と許可する欄の一覧の検査つき）と、封印した実行の B31 だけ。ほかは SEAL_LINES で
+    止める。L-1（LD-131 の補い）: 入力の最上位に agent_id がある呼び出し（窓を閉じた後も動くサブエージェント）は、道具によらず止める"""
     denied = Decision(2, "deny.sealed", list(SEAL_LINES))
     if subagent_call(data):
         return denied, None
@@ -1254,12 +1244,16 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
         if path_fields_ok(tool, tool_input, data.get("cwd")):
             return Decision(0, "allow.sealed_fast"), None
         return denied, None
+    if tool in allow.progress:
+        if allow.progress_allowed(tool, deps.env):
+            return Decision(0, "allow.sealed_fast"), None
+        return denied, None
     if tool == "AskUserQuestion":
         # LD-86 の (2)・LD-95 の (3) の検査つきで通す
         if ask_allowed(tool_input, allow):
             return Decision(0, "allow.sealed_ask"), None
         return denied, None
-    if tool not in allow.shells("host") or not isinstance(tool_input, dict):
+    if tool not in allow.shells() or not isinstance(tool_input, dict):
         return denied, None
     command, failure = shell_input(tool, tool_input, allow)
     if failure is not None:
@@ -1294,15 +1288,6 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
         decision = _deny("deny.base_mismatch", deps, sid)
         log_decision(deps, sid, tool, decision, None, tool_use_id, budget)
         return decision
-    if safe_io.exists(paths.anchor_path(deps, sid)):
-        # 錨のあるセッション（分かれた形。INV-S6: ホームの錨・端末の窓の写し・端末の封印だけで判定する）
-        try:
-            allow = load_allowlist() if allow is None else allow
-        except AllowlistError:
-            decision = _deny("deny.internal", deps, sid)
-            log_split(deps, sid, None, tool, decision, None, tool_use_id, budget)
-            return decision
-        return decide_anchored(data, sid, deps, allow, budget)
     win, status = window.read_window(deps, sid)
     if status != window.STATUS_OK and window.is_sealed(deps, sid):
         # LD-87 の (2): 窓が開いていない（印が無い・壊れた・期限切れ）間は、封印があれば封印のモード
@@ -1330,8 +1315,15 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
     if tool in allow.always_deny:
         decision = _deny("deny.edit_family", deps, sid)
     elif tool not in allow.names:
-        # LD-114 の (3): 錨の無いセッションの vm の名前のシェルも、表に無い道具と同じく止める
+        # 表に無い名前のシェル（ほかの面のシェルの道具など）も、表に無い道具と同じく止める
         decision = _deny("deny.not_allowed", deps, sid)
+    elif tool in allow.progress:
+        # LD-133 の (A)（x20 の M3）: 進捗の道具は、フックの環境の入口の値が progress_entrypoints のときだけ通し、ほかの面では
+        # 許可の一覧の外として止める
+        if allow.progress_allowed(tool, deps.env):
+            decision = Decision(0, "allow.fast")
+        else:
+            decision = _deny("deny.not_allowed", deps, sid)
     elif tool in allow.fast:
         if not path_fields_ok(tool, tool_input, data.get("cwd")):
             decision = _deny("deny.network_path", deps, sid)
@@ -1340,7 +1332,7 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
             decision = _deny("deny.agent_read_scope", deps, sid)
         else:
             decision = Decision(0, "allow.fast")
-    elif tool in allow.shells("host"):
+    elif tool in allow.shells():
         decision, command = _decide_command(data, win, sid, deps, plugin_root, allow, budget)
     elif tool == "Write":
         file_path = tool_input.get("file_path") if isinstance(tool_input, dict) else None
@@ -1378,14 +1370,13 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
 _ATTENDED = re.compile(r"[A-Za-z0-9]{0,8}")
 
 
-def hook_facts(deps, hook_os=None):
-    """canary の記録に残すフックの環境の事実（13-desktop-contracts の 4.3。どれも形を確かめた値か null）。hook_os は試験の注入口"""
+def hook_facts(deps):
+    """canary の記録に残すフックの環境の事実（13-desktop-contracts の 4.3。どれも形を確かめた値か null）"""
     env = deps.env if isinstance(deps.env, dict) else {}
     attended = env.get("CLAUDE_CODE_SESSION_ATTENDED")
     return {
         "hook_entrypoint": surface.clean_entrypoint(env.get("CLAUDE_CODE_ENTRYPOINT")),
         "hook_attended": attended if isinstance(attended, str) and _ATTENDED.fullmatch(attended) else None,
-        "hook_os": surface.os_family(sys.platform) if hook_os is None else hook_os,
     }
 
 
@@ -1432,7 +1423,7 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
     passed = Decision(0, "pass.no_window")
     allow = load_allowlist() if allow is None else allow
     tool = data["tool_name"]
-    if tool not in allow.shells("host"):
+    if tool not in allow.shells():
         return passed
     found = canary_parts(tool, data.get("tool_input"), allow)
     if found is None:
@@ -1461,7 +1452,6 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
         "observed_at": jsonio.iso_utc(deps.now()),
         "decision": "deny",
         "tool_name": tool,
-        "topology": "same",
     }
     record.update(hook_facts(deps))
     try:
@@ -1477,866 +1467,6 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
     except Exception:
         decision.lines.append("bug-bounty: 自己確認の記録（canary.json）を書けませんでした（窓は開きません）")
     log_decision(deps, sid, tool, decision, command, data.get("tool_use_id"), budget)
-    return decision
-
-
-# ---- 分かれた形（Cowork。12-desktop-cowork-design の 3.4.3〜3.4.5・3.5・LD-114〜LD-117・LD-125）----
-# 錨（ホームの control/{sid}/split.json）・端末の窓の写し（split-window.json）・端末の封印（seal.json）・判定の記録の正本（hook.jsonl）は
-# フックだけが書き、フックはこれらだけで判定する（INV-S6）。W に書くのは canary.json・canary-seen・canary.fail・判定の記録の写し・
-# 回答の記録だけで、どれも safe_io で錨の基点から部分ごとに確かめてから書く（INV-S2・M6）
-
-# 作業フォルダの基点の W からの相対（W/.claude/.local/plugins/bug-bounty）
-BASE_SUFFIX = "/" + "/".join(paths.DATA_ROOT_RELATIVE)
-# W の置き場所（M8）: よく知られた同期の根の名前（大文字小文字によらない。最善の努力。OneDrive は「OneDrive - 組織名」も当てる）
-SYNC_NAMES = frozenset(("dropbox", "icloud drive", "icloud~com~apple~clouddocs", "mobile documents", "google drive", "googledrive",
-                        "my drive", "cloudstorage", "box sync", "nextcloud", "owncloud", "pcloud drive", "megasync", "syncthing",
-                        "yandex.disk", "creative cloud files"))
-SYNC_PREFIXES = ("onedrive",)
-# macOS で固定のローカルのボリュームの外（外付け・ネットワーク・自動マウント）とみなす根
-DARWIN_REMOTE_ROOTS = ("/volumes", "/network", "/net", "/private/var/automount", "/system/volumes/data/network")
-CLIENT_LINE_MAX = 256
-# guard.sh が渡す候補の綴りの上限（guard.sh の GUARD_ENTRY_MAX と同じ）
-CANDIDATE_MAX = 1024
-# 錨の skip_paths（canary の段で見た綴り。schema.ANCHOR と同じ上限。L-4・M-2）: 絶対パス（/ か X:/ で始まり、根そのものでない）で、
-# " と \ と制御文字を含まない（bash の段が錨から正規表現で読み、PATH の除外と基点の露出の確かめに使う）
-SKIP_PATHS_MAX = 12
-_SKIP_PATH = re.compile(r"(/|[A-Za-z]:/)[^\x00-\x1f\x7f\"\\]{1,1020}")
-# Info の (d): Claude Desktop の設定のフォルダ（ホームからの決まった綴り。Windows は %APPDATA%\Claude の既定の場所、macOS は
-# ~/Library/Application Support/Claude。claude_desktop_config.json の MCP の command は端末で起動されるので、W と重ならないこと）
-DESKTOP_CONFIG_RELATIVE = {"windows": ("AppData", "Roaming", "Claude"), "darwin": ("Library", "Application Support", "Claude")}
-
-
-class SplitChecks(object):
-    """分かれた形の canary の段の確かめ（試験は差し替える）: W の置き場所・W でない候補の置き場所（M-2）と、端末の写しのプラグインの
-    ダイジェスト"""
-
-    def w_location(self, work_folder, deps, plugin_root):
-        return w_location_problem(work_folder, deps, plugin_root) is None
-
-    def candidate_location(self, folder, deps, plugin_root):
-        return w_location_problem(folder, deps, plugin_root, shape=False) is None
-
-    def digest(self):
-        return plugindigest.plugin_digest(paths.plugin_root())
-
-
-SPLIT_CHECKS = SplitChecks()
-
-
-def _bound_spelling(given, expected, windows):
-    """given（錨の欄の綴り）が expected（決まった場所）と同じ置き場所か: . と .. の部分が無く、最後の部分が同じ（Windows は大文字小文字を
-    区別しない）で、その上のフォルダが実体パスで同じ（区切り・大文字小文字・短い名前の違いをそろえる。リンクの確かめは呼び出し側）"""
-    if not isinstance(given, str) or not given or _has_control(given):
-        return False
-    # guard.py が書く綴り（sys.executable）に . と .. の部分は無い。あれば書き換えられた錨として扱う
-    if any(part in (".", "..") for part in given.replace("\\", "/").split("/")):
-        return False
-    name, want = os.path.basename(given), os.path.basename(expected)
-    if (name.lower() != want.lower()) if windows else (name != want):
-        return False
-    try:
-        return safe_io.same_path(os.path.dirname(given), os.path.dirname(expected))
-    except (OSError, ValueError):
-        return False
-
-
-def anchor_python_bound(deps, anchor, windows=None):
-    """M-1（LD-128 の (2)）: 錨の python と pyvenv_cfg が、ホーム側の基点の hookrun/<錨の run>/.venv の決まった場所（Windows は
-    Scripts/python.exe、POSIX は bin/python）と同じか（_bound_spelling）。.venv と Scripts・bin がリンクでないフォルダで、Windows の
-    python.exe はリンクでない通常のファイルのときだけ True（POSIX の bin/python は venv の既定で元の python へのリンク）"""
-    windows = os.name == "nt" if windows is None else windows
-    try:
-        venv = paths.hookrun_venv_dir(deps, anchor["run_id"])
-    except Exception:
-        return False
-    folder = os.path.join(venv, "Scripts" if windows else "bin")
-    python = os.path.join(folder, "python.exe" if windows else "python")
-    if not safe_io.is_dir_nofollow(paths.hookrun_dir(deps, anchor["run_id"])) or not safe_io.is_dir_nofollow(venv):
-        return False
-    if not safe_io.is_dir_nofollow(folder) or (windows and not safe_io.is_file_nofollow(python)):
-        return False
-    return _bound_spelling(anchor.get("python"), python, windows) and _bound_spelling(anchor.get("pyvenv_cfg"), os.path.join(venv, "pyvenv.cfg"), windows)
-
-
-def read_anchor(deps, sid):
-    """(錨か None, 状態)。状態は ok・missing・invalid（リンク・壊れた・形が違う・別のセッションのもの・python と pyvenv_cfg が
-    hookrun/<錨の run>/.venv の決まった場所でない〔M-1〕）"""
-    path = paths.anchor_path(deps, sid)
-    if not safe_io.exists(path):
-        return None, window.STATUS_MISSING
-    try:
-        anchor = safe_io.read_json(path, base=paths.home_base(deps), max_bytes=65536)
-    except (jsonio.JsonError, safe_io.SafeIOError):
-        return None, window.STATUS_INVALID
-    if schema.validate(anchor, schema.ANCHOR) or anchor.get("session_id") != sid:
-        return None, window.STATUS_INVALID
-    if not anchor_python_bound(deps, anchor):
-        return None, window.STATUS_INVALID
-    return anchor, window.STATUS_OK
-
-
-def anchor_summary(anchor):
-    """canary.json と端末の窓の写しに入れる錨の要約（13-desktop-contracts の 4.3。run_id は入れ物の run_id）"""
-    return {"created_at": anchor["created_at"], "base_vm": anchor["base_vm"], "plugin_root_sha256": anchor["plugin_root_sha256"]}
-
-
-def split_window_record(sid, anchor, created, now):
-    """端末の窓の写し（bb.split-window/1）。期限は最終更新 + 3,600 秒と作成 + 28,800 秒の早いほう（端末の時計）"""
-    return {
-        "schema": "bb.split-window/1",
-        "session_id": sid,
-        "run_id": anchor["run_id"],
-        "created_epoch": created,
-        "updated_epoch": now,
-        "expires_epoch": min(now + window.WINDOW_IDLE_S, created + window.WINDOW_MAX_S),
-        "anchor": anchor_summary(anchor),
-    }
-
-
-def read_split_window(deps, sid, anchor):
-    """(端末の窓の写しか None, 状態)。run_id と錨の要約が錨と同じで（L3）、端末の時計で期限の内なら ok。作成が今より後は invalid。
-    閉じた印（L-6）が在れば、写しが在っても missing（窓は閉じている）"""
-    path = paths.split_window_path(deps, sid)
-    if not safe_io.exists(path) or split_closed(deps, sid):
-        return None, window.STATUS_MISSING
-    try:
-        copy = safe_io.read_json(path, base=paths.home_base(deps), max_bytes=65536)
-    except (jsonio.JsonError, safe_io.SafeIOError):
-        return None, window.STATUS_INVALID
-    if schema.validate(copy, schema.SPLIT_WINDOW) or copy["session_id"] != sid or copy["run_id"] != anchor["run_id"]:
-        return None, window.STATUS_INVALID
-    if copy["anchor"] != anchor_summary(anchor):
-        return None, window.STATUS_INVALID
-    now = deps.now_epoch()
-    if copy["created_epoch"] > now:
-        return None, window.STATUS_INVALID
-    if now > min(copy["expires_epoch"], copy["created_epoch"] + window.WINDOW_MAX_S):
-        return copy, window.STATUS_EXPIRED
-    return copy, window.STATUS_OK
-
-
-def w_deps(deps, base):
-    """W の基点を基点にした注入口（W の pending・canary.json・canary-seen・canary.fail・判定の記録の写し・回答の記録の場所）"""
-    return deps.replace(home_base=base)
-
-
-def base_still_real(anchor):
-    """W に書く前の照らし（12 の 3.4.5）: 錨の base がリンクでないフォルダで、今の実体パスが錨の base_real と同じか"""
-    base = anchor.get("base")
-    if not isinstance(base, str) or not safe_io.is_dir_nofollow(base):
-        return False
-    try:
-        real = safe_io.to_slash(safe_io.realpath(base))
-    except (OSError, ValueError):
-        return False
-    return os.path.normcase(real) == os.path.normcase(anchor["base_real"])
-
-
-def log_split(deps, sid, anchor, tool, decision, command=None, tool_use_id=None, budget=None):
-    """錨のあるセッションの判定の記録（LD-117 の (2)）: 端末の正本（ホームの control/{sid}/hook.jsonl）に書き、同じ行を W の写しにも書く
-    （錨の base を照らせるときだけ。写しは書けなくても判定を変えない）。正本を書けたら True。予算を超えていれば何も書かずに False"""
-    if budget is not None and not budget.ok():
-        return False
-    record = hook_record(deps, tool, decision, command, tool_use_id, budget)
-    written = False
-    try:
-        roots = paths.roots(deps)
-        if safe_io.is_dir_nofollow(paths.session_dir(deps, sid)):
-            safe_io.append_jsonl(paths.hook_log_path(deps, sid), record, roots)
-            written = True
-    except Exception:
-        written = False
-    if not written:
-        decision.lines.append("bug-bounty: フックの判定の記録（hook.jsonl）を書けませんでした")
-    if anchor is not None and base_still_real(anchor):
-        try:
-            wd = w_deps(deps, anchor["base"])
-            wroots = paths.roots(wd)
-            safe_io.ensure_dir(paths.session_dir(wd, sid), wroots)
-            safe_io.append_jsonl(paths.hook_log_path(wd, sid), record, wroots)
-        except Exception:
-            pass
-    return written
-
-
-def view_windows(anchor):
-    """綴りの側（file_view）の OS の規則（3.3.3）: vm なら POSIX の規則（端末が Windows でも）、host なら端末の OS の規則"""
-    return False if anchor is not None and anchor.get("file_view") == "vm" else netspell.WINDOWS
-
-
-def vm_work_folder(base_vm):
-    """pending・錨の base_vm（W の仮想マシンの綴り + /.claude/.local/plugins/bug-bounty）から W の仮想マシンの綴り（合わなければ None）"""
-    if not isinstance(base_vm, str) or not base_vm.startswith("/") or not base_vm.endswith(BASE_SUFFIX):
-        return None
-    folder = base_vm[: -len(BASE_SUFFIX)]
-    return folder if folder.startswith("/") and folder != "/" else None
-
-
-def _below_posix(value, root):
-    return value == root or value.startswith(root.rstrip("/") + "/")
-
-
-def split_cwd(cwd, anchor):
-    """パスの欄の相対の値を結ぶ入力の cwd（3.3.3）。綴りの側が vm なら、W の仮想マシンの綴りの下にある / で始まる値だけを使う
-    （端末の綴りの cwd は使えないものとして扱う）"""
-    if anchor.get("file_view") != "vm":
-        return cwd
-    folder = vm_work_folder(anchor.get("base_vm"))
-    if folder is None or not isinstance(cwd, str) or not _below_posix(cwd, folder):
-        return None
-    return cwd
-
-
-def split_to_host(file_path, anchor):
-    """3.3.3 の Write の 1: file_view が vm なら、錨の base_vm と区切りの境目で一致する接頭辞（base_vm そのものか base_vm/）だけを錨の
-    base（端末の綴り）に字句で置き換える（合わない綴り・空の部分・. と .. の部分・\\ は None）。host なら置き換えない"""
-    if not isinstance(file_path, str) or not file_path:
-        return None
-    if anchor.get("file_view") != "vm":
-        return file_path
-    vm = anchor["base_vm"].rstrip("/")
-    if file_path == vm:
-        rest = ""
-    elif file_path.startswith(vm + "/"):
-        rest = file_path[len(vm) + 1:]
-    else:
-        return None
-    if "\\" in rest or _has_control(rest) or (rest and any(part in ("", ".", "..") for part in rest.split("/"))):
-        return None
-    host = safe_io.to_slash(anchor["base"]).rstrip("/")
-    return host + ("/" + rest if rest else "")
-
-
-def write_allowed_split(file_path, anchor, run_id, deps, allow):
-    """3.3.3 の Write の 2・3: 綴りを端末の側に直し、錨の base と（錨の run_id と一致を求めた）写しの run_id から作る inbox・workspace で、
-    今の write_allowed（直下の名前・下・リンク・既存のファイル）の規則にかける。W の窓の印の work の欄は使わない（INV-S6）"""
-    if run_id != anchor["run_id"] or not base_still_real(anchor):
-        return False
-    host = split_to_host(file_path, anchor)
-    if host is None:
-        return False
-    if os.name == "nt":
-        host = host.replace("/", "\\")
-    wd = w_deps(deps, anchor["base"])
-    win = {"work": {"inbox": paths.inbox_dir(wd, run_id), "workspace": paths.workspace_dir(wd, run_id)}}
-    return write_allowed(host, win, wd, allow)
-
-
-def split_closed_path(deps, sid):
-    """L-6: 端末の窓の写しを閉じた印（control/{sid}/split-window.closed。フォルダ。在るだけで印。guard.sh・seal.sh と同じ名前）"""
-    return os.path.join(paths.session_dir(deps, sid), SPLIT_CLOSED_NAME)
-
-
-def split_closed(deps, sid):
-    """閉じた印が在るか（在れば、写しが在っても窓は閉じている）"""
-    return safe_io.exists(split_closed_path(deps, sid))
-
-
-def extend_split_window(deps, sid, copy):
-    """端末の窓の写しの期限を端末の時計で延ばす（12 の 3.4.4 の 3）。延ばせたら True。L-6: 延ばすのは在る写しの置き換えだけで、閉じた印が
-    在れば書かない。書いた後に閉じた印が現れていたら（B31・B32・SessionEnd が並んで閉じた）、書いた写しを消す"""
-    path = paths.split_window_path(deps, sid)
-    if split_closed(deps, sid) or not safe_io.is_file_nofollow(path):
-        return False
-    now = deps.now_epoch()
-    new = dict(copy, updated_epoch=now, expires_epoch=min(now + window.WINDOW_IDLE_S, copy["created_epoch"] + window.WINDOW_MAX_S))
-    try:
-        safe_io.write_json(path, new, paths.roots(deps))
-    except Exception:
-        return False
-    if split_closed(deps, sid):
-        remove_split_window(deps, sid, mark=False)
-        return False
-    return True
-
-
-def remove_split_window(deps, sid, mark=True):
-    """端末の窓の写しを消す（リンクならリンクだけ。12 の 3.4.4 の 4）。消えたら True。L-6: mark なら、消す前に閉じた印を置く（置けなくても
-    消す。読む側と延長が印を見る）"""
-    if mark:
-        try:
-            safe_io.ensure_dir(split_closed_path(deps, sid), paths.roots(deps))
-        except Exception:
-            pass
-    try:
-        safe_io.remove_file(paths.split_window_path(deps, sid), paths.roots(deps))
-    except Exception:
-        return False
-    return not safe_io.exists(paths.split_window_path(deps, sid))
-
-
-def _split_form(command, anchor, allow, forms):
-    """錨のあるセッションの許可形（ENTRY は錨の entry と完全一致。LD-114 の (4)）。(form_id, REST) か None"""
-    parts = split_command(command)
-    if parts is None or parts[0] != anchor["entry"]:
-        return None
-    for form_id, pattern in forms:
-        if pattern.fullmatch(parts[1]):
-            return form_id, parts[1]
-    return None
-
-
-def _decide_split_command(data, sid, deps, allow, budget, anchor, copy):
-    """窓の中の仮想マシンのシェル（12 の 3.3.2）。(判定, 命令の文字列か None)。鍵の一覧・入れ子の command・ENTRY は錨の綴りと完全一致・
-    --run は写しと錨の run_id。B26 は止める（timeout の欄が無い道具・分かれた形の witness は 0.1.0 では閉じる。I2）。B31・B32 は通す前に
-    端末の窓の写しを消し（消せなければ止める）、ほかの bb.sh の命令は通すたびに写しの期限を延ばす"""
-    tool = data["tool_name"]
-    command, failure = shell_input(tool, data.get("tool_input"), allow)
-    if failure is not None:
-        return _deny(failure, deps, sid), command
-    matched = _split_form(command, anchor, allow, [allow.close_form, allow.canary_form] + list(allow.forms))
-    if matched is None:
-        return _deny("deny.bash_form", deps, sid), command
-    form_id, rest = matched
-    if form_id == allow.canary_form[0]:
-        return _deny("deny.canary", deps, sid), command
-    if option_values(rest).get("--run") != copy["run_id"]:
-        return _deny("deny.bash_form" if form_id == allow.close_form[0] else "deny.other_run", deps, sid), command
-    if form_id == allow.probe_form_id:
-        return _deny("deny.bash_form", deps, sid, reason_key="deny.probe_args"), command
-    if not budget.ok():
-        return _deny("deny.deadline", deps, sid), command
-    if form_id in (allow.close_form[0], SEAL_END_FORM_ID):
-        if not remove_split_window(deps, sid):
-            return _deny("deny.window_copy", deps, sid), command
-        return Decision(0, "allow.close" if form_id == allow.close_form[0] else "allow.form." + form_id), command
-    extend_split_window(deps, sid, copy)
-    return Decision(0, "allow.form." + form_id), command
-
-
-def decide_split_window(data, sid, deps, allow, budget, anchor, copy):
-    """錨のあるセッションの窓の中（12 の 3.3・3.4.4 の 2。W の窓の印・封印は読まない）。(判定, 命令の文字列か None)"""
-    tool = data["tool_name"]
-    tool_input = data.get("tool_input")
-    if tool in allow.always_deny:
-        return _deny("deny.edit_family", deps, sid), None
-    if tool in allow.shells("host"):
-        # LD-114 の (3): 錨のあるセッションの端末のシェルは止める（bb.sh が端末で動くと基点が食い違う）
-        return _deny("deny.side", deps, sid), None
-    if tool not in allow.names_for("vm"):
-        return _deny("deny.not_allowed", deps, sid), None
-    if tool in allow.fast:
-        if not path_fields_ok(tool, tool_input, split_cwd(data.get("cwd"), anchor), windows=view_windows(anchor)):
-            return _deny("deny.network_path", deps, sid), None
-        if tool in AGENT_READ_TOOLS and subagent_call(data) and not agent_read_ok(tool, tool_input, data.get("cwd"), None):
-            # H-2（LD-131 の補い）: 端末の窓の写しには対象の実体パスが無い（INV-S6。W の窓の印は読まない）ので、サブエージェントの
-            # 読み取りは止める（agent_read_ok は target_realpath が無ければ偽）
-            return _deny("deny.agent_read_scope", deps, sid), None
-        return Decision(0, "allow.fast"), None
-    if tool in allow.shells("vm"):
-        return _decide_split_command(data, sid, deps, allow, budget, anchor, copy)
-    if tool == "Write":
-        file_path = tool_input.get("file_path") if isinstance(tool_input, dict) else None
-        if write_allowed_split(file_path, anchor, copy["run_id"], deps, allow):
-            return Decision(0, "allow.write"), None
-        return _deny("deny.write_area", deps, sid), None
-    return _decide_other(tool, tool_input, deps, sid, allow), None
-
-
-def _decide_other(tool, tool_input, deps, sid, allow):
-    """Agent・AskUserQuestion・Skill の判定（錨の有無によらず同じ規則。Agent は agent_check の符号で止める）"""
-    if tool == "Agent":
-        denied = agent_check(tool_input, allow)
-        return Decision(0, "allow.agent") if denied is None else _deny(denied, deps, sid)
-    if tool == "AskUserQuestion":
-        denied = ask_check(tool_input, allow)
-        return Decision(0, "allow.ask") if denied is None else _deny(denied, deps, sid)
-    if tool == "Skill":
-        skill = tool_input.get("skill") if isinstance(tool_input, dict) else None
-        return Decision(0, "allow.skill") if isinstance(skill, str) and skill in allow.skills else _deny("deny.skill", deps, sid)
-    return _deny("deny.not_allowed", deps, sid)
-
-
-def decide_sealed_split(data, sid, deps, anchor, allow):
-    """錨のあるセッションの封印のモード（guard.sh の guard_sealed と同じ規則。綴りの側の検査・仮想マシンのシェルの B31 は錨の ENTRY と
-    完全一致・封印の run_id）。錨を読めないときは B31 も通さない。L-1（LD-131 の補い）: 入力の最上位に agent_id がある呼び出しは道具に
-    よらず止める。(判定, 命令の文字列か None)"""
-    denied = Decision(2, "deny.sealed", list(SEAL_LINES))
-    if subagent_call(data):
-        return denied, None
-    tool = data["tool_name"]
-    tool_input = data.get("tool_input")
-    if tool in allow.fast:
-        if path_fields_ok(tool, tool_input, split_cwd(data.get("cwd"), anchor) if anchor else None, windows=view_windows(anchor)):
-            return Decision(0, "allow.sealed_fast"), None
-        return denied, None
-    if tool == "AskUserQuestion":
-        if ask_allowed(tool_input, allow):
-            return Decision(0, "allow.sealed_ask"), None
-        return denied, None
-    if anchor is None or tool not in allow.shells("vm") or not isinstance(tool_input, dict):
-        return denied, None
-    command, failure = shell_input(tool, tool_input, allow)
-    if failure is not None:
-        return denied, command
-    seal, _status = window.read_seal(deps, sid)
-    matched = _split_form(command, anchor, allow, [(form_id, pattern) for form_id, pattern in allow.forms if form_id == SEAL_END_FORM_ID])
-    if seal is None or matched is None or option_values(matched[1]).get("--run") != seal["run_id"]:
-        return denied, command
-    return Decision(0, "allow.sealed_end"), command
-
-
-def _strings(value, depth=0):
-    """value の中の文字列（入れ子の object の鍵と値・配列の要素。深すぎる入れ子は打ち切る）"""
-    if depth > 64:
-        return
-    if isinstance(value, str):
-        yield value
-    elif isinstance(value, dict):
-        for key, item in value.items():
-            yield key
-            for text in _strings(item, depth + 1):
-                yield text
-    elif isinstance(value, list):
-        for item in value:
-            for text in _strings(item, depth + 1):
-                yield text
-
-
-def open_form_ok(tool, tool_input, anchor, allow):
-    """開く形（B03）への完全一致（12 の 3.4.4 の 1）: 鍵が input_keys の中だけ・入れ子の command が無い・命令が check_form に全体一致・
-    ENTRY が錨の entry・--run が錨の run_id・nonce のハッシュが錨のもの"""
-    command, failure = shell_input(tool, tool_input, allow)
-    if failure is not None:
-        return False, command
-    matched = _split_form(command, anchor, allow, [allow.table.check_form])
-    if matched is None:
-        return False, command
-    values = option_values(matched[1])
-    nonce = values.get("--nonce")
-    if values.get("--run") != anchor["run_id"] or not isinstance(nonce, str) or jsonio.sha256_hex(nonce) != anchor["nonce_sha256"]:
-        return False, command
-    return True, command
-
-
-def decide_open(data, sid, deps, allow, budget, anchor):
-    """錨のある窓の前（12 の 3.4.4 の 1・N1）。仮想マシンのシェルで、錨の ENTRY の綴りを入力のどこかに含む命令は、開く形に完全一致する
-    ときだけ開く段に進め、ほかは止める（deny.pre_open）。含まない命令とほかの道具は今の窓の前どおり通す（記録しない）。
-    開く段: 端末の封印（O_EXCL）→ 端末の窓の写し（O_EXCL）→ B03 の命令の SHA-256 の allow.open の行を正本と W の写しに書いてから通す。
-    終わらないとき（書けない・予算を超えた）は止める（deny.open・deny.deadline。canary の 0 の規則を当てない）"""
-    tool = data["tool_name"]
-    tool_input = data.get("tool_input")
-    tool_use_id = data.get("tool_use_id")
-    passed = Decision(0, "pass.no_window")
-    if tool not in allow.shells("vm") or not any(anchor["entry"] in text for text in _strings(tool_input)):
-        return passed
-    ok, command = open_form_ok(tool, tool_input, anchor, allow)
-    if not ok:
-        decision = _deny("deny.pre_open", deps, sid)
-        log_split(deps, sid, anchor, tool, decision, command, tool_use_id, budget)
-        return decision
-    if not budget.ok():
-        return _deny("deny.deadline", deps, sid)
-    if split_closed(deps, sid):
-        # L-6: このセッションの窓は一度閉じた（閉じた印が在る）。開き直さない
-        decision = _deny("deny.open", deps, sid)
-        log_split(deps, sid, anchor, tool, decision, command, tool_use_id, budget)
-        return decision
-    roots = paths.roots(deps)
-    seal = {"schema": "bb.seal/1", "session_id": sid, "run_id": anchor["run_id"], "created_at": jsonio.iso_utc(deps.now())}
-    now = deps.now_epoch()
-    copy = split_window_record(sid, anchor, now, now)
-    try:
-        if schema.validate(seal, window.SEAL) or schema.validate(copy, schema.SPLIT_WINDOW):
-            raise ValueError("開く段の記録の形が違います")
-        if not safe_io.create_exclusive(paths.seal_path(deps, sid), jsonio.jsonl_line(seal), roots):
-            raise ValueError("端末の封印が既にあります")
-        if not safe_io.create_exclusive(paths.split_window_path(deps, sid), jsonio.jsonl_line(copy), roots):
-            raise ValueError("端末の窓の写しが既にあります")
-    except Exception:
-        decision = _deny("deny.open", deps, sid)
-        log_split(deps, sid, anchor, tool, decision, command, tool_use_id, budget)
-        return decision
-    decision = Decision(0, "allow.open")
-    if not log_split(deps, sid, anchor, tool, decision, command, tool_use_id, budget):
-        # 正本に許可の記録を書けなかった（予算を超えた・書けない）: 写しを消して封印のモードに戻し、止める
-        remove_split_window(deps, sid)
-        return _deny("deny.open", deps, sid)
-    return decision
-
-
-def decide_anchored(data, sid, deps, allow, budget):
-    """錨のあるセッション（12 の 2.4・3.4.4）。端末の窓の写しが期限の内なら窓の中、無い・期限切れ・壊れたときは端末の封印があれば封印の
-    モード、無ければ窓の前（開く段）。錨を読めないときは封印のモード（B31 も通さない）"""
-    tool = data["tool_name"]
-    tool_use_id = data.get("tool_use_id")
-    anchor, status = read_anchor(deps, sid)
-    if status != window.STATUS_OK:
-        decision, command = decide_sealed_split(data, sid, deps, None, allow)
-        decision = _within_budget(decision, deps, sid, budget)
-        log_split(deps, sid, None, tool, decision, command, tool_use_id, budget)
-        return decision
-    copy, copy_status = read_split_window(deps, sid, anchor)
-    if copy_status == window.STATUS_OK:
-        decision, command = decide_split_window(data, sid, deps, allow, budget, anchor, copy)
-    elif window.is_sealed(deps, sid):
-        decision, command = decide_sealed_split(data, sid, deps, anchor, allow)
-    else:
-        return decide_open(data, sid, deps, allow, budget, anchor)
-    decision = _within_budget(decision, deps, sid, budget)
-    log_split(deps, sid, anchor, tool, decision, command, tool_use_id, budget)
-    return decision
-
-
-# ---- 分かれた形の canary（guard.py --phase split。仮想マシンのシェルの入り口。12 の 3.4.3）----
-
-
-def split_base(base):
-    """guard.sh が候補から見つけた W の基点の綴りを確かめる（絶対パス・制御文字・" と \\ の無い / の綴り・ネットワークの綴りでない・
-    W/.claude/.local/plugins/bug-bounty の形）。端末の綴りの基点か None"""
-    if not isinstance(base, str) or not base or len(base) > 4096 or _has_control(base):
-        return None
-    spelled = base.replace("\\", "/")
-    if '"' in spelled or not (spelled.startswith("/") or _DRIVE.match(spelled)):
-        return None
-    if netspell.path_network(base) or netspell.path_network(spelled):
-        return None
-    if any(part in (".", "..") for part in spelled.split("/")):
-        return None
-    if paths.work_folder_of_base(base) is None:
-        return None
-    return os.path.abspath(base)
-
-
-def claude_shape_ok(work_folder):
-    """N3（端末の側の lstat で B01 と同じ規則をもう一度）: W/.claude の直下が .local だけ、W/.claude/.local の直下が plugins だけで、
-    W/.claude・.local・plugins・bug-bounty がどれもリンクでないフォルダ"""
-    claude = os.path.join(work_folder, ".claude")
-    local = os.path.join(claude, ".local")
-    plugins = os.path.join(local, "plugins")
-    base = os.path.join(plugins, "bug-bounty")
-    for folder in (claude, local, plugins, base):
-        if not safe_io.is_dir_nofollow(folder):
-            return False
-    try:
-        return os.listdir(claude) == [".local"] and os.listdir(local) == ["plugins"]
-    except OSError:
-        return False
-
-
-def _components(text):
-    return [part for part in safe_io.to_slash(text).lower().split("/") if part]
-
-
-def _inode_within(child, parent, stat):
-    """L-3: child の祖先（child 自身を含む）を上へたどり、(st_dev, st_ino) が parent と同じものがあれば True（綴りに依らない。大文字
-    小文字を区別しないボリュームと Unicode の正規化の違いでも外れない）。stat できない・st_ino の無いものは比べない"""
-    try:
-        target = stat(parent)
-    except (OSError, ValueError):
-        return False
-    key = (getattr(target, "st_dev", None), getattr(target, "st_ino", None))
-    if None in key:
-        return False
-    current = child
-    for _ in range(4096):
-        try:
-            st = stat(current)
-            if (getattr(st, "st_dev", None), getattr(st, "st_ino", None)) == key:
-                return True
-        except (OSError, ValueError):
-            pass
-        up = os.path.dirname(current)
-        if up == current:
-            return False
-        current = up
-    return False
-
-
-def w_location_problem(work_folder, deps, plugin_root, platform=None, realpath=None, stat=None, shape=True):
-    """M8（端末の側から）: W の置き場所の外れの理由（None なら合格）。固定のローカルのボリューム（Windows は綴りが実体パスでも同じ
-    ドライブ文字で UNC に解けない〔SUBST・ネットワークへの割り当て・別のボリュームへのリンクを外す〕。macOS は端末のホームと同じ
-    ボリュームで /Volumes などの外。ほかの OS は確かめられないので外れ）・よく知られた同期の根（名前で。最善の努力）の下でない・
-    ホーム側の基点・~/.claude・CLAUDE_PLUGIN_ROOT・hookrun・Claude Desktop の設定のフォルダ（Info の (d)）を含まず、その下でもない・
-    ホームそのものでなく、ホームを含まない（macOS は (st_dev, st_ino) で祖先をたどっても確かめる。L-3）・W/.claude の中身（N3。shape が
-    偽なら見ない。W でない候補の確かめ〔M-2〕）。ctypes・subprocess を使わない（checks の規則）"""
-    platform = sys.platform if platform is None else platform
-    realpath = safe_io.realpath if realpath is None else realpath
-    stat = os.stat if stat is None else stat
-    family = surface.os_family(platform)
-    windows = family == "windows"
-    if not isinstance(work_folder, str) or not work_folder or _has_control(work_folder):
-        return "chars"
-    if netspell.path_network(work_folder, windows=windows) or netspell.path_network(safe_io.to_slash(work_folder), windows=windows):
-        return "network"
-    try:
-        real = realpath(work_folder)
-    except (OSError, ValueError):
-        return "unreadable"
-    if netspell.path_network(real, windows=windows) or netspell.path_network(safe_io.to_slash(real), windows=windows):
-        return "network"
-    home_base = safe_io.realpath(paths.home_base(deps))
-    home = paths.work_folder_of_base(home_base)
-    if home is None:
-        return "home"
-    if family == "windows":
-        given = normalize_entry(work_folder)
-        got = normalize_entry(safe_io.to_slash(real))
-        if not _DRIVE.match(given) or not _DRIVE.match(got) or given[0].upper() != got[0].upper():
-            return "volume"
-    elif family == "darwin":
-        lower = safe_io.to_slash(real).lower()
-        if any(lower == root or lower.startswith(root + "/") for root in DARWIN_REMOTE_ROOTS):
-            return "volume"
-        try:
-            if stat(real).st_dev != stat(home).st_dev:
-                return "volume"
-        except OSError:
-            return "volume"
-    else:
-        return "os"
-    for part in _components(real) + _components(work_folder):
-        if part in SYNC_NAMES or part.startswith(SYNC_PREFIXES):
-            return "sync"
-    claude_home = os.path.join(home, ".claude")
-    others = [home_base, claude_home, paths.hookrun_root(deps), os.path.join(home, *DESKTOP_CONFIG_RELATIVE[family])]
-    if isinstance(plugin_root, str) and plugin_root:
-        others.append(plugin_root)
-    for other in others:
-        try:
-            other_real = safe_io.realpath(other)
-        except (OSError, ValueError):
-            return "overlap"
-        if safe_io.is_within(real, other_real) or safe_io.is_within(other_real, real):
-            return "overlap"
-        if family == "darwin" and (_inode_within(real, other, stat) or _inode_within(other, real, stat)):
-            return "overlap"
-    if safe_io.is_within(safe_io.realpath(home), real):
-        return "home"
-    if family == "darwin" and _inode_within(home, real, stat):
-        return "home"
-    if shape and not claude_shape_ok(real):
-        return "claude"
-    return None
-
-
-def entry_shape_ok(entry, base_vm, plugin_root, profiles, allow):
-    """M3（LD-114 の (4)）: ENTRY の型。(a) / で始まり固定の後ろ（/references/scripts/entry/bb.sh）で終わる (b) W の仮想マシンの綴り
-    （base_vm から求める）の下に無い (c) 面の表の vm_plugin_root_pattern（observed のときだけ）にプラグインのルートが全体一致し、
-    ルートの最後の部分（版のフォルダ名）が端末の CLAUDE_PLUGIN_ROOT の最後の部分と同じ。pattern が null・assumed は外れ"""
-    suffix = "/" + allow.entry_relative
-    if not isinstance(entry, str) or not _safe_text(entry) or not entry.startswith("/") or not entry.endswith(suffix):
-        return False
-    if "//" in entry or any(part in (".", "..") for part in entry.split("/")):
-        return False
-    root = entry[: -len(suffix)]
-    folder = vm_work_folder(base_vm)
-    if not root or root == "/" or folder is None or _below_posix(root, folder) or _below_posix(entry, folder):
-        return False
-    fact = profiles.fact("cowork", "vm_plugin_root_pattern") if profiles is not None else None
-    if fact is None or fact["status"] != "observed" or not isinstance(fact["value"], str):
-        return False
-    try:
-        if not re.fullmatch(fact["value"], root):
-            return False
-        host_root = surface.normalize_root(plugin_root)
-    except (re.error, ValueError):
-        return False
-    return root.rsplit("/", 1)[-1] == host_root.rstrip("/").rsplit("/", 1)[-1]
-
-
-def os_shape_ok(pending, base, profiles, hook_os=None):
-    """bb.sh の OS と綴り（pending の uname・base_vm）が面の表の topology どおりか（split なら、bb.sh の OS が vm_os で、フックの OS と
-    違い、base_vm と端末の綴りが違う）"""
-    hook_os = surface.os_family(sys.platform) if hook_os is None else hook_os
-    vm_os = surface.os_family(pending.get("uname"))
-    if profiles is None or vm_os != profiles.value("cowork", "vm_os"):
-        return False
-    try:
-        same = surface.normalize_root(pending["base_vm"]) == surface.normalize_root(safe_io.to_slash(base))
-    except (KeyError, ValueError):
-        return False
-    if profiles.value("cowork", "topology") == "split":
-        return hook_os != vm_os and not same
-    return hook_os == vm_os and same
-
-
-def hookrun_interpreter(deps, run_id):
-    """フックの python（hookrun/{run}/.venv）として動いているなら、錨に書く python・pyvenv_cfg・そのハッシュ（綴りは /）。ほかは None"""
-    try:
-        venv = paths.hookrun_venv_dir(deps, run_id)
-        if not safe_io.same_path(sys.prefix, venv):
-            return None
-        cfg = os.path.join(venv, "pyvenv.cfg")
-        data = safe_io.read_bytes(cfg, base=paths.home_base(deps), max_bytes=65536)
-    except Exception:
-        return None
-    found = {"python": safe_io.to_slash(sys.executable), "pyvenv_cfg": safe_io.to_slash(cfg), "pyvenv_cfg_sha256": hashlib.sha256(data).hexdigest()}
-    return found if all(_safe_text(value) for value in found.values()) else None
-
-
-def _same_folder(a, b):
-    """綴りで同じフォルダか（区切り・. と ..・末尾の区切りをそろえ、Windows は大文字小文字を区別しない。ファイルシステムを見ない）"""
-    try:
-        return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
-    except (TypeError, ValueError):
-        return False
-
-
-def split_candidates_ok(work_folder, candidates, deps, plugin_root, checks):
-    """M-2（LD-128 の (3)）: guard.sh が見た候補（{"project": CLAUDE_PROJECT_DIR の候補か None, "cwd": 入力の cwd の候補か None}）の確かめ。
-    CLAUDE_PROJECT_DIR の候補があれば、W はそれと同じ綴り（違えば外れ）。W でない候補が端末のフォルダとして在れば、その置き場所も
-    確かめる（checks.candidate_location。W/.claude の中身は見ない）。candidates が None（試験の直の呼び出し）なら確かめない"""
-    if candidates is None:
-        return True
-    project = candidates.get("project")
-    if project is not None and not _same_folder(project, work_folder):
-        return False
-    for cand in (project, candidates.get("cwd")):
-        if cand is None or _same_folder(cand, work_folder):
-            continue
-        try:
-            present = os.path.isdir(cand)
-        except (OSError, ValueError):
-            present = False
-        if present and not checks.candidate_location(cand, deps, plugin_root):
-            return False
-    return True
-
-
-def write_canary_fail(wdeps, sid, run_id, mark, budget):
-    """canary.fail（決まった印だけ。L4）を W に書く（書けなければ何もしない）"""
-    if not budget.ok() or mark not in schema.CANARY_FAIL_MARKS:
-        return
-    record = {"schema": "bb.canary-fail/1", "run_id": run_id, "mark": mark, "at": jsonio.iso_utc(wdeps.now())}
-    try:
-        roots = paths.roots(wdeps)
-        safe_io.ensure_dir(paths.session_dir(wdeps, sid), roots)
-        safe_io.write_json(paths.canary_fail_path(wdeps, sid), record, roots)
-    except Exception:
-        pass
-
-
-def decide_split_canary(raw, sid, env_flags, deps, plugin_root, base, client=None, allow=None, profiles=None, budget=None, checks=None,
-                        interpreter=None, hook_os=None, candidates=None):
-    """分かれた形の canary の段（12 の 3.4.3 の 3〜6・LD-115〜LD-117・LD-122）。guard.sh が候補から見つけた W の基点（base）の pending を
-    確かめ直し、ENTRY の一致によらず canary-seen を書く。W の置き場所・ENTRY の型・OS と綴り・ダイジェストを確かめ、外れたら canary.fail
-    の決まった印だけを書いて通す。合えば「錨（ホーム。O_EXCL）→ canary.json（W。O_EXCL）」の順に書いて止める。錨を書けない・O_EXCL に
-    負けたら canary.json を書かずに通す。canary.json を書けなければ錨を残して止める（記録の行を足す）。読めない入力も 0（L6）。
-    「自分の錨が無い」の確かめは bash の段が先に行い、ここでは錨の O_EXCL で並行の写しを分ける（負けた写しも canary-seen は書く）"""
-    budget = UNLIMITED if budget is None else budget
-    checks = SPLIT_CHECKS if checks is None else checks
-    passed = Decision(0, "pass.no_window")
-    data, failure = parse_input(raw, sid)
-    if failure is not None:
-        return passed
-    allow = load_allowlist() if allow is None else allow
-    tool = data["tool_name"]
-    if tool not in allow.shells("vm"):
-        return passed
-    found = canary_parts(tool, data.get("tool_input"), allow)
-    w_base = split_base(base)
-    if found is None or w_base is None:
-        return passed
-    entry, run_id, nonce, command = found
-    wdeps = w_deps(deps, w_base)
-    pending, status = window.read_pending(wdeps, nonce)
-    if pending is None or status != window.STATUS_OK or pending.get("run_id") != run_id or pending.get("entry") != entry:
-        return passed
-    if schema.validate(pending, schema.PENDING_WORK):
-        return passed
-    if not budget.ok():
-        return Decision(0, "pass.deadline")
-    if not write_canary_seen(wdeps, sid, run_id, plugin_root):
-        return passed
-    if profiles is None:
-        try:
-            profiles = surface.load_profiles()
-        except BBError:
-            profiles = None
-    work_folder = paths.work_folder_of_base(w_base)
-    mark = None
-    if profiles is None or work_folder is None or not _safe_text(safe_io.to_slash(w_base)) or not checks.w_location(work_folder, deps, plugin_root):
-        mark = "w_location"
-    elif not split_candidates_ok(work_folder, candidates, deps, plugin_root, checks):
-        mark = "w_location"
-    elif not entry_shape_ok(entry, pending["base_vm"], plugin_root, profiles, allow):
-        mark = "entry_shape"
-    elif not os_shape_ok(pending, w_base, profiles, hook_os):
-        mark = "os_shape"
-    else:
-        try:
-            digest = checks.digest()
-        except BBError:
-            digest = None
-        if digest != pending["plugin_digest"]:
-            mark = "digest"
-    if mark is not None:
-        write_canary_fail(wdeps, sid, run_id, mark, budget)
-        return passed
-    interp = hookrun_interpreter(deps, run_id) if interpreter is None else interpreter
-    if interp is None:
-        return passed
-    now = jsonio.iso_utc(deps.now())
-    version = surface.clean_version(surface.version_from_output(client)) if isinstance(client, str) and client else None
-    # L-4・M-2: canary の段で見た綴り（guard.sh の --skip。W の綴りが無ければ先頭に足す）を錨に記録する（後の段と seal.sh が、ファイル
-    # システムに触れずに PATH の除外と基点の露出の確かめに使う）
-    skips = list(candidates.get("skips") or []) if candidates is not None else []
-    if safe_io.to_slash(work_folder) not in skips:
-        skips.insert(0, safe_io.to_slash(work_folder))
-    anchor = {
-        "schema": "bb.split/1",
-        "session_id": sid,
-        "run_id": run_id,
-        "nonce_sha256": jsonio.sha256_hex(nonce),
-        "base": safe_io.to_slash(w_base),
-        "base_real": safe_io.to_slash(safe_io.realpath(w_base)),
-        "base_vm": pending["base_vm"],
-        "file_view": profiles.value("cowork", "file_view"),
-        "entry": entry,
-        "python": interp["python"],
-        "pyvenv_cfg": interp["pyvenv_cfg"],
-        "pyvenv_cfg_sha256": interp["pyvenv_cfg_sha256"],
-        "plugin_root_sha256": surface.plugin_root_sha256(plugin_root),
-        "plugin_digest": pending["plugin_digest"],
-        "client_version": version,
-        "skip_paths": skips,
-        "created_at": now,
-    }
-    # 書く順（LD-117 の (1)）: 錨（O_EXCL）→ canary.json（O_EXCL）
-    try:
-        # M-1: 後の段（read_anchor）が受け入れない錨（python・pyvenv_cfg が hookrun/<run>/.venv の決まった場所でない）は書かない
-        if schema.validate(anchor, schema.ANCHOR) or not budget.ok() or not anchor_python_bound(deps, anchor):
-            raise ValueError("錨を書けません")
-        roots = paths.roots(deps)
-        safe_io.ensure_dir(paths.session_dir(deps, sid), roots)
-        created = safe_io.create_exclusive(paths.anchor_path(deps, sid), jsonio.jsonl_line(anchor), roots)
-    except Exception:
-        created = False
-    if not created:
-        write_canary_fail(wdeps, sid, run_id, "anchor_write", budget)
-        return passed
-    decision = Decision(2, "deny.canary", [CANARY_MESSAGE])
-    record = {
-        "schema": "bb.canary/1",
-        "run_id": run_id,
-        "nonce_sha256": anchor["nonce_sha256"],
-        "session_id": sid,
-        "permission_mode": _short(data.get("permission_mode"), 256),
-        "agent_context": agent_context(data),
-        "agent_id": _short(data.get("agent_id"), 256),
-        "env_flags": env_flags if isinstance(env_flags, str) and ENV_FLAGS_RE.fullmatch(env_flags) else "X",
-        "tool_use_id": _short(data.get("tool_use_id"), 256),
-        "observed_at": now,
-        "decision": "deny",
-        "tool_name": tool,
-        "topology": "split",
-        "anchor": anchor_summary(anchor),
-        "base_host": anchor["base"],
-        "plugin_digest": anchor["plugin_digest"],
-        "client_version": version,
-    }
-    record.update(hook_facts(deps, hook_os))
-    try:
-        if schema.validate(record, schema.CANARY_SPLIT) or not budget.ok() or not base_still_real(anchor):
-            raise ValueError("canary.json を書けません")
-        wroots = paths.roots(wdeps)
-        safe_io.ensure_dir(paths.session_dir(wdeps, sid), wroots)
-        if not safe_io.create_exclusive(paths.canary_path(wdeps, sid), jsonio.jsonl_line(record), wroots):
-            raise ValueError("canary.json が既にあります")
-    except Exception:
-        decision.lines.append("bug-bounty: 自己確認の記録（canary.json）を書けませんでした（窓は開きません）")
-    log_split(deps, sid, anchor, tool, decision, command, data.get("tool_use_id"), budget)
     return decision
 
 
@@ -2398,19 +1528,7 @@ def decide_answer(raw, sid, deps, budget=None):
     tool_use_id = data.get("tool_use_id")
     if tool != "AskUserQuestion" or data.get("hook_event_name") != "PostToolUse":
         return Decision(0, "post.not_ask")
-    anchor = None
-    target = deps
-    anchored = safe_io.exists(paths.anchor_path(deps, sid))
-    if anchored:
-        # 錨のあるセッション（12 の 3.5 の 1）: 窓は端末の窓の写しで判定し、allow.ask は端末の正本で確かめ、回答は W の answers に書く
-        anchor, _anchor_status = read_anchor(deps, sid)
-        status = read_split_window(deps, sid, anchor)[1] if anchor is not None else window.STATUS_INVALID
-        if anchor is not None and base_still_real(anchor):
-            target = w_deps(deps, anchor["base"])
-        else:
-            target = None
-    else:
-        _win, status = window.read_window(deps, sid)
+    _win, status = window.read_window(deps, sid)
     if status != window.STATUS_OK:
         decision = Decision(0, "post.no_window")
     elif not isinstance(tool_use_id, str) or not schema.matches(askbind.TOOL_USE_ID, tool_use_id):
@@ -2435,17 +1553,14 @@ def decide_answer(raw, sid, deps, budget=None):
                 decision = Decision(0, "post.deadline")
             else:
                 try:
-                    written = askbind.write_record(target, sid, record) if target is not None else None
+                    written = askbind.write_record(deps, sid, record)
                 except Exception:
                     written = None
                 if written is None:
                     decision = Decision(0, "post.write_failed", ["bug-bounty: 回答の記録を書けませんでした（answers）"])
                 else:
                     decision = Decision(0, "post.recorded" if written else "post.duplicate")
-    if anchored:
-        log_split(deps, sid, anchor, tool, decision, None, tool_use_id if isinstance(tool_use_id, str) else None, budget)
-    else:
-        log_decision(deps, sid, tool, decision, None, tool_use_id if isinstance(tool_use_id, str) else None, budget)
+    log_decision(deps, sid, tool, decision, None, tool_use_id if isinstance(tool_use_id, str) else None, budget)
     return decision
 
 
@@ -2456,10 +1571,8 @@ _REMAIN = re.compile(r"[0-9]{1,3}")
 
 def parse_args(argv):
     """--phase X --sid Y --env-flags Z [--remain N] の固定の形（argparse を使わない。起動を速くし、余分な引数を受け付けない）。
-    split の段だけは --remain N --base <W の基点> --client <claude --version の 1 行か -> --project <CLAUDE_PROJECT_DIR の候補か ->
-    --cwd <入力の cwd の候補か -> が要る（候補は guard.sh が文字列で確かめた綴り。M-2）。
-    (段, session_id, 環境の印, 締め切りの残りの秒か None, {base, client, project, cwd} か {}) か None。環境の印が 4 つの値の外なら X
-    （B03 は合格にしない）。残りは 0〜REMAIN_MAX_S の整数（guard.sh の guard_remaining の値）"""
+    (段, session_id, 環境の印, 締め切りの残りの秒か None) か None。環境の印が 4 つの値の外なら X（B03 は合格にしない）。
+    残りは 0〜REMAIN_MAX_S の整数（guard.sh の guard_remaining の値）"""
     argv = list(argv)
     if len(argv) < 6 or argv[0] != "--phase" or argv[2] != "--sid" or argv[4] != "--env-flags":
         return None
@@ -2471,24 +1584,11 @@ def parse_args(argv):
             return None
         remain = int(rest[1])
         rest = rest[2:]
-    extra = {}
-    if phase == "split":
-        skips = rest[8:]
-        if remain is None or len(rest) < 10 or len(rest) % 2 or rest[0:8:2] != ["--base", "--client", "--project", "--cwd"]:
-            return None
-        if skips[0::2] != ["--skip"] * (len(skips) // 2) or len(skips) // 2 > SKIP_PATHS_MAX:
-            return None
-        if not rest[1] or len(rest[3]) > CLIENT_LINE_MAX or any(not value or len(value) > CANDIDATE_MAX for value in (rest[5], rest[7])):
-            return None
-        if not all(_SKIP_PATH.fullmatch(value) for value in skips[1::2]):
-            return None
-        extra = {"base": rest[1], "client": None if rest[3] in ("", "-") else rest[3], "project": None if rest[5] == "-" else rest[5],
-                 "cwd": None if rest[7] == "-" else rest[7], "skips": list(skips[1::2])}
-    elif rest:
+    if rest:
         return None
     if phase not in PHASES or not usable_session_id(sid):
         return None
-    return phase, sid, flags if flags in ENV_FLAGS else "X", remain, extra
+    return phase, sid, flags if flags in ENV_FLAGS else "X", remain
 
 
 def _write_lines(stream, lines):
@@ -2508,7 +1608,7 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
     if parsed is None:
         _write_lines(stderr, ["bug-bounty: フックの内部の誤りです（guard.py の引数の形が違います）"])
         return 2
-    phase, sid, flags, remain, extra = parsed
+    phase, sid, flags, remain = parsed
     try:
         deps = deps_mod.default_deps() if deps is None else deps
         # LD-121 の (3): 起動からの経過で測る予算（残りが無い直の呼び出しは締め切り − 1 秒を残りとする）
@@ -2519,10 +1619,6 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
             decision = decide_window(raw, sid, deps, plugin_root, allow, budget)
         elif phase == "answer":
             decision = decide_answer(raw, sid, deps, budget)
-        elif phase == "split":
-            # 仮想マシンのシェルの入り口（hooks.json の段の印 B・E に、この処理の環境の F・S・O・P を足す）
-            decision = decide_split_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, extra["base"], extra["client"], allow,
-                                           None, budget, candidates={"project": extra["project"], "cwd": extra["cwd"], "skips": extra["skips"]})
         else:
             # hooks.json の段の印（B・E）に、この処理の環境の F・S・O・P を足す（LD-56 の (2)。B03 は空のときだけ合格）
             decision = decide_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, allow, budget)

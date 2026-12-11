@@ -33,7 +33,7 @@ TEXTS = fixedtext.FixedTexts({"FT-SC1": "最初の 1 行目", "FT-SC2": "最初�
 BOOK = reasons.ReasonBook(
     [{"code": "HOOK_NOT_CONFIRMED", "group": "environment", "order": 13, "stage": "item", "since": "0.1.0", "what": "w", "impact": None, "next": "n", "details": None},
      {"code": "SURFACE_UNSUPPORTED", "group": None, "order": None, "stage": "run", "since": "0.1.0", "what": "sw", "impact": "si", "next": "sn",
-      "details": [{"id": "remote", "label": "r"}, {"id": "entrypoint", "label": "e"}, {"id": "split", "label": "s"}]}]
+      "details": [{"id": "remote", "label": "r"}, {"id": "entrypoint", "label": "e"}]}]
 )
 
 
@@ -97,8 +97,6 @@ class SessionBase(unittest.TestCase):
             "tool_name": "Bash",
             "hook_entrypoint": "cli",
             "hook_attended": "1",
-            "hook_os": "windows",
-            "topology": "same",
         }
         record.update(overrides)
         for key in [key for key, value in overrides.items() if value is DROP]:
@@ -284,7 +282,7 @@ class EntrypointGate(SessionBase):
     def test_other_values_stop_the_run(self):
         rows = (
             ("missing", {"hook_entrypoint": None}, dispatch.UNSUPPORTED_ENTRY_NONE),
-            ("legacy_record", {"tool_name": DROP, "hook_entrypoint": DROP, "hook_attended": DROP, "hook_os": DROP, "topology": DROP}, dispatch.UNSUPPORTED_ENTRY_NONE),
+            ("legacy_record", {"tool_name": DROP, "hook_entrypoint": DROP, "hook_attended": DROP}, dispatch.UNSUPPORTED_ENTRY_NONE),
             ("unknown", {"hook_entrypoint": "claude-vscode"}, dispatch.UNSUPPORTED_ENTRY_SHOWN % "claude-vscode"),
             ("case", {"hook_entrypoint": "CLI"}, dispatch.UNSUPPORTED_ENTRY_SHOWN % "CLI"),
             ("powershell", {"tool_name": "PowerShell", "hook_entrypoint": "sdk-ts"}, dispatch.UNSUPPORTED_ENTRY_SHOWN % "sdk-ts"),

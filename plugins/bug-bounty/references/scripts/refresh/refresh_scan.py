@@ -12,10 +12,12 @@
 - 報告（report）: 走査と取得の結果（refresh_net が作業フォルダに書いたもの）を合わせ、資料の項目を 4 区分（要更新・
   要確認・異常なし・点検不能）のちょうど 1 つに分け、先頭 1 行に状態（完了・一部失敗・失敗）と件数を出す。
   40 行以内・質問なし・資料への書き込みなし。取得した本文の自由文を出さない（版・日付・件数だけを出す）
-- 比較の基準（前回の値）: 定期実行は状態を持たないので、資産に記録した値を基準にする。上流のコミットは出典台帳
+- 比較の基準（前回の値）: 点検は実行をまたぐ状態を持たないので、資産に記録した値を基準にする。上流のコミットは出典台帳
   （provenance.json）の commit。上流のリリース・Atom・侵害版の勧告の更新日時は、確認日（last_reviewed）と自動の
   点検日（last_checked）の新しいほうの日付で、その日を含めて以後の変化を「変化あり」にする（見逃さない側）
-- 警告（監視の監視の 45 日・資料ごとの確認間隔の超過）は 0.1.x（LD-01・LD-27）。本版は判定と表示だけ
+- 点検はメンテナが必要なときに /bug-bounty:check-refs で行う（定期の実行を前提にしない）。報告に
+  次回の予定日を出さない。前回の成功日（出典一覧の last_checked の最新）が無いときは「記録なし」と出し、点検の状態の
+  警告にしない。期限切れでも止めない（判定と表示だけ）
 - ネットワークの API を import しない（INV-39。取得は refresh_net だけ）
 """
 import sys
@@ -25,7 +27,6 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-import calendar
 import os
 import re
 from collections import Counter
@@ -41,7 +42,7 @@ FETCH_FILE = "refresh-fetch.json"
 MAX_LINES = 40  # F-8
 STRUCTURED_METHODS = ("api", "atom")
 COMPROMISED_KIND = "compromised_list"
-BLIND_SPOT_INTERVALS = 2  # 「2 か月続けて失敗」の近似: 前回の成功が確認間隔の 2 回分より古いか記録なし
+BLIND_SPOT_INTERVALS = 2  # 点検の死角: 今回の取得に失敗し、前回の成功が確認間隔の 2 回分より古いか記録なし
 VERB_FORMS = {"scan": "refresh scan", "fetch": "refresh fetch", "report": "refresh report"}
 
 # ---- 取得した値の形（refresh_net が取り出し、報告が検査する。値はここが正本）----
@@ -128,9 +129,9 @@ CATEGORY_LABEL = {"update": "要更新", "confirm": "要確認", "ok": "異常�
 STATUS_LABEL = {"complete": "完了", "partial": "一部失敗", "failed": "失敗"}
 
 PROC_EXPIRED = "references/knowledge/README.md の「更新の手順」"
-PROC_UPSTREAM = "references/ops/refresh-routine.md の 4 章の 4（取り込みは references/provenance/provenance.md の 7 章）"
-PROC_COMPROMISED = "references/ops/refresh-routine.md の 4 章の 2（2 つ以上の一次情報の一致と人の確認）"
-PROC_MANUAL = "references/ops/refresh-routine.md の 2 章（手動確認の枠）"
+PROC_UPSTREAM = "references/ops/check-refs.md の 4 章の 4（取り込みは references/provenance/provenance.md の 7 章）"
+PROC_COMPROMISED = "references/ops/check-refs.md の 4 章の 2（2 つ以上の一次情報の一致と人の確認）"
+PROC_MANUAL = "references/ops/check-refs.md の 2 章（手動確認の枠）"
 PROC_SOURCES = "references/knowledge/README.md の「自動点検の範囲」"
 
 CONFIRM_TEXT = {
@@ -209,14 +210,6 @@ def local_today(deps):
     """利用者の地域の今日（Deps.now を Deps.local_tz の日付に）"""
     tz = deps.local_tz or timezone.utc
     return deps.now().astimezone(tz).date()
-
-
-def next_run_date(today):
-    """次回予定日（月次の目安）: 翌月の同じ日。その月に無い日は月末にする（1 月 31 日 → 2 月 28 日か 29 日）"""
-    year = today.year + (1 if today.month == 12 else 0)
-    month = 1 if today.month == 12 else today.month + 1
-    last = calendar.monthrange(year, month)[1]
-    return today.replace(year=year, month=month, day=min(today.day, last))
 
 
 def timestamp_date(stamp, tz):
@@ -303,7 +296,8 @@ def scan(today, loader=None, names=None):
 
 
 def last_success(sources_items, today):
-    """前回の成功日（出典一覧の last_checked の最新。AC-28・F-8）。欠落・形式の不正・未来の日付は状態が不明"""
+    """前回の成功日（出典一覧の last_checked の最新。AC-28・F-8）。全部が null なら記録なし（missing）、形式の不正・
+    未来の日付は不明（invalid・future）"""
     found = []
     invalid = False
     future = False
@@ -328,27 +322,22 @@ def last_success(sources_items, today):
 
 
 def last_success_text(info):
+    """点検の報告の最後の行。記録が無いことは点検の状態の警告にしない（点検は必要なときに行い、定期の実行を前提にしない）"""
     if info["state"] == "ok":
         return "前回の成功日: " + info["date"]
+    if info["state"] == "missing":
+        return "前回の成功日: 記録なし（出典一覧の last_checked が空です）"
     reason = {
-        "missing": "出典一覧の last_checked に記録がありません",
         "invalid": "出典一覧の last_checked の形が不正です",
         "future": "出典一覧の last_checked が未来の日付です",
     }[info["state"]]
-    return "前回の成功日: 点検の状態が不明（%s）" % reason
+    return "前回の成功日: 不明（%s）" % reason
 
 
 def freshness_summary(today, loader=None):
-    """報告書の「参照資料の鮮度」欄と冒頭の行の材料（最も古い確認日・期限切れの件数・前回の成功日）"""
-    result = scan(today, loader)
-    load = loader or knowledge.load
-    try:
-        sources_items = knowledge.items("sources", load("sources"))
-    except BBError:
-        sources_items = []
-    summary = dict(result["summary"])
-    summary["last_success"] = last_success(sources_items, today)
-    return summary
+    """報告書の「参照資料の鮮度」の行の材料（最も古い確認日・確認の目安を過ぎた件数〔expired〕・欄の不正・資産ごとの件数）。
+    点検の記録（last_checked）は使わない（利用者の報告書は点検の頻度を前提にしない）"""
+    return dict(scan(today, loader)["summary"])
 
 
 # ---- 許可リスト（取得の対象）----
@@ -877,7 +866,7 @@ def _actions(categories_seen, ctx, rows, success):
            for _unit, finding in rows):
         actions.append("確認不能の出典を手動で確かめる")
     if "unchecked" in categories_seen or any(finding and finding.get("failures") for _unit, finding in rows):
-        actions.append("取得できなかった出典を手動で確かめ、次回の点検の結果を見る")
+        actions.append("取得できなかった出典を手動で確かめる（時間をおいて点検をやり直すと取れることがある）")
     if success["state"] != "ok":
         actions.append("点検の報告を確かめたら、リリースで sources.json の last_checked を記入する")
     return actions[:3]
@@ -974,7 +963,7 @@ def build_report(today, tz, scanned, plan, results, fetch_state, sources_doc, co
 
     header = "鮮度点検 %s: %s / %s" % (today.isoformat(), STATUS_LABEL[status], "・".join(
         "%s %d" % (CATEGORY_LABEL[name], counts[name]) for name in CATEGORIES))
-    tail = "%s / 次回予定日（月次の目安）: %s" % (last_success_text(success), next_run_date(today).isoformat())
+    tail = last_success_text(success)
     actions = _actions(set(name for name in CATEGORIES if counts[name]), ctx, rows, success)
     action_lines = ["次にすること %d: %s" % (index + 1, text) for index, text in enumerate(actions)] or ["次にすること: なし"]
     spot_lines = ["点検の死角（今回の取得に失敗し、前回の成功が無いか確認間隔の 2 回分より古い）: " + _ids_text(spots, 6)] if spots else []
@@ -989,8 +978,7 @@ def build_report(today, tz, scanned, plan, results, fetch_state, sources_doc, co
         "lines": len(lines),
         "fetch_record": fetch_state,
         "last_success": success,
-        "next_run": next_run_date(today).isoformat(),
-        "items": dict((name, listed[name][:50]) for name in ("update", "confirm", "unchecked")),
+        "items":dict((name, listed[name][:50]) for name in ("update", "confirm", "unchecked")),
         "blind_spots": len(spots),
     }
     return {"lines": lines, "status": status, "counts": counts, "reasons": reasons, "data": data}

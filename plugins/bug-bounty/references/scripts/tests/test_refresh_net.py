@@ -262,7 +262,10 @@ class MainFlow(unittest.TestCase):
         self.assertEqual(data["counts"]["update"], 0)
         self.assertEqual(data["counts"]["unchecked"], 0)
         self.assertEqual(report_env["reasons"], [])
-        self.assertEqual(report_env["display"][-1].split(" / ")[-1], "次回予定日（月次の目安）: 2026-12-23")
+        # 最後の行は前回の成功日だけ（点検は必要なときに行い、次回の予定日を出さない）
+        success = refresh_scan.last_success(self.docs["sources"]["sources"], support.TODAY)
+        self.assertEqual(report_env["display"][-1], refresh_scan.last_success_text(success))
+        self.assertNotIn("次回予定日", "\n".join(report_env["display"]))
         # 資料・リポジトリへの書き込み 0（INV-24）と、取得した本文の自由文 0
         self.assertEqual(support.snapshot_plugin_files(), before)
         _no_canary(self, json.dumps([scan_env, fetch_env, report_env, fetched], ensure_ascii=False))

@@ -9,7 +9,7 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 | 順 | 段 | 実行するもの | next が空のときの次 | 担当 |
 |---|---|---|---|---|
 | 1〜4 | 開始〜開始前の検査 | flow-audit.md の 1〜4 と同じ（B01 は `session start --mode retest`） | B06 の後は 5（Skill `bug-bounty:audit-retest` を呼ぶ） | 本スキル |
-| 5 | 範囲の状態 | B07 `scope show --run <R>`。next が `ask make --step env`・`consent template` なら、audit-retest が Skill `bug-bounty:audit-scope`（args `env`）を呼ぶ。Cowork で next が `ask make --step asset` かつ data.rebind が true なら、audit-scope（args `confirm`）で ① を聞く（2 章） | `retest select --run <R>` | audit-retest（登録と ① は audit-scope） |
+| 5 | 範囲の状態 | B07 `scope show --run <R>`。next が `ask make --step env`・`consent template` なら、audit-retest が Skill `bug-bounty:audit-scope`（args `env`）を呼ぶ | `retest select --run <R>` | audit-retest（登録は audit-scope） |
 | 6 | 対象の選択 | B22 `retest select --run <R>`（対象を修正確認待ちにするのはスクリプト） | `retest static --run <R>` | audit-retest |
 | 7 | 静的の再検査 | B24 `retest static --run <R>` | next の `plan make --run <R>` | audit-retest |
 | 8 | 計画と承認 | B14 `plan make --run <R>` → next の B11 `ask make --run <R> --step retest` → AQ → W `answer-retest.json` → B12 | 承認を記録できたら（next が空）`probe prepare --run <R>`。動的確認の計画が無いときは `retest version --run <R>`。承認されなかったときは B12 の next に従う | audit-retest（AQ の作法は本スキル） |
@@ -33,9 +33,7 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 | 作業ディレクトリから決めた対象に範囲が未登録（target=・指摘 ID・report= が無い） | B04 は終了コード 0 で、display に 3 要素（次の手段: target= で対象を指定する）が出る。そのまま出して next の B05 へ。範囲の無い対象は、非対話なら B05 の SCOPE_UNCONFIRMED、対話なら 5 の B07（下の「範囲が未登録」の行）で止まる。止めた封筒（B05・B13）の display と next にも同じ次の手段が入り、起動手順の target= は作業領域のパスではなく置き場所の文になる（LD-91） |
 | 動的環境が未登録（初回）・回答の期限切れ | 5 の B07 の next に `ask make --run <R> --step env` が出る。audit-retest が B22 の前に Skill `bug-bounty:audit-scope`（args `env`）を呼び、登録をその手順で行う（宛先の入力要求。local は質問なし。local 以外は step=env を 1 回、① が「一部だけ」なら step=layers をもう 1 回。検証環境の承諾の入力要求・公開アドレスの所有確認のトークン）。戻りが「完了」なら 6、「停止」なら audit-retest が停止の 1 行で戻る。B22 の後に登録しようとすると、スクリプトが SCOPE_CHANGE_AFTER_READ で止める（範囲の登録は audit の scope-only で行う） |
 | 登録済みの検証環境の承諾が無い・期限切れ | 5 の B07 の next に `consent template --run <R>` が出る。audit-retest が B22 の前に audit-scope（args `env`）を呼び、承諾の記録の入力要求だけを行う（質問の回数に数えない） |
-| Cowork（面が cowork か基点が work。範囲の持ち越しに毎回の確認を求める） | 5 の B07 の next が `ask make --step asset` で data.rebind が true のときは手順の中として扱い、audit-retest が Skill `bug-bounty:audit-scope`（args `confirm`）で ① を 1 回聞く（AskUserQuestion は ① の 1 回だけ。受容の提案の検査〔B21〕はしない。動的環境の登録の問・検証環境の承諾の入力要求・計画の承認の問は出ない）。① の後は 6 の B22 へ。8 の計画に動的確認は無く（OUT_OF_RELEASE_SCOPE の細目 cowork_dynamic）、B11 は問を出さない。静的の再検査を続ける。① を経ずに B22・B24 を実行すると、その段が終了コード 10（ASSET_CLASS_UNKNOWN など。data.rebind に細目）で止まる |
-| Cowork の非対話 | 4 の B05 が終了コード 10（SCOPE_UNCONFIRMED）。登録した範囲を使わない |
-| 範囲が未登録・登録簿と一致しない（B07 の next が `ask make --step asset` で data.rebind が false） | retest の手順の外（① は聞かない）。audit-retest が B07 の display を出し、B22 を実行せずに停止の 1 行（次の手段「先に /bug-bounty:audit で範囲を確定してから /bug-bounty:retest を実行する」を含む）で戻る。13 → 14 |
+| 範囲が未登録・登録簿と一致しない（B07 の next が `ask make --step asset`） | retest の手順の外（① は聞かない）。audit-retest が B07 の display を出し、B22 を実行せずに停止の 1 行（次の手段「先に /bug-bounty:audit で範囲を確定してから /bug-bounty:retest を実行する」を含む）で戻る。13 → 14 |
 | 非対話 | 5 の B07 の next は空。8 の B14 は動的確認の計画を作らず（NON_INTERACTIVE の 3 要素）、B11・B25・B26 を実行しない。静的の再検査で判定まで進む |
 | フック未確認 | local 以外は 8 の B14 が計画を作らない（HOOK_NOT_CONFIRMED）。local は計画を作り、B25・B26 の display に「フック未確認（local）」が出る |
 | 顧客の環境・本番相当 | 動的確認は質問を出さずに未実施（CUSTOMER_DYNAMIC_UNSUPPORTED・PROD_UNSUPPORTED）。静的の再検査で判定まで進む |
@@ -63,7 +61,6 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 | 初回・local 以外 | 2 回（step=env と step=retest） |
 | 初回・第三者が関与する環境 | 3 回（step=env・step=layers・step=retest） |
 | 動的確認の計画が無い・非対話 | 0 回（動的環境の登録で出した回数だけ） |
-| Cowork | 1 回（① だけ。動的確認をしないので、動的環境の登録と計画の承認の問は出ない） |
 
 - 1 実行の上限は 2 回。step=layers の質問を出した実行だけ 3 回。audit-scope の env の段で出した回数も数える。上限を超える質問は出さずに止める（audit-retest が `audit-retest: 停止（質問の上限）` で戻り、本スキルが 13 → 14 で終える）
 - 宛先・検証環境の承諾の入力要求と、所有確認のトークンの配置の返事は回数に数えない
@@ -73,9 +70,6 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 flowchart TD
   S["1-4 開始・canary・引数・開始前の検査"] --> SC["5 範囲の状態（B07）"]
   SC -->|"範囲の確認が要る"| T["13 事後の確認（B30）"]
-  SC -->|"Cowork（next が asset・data.rebind が true）"| ASSET["① の確認（audit-scope confirm）"]
-  ASSET -->|"完了"| SEL
-  ASSET -->|"停止"| T
   SC -->|"next が step=env・consent template"| ENV["動的環境の登録・承諾の入力（audit-scope env）"]
   SC -->|"next が空"| SEL["6 対象の選択（B22）"]
   ENV -->|"完了"| SEL

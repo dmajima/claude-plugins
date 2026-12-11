@@ -63,6 +63,10 @@ def check_common(case, report):
     case.assertEqual(lines[0].split(" / ", 1)[1], "・".join(
         "%s %d" % (refresh_scan.CATEGORY_LABEL[name], counts[name]) for name in refresh_scan.CATEGORIES))
     case.assertTrue(lines[-1].startswith("前回の成功日: "))
+    # 点検は必要なときに行う（定期の実行を前提にしない）: 次回の予定日・月次の目安・点検の状態の警告を出さない
+    for word in ("次回予定日", "月次の目安", "点検の状態が不明"):
+        case.assertNotIn(word, text)
+    case.assertNotIn(" / ", lines[-1])
 
 
 class ExpiryTable(unittest.TestCase):
@@ -90,7 +94,7 @@ class ExpiryTable(unittest.TestCase):
 
 
 class MonthTable(unittest.TestCase):
-    """月次の境界（月末・うるう日）の次回予定日と期限（tables/ac28_refresh_month.json）"""
+    """期限が月末・うるう日・年をまたぐときの境界（tables/ac28_refresh_month.json）。次回の予定日は出さない"""
 
     def test_ac28_rows(self):
         table = support.load_table("ac28_refresh_month.json")
@@ -98,10 +102,7 @@ class MonthTable(unittest.TestCase):
         for row in table["rows"]:
             with self.subTest(id=row["id"]):
                 given = row["input"]
-                if "next_run" in given:
-                    self.assertEqual(refresh_scan.next_run_date(support.day(given["next_run"])).isoformat(),
-                                     row["expect"]["date"])
-                    continue
+                self.assertEqual(sorted(given), ["expiry"])
                 spec = given["expiry"]
                 item = support.fresh_fields(spec["tier"], spec["reviewed"])
                 due = support.day(item["next_review_due"])
@@ -121,7 +122,14 @@ class LastSuccessTable(unittest.TestCase):
                 info = refresh_scan.last_success(items, support.TODAY)
                 self.assertEqual(info["state"], row["expect"]["state"])
                 self.assertEqual(info["date"], row["expect"].get("date"))
-                self.assertIn(row["expect"]["text"], refresh_scan.last_success_text(info))
+                text = refresh_scan.last_success_text(info)
+                self.assertIn(row["expect"]["text"], text)
+                # 記録が無いことを点検の状態の警告にしない（点検は必要なときに行う）
+                self.assertNotIn("点検の状態", text)
+
+    def test_no_next_run(self):
+        """次回の予定日（月次の目安）を求める部品を持たない"""
+        self.assertFalse(hasattr(refresh_scan, "next_run_date"))
 
 
 class TargetsTable(unittest.TestCase):
@@ -272,12 +280,13 @@ class RealAssets(unittest.TestCase):
         self.assertTrue(hosts <= {"api.osv.dev", "api.github.com"}, hosts)
 
     def test_freshness_summary(self):
+        """報告書の鮮度の材料は走査の件数だけ（点検の記録 last_checked を使わない）"""
         summary = refresh_scan.freshness_summary(support.TODAY)
         result = refresh_scan.scan(support.TODAY)
-        self.assertEqual(summary["oldest_reviewed"], result["summary"]["oldest_reviewed"])
-        self.assertEqual(summary["expired"], result["summary"]["expired"])
-        docs, _errors = refresh_scan.load_documents()
-        self.assertEqual(summary["last_success"], refresh_scan.last_success(docs["sources"]["sources"], support.TODAY))
+        self.assertEqual(summary, result["summary"])
+        self.assertNotIn("last_success", summary)
+        # 資産ごとの件数の合計が全体の件数（報告書の内訳の材料）
+        self.assertEqual(sum(entry["expired"] for entry in summary["by_asset"].values()), summary["expired"])
 
 
 class Boundaries(unittest.TestCase):

@@ -3,7 +3,7 @@
 # - 鍵の一覧: 窓の中と封印のモードのシェルの道具は、tool_input の直下の鍵が許可名の /2 の input_keys の中だけ（Bash は command・
 #   description・timeout、PowerShell は観測した command・description〔vchecks/A の R13-ps〕）。窓の前の自己確認（canary）には当てない
 #   （今の CLI の振る舞い）
-# - 側の縛り: 錨の無いセッションでは vm の名前のシェル（mcp__workspace__bash）を表に無い道具と同じく止める
+# - 表に無い名前のシェル（Cowork の仮想マシンのシェル mcp__workspace__bash など）は、表に無い道具と同じく止める（LD-133）
 # - 予算: --remain の残りより 3 秒短い予算を超えたら、許可を止めに替え、許可の記録・witness・canary の記録・回答の記録を書かない
 # - canary-seen: pending が当たったら、ENTRY の一致によらず pending のある基点の control/{sid}/canary-seen/{ルートの SHA-256}.json
 #   を書く。canary.json は ENTRY が合うときだけ（CLI は置き換え）
@@ -121,7 +121,7 @@ class InputKeys(Base):
         ("powershell-command", "PowerShell", {"command": B05}, "allow.form.B05"),
         ("powershell-description", "PowerShell", {"command": B05, "description": "d"}, "allow.form.B05"),
         ("powershell-timeout", "PowerShell", {"command": B05, "timeout": 1000}, "deny.input_keys"),
-        # LD-114 の (3): 錨の無いセッションでは vm の名前のシェルは表に無い道具と同じ
+        # LD-133: Cowork の仮想マシンのシェルは表に無い道具と同じ
         ("vm-shell", "mcp__workspace__bash", {"command": B05}, "deny.not_allowed"),
     )
 
@@ -148,7 +148,7 @@ class InputKeys(Base):
         self.assertEqual(self.decide("Bash", {"command": B05, "x": 1}).code, "deny.input_keys")
 
     def test_sealed_b31(self):
-        # 封印のモードの B31（python の段）も鍵の一覧と側で照らす
+        # 封印のモードの B31（python の段）も鍵の一覧とシェルの道具の名前で照らす
         window.create_seal(self.deps, SID, RUN)
         for tool, tool_input, code in (
             ("Bash", {"command": B31, "description": "d"}, "allow.sealed_end"),
@@ -169,7 +169,7 @@ class InputKeys(Base):
         self.assertEqual((decision.exit_code, decision.code), (2, "deny.canary"))
         record = safe_io.read_json(paths.canary_path(self.deps, SID))
         self.assertEqual(record["tool_name"], "PowerShell")
-        # vm の名前のシェルは CLI の canary の段では扱わない（分かれた形の入り口が扱う）
+        # 表に無い名前のシェル（Cowork の仮想マシンのシェル）は canary の段で扱わない（LD-133）
         shutil.rmtree(paths.control_dir(self.deps))
         decision = guard.decide_canary(hook_input("mcp__workspace__bash", {"command": command}), SID, "", self.deps, ROOT, self.allow)
         self.assertEqual((decision.exit_code, decision.code), (0, "pass.no_window"))
@@ -288,8 +288,9 @@ class CanarySeen(Base):
         self.assertEqual((seen["run_id"], seen["plugin_root_sha256"]), (RUN, surface.plugin_root_sha256(ROOT)))
         record = safe_io.read_json(paths.canary_path(self.deps, SID))
         self.assertEqual(schema.validate(record, schema.CANARY), [])
-        self.assertEqual((record["tool_name"], record["topology"], record["hook_entrypoint"], record["hook_attended"]), ("Bash", "same", "cli", "1"))
-        self.assertEqual(record["hook_os"], surface.os_family(sys.platform))
+        self.assertEqual((record["tool_name"], record["hook_entrypoint"], record["hook_attended"]), ("Bash", "cli", "1"))
+        # LD-133: 分かれた形の欄（hook_os・topology など）は書かない
+        self.assertFalse({"hook_os", "topology", "anchor", "base_host", "plugin_digest", "client_version"} & set(record))
         self.assertEqual(window.canary_seen_roots(self.deps, SID, RUN), {surface.plugin_root_sha256(ROOT)})
 
     def test_odd_environment_values_are_not_recorded(self):

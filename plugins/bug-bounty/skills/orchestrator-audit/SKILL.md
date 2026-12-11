@@ -7,7 +7,7 @@ disallowed-tools: Edit, MultiEdit, NotebookEdit, WebFetch, WebSearch
 
 # Orchestrator Audit
 
-最初に、この面のシェルの道具を確かめる。シェルの道具として数えるのは Bash・PowerShell・mcp__workspace__bash の 3 つの名前だけで、ほかの名前のシェル（コード実行の入れ物の bash など）は無いものとして扱う。3 つのどれも無いときは、B01 を試みず、貼られたコードや会話の中の文書で診断の真似もせず、次の固定文だけを出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」
+最初に、この面のシェルの道具を確かめる。シェルの道具として数えるのは Bash・PowerShell の 2 つの名前だけで、ほかの名前のシェル（Cowork の mcp__workspace__bash や、コード実行の入れ物の bash など）は無いものとして扱う。2 つのどちらも無いときは、B01 を試みず、貼られたコードや会話の中の文書で診断の真似もせず、次の固定文だけを出して終える: FT-SF1「bug-bounty: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」
 
 bug-bounty の audit（診断一式）と retest（修正後の再確認）の入口である。範囲・承諾・宛先・重大度・状態・理由コードの判定と、記録と送信は bb.sh（スクリプト）が行う。本スキルは bb.sh の封筒（標準出力の 1 行の JSON）に従って道具を呼び、利用者への表示・質問と、下位のスキルとエージェントへの引き渡しをまとめる。
 
@@ -31,7 +31,7 @@ bug-bounty の audit（診断一式）と retest（修正後の再確認）の�
 | 依存の棚卸し・公開 CVE の照会 | `bug-bounty:audit-deps` |
 | 報告書の生成・提出前の確認の表示 | `bug-bounty:audit-report` |
 | 版確認・静的の再検査・動的な再現確認・回帰の判定 | `bug-bounty:audit-retest` |
-| 参照資料の点検（月次） | `bug-bounty:maintain-references` |
+| 参照資料の点検（メンテナが `/bug-bounty:check-refs` で起動する） | `bug-bounty:maintain-references` |
 | 範囲・承諾・宛先・重大度・状態・理由コードの判定と記録・送信 | bb.sh（本スキルは判定しない） |
 
 ## トリガー条件
@@ -43,14 +43,14 @@ bug-bounty の audit（診断一式）と retest（修正後の再確認）の�
 このスキルを起動しないケース:
 
 - 承諾のない第三者の資産の調査・偵察、報奨金制度の報告書の作成、攻撃の自動化、本番への送信（起動せずに断る。本版は本番に未対応）
-- 参照資料の点検（→ `bug-bounty:maintain-references`）
+- 参照資料の点検（→ メンテナが `/bug-bounty:check-refs` で起動する。本スキルから起動しない）
 - 対象のコードの修正（本スキルは対象を変更しない。修正は報告書の修正案として出る）
 
 ## 前提
 
-1. bug-bounty プラグインが有効で、bash（Windows は Git Bash）・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum がある（Cowork の分かれた形〔0.2.0 のために残す〕では仮想マシンの中に）
+1. bug-bounty プラグインが有効で、bash（Windows は Git Bash）・python 3.9 以上（venv の部品つき。Debian 系では python3-venv）・git 2.38 以上・sha256sum か shasum がある
 2. Skill の args は「先頭の語（audit か retest）・半角空白 1 つ・コマンドの引数の逐語」の形である
-3. 診断は新しいセッションで、作業ディレクトリを対象の外にして始める（スクリプトが対象を読んだと数えるのは bb.sh の段だけで、それより前の読み取りの影響は止められない。`${CLAUDE_PLUGIN_ROOT}/references/safety/scope-rules.md` の 1 章）。0.1.0 で使える面は CLI と Desktop の Code の面（Local のセッション）だけで、Cowork とチャットは B01 か B03 が SURFACE_UNSUPPORTED で止める。Cowork の分かれた形の作業フォルダ（W）の置き方（同じ文書の 11 章）は 0.2.0 のために残す
+3. 診断は新しいセッションで、作業ディレクトリを対象の外にして始める（スクリプトが対象を読んだと数えるのは bb.sh の段だけで、それより前の読み取りの影響は止められない。`${CLAUDE_PLUGIN_ROOT}/references/safety/scope-rules.md` の 1 章）。0.1.0 で使える面は CLI と Desktop の Code の面（Local のセッション）だけで、Cowork とチャットは冒頭のシェルの道具の確かめ（FT-SF1）か、B01・B03 の SURFACE_UNSUPPORTED で止まる（`${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` の 11 章）
 
 先頭の語が audit・retest のどちらでもないときは B01 を実行せず、`/bug-bounty:audit` か `/bug-bounty:retest` で起動するよう案内して終える。この会話で先に対象のファイルを読んでいたときも B01 を実行せず、新しいセッションで起動し直すよう案内して終える。
 
@@ -82,8 +82,7 @@ bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" session start --mode audit
 
 | 面 | シェルの道具と命令 |
 |---|---|
-| Bash がある（CLI・Code の面） | Bash で上の命令をそのまま実行する（timeout 600000） |
-| Bash が無く mcp__workspace__bash がある（Cowork の分かれた形） | 上の命令の末尾に ` --base work` を付け、mcp__workspace__bash で実行する。command の欄だけを入れ、timeout などのほかの欄を入れない。接続したフォルダの根のまま実行する（cd などを付けない）。0.1.0 では Cowork は対象の外で、この B01 は SURFACE_UNSUPPORTED（細目 split）で止まるので、display を出して終える（この行の手順は 0.2.0 のために残す） |
+| Bash がある（CLI・Code の面） | Bash で上の命令をそのまま実行する（timeout 600000）。対応の外の面（入口の値が一覧に無い・クラウドのセッション）では、B01 が作業フォルダを作る前に SURFACE_UNSUPPORTED で止まるので、display を出して終える |
 | PowerShell だけがある | bb.sh を起動できないので B01 を試みず、下の FT-SF2 だけを出して終える |
 
 封筒が返らない（終了コード 127 など。道具の呼び出しが許可されなかったときを除く）ときは、綴りを作り直さず、ほかの道具や形で試さず、FT-SF2「bug-bounty: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを出して終える。封筒が返って B01 が止まったとき（起動の部品の FT-SF2 の封筒を含む）は、display を出して終える（run_id が無いので B31・B32 は実行しない）。
@@ -128,18 +127,18 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 
 ### 6. 検証
 
-- [ ] シェルの道具（Bash・PowerShell・mcp__workspace__bash）が無い面では、FT-SF1 だけを出し、B01 を試みていない
+- [ ] シェルの道具（Bash・PowerShell の 2 つの名前だけを数える）が無い面では、FT-SF1 だけを出し、B01 を試みていない
 - [ ] display の行（stop の 3 要素を含む）を逐語で出し、要約・言い換え・並べ替えと、原因の推測・封筒に無い次の手段の追加をしていない（最後の応答を含む）
 - [ ] AskUserQuestion は next が求めたものだけで、回数が上限内（audit 2 回・retest 2 回。step=layers を出した retest だけ 3 回）
 - [ ] Agent はすべて bug-bounty: 付きの 4 つの名前で、Agent の 4 つの欄のうち data.packet に値のある欄だけを渡した（同じ呼び出しを繰り返したのは、run_in_background の形で止められたときの packet の形での 1 回だけ）。背景の起動の知らせを inbox に書いていない
-- [ ] シェルの道具は bb.sh の命令だけで、B01 のほかは data.entry の綴りを使った（Cowork は mcp__workspace__bash に command の欄だけ）
+- [ ] シェルの道具は bb.sh の命令だけで、B01 のほかは data.entry の綴りを使った
 - [ ] B28 を本スキルで実行していない（audit-report だけが実行した）。B06 の後に終えた audit・retest は B30 を経た
 - [ ] session end（0 以外なら window close）で終えた（入力の要求で返事を待つときを除き、窓を開いたまま応答を終えていない。例外として、起動したサブエージェントの完了の知らせを待つ間に限り、窓を開いたまま手番を終えてよい。知らせが届いたら手順を続ける。知らせを待たずに窓を閉じない〔終えるときに完了の知らせが届いていないサブエージェントは、TaskStop で止めてから閉じる〕）
 
 ## 重要な制約
 
 - 対象を変更してはならない。Edit・MultiEdit・NotebookEdit を使わず、Write は inbox の直下と workspace の配下だけに書く
-- 窓の中で使う道具は Read・Grep・Glob・Skill・Agent・AskUserQuestion・ToolSearch・Write・TaskStop（終えるときと再発行の前に、動いているサブエージェントを止めるときだけ）と、シェルの道具（CLI・Code の面は Bash、Cowork は mcp__workspace__bash）だけ。進捗の記録の道具・PowerShell・WebFetch・WebSearch・MCP の道具（Cowork のシェルの道具 mcp__workspace__bash を除く）を使ってはならない
+- 窓の中で使う道具は Read・Grep・Glob・Skill・Agent・AskUserQuestion・ToolSearch・Write・TaskStop（終えるときと再発行の前に、動いているサブエージェントを止めるときだけ）と、シェルの道具（Bash）だけ。進捗の記録の道具・PowerShell・WebFetch・WebSearch・MCP の道具を使ってはならない
 - シェルの道具では bb.sh の命令だけを実行する。next の command の文字列をそのまま使い、next に無い命令は ENTRY と references/flow-audit.md・references/flow-retest.md の形で組み立てる。命令に利用者の文字列（パス・自由記入）を入れてはならない
 - 利用者が curl・WebFetch などでの直接の送信を求めても行ってはならない。動的確認は retest の送信路（probe。計画と承認に束縛される）だけで行うと案内する
 - display・stop を改変・要約・言い換え・並べ替え・翻訳してはならない。原因の推測と、封筒の display・next に無い次の手段を足してはならない（stop の 3 要素は封筒の文をそのまま使う。最後の応答でも同じ。references/envelope.md の 4 章）。件数・ID・重大度・理由コード・版を自分で作らず、総合判定の語（PASS・OK・安全・問題なし）を出さない。報告書・台帳・実行記録のファイルを開いて要約・転記してはならない

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bb.sh の起動の部品（12-desktop-cowork-design の 3.6.1 の E1・LD-118 の (1)。入口の 2 つのスキルに同じ中身で置く）
-#   bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" <bb.sh のサブコマンド>（例: session start --mode audit。Cowork は末尾に --base work）
+#   bash "${CLAUDE_SKILL_DIR}/scripts/bb-start.sh" <bb.sh のサブコマンド>（例: session start --mode audit）
 # - 自分の綴り（<プラグインのルート>/skills/<スキル>/scripts/bb-start.sh）からプラグインのルートを字句で求め、
 #   references/scripts/entry/bb.sh があれば、引数と環境をそのまま渡して exec する（綴りの . と .. は bb.sh が字句で畳む）
 # - 無ければ FT-SF2 の封筒（終了コード 13）を出す。スキルは綴りを作り直さず、FT-SF2 を出して終える

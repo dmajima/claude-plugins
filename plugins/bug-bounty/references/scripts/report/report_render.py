@@ -6,9 +6,6 @@
 #   6 撤回・受容 → 7 付録）を作る。台帳は変えない（実行記録に report_rendered の出来事を 1 行足すだけ）
 # - 数値・ID・版・引用はスクリプトの出力（台帳・実行記録・登録簿と照合した記録・知識資産）だけを使う。総合判定の語を出さない。
 #   判定不能・未実施・未照合を「該当なし」「解消」と書かない（INV-13）。理由コードは詳細にだけ出し、一覧には先頭 1 件の短い表示
-# - Cowork（state.json の surface の面が cowork か基点が work）の retest は、動的確認を「未実施（この版の範囲外）」と書き
-#   （OUT_OF_RELEASE_SCOPE の細目 cowork_dynamic）、B19 が照会しなかった顧客の資産の依存（細目 egress_tls_relay）も数える
-#   （12-desktop-cowork-design の 3.7・LD-119）
 # - 固定文は fixed-texts.json の逐語（core/fixedtext）。対象由来・エージェント・利用者の文は mask.py で伏せてから、
 #   コードブロックに入れるか記号を逃がして埋め込む。書く前に 2 ファイルの全体をもう一度走査し、伏せ残しがあれば全体を伏せる（INV-11）
 # - 台帳か実行記録の連鎖が登録簿と一致しなければ検査不能（終了コード 12。INV-50）。報告書は書かない
@@ -19,7 +16,7 @@
 #   台帳（ledger.jsonl）と断片（evidence/。ハッシュを照合）・この実行の実行記録（ledger_ingest・retest_selected・
 #   acceptance_checked・probe_capability の出来事）・作業フォルダの tmp/ の preflight.json（B05）・inventory.json（B15）・
 #   intel-deps.json（B18）・intel-results.json（B19）・work.json（B16）・知識資産（観点表・出典一覧）と参照資料の鮮度
-#   （refresh/refresh_scan の freshness_summary。期限切れでも止めない〔LD-27〕）
+#   （refresh/refresh_scan の freshness_summary。確認の目安を過ぎても止めない〔LD-27〕。点検の記録 last_checked は出さない）
 # - 取り込みの終わっていない packet（H-1。LD-131 の補いの (c)）: 発行済み（work.json）で実行記録に取り込みの終わり（ok か blocked）
 #   が無い packet は、作業フォルダの packets/ の packet の観点とファイルを、上限の未判定（_limit_records）と同じ形で未判定にする
 #   （その段は SKIPPED〔取り込みの終わっていない packet〕、観点は「異常なし」にしない）。冒頭の注記に件数、詳細の冒頭に一覧を出す
@@ -34,7 +31,7 @@ import os
 from datetime import timezone
 
 import scope as scope_common
-from core import BBError, fixedtext, jsonio, knowledge, output, paths, reasons, safe_io, schema, surface, window
+from core import BBError, fixedtext, jsonio, knowledge, output, paths, reasons, safe_io, schema, window
 from core import deps as deps_mod
 from inventory import inventory as inventory_mod
 from inventory import work as work_mod
@@ -73,20 +70,6 @@ ASSET_LABELS = {"self": "自身", "company": "自社", "customer": "顧客（受
 # null なので場面の文（retest は計画〔B14〕と同じ scope/consent.py の文、audit は下の文）
 CUSTOMER_DYNAMIC_LINE = "顧客の動的確認: 未対応"
 CUSTOMER_DYNAMIC_AUDIT_IMPACT = "動的確認を行わず、静的・依存・設定の診断だけを行う"
-# Cowork の網羅の行（12 の 3.7・LD-119 の (1)(3)。原則 6: 未実施を「解消」と書かない）。面は state.json の surface（B03 の
-# surface.decide の結果）、動的確認の可否は core/surface.py の dynamic_allowed。retest で Cowork のときだけ出す
-RELEASE_SCOPE_CODE = "OUT_OF_RELEASE_SCOPE"
-RELEASE_SCOPE_RESULT = "未実施（この版の範囲外）"
-COWORK_DYNAMIC_DETAIL = "cowork_dynamic"
-COWORK_DYNAMIC_LINE = "Cowork の動的確認: " + RELEASE_SCOPE_RESULT
-COWORK_DYNAMIC_NEXT = "動的確認は Claude Code の CLI か Desktop の Code の面で行う"  # probe/__init__.py の COWORK_DYNAMIC_NEXT と同じ文
-# B19 が Cowork の顧客の資産で照会しなかった依存（intel/intel_net.py の RELEASE_SCOPE_STATUS・EGRESS_DETAIL・EGRESS_HOLD_NEXT）
-INTEL_WITHHELD_STATUS = "out_of_release_scope"
-COWORK_EGRESS_DETAIL = "egress_tls_relay"
-COWORK_EGRESS_NEXT = "顧客の資産の依存の照会は Claude Code の CLI か Desktop の Code の面で行う"
-INTEL_WITHHELD_LABEL = "照会していない依存（Cowork の顧客の資産）"
-# 面の判定の記録が無い実行（B03 の前・面を記録しない版の B03）の面と基点の種類（probe・intel の NO_SURFACE と同じ）
-NO_SURFACE = (surface.UNKNOWN, "home")
 # 顧客の承諾の記録の役割の符号の表示名（表示だけ。記録と封筒の値は変えない）。access_admin・delegate は scope/ask.py の ③ の
 # 選択肢と references/ops/consent-template.md の 4 章の語、operator（scope/consent.py の VERIFIED_BY_ROLE）は同じ文書の「受託側
 # （利用者）」。一覧に無い符号はそのまま出さない
@@ -151,6 +134,9 @@ VERSION_ASSETS = (
     ("dynamic-classes", "動的確認のクラス表"),
     ("sources", "出典一覧"),
 )
+# 参照資料の鮮度の内訳の資産の表示名（版の表の 5 つと、観点表の付表の 2 つ）
+FRESHNESS_LABELS = dict(VERSION_ASSETS)
+FRESHNESS_LABELS.update({"viewpoints-seeds": "観点表の seed", "viewpoints-incidents": "観点表の事案の付表"})
 
 # ---- 固定の文（固定文の ID を持たない、本モジュールの決まった言い回し）----
 
@@ -256,32 +242,6 @@ def _asset_versions():
     return out
 
 
-def surface_of(state, base_kind=None):
-    """B03 の面の判定の記録（state.json の surface。surface.decide の結果）の (面の名前, 基点の種類)。無ければ NO_SURFACE。
-    base_kind（collect が core/paths.py の base_kind で起動した venv の場所から求めた基点の種類）が work なら、記録によらず
-    基点は work（probe.surface_of と同じ規則）"""
-    record = state.get("surface") if isinstance(state, dict) else None
-    if isinstance(record, dict) and not schema.validate(record, schema.SURFACE_RECORD):
-        name, base = record["name"], record["base"]
-    else:
-        name, base = NO_SURFACE
-    if base_kind == "work":
-        base = "work"
-    return name, base
-
-
-def cowork_dynamic_off(state, base_kind=None):
-    """Cowork（面が cowork か基点が work）で、動的確認を始めない面か（判定は core/surface.py の dynamic_allowed。面の表を
-    読めないときは、送信路も送らないので始めない側〔未実施〕として書く）。Cowork でなければ偽"""
-    name, base = surface_of(state, base_kind)
-    if name != "cowork" and base != "work":
-        return False
-    try:
-        return not surface.dynamic_allowed(surface.load_profiles(), name, base)
-    except surface.SurfaceError:
-        return True
-
-
 def pending_packets(deps, run_id, work, events):
     """H-1 の (c): 取り込みの終わっていない packet（inventory/work.py の outstanding）と、その範囲。観点は packet のファイルの
     viewpoint_ids（候補の観点を含む）、ファイルは packet の files のパス。packet のファイルを読めないときは、観点を None（報告書が
@@ -365,8 +325,6 @@ def collect(deps, run_id):
         "attended": scope_common.attended_value(state),
         "permission_mode": scope_common.permission_mode(deps, run_id),
         "entry": _entry(deps, run_id),
-        # 起動した venv の場所から求めた基点の種類（home・work・None。Cowork の網羅の行の判定だけに使う）
-        "base_kind": paths.base_kind(deps),
     }
 
 
@@ -384,6 +342,33 @@ def _count(value):
 def _dict(value):
     """ほかの担当の出力の欄（形が違えば空として扱う。黙って値を作らない）"""
     return value if isinstance(value, dict) else {}
+
+
+def freshness_text(fresh):
+    """参照資料の鮮度の行（冒頭の注記と実施概要。材料は refresh_scan.freshness_summary）。確認日（last_reviewed）の最も古い日と、
+    確認の目安（next_review_due。層ごとの確認の間隔から決まる）を過ぎた資料の件数を出す。目安を過ぎても診断は止めない。
+    点検の記録（last_checked）は出さない（点検はメンテナが必要なときに行い、報告書は点検の頻度を前提にしない）"""
+    fresh = _dict(fresh)
+    line = "参照資料の鮮度: 最も古い確認日 %s・確認の目安を過ぎた資料 %d 件" % (fresh.get("oldest_reviewed") or "不明", _count(fresh.get("expired")))
+    if _count(fresh.get("invalid")):
+        line += "・欄の不正 %d 件" % _count(fresh.get("invalid"))
+    if fresh.get("asset_errors"):
+        line += "・読めない資産 %d 件" % len(fresh["asset_errors"])
+    return line
+
+
+def freshness_breakdown(fresh):
+    """実施概要の鮮度の行に足す内訳（確認の目安を過ぎた資料のある資産だけ。core/knowledge の ASSETS の順）。無ければ空の文字列。
+    古さを隠さないため、目安を過ぎた資料も使うことと、確認日より後の変化を含まないことがあることを添える"""
+    by_asset = _dict(_dict(fresh).get("by_asset"))
+    parts = []
+    for name in knowledge.ASSETS:
+        number = _count(_dict(by_asset.get(name)).get("expired"))
+        if number:
+            parts.append("%s %d 件" % (FRESHNESS_LABELS.get(name, name), number))
+    if not parts:
+        return ""
+    return "（内訳: %s。目安を過ぎた資料も診断に使い、確認日より後の変化を含まないことがあります）" % _join(parts)
 
 
 def _line_numbers(value, limit=10):
@@ -434,8 +419,6 @@ class Report(object):
         # 取り込みの終わっていない packet（H-1 の (c)。網羅の前に読む）
         self.pending = [item for item in m.get("pending") or [] if isinstance(item, dict) and isinstance(item.get("id"), str)]
         self.coverage = self._coverage()
-        # Cowork の retest は動的確認をしない（U12。網羅の行に「未実施（この版の範囲外）」を出す）
-        self.cowork_dynamic = self.coverage["kind"] == "retest" and cowork_dynamic_off(m["state"], m.get("base_kind"))
         self.customer = self._customer()
         self.groups = self._groups()
 
@@ -705,13 +688,7 @@ class Report(object):
     # ---- 冒頭の注記 ----
 
     def freshness_line(self):
-        fresh = self.m["freshness"] or {}
-        line = "参照資料の鮮度: 最も古い確認日 %s・期限切れ %d 件" % (fresh.get("oldest_reviewed") or "不明", _count(fresh.get("expired")))
-        if _count(fresh.get("invalid")):
-            line += "・欄の不正 %d 件" % fresh["invalid"]
-        if fresh.get("asset_errors"):
-            line += "・読めない資産 %d 件" % len(fresh["asset_errors"])
-        return line
+        return freshness_text(self.m["freshness"])
 
     def limit_info(self):
         work = self.m["tmp"]["work"]
@@ -917,8 +894,6 @@ class Report(object):
         else:
             if cov["pending"]:
                 rows.append(("判定できていない再確認の対象", "%d 件" % len(cov["pending"]), "判定不能・未実施"))
-            if self.cowork_dynamic:
-                rows.append(("Cowork の動的確認", self.cowork_dynamic_count(), RELEASE_SCOPE_RESULT))
         inventory = m["tmp"]["inventory"]
         if isinstance(inventory, dict):
             counts = _dict(inventory.get("counts"))
@@ -936,34 +911,7 @@ class Report(object):
             rows.append(("照会に失敗した依存", "%d 件" % failed, "判定不能（照会の失敗）"))
         if not_approved:
             rows.append(("照会していない依存", "%d 件" % not_approved, "未実施（照会の承認なし）"))
-        withheld = self._intel_withheld()
-        if withheld:
-            rows.append((INTEL_WITHHELD_LABEL, "%d 件" % withheld, RELEASE_SCOPE_RESULT))
         return rows
-
-    def cowork_dynamic_count(self):
-        """Cowork で送らなかった動的確認の計画の要求の件数（計画が無ければ「計画なし」）"""
-        dynamic = (self.m["plan"] or {}).get("dynamic")
-        if isinstance(dynamic, dict) and isinstance(dynamic.get("count"), int) and not isinstance(dynamic.get("count"), bool):
-            return "計画 %d 件" % dynamic["count"]
-        return "計画なし"
-
-    def _intel_withheld(self):
-        """B19 が Cowork の顧客の資産で照会しなかった依存の件数（counts の out_of_release_scope と、状態の数のうち大きいほう）"""
-        doc = self.m["tmp"]["intel_results"]
-        if not isinstance(doc, dict):
-            return 0
-        by_counts = _count(_dict(doc.get("counts")).get(INTEL_WITHHELD_STATUS))
-        packages = doc.get("packages") if isinstance(doc.get("packages"), list) else []
-        by_packages = sum(1 for package in packages if isinstance(package, dict) and package.get("status") == INTEL_WITHHELD_STATUS)
-        return max(by_counts, by_packages)
-
-    def detail_label(self, code, detail):
-        """理由コードの細目の表示名（reason-codes.json の details の label。無ければ細目の ID）"""
-        for item in self.book.get(code).get("details") or []:
-            if isinstance(item, dict) and item.get("id") == detail:
-                return item.get("label") or detail
-        return detail
 
     def _deferred_lockfiles(self):
         doc = self.m["tmp"]["intel_deps"]
@@ -1143,7 +1091,7 @@ class Report(object):
             "- 誤検知の測定: " + BENCH_NOTE,
             "- 版: プラグイン %s・Claude Code %s" % (mask.inline(m["plugin_version"]), mask.inline(self.client_version())),
             "- 参照資料の版: " + _join("%s %s" % (label, mask.inline(text)) for label, text in m["asset_versions"]),
-            "- " + self.freshness_line() + "・" + refresh_scan.last_success_text((m["freshness"] or {}).get("last_success") or {"state": "missing", "date": None}),
+            "- " + self.freshness_line() + freshness_breakdown(m["freshness"]),
         ]
         return lines
 
@@ -1228,17 +1176,13 @@ class Report(object):
             parts = ["%s %d 回" % (mask.inline(dest), _count(count)) for dest, count in sorted(by_destination.items())]
             counts = results.get("counts") or {}
             failed, not_approved = self._intel_failures()
-            withheld = self._intel_withheld()
-            # Cowork の顧客の資産で照会しなかった件数は、あるときだけ足す（ほかの実行の文は変えない）
-            extra = "・Cowork の顧客の資産で照会していない %d 件（この版の範囲外）" % withheld if withheld else ""
-            return "照会 %d 回（%s）。パッケージ %d 件（助言あり %d 件・照会の失敗 %d 件・照会の承認なし %d 件%s）。送ったのはパッケージの名前・版・エコシステムと公開の ID だけです" % (
+            return "照会 %d 回（%s）。パッケージ %d 件（助言あり %d 件・照会の失敗 %d 件・照会の承認なし %d 件）。送ったのはパッケージの名前・版・エコシステムと公開の ID だけです" % (
                 _count(summary.get("requests")),
                 _join(parts) or "宛先の記録なし",
                 _count(counts.get("packages")),
                 _count(counts.get("with_advisories")),
                 failed,
                 not_approved,
-                extra,
             )
         if m["mode"] == "audit" and "deps" not in self.coverage.get("areas", []):
             return "依存の診断をしていないため、照会していません（0 件）"
@@ -1578,15 +1522,6 @@ class Report(object):
         lines = ["", CUSTOMER_DYNAMIC_LINE, "- " + fixedtext.get("FT-M.customer")] + ["- " + line for line in reasons.display_lines(stop)]
         return lines + ["- 理由コード: " + consent_mod.CUSTOMER_DYNAMIC_CODE]
 
-    def cowork_dynamic_lines(self):
-        """Cowork の動的確認の網羅の行（12 の 3.7・LD-119 の (1)）: 「Cowork の動的確認: 未実施（この版の範囲外）」・3 要素・
-        理由コードと細目。retest で Cowork のときだけ（ほかは空）"""
-        if not self.cowork_dynamic:
-            return []
-        stop = self.book.stop(RELEASE_SCOPE_CODE, impact=consent_mod.RETEST_STATIC_ONLY_IMPACT, detail=COWORK_DYNAMIC_DETAIL, next_extra=COWORK_DYNAMIC_NEXT)
-        lines = ["", COWORK_DYNAMIC_LINE] + ["- " + line for line in reasons.display_lines(stop)]
-        return lines + ["- 理由コード: %s（細目: %s）" % (RELEASE_SCOPE_CODE, self.detail_label(RELEASE_SCOPE_CODE, COWORK_DYNAMIC_DETAIL))]
-
     def coverage_lines(self):
         cov = self.coverage
         lines = [self.coverage_line()]
@@ -1594,7 +1529,6 @@ class Report(object):
             previous = self.m["previous_report"]
             lines.append("この実行は再確認（retest）です。観点表の網羅は、診断（audit）の報告書を参照してください（前回の報告書: %s）" % (previous or "記録なし"))
             lines += self.customer_dynamic_lines()
-            lines += self.cowork_dynamic_lines()
             lines += ["", "### 再確認の対象"]
             if not cov["items"]:
                 lines.append("（再確認の対象の記録がありません）")
@@ -1698,8 +1632,7 @@ class Report(object):
         deps_doc = self.m["tmp"]["intel_deps"]
         unsupported = _count(((deps_doc or {}).get("reason_counts") or {}).get("UNSUPPORTED_FORMAT")) if isinstance(deps_doc, dict) else 0
         failed, not_approved = self._intel_failures()
-        withheld = self._intel_withheld()
-        if not (deferred or unsupported or failed or not_approved or withheld):
+        if not (deferred or unsupported or failed or not_approved):
             return lines
         lines += ["", "### 依存の記録と照会"]
         if deferred:
@@ -1714,10 +1647,6 @@ class Report(object):
         if not_approved:
             stop = self.book.stop("NOT_APPROVED", impact="%d 件のパッケージは照会していません" % not_approved)
             lines += ["- 照会していない依存: %d 件（未実施）" % not_approved] + ["  - " + line for line in reasons.display_lines(stop)]
-        if withheld:
-            stop = self.book.stop(RELEASE_SCOPE_CODE, impact="%d 件のパッケージは照会していません（未照合）" % withheld, detail=COWORK_EGRESS_DETAIL, next_extra=COWORK_EGRESS_NEXT)
-            lines += ["- %s: %d 件（%s）" % (INTEL_WITHHELD_LABEL, withheld, RELEASE_SCOPE_RESULT)] + ["  - " + line for line in reasons.display_lines(stop)]
-            lines.append("  - 理由コード: %s（細目: %s）" % (RELEASE_SCOPE_CODE, self.detail_label(RELEASE_SCOPE_CODE, COWORK_EGRESS_DETAIL)))
         return lines
 
     # ---- 撤回・受容 ----

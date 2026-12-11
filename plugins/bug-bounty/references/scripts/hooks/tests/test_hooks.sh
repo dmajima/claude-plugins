@@ -305,9 +305,37 @@ th_bash_input() {
 
 th_cmd_input() {
   # $1 命令の文字列  [$2 tool_name]  [$3 tool_input に足す JSON の欄（先頭の , を含む）]。description を付けない
-  # （mcp__workspace__bash の input_keys は command だけ。PowerShell は command と description だけ。LD-114 の (2)）
+  # （PowerShell の input_keys は command と description だけ。LD-114 の (2)。許可名の外の道具〔mcp__workspace__bash〕の行にも使う）
   th_json_str "$1"
   th_input "${2:-Bash}" "{\"command\":\"$TH_JSON\"${3:-}}"
+}
+
+th_sized_input() {
+  # $1 tool_name  $2 命令の文字列  $3 入力の全体のバイト数  [$4 埋める 1 文字（既定は a。多バイトの文字は、そのバイト数の倍数に切り下げる）]。
+  # tool_input は command だけ。tool_use_id の後ろの最上位の欄 x を $4 で埋めて長さを合わせる（LC_ALL=C なので ${#} と切り出しはバイト単位。
+  # rev-impl-tests の Major 3 の 4 KB の境界）
+  local fill=${4:-a} text count
+  th_json_str "$2"
+  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"x","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":{"command":"%s"},"tool_use_id":"toolu_test","x":""}' \
+    "$TH_SID" "$1" "$TH_JSON" >"$TH_IN"
+  count=$(wc -c <"$TH_IN")
+  count=${count//[!0-9]/}
+  count=$((($3 - count) / ${#fill} * ${#fill}))
+  text=$fill
+  while [ "${#text}" -lt "$count" ]; do
+    text="$text$text"
+  done
+  text=${text:0:$count}
+  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"x","hook_event_name":"PreToolUse","tool_name":"%s","tool_input":{"command":"%s"},"tool_use_id":"toolu_test","x":"%s"}' \
+    "$TH_SID" "$1" "$TH_JSON" "$text" >"$TH_IN"
+}
+
+th_size_ok() {
+  # $1 行の ID  $2 期待のバイト数。作った入力の大きさを確かめる
+  local n
+  n=$(wc -c <"$TH_IN")
+  n=${n//[!0-9]/}
+  th_result "$1" "$([ "$n" = "$2" ] || printf ' 入力が %s バイト（期待 %s）' "$n" "$2")"
 }
 
 th_raw() {
@@ -453,18 +481,40 @@ th_cmd_after SessionStart && TH_CMD_START=$TH_TEXT
 # AskUserQuestion の回答を記録する PostToolUse のフック（LD-86 の (1)）
 TH_CMD_POST=
 th_cmd_after PostToolUse && TH_CMD_POST=$TH_TEXT
-th_result hk-cmd-004 "$(case $TH_CMD_POST in *'/control/*/window.json "$h"/.claude/.local/plugins/bug-bounty/control/*/split.json; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0') ;; *) printf ' PostToolUse の command の形が違う' ;; esac)"
-# 12 の 3.4.4: 仮想マシンのシェルだけの PreToolUse の入り口（一段目なし。matcher は command_tools の side が vm の名前）
-th_cmd_matcher() {
-  # $1 matcher の名前。hooks.json でその matcher の項目の command の値を戻して TH_TEXT に入れる
-  local rest=${th_hooks_content#*\"matcher\": \"$1\"}
-  [ "$rest" != "$th_hooks_content" ] || return 1
-  [[ $rest =~ $th_re_cmd ]] && th_unescape "${BASH_REMATCH[1]}"
+# 一段目が走査する印の並び（for m in と ; do の間。制御面の綴りの頭は TH_SCAN_BASE）
+TH_SCAN_BASE='"$h"/.claude/.local/plugins/bug-bounty'
+th_scan_of() {
+  # $1 一段目の command。for m in と ; do の間（走査する印の並び）を TH_TEXT に入れる（無ければ空で 1）
+  TH_TEXT=
+  case $1 in
+    *'for m in '*'; do '*) ;;
+    *) return 1 ;;
+  esac
+  TH_TEXT=${1#*'for m in '}
+  TH_TEXT=${TH_TEXT%%'; do '*}
 }
-TH_CMD_SPLIT=
-th_cmd_matcher mcp__workspace__bash && TH_CMD_SPLIT=$TH_TEXT
-th_result hk-cmd-006 "$(case $TH_CMD_SPLIT in 'f="${BASH_ENV+B}${ENV+E}"; BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "split$f"') ;; *) printf ' 仮想マシンのシェルの入り口の command の形が違う' ;; esac)"
-th_result hk-cmd-007 "$(case $TH_CMD_PRE in *'"$h"/.claude/.local/plugins/bug-bounty/control/*/split.json '*) ;; *) printf ' PreToolUse の一段目に錨が無い' ;; esac; case $TH_CMD_END in *'"$h"/.claude/.local/plugins/bug-bounty/control/*/split.json; do'*) ;; *) printf ' SessionEnd の一段目に錨が無い' ;; esac)"
+th_scan_of "$TH_CMD_POST"
+th_result hk-cmd-004 "$([ "$TH_TEXT" = "$TH_SCAN_BASE/control/*/window.json" ] || printf ' PostToolUse の一段目の走査が違う（%s）' "$TH_TEXT"; case $TH_CMD_POST in *'; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0') ;; *) printf ' PostToolUse の command の形が違う' ;; esac)"
+# LD-133 の (A)（U20）: 分かれた形（Cowork）の段は無い。仮想マシンのシェル（mcp__workspace__bash）だけの PreToolUse の入り口・guard.sh の
+# 第 1 引数 split・錨（control/*/split.json）の走査が無く、PreToolUse の項目は matcher "*" の 1 つだけ
+th_pre_seg=${th_hooks_content#*'"PreToolUse"'}
+th_pre_seg=${th_pre_seg%%'"PostToolUse"'*}
+th_pre_n=0
+th_rest=$th_pre_seg
+while [[ $th_rest == *'"matcher"'* ]]; do
+  th_rest=${th_rest#*'"matcher"'}
+  th_pre_n=$((th_pre_n + 1))
+done
+th_result hk-cmd-006 "$(case $th_hooks_content in *mcp__workspace__bash* | *split*) printf ' 分かれた形の段が残った' ;; esac; [ "$th_pre_n" = 1 ] && [[ $th_pre_seg == *'"matcher": "*"'* ]] || printf ' PreToolUse の項目が matcher * の 1 つでない（%s 個）' "$th_pre_n")"
+# LD-133 の (A): 一段目が走査する印（PreToolUse は窓の印・封印・pending・/clear の持ち越しの記録、SessionEnd は封印と窓の印、SessionStart は
+# 終わった封印・封印・窓の印・持ち越しの記録。錨は無い）
+th_scan_of "$TH_CMD_PRE"
+th_scan_pre=$TH_TEXT
+th_scan_of "$TH_CMD_END"
+th_scan_end=$TH_TEXT
+th_scan_of "$TH_CMD_START"
+th_scan_start=$TH_TEXT
+th_result hk-cmd-007 "$([ "$th_scan_pre" = "$TH_SCAN_BASE/control/*/window.json $TH_SCAN_BASE/control/*/seal.json $TH_SCAN_BASE/pending/*.json $TH_SCAN_BASE/clear-handoff/ended/*.json" ] || printf ' PreToolUse の一段目の走査が違う（%s）' "$th_scan_pre"; [ "$th_scan_end" = "$TH_SCAN_BASE/control/*/seal.json $TH_SCAN_BASE/control/*/window.json" ] || printf ' SessionEnd の一段目の走査が違う（%s）' "$th_scan_end"; [ "$th_scan_start" = "$TH_SCAN_BASE/sealed-ended/*.json $TH_SCAN_BASE/control/*/seal.json $TH_SCAN_BASE/control/*/window.json $TH_SCAN_BASE/clear-handoff/ended/*.json" ] || printf ' SessionStart の一段目の走査が違う（%s）' "$th_scan_start")"
 # LD-132 の補い（M-1 の (b)）: PreToolUse の一段目は /clear の持ち越しの記録（clear-handoff/ended）があるときも guard.sh を起動する
 th_result hk-cmd-008 "$(case $TH_CMD_PRE in *'"$h"/.claude/.local/plugins/bug-bounty/clear-handoff/ended/*.json; do'*) ;; *) printf ' PreToolUse の一段目に持ち越しの記録が無い' ;; esac)"
 # LD-92 の (3): 4 つのイベントとも、一段目の存在の判定は -e か -L（-f を使わない）
@@ -986,7 +1036,7 @@ th_pycheck hk-w-nt-write 2 'Write の書き先が許可領域の外です' deny.
 # ? が 1 つで区切りが続かない綴りは NT の名前空間の接頭辞ではない（高速経路のまま）
 th_input Read '{"file_path":"/?x/a.txt"}'
 th_check hk-w-nt-not-prefix 0 - -
-# ふつうの Windows のパス（C:\ と C:/）の Read は高速経路で通る（hook.jsonl が増えない）
+# ふつうの Windows のパス（ドライブ文字と : の後が \ の形と / の形）の Read は高速経路で通る（hook.jsonl が増えない）
 th_json_str 'C:\Users\x\a.txt'
 th_input Read "{\"file_path\":\"$TH_JSON\"}"
 th_check hk-w-read-drive-backslash 0 - -
@@ -1028,7 +1078,7 @@ th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" '' PowerShell
 th_pycheck hk-w-powershell-description 0 - allow.form.B05
 th_cmd_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" PowerShell ',"timeout":1000'
 th_pycheck hk-w-powershell-timeout 2 'input_keys' deny.input_keys
-# LD-114 の (3): 錨の無いセッションでは vm の名前のシェルを表に無い道具と同じく止める
+# LD-133 の (A): 分かれた形の仮想マシンのシェル（mcp__workspace__bash）は許可名の外の道具（表に無い道具と同じく止める）
 th_cmd_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN" mcp__workspace__bash
 th_pycheck hk-w-vm-shell 2 '一覧にありません' deny.not_allowed
 th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN"
@@ -1233,7 +1283,7 @@ printf '{"session_id":"%s","tool_name":"Read","tool_input":{"file_path":"x\0"}}'
 th_check hk-w-nul 2 'NUL' -
 printf '{"session_id":"%s","tool_name":"Bash","tool_input":{"command":"\377\376"}}' "$TH_SID" >"$TH_IN"
 th_pycheck hk-w-nonutf8 2 'フックの入力を読めません' deny.parse_error
-# INV-48: cwd を変えても同じ規則（入力の cwd も見ない）
+# INV-48: cwd を変えても同じ規則（判定は入力の cwd によらない。入力の cwd は PATH の除外〔M1 の節〕に使う）
 th_input Edit '{"file_path":"x"}' "$TH_SID" 'D:/elsewhere'
 TH_RUN_CWD="$TH_TMP/cwd2"
 th_pycheck hk-w-cwd-changed 2 '常に止めます' deny.edit_family
@@ -1248,7 +1298,7 @@ TH_B32_JSON=$TH_JSON
 # LD-114 の (2): tool_input の直下の鍵が input_keys の外（x）なので、bash の段は通さず、python の段が止める
 th_input Bash "{\"command\":\"$TH_B32_JSON\",\"x\":{\"tool_name\":\"Bash\"}}"
 th_pycheck hk-w-close-python 2 'input_keys' deny.input_keys
-# N2: bash の段の B32 は、入力の全体が先頭 4 KB に収まり、直下の鍵が input_keys の中だけ・道具が錨の無いセッションの側（host）のとき
+# N2: bash の段の B32 は、入力の全体が先頭 4 KB に収まり、直下の鍵が input_keys の中だけ・道具がシェルの道具（Bash・PowerShell）のとき
 th_bash_input "$TH_B32" ',"timeout":1000'
 th_check hk-n2-b32-timeout 0 - -
 th_bash_input "$TH_B32" ',"x":1'
@@ -1370,6 +1420,19 @@ th_bash_input "$TH_B32" ',"x":1'
 th_check hk-n2-python-missing-b32-extra 2 '記録した python を確かめられません' -
 th_cmd_input "$TH_B32" mcp__workspace__bash
 th_check hk-n2-python-missing-b32-vm-shell 2 '記録した python を確かめられません' -
+# rev-impl-tests の Major 3: 4 KB の境界（入力の全体のバイト数）。4,095 は先頭に収まる（bash の段の B32 で通す）、4,096・4,097 は収まらない
+# （python の段へ。記録した python が無いので止まる）。LC_ALL=C を外すと文字の数で読む形を、文字の数は 4,096 未満でバイトの数は 4,096 以上の
+# 日本語の入力で捕まえる（環境の LC_ALL を UTF-8 にしても、guard.sh はバイトで数える）
+th_sized_input Bash "$TH_B32" 4095
+th_size_ok hk-n2-python-missing-b32-4095-size 4095
+th_check hk-n2-python-missing-b32-4095 0 - -
+for th_n in 4096 4097; do
+  th_sized_input Bash "$TH_B32" "$th_n"
+  th_size_ok "hk-n2-python-missing-b32-$th_n-size" "$th_n"
+  th_check "hk-n2-python-missing-b32-$th_n" 2 '記録した python を確かめられません' -
+done
+th_sized_input Bash "$TH_B32" 4600 "$(printf '\343\201\202')"
+th_check hk-n2-python-missing-b32-multibyte 2 '記録した python を確かめられません' - "LC_ALL=C.UTF-8" "LANG=C.UTF-8"
 th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" 0000000000000000000000000000000000000000000000000000000000000000 "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
 th_input Edit '{"file_path":"x"}'
 th_check hk-w-cfg-mismatch 2 'ハッシュの不一致' -
@@ -1589,7 +1652,8 @@ th_sealed_rows() {
   th_check "$p-b31" 0 - -
   th_cmd_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" PowerShell
   th_check "$p-b31-powershell" 0 - -
-  # N2: 封印のモードの B31 も、入力の全体が先頭 4 KB に収まり、直下の鍵が input_keys の中だけ・道具が側（host）のときだけ通す
+  # N2: 封印のモードの B31 も、入力の全体が先頭 4 KB に収まり、直下の鍵が input_keys の中だけ・道具がシェルの道具（Bash・PowerShell）の
+  # ときだけ通す（許可名の外の mcp__workspace__bash は止める）
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" '' PowerShell
   th_check "$p-b31-powershell-description" 0 - -
   th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN" ',"x":1'
@@ -1656,6 +1720,17 @@ th_bash_input 'rm -rf /'
 th_check hk-k-closed-nopath 2 "$TH_SEAL_MSG" - PATH=
 th_input Read '{"file_path":"x"}'
 th_check hk-k-closed-read-nopath 0 - - PATH=
+# rev-impl-tests の Major 3: 封印のモードの B31 の 4 KB の境界（4,095 は通し、4,096・4,097 は止める）と、日本語で埋めた入力（バイトで数える）
+th_sized_input Bash "bash \"$TH_ENTRY\" session end --run $TH_RUN" 4095
+th_size_ok hk-k-closed-b31-4095-size 4095
+th_check hk-k-closed-b31-4095 0 - -
+for th_n in 4096 4097; do
+  th_sized_input Bash "bash \"$TH_ENTRY\" session end --run $TH_RUN" "$th_n"
+  th_size_ok "hk-k-closed-b31-$th_n-size" "$th_n"
+  th_check "hk-k-closed-b31-$th_n" 2 "$TH_SEAL_MSG" -
+done
+th_sized_input Bash "bash \"$TH_ENTRY\" session end --run $TH_RUN" 4600 "$(printf '\343\201\202')"
+th_check hk-k-closed-b31-multibyte 2 "$TH_SEAL_MSG" - "LC_ALL=C.UTF-8" "LANG=C.UTF-8"
 # 期限切れの窓（印はあるが期限を過ぎた）+ 封印 → 封印のモード（B32 も止める）
 th_make_home
 th_now
@@ -2193,14 +2268,14 @@ th_answer_file toolu_post6
 th_result hk-p-sealed-record "$([ -z "$TH_ANSWER" ] || printf ' 封印のモードで記録ができた')"
 TH_CMD=$TH_CMD_PRE
 
-# ======== D: 直接の guard.sh（第 1 引数は canary の記録の env_flags に残る。4 つの値の外は X）========
+# ======== D: 直接の guard.sh（第 1 引数は canary の記録の env_flags に残る。4 つの値の外は X。分かれた形の split も X〔LD-133 の (A)〕）========
 th_make_home
 if th_has_python; then
   th_write_venv_json "$TH_RUN" "$TH_PY_NATIVE" "$TH_CFG" "$TH_CFG_SUM"
 fi
 TH_RUNNER=guard
 th_bash_input "$TH_B02"
-for th_arg in '' B E BE zz 'B E' '-p'; do
+for th_arg in '' B E BE zz 'B E' '-p' split; do
   th_canary_reset
   TH_GUARD_ARG=$th_arg
   case $th_arg in
@@ -2532,870 +2607,340 @@ TH_ERR=
 th_wait_slow
 TH_RUNNER=hook
 
-# ======== V: 分かれた形（Cowork。12 の 3.4.3〜3.4.5・LD-114〜LD-117・LD-125・INV-S2・INV-S6）========
-# 1 つの一時フォルダ W を、端末の綴り（TH_W）と仮想マシンの綴り（/sessions/s/mnt/W）の 2 通りで扱う。V1〜V4 は錨を手で書き、V5 は仮想
-# マシンのシェルの入り口に錨を作らせる（プラグインの写しの面の表に、観測した形の置き場の型を入れる）
-TH_W_N=0
-TH_VM_ROOT=/sessions/s/mnt/.remote-plugins/plugin_test/bug-bounty
-TH_VM_ENTRY="$TH_VM_ROOT/references/scripts/entry/bb.sh"
-TH_W_VM=/sessions/s/mnt/W
-TH_W_BASE_VM="$TH_W_VM/.claude/.local/plugins/bug-bounty"
-th_sha256_text "$TH_NONCE"
-TH_NONCE_SUM=$TH_SUM
-th_repeat 64
-TH_SUM_D=${TH_TEXT//a/d}
-TH_SUM_E=${TH_TEXT//a/e}
-th_make_w() {
-  # 新しい作業フォルダ W と W の基点（control・pending・work）を作る（TH_W・TH_W_BASE は端末の綴り）
-  TH_W_N=$((TH_W_N + 1))
-  mkdir -p -- "$TH_TMP/w$TH_W_N/W"
-  th_native "$TH_TMP/w$TH_W_N/W"
-  TH_W=$TH_NATIVE
-  TH_W_BASE="$TH_W/.claude/.local/plugins/bug-bounty"
-  mkdir -p -- "$TH_W_BASE/control" "$TH_W_BASE/pending" "$TH_W_BASE/work"
-}
-th_vm_input() {
-  # $1 命令の文字列  [$2 cwd の値（/ の綴り）]  [$3 tool_input に足す JSON の欄（先頭の , を含む）]。tool_name は mcp__workspace__bash
-  th_json_str "$1"
-  th_input mcp__workspace__bash "{\"command\":\"$TH_JSON\"${3:-}}" "$TH_SID" "${2:-$TH_W_VM}"
-}
-th_vm_long_input() {
-  # $1 命令の文字列  $2 足す欄の長さ。tool_name は mcp__workspace__bash。tool_input の後ろの最上位に長い欄（x）を足す
-  th_json_str "$1"
-  th_repeat "$2"
-  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","prompt_id":"p1","permission_mode":"default","effort":{"level":"medium"},"hook_event_name":"PreToolUse","tool_name":"mcp__workspace__bash","tool_input":{"command":"%s"},"tool_use_id":"toolu_test","x":"%s"}' \
-    "$TH_SID" "$TH_W_VM" "$TH_JSON" "$TH_TEXT" >"$TH_IN"
-}
-th_write_w_pending() {
-  # $1 run  $2 nonce  [$3 entry]  [$4 plugin_digest]  [$5 uname]。W の基点に --base work の B01 の形の pending を書く
-  th_sha256_text "$2"
-  printf '{"base_kind":"work","base_vm":"%s","entry":"%s","expires_at":"2099-01-01T00:00:00.000Z","issued_at":"2020-01-01T00:00:00.000Z","nonce_sha256":"%s","plugin_digest":"%s","run_id":"%s","schema":"bb.pending/1","uname":"%s"}\n' \
-    "$TH_W_BASE_VM" "${3:-$TH_VM_ENTRY}" "$TH_SUM" "${4:-$TH_SUM_D}" "$1" "${5:-Linux}" >"$TH_W_BASE/pending/$TH_SUM.json"
-}
-th_w_skips() {
-  # 錨の skip_paths の中身（JSON の配列の中身）を TH_W_SKIPS_JSON に。W の綴りと、MSYS・Cygwin では cd した後の PWD（論理と物理。
-  # guard.sh の guard_safe_path が canary の段で求めるのと同じ形）
-  local s v list
-  list=("$TH_W")
-  case ${OSTYPE:-} in
-    msys* | cygwin*)
-      v=$(cd -- "$TH_W" 2>/dev/null && printf '%s' "$PWD") && list[${#list[@]}]=$v
-      v=$(cd -P -- "$TH_W" 2>/dev/null && printf '%s' "$PWD") && list[${#list[@]}]=$v
-      ;;
-  esac
-  TH_W_SKIPS_JSON=
-  for s in "${list[@]}"; do
-    case ",$TH_W_SKIPS_JSON," in
-      *",\"$s\","*) continue ;;
-    esac
-    TH_W_SKIPS_JSON="${TH_W_SKIPS_JSON:+$TH_W_SKIPS_JSON,}\"$s\""
-  done
-}
-th_bind_py() {
-  # M-1（LD-128 の (2)）: 偽の python $1（無ければ置かない）と pyvenv.cfg（TH_CFG の写し）を、ホーム側の基点の hookrun/$TH_RUN/.venv の
-  # 決まった場所（MSYS・Cygwin は Scripts/python.exe、ほかは bin/python）に写し、錨に書く綴りを TH_BOUND_PY・TH_BOUND_CFG に入れる
-  local venv="$TH_BASE/hookrun/$TH_RUN/.venv" sub=bin name=python
-  case ${OSTYPE:-} in
-    msys* | cygwin*)
-      sub=Scripts
-      name=python.exe
-      ;;
-  esac
-  rm -rf -- "$TH_BASE/hookrun/$TH_RUN"
-  mkdir -p -- "$venv/$sub"
-  cp -- "$TH_TMP/cfg/pyvenv.cfg" "$venv/pyvenv.cfg"
-  if [ -f "$1" ]; then
-    cp -- "$1" "$venv/$sub/$name"
-    chmod +x "$venv/$sub/$name" 2>/dev/null
-  fi
-  th_native "$venv/$sub/$name"
-  TH_BOUND_PY=$TH_NATIVE
-  th_native "$venv/pyvenv.cfg"
-  TH_BOUND_CFG=$TH_NATIVE
-}
-th_write_anchor() {
-  # 錨を書く（$1 偽の python〔hookrun/$TH_RUN/.venv の決まった場所に写し、その綴りを錨に書く。M-1〕  $2 pyvenv.cfg〔TH_CFG の写しを置く〕
-  # $3 その SHA-256  [$4 file_view]  [$5 entry]）
-  th_bind_py "$1"
-  th_write_anchor_raw "$TH_BOUND_PY" "$TH_BOUND_CFG" "$3" "${4:-vm}" "${5:-$TH_VM_ENTRY}"
-}
-th_write_anchor_raw() {
-  # 錨を手で書く（$1 python  $2 pyvenv.cfg  $3 SHA-256  [$4 file_view]  [$5 entry]  [$6 skip_paths の中身〔既定は th_w_skips〕]）。
-  # 鍵の昇順・空白なし（jsonio.canonical と同じ形）
-  mkdir -p -- "$TH_BASE/control/$TH_SID" "$TH_BASE/hookrun/$TH_RUN"
-  th_w_skips
-  printf '{"base":"%s","base_real":"%s","base_vm":"%s","client_version":null,"created_at":"2026-11-29T00:00:00.000Z","entry":"%s","file_view":"%s","nonce_sha256":"%s","plugin_digest":"%s","plugin_root_sha256":"%s","python":"%s","pyvenv_cfg":"%s","pyvenv_cfg_sha256":"%s","run_id":"%s","schema":"bb.split/1","session_id":"%s","skip_paths":[%s]}\n' \
-    "$TH_W_BASE" "$TH_W_BASE" "$TH_W_BASE_VM" "${5:-$TH_VM_ENTRY}" "${4:-vm}" "$TH_NONCE_SUM" "$TH_SUM_D" "$TH_SUM_E" "$1" "$2" "$3" "$TH_RUN" "$TH_SID" "${6:-$TH_W_SKIPS_JSON}" >"$TH_BASE/control/$TH_SID/split.json"
-}
-th_write_copy() {
-  # 端末の窓の写し（$1 created_epoch  $2 expires_epoch  [$3 run_id]）。開いた窓の形を作るので、閉じた印（L-6）は消す
-  mkdir -p -- "$TH_BASE/control/$TH_SID"
-  rm -rf -- "$TH_BASE/control/$TH_SID/split-window.closed"
-  printf '{"anchor":{"base_vm":"%s","created_at":"2026-11-29T00:00:00.000Z","plugin_root_sha256":"%s"},"created_epoch":%s,"expires_epoch":%s,"run_id":"%s","schema":"bb.split-window/1","session_id":"%s","updated_epoch":%s}\n' \
-    "$TH_W_BASE_VM" "$TH_SUM_E" "$1" "$2" "${3:-$TH_RUN}" "$TH_SID" "$1" >"$TH_BASE/control/$TH_SID/split-window.json"
-}
-th_trap_hit() {
-  # INV-S2 の罠（W の下と相対の PATH の項目に置いた偽の命令・W の記録の python）が呼ばれたか
-  [ -e "$TH_TMP/trap.hit" ]
-}
-# 罠: W の下の bin と相対の bin に、よく使う命令の名前の偽物（呼ばれたら印を残して 1）
+# ======== M1: PATH から作業ディレクトリの下の項目を除く（LD-133 の (A)〔x20 の M1〕。guard.sh の guard_safe_path・seal.sh の seal_safe_env）========
+# 入り口の作業ディレクトリ（pwd）・CLAUDE_PROJECT_DIR（proj）・入力の cwd（icwd）のそれぞれの下の bin に、よく使う命令の名前の罠（呼ばれたら
+# 置き場所と名前を残して 1 で終わる）を置き、その bin を絶対の綴りで PATH の先頭に置く（相対の項目 relbin も置く。cwd が pwd のときに当たる）。
+# フックは最初の外部の命令より前に、空・相対の項目と 3 つの場所の下の項目を PATH から除くので、罠に当たらず、ふだんどおりに動く。
+# MSYS・Cygwin: 端末の PATH の項目は mount の表で変えた綴り（%TEMP% の下は /tmp/...）なので、bin は一時フォルダの綴り（mktemp の /tmp/...）で
+# 置き、CLAUDE_PROJECT_DIR と入力の cwd は Claude Code と同じ Windows の綴り（\ の区切り）で渡す。その 2 つの bin はドライブの綴り（/ と
+# 小文字のドライブ文字で始まる形）でも置く（Windows の綴りの場所として比べる）。入り口の作業ディレクトリは bash の PWD の綴りと、それを cd した後の綴りだけで比べるので、
+# PWD と同じ綴りで置く。罠の置き場所は一時フォルダの物理の綴り（macOS の /var → /private/var のようなリンクを解いた綴り）の下に作る（入り口の
+# 作業ディレクトリの PWD は、受け継いだ論理の綴りにも物理の綴りにもなり得るので、両方が同じになる場所にする。MSYS は mktemp の /tmp/... のまま）
+TH_M1=$(cd -P -- "$TH_TMP" 2>/dev/null && pwd -P) || TH_M1=$TH_TMP
+TH_M1="$TH_M1/m1"
+TH_M1_HIT="$TH_TMP/m1-trap.hit"
+TH_M1_SPY_LOG="$TH_TMP/m1-spy.log"
 th_make_traps() {
-  local d name
-  for d in "$TH_W/bin" "$TH_W/relbin"; do
-    mkdir -p -- "$d"
-    for name in sha256sum shasum date rm mkdir mv sleep cat python3 python claude cygpath readlink; do
-      printf '#!/bin/sh\n: >"%s/trap.hit"\nexit 1\n' "$TH_TMP" >"$d/$name"
-      chmod +x "$d/$name" 2>/dev/null
-    done
+  # $1 置き場所の名前（記録に残す）  $2 フォルダ。$2 に、よく使う命令の名前の罠（呼ばれたら「置き場所 名前」を TH_M1_HIT に足して 1）を置く
+  local name
+  mkdir -p -- "$2"
+  for name in date rm mkdir mv sha256sum shasum cat sleep python3 python cygpath readlink; do
+    printf '#!/bin/sh\nprintf "%%s\\n" "%s %s" >>"%s"\nexit 1\n' "$1" "$name" "$TH_M1_HIT" >"$2/$name"
+    chmod +x "$2/$name" 2>/dev/null
   done
-  th_native "$TH_W/bin/python3"
-  TH_TRAPPY=$TH_NATIVE
-  rm -f -- "$TH_TMP/trap.hit"
-  # 見張り（INV-S2 の「起動する処理の cwd」）: PATH の先頭の絶対パスの置き場所（W の外）に、cwd を記録してから本物を起動する包みを置く
-  mkdir -p -- "$TH_TMP/spy"
-  for name in mkdir rm mv date sha256sum shasum sleep cat; do
-    th_spy_real=$(command -v "$name" 2>/dev/null) || continue
-    case $th_spy_real in
+}
+th_make_spies() {
+  # $1 フォルダ。$1 に見張りの包み（呼ばれたら名前を TH_M1_SPY_LOG に足して本物を起こす）を置く
+  local name real
+  mkdir -p -- "$1"
+  for name in date rm mkdir mv sha256sum shasum cat sleep; do
+    real=$(command -v "$name" 2>/dev/null) || continue
+    case $real in
       /*) ;;
       *) continue ;;
     esac
-    printf '#!/bin/sh\necho "%s $(pwd -P)" >>"%s/spy.log"\nexec "%s" "$@"\n' "$name" "$TH_TMP" "$th_spy_real" >"$TH_TMP/spy/$name"
-    chmod +x "$TH_TMP/spy/$name" 2>/dev/null
+    printf '#!/bin/sh\nprintf "%%s\\n" "%s" >>"%s"\nexec "%s" "$@"\n' "$name" "$TH_M1_SPY_LOG" "$real" >"$1/$name"
+    chmod +x "$1/$name" 2>/dev/null
   done
-  rm -f -- "$TH_TMP/spy.log"
 }
-th_spy_cwd() {
-  # $1 行の ID。見張りの包みが記録した cwd に、W（物理の綴り）そのものか W の下があれば失敗
-  local w line hit=
-  w=$(cd -P -- "$TH_TMP/w$TH_W_N/W" 2>/dev/null && pwd -P) || w=
-  if [ -n "$w" ] && [ -f "$TH_TMP/spy.log" ]; then
-    while IFS= read -r line; do
-      case "${line#* }" in
-        "$w" | "$w"/*) hit="$hit ${line%% *}" ;;
-      esac
-    done <"$TH_TMP/spy.log"
-  fi
-  th_result "$1" "$([ -z "$hit" ] || printf ' W を cwd にして外部の命令が動いた（%s）' "${hit# }")"
-  rm -f -- "$TH_TMP/spy.log"
+th_trap_hit() {
+  # $1 行の ID。罠に当たっていなければ成功（当たったら置き場所と名前を並べる）。印は消す
+  local hit=
+  [ -f "$TH_M1_HIT" ] && hit=$(tr '\n' ' ' <"$TH_M1_HIT")
+  rm -f -- "$TH_M1_HIT"
+  TH_ERR=
+  th_result "$1" "$([ -z "$hit" ] || printf ' 作業ディレクトリの下か相対の PATH の命令が動いた（%s）' "${hit% }")"
 }
-TH_TRAP_PATH=
-th_trap_path() {
-  # W の下の bin（絶対）と relbin（相対。cwd が W のときに当たる）を先頭に置いた PATH を TH_TRAP_PATH に。Git Bash の PATH の項目は
-  # 端末の PATH を mount の表で変えた綴りなので、W の bin を mktemp の綴り（%TEMP% の下は /tmp/...）とドライブの綴り（/c/...）の
-  # 2 通りで置く（端末のドライブ文字の綴りは : で割れるので PATH に置かない）。[$1 相対の項目の後ろに置く場所（Git Bash の綴り）]
-  local drive= re='^([A-Za-z]):/(.*)$'
-  if [[ $TH_W =~ $re ]]; then
-    drive="/$(printf '%s' "${BASH_REMATCH[1]}" | tr 'A-Z' 'a-z')/${BASH_REMATCH[2]}/bin:"
-  fi
-  # 見張りの包み（spy）は罠の後ろに置く（W の下と相対の項目を除けなければ罠に当たり、除けば包みが cwd を記録して本物を起こす）
-  TH_TRAP_PATH="PATH=$TH_TMP/w$TH_W_N/W/bin:${drive}relbin:$TH_TMP/spy:${1:+$1:}$PATH"
-  # W が候補に入らない行の PATH（W の bin は候補の下でない普通の絶対パスの項目なので置かない。相対の項目は常に除く）
-  TH_TRAP_PATH_REL="PATH=relbin:$TH_TMP/spy:$PATH"
+th_spy_called() {
+  # $1 行の ID  $2 命令の名前。見張りの包み（ホームの下の bin）の $2 が呼ばれていれば成功。記録は消す
+  local log=
+  [ -f "$TH_M1_SPY_LOG" ] && log=$(tr '\n' ' ' <"$TH_M1_SPY_LOG")
+  rm -f -- "$TH_M1_SPY_LOG"
+  TH_ERR=
+  th_result "$1" "$(case " $log" in *" $2 "*) ;; *) printf ' ホームの下の bin の %s が呼ばれない（ホームの下の項目を除いた。呼ばれた包み: %s）' "$2" "${log% }" ;; esac)"
 }
-
-# ---- V1: 仮想マシンのシェルの入り口の L6 の条件（どれかが外れたら何も作らずに 0）----
-th_make_home
-th_make_w
-th_make_traps
-th_trap_path
-TH_CMD=$TH_CMD_SPLIT
-TH_RUNNER=hook
-TH_RUN_CWD=$TH_W
-TH_VM_B02="bash \"$TH_VM_ENTRY\" canary fire --run $TH_RUN --nonce $TH_NONCE"
-th_write_w_pending "$TH_RUN" "$TH_NONCE"
-th_bash_input "$TH_VM_B02"
-th_check hk-v-l6-host-tool 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-th_vm_input "bash \"$TH_VM_ENTRY\" canary check --run $TH_RUN --nonce $TH_NONCE"
-th_check hk-v-l6-not-canary 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-th_json_str "$TH_VM_B02"
-th_raw '{"tool_name":"mcp__workspace__bash","tool_input":{"command":"'"$TH_JSON"'"}}'
-th_check hk-v-l6-no-sid 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-printf '{"session_id":"%s"\0,"tool_name":"mcp__workspace__bash"}' "$TH_SID" >"$TH_IN"
-th_check hk-v-l6-nul 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-th_raw '{"session_id":'
-th_check hk-v-l6-badjson 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-th_vm_input "bash \"$TH_VM_ENTRY\" canary fire --run $TH_RUN --nonce $TH_NONCE2"
-th_check hk-v-l6-no-pending 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-# 長い入力（256 KiB）でも入り口は先頭 4 KB だけを見る（入力の長さに対して線形に近い）
-th_vm_long_input "ls" 262144
-TH_MAX_S=5
-th_check hk-v-l6-long 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-TH_MAX_S=
-th_result hk-v-l6-nothing "$([ ! -e "$TH_BASE/hookrun/$TH_RUN" ] && [ ! -e "$TH_BASE/control/$TH_SID/split.json" ] || printf ' フックの python か錨ができた')"
-th_result hk-v-l6-no-trap "$(th_trap_hit && printf ' W の下か相対の PATH の命令が呼ばれた')"
-th_spy_cwd hk-v-l6-cwd
-# ホームを確かめられない・自分の錨がある
-th_vm_input "$TH_VM_B02"
-th_check hk-v-l6-no-home 0 - - "CLAUDE_PROJECT_DIR=$TH_W" -HOME -USERPROFILE "HOME=" "USERPROFILE="
-mkdir -p -- "$TH_BASE/control/$TH_SID"
-: >"$TH_BASE/control/$TH_SID/split.json"
-th_check hk-v-l6-own-anchor 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-th_result hk-v-l6-own-anchor-nothing "$([ ! -e "$TH_BASE/hookrun/$TH_RUN" ] || printf ' フックの python ができた')"
-rm -f -- "$TH_BASE/control/$TH_SID/split.json"
-# 候補の順と確かめ（基点を見つけた直後の段〔締め切りの残りの計算〕を差し替え、見つけた基点を書き出して止める。フックの python は作らない）
-TH_RUNNER=guardfn
-TH_GUARD_ARG=split
-th_found_base() {
-  # $1 行の ID  $2 期待の基点（none は見つからない）  残り: 環境の指定
-  local id=$1 want=$2 got=
-  shift 2
-  rm -f -- "$TH_TMP/found.base"
-  th_exec "TH_MUTATE=guard_remaining() { printf '%s' \"\$base\" >\"$TH_TMP/found.base\"; exit 0; }" "$@"
-  [ -f "$TH_TMP/found.base" ] && IFS= read -r -d '' got <"$TH_TMP/found.base"
-  [ -n "$got" ] || got=none
-  th_result "$id" "$([ "$got" = "$want" ] || printf ' 見つけた基点が %s（期待 %s）' "$got" "$want")"
+th_drive_spelling() {
+  # $1 端末の綴り（ドライブ文字と :/ で始まる形）。MSYS は / と小文字のドライブ文字、Cygwin は /cygdrive/ と小文字のドライブ文字で始まる
+  # ドライブの綴りを TH_TEXT に入れる（ほかの OS とドライブ文字の無い綴りは空）
+  local re='^([A-Za-z]):/(.*)$' letter rest
+  TH_TEXT=
+  [[ $1 =~ $re ]] || return 0
+  letter=${BASH_REMATCH[1]}
+  rest=${BASH_REMATCH[2]}
+  letter=$(printf '%s' "$letter" | tr 'A-Z' 'a-z')
+  case ${OSTYPE:-} in
+    msys*) TH_TEXT="/$letter/$rest" ;;
+    cygwin*) TH_TEXT="/cygdrive/$letter/$rest" ;;
+  esac
 }
-th_vm_input "$TH_VM_B02" "$TH_W"
-th_found_base hk-v-cand-project "$TH_W_BASE" "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-th_found_base hk-v-cand-cwd "$TH_W_BASE" "CLAUDE_PROJECT_DIR=$TH_TMP/cwd2" "$TH_TRAP_PATH"
-th_found_base hk-v-cand-relative "$TH_W_BASE" "CLAUDE_PROJECT_DIR=W" "$TH_TRAP_PATH"
-th_found_base hk-v-cand-trailing "$TH_W_BASE" "CLAUDE_PROJECT_DIR=$TH_W/" "$TH_TRAP_PATH"
-th_vm_input "$TH_VM_B02" "x"
-th_found_base hk-v-cand-none none "CLAUDE_PROJECT_DIR=$TH_TMP/cwd2" "$TH_TRAP_PATH_REL"
-th_found_base hk-v-cand-dotted none "CLAUDE_PROJECT_DIR=$TH_W/../W" "$TH_TRAP_PATH"
-th_found_base hk-v-cand-network none "CLAUDE_PROJECT_DIR=//host/share/W" "$TH_TRAP_PATH"
-th_found_base hk-v-cand-double none "CLAUDE_PROJECT_DIR=${TH_W%/W}//W" "$TH_TRAP_PATH"
-# 入力の cwd は最上位にちょうど 1 回ある鍵だけ（入れ子の cwd・2 回の cwd は使わない）。Windows の綴りの \ の逃がしは戻す
-th_json_str "$TH_VM_B02"
-th_raw '{"session_id":"'"$TH_SID"'","tool_name":"mcp__workspace__bash","tool_input":{"command":"'"$TH_JSON"'","cwd":"'"$TH_W"'"}}'
-th_found_base hk-v-cand-nested-cwd none "CLAUDE_PROJECT_DIR=$TH_TMP/cwd2" "$TH_TRAP_PATH_REL"
-th_backslashes "$TH_W"
-th_json_str "$TH_TEXT"
-th_w_escaped=$TH_JSON
-th_json_str "$TH_VM_B02"
-th_raw '{"session_id":"'"$TH_SID"'","cwd":"'"$th_w_escaped"'","tool_name":"mcp__workspace__bash","tool_input":{"command":"'"$TH_JSON"'"}}'
-case ${OSTYPE:-} in
-  msys* | cygwin*) th_found_base hk-v-cand-backslash-cwd "$TH_W_BASE" "CLAUDE_PROJECT_DIR=$TH_TMP/cwd2" "$TH_TRAP_PATH" ;;
-esac
-# 入り口の印（hooks.json の split の後ろの B・E）は GUARD_FLAGS になり、python の段の --env-flags に渡る（canary の BASH_ENV の印）
-th_split_flags() {
-  # $1 行の ID  $2 guard.sh の第 1 引数  $3 期待の GUARD_FLAGS
-  local got=
-  rm -f -- "$TH_TMP/found.flags"
-  TH_GUARD_ARG=$2
-  th_exec "TH_MUTATE=guard_remaining() { printf '%s' \"\$GUARD_FLAGS\" >\"$TH_TMP/found.flags\"; exit 0; }" "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-  if [ -f "$TH_TMP/found.flags" ]; then
-    IFS= read -r -d '' got <"$TH_TMP/found.flags"
-  else
-    got=none
-  fi
-  th_result "$1" "$([ "$got" = "$3" ] || printf ' GUARD_FLAGS が %s（期待 %s）' "$got" "$3")"
-  TH_GUARD_ARG=split
-}
-th_vm_input "$TH_VM_B02" "$TH_W"
-th_split_flags hk-v-flags-none split ''
-th_split_flags hk-v-flags-b splitB B
-th_split_flags hk-v-flags-e splitE E
-th_split_flags hk-v-flags-be splitBE BE
-# フックの python の置き場所（guard_hookrun_python）: .venv と bin・Scripts はリンクでないフォルダ。Windows の Scripts/python.exe はリンク
-# でない通常のファイルだけ。POSIX の bin/python は python -m venv の既定で元の python へのリンクなので、たどった先が実行できるなら使う
-th_dir_link() {
-  # $1 先  $2 リンク。フォルダのシンボリックリンク、作れなければ Windows の junction（tests/split_support.make_dir_link）を作る。作れたら 0
-  ln -s "$1" "$2" 2>/dev/null && [ -L "$2" ] && return 0
-  # Git Bash の ln -s は権限が無いと先の写しを作るので、リンクでなければ写しごと外す（$2 は試験の一時フォルダの下）
-  rm -rf -- "$2" 2>/dev/null
-  th_has_python || return 1
-  th_native "$TH_PLUGIN/references/scripts"
-  th_dl_scripts=$TH_NATIVE
+th_windows_spelling() {
+  # $1 場所（Git Bash の綴りか端末の綴り）。MSYS・Cygwin は Claude Code が渡す Windows の綴り（端末の綴りの / を \ にしたもの）、ほかの OS は
+  # そのままを TH_TEXT に入れる
   th_native "$1"
-  th_dl_target=$TH_NATIVE
-  th_native "$2"
-  "$TH_PY" -I -B -c 'import sys
-sys.path[:0] = [sys.argv[1], sys.argv[1] + "/tests"]
-import split_support as ss
-sys.exit(0 if ss.make_dir_link(sys.argv[2], sys.argv[3]) else 1)' "$th_dl_scripts" "$th_dl_target" "$TH_NATIVE" >/dev/null 2>&1
+  case ${OSTYPE:-} in
+    msys* | cygwin*) th_backslashes "$TH_NATIVE" ;;
+    *) TH_TEXT=$TH_NATIVE ;;
+  esac
 }
-th_hookrun_python() {
-  # $1 行の ID  $2 hookrun/<run> の場所  $3 期待（use か refuse）。guard_hookrun_python だけを起こして結果を見る
-  local got=refuse
-  rm -f -- "$TH_TMP/hr.out"
-  th_exec "TH_MUTATE=if guard_hookrun_python \"$2\"; then printf '%s' \"\$GUARD_HOOK_PY\" >\"$TH_TMP/hr.out\"; fi; exit 0"
-  [ -s "$TH_TMP/hr.out" ] && got=use
-  th_result "$1" "$([ "$got" = "$3" ] || printf ' フックの python を %s（期待 %s）' "$got" "$3")"
-}
-mkdir -p -- "$TH_TMP/hr1/.venv/Scripts" "$TH_TMP/hr2/.venv/bin" "$TH_TMP/hr3/.venv/bin" "$TH_TMP/hr4/.venv/Scripts" "$TH_TMP/hr5"
-cp -- "$TH_TMP/fakebin/fakepy0" "$TH_TMP/hr1/.venv/Scripts/python.exe"
-cp -- "$TH_TMP/fakebin/fakepy0" "$TH_TMP/hr2/.venv/bin/python"
-chmod +x "$TH_TMP/hr1/.venv/Scripts/python.exe" "$TH_TMP/hr2/.venv/bin/python" 2>/dev/null
-th_hookrun_python hk-v-hookrun-python-exe "$TH_TMP/hr1" use
-th_hookrun_python hk-v-hookrun-python-bin "$TH_TMP/hr2" use
-th_hookrun_python hk-v-hookrun-python-none "$TH_TMP/hr-none" refuse
-# Major 1: .venv がフォルダのリンク（Windows は junction）なら使わない（シンボリックリンクを作れない環境でも確かめる）
-mkdir -p -- "$TH_TMP/hr6"
-if th_dir_link "$TH_TMP/hr1/.venv" "$TH_TMP/hr6/.venv"; then
-  th_hookrun_python hk-v-hookrun-python-venv-dirlink "$TH_TMP/hr6" refuse
-else
-  TH_REF=$((TH_REF + 1))
-  printf '参考 hk-v-hookrun-python-venv-dirlink: この環境ではフォルダのリンクを作れない\n'
-fi
-if ln -s "$TH_TMP/fakebin/fakepy0" "$TH_TMP/hr3/.venv/bin/python" 2>/dev/null && [ -L "$TH_TMP/hr3/.venv/bin/python" ]; then
-  ln -s "$TH_TMP/fakebin/fakepy0" "$TH_TMP/hr4/.venv/Scripts/python.exe"
-  ln -s "$TH_TMP/hr2/.venv" "$TH_TMP/hr5/.venv"
-  th_hookrun_python hk-v-hookrun-python-bin-link "$TH_TMP/hr3" use
-  th_hookrun_python hk-v-hookrun-python-exe-link "$TH_TMP/hr4" refuse
-  th_hookrun_python hk-v-hookrun-python-venv-link "$TH_TMP/hr5" refuse
-else
-  TH_REF=$((TH_REF + 1))
-  printf '参考 hk-v-hookrun-python-*-link: この環境ではシンボリックリンクを作れない\n'
-fi
-th_result hk-v-cand-no-trap "$(th_trap_hit && printf ' W の下か相対の PATH の命令が呼ばれた')"
-th_spy_cwd hk-v-cand-cwd
-# 基点までの部分がリンクなら使わない（リンクを作れる環境だけ）
-mkdir -p -- "$TH_TMP/linkw/real"
-if th_dir_link "$TH_W/.claude" "$TH_TMP/linkw/real/.claude"; then
-  th_native "$TH_TMP/linkw/real"
-  th_vm_input "$TH_VM_B02" "x"
-  # W は候補でない（リンクの綴りが候補）ので、W の下の罠を置かない PATH にする（罠の sha256sum に当たると、リンクを見なくても none になる）
-  th_found_base hk-v-cand-link none "CLAUDE_PROJECT_DIR=$TH_NATIVE" "$TH_TRAP_PATH_REL"
-else
-  TH_REF=$((TH_REF + 1))
-  printf '参考 hk-v-cand-link: この環境ではフォルダのリンクを作れない\n'
-fi
-TH_GUARD_ARG=
-TH_RUNNER=hook
-
-# ---- V2: 錨のあるセッション（手で書いた錨。記録した python が無い・偽物で、bash の段の判定と INV-S2・INV-S6 を見る）----
-th_make_home
-th_make_w
-th_make_traps
-th_trap_path
-TH_CMD=$TH_CMD_PRE
-TH_RUNNER=hook
-TH_RUN_CWD=$TH_W
-# W の記録（窓の印・venv.json）の python は罠（INV-S2: 読まない・起動しない）
-mkdir -p -- "$TH_W_BASE/control/$TH_SID" "$TH_W_BASE/work/$TH_RUN"
-printf '{"python":"%s","pyvenv_cfg":"%s","pyvenv_cfg_sha256":"%s","run_id":"%s","created_epoch":1,"expires_epoch":99999999999,"session_id":"%s"}\n' "$TH_TRAPPY" "$TH_CFG" "$TH_CFG_SUM" "$TH_RUN" "$TH_SID" >"$TH_W_BASE/control/$TH_SID/window.json"
-printf '{"pyvenv_cfg":"%s","pyvenv_cfg_sha256":"%s","python":"%s","run_id":"%s","schema":"bb.venv/1"}\n' "$TH_CFG" "$TH_CFG_SUM" "$TH_TRAPPY" "$TH_RUN" >"$TH_W_BASE/work/$TH_RUN/venv.json"
-TH_VM_B03="bash \"$TH_VM_ENTRY\" canary check --run $TH_RUN --nonce $TH_NONCE"
-th_write_anchor "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM"
-# 窓の前: 仮想マシンのシェルのほかの道具と、錨の ENTRY を含まない命令は bash の段で通す。含む命令は python の段（無いので止まる）
-th_input Read '{"file_path":"/x"}'
-th_check hk-v-pre-read 0 - - "$TH_TRAP_PATH"
-th_bash_input "$TH_VM_B03"
-th_check hk-v-pre-host-shell 0 - - "$TH_TRAP_PATH"
-th_vm_input 'ls -la'
-th_check hk-v-pre-plain 0 - - "$TH_TRAP_PATH"
-th_vm_input "$TH_VM_B03"
-th_check hk-v-pre-b03-python-missing 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-th_vm_input 'echo "\\x"'
-th_check hk-v-pre-escaped 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-# 窓の中（端末の窓の写しが期限の内）: W の窓の印・封印・判定の記録の写しは読まない（INV-S6）
-th_now
-th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-th_input Read "{\"file_path\":\"$TH_W_VM/target/a.py\"}"
-th_check hk-v-win-read-vm 0 - - "$TH_TRAP_PATH"
-# H-2（LD-131 の補い）: "agent_id" の鍵の形がある Read（サブエージェントの呼び出し）は高速経路で通さない（python の段へ。python が無いので止まる）
-th_agent_input Read "{\"file_path\":\"$TH_W_VM/target/a.py\"}"
-th_check hk-v-win-read-agent 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-# 綴りの側が vm なら、端末が Windows でも POSIX の規則（/net は高速経路で通さず python の段へ。python が無いので止まる）
-th_input Read '{"file_path":"/net/host/x"}'
-th_check hk-v-win-read-net 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-th_input Read '{"file_path":"~/.ssh/x"}'
-th_check hk-v-win-read-home 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-th_vm_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
-th_check hk-v-win-b05-python-missing 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-# B32（bash の段）: 錨の ENTRY と完全一致・--run が錨と写しの run_id・鍵は command だけ・道具は vm の名前。通す前に写しを消す
-th_vm_input "bash \"$TH_ENTRY\" window close --run $TH_RUN"
-th_check hk-v-win-b32-cli-entry 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-th_bash_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN"
-th_check hk-v-win-b32-host-shell 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-th_vm_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN" "$TH_W_VM" ',"description":"d"'
-th_check hk-v-win-b32-extra-key 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-th_vm_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN2"
-th_check hk-v-win-b32-other-run 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-# N2（LD-114 の (2)）: 入力の全体が先頭 4 KB に収まらない B32 は bash の段で通さない（python の段へ。python が無いので止まる）。
-# 仮想マシンのシェルの input_keys は command だけなので、長さは tool_input の後ろの最上位の欄で足す（th_vm_long_input）
-th_vm_long_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN" 5000
-th_check hk-v-win-b32-beyond-4k 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-th_pad_input mcp__workspace__bash "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN" 5000 ',"tool_input":{"command":"ls"}'
-th_check hk-v-win-b32-padded 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-# rev-impl-tests の Major 3: 4 KB の境界（入力の全体のバイト数）。4,095 は先頭に収まる（bash の段の B32 で通し、写しを消す）、4,096・
-# 4,097 は収まらない（python の段へ。python が無いので止まる）。LC_ALL=C を外すと文字の数で読む形を、文字の数は 4,096 未満で
-# バイトの数は 4,096 以上の日本語の入力で捕まえる（環境の LC_ALL を UTF-8 にしても、guard.sh はバイトで数える）
-th_vm_sized_input() {
-  # $1 命令の文字列  $2 入力の全体のバイト数  [$3 埋める 1 文字（既定は a。多バイトの文字は、そのバイト数の倍数に切り下げる）]。
-  # th_vm_long_input の x の欄を $3 で埋めて長さを合わせる（LC_ALL=C なので ${#} と切り出しはバイト単位）
-  local base fill=${3:-a} text count
-  th_vm_long_input "$1" 0
-  base=$(wc -c <"$TH_IN")
-  base=${base//[!0-9]/}
-  count=$((($2 - base) / ${#fill} * ${#fill}))
-  text=$fill
-  while [ "${#text}" -lt "$count" ]; do
-    text="$text$text"
+th_trap_path() {
+  # 3 つの場所の bin（絶対）と relbin（相対）を先頭に置いた PATH の指定を TH_TRAP_PATH に入れる（MSYS・Cygwin は proj と icwd の bin の
+  # ドライブの綴りも置く）
+  local d spellings="$TH_M1/pwd/bin:relbin:$TH_M1/proj/bin:$TH_M1/icwd/bin"
+  for d in proj icwd; do
+    th_native "$TH_M1/$d/bin"
+    th_drive_spelling "$TH_NATIVE"
+    [ -z "$TH_TEXT" ] || spellings="$spellings:$TH_TEXT"
   done
-  text=${text:0:$count}
+  TH_TRAP_PATH="PATH=$spellings:$PATH"
+}
+th_m1_bash() {
+  # $1 命令の文字列。入力の cwd が icwd の Bash の入力（description つき）を TH_IN に
   th_json_str "$1"
-  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","prompt_id":"p1","permission_mode":"default","effort":{"level":"medium"},"hook_event_name":"PreToolUse","tool_name":"mcp__workspace__bash","tool_input":{"command":"%s"},"tool_use_id":"toolu_test","x":"%s"}' \
-    "$TH_SID" "$TH_W_VM" "$TH_JSON" "$text" >"$TH_IN"
+  th_input Bash "{\"command\":\"$TH_JSON\",\"description\":\"d\"}" "$TH_SID" "$TH_M1_ICWD"
 }
-th_size_ok() {
-  # $1 行の ID  $2 期待のバイト数。作った入力の大きさを確かめる
-  local n
-  n=$(wc -c <"$TH_IN")
-  n=${n//[!0-9]/}
-  th_result "$1" "$([ "$n" = "$2" ] || printf ' 入力が %s バイト（期待 %s）' "$n" "$2")"
+th_m1_session() {
+  # $1 hook_event_name  $2 足す欄（JSON。先頭の , を含む）  [$3 cwd の値（JSON の文字列の中身。既定は icwd）]
+  printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","hook_event_name":"%s"%s}' "$TH_SID" "${3:-$TH_M1_ICWD}" "$1" "$2" >"$TH_IN"
 }
-th_now
-th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-th_vm_sized_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN" 4095
-th_size_ok hk-v-win-b32-4095-size 4095
-th_check hk-v-win-b32-4095 0 - - "$TH_TRAP_PATH"
-th_result hk-v-win-b32-4095-closed "$([ ! -e "$TH_BASE/control/$TH_SID/split-window.json" ] || printf ' 先頭に収まる B32 で写しを消さない')"
-for th_n in 4096 4097; do
-  th_now
-  th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-  th_vm_sized_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN" "$th_n"
-  th_size_ok "hk-v-win-b32-$th_n-size" "$th_n"
-  th_check "hk-v-win-b32-$th_n" 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-  th_result "hk-v-win-b32-$th_n-kept" "$([ -f "$TH_BASE/control/$TH_SID/split-window.json" ] || printf ' 先頭に収まらない B32 で写しを消した')"
-done
-# 日本語で埋める（1 文字 3 バイト）: 文字は 1,500 ほど・バイトは 4,096 以上
-th_vm_sized_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN" 4600 "$(printf '\343\201\202')"
-th_check hk-v-win-b32-multibyte 2 '記録した python を確かめられません' - "$TH_TRAP_PATH" "LC_ALL=C.UTF-8" "LANG=C.UTF-8"
-th_result hk-v-win-b32-multibyte-kept "$([ -f "$TH_BASE/control/$TH_SID/split-window.json" ] || printf ' 文字の数で数えて B32 を bash の段で通した')"
-
-# 長い入力（256 KiB）でも bash の段は先頭 4 KB だけを見る（入力の長さに対して線形に近い）
-th_vm_long_input "ls" 262144
-TH_MAX_S=8
-th_check hk-v-win-long 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-TH_MAX_S=
-th_result hk-v-win-copy-kept "$([ -f "$TH_BASE/control/$TH_SID/split-window.json" ] || printf ' 写しが消えた')"
-th_vm_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN"
-th_check hk-v-win-b32 0 - - "$TH_TRAP_PATH"
-th_result hk-v-win-b32-copy-removed "$([ ! -e "$TH_BASE/control/$TH_SID/split-window.json" ] || printf ' 写しが残った')"
-# L-6: 写しを消す前に閉じた印を置いた。印がある間は、写しが作り直されても窓は閉じている（封印も無ければ窓の前の開く段）
-th_result hk-v-win-b32-closed-mark "$([ -d "$TH_BASE/control/$TH_SID/split-window.closed" ] || printf ' 閉じた印が無い')"
-th_now
-th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-mkdir -p -- "$TH_BASE/control/$TH_SID/split-window.closed"
-th_vm_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN"
-th_check hk-v-win-closed-mark-not-open 2 '記録した python を確かめられません' - "$TH_TRAP_PATH"
-th_result hk-v-win-closed-mark-copy-kept "$([ -f "$TH_BASE/control/$TH_SID/split-window.json" ] || printf ' 窓が開いている扱いで写しを消した')"
-rm -f -- "$TH_BASE/control/$TH_SID/split-window.json"
-# 写しが無く、端末の封印がある: 封印のモード（B31 は錨の ENTRY と封印の run_id。W に依らない）
-th_write_seal "$TH_RUN"
-th_vm_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN"
-th_check hk-v-seal-b31 0 - - "$TH_TRAP_PATH"
-th_vm_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN" "$TH_W_VM" ',"timeout":1000'
-th_check hk-v-seal-b31-extra-key 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-th_bash_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN"
-th_check hk-v-seal-b31-host-shell 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-th_vm_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
-th_check hk-v-seal-b31-cli-entry 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-# N2: 入力の全体が先頭 4 KB に収まる B31 は通し、収まらない B31 は止める（封印のモードは python の段に回さない）
-th_vm_long_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN" 3000
-th_check hk-v-seal-b31-within-4k 0 - - "$TH_TRAP_PATH"
-th_vm_long_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN" 5000
-th_check hk-v-seal-b31-beyond-4k 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-th_pad_input mcp__workspace__bash "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN" 100
-th_check hk-v-seal-b31-padded-short 0 - - "$TH_TRAP_PATH"
-th_pad_input mcp__workspace__bash "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN" 5000 ',"tool_input":{"command":"ls"}'
-th_check hk-v-seal-b31-padded 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-# rev-impl-tests の Major 3: 封印のモードの B31 の 4 KB の境界（4,095 は通し、4,096・4,097 は止める）と、日本語で埋めた入力（バイトで数える）
-th_vm_sized_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN" 4095
-th_check hk-v-seal-b31-4095 0 - - "$TH_TRAP_PATH"
-for th_n in 4096 4097; do
-  th_vm_sized_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN" "$th_n"
-  th_check "hk-v-seal-b31-$th_n" 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-done
-th_vm_sized_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN" 4600 "$(printf '\343\201\202')"
-th_check hk-v-seal-b31-multibyte 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH" "LC_ALL=C.UTF-8" "LANG=C.UTF-8"
-
-th_vm_input 'ls'
-th_check hk-v-seal-plain 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-th_input Read "{\"file_path\":\"$TH_W_VM/a\"}"
-th_check hk-v-seal-read 0 - - "$TH_TRAP_PATH"
-# L-1（LD-131 の補い）: 錨のある段の封印のモードでも、サブエージェントの呼び出しは止める
-th_agent_input Read "{\"file_path\":\"$TH_W_VM/a\"}"
-th_check hk-v-seal-read-agent 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-th_input Read '{"file_path":"/net/h/a"}'
-th_check hk-v-seal-read-net 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-# W の窓の印と封印を消しても・動かしても、封印のモードのまま（INV-S6）
-rm -rf -- "$TH_W_BASE/control"
-th_vm_input 'ls'
-th_check hk-v-seal-w-gone 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-# 錨を読めない: 封印のモード（B31 も通さない）
-printf '{' >"$TH_BASE/control/$TH_SID/split.json"
-th_vm_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN"
-th_check hk-v-broken-anchor-b31 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-th_input Read '{"file_path":"x"}'
-th_check hk-v-broken-anchor-read 0 - - "$TH_TRAP_PATH"
-th_result hk-v-no-trap "$(th_trap_hit && printf ' W の下か相対の PATH の命令・W の記録の python が呼ばれた')"
-th_spy_cwd hk-v-cwd
-# python の段に渡す PATH と cwd（INV-S2）: 錨の python を環境と引数を書き出す偽物にする
-rm -f -- "$TH_BASE/control/$TH_SID/seal.json"
-th_write_anchor "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM"
-rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
-th_vm_input "$TH_VM_B03"
-th_check hk-v-pre-b03-envpy 0 - - "$TH_TRAP_PATH" "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
-th_env_dump=
-[ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' th_env_dump <"$TH_TMP/env.dump"
-th_detail=
-[ -n "$th_env_dump" ] || th_detail=" 環境を書き出せていない"
-th_path_line=${th_env_dump#*$'\n'PATH=}
-th_path_line=${th_path_line%%$'\n'*}
-case ":$th_path_line:" in
-  *":relbin:"* | *"/W/bin:"* | *"\\W\\bin;"* | *"/W/bin;"*) th_detail="$th_detail PATH に相対の項目か W の下の項目が残った" ;;
-esac
-th_pwd_line=${th_env_dump#*$'\n'PWD=}
-th_pwd_line=${th_pwd_line%%$'\n'*}
-case $th_pwd_line in
-  */hookrun/$TH_RUN) ;;
-  *) th_detail="$th_detail python の cwd が hookrun の下でない（$th_pwd_line）" ;;
-esac
-th_result hk-v-pre-python-env "$th_detail"
-th_arg_dump=
-[ -f "$TH_TMP/arg.dump" ] && IFS= read -r -d '' th_arg_dump <"$TH_TMP/arg.dump"
-th_result hk-v-pre-python-args "$([[ $th_arg_dump == *'[--phase]'$'\n''[window]'* ]] || printf ' python の段の引数が window でない')"
-# PostToolUse（回答の記録）も同じ: 窓の写しが開いているときだけ錨の python を answer の段で起こし、cwd は hookrun の下・PATH は除いた値
-th_now
-th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
-TH_CMD=$TH_CMD_POST
-th_post_input "{\"questions\":$TH_ASK_Q}" ",\"tool_response\":{\"answers\":$TH_ASK_A}"
-th_check hk-v-post-envpy 0 - - "$TH_TRAP_PATH" "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
-TH_CMD=$TH_CMD_PRE
-th_env_dump=
-[ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' th_env_dump <"$TH_TMP/env.dump"
-th_arg_dump=
-[ -f "$TH_TMP/arg.dump" ] && IFS= read -r -d '' th_arg_dump <"$TH_TMP/arg.dump"
-th_detail=
-[[ $th_arg_dump == *'[--phase]'$'\n''[answer]'* ]] || th_detail=" python の段の引数が answer でない"
-th_path_line=${th_env_dump#*$'\n'PATH=}
-th_path_line=${th_path_line%%$'\n'*}
-case ":$th_path_line:" in
-  *":relbin:"* | *"/W/bin:"*) th_detail="$th_detail PATH に相対の項目か W の下の項目が残った" ;;
-esac
-th_pwd_line=${th_env_dump#*$'\n'PWD=}
-th_pwd_line=${th_pwd_line%%$'\n'*}
-case $th_pwd_line in
-  */hookrun/$TH_RUN) ;;
-  *) th_detail="$th_detail python の cwd が hookrun の下でない（$th_pwd_line）" ;;
-esac
-th_result hk-v-post-python-env "$th_detail"
-th_result hk-v-post-no-trap "$(th_trap_hit && printf ' W の下か相対の PATH の命令が呼ばれた')"
-th_spy_cwd hk-v-post-cwd
-TH_RUN_CWD="$TH_TMP/cwd"
-
-# ---- V3: 締め切り（錨のある窓の前の開く段は 2。分かれた形の canary は 0）----
-th_make_home
-th_make_w
-TH_RUN_CWD=$TH_W
-th_write_anchor "$TH_SLOWPY" "$TH_CFG" "$TH_CFG_SUM"
-TH_RUNNER=guardfn
-TH_DEADLINE=6
-th_vm_input "$TH_VM_B03"
-TH_MAX_S=16
-th_check hk-v-dl-open 2 'フックの判定が時間内に終わりませんでした' -
-th_now
-th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-th_vm_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
-th_check hk-v-dl-window 2 'フックの判定が時間内に終わりませんでした' -
-rm -rf -- "$TH_BASE/control"
-th_write_w_pending "$TH_RUN" "$TH_NONCE"
-TH_GUARD_ARG=split
-th_vm_input "$TH_VM_B02"
-th_check hk-v-dl-canary 0 '' - "CLAUDE_PROJECT_DIR=$TH_W" "TH_MUTATE=GUARD_SPLIT_DEADLINE_S=6; guard_make_hookrun() { GUARD_MADE_HR=\$GUARD_BASE/hookrun/\$1; mkdir -p \"\$GUARD_MADE_HR\"; sleep 9 & wait \$!; return 0; }"
-# L-1: 錨の無いまま終わった（締め切り）ので、この呼び出しで作った hookrun/<run> を消した
-th_result hk-v-dl-canary-nothing "$([ ! -e "$TH_BASE/control/$TH_SID/split.json" ] && [ ! -e "$TH_BASE/hookrun/$TH_RUN" ] || printf ' 錨ができたか、外れた canary の hookrun が残った')"
-TH_MAX_S=
-TH_GUARD_ARG=
-TH_DEADLINE=20
-TH_RUNNER=hook
-TH_RUN_CWD="$TH_TMP/cwd"
-th_wait_slow
-
-# ---- V4: seal.sh の分かれた形（SessionEnd は錨を封印と一緒に移し、端末の窓の写しとフックの python を消す。SessionStart は戻す）----
-th_make_home
-th_make_w
-th_make_traps
-th_trap_path
-TH_RUN_CWD=$TH_W
-th_seal_event() {
-  # $1 end か start  [$2 source]。hooks.json の SessionEnd・SessionStart の command を起こす
-  if [ "$1" = end ]; then
-    TH_CMD=$TH_CMD_END
-    printf '{"session_id":"%s","hook_event_name":"SessionEnd","reason":"other"}' "$TH_SID" >"$TH_IN"
-  else
-    TH_CMD=$TH_CMD_START
-    printf '{"session_id":"%s","hook_event_name":"SessionStart","source":"%s"}' "$TH_SID" "${2:-resume}" >"$TH_IN"
-  fi
-  th_exec "$TH_TRAP_PATH"
-}
-th_write_anchor "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM"
-th_now
-th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-th_write_seal "$TH_RUN"
-mkdir -p -- "$TH_BASE/hookrun/$TH_RUN/.venv"
-: >"$TH_BASE/hookrun/$TH_RUN/.venv/pyvenv.cfg"
-th_seal_event end
-th_detail=
-[ "$TH_RC" = 0 ] || th_detail=" 終了コード $TH_RC"
-[ -f "$TH_BASE/sealed-ended/$TH_SID.json" ] || th_detail="$th_detail 封印を移していない"
-[ -f "$TH_BASE/sealed-ended/split/$TH_SID.json" ] || th_detail="$th_detail 錨を移していない"
-[ ! -e "$TH_BASE/control/$TH_SID/split.json" ] || th_detail="$th_detail 錨が control に残った"
-[ ! -e "$TH_BASE/control/$TH_SID/split-window.json" ] || th_detail="$th_detail 端末の窓の写しが残った"
-[ ! -e "$TH_BASE/hookrun/$TH_RUN" ] || th_detail="$th_detail フックの python が残った"
-[ -d "$TH_W_BASE" ] || th_detail="$th_detail W に触れた"
-th_result hk-v-seal-end "$th_detail"
-th_seal_event start startup
-th_result hk-v-seal-start-startup "$([ ! -e "$TH_BASE/control/$TH_SID/seal.json" ] && [ ! -e "$TH_BASE/control/$TH_SID/split.json" ] || printf ' startup で戻した')"
-th_seal_event start resume
-th_result hk-v-seal-start-resume "$([ -f "$TH_BASE/control/$TH_SID/seal.json" ] && [ -f "$TH_BASE/control/$TH_SID/split.json" ] && [ ! -e "$TH_BASE/sealed-ended/split/$TH_SID.json" ] || printf ' 封印か錨を戻していない')"
-# 戻した後は錨のある封印のモード（B31 は錨の ENTRY）
-TH_CMD=$TH_CMD_PRE
-th_vm_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN"
-th_check hk-v-seal-resumed-b31 0 - - "$TH_TRAP_PATH"
-th_vm_input 'ls'
-th_check hk-v-seal-resumed-plain 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH"
-# 封印の無い錨（B02 の後で B03 の前に終わったセッション）は消す
-rm -f -- "$TH_BASE/control/$TH_SID/seal.json"
-mkdir -p -- "$TH_BASE/hookrun/$TH_RUN"
-th_seal_event end
-th_result hk-v-seal-end-unsealed "$([ ! -e "$TH_BASE/control/$TH_SID/split.json" ] && [ ! -e "$TH_BASE/sealed-ended/split/$TH_SID.json" ] && [ ! -e "$TH_BASE/hookrun/$TH_RUN" ] || printf ' 封印の無い錨か hookrun が残った')"
-# 封印を移せないときは錨も残す（そのセッションは錨のある封印のまま）
-th_write_anchor "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM"
-th_write_seal "$TH_RUN"
-rm -rf -- "$TH_BASE/sealed-ended"
-: >"$TH_BASE/sealed-ended"
-th_seal_event end
-th_result hk-v-seal-end-kept "$([ -f "$TH_BASE/control/$TH_SID/seal.json" ] && [ -f "$TH_BASE/control/$TH_SID/split.json" ] || printf ' 封印か錨が control から消えた')"
-rm -f -- "$TH_BASE/sealed-ended"
-th_result hk-v-seal-no-trap "$(th_trap_hit && printf ' W の下か相対の PATH の命令が呼ばれた')"
-th_spy_cwd hk-v-seal-cwd
-TH_CMD=$TH_CMD_PRE
-TH_RUN_CWD="$TH_TMP/cwd"
-
-# ---- V5: 仮想マシンのシェルの入り口が錨を作り、B03 で開いて、窓の中・封印・SessionEnd・SessionStart まで（本物の python）----
-th_split_flow() {
-  # [$1 other]: 写しの guard.py の W の置き場所の OS の判定を linux に差し替え、確かめられない OS（Linux の端末など）の枝をどの端末でも
-  # 通す（行の ID は hk-v5o-*。B02 までで戻る）
-  local copy="$TH_TMP/plugcopy/bug-bounty" digest pattern out mode=${1:-} id=hk-v5
-  [ "$mode" = other ] && id=hk-v5o
+th_m1_home() {
+  # 新しいホームを作り、入り口の作業ディレクトリを pwd にする（th_make_home は作業ディレクトリを $TH_TMP/cwd に戻す）。罠の印は消す
   th_make_home
-  th_make_w
-  th_make_traps
-  th_trap_path
-  rm -rf -- "$TH_TMP/plugcopy"
-  mkdir -p -- "$copy"
-  cp -R -- "$TH_PLUGIN/.claude-plugin" "$TH_PLUGIN/hooks" "$TH_PLUGIN/references" "$copy/" 2>/dev/null
-  find "$copy" -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null
-  th_native "$copy"
-  TH_COPY=$TH_NATIVE
-  # 写しの面の表に、観測した形の置き場の型（試験の値）を入れ、写しのダイジェストを pending に書く
-  pattern='/sessions/s/mnt/\.remote-plugins/plugin_[a-z]+/bug-bounty'
-  digest=$("$TH_PY" -I -B -c 'import sys
-if hasattr(sys.stdout, "reconfigure"):
-    sys.stdout.reconfigure(encoding="utf-8")
-if hasattr(sys.stderr, "reconfigure"):
-    sys.stderr.reconfigure(encoding="utf-8")
-import json, os
-root, pattern = sys.argv[1], sys.argv[2]
-path = os.path.join(root, "references", "safety", "surface-profiles.json")
-with open(path, encoding="utf-8") as handle:
-    data = json.load(handle)
-data["surfaces"]["cowork"]["vm_plugin_root_pattern"] = {"value": pattern, "status": "observed",
-    "observed": {"ref": "test_hooks.sh の偽物", "client_version": "2.1.317", "date": "2026-11-29"}}
-with open(path, "w", encoding="utf-8", newline="\n") as handle:
-    handle.write(json.dumps(data, ensure_ascii=False, indent=2) + "\n")
-if len(sys.argv) > 3 and sys.argv[3] == "other":
-    gpath = os.path.join(root, "references", "scripts", "hooks", "guard.py")
-    with open(gpath, encoding="utf-8") as handle:
-        text = handle.read()
-    old = "    platform = sys.platform if platform is None else platform\n"
-    if text.count(old) != 1:
-        raise SystemExit("guard.py の OS の判定の行が 1 か所でない")
-    with open(gpath, "w", encoding="utf-8", newline="\n") as handle:
-        handle.write(text.replace(old, "    platform = \"linux\" if platform is None else platform\n"))
-sys.path[:0] = [os.path.join(root, "references", "scripts")]
-from core import plugindigest
-sys.stdout.write(plugindigest.plugin_digest(root))' "$TH_COPY" "$pattern" "$mode" 2>>"$TH_TMP/vflow.err")
-  if ! [[ $digest =~ $TH_RE_SUM ]]; then
-    th_result "$id-prepare" " プラグインの写しのダイジェストを作れない（$(head -c 300 "$TH_TMP/vflow.err" 2>/dev/null)）"
-    return 0
-  fi
-  th_write_w_pending "$TH_RUN" "$TH_NONCE" "$TH_VM_ENTRY" "$digest"
-  TH_RUN_CWD=$TH_W
-  TH_RUNNER=hook
-  TH_CMD=$TH_CMD_SPLIT
-  # 元の python（setup_venv.sh が除いた PATH から探す）の置き場所を、罠の後ろに Git Bash の綴りで置く
-  th_py_dir=$(cd -- "$(dirname -- "$TH_PY")" 2>/dev/null && pwd) || th_py_dir=$(dirname -- "$TH_PY")
-  th_trap_path "$th_py_dir"
-  # Major 4: 確かめられる OS の流れでは、締め切り（25 秒）の行が venv の作成の速さに左右されないよう hookrun/<run> の venv を先に作る
-  # （フックは mkdir に負け、.ready を待って確かめてから使う。LD-128 の (1) の 2 つ目の写しと同じ道）。確かめられない OS の枝は、作る
-  # 側の道（mkdir に勝って作り、外れたら消す）を締め切りの内で通す
-  case ${mode:-${OSTYPE:-}} in
-    msys* | cygwin* | darwin*)
-      mkdir -p -- "$TH_BASE/hookrun" && mkdir -- "$TH_BASE/hookrun/$TH_RUN"
-      th_native "$TH_BASE/hookrun/$TH_RUN"
-      (PATH="$th_py_dir:$PATH" && cd / && exec "$BASH" -p "$copy/references/scripts/setup/setup_venv.sh" "$TH_NATIVE") </dev/null >/dev/null 2>&1 &&
-        : >"$TH_BASE/hookrun/$TH_RUN/.ready"
-      th_result hk-v5-venv-made "$([ -f "$TH_BASE/hookrun/$TH_RUN/.ready" ] || printf ' 先に venv を作れない')"
-      ;;
-  esac
-  th_vm_input "$TH_VM_B02"
-  case ${mode:-${OSTYPE:-}} in
-    msys* | cygwin* | darwin*)
-      TH_MAX_S=35
-      th_check hk-v5-b02 2 'フックの自己確認です。想定どおり止めました' deny.canary "CLAUDE_PLUGIN_ROOT=$TH_COPY" "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-      TH_MAX_S=
-      ;;
-    *)
-      # 確かめられない OS（Linux の端末など）の W の置き場所は外れ（3.4.3 の 3・LD-115 の補い）: フックの python を作り、canary-seen を
-      # 書き、錨を書かずに通し、canary.fail の w_location だけを残す（python が書けるときは理由を W に残す）
-      TH_MAX_S=35
-      th_check "$id-b02-other-os" 0 '' - "CLAUDE_PLUGIN_ROOT=$TH_COPY" "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-      TH_MAX_S=
-      th_detail=
-      [ ! -e "$TH_BASE/control/$TH_SID/split.json" ] || th_detail="$th_detail 錨ができた"
-      # L-1: 外れた canary の hookrun/<run> は消える（python が動いたことは canary-seen と canary.fail で確かめる）
-      [ ! -e "$TH_BASE/hookrun/$TH_RUN" ] || th_detail="$th_detail 外れた canary の hookrun が残った（$(ls -A "$TH_BASE/hookrun/$TH_RUN" 2>/dev/null | tr '\n' ' ')）"
-      [ -f "$TH_W_BASE/control/$TH_SID/canary-seen/"*.json ] 2>/dev/null || th_detail="$th_detail W に canary-seen が無い"
-      grep -q '"mark":"w_location"' "$TH_W_BASE/control/$TH_SID/canary.fail" 2>/dev/null || th_detail="$th_detail canary.fail の w_location の印が無い"
-      th_result "$id-b02-other-os-record" "$th_detail"
-      th_result "$id-no-trap" "$(th_trap_hit && printf ' W の下か相対の PATH の命令が呼ばれた')"
-      th_spy_cwd "$id-cwd"
-      return 0
-      ;;
-  esac
-  th_detail=
-  [ -f "$TH_BASE/control/$TH_SID/split.json" ] || th_detail="$th_detail 錨が無い"
-  [ -f "$TH_W_BASE/control/$TH_SID/canary.json" ] || th_detail="$th_detail W に canary.json が無い"
-  [ -f "$TH_W_BASE/control/$TH_SID/canary-seen/"*.json ] 2>/dev/null || th_detail="$th_detail W に canary-seen が無い"
-  [ -f "$TH_BASE/hookrun/$TH_RUN/.venv/Scripts/python.exe" ] || [ -e "$TH_BASE/hookrun/$TH_RUN/.venv/bin/python" ] || th_detail="$th_detail フックの python が無い"
-  [ ! -e "$TH_BASE/control/$TH_SID/canary.json" ] || th_detail="$th_detail ホームに canary.json ができた"
-  th_result hk-v5-b02-records "$th_detail"
-  # 2 回目の B02 は L6（自分の錨がある）で 0。錨は書き換えない
-  th_check hk-v5-b02-again 0 - - "CLAUDE_PLUGIN_ROOT=$TH_COPY" "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-  # B03（* の入り口）: 開く形に完全一致 → 端末の封印と窓の写しを置き、allow.open の行を正本と W の写しに書いて通す
-  TH_CMD=$TH_CMD_PRE
-  th_vm_input "$TH_VM_B03"
-  th_check hk-v5-b03 0 - allow.open "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  th_detail=
-  [ -f "$TH_BASE/control/$TH_SID/seal.json" ] || th_detail="$th_detail 端末の封印が無い"
-  [ -f "$TH_BASE/control/$TH_SID/split-window.json" ] || th_detail="$th_detail 端末の窓の写しが無い"
-  grep -q '"code":"allow.open"' "$TH_W_BASE/control/$TH_SID/hook.jsonl" 2>/dev/null || th_detail="$th_detail W の写しに allow.open が無い"
-  th_sha256_text "$TH_VM_B03"
-  grep -q "\"command_sha256\":\"$TH_SUM\"" "$TH_W_BASE/control/$TH_SID/hook.jsonl" 2>/dev/null || th_detail="$th_detail allow.open の行の命令の SHA-256 が違う"
-  th_result hk-v5-b03-records "$th_detail"
-  # 窓の中
-  th_vm_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
-  th_check hk-v5-b05 0 - allow.form.B05 "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  th_bash_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
-  th_check hk-v5-host-shell 2 '作業フォルダの側のシェルだけ' deny.side "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  th_input Read "{\"file_path\":\"$TH_W_VM/target/a.py\"}"
-  th_check hk-v5-read 0 - - "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  th_input Write "{\"file_path\":\"$TH_W_BASE_VM/work/$TH_RUN/inbox/args.txt\",\"content\":\"\"}"
-  mkdir -p -- "$TH_W_BASE/work/$TH_RUN/inbox"
-  th_check hk-v5-write 0 - allow.write "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  th_input Edit '{"file_path":"x"}'
-  th_check hk-v5-edit 2 '常に止めます' deny.edit_family "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  # B32 は bash の段で通し、通す前に写しを消す。以後は封印のモード
-  th_vm_input "bash \"$TH_VM_ENTRY\" window close --run $TH_RUN"
-  th_check hk-v5-b32 0 - - "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  th_vm_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
-  th_check hk-v5-after-close 2 "$TH_SEAL_MSG" - "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  th_vm_input "bash \"$TH_VM_ENTRY\" session end --run $TH_RUN"
-  th_check hk-v5-b31 0 - - "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  # SessionEnd と SessionStart（resume）
-  th_seal_event end
-  th_result hk-v5-end "$([ -f "$TH_BASE/sealed-ended/split/$TH_SID.json" ] && [ ! -e "$TH_BASE/hookrun/$TH_RUN" ] || printf ' 錨を移していないか hookrun が残った')"
-  th_seal_event start resume
-  th_result hk-v5-start "$([ -f "$TH_BASE/control/$TH_SID/split.json" ] && [ -f "$TH_BASE/control/$TH_SID/seal.json" ] || printf ' 封印か錨を戻していない')"
-  TH_CMD=$TH_CMD_PRE
-  th_vm_input 'ls'
-  th_check hk-v5-resumed 2 "$TH_SEAL_MSG" - "CLAUDE_PLUGIN_ROOT=$TH_COPY" "$TH_TRAP_PATH"
-  th_result hk-v5-no-trap "$(th_trap_hit && printf ' W の下か相対の PATH の命令・W の記録の python が呼ばれた')"
-  th_spy_cwd hk-v5-cwd
-  TH_RUN_CWD="$TH_TMP/cwd"
+  TH_RUN_CWD="$TH_M1/pwd"
+  rm -f -- "$TH_M1_HIT"
 }
-if th_has_python; then
-  th_split_flow
-  # 確かめられない OS の枝（Linux の端末などでだけ通る枝）を、写しの OS の判定を差し替えてどの端末でも通す
-  th_split_flow other
-else
-  th_skip hk-v5 "分かれた形の流れ（python が無い）"
-fi
-TH_CMD=$TH_CMD_PRE
+th_make_traps pwd "$TH_M1/pwd/bin"
+th_make_traps pwd-relative "$TH_M1/pwd/relbin"
+th_make_traps proj "$TH_M1/proj/bin"
+th_make_traps icwd "$TH_M1/icwd/bin"
+th_windows_spelling "$TH_M1/proj"
+TH_M1_PROJ="CLAUDE_PROJECT_DIR=$TH_TEXT"
+th_windows_spelling "$TH_M1/icwd"
+th_json_str "$TH_TEXT"
+TH_M1_ICWD=$TH_JSON
+th_trap_path
 TH_RUNNER=hook
+TH_CMD=$TH_CMD_PRE
+# 窓の中の PreToolUse（記録した python が判定する。date・sha256sum・mkdir・cat・sleep・rm を起動する）
+th_m1_home
+th_fresh_window
+th_input Edit '{"file_path":"x"}' "$TH_SID" "$TH_M1_ICWD"
+th_pycheck hk-m1-window 2 '常に止めます' deny.edit_family "$TH_TRAP_PATH" "$TH_M1_PROJ"
+th_trap_hit hk-m1-window-no-trap
+# python の段に渡す PATH にも、3 つの場所の下の項目と相対の項目が無い。ほかの項目は残る（/dev/null にならない）。記録した python は環境を
+# 書き出す偽物
+th_now
+th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
+th_input Write '{"file_path":"x","content":"y"}' "$TH_SID" "$TH_M1_ICWD"
+th_check hk-m1-window-python 0 - - "$TH_TRAP_PATH" "$TH_M1_PROJ" "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
+th_env_dump=
+[ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' th_env_dump <"$TH_TMP/env.dump"
+th_path_line=$'\n'"$th_env_dump"
+case $th_path_line in
+  *$'\n'PATH=*)
+    th_path_line=${th_path_line#*$'\n'PATH=}
+    th_path_line=${th_path_line%%$'\n'*}
+    ;;
+  *) th_path_line= ;;
+esac
+th_result hk-m1-window-python-path "$([ -n "$th_path_line" ] || printf ' python に渡した環境に PATH が無い'; case ":$th_path_line:" in *"/m1/"* | *'\m1\'* | *":relbin:"*) printf ' python に渡した PATH に作業ディレクトリの下か相対の項目が残った（%s）' "${th_path_line:0:200}" ;; ":/dev/null:") printf ' python に渡した PATH の項目が全部除かれた' ;; esac)"
+th_trap_hit hk-m1-window-python-no-trap
+# 試験が誤りを捕まえることの確かめ（PATH の除外を外した本体〔guard_safe_path を何もしない関数に差し替える〕では、入り口の作業ディレクトリの
+# 罠に当たる。罠の置き方が効いていて、上の行が空の合格でないこと）
+th_m1_home
+th_now
+th_write_window "$TH_FAKEPY0" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+th_input Edit '{"file_path":"x"}' "$TH_SID" "$TH_M1_ICWD"
+TH_RUNNER=guardfn
+th_exec "$TH_TRAP_PATH" "$TH_M1_PROJ" "TH_MUTATE=guard_safe_path() { :; }"
+TH_RUNNER=hook
+th_m1_hits=
+[ -f "$TH_M1_HIT" ] && th_m1_hits=$(tr '\n' ' ' <"$TH_M1_HIT")
+rm -f -- "$TH_M1_HIT"
+TH_ERR=
+th_result hk-m1-mutation-no-removal "$(case " $th_m1_hits" in *" pwd "*) ;; *) printf ' PATH の除外を外した本体でも罠に当たらない（%s）' "${th_m1_hits% }" ;; esac)"
+# 窓の前の canary（記録した python が canary.json を書いて止める。sha256sum・cat・sleep を起動する）
+th_m1_home
+if th_has_python; then
+  th_write_venv_json "$TH_RUN" "$TH_PY_NATIVE" "$TH_CFG" "$TH_CFG_SUM"
+fi
+th_write_pending "$TH_RUN" "$TH_NONCE"
+th_m1_bash "$TH_B02"
+th_canary_row hk-m1-canary 2 'フックの自己確認です。想定どおり止めました' '"env_flags":""' "$TH_TRAP_PATH" "$TH_M1_PROJ"
+th_trap_hit hk-m1-canary-no-trap
+# 封印のモード（bash の段だけで決まる）
+th_m1_home
+th_write_seal "$TH_RUN"
+th_m1_bash 'rm -rf /'
+th_check hk-m1-sealed 2 "$TH_SEAL_MSG" - "$TH_TRAP_PATH" "$TH_M1_PROJ"
+th_m1_bash "bash \"$TH_ENTRY\" session end --run $TH_RUN"
+th_check hk-m1-sealed-b31 0 - - "$TH_TRAP_PATH" "$TH_M1_PROJ"
+th_trap_hit hk-m1-sealed-no-trap
+# PostToolUse（回答の記録。同じ tool_use_id の PreToolUse の allow.ask の後に、記録した python が answers に書く。date・sha256sum・cat・sleep を
+# 起動する）
+th_m1_home
+th_fresh_window
+printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","permission_mode":"default","hook_event_name":"PreToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":%s},"tool_use_id":"toolu_m1"}' \
+  "$TH_SID" "$TH_M1_ICWD" "$TH_ASK_Q" >"$TH_IN"
+th_pycheck hk-m1-post-pre 0 - allow.ask "$TH_TRAP_PATH" "$TH_M1_PROJ"
+TH_CMD=$TH_CMD_POST
+printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"%s","permission_mode":"default","hook_event_name":"PostToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":%s,"answers":%s},"tool_use_id":"toolu_m1"}' \
+  "$TH_SID" "$TH_M1_ICWD" "$TH_ASK_Q" "$TH_ASK_A" >"$TH_IN"
+th_pycheck hk-m1-post 0 - post.recorded "$TH_TRAP_PATH" "$TH_M1_PROJ"
+TH_CMD=$TH_CMD_PRE
+th_answer_file toolu_m1
+if th_has_python; then
+  th_result hk-m1-post-record "$([[ $TH_ANSWER == *'"labels":["実施する"]'* ]] || printf ' 回答の記録が無いか形が違う')"
+fi
+th_trap_hit hk-m1-post-no-trap
+# SessionEnd（封印を sealed-ended へ移す。mkdir・mv を起動する）と SessionStart の resume（再開した印を置き、封印を戻す。mv・mkdir を起動する）
+th_m1_home
+th_write_seal "$TH_RUN"
+TH_CMD=$TH_CMD_END
+th_m1_session SessionEnd ',"reason":"prompt_input_exit"'
+th_check hk-m1-end 0 - - "$TH_TRAP_PATH" "$TH_M1_PROJ"
+th_sealed_state
+th_result hk-m1-end-moved "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+th_trap_hit hk-m1-end-no-trap
+TH_CMD=$TH_CMD_START
+th_m1_session SessionStart ',"source":"resume"'
+th_check hk-m1-start 0 - - "$TH_TRAP_PATH" "$TH_M1_PROJ"
+th_sealed_state
+th_result hk-m1-start-restored "$([ "$TH_SEAL_STATE" = control ] && [ -e "$TH_BASE/control/$TH_SID/resumed" ] || printf ' 封印の置き場所が %s か、再開した印が無い' "$TH_SEAL_STATE")"
+th_trap_hit hk-m1-start-no-trap
+TH_CMD=$TH_CMD_PRE
+# 入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd がホームそのものか根のときは、根とホーム（とホームの上）を除く場所にしない（ホームの
+# 下の bin に置いた見張りの包みが呼ばれる。利用者が入れた道具の項目を残す）。MSYS・Cygwin のホーム（USERPROFILE）は mount の表の下に無い場所で、
+# PATH の項目も入り口の作業ディレクトリ（PWD）もドライブの綴り（/ と小文字のドライブ文字で始まる形）になる。試験の一時のホームは %TEMP% の下にあり、cd すると /tmp の綴りに
+# なるので、見張りの bin はドライブの綴りで PATH に置き、入り口の作業ディレクトリもドライブの綴りで移る（端末の PWD の綴りとホームの綴りが
+# そろう形）
+th_m1_spy_rows() {
+  # $1 行の ID の頭  $2 home か root。窓の中の PreToolUse（Write。記録した python は環境を書き出す偽物）と SessionEnd を起こし、date と mv の
+  # 見張りの包みが呼ばれることを確かめる
+  local id=$1 spy cwd place where
+  th_make_home
+  th_make_spies "$TH_TMP/home$TH_HOME_N/bin"
+  th_drive_spelling "$TH_HOME/bin"
+  spy=${TH_TEXT:-$TH_TMP/home$TH_HOME_N/bin}
+  if [ "$2" = home ]; then
+    th_drive_spelling "$TH_HOME"
+    cwd=${TH_TEXT:-$TH_HOME}
+    th_windows_spelling "$TH_HOME"
+    place=$TH_TEXT
+  else
+    # 根: 入り口の作業ディレクトリは /、CLAUDE_PROJECT_DIR と入力の cwd は、MSYS・Cygwin は一時フォルダのドライブの根の Windows の綴り
+    cwd=/
+    case ${OSTYPE:-} in
+      msys* | cygwin*)
+        th_native "$TH_TMP"
+        place="${TH_NATIVE:0:2}\\"
+        ;;
+      *) place=/ ;;
+    esac
+  fi
+  th_json_str "$place"
+  where=$TH_JSON
+  TH_RUN_CWD=$cwd
+  rm -f -- "$TH_M1_SPY_LOG" "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
+  th_now
+  th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+  th_input Write '{"file_path":"x","content":"y"}' "$TH_SID" "$where"
+  th_check "$id-window" 0 - - "PATH=$spy:$PATH" "CLAUDE_PROJECT_DIR=$place" "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
+  th_spy_called "$id-window-spy" date
+  th_write_seal "$TH_RUN"
+  TH_CMD=$TH_CMD_END
+  th_m1_session SessionEnd ',"reason":"prompt_input_exit"' "$where"
+  th_check "$id-end" 0 - - "PATH=$spy:$PATH" "CLAUDE_PROJECT_DIR=$place"
+  th_spy_called "$id-end-spy" mv
+  TH_CMD=$TH_CMD_PRE
+}
+th_m1_spy_rows hk-m1-home home
+th_m1_spy_rows hk-m1-root root
 TH_RUN_CWD="$TH_TMP/cwd"
 
-# ======== X: LD-128 の直し（rev-impl-hooks の H-1〜L-6・Info の (a)。基点の露出・hookrun を使い回さない・錨の python の縛り・後片付け・
-# 一時ファイル・見張り・記録した綴り・閉じた印・環境の掃除）========
+# ======== M3: 進捗の道具（LD-129 の (4)・LD-133 の (A)〔x20 の M3〕。mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up）========
+# フックの環境の CLAUDE_CODE_ENTRYPOINT がちょうど claude-desktop のときだけ通す（窓の中は bash の段の高速経路で、記録した python が無くても
+# 0。封印のモードも通す）。cli・値が無い・形の違う値（大文字小文字と前後の空白をそろえない）では、窓の中は python の段が許可の一覧の外として
+# 止め（deny.not_allowed）、封印のモードは封印の 2 行で止める。サブエージェントの呼び出し（agent_id の鍵がある）は、窓の中は印の期限の内と
+# 確かめてから bash の段で通し（遅らせた高速経路）、封印のモードは止める
+TH_M3_DENY='一覧にありません'
+th_m3_input() {
+  # $1 道具の名前（update_plan か wrap_up）。進捗の道具の入力（update_plan は items、wrap_up は recap）を TH_IN に
+  case $1 in
+    update_plan) th_input mcp__ccd_turn__update_plan '{"items":[]}' ;;
+    *) th_input mcp__ccd_turn__wrap_up '{"recap":"x"}' ;;
+  esac
+}
+th_make_home
+th_fresh_window
+TH_RUNNER=hook
+TH_CMD=$TH_CMD_PRE
+TH_RUN_CWD="$TH_TMP/cwd"
+for th_tool in update_plan wrap_up; do
+  th_m3_input "$th_tool"
+  th_check "hk-m3-w-$th_tool-desktop" 0 - - CLAUDE_CODE_ENTRYPOINT=claude-desktop
+  th_pycheck "hk-m3-w-$th_tool-cli" 2 "$TH_M3_DENY" deny.not_allowed CLAUDE_CODE_ENTRYPOINT=cli
+  th_pycheck "hk-m3-w-$th_tool-none" 2 "$TH_M3_DENY" deny.not_allowed
+done
+th_m3_input update_plan
+th_pycheck hk-m3-w-update_plan-case 2 "$TH_M3_DENY" deny.not_allowed CLAUDE_CODE_ENTRYPOINT=Claude-Desktop
+th_pycheck hk-m3-w-update_plan-space 2 "$TH_M3_DENY" deny.not_allowed 'CLAUDE_CODE_ENTRYPOINT=claude-desktop '
+# 記録した python が無くても、claude-desktop の窓の中は bash の段の高速経路で 0（PATH が空でも。外部の命令を起動しない）。cli は python の段へ
+# 回るので、記録した python を確かめられずに止まる
+th_now
+th_write_window "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+for th_tool in update_plan wrap_up; do
+  th_m3_input "$th_tool"
+  th_check "hk-m3-w-$th_tool-desktop-no-python" 0 - - CLAUDE_CODE_ENTRYPOINT=claude-desktop
+  th_check "hk-m3-w-$th_tool-desktop-nopath" 0 - - CLAUDE_CODE_ENTRYPOINT=claude-desktop PATH=
+  th_check "hk-m3-w-$th_tool-cli-no-python" 2 '記録した python を確かめられません' - CLAUDE_CODE_ENTRYPOINT=cli
+done
+# サブエージェントの呼び出しは、印の期限の内と確かめてから bash の段で通す（記録した python が無くても 0）。cli は python の段へ回る
+th_agent_input mcp__ccd_turn__update_plan '{"items":[]}'
+th_check hk-m3-w-agent-desktop 0 - - CLAUDE_CODE_ENTRYPOINT=claude-desktop
+th_check hk-m3-w-agent-cli 2 '記録した python を確かめられません' - CLAUDE_CODE_ENTRYPOINT=cli
+# 封印のモード（bash の段だけで決まる）。サブエージェントの呼び出しと、入力の全体が先頭 4 KB に収まらない呼び出しは、claude-desktop でも止める
+th_make_home
+th_write_seal "$TH_RUN"
+for th_tool in update_plan wrap_up; do
+  th_m3_input "$th_tool"
+  th_check "hk-m3-k-$th_tool-desktop" 0 - - CLAUDE_CODE_ENTRYPOINT=claude-desktop
+  th_check "hk-m3-k-$th_tool-cli" 2 "$TH_SEAL_MSG" - CLAUDE_CODE_ENTRYPOINT=cli
+  th_check "hk-m3-k-$th_tool-none" 2 "$TH_SEAL_MSG" -
+done
+th_m3_input update_plan
+th_check hk-m3-k-update_plan-case 2 "$TH_SEAL_MSG" - CLAUDE_CODE_ENTRYPOINT=Claude-Desktop
+th_agent_input mcp__ccd_turn__update_plan '{"items":[]}'
+th_check hk-m3-k-agent-desktop 2 "$TH_SEAL_MSG" - CLAUDE_CODE_ENTRYPOINT=claude-desktop
+th_repeat 5000
+th_input mcp__ccd_turn__wrap_up "{\"recap\":\"$TH_TEXT\"}"
+th_check hk-m3-k-beyond-4k-desktop 2 "$TH_SEAL_MSG" - CLAUDE_CODE_ENTRYPOINT=claude-desktop
+
+# ======== X: LD-128 の直しのうち CLI と Desktop の Code の面に残るもの（rev-impl-hooks の H-1 の (2)・L-2・L-3・L-5・Info の (a)。ホームの
+# 露出・一時ファイル・見張りの子・PATH の綴りの比べ・環境の掃除）========
 th_x_reset() {
-  # 新しいホーム（$1 が空でなければ、そのフォルダをホームにする）と W と罠を作る
-  th_make_w
-  th_make_traps
-  th_trap_path
-  if [ -n "${1:-}" ]; then
-    mkdir -p -- "$1"
-    th_native "$1"
-    TH_HOME=$TH_NATIVE
-    TH_BASE="$TH_HOME/.claude/.local/plugins/bug-bounty"
-  else
-    th_make_home
-  fi
-  mkdir -p -- "$TH_BASE/control" "$TH_BASE/pending"
-  rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump" "$TH_TMP/made.hit" "$TH_TMP/extra.dump"
-  th_write_w_pending "$TH_RUN" "$TH_NONCE"
+  # 新しいホームを作り、偽の python の書き出しを消して、起動の形を既定に戻す
+  th_make_home
+  rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
   TH_RUN_CWD="$TH_TMP/cwd"
   TH_RUNNER=hook
   TH_GUARD_ARG=
-}
-th_x_nothing() {
-  # $1 行の ID。基点に hookrun も自分のセッションのフォルダもできず、罠にも偽の python にも当たらない
-  th_result "$1" "$([ ! -e "$TH_BASE/hookrun" ] || printf ' hookrun ができた'; [ ! -e "$TH_BASE/control/$TH_SID/split.json" ] || printf ' 錨ができた'; th_trap_hit && printf ' 罠に当たった'; [ ! -e "$TH_TMP/env.dump" ] || printf ' 偽の python が動いた')"
+  TH_CMD=$TH_CMD_PRE
 }
 TH_X_ENV="TH_ENV_DUMP=$TH_TMP/env.dump"
 TH_X_ARG="TH_ARG_DUMP=$TH_TMP/arg.dump"
 
-# ---- X1: 基点の露出（H-1 の (2)）。ホーム側の基点が CLAUDE_PROJECT_DIR・フックの cwd・入力の cwd の下なら何も起動しない ----
-th_x_reset "$TH_TMP/w$((TH_W_N + 1))/W/inner-home"
-TH_CMD=$TH_CMD_SPLIT
-th_vm_input "$TH_VM_B02" x
-th_check hk-x-exposed-split-project 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH"
-th_x_nothing hk-x-exposed-split-project-nothing
-TH_RUN_CWD=$TH_W
-rm -rf -- "$TH_BASE/hookrun" "$TH_TMP/trap.hit"
-th_check hk-x-exposed-split-pwd 0 - - "CLAUDE_PROJECT_DIR=$TH_TMP/cwd2" "$TH_TRAP_PATH"
-th_x_nothing hk-x-exposed-split-pwd-nothing
-TH_RUN_CWD="$TH_TMP/cwd"
-th_vm_input "$TH_VM_B02" "$TH_W"
-rm -rf -- "$TH_BASE/hookrun" "$TH_TMP/trap.hit"
-th_check hk-x-exposed-split-cwd 0 - - "$TH_TRAP_PATH"
-th_x_nothing hk-x-exposed-split-cwd-nothing
-# 錨のあるセッション（ホームは W の外）: 基点が CLAUDE_PROJECT_DIR の下（ホームの上のフォルダ・ホームそのもの）なら、PreToolUse は 2
-# （錨の python を起動しない）、PostToolUse は記録せずに 0（文字どおりの規則。CLI の形の案 B と違い、ホームそのものでも止める）
+# ---- X1: ホームの露出（H-1 の (2)。LD-128 の (1) の案 B。guard_launch_ok）----
+# POSIX では、ホームそのものが CLAUDE_PROJECT_DIR の下にあって同じでない（偽のホームの形・ホームの上のフォルダでの起動）なら、窓の中は 2、
+# 窓の前の canary と PostToolUse は 0（どれも記録した python を起動しない）。MSYS・Cygwin はホームを USERPROFILE に固定したので当てない（直しの
+# 確かめの新しい弱さの 1。ドライブの根・ホームの上での起動も通す）。ホームそのもの・ホームの下での起動は両方の OS で通す
 th_native "$TH_TMP"
 TH_X_TMP=$TH_NATIVE
-th_x_reset
-th_write_anchor "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM"
-th_now
-th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-TH_CMD=$TH_CMD_PRE
-th_vm_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
-th_check hk-x-exposed-anchored-pre 2 'ホーム側の基点が作業フォルダの下にある' - "CLAUDE_PROJECT_DIR=$TH_X_TMP" "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-th_check hk-x-exposed-anchored-home-itself 2 'ホーム側の基点が作業フォルダの下にある' - "CLAUDE_PROJECT_DIR=$TH_HOME" "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-th_result hk-x-exposed-anchored-pre-nothing "$([ ! -e "$TH_TMP/env.dump" ] || printf ' 錨の python が動いた')"
-TH_CMD=$TH_CMD_POST
-th_post_input "{\"questions\":$TH_ASK_Q}" ",\"tool_response\":{\"answers\":$TH_ASK_A}"
-th_check hk-x-exposed-anchored-post 0 - - "CLAUDE_PROJECT_DIR=$TH_X_TMP" "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-th_result hk-x-exposed-anchored-post-nothing "$([ ! -e "$TH_TMP/env.dump" ] || printf ' 錨の python が動いた')"
-# 同じ錨で、基点が露出していなければ錨の python が動く（対照。上の行が別の理由で止まっていないこと）
-TH_CMD=$TH_CMD_PRE
-th_vm_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
-th_check hk-x-exposed-anchored-control 0 - - "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-th_result hk-x-exposed-anchored-control-ran "$([ -f "$TH_TMP/env.dump" ] || printf ' 錨の python が動かない')"
-# CLI の形（錨の無いセッション。案 B）: POSIX では、ホームそのものが CLAUDE_PROJECT_DIR の下にあって同じでない（偽のホームの形・ホームの
-# 上のフォルダでの起動）なら、窓の中は 2、窓の前の canary と PostToolUse は 0（どれも記録した python を起動しない）。MSYS・Cygwin は
-# ホームを USERPROFILE に固定したので当てない（直しの確かめの新しい弱さの 1。ドライブの根・ホームの上での起動も通す）。ホームそのもの・
-# ホームの下での起動は両方の OS で通す
 case ${OSTYPE:-} in
   msys* | cygwin*) th_x_cli_stop= ;;
   *) th_x_cli_stop=1 ;;
 esac
-rm -rf -- "$TH_BASE/control/$TH_SID" "$TH_TMP/env.dump"
+th_x_reset
 th_now
 th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
 th_input Write '{"file_path":"x","content":"y"}'
@@ -3445,104 +2990,8 @@ th_x_out=$("$BASH" -c '
 ' th-inside "$TH_GUARD")
 th_result hk-x-home-inside-rule "$th_x_out"
 
-# ---- X2: 既にある hookrun/<run>（この呼び出しで作っていない。LD-128 の (1) の改め）。.ready を待ち、リンクでなく決まった場所の python で、
-# pyvenv.cfg の home が W・候補・$PWD の下でないときだけ使う（2 つ目の写しも python を起動して canary-seen を書ける）。外れたら使わずに 0 ----
+# ---- X2: python の標準エラーの一時ファイル（L-2）は mkdir で作った新しいフォルダの中。使った後は消す ----
 th_x_reset
-th_bind_py "$TH_ENVPY"
-printf 'home = %s/py\n' "$TH_W" >"$TH_BASE/hookrun/$TH_RUN/.venv/pyvenv.cfg"
-: >"$TH_BASE/hookrun/$TH_RUN/.ready"
-TH_CMD=$TH_CMD_SPLIT
-TH_RUN_CWD=$TH_W
-th_vm_input "$TH_VM_B02"
-th_check hk-x-hookrun-planted 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-th_result hk-x-hookrun-planted-unused "$([ ! -e "$TH_TMP/env.dump" ] || printf ' pyvenv.cfg の home が W の下の hookrun の python が動いた'; [ ! -e "$TH_BASE/control/$TH_SID/split.json" ] || printf ' 錨ができた'; [ -f "$TH_BASE/hookrun/$TH_RUN/.ready" ] || printf ' この呼び出しで作っていない hookrun を消した')"
-# 確かめに合う既にある hookrun は、.ready を待ってから使う（記録を書き出す偽の python が split の段で動く）
-th_x_reset
-th_bind_py "$TH_ENVPY"
-TH_CMD=$TH_CMD_SPLIT
-TH_RUN_CWD=$TH_W
-th_vm_input "$TH_VM_B02"
-(sleep 2; : >"$TH_BASE/hookrun/$TH_RUN/.ready") &
-th_x_pid=$!
-th_check hk-x-hookrun-shared 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-wait "$th_x_pid" 2>/dev/null
-th_x_arg=
-[ -f "$TH_TMP/arg.dump" ] && IFS= read -r -d '' th_x_arg <"$TH_TMP/arg.dump"
-th_result hk-x-hookrun-shared-used "$([[ $th_x_arg == *'[--phase]'$'\n''[split]'* ]] || printf ' 既にある hookrun の python を split の段で起動しない'; [ -d "$TH_BASE/hookrun/$TH_RUN" ] || printf ' この呼び出しで作っていない hookrun を消した')"
-# 作っている側が .failed を置いたら、待つのをやめて使わない
-th_x_reset
-th_bind_py "$TH_ENVPY"
-: >"$TH_BASE/hookrun/$TH_RUN/.failed"
-TH_CMD=$TH_CMD_SPLIT
-TH_RUN_CWD=$TH_W
-th_vm_input "$TH_VM_B02"
-TH_MAX_S=10
-th_check hk-x-hookrun-failed 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-TH_MAX_S=
-th_result hk-x-hookrun-failed-unused "$([ ! -e "$TH_TMP/env.dump" ] || printf ' .failed の hookrun の python が動いた')"
-
-# ---- X3: 錨の python の縛り（M-1）----
-th_x_reset
-TH_CMD=$TH_CMD_PRE
-th_now
-th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-# 決まった場所に python があっても、錨の python の欄が hookrun の外（記録を書き出す偽の python）なら起動しない
-th_bind_py "$TH_FAKEPY0"
-th_write_anchor_raw "$TH_ENVPY" "$TH_BOUND_CFG" "$TH_CFG_SUM"
-# 区切り 3: 窓の中（端末の窓の写しが期限の内）の形で確かめる（写しを置けていないと窓の前の段と、記録しない PostToolUse になる）
-th_result hk-x-anchor-py-outside-copy "$([ -f "$TH_BASE/control/$TH_SID/split-window.json" ] || printf ' 窓の写しを置けていない')"
-th_vm_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
-th_check hk-x-anchor-py-outside 2 '記録した python を確かめられません' - "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-th_result hk-x-anchor-py-outside-pre-nothing "$([ ! -e "$TH_TMP/env.dump" ] || printf ' hookrun の外の python が PreToolUse で動いた')"
-rm -f -- "$TH_TMP/env.dump"
-TH_CMD=$TH_CMD_POST
-th_post_input "{\"questions\":$TH_ASK_Q}" ",\"tool_response\":{\"answers\":$TH_ASK_A}"
-th_check hk-x-anchor-py-outside-post 0 - - "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-th_result hk-x-anchor-py-outside-nothing "$([ ! -e "$TH_TMP/env.dump" ] || printf ' hookrun の外の python が動いた')"
-# 決まった場所でも、pyvenv.cfg の home が W の下なら起動しない（Windows の Scripts/python.exe は home の python を起動する）
-TH_CMD=$TH_CMD_PRE
-th_write_anchor "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM"
-printf 'home = %s/py\n' "$TH_W" >"$TH_BASE/hookrun/$TH_RUN/.venv/pyvenv.cfg"
-th_sha256_file "$TH_BASE/hookrun/$TH_RUN/.venv/pyvenv.cfg"
-th_write_anchor_raw "$TH_BOUND_PY" "$TH_BOUND_CFG" "$TH_SUM"
-th_vm_input "bash \"$TH_VM_ENTRY\" preflight run --run $TH_RUN"
-rm -f -- "$TH_TMP/env.dump"
-th_check hk-x-anchor-cfg-home-in-w 2 '記録した python を確かめられません' - "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-th_result hk-x-anchor-cfg-home-in-w-nothing "$([ ! -e "$TH_TMP/env.dump" ] || printf ' pyvenv.cfg の home が W の下の python が動いた')"
-# 決まった場所で、pyvenv.cfg の home が W の外なら起動する（対照）
-rm -f -- "$TH_TMP/env.dump"
-th_write_anchor "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM"
-th_check hk-x-anchor-py-bound 0 - - "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG"
-th_result hk-x-anchor-py-bound-ran "$([ -f "$TH_TMP/env.dump" ] || printf ' 決まった場所の python が動かない')"
-# 分かれた形の canary の段も、起動の直前に pyvenv.cfg の home を確かめる（W の下なら起動せず、作った hookrun を消して 0）
-th_x_reset
-TH_CMD=$TH_CMD_SPLIT
-TH_RUNNER=guardfn
-TH_GUARD_ARG=split
-th_vm_input "$TH_VM_B02"
-th_check hk-x-canary-cfg-home-in-w 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH" "$TH_X_ENV" "$TH_X_ARG" "TH_MUTATE=guard_make_hookrun() { GUARD_MADE_HR=\$GUARD_BASE/hookrun/\$1; mkdir -p \"\$GUARD_MADE_HR/.venv\"; printf 'home = %s/py\n' \"$TH_W\" >\"\$GUARD_MADE_HR/.venv/pyvenv.cfg\"; GUARD_HOOK_PY=$TH_ENVPY; return 0; }; guard_client_line() { GUARD_CLIENT=-; }"
-th_result hk-x-canary-cfg-home-in-w-nothing "$([ ! -e "$TH_TMP/env.dump" ] || printf ' python が動いた'; [ ! -e "$TH_BASE/hookrun/$TH_RUN" ] || printf ' 作った hookrun が残った')"
-
-# ---- X4: 外れた canary の後片付けと、pending の run の照らし（L-1）----
-th_x_reset
-TH_CMD=$TH_CMD_SPLIT
-TH_RUNNER=guardfn
-TH_GUARD_ARG=split
-th_vm_input "$TH_VM_B02"
-th_check hk-x-canary-fail-cleanup 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH" "TH_MUTATE=guard_make_hookrun() { GUARD_MADE_HR=\$GUARD_BASE/hookrun/\$1; mkdir -p \"\$GUARD_MADE_HR\"; GUARD_HOOK_PY=$TH_FAKEPY0; return 0; }; guard_client_line() { GUARD_CLIENT=-; }; guard_venv_home_ok() { return 0; }"
-th_result hk-x-canary-fail-cleanup-removed "$([ ! -e "$TH_BASE/hookrun/$TH_RUN" ] || printf ' 錨の無いまま終わった hookrun が残った'; [ -d "$TH_BASE/hookrun" ] || printf ' hookrun の根まで消した')"
-th_x_reset
-th_write_w_pending "r20261129T000000Z-00000000" "$TH_NONCE"
-TH_CMD=$TH_CMD_SPLIT
-TH_RUNNER=guardfn
-TH_GUARD_ARG=split
-th_vm_input "$TH_VM_B02"
-th_check hk-x-pending-other-run 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH" "TH_MUTATE=guard_make_hookrun() { : >\"$TH_TMP/made.hit\"; return 1; }"
-th_result hk-x-pending-other-run-no-venv "$([ ! -e "$TH_TMP/made.hit" ] || printf ' pending の run が違うのに venv を作り始めた')"
-
-# ---- X5: python の標準エラーの一時ファイル（L-2）は mkdir で作った新しいフォルダの中。使った後は消す ----
-th_x_reset
-TH_CMD=$TH_CMD_PRE
 th_now
 th_write_window "$TH_FAKEPY0" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
 th_input Write '{"file_path":"x","content":"y"}'
@@ -3556,155 +3005,74 @@ TH_RUNNER=guardfn
 th_check hk-x-tmp-mkdir-fails 2 '判定の一時ファイルを作れません' - "TH_MUTATE=mkdir() { case \$* in *.guard-tmp.*) return 1 ;; esac; command mkdir \"\$@\"; }"
 TH_RUNNER=hook
 
-# ---- X6: 見張りの子と claude --version を EXIT の trap で止める（L-5）----
+# ---- X3: 見張りの子と一時ファイルのフォルダを EXIT の trap で片付ける（L-5・L-2。guard_on_exit）----
+mkdir -p -- "$TH_TMP/x3-errd"
+: >"$TH_TMP/x3-errd/stderr"
 th_x_out=$("$BASH" -c '
   source "$1" --source-only || exit 99
   sleep 30 &
   GUARD_WATCH_PID=$!
-  sleep 30 &
-  GUARD_CLIENT_PID=$!
   a=$GUARD_WATCH_PID
-  b=$GUARD_CLIENT_PID
+  GUARD_ERRD=$2
   guard_on_exit
   wait "$a" 2>/dev/null
-  wait "$b" 2>/dev/null
   kill -0 "$a" 2>/dev/null && printf " 見張りの子が残った"
-  kill -0 "$b" 2>/dev/null && printf " claude が残った"
-  [ -z "$GUARD_WATCH_PID$GUARD_CLIENT_PID" ] || printf " PID を空にしていない"
-' th-x6 "$TH_GUARD")
+  [ -z "$GUARD_WATCH_PID" ] || printf " 見張りの子の PID を空にしていない"
+  [ -z "$GUARD_ERRD" ] || printf " 一時ファイルのフォルダの名前を空にしていない"
+  [ ! -e "$2" ] || printf " 一時ファイルのフォルダが残った"
+' th-x3 "$TH_GUARD" "$TH_TMP/x3-errd")
 th_result hk-x-on-exit-stops "$th_x_out"
 th_result hk-x-on-exit-trap "$(grep -q '^  trap guard_on_exit EXIT$' "$TH_GUARD" || printf ' guard_main が EXIT の trap を置いていない')"
 
-# ---- X7: 錨のある段は記録した綴りだけで PATH を除く（L-4。cd しない）・macOS の綴りの比べは大文字小文字によらない（L-3）----
+# ---- X4: PATH の除外の綴りの比べ（L-3・L-4）。MSYS・Cygwin は場所を子のシェルで cd した後の別名の綴りも足す（cwd は変えない）。macOS の綴りの
+# 比べは大文字小文字によらない ----
+mkdir -p -- "$TH_TMP/x4"
+th_native "$TH_TMP/x4"
 th_x_out=$("$BASH" -c '
   source "$1" --source-only || exit 99
-  guard_safe_path --recorded "$2"
-  [ "${#GUARD_SKIPS[@]}" = 1 ] || printf " 記録した綴りのほかを足した（%s）" "${GUARD_SKIPS[*]}"
   case ${OSTYPE:-} in
     msys* | cygwin*)
+      here=$PWD
       guard_safe_path "$2"
-      [ "${#GUARD_SKIPS[@]}" -ge 2 ] || printf " canary の段の求め方で別名の綴りが無い"
+      [ "${#GUARD_SKIPS[@]}" -ge 2 ] || printf " cd した後の別名の綴りが無い（%s）" "${GUARD_SKIPS[*]}"
+      [ "$PWD" = "$here" ] || printf " cwd が変わった"
       ;;
   esac
   OSTYPE=darwin23
   guard_under "/Users/A/.CLAUDE/x" "/users/a/.claude" || printf " darwin で大文字小文字を区別した"
   OSTYPE=linux-gnu
   guard_under "/Users/A/.CLAUDE/x" "/users/a/.claude" && printf " linux で大文字小文字を区別しない"
-' th-x7 "$TH_GUARD" "$TH_W")
-th_result hk-x-recorded-and-case "$th_x_out"
+' th-x4 "$TH_GUARD" "$TH_NATIVE")
+th_result hk-x-alias-and-case "$th_x_out"
 
-# ---- X8: 分かれた形の canary の段は、外部の命令（ここでは sha256sum）を起動する前に環境を掃除する（Info の (a)）----
+# ---- X5: 外部の命令（ここでは sha256sum）を起動する前に環境を掃除する（Info の (a)。窓の前の canary の段の guard_launch_ok が bb.sh と同じ集合を
+# 消す）----
 th_x_reset
+th_write_pending "$TH_RUN" "$TH_NONCE"
+th_write_venv_json "$TH_RUN" "$TH_FAKEPY0" "$TH_CFG" "$TH_CFG_SUM"
 mkdir -p -- "$TH_TMP/envbin"
 printf '#!/bin/sh\nenv >"$TH_ENV_DUMP"\nexit 1\n' >"$TH_TMP/envbin/sha256sum"
 chmod +x "$TH_TMP/envbin/sha256sum" 2>/dev/null
-TH_CMD=$TH_CMD_SPLIT
-TH_RUN_CWD=$TH_W
-th_vm_input "$TH_VM_B02"
-th_check hk-x-scrub-before-externals 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "PATH=$TH_TMP/envbin:$PATH" "$TH_X_ENV" "GIT_DIR=x" "LD_X=y" "HTTPS_PROXY=z" "SSL_CERT_FILE=w"
+th_bash_input "$TH_B02"
+th_check hk-x-scrub-before-externals 0 - - "PATH=$TH_TMP/envbin:$PATH" "$TH_X_ENV" "GIT_DIR=x" "LD_X=y" "HTTPS_PROXY=z" "SSL_CERT_FILE=w"
 th_x_env=
 [ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' th_x_env <"$TH_TMP/env.dump"
 th_result hk-x-scrub-before-externals-env "$([ -n "$th_x_env" ] || printf ' 偽の sha256sum が動かない'; case $th_x_env in *GIT_DIR=* | *LD_X=* | *HTTPS_PROXY=* | *SSL_CERT_FILE=*) printf ' 消す集合が外部の命令に渡った' ;; esac)"
 rm -rf -- "$TH_TMP/envbin"
 
-# ---- X9: seal.sh の end は、窓の写しがあれば消す前に閉じた印を置く（L-6）。写しが無ければ置かない ----
-th_x_reset
-th_write_anchor "$TH_FAKEPY0" "$TH_CFG" "$TH_CFG_SUM"
-th_write_seal "$TH_RUN"
-th_now
-th_write_copy "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-printf '{"session_id":"%s","hook_event_name":"SessionEnd","reason":"other"}' "$TH_SID" >"$TH_IN"
-(cd "$TH_RUN_CWD" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" exec "$BASH" -p "$TH_HOOKS/seal.sh" end <"$TH_IN") >/dev/null 2>&1
-th_result hk-x-seal-end-closed-mark "$([ -d "$TH_BASE/control/$TH_SID/split-window.closed" ] || printf ' 閉じた印が無い'; [ ! -e "$TH_BASE/control/$TH_SID/split-window.json" ] || printf ' 写しが残った')"
-th_x_reset
-th_write_anchor "$TH_FAKEPY0" "$TH_CFG" "$TH_CFG_SUM"
-printf '{"session_id":"%s","hook_event_name":"SessionEnd","reason":"other"}' "$TH_SID" >"$TH_IN"
-(cd "$TH_RUN_CWD" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" exec "$BASH" -p "$TH_HOOKS/seal.sh" end <"$TH_IN") >/dev/null 2>&1
-th_result hk-x-seal-end-no-copy-no-mark "$([ ! -e "$TH_BASE/control/$TH_SID/split-window.closed" ] || printf ' 窓を開く前に終わったセッションに閉じた印を置いた')"
-
-# ---- X10: 分かれた形の canary の段が python に渡す候補と記録させる綴り（M-2・L-4）----
-th_x_reset
-TH_CMD=$TH_CMD_SPLIT
-TH_RUNNER=guardfn
-TH_GUARD_ARG=split
-th_vm_input "$TH_VM_B02" "$TH_W"
-th_check hk-x-extra-args 0 - - "CLAUDE_PROJECT_DIR=$TH_W" "$TH_TRAP_PATH" "TH_MUTATE=guard_make_hookrun() { GUARD_HOOK_PY=x; return 0; }; guard_client_line() { GUARD_CLIENT=-; }; guard_venv_home_ok() { return 0; }; guard_run_python() { printf '[%s]\n' \"\${GUARD_PY_EXTRA[@]}\" >\"$TH_TMP/extra.dump\"; GUARD_RC=0; }"
-th_x_extra=
-[ -f "$TH_TMP/extra.dump" ] && IFS= read -r -d '' th_x_extra <"$TH_TMP/extra.dump"
-th_result hk-x-extra-args-shape "$(case $th_x_extra in *"[--project]"$'\n'"[$TH_W]"$'\n'"[--cwd]"$'\n'"[$TH_W]"$'\n'"[--skip]"$'\n'"[$TH_W]"*) ;; *) printf ' 渡した引数の形が違う（%s）' "${th_x_extra//$'\n'/ }" ;; esac)"
-case ${OSTYPE:-} in
-  msys* | cygwin*)
-    th_x_alias=$(cd -- "$TH_W" 2>/dev/null && printf '%s' "$PWD")
-    th_result hk-x-extra-args-alias "$(case $th_x_extra in *"[--skip]"$'\n'"[$th_x_alias]"*) ;; *) printf ' W の別名の綴り（%s）を渡さない' "$th_x_alias" ;; esac)"
-    ;;
-esac
-# ---- X11: seal.sh も、外部の命令（ここでは mv）を起動する前に環境を掃除する（区切り 2。guard.sh の Info の (a) と同じ集合）----
+# ---- X6: seal.sh も、外部の命令（ここでは mv）を起動する前に環境を掃除する（区切り 2。guard.sh の Info の (a) と同じ集合）----
 th_x_reset
 th_write_seal "$TH_RUN"
 mkdir -p -- "$TH_TMP/envbin"
 printf '#!/bin/sh\nenv >"$TH_ENV_DUMP"\nexit 1\n' >"$TH_TMP/envbin/mv"
 chmod +x "$TH_TMP/envbin/mv" 2>/dev/null
 printf '{"session_id":"%s","hook_event_name":"SessionEnd","reason":"other"}' "$TH_SID" >"$TH_IN"
-(cd "$TH_RUN_CWD" && export HOME="$TH_HOME" USERPROFILE="$TH_HOME" PATH="$TH_TMP/envbin:$PATH" TH_ENV_DUMP="$TH_TMP/env.dump" GIT_DIR=x LD_X=y HTTPS_PROXY=z SSL_CERT_FILE=w &&
+(cd "$TH_RUN_CWD" && unset CLAUDE_PROJECT_DIR && export HOME="$TH_HOME" USERPROFILE="$TH_HOME" PATH="$TH_TMP/envbin:$PATH" TH_ENV_DUMP="$TH_TMP/env.dump" GIT_DIR=x LD_X=y HTTPS_PROXY=z SSL_CERT_FILE=w &&
   exec "$BASH" -p "$TH_HOOKS/seal.sh" end <"$TH_IN") >/dev/null 2>&1
 th_x_env=
 [ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' th_x_env <"$TH_TMP/env.dump"
 th_result hk-x-seal-scrub-before-externals "$([ -n "$th_x_env" ] || printf ' 偽の mv が動かない'; case $th_x_env in *GIT_DIR=* | *LD_X=* | *HTTPS_PROXY=* | *SSL_CERT_FILE=*) printf ' 消す集合が外部の命令に渡った' ;; esac)"
 rm -rf -- "$TH_TMP/envbin"
-
-# ---- X12: pyvenv.cfg の鍵は python の venv の読み方（最初の = の前後の空白を除き、大文字小文字によらない）・リンクの先の相対の綴りは
-# 字句で .. を畳んでから比べる（直しの確かめの Info の 3）----
-mkdir -p -- "$TH_TMP/vh/.venv/bin" "$TH_TMP/vw"
-th_x_out=$("$BASH" -c '
-  source "$1" --source-only || exit 99
-  venv=$2/.venv
-  GUARD_SKIPS=("$3")
-  GUARD_PWDS=()
-  for line in "HOME = $3/py" "  Home=$3/py  " "home = /usr/bin" "Executable = $3/py/python" "HOME=/usr"; do
-    printf "%s\n" "$line" >"$venv/pyvenv.cfg"
-    if guard_venv_home_ok "$venv"; then r=0; else r=1; fi
-    printf "[%s]=%s\n" "$line" "$r"
-  done
-  # 鍵の中の空白は除かない（python は「ho me」を home と読まない）
-  printf "home = /usr/bin\nho me = %s/py\n" "$3" >"$venv/pyvenv.cfg"
-  guard_venv_home_ok "$venv" || printf "[inner-space]=1\n"
-  # executable の鍵も大文字小文字によらない（home が W の外でも、executable が W の下なら止める）
-  printf "home = /usr/bin\nEXECUTABLE = %s/py/python\n" "$3" >"$venv/pyvenv.cfg"
-  guard_venv_home_ok "$venv" && printf "[executable-upper]=0\n"
-  # CRLF の行と、2 つ目の home（python の site は後ろの home を使う）も見る
-  printf "home = /usr/bin\r\nHOME = %s/py\r\n" "$3" >"$venv/pyvenv.cfg"
-  guard_venv_home_ok "$venv" && printf "[crlf-second-home]=0\n"
-  guard_fold_dots "/a/b/../c/./d//e/.."
-  [ "$GUARD_FOLDED" = /a/c/d ] || printf "[fold]=%s\n" "$GUARD_FOLDED"
-  guard_fold_dots "/../x"
-  [ "$GUARD_FOLDED" = /x ] || printf "[fold-root]=%s\n" "$GUARD_FOLDED"
-  guard_fold_dots "rel/../x"
-  [ "$GUARD_FOLDED" = rel/../x ] || printf "[fold-rel]=%s\n" "$GUARD_FOLDED"
-' th-x12 "$TH_GUARD" "$TH_TMP/vh" "$TH_TMP/vw")
-th_x_want="[HOME = $TH_TMP/vw/py]=1
-[  Home=$TH_TMP/vw/py  ]=1
-[home = /usr/bin]=0
-[Executable = $TH_TMP/vw/py/python]=1
-[HOME=/usr]=0"
-th_result hk-x-venv-cfg-keys "$([ "$th_x_out" = "$th_x_want" ] || printf ' 鍵の読み方が違う（%s）' "${th_x_out//$'\n'/ }")"
-# POSIX の bin/python のリンクの先: .. を含む相対の綴りで W の中を指す形を止める（シンボリックリンクを作れる環境だけ）
-printf 'home = /usr/bin\n' >"$TH_TMP/vh/.venv/pyvenv.cfg"
-: >"$TH_TMP/vw/python"
-if ln -s "../../../vw/python" "$TH_TMP/vh/.venv/bin/python" 2>/dev/null && [ -L "$TH_TMP/vh/.venv/bin/python" ]; then
-  th_x_out=$("$BASH" -c '
-    source "$1" --source-only || exit 99
-    GUARD_SKIPS=("$3")
-    GUARD_PWDS=()
-    guard_venv_home_ok "$2/.venv" && printf " .. を含むリンクの先が W の中なのに使う"
-    GUARD_SKIPS=(/nowhere)
-    guard_venv_home_ok "$2/.venv" || printf " W の外を指すリンクを使わない"
-  ' th-x12l "$TH_GUARD" "$TH_TMP/vh" "$TH_TMP/vw")
-  th_result hk-x-venv-link-dotdot "$th_x_out"
-else
-  TH_REF=$((TH_REF + 1))
-  printf '参考 hk-x-venv-link-dotdot: この環境ではファイルのシンボリックリンクを作れない（Linux・macOS で確かめる）\n'
-fi
-rm -rf -- "$TH_TMP/vh" "$TH_TMP/vw"
 
 TH_RUNNER=hook
 TH_GUARD_ARG=
@@ -3715,6 +3083,33 @@ TH_CMD=$TH_CMD_PRE
 # 窓の中で、"agent_id" の鍵の形がある Read・Grep・Glob は bash の段の高速経路で通さず、python の段が、パスの欄の実体パスが窓の印の
 # target_realpath か作業フォルダ（work.root）の下のときだけ通す（ほかは deny.agent_read_scope。理由文に場所を書かない）。agent_id の
 # 無い呼び出しは今のまま（高速経路。hook.jsonl は増えない）
+th_dir_link() {
+  # $1 先  $2 リンク。フォルダのシンボリックリンク、作れなければ python で、Windows は junction（権限が要らない）、ほかの OS はシンボリック
+  # リンクを作る。作れたら 0
+  local target
+  ln -s "$1" "$2" 2>/dev/null && [ -L "$2" ] && return 0
+  # Git Bash の ln -s は権限が無いと先の写しを作るので、リンクでなければ写しごと外す（$2 は試験の一時フォルダの下）
+  rm -rf -- "$2" 2>/dev/null
+  th_has_python || return 1
+  th_native "$1"
+  target=$TH_NATIVE
+  th_native "$2"
+  "$TH_PY" -I -B -c 'import sys
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+import os
+try:
+    if os.name == "nt":
+        import _winapi
+        _winapi.CreateJunction(sys.argv[1], sys.argv[2])
+    else:
+        os.symlink(sys.argv[1], sys.argv[2], target_is_directory=True)
+except (OSError, AttributeError, ImportError):
+    sys.exit(1)
+sys.exit(0)' "$target" "$TH_NATIVE" >/dev/null 2>&1
+}
 th_make_home
 mkdir -p -- "$TH_TMP/a-cust/acme/target/src" "$TH_TMP/a-cust/other" "$TH_TMP/a-uhome/.ssh"
 printf 'x\n' >"$TH_TMP/a-cust/acme/target/src/a.py"

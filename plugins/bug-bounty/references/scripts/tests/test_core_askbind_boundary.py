@@ -1,8 +1,6 @@
-# core/askbind の分かれた形の境界と対話の昇格の根拠（12-desktop-cowork-design の 3.2.2 の 6・3.5 の 2・LD-113 の (3)(5)・LD-117 の
-# (3)(4)）の L1
-# - 表 tables/ld117_answer_boundary.json: bind の時計の幅（発行・窓の確認・今の 3 つの比べ。幅ちょうどを含む・形の外の幅は 0）と
-#   読み直し（surface.READ_RETRY_INTERVAL_MS おきに最長 retry_ms。現れたら止める・使用済みの記録は待たない・形の外の上限は待たない）
+# core/askbind の対話の昇格の根拠（12-desktop-cowork-design の 3.2.2 の 6・LD-113 の (3)(5)）の L1
 # - basis_problem（attended_bound の根拠）: 形・回答の記録・使用済みの印（B12 の結び付け・この実行・step）・窓の確認より後
+#   （記録の時刻に幅を置かない）
 # - bound_attended・provisional_again の形（確認中でない値は上げない）
 import sys
 
@@ -19,10 +17,9 @@ if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
 import scope_testlib as lib  # noqa: E402
-from core import askbind, jsonio, paths, safe_io, surface  # noqa: E402
+from core import askbind, jsonio, paths, safe_io  # noqa: E402
 
 SID = "sess-boundary-1"
-TABLE = lib.load_table("ld117_answer_boundary.json")
 QUESTIONS = [
     {
         "question": "① 診断する対象の区分を選んでください",
@@ -31,7 +28,6 @@ QUESTIONS = [
         "multiSelect": False,
     }
 ]
-DIGEST = askbind.questions_sha256(QUESTIONS)
 
 
 def at(seconds):
@@ -43,63 +39,11 @@ class Base(unittest.TestCase):
         self.home = lib.Home()
         self.addCleanup(self.home.close)
         safe_io.ensure_dir(paths.session_dir(self.home.deps, SID), self.home.roots)
-        self.expected = [askbind.selection_item(QUESTIONS[0], ["自社"], None)]
 
     def write(self, tool_use_id, seconds):
         doc = askbind.build_record(tool_use_id, at(seconds), QUESTIONS, {QUESTIONS[0]["question"]: "自社"}, "tool_input.answers")
         self.assertTrue(askbind.write_record(self.home.deps, SID, doc))
         return doc
-
-
-class ClockWidth(Base):
-    def test_ld117_clock_rows(self):
-        self.assertGreaterEqual(len(TABLE["clock"]), 16)
-        for row in TABLE["clock"]:
-            with self.subTest(id=row["id"]):
-                self.setUp()
-                values = row["input"]
-                self.write("toolu_clock_1", values["record"])
-                self.home.clock.advance(60)
-                doc, why = askbind.bind(
-                    self.home.deps, SID, DIGEST, at(values.get("issued", 0)), at(values.get("window", 0)), self.expected, lib.RUN_ID, "asset",
-                    skew_s=values["skew"],
-                )
-                self.assertEqual("bound" if doc is not None else why, row["expect"]["result"])
-
-    def test_discard_uses_the_same_width(self):
-        # 出し直しで捨てる記録の数え方は bind と同じ幅（bind が数える記録を捨て漏らさない）
-        self.write("toolu_clock_2", -3)
-        self.home.clock.advance(60)
-        self.assertEqual(askbind.discard(self.home.deps, SID, DIGEST, at(0), at(0), lib.RUN_ID, "asset"), [])
-        self.assertEqual(askbind.discard(self.home.deps, SID, DIGEST, at(0), at(0), lib.RUN_ID, "asset", 5), ["toolu_clock_2"])
-        doc, why = askbind.bind(self.home.deps, SID, DIGEST, at(0), at(0), self.expected, lib.RUN_ID, "asset", skew_s=5)
-        self.assertEqual((doc, why), (None, "used"))
-
-
-class ReadAgain(Base):
-    def test_ld117_retry_rows(self):
-        self.assertEqual(surface.READ_RETRY_INTERVAL_MS, 200)
-        for row in TABLE["retry"]:
-            with self.subTest(id=row["id"]):
-                self.setUp()
-                values = row["input"]
-                sleeps = []
-                appear = values["appear"]
-
-                def fake_sleep(seconds, sleeps=sleeps, appear=appear):
-                    sleeps.append(seconds)
-                    if appear is not None and len(sleeps) == appear:
-                        self.write("toolu_retry_1", 1)
-
-                if appear == 0:
-                    self.write("toolu_retry_1", 1)
-                    if values.get("used"):
-                        askbind.mark_used(self.home.deps, SID, "toolu_retry_1", lib.RUN_ID, "asset")
-                deps = self.home.deps.replace(sleep=fake_sleep)
-                self.home.clock.advance(60)
-                doc, why = askbind.bind(deps, SID, DIGEST, at(0), at(0), self.expected, lib.RUN_ID, "asset", retry_ms=values["retry_ms"])
-                self.assertEqual("bound" if doc is not None else why, row["expect"]["result"])
-                self.assertEqual(sleeps, row["expect"]["sleeps"])
 
 
 class Basis(Base):
@@ -112,8 +56,8 @@ class Basis(Base):
         provisional = {"value": "undetermined", "reason": "attended_empty", "code": "MODE_UNDETERMINED", "entrypoint": "x", "provisional": True}
         return askbind.bound_attended(provisional, tool_use_id, doc["questions_sha256"], step, at(seconds))
 
-    def problem(self, attended, window_at=None, run_id=None, skew=0):
-        return askbind.basis_problem(self.home.deps, SID, attended, window_at or at(0), run_id or lib.RUN_ID, skew)
+    def problem(self, attended, window_at=None, run_id=None):
+        return askbind.basis_problem(self.home.deps, SID, attended, window_at or at(0), run_id or lib.RUN_ID)
 
     def test_shape_of_the_promoted_value(self):
         attended = self.bound()
@@ -170,8 +114,8 @@ class Basis(Base):
         os.remove(askbind.answer_path(self.home.deps, SID, "toolu_basis_1"))
         self.assertEqual(self.problem(attended), "record_missing")
 
-    def test_record_time_uses_the_clock_width(self):
-        # 記録の時刻（端末の時計）だけに幅を置く。使用済みの印と結び付けの時刻（仮想マシンの時計）には置かない
+    def test_record_time_before_the_window(self):
+        # 窓の確認の時刻ちょうどの記録は根拠になり、1 秒でも前の記録は根拠にならない（幅を置かない）
         attended = self.bound(seconds=2)
         self.assertEqual(self.problem(attended, window_at=at(2)), None)
         self.assertEqual(self.problem(attended, window_at=at(3)), "before_window")
@@ -180,8 +124,7 @@ class Basis(Base):
         askbind.mark_used(self.home.deps, SID, "toolu_basis_3", lib.RUN_ID, "asset")
         provisional = {"value": "undetermined", "reason": "attended_missing", "provisional": True}
         late = askbind.bound_attended(provisional, "toolu_basis_3", doc["questions_sha256"], "asset", at(0))
-        self.assertEqual(self.problem(late, skew=0), "before_window")
-        self.assertIsNone(self.problem(late, skew=5))
+        self.assertEqual(self.problem(late), "before_window")
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 
 | 順 | 段 | 実行するもの | 次 | 担当 |
 |---|---|---|---|---|
-| 1 | 開始 | B01 `session start --mode audit`（SKILL.md の起動の部品の命令。Cowork は末尾に `--base work`） | next の B02・B03 | 本スキル |
+| 1 | 開始 | B01 `session start --mode audit`（SKILL.md の起動の部品の命令） | next の B02・B03 | 本スキル |
 | 2 | canary | B02 `canary fire …` → B03 `canary check …`（どちらも next の command のまま） | 3 | 本スキル |
 | 3 | 引数 | W `args.txt`（引数の逐語）→ B04 `args validate --run <R> --inbox args.txt` | next の B05（空なら `preflight run --run <R>`） | 本スキル |
 | 4 | 開始前の検査 | B05 `preflight run --run <R>` → B06 `tree snapshot --run <R>` | B05 の後は next の B06（空なら `tree snapshot --run <R>`）、B06 の後は 5（report-only は 9） | 本スキル |
@@ -46,9 +46,7 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 | 非対話 | 5 と 7 も呼ぶ（B07・B14 は実行し、質問を出さない）。入力の要求をしない。承認記録つきの scope が無ければ 4 の B05 が終了コード 10（SCOPE_UNCONFIRMED） |
 | 再実行で差分あり | 5 の質問は `--step rerun`（1 問） |
 | 再実行で差分なし | 5 の質問なし |
-| Cowork（面が cowork か基点が work。範囲の持ち越しに毎回の確認を求める） | 5 の B07 は登録した範囲でも ① を先に求める（data.rebind が true）。5 の質問は ①（前回との差分があれば ① と差分の 2 問を 1 回で出す）、7 は ②。② の問の文には範囲の記録の要点（区分・顧客名・承諾書・期間）と、自身・自社では対象の中の Claude Code の設定の数と相対パスの先頭が入る。顧客の資産で対象の中に Claude Code の設定があれば、5 の B12 が CWD_IN_TARGET（細目 cowork_target_config）で止める。8 の依存の照会は自身・自社の資産だけ（顧客の資産は送らずに未照合）。動的確認はしない |
-| Cowork の非対話 | 4 の B05 が終了コード 10（SCOPE_UNCONFIRMED）。登録した範囲を確認済みとして使わない |
-| 確認中（B05 の data.attended_provisional が true。Desktop の面で CLAUDE_CODE_SESSION_ATTENDED が無い） | 5 の B07 は登録した範囲でも ① を先に求める。① の回答がフックの記録と結び付けば対話に上がり、7 へ進む。結び付かなければ 5 の B12 が ANSWER_NOT_BOUND で止める（11）。確認中のまま 2 回目の質問を求めると、B11 が MODE_UNDETERMINED（終了コード 10）で止める（質問を出し直さずに 11） |
+| 確認中（B05 の data.attended_provisional が true。Desktop の Code の面で CLAUDE_CODE_SESSION_ATTENDED が無い） | 5 の B07 は登録した範囲でも ① を先に求める（data.rebind が true。前回との差分があれば ① と差分の 2 問を 1 回で出す）。① の回答がフックの記録と結び付けば対話に上がり、7 へ進む。結び付かなければ 5 の B12 が ANSWER_NOT_BOUND で止める（11）。確認中のまま 2 回目の質問を求めると、B11 が MODE_UNDETERMINED（終了コード 10）で止める（質問を出し直さずに 11） |
 | cwd が対象の配下（対話・自身または自社） | 7 の計画本文に検査の結果と基準が出る。承認すると基準を記録する（スクリプトが行う） |
 | cwd が対象の配下（顧客・非対話の一部） | 4 の B05 が終了コード 10（CWD_IN_TARGET・TARGET_CONFIG_CHANGED・TARGET_ENV_OVERRIDE）。display の起動手順（対象の実際の絶対パス入り）をそのまま出して 11 |
 | report-only | 1〜4 → 9 → 11（台帳を変えない。10 を行わない） |
@@ -70,7 +68,7 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 | 顧客・承諾を記録済み | 2 回まで（各 1 問） |
 | 再実行・差分あり | 2 回（rerun 1 問 + 承認） |
 | 再実行・差分なし | 1 回（承認） |
-| Cowork と確認中の再実行（範囲を登録済み） | 2 回（① + 承認。前回との差分は ① と同じ呼び出しの 2 問目） |
+| 確認中の再実行（範囲を登録済み） | 2 回（① + 承認。前回との差分は ① と同じ呼び出しの 2 問目） |
 | scope-only | 2 回まで（区分 + 承認） |
 | report-only・非対話 | 0 回 |
 
