@@ -270,8 +270,8 @@ plugins/connector/
     ├── ailead/                          # ailead 共有リンク取得スキル（読み取り専用）
     │   ├── SKILL.md / README.md
     │   ├── references/                  # api-spec.md / procedures.md / setup.md
-    │   │   └── scripts/                 # fetch/fetch_share.py（ADR-025）
-    │   └── evals/                       # 11 ケース + demo.sh
+    │   │   └── scripts/                 # fetch/fetch_share.py / evals/verify_offline.py（ADR-025）
+    │   └── evals/                       # 12 ケース + demo.sh
     ├── slack/                           # Slack 操作スキル（MCP 経由）
     │   ├── SKILL.md / README.md
     │   ├── references/                  # mcp-tools.md / mcp-fallback.md

@@ -73,6 +73,10 @@ ailead がデプロイ更新されると `operationHash` が変わる場合が�
 1. `references/scripts/fetch/fetch_share.py` の `KNOWN_HASHES` リストを更新
 2. `references/api-spec.md` セクション7の表を更新
 
+### fetch_share.py を変更した場合
+
+外部通信なしの検証スクリプト `references/scripts/evals/verify_offline.py` で回帰を確認する。実行方法は `evals/README.md` の「オフライン検証」を参照。
+
 ### 依存パッケージの追加
 
 プラグイン共通の `references/scripts/setup/requirements.txt`（connector プラグイン直下）にパッケージを追加し、`setup_venv.sh` で再構築。
@@ -89,8 +93,10 @@ skills/ailead/
 │   ├── procedures.md                 # 実行手順
 │   ├── setup.md                      # 環境構築手順
 │   └── scripts/                      # スキル固有スクリプト（ADR-025）
-│       └── fetch/
-│           └── fetch_share.py        # データ取得スクリプト
+│       ├── fetch/
+│       │   └── fetch_share.py        # データ取得スクリプト
+│       └── evals/
+│           └── verify_offline.py     # 外部通信なしの検証スクリプト
 └── evals/
     ├── case-01_share_fetch_success.md # 正常系
     ├── case-02_hash_outdated.md       # operationHash 更新
@@ -102,7 +108,8 @@ skills/ailead/
     ├── case-08_null_call_summary.md   # AI要約なし（callSummary が null）
     ├── case-09_transcripts_unordered.md # 文字起こしの順序補正
     ├── case-10_js_extraction_failure.md # operationHash 再抽出失敗
-    └── case-11_subagent_fetch.md      # サブエージェント経由の取得
+    ├── case-11_subagent_fetch.md      # サブエージェント経由の取得
+    └── case-12_known_hash_request_error.md # 既知ハッシュでの通信エラー等
 ```
 
 venv 構築・削除はプラグイン共通スクリプト（`plugins/connector/references/scripts/setup/`、ADR-024）を使用する。

@@ -200,7 +200,7 @@ GET https://dashboard.ailead.app/api/v1/share/password?key=<share-key>
 
 | 項目 | 説明 |
 |------|------|
-| `operationHash` の有効期限 | ailead のデプロイごとに変更される可能性がある。取得失敗時は JS チャンクからハッシュを再抽出する |
+| `operationHash` の有効期限 | ailead のデプロイごとに変更される可能性がある。失効したハッシュは HTTP 400 + `BAD_REQUEST`（`GraphQL operations must contain a non-empty query ...`）で拒否される（2026-12-10 確認）。取得失敗時は JS チャンクからハッシュを再抽出する |
 | `buildId` の更新 | デプロイごとに変更される。HTML から毎回動的に取得するため通常は問題ない |
 | 共有リンクの有効期限 | `expirationDatetime` を超過するとデータ取得不可 |
 | `transcripts[].startTime` | 正規化値（0.0〜1.0）。実秒数は `startTime * duration` で算出 |

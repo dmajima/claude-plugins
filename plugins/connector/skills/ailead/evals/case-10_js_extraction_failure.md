@@ -10,7 +10,7 @@ https://dashboard.ailead.app/share/<有効な share-key>
 ## 前提条件
 
 - 共有リンクが有効（期限内）
-- ailead 側の大規模デプロイにより、全ての `KNOWN_HASHES` が `PERSISTED_QUERY_NOT_FOUND` または `CLIENT_CODE_OUT_OF_DATE` を返す
+- ailead 側の大規模デプロイにより、全ての `KNOWN_HASHES` が `BAD_REQUEST`（HTTP 400）、`PERSISTED_QUERY_NOT_FOUND` または `CLIENT_CODE_OUT_OF_DATE` を返す
 - HTML ページに JS チャンク URL（`pages/share/%5Bkey%5D-*.js`）が存在しない、またはチャンク内に `externalShare/dataflow/query.*?hash:"([0-9a-f]{64})"` パターンがマッチしない
 
 ## 期待される動作
@@ -21,7 +21,7 @@ https://dashboard.ailead.app/share/<有効な share-key>
 ### Phase 3: データ取得
 - `fetch_share.py` を venv の Python で実行
 - `try_known_hashes` が全 `KNOWN_HASHES` を順に試行
-- 各ハッシュに対して GraphQL API が `PERSISTED_QUERY_NOT_FOUND` または `CLIENT_CODE_OUT_OF_DATE` を返す
+- 各ハッシュに対して GraphQL API が `BAD_REQUEST`（HTTP 400）、`PERSISTED_QUERY_NOT_FOUND` または `CLIENT_CODE_OUT_OF_DATE` を返す
 - 全ハッシュ失敗により `try_known_hashes` が `(None, None)` を返す
 - JS チャンク再抽出フローに移行:
   - `extract_operation_hash_from_js` が以下のいずれかで `None` を返す:
@@ -44,6 +44,10 @@ https://dashboard.ailead.app/share/<有効な share-key>
 | `workspace/` 配下 | なし（エラーのため出力しない） |
 | stderr | `ERROR: Could not extract operationHash from JS chunk.` |
 | 終了状態 | 失敗（exit 1） |
+
+## 確認方法
+
+実サーバでは再現できないため、外部通信なしのオフライン検証（`references/scripts/evals/verify_offline.py`）の S26（JS チャンクにハッシュが無い）・S27（HTML に JS チャンクの URL が無い）・S28（JS チャンクが 302）で確認する。
 
 ## 分岐根拠
 

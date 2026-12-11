@@ -79,7 +79,7 @@ printf '\n'
 printf '  実施するシナリオ:\n'
 printf '    1. SKILL.md の存在と frontmatter (name: ailead) の検証\n'
 printf '    2. スキル内 references (api-spec / procedures / setup) の存在検証\n'
-printf '    3. スキル内 scripts (fetch / setup) の存在検証\n'
+printf '    3. スキル内 scripts (fetch / evals / setup) の存在検証\n'
 printf '    4. プラグイン共通 references の存在検証\n'
 printf '    5. evals ケースファイルの存在検証\n'
 printf '    6. 対話モード誘導 (実 API 動作は Claude Code セッションで確認)\n'
@@ -111,6 +111,7 @@ check_file "環境構築 (setup.md)" "$SKILL_DIR/references/setup.md"
 # Step 3: スキル内 scripts の存在
 write_section "Step 3: スキル内 scripts の存在検証"
 check_file "データ取得スクリプト (fetch_share.py)" "$SKILL_DIR/references/scripts/fetch/fetch_share.py"
+check_file "オフライン検証スクリプト (verify_offline.py)" "$SKILL_DIR/references/scripts/evals/verify_offline.py"
 check_file "venv 構築スクリプト (プラグイン共通 setup_venv.sh)" "$PLUGIN_DIR/references/scripts/setup/setup_venv.sh"
 check_file "依存定義 (プラグイン共通 requirements.txt)" "$PLUGIN_DIR/references/scripts/setup/requirements.txt"
 
@@ -129,6 +130,7 @@ check_file "case-04 (URL なし)" "$SCRIPT_DIR/case-04_no_url.md"
 check_file "case-05 (空の文字起こし)" "$SCRIPT_DIR/case-05_empty_transcript.md"
 check_file "case-06 (パスワード保護)" "$SCRIPT_DIR/case-06_password_protected.md"
 check_file "case-07 (不正 URL)" "$SCRIPT_DIR/case-07_invalid_url.md"
+check_file "case-12 (既知ハッシュでの通信エラー等)" "$SCRIPT_DIR/case-12_known_hash_request_error.md"
 
 # Step 6: 対話モード誘導
 write_section "Step 6: 対話モード誘導"
