@@ -4,7 +4,9 @@
 - --baseline に修正前の fetch_share.py を渡すと、同じシナリオの結果を「修正前」として表に並べる。
   修正前の判定結果は終了コードに影響しない。ただし期待に same_as_baseline を持つシナリオ（変更していない経路）では、
   stdout・stderr・出力ファイルが修正前と一致することも判定する
-- ソケットの接続を禁止した状態で実行するため、モックの漏れがあっても実通信は起きない（起きようとすると失敗になる）
+- ソケットの接続と名前解決（DNS 照会）を禁止した状態で実行するため、モックの漏れがあっても外部通信は起きない
+  （起きようとすると失敗になる）
+- 検証対象を読み込んでも、その置き場所に __pycache__ を作らない
 
 使い方:
     python verify_offline.py --script <fetch_share.py> [--baseline <修正前の fetch_share.py>] [--workdir <作業用フォルダ>]
@@ -14,6 +16,8 @@
 import sys
 sys.stdout.reconfigure(encoding='utf-8')
 sys.stderr.reconfigure(encoding='utf-8')
+# 検証対象の fetch_share.py を読み込むときに、スキル内へ __pycache__ を作らない
+sys.dont_write_bytecode = True
 
 import argparse
 import contextlib
@@ -326,6 +330,7 @@ def run_scenario(module_path: str, label: str, sid: str, cfg: dict, workdir: Pat
     argv = ["fetch_share.py", "--url", cfg.get("url", SHARE_URL), "--output", str(outdir)]
     with mock.patch.object(socket.socket, "connect", _block_network), \
             mock.patch.object(socket, "create_connection", _block_network), \
+            mock.patch.object(socket, "getaddrinfo", _block_network), \
             mock.patch.object(requests, "get", fake_get), mock.patch.object(requests, "post", fake_post), \
             mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         try:

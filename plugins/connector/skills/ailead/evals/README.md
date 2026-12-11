@@ -44,16 +44,16 @@ bash demo.sh --no-whatif
 
 ## オフライン検証（verify_offline.py）
 
-`references/scripts/evals/verify_offline.py` は、`fetch_share.py` を外部通信なしで下表のシナリオに通し、期待どおりに動くかを判定する検証スクリプト。`requests.get` / `requests.post` をモックに差し替え、ソケットの接続も禁止した状態で実行する。`fetch_share.py` を変更したときは必ず実行する。
+`references/scripts/evals/verify_offline.py` は、`fetch_share.py` を外部通信なしで下表のシナリオに通し、期待どおりに動くかを判定する検証スクリプト。`requests.get` / `requests.post` をモックに差し替え、ソケットの接続と名前解決（DNS 照会）も禁止した状態で実行する。`fetch_share.py` を変更したときは必ず実行する。
 
 ```bash
 # スキルのディレクトリ（SKILL.md のあるディレクトリ）で実行する。<venv-python> はプラグイン共通 venv の python
-"<venv-python>" -B references/scripts/evals/verify_offline.py --script references/scripts/fetch/fetch_share.py
+"<venv-python>" references/scripts/evals/verify_offline.py --script references/scripts/fetch/fetch_share.py
 ```
 
 - すべて期待どおりなら終了コード 0。結果は Markdown の表として標準出力に出る
 - `--baseline <修正前の fetch_share.py>` を加えると修正前の結果を並べて表示し、変更していない経路のシナリオでは出力が修正前と一致することも判定する
-- `-B` は、検証対象の読み込みでスキル内に `__pycache__` を作らないための指定
+- 検証対象を読み込んでも、スキル内に `__pycache__` は作られない
 - venv は `${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/setup_venv.sh` で構築する（`references/setup.md`）
 
 | 分類 | シナリオ | 対応するケース |
