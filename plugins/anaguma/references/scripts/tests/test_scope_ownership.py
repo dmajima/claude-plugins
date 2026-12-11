@@ -1,4 +1,4 @@
-# scope_guard の所有確認（AC-10・INV-21）と B10 `scope token`
+# scope_guard の所有確認（AC-10・INV-21）と B10 `scope token`（nonce の引き直しは LD-136）
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -13,11 +13,38 @@ if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
 import scope_testlib as lib  # noqa: E402
-from core import jsonio, netpolicy, safe_io  # noqa: E402
+from core import BBError, jsonio, netpolicy, safe_io  # noqa: E402
+from probe import breaker  # noqa: E402
 from scope import scope_guard  # noqa: E402
 
 HOST = "staging.example.com"
 NONCE = "0123456789abcdef0123456789abcdef"
+# B10 が捨てて引き直す nonce（数字が 11 桁以上続く 16 進 32 文字。LD-136）。公開の試験用のカード番号（Luhn に通る 16 桁）と、
+# 携帯電話の 11 桁の形（先頭 3 桁より後ろを 0 にした合成の形）を含む。NONCE（数字の並びは 10 桁まで）は捨てない
+DISCARDED = ("abcdef" + "4242424242424242" + "abcdefabcd", "abcdef" + "09000000000" + "abcdefabcdefabc")
+
+
+class Draws(object):
+    """token_hex の差し替え: 値を順に返し、尽きたら最後の値を返し続ける（呼ばれた回数を数える）"""
+
+    def __init__(self, *values):
+        self.values = values
+        self.calls = 0
+
+    def __call__(self, nbytes):
+        self.calls += 1
+        return self.values[min(self.calls, len(self.values)) - 1]
+
+
+def files_under(root):
+    """root の配下の全ファイル（相対パス → バイト列）"""
+    files = {}
+    for folder, _dirs, names in os.walk(root):
+        for name in names:
+            path = os.path.join(folder, name)
+            with open(path, "rb") as handle:
+                files[os.path.relpath(path, root)] = handle.read()
+    return files
 
 
 def token_body(spec, today):
@@ -119,6 +146,57 @@ class TokenCommand(unittest.TestCase):
         body = safe_io.read_bytes(env["data"]["token_file"], max_bytes=4096)
         self.assertIsNone(scope_guard.verify_token_response(200, body, "staging.example.com", "e1", token["nonce_sha256"], lib.NOW.date()))
         self.assertNotIn("@", body.decode("utf-8"))
+
+    def _issue(self, draws):
+        deps = self.home.deps.replace(token_hex=draws)
+        return lib.call(scope_guard, ["scope", "token", "--run", lib.RUN_ID, "--env", "e1"], deps)
+
+    def _recorded_token(self):
+        doc, _status, _loc = scope_guard.load_scope(self.home.deps, self.home.state())
+        return doc["environments"][0]["ownership"]["token"]
+
+    def test_nonce_with_long_digit_run_is_drawn_again(self):
+        # LD-136 の (1): 数字が 11 桁以上続く nonce は捨てて引き直し、次に引いた値（数字の並びは 10 桁まで）を使う
+        self._scope("https://staging.example.com/")
+        for discarded in DISCARDED:
+            with self.subTest(discarded=discarded):
+                draws = Draws(discarded, NONCE)
+                code, env = self._issue(draws)
+                self.assertEqual((code, env["data"]["issued"], draws.calls), (0, True, 2))
+                self.assertIn("nonce=" + NONCE, env["display"])
+                self.assertEqual(self._recorded_token()["nonce_sha256"], jsonio.sha256_hex(NONCE))
+                body = safe_io.read_bytes(env["data"]["token_file"], max_bytes=4096).decode("utf-8")
+                self.assertTrue(body.endswith("\nnonce=" + NONCE + "\n"))
+                self.assertNotIn(discarded, body)
+
+    def test_nonce_draw_limit_raises_and_writes_nothing(self):
+        # LD-136 の (1): 上限の回数まで引いても数字の長い並びなら内部の誤り（終了コード 1）。トークンのファイルも範囲の記録
+        # （scope.json と登録簿）も作らず、ホーム・データ面・対象のファイルが 1 バイトも変わらない
+        self._scope("https://staging.example.com/")
+        before = files_under(self.home.root)
+        draws = Draws(DISCARDED[0])
+        with self.assertRaises(BBError) as caught:
+            self._issue(draws)
+        self.assertEqual(caught.exception.exit_code, 1)
+        self.assertEqual(draws.calls, scope_guard.TOKEN_NONCE_DRAWS_MAX)
+        self.assertEqual(files_under(self.home.root), before)
+        self.assertIsNone(self._recorded_token())
+
+    def test_discarded_nonce_hits_pii_detection(self):
+        # LD-136 の (2): 捨てた値を nonce の行にしたトークンの本文は probe の個人情報の検出に当たり、B10 が書いたトークンの本文は
+        # 当たらない（検出の表 evidence/pii-patterns.json が変わって、捨てる規則とずれたときに落ちる）
+        self._scope("https://staging.example.com/")
+        pii = breaker.load_pii()
+        for discarded in DISCARDED:
+            with self.subTest(discarded=discarded):
+                code, env = self._issue(Draws(discarded, NONCE))
+                self.assertEqual(code, 0)
+                body = safe_io.read_bytes(env["data"]["token_file"], max_bytes=4096)
+                self.assertEqual(pii.counts(body), {})
+                lines = body.decode("utf-8").splitlines()
+                self.assertTrue(lines[-1].startswith("nonce="))
+                swapped = "\n".join(lines[:-1] + ["nonce=" + discarded]) + "\n"
+                self.assertNotEqual(pii.counts(swapped.encode("utf-8")), {})
 
     def test_private_env_needs_no_token(self):
         self._scope("https://10.1.2.3/")

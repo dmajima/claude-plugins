@@ -76,14 +76,15 @@ class Clock(object):
 
 
 class Tokens(object):
-    """決まった列の乱数（32 桁の 16 進）"""
+    """決まった列の乱数（32 桁の 16 進）。上位の桁は 0 でなく f で埋める（B10 は数字が 11 桁以上続く nonce を捨てて引き直すので、
+    0 の並びでは引く回数の上限で止まる。LD-136）"""
 
     def __init__(self):
         self.count = 0
 
     def __call__(self, nbytes):
         self.count += 1
-        return ("%0" + str(nbytes * 2) + "x") % (0xABC000 + self.count)
+        return ("%x" % (0xABC000 + self.count)).rjust(nbytes * 2, "f")
 
 
 class FakeGit(object):

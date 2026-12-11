@@ -15,6 +15,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 import os
+import re
 from datetime import timedelta
 
 import scope as common
@@ -28,6 +29,11 @@ LAYER_KINDS = ("outsourced_ops", "managed_saas_edge", "partner_group")
 ANSWERS_VALID_DAYS = 90
 TOKEN_MAX_DAYS = 90
 TOKEN_MAX_BYTES = 1024
+# B10 の nonce で捨てる形（数字が 11 桁以上続く）。11 桁は evidence/pii-patterns.json の数字だけの形の最も短いもの（携帯電話の
+# 11 桁）に合わせた。置いたトークンを probe が他者のデータらしき応答として伏せないため（LD-136）
+TOKEN_NONCE_DIGIT_RUN = re.compile(r"[0-9]{11}")
+# B10 の nonce を引く回数の上限（最初の 1 回を含む。引き切ったら内部の誤り）
+TOKEN_NONCE_DRAWS_MAX = 64
 APPROVAL_TTL_S = 600
 SCOPE_REL = "scope.json"
 CONSENT_REF = "consent.json"
@@ -910,6 +916,18 @@ def show(deps, run_id):
 # ---- B10 scope token ----
 
 
+def token_nonce(deps):
+    """B10 の nonce（16 進 32 文字）。数字が長く続く値（TOKEN_NONCE_DIGIT_RUN）は捨てて引き直す（LD-136）。形の違う値が来たときと、
+    上限の回数（TOKEN_NONCE_DRAWS_MAX）を引き切ったときは内部の誤り"""
+    for _ in range(TOKEN_NONCE_DRAWS_MAX):
+        nonce = deps.token_hex(16)
+        if not schema.is_nonce(nonce):
+            break
+        if TOKEN_NONCE_DIGIT_RUN.search(nonce) is None:
+            return nonce
+    raise BBError("トークンの乱数を作れません", exit_code=1)
+
+
 def token(deps, run_id, env_id):
     cmd = "scope token"
     state = common.load_state(deps, run_id)
@@ -933,9 +951,7 @@ def token(deps, run_id, env_id):
     today = common.today(deps)
     issued = today.isoformat()
     expires = (today + timedelta(days=TOKEN_MAX_DAYS)).isoformat()
-    nonce = deps.token_hex(16)
-    if not schema.is_nonce(nonce):
-        raise BBError("トークンの乱数を作れません", exit_code=1)
+    nonce = token_nonce(deps)
     env["ownership"] = {
         "method": "well_known",
         "token": {"issued": issued, "expires": expires, "nonce_sha256": jsonio.sha256_hex(nonce)},

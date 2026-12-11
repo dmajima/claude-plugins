@@ -20,7 +20,6 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 import re
-import secrets
 import shutil
 import tempfile
 import unittest
@@ -42,6 +41,8 @@ ACTIVE_PATH = "/search"
 # 能動の要求の値（中立の値。値の作り方は B24 のもので、ここでは所有確認の効き目だけを見る）
 ACTIVE_QUERY = "q=bbownershipcheck01"
 OTHER_HOST = "other.example.com"
+# 一致しない nonce（乱数はまれに個人情報の数字だけの形に当たって withheld になるので、数字を含まない決まった値にする。LD-136）
+OTHER_NONCE = "fedcba" * 5 + "fe"
 
 
 def token_text(today, issued, expires, host, env_id, nonce):
@@ -92,7 +93,7 @@ class WellKnownToken(unittest.TestCase):
             body["expires"],
             OTHER_HOST if body.get("host") == "other" else l2lib.STAGING_HOST,
             "e9" if body.get("env") == "other" else "e1",
-            secrets.token_hex(16) if body.get("nonce") == "other" else probe_testlib.TOKEN_NONCE,
+            OTHER_NONCE if body.get("nonce") == "other" else probe_testlib.TOKEN_NONCE,
         )
         if body.get("pad"):
             text += "#" * int(body["pad"]) + "\n"
@@ -186,7 +187,7 @@ class IssuedTokenFlow(unittest.TestCase):
         self.assertTrue(any("承諾の代わりではありません" in line for line in envelope["display"]))
         # 2 回目（別の指摘）: 違う nonce のトークン → 所有確認が通らず、能動の要求は届かない
         self.stub.clear()
-        self.token["text"] = re.sub(r"nonce=[0-9a-f]{32}", "nonce=" + secrets.token_hex(16), placed)
+        self.token["text"] = re.sub(r"nonce=[0-9a-f]{32}", "nonce=" + OTHER_NONCE, placed)
         flow, _transport = self.retest("items")
         self.assertIsNone(flow.last_envelope("scope token"))
         flow.run()
