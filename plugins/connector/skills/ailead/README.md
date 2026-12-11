@@ -109,7 +109,9 @@ skills/ailead/
     ├── case-09_transcripts_unordered.md # 文字起こしの順序補正
     ├── case-10_js_extraction_failure.md # operationHash 再抽出失敗
     ├── case-11_subagent_fetch.md      # サブエージェント経由の取得
-    └── case-12_known_hash_request_error.md # 既知ハッシュでの通信エラー等
+    ├── case-12_known_hash_request_error.md # 既知ハッシュでの通信エラー等
+    ├── case-13_same_hash_no_resend.md # 再抽出したハッシュが拒否済みと同じ
+    └── case-14_js_chunk_fetch_failure.md # JS チャンクの取得失敗
 ```
 
 venv 構築・削除はプラグイン共通スクリプト（`plugins/connector/references/scripts/setup/`、ADR-024）を使用する。

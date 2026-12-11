@@ -84,6 +84,7 @@ def format_time(seconds):
 | `CLIENT_CODE_OUT_OF_DATE` | operationHash が古い | スクリプトが JS チャンクから自動再抽出 |
 | `PERSISTED_QUERY_NOT_FOUND` | ハッシュ形式の不一致 | スクリプトが JS チャンクからフォールバック |
 | HTTP 400 + `BAD_REQUEST` | 既知の operationHash の失効（2026-12-10 確認） | スクリプトが JS チャンクから自動で再抽出 |
+| 再抽出したハッシュが既知ハッシュと同じ | 失効以外の理由での拒否（ailead 側の API 仕様の変更等） | スクリプトは再送せずに exit 1 で終了する。ハッシュの失効ではない可能性が高いことを報告 |
 | HTTP 404 on HTML | 共有リンクの期限切れ | `expirationDatetime` を確認し報告 |
 | 空の `transcripts` | 文字起こし未完了 | `callTasks` の `TRANSCRIPT` ステータスを確認 |
 | パスワード要求 | パスワード保護リンク | 「パスワード保護リンクは非対応」と報告 |

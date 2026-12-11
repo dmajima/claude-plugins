@@ -271,7 +271,7 @@ plugins/connector/
     │   ├── SKILL.md / README.md
     │   ├── references/                  # api-spec.md / procedures.md / setup.md
     │   │   └── scripts/                 # fetch/fetch_share.py / evals/verify_offline.py（ADR-025）
-    │   └── evals/                       # 12 ケース + demo.sh
+    │   └── evals/                       # 14 ケース + demo.sh
     ├── slack/                           # Slack 操作スキル（MCP 経由）
     │   ├── SKILL.md / README.md
     │   ├── references/                  # mcp-tools.md / mcp-fallback.md

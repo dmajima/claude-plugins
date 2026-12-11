@@ -43,8 +43,10 @@ https://dashboard.ailead.app/share/<有効な share-key>
 `fetch_share.py` の `main()` は、`try_known_hashes()` から送出された `RequestException` / `RuntimeError` を捕捉し、`ERROR:` 行を出して `sys.exit(1)` で終了する。
 HTTP 400 でも本文が GraphQL のエラー応答の場合は、エラーコードで判定される。
 再抽出の対象のコード（`BAD_REQUEST` 等）なら case-02 / case-10 の経路になり、対象外のコードなら `ERROR: GraphQL returned errors` で exit 1 になる（オフライン検証の S21）。
+再抽出したハッシュでの呼び出しが同じように失敗した場合も、同じく `ERROR: GraphQL query failed` を出して exit 1 で終了する（オフライン検証の S34〜S36）。
 
 ## 関連ケース
 
 - `case-02_hash_outdated.md`（失効したハッシュから自動で復旧するケース）
 - `case-10_js_extraction_failure.md`（再抽出にも失敗するケース）
+- `case-14_js_chunk_fetch_failure.md`（再抽出のための JS チャンクの取得に失敗するケース）

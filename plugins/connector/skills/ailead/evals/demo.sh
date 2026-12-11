@@ -131,6 +131,8 @@ check_file "case-05 (空の文字起こし)" "$SCRIPT_DIR/case-05_empty_transcri
 check_file "case-06 (パスワード保護)" "$SCRIPT_DIR/case-06_password_protected.md"
 check_file "case-07 (不正 URL)" "$SCRIPT_DIR/case-07_invalid_url.md"
 check_file "case-12 (既知ハッシュでの通信エラー等)" "$SCRIPT_DIR/case-12_known_hash_request_error.md"
+check_file "case-13 (再抽出したハッシュが拒否済みと同じ)" "$SCRIPT_DIR/case-13_same_hash_no_resend.md"
+check_file "case-14 (JS チャンクの取得失敗)" "$SCRIPT_DIR/case-14_js_chunk_fetch_failure.md"
 
 # Step 6: 対話モード誘導
 write_section "Step 6: 対話モード誘導"
