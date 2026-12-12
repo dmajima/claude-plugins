@@ -2021,6 +2021,64 @@ class ClearSafePath(ClearBase):
                 self.assertFalse(window.is_sealed(self.deps, NEW_SID))
                 self.assertEqual(self.ran_names(), [])
 
+    def target_run(self, marker, prepend, tail):
+        """guard.sh を読み込み、診断区間の印の中身（GUARD_CONTENT）を marker にし、PATH の先頭に prepend を足して guard_target_path を呼び、tail を
+        回す。(標準出力の行, 標準エラー)"""
+        script = ('source "$GUARD_SH_PATH" --source-only || exit 4\nGUARD_PWD0=$PWD\nGUARD_CWD=\nGUARD_HOME=$HOME_DIR\n'
+                  'GUARD_CONTENT=$MARKER\nPATH="$PREPEND:$PATH"\nguard_target_path\necho "rc=$?"\n' + tail)
+        env = envpolicy.child_env()
+        env.update({"GUARD_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "guard.sh")), "MARKER": marker,
+                    "PREPEND": prepend, "HOME_DIR": safe_io.to_slash(self.home_dir), "LC_ALL": "C"})
+        done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=120, cwd=self.work_b)
+        return done.stdout.split("\n")[:-1], done.stderr
+
+    def test_window_target_is_removed_from_the_path(self):
+        # 診断区間の印の対象の実体パス（target_realpath）の下の bin を PATH の先頭に置いても（作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の
+        # cwd の外にある対象の、有効にした venv の bin などの形）、診断区間の中の段は印を読んだ後にそれを PATH から除き、そこの偽の命令を
+        # 動かさない
+        place, folder = self.place_with_fakes("target-out")
+        marker = json.dumps({"python": "C:/v/python.exe", "target_realpath": safe_io.to_slash(place), "work": {"root": "C:/w"}},
+                            separators=(",", ":"), sort_keys=True)
+        out, err = self.target_run(marker, self.bash_path(folder), 'unset EPOCHSECONDS\nguard_now\necho "now=$GUARD_NOW"\nprintf "path=%s\\n" "$PATH"\n')
+        lines = dict(line.split("=", 1) for line in out)
+        self.assertEqual(lines.get("rc"), "0", err[:300])
+        self.assertTrue(lines.get("now", "").isdigit(), (out, err[:300]))
+        self.assertNotIn(self.bash_path(folder).lower(), lines["path"].lower().split(":"))
+        self.assertEqual(self.ran_names(), [])
+
+    def test_window_target_rows(self):
+        # 欄が無い・null は何もしない（B05 の前の印）。\\ と \/ の逃がしは戻して比べる。ほかの逃がしは読めない（1。呼び手が止める）
+        place, folder = self.place_with_fakes("target-rows")
+        slash = safe_io.to_slash(place)
+        escaped = json.dumps(slash)[1:-1].replace("/", "\\/")
+        rows = (
+            ("missing", '{"python":"x"}', "0", True),
+            ("null", '{"python":"x","target_realpath":null}', "0", True),
+            ("escaped_slash", '{"target_realpath":"%s"}' % escaped, "0", False),
+            ("unknown_escape", '{"target_realpath":"%s\\u0041"}' % slash, "1", True),
+        )
+        for name, marker, rc, kept in rows:
+            with self.subTest(row=name):
+                out, err = self.target_run(marker, self.bash_path(folder), 'printf "path=%s\\n" "$PATH"\n')
+                lines = dict(line.split("=", 1) for line in out)
+                self.assertEqual(lines.get("rc"), rc, err[:300])
+                self.assertEqual(self.bash_path(folder).lower() in lines["path"].lower().split(":"), kept, lines["path"][:200])
+
+    def test_window_target_is_read_before_the_first_command(self):
+        # 診断区間の中の段（guard_in_window）と回答の記録の段（guard_post）は、印を読んだ直後に guard_target_path を呼ぶ（期限の date・
+        # python の確かめの sha256sum より前）。綴りを読めなければ、診断区間の中は止め、回答の記録はしない
+        with open(os.path.join(_SCRIPTS, "hooks", "guard.sh"), encoding="utf-8", newline="") as handle:
+            text = handle.read()
+        for function, failure in (("guard_in_window", 'guard_target_path || guard_deny "'), ("guard_post", "guard_target_path || exit 0")):
+            with self.subTest(function=function):
+                body = text[text.index("\n%s() {" % function):]
+                body = body[: body.index("\n}\n")]
+                self.assertIn(failure, body)
+                self.assertLess(body.index("guard_marker_fields"), body.index("guard_target_path"))
+                self.assertLess(body.index("guard_target_path"), body.index("guard_marker_expired"))
+                self.assertLess(body.index("guard_target_path"), body.index("guard_python_ok"))
+
     @staticmethod
     def bash_path(path):
         """bash の PATH の項目の綴り（Windows の C:/x は MSYS の /c/x。そのほかはそのまま）"""
@@ -2030,11 +2088,11 @@ class ClearSafePath(ClearBase):
             return "/" + match.group(1).lower() + (match.group(2) or "/")
         return text
 
-    def path_after(self, function, entries, skips, home=None):
+    def path_after(self, function, entries, skips, home=None, prelude=""):
         """guard.sh と seal.sh を読み込み、ホームを home（省略は self.home_dir）、PATH を entries（bash の綴り）にして、function
-        （guard_safe_path か seal_safe_env）を skips の場所で呼んだ後の PATH"""
+        （guard_safe_path か seal_safe_env）を skips の場所で呼んだ後の PATH（prelude は読み込みの後に足す行）"""
         home = safe_io.to_slash(self.home_dir if home is None else home)
-        lines = ['source "$SEAL_SH_PATH" --source-only || exit 3', 'source "$GUARD_SH_PATH" --source-only || exit 4',
+        lines = ['source "$SEAL_SH_PATH" --source-only || exit 3', 'source "$GUARD_SH_PATH" --source-only || exit 4', prelude,
                  "GUARD_HOME='%s'" % home, "SEAL_HOME='%s'" % home,
                  "SEAL_BASE='%s'" % safe_io.to_slash(self.home), "PATH='%s'" % ":".join(entries), '%s "$@"' % function, 'printf "%s\\n" "$PATH"']
         env = envpolicy.child_env()
@@ -2108,6 +2166,30 @@ class ClearSafePath(ClearBase):
             with self.subTest(function=function):
                 got = self.path_after(function, [self.bash_path(os.path.join(project, "bin")), self.bash_path(other)], [mount])
                 self.assertEqual(got, self.bash_path(other))
+
+    def test_physical_spellings_on_every_os(self):
+        # すべての OS で、除く場所を子のシェルで cd した後の綴り（論理と物理）を足して比べる（bb.sh の写しの test_entry_bbsh_surface と同じ）。
+        # MSYS・Cygwin でない OS の形を OSTYPE を linux-gnu にして確かめる: リンク（Windows は junction）の先の物理の綴りの項目と、.. を含む綴りの
+        # 場所の下の項目を除く
+        real = os.path.join(self.tmp, "real-place")
+        os.makedirs(os.path.join(real, "bin"))
+        link = os.path.join(self.tmp, "link-place")
+        self.link_dir(real, link)
+
+        def physical(path):
+            done = subprocess.run([BASH, "-c", 'cd -P -- "$1" && printf "%s" "$PWD"', "bash", safe_io.to_slash(path)], env=envpolicy.child_env(),
+                                  stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+            self.assertEqual(done.returncode, 0, done.stderr)
+            return done.stdout
+
+        other = os.path.join(self.tmp, "tools", "bin")
+        os.makedirs(other, exist_ok=True)
+        real_bin, other_bin = physical(os.path.join(real, "bin")), physical(other)
+        for function in ("guard_safe_path", "seal_safe_env"):
+            for row_id, skip in (("link", link), ("dot_dot", safe_io.to_slash(os.path.join(real, "bin")) + "/..")):
+                with self.subTest(function=function, row=row_id):
+                    got = self.path_after(function, [real_bin, other_bin], [skip], prelude="OSTYPE=linux-gnu")
+                    self.assertEqual(got, other_bin)
 
     def test_network_spellings_are_compared_but_not_entered(self):
         # // で始まるネットワークの綴りの場所は、綴りの比べで除くが、MSYS・Cygwin の別の綴りを作るための cd をしない（フックから接続を起こさない）

@@ -273,31 +273,28 @@ seal_input_cwd() {
 seal_safe_env() {
   # LD-132 の補い 2 の N-2・LD-133 の (A)（x20 の M1）: PATH から空・相対の項目と、引数の場所（入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・
   # 入力の cwd）の下の項目を除き、cwd を基点にする（基点に移れなければ移らない）。綴りだけで比べる（guard.sh の guard_safe_path と同じ規則。
-  # MSYS・Cygwin では、引数を子のシェルで cd した後の PWD〔論理と物理。mount の表で変えた /tmp/... などの綴り。MSYS では pwd -W の C:/... の
-  # 綴りも〕も足す。外部の命令を起動しない）。根は除く場所にしない（seal_skip_add）。項目が残らなければ SEAL_PATH_NONE にする
+  # すべての OS で、引数を子のシェルで cd した後の PWD〔論理と物理。物理はシンボリックリンク・macOS の /tmp と /private/tmp・綴りの中の .. を
+  # 解いたもの。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りにもなる。MSYS では pwd -W の C:/... の綴りも〕も足す。外部の命令を
+  # 起動しない）。根は除く場所にしない（seal_skip_add）。項目が残らなければ SEAL_PATH_NONE にする
   local item out= skip IFS=:
   SEAL_SKIPS=()
   for skip in "$@"; do
     seal_skip_add "$skip"
   done
-  case ${OSTYPE:-} in
-    msys* | cygwin*)
-      for skip in "$@"; do
-        # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。フックから接続を起こさない）
-        case ${skip//\\//} in
-          //*) continue ;;
-          /* | [A-Za-z]:/*) ;;
-          *) continue ;;
-        esac
-        item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && seal_skip_add "$item"
-        item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && seal_skip_add "$item"
-        # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
-        if [[ ${OSTYPE:-} == msys* ]]; then
-          item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && seal_skip_add "$item"
-        fi
-      done
-      ;;
-  esac
+  for skip in "$@"; do
+    # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。フックから接続を起こさない）
+    case ${skip//\\//} in
+      //*) continue ;;
+      /* | [A-Za-z]:/*) ;;
+      *) continue ;;
+    esac
+    item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && seal_skip_add "$item"
+    item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && seal_skip_add "$item"
+    # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
+    if [[ ${OSTYPE:-} == msys* ]]; then
+      item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && seal_skip_add "$item"
+    fi
+  done
   set -f
   for item in $PATH; do
     case $item in

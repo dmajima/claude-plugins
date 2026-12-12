@@ -4,6 +4,7 @@ import sys
 sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
+import builtins
 import io
 import json
 import os
@@ -163,6 +164,78 @@ class Main(MainBase):
             with mock.patch.object(dispatch, "module_main", return_value=lambda argv, deps: 0):
                 self.call(["scope", "show", "--run", RUN])
         self.assertEqual(calls, [RUN])
+
+
+class SanitizerLoad(MainBase):
+    """封筒の秘匿の検査（report/mask.py の mask_text）を読み込めないときは、黙って検査を外さない。命令を実行せず、固定の文だけの
+    封筒（終了コード 1）を出す。ImportError のほかの読み込みの失敗でも、traceback ではなく封筒を出す"""
+
+    def blocked(self, error):
+        real = builtins.__import__
+
+        def fake(name, globals=None, locals=None, fromlist=(), level=0):
+            if name == "report.mask" or (name == "report" and fromlist and "mask" in fromlist):
+                raise error
+            return real(name, globals, locals, fromlist, level)
+
+        return mock.patch("builtins.__import__", new=fake)
+
+    def run_blocked(self, patcher):
+        self.make_work()
+        seen = []
+
+        def handler(argv, deps):
+            seen.append(list(argv))
+            return 0
+
+        with mock.patch.object(dispatch, "module_main", return_value=handler):
+            with patcher:
+                code, lines, env = self.call(["scope", "show", "--run", RUN])
+        return seen, code, lines, env
+
+    def assert_stopped(self, seen, code, lines, env):
+        self.assertEqual(seen, [], "検査なしで命令を実行しない")
+        self.assertEqual((code, len(lines), env["exit"], env["ok"]), (1, 1, 1, False))
+        self.assertEqual(env["display"], [dispatch.SANITIZER_MESSAGE])
+        self.assertEqual((env["reasons"], env["next"], env["data"]), ([], [], {}))
+        self.assertNotIn("Traceback", lines[0])
+        # 段を起動していない（steps_started に B07 を足していない）
+        self.assertNotIn("B07", window.load_state(self.deps, RUN).get("steps_started", []))
+
+    def test_import_error_stops_without_running(self):
+        self.assert_stopped(*self.run_blocked(self.blocked(ImportError("no mask"))))
+
+    def test_other_exception_still_emits_envelope(self):
+        # 読み込みの途中の想定外の例外（モジュールの先頭の処理の失敗など）でも、封筒 1 行を出して止める
+        self.assert_stopped(*self.run_blocked(self.blocked(RuntimeError("secret-value-1234"))))
+
+    def test_missing_function_stops(self):
+        from report import mask
+
+        self.assert_stopped(*self.run_blocked(mock.patch.object(mask, "mask_text", None)))
+
+    def test_loader_raises_instead_of_returning_none(self):
+        with self.blocked(ImportError("no mask")):
+            with self.assertRaises(ImportError):
+                dispatch._load_sanitizer()
+
+    def test_loaded_sanitizer_is_used(self):
+        # 読み込めたときは、命令の封筒に秘匿の検査を通す（configure に渡した関数が使われる）
+        self.make_work()
+        calls = []
+
+        def fake_mask(text):
+            calls.append(text)
+            return text
+
+        def handler(argv, deps):
+            return dispatch.output.emit(dispatch.output.envelope("scope show", RUN, 0, display=["表示"]))
+
+        with mock.patch.object(dispatch, "_load_sanitizer", return_value=fake_mask):
+            with mock.patch.object(dispatch, "module_main", return_value=handler):
+                with mock.patch("sys.stdout", new=io.StringIO()):
+                    dispatch.main(["scope", "show", "--run", RUN], deps=self.deps, out=io.StringIO())
+        self.assertIn("表示", calls)
 
 
 if __name__ == "__main__":

@@ -80,7 +80,7 @@ audit-retest/
 │   ├── procedures.md        # 段ごとの手順・封筒の扱い・戻し方
 │   ├── probe.md             # probe の起動（B25・B26）・停止ファイル・承認画面
 │   ├── rules.md             # 表示の規則・承認の質問の作法・依頼への対応
-│   └── agents.md            # エージェントの使用（使わない）
+│   └── agent-roles.md       # エージェントの使用（使わない）
 └── evals/
     ├── README.md
     ├── case-01_staging_active_finding_id.md

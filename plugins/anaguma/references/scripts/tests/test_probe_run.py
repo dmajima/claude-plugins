@@ -174,11 +174,14 @@ class ScenarioBase(unittest.TestCase):
         intents = fx.rows_of("intent")
         self.assertTrue(intents)
         for intent in intents:
-            self.assertTrue(intent["url_redacted"].endswith("?q=&page="), intent["url_redacted"])
+            self.assertTrue(intent["url_redacted"].endswith("/search?q="), intent["url_redacted"])
 
     def _check_query_sent_as_planned(self, observed):
+        # 計画の URL のクエリ（B24 の形の値）をそのまま送る
         fx = observed["fx"]
-        self.assertEqual([request.target for request in fx.transport.calls], ["/search?q=%s&page=2" % pl.QUERY_CANARY])
+        self.assertEqual([request.target for request in fx.transport.calls],
+                         ["/search?" + pl.active_query("DYN-A-ERROR", "q", pl.QUERY_TOKEN)])
+        self.assertIn(pl.QUERY_CANARY, fx.transport.calls[0].target)
 
     def _check_fixed_request_headers(self, observed):
         fx = observed["fx"]

@@ -7,6 +7,7 @@
 - 診断専用の環境（端末・コンテナ・VM・別ユーザー）で実行する
 - 外への通信を許可リストで絞る。宛先は README の「依存システム」の表のとおり（診断の照会は api.osv.dev・www.cisa.gov・api.first.org の 3 つの https の 443 番と、承諾した検証環境。正本は `../scripts/core/netpolicy.py` の INTEL_HOSTS。参照資料の点検はメンテナの環境だけで使う）
 - 秘密（`~/.aws`・`~/.ssh`・トークンの環境変数）を診断の環境に置かない
+- Python の仮想環境を有効にしていない端末から Claude Code を起動する。session start は、作業フォルダと venv を作る前に、有効な仮想環境（VIRTUAL_ENV・CONDA_PREFIX）と、起動した時の PATH の空・相対の項目と、親のフォルダに pyvenv.cfg がある項目（仮想環境の bin・Scripts）を組み込みの命令だけで確かめ、どれかがあれば終了コード 13 で止める（対象の中の python や bash などを動かさないため）。仮想環境を無効にして（deactivate など）PATH を直した端末から起動し直す
 - 検証環境の側で接続元を制限し、出口の IP を固定する
 - 顧客の資産は、顧客ごとに診断専用の環境と保存先を分け、ほかの顧客や自社の作業と混ぜない。顧客のリポジトリは他社のコードなので、診断専用の環境で開く（強い推奨）。端末を暗号化し、契約の終了時に環境ごと破棄する
 - CI の環境にモデルの認証情報などの秘密があると、対象リポジトリの設定が診断側で動いたときの危険が大きい。CI は秘密を持たない専用のジョブで動かす
@@ -16,15 +17,17 @@
 ### 2.1 起動の形
 
 - 推奨: 作業領域を作業ディレクトリにして claude を起動し、対象を絶対パスで指定する（`/anaguma:audit target="<対象の絶対パス>"`）。この形なら対象の設定は読み込まれない
+- 作業領域は、対象のリポジトリとは別の空のフォルダでよい（例: ホームの下に作った `anaguma-work`）。作業領域がリポジトリの外なら、保存先はホーム側（`~/.claude/.local/plugins/anaguma/`）になる（README の「通信とデータの扱い」）
 - 診断は新しいセッションで始める。同じ会話で先に対象を読ませると、範囲を登録する段の前にモデルが対象の文言に触れる（スクリプトが「対象を読んだ」と数えるのは bb.sh の段だけ。`../safety/scope-rules.md` の 1 章）
 - 対象を作業ディレクトリにした非対話（`-p`）は、受託開発先の顧客の資産と出所不明の資産では開始しない。自分または自社の資産は、対話で確認した基準と一致するときだけ、静的・設定・依存に限って続行する（`../safety/scope-rules.md` の 9 章）
 - 基準は、対象の `.claude/`・`.mcp.json`・`.claude-plugin/`・`CLAUDE.md`・`.vscode/` の内容を正規化（改行コード・パス区切り・ファイルの順序）したハッシュ（scope.json の `config_baseline`）。更新は対話でだけ行う。CLAUDE.md を変えただけでも基準から外れ、対話での確認がもう一度要る
 - 使い捨ての CI では、基準のハッシュを CI の secrets か変数（コードの外）で渡す。workflow のファイルに書かない。基準を使わない構成として、チェックアウト先を別のディレクトリにし、作業領域で `claude -p` を起動して対象を絶対パスで指定する方法もある
 - CI（`-p`）と、`-p` での参照資料の点検（`claude -p "/anaguma:check-refs"`。点検はメンテナが必要なときに実行し、定期の実行には登録しない）では、入口のスキル（orchestrator-audit・maintain-references）の起動が権限の確認になる。入口のスキルの起動を事前承認する設定が要る（`--allowedTools Skill` と、名前で絞った `Skill(anaguma:orchestrator-audit)` で起動できた。probe の起動は事前承認しない。事前承認は安全の担保に数えない）
 - 診断（audit・retest）には権限モード auto（`--permission-mode auto`）が要る。対話のセッションも `-p` も同じ。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/anaguma/work/`）への Write が Claude Code の保護（.claude の下への書き込みの確認。sensitive file）の対象になり、Write の許可の規則（`Write(//c/Users/<ユーザー>/.claude/.local/plugins/anaguma/work/**)`）を足しても止まった。ホームの .claude の下と作業ディレクトリの .claude の下のどちらも止まり、ホームの別のフォルダは許可の規則で書けた（Claude Code 2.1.345 の `claude -p`。確認日 2026-12-11）。auto では許可の規則を足さずに診断が進んだ（Claude Code 2.1.317。確認日 2026-11-24）。対話のセッションの default・acceptEdits での確認の出方は確かめていない
+- 組織の管理の設定で auto を無効にしている環境（設定の `disableAutoMode`）では、`--permission-mode auto` を付けても default で始まる（Claude Code の公式の文書の settings の `disableAutoMode` の項。確認日 2026-12-12）。この環境は、auto が要る診断に使えない
 - auto の残余のリスク: (1) 承認の質問を経ない送信路の起動を、Claude Code の権限の確認で人が止める経路が無い（固定文 FT-S3。補うのは送信路の拒否と、承認と実施の事後の照合） (2) Claude Code が道具の呼び出しの多くを人に確かめずに通す。窓の中と封印のモードはフックが道具を絞るが、フックが働かないときは絞らない。診断は診断専用の環境で行い、同じセッションでほかの作業をしない
 - acceptEdits の `-p` で効いた許可の規則（スキルとパスの名前で絞れる）: `Skill(anaguma:orchestrator-audit)`・プラグインの references の `Read(//c/<プラグインのパス>/**)`（Windows の形。2.3）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。Skill だけを許すと、references の Read（作業ディレクトリの外）と bb.sh の Bash が権限の確認で止められる。3 つを許しても、上の作業フォルダへの Write で止まる
-- B01 は入口のスキルの起動の部品（`<プラグインのパス>/skills/orchestrator-audit/references/scripts/start/bb-start.sh`。点検は `skills/maintain-references/references/scripts/start/bb-start.sh`）で起動する。B01 を事前に許すときは、その綴りの `Bash(bash "<部品のパス>":*)` も要る（この綴りの規則は実機で未確認）
+- 最初の命令（session start）は、入口のスキルの起動の部品（`<プラグインのパス>/skills/orchestrator-audit/references/scripts/start/bb-start.sh`。点検は `skills/maintain-references/references/scripts/start/bb-start.sh`）で起動する。session start を事前に許すときは、その綴りの `Bash(bash "<部品のパス>":*)` も要る（この綴りの規則は実機で未確認）
 - 対話のセッション（CLI の対話・Desktop の Code の面）では、診断のサブエージェントは背景で動く（Claude Code の Agent の道具に前景を選ぶ欄が無い。`-p` は packet の指定で前景で動く）。スキルは完了の知らせを待ってから次へ進むので、待つ間に別の作業を頼まない（割り込むと手順が乱れ、診断が止まることがある）。背景のサブエージェントの道具の呼び出しにも窓のフックが掛かり、診断の後（窓を閉じた後）の封印のモードでは、サブエージェントの呼び出しを道具によらず止める（`../safety/window.md` の 8 章）。対象が作業ディレクトリの外にあるとき、背景のサブエージェントの対象の読み取りに許可の確認が出るか、権限のモードで決まるかは、版と権限のモードによる（2.4）
 
 ### 2.2 設定の推奨
@@ -37,7 +40,7 @@
 | 権限モード | 診断は auto で実行する（2.1）。bypassPermissions を使わない。auto の残余のリスクは 2.1 と固定文 FT-S3（README の安全機能の前提）のとおり |
 | 人の承認を代行し得るもの | 利用者が導入した mod（tool.check）・PermissionRequest のフック・AskUserQuestion などの入力を書き換えるフック（updatedInput）は、診断中は無効にするか、管理者の設定で絞る |
 | 顧客の資産 | 対象のコードと結果が AI サービスで処理されること（固定文 FT-H2）を、承諾書で顧客に確かめる |
-| Windows のリンクの評価 | ローカルのリンクから遠隔の場所への評価（SymlinkEvaluation の L2R）を無効にする（対象にネットワークの場所を指すリンクを仕込まれても、たどった時点の名前解決・SMB・NTLM の認証を起こさないため）。確かめ方と変え方は Microsoft の fsutil behavior の文書に従う（管理者の権限が要る。変更は利用者・管理者の判断で、ほかの業務への影響を確かめる）。開始前の記録（B06）はリンクの文字列でネットワークの綴りを見つけて止めるが、割り当てたネットワークドライブのドライブ文字を指すリンクは見分けられない。junction の先がさらに遠隔を指すシンボリックリンクに続く連鎖（git などのプログラムが junction をフォルダとして開く場合を含む）も、L2R の無効化で遠隔へ進まなくなる |
+| Windows のリンクの評価 | ローカルのリンクから遠隔の場所への評価（SymlinkEvaluation の L2R）を無効にする（対象にネットワークの場所を指すリンクを仕込まれても、たどった時点の名前解決・SMB・NTLM の認証を起こさないため）。確かめ方と変え方は Microsoft の fsutil behavior の文書に従う（管理者の権限が要る。変更は利用者・管理者の判断で、ほかの業務への影響を確かめる）。開始前の記録（tree snapshot）はリンクの文字列でネットワークの綴りを見つけて止めるが、割り当てたネットワークドライブのドライブ文字を指すリンクは見分けられない。junction の先がさらに遠隔を指すシンボリックリンクに続く連鎖（git などのプログラムが junction をフォルダとして開く場合を含む）も、L2R の無効化で遠隔へ進まなくなる |
 | Windows の送信 NTLM と SMB | L2R の無効化はリンクの評価だけに効き、プログラムが UNC などのパスを直接開くことには効かない。補いとして、送信 NTLM の制限（グループ ポリシーの「ネットワーク セキュリティ: NTLM を制限する: リモート サーバーへの送信 NTLM トラフィック」）と、外向きの 445 番の遮断を勧める。445 番の遮断は WebClient（WebDAV）への切り替えを塞がないので、WebDAV を使わない環境では WebClient サービスの停止も勧める（送信 NTLM の制限はどちらの経路にも効く。変更は利用者・管理者の判断で、ファイル共有などほかの業務への影響を確かめる） |
 | Windows でない OS の自動マウント | macOS などで /net の自動マウント（auto_master の /net の行。macOS では既定で有効）を使わない環境では、その行を外して無効にすることを勧める。フックと開始前の記録は /net に届く綴りを止めるが、リンクの連なりや、Claude Code の起動の場所が / か /net の下のときなど、見分けられない綴りがあるため（変更は利用者・管理者の判断） |
 
@@ -56,7 +59,7 @@
 | ask | 未確認（0.1.0 は ask を使わない） |
 | 版の読み取り | `claude --version` は Bash とフックから読めた。最小の PATH では見つからず、そのときは「版不明」と表示する |
 | Bash の道具の環境 | `-p` の default で、Bash の道具が起動した子の bash に BASH_ENV・ENV・環境の関数・SHELLOPTS・BASHOPTS・PS4 が無いことを確かめた（Windows・2.1.317・確認日 2026-11-24）。Linux・macOS は未確認 |
-| AskUserQuestion の回答の記録 | 確かめた（Windows の対話の CLI と Desktop の Code の面〔Desktop 6.28899.6・同梱の Claude Code 2.1.330〕。確認日 2026-11-30）: PreToolUse の入力に answers は無く、PostToolUse の tool_input.answers は {問の文: 回答}、tool_response は questions と answers を持つ。PreToolUse と PostToolUse の tool_use_id は同じ。auto と bypassPermissions でも質問は利用者に示され、回答を待った。モデルが PreToolUse の入力に先に書いた answers は使われなかった。ほかのフックの updatedInput の answers では、質問が利用者に示されずに、その回答が入った（併用しない。2.2 の「人の承認を代行し得るもの」）。複数選択の形: CLI は label を「, 」でつないだ 1 つの文字列（自由記入も同じ区切りで後ろに付く）、Desktop の Code の面は文字列の配列（自由記入が先頭。tool_response の answers も同じ形）。スクリプトは両方を受ける。版の更新で形や欄が変わったときは、窓の中の B12 が ANSWER_NOT_BOUND で止まるか、AskUserQuestion の呼び出しが止まる（止める側に倒れる） |
+| AskUserQuestion の回答の記録 | 確かめた（Windows の対話の CLI と Desktop の Code の面〔Desktop 6.28899.6・同梱の Claude Code 2.1.330〕。確認日 2026-11-30）: PreToolUse の入力に answers は無く、PostToolUse の tool_input.answers は {問の文: 回答}、tool_response は questions と answers を持つ。PreToolUse と PostToolUse の tool_use_id は同じ。auto と bypassPermissions でも質問は利用者に示され、回答を待った。モデルが PreToolUse の入力に先に書いた answers は使われなかった。ほかのフックの updatedInput の answers では、質問が利用者に示されずに、その回答が入った（併用しない。2.2 の「人の承認を代行し得るもの」）。複数選択の形: CLI は label を「, 」でつないだ 1 つの文字列（自由記入も同じ区切りで後ろに付く）、Desktop の Code の面は文字列の配列（自由記入が先頭。tool_response の answers も同じ形）。スクリプトは両方を受ける。版の更新で形や欄が変わったときは、窓の中の ask record が ANSWER_NOT_BOUND で止まるか、AskUserQuestion の呼び出しが止まる（止める側に倒れる） |
 | Glob の path と pattern の扱い（波括弧の展開・path と pattern のつなぎ方） | 未確認 |
 | Read の file_path の trim（先頭の空白・全角空白・BOM・タブを除いてから開くか） | `-p` の default で、モデルが先頭に空白・全角空白・BOM・タブを付けた file_path は、PreToolUse のフックに渡る前に除かれ、区切りを `\` にした絶対パスになり、その形で開いた（Windows・2.1.317・確認日 2026-11-24）。Linux・macOS は未確認 |
 | SessionStart の systemMessage の表示（封印を戻せなかった旨が利用者に見えるか） | `-p` では表示されない（text の出力にも stream-json の本文にも出ず、`--include-hook-events` のフックのイベントの中にだけある。Windows・2.1.317・確認日 2026-11-24）。対話の CLI では、会話の記録に hook_system_message として残る（Windows・確認日 2026-11-30）。Desktop の Code の面では、/clear の後の封印の持ち越しの知らせが表示されなかった（同梱の Claude Code 2.1.341・確認日 2026-12-11）。持ち越しは、最初に止められた道具の理由の文（封印の 2 行）で分かる。CLI の対話での持ち越しの知らせの表示は未確認 |
@@ -73,15 +76,16 @@
 - 対象の設定の BASH_ENV は、本プラグインのフックに限らず、Bash ツールの起動でも読まれ得る。信頼していないリポジトリを作業ディレクトリにして開くこと自体の危険である
 - 対象が同梱した実行ファイル（`.venv` の python など）と、対象の設定による PATH・環境変数の差し替えへの対策は、作業ディレクトリの分離・開始前の検査・記録した python だけを使うことである
 - PATH の整え: bb.sh・setup_venv.sh・teardown_venv.sh は、最初の外部の命令の前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の項目を除く。フック（guard.sh・seal.sh）は、これに加えてフックの入力の cwd の下の項目も除く（作業ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに置かれた date・sha256sum・python3 などを動かさない）。下にあるかは綴りで比べる（Windows と macOS は大文字と小文字を区別しない。Git Bash では、その場所に cd した後の綴りも比べる）。根（/・ドライブの根）とホーム（とその上の場所）は除く基準にしない（作業ディレクトリが根やホームのときに PATH の項目を全部除かないため。Windows では利用者ごとの Python がホームの下にあるため）。項目が残らなければ PATH を /dev/null にする（空の PATH は作業ディレクトリを探す）。リンクなどの別の綴りで作業ディレクトリの中を指す項目は除けないことがあるので、対象の中のフォルダを PATH に入れない
-- bb.sh を起動する Bash の道具の環境に BASH_ENV などがあれば、B03 は窓を開かない。窓を開く前に入り込んだ環境の不備を見つけるためのもので、敵対への備えではない
+- 端末の PATH の先頭に対象の中の bash などがある場合は、プラグインの確かめより先にそれが使われるため、止められない。対象の中のフォルダを PATH に入れた端末から Claude Code を起動しない（session start の仮想環境と PATH の確かめは 1 章）
+- bb.sh を起動する Bash の道具の環境に BASH_ENV などがあれば、canary check は窓を開かない。窓を開く前に入り込んだ環境の不備を見つけるためのもので、敵対への備えではない
 
 ### 2.6 Claude Desktop（Code の面）
 
 | 項目 | 内容 |
 |---|---|
-| 使える面 | 0.1.0 で使えるのは、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。Cowork（クラウドの形と、手元の仮想マシンの形の両方）とチャットは対象の外で、検出して止める。シェルの道具（Bash・PowerShell の 2 つの名前だけを数える。Cowork の mcp__workspace__bash は数えない）が無い面は、入口のスキルが FT-SF1 だけを出して終える。シェルの道具があっても、クラウドのセッション（CLAUDE_CODE_REMOTE が true）と、入口の値（CLAUDE_CODE_ENTRYPOINT）が cli・sdk-cli・claude-desktop のどれでもない面（値が無いときと、IDE の拡張・Code の面の SSH のセッションなどの確かめていない面を含む）は、session start（B01）か canary check（B03）が SURFACE_UNSUPPORTED で止める（`../safety/window.md` の 11 章）。Code の面の WSL のセッションは対象の外（プラグインを使えない） |
-| Code の面で観測したこと | Windows・Desktop 6.28899.6・同梱の Claude Code 2.1.330（確認日 2026-11-30）: 入口の値は claude-desktop、CLAUDE_CODE_SESSION_ATTENDED は 1。フックは端末の Git Bash で動き、フックの cwd・CLAUDE_PROJECT_DIR・入力の cwd は、セッションで開いたフォルダの根。HOME は USERPROFILE と同じ値（空の HOME は見ていない）。権限のモードの既定は、利用者の設定の既定のモード（観測では auto。auto の扱いは 2.2 の「権限モード」）。Desktop だけの道具 mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up をモデルが自分で呼ぶ（フックの環境の入口の値が claude-desktop のときだけ、窓の中と封印のモードで通す。ほかの面〔CLI など〕では許可名の外として止める。`../safety/window.md` の 3 章）。アップロードしたプラグインは、同梱の Claude Code 2.1.341 の観測（確認日 2026-12-11）では `~/.claude/plugins/synced/` の下に同期され、CLI のセッションでも有効になった（2 つが有効だと診断は窓を開かずに止まるので、片方だけを有効にする。README の「導入手順」の E） |
-| ホーム（Windows） | Windows（Git Bash・Cygwin）では、ホーム側の基点は USERPROFILE の下（`<USERPROFILE>/.claude/.local/plugins/anaguma`）だけを使い、HOME の値は見ない（python の Path.home() と同じ場所。Git Bash は、Windows の親から受け取った空の HOME を作業ディレクトリの下の綴りに変えるため）。USERPROFILE が空かフォルダとして無ければ、ホームを確かめられないとして、bb.sh は止め（終了コード 13）、フックは何もしない（canary check〔B03〕は窓を開かない）。フック（hooks.json の一段目・guard.sh・seal.sh・guard.py）と bb.sh は同じ規則。macOS・Linux では、ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・フックの入力の cwd の下にあって同じでないと、フックは判定の部品を起動しない（ホームの上のフォルダ〔/Users・/home など〕で起動すると窓が開かず、窓の中の道具の呼び出しも止まるので、ホーム・ホームの下のフォルダ・/ で起動する。Windows には当てない）。Windows でない OS は今のまま（HOME。空なら同じ扱い） |
+| 使える面 | 0.1.0 で使えるのは、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。Cowork（クラウドの形と、手元の仮想マシンの形の両方）とチャットは対象の外で、検出して止める。シェルの道具（Bash・PowerShell の 2 つの名前だけを数える。Cowork の mcp__workspace__bash は数えない）が無い面は、入口のスキルが FT-SF1 だけを出して終える。シェルの道具があっても、クラウドのセッション（CLAUDE_CODE_REMOTE が true）と、入口の値（CLAUDE_CODE_ENTRYPOINT）が cli・sdk-cli・claude-desktop のどれでもない面（値が無いときと、IDE の拡張・Code の面の SSH のセッションなどの確かめていない面を含む）は、session start か canary check が SURFACE_UNSUPPORTED で止める（`../safety/window.md` の 11 章）。Code の面の WSL のセッションは対象の外（プラグインを使えない） |
+| Code の面で観測したこと | Windows・Desktop 6.28899.6・同梱の Claude Code 2.1.330（確認日 2026-11-30）: 入口の値は claude-desktop、CLAUDE_CODE_SESSION_ATTENDED は 1。フックは端末の Git Bash で動き、フックの cwd・CLAUDE_PROJECT_DIR・入力の cwd は、セッションで開いたフォルダの根。HOME は USERPROFILE と同じ値（空の HOME は見ていない）。権限のモードの既定は、利用者の設定の既定のモード（観測では auto。auto の扱いは 2.2 の「権限モード」）。Desktop だけの道具 mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up をモデルが自分で呼ぶ（フックの環境の入口の値が claude-desktop のときだけ、窓の中と封印のモードで通す。ほかの面〔CLI など〕では許可名の外として止める。`../safety/window.md` の 3 章）。アップロードしたプラグインは、同梱の Claude Code 2.1.341 の観測（確認日 2026-12-11）では `~/.claude/plugins/synced/` の下に同期され、CLI のセッションでも有効になった（2 つが有効だと canary check が診断区間を開かずに続け、検証環境への動的確認をしないので、片方だけを有効にする。README の「導入手順」の E） |
+| ホーム（Windows） | Windows（Git Bash・Cygwin）では、ホーム側の基点は USERPROFILE の下（`<USERPROFILE>/.claude/.local/plugins/anaguma`）だけを使い、HOME の値は見ない（python の Path.home() と同じ場所。Git Bash は、Windows の親から受け取った空の HOME を作業ディレクトリの下の綴りに変えるため）。USERPROFILE が空かフォルダとして無ければ、ホームを確かめられないとして、bb.sh は止め（終了コード 13）、フックは何もしない（canary check は窓を開かない）。フック（hooks.json の一段目・guard.sh・seal.sh・guard.py）と bb.sh は同じ規則。macOS・Linux では、ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・フックの入力の cwd の下にあって同じでないと、フックは判定の部品を起動しない（ホームの上のフォルダ〔/Users・/home など〕で起動すると窓が開かず、窓の中の道具の呼び出しも止まるので、ホーム・ホームの下のフォルダ・/ で起動する。Windows には当てない）。Windows でない OS は今のまま（HOME。空なら同じ扱い） |
 
 ### 2.7 Claude Code の更新と版
 
@@ -99,7 +103,25 @@ Claude Code の版によって振る舞いが変わる所（/clear の形・フ�
 
 ## 4. 所有確認のトークンを置く
 
-- 自分または自社の資産の公開アドレスの検証環境で active な確認を行うには、配信元に well-known のトークンを置く。置き場所と 5 行の中身は bb.sh（B10）が表示する（`../safety/scope-rules.md` の 7 章）
+- 自分または自社の資産の公開アドレスの検証環境で active な確認を行うには、配信元に well-known のトークンを置く。置き場所と 5 行の中身は bb.sh（scope token）が表示する（`../safety/scope-rules.md` の 7 章）
 - トークンは期限 90 日以内で、期限の内は再利用する。個人情報を含めない
 - 置けなければ passive な確認だけになる（active は未実施。OWNERSHIP_UNVERIFIED）
 - 受託開発先の顧客の環境には置かない（顧客の環境の動的確認は行わない）
+
+## 5. retest の初回の準備
+
+`/anaguma:retest` は、直した後のコードの静的な再検査を準備なしで行う。自分または自社の検証環境（local・staging）への動的確認（GET・HEAD だけ）もするときは、最初の retest で動的環境を登録する（`../safety/env-classes.md` の 4 章）。登録の順と、用意するものは次のとおり。
+
+| 順 | 聞かれること | 用意するもの |
+|---|---|---|
+| 1 | 宛先の入力（1 メッセージ） | 検証環境の URL（http か https の 1 つ）。任意で、本番のホスト（書いたホストには送らない）・許可するアドレスの範囲（プライベートアドレスの検証環境は CIDR）・版の取り方。検証環境が無いときと、静的の再検査だけでよいときは、登録しないと答える（静的の再検査だけで進む） |
+| 2 | 質問（1 回目） | そのホストの OS・Web サーバの設定を自社の担当者が変更できるか（できる / 一部だけ / できない・分からない。最後の答えでは登録せず、動的確認を行わない）と、環境の条件（本番データの複製を含まず、実在の外部連携先に接続せず、本番とデータ・認証情報を共有していないか）。公開アドレスなら所有確認の方法も聞かれる |
+| 3 | 質問（2 回目。1 回目で「一部だけ」と答えたときだけ） | 前段の層（マネージド・SaaS・WAF・CDN）の有無と、関与する第三者（運用委託・取引先やグループ会社の環境） |
+| 4 | 検証環境の承諾の記録（1 メッセージ） | 承諾者の役割・承諾の根拠の識別子（稟議・チケット・契約書の番号など。自社が単独で管理する検証環境に限り「参照なし（自己申告）」と書ける）・開始と終了の日付・時間帯（任意）。氏名は書かず役割で書く |
+| 5 | 所有確認のトークン（公開アドレスで「これから配置」と答えたとき） | bb.sh が示す置き場所に 5 行のトークンを置く（4 章） |
+| 6 | 計画の承認 | 計画を作ってから 10 分（600 秒）以内に答える。過ぎると、その実行では動的確認を行わず、静的の再検査を続ける |
+
+- 版の取り方は「header 応答ヘッダの名前 正規表現」か「path / で始まる経路 正規表現」で書く（例: `header X-App-Version (.+)`）。最初の組（組が無ければ一致の全体）が版の識別子になる。認証・セッションの値を運ぶヘッダ（Set-Cookie・Authorization など）からは取らない。書かなければ版の確認は申告のみで、動的確認で解消しても確度は「再現済み」にならない
+- local（ループバック。自分が端末で起動したプロセスで、転送ではないもの）は、登録の質問を出さない。local の申告は計画の承認で 1 回記録する
+- 受託開発先の顧客の環境と本番相当の環境は、動的確認を行わない（静的の再検査で判定する）。SQL 注入とパス・トラバーサルは、検証環境でも動的に確かめず、静的の再検査で判定する
+- 質問（AskUserQuestion）の回数は、初回の local 以外で 2 回（3 の質問を出したときは 3 回）。宛先と承諾の入力とトークンの返事は、回数に数えない

@@ -1,6 +1,6 @@
 # 実行手順
 
-このファイルはスキル `orchestrator-audit` の実行手順の全体を定める。段ごとの順は [flow-audit.md](flow-audit.md)・[flow-retest.md](flow-retest.md)、封筒の扱いは [envelope.md](envelope.md)、道具の作法は [tools-in-window.md](tools-in-window.md)、下位のスキルへの引き渡しは [handoff.md](handoff.md)、エージェントは [agents.md](agents.md) に置く。
+このファイルはスキル `orchestrator-audit` の実行手順の全体を定める。段ごとの順は [flow-audit.md](flow-audit.md)・[flow-retest.md](flow-retest.md)、封筒の扱いは [envelope.md](envelope.md)、道具の作法は [tools-in-window.md](tools-in-window.md)、下位のスキルへの引き渡しは [handoff.md](handoff.md)、エージェントは [agent-roles.md](agent-roles.md) に置く。
 
 > 環境構築（venv）は bb.sh の B01 が行う（`${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/`）。本スキルは venv を作らず、python を直接起動しない。
 

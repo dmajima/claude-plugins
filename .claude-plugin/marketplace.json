@@ -12,7 +12,7 @@
     {
       "name": "anaguma",
       "source": "./plugins/anaguma",
-      "description": "自社と、書面の承諾がある顧客のコード・依存・設定を防御的にセキュリティ診断するプラグイン（それ以外の第三者の資産の試験〔報奨金制度を含む〕には使わない）",
+      "description": "自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別）",
       "category": "security",
       "author": {
         "name": "dmajima"
@@ -20,12 +20,16 @@
       "keywords": [
         "security",
         "security-audit",
+        "vulnerability",
         "static-analysis",
         "dependency-audit",
         "cve",
+        "osv",
+        "cwe",
+        "owasp",
         "configuration-audit",
         "ipa",
-        "regression-test",
+        "retest",
         "defensive",
         "japanese"
       ]

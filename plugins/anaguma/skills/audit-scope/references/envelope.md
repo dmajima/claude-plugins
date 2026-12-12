@@ -72,6 +72,7 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 | 終了コード 1・2・12・13 | `audit-scope <段>: 停止（終了コード <n>）` | 封筒の `exit` |
 | 利用者が中止を求めた・AskUserQuestion を退けた | `audit-scope <段>: 停止（利用者の中止）` | — |
 | フックが止めた | `audit-scope <段>: 停止（フックが止めた）` | — |
+| Claude Code の権限の仕組みが道具の呼び出しを許可しなかった（利用者が確認を断った・権限の設定が拒んだ） | `audit-scope <段>: 停止（許可されなかった）` | — |
 | 段の手順の外の命令が `next` に出た（例: confirm・approve の段の step=env、env の段の plan make・ask make --step approve・retest・probe） | `audit-scope <段>: 停止（段の外の手順）` | — |
 | 呼ばれた段の前提がそろっていない | `audit-scope <段>: 停止（前提の不足）` | — |
 

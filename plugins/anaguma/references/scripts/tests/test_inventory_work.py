@@ -112,6 +112,87 @@ class BudgetTable(unittest.TestCase):
         self.assertEqual(data["packet"]["attempt"], expect["attempt"])
 
 
+NO_REPORT_TEXT = "この実行の報告書は作られません"
+
+
+def assert_limit_screen(case, env):
+    """LIMIT_EXCEEDED の画面（3 要素の行）: 影響の行が、この実行の報告書を作らないことで終わり、次の手段の行が範囲の絞り方
+    （areas= と target=）と新しいセッションでの再実行を言う"""
+    case.assertEqual(env["stop"]["code"], "LIMIT_EXCEEDED")
+    impact = [line for line in env["display"] if line.startswith("影響: ")]
+    nexts = [line for line in env["display"] if line.startswith("次の手段: ")]
+    case.assertEqual(len(impact), 1, env["display"])
+    case.assertTrue(impact[0].endswith(NO_REPORT_TEXT), impact[0])
+    case.assertEqual(len(nexts), 1, env["display"])
+    for piece in ("areas=static", "target=", "新しいセッションで再実行"):
+        case.assertIn(piece, nexts[0])
+
+
+class LimitScreen(unittest.TestCase):
+    """上限の停止の画面は、報告書が作られないことと、範囲の絞り方を言う。影響の文は起きた事実（使った回数・「未完了」の数）で、
+    「超えます」の予告の形にしない"""
+
+    def setUp(self):
+        self.home = support.TempHome()
+
+    def tearDown(self):
+        self.home.close()
+
+    def files(self, count):
+        return dict(("src/f%02d.py" % i, "x = %d\n" % i) for i in range(count))
+
+    def test_agents_limit_after_launches(self):
+        prepare(self.home, self.files(3), areas=("static",))
+        limits = {"agents": 3, "retries": 10, "packet_files": 1}
+        self.assertEqual(next_cmd(self.home, limits)[0], 0)
+        self.assertEqual(retry_cmd(self.home, "p0001", limits)[0], 0)
+        self.assertEqual(next_cmd(self.home, limits)[0], 0)
+        code, env = next_cmd(self.home, limits)
+        self.assertEqual(code, 10)
+        assert_limit_screen(self, env)
+        impact = env["stop"]["impact"]
+        self.assertIn("上限（3 回）に達したため", impact)
+        self.assertIn("エージェントの起動 3 回・再試行 1 回", impact)
+        self.assertIn("packet 1 件を「未完了」", impact)
+        self.assertNotIn("超えます", impact)
+        # 止めた後の呼び出し（work.json の limit が残る）も同じ画面
+        code, again = next_cmd(self.home, limits)
+        self.assertEqual(code, 10)
+        assert_limit_screen(self, again)
+
+    def test_plan_over_limit_issues_nothing(self):
+        prepare(self.home, self.files(4), areas=("static",))
+        code, env = next_cmd(self.home, {"agents": 3, "packet_files": 1})
+        self.assertEqual(code, 10)
+        assert_limit_screen(self, env)
+        impact = env["stop"]["impact"]
+        self.assertIn("計画した packet の数（4 件）", impact)
+        self.assertIn("packet 4 件を「未完了」として、1 件も発行せずに止めました", impact)
+
+    def test_retry_limits(self):
+        prepare(self.home, self.files(1), areas=("static",))
+        limits = {"agents": 5, "packet_files": 1}
+        next_cmd(self.home, limits)
+        retry_cmd(self.home, "p0001", limits)
+        code, env = retry_cmd(self.home, "p0001", limits)
+        self.assertEqual(code, 10)
+        assert_limit_screen(self, env)
+        self.assertIn("1 つの packet の再発行の回数が上限（1 回）に達したため", env["stop"]["impact"])
+
+    def test_incomplete_inventory(self):
+        self.home.write_files(SAMPLE)
+        self.home.write_state()
+        code, env = support.capture(inventory.main, ["inventory", "scan", "--run", RUN], self.home.deps, limits={"files": 1})
+        self.assertEqual(code, 10)
+        assert_limit_screen(self, env)
+        self.home.register_plan(inventory_sha256=env["data"]["inventory_sha256"])
+        for _ in range(2):
+            code, env = next_cmd(self.home)
+            self.assertEqual(code, 10)
+            assert_limit_screen(self, env)
+            self.assertIn("packet を発行せずに止めました", env["stop"]["impact"])
+
+
 class Flow(unittest.TestCase):
     """B16 の順（静的 → 設定 → 依存 → 検証 → done）・packet の中身・next の命令。"""
 

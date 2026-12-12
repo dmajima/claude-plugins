@@ -36,7 +36,7 @@ Claude エージェント（スキル・コマンド・4 つのエージェン�
 | 技術的な限界と確かめていないことを示す | `ops/limits.md` | `safety/window.md` |
 | 実行環境と設定を整える | `ops/env-guide.md` | — |
 | リリースの前に Claude Code の振る舞いを確かめる（メンテナ） | `ops/release-checks.md` | `ops/check-refs.md` |
-| 参照資料の点検（`/anaguma:check-refs`。メンテナが必要なときに実行） | `ops/check-refs.md` | `knowledge/sources.json` |
+| 参照資料の点検（`/anaguma:check-refs`。メンテナが必要なときに実行） | `ops/check-refs.md` | `knowledge/maintenance.md` → `knowledge/sources.json` |
 | 上流からの取り込み・帰属を確かめる | `provenance/CLAUDE.md` | `provenance/provenance.json` → `licenses/CLAUDE.md` |
 
 ## ディレクトリ構成

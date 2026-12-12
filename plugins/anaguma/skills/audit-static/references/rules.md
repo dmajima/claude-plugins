@@ -1,6 +1,6 @@
 # 規則（audit-static）
 
-`audit-static` のループの中で守る規則。手順は [procedures.md](procedures.md)、エージェントの段は [agents.md](agents.md) を参照する。正本はスクリプト（`${CLAUDE_PLUGIN_ROOT}/references/scripts/`）と、プラグインの `references/` の規則（`verify/gate.md`・`verify/agent-output.md`・`severity/confidence.md`）であり、本書と食い違えばそちらが正。
+`audit-static` のループの中で守る規則。手順は [procedures.md](procedures.md)、エージェントの段は [agent-roles.md](agent-roles.md) を参照する。正本はスクリプト（`${CLAUDE_PLUGIN_ROOT}/references/scripts/`）と、プラグインの `references/` の規則（`verify/gate.md`・`verify/agent-output.md`・`severity/confidence.md`）であり、本書と食い違えばそちらが正。
 
 ## 1. データと指示
 

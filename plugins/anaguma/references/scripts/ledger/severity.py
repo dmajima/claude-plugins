@@ -25,6 +25,9 @@ NON_LEVELS = ("unclassified", "unrated")
 ALL_LEVELS = LEVELS + NON_LEVELS
 LABELS = {"critical": "Critical", "high": "High", "medium": "Medium", "low": "Low", "unclassified": "未分類", "unrated": "未評価"}
 _RANK = {"unrated": 0, "unclassified": 0, "low": 1, "medium": 2, "high": 3, "critical": 4}
+# 並べるときの重さ（priority_key と受容の確認の並び）。未分類・未評価は重大度が分からないので低く付けない（High 以上の後、Medium と Low
+# より前）。一覧の外の値も未評価と同じ。段の比べ（rank・at_least）は変えない
+_ORDER = {"critical": 5, "high": 4, "unclassified": 3, "unrated": 3, "medium": 2, "low": 1}
 INPUT_AXES = ("base_risk", "exposure", "data_class")
 BASE_RISKS = ("high", "mid", "low")
 EXPOSURES = ("public_unauth", "public_auth", "internal", "unknown")
@@ -59,6 +62,16 @@ def at_least(level, threshold):
     if level in NON_LEVELS or level not in _RANK:
         return False
     return _RANK[level] >= _RANK[threshold]
+
+
+def order_rank(level):
+    """並べるときの重さ（高いほど先。未分類・未評価と一覧の外の値は High の後・Medium の前）"""
+    return _ORDER.get(level, _ORDER["unrated"])
+
+
+def rated(level):
+    """段の決まった重大度（Critical・High・Medium・Low）か。未分類・未評価・一覧の外・無いときは偽"""
+    return level in LEVELS
 
 
 def _ids(items):
@@ -213,10 +226,10 @@ def from_advisory(advisory):
 
 
 def priority_key(finding):
-    """並び順（KEV → EPSS → 重大度）〔spec 7.2〕。優先度は軸にしない（並べるだけ）"""
+    """並び順（KEV → EPSS → 重大度）〔spec 7.2〕。優先度は軸にしない（並べるだけ）。重大度は order_rank の順（未分類・未評価は Low より前）"""
     source = finding.get("source") or {}
     kev = 0 if (source.get("kev") or {}).get("listed") else 1
     epss = (source.get("epss") or {}).get("score")
     score = -(epss if isinstance(epss, (int, float)) and not isinstance(epss, bool) else -1.0)
     level = (finding.get("severity") or {}).get("level")
-    return (kev, score, -rank(level), finding.get("finding_id") or "")
+    return (kev, score, -order_rank(level), finding.get("finding_id") or "")

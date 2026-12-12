@@ -38,8 +38,8 @@ from stubs import replay_server as rs  # noqa: E402
 
 TABLE = "ac10_l2_ownership.json"
 ACTIVE_PATH = "/search"
-# 能動の要求の値（中立の値。値の作り方は B24 のもので、ここでは所有確認の効き目だけを見る）
-ACTIVE_QUERY = "q=bbownershipcheck01"
+# 能動の要求のクエリ（B24 と同じ形。送信路は B24 の形でない能動の値を送らない。ここでは所有確認の効き目だけを見る）
+ACTIVE_QUERY = probe_testlib.active_query("DYN-A-XSS-REFL", "q")
 OTHER_HOST = "other.example.com"
 # 一致しない nonce（乱数はまれに個人情報の数字だけの形に当たって withheld になるので、数字を含まない決まった値にする。LD-136）
 OTHER_NONCE = "fedcba" * 5 + "fe"

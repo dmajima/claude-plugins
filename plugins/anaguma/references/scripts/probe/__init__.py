@@ -6,8 +6,9 @@
 # - PID ファイル: 窓があれば control/{sid}/probe.pid、窓の無い local は work/{run_id}/probe.pid（4.1）
 # - 実行の材料（Context）: state.json・範囲・計画・承認・承諾。判定に効くファイルは登録簿と一致するものだけを使う（INV-49）
 # - 承認した plan_hash の範囲（計画の値なら計画の dynamic、変種の値なら変種の指摘に絞った dynamic）
-# - 送る前の門（gate）: 計画・承認の束縛（SC-7 の R-3）・範囲・資産区分（顧客は送らない）・環境区分（production は送らない）・
-#   対話（非対話は送らない）・承諾・local の申告。どれか 1 つでも欠ければ送らない（fail-closed）
+# - 送る前の門（gate）: 面（クラウドのセッション・入口の値が一覧に無い面は送らない）・計画・承認の束縛（SC-7 の R-3）・範囲・
+#   資産区分（顧客は送らない）・環境区分（production は送らない）・対話（非対話は送らない）・承諾・local の申告。どれか 1 つでも
+#   欠ければ送らない（fail-closed）
 # ネットワークを使わない（INV-39。送信は probe_net だけ）。書き込みは core/safe_io と scope・runlog の関数だけを通す
 import sys
 
@@ -19,11 +20,16 @@ if hasattr(sys.stderr, "reconfigure"):
 import os
 
 import scope as scope_common
-from core import BBError, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema, window
+from core import BBError, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema, surface, window
 from scope import consent as consent_mod
 from scope import plan as plan_mod
 from scope import scope_guard
 
+# B25・B26 の面の照らし直し（送るかどうかは送信路が単独で決める）。B01 の bash の段（bb.sh の bb_is_remote・
+# bb_entry_supported）と同じ規則で、この処理の環境（bb.sh を起動したシェルの道具の環境を受け継ぐ）の CLAUDE_CODE_REMOTE と
+# CLAUDE_CODE_ENTRYPOINT を照らし直し、対応の外の面なら送らない（B01・B03 の後に環境が変わった実行も止める）
+SURFACE_CODE = "SURFACE_UNSUPPORTED"
+ENTRYPOINT_ENV = "CLAUDE_CODE_ENTRYPOINT"
 NONCE_TTL_S = 300
 RESULTS_NAME = "probe-results.json"
 RESULTS_SCHEMA = "bb.probe-results/1"
@@ -209,10 +215,29 @@ class Gate(object):
         return not self.codes
 
 
+def surface_problem(deps):
+    """対応の外の面なら細目（remote: CLAUDE_CODE_REMOTE がクラウドの印・entrypoint: 入口の値が面の表の cli と desktop-code の
+    entrypoints に無い〔無い・空を含む。完全一致で比べる〕・profiles: 面の表を読めない）。通してよければ None"""
+    env = deps.env if isinstance(getattr(deps, "env", None), dict) else {}
+    try:
+        profiles = surface.load_profiles()
+    except BBError:
+        return "profiles"
+    if surface.is_remote(env.get(surface.remote_env_name(profiles)), profiles):
+        return "remote"
+    entry = env.get(ENTRYPOINT_ENV)
+    if not isinstance(entry, str) or entry not in profiles.host_entrypoints():
+        return "entrypoint"
+    return None
+
+
 def gate(ctx, plan_hash):
-    """計画・承認・範囲・資産区分・環境区分・対話・承諾を確かめる（どれも欠けていなければ送ってよい）。
+    """面・計画・承認・範囲・資産区分・環境区分・対話・承諾を確かめる（どれも欠けていなければ送ってよい）。
     承認は確かめるだけで使わない（使い捨ての印は送る直前に scope_guard.consume_approval が書く）"""
     deps = ctx.deps
+    problem = surface_problem(deps)
+    if problem is not None:
+        return Gate([SURFACE_CODE], "surface_" + problem)
     if ctx.plan is None:
         return Gate(["NOT_APPROVED"], "plan_" + str(ctx.plan_status))
     if ctx.plan.get("mode") not in ("retest", "scope") or not isinstance(ctx.plan.get("dynamic"), dict):

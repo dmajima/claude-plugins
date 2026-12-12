@@ -15,7 +15,8 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
-from core import output, paths, reasons  # noqa: E402
+from core import netpolicy, output, paths, reasons  # noqa: E402
+from scope import ask  # noqa: E402
 
 
 def entry(code, order, stage="item", since="0.1.0", impact=None, details=None):
@@ -244,6 +245,21 @@ class DisplayText(unittest.TestCase):
 
     def test_arg_invalid_names_the_audit_list(self):
         self.assertTrue(self.book.get("ARG_INVALID")["next"].startswith("audit の有効な引数: "))
+
+    def test_lookup_failed_names_the_destinations_and_the_choice(self):
+        # 依存の照会の失敗の次の手段は、続けて失敗するときの打つ手（宛先へ直接出られる環境・照会せず実行）を、本体の宛先
+        # （netpolicy.INTEL_HOSTS）と承認の選択肢の名と同じ綴りで示す。0.1.0 の照会はプロキシと独自の CA に対応しないので、
+        # それらの設定と証明書の検証を外すことは勧めない
+        text = self.book.get("LOOKUP_FAILED")["next"]
+        self.assertIn("・".join(netpolicy.INTEL_HOSTS) + " の 443 番", text)
+        plan_doc = {"mode": "audit", "intel": {"query": True, "destinations": list(netpolicy.INTEL_HOSTS), "public_count": 1}}
+        labels = [item["label"] for item, code in ask._approval_option_texts(plan_doc, "r0123456", False) if code == "run_without_intel"]
+        self.assertEqual(len(labels), 1)
+        self.assertIn("承認で「%s」を選ぶ" % labels[0].split("（", 1)[0], text)
+        self.assertIn("プロキシと独自の CA に対応しない", text)
+        for word in ("検証を外", "無効に", "環境変数", "設定して", "設定する"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, text)
 
 
 class Envelope(unittest.TestCase):

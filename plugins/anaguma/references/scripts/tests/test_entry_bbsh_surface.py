@@ -565,20 +565,51 @@ class SafePath(ShBase):
             return "/" + match.group(1).lower() + (match.group(2) or "/")
         return text
 
-    def harness(self, script, entries):
+    def harness(self, script, entries, prelude=""):
         """script の PATH の整えの写しを取り出し、PATH を entries（bash の綴り）にして関数を呼んだ後の PATH を 1 行で出す小さな
-        bash（引数は除く場所）"""
+        bash（引数は除く場所。prelude は関数を呼ぶ前に足す行）"""
         block = path_block(script)
         self.assertIsNotNone(block, script)
         body = block[:block.rindex(BLOCK_TAIL)]
-        lines = [body, "PATH='%s'" % ":".join(entries), 'sp_safe_path "$@"', 'printf "%s\\n" "$PATH"']
+        lines = [body, prelude, "PATH='%s'" % ":".join(entries), 'sp_safe_path "$@"', 'printf "%s\\n" "$PATH"']
         return self.write(os.path.join(self.tmp, "harness-%s.sh" % os.path.basename(script)), "\n".join(lines) + "\n")
 
-    def run_harness(self, script, entries, *skips, env=None):
-        code, lines, stderr = self.run_sh(self.harness(script, entries), *skips, cwd=self.tmp, env=env)
+    def run_harness(self, script, entries, *skips, env=None, prelude=""):
+        code, lines, stderr = self.run_sh(self.harness(script, entries, prelude), *skips, cwd=self.tmp, env=env)
         self.assertEqual(code, 0, stderr)
         self.assertEqual(len(lines), 1, lines)
         return lines[0]
+
+    def physical(self, path):
+        """bash で path に cd -P した後の綴り"""
+        done = subprocess.run([BASH, "-c", 'cd -P -- "$1" && printf "%s" "$PWD"', "bash", safe_io.to_slash(path)], env=self.env,
+                              stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        return done.stdout
+
+    def test_physical_spellings_on_every_os(self):
+        # すべての OS で、除く場所を子のシェルで cd した後の綴り（論理と物理）を足して比べる。MSYS・Cygwin でない OS の形を、OSTYPE を
+        # linux-gnu にして確かめる: リンク（Windows は junction）の先の物理の綴りの項目と、.. を含む綴りの場所の下の項目を除く
+        real = os.path.join(self.tmp, "real")
+        os.makedirs(os.path.join(real, "bin"))
+        link = os.path.join(self.tmp, "link")
+        link_dir(real, link)
+        other = os.path.join(self.tmp, "tools", "bin")
+        os.makedirs(other)
+        try:
+            real_bin = self.physical(os.path.join(real, "bin"))
+            other_bin = self.physical(other)
+            rows = (("link", safe_io.to_slash(link)), ("dot_dot", safe_io.to_slash(os.path.join(real, "bin")) + "/.."))
+            for script in (BB, SETUP, TEARDOWN):
+                for row_id, skip in rows:
+                    with self.subTest(script=os.path.basename(script), row=row_id):
+                        got = self.run_harness(script, [real_bin, other_bin], skip, prelude="OSTYPE=linux-gnu")
+                        self.assertEqual(got, other_bin)
+        finally:
+            if os.name == "nt":
+                os.rmdir(link)
+            else:
+                os.remove(link)
 
     def test_three_copies_are_the_same(self):
         blocks = [path_block(script) for script in (BB, SETUP, TEARDOWN)]
@@ -699,6 +730,230 @@ class SafePath(ShBase):
         self.assertEqual((code, lines), (0, []), stderr)
         self.assertFalse(os.path.exists(os.path.join(folder, ".venv")))
         self.assertEqual(self.ran_names(), [])
+
+
+class PythonEnv(ShBase):
+    """B01 は venv を作る前に、有効な Python の仮想環境（VIRTUAL_ENV・CONDA_PREFIX）と、起動した時の PATH の空・相対の項目・仮想環境の中の
+    項目（親のフォルダに pyvenv.cfg がある項目）を組み込みだけで確かめ、あれば作業フォルダを作らずに止める（終了コード 13・BB_MSG_PYENV・
+    data.python_env に種類）。そこに置いた偽の命令（python3・bash など）は動かない"""
+
+    def setUp(self):
+        ShBase.setUp(self)
+        self.ran = os.path.join(self.tmp, "fake-ran")
+        self.real_path = envpolicy.get("PATH") or os.environ.get("PATH", "")
+
+    def ran_names(self):
+        if not os.path.exists(self.ran):
+            return []
+        with open(self.ran, "r", encoding="utf-8") as handle:
+            return handle.read().split()
+
+    def fakes(self, folder):
+        os.makedirs(folder, exist_ok=True)
+        for name in FAKES + ("bash", "sh"):
+            script = self.write(os.path.join(folder, name), '#!/bin/sh\nprintf "%%s\\n" "%s" >>"%s"\nexit 1\n' % (name, safe_io.to_slash(self.ran)))
+            os.chmod(script, 0o755)
+        return folder
+
+    def venv_bin(self, root):
+        """root/.venv（pyvenv.cfg と、偽の命令を置いた bin か Scripts）を作り、bin か Scripts の場所を返す"""
+        venv = os.path.join(root, ".venv")
+        self.write(os.path.join(venv, "pyvenv.cfg"), "home = /usr/bin\ninclude-system-site-packages = false\n")
+        return self.fakes(os.path.join(venv, "Scripts" if os.name == "nt" else "bin"))
+
+    def assert_stopped(self, kind, env, script=BB):
+        code, envelope = self.bb(*START, env=env, script=script)
+        self.assertEqual((code, envelope["display"], envelope["data"]), (13, [bb_constant("BB_MSG_PYENV")], {"python_env": kind}))
+        self.assertIsNone(envelope["run_id"])
+        self.assertFalse(os.path.exists(os.path.join(self.home_base, "work")))
+        self.assertEqual(self.ran_names(), [])
+
+    def test_active_virtual_environment(self):
+        for name, kind in (("VIRTUAL_ENV", "virtual_env"), ("CONDA_PREFIX", "conda_prefix")):
+            with self.subTest(name=name):
+                self.assert_stopped(kind, dict(self.env, **{name: safe_io.to_slash(os.path.join(self.tmp, "some-env"))}))
+
+    def test_target_venv_outside_the_working_directory_is_first_in_path(self):
+        # 対象の .venv を有効にした端末から、作業領域（cwd）で起動した形。cwd の外なので PATH の整えでは除かれない
+        folder = self.venv_bin(os.path.join(self.tmp, "target-repo"))
+        self.assert_stopped("path_venv", dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(folder), self.real_path])))
+        # PATH の途中にあっても同じ
+        self.assert_stopped("path_venv", dict(self.env, PATH=os.pathsep.join([self.real_path, safe_io.to_slash(folder)])))
+
+    def test_bash_in_the_first_path_item(self):
+        # PATH の先頭の項目（仮想環境の中・相対）に bash がある形。bb.sh は子の bash を $BASH で起動するので、その bash も python3 も動かない
+        # （bb.sh そのものを起動する bash は防げない。その前提は FT-S5）
+        folder = self.venv_bin(os.path.join(self.tmp, "target-bash"))
+        self.assertTrue(os.path.isfile(os.path.join(folder, "bash")))
+        self.assert_stopped("path_venv", dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(folder), self.real_path])))
+        self.fakes(os.path.join(self.w, "relbin"))
+        for item in ("relbin", "."):
+            with self.subTest(item=item):
+                self.assert_stopped("path_relative", dict(self.env, PATH=os.pathsep.join([item, self.real_path])))
+
+    def test_empty_items(self):
+        # 空の項目（作業ディレクトリを探す）。Windows の環境からは渡せない（Git Bash が除く）ので、bash の中で PATH を変えてから bb.sh を起こす
+        wrapper = self.write(os.path.join(self.tmp, "empty-wrapper.sh"), 'PATH=$1; export PATH; shift\nexec "$BASH" "$BB_UNDER_TEST" "$@"\n')
+        env = dict(self.env, BB_UNDER_TEST=safe_io.to_slash(BB))
+        for name, form in (("leading", ":%s"), ("trailing", "%s:"), ("middle", "/sep::%s")):
+            with self.subTest(row=name):
+                done = subprocess.run([BASH, "-c", 'printf "%s" "$PATH"'], env=self.env, stdin=subprocess.DEVNULL, capture_output=True,
+                                      encoding="utf-8", errors="replace", timeout=60)
+                path = form % done.stdout
+                code, lines, stderr = self.run_sh(wrapper, path, *START, env=env)
+                envelope = json.loads(lines[0])
+                self.assertEqual((code, envelope["display"], envelope["data"]), (13, [bb_constant("BB_MSG_PYENV")], {"python_env": "path_relative"}), stderr)
+                self.assertFalse(os.path.exists(os.path.join(self.home_base, "work")))
+
+    def function_text(self, name):
+        text = bb_text()
+        body = text[text.index("\n%s() {" % name) + 1:]
+        return body[: body.index("\n}\n") + 2]
+
+    def env_check(self, path0, extra=""):
+        """bb_python_env_ok だけを、起動した時の PATH を path0（bash の綴り）にして回す。(終了コード, 種類)"""
+        script = self.write(os.path.join(self.tmp, "env-check.sh"), self.function_text("bb_python_env_ok") + "\n" + extra
+                            + "BB_PATH0='%s'\nbb_python_env_ok\nprintf '%%s|%%s\\n' \"$?\" \"$BB_PYENV_KIND\"\n" % path0)
+        code, lines, stderr = self.run_sh(script, cwd=self.tmp)
+        self.assertEqual((code, len(lines)), (0, 1), stderr)
+        rc, kind = lines[0].split("|")
+        return int(rc), kind
+
+    def test_ordinary_path_goes_on(self):
+        # 仮想環境でない絶対の項目は止めない（その後の確かめ〔sha256sum の無い PATH の 13〕まで進む）。pyvenv.cfg が項目そのものにあっても
+        # （項目の親に無ければ）止めない
+        empty = os.path.join(self.tmp, "empty-path")
+        os.makedirs(empty)
+        self.write(os.path.join(empty, "pyvenv.cfg"), "home = /usr/bin\n")
+        code, envelope = self.bb(*START, env=dict(self.env, PATH=empty))
+        self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_SHA")]))
+        self.assertEqual(self.ran_names(), [])
+
+    def test_check_rows(self):
+        # 確かめだけを回す表: // で始まるネットワークの綴りの項目は中を見ない（接続を起こさない）ので止めない。区切りの後ろの / も同じ場所
+        venv_bin = safe_io.to_slash(self.venv_bin(os.path.join(self.tmp, "t-rows")))
+        plain = safe_io.to_slash(os.path.join(self.tmp, "plain-bin"))
+        os.makedirs(plain)
+        if os.name == "nt":
+            venv_bin = SafePath.bash_path(venv_bin)
+            plain = SafePath.bash_path(plain)
+        rows = (
+            ("plain", plain, 0, ""),
+            ("network", "//nohost.invalid/share/bin:" + plain, 0, ""),
+            ("venv", venv_bin, 1, "path_venv"),
+            ("venv_trailing_slash", venv_bin + "/", 1, "path_venv"),
+            ("venv_later", plain + ":" + venv_bin, 1, "path_venv"),
+            ("relative", "rel/bin:" + plain, 1, "path_relative"),
+            ("dot", ".:" + plain, 1, "path_relative"),
+            ("leading_empty", ":" + plain, 1, "path_relative"),
+            ("trailing_empty", plain + ":", 1, "path_relative"),
+            ("middle_empty", plain + "::" + plain, 1, "path_relative"),
+            ("all_empty", "", 1, "path_relative"),
+        )
+        for name, path0, rc, kind in rows:
+            with self.subTest(row=name):
+                self.assertEqual(self.env_check(path0), (rc, kind))
+        with self.subTest(row="virtual_env"):
+            self.assertEqual(self.env_check(plain, "VIRTUAL_ENV=/x/venv\n"), (1, "virtual_env"))
+        with self.subTest(row="conda_prefix"):
+            self.assertEqual(self.env_check(plain, "CONDA_PREFIX=/x/conda\n"), (1, "conda_prefix"))
+
+    def test_check_runs_before_any_command(self):
+        # 確かめは B01 の最初（sha256sum の確かめ・作業フォルダと venv の作成より前）で、組み込みだけを使う
+        text = bb_text()
+        body = text[text.index("\nbb_session_start() {"):]
+        body = body[: body.index("\n}\n")]
+        self.assertLess(body.index("bb_python_env_ok"), body.index("bb_has_sha_tool"))
+        self.assertLess(body.index("bb_python_env_ok"), body.index("bb_new_run"))
+        check = self.function_text("bb_python_env_ok")
+        code = "\n".join(line for line in check.split("\n")[1:] if not line.strip().startswith("#"))
+        for word in ("$(", "`", "command ", "python3", " date", "ls ", "cd "):
+            self.assertNotIn(word, code)
+        # PATH の整えの前の値を、整えより前に控える
+        self.assertLess(text.index("BB_PATH0=$PATH"), text.index('\nsp_safe_path "$PWD" "${CLAUDE_PROJECT_DIR:-}"\n'))
+
+
+class TargetPath(ShBase):
+    """B03〜B31 は、その実行の state.json の対象の実体パス（target_realpath）も PATH から除く（作業ディレクトリの外にある対象の下の bin・
+    有効にした venv などに置かれた sha256sum・python3・rm などを、記録した python の確かめと片付けで動かさない）"""
+
+    def setUp(self):
+        ShBase.setUp(self)
+        self.ran = os.path.join(self.tmp, "fake-ran")
+        self.real_path = envpolicy.get("PATH") or os.environ.get("PATH", "")
+
+    def ran_names(self):
+        if not os.path.exists(self.ran):
+            return []
+        with open(self.ran, "r", encoding="utf-8") as handle:
+            return handle.read().split()
+
+    def start(self):
+        code, env = self.bb("session", "start", "--mode", "selftest", timeout=300)
+        self.assertEqual(code, 0, env)
+        return env["run_id"]
+
+    def state_path(self, run):
+        return os.path.join(self.home_base, "work", run, "state.json")
+
+    def set_target(self, run, value):
+        from core import deps as deps_mod
+        from core import window
+
+        deps = deps_mod.default_deps(home_base=self.home_base)
+        window.update_state(deps, run, target_realpath=value)
+
+    def target_with_fakes(self):
+        target = os.path.join(self.tmp, "target-out")
+        folder = os.path.join(target, "bin")
+        os.makedirs(folder)
+        for name in FAKES:
+            script = self.write(os.path.join(folder, name), '#!/bin/sh\nprintf "%%s\\n" "%s" >>"%s"\nexit 1\n' % (name, safe_io.to_slash(self.ran)))
+            os.chmod(script, 0o755)
+        return target, folder
+
+    def test_target_bin_is_not_used(self):
+        run = self.start()
+        target, folder = self.target_with_fakes()
+        self.set_target(run, safe_io.to_slash(target))
+        env = dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(folder), self.real_path]))
+        # B07（python の段の結果は問わない。bash の段の記録した python の確かめで、対象の下の sha256sum を動かさない）
+        code, envelope = self.bb("scope", "show", "--run", run, env=env)
+        self.assertNotIn(envelope["display"][0], (bb_constant("BB_MSG_VENV"), bb_constant("BB_MSG_TARGET_PATH")), envelope)
+        self.assertEqual(self.ran_names(), [])
+        # B31（片付けの rm・sleep も対象の下のものを使わない）
+        code, envelope = self.bb("session", "end", "--run", run, env=env, timeout=300)
+        self.assertEqual(code, 0, envelope)
+        self.assertFalse(os.path.exists(os.path.join(self.home_base, "work", run)))
+        self.assertEqual(self.ran_names(), [])
+
+    def test_unreadable_target_spelling_stops(self):
+        # 綴りを読めない（\\ と \/ のほかの逃がし）state.json は、記録した python の確かめより前に止める（送信はしていない）
+        run = self.start()
+        try:
+            path = self.state_path(run)
+            with open(path, "rb") as handle:
+                text = handle.read().decode("utf-8")
+            self.assertIn('"target_realpath":null', text)
+            with open(path, "wb") as handle:
+                handle.write(text.replace('"target_realpath":null', '"target_realpath":"C:/x\\u0041"').encode("utf-8"))
+            code, envelope = self.bb("scope", "show", "--run", run)
+            self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_TARGET_PATH")]))
+        finally:
+            with open(self.state_path(run), "rb") as handle:
+                text = handle.read().decode("utf-8")
+            with open(self.state_path(run), "wb") as handle:
+                handle.write(text.replace('"target_realpath":"C:/x\\u0041"', '"target_realpath":null').encode("utf-8"))
+            self.assertEqual(self.bb("session", "end", "--run", run, timeout=300)[0], 0)
+
+    def test_order_in_the_script(self):
+        text = bb_text()
+        for function, before in (("bb_python_cmd", "bb_load_venv"), ("bb_session_end", "bb_load_venv")):
+            with self.subTest(function=function):
+                body = text[text.index("\n%s() {" % function):]
+                body = body[: body.index("\n}\n")]
+                body = "\n".join(line for line in body.split("\n") if not line.strip().startswith("#"))
+                self.assertLess(body.index("bb_target_path"), body.index(before))
 
 
 if __name__ == "__main__":

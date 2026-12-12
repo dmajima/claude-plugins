@@ -75,7 +75,7 @@ flowchart LR
 
 ```text
 鮮度点検 2026-12-01: 一部失敗 / 要更新 2・要確認 0・異常なし 12・点検不能 1
-- 要更新 期限切れ viewpoints.json: 2 件（最も古い確認日 2025-10-01。VP-A・VP-B） / 手順: references/knowledge/README.md の「更新の手順」
+- 要更新 期限切れ viewpoints.json: 2 件（最も古い確認日 2025-10-01。VP-A・VP-B） / 手順: references/knowledge/maintenance.md の「更新の手順」
 - 点検不能 LOOKUP_FAILED SRC-X 出典の題名: 取得失敗 1 件（時間切れ 1） / 前回の成功: 2026-11-01
 次にすること 1: 期限切れ・欄の不正の資料を一次情報で確かめ、version・last_reviewed・next_review_due を改める
 次にすること 2: 取得できなかった出典を手動で確かめる（時間をおいて点検をやり直すと取れることがある）
@@ -121,7 +121,7 @@ skills/maintain-references/
 ├── references/
 │   ├── procedures.md        命令ごとの処理・封筒の読み方・最終応答の作り方・止めたときの扱い
 │   ├── rules.md             してはならないこと・データの扱い・版の範囲
-│   ├── agents.md            エージェントの運用（起動しない）
+│   ├── agent-roles.md       エージェントの運用（起動しない）
 │   └── scripts/
 │       └── start/
 │           └── bb-start.sh  起動の部品（C1 を bb.sh に渡す。orchestrator-audit と同じ中身）

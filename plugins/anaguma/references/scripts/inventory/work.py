@@ -438,12 +438,26 @@ def _limit_stop(work, which, at, waiting=None):
     return _stop_for(work)
 
 
+INVENTORY_LIMIT_IMPACT = "在庫が上限で打ち切られています（未完了）。packet を発行せずに止めました。" + inventory_mod.NO_REPORT
+
+
 def _stop_for(work):
+    """LIMIT_EXCEEDED の 3 要素。影響の文は起きた事実（使った回数と「未完了」にした packet の数。最初の B16 で計画が上限を超えると
+    分かったときは、発行せずに止めたこと）と、この実行の報告書を作らないこと（session end へ進む）"""
     limit = work["limit"]
+    if limit.get("which") == "inventory":
+        return reasons.book().stop("LIMIT_EXCEEDED", impact=INVENTORY_LIMIT_IMPACT)
     value = limit.get("value")
     bound = "（%s 回）" % value if isinstance(value, int) and not isinstance(value, bool) else ""
-    impact = ("%sが上限%sを超えます。packet %d 件を「未完了」として、新しい仕事の発行をやめて止めました"
-              % (limit["label"], bound, limit.get("incomplete", 0)))
+    used = work.get("used") if isinstance(work.get("used"), dict) else {}
+    incomplete = limit.get("incomplete", 0)
+    if limit.get("at") is None:
+        impact = ("計画した packet の数（%d 件）が%sの上限%sを超えるため、packet %d 件を「未完了」として、1 件も発行せずに止めました。%s"
+                  % (len(work.get("packets") or []), limit["label"], bound, incomplete, inventory_mod.NO_REPORT))
+    else:
+        impact = ("%sが上限%sに達したため、packet %d 件を「未完了」として、新しい仕事の発行をやめて止めました（エージェントの起動 %d 回・"
+                  "再試行 %d 回）。%s"
+                  % (limit["label"], bound, incomplete, used.get("launches", 0), used.get("retries", 0), inventory_mod.NO_REPORT))
     return reasons.book().stop("LIMIT_EXCEEDED", impact=impact)
 
 
@@ -958,8 +972,7 @@ def work_next(ctx):
             ctx.work = _new_work(ctx.deps, ctx.run_id, ctx.plan, ctx.inventory_sha256, ctx.areas, ctx.limits)
         ctx.work["limit"] = {"which": "inventory", "label": LIMIT_LABELS["inventory"], "value": None, "at": None,
                              "incomplete": 0}
-        return _limit_envelope(ctx, cmd, reasons.book().stop(
-            "LIMIT_EXCEEDED", impact="在庫が上限で打ち切られています（未完了）。packet を発行せずに止めました"))
+        return _limit_envelope(ctx, cmd, _stop_for(ctx.work))
     if ctx.work is None:
         stop = _start(ctx)
         if stop is not None:

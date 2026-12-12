@@ -18,9 +18,10 @@ umask 077
 # python3 などを動かさない）。根（/・ドライブの根と、MSYS・Cygwin のドライブの綴り /c・/cygdrive/c）と、ホームそのものかホームの上の
 # 場所は除く場所にしない（作業ディレクトリが根やホームのときに PATH の項目を全部除かない。利用者が入れた道具〔Windows の利用者ごとの
 # Python など〕の項目を残す）。項目が残らなければ /dev/null にして作業ディレクトリを探させない（空の PATH は作業ディレクトリを探す）。
-# 組み込みだけを使う（MSYS・Cygwin では、場所を子のシェルで cd した後の PWD〔論理と物理。mount の表で変えた /tmp/... などの綴り。MSYS では pwd -W の C:/... の綴りも〕も
-# 足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path・seal.sh の seal_safe_env と
-# 同じ規則
+# 組み込みだけを使う（すべての OS で、場所を子のシェルで cd した後の PWD〔論理と物理。物理の綴りはシンボリックリンク・macOS の /tmp と
+# /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りにもなる。MSYS では pwd -W の C:/... の
+# 綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path・seal.sh の
+# seal_safe_env と同じ規則
 SP_PATH_NONE=/dev/null
 SP_SKIPS=()
 
@@ -97,24 +98,21 @@ sp_safe_path() {
   for skip in "$@"; do
     sp_skip_add "$skip" "$home"
   done
-  case ${OSTYPE:-} in
-    msys* | cygwin*)
-      for skip in "$@"; do
-        # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。接続を起こさない）
-        case ${skip//\\//} in
-          //*) continue ;;
-          /* | [A-Za-z]:/*) ;;
-          *) continue ;;
-        esac
-        item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
-        item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
-        # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
-        if [[ ${OSTYPE:-} == msys* ]]; then
-          item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home"
-        fi
-      done
-      ;;
-  esac
+  for skip in "$@"; do
+    # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。接続を起こさない）。すべての OS で論理と物理（cd -P）の
+    # 綴りを足す
+    case ${skip//\\//} in
+      //*) continue ;;
+      /* | [A-Za-z]:/*) ;;
+      *) continue ;;
+    esac
+    item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
+    item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
+    # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
+    if [[ ${OSTYPE:-} == msys* ]]; then
+      item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home"
+    fi
+  done
   set -f
   for item in $PATH; do
     case $item in

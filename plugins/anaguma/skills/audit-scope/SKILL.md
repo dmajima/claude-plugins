@@ -1,6 +1,6 @@
 ---
 name: audit-scope
-description: anaguma の診断の範囲を決める内部スキル。資産区分の質問・顧客の承諾の記録・実行の承認・retest の動的環境の登録を bb.sh の命令で進める（記録はスクリプトが書く）。orchestrator-audit と audit-retest が呼ぶ。Use only when those skills reach the scope, approval or environment step. SKIP when 利用者の直接の依頼（/anaguma:audit scope-only を案内）・報告書（audit-report）・再確認の判定（audit-retest）。
+description: 内部スキル（利用者の依頼では使わない）。anaguma の診断の範囲を決める。資産区分の質問・顧客の承諾の記録・実行の承認・retest の動的環境の登録を bb.sh の命令で進める（記録はスクリプトが書く）。Use only when anaguma:orchestrator-audit or anaguma:audit-retest calls it (confirm, approve, env). SKIP when 利用者の直接の依頼（/anaguma:audit scope-only を案内）・報告書（audit-report）・再確認の判定（audit-retest）.
 user-invocable: false
 ---
 
@@ -38,7 +38,7 @@ anaguma の診断の「範囲の確定」と「実行の承認」と、retest �
 - B01 の封筒が会話に無いとき（窓の前・診断の外。→ `anaguma:orchestrator-audit`）
 - report-only の実行（→ `anaguma:audit-report`）
 
-description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `anaguma:orchestrator-audit` と `anaguma:audit-retest` から Skill で呼ばれる。利用者の依頼は `/anaguma:audit` へ案内する）。
+description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `anaguma:orchestrator-audit` と `anaguma:audit-retest` から Skill で呼ばれる。利用者の依頼は `/anaguma:audit` へ案内する）。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外している。
 
 ## 前提
 
@@ -120,6 +120,7 @@ description に利用者の発話の例を入れないのは、利用者の依�
 - B01・B04・B05・B31 をこのスキルで実行しない。env の段では B14・B25・B26（計画と送信）を実行しない（audit-retest が行う）
 - 所有確認のトークンを置くのは利用者である。トークンの行を書き換えない・別の場所に書かない・モデルが置かない
 - 承諾者の権限と承諾書の真正性はプラグインが確かめられない（申告の記録）。「権限を検証した」「承諾を確認済み」と書かない
+- 道具の呼び出し（Bash・Write）が Claude Code の権限の仕組みに許可されなかった（利用者が確認を断った・権限の設定が拒んだ。フックの理由文での止めは別の扱い）ときは、同じ呼び出しを出し直さず、ほかの道具（例: PowerShell）・ほかの形・ほかの書き先で代わりに行わず、`audit-scope <段>: 停止（許可されなかった）` で戻す（終え方と利用者への固定の 1 行は `anaguma:orchestrator-audit` の SKILL.md の実行フロー 4 の表の「許可されなかった」の行が持つ）
 
 ## 参照
 
@@ -130,7 +131,7 @@ description に利用者の発話の例を入れないのは、利用者の依�
 | AskUserQuestion の回答の書き方 | [references/answers.md](references/answers.md) |
 | 承諾の記録の入力要求 | [references/consent-input.md](references/consent-input.md) |
 | 動的環境の登録と所有確認（env） | [references/env-registration.md](references/env-registration.md) |
-| エージェントの使用（このスキルは使わない） | [references/agents.md](references/agents.md) |
+| エージェントの使用（このスキルは使わない） | [references/agent-roles.md](references/agent-roles.md) |
 | 範囲・資産区分・承諾の規則（プラグイン共通） | `${CLAUDE_PLUGIN_ROOT}/references/safety/scope-rules.md` |
 | 窓の中の道具と作法 | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
 | 承諾書の確かめ方と雛形（利用者に示すとき） | `${CLAUDE_PLUGIN_ROOT}/references/ops/consent-checklist.md`・`consent-template.md` |

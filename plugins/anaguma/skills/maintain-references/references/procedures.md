@@ -1,6 +1,6 @@
 # 実行手順（maintain-references）
 
-このファイルはスキル `maintain-references` の手順の細部を書く。SKILL.md の実行フローが正で、本ファイルはその補足である。命令の呼び名 C1〜C5 は SKILL.md の実行フローの 4 の表と同じ。禁止事項は [rules.md](rules.md)、エージェントの運用は [agents.md](agents.md)。
+このファイルはスキル `maintain-references` の手順の細部を書く。SKILL.md の実行フローが正で、本ファイルはその補足である。命令の呼び名 C1〜C5 は SKILL.md の実行フローの 4 の表と同じ。禁止事項は [rules.md](rules.md)、エージェントの運用は [agent-roles.md](agent-roles.md)。
 
 > 環境構築の手順は持たない（setup.md を置かない）。venv は bb.sh の C1（`session start`）がホーム側の基点の作業フォルダに作り、C5（`session end`）が消す（プラグインの `references/scripts/setup/`）。モデルは python と pip を直接呼ばない。
 >

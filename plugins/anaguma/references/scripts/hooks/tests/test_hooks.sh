@@ -32,7 +32,9 @@ TH_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
 # 封印・/clear の持ち越し・session_id を使えないときの 2 行目（新しいセッションの作り方を添える。解除の方法・命令は書かない）と、
 # 停止ファイルの行に添える文（送信の恐れのある止めと判定の失敗だけに出す）
 TH_NEW_SESSION_LINE='新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）'
-TH_STOP_NOTE='送信を止める停止ファイル（作ると、消すまで次の診断を始められません）: '
+TH_STOP_NOTE='送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: '
+# 止めたときの 1 行目の末尾（guard.py の DENY_TAIL・guard.sh の guard_deny と同じ。利用者の操作が要らないことを書く）
+TH_DENY_TAIL='）。窓の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）'
 
 # ---- 場所 ----
 th_self=${BASH_SOURCE[0]}
@@ -1251,7 +1253,9 @@ th_pycheck hk-w-agent-missing 2 "$TH_A_DENY" deny.agent
 # LD-131 の (1)（LD-130 の (1)(5) を改めた形）: 欄と subagent_type が許可の形のまま、run_in_background が欄が無い・真偽値の false・
 # 文字列の "false" のどれでもない形は deny.agent_background（理由文に欄の形を書く。LD-130 の (4)）。鍵の一覧の外・subagent_type の
 # 違いは、run_in_background の形によらず deny.agent（先に判定する）
-TH_AB_DENY='Agent の run_in_background の値が、窓の中で使える形ではありません。run_in_background は packet にあるときだけ引用符で囲まない JSON の真偽値の false で入れ'
+TH_AB_DENY='Agent の run_in_background の値が、窓の中で使える形ではありません'
+# 呼び直す形（モデル向け）は 2 行目に分ける（guard.py の MODEL_HINTS）
+TH_AB_HINT='呼び直す形（モデル向け）: run_in_background は packet にあるときだけ引用符で囲まない JSON の真偽値の false で入れ'
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"anaguma:static-reviewer"}'
 th_pycheck hk-w-agent-no-background-key 0 - allow.agent
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"anaguma:static-reviewer","run_in_background":true}'
@@ -1262,13 +1266,15 @@ for th_bg in '"False"' '"FALSE"' '" false"' '""' '"true"' 0 1 null; do
   th_input Agent "{\"description\":\"d\",\"prompt\":\"p\",\"subagent_type\":\"anaguma:static-reviewer\",\"run_in_background\":$th_bg}"
   th_pycheck "hk-w-agent-background-$th_i" 2 "$TH_AB_DENY" deny.agent_background
 done
-# 理由文は 1 行（止めた理由〔括弧は 1 組〕。欄の形の止めなので停止ファイルの行は出さない）。最後の行の標準エラーで確かめる
-# （Windows の python の標準エラーの行末の CR は除いてから比べる）
+# 理由文は 2 行（1 行目は止めた理由〔括弧は 1 組〕と利用者の操作が要らない旨、2 行目は呼び直す形〔モデル向け〕。欄の形の止めなので
+# 停止ファイルの行は出さない）。最後の行の標準エラーで確かめる（Windows の python の標準エラーの行末の CR は除いてから比べる）
 if th_has_python; then
   th_err=${TH_ERR//$'\r'/}
   th_l1=${th_err%%$'\n'*}
   th_rest=${th_err#*$'\n'}
-  th_result hk-w-agent-background-lines "$([[ $th_l1 == "anaguma: 診断の窓の中なので止めました（$TH_AB_DENY"* && $th_l1 == *'）。窓の中で使えるのは bb.sh 経由だけです' && -z $th_rest ]] || printf ' 理由文が 1 行の形でない（%s）' "${TH_ERR:0:300}")"
+  th_l2=${th_rest%%$'\n'*}
+  th_rest=${th_rest#*$'\n'}
+  th_result hk-w-agent-background-lines "$([[ $th_l1 == "anaguma: 診断の窓の中なので止めました（$TH_AB_DENY$TH_DENY_TAIL" && $th_l2 == "$TH_AB_HINT"* && -z $th_rest ]] || printf ' 理由文が 2 行の形でない（%s）' "${TH_ERR:0:300}")"
 fi
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"anaguma:static-reviewer","run_in_background":"false","isolation":"worktree"}'
 th_pycheck hk-w-agent-order-key 2 "$TH_A_DENY" deny.agent

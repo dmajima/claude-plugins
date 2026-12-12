@@ -24,7 +24,7 @@
 | `traceability.py` | evals の安全系の表と安全系に入れないケースの表の振り分け・ケースの「- 関連する試験:」の 1 行と表の ID の一致・ID の実在（`check`） | AC-38・LD-62 |
 | `naming.py` | プラグインの名前の一致（`check`。名前は配布物の `core/names.py` の PLUGIN_NAME を AST で読む。plugin.json の name と homepage・実行時の Python の文字列に名前を書くのは names.py だけ・シェルの各ファイルの先頭の名前の変数〔`SHELL_FILES`〕と、それ以外の行と一覧の外のシェルに名前を書かないこと・文書と JSON のコマンド・名前空間・状態の置き場所・キャッシュ・導入の指定・表示の文の接頭辞の綴り） | — |
 | `oldname.py` | 旧い名前の残り（`check`。全テキストファイルの本文とパス。許す語は上流の名前と出典の記録だけで語の単位〔`ALLOWED`〕、ファイルごとに外すのはライセンスの逐語の写しの本文だけ〔`FILE_ALLOWED`〕。旧い名前はこの検査と試験のファイルにも書かず、綴りをつないで組み立てる） | — |
-| `surface_lint.py` | 面の表の形と 0.1.0 の不変条件（`check_profiles`。面は cli と desktop-code だけ）・許可名の /2 の規則と面の表（進捗の道具を通す入口の値 progress_entrypoints は desktop-code の entrypoints の中だけ）・hooks.json の PreToolUse の matcher が * だけであることの突き合わせ（`check_allowlist`）・公開の関門（`check_release_gate`。2026-11-30 から試験の APPLY_TO_DISTRIBUTION が True で、ふだんの試験で実物に当てる。利用ルール 10） | LD-114・LD-124・LD-129・LD-133 |
+| `surface_lint.py` | 面の表の形と 0.1.0 の不変条件（`check_profiles`。面は cli と desktop-code だけ）・許可名の /2 の規則と面の表（進捗の道具を通す入口の値 progress_entrypoints は desktop-code の entrypoints の中だけ）・hooks.json の PreToolUse の matcher が * だけであることの突き合わせ（`check_allowlist`）・公開の関門（`check_release_gate`。試験の APPLY_TO_DISTRIBUTION は True で、ふだんの試験で実物に当てる。利用ルール 10） | LD-114・LD-124・LD-129・LD-133 |
 
 ## 利用ルール
 
@@ -37,7 +37,7 @@
 7. 検査文字列の照合（`classc.check_teststrings`）は窓の数（配布物の正規化の後の文字数 × 18 の長さ。約 6,500 万）に比例して重く、約 26〜30 秒かかる（2026-11-23。Windows・Python 3.14）。速さの工夫と実測は `classc.py` の冒頭に書いてある
 8. 違反が見つかったら、検査を緩めて通さない。直すのは本体（違反のファイル）で、検査の誤りのときだけ検査を直す（そのときは誤りの根拠を試験の行に足す）
 9. 実物への適用を待つ検査（直しの待ち・タスク 10 の README など）は、試験のファイルの `APPLY_TO_DISTRIBUTION` を False にして実物のメソッドを定義しない（skip にしない）。有効にするときはこの定数を True にする。`traceability.py` は定数の値を見て ID の実在を決める
-10. 公開の関門（`surface_lint.check_release_gate`）: 面の表（`../../safety/surface-profiles.json`）と許可名（`../../safety/window-allowlist.json`）の assumed と、参照の無い observed・decided の値を 1 件ずつ違反にする。2026-11-30 に関門で数える assumed が 0 件になったので、`../tests/test_lint_surface_gate.py` の `APPLY_TO_DISTRIBUTION` を True にした（ふだんの試験で実物に当て、assumed が 1 件でも戻れば落ちる。True を False に戻すと、0 件の間はメタ試験が落ちる）。観測の記録で値を直すコミットでは、`../tests/test_core_surface_profiles.py` の ObservationState の期待を同じコミットで直す。公開の手順で環境変数 BB_RELEASE_GATE=1 を付けて `../tests/run_all.py --pattern "test_lint_surface_gate.py"` を回しても、`APPLY_TO_DISTRIBUTION` によらず実物に当たる（LD-124・LD-128 の (6)）
+10. 公開の関門（`surface_lint.check_release_gate`）: 面の表（`../../safety/surface-profiles.json`）と許可名（`../../safety/window-allowlist.json`）の assumed と、参照の無い observed・decided の値を 1 件ずつ違反にする。関門で数える assumed は 0 件で、`../tests/test_lint_surface_gate.py` の `APPLY_TO_DISTRIBUTION` は True（ふだんの試験で実物に当て、assumed が 1 件でも戻れば落ちる。True を False に戻すと、0 件の間はメタ試験が落ちる）。観測の記録で値を直すコミットでは、`../tests/test_core_surface_profiles.py` の ObservationState の期待を同じコミットで直す。公開の手順で環境変数 BB_RELEASE_GATE=1 を付けて `../tests/run_all.py --pattern "test_lint_surface_gate.py"` を回しても、`APPLY_TO_DISTRIBUTION` によらず実物に当たる（LD-124・LD-128 の (6)）
 11. プラグインの名前は `../core/names.py` の PLUGIN_NAME の 1 か所に置き、ほかは組み立てる（シェルは `naming.py` の `SHELL_FILES` の各ファイルの先頭の変数）。旧い名前の残りで許すのは上流の名前と出典の記録だけで、足すときは `oldname.py` の `ALLOWED` に語の単位で理由と場所を添えて足す（ファイルごとには外さない）
 
 ## 関連フォルダ

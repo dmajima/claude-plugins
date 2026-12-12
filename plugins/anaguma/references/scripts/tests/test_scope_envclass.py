@@ -107,8 +107,7 @@ class CustomerDynamicTable(unittest.TestCase):
             scope_doc = scope_guard.new_scope(home.deps, state, "customer", scope_guard.customer_block("株式会社サンプル"), None)
             scope_doc["environments"].append(build_env(ENVS["staging_yes"], lib.NOW.date()))
             scope_guard.save_scope(home.deps, loc, scope_doc, lib.RUN_ID)
-            home.write_tmp(
-                plan_mod.DYNAMIC_REQUESTS_FILE,
+            home.write_requests(
                 {
                     "schema": plan_mod.DYNAMIC_REQUESTS_SCHEMA,
                     "run_id": lib.RUN_ID,

@@ -49,7 +49,7 @@ Claude（要約）:
 |---|---|
 | 依存の記録の形式（0.1.0） | requirements.txt（== で固定した行）・package-lock.json（lockfileVersion 2・3）・pnpm-lock.yaml。ほかの形式は「未確認」と表示します |
 | 照会先 | api.osv.dev・www.cisa.gov（KEV）・api.first.org（EPSS）。https で、証明書を検証します |
-| 実行環境 | bash と Python 3.9 以上（bb.sh が実行ごとに venv を作ります）。照会するときは上の宛先への https の通信が要ります。社内 CA・プロキシは scope の network で指定します |
+| 実行環境 | bash と Python 3.9 以上（bb.sh が実行ごとに venv を作ります）。照会するときは上の宛先へ直接つながる https の通信が要ります。0.1.0 の照会はプロキシと独自の CA（TLS を検査する社内のプロキシなど）に対応しません。届かない照会は判定不能として件数つきで報告に出ます |
 | 非対話（CI など） | 前回の対話の実行で「照会して実行」を選んだ照会先だけを使います。無ければ送りません |
 
 ## カスタマイズ・拡張
@@ -67,7 +67,7 @@ audit-deps/
 ├── references/
 │   ├── procedures.md         手順の細部（封筒の欄・命令・分岐）
 │   ├── rules.md              送信・禁止・表示・CVSS の求め・終了コードの規則
-│   └── agents.md             エージェントの段の定義
+│   └── agent-roles.md        エージェントの段の定義
 └── evals/
     ├── README.md
     ├── case-01_interactive_query.md

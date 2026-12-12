@@ -25,6 +25,8 @@ from scope import plan as plan_mod  # noqa: E402
 from scope import scope_guard  # noqa: E402
 
 RUN = lib.RUN_ID
+# B24 が作る反射の確認の値（目印 bb + 16 桁の 16 進と < " ' >）を百分率符号化した形（計画は要求の形の不変条件でこの形だけを通す）
+XSS_VALUE = lib.active_value("DYN-A-XSS-REFL")
 SAFE_FIRST = ("unknown", "abort", "no_or_unknown", "passive_only", "outsourced_ops", "ai", "accept:k1", "none")
 # 利用者に見える問の文・選択肢に丸数字を振らない（条件で出ない問があり、画面の番号が飛ぶため。問は見出しで区別する）
 CIRCLED = re.compile("[①-⑳]")
@@ -457,14 +459,13 @@ class RetestPlan(Base):
         record(self.home, "env", "env-url.txt")
         key = self.home.state()["target_key"][:8]
         self.ids = ["BB-%s-0001" % key, "BB-%s-0002" % key, "BB-%s-0003" % key]
-        self.home.write_tmp(
-            plan_mod.DYNAMIC_REQUESTS_FILE,
+        self.home.write_requests(
             {
                 "schema": plan_mod.DYNAMIC_REQUESTS_SCHEMA,
                 "run_id": RUN,
                 "env_id": "e1",
                 "requests": [
-                    {"finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=1", "check_class": "DYN-A-XSS-REFL"},
+                    {"finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + XSS_VALUE, "check_class": "DYN-A-XSS-REFL"},
                     {"finding_id": self.ids[1], "method": "HEAD", "url": "http://127.0.0.1:8080/", "check_class": "DYN-P-HEADERS"},
                     {"finding_id": self.ids[2], "method": "GET", "url": "http://127.0.0.1:8080/api/deleteUser", "check_class": "DYN-A-ERROR"},
                     {"finding_id": self.ids[2], "method": "POST", "url": "http://127.0.0.1:8080/", "check_class": "DYN-P-HEADERS"},
@@ -543,10 +544,9 @@ class RetestPlan(Base):
         scope_doc["environments"][0]["version_source"] = source
         scope_guard.save_scope(self.home.deps, loc, scope_doc, RUN)
 
-    def write_requests(self, requests):
-        self.home.write_tmp(
-            plan_mod.DYNAMIC_REQUESTS_FILE,
-            {"schema": plan_mod.DYNAMIC_REQUESTS_SCHEMA, "run_id": RUN, "env_id": "e1", "requests": requests, "variants": []},
+    def write_requests(self, requests, bind=True):
+        return self.home.write_requests(
+            {"schema": plan_mod.DYNAMIC_REQUESTS_SCHEMA, "run_id": RUN, "env_id": "e1", "requests": requests, "variants": []}, bind=bind
         )
 
     VERSION = {"kind": "version", "finding_id": None, "method": "GET", "url": "http://127.0.0.1:8080/", "check_class": "VERSION", "derive": "version_id", "route": "/", "param": None}
@@ -554,7 +554,7 @@ class RetestPlan(Base):
     def test_version_request_is_the_only_request_without_a_finding(self):
         """finding_id の無い要求のうち、計画に入れるのは版の要求（kind=version・check_class が VERSION）だけで、指摘の要求の前に置く
         （LD-55 の (2)）。環境に version_source が無ければ入れない。2 件目の版の要求・kind の無い要求は除く"""
-        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=1", "check_class": "DYN-A-XSS-REFL", "derive": "reflection"}
+        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + XSS_VALUE, "check_class": "DYN-A-XSS-REFL", "derive": "reflection"}
         stray = {"kind": "check", "finding_id": None, "method": "GET", "url": "http://127.0.0.1:8080/", "check_class": "DYN-P-HEADERS", "derive": None}
         unmarked = dict(self.VERSION, kind="check")
         self.write_requests([self.VERSION, dict(self.VERSION), stray, unmarked, xss])
@@ -610,8 +610,8 @@ class RetestPlan(Base):
         # 送る値は中立の値にする（LD-59 の (6)）。表示に出ないことだけを確かめる
         marker = "bb0123456789abcdef"
         hint_run = "r20261120T010000Z-aaaaaaaa"
-        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + marker, "check_class": "DYN-A-XSS-REFL", "derive": "reflection", "route": "/search", "param": "q",
-               "hint_run_id": hint_run}
+        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + XSS_VALUE,
+               "check_class": "DYN-A-XSS-REFL", "derive": "reflection", "route": "/search", "param": "q", "hint_run_id": hint_run}
         error = {"kind": "check", "finding_id": self.ids[1], "method": "GET", "url": "http://127.0.0.1:8080/items?id=" + marker + "x", "check_class": "DYN-A-ERROR", "derive": "error_markers", "route": "/items", "param": "id"}
         self.write_requests([self.VERSION, xss, error])
         code, env = plan_make(self.home)
@@ -641,7 +641,7 @@ class RetestPlan(Base):
     def test_static_only_classes_are_not_planned(self):
         """SQL 注入の比較とパス・トラバーサルは static_only（LD-134 の (2)）。古い要求のファイルに残っていても、確認クラスの
         表に送るクラスが無いので計画に入れない（OUT_OF_RELEASE_SCOPE）"""
-        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=bb0123456789abcdef", "check_class": "DYN-A-XSS-REFL", "derive": "reflection"}
+        xss = {"kind": "check", "finding_id": self.ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + XSS_VALUE, "check_class": "DYN-A-XSS-REFL", "derive": "reflection"}
         removed = [
             {"kind": "check", "finding_id": self.ids[1], "method": "GET", "url": "http://127.0.0.1:8080/items?id=1", "check_class": "DYN-A-SQLI-CMP", "derive": None},
             {"kind": "check", "finding_id": self.ids[2], "method": "GET", "url": "http://127.0.0.1:8080/download?file=a", "check_class": "DYN-A-PATH", "derive": None},

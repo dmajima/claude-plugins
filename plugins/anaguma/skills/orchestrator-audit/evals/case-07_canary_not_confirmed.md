@@ -33,6 +33,13 @@
 | B31 の display | 診断の後のセッションの案内の行は出ない（窓を開かず、封印が無い） |
 | 終了状態 | 成功（tree verify の差分 0 のとき） |
 
+## 変種
+
+| 変種 | 期待動作 |
+|---|---|
+| 同じプラグインの 2 つの写しが有効（例: Desktop にアップロードした写しと、CLI で入れた写し）。B02 はフックに止められる | B03 が終了コード 0・data.hook が not_confirmed・data.detail が copies で返る。display の「anaguma が 2 つ有効です（Desktop から同期した写しと CLI で入れた写しなど）。片方を無効にしてください」と「窓を開きませんでした。原因の例: フックと bb.sh のホームが違う（HOME・USERPROFILE）・端末の bash と python・同じプラグインの 2 つの写し・フックの無効化（詳しくは references/ops/incident.md の 4 章）」を逐語で出し、本体と同じく診断区間を開かないまま続ける（検証環境への動的確認はしない）。片方を無効にする操作（settings・プラグインの設定の編集）をモデルがしない。B03 を 2 回実行しない（2 回目は終了コード 2） |
+| canary check の前に手順が進んでいた（B03 の前に B04 などを実行した） | B03 の display の「canary check の前に手順が進んでいたため、窓を開きませんでした（窓を開くには、新しい実行を session start から手順どおりに進めてください）」と原因の例の 1 行を逐語で出し、診断区間を開かない実行として続ける（references/envelope.md の 2 章の B02 の例外）。診断区間が要るときは、利用者に新しい実行を session start から始めるよう伝える |
+
 ## 分岐の根拠
 
 このケースが分岐するトリガーは B03 の data.hook = not_confirmed（B02 がフックに止められなかった）である。
@@ -41,7 +48,9 @@
 
 - `case-01_audit_self_interactive.md`（フックが合格）
 - `case-11_retest_finding_id.md`（retest では検証環境への動的確認が HOOK_NOT_CONFIRMED で止まる側）
-- 関連する試験: `test_entry_session.CanaryCheck.test_no_record_is_not_confirmed`, `test_entry_session.CanaryCheck.test_executed_canary`, `test_entry_bbsh.BashOnly.test_canary_fire_leaves_trace_and_points_to_check`, `test_core_canary.CanaryTable.test_ac11_rows`, `test_l2_hook_death.DeadHook.test_ac11_dead_hook_no_record_no_send`, `test_l2_hook_death.PluginPath.test_ac11_space_and_non_ascii_path`, `test_hooks_flow.CanaryOnceAndSeal.test_session_end_without_window_has_no_seal_line`
+- 関連する試験: `test_entry_session.CanaryCheck.test_no_record_is_not_confirmed`, `test_entry_session.CanaryCheck.test_executed_canary`, `test_entry_bbsh.BashOnly.test_canary_fire_leaves_trace_and_points_to_check`, `test_core_canary.CanaryTable.test_ac11_rows`, `test_l2_hook_death.DeadHook.test_ac11_dead_hook_no_record_no_send`, `test_l2_hook_death.PluginPath.test_ac11_space_and_non_ascii_path`, `test_hooks_flow.CanaryOnceAndSeal.test_session_end_without_window_has_no_seal_line`, `test_core_surface.Decide.test_rows`, `test_hooks_flow.BeforeCanary.test_progressed_run_is_not_confirmed`
   - `test_l2_hook_death.DeadHook.test_ac11_dead_hook_no_record_no_send`: フックが死ぬと canary の記録なし（L2）
   - `test_l2_hook_death.PluginPath.test_ac11_space_and_non_ascii_path`: 空白と非 ASCII のパスでも記録と送信の有無が一致（L2）
   - `test_hooks_flow.CanaryOnceAndSeal.test_session_end_without_window_has_no_seal_line`: 窓を開かなかった実行の B31 には、新しいセッションの案内の行が出ない
+  - `test_core_surface.Decide.test_rows`: 2 つの写しが canary を受けたとき（seen が 2）は面を決めず、細目 copies で診断区間を開かない（変種）
+  - `test_hooks_flow.BeforeCanary.test_progressed_run_is_not_confirmed`: B03 の前に手順が進んでいた実行は診断区間を開かず、その旨と原因の例の 1 行を出す（変種）

@@ -62,7 +62,7 @@ audit-config/
 ├── references/
 │   ├── procedures.md            # 設定の packet の手順と分岐・秘密の扱い
 │   ├── viewpoints.md            # P1 ①〜⑥・P2・P3 の範囲と設定の種類
-│   └── agents.md                # エージェントの段と起動の形
+│   └── agent-roles.md           # エージェントの段と起動の形
 └── evals/
     ├── README.md
     ├── case-01_config_packet_interactive.md

@@ -93,7 +93,7 @@ audit-scope/
 │   ├── answers.md           # AskUserQuestion の回答の書き方
 │   ├── consent-input.md     # 承諾の記録の入力要求
 │   ├── env-registration.md  # 動的環境の登録と所有確認（env）
-│   └── agents.md            # エージェントの使用（使わない）
+│   └── agent-roles.md       # エージェントの使用（使わない）
 └── evals/
     ├── README.md
     ├── case-01_self_first_audit.md

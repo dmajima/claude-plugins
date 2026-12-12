@@ -19,7 +19,8 @@
 # - PATH（LD-132 の補い 2 の N-2・LD-133 の (A)〔x20 の M1〕）: guard_main が入力の先頭を読んだ後、最初の外部の命令より前に、PATH から空と
 #   相対の項目と、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（guard_safe_path。作業ディレクトリ〔対象の
 #   リポジトリのこともある〕とその下の bin などに置かれた date・rm・sha256sum などを動かさない。根〔/・ドライブの根〕は除く場所にしない。
-#   項目が残らなければ /dev/null にして作業ディレクトリを探させない）
+#   項目が残らなければ /dev/null にして作業ディレクトリを探させない）。診断区間の印を読んだ後は、印の対象の実体パス（target_realpath）も除く場所に
+#   足して整え直す（guard_target_path。作業ディレクトリの外にある対象の下の有効にした venv の bin などを動かさない）
 # - 封印のモード（自分の封印があり、窓が開いていない。LD-87 の (2)）: bash の段だけで判定する（B31 の後は記録した
 #   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める。"agent_id" の鍵の形がある
 #   入力（閉じた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める（L-1。LD-131 の補い）
@@ -119,6 +120,8 @@ GUARD_RE_CFG='"pyvenv_cfg":"([^"\\]+)"'
 GUARD_RE_SHA='"pyvenv_cfg_sha256":"([0-9a-f]{64})"'
 GUARD_RE_CREATED='"created_epoch":(0|[1-9][0-9]{0,11})[,}]'
 GUARD_RE_EXPIRES='"expires_epoch":(0|[1-9][0-9]{0,11})[,}]'
+# 診断区間の印の対象の実体パス（逃がしの綴りのまま。guard_target_path が \\ と \/ を戻す。null の欄には当たらない）
+GUARD_RE_TARGET='"target_realpath":"(([^"\\]|\\.)*)"'
 GUARD_RE_RUN='"run_id":"('"$GUARD_RUN_RE"')"'
 GUARD_RE_EPOCH='^(0|[1-9][0-9]{0,11})$'
 GUARD_RE_SUM='^[0-9a-f]{64}$'
@@ -217,10 +220,10 @@ guard_native() {
 guard_deny() {
   # $1 理由（短い説明）。固定の文と停止ファイルの場所を添えて、終了コード 2 で止める（許可形の命令は書かない。LD-56 の (1)）。
   # この段が止めるのは判定の失敗（締め切り・部品を起動できない・入力の NUL など）だけなので、停止ファイルの行を常に出す
-  # （guard.py の STOP_LINE と同じ形）
-  guard_note "診断の窓の中なので止めました（$1）。窓の中で使えるのは bb.sh 経由だけです"
+  # （1 行目の末尾は guard.py の DENY_TAIL、2 行目は STOP_LINE と同じ形）
+  guard_note "診断の窓の中なので止めました（$1）。窓の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
   guard_native "$GUARD_BASE"
-  printf '%s\n' "送信を止める停止ファイル（作ると、消すまで次の診断を始められません）: $GUARD_NATIVE/control/STOP（このセッションだけなら $GUARD_NATIVE/control/$GUARD_SID/STOP）" >&2
+  printf '%s\n' "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: $GUARD_NATIVE/control/STOP（このセッションだけなら $GUARD_NATIVE/control/$GUARD_SID/STOP）" >&2
   exit 2
 }
 
@@ -1258,6 +1261,8 @@ guard_in_window() {
   fi
   # c 印の bash が読む欄（読めない・欠ける → 封印があれば封印のモード、無ければ窓の外）
   guard_marker_fields "$marker" || guard_outside_or_sealed "$GUARD_M_WHY"
+  # 印の対象の実体パスも PATH から除く（最初の外部の命令〔期限の date〕より前）
+  guard_target_path || guard_deny "診断区間の印の対象の実体パスの綴りを読めません"
   # LD-128 の (1) の案 B: ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない
   # （date・python も。止める）
   guard_launch_ok || guard_deny "ホームが作業ディレクトリの下にあるので、フックの判定の部品を起動しません"
@@ -1304,6 +1309,8 @@ guard_post() {
     exit 0
   fi
   guard_marker_fields "$marker" || exit 0
+  # 印の対象の実体パスも PATH から除く（綴りを読めなければ記録せずに 0）
+  guard_target_path || exit 0
   # LD-128 の (1) の案 B: ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない（記録せずに 0）
   guard_launch_ok || exit 0
   if guard_marker_expired; then
@@ -1435,32 +1442,29 @@ guard_safe_path() {
   # LD-132 の補い 2 の N-2・LD-133 の (A)（x20 の M1）: PATH から空・相対の項目と、引数の場所（入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・
   # 入力の cwd）の下の項目を除いた値を PATH にする。以後の外部の命令は、この PATH で見つかる絶対パスの実行ファイルだけが動く（作業
   # ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに置かれた date・rm・sha256sum などを
-  # 見つけない）。根は除く場所にしない（guard_skip_add）。MSYS・Cygwin の PATH の項目は、端末の PATH を mount の表で変えた綴り（%TEMP% の
-  # 下は /tmp/...、Git の置き場所の下は /usr/...）なので、引数の場所も同じ変え方の綴り（子のシェルで cd した後の PWD。論理と物理の 2 通りと、MSYS では pwd -W の C:/... の綴り）
-  # を足して比べる（cwd は変えない。外部の命令を起動しない）。比べた綴りは GUARD_SKIPS に残る。項目が残らなければ GUARD_PATH_NONE にする
+  # 見つけない）。根は除く場所にしない（guard_skip_add）。引数の場所は、子のシェルで cd した後の PWD（論理と物理の 2 通り。物理はシンボリック
+  # リンク・macOS の /tmp と /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin の PATH の項目は、端末の PATH を mount の表で変えた綴り
+  # 〔%TEMP% の下は /tmp/...、Git の置き場所の下は /usr/...〕なので、その綴りにもなる。MSYS では pwd -W の C:/... の綴りも）をすべての OS で
+  # 足して比べる（cwd は変えない。外部の命令を起動しない）。比べた綴りは GUARD_SKIPS に残る。項目が残らなければ GUARD_PATH_NONE にする
   local item out= skip keep IFS=:
   GUARD_SKIPS=()
   for skip in "$@"; do
     guard_skip_add "$skip"
   done
-  case ${OSTYPE:-} in
-    msys* | cygwin*)
-      for skip in "$@"; do
-        # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。フックから接続を起こさない）
-        case ${skip//\\//} in
-          //*) continue ;;
-          /* | [A-Za-z]:/*) ;;
-          *) continue ;;
-        esac
-        item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && guard_skip_add "$item"
-        item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && guard_skip_add "$item"
-        # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
-        if [[ ${OSTYPE:-} == msys* ]]; then
-          item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && guard_skip_add "$item"
-        fi
-      done
-      ;;
-  esac
+  for skip in "$@"; do
+    # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。フックから接続を起こさない）
+    case ${skip//\\//} in
+      //*) continue ;;
+      /* | [A-Za-z]:/*) ;;
+      *) continue ;;
+    esac
+    item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && guard_skip_add "$item"
+    item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && guard_skip_add "$item"
+    # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
+    if [[ ${OSTYPE:-} == msys* ]]; then
+      item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && guard_skip_add "$item"
+    fi
+  done
   set -f
   for item in $PATH; do
     case $item in
@@ -1482,6 +1486,25 @@ guard_safe_path() {
   PATH=$out
   export PATH
   hash -r
+}
+
+guard_target_path() {
+  # 読んだ診断区間の印（GUARD_CONTENT）の target_realpath（B05 が書く対象の実体パス）を、PATH から除く場所に足して PATH を整え直す（作業
+  # ディレクトリの外にある対象の下の bin・有効にした venv などに置かれた date・sha256sum などを動かさない）。組み込みだけを使う。欄が無い・
+  # null のときは何もしない（B05 の前）。綴りを読めない（\\ と \/ のほかの逃がし）ときは 1（呼び手が止める）
+  local value s=$'\001'
+  [[ $GUARD_CONTENT =~ $GUARD_RE_TARGET ]] || return 0
+  value=${BASH_REMATCH[1]}
+  value=${value//\\\\/$s}
+  value=${value//\\\//\/}
+  case $value in
+    *\\*) return 1 ;;
+  esac
+  value=${value//$s/\\}
+  [ -n "$value" ] || return 0
+  # PATH は guard_main で入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下を除いてあるので、ここでは対象の場所だけを渡す
+  # （除くだけなので、重ねても結果は 4 つの場所を一度に渡したときと同じ。子のシェルの cd を増やさない）
+  guard_safe_path "$value"
 }
 
 guard_plain_dir() {

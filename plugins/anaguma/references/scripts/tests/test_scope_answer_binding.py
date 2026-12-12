@@ -107,14 +107,14 @@ def scenario_retest(test, home):
     _env_draft(test, home, "http://127.0.0.1:8080/")
     key = home.state()["target_key"][:8]
     ids = ["BB-%s-0001" % key, "BB-%s-0002" % key]
-    home.write_tmp(
-        plan_mod.DYNAMIC_REQUESTS_FILE,
+    xss = lib.active_value("DYN-A-XSS-REFL")
+    home.write_requests(
         {
             "schema": plan_mod.DYNAMIC_REQUESTS_SCHEMA,
             "run_id": RUN,
             "env_id": "e1",
             "requests": [
-                {"finding_id": ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=1", "check_class": "DYN-A-XSS-REFL"},
+                {"finding_id": ids[0], "method": "GET", "url": "http://127.0.0.1:8080/search?q=" + xss, "check_class": "DYN-A-XSS-REFL"},
                 {"finding_id": ids[1], "method": "HEAD", "url": "http://127.0.0.1:8080/", "check_class": "DYN-P-HEADERS"},
             ],
             "variants": [{"label": "最新の報告の未解消すべて", "finding_ids": ids}, {"label": "指摘 1 件だけ", "finding_ids": ids[:1]}],

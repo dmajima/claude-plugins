@@ -33,7 +33,7 @@ orchestrator-audit が段の始めに下位のスキルを呼ぶ時点・呼び�
 | 戻り | 動作 |
 |---|---|
 | 「完了」の 1 行・段の終わりの封筒 | 段の順の表の次の行へ進む |
-| 「停止」の 1 行（理由コード・終了コード・利用者の中止・フックが止めた・段の外の手順・前提の不足・範囲の確認が要る・質問の上限。audit-scope・audit-retest の 1 行） | 停止の display はそのスキルが出している。本スキルは B06 の後の audit・retest なら B30（[envelope.md](envelope.md) の 2 章の「終える前の事後の確認」）を経て `session end --run <R>` を実行し、その display を出して終える |
+| 「停止」の 1 行（理由コード・終了コード・利用者の中止・フックが止めた・許可されなかった・段の外の手順・前提の不足・範囲の確認が要る・質問の上限。audit-scope・audit-retest の 1 行） | 停止の display はそのスキルが出している。本スキルは B06 の後の audit・retest なら B30（[envelope.md](envelope.md) の 2 章の「終える前の事後の確認」）を経て `session end --run <R>` を実行し、その display を出して終える。「許可されなかった」のときは、SKILL.md の実行フロー 4 の表の「許可されなかった」の行のとおりにする（B30・B31 は 1 回ずつだけ試し、最後に固定の 1 行） |
 | audit-report の B28 の封筒（0 以外を含む） | audit・retest は B30 → B31、report-only は B31。B28 をやり直さない |
 | audit-report の 1 行 `audit-report: 停止（…）` | 「停止」の 1 行と同じ（B28 は実行されていない） |
 | 0 以外の終了コードの封筒 | [envelope.md](envelope.md) の 2 章 |

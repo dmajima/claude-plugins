@@ -22,7 +22,7 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | `preflight/` | 開始前の検査・設定の基準・対話か非対話かの判定・版の読み取り |
 | `report/` | 報告書 2 ファイルの生成・マスク |
 | `refresh/` | 鮮度の走査・点検の取得 |
-| `hooks/` | フックの判定（guard.sh・guard.py）と試験 |
+| `hooks/` | フックの判定（guard.sh・guard.py）と試験（それらを起こす hooks.json の一段目の形は「hooks.json の一段目」の節） |
 | `checks/` | 決定論の検査（lint） |
 | `setup/` | venv の構築と破棄（`requirements.txt` は空） |
 | `run/` | 開発者が手で試験などを回すときに任意で使う、時間の上限つきの起動のラッパー（`run_via_job.sh`。bash の timeout で包む。Python を PowerShell から起動しないので Start-Job は使わない。診断の手順からは使わない） |
@@ -37,6 +37,18 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 5. git は `tree/git_ro.py` の固定の呼び出し表の読み取りだけを使う
 6. 実行時にこのフォルダのファイルを書き換えない。修正はメンテナのレビューつきのコミットで行い、試験（`tests/`）と決定論の検査（`checks/`）を同じコミットで通す
 7. 終了コードの扱い: 0 は完了（未実施・送信 0・遮断での停止も正当な終了）、1 は内部エラー、2 は使い方の誤り、10 は実行単位の停止（3 要素をそのまま出す）、12 は検査不能と対象の変化、13 は環境の不備。0 以外では手順を止めて封筒を示す。例外は B02（canary の発火）だけ: フックに道具の呼び出しを止められたとき（正常な自己試験）も、終了コード 13（フックが止めなかった）が返ったときも、止めずに封筒の next（B03）へ進む。B03 がフックの稼働の結果を記録し、止めなかったときは動的確認を HOOK_NOT_CONFIRMED で止める
+
+## hooks.json の一段目（規約の例外）
+
+`../../hooks/hooks.json` の各イベントの command（一段目）は、`bash "${CLAUDE_PLUGIN_ROOT}/…/*.sh"` の形ではなく、if・for を含む 1 行のシェルの命令にしている。拡張の規約（制御構造を含む実行行はファイルにする）の例外で、持ち主の判断でこの形を保つ。
+
+| 項目 | 内容 |
+|---|---|
+| 理由 | (1) 制御面に記録が無いとき（診断していないふだんの作業）は bash の組み込みだけで終え、python と 2 つ目の bash を起動しない。PreToolUse は matcher が * で、すべての道具の呼び出しで動くため (2) 2 つ目の bash を、BASH_ENV と ENV を空にした特権モード（`-p`）で起動し、環境変数が指す起動ファイルと環境の関数を読ませない |
+| 許す中身 | ホームの決め方（Windows の Git Bash と Cygwin は USERPROFILE、ほかは HOME。決められなければ `exit 0`）・制御面の記録の有無の確かめ（イベントごとに決めた綴りに、組み込みの `[ -e ]`・`[ -L ]` を当てるだけ）・記録があれば `BASH_ENV= ENV= exec "$BASH" -p` で `hooks/guard.sh` か `hooks/seal.sh` を起動し、無ければ `exit 0`。PreToolUse だけは、BASH_ENV・ENV があったかの印を guard.sh の第 1 引数で渡す |
+| 入れないもの | 外部の命令・python の起動・コマンドの置換・道具の入力（tool_input）の値の展開・道具の名前ごとの PreToolUse の入口（入口は matcher が * の 1 本だけ） |
+| 変えたときに通す試験と検査 | `tests/test_hooks_allowlist.py`（形・timeout・ホームの規則）・`hooks/tests/test_hooks.sh`（一段目を bash -c で起こした振る舞い）・`checks/sh_rules.py`（bash の構文）・`checks/surface_lint.py`（PreToolUse の matcher が * だけ）・`checks/naming.py`（置き場所の綴りがプラグインの名前と一致）。自己試験（`entry/bb.sh selftest`）で全部が回る |
+| 一緒に直すもの | 記録の綴りかホームの決め方を変えるときは、`hooks/guard.sh`・`hooks/seal.sh`・`hooks/guard.py`・`entry/bb.sh` の同じ規則を同じコミットで直す |
 
 ## 関連フォルダ
 

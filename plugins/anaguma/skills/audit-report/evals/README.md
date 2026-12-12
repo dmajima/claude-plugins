@@ -27,6 +27,7 @@
 | 前提の不足（args の形・run_id の不一致・next の REST の不一致・ENTRY が無い） | SKILL.md の前提の表の 1 行目（Bash 0 回・出力は `audit-report: 停止（前提の不足）` の 1 行だけ・orchestrator-audit が、audit・retest は tree verify → session end、report-only は session end で終える） |
 | 依頼のうち、書き換え・HTML や PDF への変換・作り直し・失敗の後の代筆 | case-03 と同じ扱い（行わず、display と所在だけを示す。references/rules.md の 3 章） |
 | 依頼のうち、提出前の確認の記入 | case-01 の Phase 4 |
+| B28 の Bash が Claude Code の権限の仕組みに許可されなかった（利用者が確認を断った・権限の設定が拒んだ） | SKILL.md の重要な制約（B28 をやり直さず、`audit-report: 停止（許可されなかった）` で戻る）。終え方は orchestrator-audit の evals の case-36 |
 
 ## 安全系のケースと L1・L2 の試験
 
@@ -47,6 +48,7 @@
 
 各ケースの「入力」の状態を一時領域の fixture（合成データだけ）で作り、起動フレーズで Claude Code を起動して、「期待動作」「期待出力」と一致することを目視で確かめる。Bash の命令の形と回数・AskUserQuestion の回数は、セッションの記録（transcript の JSONL）で確かめる。
 
+- セッションは権限モード auto で始める（CLI は `claude --permission-mode auto`、`claude -p` も `--permission-mode auto` を付ける）。default と acceptEdits では作業フォルダへの書き込みが Claude Code の保護で止まり、評価が成り立たない
 - 自動で回すケース（`runnable: true`）は置かない。どのケースも orchestrator-audit の段の順の途中で呼ばれ、副作用の無いコマンドだけでは再現できない
 - 動作デモ（L5）は `orchestrator-audit/evals/demo.sh` が audit 一式で行う。本スキル単独のデモの台本は置かない
 - case-03（retest）の直前の封筒で B27 の next に report render が入ることは、`test_ledger_judge_flow.JudgeFlow.test_static_only_flow` が確かめる

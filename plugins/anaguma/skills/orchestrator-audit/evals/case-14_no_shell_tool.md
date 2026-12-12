@@ -4,7 +4,7 @@
 
 | 項目 | 値 |
 |---|---|
-| 起動フレーズ | `/anaguma:audit target="<対象の絶対パス>"`（または「このリポジトリを診断して」） |
+| 起動フレーズ | `/anaguma:audit target="<対象の絶対パス>"`（または「anaguma でこのリポジトリを診断して」） |
 | 引数 | Skill の args = `audit target="<対象の絶対パス>"` |
 | フラグ | なし |
 | 既存状態 | 道具の一覧に Bash・PowerShell のどちらも無い面（手元のファイルに触れず、フックも動かない面。Cowork とチャットは `case-16_cowork_audit.md`）。利用者がコードの断片を会話に貼っている |

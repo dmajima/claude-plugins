@@ -189,7 +189,7 @@ class ScopeBase(unittest.TestCase):
         # 読み取りの範囲の止め（無害な止め）なので、停止ファイルの行を足さない 1 行
         self.assertEqual(len(decision.lines), 1)
         self.assertIn(guard.REASONS["deny.agent_read_scope"], decision.lines[0])
-        self.assertTrue(decision.lines[0].endswith("窓の中で使えるのは bb.sh 経由だけです"))
+        self.assertTrue(decision.lines[0].endswith(guard.DENY_TAIL))
         # LD-56 の (1): 理由文に場所の一覧・許可の形・命令を書かない
         text = "\n".join(decision.lines)
         for place in (self.target, self.other, self.userhome, self.work, self.parent):

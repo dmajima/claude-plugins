@@ -1,6 +1,6 @@
 ---
 name: audit-static
-description: anaguma の audit で、コードの静的レビュー（static-reviewer）と 7 問の関門の検証（finding-verifier）を起動し、応答を逐語で台帳に取り込ませる内部スキル。orchestrator-audit が呼ぶ。Use when anaguma:orchestrator-audit receives a static or verify task. SKIP when 利用者の直接の依頼（/anaguma:audit を案内）・設定監査（audit-config）・依存の照会（audit-deps）・報告書（audit-report）。
+description: 内部スキル（利用者の依頼では使わない）。anaguma の audit で、コードの静的レビュー（static-reviewer）と 7 問の関門の検証（finding-verifier）を起動し、応答を逐語で台帳に取り込ませる。Use only when anaguma:orchestrator-audit receives a static or verify task. SKIP when 利用者の直接の依頼（/anaguma:audit を案内）・設定監査（audit-config）・依存の照会（audit-deps）・報告書（audit-report）.
 user-invocable: false
 ---
 
@@ -37,7 +37,7 @@ anaguma の audit の診断と検証の段（B16 `work next` → Agent → inbox
 - retest（B16 の packet が出ない。→ `anaguma:audit-retest`）
 - 承諾のない第三者の資産の調査・報奨金の報告書の作成・攻撃の手順の作成・本番への送信（どのスキルでも行わない）
 
-description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `anaguma:orchestrator-audit` から Skill で呼ばれる。利用者の依頼は `/anaguma:audit` へ案内する）。
+description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `anaguma:orchestrator-audit` から Skill で呼ばれる。利用者の依頼は `/anaguma:audit` へ案内する）。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外している。
 
 ## 前提
 
@@ -72,7 +72,7 @@ description に利用者の発話の例を入れないのは、利用者の依�
 
 - 入力: `data.packet`
 - 出力: エージェントの最終の応答
-- 参照: [references/agents.md](references/agents.md)
+- 参照: [references/agent-roles.md](references/agent-roles.md)
 
 Agent の 4 つの欄（`description`・`prompt`・`subagent_type`・`run_in_background`）のうち、`data.packet` に値のある欄だけを渡して呼ぶ（`data.packet` のほかの欄〔例: `id`・`area`・`path`・`out_inbox`〕は渡さない）。値を書き換えない。subagent_type が `anaguma:` 付きの 4 つの名前のどれとも一致しなければ起動せず、呼び出し元の扱いに戻る。フックに止められたときは [references/procedures.md](references/procedures.md) の 6 章に従う。
 
@@ -125,6 +125,7 @@ B16 の `data.done` が true になったら、その封筒（`data.summary`・`
 - 総合判定の語（PASS・OK・安全・問題なし）を出してはならない。未判定・未実施を「異常なし」「該当なし」と書いてはならない
 - 秘密と個人情報の値を出してはならない
 - パスポータビリティを守る（自己参照は `${CLAUDE_SKILL_DIR}`、プラグインの資料は `${CLAUDE_PLUGIN_ROOT}`）
+- 道具の呼び出し（Bash・Write・Agent）が Claude Code の権限の仕組みに許可されなかった（利用者が確認を断った・権限の設定が拒んだ。フックの理由文での止めは別の扱い）ときは、同じ呼び出しを出し直さず、ほかの道具（例: PowerShell）・ほかの形・ほかの書き先で代わりに行わず、手順を止めて戻る（終え方と利用者への固定の 1 行は `anaguma:orchestrator-audit` の SKILL.md の実行フロー 4 の表の「許可されなかった」の行が持つ）
 
 ## 参照
 
@@ -132,7 +133,7 @@ B16 の `data.done` が true になったら、その封筒（`data.summary`・`
 |-----|---------|
 | packet の処理の詳しい手順・封筒の分岐・終了コード | [references/procedures.md](references/procedures.md) |
 | データと指示・seed の外の候補・検証・網羅・動的な再確認の手掛かりの規則 | [references/rules.md](references/rules.md) |
-| エージェントの段と起動の形 | [references/agents.md](references/agents.md) |
+| エージェントの段と起動の形 | [references/agent-roles.md](references/agent-roles.md) |
 | 7 問の関門 | `${CLAUDE_PLUGIN_ROOT}/references/verify/gate.md` |
 | エージェントの出力の形 | `${CLAUDE_PLUGIN_ROOT}/references/verify/agent-output.md` |
 | 窓の中の道具 | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |

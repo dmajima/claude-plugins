@@ -196,8 +196,9 @@ class AgentBackground(GuardBase):
     """LD-131 の (1)・LD-130 の (4)(5): 窓の段（錨の無いセッション）の Agent の run_in_background の判定と理由文の 1 行"""
 
     def assert_background_lines(self, decision):
-        # 欄の形の止め（無害な止め）なので、停止ファイルの行を足さない
-        self.assertEqual(decision.lines, [guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL])
+        # 欄の形の止め（無害な止め）なので、停止ファイルの行を足さない。呼び直す形（モデル向け）は 2 行目に分ける
+        self.assertEqual(decision.lines, [guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL,
+                                          guard.MODEL_HINTS["deny.agent_background"]])
 
     def assert_denied(self, tool_input):
         before = len(self.log_lines())
@@ -270,18 +271,27 @@ class AgentBackground(GuardBase):
                 self.assertEqual(guard.agent_check(tool_input, self.allow), "deny.agent")
 
     def test_reason_text(self):
-        # LD-130 の (4)・LD-131 の (1): 理由文に書くのは run_in_background の欄の形だけ（packet にあるときだけ真偽値の false で入れ、
-        # 無いときは入れない。true などは使えない）。許可形の命令・窓を閉じる命令は書かない。欄を省く形を止める旨の古い文（LD-130）と、
-        # 文字列の "false" を勧める文は書かない。括弧は DENY_HEAD・DENY_TAIL の 1 組だけ（入れ子にしない）
+        # LD-130 の (4)・LD-131 の (1): 呼び直す形に書くのは run_in_background の欄の形だけ（packet にあるときだけ真偽値の false で
+        # 入れ、無いときは入れない。true などは使えない）。その形は 1 行目の理由文から分けて、モデル向けの 2 行目
+        # （MODEL_HINTS）に書き、1 行目の理由文は短い説明だけにする。許可形の命令・診断区間を閉じる命令は書かない。欄を省く形を止める旨の
+        # 古い文（LD-130）と、文字列の "false" を勧める文は書かない。1 行目の理由文に括弧を入れない（DENY_HEAD の括弧と入れ子にしない）
         reason = guard.REASONS["deny.agent_background"]
-        for text in ("run_in_background", "packet にあるときだけ", "引用符で囲まない JSON の真偽値の false", "packet に無いときは入れない",
-                     "true などは使えません"):
+        hint = guard.MODEL_HINTS["deny.agent_background"]
+        self.assertIn("run_in_background", reason)
+        for text in ("packet にあるときだけ", "引用符で囲まない JSON の真偽値の false", "packet に無いときは入れない", "true などは使えません"):
             with self.subTest(text=text):
-                self.assertIn(text, reason)
-        for text in ("bash", "window close", "bb.sh", "（", "）", "\n", "欄を省く", '"false"', "文字列"):
+                self.assertIn(text, hint)
+                self.assertNotIn(text, reason)
+        self.assertTrue(hint.startswith("呼び直す形（モデル向け）: run_in_background"))
+        for text in ("bash", "window close", "bb.sh", "\n", "欄を省く", '"false"', "文字列"):
+            with self.subTest(absent=text):
+                self.assertNotIn(text, reason)
+                self.assertNotIn(text, hint)
+        for text in ("（", "）"):
             with self.subTest(absent=text):
                 self.assertNotIn(text, reason)
         self.assertNotEqual(reason, guard.REASONS["deny.agent"])
+        self.assertEqual(sorted(guard.MODEL_HINTS), ["deny.agent_background"])
 
     def test_demo_matches_reason(self):
         # demo.sh の background_reason は、この理由文の部分で、ほかの理由文には無い（理由文を変えたら demo.sh も直す。ずれると、
@@ -355,13 +365,16 @@ class DenyText(GuardBase):
             with self.subTest(raw=raw[:60]):
                 decision = self.decide(raw)
                 self.assertEqual(decision.exit_code, 2)
-                self.assertTrue(decision.lines[0].endswith("窓の中で使えるのは bb.sh 経由だけです"))
+                self.assertTrue(decision.lines[0].endswith(guard.DENY_TAIL))
+                self.assertIn("窓の中で使えるのは bb.sh 経由だけです", decision.lines[0])
+                head = [decision.lines[0]] + ([guard.MODEL_HINTS[decision.code]] if decision.code in guard.MODEL_HINTS else [])
+                self.assertEqual(decision.lines[:len(head)], head)
                 if guard.shows_stop_line(decision.code):
-                    self.assertEqual(len(decision.lines), 2)
-                    self.assertIn(base + "/control/STOP", decision.lines[1])
-                    self.assertIn(base + "/control/" + SID + "/STOP", decision.lines[1])
+                    self.assertEqual(len(decision.lines), len(head) + 1)
+                    self.assertIn(base + "/control/STOP", decision.lines[-1])
+                    self.assertIn(base + "/control/" + SID + "/STOP", decision.lines[-1])
                 else:
-                    self.assertEqual(len(decision.lines), 1)
+                    self.assertEqual(len(decision.lines), len(head))
                 text = "\n".join(decision.lines)
                 for forbidden in ("window close", 'bash "', ENTRY, "--run", "--nonce", "canary fire"):
                     self.assertNotIn(forbidden, text)
@@ -393,7 +406,7 @@ class StopLine(GuardBase):
         self.open_window()
         base = safe_io.to_slash(paths.home_base(self.deps))
         stop_line = guard.STOP_LINE % (base, base, SID)
-        self.assertTrue(stop_line.startswith("送信を止める停止ファイル（作ると、消すまで次の診断を始められません）: "))
+        self.assertTrue(stop_line.startswith("送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: "))
         rows = (
             (hook_input("WebFetch", {"url": "x"}), "deny.not_allowed", True),
             (hook_input("mcp__srv__tool", {"x": 1}), "deny.not_allowed", True),
@@ -411,6 +424,29 @@ class StopLine(GuardBase):
                 self.assertEqual((decision.exit_code, decision.code), (2, code))
                 self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS[code] + guard.DENY_TAIL)
                 self.assertEqual(decision.lines[1:], [stop_line] if stop else [])
+
+    def test_user_facing_wording(self):
+        # 1 行目は利用者の操作が要らないことで終わる（手順の中の呼び出しなら、スキルが理由文を示して実行を終えるので
+        # 「そのまま進みます」とは書かない）。停止ファイルの行は「送信を止めたいときだけ」を文頭に置く。1 行目の理由文は短い説明だけで、
+        # モデルへの指示（〜してください）は書かず、呼び直しの形は MODEL_HINTS の 2 行目に分ける
+        self.assertTrue(guard.DENY_TAIL.endswith("（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"))
+        self.assertNotIn("そのまま進みます", guard.DENY_TAIL)
+        self.assertTrue(guard.STOP_LINE.startswith("送信を止めたいときだけ、"))
+        for code, reason in sorted(guard.REASONS.items()):
+            with self.subTest(code=code):
+                self.assertLessEqual(len(reason), 100, reason)
+                self.assertNotIn("てください", reason)
+                self.assertNotIn("\n", reason)
+        for code, hint in sorted(guard.MODEL_HINTS.items()):
+            with self.subTest(hint=code):
+                self.assertIn(code, guard.REASONS)
+                self.assertIn("（モデル向け）", hint)
+        # 呼び直しの形の 2 行目と停止ファイルの行の順（2 行目が先）。停止ファイルの行の付く符号に呼び直しの形を足しても順は同じ
+        base = safe_io.to_slash(paths.home_base(self.deps))
+        with mock.patch.dict(guard.MODEL_HINTS, {"deny.not_allowed": "呼び直す形（モデル向け）: 試験"}):
+            lines = guard.deny_lines(guard.REASONS["deny.not_allowed"], self.deps, SID, "deny.not_allowed")
+        self.assertEqual(lines, [guard.DENY_HEAD + guard.REASONS["deny.not_allowed"] + guard.DENY_TAIL,
+                                 "呼び直す形（モデル向け）: 試験", guard.STOP_LINE % (base, base, SID)])
 
     def test_internal_failure_in_main_shows_stop_line(self):
         # 判定の想定外の失敗（deny.internal）も停止ファイルの行を出す

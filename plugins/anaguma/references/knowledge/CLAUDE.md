@@ -20,7 +20,7 @@
 | audit-retest | `dynamic-classes.json`、`viewpoints.json` の `coverage_scope` が `retest` の項目 | `common_preconditions` と各クラスの `extra_conditions` を満たさなければ未実施（理由コード） |
 | audit-report | `viewpoints.json` の全項目、`viewpoints-incidents.json`（事案・出典・関連タグ）、`standards.json`、各資産の鮮度の欄 | `coverage_scope` が `fixed_note` の項目は固定注記に出し、指摘表の行にしない |
 | 指摘の検証 | 指摘の根拠の ID に当たる `viewpoints.json`・`standards.json` の行（事案の ID は `viewpoints-incidents.json`） | 数値・ID・版・引用は JSON の値をそのまま使い、作らない |
-| maintain-references | `sources.json`（`auto_check` が true で `use` が適合・条件付き適合・参考のみの項目の `fetch_urls`）、`compromised.json` の `check_urls`、全資産の鮮度の欄 | 取得は refresh_net だけ。HTML・PDF の出典は手動確認の枠。保留・不採用の出典は取得しない |
+| maintain-references | `sources.json`（`auto_check` が true で `use` が適合・条件付き適合・参考のみの項目の `fetch_urls`）、`compromised.json` の `check_urls`、全資産の鮮度の欄 | 取得は refresh_net だけ。HTML・PDF の出典は手動確認の枠。保留・不採用の出典は取得しない。自動点検の範囲と更新の手順は `maintenance.md` |
 
 ## 守ること
 
@@ -29,11 +29,11 @@
 3. 期限切れは、today が `next_review_due` より後のとき（当日は期限内）。診断を止めず、報告書の「参照資料の鮮度」の行に、最も古い確認日と、確認の目安を過ぎた資料の件数を出す（スクリプトが出す）。`compromised.json` は期限切れでも使う
 4. `ipa_derived` が true の項目を報告書に使うときは、`attribution`（出典）と「AI 要約」の注記（固定文 C3）を付ける。IPA の 10 大脅威のタグ（`ipa_10t_2026_tags`）は関連タグで、重大度・優先度・並び順に使わない
 5. `upstream` の欄は派生元からの取り込みの記録（方式 1 は考え方の参照、方式 2 は再構成）。`viewpoints.json` と、方式 2 の記述を含む群のファイル（`viewpoints-asw.md`・`viewpoints-st-later-cfg.md`・`viewpoints-inc-sc.md`・`viewpoints-inc-fw-cf.md`）は、帰属（MIT AND CC-BY-4.0。JSON は `notices.attribution`、Markdown は H1 の直下）の表示を外さない
-6. seed は `viewpoints-seeds.json` にある。`seeds.items` は、`lang`（言語を 1 つ）の `seeds.languages` の `globs` のファイルと、`uses_rules_of` にその言語を持つ言語のファイル（typescript には javascript の seed も、vue には javascript と typescript の seed も。vue は `scan` のとおり script の中だけ）に当てる。`seeds.file_items` は言語に依存せず、`globs` のファイルに当てる。どちらも `pattern` を Python の re で 1 行ずつ照合する（`flags` が `i` なら大文字と小文字を区別しない）。一致した値（秘密など）は台帳と報告書に載せない
+6. seed は `viewpoints-seeds.json` にある。`seeds.items` は、`lang`（言語を 1 つ）の `seeds.languages` の `globs` のファイルと、`uses_rules_of` にその言語を持つ言語のファイル（typescript には javascript の seed も、vue には javascript と typescript の seed も。vue は `scan` のとおり script の中だけ）に当てる。`seeds.file_items` は言語に依存せず、`globs` のファイルに当てる。どちらも `pattern` を Python の re で 1 行ずつ照合する（`flags` が `i` なら大文字と小文字を区別しない）。一致した値は、種類によらず台帳と報告書に載せない（秘密を含み得るため）
 7. 「未確認」と書かれた値（版・名称・識別子・TLS の要求値など）を推測で埋めない
 8. 依存の照合は 0.1.0 の lockfile 3 形式（requirements.txt・package-lock.json・pnpm-lock.yaml）だけ。それ以外の形式（C# の NuGet など）は「未確認」（OUT_OF_RELEASE_SCOPE の細目: lockfile 形式）とし、「該当なし」にしない
 9. 出典の使い方は `sources.json` の許容する用途（`use`・`use_scope`・`use_conditions`）に従う。参考のみの出典（ウェブ健康診断仕様・クラウドの事業者の方針・派生元）は人が確かめる参照先で、観点・判定・確度の根拠にしない。保留（侵害版の一覧の出典）・不採用（JVN iPedia・MyJVN）の出典は使わない。出典の本文・表・図・生の応答を報告書や台帳に写さない
-10. 報告書に出典を出すときは、出典の表示（`attribution`・`report_notice`・IPA の AI 要約の注記）を外さない。記録の規則は README.md の「出典の記録の規則」（人向け）と同じ
+10. 報告書に出典を出すときは、出典の表示（`attribution`・`report_notice`・IPA の AI 要約の注記）を外さない。記録の規則は `maintenance.md` の「出典の記録の規則」
 
 ## 共通の鮮度の欄
 
@@ -48,6 +48,8 @@
 | `source_urls` | 出典の URL |
 | `last_checked`（sources.json だけ） | 点検の日（メンテナが `/anaguma:check-refs` の報告を確かめ、リリースで記入する）。未実施なら null |
 
+各 JSON の欄の名前と意味の全体は `schema.md`、層の確認の間隔・期限切れの扱い・更新の手順は `maintenance.md` にある。
+
 ## ファイル
 
 | ファイル | 内容 |
@@ -59,4 +61,6 @@
 | `compromised.json` | 既知の侵害版の一覧（持ち主の判定で「使う」となった項目だけ。0.1.0 は 0 件） |
 | `dynamic-classes.json` | 動的確認のクラス表（passive・active・static_only）と共通の前提 |
 | `sources.json` | 出典一覧（点検の固定の一覧と、出典ごとの根拠の確認・許容する用途・報告書の出典の表示） |
+| `schema.md` | 各 JSON の欄の名前と意味（スクリプトが合わせる欄の正本）と、実装の取り決めの論理名との対応 |
+| `maintenance.md` | 層ごとの確認の間隔と期限切れの扱い・自動点検の範囲・メンテナの更新の手順・出典の記録の規則 |
 | Markdown（人向けの写し。判定に使わない） | 索引の `viewpoints.md` から、群のファイル（`viewpoints-asw.md`・`viewpoints-sql.md`・`viewpoints-ipa20-tls.md`・`viewpoints-st-later-cfg.md`・`viewpoints-inc-sc.md`・`viewpoints-inc-fw-cf.md`・`viewpoints-inc-jp-ai-ed.md`・`viewpoints-p3.md`）と付表（`viewpoints-incidents.md`・`viewpoints-seeds.md`）へリンクする。`compromised.md` は扱いと照合の規則（0 件）、`dynamic-classes.md`・`sources.md` は一覧で、項目ごとの詳細は `dynamic-classes-details.md`・`sources-details.md`。`standards.md` は 1 ファイル |

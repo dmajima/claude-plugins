@@ -76,7 +76,7 @@ audit-report/
 ├── references/
 │   ├── procedures.md         手順の細部（命令の出どころ・封筒の欄・終了コードの表）
 │   ├── rules.md              表示・提出前の確認・依頼への対応の規則
-│   └── agents.md             エージェントの段の定義（使わない）
+│   └── agent-roles.md        エージェントの段の定義（使わない）
 └── evals/
     ├── README.md
     ├── case-01_audit_customer_interactive.md

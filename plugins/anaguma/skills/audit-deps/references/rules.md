@@ -1,6 +1,6 @@
 # audit-deps の規則
 
-このファイルは `audit-deps` の分岐と禁止の規則を書く。手順の細部は [procedures.md](procedures.md)、エージェントの段は [agents.md](agents.md) に置く。プラグイン全体の原則は `${CLAUDE_PLUGIN_ROOT}/references/CLAUDE.md` の「原則」が正で、本書と食い違えばそちらに従う。
+このファイルは `audit-deps` の分岐と禁止の規則を書く。手順の細部は [procedures.md](procedures.md)、エージェントの段は [agent-roles.md](agent-roles.md) に置く。プラグイン全体の原則は `${CLAUDE_PLUGIN_ROOT}/references/CLAUDE.md` の「原則」が正で、本書と食い違えばそちらに従う。
 
 ## 1. 照会を送るかどうか（送信路が決める）
 
@@ -38,8 +38,8 @@
 | NG | エージェントの応答を加工して inbox に書く | 要約・整形・json ブロックだけの抜き出し・欄の削除 |
 | NG | 背景の起動の知らせを応答として扱う | `Async agent launched` で始まる文を inbox に書く・完了の知らせを待たずに B20・B16 を実行する・起動の知らせの案内（ほかの作業を続ける・SendMessage で続ける）に従う・サブエージェントの記録のファイル（output_file・~/.claude/projects の下の subagents の記録）を Read する・取り込み済みの packet の知らせ（同じ task-id の 2 回目を含む）を inbox に書く |
 | OK | 応答の全体を逐語で書く | `next` の Write の `path` に全文を書く |
-| NG | TLS の検証を外す提案をする | 「証明書の検証を無効にすれば照会できます」 |
-| OK | 正規の設定を案内する | 社内 CA・プロキシは scope の network（ca_file・proxy）で明示する（`anaguma:audit-scope`） |
+| NG | TLS の検証を外す提案・プロキシや独自の CA を足す提案をする | 「証明書の検証を無効にすれば照会できます」「SSL_CERT_FILE に社内の CA を指定してください」「HTTPS_PROXY を設定して再実行してください」 |
+| OK | 失敗を判定不能のまま示す | B19 の display（判定不能の件数）と LOOKUP_FAILED をそのまま出す。0.1.0 の照会はプロキシと独自の CA に対応しない（設定の手段を案内しない） |
 
 ## 3. 表示の規則
 

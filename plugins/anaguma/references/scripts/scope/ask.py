@@ -300,14 +300,14 @@ def env_destination_text(draft):
 
 
 def acceptance_question(candidates, lower):
-    """受容の確認（複数選択。LD-18: High 以上の新しい受容を 3 件まで。3 件に満たなければ High 未満の新しい受容をまとめて採用する
-    選択肢と「どれも採用しない」を足す）。確かめる候補が無ければ None"""
+    """受容の確認（複数選択。LD-18: High 以上の新しい受容を 3 件まで。重大度が未分類・未評価の受容も同じく 1 件ずつの候補〔candidates〕。
+    3 件に満たなければ Medium と Low の新しい受容〔lower〕をまとめて採用する選択肢と「どれも採用しない」を足す）。確かめる候補が無ければ None"""
     options = [_option(item["label"][:60], item["description"][:500], "accept:" + item["key"]) for item in candidates[:MAX_ACCEPTANCE]]
     if lower and len(options) < MAX_OPTIONS:
         options.append(
             _option(
-                "High 未満の新しい受容 %d 件をまとめて採用" % len(lower),
-                "重大度が High 未満の新しい・変わった受容を、提案ファイルのとおり採用します",
+                "Medium・Low の新しい受容 %d 件をまとめて採用" % len(lower),
+                "重大度が Medium か Low の新しい・変わった受容を、提案ファイルのとおり採用します（High 以上と、重大度が未分類・未評価のものは含みません）",
                 "lower_all",
             )
         )
@@ -776,7 +776,7 @@ def _acceptance_key(value):
 
 def acceptance_material(deps, run_id):
     """受容・誤検知の提案ファイルの確かめる候補（acceptance check〔B21〕が tmp/acceptance-check.json に書く）。
-    (High 以上の新しい受容の候補〔3 件まで〕, High 未満の新しい受容の鍵, 3 件を超えた数)"""
+    (High 以上と未分類・未評価の新しい受容の候補〔3 件まで〕, Medium と Low の新しい受容の鍵, 3 件を超えた数)"""
     doc, _digest, _why = common.read_tmp_json(deps, run_id, ACCEPTANCE_CHECK_FILE, max_bytes=4 * 1024 * 1024)
     if not isinstance(doc, dict) or doc.get("run_id") != run_id:
         return [], [], 0
@@ -1182,7 +1182,8 @@ def _preflight_baseline(deps, run_id):
 
 
 def _allowed_actions(env_class_value):
-    """承諾の記録の許可された行為（確認クラスのうち、その環境で使えるもの）"""
+    """承諾の記録の許可された行為（確認クラスのうち、その環境で使えるものと、版の識別子を取る要求〔VERSION。probe は検証環境の
+    版の要求にもこの一覧を当てる〕）"""
     try:
         from core import knowledge
 
@@ -1196,6 +1197,8 @@ def _allowed_actions(env_class_value):
         allowed = knowledge.field("dynamic-classes", item, "env_allowed") or []
         if isinstance(class_id, str) and env_class_value in allowed and not knowledge.field("dynamic-classes", item, "static_only"):
             out.append(class_id)
+    if out:
+        out.append(plan_mod.VERSION_CLASS)
     return sorted(out)[:64]
 
 

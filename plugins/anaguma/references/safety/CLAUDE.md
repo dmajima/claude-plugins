@@ -12,6 +12,7 @@
 | `surface-profiles.json` | core/surface.py・checks・tests | 面（CLI と Desktop の Code の面の 2 つ）ごとの事実（入口の値・人のいない動かし方の入口の値・確認中を許すか）と、止める向きにだけ使うクラウドの印（CLAUDE_CODE_REMOTE）と、各値の assumed・observed・decided の印。Cowork とチャットの面は置かない |
 | `verb-denylist.json` | core/netpolicy.py | 送信路が使う動詞の拒否リスト（活用形を含む小文字のトークン） |
 | `edge-signatures.json` | probe/breaker.py | WAF・CDN の遮断の兆候の署名（ヘッダ・状態コード・短い本文の型） |
+| `observe-signatures.json` | probe/breaker.py・probe/probe_net.py | 能動の確認（エラー表示）の応答の観察に使う署名（エラーの詳細の露出の表示の型。送る入力値の例ではない。当たった署名の ID だけを記録する） |
 | `scope-rules.md` | スキル・エージェント | 資産区分・範囲の記録・宛先の判定・所有確認・顧客の承諾・開始しない条件・能動の確認 |
 | `env-classes.md` | スキル | local・staging・production の区分・環境の条件の 1 問・動的環境の登録 |
 | `window.md` | スキル | 窓の印・窓の中で使える道具・モデルの作法・canary・witness・限界・Cowork とチャットを止める仕組み |

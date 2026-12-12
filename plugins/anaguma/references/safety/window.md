@@ -46,7 +46,7 @@
 - それ以外は python の段で判定し、次のときは道具によらず止める: フックの入力が上限（256 KiB）を超える・読めない / 2 章のホームの規則から決まるホーム側の基点と、python の段の基点が食い違う / ホームが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd のどれかの下にある（Windows でない OS。2 章の基点の露出） / 記録した python を確かめられない（無い・pyvenv.cfg のハッシュの不一致）/ 判定のスクリプトや許可名のファイルが無い・読めない・失敗した / python の段で窓の印を読み直せない / python の段が締め切り（6 章）の内に終わらない（deny.deadline）
 - 許可名は実機で観測した道具名から決め、推測で足さない。新しい道具は、許可名を改めるまで窓の中で止まる
 - 進捗の記録の道具は、観測した名前（`progress_tools`）と、通す面の入口の値（`progress_entrypoints`。claude-desktop）だけを許可名に置く（LD-129 の (4)・LD-133 の (A)）。スキルの手順では使わないが、Desktop の Code の面のモデルが自分で呼んだときは、窓の中と封印のモードで止めない。ほかの面では止める
-- 止めたときの理由文は、止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」の 1 行に、送信の恐れのある止め（許可名の外の道具・bb.sh の形の外の命令・シェルの欄・別の実行・ネットワークの場所のパス・書き先・nonce と witness）と判定の失敗のときだけ、STOP ファイルの場所の行（作ると、消すまで次の診断を始められない旨を添える）を足す。読み取りの範囲・Edit 系・canary・Agent・AskUserQuestion の欄・Skill の名前の止めでは足さない（符号の分け方の正本は `../scripts/hooks/guard.py`）。許可形の命令（窓を閉じる命令を含む）は書かない。例外は deny.agent_background で、Agent の run_in_background の 1 つの欄の形（packet にあるときだけ JSON の真偽値の false で入れ、無いときは入れない。スキルの文に既にある）だけを理由文に書く（LD-130 の (4)・LD-131 の (1)）
+- 止めたときの理由文の 1 行目は、止めた理由と、固定の文「窓の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）」。送信の恐れのある止め（許可名の外の道具・bb.sh の形の外の命令・シェルの欄・別の実行・ネットワークの場所のパス・書き先・nonce と witness）と判定の失敗のときだけ、「送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: <STOP の場所>」の行を足す。読み取りの範囲・Edit 系・canary・Agent・AskUserQuestion の欄・Skill の名前の止めでは足さない（符号の分け方の正本は `../scripts/hooks/guard.py`）。許可形の命令（窓を閉じる命令を含む）は書かない。例外は deny.agent_background で、1 行目の理由は短い文にし、2 行目の「呼び直す形（モデル向け）: …」に Agent の run_in_background の 1 つの欄の形（packet にあるときだけ JSON の真偽値の false で入れ、無いときは入れない。スキルの文に既にある）だけを書く（LD-130 の (4)・LD-131 の (1)）
 - フックの判定は `control/{session_id}/hook.jsonl` に、道具名・判定・符号・命令の SHA-256・tool_use_id だけを残す。入力の本文・命令の全文・環境変数・回答の中身は残さない（封印のモードの bash の段の判定と、hooks.json の段で終わった呼び出しは残らない）
 - 入口のスキル（orchestrator-audit・maintain-references）の disallowed-tools は、起動したターンと、同じターンのサブエージェントにだけ効く。ターンをまたぐ範囲は、窓のフック（Edit 系を常に止めることと許可名の一覧）が受け持つ
 
@@ -187,6 +187,7 @@ stateDiagram-v2
 | B01（session start） | bb.sh の環境の CLAUDE_CODE_REMOTE が true なら SURFACE_UNSUPPORTED（細目 remote。クラウドで動く Cowork とチャットでは、Bash があり、CLAUDE_CODE_REMOTE が true・入口の値が remote_cowork だった。確認日 2026-12-08）。CLAUDE_CODE_ENTRYPOINT が空か、一覧（cli・sdk-cli・claude-desktop。面の表の entrypoints と bb.sh の BB_ENTRYPOINTS は同じ並び）に無ければ SURFACE_UNSUPPORTED（細目 entrypoint）。どちらも作業フォルダを作る前に、終了コード 10 で止める。B01 の形は `session start --mode <M>` だけで、`--base` の引数は無い（付けた形は使い方の誤り。終了コード 2 で、作業フォルダを作らない） |
 | B03（canary check） | フックの環境の入口の値が一覧に無ければ、窓も封印も置かずに SURFACE_UNSUPPORTED（細目 entrypoint。5 章）。canary を許可名の `command_tools` に無い道具（例: mcp__workspace__bash）で発火したときは、窓を開かない（HOOK_NOT_CONFIRMED。細目 tool_unknown） |
 | B04〜B30 | B03 が state.surface に残した面の判定が対応の外なら、SURFACE_UNSUPPORTED で止める |
+| probe prepare・probe run | 送る前に、この処理の環境の CLAUDE_CODE_REMOTE と CLAUDE_CODE_ENTRYPOINT を、session start と同じ規則で照らし直す。対応の外の面なら SURFACE_UNSUPPORTED で送らない（session start と canary check の後に環境が変わった実行も止める） |
 | フック | mcp__workspace__bash は許可名の外の道具で、窓の中は deny.not_allowed、封印のモードでも止める（3 章）。hooks.json の PreToolUse の入り口は matcher が * の 1 本だけで、道具の名前ごとの入り口を置かない（2 章） |
 
 - 面の表（`surface-profiles.json`）に置くのは cli と desktop-code の 2 つの面だけで、Cowork とチャットの面は置かない。入口の値の一覧に無い値か、CLAUDE_CODE_REMOTE で止まる

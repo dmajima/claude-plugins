@@ -25,6 +25,7 @@ from datetime import datetime, timezone
 import scope as common
 from core import BBError, fixedtext, jsonio, knowledge, netpolicy, output, paths, reasons, registry, retention, safe_io, schema
 from core import deps as deps_mod
+from runlog import run_log
 from scope import consent as consent_mod
 from scope import scope_guard
 
@@ -59,6 +60,147 @@ DETAIL_IN_PLAN = "要求ごとの経路とパラメータは記録先の plan.js
 HINT_TIME = "参照系の確認は監査の時点 %s のコード"
 MAX_HINT_RUNS = 3
 _PRINTABLE = re.compile(r"[\x21-\x7e]+")
+
+# ---- 送る値の束縛 ----
+# (a) B24（ledger/judge.py の static_recheck）は tmp/dynamic-requests.json の SHA-256 を実行記録の retest_static（STATIC_EVENT）の
+#     requests_sha256 に残す。B14 は、同じ実行の最後の retest_static と一致したときだけ要求を読む（B24 を飛ばして置いた・後から
+#     差し替えた要求を計画に入れない）
+# (b) 要求の形の不変条件（request_shape_problem。計画〔B14〕と送信路〔probe_net の _one〕で同じ関数）。値を作るのは B24 の
+#     active_values の 1 か所だけなので、計画に入る要求はその形に限る。外れた要求は計画に入れず、送らない（OUT_OF_SCOPE）
+STATIC_EVENT = "retest_static"
+UNBOUND_NOTE = "動的な再確認の要求が、静的の再検査（retest static）の記録と一致しないため、計画に入れませんでした（動的確認は実施しません）"
+# 版の経路（kind が path の version_source の name。ledger の HINT_ROUTE と同じ形。scope は ledger を import しない。試験で一致を確かめる）
+VERSION_ROUTE = r"/(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)?"
+# 能動の要求のパラメータの名前（ledger の HINT_PARAM と同じ形。B24 は名前を符号化せずに入れる）
+_PARAM_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
+# 能動の値の目印（bb + 16 桁の 16 進。request_token の値）
+_ACTIVE_TOKEN = re.compile(r"bb([0-9a-f]{16})")
+SHAPE_KINDS = ("ownership", "version", "passive", "active")
+
+
+def pct_encode(text):
+    """百分率符号化（ASCII の英数字と -._~ のほかはすべて UTF-8 の %XX にする）。B24 が送る値に使う唯一の符号化"""
+    out = []
+    for byte in text.encode("utf-8"):
+        ch = chr(byte)
+        out.append(ch if ch.isascii() and (ch.isalnum() or ch in "-._~") else "%%%02X" % byte)
+    return "".join(out)
+
+
+def join_url(base, route, param=None, value=None):
+    """環境の base_url の経路の後ろに route（/ から始まる相対）を足し、param があれば ?param=値（値は pct_encode）を付けた URL。
+    base_url を読めなければ None（B24 の要求の URL と、版の要求の URL の照らしに使う）"""
+    try:
+        target = netpolicy.parse_url(base)
+    except netpolicy.UrlRejected:
+        return None
+    query = "%s=%s" % (param, pct_encode(value)) if param is not None else ""
+    return netpolicy.build_url(target.scheme, target.host, target.host_kind, target.port, target.path.rstrip("/") + route, query)
+
+
+def active_values(class_id, token):
+    """能動の確認で送る値（LD-54 の (3)）。[(derive, 値)]。値は token（request_token の 16 桁の 16 進）だけから決まり、モデルが値を
+    書く経路は無い。IPA の検査文字列は使わない。derive は probe が判定に使う役割の ID（probe と合わせた値）。B24 が値を作り、
+    計画と送信路が形を照らす（request_shape_problem）"""
+    marker = "bb" + token
+    if class_id == "DYN-A-XSS-REFL":
+        return [("reflection", marker + "<\"'>")]
+    if class_id == "DYN-A-REDIRECT":
+        return [("location", "https://%s.invalid/" % marker)]
+    if class_id == "DYN-A-HDRINJ":
+        return [("header_injection", "%s\r\nX-BB-Probe: %s" % (marker, marker))]
+    if class_id == "DYN-A-ERROR":
+        return [("error_markers", marker + "x")]
+    return []
+
+
+def version_route(env):
+    """版の識別子を取る要求の経路（kind が header は /、path は name〔base_url の経路からの相対〕）。環境に version_source が無い・
+    形が違えば None"""
+    source = env.get("version_source") if isinstance(env, dict) else None
+    if not isinstance(source, dict):
+        return None
+    if source.get("kind") == "header":
+        return "/"
+    if source.get("kind") != "path":
+        return None
+    route = source.get("name")
+    if not schema.matches(VERSION_ROUTE, route) or any(part in (".", "..") for part in route.split("/")):
+        return None
+    return route
+
+
+def version_url(env):
+    """版の要求の URL（環境の base_urls[0] と version_route。クエリなし）。決められなければ None"""
+    route = version_route(env)
+    base_urls = env.get("base_urls") if isinstance(env, dict) else None
+    if route is None or not isinstance(base_urls, list) or not base_urls or not isinstance(base_urls[0], str):
+        return None
+    return join_url(base_urls[0], route)
+
+
+def _canonical_problem(url):
+    """URL が netpolicy の組み立て直しと同じ綴り（正規の形）なら None"""
+    try:
+        target = netpolicy.parse_url(url)
+    except netpolicy.UrlRejected:
+        return "url"
+    return None if target.url == url else "not_canonical"
+
+
+def request_shape_problem(item, env, kind):
+    """要求の形の不変条件（計画と送信路で同じ）。合えば None、外れたら細目の符号。kind は SHAPE_KINDS:
+    - ownership（所有確認）: 環境の base_urls[0] の所有確認の URL（netpolicy.ownership_url）と同じ
+    - version（版）: 環境の version_source から作った URL（version_url。クエリなし）と同じ
+    - passive（受動のクラス）: クエリもフラグメントも無く、正規の綴り
+    - active（能動のクラス）: param がちょうど 1 つで、値がそのクラスの active_values の値を pct_encode した形と同じ（目印は
+      bb + 16 桁の 16 進）。ヘッダ注入は値の中の符号化した改行を除いた写し（destination_check_url）が正規の綴り"""
+    url = item.get("url") if isinstance(item, dict) else None
+    if not isinstance(url, str) or "#" in url:
+        return "url"
+    if kind == "ownership":
+        try:
+            expected = netpolicy.ownership_url(env["base_urls"][0])
+        except (KeyError, IndexError, TypeError, netpolicy.UrlRejected):
+            return "ownership_url"
+        return None if url == expected else "ownership_url"
+    if kind == "version":
+        expected = version_url(env)
+        return None if expected is not None and url == expected else "version_url"
+    if kind == "passive":
+        return "query" if "?" in url else _canonical_problem(url)
+    if kind != "active":
+        return "kind"
+    check_url, _query = destination_check_url(item)
+    problem = _canonical_problem(check_url)
+    if problem is not None:
+        return problem
+    _base, sep, query = url.partition("?")
+    name, eq, raw = query.partition("=")
+    if not sep or not eq or "&" in query or not _PARAM_NAME.fullmatch(name):
+        return "param"
+    found = _ACTIVE_TOKEN.search(raw)
+    values = active_values(item.get("check_class"), found.group(1)) if found else []
+    if len(values) != 1 or pct_encode(values[0][1]) != raw:
+        return "value"
+    return None
+
+
+def bound_requests_digest(deps, run_id, state):
+    """B24 が同じ実行の実行記録の最後の retest_static に残した tmp/dynamic-requests.json の SHA-256（無い・読めない・連鎖が
+    壊れているときは None。None のときは要求を読まない）"""
+    try:
+        view = run_log.load(deps, run_log.target_context(deps, run_id, state))
+    except BBError:
+        return None
+    if view["status"] != run_log.STATUS_OK:
+        return None
+    for event in reversed(view["events"]):
+        if event.get("name") == STATIC_EVENT:
+            digest = event.get("requests_sha256")
+            return digest if schema.matches(schema.SHA256, digest) else None
+    return None
+
 
 _STR = schema.Str
 _OBSERVE_NAME = r"[A-Za-z_][A-Za-z0-9_.-]{0,63}"  # ledger.HINT_PARAM と同じ形（scope は ledger を import しない）
@@ -352,8 +494,9 @@ def planning_consent(deps, run_id, consent_doc, consent_input, asset_class):
     return consent_doc
 
 
-def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended, asset_class):
-    """(dynamic か None, 変種の材料, 理由コードの列, 除いた要求の数, 分けた要求の数)"""
+def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended, asset_class, notes=None):
+    """(dynamic か None, 変種の材料, 理由コードの列, 除いた要求の数, 分けた要求の数)。notes（リスト）を渡すと、表示に足す行を足す
+    （B24 の記録と一致しない要求を読まなかったときの UNBOUND_NOTE）"""
     if mode not in ("retest", "scope"):
         return None, [], [], 0, 0
     today = common.today(deps)
@@ -361,7 +504,14 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
     hook_confirmed = isinstance(state.get("hook"), dict) and state["hook"].get("status") == "confirmed"
     requests_doc = None
     if mode == "retest":
-        requests_doc, _digest, why = common.read_tmp_json(deps, run_id, DYNAMIC_REQUESTS_FILE)
+        requests_doc, digest, why = common.read_tmp_json(deps, run_id, DYNAMIC_REQUESTS_FILE)
+        if requests_doc is not None and (digest is None or digest != bound_requests_digest(deps, run_id, state)
+                                         or not isinstance(requests_doc, dict) or requests_doc.get("run_id") != run_id):
+            # B24 が同じ実行の実行記録に残した SHA-256 と一致しない要求（B24 を飛ばして置いた・後から差し替えた・別の実行の）は
+            # 読まない
+            requests_doc, why = None, "unbound"
+            if notes is not None:
+                notes.append(UNBOUND_NOTE)
         if requests_doc is None or not isinstance(requests_doc, dict) or requests_doc.get("schema") != DYNAMIC_REQUESTS_SCHEMA:
             if asset_class == "customer":
                 # 顧客の資産は動的確認をしない（AC-48）。動的な再確認の要求が無くても、計画にその理由を出す（LD-76 の (1)）
@@ -404,6 +554,7 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
             if any(entry["check_class"] == VERSION_CLASS for entry in planned):
                 excluded += 1
                 continue
+            shape_kind = "version"
         elif not schema.matches(schema.FINDING_ID, finding_id) or not isinstance(check_class, str):
             excluded += 1
             continue
@@ -411,17 +562,26 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
             item = classes.get(check_class)
             if item is None or not _class_allows(item, klass, method):
                 excluded += 1
-                item_codes.append("NEEDS_STATE_CHANGE" if item is not None else "OUT_OF_RELEASE_SCOPE")
+                # 表に無いクラスと static_only のクラスはこの版の範囲の外、ほかは状態を変える確認が要る形（probe_net の _item_gate と
+                # 同じ分け方）
+                out_of_release = item is None or knowledge.field("dynamic-classes", item, "static_only")
+                item_codes.append("OUT_OF_RELEASE_SCOPE" if out_of_release else "NEEDS_STATE_CHANGE")
                 continue
             if _class_kind(item) == "active" and ownership_mode != "active":
                 excluded += 1
                 item_codes.append(ownership_code or "OWNERSHIP_UNVERIFIED")
                 continue
+            shape_kind = _class_kind(item)
         check_url, _query = destination_check_url(raw)
         decision = netpolicy.check_request(check_url, method, effective, production_hosts)
         if not decision.allow:
             excluded += 1
             item_codes.append(decision.code)
+            continue
+        if request_shape_problem(raw, env, shape_kind) is not None:
+            # 要求の形の不変条件（受動・版はクエリなしの正規の URL、能動は param 1 つで値が目印の形）
+            excluded += 1
+            item_codes.append(netpolicy.CODE_OUT_OF_SCOPE)
             continue
         planned_url = decision.target.url
         if check_url != url:
@@ -744,8 +904,9 @@ def make(deps, run_id):
     intel, intel_why = intel_material(deps, run_id, areas, mode)
     inventory_sha256, languages = inventory_material(deps, run_id)
     preflight = preflight_material(deps, run_id)
+    notes = []
     dynamic, variant_inputs, codes, excluded, deferred = dynamic_material(
-        deps, run_id, mode, scope_doc, consent_doc, state, attended, asset_class
+        deps, run_id, mode, scope_doc, consent_doc, state, attended, asset_class, notes
     )
     attended_doc = state.get("attended") if isinstance(state.get("attended"), dict) else {}
     client_version = preflight.get("client_version") or attended_doc.get("client_version")
@@ -795,7 +956,8 @@ def make(deps, run_id):
     if deferred:
         display.append("上限（1 実行の件数と予定所要 %d 秒）のため、%d 件は次の実行に分けます" % (netpolicy.PLAN_MAX_S, deferred))
     if excluded:
-        display.append("計画に入れなかった要求: %d 件（範囲・確認クラス・所有確認の条件に合わない）" % excluded)
+        display.append("計画に入れなかった要求: %d 件（範囲・確認クラス・所有確認・要求の形の条件に合わない）" % excluded)
+    display.extend(notes)
     if asset_class == "customer" and consent_doc is not None:
         names = consent_mod.contract_warnings(consent_doc)
         if names:

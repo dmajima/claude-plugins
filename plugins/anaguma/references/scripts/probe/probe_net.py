@@ -1157,12 +1157,16 @@ class Session(object):
             # 版の識別子の取得（受動の GET・HEAD 1 件。環境に version_source が登録されているときだけ）
             if not isinstance(self.env.get("version_source"), dict):
                 return "class", "OUT_OF_SCOPE"
+            if self.klass == "staging" and VERSION_CLASS not in ((self.ctx.consent_doc or {}).get("allowed_actions") or []):
+                # 版の要求にも承諾の許可された行為を当てる（承諾の記録の allowed_actions に VERSION が無ければ送らない）
+                return "consent", "CONSENT_SCOPE"
             return None
         if check_class in RELEASE_EXCLUDED_CLASSES:
             # 認可の確認は送らない（U10）
             return "class", "OUT_OF_RELEASE_SCOPE"
         found = self.classes.get(check_class)
-        if found is None:
+        if found is None or knowledge.field("dynamic-classes", found, "static_only"):
+            # 表に無いクラスと、static_only のクラス（SQL 注入・パス・トラバーサルなど）は、この版の範囲の外（計画の段と同じ分け方）
             return "class", "OUT_OF_RELEASE_SCOPE"
         if not class_allows(found, self.klass, method):
             return "class", "NEEDS_STATE_CHANGE"
@@ -1177,6 +1181,14 @@ class Session(object):
                 # 公開アドレスは各実行の最初の GET 1 件で所有を確かめられたときだけ入力値を送る（INV-21）
                 return "ownership", "OWNERSHIP_UNVERIFIED"
         return None
+
+    def _shape_kind(self, item):
+        """要求の形の不変条件の種類（plan_mod.SHAPE_KINDS。_item_gate を通った要求だけに使う）"""
+        if item.get("check_class") == OWNERSHIP_CLASS:
+            return "ownership"
+        if is_version_request(item):
+            return "version"
+        return class_kind(self.classes.get(item.get("check_class")) or {})
 
     # ---- 送信 ----
 
@@ -1212,6 +1224,12 @@ class Session(object):
         )
         if not decision.allow:
             self._skip(item, "destination", decision.code, decision.detail)
+            return
+        shape = plan_mod.request_shape_problem(item, self.env, self._shape_kind(item))
+        if shape is not None:
+            # 要求の形の不変条件（計画と同じ関数。受動・版・所有確認はクエリなしの正規の URL、能動は param 1 つで値が目印の形）。
+            # 計画の URL をそのまま送る前に確かめ、外れた要求は送らない
+            self._skip(item, "shape", "OUT_OF_SCOPE", shape)
             return
         if "same_ip_as_production" in decision.warnings:
             self.warnings.append({"kind": "same_ip_as_production", "plan_item_id": item.get("plan_item_id")})

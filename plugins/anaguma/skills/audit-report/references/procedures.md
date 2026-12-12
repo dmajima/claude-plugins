@@ -1,6 +1,6 @@
 # 実行手順
 
-このファイルはスキル `audit-report` の手順の細部を定める。命令の決定の条件の正本は [../SKILL.md](../SKILL.md) の実行フロー 1、表示・提出前の確認・依頼への対応の規則は [rules.md](rules.md)、エージェントの段は [agents.md](agents.md) に置く。封筒と報告書の形の正本は bb.sh とスクリプト（`${CLAUDE_PLUGIN_ROOT}/references/scripts/report/report_render.py`）で、本書と食い違えばスクリプトが正。
+このファイルはスキル `audit-report` の手順の細部を定める。命令の決定の条件の正本は [../SKILL.md](../SKILL.md) の実行フロー 1、表示・提出前の確認・依頼への対応の規則は [rules.md](rules.md)、エージェントの段は [agent-roles.md](agent-roles.md) に置く。封筒と報告書の形の正本は bb.sh とスクリプト（`${CLAUDE_PLUGIN_ROOT}/references/scripts/report/report_render.py`）で、本書と食い違えばスクリプトが正。
 
 > 環境構築（venv）は bb.sh の B01 が行う（`${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/`）。本スキルは venv を作らず、python を直接起動しない。
 

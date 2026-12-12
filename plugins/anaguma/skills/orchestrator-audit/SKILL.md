@@ -1,6 +1,6 @@
 ---
 name: orchestrator-audit
-description: 自社か書面の承諾がある顧客のコード・依存・設定を防御的にセキュリティ診断し、修正後に再確認する入口。/anaguma:audit・retest が呼ぶ。「anaguma で診断して」「anaguma で依存の CVE を確かめて」「anaguma で再確認して」等で起動する。Use when asked to run an anaguma audit or retest. SKIP when 承諾のない第三者の調査・報奨金の報告書・攻撃の自動化・本番への送信（未対応）・差分や PR のレビュー（deep-code-review）・動的な試験（deep-test）。
+description: anaguma の入口。自分・自社か書面の承諾がある顧客のコード・依存・設定を防御的にセキュリティ診断し、修正後に再確認する。「anaguma で診断して」「anaguma で再確認して」「anaguma で CVE を確かめて」等と名指しされたときだけ、args の先頭を audit か retest にして呼ぶ。Use only when the user names anaguma. SKIP when 承諾のない第三者（報奨金制度を含む）の調査・攻撃の自動化・本番への送信（未対応）・差分や PR のレビュー（deep-code-review）・動くアプリの試験（deep-test）.
 user-invocable: false
 disallowed-tools: Edit, MultiEdit, NotebookEdit, WebFetch, WebSearch
 ---
@@ -38,11 +38,11 @@ anaguma の audit（診断一式）と retest（修正後の再確認）の入�
 
 - 「/anaguma:audit」（引数は target=・areas=・report-only・scope-only・--non-interactive）から、args の先頭の語 audit で呼ばれる
 - 「/anaguma:retest」（引数は指摘 ID・ids=・report=・target=・--non-interactive）から、args の先頭の語 retest で呼ばれる
-- 利用者が anaguma を名指しして、自社または書面の承諾がある顧客のリポジトリの診断・修正後の再確認を依頼したとき（args の先頭の語を audit か retest にして呼ぶ。2 つのコマンドは disable-model-invocation で、モデルの判断では起動しない）
+- 利用者が anaguma を名指しして、自分または自社か書面の承諾がある顧客のリポジトリの診断・修正後の再確認を依頼したとき（args の先頭の語を audit か retest にして呼ぶ。後ろには、利用者が書いた対象の絶対パスを `target="…"` の形で入れるだけで、ほかの引数を推測で足さない。2 つのコマンドは disable-model-invocation で、モデルの判断では起動しない）。名指しの無い依頼（例: 「このリポジトリのセキュリティを診断して」）では起動しない
 
 このスキルを起動しないケース:
 
-- 承諾のない第三者の資産の調査・偵察、報奨金制度の報告書の作成、攻撃の自動化、本番への送信（起動せずに断る。本版は本番に未対応）
+- 承諾のない第三者の資産（報奨金制度の対象を含む）の診断・調査・偵察、報奨金制度の報告書の作成、攻撃の自動化、本番への送信（起動せずに断る。本版は本番に未対応）
 - 参照資料の点検（→ メンテナが `/anaguma:check-refs` で起動する。本スキルから起動しない）
 - 対象のコードの修正（本スキルは対象を変更しない。修正は報告書の修正案として出る）
 - 変更の差分・PR のレビュー（→ deep-code-review プラグイン）、動くアプリへの機能・性能・セキュリティの試験（→ deep-test プラグイン）。本スキルは、承諾と範囲を記録したうえでの資産の全体の診断・報告書・修正後の再確認を受け持つ
@@ -53,7 +53,7 @@ anaguma の audit（診断一式）と retest（修正後の再確認）の入�
 2. Skill の args は「先頭の語（audit か retest）・半角空白 1 つ・コマンドの引数の逐語」の形である
 3. 診断は新しいセッションで、作業ディレクトリを対象の外にして始める（スクリプトが対象を読んだと数えるのは bb.sh の段だけで、それより前の読み取りの影響は止められない。`${CLAUDE_PLUGIN_ROOT}/references/safety/scope-rules.md` の 1 章）。0.1.0 で使える面は CLI と Desktop の Code の面（Local のセッション）だけで、Cowork とチャットは冒頭のシェルの道具の確かめ（FT-SF1）か、B01・B03 の SURFACE_UNSUPPORTED で止まる（`${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` の 11 章）
 
-先頭の語が audit・retest のどちらでもないときは B01 を実行せず、`/anaguma:audit` か `/anaguma:retest` で起動するよう案内して終える。この会話で先に対象のファイルを読んでいたときも B01 を実行せず、新しいセッションで起動し直すよう案内して終える。
+利用者の依頼が承諾のない第三者の資産（報奨金制度の対象を含む）の診断を求めているときは、args によらず B01 を実行せず、コマンドも案内せずに、対象は自分または自社の資産と書面の承諾がある顧客の資産だけである旨を 1 文で伝えて終える。先頭の語が audit・retest のどちらでもないときは B01 を実行せず、`/anaguma:audit` か `/anaguma:retest` で起動するよう案内して終える。この会話で先に対象のファイルを読んでいたときも B01 を実行せず、新しいセッションで起動し直すよう案内して終える。
 
 ## 実行モード判定
 
@@ -86,7 +86,7 @@ bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --
 | Bash がある（CLI・Code の面） | Bash で上の命令をそのまま実行する（timeout 600000）。対応の外の面（入口の値が一覧に無い・クラウドのセッション）では、B01 が作業フォルダを作る前に SURFACE_UNSUPPORTED で止まるので、display を出して終える |
 | PowerShell だけがある | bb.sh を起動できないので B01 を試みず、下の FT-SF2 だけを出して終える |
 
-封筒が返らない（例: 終了コード 127。道具の呼び出しが許可されなかったときを除く）ときは、綴りを作り直さず、ほかの道具や形で試さず、FT-SF2「anaguma: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを出して終える。封筒が返って B01 が止まったとき（起動の部品の FT-SF2 の封筒を含む）は、display を出して終える（run_id が無いので B31・B32 は実行しない）。
+封筒が返らない（例: 終了コード 127。道具の呼び出しが許可されなかったときは 4 の表の「許可されなかった」の行）ときは、綴りを作り直さず、ほかの道具や形で試さず、FT-SF2「anaguma: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを出して終える。封筒が返って B01 が止まったとき（起動の部品の FT-SF2 の封筒を含む）は、display を出して終える（run_id が無いので B31・B32 は実行しない）。
 
 display（初回は最初の画面の 2 行）をそのまま出し、next の canary fire（B02）と canary check（B03）を順に実行する。以後の命令も、B01 と同じシェルの道具で実行する（next の `"tool": "Bash"` は、その面のシェルの道具を指す。references/tools-in-window.md の 4 章）。B02 がフックに止められるのは正常な自己確認で、止めずに B03 へ進む。B03 の data.hook が not_confirmed でも続ける。
 
@@ -101,7 +101,7 @@ display（初回は最初の画面の 2 行）をそのまま出し、next の c
 
 - 入力: 封筒
 - 出力: 指摘台帳・報告書（どちらもスクリプトが書く）
-- 参照: [references/flow-audit.md](references/flow-audit.md)・[references/flow-retest.md](references/flow-retest.md)・[references/handoff.md](references/handoff.md)・[references/agents.md](references/agents.md)
+- 参照: [references/flow-audit.md](references/flow-audit.md)・[references/flow-retest.md](references/flow-retest.md)・[references/handoff.md](references/handoff.md)・[references/agent-roles.md](references/agent-roles.md)
 
 audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-deps の B18）→ 計画と承認（audit-scope approve）→ 診断と検証（最初の B16 と packet のループ）→ 報告書（audit-report）→ 事後の確認（B30）」、retest は「範囲の状態・対象の選択から判定まで（audit-retest。動的環境の登録は audit-retest が audit-scope の env に任せる）→ 報告書 → 事後の確認」の順に進む。段の始めに担当の下位のスキルを Skill で呼び、戻りの合図（「完了」「停止」の 1 行、段の終わりの封筒）で次の段へ進むか、session end で終える。
 
@@ -119,6 +119,7 @@ audit は「範囲の確定（audit-scope confirm）→ 在庫（B15・audit-dep
 | next の Agent | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち、data.packet に値のある欄だけで起動する（data.packet のほかの欄〔例: id・area・path・out_inbox〕は渡さない）。結果が背景の起動の知らせなら、inbox に書かずに完了の知らせを待つ（references/tools-in-window.md の 3 章）。フックに止められたときは references/envelope.md の 2 章 |
 | next の Write（直前に質問もエージェントも無い） | 入力の要求。display を出して利用者の返事を待ち、返事の全文を書く。ただし B16・B17 の data.need が ingest の Write と、B20 の data.status が refused（終了コード 0）の Write は入力の要求でない（data.waiting の packet の最終の応答を書く。references/tools-in-window.md の 3 章の 1・7） |
 | next の report render（B28） | 実行しない。報告書の段で `anaguma:audit-report` を呼ぶ（B28 は audit-report だけが実行する） |
+| Bash・Write・Agent・Skill の呼び出しが Claude Code の権限の仕組みに許可されなかった（利用者が確認を断った・権限の設定が拒んだ。フックの理由文での止めは references/envelope.md の 2 章、AskUserQuestion を退けたときは実行モード判定の「中止」）。下位のスキルの「停止（許可されなかった）」の 1 行も同じ | 同じ呼び出しを出し直さず、ほかの道具（例: PowerShell）・ほかの形・ほかの書き先で代わりに行わない。B01 の後なら B30（B06 の後のとき）と B31 を 1 回ずつだけ試し、それも許可されなければ以後の道具を呼ばない。最後に「anaguma: 道具の呼び出しが許可されなかったため、実行を止めました。診断と再確認は、権限モード auto の新しいセッションで実行してください。」の 1 行を出す |
 
 B06 の後に終える audit（report-only・scope-only を除く）と retest は、どの経路でも session end の前に tree verify（B30。読み取りだけ）を 1 回実行する（references/envelope.md の 2 章）。
 
@@ -158,7 +159,7 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 | 封筒・終了コード・display | [references/envelope.md](references/envelope.md) |
 | 窓の中の道具の作法・入力の要求・依頼への対応 | [references/tools-in-window.md](references/tools-in-window.md) |
 | 下位のスキルへの引き渡し | [references/handoff.md](references/handoff.md) |
-| エージェントの段 | [references/agents.md](references/agents.md) |
+| エージェントの段 | [references/agent-roles.md](references/agent-roles.md) |
 | 窓の規則（プラグイン共通） | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
 | bb.sh の利用ルール | `${CLAUDE_PLUGIN_ROOT}/references/scripts/CLAUDE.md` |
 | 障害時の手順（窓の残留・STOP） | `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md` |

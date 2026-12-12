@@ -110,7 +110,8 @@ VERSION_SCHEMA = "bb.retest-version/1"
 DYNAMIC_REQUESTS_FILE = plan_mod.DYNAMIC_REQUESTS_FILE
 DYNAMIC_REQUESTS_SCHEMA = plan_mod.DYNAMIC_REQUESTS_SCHEMA
 EVENT_SELECTED = "retest_selected"  # ledger.retest_select（B22）が書く
-EVENT_STATIC = "retest_static"
+# 静的の再検査の記録の event（requests_sha256 に tmp/dynamic-requests.json の SHA-256 を残す。B14 が一致を確かめてから要求を読む）
+EVENT_STATIC = plan_mod.STATIC_EVENT
 EVENT_VERSION = "retest_version"
 EVENT_JUDGED = "retest_judged"
 TMP_MAX_BYTES = 64 * 1024 * 1024
@@ -1051,44 +1052,15 @@ def choose_env(scope_doc, today):
     return scope_guard.retest_env(scope_doc, today)
 
 
-def _pct(text):
-    """百分率符号化（ASCII の英数字と -._~ のほかはすべて UTF-8 の %XX にする）"""
-    out = []
-    for byte in text.encode("utf-8"):
-        ch = chr(byte)
-        out.append(ch if ch.isascii() and (ch.isalnum() or ch in "-._~") else "%%%02X" % byte)
-    return "".join(out)
-
-
-def join_url(base, route, param=None, value=None):
-    """環境の base_url の経路の後ろに route（/ から始まる相対）を足し、param があれば ?param=値（値は符号化）を付けた URL。
-    base_url を読めなければ None"""
-    try:
-        target = netpolicy.parse_url(base)
-    except netpolicy.UrlRejected:
-        return None
-    query = "%s=%s" % (param, _pct(value)) if param is not None else ""
-    return netpolicy.build_url(target.scheme, target.host, target.host_kind, target.port, target.path.rstrip("/") + route, query)
+# 送る値の符号化・URL の組み立て・能動の値は scope/plan.py の 1 か所（計画と送信路が同じ関数で要求の形を照らす）
+_pct = plan_mod.pct_encode
+join_url = plan_mod.join_url
+active_values = plan_mod.active_values
 
 
 def request_token(nonce, finding_id, class_id):
     """送る値の目印の素（実行の nonce・指摘・クラスから決める 16 桁の 16 進）"""
     return jsonio.sha256_hex("bb.active/1|%s|%s|%s" % (nonce, finding_id, class_id))[:16]
-
-
-def active_values(class_id, token):
-    """能動の確認で送る値（LD-54 の (3)）。[(derive, 値)]。値は token だけから決まり、モデルが値を書く経路は無い。
-    IPA の検査文字列は使わない。derive は probe が判定に使う役割の ID（probe と合わせた値）"""
-    marker = "bb" + token
-    if class_id == "DYN-A-XSS-REFL":
-        return [("reflection", marker + "<\"'>")]
-    if class_id == "DYN-A-REDIRECT":
-        return [("location", "https://%s.invalid/" % marker)]
-    if class_id == "DYN-A-HDRINJ":
-        return [("header_injection", "%s\r\nX-BB-Probe: %s" % (marker, marker))]
-    if class_id == "DYN-A-ERROR":
-        return [("error_markers", marker + "x")]
-    return []
 
 
 def _request(finding_id, method, url, check_class, derive, route, param, kind="check", hint_run_id=None, observe_name=None):
@@ -1182,17 +1154,11 @@ def version_request(env):
     """版の識別子を取る要求（LD-55 の (2)。環境に version_source があるときだけ。計画の先頭に置く。finding_id は無い）。
     kind が header は base_url の応答のその名前のヘッダを、path はその経路（手掛かりの route と同じく base_url の経路からの
     相対。LD-59 の (5)）の本文の先頭を、probe が version_source の pattern で取り出す"""
-    source = env.get("version_source") if isinstance(env, dict) else None
-    if not isinstance(source, dict) or not env.get("base_urls"):
+    if not isinstance(env, dict) or not env.get("base_urls"):
         return None
-    route = "/"
-    if source.get("kind") == "path":
-        route = source.get("name")
-        if not schema.matches(ledger_mod.HINT_ROUTE, route) or any(part in (".", "..") for part in route.split("/")):
-            return None
-    elif source.get("kind") != "header":
-        return None
-    url = join_url(env["base_urls"][0], route)
+    # 経路と URL は計画と送信路が照らすのと同じ関数（scope/plan.py の version_route・version_url）で作る
+    route = plan_mod.version_route(env)
+    url = plan_mod.version_url(env) if route is not None else None
     return _request(None, "GET", url, VERSION_CHECK_CLASS, "version_id", route, None, kind="version") if url else None
 
 
@@ -1416,6 +1382,7 @@ def static_recheck(deps, run_id, limits=None):
     # 要求が 1 件も無いときは書かない（計画は静的の再検査だけになる。所有確認の GET だけの計画を作らない）。
     # 版の識別子を取る要求は、指摘の要求があるときだけ先頭に置く（LD-55 の (2)）
     request_path = _tmp_path(deps, run_id, DYNAMIC_REQUESTS_FILE)
+    requests_digest = None
     if requests:
         args = state.get("args") if isinstance(state.get("args"), dict) else {}
         versioned = version_request(env)
@@ -1427,7 +1394,8 @@ def static_recheck(deps, run_id, limits=None):
             "requests": ([versioned] if versioned else []) + requests,
             "variants": _variants(selected_event.get("scope"), args, requests, view["findings"]),
         }
-        _write_tmp(deps, run_id, DYNAMIC_REQUESTS_FILE, request_doc)
+        # 書いたファイルの SHA-256 を実行記録の retest_static に残す（B14 は一致したときだけ要求を読む）
+        requests_digest = _write_tmp(deps, run_id, DYNAMIC_REQUESTS_FILE, request_doc)
     elif safe_io.is_file_nofollow(request_path):
         safe_io.remove_file(request_path, paths.roots(deps))
     counts = {R: 0, V: 0, U: 0}
@@ -1448,6 +1416,7 @@ def static_recheck(deps, run_id, limits=None):
         EVENT_STATIC,
         {
             "static_sha256": digest,
+            "requests_sha256": requests_digest,
             "counts": {"findings": len(items), "remaining": counts[R], "vanished": counts[V], "unknown": counts[U], "skipped": len(skipped)},
             "dynamic_requests": len(requests),
             "dynamic_skipped": skips,

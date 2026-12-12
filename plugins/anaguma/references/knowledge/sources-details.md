@@ -164,7 +164,7 @@
 - 発行元: GitHub／種別: API／URL: https://docs.github.com/en/rest/security-advisories/global-advisories／関連: https://github.com/github/advisory-database・https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api・https://docs.github.com/en/code-security/security-advisories/working-with-global-security-advisories-from-the-github-advisory-database/about-the-github-advisory-database／影響する参照: compromised.json・audit-deps（別名の照合）
 - 取得: API（JSON）／自動点検: しない（付録 B 9.6 (1) の自動取得の対象は compromised.json の check_urls。0.1.0 は一覧が 0 件で取得する URL が無いため、自動点検の対象外にしてある（一覧に「使う」の項目を戻すときに true に戻す）。認証なしは送信元ごとに 60 回/時）／extract: ghsa_record／取得する URL: —
 - 根拠の確認: 確認日 2026-12-12／状態 確認済み／規約・根拠の URL: https://github.com/github/advisory-database/blob/main/LICENSE.md・https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms・https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
-- 許容する用途: 条件付き適合（依存の公開の情報の参照）。条件: 公式のデータベースの LICENSE は CC BY 4.0。GitHub の API の規約とレート制限は別に従う。依存の照合に使う ID・版・URL と、必要に応じて出典・ライセンス・変更の表示を載せる。外部のリンク先に CC BY を広げない
+- 許容する用途: 条件付き適合（依存の公開の情報の参照）。条件: 公式のデータベースの LICENSE は CC BY 4.0。GitHub の API の規約とレート制限は別に従う。依存の照合に使う ID・版・URL を載せ、GitHub Advisory Database の記録を使った報告書には出典・ライセンス・変更の表示（report_notice）を必ず載せる。外部のリンク先に CC BY を広げない
 - 報告書の出典の表示: GitHub Advisory Database（GitHub, Inc.）の勧告のデータは CC BY 4.0（https://creativecommons.org/licenses/by/4.0/ ）です。本報告書は、その記録から識別子・版・重大度の区分を抜き出して日本語の見出しを付けて載せています（改変）。原典は https://github.com/advisories の各勧告の頁です
 - 確認した版: 2026-11-22 時点（版の表記なし。対応エコシステム 12）／last_reviewed: 2026-11-22／last_checked: 未実施／層: 月次（35 日）／次回確認の目安: 2026-12-27
 

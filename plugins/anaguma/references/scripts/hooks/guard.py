@@ -83,10 +83,13 @@ REMAIN_MAX_S = 60
 # 理由文と標準エラーの行の頭は表示の文の接頭辞（names.DISPLAY_PREFIX。guard.sh・seal.sh の先頭の変数の名前と同じ）
 CANARY_MESSAGE = names.DISPLAY_PREFIX + "フックの自己確認です。想定どおり止めました"
 DENY_HEAD = names.DISPLAY_PREFIX + "診断の窓の中なので止めました（"
-DENY_TAIL = "）。窓の中で使えるのは bb.sh 経由だけです"
-# 理由文には許可形の命令を書かない（LD-56 の (1)）。止めた理由の短い説明だけ。例外は deny.agent_background で、Agent の
-# run_in_background の 1 つの欄の形（packet にあるときだけ JSON の真偽値の false で入れ、無いときは入れない。スキルの文に既に
-# ある）だけを書く（LD-130 の (4)・LD-131 の (1)）
+# 1 行目の末尾: 利用者の操作が要らないことを書く。止められたのが手順の外の呼び出しなら診断はそのまま続き、手順の
+# 中の呼び出しなら、スキルが理由文を示して実行を終える（orchestrator-audit の envelope.md の 2 章）ので、「そのまま進みます」とは
+# 書かない（言い過ぎない）。guard.sh の guard_deny の 1 行目も同じ末尾（試験で一致を確かめる）
+DENY_TAIL = "）。窓の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
+# 理由文（REASONS）は利用者にも読める短い説明だけにし、詳細は判定の記録（hook.jsonl）の符号に任せる。許可形の命令を書かない
+# （LD-56 の (1)）。モデルが呼び直しの形を知る必要がある止め（deny.agent_background。Agent の run_in_background の 1 つの欄の形。
+# スキルの文に既にある。LD-130 の (4)・LD-131 の (1)）だけ、その形を MODEL_HINTS の 2 行目に分けて書く
 REASONS = {
     "deny.input_limit": "フックの入力が上限（256 KiB）を超えています",
     "deny.parse_error": "フックの入力を読めません",
@@ -99,15 +102,15 @@ REASONS = {
     "deny.nonce_used": "probe run の nonce は使い捨てです（同じ nonce の witness が既にあります）",
     "deny.witness_write": "probe run の witness を書けません",
     "deny.write_area": "Write の書き先が許可領域の外です",
-    "deny.network_path": "パスの欄が、UNC などのネットワークや装置の場所の綴り（区切りが 2 つ続く形・NT の名前空間の接頭辞・Windows でない OS の /net の自動マウントの場所。/net は . と .. を解いた綴りと、作業ディレクトリと結んだ相対の綴りでも見ます。作業ディレクトリが分からないときは . と .. を含む相対の綴りも止めます。Windows でない OS では ~ で始まる綴りも止めます。Glob は path と pattern をつないだ綴りでも見ます）を含むか、文字列ではありません",
+    # 止める綴りの一覧（区切りが 2 つ続く形・NT の名前空間の接頭辞・/net の自動マウントの場所・~ で始まる綴りなど）は
+    # references/safety/window.md と path_fields_ok の注記にあり、理由文には書かない
+    "deny.network_path": "パスの欄が、ネットワークや装置の場所を指す綴りか、文字列ではありません",
     "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
     # H-2（LD-131 の補い）: 理由文に場所の一覧や許可の形は書かない（LD-56 の (1)）
     "deny.agent_read_scope": "サブエージェントの読み取り（Read・Grep・Glob）のパスが、診断の対象と作業フォルダの外です（リンクの先が外のもの・"
                              "範囲を決められないものを含みます）",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
-    "deny.agent_background": "Agent の run_in_background の値が、窓の中で使える形ではありません。run_in_background は packet に"
-                             "あるときだけ引用符で囲まない JSON の真偽値の false で入れ、packet に無いときは入れないでください。"
-                             "true などは使えません",
+    "deny.agent_background": "Agent の run_in_background の値が、窓の中で使える形ではありません",
     "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
     "deny.ask_fields": "AskUserQuestion の入力に、許可する欄（問と選択肢の欄の一覧）の外の欄があるか、形が違います",
     "deny.skill": "Skill の名前が許可名と一致しません",
@@ -117,6 +120,11 @@ REASONS = {
     # LD-114 の (2)・LD-121（13-desktop-contracts の 4.9 の O2 が決める符号）
     "deny.input_keys": "シェルの道具の入力に、許可名の一覧（input_keys）の外の欄があります",
     "deny.deadline": "フックの判定が時間内に終わりませんでした",
+}
+# 呼び直しの形（モデル向け。1 行目の後の 2 行目）。run_in_background の欄の形だけで、許可形の命令は書かない
+MODEL_HINTS = {
+    "deny.agent_background": "呼び直す形（モデル向け）: run_in_background は packet にあるときだけ引用符で囲まない JSON の真偽値の false で"
+                             "入れ、packet に無いときは入れないでください。true などは使えません",
 }
 # 止めたときに停止ファイルの行を足す符号: 送信や bb.sh の外の命令に関わる止め（シェル・ネットワーク・MCP など送信の恐れのある道具。
 # Write の書き先の止めは UNC などのネットワークの場所を含むので足す。probe run の nonce と witness を含む）と、判定の失敗。guard.sh の
@@ -133,8 +141,9 @@ QUIET_DENY_CODES = frozenset((
     "deny.edit_family", "deny.canary", "deny.agent_read_scope", "deny.agent", "deny.agent_background",
     "deny.ask_answers", "deny.ask_fields", "deny.skill",
 ))
-# 停止ファイルの行（作ると、消すまで次の診断を始められないことを添える）。guard.sh の guard_deny と同じ形
-STOP_LINE = "送信を止める停止ファイル（作ると、消すまで次の診断を始められません）: %s/control/STOP（このセッションだけなら %s/control/%s/STOP）"
+# 停止ファイルの行（送信を止めたいときだけ作るものであることを文頭に置き、作ると、消すまで次の診断を始められないことを添える）。
+# guard.sh の guard_deny と同じ形
+STOP_LINE = "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: %s/control/STOP（このセッションだけなら %s/control/%s/STOP）"
 OUTSIDE_LINES = {
     "pass.no_window": names.DISPLAY_PREFIX + "窓の印が見つからないので、窓の外として扱います",
     "pass.marker_invalid": names.DISPLAY_PREFIX + "窓の印が読めないか壊れているので、窓の外として扱います",
@@ -939,9 +948,12 @@ def shows_stop_line(code):
 
 
 def deny_lines(reason, deps, sid, code=None):
-    """止めたときの理由文: 止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」の 1 行と、送信の恐れのある止めと判定の失敗
-    （shows_stop_line）では停止ファイルの場所の行（STOP_LINE）。許可形の命令（窓を閉じる命令を含む）は書かない（LD-56 の (1)）"""
+    """止めたときの理由文: 止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」と利用者の操作が要らないことの 1 行、呼び直しの
+    形がある止め（MODEL_HINTS）ではその形の 1 行、送信の恐れのある止めと判定の失敗（shows_stop_line）では停止ファイルの場所の行
+    （STOP_LINE）。許可形の命令（窓を閉じる命令を含む）は書かない（LD-56 の (1)）"""
     lines = [DENY_HEAD + reason + DENY_TAIL]
+    if code in MODEL_HINTS:
+        lines.append(MODEL_HINTS[code])
     if shows_stop_line(code):
         base = safe_io.to_slash(paths.home_base(deps))
         lines.append(STOP_LINE % (base, base, sid))

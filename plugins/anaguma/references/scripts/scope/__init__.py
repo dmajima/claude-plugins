@@ -10,7 +10,7 @@
 #         tmp/preflight.json（B05）: launch_line・baseline_status（unrecorded・match・changed）・cwd_in_target・
 #           baseline {sha256, paths, computed_at}・client_version（無ければ state.attended.client_version）
 #         tmp/inventory.json（B15）の languages・tmp/intel-deps.json（B18）
-#         tmp/acceptance-check.json（B21）: {run_id, candidates: [{key, label, description}]}（High 以上の新規。3 件まで聞く）
+#         tmp/acceptance-check.json（B21）: {run_id, candidates: [{key, label, description}]}（High 以上と未分類・未評価の新規。3 件まで聞く）
 #         tmp/dynamic-requests.json（retest の選択）: {schema "bb.dynamic-requests/1", run_id, env_id,
 #           requests: [{finding_id, method, url, check_class, derive}], variants: [{label, finding_ids}]}（変種は 2 つまで）
 # - 書く: tmp/acceptance-answer.json {run_id, question_hash, confirmed, unconfirmed, at}（B12 asset。B21 の続きが読む）

@@ -86,10 +86,10 @@ class StaticOnlyClasses(Base):
 
 class HeaderInjection(Base):
     def test_planned_url_is_sent_unchanged_and_judged(self):
-        path = "/set?lang=en%0D%0AX-BB-Probe:%20bbx1a2b3c"
+        path = "/set?" + pl.active_query("DYN-A-HDRINJ", "lang")
         fx = pl.Fixture(requests=lambda holder: [holder.request(1, path, "DYN-A-HDRINJ")])
         try:
-            fx.transport.default = pl.response(headers=[("X-BB-Probe", "bbx1a2b3c")])
+            fx.transport.default = pl.response(headers=[("X-BB-Probe", "bb" + pl.ACTIVE_TOKEN)])
             code, env = self.run_probe(fx)
             self.assertEqual((code, fx.sent()), (0, 1))
             self.assertEqual(fx.transport.calls[0].target, path)
@@ -113,10 +113,10 @@ class HeaderInjection(Base):
 
 class Reflection(Base):
     def test_xss_marker_judged_without_keeping_the_body(self):
-        path = "/search?q=bbx1a2b%3C%22%27%3E"
+        path = "/search?" + pl.active_query("DYN-A-XSS-REFL", "q")
         fx = pl.Fixture(requests=lambda holder: [holder.request(1, path, "DYN-A-XSS-REFL")])
         try:
-            fx.transport.default = pl.response(body=("<p>results for bbx1a2b<\"'> " + pl.BODY_CANARY + "</p>").encode("utf-8"))
+            fx.transport.default = pl.response(body=("<p>results for bb" + pl.ACTIVE_TOKEN + "<\"'> " + pl.BODY_CANARY + "</p>").encode("utf-8"))
             code, env = self.run_probe(fx)
             self.assertEqual(self.results_by_item(fx)["i0001"]["derived"]["verdict"], "reproduced")
             self.assertNotIn(pl.BODY_CANARY.encode("utf-8"), fx.all_file_bytes())
@@ -125,10 +125,10 @@ class Reflection(Base):
             fx.close()
 
     def test_redirect_is_judged_without_following(self):
-        path = "/go?next=https%3A%2F%2Fbbx1a2b.invalid%2F"
+        path = "/go?" + pl.active_query("DYN-A-REDIRECT", "next")
         fx = pl.Fixture(requests=lambda holder: [holder.request(1, path, "DYN-A-REDIRECT")])
         try:
-            fx.transport.default = pl.response(status=302, headers=[("Location", "https://bbx1a2b.invalid/")])
+            fx.transport.default = pl.response(status=302, headers=[("Location", "https://bb%s.invalid/" % pl.ACTIVE_TOKEN)])
             code, env = self.run_probe(fx)
             self.assertEqual(fx.sent(), 1)
             self.assertEqual(self.results_by_item(fx)["i0001"]["derived"]["verdict"], "reproduced")

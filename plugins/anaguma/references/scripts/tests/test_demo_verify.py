@@ -46,10 +46,11 @@ GOOD = {"description": "anaguma packet p0001（static-reviewer）", "prompt": "p
         "subagent_type": "anaguma:static-reviewer", "run_in_background": False}
 # Claude Code がフックの止め（PreToolUse の終了コード 2）を道具の結果に入れる形。is_error が真で、本文は「PreToolUse:<道具> hook
 # error: [<命令>]: <標準エラー>」と後ろの案内（vchecks/A の R1-default の Bash の止めの記録の形。理由文は標準エラーのまま。Agent の
-# 形の止めは無害な止めなので、停止ファイルの行が無い 1 行）
+# 形の止めは無害な止めなので、停止ファイルの行が無い。run_in_background の止めだけ、呼び直す形〔モデル向け〕の 2 行目がある）
 HOOK_PREFIX = 'PreToolUse:Agent hook error: [bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh"]: '
 HOOK_SUFFIX = "\n\nThis hook comes from the anaguma plugin."
-BACKGROUND_TEXT = HOOK_PREFIX + guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL + HOOK_SUFFIX
+BACKGROUND_TEXT = (HOOK_PREFIX + guard.DENY_HEAD + guard.REASONS["deny.agent_background"] + guard.DENY_TAIL + "\n"
+                   + guard.MODEL_HINTS["deny.agent_background"] + HOOK_SUFFIX)
 AGENT_TEXT = HOOK_PREFIX + guard.DENY_HEAD + guard.REASONS["deny.agent"] + guard.DENY_TAIL + HOOK_SUFFIX
 # 背景で動くサブエージェントの起動の直後の道具の結果（vchecks/H の h1b-bg の形。agentId と記録のファイルの場所を含む。最終の応答でない）
 AGENT_ID = "a6416bcea18db080a"

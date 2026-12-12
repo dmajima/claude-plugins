@@ -37,6 +37,25 @@ NOW = datetime(2026, 11, 23, 3, 0, 0, tzinfo=timezone.utc)
 JST = timezone(timedelta(hours=9))
 # 窓を開いた実行の session_id（B03 が state.session_id に置く値の代わり。回答の記録の置き場所 control/{sid}/answers/ に使う）
 SESSION_ID = "sess-scope-1"
+# B24 の動的な再確認の要求のファイルと、その SHA-256 を残す実行記録の event（scope/plan.py の DYNAMIC_REQUESTS_FILE・STATIC_EVENT）
+REQUESTS_FILE = "dynamic-requests.json"
+STATIC_EVENT = "retest_static"
+# 能動の要求の目印の素（16 桁の 16 進。B24 の request_token の値の代わり）
+ACTIVE_TOKEN = "0123456789abcdef"
+
+
+def active_value(class_id, token=ACTIVE_TOKEN):
+    """B24（ledger/judge.py の active_values）が作る能動の値を百分率符号化した形（英数字と -._~ のほかを大文字の %XX にする）"""
+    import urllib.parse
+
+    from ledger import judge
+
+    return urllib.parse.quote(judge.active_values(class_id, token)[0][1], safe="")
+
+
+def active_query(class_id, param="v", token=ACTIVE_TOKEN):
+    """B24 と同じ形の能動の要求のクエリ（param=値。param はちょうど 1 つ）"""
+    return "%s=%s" % (param, active_value(class_id, token))
 
 
 def claude_answers(questions, selections, other=None):
@@ -183,6 +202,22 @@ class Home(object):
         path = os.path.join(paths.tmp_dir(self.deps, RUN_ID), name)
         safe_io.write_json(path, obj, self.roots)
         return path
+
+    def write_requests(self, doc, bind=True):
+        """tmp/dynamic-requests.json を書き、bind なら B24 と同じく、そのファイルの SHA-256 を実行記録の retest_static に残す（B14 は
+        一致したときだけ要求を読む）。対象がまだ登録簿に無ければ、計画と同じ場所に登録する。ファイルの SHA-256 を返す"""
+        from runlog import run_log
+        import scope as common
+
+        path = os.path.join(paths.tmp_dir(self.deps, RUN_ID), REQUESTS_FILE)
+        data = safe_io.write_json(path, doc, self.roots)
+        digest = jsonio.sha256_hex(data)
+        if bind:
+            state = self.state()
+            common.location(self.deps, state, create=True)
+            run_log.append_event(self.deps, run_log.target_context(self.deps, RUN_ID, state), STATIC_EVENT,
+                                 {"static_sha256": "0" * 64, "requests_sha256": digest})
+        return digest
 
     def write_intel(self, public=3, excluded=1):
         return self.write_tmp(

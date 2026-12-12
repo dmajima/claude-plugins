@@ -357,7 +357,7 @@ class PlanAttended(unittest.TestCase):
     def attended_used(self, home):
         seen = []
 
-        def capture(deps, run_id, mode_name, scope_doc, consent_doc, state, attended, asset_class):
+        def capture(deps, run_id, mode_name, scope_doc, consent_doc, state, attended, asset_class, notes=None):
             seen.append(attended)
             return None, [], [], 0, 0
 

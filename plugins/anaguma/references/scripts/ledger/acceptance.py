@@ -6,7 +6,8 @@
 # - スキーマ違反・壊れたファイル・巨大なファイルは抑制として扱わない（ファイル全体を無効にする）
 # - 基準: 確かめた項目ごとのハッシュを正本に残し（ファイル全体のハッシュは basis_sha256）、基準から変わった・増えた項目は、
 #   対話で確かめるまで「未確認の受容」として未対応のまま扱う。変わっていない受容は非対話でも有効（LD-13）
-# - High 以上の新しい受容は 3 件まで確かめる候補にし、超える分は「未確認の受容」のまま（LD-18）
+# - High 以上の新しい受容は 3 件まで確かめる候補にし、超える分は「未確認の受容」のまま（LD-18）。重大度が未分類・未評価の受容も、
+#   Medium・Low の一括の採用に混ぜず、同じく 1 件ずつ確かめる候補にする（重大度が分からないので低く扱わない）
 # - 提案ファイルから消えた受容と、期限の切れた受容は、確かめずに抑制を解く（安全側）
 # - 台帳への反映（状態の受容・誤検知と、抑制の解除）は ledger.py の apply_suppressions が行う（台帳の唯一の書き手）
 #
@@ -286,13 +287,19 @@ def evaluate(proposal, canonical, findings, today):
     return items, removed
 
 
+def individual(level):
+    """1 件ずつ確かめる受容の重大度か: High 以上と、段の決まらない重大度（未分類・未評価・一覧の外・無い）。重大度の分からない
+    指摘を「High 未満」の一括の採用に混ぜない"""
+    return severity.at_least(level, "high") or not severity.rated(level)
+
+
 def confirm_candidates(items):
-    """確かめる候補: High 以上の新しい（変わった・増えた）受容は 3 件まで（重大度の高い順・finding_id の順）、
-    残りは overflow（未確認の受容のまま）。High 未満の新しい受容は lower"""
+    """確かめる候補: High 以上と未分類・未評価の新しい（変わった・増えた）受容は 1 件ずつ 3 件まで（重大度の並びの順〔High 以上の後に
+    未分類・未評価〕・finding_id の順）、残りは overflow（未確認の受容のまま）。Medium と Low の新しい受容は lower"""
     pending = [row for row in items if row["status"] == "unconfirmed"]
-    high = [row for row in pending if severity.at_least(row.get("severity"), "high")]
-    high.sort(key=lambda row: (-severity.rank(row.get("severity")), row.get("finding_id") or ""))
-    lower = [row for row in pending if not severity.at_least(row.get("severity"), "high")]
+    high = [row for row in pending if individual(row.get("severity"))]
+    high.sort(key=lambda row: (-severity.order_rank(row.get("severity")), row.get("finding_id") or ""))
+    lower = [row for row in pending if not individual(row.get("severity"))]
     lower.sort(key=lambda row: row.get("finding_id") or "")
     return {"high": high[:CONFIRM_HIGH_MAX], "high_overflow": high[CONFIRM_HIGH_MAX:], "lower": lower}
 
@@ -503,9 +510,10 @@ def display_lines(result):
         )
     confirm = result["confirm"]
     if confirm["high"]:
-        lines.append("High 以上の新しい受容で確かめる候補: %d 件" % len(confirm["high"]))
+        lines.append("1 件ずつ確かめる新しい受容（High 以上と未分類・未評価）の候補: %d 件" % len(confirm["high"]))
     if confirm["high_overflow"]:
-        lines.append("High 以上の新しい受容のうち %d 件は 3 件を超えるため「未確認の受容」として未対応のまま扱います" % len(confirm["high_overflow"]))
+        lines.append("1 件ずつ確かめる新しい受容（High 以上と未分類・未評価）のうち %d 件は 3 件を超えるため「未確認の受容」として未対応のまま扱います"
+                     % len(confirm["high_overflow"]))
     applied = result.get("applied") or {}
     if applied.get("released"):
         lines.append("提案ファイルから消えた・期限の切れた受容 %d 件の抑制を解き、未対応に戻しました" % applied["released"])
@@ -515,9 +523,9 @@ def display_lines(result):
 # ---- 質問との受け渡し（scope/ask.py の B11・B12 と形を合わせる）----
 #   書く: 作業フォルダの tmp/acceptance-check.json（bb.acceptance-check/1）
 #         {run_id, created_at, phase, status, candidates: [{key, label, description}], lower: [key], overflow,
-#          mapping: {key: {fingerprints, entry_sha256}}, applied}。key は指摘の finding_id。candidates は High 以上の新しい
-#          （変わった・増えた）受容を 1 件ずつ 3 件まで（重大度の高い順）、lower は High 未満の新しい受容の key（質問では
-#          まとめて採用する選択肢になる）、overflow は 3 件を超えた High 以上の数（未確認の受容のまま）。
+#          mapping: {key: {fingerprints, entry_sha256}}, applied}。key は指摘の finding_id。candidates は High 以上と未分類・
+#          未評価の新しい（変わった・増えた）受容を 1 件ずつ 3 件まで（重大度の並びの順）、lower は Medium と Low の新しい受容の key
+#          （質問ではまとめて採用する選択肢になる）、overflow は 3 件を超えた 1 件ずつ確かめる受容の数（未確認の受容のまま）。
 #          非対話・対象の初回（登録簿に無い）・この実行で回答を反映した後は、candidates と lower を空にする
 #   読む: tmp/acceptance-answer.json（bb.acceptance-answer/1。scope/ask.py の B11・B12 が書く）
 #         {run_id, mode, question_hash, confirmed, unconfirmed, overflow, at}
@@ -538,8 +546,8 @@ def _kind_text(kind):
 
 
 def question_candidates(result):
-    """質問の材料: (candidates〔High 以上の新しい受容を 1 件ずつ。3 件まで〕, lower〔High 未満の新しい受容の key〕,
-    overflow〔3 件を超えた High 以上の数〕, mapping〔key → 指紋と、質問を作ったときの項目のハッシュ〕)"""
+    """質問の材料: (candidates〔High 以上と未分類・未評価の新しい受容を 1 件ずつ。3 件まで〕, lower〔Medium と Low の新しい受容の key〕,
+    overflow〔3 件を超えた 1 件ずつ確かめる受容の数〕, mapping〔key → 指紋と、質問を作ったときの項目のハッシュ〕)"""
     confirm = result["confirm"]
     candidates = []
     mapping = {}
@@ -734,7 +742,8 @@ def check_envelope(deps, run_id):
         display.append("受容の確認: 確かめた %d 件を採用しました（選ばなかった項目は「未確認の受容」として未対応のまま扱います）" % len(result["confirmed"]))
     elif candidates or lower:
         display.append(
-            "受容の確認: 質問で確かめる候補 High 以上 %d 件（3 件まで）・High 未満 %d 件（まとめて採用の選択肢）" % (len(candidates), len(lower))
+            "受容の確認: 質問で 1 件ずつ確かめる候補（High 以上と未分類・未評価）%d 件（3 件まで）・Medium と Low %d 件（まとめて採用の選択肢）"
+            % (len(candidates), len(lower))
         )
     elif not interactive and any(row["status"] == "unconfirmed" for row in result["items"]):
         display.append("非対話のため受容の確認の質問は出さず、変わった・増えた受容は「未確認の受容」として未対応のまま扱います")

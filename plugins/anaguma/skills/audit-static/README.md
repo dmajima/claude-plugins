@@ -64,7 +64,7 @@ audit-static/
 ├── references/
 │   ├── procedures.md            # ループの手順・封筒の分岐・終了コード
 │   ├── rules.md                 # データと指示・seed の外の候補・検証・網羅の規則
-│   └── agents.md                # エージェントの段と起動の形
+│   └── agent-roles.md           # エージェントの段と起動の形
 └── evals/
     ├── README.md
     ├── case-01_packet_loop_interactive.md

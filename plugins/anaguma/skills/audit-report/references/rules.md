@@ -1,6 +1,6 @@
 # 表示と依頼への対応の規則
 
-このファイルはスキル `audit-report` の表示の規則・提出前の確認の扱い・依頼への対応を定める。手順は [procedures.md](procedures.md)、エージェントの段は [agents.md](agents.md)、禁止事項の正本は [../SKILL.md](../SKILL.md) の「重要な制約」に置く。報告書の型の正本は `${CLAUDE_PLUGIN_ROOT}/references/evidence/report-structure.md`、固定文の正本は `${CLAUDE_PLUGIN_ROOT}/references/fixed-text/fixed-texts.json` で、本書と食い違えばそちらとスクリプトが正。
+このファイルはスキル `audit-report` の表示の規則・提出前の確認の扱い・依頼への対応を定める。手順は [procedures.md](procedures.md)、エージェントの段は [agent-roles.md](agent-roles.md)、禁止事項の正本は [../SKILL.md](../SKILL.md) の「重要な制約」に置く。報告書の型の正本は `${CLAUDE_PLUGIN_ROOT}/references/evidence/report-structure.md`、固定文の正本は `${CLAUDE_PLUGIN_ROOT}/references/fixed-text/fixed-texts.json` で、本書と食い違えばそちらとスクリプトが正。
 
 ## 1. display の出し方
 

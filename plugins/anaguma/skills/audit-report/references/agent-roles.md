@@ -1,4 +1,4 @@
-# エージェント運用定義（agents）
+# エージェント運用定義（audit-report）
 
 このファイルは `audit-report` で、どの段でどのエージェントが何のために動くかを定義する。手順の細部は [procedures.md](procedures.md)、規則は [rules.md](rules.md) に置く。
 

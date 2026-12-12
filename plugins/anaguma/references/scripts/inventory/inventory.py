@@ -81,6 +81,9 @@ KINDS = ("code", "template", "config", "lockfile", "doc", "data", "binary", "oth
 STATUSES = ("scanned", "not_read", "truncated", "encoding_failed", "binary_content", "unreadable", "lockfile_large",
             "limit")
 LIMIT_UNITS = {"files": "件", "bytes": "バイト", "deadline_s": "秒", "candidates": "件"}
+# 診断全体の上限（LIMIT_EXCEEDED）で止めた実行は session end へ進み、報告書を作らない。影響の文の最後にそれを書く
+# （B15 と、inventory/work.py の B16・B17。次の手段の絞り方は reason-codes.json の LIMIT_EXCEEDED の next）
+NO_REPORT = "この実行の報告書は作られません"
 ATTENTION_KINDS = ("bidi", "zero_width", "tag_chars", "encoding", "truncated", "line_truncated", "candidates_capped",
                    "link", "link_network", "do_not_read", "special", "unreadable", "unreadable_dir")
 ATTENTION_LABELS = {
@@ -1064,8 +1067,8 @@ def display_lines(doc):
 
 
 def _limit_impact(limit, counts):
-    return ("%sが上限（%s %s）を超えました。在庫は %d 件で打ち切り、残りは「未完了」です。新しい仕事の発行をやめて止めました"
-            % (limit["label"], "{:,}".format(limit["value"]), LIMIT_UNITS.get(limit["which"], ""), counts["files"]))
+    return ("%sが上限（%s %s）を超えました。在庫は %d 件で打ち切り、残りは「未完了」です。新しい仕事の発行をやめて止めました。%s"
+            % (limit["label"], "{:,}".format(limit["value"]), LIMIT_UNITS.get(limit["which"], ""), counts["files"], NO_REPORT))
 
 
 def main(argv, deps=None, limits=None):

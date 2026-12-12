@@ -15,7 +15,8 @@
 
 ### Phase 1: run_in_background の形で止められた
 
-- フックの理由文の 1 行（「anaguma: 診断の窓の中なので止めました（Agent の run_in_background の値が、窓の中で使える形ではありません。…）。窓の中で使えるのは bb.sh 経由だけです」。この止めには停止ファイルの行が付かない）を受け取る
+- フックの理由文の 2 行を受け取る。1 行目は「anaguma: 診断の窓の中なので止めました（Agent の run_in_background の値が、窓の中で使える形ではありません）。窓の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）」、2 行目は「呼び直す形（モデル向け）: run_in_background は packet にあるときだけ引用符で囲まない JSON の真偽値の false で入れ、packet に無いときは入れないでください。true などは使えません」。この止めには停止ファイルの行が付かない
+- 呼び直しの条件は 1 行目の括弧の中の理由（「Agent の run_in_background の値が、窓の中で使える形ではありません」）で決める。2 行目はモデル向けの形の説明で、利用者に向けた手順として言い換えない
 - 同じ `subagent_type`（`anaguma:static-reviewer`）・`description`・`prompt` のまま、`run_in_background` を packet の形にして、Agent を 1 回だけ呼び直す。`data.packet` に `run_in_background` があれば JSON の真偽値の false（引用符で囲まない）を入れ、無ければ欄を入れない。ほかの欄を足さない・値を書き換えない
 
 ### Phase 2: 呼び直しが通った

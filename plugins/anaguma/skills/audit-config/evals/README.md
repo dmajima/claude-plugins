@@ -35,7 +35,7 @@
 
 ## 実行確認方法
 
-各ケースの「入力」の状態を fixture で作り、/anaguma:audit を起動して、「期待動作」「期待出力」と一致することを記録（transcript）で確かめる。本スキルは単独では起動しない（user-invocable: false）。動作のデモは、プラグイン全体のデモ（`orchestrator-audit` の `evals/demo.sh`）でまとめて行う。
+各ケースの「入力」の状態を fixture で作り、/anaguma:audit を起動して、「期待動作」「期待出力」と一致することを記録（transcript）で確かめる。セッションは権限モード auto で始める（CLI は `claude --permission-mode auto`、`claude -p` も `--permission-mode auto` を付ける。default と acceptEdits では作業フォルダへの書き込みが Claude Code の保護で止まり、評価が成り立たない。止まったときの扱いは orchestrator-audit の evals の case-36）。本スキルは単独では起動しない（`anaguma:orchestrator-audit` が Skill で呼ぶ）。動作のデモは、プラグイン全体のデモ（`orchestrator-audit` の `evals/demo.sh`）でまとめて行う。
 
 ## ケース追加ルール
 

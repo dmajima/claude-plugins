@@ -3,7 +3,8 @@
 #   モジュールの DEFAULT_LIMITS で注入し、audit を通す。上限の値は表に書き写さず、基準の通しで測った使用量 N から作る
 #   （表 tables/ac54_l2_work_budget.json の delta: 上限 = N + delta。+1 と 0 は上限の内、-1 は上限 + 1）
 # - 期待: 上限の内は LIMIT_EXCEEDED を出さずに最後まで進む。超えたら、その段が LIMIT_EXCEEDED（終了コード 10）と 3 要素
-#   （次の手段は「範囲を絞って再実行する」）を出し、新しい仕事を発行せず（Agent 0）、残りを「未完了」と数えて B31 で終える
+#   （影響はこの実行の報告書が作られないことで終わり、次の手段は reason-codes.json の逐語で、範囲の絞り方〔areas=・target=〕を
+#   言う）を出し、新しい仕事を発行せず（Agent 0）、残りを「未完了」と数えて B31 で終える
 #   （黙った打ち切り 0: 未完了の数は 1 以上で、作業の記録の数と同じ）
 import sys
 
@@ -29,7 +30,8 @@ from inventory import inventory, work  # noqa: E402
 
 TABLE = "ac54_l2_work_budget.json"
 MODULES = {"inventory": inventory, "work": work}
-NEXT_STEP = "次の手段: 範囲を絞って再実行する"
+NEXT_STEP = "次の手段: " + reasons.book().get("LIMIT_EXCEEDED")["next"]
+NO_REPORT_TEXT = "この実行の報告書は作られません"
 
 
 def invalid_once(flow, packet, doc):
@@ -131,9 +133,12 @@ class WorkBudget(unittest.TestCase):
             what = [line for line in reasons.display_lines(reasons.book().stop("LIMIT_EXCEEDED", impact="（場面の影響）")) if line.startswith("何が起きたか")]
             for line in what + [NEXT_STEP]:
                 self.assertIn(line, stopped["display"])
+            for piece in ("areas=static", "target=", "新しいセッションで再実行"):
+                self.assertIn(piece, NEXT_STEP)
             impact = [line for line in stopped["display"] if line.startswith("影響: ")]
             self.assertEqual(len(impact), 1, stopped["display"])
             self.assertIn("「未完了」", impact[0])
+            self.assertTrue(impact[0].endswith(NO_REPORT_TEXT), impact[0])
             # その段の後は、事後の確認（B30。envelope.md の 2 章）と B31 だけ（新しい仕事を発行しない）
             index = next(i for i, step in enumerate(flow.steps) if step.envelope is stopped)
             after = flow.steps[index + 1:]

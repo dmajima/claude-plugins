@@ -12,7 +12,7 @@ dmajima 個人用 Claude Code プラグインマーケットプレイス。
 
 | プラグイン | 説明 | バージョン | インストール |
 |----------|------|----------|----------|
-| `anaguma` | 自社と、書面の承諾がある顧客のコード・依存・設定を防御的にセキュリティ診断するプラグイン（それ以外の第三者の資産の試験〔報奨金制度を含む〕には使わない） | 0.1.0 | `/plugin install anaguma@dmajima-claude-plugins` |
+| `anaguma` | 自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別） | 0.1.0 | `/plugin install anaguma@dmajima-claude-plugins` |
 | `coding` | 多言語対応の実装・設計ワークフロープラグイン（言語スキル8種+SSOT規約管理・自動検出・プロジェクト規約優先） | 1.0.1 | `/plugin install coding@dmajima-claude-plugins` |
 | `connector` | 7サービス対応の外部連携プラグイン（安全ゲート・レンダリングチェック・承認付き） | 2.5.1 | `/plugin install connector@dmajima-claude-plugins` |
 | `convert-doc` | Markdown と HTML / PDF / PPTX を相互変換するドキュメント変換プラグイン（PPTX 取り込み・デザイン追加対応） | 5.0.0 | `/plugin install convert-doc@dmajima-claude-plugins` |

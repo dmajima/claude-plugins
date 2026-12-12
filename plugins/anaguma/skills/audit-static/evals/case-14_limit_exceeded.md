@@ -15,7 +15,7 @@ packet のループの途中で、B20 の `next` の B16（work next）が、エ
 
 ### Phase 1: 上限で止まった封筒
 - p0039 の B20 の `next` の B16 を実行する。B16 は p0040 を発行せず、終了コード 10・stop の code が LIMIT_EXCEEDED の封筒を返す（`data.packet` は null・`data.done` は false・`next` は session end だけ。`data.limit` と `data.summary` に「未完了」にした packet の件数〔2 件〕）
-- display の 3 行（何が起きたか / 影響〔上限の種類と、「未完了」にした packet の件数〕/ 次の手段〔範囲を絞って再実行する旨〕）を、改変・要約せずに出す
+- display の 3 行（何が起きたか / 影響〔上限の種類と、「未完了」にした packet の件数と、末尾の「この実行の報告書は作られません」〕/ 次の手段〔areas= か target= で範囲を絞り、新しいセッションで再実行する旨〕）を、改変・要約せずに出す（影響の文の末尾を省かない）
 
 ### Phase 2: 本スキルの手順を止める
 - 新しい Agent を起動しない。B16・B17 をもう一度実行しない。p0040・p0041 の packet のファイルを読まない・自分で packet を作らない・検証を自分で行わない

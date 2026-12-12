@@ -81,6 +81,9 @@ PY_B01_FORM = "session start --mode <M> --run <R>"
 USAGE_MESSAGE = "bb.sh の使い方の誤りです（未知のサブコマンドか、引数の形の誤り）"
 INTERNAL_MESSAGE = "内部エラーです。送信はしていません"
 MISSING_MESSAGE = "このサブコマンドを処理するモジュールがまだありません（内部エラー。送信はしていません）"
+# 封筒の秘匿の検査を読み込めないとき（同梱の部品が無い・読み込みで失敗した）。検査なしで出してよいのはこの固定の文だけで、
+# 命令は実行しない（検査を黙って外した封筒を出さない）
+SANITIZER_MESSAGE = "内部エラーです（封筒の秘匿の検査を読み込めないため、命令を実行していません）。送信はしていません"
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 # 窓を開いた実行で窓が無くなったときに止める形（LD-56 の (1)。B31 は通す。B32 は bash の段だけ）
 WINDOW_FORMS = tuple("B%02d" % number for number in range(4, 31))
@@ -256,13 +259,19 @@ def module_main(form_id, argv):
 
 
 def _load_sanitizer():
-    """封筒の秘匿の検査（report/mask.py の mask_text(text) -> text）。まだ無ければ None"""
-    try:
-        from report import mask
-    except ImportError:
-        return None
+    """封筒の秘匿の検査（report/mask.py の mask_text(text) -> text）。同梱の部品なので、読み込めない・関数が無いときは
+    例外のまま上げる（呼び手の main は検査なしの封筒を出さず、SANITIZER_MESSAGE の封筒で止める）"""
+    from report import mask
+
     function = getattr(mask, "mask_text", None)
-    return function if callable(function) else None
+    if not callable(function):
+        raise ImportError("封筒の秘匿の検査の関数がありません")
+    return function
+
+
+def _fixed_only(text):
+    """秘匿の検査を読み込めなかったときの封筒にだけ使う（中身は固定の文と形を確かめた語だけなので、そのまま出す）"""
+    return text
 
 
 # ---- 共通の確認 ----
@@ -696,7 +705,14 @@ def main(argv, deps=None, out=None, interp=None):
     argv = list(argv)
     cmd = _cmd_of(argv)
     run_id = None
-    output.configure(sanitizer=_load_sanitizer())
+    try:
+        sanitizer = _load_sanitizer()
+    except Exception as exc:
+        # 秘匿の検査を読み込めなければ、命令を実行せずに終了コード 1 で止める（ImportError に限らず、読み込みのどの失敗でも
+        # 封筒を出す。出すのは固定の文だけ）
+        output.note("封筒の秘匿の検査を読み込めません: " + exc.__class__.__name__)
+        return output.emit(output.error_envelope(cmd, run_id, 1, SANITIZER_MESSAGE), out, sanitizer=_fixed_only)
+    output.configure(sanitizer=sanitizer)
     try:
         form_id, values = classify(argv)
         run_id = values.get("R")

@@ -9,7 +9,7 @@
 | Bash | SKILL.md の実行フローの 4 の表の C1〜C5 だけを実行する。`run_in_background` を使わない |
 | Read | 必要なときに、このスキルの `references/` だけを読む。対象リポジトリ・指摘台帳・認証情報のファイル・作業フォルダの記録を読まない |
 | AskUserQuestion | 使わない（点検は非対話） |
-| Agent | 使わない（[agents.md](agents.md)） |
+| Agent | 使わない（[agent-roles.md](agent-roles.md)） |
 | Skill | 使わない（ほかのスキルを呼ばない） |
 | Write・Edit・MultiEdit・NotebookEdit | disallowed-tools で使えない。ほかのどの手段（例: Bash のリダイレクト）でも書かない |
 | WebFetch・WebSearch | disallowed-tools で使えない。ほかのどの手段（例: curl・wget・python）でも取得しない |

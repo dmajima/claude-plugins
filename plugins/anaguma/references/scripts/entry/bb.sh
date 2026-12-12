@@ -69,6 +69,8 @@ bb_scrub_env
 # Git Bash が Windows の実行ファイルに渡す引数を書き換えないようにする
 export MSYS_NO_PATHCONV=1
 export MSYS2_ARG_CONV_EXCL='*'
+# 起動した時の PATH（PATH の整えの前の値。B01 の Python の仮想環境と PATH の確かめ〔bb_python_env_ok〕が読むだけで、命令の探索には使わない）
+BB_PATH0=$PATH
 
 # ---- PATH の整え（LD-133 の (A)・x20 の M1。bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。試験で一致を確かめる）----
 # 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の項目を除く（作業ディレクトリ
@@ -76,9 +78,10 @@ export MSYS2_ARG_CONV_EXCL='*'
 # python3 などを動かさない）。根（/・ドライブの根と、MSYS・Cygwin のドライブの綴り /c・/cygdrive/c）と、ホームそのものかホームの上の
 # 場所は除く場所にしない（作業ディレクトリが根やホームのときに PATH の項目を全部除かない。利用者が入れた道具〔Windows の利用者ごとの
 # Python など〕の項目を残す）。項目が残らなければ /dev/null にして作業ディレクトリを探させない（空の PATH は作業ディレクトリを探す）。
-# 組み込みだけを使う（MSYS・Cygwin では、場所を子のシェルで cd した後の PWD〔論理と物理。mount の表で変えた /tmp/... などの綴り。MSYS では pwd -W の C:/... の綴りも〕も
-# 足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path・seal.sh の seal_safe_env と
-# 同じ規則
+# 組み込みだけを使う（すべての OS で、場所を子のシェルで cd した後の PWD〔論理と物理。物理の綴りはシンボリックリンク・macOS の /tmp と
+# /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りにもなる。MSYS では pwd -W の C:/... の
+# 綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path・seal.sh の
+# seal_safe_env と同じ規則
 SP_PATH_NONE=/dev/null
 SP_SKIPS=()
 
@@ -155,24 +158,21 @@ sp_safe_path() {
   for skip in "$@"; do
     sp_skip_add "$skip" "$home"
   done
-  case ${OSTYPE:-} in
-    msys* | cygwin*)
-      for skip in "$@"; do
-        # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。接続を起こさない）
-        case ${skip//\\//} in
-          //*) continue ;;
-          /* | [A-Za-z]:/*) ;;
-          *) continue ;;
-        esac
-        item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
-        item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
-        # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
-        if [[ ${OSTYPE:-} == msys* ]]; then
-          item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home"
-        fi
-      done
-      ;;
-  esac
+  for skip in "$@"; do
+    # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。接続を起こさない）。すべての OS で論理と物理（cd -P）の
+    # 綴りを足す
+    case ${skip//\\//} in
+      //*) continue ;;
+      /* | [A-Za-z]:/*) ;;
+      *) continue ;;
+    esac
+    item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
+    item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && sp_skip_add "$item" "$home"
+    # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
+    if [[ ${OSTYPE:-} == msys* ]]; then
+      item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && sp_skip_add "$item" "$home"
+    fi
+  done
   set -f
   for item in $PATH; do
     case $item in
@@ -230,6 +230,8 @@ BB_RE_VJ_RUN='"run_id":"([^"\\]*)"'
 BB_RE_VJ_PY='"python":"([^"\\]+)"'
 BB_RE_VJ_CFG='"pyvenv_cfg":"([^"\\]+)"'
 BB_RE_VJ_SHA='"pyvenv_cfg_sha256":"([0-9a-f]{64})"'
+# JSON の文字列の値の中身（逃がしの綴りのまま。閉じる引用符まで）。state.json の target_realpath の値を読む（bb_target_path）
+BB_RE_STR_HEAD='^(([^"\\]|\\.)*)"'
 # LD-129 の (2): B01 で通す bb.sh の環境の CLAUDE_CODE_ENTRYPOINT（面の表の cli と desktop-code の entrypoints をこの並びで。
 # core/surface.Profiles.host_entrypoints と同じ。試験で突き合わせる）
 BB_ENTRYPOINTS='cli sdk-cli claude-desktop'
@@ -252,6 +254,10 @@ BB_MSG_CLOSE_LINK='制御面のフォルダにリンク（シンボリックリ�
 BB_MSG_SELFTEST_START='自己試験の準備に失敗しました'
 BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした（試験の出力 tmp/test_hooks.out・tmp/run_all.err を、この実行の作業フォルダ〔ホーム側の基点の work/<run_id>〕に残しました。自動では消しません）'
 BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確かめに使います）'
+# B03〜B31 の state.json の対象の実体パスの綴りを読めないとき（bb_target_path）
+BB_MSG_TARGET_PATH='実行の状態（state.json）の対象の実体パスの綴りを読めないため止めました。送信はしていません'
+# B01 の Python の仮想環境と PATH の確かめ（bb_python_env_ok）で止めたとき
+BB_MSG_PYENV='Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません（対象の中の python や bash などを動かさないため）。仮想環境を無効にして（deactivate など）PATH を直した端末から、Claude Code を起動し直してください'
 # 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文。L-5）
 BB_MSG_BASE_LINK='基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました'
 # SURFACE_UNSUPPORTED の 3 要素（severity/reason-codes.json の逐語。試験で突き合わせる）
@@ -444,6 +450,78 @@ bb_has_sha_tool() {
   command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1
 }
 
+bb_python_env_ok() {
+  # B01 で venv を作る前に、組み込みの命令だけで確かめる（外部の命令を起動しない）。有効な Python の仮想環境（VIRTUAL_ENV・CONDA_PREFIX）か、
+  # 起動した時の PATH（BB_PATH0）に空・相対の項目か、親のフォルダに pyvenv.cfg がある項目（venv の bin・Scripts）があれば 1 を返し、
+  # 種類を BB_PYENV_KIND に入れる。PATH の整え（sp_safe_path）が除くのは作業ディレクトリ・CLAUDE_PROJECT_DIR の下だけで、作業ディレクトリの
+  # 外にある対象の .venv/bin は残り、setup_venv.sh がそこの python3 を探し得るので、始める前に止める（その PATH の先頭の bash が bb.sh を
+  # 起動した後では防げない。その前提は FT-S5 に書く）。// で始まるネットワークの綴りの項目は、接続を起こさないよう中を見ない
+  local item parent IFS=:
+  BB_PYENV_KIND=
+  if [ -n "${VIRTUAL_ENV:-}" ]; then
+    BB_PYENV_KIND=virtual_env
+  elif [ -n "${CONDA_PREFIX:-}" ]; then
+    BB_PYENV_KIND=conda_prefix
+  else
+    case $BB_PATH0 in
+      '' | :* | *: | *::*) BB_PYENV_KIND=path_relative ;;
+    esac
+  fi
+  [ -z "$BB_PYENV_KIND" ] || return 1
+  set -f
+  for item in $BB_PATH0; do
+    case ${item//\\//} in
+      //*) continue ;;
+      /* | [A-Za-z]:/*) ;;
+      *)
+        BB_PYENV_KIND=path_relative
+        break
+        ;;
+    esac
+    parent=${item//\\//}
+    while [ "${#parent}" -gt 1 ] && [ "${parent%/}" != "$parent" ]; do
+      parent=${parent%/}
+    done
+    parent=${parent%/*}
+    if [ -n "$parent" ] && { [ -e "$parent/pyvenv.cfg" ] || [ -L "$parent/pyvenv.cfg" ]; }; then
+      BB_PYENV_KIND=path_venv
+      break
+    fi
+  done
+  set +f
+  [ -z "$BB_PYENV_KIND" ]
+}
+
+bb_target_path() {
+  # B03〜B30・B31: その実行の state.json の target_realpath（B04 が決め、B05 が診断区間の印にも書く対象の実体パス）を、PATH から除く場所に足して
+  # PATH を整え直す（作業ディレクトリの外にある対象の下の bin・有効にした venv などに置かれた sha256sum・python3 などを動かさない）。
+  # 組み込みだけで読む（state.json は正規化 JSON で、最上位の target_realpath は最後の鍵なので最後の出現を使う）。ファイルや欄が無い・null の
+  # ときは何もしない（対象が決まる前の段）。綴りを読めない（\\ と \/ のほかの逃がし・閉じない文字列）ときは 1（呼び手が止める）
+  local sj content value s=$'\001'
+  sj="$BB_WORK/state.json"
+  if [ ! -f "$sj" ] || [ -L "$sj" ]; then
+    return 0
+  fi
+  content=
+  IFS= read -r -d '' content <"$sj"
+  case $content in
+    *'"target_realpath":"'*) ;;
+    *) return 0 ;;
+  esac
+  value=${content##*'"target_realpath":"'}
+  [[ $value =~ $BB_RE_STR_HEAD ]] || return 1
+  value=${BASH_REMATCH[1]}
+  value=${value//\\\\/$s}
+  value=${value//\\\//\/}
+  case $value in
+    *\\*) return 1 ;;
+  esac
+  value=${value//$s/\\}
+  [ -n "$value" ] || return 0
+  # PATH は起動の直後に作業ディレクトリ・CLAUDE_PROJECT_DIR の下を除いてあるので、ここでは対象の場所だけを渡す（除くだけなので結果は同じ）
+  sp_safe_path "$value"
+}
+
 # ---- 基点と作業フォルダ ----
 
 bb_plain_dir() {
@@ -618,6 +696,8 @@ bb_setup_new_venv() {
 bb_session_start() {
   # $1 mode
   local mode=$1 rc
+  # 有効な Python の仮想環境と、PATH の相対の項目・仮想環境の中の項目があれば、作業フォルダと venv を作る前に止める（bb_python_env_ok）
+  bb_python_env_ok || bb_fail 13 "session start" "" "$BB_MSG_PYENV" "{\"python_env\":\"$BB_PYENV_KIND\"}"
   # 3.6.2: 記録した python の確かめ（bb_load_venv）に sha256sum か shasum が要る（作業フォルダを作る前に止める）
   bb_has_sha_tool || bb_fail 13 "session start" "" "$BB_MSG_SHA"
   # L-5: 基点の下の work・pending・control・registry のリンクは、作業フォルダと venv を作る前に止める
@@ -668,6 +748,11 @@ bb_session_end() {
     bb_close_run "$run"
     bb_fail 13 "session end" "$run" "$BB_MSG_NO_WORK"
   fi
+  # 対象の実体パスも PATH から除く（bb_load_venv の sha256sum・片付けの rm より前）
+  if ! bb_target_path; then
+    bb_close_run "$run"
+    bb_fail 13 "session end" "$run" "$BB_MSG_TARGET_PATH"
+  fi
   if ! bb_load_venv "$run"; then
     bb_close_run "$run"
     bb_teardown
@@ -689,6 +774,8 @@ bb_python_cmd() {
   shift
   cmd=$(bb_cmd_word "$@")
   bb_require_work "$run" "$cmd"
+  # 対象の実体パスも PATH から除く（bb_load_venv の sha256sum より前）
+  bb_target_path || bb_fail 13 "$cmd" "$run" "$BB_MSG_TARGET_PATH"
   bb_load_venv "$run" || bb_fail 13 "$cmd" "$run" "$BB_MSG_VENV"
   exec "$BB_PY" -I -B "$BB_SCRIPTS_NATIVE/entry/cli.py" "$@"
 }

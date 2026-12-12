@@ -1,5 +1,5 @@
 # 知識資産（references/knowledge/*.json）の読み込みと検査（08-impl-contracts の 5.14・AC-27・LD-51）
-# 欄の名前と構造は kb-knowledge の成果物（references/knowledge/README.md の「JSON の項目の定義」）が正本（LD-51）。
+# 欄の名前と構造は kb-knowledge の成果物（references/knowledge/schema.md）が正本（LD-51）。
 # 5.14 の欄は論理名として扱い、成果物の欄への対応をこのモジュールが持つ（LOGICAL と field()）
 import sys
 

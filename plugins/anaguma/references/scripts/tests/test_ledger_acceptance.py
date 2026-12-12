@@ -350,6 +350,69 @@ class AcceptanceQuestion(FlowBase):
         self.assertEqual(self.states()[0]["0001"], "open")
 
 
+class NonLevelAcceptance(FlowBase):
+    """重大度が未分類・未評価の指摘の新しい受容は、Medium と Low のまとめて採用（lower）に入れず、High 以上と同じく 1 件ずつ確かめる
+    候補にする（並びは High 以上の後）。まとめて採用を選んでも採用しない。重大度の並び（priority_key）も Low より前"""
+
+    def setUp(self):
+        self.env = support.Env()
+        self.findings = [
+            support.make_finding(self.env, 1, level="unclassified"),
+            support.make_finding(self.env, 2, level="low"),
+            support.make_finding(self.env, 3, level="unrated"),
+            support.make_finding(self.env, 4, level="high"),
+            support.make_finding(self.env, 5, level="medium"),
+        ]
+        self.ctx = support.seed_ledger(self.env, self.findings)
+        self.fp = dict((finding["finding_id"][-4:], finding["fingerprint"]) for finding in self.findings)
+
+    def fid(self, number):
+        return "BB-%s-%04d" % (self.env.key[:8], number)
+
+    def test_non_levels_are_confirmed_one_by_one(self):
+        self.propose([self.entry(number) for number in (1, 2, 3, 4, 5)])
+        envelope = self.b21()
+        confirm = envelope["data"]["confirm"]
+        self.assertEqual([item["finding_id"][-4:] for item in confirm["high"]], ["0004", "0001", "0003"])
+        self.assertEqual([item["finding_id"][-4:] for item in confirm["lower"]], ["0002", "0005"])
+        with open(acceptance.check_path(self.env.deps, self.env.run_id), encoding="utf-8") as handle:
+            doc = json.load(handle)
+        self.assertEqual([item["key"] for item in doc["candidates"]], [self.fid(4), self.fid(1), self.fid(3)])
+        self.assertEqual(doc["lower"], [self.fid(2), self.fid(5)])
+        self.assertTrue(any("1 件ずつ確かめる" in line and "未分類・未評価" in line for line in envelope["display"]), envelope["display"])
+
+    def test_bulk_choice_does_not_adopt_non_levels(self):
+        from scope import ask
+
+        self.propose([self.entry(number) for number in (1, 2, 3, 5)])
+        self.b21()
+        self.env.clock.advance(seconds=30)
+        written = ask.write_acceptance_answer(self.env.deps, self.env.run_id, "interactive", "d" * 64, {"acceptance": {"codes": ["lower_all"]}})
+        self.assertEqual(sorted(written["confirmed"]), [self.fid(2), self.fid(5)])
+        self.b21()
+        states = self.states()[0]
+        self.assertEqual((states["0002"], states["0005"], states["0001"], states["0003"]), ("accepted", "accepted", "open", "open"))
+
+    def test_missing_or_unknown_severity_is_one_by_one(self):
+        # 重大度の欄が無い・一覧の外の値も、段の決まらない重大度として 1 件ずつの候補にする（低く扱わない）
+        rows = [{"status": "unconfirmed", "severity": value, "finding_id": "BB-x-%04d" % index, "entry": {}}
+                for index, value in enumerate((None, "bogus", "low", "medium", "critical"), 1)]
+        confirm = acceptance.confirm_candidates(rows)
+        self.assertEqual([row["finding_id"][-4:] for row in confirm["high"] + confirm["high_overflow"]], ["0005", "0001", "0002"])
+        self.assertEqual([row["finding_id"][-4:] for row in confirm["lower"]], ["0003", "0004"])
+
+    def test_priority_order_puts_non_levels_before_low(self):
+        from ledger import severity
+
+        findings = [{"finding_id": name, "severity": {"level": level}, "source": None}
+                    for name, level in (("a", "low"), ("b", "unrated"), ("c", "medium"), ("d", "critical"), ("e", "unclassified"), ("f", "high"))]
+        ordered = [item["finding_id"] for item in sorted(findings, key=severity.priority_key)]
+        self.assertEqual(ordered, ["d", "f", "b", "e", "c", "a"])
+        # 段の比べ（High 以上か）は変えない
+        self.assertFalse(severity.at_least("unrated", "low"))
+        self.assertEqual(severity.rank("unclassified"), 0)
+
+
 class AcceptanceFirstRun(unittest.TestCase):
     def test_unregistered_target_has_no_candidates(self):
         """初回（対象がまだ登録簿に無い）は「候補なし」で終了コード 0（検査不能にしない）"""

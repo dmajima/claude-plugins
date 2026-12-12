@@ -129,11 +129,11 @@ CATEGORIES = ("update", "confirm", "ok", "unchecked")
 CATEGORY_LABEL = {"update": "要更新", "confirm": "要確認", "ok": "異常なし", "unchecked": "点検不能"}
 STATUS_LABEL = {"complete": "完了", "partial": "一部失敗", "failed": "失敗"}
 
-PROC_EXPIRED = "references/knowledge/README.md の「更新の手順」"
+PROC_EXPIRED = "references/knowledge/maintenance.md の「更新の手順」"
 PROC_UPSTREAM = "references/ops/check-refs.md の 4 章の 4（取り込みは references/provenance/provenance.md の 7 章）"
 PROC_COMPROMISED = "references/ops/check-refs.md の 4 章の 2（2 つ以上の一次情報の一致と人の確認）"
 PROC_MANUAL = "references/ops/check-refs.md の 2 章（手動確認の枠）"
-PROC_SOURCES = "references/knowledge/README.md の「自動点検の範囲」"
+PROC_SOURCES = "references/knowledge/maintenance.md の「自動点検の範囲」"
 
 CONFIRM_TEXT = {
     "use_unknown": "確認不能（許容する用途が記録されていないため取得していません。手動確認が必要）",

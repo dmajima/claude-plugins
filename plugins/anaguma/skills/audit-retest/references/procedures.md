@@ -176,6 +176,7 @@ next の `retest judge --run <R>` を実行し、display（回帰結果の件数
 | 質問の上限 | `audit-retest: 停止（質問の上限）` |
 | 利用者の中止・質問を退けた | `audit-retest: 停止（利用者の中止）` |
 | フックが止めた | `audit-retest: 停止（フックが止めた）` |
+| Claude Code の権限の仕組みが道具の呼び出しを許可しなかった（利用者が確認を断った・権限の設定が拒んだ） | `audit-retest: 停止（許可されなかった）` |
 | 1.4 の表に無い封筒 | `audit-retest: 停止（段の外の手順）` |
 
 - 停止の 1 行の後は手順を続けない。B30・B31 と最後の表示は orchestrator-audit が行う

@@ -36,6 +36,8 @@ PUBLIC_IP = "93.184.216.34"
 STAGING_HOST = "staging.example.com"
 TOKEN_NONCE = "0123456789abcdef0123456789abcdef"
 load_table = lib.load_table
+# B25・B26 の面の照らし直しを通す環境（CLI の入口の値。B01 と同じ規則。probe.surface_problem）
+SURFACE_ENV = {"CLAUDE_CODE_ENTRYPOINT": "cli"}
 
 ENVS = {
     "staging_private": {"class": "staging", "url": "https://staging.example.com/", "cidrs": ["10.0.0.0/8"], "condition": "yes"},
@@ -136,12 +138,12 @@ class FakeTransport(object):
 
 
 def staging_actions():
-    """検証環境で使える確認クラスの ID（承諾の記録の allowed_actions と同じ作り）"""
+    """検証環境で使える確認クラスの ID と版の要求（VERSION）（承諾の記録の allowed_actions と同じ作り。scope/ask.py の _allowed_actions）"""
     out = []
     for class_id, item in probe_net.classes_table().items():
         if probe_net.class_allows(item, "staging", "GET") or probe_net.class_allows(item, "staging", "HEAD"):
             out.append(class_id)
-    return sorted(out)
+    return sorted(out + [probe_net.VERSION_CLASS])
 
 
 def env_doc(name, today, env_id="e1", token=None):
@@ -214,7 +216,9 @@ class Fixture(object):
         self.stop_created_at = None
         self.time = FakeTime(NOW)
         self.home.clock = self.time
-        self.deps = self.home.deps.replace(now=self.time.now, monotonic=self.time.monotonic, sleep=self.time.sleep)
+        # B25・B26 は面を照らし直すので、CLI の入口の値を渡す（面ごとの行は test_probe_request_shape.py）
+        self.deps = self.home.deps.replace(now=self.time.now, monotonic=self.time.monotonic, sleep=self.time.sleep,
+                                           env=dict(SURFACE_ENV))
         self.home.deps = self.deps
         self.env_name = env
         self.home.set_target(hook=hook)
@@ -466,7 +470,13 @@ class Fixture(object):
 # ---- 表の行から場面を組み立てる（test_probe_run.py の表）----
 
 BODY_CANARY = "bb-probe-body-canary-7f3a"
-QUERY_CANARY = "bbquerycanary9c1e"
+# 能動の要求は B24 の形（param 1 つで、値が目印 bb + 16 桁の 16 進から作った値。scope/plan.py の request_shape_problem）だけを送る。
+# 表の行の既定の目印と、クエリの値を記録に残さないことを確かめる目印（ac47 の out-002）
+ACTIVE_TOKEN = lib.ACTIVE_TOKEN
+active_query = lib.active_query
+QUERY_TOKEN = "9c1e0f2a3b4c5d6e"
+QUERY_CANARY = "bb" + QUERY_TOKEN
+ACTIVE_CLASSES = ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR")
 FIXTURE_KEYS = ("env", "window_open", "asset_class", "attended", "consent", "token", "approval", "hook", "approval_offset_s", "permission_mode", "production_hosts")
 
 
@@ -536,12 +546,17 @@ def _response_spec(fx, raw):
 
 
 def _requests_of(fx, specs):
+    """表の行の要求。能動のクラスで path の無い行と active_param のある行は、B24 の形のクエリを付ける（path の後ろに ?param=値）"""
     out = []
     for item in specs:
         if item.get("ownership"):
             out.append(fx.ownership_request())
             continue
-        out.append(fx.request(item["n"], item.get("path", "/p%d" % item["n"]), item.get("class", "DYN-P-HEADERS"), item.get("method", "GET"), item.get("derive")))
+        check_class = item.get("class", "DYN-P-HEADERS")
+        path = item.get("path", "/p%d" % item["n"])
+        if "active_param" in item or ("path" not in item and check_class in ACTIVE_CLASSES):
+            path += "?" + active_query(check_class, item.get("active_param", "v"), item.get("token", ACTIVE_TOKEN))
+        out.append(fx.request(item["n"], path, check_class, item.get("method", "GET"), item.get("derive")))
     return out
 
 

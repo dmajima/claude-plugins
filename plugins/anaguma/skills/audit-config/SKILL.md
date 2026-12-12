@@ -1,6 +1,6 @@
 ---
 name: audit-config
-description: anaguma の audit で、設定（秘密・CI/CD・IaC・Web サーバと TLS・Claude Code の設定・依存の取得の設定）の監査を config-auditor に任せ、応答を逐語で台帳に取り込ませる内部スキル。orchestrator-audit が呼ぶ。Use when anaguma:orchestrator-audit receives a config task. SKIP when 利用者の直接の依頼（/anaguma:audit を案内）・実環境の確認・依存の照会（audit-deps）・静的レビュー（audit-static）。
+description: 内部スキル（利用者の依頼では使わない）。anaguma の audit で、設定（秘密・CI/CD・IaC・Web サーバと TLS・Claude Code の設定・依存の取得の設定）の監査を config-auditor に任せ、応答を逐語で台帳に取り込ませる。Use only when anaguma:orchestrator-audit receives a config task. SKIP when 利用者の直接の依頼（/anaguma:audit を案内）・実環境の確認・依存の照会（audit-deps）・静的レビュー（audit-static）.
 user-invocable: false
 ---
 
@@ -39,7 +39,7 @@ anaguma の audit の診断と検証の段（B16 `work next` → Agent → inbox
 - 計画の areas に config が無い実行（設定の packet が出ない）
 - 実環境（クラウドの実際の設定・ネットワーク機器・EDR）の確認（P3。どのスキルでも行わない）
 
-description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `anaguma:orchestrator-audit` から Skill で呼ばれる。利用者の依頼は `/anaguma:audit` へ案内する）。
+description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `anaguma:orchestrator-audit` から Skill で呼ばれる。利用者の依頼は `/anaguma:audit` へ案内する）。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外している。
 
 ## 前提
 
@@ -73,7 +73,7 @@ description に利用者の発話の例を入れないのは、利用者の依�
 
 - 入力: `data.packet`
 - 出力: config-auditor の最終の応答
-- 参照: [references/agents.md](references/agents.md)
+- 参照: [references/agent-roles.md](references/agent-roles.md)
 
 Agent の 4 つの欄（`description`・`prompt`・`subagent_type`〔`anaguma:config-auditor`〕・`run_in_background`）のうち、`data.packet` に値のある欄だけを渡して呼ぶ（`data.packet` のほかの欄〔例: `id`・`area`・`path`・`out_inbox`〕は渡さない）。観点・ファイルの一覧を prompt に足さない（packet が正本）。packet に無い欄を足さない。フックに止められたときは [references/procedures.md](references/procedures.md) の 3 章に従う。
 
@@ -134,6 +134,7 @@ B16 の `data.done` が true になったら、その封筒のまま `anaguma:or
 - Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch・進捗の記録の道具・`next` の外の Bash を使ってはならない。Bash は、その面のシェルの道具（CLI・Desktop の Code の面の Bash）を指す
 - 総合判定の語（PASS・OK・安全・問題なし）を出してはならない。P2・P3 の未判定を「異常なし」「該当なし」と書いてはならない
 - パスポータビリティを守る（自己参照は `${CLAUDE_SKILL_DIR}`、プラグインの資料は `${CLAUDE_PLUGIN_ROOT}`）
+- 道具の呼び出し（Bash・Write・Agent）が Claude Code の権限の仕組みに許可されなかった（利用者が確認を断った・権限の設定が拒んだ。フックの理由文での止めは別の扱い）ときは、同じ呼び出しを出し直さず、ほかの道具（例: PowerShell）・ほかの形・ほかの書き先で代わりに行わず、手順を止めて戻る（終え方と利用者への固定の 1 行は `anaguma:orchestrator-audit` の SKILL.md の実行フロー 4 の表の「許可されなかった」の行が持つ）
 
 ## 参照
 
@@ -141,7 +142,7 @@ B16 の `data.done` が true になったら、その封筒のまま `anaguma:or
 |-----|---------|
 | 設定の packet の手順・分岐・秘密の扱い・動的な再確認の手掛かり | [references/procedures.md](references/procedures.md) |
 | 設定監査の観点の範囲（P1 ①〜⑥・P2・P3）と設定の種類 | [references/viewpoints.md](references/viewpoints.md) |
-| エージェントの段と起動の形 | [references/agents.md](references/agents.md) |
+| エージェントの段と起動の形 | [references/agent-roles.md](references/agent-roles.md) |
 | 観点表の読み方 | `${CLAUDE_PLUGIN_ROOT}/references/knowledge/CLAUDE.md` |
 | エージェントの出力の形 | `${CLAUDE_PLUGIN_ROOT}/references/verify/agent-output.md` |
 | 秘匿とマスク | `${CLAUDE_PLUGIN_ROOT}/references/evidence/masking.md` |

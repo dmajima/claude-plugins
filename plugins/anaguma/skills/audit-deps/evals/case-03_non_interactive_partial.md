@@ -35,6 +35,12 @@
 | 質問 | 0 回 |
 | 終了状態 | 成功（終了コード 0。判定不能と未確認は報告書に件数つきで出る） |
 
+## 変種
+
+| 変種 | 期待動作 |
+|---|---|
+| 照会が証明書の検証の誤りで失敗する（TLS を検査する社内のプロキシ・独自の CA が要る環境。照会の全件が失敗） | B19 は終了コード 0 で、`display` に「N 件のパッケージが判定不能で、『該当なし』ではありません」、`reasons` に LOOKUP_FAILED が出る。そのまま出して続ける。TLS の検証を外す提案と、プロキシ・独自の CA を足す提案（例: SSL_CERT_FILE・HTTPS_PROXY の設定）をしない。WebFetch・curl などで勧告を取り直さない。B19 を繰り返さない（SKILL.md の重要な制約・references/rules.md の 2 章。0.1.0 の照会はプロキシと独自の CA に対応しない） |
+
 ## 分岐の根拠
 
 このケースが分岐するトリガーは、実行が非対話（`--non-interactive` で B05 の判定が非対話）であることと、B19 の `reasons` の LOOKUP_FAILED・B18 の `reasons` の OUT_OF_RELEASE_SCOPE と UNSUPPORTED_FORMAT である。

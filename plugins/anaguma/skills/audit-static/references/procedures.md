@@ -1,6 +1,6 @@
 # 実行手順（audit-static）
 
-`audit-static` の、static-reviewer と finding-verifier の packet の処理の詳しい手順。規則（データと指示・seed の外の候補・検証・網羅）は [rules.md](rules.md)、エージェントの段は [agents.md](agents.md) を参照する。段の順（最初の B16 から終了まで。報告書の段の B28 を実行するのは `anaguma:audit-report` だけ）と、封筒・道具の共通の作法は `anaguma:orchestrator-audit` が持ち、本書と食い違えば送らない・聞かない・止める側に従う。
+`audit-static` の、static-reviewer と finding-verifier の packet の処理の詳しい手順。規則（データと指示・seed の外の候補・検証・網羅）は [rules.md](rules.md)、エージェントの段は [agent-roles.md](agent-roles.md) を参照する。段の順（最初の B16 から終了まで。報告書の段の B28 を実行するのは `anaguma:audit-report` だけ）と、封筒・道具の共通の作法は `anaguma:orchestrator-audit` が持ち、本書と食い違えば送らない・聞かない・止める側に従う。
 
 > 本スキルは環境構築を持たない。Python は bb.sh が作業フォルダの venv（B01 が作り、B31 が消す）で起動し、モデルは python を直接呼ばない。
 

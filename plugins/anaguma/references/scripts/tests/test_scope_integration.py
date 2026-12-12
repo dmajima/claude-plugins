@@ -85,14 +85,17 @@ class Base(unittest.TestCase):
 
 class AcceptanceConfirmation(Base):
     def test_asset_asks_high_candidates_and_bundles_lower(self):
-        # LD-18: High 以上の新しい受容を 3 件まで。3 件に満たなければ High 未満をまとめて採用する選択肢を足す
+        # LD-18: High 以上の新しい受容を 3 件まで。3 件に満たなければ Medium と Low をまとめて採用する選択肢を足す（未分類・未評価は
+        # まとめて採用の選択肢に入れず、1 件ずつの候補にする。選択肢の文はそのとおりに書く）
         write_check(self.home)
         code, env = make(self.home, "asset")
         questions = env["data"]["ask"]["questions"]
         self.assertEqual([question["header"] for question in questions], ["対象の区分", "受容の確認"])
         self.assertTrue(questions[1]["multiSelect"])
         self.assertEqual(len(questions[1]["options"]), 3)
-        self.assertIn("High 未満の新しい受容 2 件", questions[1]["options"][2]["label"])
+        self.assertIn("Medium・Low の新しい受容 2 件", questions[1]["options"][2]["label"])
+        self.assertIn("未分類・未評価のものは含みません", questions[1]["options"][2]["description"])
+        self.assertNotIn("High 未満", json.dumps(questions[1], ensure_ascii=False))
         code, env = record(self.home, "asset", self.home.answer(env, [[1], [0, 2]]))
         self.assertEqual(code, 0)
         self.assertTrue(any(command.endswith("acceptance check --run " + RUN) for command in commands(env)))

@@ -20,7 +20,7 @@
 - `/anaguma:audit [target=<絶対パス>] [areas=…|report-only|scope-only]`
 - `/anaguma:retest [<finding-id>|ids=<ID,...>|report=<報告 ID>] [target=<絶対パス>]`
 
-2 つのコマンドは `disable-model-invocation: true` で、モデルの判断では起動しません（利用者が入力したときだけ動きます）。会話で anaguma を名指しして診断・再確認を頼んだときは、モデルがこのスキルを直接呼ぶことがあります。
+2 つのコマンドは `disable-model-invocation: true` で、モデルの判断では起動しません（利用者が入力したときだけ動きます）。会話で anaguma を名指しして診断・再確認を頼んだときだけ、モデルがこのスキルを直接呼びます（Skill の args の先頭を audit か retest にして呼びます）。名指しの無い依頼と、承諾のない第三者・報奨金制度の対象の依頼では起動しません（evals の case-33〜case-35）。
 
 スキルの frontmatter に `disallowed-tools` があるため、スキルの起動そのものが権限の確認になることがあります（対話のセッションでは確認が表示されます）。CI での扱いは「CI での起動」を参照してください。
 
@@ -115,14 +115,14 @@ skills/orchestrator-audit/
 │   ├── envelope.md             封筒の欄・終了コード・next・display の出し方
 │   ├── tools-in-window.md      窓の中の道具の作法・入力の要求・依頼への対応
 │   ├── handoff.md              下位のスキルへの引き渡し
-│   ├── agents.md               エージェントの段
+│   ├── agent-roles.md          エージェントの段
 │   └── scripts/
 │       └── start/
 │           └── bb-start.sh     起動の部品（B01 を bb.sh に渡す。bb.sh が無ければ FT-SF2 の封筒）
 └── evals/
     ├── README.md               ケース一覧
     ├── demo.sh                 動作デモ（既定は計画の表示だけ）
-    └── case-01〜32_*.md        動作分岐の期待挙動（32 件。一覧は evals/README.md。case-12 は runnable の自己試験）
+    └── case-01〜38_*.md        動作分岐の期待挙動（38 件。一覧は evals/README.md。case-12 は runnable の自己試験）
 ```
 
 ## 関連スキル

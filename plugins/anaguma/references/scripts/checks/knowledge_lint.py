@@ -1,4 +1,4 @@
-"""知識資産の鮮度の検査（AC-27・LD-51・LD-01）。欄の名前と項目の場所は references/knowledge/README.md の「JSON の項目の定義」が正本で、
+"""知識資産の鮮度の検査（AC-27・LD-51・LD-01）。欄の名前と項目の場所は references/knowledge/schema.md が正本で、
 項目の場所（ITEM_PATHS・TABLE_PATHS）と層の確認間隔（TIER_DAYS）は core/knowledge.py の定数を使う（同じ表を 2 か所に持たない）。
 
 項目（と表の全体）ごとに、鮮度の 6 欄（version・last_reviewed・next_review_due・source_urls・tier・review_interval_days）を確かめる:

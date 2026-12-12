@@ -368,6 +368,9 @@ class GuardShellConstants(unittest.TestCase):
         bash_line = guard.STOP_LINE % ("$GUARD_NATIVE", "$GUARD_NATIVE", "$GUARD_SID")
         self.assertIn("printf '%%s\\n' \"%s\" >&2" % bash_line, body)
         self.assertIn("（作ると、消すまで次の診断を始められません）", guard.STOP_LINE)
+        # 1 行目（guard_note が表示の文の接頭辞を足す）も python の段の DENY_HEAD・DENY_TAIL と同じ形
+        head = guard.DENY_HEAD[len(names.DISPLAY_PREFIX):]
+        self.assertIn('guard_note "%s$1%s"' % (head, guard.DENY_TAIL), body)
 
     def test_clear_handoff_constants(self):
         # LD-132 の補い（M-1 の (b)）: guard.sh が読む持ち越しの記録の置き場所・結ぶ時間（60 秒）・走査で消す古さ（時間の 2 倍）・欄の正規表現は

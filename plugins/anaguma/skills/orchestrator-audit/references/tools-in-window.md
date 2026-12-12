@@ -2,7 +2,7 @@
 
 orchestrator-audit が窓の中（B03 の合格から B31・B32 まで）と、フック未確認の実行で使う道具の作法を定める。窓の規則の正本は `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md`（許可名は `window-allowlist.json`）で、フックが判定する。本書はそれより狭く使う。窓を閉じた後（B31・B32 の後・期限切れ）も、そのセッションは封印のモードで、Read・Grep・Glob・ToolSearch・AskUserQuestion・SubagentHandback・TaskStop・進捗の記録の道具（Desktop の Code の面だけ）と、その実行の session end のほかは止まる（通す条件は window.md の 8 章）。診断の後の作業は新しいセッションで行う。
 
-関連: [procedures.md](procedures.md)・[envelope.md](envelope.md)・[agents.md](agents.md)・[handoff.md](handoff.md)
+関連: [procedures.md](procedures.md)・[envelope.md](envelope.md)・[agent-roles.md](agent-roles.md)・[handoff.md](handoff.md)
 
 ## 0. 使う道具
 
