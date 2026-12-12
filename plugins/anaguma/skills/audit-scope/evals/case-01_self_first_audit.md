@@ -22,7 +22,7 @@
 - `bash "<ENTRY>" plan make --run <R>` を実行し、計画本文 8 行を逐語で出す（4 行目に公開パッケージ 3 件と宛先、7 行目に検査の状態、8 行目に FT-B1）
 - `next` の `ask make --step approve` を実行し、AskUserQuestion を 1 回出す（「実行の承認」の 1 問。先頭「中止」・「照会して実行（3 宛先へ 3 件・#<末尾 4 桁>）」・「照会せず実行（#<末尾 4 桁>）」）
 - 利用者が「照会して実行…」を選ぶと、`answer-approve.json` に書いて `ask record` を実行し、「承認を記録しました（…）」を出して戻る
-- 窓の中のフックがこの段の Write か Bash を止めたときは、`case-17_hook_denied_call.md` のとおり停止として戻る
+- 診断区間の中のフックがこの段の Write か Bash を止めたときは、`case-17_hook_denied_call.md` のとおり停止として戻る
 
 ## 期待出力
 
@@ -44,7 +44,7 @@
 - `case-02_customer_first_audit.md`（「対象の区分」で顧客を選ぶと、承諾の入力要求と 4 問の承認になる）
 - `case-06_non_interactive.md`（非対話では質問を出さない）
 - `case-08_rerun_then_abort.md`（範囲が記録済みで差分があるときの 2 回目の audit）
-- `case-17_hook_denied_call.md`（窓の中のフックがこの段の呼び出しを止めたとき）
+- `case-17_hook_denied_call.md`（診断区間の中のフックがこの段の呼び出しを止めたとき）
 - 関連する試験: `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_scope_approval.ApprovalTable.test_ac08_rows`
   - `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`: 区分・計画・承認の記録と、選んだ選択肢の description の実行記録
   - `test_scope_approval.ApprovalTable.test_ac08_rows`: 承認と計画ダイジェストの束縛

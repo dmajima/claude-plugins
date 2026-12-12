@@ -79,7 +79,7 @@ class SessionEndClearsAnswers(AnswersBase):
         self.assertTrue(os.path.exists(paths.window_path(self.deps, SID_OTHER)))
 
     def test_b31_after_b32_uses_the_seal(self):
-        # B32 で窓の印が消えた後の B31 も、封印の run_id で同じセッションの記録を消す
+        # B32 で診断区間の印が消えた後の B31 も、封印の run_id で同じセッションの記録を消す
         self.open_window(SID, RUN)
         window.create_seal(self.deps, SID, RUN)
         self.put_answers(SID)

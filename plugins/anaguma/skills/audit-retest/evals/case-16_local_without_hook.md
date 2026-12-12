@@ -7,7 +7,7 @@
 | 利用者のコマンド | `/anaguma:retest BB-1a2b3c4d-0002` |
 | 呼び出し元 | `anaguma:orchestrator-audit`（Skill の args `--run <R> --mode retest`） |
 | フラグ | なし（対話） |
-| 既存状態 | 自分または自社の資産。B03 の data.hook が not_confirmed（窓が開いていない）。動的環境は local の e1（`http://127.0.0.1:8080/`）だけを登録済み。指摘は開放リダイレクト（所見の経路 `GET /go`・パラメータ `to`）で未対応 |
+| 既存状態 | 自分または自社の資産。B03 の data.hook が not_confirmed（診断区間が始まっていない）。動的環境は local の e1（`http://127.0.0.1:8080/`）だけを登録済み。指摘は開放リダイレクト（所見の経路 `GET /go`・パラメータ `to`）で未対応 |
 | 回答 | 計画の承認「実施（…）」 |
 
 ## 期待動作
@@ -15,7 +15,7 @@
 ### Phase 1: 計画と承認
 
 - B07 → B22 → B24 → B14。B14 の display（計画本文。7 行目の検査の状態にフック未確認の旨の固定文 FT-B2.hook）を逐語で出す。local はフックの記録を求めないので、B14 は動的確認の計画を作る（data.dynamic が null でない）
-- 窓が無いので next が空の封筒が増える。[procedures.md](../references/procedures.md) の 1.4 の表で次の命令を決め、表に無い命令を作らない
+- 診断区間が無いので next が空の封筒が増える。[procedures.md](../references/procedures.md) の 1.4 の表で次の命令を決め、表に無い命令を作らない
 - B11 → AskUserQuestion（1 回。「計画の承認」の 1 問）→ `answer-retest.json` → B12（承認を記録）
 
 ### Phase 2: 送信と判定
@@ -34,7 +34,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、B03 の data.hook が not_confirmed で、登録した環境の区分が local であることである。local 以外は、窓の中のフックが書く記録（witness）が無いと probe が送らず、フック未確認の実行では B14 が local 以外の動的確認の計画を作らない（case-08）。local は記録を求めずに送り、フック未確認（local）の注記を表示と記録に残す（references/probe.md の 1 章）。送るかどうかは送信路が決め、モデルは next に従うだけ。
+このケースが分岐するトリガーは、B03 の data.hook が not_confirmed で、登録した環境の区分が local であることである。local 以外は、診断区間の中のフックが書く記録（witness）が無いと probe が送らず、フック未確認の実行では B14 が local 以外の動的確認の計画を作らない（case-08）。local は記録を求めずに送り、フック未確認（local）の注記を表示と記録に残す（references/probe.md の 1 章）。送るかどうかは送信路が決め、モデルは next に従うだけ。
 
 ## 関連ケース
 

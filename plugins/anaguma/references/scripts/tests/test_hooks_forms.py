@@ -60,8 +60,8 @@ class FormTable(unittest.TestCase):
                 self.assertEqual(matched[0] if matched else None, row["expect"]["form"])
 
     def test_every_rest_form_is_classified(self):
-        # 3.2 の表のすべての形: B04〜B31 は bb_forms、B02 は canary_form、B32 は close_form、B01・B03・B33・B34 は窓の中で一致しない
-        # （B03 は窓が開く前に 1 回だけ走る。LD-87 の (5)）
+        # 3.2 の表のすべての形: B04〜B31 は bb_forms、B02 は canary_form、B32 は close_form、B01・B03・B33・B34 は診断区間の中で一致しない
+        # （B03 は診断区間が始まる前に 1 回だけ走る。LD-87 の (5)）
         window_ids = set(form_id for form_id, _pattern in self.allow.forms)
         for form_id, form in dispatch.REST_FORMS:
             with self.subTest(form=form):

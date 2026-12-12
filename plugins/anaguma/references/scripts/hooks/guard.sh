@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# 本プラグインの窓のフックの bash の段（08-impl-contracts の 3.3）
-#   hooks.json の文字列が、制御面に窓の印・封印・pending があるときだけ、特権モード（-p）の bash で起動する:
+# 本プラグインの診断区間のフックの bash の段（08-impl-contracts の 3.3）
+#   hooks.json の文字列が、制御面に診断区間の印・封印・pending があるときだけ、特権モード（-p）の bash で起動する:
 #     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/guard.sh" "<B・E・BE・空>"
 #   -p の bash は、環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)。この段を乗っ取らせない）
 #   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない。LD-31 の (5)）。PostToolUse（AskUserQuestion）の段は
-#   第 1 引数が post で、窓が開いているときだけ guard.py --phase answer に回答を記録させる（LD-86 の (1)。常に 0）
+#   第 1 引数が post で、診断区間の中にあるときだけ guard.py --phase answer に回答を記録させる（LD-86 の (1)。常に 0）
 # - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
-# - 窓の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
-#   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して窓を開く）
+# - 診断区間の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
+#   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して診断区間を始める）
 # - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める（LD-100 の (3)。
-#   この段が起動されるのは、窓の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ）
-# - /clear の持ち越し（LD-132 の補いの M-1 の (b)。guard_clear_handoff）: 自分の窓の印も封印も無いセッションで、制御面の
+#   この段が起動されるのは、診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ）
+# - /clear の持ち越し（LD-132 の補いの M-1 の (b)。guard_clear_handoff）: 自分の診断区間の印も封印も無いセッションで、制御面の
 #   clear-handoff/ended の下に記録があるとき、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力は、同じ作業フォルダ（入力の
 #   cwd を seal.sh と同じ規則でそろえた綴り。決められなければ結ぶ）か同じプロジェクト（入力の transcript_path の最後の projects の次の名前。
 #   決められなければ結ぶ。LD-132 の補い 4 の I-a）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い記録も結ぶ）があれば
@@ -21,14 +21,14 @@
 #   リポジトリのこともある〕とその下の bin などに置かれた date・rm・sha256sum などを動かさない。根〔/・ドライブの根〕は除く場所にしない。
 #   項目が残らなければ /dev/null にして作業ディレクトリを探させない）。診断区間の印を読んだ後は、印の対象の実体パス（target_realpath）も除く場所に
 #   足して整え直す（guard_target_path。作業ディレクトリの外にある対象の下の有効にした venv の bin などを動かさない）
-# - 封印のモード（自分の封印があり、窓が開いていない。LD-87 の (2)）: bash の段だけで判定する（B31 の後は記録した
+# - 封印のモード（自分の封印があり、診断区間の外にある。LD-87 の (2)）: bash の段だけで判定する（B31 の後は記録した
 #   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める。"agent_id" の鍵の形がある
-#   入力（閉じた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める（L-1。LD-131 の補い）
+#   入力（診断区間を終えた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める（L-1。LD-131 の補い）
 # - 進捗の道具（LD-129 の (4)・LD-133 の (A)〔x20 の M3〕。mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up）: フックの環境の
-#   CLAUDE_CODE_ENTRYPOINT が GUARD_PROGRESS_ENTRYPOINTS（claude-desktop）のどれかと完全に同じときだけ、窓の中は高速経路で、封印のモードでも
-#   通す。ほかの面では、窓の中は python の段が許可の一覧の外として止め（deny.not_allowed）、封印のモードは止める（同じ名前の別の MCP の
+#   CLAUDE_CODE_ENTRYPOINT が GUARD_PROGRESS_ENTRYPOINTS（claude-desktop）のどれかと完全に同じときだけ、診断区間の中は高速経路で、封印のモードでも
+#   通す。ほかの面では、診断区間の中は python の段が許可の一覧の外として止め（deny.not_allowed）、封印のモードは止める（同じ名前の別の MCP の
 #   サーバの道具を、Desktop でない面で通さない）
-# - 窓の中: 高速経路（先頭 4 KB の中で tool_name の鍵がちょうど 1 回で、値が高速許可の名前）と、窓を閉じる命令
+# - 診断区間の中: 高速経路（先頭 4 KB の中で tool_name の鍵がちょうど 1 回で、値が高速許可の名前）と、診断区間を終える命令
 #   （B32。tool_input の直下の command がちょうど 1 回で、印の run_id と一致し、期限の内のときだけ）は bash だけで通す。
 #   Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄が区切り 2 つ（または NT の名前空間の
 #   接頭辞）で始まらず（LD-88 の (2)）、"agent_id" の鍵の形が無いとき（H-2。サブエージェントの読み取りの範囲は python の段が見る）
@@ -40,14 +40,14 @@
 #   とき、ホームは USERPROFILE だけ（HOME の値は使わない）。USERPROFILE が空かフォルダとして無ければ、ホームを確かめられないとして
 #   印を探さずに 0 で通す。ほかの OSTYPE は HOME のまま（空なら同じく 0）
 # - ホームの露出（LD-128 の (1) の案 B。guard_launch_ok）: ホームそのものが、フックの作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の
-#   どれかの下にあって同じでないときは、何も起動しない（窓の中は 2、窓の前の canary と PostToolUse は 0。ホームとホームの下のフォルダでの
+#   どれかの下にあって同じでないときは、何も起動しない（診断区間の中は 2、診断区間の前の canary と PostToolUse は 0。ホームとホームの下のフォルダでの
 #   起動は通す。POSIX だけ）
 # - 締め切り（LD-121。guard_run_python）: python の段を、締め切り（20 秒）の残りを眠る sleep の子と python の終わりの早いほうで
-#   見張る（sleep の子が USR1 を送る）。締め切りに達したら python の終わりを待たず、kill の成否によらず、窓の中と封印のモードは
+#   見張る（sleep の子が USR1 を送る）。締め切りに達したら python の終わりを待たず、kill の成否によらず、診断区間の中と封印のモードは
 #   2、canary の段は 0、PostToolUse は記録せずに 0 で終える。残り（秒）を python に渡し、python はそれより 3 秒短い予算で書き込みを
 #   止める。2 で終える段の python の標準エラーは一時ファイルに受けてから写す（残った python がフックの標準エラーを開いたままに
 #   しないため）
-# - シェルの鍵の一覧（LD-114 の (2)。window-allowlist.json の command_tools と同じ値）: 窓の中の B32 と封印のモードの B31 を bash の段で
+# - シェルの鍵の一覧（LD-114 の (2)。window-allowlist.json の command_tools と同じ値）: 診断区間の中の B32 と封印のモードの B31 を bash の段で
 #   通すのは、入力の全体が先頭 4 KB に収まり（GUARD_COMPLETE）、tool_input の直下の鍵がその道具の input_keys の中だけで、道具が
 #   シェルの道具（Bash・PowerShell）のときだけ
 # bash 3.2 の書き方に限る。JSON を書かない（書くのは guard.py）。入力の本文と環境変数の値を残さない
@@ -65,7 +65,7 @@ GUARD_PLUGIN_NAME='anaguma'
 
 # ---- 定数（window-allowlist.json と同じ値にする。試験で一致を確かめる）----
 # 高速許可（fast_path と progress_tools。Skill は名前の完全一致が要るので python の段で判定する〔LD-56 の (3)〕。
-# AskUserQuestion は回答の欄と許可する欄の一覧の検査が要るので、窓の中は python の段で判定する〔LD-86 の (2)・LD-95 の (3)〕）
+# AskUserQuestion は回答の欄と許可する欄の一覧の検査が要るので、診断区間の中は python の段で判定する〔LD-86 の (2)・LD-95 の (3)〕）
 GUARD_FAST_PATH='Read Grep Glob ToolSearch SubagentHandback TaskStop'
 # 進捗の道具（progress_tools）と、それを通すフックの環境の入口の値（progress_entrypoints。LD-133 の (A)〔x20 の M3〕）
 GUARD_PROGRESS_TOOLS='mcp__ccd_turn__update_plan mcp__ccd_turn__wrap_up'
@@ -113,7 +113,7 @@ GUARD_RE_CLOSE="$GUARD_RE_CMD_HEAD$GUARD_CLOSE_REST"'"[[:space:]]*[,}]'
 # B31: B32 と同じ形の照合（封印のモードで使う）
 GUARD_RE_END="$GUARD_RE_CMD_HEAD$GUARD_END_REST"'"[[:space:]]*[,}]'
 GUARD_RE_CANARY=' canary fire --run ('"$GUARD_RUN_RE"') --nonce '
-# venv.json と窓の印（入れ子の無い正規の JSON）の bash が読む欄
+# venv.json と診断区間の印（入れ子の無い正規の JSON）の bash が読む欄
 GUARD_RE_VJ_RUN='"run_id":"([^"\\]*)"'
 GUARD_RE_PY='"python":"([^"\\]+)"'
 GUARD_RE_CFG='"pyvenv_cfg":"([^"\\]+)"'
@@ -160,7 +160,7 @@ GUARD_M_CFG=
 GUARD_M_SHA=
 GUARD_M_CREATED=
 GUARD_M_EXPIRES=
-# 窓の印の期限の内と確かめられたら 1（guard_marker_expired が入れる。L-1 の遅らせた高速経路が使う）
+# 診断区間の印の期限の内と確かめられたら 1（guard_marker_expired が入れる。L-1 の遅らせた高速経路が使う）
 GUARD_M_LIVE=
 GUARD_SKEL=
 GUARD_DEPTH=
@@ -195,8 +195,8 @@ guard_note() {
 }
 
 guard_outside() {
-  # $1 理由。窓の外として通す（標準エラーに 1 行）
-  guard_note "$1。窓の外として扱います"
+  # $1 理由。診断区間の外として通す（標準エラーに 1 行）
+  guard_note "$1。診断区間の外として扱います"
   exit 0
 }
 
@@ -221,7 +221,7 @@ guard_deny() {
   # $1 理由（短い説明）。固定の文と停止ファイルの場所を添えて、終了コード 2 で止める（許可形の命令は書かない。LD-56 の (1)）。
   # この段が止めるのは判定の失敗（締め切り・部品を起動できない・入力の NUL など）だけなので、停止ファイルの行を常に出す
   # （1 行目の末尾は guard.py の DENY_TAIL、2 行目は STOP_LINE と同じ形）
-  guard_note "診断の窓の中なので止めました（$1）。窓の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
+  guard_note "診断区間の中なので止めました（$1）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
   guard_native "$GUARD_BASE"
   printf '%s\n' "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: $GUARD_NATIVE/control/STOP（このセッションだけなら $GUARD_NATIVE/control/$GUARD_SID/STOP）" >&2
   exit 2
@@ -373,7 +373,7 @@ guard_watch() {
 }
 
 guard_deadline_exit() {
-  # LD-121 の (2): 締め切りに達した。GUARD_DEADLINE_EXIT が 2 の段（窓の中・封印のモード・開く段）は 2 行の理由文で 2、ほか（canary・
+  # LD-121 の (2): 締め切りに達した。GUARD_DEADLINE_EXIT が 2 の段（診断区間の中・封印のモード・診断区間を始める段）は 2 行の理由文で 2、ほか（canary・
   # PostToolUse）は 0 で終える
   if [ "$GUARD_DEADLINE_EXIT" = 2 ]; then
     guard_deny "フックの判定が時間内に終わりませんでした"
@@ -466,7 +466,7 @@ guard_read_file() {
 }
 
 guard_before_window() {
-  # 3.3 の 4: 窓を開く前。pending があり、先頭に canary fire の形があるときだけ、記録した python を確かめて
+  # 3.3 の 4: 診断区間を始める前。pending があり、先頭に canary fire の形があるときだけ、記録した python を確かめて
   # guard.py --phase canary を起動する。それ以外と、python を確かめられないときは 0
   local p found= run py cfg sha
   if [ -n "$GUARD_MALFORMED" ]; then
@@ -611,7 +611,7 @@ guard_form_ok() {
 }
 
 guard_close_ok() {
-  # b 窓を閉じる命令（B32）: --run が印の run_id と一致するときだけ
+  # b 診断区間を終える命令（B32）: --run が印の run_id と一致するときだけ
   guard_form_ok "$GUARD_RE_CLOSE" "$GUARD_W_RUN"
 }
 
@@ -706,11 +706,11 @@ guard_sid_fallback() {
 
 guard_no_session() {
   # $1 理由  $2 段（pre・post）。LD-100 の (3): session_id を使えないとき、PreToolUse は封印の有無によらず止める（hooks.json の
-  # 一段目がこの段を起動するのは、制御面に窓の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ。どのセッションの記録かを
-  # 決められないので止める側に倒す。窓の中の B32 も止まる。2 行の固定の文。解除の方法・命令は書かない）。PostToolUse（回答の記録）は
-  # 窓の外として通す（道具の呼び出しは終わっている。記録はしない）
+  # 一段目がこの段を起動するのは、制御面に診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ。どのセッションの記録かを
+  # 決められないので止める側に倒す。診断区間の中の B32 も止まる。2 行の固定の文。解除の方法・命令は書かない）。PostToolUse（回答の記録）は
+  # 診断区間の外として通す（道具の呼び出しは終わっている。記録はしない）
   if [ "$2" != post ]; then
-    guard_note "フックの入力から session_id を使えず、診断の記録（窓の印・封印・canary の待ち・/clear の持ち越しの記録）があるため止めました"
+    guard_note "フックの入力から session_id を使えず、診断の記録（診断区間の印・封印・canary の待ち・/clear の持ち越しの記録）があるため止めました"
     printf '%s\n' "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）" >&2
     exit 2
   fi
@@ -734,13 +734,13 @@ guard_ask_ok() {
 }
 
 guard_sealed() {
-  # LD-87 の (2): 封印のモード（封印があり、窓が開いていない）。bash の段だけで判定する（B31 の後は記録した python が無い）。
+  # LD-87 の (2): 封印のモード（封印があり、診断区間の外にある）。bash の段だけで判定する（B31 の後は記録した python が無い）。
   # 通すのは高速許可の道具（Read・Grep・Glob は LD-88 の検査つき）・進捗の道具（フックの環境の入口の値が claude-desktop のとき
   # だけ。LD-133 の (A)）・AskUserQuestion（LD-86 の (2) の検査つき）と、封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・
   # ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・Agent・Skill・上記の外の道具は止める。検査に合わないものは、python の段に
   # 回さずに止める
   guard_head_tool
-  # L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（窓を閉じた後も動くサブエージェントの呼び出し）は、道具によらず止める。入力の
+  # L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（診断区間を終えた後も動くサブエージェントの呼び出し）は、道具によらず止める。入力の
   # 全体が先頭 4 KB に収まらないときは、鍵の有無を確かめられないので止める（止めすぎ。python の段は全体を見る）
   if [ -z "$GUARD_COMPLETE" ] || guard_agent_key; then
     guard_seal_deny
@@ -777,7 +777,7 @@ guard_sealed() {
 }
 
 guard_outside_or_sealed() {
-  # $1 理由。封印があれば封印のモード、無ければ窓の外として通す
+  # $1 理由。封印があれば封印のモード、無ければ診断区間の外として通す
   if guard_seal_present; then
     guard_sealed
   fi
@@ -787,7 +787,7 @@ guard_outside_or_sealed() {
 guard_clear_deny() {
   # M-1 の (b)（LD-132 の補い）: /clear の持ち越しの記録で止めたときの 2 行の固定の文（符号は deny.clear_handoff。guard.py の
   # CLEAR_HANDOFF_LINES と同じ。解除の方法・命令は書かない）
-  guard_note "同じ作業フォルダで、診断の窓か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）"
+  guard_note "同じ作業フォルダで、診断区間か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）"
   printf '%s\n' "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）" >&2
   exit 2
 }
@@ -906,7 +906,7 @@ guard_now() {
 }
 
 guard_clear_handoff() {
-  # M-1 の (b)（LD-132 の補い）: 自分の窓の印も封印も無いセッション（guard_main が確かめてから呼ぶ）。制御面の clear-handoff/ended の下に
+  # M-1 の (b)（LD-132 の補い）: 自分の診断区間の印も封印も無いセッション（guard_main が確かめてから呼ぶ）。制御面の clear-handoff/ended の下に
   # 記録があるとき、"agent_id" の鍵の形がある入力か、全体が先頭 4 KB に収まらない入力（鍵の有無を確かめられない）は、同じ作業フォルダ
   # （guard_clear_key。決められなければ結ぶ）か同じプロジェクト（guard_clear_project。決められなければ結ぶ。欄の無い古い形の記録も結ぶ。
   # LD-132 の補い 4 の I-a。seal.sh の seal_same_place と同じ規則）で時間の内（GUARD_CLEAR_WINDOW_S 秒）の記録があれば止める（/clear の直後に、
@@ -1002,7 +1002,7 @@ guard_head_tool() {
 
 guard_agent_key() {
   # H-2・L-1（LD-131 の補い）: 先頭（GUARD_HEAD）に "agent_id" の鍵の形（GUARD_RE_AGENT_KEY）があれば 0。最上位か入れ子かは見ない
-  # （入れ子も、窓の中は python の段に回し、封印のモードは止める側に倒す。python の段は最上位だけを見る）
+  # （入れ子も、診断区間の中は python の段に回し、封印のモードは止める側に倒す。python の段は最上位だけを見る）
   [[ $GUARD_HEAD =~ $GUARD_RE_AGENT_KEY ]]
 }
 
@@ -1162,7 +1162,7 @@ guard_fast_ok() {
   # 高速経路で通してよいか（LD-88 の (2)・LD-94 の (1)）。Read・Grep・Glob は入力の全体が先頭に収まり、パスの欄が上の検査に
   # 合うときだけ（Read の file_path は先頭、Grep の path と Glob の path・pattern は位置によらず）。Glob は path と pattern の
   # 組み合わせも見る（LD-104）。H-2（LD-131 の補い）: "agent_id" の鍵の形がある Read・Grep・Glob（サブエージェントの呼び出し）は
-  # 通さない（窓の中は python の段が読み取りの範囲を見る。封印のモードは止める）
+  # 通さない（診断区間の中は python の段が読み取りの範囲を見る。封印のモードは止める）
   case $GUARD_TOOL in
     Read | Grep | Glob) guard_agent_key && return 1 ;;
   esac
@@ -1175,35 +1175,35 @@ guard_fast_ok() {
 }
 
 guard_marker_fields() {
-  # $1 窓の印。bash が読む欄を GUARD_M_PY・GUARD_M_CFG・GUARD_M_SHA・GUARD_M_CREATED・GUARD_M_EXPIRES と GUARD_W_RUN に入れる。
+  # $1 診断区間の印。bash が読む欄を GUARD_M_PY・GUARD_M_CFG・GUARD_M_SHA・GUARD_M_CREATED・GUARD_M_EXPIRES と GUARD_W_RUN に入れる。
   # 読めない・欠ければ 1 を返し、GUARD_M_WHY に理由（標準エラーの 1 行）を入れる
   GUARD_M_WHY=
   if ! guard_read_file "$1"; then
-    GUARD_M_WHY="窓の印が読めません"
+    GUARD_M_WHY="診断区間の印が読めません"
     return 1
   fi
   if ! [[ $GUARD_CONTENT =~ $GUARD_RE_PY ]]; then
-    GUARD_M_WHY="窓の印の欄（python）が欠けています"
+    GUARD_M_WHY="診断区間の印の欄（python）が欠けています"
     return 1
   fi
   GUARD_M_PY=${BASH_REMATCH[1]}
   if ! [[ $GUARD_CONTENT =~ $GUARD_RE_CFG ]]; then
-    GUARD_M_WHY="窓の印の欄（pyvenv_cfg）が欠けています"
+    GUARD_M_WHY="診断区間の印の欄（pyvenv_cfg）が欠けています"
     return 1
   fi
   GUARD_M_CFG=${BASH_REMATCH[1]}
   if ! [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]]; then
-    GUARD_M_WHY="窓の印の欄（pyvenv_cfg_sha256）が欠けています"
+    GUARD_M_WHY="診断区間の印の欄（pyvenv_cfg_sha256）が欠けています"
     return 1
   fi
   GUARD_M_SHA=${BASH_REMATCH[1]}
   if ! [[ $GUARD_CONTENT =~ $GUARD_RE_CREATED ]]; then
-    GUARD_M_WHY="窓の印の欄（created_epoch）が欠けています"
+    GUARD_M_WHY="診断区間の印の欄（created_epoch）が欠けています"
     return 1
   fi
   GUARD_M_CREATED=${BASH_REMATCH[1]}
   if ! [[ $GUARD_CONTENT =~ $GUARD_RE_EXPIRES ]]; then
-    GUARD_M_WHY="窓の印の欄（expires_epoch）が欠けています"
+    GUARD_M_WHY="診断区間の印の欄（expires_epoch）が欠けています"
     return 1
   fi
   GUARD_M_EXPIRES=${BASH_REMATCH[1]}
@@ -1232,12 +1232,12 @@ guard_marker_expired() {
 }
 
 guard_in_window() {
-  # 3.3 の 5: 窓の中（自分の session_id の印のファイルがある）
+  # 3.3 の 5: 診断区間の中（自分の session_id の印のファイルがある）
   local marker=$1 late=
   guard_head_tool
   # a 高速経路（bash の組み込みだけ。読み込みは先頭 4 KB だけ）。パスの欄の検査に合わないものは python の段が判定する。
   #   L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（サブエージェントの呼び出し）と、全体が先頭 4 KB に収まらない入力は、すぐには
-  #   通さず、d で窓の期限の内と確かめてから通す（期限切れの印と封印のときは封印のモードで止める。Read・Grep・Glob の "agent_id" は
+  #   通さず、d で診断区間の期限の内と確かめてから通す（期限切れの印と封印のときは封印のモードで止める。Read・Grep・Glob の "agent_id" は
   #   guard_fast_ok が通さないので python の段が範囲を見る〔H-2〕）
   #   LD-133 の (A)（x20 の M3）: 進捗の道具は、フックの環境の入口の値が claude-desktop のときだけ高速経路に乗せる（ほかの面では python の
   #   段が許可の一覧の外として止める）
@@ -1259,7 +1259,7 @@ guard_in_window() {
       late=1
     fi
   fi
-  # c 印の bash が読む欄（読めない・欠ける → 封印があれば封印のモード、無ければ窓の外）
+  # c 印の bash が読む欄（読めない・欠ける → 封印があれば封印のモード、無ければ診断区間の外）
   guard_marker_fields "$marker" || guard_outside_or_sealed "$GUARD_M_WHY"
   # 印の対象の実体パスも PATH から除く（最初の外部の命令〔期限の date〕より前）
   guard_target_path || guard_deny "診断区間の印の対象の実体パスの綴りを読めません"
@@ -1267,15 +1267,15 @@ guard_in_window() {
   # （date・python も。止める）
   guard_launch_ok || guard_deny "ホームが作業ディレクトリの下にあるので、フックの判定の部品を起動しません"
   # d 期限（expires_epoch と作成 + 28,800 秒の早いほう。時刻が読めなければ python の段に任せる）。期限切れは、
-  # 封印があれば封印のモード（B32 も止める。LD-87 の (2)）、無ければ窓の外。B32 の判定より前に確かめる
+  # 封印があれば封印のモード（B32 も止める。LD-87 の (2)）、無ければ診断区間の外。B32 の判定より前に確かめる
   if guard_marker_expired; then
-    guard_outside_or_sealed "窓の期限が切れています"
+    guard_outside_or_sealed "診断区間の期限が切れています"
   fi
-  # a の続き: 遅らせた高速経路の道具は、期限の内と確かめられた窓でだけ通す（時刻が読めなければ python の段が判定する）
+  # a の続き: 遅らせた高速経路の道具は、期限の内と確かめられた診断区間でだけ通す（時刻が読めなければ python の段が判定する）
   if [ -n "$late" ] && [ -n "$GUARD_M_LIVE" ]; then
     exit 0
   fi
-  # b 窓を閉じる命令（B32）。python が壊れていても通す（malformed のときは GUARD_TOOL が空なので通らない）
+  # b 診断区間を終える命令（B32）。python が壊れていても通す（malformed のときは GUARD_TOOL が空なので通らない）
   if guard_close_ok; then
     exit 0
   fi
@@ -1300,7 +1300,7 @@ guard_in_window() {
 }
 
 guard_post() {
-  # LD-86 の (1): AskUserQuestion の PostToolUse（第 1 引数 post）。自分の窓が開いている（印が読めて期限の内）ときだけ、記録した
+  # LD-86 の (1): AskUserQuestion の PostToolUse（第 1 引数 post）。自分のセッションが診断区間の中にある（印が読めて期限の内）ときだけ、記録した
   # python を確かめて guard.py --phase answer に入力の全体を渡す（回答を制御面の answers/ に記録する）。道具の呼び出しは
   # 終わっているので止めない（常に 0）
   local marker=$1
@@ -1558,7 +1558,7 @@ guard_main() {
   elif [ "$rc" -ne 0 ]; then
     GUARD_COMPLETE=1
   fi
-  # LD-120 の (1): ホームを確かめられなければ、印を探さずに窓の外として通す（POSIX で HOME が空のときの今の扱いと同じ）
+  # LD-120 の (1): ホームを確かめられなければ、印を探さずに診断区間の外として通す（POSIX で HOME が空のときの今の扱いと同じ）
   guard_home || guard_outside "ホーム（HOME・USERPROFILE）を確かめられません"
   # LD-132 の補い 2 の N-2・LD-133 の (A)（x20 の M1）: 最初の外部の命令より前に、PATH から空と相対の項目と、入り口の作業ディレクトリ・
   # CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（ここまでは bash の組み込みだけを使う）
@@ -1573,10 +1573,10 @@ guard_main() {
     guard_no_session "フックの入力から session_id を取り出せません" "$mode"
   fi
   case $GUARD_SID in
-    .*) guard_no_session "session_id の形が窓の鍵に使えません" "$mode" ;;
+    .*) guard_no_session "session_id の形が診断区間の鍵に使えません" "$mode" ;;
   esac
-  # 3 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ /clear の持ち越しの記録を見てから（M-1 の (b)）窓の前。
-  #   印があれば窓の中
+  # 3 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ /clear の持ち越しの記録を見てから（M-1 の (b)）診断区間の前。
+  #   印があれば診断区間の中
   marker="$GUARD_BASE/control/$GUARD_SID/window.json"
   GUARD_SEAL="$GUARD_BASE/control/$GUARD_SID/seal.json"
   if [ "$mode" = post ]; then

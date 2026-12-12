@@ -12,16 +12,16 @@
 #     の面が文字列の配列（自由記入が先頭、続いて選んだ label）。配列は要素ごとに label と完全一致で照らす（split_list。LD-129 の
 #     (5)）。どちらの形でも 1 件分の形は同じ
 #   - B12 の側: inbox の回答（selected・other）から selection_item。両者が一致するときだけ受け付ける（bind）
-# - 記録: control/{session_id}/answers/{tool_use_id}.json（bb.answer-record/1。書くのは記録のフック。窓が開いているときだけ）。
+# - 記録: control/{session_id}/answers/{tool_use_id}.json（bb.answer-record/1。書くのは記録のフック。診断区間の中にあるときだけ）。
 #   使用済みの印: control/{session_id}/answers-used/{tool_use_id}.json（bb.answer-used/1。reason は bound〔B12 が結び付けた〕か
 #   reissued〔質問の出し直しで捨てた回答。LD-95 の (5)〕。O_EXCL で作る。消すのは B31）。
 #   2 つの置き場所の組み立て（answers_dir・answer_path・answers_used_dir・answers_used_path）はこのモジュールだけに置く
-# - 記録の時刻の条件（LD-95 の (4)）: 発行の時刻 ≤ recorded_at、窓の確認の時刻 ≤ recorded_at、recorded_at ≤ 今（ミリ秒の単位で比べる）。
+# - 記録の時刻の条件（LD-95 の (4)）: 発行の時刻 ≤ recorded_at、診断区間の確認の時刻 ≤ recorded_at、recorded_at ≤ 今（ミリ秒の単位で比べる）。
 #   記録を書くフックと読む B12 は同じ端末で動くので、時計の幅を置かず、読み直さない
 # - 対話の昇格（12-desktop-cowork-design の 3.2.2・LD-113）: 確認中（attended の provisional が真）の最初の回答が結び付いたら、
 #   attended を attended_bound（bound に tool_use_id・問のハッシュ・step・時刻）にする（bound_attended）。使うたびに根拠
-#   （回答の記録・使用済みの印・窓の確認の時刻より後）を照らし（basis_problem）、外れたら確認中に戻す（provisional_again。
-#   rebind_failed に理由）。窓の印の有効さは呼び手（scope）が照らす（core/window はこのモジュールを読むので、ここから読まない）
+#   （回答の記録・使用済みの印・診断区間の確認の時刻より後）を照らし（basis_problem）、外れたら確認中に戻す（provisional_again。
+#   rebind_failed に理由）。診断区間の印の有効さは呼び手（scope）が照らす（core/window はこのモジュールを読むので、ここから読まない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -63,8 +63,8 @@ NOT_BOUND = ("no_session", "missing", "duplicate", "used", "unparsed", "mismatch
 REASON_BOUND = "attended_bound"
 REASON_DOWNGRADED = "downgraded"
 UNSET_REASONS = ("attended_missing", "attended_empty", "attended_unexpected")
-# 照らし直しに落ちた理由（attended の rebind_failed）: 窓が閉じた・bound の欄の形が違う・回答の記録が無い・使用済みの印が無い・
-# 記録か印が窓の確認の時刻より前
+# 照らし直しに落ちた理由（attended の rebind_failed）: 診断区間が終わった・bound の欄の形が違う・回答の記録が無い・使用済みの印が無い・
+# 記録か印が診断区間の確認の時刻より前
 REBIND_PROBLEMS = ("window_closed", "bound_invalid", "record_missing", "used_missing", "before_window")
 
 _SHA = schema.Str(pattern=schema.SHA256)
@@ -517,13 +517,13 @@ def _time_or_none(text):
 
 
 def within(at, lower, now):
-    """記録の時刻 at が「lower の並び（発行・窓の確認）のどれ ≤ at」かつ「at ≤ now」か（どれも datetime）"""
+    """記録の時刻 at が「lower の並び（発行・診断区間の確認）のどれ ≤ at」かつ「at ≤ now」か（どれも datetime）"""
     return all(item <= at for item in lower) and at <= now
 
 
 def fresh_records(deps, sid, question_hash, issued_at, window_at):
-    """その発行への記録: 問のハッシュが一致し、発行の時刻 ≤ recorded_at・窓の確認の時刻 ≤ recorded_at・recorded_at ≤ 今
-    （ミリ秒の単位。窓の前に置いた記録と、未来の時刻の記録を数えない。LD-95 の (4)）。時刻が読めなければ空"""
+    """その発行への記録: 問のハッシュが一致し、発行の時刻 ≤ recorded_at・診断区間の確認の時刻 ≤ recorded_at・recorded_at ≤ 今
+    （ミリ秒の単位。診断区間の前に置いた記録と、未来の時刻の記録を数えない。LD-95 の (4)）。時刻が読めなければ空"""
     issued = _time_or_none(issued_at)
     opened = _time_or_none(window_at)
     if issued is None or opened is None:
@@ -541,7 +541,7 @@ def fresh_records(deps, sid, question_hash, issued_at, window_at):
 
 def bind(deps, sid, question_hash, issued_at, window_at, expected, run_id, step):
     """inbox の回答（expected: selection_item の問の順の並び）に結び付く記録を探し、使用済みにする。(記録, None) か
-    (None, 理由)。window_at は窓の確認の時刻（実行の状態の hook.at）。理由は NOT_BOUND のどれか: 窓のセッションが無い
+    (None, 理由)。window_at は診断区間の確認の時刻（実行の状態の hook.at）。理由は NOT_BOUND のどれか: 診断区間のセッションが無い
     （no_session）・その発行への記録（fresh_records）が無い（missing）・どれも使用済み（used）・未使用のものが 2 件以上
     （duplicate。同じ質問を 2 回以上出した。選ばせない）・複数選択の回答を選択肢に分けられない（unparsed）・回答が一致しない（mismatch）"""
     if not schema.is_session_id(sid):
@@ -566,7 +566,7 @@ def bind(deps, sid, question_hash, issued_at, window_at, expected, run_id, step)
 
 def discard(deps, sid, question_hash, issued_at, window_at, run_id, step):
     """同じ step の質問を出し直すときに、前の発行への未使用の記録を使用済み（reissued。中止の扱い）にする（LD-95 の (5)。
-    捨てた回答を後で結び付けない）。印を付けた tool_use_id の並び（窓のセッションが無ければ空）。数える記録は bind と同じ
+    捨てた回答を後で結び付けない）。印を付けた tool_use_id の並び（診断区間のセッションが無ければ空）。数える記録は bind と同じ
     （fresh_records）"""
     if not schema.is_session_id(sid):
         return []
@@ -640,10 +640,10 @@ def provisional_again(attended, problem):
 
 
 def basis_problem(deps, sid, attended, window_at, run_id):
-    """attended_bound の根拠の照らし直し（12 の 3.2.2 の 6。窓が開いていることは呼び手が照らす）。None（根拠がある）か
+    """attended_bound の根拠の照らし直し（12 の 3.2.2 の 6。診断区間の中にあることは呼び手が照らす）。None（根拠がある）か
     REBIND_PROBLEMS の理由: bound の欄の形が違う（bound_invalid）・その tool_use_id の回答の記録が無い・読めない・問のハッシュが
     違う（record_missing）・使用済みの印が無い・B12 の結び付けの印でない・別の実行か step の印（used_missing）・記録・印・結び付けの
-    時刻が窓の確認の時刻より前（before_window）"""
+    時刻が診断区間の確認の時刻より前（before_window）"""
     if not is_bound(attended) or not schema.is_session_id(sid):
         return "bound_invalid"
     opened = _time_or_none(window_at)

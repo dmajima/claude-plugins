@@ -93,14 +93,14 @@ CI（`claude -p`）で診断するときの設定の正本は、プラグイン�
 | bash（Windows は Git Bash） | 必須 | bb.sh とフック |
 | Python 3.9 以上（標準ライブラリのみ） | 必須 | スクリプト（bb.sh が実行ごとに venv を作って使い、終わりに消します） |
 | git | 必須 | 対象のリポジトリの読み取り |
-| anaguma のフック（`hooks/hooks.json`） | 検証環境への動的確認に必須 | 窓の中の道具の検査。確かめられないときは、静的・設定・依存の診断を続け、検証環境への動的確認は行いません（ローカルへの確認は「フック未確認（local）」と記録して行います） |
+| anaguma のフック（`hooks/hooks.json`） | 検証環境への動的確認に必須 | 診断区間の中の道具の検査。確かめられないときは、静的・設定・依存の診断を続け、検証環境への動的確認は行いません（ローカルへの確認は「フック未確認（local）」と記録して行います） |
 
 ## カスタマイズ・拡張
 
 - 範囲・承諾・宛先・重大度・状態・理由コードの判定と固定文は、スクリプトと `references/` の JSON が正本です。スキルの手順を変えても判定は変わりません
 - 段の順を変えるときは、`references/flow-audit.md`・`references/flow-retest.md` と、スクリプトが出す封筒の `next` を同じ変更で直し、`evals/` のケースを更新してください
 - 下位のスキルを足すときは、`references/handoff.md` の「段と担当」の表に行を足してください
-- 窓の中で使う道具を足すときは、プラグインの `references/safety/window-allowlist.json` と `references/tools-in-window.md` を同じ変更で直してください（許可名は実機で観測した道具名から決めます）
+- 診断区間の中で使う道具を足すときは、プラグインの `references/safety/window-allowlist.json` と `references/tools-in-window.md` を同じ変更で直してください（許可名は実機で観測した道具名から決めます）
 
 ## ファイル構成
 
@@ -113,7 +113,7 @@ skills/orchestrator-audit/
 │   ├── flow-audit.md           audit の段の順・条件による違い・質問の回数
 │   ├── flow-retest.md          retest の段の順・probe の起動・質問の回数
 │   ├── envelope.md             封筒の欄・終了コード・next・display の出し方
-│   ├── tools-in-window.md      窓の中の道具の作法・入力の要求・依頼への対応
+│   ├── tools-in-window.md      診断区間の中の道具の作法・入力の要求・依頼への対応
 │   ├── handoff.md              下位のスキルへの引き渡し
 │   ├── agent-roles.md          エージェントの段
 │   └── scripts/

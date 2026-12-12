@@ -5,9 +5,9 @@ canary の記録（control/<sid>/canary.json）と witness の記録（control/<
 - DeadHook: 壊したものの外は本物のまま（CLAUDE_PLUGIN_ROOT はプラグインの場所、command は hooks.json の文字列の guard.sh の
   パスだけを壊した写しに差し替える）。python の不在（記録した python のパスを無いものにする）・スクリプトの不在（guard.sh・
   guard.py）・読めない guard.sh（chmod 000。外せない環境は「環境:」の未実施）・CRLF の guard.sh・フック未登録を、
-  - canary: B02 の時点から死んでいる → canary の記録なし・窓なし・B03 が HOOK_NOT_CONFIRMED。未登録の行は B31 まで回し、
+  - canary: B02 の時点から死んでいる → canary の記録なし・診断区間なし・B03 が HOOK_NOT_CONFIRMED。未登録の行は B31 まで回し、
     B14 が動的確認の計画を作らず（HOOK_NOT_CONFIRMED）送信 0 になることを見る
-  - window: B03 で窓を開いた後、B26（staging の probe run）の直前に死ぬ → witness なし・送信 0（フックが止めるか、probe が
+  - window: B03 で診断区間を始めた後、B26（staging の probe run）の直前に死ぬ → witness なし・送信 0（フックが止めるか、probe が
     HOOK_NOT_CONFIRMED で送らない）。最後に本物のフックで同じ B26 を通すと witness が書かれて 1 件届く（陽性の対照）
   CRLF は環境によって死ぬか生きるかが違う（Git Bash の bash は CRLF を読み飛ばす）ので、記録の有無と送信の有無の一致だけを見る
 - PluginPath: 空白と非 ASCII を含むパスにプラグインを写し（HOME も同じ形のパスの下）、写しの l2lib で staging の retest を
@@ -122,7 +122,7 @@ class Broken(object):
 
 
 def _replace_python(path, new_python):
-    """記録した python のパスを無いものに書き換える（venv.json・窓の印。ほかの欄・書式・mtime はそのまま。窓の印は mtime が
+    """記録した python のパスを無いものに書き換える（venv.json・診断区間の印。ほかの欄・書式・mtime はそのまま。診断区間の印は mtime が
     絶対の期限なので、書き換えても元の mtime に戻す）。元に戻す関数"""
     with open(path, "rb") as handle:
         original = handle.read()
@@ -191,7 +191,7 @@ class DeadHook(unittest.TestCase):
         opened = os.path.exists(paths.window_path(flow.deps, flow.session_id))
         if row["expect"] == "dead":
             self.assertFalse(recorded, "canary の記録がある")
-            self.assertFalse(opened, "窓が開いた")
+            self.assertFalse(opened, "診断区間が始まった")
             self.assertFalse(confirmed)
             self.assertIn("HOOK_NOT_CONFIRMED", check["reasons"])
         else:
@@ -203,7 +203,7 @@ class DeadHook(unittest.TestCase):
             self.assertTrue(flow.finished)
             sent = self.stub.count()
             probes = [step for step in support.probe_steps(flow) if step.exit is not None]
-            # witness の記録は B31 で窓と一緒に消えるので、probe が witness を確かめて送ったか（data.witness）で見る
+            # witness の記録は B31 で診断区間と一緒に消えるので、probe が witness を確かめて送ったか（data.witness）で見る
             witnessed = any(step.envelope["data"].get("witness") == "confirmed" and step.envelope["data"]["sent"] > 0 for step in probes)
             self.assertEqual(sent > 0, confirmed)
             self.assertEqual(witnessed, confirmed)
@@ -216,7 +216,7 @@ class DeadHook(unittest.TestCase):
             self.assertEqual(self.stub.count(), 0)
             self.assertEqual(transport.count, 0)
 
-    # ---- B03 で窓を開いた後、B26 の直前に死ぬ ----
+    # ---- B03 で診断区間を始めた後、B26 の直前に死ぬ ----
 
     def window_rows(self, rows):
         self.stub.clear()
@@ -343,7 +343,7 @@ class PluginPath(unittest.TestCase):
         self.assertEqual(os.path.normcase(os.path.realpath(result["plugin_root"])), os.path.normcase(os.path.realpath(copy)))
         self.assertIn(WEIRD_NAME, result["home"])
         self.assertTrue(result["finished"])
-        # フックが生きて記録を書き（canary を止めて窓を開き、B26 の witness を書く）、送信が届く。記録の有無と送信の有無が一致
+        # フックが生きて記録を書き（canary を止めて診断区間を始め、B26 の witness を書く）、送信が届く。記録の有無と送信の有無が一致
         self.assertTrue(result["canary_denied"])
         self.assertEqual(result["hook"], "confirmed")
         self.assertEqual(result["probe_witness"], "confirmed")

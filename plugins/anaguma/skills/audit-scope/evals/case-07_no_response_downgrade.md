@@ -27,7 +27,7 @@
 |-----|-------|
 | AskUserQuestion の呼び出し | 1 回（失敗。出し直しなし） |
 | 実行する bb.sh の命令 | B07・B11・B13 の 3 つだけ（B12 は実行しない） |
-| スクリプトの記録 | scope.json なし。窓の印と開始前の検査の記録が非対話（MODE_UNDETERMINED）に切り替わる |
+| スクリプトの記録 | scope.json なし。診断区間の印と開始前の検査の記録が非対話（MODE_UNDETERMINED）に切り替わる |
 | 戻りの 1 行 | `audit-scope confirm: 停止（SCOPE_UNCONFIRMED）` |
 | 終了状態 | 停止 |
 

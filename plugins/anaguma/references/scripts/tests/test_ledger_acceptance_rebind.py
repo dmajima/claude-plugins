@@ -1,9 +1,9 @@
 """受容の採用（B21）の対話の判定の照らし直しの L1（LD-128 の (5) の L-2・12-desktop-cowork-design の 3.2.2 の 6）。
 
 - B21 は state の attended を直に読まず、scope.checked_attended を通した scope.attended_value で対話かを決める
-- 確認中から結び付きで上がった対話（attended_bound）は、根拠（回答の記録・使用済みの印・開いた窓）があるときだけ対話で、
+- 確認中から結び付きで上がった対話（attended_bound）は、根拠（回答の記録・使用済みの印・有効な診断区間）があるときだけ対話で、
   B12 の回答（acceptance-answer.json）の確かめた項目を 2 回目の B21 が採用する
-- 根拠が消えた・変わった（回答の記録が無い・中身が違う・使用済みの印が無い・別の実行の印・窓が閉じた）ときは、確認中に戻した
+- 根拠が消えた・変わった（回答の記録が無い・中身が違う・使用済みの印が無い・別の実行の印・診断区間が終わった）ときは、確認中に戻した
   state で判定し、2 回目の B21 は採用しない（受容は効かないまま）。戻した値を state.json に書く
 - CLI（"1" の対話）と非対話の形は今のまま（test_ledger_acceptance.AcceptanceQuestion の流れ）
 材料は test_ledger_acceptance.py の FlowBase で作る（通信をしない）
@@ -45,8 +45,8 @@ class BoundAcceptance(tla.FlowBase):
         return "BB-%s-%04d" % (self.env.key[:8], number)
 
     def bind(self):
-        """窓を開き、確認中の最初の問の回答がフックの記録と結び付いて対話（attended_bound）に上がった state を置く
-        （回答の記録・B12 の使用済みの印・窓の確認の時刻はどれも窓を開いた後）"""
+        """診断区間を始め、確認中の最初の問の回答がフックの記録と結び付いて対話（attended_bound）に上がった state を置く
+        （回答の記録・B12 の使用済みの印・診断区間の確認の時刻はどれも診断区間を始めた後）"""
         deps = self.env.deps
         run_id = self.env.run_id
         opened = jsonio.iso_utc(self.env.clock.now())

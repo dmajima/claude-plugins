@@ -1,8 +1,8 @@
 # ask record（B12）と AskUserQuestion の回答の記録の結び付け（LD-86 の (3)(5)(7) の L1。表は tables/ld86_answer_binding.json）
-# - 窓を開いた実行（state.hook が confirmed）は、全段（asset・approve・rerun・env・layers・retest）で、発行の後に記録され・問の
+# - 診断区間を始めた実行（state.hook が confirmed）は、全段（asset・approve・rerun・env・layers・retest）で、発行の後に記録され・問の
 #   ハッシュが一致し・未使用で・回答が inbox と一致する記録がちょうど 1 件あるときだけ受け付け、記録を使用済みにする
 # - 無い・食い違う・使用済み・2 件以上は ANSWER_NOT_BOUND で止め、ファイルを 1 バイトも変えない（同じ質問を出し直さない）
-# - 窓を開いていない実行は今までどおり受け付け、answer_binding: none を残す
+# - 診断区間を始めていない実行は今までどおり受け付け、answer_binding: none を残す
 # - LD-129 の (5): Desktop の Code の面の複数選択の回答（文字列の配列。自由記入が先頭）も、CLI の文字列と同じ記録になって受け付け、
 #   分けられない配列と 1 つだけ選ぶ問への配列は unparsed で止める（DesktopArrays）
 import sys
@@ -176,7 +176,7 @@ class AnswerBinding(unittest.TestCase):
             return home.hook_record(env, selections, other, recorded_at=jsonio.iso_utc(home.clock() + timedelta(milliseconds=1)))
         if record_kind == "before_window":
             doc = home.hook_record(env, selections, other)
-            # 窓の確認の時刻を記録より後にする（窓を開く前に置いた記録を模す。LD-95 の (4)）
+            # 診断区間の確認の時刻を記録より後にする（診断区間を始める前に置いた記録を模す。LD-95 の (4)）
             hook = dict(home.state()["hook"], at=jsonio.iso_utc(jsonio.parse_iso_utc(doc["recorded_at"]) + timedelta(milliseconds=1)))
             home.update_state(hook=hook)
             return doc
@@ -319,7 +319,7 @@ class RequiredItems(unittest.TestCase):
         env = scenario_retest(self, home)
         plan_doc = self.plan_of(home)
         question = self.approval_of(env)
-        # ループバックの環境は問を経ずに登録するので、窓を開いた実行でも結び付けの無い登録の印が入る（LD-98 の (7)）
+        # ループバックの環境は問を経ずに登録するので、診断区間を始めた実行でも結び付けの無い登録の印が入る（LD-98 の (7)）
         suffix = "（送信先 http://127.0.0.1:8080／環境 e1 は回答の結び付けの無い登録／計画 %s）" % plan_doc["plan_hash"][:12]
         self.check_lines(question, plan_doc, suffix)
         # 件数・確認クラス・区分は計画本文の行にある（二重に書かない）
@@ -434,7 +434,7 @@ class Hardening(unittest.TestCase):
         home.hook_record(env2, [[1]])
         code, out = record(home, "approve", inbox)
         self.assertEqual((code, out["data"]["approved"]), (0, True))
-        # 窓の無い実行は捨てる記録が無い（結び付けをしない）
+        # 診断区間の無い実行は捨てる記録が無い（結び付けをしない）
         plain = self.home("audit", window=False)
         env = scenario_approve(self, plain)
         self.assertEqual(ok(self, make(plain, "approve"))["display"], [])
@@ -488,7 +488,7 @@ class Hardening(unittest.TestCase):
             with self.subTest(env=env):
                 text = ask.approval_text(self.plan_stub(), {}, {"environments": [env]})
                 self.assertEqual("環境 e1 は回答の結び付けの無い登録" in text, shown)
-        # 問を経た登録（e1）は登録した実行の窓の有無を記録し、問を経ないループバックの登録（e2）は窓の有無によらず結び付けの
+        # 問を経た登録（e1）は登録した実行の診断区間の有無を記録し、問を経ないループバックの登録（e2）は診断区間の有無によらず結び付けの
         # 無い登録（LD-98 の (7)）
         for window, flag in ((True, False), (False, True)):
             with self.subTest(window=window):
@@ -503,7 +503,7 @@ class Hardening(unittest.TestCase):
                 self.assertEqual([item["registered_unbound"] for item in scope_doc["environments"]], [flag, True])
 
     def test_ld98_loopback_registration_is_unbound(self):
-        """問を経ずに登録したループバックの環境は、窓を開いた実行でも結び付けの無い登録（LD-98 の (7)）。承認の問の 1 行目に
+        """問を経ずに登録したループバックの環境は、診断区間を始めた実行でも結び付けの無い登録（LD-98 の (7)）。承認の問の 1 行目に
         印が入り、その問への回答は今までどおりフックの記録に結び付けてから受け付ける。承認で local の申告を記録しても印は残る"""
         home = self.home("retest")
         env = scenario_retest(self, home)

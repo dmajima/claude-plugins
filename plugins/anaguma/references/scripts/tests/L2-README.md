@@ -65,7 +65,7 @@ self.assertEqual(flow.last_envelope("tree verify")["exit"], 0)
 - B01 は bash の段（作業フォルダと venv）を一時のフォルダの中で模し、python の段を dispatch で回す（venv.json の python は試験を動かしている python、pyvenv.cfg は合成）。B02（canary fire）と B32（window close）は本物の bb.sh を bash で起こす。B31 は python の段の後、成功なら作業フォルダを消す（消す前の写しを `flow.work_snapshot`・state を `flow.final_state` に残す）
 - next は配列の順に 1 つずつ実行する。実行した命令（終了コード 0）の封筒に next があれば、それを先に済ませてから元の残りに戻る（audit-scope の envelope.md・env-registration.md の 7 章・audit-retest の procedures.md。例: B12 の next の consent template → 入力要求 → consent check → 元の残りの scope token）。途中の命令が 0 以外なら残りを捨て、10・12 は封筒の next、無ければ（B30 →）B31。B02 の 13 と、フックに止められた B02 は次へ進む
 - next が空のときは段の順の表の写し（`AUDIT_AFTER`・`RETEST_AFTER`。キーは直前の封筒の cmd、ask record と ask make は `ask record:<step>`・`ask make:<step>`）で次を決める。表に無ければ（B30 →）B31。B03 の後は args.txt を書いて B04。retest で動的確認の計画が無いとき（B11 が質問を出さずに next が空）は `ask make:retest` → retest version（flow-retest.md の 1 章の 8）
-- 手順の中の呼び出し（next の命令・inbox への Write・Agent。B02 を除く）がフックに止められたら、その Step を `flow.aborted` に残し、（B30 →）B31 で終える。B31 も止められたら bash の段だけで窓を閉じる（B32。envelope.md の 2 章）
+- 手順の中の呼び出し（next の命令・inbox への Write・Agent。B02 を除く）がフックに止められたら、その Step を `flow.aborted` に残し、（B30 →）B31 で終える。B31 も止められたら bash の段だけで診断区間を終える（B32。envelope.md の 2 章）
 - answers の関数は、回答の文書の代わりに `l2lib.ASK_REJECTED`（利用者が拒んだ: 回答を書かずに B31 で終える）か `l2lib.ASK_UNAVAILABLE`（質問を使えない: 回答を書かずに B13 mode downgrade）を返せる。その Step の `answer` に印が残る
 - B04・B05 は `preflight.run_envelope` と `args.validate` に cwd と境を渡す（本番の os.getcwd() と境なしの代わり。保存先の探索が一時のフォルダの外のリポジトリを拾わない）
 - dispatch を呼ぶ間だけ `sys.argv` を本番と同じ `[entry/cli.py, REST の語…]` にする（refresh の next は sys.argv[0] から ENTRY を求める。B01 の data.entry と同じ綴りになる）
@@ -85,7 +85,7 @@ result = flow.hook("Edit", {"file_path": "x"})          # フックだけを起�
 
 ### 2.4 時計
 
-- 既定は `RealClock`（実際の時刻）。フックの子プロセス（guard.py）は本物の時刻で窓の期限と nonce を確かめるので、流れの時計を進めると食い違う
+- 既定は `RealClock`（実際の時刻）。フックの子プロセス（guard.py）は本物の時刻で診断区間の期限と nonce を確かめるので、流れの時計を進めると食い違う
 - `FastClock` は待ち（staging の 2 秒の間隔など）を飛ばして時刻を進め、フックを起こす前に `sync()` で実際の時刻を追いつかせる（飛ばした分を待つ）。1 回の probe run の中の間隔を飛ばしたいときに使う
 - 点検（mode="refresh"）は refresh fetch が要求ごとに間隔を待つので、RealClock では約 35 秒かかる。`clock=l2lib.FastClock()` と `hook=None`（か `hook_only=()`）で約 0.2 秒（フックを起こすと sync で飛ばした分を待つ）
 

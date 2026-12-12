@@ -241,7 +241,7 @@ ENTRYPOINT = r"[A-Za-z0-9._-]{1,64}"
 CLIENT_VERSION = r"[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,6}"
 TOOL_NAME = r"[A-Za-z0-9_.:-]{1,128}"
 SURFACE_NAMES = ("cli", "desktop-code", "unknown")
-# 窓が開くのは面が決まったときだけ（unknown では窓を開かない）
+# 診断区間が始まるのは面が決まったときだけ（unknown では診断区間を始めない）
 WINDOW_SURFACES = ("cli", "desktop-code")
 # surface.decide の結果の理由（13-desktop-contracts の 3 章の表の行）。entrypoint は対応の外の面（LD-129 の (2)。
 # 端末のシェルの入口の値が一覧に無い。surface.UNSUPPORTED_REASONS）
@@ -274,7 +274,7 @@ VENV = Obj(
     }
 )
 
-# steps_before: B03 の前に手順が進んでいた実行（LD-94 の (3)。canary の記録が合っても窓を開かない）
+# steps_before: B03 の前に手順が進んでいた実行（LD-94 の (3)。canary の記録が合っても診断区間を始めない）
 # 2 行目は面の B03 の不合格（13-desktop-contracts の 4.11）: canary-seen が 2 つ以上・道具の名前が表に無い・面の表を読めない。
 # surface_unsupported は対応の外の面（LD-129 の (2)。B03 が SURFACE_UNSUPPORTED で実行を止める）
 HOOK_DETAILS = ("no_record", "executed", "no_permission_mode", "env_flags", "expired", "unsafe_paths", "steps_before",

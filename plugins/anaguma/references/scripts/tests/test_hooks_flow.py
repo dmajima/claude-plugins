@@ -1,6 +1,6 @@
 # フックと B01・B03・B31 の python の段がつながる試験（08-impl-contracts の 3.4・5.9。LD-43・SC-7・INV-31）
 # B01（session start）の next の canary fire をフックの入力にして guard の canary の段が止めて記録し、
-# B03（canary check）がその記録で窓を開き、窓の中の判定が印を使い、B31 で窓が閉じることを確かめる
+# B03（canary check）がその記録で診断区間を始め、診断区間の中の判定が印を使い、B31 で診断区間が終わることを確かめる
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -111,7 +111,7 @@ class CanaryOpensWindow(FlowBase):
         win, status = window.read_window(self.deps, SID)
         self.assertEqual(status, window.STATUS_OK)
         self.assertEqual(win["entry"], self.entry)
-        # 窓の中: 封筒の next の形は通り、ほかは止まる
+        # 診断区間の中: 封筒の next の形は通り、ほかは止まる
         rest = "args validate --run %s --inbox args.txt" % RUN
         self.assertEqual(self.window_decide("Bash", {"command": 'bash "%s" %s' % (self.entry, rest), "timeout": 600000}).code, "allow.form.B04")
         self.assertEqual(self.window_decide("Write", {"file_path": os.path.join(win["work"]["inbox"], "args.txt"), "content": ""}).code, "allow.write")
@@ -123,9 +123,9 @@ class CanaryOpensWindow(FlowBase):
         self.assertEqual(self.window_decide("Skill", {"skill": "anaguma:audit-static"}).code, "allow.skill")
         close = 'bash "%s" window close --run %s' % (self.entry, RUN)
         self.assertEqual(self.window_decide("Bash", {"command": close}).code, "allow.close")
-        # B03 が窓を開くときに封印を置く（LD-87 の (1)）
+        # B03 が診断区間を始めるときに封印を置く（LD-87 の (1)）
         self.assertEqual(window.read_seal(self.deps, SID)[0]["run_id"], RUN)
-        # B31 で窓が閉じると印が消える。封印は残るので、封印のモードで止める（LD-87 の (2)。hook.jsonl は残る）
+        # B31 で診断区間が終わると印が消える。封印は残るので、封印のモードで止める（LD-87 の (2)。hook.jsonl は残る）
         dispatch.session_end(self.deps, RUN)
         self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
         decision = self.window_decide("Edit", {"file_path": "x"})
@@ -143,7 +143,7 @@ class CanaryOpensWindow(FlowBase):
 
 
 class WindowLost(FlowBase):
-    """LD-56 の (1): 窓を開いた実行で窓が無くなったら、入口が B04〜B30 を終了コード 10（HOOK_NOT_CONFIRMED）で止め、B31 は通す"""
+    """LD-56 の (1): 診断区間を始めた実行で診断区間が無くなったら、入口が B04〜B30 を終了コード 10（HOOK_NOT_CONFIRMED）で止め、B31 は通す"""
 
     def open(self):
         self.start()
@@ -173,7 +173,7 @@ class WindowLost(FlowBase):
         self.assertEqual(code, 0)
 
     def test_impact_depends_on_the_seal(self):
-        # 影響の文は、窓を開いたセッションに封印が残っていれば封印のモードの文、無ければ（SessionEnd のフックが移した・
+        # 影響の文は、診断区間を始めたセッションに封印が残っていれば封印のモードの文、無ければ（SessionEnd のフックが移した・
         # 利用者が外した）フックが止めない側の文（LD-94 の補い）。確かめられないときは止めない側（止める働きを言い過ぎない）
         self.open()
         window.close_for_run(self.deps, RUN)
@@ -217,7 +217,7 @@ class WindowLost(FlowBase):
         self.assertEqual(window.read_window(self.deps, SID)[0]["expires_epoch"], before + 100)
 
     def test_run_without_window_is_not_stopped(self):
-        # 窓を開かなかった実行（フック未確認）は従来どおり進む（静的・設定・依存は「フック未稼働」の表示つきで続ける）
+        # 診断区間を始めなかった実行（フック未確認）は従来どおり進む（静的・設定・依存は「フック未稼働」の表示つきで続ける）
         self.start()
         self.assertEqual(dispatch.canary_check(self.deps, RUN, self.nonce)["data"]["hook"], "not_confirmed")
         with mock.patch.object(dispatch, "module_main", return_value=lambda argv, deps: 0):
@@ -240,7 +240,7 @@ class WindowLost(FlowBase):
 
 
 class CanaryOnceAndSeal(FlowBase):
-    """LD-87 の (1)(5) と LD-89 の (1): B03 は 1 回限りで、窓を開くときに封印を置く。Bash の道具の環境の印があれば開かない"""
+    """LD-87 の (1)(5) と LD-89 の (1): B03 は 1 回限りで、診断区間を始めるときに封印を置く。Bash の道具の環境の印があれば始めない"""
 
     def test_second_canary_check_is_refused_without_change(self):
         self.start()
@@ -262,7 +262,7 @@ class CanaryOnceAndSeal(FlowBase):
         self.assertEqual(window.load_state(self.deps, RUN), before)
 
     def test_refused_also_after_not_confirmed(self):
-        # 窓を開かなかった実行（not_confirmed）でも 2 回目は使い方の誤り（窓の消失の検出を外す経路を作らない）
+        # 診断区間を始めなかった実行（not_confirmed）でも 2 回目は使い方の誤り（診断区間の消失の検出を外す経路を作らない）
         self.start()
         self.assertEqual(dispatch.canary_check(self.deps, RUN, self.nonce)["data"]["hook"], "not_confirmed")
         with self.assertRaises(dispatch.UsageError):
@@ -276,7 +276,7 @@ class CanaryOnceAndSeal(FlowBase):
         self.assertEqual((status, seal["run_id"], seal["session_id"]), (window.STATUS_OK, RUN, SID))
 
     def test_session_end_tells_to_use_a_new_session(self):
-        # 窓を開いて封印を置いた実行の B31 は、display の最後に「新しいセッションで」の 1 行を出す（窓を閉じた後も封印のモード）
+        # 診断区間を始めて封印を置いた実行の B31 は、display の最後に「新しいセッションで」の 1 行を出す（診断区間を終えた後も封印のモード）
         self.start()
         self.canary()
         dispatch.canary_check(self.deps, RUN, self.nonce)
@@ -291,14 +291,14 @@ class CanaryOnceAndSeal(FlowBase):
             self.assertNotIn(word, dispatch.SEALED_SESSION_MESSAGE)
 
     def test_session_end_without_window_has_no_seal_line(self):
-        # 窓を開かなかった実行（HOOK_NOT_CONFIRMED）は封印が無いので出さない
+        # 診断区間を始めなかった実行（HOOK_NOT_CONFIRMED）は封印が無いので出さない
         self.start()
         self.assertEqual(dispatch.canary_check(self.deps, RUN, self.nonce)["data"]["hook"], "not_confirmed")
         env = dispatch.session_end(self.deps, RUN)
         self.assertNotIn(dispatch.SEALED_SESSION_MESSAGE, env["display"])
 
     def test_seal_failure_closes_the_window(self):
-        # 封印を置けなければ窓も閉じて、開かなかった扱い（封印の無い窓を残さない）
+        # 封印を置けなければ診断区間も終えて、始めなかった扱い（封印の無い診断区間を残さない）
         self.start()
         self.canary()
         with mock.patch.object(window, "create_seal", side_effect=safe_io.SafeIOError("io", "書けない")):
@@ -309,7 +309,7 @@ class CanaryOnceAndSeal(FlowBase):
         self.assertEqual(window.load_state(self.deps, RUN)["hook"]["status"], "not_confirmed")
 
     def test_bash_tool_environment_keeps_window_closed(self):
-        # LD-89 の (1): フックの環境の記録が通っても、bb.sh を起動した側の環境に印があれば窓を開かない（名前だけを表示する）
+        # LD-89 の (1): フックの環境の記録が通っても、bb.sh を起動した側の環境に印があれば診断区間を始めない（名前だけを表示する）
         for flags, names in (("B", "BASH_ENV"), ("EP", "ENV・PS4"), ("F", "BASH_FUNC_*（環境の関数）"), ("BEFSOP", "BASH_ENV・ENV・BASH_FUNC_*（環境の関数）・SHELLOPTS・BASHOPTS・PS4")):
             with self.subTest(flags=flags):
                 shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
@@ -386,7 +386,7 @@ class ReadSteps(FlowBase):
 class BeforeCanary(FlowBase):
     """LD-94 の (3)（案 B）: B03 の前（state.hook が None の間）の B04〜B30 は動いたままで、フック未確認の実行と同じ扱い。
     B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある・read_steps が空でない）は、canary の記録が
-    合っても B03 が合格にしない（窓も封印も置かず、not_confirmed・steps_before で、その旨を表示する）"""
+    合っても B03 が合格にしない（診断区間も封印も置かず、not_confirmed・steps_before で、その旨を表示する）"""
 
     def run_with(self, argv, code):
         with mock.patch.object(dispatch, "module_main", return_value=lambda argv, deps: code) as handler:
@@ -429,7 +429,7 @@ class BeforeCanary(FlowBase):
                 self.assertEqual(self.canary().exit_code, 2)
                 env = dispatch.canary_check(self.deps, RUN, self.nonce)
                 self.assert_not_opened(env, "steps_before")
-                # 窓を開かなかった実行と同じく、その後の段は進める（窓の消失として止めない）
+                # 診断区間を始めなかった実行と同じく、その後の段は進める（診断区間の消失として止めない）
                 self.assertEqual(self.run_with(["preflight", "run", "--run", RUN], 0), 0)
 
     def test_failed_read_step_counts(self):
@@ -521,8 +521,8 @@ class BeforeCanary(FlowBase):
 
 
 class CanaryClearsAnswers(FlowBase):
-    """LD-95 の (4): B03 が窓を開くときに、そのセッションの回答の記録（answers）と使用済みの印（answers-used）を消す
-    （窓の前にモデルが置いた記録を、窓の中の B12 に使わせない）。消せなければ窓を閉じて、開かなかった扱い（封印も置かない）"""
+    """LD-95 の (4): B03 が診断区間を始めるときに、そのセッションの回答の記録（answers）と使用済みの印（answers-used）を消す
+    （診断区間の前にモデルが置いた記録を、診断区間の中の B12 に使わせない）。消せなければ診断区間を終えて、始めなかった扱い（封印も置かない）"""
 
     def put_answers(self, sid=SID):
         roots = paths.roots(self.deps)
@@ -546,7 +546,7 @@ class CanaryClearsAnswers(FlowBase):
         self.assertTrue(self.has_answers(other))
 
     def test_not_opened_does_not_clear(self):
-        # 窓を開かなかった実行（結び付けは none）は消さない（窓の中の B12 が無い）
+        # 診断区間を始めなかった実行（結び付けは none）は消さない（診断区間の中の B12 が無い）
         self.start()
         self.put_answers()
         self.assertEqual(dispatch.canary_check(self.deps, RUN, self.nonce)["data"]["hook"], "not_confirmed")
@@ -566,7 +566,7 @@ class CanaryClearsAnswers(FlowBase):
 
 class CanaryNotConfirmed(FlowBase):
     def test_env_flags_keep_window_closed(self):
-        # LD-31 の (5): フックの環境に BASH_ENV・ENV があれば窓を開かない
+        # LD-31 の (5): フックの環境に BASH_ENV・ENV があれば診断区間を始めない
         for flags in ("B", "E", "BE", "X"):
             with self.subTest(flags=flags):
                 shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
@@ -584,7 +584,7 @@ class CanaryNotConfirmed(FlowBase):
         self.assertEqual(env["data"]["detail"], "no_permission_mode")
 
     def test_canary_not_stopped(self):
-        # フックが動かなかったとき（記録が無い）は no_record で窓を開かない
+        # フックが動かなかったとき（記録が無い）は no_record で診断区間を始めない
         self.start()
         env = dispatch.canary_check(self.deps, RUN, self.nonce)
         self.assertEqual(env["data"]["detail"], "no_record")

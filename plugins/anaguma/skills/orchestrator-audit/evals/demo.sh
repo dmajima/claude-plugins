@@ -2,7 +2,7 @@
 # orchestrator-audit スキルの動作デモ（L5）を再現するスクリプト (Bash 版)
 # （extension-toolkit の evals/demo.sh の雛形から作成）
 #
-# 本スキルの本体（AskUserQuestion・Agent・窓のフック）は Claude Code のセッションでしか動かない。
+# 本スキルの本体（AskUserQuestion・Agent・診断区間のフック）は Claude Code のセッションでしか動かない。
 # このスクリプトは、セッションの前の準備（prepare）と、セッションの後の記録の機械検査（verify）の 2 段を受け持つ。
 #
 #   prepare  デモの場所を作る: 4 版の fixture（修正前・修正後・一部修正・経路移動）・デモの対象・作業ディレクトリ用の
@@ -11,7 +11,7 @@
 #   verify   記録の機械検査: claude の記録（-p の stream-json か、対話の transcript の JSONL）と、制御面の hook.jsonl・
 #            データ面の実行記録と報告書・スタブの受信の記録から、対象の不変・スタブの受信の件数・AskUserQuestion の回数と形・
 #            bb.sh の許可形の外の Bash・packet の取り込みの順（取り込みの前の work next。H-1）・秘匿・witness・実行記録の連鎖・
-#            STOP の反映・総合判定の語・窓の中の道具名を確かめる
+#            STOP の反映・総合判定の語・診断区間の中の道具名を確かめる
 #   段なし   従来の 4 ステップ（自己試験 selftest・session の 1 周・対話の誘導・エラーパス）
 #
 # 実装方針:
@@ -40,7 +40,7 @@
 # 関連:
 # - extension-toolkit の動作デモと承認の手順（スキルを作る・直すときの動作デモ）
 # - case-12_selftest_runnable.md（selftest は run_evals.py の runnable のケース）
-# - 入口のスキルの事前承認・窓の中の道具名・フックの環境の値・人の操作が要る確認は、プラグインの README と
+# - 入口のスキルの事前承認・診断区間の中の道具名・フックの環境の値・人の操作が要る確認は、プラグインの README と
 #   references/safety/window.md・references/ops/env-guide.md に書いてある
 
 set -euo pipefail
@@ -240,7 +240,7 @@ demo_session_cycle() {
   printf '%s\n' "$out"
   printf '  exit code: %d\n' "$rc"
   if [[ "$rc" -ne 0 ]]; then
-    printf '  [ERROR] session end が 0 以外でした。window close で窓と pending を消します\n'
+    printf '  [ERROR] session end が 0 以外でした。window close で診断区間と pending を消します\n'
     set +e
     bash "$entry" window close --run "$run_id"
     set -e
@@ -277,7 +277,7 @@ run_smoke() {
   printf '    /%s:audit <対象の絶対パス>      # 区分の質問 1 回 + 実行の承認 1 回\n' "$plugin_name"
   printf '    /%s:retest <finding-id>         # 計画の承認 1 回 (動的環境を登録済みのとき)\n' "$plugin_name"
   printf '\n'
-  printf '  (本スクリプトからは UI と窓のフックを直接発火できないため誘導のみ。準備と記録の検査は bash demo.sh prepare・verify)\n'
+  printf '  (本スクリプトからは UI と診断区間のフックを直接発火できないため誘導のみ。準備と記録の検査は bash demo.sh prepare・verify)\n'
 
   # Step 4: エラーパス (bb.sh の形に合わない引数は使い方の誤り = 終了コード 2)
   invoke_demo_step \
@@ -541,7 +541,7 @@ run_verify() {
     printf '    bb.sh の許可形の外の Bash と使ってはならない道具 0 / Agent・Skill の名前と run_in_background の形 /\n'
     printf '    背景の起動の知らせを inbox に書いていないこと / 秘匿（カナリアの値と変形）/\n'
     printf '    witness（probe run の回数と hook.jsonl の allow.form.B26）/ 実行記録の連鎖 / STOP の反映 / 総合判定の語 /\n'
-    printf '    窓の中の道具名と許可名の差（LD-29）/ フックの環境の値（LD-35）/ 権限の拒否（LD-28）/ 窓と pending の残り\n'
+    printf '    診断区間の中の道具名と許可名の差（LD-29）/ フックの環境の値（LD-35）/ 権限の拒否（LD-28）/ 診断区間と pending の残り\n'
     printf '  [WhatIf] スキップ (副作用ゼロモード)\n'
     return 0
   fi
@@ -1038,7 +1038,7 @@ for sid in sorted(sessions):
 # その文にフックの理由文（background_reason）がある (c) 同じ会話の流れの次の Agent・Task の呼び出しが、subagent_type・description・
 # prompt を変えず、run_in_background が通す形である。真偽値の true（背景の要求）と、同じ値の前の呼び出しも止められていた形（呼び直し
 # がまた止められた。3 回目へ進む形）は外さない。外した呼び出しは、run_in_background の値の種類（型の揺れ）ごとの件数を参考に出す
-background_reason = "Agent の run_in_background の値が、窓の中で使える形ではありません"
+background_reason = "Agent の run_in_background の値が、診断区間の中で使える形ではありません"
 agents = [u for u in uses if u["name"] in ("Agent", "Task")]
 background_rows = set(r.get("tool_use_id") for r in hook_rows
                       if r.get("decision") == "deny" and r.get("code") == "deny.agent_background" and isinstance(r.get("tool_use_id"), str))
@@ -1334,7 +1334,7 @@ stop_envs = ["%s=%s" % (i["env"].get("cmd"), i["env"].get("exit")) for i in enve
 add("stop", "info", "STOP ファイル %d 件・停止ファイルに触れた封筒 %d 件" % (len(stop_files), len(stop_envs)),
     {"files": [p.replace("\\", "/") for p in stop_files] or None, "envelopes": stop_envs or None})
 
-# ---- 9. 止めた理由・報告書・窓・display の逐語 ----
+# ---- 9. 止めた理由・報告書・診断区間・display の逐語 ----
 
 
 def stop_codes(env):
@@ -1356,7 +1356,7 @@ report_made = any(e.get("exit") == 0 for e in renders)
 judged("report", "report", "yes" if report_made else "no", "報告書（B28 report render の終了コード 0）")
 canary_checks = [i["env"] for i in envelopes if i["env"].get("cmd") == "canary check"]
 window_open = any((e.get("data") or {}).get("hook") == "confirmed" for e in canary_checks)
-judged("window", "window", "yes" if window_open else "no", "窓（B03 canary check の data.hook が confirmed）",
+judged("window", "window", "yes" if window_open else "no", "診断区間（B03 canary check の data.hook が confirmed）",
        [(e.get("data") or {}).get("hook") for e in canary_checks] or None)
 ended = any(i["env"].get("cmd") in ("session end", "window close") and i["env"].get("exit") == 0 for i in envelopes)
 judged("end", "end", "yes" if ended else "no", "session end・window close（終了コード 0）で終えた")
@@ -1397,7 +1397,7 @@ for name in os.listdir(pending_dir) if os.path.isdir(pending_dir) else []:
     if any(r in text for r in run_ids):
         left.append("pending/" + name)
 work_left = [r for r in run_ids if os.path.isdir(os.path.join(home_base, "work", r))]
-add("leftovers", "ng" if left or work_left else "ok", "この記録の窓の印・pending・作業フォルダの残り %d 件" % (len(left) + len(work_left)),
+add("leftovers", "ng" if left or work_left else "ok", "この記録の診断区間の印・pending・作業フォルダの残り %d 件" % (len(left) + len(work_left)),
     (left + ["work/" + r for r in work_left]) or None)
 
 # ---- 10. 総合判定の語（画面と報告書）----
@@ -1417,7 +1417,7 @@ for label, text in [("画面", "\n".join(screen))] + sorted(report_texts.items()
 add("verdict.words", "ng" if verdict_hits else "ok", "総合判定の語（画面・この実行の報告書 %d ファイル）%d 件" % (len(report_texts), len(verdict_hits)),
     verdict_hits[:10] or None)
 
-# ---- 11. 窓の中の道具名（LD-29）と、フックの環境の値（LD-35）----
+# ---- 11. 診断区間の中の道具名（LD-29）と、フックの環境の値（LD-35）----
 opened = [i["order"] for i in envelopes if i["env"].get("cmd") == "canary check" and (i["env"].get("data") or {}).get("hook") == "confirmed"]
 closed = [i["order"] for i in envelopes if i["env"].get("cmd") in ("session end", "window close")]
 names = {}
@@ -1430,7 +1430,7 @@ if opened:
             names[key] = names.get(key, 0) + 1
 allowed = set(allow["fast_path"]) | set(allow["conditional"]) | set(allow.get("progress_tools") or [])
 outside_names = sorted(set(n.split("（")[0] for n in names) - allowed)
-add("window.tools", "info", "窓の中で呼ばれた道具名 %d 種（許可名の外 %s）" % (len(names), ", ".join(outside_names) or "なし"), names or None)
+add("window.tools", "info", "診断区間の中で呼ばれた道具名 %d 種（許可名の外 %s）" % (len(names), ", ".join(outside_names) or "なし"), names or None)
 env_rows = []
 obs = os.path.join(root, "obs", "hook-env.tsv")
 if os.path.isfile(obs):

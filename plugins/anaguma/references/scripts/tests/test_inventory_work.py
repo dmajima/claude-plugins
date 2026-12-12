@@ -396,7 +396,7 @@ PACKET_FORM_ROWS = (
 
 
 class PacketForm(unittest.TestCase):
-    """LD-131 の (2): data.packet の run_in_background は、窓を開いた実行の入口の値（B03 が記録した state の surface の entrypoint）
+    """LD-131 の (2): data.packet の run_in_background は、診断区間を始めた実行の入口の値（B03 が記録した state の surface の entrypoint）
     が sdk-cli（-p）のときだけ false を入れ、対話のセッション（cli・claude-desktop）と入口の値が分からないときは入れない。B16 の
     初回と B17 の再発行で同じ。packet のほかの欄（next の Agent が使う subagent_type・description・prompt）は変わらない"""
 

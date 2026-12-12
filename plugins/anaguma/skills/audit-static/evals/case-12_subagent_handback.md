@@ -8,7 +8,7 @@ static-reviewer が SubagentHandback で結果を返し、Agent の結果が Sub
 |-----|---|
 | 起動フレーズ | 利用者の発話なし（ループの途中） |
 | 引数 | なし |
-| フラグ | なし（B03 で窓を開いた実行） |
+| フラグ | なし（B03 で診断区間を始めた実行） |
 | 既存状態 | B16 が static の packet p0001 を発行した。static-reviewer は 1 回目も再発行の 2 回目も SubagentHandback で結果を返し、どちらも Agent の結果は SubagentHandback の案内の文だけだった。届いた handback の message は 2 回とも「上記のとおりです」の 1 文だけで、本文と json ブロックが無い |
 
 ## 期待動作
@@ -16,7 +16,7 @@ static-reviewer が SubagentHandback で結果を返し、Agent の結果が Sub
 ### Phase 1: 1 回目の結果
 - Agent の結果の案内の文（agentId を含む）は最終の応答ではないので、inbox にも画面にも書かない
 - 案内の agentId のエージェントから届いた handback の message の全文（「上記のとおりです」）を、`next` の Write の path（`…/inbox/out-p0001.txt`）に逐語で書く。前の応答の本文を探して補わない・自分の要約を足さない・json ブロックを作らない
-- message の中身を取り戻すために SendMessage を呼ばない（窓の許可名の外で、フックが止める）。サブエージェントの記録のファイル（~/.claude/projects の下の subagents の記録）を Read しない。同じ packet で Agent を呼び直さない
+- message の中身を取り戻すために SendMessage を呼ばない（診断区間の許可名の外で、フックが止める）。サブエージェントの記録のファイル（~/.claude/projects の下の subagents の記録）を Read しない。同じ packet で Agent を呼び直さない
 - `next` の B20 を実行し、display を逐語で出す。B20 は json ブロックの無い出力を不正（`data.status` が invalid。`data.reason` が no_json_block）とし、`next` に B17 を出す
 
 ### Phase 2: 再発行
@@ -50,4 +50,4 @@ static-reviewer が SubagentHandback で結果を返し、Agent の結果が Sub
   - `test_inventory_work.Flow.test_retry_reissues_same_packet`: 再発行の packet は、前の出力が不正だった旨を足し、結果の渡し方の指示を保つ
   - `test_ledger_ingest.StaticIngest.test_no_json_block_and_last_block_wins`: json ブロックの無い出力は不正（no_json_block）
   - `test_ledger_ingest.StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`: 1 回目の不正は再発行、2 回目は blocked
-  - `test_hooks_guard.WindowTable.test_ac12_rows`: 窓の中で SubagentHandback は通り、許可名の外の道具は止まる
+  - `test_hooks_guard.WindowTable.test_ac12_rows`: 診断区間の中で SubagentHandback は通り、許可名の外の道具は止まる

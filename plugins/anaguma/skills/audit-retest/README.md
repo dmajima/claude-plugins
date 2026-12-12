@@ -60,7 +60,7 @@ anaguma の修正後の再確認（retest）で、対象の指摘の選択・静
 
 ## 動作要件
 
-- 窓（診断の実行中だけ有効なフックの検査期間）の中で動きます。使う道具は Bash（bb.sh の命令だけ）・AskUserQuestion・Write（作業フォルダの inbox）・Skill（`anaguma:audit-scope` の動的環境の登録だけ）・Read・ToolSearch です
+- 診断区間（診断の実行中だけ有効なフックの検査期間）の中で動きます。使う道具は Bash（bb.sh の命令だけ）・AskUserQuestion・Write（作業フォルダの inbox）・Skill（`anaguma:audit-scope` の動的環境の登録だけ）・Read・ToolSearch です
 - 動的確認の送り先は、登録した動的環境（ローカル〔ループバック〕と検証環境）だけです。検証環境には承諾の記録が要り、公開アドレスの検証環境には所有確認のトークンの配置も要ります
 - Python は bb.sh が作業フォルダに作る venv で動きます（標準ライブラリだけ。本スキルに追加の依存はありません）
 

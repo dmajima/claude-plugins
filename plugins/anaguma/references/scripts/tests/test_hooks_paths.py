@@ -238,7 +238,7 @@ class DirectFunctions(PathBase):
         self.assertEqual(calls, [])
 
     def test_trimmed_head_in_window_and_seal(self):
-        # LD-98 の (1): Read の file_path の先頭の空白・全角空白・BOM・タブの 4 通りは、窓の中では deny.network_path、
+        # LD-98 の (1): Read の file_path の先頭の空白・全角空白・BOM・タブの 4 通りは、診断区間の中では deny.network_path、
         # 封印のモードでは deny.sealed（どちらもファイルシステムに触れない）
         for mode in ("window", "sealed"):
             if mode == "sealed":
@@ -285,7 +285,7 @@ class DirectFunctions(PathBase):
         self.assertEqual(calls, [])
 
     def test_automount_in_window_and_seal(self):
-        # Windows でない OS では、窓の中は deny.network_path、封印のモードは deny.sealed（ファイルシステムに触れない）
+        # Windows でない OS では、診断区間の中は deny.network_path、封印のモードは deny.sealed（ファイルシステムに触れない）
         with mock.patch.object(netspell, "WINDOWS", False):
             for mode in ("window", "sealed"):
                 if mode == "sealed":
@@ -593,7 +593,7 @@ class DirectFunctions(PathBase):
         self.assertLess(time.monotonic() - start, 5)
 
     def test_glob_join_in_window_and_seal(self):
-        # LD-104: 窓の中は deny.network_path・allow.fast、封印のモード（python の段）は deny.sealed・allow.sealed_fast。止める行は、
+        # LD-104: 診断区間の中は deny.network_path・allow.fast、封印のモード（python の段）は deny.sealed・allow.sealed_fast。止める行は、
         # 元の綴りでも /net の下でもファイルシステムに触れない
         bs = chr(92)
         nt_unc = "??" + bs + "UNC" + bs + "attacker.example" + bs + "s" + bs + "*"
@@ -657,7 +657,7 @@ class DirectFunctions(PathBase):
         return json.dumps(data, ensure_ascii=False).encode("utf-8")
 
     def test_relative_values_in_window_and_seal(self):
-        # LD-103 の (1): 窓の中は deny.network_path・allow.fast、封印のモード（python の段）は deny.sealed・allow.sealed_fast。
+        # LD-103 の (1): 診断区間の中は deny.network_path・allow.fast、封印のモード（python の段）は deny.sealed・allow.sealed_fast。
         # 止める行は、元の綴りでも /net の下でもファイルシステムに触れない
         rows = (
             (self.CWD_SHALLOW, "Grep", "path", self.UP * 2 + self.NET, False),
@@ -687,7 +687,7 @@ class DirectFunctions(PathBase):
                                          (2, "deny.network_path" if mode == "window" else "deny.sealed"))
 
     def test_dotted_automount_in_window_and_seal(self):
-        # LD-100 の (1): 窓の中は deny.network_path、封印のモードは deny.sealed。元の綴りでも、解いた /net の下でもファイルシステムに
+        # LD-100 の (1): 診断区間の中は deny.network_path、封印のモードは deny.sealed。元の綴りでも、解いた /net の下でもファイルシステムに
         # 触れない
         with mock.patch.object(netspell, "WINDOWS", False):
             for mode in ("window", "sealed"):
@@ -740,9 +740,9 @@ class DirectFunctions(PathBase):
         self.assertEqual(calls, [])
 
     def test_home_spelling_in_window_and_seal(self):
-        # LD-107 の (4): Windows でない OS では、窓の中は deny.network_path（Write は deny.write_area）、封印のモード（python の段）は
+        # LD-107 の (4): Windows でない OS では、診断区間の中は deny.network_path（Write は deny.write_area）、封印のモード（python の段）は
         # deny.sealed。止める行は ~ で始まる綴りでファイルシステムに触れない。名前の途中の ~ は通す。Windows の規則では ~ で始まる
-        # 値も通す（Write は許可領域の外なので、窓の中は deny.write_area のまま）
+        # 値も通す（Write は許可領域の外なので、診断区間の中は deny.write_area のまま）
         rows = (("Read", "file_path", "~/x"), ("Grep", "path", "~"), ("Glob", "path", "~user/x"), ("Glob", "pattern", "~/*.txt"))
         for mode in ("window", "sealed"):
             if mode == "sealed":

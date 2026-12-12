@@ -133,7 +133,7 @@ def session_stop_path(deps, sid):
 
 
 def seal_path(deps, sid):
-    """封印（LD-87）。B03 が窓を開くときに置き、窓を閉じても消さない。SessionEnd のフックが sealed-ended へ移す"""
+    """封印（LD-87）。B03 が診断区間を始めるときに置き、診断区間を終えても消さない。SessionEnd のフックが sealed-ended へ移す"""
     return os.path.join(session_dir(deps, sid), "seal.json")
 
 

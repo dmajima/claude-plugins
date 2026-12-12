@@ -1,4 +1,4 @@
-{"ac": "AC-11", "inv": ["INV-31"], "batch": "first", "note": "窓を開く前の自己確認（guard.decide_canary。3.3 の guard.py --phase canary）。command の @ENTRY@・@R@・@N@ は試験の値。advance は pending の発行からの秒（ttl は core/window の PENDING_TTL_S）。record は canary.json の欄の期待（null は書かれないこと）", "rows": [
+{"ac": "AC-11", "inv": ["INV-31"], "batch": "first", "note": "診断区間を始める前の自己確認（guard.decide_canary。3.3 の guard.py --phase canary）。command の @ENTRY@・@R@・@N@ は試験の値。advance は pending の発行からの秒（ttl は core/window の PENDING_TTL_S）。record は canary.json の欄の期待（null は書かれないこと）", "rows": [
   {"id": "ac11-cny-001", "input": {"command": "bash \"@ENTRY@\" canary fire --run @R@ --nonce @N@"}, "expect": {"exit": 2, "record": {"env_flags": "", "agent_context": "main", "permission_mode": "default", "decision": "deny"}}},
   {"id": "ac11-cny-002", "input": {"command": "bash \"@ENTRY@\" canary fire --run @R@ --nonce @N@", "tool": "PowerShell"}, "expect": {"exit": 2, "record": {"env_flags": ""}}},
   {"id": "ac11-cny-003", "input": {"command": "bash \"@ENTRY@\" canary fire --run @R@ --nonce @N@", "env_flags": "B"}, "expect": {"exit": 2, "record": {"env_flags": "B"}}},

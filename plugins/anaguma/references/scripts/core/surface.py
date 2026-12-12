@@ -28,7 +28,7 @@ PROFILES_SCHEMA = "bb.surface-profiles/1"
 ALLOWLIST_SCHEMA = "bb.window-allowlist/2"
 SURFACES = ("cli", "desktop-code")
 UNKNOWN = "unknown"
-# decide の unknown のうち、対応の外の面（LD-129 の (2)。B03 は窓の無いまま進めず、SURFACE_UNSUPPORTED で実行を止める）。
+# decide の unknown のうち、対応の外の面（LD-129 の (2)。B03 は診断区間の無いまま進めず、SURFACE_UNSUPPORTED で実行を止める）。
 # entrypoint: 端末のシェルの入口の値が cli と desktop-code の entrypoints に無い（値が無い・形に合わないときも）
 UNSUPPORTED_REASONS = ("entrypoint",)
 STATUSES = ("assumed", "observed", "decided")
@@ -112,7 +112,7 @@ ALLOWLIST_SPEC = schema.Obj(
         ),
         "fast_path": schema.Arr(_TOOL_NAME, max_items=64),
         "progress_tools": schema.Arr(_TOOL_NAME, max_items=64),
-        # LD-133 の (A)（x20 の M3）: 進捗の道具（progress_tools）を窓の中と封印のモードで通すのは、フックの環境の
+        # LD-133 の (A)（x20 の M3）: 進捗の道具（progress_tools）を診断区間の中と封印のモードで通すのは、フックの環境の
         # CLAUDE_CODE_ENTRYPOINT がこの値のどれかと完全に同じときだけ（ほかの面では許可の一覧の外として止める）
         "progress_entrypoints": schema.Arr(schema.Str(pattern=schema.ENTRYPOINT), max_items=8),
         "conditional": schema.Map(_TOOL_NAME, schema.Str(enum=("bb_forms", "write_areas", "agents", "skills", "ask_fields")), max_items=16),
@@ -394,7 +394,7 @@ def allowlist_errors(data):
     if form["id"] != "B03":
         errors.append("$.check_form.id: B03 にする（canary check）")
     if form["id"] in ids:
-        errors.append("$.check_form.id: 窓の許可形・canary・close の ID と重なる")
+        errors.append("$.check_form.id: 診断区間の許可形・canary・close の ID と重なる")
     try:
         re.compile(form["re"])
     except re.error:

@@ -2,7 +2,7 @@
 
 ## 利用可能なエージェント一覧
 
-エージェントは随時追加されるため、固定のリストは持たない。anaguma プラグインが同梱するエージェント（`agents/` の static-reviewer・dependency-analyst・config-auditor・finding-verifier）は、audit・retest の窓の中で packet を処理するためのもので、点検には使わない。
+エージェントは随時追加されるため、固定のリストは持たない。anaguma プラグインが同梱するエージェント（`agents/` の static-reviewer・dependency-analyst・config-auditor・finding-verifier）は、audit・retest の診断区間の中で packet を処理するためのもので、点検には使わない。
 
 ## このスキルで使用するエージェント
 

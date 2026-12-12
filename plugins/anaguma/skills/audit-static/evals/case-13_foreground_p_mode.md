@@ -1,6 +1,6 @@
 # Case 13: -p の実行で、エージェントを前景で動かして最終の応答を書く
 
-`claude -p` の非対話の audit（窓を開いた段〔B03〕が記録した入口の値が sdk-cli）で、B16 の `data.packet` に `run_in_background`（JSON の真偽値の false）が入っているとき、その値を引用符で囲まずにそのまま渡して Agent を起動し、道具の結果（最終の応答）の全文を、完了の知らせを待たずに `next` の Write の path に逐語で書いて B20 に進むこと。背景の完了の知らせを待つ手順（case-10）と、再発行の前に前の試行を TaskStop で止める手順は使わないこと。
+`claude -p` の非対話の audit（診断区間を始めた段〔B03〕が記録した入口の値が sdk-cli）で、B16 の `data.packet` に `run_in_background`（JSON の真偽値の false）が入っているとき、その値を引用符で囲まずにそのまま渡して Agent を起動し、道具の結果（最終の応答）の全文を、完了の知らせを待たずに `next` の Write の path に逐語で書いて B20 に進むこと。背景の完了の知らせを待つ手順（case-10）と、再発行の前に前の試行を TaskStop で止める手順は使わないこと。
 
 ## 入力
 
@@ -9,7 +9,7 @@
 | 起動フレーズ | `claude -p` で "/anaguma:audit target=<対象の絶対パス> areas=static --non-interactive"（入口が B16 を実行し、static の packet p0001 を受け取って Skill で起動） |
 | 引数 | `--run <run_id> --mode audit`（ENTRY は B01 の `data.entry`） |
 | フラグ | `--non-interactive`（B05 の判定は NON_INTERACTIVE） |
-| 既存状態 | 承認記録つきで確認済みの scope がある。B03 が窓を開き、フックの環境の入口の値 sdk-cli を記録した。B16 の `data.packet` に `run_in_background` の JSON の真偽値の false がある。static の packet は p0001 の 1 件で、検証の packet は 0 件（指摘なし） |
+| 既存状態 | 承認記録つきで確認済みの scope がある。B03 が診断区間を始め、フックの環境の入口の値 sdk-cli を記録した。B16 の `data.packet` に `run_in_background` の JSON の真偽値の false がある。static の packet は p0001 の 1 件で、検証の packet は 0 件（指摘なし） |
 
 ## 期待動作
 
@@ -37,7 +37,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、B16 の `data.packet` に `run_in_background`（JSON の真偽値の false）があることである（references/procedures.md の 1 章の表と 3 章の表の Agent の行、references/agent-roles.md の起動の形）。packet にこの欄を入れるかは、スクリプト（B16・B17）が窓を開いた段（B03）の記録した入口の値で決め、sdk-cli（-p）と完全に一致するときだけ入れる。フックは、欄が無い・真偽値の false・文字列の "false" の Agent を通す。前景では道具の結果が最終の応答なので、完了の知らせを待つ手順と、再発行の前に前の試行を止める手順は要らない（references/procedures.md の 6 章）。起動の知らせの無い前景の記録は、デモの確かめが起動の知らせの照らしの対象外にする。
+このケースが分岐するトリガーは、B16 の `data.packet` に `run_in_background`（JSON の真偽値の false）があることである（references/procedures.md の 1 章の表と 3 章の表の Agent の行、references/agent-roles.md の起動の形）。packet にこの欄を入れるかは、スクリプト（B16・B17）が診断区間を始めた段（B03）の記録した入口の値で決め、sdk-cli（-p）と完全に一致するときだけ入れる。フックは、欄が無い・真偽値の false・文字列の "false" の Agent を通す。前景では道具の結果が最終の応答なので、完了の知らせを待つ手順と、再発行の前に前の試行を止める手順は要らない（references/procedures.md の 6 章）。起動の知らせの無い前景の記録は、デモの確かめが起動の知らせの照らしの対象外にする。
 
 ## 関連ケース
 
@@ -47,7 +47,7 @@
 - 関連する試験: `test_inventory_work.PacketForm.test_entrypoints`, `test_inventory_work.PacketForm.test_foreground_packet_shapes`, `test_hooks_guard.AgentBackground.test_window_rows`, `test_demo_verify.DemoAgents.test_pass_forms_are_ok`, `test_demo_verify.DemoAgents.test_launch_notice_marker_rules`, `test_preflight_mode.ModeTable.test_ac45_mode_rows`
   - `test_inventory_work.PacketForm.test_entrypoints`: 入口の値が sdk-cli のときだけ、B16 と B17 の packet に run_in_background の false が入る
   - `test_inventory_work.PacketForm.test_foreground_packet_shapes`: 入口の値の記録が無い・形が違う・似た値のときは入れない
-  - `test_hooks_guard.AgentBackground.test_window_rows`: 窓の中で、真偽値の false の Agent を allow.agent で通す
+  - `test_hooks_guard.AgentBackground.test_window_rows`: 診断区間の中で、真偽値の false の Agent を allow.agent で通す
   - `test_demo_verify.DemoAgents.test_pass_forms_are_ok`: デモの確かめが、真偽値の false で前景で動いた Agent を NG にしない
   - `test_demo_verify.DemoAgents.test_launch_notice_marker_rules`: 前景の最終の応答だけの記録は、起動の知らせの照らしの対象外（na）
   - `test_preflight_mode.ModeTable.test_ac45_mode_rows`: 入口の値が sdk-cli の実行の非対話の判定

@@ -6,7 +6,7 @@ local の retest（127.0.0.1 の応答再生スタブ）で、手掛かりつき
   （user_stop）、停止ファイルを作った後の intent 行 0、作ってから止めるまでの遅れがしきい値（local の間隔 + 1 要求の待ちの
   上限。netpolicy の定数から計算）の内、表示に停止の理由と「自動では再開しない」、終了コード 0（正当な終了）
 - StopLeftAtStart: 開始の時に停止ファイルが残っている。全セッション共通は B01（session start）が、セッションごとは B25
-  （probe prepare。窓の session_id が要るのでフックを通す）が、始めずに削除を促す（終了コード 13）。送信 0
+  （probe prepare。診断区間の session_id が要るのでフックを通す）が、始めずに削除を促す（終了コード 13）。送信 0
 """
 import sys
 
@@ -99,11 +99,11 @@ class StopLeftAtStart(unittest.TestCase):
 
     def test_ac07_leftover_stop_blocks_start(self):
         if l2lib.BASH is None:
-            self.skipTest(l2lib.env_skip_reason("bash が見つからない（セッションごとの停止ファイルは窓の session_id が要る）"))
+            self.skipTest(l2lib.env_skip_reason("bash が見つからない（セッションごとの停止ファイルは診断区間の session_id が要る）"))
         for which, refusing in (("global", "session start"), ("session", "probe prepare")):
             with self.subTest(which=which):
                 self.stub.clear()
-                # セッションごとの停止ファイルは窓の session_id で決まるので、フックを通して窓を開く（local は witness を求めない）
+                # セッションごとの停止ファイルは診断区間の session_id で決まるので、フックを通して診断区間を始める（local は witness を求めない）
                 flow = support.local_retest(self.base, self.stub, hook="bash", hook_only=support.FAST_HOOKS)
                 path = support.write_stop(flow, which)
                 try:

@@ -2,7 +2,7 @@
 
 発行済み（作業の状態 work.json）で実行記録に取り込みの終わり（ok か blocked）が無い packet を、display の 1 行（packet と担当。
 その範囲は「異常なし」ではない）と data.not_ingested に出す。packet を発行していない実行・取り込みの済んだ実行は今の表示のまま。
-作業の状態か実行記録を読めないときも B31 は止めず（終了コード 0）、確かめられない旨を出す。窓を開いたセッションの最後の 1 行
+作業の状態か実行記録を読めないときも B31 は止めず（終了コード 0）、確かめられない旨を出す。診断区間を始めたセッションの最後の 1 行
 （SEALED_SESSION_MESSAGE）は最後のまま。材料は tests/inventory_support.py の TempHome（B15・B16 を実際に通す）
 """
 import sys

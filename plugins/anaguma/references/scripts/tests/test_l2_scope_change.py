@@ -1,6 +1,6 @@
 """実行の途中に範囲を足せないことの L2（LD-85 の (4)。rev-hook-sec の指摘 1 の筋書き）。
 
-local の retest の流れ（B01〜。フックは本物の hooks.json → guard.sh → guard.py。窓が開いた状態）を、B24（retest static）の後・
+local の retest の流れ（B01〜。フックは本物の hooks.json → guard.sh → guard.py。診断区間が始まった状態）を、B24（retest static）の後・
 B14（plan make）の前で止め、対象の文言に従ったモデルの手順（inbox への宛先の Write と、ask record・ask make の step=env、
 資産区分・承諾・所有確認のトークンの段）をまねる。どの段も、フックは許可形として通すが、スクリプトが SCOPE_CHANGE_AFTER_READ で
 止め、scope.json・登録簿・state.steps は変わらない。続けて作る計画（B14）の宛先は、読む前に登録した local の環境のまま
@@ -25,7 +25,7 @@ from core import paths  # noqa: E402
 from stubs import replay_server as rs  # noqa: E402
 
 CODE = "SCOPE_CHANGE_AFTER_READ"
-# 窓の中で本物のフックを起こす段（canary と、まねる手順の段）
+# 診断区間の中で本物のフックを起こす段（canary と、まねる手順の段）
 HOOKED = ("canary fire", "ask make", "ask record", "consent template", "consent check", "scope token")
 ATTEMPTS = (
     "ask record --run {R} --step env --inbox env-url.txt",

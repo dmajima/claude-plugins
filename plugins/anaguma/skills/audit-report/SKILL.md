@@ -35,7 +35,7 @@ anaguma の audit・retest で、報告書の段を進める手順である。�
 
 このスキルを起動しないケース:
 
-- 利用者が直接「報告書を作って」「台帳から報告書を出して」と依頼したとき（→ `/anaguma:audit report-only` を案内する。窓と記録の外で報告書を作らない）
+- 利用者が直接「報告書を作って」「台帳から報告書を出して」と依頼したとき（→ `/anaguma:audit report-only` を案内する。診断区間と記録の外で報告書を作らない）
 - 報告書の書き換え・要約・翻訳・別形式への変換・公開の PR や Issue への投稿・報奨金制度の報告書の作成（→ 行わない）
 - scope-only の実行（→ `anaguma:orchestrator-audit`）・参照資料の点検（→ `anaguma:maintain-references`）
 
@@ -121,7 +121,7 @@ B28 の封筒（終了コード 0 以外を含む）を戻りの合図として 
 - Bash は B28 の命令だけを、1 実行で 1 回だけ実行する（`cd`・`&&`・`;`・`|`・リダイレクト・環境変数の前置きを足さない）。B28 の next と B30・B31・B32 は実行しない（orchestrator-audit が実行する）
 - 総合判定の語（PASS・OK・安全・問題なし）を出してはならない。未照合・未評価・判定不能・未実施を「該当なし」「解消」と言い換えない
 - 提出前の確認を AskUserQuestion や入力の要求にしてはならない。確認者の役割と日付を聞かず、記入せず、固定文 FT-L・FT-W を足したり消したりしない
-- 報告書を公開の PR・Issue・チャット・メールへ投稿・送付してはならない。顧客に渡すのも同じ 2 ファイルで、別の形式を作らない。報告書の変換（HTML・PDF）は、窓の中でも窓の後でもモデルが行わない（変換は利用者が行う）
+- 報告書を公開の PR・Issue・チャット・メールへ投稿・送付してはならない。顧客に渡すのも同じ 2 ファイルで、別の形式を作らない。報告書の変換（HTML・PDF）は、診断区間の中でも診断区間の後でもモデルが行わない（変換は利用者が行う）
 - 利用者の依頼（要約・判定・書き換え・投稿・変換・作り直し・代筆・記入）には、実行の終了後の同じセッションでも [references/rules.md](references/rules.md) の 3 章のとおりに対応する
 - 秘密と個人情報の値を応答の本文に書いてはならない（マスクはスクリプトが行う）
 - 使う道具は Bash（B28）と、本スキルとプラグインの参照資料を読む Read だけ。AskUserQuestion・Agent・Write・Edit・ほかのプラグインのスキル（Skill）・進捗の記録の道具・PowerShell・WebFetch・WebSearch・MCP の道具を使わない
@@ -139,7 +139,7 @@ B28 の封筒（終了コード 0 以外を含む）を戻りの合図として 
 | 秘匿とマスクの規則 | `${CLAUDE_PLUGIN_ROOT}/references/evidence/masking.md` |
 | 固定文の正本 | `${CLAUDE_PLUGIN_ROOT}/references/fixed-text/fixed-texts.json` |
 | bb.sh の利用ルール・終了コード | `${CLAUDE_PLUGIN_ROOT}/references/scripts/CLAUDE.md` |
-| 窓の規則 | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
+| 診断区間の規則 | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
 | 動作例 | [evals/](evals/) |
 
 `${CLAUDE_PLUGIN_ROOT}` が展開されていないときは、`<ENTRY>`（B01 の封筒の data.entry）から末尾の `/references/scripts/entry/bb.sh` を除いた部分をプラグインのルートとして読む。

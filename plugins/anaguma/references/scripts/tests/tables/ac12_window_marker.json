@@ -1,4 +1,4 @@
-{"ac": "AC-12", "inv": ["INV-48"], "batch": "first", "note": "窓の印の期限（core/window の WINDOW_IDLE_S・WINDOW_MAX_S からの差。値を表に書き写さない）。期限ちょうどは有効、1 秒過ぎたら窓の外。未来の mtime と壊れた印も窓の外", "rows": [
+{"ac": "AC-12", "inv": ["INV-48"], "batch": "first", "note": "診断区間の印の期限（core/window の WINDOW_IDLE_S・WINDOW_MAX_S からの差。値を表に書き写さない）。期限ちょうどは有効、1 秒過ぎたら診断区間の外。未来の mtime と壊れた印も診断区間の外", "rows": [
   {"id": "ac12-win-001", "input": {"case": "idle", "delta": -1}, "expect": {"status": "ok"}},
   {"id": "ac12-win-002", "input": {"case": "idle", "delta": 0}, "expect": {"status": "ok"}},
   {"id": "ac12-win-003", "input": {"case": "idle", "delta": 1}, "expect": {"status": "expired"}},

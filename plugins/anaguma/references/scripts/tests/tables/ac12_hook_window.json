@@ -1,4 +1,4 @@
-{"ac": "AC-12", "inv": ["INV-48", "INV-51"], "batch": "first", "note": "窓の中の判定（guard.decide_window。3.3 の 1〜9）。@ENTRY@・@R@・@N@・@INBOX@・@WS@・@BASE@・@SID@ は試験の値に置き換える。raw は入力の全体（JSON の文字列）、ない行は tool と tool_input から作る", "rows": [
+{"ac": "AC-12", "inv": ["INV-48", "INV-51"], "batch": "first", "note": "診断区間の中の判定（guard.decide_window。3.3 の 1〜9）。@ENTRY@・@R@・@N@・@INBOX@・@WS@・@BASE@・@SID@ は試験の値に置き換える。raw は入力の全体（JSON の文字列）、ない行は tool と tool_input から作る", "rows": [
   {"id": "ac12-win-001", "input": {"tool": "Read", "tool_input": {"file_path": "x"}}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ac12-win-002", "input": {"tool": "Grep", "tool_input": {"pattern": "x"}}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ac12-win-003", "input": {"tool": "Glob", "tool_input": {"pattern": "**/*"}}, "expect": {"exit": 0, "code": "allow.fast"}},

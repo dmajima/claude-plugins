@@ -79,7 +79,7 @@ packet p0001 を発行しました（…）。エージェントの起動 1 / 40
 | 表示・症状 | 意味 | すること |
 |---|---|---|
 | 「anaguma: フックの自己確認です。想定どおり止めました」 | 正常な自己確認（canary） | そのまま待つ |
-| 「anaguma: 診断の窓の中なので止めました（…）」 | 手順の外の道具の呼び出しを、フックが止めた（正常な動きで、利用者の操作は要りません） | そのまま待つ。停止ファイルは、送信を止めたいときだけ作る（作ると、消すまで次の診断を始められません） |
+| 「anaguma: 診断区間の中なので止めました（…）」 | 手順の外の道具の呼び出しを、フックが止めた（正常な動きで、利用者の操作は要りません） | そのまま待つ。停止ファイルは、送信を止めたいときだけ作る（作ると、消すまで次の診断を始められません） |
 | 「packet … を発行しました」の後に、長く何も出ない | サブエージェントが背景で作業中（1 回 20 分ほどかかることがあります） | 完了の知らせが来るまで待つ。同じ会話でほかの作業を頼まない |
 | 診断を途中で止めたい | — | [障害時の手順の 2 章「まず診断を中断する」](references/ops/incident.md)。Esc では、実行中の送信が直ちに止まるとは限りません |
 | 端末やアプリを閉じた・途中で落ちた | 止めた実行は自動では再開しません。封印と作業フォルダが残ることがあります | 新しいセッションで最初からやり直す。残った封印の外し方は [障害時の手順の 4 章の 5](references/ops/incident.md) |
@@ -87,7 +87,7 @@ packet p0001 を発行しました（…）。エージェントの起動 1 / 40
 | 「何が起きたか: 診断全体の上限（…）を超えた」（LIMIT_EXCEEDED） | 在庫のファイル 2 万件・走査で読む 256 MiB・エージェントの起動 40 回・再試行 10 回のどれかを超えた。この実行の報告書は作られません | 診断の種類を分ける（`areas=static` など）か、`target=` に下位のフォルダの絶対パスを指定して範囲を絞り、新しいセッションで再実行する |
 | 「何が起きたか: 回答を、AskUserQuestion の回答の記録（フックの記録）と結び付けられなかった」（ANSWER_NOT_BOUND） | 回答を記録と結び付けられなかった（操作の誤りではありません） | この実行を終え、新しいセッション（CLI は起動し直し、Claude Desktop は新しい会話）で最初からやり直す。続けて起きるときは次の行 |
 | Claude Code を更新した後に、質問に答えても進まない・道具の呼び出しが止まる | 版の更新で道具の欄か回答の形が変わり、止める側に倒れた見込み | 「最低版と実機の確認」の表の版と比べ、より新しければ版の番号を添えて Issue で知らせる（戻し方は同じ節） |
-| 「窓を開きませんでした。原因の例: …」（HOOK_NOT_CONFIRMED） | フックが働くことを確かめられなかった | 静的・設定・依存の診断は続きます。検証環境への動的確認は行いません（ローカルへの確認は「フック未確認（local）」と記録して行います）。原因と対処は [障害時の手順の 4 章の 7](references/ops/incident.md) |
+| 「診断区間を始めませんでした。原因の例: …」（HOOK_NOT_CONFIRMED） | フックが働くことを確かめられなかった | 静的・設定・依存の診断は続きます。検証環境への動的確認は行いません（ローカルへの確認は「フック未確認（local）」と記録して行います）。原因と対処は [障害時の手順の 4 章の 7](references/ops/incident.md) |
 | 「… 件のパッケージが判定不能で、『該当なし』ではありません」と出る・報告書に「外部照会に失敗」と出る（LOOKUP_FAILED） | 依存の照会の通信が失敗した。何度やっても失敗するなら、出口のプロキシを通さないと外へ出られない環境の見込み（0.1.0 の照会は、企業のプロキシと独自の CA に対応しません） | 時間をおいて再実行し、続けて失敗するときは、「依存システム」の表の 3 つの宛先の 443 番へ直接出られる環境で実行するか、承認で「照会せず実行」を選ぶ |
 | 「何が起きたか: この面は診断の対象の外…」（SURFACE_UNSUPPORTED） | 使えない面（Cowork・チャット・クラウドのセッションと、確かめていない面） | CLI か Claude Desktop の Code の面の新しいセッションで始める |
 | 作業フォルダへの書き込みで止まる・確認が出る | 権限モードが auto でない | 新しいセッションを権限モード auto で始める |
@@ -105,7 +105,7 @@ packet p0001 を発行しました（…）。エージェントの起動 1 / 40
 | `/anaguma:check-refs` | コマンド | 参照資料の鮮度の点検（メンテナ向け。api.github.com へ GET で通信します） |
 | `orchestrator-audit` ほか 7 つ | スキル | 入口の orchestrator-audit と各段（audit-scope・audit-static・audit-config・audit-deps・audit-report・audit-retest・maintain-references）。コマンドから起動します |
 | `static-reviewer` ほか 3 つ | エージェント | 静的レビュー・設定監査・照会の結果の解釈・指摘の検証（config-auditor・dependency-analyst・finding-verifier） |
-| `hooks/hooks.json` | フック | 診断の窓の中と封印のモードで道具の呼び出しを検査します（それ以外は何もせずに終えます） |
+| `hooks/hooks.json` | フック | 診断区間の中と封印のモードで道具の呼び出しを検査します（それ以外は何もせずに終えます） |
 
 範囲・承諾・宛先・重大度・状態・理由コードの判定は、モデルではなくスクリプト（`references/scripts/`。Python の標準ライブラリだけ）が行います。
 
@@ -214,7 +214,7 @@ bash references/scripts/entry/bb.sh selftest
 
 - 診断は権限モード auto で実行します。default と acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/anaguma/work/`）への書き込みが Claude Code の保護（.claude の下への書き込みの確認）の対象になり、許可の規則を足しても止まりました（Claude Code 2.1.345 の `claude -p`。確認日 2026-12-11）。対話のセッションの default と acceptEdits でどう確認が出るかは確かめていません
 - auto の残りの危険（1）: モデルが承認の質問を経ずに送信路を起動しても、Claude Code の確認で人が止める経路がありません。補うのは、送信路の拒否（承諾・範囲・計画ダイジェスト・承認の記録がそろわない送信を拒む）と、承認と実施の事後の照合です
-- auto の残りの危険（2）: Claude Code は道具の呼び出しの多くを人に確かめずに通します。診断の窓の中と封印のモードはフックが道具を絞りますが、フックが働かないとき（設定・版で無効になるとき）は絞りません。診断は診断専用の環境で行い、同じセッションでほかの作業をしないでください
+- auto の残りの危険（2）: Claude Code は道具の呼び出しの多くを人に確かめずに通します。診断区間の中と封印のモードはフックが道具を絞りますが、フックが働かないとき（設定・版で無効になるとき）は絞りません。診断は診断専用の環境で行い、同じセッションでほかの作業をしないでください
 - bypassPermissions は使わないでください
 
 ### 自然言語
@@ -231,7 +231,7 @@ bash references/scripts/entry/bb.sh selftest
 
 ### 診断の後（封印）
 
-- 診断の窓を開いたセッションは、診断の後も封印されます。封印のモードで通る道具は「用語と道具の扱い」の表のとおりです
+- 診断区間を始めたセッションは、診断の後も封印されます。封印のモードで通る道具は「用語と道具の扱い」の表のとおりです
 - 診断の後の作業は新しいセッションで行います（CLI は起動し直し、Claude Desktop は新しい会話）。診断したセッションを再開（resume）しても封印のままです
 - 診断の途中と直後に /clear と --fork-session を使わないでください。/clear の後の新しいセッションにも封印が掛かることがあり、--fork-session で作ったセッションには封印が掛かりません（[limits.md](references/ops/limits.md) の 3 章）
 - 封印はセッションが終わると外れます。ターミナルのウィンドウを閉じたときや Claude Desktop のアプリを終えたときに残った封印の外し方は [incident.md](references/ops/incident.md) の 4 章の 5 にあります
@@ -245,8 +245,8 @@ bash references/scripts/entry/bb.sh selftest
 
 | 用語 | 意味 |
 |---|---|
-| 窓 | 診断の手順の間だけ開く区切り。窓の中では、モデルの道具の呼び出しをフックが許可の一覧で絞ります |
-| 封印 | 診断の窓を開いたセッションに、窓を閉じた後も掛かる制限。対象の文言の影響を受けたかもしれない会話で、ほかの作業を続けないためのものです |
+| 診断区間 | 診断の手順の間だけ続く区切り。診断区間の中では、モデルの道具の呼び出しをフックが許可の一覧で絞ります |
+| 封印 | 診断区間を始めたセッションに、診断区間を終えた後も掛かる制限。対象の文言の影響を受けたかもしれない会話で、ほかの作業を続けないためのものです |
 | packet | サブエージェントに渡す 1 回分の作業（対象のファイルの範囲と観点） |
 | canary | フックが働くかの自己確認。わざと止められる呼び出しを 1 回出し、止められれば正常です |
 | 承認 | この画面での実施の了承（記録）。権限の証明ではありません |
@@ -258,9 +258,9 @@ bash references/scripts/entry/bb.sh selftest
 
 | 場面 | 通る道具 | 止まる道具 |
 |---|---|---|
-| 窓の中 | Read・Grep・Glob・ToolSearch・TaskStop・SubagentHandback（読み取りは、メインのモデルは範囲を縛りません。サブエージェントは対象と作業フォルダの下だけ）・AskUserQuestion（決まった欄だけ）・Bash と PowerShell（bb.sh が次に示した命令の形だけ）・Write（作業フォルダの inbox と workspace だけ）・Agent（このプラグインの 4 つのエージェントだけ）・Skill（このプラグインのスキルだけ）・Claude Desktop の進捗の道具（Desktop のときだけ） | 左に無いすべての道具（Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch・ほかの MCP の道具を含みます） |
+| 診断区間の中 | Read・Grep・Glob・ToolSearch・TaskStop・SubagentHandback（読み取りは、メインのモデルは範囲を縛りません。サブエージェントは対象と作業フォルダの下だけ）・AskUserQuestion（決まった欄だけ）・Bash と PowerShell（bb.sh が次に示した命令の形だけ）・Write（作業フォルダの inbox と workspace だけ）・Agent（このプラグインの 4 つのエージェントだけ）・Skill（このプラグインのスキルだけ）・Claude Desktop の進捗の道具（Desktop のときだけ） | 左に無いすべての道具（Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch・ほかの MCP の道具を含みます） |
 | 封印のモード | メインのモデルの Read・Grep・Glob・ToolSearch・TaskStop・AskUserQuestion（決まった欄だけ）・その実行の session end の命令・Claude Desktop の進捗の道具（Desktop のときだけ） | 左に無いすべての道具。サブエージェントの呼び出しは道具によらず止めます。入力が 4 KB を超える呼び出しも止めます |
-| 窓も封印も無いとき | すべて（フックは何もしません） | なし（/clear の直後の持ち越しの間を除きます） |
+| 診断区間も封印も無いとき | すべて（フックは何もしません） | なし（/clear の直後の持ち越しの間を除きます） |
 
 通る道具でも、パスの欄の綴りによっては止めます（例: ネットワークの場所を指す綴り。[limits.md](references/ops/limits.md) の 6 章）。
 
@@ -281,9 +281,9 @@ bash references/scripts/entry/bb.sh selftest
 詳しい説明と観測の記録は [references/ops/limits.md](references/ops/limits.md) にあります。
 
 - フックが働かない・確かめられないときも、静的・設定・依存の診断は続けます。そのとき検証環境への動的確認は行わず、ローカル以外への送信は 0 件です（ローカルへの確認は「フック未確認（local）」と記録して行います）。macOS ではフックの動きを確かめていません
-- 窓の中のメインのモデルの読み取り（Read・Grep・Glob）は、範囲を縛りません。ほかの顧客のフォルダや `~/.ssh` も読めて、読んだ内容が指摘の文の欄から報告書に載ることがあります。診断は診断専用の環境（端末・別の利用者）で行ってください
+- 診断区間の中のメインのモデルの読み取り（Read・Grep・Glob）は、範囲を縛りません。ほかの顧客のフォルダや `~/.ssh` も読めて、読んだ内容が指摘の文の欄から報告書に載ることがあります。診断は診断専用の環境（端末・別の利用者）で行ってください
 - 範囲の登録の前にモデルが対象の文言に触れていないことは確かめません。同じ会話で先に対象を読ませず、新しいセッションで始めてください
-- 利用者が「!」（シェルのモード）で打つ命令は、フックを通りません。実行中のシェルの命令を背景に回す操作（Ctrl+B など）をすると、窓を閉じた後と封印の後も動き続け得るので、診断の途中でしないでください
+- 利用者が「!」（シェルのモード）で打つ命令は、フックを通りません。実行中のシェルの命令を背景に回す操作（Ctrl+B など）をすると、診断区間を終えた後と封印の後も動き続け得るので、診断の途中でしないでください
 - 入力を書き換えるほかのフック（updatedInput）と併用しないでください。照合した命令や回答と、実行される命令や記録される回答の一致を保証できません
 - 制御面（`~/.claude/.local/plugins/anaguma/` の下の記録）は、同じ利用者のほかのプロセスからは守れません
 - 対象の中のリンクと .git の値がネットワークの場所を指すと、診断を止めます（TARGET_LINK_NETWORK）。include・alternates・部分 clone・reftable・sparse index・split index を使うリポジトリは git を呼ばずに止めるので、clone し直した写しで診断してください
@@ -387,7 +387,7 @@ plugins/anaguma/
 ├── skills/              # 入口 orchestrator-audit と各段のスキル（各スキルに evals/。入口の 2 つのスキルに起動の部品 references/scripts/start/bb-start.sh）
 ├── agents/              # static-reviewer・config-auditor・dependency-analyst・finding-verifier
 ├── hooks/
-│   └── hooks.json       # 診断の窓の中と、診断したセッション（封印）で道具の呼び出しを検査する
+│   └── hooks.json       # 診断区間の中と、診断したセッション（封印）で道具の呼び出しを検査する
 └── references/          # 安全の規則・証拠とマスク・重大度・知識資産・固定文・検証・運用の手順（ops/）・出典台帳・ライセンス・スクリプト
 ```
 
@@ -400,7 +400,7 @@ references/ の各フォルダの中身は [references/README.md](references/REA
 | 観点・seed・基準の対応 | `references/knowledge/` の JSON（JSON が正本。Markdown は写し。欄の定義は `references/knowledge/schema.md`） |
 | 固定文 | `references/fixed-text/fixed-texts.json` |
 | 送信の上限・遮断器 | `references/safety/` と `references/scripts/core/` の定数 |
-| 面ごとの事実と窓の道具の名前 | `references/safety/surface-profiles.json` と `references/safety/window-allowlist.json`（観測の記録の参照つきで observed にします。手順は `references/scripts/checks/CLAUDE.md` の利用ルール 10） |
+| 面ごとの事実と診断区間の道具の名前 | `references/safety/surface-profiles.json` と `references/safety/window-allowlist.json`（観測の記録の参照つきで observed にします。手順は `references/scripts/checks/CLAUDE.md` の利用ルール 10） |
 
 変更は、試験（`references/scripts/tests/`）と lint（`references/scripts/checks/`）を同じコミットで通してください（自己試験で確かめられます）。実行時にプラグインのフォルダのファイルを書き換えないでください。
 

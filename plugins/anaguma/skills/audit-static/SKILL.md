@@ -45,7 +45,7 @@ description に利用者の発話の例を入れないのは、利用者の依�
 
 1. B01 の封筒の `data.entry`（ENTRY）と run_id が会話の中にある
 2. 実行の承認（対話は B12 の step=approve の記録、非対話は承認記録つきの scope）が済み、呼び出し元が B16（か B17）を実行して、その封筒が手元にある（`data.packet.area` が `static` か `verify`）
-3. 窓の中で使う道具が Read・Grep・Glob・Skill・Agent（packet の形）・Write（inbox）・Bash（bb.sh）だけであることを守れる
+3. 診断区間の中で使う道具が Read・Grep・Glob・Skill・Agent（packet の形）・Write（inbox）・Bash（bb.sh）だけであることを守れる
 
 前提の 2 を満たさないとき（手元に packet の封筒が無い）は、本スキルの手順を始めず、`anaguma:orchestrator-audit` の段の順に戻る。本スキルが最初の B16 を実行してはならない（同じ packet の発行を飛ばす原因になる）。
 
@@ -136,7 +136,7 @@ B16 の `data.done` が true になったら、その封筒（`data.summary`・`
 | エージェントの段と起動の形 | [references/agent-roles.md](references/agent-roles.md) |
 | 7 問の関門 | `${CLAUDE_PLUGIN_ROOT}/references/verify/gate.md` |
 | エージェントの出力の形 | `${CLAUDE_PLUGIN_ROOT}/references/verify/agent-output.md` |
-| 窓の中の道具 | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
+| 診断区間の中の道具 | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
 | bb.sh の使い方・終了コード | `${CLAUDE_PLUGIN_ROOT}/references/scripts/CLAUDE.md` |
 | 動作例 | [evals/](evals/) |
 

@@ -15,7 +15,7 @@ Claude エージェント（スキル・コマンド・4 つのエージェン�
 5. **対象に書き込まない**: 修正は根拠つきの修正案として報告書に出す。依存のインストール・ビルド・対象のスクリプトの実行をしない
 6. **黙って省かない**: 未照合・未評価・判定不能・未実施を「該当なし」「解消」と書かない。総合判定の語（PASS・OK・安全・問題なし）を出さない
 7. **秘密を出さない**: 秘密と個人情報の値を、台帳・報告書・実行記録・画面のどれにも出さない。見つけた秘密を使わず、有効性を確かめない
-8. **送信の可否は送信路が決める**: 送信するかどうかは送信路（probe）が単独で決める。窓の検査（フック）は補強の 1 層で、設定・版・権限モードによって働かないことがある。窓の検査の働きを説明するときは「止める」と書く。スクリプトで止められない層（モデルの処理の流れなど）は「申告と表示」と書く
+8. **送信の可否は送信路が決める**: 送信するかどうかは送信路（probe）が単独で決める。診断区間の検査（フック）は補強の 1 層で、設定・版・権限モードによって働かないことがある。診断区間の検査の働きを説明するときは「止める」と書く。スクリプトで止められない層（モデルの処理の流れなど）は「申告と表示」と書く
 9. **語の使い分け**: 「拒否」の語は送信路の判定にだけ使う。allowed-tools は事前承認であり、安全の担保に数えない
 10. **実行時に資産を更新しない**: references/ 配下のファイルを実行時に書き換えない。データはスクリプトが `.claude/.local/plugins/anaguma/` の保存先に書く
 
@@ -25,14 +25,14 @@ Claude エージェント（スキル・コマンド・4 つのエージェン�
 |---|---|---|
 | 範囲・資産区分・開始の条件を確かめる | `safety/scope-rules.md` | `safety/env-classes.md` |
 | 顧客の承諾を記録する | `ops/consent-checklist.md` | `ops/consent-template.md` |
-| 窓の中で道具を使う | `safety/window.md` | `scripts/CLAUDE.md` |
+| 診断区間の中で道具を使う | `safety/window.md` | `scripts/CLAUDE.md` |
 | 動的確認（retest）を計画・実行する | `safety/nondestructive.md` | `safety/breakers.md` → `knowledge/dynamic-classes.json` |
 | してはならないことを確かめる | `safety/prohibited.md` | — |
 | 指摘の候補を検証する | `verify/gate.md` | `verify/agent-output.md` → `severity/confidence.md` |
 | 重大度・状態・理由コードを扱う | `severity/CLAUDE.md` | `severity/reason-codes.json`・`severity/state-map.json`・`severity/decision-table.json` |
 | 観点・基準・侵害版を引く | `knowledge/CLAUDE.md` | `knowledge/viewpoints.json` ほか |
 | 報告書を作る・見直す | `evidence/report-structure.md` | `evidence/masking.md` → `fixed-text/CLAUDE.md` |
-| 障害・中断・窓の残留に対応する | `ops/incident.md` | `safety/breakers.md` |
+| 障害・中断・残った診断区間に対応する | `ops/incident.md` | `safety/breakers.md` |
 | 技術的な限界と確かめていないことを示す | `ops/limits.md` | `safety/window.md` |
 | 実行環境と設定を整える | `ops/env-guide.md` | — |
 | リリースの前に Claude Code の振る舞いを確かめる（メンテナ） | `ops/release-checks.md` | `ops/check-refs.md` |
@@ -43,7 +43,7 @@ Claude エージェント（スキル・コマンド・4 つのエージェン�
 
 | ディレクトリ | 内容 | 読むとき |
 |---|---|---|
-| `safety/` | 範囲・環境区分・窓・非破壊の作法・禁止事項・遮断器 | 診断の開始前と動的確認の前 |
+| `safety/` | 範囲・環境区分・診断区間・非破壊の作法・禁止事項・遮断器 | 診断の開始前と動的確認の前 |
 | `evidence/` | 秘匿とマスク・報告書の型・検出の形式 | 証拠を扱うときと報告書を作るとき |
 | `severity/` | 理由コード・状態の写像・決定表・確度 | 判定と表示のとき |
 | `knowledge/` | 観点表・基準対応・侵害版・動的確認のクラス・出典一覧 | 診断の観点を引くとき |

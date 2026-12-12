@@ -6,7 +6,7 @@
 |-----|---|
 | 利用者のコマンド | `/anaguma:retest`（引数なし） |
 | 呼び出し元 | `anaguma:audit-retest`（Skill の引数 `env`） |
-| フラグ | なし（対話。B03 で診断区間を開いた実行） |
+| フラグ | なし（対話。B03 で診断区間を始めた実行） |
 | 既存状態 | 自分または自社の資産（audit で範囲と指摘を登録済み）。動的環境は未登録で、B07 の `next` は `ask make --run <R> --step env` だった。audit-retest が env の段より先に B22（retest select）と B24（retest static）を実行し、その後で Skill `anaguma:audit-scope`（args `env`）を呼んだ（対象を読む段の後） |
 
 ## 期待動作

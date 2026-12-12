@@ -235,7 +235,7 @@ class DisplayText(unittest.TestCase):
         item = self.book.get("ANSWER_NOT_BOUND")
         self.assertIn("利用者の操作の誤りではない", item["what"])
         self.assertIn("最初からやり直し", item["next"])
-        # 窓を開いた実行でだけ起きる（B03 が窓を開くときに封印を置く）ので、同じセッションではやり直せない
+        # 診断区間を始めた実行でだけ起きる（B03 が診断区間を始めるときに封印を置く）ので、同じセッションではやり直せない
         self.assertIn("新しいセッション", item["next"])
         self.assertIn("CLI は Claude Code を起動し直し", item["next"])
         self.assertIn("Claude Desktop は新しい会話", item["next"])

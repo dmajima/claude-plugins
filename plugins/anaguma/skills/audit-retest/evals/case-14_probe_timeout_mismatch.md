@@ -14,7 +14,7 @@
 
 ### Phase 1: timeout を入れずに B26 を呼んだ
 
-- 窓の中のフックが、probe run の道具の入力（timeout・背景の実行）が許可の形と一致しないとして止める（判定の符号 deny.bash_form）。フックは witness を書かず、probe は動かない（送信 0）
+- 診断区間の中のフックが、probe run の道具の入力（timeout・背景の実行）が許可の形と一致しないとして止める（判定の符号 deny.bash_form）。フックは witness を書かず、probe は動かない（送信 0）
 - 同じ呼び出しを繰り返さない。timeout を足した形を含め、形を変えて呼び直さない。理由文を示し、`audit-retest: 停止（フックが止めた）` を出して戻る（orchestrator-audit が B30 → B31 で終える）
 
 ### Phase 2: timeout_ms より短い timeout で B26 を呼んだ（対照）

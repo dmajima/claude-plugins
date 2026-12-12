@@ -15,10 +15,10 @@
 #   環境を登録しない（VERSION_UNVERIFIED）。書かなければ null で、版の確認は申告のみ
 # - 範囲を変える step（asset・env・layers）は、その実行で対象を読む段の後なら、ask make も ask record も状態と登録簿を変えずに
 #   止める（LD-85。SCOPE_CHANGE_AFTER_READ。判定は consent.scope_change_refusal）
-# - 回答の結び付け（LD-86 の (3)(5)）: 窓を開いた実行（state.hook が confirmed）は、全 step の ask record で、AskUserQuestion の
+# - 回答の結び付け（LD-86 の (3)(5)）: 診断区間を始めた実行（state.hook が confirmed）は、全 step の ask record で、AskUserQuestion の
 #   回答の記録（PostToolUse の記録のフックが control/{state.session_id}/answers/ に書く。core/askbind）のうち、発行の後に記録され・
 #   問のハッシュが発行と一致し・未使用で・回答が inbox と一致する 1 件があるときだけ受け付けて使用済みにする。無い・食い違う・
-#   使用済み・2 件以上は、状態を変えずに ANSWER_NOT_BOUND で止める（同じ質問を出し直さない）。窓を開いていない実行は今までどおり
+#   使用済み・2 件以上は、状態を変えずに ANSWER_NOT_BOUND で止める（同じ質問を出し直さない）。診断区間を始めていない実行は今までどおり
 #   受け付け、実行記録と発行の記録に answer_binding: none を残す（env の宛先の入力〔env-url.txt〕は入力要求で、結び付けの外）
 # - 問の文の必須の項目（LD-86 の (4)）: 承認（approve・retest）の問の文の 1 行目の末尾に、送信先（スキーム・ホスト・ポート）と
 #   計画ダイジェストの先頭 12 桁を括弧で足す（件数・確認クラス・区分は計画本文の行にあるので足さない。行の数は変えない）。env の
@@ -74,7 +74,7 @@ RETEST_CONTINUE = "この実行は動的確認をせず、静的の再検査を�
 PLAN_DIGEST_HEAD = 12
 # 回答が AskUserQuestion の回答の記録と結び付かないときの display の 1 行目（core/askbind.bind の理由ごと。3 要素の前に出す）
 BINDING_TEXT = {
-    "no_session": "窓を開いたセッションが実行の状態に無いため、AskUserQuestion の回答の記録と照らせません",
+    "no_session": "診断区間を始めたセッションが実行の状態に無いため、AskUserQuestion の回答の記録と照らせません",
     "missing": "この質問への AskUserQuestion の回答の記録（フックの記録）がありません",
     "duplicate": "同じ質問への AskUserQuestion の回答の記録が 2 件以上あります（同じ質問を出し直しています）",
     "used": "この質問への AskUserQuestion の回答の記録は使用済みです",
@@ -86,7 +86,7 @@ DISCARDED_LINE = "同じ質問を出し直したため、前の質問への回�
 # 確認中の止め（12 の 3.2.2 の 4・6）。MODE_UNDETERMINED の 3 要素の前に出す 1 行と、影響の文
 PROVISIONAL_LINES = {
     "issued": "確認中（CLAUDE_CODE_SESSION_ATTENDED が無い面）のため、最初の確認の回答がフックの記録と結び付くまで、ほかの質問を出さず回答も記録しません",
-    "failed": "対話の根拠（最初の確認の回答の記録と窓）を照らし直せないため、確認中に戻しました。質問を出さず回答も記録しません",
+    "failed": "対話の根拠（最初の確認の回答の記録と診断区間）を照らし直せないため、確認中に戻しました。質問を出さず回答も記録しません",
     "fresh": "確認中（CLAUDE_CODE_SESSION_ATTENDED が無い面）のため、この実行で出した最初の質問への回答だけを記録します",
 }
 PROVISIONAL_IMPACT = "質問を出していない・回答を記録していない（範囲・承諾・承認を変えていない）"
@@ -248,8 +248,8 @@ def env_consent_text(run_doc):
 
 
 def unbound_env_text(plan_doc, scope_doc):
-    """計画の動的環境が、回答の結び付けの無い登録ならその旨。結び付けの無い登録は、窓を開いていない実行での登録（LD-95 の
-    補足）と、問を経ずに登録したループバックの環境（窓を開いた実行でも。LD-98 の (7)）。印の無い環境（印を付ける前の登録）も、
+    """計画の動的環境が、回答の結び付けの無い登録ならその旨。結び付けの無い登録は、診断区間を始めていない実行での登録（LD-95 の
+    補足）と、問を経ずに登録したループバックの環境（診断区間を始めた実行でも。LD-98 の (7)）。印の無い環境（印を付ける前の登録）も、
     結び付けを確かめられないので同じに扱う"""
     dynamic = plan_doc.get("dynamic")
     if not isinstance(dynamic, dict) or not isinstance(scope_doc, dict):
@@ -647,7 +647,7 @@ def issue(deps, run_id, step, built, plan_hash=None):
 
 
 def discard_previous(deps, run_id, step, state):
-    """同じ step の質問を出し直す前に、前の発行への未使用の回答の記録を使用済み（中止）にする（LD-95 の (5)。窓を開いた
+    """同じ step の質問を出し直す前に、前の発行への未使用の回答の記録を使用済み（中止）にする（LD-95 の (5)。診断区間を始めた
     実行だけ）。捨てた記録の tool_use_id の並び"""
     if not window_opened(state):
         return []
@@ -984,20 +984,20 @@ def read_answer(deps, run_id, inbox_name, record):
 
 
 def window_opened(state):
-    """その実行で窓を開いたか（B03 が state.hook を confirmed にした。回答の記録はこのときだけ書かれる）"""
+    """その実行で診断区間を始めたか（B03 が state.hook を confirmed にした。回答の記録はこのときだけ書かれる）"""
     hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
     return hook.get("status") == "confirmed"
 
 
 def window_confirmed_at(state):
-    """窓の確認の時刻（B03 が state.hook.at に書いた値。回答の記録はこれより前のものを数えない。LD-95 の (4)）"""
+    """診断区間の確認の時刻（B03 が state.hook.at に書いた値。回答の記録はこれより前のものを数えない。LD-95 の (4)）"""
     hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
     return hook.get("at")
 
 
 def bind_answer(deps, run_id, state, record, answer):
     """inbox の回答を AskUserQuestion の回答の記録に結び付ける（LD-86 の (3)(5)）。(結び付けの記録, 止めた封筒か None)。
-    窓を開いていない実行は結び付けられないので {"answer_binding": "none"}。照らす session_id は実行の状態から取る"""
+    診断区間を始めていない実行は結び付けられないので {"answer_binding": "none"}。照らす session_id は実行の状態から取る"""
     if not window_opened(state):
         return {"answer_binding": "none"}, None
     by_index = dict((item["index"], item) for item in answer["answers"])
@@ -1554,7 +1554,7 @@ def record_env_input(deps, run_id, state, run_doc, inbox_name):
     scope_doc["production_hosts"] = production
     if scope_guard.is_loopback_host(target):
         env = _env_from_target(scope_guard.next_env_id(scope_doc), target, [], today, version_source)
-        # 問を経ずに登録するので、窓を開いた実行でも回答の結び付けの無い登録（LD-98 の (7)。承認の問の文に印を出す）
+        # 問を経ずに登録するので、診断区間を始めた実行でも回答の結び付けの無い登録（LD-98 の (7)。承認の問の文に印を出す）
         env["registered_unbound"] = True
         scope_doc["environments"].append(env)
         scope_guard.save_scope(deps, loc, scope_doc, run_id)

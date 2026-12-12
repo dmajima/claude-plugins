@@ -2,7 +2,7 @@
 
 - FakeTime: 壁の時計と単調な時計（sleep で両方が進む）
 - FakeResolver・FakeTransport: 名前解決と送信の偽物（呼び出しを数える。送信の回数をスタブの受信件数の代わりにする）
-- Fixture: 範囲・承諾・窓・計画・承認を登録簿と照合が通る形で用意し、B25（probe prepare）と B26（probe run）を呼ぶ
+- Fixture: 範囲・承諾・診断区間・計画・承認を登録簿と照合が通る形で用意し、B25（probe prepare）と B26（probe run）を呼ぶ
 """
 import sys
 
@@ -193,7 +193,7 @@ def luhn_number(prefix="400000000000000"):
 
 
 class Fixture(object):
-    """B25・B26 を呼べる一式。既定は自身の資産・検証環境（プライベート）・対話・フックの記録あり・窓あり"""
+    """B25・B26 を呼べる一式。既定は自身の資産・検証環境（プライベート）・対話・フックの記録あり・診断区間あり"""
 
     def __init__(
         self,

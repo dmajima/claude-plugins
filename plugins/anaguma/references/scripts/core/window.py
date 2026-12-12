@@ -1,10 +1,10 @@
-# 窓の印と pending の canary と実行の状態（08-impl-contracts の 4.4・5.8・5.9・5.12、SC-7・SC-8・INV-48）
-# - 窓の印 control/{sid}/window.json の作成・延長・閉じる・run_id からの検索・期限の判定
-# - 封印 control/{sid}/seal.json（LD-87。B03 が窓を開くときに置き、窓を閉じても消さない）の作成と読み取り
+# 診断区間の印と pending の canary と実行の状態（08-impl-contracts の 4.4・5.8・5.9・5.12、SC-7・SC-8・INV-48）
+# - 診断区間の印 control/{sid}/window.json の作成・延長・終了・run_id からの検索・期限の判定
+# - 封印 control/{sid}/seal.json（LD-87。B03 が診断区間を始めるときに置き、診断区間を終えても消さない）の作成と読み取り
 # - pending の canary（pending/{sha256(nonce)}.json）の発行と、canary の記録の照合（B03）
 # - 作業フォルダの state.json の読み書き（スクリプトだけが書く）
 # - 面の判定の bb.sh の側の部品（12-desktop-cowork-design の 3.1・13-desktop-contracts の 4 章）: canary-seen の数え（その実行の
-#   run_id だけ。I-b）・窓の印の surface（B03 の判定。フックは読まない）
+#   run_id だけ。I-b）・診断区間の印の surface（B03 の判定。フックは読まない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -47,7 +47,7 @@ SEAL = schema.Obj(
 
 
 class WindowUnsafe(BBError):
-    """bash が読む欄にエスケープの要る値がある（窓を開かない。B03 の unsafe_paths）"""
+    """bash が読む欄にエスケープの要る値がある（診断区間を始めない。B03 の unsafe_paths）"""
 
     def __init__(self, message):
         BBError.__init__(self, message, exit_code=13)
@@ -71,7 +71,7 @@ def _bash_safe(value):
 
 
 def deadline(win, mtime):
-    """窓の期限（expires_epoch・mtime + 3,600・作成 + 28,800 の最も早いもの）"""
+    """診断区間の期限（expires_epoch・mtime + 3,600・作成 + 28,800 の最も早いもの）"""
     return min(int(win["expires_epoch"]), int(mtime) + WINDOW_IDLE_S, int(win["created_epoch"]) + WINDOW_MAX_S)
 
 
@@ -102,7 +102,7 @@ def list_sessions(deps):
 
 
 def find_window_by_run(deps, run_id, include_invalid=False):
-    """run_id の窓を探して (sid, 印, 状態) を返す（無ければ (None, None, missing)）"""
+    """run_id の診断区間を探して (sid, 印, 状態) を返す（無ければ (None, None, missing)）"""
     for sid in list_sessions(deps):
         win, status = read_window(deps, sid)
         if win is not None and win.get("run_id") == run_id:
@@ -121,9 +121,9 @@ def _write_window(deps, sid, win):
 
 def create_window(deps, sid, run_id, mode, venv, entry, work, capability, attended=None, data_root=None, target_realpath=None,
                   surface=None):
-    """窓の印を作る。venv は venv.json の内容。bash が読む欄が安全でなければ WindowUnsafe。
+    """診断区間の印を作る。venv は venv.json の内容。bash が読む欄が安全でなければ WindowUnsafe。
     surface は B03 の面の判定（13-desktop-contracts の 4.10。任意。フックは読まない）"""
-    # 「.」で始まる名前は hooks.json の control/*/window.json の走査に掛からないので窓の鍵にしない（LD-56 のレビューの推奨）
+    # 「.」で始まる名前は hooks.json の control/*/window.json の走査に掛からないので診断区間の鍵にしない（LD-56 のレビューの推奨）
     if not schema.is_session_id(sid) or sid.startswith("."):
         raise WindowUnsafe("session_id の形が違います")
     now = deps.now_epoch()
@@ -149,16 +149,16 @@ def create_window(deps, sid, run_id, mode, venv, entry, work, capability, attend
         win["surface"] = surface
     for name in BASH_FIELDS:
         if not _bash_safe(win[name]):
-            raise WindowUnsafe("窓の印の %s にエスケープの要る値があります" % name)
+            raise WindowUnsafe("診断区間の印の %s にエスケープの要る値があります" % name)
     errors = schema.validate(win, schema.WINDOW)
     if errors:
-        raise WindowUnsafe("窓の印の形が違います: " + errors[0])
+        raise WindowUnsafe("診断区間の印の形が違います: " + errors[0])
     _write_window(deps, sid, win)
     return win
 
 
 def extend_window(deps, sid):
-    """有効な窓の期限を延ばす（最終更新 + 3,600 秒。作成から最長 28,800 秒）。延ばした印か None"""
+    """有効な診断区間の期限を延ばす（最終更新 + 3,600 秒。作成から最長 28,800 秒）。延ばした印か None"""
     win, status = read_window(deps, sid)
     if status != STATUS_OK:
         return None
@@ -182,7 +182,7 @@ def extend_for_run(deps, run_id, sid=None):
 
 
 def update_window(deps, run_id, **fields):
-    """B05 が決めた data_root・target_realpath・attended を印に書く（有効な窓だけ）"""
+    """B05 が決めた data_root・target_realpath・attended を印に書く（有効な診断区間だけ）"""
     allowed = ("data_root", "target_realpath", "attended")
     unknown = sorted(set(fields) - set(allowed))
     if unknown:
@@ -196,7 +196,7 @@ def update_window(deps, run_id, **fields):
         win[name] = value
     errors = schema.validate(win, schema.WINDOW)
     if errors:
-        raise BBError("窓の印に書く値の形が違います: " + errors[0], exit_code=1)
+        raise BBError("診断区間の印に書く値の形が違います: " + errors[0], exit_code=1)
     _write_window(deps, sid, win)
     return win
 
@@ -213,12 +213,12 @@ def _clear_session(deps, sid, remove_window=True):
 
 
 def close_window(deps, sid):
-    """窓を閉じる（印・canary・nonce・witness を消し、hook.jsonl は残す）。印を消したら True"""
+    """診断区間を終える（印・canary・nonce・witness を消し、hook.jsonl は残す）。印を消したら True"""
     return _clear_session(deps, sid) > 0
 
 
 def clear_answers(deps, sid):
-    """LD-86 の (3)・LD-95 の (4): 回答の記録（answers）と使用済みの印（answers-used）を消す（B31 と、窓を開くときの B03。
+    """LD-86 の (3)・LD-95 の (4): 回答の記録（answers）と使用済みの印（answers-used）を消す（B31 と、診断区間を始めるときの B03。
     リンクは追わない）。消せなければ safe_io.SafeIOError"""
     roots = _roots(deps)
     safe_io.clear_dir_files(askbind.answers_dir(deps, sid), roots)
@@ -226,8 +226,8 @@ def clear_answers(deps, sid):
 
 
 def close_for_run(deps, run_id):
-    """run_id の窓（期限切れ・壊れたものを含む）と pending と canary の記録を消す。閉じた窓の数を返す。
-    窓の印か封印の run_id が一致するセッションの回答の記録も消す（LD-86 の (3)。B32 の後の B31 でも消す）。封印は消さない（LD-87）"""
+    """run_id の診断区間（期限切れ・壊れたものを含む）と pending と canary の記録を消す。終えた診断区間の数を返す。
+    診断区間の印か封印の run_id が一致するセッションの回答の記録も消す（LD-86 の (3)。B32 の後の B31 でも消す）。封印は消さない（LD-87）"""
     roots = _roots(deps)
     closed = 0
     for sid in list_sessions(deps):
@@ -254,7 +254,7 @@ def close_for_run(deps, run_id):
 
 
 def create_seal(deps, sid, run_id):
-    """LD-87 の (1): B03 が窓を開くときに、そのセッションの封印を置く（B31・B32・期限切れ・窓の消失では消さない）。
+    """LD-87 の (1): B03 が診断区間を始めるときに、そのセッションの封印を置く（B31・B32・期限切れ・診断区間の消失では消さない）。
     既にあれば新しい実行の run_id で書き直す。書いた封印を返す"""
     if not schema.is_session_id(sid) or sid.startswith("."):
         raise WindowUnsafe("session_id の形が違います")
@@ -339,7 +339,7 @@ def remove_pending(deps, nonce):
 
 
 def sweep(deps):
-    """期限切れ・壊れた印と pending を消す（無効なものだけ。有効な窓には触れない）。件数を返す"""
+    """期限切れ・壊れた印と pending を消す（無効なものだけ。有効な診断区間には触れない）。件数を返す"""
     roots = _roots(deps)
     windows = 0
     for sid in list_sessions(deps):

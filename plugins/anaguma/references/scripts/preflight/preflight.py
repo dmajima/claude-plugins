@@ -17,7 +17,7 @@
 #   5. 対話・非対話の判定（mode）と D19 の判定（6.2 の順。最初に当たったコードを stop に、同時に当たったものを others に）
 #   6. cwd が対象の配下なら基準のハッシュ（baseline）を計算し、確認済みの scope の config_baseline と比べる
 #   7. 権限モードと版（client_version）の表示の材料（B2）と、計画本文の起動位置の行（F-3 の 5 行目）を作る
-#   8. 作業フォルダの tmp/preflight.json・state.json と窓の印（data_root・target_realpath・attended）に書く
+#   8. 作業フォルダの tmp/preflight.json・state.json と診断区間の印（data_root・target_realpath・attended）に書く
 #   （登録簿の新しい登録は作らない。初回は区分と顧客名が未定で対象フォルダを決められないので、scope の担当が state の保存先で
 #   登録する。固定した保存先が条件を外れたときだけ、registry.resolve_location が今の決定で固定し直す〔LD-40〕）
 # - B13 `mode downgrade --run <R>`: 以後を非対話として扱い、tmp/preflight.json の検査の結果から非対話の関門を評価し直す
@@ -28,7 +28,7 @@
 # - tmp/preflight.json の最上位の launch_line・baseline_status・cwd_in_target・baseline・client_version は、scope の計画本文
 #   （B14 の 5 行目と 7 行目）と②の承認での基準の記録（B12）が読む。remote（recorded・current・status: match・changed・unknown・
 #   reason。登録簿と一致する scope があるときだけ。無ければ null）は計画本文の 1 行目と再実行の差分（scope_guard.preflight_remote）が読む
-# - 確認中（12-desktop-cowork-design の 3.2.2・LD-113）: B03 の面の判定（state.surface）・窓（state.hook と窓の印）・面の表から
+# - 確認中（12-desktop-cowork-design の 3.2.2・LD-113）: B03 の面の判定（state.surface）・診断区間（state.hook と診断区間の印）・面の表から
 #   mode.provisional_allowed を決めて mode.decide に渡す。確認中は「質問を出してよい側」として D19 の関門を評価し（範囲の確定へ
 #   段の順を進める）、基準・承認・承諾の記録は B12 の結び付けを経るまでどの段もしない
 import sys
@@ -585,7 +585,7 @@ def plan_line(facts, decision, compare_result, current, first):
 
 
 def window_confirmed(state, sid):
-    """確認中の条件の「窓が開いた」: state.hook が confirmed で、その実行の有効な窓の印（find_window_by_run が見つけた sid）が
+    """確認中の条件の「診断区間が始まった」: state.hook が confirmed で、その実行の有効な診断区間の印（find_window_by_run が見つけた sid）が
     state の session_id と同じ"""
     hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
     return hook.get("status") == "confirmed" and sid is not None and sid == state.get("session_id")
@@ -638,7 +638,7 @@ def b2_material(hook, permission_mode, version_display):
 
 
 def _canary_permission_mode(deps, run_id):
-    """窓が開いていない（フック未確認）ときの、canary の記録の permission_mode"""
+    """診断区間が始まっていない（フック未確認）ときの、canary の記録の permission_mode"""
     for sid in window.list_sessions(deps):
         path = paths.canary_path(deps, sid)
         try:
@@ -661,7 +661,7 @@ def permission_mode_of(deps, run_id, win):
 
 
 def entry_of(win):
-    """next の命令に使う ENTRY（窓の印の綴り。窓が無ければ scripts の実体パスから作る。使えない文字があれば None）"""
+    """next の命令に使う ENTRY（診断区間の印の綴り。診断区間が無ければ scripts の実体パスから作る。使えない文字があれば None）"""
     entry = win.get("entry") if isinstance(win, dict) else None
     if not isinstance(entry, str) or not entry:
         entry = safe_io.to_slash(os.path.join(paths.scripts_root(), "entry", "bb.sh"))
@@ -1308,7 +1308,7 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     except BBError:
         previous = None
     if previous is not None and previous["target_realpath"] == safe_io.to_slash(target_real):
-        # 窓の途中で cwd が変わっても、最初に調べた起動位置と保存先を使う（INV-48）
+        # 診断区間の途中で cwd が変わっても、最初に調べた起動位置と保存先を使う（INV-48）
         cwd_given = previous["cwd"]
     else:
         previous = None
@@ -1316,7 +1316,7 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     cwd_real = safe_io.realpath(cwd_given)
     position = cwd_position(cwd_real, target_real)
     win_sid, win, _win_status = window.find_window_by_run(deps, run_id)
-    # 確認中を許すか（面の判定・窓・面の表。12 の 3.2.2 の 1）。CLI と面が unknown・cli は今の判定のまま
+    # 確認中を許すか（面の判定・診断区間・面の表。12 の 3.2.2 の 1）。CLI と面が unknown・cli は今の判定のまま
     provisional = mode.provisional_allowed(state.get("surface"), window_confirmed(state, win_sid), surface_profiles())
     attended = mode.decide(deps.env, flags["non_interactive"], state.get("attended"), provisional=provisional)
     attended["at"] = _now(deps)

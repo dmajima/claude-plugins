@@ -2,7 +2,7 @@
 
 ## 利用可能なエージェント一覧
 
-窓の中で起動できるのは、anaguma プラグインに同梱した 4 つ（`anaguma:static-reviewer`・`anaguma:dependency-analyst`・`anaguma:config-auditor`・`anaguma:finding-verifier`）だけである。利用者の環境のエージェント（例: `~/.claude/agents/` の役割のエージェント）は、実行の中で起動しない。
+診断区間の中で起動できるのは、anaguma プラグインに同梱した 4 つ（`anaguma:static-reviewer`・`anaguma:dependency-analyst`・`anaguma:config-auditor`・`anaguma:finding-verifier`）だけである。利用者の環境のエージェント（例: `~/.claude/agents/` の役割のエージェント）は、実行の中で起動しない。
 
 ## このスキルで使用するエージェント
 

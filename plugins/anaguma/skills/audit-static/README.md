@@ -45,7 +45,7 @@ Claude（要約）:
 
 ## 動作要件
 
-- 窓（診断の実行中だけ有効なフックの検査期間）の中で動きます。使う道具は Read・Grep・Glob・Skill・Agent（packet の形）・Write（inbox）・Bash（bb.sh）だけです
+- 診断区間（診断の実行中だけ有効なフックの検査期間）の中で動きます。使う道具は Read・Grep・Glob・Skill・Agent（packet の形）・Write（inbox）・Bash（bb.sh）だけです
 - 対話のセッション（CLI の対話・Claude Desktop の Code の面）では、エージェントは背景で動きます。完了の知らせを待つ間は、診断のほかの作業を頼まないでください（`-p` では前景で動きます）
 - Python は bb.sh が作業フォルダに作る venv で動きます（標準ライブラリだけ。本スキルに追加の依存はありません）
 

@@ -1,8 +1,8 @@
 # 面の判定の記録の形と部品の試験（13-desktop-contracts の 4 章。core/schema.py・core/window.py）
-# - 書き手の記録（pending・canary.json・窓の印・state.json・hook.jsonl の行・canary-seen）の形
-# - LD-133（U20）: Cowork の分かれた形の欄と記録（pending の base_kind など・canary.json の hook_os・topology・anchor など・窓の印の
-#   topology と views・state の hook.mark と hook_lines_used・錨・端末の窓の写し・canary.fail）は形に無い（受け付けない）
-# - canary-seen の数え（その実行の run_id だけ）と、窓の印の surface の欄
+# - 書き手の記録（pending・canary.json・診断区間の印・state.json・hook.jsonl の行・canary-seen）の形
+# - LD-133（U20）: Cowork の分かれた形の欄と記録（pending の base_kind など・canary.json の hook_os・topology・anchor など・診断区間の印の
+#   topology と views・state の hook.mark と hook_lines_used・錨・端末の診断区間の写し・canary.fail）は形に無い（受け付けない）
+# - canary-seen の数え（その実行の run_id だけ）と、診断区間の印の surface の欄
 # - guard.py が書く判定の記録の行が、この形に合うこと
 import sys
 
@@ -138,7 +138,7 @@ class Records(unittest.TestCase):
                 self.assertTrue(schema.validate(dict(line, **change), schema.HOOK_LINE))
 
     def test_split_records_are_gone(self):
-        # LD-133（U20）: 錨・端末の窓の写し・canary.fail の形は無い（validate_named は未知の schema として断る）
+        # LD-133（U20）: 錨・端末の診断区間の写し・canary.fail の形は無い（validate_named は未知の schema として断る）
         for name in ("bb.split/1", "bb.split-window/1", "bb.canary-fail/1"):
             with self.subTest(schema=name):
                 self.assertNotIn(name, schema.SPECS)

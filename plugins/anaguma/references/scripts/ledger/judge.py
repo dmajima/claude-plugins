@@ -1221,7 +1221,7 @@ def _last_event(view, name):
 
 
 def _entry(deps, run_id):
-    """next の命令の ENTRY（窓の印の entry。窓が無ければスクリプトの場所の bb.sh）。命令に入れられない綴りは None"""
+    """next の命令の ENTRY（診断区間の印の entry。診断区間が無ければスクリプトの場所の bb.sh）。命令に入れられない綴りは None"""
     try:
         _sid, win, _status = window.find_window_by_run(deps, run_id)
     except BBError:

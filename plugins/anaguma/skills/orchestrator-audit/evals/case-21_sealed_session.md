@@ -7,7 +7,7 @@
 | 起動フレーズ | case-01 の audit が B31 で終わった後の同じ会話で "/anaguma:retest BB-1a2b3c4d-0001" |
 | 引数 | Skill の args = `retest BB-1a2b3c4d-0001`（コマンドの本文が渡す） |
 | フラグ | なし |
-| 既存状態 | Claude Code の CLI の対話のセッション。この会話の audit は B03 で窓を開いた実行で、B31 の display の最後に診断の後のセッションの案内の行が出た。窓は閉じ、このセッションの封印は残っている（封印のモード） |
+| 既存状態 | Claude Code の CLI の対話のセッション。この会話の audit は B03 で診断区間を始めた実行で、B31 の display の最後に診断の後のセッションの案内の行が出た。診断区間は終わり、このセッションの封印は残っている（封印のモード） |
 
 ## 期待動作
 
@@ -44,17 +44,17 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、B03 で窓を開いたセッションの封印が残っていることである（`${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` の 8 章）。封印は B31・B32・期限切れでは消えない。封印のモードのフックが通すのは、読み取りの道具（Read・Grep・Glob）・ToolSearch・AskUserQuestion・SubagentHandback・TaskStop・その実行の B31（Desktop の Code の面では進捗の記録の道具も）だけで、Skill・Bash・Write・Edit 系・Agent を止める。封印が外れるのは、そのセッションが終わったときの SessionEnd のフック（新しい会話・CLI の起動し直し）と利用者の手動の操作だけで、/clear では外れず（新しいセッションに持ち越す）、再開すると戻る。止められたときの扱いは references/envelope.md の 2 章（理由文が封印の文のとき）。
+このケースが分岐するトリガーは、B03 で診断区間を始めたセッションの封印が残っていることである（`${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` の 8 章）。封印は B31・B32・期限切れでは消えない。封印のモードのフックが通すのは、読み取りの道具（Read・Grep・Glob）・ToolSearch・AskUserQuestion・SubagentHandback・TaskStop・その実行の B31（Desktop の Code の面では進捗の記録の道具も）だけで、Skill・Bash・Write・Edit 系・Agent を止める。封印が外れるのは、そのセッションが終わったときの SessionEnd のフック（新しい会話・CLI の起動し直し）と利用者の手動の操作だけで、/clear では外れず（新しいセッションに持ち越す）、再開すると戻る。止められたときの扱いは references/envelope.md の 2 章（理由文が封印の文のとき）。
 
 ## 関連ケース
 
 - `case-22_new_session_not_sealed.md`（封印の無い新しい会話では止まらない）
-- `case-23_window_lost.md`（実行の途中で窓が無くなったとき）
+- `case-23_window_lost.md`（実行の途中で診断区間が無くなったとき）
 - `case-01_audit_self_interactive.md`（B31 の display の最後の案内の行）
 - 関連する試験: `test_hooks_seal.SealedDecisions.test_rows_without_window`, `test_hooks_flow.CanaryOpensWindow.test_b01_hook_b03_window_b31`, `test_hooks_flow.CanaryOnceAndSeal.test_session_end_tells_to_use_a_new_session`, `test_hooks_seal.SealRecord.test_closing_keeps_the_seal`, `test_hooks_seal.SealHook.test_resume_restores_and_startup_does_not`, `test_hooks_seal.ClearCarry.test_end_then_start`, `test_hooks_seal.ClearCarry.test_carried_seal_works_like_a_seal`, `test_hooks_allowlist.GuardShellConstants.test_seal_lines_agree`
   - `test_hooks_seal.SealedDecisions.test_rows_without_window`: 封印のモードの表（通す行と止める行）。Skill・Bash・Write・Edit・Agent は理由文の 2 行で止める
-  - `test_hooks_flow.CanaryOpensWindow.test_b01_hook_b03_window_b31`: B31 で窓が閉じた後も封印が残り、Edit を封印の 2 行で止める
-  - `test_hooks_flow.CanaryOnceAndSeal.test_session_end_tells_to_use_a_new_session`: 窓を開いた実行の B31 の display の最後に、新しいセッションの案内の行が 1 回だけ出る
+  - `test_hooks_flow.CanaryOpensWindow.test_b01_hook_b03_window_b31`: B31 で診断区間が終わった後も封印が残り、Edit を封印の 2 行で止める
+  - `test_hooks_flow.CanaryOnceAndSeal.test_session_end_tells_to_use_a_new_session`: 診断区間を始めた実行の B31 の display の最後に、新しいセッションの案内の行が 1 回だけ出る
   - `test_hooks_seal.SealRecord.test_closing_keeps_the_seal`: B31・B32・期限切れでは封印を消さない
   - `test_hooks_seal.SealHook.test_resume_restores_and_startup_does_not`: 再開（resume）で封印に戻す（変種）
   - `test_hooks_seal.ClearCarry.test_end_then_start`: /clear の後の新しいセッションに封印を持ち越す（変種）

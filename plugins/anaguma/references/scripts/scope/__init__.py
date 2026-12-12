@@ -23,7 +23,7 @@
 #   - 確認中の段（provisional_stage）: fresh（最初の質問の前）・issued（最初の質問を出した後、結び付く前）・failed（結び付いた
 #     対話が照らし直しに落ちて戻った）。質問を出せるのは対話か fresh だけ（may_ask・flow_attended）。承認・承諾・基準・環境の
 #     登録・受容の記録は、B12 が回答をフックの記録に結び付けた後だけ書く
-#   - load_state は attended_bound の根拠を毎回照らし（checked_attended）、外れたら確認中に戻して state と窓の印に書く
+#   - load_state は attended_bound の根拠を毎回照らし（checked_attended）、外れたら確認中に戻して state と診断区間の印に書く
 #   - 確認中の audit は、登録した範囲があっても最初の質問を ① にする（rebind_required。① の呼び出しに前回からの差分の問を入れる）
 import sys
 
@@ -162,7 +162,7 @@ def rebind_required(state):
 
 
 def window_open(deps, state):
-    """その実行の窓が開いているか（state.hook が confirmed で、state の session_id の窓の印が有効で同じ run_id）"""
+    """その実行が診断区間の中にあるか（state.hook が confirmed で、state の session_id の診断区間の印が有効で同じ run_id）"""
     hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
     sid = state.get("session_id")
     if hook.get("status") != "confirmed" or not schema.is_session_id(sid):
@@ -183,13 +183,13 @@ def bound_problem(deps, state):
 
 
 def _window_attended(attended):
-    """窓の印に書く attended（value と reason だけ。preflight/mode.window_view と同じ形）"""
+    """診断区間の印に書く attended（value と reason だけ。preflight/mode.window_view と同じ形）"""
     reason = attended.get("reason")
     return {"value": attended.get("value"), "reason": reason if isinstance(reason, str) and len(reason) <= 256 else None}
 
 
 def checked_attended(deps, state):
-    """attended_bound を名乗る値の根拠を照らし、外れたら確認中に戻した state を返す（戻した値を state.json と窓の印に書く。
+    """attended_bound を名乗る値の根拠を照らし、外れたら確認中に戻した state を返す（戻した値を state.json と診断区間の印に書く。
     書けなくても、この呼び出しでは確認中として扱う）。ほかの値はそのまま"""
     attended = attended_record(state)
     if not askbind.claims_bound(attended):
@@ -207,8 +207,8 @@ def checked_attended(deps, state):
 
 
 def promote(deps, run_id, state, tool_use_id, question_sha256, step):
-    """確認中の最初の回答が結び付いたら、回答を記録する前に対話（attended_bound）に上げ、state.json と窓の印に書く
-    （12 の 3.2.2 の 5）。上げた state か None（窓が開いていない・形が作れない。上げない）"""
+    """確認中の最初の回答が結び付いたら、回答を記録する前に対話（attended_bound）に上げ、state.json と診断区間の印に書く
+    （12 の 3.2.2 の 5）。上げた state か None（診断区間の外にある・形が作れない。上げない）"""
     if not window_open(deps, state):
         return None
     try:
@@ -233,7 +233,7 @@ def now_iso(deps):
 
 
 def entry_spelling(deps, run_id):
-    """ENTRY（next の命令に使う bb.sh の綴り）。開いた窓があれば B01 の綴り、無ければこの木の実体パス（窓が無いときはフックが照合しない）"""
+    """ENTRY（next の命令に使う bb.sh の綴り）。有効な診断区間があれば B01 の綴り、無ければこの木の実体パス（診断区間が無いときはフックが照合しない）"""
     try:
         _sid, win, _status = window.find_window_by_run(deps, run_id)
     except BBError:
@@ -244,7 +244,7 @@ def entry_spelling(deps, run_id):
 
 
 def permission_mode(deps, run_id):
-    """canary の記録から得た権限モード（窓の印の capability）。窓が無ければ None（表示と記録だけ。拒否に使わない〔U5〕）"""
+    """canary の記録から得た権限モード（診断区間の印の capability）。診断区間が無ければ None（表示と記録だけ。拒否に使わない〔U5〕）"""
     try:
         _sid, win, _status = window.find_window_by_run(deps, run_id)
     except BBError:

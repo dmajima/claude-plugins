@@ -462,7 +462,7 @@ def clear_dir_files(path, roots, suffix=None):
 
 
 def set_mtime(path, epoch_seconds, roots):
-    """mtime を注入した時計の値にそろえる（窓の印の期限の判定を時計の注入で試せるようにする）"""
+    """mtime を注入した時計の値にそろえる（診断区間の印の期限の判定を時計の注入で試せるようにする）"""
     real_parent, dest = _resolve_for_write(path, roots)
     if _refuse_non_regular(dest) is None:
         raise SafeIOError("missing", "ありません: " + to_slash(dest))

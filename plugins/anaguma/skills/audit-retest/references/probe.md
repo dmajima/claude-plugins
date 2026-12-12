@@ -6,7 +6,7 @@ retest の動的な再現確認（検証環境への GET・HEAD）の起動の�
 
 - B12（step=retest）の data.approved が true であること。承認は計画ダイジェストに束縛され、作成から 600 秒で失効し、probe が使うと使い捨てになる（承認の後に手間取らない）
 - B25 が発行する nonce は 300 秒で失効する。B25 と B26 の間で利用者の返事を待たない・ほかの道具を挟まない
-- local 以外は、窓の中のフックが B26 の起動を見て書く witness が要る。フック未確認（窓なし）の local 以外は送られない（HOOK_NOT_CONFIRMED）
+- local 以外は、診断区間の中のフックが B26 の起動を見て書く witness が要る。フック未確認（診断区間なし）の local 以外は送られない（HOOK_NOT_CONFIRMED）
 
 ## 2. probe prepare（B25）
 
@@ -33,7 +33,7 @@ retest の動的な再現確認（検証環境への GET・HEAD）の起動の�
 4. run_in_background を指定しない（背景に回すと、承認の後も上限まで送り続け得る）
 5. 命令の前後にコマンドを付けない（`&&`・`;`・`|`・リダイレクト・環境変数の前置・`cd`）
 
-- 窓の中のフックは、B26 の形・timeout・背景の有無・発行の記録を照合し、合えば witness を書いて通す。合わなければ止める（`audit-retest: 停止（フックが止めた）`。形を変えて試し直さない）
+- 診断区間の中のフックは、B26 の形・timeout・背景の有無・発行の記録を照合し、合えば witness を書いて通す。合わなければ止める（`audit-retest: 停止（フックが止めた）`。形を変えて試し直さない）
 - probe は自分の期限（予定所要 + 60 秒。上限 540 秒）で、Bash の timeout より先に終わる。終わるまで次の道具を呼ばない
 
 ## 4. probe run の結果
@@ -69,7 +69,7 @@ retest の動的な再現確認（検証環境への GET・HEAD）の起動の�
 sequenceDiagram
   participant M as audit-retest
   participant B as bb.sh
-  participant H as フック（窓）
+  participant H as フック（診断区間）
   participant P as probe（B26）
   M->>B: B25 probe prepare
   B-->>M: display（停止ファイル）・next（B26・timeout_ms）

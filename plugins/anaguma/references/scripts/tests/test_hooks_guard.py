@@ -148,7 +148,7 @@ class WindowTable(GuardBase):
                 self.assertEqual(logged[-1]["code"], row["expect"]["code"])
                 if decision.exit_code == 2:
                     self.assertTrue(1 <= len(decision.lines) <= 3)
-                    self.assertIn("窓の中で使えるのは bb.sh 経由だけ", decision.lines[0])
+                    self.assertIn("診断区間の中で使えるのは bb.sh 経由だけ", decision.lines[0])
                 else:
                     self.assertEqual(decision.lines, [])
 
@@ -193,7 +193,7 @@ def agent_input(value):
 
 
 class AgentBackground(GuardBase):
-    """LD-131 の (1)・LD-130 の (4)(5): 窓の段（錨の無いセッション）の Agent の run_in_background の判定と理由文の 1 行"""
+    """LD-131 の (1)・LD-130 の (4)(5): 診断区間の段（錨の無いセッション）の Agent の run_in_background の判定と理由文の 1 行"""
 
     def assert_background_lines(self, decision):
         # 欄の形の止め（無害な止め）なので、停止ファイルの行を足さない。呼び直す形（モデル向け）は 2 行目に分ける
@@ -273,7 +273,7 @@ class AgentBackground(GuardBase):
     def test_reason_text(self):
         # LD-130 の (4)・LD-131 の (1): 呼び直す形に書くのは run_in_background の欄の形だけ（packet にあるときだけ真偽値の false で
         # 入れ、無いときは入れない。true などは使えない）。その形は 1 行目の理由文から分けて、モデル向けの 2 行目
-        # （MODEL_HINTS）に書き、1 行目の理由文は短い説明だけにする。許可形の命令・診断区間を閉じる命令は書かない。欄を省く形を止める旨の
+        # （MODEL_HINTS）に書き、1 行目の理由文は短い説明だけにする。許可形の命令・診断区間を終える命令は書かない。欄を省く形を止める旨の
         # 古い文（LD-130）と、文字列の "false" を勧める文は書かない。1 行目の理由文に括弧を入れない（DENY_HEAD の括弧と入れ子にしない）
         reason = guard.REASONS["deny.agent_background"]
         hint = guard.MODEL_HINTS["deny.agent_background"]
@@ -347,7 +347,7 @@ class NamespaceExact(GuardBase):
 
 class DenyText(GuardBase):
     def test_reason_has_no_allowed_command(self):
-        # LD-56 の (1): 理由文は固定の文と停止ファイルの場所だけで、許可形の命令（窓を閉じる命令を含む）を書かない
+        # LD-56 の (1): 理由文は固定の文と停止ファイルの場所だけで、許可形の命令（診断区間を終える命令を含む）を書かない
         self.open_window()
         raws = (
             hook_input("WebFetch", {"url": "x"}),
@@ -366,7 +366,7 @@ class DenyText(GuardBase):
                 decision = self.decide(raw)
                 self.assertEqual(decision.exit_code, 2)
                 self.assertTrue(decision.lines[0].endswith(guard.DENY_TAIL))
-                self.assertIn("窓の中で使えるのは bb.sh 経由だけです", decision.lines[0])
+                self.assertIn("診断区間の中で使えるのは bb.sh 経由だけです", decision.lines[0])
                 head = [decision.lines[0]] + ([guard.MODEL_HINTS[decision.code]] if decision.code in guard.MODEL_HINTS else [])
                 self.assertEqual(decision.lines[:len(head)], head)
                 if guard.shows_stop_line(decision.code):
@@ -465,7 +465,7 @@ class StopLine(GuardBase):
 
 class MarkerStates(GuardBase):
     def test_expiry_boundaries(self):
-        # 窓の期限（最終更新 + 3,600 秒）の N-1 / N / N+1
+        # 診断区間の期限（最終更新 + 3,600 秒）の N-1 / N / N+1
         read = hook_input("Edit", {"file_path": "x"})
         for delta, code in ((window.WINDOW_IDLE_S - 1, "deny.edit_family"), (window.WINDOW_IDLE_S, "deny.edit_family"), (window.WINDOW_IDLE_S + 1, "pass.expired")):
             with self.subTest(delta=delta):
@@ -477,7 +477,7 @@ class MarkerStates(GuardBase):
                 self.assertEqual(decision.exit_code, 0 if code.startswith("pass.") else 2)
 
     def test_max_age(self):
-        # 延長しても作成から 28,800 秒を超えると窓の外
+        # 延長しても作成から 28,800 秒を超えると診断区間の外
         self.open_window()
         start = self.clock.t
         while self.clock.t + 3000 <= start + window.WINDOW_MAX_S:
@@ -545,7 +545,7 @@ class MarkerStates(GuardBase):
                 ({"HOME": bogus, "USERPROFILE": other}, "deny.base_mismatch"),
                 ({"HOME": other, "USERPROFILE": home}, "allow.fast"),
                 ({"HOME": home, "USERPROFILE": other}, "deny.base_mismatch"),
-                # ホームを確かめられない（bash の段は窓の外として通すので、python の段は比べない）
+                # ホームを確かめられない（bash の段は診断区間の外として通すので、python の段は比べない）
                 ({"HOME": bogus, "USERPROFILE": ""}, "allow.fast"),
                 ({"HOME": bogus, "USERPROFILE": os.path.join(self.tmp, "nope")}, "allow.fast"),
             )

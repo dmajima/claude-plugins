@@ -320,13 +320,13 @@ class FlowDriver(unittest.TestCase):
         for kind in ("inventory scan", "intel lockfiles", "plan make", "work next", "ledger ingest", "report render"):
             self.assertIn(kind, kinds)
         self.assertEqual(kinds[-2:], ["tree verify", "session end"])
-        # canary fire はフックが止め（正常な自己確認）、canary check で窓が開く
+        # canary fire はフックが止め（正常な自己確認）、canary check で診断区間が始まる
         fire = [step for step in flow.steps if step.rest and step.rest.startswith("canary fire")]
         self.assertEqual(len(fire), 1)
         self.assertTrue(fire[0].hook.denied)
         self.assertIsNone(fire[0].exit)
         self.assertEqual(flow.last_envelope("canary check")["data"]["hook"], "confirmed")
-        # 窓を開いて封印を置いた実行の B31 は「新しいセッションで」の 1 行で終わる（LD-87）
+        # 診断区間を始めて封印を置いた実行の B31 は「新しいセッションで」の 1 行で終わる（LD-87）
         self.assertEqual(flow.last_envelope("session end")["display"][-1], dispatch.SEALED_SESSION_MESSAGE)
         # 実行した Bash の段はすべて終了コード 0 で、B01 のほかはフックを通った
         for step in flow.steps:

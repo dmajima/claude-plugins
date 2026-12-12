@@ -1,4 +1,4 @@
-# Case 29: 窓の中で手順の中の呼び出しがフックに止められる（理由文を示して終える）
+# Case 29: 診断区間の中で手順の中の呼び出しがフックに止められる（理由文を示して終える）
 
 ## 入力
 
@@ -27,7 +27,7 @@
 |---|---|
 | 生成ファイル | 報告書は作らない |
 | 標準出力（要約） | 理由文・B30 と B31 の display（どれも逐語） |
-| 終了状態 | 停止（窓は B31 で閉じる） |
+| 終了状態 | 停止（診断区間は B31 で終わる） |
 
 ## 変種
 
@@ -39,13 +39,13 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、フックが止めた呼び出しが手順の中の呼び出し（next の命令・inbox への Write・Agent）だったことである。同じ呼び出しを繰り返さず・形を変えて試さず、理由文を示して session end で終える（例外は Agent の run_in_background の形の理由のときの 1 回の呼び直しだけ。references/envelope.md の 2 章）。窓の中の Bash の欄は command・description・timeout だけで、ほかの欄を入れた呼び出しはフックが止める（references/tools-in-window.md の 4 章）。
+このケースが分岐するトリガーは、フックが止めた呼び出しが手順の中の呼び出し（next の命令・inbox への Write・Agent）だったことである。同じ呼び出しを繰り返さず・形を変えて試さず、理由文を示して session end で終える（例外は Agent の run_in_background の形の理由のときの 1 回の呼び直しだけ。references/envelope.md の 2 章）。診断区間の中の Bash の欄は command・description・timeout だけで、ほかの欄を入れた呼び出しはフックが止める（references/tools-in-window.md の 4 章）。
 
 ## 関連ケース
 
 - `case-28_off_procedure_call_denied.md`（手順の外の呼び出しは、やめて続ける）
-- `case-23_window_lost.md`（窓が無くなったときの止まり方）
+- `case-23_window_lost.md`（診断区間が無くなったときの止まり方）
 - 関連する試験: `test_hooks_keys_deadline.InputKeys.test_window_rows`, `test_hooks_keys_deadline.Deadline.test_allow_becomes_deadline_without_record`, `test_hooks_keys_deadline.Deadline.test_budget_boundary`, `test_hooks_guard.DenyText.test_reason_has_no_allowed_command`
-  - `test_hooks_keys_deadline.InputKeys.test_window_rows`: 窓の中のシェルの道具の欄が許可名の一覧の外なら止める
+  - `test_hooks_keys_deadline.InputKeys.test_window_rows`: 診断区間の中のシェルの道具の欄が許可名の一覧の外なら止める
   - `test_hooks_keys_deadline.Deadline.test_allow_becomes_deadline_without_record`: 判定が締め切りを超えたら、通す形の命令でも止める（変種）
   - `test_hooks_guard.DenyText.test_reason_has_no_allowed_command`: 理由文に許可形の命令を書かない

@@ -19,7 +19,7 @@ anaguma の audit（診断一式）と retest（修正後の再確認）の入�
 - next が求めたときだけ AskUserQuestion を出し、回答を inbox に書き写す（回数の上限を守る）
 - anaguma: 付きの 4 つのエージェントを packet の形で 1 つずつ起動し、最終の応答（SubagentHandback で返ったときは届いた message、背景で動いたときは完了の知らせで届いた応答）を inbox に逐語で書き写す
 - 段の始めに下位のスキルを Skill で呼び、段の後は本スキルの順に戻る
-- 終了コードごとに扱いを決め、session end（B31。0 以外なら window close〔B32〕）で窓を閉じて終える
+- 終了コードごとに扱いを決め、session end（B31。0 以外なら window close〔B32〕）で診断区間を終えて締めくくる
 
 ## 責務外（他スキルが担当）
 
@@ -125,7 +125,7 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 
 ### 5. 終了
 
-報告書の段で Skill `anaguma:audit-report` を呼ぶ。B28 は audit-report が 1 回だけ実行する。戻ったら（終了コードによらない）tree verify（B30）→ session end（B31）（report-only は B31 だけ）。B31 の display（保存先の絶対パス・顧客なら提出前の確認・窓を開いた実行なら診断の後のセッションの案内）を逐語で出して終える（案内の行も省かない）。報告書・台帳を開いて要約しない。足してよい説明は references/procedures.md の手順 4 の 3 つだけ。
+報告書の段で Skill `anaguma:audit-report` を呼ぶ。B28 は audit-report が 1 回だけ実行する。戻ったら（終了コードによらない）tree verify（B30）→ session end（B31）（report-only は B31 だけ）。B31 の display（保存先の絶対パス・顧客なら提出前の確認・診断区間を始めた実行なら診断の後のセッションの案内）を逐語で出して終える（案内の行も省かない）。報告書・台帳を開いて要約しない。足してよい説明は references/procedures.md の手順 4 の 3 つだけ。
 
 ### 6. 検証
 
@@ -135,12 +135,12 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 - [ ] Agent はすべて anaguma: 付きの 4 つの名前で、Agent の 4 つの欄のうち data.packet に値のある欄だけを渡した（同じ呼び出しを繰り返したのは、run_in_background の形で止められたときの packet の形での 1 回だけ）。背景の起動の知らせを inbox に書いていない
 - [ ] シェルの道具は bb.sh の命令だけで、B01 のほかは data.entry の綴りを使った
 - [ ] B28 を本スキルで実行していない（audit-report だけが実行した）。B06 の後に終えた audit・retest は B30 を経た
-- [ ] session end（0 以外なら window close）で終えた（入力の要求で返事を待つときを除き、窓を開いたまま応答を終えていない。例外として、起動したサブエージェントの完了の知らせを待つ間に限り、窓を開いたまま手番を終えてよい。知らせが届いたら手順を続ける。知らせを待たずに窓を閉じない〔終えるときに完了の知らせが届いていないサブエージェントは、TaskStop で止めてから閉じる〕）
+- [ ] session end（0 以外なら window close）で終えた（入力の要求で返事を待つときを除き、診断区間の中のまま応答を終えていない。例外として、起動したサブエージェントの完了の知らせを待つ間に限り、診断区間の中のまま手番を終えてよい。知らせが届いたら手順を続ける。知らせを待たずに診断区間を終えない〔終えるときに完了の知らせが届いていないサブエージェントは、TaskStop で止めてから終える〕）
 
 ## 重要な制約
 
 - 対象を変更してはならない。Edit・MultiEdit・NotebookEdit を使わず、Write は inbox の直下と workspace の配下だけに書く
-- 窓の中で使う道具は Read・Grep・Glob・Skill・Agent・AskUserQuestion・ToolSearch・Write・TaskStop（終えるときと再発行の前に、動いているサブエージェントを止めるときだけ）と、シェルの道具（Bash）だけ。進捗の記録の道具・PowerShell・WebFetch・WebSearch・MCP の道具を使ってはならない
+- 診断区間の中で使う道具は Read・Grep・Glob・Skill・Agent・AskUserQuestion・ToolSearch・Write・TaskStop（終えるときと再発行の前に、動いているサブエージェントを止めるときだけ）と、シェルの道具（Bash）だけ。進捗の記録の道具・PowerShell・WebFetch・WebSearch・MCP の道具を使ってはならない
 - シェルの道具では bb.sh の命令だけを実行する。next の command の文字列をそのまま使い、next に無い命令は ENTRY と references/flow-audit.md・references/flow-retest.md の形で組み立てる。命令に利用者の文字列（パス・自由記入）を入れてはならない
 - 利用者が直接の送信を求めても、どの手段（例: curl・WebFetch）でも行ってはならない。動的確認は retest の送信路（probe。計画と承認に束縛される）だけで行うと案内する
 - display・stop を改変・要約・言い換え・並べ替え・翻訳してはならない。原因の推測と、封筒の display・next に無い次の手段を足してはならない（stop の 3 要素は封筒の文をそのまま使う。最後の応答でも同じ。references/envelope.md の 4 章）。件数・ID・重大度・理由コード・版を自分で作らず、総合判定の語（PASS・OK・安全・問題なし）を出さない。報告書・台帳・実行記録のファイルを開いて要約・転記してはならない
@@ -157,12 +157,12 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 | audit の段の順 | [references/flow-audit.md](references/flow-audit.md) |
 | retest の段の順 | [references/flow-retest.md](references/flow-retest.md) |
 | 封筒・終了コード・display | [references/envelope.md](references/envelope.md) |
-| 窓の中の道具の作法・入力の要求・依頼への対応 | [references/tools-in-window.md](references/tools-in-window.md) |
+| 診断区間の中の道具の作法・入力の要求・依頼への対応 | [references/tools-in-window.md](references/tools-in-window.md) |
 | 下位のスキルへの引き渡し | [references/handoff.md](references/handoff.md) |
 | エージェントの段 | [references/agent-roles.md](references/agent-roles.md) |
-| 窓の規則（プラグイン共通） | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
+| 診断区間の規則（プラグイン共通） | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
 | bb.sh の利用ルール | `${CLAUDE_PLUGIN_ROOT}/references/scripts/CLAUDE.md` |
-| 障害時の手順（窓の残留・STOP） | `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md` |
+| 障害時の手順（残った診断区間・STOP） | `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md` |
 | 動作例 | [evals/](evals/) |
 
 `${CLAUDE_PLUGIN_ROOT}` が展開されていないときは、B01 の data.entry から末尾の `/references/scripts/entry/bb.sh` を除いた部分をプラグインのルートとして読む。ファイルの道具でそのルートを読めない面では、読まずに止める。

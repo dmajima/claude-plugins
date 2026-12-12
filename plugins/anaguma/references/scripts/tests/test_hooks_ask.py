@@ -1,10 +1,10 @@
 # AskUserQuestion の検査と回答の記録の試験（LD-86 の (1)(2)・LD-95 の (2)(3)。hooks/guard.py の ask_check・decide_answer と
 # guard.sh の guard_ask_ok）
-# - LD-86 の (2)・LD-95 の (3): 窓の中の AskUserQuestion は高速経路から外し、python の段で answers・annotations の欄（利用者の回答を
+# - LD-86 の (2)・LD-95 の (3): 診断区間の中の AskUserQuestion は高速経路から外し、python の段で answers・annotations の欄（利用者の回答を
 #   入れる欄）がある呼び出しを止める（deny.ask_answers）。ほかの欄は許可する欄の一覧（直下は questions、問は question・header・
 #   options・multiSelect、選択肢は label・description）で縛り、外の欄・形の違いは止める（deny.ask_fields）。封印のモードでは
 #   bash の段が、許可する欄だけで問の正規形の並びの入力だけを通す（python の段より保守的）
-# - LD-86 の (1)・LD-95 の (2): PostToolUse（matcher は AskUserQuestion）: そのセッションの窓が開いていて、hook.jsonl に同じ
+# - LD-86 の (1)・LD-95 の (2): PostToolUse（matcher は AskUserQuestion）: そのセッションが診断区間の中にあって、hook.jsonl に同じ
 #   tool_use_id の allow.ask（PreToolUse の判定）があるときだけ、問の正規形の SHA-256・選ばれた回答（label か、自由記入の SHA-256）・
 #   tool_use_id・時刻を control/{sid}/answers/{tool_use_id}.json に書く。回答は入力の answers を先に見て、無ければ tool_response から
 #   取る。どちらからも取れない・形が違えば記録しない。自由記入と問の本文は残さない
@@ -173,7 +173,7 @@ class AskFields(AskBase):
 
 class AnswerRecord(AskBase):
     def pre(self, tool_input=None, tool_use_id="toolu_01", sid=SID):
-        """同じ呼び出しの PreToolUse（窓の中の判定。通せば hook.jsonl に allow.ask が残る。LD-95 の (2)）"""
+        """同じ呼び出しの PreToolUse（診断区間の中の判定。通せば hook.jsonl に allow.ask が残る。LD-95 の (2)）"""
         raw = hook_input("AskUserQuestion", {"questions": QUESTIONS} if tool_input is None else tool_input, sid=sid, tool_use_id=tool_use_id)
         return guard.decide_window(raw, sid, self.deps, ROOT, self.allow)
 
@@ -308,7 +308,7 @@ class AnswerRecord(AskBase):
         self.assertEqual(self.record_text(), before)
 
     def test_only_when_the_window_is_open(self):
-        # 窓が無い・期限切れ・封印のモードでは記録しない（窓の中の allow.ask の行が残っていても）
+        # 診断区間が無い・期限切れ・封印のモードでは記録しない（診断区間の中の allow.ask の行が残っていても）
         decision = self.post({"questions": QUESTIONS, "answers": self.answers()}, pre=False)
         self.assertEqual(decision.code, "post.no_window")
         self.open_window()
@@ -320,7 +320,7 @@ class AnswerRecord(AskBase):
         self.assertEqual(askbind.list_records(self.deps, SID), [])
 
     def test_needs_the_pre_tool_use_allow(self):
-        # LD-95 の (2): hook.jsonl に同じ tool_use_id の allow.ask（PreToolUse の窓の中の判定）があるときだけ記録する
+        # LD-95 の (2): hook.jsonl に同じ tool_use_id の allow.ask（PreToolUse の診断区間の中の判定）があるときだけ記録する
         self.open_window()
         answers = {"questions": QUESTIONS, "answers": self.answers()}
         # PreToolUse が無い（打ち切られた・素通りした）

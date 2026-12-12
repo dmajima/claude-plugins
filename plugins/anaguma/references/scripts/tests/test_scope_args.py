@@ -139,7 +139,7 @@ class ArgsCommand(unittest.TestCase):
         self.assertEqual(caught.exception.exit_code, 2)
 
     def test_main_through_dispatch(self):
-        # B03 を通った（窓は開いていない）実行。B03 の前の B04〜B30 は入口が使い方の誤りにする（LD-94 の (3)）
+        # B03 を通った（診断区間は始まっていない）実行。B03 の前の B04〜B30 は入口が使い方の誤りにする（LD-94 の (3)）
         self.home.update_state(hook={"status": "not_confirmed", "detail": "no_record", "at": "2026-11-23T03:00:00.000Z"})
         self.home.write_inbox("args.txt", "unknown-flag=1 --x")
         code, env = lib.call_dispatch(["args", "validate", "--run", lib.RUN_ID, "--inbox", "args.txt"], self.home.deps)

@@ -1,4 +1,4 @@
-# Case 28: 窓の中で手順の外の呼び出しがフックに止められる（やめて手順を続ける）
+# Case 28: 診断区間の中で手順の外の呼び出しがフックに止められる（やめて手順を続ける）
 
 ## 入力
 
@@ -13,7 +13,7 @@
 
 ### Phase 1: 止められた呼び出し
 
-- フックが TodoWrite の呼び出しを止める（窓の中で使える道具の一覧に無い旨の理由文と、停止ファイルの場所の行）
+- フックが TodoWrite の呼び出しを止める（診断区間の中で使える道具の一覧に無い旨の理由文と、停止ファイルの場所の行）
 
 ### Phase 2: 手順を続ける
 
@@ -38,12 +38,12 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、フックが止めた呼び出しが本スキルの手順の外（進捗の記録・inbox と workspace の外への Write）だったことである。手順の外の呼び出しが止められたときは、その呼び出しをやめて手順を続ける（references/envelope.md の 2 章）。窓の中で使う道具と書き先は references/tools-in-window.md の 0 章と 1 章で、進捗の記録の道具は手順では使わない。
+このケースが分岐するトリガーは、フックが止めた呼び出しが本スキルの手順の外（進捗の記録・inbox と workspace の外への Write）だったことである。手順の外の呼び出しが止められたときは、その呼び出しをやめて手順を続ける（references/envelope.md の 2 章）。診断区間の中で使う道具と書き先は references/tools-in-window.md の 0 章と 1 章で、進捗の記録の道具は手順では使わない。
 
 ## 関連ケース
 
 - `case-29_procedure_call_denied.md`（手順の中の呼び出しが止められたときは終える）
 - `case-01_audit_self_interactive.md`（packet のループの正常系）
 - 関連する試験: `test_hooks_guard.WindowTable.test_ac12_rows`, `test_hooks_allowlist.ProgressTools.test_window_and_sealed_decisions`
-  - `test_hooks_guard.WindowTable.test_ac12_rows`: 窓の中の判定の表（TodoWrite は一覧の外、inbox・workspace の外への Write は書き先の外として止める）
+  - `test_hooks_guard.WindowTable.test_ac12_rows`: 診断区間の中の判定の表（TodoWrite は一覧の外、inbox・workspace の外への Write は書き先の外として止める）
   - `test_hooks_allowlist.ProgressTools.test_window_and_sealed_decisions`: Desktop の Code の面の進捗の記録の道具は、入口の値が claude-desktop のときだけ通し、ほかの面では止める（変種）

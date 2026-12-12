@@ -45,7 +45,7 @@ def base_files():
               "`/" + NAME + ":audit` と Skill の `" + NAME + ":audit-static`・Agent の `" + NAME + ":static-reviewer`・subagent:" + NAME + ":static-reviewer。\n"
               "保存先は ~/.claude/.local/plugins/" + NAME + "/。キャッシュは ~/.claude/plugins/cache/<市場>/" + NAME + "/<版>/。\n"
               "/plugin install " + NAME + "@market と「" + NAME + ": 止めました」と「ref: refs/heads/main」。\n")
-    hooks = {"description": NAME + ": 窓の中を検査する",
+    hooks = {"description": NAME + ": 診断区間の中を検査する",
              "hooks": {"PreToolUse": [{"hooks": [{"command": 'for m in "$h"/.claude/.local/plugins/' + NAME + '/control/*/window.json; do :; done'}]}]}}
     files = {
         naming.MANIFEST: json.dumps({"name": NAME, "homepage": "https://example.invalid/tree/main/plugins/" + NAME}),
@@ -115,7 +115,7 @@ ROWS = (
     ("nm-022", tree(**{DOC: "キャッシュは ~/.claude/plugins/cache/<市場>/other/<版>/ です\n"}), ["naming.text"]),
     ("nm-023", tree(**{DOC: "/plugin install other@market で入れる\n"}), ["naming.text"]),
     ("nm-024", tree(edit(naming.FIXED_TEXTS, NAME + ": この面", "other: この面")), ["naming.text"]),
-    ("nm-025", tree(edit(naming.HOOKS_JSON, NAME + ": 窓", "other: 窓")), ["naming.text"]),
+    ("nm-025", tree(edit(naming.HOOKS_JSON, NAME + ": 診断区間", "other: 診断区間")), ["naming.text"]),
     ("nm-026", tree(**{DOC: "「other: 止めました」と出る\n"}), ["naming.text"]),
     ("nm-027", tree(edit("references/safety/allow.json", NAME + ":audit-static", "other:audit-static")), ["naming.text"]),
     ("nm-028", tree(**{DOC: "「gitdir: ../x」と「ref: refs/heads/main」の形\n"}), []),

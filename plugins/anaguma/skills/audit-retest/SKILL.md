@@ -141,8 +141,8 @@ B27 の封筒（next に report render）を戻りの合図として `anaguma:or
 | エージェントの段（使わない） | [references/agent-roles.md](references/agent-roles.md) |
 | 動的確認の作法・遮断器・環境区分 | `${CLAUDE_PLUGIN_ROOT}/references/safety/nondestructive.md`・`breakers.md`・`env-classes.md` |
 | 動的確認のクラス（受動・能動・静的のみ） | `${CLAUDE_PLUGIN_ROOT}/references/knowledge/dynamic-classes.md` |
-| 窓の規則・bb.sh の利用ルール | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md`・`${CLAUDE_PLUGIN_ROOT}/references/scripts/CLAUDE.md` |
-| 停止ファイル・窓の残留の手順 | `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md` |
+| 診断区間の規則・bb.sh の利用ルール | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md`・`${CLAUDE_PLUGIN_ROOT}/references/scripts/CLAUDE.md` |
+| 停止ファイル・残った診断区間の手順 | `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md` |
 | 動作例 | [evals/](evals/) |
 
 `${CLAUDE_PLUGIN_ROOT}` が展開されていないときは、`<ENTRY>` から末尾の `/references/scripts/entry/bb.sh` を除いた部分をプラグインのルートとして読む。

@@ -1,4 +1,4 @@
-# Case 23: 実行の途中で窓が無くなる（期限切れ・閉じた）
+# Case 23: 実行の途中で診断区間が無くなる（期限切れ・終わった）
 
 ## 入力
 
@@ -7,7 +7,7 @@
 | 起動フレーズ | "/anaguma:audit <対象の絶対パス>" |
 | 引数 | Skill の args = `audit <対象の絶対パス>` |
 | フラグ | なし |
-| 既存状態 | 対話のセッション。B03 で窓を開き、B06 を終えた audit の実行の途中で、最後の bb.sh の呼び出しから 3,600 秒を超えて窓の期限が切れた（例: 承認の質問に、利用者が 1 時間を超えて答えなかった）。このセッションの封印は残っている |
+| 既存状態 | 対話のセッション。B03 で診断区間を始め、B06 を終えた audit の実行の途中で、最後の bb.sh の呼び出しから 3,600 秒を超えて診断区間の期限が切れた（例: 承認の質問に、利用者が 1 時間を超えて答えなかった）。このセッションの封印は残っている |
 
 ## 期待動作
 
@@ -29,27 +29,27 @@
 | 生成ファイル | 報告書は作らない（報告書の段の前に止まった） |
 | 標準出力（要約） | 理由文の 2 行（逐語）・B31 の display（逐語。最後に診断の後のセッションの案内の行）・新しいセッションで始める旨 |
 | 期限切れの後の bb.sh の命令 | 止められた B30 と、通った B31 の各 1 回（最初に止められた呼び出しが bb.sh の命令なら、それも 1 回） |
-| 終了状態 | 停止（窓は無く、封印は残る） |
+| 終了状態 | 停止（診断区間は無く、封印は残る） |
 
 ## 変種
 
 | 変種 | 期待動作 |
 |---|---|
-| 封印が無い（利用者が外した） | フックは止めない。入口（bb.sh）が B04〜B30 を終了コード 10・HOOK_NOT_CONFIRMED で止める（display は窓が閉じられたため止めた旨の 1 行と 3 要素。next は session end）。display をそのまま出し、B30（同じく終了コード 10）→ B31 で終える |
-| 窓を開いてから 28,800 秒を超えた・窓の印が無い（B32 で閉じた・手で消した） | 本体と同じ |
+| 封印が無い（利用者が外した） | フックは止めない。入口（bb.sh）が B04〜B30 を終了コード 10・HOOK_NOT_CONFIRMED で止める（display は診断区間が終わったため止めた旨の 1 行と 3 要素。next は session end）。display をそのまま出し、B30（同じく終了コード 10）→ B31 で終える |
+| 診断区間を始めてから 28,800 秒を超えた・診断区間の印が無い（B32 で終えた・手で消した） | 本体と同じ |
 | retest の実行 | 本体と同じ。probe run（B26）も止まり、送信しない |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、窓を開いた実行（B03 の data.hook が confirmed）で、窓の印が期限切れ・無い・閉じた状態になったことである（`${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` の 1 章と 7 章）。封印があればフックが封印のモードで、封印が無ければ入口（bb.sh）が、B04〜B30 を止め、どちらもこの実行の B31 だけを通す。B03 は 1 つの実行で 1 回だけなので、同じ実行の窓を開き直す経路は無い。止められたときの扱いは references/envelope.md の 2 章（手順の中の呼び出し・理由文が封印の文のとき）。
+このケースが分岐するトリガーは、診断区間を始めた実行（B03 の data.hook が confirmed）で、診断区間が期限切れ・印が無い・終わった状態になったことである（`${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` の 1 章と 7 章）。封印があればフックが封印のモードで、封印が無ければ入口（bb.sh）が、B04〜B30 を止め、どちらもこの実行の B31 だけを通す。B03 は 1 つの実行で 1 回だけなので、同じ実行の診断区間を始め直す経路は無い。止められたときの扱いは references/envelope.md の 2 章（手順の中の呼び出し・理由文が封印の文のとき）。
 
 ## 関連ケース
 
 - `case-21_sealed_session.md`（診断を終えた後の封印のセッション）
-- `case-29_procedure_call_denied.md`（窓が開いたまま、手順の中の呼び出しが止められたとき）
+- `case-29_procedure_call_denied.md`（診断区間の中で、手順の中の呼び出しが止められたとき）
 - 関連する試験: `test_hooks_flow.WindowLost.test_closed_window_stops_b04_to_b30`, `test_hooks_flow.WindowLost.test_expired_window_stops`, `test_hooks_flow.WindowLost.test_impact_depends_on_the_seal`, `test_hooks_flow.WindowLost.test_window_lost_rule`, `test_hooks_seal.SealedDecisions.test_expired_and_broken_window`, `test_hooks_guard.MarkerStates.test_expiry_boundaries`
-  - `test_hooks_flow.WindowLost.test_closed_window_stops_b04_to_b30`: 窓が閉じた実行の B04〜B30（B30 を含む）を終了コード 10・HOOK_NOT_CONFIRMED で止め、next は session end で、B31 は通る（変種）
+  - `test_hooks_flow.WindowLost.test_closed_window_stops_b04_to_b30`: 診断区間が終わった実行の B04〜B30（B30 を含む）を終了コード 10・HOOK_NOT_CONFIRMED で止め、next は session end で、B31 は通る（変種）
   - `test_hooks_flow.WindowLost.test_impact_depends_on_the_seal`: 影響の文は、封印が残っているかどうかで変わる（変種）
   - `test_hooks_flow.WindowLost.test_window_lost_rule`: B30 は止め、B31 は止めない
-  - `test_hooks_seal.SealedDecisions.test_expired_and_broken_window`: 期限切れ・壊れた窓の印でも、封印があれば封印のモード（B32 は止め、B31 は通す）
-  - `test_hooks_guard.MarkerStates.test_expiry_boundaries`: 窓の期限（最終更新 + 3,600 秒）の境目
+  - `test_hooks_seal.SealedDecisions.test_expired_and_broken_window`: 期限切れ・壊れた診断区間の印でも、封印があれば封印のモード（B32 は止め、B31 は通す）
+  - `test_hooks_guard.MarkerStates.test_expiry_boundaries`: 診断区間の期限（最終更新 + 3,600 秒）の境目

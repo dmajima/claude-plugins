@@ -542,7 +542,7 @@ def build_header(
 
 
 def default_header(deps, ctx):
-    """state.json と窓の印から作る header（probe は build_header で witness の値と強制の強さを渡す）"""
+    """state.json と診断区間の印から作る header（probe は build_header で witness の値と強制の強さを渡す）"""
     state = window.load_state(deps, ctx.run_id)
     attended = None
     if isinstance(state.get("attended"), dict):

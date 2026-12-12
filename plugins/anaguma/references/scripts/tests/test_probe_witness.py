@@ -120,7 +120,7 @@ class HookChain(unittest.TestCase):
     受け入れて送ること・同じ命令の 2 回目をフックが止めること・Bash の timeout がフックから B26 まで引き継がれることを確かめる
     （impl-t201 との握手の取り決め。B25 と B26 は dispatch を通す。送信は fixture の偽の transport で、通信をしない）"""
 
-    # fixture の窓の ENTRY（C:/bb-test/plugin/references/scripts/entry/bb.sh）の基点。フックの環境の CLAUDE_PLUGIN_ROOT に当たる
+    # fixture の診断区間の ENTRY（C:/bb-test/plugin/references/scripts/entry/bb.sh）の基点。フックの環境の CLAUDE_PLUGIN_ROOT に当たる
     PLUGIN_ROOT = "C:/bb-test/plugin"
 
     def setUp(self):

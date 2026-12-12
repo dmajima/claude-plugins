@@ -1,5 +1,5 @@
 # サブエージェントの読み取りの範囲の試験（H-2・L-1。LD-131 の補い。hooks/guard.py の agent_read_ok・subagent_call と guard.sh の高速経路）
-# - 表（tables/ld131_agent_read_scope.json）: 窓の中で、入力の最上位に agent_id がある Read・Grep・Glob は、パスの欄の実体パスが窓の印の
+# - 表（tables/ld131_agent_read_scope.json）: 診断区間の中で、入力の最上位に agent_id がある Read・Grep・Glob は、パスの欄の実体パスが診断区間の印の
 #   target_realpath か作業フォルダ（work.root）の下のときだけ通す（ほかは deny.agent_read_scope）。agent_id の無い呼び出しは今のまま
 # - 直接: target_realpath が無いときは止める・agent_id の形・~ で始まる値・理由文（場所と許可の形を書かない）・ネットワークの綴りは
 #   ファイルシステムに触れる前に止める（LD-88 の検査が先）・判定の記録
@@ -544,7 +544,7 @@ class AgentFastParity(ScopeBase):
             mention["pattern" if tool != "Read" else "x"] = '"agent_id":"a1"'
             rows.append(("%s-mention-%s" % (tool, tool_input), compact(tool, mention, "", target), None))
             rows.append(("%s-main-%s" % (tool, tool_input), compact(tool, tool_input, "", target), None))
-        # 高速許可のほかの道具は、agent_id があっても guard_fast_ok は通す（範囲を見るのは Read・Grep・Glob だけ。窓の中の段は、印の期限の
+        # 高速許可のほかの道具は、agent_id があっても guard_fast_ok は通す（範囲を見るのは Read・Grep・Glob だけ。診断区間の中の段は、印の期限の
         # 内と確かめてから通す。WindowFastDeferral）
         rows.append(("toolsearch-agent", compact("ToolSearch", {"query": "x"}, '"agent_id":"a1",', target), "yes"))
         return rows
@@ -572,9 +572,9 @@ class AgentFastParity(ScopeBase):
 
 @unittest.skipIf(BASH is None, "環境: bash が見つからない")
 class WindowFastDeferral(ScopeBase):
-    """L-1（LD-131 の補い）: guard.sh の窓の段（guard_in_window）は、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力を、
+    """L-1（LD-131 の補い）: guard.sh の診断区間の段（guard_in_window）は、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力を、
     高速許可の道具でもすぐには通さず、印の期限の内と確かめてから通す。期限切れの印と封印のときは封印のモードで止める（期限を見る前に
-    通すと、閉じた後も動くサブエージェントの呼び出しが封印のモードの判定に届かない）。python の段は動かさない（記録した python は無い）"""
+    通すと、診断区間を終えた後も動くサブエージェントの呼び出しが封印のモードの判定に届かない）。python の段は動かさない（記録した python は無い）"""
 
     def run_window(self, rows, created_offset, sealed):
         now = int(time.time())
@@ -624,7 +624,7 @@ class WindowFastDeferral(ScopeBase):
                                                          "main-toolsearch": "0", "main-read": "0", "agent-read": "2:seal"})
 
     def test_expired_window_without_seal(self):
-        # 期限切れの印だけ（封印が無い）: 窓の外として通す（今のまま）
+        # 期限切れの印だけ（封印が無い）: 診断区間の外として通す（今のまま）
         self.check(-(window.WINDOW_MAX_S + 100), False, {"agent-toolsearch": "0", "agent-handback-big": "0", "main-toolsearch-big": "0",
                                                           "main-toolsearch": "0", "main-read": "0", "agent-read": "0"})
 

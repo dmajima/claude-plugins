@@ -14,7 +14,7 @@
 | `<R>` | B01 の封筒の run_id |
 | inbox | 作業フォルダの受け渡しの場所。B01 の data.inbox（絶対パス） |
 | workspace | 作業フォルダの下書きの場所。B01 の data.workspace（絶対パス） |
-| 窓 | 診断の実行中だけフックが道具の呼び出しを検査する期間（B03 の合格から B31・B32 まで） |
+| 診断区間 | 診断の実行中だけフックが道具の呼び出しを検査する期間（B03 の合格から B31・B32 まで） |
 | AQ | AskUserQuestion の呼び出し 1 回 |
 | B 番号 | bb.sh のサブコマンドの番号（B01 session start 〜 B34 selftest） |
 

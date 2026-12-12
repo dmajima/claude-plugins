@@ -1,4 +1,4 @@
-# core/window の試験（窓の印の作成・延長・期限・閉じる・掃除、pending、state.json。5.8・5.9・5.12・INV-48）
+# core/window の試験（診断区間の印の作成・延長・期限・終了・掃除、pending、state.json。5.8・5.9・5.12・INV-48）
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")

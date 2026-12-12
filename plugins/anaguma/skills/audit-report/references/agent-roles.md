@@ -4,7 +4,7 @@
 
 ## 利用可能なエージェント一覧
 
-診断の窓の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（例: `anaguma:static-reviewer`）と完全一致させる。グローバルのエージェント（`~/.claude/agents/`）と、プラグインの外のエージェントは使わない（窓のフックが止める。プラグインが利用者の環境に依存しないため）。4 エージェントは audit の packet のループで指摘の候補を扱うためのもので、報告書の段では使わない。
+診断区間の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（例: `anaguma:static-reviewer`）と完全一致させる。グローバルのエージェント（`~/.claude/agents/`）と、プラグインの外のエージェントは使わない（診断区間のフックが止める。プラグインが利用者の環境に依存しないため）。4 エージェントは audit の packet のループで指摘の候補を扱うためのもので、報告書の段では使わない。
 
 ## このスキルで使用するエージェント
 
@@ -29,4 +29,4 @@
 |---|---|
 | 本文と判定はスクリプト | 報告書の本文・件数・状態の表示・固定文・マスクは `${CLAUDE_PLUGIN_ROOT}/references/scripts/report/report_render.py` と `mask.py` が決める。エージェントに書かせる・直させる・要約させるものが無い |
 | 本文をモデルが変えない | 報告書の本文をモデルもエージェントも書き換えない（`${CLAUDE_PLUGIN_ROOT}/references/evidence/CLAUDE.md` の利用ルール 3） |
-| 窓の中の制限 | 窓の中で通る Agent は同梱の 4 エージェントだけで、どれも報告書を扱わない |
+| 診断区間の中の制限 | 診断区間の中で通る Agent は同梱の 4 エージェントだけで、どれも報告書を扱わない |

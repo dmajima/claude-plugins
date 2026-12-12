@@ -225,7 +225,7 @@ def _previous_report(ctx, run_id):
 
 
 def _entry(deps, run_id):
-    """next の命令の ENTRY（窓の印の綴り。無ければこの木の実体パス）。命令に入れられない文字を含めば None"""
+    """next の命令の ENTRY（診断区間の印の綴り。無ければこの木の実体パス）。命令に入れられない文字を含めば None"""
     entry = scope_common.entry_spelling(deps, run_id)
     if not isinstance(entry, str) or any(ch in entry for ch in _ENTRY_FORBIDDEN) or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in entry):
         return None

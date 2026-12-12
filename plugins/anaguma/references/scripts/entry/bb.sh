@@ -29,7 +29,7 @@ IFS=$' \t\n'
 
 # ---- 環境の印（LD-89 の (1)。環境を除くより前に、有無だけを数える。値は読まない）----
 # bb.sh を起動した Bash の道具の環境に、BASH_ENV（B）・ENV（E）・環境の関数（F）・SHELLOPTS（S）・BASHOPTS（O）・PS4（P）が
-# あれば、python に BB_TOOL_ENV_<文字> という名前の変数を渡す。B03 はその名前があれば窓を開かない（フックの環境の検査と同じ扱い）
+# あれば、python に BB_TOOL_ENV_<文字> という名前の変数を渡す。B03 はその名前があれば診断区間を始めない（フックの環境の検査と同じ扱い）
 # 関数はここ（bb.sh が関数を定義するより前）で数える。この時点の関数は、環境から取り込んだものか BASH_ENV が定義したもの
 BB_ENV_MARKS=
 if [ -n "${BASH_ENV+x}" ]; then
@@ -247,9 +247,9 @@ BB_MSG_WORK='作業フォルダを作れません'
 BB_MSG_SETUP='venv を作れません（python 3.9 以上〔bash から python3・python の名前で起動できるもの。Windows では py -3 も探します〕と venv の部品〔Debian 系では python3-venv〕が要ります。既にある記録の無い .venv は使いません）'
 BB_MSG_NO_WORK='作業フォルダが見つかりません（ホーム側の基点の食い違いか、終わった実行）'
 BB_MSG_VENV='記録した python を確かめられません（無い・pyvenv.cfg のハッシュの不一致）。送信はしていません'
-BB_MSG_VENV_END='記録した python を確かめられないので、bash の段で窓を閉じて作業フォルダを消しました'
+BB_MSG_VENV_END='記録した python を確かめられないので、bash の段で診断区間を終えて作業フォルダを消しました'
 BB_MSG_CANARY_RAN='フックが canary を止めませんでした。次の canary check でフック未確認として記録し、診断は続けます'
-BB_MSG_CLOSED='この実行の窓を閉じました'
+BB_MSG_CLOSED='この実行の診断区間を終えました'
 BB_MSG_CLOSE_LINK='制御面のフォルダにリンク（シンボリックリンク・junction）があるので、その中を消さずに止めました'
 BB_MSG_SELFTEST_START='自己試験の準備に失敗しました'
 BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした（試験の出力 tmp/test_hooks.out・tmp/run_all.err を、この実行の作業フォルダ〔ホーム側の基点の work/<run_id>〕に残しました。自動では消しません）'
@@ -629,7 +629,7 @@ bb_teardown() {
 }
 
 bb_close_base() {
-  # B32: $2 の基点で、その run の窓の印（と nonce・witness・canary の記録）と pending を消す。python に頼らない。
+  # B32: $2 の基点で、その run の診断区間の印（と nonce・witness・canary の記録）と pending を消す。python に頼らない。
   # 封印（seal.json）は消さない（LD-87）
   # LD-89 の (4): 消す前に、制御面・セッション・nonce・witness・pending のフォルダがリンク（シンボリックリンク・junction）で
   # ないことを確かめる。リンクがあれば、そのフォルダの中を消さずに BB_CLOSE_LINK を立てる（python 側の clear_dir_files と同じ扱い）
@@ -672,7 +672,7 @@ bb_close_base() {
 }
 
 bb_close_run() {
-  # B32 の本体: その実行の基点（BB_BASE）の窓を閉じる。BB_CLOSED に閉じた数、リンクがあれば BB_CLOSE_LINK
+  # B32 の本体: その実行の基点（BB_BASE）の診断区間を終える。BB_CLOSED に終えた数、リンクがあれば BB_CLOSE_LINK
   BB_CLOSE_LINK=
   BB_CLOSED=0
   bb_close_base "$1" "$BB_BASE"
@@ -729,8 +729,8 @@ bb_canary_fire() {
 }
 
 bb_window_close() {
-  # B32: 窓を閉じる（封印は残る。LD-87 の (5)）。制御面のフォルダにリンクがあれば、その中を消さずに止める（LD-89 の (4)）。
-  # 作業フォルダが見つからない実行も、ホーム側の基点で閉じる
+  # B32: 診断区間を終える（封印は残る。LD-87 の (5)）。制御面のフォルダにリンクがあれば、その中を消さずに止める（LD-89 の (4)）。
+  # 作業フォルダが見つからない実行も、ホーム側の基点で終える
   local run=$1
   bb_close_run "$run"
   if [ -n "$BB_CLOSE_LINK" ]; then

@@ -1812,8 +1812,8 @@ _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 
 def _entry_spelling(deps, run_id):
-    """next の命令の ENTRY（B01 の綴り）。窓の印の entry を使い、窓が無ければスクリプトの場所から求める
-    （窓が無いとき、フックは許可形を照合しない。inventory/inventory.py の entry_for と同じ扱い）。
+    """next の命令の ENTRY（B01 の綴り）。診断区間の印の entry を使い、診断区間が無ければスクリプトの場所から求める
+    （診断区間が無いとき、フックは許可形を照合しない。inventory/inventory.py の entry_for と同じ扱い）。
     命令に入れられない文字を含む綴りは None（next を出さない）"""
     _sid, win, _status = window.find_window_by_run(deps, run_id)
     if isinstance(win, dict) and isinstance(win.get("entry"), str):

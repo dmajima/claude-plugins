@@ -845,7 +845,7 @@ def candidates_path(deps, run_id):
 
 
 def entry_for(deps, run_id, state=None):
-    """next の命令の ENTRY（B01 の綴り）。窓の印の entry を使い、窓が無ければスクリプトの場所から求める（窓が無いとき
+    """next の命令の ENTRY（B01 の綴り）。診断区間の印の entry を使い、診断区間が無ければスクリプトの場所から求める（診断区間が無いとき
     フックは許可形を照合しない）。"""
     sid = state.get("session_id") if isinstance(state, dict) else None
     if schema.is_session_id(sid):

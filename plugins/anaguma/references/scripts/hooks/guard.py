@@ -1,22 +1,22 @@
-# anaguma の窓のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
+# anaguma の診断区間のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
 #   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer> --sid <session_id> --env-flags <B・E・BE・空>
 #     [--remain <締め切りの残りの秒>]
 # 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
-# - answer: AskUserQuestion の PostToolUse。窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask があるときだけ回答を
+# - answer: AskUserQuestion の PostToolUse。診断区間の中にあって、hook.jsonl に同じ tool_use_id の allow.ask があるときだけ回答を
 #   control/{sid}/answers/ に記録する（LD-86 の (1)・LD-95 の (2)。常に 0）
-# - window: 窓の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
-#   python の段で窓が開いていない（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）。
-#   サブエージェント（入力の最上位に agent_id）の Read・Grep・Glob は、窓の中は対象と作業フォルダの下だけを通し、封印のモードでは
+# - window: 診断区間の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
+#   python の段で診断区間の外にある（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）。
+#   サブエージェント（入力の最上位に agent_id）の Read・Grep・Glob は、診断区間の中は対象と作業フォルダの下だけを通し、封印のモードでは
 #   agent_id のある呼び出しを道具によらず止める（H-2・L-1。LD-131 の補い）
-# - canary: 窓を開く前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して窓を開く。LD-43）。pending が
+# - canary: 診断区間を始める前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して診断区間を始める。LD-43）。pending が
 #   当たったら、ENTRY の一致によらず control/{sid}/canary-seen/{プラグインのルートの SHA-256}.json も書く（LD-122 の (1)）
 # - シェルの道具は許可名の /2 の command_tools（core/surface.py の AllowTable）で扱う: 名前は Bash と PowerShell だけ（表に無い名前の
 #   シェルは表に無い道具と同じく止める）・tool_input の直下の鍵は input_keys の中だけ（LD-114 の (2)）
 # - 進捗の道具（許可名の progress_tools。LD-129 の (4)）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が許可名の progress_entrypoints
-#   （claude-desktop）のどれかと完全に同じときだけ、窓の中と封印のモードで通す。ほかの面では許可の一覧の外として止める（LD-133 の (A)・
+#   （claude-desktop）のどれかと完全に同じときだけ、診断区間の中と封印のモードで通す。ほかの面では許可の一覧の外として止める（LD-133 の (A)・
 #   x20 の M3。同じ名前の別の MCP のサーバの道具を、Desktop でない面で通さない）
 # - 締め切り（LD-121 の (3)）: --remain の残りより 3 秒短い予算（起動からの monotonic）を超えたら、許可の記録・回答の記録・witness・
-#   canary の記録を書かずに終える（窓の中は deny.deadline で止め、canary と回答の記録は書かずに通す）。判定の記録の行には判定に
+#   canary の記録を書かずに終える（診断区間の中は deny.deadline で止め、canary と回答の記録は書かずに通す）。判定の記録の行には判定に
 #   かかった時間（elapsed_ms）を残す（LD-121 の (5)）
 # 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy・askbind と、綴りの判定の netspell と、
 # 面の表と許可名の /2 の読み方の surface と、表示の文の接頭辞の names だけ（起動を速くする。2.2）
@@ -82,22 +82,22 @@ REMAIN_MAX_S = 60
 
 # 理由文と標準エラーの行の頭は表示の文の接頭辞（names.DISPLAY_PREFIX。guard.sh・seal.sh の先頭の変数の名前と同じ）
 CANARY_MESSAGE = names.DISPLAY_PREFIX + "フックの自己確認です。想定どおり止めました"
-DENY_HEAD = names.DISPLAY_PREFIX + "診断の窓の中なので止めました（"
+DENY_HEAD = names.DISPLAY_PREFIX + "診断区間の中なので止めました（"
 # 1 行目の末尾: 利用者の操作が要らないことを書く。止められたのが手順の外の呼び出しなら診断はそのまま続き、手順の
 # 中の呼び出しなら、スキルが理由文を示して実行を終える（orchestrator-audit の envelope.md の 2 章）ので、「そのまま進みます」とは
 # 書かない（言い過ぎない）。guard.sh の guard_deny の 1 行目も同じ末尾（試験で一致を確かめる）
-DENY_TAIL = "）。窓の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
+DENY_TAIL = "）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
 # 理由文（REASONS）は利用者にも読める短い説明だけにし、詳細は判定の記録（hook.jsonl）の符号に任せる。許可形の命令を書かない
 # （LD-56 の (1)）。モデルが呼び直しの形を知る必要がある止め（deny.agent_background。Agent の run_in_background の 1 つの欄の形。
 # スキルの文に既にある。LD-130 の (4)・LD-131 の (1)）だけ、その形を MODEL_HINTS の 2 行目に分けて書く
 REASONS = {
     "deny.input_limit": "フックの入力が上限（256 KiB）を超えています",
     "deny.parse_error": "フックの入力を読めません",
-    "deny.edit_family": "Edit・MultiEdit・NotebookEdit は窓の中では常に止めます",
-    "deny.not_allowed": "この道具は窓の中で使える道具の一覧にありません",
+    "deny.edit_family": "Edit・MultiEdit・NotebookEdit は診断区間の中では常に止めます",
+    "deny.not_allowed": "この道具は診断区間の中で使える道具の一覧にありません",
     "deny.bash_form": "シェルの道具の命令が許可形と一致しません",
     "deny.probe_args": "probe run の道具の入力（timeout・背景の実行）が許可の形と一致しません",
-    "deny.canary": "窓の中では自己確認の命令を使いません",
+    "deny.canary": "診断区間の中では自己確認の命令を使いません",
     "deny.nonce_unknown": "probe run の nonce の発行の記録がありません（期限切れ・消費済み・計画の不一致を含みます）",
     "deny.nonce_used": "probe run の nonce は使い捨てです（同じ nonce の witness が既にあります）",
     "deny.witness_write": "probe run の witness を書けません",
@@ -105,17 +105,17 @@ REASONS = {
     # 止める綴りの一覧（区切りが 2 つ続く形・NT の名前空間の接頭辞・/net の自動マウントの場所・~ で始まる綴りなど）は
     # references/safety/window.md と path_fields_ok の注記にあり、理由文には書かない
     "deny.network_path": "パスの欄が、ネットワークや装置の場所を指す綴りか、文字列ではありません",
-    "deny.other_run": "窓を開いた実行と違う実行 ID の命令です",
+    "deny.other_run": "診断区間を始めた実行と違う実行 ID の命令です",
     # H-2（LD-131 の補い）: 理由文に場所の一覧や許可の形は書かない（LD-56 の (1)）
     "deny.agent_read_scope": "サブエージェントの読み取り（Read・Grep・Glob）のパスが、診断の対象と作業フォルダの外です（リンクの先が外のもの・"
                              "範囲を決められないものを含みます）",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
-    "deny.agent_background": "Agent の run_in_background の値が、窓の中で使える形ではありません",
+    "deny.agent_background": "Agent の run_in_background の値が、診断区間の中で使える形ではありません",
     "deny.ask_answers": "AskUserQuestion の入力に回答の欄（answers・annotations）があります（回答は利用者が選びます）",
     "deny.ask_fields": "AskUserQuestion の入力に、許可する欄（問と選択肢の欄の一覧）の外の欄があるか、形が違います",
     "deny.skill": "Skill の名前が許可名と一致しません",
     "deny.base_mismatch": "HOME と python の段のホーム側の基点が食い違っています",
-    "deny.marker_missing": "python の段で窓の印を読み直せません",
+    "deny.marker_missing": "python の段で診断区間の印を読み直せません",
     "deny.internal": "フックの判定で想定外の失敗がありました",
     # LD-114 の (2)・LD-121（13-desktop-contracts の 4.9 の O2 が決める符号）
     "deny.input_keys": "シェルの道具の入力に、許可名の一覧（input_keys）の外の欄があります",
@@ -134,7 +134,7 @@ STOP_LINE_CODES = frozenset((
     "deny.nonce_unknown", "deny.nonce_used", "deny.witness_write",
     "deny.input_limit", "deny.parse_error", "deny.base_mismatch", "deny.marker_missing", "deny.internal", "deny.deadline",
 ))
-# 停止ファイルの行を足さない無害な止め（読み取りの範囲・欄の形・名前の不一致・Edit 系・窓の中の自己確認の命令。送信の恐れのある
+# 停止ファイルの行を足さない無害な止め（読み取りの範囲・欄の形・名前の不一致・Edit 系・診断区間の中の自己確認の命令。送信の恐れのある
 # 道具を動かしていない）。どちらの集合にも無い符号は、行を足す側に倒す（試験が REASONS の符号を 2 つの集合に分け切っていることを
 # 確かめる）
 QUIET_DENY_CODES = frozenset((
@@ -145,21 +145,21 @@ QUIET_DENY_CODES = frozenset((
 # guard.sh の guard_deny と同じ形
 STOP_LINE = "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: %s/control/STOP（このセッションだけなら %s/control/%s/STOP）"
 OUTSIDE_LINES = {
-    "pass.no_window": names.DISPLAY_PREFIX + "窓の印が見つからないので、窓の外として扱います",
-    "pass.marker_invalid": names.DISPLAY_PREFIX + "窓の印が読めないか壊れているので、窓の外として扱います",
-    "pass.expired": names.DISPLAY_PREFIX + "窓の期限が切れているので、窓の外として扱います",
+    "pass.no_window": names.DISPLAY_PREFIX + "診断区間の印が見つからないので、診断区間の外として扱います",
+    "pass.marker_invalid": names.DISPLAY_PREFIX + "診断区間の印が読めないか壊れているので、診断区間の外として扱います",
+    "pass.expired": names.DISPLAY_PREFIX + "診断区間の期限が切れているので、診断区間の外として扱います",
 }
 # 封印と /clear の持ち越しで止めたときの 2 行目（guard.sh の guard_seal_deny・guard_clear_deny・guard_no_session と同じ）。新しい
 # セッションの作り方（CLI は起動し直し・Claude Desktop は新しい会話）だけを書き、解除の方法・命令は書かない
 NEW_SESSION_LINE = "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）"
 # LD-87 の (2): 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。解除の方法・命令は書かない）
 SEAL_LINES = (names.DISPLAY_PREFIX + "診断の後のセッションのため止めました（封印）", NEW_SESSION_LINE)
-# LD-132 の補い（M-1 の (b)）: 窓の印も封印も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
+# LD-132 の補い（M-1 の (b)）: 診断区間の印も封印も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
 # 持ち越しの記録（制御面の clear-handoff/ended）で止めたときの符号と 2 行の固定の文。判定は guard.sh の bash の段だけが行う（guard_clear_handoff・
 # guard_clear_deny。hook.jsonl には残らない）。文書と試験が使う。解除の方法・命令は書かない
 CLEAR_HANDOFF_CODE = "deny.clear_handoff"
 CLEAR_HANDOFF_LINES = (
-    names.DISPLAY_PREFIX + "同じ作業フォルダで、診断の窓か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）",
+    names.DISPLAY_PREFIX + "同じ作業フォルダで、診断区間か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）",
     NEW_SESSION_LINE,
 )
 # 封印のモードで通す bb.sh の命令（封印した実行の B31 だけ）
@@ -551,9 +551,9 @@ def glob_join_ok(path, pattern, base, windows=None):
 
 # ---- H-2・L-1（LD-131 の補い）: サブエージェントの読み取りの範囲 ----
 # 背景で動くサブエージェントの道具の呼び出しには、入力の最上位に agent_id・agent_type が入る（メインのモデルの呼び出しには無い。vchecks/H）。
-# 窓の中のサブエージェントの Read・Grep・Glob は、パスの欄を実体パスに解き、窓の印の target_realpath か、その実行の作業フォルダ（窓の印の
+# 診断区間の中のサブエージェントの Read・Grep・Glob は、パスの欄を実体パスに解き、診断区間の印の target_realpath か、その実行の作業フォルダ（診断区間の印の
 # work.root。packet・inbox・workspace がある所）の下のときだけ通す（LD-88 の文字列の検査の後）。封印のモードでは、agent_id のある呼び出しを
-# 道具によらず止める（窓を閉じた後も動くサブエージェント。L-1）
+# 道具によらず止める（診断区間を終えた後も動くサブエージェント。L-1）
 AGENT_READ_TOOLS = ("Read", "Grep", "Glob")
 # 範囲の判定に使う値の長さの上限（文字。サブエージェントのパスの欄はふつう短い。超えたら止める）
 SCOPE_TEXT_MAX = 4096
@@ -573,7 +573,7 @@ GATE_NAME = GATE_RELATIVE[-1]
 
 def subagent_call(data):
     """H-2・L-1: 入力の最上位に agent_id があるか（null でない値。空でない文字列のほか、形の違う値も止める側に倒す）。メインのモデルの
-    呼び出しには agent_id の鍵が無い（vchecks/H）。tool_input の中の鍵は見ない（モデルが書ける。bash の段は入れ子の鍵の綴りでも、窓の中は
+    呼び出しには agent_id の鍵が無い（vchecks/H）。tool_input の中の鍵は見ない（モデルが書ける。bash の段は入れ子の鍵の綴りでも、診断区間の中は
     python の段に回し、封印のモードは止める）"""
     return isinstance(data, dict) and data.get("agent_id") is not None
 
@@ -605,7 +605,7 @@ def _scope_join(value, cwd, windows):
 
 
 def _scope_roots(win, windows):
-    """(字句の根の並び, 実体の根の並び)。窓の印の target_realpath と work.root（どちらも絶対パスで、制御文字とネットワークの綴りの無い文字列）
+    """(字句の根の並び, 実体の根の並び)。診断区間の印の target_realpath と work.root（どちらも絶対パスで、制御文字とネットワークの綴りの無い文字列）
     から作る。字句の根は綴りを字句どおりに整えたものと実体パス、実体の根は実体パス。どちらかが無い・使えないときは None（止める）"""
     if not isinstance(win, dict):
         return None
@@ -795,7 +795,7 @@ def agent_read_texts(tool, tool_input, cwd, windows=None):
 
 def agent_read_ok(tool, tool_input, cwd, win, windows=None, plugin_root=None):
     """H-2（LD-131 の補い）: サブエージェントの Read・Grep・Glob を通してよいか（ネットワークの綴りの検査〔path_fields_ok〕の後に呼ぶ）。
-    範囲を確かめる絶対パス（agent_read_texts）のすべてが、窓の印の target_realpath か work.root の下（字句どおりに整えた綴りと、realpath で
+    範囲を確かめる絶対パス（agent_read_texts）のすべてが、診断区間の印の target_realpath か work.root の下（字句どおりに整えた綴りと、realpath で
     解いた実体パスの両方で）か、関門の文書（plugin_root の下の references/verify/gate.md。実体パスの完全一致。フォルダは通さない）の
     ときだけ真。target_realpath が無い（B05 の前）ときは偽（関門の文書も通さない）"""
     windows = (os.name == "nt") if windows is None else windows
@@ -810,7 +810,7 @@ def agent_read_ok(tool, tool_input, cwd, win, windows=None, plugin_root=None):
 
 
 def _below_spelling(file_path, area):
-    """file_path の綴りが area（窓の印の work.inbox・work.workspace）の綴りの配下か（文字列だけ。Windows は os.path.normcase で
+    """file_path の綴りが area（診断区間の印の work.inbox・work.workspace）の綴りの配下か（文字列だけ。Windows は os.path.normcase で
     大文字小文字と区切りの / と \\ をそろえる）。area がネットワークの綴りなら不可"""
     if not isinstance(area, str) or not area or network_spelling(area) or _has_control(area):
         return False
@@ -819,7 +819,7 @@ def _below_spelling(file_path, area):
 
 
 def usable_session_id(sid):
-    """窓の鍵に使える session_id（0.2 の形で「.」で始まらない。「.」で始まるフォルダは hooks.json の走査に掛からない）"""
+    """診断区間の鍵に使える session_id（0.2 の形で「.」で始まらない。「.」で始まるフォルダは hooks.json の走査に掛からない）"""
     return schema.is_session_id(sid) and not sid.startswith(".")
 
 
@@ -917,7 +917,7 @@ def read_input(stream):
 
 
 def parse_input(raw, sid):
-    """3.3 の窓の中の 1・2。(入力, None) か (None, 6.4 の符号)"""
+    """3.3 の診断区間の中の 1・2。(入力, None) か (None, 6.4 の符号)"""
     if raw is None:
         return None, "deny.input_limit"
     try:
@@ -948,9 +948,9 @@ def shows_stop_line(code):
 
 
 def deny_lines(reason, deps, sid, code=None):
-    """止めたときの理由文: 止めた理由と固定の文「窓の中で使えるのは bb.sh 経由だけ」と利用者の操作が要らないことの 1 行、呼び直しの
+    """止めたときの理由文: 止めた理由と固定の文「診断区間の中で使えるのは bb.sh 経由だけ」と利用者の操作が要らないことの 1 行、呼び直しの
     形がある止め（MODEL_HINTS）ではその形の 1 行、送信の恐れのある止めと判定の失敗（shows_stop_line）では停止ファイルの場所の行
-    （STOP_LINE）。許可形の命令（窓を閉じる命令を含む）は書かない（LD-56 の (1)）"""
+    （STOP_LINE）。許可形の命令（診断区間を終える命令を含む）は書かない（LD-56 の (1)）"""
     lines = [DENY_HEAD + reason + DENY_TAIL]
     if code in MODEL_HINTS:
         lines.append(MODEL_HINTS[code])
@@ -995,7 +995,7 @@ def log_decision(deps, sid, tool, decision, command=None, tool_use_id=None, budg
         decision.lines.append(names.DISPLAY_PREFIX + "フックの判定の記録（hook.jsonl）を書けませんでした（判定は変えていません）")
 
 
-# ---- 窓の中の判定（3.3 の 4〜9）----
+# ---- 診断区間の中の判定（3.3 の 4〜9）----
 
 
 def _components_ok(base, directory):
@@ -1079,8 +1079,8 @@ def agent_check(tool_input, allow):
     - deny.agent_background: そのうえで run_in_background が、欄が無い・真偽値の false・文字列の "false" のどれでもない（true・
       "true"・"False"・数・null など。LD-131 の (1)。LD-56 の (4) と LD-130 の (1) を改めた形）。この照らしは、もう前景を約束
       しない（欄が無いと、対話のセッションでも -p でも背景で動く）。スキルが求めない形を見分ける印である。背景で動く
-      サブエージェントの道具の呼び出しにもフックが掛かるので、窓の中は許可の一覧と読み取りの範囲（対象と作業フォルダの下。
-      agent_read_ok）、窓の後は封印（LD-87）でサブエージェントの呼び出しを道具によらず止める（LD-131 の補いの L-1）。
+      サブエージェントの道具の呼び出しにもフックが掛かるので、診断区間の中は許可の一覧と読み取りの範囲（対象と作業フォルダの下。
+      agent_read_ok）、診断区間の後は封印（LD-87）でサブエージェントの呼び出しを道具によらず止める（LD-131 の補いの L-1）。
       真偽値の true（背景の要求）は、スキルが一度も求めない形なので通さない"""
     if not isinstance(tool_input, dict) or not set(tool_input) <= allow.agent_input_keys:
         return "deny.agent"
@@ -1153,7 +1153,7 @@ def bash_home(env, windows=None):
 
 def base_mismatch(deps):
     """LD-56 の (5): bash の段が使うホームの基点（bash_home。LD-120 の (1) の規則）と、python の段のホーム側の基点（Windows は
-    USERPROFILE）が食い違うか。bash の段がホームを確かめられないときは比べない（bash の段は窓の外として通す）"""
+    USERPROFILE）が食い違うか。bash の段がホームを確かめられないときは比べない（bash の段は診断区間の外として通す）"""
     home = bash_home(deps.env)
     if home is None:
         return False
@@ -1227,7 +1227,7 @@ def shell_input(tool, tool_input, allow):
 def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
     """3.3 の 7（シェルの道具。Bash・PowerShell）。(判定, 命令の文字列か None)。command の欄は tool_input の
     直下にちょうど 1 回だけ（入れ子の command は止める。LD-56 の (6)）、直下の鍵は input_keys の中だけ（LD-114 の (2)）。
-    B32 は窓の印の run_id と一致するときだけ（LD-56 の (1)）"""
+    B32 は診断区間の印の run_id と一致するときだけ（LD-56 の (1)）"""
     tool = data["tool_name"]
     tool_input = data.get("tool_input")
     command, failure = shell_input(tool, tool_input, allow)
@@ -1244,8 +1244,8 @@ def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
         return Decision(0, "allow.close"), command
     if form_id == allow.canary_form[0]:
         return _deny("deny.canary", deps, sid), command
-    # LD-94 の (2): 窓の中の bb.sh の命令（B04〜B31）は、--run が窓の印の run_id と一致するときだけ通す
-    # （別のセッションの実行を閉じる・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて）
+    # LD-94 の (2): 診断区間の中の bb.sh の命令（B04〜B31）は、--run が診断区間の印の run_id と一致するときだけ通す
+    # （別のセッションの実行を終える・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて）
     if option_values(rest).get("--run") != win.get("run_id"):
         return _deny("deny.other_run", deps, sid), command
     if form_id == allow.probe_form_id:
@@ -1268,7 +1268,7 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
     """LD-87 の (2): 封印のモードの判定（guard.sh の guard_sealed と同じ規則）。(判定, 命令の文字列か None)。
     通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・進捗の道具（フックの環境の入口の値が progress_entrypoints の
     ときだけ。LD-133 の (A)）・AskUserQuestion（回答の欄と許可する欄の一覧の検査つき）と、封印した実行の B31 だけ。ほかは SEAL_LINES で
-    止める。L-1（LD-131 の補い）: 入力の最上位に agent_id がある呼び出し（窓を閉じた後も動くサブエージェント）は、道具によらず止める"""
+    止める。L-1（LD-131 の補い）: 入力の最上位に agent_id がある呼び出し（診断区間を終えた後も動くサブエージェント）は、道具によらず止める"""
     denied = Decision(2, "deny.sealed", list(SEAL_LINES))
     if subagent_call(data):
         return denied, None
@@ -1328,7 +1328,7 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
         return decision
     win, status = window.read_window(deps, sid)
     if status != window.STATUS_OK and window.is_sealed(deps, sid):
-        # LD-87 の (2): 窓が開いていない（印が無い・壊れた・期限切れ）間は、封印があれば封印のモード
+        # LD-87 の (2): 診断区間の外にある（印が無い・壊れた・期限切れ）間は、封印があれば封印のモード
         decision, command = decide_sealed(data, sid, deps, plugin_root, allow)
         decision = _within_budget(decision, deps, sid, budget)
         log_decision(deps, sid, tool, decision, command, tool_use_id, budget)
@@ -1403,7 +1403,7 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
     return decision
 
 
-# ---- 窓を開く前の自己確認（guard.py --phase canary）----
+# ---- 診断区間を始める前の自己確認（guard.py --phase canary）----
 
 _ATTENDED = re.compile(r"[A-Za-z0-9]{0,8}")
 
@@ -1439,8 +1439,8 @@ def write_canary_seen(deps, sid, run_id, plugin_root):
 
 
 def canary_parts(tool, tool_input, allow):
-    """B02 の形の命令の (ENTRY, run_id, nonce, 命令の文字列) か None（ENTRY の一致は見ない。窓の前の自己確認なので、鍵の一覧の
-    照らし〔窓の中の規則〕は当てない。今の CLI の canary の段と同じく command の欄だけを見る）"""
+    """B02 の形の命令の (ENTRY, run_id, nonce, 命令の文字列) か None（ENTRY の一致は見ない。診断区間の前の自己確認なので、鍵の一覧の
+    照らし〔診断区間の中の規則〕は当てない。今の CLI の canary の段と同じく command の欄だけを見る）"""
     field = allow.field(tool, "command") or "command"
     command = tool_input.get(field) if isinstance(tool_input, dict) else None
     parts = split_command(command)
@@ -1453,7 +1453,7 @@ def canary_parts(tool, tool_input, allow):
 def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=None):
     """B02 の形で pending があり run_id が一致して期限内なら、ENTRY の一致によらず canary-seen を書き（LD-122 の (1)）、ENTRY が
     フックの CLAUDE_PLUGIN_ROOT の bb.sh と一致すれば canary.json を書いて止める（同じルートの古い実行の記録は置き換える）。
-    それ以外は通す（窓の外）。入力の上限・読めない入力は窓の中と同じく止める。予算を超えたら何も書かずに通す（LD-121 の (2)(3)）"""
+    それ以外は通す（診断区間の外）。入力の上限・読めない入力は診断区間の中と同じく止める。予算を超えたら何も書かずに通す（LD-121 の (2)(3)）"""
     budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
@@ -1474,7 +1474,7 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
         return Decision(0, "pass.deadline")
     seen = write_canary_seen(deps, sid, run_id, plugin_root)
     if not entry_matches(entry, plugin_root, allow.entry_relative):
-        # ほかの写しのプラグインの bb.sh を指す命令（canary-seen だけを残す。B03 が 2 つ以上を数えたら窓を開かない）
+        # ほかの写しのプラグインの bb.sh を指す命令（canary-seen だけを残す。B03 が 2 つ以上を数えたら診断区間を始めない）
         return passed
     decision = Decision(2, "deny.canary", [CANARY_MESSAGE])
     record = {
@@ -1503,7 +1503,7 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
         safe_io.ensure_dir(paths.session_dir(deps, sid), roots)
         safe_io.write_json(paths.canary_path(deps, sid), record, roots)
     except Exception:
-        decision.lines.append(names.DISPLAY_PREFIX + "自己確認の記録（canary.json）を書けませんでした（窓は開きません）")
+        decision.lines.append(names.DISPLAY_PREFIX + "自己確認の記録（canary.json）を書けませんでした（診断区間は始まりません）")
     log_decision(deps, sid, tool, decision, command, data.get("tool_use_id"), budget)
     return decision
 
@@ -1512,7 +1512,7 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
 
 
 def ask_pre_allowed(deps, sid, tool_use_id):
-    """LD-95 の (2): そのセッションの hook.jsonl に、同じ tool_use_id の AskUserQuestion の allow.ask（PreToolUse の窓の中の判定）が
+    """LD-95 の (2): そのセッションの hook.jsonl に、同じ tool_use_id の AskUserQuestion の allow.ask（PreToolUse の診断区間の中の判定）が
     あるか。記録が無い・読めない（リンク・上限を超える大きさを含む）ときは False（記録しない側に倒す。PreToolUse が打ち切られた・
     素通りした呼び出しの回答を記録しない）"""
     try:
@@ -1552,7 +1552,7 @@ def _answers_of(data):
 
 
 def decide_answer(raw, sid, deps, budget=None):
-    """LD-86 の (1): AskUserQuestion の PostToolUse。そのセッションの窓が開いていて、hook.jsonl に同じ tool_use_id の allow.ask
+    """LD-86 の (1): AskUserQuestion の PostToolUse。そのセッションが診断区間の中にあって、hook.jsonl に同じ tool_use_id の allow.ask
     （PreToolUse の判定。LD-95 の (2)）があるときだけ、問の正規形の SHA-256・選ばれた回答
     （選択肢の label と一致すればその label、一致しなければ other と自由記入の SHA-256）・tool_use_id・時刻を
     control/{sid}/answers/{tool_use_id}.json に書く（askbind.build_record・write_record。safe_io の規則）。自由記入と問の本文は

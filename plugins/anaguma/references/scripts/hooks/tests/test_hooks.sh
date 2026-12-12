@@ -34,7 +34,7 @@ TH_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
 TH_NEW_SESSION_LINE='新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）'
 TH_STOP_NOTE='送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: '
 # 止めたときの 1 行目の末尾（guard.py の DENY_TAIL・guard.sh の guard_deny と同じ。利用者の操作が要らないことを書く）
-TH_DENY_TAIL='）。窓の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）'
+TH_DENY_TAIL='）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）'
 
 # ---- 場所 ----
 th_self=${BASH_SOURCE[0]}
@@ -387,7 +387,7 @@ th_now() {
 }
 
 th_fresh_window() {
-  # 期限の内側の窓（作成 10 秒前・期限 1,000 秒後）。$1 python（省略は引数の python。無ければ偽の python）
+  # 期限の内側の診断区間（作成 10 秒前・期限 1,000 秒後）。$1 python（省略は引数の python。無ければ偽の python）
   # $2 session_id（省略は TH_SID）
   th_now
   th_write_window "${1:-${TH_PY_NATIVE:-$TH_FAKEPY}}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))" "${2:-$TH_SID}"
@@ -512,8 +512,8 @@ while [[ $th_rest == *'"matcher"'* ]]; do
   th_pre_n=$((th_pre_n + 1))
 done
 th_result hk-cmd-006 "$(case $th_hooks_content in *mcp__workspace__bash* | *split*) printf ' 分かれた形の段が残った' ;; esac; [ "$th_pre_n" = 1 ] && [[ $th_pre_seg == *'"matcher": "*"'* ]] || printf ' PreToolUse の項目が matcher * の 1 つでない（%s 個）' "$th_pre_n")"
-# LD-133 の (A): 一段目が走査する印（PreToolUse は窓の印・封印・pending・/clear の持ち越しの記録、SessionEnd は封印と窓の印、SessionStart は
-# 終わった封印・封印・窓の印・持ち越しの記録。錨は無い）
+# LD-133 の (A): 一段目が走査する印（PreToolUse は診断区間の印・封印・pending・/clear の持ち越しの記録、SessionEnd は封印と診断区間の印、SessionStart は
+# 終わった封印・封印・診断区間の印・持ち越しの記録。錨は無い）
 th_scan_of "$TH_CMD_PRE"
 th_scan_pre=$TH_TEXT
 th_scan_of "$TH_CMD_END"
@@ -528,7 +528,7 @@ th_result hk-cmd-005 "$(for th_c in "$TH_CMD_PRE" "$TH_CMD_POST" "$TH_CMD_END" "
 th_result hk-cmd-002 "$(case $TH_CMD_END in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" end; fi; done; exit 0') ;; *) printf ' SessionEnd の command の形が違う' ;; esac)"
 th_result hk-cmd-003 "$(case $TH_CMD_START in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" start; fi; done; exit 0') ;; *) printf ' SessionStart の command の形が違う' ;; esac)"
 
-# ======== O: 窓の外（印も pending も無い）。入力を読まず・出力せず 0（PATH が空でも）========
+# ======== O: 診断区間の外（印も pending も無い）。入力を読まず・出力せず 0（PATH が空でも）========
 th_make_home
 TH_RUNNER=hook
 th_outside_inputs() {
@@ -557,7 +557,7 @@ th_bash_input 'rm -rf /'
 th_check hk-o-nohome 0 - '' -HOME
 th_check hk-o-nohome-nopath 0 - '' -HOME PATH=
 th_check hk-o-noroot 0 - '' -CLAUDE_PLUGIN_ROOT PATH=
-th_result hk-o-nofiles "$([ -e "$TH_BASE" ] && printf ' 窓の外で状態のフォルダができた')"
+th_result hk-o-nofiles "$([ -e "$TH_BASE" ] && printf ' 診断区間の外で状態のフォルダができた')"
 mkdir -p -- "$TH_BASE/control/$TH_SID_OTHER" "$TH_BASE/pending"
 : >"$TH_BASE/control/$TH_SID_OTHER/window.json"
 chmod 000 "$TH_BASE/control" "$TH_BASE/pending" 2>/dev/null
@@ -571,17 +571,17 @@ fi
 chmod 700 "$TH_BASE/control" "$TH_BASE/pending" 2>/dev/null
 rm -rf -- "$TH_BASE/control" "$TH_BASE/pending"
 
-# ======== S: ほかのセッションの印があるとき（自分には窓の外）========
+# ======== S: ほかのセッションの印があるとき（自分には診断区間の外）========
 th_make_home
 th_fresh_window "" "$TH_SID_OTHER"
 th_bash_input 'rm -rf /'
 th_check hk-s-other-session 0 - ''
 th_check hk-s-other-session-nopath 0 - '' PATH=
-# LD-98 の (2): 先頭の鍵で取れなくても、最上位にちょうど 1 回ある鍵から取る（自分の印も封印も無いので窓の前として通す）
+# LD-98 の (2): 先頭の鍵で取れなくても、最上位にちょうど 1 回ある鍵から取る（自分の印も封印も無いので診断区間の前として通す）
 th_raw '{"tool_name":"Bash","session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"}}'
 th_check hk-s-sid-not-first 0 - ''
 # LD-100 の (3): session_id を使えない（形が違う・長すぎる・「.」で始まる・無い）PreToolUse は、封印の有無によらず止める
-# （この節は別のセッションの窓の印があるので hooks.json が guard.sh を起動する。どのセッションの記録かを決められない）
+# （この節は別のセッションの診断区間の印があるので hooks.json が guard.sh を起動する。どのセッションの記録かを決められない）
 TH_NO_SID_MSG='session_id を使えず'
 th_input Bash '{"command":"x"}' 'a/b'
 th_check hk-s-sid-slash 2 "$TH_NO_SID_MSG" ''
@@ -599,11 +599,11 @@ th_check hk-s-sid-dotdot 2 "$TH_NO_SID_MSG" ''
 th_raw '{"tool_name":"Read","tool_input":{"file_path":"x"}}'
 th_check hk-s-no-sid-other-window 2 "$TH_NO_SID_MSG" ''
 th_result hk-s-nofiles "$([ -e "$TH_BASE/control/$TH_SID" ] && printf ' 自分の制御面のフォルダができた')"
-# LD-98 の (2): 最上位の鍵から取った session_id で、自分の窓の中として判定する。入れ子・2 回の session_id からは取らない
+# LD-98 の (2): 最上位の鍵から取った session_id で、自分の診断区間の中として判定する。入れ子・2 回の session_id からは取らない
 th_fresh_window
 th_raw '{"tool_name":"Bash","session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"},"tool_use_id":"toolu_test"}'
-th_pycheck hk-s-sid-not-first-window 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
-# LD-100 の (3): 自分の窓が開いていても、session_id を使えない（入れ子だけ・2 回・先頭 4 KB の外）PreToolUse は止める
+th_pycheck hk-s-sid-not-first-window 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
+# LD-100 の (3): 自分のセッションが診断区間の中にあっても、session_id を使えない（入れ子だけ・2 回・先頭 4 KB の外）PreToolUse は止める
 #（封印の有無によらない。止めた行は python の段を起動しないので hook.jsonl は増えない）
 th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /","session_id":"'"$TH_SID"'"}}'
 th_check hk-s-sid-nested 2 "$TH_NO_SID_MSG" -
@@ -618,8 +618,8 @@ th_check hk-s-no-sid-window-read 2 "$TH_NO_SID_MSG" -
 th_raw '{"tool_name":"Bash","tool_input":{"command":"bash \"'"$TH_ENTRY"'\" window close --run '"$TH_RUN"'"}}'
 th_check hk-s-no-sid-window-b32 2 "$TH_NO_SID_MSG" -
 th_raw '{"tool_name":"Bash","x":{"y":"z"},"session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"},"tool_use_id":"toolu_test"}'
-th_pycheck hk-s-sid-after-object 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
-# LD-100 の (3): PostToolUse（回答の記録）は今のまま（session_id を使えなければ窓の外として通し、記録しない）
+th_pycheck hk-s-sid-after-object 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
+# LD-100 の (3): PostToolUse（回答の記録）は今のまま（session_id を使えなければ診断区間の外として通し、記録しない）
 TH_CMD=$TH_CMD_POST
 th_raw '{"tool_name":"AskUserQuestion","hook_event_name":"PostToolUse","tool_input":{"questions":[],"session_id":"'"$TH_SID"'"}}'
 th_check hk-s-sid-nested-post 0 'session_id を取り出せません' -
@@ -629,7 +629,7 @@ th_raw '{"tool_name":"AskUserQuestion","tool_input":{"questions":[{"question":"'
 th_check hk-s-sid-beyond-4k-post 0 'session_id を取り出せません' -
 th_result hk-s-no-sid-post-record "$([ -e "$TH_BASE/control/$TH_SID/answers" ] && printf ' session_id を使えない回答を記録した')"
 TH_CMD=$TH_CMD_PRE
-# LD-100 の (3): 窓の印も封印も無く、pending（canary の待ち）だけがあるときも、session_id を使えなければ止める
+# LD-100 の (3): 診断区間の印も封印も無く、pending（canary の待ち）だけがあるときも、session_id を使えなければ止める
 th_make_home
 th_write_pending "$TH_RUN" "$TH_NONCE"
 th_raw '{"tool_name":"Bash","tool_input":{"command":"rm -rf /"}}'
@@ -640,7 +640,7 @@ th_bash_input 'rm -rf /'
 th_check hk-s-pending-own-sid 0 - -
 rm -rf -- "$TH_BASE/pending"
 
-# ======== C: 窓を開く前の自己確認（B02 を止めて canary.json に記録する）========
+# ======== C: 診断区間を始める前の自己確認（B02 を止めて canary.json に記録する）========
 th_make_home
 th_canary_reset() {
   rm -rf -- "$TH_BASE/control" "$TH_BASE/pending"
@@ -679,7 +679,7 @@ th_canary_reset
 th_canary_row hk-c-env 2 'フックの自己確認です' '"env_flags":"E"' "ENV=$TH_EMPTY_ENV"
 th_canary_reset
 th_canary_row hk-c-both 2 'フックの自己確認です' '"env_flags":"BE"' "BASH_ENV=$TH_EMPTY_ENV" "ENV=$TH_EMPTY_ENV"
-# LD-56 の (2): 環境の関数・SHELLOPTS・BASHOPTS・PS4 も記録に残り、B03 は窓を開かない
+# LD-56 の (2): 環境の関数・SHELLOPTS・BASHOPTS・PS4 も記録に残り、B03 は診断区間を始めない
 th_canary_reset
 th_canary_row hk-c-func 2 'フックの自己確認です' '"env_flags":"F"' '+BASH_FUNC_th_probe%%=() { :; }'
 th_canary_reset
@@ -690,7 +690,7 @@ th_canary_reset
 th_canary_row hk-c-ps4 2 'フックの自己確認です' '"env_flags":"P"' 'PS4=+ '
 th_canary_reset
 th_canary_row hk-c-all-flags 2 'フックの自己確認です' '"env_flags":"BEFSOP"' "BASH_ENV=$TH_EMPTY_ENV" "ENV=$TH_EMPTY_ENV" '+BASH_FUNC_th_probe%%=() { :; }' '+SHELLOPTS=braceexpand:hashall:interactive-comments' '+BASHOPTS=extglob' 'PS4=+ '
-# exec を差し替える関数があると hooks.json の段が guard.sh を起動できない（記録が無いので B03 は窓を開かない）
+# exec を差し替える関数があると hooks.json の段が guard.sh を起動できない（記録が無いので B03 は診断区間を始めない）
 th_canary_reset
 th_check hk-c-exec-hijacked 0 '' '' '+BASH_FUNC_exec%%=() { builtin exit 0; }'
 th_canary_file
@@ -744,7 +744,7 @@ th_write_venv_json "$TH_RUN" "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "0000000000
 th_check hk-c-cfg-mismatch 0 - ''
 th_result hk-c-cfg-mismatch-record "$([ -e "$TH_BASE/control/$TH_SID/canary.json" ] && printf ' canary.json ができた')"
 
-# ======== W: 窓の中 ========
+# ======== W: 診断区間の中 ========
 th_make_home
 th_fresh_window
 TH_RUNNER=hook
@@ -774,7 +774,7 @@ th_pycheck hk-w-ask-misplaced 2 '許可する欄' deny.ask_fields
 # 高速許可の名前の一部・前後（区切りの空白の照合）と Skill は python の段に回る
 for th_tool in Task Rea ReadX Glo Stop; do
   th_input "$th_tool" '{"file_path":"x"}'
-  th_pycheck "hk-w-notfast-$th_tool" 2 '窓の中で使えるのは bb.sh 経由だけ' deny.not_allowed
+  th_pycheck "hk-w-notfast-$th_tool" 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.not_allowed
 done
 th_input Skill '{"skill":"anaguma:audit-static"}'
 th_pycheck hk-w-skill-ok 0 - allow.skill
@@ -1067,7 +1067,7 @@ done
 th_pycheck hk-w-edit-no-stop 2 '!/control/STOP' deny.edit_family
 for th_tool in WebFetch WebSearch mcp__srv__tool CronCreate RemoteTrigger EnterWorktree Monitor TodoWrite TaskCreate BrandNewTool; do
   th_input "$th_tool" '{"x":1}'
-  th_pycheck "hk-w-deny-$th_tool" 2 '窓の中で使えるのは bb.sh 経由だけ' deny.not_allowed
+  th_pycheck "hk-w-deny-$th_tool" 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.not_allowed
 done
 th_input WebFetch '{"url":"x"}'
 th_pycheck hk-w-deny-no-command 2 '!window close' deny.not_allowed
@@ -1083,7 +1083,7 @@ th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
 th_pycheck hk-w-b31 0 - allow.form.B31
 th_bash_input "bash \"$TH_ENTRY\" ask record --run $TH_RUN --step approve --inbox answer-approve.json"
 th_pycheck hk-w-b12 0 - allow.form.B12
-# LD-94 の (2): 窓の中の B04〜B31 は、--run が窓の印の run_id と一致するときだけ通す（別の実行を閉じる・状態を動かす呼び出しを止める）
+# LD-94 の (2): 診断区間の中の B04〜B31 は、--run が診断区間の印の run_id と一致するときだけ通す（別の実行を終える・状態を動かす呼び出しを止める）
 th_bash_input "bash \"$TH_ENTRY\" preflight run --run $TH_RUN2"
 th_pycheck hk-w-b05-other-run 2 '違う実行 ID' deny.other_run
 th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN2"
@@ -1147,7 +1147,7 @@ th_i=0
 for th_form in "${TH_FORM_BAD[@]}"; do
   th_i=$((th_i + 1))
   th_bash_input "$th_form"
-  th_pycheck "hk-w-form-bad-$th_i" 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+  th_pycheck "hk-w-form-bad-$th_i" 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
 done
 th_bash_input "bash \"$TH_ENTRY\" canary fire --run $TH_RUN --nonce $TH_NONCE"
 th_pycheck hk-w-canary-inside 2 '自己確認の命令を使いません' deny.canary
@@ -1253,7 +1253,7 @@ th_pycheck hk-w-agent-missing 2 "$TH_A_DENY" deny.agent
 # LD-131 の (1)（LD-130 の (1)(5) を改めた形）: 欄と subagent_type が許可の形のまま、run_in_background が欄が無い・真偽値の false・
 # 文字列の "false" のどれでもない形は deny.agent_background（理由文に欄の形を書く。LD-130 の (4)）。鍵の一覧の外・subagent_type の
 # 違いは、run_in_background の形によらず deny.agent（先に判定する）
-TH_AB_DENY='Agent の run_in_background の値が、窓の中で使える形ではありません'
+TH_AB_DENY='Agent の run_in_background の値が、診断区間の中で使える形ではありません'
 # 呼び直す形（モデル向け）は 2 行目に分ける（guard.py の MODEL_HINTS）
 TH_AB_HINT='呼び直す形（モデル向け）: run_in_background は packet にあるときだけ引用符で囲まない JSON の真偽値の false で入れ'
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"anaguma:static-reviewer"}'
@@ -1274,7 +1274,7 @@ if th_has_python; then
   th_rest=${th_err#*$'\n'}
   th_l2=${th_rest%%$'\n'*}
   th_rest=${th_rest#*$'\n'}
-  th_result hk-w-agent-background-lines "$([[ $th_l1 == "anaguma: 診断の窓の中なので止めました（$TH_AB_DENY$TH_DENY_TAIL" && $th_l2 == "$TH_AB_HINT"* && -z $th_rest ]] || printf ' 理由文が 2 行の形でない（%s）' "${TH_ERR:0:300}")"
+  th_result hk-w-agent-background-lines "$([[ $th_l1 == "anaguma: 診断区間の中なので止めました（$TH_AB_DENY$TH_DENY_TAIL" && $th_l2 == "$TH_AB_HINT"* && -z $th_rest ]] || printf ' 理由文が 2 行の形でない（%s）' "${TH_ERR:0:300}")"
 fi
 th_input Agent '{"description":"d","prompt":"p","subagent_type":"anaguma:static-reviewer","run_in_background":"false","isolation":"worktree"}'
 th_pycheck hk-w-agent-order-key 2 "$TH_A_DENY" deny.agent
@@ -1305,7 +1305,7 @@ th_big_write 4194304
 TH_MAX_S=8
 th_pycheck hk-w-size-4mb 2 '上限（256 KiB）' deny.input_limit
 TH_MAX_S=
-# NUL（malformed）は止める（高速経路にも回さない）。窓の中の非 UTF-8 は python の段が読めないので止める
+# NUL（malformed）は止める（高速経路にも回さない）。診断区間の中の非 UTF-8 は python の段が読めないので止める
 printf '{"session_id":"%s","tool_name":"Read","tool_input":{"file_path":"x\0"}}' "$TH_SID" >"$TH_IN"
 th_check hk-w-nul 2 'NUL' -
 # bash の段の止め（判定の失敗）も、停止ファイルの行に作ると次の診断を始められないことを添える
@@ -1317,7 +1317,7 @@ th_input Edit '{"file_path":"x"}' "$TH_SID" 'D:/elsewhere'
 TH_RUN_CWD="$TH_TMP/cwd2"
 th_pycheck hk-w-cwd-changed 2 '常に止めます' deny.edit_family
 TH_RUN_CWD="$TH_TMP/cwd"
-# 窓を閉じる命令（B32）は、tool_input の直下の command がちょうど 1 回で印の run_id と一致するときだけ bash で通す
+# 診断区間を終える命令（B32）は、tool_input の直下の command がちょうど 1 回で印の run_id と一致するときだけ bash で通す
 TH_B32="bash \"$TH_ENTRY\" window close --run $TH_RUN"
 th_bash_input "$TH_B32"
 th_check hk-w-close-bash 0 - -
@@ -1362,26 +1362,26 @@ TH_MAX_S=
 th_input Bash "{\"description\":\"d\",\"command\":\"$TH_B32_JSON\"}"
 th_pycheck hk-w-close-description-first 0 - allow.close
 th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN2"
-th_pycheck hk-w-close-other-run 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_pycheck hk-w-close-other-run 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
 # 入れ子の command を B32 に見せる入力（レビューの指摘）: bash の段は通さず、python の段が止める
 th_input Bash "{\"command\":\"cat x\",\"x\":{\"command\":\"$TH_B32_JSON\"}}"
-th_pycheck hk-w-close-nested 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_pycheck hk-w-close-nested 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
 th_repeat 5000
 th_input Bash "{\"x\":{\"command\":\"$TH_B32_JSON\"},\"pad\":\"$TH_TEXT\",\"command\":\"cat x\"}"
-th_pycheck hk-w-close-nested-first 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_pycheck hk-w-close-nested-first 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
 th_input Bash "{\"x\":{\"tool_input\":{\"command\":\"$TH_B32_JSON\"}},\"pad\":\"$TH_TEXT\",\"command\":\"cat x\"}"
-th_pycheck hk-w-close-nested-tool-input 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_pycheck hk-w-close-nested-tool-input 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
 th_bash_input "$TH_B32 "
-th_pycheck hk-w-close-trailing 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_pycheck hk-w-close-trailing 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
 th_bash_input "bash \"$TH_ENTRY_OTHER\" window close --run $TH_RUN"
-th_pycheck hk-w-close-other-entry 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+th_pycheck hk-w-close-other-entry 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
 # 長い / の並びの ENTRY（bash の段の正規化が入力長の二乗にならず、上限の外は python の段が止める）
 TH_MAX_S=8
 for th_n in 900 3000; do
   th_repeat "$th_n"
   th_slashes=${TH_TEXT//a//}
   th_bash_input "bash \"/x${th_slashes}y/references/scripts/entry/bb.sh\" window close --run $TH_RUN"
-  th_pycheck "hk-w-close-slashes-$th_n" 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+  th_pycheck "hk-w-close-slashes-$th_n" 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
 done
 TH_MAX_S=
 th_msys_entry=
@@ -1391,7 +1391,7 @@ if [[ $TH_ENTRY =~ ^([A-Za-z]):/(.*)$ ]]; then
   th_check hk-w-close-msys-entry 0 - -
 fi
 
-# 期限（bash の段の時計を偽の date で動かす。N-1・N は窓の中、N+1 は窓の外）
+# 期限（bash の段の時計を偽の date で動かす。N-1・N は診断区間の中、N+1 は診断区間の外）
 th_now
 TH_EXP=$((TH_NOW + 1000))
 th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$TH_EXP"
@@ -1408,12 +1408,12 @@ th_check hk-w-expiry-max-age 0 '期限が切れています' -
 th_fresh_window
 if th_has_python; then
   th_set_mtime "$TH_BASE/control/$TH_SID/window.json" "$((TH_NOW + 1000))"
-  th_pycheck hk-w-future-mtime 0 '窓の外として扱います' pass.marker_invalid
+  th_pycheck hk-w-future-mtime 0 '診断区間の外として扱います' pass.marker_invalid
 fi
-# 印が壊れている・bash が読む欄が 1 つ欠けている → 窓の外（標準エラーに 1 行）
+# 印が壊れている・bash が読む欄が 1 つ欠けている → 診断区間の外（標準エラーに 1 行）
 th_fresh_window
 printf 'not json\n' >"$TH_BASE/control/$TH_SID/window.json"
-th_check hk-w-marker-broken 0 '窓の外として扱います' -
+th_check hk-w-marker-broken 0 '診断区間の外として扱います' -
 for th_field in python pyvenv_cfg pyvenv_cfg_sha256 created_epoch expires_epoch; do
   th_fresh_window
   th_marker=
@@ -1421,14 +1421,14 @@ for th_field in python pyvenv_cfg pyvenv_cfg_sha256 created_epoch expires_epoch;
   # 欄の名前を x_ 付きに変える（置換の // を使わず、%% と # で前後に分ける）
   th_key="\"$th_field\":"
   printf '%s"x_%s":%s' "${th_marker%%"$th_key"*}" "$th_field" "${th_marker#*"$th_key"}" >"$TH_BASE/control/$TH_SID/window.json"
-  th_check "hk-w-marker-no-$th_field" 0 "窓の印の欄（$th_field）が欠けています" -
+  th_check "hk-w-marker-no-$th_field" 0 "診断区間の印の欄（$th_field）が欠けています" -
 done
 rm -f -- "$TH_BASE/control/$TH_SID/window.json"
 mkdir -p -- "$TH_BASE/control/$TH_SID/window.json"
-# hooks.json はフォルダの印でも guard.sh を起動し（LD-92 の (3)。-e か -L）、読めない印は窓の外（1 行）。直接起動しても同じ
-th_check hk-w-marker-dir-hook 0 '窓の外として扱います' -
+# hooks.json はフォルダの印でも guard.sh を起動し（LD-92 の (3)。-e か -L）、読めない印は診断区間の外（1 行）。直接起動しても同じ
+th_check hk-w-marker-dir-hook 0 '診断区間の外として扱います' -
 TH_RUNNER=guard
-th_check hk-w-marker-dir 0 '窓の外として扱います' -
+th_check hk-w-marker-dir 0 '診断区間の外として扱います' -
 TH_RUNNER=hook
 rmdir -- "$TH_BASE/control/$TH_SID/window.json"
 # 記録した python の不在・ハッシュ不一致・python の失敗 → 止める。B32 は通す
@@ -1503,7 +1503,7 @@ th_want_args="[-I]"$'\n'"[-B]"$'\n'"[${TH_NATIVE%/guard.sh}/guard.py]"$'\n'"[--p
 th_rest=${th_arg_dump#"$th_want_args"}
 th_re_remain=$'^\\[(19|1[0-8]|[4-9])\\]\n$'
 th_result hk-w-env-scrub-args "$([ "$th_rest" != "$th_arg_dump" ] && [[ $th_rest =~ $th_re_remain ]] || printf ' python に渡した引数の形が違う（%s）' "${th_arg_dump//$'\n'/ }")"
-# 自分の session_id でない入力は窓の外。英大文字と「_」を含む session_id も窓の鍵に使える
+# 自分の session_id でない入力は診断区間の外。英大文字と「_」を含む session_id も診断区間の鍵に使える
 th_fresh_window
 th_input Edit '{"file_path":"x"}' "$TH_SID_OTHER"
 th_check hk-w-other-session 0 - -
@@ -1511,7 +1511,7 @@ th_fresh_window "" "Ab_C-1.x"
 th_input Edit '{"file_path":"x"}' "Ab_C-1.x"
 th_pycheck hk-w-sid-mixed 2 '常に止めます' ''
 
-# ======== K: 封印（LD-87。窓を閉じた後・期限切れの後も、封印のモードで止める。bash の段だけで判定する）========
+# ======== K: 封印（LD-87。診断区間を終えた後・期限切れの後も、封印のモードで止める。bash の段だけで判定する）========
 th_write_seal() {
   # $1 run  [$2 session_id]
   local sid=${2:-$TH_SID}
@@ -1552,7 +1552,7 @@ th_sealed_rows() {
   th_input Agent '{"description":"d","prompt":"p","subagent_type":"anaguma:static-reviewer","run_in_background":"false"}'
   th_check "$p-agent-background" 2 "$TH_SEAL_MSG" -
   th_result "$p-agent-background-no-fix" "$([[ $TH_ERR != *'引用符で囲まない JSON の真偽値の false'* && $TH_ERR != *'run_in_background'* ]] || printf ' 封印のモードで直し方の文が出た')"
-  # LD-131 の (1): 窓の中で通す欄の無い Agent と、窓の中で止める true の Agent も、封印のモードでは封印の 2 行で止める
+  # LD-131 の (1): 診断区間の中で通す欄の無い Agent と、診断区間の中で止める true の Agent も、封印のモードでは封印の 2 行で止める
   th_input Agent '{"description":"d","prompt":"p","subagent_type":"anaguma:static-reviewer"}'
   th_check "$p-agent-no-key" 2 "$TH_SEAL_MSG" -
   th_input Agent '{"description":"d","prompt":"p","subagent_type":"anaguma:static-reviewer","run_in_background":true}'
@@ -1702,7 +1702,7 @@ th_sealed_rows() {
   th_check "$p-b31-padded-short" 0 - -
   th_pad_input Bash "bash \"$TH_ENTRY\" session end --run $TH_RUN" 5000 ',"tool_input":{"command":"ls"}'
   th_check "$p-b31-padded" 2 "$TH_SEAL_MSG" -
-  # L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（窓を閉じた後も動くサブエージェントの呼び出し）は、上で通す形でも道具によらず
+  # L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（診断区間を終えた後も動くサブエージェントの呼び出し）は、上で通す形でも道具によらず
   # 封印の 2 行で止める（範囲の理由文は出さない）
   th_agent_input Read '{"file_path":"C:/x/a.txt"}'
   th_check "$p-agent-read" 2 "$TH_SEAL_MSG" -
@@ -1741,7 +1741,7 @@ th_sealed_rows() {
   th_input ToolSearch "{\"query\":\"$TH_TEXT\"}"
   th_check "$p-toolsearch-within-4k" 0 - -
 }
-# 窓を閉じた後（B31・B32 の後。印は無く封印だけがある）。記録した python が無くても bash の段だけで決まる
+# 診断区間を終えた後（B31・B32 の後。印は無く封印だけがある）。記録した python が無くても bash の段だけで決まる
 th_make_home
 th_write_seal "$TH_RUN"
 th_sealed_rows hk-k-closed
@@ -1760,7 +1760,7 @@ for th_n in 4096 4097; do
 done
 th_sized_input Bash "bash \"$TH_ENTRY\" session end --run $TH_RUN" 4600 "$(printf '\343\201\202')"
 th_check hk-k-closed-b31-multibyte 2 "$TH_SEAL_MSG" - "LC_ALL=C.UTF-8" "LANG=C.UTF-8"
-# 期限切れの窓（印はあるが期限を過ぎた）+ 封印 → 封印のモード（B32 も止める）
+# 期限切れの診断区間（印はあるが期限を過ぎた）+ 封印 → 封印のモード（B32 も止める）
 th_make_home
 th_now
 th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 7200))" "$((TH_NOW - 3600))"
@@ -1775,7 +1775,7 @@ th_input Edit '{"file_path":"x"}'
 th_check hk-k-broken-marker 2 "$TH_SEAL_MSG" -
 th_bash_input "bash \"$TH_ENTRY\" window close --run $TH_RUN"
 th_check hk-k-broken-marker-b32 2 "$TH_SEAL_MSG" -
-# 開いた窓 + 封印 → 窓の中の規則のまま（B32 は通る。封印は窓が開いている間は効かない）
+# 診断区間の中 + 封印 → 診断区間の中の規則のまま（B32 は通る。封印は診断区間の中では効かない）
 th_make_home
 th_fresh_window
 th_write_seal "$TH_RUN"
@@ -1800,7 +1800,7 @@ mkdir -p -- "$TH_BASE/control/$TH_SID"
 cp -- "$TH_BASE/control/$TH_SID_OTHER/seal.json" "$TH_BASE/control/$TH_SID/seal.json"
 th_bash_input "bash \"$TH_ENTRY\" session end --run $TH_RUN"
 th_check hk-k-copied-seal-b31 2 "$TH_SEAL_MSG" -
-# 封印は別のセッションを止めない（自分には窓の外）
+# 封印は別のセッションを止めない（自分には診断区間の外）
 th_make_home
 th_write_seal "$TH_RUN" "$TH_SID_OTHER"
 th_bash_input 'rm -rf /'
@@ -1884,7 +1884,7 @@ th_result hk-k-start-failed-message "$([ "$TH_RC" = 0 ] && [[ $TH_LINE == '{"sys
 th_result hk-k-start-failed-kept "$([ -f "$TH_BASE/sealed-ended/$TH_SID.json" ] || printf ' 封印の記録が消えた')"
 TH_CMD=$TH_CMD_PRE
 # LD-98 の (2)・LD-100 の (3): session_id を使えず（取れない・「.」で始まる・入れ子だけ）、別のセッションの封印だけがあるときも
-# 止める（どのセッションの記録かを決められないので止める側。封印が無く窓の印・pending だけのときは S の節）。取れれば従来どおり。
+# 止める（どのセッションの記録かを決められないので止める側。封印が無く診断区間の印・pending だけのときは S の節）。取れれば従来どおり。
 # PostToolUse の段は止めない
 th_make_home
 th_write_seal "$TH_RUN" "$TH_SID_OTHER"
@@ -1922,9 +1922,9 @@ else
   TH_REF=$((TH_REF + 1))
   printf '参考 hk-k-seal-broken-link: この環境では壊れたシンボリックリンクを作れない\n'
 fi
-# LD-132: /clear の後の新しいセッションへの封印の持ち越し。窓か封印のあるセッションの SessionEnd（reason が clear）と、同じ作業フォルダで
+# LD-132: /clear の後の新しいセッションへの封印の持ち越し。診断区間か封印のあるセッションの SessionEnd（reason が clear）と、同じ作業フォルダで
 # 時間の内に始まる新しいセッションの SessionStart（source が clear）を、どちらの順でも結ぶ。持ち越した封印は今の封印のモードと同じに効く。
-# LD-132 の補い: 持ち越す end は自分の封印を control に残し（M-1 の (a)）、ended の記録は時間切れまで残す（M-1 の (b)・L-2）。窓の印も封印も
+# LD-132 の補い: 持ち越す end は自分の封印を control に残し（M-1 の (a)）、ended の記録は時間切れまで残す（M-1 の (b)・L-2）。診断区間の印も封印も
 # 無いセッションのサブエージェントの呼び出しと 4 KB を超える入力は、同じ作業フォルダで時間の内の ended の記録で止める（deny.clear_handoff）。
 # LD-132 の補い 4（I-a）: 作業フォルダの鍵か、プロジェクトの鍵（transcript_path の会話の記録のフォルダの名前）のどちらかが同じなら結ぶ。入力の
 # transcript_path は、既定で cwd から作ったプロジェクトの下の会話の記録（作業フォルダが違えばプロジェクトも違う形）
@@ -1970,8 +1970,8 @@ th_clear_pre() {
 }
 TH_NEW_SID='8676ca15-0000-4000-8000-000000000002'
 TH_NEW_SID2='8676ca15-0000-4000-8000-000000000003'
-TH_CLEAR_MSG='直前の /clear の前のセッションで診断の窓か封印があったため'
-TH_CLEAR_DENY_MSG='同じ作業フォルダで、診断の窓か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）'
+TH_CLEAR_MSG='直前の /clear の前のセッションで診断区間か封印があったため'
+TH_CLEAR_DENY_MSG='同じ作業フォルダで、診断区間か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）'
 TH_AGENT_KEYS=',"agent_id":"ae4ccda1121407e68","agent_type":"bbv-bg2:slow-reader"'
 mkdir -p -- "$TH_TMP/clear-a" "$TH_TMP/clear-b"
 th_native "$TH_TMP/clear-a"
@@ -2020,7 +2020,7 @@ th_raw '{"session_id":"'"$TH_NEW_SID"'","transcript_path":"t.jsonl","cwd":"x","p
 th_check hk-k-clear-carried-agent-read 2 "$TH_SEAL_MSG" -
 th_input Read '{"file_path":"C:/x/a.txt"}' "$TH_NEW_SID"
 th_check hk-k-clear-carried-main-read 0 - -
-# I-1: 持ち越した実行の B31 は新しいセッションからも通る（前の実行を閉じる経路。bb.sh が実行を確かめる）
+# I-1: 持ち越した実行の B31 は新しいセッションからも通る（前の実行を終える経路。bb.sh が実行を確かめる）
 th_json_str "bash \"$TH_ENTRY\" session end --run $TH_RUN"
 th_input Bash "{\"command\":\"$TH_JSON\",\"description\":\"d\"}" "$TH_NEW_SID"
 th_check hk-k-clear-carried-b31 0 - -
@@ -2119,7 +2119,7 @@ th_session_input SessionEnd ',"reason":"prompt_input_exit"'
 th_check hk-k-clear-resume-old-end 0 - -
 th_result hk-k-clear-resume-old-end-moved "$([ ! -e "$TH_BASE/control/$TH_SID/seal.json" ] && [ -f "$TH_BASE/sealed-ended/$TH_SID.json" ] && [ ! -e "$TH_BASE/control/$TH_SID/resumed" ] || printf ' 封印を移していないか、印を外していない')"
 TH_CMD=$TH_CMD_PRE
-# 別の作業フォルダの /clear と、封印も窓も無いセッションの /clear は持ち越さない
+# 別の作業フォルダの /clear と、封印も診断区間も無いセッションの /clear は持ち越さない
 th_make_home
 th_write_seal "$TH_RUN"
 TH_CMD=$TH_CMD_END
@@ -2168,7 +2168,7 @@ th_check hk-k-clear-no-seal-end 0 - -
 TH_CMD=$TH_CMD_START
 th_clear_input SessionStart "$TH_NEW_SID" "$TH_CLEAR_A" ',"source":"clear"'
 th_check hk-k-clear-no-seal 0 - -
-th_result hk-k-clear-no-seal-free "$([ ! -e "$TH_BASE/control/$TH_NEW_SID/seal.json" ] || printf ' 封印も窓も無いセッションの /clear で持ち越した')"
+th_result hk-k-clear-no-seal-free "$([ ! -e "$TH_BASE/control/$TH_NEW_SID/seal.json" ] || printf ' 封印も診断区間も無いセッションの /clear で持ち越した')"
 TH_CMD=$TH_CMD_PRE
 # 記録が無ければ SessionEnd・SessionStart の hooks.json の段は bash の組み込みだけで終わる（PATH が空でも 0・出力なし）
 th_make_home
@@ -2181,7 +2181,7 @@ th_check hk-k-start-no-record 0 - - PATH=
 TH_CMD=$TH_CMD_PRE
 th_result hk-k-no-record-nofiles "$([ -e "$TH_BASE" ] && printf ' 記録が無いのに状態のフォルダができた')"
 
-# ======== P: AskUserQuestion の回答の記録（LD-86 の (1)。PostToolUse。窓が開いているときだけ。常に 0）========
+# ======== P: AskUserQuestion の回答の記録（LD-86 の (1)。PostToolUse。診断区間の中にあるときだけ。常に 0）========
 TH_ASK_Q='[{"question":"この宛先で実施しますか","header":"承認","options":[{"label":"実施する","description":"d"},{"label":"実施しない","description":"d"}],"multiSelect":false}]'
 TH_ASK_A='{"この宛先で実施しますか":"実施する"}'
 th_post_input() {
@@ -2196,7 +2196,7 @@ th_answer_file() {
   return 0
 }
 th_ask_pre() {
-  # LD-95 の (2): 同じ tool_use_id の PreToolUse（窓の中の判定。通せば hook.jsonl に allow.ask が残り、記録のフックが記録できる）
+  # LD-95 の (2): 同じ tool_use_id の PreToolUse（診断区間の中の判定。通せば hook.jsonl に allow.ask が残り、記録のフックが記録できる）
   # $1 tool_use_id  $2 行の ID  [$3 tool_input（既定は TH_ASK_Q の問だけ）]  [$4 期待の終了コード]  [$5 期待の符号]
   local saved=$TH_CMD input=${3:-}
   [ -n "$input" ] || input="{\"questions\":$TH_ASK_Q}"
@@ -2211,14 +2211,14 @@ th_make_home
 th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post1
 th_check hk-p-no-window 0 - -
 th_answer_file toolu_post1
-th_result hk-p-no-window-record "$([ -z "$TH_ANSWER" ] || printf ' 窓が無いのに記録ができた')"
+th_result hk-p-no-window-record "$([ -z "$TH_ANSWER" ] || printf ' 診断区間が無いのに記録ができた')"
 th_check hk-p-no-window-nopath 0 - - PATH=
-# ほかのセッションの窓だけがある → 自分の印が無いので記録しない
+# ほかのセッションの診断区間だけがある → 自分の印が無いので記録しない
 th_fresh_window "" "$TH_SID_OTHER"
 th_check hk-p-other-session 0 - -
 th_answer_file toolu_post1
-th_result hk-p-other-session-record "$([ -z "$TH_ANSWER" ] || printf ' ほかのセッションの窓で記録ができた')"
-# 窓が開いている → 記録する（問の正規形の SHA-256 と label だけ。問の本文は残さない）
+th_result hk-p-other-session-record "$([ -z "$TH_ANSWER" ] || printf ' ほかのセッションの診断区間で記録ができた')"
+# 診断区間の中にある → 記録する（問の正規形の SHA-256 と label だけ。問の本文は残さない）
 th_make_home
 th_fresh_window
 # LD-95 の (2): 同じ tool_use_id の PreToolUse の allow.ask が無ければ記録しない（打ち切られた・素通りした・止めた呼び出し）
@@ -2277,7 +2277,7 @@ th_answer_file toolu_post7
 if th_has_python; then
   th_result hk-p-desktop-array-file "$([[ $TH_ANSWER == *'"kind":"other"'* && $TH_ANSWER == *'"labels":["りんご","ぶどう"]'* && $TH_ANSWER != *'自由記入の本文'* ]] || printf ' 配列の回答の記録の形が違う（%s）' "${TH_ANSWER:0:200}")"
 fi
-# NUL の入り・記録した python を確かめられない・期限切れの窓 → 記録しない（止めもしない）
+# NUL の入り・記録した python を確かめられない・期限切れの診断区間 → 記録しない（止めもしない）
 printf '{"session_id":"%s","hook_event_name":"PostToolUse"\0,"tool_name":"AskUserQuestion"}' "$TH_SID" >"$TH_IN"
 th_check hk-p-nul 0 - -
 th_now
@@ -2287,8 +2287,8 @@ th_check hk-p-python-missing 0 - -
 th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 7200))" "$((TH_NOW - 3600))"
 th_check hk-p-expired 0 - -
 th_answer_file toolu_post5
-th_result hk-p-not-recorded "$([ -z "$TH_ANSWER" ] || printf ' 記録できない窓で記録ができた')"
-# 封印だけ（窓が閉じた後）→ PostToolUse の段は窓の印が無ければ起動しない
+th_result hk-p-not-recorded "$([ -z "$TH_ANSWER" ] || printf ' 記録できない診断区間で記録ができた')"
+# 封印だけ（診断区間が終わった後）→ PostToolUse の段は診断区間の印が無ければ起動しない
 th_make_home
 th_write_seal "$TH_RUN"
 th_post_input "{\"questions\":$TH_ASK_Q,\"answers\":$TH_ASK_A}" '' toolu_post6
@@ -2391,9 +2391,9 @@ for th_os in linux-gnu darwin23; do
   th_home_row "hk-home-$th_os-file" "$th_os" "$TH_H_FILE" "$TH_HB" "$TH_H_FILE"
 done
 # 4 か所の実際の起動（この端末の OSTYPE）: 一段目（A だけ・B だけに印）・guard.sh（両方に印）・seal.sh の end（両方に封印）・
-# bb.sh の window close（両方に窓の印）が、同じ基点を選ぶ（期待の基点 A・B か、ほか〔確かめられない・それ以外のホーム〕）
+# bb.sh の window close（両方に診断区間の印）が、同じ基点を選ぶ（期待の基点 A・B か、ほか〔確かめられない・それ以外のホーム〕）
 th_home_marks() {
-  # $1 基点のホーム（A か B）  $2 window か seal か both。記録した python は無い（guard.sh は窓の中で止め、停止ファイルの場所に基点が出る）
+  # $1 基点のホーム（A か B）  $2 window か seal か both。記録した python は無い（guard.sh は診断区間の中で止め、停止ファイルの場所に基点が出る）
   local keep=$TH_BASE
   TH_BASE="$1/.claude/.local/plugins/anaguma"
   rm -rf -- "$TH_BASE"
@@ -2468,9 +2468,9 @@ th_home_live() {
   for base in A B; do
     if [ "$base" = A ]; then th_b="$TH_HA/.claude/.local/plugins/anaguma"; else th_b="$TH_HB/.claude/.local/plugins/anaguma"; fi
     if [ "$want" = "$base" ]; then
-      [ ! -e "$th_b/control/$TH_SID/window.json" ] || detail="$detail bb.sh が $base の窓の印を閉じない（終了コード $TH_BB_RC）"
+      [ ! -e "$th_b/control/$TH_SID/window.json" ] || detail="$detail bb.sh が $base の診断区間を終えない（終了コード $TH_BB_RC）"
     else
-      [ -e "$th_b/control/$TH_SID/window.json" ] || detail="$detail bb.sh が $base の窓の印を閉じた"
+      [ -e "$th_b/control/$TH_SID/window.json" ] || detail="$detail bb.sh が $base の診断区間を終えた"
     fi
   done
   if [ "$want" = none ]; then
@@ -2530,7 +2530,7 @@ TH_MAX_S=16
 th_check hk-dl-window 2 'フックの判定が時間内に終わりませんでした' -
 th_result hk-dl-window-python-left "$(th_slow_left || printf ' 眠る python が終わるまで待った（締め切りで先に終えていない）')"
 th_result hk-dl-window-seconds "$([ "$TH_SECONDS" -ge 3 ] || printf ' 締め切りの前に終わった（%s 秒）' "$TH_SECONDS")"
-th_check hk-dl-window-second-line 2 '窓の中で使えるのは bb.sh 経由だけ' -
+th_check hk-dl-window-second-line 2 '診断区間の中で使えるのは bb.sh 経由だけ' -
 # 締め切りで先に終えても、残った python がフックの標準エラーを開いたままにしない（$( ) は書き手が全部閉じるまで待つ）
 th_wait_slow
 th_t0=$SECONDS
@@ -2538,7 +2538,7 @@ th_err_all=$( { cat -- "$TH_IN" | th_spawn >/dev/null; } 2>&1)
 th_x_left=
 th_slow_left && th_x_left=1
 th_result hk-dl-stderr-released "$([ -n "$th_x_left" ] && [ $((SECONDS - th_t0)) -le 16 ] && [[ $th_err_all == *'時間内に終わりませんでした'* ]] || printf ' 標準エラーが閉じるまで %s 秒（%s）' "$((SECONDS - th_t0))" "${th_err_all:0:120}")"
-# 窓を開く前の自己確認（B02）は、締め切りに達したら 0（窓を開かない側）
+# 診断区間を始める前の自己確認（B02）は、締め切りに達したら 0（診断区間を始めない側）
 th_write_venv_json "$TH_RUN" "$TH_SLOWPY" "$TH_CFG" "$TH_CFG_SUM"
 rm -f -- "$TH_BASE/control/$TH_SID/window.json"
 th_write_pending "$TH_RUN" "$TH_NONCE"
@@ -2749,7 +2749,7 @@ TH_M1_ICWD=$TH_JSON
 th_trap_path
 TH_RUNNER=hook
 TH_CMD=$TH_CMD_PRE
-# 窓の中の PreToolUse（記録した python が判定する。date・sha256sum・mkdir・cat・sleep・rm を起動する）
+# 診断区間の中の PreToolUse（記録した python が判定する。date・sha256sum・mkdir・cat・sleep・rm を起動する）
 th_m1_home
 th_fresh_window
 th_input Edit '{"file_path":"x"}' "$TH_SID" "$TH_M1_ICWD"
@@ -2788,7 +2788,7 @@ th_m1_hits=
 rm -f -- "$TH_M1_HIT"
 TH_ERR=
 th_result hk-m1-mutation-no-removal "$(case " $th_m1_hits" in *" pwd "*) ;; *) printf ' PATH の除外を外した本体でも罠に当たらない（%s）' "${th_m1_hits% }" ;; esac)"
-# 窓の前の canary（記録した python が canary.json を書いて止める。sha256sum・cat・sleep を起動する）
+# 診断区間の前の canary（記録した python が canary.json を書いて止める。sha256sum・cat・sleep を起動する）
 th_m1_home
 if th_has_python; then
   th_write_venv_json "$TH_RUN" "$TH_PY_NATIVE" "$TH_CFG" "$TH_CFG_SUM"
@@ -2844,7 +2844,7 @@ TH_CMD=$TH_CMD_PRE
 # なるので、見張りの bin はドライブの綴りで PATH に置き、入り口の作業ディレクトリもドライブの綴りで移る（端末の PWD の綴りとホームの綴りが
 # そろう形）
 th_m1_spy_rows() {
-  # $1 行の ID の頭  $2 home か root。窓の中の PreToolUse（Write。記録した python は環境を書き出す偽物）と SessionEnd を起こし、date と mv の
+  # $1 行の ID の頭  $2 home か root。診断区間の中の PreToolUse（Write。記録した python は環境を書き出す偽物）と SessionEnd を起こし、date と mv の
   # 見張りの包みが呼ばれることを確かめる
   local id=$1 spy cwd place where
   th_make_home
@@ -2888,9 +2888,9 @@ th_m1_spy_rows hk-m1-root root
 TH_RUN_CWD="$TH_TMP/cwd"
 
 # ======== M3: 進捗の道具（LD-129 の (4)・LD-133 の (A)〔x20 の M3〕。mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up）========
-# フックの環境の CLAUDE_CODE_ENTRYPOINT がちょうど claude-desktop のときだけ通す（窓の中は bash の段の高速経路で、記録した python が無くても
-# 0。封印のモードも通す）。cli・値が無い・形の違う値（大文字小文字と前後の空白をそろえない）では、窓の中は python の段が許可の一覧の外として
-# 止め（deny.not_allowed）、封印のモードは封印の 2 行で止める。サブエージェントの呼び出し（agent_id の鍵がある）は、窓の中は印の期限の内と
+# フックの環境の CLAUDE_CODE_ENTRYPOINT がちょうど claude-desktop のときだけ通す（診断区間の中は bash の段の高速経路で、記録した python が無くても
+# 0。封印のモードも通す）。cli・値が無い・形の違う値（大文字小文字と前後の空白をそろえない）では、診断区間の中は python の段が許可の一覧の外として
+# 止め（deny.not_allowed）、封印のモードは封印の 2 行で止める。サブエージェントの呼び出し（agent_id の鍵がある）は、診断区間の中は印の期限の内と
 # 確かめてから bash の段で通し（遅らせた高速経路）、封印のモードは止める
 TH_M3_DENY='一覧にありません'
 th_m3_input() {
@@ -2914,7 +2914,7 @@ done
 th_m3_input update_plan
 th_pycheck hk-m3-w-update_plan-case 2 "$TH_M3_DENY" deny.not_allowed CLAUDE_CODE_ENTRYPOINT=Claude-Desktop
 th_pycheck hk-m3-w-update_plan-space 2 "$TH_M3_DENY" deny.not_allowed 'CLAUDE_CODE_ENTRYPOINT=claude-desktop '
-# 記録した python が無くても、claude-desktop の窓の中は bash の段の高速経路で 0（PATH が空でも。外部の命令を起動しない）。cli は python の段へ
+# 記録した python が無くても、claude-desktop の診断区間の中は bash の段の高速経路で 0（PATH が空でも。外部の命令を起動しない）。cli は python の段へ
 # 回るので、記録した python を確かめられずに止まる
 th_now
 th_write_window "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
@@ -2960,8 +2960,8 @@ TH_X_ENV="TH_ENV_DUMP=$TH_TMP/env.dump"
 TH_X_ARG="TH_ARG_DUMP=$TH_TMP/arg.dump"
 
 # ---- X1: ホームの露出（H-1 の (2)。LD-128 の (1) の案 B。guard_launch_ok）----
-# POSIX では、ホームそのものが CLAUDE_PROJECT_DIR の下にあって同じでない（偽のホームの形・ホームの上のフォルダでの起動）なら、窓の中は 2、
-# 窓の前の canary と PostToolUse は 0（どれも記録した python を起動しない）。MSYS・Cygwin はホームを USERPROFILE に固定したので当てない（直しの
+# POSIX では、ホームそのものが CLAUDE_PROJECT_DIR の下にあって同じでない（偽のホームの形・ホームの上のフォルダでの起動）なら、診断区間の中は 2、
+# 診断区間の前の canary と PostToolUse は 0（どれも記録した python を起動しない）。MSYS・Cygwin はホームを USERPROFILE に固定したので当てない（直しの
 # 確かめの新しい弱さの 1。ドライブの根・ホームの上での起動も通す）。ホームそのもの・ホームの下での起動は両方の OS で通す
 th_native "$TH_TMP"
 TH_X_TMP=$TH_NATIVE
@@ -3074,7 +3074,7 @@ th_x_out=$("$BASH" -c '
 ' th-x4 "$TH_GUARD" "$TH_NATIVE")
 th_result hk-x-alias-and-case "$th_x_out"
 
-# ---- X5: 外部の命令（ここでは sha256sum）を起動する前に環境を掃除する（Info の (a)。窓の前の canary の段の guard_launch_ok が bb.sh と同じ集合を
+# ---- X5: 外部の命令（ここでは sha256sum）を起動する前に環境を掃除する（Info の (a)。診断区間の前の canary の段の guard_launch_ok が bb.sh と同じ集合を
 # 消す）----
 th_x_reset
 th_write_pending "$TH_RUN" "$TH_NONCE"
@@ -3109,7 +3109,7 @@ TH_RUN_CWD="$TH_TMP/cwd"
 TH_CMD=$TH_CMD_PRE
 
 # ======== A: サブエージェントの読み取りの範囲（H-2。LD-131 の補い）========
-# 窓の中で、"agent_id" の鍵の形がある Read・Grep・Glob は bash の段の高速経路で通さず、python の段が、パスの欄の実体パスが窓の印の
+# 診断区間の中で、"agent_id" の鍵の形がある Read・Grep・Glob は bash の段の高速経路で通さず、python の段が、パスの欄の実体パスが診断区間の印の
 # target_realpath か作業フォルダ（work.root）の下のときだけ通す（ほかは deny.agent_read_scope。理由文に場所を書かない）。agent_id の
 # 無い呼び出しは今のまま（高速経路。hook.jsonl は増えない）
 th_dir_link() {
@@ -3194,7 +3194,7 @@ th_check hk-a-main-other 0 - -
 th_json_str '"agent_id":"a1"'
 th_input Grep "{\"pattern\":\"$TH_JSON\",\"path\":\"$TH_A_OTHER\"}" "$TH_SID" "$TH_A_TARGET"
 th_check hk-a-main-value-mention 0 - -
-# 高速許可のほかの道具は、窓の中では agent_id があっても通す（範囲を見るのは Read・Grep・Glob だけ）。"agent_id" の鍵の形がある入力と
+# 高速許可のほかの道具は、診断区間の中では agent_id があっても通す（範囲を見るのは Read・Grep・Glob だけ）。"agent_id" の鍵の形がある入力と
 # 全体が先頭 4 KB に収まらない入力は、印の期限の内と確かめてから bash の段で通す（L-1。期限切れの印と封印のときは K の行が止める）
 th_agent_input ToolSearch '{"query":"x"}' "$TH_A_TARGET"
 th_check hk-a-toolsearch 0 - -
@@ -3280,7 +3280,7 @@ if th_dir_link "$TH_PLUGIN/references/verify" "$TH_TMP/a-cust/other/vlink"; then
 else
   th_link_missing hk-a-gate-link
 fi
-# 窓の印の target_realpath が無い（B05 の前）ときは、対象の中でも止める。agent_id の無い呼び出しは今のまま
+# 診断区間の印の target_realpath が無い（B05 の前）ときは、対象の中でも止める。agent_id の無い呼び出しは今のまま
 th_now
 th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
 th_agent_input Read "{\"file_path\":\"$TH_A_TARGET/src/a.py\"}" "$TH_A_TARGET"
@@ -3288,7 +3288,7 @@ th_pycheck hk-a-target-null 2 "$TH_A_MSG" deny.agent_read_scope
 th_input Read "{\"file_path\":\"$TH_A_TARGET/src/a.py\"}" "$TH_SID" "$TH_A_TARGET"
 th_check hk-a-target-null-main 0 - -
 
-# ======== F: B01 → B02（フック）→ B03 → 窓の中 → B32 の流れ（core・entry とつながること）========
+# ======== F: B01 → B02（フック）→ B03 → 診断区間の中 → B32 の流れ（core・entry とつながること）========
 # LD-129 の (2): B01 は bb.sh の環境の、B03 はフックの環境の CLAUDE_CODE_ENTRYPOINT（canary の記録の hook_entrypoint）が一覧に無いと
 # 止めるので、B01 と canary の行に CLI のセッションの値を渡す（親の環境の値に頼らない。th_spawn はフックの行の親の値を外す）
 th_flow() {
@@ -3309,16 +3309,16 @@ th_flow() {
   th_check hk-f-canary-denied 2 'フックの自己確認です。想定どおり止めました' '' CLAUDE_CODE_ENTRYPOINT=cli
   out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow.err")
   th_result hk-f-check-confirmed "$([[ $out == *'"hook":"confirmed"'* ]] || printf ' canary check が confirmed でない（%s）' "${out:0:300}")"
-  th_result hk-f-window-opened "$([ -f "$TH_BASE/control/$TH_SID/window.json" ] || printf ' 窓の印が無い')"
-  # LD-87 の (1): 窓を開くときに封印を置く
+  th_result hk-f-window-opened "$([ -f "$TH_BASE/control/$TH_SID/window.json" ] || printf ' 診断区間の印が無い')"
+  # LD-87 の (1): 診断区間を始めるときに封印を置く
   th_result hk-f-seal-placed "$([ -f "$TH_BASE/control/$TH_SID/seal.json" ] || printf ' 封印が無い')"
-  # LD-87 の (5): B03 は窓の許可形に無い。bb.sh で 2 回目を実行しても使い方の誤り（終了コード 2）で、状態を変えない
+  # LD-87 の (5): B03 は診断区間の許可形に無い。bb.sh で 2 回目を実行しても使い方の誤り（終了コード 2）で、状態を変えない
   th_bash_input "bash \"$fire_entry\" canary check --run $run --nonce $nonce"
-  th_check hk-f-b03-in-window 2 '窓の中で使えるのは bb.sh 経由だけ' deny.bash_form
+  th_check hk-f-b03-in-window 2 '診断区間の中で使えるのは bb.sh 経由だけ' deny.bash_form
   out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow.err")
   rc=$?
   th_result hk-f-b03-twice "$([ "$rc" = 2 ] && [[ $out == *'1 回だけ'* ]] || printf ' 2 回目の canary check が終了コード %s（%s）' "$rc" "${out:0:200}")"
-  th_result hk-f-b03-twice-window-kept "$([ -f "$TH_BASE/control/$TH_SID/window.json" ] || printf ' 2 回目の canary check で窓の印が消えた')"
+  th_result hk-f-b03-twice-window-kept "$([ -f "$TH_BASE/control/$TH_SID/window.json" ] || printf ' 2 回目の canary check で診断区間の印が消えた')"
   th_bash_input "bash \"$fire_entry\" args validate --run $run --inbox args.txt" ',"timeout":600000'
   th_check hk-f-b04-allowed 0 - allow.form.B04
   th_json_str "$TH_BASE/work/$run/inbox/args.txt"
@@ -3331,7 +3331,7 @@ th_flow() {
   th_check hk-f-close-allowed 0 - -
   out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" window close --run "$run" 2>>"$TH_TMP/flow.err")
   th_result hk-f-closed "$([[ $out == *'"closed":1'* ]] || printf ' window close の件数が違う（%s）' "${out:0:200}")"
-  # LD-87 の (2): 窓を閉じた後は封印のモード（Edit は止まり、Read と封印した実行の B31 は通る）
+  # LD-87 の (2): 診断区間を終えた後は封印のモード（Edit は止まり、Read と封印した実行の B31 は通る）
   th_input Edit '{"file_path":"x"}'
   th_check hk-f-after-close 2 "$TH_SEAL_MSG" -
   th_input Read '{"file_path":"x"}'
@@ -3345,7 +3345,7 @@ th_flow() {
   th_check hk-f-after-end 2 "$TH_SEAL_MSG" -
 }
 th_flow_tool_env() {
-  # LD-89 の (1)(5): bb.sh を起動する Bash の道具の側にだけ BASH_ENV があるとき、フックの canary が通っても B03 は窓を開かない
+  # LD-89 の (1)(5): bb.sh を起動する Bash の道具の側にだけ BASH_ENV があるとき、フックの canary が通っても B03 は診断区間を始めない
   local out re rc fire_entry run nonce
   th_make_home
   out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" CLAUDE_CODE_ENTRYPOINT=cli "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow2.err")
@@ -3361,9 +3361,9 @@ th_flow_tool_env() {
   th_bash_input "bash \"$fire_entry\" canary fire --run $run --nonce $nonce" ',"timeout":600000'
   th_check hk-f2-canary-denied 2 'フックの自己確認です。想定どおり止めました' '' CLAUDE_CODE_ENTRYPOINT=cli
   out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" BASH_ENV="$TH_EMPTY_ENV" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow2.err")
-  th_result hk-f2-not-confirmed "$([[ $out == *'"hook":"not_confirmed"'* && $out == *'"detail":"env_flags"'* && $out == *'HOOK_NOT_CONFIRMED'* ]] || printf ' canary check が窓を開かない形でない（%s）' "${out:0:300}")"
+  th_result hk-f2-not-confirmed "$([[ $out == *'"hook":"not_confirmed"'* && $out == *'"detail":"env_flags"'* && $out == *'HOOK_NOT_CONFIRMED'* ]] || printf ' canary check が診断区間を始めない形でない（%s）' "${out:0:300}")"
   th_result hk-f2-display-names "$([[ $out == *'Bash の道具の環境に BASH_ENV がある'* ]] || printf ' 表示に BASH_ENV の名前が無い（%s）' "${out:0:300}")"
-  th_result hk-f2-no-window "$([ ! -e "$TH_BASE/control/$TH_SID/window.json" ] && [ ! -e "$TH_BASE/control/$TH_SID/seal.json" ] || printf ' 窓の印か封印ができた')"
+  th_result hk-f2-no-window "$([ ! -e "$TH_BASE/control/$TH_SID/window.json" ] && [ ! -e "$TH_BASE/control/$TH_SID/seal.json" ] || printf ' 診断区間の印か封印ができた')"
   (cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session end --run "$run" >/dev/null 2>>"$TH_TMP/flow2.err")
 }
 if th_has_python; then

@@ -45,7 +45,7 @@
 |---|---|---|
 | OK | `bash "<ENTRY>" report render --run <R>` | ENTRY は data.entry の綴りのまま。REST は bb.sh の B28 の形のまま |
 | NG | 直前の封筒の next の command の文字列をそのまま実行する | 命令は data.entry で組み立てる。next は REST の照合にだけ使う |
-| NG | `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" report render --run <R>` | `$` を含む命令は窓の中の許可形の外（`${CLAUDE_PLUGIN_ROOT}` は B01 だけに使う） |
+| NG | `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" report render --run <R>` | `$` を含む命令は診断区間の中の許可形の外（`${CLAUDE_PLUGIN_ROOT}` は B01 だけに使う） |
 | NG | `cd <対象> && bash "<ENTRY>" report render --run <R>` | 前後にコマンドを付けない |
 | NG | `bash "<ENTRY>" report render --run <R> --mode audit` | B28 の形に無い引数（使い方の誤り。終了コード 2） |
 

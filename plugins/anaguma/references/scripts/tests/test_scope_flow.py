@@ -49,7 +49,7 @@ def show(home):
 
 
 def open_window(home, sid="sess-scope-1"):
-    """フックを確認した実行の窓を開く（入口〔dispatch〕を通す試験の準備。B03 の合格と同じ印と state.session_id）"""
+    """フックを確認した実行の診断区間を始める（入口〔dispatch〕を通す試験の準備。B03 の合格と同じ印と state.session_id）"""
     deps = home.deps
     venv = {"python": "C:/v/Scripts/python.exe", "pyvenv_cfg": "C:/v/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
     work = {
@@ -280,7 +280,7 @@ class AnswerChecks(Base):
         self.assertEqual((code, env["stop"]["code"]), (10, "ASSET_CLASS_UNKNOWN"))
 
     def test_wrong_hash_reuse_and_foreign_label(self):
-        # 入口（dispatch）を通す試験。フックを確認した実行は窓を開いている（窓が無いと入口が B04〜B30 を止める。LD-56 の (1)）
+        # 入口（dispatch）を通す試験。フックを確認した実行は診断区間を始めている（診断区間が無いと入口が B04〜B30 を止める。LD-56 の (1)）
         open_window(self.home)
         code, env = make(self.home, "asset")
         bad = dict(env)

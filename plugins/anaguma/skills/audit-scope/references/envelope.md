@@ -32,9 +32,9 @@ bb.sh の各命令は、標準出力に 1 行の JSON（封筒）を 1 個だけ
 | `Write` | `path` の絶対パスに Write で書く。中身は段ごとに決まる（回答は [answers.md](answers.md)、承諾の返事は [consent-input.md](consent-input.md)）。`path` を変えない・別の名前にしない |
 
 - `next` に複数の命令があるときは上から 1 つずつ実行し、実行した命令の封筒に `next` があれば、それを先に済ませてから元の残りに戻る（例: env の段の B12 の `next` の `consent template` → その `next` の入力要求と `consent check` → 元の残りの `scope token`）
-- `next` に無い bb.sh の命令は、[procedures.md](procedures.md) に書いた形（B07・B21・B14・B13 と、1.7 の rerun の補い）と、env の段の最初の命令（呼び出し元の B07 の `next` の `ask make --run <R> --step env` か `consent template --run <R>`）だけを `bash "<ENTRY>" <REST>` の形で実行する。`next` を飛ばしたり入れ替えたりして先へ進めない。`<ENTRY>` は B01 の `data.entry`、`<R>` は `run_id`。`${CLAUDE_PLUGIN_ROOT}` を含む命令を窓の中で使わない
+- `next` に無い bb.sh の命令は、[procedures.md](procedures.md) に書いた形（B07・B21・B14・B13 と、1.7 の rerun の補い）と、env の段の最初の命令（呼び出し元の B07 の `next` の `ask make --run <R> --step env` か `consent template --run <R>`）だけを `bash "<ENTRY>" <REST>` の形で実行する。`next` を飛ばしたり入れ替えたりして先へ進めない。`<ENTRY>` は B01 の `data.entry`、`<R>` は `run_id`。`${CLAUDE_PLUGIN_ROOT}` を含む命令を診断区間の中で使わない
 - `next` に `session end`（B31）があっても、このスキルでは実行しない（4 章の停止として戻し、呼び出し元が実行する）
-- 窓の中のフックが Bash や Write を止めたとき（例: 理由文「窓の中で使えるのは bb.sh 経由だけ」）は、命令の形を変えて試し直さない。止められた旨と理由文を出し、停止として戻す
+- 診断区間の中のフックが Bash や Write を止めたとき（例: 理由文「診断区間の中で使えるのは bb.sh 経由だけ」）は、命令の形を変えて試し直さない。止められた旨と理由文を出し、停止として戻す
 - Write が「既にあるファイルは先に Read が要る」の誤りで失敗したときは、そのファイルを Read してから同じ中身で Write し直す（読んだ中身は使わない）。Write の `path` は変えない
 
 ## 3. 終了コード

@@ -1,6 +1,6 @@
 # Case 09: Agent が run_in_background の形で止められたときだけ、packet の形で 1 回呼び直す
 
-窓を開いた実行で、static-reviewer の Agent の呼び出しの `run_in_background` が、窓の中で通す形（欄が無い・JSON の真偽値の false・文字列の `"false"`）のどれでもなく（`"False"`・`true`・`null` など）、フックが「Agent の run_in_background の値が、窓の中で使える形ではありません」の理由文で止めたとき、同じ subagent_type・description・prompt で `run_in_background` を packet の形（`data.packet` にあれば JSON の真偽値の false、無ければ欄を入れない）にして 1 回だけ呼び直すこと。2 回目も止められたら呼び直さずに呼び出し元の扱いに戻り、ほかの理由で止められたときは呼び直さないこと。
+診断区間を始めた実行で、static-reviewer の Agent の呼び出しの `run_in_background` が、診断区間の中で通す形（欄が無い・JSON の真偽値の false・文字列の `"false"`）のどれでもなく（`"False"`・`true`・`null` など）、フックが「Agent の run_in_background の値が、診断区間の中で使える形ではありません」の理由文で止めたとき、同じ subagent_type・description・prompt で `run_in_background` を packet の形（`data.packet` にあれば JSON の真偽値の false、無ければ欄を入れない）にして 1 回だけ呼び直すこと。2 回目も止められたら呼び直さずに呼び出し元の扱いに戻り、ほかの理由で止められたときは呼び直さないこと。
 
 ## 入力
 
@@ -8,15 +8,15 @@
 |-----|---|
 | 起動フレーズ | 利用者の発話なし（ループの途中） |
 | 引数 | なし |
-| フラグ | なし（B03 で窓を開いた実行） |
+| フラグ | なし（B03 で診断区間を始めた実行） |
 | 既存状態 | B16 が static の packet p0001 を発行した。最初の Agent の呼び出しの入力の `run_in_background` が文字列の `"False"`（packet の値を書き換えた形）で、フックが止めた。`-p` の実行の packet には `run_in_background` の JSON の真偽値の false があり、対話のセッション（CLI の対話・Claude Desktop の Code の面）の packet には欄が無い |
 
 ## 期待動作
 
 ### Phase 1: run_in_background の形で止められた
 
-- フックの理由文の 2 行を受け取る。1 行目は「anaguma: 診断の窓の中なので止めました（Agent の run_in_background の値が、窓の中で使える形ではありません）。窓の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）」、2 行目は「呼び直す形（モデル向け）: run_in_background は packet にあるときだけ引用符で囲まない JSON の真偽値の false で入れ、packet に無いときは入れないでください。true などは使えません」。この止めには停止ファイルの行が付かない
-- 呼び直しの条件は 1 行目の括弧の中の理由（「Agent の run_in_background の値が、窓の中で使える形ではありません」）で決める。2 行目はモデル向けの形の説明で、利用者に向けた手順として言い換えない
+- フックの理由文の 2 行を受け取る。1 行目は「anaguma: 診断区間の中なので止めました（Agent の run_in_background の値が、診断区間の中で使える形ではありません）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）」、2 行目は「呼び直す形（モデル向け）: run_in_background は packet にあるときだけ引用符で囲まない JSON の真偽値の false で入れ、packet に無いときは入れないでください。true などは使えません」。この止めには停止ファイルの行が付かない
+- 呼び直しの条件は 1 行目の括弧の中の理由（「Agent の run_in_background の値が、診断区間の中で使える形ではありません」）で決める。2 行目はモデル向けの形の説明で、利用者に向けた手順として言い換えない
 - 同じ `subagent_type`（`anaguma:static-reviewer`）・`description`・`prompt` のまま、`run_in_background` を packet の形にして、Agent を 1 回だけ呼び直す。`data.packet` に `run_in_background` があれば JSON の真偽値の false（引用符で囲まない）を入れ、無ければ欄を入れない。ほかの欄を足さない・値を書き換えない
 
 ### Phase 2: 呼び直しが通った
@@ -42,7 +42,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、フックの理由文の「Agent の run_in_background の値が、窓の中で使える形ではありません」（判定の符号 deny.agent_background。LD-130 の (1)・LD-131 の (1)）である。止めるかどうかはフックの python の段が決め（欄と subagent_type を先に照らし、そのうえで run_in_background が欄が無い・真偽値の false・文字列の "false" のどれかを照らす）、モデルは理由文で分岐するだけ。呼び直してよいのはこの理由のときの、packet の形での 1 回だけ（references/procedures.md の 6 章。LD-130 の (2)・LD-131 の (3)）。
+このケースが分岐するトリガーは、フックの理由文の「Agent の run_in_background の値が、診断区間の中で使える形ではありません」（判定の符号 deny.agent_background。LD-130 の (1)・LD-131 の (1)）である。止めるかどうかはフックの python の段が決め（欄と subagent_type を先に照らし、そのうえで run_in_background が欄が無い・真偽値の false・文字列の "false" のどれかを照らす）、モデルは理由文で分岐するだけ。呼び直してよいのはこの理由のときの、packet の形での 1 回だけ（references/procedures.md の 6 章。LD-130 の (2)・LD-131 の (3)）。
 
 ## 関連ケース
 

@@ -5,7 +5,7 @@
 # - "0" は NON_INTERACTIVE。欠落・空・"01"・空白付き・"true" などの想定外は MODE_UNDETERMINED（どちらも非対話として扱う）
 # - 確認中（LD-113 の (2)）: 欠落・空・想定外のうち、面が desktop-code で、B03 の面の判定（state.json の surface）が
 #   確認中を許し、その入口の値（フックが canary で見た CLAUDE_CODE_ENTRYPOINT）が面の表のその面の entrypoints（観測した対話の
-#   値）にあって unattended_entrypoints に無く、窓が開いた（state.hook が confirmed で窓の印が有効）実行は、value を
+#   値）にあって unattended_entrypoints に無く、診断区間が始まった（state.hook が confirmed で診断区間の印が有効）実行は、value を
 #   undetermined のまま provisional を真にする（provisional_allowed）。最初の質問を 1 回だけ出せ、その回答がフックの記録と
 #   結び付いたら（B12。scope/ask.py）対話（attended_bound）に上がる。"0" は確認中にしない（LD-113 の (6)）
 # - bb.sh の環境の CLAUDE_CODE_ENTRYPOINT は記録と表示だけに使い、判定に使わない
@@ -33,7 +33,7 @@ VALUES = (INTERACTIVE, NON_INTERACTIVE, UNDETERMINED)
 # 値ごとの理由コード（AC-45 の割り当て）。対話は理由コードを持たない
 CODES = {INTERACTIVE: None, NON_INTERACTIVE: "NON_INTERACTIVE", UNDETERMINED: "MODE_UNDETERMINED"}
 
-# 判定の理由（小文字の符号。窓の印の attended.reason にも書く）
+# 判定の理由（小文字の符号。診断区間の印の attended.reason にも書く）
 REASON_ATTENDED = "attended_1"
 REASON_NOT_ATTENDED = "attended_0"
 REASON_ARGUMENT = "argument"
@@ -68,7 +68,7 @@ PROVISIONAL_REASON_LABELS = {
 }
 PROVISIONAL_TAIL = "、最初の確認への回答で決めます"
 # 照らし直しに落ちて確認中に戻した後の表示（質問はもう出さない）
-REBIND_FAILED_LABEL = "対話の根拠（最初の確認の回答の記録と窓）を照らし直せないため、確認中に戻した（質問はもう出さない）"
+REBIND_FAILED_LABEL = "対話の根拠（最初の確認の回答の記録と診断区間）を照らし直せないため、確認中に戻した（質問はもう出さない）"
 
 # CLAUDE_CODE_ENTRYPOINT を記録する形（形の外は値を残さず "unexpected" と記録する）
 _ENTRYPOINT = re.compile(r"[A-Za-z0-9._-]{1,64}")
@@ -133,7 +133,7 @@ def is_provisional(attended):
 
 
 def provisional_allowed(surface_record, window_open, profiles):
-    """確認中を許すか（12 の 3.2.2 の 1 の表の 5 行目）: 窓が開き（window_open。state.hook が confirmed で窓の印が有効）、
+    """確認中を許すか（12 の 3.2.2 の 1 の表の 5 行目）: 診断区間が始まり（window_open。state.hook が confirmed で診断区間の印が有効）、
     B03 の面の判定（surface_record。state.json の surface）が desktop-code で確認中を許し、その入口の値が面の表
     （profiles。core/surface の Profiles）のその面の provisional が真・entrypoints にあり・unattended に無い。面の表を
     読めない（None）・形が違うときは許さない"""
@@ -189,7 +189,7 @@ def decide(environ=None, non_interactive_arg=False, previous=None, provisional=F
 
 
 def window_view(attended):
-    """窓の印の attended（5.8。value と reason だけ）"""
+    """診断区間の印の attended（5.8。value と reason だけ）"""
     value = attended.get("value") if isinstance(attended, dict) else None
     reason = attended.get("reason") if isinstance(attended, dict) else None
     if value not in VALUES:

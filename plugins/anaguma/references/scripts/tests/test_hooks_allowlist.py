@@ -1,4 +1,4 @@
-# 窓の許可名のファイルと hooks.json・guard.sh の一致の試験（08-impl-contracts の 3.2・3.3・5.11。AC-12・INV-51・AC-55）
+# 診断区間の許可名のファイルと hooks.json・guard.sh の一致の試験（08-impl-contracts の 3.2・3.3・5.11。AC-12・INV-51・AC-55）
 # - window-allowlist.json の形・許可名・agents の欄が agents/ のファイル名と一致すること（INV-51）
 # - bb_forms・canary_form・close_form が entry/dispatch の 3.2 の表と同じ正規表現であること
 # - guard.sh の定数（高速許可・B32 の REST・entry_relative）が JSON と一致すること
@@ -6,7 +6,7 @@
 #   ホームの規則〔LD-120 の (1)〕）と、onFailure を使わないこと（OP-11）
 # - guard.sh のシェルの道具の名前・鍵の一覧と締め切りの定数が、許可名の /2 の command_tools と guard.py と同じこと
 # - LD-129 の (4)・LD-133 の (A)（x20 の M3）: 進捗の道具（progress_tools）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が
-#   progress_entrypoints（claude-desktop）のときだけ、guard.py と guard.sh の bash の段（窓の中の高速経路・封印のモード）が通すこと
+#   progress_entrypoints（claude-desktop）のときだけ、guard.py と guard.sh の bash の段（診断区間の中の高速経路・封印のモード）が通すこと
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -30,7 +30,7 @@ from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
 from inventory import work  # noqa: E402
 from test_entry_bbsh import BASH  # noqa: E402  （Git Bash か POSIX の bash の探し方は bb.sh の試験と同じ）
-from test_hooks_guard import ROOT, RUN, SID, GuardBase, hook_input  # noqa: E402  （窓と封印の偽物は guard の試験と同じ）
+from test_hooks_guard import ROOT, RUN, SID, GuardBase, hook_input  # noqa: E402  （診断区間と封印の偽物は guard の試験と同じ）
 
 PLUGIN = paths.plugin_root()
 ALLOWLIST = os.path.join(PLUGIN, "references", "safety", "window-allowlist.json")
@@ -38,7 +38,7 @@ HOOKS_JSON = os.path.join(PLUGIN, "hooks", "hooks.json")
 GUARD_SH = os.path.join(_SCRIPTS, "hooks", "guard.sh")
 SEAL_SH = os.path.join(_SCRIPTS, "hooks", "seal.sh")
 TEST_HOOKS_SH = os.path.join(_SCRIPTS, "hooks", "tests", "test_hooks.sh")
-# B03（canary check）は窓が開く前に 1 回だけ走るので窓の許可形に入れない（LD-87 の (5)）
+# B03（canary check）は診断区間が始まる前に 1 回だけ走るので診断区間の許可形に入れない（LD-87 の (5)）
 WINDOW_FORMS = ["B%02d" % number for number in range(4, 32)]
 
 
@@ -127,8 +127,8 @@ class AllowlistFile(unittest.TestCase):
 
 class ProgressTools(GuardBase):
     """LD-129 の (4)・LD-133 の (A)（x20 の M3）: progress_tools の 2 つの名前は、フックの環境の CLAUDE_CODE_ENTRYPOINT が
-    progress_entrypoints（claude-desktop）と完全に同じときだけ、窓の中（allow.fast）と封印のモード（allow.sealed_fast）で通す（パスの欄を
-    持たないので入力によらない）。ほかの面（cli・sdk-cli・値が無い・大文字小文字や空白の違う値）では、窓の中は許可の一覧の外
+    progress_entrypoints（claude-desktop）と完全に同じときだけ、診断区間の中（allow.fast）と封印のモード（allow.sealed_fast）で通す（パスの欄を
+    持たないので入力によらない）。ほかの面（cli・sdk-cli・値が無い・大文字小文字や空白の違う値）では、診断区間の中は許可の一覧の外
     （deny.not_allowed）、封印のモードは止める（deny.sealed）。同じ面の Desktop の道具のほかの名前（mcp__ccd_session__ など）は面によらず止める"""
 
     NAMES = ("mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up")
@@ -175,7 +175,7 @@ class ProgressTools(GuardBase):
         for other in ("mcp__ccd_session__mark_chapter", "mcp__ccd_turn__other", "mcp__ccd_session_mgmt__set_session_permission_mode"):
             with self.subTest(other=other):
                 self.assertEqual(self.decide_env(hook_input(other, {}), self.DESKTOP).code, "deny.not_allowed")
-        # 封印のモード（窓を閉じた後）でも、Desktop の面だけで通す
+        # 封印のモード（診断区間を終えた後）でも、Desktop の面だけで通す
         window.close_window(self.deps, SID)
         window.create_seal(self.deps, SID, RUN)
         for name in self.NAMES:
@@ -188,8 +188,8 @@ class ProgressTools(GuardBase):
 
     @unittest.skipIf(BASH is None, "環境: bash が見つからない")
     def test_bash_stage_follows_the_entrypoint(self):
-        # guard.sh の bash の段だけで決まる所（窓の中の高速経路・封印のモード〔guard_sealed〕）でも、2 つの名前はフックの環境の入口の値が
-        # claude-desktop のときだけ 0 で通り、ほかの面とほかの mcp__ccd_ の名前は通さない。印の無い窓の中（高速経路に乗らない呼び出し）は
+        # guard.sh の bash の段だけで決まる所（診断区間の中の高速経路・封印のモード〔guard_sealed〕）でも、2 つの名前はフックの環境の入口の値が
+        # claude-desktop のときだけ 0 で通り、ほかの面とほかの mcp__ccd_ の名前は通さない。印の無い診断区間の中（高速経路に乗らない呼び出し）は
         # 封印のモードに回る（封印を置いた基点で回す）ので、高速経路に乗らなければ 2 になる。関数の定義だけを読み込み（source guard.sh
         # --source-only）、先頭 4 KB の入力を直に渡す（test_hooks_seal の SealedParity と同じ）
         tools = [(name, self.INPUTS[name]) for name in self.NAMES] + [("mcp__ccd_session__mark_chapter", {}), ("mcp__ccd_turn__other", {})]
@@ -245,7 +245,7 @@ class GuardShellConstants(unittest.TestCase):
         self.assertEqual(shell_constant(self.text, "GUARD_END_REST"), [item["re"] for item in self.data["bb_forms"] if item["id"] == "B31"][0])
         self.assertEqual(guard.SEAL_END_FORM_ID, "B31")
         self.assertEqual(shell_constant(self.text, "GUARD_ENTRY_RELATIVE"), self.data["entry_relative"])
-        # 高速経路で読む先頭（0.3 の定数）・作成からの窓の最長（core/window と同じ）・python の段の入力の上限（0.3 の定数）
+        # 高速経路で読む先頭（0.3 の定数）・作成からの診断区間の最長（core/window と同じ）・python の段の入力の上限（0.3 の定数）
         self.assertEqual(self.number("GUARD_HEAD_MAX"), 4096)
         self.assertEqual(self.number("GUARD_WINDOW_MAX_S"), window.WINDOW_MAX_S)
         self.assertEqual(self.number("GUARD_FILE_MAX"), 65536)
@@ -398,7 +398,7 @@ class GuardShellConstants(unittest.TestCase):
 
 
 class HooksJson(unittest.TestCase):
-    # PreToolUse（窓と封印の検査。LD-133: Cowork の仮想マシンのシェルの入り口は外したので 1 本）・PostToolUse（AskUserQuestion の
+    # PreToolUse（診断区間と封印の検査。LD-133: Cowork の仮想マシンのシェルの入り口は外したので 1 本）・PostToolUse（AskUserQuestion の
     # 回答の記録。LD-86 の (1)）・SessionEnd と SessionStart（封印を移す・戻す。LD-87 の (3)(4)）
     EVENTS = ["PreToolUse", "PostToolUse", "SessionEnd", "SessionStart"]
     MATCHERS = {"PreToolUse": ["*"], "PostToolUse": ["AskUserQuestion"]}
@@ -470,7 +470,7 @@ class HooksJson(unittest.TestCase):
         command = self.hook_of("PreToolUse")[1]["command"]
         self.assertTrue(command.startswith('f="${BASH_ENV+B}${ENV+E}"; ' + self.HOME_RULE + 'for m in '))
         self.assertIn(self.BASE + "control/*/window.json", command)
-        # 封印（LD-87 の (4)）があるときも guard.sh を起動する（窓の印・pending と同じ扱い）
+        # 封印（LD-87 の (4)）があるときも guard.sh を起動する（診断区間の印・pending と同じ扱い）
         self.assertIn(self.BASE + "control/*/seal.json", command)
         self.assertIn(self.BASE + "pending/*.json", command)
         # LD-132 の補い（M-1 の (b)）: /clear の持ち越しの記録（clear-handoff/ended）だけがあるときも guard.sh を起動する（封印の無いセッションの
@@ -481,7 +481,7 @@ class HooksJson(unittest.TestCase):
         self.assert_builtins_only(command)
 
     def test_post_tool_use_command(self):
-        # 窓の印があるときだけ guard.sh を post で起こす（封印・pending だけでは起こさない。記録は窓が開いているときだけ）
+        # 診断区間の印があるときだけ guard.sh を post で起こす（封印・pending だけでは起こさない。記録は診断区間の中にあるときだけ）
         command = self.hook_of("PostToolUse")[1]["command"]
         self.assertEqual(
             command,
@@ -492,7 +492,7 @@ class HooksJson(unittest.TestCase):
 
     def test_session_commands(self):
         # SessionEnd は封印があるとき、SessionStart は終わったセッションの封印があるとき。
-        # LD-132: /clear の持ち越しのため、SessionEnd は窓の印があるときも、SessionStart は封印・窓の印・/clear で終わったセッションの
+        # LD-132: /clear の持ち越しのため、SessionEnd は診断区間の印があるときも、SessionStart は封印・診断区間の印・/clear で終わったセッションの
         # 記録（clear-handoff/ended）があるときも起こす（/clear の後の新しいセッションの SessionStart が先に来ても、記録を残せるように）
         end_globs = "control/*/seal.json %scontrol/*/window.json" % self.BASE
         start_globs = "sealed-ended/*.json %scontrol/*/seal.json %scontrol/*/window.json %sclear-handoff/ended/*.json" % (self.BASE, self.BASE, self.BASE)
@@ -509,7 +509,7 @@ class HooksJson(unittest.TestCase):
 
 
 class DangerousEnvironment(unittest.TestCase):
-    """LD-56 の (2): フックの bash を乗っ取る変数を TARGET_ENV_OVERRIDE の集合と、窓を開かない条件（env_flags）に足した"""
+    """LD-56 の (2): フックの bash を乗っ取る変数を TARGET_ENV_OVERRIDE の集合と、診断区間を始めない条件（env_flags）に足した"""
 
     NAMES = ("BASH_FUNC_exec%%", "BASH_FUNC_[%%", "bash_func_x%%", "SHELLOPTS", "BASHOPTS", "PS4", "shellopts")
 
@@ -537,7 +537,7 @@ class DangerousEnvironment(unittest.TestCase):
                 self.assertIn(name, what)
 
     def test_create_window_refuses_dot_session(self):
-        # hooks.json の control/*/window.json の走査に掛からない「.」で始まる名前は窓の鍵にしない
+        # hooks.json の control/*/window.json の走査に掛からない「.」で始まる名前は診断区間の鍵にしない
         for sid in (".hidden", "..", "."):
             with self.subTest(sid=sid):
                 with self.assertRaises(window.WindowUnsafe):

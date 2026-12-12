@@ -1,5 +1,5 @@
 # core/askbind の対話の昇格の根拠（12-desktop-cowork-design の 3.2.2 の 6・LD-113 の (3)(5)）の L1
-# - basis_problem（attended_bound の根拠）: 形・回答の記録・使用済みの印（B12 の結び付け・この実行・step）・窓の確認より後
+# - basis_problem（attended_bound の根拠）: 形・回答の記録・使用済みの印（B12 の結び付け・この実行・step）・診断区間の確認より後
 #   （記録の時刻に幅を置かない）
 # - bound_attended・provisional_again の形（確認中でない値は上げない）
 import sys
@@ -47,7 +47,7 @@ class Base(unittest.TestCase):
 
 
 class Basis(Base):
-    """attended_bound の根拠の照らし直し（scope が窓の印を照らした後に呼ぶ部分）"""
+    """attended_bound の根拠の照らし直し（scope が診断区間の印を照らした後に呼ぶ部分）"""
 
     def bound(self, tool_use_id="toolu_basis_1", seconds=5, step="asset"):
         doc = self.write(tool_use_id, seconds)
@@ -115,7 +115,7 @@ class Basis(Base):
         self.assertEqual(self.problem(attended), "record_missing")
 
     def test_record_time_before_the_window(self):
-        # 窓の確認の時刻ちょうどの記録は根拠になり、1 秒でも前の記録は根拠にならない（幅を置かない）
+        # 診断区間の確認の時刻ちょうどの記録は根拠になり、1 秒でも前の記録は根拠にならない（幅を置かない）
         attended = self.bound(seconds=2)
         self.assertEqual(self.problem(attended, window_at=at(2)), None)
         self.assertEqual(self.problem(attended, window_at=at(3)), "before_window")

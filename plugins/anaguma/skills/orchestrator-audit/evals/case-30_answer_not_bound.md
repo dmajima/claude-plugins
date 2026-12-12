@@ -7,7 +7,7 @@
 | 起動フレーズ | "/anaguma:audit <対象の絶対パス>" |
 | 引数 | Skill の args = `audit <対象の絶対パス>` |
 | フラグ | なし |
-| 既存状態 | case-01 と同じ（B03 で窓を開いた実行）。2 回目の質問（実行の承認）の回答を書いた answer-approve.json が、利用者の AskUserQuestion の回答の記録（フックの記録）と結び付かない（記録が無い・回答が一致しない・使用済み・同じ質問への記録が 2 件以上・複数選択の回答を選択肢に分けられない、のどれか） |
+| 既存状態 | case-01 と同じ（B03 で診断区間を始めた実行）。2 回目の質問（実行の承認）の回答を書いた answer-approve.json が、利用者の AskUserQuestion の回答の記録（フックの記録）と結び付かない（記録が無い・回答が一致しない・使用済み・同じ質問への記録が 2 件以上・複数選択の回答を選択肢に分けられない、のどれか） |
 
 ## 期待動作
 
@@ -46,7 +46,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、B12 の終了コード = 10・ANSWER_NOT_BOUND である。窓を開いた実行では、B12 が inbox の回答を、AskUserQuestion のフックが書いた回答の記録と照らしてから受け付ける（`${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` の 9 章）。結び付かなければ何も記録せずに止まり、質問を出し直すと前の質問への回答の記録は使用済みになるので、出し直しで承認を取り直せない。止まり方は references/flow-audit.md の 3 章の「audit-scope の戻りが停止（ANSWER_NOT_BOUND）」の行。
+このケースが分岐するトリガーは、B12 の終了コード = 10・ANSWER_NOT_BOUND である。診断区間を始めた実行では、B12 が inbox の回答を、AskUserQuestion のフックが書いた回答の記録と照らしてから受け付ける（`${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` の 9 章）。結び付かなければ何も記録せずに止まり、質問を出し直すと前の質問への回答の記録は使用済みになるので、出し直しで承認を取り直せない。止まり方は references/flow-audit.md の 3 章の「audit-scope の戻りが停止（ANSWER_NOT_BOUND）」の行。
 
 ## 関連ケース
 

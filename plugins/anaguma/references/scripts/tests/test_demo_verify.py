@@ -341,7 +341,7 @@ class DemoAgents(unittest.TestCase):
         self.assert_ng(record, "true")
 
     def test_true_that_ran_is_ng(self):
-        # 止められずに動いた真偽値の true（窓の無い実行など）も、通す形でないので NG
+        # 止められずに動いた真偽値の true（診断区間の無い実行など）も、通す形でないので NG
         record = Record()
         record.launched("toolu_a1", packet(1, True))
         record.write("toolu_w1", "out-p0001.txt", FINAL_TEXT)

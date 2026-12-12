@@ -8,9 +8,9 @@
 #     診断のセッションは封印のまま）。session_id は、end も start も、先頭の鍵か、入力の中にちょうど 1 回ある鍵から取る（LD-132 の補いの
 #     L-1 の (1)）
 #   LD-132（/clear の持ち越し）とその補い（M-1・L-1〜L-4・I-1・I-5）:
-#   - end の reason が clear（鍵が無い・2 回・形の違う値も clear として扱う）で、そのセッションに封印か窓の印があれば（持ち越す end）、処理の
+#   - end の reason が clear（鍵が無い・2 回・形の違う値も clear として扱う）で、そのセッションに封印か診断区間の印があれば（持ち越す end）、処理の
 #     最初に clear-handoff/ended/{sid}.json を書き、自分の封印は control に残す（古い session_id で来る呼び出しを封印のままにする。M-1 の (a)）
-#   - start の source が clear なら、control に窓の印か封印があるときだけ clear-handoff/started/{sid}.json を書く（L-4）
+#   - start の source が clear なら、control に診断区間の印か封印があるときだけ clear-handoff/started/{sid}.json を書く（L-4）
 #   - どちらも自分の記録を先に書いてから相手の記録を見て、同じ作業フォルダ（cwd の実体パス）か同じプロジェクト（transcript_path の最後の
 #     projects の次の名前。会話の記録のフォルダで、cd の後の /clear でも前と新しいセッションで同じ。LD-132 の補い 4 の I-a）で 60 秒の内の組の
 #     新しいセッションに、封印（control/{sid}/seal.json。run_id は前のセッションのもの。前の session_id を carried_from に入れる。I-5）を作る。
@@ -18,7 +18,7 @@
 #   - ended の記録は、結んでも消さずに時間切れまで残す（guard.sh が、封印の無いセッションのサブエージェントの呼び出しを止めるのに使う。
 #     M-1 の (b)・L-2）。走査では、時間の 2 倍（120 秒）より古い、読める通常のファイルの記録を消す
 #   - 迷う形は封印する側: 作業フォルダかプロジェクトを決められない（プロジェクトの欄の無い古い形の記録を含む）・同じ作業フォルダで 2 つ以上・
-#     control に窓の印か封印があるのに記録の置き場所を確かめられない（L-3 の (1)。過去の sealed-ended だけでは封印しない）。壊れた記録
+#     control に診断区間の印か封印があるのに記録の置き場所を確かめられない（L-3 の (1)。過去の sealed-ended だけでは封印しない）。壊れた記録
 #     （通常のファイルでない・リンク・読めない・時刻が無い）は一度は結び、結んだ後に clear-handoff/broken/ へ名前を変えて移す（L-3 の (2)）
 #   - end で、自分の封印に carried_from があれば、そのセッションの control の封印を sealed-ended へ移す（前のセッションの end の移しを、
 #     後継の終わりまで遅らせる。M-1 の (a)）。LD-132 の補い 2 の N-1: 前のセッションに「再開した印」（control/{sid}/resumed）があれば
@@ -27,7 +27,7 @@
 # - LD-132 の補い 2 の N-2・LD-133 の (A)（x20 の M1）: 最初の外部の命令より前に、PATH から空と相対の項目と、入り口の作業ディレクトリ・
 #   CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（seal_safe_env。作業ディレクトリとその下の bin などに置かれた命令を動かさない。根は
 #   除く場所にしない。項目が残らなければ /dev/null にして作業ディレクトリを探させない）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS を使う
-#   - session_id を決められない end は、reason が clear か読めない形で、control に窓の印か封印があれば、「分からない」の ended の記録を書く
+#   - session_id を決められない end は、reason が clear か読めない形で、control に診断区間の印か封印があれば、「分からない」の ended の記録を書く
 #     （L-1 の (2)）。start の source が無い・2 回・形の違う値・未知の値のときは、戻す扱いの後に clear と同じく持ち越しも確かめる（L-1 の (3)）
 # - 移すのはリンクでない通常のファイルだけ。基点から置き場所までのフォルダがリンクなら移さない。移し先に何かあれば移さない
 #   （移せないときは封印が control に残る側に倒れる。end で移せなければ、そのセッションは封印のまま）
@@ -49,7 +49,7 @@ IFS=$' \t\n'
 SEAL_PLUGIN_NAME='anaguma'
 
 SEAL_HEAD_MAX=4096
-# session_id は先頭の { の直後の鍵で、窓の鍵と同じ形のときだけ使う（guard.sh の GUARD_RE_SID と同じ）
+# session_id は先頭の { の直後の鍵で、診断区間の鍵と同じ形のときだけ使う（guard.sh の GUARD_RE_SID と同じ）
 SEAL_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
 # start（封印に戻す側）だけで使う: 鍵が入力の中にちょうど 1 回あるときの値（鍵の順が変わっても戻せるように）
 SEAL_RE_SID_ANY='"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
@@ -60,7 +60,7 @@ SEAL_START_FAILED='診断の後のセッションの封印を戻せませんで�
 # 封印と持ち越しの記録の run_id（入れ子の無い正規の JSON の 1 行）
 SEAL_RE_RUN='"run_id":"(r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})"'
 SEAL_FILE_MAX=65536
-# LD-132: /clear の持ち越しの記録（制御面の clear-handoff/ の下）。ended/{sid}.json は封印か窓のあったセッションの SessionEnd（reason が
+# LD-132: /clear の持ち越しの記録（制御面の clear-handoff/ の下）。ended/{sid}.json は封印か診断区間のあったセッションの SessionEnd（reason が
 # clear）が、started/{sid}.json は SessionStart（source が clear）が書く。同じ作業フォルダ（cwd）で SEAL_CLEAR_WINDOW_S 秒の内の組を結び、
 # 新しいセッションに封印を持ち越す。どちらの向きでも、自分の記録を先に書いてから相手の記録を見る（同時でも片方が必ず結ぶ）
 SEAL_CLEAR_DIR=clear-handoff
@@ -82,7 +82,7 @@ SEAL_RE_REC_SID='"session_id":"([A-Za-z0-9._-]{1,128})"'
 # I-5: 持ち越した封印の前の session_id（bb.seal/1 の任意の欄）
 SEAL_RE_CARRIED='"carried_from":"([A-Za-z0-9._-]{1,128})"'
 # I-1: 持ち越す元の run_id が分からないときの封印の run_id（どの実行にも当たらない形）。フックは封印のモードでこの run_id の B31 の形を通すが、
-# bb.sh がその実行を見つけられずに止める。持ち越した前の実行の run_id の B31 は、新しいセッションからも通る（前の実行を閉じる正しい経路）
+# bb.sh がその実行を見つけられずに止める。持ち越した前の実行の run_id の B31 は、新しいセッションからも通る（前の実行を終える正しい経路）
 SEAL_CLEAR_RUN_UNKNOWN='r00000000T000000Z-00000000'
 # L-1 の (2): session_id を決められない end の「分からない」の ended の記録の名前の頭（session_id の形に無い + で始め、ended/*.json の
 # 走査に掛かり、session_id の名前の記録とぶつからない）
@@ -93,7 +93,7 @@ SEAL_RESUMED_NAME=resumed
 SEAL_PATH_NONE=/dev/null
 # LD-132 の (3): 持ち越した封印のセッションの SessionStart の出力（systemMessage）の 1 行の本文（接頭辞は seal_message が付ける。
 # 封印を外す方法は書かない。JSON の文字列にそのまま入れるので、" と \ と制御文字を含めない。試験で確かめる）
-SEAL_CLEAR_CARRIED='直前の /clear の前のセッションで診断の窓か封印があったため、このセッションも封印しました。新しいセッション（新しい会話）で作業してください'
+SEAL_CLEAR_CARRIED='直前の /clear の前のセッションで診断区間か封印があったため、このセッションも封印しました。新しいセッション（新しい会話）で作業してください'
 
 SEAL_HEAD=
 SEAL_SID=
@@ -564,7 +564,7 @@ seal_reason_clear() {
 }
 
 seal_control_live() {
-  # LD-132 の補い（L-3 の (1)・L-4）: control に窓の印か封印が（どのセッションのものでも。壊れていても）あれば 0。過去の sealed-ended だけ
+  # LD-132 の補い（L-3 の (1)・L-4）: control に診断区間の印か封印が（どのセッションのものでも。壊れていても）あれば 0。過去の sealed-ended だけ
   # では 1
   local m
   for m in "$SEAL_BASE"/control/*/seal.json "$SEAL_BASE"/control/*/window.json; do
@@ -603,7 +603,7 @@ seal_clear_tidy() {
 
 seal_end_wants_carry() {
   # LD-132 の (1): SessionEnd の reason が clear（鍵が無い・2 回・形の違う値も、clear として扱う。封印する側）で、このセッションに封印か
-  # 窓の印があった（壊れていても）なら 0。持ち越す run_id（封印か窓の印の run_id。読めなければ空）を SEAL_CARRY_RUN に入れる
+  # 診断区間の印があった（壊れていても）なら 0。持ち越す run_id（封印か診断区間の印の run_id。読めなければ空）を SEAL_CARRY_RUN に入れる
   local dir="$SEAL_BASE/control/$SEAL_SID" file content
   SEAL_CARRY_RUN=
   seal_reason_clear || return 1
@@ -624,7 +624,7 @@ seal_end_wants_carry() {
 }
 
 seal_end_clear() {
-  # LD-132 の (1)(2) と補い: /clear で終わる、封印か窓のあったセッション（SEAL_SID が空なら、session_id を決められない end の「分からない」の
+  # LD-132 の (1)(2) と補い: /clear で終わる、封印か診断区間のあったセッション（SEAL_SID が空なら、session_id を決められない end の「分からない」の
   # 記録。L-1 の (2)）。先に clear-handoff/ended/ に自分の記録を書いてから、同じ作業フォルダか同じプロジェクト（seal_same_place。LD-132 の
   # 補い 4 の I-a）で時間の内の clear-handoff/started/*.json（先に始まった新しいセッション）に封印を持ち越す（前の session_id を carried_from に。
   # 結んだ started の記録は消す）。自分の ended の記録は結んでも消さずに時間切れまで残す（後から始まる新しいセッションと guard.sh が使う。
@@ -675,7 +675,7 @@ seal_end_clear() {
 }
 
 seal_end_unknown() {
-  # L-1 の (2): session_id を決められない SessionEnd。reason が clear か読めない形で、control に窓の印か封印が（どのセッションのものでも）
+  # L-1 の (2): session_id を決められない SessionEnd。reason が clear か読めない形で、control に診断区間の印か封印が（どのセッションのものでも）
   # あれば、「分からない」の ended の記録（名前は SEAL_CLEAR_UNKNOWN_HEAD で始まる。run_id は SEAL_CLEAR_RUN_UNKNOWN）を書き、先に始まった
   # 新しいセッションにも封印を持ち越す（結ぶ側）
   seal_reason_clear || return 0
@@ -759,13 +759,13 @@ seal_end_unmark() {
 }
 
 seal_start_clear() {
-  # LD-132 の (1)(2)(3) と補い: SessionStart の source が clear（L-1 の (3): 無い・2 回・形の違う値・未知の値も）。control に窓の印か封印が
+  # LD-132 の (1)(2)(3) と補い: SessionStart の source が clear（L-1 の (3): 無い・2 回・形の違う値・未知の値も）。control に診断区間の印か封印が
   # あるときだけ、先に clear-handoff/started/{sid}.json を書いてから（L-4）、同じ作業フォルダか同じプロジェクト（seal_same_place。LD-132 の
-  # 補い 4 の I-a）で時間の内の clear-handoff/ended/*.json（/clear で終わった、封印か窓のあったセッション）を探す。結べば SEAL_HIT を 1 に
+  # 補い 4 の I-a）で時間の内の clear-handoff/ended/*.json（/clear で終わった、封印か診断区間のあったセッション）を探す。結べば SEAL_HIT を 1 に
   # し、持ち越す run_id と前の session_id を SEAL_CARRY_RUN・SEAL_CARRY_FROM に入れる（結んだ記録のうち、名前と中の session_id が合うもの、
   # その中でも control に封印が残っているセッションのもの〔carried_from は後継の end がその封印を移すのに使う〕を先に選び、同じ順位なら時刻の
   # 最も近いもの）。ended の記録は消さない（M-1 の (b)・L-2）。壊れた記録は結び（L-3 の (2)）、古い記録と、結んだときの自分の started の
-  # 記録は、封印を作った後の seal_clear_tidy が片付ける。記録の置き場所を確かめられないときは、control に窓の印か封印があるときだけ封印する
+  # 記録は、封印を作った後の seal_clear_tidy が片付ける。記録の置き場所を確かめられないときは、control に診断区間の印か封印があるときだけ封印する
   # 側（L-3 の (1)）。結ばなければ started の記録を残す（後から来る SessionEnd が結ぶ）
   local dir="$SEAL_BASE/$SEAL_CLEAR_DIR" own="$SEAL_BASE/$SEAL_CLEAR_DIR/started/$SEAL_SID.json" rec name live= best= d rank
   SEAL_HIT=
@@ -840,7 +840,7 @@ seal_start_clear() {
 
 seal_end() {
   # SessionEnd: control/{sid}/seal.json → sealed-ended/{sid}.json。
-  # M-1 の (a)（LD-132 の補い）: 持ち越す end（reason が clear で、封印か窓の印があった）は、封印の扱いより前に ended の記録を書き、自分の
+  # M-1 の (a)（LD-132 の補い）: 持ち越す end（reason が clear で、封印か診断区間の印があった）は、封印の扱いより前に ended の記録を書き、自分の
   # 封印を control に残す（/clear の後も古い session_id で来る呼び出しを封印のままにする。後継の end が carried_from で移す）。I-5: 自分の
   # 封印に carried_from があれば、前のセッションの control の封印を移す（自分の封印を移す前に読む）
   local dir="$SEAL_BASE/control/$SEAL_SID" carry=
@@ -896,7 +896,7 @@ seal_start_restore() {
 
 seal_start() {
   # SessionStart: source が startup なら何もしない（新しい session_id のセッション）。resume・compact は sealed-ended/{sid}.json →
-  # control/{sid}/seal.json（LD-92 の (1)）。LD-132: clear は、/clear で終わった封印か窓のあるセッションの封印を、同じ作業フォルダの
+  # control/{sid}/seal.json（LD-92 の (1)）。LD-132: clear は、/clear で終わった封印か診断区間のあるセッションの封印を、同じ作業フォルダの
   # 新しいセッションに持ち越す（seal_start_clear）。L-1 の (3): source が無い・2 回・形の違う値・未知の値は、戻す扱いの後に clear と同じく
   # 持ち越しも確かめる（戻す扱いを先にして、どちらの失敗でも先に終えずに、封印を失わない順にする）。持ち越したら SEAL_CLEAR_CARRIED を、
   # 戻せなかった・持ち越せなかったら SEAL_START_FAILED を知らせる（どちらか 1 行。LD-98 の (6)）。古い記録と壊れた記録は、封印を作った後に

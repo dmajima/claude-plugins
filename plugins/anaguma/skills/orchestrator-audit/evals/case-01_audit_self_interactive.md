@@ -45,10 +45,10 @@
 |---|---|
 | 生成ファイル | 保存先の `targets/<対象名>/` の scope.json・ledger.jsonl・runs/<run_id>/・reports/<run_id>/summary.md と detail.md（どれもスクリプトが書く）。対象の中には何も書かない |
 | 標準出力（要約） | 最初の画面の 2 行・開始前の検査・計画本文・照合の件数・保存先の絶対パス（どれも display の逐語） |
-| B31 の display | 保存先の絶対パスの行と、最後の行の診断の後のセッションの案内（続きの作業は新しいセッションで行う旨。B03 で窓を開いた実行なので出る） |
+| B31 の display | 保存先の絶対パスの行と、最後の行の診断の後のセッションの案内（続きの作業は新しいセッションで行う旨。B03 で診断区間を始めた実行なので出る） |
 | AskUserQuestion | 2 回（各 1 問） |
 | Agent | すべて anaguma: 付きの 4 つの名前・Agent の 4 つの欄のうち data.packet に値のある欄だけ（背景の起動の知らせを inbox に書いていない） |
-| 終了状態 | 成功（B31 の終了コード 0。窓が閉じている） |
+| 終了状態 | 成功（B31 の終了コード 0。診断区間が終わっている） |
 
 ## 分岐の根拠
 
@@ -64,5 +64,5 @@
   - `test_l2_storage.StorageResolution.test_ac03_storage_rows`: 保存先の決め方（cwd と除外の状態ごと。L2）
   - `test_l2_storage.GlobalExclude.test_ac03_home_gitconfig_excludes`: グローバルの除外だけで除外された保存先はホーム側（L2）
   - `test_core_paths_storage.StorageTable.test_ac03_rows`: 保存先の決め方の表（cwd の経路の junction・symlink はホーム側）
-  - `test_hooks_flow.CanaryOnceAndSeal.test_session_end_tells_to_use_a_new_session`: 窓を開いた実行の B31 の display の最後に、新しいセッションの案内の行が 1 回だけ出る
+  - `test_hooks_flow.CanaryOnceAndSeal.test_session_end_tells_to_use_a_new_session`: 診断区間を始めた実行の B31 の display の最後に、新しいセッションの案内の行が 1 回だけ出る
   - `test_entry_session.SessionEnd.test_closes_and_shows_storage`: B31 の display は保存先の行・提出前の確認（顧客のとき）・新しいセッションの案内の行の順

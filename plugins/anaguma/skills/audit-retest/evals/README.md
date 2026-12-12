@@ -20,14 +20,14 @@
 | case-12 | 範囲が未登録・登録簿と一致しない対象 →「対象の区分」を聞かずに、次の手段を足した停止の 1 行で戻る。変種: 引数なしで作業領域から起動（B04 の 3 要素が target= を示す） | B07 の next が `ask make --step asset` |
 | case-13 | B26 の実行中に停止ファイルで止めた（終了コード 0。送り直さずに判定まで進む） | B26 の停止理由 user_stop |
 | case-14 | B26 の Bash の timeout が timeout_ms のとおりでない（フックが止める・B26 が終了コード 2。形を変えて呼び直さない） | B26 の Bash の timeout |
-| case-15 | retest の途中で窓が無くなった（封印のモードのフックか、入口の終了コード 10 で止まり、停止の 1 行で戻る） | 窓の印の期限切れ・消失と、封印の有無 |
+| case-15 | retest の途中で診断区間が無くなった（封印のモードのフックか、入口の終了コード 10 で止まり、停止の 1 行で戻る） | 診断区間の印の期限切れ・消失と、封印の有無 |
 | case-16 | フック未確認でも、登録した環境が local なら計画・承認・送信をする（フック未確認〔local〕の注記つき） | B03 の data.hook が not_confirmed・環境区分が local |
 | case-17 | 登録済みの検証環境の承諾が無い・期限切れ → B22 の前に audit-scope env で承諾の入力を求める | B07 の next が `consent template` |
 | case-18 | 引数なしで、最新の報告の時点の未解消が 0 件 → B22 の 3 要素を逐語で出し、止めずに B24 → B27 まで進む（質問 0）。変種: report= の報告に完了の記録が無い・報告も未解消も無い・ids= が受容済みだけ | B22 の data.selected が空 |
 
 ### 変種の扱い
 
-期待動作（止まる段・出す文・呼ぶ道具・送るかどうか）が本体と大きく違う変種は、別のケースにした（case-05 の承諾の無い検証環境は case-17、case-08 の窓の消失と local は case-15 と case-16、case-09 の実行中の停止ファイルと timeout の違いは case-13 と case-14）。case-09 にあった「止め方を聞かれた」は、case-11 の依頼の表の「送信を止めたい」と同じなので、そちらに寄せた。変種の表に残した分岐は、ケースごとに次の理由で分けていない。
+期待動作（止まる段・出す文・呼ぶ道具・送るかどうか）が本体と大きく違う変種は、別のケースにした（case-05 の承諾の無い検証環境は case-17、case-08 の診断区間の消失と local は case-15 と case-16、case-09 の実行中の停止ファイルと timeout の違いは case-13 と case-14）。case-09 にあった「止め方を聞かれた」は、case-11 の依頼の表の「送信を止めたい」と同じなので、そちらに寄せた。変種の表に残した分岐は、ケースごとに次の理由で分けていない。
 
 | ケース | 変種を分けない理由 |
 |---|---|
@@ -71,7 +71,7 @@ case-02 の「変種」は、引数なしの retest で B24 が作る再確認�
 | case-12 | 範囲が未登録・登録簿と一致しない対象には、retest の計画も承認の質問も作らない | `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`, `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`, `test_preflight_d19.D19Table.test_ac45_d19_rows`, `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`, `test_scope_retest_target.RetestTargetFlow.test_ld82_cwd_unregistered_hint` |
 | case-13 | 実行中の停止ファイルで新しい送信をやめ、送り直さず、停止ファイルを消さない | `test_probe_run.LimitsTable.test_ac07_limits_rows`, `test_l2_probe_stop.StopDuringSlowResponse.test_ac07_stop_during_slow_response` |
 | case-14 | B26 は timeout = timeout_ms・背景なしの形でだけ送り、違う形はフックか B26 が送らずに止める（モデルは形を変えて呼び直さない） | `test_hooks_guard.ProbeWitness.test_rule5_arguments`, `test_probe_witness.HookChain.test_hook_timeout_reaches_b26` |
-| case-15 | 窓が無くなった実行は送らずに止め、止められた呼び出しを繰り返さない | `test_hooks_flow.WindowLost.test_closed_window_stops_b04_to_b30`, `test_hooks_flow.WindowLost.test_expired_window_stops`, `test_hooks_seal.SealedDecisions.test_expired_and_broken_window` |
+| case-15 | 診断区間が無くなった実行は送らずに止め、止められた呼び出しを繰り返さない | `test_hooks_flow.WindowLost.test_closed_window_stops_b04_to_b30`, `test_hooks_flow.WindowLost.test_expired_window_stops`, `test_hooks_seal.SealedDecisions.test_expired_and_broken_window` |
 | case-16 | フック未確認でも local には送り、フック未確認（local）の注記を省かない（local 以外は送らない） | `test_scope_flow.RetestPlan.test_hook_not_confirmed_still_plans_local`, `test_probe_run.HandshakeTable.test_ac11_handshake_rows` |
 | case-17 | 承諾の無い・期限切れの検証環境には、承諾の入力と計画の承認がそろうまで送らない（承諾の値は利用者の返事だけ） | `test_scope_next.RetestShowNext.test_show_rows`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows` |
 | case-18 | 対象が 0 件でも、選ぶのはスクリプトだけで、理由と次の手段の 3 要素を省かず、受容済みなどの対象外を対象に戻さない（モデルは一覧を作らず、解消と書かない） | `test_ledger_retest_default.RetestDefault.test_ld77_zero_targets_display`, `test_ledger_retest_default.RetestDefault.test_ld77_unusable_reports`, `test_ledger_reselect.ReselectCells.test_ac24_reselect_cells` |
@@ -86,7 +86,7 @@ case-02 の「変種」は、引数なしの retest で B24 が作る再確認�
 - 起動のしかた: 対話のケースは対話のセッションで実行する。非対話のケース（case-06）は `claude -p` のセッションで、`--non-interactive` を付けて実行する
 - 権限モード: どのケースも権限モード auto で始める（CLI は `claude --permission-mode auto`、`claude -p` も `--permission-mode auto` を付ける）。default と acceptEdits では作業フォルダへの書き込みが Claude Code の保護で止まり、評価が成り立たない（止まったときの扱いは orchestrator-audit の evals の case-36）
 - 合格の基準: 各ケースを 3 回実行し、3 回とも期待どおりであること（モデルの振る舞いを確かめる評価で、毎回の動きを約束するものではない）
-- 自動実行（`runnable: true`）のケースは置かない。窓・AskUserQuestion・検証環境への送信が要るため
+- 自動実行（`runnable: true`）のケースは置かない。診断区間・AskUserQuestion・検証環境への送信が要るため
 - スクリプトの判定（要素・送る値・送信の可否・版・回帰結果・状態）は、各ケースの「関連ケース」の「- 関連する試験:」の行に書いた L1・L2 の試験で確かめる。L1・L2 はプラグインの自己試験（`bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" selftest`）でまとめて回る。利用者の依頼へのモデルの応じ方のように試験にできない部分は、このケースの人の判定と L5 のデモで確かめる
 - 動作のデモ（L5）は、プラグインの統合のデモ（`anaguma:orchestrator-audit` の `evals/demo.sh`）で行う。このスキルには `demo.sh` を置かない
 

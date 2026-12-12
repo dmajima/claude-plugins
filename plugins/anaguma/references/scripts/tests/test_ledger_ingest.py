@@ -101,7 +101,7 @@ class StaticIngest(IngestBase):
         item = self.sql_item(rationale="連結した SQL。見つけた値 " + secret, remediation={"diff": "- q = ... + uid\n+ params", "root_fix": "プレースホルダ", "mitigation": "", "regression_test": "assert True"})
         envelope = self.ingest(support.output_doc("p0001", [item], [{"viewpoint_id": "VP-ASW-01", "paths": ["src/db.py"], "result": "finding"}]))
         self.assertEqual(envelope["data"]["counts"]["created"], 1)
-        # 窓の印が無い実行（フック未確認）でも次の命令（B16）を出す。ENTRY はスクリプトの場所の bb.sh
+        # 診断区間の印が無い実行（フック未確認）でも次の命令（B16）を出す。ENTRY はスクリプトの場所の bb.sh
         entry, rest = envelope["next"][0]["command"][len('bash "'):].split('" ', 1)
         self.assertTrue(entry.endswith("/references/scripts/entry/bb.sh"))
         self.assertEqual(rest, "work next --run " + self.env.run_id)
@@ -357,7 +357,7 @@ class RetestSelect(IngestBase):
 
 
 class DispatchWiring(IngestBase):
-    """bb.sh の表（entry/dispatch）から B20・B21・B22・B29 を呼ぶ。next の命令は窓の許可形（3.2）に全体一致する"""
+    """bb.sh の表（entry/dispatch）から B20・B21・B22・B29 を呼ぶ。next の命令は診断区間の許可形（3.2）に全体一致する"""
 
     def test_through_dispatch(self):
         from entry import dispatch

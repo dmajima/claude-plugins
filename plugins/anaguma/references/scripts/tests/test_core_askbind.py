@@ -233,7 +233,7 @@ class Storage(unittest.TestCase):
         self.questions = [question("single")]
         self.digest = askbind.questions_sha256(self.questions)
         self.issued_at = at(0)
-        # 窓の確認の時刻（実行の状態の hook.at）。いまの時刻は記録の時刻より後（B12 は利用者が答えた後に走る）
+        # 診断区間の確認の時刻（実行の状態の hook.at）。いまの時刻は記録の時刻より後（B12 は利用者が答えた後に走る）
         self.window_at = at(0)
         self.home.clock.advance(1000)
 
@@ -318,7 +318,7 @@ class Storage(unittest.TestCase):
         self.write("toolu_old", "実行（外部照会なし・#abcd）", seconds=-0.001)
         self.write("toolu_older", "実行（外部照会なし・#abcd）", seconds=-30)
         self.assertEqual(self.bind(self.expected(approve)), (None, "missing"))
-        # 今より後の時刻の記録（窓の前に置いた未来の記録）と、窓の確認より前の記録は数えない（LD-95 の (4)）
+        # 今より後の時刻の記録（診断区間の前に置いた未来の記録）と、診断区間の確認より前の記録は数えない（LD-95 の (4)）
         self.write("toolu_future", "実行（外部照会なし・#abcd）", seconds=1000.001)
         self.assertEqual(self.bind(self.expected(approve)), (None, "missing"))
         self.window_at = at(3)

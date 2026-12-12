@@ -1,5 +1,5 @@
 # B05（preflight run）と B13（mode downgrade）の試験（AC-13・AC-45・INV-17・18・34・35・41・48、LD-40・LD-48、SC-16）
-# 一時フォルダのホーム・作業フォルダ・対象・作業領域で、封筒・state.json・窓の印・preflight.json を確かめる。
+# 一時フォルダのホーム・作業フォルダ・対象・作業領域で、封筒・state.json・診断区間の印・preflight.json を確かめる。
 # 対象には書き込まない。git と claude --version は偽物（本物の git をリポジトリで起動しない。claude を起動しない）。
 # LD-99 の (1) で git_ro が対象の設定を本物の git に解かせる行（作業用の空のフォルダでの git config --file）だけ、PATH を渡す
 import sys
@@ -1100,7 +1100,7 @@ class Dispatch(RunBase):
 
     def test_b05_and_b13_through_dispatch(self):
         self.sb.make_run()
-        # フックを確認した実行は窓を開いている（窓が無いと入口が B04〜B30 を止める。LD-56 の (1)）
+        # フックを確認した実行は診断区間を始めている（診断区間が無いと入口が B04〜B30 を止める。LD-56 の (1)）
         self.sb.open_window()
         code, env = self.call(["preflight", "run", "--run", RUN])
         self.assertEqual((code, env["cmd"], env["exit"]), (0, "preflight run", 0))

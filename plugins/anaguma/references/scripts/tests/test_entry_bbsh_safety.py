@@ -108,7 +108,7 @@ class CloseLinks(SafetyBase):
         return folder
 
     def test_normal_close_keeps_the_seal(self):
-        # LD-87 の (5): B32 は窓を閉じるが封印は残す
+        # LD-87 の (5): B32 は診断区間を終えるが封印は残す
         s1 = self.session()
         for rel in ("nonce/a.json", "witness/b.json", "canary.json", "seal.json", "hook.jsonl"):
             self.write(os.path.join(s1, *rel.split("/")), "{}\n")
@@ -128,7 +128,7 @@ class CloseLinks(SafetyBase):
                 self.assertIn("リンク", env["display"][0])
                 self.assertNotIn("window close", env["display"][0])
                 self.assertTrue(os.path.isfile(os.path.join(outside, "a.json")))
-                # リンクのあるセッションの中は何も消さない（窓の印も残る）
+                # リンクのあるセッションの中は何も消さない（診断区間の印も残る）
                 self.assertTrue(os.path.isfile(os.path.join(s1, "window.json")))
 
     def test_linked_session_and_control_are_not_followed(self):

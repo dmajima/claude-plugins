@@ -6,7 +6,7 @@
 
 - 最終の応答は 2 部からなる: (1) エージェントの定義（`agents/*.md`）の出力フォーマットの見出しに沿った本文 (2) 応答の最後の ```` ```json ```` ブロック 1 個
 - 結果の渡し方: 呼び手に届くのは、SubagentHandback を使うときはその message だけ、使わないときは最終の応答だけである。エージェントはその 1 つに 2 部の全文を入れる。途中の応答に書いた本文と json ブロックは呼び手に届かない。「上記のとおり」「直前の応答のとおり」と書いて前の応答を指したり、要約だけを入れたりしない（json ブロックが届かず不正になる）
-- オーケストレーターは応答の全体を逐語で inbox に書く（`out-<packet>.txt`）。要約・整形・抜き出しをしない。Agent の結果が SubagentHandback の案内（`This agent's report was delivered to you as a message from ...`）のときは、そのエージェントから届いた handback の message の全文を逐語で書く。案内の文や自分の要約を書かず、取り戻すためにほかの道具を呼ばない（SendMessage は窓の許可名の外で、フックが止める。サブエージェントの記録のファイルは Read しない。`../safety/window.md` の 4 章）
+- オーケストレーターは応答の全体を逐語で inbox に書く（`out-<packet>.txt`）。要約・整形・抜き出しをしない。Agent の結果が SubagentHandback の案内（`This agent's report was delivered to you as a message from ...`）のときは、そのエージェントから届いた handback の message の全文を逐語で書く。案内の文や自分の要約を書かず、取り戻すためにほかの道具を呼ばない（SendMessage は診断区間の許可名の外で、フックが止める。サブエージェントの記録のファイルは Read しない。`../safety/window.md` の 4 章）
 - ledger は最後の json ブロックだけを取り出して検査する。取り出せない・スキーマに合わないものは不正として扱い、packet ごとに 1 回だけ再発行する（B17）。なお不正なら blocked
 - 数値・ID・引用は、検証の後にスクリプトが台帳に入れる。エージェントの書いた値はそのまま台帳に入らない
 

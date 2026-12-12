@@ -7,7 +7,7 @@
 | 理由 | 内容 |
 |---|---|
 | 判定の主体 | 資産区分・承諾・開始の可否・承認の束縛はスクリプト（`scope/`）が判定する。エージェントの意見で判定を変えない |
-| 窓の中の制限 | 窓の中で通る Agent は anaguma の 4 エージェント（`anaguma:static-reviewer`・`anaguma:dependency-analyst`・`anaguma:config-auditor`・`anaguma:finding-verifier`）だけで、どれも範囲・承諾を扱わない |
+| 診断区間の中の制限 | 診断区間の中で通る Agent は anaguma の 4 エージェント（`anaguma:static-reviewer`・`anaguma:dependency-analyst`・`anaguma:config-auditor`・`anaguma:finding-verifier`）だけで、どれも範囲・承諾を扱わない |
 | 値の出どころ | 承諾の記録の値は利用者が書いたものだけを使う。エージェントに値を作らせない・探させない |
 
 ## フェーズ定義

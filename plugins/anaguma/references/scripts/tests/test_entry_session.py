@@ -241,8 +241,8 @@ class CanaryCheck(SessionBase):
 
 class EntrypointGate(SessionBase):
     """LD-129 の (2): B03 は、フックの環境の入口の値が面の表の cli と desktop-code の entrypoints（実物では cli・sdk-cli・
-    claude-desktop）にあるときだけ窓を開く。無い・一覧に無い値は、窓の無いまま診断を進めず、SURFACE_UNSUPPORTED（細目 entrypoint・
-    終了コード 10・session end へ）で止め、その実行の B04〜B30 も止める（今までは cli として窓を開いていた）"""
+    claude-desktop）にあるときだけ診断区間を始める。無い・一覧に無い値は、診断区間の無いまま診断を進めず、SURFACE_UNSUPPORTED（細目 entrypoint・
+    終了コード 10・session end へ）で止め、その実行の B04〜B30 も止める（今までは cli として診断区間を始めていた）"""
 
     def setUp(self):
         SessionBase.setUp(self)
@@ -298,7 +298,7 @@ class EntrypointGate(SessionBase):
                 self.assertEqual(env["display"][1:], reasons.display_lines(env["stop"]))
                 self.assertEqual(env["next"][0]["command"].split('" ', 1)[1], "session end --run " + RUN)
                 self.assertEqual((env["data"]["hook"], env["data"]["detail"], env["data"]["session_id"]), ("not_confirmed", "surface_unsupported", None))
-                # 窓・封印を作らない。pending は消す
+                # 診断区間・封印を作らない。pending は消す
                 self.assertEqual(window.read_window(self.deps, "sess-1")[1], window.STATUS_MISSING)
                 self.assertFalse(window.is_sealed(self.deps, "sess-1"))
                 self.assertEqual(window.read_pending(self.deps, nonce)[1], window.STATUS_MISSING)
@@ -351,19 +351,19 @@ class SessionEnd(SessionBase):
         window.update_state(self.deps, RUN, target_key=key, data_root=safe_io.to_slash(paths.home_base(self.deps)), data_root_kind="home")
         end = dispatch.session_end(self.deps, RUN)
         self.assertEqual((end["exit"], end["data"]["closed"]), (0, 1))
-        # 窓を開いて封印を置いた実行は、最後に「新しいセッションで」の 1 行（LD-87）
+        # 診断区間を始めて封印を置いた実行は、最後に「新しいセッションで」の 1 行（LD-87）
         self.assertEqual(end["display"], ["保存先: " + safe_io.to_slash(target_dir), "提出前の確認", dispatch.SEALED_SESSION_MESSAGE])
         self.assertFalse(os.path.exists(paths.window_path(self.deps, "s1")))
         self.assertEqual(window.load_state(self.deps, RUN)["steps"][-1]["cmd"], "session end")
 
     def test_without_target(self):
-        # 窓を開かなかった実行（canary の記録が無い）は封印が無いので、新しいセッションの行も出さない
+        # 診断区間を始めなかった実行（canary の記録が無い）は封印が無いので、新しいセッションの行も出さない
         self.start()
         end = dispatch.session_end(self.deps, RUN)
         self.assertEqual((end["exit"], end["data"]["closed"], end["display"]), (0, 0, []))
 
     def test_sealed_line_only_while_sealed(self):
-        # 窓を開いた実行でも、封印が手で外されていれば出さない（いまの状態を示す）。対象が無くても封印があれば出す
+        # 診断区間を始めた実行でも、封印が手で外されていれば出さない（いまの状態を示す）。対象が無くても封印があれば出す
         env = self.start()
         nonce = env["data"]["canary"]["nonce"]
         self.clock.t += 1

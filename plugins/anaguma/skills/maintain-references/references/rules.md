@@ -1,6 +1,6 @@
 # してはならないこと（maintain-references）
 
-このファイルは SKILL.md の「重要な制約」の細部を書く。点検は audit 系と分け、窓を開かず、プラグインの資料・リポジトリに書き込まない。手順は [procedures.md](procedures.md)。
+このファイルは SKILL.md の「重要な制約」の細部を書く。点検は audit 系と分け、診断区間を始めず、プラグインの資料・リポジトリに書き込まない。手順は [procedures.md](procedures.md)。
 
 ## 1. 道具の使い方
 
@@ -29,7 +29,7 @@
 | NG | bb.sh が見つからない（C1 が終了コード 127）ときに、パスを推測して bb.sh の綴りを作り直す | 同上。止めて、Bash の出力をそのまま出す |
 | NG | 停止ファイルを消して C1 をやり直す | 停止ファイルは利用者が置き、利用者が消す |
 | NG | 依頼に応じて引数・対象のパス・URL を命令に足す | 点検は引数を取らず、対象リポジトリ・指摘台帳・認証情報を読まない |
-| NG | C1〜C5 以外の bb.sh のサブコマンド（例: canary・window close・probe・selftest）を実行する | 点検は窓を開かず、送信路（probe）を使わない |
+| NG | C1〜C5 以外の bb.sh のサブコマンド（例: canary・window close・probe・selftest）を実行する | 点検は診断区間を始めず、送信路（probe）を使わない |
 | OK | C1〜C5 を順に 1 回ずつ実行し、C4（`refresh report`）の `display` をそのまま出す | — |
 | OK | 終了コード 0 以外で止め、その封筒の `display` をそのまま出す | — |
 

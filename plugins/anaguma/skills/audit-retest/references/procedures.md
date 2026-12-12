@@ -28,8 +28,8 @@
 | 10 | 3 要素を含む display を出し、next を実行せずに `audit-retest: 停止（<stop.code>）` で戻る |
 | 1・2・12・13 | display を出し、next を実行せずに `audit-retest: 停止（終了コード <n>）` で戻る。命令を作り直して再実行しない |
 
-- 窓を開いた実行で窓が閉じられた・期限切れになったときは、入口（dispatch）が終了コード 10（HOOK_NOT_CONFIRMED）で止める。上の表のとおり戻す
-- 道具の呼び出しがフックに止められたとき（例: 理由文「窓の中で使えるのは bb.sh 経由だけ」）は、同じ呼び出しを繰り返さず、形を変えて試さず、理由文を示して `audit-retest: 停止（フックが止めた）` で戻る
+- 診断区間を始めた実行で診断区間が終わった・期限切れになったときは、入口（dispatch）が終了コード 10（HOOK_NOT_CONFIRMED）で止める。上の表のとおり戻す
+- 道具の呼び出しがフックに止められたとき（例: 理由文「診断区間の中で使えるのは bb.sh 経由だけ」）は、同じ呼び出しを繰り返さず、形を変えて試さず、理由文を示して `audit-retest: 停止（フックが止めた）` で戻る
 
 ### 1.3 next の扱い
 
@@ -119,7 +119,7 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 
 1. next の `ask make --run <R> --step retest`（B11）を実行する。data.ask が null（動的確認の計画が無い）なら質問を出さずに 6 章の B23 へ
 2. 出す前に、この実行で出した AQ の回数（audit-scope の env の段の step=env・layers・rerun を含む）を数える。出すと上限（2 回。step=layers を出した実行は 3 回）を超えるときは、出さずに `audit-retest: 停止（質問の上限）` で戻る
-3. data.ask.questions をそのまま AQ に渡す（「再確認の対象」の問は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。「計画の承認」の問は、計画本文の 1 行目の末尾に、送信先・計画ダイジェストの先頭（その実行で入力した検証環境の承諾の期間と、結び付けの無い登録の印〔窓を開いていない実行で登録した環境と、ループバックの環境〕があればそれも）の括弧を足したもの。括弧を省かない）。questions のほかの欄（例: answers・annotations・preview・metadata）を入れない。回答の書き方は [rules.md](rules.md) の 2 章
+3. data.ask.questions をそのまま AQ に渡す（「再確認の対象」の問は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。「計画の承認」の問は、計画本文の 1 行目の末尾に、送信先・計画ダイジェストの先頭（その実行で入力した検証環境の承諾の期間と、結び付けの無い登録の印〔診断区間を始めていない実行で登録した環境と、ループバックの環境〕があればそれも）の括弧を足したもの。括弧を省かない）。questions のほかの欄（例: answers・annotations・preview・metadata）を入れない。回答の書き方は [rules.md](rules.md) の 2 章
 4. 回答を next の Write の path（`answer-retest.json`）に書き、next の `ask record --run <R> --step retest --inbox answer-retest.json`（B12）を実行する
 
 | AQ の結果 | 動作 |

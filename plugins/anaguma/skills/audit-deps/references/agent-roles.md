@@ -4,7 +4,7 @@
 
 ## 利用可能なエージェント一覧
 
-診断の窓の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（例: `anaguma:dependency-analyst`）と完全一致させる。グローバルのエージェント（`~/.claude/agents/`）と、プラグインの外のエージェントは使わない（窓のフックが止める。プラグインが利用者の環境に依存しないため）。
+診断区間の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（例: `anaguma:dependency-analyst`）と完全一致させる。グローバルのエージェント（`~/.claude/agents/`）と、プラグインの外のエージェントは使わない（診断区間のフックが止める。プラグインが利用者の環境に依存しないため）。
 
 ## このスキルで使用するエージェント
 

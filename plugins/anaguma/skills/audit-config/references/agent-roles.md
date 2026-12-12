@@ -2,7 +2,7 @@
 
 ## 利用可能なエージェント一覧
 
-本スキルが起動できるのは、プラグインの `agents/` にある 4 体のうち `anaguma:config-auditor` だけである（窓のフックが `subagent_type` を名前空間つきの 4 つの名前との完全一致で照合する）。グローバルのエージェント（`~/.claude/agents/`）は使わない。ほかの 3 体の扱いは `anaguma:audit-static`（static-reviewer・finding-verifier）と `anaguma:audit-deps`（dependency-analyst）が持つ。
+本スキルが起動できるのは、プラグインの `agents/` にある 4 体のうち `anaguma:config-auditor` だけである（診断区間のフックが `subagent_type` を名前空間つきの 4 つの名前との完全一致で照合する）。グローバルのエージェント（`~/.claude/agents/`）は使わない。ほかの 3 体の扱いは `anaguma:audit-static`（static-reviewer・finding-verifier）と `anaguma:audit-deps`（dependency-analyst）が持つ。
 
 ## このスキルで使用するエージェント
 

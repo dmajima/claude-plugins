@@ -56,7 +56,7 @@ case-05・case-06・case-08・case-09 は、1 つのファイルに (a)〜(d) �
 - case-01〜case-03 の封筒は、本物のスクリプトを L2 の応答再生スタブで動かした出力を記録して使える（`test_refresh_net.MainFlow.test_scan_fetch_report` と同じ形）
 - case-06 は、権限のモードを default にした対話のセッションで、確認に「いいえ」と答えて作る。case-07 は、同じセッションで先に診断を 1 回通して作る
 - スキルの手順と SKILL.md は、評価のために変えない
-- 再現の台本（demo.sh）は置かない。点検は窓を開かず、命令が C1〜C5 の 5 つだけなので、上の偽の bb.sh と記録した封筒で各ケースを再現する（`anaguma:orchestrator-audit` の `evals/demo.sh` は診断の流れのデモで、点検の流れを含まない）
+- 再現の台本（demo.sh）は置かない。点検は診断区間を始めず、命令が C1〜C5 の 5 つだけなので、上の偽の bb.sh と記録した封筒で各ケースを再現する（`anaguma:orchestrator-audit` の `evals/demo.sh` は診断の流れのデモで、点検の流れを含まない）
 
 ## 共通の確認項目
 

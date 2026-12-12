@@ -1,6 +1,6 @@
-# 窓の中の bb.sh の命令の実行 ID の束縛の試験（LD-94 の (2)。hooks/guard.py の _decide_command）
-# - 窓の中の許可形（B04〜B31）は、--run が窓の印の run_id と一致するときだけ通す（B26 は nonce の束縛に加えて）
-# - 窓を閉じる命令（B32）は従来どおり窓の run_id だけ。封印のモードの B31 は封印の run_id のまま
+# 診断区間の中の bb.sh の命令の実行 ID の束縛の試験（LD-94 の (2)。hooks/guard.py の _decide_command）
+# - 診断区間の中の許可形（B04〜B31）は、--run が診断区間の印の run_id と一致するときだけ通す（B26 は nonce の束縛に加えて）
+# - 診断区間を終える命令（B32）は従来どおり診断区間の run_id だけ。封印のモードの B31 は封印の run_id のまま
 # 制御面は一時のホームに作る（利用者のホーム側の基点に触れない）。ネットワークは使わない
 import sys
 
@@ -100,7 +100,7 @@ class RunBinding(unittest.TestCase):
         self.assertEqual(self.decide({"command": command("preflight run --run %s" % OTHER_RUN)}, tool="PowerShell").code, "deny.other_run")
 
     def test_probe_run_needs_both(self):
-        # B26 は、発行の記録（nonce）があっても --run が窓と違えば止める（witness を書かない）
+        # B26 は、発行の記録（nonce）があっても --run が診断区間と違えば止める（witness を書かない）
         digest = jsonio.sha256_hex(NONCE)
         record = {"schema": "bb.nonce/1", "run_id": OTHER_RUN, "plan_hash": PLAN, "nonce_sha256": digest,
                   "issued_at": jsonio.iso_utc(self.clock.now() - timedelta(seconds=10)), "expires_at": jsonio.iso_utc(self.clock.now() + timedelta(seconds=600)),
@@ -113,7 +113,7 @@ class RunBinding(unittest.TestCase):
         self.assertFalse(os.path.exists(paths.witness_path(self.deps, SID, NONCE)))
 
     def test_close_and_seal_keep_their_rules(self):
-        # B32 は窓の run_id の命令だけ（従来どおり。違えば deny.bash_form）
+        # B32 は診断区間の run_id の命令だけ（従来どおり。違えば deny.bash_form）
         self.assertEqual(self.decide({"command": command("window close --run %s" % RUN)}).code, "allow.close")
         self.assertEqual(self.decide({"command": command("window close --run %s" % OTHER_RUN)}).code, "deny.bash_form")
         # 封印のモードの B31 は封印の run_id で決める

@@ -350,7 +350,7 @@ class AllowlistMutations(unittest.TestCase):
 
 class Decide(unittest.TestCase):
     """12 の 3.1.2 の表（13-desktop-contracts の 3 章）と、LD-129 の (2) の対応の外の面（entrypoint）。LD-133: 仮想マシンのシェル
-    （mcp__workspace__bash）は表に無い道具（tool）で、窓を開かない"""
+    （mcp__workspace__bash）は表に無い道具（tool）で、診断区間を始めない"""
 
     def setUp(self):
         self.table = surface.parse_allowlist(allowlist_data())

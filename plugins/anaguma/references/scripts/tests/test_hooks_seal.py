@@ -1,5 +1,5 @@
 # 封印の試験（LD-87。core/window の封印の関数と、SessionEnd・SessionStart のフック hooks/seal.sh）
-# - 封印は B03 が窓を開くときに置き、B31・B32・期限切れ・窓の消失（_clear_session・close_for_run・sweep）では消さない
+# - 封印は B03 が診断区間を始めるときに置き、B31・B32・期限切れ・診断区間の消失（_clear_session・close_for_run・sweep）では消さない
 # - seal.sh end: そのセッションの封印を sealed-ended/{sid}.json へ移す（ほかのセッションの封印に触れない）
 # - seal.sh start: source が resume のときだけ戻す（startup・clear・compact では戻さない）
 # - リンクの置き場所・移し先が既にある・入力の形が違うときは移さない。終了コードは常に 0 で、標準出力は空
@@ -152,7 +152,7 @@ class SealRecord(SealBase):
         self.assertEqual(window.read_seal(self.deps, SID)[1], window.STATUS_OK)
 
 
-# ---- 封印のモードの判定（python の段。guard.sh が窓の中と見たのに python の段で窓が開いていなかったとき）----
+# ---- 封印のモードの判定（python の段。guard.sh が診断区間の中と見たのに python の段で診断区間の外にあったとき）----
 
 ROOT = "C:/plug"
 ENTRY = ROOT + "/references/scripts/entry/bb.sh"
@@ -167,7 +167,7 @@ def hook_input(tool, tool_input, sid=SID, **extra):
 
 
 # L-1（LD-131 の補い）: サブエージェントの呼び出し（入力の最上位に agent_id・agent_type）は、封印のモードでは道具によらず封印の 2 行で止める
-# （窓を閉じた後も動く背景のサブエージェント）。表の通す行と同じ入力でも止める
+# （診断区間を終えた後も動く背景のサブエージェント）。表の通す行と同じ入力でも止める
 AGENT_KEYS = {"agent_id": "a329dd7b878100ed6", "agent_type": "anaguma:static-reviewer"}
 
 
@@ -214,8 +214,8 @@ def sealed_rows():
         ("agent", "Agent", {"description": "d", "prompt": "p", "subagent_type": "anaguma:static-reviewer", "run_in_background": False}, False),
         # LD-130 の補い（指摘 7 の (c)）: 文字列の "false" の Agent も封印の 2 行だけで止め、直し方の文（deny.agent_background の理由文）を出さない
         ("agent-background-string", "Agent", {"description": "d", "prompt": "p", "subagent_type": "anaguma:static-reviewer", "run_in_background": "false"}, False),
-        # LD-131 の (1): 窓の中で通す形（欄が無い）も、窓の外で止める形（true・"False"）も、封印のモードでは形によらず封印の 2 行で止める
-        # （背景のサブエージェントを、窓を閉じた後に起動させない）
+        # LD-131 の (1): 診断区間の中で通す形（欄が無い）も、診断区間の外で止める形（true・"False"）も、封印のモードでは形によらず封印の 2 行で止める
+        # （背景のサブエージェントを、診断区間を終えた後に起動させない）
         ("agent-no-background-key", "Agent", {"description": "d", "prompt": "p", "subagent_type": "anaguma:static-reviewer"}, False),
         ("agent-background-true", "Agent", {"description": "d", "prompt": "p", "subagent_type": "anaguma:static-reviewer", "run_in_background": True}, False),
         ("agent-background-capital", "Agent", {"description": "d", "prompt": "p", "subagent_type": "anaguma:static-reviewer", "run_in_background": "False"}, False),
@@ -271,7 +271,7 @@ class SealedDecisions(SealBase):
         self.assertEqual(self.decide("Read", {"file_path": "C:/x/a.txt", "agent_id": "a1"}).code, "allow.sealed_fast")
 
     def test_expired_and_broken_window(self):
-        # 期限切れ・壊れた印でも、封印があれば封印のモード（窓の外として通さない）
+        # 期限切れ・壊れた印でも、封印があれば封印のモード（診断区間の外として通さない）
         window.create_seal(self.deps, SID, RUN)
         self.open_window()
         self.clock.t += window.WINDOW_IDLE_S + 10
@@ -281,12 +281,12 @@ class SealedDecisions(SealBase):
         self.assertEqual(self.decide("Bash", {"command": 'bash "%s" session end --run %s' % (ENTRY, RUN)}).code, "allow.sealed_end")
         safe_io.write_bytes(paths.window_path(self.deps, SID), b"not json\n", self.roots)
         self.assertEqual(self.decide("WebFetch", {"url": "https://example.com/"}).code, "deny.sealed")
-        # 封印が無ければ従来どおり窓の外
+        # 封印が無ければ従来どおり診断区間の外
         safe_io.remove_file(paths.seal_path(self.deps, SID), self.roots)
         self.assertEqual(self.decide("WebFetch", {"url": "https://example.com/"}).code, "pass.marker_invalid")
 
     def test_open_window_is_not_sealed_mode(self):
-        # 窓が開いている間は窓の中の規則（封印は効かない）
+        # 診断区間の中では、その中の規則で判定する（封印は効かない）
         window.create_seal(self.deps, SID, RUN)
         self.open_window()
         self.assertEqual(self.decide("Bash", {"command": 'bash "%s" window close --run %s' % (ENTRY, RUN)}).code, "allow.close")
@@ -822,7 +822,7 @@ class ClearBase(SealBase):
 
 
 class ClearCarry(ClearBase):
-    """LD-132 の (1)〜(5): 窓か封印のあるセッションが /clear で終わったら（SessionEnd の reason が clear）、同じ作業フォルダ（か同じ
+    """LD-132 の (1)〜(5): 診断区間か封印のあるセッションが /clear で終わったら（SessionEnd の reason が clear）、同じ作業フォルダ（か同じ
     プロジェクト。ClearProjectKey）で時間の内に始まる新しいセッション（SessionStart の source が clear）に封印を持ち越す。どちらの順でも
     結ぶ。持ち越した封印は今の封印のモードと同じに効く"""
 
@@ -869,7 +869,7 @@ class ClearCarry(ClearBase):
         self.assertTrue(window.is_sealed(self.deps, SID))
 
     def test_window_without_seal(self):
-        # 窓の印だけのセッション（封印が無い）も持ち越す（run_id は窓の印から）
+        # 診断区間の印だけのセッション（封印が無い）も持ち越す（run_id は診断区間の印から）
         venv = {"python": "C:/v/Scripts/python.exe", "pyvenv_cfg": "C:/v/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
         work = {"root": "C:/w", "inbox": "C:/w/inbox", "workspace": "C:/w/workspace"}
         capability = {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": jsonio.iso_utc(self.clock.now())}
@@ -952,7 +952,7 @@ class ClearCarry(ClearBase):
         self.assert_carried(out, sid="8676ca15-0000-4000-8000-000000000006")
 
     def test_unverifiable_place_seals(self):
-        # 記録の置き場所を確かめられない（clear-handoff がフォルダでない）ときは、control に窓の印か封印があれば、/clear の新しいセッションを
+        # 記録の置き場所を確かめられない（clear-handoff がフォルダでない）ときは、control に診断区間の印か封印があれば、/clear の新しいセッションを
         # 封印する（封印する側）
         window.create_seal(self.deps, SID_OTHER, RUN2)
         with open(os.path.join(self.home, "clear-handoff"), "w", encoding="utf-8", newline="\n") as handle:
@@ -961,7 +961,7 @@ class ClearCarry(ClearBase):
         self.assertEqual(rc, 0)
         self.assert_carried(out, run=UNKNOWN_RUN, carried_from=None)
         self.assertIn("置き場所を確かめられない", err)
-        # L-3 の (1): control に窓の印も封印も無く、終わったセッションの封印（sealed-ended）だけがあるときは封印しない（一度の異常で、以後の
+        # L-3 の (1): control に診断区間の印も封印も無く、終わったセッションの封印（sealed-ended）だけがあるときは封印しない（一度の異常で、以後の
         # すべての /clear を封印し続けない）
         safe_io.ensure_dir(paths.sealed_ended_dir(self.deps), self.roots)
         for sid in (SID_OTHER, NEW_SID):
@@ -992,7 +992,7 @@ class ClearCarry(ClearBase):
             ("SubagentHandback", {"message": "m"}, SUBAGENT, 2, "deny.sealed"),
             ("Bash", {"command": "rm -rf /"}, {}, 2, "deny.sealed"),
             ("Write", {"file_path": "C:/x/a.txt", "content": "c"}, {}, 2, "deny.sealed"),
-            # 持ち越した実行の B31 は、新しいセッションからも通る（前の実行を閉じる経路。I-1）
+            # 持ち越した実行の B31 は、新しいセッションからも通る（前の実行を終える経路。I-1）
             ("Bash", {"command": 'bash "%s" session end --run %s' % (ENTRY, RUN)}, {}, 0, "allow.sealed_end"),
         )
         allow = guard.load_allowlist()
@@ -1146,7 +1146,7 @@ class ClearUnknown(ClearBase):
         return json.dumps(dict((key, value) for key, value in data.items() if value is not None), ensure_ascii=False, separators=(",", ":"))
 
     def test_unknown_session_end(self):
-        # (2) session_id を決められない SessionEnd は、reason が clear か読めない形で、control に窓の印か封印があれば、「分からない」の ended の
+        # (2) session_id を決められない SessionEnd は、reason が clear か読めない形で、control に診断区間の印か封印があれば、「分からない」の ended の
         # 記録（名前は +unknown で始まり、session_id は null、run_id は分からない値）を書く
         window.create_seal(self.deps, SID_OTHER, RUN2)
         cwd = json.dumps(self.work_a)
@@ -1178,7 +1178,7 @@ class ClearUnknown(ClearBase):
         shutil.rmtree(os.path.join(self.home, "clear-handoff"))
         self.assertEqual(self.run_hook("SessionEnd", self.end_text(reason="logout")), (0, "", ""))
         self.assertEqual(self.handoff_names("ended"), [])
-        # control に窓の印も封印も無いときは書かない
+        # control に診断区間の印も封印も無いときは書かない
         for sid in (SID_OTHER, NEW_SID):
             safe_io.remove_file(paths.seal_path(self.deps, sid), self.roots)
         self.assertEqual(self.run_hook("SessionEnd", self.end_text()), (0, "", ""))
@@ -1344,7 +1344,7 @@ class ClearBrokenRecords(ClearBase):
 
 
 class ClearRecordLifetime(ClearBase):
-    """L-4・M-1 の (b)（LD-132 の補い）: started の記録は control に窓の印か封印があるときだけ書く。走査で、時間の 2 倍（120 秒）より古い、
+    """L-4・M-1 の (b)（LD-132 の補い）: started の記録は control に診断区間の印か封印があるときだけ書く。走査で、時間の 2 倍（120 秒）より古い、
     読める通常のファイルの記録を消す（60〜120 秒の記録は結ばずに残す）"""
 
     def test_started_only_when_control_is_live(self):
@@ -1354,7 +1354,7 @@ class ClearRecordLifetime(ClearBase):
         os.replace(paths.seal_path(self.deps, SID_OTHER), paths.sealed_ended_path(self.deps, SID_OTHER))
         self.assertEqual(self.start(), (0, "", ""))
         self.assertFalse(os.path.lexists(self.record("started", NEW_SID)))
-        # 窓の印だけでも書く
+        # 診断区間の印だけでも書く
         venv = {"python": "C:/v/Scripts/python.exe", "pyvenv_cfg": "C:/v/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
         work = {"root": "C:/w", "inbox": "C:/w/inbox", "workspace": "C:/w/workspace"}
         capability = {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": jsonio.iso_utc(self.clock.now())}
@@ -1387,7 +1387,7 @@ class ClearRecordLifetime(ClearBase):
 
 
 class ClearHandoffGuard(ClearBase):
-    """M-1 の (b)（LD-132 の補い）: guard.sh は、窓の印も封印も無いセッションのサブエージェントの呼び出しと、全体が先頭 4 KB に収まらない
+    """M-1 の (b)（LD-132 の補い）: guard.sh は、診断区間の印も封印も無いセッションのサブエージェントの呼び出しと、全体が先頭 4 KB に収まらない
     入力を、同じ作業フォルダ（か同じプロジェクト。ClearProjectKey）で時間の内の /clear の持ち越しの記録（clear-handoff/ended）で止める
     （deny.clear_handoff の 2 行）。メインのモデルの呼び出しは止めない"""
 

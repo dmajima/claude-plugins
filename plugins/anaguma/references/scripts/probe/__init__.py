@@ -3,7 +3,7 @@
 # - 停止ファイル（STOP）: 全セッション共通の control/STOP と、セッションごとの control/{sid}/STOP。各要求の前に両方を見る。
 #   作るのは利用者だけで、probe は作らない。作り方は OS ごとに出す（Git Bash・macOS・Linux は touch、PowerShell は
 #   New-Item、cmd は type nul）。開始のときに残っていれば始めず、削除を促す
-# - PID ファイル: 窓があれば control/{sid}/probe.pid、窓の無い local は work/{run_id}/probe.pid（4.1）
+# - PID ファイル: 診断区間があれば control/{sid}/probe.pid、診断区間の無い local は work/{run_id}/probe.pid（4.1）
 # - 実行の材料（Context）: state.json・範囲・計画・承認・承諾。判定に効くファイルは登録簿と一致するものだけを使う（INV-49）
 # - 承認した plan_hash の範囲（計画の値なら計画の dynamic、変種の値なら変種の指摘に絞った dynamic）
 # - 送る前の門（gate）: 面（クラウドのセッション・入口の値が一覧に無い面は送らない）・計画・承認の束縛（SC-7 の R-3）・範囲・
@@ -108,7 +108,7 @@ def leftover_envelope(cmd, run_id, present, nt=None):
 
 
 def pid_path(deps, run_id, sid=None):
-    """窓があればセッションの制御面、窓が無ければ作業フォルダ（4.1・4.4）"""
+    """診断区間があればセッションの制御面、診断区間が無ければ作業フォルダ（4.1・4.4）"""
     if schema.is_session_id(sid):
         return paths.probe_pid_path(deps, sid)
     return os.path.join(paths.work_dir(deps, run_id), PID_NAME)
@@ -155,7 +155,7 @@ class Context(object):
 
     @property
     def window_sid(self):
-        """開いている窓の session_id（窓が無い・期限切れ・別の実行なら None）"""
+        """診断区間の中にあるセッションの session_id（診断区間が無い・期限切れ・別の実行なら None）"""
         return self.session_id if self.window is not None else None
 
     @property
@@ -165,7 +165,7 @@ class Context(object):
 
     @property
     def permission_mode(self):
-        """canary の記録の権限モード（窓の印の capability。表示と記録だけで、拒否に使わない〔U5〕）"""
+        """canary の記録の権限モード（診断区間の印の capability。表示と記録だけで、拒否に使わない〔U5〕）"""
         if self.window is None:
             return None
         value = (self.window.get("capability") or {}).get("permission_mode")

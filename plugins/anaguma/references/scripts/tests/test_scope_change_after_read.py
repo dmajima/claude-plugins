@@ -214,7 +214,7 @@ class ScopeChangeAfterRead(unittest.TestCase):
         """入口（dispatch）を通しても止まり、止めた段は state.steps に残らない（終了コード 0 以外は残さない）"""
         home = lib.Home(mode="retest")
         self.addCleanup(home.close)
-        # B03 を通った（窓は開いていない）実行。B03 の前の B04〜B30 は入口が使い方の誤りにする（LD-94 の (3)）
+        # B03 を通った（診断区間は始まっていない）実行。B03 の前の B04〜B30 は入口が使い方の誤りにする（LD-94 の (3)）
         home.set_target(hook="not_confirmed")
         Setups(self, home).self_asset()
         set_steps(home, ["retest select", "retest static"])

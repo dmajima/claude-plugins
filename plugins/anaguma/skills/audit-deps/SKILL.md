@@ -35,7 +35,7 @@ anaguma の audit で、対象の依存の記録（lockfile）を棚卸しし、
 
 このスキルを起動しないケース:
 
-- 利用者が直接「依存を調べて」「CVE を照会して」と依頼したとき（→ `/anaguma:audit` を案内する。窓・承認・記録の外で照会しない）
+- 利用者が直接「依存を調べて」「CVE を照会して」と依頼したとき（→ `/anaguma:audit` を案内する。診断区間・承認・記録の外で照会しない）
 - 承諾のない第三者のリポジトリ・パッケージの調査、攻撃や回避の準備（→ 診断しない）
 - areas に deps を含まない実行・report-only・scope-only（→ `anaguma:orchestrator-audit`）
 - retest（→ `anaguma:audit-retest`）・参照資料の点検（→ `anaguma:maintain-references`）
@@ -46,7 +46,7 @@ description に利用者の発話の例を入れないのは、利用者の依�
 
 呼び出し前に以下が決まっていること:
 
-1. B01 で run_id（`<R>`）と ENTRY（B01 の封筒の `data.entry`）が決まり、canary（B02・B03）・B04・B05 を終えている。窓が開かなかった（HOOK_NOT_CONFIRMED）ときも手順は同じ
+1. B01 で run_id（`<R>`）と ENTRY（B01 の封筒の `data.entry`）が決まり、canary（B02・B03）・B04・B05 を終えている。診断区間が始まらなかった（HOOK_NOT_CONFIRMED）ときも手順は同じ
 2. 手順 1 は B15 の後。手順 3・4 は、対話なら B12（実行の承認の記録）の後、非対話なら B05 が承認記録つきの scope を確かめた後
 3. 対象の資産区分が、自分または自社の資産・受託開発先の顧客の資産（書面の承諾の記録あり）のどちらかに確定している
 
@@ -114,7 +114,7 @@ B16 のループと段の順は `anaguma:orchestrator-audit` が持つ。B20 の
 
 ## 重要な制約
 
-- bb.sh の命令は、封筒の `next` の命令文字列だけを実行する（`cd`・`&&`・リダイレクト・環境変数の前置きを足さない）。窓の中の読み取りは Read・Grep・Glob で行い、進捗の記録の道具を使わない。Bash は、その面のシェルの道具（CLI・Desktop の Code の面の Bash）を指す
+- bb.sh の命令は、封筒の `next` の命令文字列だけを実行する（`cd`・`&&`・リダイレクト・環境変数の前置きを足さない）。診断区間の中の読み取りは Read・Grep・Glob で行い、進捗の記録の道具を使わない。Bash は、その面のシェルの道具（CLI・Desktop の Code の面の Bash）を指す
 - 依存の勧告を、どの手段（例: WebFetch・WebSearch・MCP・curl）でも自分で調べてはならない。照会は B19 だけが行う
 - 「照会せず実行」を選んだ実行で、送るための操作（承認の取り直し・scope の書き換え・B19 の繰り返し）をしてはならない
 - 依存のインストール・更新・lockfile の編集・ビルド・対象のスクリプトの実行をしてはならない。修正は修正案として報告書に出る
@@ -134,7 +134,7 @@ B16 のループと段の順は `anaguma:orchestrator-audit` が持つ。B20 の
 | 分岐と禁止の規則・表示の規則 | [references/rules.md](references/rules.md) |
 | エージェントの段の定義 | [references/agent-roles.md](references/agent-roles.md) |
 | エージェントの出力の形 | `${CLAUDE_PLUGIN_ROOT}/references/verify/agent-output.md` |
-| 窓の中の道具と作法 | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
+| 診断区間の中の道具と作法 | `${CLAUDE_PLUGIN_ROOT}/references/safety/window.md` |
 | スクリプトの利用ルール・終了コード | `${CLAUDE_PLUGIN_ROOT}/references/scripts/CLAUDE.md` |
 | 理由コードの一覧 | `${CLAUDE_PLUGIN_ROOT}/references/severity/reason-codes.json` |
 | 動作例 | [evals/](evals/) |

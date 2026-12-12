@@ -2,7 +2,7 @@
   "ac": "LD-86",
   "inv": ["INV-45"],
   "batch": "first",
-  "note": "ask record（B12）が、AskUserQuestion の回答の記録（フックの記録。core/askbind）と inbox の回答を照らす表（LD-86 の (3)(5)(7) の L1）。steps は場面ごとの準備（試験の SCENARIOS）・inbox の回答（selections。問ごとの選択肢の位置）・利用者の別の選び方（other_choice）・受け付けたときの data。cases の record は記録の作り方: match（inbox と同じ回答の記録 1 件）・none（記録なし）・changed_question（問の文を変えて出した記録）・other_choice（利用者は別の選択肢を選んだ）・other_text（利用者は 1 問目に自由記入だけを書いた）・used（使用済みの印がある）・before_issue（発行の 1 ミリ秒前の記録）・future（今より後の時刻の記録）・before_window（窓の確認より前の記録。LD-95 の (4)）・duplicate（同じ質問の記録が 2 件）・other_session（別のセッションの記録）。window が false の行は窓を開いていない実行（HOOK_NOT_CONFIRMED）で、今までどおり受け付け、answer_binding: none を残す。expect の accepted は受け付け（終了コード 0）、ほかは ANSWER_NOT_BOUND（終了コード 10。data.binding がその値）で、ホームとデータ面のファイルが 1 バイトも変わらないこと",
+  "note": "ask record（B12）が、AskUserQuestion の回答の記録（フックの記録。core/askbind）と inbox の回答を照らす表（LD-86 の (3)(5)(7) の L1）。steps は場面ごとの準備（試験の SCENARIOS）・inbox の回答（selections。問ごとの選択肢の位置）・利用者の別の選び方（other_choice）・受け付けたときの data。cases の record は記録の作り方: match（inbox と同じ回答の記録 1 件）・none（記録なし）・changed_question（問の文を変えて出した記録）・other_choice（利用者は別の選択肢を選んだ）・other_text（利用者は 1 問目に自由記入だけを書いた）・used（使用済みの印がある）・before_issue（発行の 1 ミリ秒前の記録）・future（今より後の時刻の記録）・before_window（診断区間の確認より前の記録。LD-95 の (4)）・duplicate（同じ質問の記録が 2 件）・other_session（別のセッションの記録）。window が false の行は診断区間を始めていない実行（HOOK_NOT_CONFIRMED）で、今までどおり受け付け、answer_binding: none を残す。expect の accepted は受け付け（終了コード 0）、ほかは ANSWER_NOT_BOUND（終了コード 10。data.binding がその値）で、ホームとデータ面のファイルが 1 バイトも変わらないこと",
   "steps": {
     "asset": {"mode": "audit", "selections": [[1]], "other_choice": [[0]], "accepted": {"asset_class": "self"}},
     "approve": {"mode": "audit", "selections": [[1]], "other_choice": [[0]], "accepted": {"approved": true}},

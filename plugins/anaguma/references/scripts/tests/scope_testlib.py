@@ -1,7 +1,7 @@
 """scope と core/netpolicy の試験（test_scope_*.py・test_core_netpolicy.py）の共通の部品。通信をしない。
 
 - Home: 一時のホーム側の基点・作業フォルダ・対象（.git のあるフォルダ）・データ面の基点・state.json を作る
-- Home.answer・hook_record: inbox の回答と、AskUserQuestion の回答の記録（PostToolUse の記録のフックの代わり。窓を開いた
+- Home.answer・hook_record: inbox の回答と、AskUserQuestion の回答の記録（PostToolUse の記録のフックの代わり。診断区間を始めた
   実行だけ。core/askbind で作る。LD-86）
 - Clock・Tokens・FakeGit: 時計・乱数・git の偽物（Deps の注入口に渡す。7.2）
 - call: サブコマンドの main を呼び、標準出力の封筒 1 行を読む
@@ -35,7 +35,7 @@ TABLES = os.path.join(_TESTS, "tables")
 RUN_ID = "r20261123T030000Z-1a2b3c4d"
 NOW = datetime(2026, 11, 23, 3, 0, 0, tzinfo=timezone.utc)
 JST = timezone(timedelta(hours=9))
-# 窓を開いた実行の session_id（B03 が state.session_id に置く値の代わり。回答の記録の置き場所 control/{sid}/answers/ に使う）
+# 診断区間を始めた実行の session_id（B03 が state.session_id に置く値の代わり。回答の記録の置き場所 control/{sid}/answers/ に使う）
 SESSION_ID = "sess-scope-1"
 # B24 の動的な再確認の要求のファイルと、その SHA-256 を残す実行記録の event（scope/plan.py の DYNAMIC_REQUESTS_FILE・STATIC_EVENT）
 REQUESTS_FILE = "dynamic-requests.json"
@@ -233,7 +233,7 @@ class Home(object):
 
     def answer(self, envelope, selections, other=None, hook_record=True):
         """ask make の封筒から回答を作って inbox に書く。selections は問ごとの label の並び（数は選択肢の位置）。
-        hook_record が真で窓を開いた実行（state.hook が confirmed）なら、同じ回答の AskUserQuestion の記録も置く（hook_record）"""
+        hook_record が真で診断区間を始めた実行（state.hook が confirmed）なら、同じ回答の AskUserQuestion の記録も置く（hook_record）"""
         questions = envelope["data"]["ask"]["questions"]
         answers = []
         for index, chosen in enumerate(selections):
@@ -252,7 +252,7 @@ class Home(object):
     def hook_record(self, envelope, selections, other=None, tool_use_id=None, recorded_at=None, questions=None, sid=None, once=False,
                     answers=None):
         """AskUserQuestion の PostToolUse の記録のフックの代わりに、回答の記録を control/{sid}/answers/ に置く（core/askbind で作る）。
-        sid を渡さないときは、窓を開いた実行（state.hook が confirmed）だけ置き、state.session_id が無ければ SESSION_ID を置く。
+        sid を渡さないときは、診断区間を始めた実行（state.hook が confirmed）だけ置き、state.session_id が無ければ SESSION_ID を置く。
         recorded_at の既定はいまの時計の時刻（利用者が答えた時刻。発行の時刻以後・B12 の時刻以前）、questions の既定は封筒の
         data.ask.questions、answers（問の文 → 回答の文字列）の既定は selections と other から claude_answers で作る。
         once が真なら、その発行の後の同じ問の未使用の記録が既にあるときは置かない。置いた記録（置かなければ None）"""

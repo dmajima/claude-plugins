@@ -1,7 +1,7 @@
 # フックの python の段の鍵の一覧・側の縛り・締め切りの予算・canary-seen の試験（12-desktop-cowork-design の 3.3.2・3.8.2・3.1.5。
 # LD-114 の (2)(3)・LD-121 の (3)(5)・LD-122 の (1)。CLI と Code の面にも効く分）
-# - 鍵の一覧: 窓の中と封印のモードのシェルの道具は、tool_input の直下の鍵が許可名の /2 の input_keys の中だけ（Bash は command・
-#   description・timeout、PowerShell は観測した command・description〔vchecks/A の R13-ps〕）。窓の前の自己確認（canary）には当てない
+# - 鍵の一覧: 診断区間の中と封印のモードのシェルの道具は、tool_input の直下の鍵が許可名の /2 の input_keys の中だけ（Bash は command・
+#   description・timeout、PowerShell は観測した command・description〔vchecks/A の R13-ps〕）。診断区間の前の自己確認（canary）には当てない
 #   （今の CLI の振る舞い）
 # - 表に無い名前のシェル（Cowork の仮想マシンのシェル mcp__workspace__bash など）は、表に無い道具と同じく止める（LD-133）
 # - 予算: --remain の残りより 3 秒短い予算を超えたら、許可を止めに替え、許可の記録・witness・canary の記録・回答の記録を書かない
@@ -161,7 +161,7 @@ class InputKeys(Base):
                 self.assertEqual(self.decide(tool, tool_input).code, code)
 
     def test_canary_keeps_cli_behaviour(self):
-        # 窓の前の自己確認には鍵の一覧を当てない（PowerShell に一覧の外の鍵 timeout を付けた B02 も今どおり記録する）
+        # 診断区間の前の自己確認には鍵の一覧を当てない（PowerShell に一覧の外の鍵 timeout を付けた B02 も今どおり記録する）
         nonce = window.issue_pending(self.deps, RUN, ENTRY)
         self.clock.t += 1
         command = 'bash "%s" canary fire --run %s --nonce %s' % (ENTRY, RUN, nonce)

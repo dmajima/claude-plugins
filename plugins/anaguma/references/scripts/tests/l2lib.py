@@ -166,7 +166,7 @@ def env_skip_reason(what):
 
 
 class RealClock(object):
-    """実際の時計（フックの子プロセスは本物の時刻で窓の期限と nonce を確かめるので、流れの既定はこれにする）"""
+    """実際の時計（フックの子プロセスは本物の時刻で診断区間の期限と nonce を確かめるので、流れの既定はこれにする）"""
 
     def now(self):
         return datetime.now(timezone.utc)
@@ -763,7 +763,7 @@ class Flow(object):
         self.inputs = dict(inputs or {})
         self.agent = agent or clean_agent
         self.clock = clock or RealClock()
-        # 1 つの流れ = 1 つの Claude Code のセッション（LD-87: 窓を開いたセッションは診断の後も封印のモードになるので、
+        # 1 つの流れ = 1 つの Claude Code のセッション（LD-87: 診断区間を始めたセッションは診断の後も封印のモードになるので、
         # 同じ砂場で回す次の流れは新しい session_id で始める）。既定は流れごとに作る
         self.session_id = session_id if session_id is not None else "l2-sess-" + secrets.token_hex(4)
         self.permission_mode = permission_mode
@@ -1011,7 +1011,7 @@ class Flow(object):
         return step
 
     def _session_end(self, words):
-        """B31（python の段のあと、成功なら bash の段の片付け〔作業フォルダの削除〕を模す。失敗なら窓を閉じる）"""
+        """B31（python の段のあと、成功なら bash の段の片付け〔作業フォルダの削除〕を模す。失敗なら診断区間を終える）"""
         try:
             self.final_state = self.state()
         except Exception:
@@ -1181,7 +1181,7 @@ class Flow(object):
             self.steps.append(step)
             if self._hook_wanted("Agent"):
                 # LD-131 の (2): スキルは Agent の 4 つの欄のうち packet に値のある欄だけを渡す（run_in_background は packet にあるときだけ。-p の入口の値の
-                # sdk-cli のときだけ入る。この試験の入口の値は cli なので、欄の無い形が窓の中のフックを通る）
+                # sdk-cli のときだけ入る。この試験の入口の値は cli なので、欄の無い形が診断区間の中のフックを通る）
                 tool_input = {"subagent_type": packet["subagent_type"], "description": packet["description"], "prompt": packet["prompt"]}
                 if "run_in_background" in packet:
                     tool_input["run_in_background"] = packet["run_in_background"]
@@ -1203,7 +1203,7 @@ class Flow(object):
 
     def _abort(self, step):
         """手順の中の呼び出し（next の命令・inbox への Write・Agent）がフックに止められた: 理由を残し、（B30 →）B31 で終える。
-        B31 も止められたら、bash の段だけで窓を閉じる（B32）。envelope.md の 2 章"""
+        B31 も止められたら、bash の段だけで診断区間を終える（B32）。envelope.md の 2 章"""
         self.aborted = step
         self.pending_write = None
         if step.tool == "Bash" and step.cmd == "session end":

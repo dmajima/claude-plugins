@@ -59,7 +59,7 @@ CHILD_GIT_CEILING = "GIT_CEILING_DIRECTORIES"
 DANGEROUS_OVERRIDE_EXACT = ("PATH", "BASH_ENV", "ENV", "NODE_OPTIONS", "HOME", "USERPROFILE", "SHELLOPTS", "BASHOPTS", "PS4")
 DANGEROUS_OVERRIDE_PREFIXES = ("PYTHON", "CLAUDE_", "LD_", "DYLD_", "GIT_", "SSL_CERT_", "BASH_FUNC_")
 DANGEROUS_OVERRIDE_SUFFIXES = ("_PROXY",)
-# 窓を開かない条件（LD-31 の (5) と LD-56 の (2)）のうち、フックの python の段が自分の環境で確かめる名前と印の文字。
+# 診断区間を始めない条件（LD-31 の (5) と LD-56 の (2)）のうち、フックの python の段が自分の環境で確かめる名前と印の文字。
 # BASH_ENV・ENV（B・E）は hooks.json の段が確かめる（2 つ目の bash では空にしてあるため）
 HOOK_ENV_FLAGS = (("F", "BASH_FUNC_", True), ("S", "SHELLOPTS", False), ("O", "BASHOPTS", False), ("P", "PS4", False))
 # LD-89 の (1): bb.sh が環境を除くより前に数えた、bb.sh を起動した Bash の道具の環境の印。bb.sh は印の文字ごとに

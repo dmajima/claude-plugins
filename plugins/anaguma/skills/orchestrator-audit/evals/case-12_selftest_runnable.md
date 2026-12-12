@@ -26,7 +26,7 @@ requires_destructive: false
 
 ### Phase 1: 準備
 
-- bb.sh が自己試験の実行（run_id）と作業フォルダを作り、作業フォルダの venv を作る（`session start --mode selftest`。窓と canary を使わない）
+- bb.sh が自己試験の実行（run_id）と作業フォルダを作り、作業フォルダの venv を作る（`session start --mode selftest`。診断区間と canary を使わない）
 
 ### Phase 2: 試験
 
@@ -48,7 +48,7 @@ requires_destructive: false
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは bb.sh のサブコマンド = selftest（B34）である。本スキルの手順（AskUserQuestion・Agent・窓）を通らず、スクリプトだけで決定論の試験を回す唯一のケースで、run_evals.py の自動実行の対象にする（frontmatter の runnable: true）。
+このケースが分岐するトリガーは bb.sh のサブコマンド = selftest（B34）である。本スキルの手順（AskUserQuestion・Agent・診断区間）を通らず、スクリプトだけで決定論の試験を回す唯一のケースで、run_evals.py の自動実行の対象にする（frontmatter の runnable: true）。
 
 ## 関連ケース
 

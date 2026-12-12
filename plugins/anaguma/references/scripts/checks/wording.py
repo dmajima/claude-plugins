@@ -4,7 +4,7 @@
   MCP の自動起動の書き方が、SKILL.md・commands・agents・references（プラグインとスキルの。scripts は CLAUDE.md だけ。
   licenses・出典台帳・README を除く）・plugin.json・hooks.json に 0 件。命令や設定の形で書いたものを探す
   （使わない旨の説明の文は当たらないようにしてある。「」で囲んだ利用者の求めの例などの言及は除く）
-- check_hooks（AC-43）: フックに依存する機能の文（「フック」「窓」を含む文。文は「。」・改行・表の「|」で区切る）に
+- check_hooks（AC-43）: フックに依存する機能の文（「フック」「診断区間」を含む文。文は「。」・改行・表の「|」で区切る）に
   「防止・遮断・強制・保証・拒否」が無い（送信路の文はよい。「遮断器」「無保証」は語が違う）。
   「allowed-tools」を含む文に「制限」が無い。固定文の逐語・コード・「」で囲んだ語の言及は除いてから見る。
   対象は文書（md・JSON）のうち試験・licenses・固定文の正本を除くすべて（README を含む）
@@ -45,7 +45,7 @@ CONDUCT = (
 )
 _CONDUCT = tuple((label, re.compile(pattern)) for label, pattern in CONDUCT)
 
-HOOK_MARKERS = ("フック", "窓")
+HOOK_MARKERS = ("フック", "診断区間")
 STRONG_WORDS = ("防止", "遮断", "強制", "保証", "拒否")
 ALLOWED_COMPOUNDS = ("遮断器", "無保証")
 SEND_PATH = "送信路"

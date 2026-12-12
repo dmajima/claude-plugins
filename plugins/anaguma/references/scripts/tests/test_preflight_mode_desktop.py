@@ -1,10 +1,10 @@
 # 対話の判定の Desktop の面の表（AC-45 の追加。12-desktop-cowork-design の 3.2.2・LD-113 の (1)(2)(4)(6)・INV-B）
 # - 表 tables/ac45_mode_desktop.json: 面 × 入口の値（観測した対話の値・人のいない動かし方の値・どの一覧にも無い値）× ATTENDED ×
-#   窓 × 前の値（B13・結び付いた対話）× 面の表（読めない・desktop-code の provisional が偽）を、mode.provisional_allowed と
+#   診断区間 × 前の値（B13・結び付いた対話）× 面の表（読めない・desktop-code の provisional が偽）を、mode.provisional_allowed と
 #   mode.decide に通す。確認中は、観測した入口の値の desktop-code だけ。"0" と引数は確認中にしない。CLI は今のまま
 # - 表示（mode.label）: 確認中・上がった後・照らし直しに落ちた後
 # - B05 の関門（preflight.evaluate）: 確認中は「質問を出してよい側」（初回でも SCOPE_UNCONFIRMED で止めない）
-# - B05 の通し（preflight.run_envelope）: 面の判定の記録と窓と面の表から確認中を state.json と窓の印に書く
+# - B05 の通し（preflight.run_envelope）: 面の判定の記録と診断区間と面の表から確認中を state.json と診断区間の印に書く
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -204,7 +204,7 @@ class Gates(unittest.TestCase):
 
 
 class RunEnvelope(unittest.TestCase):
-    """B05 の通し（面の判定の記録・窓・面の表 → state.json と窓の印の attended）"""
+    """B05 の通し（面の判定の記録・診断区間・面の表 → state.json と診断区間の印の attended）"""
 
     def setUp(self):
         self.sb = tl.Sandbox()

@@ -1,10 +1,10 @@
 # 確認中・回答の結び付けによる昇格・使うたびの照らし直し（12-desktop-cowork-design の 3.2.2 の 2〜7・LD-113 の (2)〜(6)・
 # INV-B）の L1
 # - 確認中の B11 は最初の 1 回だけ質問を出し（provisional_issued を先に書く）、2 回目は MODE_UNDETERMINED で止める
-# - B12 は、最初の問の回答がフックの記録と結び付いたときだけ、記録の前に対話（attended_bound）に上げる。結び付かない・窓が
-#   閉じた・最初の問の外の回答は上げない（ANSWER_NOT_BOUND か MODE_UNDETERMINED。状態を変えない）
-# - 照らし直し（scope.load_state）: 使用済みの印が無い・回答の記録が無い・窓が閉じた・窓の確認の前・形の違う attended_bound は、
-#   確認中に戻して state.json と窓の印に書き、質問を出さない。窓の前に置いた attended_bound（B03 の初期化の外）も使われない
+# - B12 は、最初の問の回答がフックの記録と結び付いたときだけ、記録の前に対話（attended_bound）に上げる。結び付かない・診断区間が
+#   終わった・最初の問の外の回答は上げない（ANSWER_NOT_BOUND か MODE_UNDETERMINED。状態を変えない）
+# - 照らし直し（scope.load_state）: 使用済みの印が無い・回答の記録が無い・診断区間が終わった・診断区間の確認の前・形の違う attended_bound は、
+#   確認中に戻して state.json と診断区間の印に書き、質問を出さない。診断区間の前に置いた attended_bound（B03 の初期化の外）も使われない
 # - 確認中の最初の質問の前の宛先の入力（env-url.txt。質問ではない）は受ける。CLI の形（provisional の無い undetermined）は今のまま
 # - 写しの値の一致: core/askbind の理由の値と preflight/mode
 import sys
@@ -46,7 +46,7 @@ def args_of(mode_name):
 
 
 def open_window(home, sid=SID):
-    """B03 の合格と同じ窓の印と state.session_id（綴りは一時フォルダから作る）"""
+    """B03 の合格と同じ診断区間の印と state.session_id（綴りは一時フォルダから作る）"""
     deps = home.deps
     venv_root = safe_io.to_slash(os.path.join(home.root, "venv"))
     venv = {"python": venv_root + "/Scripts/python.exe", "pyvenv_cfg": venv_root + "/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
@@ -71,7 +71,7 @@ def provisional_attended():
 
 
 def provisional_home(test, mode_name="audit"):
-    """B05 が確認中と決めた後の実行（窓が開き、面の判定の記録がある）"""
+    """B05 が確認中と決めた後の実行（診断区間が始まり、面の判定の記録がある）"""
     home = lib.Home(mode=mode_name, attended=None)
     test.addCleanup(home.close)
     home.set_target(args=args_of(mode_name))
@@ -150,7 +150,7 @@ class FirstQuestion(unittest.TestCase):
     def test_answer_to_another_question_is_not_promoted(self):
         home = provisional_home(self)
         make(home, "asset")
-        # 最初の質問の外の発行の記録（窓の前に置かれた発行の記録などの代わり）
+        # 最初の質問の外の発行の記録（診断区間の前に置かれた発行の記録などの代わり）
         ask.issue(home.deps, RUN, "rerun", [ask.rerun_question([{"kind": "remote_changed", "detail": None}], RUN)])
         code, env = record(home, "rerun", "answer-rerun.json")
         self.assertEqual((code, env["stop"]["code"]), (10, "MODE_UNDETERMINED"))
@@ -239,7 +239,7 @@ class Recheck(unittest.TestCase):
         self.failed(home, "bound_invalid")
 
     def test_bound_written_before_the_window_is_not_used(self):
-        # B03 の初期化を経ない値（窓の前に書いた attended_bound と、窓の前の回答の記録と印）でも、照らし直しで使われない
+        # B03 の初期化を経ない値（診断区間の前に書いた attended_bound と、診断区間の前の回答の記録と印）でも、照らし直しで使われない
         home = provisional_home(self)
         before = jsonio.iso_utc(lib.NOW - timedelta(seconds=120))
         questions = [ask.rerun_question([{"kind": "remote_changed", "detail": None}], RUN)[0]]

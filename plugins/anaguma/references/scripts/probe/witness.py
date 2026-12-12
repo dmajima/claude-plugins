@@ -1,7 +1,7 @@
 # nonce の発行と、witness・発行の記録の照合と消費（probe の側。08-impl-contracts の 2.3・3.2 の B25・3.3 の 7・4.1・4.4・5.9、
 # SC-7、AC-11・INV-31・INV-33）
-# - 発行の記録: 窓があれば control/{sid}/nonce/{sha256(nonce)}.json（schema bb.nonce/1。期限は発行から 300 秒）。
-#   窓の無い local（フック未確認）は state.json の local_nonce に置く（制御面に書かない。4.1）
+# - 発行の記録: 診断区間があれば control/{sid}/nonce/{sha256(nonce)}.json（schema bb.nonce/1。期限は発行から 300 秒）。
+#   診断区間の無い local（フック未確認）は state.json の local_nonce に置く（制御面に書かない。4.1）
 # - witness: フック（hooks/guard.py）が B26 の許可形を見て control/{sid}/witness/{sha256(nonce)}.json に書く
 # - probe（B26）は、local 以外では発行の記録と witness の両方を求める。run_id・plan_hash・nonce_sha256 の一致、witness の
 #   observed_at が発行の後で期限内、どちらも未消費を確かめ、両方に consumed_at を書いてから送る。無ければ送信 0
@@ -92,8 +92,8 @@ def _remove_pair(deps, roots, nonce_folder, witness_folder, name):
 
 
 def issue(deps, ctx, plan_hash, env_class):
-    """nonce を発行して記録する。(nonce, 記録, 置き場所)。置き場所は control（窓の制御面）か state（窓の無い local）。
-    窓が無く local でもないときは (None, None, None)（フックが握手を書けないので送らない）"""
+    """nonce を発行して記録する。(nonce, 記録, 置き場所)。置き場所は control（診断区間の制御面）か state（診断区間の無い local）。
+    診断区間が無く local でもないときは (None, None, None)（フックが握手を書けないので送らない）"""
     if ctx.window_sid is None and env_class != "local":
         return None, None, None
     nonce = deps.token_hex(16)
@@ -199,7 +199,7 @@ def witness_problem(record, issue_record, sid, now):
 
 
 def check(deps, ctx, plan_hash, nonce, env_class):
-    """握手の照合（消費しない）。local 以外は、窓の制御面の発行の記録と witness の両方が要る（無ければ HOOK_NOT_CONFIRMED）。
+    """握手の照合（消費しない）。local 以外は、診断区間の制御面の発行の記録と witness の両方が要る（無ければ HOOK_NOT_CONFIRMED）。
     local は発行の記録（制御面か state.json）が要り（無ければ NOT_APPROVED）、witness は有無を記録するだけ"""
     missing_code = "NOT_APPROVED" if env_class == "local" else "HOOK_NOT_CONFIRMED"
     if not schema.is_nonce(nonce) or not schema.matches(schema.PLAN_HASH, plan_hash):
@@ -217,7 +217,7 @@ def check(deps, ctx, plan_hash, nonce, env_class):
         else:
             first_problem = "issue_" + why
     if found is None and env_class == "local":
-        # 窓の無い local の発行の記録は state.json。照合のときに読み直す（ロックを取った後の最新の状態で消費を確かめる）
+        # 診断区間の無い local の発行の記録は state.json。照合のときに読み直す（ロックを取った後の最新の状態で消費を確かめる）
         record = window.load_state(deps, ctx.run_id).get("local_nonce")
         if isinstance(record, dict) and not schema.validate(record, schema.NONCE_RECORD) and record.get("nonce_sha256") == digest:
             found, where = record, STATE
@@ -305,7 +305,7 @@ def prepare(deps, run_id, nt=None):
     else:
         result = probe.Gate(["NOT_APPROVED"], "approval_" + str(ctx.approval_status))
     if result.ok and result.env_class != "local" and ctx.window_sid is None:
-        # 窓が無い（期限切れ・未確認）と、フックが握手を書けない。local 以外は送らない
+        # 診断区間が無い（期限切れ・未確認）と、フックが握手を書けない。local 以外は送らない
         result = probe.Gate(["HOOK_NOT_CONFIRMED"], "no_window", result.dynamic, result.label, result.env, result.env_class)
     next_after = after_steps(ctx)
     if not result.ok:

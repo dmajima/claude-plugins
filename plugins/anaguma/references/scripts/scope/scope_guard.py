@@ -86,7 +86,7 @@ ENV_SPEC = schema.Obj(
         "consent_ref": schema.Nullable(schema.Const(CONSENT_REF)),
         "answers_valid_until": schema.Date(),
     },
-    # 回答の結び付けの無い登録か（窓を開いていない実行での登録〔LD-95 の補足〕と、問を経ずに登録したループバックの環境
+    # 回答の結び付けの無い登録か（診断区間を始めていない実行での登録〔LD-95 の補足〕と、問を経ずに登録したループバックの環境
     # 〔LD-98 の (7)〕。承認の問の文に出す。印の無い古い登録は結び付けを確かめられないので、印が true のときと同じに扱う）
     optional={"registered_unbound": schema.Bool()},
 )

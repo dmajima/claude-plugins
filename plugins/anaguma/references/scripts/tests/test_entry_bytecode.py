@@ -3,7 +3,7 @@
 - 起動の形: bb.sh・guard.sh・setup/setup_venv.sh・run/run_via_job.sh・hooks/tests/test_hooks.sh の python の起動と、
   試験の python から python を起こす箇所（sys.executable と -I の並び）は、すべて -I -B（-I は PYTHONDONTWRITEBYTECODE も無視する）
 - 実際の起動: プラグインの写し（一時のフォルダ。__pycache__ と tests を除く）の guard.sh（hooks.json の command。canary の段と
-  窓の段）・bb.sh（記録した python へ渡す段）・run_via_job.sh（コードの中の保護の無いスクリプト）を起動し、写しに
+  診断区間の段）・bb.sh（記録した python へ渡す段）・run_via_job.sh（コードの中の保護の無いスクリプト）を起動し、写しに
   __pycache__ も .pyc もできない。最後に -B を付けない起動で写しに .pyc ができることを確かめ、検出が効いていることを示す
 """
 import sys
@@ -128,7 +128,7 @@ class NoBytecode(unittest.TestCase):
         nonce = start["data"]["canary"]["nonce"]
         self.assertTrue(safe_io.same_path(entry, os.path.join(self.scripts, "entry", "bb.sh")))
         hooks = l2lib.HookRunner(self.home, plugin_root=self.copy, cwd=self.cwd)
-        # guard.sh の canary の段（写しの guard.py が止めて記録する）→ B03 で窓が開く → 窓の段（写しの guard.py が通す）
+        # guard.sh の canary の段（写しの guard.py が止めて記録する）→ B03 で診断区間が始まる → 診断区間の段（写しの guard.py が通す）
         fired = hooks.run(SID, "Bash", {"command": 'bash "%s" canary fire --run %s --nonce %s' % (entry, run_id, nonce), "timeout": 600000})
         self.assertEqual(fired.exit_code, 2, fired.stderr)
         checked = dispatch.canary_check(deps, run_id, nonce)
