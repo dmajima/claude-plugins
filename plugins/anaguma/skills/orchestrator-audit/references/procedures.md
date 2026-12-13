@@ -38,6 +38,7 @@
 0. シェルの道具（Bash・PowerShell の 2 つの名前だけを数える。Cowork の mcp__workspace__bash やコード実行の入れ物の bash は数えない）が無い面では、ここから先へ進まず、SKILL.md の冒頭の FT-SF1 だけを出して終える
 1. args の最初の半角空白までを先頭の語とし、残り（先頭の語の後ろの半角空白 1 つを除いた文字列。空でもよい）を引数の逐語とする
 2. 先頭の語が audit・retest のどちらでもなければ、B01 を実行せずに `/anaguma:audit` か `/anaguma:retest` での起動を案内して終える
+   - ただし、利用者の依頼が残った封印を外すこと（診断・再確認ではない）のときは、起動の案内に置き換えず、外す命令も実行せずに、利用者が Claude Code の外の端末（Windows は Git Bash の端末）で打つ命令と注意を `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md` の 4 章の先頭のとおりに示して終える（SKILL.md の前提の後の段落）
 3. シェルの道具で `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode <audit|retest>` を 1 回だけ実行する（`${CLAUDE_SKILL_DIR}` を含む命令はこの B01 だけ）。CLI・Code の面は Bash（timeout 600000）。PowerShell だけの面では実行せず、4 の FT-SF2 を出して終える
 4. 封筒が出ない（起動の部品か bash が見つからない終了コード 127・JSON でない。道具の呼び出しが許可されなかったときを除く）ときは、パスを推測して作り直さず、SKILL.md の FT-SF2 だけを出して終える。封筒が出て B01 が止まったとき（例: 起動の部品の FT-SF2 の封筒・SURFACE_UNSUPPORTED・環境の不備の終了コード 13）は display を出して終える
 5. display をそのまま出し、next の B02（canary fire）と B03（canary check）を順に実行する（[envelope.md](envelope.md) の 2 章の B02 の例外）。以後の命令も B01 と同じシェルの道具で実行する（[tools-in-window.md](tools-in-window.md) の 4 章）

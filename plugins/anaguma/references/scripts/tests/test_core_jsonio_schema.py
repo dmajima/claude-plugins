@@ -39,6 +39,29 @@ class Canonical(unittest.TestCase):
                     jsonio.loads(text)
         self.assertEqual(jsonio.loads(b'{"a":[1,2]}'), {"a": [1, 2]})
 
+    def test_int_digits_limit_on_every_version(self):
+        # 4300 桁（符号を除く）までの整数は読み、超えたら JsonError（3.9.13 までの Python は上限が無く、変換が桁数の 2 乗の時間）
+        self.assertEqual(jsonio.MAX_INT_DIGITS, 4300)
+        self.assertEqual(jsonio.loads("9" * 4300), int("9" * 4300))
+        self.assertEqual(jsonio.loads('{"a":-' + "9" * 4300 + "}"), {"a": -int("9" * 4300)})
+        self.assertEqual(jsonio.loads("[0,-0,12]"), [0, 0, 12])
+        for text in ("9" * 4301, "-" + "9" * 4301, '{"a":[1,' + "9" * 4301 + "]}", "1" * 100000):
+            with self.subTest(length=len(text)):
+                with self.assertRaises(jsonio.JsonError) as caught:
+                    jsonio.loads(text)
+                self.assertIn("桁数", str(caught.exception))
+        # 小数は整数の上限に掛けない（float の読み方は版で同じ）
+        self.assertEqual(jsonio.loads("0." + "1" * 5000), float("0." + "1" * 5000))
+        self.assertEqual(jsonio.parse_int("-12"), -12)
+
+    def test_deep_nesting_is_json_error(self):
+        # 入れ子が深すぎる JSON は RecursionError でなく JsonError（呼び手は壊れた JSON として扱う）
+        for text in ("[" * 100000 + "]" * 100000, '{"a":' * 100000 + "1" + "}" * 100000):
+            with self.subTest(head=text[:2]):
+                with self.assertRaises(jsonio.JsonError) as caught:
+                    jsonio.loads(text)
+                self.assertIn("RecursionError", str(caught.exception))
+
     def test_time_round_trip(self):
         dt = datetime(2026, 11, 23, 1, 2, 3, 456789, tzinfo=timezone.utc)
         text = jsonio.iso_utc(dt)

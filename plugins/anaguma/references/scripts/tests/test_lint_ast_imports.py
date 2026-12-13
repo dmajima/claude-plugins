@@ -3,6 +3,8 @@
 表の行: import は標準ライブラリと scripts のパッケージ（試験は試験の部品も）だけ・相対の import なし・sys.path は入口と試験だけが
 決まった形で変え、cwd を入れない・入口は scripts のパッケージの import の前に読み込み先を固定する・依存の向き（core と hooks と
 checks の読み先）と循環・単独で起動する入口（__main__）は cli.py・guard.py・run_all.py と試験だけ。
+標準ライブラリは版によらない一覧（STDLIB_ALLOWED）で決める（i-017・i-018 と StdlibList。3.9 には sys.stdlib_module_names が無く、
+和を取っていたときは 3.9 だけで試験の import〔_winapi・atexit・builtins〕を指摘した）。
 実物: プラグインの配布物で違反 0 件。
 """
 import sys
@@ -14,6 +16,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 import unittest
+from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
@@ -45,6 +48,10 @@ ROWS = (
     ("i-014", {S + "checks/x.py": ls.py("from ledger import y\n")}, ["ast.dependency"]),
     ("i-015", {S + "tests/test_x.py": ls.py("import os\nsys.path.insert(0, os.getcwd())\n")}, ["ast.sys_path"]),
     ("i-016", {S + "tests/test_x.py": ls.py("import not_a_local_module\n")}, ["ast.import"]),
+    # 3.11 からの標準ライブラリ（3.9 に無い）は、動いている版によらず指摘する
+    ("i-017", {S + "tests/test_x.py": ls.py("import tomllib\n")}, ["ast.import"]),
+    # 試験が使う標準ライブラリ（Windows だけの _winapi を含む）は、動いている版によらず通す
+    ("i-018", {S + "tests/test_x.py": ls.py("import atexit\nimport builtins\nimport _winapi\n")}, []),
 )
 
 
@@ -57,6 +64,19 @@ class ImportTargets(unittest.TestCase):
 
     def test_ac55_distribution(self):
         self.assertEqual(ls.render(ast_rules.check_imports()), "")
+
+
+class StdlibList(unittest.TestCase):
+    """標準ライブラリの一覧は、動いている Python の sys.stdlib_module_names（3.10 から）の有無と中身によらない"""
+
+    def test_independent_of_running_version(self):
+        before = ast_rules.stdlib_names()
+        for value in (frozenset(["tomllib", "zoneinfo"]), frozenset()):
+            with self.subTest(names=sorted(value)):
+                with mock.patch.object(sys, "stdlib_module_names", value, create=True):
+                    self.assertEqual(ast_rules.stdlib_names(), before)
+        self.assertNotIn("tomllib", before)
+        self.assertTrue({"_winapi", "atexit", "builtins", "ipaddress", "os", "re", "sys"} <= before)
 
 
 if __name__ == "__main__":

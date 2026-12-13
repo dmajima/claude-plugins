@@ -119,6 +119,20 @@ class NamesAndPaths(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(lockfile.classify(path)[0], kind)
 
+    def test_package_lock_int_digits_on_every_version(self):
+        # 4300 桁（符号を除く）を超える整数を含む package-lock.json は、Python の版によらず invalid_json（対象のファイルは信頼できない
+        # 入力。3.9.13 までの Python は上限が無く、変換が桁数の 2 乗の時間）。4300 桁までは今までどおり読む
+        head = '{"lockfileVersion": %s, "packages": {}}'
+        with self.assertRaises(lockfile.FormatError) as caught:
+            lockfile.parse_package_lock(head % ("3" + "0" * 4300), "package-lock.json")
+        self.assertEqual(caught.exception.detail, "invalid_json")
+        with self.assertRaises(lockfile.FormatError) as caught:
+            lockfile.parse_package_lock(head % ("1" * 4300), "package-lock.json")
+        self.assertEqual(caught.exception.detail, "lockfile_version_unsupported")
+        with self.assertRaises(lockfile.FormatError) as caught:
+            lockfile.parse_package_lock("[" * 100000, "package-lock.json")
+        self.assertEqual(caught.exception.detail, "invalid_json")
+
     def test_normalize_relpath(self):
         cases = [("a/b.txt", "a/b.txt"), ("a\\b.txt", "a/b.txt"), ("./a/./b.txt", "a/b.txt"), ("a/../b.txt", "b.txt"),
                  ("../a.txt", None), ("/etc/a.txt", None), ("C:/a.txt", None), ("c:a.txt", None), ("", None),

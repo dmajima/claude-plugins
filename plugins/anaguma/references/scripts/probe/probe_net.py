@@ -38,7 +38,7 @@ from datetime import datetime, timezone
 
 import probe
 import scope as scope_common
-from core import BBError, fixedtext, jsonio, knowledge, names, netpolicy, output, paths, reasons, safe_io, schema
+from core import BBError, fixedtext, jsonio, knowledge, names, netpolicy, output, paths, reasons, safe_io, schema, userregex
 from core import deps as deps_mod
 from probe import breaker, witness
 from runlog import run_log
@@ -210,15 +210,13 @@ def default_connector(address, port, timeout):
 
 
 def tls_context(ca_file=None):
-    """証明書を検証する TLS の設定（検証を外す経路を持たない。範囲の tls_verify が false でも外さない）。TLS 1.2 以上"""
+    """証明書を検証する TLS の設定（検証を外す経路を持たない。範囲の tls_verify が false でも外さない）。TLS 1.2 以上。
+    検証の厳しさと暗号の強さは、照会と点検の送信路と同じ決まり（core/netpolicy.harden_tls。Python の版によらない）"""
     if isinstance(ca_file, str) and ca_file:
         context = ssl.create_default_context(cafile=ca_file)
     else:
         context = ssl.create_default_context()
-    context.check_hostname = True
-    context.verify_mode = ssl.CERT_REQUIRED
-    context.minimum_version = ssl.TLSVersion.TLSv1_2
-    return context
+    return netpolicy.harden_tls(context, ssl)
 
 
 def _set_timeout(sock, seconds):
@@ -332,7 +330,9 @@ def default_transport(ca_file=None, connector=None, context=None, clock=None):
                 conn.close()
         except TransportError:
             raise
-        except socket.timeout:
+        except (socket.timeout, TimeoutError):
+            # 3.9 の socket.timeout は OS の接続の時間切れ（TimeoutError）と別の型（3.10 から同じ）。どちらも timeout にして、
+            # 遮断器の連続の数え方を版によらずそろえる
             raise TransportError("timeout")
         except ssl.SSLCertVerificationError:
             raise TransportError("tls_verify")
@@ -747,15 +747,18 @@ def judge_rule(rule, response, hmap, target, observe_name=None):
 
 def safe_version_pattern(pattern):
     """範囲の version_source の正規表現（利用者の入力）を、遅くならない形のときだけ使う。
-    繰り返しのかかったグループと 4 個以上の量指定を断る（入力は 128 文字までに切る）。コンパイルできないもの（re.error と、
-    繰り返しの数が大きすぎる OverflowError・入れ子が深すぎる RecursionError）も使えない取り方として None"""
+    繰り返しのかかったグループと 4 個以上の量指定を断る（入力は 128 文字までに切る）。Python の版で受け方か意味の違う書き方
+    （core/userregex。登録の scope/ask.py と同じ判定）も断る。コンパイルできないもの（re.error と、繰り返しの数が大きすぎる
+    OverflowError・入れ子が深すぎる RecursionError・ほかの RuntimeError と ValueError）も使えない取り方として None"""
     if not isinstance(pattern, str) or not pattern or len(pattern) > 512:
+        return None
+    if userregex.version_dependent(pattern) is not None:
         return None
     if _QUANTIFIED_GROUP.search(pattern) or len(_QUANTIFIER.findall(pattern)) > VERSION_QUANTIFIERS_MAX:
         return None
     try:
         return re.compile(pattern)
-    except (re.error, OverflowError, RecursionError):
+    except (re.error, OverflowError, RecursionError, RuntimeError, ValueError):
         return None
 
 

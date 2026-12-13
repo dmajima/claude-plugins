@@ -407,6 +407,9 @@ class GuardShellConstants(unittest.TestCase):
                 self.assertIsNotNone(seal_value)
                 self.assertEqual(guard_value.group(1), seal_value.group(1))
         self.assertEqual(self.number("GUARD_WINDOW_MAX_S"), window.WINDOW_MAX_S)
+        # 開いたままのセッションの手がかりの時間（残った封印の知らせが数える古さ）は、診断区間の最長と同じ。知らせの文の「8 時間」もこの値
+        self.assertEqual(self.number("SEAL_RECENT_S", seal), window.WINDOW_MAX_S)
+        self.assertEqual(window.WINDOW_MAX_S, 8 * 3600)
 
     def test_clear_handoff_constants(self):
         # LD-132 の補い（M-1 の (b)）: guard.sh が読む持ち越しの記録の置き場所・結ぶ時間（60 秒）・走査で消す古さ（時間の 2 倍）・欄の正規表現は
@@ -424,13 +427,12 @@ class GuardShellConstants(unittest.TestCase):
         self.assertEqual(self.number("GUARD_CLEAR_WINDOW_S"), 60)
         self.assertEqual(self.number("GUARD_CLEAR_KEEP_S"), self.number("SEAL_CLEAR_KEEP_S", seal))
         self.assertEqual(self.number("GUARD_CLEAR_KEEP_S"), 2 * self.number("GUARD_CLEAR_WINDOW_S"))
-        # LD-132 の補い 2 の N-2: PATH から項目がすべて除かれたときの値（作業ディレクトリを探さない絶対の綴り）も同じ
+        # LD-132 の補い 2 の N-2: guard.sh が python の段の子に渡す PATH から項目がすべて除かれたときの値は、作業ディレクトリを探さない絶対の
+        # 綴り。seal.sh は外部の命令をすべて標準の PATH（command -p）で引き、python を起動しないので、PATH を整えない（その値を持たない）
         guard_none = re.search(r"^GUARD_PATH_NONE=(\S+)$", self.text, re.M)
-        seal_none = re.search(r"^SEAL_PATH_NONE=(\S+)$", seal, re.M)
         self.assertIsNotNone(guard_none)
-        self.assertIsNotNone(seal_none)
-        self.assertEqual(guard_none.group(1), seal_none.group(1))
         self.assertTrue(guard_none.group(1).startswith("/"))
+        self.assertIsNone(re.search(r"^SEAL_PATH_NONE=", seal, re.M))
 
 
 class HooksJson(unittest.TestCase):

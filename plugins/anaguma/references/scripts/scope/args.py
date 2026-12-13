@@ -26,7 +26,7 @@ import os
 import unicodedata
 
 import scope as common
-from core import BBError, jsonio, output, paths, registry, retest_hint, safe_io, schema
+from core import BBError, hiddenchars, jsonio, output, paths, registry, retest_hint, safe_io, schema
 from core import deps as deps_mod
 from scope import scope_guard
 
@@ -97,7 +97,8 @@ def _bad_char(ch):
     code = ord(ch)
     if ch in "\t\n\r":
         return False
-    return code < 0x20 or 0x7F <= code <= 0x9F or unicodedata.category(ch) in ("Cf", "Zl", "Zp")
+    # 書式の文字（Cf）は Python の Unicode の版によらない判定（core/hiddenchars.is_format。3.9 で未割り当ての文字も当てる）
+    return code < 0x20 or 0x7F <= code <= 0x9F or hiddenchars.is_format(ch) or unicodedata.category(ch) in ("Zl", "Zp")
 
 
 def split_args(text):
@@ -300,20 +301,22 @@ def _target_of_report(deps, report_id):
     return matches[0]
 
 
-def _findings_in_target(deps, ids, key):
+def _findings_in_target(deps, ids, target):
     """retest で target= と指摘 ID を併せたとき: どの ID の 8 桁も target= の対象鍵の先頭と同じで、その対象が登録簿に
-    あること。8 桁が同じ別の対象が登録簿にあっても、target= の対象に決まる"""
+    あること。8 桁が同じ別の対象が登録簿にあっても、target= の対象に決まる。登録の実体パスの綴りが target= と違えば
+    止める（registry.check_target。同じ鍵の別の対象）"""
+    key = paths.target_key(target)
     for finding_id in ids:
         if not key.startswith(finding_id.split("-")[1]):
             raise ArgProblem("finding_other_target", finding_id)
-    if registry.load(deps, key) is None:
+    if registry.check_target(registry.load(deps, key), target) is None:
         raise ArgProblem("finding_not_found")
 
 
-def _report_in_target(deps, report_id, key):
+def _report_in_target(deps, report_id, target):
     """retest で target= と report= を併せたとき: その報告のフォルダが target= の対象のフォルダの reports/ にあること
-    （同じ報告 ID が別の対象にあっても、target= の対象に決まる）"""
-    entry = registry.load(deps, key)
+    （同じ報告 ID が別の対象にあっても、target= の対象に決まる）。登録の実体パスの綴りが target= と違えば止める"""
+    entry = registry.check_target(registry.load(deps, paths.target_key(target)), target)
     if entry is None or not safe_io.is_dir_nofollow(os.path.join(entry["target_dir"], "reports", report_id)):
         raise ArgProblem("report_other_target")
 
@@ -324,9 +327,9 @@ def decide_target(deps, parsed, cwd):
     if parsed["target_arg"] is not None:
         target = resolve_path(parsed["target_arg"], cwd)
         if parsed["mode"] == "retest" and parsed["finding_ids"]:
-            _findings_in_target(deps, parsed["finding_ids"], paths.target_key(target))
+            _findings_in_target(deps, parsed["finding_ids"], target)
         elif parsed["mode"] == "retest" and parsed["report_id"]:
-            _report_in_target(deps, parsed["report_id"], paths.target_key(target))
+            _report_in_target(deps, parsed["report_id"], target)
         return target, "arg"
     if parsed["mode"] == "retest" and parsed["finding_ids"]:
         entry = _target_of_findings(deps, parsed["finding_ids"])
@@ -343,8 +346,9 @@ def cwd_scope_missing(deps, args, target):
     if args["mode"] != "retest" or args["target_source"] not in CWD_SOURCES or target is None:
         return False
     try:
-        entry = registry.load(deps, paths.target_key(target))
+        entry = registry.check_target(registry.load(deps, paths.target_key(target)), target)
     except BBError:
+        # 読めない登録簿と、綴りの違う登録（同じ鍵の別の対象）は、ここでは決めない（B05 が止める）
         return False
     return entry is None or scope_guard.SCOPE_REL not in entry["files"]
 

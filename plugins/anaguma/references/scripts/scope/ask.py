@@ -42,8 +42,9 @@ import unicodedata
 from datetime import timedelta
 
 import scope as common
-from core import BBError, askbind, fixedtext, jsonio, names, netpolicy, output, paths, reasons, registry, safe_io, schema
+from core import BBError, askbind, fixedtext, hiddenchars, jsonio, names, netpolicy, output, paths, reasons, registry, safe_io, schema
 from core import deps as deps_mod
+from core import userregex
 from scope import consent as consent_mod
 from scope import plan as plan_mod
 from scope import scope_guard
@@ -113,7 +114,8 @@ VERSION_ROUTE = r"/(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)?"
 VERSION_ROUTE_MAX = 256
 VERSION_PATTERN_MAX = 200
 # 送信路が使える正規表現の形（probe/probe_net.py の safe_version_pattern と同じ規則の写し。登録したのに送信路が使えず、
-# 版の確認が確認不能になる取り方を作らない。一致は試験が確かめる）
+# 版の確認が確認不能になる取り方を作らない。一致は試験が確かめる）。Python の版で読み方の違う書き方は、写しを持たずに
+# 送信路と同じ core/userregex で断る
 _VERSION_QUANTIFIED_GROUP = re.compile(r"\)[*+?{]")
 _VERSION_QUANTIFIER = re.compile(r"(?<![\\(])[*+?]|(?<!\\)\{[0-9]")
 VERSION_QUANTIFIERS_MAX = 3
@@ -125,6 +127,8 @@ VERSION_PROBLEMS = {
     "route": "経路は / で始まり、英数字と . _ ~ - の区切りだけの %d 文字までです（. と .. の区切り・クエリは書けません）" % VERSION_ROUTE_MAX,
     "pattern_length": "正規表現は %d 文字までです" % VERSION_PATTERN_MAX,
     "pattern_chars": "正規表現に制御文字・書式の文字を書けません",
+    "pattern_version": "Python の版によって読み方の違う書き方（所有の量指定・(?>…)・\\z・\\N{…}・式の途中の (?i) などのフラグ・"
+    "フラグの x と t・条件の組 (?(…)…)・ASCII でない組の名前）は使えません",
     "pattern_syntax": "正規表現として読めません",
     "pattern_slow": "繰り返しのかかった組か、%d 個以上の量指定のある正規表現は使えません（送信路が遅くならない形だけを使います）"
     % (VERSION_QUANTIFIERS_MAX + 1),
@@ -1429,7 +1433,8 @@ def parse_env_input(text):
 def version_source_problem(source):
     """登録する version_source の検査（問題の ID。None なら合格）。読む側と同じ規則: header の名前は token の文字・
     path の経路は手掛かりの route の規則（judge の version_request が要求を作れる形）・正規表現は 200 文字以内で読めて、
-    送信路（probe の safe_version_pattern）が使える形。入力から作ったものと、登録の途中の下書きの両方に使う"""
+    送信路（probe の safe_version_pattern）が使える形。Python の版で読み方の違う書き方（core/userregex）は、送信路と同じく
+    コンパイルの前に断る（版によらず同じ入力を同じ理由で断る）。入力から作ったものと、登録の途中の下書きの両方に使う"""
     if not isinstance(source, dict) or sorted(source) != ["kind", "name", "pattern"]:
         return "incomplete"
     kind, name, pattern = source["kind"], source["name"], source["pattern"]
@@ -1446,11 +1451,14 @@ def version_source_problem(source):
         return "route"
     if len(pattern) > VERSION_PATTERN_MAX:
         return "pattern_length"
-    if any(unicodedata.category(char) in ("Cc", "Cf") for char in pattern):
+    # 書式の文字（Cf）は Python の Unicode の版によらない判定（core/hiddenchars.is_format）
+    if any(unicodedata.category(char) == "Cc" or hiddenchars.is_format(char) for char in pattern):
         return "pattern_chars"
+    if userregex.version_dependent(pattern) is not None:
+        return "pattern_version"
     try:
         re.compile(pattern)
-    except (re.error, OverflowError, RecursionError, ValueError):
+    except (re.error, OverflowError, RecursionError, RuntimeError, ValueError):
         return "pattern_syntax"
     if _VERSION_QUANTIFIED_GROUP.search(pattern) or len(_VERSION_QUANTIFIER.findall(pattern)) > VERSION_QUANTIFIERS_MAX:
         return "pattern_slow"

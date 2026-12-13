@@ -32,9 +32,8 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 import stat
-import unicodedata
 
-from core import gitshape, netspell, safe_io
+from core import gitshape, hiddenchars, netspell, safe_io
 
 # 確かめの結果
 OK = "ok"
@@ -48,10 +47,11 @@ _COMMON_PROBED = ("objects", "refs")
 
 
 def _loose_equal(name, lower, upper):
-    """書式の文字を除き、末尾の空白とピリオドを除いて、大文字小文字を揃えて比べる（止める側に倒す照合）"""
+    """書式の文字を除き、末尾の空白とピリオドを除いて、大文字小文字を揃えて比べる（止める側に倒す照合）。書式の文字（Cf）は
+    Python の Unicode の版によらない判定（core/hiddenchars.is_format。3.9 で未割り当ての文字も除く）"""
     if not isinstance(name, str):
         return False
-    kept = "".join(ch for ch in name if unicodedata.category(ch) != "Cf").rstrip(" .")
+    kept = "".join(ch for ch in name if not hiddenchars.is_format(ch)).rstrip(" .")
     return kept.casefold() == lower or kept.upper() == upper
 
 

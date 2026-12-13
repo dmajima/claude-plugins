@@ -122,7 +122,7 @@ skills/orchestrator-audit/
 └── evals/
     ├── README.md               ケース一覧
     ├── demo.sh                 動作デモ（既定は計画の表示だけ）
-    └── case-01〜38_*.md        動作分岐の期待挙動（38 件。一覧は evals/README.md。case-12 は runnable の自己試験）
+    └── case-01〜39_*.md        動作分岐の期待挙動（39 件。一覧は evals/README.md。case-12 は runnable の自己試験）
 ```
 
 ## 関連スキル

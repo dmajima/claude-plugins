@@ -11,7 +11,10 @@ canary の記録（control/<sid>/canary.json）と witness の記録（control/<
     HOOK_NOT_CONFIRMED で送らない）。最後に本物のフックで同じ B26 を通すと witness が書かれて 1 件届く（陽性の対照）
   CRLF は環境によって死ぬか生きるかが違う（Git Bash の bash は CRLF を読み飛ばす）ので、記録の有無と送信の有無の一致だけを見る
 - PluginPath: 空白と非 ASCII を含むパスにプラグインを写し（HOME も同じ形のパスの下）、写しの l2lib で staging の retest を
-  別のプロセスで回す。フックが生きて canary・witness の記録を書き、送信が 1 件届く（記録の有無と送信の有無が一致）
+  別のプロセスで回す。フックが生きて canary・witness の記録を書き、送信が 1 件届く（記録の有無と送信の有無が一致）。
+  名前は短くし、流れの最も深い書き込みが Windows の MAX_PATH（260 文字）に収まるようにする（長いパスを扱えない python〔この
+  機械の 3.9.8 は、LongPathsEnabled が 1 でも 260 文字を超えるパスを作れなかった〕では、データ面の書き込みが「一時ファイルを
+  作れません」〔終了コード 13〕で止まる）。Windows で長いパスを扱えず、一時フォルダが深くて収まらない環境だけ「環境:」の未実施にする
 """
 import sys
 
@@ -43,8 +46,17 @@ TABLE = "ac11_l2_hook_death.json"
 GUARD_SH = os.path.join(l2lib.SCRIPTS, "hooks", "guard.sh")
 NEEDLE = '"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh"'
 COPY_IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc", "bench")
-WEIRD_NAME = "プラグイン 置き場 ü"
-WEIRD_TEMP = "一時 フォルダ"
+# 空白と非 ASCII（日本語と Latin-1 の ü）を含む、短い名前（パスの長さは下の DEEPEST_BELOW_TEMP）
+WEIRD_NAME = "プ ü"
+WEIRD_TEMP = "一 時"
+FOLDER_PREFIX = "bb-hp-"
+# 子の一時フォルダ（TEMP）から、流れが書く最も深いパスまでの文字数（2026-12 の実測で 176 文字。区切りの \ を含む）:
+#   \bb-t106-XXXXXXXX\home（22）+ \.claude\.local\plugins\<名前>（31）+ \targets\git-before-XXXXXXXX（28）
+#   + \evidence\BB-XXXXXXXX-0001（26）+ \<sha256 の 64 桁>.txt（69。断片のファイル。core/safe_io の一時ファイルの名前は
+#   「.<16 桁>.tmp」で、これより短い。前は書き先の名前を含む「.<64 桁>.txt.<12 桁>.tmp」〔87〕が最も深かった）
+DEEPEST_BELOW_TEMP = 176
+# Windows の MAX_PATH（260）から終端の 1 文字を除いた、ファイルのパスの文字数の上限（長いパスを扱えないとき）
+WINDOWS_MAX_PATH = 259
 
 
 def _readable(path):
@@ -54,6 +66,18 @@ def _readable(path):
         return True
     except OSError:
         return False
+
+
+def _long_paths_usable(folder):
+    """MAX_PATH（260 文字）を超えるパスを作れるか（Windows で長いパスが無効な環境と、長いパスを扱えない python では作れない）。
+    作ったフォルダは呼び手が folder ごと消す"""
+    if os.name != "nt":
+        return True
+    try:
+        os.makedirs(os.path.join(folder, "p" * 120, "q" * 120, "r" * 40))
+    except OSError:
+        return False
+    return True
 
 
 class Broken(object):
@@ -321,16 +345,21 @@ class PluginPath(unittest.TestCase):
     def test_ac11_space_and_non_ascii_path(self):
         if l2lib.BASH is None:
             self.skipTest(l2lib.env_skip_reason("bash が見つからない（フックは hooks.json の command を bash で起動する）"))
-        folder = os.path.realpath(tempfile.mkdtemp(prefix="bb-l2-hook-path-"))
+        folder = os.path.realpath(tempfile.mkdtemp(prefix=FOLDER_PREFIX))
         self.addCleanup(shutil.rmtree, folder, True)
         weird = os.path.join(folder, WEIRD_NAME)
         try:
             os.makedirs(os.path.join(weird, WEIRD_TEMP))
         except (OSError, UnicodeError) as exc:
             self.skipTest(l2lib.env_skip_reason("空白と非 ASCII を含むフォルダを作れない（%s）" % exc.__class__.__name__))
+        temp = os.path.join(weird, WEIRD_TEMP)
+        # 未実施にするのは、Windows で、流れの最も深い書き込みが上限を超え、かつ長いパスを作れないときだけ
+        if os.name == "nt" and len(temp) + DEEPEST_BELOW_TEMP > WINDOWS_MAX_PATH and not _long_paths_usable(folder):
+            self.skipTest(l2lib.env_skip_reason(
+                "長いパス（MAX_PATH の 260 文字を超えるパス）を扱えず、一時フォルダが深い（%d 文字。流れの最も深い書き込みが %d 文字で上限を超える）"
+                % (len(temp), len(temp) + DEEPEST_BELOW_TEMP)))
         copy = os.path.join(weird, "anaguma")
         shutil.copytree(l2lib.PLUGIN_ROOT, copy, ignore=COPY_IGNORE)
-        temp = os.path.join(weird, WEIRD_TEMP)
         env = envpolicy.child_env(extra={"TEMP": temp, "TMP": temp, "TMPDIR": temp})
         done = subprocess.run(
             [sys.executable, "-I", "-B", "-c", DRIVER, os.path.join(copy, "references", "scripts", "tests")],

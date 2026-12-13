@@ -2,7 +2,8 @@
 #   <venv の python> -I -B references/scripts/hooks/tests/measure_hooks.py [--runs N] [--bash <bash の場所>] [--warm] [--json]
 #     [--only <場面,…>] [--plugin-root <別の写しのプラグインの根。直す前と後を比べるとき>]
 # 一時のホームに制御面の記録を作り、hooks.json の各イベントの command（一段目）を Claude Code と同じく bash -c で起こして、起動から
-# 終わりまでの時間（ミリ秒）を測り、場面ごとの p50・p95・最大を出す。利用者のホーム側の基点には触れない。ネットワークは使わない
+# 終わりまでの時間（ミリ秒）を測り、場面ごとの p50・p95・p99・最大を出す（百分位は小さい順に並べた ceil(比 × 回数) 番目の値。回数が 100 より
+# 少ないと p99 は最大と同じ）。利用者のホーム側の基点には触れない。ネットワークは使わない
 # 場面（names）:
 #   pre-none          PreToolUse の一段目だけ（制御面に記録が無い。bash の組み込みだけで終わる。ふだんの道具の呼び出し）
 #   pre-other-seal    PreToolUse（ほかのセッションの封印が残っている。一段目が guard.sh を起動し、診断区間の外として素通り）
@@ -12,12 +13,12 @@
 #   pre-window-fast   PreToolUse（自分のセッションの診断区間の中。Read を高速経路で通す。bash の組み込みだけ）
 #   pre-window-python PreToolUse（自分のセッションの診断区間の中。Edit を python の段で止める。venv の python で回したときだけ）
 #   end-sealed        SessionEnd（自分のセッションの封印を sealed-ended へ移す。回ごとに作り直す）
-#   end-window        SessionEnd（封印と期限の内の診断区間の印〔対象の実体パスつき〕と実行の state.json がある。対象を PATH から除いてから移す）
+#   end-window        SessionEnd（封印と期限の内の診断区間の印〔対象の実体パスつき〕と実行の state.json がある。対象の場所には触れずに移す）
 #   end-clear         SessionEnd（reason が clear。/clear の持ち越しの記録を書き、封印は残す）
 # SessionEnd のフックは、Claude Code が全体に短い時間の予算（既定 1.5 秒。プラグインの timeout では上がらない）を当てるので、end-* の p95 が
 # それより十分に短いことを確かめる
 #   start-resume      SessionStart（resume。sealed-ended から封印を戻す。回ごとに作り直す）
-#   start-startup     SessionStart（startup。ほかのセッションの封印が残っているときの知らせ）
+#   start-startup     SessionStart（startup。ほかのセッションの 8 時間より前の封印が残っているときの知らせ。時刻を比べる基準のファイルを作って消す）
 # --warm: 測る間、別の bash を 1 つ起こしたままにする（Windows の Git Bash は、同じ利用者の MSYS の処理が 1 つでも生きていると起動が速い。
 #   Git Bash の端末を開いているかどうかで、ふだんの値が変わる）
 import sys
@@ -53,14 +54,22 @@ WARMUP_RUNS = 2
 
 
 def find_bash(explicit=None):
-    """Git Bash か POSIX の bash（Windows の System32 の bash は WSL を起動するので使わない）"""
+    """Git Bash か POSIX の bash の絶対パス（PATH の絶対の項目だけを探す。作業ディレクトリと相対の項目は探さない。Windows は bash.exe だけを
+    探し、System32 と WindowsApps の bash は WSL を起動するので使わない。Git for Windows の既定の場所を先に見る）"""
     if explicit:
         return explicit
     folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
     if os.name == "nt":
-        folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
-        folders.insert(0, r"C:\Program Files\Git\bin")
-    return shutil.which("bash", path=os.pathsep.join(folders))
+        folders = [r"C:\Program Files\Git\bin"] + folders
+        for folder in folders:
+            drive, rest = os.path.splitdrive(folder)
+            if "system32" in folder.lower() or "windowsapps" in folder.lower() or not drive or not rest.startswith(("\\", "/")):
+                continue
+            candidate = os.path.join(folder, "bash.exe")
+            if os.path.isfile(candidate):
+                return candidate
+        return None
+    return shutil.which("bash", path=os.pathsep.join(folder for folder in folders if os.path.isabs(folder)))
 
 
 def to_slash(path):
@@ -102,12 +111,17 @@ class Home(object):
         shutil.rmtree(self.base, ignore_errors=True)
         os.makedirs(self.base)
 
-    def seal(self, sid, where="control"):
+    def seal(self, sid, where="control", age=None):
+        """封印を置く（age 秒を渡すと、その秒だけ前に置いた形にする〔更新時刻〕）"""
         record = '{"created_at":"2026-12-01T00:00:00.000Z","run_id":"%s","schema":"bb.seal/1","session_id":"%s"}\n' % (RUN, sid)
         if where == "control":
-            write(os.path.join(self.base, "control", sid, "seal.json"), record)
+            path = os.path.join(self.base, "control", sid, "seal.json")
         else:
-            write(os.path.join(self.base, "sealed-ended", sid + ".json"), record)
+            path = os.path.join(self.base, "sealed-ended", sid + ".json")
+        write(path, record)
+        if age is not None:
+            when = time.time() - age
+            os.utime(path, (when, when))
 
     def state(self, target):
         """その実行の作業フォルダの state.json（段を 30 回進めた大きさ。対象の実体パスは最後の鍵）"""
@@ -154,6 +168,11 @@ def scenarios(home):
         home.reset()
         home.seal(OTHER)
 
+    def other_old_seal():
+        # 知らせが数える形（8 時間より前に置いた封印。会話の記録は無い）
+        home.reset()
+        home.seal(OTHER, age=9 * 3600)
+
     def expired():
         home.reset()
         home.window(OTHER, now - 7200, now - 3600)
@@ -198,7 +217,7 @@ def scenarios(home):
     rows.append(("end-window", "SessionEnd", session_input(SID, "SessionEnd", reason="prompt_input_exit"), end_window, True, 0))
     rows.append(("end-clear", "SessionEnd", session_input(SID, "SessionEnd", reason="clear"), end_sealed, True, 0))
     rows.append(("start-resume", "SessionStart", session_input(SID, "SessionStart", source="resume"), start_resume, True, 0))
-    rows.append(("start-startup", "SessionStart", session_input(SID, "SessionStart", source="startup"), other_seal, False, 0))
+    rows.append(("start-startup", "SessionStart", session_input(SID, "SessionStart", source="startup"), other_old_seal, False, 0))
     return rows
 
 
@@ -278,7 +297,7 @@ def main(argv=None):
                 if index >= WARMUP_RUNS:
                     times.append(elapsed)
             results.append({"name": name, "runs": len(times), "p50_ms": round(percentile(times, 0.5), 1), "p95_ms": round(percentile(times, 0.95), 1),
-                            "max_ms": round(max(times), 1), "problems": problems[:3]})
+                            "p99_ms": round(percentile(times, 0.99), 1), "max_ms": round(max(times), 1), "problems": problems[:3]})
     finally:
         if anchor is not None:
             try:
@@ -296,10 +315,10 @@ def main(argv=None):
         return 0
     sys.stdout.write("OS: %s / bash: %s（%s）/ 回数: %d / warm: %s / 測る前の MSYS の処理: %s\nプラグイン: %s\n" % (
         summary["os"], summary["bash"], version, args.runs, "あり" if args.warm else "なし", before, summary["plugin"]))
-    sys.stdout.write("%-18s %8s %8s %8s\n" % ("場面", "p50 ms", "p95 ms", "最大 ms"))
+    sys.stdout.write("%-18s %8s %8s %8s %8s\n" % ("場面", "p50 ms", "p95 ms", "p99 ms", "最大 ms"))
     for row in results:
-        sys.stdout.write("%-18s %8.1f %8.1f %8.1f%s\n" % (row["name"], row["p50_ms"], row["p95_ms"], row["max_ms"],
-                                                          ("  " + " / ".join(row["problems"])) if row["problems"] else ""))
+        sys.stdout.write("%-18s %8.1f %8.1f %8.1f %8.1f%s\n" % (row["name"], row["p50_ms"], row["p95_ms"], row["p99_ms"], row["max_ms"],
+                                                                ("  " + " / ".join(row["problems"])) if row["problems"] else ""))
     return 0
 
 

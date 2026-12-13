@@ -131,15 +131,28 @@ def _parse(argv):
     return parser.parse_args(argv)
 
 
-def find_msys_bash(windows=None):
-    """Windows の Git Bash（MSYS の bash）の場所か None。System32 と WindowsApps の bash は WSL を起こすので使わない。Windows でなければ None"""
+def find_msys_bash(windows=None, path=None):
+    """Windows の Git Bash（MSYS の bash）の絶対パスか None。PATH（path を渡せばその値）の絶対の項目（ドライブか UNC の根から始まる綴り）だけを
+    順に見て、bash.exe を os.path.isfile で探す（作業ディレクトリ・相対の項目は探さない。PATHEXT の bash.bat・bash.cmd も探さない。
+    shutil.which は Windows で作業ディレクトリを先に探すことがあるので使わない）。System32 と WindowsApps の bash は WSL を起こすので使わない。
+    PATH に無ければ Git for Windows の既定の場所を見る。Windows でなければ None"""
     windows = os.name == "nt" if windows is None else windows
     if not windows:
         return None
-    folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
-    folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
+    value = envpolicy.get("PATH") if path is None else path
+    folders = [folder for folder in (value or "").split(os.pathsep) if folder]
     folders += [r"C:\Program Files\Git\usr\bin", r"C:\Program Files\Git\bin"]
-    return shutil.which("bash", path=os.pathsep.join(folders))
+    for folder in folders:
+        lowered = folder.lower()
+        if "system32" in lowered or "windowsapps" in lowered:
+            continue
+        drive, rest = os.path.splitdrive(folder)
+        if not drive or not rest.startswith(("\\", "/")):
+            continue
+        candidate = os.path.join(folder, "bash.exe")
+        if os.path.isfile(candidate):
+            return candidate
+    return None
 
 
 def start_msys_anchor(windows=None):

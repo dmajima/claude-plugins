@@ -23,6 +23,7 @@ if _TESTS not in sys.path:
 import scope_testlib as lib  # noqa: E402
 import test_scope_flow as flow  # noqa: E402
 import scope as common  # noqa: E402
+from core import reasons  # noqa: E402
 from ledger import ledger  # noqa: E402
 from scope import ask  # noqa: E402
 from scope import consent as consent_mod  # noqa: E402
@@ -362,6 +363,17 @@ class ConsentActions(unittest.TestCase):
         self.assertIsNone(env["data"]["dynamic"])
         self.assertIn(plan_mod.CONSENT_SCOPE, env["reasons"])
         self.assertEqual(env["stop"]["code"], plan_mod.CONSENT_SCOPE)
+
+    def test_next_step_fits_every_asset_class(self):
+        # 計画の段の CONSENT_SCOPE の次の手段（理由コードの一覧の逐語）は、自分・自社の検証環境（承諾の記録の許可された行為に無い要求）にも、
+        # 顧客の資産（承諾書の範囲）にも合う形（顧客だけを前提にしない）
+        env, _planned = self.plan(self.home_with([plan_mod.VERSION_CLASS]))
+        stop = env["stop"]
+        self.assertEqual((stop["code"], stop["next"]), (plan_mod.CONSENT_SCOPE, reasons.book().get(plan_mod.CONSENT_SCOPE)["next"]))
+        self.assertFalse(stop["next"].startswith("顧客"))
+        self.assertIn("承諾者から範囲の更新を得て", stop["next"])
+        self.assertIn("顧客の資産は scope-only で記録し直す", stop["next"])
+        self.assertIn("次の手段: " + stop["next"], env["display"])
 
     def test_record_with_every_action_plans_both(self):
         env, planned = self.plan(self.home_with(plan_mod.allowed_actions("staging")))

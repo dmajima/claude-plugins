@@ -5,20 +5,26 @@
 #   end（SessionEnd）: そのセッションの封印 control/{sid}/seal.json を sealed-ended/{sid}.json へ移す（/clear で持ち越す end を除く。下）。
 #     SessionEnd のフックは Claude Code が全体に短い時間の予算（既定 1.5 秒。hooks.json の timeout では上がらない）を当てて取り消すので、
 #     要の動き（自分の封印を 1 回の名前の変えで移す・/clear なら持ち越しの記録を書く）を最初に行う（seal_end）
-#   start（SessionStart）: どの source でも、先に残った記録を片づける（seal_tidy。期限切れの診断区間の印・期限切れの pending・時間の 2 倍より
-#     古い読める持ち越しの記録。封印・sealed-ended・読めない記録は消さない）。source が startup のときは、片づけの後に、ほかのセッションの
-#     封印が残っていれば利用者に 1 行で知らせる（seal_leftover_notice）だけ。clear は持ち越しだけを確かめる。それ以外（resume・compact・
-#     未知の値・欠落・空・鍵が 2 回）は、sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す（戻す側に倒す。再開した
-#     診断のセッションは封印のまま）。session_id は、end も start も、先頭の鍵か、入力の中にちょうど 1 回ある鍵から取る
+#   start（SessionStart）: 要の動きを最初に行う。source が startup でも clear でもない（resume・compact・未知の値・欠落・空・鍵が 2 回）なら、
+#     再開した印を置いてから、sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す（戻す側に倒す。再開した診断のセッションは
+#     封印のまま）。clear（と、戻す扱いの後の未知の値）は持ち越しを確かめる。どの source でも、要の動きの後に残った記録を片づける（seal_tidy。
+#     期限切れの診断区間の印・期限切れの pending・時間の 2 倍より古い読める持ち越しの記録・片づけの途中で残った期限切れの印の一時の名前。
+#     封印・sealed-ended・読めない記録は消さない）。source が startup のときは、片づけの後に、ほかのセッションの残った封印（seal_leftover_scan の
+#     規則で数える）があれば利用者に 1 行で知らせる（seal_leftover_notice）だけ。session_id は、end も start も、先頭の鍵か、入力の中に
+#     ちょうど 1 回ある鍵から取る
 #   release（利用者が Claude Code の外の端末で打つ。フックからは起動しない）:
-#     bash "<プラグイン>/references/scripts/hooks/seal.sh" release
-#     残った記録を片づけ、残った封印の一覧（session_id・封印を置いた時刻・実行の ID・作業フォルダ・対象）を見せ、封印ごとに yes の入力を
-#     受けたものだけを SessionEnd と同じ扱い（sealed-ended/{sid}.json へ移す。再開したセッションには SessionStart が掛け直す）にする。
-#     診断区間の印のあるセッションは外さない。標準入力と標準出力が端末でないとき・Claude Code の中から起動されたとき（CLAUDECODE が
-#     ある）は、一覧だけを出して何も変えない（終了コード 2。モデルの Bash の道具からは確かめを受け付けない。封印したセッションの Bash は
-#     フックが止める）。壊れた封印（リンク・通常のファイルでない・読めない・別のセッションの中身）とリンクのセッションのフォルダは、
-#     sealed-ended/broken/ へ名前を変えて移し（中身には触れない）、sealed-ended/{sid}.json が無ければ実行の分からない封印
-#     （SEAL_CLEAR_RUN_UNKNOWN）を書く（再開したときに封印が掛け直される）
+#     bash -p "<プラグイン>/references/scripts/hooks/seal.sh" release
+#     判定を変えない残った記録を先に片づけ（端末かどうかによらない。片づけるのは start と同じ記録だけ）、残った封印の一覧（session_id・封印を
+#     置いた時刻・実行の ID・作業フォルダ・対象・開いたままのセッションの手がかり）を見せ、封印ごとに確かめの入力を受けたものだけを SessionEnd と
+#     同じ扱い（sealed-ended/{sid}.json へ移す。再開したセッションには SessionStart が掛け直す）にし、外した事実を sealed-ended/released/ に
+#     時刻つきで残す。手がかり（再開した印・封印を置いてから 8 時間の内・会話の記録の 8 時間の内の更新。時刻を比べられないとき・セッションの
+#     フォルダか封印がリンクのとき・会話の記録を確かめられないときも手がかりとみなす）のある封印は、yes でなく session_id の先頭 8 文字の入力を
+#     求める。診断区間の印のあるセッションと、/clear の続きのセッションの封印が
+#     control にある前のセッション（carried_from）は外さない（続きのセッションの封印を同じ実行の中で外したときだけ、後から聞く）。標準入力と
+#     標準出力が端末でないとき・Claude Code の中から起動されたとき（CLAUDECODE がある）は、一覧だけを出して封印を外さない（終了コード 2。
+#     モデルの Bash の道具からは確かめを受け付けない。封印したセッションの Bash はフックが止める）。壊れた封印（リンク・通常のファイルでない・
+#     読めない・別のセッションの中身）とリンクのセッションのフォルダは、sealed-ended/broken/ へ名前を変えて移し（中身には触れない）、
+#     sealed-ended/{sid}.json が無ければ実行の分からない封印（SEAL_CLEAR_RUN_UNKNOWN）を書く（再開したときに封印が掛け直される）
 #   /clear の持ち越し:
 #   - end の reason が clear（鍵が無い・2 回・形の違う値も clear として扱う）で、そのセッションに封印か診断区間の印があれば（持ち越す end）、処理の
 #     最初に clear-handoff/ended/{sid}.json を書き、自分の封印は control に残す（古い session_id で来る呼び出しを封印のままにする）
@@ -36,9 +42,11 @@
 #     後継の終わりまで遅らせる）。ただし、前のセッションに「再開した印」（control/{sid}/resumed）があれば
 #     移さない（再開して動いているセッションを封印の外にしない）。印は、SessionStart（resume・compact・未知の値・読めない source）が、
 #     control か sealed-ended に自分の封印があるときに、戻す扱いより先に置き、そのセッション自身の SessionEnd が外す
-# - 最初の外部の命令より前に、PATH から空と相対の項目と、入り口の作業ディレクトリ・
-#   CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（seal_safe_env。作業ディレクトリとその下の bin などに置かれた命令を動かさない。根は
-#   除く場所にしない。項目が残らなければ /dev/null にして作業ディレクトリを探させない）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS を使う
+# - 外部の命令（mv・mkdir・rm・date・touch）は、すべて command -p で引く（標準の PATH の命令だけ。同じ名前の関数も飛ばす）。PATH の中身
+#   （作業ディレクトリ・対象の下の bin・有効にした venv など）によらず標準の場所の命令だけが動くので、PATH を整えず、対象の場所へ cd しない
+#   （つながらないネットワークの場所への cd で要の動きが遅れない）。標準の場所に命令が無い環境では、移せない・書けないとして止める側に倒れる
+#   （end は封印のまま。start は戻せなかった旨を知らせる）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS を使う。cd するのは、/clear の
+#   持ち越しの鍵を作るときの入力の cwd（そのセッション自身の作業フォルダ。seal_cwd_key）だけ
 #   - session_id を決められない end は、reason が clear か読めない形で、control に診断区間の印か封印があれば、「分からない」の ended の記録を書く。
 #     start の source が無い・2 回・形の違う値・未知の値のときは、戻す扱いの後に clear と同じく持ち越しも確かめる
 # - 移すのはリンクでない通常のファイルだけ。基点から置き場所までのフォルダがリンクなら移さない。移し先に何かあれば移さない
@@ -46,9 +54,7 @@
 # - end・start の終了コードは常に 0。標準エラーには失敗の 1 行だけ。標準出力は、start で封印を戻せなかったときか持ち越したときの
 #   {"systemMessage": ...} の 1 行（解除の方法・命令は書かない）か、ほかのセッションの封印が残っているときの知らせの 1 行だけ
 #   （利用者に知らせる）。ほかは何も出さない（SessionStart の JSON でない標準出力は会話に入る）
-# - 片づけ・end・start の外部の命令（mv・mkdir・rm・date）の前に、制御面の診断区間の印（どのセッションのものも）の対象の実体パスと、
-#   このセッションの封印か印の実行の state.json の対象の実体パスも PATH から除く（seal_targets。記録の形は変えない）
-# - sealed-ended は自動では消さない（ローカルデータの削除は手動）
+# - sealed-ended は自動では消さない（ローカルデータの削除は手動。release が外した事実の記録 sealed-ended/released/ も同じ）
 # - ホームは guard.sh と同じ規則（seal_home。MSYS・Cygwin は USERPROFILE だけ）。確かめられなければ
 #   何もしない
 # bash 3.2 の書き方に限る。入力の本文と環境変数の値を残さない
@@ -71,8 +77,9 @@ SEAL_RE_SOURCE='"source"[[:space:]]*:[[:space:]]*"([a-z]{1,32})"'
 # start で封印を戻せなかったときに、SessionStart の出力（systemMessage）で利用者に知らせる 1 行の本文（接頭辞
 # 「<SEAL_PLUGIN_NAME>: 」は seal_message が付ける。JSON の文字列にそのまま入れるので、" と \ と制御文字を含めない。試験で確かめる）
 SEAL_START_FAILED='診断の後のセッションの封印を戻せませんでした（このセッションでは、フックが道具の呼び出しを止めません）。診断の後の作業は新しいセッションで行ってください'
-# 封印と持ち越しの記録の run_id（入れ子の無い正規の JSON の 1 行）
+# 封印と持ち越しの記録の run_id（入れ子の無い正規の JSON の 1 行）と、値だけの run_id の形
 SEAL_RE_RUN='"run_id":"(r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})"'
+SEAL_RE_RUN_ONLY='^r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
 SEAL_FILE_MAX=65536
 # /clear の持ち越しの記録（制御面の clear-handoff/ の下）。ended/{sid}.json は封印か診断区間のあったセッションの SessionEnd（reason が
 # clear）が、started/{sid}.json は SessionStart（source が clear）が書く。同じ作業フォルダ（cwd）で SEAL_CLEAR_WINDOW_S 秒の内の組を結び、
@@ -103,8 +110,6 @@ SEAL_CLEAR_RUN_UNKNOWN='r00000000T000000Z-00000000'
 SEAL_CLEAR_UNKNOWN_HEAD='+unknown'
 # 再開した印の名前（control/{sid}/ の下。在るだけで印。種類・中身によらない。hooks.json の一段目の走査には掛からない）
 SEAL_RESUMED_NAME=resumed
-# PATH から項目がすべて除かれたときの値（空の PATH は作業ディレクトリを探すので使わない）
-SEAL_PATH_NONE=/dev/null
 # 持ち越した封印のセッションの SessionStart の出力（systemMessage）の 1 行の本文（接頭辞は seal_message が付ける。
 # 封印を外す方法は書かない。JSON の文字列にそのまま入れるので、" と \ と制御文字を含めない。試験で確かめる）
 SEAL_CLEAR_CARRIED='直前の /clear の前のセッションで診断区間か封印があったため、このセッションも封印しました。新しいセッション（新しい会話）で作業してください'
@@ -120,16 +125,49 @@ SEAL_RE_TARGET='"target_realpath":"(([^"\\]|\\.)*)"'
 SEAL_STATE_MAX=262144
 # release の一覧に出す封印を置いた時刻（bb.seal/1 の created_at）
 SEAL_RE_SEAL_AT='"created_at":"([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,6})?Z)"'
-# release の確かめの答え（この語だけを外す答えとして受け付ける）
+# release の確かめの答え（この語だけを外す答えとして受け付ける。開いたままのセッションの手がかりのある封印は、代わりに session_id の
+# 先頭の SEAL_RELEASE_TYPED 文字〔それより短い session_id は全部〕を受け付ける）
 SEAL_RELEASE_YES=yes
+SEAL_RELEASE_TYPED=8
+# 開いたままのセッションの手がかりの時間（秒。封印を置いてからと、会話の記録の最後の更新から。診断区間の最長〔SEAL_WINDOW_MAX_S〕と同じ
+# 値。試験で一致を確かめる）。残った封印の知らせが数えるのは、どちらもこれより前のものだけ（seal_leftover_scan）
+SEAL_RECENT_S=28800
+# release が外した事実の記録の置き場所（sealed-ended の下。読む処理は無い）と形
+SEAL_RELEASED_DIR=released
+SEAL_RELEASED_SCHEMA=bb.seal-released/1
 
 SEAL_HEAD=
 SEAL_SID=
 SEAL_BASE=
 SEAL_HOME=
-# 入力の cwd の綴りと、PATH から除いた綴り（seal_safe_env）
-SEAL_CWD=
-SEAL_SKIPS=()
+# 時刻を比べる基準のファイル（更新時刻が今 − SEAL_RECENT_S 秒。seal_ref_make が作り、seal_ref_drop が消す。作れなければ空）と、
+# touch -t の時刻の綴り・ISO の時刻の綴り（seal_stamp_of・seal_iso_of）
+SEAL_REF=
+SEAL_REF_TRIED=
+SEAL_STAMP=
+SEAL_ISO=
+SEAL_CIVIL=
+# /clear の続きのセッションの封印の carried_from の一覧（「 前の sid:続きの sid 」を並べる。seal_chain_scan）と、引いた続きの session_id
+SEAL_PREDS=' '
+SEAL_SUCC=
+# 開いたままのセッションの手がかり（seal_clues）: 再開した印・封印を置いてから SEAL_RECENT_S 秒の内（1・空・?）・会話の記録の更新
+# （recent・old・none・?）・手がかりの数
+SEAL_C_LINK=
+SEAL_C_RESUMED=
+SEAL_C_SEAL=
+SEAL_C_TALK=
+SEAL_C_ANY=
+# 会話の記録を探す場所（seal_talk_roots。ok か unknown。空はまだ確かめていない）
+SEAL_TALK_STATE=
+SEAL_TALK_ROOTS=()
+# ほかのセッションの残った封印の数（seal_leftover_scan）
+SEAL_LEFT=0
+# release の外せる封印の一覧（control/{sid} の綴り・種類・run_id・手がかりがあれば 1）と、外した数
+SEAL_DIRS=()
+SEAL_KINDS=()
+SEAL_RUNS=()
+SEAL_TYPED=()
+SEAL_RELEASED=0
 # 今の時刻（秒。読めなければ空）・入力の作業フォルダの綴り（決められなければ ?）・読んだ記録の欄・持ち越す run_id。
 # 入力と読んだ記録のプロジェクトの鍵（決められなければ ?）
 SEAL_NOW=
@@ -196,7 +234,7 @@ seal_home() {
 }
 
 seal_scrub_env() {
-  # 外部の命令（mv・mkdir・rm・date）を起動する前に bb.sh と同じ集合を消す（guard.sh の guard_scrub_env と同じ。LD_ と DYLD_ は
+  # 外部の命令（mv・mkdir・rm・date・touch）を起動する前に bb.sh と同じ集合を消す（guard.sh の guard_scrub_env と同じ。LD_ と DYLD_ は
   # 起動の時点で効く）
   local name names
   names=$(compgen -e 2>/dev/null) || names=
@@ -220,180 +258,26 @@ seal_absent() {
 }
 
 seal_make_dir() {
-  # $1 が無ければ作る。リンクでないフォルダになれば 0
+  # $1 が無ければ作る（標準の PATH の mkdir）。リンクでないフォルダになれば 0
   if seal_absent "$1"; then
-    mkdir -- "$1" 2>/dev/null
+    command -p mkdir -- "$1" 2>/dev/null
   fi
   seal_plain_dir "$1"
 }
 
 seal_move() {
-  # $1 移す元（リンクでない通常のファイル）  $2 移し先（何も無いこと）。移せたら 0
+  # $1 移す元（リンクでない通常のファイル）  $2 移し先（何も無いこと）。標準の PATH の mv で移せたら 0
   if [ ! -f "$1" ] || [ -L "$1" ]; then
     return 1
   fi
   seal_absent "$2" || return 1
-  mv -f -- "$1" "$2" 2>/dev/null || return 1
+  command -p mv -f -- "$1" "$2" 2>/dev/null || return 1
   seal_absent "$1" && [ -f "$2" ] && [ ! -L "$2" ]
 }
 
-seal_under() {
-  # $1 が $2 そのものか、区切りの境目で $2 の下か（綴りだけ。\ を / に・MSYS の /c/ をドライブ文字の綴りに・続く / を 1 つにそろえ〔guard.sh の
-  # guard_under・bb.sh の sp_under と同じ〕、Windows と macOS は大文字小文字によらない〔PATH の除外を広げる側〕）
-  local a=${1//\\//} b=${2//\\//} rc
-  case $a in /[A-Za-z]/*) a="${a:1:1}:${a:2}" ;; esac
-  case $b in /[A-Za-z]/*) b="${b:1:1}:${b:2}" ;; esac
-  while [[ $a == *//* ]]; do a="${a%%//*}/${a#*//}"; done
-  while [[ $b == *//* ]]; do b="${b%%//*}/${b#*//}"; done
-  a=${a%/}
-  b=${b%/}
-  [ -n "$a" ] && [ -n "$b" ] || return 1
-  case ${OSTYPE:-} in
-    msys* | cygwin* | darwin*)
-      shopt -s nocasematch
-      [[ $a == "$b" || $a == "$b"/* ]]
-      rc=$?
-      shopt -u nocasematch
-      return $rc
-      ;;
-  esac
-  [[ $a == "$b" || $a == "$b"/* ]]
-}
-
-seal_skip_add() {
-  # $1 を SEAL_SKIPS に足す（区切りは / にする）。空・相対の綴りと、根（/・ドライブの根と、MSYS・Cygwin のドライブの綴り /c・/cygdrive/c）と、
-  # ホーム（SEAL_HOME）そのものかホームの上の場所と、同じ綴りの重複は足さない（作業ディレクトリが根やホームの
-  # ときに PATH の項目を全部除かない。guard.sh の guard_skip_add と同じ規則。試験で一致を確かめる）
-  local s v=${1//\\//} t
-  case $v in
-    /?* | [A-Za-z]:/?*) ;;
-    *) return 0 ;;
-  esac
-  t=$v
-  while [ "${#t}" -gt 1 ] && [ "${t%/}" != "$t" ]; do
-    t=${t%/}
-  done
-  case $t in
-    / | [A-Za-z]: | [A-Za-z]:/) return 0 ;;
-  esac
-  case ${OSTYPE:-} in
-    msys* | cygwin*)
-      case $t in
-        /[A-Za-z] | /cygdrive | /cygdrive/[A-Za-z]) return 0 ;;
-      esac
-      ;;
-  esac
-  if [ -n "$SEAL_HOME" ] && seal_under "$SEAL_HOME" "$v"; then
-    return 0
-  fi
-  for s in "${SEAL_SKIPS[@]}"; do
-    [ "$s" = "$v" ] && return 0
-  done
-  SEAL_SKIPS[${#SEAL_SKIPS[@]}]=$v
-}
-
-seal_input_cwd() {
-  # 入力の cwd（ちょうど 1 回ある鍵の文字列の値。逃がしは \\ と \/ だけを戻す。ほかの逃がしがあれば使わない）の綴りを SEAL_CWD に入れる
-  # （実体パスには解かない。組み込みだけ。決められなければ空）
-  local value s=$'\001'
-  SEAL_CWD=
-  case $SEAL_HEAD in
-    *'"cwd"'*'"cwd"'*) return 0 ;;
-    *'"cwd"'*) ;;
-    *) return 0 ;;
-  esac
-  [[ $SEAL_HEAD =~ $SEAL_RE_CWD ]] || return 0
-  value=${BASH_REMATCH[1]}
-  value=${value//\\\\/$s}
-  value=${value//\\\//\/}
-  case $value in
-    *\\*) return 0 ;;
-  esac
-  SEAL_CWD=${value//$s/\\}
-}
-
-seal_safe_env() {
-  # PATH から空・相対の項目と、引数の場所（入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・
-  # 入力の cwd）の下の項目を除き、cwd を基点にする（基点に移れなければ移らない）。綴りだけで比べる（guard.sh の guard_safe_path と同じ規則。
-  # すべての OS で、引数を子のシェルで cd した後の PWD〔論理と物理。物理はシンボリックリンク・macOS の /tmp と /private/tmp・綴りの中の .. を
-  # 解いたもの。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りにもなる。MSYS では pwd -W の C:/... の綴りも〕も足す。外部の命令を
-  # 起動しない）。根は除く場所にしない（seal_skip_add）。項目が残らなければ SEAL_PATH_NONE にする。子のシェルは、同じ場所の綴り
-  # （seal_under で互いに下にある綴り）ごとに 1 回だけ起こし、その 1 回の $(…) で論理・物理・MSYS の pwd -W の綴りをまとめて受け取る
-  # （seal_cd_spellings。guard.sh の guard_safe_path と同じ）
-  local item out= skip seen IFS=:
-  local -a uniq=()
-  SEAL_SKIPS=()
-  for skip in "$@"; do
-    seal_skip_add "$skip"
-  done
-  for skip in "$@"; do
-    # cd するのは絶対の綴りだけ（// で始まるネットワークの綴りには cd しない。フックから接続を起こさない）
-    case ${skip//\\//} in
-      //*) continue ;;
-      /* | [A-Za-z]:/*) ;;
-      *) continue ;;
-    esac
-    for seen in "${uniq[@]}"; do
-      if seal_under "$skip" "$seen" && seal_under "$seen" "$skip"; then
-        continue 2
-      fi
-    done
-    uniq[${#uniq[@]}]=$skip
-    seal_cd_spellings "$skip"
-  done
-  set -f
-  for item in $PATH; do
-    case $item in
-      /* | [A-Za-z]:/* | [A-Za-z]:\\*) ;;
-      *) continue ;;
-    esac
-    for skip in "${SEAL_SKIPS[@]}"; do
-      if seal_under "$item" "$skip"; then
-        continue 2
-      fi
-    done
-    out=${out:+$out:}$item
-  done
-  set +f
-  # 項目が残らなければ、作業ディレクトリを探さない値にする（空の PATH は作業ディレクトリを探す）
-  [ -n "$out" ] || out=$SEAL_PATH_NONE
-  PATH=$out
-  export PATH
-  hash -r
-  seal_plain_dir "$SEAL_BASE" && cd -- "$SEAL_BASE" 2>/dev/null
-}
-
-seal_cd_spellings() {
-  # $1 絶対の綴り。子のシェル 1 つ（1 回の $(…)）の中で cd し、論理の PWD・物理の PWD（cd -P）と、MSYS では物理の場所の組み込みの
-  # pwd -W の綴りを受け取って、それぞれを seal_skip_add に渡す（cd できなかった綴りは足さない。guard.sh の guard_cd_spellings と同じ）
-  local got len item
-  got=$(
-    CDPATH= cd -- "$1" 2>/dev/null || exit 0
-    printf '%s:%s' "${#PWD}" "$PWD"
-    CDPATH= cd -P -- "$1" 2>/dev/null || exit 0
-    printf '%s:%s' "${#PWD}" "$PWD"
-    if [[ ${OSTYPE:-} == msys* ]]; then
-      printf 'W:'
-      pwd -W 2>/dev/null
-    fi
-  )
-  while [[ $got =~ ^([0-9]+): ]]; do
-    len=${BASH_REMATCH[1]}
-    got=${got#*:}
-    [ "${#got}" -ge "$len" ] || return 0
-    item=${got:0:$len}
-    got=${got:$len}
-    seal_skip_add "$item"
-  done
-  case $got in
-    W:?*) seal_skip_add "${got#W:}" ;;
-  esac
-  return 0
-}
-
 seal_target_of() {
-  # $1 記録の中身（診断区間の印か state.json）。target_realpath の文字列の値（\\ と \/ だけを戻す。ほかの逃がしがあれば使わない）を
-  # SEAL_TARGET に入れて 0。欄が無い・null・空・読めなければ 1
+  # $1 記録の中身（state.json）。target_realpath の文字列の値（\\ と \/ だけを戻す。ほかの逃がしがあれば使わない）を SEAL_TARGET に入れて 0。
+  # 欄が無い・null・空・読めなければ 1。release の一覧に出すだけで、その場所には触れない（cd しない）
   local value s=$'\001'
   SEAL_TARGET=
   [[ $1 =~ $SEAL_RE_TARGET ]] || return 1
@@ -407,23 +291,6 @@ seal_target_of() {
   [ -n "$SEAL_TARGET" ]
 }
 
-seal_run_of_session() {
-  # $1 session_id。そのセッションの封印（control か sealed-ended）か診断区間の印（リンクでない通常のファイルで、中の session_id がその
-  # 名前のもの）の run_id を SEAL_R_RUN に入れて 0（無ければ 1）
-  local f content
-  SEAL_R_RUN=
-  for f in "$SEAL_BASE/control/$1/seal.json" "$SEAL_BASE/sealed-ended/$1.json" "$SEAL_BASE/control/$1/window.json"; do
-    [ -f "$f" ] && [ ! -L "$f" ] || continue
-    content=
-    IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$f"
-    if [[ $content == *"\"session_id\":\"$1\""* ]] && [[ $content =~ $SEAL_RE_RUN ]]; then
-      SEAL_R_RUN=${BASH_REMATCH[1]}
-      return 0
-    fi
-  done
-  return 1
-}
-
 seal_state_target() {
   # $1 run_id。その実行の作業フォルダの state.json（基点から state.json までのフォルダがリンクでなく、state.json がリンクでない通常の
   # ファイル。先頭の SEAL_STATE_MAX バイト）の target_realpath を SEAL_TARGET に入れて 0（無ければ 1）
@@ -435,34 +302,12 @@ seal_state_target() {
   seal_target_of "$content"
 }
 
-seal_targets() {
-  # 外部の命令の前に、制御面の診断区間の印（どのセッションのものも。リンクでない通常のファイル）の対象の実体パスと、このセッション
-  # （SEAL_SID。空なら見ない）の封印か印の実行の state.json の対象の実体パスを、PATH から除く場所に足して整え直す（seal_safe_env。PATH は
-  # 入り口の作業ディレクトリなどを除いてあるので、対象の場所だけを渡す。除くだけなので重ねても弱まらない）。読みは組み込みだけ。対象が
-  # 無ければ何もしない
-  local m content
-  local -a targets=()
-  for m in "$SEAL_BASE"/control/*/window.json; do
-    [ -f "$m" ] && [ ! -L "$m" ] || continue
-    content=
-    IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$m"
-    if seal_target_of "$content"; then
-      targets[${#targets[@]}]=$SEAL_TARGET
-    fi
-  done
-  if [ -n "$SEAL_SID" ] && seal_run_of_session "$SEAL_SID" && seal_state_target "$SEAL_R_RUN"; then
-    targets[${#targets[@]}]=$SEAL_TARGET
-  fi
-  [ "${#targets[@]}" -gt 0 ] || return 0
-  seal_safe_env "${targets[@]}"
-}
-
 seal_remove_file() {
-  # $1 を消す（リンクならリンクだけ。フォルダは消さない）。消えた・無いなら 0
+  # $1 を消す（標準の PATH の rm。リンクならリンクだけ。フォルダは消さない）。消えた・無いなら 0
   if [ -d "$1" ] && [ ! -L "$1" ]; then
     return 1
   fi
-  rm -f -- "$1" 2>/dev/null
+  command -p rm -f -- "$1" 2>/dev/null
   seal_absent "$1"
 }
 
@@ -470,12 +315,12 @@ seal_remove_file() {
 
 seal_now() {
   # 今の時刻（秒）を SEAL_NOW に入れる（読めなければ空。空の時刻は、どの記録とも時間の内として結ぶ〔封印する側〕）。bash 5 以降は
-  # 組み込みの EPOCHSECONDS（環境の値と代入で上書きされない動的な変数。外部の命令を起動しない）を使い、それより前の版だけ date を起動する
-  # （bash 3.2・4 の EPOCHSECONDS はただの変数で、環境から入り得るので読まない）
+  # 組み込みの EPOCHSECONDS（環境の値と代入で上書きされない動的な変数。外部の命令を起動しない）を使い、それより前の版だけ標準の PATH の
+  # date を起動する（bash 3.2・4 の EPOCHSECONDS はただの変数で、環境から入り得るので読まない）
   SEAL_NOW=
   [ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && SEAL_NOW=${EPOCHSECONDS:-}
   if ! [[ $SEAL_NOW =~ $SEAL_RE_EPOCH ]]; then
-    SEAL_NOW=$(date -u +%s 2>/dev/null) || SEAL_NOW=
+    SEAL_NOW=$(command -p date -u +%s 2>/dev/null) || SEAL_NOW=
     [[ $SEAL_NOW =~ $SEAL_RE_EPOCH ]] || SEAL_NOW=
   fi
 }
@@ -524,36 +369,71 @@ seal_marker_deadline_of() {
 seal_tidy_marker() {
   # $1 期限切れと読んだ診断区間の印。同じフォルダの一時の名前へ移してから読み直し、期限切れのままなら消す（1 つ数える）。読み直した印が
   # 期限の内か読めなければ、元の場所が空いているときだけ戻し、元の場所に新しい印があれば移した古い印を消す（guard.sh の guard_tidy_marker と
-  # 同じ）
+  # 同じ。外部の命令は標準の PATH の mv・rm）
   local m=$1 tmp content
   tmp="${m%/window.json}/.window.json.tidy.$$.$RANDOM"
   seal_absent "$tmp" || return 0
-  mv -f -- "$m" "$tmp" 2>/dev/null || return 0
+  command -p mv -f -- "$m" "$tmp" 2>/dev/null || return 0
   content=
   if [ -f "$tmp" ] && [ ! -L "$tmp" ]; then
     IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$tmp"
   fi
   if seal_marker_deadline_of "$content" && [ "$SEAL_NOW" -gt "$SEAL_DEADLINE" ]; then
-    rm -f -- "$tmp" 2>/dev/null
+    command -p rm -f -- "$tmp" 2>/dev/null
     SEAL_TIDY_MARKERS=$((SEAL_TIDY_MARKERS + 1))
     return 0
   fi
   if seal_absent "$m"; then
-    mv -f -- "$tmp" "$m" 2>/dev/null
+    command -p mv -f -- "$tmp" "$m" 2>/dev/null
     return 0
   fi
-  rm -f -- "$tmp" 2>/dev/null
+  command -p rm -f -- "$tmp" 2>/dev/null
+  return 0
+}
+
+seal_tidy_leftovers() {
+  # 片づけが途中で終わって残った診断区間の印の一時の名前（control/*/.window.json.tidy.*。対象の場所を含む）のうち、リンクでない通常の
+  # ファイルで、今の版の印として期限を過ぎたもの（古いもの）だけを消す（1 つ数える）。期限の内・読めない・版の違うもの（読む間に書き直された印が
+  # 戻されずに残った形）は消さない。基準のファイル（.seal-ref.<時刻>.*）の残りのうち、名前の時刻が 60 秒より前のリンクでない通常のファイルも
+  # 消す（guard.sh の guard_tidy と同じ規則。外部の命令は標準の PATH の rm）
+  local f content name rest
+  local -a dead=()
+  for f in "$SEAL_BASE"/control/*/.window.json.tidy.*; do
+    seal_plain_dir "$SEAL_BASE/control" || break
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    seal_plain_dir "${f%/*}" || continue
+    content=
+    IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$f"
+    if seal_marker_deadline_of "$content" && [ "$SEAL_NOW" -gt "$SEAL_DEADLINE" ]; then
+      dead[${#dead[@]}]=$f
+    fi
+  done
+  for f in "$SEAL_BASE"/.seal-ref.*; do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    name=${f##*/}
+    rest=${name#.seal-ref.}
+    rest=${rest%%.*}
+    [[ $rest =~ $SEAL_RE_EPOCH ]] || continue
+    [ $((SEAL_NOW - rest)) -gt 60 ] && dead[${#dead[@]}]=$f
+  done
+  [ "${#dead[@]}" -gt 0 ] || return 0
+  command -p rm -f -- "${dead[@]}" 2>/dev/null
+  for f in "${dead[@]}"; do
+    case $f in
+      */.window.json.tidy.*) seal_absent "$f" && SEAL_TIDY_MARKERS=$((SEAL_TIDY_MARKERS + 1)) ;;
+    esac
+  done
   return 0
 }
 
 seal_tidy() {
   # 残っていても判定を変えない記録を片づける（消すと一段目がフックを起動しなくなる）。消すのは、期限切れの診断区間の印（control/*/window.json。
   # どのセッションのものも。フォルダがリンクでなく、印がリンクでない通常のファイルで、今の版の形の期限を過ぎたもの。その印のセッションでも
-  # 診断区間の外として扱われる記録で、封印は別の記録なので触れない）・期限切れの pending（pending/*.json。bb.pending/1 の expires_at の
-  # 切り捨てた秒より今が後）・/clear の持ち越しの記録のうち、置き場所がリンクでないフォルダで、読めるリンクでない通常のファイルで、時間の
-  # 2 倍（SEAL_CLEAR_KEEP_S）より古いもの（ended と started）。読めない記録・版の違う記録・封印・sealed-ended・再開した印は消さない
-  # （読めない持ち越しの記録は、/clear の SessionStart が一度結んでから broken へ移す）。今の時刻を読めなければ何もしない。外部の命令の前の
-  # PATH の整え（seal_safe_env・seal_targets）は呼び手が済ませる
+  # 診断区間の外として扱われる記録で、封印は別の記録なので触れない）・片づけの途中で残った期限切れの印の一時の名前（seal_tidy_leftovers）・
+  # 期限切れの pending（pending/*.json。bb.pending/1 の expires_at の切り捨てた秒より今が後）・/clear の持ち越しの記録のうち、置き場所が
+  # リンクでないフォルダで、読めるリンクでない通常のファイルで、時間の 2 倍（SEAL_CLEAR_KEEP_S）より古いもの（ended と started）。読めない
+  # 記録・版の違う記録・封印・sealed-ended・再開した印は消さない（読めない持ち越しの記録は、/clear の SessionStart が一度結んでから broken へ
+  # 移す）。今の時刻を読めなければ何もしない。外部の命令は標準の PATH の mv・rm だけ（PATH を整えず、どこへも cd しない）
   local m p rec kind item content dir
   local -a dead=()
   seal_now
@@ -570,6 +450,7 @@ seal_tidy() {
       fi
     done
   fi
+  seal_tidy_leftovers
   if seal_plain_dir "$SEAL_BASE/pending"; then
     for p in "$SEAL_BASE"/pending/*.json; do
       [ -f "$p" ] && [ ! -L "$p" ] || continue
@@ -584,7 +465,7 @@ seal_tidy() {
       fi
     done
     if [ "${#dead[@]}" -gt 0 ]; then
-      rm -f -- "${dead[@]}" 2>/dev/null
+      command -p rm -f -- "${dead[@]}" 2>/dev/null
       for item in "${dead[@]}"; do
         seal_absent "$item" && SEAL_TIDY_PENDINGS=$((SEAL_TIDY_PENDINGS + 1))
       done
@@ -606,13 +487,249 @@ seal_tidy() {
       done
     done
     if [ "${#dead[@]}" -gt 0 ]; then
-      rm -f -- "${dead[@]}" 2>/dev/null
+      command -p rm -f -- "${dead[@]}" 2>/dev/null
       for item in "${dead[@]}"; do
         seal_absent "$item" && SEAL_TIDY_HANDOFF=$((SEAL_TIDY_HANDOFF + 1))
       done
     fi
   fi
   return 0
+}
+
+# ---- 開いたままのセッションの手がかりと、残った封印の数え方（startup の知らせと release で使う）----
+
+seal_civil_of() {
+  # $1 時刻（秒。0 以上の整数）の UTC の年・月・日・時・分・秒を SEAL_CIVIL に「年 月 日 時 分 秒」で入れる（組み込みの算術だけ。日の数から
+  # 暦の日付を求める。guard.sh の guard_iso_of と同じ計算）
+  local s=$1 days sod z era doe yoe y doy mp d m
+  days=$((s / 86400))
+  sod=$((s % 86400))
+  z=$((days + 719468))
+  era=$((z / 146097))
+  doe=$((z - era * 146097))
+  yoe=$(((doe - doe / 1460 + doe / 36524 - doe / 146096) / 365))
+  y=$((yoe + era * 400))
+  doy=$((doe - (365 * yoe + yoe / 4 - yoe / 100)))
+  mp=$(((5 * doy + 2) / 153))
+  d=$((doy - (153 * mp + 2) / 5 + 1))
+  if [ "$mp" -lt 10 ]; then
+    m=$((mp + 3))
+  else
+    m=$((mp - 9))
+  fi
+  [ "$m" -le 2 ] && y=$((y + 1))
+  SEAL_CIVIL="$y $m $d $((sod / 3600)) $((sod % 3600 / 60)) $((sod % 60))"
+}
+
+seal_stamp_of() {
+  # $1 時刻（秒）。touch -t の形（CCYYMMDDhhmm.SS。UTC として読ませる）を SEAL_STAMP に入れる
+  local -a c
+  seal_civil_of "$1"
+  c=($SEAL_CIVIL)
+  printf -v SEAL_STAMP '%04d%02d%02d%02d%02d.%02d' "${c[0]}" "${c[1]}" "${c[2]}" "${c[3]}" "${c[4]}" "${c[5]}"
+}
+
+seal_iso_of() {
+  # $1 時刻（秒）。UTC の YYYY-MM-DDTHH:MM:SS.000Z（core/jsonio の iso_utc と同じ形）を SEAL_ISO に入れる
+  local -a c
+  seal_civil_of "$1"
+  c=($SEAL_CIVIL)
+  printf -v SEAL_ISO '%04d-%02d-%02dT%02d:%02d:%02d.000Z' "${c[0]}" "${c[1]}" "${c[2]}" "${c[3]}" "${c[4]}" "${c[5]}"
+}
+
+seal_ref_make() {
+  # 時刻を比べる基準のファイル（更新時刻が今 − SEAL_RECENT_S 秒）を基点の下の一時の名前（.seal-ref.<今の時刻>.<PID>.<乱数>。一段目の走査に
+  # 掛からない）に作り、SEAL_REF に入れて 0（1 回だけ試す。作れなければ空で 1）。外部の命令は標準の PATH の touch で、TZ=UTC0 で -t の時刻を
+  # UTC として読ませる（[ -nt ] で、更新が SEAL_RECENT_S 秒の内かを比べる。中身は読まない）
+  local f
+  [ -n "$SEAL_REF" ] && return 0
+  [ -z "$SEAL_REF_TRIED" ] || return 1
+  SEAL_REF_TRIED=1
+  seal_now
+  [ -n "$SEAL_NOW" ] && [ "$SEAL_NOW" -gt "$SEAL_RECENT_S" ] || return 1
+  seal_plain_dir "$SEAL_BASE" || return 1
+  f="$SEAL_BASE/.seal-ref.$SEAL_NOW.$$.$RANDOM"
+  seal_absent "$f" || return 1
+  seal_stamp_of $((SEAL_NOW - SEAL_RECENT_S))
+  if ! TZ=UTC0 command -p touch -t "$SEAL_STAMP" -- "$f" 2>/dev/null || [ ! -f "$f" ] || [ -L "$f" ]; then
+    seal_absent "$f" || command -p rm -f -- "$f" 2>/dev/null
+    return 1
+  fi
+  SEAL_REF=$f
+}
+
+seal_ref_drop() {
+  # 基準のファイルを消す（作っていなければ何もしない）
+  [ -n "$SEAL_REF" ] || return 0
+  command -p rm -f -- "$SEAL_REF" 2>/dev/null
+  SEAL_REF=
+}
+
+seal_chain_scan() {
+  # control にある封印（リンクでない通常のファイルで、フォルダがリンクでなく、中の session_id がそのフォルダの名前のもの）の carried_from
+  # （/clear の前のセッション）を集め、SEAL_PREDS に「 前の sid:続きの sid 」を空白で並べる（組み込みの読みだけ）
+  local m sid content
+  SEAL_PREDS=' '
+  for m in "$SEAL_BASE"/control/*/seal.json; do
+    [ -f "$m" ] && [ ! -L "$m" ] || continue
+    sid=${m%/seal.json}
+    sid=${sid##*/}
+    [[ $sid =~ $SEAL_RE_SID_NAME ]] || continue
+    seal_plain_dir "$SEAL_BASE/control/$sid" || continue
+    content=
+    IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$m"
+    [[ $content == *"\"session_id\":\"$sid\""* ]] || continue
+    [[ $content =~ $SEAL_RE_CARRIED ]] || continue
+    [ "${BASH_REMATCH[1]}" != "$sid" ] || continue
+    SEAL_PREDS="$SEAL_PREDS${BASH_REMATCH[1]}:$sid "
+  done
+}
+
+seal_successor() {
+  # $1 session_id。SEAL_PREDS（seal_chain_scan）で $1 を前のセッションとする続きのセッションがあれば、その session_id を SEAL_SUCC に入れて 0
+  local rest
+  SEAL_SUCC=
+  case $SEAL_PREDS in
+    *" $1:"*) ;;
+    *) return 1 ;;
+  esac
+  rest=${SEAL_PREDS#*" $1:"}
+  SEAL_SUCC=${rest%% *}
+  return 0
+}
+
+seal_talk_roots() {
+  # 会話の記録を探す場所（<ホーム>/.claude と、CLAUDE_CONFIG_DIR が空でなければその値。どちらもリンクを解かない綴り）を 1 回だけ確かめ、
+  # SEAL_TALK_ROOTS に並べる（SEAL_TALK_STATE を ok にする）。確かめられないときは SEAL_TALK_STATE を unknown にする（どのセッションの会話の
+  # 記録も確かめられないとして、知らせは数えず、release は手がかりにする。B01 の表示と同じ規則）: CLAUDE_CONFIG_DIR が絶対パスでない・区切り 2 つで
+  # 始まる（ネットワークや装置の場所。その場所に触れない。フックから接続を起こさない）・projects がリンクかフォルダでないか読めない・projects の
+  # 下に「.」で始まらない名前のリンクがある
+  local cfg=${CLAUDE_CONFIG_DIR:-} root p item
+  [ -n "$SEAL_TALK_STATE" ] && return 0
+  SEAL_TALK_STATE=unknown
+  SEAL_TALK_ROOTS=()
+  cfg=${cfg//\\//}
+  set -- "$SEAL_HOME/.claude"
+  if [ -n "$cfg" ]; then
+    case $cfg in
+      //*) return 0 ;;
+      /* | [A-Za-z]:/*) set -- "$@" "$cfg" ;;
+      *) return 0 ;;
+    esac
+  fi
+  for root in "$@"; do
+    p="$root/projects"
+    seal_absent "$p" && continue
+    if ! seal_plain_dir "$p" || [ ! -r "$p" ] || [ ! -x "$p" ]; then
+      SEAL_TALK_ROOTS=()
+      return 0
+    fi
+    for item in "$p"/*; do
+      if [ -L "$item" ]; then
+        SEAL_TALK_ROOTS=()
+        return 0
+      fi
+    done
+    SEAL_TALK_ROOTS[${#SEAL_TALK_ROOTS[@]}]=$root
+  done
+  SEAL_TALK_STATE=ok
+}
+
+seal_talk_recent() {
+  # $1 session_id。そのセッションの会話の記録（seal_talk_roots の場所の projects/*/<sid>.jsonl。中身は読まない）の更新を基準のファイルと比べ、
+  # SEAL_C_TALK に recent（どれかが SEAL_RECENT_S 秒の内）・old（あるが、どれも前）・none（見つからない）・unknown（確かめられない: 場所を
+  # 確かめられない〔seal_talk_roots〕・見つかった記録がリンクか通常のファイルでない）・?（比べられない: 基準のファイルが無い・session_id の形で
+  # ない名前）を入れる
+  local t found= root
+  SEAL_C_TALK='?'
+  [ -n "$SEAL_REF" ] || return 0
+  [[ $1 =~ $SEAL_RE_SID_NAME ]] || return 0
+  seal_talk_roots
+  if [ "$SEAL_TALK_STATE" != ok ]; then
+    SEAL_C_TALK=unknown
+    return 0
+  fi
+  for root in "${SEAL_TALK_ROOTS[@]}"; do
+    for t in "$root"/projects/*/"$1".jsonl; do
+      [ -e "$t" ] || [ -L "$t" ] || continue
+      if [ -L "$t" ] || [ ! -f "$t" ]; then
+        SEAL_C_TALK=unknown
+        return 0
+      fi
+      found=1
+      if [ "$t" -nt "$SEAL_REF" ]; then
+        SEAL_C_TALK=recent
+        return 0
+      fi
+    done
+  done
+  if [ -n "$found" ]; then
+    SEAL_C_TALK=old
+  else
+    SEAL_C_TALK=none
+  fi
+}
+
+seal_clues() {
+  # $1 control/{sid} の綴り（seal.json がある）。開いたままのセッションの手がかりを SEAL_C_LINK（セッションのフォルダか封印がリンク。確かめられない）・
+  # SEAL_C_RESUMED（再開した印がある）・SEAL_C_SEAL（封印を置いてから SEAL_RECENT_S 秒の内なら 1、前なら空、比べられなければ ?）・SEAL_C_TALK
+  # （seal_talk_recent）に入れ、どれかがあれば（比べられない・確かめられないものを含む）SEAL_C_ANY を 1 にする。封印を置いた時刻は seal.json の更新
+  # 時刻（移しても変わらない）
+  local d=$1 sid=${1##*/}
+  SEAL_C_LINK=
+  SEAL_C_RESUMED=
+  SEAL_C_SEAL='?'
+  SEAL_C_ANY=
+  if [ -L "$d" ] || [ -L "$d/seal.json" ]; then
+    SEAL_C_LINK=1
+  fi
+  seal_absent "$d/$SEAL_RESUMED_NAME" || SEAL_C_RESUMED=1
+  seal_ref_make
+  if [ -n "$SEAL_REF" ]; then
+    SEAL_C_SEAL=
+    [ "$d/seal.json" -nt "$SEAL_REF" ] && SEAL_C_SEAL=1
+  fi
+  seal_talk_recent "$sid"
+  if [ -n "$SEAL_C_LINK" ] || [ -n "$SEAL_C_RESUMED" ] || [ -n "$SEAL_C_SEAL" ]; then
+    SEAL_C_ANY=1
+  fi
+  case $SEAL_C_TALK in
+    recent | unknown | '?') SEAL_C_ANY=1 ;;
+  esac
+}
+
+seal_leftover_scan() {
+  # ほかのセッションの残った封印を数えて SEAL_LEFT に入れる（startup の知らせ。B01 の表示も同じ規則で数える）。数えるのは control/*/seal.json が
+  # 在る（壊れたものも含む）、自分のでないセッションのうち、セッションのフォルダも封印もリンクでなく、診断区間の印（window.json）が無く、/clear の
+  # 続きのセッションの封印の carried_from に当たらず（seal_chain_scan）、封印を置いてからも会話の記録の最後の更新からも SEAL_RECENT_S 秒を過ぎた
+  # もの（会話の記録が見つからないもの・session_id の形でない名前を含む）。確かめられないもの（リンク・時刻を比べられない・会話の記録の場所か記録を
+  # 確かめられない）は数えない（開いたままかもしれないセッションの封印を外すよう促さない側）
+  local m d sid
+  SEAL_LEFT=0
+  seal_chain_scan
+  for m in "$SEAL_BASE"/control/*/seal.json; do
+    if [ ! -e "$m" ] && [ ! -L "$m" ]; then
+      continue
+    fi
+    d=${m%/seal.json}
+    sid=${d##*/}
+    [ "$sid" = "$SEAL_SID" ] && continue
+    if [ -L "$d" ] || [ -L "$m" ]; then
+      continue
+    fi
+    if [ -e "$d/window.json" ] || [ -L "$d/window.json" ]; then
+      continue
+    fi
+    seal_successor "$sid" && continue
+    seal_ref_make
+    [ -n "$SEAL_REF" ] || continue
+    [ "$m" -nt "$SEAL_REF" ] && continue
+    seal_talk_recent "$sid"
+    case $SEAL_C_TALK in
+      recent | unknown) continue ;;
+    esac
+    SEAL_LEFT=$((SEAL_LEFT + 1))
+  done
 }
 
 seal_cwd_key() {
@@ -786,15 +903,15 @@ seal_record() {
 }
 
 seal_write_record() {
-  # $1 書き先  $2 中身（1 行の JSON）。同じフォルダの一時ファイルに書いてから置き換える（書き先がリンク・通常のファイルでないなら書かない）。
-  # 書けたら 0
+  # $1 書き先  $2 中身（1 行の JSON）。同じフォルダの一時ファイルに書いてから、標準の PATH の mv で置き換える（書き先がリンク・通常の
+  # ファイルでないなら書かない）。書けたら 0
   local tmp="$1.tmp.$$"
   if ! seal_absent "$1" && { [ -L "$1" ] || [ ! -f "$1" ]; }; then
     return 1
   fi
   seal_absent "$tmp" || return 1
-  if ! { printf '%s\n' "$2" >"$tmp"; } 2>/dev/null || ! mv -f -- "$tmp" "$1" 2>/dev/null; then
-    rm -f -- "$tmp" 2>/dev/null
+  if ! { printf '%s\n' "$2" >"$tmp"; } 2>/dev/null || ! command -p mv -f -- "$tmp" "$1" 2>/dev/null; then
+    command -p rm -f -- "$tmp" 2>/dev/null
     return 1
   fi
   [ -f "$1" ] && [ ! -L "$1" ]
@@ -819,7 +936,7 @@ seal_carry() {
     return 1
   fi
   seal_absent "$dir/seal.json" || return 0
-  at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null) || at=
+  at=$(command -p date -u +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null) || at=
   [[ $at =~ $SEAL_RE_AT ]] || at='1970-01-01T00:00:00.000Z'
   seal_write_record "$dir/seal.json" "{$field\"created_at\":\"$at\",\"run_id\":\"$run\",\"schema\":\"bb.seal/1\",\"session_id\":\"$1\"}"
 }
@@ -856,7 +973,7 @@ seal_clear_tidy() {
   # へ名前を変えて移す（移せなければ標準エラーの 1 行）。封印を作った後に呼ぶ（封印を失わない順）
   local dir="$SEAL_BASE/$SEAL_CLEAR_DIR" rec dst i=0
   if [ "${#SEAL_OLD[@]}" -gt 0 ]; then
-    rm -f -- "${SEAL_OLD[@]}" 2>/dev/null
+    command -p rm -f -- "${SEAL_OLD[@]}" 2>/dev/null
   fi
   SEAL_OLD=()
   [ "${#SEAL_BROKEN[@]}" -gt 0 ] || return 0
@@ -868,7 +985,7 @@ seal_clear_tidy() {
   for rec in "${SEAL_BROKEN[@]}"; do
     i=$((i + 1))
     dst="$dir/broken/$1.${rec##*/}.${SEAL_NOW:-0}.$$.$i"
-    if ! seal_absent "$dst" || ! mv -f -- "$rec" "$dst" 2>/dev/null; then
+    if ! seal_absent "$dst" || ! command -p mv -f -- "$rec" "$dst" 2>/dev/null; then
       seal_note "/clear の持ち越しの壊れた記録を脇へ移せません"
     fi
   done
@@ -1182,32 +1299,35 @@ seal_start_restore() {
 }
 
 seal_start() {
-  # SessionStart: source が startup なら何もしない（新しい session_id のセッション）。resume・compact は sealed-ended/{sid}.json →
+  # SessionStart: source が startup なら封印を戻さない（新しい session_id のセッション）。resume・compact は sealed-ended/{sid}.json →
   # control/{sid}/seal.json。clear は、/clear で終わった封印か診断区間のあるセッションの封印を、同じ作業フォルダの
   # 新しいセッションに持ち越す（seal_start_clear）。source が無い・2 回・形の違う値・未知の値は、戻す扱いの後に clear と同じく
   # 持ち越しも確かめる（戻す扱いを先にして、どちらの失敗でも先に終えずに、封印を失わない順にする）。持ち越したら SEAL_CLEAR_CARRIED を、
   # 戻せなかった・持ち越せなかったら SEAL_START_FAILED を知らせる（どちらか 1 行）。古い記録と壊れた記録は、封印を作った後に
   # 片付ける。clear のほか（resume・compact・未知の値・読めない source）は、戻す扱いより先に再開した印を置き
   # （後継の end の片付けと同時でも封印を失わない順）、持ち越して封印を作ったときも印を置く。
-  # どの source でも、最初に残った記録を片づける（seal_tidy）。startup だけは、片づけの後に、ほかのセッションの封印が残っていれば
+  # 要の動き（再開した印・封印を戻す扱い・持ち越し）を最初に行い、残った記録の片づけ（seal_tidy）はどの source でもその後に行う（片づけが
+  # 遅れても取り消されても、封印は先に掛かっている）。startup は戻すものが無いので、片づけの後に、ほかのセッションの残った封印があれば
   # 知らせる（seal_leftover_notice。新しいセッションを始めるたびに 1 行。clear・resume・compact・未知の値では知らせない〔/clear の前の
   # セッションの封印は持ち越しのために残っている。同じ会話の続きでは繰り返さない〕）
   local kind=other failed=
-  seal_tidy
   if [[ $SEAL_HEAD != *'"source"'*'"source"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SOURCE ]]; then
     case ${BASH_REMATCH[1]} in
-      startup)
-        seal_leftover_notice
-        exit 0
-        ;;
+      startup) kind=startup ;;
       clear) kind=clear ;;
       resume | compact) kind=same ;;
     esac
+  fi
+  if [ "$kind" = startup ]; then
+    seal_tidy
+    seal_leftover_notice
+    exit 0
   fi
   if [ "$kind" != clear ]; then
     seal_mark_resumed
     seal_start_restore || failed=1
     if [ "$kind" = same ]; then
+      seal_tidy
       [ -z "$failed" ] || seal_start_failed ""
       exit 0
     fi
@@ -1217,21 +1337,24 @@ seal_start() {
     if seal_carry "$SEAL_SID" "$SEAL_CARRY_RUN" "$SEAL_CARRY_FROM"; then
       [ "$kind" = clear ] || seal_mark_resumed
       seal_clear_tidy ended
+      seal_tidy
       seal_message "$SEAL_CLEAR_CARRIED"
       exit 0
     fi
     seal_clear_tidy ended
+    seal_tidy
     seal_start_failed "/clear の前のセッションの封印を持ち越せませんでした"
   fi
   seal_clear_tidy ended
+  seal_tidy
   [ -z "$failed" ] || seal_start_failed ""
   exit 0
 }
 
-# ---- 残った封印の知らせ（SessionStart の startup・resume）----
+# ---- 残った封印の知らせ（SessionStart の startup）----
 
 seal_self_path() {
-  # このファイルの場所（絶対パス。区切りは /）を SEAL_SELF に入れる（seal_main が cd より前に呼ぶ。相対なら入り口の作業ディレクトリから）
+  # このファイルの場所（絶対パス。区切りは /）を SEAL_SELF に入れる（seal_main が最初に呼ぶ。相対なら入り口の作業ディレクトリから）
   local self=${BASH_SOURCE[0]:-}
   self=${self//\\//}
   case $self in
@@ -1242,29 +1365,23 @@ seal_self_path() {
 }
 
 seal_leftover_notice() {
-  # ほかのセッションの封印（control/*/seal.json。リンク・壊れたものも数える。自分のセッションのものは数えない）が残っていれば、
-  # SessionStart の出力の 1 行で利用者に知らせる（残った件数・Claude Code の外の端末で打つ外す命令・診断中のセッションがあるなら外さない
-  # こと）。命令に入れるこのファイルの場所に、JSON の文字列と単一引用符の中に入れられない文字（" ' \ と制御文字）があれば、命令の代わりに
-  # 手順の文書を示す
-  local m sid n=0 how
-  for m in "$SEAL_BASE"/control/*/seal.json; do
-    if [ -e "$m" ] || [ -L "$m" ]; then
-      sid=${m%/seal.json}
-      sid=${sid##*/}
-      [ "$sid" = "$SEAL_SID" ] && continue
-      n=$((n + 1))
-    fi
-  done
-  [ "$n" -gt 0 ] || return 0
+  # ほかのセッションの残った封印（seal_leftover_scan の規則で数える。開いたままかもしれないセッションの封印は数えない）があれば、SessionStart の
+  # 出力の 1 行で利用者に知らせる（残った件数・数え方・Claude Code の外の端末で打つ外す命令・診断中のセッションがあるなら外さないこと）。
+  # 命令に入れるこのファイルの場所に、JSON の文字列と単一引用符の中に入れられない文字（" ' \ と制御文字）があれば、命令の代わりに手順の文書を
+  # 示す。基準のファイルは知らせの前に消す
+  local how
+  seal_leftover_scan
+  seal_ref_drop
+  [ "$SEAL_LEFT" -gt 0 ] || return 0
   case $SEAL_SELF in
     '' | *\"* | *\'* | *\\* | *[[:cntrl:]]*)
       how="プラグインの references/ops/incident.md の 4 章の手順で、確かめてから外してください"
       ;;
     *)
-      how="bash '$SEAL_SELF' release を実行し、確かめてから外してください（手順はプラグインの references/ops/incident.md の 4 章）"
+      how="bash -p '$SEAL_SELF' release を実行し、確かめてから外してください（手順はプラグインの references/ops/incident.md の 4 章）"
       ;;
   esac
-  seal_message "ほかのセッションの封印が $n 件残っています（端末を閉じたなどで、セッションの終わりの処理が届かなかったときに残ります）。診断中か、診断の後に開いたままのセッションがほかに無ければ、Claude Code の外の端末で $how"
+  seal_message "ほかのセッションの封印が $SEAL_LEFT 件残っています（端末を閉じたなどで、セッションの終わりの処理が届かなかったときに残ります。封印を置いてからも会話の記録の最後の更新からも 8 時間を過ぎたものだけを数えています）。診断中か、診断の後に開いたままのセッションがほかに無ければ、Claude Code の外の端末（Windows は Git Bash の端末）で $how"
 }
 
 # ---- 残った封印を外す命令（release。利用者が Claude Code の外の端末で打つ）----
@@ -1287,30 +1404,6 @@ seal_tty_ok() {
   [ -t 0 ] && [ -t 1 ] && [ -z "${CLAUDECODE:-}" ]
 }
 
-seal_release_targets() {
-  # release の外部の命令の前に、制御面の診断区間の印（どのセッションのものも）と、残った封印の実行の state.json の対象の実体パスを PATH から
-  # 除く（seal_safe_env。読みは組み込みだけ）
-  local m sid content
-  local -a targets=()
-  for m in "$SEAL_BASE"/control/*/window.json; do
-    [ -f "$m" ] && [ ! -L "$m" ] || continue
-    content=
-    IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$m"
-    if seal_target_of "$content"; then
-      targets[${#targets[@]}]=$SEAL_TARGET
-    fi
-  done
-  for m in "$SEAL_BASE"/control/*/seal.json; do
-    sid=${m%/seal.json}
-    sid=${sid##*/}
-    if seal_run_of_session "$sid" && seal_state_target "$SEAL_R_RUN"; then
-      targets[${#targets[@]}]=$SEAL_TARGET
-    fi
-  done
-  [ "${#targets[@]}" -gt 0 ] || return 0
-  seal_safe_env "${targets[@]}"
-}
-
 seal_release_aside() {
   # $1 脇へ移す物（壊れた封印・リンクのセッションのフォルダ・移し先にあった古い記録）  $2 名前の頭。sealed-ended/broken/<頭>.<時刻>.<PID>.<通し番号>
   # へ名前を変えて移す（リンクはリンクのまま移し、先には触れない。消さない）。移せたら 0
@@ -1319,8 +1412,31 @@ seal_release_aside() {
   SEAL_ASIDE_N=$((SEAL_ASIDE_N + 1))
   dst="$dir/$2.${SEAL_NOW:-0}.$$.$SEAL_ASIDE_N"
   seal_absent "$dst" || return 1
-  mv -f -- "$1" "$dst" 2>/dev/null || return 1
+  command -p mv -f -- "$1" "$dst" 2>/dev/null || return 1
   seal_absent "$1"
+}
+
+seal_release_note() {
+  # $1 session_id  $2 run_id（形の違う値と空は null）  $3 種類（ok か broken）。外した事実を sealed-ended/released/<sid>.<時刻>.<PID>.<通し番号>.json
+  # に 1 行の JSON（SEAL_RELEASED_SCHEMA。at・kind・run_id・session_id）で残す（利用者と保守の記録で、読む処理は無い。一段目の走査
+  # 〔sealed-ended/*.json〕にも掛からない）。session_id の形でない名前は、ファイルの名前を unknown・欄を null にする。書けなければ標準エラーの
+  # 1 行（封印は外した後なので戻さない）
+  local dir="$SEAL_BASE/sealed-ended/$SEAL_RELEASED_DIR" name=unknown sid=null run=null
+  if [[ $1 =~ $SEAL_RE_SID_NAME ]] && [ "${1:0:1}" != . ]; then
+    name=$1
+    sid="\"$1\""
+  fi
+  if [[ $2 =~ $SEAL_RE_RUN_ONLY ]]; then
+    run="\"$2\""
+  fi
+  seal_now
+  seal_iso_of "${SEAL_NOW:-0}"
+  SEAL_ASIDE_N=$((SEAL_ASIDE_N + 1))
+  if ! seal_make_dir "$dir" ||
+    ! seal_write_record "$dir/$name.${SEAL_NOW:-0}.$$.$SEAL_ASIDE_N.json" "{\"at\":\"$SEAL_ISO\",\"kind\":\"$3\",\"run_id\":$run,\"schema\":\"$SEAL_RELEASED_SCHEMA\",\"session_id\":$sid}"; then
+    seal_note "外した事実を記録できませんでした（封印は外しました）"
+  fi
+  return 0
 }
 
 seal_release_unmark() {
@@ -1355,7 +1471,7 @@ seal_release_one() {
       seal_release_aside "$dst" "$sid.prev" || return 1
     fi
     if seal_absent "$dst"; then
-      at=$(date -u +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null) || at=
+      at=$(command -p date -u +%Y-%m-%dT%H:%M:%S.000Z 2>/dev/null) || at=
       [[ $at =~ $SEAL_RE_AT ]] || at='1970-01-01T00:00:00.000Z'
       seal_write_record "$dst" "{\"created_at\":\"$at\",\"run_id\":\"$SEAL_CLEAR_RUN_UNKNOWN\",\"schema\":\"bb.seal/1\",\"session_id\":\"$sid\"}" || return 1
     fi
@@ -1391,11 +1507,46 @@ seal_release_remaining() {
   seal_say "残っている記録: 封印 $seals 件・診断区間の印 $windows 件・pending $pendings 件・/clear の持ち越しの記録 $handoffs 件（診断中のセッションのものか、読めない記録です。読めない記録の扱いは references/ops/incident.md の 4 章）"
 }
 
+seal_release_ask() {
+  # $1 一覧の番号（dirs・kinds・runs・typed の添字）。その封印を外すかを端末で聞き、確かめの入力が合えば外して（seal_release_one）、外した事実を
+  # 残す（seal_release_note）。開いたままのセッションの手がかりのある封印（typed が 1）は、yes でなく session_id の先頭 SEAL_RELEASE_TYPED 文字
+  # （表示の綴り。それより短ければ全部）を求める。外したら 0
+  local d=${SEAL_DIRS[$1]} kind=${SEAL_KINDS[$1]} want answer
+  seal_show "${d##*/}"
+  if [ -n "${SEAL_TYPED[$1]}" ]; then
+    want=${SEAL_SHOWN:0:$SEAL_RELEASE_TYPED}
+    printf '%s の封印を外しますか（開いたままのセッションの手がかりがあります。外すときは session_id の先頭 %s 文字を入力して Enter）: ' "$SEAL_SHOWN" "$SEAL_RELEASE_TYPED"
+  else
+    want=$SEAL_RELEASE_YES
+    printf '%s の封印を外しますか（外すときは %s と入力して Enter）: ' "$SEAL_SHOWN" "$SEAL_RELEASE_YES"
+  fi
+  answer=
+  IFS= read -r answer || answer=
+  # 行の終わりの CR（Windows の端末・入力の形）だけを外して比べる
+  answer=${answer%$'\r'}
+  if [ -z "$want" ] || [ "$answer" != "$want" ]; then
+    seal_say "外しませんでした"
+    return 1
+  fi
+  if ! seal_release_one "$d" "$kind"; then
+    seal_say "外せませんでした（診断区間の印ができたか、置き場所か移し先を確かめられません。references/ops/incident.md の 4 章の手順で確かめてください）"
+    return 1
+  fi
+  seal_release_note "${d##*/}" "${SEAL_RUNS[$1]}" "$kind"
+  seal_say "外しました（sealed-ended へ移し、外した事実を sealed-ended/$SEAL_RELEASED_DIR/ に残しました。このセッションを再開すると封印が掛け直されます）"
+  return 0
+}
+
 seal_release_main() {
   # 残った封印を外す利用者の命令（release）。終了コード: 0（外した・外すものが無い・外さなかった）、1（ホームか置き場所を確かめられない）、
-  # 2（端末でない・Claude Code の中からの起動なので、一覧だけを出して何も変えない）
-  local d sid i=0 n=0 kind state answer released=0 content run created
-  local -a dirs=() kinds=()
+  # 2（端末でない・Claude Code の中からの起動なので、一覧だけを出して封印を外さない。判定を変えない古い記録の片づけは、端末かどうかによらず先に
+  # 行う）。外部の命令は標準の PATH の命令だけ（PATH を整えず、どこへも cd しない）
+  local d sid i=0 k kind state content run created progress
+  local -a queue=() later=()
+  SEAL_DIRS=()
+  SEAL_KINDS=()
+  SEAL_RUNS=()
+  SEAL_TYPED=()
   seal_scrub_env
   if ! seal_home; then
     seal_note "ホーム（HOME・USERPROFILE）を確かめられないので、何も変えません"
@@ -1403,7 +1554,6 @@ seal_release_main() {
   fi
   SEAL_BASE="$SEAL_HOME/.claude/.local/plugins/$SEAL_PLUGIN_NAME"
   SEAL_SID=
-  seal_safe_env "$PWD" "${CLAUDE_PROJECT_DIR:-}"
   if seal_absent "$SEAL_BASE"; then
     seal_say "$SEAL_PLUGIN_NAME: 封印の記録はありません（外すものはありません）"
     exit 0
@@ -1413,13 +1563,14 @@ seal_release_main() {
     seal_note "制御面の置き場所（基点・control・sealed-ended）がリンクかフォルダでないので、何も変えません（references/ops/incident.md の 4 章の手順で確かめてください）"
     exit 1
   fi
-  seal_release_targets
-  # 残っていても判定を変えない記録（期限切れの診断区間の印・期限切れの pending・古い持ち越しの記録）を先に片づける
+  # 残っていても判定を変えない記録（期限切れの診断区間の印・期限切れの pending・古い持ち越しの記録・片づけの途中で残った一時の名前）を、
+  # 端末かどうかによらず先に片づける（ほかのセッションの道具の呼び出しの片づけと同じ記録だけ。封印には触れない）
   seal_tidy
   seal_say "$SEAL_PLUGIN_NAME: 残った封印を確かめます"
   if [ $((SEAL_TIDY_MARKERS + SEAL_TIDY_PENDINGS + SEAL_TIDY_HANDOFF)) -gt 0 ]; then
     seal_say "片づけた記録: 期限切れの診断区間の印 $SEAL_TIDY_MARKERS 件・期限切れの pending $SEAL_TIDY_PENDINGS 件・古い /clear の持ち越しの記録 $SEAL_TIDY_HANDOFF 件"
   fi
+  seal_chain_scan
   for d in "$SEAL_BASE"/control/*; do
     if ! [ -e "$d/seal.json" ] && ! [ -L "$d/seal.json" ]; then
       continue
@@ -1467,47 +1618,81 @@ seal_release_main() {
       seal_say "    状態: 診断区間の印があるので外しません（診断を終えるか、印の期限が切れてから）"
       continue
     fi
+    # 開いたままのセッションの手がかり（中身を読まない。会話の記録は更新の時刻だけを比べる）
+    seal_clues "$d"
+    if seal_successor "$sid"; then
+      seal_show "$SEAL_SUCC"
+      seal_say "    手がかり: /clear の続きのセッション（session_id: $SEAL_SHOWN）の封印が残っています（この封印は、続きのセッションの封印を外した後でだけ聞きます）"
+    fi
+    [ -z "$SEAL_C_LINK" ] || seal_say "    手がかり: セッションのフォルダか封印がリンクです（確かめられません）"
+    [ -z "$SEAL_C_RESUMED" ] || seal_say "    手がかり: 再開した印があります（再開した後に終わっていないセッションです。開いたままかもしれません）"
+    case $SEAL_C_SEAL in
+      1) seal_say "    手がかり: 封印を置いてから 8 時間が過ぎていません" ;;
+      '?') seal_say "    手がかり: 封印を置いてからの時間を比べられません" ;;
+    esac
+    case $SEAL_C_TALK in
+      recent) seal_say "    手がかり: 会話の記録が 8 時間の内に更新されています（開いたままのセッションかもしれません）" ;;
+      old) seal_say "    会話の記録: 最後の更新から 8 時間が過ぎています" ;;
+      none) seal_say "    会話の記録: 見つかりません" ;;
+      unknown) seal_say "    手がかり: 会話の記録を確かめられません（CLAUDE_CONFIG_DIR の値か、会話の記録の置き場所にリンクがあります）" ;;
+      *) seal_say "    手がかり: 会話の記録の更新を比べられません" ;;
+    esac
     seal_say "    状態: $state"
-    dirs[${#dirs[@]}]=$d
-    kinds[${#kinds[@]}]=$kind
+    SEAL_DIRS[${#SEAL_DIRS[@]}]=$d
+    SEAL_KINDS[${#SEAL_KINDS[@]}]=$kind
+    SEAL_RUNS[${#SEAL_RUNS[@]}]=$run
+    SEAL_TYPED[${#SEAL_TYPED[@]}]=$SEAL_C_ANY
   done
+  seal_ref_drop
   if [ "$i" -eq 0 ]; then
     seal_say "残った封印はありません"
     seal_release_remaining
     exit 0
   fi
-  if [ "${#dirs[@]}" -eq 0 ]; then
+  if [ "${#SEAL_DIRS[@]}" -eq 0 ]; then
     seal_say "外せる封印はありません"
     seal_release_remaining
     exit 0
   fi
-  if ! seal_tty_ok; then
-    seal_say "確かめの入力は、Claude Code の外の端末でだけ受け付けます（標準入力と標準出力が端末で、Claude Code の中からの起動でないとき）。何も変えていません"
+  if [ -n "${CLAUDECODE:-}" ]; then
+    seal_say "Claude Code の中から起動されたので（環境変数 CLAUDECODE があります）、確かめの入力を受け付けません。Claude Code の外の端末（Windows は Git Bash の端末）で打ってください。封印は外していません（判定を変えない古い記録の片づけだけを先に行いました）"
     exit 2
   fi
-  seal_say "診断中か、診断の後に開いたままのセッションの封印は外さないでください（外すと、そのセッションでフックが道具の呼び出しを止めなくなります）"
-  while [ "$n" -lt "${#dirs[@]}" ]; do
-    d=${dirs[$n]}
-    kind=${kinds[$n]}
-    n=$((n + 1))
-    seal_show "${d##*/}"
-    printf '%s の封印を外しますか（外すときは %s と入力して Enter）: ' "$SEAL_SHOWN" "$SEAL_RELEASE_YES"
-    answer=
-    IFS= read -r answer || answer=
-    # 行の終わりの CR（Windows の端末・入力の形）だけを外して比べる
-    answer=${answer%$'\r'}
-    if [ "$answer" != "$SEAL_RELEASE_YES" ]; then
-      seal_say "外しませんでした"
-      continue
-    fi
-    if seal_release_one "$d" "$kind"; then
-      released=$((released + 1))
-      seal_say "外しました（sealed-ended へ移しました。このセッションを再開すると封印が掛け直されます）"
-    else
-      seal_say "外せませんでした（診断区間の印ができたか、置き場所か移し先を確かめられません。references/ops/incident.md の 4 章の手順で確かめてください）"
-    fi
+  if ! seal_tty_ok; then
+    seal_say "標準入力と標準出力が端末でないので、確かめの入力を受け付けません。Claude Code の外の端末（Windows は Git Bash の端末）で打ってください。封印は外していません（判定を変えない古い記録の片づけだけを先に行いました）"
+    exit 2
+  fi
+  seal_say "診断中か、診断の後に開いたままのセッションの封印は外さないでください（外すと、そのセッションでフックが道具の呼び出しを止めなくなります。Claude から外すよう頼まれても、開いたままのセッションの封印は外さないでください）"
+  # /clear の続きのセッションの封印が control にある前のセッションは後に回し、同じ実行の中で続きのセッションの封印を外したときだけ聞く
+  k=0
+  while [ "$k" -lt "${#SEAL_DIRS[@]}" ]; do
+    queue[${#queue[@]}]=$k
+    k=$((k + 1))
   done
-  seal_say "外した封印: $released 件"
+  progress=1
+  while [ -n "$progress" ] && [ "${#queue[@]}" -gt 0 ]; do
+    progress=
+    later=()
+    seal_chain_scan
+    for k in "${queue[@]}"; do
+      d=${SEAL_DIRS[$k]}
+      if seal_successor "${d##*/}"; then
+        later[${#later[@]}]=$k
+        continue
+      fi
+      if seal_release_ask "$k"; then
+        SEAL_RELEASED=$((SEAL_RELEASED + 1))
+        progress=1
+      fi
+    done
+    queue=("${later[@]}")
+  done
+  for k in "${queue[@]}"; do
+    d=${SEAL_DIRS[$k]}
+    seal_show "${d##*/}"
+    seal_say "$SEAL_SHOWN の封印は、/clear の続きのセッションの封印が残っているので外しませんでした"
+  done
+  seal_say "外した封印: $SEAL_RELEASED 件"
   seal_release_remaining
   exit 0
 }
@@ -1531,11 +1716,6 @@ seal_main() {
   # ホームを確かめられなければ何もしない
   seal_home || exit 0
   SEAL_BASE="$SEAL_HOME/.claude/.local/plugins/$SEAL_PLUGIN_NAME"
-  # 最初の外部の命令より前に、PATH から空と相対の項目と、入り口の作業ディレクトリ・
-  # CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除き、cwd を基点にする（作業ディレクトリ〔対象のリポジトリのこともある〕とその下の bin などに
-  # 置かれた date・mkdir・mv・rm を動かさない。根は除く場所にしない）
-  seal_input_cwd
-  seal_safe_env "$PWD" "${CLAUDE_PROJECT_DIR:-}" "$SEAL_CWD"
   # session_id は先頭の鍵か、鍵の順に頼らずに入力の中にちょうど 1 回ある鍵から取る（end も start と同じ）。「.」で始まる値は
   # 使わない
   SEAL_SID=
@@ -1547,8 +1727,8 @@ seal_main() {
   case $SEAL_SID in
     .*) SEAL_SID= ;;
   esac
-  # 最初の外部の命令より前に、制御面の診断区間の印の対象と、このセッションの実行の対象の実体パスも PATH から除く（seal_targets）
-  seal_targets
+  # ここまでは組み込みだけ。この後の外部の命令は標準の PATH の命令だけなので、PATH を整えず、対象の場所へ cd せずに、すぐ要の動き
+  # （end の封印の移しと持ち越しの記録・start の封印を戻す扱いと持ち越し）に入る（片づけは要の動きの後）
   if [ -z "$SEAL_SID" ]; then
     # session_id を決められない end は「分からない」の記録を確かめる（start は封印を作る先が無いので何もしない）
     if [ "$event" = end ]; then

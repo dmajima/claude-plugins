@@ -393,3 +393,24 @@ class SmallParts(unittest.TestCase):
         self.assertEqual(intel_parse.load_json(b"\xef\xbb\xbf{}"), {})
         with self.assertRaises(intel_parse.ParseError):
             intel_parse.load_json(b"{}", max_bytes=1)
+
+    def test_load_json_int_digits_on_every_version(self):
+        # 4300 桁（符号を除く）を超える整数は、Python の版によらず invalid_json（3.9.13 までは上限が無く、変換が桁数の 2 乗の時間）
+        self.assertEqual(intel_parse.load_json(b"9" * 4300), int("9" * 4300))
+        for body in (b"9" * 4301, b'{"total": -' + b"9" * 4301 + b"}", b"1" * 200000):
+            with self.subTest(length=len(body)):
+                with self.assertRaises(intel_parse.ParseError) as caught:
+                    intel_parse.load_json(body)
+                self.assertEqual(caught.exception.detail, "invalid_json")
+
+    def test_epss_value_too_large_for_float(self):
+        # 309 桁以上の整数は float にできない（OverflowError）。B19 を落とさず、その行の値の不正（unknown・epss_value）にする
+        big = "1" + "0" * 400
+        cve = "CVE-2024-0001"
+        body = ('{"status-code": 200, "total": 1, "offset": 0, "data": [{"cve": "%s", "epss": %s, "percentile": "0.5",'
+                ' "date": "%s"}]}' % (cve, big, TODAY.isoformat())).encode("utf-8")
+        self.assertEqual(intel_parse.parse_epss(body, [cve], TODAY)[cve], {"cve": cve, "status": "unknown", "detail": "epss_value"})
+        entry = {"cve": cve, "status": "ok", "epss": int(big), "percentile": 0.5, "date": TODAY.isoformat()}
+        with self.assertRaises(intel_parse.ParseError) as caught:
+            intel_parse.sanitize_epss_entry(entry, cve, TODAY)
+        self.assertEqual(caught.exception.detail, "epss_value")

@@ -17,7 +17,6 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import hashlib
 import http.client
-import ipaddress
 import json
 import os
 import socket
@@ -25,7 +24,7 @@ import ssl
 import time
 import urllib.parse
 
-from core import BBError, jsonio, knowledge, names, output, paths, registry, safe_io, window
+from core import BBError, ipspecial, jsonio, knowledge, names, netpolicy, output, paths, registry, safe_io, window
 from core import deps as deps_mod
 from intel import intel_parse
 from intel import lockfile
@@ -78,17 +77,10 @@ class FetchError(Exception):
 
 
 def is_public_address(text):
-    """接続してよい公開のアドレスか（ループバック・私設・リンクローカル・マルチキャスト・予約・未指定は接続しない。IPv4 射影は IPv4 で判定）。"""
-    try:
-        address = ipaddress.ip_address(text)
-    except ValueError:
-        return False
-    if address.version == 6 and address.ipv4_mapped is not None:
-        address = address.ipv4_mapped
-    if (address.is_loopback or address.is_private or address.is_link_local or address.is_multicast
-            or address.is_reserved or address.is_unspecified):
-        return False
-    return address.is_global
+    """接続してよい公開のアドレスか（区分は core/ipspecial の表で決め、Python の版によらない。公開のユニキャストだけに接続し、
+    ループバック・私設・リンクローカル・マルチキャスト・予約・未指定・特別な用途の範囲・読めない値には接続しない。
+    IPv4 射影は IPv4 で判定）。"""
+    return ipspecial.is_public(text)
 
 
 def default_resolver(host, port):
@@ -135,9 +127,15 @@ def _parse_proxy(value):
     return (parts.hostname, port), False
 
 
+def _ascii_digits(text, limit=20):
+    """ASCII の 10 進の数字だけで limit 桁までの文字列か（str.isdigit は ASCII でない数字〔上付きの 2 など〕にも真で、int と float が
+    読めない値を通す。長い数字は 3.9.13 までの int の変換に桁数の 2 乗の時間がかかる）"""
+    return isinstance(text, str) and 0 < len(text) <= limit and text.isascii() and text.isdigit()
+
+
 def _read_limited(response, max_bytes, deadline):
     length = response.getheader("Content-Length")
-    if length is not None and length.isdigit() and int(length) > max_bytes:
+    if _ascii_digits(length) and int(length) > max_bytes:
         raise FetchError("too_large")
     chunks = []
     total = 0
@@ -154,6 +152,16 @@ def _read_limited(response, max_bytes, deadline):
     return b"".join(chunks)
 
 
+def tls_context(ca_file=None):
+    """証明書を検証する TLS の設定（検証を外す経路を持たない）。TLS 1.2 以上。検証の厳しさと暗号の強さは、動的確認と点検の
+    送信路と同じ決まり（core/netpolicy.harden_tls。Python の版によらない）。使える暗号が無ければ ValueError"""
+    if isinstance(ca_file, str) and ca_file:
+        context = ssl.create_default_context(cafile=ca_file)
+    else:
+        context = ssl.create_default_context()
+    return netpolicy.harden_tls(context, ssl)
+
+
 def default_http_fetch(network=None, resolver=None):
     """Deps.http_fetch の既定の実体を作る。
 
@@ -168,12 +176,11 @@ def default_http_fetch(network=None, resolver=None):
 
     def context():
         if not context_holder:
-            ctx = ssl.create_default_context(cafile=ca_file) if isinstance(ca_file, str) and ca_file else \
-                ssl.create_default_context()
-            ctx.check_hostname = True
-            ctx.verify_mode = ssl.CERT_REQUIRED
-            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-            context_holder.append(ctx)
+            try:
+                context_holder.append(tls_context(ca_file))
+            except ValueError:
+                # 使える暗号が無い（core/netpolicy.harden_tls）。送らない
+                raise FetchError("tls")
         return context_holder[0]
 
     def fetch(method, url, headers, body, timeout_s, max_bytes):
@@ -208,7 +215,8 @@ def default_http_fetch(network=None, resolver=None):
                 connection.close()
         except FetchError:
             raise
-        except socket.timeout:
+        except (socket.timeout, TimeoutError):
+            # 3.9 の socket.timeout は TimeoutError（OS の接続の時間切れ）と別の型（3.10 から同じ）。版によらず timeout にする
             raise FetchError("timeout")
         except ssl.SSLError:
             raise FetchError("tls")
@@ -267,7 +275,7 @@ def _osv_query(dep, token):
 
 def _retry_after(headers, default):
     value = (headers or {}).get("retry-after")
-    if isinstance(value, str) and value.strip().isdigit():
+    if isinstance(value, str) and _ascii_digits(value.strip()):
         return float(value.strip())
     return default
 

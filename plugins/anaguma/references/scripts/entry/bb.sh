@@ -80,8 +80,8 @@ BB_PATH0=$PATH
 # Python など〕の項目を残す）。項目が残らなければ /dev/null にして作業ディレクトリを探させない（空の PATH は作業ディレクトリを探す）。
 # 組み込みだけを使う（すべての OS で、場所を子のシェルで cd した後の PWD〔論理と物理。物理の綴りはシンボリックリンク・macOS の /tmp と
 # /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りにもなる。MSYS では pwd -W の C:/... の
-# 綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path・seal.sh の
-# seal_safe_env と同じ規則
+# 綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path と同じ規則
+# （seal.sh は外部の命令を標準の PATH〔command -p〕で引くので PATH を整えない）
 SP_PATH_NONE=/dev/null
 SP_SKIPS=()
 
@@ -258,8 +258,8 @@ BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした（試験
 BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確かめに使います）'
 # B03〜B31 の state.json の対象の実体パスの綴りを読めないとき（bb_target_path。state.json がリンクか無い・最上位の欄が無いときも）
 BB_MSG_TARGET_PATH='実行の状態（state.json）の対象の実体パスの綴りを読めないため止めました。送信はしていません'
-# B32 で同じく読めないとき（消す命令を起動する前に止める）
-BB_MSG_CLOSE_TARGET='実行の状態（state.json）の対象の実体パスの綴りを読めないため、何も消さずに止めました（診断区間は終えていません）'
+# B32 で同じく読めないとき（B31 と同じく、消す命令を標準の PATH だけで引いて診断区間を終えてから 13 で止める）
+BB_MSG_CLOSE_TARGET='実行の状態（state.json）の対象の実体パスの綴りを読めないため、標準の場所の命令だけで診断区間を終えてから止めました'
 # B01・B34 の Python の仮想環境と PATH の確かめ（bb_python_env_ok）で止めたとき
 BB_MSG_PYENV='Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません（対象の中の python や bash などを動かさないため）。仮想環境を無効にして（deactivate など）PATH を直した端末から、Claude Code（自己試験は selftest の命令）を起動し直してください'
 # 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文）
@@ -758,19 +758,26 @@ bb_canary_fire() {
 }
 
 bb_window_close() {
-  # B32: 診断区間を終える（封印は残る）。制御面のフォルダにリンクがあれば、その中を消さずに止める。
-  # 作業フォルダが見つからない実行も、ホーム側の基点で終える（対象の実体パスが分からないので、消す命令は標準の PATH だけで引く）。
-  # 作業フォルダがあれば、消す命令（rm）より前に対象の実体パスも PATH から除き（bb_target_path）、読めない（state.json がリンクか
-  # 無いときも）なら何も消さずに止める
-  local run=$1 how=std
+  # B32: 診断区間を終える（封印は残る）。制御面のフォルダにリンクがあれば、その中を消さずに止める。python が壊れていても bash の段で
+  # 通る非常の出口なので、対象を PATH から除けないときも診断区間は終える（B31 と同じ）:
+  # - 作業フォルダが見つからない実行は、ホーム側の基点で終える（対象の実体パスが分からないので、消す命令は標準の PATH だけで引く）
+  # - 作業フォルダがあれば、消す命令（rm）より前に対象の実体パスも PATH から除く（bb_target_path）。読めない（state.json がリンクか
+  #   無いときも）なら、消す命令を標準の PATH だけで引いて終えてから、終了コード 13 で止める
+  local run=$1 how=std unreadable=
   BB_WORK="$BB_HOME_BASE/work/$run"
   if [ -d "$BB_WORK" ]; then
-    bb_target_path || bb_fail 13 "window close" "$run" "$BB_MSG_CLOSE_TARGET" '{"closed":0}'
-    how=
+    if bb_target_path; then
+      how=
+    else
+      unreadable=1
+    fi
   fi
   bb_close_run "$run" "$how"
   if [ -n "$BB_CLOSE_LINK" ]; then
     bb_fail 13 "window close" "$run" "$BB_MSG_CLOSE_LINK" "{\"closed\":$BB_CLOSED}"
+  fi
+  if [ -n "$unreadable" ]; then
+    bb_fail 13 "window close" "$run" "$BB_MSG_CLOSE_TARGET" "{\"closed\":$BB_CLOSED}"
   fi
   bb_emit 0 "window close" "$run" "$BB_MSG_CLOSED" "{\"closed\":$BB_CLOSED}"
   exit 0

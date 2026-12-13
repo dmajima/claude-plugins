@@ -2136,9 +2136,9 @@ th_check hk-k-clear-old-removed 0 - -
 th_result hk-k-clear-old-removed-files "$([ ! -e "$TH_BASE/clear-handoff/ended/old.json" ] && [ -d "$TH_BASE/clear-handoff/ended/rec-dir.json" ] || printf ' 古い記録が残ったか、読めない記録を消した')"
 th_clear_pre "$TH_NEW_SID" "$TH_CLEAR_B" "$TH_AGENT_KEYS"
 th_check hk-k-clear-broken-record-agent 2 "$TH_CLEAR_DENY_MSG" -
-# LD-132 の補い 2 の N-2: フックは最初に PATH から空と相対の項目を除き、項目が残らなければ /dev/null にする（作業ディレクトリに置いた date・
-# rm などを動かさない）。作業ディレクトリに偽の命令を置き、PATH が空のときと先頭に空の項目があるときに、古い記録を消す rm と持ち越しの
-# mkdir・mv が偽の命令でないことを確かめる
+# LD-132 の補い 2 の N-2: フックの外部の命令は標準の PATH（command -p）で引くので、作業ディレクトリに置いた date・rm などを動かさない（python の
+# 子に渡す PATH は、空と相対の項目を除き、項目が残らなければ /dev/null にする）。作業ディレクトリに偽の命令を置き、PATH が空のときと先頭に空の
+# 項目があるときに、古い記録を消す rm と持ち越しの mkdir・mv が偽の命令でないこと（PATH が空でも標準の場所の命令で消すこと）を確かめる
 mkdir -p -- "$TH_TMP/evil"
 for th_c in date rm mkdir mv cat sha256sum shasum cygpath; do
   printf '#!/bin/sh\nprintf "%%s\\n" "%s" >>"%s"\nexit 0\n' "$th_c" "$TH_TMP/evil-ran" >"$TH_TMP/evil/$th_c"
@@ -2154,8 +2154,9 @@ printf '{"cwd_key":"Z:/x15-nowhere","epoch":1,"schema":"bb.clear-ended/1","sessi
 th_check hk-k-clear-broken-record-agent-nopath 2 "$TH_CLEAR_DENY_MSG" - PATH=
 th_clear_pre "$TH_NEW_SID" "$TH_CLEAR_B"
 th_check hk-k-clear-broken-record-main-nopath 0 - - PATH=
-th_result hk-k-clear-broken-record-kept "$([ -d "$TH_BASE/clear-handoff/ended/rec-dir.json" ] && [ -f "$TH_BASE/clear-handoff/ended/old2.json" ] || printf ' 読めない記録を消したか、PATH が空なのに古い記録を消した')"
+th_result hk-k-clear-broken-record-kept "$([ -d "$TH_BASE/clear-handoff/ended/rec-dir.json" ] && [ ! -e "$TH_BASE/clear-handoff/ended/old2.json" ] || printf ' 読めない記録を消したか、PATH が空のときに標準の場所の rm で古い記録を消していない')"
 th_result hk-k-clear-nopath-cwd-not-run "$(th_evil_ran)"
+printf '{"cwd_key":"Z:/x15-nowhere","epoch":1,"schema":"bb.clear-ended/1","session_id":null}\n' >"$TH_BASE/clear-handoff/ended/old2.json"
 th_check hk-k-clear-path-empty-item-main 0 - - "PATH=:$PATH"
 th_result hk-k-clear-path-empty-item-removed "$([ ! -e "$TH_BASE/clear-handoff/ended/old2.json" ] || printf ' 古い記録を本物の rm で消していない')"
 th_result hk-k-clear-path-empty-item-not-run "$(th_evil_ran)"
@@ -2717,7 +2718,8 @@ TH_ERR=
 th_wait_slow
 TH_RUNNER=hook
 
-# ======== M1: PATH から作業ディレクトリの下の項目を除く（LD-133 の (A)〔x20 の M1〕。guard.sh の guard_safe_path・seal.sh の seal_safe_env）========
+# ======== M1: 作業ディレクトリの下の命令を動かさない（LD-133 の (A)〔x20 の M1〕。フックの外部の命令は command -p で引き、guard.sh は python の子の
+# PATH から作業ディレクトリの下の項目を除く〔guard_safe_path〕）========
 # 入り口の作業ディレクトリ（pwd）・CLAUDE_PROJECT_DIR（proj）・入力の cwd（icwd）のそれぞれの下の bin に、よく使う命令の名前の罠（呼ばれたら
 # 置き場所と名前を残して 1 で終わる）を置き、その bin を絶対の綴りで PATH の先頭に置く（相対の項目 relbin も置く。cwd が pwd のときに当たる）。
 # フックは最初の外部の命令より前に、空・相対の項目と 3 つの場所の下の項目を PATH から除くので、罠に当たらず、ふだんどおりに動く。
@@ -2761,19 +2763,13 @@ th_trap_hit() {
   TH_ERR=
   th_result "$1" "$([ -z "$hit" ] || printf ' 作業ディレクトリの下か相対の PATH の命令が動いた（%s）' "${hit% }")"
 }
-th_spy_called() {
-  # $1 行の ID  残り: 命令の名前（どれか 1 つ）。見張りの包み（ホームの下の bin）のどれかが呼ばれていれば成功。記録は消す
-  local id=$1 log= name hit=
-  shift
+th_spy_quiet() {
+  # $1 行の ID。見張りの包み（ホームの下の bin）がどれも呼ばれていなければ成功（外部の命令は標準の PATH で引く）。記録は消す
+  local id=$1 log=
   [ -f "$TH_M1_SPY_LOG" ] && log=$(tr '\n' ' ' <"$TH_M1_SPY_LOG")
   rm -f -- "$TH_M1_SPY_LOG"
   TH_ERR=
-  for name in "$@"; do
-    case " $log" in
-      *" $name "*) hit=1 ;;
-    esac
-  done
-  th_result "$id" "$([ -n "$hit" ] || printf ' ホームの下の bin の %s が呼ばれない（ホームの下の項目を除いた。呼ばれた包み: %s）' "$*" "${log% }")"
+  th_result "$id" "$([ -z "$log" ] || printf ' PATH の上のホームの下の bin の命令が動いた（標準の PATH で引いていない。呼ばれた包み: %s）' "${log% }")"
 }
 th_drive_spelling() {
   # $1 端末の綴り（ドライブ文字と :/ で始まる形）。MSYS は / と小文字のドライブ文字、Cygwin は /cygdrive/ と小文字のドライブ文字で始まる
@@ -2861,20 +2857,33 @@ case $th_path_line in
 esac
 th_result hk-m1-window-python-path "$([ -n "$th_path_line" ] || printf ' python に渡した環境に PATH が無い'; case ":$th_path_line:" in *"/m1/"* | *'\m1\'* | *":relbin:"*) printf ' python に渡した PATH に作業ディレクトリの下か相対の項目が残った（%s）' "${th_path_line:0:200}" ;; ":/dev/null:") printf ' python に渡した PATH の項目が全部除かれた' ;; esac)"
 th_trap_hit hk-m1-window-python-no-trap
-# 試験が誤りを捕まえることの確かめ（PATH の除外を外した本体〔guard_safe_path を何もしない関数に差し替える〕では、入り口の作業ディレクトリの
-# 罠に当たる。罠の置き方が効いていて、上の行が空の合格でないこと）
-th_m1_home
-th_now
-th_write_window "$TH_FAKEPY0" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-th_input Edit '{"file_path":"x"}' "$TH_SID" "$TH_M1_ICWD"
-TH_RUNNER=guardfn
-th_exec "$TH_TRAP_PATH" "$TH_M1_PROJ" "TH_MUTATE=guard_safe_path() { :; }"
-TH_RUNNER=hook
-th_m1_hits=
-[ -f "$TH_M1_HIT" ] && th_m1_hits=$(tr '\n' ' ' <"$TH_M1_HIT")
-rm -f -- "$TH_M1_HIT"
-TH_ERR=
-th_result hk-m1-mutation-no-removal "$(case " $th_m1_hits" in *" pwd "*) ;; *) printf ' PATH の除外を外した本体でも罠に当たらない（%s）' "${th_m1_hits% }" ;; esac)"
+# 試験が誤りを捕まえることの確かめ。外部の命令は 2 つの層で罠を避ける（標準の PATH で引く command -p と、python の子のための PATH の除外
+# guard_safe_path）。片方の層を外した本体（command を -p を捨てる関数に・guard_safe_path を何もしない関数に差し替える）では罠に当たらず、
+# 両方を外した本体では入り口の作業ディレクトリの罠に当たる（罠の置き方が効いていて、上の行が空の合格でないこと）
+TH_M1_NO_STD='command() { [ "$1" = -p ] && shift; builtin command "$@"; }'
+TH_M1_NO_SKIP='guard_safe_path() { :; }'
+th_m1_mutation() {
+  # $1 行の ID  $2 当たるはずの罠の置き場所（空なら、どの罠にも当たらないこと）  $3 本体に足す差し替え（TH_MUTATE）
+  local hits=
+  th_m1_home
+  th_now
+  th_write_window "$TH_FAKEPY0" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+  th_input Edit '{"file_path":"x"}' "$TH_SID" "$TH_M1_ICWD"
+  TH_RUNNER=guardfn
+  th_exec "$TH_TRAP_PATH" "$TH_M1_PROJ" "TH_MUTATE=$3"
+  TH_RUNNER=hook
+  [ -f "$TH_M1_HIT" ] && hits=$(tr '\n' ' ' <"$TH_M1_HIT")
+  rm -f -- "$TH_M1_HIT"
+  TH_ERR=
+  if [ -n "$2" ]; then
+    th_result "$1" "$(case " $hits" in *" $2 "*) ;; *) printf ' 2 つの層を外した本体でも罠に当たらない（%s）' "${hits% }" ;; esac)"
+  else
+    th_result "$1" "$([ -z "$hits" ] || printf ' 片方の層だけを外した本体で罠に当たった（%s）' "${hits% }")"
+  fi
+}
+th_m1_mutation hk-m1-mutation-std-only '' "$TH_M1_NO_SKIP"
+th_m1_mutation hk-m1-mutation-skip-only '' "$TH_M1_NO_STD"
+th_m1_mutation hk-m1-mutation-no-removal pwd "$TH_M1_NO_SKIP; $TH_M1_NO_STD"
 # 診断区間の前の canary（記録した python が canary.json を書いて止める。sha256sum・cat・sleep を起動する）
 th_m1_home
 if th_has_python; then
@@ -2925,15 +2934,16 @@ th_sealed_state
 th_result hk-m1-start-restored "$([ "$TH_SEAL_STATE" = control ] && [ -e "$TH_BASE/control/$TH_SID/resumed" ] || printf ' 封印の置き場所が %s か、再開した印が無い' "$TH_SEAL_STATE")"
 th_trap_hit hk-m1-start-no-trap
 TH_CMD=$TH_CMD_PRE
-# 入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd がホームそのものか根のときは、根とホーム（とホームの上）を除く場所にしない（ホームの
-# 下の bin に置いた見張りの包みが呼ばれる。利用者が入れた道具の項目を残す）。MSYS・Cygwin のホーム（USERPROFILE）は mount の表の下に無い場所で、
+# 入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd がホームそのものか根のときは、根とホーム（とホームの上）を除く場所にしない（python の
+# 段の子に渡す PATH に、ホームの下の bin が残る。利用者が入れた道具の項目を残す）。フック自身の外部の命令は標準の PATH で引くので、ホームの下の
+# bin に置いた見張りの包みは呼ばれない。MSYS・Cygwin のホーム（USERPROFILE）は mount の表の下に無い場所で、
 # PATH の項目も入り口の作業ディレクトリ（PWD）もドライブの綴り（/ と小文字のドライブ文字で始まる形）になる。試験の一時のホームは %TEMP% の下にあり、cd すると /tmp の綴りに
 # なるので、見張りの bin はドライブの綴りで PATH に置き、入り口の作業ディレクトリもドライブの綴りで移る（端末の PWD の綴りとホームの綴りが
 # そろう形）
 th_m1_spy_rows() {
   # $1 行の ID の頭  $2 home か root。診断区間の中の PreToolUse（Write。記録した python は環境を書き出す偽物）と SessionEnd を起こし、記録した
-  # python の確かめの sha256sum（無い OS は shasum）と mv の見張りの包みが呼ばれることを確かめる（期限の判定は date を起動しない。bash 5 以降）
-  local id=$1 spy cwd place where
+  # python に渡した PATH にホームの下の bin が残ることと、見張りの包み（sha256sum・mv など）が呼ばれないこと（標準の PATH で引く）を確かめる
+  local id=$1 spy cwd place where path_line
   th_make_home
   th_make_spies "$TH_TMP/home$TH_HOME_N/bin"
   th_drive_spelling "$TH_HOME/bin"
@@ -2962,12 +2972,25 @@ th_m1_spy_rows() {
   th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
   th_input Write '{"file_path":"x","content":"y"}' "$TH_SID" "$where"
   th_check "$id-window" 0 - - "PATH=$spy:$PATH" "CLAUDE_PROJECT_DIR=$place" "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
-  th_spy_called "$id-window-spy" sha256sum shasum
+  th_spy_quiet "$id-window-spy"
+  path_line=
+  [ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' path_line <"$TH_TMP/env.dump"
+  path_line=$'\n'"$path_line"
+  case $path_line in
+    *$'\n'PATH=*)
+      path_line=${path_line#*$'\n'PATH=}
+      path_line=${path_line%%$'\n'*}
+      ;;
+    *) path_line= ;;
+  esac
+  th_result "$id-window-path" "$(case $path_line in *"home$TH_HOME_N/bin"* | *"home$TH_HOME_N\\bin"*) ;; *) printf ' python に渡した PATH にホームの下の bin が無い（%s）' "${path_line:0:200}" ;; esac)"
   th_write_seal "$TH_RUN"
   TH_CMD=$TH_CMD_END
   th_m1_session SessionEnd ',"reason":"prompt_input_exit"' "$where"
   th_check "$id-end" 0 - - "PATH=$spy:$PATH" "CLAUDE_PROJECT_DIR=$place"
-  th_spy_called "$id-end-spy" mv
+  th_spy_quiet "$id-end-spy"
+  th_sealed_state
+  th_result "$id-end-moved" "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
   TH_CMD=$TH_CMD_PRE
 }
 th_m1_spy_rows hk-m1-home home
@@ -3118,7 +3141,8 @@ for th_x_d in "$TH_BASE/control/$TH_SID/".guard-*; do
 done
 th_result hk-x-tmp-removed "$([ -z "$th_x_left" ] || printf ' 一時のものが残った（%s）' "$th_x_left")"
 TH_RUNNER=guardfn
-th_check hk-x-tmp-mkdir-fails 2 '判定の一時ファイルを作れません' - "TH_MUTATE=mkdir() { case \$* in *.guard-tmp.*) return 1 ;; esac; command mkdir \"\$@\"; }"
+# （フックは mkdir を command -p で引くので、command を、一時のフォルダの mkdir だけを失敗させる関数に差し替える）
+th_check hk-x-tmp-mkdir-fails 2 '判定の一時ファイルを作れません' - "TH_MUTATE=command() { if [ \"\$1\" = -p ] && [ \"\$2\" = mkdir ]; then case \$* in *.guard-tmp.*) return 1 ;; esac; fi; builtin command \"\$@\"; }"
 TH_RUNNER=hook
 
 # ---- X3: 見張りの子と一時ファイルのフォルダを EXIT の trap で片付ける（L-5・L-2。guard_on_exit）----
@@ -3161,34 +3185,60 @@ th_x_out=$("$BASH" -c '
 ' th-x4 "$TH_GUARD" "$TH_NATIVE")
 th_result hk-x-alias-and-case "$th_x_out"
 
+# ---- X4b: 時間切れの記録（guard_deadline_log）の tool_use_id は、入力の全体が先頭に収まり、その綴りが入力の最上位の鍵と確かめられたときだけ
+# 書く（tool_input の入れ子の同じ名前の鍵の値と、先頭に収まらない入力からは書かずに null）----
+th_make_home
+mkdir -p -- "$TH_BASE/control/$TH_SID"
+th_x_out=$("$BASH" -c '
+  source "$1" --source-only || exit 99
+  GUARD_BASE=$2
+  GUARD_SID=$3
+  GUARD_PHASE=window
+  GUARD_TOOL=Edit
+  f="$GUARD_BASE/control/$GUARD_SID/hook.jsonl"
+  row() {
+    # $1 入力  $2 入力の全体が先頭に収まったか（1 か空）  $3 期待の tool_use_id の欄の値
+    local last=
+    GUARD_HEAD=$1
+    GUARD_COMPLETE=$2
+    guard_deadline_log
+    [ -f "$f" ] && last=$(tail -n 1 "$f")
+    case $last in
+      *"\"tool_use_id\":$3}") ;;
+      *) printf " %s の行が違う（%s）" "$3" "$last" ;;
+    esac
+  }
+  row "{\"session_id\":\"$3\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"x\"},\"tool_use_id\":\"toolu_top\"}" 1 "\"toolu_top\""
+  row "{\"session_id\":\"$3\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"x\",\"tool_use_id\":\"toolu_nested\"}}" 1 null
+  row "{\"session_id\":\"$3\",\"tool_name\":\"Edit\",\"tool_input\":{\"file_path\":\"x\"},\"tool_use_id\":\"toolu_top\"}" "" null
+  row "{\"session_id\":\"$3\",\"tool_use_id\":\"toolu_a\",\"tool_input\":{\"tool_use_id\":\"toolu_b\"}}" 1 null
+' th-x4b "$TH_GUARD" "$TH_BASE" "$TH_SID")
+th_result hk-x-deadline-tool-use-id "$th_x_out"
+
 # ---- X5: 外部の命令（ここでは sha256sum）を起動する前に環境を掃除する（Info の (a)。診断区間の前の canary の段の guard_launch_ok が bb.sh と同じ集合を
-# 消す）----
+# 消す）。フックは外部の命令を command -p で引くので、command を、sha256sum の呼び出しの時点の環境（export -p）を書き出す関数に差し替えて見る ----
 th_x_reset
 th_write_pending "$TH_RUN" "$TH_NONCE"
 th_write_venv_json "$TH_RUN" "$TH_FAKEPY0" "$TH_CFG" "$TH_CFG_SUM"
-mkdir -p -- "$TH_TMP/envbin"
-printf '#!/bin/sh\nenv >"$TH_ENV_DUMP"\nexit 1\n' >"$TH_TMP/envbin/sha256sum"
-chmod +x "$TH_TMP/envbin/sha256sum" 2>/dev/null
 th_bash_input "$TH_B02"
-th_check hk-x-scrub-before-externals 0 - - "PATH=$TH_TMP/envbin:$PATH" "$TH_X_ENV" "GIT_DIR=x" "LD_X=y" "HTTPS_PROXY=z" "SSL_CERT_FILE=w"
+TH_X_SPY_ENV='command() { if [ "$1" = -p ] && [ "$2" = sha256sum ]; then export -p >"$TH_ENV_DUMP"; return 1; fi; builtin command "$@"; }'
+TH_RUNNER=guardfn
+th_check hk-x-scrub-before-externals 0 - - "$TH_X_ENV" "GIT_DIR=x" "LD_X=y" "HTTPS_PROXY=z" "SSL_CERT_FILE=w" "TH_MUTATE=$TH_X_SPY_ENV"
+TH_RUNNER=hook
 th_x_env=
 [ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' th_x_env <"$TH_TMP/env.dump"
-th_result hk-x-scrub-before-externals-env "$([ -n "$th_x_env" ] || printf ' 偽の sha256sum が動かない'; case $th_x_env in *GIT_DIR=* | *LD_X=* | *HTTPS_PROXY=* | *SSL_CERT_FILE=*) printf ' 消す集合が外部の命令に渡った' ;; esac)"
-rm -rf -- "$TH_TMP/envbin"
+th_result hk-x-scrub-before-externals-env "$([ -n "$th_x_env" ] || printf ' sha256sum を起動していない'; case $th_x_env in *GIT_DIR=* | *LD_X=* | *HTTPS_PROXY=* | *SSL_CERT_FILE=*) printf ' 消す集合が外部の命令に渡った' ;; esac)"
 
-# ---- X6: seal.sh も、外部の命令（ここでは mv）を起動する前に環境を掃除する（区切り 2。guard.sh の Info の (a) と同じ集合）----
+# ---- X6: seal.sh も、外部の命令（ここでは mv）を起動する前に環境を掃除する（区切り 2。guard.sh の Info の (a) と同じ集合）。X5 と同じく command を
+# 差し替えて、mv の呼び出しの時点の環境を書き出す ----
 th_x_reset
 th_write_seal "$TH_RUN"
-mkdir -p -- "$TH_TMP/envbin"
-printf '#!/bin/sh\nenv >"$TH_ENV_DUMP"\nexit 1\n' >"$TH_TMP/envbin/mv"
-chmod +x "$TH_TMP/envbin/mv" 2>/dev/null
 printf '{"session_id":"%s","hook_event_name":"SessionEnd","reason":"other"}' "$TH_SID" >"$TH_IN"
-(cd "$TH_RUN_CWD" && unset CLAUDE_PROJECT_DIR && export HOME="$TH_HOME" USERPROFILE="$TH_HOME" PATH="$TH_TMP/envbin:$PATH" TH_ENV_DUMP="$TH_TMP/env.dump" GIT_DIR=x LD_X=y HTTPS_PROXY=z SSL_CERT_FILE=w &&
-  exec "$BASH" -p "$TH_HOOKS/seal.sh" end <"$TH_IN") >/dev/null 2>&1
+(cd "$TH_RUN_CWD" && unset CLAUDE_PROJECT_DIR && export HOME="$TH_HOME" USERPROFILE="$TH_HOME" TH_ENV_DUMP="$TH_TMP/env.dump" GIT_DIR=x LD_X=y HTTPS_PROXY=z SSL_CERT_FILE=w &&
+  exec "$BASH" -p -c 'source "$1" --source-only || exit 99; command() { if [ "$1" = -p ] && [ "$2" = mv ]; then export -p >"$TH_ENV_DUMP"; return 1; fi; builtin command "$@"; }; seal_main end' th-x6 "$TH_HOOKS/seal.sh" <"$TH_IN") >/dev/null 2>&1
 th_x_env=
 [ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' th_x_env <"$TH_TMP/env.dump"
-th_result hk-x-seal-scrub-before-externals "$([ -n "$th_x_env" ] || printf ' 偽の mv が動かない'; case $th_x_env in *GIT_DIR=* | *LD_X=* | *HTTPS_PROXY=* | *SSL_CERT_FILE=*) printf ' 消す集合が外部の命令に渡った' ;; esac)"
-rm -rf -- "$TH_TMP/envbin"
+th_result hk-x-seal-scrub-before-externals "$([ -n "$th_x_env" ] || printf ' mv を起動していない'; case $th_x_env in *GIT_DIR=* | *LD_X=* | *HTTPS_PROXY=* | *SSL_CERT_FILE=*) printf ' 消す集合が外部の命令に渡った' ;; esac)"
 
 TH_RUNNER=hook
 TH_GUARD_ARG=

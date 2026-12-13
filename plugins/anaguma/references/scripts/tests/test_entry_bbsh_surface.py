@@ -633,8 +633,8 @@ class SafePath(ShBase):
         home_bin = os.path.join(self.home, "bin")
         for folder in (inner, other, home_bin):
             os.makedirs(folder, exist_ok=True)
-        # 区切りの重なった綴り（a//b）の項目も、同じ場所として比べる（フックの guard_safe_path・seal_safe_env と同じ表。test_hooks_seal の
-        # ClearSafePath.test_rows_match_the_entry）
+        # 区切りの重なった綴り（a//b）の項目も、同じ場所として比べる（guard.sh の guard_safe_path と同じ表。test_hooks_seal の
+        # ClearSafePath.test_rows_match_the_entry。seal.sh は外部の命令を標準の PATH〔command -p〕で引くので PATH を整えない）
         doubled = self.bash_path(project).replace("/project", "//project") + "/dbl"
         entries = ["", ".", "rel/bin"] + [self.bash_path(item) for item in (inner, project, other, home_bin)] + [doubled]
         everything = [self.bash_path(item) for item in (inner, project, other, home_bin)] + [doubled]
@@ -670,7 +670,7 @@ class SafePath(ShBase):
 
     def test_mount_spelling_of_the_place(self):
         # Git Bash で作業ディレクトリが mount の表の別の綴り（%TEMP% の下は /tmp/...）のときも、同じ場所のドライブの綴り（/c/...）の PATH の
-        # 項目を除く（cd した後の pwd -W の綴りも足す。フックの guard_safe_path・seal_safe_env と同じ）
+        # 項目を除く（cd した後の pwd -W の綴りも足す。guard.sh の guard_safe_path と同じ。seal.sh は PATH を整えない）
         if os.name != "nt":
             self.skipTest("環境: mount の表の綴りは Windows の Git Bash だけ")
         project = os.path.join(self.tmp, "project")
@@ -1040,26 +1040,28 @@ class TargetPath(ShBase):
         finally:
             self.assertEqual(self.bb("session", "end", "--run", run, timeout=300)[0], 0)
 
-    def test_window_close_stops_when_the_target_is_unreadable(self):
-        # B32 は、作業フォルダの state.json の対象の実体パスを読めないとき（読めない綴り・state.json が無い・普通のファイルでない・
-        # リンク）、消す命令を起動せずに止める（診断区間の印は残る。終了コード 13）
+    def test_window_close_ends_the_window_when_the_target_is_unreadable(self):
+        # B32 は python が壊れていても通る非常の出口なので、作業フォルダの state.json の対象の実体パスを読めないとき（読めない綴り・
+        # state.json が無い・普通のファイルでない・リンク）も、B31 と同じく診断区間を終えてから終了コード 13 で止める。対象を PATH から
+        # 除けないので、消す命令は標準の PATH だけで引く（印と pending は消え、PATH の先頭の偽の rm は動かない）
         run = self.start()
         path = self.state_path(run)
         with open(path, "rb") as handle:
             original = handle.read()
-        marker = self.window_marker(run)
         env = dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(self.fake_tools()), self.real_path]))
         try:
             for how in ("escape", "missing", "folder", "link"):
                 with self.subTest(state=how):
+                    marker = self.window_marker(run)
+                    pending = self.pending_record(run)
                     self.replace_state(path, how, original)
                     code, envelope = self.bb("window", "close", "--run", run, env=env)
-                    self.assertEqual((code, envelope["display"], envelope["data"]), (13, [bb_constant("BB_MSG_CLOSE_TARGET")], {"closed": 0}))
-                    self.assertTrue(os.path.isfile(marker))
+                    self.assertEqual((code, envelope["display"], envelope["data"]), (13, [bb_constant("BB_MSG_CLOSE_TARGET")], {"closed": 1}))
+                    self.assertFalse(os.path.exists(marker))
+                    self.assertFalse(os.path.exists(pending))
                     self.assertEqual(self.ran_names(), [])
         finally:
             self.restore_state(path, original)
-            os.remove(marker)
             self.assertEqual(self.bb("session", "end", "--run", run, timeout=300)[0], 0)
 
     def pending_record(self, run, name="p1.json"):
@@ -1120,6 +1122,13 @@ class TargetPath(ShBase):
         end = text[text.index("\nbb_session_end() {"):]
         end = end[: end.index("\n}\n")]
         self.assertEqual(end.count('bb_close_run "$run" std'), 2)
+        # B32 は、対象を PATH から除けたときだけ std を外す（作業フォルダが無い・state.json を読めないときは std のまま終える）
+        close_cmd = text[text.index("\nbb_window_close() {"):]
+        close_cmd = close_cmd[: close_cmd.index("\n}\n")]
+        code = "\n".join(line for line in close_cmd.split("\n") if not line.strip().startswith("#"))
+        self.assertIn("local run=$1 how=std", code)
+        self.assertIn('if bb_target_path; then\n      how=\n    else\n      unreadable=1', code)
+        self.assertLess(code.index('bb_close_run "$run" "$how"'), code.index('"$BB_MSG_CLOSE_TARGET"'))
 
     def test_missing_or_linked_state_stops_before_the_python_check(self):
         # state.json が無い・普通のファイルでない・リンクの作業フォルダは、対象の除外を黙って飛ばさずに止める（記録した python の

@@ -11,7 +11,7 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | フォルダ | 内容 |
 |---|---|
 | `entry/` | `bb.sh`（唯一の入口。B01 は入口のスキル〔orchestrator-audit・maintain-references〕の起動の部品〔各スキルの `references/scripts/start/bb-start.sh`〕が渡す）・`cli.py`・`dispatch.py`（サブコマンドの表） |
-| `core/` | 共通の部品（プラグインの名前と名前から組み立てる綴り〔names〕・注入口・safe_io・パス・登録簿・診断区間・環境変数の扱い・JSON・スキーマ・理由コード・封筒・固定文・知識資産・宛先の判定・保持・retest の対象の指定の案内の文・AskUserQuestion の問の正規形と回答の記録の結び付け〔askbind〕・ネットワークや装置の場所を指す綴りの判定〔netspell〕・git の探索と .git の形の判定〔gitshape〕・作業ツリーの中の入れ子の .git の探りの確かめ〔gitprobe〕・表示と判定で共有する隠し文字の表〔hiddenchars〕・面の表と許可名の /2 の読み方と面の判定〔surface〕） |
+| `core/` | 共通の部品（プラグインの名前と名前から組み立てる綴り〔names〕・注入口・safe_io・パス・登録簿・診断区間・環境変数の扱い・JSON・スキーマ・理由コード・封筒・固定文・知識資産・宛先の判定と 3 つの送信路の TLS の設定の決まり〔netpolicy〕・保持・retest の対象の指定の案内の文・AskUserQuestion の問の正規形と回答の記録の結び付け〔askbind〕・ネットワークや装置の場所を指す綴りの判定〔netspell〕・git の探索と .git の形の判定〔gitshape〕・作業ツリーの中の入れ子の .git の探りの確かめ〔gitprobe〕・表示と判定で共有する隠し文字の表〔hiddenchars。Python の版によらない書式の文字の判定〔is_format〕を含む〕・面の表と許可名の /2 の読み方と面の判定〔surface〕・IP アドレスの区分の表〔ipspecial。IANA の特別な用途のアドレスの登録簿に基づき、Python の版によらない。照会と点検の送信路と合成データの lint が使う〕・利用者が書く正規表現の、Python の版で読み方の違う書き方の検出〔userregex。範囲の登録と動的確認の送信路が同じ判定を使う〕） |
 | `scope/` | 引数の検証・範囲・承諾・計画と計画ダイジェスト・質問と回答と承認の記録 |
 | `probe/` | 動的確認の唯一の送信路（GET・HEAD）・witness の照合・遮断器 |
 | `runlog/` | 実行記録（連番と前の行の SHA-256 の連鎖）と照合の集計 |
@@ -22,7 +22,7 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | `preflight/` | 開始前の検査・設定の基準・対話か非対話かの判定・版の読み取り |
 | `report/` | 報告書 2 ファイルの生成・マスク |
 | `refresh/` | 鮮度の走査・点検の取得 |
-| `hooks/` | フックの判定（guard.sh・guard.py）・封印（seal.sh。利用者が Claude Code の外の端末で打つ、残った封印を外す命令 `release` を含む。モデルは起動しない）・試験とフックの所要時間を測る道具（`tests/`）。それらを起こす hooks.json の一段目の形は「hooks.json の一段目」の節、記録の形を変えるときの決まりは「制御面の記録の互換の規則」の節 |
+| `hooks/` | フックの判定（guard.sh・guard.py）・封印（seal.sh。利用者が Claude Code の外の端末で打つ、残った封印を外す命令 `release` を含む。モデルは起動しない）・試験とフックの所要時間を測る道具（`tests/`）。guard.sh・seal.sh の外部の命令はすべて `command -p`（標準の PATH）で引き、対象の場所へ cd しない（「フックの外部の命令」の節）。それらを起こす hooks.json の一段目の形は「hooks.json の一段目」の節、記録の形を変えるときの決まりは「制御面の記録の互換の規則」の節 |
 | `checks/` | 決定論の検査（lint） |
 | `setup/` | venv の構築と破棄（`requirements.txt` は空） |
 | `run/` | 開発者が手で試験などを回すときに任意で使う、時間の上限つきの起動のラッパー（`run_via_job.sh`。bash の timeout で包む。Python を PowerShell から起動しないので Start-Job は使わない。診断の手順からは使わない） |
@@ -50,6 +50,17 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | 変えたときに通す試験と検査 | `tests/test_hooks_allowlist.py`（形・timeout・ホームの規則）・`hooks/tests/test_hooks.sh`（一段目を bash -c で起こした振る舞い）・`checks/sh_rules.py`（bash の構文）・`checks/surface_lint.py`（PreToolUse の matcher が * だけ）・`checks/naming.py`（置き場所の綴りがプラグインの名前と一致）。自己試験（`entry/bb.sh selftest`）で全部が回る |
 | 一緒に直すもの | 記録の綴りかホームの決め方を変えるときは、`hooks/guard.sh`・`hooks/seal.sh`・`hooks/guard.py`・`entry/bb.sh` の同じ規則を同じコミットで直す |
 
+## フックの外部の命令
+
+| 項目 | 規則 |
+|---|---|
+| 引き方 | `hooks/guard.sh`・`hooks/seal.sh` の外部の命令（mv・rm・mkdir・date・cat・sleep・touch・sha256sum・shasum・cygpath）は、すべて `command -p` で引く（標準の PATH。同じ名前の関数も飛ばす）。PATH の中身（作業ディレクトリ・対象の下の bin・有効にした venv）によらず標準の場所の命令だけが動く。記録した python は絶対パスで起こす |
+| 標準の場所に命令が無い環境 | 止める側に倒れる（診断区間の中は python の確かめができずに止める。SessionEnd は封印を移せず封印のまま。SessionStart は戻せなかった旨を知らせる） |
+| PATH の整え | guard.sh は、python の段の子に渡す PATH から、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd（そのセッション自身の場所）の下を除き（cd した後の綴りも比べる）、診断区間の印の対象の実体パスの下を綴りだけで除く。seal.sh は python を起動しないので PATH を整えない |
+| cd | 対象の場所（診断区間の印と state.json の target_realpath）へは cd しない（つながらないネットワークの場所でフックが待ち、取り消されて封印が掛からない形にしない）。cd するのは、そのセッション自身の場所（PATH の整えと、/clear の持ち越しの鍵の入力の cwd）だけ |
+| 要の動きの順 | seal.sh は、要の動き（SessionEnd の封印の移しと /clear の持ち越しの記録・SessionStart の再開した印と封印を戻す扱いと持ち越し）を、片づけと知らせより前に行う |
+| 試験 | `tests/test_hooks_seal.py` の ClearSafePath（command -p の静的な確かめ）・CriticalFirst（遅い cd と片づけの差し替え）と、`hooks/tests/test_hooks.sh` の M1（2 つの層を外した本体だけが罠に当たる） |
+
 ## 制御面の記録の互換の規則
 
 制御面（ホームの `.claude/.local/plugins/<プラグインの名前>/` の control・pending・sealed-ended・clear-handoff）の記録は、版の違うスクリプト（更新の前後・別の写し）が同じ場所で読み書きすることがある。記録の形を変えるときは次を守る。
@@ -60,9 +71,10 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | 欄の追加 | 足す欄は任意（optional）にし、古い版が書いた記録（欄の無い形）を新しい版が今までどおり読めるようにする（後方互換）。新しい版が書いた記録を古い版の python が読むと未知の欄で壊れた記録になり、止める側に倒れる（診断区間の印は診断区間の外か封印のモード、封印は封印のモードのままで B31 を通さない）。新しい欄を書き始めるのは、読み手が新しい欄を受け付ける版を出した後にする |
 | 欄の意味・型・名前の変更と削除 | しない。要るときは schema の値の版を上げ（`bb.window/2` など）、読み手が古い版の値も読める版を先に出してから、書き手を替える |
 | 版の違う記録 | python は壊れた記録として扱い、B01 の掃除（`core/window.py` の sweep）は版の違う診断区間の印と pending を消す。bash の段の片づけは版の違う記録を消さない（その版のスクリプトに任せる） |
-| 封印と sealed-ended | 封印（`control/{sid}/seal.json`）は、置き場所に何かあれば中身によらず封印のモード（壊れていても止める側）。bash の段が読むのは run_id・session_id・carried_from の欄だけ（B31 の照合と /clear の持ち越し）。`sealed-ended/{sid}.json` は封印と同じ形で、SessionStart が中身を見ずに control へ戻す。封印は時間で外さない。外すのは利用者が端末で打つ `seal.sh release`（SessionEnd と同じ扱い）だけで、モデルは起動しない |
+| 封印と sealed-ended | 封印（`control/{sid}/seal.json`）は、置き場所に何かあれば中身によらず封印のモード（壊れていても止める側）。bash の段が読むのは run_id・session_id・carried_from・created_at の欄だけ（B31 の照合・/clear の持ち越し・release の一覧）。`sealed-ended/{sid}.json` は封印と同じ形で、SessionStart が中身を見ずに control へ戻す。封印は時間で外さない。SessionEnd のほかに外すのは、利用者が Claude Code の外の端末で打つ `seal.sh release`（SessionEnd と同じ扱い）か、利用者が手で外す手順（`../ops/incident.md` の 4 章）だけで、モデルは起動しない。release が外した事実は `sealed-ended/released/<sid>.<時刻>.<PID>.<通し番号>.json`（bb.seal-released/1。at・kind・run_id・session_id の 1 行）に残す（読む処理は無い。一段目の走査 `sealed-ended/*.json` に掛からない置き場所） |
+| 残った封印の数え方 | 起動の知らせ（seal.sh の startup）と B01 の表示は同じ規則で数える: 自分でないセッションの `control/<sid>/seal.json`（壊れたものも含む）のうち、セッションのフォルダも封印もリンクでなく、診断区間の印が無く、/clear の続きのセッションの封印の carried_from に当たらず、封印の更新時刻と会話の記録（`<ホーム>/.claude/projects/*/<sid>.jsonl`。CLAUDE_CONFIG_DIR が空でなければその下も）の更新時刻がどちらも 8 時間（診断区間の最長）より前のもの。確かめられないもの（時刻を比べられない・CLAUDE_CONFIG_DIR が絶対パスでないか区切り 2 つで始まる・projects がリンクか読めないか下にリンクがある・会話の記録がリンクか通常のファイルでない）は数えない。release の一覧は全部を出し、手がかり（再開した印・8 時間の内の封印・8 時間の内の会話の記録・確かめられないこと）のある封印は session_id の先頭 8 文字の入力を求める |
 | /clear の持ち越しの記録 | ended・started は 1 行の JSON（cwd_key・epoch・project_key・run_id・session_id）で、bash の段だけが読み書きする。欄の無い古い形（project_key の無い記録）は「分からない」として結ぶ（止める側）。時刻の読めない記録は、一度結んでから broken へ移す |
-| 診断の最中の更新 | 診断の最中は、プラグインの更新と /reload-plugins をしない（README と `../ops/incident.md` に書く）。版が混ざったときも、上の規則で止める側に倒れる |
+| 診断の最中の更新 | 診断の最中は、プラグインの更新と /reload-plugins をしない（利用者向けの文書〔`../ops/incident.md` ほか〕に書く）。版が混ざったときも、上の規則で止める側に倒れる |
 | 試験 | 記録の形を変えるコミットでは、古い版の形の記録を新しい版に読ませる行と、片づけ・release が版の違う記録を消さない行を、試験に足す |
 
 ## 関連フォルダ

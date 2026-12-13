@@ -1313,9 +1313,10 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     attended["at"] = _now(deps)
     attended["by"] = cmd
     if previous is not None and previous["storage"].get("data_root") and previous["storage"].get("kind") in ("repo", "home"):
-        # 同じ実行の 2 回目は、最初の決定（登録簿の固定し直しを含む）をそのまま使う
+        # 同じ実行の 2 回目は、最初の決定（登録簿の固定し直しを含む）をそのまま使う。登録の実体パスの綴りが今の対象と違えば、
+        # 前の登録の範囲と承諾を使わずに止める（registry.check_target。最初の決定は resolve_location の中で同じ確かめをする）
         root = dict(previous["storage"])
-        entry = registry.load(deps, key)
+        entry = registry.check_target(registry.load(deps, key), target_real)
     else:
         resolved = decide_root(deps, key, cwd_given, target_real, boundary)
         decision_root = resolved["decision"]

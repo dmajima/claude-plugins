@@ -386,6 +386,43 @@ class Baselines(RunBase):
         self.assertEqual(first["data"]["data_root"], second["data"]["data_root"])
 
 
+class RegistrySpelling(RunBase):
+    """対象の鍵が同じで、登録の実体パスの綴りが今の対象と違う（Windows の Python 3.10 までの normcase で、NTFS では別の名前の
+    フォルダが同じ鍵になった形。試験では登録の綴りを書き換えて作る）とき、B05 は前の登録の範囲と承諾を使わずに止める
+    （registry.RegistryTargetMismatch。終了コード 12。dispatch が封筒にする）"""
+
+    def respell(self):
+        """登録の実体パスの綴りを、今の対象と違う綴り（最後のフォルダの名前を大文字に）に書き換える"""
+        deps = self.sb.deps()
+        key = paths.target_key(safe_io.realpath(self.sb.target))
+        entry = registry.load(deps, key)
+        head, tail = os.path.split(safe_io.realpath(self.sb.target))
+        entry["target_realpath"] = safe_io.to_slash(os.path.join(head, tail.upper()))
+        registry._save(deps, entry)
+
+    def test_first_decision_stops_without_record(self):
+        self.sb.register(asset="company", confirmed=True)
+        self.respell()
+        self.sb.make_run()
+        with self.assertRaises(registry.RegistryTargetMismatch) as caught:
+            self.b05()
+        self.assertEqual((caught.exception.exit_code, caught.exception.reasons), (12, []))
+        # 開始前の検査の記録を書かない（前の登録の範囲と承諾の要約を残さない）
+        self.assertIsNone(self.record())
+        env = dispatch._error_from(caught.exception, "preflight run", RUN)
+        key = paths.target_key(safe_io.realpath(self.sb.target))
+        self.assertEqual((env["exit"], env["ok"], env["reasons"], env["next"]), (12, False, [], []))
+        self.assertEqual(env["display"], [registry.TARGET_MISMATCH_MESSAGE % key[:8]])
+
+    def test_second_run_stops(self):
+        self.sb.register(asset="company", confirmed=True)
+        self.sb.make_run()
+        self.assertEqual(self.b05()["exit"], 0)
+        self.respell()
+        with self.assertRaises(registry.RegistryTargetMismatch):
+            self.b05()
+
+
 class Customers(RunBase):
     def test_consent_expired_non_interactive(self):
         key, target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")

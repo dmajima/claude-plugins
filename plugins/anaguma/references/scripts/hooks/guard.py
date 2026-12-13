@@ -149,6 +149,8 @@ QUIET_DENY_CODES = frozenset((
 # 停止ファイルの行（送信を止めたいときだけ作るものであることを文頭に置き、作ると、消すまで次の診断を始められないことを添える）。
 # guard.sh の guard_deny と同じ形
 STOP_LINE = "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: %s/control/STOP（このセッションだけなら %s/control/%s/STOP）"
+# 基点（ホーム）を決められないときの停止ファイルの行（場所はホームからの綴り。deny_lines_anyway）
+STOP_LINE_NO_BASE = "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: ホームの %s/control/STOP（このセッションだけなら ホームの %s/control/%s/STOP）"
 OUTSIDE_LINES = {
     "pass.no_window": names.DISPLAY_PREFIX + "診断区間の印が見つからないので、診断区間の外として扱います",
     "pass.marker_invalid": names.DISPLAY_PREFIX + "診断区間の印が読めないか壊れているので、診断区間の外として扱います",
@@ -973,6 +975,20 @@ def deny_lines(reason, deps, sid, code=None):
     return lines
 
 
+def deny_lines_anyway(reason, deps, sid, code):
+    """deny_lines と同じ理由文。基点（ホーム）を決められないときも、停止ファイルの行を出す止めには、ホームからの綴りで場所を示す行
+    （STOP_LINE_NO_BASE）を付ける（1 行目の末尾が DENY_TAIL_STOP の止めには、必ず停止ファイルの行が付く）"""
+    try:
+        return deny_lines(reason, deps, sid, code)
+    except Exception:
+        lines = [DENY_HEAD + reason + deny_tail(code)]
+        if code in MODEL_HINTS:
+            lines.append(MODEL_HINTS[code])
+        if shows_stop_line(code):
+            lines.append(STOP_LINE_NO_BASE % (names.DATA_ROOT_SLASH, names.DATA_ROOT_SLASH, sid))
+        return lines
+
+
 def _deny(code, deps, sid, reason_key=None):
     return Decision(2, code, deny_lines(REASONS[reason_key or code], deps, sid, code))
 
@@ -1476,7 +1492,8 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
     budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
-        return Decision(2, failure, [DENY_HEAD + REASONS[failure] + deny_tail(failure)])
+        # 読めない入力の止めは、診断区間の中と同じ理由文（停止ファイルの行を出す符号なら、その行も付ける）
+        return Decision(2, failure, deny_lines_anyway(REASONS[failure], deps, sid, failure))
     passed = Decision(0, "pass.no_window")
     allow = load_allowlist() if allow is None else allow
     tool = data["tool_name"]
@@ -1685,11 +1702,8 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
     except Exception as exc:
         if phase == "window":
             reason = REASONS["deny.internal"] + "・" + exc.__class__.__name__
-            try:
-                # 判定の失敗なので停止ファイルの行も出す（基点を決められなければ 1 行だけ）
-                lines = deny_lines(reason, deps, sid, "deny.internal")
-            except Exception:
-                lines = [DENY_HEAD + reason + deny_tail("deny.internal")]
+            # 判定の失敗なので停止ファイルの行も出す（基点を決められなければ、ホームからの綴りで場所を示す）
+            lines = deny_lines_anyway(reason, deps, sid, "deny.internal")
             decision = Decision(2, "deny.internal", lines)
         elif phase == "answer":
             decision = Decision(0, "post.internal", [names.DISPLAY_PREFIX + "回答の記録で想定外の失敗がありました（" + exc.__class__.__name__ + "。記録していません）"])

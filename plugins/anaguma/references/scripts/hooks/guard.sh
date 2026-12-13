@@ -19,13 +19,16 @@
 # - 残った記録の片づけ（guard_tidy）: 自分の診断区間の印も封印も無いセッションでは、ほかのセッションの期限切れの診断区間の印と、期限切れの
 #   pending を消す（どちらも残っていても判定を変えない記録。消すと、一段目がこの段を起動しなくなる）。印は同じフォルダの一時の名前へ
 #   移してから読み直し、期限切れのままのときだけ消す（その間に書き直された期限の内の印は戻す）。読めない記録・封印・sealed-ended は
-#   消さない（封印は時間で外さない。外すのは利用者が端末で打つ seal.sh release）。外部の命令（date・mv・rm）の前に、制御面の診断区間の印の
-#   対象の実体パス（target_realpath）も PATH から除く（guard_tidy_ready）
-# - PATH: guard_main が入力の先頭を読んだ後、最初の外部の命令より前に、PATH から空と
-#   相対の項目と、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（guard_safe_path。作業ディレクトリ〔対象の
-#   リポジトリのこともある〕とその下の bin などに置かれた date・rm・sha256sum などを動かさない。根〔/・ドライブの根〕は除く場所にしない。
-#   項目が残らなければ /dev/null にして作業ディレクトリを探させない）。診断区間の印を読んだ後は、印の対象の実体パス（target_realpath）も除く場所に
-#   足して整え直す（guard_target_path。作業ディレクトリの外にある対象の下の有効にした venv の bin などを動かさない）
+#   消さない（封印は時間で外さない。外すのは利用者が端末で打つ seal.sh release）。片づけの途中で残った期限切れの印の一時の名前も消す
+# - 外部の命令（date・mv・rm・mkdir・cat・sleep・sha256sum・shasum・cygpath）は、すべて command -p で引く（標準の PATH の命令だけ。同じ名前の
+#   関数も飛ばす）。PATH の中身（作業ディレクトリ〔対象のリポジトリのこともある〕・対象の下の bin・有効にした venv など）によらず標準の場所の
+#   命令だけが動く。標準の場所に命令が無い環境では、python の確かめ（sha256sum）ができずに診断区間の中は止める側に倒れる。記録した python は
+#   絶対パスで起こす
+# - PATH（python の段の子に渡す環境）: guard_main が入力の先頭を読んだ後、PATH から空と相対の項目と、入り口の作業ディレクトリ・
+#   CLAUDE_PROJECT_DIR・入力の cwd（そのセッション自身の場所）の下の項目を除く（guard_safe_path。根〔/・ドライブの根〕は除く場所にしない。
+#   項目が残らなければ /dev/null にして作業ディレクトリを探させない）。診断区間の印の対象の実体パス（target_realpath。自分の印は
+#   guard_target_path、ほかのセッションの印は guard_tidy_ready）は、綴りだけで比べて除く（対象の場所へ cd しない。つながらないネットワークの
+#   場所でもフックが待たない）
 # - 封印のモード（自分の封印があり、診断区間の外にある）: bash の段だけで判定する（B31 の後は記録した
 #   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める。"agent_id" の鍵の形がある
 #   入力（診断区間を終えた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める。止めの文は 3 行で、3 行目は
@@ -101,8 +104,7 @@ GUARD_BUDGET_MARGIN_S=3
 GUARD_CLEAR_DIR=clear-handoff
 GUARD_CLEAR_WINDOW_S=60
 GUARD_CLEAR_KEEP_S=120
-# PATH から項目がすべて除かれたときの値（空の PATH は作業ディレクトリを探すので使わない。seal.sh の SEAL_PATH_NONE と
-# 同じ）
+# python の段の子に渡す PATH から項目がすべて除かれたときの値（空の PATH は作業ディレクトリを探すので使わない。seal.sh は PATH を整えない）
 GUARD_PATH_NONE=/dev/null
 # 封印のモードで止めたときの 3 行目（外し方の文書への案内だけ。命令・置き場所は書かない。guard.py の SEAL_HELP_LINE と同じ。試験で一致を
 # 確かめる）
@@ -199,7 +201,7 @@ GUARD_PWD0=
 GUARD_PWDS=()
 # ホームが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下なら 1（何も起動しない）
 GUARD_EXPOSED=
-# 外部の命令の PATH から除いた綴り（guard_safe_path が求める）
+# python の段の子の PATH から除いた綴り（guard_safe_path・guard_path_without が求める）
 GUARD_SKIPS=()
 # 入力の作業フォルダの綴り（seal.sh の SEAL_KEY と同じ形。決められなければ ?）と、走査で集めた古い記録（消す）。
 # 入力のプロジェクトの鍵（seal.sh の SEAL_PROJ と同じ形。決められなければ ?）
@@ -223,7 +225,8 @@ guard_outside() {
 }
 
 guard_native() {
-  # python（Windows では Windows の実行ファイル）に渡せる綴りを GUARD_NATIVE に入れる（MSYS・Cygwin だけ変換）
+  # python（Windows では Windows の実行ファイル）に渡せる綴りを GUARD_NATIVE に入れる（MSYS・Cygwin だけ変換。mount の表の綴りは標準の PATH の
+  # cygpath で変える。無ければそのまま）
   local p=$1
   GUARD_NATIVE=$p
   case ${OSTYPE:-} in
@@ -234,8 +237,9 @@ guard_native() {
     GUARD_NATIVE="${BASH_REMATCH[1]}:${BASH_REMATCH[2]:-/}"
   elif [[ $p =~ $GUARD_RE_MSYSDRIVE ]]; then
     GUARD_NATIVE="${BASH_REMATCH[1]}:/${BASH_REMATCH[2]}"
-  elif [[ $p == /* ]] && command -v cygpath >/dev/null 2>&1; then
-    GUARD_NATIVE=$(cygpath -m -- "$p" 2>/dev/null) || GUARD_NATIVE=$p
+  elif [[ $p == /* ]]; then
+    GUARD_NATIVE=$(command -p cygpath -m -- "$p" 2>/dev/null) || GUARD_NATIVE=$p
+    [ -n "$GUARD_NATIVE" ] || GUARD_NATIVE=$p
   fi
 }
 
@@ -314,16 +318,11 @@ guard_entry_ok() {
 }
 
 guard_sha256() {
-  # $1 のファイルの SHA-256 を GUARD_SUM に入れる（sha256sum、無ければ shasum -a 256。どちらも無ければ確かめられない）
+  # $1 のファイルの SHA-256 を GUARD_SUM に入れる（標準の PATH の sha256sum、使えなければ標準の PATH の shasum -a 256〔macOS〕。どちらも
+  # 使えなければ確かめられない〔止める側〕。PATH の中身によらない）
   local out
   GUARD_SUM=
-  if command -v sha256sum >/dev/null 2>&1; then
-    out=$(sha256sum -- "$1" 2>/dev/null) || return 1
-  elif command -v shasum >/dev/null 2>&1; then
-    out=$(shasum -a 256 -- "$1" 2>/dev/null) || return 1
-  else
-    return 1
-  fi
+  out=$(command -p sha256sum -- "$1" 2>/dev/null) || out=$(command -p shasum -a 256 -- "$1" 2>/dev/null) || return 1
   GUARD_SUM=${out:0:64}
   [[ $GUARD_SUM =~ $GUARD_RE_SUM ]]
 }
@@ -381,12 +380,12 @@ guard_remaining() {
 
 guard_watch() {
   # $1 秒  $2 シグナルの名前。$1 秒の後に自分（$$）へ $2 を送る見張りの子を起こし、その PID を GUARD_WATCH に入れる（sleep の子は相対の
-  # 時間なので壁時計の戻りに依らない）。見張りの子を TERM で止めると、眠っている子も止める。cwd は /（残った子が作業ディレクトリを
-  # cwd にしたままにならない）。標準入出力は閉じる（フックの標準出力と標準エラーを開いたままにしない）
+  # 時間なので壁時計の戻りに依らない。標準の PATH の sleep）。見張りの子を TERM で止めると、眠っている子も止める。cwd は /（残った子が作業
+  # ディレクトリを cwd にしたままにならない）。標準入出力は閉じる（フックの標準出力と標準エラーを開いたままにしない）
   (
     cd / 2>/dev/null
     trap 'kill "$s" 2>/dev/null; exit 0' TERM
-    sleep "$1" &
+    command -p sleep "$1" &
     s=$!
     wait "$s"
     kill -"$2" $$ 2>/dev/null
@@ -421,8 +420,9 @@ guard_deadline_log() {
   # 締め切りに達した事実を、自分のセッションの hook.jsonl に 1 行（bb.hook/1。core/schema の HOOK_LINE の形）で残す。符号は段で決める
   # （window は deny.deadline、canary は pass.deadline、answer は post.deadline）。書くのは組み込みの printf だけ。セッションのフォルダが
   # リンクでないフォルダで、記録が無いかリンクでない通常のファイルのときだけ書く。今の時刻を読めないとき（bash 5 より前の版で date を
-  # 起動できないなど）は書かない。tool_use_id は英数字と _ と - だけの形のときだけ入れる（ほかは null）。elapsed_ms は guard.sh の起動から
-  # の経過（1 秒の粒度）
+  # 起動できないなど）は書かない。tool_use_id は、入力の全体が先頭に収まり（GUARD_COMPLETE）、その綴りが先頭にちょうど 1 回あって入力の最上位
+  # （深さ 1。guard_sid_fallback と同じ骨組みの確かめ）の鍵で、値が英数字と _ と - だけの形のときだけ入れる（ほかは null。tool_input の
+  # 入れ子の同じ名前の鍵の値を書かない）。elapsed_ms は guard.sh の起動からの経過（1 秒の粒度）
   local dir="$GUARD_BASE/control/$GUARD_SID" file code decision tool use=null
   case $GUARD_PHASE in
     window) code=deny.deadline decision=deny ;;
@@ -441,9 +441,19 @@ guard_deadline_log() {
   guard_iso_of "$GUARD_NOW"
   [ -n "$GUARD_TOOL" ] || guard_head_tool
   tool=${GUARD_TOOL:-?}
-  if [[ $GUARD_HEAD != *'"tool_use_id"'*'"tool_use_id"'* ]] && [[ $GUARD_HEAD =~ $GUARD_RE_TOOL_USE_ID ]] &&
+  if [ -n "$GUARD_COMPLETE" ] && [[ $GUARD_HEAD != *'"tool_use_id"'*'"tool_use_id"'* ]] && [[ $GUARD_HEAD =~ $GUARD_RE_TOOL_USE_ID ]] &&
     [ "${#BASH_REMATCH[1]}" -le "$GUARD_TOOL_USE_ID_MAX" ]; then
-    use="\"${BASH_REMATCH[1]}\""
+    use=${BASH_REMATCH[1]}
+    if guard_skeleton "${GUARD_HEAD%%'"tool_use_id"'*}"; then
+      guard_depth_of "$GUARD_SKEL"
+      if [ "$GUARD_DEPTH" -eq 1 ]; then
+        use="\"$use\""
+      else
+        use=null
+      fi
+    else
+      use=null
+    fi
   fi
   { printf '{"at":"%s","code":"%s","command_sha256":null,"decision":"%s","elapsed_ms":%s,"schema":"bb.hook/1","tool":"%s","tool_use_id":%s}\n' \
     "$GUARD_ISO" "$code" "$decision" "$((SECONDS * 1000))" "$tool" "$use" >>"$file"; } 2>/dev/null
@@ -470,7 +480,7 @@ guard_on_deadline() {
     kill "$GUARD_PY_PID" 2>/dev/null
   fi
   if [ -n "$GUARD_ERRD" ]; then
-    rm -rf -- "$GUARD_ERRD" 2>/dev/null
+    command -p rm -rf -- "$GUARD_ERRD" 2>/dev/null
   fi
   guard_deadline_exit
 }
@@ -494,7 +504,7 @@ guard_run_python() {
     tmpd="$GUARD_BASE/control/$GUARD_SID/.guard-tmp.$$.$RANDOM"
     errf="$tmpd/stderr"
     rc=1
-    if guard_plain_dir "$GUARD_BASE/control/$GUARD_SID" && mkdir -- "$tmpd" 2>/dev/null; then
+    if guard_plain_dir "$GUARD_BASE/control/$GUARD_SID" && command -p mkdir -- "$tmpd" 2>/dev/null; then
       GUARD_ERRD=$tmpd
       if { : >"$errf"; } 2>/dev/null && guard_plain_dir "$tmpd" && [ -f "$errf" ] && [ ! -L "$errf" ]; then
         rc=0
@@ -507,12 +517,12 @@ guard_run_python() {
   if [ -n "$errf" ]; then
     {
       printf '%s' "$GUARD_HEAD"
-      cat
+      command -p cat
     } 2>/dev/null | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" --remain "$GUARD_REMAIN" >/dev/null 2>>"$errf" &
   else
     {
       printf '%s' "$GUARD_HEAD"
-      cat
+      command -p cat
     } 2>/dev/null | "$1" -I -B "$GUARD_SCRIPTS_NATIVE/hooks/guard.py" --phase "$2" --sid "$GUARD_SID" --env-flags "$GUARD_FLAGS" --remain "$GUARD_REMAIN" >/dev/null &
   fi
   GUARD_PY_PID=$!
@@ -529,7 +539,7 @@ guard_run_python() {
     content=
     IFS= read -r -d '' content <"$errf"
     [ -z "$content" ] || printf '%s' "$content" >&2
-    rm -rf -- "$tmpd" 2>/dev/null
+    command -p rm -rf -- "$tmpd" 2>/dev/null
     GUARD_ERRF=
     GUARD_ERRD=
   fi
@@ -572,7 +582,7 @@ guard_before_window() {
   [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]] || exit 0
   sha=${BASH_REMATCH[1]}
   # ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない（記録せずに 0）。
-  # 起動する前に、制御面の診断区間の印の対象の実体パスも PATH から除く（guard_tidy_ready）
+  # 起動する前に、制御面の診断区間の印の対象の実体パスも綴りだけで PATH から除く（guard_tidy_ready。python の子のため。cd しない）
   guard_tidy_ready || exit 0
   guard_python_ok "$py" "$cfg" "$sha" || exit 0
   guard_locate || exit 0
@@ -978,11 +988,11 @@ guard_clear_same() {
 guard_now() {
   # 今の時刻（秒）を GUARD_NOW に入れる（読めなければ空）。bash 5 以降は組み込みの EPOCHSECONDS（環境の値と代入で
   # 上書きされない動的な変数。外部の命令を起動しない）を使い、それより前の版だけ date を起動する（bash 3.2・4 の EPOCHSECONDS はただの変数で、
-  # 環境から入り得るので読まない）。呼ぶのは guard_launch_ok の後（date を起動し得るため）
+  # 環境から入り得るので読まない。date は標準の PATH のもの）。呼ぶのは guard_launch_ok の後（date を起動し得るため）
   GUARD_NOW=
   [ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && GUARD_NOW=${EPOCHSECONDS:-}
   if ! [[ $GUARD_NOW =~ $GUARD_RE_EPOCH ]]; then
-    GUARD_NOW=$(date -u +%s 2>/dev/null) || GUARD_NOW=
+    GUARD_NOW=$(command -p date -u +%s 2>/dev/null) || GUARD_NOW=
     [[ $GUARD_NOW =~ $GUARD_RE_EPOCH ]] || GUARD_NOW=
   fi
 }
@@ -996,8 +1006,7 @@ guard_clear_handoff() {
   # リンク・通常のファイルでない・読めない・時刻の無い記録と、置き場所（clear-handoff・ended）がリンクのときの記録は結ぶ（消さない。broken へ
   # 移すのは seal.sh）。今の時刻を読めないときは時間の内として結ぶ。メインのモデルの呼び出し（agent_id の無い、先頭に収まる入力）は止めない。
   # 走査では、時間の 2 倍（GUARD_CLEAR_KEEP_S 秒）より古い、読める通常のファイルの記録を 1 回の rm で消す（一段目の起動が続かないように）。
-  # 外部の命令（date・rm）は guard_launch_ok の後だけ起動し、その前に印の対象の実体パスも PATH から除く（guard_tidy_ready）。止めなければ
-  # 0 で戻る
+  # 外部の命令（標準の PATH の date・rm）は guard_launch_ok の後だけ起動する（guard_tidy_ready）。止めなければ 0 で戻る
   local dir="$GUARD_BASE/$GUARD_CLEAR_DIR/ended" rec content found= want= hit= now= linked= epoch d key proj
   for rec in "$dir"/*.json; do
     if [ -e "$rec" ] || [ -L "$rec" ]; then
@@ -1009,7 +1018,7 @@ guard_clear_handoff() {
   if [ -z "$GUARD_COMPLETE" ] || guard_agent_key; then
     want=1
   fi
-  # bash 5 より前の版の今の時刻は date を起動するので、先に印の対象の実体パスも PATH から除く（guard_tidy_ready）
+  # bash 5 より前の版の今の時刻は date を起動するので、先に外部の命令の前の確かめを済ませる（guard_tidy_ready）
   if guard_launch_ok; then
     if [ "${BASH_VERSINFO[0]:-0}" -ge 5 ] || guard_tidy_ready; then
       guard_now
@@ -1065,7 +1074,7 @@ guard_clear_handoff() {
     fi
   done
   if [ "${#GUARD_CLEAR_OLD[@]}" -gt 0 ] && guard_tidy_ready; then
-    rm -f -- "${GUARD_CLEAR_OLD[@]}" 2>/dev/null
+    command -p rm -f -- "${GUARD_CLEAR_OLD[@]}" 2>/dev/null
   fi
   if [ -n "$want" ] && [ -n "$hit" ]; then
     guard_clear_deny
@@ -1076,12 +1085,12 @@ guard_clear_handoff() {
 guard_tidy_ready() {
   # 片づけ（guard_tidy）・/clear の持ち越しの段・診断区間を始める前の段で、最初の外部の命令（date・mv・rm・sha256sum・python）の前に
   # 1 回だけ: ホームの露出を確かめ（guard_launch_ok。外部の命令の前に環境から bb.sh と同じ集合を消す）、guard_tidy が制御面の診断区間の印
-  # から読んだ対象の実体パスを PATH から除く（guard_safe_path。PATH は guard_main で作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下を
-  # 除いてあるので、ここでは対象の場所だけを渡す。除くだけなので重ねても弱まらない）。起動してよければ 0
+  # から読んだ対象の実体パスを、綴りだけで PATH から除く（guard_path_without。対象の場所へ cd しない。つながらないネットワークの場所でも
+  # 待たない。外部の命令は標準の PATH で引くので、この PATH を使うのは python の子だけ）。起動してよければ 0
   [ -n "$GUARD_TIDY_READY" ] && return 0
   guard_launch_ok || return 1
   if [ "${#GUARD_TIDY_TARGETS[@]}" -gt 0 ]; then
-    guard_safe_path "${GUARD_TIDY_TARGETS[@]}"
+    guard_path_without "${GUARD_TIDY_TARGETS[@]}"
   fi
   GUARD_TIDY_READY=1
   return 0
@@ -1119,20 +1128,20 @@ guard_tidy_marker() {
   if [ -e "$tmp" ] || [ -L "$tmp" ]; then
     return 0
   fi
-  mv -f -- "$m" "$tmp" 2>/dev/null || return 0
+  command -p mv -f -- "$m" "$tmp" 2>/dev/null || return 0
   content=
   if [ -f "$tmp" ] && [ ! -L "$tmp" ]; then
     IFS= read -r -d '' -n "$GUARD_FILE_MAX" content 2>/dev/null <"$tmp"
   fi
   if guard_tidy_marker_dead "$content"; then
-    rm -f -- "$tmp" 2>/dev/null
+    command -p rm -f -- "$tmp" 2>/dev/null
     return 0
   fi
   if [ ! -e "$m" ] && [ ! -L "$m" ]; then
-    mv -f -- "$tmp" "$m" 2>/dev/null
+    command -p mv -f -- "$tmp" "$m" 2>/dev/null
     return 0
   fi
-  rm -f -- "$tmp" 2>/dev/null
+  command -p rm -f -- "$tmp" 2>/dev/null
   return 0
 }
 
@@ -1162,11 +1171,13 @@ guard_tidy() {
   #   セッションでも診断区間の外として扱われ（封印があれば封印のモード。封印は別の記録で、ここでは触れない）、python の段の B01 の掃除
   #   （core/window の sweep）も消す記録。消し方は guard_tidy_marker（移してから読み直す）
   # - 期限切れの pending（pending/*.json。リンクでない通常のファイルで、bb.pending/1 の expires_at が読め、切り捨てた秒より今が後のもの）
+  # - 片づけが途中で終わって残った印の一時の名前（control/*/.window.json.tidy.*。対象の場所を含む）のうち、リンクでない通常のファイルで、
+  #   今の版の印として期限を過ぎたもの（古いもの。seal.sh の seal_tidy_leftovers と同じ規則）
   # 読めない記録・版の違う記録・封印・sealed-ended・再開した印は消さない。今の時刻を読めなければ何もしない。読みは組み込みだけで、
-  # 外部の命令（mv・rm、bash 5 より前の版の date）は、消すものがあるときだけ guard_tidy_ready の後に起動する。印の対象の実体パスは、期限の
-  # 内の印のものも GUARD_TIDY_TARGETS に集める（この段とこの後の段の外部の命令の前に PATH から除く）
+  # 外部の命令（標準の PATH の mv・rm、bash 5 より前の版の date）は、消すものがあるときだけ guard_tidy_ready の後に起動する。印の対象の実体
+  # パスは、期限の内の印のものも GUARD_TIDY_TARGETS に集める（guard_tidy_ready が綴りだけで PATH から除く。python の子のため）
   local m p dir item content value s=$'\001'
-  local -a markers=() pendings=() dead_markers=() dead_pendings=()
+  local -a markers=() pendings=() leftovers=() dead_markers=() dead_pendings=()
   GUARD_TIDY_TARGETS=()
   for m in "$GUARD_BASE"/control/*/window.json; do
     [ -f "$m" ] && [ ! -L "$m" ] || continue
@@ -1198,7 +1209,18 @@ guard_tidy() {
     guard_epoch_of "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}" "${BASH_REMATCH[6]}" || continue
     pendings[${#pendings[@]}]="$GUARD_EPOCH:$p"
   done
-  [ "${#markers[@]}" -gt 0 ] || [ "${#pendings[@]}" -gt 0 ] || return 0
+  if guard_plain_dir "$GUARD_BASE/control"; then
+    for p in "$GUARD_BASE"/control/*/.window.json.tidy.*; do
+      [ -f "$p" ] && [ ! -L "$p" ] || continue
+      guard_plain_dir "${p%/*}" || continue
+      content=
+      IFS= read -r -d '' -n "$GUARD_FILE_MAX" content 2>/dev/null <"$p"
+      if guard_marker_deadline_of "$content"; then
+        leftovers[${#leftovers[@]}]="$GUARD_DEADLINE:$p"
+      fi
+    done
+  fi
+  [ "${#markers[@]}" -gt 0 ] || [ "${#pendings[@]}" -gt 0 ] || [ "${#leftovers[@]}" -gt 0 ] || return 0
   # 今の時刻（bash 5 より前の版は date を起動するので、先に外部の命令の前の確かめを済ませる）
   if [ "${BASH_VERSINFO[0]:-0}" -lt 5 ]; then
     guard_tidy_ready || return 0
@@ -1210,7 +1232,8 @@ guard_tidy() {
       dead_markers[${#dead_markers[@]}]=${item#*:}
     fi
   done
-  for item in "${pendings[@]}"; do
+  # 期限切れの pending と、期限切れの印の一時の名前の残りは、1 回の rm で消す
+  for item in "${pendings[@]}" "${leftovers[@]}"; do
     if [ "$GUARD_NOW" -gt "${item%%:*}" ]; then
       dead_pendings[${#dead_pendings[@]}]=${item#*:}
     fi
@@ -1221,7 +1244,7 @@ guard_tidy() {
     guard_tidy_marker "$m"
   done
   if [ "${#dead_pendings[@]}" -gt 0 ]; then
-    rm -f -- "${dead_pendings[@]}" 2>/dev/null
+    command -p rm -f -- "${dead_pendings[@]}" 2>/dev/null
   fi
   return 0
 }
@@ -1507,7 +1530,7 @@ guard_in_window() {
   fi
   # c 印の bash が読む欄（読めない・欠ける → 封印があれば封印のモード、無ければ診断区間の外）
   guard_marker_fields "$marker" || guard_outside_or_sealed "$GUARD_M_WHY"
-  # 印の対象の実体パスも PATH から除く（最初の外部の命令〔期限の date〕より前）
+  # 印の対象の実体パスも綴りだけで PATH から除く（最初の外部の命令〔期限の date〕より前。python の子のため。対象の場所へ cd しない）
   guard_target_path || guard_deny "診断区間の印の対象の実体パスの綴りを読めません"
   # ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない
   # （date・python も。止める）
@@ -1555,7 +1578,7 @@ guard_post() {
     exit 0
   fi
   guard_marker_fields "$marker" || exit 0
-  # 印の対象の実体パスも PATH から除く（綴りを読めなければ記録せずに 0）
+  # 印の対象の実体パスも綴りだけで PATH から除く（綴りを読めなければ記録せずに 0。対象の場所へ cd しない）
   guard_target_path || exit 0
   # ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない（記録せずに 0）
   guard_launch_ok || exit 0
@@ -1679,22 +1702,23 @@ guard_on_exit() {
   [ -n "$GUARD_WATCH_PID" ] && kill "$GUARD_WATCH_PID" 2>/dev/null
   GUARD_WATCH_PID=
   if [ -n "$GUARD_ERRD" ]; then
-    rm -rf -- "$GUARD_ERRD" 2>/dev/null
+    command -p rm -rf -- "$GUARD_ERRD" 2>/dev/null
     GUARD_ERRD=
   fi
 }
 
 guard_safe_path() {
-  # PATH から空・相対の項目と、引数の場所（入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・
-  # 入力の cwd）の下の項目を除いた値を PATH にする。以後の外部の命令は、この PATH で見つかる絶対パスの実行ファイルだけが動く（作業
-  # ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに置かれた date・rm・sha256sum などを
-  # 見つけない）。根は除く場所にしない（guard_skip_add）。引数の場所は、子のシェルで cd した後の PWD（論理と物理の 2 通り。物理はシンボリック
+  # PATH から空・相対の項目と、引数の場所（入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd。そのセッション自身の場所だけを渡す）の
+  # 下の項目を除いた値を PATH にする。外部の命令は標準の PATH で引く（command -p）ので、この PATH を使うのは python の段の子だけ（作業
+  # ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などの項目を python の子に渡さない）。
+  # 根は除く場所にしない（guard_skip_add）。引数の場所は、子のシェルで cd した後の PWD（論理と物理の 2 通り。物理はシンボリック
   # リンク・macOS の /tmp と /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin の PATH の項目は、端末の PATH を mount の表で変えた綴り
   # 〔%TEMP% の下は /tmp/...、Git の置き場所の下は /usr/...〕なので、その綴りにもなる。MSYS では pwd -W の C:/... の綴りも）をすべての OS で
   # 足して比べる（cwd は変えない。外部の命令を起動しない）。比べた綴りは GUARD_SKIPS に残る。項目が残らなければ GUARD_PATH_NONE にする。
   # 子のシェルは、同じ場所の綴り（guard_under で互いに下にある綴り。区切り・MSYS のドライブの綴り・Windows と macOS の大文字小文字を
-  # そろえたもの）ごとに 1 回だけ起こし、その 1 回の $(…) で論理・物理・MSYS の pwd -W の綴りをまとめて受け取る（guard_cd_spellings）
-  local item out= skip keep seen IFS=:
+  # そろえたもの）ごとに 1 回だけ起こし、その 1 回の $(…) で論理・物理・MSYS の pwd -W の綴りをまとめて受け取る（guard_cd_spellings）。
+  # 対象の場所（診断区間の印の target_realpath）はここに渡さない（guard_path_without で綴りだけを比べる。cd しない）
+  local skip seen
   local -a uniq=()
   GUARD_SKIPS=()
   for skip in "$@"; do
@@ -1715,6 +1739,24 @@ guard_safe_path() {
     uniq[${#uniq[@]}]=$skip
     guard_cd_spellings "$skip"
   done
+  guard_path_filter
+}
+
+guard_path_without() {
+  # 引数の場所（診断区間の印の対象の実体パス）の下の項目を、綴りだけで比べて PATH から除く（cd しない。つながらないネットワークの場所でも
+  # 待たない。区切り・MSYS のドライブの綴り・Windows と macOS の大文字小文字は guard_under がそろえる。根・ホーム・ホームの上は除く場所に
+  # しない）。除くだけなので、guard_safe_path の後に重ねても弱まらない
+  local skip
+  GUARD_SKIPS=()
+  for skip in "$@"; do
+    guard_skip_add "$skip"
+  done
+  guard_path_filter
+}
+
+guard_path_filter() {
+  # PATH から空・相対の項目と、GUARD_SKIPS の場所の下の項目を除いた値を PATH にする（項目が残らなければ GUARD_PATH_NONE）
+  local item out= skip keep IFS=:
   set -f
   for item in $PATH; do
     case $item in
@@ -1768,9 +1810,10 @@ guard_cd_spellings() {
 }
 
 guard_target_path() {
-  # 読んだ診断区間の印（GUARD_CONTENT）の target_realpath（B05 が書く対象の実体パス）を、PATH から除く場所に足して PATH を整え直す（作業
-  # ディレクトリの外にある対象の下の bin・有効にした venv などに置かれた date・sha256sum などを動かさない）。組み込みだけを使う。欄が無い・
-  # null のときは何もしない（B05 の前）。綴りを読めない（\\ と \/ のほかの逃がし）ときは 1（呼び手が止める）
+  # 読んだ診断区間の印（GUARD_CONTENT）の target_realpath（B05 が書く対象の実体パス）の下の項目を、綴りだけで PATH から除く（guard_path_without。
+  # 対象の場所へ cd しない。外部の命令は標準の PATH で引くので、この PATH を使うのは python の段の子だけ。作業ディレクトリの外にある対象の下の
+  # bin・有効にした venv などの項目を python の子に渡さない）。組み込みだけを使う。欄が無い・null のときは何もしない（B05 の前）。綴りを
+  # 読めない（\\ と \/ のほかの逃がし）ときは 1（呼び手が止める）
   local value s=$'\001'
   [[ $GUARD_CONTENT =~ $GUARD_RE_TARGET ]] || return 0
   value=${BASH_REMATCH[1]}
@@ -1781,9 +1824,9 @@ guard_target_path() {
   esac
   value=${value//$s/\\}
   [ -n "$value" ] || return 0
-  # PATH は guard_main で入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下を除いてあるので、ここでは対象の場所だけを渡す
-  # （除くだけなので、重ねても結果は 4 つの場所を一度に渡したときと同じ。子のシェルの cd を増やさない）
-  guard_safe_path "$value"
+  # PATH は guard_main で入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下を除いてあるので、ここでは対象の場所だけを綴りで比べて
+  # 除く（除くだけなので弱まらない。子のシェルを起こさない）
+  guard_path_without "$value"
 }
 
 guard_plain_dir() {
@@ -1840,7 +1883,8 @@ guard_main() {
   # ホームを確かめられなければ、印を探さずに診断区間の外として通す（POSIX で HOME が空のときの今の扱いと同じ）
   guard_home || guard_outside "ホーム（HOME・USERPROFILE）を確かめられません"
   # 最初の外部の命令より前に、PATH から空と相対の項目と、入り口の作業ディレクトリ・
-  # CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（ここまでは bash の組み込みだけを使う）
+  # CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（ここまでは bash の組み込みだけを使う。外部の命令は標準の PATH で引くので、この PATH は
+  # python の段の子に渡す環境の整え。cd するのはそのセッション自身の場所だけ）
   guard_cwd_value
   guard_safe_path "$GUARD_PWD0" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"
   GUARD_BASE="$GUARD_HOME/.claude/.local/plugins/$GUARD_PLUGIN_NAME"

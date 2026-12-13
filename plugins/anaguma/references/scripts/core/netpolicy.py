@@ -10,6 +10,8 @@
 # - 解決後アドレスは全件が範囲の中であることを求め、判定したアドレスに接続する（再解決しない）。リダイレクトを追わない
 # - 上限と予定所要: 1 実行 200 件・間隔（staging 2 秒・local 0.2 秒）・予定所要 = 件数 × 間隔 + 件数 × 1 秒・
 #   540 秒を超える計画は分ける・probe の期限 = 予定所要 + 60 秒（上限 540 秒）・Bash の timeout
+# - TLS の設定の決まり（harden_tls）: 3 つの送信路（probe・intel・refresh）が同じ決まりで作る。Python と同梱の OpenSSL の版で既定が
+#   違うので、証明書の検証の厳しさ・最低の版・暗号の強さを明示する。ssl は import せず、呼び手が自分の ssl のモジュールを渡す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -22,7 +24,7 @@ import os
 import re
 import unicodedata
 
-from core import BBError, jsonio, paths, safe_io
+from core import BBError, hiddenchars, jsonio, paths, safe_io
 
 # 所有確認のトークンの置き場所（定数はここ 1 か所）
 OWNERSHIP_PATH = "/.well-known/security-diagnosis-ownership.txt"
@@ -97,6 +99,8 @@ _V6_TABLE = (
     (_NET("2001::/23"), "other"),
     (_NET("2001:db8::/32"), "other"),
     (_NET("2002::/16"), "other"),
+    # 例示用（RFC 9637。2024 年に割り当て。core/ipspecial の表と 3.14 の ipaddress は公開でないとみなす）
+    (_NET("3fff::/20"), "other"),
     (_NET("2000::/3"), "global"),
 )
 
@@ -209,7 +213,8 @@ def _bad_char(ch):
         return "control"
     if ch.isspace():
         return "space"
-    if unicodedata.category(ch) in ("Cf", "Zl", "Zp", "Zs"):
+    # 書式の文字（Cf）は Python の Unicode の版によらない判定（core/hiddenchars.is_format）
+    if hiddenchars.is_format(ch) or unicodedata.category(ch) in ("Zl", "Zp", "Zs"):
         return "control"
     return None
 
@@ -763,6 +768,55 @@ def intel_destination_ok(url):
     except UrlRejected:
         return False
     return target.scheme == "https" and target.port == 443 and target.host_kind == "name" and target.host in INTEL_HOSTS
+
+
+# ---- TLS の設定の決まり（probe・intel・refresh の送信路が同じ決まりで作る）----
+
+# 暗号の強さの下限（OpenSSL の security level。2 は 112 ビット相当で、RSA と DH の鍵は 2048 ビット以上・楕円曲線の鍵は 224 ビット
+# 以上・SHA-1 の署名を使わない）。3.10 からの Python の既定と同じ
+TLS_SECURITY_LEVEL = 2
+# TLS 1.2 までの暗号の選び方（3.10 からの Python の既定と同じ。前方秘匿のある ECDHE・DHE と AES・ChaCha20 だけで、SHA-1 の MAC・
+# DSA の認証・CCM を除く）。TLS 1.3 の暗号は、どの版も OpenSSL の既定（AES-GCM と ChaCha20 の 3 つ）で、ここでは変えない
+TLS_CIPHERS = "ECDH+AESGCM:ECDH+CHACHA20:ECDH+AES:DHE+AES:!aNULL:!eNULL:!aDSS:!SHA1:!AESCCM"
+# OpenSSL の値。ssl の定数は版で有無が違う（VERIFY_X509_PARTIAL_CHAIN は 3.10 から、OP_LEGACY_SERVER_CONNECT は 3.12 から）ので
+# 値で持ち、定数のある版では試験が一致を確かめる
+X509_STRICT = 0x20  # ssl.VERIFY_X509_STRICT（壊れた形の証明書を許す回避を使わない）
+X509_PARTIAL_CHAIN = 0x80000  # ssl.VERIFY_X509_PARTIAL_CHAIN（信頼の置き場所の自己署名でない証明書も信頼の起点にする）
+LEGACY_SERVER_CONNECT = 0x4  # ssl.OP_LEGACY_SERVER_CONNECT（安全な再ネゴシエーション〔RFC 5746〕に対応しないサーバにつなぐ）
+
+
+def _tls12_ciphers(context):
+    """TLS 1.2 までの暗号の名前（優先の順）。TLS 1.3 の暗号は set_ciphers で変わらないので除く"""
+    return [item.get("name") for item in context.get_ciphers() if isinstance(item, dict) and item.get("protocol") != "TLSv1.3"]
+
+
+def harden_tls(context, ssl_module):
+    """クライアントの TLS の設定（ssl.create_default_context の結果）を、Python と OpenSSL の版によらない決まりにそろえて返す。
+    動いている版の既定（3.14 の既定〔OpenSSL 3〕を含む）より緩くしない。ssl_module は呼び手の ssl（このモジュールは import しない）
+    - 証明書: 名前の確かめと検証を必須にし、X509_STRICT を足す（3.13 からの既定。3.12 までの既定には無い）。X509_PARTIAL_CHAIN は
+      外す（3.13 からの既定には入る）。信頼の起点を、信頼の置き場所の自己署名の証明書に限るため。Windows の既定の読み込みは中間の CA
+      の置き場所も読むので、付けると、そこにある中間の証明書だけで検証が通る。送る先は、固定の公開の照会先・点検先と、利用者の検証
+      環境（範囲で CA のファイルを指定する手段は無い）で、検証が通らなければ送らない
+    - 最低の版は TLS 1.2（今の最低がそれより高ければ下げない）。LEGACY_SERVER_CONNECT を外す（OpenSSL 3 の既定。1.1.1 は付ける）
+    - 暗号: security level は 2 以上（3.10 からは今の値を読み、それより高ければ下げない。3.9 は読めないので 2）。TLS 1.2 までの暗号は
+      TLS_CIPHERS と今の一覧の積（今の一覧に無いものを足さない）。積が空なら ValueError（呼び手は送らない）"""
+    context.check_hostname = True
+    context.verify_mode = ssl_module.CERT_REQUIRED
+    tls12 = ssl_module.TLSVersion.TLSv1_2
+    if context.minimum_version < tls12:
+        context.minimum_version = tls12
+    context.verify_flags = (int(context.verify_flags) | X509_STRICT) & ~X509_PARTIAL_CHAIN
+    context.options = int(context.options) & ~LEGACY_SERVER_CONNECT
+    level = getattr(context, "security_level", None)
+    if isinstance(level, bool) or not isinstance(level, int) or level < TLS_SECURITY_LEVEL:
+        level = TLS_SECURITY_LEVEL
+    before = set(_tls12_ciphers(context))
+    context.set_ciphers("@SECLEVEL=%d:%s" % (level, TLS_CIPHERS))
+    chosen = [name for name in _tls12_ciphers(context) if name in before]
+    if not chosen:
+        raise ValueError("使える暗号がありません")
+    context.set_ciphers("@SECLEVEL=%d:%s" % (level, ":".join(chosen)))
+    return context
 
 
 # ---- 上限と予定所要 ----

@@ -10,8 +10,11 @@ sys.stderr.reconfigure(encoding="utf-8")
 import io
 import json
 import os
+import re
 import shutil
+import subprocess
 import tempfile
+import time
 import unittest
 from datetime import datetime, timezone
 from unittest import mock
@@ -20,13 +23,18 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
+if _TESTS not in sys.path:
+    sys.path[:0] = [_TESTS]
 
-from core import BBError, fixedtext, jsonio, paths, reasons, registry, safe_io, schema, window  # noqa: E402
+from core import BBError, envpolicy, fixedtext, jsonio, paths, reasons, registry, safe_io, schema, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from entry import dispatch  # noqa: E402
+from test_entry_bbsh import BASH  # noqa: E402  （Git Bash か POSIX の bash の探し方は bb.sh の試験と同じ）
 
 RUN = "r20261123T010203Z-1a2b3c4d"
 CLI = os.path.join(_SCRIPTS, "entry", "cli.py")
+# 残った封印の数え方の写しの元（B01 の数え方と表示の文を突き合わせる）
+SEAL_SH = os.path.join(_SCRIPTS, "hooks", "seal.sh")
 # write_canary の欄を除く印（古い形の記録を作る）
 DROP = object()
 TEXTS = fixedtext.FixedTexts({"FT-SC1": "最初の 1 行目", "FT-SC2": "最初の 2 行目", "FT-L": "提出前の確認"})
@@ -35,6 +43,31 @@ BOOK = reasons.ReasonBook(
      {"code": "SURFACE_UNSUPPORTED", "group": None, "order": None, "stage": "run", "since": "0.1.0", "what": "sw", "impact": "si", "next": "sn",
       "details": [{"id": "remote", "label": "r"}, {"id": "entrypoint", "label": "e"}]}]
 )
+
+
+def make_dir_link(target, link):
+    """フォルダのリンクを作る（シンボリックリンク。作れない Windows は junction）。作れたら種類、作れなければ None"""
+    try:
+        os.symlink(target, link, target_is_directory=True)
+        return "symlink"
+    except (OSError, NotImplementedError, AttributeError):
+        pass
+    if os.name == "nt":
+        try:
+            import _winapi
+            _winapi.CreateJunction(target, link)
+            return "junction"
+        except (OSError, ImportError, AttributeError):
+            return None
+    return None
+
+
+def remove_dir_link(link):
+    """make_dir_link のリンクだけを外す（先の中身には触れない）"""
+    try:
+        os.unlink(link)
+    except OSError:
+        os.rmdir(link)
 
 
 class Clock(object):
@@ -181,6 +214,383 @@ class SessionStart(SessionBase):
         self.assertEqual(env["data"]["leftover_work"], 1)
         self.assertEqual(window.read_pending(self.deps, stale_nonce)[1], window.STATUS_MISSING)
         self.assertTrue(any("残った作業フォルダが 1 件" in line for line in env["display"]))
+
+
+class LeftoverSeals(SessionBase):
+    """B01 の表示の、ほかのセッションの残った封印の件数と外し方の案内（seal.sh の起動の知らせと同じ数え方。session_id とパスは出さない）。
+    数えないのは、診断区間の印がある・続きのセッションの封印の carried_from が指す（/clear の前）・封印を置いてから 8 時間の内・会話の記録の
+    更新が 8 時間の内のセッション（開いたままかもしれない）。リンクの先へは行かず、会話の記録を確かめられない（CLAUDE_CONFIG_DIR が使えない
+    綴り・リンク）ときは数えない側に倒す"""
+
+    OLD = dispatch.LEFTOVER_SEAL_RECENT_S + 600
+    NEW = 600
+
+    def sid(self, number):
+        return "11111111-aaaa-4aaa-8aaa-%012d" % number
+
+    def seal(self, number, age=OLD, carried_from=None, body=None):
+        folder = os.path.join(paths.control_dir(self.deps), self.sid(number))
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "seal.json")
+        record = {"created_at": "2026-11-21T00:00:00.000Z", "run_id": RUN, "schema": "bb.seal/1", "session_id": self.sid(number)}
+        if carried_from is not None:
+            record["carried_from"] = self.sid(carried_from)
+        with open(path, "wb") as handle:
+            handle.write(jsonio.jsonl_line(record) if body is None else body)
+        self.age(path, age)
+        return path
+
+    def age(self, path, seconds):
+        stamp = self.clock.t - seconds
+        os.utime(path, (stamp, stamp))
+
+    def log(self, number, age, root=None):
+        """会話の記録（<ホーム>/.claude/projects/<フォルダ>/<sid>.jsonl。root を渡すとその下の projects）"""
+        base = root or os.path.join(self.tmp, "home", ".claude")
+        path = os.path.join(base, "projects", "C--work-project", self.sid(number) + ".jsonl")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(b"{}\n")
+        self.age(path, age)
+        return path
+
+    def line(self, count):
+        return dispatch.LEFTOVER_SEALS_MESSAGE % count
+
+    def test_no_seal_no_line(self):
+        env = self.start()
+        self.assertEqual(env["data"]["leftover_seals"], 0)
+        self.assertFalse(any("ほかのセッションの封印" in line for line in env["display"]))
+
+    def test_old_seal_is_counted_without_ids_or_paths(self):
+        self.seal(1)
+        env = self.start()
+        self.assertEqual(env["data"]["leftover_seals"], 1)
+        self.assertIn(self.line(1), env["display"])
+        line = self.line(1)
+        for hidden in (self.sid(1), self.tmp, safe_io.to_slash(self.tmp), "control", "seal.json"):
+            self.assertNotIn(hidden, line)
+        self.assertIn("references/ops/incident.md の 4 章の先頭", line)
+        self.assertIn("Git Bash", line)
+        # 封筒の秘匿の検査（report/mask の mask_text）を通しても変わらない（件数のほかに値を入れない固定の文）
+        self.assertEqual(dispatch._load_sanitizer()(line), line)
+
+    def test_rows(self):
+        # 1: 数える（古い封印）・2: 診断区間の印がある・3: 続きのセッション 4 の封印の carried_from が指す（4 も古いので数える）・
+        # 5: 封印を置いてから 8 時間の内・6: 会話の記録の更新が 8 時間の内・7: 会話の記録が古い（数える）・8: 封印の場所がフォルダ
+        # （壊れた記録も数える）・9: 中の session_id が違う封印の carried_from は効かない（10 を数える）・11: 自分を指す carried_from は
+        # 効かない（数える）・名前が session_id の形でないフォルダ: 封印は数え、会話の記録は見ず、その carried_from も効かない（12 を数える）
+        # （seal.sh の seal_leftover_scan・seal_chain_scan・seal_talk_recent と同じ）
+        self.seal(11, carried_from=11)
+        odd = os.path.join(paths.control_dir(self.deps), "odd name")
+        os.makedirs(odd)
+        with open(os.path.join(odd, "seal.json"), "wb") as handle:
+            handle.write(b'{"carried_from":"%s","session_id":"odd name"}\n' % self.sid(12).encode("ascii"))
+        self.age(os.path.join(odd, "seal.json"), self.OLD)
+        odd_log = os.path.join(self.tmp, "home", ".claude", "projects", "C--work-project", "odd name.jsonl")
+        os.makedirs(os.path.dirname(odd_log), exist_ok=True)
+        with open(odd_log, "wb") as handle:
+            handle.write(b"{}\n")
+        self.age(odd_log, self.NEW)
+        self.seal(12)
+        self.seal(1)
+        self.seal(2)
+        self.write_window_marker(2)
+        self.seal(3)
+        self.seal(4, carried_from=3)
+        self.seal(5, age=self.NEW)
+        self.seal(6)
+        self.log(6, self.NEW)
+        self.seal(7)
+        self.log(7, self.OLD)
+        folder = os.path.join(paths.control_dir(self.deps), self.sid(8), "seal.json")
+        os.makedirs(folder)
+        self.age(folder, self.OLD)
+        self.seal(10)
+        self.seal(9, body=b'{"carried_from":"%s","session_id":"someone-else"}\n' % self.sid(10).encode("ascii"))
+        # 1・4・7・8・9・10・11・12・名前の形の違うフォルダの 9 件（2・3・5・6 は数えない）
+        self.assertEqual(dispatch.leftover_seals(self.deps), 9)
+        env = self.start()
+        self.assertEqual((env["data"]["leftover_seals"], env["display"][-1]), (9, self.line(9)))
+
+    def write_window_marker(self, number):
+        """期限の内の診断区間の印（B01 の片づけ〔window.sweep〕が消さない形。壊れた・期限切れの印は片づけた後に数える）"""
+        other = "r20261121T000000Z-0b0b0b0b"
+        root = safe_io.to_slash(self.tmp)
+        venv = {"python": root + "/venv/Scripts/python.exe", "pyvenv_cfg": root + "/venv/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
+        work = {name: safe_io.to_slash(os.path.join(self.tmp, "w", name)) for name in ("root", "inbox", "workspace")}
+        capability = {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": None}
+        window.create_window(self.deps, self.sid(number), other, "audit", venv, root + "/plugin/references/scripts/entry/bb.sh", work, capability)
+
+    def test_broken_window_marker_is_swept_first(self):
+        # B01 は、壊れた・期限切れの診断区間の印を片づけて（window.sweep）から数える（片づけた印は開いたままの手がかりにしない）
+        self.seal(1)
+        with open(os.path.join(paths.control_dir(self.deps), self.sid(1), "window.json"), "wb") as handle:
+            handle.write(b"{}\n")
+        self.assertEqual(dispatch.leftover_seals(self.deps), 0)
+        env = self.start()
+        self.assertEqual(env["data"]["leftover_seals"], 1)
+        self.assertIn(self.line(1), env["display"])
+
+    def test_claude_config_dir_logs(self):
+        # CLAUDE_CONFIG_DIR が絶対パスなら、その projects の会話の記録の更新も見る。値があっても使えない（相対・ネットワークや装置の場所の
+        # 綴り）ときは、その場所に触れず、会話の記録を確かめられないので数えない（数えない側。空の値は無いのと同じ）
+        self.seal(1)
+        config = os.path.join(self.tmp, "config-dir")
+        self.log(1, self.NEW, root=config)
+        self.assertEqual(dispatch.leftover_seals(self.deps), 1)
+        self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": config})), 0)
+        self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": ""})), 1)
+        self.log(1, self.OLD, root=config)
+        self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": config})), 1)
+        self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": os.path.join(self.tmp, "no-such-dir")})), 1)
+        real_listdir = os.listdir
+
+        def no_network(path):
+            spelled = os.fspath(path).replace("\\", "/")
+            self.assertFalse(spelled.startswith("//"), spelled)
+            return real_listdir(path)
+
+        for value in ("config-dir", "\\\\nohost.invalid\\share\\cfg", "//nohost.invalid/share/cfg", "\\\\?\\UNC\\nohost.invalid\\share"):
+            with self.subTest(value=value):
+                deps = self.deps.replace(env={"CLAUDE_CONFIG_DIR": value})
+                self.assertIsNone(dispatch._projects_dirs(deps))
+                with mock.patch("os.listdir", side_effect=no_network):
+                    self.assertEqual(dispatch.leftover_seals(deps), 0)
+
+    def test_home_spelling_is_not_resolved(self):
+        # 会話の記録は、ホーム側の基点の綴り（リンクを解かない）から求めたホームの .claude/projects で探す（~/.claude がリンクでも、
+        # seal.sh の SEAL_HOME と同じ場所）
+        real = os.path.join(self.tmp, "dotfiles-claude")
+        os.makedirs(real)
+        home = os.path.join(self.tmp, "home2")
+        os.makedirs(home)
+        if make_dir_link(real, os.path.join(home, ".claude")) is None:
+            self.skipTest("フォルダのリンクを作れない")
+        deps = self.deps.replace(home_base=os.path.join(home, ".claude", ".local", "plugins", "anaguma"))
+        folder = os.path.join(paths.control_dir(deps), self.sid(1))
+        os.makedirs(folder)
+        seal = os.path.join(folder, "seal.json")
+        with open(seal, "wb") as handle:
+            handle.write(jsonio.jsonl_line({"created_at": "2026-11-21T00:00:00.000Z", "run_id": RUN, "schema": "bb.seal/1", "session_id": self.sid(1)}))
+        self.age(seal, self.OLD)
+        self.assertEqual(dispatch.leftover_seals(deps), 1)
+        self.log(1, self.NEW, root=os.path.join(home, ".claude"))
+        self.assertEqual(dispatch.leftover_seals(deps), 0)
+
+    def test_links_are_not_followed(self):
+        # リンクの先へは行かない。会話の記録の projects か、その下のフォルダか記録がリンク・projects がフォルダでない・記録が通常のファイルで
+        # ない（確かめられない）なら、開いたままかもしれないので数えない。control の下のリンクのセッションのフォルダと封印は、中を見ずに数えない
+        # 記録の物とリンクの先の時刻は古くする（たどって時刻を比べる形なら数えてしまう）
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(elsewhere)
+        self.age(elsewhere, self.OLD)
+        self.seal(1)
+        project = os.path.dirname(self.log(2, self.OLD))
+        projects = os.path.dirname(project)
+        self.assertEqual(dispatch.leftover_seals(self.deps), 1)
+        with self.subTest(row="projects_is_a_link_or_a_file"):
+            moved = projects + "-real"
+            os.rename(projects, moved)
+            if make_dir_link(moved, projects) is None:
+                os.rename(moved, projects)
+                self.skipTest("フォルダのリンクを作れない")
+            self.assertIsNone(dispatch._log_folders(dispatch._projects_dirs(self.deps)))
+            self.assertEqual(dispatch.leftover_seals(self.deps), 0)
+            remove_dir_link(projects)
+            with open(projects, "wb") as handle:
+                handle.write(b"")
+            self.assertEqual(dispatch.leftover_seals(self.deps), 0)
+            os.remove(projects)
+            os.rename(moved, projects)
+            self.assertEqual(dispatch.leftover_seals(self.deps), 1)
+        with self.subTest(row="seal_is_a_link"):
+            target = os.path.join(self.tmp, "seal-target")
+            os.makedirs(target)
+            self.age(target, self.OLD)
+            os.makedirs(os.path.join(paths.control_dir(self.deps), self.sid(4)))
+            if make_dir_link(target, os.path.join(paths.control_dir(self.deps), self.sid(4), "seal.json")) is None:
+                self.skipTest("フォルダのリンクを作れない")
+            self.assertEqual(dispatch.leftover_seals(self.deps), 1)
+        with self.subTest(row="log_is_a_folder"):
+            os.makedirs(os.path.join(project, self.sid(1) + ".jsonl"))
+            self.age(os.path.join(project, self.sid(1) + ".jsonl"), self.OLD)
+            self.assertEqual(dispatch.leftover_seals(self.deps), 0)
+            os.rmdir(os.path.join(project, self.sid(1) + ".jsonl"))
+            self.assertEqual(dispatch.leftover_seals(self.deps), 1)
+        with self.subTest(row="log_is_a_link"):
+            if make_dir_link(elsewhere, os.path.join(project, self.sid(1) + ".jsonl")) is None:
+                self.skipTest("フォルダのリンクを作れない")
+            self.assertEqual(dispatch.leftover_seals(self.deps), 0)
+            remove_dir_link(os.path.join(project, self.sid(1) + ".jsonl"))
+            self.assertEqual(dispatch.leftover_seals(self.deps), 1)
+        with self.subTest(row="project_is_a_link"):
+            linked = os.path.join(os.path.dirname(project), "C--linked")
+            if make_dir_link(elsewhere, linked) is None:
+                self.skipTest("フォルダのリンクを作れない")
+            self.assertIsNone(dispatch._log_folders(dispatch._projects_dirs(self.deps)))
+            self.assertEqual(dispatch.leftover_seals(self.deps), 0)
+            remove_dir_link(linked)
+            self.assertEqual(dispatch.leftover_seals(self.deps), 1)
+        with self.subTest(row="session_folder_is_a_link"):
+            target = os.path.join(self.tmp, "sealed-elsewhere")
+            os.makedirs(target)
+            with open(os.path.join(target, "seal.json"), "wb") as handle:
+                handle.write(b"{}\n")
+            self.age(os.path.join(target, "seal.json"), self.OLD)
+            if make_dir_link(target, os.path.join(paths.control_dir(self.deps), self.sid(3))) is None:
+                self.skipTest("フォルダのリンクを作れない")
+            self.assertEqual(dispatch.leftover_seals(self.deps), 1)
+
+    def test_unreadable_projects_are_not_counted(self):
+        # 会話の記録の場所（projects）を読めないときは、どのセッションの会話の記録も確かめられないので数えない（B01 は表示を足さずに開始を続ける）。
+        # 名前が session_id の形でないフォルダの封印は、会話の記録を見ないので数える（seal.sh の seal_talk_roots・seal_talk_recent と同じ）
+        self.log(1, self.OLD)
+        self.seal(1)
+        odd = os.path.join(paths.control_dir(self.deps), "odd name")
+        os.makedirs(odd)
+        with open(os.path.join(odd, "seal.json"), "wb") as handle:
+            handle.write(b"{}\n")
+        self.age(os.path.join(odd, "seal.json"), self.OLD)
+        real_listdir = os.listdir
+
+        def denied(path):
+            if os.path.basename(os.path.normpath(os.fspath(path))) == "projects":
+                raise PermissionError(13, "denied")
+            return real_listdir(path)
+
+        self.assertEqual(dispatch.leftover_seals(self.deps), 2)
+        with mock.patch("os.listdir", side_effect=denied):
+            self.assertIsNone(dispatch._log_folders(dispatch._projects_dirs(self.deps)))
+            self.assertEqual(dispatch.leftover_seals(self.deps), 1)
+            env = self.start()
+        self.assertEqual((env["exit"], env["data"]["leftover_seals"], env["display"][-1]), (0, 1, self.line(1)))
+
+    def test_same_rules_as_seal_sh(self):
+        # 数え方の定数・正規表現と、表示の括弧の中の文と案内は、seal.sh の起動の知らせ（seal_leftover_scan・seal_leftover_notice）と同じ
+        with open(SEAL_SH, encoding="utf-8") as handle:
+            text = handle.read()
+
+        def seal_value(name):
+            found = re.search(r"^%s=(?:'([^']*)'|(\S+))$" % name, text, re.M)
+            self.assertIsNotNone(found, name)
+            return found.group(1) if found.group(1) is not None else found.group(2)
+
+        self.assertEqual(int(seal_value("SEAL_RECENT_S")), dispatch.LEFTOVER_SEAL_RECENT_S)
+        self.assertEqual(int(seal_value("SEAL_FILE_MAX")), dispatch._SEAL_READ_MAX)
+        self.assertEqual(seal_value("SEAL_RE_SID_NAME"), dispatch._SID_NAME.pattern)
+        self.assertEqual(seal_value("SEAL_RE_CARRIED"), dispatch._CARRIED_FROM.pattern)
+        self.assertEqual(dispatch.LEFTOVER_SEAL_RECENT_S, 8 * 3600)
+        notice = re.search(r'seal_message "ほかのセッションの封印が \$SEAL_LEFT 件残っています(（[^"]*?）)。(診断中か[^"]*?で) \$how"', text)
+        self.assertIsNotNone(notice)
+        ours = re.match(r"ほかのセッションの封印が %d 件残っています(（.*?）)。(診断中か.*?で)外せます（手順はプラグインの references/ops/incident\.md の "
+                        r"4 章の先頭）$", dispatch.LEFTOVER_SEALS_MESSAGE)
+        self.assertIsNotNone(ours)
+        self.assertEqual(ours.groups(), notice.groups())
+        self.assertIn("8 時間", ours.group(1))
+
+    def seal_sh_count(self, config=None):
+        """seal.sh の seal_leftover_scan（起動の知らせの数え方。自分の session_id は無い形）で、同じ制御面の記録を数えた件数。config は
+        CLAUDE_CONFIG_DIR の値（None は無し）"""
+        script = ('source "$1" --source-only || exit 3\nSEAL_BASE=$2\nSEAL_HOME=$3\nSEAL_SID=\nseal_leftover_scan\nseal_ref_drop\n'
+                  'printf "%s\\n" "$SEAL_LEFT"\n')
+        env = envpolicy.child_env()
+        env["TMP"] = env["TEMP"] = tempfile.gettempdir()
+        if config is not None:
+            env["CLAUDE_CONFIG_DIR"] = config
+        done = subprocess.run([BASH, "-c", script, "bash", safe_io.to_slash(SEAL_SH), safe_io.to_slash(paths.home_base(self.deps)),
+                               safe_io.to_slash(os.path.join(self.tmp, "home"))],
+                              env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual([name for name in os.listdir(paths.home_base(self.deps)) if name.startswith(".seal-ref.")], [])
+        return int(done.stdout.strip())
+
+    def both_counts(self, config=None):
+        """(seal.sh の件数, B01 の件数)"""
+        deps = self.deps if config is None else self.deps.replace(env={"CLAUDE_CONFIG_DIR": config})
+        return self.seal_sh_count(config), dispatch.leftover_seals(deps)
+
+    @unittest.skipIf(BASH is None, "bash が見つからない")
+    def test_counts_like_seal_sh(self):
+        # 同じ制御面の記録を、seal.sh の seal_leftover_scan と B01 で数え、同じ件数になる（test_rows の行。時刻は今の時刻を使う）
+        self.clock.t = time.time()
+        self.test_rows()
+        self.assertEqual(self.both_counts(), (9, 9))
+
+    @unittest.skipIf(BASH is None, "bash が見つからない")
+    def test_unsure_rows_like_seal_sh(self):
+        # 確かめられない記録（リンク・通常のファイルでない会話の記録・使えない CLAUDE_CONFIG_DIR）も、seal.sh と B01 で同じ数え方（数えない側）
+        self.clock.t = time.time()
+        self.seal(1)
+        self.seal(2)
+        project = os.path.dirname(self.log(2, self.OLD))
+        odd = os.path.join(paths.control_dir(self.deps), "odd name")
+        os.makedirs(odd)
+        with open(os.path.join(odd, "seal.json"), "wb") as handle:
+            handle.write(b"{}\n")
+        self.age(os.path.join(odd, "seal.json"), self.OLD)
+        self.assertEqual(self.both_counts(), (3, 3))
+        # 使えない CLAUDE_CONFIG_DIR（相対・ネットワークの場所）は、session_id の形の名前の封印をどれも数えない（名前の形の違う封印だけ数える）
+        for value in ("config-dir", "//nohost.invalid/share/cfg"):
+            with self.subTest(config=value):
+                self.assertEqual(self.both_counts(value), (1, 1))
+        # 行ごとに確かめられない記録を足していく（前の行の記録は残す）。リンクの先の時刻は古い
+        self.seal(5)
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(os.path.join(elsewhere, "seal.json"))
+        self.age(os.path.join(elsewhere, "seal.json"), self.OLD)
+        self.age(elsewhere, self.OLD)
+        control = paths.control_dir(self.deps)
+        rows = (
+            ("log_is_a_folder", lambda: os.makedirs(os.path.join(project, self.sid(1) + ".jsonl")) or "folder", 3),
+            ("log_is_a_link", lambda: make_dir_link(elsewhere, os.path.join(project, self.sid(5) + ".jsonl")), 2),
+            ("session_folder_is_a_link", lambda: make_dir_link(elsewhere, os.path.join(control, self.sid(3))), 2),
+            ("seal_is_a_link", lambda: (os.makedirs(os.path.join(control, self.sid(4))),
+                                        make_dir_link(elsewhere, os.path.join(control, self.sid(4), "seal.json")))[-1], 2),
+            ("project_is_a_link", lambda: make_dir_link(elsewhere, os.path.join(os.path.dirname(project), "C--linked")), 1),
+        )
+        for name, make, expected in rows:
+            with self.subTest(row=name):
+                if make() is None:
+                    self.skipTest("フォルダのリンクを作れない")
+                self.assertEqual(self.both_counts(), (expected, expected))
+
+    def test_config_dir_is_read_only_here(self):
+        # CLAUDE_CONFIG_DIR を読むのは、B01 の会話の記録の場所（_projects_dirs）だけ（envpolicy の注記の範囲）。python のほかの場所は名前を
+        # 持たない（envpolicy の許可名のほかは、lint の表〔checks/〕と試験だけ）
+        found = []
+        for folder, dirs, files in os.walk(_SCRIPTS):
+            dirs[:] = [name for name in dirs if name not in ("tests", "checks", "__pycache__")]
+            for name in files:
+                if name.endswith(".py"):
+                    path = os.path.join(folder, name)
+                    with open(path, encoding="utf-8") as handle:
+                        if "CLAUDE_CONFIG_DIR" in handle.read():
+                            found.append(safe_io.to_slash(os.path.relpath(path, _SCRIPTS)))
+        self.assertEqual(sorted(found), ["core/envpolicy.py", "entry/dispatch.py"])
+        with open(os.path.join(_SCRIPTS, "entry", "dispatch.py"), encoding="utf-8") as handle:
+            text = handle.read()
+        self.assertEqual(text.count('envpolicy.get("CLAUDE_CONFIG_DIR"'), 1)
+        body = text[text.index("\ndef _projects_dirs("):]
+        body = body[: body.index("\ndef ", 1)]
+        self.assertIn('envpolicy.get("CLAUDE_CONFIG_DIR", deps.env)', body)
+
+    def test_selftest_does_not_count(self):
+        # 自己試験の実行では数えない。参照資料の点検（refresh）の開始では、診断と同じく数えて出す
+        self.seal(1)
+        env = self.start("selftest")
+        self.assertEqual(env["data"]["leftover_seals"], 0)
+        self.assertNotIn(self.line(1), env["display"])
+        env = self.start("refresh")
+        self.assertEqual((env["data"]["leftover_seals"], env["display"]), (1, [self.line(1)]))
+
+    def test_counting_failure_does_not_stop_the_start(self):
+        self.seal(1)
+        err = io.StringIO()
+        with mock.patch.object(dispatch, "leftover_seals", side_effect=OSError("x")), mock.patch("sys.stderr", err):
+            env = self.start()
+        self.assertEqual((env["exit"], env["data"]["leftover_seals"]), (0, 0))
+        self.assertIn("残った封印を数えられませんでした: OSError", err.getvalue())
 
 
 class CanaryCheck(SessionBase):

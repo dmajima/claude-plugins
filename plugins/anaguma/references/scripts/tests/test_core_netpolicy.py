@@ -253,5 +253,63 @@ class UnitsTable(unittest.TestCase):
         self.assertEqual(netpolicy.OWNERSHIP_PATH, "/.well-known/security-diagnosis-ownership.txt")
 
 
+def _table_points():
+    """宛先の区分の表と 3.14 の ipaddress の判定の写し（tests/test_core_ipspecial.py の REF）の範囲の境目で分けた区間の先頭
+    （IPv6 は射影の範囲を除き、射影は IPv4 の区間で見る）。区分はどちらも範囲の所属だけで決まり、区間の中では変わらない"""
+    import test_core_ipspecial as tip
+
+    points = []
+    mapped = ipaddress.ip_network(tip.MAPPED_V6)
+    for version, table in ((4, netpolicy._V4_TABLE), (6, netpolicy._V6_TABLE)):
+        networks = [network for network, _kind in table] + tip.REF.networks(version) + ([mapped] if version == 6 else [])
+        top = 2 ** (32 if version == 4 else 128)
+        starts = {0}
+        for network in networks:
+            starts.add(int(network.network_address))
+            end = int(network.broadcast_address) + 1
+            if end < top:
+                starts.add(end)
+        make = ipaddress.IPv4Address if version == 4 else ipaddress.IPv6Address
+        points.extend(make(value) for value in sorted(starts) if version == 4 or make(value) not in mapped)
+    return points + [tip.mapped_of(point) for point in points if point.version == 4], tip
+
+
+class AddressKindsNotLaxer(unittest.TestCase):
+    def test_not_laxer_than_314(self):
+        # 送ってよい区分（global・private・loopback）は、3.14 の ipaddress の判定でも同じ側（global は公開のユニキャスト、private と
+        # loopback は公開でない）。Python の版によらない明示の表なので、3.9 でも同じ写しと比べる
+        points, tip = _table_points()
+        self.assertGreater(len(points), 100)
+        for point in points:
+            kind = netpolicy.address_kind(point)
+            with self.subTest(point=str(point), kind=kind):
+                if kind == "global":
+                    self.assertTrue(tip.REF.is_global(point) and not tip.REF.is_multicast(point))
+                elif kind in ("private", "loopback"):
+                    self.assertFalse(tip.REF.is_global(point))
+                else:
+                    self.assertIn(kind, netpolicy.ALWAYS_DENY_KINDS)
+
+    def test_documentation_prefix_3fff(self):
+        # 例示用の 3fff::/20（RFC 9637）は、公開のユニキャストの /3 の範囲の中でも送らない（前は global に入り、3.14 の判定より緩かった）
+        import test_core_ipspecial as tip
+
+        for value in ("3fff::1", "3fff:fff:ffff:ffff:ffff:ffff:ffff:ffff"):
+            with self.subTest(value=value):
+                self.assertEqual(netpolicy.address_kind(value), "other")
+                self.assertEqual(netpolicy.cidr_problem(value + "/128"), "cidr_denied_kind")
+        self.assertEqual(netpolicy.cidr_problem("3fff::/20"), "cidr_denied_kind")
+        # 範囲のすぐ外は今までどおり global
+        self.assertEqual(netpolicy.address_kind(tip.ip("3fff;1000;;1")), "global")
+
+    def test_format_characters_on_every_version(self):
+        # Unicode 13.0 の後に Cf に入った文字（3.9 では未割り当て）も、版によらず宛先の制御文字として断る（core/hiddenchars.is_format）
+        for code in (0x0890, 0x0891, 0x13439, 0x1343F, 0x200B, 0x00AD):
+            with self.subTest(code=hex(code)):
+                with self.assertRaises(netpolicy.UrlRejected) as caught:
+                    netpolicy.parse_url("https://staging.example.com/a" + chr(code))
+                self.assertEqual(caught.exception.detail, "control")
+
+
 if __name__ == "__main__":
     unittest.main()

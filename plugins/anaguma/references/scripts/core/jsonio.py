@@ -12,6 +12,9 @@ import re
 from datetime import datetime, timezone
 
 ZERO_HASH = "0" * 64
+# JSON の整数の桁数の上限（符号を除く）。3.11 からの int と文字列の変換の既定の上限と同じ値。3.9.13 までは上限が無く、長い数字の
+# 変換に桁数の 2 乗の時間がかかるので、json.loads に parse_int を渡して明示し、Python の版によらず同じに断る
+MAX_INT_DIGITS = 4300
 TIME_RE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z"
 DATE_RE = r"[0-9]{4}-[0-9]{2}-[0-9]{2}"
 _TIME = re.compile(TIME_RE)
@@ -59,8 +62,16 @@ def _no_duplicates(pairs):
     return result
 
 
+def parse_int(text):
+    """JSON の整数の字句を int にする（json.loads の parse_int に渡す）。符号を除いて MAX_INT_DIGITS 桁を超えたら JsonError"""
+    digits = len(text) - 1 if text.startswith("-") else len(text)
+    if digits > MAX_INT_DIGITS:
+        raise JsonError("桁数の多すぎる整数")
+    return int(text)
+
+
 def loads(text):
-    """厳しい読み込み（重複した鍵・NaN・Infinity を拒む）"""
+    """厳しい読み込み（重複した鍵・NaN・Infinity・MAX_INT_DIGITS 桁を超える整数を拒む。入れ子が深すぎるものも JsonError）"""
     if isinstance(text, (bytes, bytearray)):
         try:
             text = bytes(text).decode("utf-8")
@@ -69,10 +80,10 @@ def loads(text):
     if text.startswith(chr(0xFEFF)):
         raise JsonError("BOM 付きの JSON は扱わない")
     try:
-        return json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_reject_constant)
+        return json.loads(text, object_pairs_hook=_no_duplicates, parse_constant=_reject_constant, parse_int=parse_int)
     except JsonError:
         raise
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         raise JsonError("JSON として読めない: " + exc.__class__.__name__)
 
 

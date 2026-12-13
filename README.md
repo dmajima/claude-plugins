@@ -56,6 +56,8 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
 
 企業内・オフライン環境では、`main` 追従よりも検証済みリリースタグ + 自動更新無効化（後述）の組み合わせが安全です。
 
+`v{x.y.z}` はリポジトリ全体のリリースタグです。プラグインによっては、プラグインごとのタグ（`<プラグイン名>-v<版>`。例: `anaguma-v0.1.0`）を付けます。そのプラグインの公開した版に固定するときは、プラグインごとのタグを checkout してください（タグの有無と使い方は各プラグインの README）。
+
 ```text
 # 3. ローカルパスでマーケットプレイスを登録
 /plugin marketplace add <local-path>
@@ -81,7 +83,7 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
 }
 ```
 
-ローカル複製で登録した場合は `source` を `{ "source": "directory", "path": "<local-path>" }` の形に置換してください（環境に応じた設定は Claude Code のドキュメントを参照）。
+ローカル複製で登録した場合は `source` を `{ "source": "directory", "path": "<local-path>" }` の形に置換してください（環境に応じた設定は Claude Code のドキュメントを参照）。Windows のパスは、JSON の中では `\` を 2 つ重ねるか `/` で書きます。
 
 `autoUpdate: false` の場合は `/plugin update` を手動実行することで最新化できます。
 

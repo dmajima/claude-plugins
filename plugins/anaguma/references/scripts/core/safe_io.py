@@ -6,6 +6,9 @@
 #   realpath がたどる前に止める。リンクの先がネットワークの場所でも、たどる前に止まる）。どの基点の綴りの中にも無い綴りは、
 #   realpath を呼ばずに outside で拒む
 # - フォルダは 0700、ファイルは 0600（POSIX）。一時ファイルからの置き換え。追記は fsync まで
+# - 一時ファイルは書き先と同じフォルダの「.<16 桁の乱数>.tmp」（書き先の名前を含めず、深い置き場所でもパスを長くしない）
+# - 書き込みの失敗の表示は、例外の種類とパスの長さだけ（パスそのものは出さない）。Windows で長いパスを使えないときの上限に
+#   届いて失敗したときは、長いパスの案内を添える（_io_error）。Windows の長さは Windows の数え方（UTF-16 の単位）で数える
 # 書き込みの open・os.replace・os.remove・os.mkdir などファイルを変える呼び出しはこのモジュールの中だけに置く
 import sys
 
@@ -29,6 +32,13 @@ FILE_ATTRIBUTE_REPARSE_POINT = 0x400
 DIR_MODE = 0o700
 FILE_MODE = 0o600
 DEFAULT_MAX_READ = 16 * 1024 * 1024
+# 一時ファイルの名前の乱数のバイト数（名前は「.<16 桁>.tmp」。同じフォルダの中に O_EXCL で作り、os.replace で置き換えるので、
+# 一意さは乱数と O_EXCL で、置き換えの原子性は同じフォルダの中の os.replace で保つ）
+TEMP_TOKEN_BYTES = 8
+# Windows で長いパスを使えないとき（LongPathsEnabled が 0 の既定か、長いパスを扱えない python）のパスの文字数の上限。
+# ファイルは MAX_PATH の 260 文字（終端を含むので 259 文字まで）、フォルダは 248 文字（CreateDirectory の上限）
+WINDOWS_MAX_PATH = 260
+WINDOWS_MAX_DIR = 248
 
 
 class SafeIOError(BBError):
@@ -37,6 +47,31 @@ class SafeIOError(BBError):
     def __init__(self, kind, message, exit_code=13):
         BBError.__init__(self, message, exit_code=exit_code)
         self.kind = kind
+
+
+def _path_length(path):
+    """パスの文字数。Windows は Windows の数え方（UTF-16 の単位。補助面の文字〔絵文字など〕は 2）で数え、上限の判定と表示が
+    同じ数を使う。ほかは Python の文字数"""
+    if IS_WINDOWS:
+        return len(path.encode("utf-16-le", "surrogatepass")) // 2
+    return len(path)
+
+
+def _too_long(path, exc, limit):
+    """Windows で、長いパスを使えずに失敗したらしいか（長さが上限に届き、FileNotFoundError か winerror 206〔名前が長すぎる〕）"""
+    return IS_WINDOWS and _path_length(path) >= limit and (isinstance(exc, FileNotFoundError) or getattr(exc, "winerror", None) == 206)
+
+
+def _io_error(what, exc, path, limit=None):
+    """書き込みの失敗の SafeIOError（io）。例外の種類とパスの長さを示し、パスそのものは出さない。Windows で上限（既定は
+    ファイルの WINDOWS_MAX_PATH。フォルダは WINDOWS_MAX_DIR を渡す）に届いて失敗したときは、長いパスの案内を添える"""
+    limit = WINDOWS_MAX_PATH if limit is None else limit
+    if _too_long(path, exc, limit):
+        detail = ("パスが %d 文字で、Windows で長いパスを使えないときの上限（%d 文字）に届きます。長いパスを有効にするか、"
+                  "ホーム・作業の場所・顧客と対象の名前を短くしてください" % (_path_length(path), limit))
+    else:
+        detail = "パスは %d 文字" % _path_length(path)
+    return SafeIOError("io", "%s: %s（%s）" % (what, exc.__class__.__name__, detail))
 
 
 def to_slash(path):
@@ -246,7 +281,7 @@ def ensure_dir(path, roots):
         except FileExistsError:
             pass
         except OSError as exc:
-            raise SafeIOError("io", "基点を作れません: " + exc.__class__.__name__)
+            raise _io_error("基点を作れません", exc, base, WINDOWS_MAX_DIR)
     _check_components(base, base)
     walk = absolute if is_within(absolute, base) else real
     if _key(walk) == _key(base):
@@ -263,10 +298,12 @@ def ensure_dir(path, roots):
             except FileExistsError:
                 pass
             except OSError as exc:
-                raise SafeIOError("io", "フォルダを作れません: " + exc.__class__.__name__)
+                raise _io_error("フォルダを作れません", exc, current, WINDOWS_MAX_DIR)
             st = lstat_or_none(current)
             if st is None:
-                raise SafeIOError("io", "フォルダを作れません: " + to_slash(current))
+                # 作った（か、在った）はずのフォルダが見えない（競合か、長いパスを扱えない python）。ほかの書き込みの失敗と同じく、
+                # 例外の種類（lstat の FileNotFoundError）とパスの長さだけを出す（パスには顧客と対象の名前が入り得る）
+                raise _io_error("フォルダを作れません", FileNotFoundError(), current, WINDOWS_MAX_DIR)
         if _is_link_stat(st):
             raise SafeIOError("link", "経路にリンクがあります: " + to_slash(current))
         if not stat.S_ISDIR(st.st_mode):
@@ -309,12 +346,12 @@ def write_bytes(path, data, roots, mode=FILE_MODE):
         raise TypeError("data は bytes")
     real_parent, dest = _resolve_for_write(path, roots)
     _refuse_non_regular(dest)
-    tmp = os.path.join(real_parent, ".%s.%s.tmp" % (os.path.basename(dest), secrets.token_hex(6)))
+    tmp = os.path.join(real_parent, ".%s.tmp" % secrets.token_hex(TEMP_TOKEN_BYTES))
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | O_BINARY | O_NOFOLLOW | O_CLOEXEC | O_NOINHERIT
     try:
         fd = os.open(tmp, flags, mode)
     except OSError as exc:
-        raise SafeIOError("io", "一時ファイルを作れません: " + exc.__class__.__name__)
+        raise _io_error("一時ファイルを作れません", exc, tmp)
     try:
         try:
             _fchmod(fd, mode)
@@ -323,7 +360,13 @@ def write_bytes(path, data, roots, mode=FILE_MODE):
         finally:
             os.close(fd)
         _refuse_non_regular(dest)
-        os.replace(tmp, dest)
+        try:
+            os.replace(tmp, dest)
+        except OSError as exc:
+            # 一時ファイルの名前は書き先より短いことがあるので、長いパスを使えないときは置き換えで初めて失敗する
+            if _too_long(dest, exc, WINDOWS_MAX_PATH):
+                raise _io_error("置き換えられません", exc, dest, WINDOWS_MAX_PATH)
+            raise
     except BaseException:
         try:
             os.remove(tmp)
@@ -355,7 +398,7 @@ def append_bytes(path, data, roots, mode=FILE_MODE):
     try:
         fd = os.open(dest, flags, mode)
     except OSError as exc:
-        raise SafeIOError("io", "追記のために開けません: " + exc.__class__.__name__)
+        raise _io_error("追記のために開けません", exc, dest)
     try:
         opened = os.fstat(fd)
         after = lstat_or_none(dest)
@@ -390,7 +433,7 @@ def create_exclusive(path, data, roots, mode=FILE_MODE):
     except FileExistsError:
         return False
     except OSError as exc:
-        raise SafeIOError("io", "作れません: " + exc.__class__.__name__)
+        raise _io_error("作れません", exc, dest)
     try:
         _fchmod(fd, mode)
         _write_all(fd, bytes(data))

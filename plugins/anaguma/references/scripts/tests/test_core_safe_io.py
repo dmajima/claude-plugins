@@ -9,6 +9,7 @@ import shutil
 import stat
 import tempfile
 import unittest
+from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
@@ -191,6 +192,128 @@ class ReadWrite(SafeIOBase):
         safe_io.write_bytes(path, b"x", self.roots)
         self.assertEqual(stat.S_IMODE(os.stat(folder).st_mode), 0o700)
         self.assertEqual(stat.S_IMODE(os.stat(path).st_mode), 0o600)
+
+
+class TempNameAndLongPath(SafeIOBase):
+    """一時ファイルの名前（.<16 桁>.tmp。書き先の名前を含めない）と、書き込みの失敗の表示（例外の種類とパスの長さ。パスそのものは
+    出さない。Windows で長いパスを使えないときの上限に届いた失敗には案内を添える）。Python 3.9.8 は Windows で 260 文字を超える
+    パスを作れず、書き先の名前を含む一時ファイル（evidence の .<sha256>.txt.<12 桁>.tmp）が先に上限に届いていた"""
+
+    def test_temp_name_short_and_same_folder(self):
+        calls = []
+        real_replace = os.replace
+
+        def spy(src, dst, *args, **kwargs):
+            calls.append((src, dst))
+            return real_replace(src, dst, *args, **kwargs)
+
+        folder = safe_io.ensure_dir(os.path.join(self.home, "evidence", "BB-00000000-0001"), self.roots)
+        long_name = "e" * 64 + ".txt"
+        with mock.patch.object(safe_io.os, "replace", spy):
+            safe_io.write_bytes(os.path.join(folder, long_name), b"x", self.roots)
+            safe_io.write_bytes(os.path.join(folder, "s.json"), b"y", self.roots)
+        self.assertEqual(len(calls), 2)
+        for src, dst in calls:
+            # 書き先と同じフォルダ（原子的な置き換え）で、名前は書き先によらず 21 文字
+            self.assertRegex(os.path.basename(src), r"\A\.[0-9a-f]{16}\.tmp\Z")
+            self.assertEqual(os.path.dirname(src), os.path.dirname(dst))
+        self.assertNotEqual(calls[0][0], calls[1][0])
+        self.assertEqual(sorted(os.listdir(folder)), sorted([long_name, "s.json"]))
+
+    def test_error_display_length_not_path(self):
+        class NameTooLong(OSError):
+            winerror = 206
+
+        long_path = "C:/" + "a" * 300
+        with mock.patch.object(safe_io, "IS_WINDOWS", True):
+            hit = safe_io._io_error("一時ファイルを作れません", FileNotFoundError(2, "x"), long_path)
+            folder = safe_io._io_error("フォルダを作れません", NameTooLong(), "C:/" + "a" * 250, safe_io.WINDOWS_MAX_DIR)
+            other = safe_io._io_error("一時ファイルを作れません", PermissionError(13, "x"), long_path)
+            short = safe_io._io_error("一時ファイルを作れません", FileNotFoundError(2, "x"), "C:/" + "a" * 100)
+        with mock.patch.object(safe_io, "IS_WINDOWS", False):
+            posix = safe_io._io_error("一時ファイルを作れません", FileNotFoundError(2, "x"), long_path)
+        self.assertEqual((hit.kind, hit.exit_code), ("io", 13))
+        self.assertEqual(hit.message, "一時ファイルを作れません: FileNotFoundError（パスが 303 文字で、Windows で長いパスを使えないときの"
+                                      "上限（260 文字）に届きます。長いパスを有効にするか、ホーム・作業の場所・顧客と対象の名前を短くしてください）")
+        self.assertIn("パスが 253 文字で、Windows で長いパスを使えないときの上限（248 文字）に届きます", folder.message)
+        self.assertEqual(other.message, "一時ファイルを作れません: PermissionError（パスは 303 文字）")
+        self.assertEqual(short.message, "一時ファイルを作れません: FileNotFoundError（パスは 103 文字）")
+        self.assertEqual(posix.message, "一時ファイルを作れません: FileNotFoundError（パスは 303 文字）")
+        for error in (hit, folder, other, short, posix):
+            self.assertNotIn("aaaa", error.message)
+            self.assertNotIn("\n", error.message)
+
+    def test_windows_length_counts_utf16_units(self):
+        # Windows の長さは Windows の数え方（UTF-16 の単位。補助面の文字は 2）で上限に当て、表示も同じ数にする。ほかの OS は
+        # Python の文字数
+        emoji = chr(0x1F600)
+        over = "C:/" + emoji * 130  # Python の文字数 133・UTF-16 の単位 263
+        under = "C:/" + emoji * 128  # 131・259
+        with mock.patch.object(safe_io, "IS_WINDOWS", True):
+            self.assertEqual((safe_io._path_length(over), safe_io._path_length(under)), (263, 259))
+            self.assertEqual(safe_io._path_length("a" + chr(0xD800) + "b"), 3)
+            hit = safe_io._io_error("一時ファイルを作れません", FileNotFoundError(2, "x"), over)
+            miss = safe_io._io_error("一時ファイルを作れません", FileNotFoundError(2, "x"), under)
+        with mock.patch.object(safe_io, "IS_WINDOWS", False):
+            posix = safe_io._io_error("一時ファイルを作れません", FileNotFoundError(2, "x"), over)
+        self.assertEqual(hit.message, "一時ファイルを作れません: FileNotFoundError（パスが 263 文字で、Windows で長いパスを使えないときの"
+                                      "上限（260 文字）に届きます。長いパスを有効にするか、ホーム・作業の場所・顧客と対象の名前を短くしてください）")
+        self.assertEqual(miss.message, "一時ファイルを作れません: FileNotFoundError（パスは 259 文字）")
+        self.assertEqual(posix.message, "一時ファイルを作れません: FileNotFoundError（パスは 133 文字）")
+
+    def test_folder_not_seen_after_mkdir_shows_length_not_path(self):
+        # 作った直後にフォルダが見えない（競合か、長いパスを扱えない python）ときも、パスそのものを出さず、ほかの書き込みの失敗と
+        # 同じ形（例外の種類とパスの長さ。Windows で上限に届けば案内）で止める
+        name = "BB-00000000-0001"
+        folder = os.path.join(self.home, "evidence", name)
+        real_lstat = safe_io.lstat_or_none
+
+        def unseen(path):
+            return None if os.path.basename(path) == name else real_lstat(path)
+
+        with mock.patch.object(safe_io, "lstat_or_none", unseen):
+            error = self.assertKind("io", safe_io.ensure_dir, folder, self.roots)
+        self.assertEqual(error.exit_code, 13)
+        self.assertEqual(error.message, "フォルダを作れません: FileNotFoundError（パスは %d 文字）" % safe_io._path_length(folder))
+        self.assertNotIn(name, error.message)
+        self.assertNotIn("evidence", error.message)
+        with mock.patch.object(safe_io, "lstat_or_none", unseen), mock.patch.object(safe_io, "IS_WINDOWS", True), \
+                mock.patch.object(safe_io, "WINDOWS_MAX_DIR", 10):
+            error = self.assertKind("io", safe_io.ensure_dir, folder, self.roots)
+        self.assertIn("Windows で長いパスを使えないときの上限（10 文字）に届きます", error.message)
+        self.assertNotIn(name, error.message)
+
+    def test_temp_create_failure(self):
+        real_open = os.open
+
+        def failing(path, *args, **kwargs):
+            if str(path).endswith(".tmp"):
+                raise FileNotFoundError(2, "x")
+            return real_open(path, *args, **kwargs)
+
+        with mock.patch.object(safe_io.os, "open", failing):
+            error = self.assertKind("io", safe_io.write_bytes, os.path.join(self.home, "s.json"), b"x", self.roots)
+        self.assertEqual(error.message, "一時ファイルを作れません: FileNotFoundError（パスは %d 文字）" % (len(self.home) + 1 + 21))
+        self.assertEqual(os.listdir(self.home), [])
+
+    def test_replace_failure_too_long(self):
+        path = os.path.join(self.home, "r.json")
+
+        def failing(src, dst, *args, **kwargs):
+            raise FileNotFoundError(2, "x")
+
+        # 一時ファイルの名前は書き先より短いことがあり、長いパスを使えないときは置き換えで初めて失敗する（上限を短くして形を作る）
+        with mock.patch.object(safe_io, "IS_WINDOWS", True), mock.patch.object(safe_io, "WINDOWS_MAX_PATH", 10), \
+                mock.patch.object(safe_io.os, "replace", failing):
+            error = self.assertKind("io", safe_io.write_bytes, path, b"x", self.roots)
+        self.assertTrue(error.message.startswith("置き換えられません: FileNotFoundError（パスが "), error.message)
+        self.assertIn("上限（10 文字）に届きます", error.message)
+        self.assertEqual(os.listdir(self.home), [])
+        # 上限に届かない置き換えの失敗は、今までどおり OSError のまま上がる（一時ファイルは残さない）
+        with mock.patch.object(safe_io.os, "replace", failing):
+            with self.assertRaises(FileNotFoundError):
+                safe_io.write_bytes(path, b"x", self.roots)
+        self.assertEqual(os.listdir(self.home), [])
 
 
 if __name__ == "__main__":

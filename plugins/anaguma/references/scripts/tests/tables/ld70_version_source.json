@@ -48,9 +48,21 @@
   {"id": "vs-48", "what": "量指定 4 個", "text": "header X-V a+b+c+([0-9]+)", "expect": {"problem": "pattern_slow"}},
   {"id": "vs-49", "what": "制御文字", "text": "header X-V a\u0007([0-9]+)", "expect": {"problem": "pattern_chars"}},
   {"id": "vs-50", "what": "幅のない空白（書式の文字）", "text": "header X-V v\u200b([0-9]+)", "expect": {"problem": "pattern_chars"}},
-  {"id": "vs-51", "what": "向きの上書き（書式の文字）", "text": "header X-V \u202e([0-9]+)", "expect": {"problem": "pattern_chars"}}
+  {"id": "vs-51", "what": "向きの上書き（書式の文字）", "text": "header X-V \u202e([0-9]+)", "expect": {"problem": "pattern_chars"}},
+  {"id": "vs-52", "what": "Unicode 14.0 からの書式の文字（3.9 の unicodedata では未割り当て）", "text": "header X-V v\u0890([0-9]+)", "expect": {"problem": "pattern_chars"}},
+  {"id": "vs-53", "what": "Unicode 15.0 からの書式の文字（3.9 の unicodedata では未割り当て）", "text": "header X-V v\ud80d\udc3f([0-9]+)", "expect": {"problem": "pattern_chars"}},
+  {"id": "vs-54", "what": "所有の量指定（3.11 から）", "text": "header X-V v([0-9]++)", "expect": {"problem": "pattern_version"}},
+  {"id": "vs-55", "what": "アトミックな組（3.11 から）", "text": "header X-V (?>v)([0-9]+)", "expect": {"problem": "pattern_version"}},
+  {"id": "vs-56", "what": "\\z（3.14 から）", "text": "header X-V ([0-9a-f]+)\\z", "expect": {"problem": "pattern_version"}},
+  {"id": "vs-57", "what": "式の途中の全体のフラグ（3.11 から誤り、3.10 までは式の全体に効く）", "text": "header X-V v(?i)([0-9a-f]+)", "expect": {"problem": "pattern_version"}},
+  {"id": "vs-58", "what": "フラグの t（3.13 で無くなった）", "text": "path /version (?t)([0-9]+)", "expect": {"problem": "pattern_version"}},
+  {"id": "vs-59", "what": "フラグの x（空白と注記の読み方が変わる）", "text": "path /version (?x) v ([0-9]+)", "expect": {"problem": "pattern_version"}},
+  {"id": "vs-60", "what": "条件の組（組の番号の読み方が版で違う）", "text": "header X-V (v)?(?(1)([0-9]+)|x)", "expect": {"problem": "pattern_version"}},
+  {"id": "vs-61", "what": "文字の名前（Unicode の版で引ける名前が違う）", "text": "header X-V v\\N{DIGIT ONE}([0-9]+)", "expect": {"problem": "pattern_version"}},
+  {"id": "vs-62", "what": "ASCII でない組の名前（識別子の文字が Unicode の版で違う）", "text": "header X-V (?P<版>[0-9]+)", "expect": {"problem": "pattern_version"}}
  ],
- "patterns": ["(?i)v([0-9a-f]{7,40})", "(a|b)*", "\\d{1,3}\\.\\d{1,3}", "[*+?]{2}", "x{2,}y", "\\(a\\)+", "a{99999999999}", "(", "v(\\d+)\\+(\\d+)"],
+ "patterns": ["(?i)v([0-9a-f]{7,40})", "(a|b)*", "\\d{1,3}\\.\\d{1,3}", "[*+?]{2}", "x{2,}y", "\\(a\\)+", "a{99999999999}", "(", "v(\\d+)\\+(\\d+)",
+              "a*+", "a{2}+", "(?>a)", "a\\z", "x(?i)y", "(?(1)a|b)", "\\N{DIGIT ONE}", "(?P<名>a)", "(?t)a", "(?x)a", "(?i)(?m)x", "(?#c)(?i)x", "a{}+", "[*+]+", "(?P<n>a)(?P=n)", "(?u)v", "(?a:x)y", "a|(?i)b", "[\\z]", "(?<n>a)"],
  "extract": [
   {"id": "ex-01", "text": "header X-App-Version ^([0-9a-f]{7,40})$", "headers": [["X-App-Version", "1a2b3c4d"]], "body": "", "expect": "1a2b3c4d"},
   {"id": "ex-02", "text": "path /version ^v?([0-9a-f]{7,40})", "headers": [], "body": "v1a2b3c4d\n", "expect": "1a2b3c4d"},

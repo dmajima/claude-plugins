@@ -48,6 +48,34 @@ class LookupFailed(BBError):
         self.candidates = list(candidates)
 
 
+# 対象の鍵が同じで、登録の実体パスの綴りが今の対象と違うときの表示（%s は鍵の先頭の 8 文字。登録簿のファイルと対象フォルダの名前の
+# 末尾と同じ。パスそのものは出さない。対象の名前が入り得るため）。理由コードは持たない（登録簿の食い違いと同じ、終了コード 12）
+TARGET_MISMATCH_MESSAGE = (
+    "登録簿のこの対象の鍵（先頭の 8 文字: %s）には、綴りの違うフォルダが登録されています（別のフォルダが同じ鍵になったときのほか、"
+    "同じフォルダの名前の大文字と小文字だけを変えたときも止まります）。前の登録の範囲・承諾・台帳を使わずに止めました。"
+    "次の手段: 名前を変えたのなら、元の綴りに戻してください。今の綴りで続けるときは、プラグインの references/ops/incident.md の "
+    "7 章の 5 の手順で前の登録を外してから、範囲と承諾を登録し直してください"
+)
+
+
+class RegistryTargetMismatch(BBError):
+    """対象の鍵が同じで、登録の実体パスの綴りが今の対象と違う（別の対象として扱い、前の登録を使わない。終了コード 12）"""
+
+    def __init__(self, target_key):
+        BBError.__init__(self, TARGET_MISMATCH_MESSAGE % str(target_key)[:8], exit_code=12)
+
+
+def check_target(entry, target_realpath):
+    """登録（entry。None なら None のまま）の実体パスの綴りが、今の対象の実体パス（target_realpath。区切りを / にして比べる）と
+    同じなら entry を返し、違えば RegistryTargetMismatch。対象の鍵は実体パスを os.path.normcase にした綴りの SHA-256 で、
+    Windows の Python 3.10 までの normcase（str.lower）は、NTFS では別の名前の 2 つのフォルダ（ケルビン記号の K と k など）を
+    同じ綴りにする。鍵が同じでも、別の対象の範囲と承諾を受け継がないように、文字単位で比べて止める（大文字と小文字だけ
+    名前を変えた同じフォルダも止める）"""
+    if entry is not None and entry.get("target_realpath") != safe_io.to_slash(target_realpath):
+        raise RegistryTargetMismatch(entry.get("target_key"))
+    return entry
+
+
 def _roots(deps):
     return paths.roots(deps)
 
@@ -139,11 +167,12 @@ def list_target_keys(deps):
 
 
 def ensure_target(deps, target_key, target_realpath, asset_class, customer_key, data_root, data_root_kind, target_dir):
-    """対象を登録する（無いときだけ作る。保存先は最初の決定で固定する）。登録の内容を返す"""
+    """対象を登録する（無いときだけ作る。保存先は最初の決定で固定する）。登録の内容を返す。既にある登録は、実体パスの綴りが
+    今の対象と同じときだけ返す（違えば RegistryTargetMismatch。check_target）"""
     with _Lock(deps, target_key):
         entry = load(deps, target_key)
         if entry is not None:
-            return entry
+            return check_target(entry, target_realpath)
         now = _now(deps)
         entry = {
             "schema": "bb.registry-target/1",
@@ -252,8 +281,9 @@ def apply_decision(deps, target_key, decision):
 
 def resolve_location(deps, target_key, cwd, target_realpath, check_excluded=None, boundary=None):
     """保存先の決定を 1 回で行う: 登録簿の固定を読み、paths.decide_data_root で決め、外れていれば固定し直す。
-    返り値 {"decision", "entry", "relocated", "previous"}。状態をどこにも置けなければ終了コード 13"""
-    entry = load(deps, target_key)
+    返り値 {"decision", "entry", "relocated", "previous"}。状態をどこにも置けなければ終了コード 13。登録の実体パスの綴りが
+    今の対象と違えば、固定も使わずに止める（RegistryTargetMismatch。check_target）"""
+    entry = check_target(load(deps, target_key), target_realpath)
     decision = paths.decide_data_root(deps, cwd, target_realpath, check_excluded=check_excluded, fixed=fixed_location(entry), boundary=boundary)
     result = apply_decision(deps, target_key, decision)
     result["decision"] = decision

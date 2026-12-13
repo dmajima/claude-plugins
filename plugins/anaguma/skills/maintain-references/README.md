@@ -17,7 +17,7 @@ anaguma プラグインの参照資料（`references/knowledge/` の知識資産
 
 frontmatter に `disallowed-tools` を持つスキルは、起動そのものが権限の確認になります。対話のセッションでは、スキルの起動と点検の命令（C1〜C5）で確認が出たら承認してください。確認を断ると、点検はそこで止まり、止めた旨の 1 行だけが返ります（ほかの手段で点検し直しません。途中で止まって残った作業フォルダは、次の点検の始めに件数と場所が出ます）。
 
-人が承認できない `claude -p` で実行するときは、事前承認が要ります。表の「実機で確認済み」は、Claude Code 2.1.317・Windows 11・Git Bash の `claude -p` で 2026-11-22 に確かめた結果です。
+人が承認できない `claude -p` の扱いは、権限モードで違います。auto の `claude -p` は許可の規則なしで起動しました。auto でない権限モード（acceptEdits など）の `claude -p` で実行するときは、事前承認が要ります。表の「実機で確認済み」は、Claude Code 2.1.317・Windows 11・Git Bash の `claude -p` で 2026-11-22 に確かめた結果です。
 
 | 項目 | 内容 | 状態 |
 |---|---|---|
@@ -47,7 +47,7 @@ frontmatter に `disallowed-tools` を持つスキルは、起動そのものが
 /anaguma:check-refs
 ```
 
-最終応答は、鮮度点検の報告（40 行以内）だけです。`claude -p` では `claude -p "/anaguma:check-refs"` の形で、上の事前承認を付けて実行します。
+最終応答は、鮮度点検の報告（40 行以内）だけです。`claude -p` では `claude -p "/anaguma:check-refs"` の形で実行します（権限モードが auto でないときは、上の事前承認を付けます）。
 
 ## 動作の流れ
 

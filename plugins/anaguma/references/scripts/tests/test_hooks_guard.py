@@ -474,6 +474,30 @@ class StopLine(GuardBase):
             "",
         ])
 
+    def test_stop_tail_always_has_the_stop_line(self):
+        # 1 行目の末尾が「対象の文言による誤動作の可能性」（DENY_TAIL_STOP）の止めには、必ず停止ファイルの行が付く: 基点（ホーム）を決められない
+        # 想定外の失敗では、ホームからの綴りで場所を示す行（STOP_LINE_NO_BASE）を付ける
+        self.open_window()
+        err = io.StringIO()
+        with mock.patch.object(guard, "decide_window", side_effect=RuntimeError("x")), \
+                mock.patch.object(guard.paths, "home_base", side_effect=RuntimeError("no home")):
+            code = guard.main(["--phase", "window", "--sid", SID, "--env-flags", ""], deps=self.deps, stdin=io.BytesIO(b"{}"), stderr=err, plugin_root=ROOT)
+        self.assertEqual(code, 2)
+        self.assertEqual(err.getvalue().split("\n"), [
+            guard.DENY_HEAD + guard.REASONS["deny.internal"] + "・RuntimeError" + guard.DENY_TAIL_STOP,
+            guard.STOP_LINE_NO_BASE % (names.DATA_ROOT_SLASH, names.DATA_ROOT_SLASH, SID),
+            "",
+        ])
+        self.assertTrue(guard.STOP_LINE_NO_BASE.startswith(guard.STOP_LINE.split(": ")[0] + ": "))
+        # 自己確認の段（canary）の読めない入力の止めも、診断区間の中と同じく停止ファイルの行が付く
+        base = safe_io.to_slash(paths.home_base(self.deps))
+        decision = guard.decide_canary(b"\xff\xfe not json", SID, "", self.deps, ROOT, self.allow)
+        self.assertEqual(decision.exit_code, 2)
+        self.assertTrue(guard.shows_stop_line(decision.code), decision.code)
+        self.assertEqual(decision.lines, [guard.DENY_HEAD + guard.REASONS[decision.code] + guard.DENY_TAIL_STOP, guard.STOP_LINE % (base, base, SID)])
+        for line in decision.lines:
+            self.assertTrue(line.endswith(guard.DENY_TAIL_STOP) or line.startswith("送信を止めたいときだけ、"))
+
 
 class MarkerStates(GuardBase):
     def test_expiry_boundaries(self):

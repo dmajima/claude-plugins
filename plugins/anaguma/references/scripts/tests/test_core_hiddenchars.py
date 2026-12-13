@@ -34,6 +34,10 @@ OLD_MASK_RANGES = (
 IGNORABLE_RANGES = (
     (0xFE00, 0xFE0F), (0xE0100, 0xE01EF), (0x180B, 0x180D), (0x180F, 0x180F), (0xFFF0, 0xFFF8), (0xE0080, 0xE0FFF),
 )
+# Unicode 13.0（3.9 の unicodedata）の後に Cf に入った符号位置（14.0 の U+0890〜U+0891・15.0 の U+13439〜U+1343F）。
+# 3.9.8（13.0.0）と 3.14.4（16.0.0）の全符号位置の比べで、Cf の違いはこの 9 個だけ（Zs・Zl・Zp・Cc・isspace は同じ）
+CF_ADDED_RANGES = ((0x0890, 0x0891), (0x13439, 0x1343F))
+CF_ADDED_CODES = [code for low, high in CF_ADDED_RANGES for code in range(low, high + 1)]
 # 確かめる符号位置（BMP の前半・書式の文字のある区間・タグ文字の前後・LD-110 の (5) の範囲の端）
 SAMPLES = (list(range(0x0000, 0x3200)) + list(range(0xFE00, 0x10000)) + list(range(0x110B0, 0x110D0))
            + list(range(0x13430, 0x13460)) + list(range(0x1BCA0, 0x1BCA8)) + list(range(0x1D170, 0x1D180))
@@ -51,9 +55,44 @@ def surrogate(code):
 
 class Table(unittest.TestCase):
     def test_ranges_are_the_old_mask_list_and_the_ignorables(self):
-        # 前の report/mask の一覧はそのまま残り（緩めない）、LD-110 の (5) の範囲が後ろに足される
-        self.assertEqual(hiddenchars.RANGES, OLD_MASK_RANGES + IGNORABLE_RANGES)
+        # 前の report/mask の一覧はそのまま残り（緩めない）、LD-110 の (5) の範囲と、Unicode 13.0 の後の Cf が後ろに足される
+        self.assertEqual(hiddenchars.RANGES, OLD_MASK_RANGES + IGNORABLE_RANGES + CF_ADDED_RANGES)
+        self.assertEqual(hiddenchars.CF_ADDED, CF_ADDED_RANGES)
         self.assertEqual(hiddenchars.CATEGORY, "Cf")
+
+    def test_format_added_after_unicode_13_is_hit_on_every_version(self):
+        # 3.9 では未割り当て（Cn）で Cf の判定を通っていた 9 個を、版によらず隠し文字と書式の文字として当てる
+        for code in CF_ADDED_CODES:
+            ch = chr(code)
+            with self.subTest(code=hex(code), unicode=UNICODE_VERSION):
+                self.assertTrue(hiddenchars.is_hidden(ch))
+                self.assertTrue(hiddenchars.is_format(ch))
+                self.assertTrue(git_ro.has_control_characters("a" + ch))
+                self.assertEqual(tree_guard._shown("a" + ch + "b"), "a" + REPLACED + "b")
+                self.assertEqual(mask.scrub("a" + ch + "b"), "a［U+%04X］b" % code)
+                if unicodedata.category(ch) != "Cf":
+                    # Cf に入っていない古い版（3.9・3.10 は 13.0、3.11 は 14.0 で U+13439〜U+1343F が未割り当て）
+                    self.assertEqual(unicodedata.category(ch), "Cn")
+        # 範囲のすぐ外は当てない（U+088F・U+0892 は 3.14 でも Cf でない。U+13438 は 12.0 からの Cf で、範囲の外でも当たる）
+        for code in (0x088F, 0x0892, 0x13440):
+            with self.subTest(outside=hex(code)):
+                self.assertEqual(hiddenchars.is_format(chr(code)), unicodedata.category(chr(code)) == "Cf")
+
+    def test_is_format_is_cf_on_unicode_15_and_later(self):
+        # 15.0 からの版（3.12 から。3.14 は 16.0）では、足した範囲はすべて Cf で、is_format は Cf の判定と同じ（3.14 の結果を変えない）
+        major, minor = (int(part) for part in UNICODE_VERSION.split(".")[:2])
+        if (major, minor) < (15, 0):
+            self.skipTest("環境: Unicode %s の unicodedata では、足した範囲が Cf に入っていない（3.14 の結果との一致は 15.0 からの版で確かめる）"
+                          % UNICODE_VERSION)
+        for code in CF_ADDED_CODES:
+            with self.subTest(code=hex(code)):
+                self.assertEqual(unicodedata.category(chr(code)), "Cf")
+        for code in range(0x110000):
+            if surrogate(code):
+                continue
+            ch = chr(code)
+            if hiddenchars.is_format(ch) != (unicodedata.category(ch) == "Cf"):
+                self.fail("is_format が Cf の判定と違う: %s unicode=%s" % (hex(code), UNICODE_VERSION))
 
     def test_unicode_version_is_recorded(self):
         # Cf の部分は動いている Python の Unicode の版で決まる（最低の 3.9 は 13.0.0）。版を記録し、最低の版より古くないことを見る
@@ -67,6 +106,7 @@ class Table(unittest.TestCase):
             ch = chr(code)
             if unicodedata.category(ch) == "Cf":
                 self.assertTrue(hiddenchars.is_hidden(ch), hex(code) + " unicode=" + UNICODE_VERSION)
+                self.assertTrue(hiddenchars.is_format(ch), hex(code) + " unicode=" + UNICODE_VERSION)
 
     def test_rows(self):
         for code in (0x00AD, 0x0600, 0x061C, 0x200B, 0x202E, 0x2065, 0x206A, 0x206F, 0xFEFF, 0xFFF9, 0x110BD, 0x1D173, 0xE0001,
@@ -140,6 +180,53 @@ class SharedByThreeUsers(unittest.TestCase):
         self.assertEqual(mask.scrub("a\tb\r\nc\rd\n"), "a\tb\nc\nd\n")
         self.assertEqual(mask.scrub("x" + chr(0xE0041) + chr(0x00AD) + "y"), "x［U+E0041］［U+00AD］y")
         self.assertEqual(mask.scrub("plain ascii " + chr(7)), "plain ascii ［U+0007］")
+
+
+class FormatCharacterUsers(unittest.TestCase):
+    """書式の文字（Cf）を見る呼び手（宛先の URL・B04 の引数と対象のパス・承諾の記録の値・版の取り方の登録・入れ子の .git の名前の
+    照合）が、Python の版によらず hiddenchars.is_format で当てる（3.9 で未割り当ての 9 個も、3.14 と同じに止める）"""
+
+    def test_added_codes_stop_on_every_version(self):
+        from core import gitprobe, netpolicy
+        from scope import args, ask, consent
+
+        for code in CF_ADDED_CODES:
+            ch = chr(code)
+            with self.subTest(code=hex(code), unicode=UNICODE_VERSION):
+                self.assertTrue(args._bad_char(ch))
+                with self.assertRaises(args.ArgProblem) as caught:
+                    args.split_args("target=a" + ch)
+                self.assertEqual(caught.exception.problem, "control")
+                with self.assertRaises(args.ArgProblem) as caught:
+                    args.resolve_path("a" + ch, os.getcwd())
+                self.assertEqual(caught.exception.problem, "target_chars")
+                self.assertEqual(consent.value_problem("example-customer" + ch), "control")
+                self.assertTrue(gitprobe.dot_git_name(".git" + ch))
+                self.assertTrue(gitprobe.ignore_file_name(ch + ".gitignore"))
+                self.assertEqual(netpolicy._bad_char(ch), "control")
+                self.assertEqual(ask.version_source_problem({"kind": "path", "name": "/v", "pattern": "v" + ch + "([0-9]+)"}),
+                                 "pattern_chars")
+
+    def test_users_hit_every_format_character(self):
+        # 確かめる符号位置で、is_format に当たる文字は、どの呼び手でも当たる（版の違いで通る文字を作らない）
+        from core import gitprobe, netpolicy
+        from scope import args, consent
+
+        hit = 0
+        for code in SAMPLES + CF_ADDED_CODES:
+            ch = chr(code)
+            if surrogate(code) or not hiddenchars.is_format(ch):
+                continue
+            hit += 1
+            with self.subTest(code=hex(code), unicode=UNICODE_VERSION):
+                self.assertTrue(args._bad_char(ch))
+                self.assertTrue(consent._has_control(ch))
+                self.assertTrue(gitprobe.dot_git_name(".git" + ch))
+                self.assertEqual(netpolicy._bad_char(ch), "control")
+        self.assertGreater(hit, 100)
+        # 書式の文字でない文字は、名前の照合で除かない（.git の綴りの違いは当てない）
+        self.assertFalse(gitprobe.dot_git_name(".git" + chr(0x0892)))
+        self.assertFalse(gitprobe.dot_git_name(".gi" + chr(0x0890) + "x"))
 
 
 if __name__ == "__main__":

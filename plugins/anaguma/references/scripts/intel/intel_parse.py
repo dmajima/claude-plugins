@@ -18,6 +18,8 @@ import datetime
 import json
 import re
 
+from core import jsonio
+
 ECOSYSTEM_PYPI = "PyPI"
 ECOSYSTEM_NPM = "npm"
 ECOSYSTEMS = (ECOSYSTEM_PYPI, ECOSYSTEM_NPM)
@@ -87,7 +89,8 @@ def _reject_constant(name):
 
 
 def load_json(body, max_bytes=None):
-    """応答の本文（bytes）を JSON として読む。UTF-8 だけ（先頭の BOM は許す）。NaN・Infinity は受け付けない。"""
+    """応答の本文（bytes）を JSON として読む。UTF-8 だけ（先頭の BOM は許す）。NaN・Infinity と、桁数の多すぎる整数
+    （core/jsonio.MAX_INT_DIGITS。Python の版によらない）は受け付けない。"""
     if not isinstance(body, (bytes, bytearray)):
         raise ParseError("not_bytes")
     if max_bytes is not None and len(body) > max_bytes:
@@ -99,7 +102,7 @@ def load_json(body, max_bytes=None):
     if text.startswith("\ufeff"):
         text = text[1:]
     try:
-        return json.loads(text, parse_constant=_reject_constant)
+        return json.loads(text, parse_constant=_reject_constant, parse_int=jsonio.parse_int)
     except (ValueError, RecursionError):
         raise ParseError("invalid_json")
 
@@ -648,11 +651,15 @@ def kev_age(kev_doc, today):
 def _epss_value(raw):
     if isinstance(raw, bool):
         return None
-    if isinstance(raw, (int, float)):
-        value = float(raw)
-    elif isinstance(raw, str) and re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,12})?(?:[eE]-?[0-9]{1,3})?", raw):
-        value = float(raw)
-    else:
+    try:
+        if isinstance(raw, (int, float)):
+            value = float(raw)
+        elif isinstance(raw, str) and re.fullmatch(r"[0-9]{1,3}(?:\.[0-9]{1,12})?(?:[eE]-?[0-9]{1,3})?", raw):
+            value = float(raw)
+        else:
+            return None
+    except OverflowError:
+        # 309 桁以上の整数は float にできない（値の不正。呼び手は ParseError の epss_value にする）
         return None
     if not 0.0 <= value <= 1.0:
         return None

@@ -12,6 +12,8 @@ import datetime
 import io
 import json
 import os
+import socket
+import time
 import unittest
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
@@ -439,6 +441,43 @@ class DefaultFetch(unittest.TestCase):
                 with self.assertRaises(intel_net.FetchError) as caught:
                     fetch(method="GET", url=intel_net.KEV_URL, headers={}, body=None, timeout_s=1, max_bytes=10)
                 self.assertEqual(caught.exception.kind, "proxy")
+
+    def test_timeout_kinds(self):
+        # 3.9 の socket.timeout は OS の接続の時間切れ（TimeoutError）と別の型（3.10 から同じ）。どちらも timeout に分ける
+        for error, kind in ((socket.timeout(), "timeout"), (TimeoutError(), "timeout"), (ConnectionRefusedError(), "connect")):
+            with self.subTest(error=error.__class__.__name__):
+                def resolver(host, port, error=error):
+                    raise error
+
+                fetch = intel_net.default_http_fetch({}, resolver)
+                with self.assertRaises(intel_net.FetchError) as caught:
+                    fetch(method="GET", url=intel_net.KEV_URL, headers={}, body=None, timeout_s=1, max_bytes=10)
+                self.assertEqual(caught.exception.kind, kind)
+
+    def test_number_headers_are_ascii_digits(self):
+        # Content-Length と Retry-After は ASCII の数字だけを数として読む（str.isdigit は上付きの 2 などにも真で、int と float が
+        # 読めずに例外になる。長い数字は 3.9.13 までの int の変換に桁数の 2 乗の時間がかかる）
+        class Response(object):
+            def __init__(self, length, body=b"ok"):
+                self.length = length
+                self.body = [body, b""]
+
+            def getheader(self, name):
+                return self.length if name == "Content-Length" else None
+
+            def read(self, size):
+                return self.body.pop(0)
+
+        deadline = time.monotonic() + 60
+        for length in (chr(0xB2), chr(0x0663), "9" * 21, " 5", "", "x"):
+            with self.subTest(length=ascii(length)):
+                self.assertEqual(intel_net._read_limited(Response(length), 10, deadline), b"ok")
+        with self.assertRaises(intel_net.FetchError) as caught:
+            intel_net._read_limited(Response("11"), 10, deadline)
+        self.assertEqual(caught.exception.kind, "too_large")
+        for value, expected in ((chr(0xB2), 1.0), ("9" * 21, 1.0), ("3", 3.0), (" 4 ", 4.0), (None, 1.0)):
+            with self.subTest(retry_after=ascii(value)):
+                self.assertEqual(intel_net._retry_after({"retry-after": value}, 1.0), expected)
 
 
 class MainB19(unittest.TestCase):

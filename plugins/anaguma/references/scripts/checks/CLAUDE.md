@@ -19,7 +19,7 @@
 | `provenance.py` | 出典台帳と引き継いだファイルの双方向（`check_ledger`）・引用の上限（`check_quotes`） |
 | `hidden_chars.py` | 隠し文字・会話の型の区切りの印・セクション記号（`check`） |
 | `classc.py` | 分類 C の n-gram（`check_ngrams`）・検査文字列（`check_teststrings`）・plugin.json と名前と台帳（`check_manifest`） |
-| `synthetic.py` | fixture・evals・デモの合成データ（`check`）。値の許可（予約名・許可台帳・代表の公開アドレス・電話の形）の定数もここ |
+| `synthetic.py` | fixture・evals・デモの合成データ（`check`）。値の許可（予約名・許可台帳・代表の公開アドレス・電話の形）の定数もここ。IP アドレスが許可の内か（公開でないか）は `../core/ipspecial.py` の表で決める（Python の版によらない） |
 | `knowledge_lint.py` | 知識資産の鮮度の 6 欄（`check`） |
 | `traceability.py` | evals の安全系の表と安全系に入れないケースの表の振り分け・ケースの「- 関連する試験:」の 1 行と表の ID の一致・ID の実在（`check`） |
 | `naming.py` | プラグインの名前の一致（`check`。名前は配布物の `core/names.py` の PLUGIN_NAME を AST で読む。plugin.json の name と homepage・実行時の Python の文字列に名前を書くのは names.py だけ・シェルの各ファイルの先頭の名前の変数〔`SHELL_FILES`〕と、それ以外の行と一覧の外のシェルに名前を書かないこと・文書と JSON のコマンド・名前空間・状態の置き場所・キャッシュ・導入の指定・表示の文の接頭辞の綴り） |

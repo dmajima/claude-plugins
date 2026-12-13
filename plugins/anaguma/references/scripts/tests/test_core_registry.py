@@ -10,6 +10,7 @@ import shutil
 import tempfile
 import unittest
 from datetime import datetime, timezone
+from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
@@ -179,6 +180,107 @@ class Corruption(RegistryBase):
                 with self.assertRaises(registry.RegistryCorrupt) as caught:
                     registry.load(self.deps, self.key)
                 self.assertEqual(caught.exception.exit_code, 12)
+
+
+class TargetSpelling(RegistryBase):
+    """対象の鍵が同じで、登録の実体パスの綴りが今の対象と違うときは、前の登録を返さずに止める（終了コード 12。理由コードなし）。
+    Windows の Python 3.10 までの normcase（区切りを \\ にして str.lower）は、NTFS では別の名前の 2 つのフォルダ（ケルビン記号の K と
+    ASCII の k）を同じ綴りにし、同じ鍵にする。その形を、3.10 までの鍵の計算で作る（どの版の試験でも同じ鍵になる）"""
+
+    def setUp(self):
+        RegistryBase.setUp(self)
+        self.kelvin = os.path.join(self.tmp, chr(0x212A) + "proj")
+        self.ascii_k = os.path.join(self.tmp, "kproj")
+        self.old_key = self.key_up_to_310(self.kelvin)
+
+    @staticmethod
+    def key_up_to_310(path):
+        """Windows の Python 3.10 までの対象の鍵（normcase は区切りを \\ にした str.lower）"""
+        return jsonio.sha256_hex(path.replace("/", "\\").lower())
+
+    def register(self, path, key):
+        return registry.ensure_target(self.deps, key, path, "self", None, self.data_root, "home", paths.target_dir(self.data_root, path, key))
+
+    def test_collision_of_keys_up_to_310(self):
+        self.assertNotEqual(self.kelvin, self.ascii_k)
+        self.assertEqual(self.key_up_to_310(self.kelvin), self.key_up_to_310(self.ascii_k))
+        # 動いている版の鍵: Windows の 3.10 までは同じ鍵、3.11 からは別の鍵（ほかの OS の normcase は綴りを変えない）
+        if os.name == "nt":
+            self.assertEqual(paths.target_key(self.kelvin) == paths.target_key(self.ascii_k), sys.version_info < (3, 11))
+        else:
+            self.assertNotEqual(paths.target_key(self.kelvin), paths.target_key(self.ascii_k))
+
+    def test_same_key_other_spelling_is_stopped(self):
+        entry = self.register(self.kelvin, self.old_key)
+        self.assertEqual(entry["target_realpath"], safe_io.to_slash(self.kelvin))
+        self.assertIsNone(registry.check_target(None, self.ascii_k))
+        self.assertEqual(registry.check_target(entry, self.kelvin), entry)
+        calls = (
+            ("ensure_target", lambda: self.register(self.ascii_k, self.old_key)),
+            ("resolve_location", lambda: registry.resolve_location(self.deps, self.old_key, self.tmp, self.ascii_k)),
+            ("check_target", lambda: registry.check_target(registry.load(self.deps, self.old_key), self.ascii_k)),
+        )
+        for label, call in calls:
+            with self.subTest(call=label):
+                with self.assertRaises(registry.RegistryTargetMismatch) as caught:
+                    call()
+                self.assertEqual((caught.exception.exit_code, caught.exception.reasons), (12, []))
+                message = caught.exception.message
+                self.assertEqual(message, registry.TARGET_MISMATCH_MESSAGE % self.old_key[:8])
+                # 表示: 鍵の先頭の 8 文字（パスは出さない）・大文字と小文字だけを変えたときも止まること・次の手段の手順の章
+                self.assertIn("先頭の 8 文字: %s）" % self.old_key[:8], message)
+                self.assertIn("同じフォルダの名前の大文字と小文字だけを変えたときも止まります", message)
+                self.assertIn("references/ops/incident.md の 7 章の 5 の手順", message)
+                self.assertNotIn("proj", message)
+                self.assertNotIn(safe_io.to_slash(self.tmp), message)
+        # 前の登録は書き換えない（別の対象の登録で上書きしない）
+        self.assertEqual(registry.load(self.deps, self.old_key)["target_realpath"], safe_io.to_slash(self.kelvin))
+
+    def test_cited_procedure_exists(self):
+        # 表示が示す手順（incident.md の 7 章の 5）が、配布物の文書にある（登録簿のファイルを外して始め直す手順）
+        path = os.path.join(paths.references_root(), "ops", "incident.md")
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        chapter = text.split("\n## 7. ", 1)[1].split("\n## ", 1)[0]
+        item = [line for line in chapter.split("\n") if line.startswith("5. ")]
+        self.assertEqual(len(item), 1)
+        self.assertIn("登録簿のファイル", chapter.split("\n5. ", 1)[1].split("\n6. ", 1)[0])
+
+    def test_case_only_rename_is_also_stopped(self):
+        # 大文字と小文字だけ名前を変えた同じフォルダも、綴りが違うので止める（止める側）。元の綴りなら今までどおり返す
+        renamed = os.path.join(os.path.dirname(self.target), "TARGET")
+        with self.assertRaises(registry.RegistryTargetMismatch):
+            registry.ensure_target(self.deps, self.key, renamed, "self", None, self.data_root, "home", self.target_dir)
+        again = registry.ensure_target(self.deps, self.key, self.target, "self", None, self.data_root, "home", self.target_dir)
+        self.assertEqual(again["target_realpath"], safe_io.to_slash(self.target))
+
+    def test_retest_arguments_stop(self):
+        # B04 の retest で target= と指摘 ID か報告 ID を併せたときの照合も、綴りの違う登録を使わずに止める（3.10 までの鍵の計算に
+        # 差し替えて、2 つのフォルダを同じ鍵にする）
+        from scope import args as args_mod
+
+        self.register(self.kelvin, self.old_key)
+        with mock.patch.object(paths, "target_key", lambda real: self.key_up_to_310(real)):
+            with self.assertRaises(registry.RegistryTargetMismatch):
+                args_mod._findings_in_target(self.deps, ["BB-%s-0001" % self.old_key[:8]], self.ascii_k)
+            with self.assertRaises(registry.RegistryTargetMismatch):
+                args_mod._report_in_target(self.deps, RUN, self.ascii_k)
+            # 元のフォルダの綴りなら、今までどおり照合する（報告のフォルダが無いので report_other_target）
+            with self.assertRaises(args_mod.ArgProblem) as caught:
+                args_mod._report_in_target(self.deps, RUN, self.kelvin)
+            self.assertEqual(caught.exception.problem, "report_other_target")
+
+    def test_scope_location_does_not_inherit(self):
+        # 範囲と承諾を読み書きする段（scope.location）も、綴りの違う登録を使わずに止める
+        import scope as scope_common
+
+        self.register(self.kelvin, self.old_key)
+        state = {"target_realpath": safe_io.to_slash(self.ascii_k), "target_key": self.old_key,
+                 "data_root": safe_io.to_slash(self.data_root), "data_root_kind": "home"}
+        with self.assertRaises(registry.RegistryTargetMismatch):
+            scope_common.location(self.deps, state, create=True)
+        state["target_realpath"] = safe_io.to_slash(self.kelvin)
+        self.assertEqual(scope_common.location(self.deps, state).target_key, self.old_key)
 
 
 class Locks(RegistryBase):

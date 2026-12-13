@@ -19,8 +19,9 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 import platform
+import re
 
-from core import BBError, deps as deps_mod, envpolicy, fixedtext, jsonio, names, output, paths, reasons, registry, safe_io, schema, surface, window
+from core import BBError, deps as deps_mod, envpolicy, fixedtext, jsonio, names, netspell, output, paths, reasons, registry, safe_io, schema, surface, window
 
 # 命令の形の部品（M は B01 の --mode の値）
 PARTS = {
@@ -106,6 +107,23 @@ NOT_INGESTED_UNCHECKED = "packet の結果の取り込みを確かめられま�
 # （SessionEnd のフックが移した・利用者が外した）、診断区間の外の道具の呼び出しはフックが止めない
 WINDOW_LOST_IMPACT_SEALED = "診断区間が終わった後の手順を実行していない（診断区間を始めたセッションは封印のモードで、読み取りなどの一部の道具と、この実行の session end のほかの呼び出しはフックが止める）"
 WINDOW_LOST_IMPACT_UNSEALED = "診断区間が終わった後の手順を実行していない（診断区間を始めたセッションの封印も無いため、診断区間の外の道具の呼び出しはフックが止めない）"
+# B01 の表示の、ほかのセッションの残った封印の 1 行（件数と外し方の案内だけ。session_id とパスと外す命令の場所は出さず、手順の文書を
+# 示す。数え方は leftover_seals）。括弧の中の文は seal.sh の起動の知らせ（seal_leftover_notice）と同じ（試験で一致を確かめる）
+LEFTOVER_SEALS_MESSAGE = (
+    "ほかのセッションの封印が %d 件残っています（端末を閉じたなどで、セッションの終わりの処理が届かなかったときに残ります。"
+    "封印を置いてからも会話の記録の最後の更新からも 8 時間を過ぎたものだけを数えています）。"
+    "診断中か、診断の後に開いたままのセッションがほかに無ければ、Claude Code の外の端末（Windows は Git Bash の端末）で外せます"
+    "（手順はプラグインの references/ops/incident.md の 4 章の先頭）"
+)
+# 残った封印に数えない、開いたままかもしれないセッションの目安（封印を置いてから・会話の記録を更新してからの秒数。診断区間の最長と同じ
+# 8 時間。seal.sh の SEAL_RECENT_S と同じ値）
+LEFTOVER_SEAL_RECENT_S = 28800
+# seal.sh と同じ形で読む: ほかのセッションの封印の、続きのセッションの印の欄（SEAL_RE_CARRIED）・session_id の形のフォルダの名前
+# （SEAL_RE_SID_NAME。fullmatch で使う）・封印を読む上限（SEAL_FILE_MAX。超える封印の carried_from は使わない）。どれも試験で seal.sh の値との
+# 一致を確かめる
+_CARRIED_FROM = re.compile(r'"carried_from":"([A-Za-z0-9._-]{1,128})"')
+_SID_NAME = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
+_SEAL_READ_MAX = 65536
 
 # ---- Desktop 対応の固定の文----
 # 基点の下の work・pending・control・registry のリンク（bb.sh の BB_MSG_BASE_LINK と同じ文）
@@ -347,6 +365,118 @@ def _work_paths(deps, run_id):
 # ---- B01 session start（python の段）----
 
 
+def _home_of(deps):
+    """ホーム: ホーム側の基点の綴り（bb.sh・フックと同じ規則で決めた場所。Windows は USERPROFILE の下）から names.DATA_ROOT_RELATIVE の
+    部分を外した綴り。リンクは解かない（seal.sh の SEAL_HOME と同じく、~/.claude などがリンクでも、その綴りのまま会話の記録を探す）"""
+    home = os.path.abspath(deps.home_base)
+    for _part in names.DATA_ROOT_RELATIVE:
+        home = os.path.dirname(home)
+    return home
+
+
+def _projects_dirs(deps):
+    """会話の記録を探す場所: <ホーム>/.claude/projects と、CLAUDE_CONFIG_DIR（Claude Code の設定のフォルダ。あれば会話の記録はその下に
+    置かれる）が絶対パスならその projects。CLAUDE_CONFIG_DIR があっても使えない（絶対パスでない・ネットワークや装置の場所の綴り）ときは
+    None（その場所を見ず、接続も起こさない。会話の記録を確かめられないので、呼び手は数えない）"""
+    folders = [os.path.join(_home_of(deps), ".claude", "projects")]
+    config = envpolicy.get("CLAUDE_CONFIG_DIR", deps.env)
+    if config is None or config == "":
+        return folders
+    if not isinstance(config, str) or not os.path.isabs(config) or netspell.path_network(config):
+        return None
+    folders.append(os.path.join(config, "projects"))
+    return folders
+
+
+def _log_folders(folders):
+    """会話の記録のフォルダ（projects の下の、. で始まらない名前のリンクでないフォルダ）の並び。場所の綴り（ホームと CLAUDE_CONFIG_DIR）の
+    リンクはそのまま通すが、projects と、その下のリンクはたどらない。確かめられない（projects がリンクかフォルダでないか読めない・その下に
+    リンクがある）ときは None（どのセッションの会話の記録も確かめられないので、呼び手は数えない。seal.sh の seal_talk_roots と同じ規則）。
+    無い projects は飛ばす"""
+    found = []
+    for folder in folders:
+        try:
+            if not safe_io.exists(folder):
+                continue
+            if not safe_io.is_dir_nofollow(folder):
+                return None
+            listed = sorted(os.listdir(folder))
+            for name in listed:
+                if name.startswith("."):
+                    continue
+                path = os.path.join(folder, name)
+                if safe_io.is_link_like(path):
+                    return None
+                if safe_io.is_dir_nofollow(path):
+                    found.append(path)
+        except OSError:
+            return None
+    return found
+
+
+def _talk_maybe_open(logs, sid, limit):
+    """sid の会話の記録（logs の各フォルダの <sid>.jsonl）から見て、開いたままかもしれないか: どれかの更新時刻が limit より後か、記録が
+    リンクか通常のファイルでないか読めない（確かめられない）なら True。中身は読まず、リンクをたどらない（lstat だけ）"""
+    for folder in logs:
+        path = os.path.join(folder, sid + ".jsonl")
+        try:
+            if not safe_io.exists(path):
+                continue
+            stamp = safe_io.mtime_nofollow(path)
+        except OSError:
+            return True
+        if stamp is None or stamp > limit:
+            return True
+    return False
+
+
+def leftover_seals(deps):
+    """ほかのセッションの残った封印の数（seal.sh の起動の知らせと同じ数え方。B01 は自分の session_id を知らないので、すべてをほかの
+    セッションとして数える）。control/<sid>/seal.json に何かが在る（フォルダ・壊れたものも）セッションのうち、開いたままかもしれない
+    ものと確かめられないものを除いた数で、除くのは次のどれかに当たるもの（seal.sh の seal_leftover_scan と同じ規則。試験で突き合わせる）:
+    (a) セッションのフォルダか封印がリンク（リンクの先へは行かない。確かめられないので数えない）
+    (b) 診断区間の印（control/<sid>/window.json）が在る
+    (c) ほかのセッションの封印（session_id の形の名前のリンクでないフォルダの、リンクでない通常のファイルで、中の session_id がそのセッション）の
+        carried_from がそのセッション（/clear の前のセッション。続きのセッションの封印がある間は数えない。自分を指す carried_from は効かない）
+    (d) 封印の更新時刻が LEFTOVER_SEAL_RECENT_S 秒の内
+    (e) 会話の記録（_projects_dirs の */<sid>.jsonl）の更新時刻が LEFTOVER_SEAL_RECENT_S 秒の内（中身は読まない。フォルダの名前が
+        session_id の形でなければ見ない）か、会話の記録を確かめられない（CLAUDE_CONFIG_DIR が使えない綴り・projects がリンクかフォルダでないか
+        読めない・その下か記録がリンク・記録が通常のファイルでない）。開いたままかもしれないので数えない（数えない側に倒す）"""
+    control = paths.control_dir(deps)
+    sids = [name for name in safe_io.listdir(control) if not name.startswith(".")]
+    sealed = [sid for sid in sids
+              if safe_io.is_dir_nofollow(os.path.join(control, sid)) and os.path.lexists(os.path.join(control, sid, "seal.json"))]
+    if not sealed:
+        return 0
+    limit = deps.now().timestamp() - LEFTOVER_SEAL_RECENT_S
+    carried = set()
+    for sid in sids:
+        path = os.path.join(control, sid, "seal.json")
+        if not _SID_NAME.fullmatch(sid) or not safe_io.is_dir_nofollow(os.path.join(control, sid)) or not safe_io.is_file_nofollow(path):
+            continue
+        try:
+            text = safe_io.read_bytes(path, base=paths.home_base(deps), max_bytes=_SEAL_READ_MAX).decode("utf-8", "replace")
+        except (safe_io.SafeIOError, OSError):
+            continue
+        found = _CARRIED_FROM.search(text)
+        if found and found.group(1) != sid and '"session_id":"%s"' % sid in text:
+            carried.add(found.group(1))
+    folders = _projects_dirs(deps)
+    logs = None if folders is None else _log_folders(folders)
+    count = 0
+    for sid in sealed:
+        if sid in carried or os.path.lexists(os.path.join(control, sid, "window.json")):
+            continue
+        seal_path = os.path.join(control, sid, "seal.json")
+        placed = safe_io.lstat_or_none(seal_path)
+        if placed is None or safe_io.is_link_like(seal_path) or placed.st_mtime > limit:
+            continue
+        if _SID_NAME.fullmatch(sid) and (logs is None or _talk_maybe_open(logs, sid, limit)):
+            continue
+        count += 1
+    return count
+
+
 def session_start(deps, mode, run_id, interp):
     """B01（作業フォルダと venv は bash の段が作った。venv.json・state.json・pending を書く）"""
     work = require_work(deps, run_id)
@@ -390,6 +520,13 @@ def session_start(deps, mode, run_id, interp):
     window.save_state(deps, run_id, state)
     swept = window.sweep(deps)
     leftover = window.leftover_work(deps, run_id)
+    # ほかのセッションの残った封印（自己試験の実行では数えない）。数えられないときは表示を足さずに続ける（開始の知らせで、止めない）
+    seals = 0
+    if mode != "selftest":
+        try:
+            seals = leftover_seals(deps)
+        except Exception as exc:
+            output.note("残った封印を数えられませんでした: " + exc.__class__.__name__)
     data = {
         "run_id": run_id,
         "mode": mode,
@@ -399,6 +536,7 @@ def session_start(deps, mode, run_id, interp):
         "workspace": safe_io.to_slash(paths.workspace_dir(deps, run_id)),
         "swept": swept,
         "leftover_work": leftover,
+        "leftover_seals": seals,
         "canary": None,
     }
     # 表示を先に作る（固定文が読めずに失敗したとき、pending を残さない）
@@ -407,6 +545,8 @@ def session_start(deps, mode, run_id, interp):
         display.extend([fixedtext.get("FT-SC1"), fixedtext.get("FT-SC2")])
     if leftover:
         display.append("前回までの実行で残った作業フォルダが %d 件あります（自動では消しません）: %s" % (leftover, safe_io.to_slash(paths.work_root(deps))))
+    if seals:
+        display.append(LEFTOVER_SEALS_MESSAGE % seals)
     next_steps = []
     if mode in ("audit", "retest"):
         nonce = window.issue_pending(deps, run_id, entry)

@@ -33,7 +33,7 @@ flowchart TD
 
 | 命令 | 段 | 文字列（`bash "<ENTRY>"` の後） | 処理（担当） | display | next |
 |---|---|---|---|---|---|
-| C1 | B01 | `session start --mode refresh`（起動の部品 `${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh` が bb.sh に渡す） | bash: run_id・作業フォルダ・venv / python: 状態と venv の記録・期限切れの印の掃除。点検では canary を出さず、診断区間を始めない | 残った作業フォルダの件数と場所（あるとき） | C2 |
+| C1 | B01 | `session start --mode refresh`（起動の部品 `${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh` が bb.sh に渡す） | bash: run_id・作業フォルダ・venv / python: 状態と venv の記録・期限切れの印の掃除。点検では canary を出さず、診断区間を始めない | 残った作業フォルダの件数と場所（あるとき）・ほかのセッションの残った封印の件数と外し方の案内（あるとき） | C2 |
 | C2 | B33 | `refresh scan --run <R>` | refresh_scan: 確認日と層ごとの確認間隔から期限切れ・欄の不正を数える（止めない） | 1 行（資料の項目・期限切れ・欄の不正・最も古い確認日・取得の対象の件数） | C3 |
 | C3 | B33 | `refresh fetch --run <R>` | refresh_net: 許可リストの固定の URL と robots.txt だけを GET で取得する。版・日付・件数・形を確かめた ID だけを取り出す | 1 行（対象・取得・手動確認・失敗・要求の件数）。失敗があれば `reasons` に `LOOKUP_FAILED` | C4 |
 | C4 | B33 | `refresh report --run <R>` | refresh_scan: 資料の項目を要更新・要確認・異常なし・点検不能に分け、状態（完了・一部失敗・失敗）を決める | 報告の全行（40 行以内） | C5 |

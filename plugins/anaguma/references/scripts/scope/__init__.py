@@ -432,7 +432,8 @@ def location(deps, state, asset_class=None, customer_name=None, create=False):
     - asset_class を渡したとき: 登録の資産区分と顧客を合わせ、対象フォルダが区分に合う場所（自身・自社は targets/、
       顧客は customers/{顧客名}/targets/）でなければ中身ごと移す"""
     target, key = require_target(state)
-    entry = registry.load(deps, key)
+    # 登録の実体パスの綴りが今の対象と違えば、前の登録の範囲と承諾を使わずに止める（registry.check_target。同じ鍵の別の対象）
+    entry = registry.check_target(registry.load(deps, key), target)
     customer_key = paths.customer_key(customer_name) if asset_class == "customer" and customer_name else None
     if entry is not None and state.get("data_root") and not safe_io.same_path(state["data_root"], entry["data_root"]):
         # B05 が決めた保存先と登録簿の固定した保存先が違う（固定し直しの前）: 古い場所に書かない

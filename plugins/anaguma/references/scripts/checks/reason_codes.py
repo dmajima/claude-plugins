@@ -52,6 +52,9 @@ NON_REASON = frozenset((
     "CVSS_V2", "CVSS_V3", "CVSS_V4", "A01_2025", "ISSUE_TEMPLATE", "CERT_NONE", "BASH_ARGV0",
     # 外部の識別子（Python の tokenize の字句の種類。版によって無いので checks/internal_ids.py が名前で引く）
     "FSTRING_MIDDLE", "TSTRING_MIDDLE",
+    # 外部の識別子（Windows のパスの長さの上限〔260 文字〕の名前。長いパスの案内〔ops/env-guide.md・ops/limits.md〕と core/safe_io.py の
+    # 書き込みの失敗の表示と注記が書く）
+    "MAX_PATH",
 ))
 
 _SH_NAMES = (

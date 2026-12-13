@@ -14,6 +14,7 @@ import io
 import json
 import os
 import socket
+import time
 import unittest
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
@@ -212,6 +213,31 @@ class Transport(unittest.TestCase):
         doc, web, plan, clock = support.run({"OSV_B": {"status": 503}})
         self.assertIn(refresh_net.DEFAULT_LIMITS["retry_wait_s"], clock.sleeps)
         self.assertEqual(web.count(support.OSV_B), refresh_net.DEFAULT_LIMITS["attempts"])
+
+    def test_content_length_is_ascii_digits(self):
+        # Content-Length は ASCII の数字だけを数として読む（str.isdigit は上付きの 2 などにも真で、int が読めずに例外になる。
+        # 長い数字は 3.9.13 までの int の変換に桁数の 2 乗の時間がかかる）。読めない値は protocol（点検不能）にする
+        class Response(object):
+            def __init__(self, length):
+                self.length = length
+                self.body = [b"ok", b""]
+
+            def getheader(self, name):
+                return self.length if name == "Content-Length" else None
+
+            def read(self, size):
+                return self.body.pop(0)
+
+        for length in (chr(0xB2), chr(0x0663), "9" * 21, "", "x"):
+            with self.subTest(length=ascii(length)):
+                self.assertEqual(refresh_net._read_limited(Response(length), 10, time.monotonic() + 60), b"ok")
+                outcome = refresh_net.classify_response({"host": "api.osv.dev"}, 200, {"content-length": length}, b"ok", 10)
+                self.assertEqual(outcome, ("failed", "protocol", None))
+        with self.assertRaises(refresh_net.FetchError) as caught:
+            refresh_net._read_limited(Response(" 11 "), 10, time.monotonic() + 60)
+        self.assertEqual(caught.exception.kind, "too_large")
+        self.assertEqual(refresh_net.classify_response({"host": "api.osv.dev"}, 200, {"content-length": " 3 "}, b"ok", 10),
+                         ("failed", "partial", None))
 
 
 class MainFlow(unittest.TestCase):

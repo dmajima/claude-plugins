@@ -6,8 +6,10 @@ fixture・evals・デモ（対象の決めは distribution.py の「検査の対
   .localhost と example.com・example.net・example.org）・localhost・許可台帳の実在ドメイン（そのサブドメインを含む）。
   許可台帳は、intel_net・refresh_net の固定の照会先の URL のホストと knowledge/sources.json の URL のホストと、
   intel/lockfile.py の公開レジストリの定数のホスト
-- IP アドレス: 公開のユニキャストでないもの（ループバック・RFC 5737・私設・リンクローカル・予約・マルチキャストなど）。
-  試験のファイル（tests/ の下）に限り、REPRESENTATIVE_PUBLIC_ADDRESSES の代表の公開アドレスも許す
+- IP アドレス: core/ipspecial の表で nonpublic のもの（ループバック・RFC 5737 の例示・私設・リンクローカル・予約・
+  マルチキャストなど。表は送信路と同じで、Python の版によらない。IPv4 射影は射影した IPv4 で判定する）。特別な用途の範囲のうち
+  globally reachable が真のもの（エニーキャストなど）と公開のアドレスは指摘する。試験のファイル（tests/ の下）に限り、
+  REPRESENTATIVE_PUBLIC_ADDRESSES の代表の公開アドレスも許す
 - 電話番号（evidence/pii-patterns.json の形）: 先頭 3 桁より後ろの数字がすべて 0 のもの（実在の番号に当たらない形）
 - カード番号（pii-patterns.json の形・Luhn の検査に通るもの・発行者の番号の範囲にあるもの）: 決済事業者の公開の試験用の番号だけ
 - 秘密らしい値（evidence/secret-patterns.json の形式の型。鍵と値の形の型は試験のコードにも当たるので除く）: 0 件。秘密の形の値は
@@ -28,6 +30,7 @@ import re
 import unicodedata
 
 from checks import distribution
+from core import ipspecial
 
 PII = "references/evidence/pii-patterns.json"
 SECRETS = "references/evidence/secret-patterns.json"
@@ -168,16 +171,14 @@ def domain_allowed(host, ledger):
 
 
 def ip_allowed(value, in_tests=False):
-    """IP として読めて許可の外（公開のユニキャスト。試験のファイルでは代表の公開アドレスを除く）なら False。読めなければ None"""
-    try:
-        address = ipaddress.ip_address(value)
-    except ValueError:
+    """IP として読めて許可の外（core/ipspecial の nonpublic でない。試験のファイルでは代表の公開アドレスを除く）なら False。
+    読めなければ None（読み方は ipspecial.parse。IPv4 射影の IPv6〔::ffff:a.b.c.d〕は、射影した IPv4 と同じアドレスとして扱う）"""
+    address = ipspecial.parse(value)
+    if address is None:
         return None
-    # IPv4 射影の IPv6（::ffff:a.b.c.d）は、射影した IPv4 と同じアドレスとして扱う
-    mapped = getattr(address, "ipv4_mapped", None)
-    if in_tests and (address in REPRESENTATIVE_PUBLIC_ADDRESSES or mapped in REPRESENTATIVE_PUBLIC_ADDRESSES):
+    if in_tests and address in REPRESENTATIVE_PUBLIC_ADDRESSES:
         return True
-    return not address.is_global or address.is_multicast
+    return ipspecial.is_nonpublic(address)
 
 
 def _luhn(digits):

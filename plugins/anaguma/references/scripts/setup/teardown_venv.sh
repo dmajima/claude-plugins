@@ -20,8 +20,8 @@ umask 077
 # Python など〕の項目を残す）。項目が残らなければ /dev/null にして作業ディレクトリを探させない（空の PATH は作業ディレクトリを探す）。
 # 組み込みだけを使う（すべての OS で、場所を子のシェルで cd した後の PWD〔論理と物理。物理の綴りはシンボリックリンク・macOS の /tmp と
 # /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin では mount の表で変えた /tmp/... などの綴りにもなる。MSYS では pwd -W の C:/... の
-# 綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path・seal.sh の
-# seal_safe_env と同じ規則
+# 綴りも〕も足して比べる。cwd は変えない。// で始まるネットワークの綴りには cd しない）。guard.sh の guard_safe_path と同じ規則
+# （seal.sh は外部の命令を標準の PATH〔command -p〕で引くので PATH を整えない）
 SP_PATH_NONE=/dev/null
 SP_SKIPS=()
 

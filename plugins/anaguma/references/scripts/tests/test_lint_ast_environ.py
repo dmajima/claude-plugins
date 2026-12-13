@@ -25,7 +25,7 @@ from checks import ast_rules  # noqa: E402
 
 S = ls.SCRIPTS
 NAMES = ("READ_ALLOWED = ('HOME', 'USERPROFILE', 'PATH', 'SYSTEMROOT', 'WINDIR', 'CLAUDE_CODE_SESSION_ATTENDED', "
-         "'CLAUDE_CODE_ENTRYPOINT', 'PWD', 'CLAUDE_CODE_REMOTE')\nHOOK_ONLY_ALLOWED = ('CLAUDE_PLUGIN_ROOT',)\n")
+         "'CLAUDE_CODE_ENTRYPOINT', 'PWD', 'CLAUDE_CODE_REMOTE', 'CLAUDE_CONFIG_DIR')\nHOOK_ONLY_ALLOWED = ('CLAUDE_PLUGIN_ROOT',)\n")
 ROWS = (
     ("env-001", {S + "core/paths.py": ls.py("import os\nHOME = os.environ.get('HOME')\n")}, ["ast.environ"]),
     ("env-002", {S + "core/envpolicy.py": ls.py("import os\n" + NAMES + "def get(name):\n    return os.environ.get(name)\n")}, []),

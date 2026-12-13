@@ -8,6 +8,9 @@
 #   範囲を足した。異体字セレクタは 256 個あり、絵文字などの後ろに人には見えない文を埋める手口に使われる） (2) Unicode の Cf（書式の
 #   文字）のすべて（動いている Python の unicodedata で決める。ソフトハイフン・アラビアの数の印・U+206A〜U+206F・U+FFF9〜U+FFFB・
 #   音楽の記号の書式の文字なども入る。Cf の範囲は Python の Unicode の版で変わるので、試験は unicodedata.unidata_version を記録する）
+# - Python の版によらず同じに当てる: Unicode 13.0（3.9・3.10 の unicodedata）の後に Cf に入った符号位置（CF_ADDED）を RANGES に
+#   明示して足す。古い版では未割り当てで Cf の判定を通るため。Cf を見る呼び手は is_format を使う（3.14 の Unicode 16.0 の Cf より
+#   狭くならない。3.14 の結果は変わらない）
 # - 文字そのものはソースに書かず、符号位置の範囲から実行時に組み立てる
 # - 呼び手ごとの違い: has_control_characters はこの表に加えて改行・タブ・CR（Unicode の Cc）も当てる。scrub は改行とタブを残す
 #   （CR は先に LF にそろえる）。_shown はこの表に当たる文字と表せない文字（サロゲート）を U+FFFD にする
@@ -19,6 +22,13 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 import unicodedata
+
+# Unicode 13.0 の後に Cf に入った符号位置（14.0 の Arabic の通貨の印 U+0890〜U+0891 と、15.0 の Egyptian hieroglyph の書式の
+# 文字 U+13439〜U+1343F。3.9・3.10 の unicodedata では未割り当て〔Cn〕）。3.11 からの版の Cf と同じに当てるために明示する
+CF_ADDED = (
+    (0x0890, 0x0891),
+    (0x13439, 0x1343F),
+)
 
 # 前の report/mask の一覧と、後から足した範囲（符号位置の範囲。両端を含む）
 RANGES = (
@@ -46,16 +56,22 @@ RANGES = (
     (0x180F, 0x180F),
     (0xFFF0, 0xFFF8),
     (0xE0080, 0xE0FFF),
-)
+) + CF_ADDED
 # 書式の文字の分類（Unicode の Cf はすべて隠し文字に入れる）
 CATEGORY = "Cf"
 
 _CODES = frozenset(code for low, high in RANGES for code in range(low, high + 1))
+_CF_ADDED_CODES = frozenset(code for low, high in CF_ADDED for code in range(low, high + 1))
 
 
 def is_hidden(ch):
     """1 文字が隠し文字の表（RANGES か Unicode の Cf）に当たるか"""
     return ord(ch) in _CODES or unicodedata.category(ch) == CATEGORY
+
+
+def is_format(ch):
+    """1 文字が Unicode の書式の文字（Cf）か。動いている Python の unicodedata の Cf に CF_ADDED を足し、Python の版によらない"""
+    return unicodedata.category(ch) == CATEGORY or ord(ch) in _CF_ADDED_CODES
 
 
 def has_hidden(text):

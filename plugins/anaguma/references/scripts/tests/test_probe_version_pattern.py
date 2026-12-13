@@ -1,4 +1,5 @@
 # 版の取り方の正規表現を送信路が使うかの判定（probe_net.safe_version_pattern。LD-75 の (3)・LD-70）
+# - Python の版で受け方の違う書き方（core/userregex）は、送信路と登録（scope/ask.py）の両方がコンパイルの前に断る
 # - コンパイルで re.error のほか OverflowError（繰り返しの数が大きすぎる）・RecursionError（入れ子が深すぎる）が出る入力も、
 #   例外を外へ出さずに使えない取り方（None）として扱い、version_of は識別子なし（None）を返す
 # - RecursionError は 512 文字以内の入力では既定の再帰の上限に届かないので、試験の中だけ上限を一時的に下げて起こす
@@ -20,7 +21,7 @@ if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
 import scope_testlib as lib  # noqa: E402
-from core import netpolicy  # noqa: E402
+from core import netpolicy, userregex  # noqa: E402
 from probe import breaker, probe_net  # noqa: E402
 from scope import ask  # noqa: E402
 
@@ -101,6 +102,49 @@ class SafeVersionPattern(unittest.TestCase):
         for label, pattern in cases:
             with self.subTest(case=label):
                 self.assertIsNone(probe_net.safe_version_pattern(pattern))
+
+
+class VersionDependentSyntax(unittest.TestCase):
+    """Python の版で受け方の違う書き方は、送信路と登録の両方が、版によらずコンパイルの前に断る（core/userregex の 1 つの判定）"""
+
+    CASES = (
+        ("v([0-9]++)", "possessive"), ("v([0-9]{1,3}+)", "possessive"), ("(?>v)([0-9]+)", "atomic"), ("v([0-9]+)\\z", "end_z"),
+        ("v(?i)([0-9a-f]+)", "global_flag"), ("(?t)v([0-9]+)", "flag_letter"), ("(?x) v ([0-9]+)", "flag_letter"),
+        ("(v)?(?(1)([0-9]+)|x)", "conditional"), ("(?(2)a|b)", "conditional"), ("v\\N{DIGIT ONE}", "named_char"),
+        ("(?P<版>[0-9]+)", "group_name"),
+    )
+
+    def test_both_sides_refuse_on_every_version(self):
+        for pattern, kind in self.CASES:
+            with self.subTest(pattern=pattern, python="%d.%d" % sys.version_info[:2]):
+                self.assertEqual(userregex.version_dependent(pattern), kind)
+                self.assertIsNone(probe_net.safe_version_pattern(pattern))
+                self.assertEqual(ask.version_source_problem(env_with_pattern(pattern)["version_source"]), "pattern_version")
+
+    def test_version_of_without_identifier(self):
+        # 3.14 で受ける書き方（所有の量指定）でも、送信路は識別子を取らない（3.9 の送信路と同じ結果）
+        env = env_with_pattern("^([0-9a-f]++)$")
+        target = netpolicy.parse_url(env["base_urls"][0])
+        hmap = breaker.header_map([("X-App-Version", "1a2b3c4d")])
+        self.assertIsNone(probe_net.version_of(env, types.SimpleNamespace(body=b""), hmap, target))
+
+    def test_compile_runtime_error_is_unusable(self):
+        # 3.9 の re.compile は、検出の外でも RuntimeError を出すことがある（無い組の番号の条件の組など）。送信路と登録はコンパイルの
+        # 例外の型に RuntimeError も入れ、例外を外へ出さない
+        original = re.compile
+        source = env_with_pattern("v([0-9]+)")["version_source"]
+
+        def failing(pattern, flags=0):
+            if pattern == "v([0-9]+)":
+                raise RuntimeError("invalid SRE code")
+            return original(pattern, flags)
+
+        re.compile = failing
+        try:
+            self.assertIsNone(probe_net.safe_version_pattern("v([0-9]+)"))
+            self.assertEqual(ask.version_source_problem(source), "pattern_syntax")
+        finally:
+            re.compile = original
 
 
 if __name__ == "__main__":

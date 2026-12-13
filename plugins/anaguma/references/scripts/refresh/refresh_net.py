@@ -22,7 +22,6 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 import http.client
-import ipaddress
 import re
 import socket
 import ssl
@@ -32,7 +31,7 @@ import xml.etree.ElementTree as ElementTree
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 
-from core import jsonio, names, output, paths, safe_io
+from core import ipspecial, jsonio, names, netpolicy, output, paths, safe_io
 from core import deps as deps_mod
 from refresh import refresh_scan
 
@@ -104,17 +103,10 @@ def user_agent():
 
 
 def is_public_address(text):
-    """接続してよい公開のアドレスか（ループバック・私設・リンクローカル・マルチキャスト・予約・未指定は接続しない）"""
-    try:
-        address = ipaddress.ip_address(text)
-    except ValueError:
-        return False
-    if address.version == 6 and address.ipv4_mapped is not None:
-        address = address.ipv4_mapped
-    if (address.is_loopback or address.is_private or address.is_link_local or address.is_multicast
-            or address.is_reserved or address.is_unspecified):
-        return False
-    return address.is_global
+    """接続してよい公開のアドレスか（区分は core/ipspecial の表で決め、Python の版によらない。公開のユニキャストだけに接続し、
+    ループバック・私設・リンクローカル・マルチキャスト・予約・未指定・特別な用途の範囲・読めない値には接続しない。
+    IPv4 射影は IPv4 で判定）"""
+    return ipspecial.is_public(text)
 
 
 def default_resolver(host, port):
@@ -144,9 +136,15 @@ class _PinnedHTTPSConnection(http.client.HTTPSConnection):
             raise
 
 
+def _ascii_digits(text, limit=20):
+    """ASCII の 10 進の数字だけで limit 桁までの文字列か（str.isdigit は ASCII でない数字〔上付きの 2 など〕にも真で、int が読めない
+    値を通す。長い数字は 3.9.13 までの int の変換に桁数の 2 乗の時間がかかる）"""
+    return isinstance(text, str) and 0 < len(text) <= limit and text.isascii() and text.isdigit()
+
+
 def _read_limited(response, max_bytes, deadline):
     length = response.getheader("Content-Length")
-    if length is not None and length.strip().isdigit() and int(length.strip()) > max_bytes:
+    if length is not None and _ascii_digits(length.strip()) and int(length.strip()) > max_bytes:
         raise FetchError("too_large")
     chunks = []
     total = 0
@@ -163,6 +161,12 @@ def _read_limited(response, max_bytes, deadline):
     return b"".join(chunks)
 
 
+def tls_context():
+    """証明書を検証する TLS の設定（検証を外す経路を持たない）。TLS 1.2 以上。検証の厳しさと暗号の強さは、動的確認と照会の
+    送信路と同じ決まり（core/netpolicy.harden_tls。Python の版によらない）。使える暗号が無ければ ValueError"""
+    return netpolicy.harden_tls(ssl.create_default_context(), ssl)
+
+
 def default_http_fetch(resolver=None):
     """Deps.http_fetch の既定の実体を作る。
 
@@ -174,11 +178,11 @@ def default_http_fetch(resolver=None):
 
     def context():
         if not holder:
-            ctx = ssl.create_default_context()
-            ctx.check_hostname = True
-            ctx.verify_mode = ssl.CERT_REQUIRED
-            ctx.minimum_version = ssl.TLSVersion.TLSv1_2
-            holder.append(ctx)
+            try:
+                holder.append(tls_context())
+            except ValueError:
+                # 使える暗号が無い（core/netpolicy.harden_tls）。送らない
+                raise FetchError("tls")
         return holder[0]
 
     def fetch(method, url, headers, body, timeout_s, max_bytes):
@@ -439,7 +443,7 @@ def classify_response(target, status, headers, body, max_bytes):
         return "failed", "too_large", None
     length = headers.get("content-length")
     if length is not None:
-        if not length.strip().isdigit():
+        if not _ascii_digits(length.strip()):
             return "failed", "protocol", None
         if int(length.strip()) != len(body):
             return "failed", "partial", None

@@ -55,6 +55,21 @@ def other_public_ipv6():
     return ":".join(["2001", "4860", "4860", "", "8844"])
 
 
+def special_ipv4():
+    """特別な用途で globally reachable が真の範囲（PCP のエニーキャスト）"""
+    return ".".join(["192", "0", "0", "9"])
+
+
+def special_ipv6():
+    """特別な用途で globally reachable が真の範囲（DNS-SD の SRP のエニーキャスト。3.14 の ipaddress は公開でないとみなす）"""
+    return ":".join(["2001", "1", "", "3"])
+
+
+def unallocated_ipv6():
+    """IPv6 の公開のユニキャストの割り当ての外（未割り当て）"""
+    return ":".join(["4000", "", "1"])
+
+
 def luhn_number(prefix, length):
     digits = [int(char) for char in prefix]
     while len(digits) < length - 1:
@@ -107,6 +122,15 @@ ROWS = (
     ("sy-025", tree("addr " + representative_ipv4() + "\n", rel=ls.SCRIPTS + "tests/bench/samples/app.py"), []),
     ("sy-026", tree("mapped ::ffff:" + representative_ipv4() + "\n"), []),
     ("sy-027", tree("mapped ::ffff:" + other_public_ipv4() + "\n"), ["synthetic.ip"]),
+    # IP の区分は core/ipspecial の表で、Python の版によらない（3.9 の ipaddress は sy-027 の射影を公開でないとみなし、
+    # 次の 4 つを公開とみなした）
+    ("sy-028", tree("192.0.0.8 2002::1 3fff::1 64:ff9b:1::1\n"), []),
+    # 特別な用途で globally reachable が真の範囲は指摘する
+    ("sy-029", tree("anycast " + special_ipv4() + " と " + special_ipv6() + "\n"), ["synthetic.ip", "synthetic.ip"]),
+    # 先頭ゼロの IPv4 は読まない（3.9.5 より前の ipaddress は 10 進として読んだ）
+    ("sy-030", tree("addr 09.09.09.09\n"), []),
+    # IPv6 の公開のユニキャストの割り当ての外（未割り当て）は指摘する
+    ("sy-031", tree("addr " + unallocated_ipv6() + "\n"), ["synthetic.ip"]),
 )
 
 

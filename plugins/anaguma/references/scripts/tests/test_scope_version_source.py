@@ -22,7 +22,7 @@ if _TESTS not in sys.path:
 
 import scope_testlib as lib  # noqa: E402
 import scope as common  # noqa: E402
-from core import BBError, netpolicy, schema  # noqa: E402
+from core import BBError, hiddenchars, netpolicy, schema  # noqa: E402
 from ledger import judge  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from probe import breaker, probe_net  # noqa: E402
@@ -78,8 +78,10 @@ def scope_pattern_ok(pattern):
 
 
 def scope_only_limit(pattern):
-    """登録の側だけが持つ上限（200 文字・制御文字と書式の文字）に当たるか。送信路は 512 文字まで受ける"""
-    return len(pattern) > ask.VERSION_PATTERN_MAX or any(unicodedata.category(char) in ("Cc", "Cf") for char in pattern)
+    """登録の側だけが持つ上限（200 文字・制御文字と書式の文字）に当たるか。送信路は 512 文字まで受ける。書式の文字は版によらない
+    判定（core/hiddenchars.is_format。3.9 では未割り当ての U+0890 なども当てる）"""
+    return len(pattern) > ask.VERSION_PATTERN_MAX or any(
+        unicodedata.category(char) == "Cc" or hiddenchars.is_format(char) for char in pattern)
 
 
 def env_with(source, base=BASE_URL):
@@ -107,7 +109,8 @@ class VersionSourceInput(unittest.TestCase):
         self.assertTrue(ACCEPTED and EMPTY)
         self.assertEqual(sorted(set(row["expect"]["problem"] for row in REJECTED)), sorted(ask.VERSION_PROBLEMS))
         # エスケープで書いた行は、読み込んだ後にその文字を含む（表のファイルには生の文字を置かない）
-        for row_id, code in (("vs-11", 0x3000), ("vs-29", 0x212A), ("vs-49", 0x07), ("vs-50", 0x200B), ("vs-51", 0x202E)):
+        for row_id, code in (("vs-11", 0x3000), ("vs-29", 0x212A), ("vs-49", 0x07), ("vs-50", 0x200B), ("vs-51", 0x202E),
+                             ("vs-52", 0x0890), ("vs-53", 0x1343F)):
             self.assertIn(chr(code), row_of(row_id)["text"])
         # 保存する形は種類と小文字のヘッダの名前（probe は小文字の名前で引く）
         for row in ACCEPTED:

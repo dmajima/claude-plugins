@@ -8,6 +8,7 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 import ast
+import errno
 import io
 import os
 import socket
@@ -181,6 +182,10 @@ class DefaultTransport(unittest.TestCase):
         cases = (
             (Connector(error=ConnectionRefusedError()), "connect"),
             (Connector(error=socket.timeout()), "timeout"),
+            # 3.9 の socket.timeout は OS の接続の時間切れ（TimeoutError。errno の ETIMEDOUT から作られる）と別の型（3.10 から同じ）。
+            # 版によらず timeout にして、遮断器の連続の数え方をそろえる（3.9 で connect にすると、次のアドレスへ進み数えない）
+            (Connector(error=TimeoutError()), "timeout"),
+            (Connector(error=OSError(errno.ETIMEDOUT, "timed out")), "timeout"),
             (Connector(b"garbage\r\n\r\n"), "protocol"),
             (Connector(http_reply(999, "Weird")), "protocol"),
         )
@@ -215,6 +220,8 @@ class DefaultTransport(unittest.TestCase):
         self.assertTrue(context.check_hostname)
         self.assertEqual(context.verify_mode, ssl.CERT_REQUIRED)
         self.assertGreaterEqual(context.minimum_version, ssl.TLSVersion.TLSv1_2)
+        # 検証の厳しさと暗号の強さは core/netpolicy.harden_tls の決まり（版によらない。tests/test_core_netpolicy_tls.py）
+        self.assertTrue(int(context.verify_flags) & int(ssl.VERIFY_X509_STRICT))
 
 
 class NetworkImports(unittest.TestCase):

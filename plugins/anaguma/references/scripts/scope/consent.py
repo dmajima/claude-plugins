@@ -20,7 +20,7 @@ import re
 import unicodedata
 
 import scope as common
-from core import BBError, fixedtext, jsonio, names, output, paths, reasons, registry, safe_io, schema
+from core import BBError, fixedtext, hiddenchars, jsonio, names, output, paths, reasons, registry, safe_io, schema
 from core import deps as deps_mod
 
 CONSENT_REL = "consent.json"
@@ -435,7 +435,8 @@ def parse_input(text):
 
 def _has_control(value):
     for ch in value:
-        if ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or unicodedata.category(ch) in ("Cf", "Zl", "Zp"):
+        # 書式の文字（Cf）は Python の Unicode の版によらない判定（core/hiddenchars.is_format。3.9 で未割り当ての文字も当てる）
+        if ord(ch) < 0x20 or 0x7F <= ord(ch) <= 0x9F or hiddenchars.is_format(ch) or unicodedata.category(ch) in ("Zl", "Zp"):
             return True
     return False
 

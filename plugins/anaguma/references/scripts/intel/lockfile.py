@@ -406,7 +406,8 @@ def _npm_source_reason(entry):
 def parse_package_lock(text, rel):
     """package-lock.json（lockfileVersion 2・3）。ファイル全体が読めなければ FormatError。"""
     try:
-        doc = json.loads(text, parse_constant=intel_parse._reject_constant)
+        # 桁数の多すぎる整数は、Python の版によらず読まない（core/jsonio.parse_int。3.9.13 までは変換に桁数の 2 乗の時間がかかる）
+        doc = json.loads(text, parse_constant=intel_parse._reject_constant, parse_int=jsonio.parse_int)
     except (ValueError, RecursionError):
         raise FormatError("invalid_json")
     if not isinstance(doc, dict):

@@ -9,7 +9,8 @@
 - check_forbidden  eval・exec・compile・pickle・marshal・yaml・ctypes・importlib・os.system・os.exec* などを使わない（tests は対象外）
 - check_subprocess subprocess は git_ro・client_version だけ。引数の配列・shell=False・env・timeout の形（tests は対象外）
 - check_head       すべての .py の先頭で import sys の後に標準出力・標準エラーを UTF-8 に再構成する（tests を含む）
-- check_imports    読み込み先は標準ライブラリと scripts の実体パスだけ。相対 import・sys.path の変更・依存の向き・入口の外の main（tests を含む）
+- check_imports    読み込み先は使ってよい標準ライブラリ（STDLIB_ALLOWED。版によらない一覧）と scripts の実体パスだけ。相対 import・
+                   sys.path の変更・依存の向き・入口の外の main（tests を含む）
 - check_encoding   open は encoding を明示（バイナリは b のモード）。subprocess は encoding="utf-8"・errors="replace"（subprocess は tests を除く。
                    tree/git_ro.py だけは、バイト列で受けて明示の UTF-8 で解く形も認める。理由は BYTES_SUBPROCESS_ALLOWED の注記）
 - check_cli        CLI の引数の解析器を使わず、時計・乱数・transport・状態ディレクトリを渡す引数の文字列を持たない（tests は対象外）
@@ -57,9 +58,9 @@ OTHER_METHODS = ("POST", "PUT", "DELETE", "PATCH", "CONNECT", "TRACE", "OPTIONS"
 
 ENVIRON_ATTRS = ("environ", "environb", "getenv", "getenvb", "putenv", "unsetenv")
 # 読んでよい名前（PWD は保存先の決定で呼び出し元の bash の論理パスを読むため、CLAUDE_CODE_REMOTE は B01 がクラウドの
-# セッションを SURFACE_UNSUPPORTED で止めるために足した）
+# セッションを SURFACE_UNSUPPORTED で止めるために、CLAUDE_CONFIG_DIR は B01 が残った封印を数えるときに会話の記録の場所を足すために足した）
 READ_ALLOWED = ("HOME", "USERPROFILE", "PATH", "SYSTEMROOT", "WINDIR", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT",
-                "PWD", "CLAUDE_CODE_REMOTE")
+                "PWD", "CLAUDE_CODE_REMOTE", "CLAUDE_CONFIG_DIR")
 HOOK_ONLY_ALLOWED = ("CLAUDE_PLUGIN_ROOT",)
 ENVPOLICY_FILE = "core/envpolicy.py"
 
@@ -88,16 +89,21 @@ CLI_INJECTION = re.compile(r"--(now|time|clock|today|date|tz|timezone|seed|rando
 # 依存の向き: 読んでよいローカルのパッケージ
 DEPENDENCY_LIMITS = {"core": ("core",), "hooks": ("core", "hooks"), "checks": ("core", "checks")}
 
-# Python 3.9 には sys.stdlib_module_names が無い。そのときの最小の一覧（この配布物が使ってよい標準ライブラリ）
-STDLIB_FALLBACK = frozenset((
-    "__future__", "_sha2", "_sha256", "abc", "argparse", "ast", "base64", "binascii", "bisect", "bz2", "calendar",
-    "codecs", "collections", "contextlib", "copy", "csv", "dataclasses", "datetime", "decimal", "difflib", "email",
-    "enum", "errno", "fnmatch", "fractions", "functools", "gc", "getopt", "glob", "gzip", "hashlib", "heapq", "hmac",
-    "html", "http", "io", "ipaddress", "itertools", "json", "keyword", "locale", "logging", "lzma", "math", "mimetypes",
-    "ntpath", "numbers", "operator", "optparse", "os", "pathlib", "platform", "posixpath", "pprint", "queue", "random",
-    "re", "secrets", "select", "selectors", "shlex", "shutil", "signal", "socket", "socketserver", "ssl", "stat",
-    "string", "struct", "subprocess", "sys", "tempfile", "textwrap", "threading", "time", "timeit", "tokenize",
-    "traceback", "types", "typing", "unicodedata", "unittest", "urllib", "uuid", "warnings", "weakref", "xml", "zlib",
+# この配布物が使ってよい標準ライブラリ（動いている Python の版によらない明示の一覧）。sys.stdlib_module_names は使わない
+# （3.10 からで 3.9 に無く、版ごとに中身が変わる。和を取ると 3.14 で通る import が 3.9 では指摘され、3.9 に無いモジュールも
+# 3.14 では通ってしまう）。足すときは 3.9 にもあることを確かめる（3.9 に無いもの〔3.12 からの _sha2〕は、ImportError を受けて
+# 代わりを使う形のときだけ）。_winapi は Windows だけにあり、試験が Windows のときだけ使う。ネットワーク・書き込み・禁止の
+# モジュールも入れる（それぞれの検査が別の規則で指摘するので、ここで重ねて指摘しない）
+STDLIB_ALLOWED = frozenset((
+    "__future__", "_sha2", "_sha256", "_winapi", "abc", "argparse", "ast", "atexit", "base64", "binascii", "bisect",
+    "builtins", "bz2", "calendar", "codecs", "collections", "contextlib", "copy", "csv", "dataclasses", "datetime",
+    "decimal", "difflib", "email", "enum", "errno", "fnmatch", "fractions", "functools", "gc", "getopt", "glob", "gzip",
+    "hashlib", "heapq", "hmac", "html", "http", "io", "ipaddress", "itertools", "json", "keyword", "locale", "logging",
+    "lzma", "math", "mimetypes", "ntpath", "numbers", "operator", "optparse", "os", "pathlib", "platform", "posixpath",
+    "pprint", "queue", "random", "re", "secrets", "select", "selectors", "shlex", "shutil", "signal", "socket",
+    "socketserver", "ssl", "stat", "string", "struct", "subprocess", "sys", "tempfile", "textwrap", "threading", "time",
+    "timeit", "tokenize", "traceback", "types", "typing", "unicodedata", "unittest", "urllib", "uuid", "warnings",
+    "weakref", "xml", "zlib",
     "asyncio", "ftplib", "smtplib", "poplib", "imaplib", "nntplib", "telnetlib", "xmlrpc", "wsgiref", "webbrowser",
     "pickle", "marshal", "shelve", "ctypes", "importlib", "imp", "pkgutil", "runpy", "code", "codeop", "pty", "pdb",
     "multiprocessing", "concurrent", "sqlite3", "dbm", "zipfile", "tarfile", "mmap", "fileinput",
@@ -105,9 +111,8 @@ STDLIB_FALLBACK = frozenset((
 
 
 def stdlib_names():
-    """標準ライブラリのモジュール名（版によって結果が変わらないよう、sys.stdlib_module_names と最小の一覧の和）"""
-    names = getattr(sys, "stdlib_module_names", None) or ()
-    return frozenset(names) | STDLIB_FALLBACK
+    """この配布物が使ってよい標準ライブラリのモジュール名（STDLIB_ALLOWED。動いている Python の版によらない）"""
+    return STDLIB_ALLOWED
 
 
 # ---- ソースの読み込み ----
@@ -604,7 +609,8 @@ def check_imports(root=None):
                 continue
             top = module.split(".")[0]
             if top not in stdlib and top not in local:
-                problems.append(_v(source, node, "ast.import", "標準ライブラリでも scripts のパッケージでもないモジュール（%s）" % module))
+                problems.append(_v(source, node, "ast.import", "使ってよい標準ライブラリ（STDLIB_ALLOWED）でも scripts のパッケージでもない"
+                                                               "モジュール（%s）。標準ライブラリなら 3.9 にもあることを確かめて一覧に足す" % module))
                 continue
             if not source.is_test and top in LOCAL_PACKAGES and top != package:
                 graph.setdefault(package, {}).setdefault(top, node.lineno)

@@ -38,6 +38,40 @@ class Anchor(unittest.TestCase):
         self.assertTrue(run_all._parse(["--no-anchor"]).no_anchor)
         self.assertFalse(run_all._parse([]).no_anchor)
 
+    def test_working_directory_is_not_searched(self):
+        # 錨の bash は PATH の絶対の項目だけから bash.exe を探す: 作業ディレクトリ（selftest を打った場所。対象のリポジトリのこともある）・
+        # 相対の項目・空の項目と、PATHEXT の bash.bat・bash.cmd は探さない
+        work = os.path.realpath(tempfile.mkdtemp(prefix="bb-anchor-cwd-"))
+        old = os.getcwd()
+        try:
+            os.makedirs(os.path.join(work, "rel"))
+            for name in ("bash.exe", "bash.bat", "bash.cmd", os.path.join("rel", "bash.exe")):
+                with open(os.path.join(work, name), "w", encoding="utf-8") as handle:
+                    handle.write("x\n")
+            os.chdir(work)
+            found = run_all.find_msys_bash(windows=True, path=os.pathsep.join([".", "rel", ""]))
+            if found is not None:
+                self.assertTrue(os.path.isabs(found))
+                self.assertFalse(os.path.normcase(os.path.realpath(found)).startswith(os.path.normcase(work)), found)
+        finally:
+            os.chdir(old)
+            shutil.rmtree(work, ignore_errors=True)
+
+    @unittest.skipUnless(os.name == "nt", "環境: ドライブの綴りの PATH の項目は Windows だけ")
+    def test_absolute_folder_needs_bash_exe(self):
+        # 絶対の項目でも、bash.exe の無いフォルダ（bash.bat だけ）は飛ばし、bash.exe があればその絶対パスを返す
+        folder = os.path.realpath(tempfile.mkdtemp(prefix="bb-anchor-bin-"))
+        try:
+            with open(os.path.join(folder, "bash.bat"), "w", encoding="utf-8") as handle:
+                handle.write("x\n")
+            found = run_all.find_msys_bash(windows=True, path=folder)
+            self.assertNotEqual(os.path.normcase(os.path.dirname(found or "")), os.path.normcase(folder))
+            with open(os.path.join(folder, "bash.exe"), "w", encoding="utf-8") as handle:
+                handle.write("x\n")
+            self.assertEqual(run_all.find_msys_bash(windows=True, path=folder), os.path.join(folder, "bash.exe"))
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
     @unittest.skipUnless(os.name == "nt", "環境: 錨は Windows の Git Bash だけ")
     def test_anchor_keeps_tmp_away_from_test_homes(self):
         bash = run_all.find_msys_bash()
