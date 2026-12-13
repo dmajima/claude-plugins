@@ -1,4 +1,4 @@
-# 実行記録（08-impl-contracts の 2.3・4.3・4.5・5.7、SC-13・INV-06・INV-22・INV-26・INV-29・INV-50、AC-07・AC-47）
+# 実行記録
 # - {対象フォルダ}/runs/{run_id}/runlog.jsonl に 1 行ずつ追記する（連番 seq と前の行の SHA-256 prev。fsync まで）
 # - 追記のたびに全体の連鎖と登録簿の末尾（行数・最後の行の SHA-256）を確かめ、追記の後に末尾を登録簿に書く
 # - 連鎖の検証は改ざんの検出であって防止ではない（欠番・重複・並べ替え・削除・切り詰め・途中までの行・改ざん）
@@ -6,7 +6,7 @@
 # - 連鎖の部品（target_context・read_chain・append_rows・verify_bytes）は指摘台帳（ledger/ledger.py）も使う
 #
 # 行の 1 件 = 正規化 JSON + LF。prev は前の行のバイト列（LF を含む）の SHA-256 で、最初の行は 0 が 64 個
-# 書き込みと追記は safe_io だけを通す。実行記録に書くのはこのモジュールだけ（2.2）
+# 書き込みと追記は safe_io だけを通す。実行記録に書くのはこのモジュールだけ
 #
 # 報告書（report）と probe が使う関数:
 #   target_context(deps, run_id)                       → 対象の文脈（TargetContext）
@@ -112,7 +112,7 @@ _URL = re.compile(
 
 
 class ChainBroken(BBError):
-    """連鎖が登録簿の末尾と合わない・壊れている（検査不能。終了コード 12。INV-50）"""
+    """連鎖が登録簿の末尾と合わない・壊れている（検査不能。終了コード 12）"""
 
     def __init__(self, rel, check, what="記録"):
         BBError.__init__(
@@ -128,7 +128,7 @@ class ChainBroken(BBError):
 
 
 class TargetContext(object):
-    """対象の文脈。target_dir は登録簿に固定した対象フォルダ（4.2 の 7・4.3）"""
+    """対象の文脈。target_dir は登録簿に固定した対象フォルダ"""
 
     __slots__ = ("run_id", "target_key", "target_dir", "data_root", "target_realpath", "asset_class", "customer_key", "mode")
 
@@ -386,7 +386,7 @@ def append_rows(deps, ctx, rel, make_rows, row_check=None, what="記録"):
         return rows
 
 
-# ---- URL の記録の形（INV-29）----
+# ---- URL の記録の形 ----
 
 
 def redact_url(url):
@@ -415,7 +415,7 @@ def is_redacted(url):
         return False
 
 
-# ---- 行の形（5.7）----
+# ---- 行の形 ----
 
 _PERMISSION = schema.Nullable(schema.Str(pattern=schema.PERMISSION_MODE))
 HEADER = schema.Obj(
@@ -521,7 +521,7 @@ def build_header(
     source_restriction="unknown",
     proxy=False,
 ):
-    """header の data（5.7）。どちらかの権限モードが auto・bypassPermissions なら harness_note を付ける〔SC-7 の R-1・INV-19〕"""
+    """header の data。どちらかの権限モードが auto・bypassPermissions なら harness_note を付ける"""
     note = HARNESS_NOTE if (permission_canary in HARNESS_MODES or permission_witness in HARNESS_MODES) else None
     return {
         "plugin_version": plugin_version or paths.plugin_version(),
@@ -574,7 +574,7 @@ def _body(deps, ctx, type_, data):
 
 def append(deps, ctx, type_, data, header=None):
     """実行記録に 1 行足す。まだ行が無ければ先に header を書く（header を渡さなければ default_header）。
-    書けなければ例外（呼び手は送信しない。INV-06）。書いた行を返す"""
+    書けなければ例外（呼び手は送信しない）。書いた行を返す"""
     if type_ not in TYPES:
         raise ValueError("行の種類が違う: " + str(type_))
     errors = data_errors(type_, data)
@@ -606,7 +606,7 @@ def append_event(deps, ctx, name, fields=None):
 
 
 def append_intent(deps, ctx, plan_item_id, request_id, method, url, dest_ip=None):
-    """送る前の intent（fsync まで。書けなければ送らない〔INV-06〕）。URL はクエリの値を残さない〔INV-29〕"""
+    """送る前の intent（fsync まで。書けなければ送らない）。URL はクエリの値を残さない"""
     data = {
         "plan_item_id": plan_item_id,
         "request_id": request_id,
@@ -618,7 +618,7 @@ def append_intent(deps, ctx, plan_item_id, request_id, method, url, dest_ip=None
 
 
 def append_result(deps, ctx, request_id, status, elapsed_ms, derived=None, error=None):
-    """応答の導出値だけを残す（本文を含めない〔INV-26〕。error は種別の符号だけ）"""
+    """応答の導出値だけを残す（本文を含めない。error は種別の符号だけ）"""
     data = {"request_id": request_id, "status": status, "elapsed_ms": elapsed_ms, "derived": derived, "error": error}
     return append(deps, ctx, "result", data)
 
@@ -679,7 +679,7 @@ def append_summary(deps, ctx, planned_ids=None):
 
 def load(deps, ctx, run_id=None, planned_ids=None):
     """実行記録を読む。{status, problems, rows, header, events, collation}。
-    status が uncheckable のときは、その記録に頼る表示を「検査不能」にする（件数 = 検出件数。INV-50）"""
+    status が uncheckable のときは、その記録に頼る表示を「検査不能」にする（件数 = 検出件数）"""
     run_id = run_id or ctx.run_id
     check = read_chain(deps, ctx, rel_path(run_id), row_checker(run_id))
     rows = check["rows"]
@@ -696,8 +696,8 @@ def load(deps, ctx, run_id=None, planned_ids=None):
 
 
 def collate(rows, planned_ids=None):
-    """照合の集計（5.7）: 計画・送信・応答・タイムアウト・誤り・結果不明・計画外・停止理由。
-    intent だけで result の無い送信は unknown（結果不明）に数え、完了と数えない〔AC-07・INV-22〕"""
+    """照合の集計: 計画・送信・応答・タイムアウト・誤り・結果不明・計画外・停止理由。
+    intent だけで result の無い送信は unknown（結果不明）に数え、完了と数えない"""
     planned = None if planned_ids is None else set(planned_ids)
     intents = {}
     results = {}

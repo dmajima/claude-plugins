@@ -1,17 +1,16 @@
-"""面の表と許可名の /2 の検査（12-desktop-cowork-design の 3.1.3・3.3.1・5.1 の lint の行・LD-114・LD-124・LD-129・LD-133）。
-欄の名前と意味は 13-desktop-contracts が正本で、形の規則は core/surface.py の関数を使う（同じ規則を 2 か所に持たない）。
+"""面の表と許可名の /2 の検査。
+形の規則は core/surface.py の関数を使う（同じ規則を 2 か所に持たない）。
 
 - check_profiles: references/safety/surface-profiles.json の形（欄ごとの事実の入れ物・面ごとの欄・値の形・面は cli と
   desktop-code だけ）と 0.1.0 の不変条件（cli の provisional は false・入口の値の一覧が面をまたいで重ならない）。unsupported の
   remote_env が core/envpolicy の READ_ALLOWED にあること
 - check_allowlist: references/safety/window-allowlist.json が /2 で、command_tools・file_tools・check_form・progress_entrypoints の
   規則（シェルの道具の名前は conditional に bb_forms・input_keys に実行されるものを変える鍵を置かない など）。面の表との突き合わせ
-  （進捗の道具を通す入口の値 progress_entrypoints は、面の表の desktop-code の entrypoints の中だけ。LD-133 の (A)・x20 の M3）と、
+  （進捗の道具を通す入口の値 progress_entrypoints は、面の表の desktop-code の entrypoints の中だけ）と、
   hooks/hooks.json の PreToolUse の matcher が * だけであること（道具の名前ごとの入り口を置かない。Cowork の仮想マシンのシェルの
-  入り口は LD-133 で外した）
-- check_release_gate: 公開の関門（LD-124 の (2)）。面の表と許可名の assumed の値を 1 件ずつ違反にする（試験の
-  APPLY_TO_DISTRIBUTION が True で、ふだんの試験で実物に当てる。公開の手順では環境変数 BB_RELEASE_GATE=1 でも実物に当たる。
-  LD-128 の (6)・13-desktop-contracts の 6 章）
+  入り口は外した）
+- check_release_gate: 公開の関門。面の表と許可名の assumed の値を 1 件ずつ違反にする（試験の
+  APPLY_TO_DISTRIBUTION が True で、ふだんの試験で実物に当てる。公開の手順では環境変数 BB_RELEASE_GATE=1 でも実物に当たる）
 """
 import sys
 
@@ -91,8 +90,8 @@ def check_allowlist(root=None):
         if outside:
             problems.append(distribution.violation(
                 ALLOWLIST, 0, "surface.allowlist",
-                "progress_entrypoints の %s が面の表の desktop-code の entrypoints に無い（進捗の道具は Desktop の Code の面だけで通す。"
-                "LD-133 の (A)）" % "・".join(outside)))
+                "progress_entrypoints の %s が面の表の desktop-code の entrypoints に無い（進捗の道具は Desktop の Code の面だけで通す）"
+                % "・".join(outside)))
     matchers = _hook_matchers(root)
     if matchers is None:
         problems.append(distribution.violation(HOOKS_JSON, 0, "surface.allowlist", "hooks.json の PreToolUse の matcher を読めない"))
@@ -101,7 +100,7 @@ def check_allowlist(root=None):
         if matcher != "*":
             problems.append(distribution.violation(
                 HOOKS_JSON, 0, "surface.allowlist",
-                "PreToolUse の matcher %r が * でない（道具の名前ごとの入り口を置かない。LD-133）" % (matcher,)))
+                "PreToolUse の matcher %r が * でない（道具の名前ごとの入り口を置かない）" % (matcher,)))
     return problems
 
 

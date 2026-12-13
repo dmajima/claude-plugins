@@ -1,4 +1,4 @@
-# 正規化 JSON・SHA-256・JSONL の 1 行・時刻の書式（08-impl-contracts の 5.1）
+# 正規化 JSON・SHA-256・JSONL の 1 行・時刻の書式
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):

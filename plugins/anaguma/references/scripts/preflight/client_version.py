@@ -1,11 +1,11 @@
-# claude --version の読み取り（08-impl-contracts の 2.1 の 7・2.3・7.2、LD-34・SC-9・SC-16・AC-13・V13）
+# claude --version の読み取り
 # - 版は表示と記録だけに使う。見つからない・起動できない・時間切れ・解析できないときは「版不明」で、判定は止めない
 #   （動的確認の可否は版でなく能力〔canary の記録〕で決める。OP-4）
 # - PATH の要素の順に claude の実体を探す（相対の要素と空の要素は使わない。Windows は claude.exe だけ）。
 #   最初に見つかった実体が対象の配下なら実行しない（対象由来のコードを実行しない。T4）
 # - shell なし・引数は固定の --version・標準入力なし・標準エラーは捨てる・5 秒で打ち切り・出力は 64 KiB まで・
 #   環境は envpolicy.child_env の最小の環境・作業フォルダは実体のフォルダ（cwd が対象の中でも対象で起動しない）
-# - このパッケージで subprocess を import するのはこのモジュールだけ（2.1 の 7）
+# - このパッケージで subprocess を import するのはこのモジュールだけ
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -52,7 +52,7 @@ _FORMS = (
 
 def parse(text):
     """claude --version の出力から版を取り出す（先頭 8 行のうち、形が合う最初の行。合わなければ None）。
-    実機の出力は「2.1.317 (Claude Code)」（V13）。版だけ・先頭の v・「Claude Code 2.1.317」の揺れも受け付ける"""
+    実機の出力は「2.1.317 (Claude Code)」。版だけ・先頭の v・「Claude Code 2.1.317」の揺れも受け付ける"""
     if not isinstance(text, str) or not text or "\x00" in text:
         return None
     for line in text.splitlines()[:MAX_LINES]:

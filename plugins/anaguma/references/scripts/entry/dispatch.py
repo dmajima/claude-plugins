@@ -1,12 +1,12 @@
-# サブコマンドの表（08-impl-contracts の 3.2）と、bb.sh の段の後の python の処理
-# - 形は 3.2 の表に全体一致（順序違い・重複・余分・省略は使い方の誤り = 終了コード 2）
+# サブコマンドの表と、bb.sh の段の後の python の処理
+# - 形は REST_FORMS の表に全体一致（順序違い・重複・余分・省略は使い方の誤り = 終了コード 2）
 # - session start（B01）・canary check（B03）・session end（B31）の python の段はここで処理する
 # - ほかは担当のモジュールの main(argv, deps=None) に渡す（argv は REST の語の並びのまま）
-# - 想定外の例外は終了コード 1 と短い封筒にする（traceback を出さない。2.1 の 11）
-# Desktop 対応（12-desktop-cowork-design の 3.1.2・3.2.2 の 2。形は 13-desktop-contracts）:
+# - 想定外の例外は終了コード 1 と短い封筒にする（traceback を出さない）
+# Desktop 対応:
 # - B03 は面を surface.decide で決め（state.surface と診断区間の印の surface）、canary-seen をその実行の run_id だけ数える。診断区間を始めるときは
-#   attended と provisional_issued を判定の前に戻す（M5）
-# 0.1.0 の面の絞り込み（LD-129 の (2)・LD-133。bash の段の B01 が先に止め、ここはその後の段）:
+#   attended と provisional_issued を判定の前に戻す
+# 0.1.0 の面の絞り込み（bash の段の B01 が先に止め、ここはその後の段）:
 # - B03 の判定が対応の外の面（surface.is_unsupported。フックの環境の入口の値が一覧に無い。Cowork とチャットを含む）なら、診断区間を始めずに
 #   SURFACE_UNSUPPORTED（細目 entrypoint。終了コード 10・session end へ）で止め、state の surface に残す
 # - その実行の B04〜B30 は、state の surface が対応の外の面なら SURFACE_UNSUPPORTED で止める（知らない面で診断を進めない）
@@ -22,7 +22,7 @@ import platform
 
 from core import BBError, deps as deps_mod, envpolicy, fixedtext, jsonio, names, output, paths, reasons, registry, safe_io, schema, surface, window
 
-# 3.1 の部品（M は B01 の --mode の値）
+# 命令の形の部品（M は B01 の --mode の値）
 PARTS = {
     "R": schema.RUN_ID,
     "N": schema.NONCE,
@@ -34,7 +34,7 @@ PARTS = {
     "M": r"(audit|retest|refresh|selftest)",
 }
 
-# REST の形（3.2 の表のとおりの順）。診断区間の中の許可形（window-allowlist.json の bb_forms）と同じ形
+# REST の形（B01 からの順）。診断区間の中の許可形（window-allowlist.json の bb_forms）と同じ形
 REST_FORMS = (
     ("B01", "session start --mode <M>"),
     ("B02", "canary fire --run <R> --nonce <N>"),
@@ -85,30 +85,30 @@ MISSING_MESSAGE = "このサブコマンドを処理するモジュールがま�
 # 命令は実行しない（検査を黙って外した封筒を出さない）
 SANITIZER_MESSAGE = "内部エラーです（封筒の秘匿の検査を読み込めないため、命令を実行していません）。送信はしていません"
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
-# 診断区間を始めた実行で診断区間が無くなったときに止める形（LD-56 の (1)。B31 は通す。B32 は bash の段だけ）
+# 診断区間を始めた実行で診断区間が無くなったときに止める形（B31 は通す。B32 は bash の段だけ）
 WINDOW_FORMS = tuple("B%02d" % number for number in range(4, 31))
-# 対象を読む段（LD-85。scope/consent.py の READ_STEP_IDS と同じ並び。試験で一致を確かめる）
+# 対象を読む段（scope/consent.py の READ_STEP_IDS と同じ並び。試験で一致を確かめる）
 READ_FORMS = tuple("B%02d" % number for number in list(range(15, 21)) + list(range(22, 31)))
 WINDOW_LOST_MESSAGE = "診断区間が終わったため止めました（診断区間の印が無い・診断区間を終えた・期限切れ）。この実行は session end で終えてください"
-# LD-87 の (5): B03 の再実行（診断区間の許可形にも無い）
+# B03 の再実行（診断区間の許可形にも無い）
 CANARY_TWICE_MESSAGE = "bb.sh の使い方の誤りです（canary check は 1 つの実行で 1 回だけ使います）"
-# LD-89 の (1): bb.sh を起動した Bash の道具の環境に、診断区間を始めない条件の変数があった（名前だけを入れる）
+# bb.sh を起動した Bash の道具の環境に、診断区間を始めない条件の変数があった（名前だけを入れる）
 ENTRY_ENV_MESSAGE = "bb.sh を起動した Bash の道具の環境に %s があるため、診断区間を始めませんでした"
-# LD-94 の (3)・LD-98 の (3): B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある・read_steps か
+# B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある・read_steps か
 # steps_started が空でない）
 STEPS_BEFORE_MESSAGE = "canary check の前に手順が進んでいたため、診断区間を始めませんでした（診断区間を始めるには、新しい実行を session start から手順どおりに進めてください）"
-# LD-87: 診断区間を始めて封印を置いた実行の B31 の display の最後の 1 行（診断区間を終えた後も、そのセッションは封印のモード）
+# 診断区間を始めて封印を置いた実行の B31 の display の最後の 1 行（診断区間を終えた後も、そのセッションは封印のモード）
 SEALED_SESSION_MESSAGE = "このセッションは診断の後のため、続きの作業は新しいセッションで行ってください"
-# H-1 の (d): B31 で packet の結果の取り込みを確かめられなかったとき（想定外の失敗。B31 は止めない）
+# B31 で packet の結果の取り込みを確かめられなかったとき（想定外の失敗。B31 は止めない）
 NOT_INGESTED_UNCHECKED = "packet の結果の取り込みを確かめられません。この実行の結果を「異常なし」と読まないでください"
-# 診断区間の消失の封筒の影響の文（LD-94 の補い）。診断区間を始めたセッションに封印が残っていれば、そのセッションは封印のモードで、
+# 診断区間の消失の封筒の影響の文。診断区間を始めたセッションに封印が残っていれば、そのセッションは封印のモードで、
 # フックが読み取りなどの一部の道具（window.md の 8 章）と、その実行の session end のほかを止める。封印が無ければ
 # （SessionEnd のフックが移した・利用者が外した）、診断区間の外の道具の呼び出しはフックが止めない
 WINDOW_LOST_IMPACT_SEALED = "診断区間が終わった後の手順を実行していない（診断区間を始めたセッションは封印のモードで、読み取りなどの一部の道具と、この実行の session end のほかの呼び出しはフックが止める）"
 WINDOW_LOST_IMPACT_UNSEALED = "診断区間が終わった後の手順を実行していない（診断区間を始めたセッションの封印も無いため、診断区間の外の道具の呼び出しはフックが止めない）"
 
-# ---- Desktop 対応の固定の文（12-desktop-cowork-design の 3.1.5・3.6.2）----
-# 基点の下の work・pending・control・registry のリンク（LD-128 の (5) の L-5。bb.sh の BB_MSG_BASE_LINK と同じ文）
+# ---- Desktop 対応の固定の文----
+# 基点の下の work・pending・control・registry のリンク（bb.sh の BB_MSG_BASE_LINK と同じ文）
 BASE_LINK_MESSAGE = "基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました"
 # B01 で bash の作業フォルダと python のホーム側の基点が食い違う（CLI の HOME と USERPROFILE の違い）
 HOME_MISMATCH_MESSAGE = "bash が作った作業フォルダと python のホーム側の基点が食い違います（HOME と USERPROFILE を確かめてください）"
@@ -116,14 +116,14 @@ HOME_MISMATCH_MESSAGE = "bash が作った作業フォルダと python のホー
 COPIES_MESSAGE = names.PLUGIN_NAME + " が 2 つ有効です（Desktop から同期した写しと CLI で入れた写しなど）。片方を無効にしてください"
 SURFACE_TABLE_MESSAGE = "面の表か許可名（references/safety の surface-profiles.json・window-allowlist.json）を読めないため、診断区間を始めませんでした"
 TOOL_UNKNOWN_MESSAGE = "フックが見たシェルの道具の名前が許可名の表にないため、診断区間を始めませんでした"
-# B03 の不合格の原因の例の 1 行（設計 3.8.1 の最後の項の並び。LD-120 の (3) とその補い 2 で、CLI の B03 にも出す）
+# B03 の不合格の原因の例の 1 行（CLI の B03 にも出す）
 NOT_CONFIRMED_CAUSE_MESSAGE = "診断区間を始めませんでした。原因の例: フックと bb.sh のホームが違う（HOME・USERPROFILE）・端末の bash と python・同じプラグインの 2 つの写し・フックの無効化（詳しくは references/ops/incident.md の 4 章）"
-# surface.decide の不合格の理由 → state.hook.detail（13-desktop-contracts の 4.11。entrypoint は対応の外の面で、B03 は
-# SURFACE_UNSUPPORTED で止める。LD-129 の (2)）
+# surface.decide の不合格の理由 → state.hook.detail（entrypoint は対応の外の面で、B03 は
+# SURFACE_UNSUPPORTED で止める）
 SURFACE_DETAILS = {"profiles": "surface_table", "copies": "copies", "tool": "tool_unknown", "entrypoint": "surface_unsupported"}
 DETAIL_MESSAGES = {"copies": COPIES_MESSAGE, "surface_table": SURFACE_TABLE_MESSAGE, "tool_unknown": TOOL_UNKNOWN_MESSAGE}
 
-# ---- 0.1.0 の面の絞り込み（LD-129 の (2)。理由コード SURFACE_UNSUPPORTED の細目と表示の 1 行目）----
+# ---- 0.1.0 の面の絞り込み（理由コード SURFACE_UNSUPPORTED の細目と表示の 1 行目）----
 SURFACE_UNSUPPORTED = "SURFACE_UNSUPPORTED"
 # surface.decide の対応の外の理由 → SURFACE_UNSUPPORTED の細目（bash の段の B01 の細目 remote・entrypoint と同じ名前）
 UNSUPPORTED_DETAILS = {"entrypoint": "entrypoint"}
@@ -309,7 +309,7 @@ def require_work(deps, run_id):
 
 
 def entry_spelling(argv0):
-    """ENTRY（bb.sh の絶対パスの綴り）。cli.py の綴りから求め、実体パスにはしない（3.1 の 3 は文字列の比較）"""
+    """ENTRY（bb.sh の絶対パスの綴り）。cli.py の綴りから求め、実体パスにはしない（ENTRY の照合は文字列の比較）"""
     absolute = os.path.abspath(argv0)
     entry = safe_io.to_slash(os.path.join(os.path.dirname(absolute), "bb.sh"))
     if any(ch in entry for ch in _ENTRY_FORBIDDEN) or any(ord(ch) < 0x20 or ord(ch) == 0x7F for ch in entry):
@@ -355,7 +355,7 @@ def session_start(deps, mode, run_id, interp):
     if not safe_io.same_path(interp.prefix, venv):
         raise BBError(HOME_MISMATCH_MESSAGE, exit_code=13)
     if paths.base_dirs_problem(paths.home_base(deps)):
-        # L-5: 基点の下の work・pending・control・registry のリンクは止める（bash の段が先に止める。その写し）
+        # 基点の下の work・pending・control・registry のリンクは止める（bash の段が先に止める。その写し）
         raise BBError(BASE_LINK_MESSAGE, exit_code=13)
     if mode != "selftest" and safe_io.exists(paths.global_stop_path(deps)):
         raise BBError(
@@ -422,7 +422,7 @@ def session_start(deps, mode, run_id, interp):
 
 
 def steps_before_canary(state):
-    """LD-94 の (3)・LD-98 の (3): B03 の前に手順が進んでいたか（state.steps に session start のほかの段がある、read_steps が
+    """B03 の前に手順が進んでいたか（state.steps に session start のほかの段がある、read_steps が
     空でない、または steps_started〔起動した B04〜B30。終了コードによらない〕が空でない）。形の違う欄は進んでいたとして扱う
     （止める側に倒す）"""
     steps = state.get("steps")
@@ -438,7 +438,7 @@ def steps_before_canary(state):
 
 
 def surface_tables():
-    """(面の表, 許可名の表)。読めない・形が違う方は None（surface.decide が unknown にする。13-desktop-contracts の 3 章の 1 行目）"""
+    """(面の表, 許可名の表)。読めない・形が違う方は None（surface.decide が unknown にする）"""
     found = []
     for loader in (surface.load_profiles, surface.load_allowlist):
         try:
@@ -449,10 +449,10 @@ def surface_tables():
 
 
 def canary_check(deps, run_id, nonce, entry_flags=None):
-    """B03。entry_flags は Bash の道具の環境の印（LD-89 の (1)。試験の注入口で、既定は envpolicy.entry_env_flags）"""
+    """B03。entry_flags は Bash の道具の環境の印（試験の注入口で、既定は envpolicy.entry_env_flags）"""
     require_work(deps, run_id)
     state = window.load_state(deps, run_id)
-    # LD-87 の (5): B03 は 1 つの実行で 1 回だけ（診断区間の中で再実行して state.hook を書き換え、診断区間の消失の検出を外す経路を塞ぐ）。
+    # B03 は 1 つの実行で 1 回だけ（診断区間の中で再実行して state.hook を書き換え、診断区間の消失の検出を外す経路を塞ぐ）。
     # 状態を変えずに使い方の誤り（終了コード 2）で返す
     if state.get("hook") is not None:
         raise UsageError(CANARY_TWICE_MESSAGE)
@@ -461,20 +461,20 @@ def canary_check(deps, run_id, nonce, entry_flags=None):
     result = window.check_canary(deps, run_id, nonce, entry_flags)
     record = result["record"] or {}
     sid = result["session_id"] if result["confirmed"] else None
-    # I-b: canary-seen はその実行の run_id のものだけ数える（2 つ以上なら同じプラグインの 2 つの写し）
+    # canary-seen はその実行の run_id のものだけ数える（2 つ以上なら同じプラグインの 2 つの写し）
     seen = len(window.canary_seen_roots(deps, sid, run_id)) if sid else 0
     decided = surface.decide(profiles, table, result["confirmed"], record.get("tool_name"), record.get("hook_entrypoint"), seen=seen)
     detail = result["detail"]
     if result["confirmed"] and decided["name"] == surface.UNKNOWN:
         detail = SURFACE_DETAILS.get(decided["reason"], "no_record")
-    # LD-94 の (3): B03 の前に手順が進んでいた実行は、canary の記録が合っても合格にしない（診断区間の無いまま進んだ段を含む実行を
+    # B03 の前に手順が進んでいた実行は、canary の記録が合っても合格にしない（診断区間の無いまま進んだ段を含む実行を
     # 「フック確認済み」にしない）。canary の記録が合わないときは、その理由（detail）のまま
     progressed = steps_before_canary(state)
     if result["confirmed"] and decided["name"] != surface.UNKNOWN and progressed:
         detail = "steps_before"
     opened = None
     if result["confirmed"] and decided["name"] != surface.UNKNOWN and not progressed:
-        # M5（12 の 3.2.2 の 2）: 診断区間を始めるときは、attended を判定の前（null）に戻し、provisional_issued を消す（診断区間の前に state.json に
+        # 診断区間を始めるときは、attended を判定の前（null）に戻し、provisional_issued を消す（診断区間の前に state.json に
         # 書かれた値を使わせない）。書けなければ診断区間を始めない（BBError のまま返る）
         state["attended"] = None
         state.pop("provisional_issued", None)
@@ -501,19 +501,19 @@ def canary_check(deps, run_id, nonce, entry_flags=None):
         "agent_context": result["agent_context"],
     }
     if surface.is_unsupported(decided):
-        # LD-129 の (2): 対応の外の面は、診断区間の無いまま診断を進めず、実行を止める（state の surface は B04〜B30 が見る）
+        # 対応の外の面は、診断区間の無いまま診断を進めず、実行を止める（state の surface は B04〜B30 が見る）
         return unsupported_envelope("canary check", run_id, decided, data)
     reason_codes = [] if opened is not None else ["HOOK_NOT_CONFIRMED"]
     display = []
     if opened is None and result.get("entry_env_flags"):
-        # LD-89 の (1): あった変数の名前だけを並べる（値は出さない）
+        # あった変数の名前だけを並べる（値は出さない）
         display.append(ENTRY_ENV_MESSAGE % "・".join(envpolicy.entry_env_names(result["entry_env_flags"])))
     if progressed:
         display.append(STEPS_BEFORE_MESSAGE)
     if opened is None and detail in DETAIL_MESSAGES:
         display.append(DETAIL_MESSAGES[detail])
     if opened is None:
-        # LD-120 の (3) とその補い 2: 不合格の原因の例の 1 行と incident.md への案内
+        # 不合格の原因の例の 1 行と incident.md への案内
         display.append(NOT_CONFIRMED_CAUSE_MESSAGE)
     return output.envelope("canary check", run_id, 0, reasons=reason_codes, display=display, data=data)
 
@@ -542,14 +542,14 @@ def _open_window(deps, run_id, state, result, pending, decided):
         )
     except window.WindowUnsafe:
         return None
-    # LD-95 の (4): 診断区間を始めるときに、そのセッションの回答の記録（answers・answers-used）を消す（診断区間の前に置いた記録を、診断区間の中の
+    # 診断区間を始めるときに、そのセッションの回答の記録（answers・answers-used）を消す（診断区間の前に置いた記録を、診断区間の中の
     # B12 に使わせない）。診断区間を始めた後に消す（診断区間の中ではモデルが制御面に書けない）。消せなければ診断区間を終えて、始めなかった扱い
     try:
         window.clear_answers(deps, sid)
     except (safe_io.SafeIOError, OSError):
         window.close_window(deps, sid)
         return None
-    # LD-87 の (1): 診断区間を始めたセッションに封印を置く（診断区間を終えても残る）。置けなければ診断区間も終えて、始めなかった扱いにする
+    # 診断区間を始めたセッションに封印を置く（診断区間を終えても残る）。置けなければ診断区間も終えて、始めなかった扱いにする
     # （封印の無い診断区間を残さない。封印を先に置くと、診断区間を始められなかったときに静的・設定・依存まで止まるので後に置く）
     try:
         window.create_seal(deps, sid, run_id)
@@ -563,14 +563,14 @@ def _open_window(deps, run_id, state, result, pending, decided):
 
 
 def sealed_by_run(deps, state):
-    """その実行が診断区間を始めて封印を置き、封印がいまも残っているか（B03 の合格は封印を置けたときだけ。LD-87 の (1)）"""
+    """その実行が診断区間を始めて封印を置き、封印がいまも残っているか（B03 の合格は封印を置けたときだけ）"""
     hook = state.get("hook") if isinstance(state, dict) and isinstance(state.get("hook"), dict) else {}
     sid = state.get("session_id") if isinstance(state, dict) else None
     return hook.get("status") == "confirmed" and schema.is_session_id(sid) and window.is_sealed(deps, sid)
 
 
 def _not_ingested(deps, run_id, state):
-    """H-1（LD-131 の補い）の (d): 取り込みの終わっていない packet の display の行と ID の並び（inventory/work.py の end_lines。
+    """取り込みの終わっていない packet の display の行と ID の並び（inventory/work.py の end_lines。
     B31 は止めないので、読み込みの失敗は確かめられない旨の行にする）"""
     try:
         from inventory import work as work_mod
@@ -594,7 +594,7 @@ def session_end(deps, run_id):
             display.append("保存先: " + entry["target_dir"])
             if entry["asset_class"] == "customer":
                 display.append(fixedtext.get("FT-L"))
-    # H-1 の (d): 発行したのに結果を台帳に取り込んでいない packet を出す（その範囲は「異常なし」ではない）
+    # 発行したのに結果を台帳に取り込んでいない packet を出す（その範囲は「異常なし」ではない）
     pending_lines, pending_ids = _not_ingested(deps, run_id, state)
     display.extend(pending_lines)
     if pending_ids:
@@ -644,8 +644,8 @@ def _sealed_quietly(deps, state):
 
 
 def window_lost_envelope(cmd, run_id, sealed=False):
-    """LD-56 の (1): 終了コード 10（HOOK_NOT_CONFIRMED）で止め、session end へ進ませる。影響の文は、診断区間を始めたセッションに
-    封印が残っているか（sealed）で選ぶ（LD-94 の補い。封印のモードでは診断区間の外の道具の呼び出しもフックが止める）"""
+    """終了コード 10（HOOK_NOT_CONFIRMED）で止め、session end へ進ませる。影響の文は、診断区間を始めたセッションに
+    封印が残っているか（sealed）で選ぶ（封印のモードでは診断区間の外の道具の呼び出しもフックが止める）"""
     impact = WINDOW_LOST_IMPACT_SEALED if sealed else WINDOW_LOST_IMPACT_UNSEALED
     stop = reasons.book().stop("HOOK_NOT_CONFIRMED", impact=impact)
     entry = _fallback_entry()
@@ -662,7 +662,7 @@ def unsupported_line(decided):
 
 
 def unsupported_envelope(cmd, run_id, decided, data, message=None):
-    """LD-129 の (2): 対応の外の面の停止（B03 と、その実行の B04〜B30。終了コード 10・SURFACE_UNSUPPORTED・session end へ）。
+    """対応の外の面の停止（B03 と、その実行の B04〜B30。終了コード 10・SURFACE_UNSUPPORTED・session end へ）。
     decided は surface.decide の結果（state の surface）"""
     stop = reasons.book().stop(SURFACE_UNSUPPORTED, impact=UNSUPPORTED_IMPACT, detail=UNSUPPORTED_DETAILS.get(decided.get("reason"), "entrypoint"))
     entry = _fallback_entry()
@@ -677,7 +677,7 @@ def unsupported_run(state):
 
 
 def _record_started(deps, run_id, form_id):
-    """起動する B04〜B30 の段の ID を state.steps_started に（LD-98 の (3)）、対象を読む段なら state.read_steps にも（LD-85）足す
+    """起動する B04〜B30 の段の ID を state.steps_started に、対象を読む段なら state.read_steps にも足す
     （同じ ID は 1 回だけ。起動の順。1 回の書き込み）。読めない・書けなければ BBError（呼び手は段を起動しない）"""
     state = window.load_state(deps, run_id)
     changed = False
@@ -731,9 +731,9 @@ def main(argv, deps=None, out=None, interp=None):
                 state = window.load_state(deps, run_id)
             except BBError:
                 state = None
-            # LD-94 の (3)（案 B）: B03 の前（state.hook が None の間）の B04〜B30 は動いたままで、フック未確認の実行と同じ扱い。
+            # B03 の前（state.hook が None の間）の B04〜B30 は動いたままで、フック未確認の実行と同じ扱い。
             # 診断区間の無いまま進んだ段を含む実行は、その後の B03 が合格にしない（steps_before_canary）
-            # LD-129 の (2): B03 が対応の外の面と判定した実行の B04〜B30 は、段を起動せずに止める（B31 は通す）
+            # B03 が対応の外の面と判定した実行の B04〜B30 は、段を起動せずに止める（B31 は通す）
             if form_id in WINDOW_FORMS and unsupported_run(state):
                 return output.emit(unsupported_envelope(cmd, run_id, state["surface"], {"surface": "unsupported"}, UNSUPPORTED_RUN_MESSAGE), out)
             if state is not None:
@@ -744,8 +744,8 @@ def main(argv, deps=None, out=None, interp=None):
                 if window_lost(state, extended, form_id):
                     return output.emit(window_lost_envelope(cmd, run_id, _sealed_quietly(deps, state)), out)
             if form_id in WINDOW_FORMS:
-                # LD-98 の (3): B04〜B30 は、起動した時点で（終了コードによらず）state.steps_started に記録する（B03 の
-                # steps_before が見る）。LD-85 の穴の補い: 対象を読む段は state.read_steps にも記録する（範囲を変える段の判定が、
+                # B04〜B30 は、起動した時点で（終了コードによらず）state.steps_started に記録する（B03 の
+                # steps_before が見る）。対象を読む段は state.read_steps にも記録する（範囲を変える段の判定が、
                 # 読んだことを見落とさないように）。記録できなければ段を起動しない
                 _record_started(deps, run_id, form_id)
             try:

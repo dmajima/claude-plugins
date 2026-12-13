@@ -26,7 +26,7 @@
 - `exact`: 名前（package）と版の完全一致で照合する。版の範囲（compromised_range）がある項目は、その範囲の版・タグの参照を一致とみなす
 - `mutable_tag`: ref_type が mutable_tag の項目の一致は「侵害の対象だった可変のタグを参照している」ことを示す。影響期間に動いたかの確認と、完全な SHA での固定を勧める
 - `osv_result`: 依存の照会の結果に identifiers の ID（別名を含む）が出たら、その版を侵害版として扱う
-- `lockfile`: 0.1.0 の lockfile は 3 形式（requirements.txt・package-lock.json・pnpm-lock.yaml。LD-37）。npm・PyPI の項目はこれらと照合し、GitHub Actions・Docker・VS Code 拡張・OS パッケージの項目は設定ファイル・定義ファイルの参照と照合する。3 形式の外は「未確認」
+- `lockfile`: 0.1.0 の lockfile は 3 形式（requirements.txt・package-lock.json・pnpm-lock.yaml）。npm・PyPI の項目はこれらと照合し、GitHub Actions・Docker・VS Code 拡張・OS パッケージの項目は設定ファイル・定義ファイルの参照と照合する。3 形式の外は「未確認」
 
 ## 項目を入れるとき（メンテナ）
 

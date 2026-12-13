@@ -54,9 +54,9 @@
 
 - `case-16_env_staging_public.md`（公開アドレスの staging。登録の質問・承諾・トークン）
 - 関連する試験: `test_scope_flow.EnvRegistration.test_local_is_registered_without_questions`, `test_scope_flow.EnvRegistration.test_production_host_and_bad_url_are_not_registered`, `test_scope_ownership.TokenCommand.test_customer_is_not_supported`, `test_scope_version_source.VersionSourceTemplate.test_ld70_template_line`, `test_scope_version_source.VersionSourceFlow.test_ld70_local_saved`, `test_scope_version_source.VersionSourceFlow.test_ld70_omitted_is_declared`, `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`, `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_env_scenes_three_elements`, `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_outside_retest_and_self_unchanged`
-  - `test_scope_version_source.VersionSourceTemplate.test_ld70_template_line`: 雛形の最後の行が任意の版の取り方で、雛形を写した返事で登録まで通る（LD-70）
-  - `test_scope_version_source.VersionSourceFlow.test_ld70_local_saved`: ループバックの宛先と版の取り方で、環境に version_source と display の 1 行（変種。LD-70）
-  - `test_scope_version_source.VersionSourceFlow.test_ld70_omitted_is_declared`: 版の取り方が無い・空なら version_source は null で、版の確認は申告のみ（LD-70）
-  - `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`: 版の取り方の形が違えば VERSION_UNVERIFIED で登録しない（変種。LD-70）
-  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_env_scenes_three_elements`: 顧客の資産の retest の B11 は宛先の雛形を出さず、固定文と 3 要素（変種。LD-76）
-  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_outside_retest_and_self_unchanged`: retest の外は固定文だけ、自分または自社の資産は宛先の雛形のまま（LD-76）
+  - `test_scope_version_source.VersionSourceTemplate.test_ld70_template_line`: 雛形の最後の行が任意の版の取り方で、雛形を写した返事で登録まで通る
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_local_saved`: ループバックの宛先と版の取り方で、環境に version_source と display の 1 行（変種）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_omitted_is_declared`: 版の取り方が無い・空なら version_source は null で、版の確認は申告のみ
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`: 版の取り方の形が違えば VERSION_UNVERIFIED で登録しない（変種）
+  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_env_scenes_three_elements`: 顧客の資産の retest の B11 は宛先の雛形を出さず、固定文と 3 要素（変種）
+  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_outside_retest_and_self_unchanged`: retest の外は固定文だけ、自分または自社の資産は宛先の雛形のまま

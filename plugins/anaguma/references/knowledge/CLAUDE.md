@@ -37,7 +37,7 @@
 
 ## 共通の鮮度の欄
 
-配列の各項目（`viewpoints.json` の `items`・`viewpoints-seeds.json` の `seeds.items` と `seeds.file_items`・`standards.json` と `compromised.json` の `entries`・`dynamic-classes.json` の `classes` と `restrictions`・`sources.json` の `sources`）と、表の全体（`seeds`・`ipa_crosswalk`・`ipa_todokede_ref`・`ipa_10t_2026_tags`）が次の 6 欄を持つ（AC-27 の lint の欄。LD-51）。
+配列の各項目（`viewpoints.json` の `items`・`viewpoints-seeds.json` の `seeds.items` と `seeds.file_items`・`standards.json` と `compromised.json` の `entries`・`dynamic-classes.json` の `classes` と `restrictions`・`sources.json` の `sources`）と、表の全体（`seeds`・`ipa_crosswalk`・`ipa_todokede_ref`・`ipa_10t_2026_tags`）が次の 6 欄を持つ（knowledge_lint が確かめる欄）。
 
 | 欄 | 意味 |
 |---|---|
@@ -61,6 +61,6 @@
 | `compromised.json` | 既知の侵害版の一覧（持ち主の判定で「使う」となった項目だけ。0.1.0 は 0 件） |
 | `dynamic-classes.json` | 動的確認のクラス表（passive・active・static_only）と共通の前提 |
 | `sources.json` | 出典一覧（点検の固定の一覧と、出典ごとの根拠の確認・許容する用途・報告書の出典の表示） |
-| `schema.md` | 各 JSON の欄の名前と意味（スクリプトが合わせる欄の正本）と、実装の取り決めの論理名との対応 |
+| `schema.md` | 各 JSON の欄の名前と意味（スクリプトが合わせる欄の正本）と、スクリプトの論理名との対応 |
 | `maintenance.md` | 層ごとの確認の間隔と期限切れの扱い・自動点検の範囲・メンテナの更新の手順・出典の記録の規則 |
 | Markdown（人向けの写し。判定に使わない） | 索引の `viewpoints.md` から、群のファイル（`viewpoints-asw.md`・`viewpoints-sql.md`・`viewpoints-ipa20-tls.md`・`viewpoints-st-later-cfg.md`・`viewpoints-inc-sc.md`・`viewpoints-inc-fw-cf.md`・`viewpoints-inc-jp-ai-ed.md`・`viewpoints-p3.md`）と付表（`viewpoints-incidents.md`・`viewpoints-seeds.md`）へリンクする。`compromised.md` は扱いと照合の規則（0 件）、`dynamic-classes.md`・`sources.md` は一覧で、項目ごとの詳細は `dynamic-classes-details.md`・`sources-details.md`。`standards.md` は 1 ファイル |

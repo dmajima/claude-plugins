@@ -154,7 +154,7 @@
 
 ### SRC-OSV OSV（OSV.dev）の API
 - 発行元: Google（OSV.dev）／種別: API／URL: https://google.github.io/osv.dev/api/／関連: https://api.osv.dev/v1/vulns/・https://google.github.io/osv.dev/faq/・https://google.github.io/osv.dev/data/・https://google.github.io/osv.dev/post-v1-querybatch/／影響する参照: compromised.json・audit-deps（intel_fetch の照会）
-- 取得: API（JSON）／自動点検: しない（付録 B 9.6 (1) の自動取得の対象は compromised.json の check_urls。0.1.0 は一覧が 0 件で取得する URL が無いため、自動点検の対象外にしてある（一覧に「使う」の項目を戻すときに true に戻す））／extract: osv_record／取得する URL: —
+- 取得: API（JSON）／自動点検: しない（この出典の自動取得の対象は compromised.json の check_urls。0.1.0 は一覧が 0 件で取得する URL が無いため、自動点検の対象外にしてある（一覧に「使う」の項目を戻すときに true に戻す））／extract: osv_record／取得する URL: —
 - 根拠の確認: 確認日 2026-12-12／状態 確認済み／規約・根拠の URL: https://google.github.io/osv.dev/faq/・https://google.github.io/osv.dev/data/
 - 許容する用途: 条件付き適合（依存の公開の情報の参照）。条件: API の FAQ とデータの出所・ライセンスの頁を確認。API の利用とデータの再利用の条件は別で、単一のライセンスは無い。出所と適用の条件を記録の単位で保ち、受動的な依存の確認に要る識別子・版・参照 URL だけを使う。CC BY の表示を保ち、NC・ND と出所の不明なデータを同梱・要約の出力・公開しない。API を無制限・無保証とは扱わない（応答の大きさなどの制約がある）
 - 報告書の出典の表示: 依存の助言は OSV.dev（https://osv.dev/）の API で照会しました。記録ごとの出所とライセンスは OSV の記録に従います。本報告書は識別子・版・重大度の区分・参照の URL だけを載せ、勧告の本文は載せていません
@@ -162,7 +162,7 @@
 
 ### SRC-GHSA GitHub Advisory Database（REST API の global advisories）
 - 発行元: GitHub／種別: API／URL: https://docs.github.com/en/rest/security-advisories/global-advisories／関連: https://github.com/github/advisory-database・https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api・https://docs.github.com/en/code-security/security-advisories/working-with-global-security-advisories-from-the-github-advisory-database/about-the-github-advisory-database／影響する参照: compromised.json・audit-deps（別名の照合）
-- 取得: API（JSON）／自動点検: しない（付録 B 9.6 (1) の自動取得の対象は compromised.json の check_urls。0.1.0 は一覧が 0 件で取得する URL が無いため、自動点検の対象外にしてある（一覧に「使う」の項目を戻すときに true に戻す）。認証なしは送信元ごとに 60 回/時）／extract: ghsa_record／取得する URL: —
+- 取得: API（JSON）／自動点検: しない（この出典の自動取得の対象は compromised.json の check_urls。0.1.0 は一覧が 0 件で取得する URL が無いため、自動点検の対象外にしてある（一覧に「使う」の項目を戻すときに true に戻す）。認証なしは送信元ごとに 60 回/時）／extract: ghsa_record／取得する URL: —
 - 根拠の確認: 確認日 2026-12-12／状態 確認済み／規約・根拠の URL: https://github.com/github/advisory-database/blob/main/LICENSE.md・https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#h-api-terms・https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 - 許容する用途: 条件付き適合（依存の公開の情報の参照）。条件: 公式のデータベースの LICENSE は CC BY 4.0。GitHub の API の規約とレート制限は別に従う。依存の照合に使う ID・版・URL を載せ、GitHub Advisory Database の記録を使った報告書には出典・ライセンス・変更の表示（report_notice）を必ず載せる。外部のリンク先に CC BY を広げない
 - 報告書の出典の表示: GitHub Advisory Database（GitHub, Inc.）の勧告のデータは CC BY 4.0（https://creativecommons.org/licenses/by/4.0/ ）です。本報告書は、その記録から識別子・版・重大度の区分を抜き出して日本語の見出しを付けて載せています（改変）。原典は https://github.com/advisories の各勧告の頁です
@@ -243,21 +243,21 @@
 
 ### SRC-UP-CBH Claude-BugHunter（派生元）
 - 発行元: Sachin Sharma / Claude-BugHunter／種別: ツール／URL: https://github.com/elementalsouls/Claude-BugHunter／関連: —／影響する参照: viewpoints.json（upstream の欄）・references/provenance・references/licenses
-- 取得: API（JSON）／自動点検: する（LD-04 により 0.1.0 で点検する（新しいコミット・リリースの有無だけを採る）。参考のみの出典のため、公開のメタデータ（コミットの sha と日付・リリースの版名と日付）を比べるだけで、内容を取り込まない。取り込みは人が行う）／extract: github_commit・github_release／取得する URL: https://api.github.com/repos/elementalsouls/Claude-BugHunter/commits?per_page=1・https://api.github.com/repos/elementalsouls/Claude-BugHunter/releases?per_page=1（取得する URL の検証: 未検証（実装の試験で応答の形を確かめる。リリースの有無は未確認））
+- 取得: API（JSON）／自動点検: する（0.1.0 から点検する（新しいコミット・リリースの有無だけを採る）。参考のみの出典のため、公開のメタデータ（コミットの sha と日付・リリースの版名と日付）を比べるだけで、内容を取り込まない。取り込みは人が行う）／extract: github_commit・github_release／取得する URL: https://api.github.com/repos/elementalsouls/Claude-BugHunter/commits?per_page=1・https://api.github.com/repos/elementalsouls/Claude-BugHunter/releases?per_page=1（取得する URL の検証: 未検証（実装の試験で応答の形を確かめる。リリースの有無は未確認））
 - 根拠の確認: 確認日 2026-12-12／状態 ライセンス確認済み／取り込み対象外／規約・根拠の URL: https://github.com/elementalsouls/Claude-BugHunter/blob/main/LICENSE・https://github.com/elementalsouls/Claude-BugHunter/blob/main/NOTICE
 - 許容する用途: 参考のみ（派生元の権利の記録だけ）。条件: MIT の LICENSE・NOTICE・README のライセンスの節を確認。コードは MIT（著作権・許諾の表示を保つ）、文書・スキルなどの内容は CC BY 4.0（出典・ライセンス・変更の表示）。系譜と権利表記の記録だけで、攻撃用のコード・スキル・試験の手順の組み込みや実行は判定の対象外（本プラグインの扱い: 自動の点検は最新のコミットとリリースの版・日付という公開のメタデータを比べるだけで、内容を取り込まない。取り込みは人が出典台帳の手順で行う）
 - 確認した版: 8258d29（8258d29726804f5b954a09c625caedc183f7130d。コミット日時 2026-11-21 04:24:40 +0000）／last_reviewed: 2026-11-22／last_checked: 未実施／層: 月次（35 日）／次回確認の目安: 2026-12-27
 
 ### SRC-UP-ABH Agentic-Bug-Hunter（旧 claude-bug-bounty。派生元の上流）
 - 発行元: Claude Bug Bounty Hunter Contributors／種別: ツール／URL: https://github.com/awarexone/Agentic-Bug-Hunter／関連: https://github.com/shuvonsec/claude-bug-bounty／影響する参照: references/provenance・references/licenses
-- 取得: API（JSON）／自動点検: する（LD-04 により 0.1.0 で点検する（新しいコミット・リリースの有無だけを採る）。参考のみの出典のため、公開のメタデータ（コミットの sha と日付・リリースの版名と日付）を比べるだけで、内容を取り込まない。取り込みは人が行う）／extract: github_commit・github_release／取得する URL: https://api.github.com/repos/awarexone/Agentic-Bug-Hunter/commits?per_page=1・https://api.github.com/repos/awarexone/Agentic-Bug-Hunter/releases?per_page=1（取得する URL の検証: 未検証（実装の試験で応答の形を確かめる。リリースの有無は未確認））
+- 取得: API（JSON）／自動点検: する（0.1.0 から点検する（新しいコミット・リリースの有無だけを採る）。参考のみの出典のため、公開のメタデータ（コミットの sha と日付・リリースの版名と日付）を比べるだけで、内容を取り込まない。取り込みは人が行う）／extract: github_commit・github_release／取得する URL: https://api.github.com/repos/awarexone/Agentic-Bug-Hunter/commits?per_page=1・https://api.github.com/repos/awarexone/Agentic-Bug-Hunter/releases?per_page=1（取得する URL の検証: 未検証（実装の試験で応答の形を確かめる。リリースの有無は未確認））
 - 根拠の確認: 確認日 2026-12-12／状態 ライセンス確認済み／取り込み対象外／規約・根拠の URL: https://github.com/Awarexone/Agentic-Bug-Hunter/blob/main/LICENSE
 - 許容する用途: 参考のみ（上流の権利の記録だけ）。条件: 公式の MIT の LICENSE は © 2026 Claude Bug Bounty Hunter Contributors。著作権・許諾の表示を保ち、同梱されない依存のツールや第三者の素材まで MIT とは扱わない。系譜と権利表記の記録だけで、攻撃用の機能の組み込みや実行は判定の対象外（本プラグインの扱い: 自動の点検は最新のコミットとリリースの版・日付という公開のメタデータを比べるだけで、内容を取り込まない）
 - 確認した版: 82f4512（82f4512ec432765297c36e6b3ef7dc3fe5a58be2）。移転先の URL を正とし、旧 URL を併記（同一リポジトリの移転を 2026-11-22 に確認）／last_reviewed: 2026-11-22／last_checked: 未実施／層: 月次（35 日）／次回確認の目安: 2026-12-27
 
 ### SRC-COMPROMISED 既知の侵害版の一覧（本プラグインの compromised.json）
 - 発行元: anaguma（本プラグイン）／種別: 侵害版リスト／URL: https://api.osv.dev/v1/vulns/／関連: https://docs.github.com/en/rest/security-advisories/global-advisories／影響する参照: compromised.json
-- 取得: API（JSON）／自動点検: しない（保留（U25・U26）。一覧は 0 件で、点検で取得する check_urls は無い。持ち主の判定で「使う」となった項目を戻すときに、use と auto_check を見直す）／extract: osv_record・ghsa_record／取得する URL: —
+- 取得: API（JSON）／自動点検: しない（保留。一覧は 0 件で、点検で取得する check_urls は無い。持ち主の判定で「使う」となった項目を戻すときに、use と auto_check を見直す）／extract: osv_record・ghsa_record／取得する URL: —
 - 根拠の確認: 確認日 2026-12-12／状態 上流の条件を確認／実ファイル未提示／規約・根拠の URL: https://google.github.io/osv.dev/data/・https://github.com/github/advisory-database/blob/main/LICENSE.md
 - 許容する用途: 保留（出所の確認までは合成のデータ）。条件: OSV のデータの出所・ライセンスと GitHub Advisory Database（SRC-GHSA）の条件を確認。元の URL は OSV の個別の照会のベースで、「侵害版の一覧」の原典やライセンスではない。各行の根拠・由来・許諾を照合するまで実際のデータの取り込みは保留し、動作の確かめには合成のデータを使う。配布物には、持ち主の判定で「使う」となった項目だけを入れる（判定の済んでいない項目は入れない。0.1.0 の時点で 0 件）
 - 確認した版: 0 件の一覧（2026-12-12。持ち主の判定で「使う」となった項目だけを入れる。判定の前の 22 件は配布物に入れない）／last_reviewed: 2026-11-22／last_checked: 未実施／層: 月次（35 日）／次回確認の目安: 2026-12-27

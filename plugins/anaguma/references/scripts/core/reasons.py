@@ -1,6 +1,6 @@
-# 理由コード（08-impl-contracts の 6 章。正本は付録 F の F-5、全件は references/severity/reason-codes.json）
+# 理由コード（全件は references/severity/reason-codes.json）
 # - 一覧の読み込み・全順序・3 要素（what・impact・next）の組み立て・一覧の外の拒否・since の検査
-# - 一覧の形（T1-10 が決めた形）: {"schema": "bb.reason-codes/1", "source", "note", "groups": [{"id", "label"}],
+# - 一覧の形: {"schema": "bb.reason-codes/1", "source", "note", "groups": [{"id", "label"}],
 #   "items": [{"code", "group", "order", "stage", "since", "what", "impact", "next", "details"}]}。未知の欄は拒む
 import sys
 
@@ -20,7 +20,7 @@ TOP_KEYS = ("schema", "source", "note", "groups", "items")
 ITEM_KEYS = ("code", "group", "order", "stage", "since", "what", "impact", "next", "details")
 STAGES = ("item", "run", "both")
 SINCE = ("0.1.0", "0.2.0")
-# 実行単位のコードの評価の順（6.2。F-5.2 は順序を定めないので本書で固定）
+# 実行単位のコードの評価の順（一覧は順序を定めないので、ここで固定する）
 RUN_ORDER = (
     "ARG_INVALID",
     "TARGET_ENV_OVERRIDE",
@@ -136,7 +136,7 @@ class ReasonBook(object):
         return (2, 0, code)
 
     def sort(self, codes):
-        """項目のコードは order の昇順、続けて実行単位のコードは 6.2 の順。重複を除く"""
+        """項目のコードは order の昇順、続けて実行単位のコードは RUN_ORDER の順。重複を除く"""
         unique = []
         for code in codes:
             self.check_emittable(code)
@@ -145,7 +145,7 @@ class ReasonBook(object):
         return sorted(unique, key=self._rank)
 
     def stop(self, code, impact=None, detail=None, others=(), next_extra=None):
-        """6.3 の 3 要素。what と next は一覧の逐語、impact は呼び手が件数から作る（無ければ一覧の逐語）"""
+        """3 要素（what・impact・next）。what と next は一覧の逐語、impact は呼び手が件数から作る（無ければ一覧の逐語）"""
         item = self.check_emittable(code)
         if impact is None:
             impact = item.get("impact")
@@ -187,5 +187,5 @@ def book():
 
 
 def display_lines(stop):
-    """display に出す 3 行（F-5）"""
+    """display に出す 3 行（何が起きたか・影響・次の手段）"""
     return ["何が起きたか: " + stop["what"], "影響: " + stop["impact"], "次の手段: " + stop["next"]]

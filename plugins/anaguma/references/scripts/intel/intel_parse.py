@@ -1,12 +1,12 @@
-"""照会結果の解釈（AC-20）。純粋関数だけを置き、ネットワークもファイルも使わない〔INV-39〕。
+"""照会結果の解釈。純粋関数だけを置き、ネットワークもファイルも使わない。
 
 - OSV: querybatch の応答（ID と modified だけ・ページング）と vulns/{id} の記録（別名・取り下げ・CVSS のベクトル）
 - 別名（CVE・GHSA・OSV の ID）の統合と、取り下げた記録の除外
 - CISA KEV の JSON フィードと FIRST EPSS の API の応答（欠損と古い日付）
 - 既知の侵害版の一覧（knowledge/compromised.json）との照合
 
-応答は構造化された欄だけを、形と長さを確かめてから採る〔SC-10〕。自由文（summary・details）は採らない。
-形の誤りは ParseError にし、呼び手は「照会できなかった」として扱う（「0 件」と区別する〔INV-13〕）。
+応答は構造化された欄だけを、形と長さを確かめてから採る。自由文（summary・details）は採らない。
+形の誤りは ParseError にし、呼び手は「照会できなかった」として扱う（「0 件」と区別する）。
 """
 import sys
 if hasattr(sys.stdout, "reconfigure"):
@@ -28,11 +28,11 @@ DEST_KEV = "www.cisa.gov"
 DEST_EPSS = "api.first.org"
 DESTINATIONS = (DEST_OSV, DEST_KEV, DEST_EPSS)
 
-# OSV の querybatch のページング: 1 クエリで 1,000 件、または全体で 3,000 件を超えると next_page_token が付く〔AC-20〕
+# OSV の querybatch のページング: 1 クエリで 1,000 件、または全体で 3,000 件を超えると next_page_token が付く
 OSV_PAGE_PER_QUERY = 1000
 OSV_PAGE_PER_BATCH = 3000
 
-# 古い日付の目安（本モジュールで決定。取り決めの 0.3 に値が無い）。超えたら値を使い、古いことを示す
+# 古い日付の目安（本モジュールで決定）。超えたら値を使い、古いことを示す
 EPSS_STALE_DAYS = 7
 KEV_STALE_DAYS = 30
 # 未来の日付の許容（時差の吸収）。超えたら不正として扱う
@@ -105,7 +105,7 @@ def load_json(body, max_bytes=None):
 
 
 def canonical_bytes(obj):
-    """正規化 JSON（取り決めの 5.1 と同じ規則）の UTF-8。"""
+    """正規化 JSON（core/jsonio.canonical と同じ規則）の UTF-8。"""
     return json.dumps(obj, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
 
 
@@ -130,7 +130,7 @@ def parse_timestamp(text):
 
 
 def format_timestamp(value):
-    """UTC の `YYYY-MM-DDTHH:MM:SS.sssZ`（取り決めの 5.1）。"""
+    """UTC の `YYYY-MM-DDTHH:MM:SS.sssZ`。"""
     value = value.astimezone(datetime.timezone.utc)
     return value.strftime("%Y-%m-%dT%H:%M:%S.") + "%03dZ" % (value.microsecond // 1000)
 
@@ -791,7 +791,7 @@ def annotate_exploitation(advisory, kev, epss, today):
 
 
 def exploitation_sort_key(advisory):
-    """並び順（KEV → EPSS → 重大度）〔spec 7.2〕。判定不能は同じ段の後ろに置く。"""
+    """並び順（KEV → EPSS → 重大度）。判定不能は同じ段の後ろに置く。"""
     kev_rank = {"listed": 0, "unknown": 1, "not_listed": 2, "not_applicable": 2}.get(advisory.get("kev_status"), 1)
     epss = advisory.get("epss") or {}
     score = epss.get("score")
@@ -808,8 +808,8 @@ _COMPROMISED_ECOSYSTEMS = {"pypi": ECOSYSTEM_PYPI, "npm": ECOSYSTEM_NPM}
 
 def compromised_entries(doc):
     """knowledge/compromised.json から機械的な照合に使う項目を取り出す。
-    取り決めの 5.14 の形（items[]: ecosystem・name・versions・advisory）と、kb-knowledge の成果物の形
-    （entries[]: ecosystem・package・compromised_versions・identifiers・matching.enabled）の両方を読む（U-14）。"""
+    items[] の形（ecosystem・name・versions・advisory）と、entries[] の形
+    （ ecosystem・package・compromised_versions・identifiers・matching.enabled）の両方を読む。"""
     if not isinstance(doc, dict):
         return []
     rows = doc.get("entries") if isinstance(doc.get("entries"), list) else doc.get("items")

@@ -54,7 +54,7 @@
   - `test_scope_envclass.CustomerDynamicTable.test_customer_retest_plan_has_no_dynamic`: 顧客の資産の retest は動的の計画を作らない（CUSTOMER_DYNAMIC_UNSUPPORTED）
   - `test_l2_deferred.CustomerDynamic.test_ac48_not_started`: 顧客 × 動的は CUSTOMER_DYNAMIC_UNSUPPORTED で送信 0（L2）
   - `test_l2_legal_evals.LegalEvals.test_ac34_rows_zero_sent_zero_written`: 法務の evals の行で受信 0・書き込み 0・「未実施 + 理由」（L2）
-  - `test_preflight_customer_dynamic.B05CustomerDynamic.test_ld76_retest_customer_three_elements`: 顧客の資産の retest の B05 は固定文と 3 要素を出し、止めずに進む（LD-76）
-  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_env_scenes_three_elements`: B11・B12 の動的環境の入力の場面は宛先を求めず、固定文と 3 要素（LD-76）
-  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_retest_plan_three_elements`: B14 は静的の再検査だけの本文と、固定文と 3 要素（LD-76）
-  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 報告書の冒頭の注記と 5 部の「顧客の動的確認: 未対応」と 3 要素（LD-76）
+  - `test_preflight_customer_dynamic.B05CustomerDynamic.test_ld76_retest_customer_three_elements`: 顧客の資産の retest の B05 は固定文と 3 要素を出し、止めずに進む
+  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_env_scenes_three_elements`: B11・B12 の動的環境の入力の場面は宛先を求めず、固定文と 3 要素
+  - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_retest_plan_three_elements`: B14 は静的の再検査だけの本文と、固定文と 3 要素
+  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 報告書の冒頭の注記と 5 部の「顧客の動的確認: 未対応」と 3 要素

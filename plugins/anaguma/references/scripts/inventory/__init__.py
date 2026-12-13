@@ -1,4 +1,4 @@
-"""在庫と seed（T1-04）。対象は読むだけで、書き込まない。対象のスクリプトを実行しない。
+"""在庫と seed。対象は読むだけで、書き込まない。対象のスクリプトを実行しない。
 
 - inventory.py: 在庫（B15 `inventory scan`）。言語・lockfile・設定ファイル・対象の中の Claude と IDE の設定・do_not_read・
   リンク・隠し文字・文字コード・打ち切り・抑止の棚卸し。作業フォルダの tmp/inventory.json と tmp/candidates.json を書く

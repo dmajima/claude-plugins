@@ -1,6 +1,6 @@
-# 知識資産（references/knowledge/*.json）の読み込みと検査（08-impl-contracts の 5.14・AC-27・LD-51）
-# 欄の名前と構造は kb-knowledge の成果物（references/knowledge/schema.md）が正本（LD-51）。
-# 5.14 の欄は論理名として扱い、成果物の欄への対応をこのモジュールが持つ（LOGICAL と field()）
+# 知識資産（references/knowledge/*.json）の読み込みと検査
+# 欄の名前と構造は references/knowledge/schema.md が正本。
+# 呼び手は欄を論理名で引き、資産の欄への対応をこのモジュールが持つ（LOGICAL と field()）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -27,18 +27,18 @@ ITEM_PATHS = {
 TABLE_PATHS = {
     "viewpoints-seeds": (("seeds",),),
     "viewpoints-incidents": (("ipa_10t_2026_tags",),),
-    # 届出状況の付表 2 は書誌だけ（ipa_todokede_ref。深刻度の表は持たない。LD-134 の (3)）
+    # 届出状況の付表 2 は書誌だけ（ipa_todokede_ref。深刻度の表は持たない）
     "standards": (("ipa_crosswalk",), ("ipa_todokede_ref",)),
 }
-# AC-27 の lint の欄（LD-51）
+# 鮮度の lint の欄
 FRESHNESS_FIELDS = ("version", "last_reviewed", "next_review_due", "source_urls", "tier", "review_interval_days")
-# 層ごとの確認間隔の既定（LD-01。層の値は multiyear。5.14 の multi_year は使わない）
+# 層ごとの確認間隔の既定（層の値は multiyear。multi_year の綴りは使わない）
 TIER_DAYS = {"monthly": 35, "yearly": 400, "multiyear": 1095}
-# seed の言語（LD-37・LD-51）
+# seed の言語
 SEED_LANGUAGES = ("python", "javascript", "typescript", "vue", "csharp")
-# 観点の means（成果物の値）→ 5.14 の method の値
+# 観点の means（資産の値）→ 論理名の method の値
 MEANS_LOGICAL = {"静的": "static", "依存": "deps", "設定": "config", "回帰": "regression"}
-# 出典の許容する用途（sources.json の use。U25: 2026-12-12 の利用条件の確認で、5.14 の terms_ok を根拠の確認〔terms_checked・
+# 出典の許容する用途（sources.json の use。2026-12-12 の利用条件の確認で、論理名の terms_ok を根拠の確認〔terms_checked・
 # terms_status・terms_urls〕と許容する用途〔use・use_scope・use_conditions〕に分けた。一律に可としない）
 SOURCE_USES = ("fit", "conditional", "reference_only", "on_hold", "rejected")
 # 点検（refresh）で自動で取得してよい用途。取り出すのは公開のメタデータ（版・日付・識別子）だけで、内容を取り込まない
@@ -56,7 +56,7 @@ def _means_to_logical(values):
 
 
 def _release_is_current(value):
-    # 版区分の 0.1.0 だけが 5.14 の in_release=true に当たる（ほかの値は values.release）
+    # 版区分の 0.1.0 だけが論理名の in_release=true に当たる（ほかの値は values.release）
     return value == "0.1.0"
 
 
@@ -65,11 +65,11 @@ def _is_static_only(value):
 
 
 def _fetch_to_logical(value):
-    # 5.14 の api_json は成果物では api
+    # 論理名の api_json は資産では api
     return "api_json" if value == "api" else value
 
 
-# 5.14 の論理名 → 成果物の欄（"*" は全資産の共通。"a.b" は入れ子の欄。(欄, 変換) は値を 5.14 の形に直す）
+# 論理名 → 資産の欄（"*" は全資産の共通。"a.b" は入れ子の欄。(欄, 変換) は値を論理名の形に直す）
 LOGICAL = {
     "*": {
         "version": "version",
@@ -88,7 +88,7 @@ LOGICAL = {
         "owasp": "basis.owasp",
         "asvs": "basis.asvs",
         "ipa": "basis.ipa",
-        # 5.14 の health_check（ウェブ健康診断の記号）は対応させない（U25: 健康診断仕様は参考のみで、資産に欄が無い）
+        # 論理名の health_check（ウェブ健康診断の記号）は対応させない（健康診断仕様は参考のみで、資産に欄が無い）
         "languages": "languages",
         "p_level": "p_level",
         "in_release": ("release", _release_is_current),
@@ -126,7 +126,7 @@ LOGICAL = {
         "extract": "extract",
         "last_checked": "last_checked",
         "auto_check": "auto_check",
-        # 5.14 の terms_ok は使わない（SOURCE_USES の注記）。許容する用途は use
+        # 論理名の terms_ok は使わない（SOURCE_USES の注記）。許容する用途は use
         "use": "use",
         "fetch": ("fetch_method", _fetch_to_logical),
     },
@@ -207,7 +207,7 @@ def tables(name, data=None):
 
 
 def field(name, item, logical, default=None):
-    """5.14 の論理名で項目の値を引く（対応は LOGICAL。対応に無い名前は同名の欄。欄が無ければ default）"""
+    """論理名で項目の値を引く（対応は LOGICAL。対応に無い名前は同名の欄。欄が無ければ default）"""
     spec = LOGICAL.get(name, {}).get(logical) or LOGICAL["*"].get(logical) or logical
     actual, convert = spec if isinstance(spec, tuple) else (spec, None)
     value = _dig(item, actual.split("."))

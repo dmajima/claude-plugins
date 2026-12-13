@@ -1,35 +1,34 @@
-# 開始前の検査（08-impl-contracts の 2.3・3.2 の B05・B13・4.2・6.2・6.3、spec 5.5 の D19、SC-1・SC-15・SC-16・U7・U8、
-#   AC-13・AC-45・INV-17・INV-18・INV-34・INV-35・INV-41・LD-12・LD-24・LD-34・LD-35・LD-40・LD-44・LD-48・LD-71・LD-82・LD-91・LD-99）
+# 開始前の検査（B05・B13）
 # - B05 `preflight run --run <R>`
 #   1. 記録した venv の元の python（base_executable・base_prefix）と venv の python の実体が対象の配下なら終了コード 13
 #   2. 対象の .claude/・.mcp.json・.claude-plugin/・CLAUDE.md・.vscode/ の検出（有無・空・リンク・サブフォルダ・大文字小文字）。
 #      cwd が対象の配下なら、対象のルートから cwd までの各フォルダを調べる。.claude/ の settings.json と settings.local.json は
 #      JSON として読み、env の上書きはキー名だけを残す（値は残さない）。disableAllHooks・フックの有無も記録する
 #   3. 作業領域（cwd）と対象のルートにある記録の無い .venv を示す（使わない）
-#   4. 保存先の決定（4.2。除外の確認の git は cwd 側のリポジトリで呼び、対象では呼ばない。リンクの検査は実体パスにする前の経路
-#      〔os.getcwd() の絶対パスと、採れるなら PWD〕で行い、場所は実体パスで決める〔LD-71〕）
+#   4. 保存先の決定（除外の確認の git は cwd 側のリポジトリで呼び、対象では呼ばない。リンクの検査は実体パスにする前の経路
+#      〔os.getcwd() の絶対パスと、採れるなら PWD〕で行い、場所は実体パスで決める）
 #   4b. 対象のリモート（tree の git_ro の remote_url。読み取りだけ。対象がリポジトリの外なら git を呼ばない）を読み、登録簿と一致する
 #      scope があれば target.remote と比べる。非対話で違う（追加・削除を含む）・読めないときは、範囲を確認済みとして扱わない
-#      （SCOPE_UNCONFIRMED。F-2「範囲の差分があれば停止」。同じ場所に別のリポジトリが置かれた可能性があるため安全側に倒す）。
+#      （SCOPE_UNCONFIRMED。範囲の差分があれば止める。同じ場所に別のリポジトリが置かれた可能性があるため安全側に倒す）。
 #      対話では止めず、tmp/preflight.json の remote に残して②の計画の本文に出す
 #   4c. git_ro が確かめの結果として git を呼ばなかったとき（対象のリモートの読み取り・保存先の除外の確認）は、その理由の細目
-#      （include・alternates・正規の形でない値・.git の受け入れの不合格・git の版など）を表示に出す（LD-99 の (9)）
-#   5. 対話・非対話の判定（mode）と D19 の判定（6.2 の順。最初に当たったコードを stop に、同時に当たったものを others に）
+#      （include・alternates・正規の形でない値・.git の受け入れの不合格・git の版など）を表示に出す
+#   5. 対話・非対話の判定（mode）と開始の関門の判定（決めた順で最初に当たったコードを stop に、同時に当たったものを others に）
 #   6. cwd が対象の配下なら基準のハッシュ（baseline）を計算し、確認済みの scope の config_baseline と比べる
-#   7. 権限モードと版（client_version）の表示の材料（B2）と、計画本文の起動位置の行（F-3 の 5 行目）を作る
+#   7. 権限モードと版（client_version）の表示の材料（検査の状態の行）と、計画本文の起動位置の行（5 行目）を作る
 #   8. 作業フォルダの tmp/preflight.json・state.json と診断区間の印（data_root・target_realpath・attended）に書く
 #   （登録簿の新しい登録は作らない。初回は区分と顧客名が未定で対象フォルダを決められないので、scope の担当が state の保存先で
-#   登録する。固定した保存先が条件を外れたときだけ、registry.resolve_location が今の決定で固定し直す〔LD-40〕）
+#   登録する。固定した保存先が条件を外れたときだけ、registry.resolve_location が今の決定で固定し直す）
 # - B13 `mode downgrade --run <R>`: 以後を非対話として扱い、tmp/preflight.json の検査の結果から非対話の関門を評価し直す
 # - 対象に書き込まない。対象のスクリプトと設定に書かれたコマンドを実行しない（claude --version は対象の外の実体だけ）
-# - 顧客の承諾の開始の条件（5.3）は、確認済みの scope が顧客のときだけここで確かめる。条件の正本は scope/consent.py の
+# - 顧客の承諾の開始の条件は、確認済みの scope が顧客のときだけここで確かめる。条件の正本は scope/consent.py の
 #   gate_codes で、ここから呼ぶ（preflight → scope の向き。scope は preflight を import せず、tmp/preflight.json を読む）
 # - 区分が未定（対話の初回）のときは、区分ごとの判定（by_asset）を tmp/preflight.json に残し、①の回答の記録（B12）がそれを使う
 # - tmp/preflight.json の最上位の launch_line・baseline_status・cwd_in_target・baseline・client_version は、scope の計画本文
 #   （B14 の 5 行目と 7 行目）と②の承認での基準の記録（B12）が読む。remote（recorded・current・status: match・changed・unknown・
 #   reason。登録簿と一致する scope があるときだけ。無ければ null）は計画本文の 1 行目と再実行の差分（scope_guard.preflight_remote）が読む
-# - 確認中（12-desktop-cowork-design の 3.2.2・LD-113）: B03 の面の判定（state.surface）・診断区間（state.hook と診断区間の印）・面の表から
-#   mode.provisional_allowed を決めて mode.decide に渡す。確認中は「質問を出してよい側」として D19 の関門を評価し（範囲の確定へ
+# - 確認中: B03 の面の判定（state.surface）・診断区間（state.hook と診断区間の印）・面の表から
+#   mode.provisional_allowed を決めて mode.decide に渡す。確認中は「質問を出してよい側」として開始の関門を評価し（範囲の確定へ
 #   段の順を進める）、基準・承認・承諾の記録は B12 の結び付けを経るまでどの段もしない
 import sys
 
@@ -76,7 +75,7 @@ ASSET_UNKNOWN = "unknown"
 ASSET_CLASSES = (ASSET_SELF, ASSET_COMPANY, ASSET_CUSTOMER)
 KNOWN_AREAS = ("static", "deps", "config")
 
-# 顧客 × 対話 × cwd が対象の配下で、見つかれば開始しない設定（AC-45。CLAUDE.md は示して続行を確かめる）
+# 顧客 × 対話 × cwd が対象の配下で、見つかれば開始しない設定（CLAUDE.md は示して続行を確かめる）
 STOP_NAMES = (".claude", ".mcp.json", ".claude-plugin")
 SETTINGS_NAMES = ("settings.json", "settings.local.json")
 SETTINGS_MAX_BYTES = 1024 * 1024
@@ -97,7 +96,7 @@ REMOTE_UNKNOWN = "unknown"
 REMOTE_STATUSES = (REMOTE_MATCH, REMOTE_CHANGED, REMOTE_UNKNOWN)
 REMOTE_MAX = 2048
 NO_REMOTE_LABEL = "なし"
-# next に起動手順（検出した対象の実際の絶対パス）を足すコード（6.3）
+# next に起動手順（検出した対象の実際の絶対パス）を足すコード
 START_HINT_CODES = ("CWD_IN_TARGET", "TARGET_CONFIG_CHANGED", "TARGET_ENV_OVERRIDE")
 
 HOOK_CONFIRMED = "confirmed"
@@ -115,7 +114,7 @@ ROOT_REASON_LABELS = {
     "not_excluded": "リポジトリの .claude/.local/ が .gitignore で除外されていないため、ホーム側。.gitignore は編集していません",
     "exclusion_unknown": "リポジトリの除外を確かめられないため、ホーム側。.gitignore は編集していません",
     "link_in_path": "作業ディレクトリの経路にリンクがあるため、ホーム側",
-    # LD-97 の (2)（paths.find_repo_root が git の探索の順で bare の形の段を見つけた）
+    # paths.find_repo_root が git の探索の順で bare の形の段を見つけた
     "bare_repository": "作業ディレクトリの経路に bare の形のフォルダがあるため、ホーム側",
     "invalid_git_dir": "作業ディレクトリの経路で最初に見つかった .git が有効な git のフォルダでないため、ホーム側",
 }
@@ -157,7 +156,7 @@ def _unique(items):
 
 
 def sort_run_codes(codes):
-    """実行単位のコードを 6.2 の評価の順に並べる（重複を除く）"""
+    """実行単位のコードを評価の順に並べる（重複を除く）"""
     order = list(reasons.RUN_ORDER)
 
     def rank(code):
@@ -178,7 +177,7 @@ def _names_text(names, limit=DISPLAY_NAMES):
 
 
 def cwd_position(cwd_real, target_real):
-    """cwd が対象と同じか配下 → inside、対象が cwd の配下（cwd が祖先）→ ancestor、ほか → outside（LD-48）"""
+    """cwd が対象と同じか配下 → inside、対象が cwd の配下（cwd が祖先）→ ancestor、ほか → outside"""
     if safe_io.is_within(cwd_real, target_real):
         return POSITION_INSIDE
     if safe_io.is_within(target_real, cwd_real):
@@ -390,13 +389,13 @@ def scan(target_real, cwd_real, position):
     return facts
 
 
-# ---- 顧客の承諾の開始の条件（5.3。確認済みの scope が顧客のときだけ）----
+# ---- 顧客の承諾の開始の条件（確認済みの scope が顧客のときだけ）----
 
 
 def consent_codes(consent, status, today, areas=KNOWN_AREAS):
-    """顧客の承諾の記録（consent.json）の開始の条件を満たさないコード（6.2 の 7〜11 の順。空なら合格）。
+    """顧客の承諾の記録（consent.json）の開始の条件を満たさないコード（評価の順。空なら合格）。
     条件の正本は scope/consent.py の gate_codes（承諾の担当）で、ここは診断の各フェーズ（areas）について確かめて合わせるだけ。
-    登録簿と一致しない・登録の無い記録は使わない（CONSENT_MISSING。INV-49）"""
+    登録簿と一致しない・登録の無い記録は使わない（CONSENT_MISSING）"""
     doc = consent if status == registry.FILE_OK and isinstance(consent, dict) else None
     codes = []
     for area in areas or KNOWN_AREAS:
@@ -404,17 +403,17 @@ def consent_codes(consent, status, today, areas=KNOWN_AREAS):
     return sort_run_codes(code for code in codes if code in CONSENT_CODES)
 
 
-# ---- D19 の判定（純粋関数）----
+# ---- 開始の関門の判定（純粋関数）----
 
 
 def evaluate(attended, position, asset=None, scope_confirmed=False, config_found=False, claude_md=False,
              env_override=False, baseline_status=None, consent_codes=(), remote_status=None, provisional=False):
-    """D19（spec 5.5 の表）と 6.2 の順の判定。attended は mode の値（形の外は判別できないとして扱う）。
+    """開始の関門の判定（決めた順で評価する）。attended は mode の値（形の外は判別できないとして扱う）。
     asset は self・company・customer・unknown（出所不明）か None（対話の初回で未定）。
     baseline_status は baseline.compare の status（cwd が対象の配下のときだけ意味を持つ）。
     remote_status は確認済みの範囲に記録したリモートと今の対象のリモートの比較（match・changed・unknown か None）。
-    非対話で changed・unknown なら、範囲を確認済みとして扱わない（SCOPE_UNCONFIRMED。F-2 の「範囲の差分があれば停止」）。
-    provisional は確認中（attended が undetermined のときだけ効く）: 「質問を出してよい側」として関門を評価する（12 の 3.2.2 の 3）"""
+    非対話で changed・unknown なら、範囲を確認済みとして扱わない（SCOPE_UNCONFIRMED。範囲の差分があれば止める）。
+    provisional は確認中（attended が undetermined のときだけ効く）: 「質問を出してよい側」として関門を評価する"""
     if attended not in mode.VALUES:
         attended = mode.UNDETERMINED
     provisional = provisional is True and attended == mode.UNDETERMINED
@@ -532,7 +531,7 @@ def baseline_text(compare_result, current=None, interactive=True):
         return None
     status = compare_result["status"]
     if status == baseline.UNRECORDED:
-        # 承認で記録する旨は、承認がある対話のときだけ添える（F-3 の 5 行目）
+        # 承認で記録する旨は、承認がある対話のときだけ添える（計画本文の 5 行目）
         return "未記録（承認すると記録する。非対話は基準と一致するときだけ続行）" if interactive else "未記録"
     if status == baseline.MATCH:
         return "一致"
@@ -569,7 +568,7 @@ def plan_line(facts, decision, compare_result, current, first):
                 # 今の設定のハッシュを計算できなければ、記録の有無によらず「計算できない」と示す（承認しても記録できない）
                 shown["status"] = baseline.UNCOMPUTABLE
             status = shown["status"]
-            # 確認中は、結び付いた承認で基準を記録するので対話の文（12 の 3.2.2 の 3）
+            # 確認中は、結び付いた承認で基準を記録するので対話の文
             interactive = decision.get("attended") == mode.INTERACTIVE or decision.get("provisional") is True
             texts.append("基準: " + baseline_text(shown, current, interactive))
             if status not in LABELED_BASELINE:
@@ -619,7 +618,7 @@ def _fill(template, values):
 
 
 def b2_material(hook, permission_mode, version_display):
-    """検査の状態（B2）の材料と、固定文 FT-B2 を差し込んで組み立てた 1 行"""
+    """検査の状態の材料と、固定文 FT-B2 を差し込んで組み立てた 1 行"""
     status = fixedtext.get("FT-B2.status")
     line = _fill(status, [HOOK_LABELS[hook], permission_mode or UNKNOWN_MODE_LABEL, version_display])
     if hook != HOOK_CONFIRMED:
@@ -671,10 +670,10 @@ def entry_of(win):
 
 
 def start_hint(run_mode, target_real, cwd_scope_missing=False):
-    """CWD_IN_TARGET・TARGET_CONFIG_CHANGED・TARGET_ENV_OVERRIDE の next に足す起動手順（対象の実際の絶対パス入り。6.3）。
-    retest も audit と同じく target= で対象を渡す（LD-82。作業領域から引数なしで起動すると、作業領域の Git のルートが対象になる）。
+    """CWD_IN_TARGET・TARGET_CONFIG_CHANGED・TARGET_ENV_OVERRIDE の next に足す起動手順（対象の実際の絶対パス入り）。
+    retest も audit と同じく target= で対象を渡す（作業領域から引数なしで起動すると、作業領域の Git のルートが対象になる）。
     cwd から決めた対象に範囲が無い retest（cwd_scope_missing）は、そのパス（作業領域のことがある）を target= に入れず、
-    置き場所の文にする（LD-91 の (2)）"""
+    置き場所の文にする"""
     target = safe_io.to_slash(target_real)
     if run_mode == "retest" and cwd_scope_missing:
         return "起動手順: 対象の外のフォルダ（作業領域）で claude を起動し、%s を実行する" % retest_hint.RETEST_TARGET_COMMAND
@@ -684,7 +683,7 @@ def start_hint(run_mode, target_real, cwd_scope_missing=False):
 
 
 def _cwd_scope_missing_of(state):
-    """retest で target=・指摘 ID・report= が無く、cwd から決めた対象に範囲が無かった実行か（B04 が 3 要素を出した。LD-91）。
+    """retest で target=・指摘 ID・report= が無く、cwd から決めた対象に範囲が無かった実行か（B04 が 3 要素を出した）。
     B04 が state.json の args に残した印を読む（scope.args は読まない。共有の名前は core/retest_hint.py）"""
     return retest_hint.scope_missing_run(state)
 
@@ -723,7 +722,7 @@ def _target_of(state):
 
 
 def check_venv(deps, run_id, target_real):
-    """記録した venv の python の実体と元の python（base_executable・base_prefix）が対象の配下でないこと（SC-16・3.2 の B05）"""
+    """記録した venv の python の実体と元の python（base_executable・base_prefix）が対象の配下でないこと（B05）"""
     try:
         record = safe_io.read_json(paths.venv_json_path(deps, run_id), base=paths.home_base(deps), max_bytes=65536)
     except (jsonio.JsonError, safe_io.SafeIOError):
@@ -741,7 +740,7 @@ def check_venv(deps, run_id, target_real):
 
 
 def _cwd():
-    """os.getcwd() の絶対パス。リンクの検査に使うので実体パスにしない（LD-71。実体パスは呼び手が求める）"""
+    """os.getcwd() の絶対パス。リンクの検査に使うので実体パスにしない（実体パスは呼び手が求める）"""
     try:
         return os.path.abspath(os.getcwd())
     except OSError:
@@ -749,11 +748,11 @@ def _cwd():
 
 
 def decide_root(deps, key, cwd, target_real, boundary=None):
-    """保存先の決定（4.2 の 1〜7。除外の確認は cwd 側のリポジトリで git_ro を使う）。cwd は実体パスにする前の作業ディレクトリ。
-    リンクの検査は cwd と、採れるなら PWD の経路で行い、場所そのものは実体パスで決める（paths.storage_cwd。LD-71）。
-    registry.resolve_location が登録簿の固定を読み、固定した保存先が条件を外れていれば今の決定で固定し直す（LD-40。files と chains を
+    """保存先の決定（除外の確認は cwd 側のリポジトリで git_ro を使う）。cwd は実体パスにする前の作業ディレクトリ。
+    リンクの検査は cwd と、採れるなら PWD の経路で行い、場所そのものは実体パスで決める（paths.storage_cwd）。
+    registry.resolve_location が登録簿の固定を読み、固定した保存先が条件を外れていれば今の決定で固定し直す（files と chains を
     消し、範囲の確認からやり直す。元の場所は消さない）。{"decision", "entry", "relocated", "previous", "git_refusal"} を返す
-    （git_refusal は、除外の確認で git_ro が確かめの結果として git を呼ばなかったときの {"kind", "detail"}。無ければ None。LD-99 の (9)）。
+    （git_refusal は、除外の確認で git_ro が確かめの結果として git を呼ばなかったときの {"kind", "detail"}。無ければ None）。
     状態をどこにも置けない・作業ディレクトリの経路を確かめられなければ終了コード 13"""
     refusals = []
 
@@ -780,8 +779,8 @@ def _confirmed(value):
 
 
 def scope_info(deps, entry, relocated=False):
-    """登録簿と一致する scope.json の要約（一致しない・登録が無い scope は使わない。INV-49）。
-    固定した保存先が条件を外れたときは範囲の確認からやり直す（LD-40）ので読まない"""
+    """登録簿と一致する scope.json の要約（一致しない・登録が無い scope は使わない）。
+    固定した保存先が条件を外れたときは範囲の確認からやり直すので読まない"""
     info = {
         "status": "no_entry", "confirmed": False, "asset_class": None, "config_baseline": None, "areas_default": None,
         "intel_preapproval": False, "remote": None,
@@ -826,7 +825,7 @@ def consent_info(deps, entry, scope, flags, today):
 def read_remote(deps, target_real):
     """今の対象の remote.origin.url（scope の記録と同じ読み方: tree の git_ro の remote_url〔userinfo を除く〕・前後の空白を除く・
     2,048 字まで）。{"value": 値か None, "read": 読めたか, "reason": 符号か None}。git_ro が git を呼ばなかったときは "detail" に
-    その理由の細目（GitResult.detail。LD-99 の (9)）も入れる。
+    その理由の細目（GitResult.detail）も入れる。
     対象がリポジトリの中に無ければ git を呼ばずに「リモートなし」。git が無い・失敗した・safe.directory で止められたときは読めない"""
     try:
         root, why = paths.find_repo_root(target_real)
@@ -843,7 +842,7 @@ def read_remote(deps, target_real):
     if result.code != 0:
         return {"value": None, "read": True, "reason": "no_remote"}
     value = result.out.strip()[:REMOTE_MAX]
-    # LD-106 の (11): 制御文字を含む値は読めないとして扱い、表示にも記録にも出さない（git_ro も値を返さないが、B05 でも確かめる）
+    # 制御文字を含む値は読めないとして扱い、表示にも記録にも出さない（git_ro も値を返さないが、B05 でも確かめる）
     if git_ro.has_control_characters(value):
         return {"value": None, "read": False, "reason": git_ro.CONTROL_CHARACTERS}
     return {"value": value or None, "read": True, "reason": None}
@@ -951,7 +950,7 @@ RECORD = schema.Obj(
                 "read": schema.Bool(),
                 "reason": schema.Nullable(schema.Str(max_len=64)),
             },
-            # LD-99 の (9): git_ro が git を呼ばなかった理由の細目（git_ro.DETAILS の 1 つか None）
+            # git_ro が git を呼ばなかった理由の細目（git_ro.DETAILS の 1 つか None）
             optional={"detail": schema.Nullable(schema.Str(enum=git_ro.DETAILS))},
         ),
         "remote": schema.Nullable(
@@ -1058,18 +1057,17 @@ REMOTE_REASON_LABELS = {
     git_ro.UNSAFE_REPOSITORY: "safe.directory で止められた",
     git_ro.UNSAFE_GIT_PATH: "対象の中の git は使わない",
     git_ro.TIMEOUT: "時間切れ",
-    # LD-96 の (3): git_ro が .git の値を確かめて git を呼ばなかった
+    # git_ro が .git の値を確かめて git を呼ばなかった
     git_ro.NETWORK_PATH: "git の値がネットワークの場所を指すので git を呼んでいない",
     git_ro.METADATA_LINK: "git が読む経路にリンクがあるので git を呼んでいない",
-    # LD-97 の (2)
     git_ro.BARE_REPOSITORY: "git の探索の経路に bare の形のフォルダがあるので git を呼んでいない",
-    # LD-106 の (11)（値は出さない）
+    # 値は出さない
     git_ro.CONTROL_CHARACTERS: "リモートの URL に制御文字（改行・エスケープなど）がある",
 }
-# LD-106 の (11): リモートの URL に制御文字があって読めないとして扱ったときの B05 の行（値は出さない）
+# リモートの URL に制御文字があって読めないとして扱ったときの B05 の行（値は出さない）
 REMOTE_CONTROL_LINE = "対象のリモートの URL に制御文字（改行・エスケープなど）があるため、読めないものとして扱います（値は表示も記録もしません）"
 
-# LD-99 の (9): git_ro が METADATA_LINK で git を呼ばなかった理由の細目（GitResult.detail）ごとの文
+# git_ro が METADATA_LINK で git を呼ばなかった理由の細目（GitResult.detail）ごとの文
 GIT_DETAIL_LABELS = {
     git_ro.DETAIL_LINK: "git が読む経路にリンクがあるので git を呼んでいない",
     git_ro.DETAIL_UNREADABLE: "git が読む経路を読めない・一覧できないので git を呼んでいない",
@@ -1081,21 +1079,17 @@ GIT_DETAIL_LABELS = {
     git_ro.DETAIL_GIT_VERSION: "git の版が 2.38 より古いか読めないので git を呼んでいない",
     git_ro.DETAIL_CONFIG: "git の設定を git が読めないので git を呼んでいない",
     git_ro.DETAIL_SCRATCH: "git の設定を確かめる作業用のフォルダを用意できないので git を呼んでいない",
-    # LD-102 の (1)(2)
     git_ro.DETAIL_WORKTREE: "git の設定の core.worktree が確かめた作業ツリーの根と違う所を指すので git を呼んでいない",
     git_ro.DETAIL_PATH_SETTING: "git の設定に core.excludesFile か core.attributesFile があるので git を呼んでいない",
-    # LD-106 の (1)(3)(4)(5)
     git_ro.DETAIL_CONFIG_KEY: "git の設定に、名前の形が普通でない鍵（小節の中の制御文字など）があるので git を呼んでいない",
     git_ro.DETAIL_PARTIAL_CLONE: "git の設定が部分 clone（extensions.partialClone・remote の promisor か partialCloneFilter）なので git を呼んでいない",
     git_ro.DETAIL_REMOTE_FILES: ".git の remotes か branches のフォルダに項目があるので git を呼んでいない",
     git_ro.DETAIL_REFSTORAGE: "git の設定の extensions.refStorage が files でない（reftable など）ので git を呼んでいない",
     git_ro.DETAIL_CEILING: "作業ツリーの根の親の綴り（区切りの文字 ; や : ・制御文字など）のため、git が上のフォルダを探さない天井"
                            "（GIT_CEILING_DIRECTORIES）を付けられないので git を呼んでいない",
-    # LD-109 の (6)(9)
     git_ro.DETAIL_NAME_UNREPRESENTABLE: "git のフォルダの中に、UTF-8 で表せない名前（不正なバイト・対にならないサロゲート）のリンクか"
                                         "フォルダがあるので git を呼んでいない",
     git_ro.DETAIL_SPECIAL_FILE: "git のフォルダの中に、フォルダとふつうのファイルのほかの種類（FIFO・ソケット・装置）があるので git を呼んでいない",
-    # LD-109 の (12)
     git_ro.DETAIL_SPARSE_INDEX: "git の索引が sparse の形（sparse index）なので git を呼んでいない（git は索引を読む段で tree のオブジェクトを"
                                 ".git に書くため）",
     git_ro.DETAIL_SPLIT_INDEX: "git の索引が分割の形（split index）なので git を呼んでいない（git は索引を読む段で共有の索引の更新時刻を"
@@ -1115,16 +1109,13 @@ GIT_REFUSAL_HINTS = {
     git_ro.DETAIL_WORKTREE: _COPY_HINT,
     git_ro.DETAIL_PATH_SETTING: _COPY_HINT,
     git_ro.DETAIL_GIT_VERSION: "git 2.38 以降を PATH に置いてください",
-    # LD-106 の (1)(3)(4)(5)
     git_ro.DETAIL_CONFIG_KEY: _COPY_HINT,
     git_ro.DETAIL_PARTIAL_CLONE: "--filter を付けずに clone し直した写しで診断できます",
     git_ro.DETAIL_REMOTE_FILES: _COPY_HINT,
     git_ro.DETAIL_REFSTORAGE: "--ref-format=files を付けて clone し直した写しで診断できます",
     git_ro.DETAIL_CEILING: "名前に ; ・ : ・制御文字を含まないフォルダへ clone し直した写しで診断できます",
-    # LD-109 の (6)(9)
     git_ro.DETAIL_NAME_UNREPRESENTABLE: _COPY_HINT,
     git_ro.DETAIL_SPECIAL_FILE: _COPY_HINT,
-    # LD-109 の (12)
     git_ro.DETAIL_SPARSE_INDEX: _COPY_HINT,
     git_ro.DETAIL_SPLIT_INDEX: _COPY_HINT,
     git_ro.DETAIL_INDEX_UNREADABLE: _COPY_HINT,
@@ -1139,7 +1130,7 @@ def git_refusal_label(kind, detail=None):
 
 
 def git_refusal_line(subject, kind, detail=None, hint=True):
-    """git_ro が確かめの結果として git を呼ばなかったときの 1 行（LD-99 の (9)。ほかの種類は None）。hint は次の手段を足すか"""
+    """git_ro が確かめの結果として git を呼ばなかったときの 1 行（ほかの種類は None）。hint は次の手段を足すか"""
     if kind not in GIT_REFUSAL_KINDS:
         return None
     line = "%sで git を呼んでいません（%s）" % (subject, git_refusal_label(kind, detail))
@@ -1151,7 +1142,7 @@ def git_refusal_line(subject, kind, detail=None, hint=True):
 
 def git_refusal_lines(current_remote, storage):
     """B05 の表示に足す、git を呼ばなかった理由の行（対象のリモートの読み取りと、保存先の除外の確認）。リモートの URL に
-    制御文字があって読めないとして扱ったときも、その旨の行を足す（LD-106 の (11)。値は出さない）"""
+    制御文字があって読めないとして扱ったときも、その旨の行を足す（値は出さない）"""
     lines = []
     if current_remote and not current_remote.get("read"):
         if current_remote.get("reason") == git_ro.CONTROL_CHARACTERS:
@@ -1217,7 +1208,7 @@ def _notice_lines(decision, facts, attended, hint=None, remote=None):
     if decision["start"] and decision["needs_confirmation"]:
         lines.append("対象の中で起動しています。対象の設定は診断側で動くことがあります。承認の質問で続行を確かめます")
     if decision["start"] and decision["position"] == POSITION_INSIDE and facts["items"] and hint:
-        # 対象の設定が見つかったときは、対象の外での起動を強く勧める（SC-1）
+        # 対象の設定が見つかったときは、対象の外での起動を強く勧める
         lines.append("対象の設定が見つかったため、対象の外での起動を強く勧めます。" + hint)
     if not mode.is_interactive(attended):
         lines.append(mode.label(attended))
@@ -1231,7 +1222,7 @@ def _stop_envelope(cmd, run_id, run_mode, target_real, decision, facts, compare_
     others = decision["codes"][1:]
     hint = start_hint(run_mode, target_real, cwd_scope_missing)
     if run_mode == "retest" and cwd_scope_missing:
-        # B04 の 3 要素の次の手段を、止める封筒の次の手段にも載せる（LD-91 の (1)。途中の封筒の display は届かないことがある）。
+        # B04 の 3 要素の次の手段を、止める封筒の次の手段にも載せる（途中の封筒の display は届かないことがある）。
         # 文として足すので、前の文が「。」で終わっていなければ「。」を挟む（理由コードの次の手段の逐語は変えない）
         stop = book.stop(code, others=others)
         parts = [retest_hint.carried_next(target_real)] + ([hint] if code in START_HINT_CODES else [])
@@ -1261,7 +1252,7 @@ def _data(record, record_file, decision):
         "target_dir": record["storage"].get("target_dir"),
         "attended": mode.window_view(record["attended"]),
         "attended_code": record["attended"].get("code"),
-        # 確認中（最初の質問を 1 回だけ出せる。12 の 3.2.2）
+        # 確認中（最初の質問を 1 回だけ出せる）
         "attended_provisional": mode.is_provisional(record["attended"]),
         "asset": decision["asset"],
         "asset_pending": decision["asset_pending"],
@@ -1291,7 +1282,7 @@ def _data(record, record_file, decision):
 
 def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     """B05 の本体。cwd と boundary は試験だけが渡す（本番は os.getcwd()・境なし）。cwd は実体パスにする前の作業ディレクトリとして扱う
-    （LD-71。保存先のリンクの検査はこの経路と PWD で行い、起動位置などの判定は実体パスで行う）"""
+    （保存先のリンクの検査はこの経路と PWD で行い、起動位置などの判定は実体パスで行う）"""
     cmd = CMD_RUN
     deps = deps_mod.ensure(deps)
     state = window.load_state(deps, run_id)
@@ -1308,7 +1299,7 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     except BBError:
         previous = None
     if previous is not None and previous["target_realpath"] == safe_io.to_slash(target_real):
-        # 診断区間の途中で cwd が変わっても、最初に調べた起動位置と保存先を使う（INV-48）
+        # 診断区間の途中で cwd が変わっても、最初に調べた起動位置と保存先を使う
         cwd_given = previous["cwd"]
     else:
         previous = None
@@ -1316,7 +1307,7 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     cwd_real = safe_io.realpath(cwd_given)
     position = cwd_position(cwd_real, target_real)
     win_sid, win, _win_status = window.find_window_by_run(deps, run_id)
-    # 確認中を許すか（面の判定・診断区間・面の表。12 の 3.2.2 の 1）。CLI と面が unknown・cli は今の判定のまま
+    # 確認中を許すか（面の判定・診断区間・面の表）。CLI と面が unknown・cli は今の判定のまま
     provisional = mode.provisional_allowed(state.get("surface"), window_confirmed(state, win_sid), surface_profiles())
     attended = mode.decide(deps.env, flags["non_interactive"], state.get("attended"), provisional=provisional)
     attended["at"] = _now(deps)
@@ -1393,7 +1384,7 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     _save_attended(deps, run_id, state, attended, extra)
     window.update_window(deps, run_id, data_root=root["data_root"], target_realpath=target_real, attended=mode.window_view(attended))
     data = _data(record, record_path(deps, run_id), decision)
-    # LD-99 の (9): git を呼ばなかった理由（include・alternates・正規の形でない値・.git の受け入れの不合格・git の版など）
+    # git を呼ばなかった理由（include・alternates・正規の形でない値・.git の受け入れの不合格・git の版など）
     head = _storage_lines(root) + git_refusal_lines(current_remote, root) + [decision["plan_line"]["text"]]
     entry_text = entry_of(win)
     if not decision["start"]:
@@ -1403,7 +1394,7 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
     display = head + _notice_lines(decision, facts, attended, start_hint(state["mode"], target_real, _cwd_scope_missing_of(state)), remote)
     codes = decision["dynamic_reasons"] if state["mode"] == "retest" else []
     if scope_consent.CUSTOMER_DYNAMIC_CODE in codes:
-        # 顧客の資産の retest: 動的確認をしない理由を固定文と 3 要素で示す（AC-48・LD-76 の (1)。止めずに静的の再検査へ進む）
+        # 顧客の資産の retest: 動的確認をしない理由を固定文と 3 要素で示す（止めずに静的の再検査へ進む）
         display.extend(scope_consent.customer_dynamic_lines([code for code in codes if code != scope_consent.CUSTOMER_DYNAMIC_CODE]))
     next_ = [output.bash_next(entry_text, "tree snapshot --run " + run_id)] if entry_text else []
     return output.envelope(cmd, run_id, 0, reasons=codes, display=display, next_=next_, data=data)

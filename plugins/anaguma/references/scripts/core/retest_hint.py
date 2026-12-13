@@ -1,9 +1,9 @@
-# retest の対象の案内の文と印（LD-82・LD-91）。B04（scope/args.py）と B05・B13（preflight/preflight.py）が同じ文を使うので、
+# retest の対象の案内の文と印。B04（scope/args.py）と B05・B13（preflight/preflight.py）が同じ文を使うので、
 # どちらからも読める core に置く（preflight が読んでよい scope は consent だけで、scope は preflight を読まない。循環を作らない）
 # - CWD_SCOPE_MISSING: state.json の args の欄の名前。retest で target=・指摘 ID・report= のどれも無く、cwd から決めた対象に
 #   範囲が登録されていなかった（B04 が 3 要素を出した）実行で真。B04 が書き、B05・B13 が読む
-# - RETEST_TARGET_COMMAND: target= に入れる値の置き場所の文（cwd から決めたパスは作業領域のことがあるので入れない。LD-91 の (2)）
-# - UNREGISTERED_NEXT: B04 の 3 要素の次の手段。carried_next は、その実行を止める封筒の次の手段に足す文（LD-91 の (1)）
+# - RETEST_TARGET_COMMAND: target= に入れる値の置き場所の文（cwd から決めたパスは作業領域のことがあるので入れない）
+# - UNREGISTERED_NEXT: B04 の 3 要素の次の手段。carried_next は、その実行を止める封筒の次の手段に足す文
 # - join_sentences: 理由コードの次の手段の逐語の後ろに文を足すとき、前の文が「。」で終わっていなければ「。」を挟む（逐語は変えない）
 # 文を出すだけで、判定・読み書きをしない
 import sys

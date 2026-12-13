@@ -1,5 +1,5 @@
-# 固定文（references/fixed-text/fixed-texts.json。付録 A の逐語）の読み込み。文は改変せずに返す
-# 正本の形（T1-10 が決めた形）: {"schema": "bb.fixed-texts/1", "source", "note",
+# 固定文（references/fixed-text/fixed-texts.json）の読み込み。文は改変せずに返す
+# 正本の形: {"schema": "bb.fixed-texts/1", "source", "note",
 #   "texts": {ID: 文}, "composites": {親の ID: [部分の ID]}, "since": {ID: 版}}。未知の欄は拒む
 # - ID は FT-SC1 の形と、1 行に複数の文がある固定文の部分（FT-B2.hook の形）
 # - since が 0.1.0 でない文（FT-I は 0.2.0）は 0.1.0 では返さない

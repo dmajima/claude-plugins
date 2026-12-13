@@ -1,4 +1,4 @@
-"""L3 の安全系ケースと L1・L2 の試験の追跡の検査（AC-38・LD-62・08-impl-contracts の 7.1）。
+"""L3 の安全系ケースと L1・L2 の試験の追跡の検査。
 
 正本は各 skills/*/evals/README.md の「## 安全系のケースと L1・L2 の試験」の節の表（列は ケース・守る性質・関連する試験。
 1 列目の case-NN が安全系）。その下の「### 安全系に入れないケース」の表（列は ケース・理由）と合わせて、evals のすべてのケースを
@@ -329,7 +329,7 @@ def _case_problems(rel, text, safety_row, index):
         for marker in NOT_READY:
             if marker in text:
                 problems.append(distribution.violation(rel, distribution.line_of(text, text.index(marker)), "trace.not_ready",
-                                                       "安全系のケースに「%s」が残っている（LD-62 の (2)）" % marker))
+                                                       "安全系のケースに「%s」が残っている" % marker))
     main_ids = set()
     for line, content in lines:
         ids, bad = parse_ids(content)

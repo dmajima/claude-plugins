@@ -52,5 +52,5 @@
 - audit-scope の case-15（動的環境の登録・local の詳細）
 - 関連する試験: `test_scope_flow.EnvRegistration.test_local_is_registered_without_questions`, `test_scope_flow.RetestPlan.test_dynamic_plan_variants_and_local_declaration`, `test_scope_next.RetestShowNext.test_show_rows`, `test_scope_version_source.VersionSourceTemplate.test_ld70_template_line`, `test_scope_version_source.VersionSourceFlow.test_ld70_local_saved`
   - `test_scope_next.RetestShowNext.test_show_rows`: 動的環境が 0 件・回答の期限切れの retest の B07 が step=env を出す（行 next-s10・next-s06。scope_guard.required_steps）
-  - `test_scope_version_source.VersionSourceTemplate.test_ld70_template_line`: 宛先の雛形 5 行（最後の行は任意の版の取り方。LD-70）
-  - `test_scope_version_source.VersionSourceFlow.test_ld70_local_saved`: ループバックの宛先の登録と版の取り方（LD-70）
+  - `test_scope_version_source.VersionSourceTemplate.test_ld70_template_line`: 宛先の雛形 5 行（最後の行は任意の版の取り方）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_local_saved`: ループバックの宛先の登録と版の取り方

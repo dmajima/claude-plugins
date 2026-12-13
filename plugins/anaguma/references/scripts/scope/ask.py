@@ -1,4 +1,4 @@
-# 質問・回答・承認の記録（08-impl-contracts の 2.3・3.2 の B11・B12、5.5、付録 F の F-2、SC-6・SC-7、AC-08・AC-09）
+# 質問・回答・承認の記録（B11・B12）
 # - AskUserQuestion の内容を作る（1 呼び出し 4 問以内・各 3 択以内・本文 8 行以内・先頭の選択肢は安全側・肯定の選択肢の
 #   label に宛先と件数と run_id の末尾 4 桁を入れて毎回違う文面にする・「今後は確認しない」は置かない）
 # - 発行した質問は作業フォルダの tmp/ask-{step}.json に記録し（questions の正規化 JSON の SHA-256 = question_hash）、
@@ -6,25 +6,25 @@
 # - 回答（inbox の answer-{step}.json）は、発行した question_hash で未使用であること、selected が発行した label の中に
 #   あることを確かめる。Other は肯定にしない。選んだ選択肢の description の全文を実行記録に逐語で残す
 # - 承認（approval.json）は計画ダイジェストに束縛し、作成 + 600 秒で失効し、probe が使うと使い捨てになる
-# - retest の計画の承認の本文は計画の body（2 行目に要求の群ごとの経路・パラメータ・確認のクラス・件数。LD-54 の (2)）。
+# - retest の計画の承認の本文は計画の body（2 行目に要求の群ごとの経路・パラメータ・確認のクラス・件数）。
 #   変種の選択肢にはその変種の計画の要求の件数を出し、変種を選ばせるときは承認の件数を「最大」と書く
 # - 動的環境の登録（step=env・layers）: local は質問なし。他は 4 問以内（自社の担当者が設定を変更できるか・環境の条件の
 #   1 問・公開アドレスなら所有確認の手段）。宛先の URL は入力要求（inbox の env-url.txt）で取る
-# - 宛先の入力には任意の版の取り方（version_source。kind が header か path・name・pattern。LD-70）を書ける。読む側
+# - 宛先の入力には任意の版の取り方（version_source。kind が header か path・name・pattern）を書ける。読む側
 #   （ledger/judge.py の version_request・probe/probe_net.py の version_of）と同じ規則で登録の前に確かめ、合わなければ
 #   環境を登録しない（VERSION_UNVERIFIED）。書かなければ null で、版の確認は申告のみ
 # - 範囲を変える step（asset・env・layers）は、その実行で対象を読む段の後なら、ask make も ask record も状態と登録簿を変えずに
-#   止める（LD-85。SCOPE_CHANGE_AFTER_READ。判定は consent.scope_change_refusal）
-# - 回答の結び付け（LD-86 の (3)(5)）: 診断区間を始めた実行（state.hook が confirmed）は、全 step の ask record で、AskUserQuestion の
+#   止める（SCOPE_CHANGE_AFTER_READ。判定は consent.scope_change_refusal）
+# - 回答の結び付け: 診断区間を始めた実行（state.hook が confirmed）は、全 step の ask record で、AskUserQuestion の
 #   回答の記録（PostToolUse の記録のフックが control/{state.session_id}/answers/ に書く。core/askbind）のうち、発行の後に記録され・
 #   問のハッシュが発行と一致し・未使用で・回答が inbox と一致する 1 件があるときだけ受け付けて使用済みにする。無い・食い違う・
 #   使用済み・2 件以上は、状態を変えずに ANSWER_NOT_BOUND で止める（同じ質問を出し直さない）。診断区間を始めていない実行は今までどおり
 #   受け付け、実行記録と発行の記録に answer_binding: none を残す（env の宛先の入力〔env-url.txt〕は入力要求で、結び付けの外）
-# - 問の文の必須の項目（LD-86 の (4)）: 承認（approve・retest）の問の文の 1 行目の末尾に、送信先（スキーム・ホスト・ポート）と
+# - 問の文の必須の項目: 承認（approve・retest）の問の文の 1 行目の末尾に、送信先（スキーム・ホスト・ポート）と
 #   計画ダイジェストの先頭 12 桁を括弧で足す（件数・確認クラス・区分は計画本文の行にあるので足さない。行の数は変えない）。env の
 #   ① の問の文に、登録する宛先（スキーム・ホスト・ポート・経路）と版の取り方を足す。問の文は問のハッシュに入るので、モデルが
 #   省けば記録の問のハッシュが発行と合わず、承認・登録にならない
-# - 確認中（12-desktop-cowork-design の 3.2.2・LD-113）: B11 は最初の 1 回だけ質問を発行し（state の provisional_issued に問の
+# - 確認中: B11 は最初の 1 回だけ質問を発行し（state の provisional_issued に問の
 #   ハッシュと時刻を先に書く）、2 回目と、照らし直しに落ちた後は MODE_UNDETERMINED で止める。B12 は、その最初の問の回答が
 #   フックの記録と結び付いた（answer_binding: hook）ときだけ、回答を記録する前に対話（attended_bound）に上げる（scope.promote）。
 #   宛先の入力（env-url.txt）は質問ではないので、最初の質問の前でも受ける。確認中の audit は、登録した範囲があっても最初の
@@ -68,9 +68,9 @@ RESTART_SAME_TIME = "承認の時刻が計画の作成の時刻より後では�
 # 同じ時刻の中止の停止（NOT_APPROVED）の影響の文（一覧の影響は空なので、場面ごとに呼び手が書く）
 SAME_TIME_IMPACT = "承認を記録していないため、この実行では診断を始めません"
 SAME_TIME_IMPACT_RETEST = "承認を記録していないため、動的確認をしません（静的の再検査は続けます）"
-# retest の承認を記録できなかったときに足す文（next は静的の再検査〔B23〕。動的確認は次の retest で行う。LD-58 の (1)）
+# retest の承認を記録できなかったときに足す文（next は静的の再検査〔B23〕。動的確認は次の retest で行う）
 RETEST_CONTINUE = "この実行は動的確認をせず、静的の再検査を続けます（動的確認は、この実行を終えた後に retest をやり直してください）"
-# 承認の問の文の 1 行目に足す計画ダイジェストの桁数（LD-86 の (4)）
+# 承認の問の文の 1 行目に足す計画ダイジェストの桁数
 PLAN_DIGEST_HEAD = 12
 # 回答が AskUserQuestion の回答の記録と結び付かないときの display の 1 行目（core/askbind.bind の理由ごと。3 要素の前に出す）
 BINDING_TEXT = {
@@ -81,9 +81,9 @@ BINDING_TEXT = {
     "unparsed": "回答を選択肢に分けられません（複数選択の区切りか、回答の並びの形が想定と合いません）。選んだ項目を落とさないよう、回答を記録しません",
     "mismatch": "inbox の回答が、利用者が AskUserQuestion で答えた記録と一致しません",
 }
-# 質問を出し直したときに、前の発行への未使用の回答の記録を捨てた旨（LD-95 の (5)。件数を差し込む）
+# 質問を出し直したときに、前の発行への未使用の回答の記録を捨てた旨（件数を差し込む）
 DISCARDED_LINE = "同じ質問を出し直したため、前の質問への回答の記録 %d 件を使用済み（中止）にしました"
-# 確認中の止め（12 の 3.2.2 の 4・6）。MODE_UNDETERMINED の 3 要素の前に出す 1 行と、影響の文
+# 確認中の止め。MODE_UNDETERMINED の 3 要素の前に出す 1 行と、影響の文
 PROVISIONAL_LINES = {
     "issued": "確認中（CLAUDE_CODE_SESSION_ATTENDED が無い面）のため、最初の確認の回答がフックの記録と結び付くまで、ほかの質問を出さず回答も記録しません",
     "failed": "対話の根拠（最初の確認の回答の記録と診断区間）を照らし直せないため、確認中に戻しました。質問を出さず回答も記録しません",
@@ -99,7 +99,7 @@ ENV_URL_TEMPLATE = (
     "許可するアドレスの範囲（任意。プライベートアドレスの検証環境は CIDR で書きます）:",
     "版の取り方（任意。「header 応答ヘッダの名前 正規表現」か「path / で始まる経路 正規表現」。書かなければ版の確認は申告のみです）:",
 )
-# 版の取り方（scope.json の environments[].version_source。08 の 5.2・LD-55・LD-70）。見出しの後ろに「種類 名前 正規表現」を
+# 版の取り方（scope.json の environments[].version_source）。見出しの後ろに「種類 名前 正規表現」を
 # 空白で区切って書く（正規表現は 2 つ目の区切りより後ろのすべて）。最初の組（組が無ければ全体の一致）が版の識別子になる
 VERSION_HEADING = "版の取り方"
 VERSION_KINDS = ("header", "path")
@@ -204,7 +204,7 @@ def _question(qid, question, header, options, multi=False):
     return {"question": question, "header": header, "options": [item for item, _code in options], "multiSelect": multi}, qid, [code for _item, code in options]
 
 
-# ---- 問の文の必須の項目（LD-86 の (4)）----
+# ---- 問の文の必須の項目 ----
 
 
 def _host_text(target):
@@ -240,7 +240,7 @@ def destinations(plan_doc):
 
 def env_consent_text(run_doc):
     """この実行で入力した検証環境の承諾（自身・自社）の期間（承認のときに記録するもの。計画本文は記録済みの承諾しか示さない
-    ので、承認の問の文に足して結び付ける。LD-95 の (6)）。入力が無ければ None"""
+    ので、承認の問の文に足して結び付ける）。入力が無ければ None"""
     consent_input = run_doc.get("consent_input") if isinstance(run_doc, dict) else None
     if isinstance(consent_input, dict) and consent_input.get("kind") == "env":
         return "承諾 期間 %s〜%s（この実行の入力）" % (consent_input.get("start"), consent_input.get("end"))
@@ -248,8 +248,8 @@ def env_consent_text(run_doc):
 
 
 def unbound_env_text(plan_doc, scope_doc):
-    """計画の動的環境が、回答の結び付けの無い登録ならその旨。結び付けの無い登録は、診断区間を始めていない実行での登録（LD-95 の
-    補足）と、問を経ずに登録したループバックの環境（診断区間を始めた実行でも。LD-98 の (7)）。印の無い環境（印を付ける前の登録）も、
+    """計画の動的環境が、回答の結び付けの無い登録ならその旨。結び付けの無い登録は、診断区間を始めていない実行での登録と、
+    問を経ずに登録したループバックの環境（診断区間を始めた実行でも）。印の無い環境（印を付ける前の登録）も、
     結び付けを確かめられないので同じに扱う"""
     dynamic = plan_doc.get("dynamic")
     if not isinstance(dynamic, dict) or not isinstance(scope_doc, dict):
@@ -300,7 +300,7 @@ def env_destination_text(draft):
 
 
 def acceptance_question(candidates, lower):
-    """受容の確認（複数選択。LD-18: High 以上の新しい受容を 3 件まで。重大度が未分類・未評価の受容も同じく 1 件ずつの候補〔candidates〕。
+    """受容の確認（複数選択。High 以上の新しい受容を 3 件まで。重大度が未分類・未評価の受容も同じく 1 件ずつの候補〔candidates〕。
     3 件に満たなければ Medium と Low の新しい受容〔lower〕をまとめて採用する選択肢と「どれも採用しない」を足す）。確かめる候補が無ければ None"""
     options = [_option(item["label"][:60], item["description"][:500], "accept:" + item["key"]) for item in candidates[:MAX_ACCEPTANCE]]
     if lower and len(options) < MAX_OPTIONS:
@@ -327,7 +327,7 @@ def acceptance_question(candidates, lower):
 def asset_questions(state, run_id, remote, acceptance, unreadable=False, rerun=None):
     """① の呼び出し（資産区分・確認中の再実行は前回からの差分・受容の確認。4 問以内）"""
     target = state.get("target_realpath")
-    # LD-106 の (11): 読めないリモート（git を使えない・値に制御文字がある）は「リモートなし」と分けて示す（値は出さない）
+    # 読めないリモート（git を使えない・値に制御文字がある）は「リモートなし」と分けて示す（値は出さない）
     shown = "リモートを読めない" if unreadable else (remote or "リモートなし")
     first = _question(
         "asset_class",
@@ -384,8 +384,8 @@ def _approval_option_texts(plan_doc, run_id, local):
 
 
 def consent_points(consent_input):
-    """⑤ の問の文に入れる、この実行で入力した顧客の承諾の要点（顧客名・承諾書の参照・期間。問のハッシュで結び付ける。
-    LD-95 の (6)）。入力が無ければ空"""
+    """⑤ の問の文に入れる、この実行で入力した顧客の承諾の要点（顧客名・承諾書の参照・期間。問のハッシュで結び付ける）。
+    入力が無ければ空"""
     if not (isinstance(consent_input, dict) and consent_input.get("kind") == "customer"):
         return ""
     return "（顧客 %s・承諾書 %s・期間 %s〜%s）" % (
@@ -525,7 +525,7 @@ THIRD_PARTY_LAYERS = ("outsourced_ops", "partner_group")
 
 
 def layers_questions():
-    """関与する層（① が「一部だけ」の環境。LD-95 の (1)）。各 3 択以内（AC-30）に「無い」の明示の選択肢を置くため 2 問に分ける。
+    """関与する層（① が「一部だけ」の環境）。各 3 択以内に「無い」の明示の選択肢を置くため 2 問に分ける。
     最も判定に効く前段の層（非再現を修正の証拠にしない）は、複数選択の区切りに頼らない 1 つ選ぶ問にする。何も選ばない・
     自由記入・「無い」とほかを同時に選んだ答えは「分からない」として、関与するものとして記録する（layer_choice）"""
     return [
@@ -627,7 +627,7 @@ def issue(deps, run_id, step, built, plan_hash=None):
         "run_id": run_id,
         "step": step,
         "questions": questions,
-        # 問の正規形の SHA-256（AskUserQuestion の記録のフックと同じ関数。LD-86 の (4)）
+        # 問の正規形の SHA-256（AskUserQuestion の記録のフックと同じ関数）
         "question_hash": askbind.questions_sha256(questions),
         "plan_hash": plan_hash,
         "issued_at": common.now_iso(deps),
@@ -647,7 +647,7 @@ def issue(deps, run_id, step, built, plan_hash=None):
 
 
 def discard_previous(deps, run_id, step, state):
-    """同じ step の質問を出し直す前に、前の発行への未使用の回答の記録を使用済み（中止）にする（LD-95 の (5)。診断区間を始めた
+    """同じ step の質問を出し直す前に、前の発行への未使用の回答の記録を使用済み（中止）にする（診断区間を始めた
     実行だけ）。捨てた記録の tool_use_id の並び"""
     if not window_opened(state):
         return []
@@ -666,7 +666,7 @@ def discard_previous(deps, run_id, step, state):
 
 
 def mark_provisional_issued(deps, run_id, state, built):
-    """確認中の最初の質問を発行する前に、state の provisional_issued（問のハッシュと時刻）を書く（12 の 3.2.2 の 4。発行の記録を
+    """確認中の最初の質問を発行する前に、state の provisional_issued（問のハッシュと時刻）を書く（発行の記録を
     書けなくても 2 回目を出させない向き。書けなければ発行しない）"""
     questions = [item[0] for item in built]
     state["provisional_issued"] = {"question_sha256": askbind.questions_sha256(questions), "issued_at": common.now_iso(deps)}
@@ -684,7 +684,7 @@ def _issue(deps, run_id, step, state, built, plan_hash=None):
 
 
 def provisional_refusal(cmd, run_id, stage, step):
-    """確認中の止め（2 回目の質問・最初の問の外の回答・照らし直しに落ちた後。MODE_UNDETERMINED。12 の 3.2.2 の 4・6）"""
+    """確認中の止め（2 回目の質問・最初の問の外の回答・照らし直しに落ちた後。MODE_UNDETERMINED）"""
     line = PROVISIONAL_LINES.get(stage, PROVISIONAL_LINES["issued"])
     return common.stop_envelope(cmd, run_id, "MODE_UNDETERMINED", impact=PROVISIONAL_IMPACT, display=[line], data={"step": step, "provisional": stage})
 
@@ -756,7 +756,7 @@ def _no_question(cmd, run_id, display, reason_codes=(), data=None, next_=()):
 
 def _customer_dynamic_display(state):
     """顧客の資産の動的環境の場面の display。retest は固定文 FT-M.customer と CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素
-    （LD-76 の (1)。宛先を求めず、登録もしない）。retest の外（登録の段を通らない）は固定文だけ"""
+    （宛先を求めず、登録もしない）。retest の外（登録の段を通らない）は固定文だけ"""
     if state.get("mode") == "retest":
         return consent_mod.customer_dynamic_lines()
     return [fixedtext.get("FT-M.customer")]
@@ -808,7 +808,7 @@ def _acceptance_question_for(deps, run_id):
 
 def write_acceptance_answer(deps, run_id, mode, question_hash=None, answers=None):
     """受容の確認の答え（tmp/acceptance-answer.json。B21 がもう一度呼ばれたときに読んで正本に写す）。
-    非対話は質問を出さず、全件を未確認の受容として書く（LD-13）。確かめる候補が無ければ書かない"""
+    非対話は質問を出さず、全件を未確認の受容として書く。確かめる候補が無ければ書かない"""
     candidates, lower, overflow = acceptance_material(deps, run_id)
     keys = [item["key"] for item in candidates]
     if not keys and not lower:
@@ -858,11 +858,11 @@ def make(deps, run_id, step):
     if not common.may_ask(state):
         stage = common.provisional_stage(state)
         if stage is not None:
-            # 確認中の 2 回目の質問・照らし直しに落ちた後（12 の 3.2.2 の 4・6）
+            # 確認中の 2 回目の質問・照らし直しに落ちた後
             return provisional_refusal(cmd, run_id, stage, step)
         attended = common.attended_value(state)
         code = common.non_interactive_code(attended)
-        # 非対話は受容を確かめず、新しい・変わった受容は未確認の受容のまま（LD-13）
+        # 非対話は受容を確かめず、新しい・変わった受容は未確認の受容のまま
         acceptance = write_acceptance_answer(deps, run_id, "non_interactive")
         return _no_question(cmd, run_id, ["非対話のため質問を出しません（承認が要る処理は行いません）"], [code], {"step": step, "acceptance": acceptance})
     run_doc = common.load_run_doc(deps, run_id)
@@ -914,7 +914,7 @@ def make(deps, run_id, step):
         if asset_class == "customer":
             recorded_ok, consent_input = _customer_consent_state(deps, loc, run_doc, today)
             if not recorded_ok and consent_input is None:
-                # 承諾の入力は対象を読む前の範囲の確定の段だけで受け付ける（LD-85）。ここで入力要求に戻さない
+                # 承諾の入力は対象を読む前の範囲の確定の段だけで受け付ける。ここで入力要求に戻さない
                 return common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["顧客の承諾の記録がありません"])
             # この実行で承諾を入力し直したとき（更新）は、記録が有効でも ③⑤⑥ を聞いて新しい承諾を記録する
             with_customer = consent_input is not None or not recorded_ok
@@ -990,13 +990,13 @@ def window_opened(state):
 
 
 def window_confirmed_at(state):
-    """診断区間の確認の時刻（B03 が state.hook.at に書いた値。回答の記録はこれより前のものを数えない。LD-95 の (4)）"""
+    """診断区間の確認の時刻（B03 が state.hook.at に書いた値。回答の記録はこれより前のものを数えない）"""
     hook = state.get("hook") if isinstance(state.get("hook"), dict) else {}
     return hook.get("at")
 
 
 def bind_answer(deps, run_id, state, record, answer):
-    """inbox の回答を AskUserQuestion の回答の記録に結び付ける（LD-86 の (3)(5)）。(結び付けの記録, 止めた封筒か None)。
+    """inbox の回答を AskUserQuestion の回答の記録に結び付ける。(結び付けの記録, 止めた封筒か None)。
     診断区間を始めていない実行は結び付けられないので {"answer_binding": "none"}。照らす session_id は実行の状態から取る"""
     if not window_opened(state):
         return {"answer_binding": "none"}, None
@@ -1053,7 +1053,7 @@ def _mark_used(deps, run_id, record, answers, binding):
 def _abort(cmd, run_id, deps, display, impact=None, next_rest=None):
     """中止（終了コード 0・NOT_APPROVED・承認を記録しない）。impact を渡すと、NOT_APPROVED の停止の 3 要素（stop）も付ける
     （同じ時刻の中止。stop が None にならないようにする）。next は既定で session end。retest の計画の承認の中止は
-    next_rest に静的の再検査の命令（B23）を渡す（LD-58 の (1)）"""
+    next_rest に静的の再検査の命令（B23）を渡す"""
     entry = common.entry_spelling(deps, run_id)
     data = {"approved": False}
     stop = None
@@ -1078,7 +1078,7 @@ def _record_acceptance(deps, run_id, record, answers):
 
 def _asset_gate(deps, run_id, state, code):
     """開始前の検査（B05）が区分ごとに出した判定（tmp/preflight.json の by_asset）。B05 の時点では区分が未定なので、
-    ① の回答の区分で止めるかをここで決める（D19: 顧客 × 対話 × cwd が対象の配下 × 対象の .claude/ などあり → CWD_IN_TARGET）"""
+    ① の回答の区分で止めるかをここで決める（開始の関門: 顧客 × 対話 × cwd が対象の配下 × 対象の .claude/ などあり → CWD_IN_TARGET）"""
     preflight = plan_mod.preflight_material(deps, run_id)
     by_asset = preflight.get("by_asset") if isinstance(preflight.get("by_asset"), dict) else {}
     gate = by_asset.get(code) if isinstance(by_asset.get(code), dict) else None
@@ -1374,7 +1374,7 @@ def record_rerun(deps, run_id, state, run_doc, record, answers):
 
 def record_retest(deps, run_id, state, run_doc, record, answers):
     """retest の ① 対象・② 計画の承認の回答。② の「実施しない」・承認の期限切れ（計画の作成から 600 秒）・同じ時刻は、
-    動的確認だけをやめて next を静的の再検査（B23 retest version）にする（LD-58 の (1)）。① の「中止」（再確認をしない
+    動的確認だけをやめて next を静的の再検査（B23 retest version）にする。① の「中止」（再確認をしない
     選択）と、計画・範囲が登録簿と食い違うときは session end"""
     cmd = "ask record"
     static_next = "retest version --run " + run_id
@@ -1554,7 +1554,7 @@ def record_env_input(deps, run_id, state, run_doc, inbox_name):
     scope_doc["production_hosts"] = production
     if scope_guard.is_loopback_host(target):
         env = _env_from_target(scope_guard.next_env_id(scope_doc), target, [], today, version_source)
-        # 問を経ずに登録するので、診断区間を始めた実行でも回答の結び付けの無い登録（LD-98 の (7)。承認の問の文に印を出す）
+        # 問を経ずに登録するので、診断区間を始めた実行でも回答の結び付けの無い登録（承認の問の文に印を出す）
         env["registered_unbound"] = True
         scope_doc["environments"].append(env)
         scope_guard.save_scope(deps, loc, scope_doc, run_id)
@@ -1627,7 +1627,7 @@ def record_env(deps, run_id, state, run_doc, record, answers):
     item_codes = []
     production = scope_guard.env_class(env) == "production"
     if production:
-        # 0.1.0 は本番相当に送らないので、承諾の雛形と所有確認のトークンを求めない（LD-58 の (2)）
+        # 0.1.0 は本番相当に送らないので、承諾の雛形と所有確認のトークンを求めない
         display.append("環境の条件が「はい」でないため、本番相当として扱い、動的確認をしません")
         display.append(fixedtext.get("FT-M.production"))
         item_codes.append("PROD_UNSUPPORTED")
@@ -1661,7 +1661,7 @@ def record_layers(deps, run_id, state, run_doc, record, answers):
     if unknown:
         display.append("分からない・答えの無い層（%s）は、関与するものとして記録しました" % "・".join(unknown))
     if scope_guard.env_class(env) == "production":
-        # 本番相当の環境は承諾の雛形を求めない（LD-58 の (2)。record_env と同じ）
+        # 本番相当の環境は承諾の雛形を求めない（record_env と同じ）
         display.append(fixedtext.get("FT-M.production"))
         return output.envelope("ask record", run_id, 0, reasons=["PROD_UNSUPPORTED"], display=display, data={"layers": selected})
     next_steps = [output.bash_next(entry, "consent template --run " + run_id)]
@@ -1687,7 +1687,7 @@ def record(deps, run_id, step, inbox_name):
             code = common.non_interactive_code(attended)
             acceptance = write_acceptance_answer(deps, run_id, "non_interactive")
             return _no_question(cmd, run_id, ["非対話のため回答を記録しません"], [code], {"step": step, "acceptance": acceptance})
-        # 確認中: 最初の問の回答（結び付けて上げる）と、最初の質問の前の宛先の入力（質問ではない）だけを受ける（12 の 3.2.2 の 5）
+        # 確認中: 最初の問の回答（結び付けて上げる）と、最初の質問の前の宛先の入力（質問ではない）だけを受ける
         if not (stage == common.PROVISIONAL_ISSUED or (stage == common.PROVISIONAL_FRESH and env_input)):
             return provisional_refusal(cmd, run_id, stage, step)
     run_doc = common.load_run_doc(deps, run_id)
@@ -1700,12 +1700,12 @@ def record(deps, run_id, step, inbox_name):
     if promoting and (state.get("provisional_issued") or {}).get("question_sha256") != issued["question_hash"]:
         return provisional_refusal(cmd, run_id, stage, step)
     answers, answer = read_answer(deps, run_id, inbox_name, issued)
-    # 利用者の回答の記録と結び付けてから使用済みにする（結び付かなければ何も書かずに止める。LD-86 の (3)）
+    # 利用者の回答の記録と結び付けてから使用済みにする（結び付かなければ何も書かずに止める）
     binding, stopped = bind_answer(deps, run_id, state, issued, answer)
     if stopped is not None:
         return stopped
     if promoting:
-        # 確認中の最初の回答がフックの記録と結び付いたら、回答を記録する前に対話（attended_bound）に上げる（LD-113 の (3)）
+        # 確認中の最初の回答がフックの記録と結び付いたら、回答を記録する前に対話（attended_bound）に上げる
         promoted = None
         if binding.get("answer_binding") == "hook":
             promoted = common.promote(deps, run_id, state, binding["tool_use_id"], issued["question_hash"], step)

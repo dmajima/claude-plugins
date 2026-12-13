@@ -1,6 +1,6 @@
-# 重大度（08-impl-contracts の 5.6、spec 7.2・SC-17・AC-25・LD-47）
+# 重大度
 # - 自社コード（severity.source = decision_table）: references/severity/decision-table.json の決定表だけで決める。
-#   基点は本プラグインの基準 base_risk（影響と前提条件。LD-134 の (1)。IPA の危険度の区分は使わない）。
+#   基点は本プラグインの基準 base_risk（影響と前提条件。IPA の危険度の区分は使わない）。
 #   入力の欄が欠けたら unrated（未評価。低く付けない）、base_risk が null（基準で決められない）なら unclassified（未分類）、
 #   露出・データが unknown なら厳しい側の行（倒した軸を basis.assumed_strict に記録して報告書の前提に出す）
 # - 依存（source = advisory）: 照会元の重大度の区分を使う（CVSS は版・ベクトル・出典・取得日つきで「未検算」と示すだけで、
@@ -148,7 +148,7 @@ class DecisionTable(object):
         return LEVELS[min(step, LEVELS.index(cap))]
 
     def decide(self, inputs):
-        """自社コードの重大度（5.6 の severity）。inputs は base_risk・exposure・data_class の辞書で、
+        """自社コードの重大度（台帳の severity の欄）。inputs は base_risk・exposure・data_class の辞書で、
         欄が無いものは「欠け」として扱う（低く付けない）。値が一覧の外なら欠けと同じに扱う"""
         inputs = dict(inputs or {})
         basis = {
@@ -226,7 +226,7 @@ def from_advisory(advisory):
 
 
 def priority_key(finding):
-    """並び順（KEV → EPSS → 重大度）〔spec 7.2〕。優先度は軸にしない（並べるだけ）。重大度は order_rank の順（未分類・未評価は Low より前）"""
+    """並び順（KEV → EPSS → 重大度）。優先度は軸にしない（並べるだけ）。重大度は order_rank の順（未分類・未評価は Low より前）"""
     source = finding.get("source") or {}
     kev = 0 if (source.get("kev") or {}).get("listed") else 1
     epss = (source.get("epss") or {}).get("score")

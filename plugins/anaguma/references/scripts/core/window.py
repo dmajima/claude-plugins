@@ -1,10 +1,10 @@
-# 診断区間の印と pending の canary と実行の状態（08-impl-contracts の 4.4・5.8・5.9・5.12、SC-7・SC-8・INV-48）
+# 診断区間の印と pending の canary と実行の状態
 # - 診断区間の印 control/{sid}/window.json の作成・延長・終了・run_id からの検索・期限の判定
-# - 封印 control/{sid}/seal.json（LD-87。B03 が診断区間を始めるときに置き、診断区間を終えても消さない）の作成と読み取り
+# - 封印 control/{sid}/seal.json（B03 が診断区間を始めるときに置き、診断区間を終えても消さない）の作成と読み取り
 # - pending の canary（pending/{sha256(nonce)}.json）の発行と、canary の記録の照合（B03）
 # - 作業フォルダの state.json の読み書き（スクリプトだけが書く）
-# - 面の判定の bb.sh の側の部品（12-desktop-cowork-design の 3.1・13-desktop-contracts の 4 章）: canary-seen の数え（その実行の
-#   run_id だけ。I-b）・診断区間の印の surface（B03 の判定。フックは読まない）
+# - 面の判定の bb.sh の側の部品: canary-seen の数え（その実行の
+#   run_id だけ）・診断区間の印の surface（B03 の判定。フックは読まない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -27,13 +27,13 @@ STATUS_INVALID = "invalid"
 STATUS_EXPIRED = "expired"
 STATUS_FUTURE = "future_mtime"
 
-# bash が読む欄（5.8）
+# bash が読む欄
 BASH_FIELDS = ("python", "pyvenv_cfg", "pyvenv_cfg_sha256", "created_epoch", "expires_epoch")
 
-# 封印（LD-87。置き場所は paths.seal_path・paths.sealed_ended_path）。bash の段（guard.sh）は run_id と session_id だけを読む。
+# 封印（置き場所は paths.seal_path・paths.sealed_ended_path）。bash の段（guard.sh）は run_id と session_id だけを読む。
 # SessionEnd のフック（seal.sh）が sealed-ended/{sid}.json へ移し、SessionStart（resume）のフックが戻す。
 # sealed-ended は自動では消さない（ローカルデータの削除は手動）。
-# 任意の欄 carried_from（LD-132 の補いの I-5）: seal.sh が /clear の後の新しいセッションに持ち越して作った封印の、前のセッションの session_id
+# 任意の欄 carried_from: seal.sh が /clear の後の新しいセッションに持ち越して作った封印の、前のセッションの session_id
 # （新しいセッションの SessionEnd が、前のセッションの control の封印を sealed-ended へ移すのに使う）。B03 が置く封印には入れない
 SEAL = schema.Obj(
     required={
@@ -122,8 +122,8 @@ def _write_window(deps, sid, win):
 def create_window(deps, sid, run_id, mode, venv, entry, work, capability, attended=None, data_root=None, target_realpath=None,
                   surface=None):
     """診断区間の印を作る。venv は venv.json の内容。bash が読む欄が安全でなければ WindowUnsafe。
-    surface は B03 の面の判定（13-desktop-contracts の 4.10。任意。フックは読まない）"""
-    # 「.」で始まる名前は hooks.json の control/*/window.json の走査に掛からないので診断区間の鍵にしない（LD-56 のレビューの推奨）
+    surface は B03 の面の判定（任意。フックは読まない）"""
+    # 「.」で始まる名前は hooks.json の control/*/window.json の走査に掛からないので診断区間の鍵にしない
     if not schema.is_session_id(sid) or sid.startswith("."):
         raise WindowUnsafe("session_id の形が違います")
     now = deps.now_epoch()
@@ -218,7 +218,7 @@ def close_window(deps, sid):
 
 
 def clear_answers(deps, sid):
-    """LD-86 の (3)・LD-95 の (4): 回答の記録（answers）と使用済みの印（answers-used）を消す（B31 と、診断区間を始めるときの B03。
+    """回答の記録（answers）と使用済みの印（answers-used）を消す（B31 と、診断区間を始めるときの B03。
     リンクは追わない）。消せなければ safe_io.SafeIOError"""
     roots = _roots(deps)
     safe_io.clear_dir_files(askbind.answers_dir(deps, sid), roots)
@@ -227,7 +227,7 @@ def clear_answers(deps, sid):
 
 def close_for_run(deps, run_id):
     """run_id の診断区間（期限切れ・壊れたものを含む）と pending と canary の記録を消す。終えた診断区間の数を返す。
-    診断区間の印か封印の run_id が一致するセッションの回答の記録も消す（LD-86 の (3)。B32 の後の B31 でも消す）。封印は消さない（LD-87）"""
+    診断区間の印か封印の run_id が一致するセッションの回答の記録も消す（B32 の後の B31 でも消す）。封印は消さない"""
     roots = _roots(deps)
     closed = 0
     for sid in list_sessions(deps):
@@ -250,11 +250,11 @@ def close_for_run(deps, run_id):
     return closed
 
 
-# ---- 封印（LD-87）----
+# ---- 封印----
 
 
 def create_seal(deps, sid, run_id):
-    """LD-87 の (1): B03 が診断区間を始めるときに、そのセッションの封印を置く（B31・B32・期限切れ・診断区間の消失では消さない）。
+    """B03 が診断区間を始めるときに、そのセッションの封印を置く（B31・B32・期限切れ・診断区間の消失では消さない）。
     既にあれば新しい実行の run_id で書き直す。書いた封印を返す"""
     if not schema.is_session_id(sid) or sid.startswith("."):
         raise WindowUnsafe("session_id の形が違います")
@@ -287,7 +287,7 @@ def is_sealed(deps, sid):
     return safe_io.exists(paths.seal_path(deps, sid))
 
 
-# ---- pending の canary（5.9）----
+# ---- pending の canary ----
 
 
 def _read_pending_file(deps, path):
@@ -398,9 +398,9 @@ def _find_canaries(deps, run_id, digest):
 
 
 def check_canary(deps, run_id, nonce, entry_flags=None):
-    """B03 の照合（5.9）。合格の条件: pending があり期限内 / canary.json がちょうど 1 つ一致 /
+    """B03 の照合。合格の条件: pending があり期限内 / canary.json がちょうど 1 つ一致 /
     canary.ran が無い / permission_mode が [A-Za-z]{1,32} / agent_context がある / env_flags が空 /
-    bb.sh を起動した Bash の道具の環境の印が空（LD-89 の (1)。entry_flags は試験の注入口で、既定は envpolicy.entry_env_flags）"""
+    bb.sh を起動した Bash の道具の環境の印が空（entry_flags は試験の注入口で、既定は envpolicy.entry_env_flags）"""
     pending, status = read_pending(deps, nonce)
     if pending is None or pending.get("run_id") != run_id:
         return _fail("no_record")
@@ -435,11 +435,11 @@ def check_canary(deps, run_id, nonce, entry_flags=None):
     }
 
 
-# ---- canary-seen（12 の 3.1.5。13-desktop-contracts の 4.4）----
+# ---- canary-seen----
 
 
 def canary_seen_roots(deps, sid, run_id):
-    """その実行の run_id の canary-seen のプラグインのルートの SHA-256 の集合（I-b。別の run_id の古い記録は数えない）。
+    """その実行の run_id の canary-seen のプラグインのルートの SHA-256 の集合（別の run_id の古い記録は数えない）。
     名前（{plugin_root_sha256}.json）と中身が合わない・形が違う・読めない記録は数えない"""
     if not schema.is_session_id(sid):
         return set()
@@ -460,7 +460,7 @@ def canary_seen_roots(deps, sid, run_id):
     return found
 
 
-# ---- state.json（5.12）----
+# ---- state.json ----
 
 
 def new_state(run_id, mode):
@@ -480,9 +480,9 @@ def new_state(run_id, mode):
         "budgets": {},
         "steps": [],
         "local_nonce": None,
-        # LD-85 の穴の補い: 対象を読む段（B15〜B20・B22〜B30）を起動した時点で、終了コードによらず dispatch が段の ID を足す
+        # 対象を読む段（B15〜B20・B22〜B30）を起動した時点で、終了コードによらず dispatch が段の ID を足す
         "read_steps": [],
-        # LD-98 の (3): 起動した B04〜B30 の段の ID（終了コードによらず、起動の時点で dispatch が足す。B03 の steps_before が見る）
+        # 起動した B04〜B30 の段の ID（終了コードによらず、起動の時点で dispatch が足す。B03 の steps_before が見る）
         "steps_started": [],
     }
 

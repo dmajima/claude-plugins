@@ -1,13 +1,12 @@
-# nonce の発行と、witness・発行の記録の照合と消費（probe の側。08-impl-contracts の 2.3・3.2 の B25・3.3 の 7・4.1・4.4・5.9、
-# SC-7、AC-11・INV-31・INV-33）
+# nonce の発行と、witness・発行の記録の照合と消費（probe の側。B25）
 # - 発行の記録: 診断区間があれば control/{sid}/nonce/{sha256(nonce)}.json（schema bb.nonce/1。期限は発行から 300 秒）。
-#   診断区間の無い local（フック未確認）は state.json の local_nonce に置く（制御面に書かない。4.1）
+#   診断区間の無い local（フック未確認）は state.json の local_nonce に置く（制御面に書かない）
 # - witness: フック（hooks/guard.py）が B26 の許可形を見て control/{sid}/witness/{sha256(nonce)}.json に書く
 # - probe（B26）は、local 以外では発行の記録と witness の両方を求める。run_id・plan_hash・nonce_sha256 の一致、witness の
 #   observed_at が発行の後で期限内、どちらも未消費を確かめ、両方に consumed_at を書いてから送る。無ければ送信 0
 #   （HOOK_NOT_CONFIRMED）。local は witness の有無を記録するだけで送る（「フック未確認（local）」を記録と報告書に出す）
 # - 「記録がある = フックが生きている」は確かめられない（X。フックが止まった状態で記録を偽造する経路は塞げない）。
-#   環境の不備の検出として扱う（SC-7）
+#   環境の不備の検出として扱う
 # B25 `probe prepare --run <R>`: 停止ファイル（2 か所）と送る前の門を確かめてから nonce を発行し、probe run の命令と
 # Bash の timeout（next の timeout_ms。計画の予定所要 + 余裕。上限 600,000）・停止ファイルの作り方を返す。
 import sys

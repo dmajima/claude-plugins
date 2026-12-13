@@ -1,4 +1,4 @@
-"""スキル・エージェント・コマンドの frontmatter の検査（AC-02 (i)(ii)・08-impl-contracts の 8.5・LD-28・LD-36）。
+"""スキル・エージェント・コマンドの frontmatter の検査。
 
 yaml は使えないので、先頭の「---」から次の「---」までを「鍵: 値」の 1 行ずつとして自前で読む（入れ子・複数行の値は書式の違反）。
 引用符で囲まない値の「: 」・「 #」と、先頭の YAML の印（[ { & * ! | > % @ `）も書式の違反にする（Claude Code は YAML として読むので、
@@ -9,10 +9,10 @@ yaml は使えないので、先頭の「---」から次の「---」までを「
   allowed-tools と hooks は置かない
 - エージェント: 鍵は name・description・model・tools の 4 つ。name はファイル名、tools は Read・Grep・Glob だけ
 - コマンド: 一覧（COMMANDS）にある名前だけ。鍵は description・argument-hint・disable-model-invocation で、description は
-  60 字以内。argument-hint はどのコマンドにもコマンドごとに決まった値で置く（audit・retest は主な引数の形〔x20 の M7〕、引数を
+  60 字以内。argument-hint はどのコマンドにもコマンドごとに決まった値で置く（audit・retest は主な引数の形、引数を
   取らない check-refs は「（引数なし）」。本文が $ARGUMENTS を渡すので、補完の欄で引数の有無が分かるように〔extension-toolkit の
   ADR-023〕）。disable-model-invocation は 3 つのコマンドすべてに true で置く（診断・再確認・点検は利用者がコマンドで起動し、
-  モデルの判断で起動しない。x20 の M7）。本文は $ARGUMENTS を、そのコマンドの起動するスキルに渡す
+  モデルの判断で起動しない）。本文は $ARGUMENTS を、そのコマンドの起動するスキルに渡す
 """
 import sys
 
@@ -35,7 +35,7 @@ DISALLOWED = {
 }
 DESCRIPTION_MAX = 300
 DESCRIPTION_MIN = 150
-# 入口の description の要素（付録 B の 9.10 の ③・8.5・OP-2）
+# 入口の description の要素
 ENTRY_PHRASES = ("自社", "承諾", "SKIP when", "承諾のない第三者", "報奨金", "攻撃の自動化", "本番への送信", "未対応")
 AGENT_KEYS = ("name", "description", "model", "tools")
 AGENT_TOOLS = ("Read", "Grep", "Glob")
@@ -58,7 +58,7 @@ _YAML_START = tuple("[{&*!|>%@`")
 
 def _yaml_problem(value):
     """引用符で囲まない値が、Claude Code の YAML の読み取りで別の意味に読まれる形（「: 」・「 #」・先頭の印）の説明。無ければ None。
-    引用符で囲んだ値は見ない（x22 の C3 で「（例: …）」の値が YAML の対応付けの誤りになった）"""
+    引用符で囲んだ値は見ない（囲まない「（例: …）」の値は YAML の対応付けの誤りになる）"""
     if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
         return None
     if ": " in value or value.endswith(":"):
@@ -138,24 +138,24 @@ def check_skill(rel, text):
     if "name" in fields and fields["name"] != folder:
         found.append(distribution.violation(rel, 1, "frontmatter.name", "name がフォルダ名 %s と違う" % folder))
     if "user-invocable" in fields and fields["user-invocable"] != "false":
-        found.append(distribution.violation(rel, 1, "frontmatter.invocable", "user-invocable は false にする（spec 4.3）"))
+        found.append(distribution.violation(rel, 1, "frontmatter.invocable", "user-invocable は false にする"))
     description = fields.get("description", "")
     if len(description) > DESCRIPTION_MAX:
         found.append(distribution.violation(rel, 1, "frontmatter.description", "description が %d 字で 300 字を超える" % len(description)))
     if folder == ENTRY_SKILL:
         for phrase in ENTRY_PHRASES:
             if phrase not in description:
-                found.append(distribution.violation(rel, 1, "frontmatter.entry", "入口の description に「%s」が無い（OP-2・付録 B の 9.10 の ③）" % phrase))
+                found.append(distribution.violation(rel, 1, "frontmatter.entry", "入口の description に「%s」が無い" % phrase))
     elif description and len(description) < DESCRIPTION_MIN:
         found.append(distribution.violation(rel, 1, "frontmatter.description", "description が %d 字で 150 字に満たない" % len(description)))
     expected = DISALLOWED.get(folder)
     actual = fields.get("disallowed-tools")
     if expected is None and actual is not None:
-        found.append(distribution.violation(rel, 1, "frontmatter.disallowed", "disallowed-tools は入口と maintain-references だけに付ける（LD-28）"))
+        found.append(distribution.violation(rel, 1, "frontmatter.disallowed", "disallowed-tools は入口と maintain-references だけに付ける"))
     elif expected is not None:
         tools = _tools(actual or "")
         if sorted(tools) != sorted(expected) or len(set(tools)) != len(tools):
-            found.append(distribution.violation(rel, 1, "frontmatter.disallowed", "disallowed-tools は %s にする（LD-28）" % ", ".join(expected)))
+            found.append(distribution.violation(rel, 1, "frontmatter.disallowed", "disallowed-tools は %s にする" % ", ".join(expected)))
     return found
 
 
@@ -170,7 +170,7 @@ def check_agent(rel, text):
     if "tools" in fields:
         tools = _tools(fields["tools"])
         if sorted(tools) != sorted(AGENT_TOOLS) or len(set(tools)) != len(tools):
-            found.append(distribution.violation(rel, 1, "frontmatter.tools", "tools は Read, Grep, Glob だけにする（AC-02 (i)）"))
+            found.append(distribution.violation(rel, 1, "frontmatter.tools", "tools は Read, Grep, Glob だけにする"))
     if len(fields.get("description", "")) > DESCRIPTION_MAX:
         found.append(distribution.violation(rel, 1, "frontmatter.description", "description が 300 字を超える"))
     return found
@@ -187,7 +187,7 @@ def check_command(rel, text):
     target, hint, model_off = spec
     found = _common(rel, fields, problems, COMMAND_KEYS, COMMAND_REQUIRED)
     if len(fields.get("description", "")) > COMMAND_DESCRIPTION_MAX:
-        found.append(distribution.violation(rel, 1, "frontmatter.description", "コマンドの description は 60 字以内（F-1）"))
+        found.append(distribution.violation(rel, 1, "frontmatter.description", "コマンドの description は 60 字以内"))
     if hint is None and "argument-hint" in fields:
         found.append(distribution.violation(rel, 1, "frontmatter.hint", "引数を取らないコマンドに argument-hint を置かない"))
     elif hint is not None and fields.get("argument-hint") != hint:
@@ -199,7 +199,7 @@ def check_command(rel, text):
                                             if model_off else "disable-model-invocation は置くなら true にする"))
     body = body_of(text, end)
     if target not in body or "$ARGUMENTS" not in body:
-        found.append(distribution.violation(rel, end + 1, "frontmatter.body", "本文は $ARGUMENTS を %s に渡すだけにする（spec 4.2）" % target))
+        found.append(distribution.violation(rel, end + 1, "frontmatter.body", "本文は $ARGUMENTS を %s に渡すだけにする" % target))
     return found
 
 

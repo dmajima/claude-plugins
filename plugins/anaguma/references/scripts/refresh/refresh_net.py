@@ -1,7 +1,5 @@
 """点検の取得（B33 `refresh fetch`）。点検の唯一の送信路。
 
-根拠: 仕様書 5.3、SC-23、付録 B の 9.6 (1)、付録 C の AC-28・AC-56、INV-38・INV-39、LD-04、取り決めの 2.3・3.2 の B33。
-
 - 宛先は refresh_scan.fetch_targets の許可リスト（資産の固定の URL）と、そのホストの robots.txt だけ。GET だけ。
   認証の情報・Cookie を送らない（認証が要るページは取得しない）。リダイレクトを追わない（別のドメインへは「要確認」、
   同じドメインへは移転として点検不能）
@@ -14,7 +12,7 @@
 - DOCTYPE と ENTITY を含む XML は解析せずに拒否する
 - 本文はデータとして扱い、保存も転載もしない。取り出すのは版・日付・件数・形を確かめた ID だけ（本文の自由文を残さない）
 - User-Agent はプラグイン名・版・リポジトリの URL だけ（利用者の連絡先などの個人の情報を入れない）
-- 送信の実体は Deps.http_fetch（既定は default_http_fetch）。試験は差し替えて、実際の通信をしない〔7.2〕
+- 送信の実体は Deps.http_fetch（既定は default_http_fetch）。試験は差し替えて、実際の通信をしない
 """
 import sys
 
@@ -44,7 +42,7 @@ REPOSITORY_URL = names.REPOSITORY_URL
 # robots.txt の user-agent の照合に使う製品名（大文字と小文字を区別しない）
 ROBOTS_TOKENS = names.ROBOTS_TOKENS
 
-# 上限（本モジュールで決定。1 要求の待ちは取り決めの 0.3。試験は limits で小さくする）
+# 上限（本モジュールで決定。試験は limits で小さくする）
 DEFAULT_LIMITS = {
     "timeout_s": 10.0,                 # 1 要求の待ち
     "total_s": 300.0,                  # 1 実行の取得の時間

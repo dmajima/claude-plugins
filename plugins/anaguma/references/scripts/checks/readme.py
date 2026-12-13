@@ -1,20 +1,20 @@
-"""プラグインの README の検査（AC-43・AC-08・AC-33・AC-45・付録 B の 9.2・9.10 の ③・LD-64・LD-90 の (2)）。
+"""プラグインの README の検査。
 
-LD-64 により、実物の README への適用はタスク 10（README の整備）で有効にした。fixture の README でも試験する。
+実物の README にも適用する。fixture の README でも試験する。
 - 題（1 行目の H1）が「# <プラグインの名前>」（名前は classc.PLUGIN_NAME。core/names.py の PLUGIN_NAME）
 - 冒頭の節（最初の「## 」の見出しより前）に FT-OV が逐語であり、冒頭の節の文は 3 つ以内（句点「。」の数。README の規約の
-  「概要は 1〜3 文」。用途と限界を冒頭に並べて概要が長くなった指摘〔x20 の M15〕に応えて、FT-A1〜A4 は次の節へ移した）
+  「概要は 1〜3 文」。用途と限界を冒頭に並べて概要が長くなった指摘に応えて、FT-A1〜A4 は次の節へ移した）
 - 見出しに「使う前に」を含む節に FT-A1〜A4（用途と限界。FT-A1 は防御のための道具であることと、診断する資産の範囲と、それ以外の
   第三者の資産の試験に使わないこと）が逐語であり、その節が、見出しに「最短の手順」「導入手順」「使い方」を含む節より前にある
   （導入と使い方の前に用途と限界を読めるように）
 - 見出し（# の行）に次の語を含む節があり、節の中に固定文が逐語である（固定文は 1 行に書く）:
-  「安全機能の前提」に FT-S1〜S7（FT-S3 が「権限モード」の項。U5 の残余リスク。AC-08 の人が止められない残余リスクを含む）/
-  「通信とデータの扱い」に FT-H1〜H4 / 「法的な位置付け」に FT-LG と FT-D2・FT-D3（誤りと利用者の責任・非公認。LD-90 の (2)）/
-  「ライセンス」に FT-D1（MIT のもとの無保証。LD-90 の (2)）
+  「安全機能の前提」に FT-S1〜S7（FT-S3 が「権限モード」の項。権限モードを拒否に使わないことの残余リスクと、人が止められない残余リスクを含む）/
+  「通信とデータの扱い」に FT-H1〜H4 / 「法的な位置付け」に FT-LG と FT-D2・FT-D3（誤りと利用者の責任・非公認）/
+  「ライセンス」に FT-D1（MIT のもとの無保証）
 - 「最低版」を含む節に macOS・未検証・版不明の語（実機で確かめた版と確認日・macOS は「未検証」・取れなければ「版不明」）
-- 「CI」を含む節に CLAUDE.md と基準の語（CI で基準が外れる条件。CLAUDE.md の変更を含む。AC-45）
+- 「CI」を含む節に CLAUDE.md と基準の語（CI で基準が外れる条件。CLAUDE.md の変更を含む）
 - 「出典と帰属」の節に、出典台帳の上流の著作権者の名前・著作権表示（逐語）・URL と旧 URL・コミット（短い形）・ライセンスの名称
-  （MIT・CC BY 4.0）と CC BY の URL・無保証・改変・追記の語と、FT-C3（IPA 由来の記述の注意。LD-90 の (2)）の逐語。
+  （MIT・CC BY 4.0）と CC BY の URL・無保証・改変・追記の語と、FT-C3（IPA 由来の記述の注意）の逐語。
   README のどこかに再配布の語（再配布時は同様の表示が要る）
 - 固定文の正本に無い ID は、逐語が無いものとして違反にする（fail-closed）
 - 配布物の commands/ のコマンドが、README のどこかに「/<プラグインの名前>:<コマンドの名前>」の形で書かれている（コマンドを
@@ -198,7 +198,7 @@ def check(root=None, rel=README):
         line, body = found
         for need in _attribution_needs(data) + list(ATTRIBUTION_WORDS):
             if need not in body:
-                problems.append(distribution.violation(rel, line, "readme.attribution", "「%s」の節に「%s」が無い（付録 B の 9.2）" % (ATTRIBUTION_HEADING, need)))
+                problems.append(distribution.violation(rel, line, "readme.attribution", "「%s」の節に「%s」が無い" % (ATTRIBUTION_HEADING, need)))
     for word in README_WORDS:
         if word not in text:
             problems.append(distribution.violation(rel, 0, "readme.attribution", "ライセンスの節に「%s」の語（再配布時は同様の表示が要る）が無い" % word))

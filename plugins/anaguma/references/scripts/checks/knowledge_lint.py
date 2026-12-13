@@ -1,4 +1,4 @@
-"""知識資産の鮮度の検査（AC-27・LD-51・LD-01）。欄の名前と項目の場所は references/knowledge/schema.md が正本で、
+"""知識資産の鮮度の検査。欄の名前と項目の場所は references/knowledge/schema.md が正本で、
 項目の場所（ITEM_PATHS・TABLE_PATHS）と層の確認間隔（TIER_DAYS）は core/knowledge.py の定数を使う（同じ表を 2 か所に持たない）。
 
 項目（と表の全体）ごとに、鮮度の 6 欄（version・last_reviewed・next_review_due・source_urls・tier・review_interval_days）を確かめる:
@@ -6,14 +6,14 @@
 - last_reviewed と next_review_due は ISO 8601 の日付（YYYY-MM-DD）。last_reviewed は今日より後でない（未来日は不正）
 - tier は monthly・yearly・multiyear のどれかで、review_interval_days はその層の確認間隔（35・400・1,095）
 - next_review_due は last_reviewed + review_interval_days（更新の手順の 3。計算し直していない値を見つける）
-期限切れ（今日 > next_review_due）は違反にしない（止めない。refresh_scan の期限切れの一覧と報告書の鮮度の欄に出す。AC-27）。
+期限切れ（今日 > next_review_due）は違反にしない（止めない。refresh_scan の期限切れの一覧と報告書の鮮度の欄に出す）。
 
-出典の利用条件（knowledge.terms。U25）: sources.json の各出典は、根拠の確認（terms_checked は今日より後でない日付・terms_status は
+出典の利用条件（knowledge.terms）: sources.json の各出典は、根拠の確認（terms_checked は今日より後でない日付・terms_status は
 空でない文字列・terms_urls は https:// で始まる URL の空でない配列）と許容する用途（use は core/knowledge.SOURCE_USES のどれか・
 use_scope と use_conditions は空でない文字列）を持つ。分ける前の欄（terms_ok・terms）は置かない。use が自動点検の用途
 （AUTO_FETCH_USES）でない出典（保留・不採用）は auto_check を true にしない。report_notice は置くなら空でない文字列。
 
-既知の侵害版の一覧（knowledge.compromised。U26）: compromised.json の entries の各項目は、持ち主の判定で「使う」となったもの
+既知の侵害版の一覧（knowledge.compromised）: compromised.json の entries の各項目は、持ち主の判定で「使う」となったもの
 だけ（adoption.verdict が use・adoption.decided は今日より後でない日付）。matching.enabled が false の項目（注記だけ）は置かない。
 """
 import sys
@@ -78,7 +78,7 @@ def _text(value):
 
 
 def terms_problems(item, today):
-    """出典 1 件の根拠の確認と許容する用途の違反の内容の一覧（U25）"""
+    """出典 1 件の根拠の確認と許容する用途の違反の内容の一覧"""
     problems = []
     for name in knowledge.RETIRED_SOURCE_FIELDS:
         if name in item:
@@ -107,7 +107,7 @@ def terms_problems(item, today):
 
 
 def adoption_problems(entry, today):
-    """既知の侵害版の 1 項目の違反の内容の一覧（U26。持ち主の判定で「使う」となった項目だけを置く）"""
+    """既知の侵害版の 1 項目の違反の内容の一覧（持ち主の判定で「使う」となった項目だけを置く）"""
     problems = []
     adoption = entry.get("adoption")
     if not isinstance(adoption, dict) or adoption.get("verdict") != "use":

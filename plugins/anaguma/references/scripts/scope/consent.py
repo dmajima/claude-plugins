@@ -1,14 +1,14 @@
-# 承諾（08-impl-contracts の 2.3・3.2 の B08・B09、5.3、SC-6、AC-09・AC-34、INV-20・INV-23、付録 F の F-2）
+# 承諾（B08・B09）
 # - 承諾の記録の入力要求の雛形（顧客・自身または自社の検証環境）と、返事の検査（日付・定型・雛形のまま・参照なし）
 #   不正は 1 回だけ再提示し、なお不足なら開始しない（顧客は CONSENT_MISSING。検証環境は NO_ENV）
 # - 値は利用者が書いたものだけを使い、対象のリポジトリや過去の文脈から埋めない。返事の本文は残さず、ハッシュだけを残す
-# - 承諾の記録（consent.json）の形と、開始の条件（顧客は静的を含む全フェーズで必須。6.2 の順の理由コード）
+# - 承諾の記録（consent.json）の形と、開始の条件（顧客は静的を含む全フェーズで必須。評価の順の理由コード）
 # - 承諾者の権限と承諾書の真正性はプラグインが検証できない（申告の記録）
-# - 範囲を変える段の前の検査（LD-85）: その実行で対象を読む段を通った後は、範囲・資産区分・承諾・所有確認のトークンを変える段
+# - 範囲を変える段の前の検査: その実行で対象を読む段を通った後は、範囲・資産区分・承諾・所有確認のトークンを変える段
 #   （ask make・ask record の step=asset・env・layers、B08・B09、B10）を、状態と登録簿を変えずに止める（SCOPE_CHANGE_AFTER_READ）。
 #   ask・scope_guard も使うので、どちらからも import できるこのモジュールに置く
 # - 顧客の承諾の入力を受け付けた画面（B09）には FT-W を出す。個人データの取り決めと終了時の返却・削除は ⑥（この後の承認の
-#   質問）で決まり、それまでは未確認のため（LD-90 の (4)。報告書より前に示す。固定文は FT-W の差し込みを使い、増やさない）
+#   質問）で決まり、それまでは未確認のため（報告書より前に示す。固定文は FT-W の差し込みを使い、増やさない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -31,7 +31,7 @@ INPUT_NAMES = ("consent-1.txt", "consent-2.txt")
 SELF_DECLARED = "self_declared"
 VERIFIED_BY_ROLE = "operator"
 
-# 入力要求の雛形（顧客は付録 F の F-2 の逐語。検証環境は F-2 の項目〔承諾者の役割・承諾の根拠の識別子・開始・終了・時間帯〕）
+# 入力要求の雛形（顧客は承諾の記録の全項目。検証環境はその一部〔承諾者の役割・承諾の根拠の識別子・開始・終了・時間帯〕）
 CUSTOMER_TEMPLATE = (
     "顧客の承諾の記録を、次の形で 1 メッセージに書いてください。氏名は書かず、役割で書きます。",
     "顧客名（組織名）:",
@@ -116,7 +116,7 @@ _BOILERPLATE = frozenset(
         "xxx",
         "...",
         "…",
-        # 前の値を指す書き方（顧客名・承諾書の識別子は毎回その値を書いてもらう。過去の文脈から埋めない〔spec 5.4〕）
+        # 前の値を指す書き方（顧客名・承諾書の識別子は毎回その値を書いてもらう。過去の文脈から埋めない）
         "同上",
         "同前",
         "上に同じ",
@@ -241,12 +241,12 @@ def period_text(doc, today):
 
 
 def _confirmed(item):
-    """yes で日付のある回答だけを確認済みとする（日付の無い yes は未確認。5.3）"""
+    """yes で日付のある回答だけを確認済みとする（日付の無い yes は未確認）"""
     return isinstance(item, dict) and item.get("answer") == "yes" and bool(item.get("date"))
 
 
 def gate_codes(asset_class, doc, today, phase="static"):
-    """顧客の資産の開始の条件を満たさない理由コード（6.2 の順。空なら開始できる）。自身・自社の静的・依存・設定は承諾の記録を求めない"""
+    """顧客の資産の開始の条件を満たさない理由コード（評価の順。空なら開始できる）。自身・自社の静的・依存・設定は承諾の記録を求めない"""
     if asset_class != "customer":
         return []
     codes = []
@@ -276,7 +276,7 @@ def gate_codes(asset_class, doc, today, phase="static"):
     return reasons.book().sort(codes)
 
 
-# 顧客の資産の動的確認の未対応（AC-48・LD-76 の (1)）。顧客の資産の retest で動的のフェーズに当たる場面（B05 の封筒・B11 と B12 の
+# 顧客の資産の動的確認の未対応。顧客の資産の retest で動的のフェーズに当たる場面（B05 の封筒・B11 と B12 の
 # 動的環境の入力・B14 の計画）は、固定文 FT-M.customer と CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素を display に出す。何が起きたか・
 # 次の手段は理由コードの一覧の逐語、影響は一覧が null（場面から作る）なので retest の文（B14 の未実施の 3 要素と同じ）。
 # preflight が読める scope のモジュールはこれだけなので、ここに置く
@@ -327,12 +327,12 @@ def warning_line(names):
     return text[:start] + "・".join(names) + text[end + 1 :]
 
 
-# ---- 範囲を変える段の前の検査（LD-85）----
+# ---- 範囲を変える段の前の検査 ----
 
 # 対象を読む段（B15〜B20・B22〜B30）。dispatch が state.read_steps に残す段の ID（起動した時点で、終了コードによらず記録）と、
 # state.steps に残す命令の名前（終了コード 0 で終えたもの）の両方で数える（read_steps が無い古い状態は steps だけ）。
 # read_steps は読む段だけを記録する欄なので、形の分からない要素も読んだ印として数える（止める側に倒す）。
-# B21（acceptance check）は範囲の確定の段で ① の前に呼ぶので数えない（LD-85 の (1)）
+# B21（acceptance check）は範囲の確定の段で ① の前に呼ぶので数えない
 READ_STEP_IDS = tuple("B%02d" % number for number in list(range(15, 21)) + list(range(22, 31)))
 READ_STEP_CMDS = (
     "inventory scan",
@@ -381,7 +381,7 @@ def scope_change_refusal(cmd, run_id, state):
     return common.stop_envelope(cmd, run_id, SCOPE_CHANGE_CODE, next_extra=next_extra, data={"refused": cmd, "read_steps": sorted(set(done))})
 
 
-# ---- 入力要求の返事の検査（AC-09）----
+# ---- 入力要求の返事の検査 ----
 
 
 def _normalize(value):
@@ -706,7 +706,7 @@ def check(deps, run_id, inbox_name):
         ask.flush_records(deps, run_id, loc)
         display.append("承諾の記録（入力）: 顧客 %s・承諾書 %s・%s" % (values["customer_name"], values["document_ref"], period))
         display.append("承諾者・承諾書の範囲・契約の確認と実行の承認は、次の質問で確かめます")
-        # 個人データの取り決め・終了時の返却と削除は ⑥（次の質問）で決まる。それまでは未確認なので FT-W を出す（LD-90 の (4)）
+        # 個人データの取り決め・終了時の返却と削除は ⑥（次の質問）で決まる。それまでは未確認なので FT-W を出す
         display.append(warning_line(list(CONTRACT_ITEM_NAMES)))
         data["target_dir"] = loc.target_dir
     else:

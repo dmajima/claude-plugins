@@ -1,4 +1,4 @@
-# 環境変数の方針（08-impl-contracts の 2.1 の 4・5、INV-44、SC-1・SC-16・LD-44）
+# 環境変数の方針
 # 環境変数を読むのはこのモジュールだけ（os.environ・os.getenv の使用は AST で検査される）
 import sys
 
@@ -11,9 +11,9 @@ import os
 
 from core import netspell
 
-# 読んでよい名前（AC-02 (iv)）。CLAUDE_PLUGIN_ROOT は hooks/guard.py の ENTRY の照合だけに使う。
-# PWD（呼び出し元の bash の論理パス）は保存先のリンクの検査（core/paths.py の storage_cwd）だけに使う（LD-71 の (5)。CHILD_BASE には足さない）
-# CLAUDE_CODE_REMOTE（クラウドのセッションの印）は B01 の面の判定（SURFACE_UNSUPPORTED。止める向き）だけに使う（LD-112 の (5)）
+# 読んでよい名前。CLAUDE_PLUGIN_ROOT は hooks/guard.py の ENTRY の照合だけに使う。
+# PWD（呼び出し元の bash の論理パス）は保存先のリンクの検査（core/paths.py の storage_cwd）だけに使う（CHILD_BASE には足さない）
+# CLAUDE_CODE_REMOTE（クラウドのセッションの印）は B01 の面の判定（SURFACE_UNSUPPORTED。止める向き）だけに使う
 READ_ALLOWED = (
     "HOME",
     "USERPROFILE",
@@ -27,21 +27,21 @@ READ_ALLOWED = (
 )
 HOOK_ONLY_ALLOWED = ("CLAUDE_PLUGIN_ROOT",)
 
-# 起動の直後に消す集合（INV-44。大文字と小文字の両方。比較は大文字にそろえて行う）
+# 起動の直後に消す集合（大文字と小文字の両方。比較は大文字にそろえて行う）
 SCRUB_EXACT = ("BASH_ENV", "ENV")
 SCRUB_PREFIXES = ("SSL_CERT_", "LD_", "DYLD_", "GIT_")
 SCRUB_SUFFIXES = ("_PROXY",)
 
 # 子プロセスに渡す最小の環境の元（git の設定の探索に HOME・USERPROFILE が要る）
 CHILD_BASE = ("PATH", "HOME", "USERPROFILE")
-# Windows の動作に要る変数（危険な上書きの集合〔LD-44〕とは別の扱いで、子プロセスにそのまま引き継ぐ）
+# Windows の動作に要る変数（危険な上書きの集合とは別の扱いで、子プロセスにそのまま引き継ぐ）
 # 外すと Windows の部品が %SystemDrive% などを展開できず、cwd に「%SystemDrive%」のフォルダを作ってキャッシュを書く
 # （試験の cwd がプラグインの木やリポジトリの直下なら、そこを書き換える。git の cwd は対象なので対象への書き込みになる）
 # 子プロセスへの引き継ぎだけに読み、判定には使わない
 WINDOWS_RUNTIME = ("SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC", "PATHEXT")
-# GIT_ で始まる変数のうち、git 用に固定して渡してよいものと、その固定の値（INV-44 の除外）
-# 3 つは AC-55・SC-2 の固定の環境。GIT_ALLOW_PROTOCOL=none と GIT_NO_LAZY_FETCH=1 は LD-53（部分クローンの
-# 遅延取得が対象の .git/config の命令を実行する経路を塞ぐ）。どれも決まった値のときだけ渡せる
+# GIT_ で始まる変数のうち、git 用に固定して渡してよいものと、その固定の値（起動の直後に消す集合からの除外）
+# 初めの 3 つは、git に対話させず・ページャを使わせず・システムの設定を読ませない固定の環境。GIT_ALLOW_PROTOCOL=none と
+# GIT_NO_LAZY_FETCH=1 は、部分クローンの遅延取得が対象の .git/config の命令を実行する経路を塞ぐ。どれも決まった値のときだけ渡せる
 CHILD_GIT_FIXED = {
     "GIT_TERMINAL_PROMPT": "0",
     "GIT_PAGER": "cat",
@@ -49,20 +49,20 @@ CHILD_GIT_FIXED = {
     "GIT_ALLOW_PROTOCOL": "none",
     "GIT_NO_LAZY_FETCH": "1",
 }
-# LD-99 の (5): GIT_CEILING_DIRECTORIES は、tree/git_ro が確かめた値（確かめた根か作業用のフォルダの親）を child_env の
+# GIT_CEILING_DIRECTORIES は、tree/git_ro が確かめた値（確かめた根か作業用のフォルダの親）を child_env の
 # git_ceiling で渡すときだけ渡せる（extra では渡せない）。値は ceiling_allowed の形に限る
 CHILD_GIT_CEILING = "GIT_CEILING_DIRECTORIES"
 
-# 危険な上書きの集合（TARGET_ENV_OVERRIDE。SC-1 の集合に LD-44 の HOME・USERPROFILE と CLAUDE_ で始まる変数を足した）
-# LD-56 の (2) で、フックの bash を乗っ取る経路（環境の関数〔BASH_FUNC_*〕・SHELLOPTS・BASHOPTS・PS4）を足した
-# 集合はこの定数 1 か所に置く（U-07）
+# 危険な上書きの集合（TARGET_ENV_OVERRIDE。読み込み先・接続先を変える変数〔PATH・PYTHON*・LD_*・*_PROXY など〕に、HOME・USERPROFILE と
+# CLAUDE_ で始まる変数を足した）。さらに、フックの bash を乗っ取る経路（環境の関数〔BASH_FUNC_*〕・SHELLOPTS・BASHOPTS・PS4）を足した
+# 集合はこの定数 1 か所に置く
 DANGEROUS_OVERRIDE_EXACT = ("PATH", "BASH_ENV", "ENV", "NODE_OPTIONS", "HOME", "USERPROFILE", "SHELLOPTS", "BASHOPTS", "PS4")
 DANGEROUS_OVERRIDE_PREFIXES = ("PYTHON", "CLAUDE_", "LD_", "DYLD_", "GIT_", "SSL_CERT_", "BASH_FUNC_")
 DANGEROUS_OVERRIDE_SUFFIXES = ("_PROXY",)
-# 診断区間を始めない条件（LD-31 の (5) と LD-56 の (2)）のうち、フックの python の段が自分の環境で確かめる名前と印の文字。
+# 診断区間を始めない条件のうち、フックの python の段が自分の環境で確かめる名前と印の文字。
 # BASH_ENV・ENV（B・E）は hooks.json の段が確かめる（2 つ目の bash では空にしてあるため）
 HOOK_ENV_FLAGS = (("F", "BASH_FUNC_", True), ("S", "SHELLOPTS", False), ("O", "BASHOPTS", False), ("P", "PS4", False))
-# LD-89 の (1): bb.sh が環境を除くより前に数えた、bb.sh を起動した Bash の道具の環境の印。bb.sh は印の文字ごとに
+# bb.sh が環境を除くより前に数えた、bb.sh を起動した Bash の道具の環境の印。bb.sh は印の文字ごとに
 # BB_TOOL_ENV_<文字> という名前の変数を作る（受け継いだ同じ名前は先に消す）。ここでは名前の有無だけを見る（値は読まない）
 ENTRY_ENV_PREFIX = "BB_TOOL_ENV_"
 ENTRY_ENV_LETTERS = "BEFSOP"
@@ -88,7 +88,7 @@ def _match(name, exact, prefixes, suffixes):
 
 
 def is_scrub_target(name):
-    """起動の直後に消す変数か（INV-44）"""
+    """起動の直後に消す変数か"""
     return _match(name, SCRUB_EXACT, SCRUB_PREFIXES, SCRUB_SUFFIXES)
 
 
@@ -119,7 +119,7 @@ def get(name, environ=None):
 
 
 def get_plugin_root(environ=None):
-    """フックの ENTRY の照合（3.1 の 3）にだけ使う"""
+    """フックの ENTRY の照合にだけ使う"""
     return _environ(environ).get(HOOK_ONLY_ALLOWED[0])
 
 
@@ -134,7 +134,7 @@ def hook_env_flags(environ=None):
 
 
 def entry_env_flags(environ=None):
-    """LD-89 の (1): bb.sh が渡した印（BB_TOOL_ENV_<文字> の名前）と、この処理の環境の F・S・O・P（bash は環境から取り込んだ
+    """bb.sh が渡した印（BB_TOOL_ENV_<文字> の名前）と、この処理の環境の F・S・O・P（bash は環境から取り込んだ
     関数・SHELLOPTS・BASHOPTS・PS4 を子へ渡し直す）を合わせ、印の文字を ENTRY_ENV_LETTERS の順に並べて返す（無ければ空。値は読まない）"""
     names = set(name.upper() for name in _environ(environ).keys())
     found = set(letter for letter in ENTRY_ENV_LETTERS if ENTRY_ENV_PREFIX + letter in names)
@@ -177,7 +177,7 @@ def windows_runtime(environ=None, windows=None):
 
 
 def ceiling_allowed(value, windows=None):
-    """GIT_CEILING_DIRECTORIES に渡してよい値か（LD-99 の (5)）: 文字列の絶対パス（Windows はドライブつき）で、正規化した形のまま。
+    """GIT_CEILING_DIRECTORIES に渡してよい値か: 文字列の絶対パス（Windows はドライブつき）で、正規化した形のまま。
     一覧の区切りの文字（os.pathsep）・制御文字・ネットワークや装置の場所の綴りを含まない"""
     if not isinstance(value, str) or not value or not os.path.isabs(value):
         return False

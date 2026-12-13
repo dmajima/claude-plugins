@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# venv の破棄（08-impl-contracts の 2.3）
+# venv の破棄
 #   bash teardown_venv.sh <作業フォルダ>     （-WorkDir <作業フォルダ> も受け付ける）
 # <作業フォルダ>/.venv だけを消す（作業フォルダの削除は bb.sh が行う）
 # 作業フォルダが .claude/.local/plugins/<プラグインの名前>/work/<run_id> でなければ消さない
-# LD-133 の (A)（x20 の M1）: rm・sleep は、作業ディレクトリと CLAUDE_PROJECT_DIR の下の項目を除いた PATH で探す（下の PATH の整え）
+# rm・sleep は、作業ディレクトリと CLAUDE_PROJECT_DIR の下の項目を除いた PATH で探す（下の PATH の整え）
 # 人向けの行は標準エラーにだけ出す。bash 3.2 の書き方に限る
 
 # 本プラグインの名前（このファイルではここだけに書く。作業フォルダの綴りの形に使う。core/names.py の PLUGIN_NAME と同じ値で、
@@ -12,7 +12,7 @@ PLUGIN_NAME='anaguma'
 
 umask 077
 
-# ---- PATH の整え（LD-133 の (A)・x20 の M1。bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。試験で一致を確かめる）----
+# ---- PATH の整え（bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。試験で一致を確かめる）----
 # 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の項目を除く（作業ディレクトリ
 # 〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに置かれた date・od・mkdir・rm・sha256sum・
 # python3 などを動かさない）。根（/・ドライブの根と、MSYS・Cygwin のドライブの綴り /c・/cygdrive/c）と、ホームそのものかホームの上の

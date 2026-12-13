@@ -1,19 +1,19 @@
-# 受容・誤検知の提案ファイルの検査と採用（08-impl-contracts の 1.1・3.2 の B21、SC-14・INV-36・AC-44・LD-13・LD-18）
+# 受容・誤検知の提案ファイルの検査と採用（B21）
 # - 提案ファイル: 対象の中の {対象}/.anaguma/acceptance.json（信頼しない入力。読み取りだけで、対象に書かない）
 # - 正本: 対象フォルダの acceptance.json（判定に効くファイル。書いた直後にハッシュを登録簿に記録し、読むたびに照合する）
 # - 項目の検査: 指紋の完全一致（64 桁の小文字の 16 進）だけ。前方一致・部分一致・ワイルドカード・全抑制は無効。
 #   理由・承認者の役割・発行日・期限が無い項目、期限が発行から 365 日を超える項目、発行日が未来の項目は無効
 # - スキーマ違反・壊れたファイル・巨大なファイルは抑制として扱わない（ファイル全体を無効にする）
 # - 基準: 確かめた項目ごとのハッシュを正本に残し（ファイル全体のハッシュは basis_sha256）、基準から変わった・増えた項目は、
-#   対話で確かめるまで「未確認の受容」として未対応のまま扱う。変わっていない受容は非対話でも有効（LD-13）
-# - High 以上の新しい受容は 3 件まで確かめる候補にし、超える分は「未確認の受容」のまま（LD-18）。重大度が未分類・未評価の受容も、
+#   対話で確かめるまで「未確認の受容」として未対応のまま扱う。変わっていない受容は非対話でも有効
+# - High 以上の新しい受容は 3 件まで確かめる候補にし、超える分は「未確認の受容」のまま。重大度が未分類・未評価の受容も、
 #   Medium・Low の一括の採用に混ぜず、同じく 1 件ずつ確かめる候補にする（重大度が分からないので低く扱わない）
 # - 提案ファイルから消えた受容と、期限の切れた受容は、確かめずに抑制を解く（安全側）
 # - 台帳への反映（状態の受容・誤検知と、抑制の解除）は ledger.py の apply_suppressions が行う（台帳の唯一の書き手）
 #
 # 呼び出し:
 #   B21 `acceptance check --run <R>`（1 回目。B11 の質問の前）→ 検査・消えた受容と期限切れの解除・質問の候補を
-#     tmp/acceptance-check.json に書く（対話のときだけ。非対話は候補を出さず、変わった・増えた受容は未確認の受容。LD-13）。
+#     tmp/acceptance-check.json に書く（対話のときだけ。非対話は候補を出さず、変わった・増えた受容は未確認の受容）。
 #     対象がまだ登録簿に無い初回は「候補なし」で終了コード 0
 #   B21（2 回目。B12 の asset・rerun の回答の後）→ tmp/acceptance-answer.json の confirmed の項目を採用する
 #   adopt(deps, run_id, fingerprints)（スクリプトからの採用。試験と、回答の file を使わない呼び手のため）
@@ -231,7 +231,7 @@ CANONICAL = schema.Obj(
 
 
 def read_canonical(deps, ctx):
-    """正本を読む。(正本か None, 状態)。登録簿と一致しない・登録の無いものは使わない（INV-49）"""
+    """正本を読む。(正本か None, 状態)。登録簿と一致しない・登録の無いものは使わない"""
     obj, status = registry.read_registered(deps, ctx.target_key, ctx.target_dir, CANONICAL_NAME)
     if obj is None:
         return None, status
@@ -402,7 +402,7 @@ def apply(deps, ctx, confirmed_fps=(), today=None, interactive=False, expected=N
     expected（指紋 → 質問を作ったときの項目のハッシュ）を渡すと、確かめた後に提案の内容が変わった項目は採用しない。
     提案ファイルが無効・読めないときは、正本を変えずに確かめた抑制だけを残す（壊れたファイルを抑制として扱わない）"""
     result = check(deps, ctx, today=today)
-    # 確かめてよいのは候補に出した項目だけ（High 以上の新しい受容は 3 件まで。超える分は渡されても未確認のまま。LD-18）
+    # 確かめてよいのは候補に出した項目だけ（High 以上の新しい受容は 3 件まで。超える分は渡されても未確認のまま）
     offered = set(row["entry"]["fingerprint"] for row in result["confirm"]["high"] + result["confirm"]["lower"])
     confirmed_fps = set(confirmed_fps if interactive else ()) & offered
     if expected is not None:
@@ -530,7 +530,7 @@ def display_lines(result):
 #   読む: tmp/acceptance-answer.json（bb.acceptance-answer/1。scope/ask.py の B11・B12 が書く）
 #         {run_id, mode, question_hash, confirmed, unconfirmed, overflow, at}
 #   B12 の後にもう一度 B21 を呼ぶと（B12 の next）、対話の回答の confirmed の key の項目を採用する
-#   （質問を作った後に提案の内容が変わった項目は採用しない。mode が non_interactive の回答は採用しない。LD-13）
+#   （質問を作った後に提案の内容が変わった項目は採用しない。mode が non_interactive の回答は採用しない）
 
 CHECK_FILE = "acceptance-check.json"
 CHECK_SCHEMA = "bb.acceptance-check/1"
@@ -665,7 +665,7 @@ def _no_target(deps, run_id, state):
 
 def check_envelope(deps, run_id):
     """B21 の本体。1 回目（質問の前）は検査と候補の書き出し、B12 の回答の後の呼び出しは確かめた項目の採用"""
-    # LD-128 の (5) の L-2: 対話の判定は照らし直し（scope.checked_attended）を通す。受容では interactive が緩い側（確かめた
+    # 対話の判定は照らし直し（scope.checked_attended）を通す。受容では interactive が緩い側（確かめた
     # 項目を採用する側）なので、attended_bound の根拠（回答の記録・使用済みの印）が消えた・変わったら確認中に戻した state で
     # 判定し、採用しない。scope は ledger を読まないので、関数の中で import しても循環しない
     import scope as scope_common

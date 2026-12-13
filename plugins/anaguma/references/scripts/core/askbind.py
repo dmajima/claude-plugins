@@ -1,24 +1,24 @@
-# AskUserQuestion の問と回答の結び付け（LD-86 の (1)(3)(4)。R-3・R-4）。ask make（B11）・ask record（B12）と、AskUserQuestion の
-# PostToolUse の記録のフック（hooks/guard.py）が同じ関数を使う。core の外を import しない（2.2）
+# AskUserQuestion の問と回答の結び付け。ask make（B11）・ask record（B12）と、AskUserQuestion の
+# PostToolUse の記録のフック（hooks/guard.py）が同じ関数を使う。core の外を import しない
 # - 問の正規形: 各問の question・header・options（label と description）・multiSelect を、問と選択肢の順序どおりに並べたもの。
 #   欄を省かない（欠けた欄・型の違う欄があれば AskShapeError で、ハッシュを作らない）。ほかの欄は正規形に入れない（観測する
 #   まで止めない。unknown_fields で一覧にできる）。questions_sha256 = 正規形の正規化 JSON の SHA-256（ask make の question_hash）
 # - 回答の 1 件分: {"question_sha256", "kind", "labels", "other_sha256"}（欄を省かない）。kind は label（1 つ選んだ）・labels
 #   （複数選択で label だけ）・other（自由記入がある。複数選択では一緒に選んだ label も labels に入れる）・none（回答なし）・
-#   unparsed（複数選択の回答を選択肢に分けられない・1 つだけ選ぶ問への配列。結び付けない。LD-95 の (1)・LD-129 の (5)）。labels は
+#   unparsed（複数選択の回答を選択肢に分けられない・1 つだけ選ぶ問への配列。結び付けない）。labels は
 #   発行した選択肢の順。自由記入の本文は残さず、NFC にして前後の空白を除いた文字列の SHA-256 だけを残す
 #   - フックの側: AskUserQuestion の回答（問の文 → 文字列か文字列の配列）から answer_item・answer_items・build_record。1 つだけ
 #     選ぶ問は文字列。複数選択は、CLI が label を ", " でつないだ 1 つの文字列（自由記入も同じ区切りで後ろに付く）、Desktop の Code
-#     の面が文字列の配列（自由記入が先頭、続いて選んだ label）。配列は要素ごとに label と完全一致で照らす（split_list。LD-129 の
-#     (5)）。どちらの形でも 1 件分の形は同じ
+#     の面が文字列の配列（自由記入が先頭、続いて選んだ label）。配列は要素ごとに label と完全一致で照らす（split_list）。
+#     どちらの形でも 1 件分の形は同じ
 #   - B12 の側: inbox の回答（selected・other）から selection_item。両者が一致するときだけ受け付ける（bind）
 # - 記録: control/{session_id}/answers/{tool_use_id}.json（bb.answer-record/1。書くのは記録のフック。診断区間の中にあるときだけ）。
 #   使用済みの印: control/{session_id}/answers-used/{tool_use_id}.json（bb.answer-used/1。reason は bound〔B12 が結び付けた〕か
-#   reissued〔質問の出し直しで捨てた回答。LD-95 の (5)〕。O_EXCL で作る。消すのは B31）。
+#   reissued〔質問の出し直しで捨てた回答〕。O_EXCL で作る。消すのは B31）。
 #   2 つの置き場所の組み立て（answers_dir・answer_path・answers_used_dir・answers_used_path）はこのモジュールだけに置く
-# - 記録の時刻の条件（LD-95 の (4)）: 発行の時刻 ≤ recorded_at、診断区間の確認の時刻 ≤ recorded_at、recorded_at ≤ 今（ミリ秒の単位で比べる）。
+# - 記録の時刻の条件: 発行の時刻 ≤ recorded_at、診断区間の確認の時刻 ≤ recorded_at、recorded_at ≤ 今（ミリ秒の単位で比べる）。
 #   記録を書くフックと読む B12 は同じ端末で動くので、時計の幅を置かず、読み直さない
-# - 対話の昇格（12-desktop-cowork-design の 3.2.2・LD-113）: 確認中（attended の provisional が真）の最初の回答が結び付いたら、
+# - 対話の昇格: 確認中（attended の provisional が真）の最初の回答が結び付いたら、
 #   attended を attended_bound（bound に tool_use_id・問のハッシュ・step・時刻）にする（bound_attended）。使うたびに根拠
 #   （回答の記録・使用済みの印・診断区間の確認の時刻より後）を照らし（basis_problem）、外れたら確認中に戻す（provisional_again。
 #   rebind_failed に理由）。診断区間の印の有効さは呼び手（scope）が照らす（core/window はこのモジュールを読むので、ここから読まない）
@@ -52,13 +52,13 @@ MAX_OPTIONS = 16
 # 複数選択の回答を label に分けるのは、選択肢がこの数までのとき（並べ方を数え上げる。ask make は 3 択以内、AskUserQuestion は 4 択以内）
 MAX_SPLIT_OPTIONS = 4
 # AskUserQuestion の複数選択の回答を 1 つの文字列で返す面（CLI）の区切り（実機で確かめた形。Desktop の Code の面は文字列の配列で
-# 返す〔split_list〕。LD-129 の (5)）
+# 返す〔split_list〕）
 SEPARATOR = ", "
 RECORD_MAX_BYTES = 256 * 1024
 # bind の理由（ask record が、結び付かないときの display の文をこの理由で選ぶ）
 NOT_BOUND = ("no_session", "missing", "duplicate", "used", "unparsed", "mismatch")
 
-# 対話の昇格（12 の 3.2.2）。理由の値は preflight/mode.py の REASON_MISSING などと同じ（core は preflight を読まないので写しを
+# 対話の昇格。理由の値は preflight/mode.py の REASON_MISSING などと同じ（core は preflight を読まないので写しを
 # 持ち、tests/test_scope_provisional.py が一致を確かめる）
 REASON_BOUND = "attended_bound"
 REASON_DOWNGRADED = "downgraded"
@@ -234,7 +234,7 @@ def split_multi(raw, labels):
     - でなければ、label の並びの間か前後に自由記入を 1 つ挟んだ形のうち、label の多いもの（自由記入は label と違う空でない文字列）
     - どの形にも合わず、label を含まない文字列は、自由記入だけの回答
     - 分け方が 1 つに決まらない・どの形にも合わないのに label を含む（区切りが違う疑い）・選択肢が多すぎて数え上げないときは、
-      分けられない（第 3 の値が False）。利用者の選択を落とさないよう、結び付けない（LD-95 の (1)）"""
+      分けられない（第 3 の値が False）。利用者の選択を落とさないよう、結び付けない"""
     if len(labels) > MAX_SPLIT_OPTIONS:
         return frozenset(), raw, not _mentions_label(raw, labels)
     exact = set()
@@ -265,7 +265,7 @@ def split_multi(raw, labels):
 
 
 def split_list(raw, labels):
-    """複数選択の回答の文字列の配列（Desktop の Code の面の形。自由記入〔その他〕が先頭、続いて選んだ label。LD-129 の (5)）を
+    """複数選択の回答の文字列の配列（Desktop の Code の面の形。自由記入〔その他〕が先頭、続いて選んだ label）を
     (選んだ label の集合, 自由記入か None, 分けられたか) に分ける。
     - 要素ごとに選択肢の label と完全一致で照らす。label でない要素は自由記入（normalize_other を通す。1 つまで）。要素の順は問わない
     - 文字列でない要素・空の文字列か空白だけの要素・同じ要素の重なり・自由記入が 2 つ以上のときは、分けられない（第 3 の値が
@@ -298,7 +298,7 @@ def _list_text(raw):
 
 def answer_item(question, raw):
     """フックの側の 1 件分。raw は AskUserQuestion の回答（その問の回答が無ければ None）: 文字列か、複数選択の文字列の配列
-    （LD-129 の (5)。空の配列は none。1 つだけ選ぶ問への配列は、空の配列も含めて unparsed）"""
+    （空の配列は none。1 つだけ選ぶ問への配列は、空の配列も含めて unparsed）"""
     canon = canonical_question(question)
     text = canon["question"]
     if raw is None:
@@ -523,7 +523,7 @@ def within(at, lower, now):
 
 def fresh_records(deps, sid, question_hash, issued_at, window_at):
     """その発行への記録: 問のハッシュが一致し、発行の時刻 ≤ recorded_at・診断区間の確認の時刻 ≤ recorded_at・recorded_at ≤ 今
-    （ミリ秒の単位。診断区間の前に置いた記録と、未来の時刻の記録を数えない。LD-95 の (4)）。時刻が読めなければ空"""
+    （ミリ秒の単位。診断区間の前に置いた記録と、未来の時刻の記録を数えない）。時刻が読めなければ空"""
     issued = _time_or_none(issued_at)
     opened = _time_or_none(window_at)
     if issued is None or opened is None:
@@ -565,8 +565,8 @@ def bind(deps, sid, question_hash, issued_at, window_at, expected, run_id, step)
 
 
 def discard(deps, sid, question_hash, issued_at, window_at, run_id, step):
-    """同じ step の質問を出し直すときに、前の発行への未使用の記録を使用済み（reissued。中止の扱い）にする（LD-95 の (5)。
-    捨てた回答を後で結び付けない）。印を付けた tool_use_id の並び（診断区間のセッションが無ければ空）。数える記録は bind と同じ
+    """同じ step の質問を出し直すときに、前の発行への未使用の記録を使用済み（reissued。中止の扱い）にする
+    （捨てた回答を後で結び付けない）。印を付けた tool_use_id の並び（診断区間のセッションが無ければ空）。数える記録は bind と同じ
     （fresh_records）"""
     if not schema.is_session_id(sid):
         return []
@@ -577,7 +577,7 @@ def discard(deps, sid, question_hash, issued_at, window_at, run_id, step):
     return discarded
 
 
-# ---- 対話の昇格（attended_bound）と確認中（12 の 3.2.2・LD-113）----
+# ---- 対話の昇格（attended_bound）と確認中----
 
 
 def is_provisional(attended):
@@ -640,7 +640,7 @@ def provisional_again(attended, problem):
 
 
 def basis_problem(deps, sid, attended, window_at, run_id):
-    """attended_bound の根拠の照らし直し（12 の 3.2.2 の 6。診断区間の中にあることは呼び手が照らす）。None（根拠がある）か
+    """attended_bound の根拠の照らし直し（診断区間の中にあることは呼び手が照らす）。None（根拠がある）か
     REBIND_PROBLEMS の理由: bound の欄の形が違う（bound_invalid）・その tool_use_id の回答の記録が無い・読めない・問のハッシュが
     違う（record_missing）・使用済みの印が無い・B12 の結び付けの印でない・別の実行か step の印（used_missing）・記録・印・結び付けの
     時刻が診断区間の確認の時刻より前（before_window）"""

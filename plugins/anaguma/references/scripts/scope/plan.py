@@ -1,16 +1,16 @@
-# 計画と計画ダイジェスト（08-impl-contracts の 2.3・3.2 の B14、5.4、付録 F の F-3、SC-4・SC-7、AC-07・AC-08）
+# 計画と計画ダイジェスト（B14）
 # - plan.json（対象フォルダの runs/{run_id}/。書いた直後にハッシュを登録簿に記録する）と計画本文（8 行以内）
 # - plan_hash は plan_hash と body を除いた正規化 JSON の SHA-256。retest の変種（最大 2）も同じ規則で計算する
 # - 外部照会の送信内訳（件数と一覧の要約。intel lockfiles の結果）を本文の 4 行目に出す
 # - 動的確認（retest・範囲の登録の所有確認）は予定所要 = 件数 × 間隔 + 件数 × 1 秒。540 秒を超える分は次の実行に分ける。
 #   probe の期限 = 予定所要 + 60 秒（上限 540 秒）、probe を起動する Bash の timeout = min(600,000, (期限 + 30) × 1,000)
-# - 検査の状態（B2）: フック・権限モード・Claude Code の版を毎回表示する（0.1.0 は権限モードを拒否に使わない〔U5〕）
+# - 検査の状態: フック・権限モード・Claude Code の版を毎回表示する（0.1.0 は権限モードを拒否に使わない）
 # - 保持の期限を過ぎた記録があれば、削除の提案を 1 行足す（質問にしない。自動では消さない）
 # - retest の本文の 2 行目（内容）に、計画の dynamic.requests の要求の群（指摘・確認のクラス・メソッド・経路・パラメータの
-#   名前が同じもの）ごとに経路・パラメータ・確認のクラス・件数を出す（LD-54 の (2)）。送る値は出さず、確認のクラスの名前で
+#   名前が同じもの）ごとに経路・パラメータ・確認のクラス・件数を出す。送る値は出さず、確認のクラスの名前で
 #   示す。版の識別子の要求は「版の確認」。群が多い・経路が長いときは確認のクラスごとの件数でまとめ、要求ごとの詳細は計画の
 #   ファイル（dynamic.requests）に残す。表示は計画ダイジェストに含まれる要求だけから作る（承認と表示を食い違わせない）。
-#   手掛かりから作った要求（hint_run_id のあるもの）があれば「参照系の確認は監査の時点〈run_id〉のコード」を足す（LD-59 の (1)）
+#   手掛かりから作った要求（hint_run_id のあるもの）があれば「参照系の確認は監査の時点〈run_id〉のコード」を足す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -40,14 +40,14 @@ PREFLIGHT_FILE = "preflight.json"
 DYNAMIC_REQUESTS_FILE = "dynamic-requests.json"
 DYNAMIC_REQUESTS_SCHEMA = "bb.dynamic-requests/1"
 OWNERSHIP_CLASS = "OWNERSHIP"
-# 版の識別子を取る要求の check_class（LD-55 の (2)。ledger/judge.py の VERSION_CHECK_CLASS・probe_net の VERSION_CLASS と同じ値）
+# 版の識別子を取る要求の check_class（ledger/judge.py の VERSION_CHECK_CLASS・probe_net の VERSION_CLASS と同じ値）
 VERSION_CLASS = "VERSION"
-# ヘッダ注入の確認（U10）。値の中の符号化した改行だけを除いた写しで宛先を判定する（probe_net の HDRINJ_CLASS・_ENCODED_NEWLINE と同じ）
+# ヘッダ注入の確認。値の中の符号化した改行だけを除いた写しで宛先を判定する（probe_net の HDRINJ_CLASS・_ENCODED_NEWLINE と同じ）
 HDRINJ_CLASS = "DYN-A-HDRINJ"
 _ENCODED_NEWLINE = re.compile(r"%0[dDaA]")
 PERMISSION_MODES_WITHOUT_HARNESS = ("auto", "bypassPermissions")
 HARNESS_NOTE = "ハーネスの確認なし。承認は承認画面の記録だけ"
-# 承認画面の要求の表示（LD-54 の (2)）。群の数・経路・パラメータの名前の長さがこの上限以内で、表示できる文字（ASCII の
+# 承認画面の要求の表示。群の数・経路・パラメータの名前の長さがこの上限以内で、表示できる文字（ASCII の
 # 印字できる文字）だけのときに群ごとに出し、超えれば確認のクラスごとの件数でまとめる
 MAX_LISTED_GROUPS = 5
 MAX_LISTED_PATH = 80
@@ -56,7 +56,7 @@ VERSION_LABEL = "版の確認"
 OWNERSHIP_LABEL = "所有確認"
 NOT_SENT = "状態を変える要求・ログイン・フォーム送信・負荷・総当たりは送らない"
 DETAIL_IN_PLAN = "要求ごとの経路とパラメータは記録先の plan.json の dynamic.requests"
-# 手掛かりから作った要求の古さの表示（LD-59 の (1)）。〈run_id〉は要求の hint_run_id（手掛かりを記録した監査の run_id）
+# 手掛かりから作った要求の古さの表示。〈run_id〉は要求の hint_run_id（手掛かりを記録した監査の run_id）
 HINT_TIME = "参照系の確認は監査の時点 %s のコード"
 MAX_HINT_RUNS = 3
 _PRINTABLE = re.compile(r"[\x21-\x7e]+")
@@ -99,7 +99,7 @@ def join_url(base, route, param=None, value=None):
 
 
 def active_values(class_id, token):
-    """能動の確認で送る値（LD-54 の (3)）。[(derive, 値)]。値は token（request_token の 16 桁の 16 進）だけから決まり、モデルが値を
+    """能動の確認で送る値。[(derive, 値)]。値は token（request_token の 16 桁の 16 進）だけから決まり、モデルが値を
     書く経路は無い。IPA の検査文字列は使わない。derive は probe が判定に使う役割の ID（probe と合わせた値）。B24 が値を作り、
     計画と送信路が形を照らす（request_shape_problem）"""
     marker = "bb" + token
@@ -213,7 +213,7 @@ REQUEST_SPEC = schema.Obj(
         "check_class": _STR(min_len=1, max_len=64),
         "derive": schema.Nullable(_STR(min_len=1, max_len=64)),
     },
-    # B24 の要求から写す欄（LD-59）: hint_run_id は手掛かりを記録した監査の run_id（承認画面の「参照系の確認は監査の時点
+    # B24 の要求から写す欄: hint_run_id は手掛かりを記録した監査の run_id（承認画面の「参照系の確認は監査の時点
     # 〈run_id〉のコード」）、observe_name は受動の確認で観察する名前（DYN-P-COOKIE の Cookie の名前。probe はその名前だけを見る）
     optional={
         "hint_run_id": schema.Nullable(_STR(pattern=schema.RUN_ID)),
@@ -275,7 +275,7 @@ _CLASS_LABELS = {"local": "ローカル", "staging": "検証環境"}
 _MARK = re.compile("〈[^〉]*〉")
 
 
-# ---- 検査の状態（B2）と記録の注記 ----
+# ---- 検査の状態と記録の注記 ----
 
 
 def hook_value(hook):
@@ -308,7 +308,7 @@ def b2_line(hook, permission_mode, client_version):
 
 
 def harness_note(permission_mode):
-    """実行記録の先頭行と報告書の実施概要に付ける注記（auto・bypassPermissions のとき。SC-7 の R-1・INV-19）"""
+    """実行記録の先頭行と報告書の実施概要に付ける注記（auto・bypassPermissions のとき）"""
     return HARNESS_NOTE if permission_mode in PERMISSION_MODES_WITHOUT_HARNESS else None
 
 
@@ -454,7 +454,7 @@ def _ownership_request(env):
 
 
 def _version_request(raw, env):
-    """B24 が置いた版の識別子を取る要求か（LD-55 の (2)。kind が version・finding_id なし・check_class が VERSION で、
+    """B24 が置いた版の識別子を取る要求か（kind が version・finding_id なし・check_class が VERSION で、
     環境に version_source がある）。finding_id の無い要求のうち、計画に入れるのはこれ（と所有確認）だけ"""
     return (
         raw.get("kind") == "version"
@@ -514,7 +514,7 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
                 notes.append(UNBOUND_NOTE)
         if requests_doc is None or not isinstance(requests_doc, dict) or requests_doc.get("schema") != DYNAMIC_REQUESTS_SCHEMA:
             if asset_class == "customer":
-                # 顧客の資産は動的確認をしない（AC-48）。動的な再確認の要求が無くても、計画にその理由を出す（LD-76 の (1)）
+                # 顧客の資産は動的確認をしない。動的な再確認の要求が無くても、計画にその理由を出す
                 return None, [], [consent_mod.CUSTOMER_DYNAMIC_CODE], 0, 0
             return None, [], ["DYNAMIC_NOT_PERFORMED"] if why != "missing" else [], 0, 0
         env_id = requests_doc.get("env_id")
@@ -626,7 +626,7 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
     return dynamic, variants, item_codes, excluded, rest
 
 
-# ---- 計画本文（F-3。8 行以内）----
+# ---- 計画本文（8 行以内）----
 
 
 def remote_text(current, recorded, difference):
@@ -795,7 +795,7 @@ def _group_text(group, classes):
 
 
 def hint_time_text(dynamic):
-    """手掛かりから作った要求があれば「参照系の確認は監査の時点 〈run_id〉 のコード」（LD-59 の (1)。run_id は要求の
+    """手掛かりから作った要求があれば「参照系の確認は監査の時点 〈run_id〉 のコード」（run_id は要求の
     hint_run_id を並べたもの。3 件まで出し、残りは件数）。無ければ None"""
     runs = sorted(set(item["hint_run_id"] for item in dynamic["requests"] if isinstance(item.get("hint_run_id"), str)))
     if not runs:
@@ -805,7 +805,7 @@ def hint_time_text(dynamic):
 
 
 def content_line(dynamic, classes=None):
-    """retest の計画本文の 2 行目（F-3 の「内容」）。群が MAX_LISTED_GROUPS 以内で、どの群の経路とパラメータの名前も
+    """retest の計画本文の 2 行目（「内容」の行）。群が MAX_LISTED_GROUPS 以内で、どの群の経路とパラメータの名前も
     表示できるときは群ごとに経路・パラメータ・確認のクラス・件数を出す。そうでなければ指摘 ID（3 件まで）と確認のクラス
     ごとの件数でまとめ、要求ごとの詳細は計画のファイルにあると書く。送る値（クエリの値）はどちらの形でも出さない。
     手掛かりから作った要求があれば、どちらの形でも監査の時点の文（hint_time_text）を送らないものの前に足す"""
@@ -880,7 +880,7 @@ def make(deps, run_id):
     if mode not in MODES:
         raise common.UsageError("plan make は audit と retest だけで使います")
     # 確認中で最初の質問の前は、計画を対話の形で作る（retest の最初の質問は計画の承認。承認は B12 の結び付けを経る。
-    # 12 の 3.2.2 の 9。scope.flow_attended）
+    # scope.flow_attended）
     attended = common.flow_attended(state)
     run_doc = common.load_run_doc(deps, run_id)
     consent_input = run_doc.get("consent_input")
@@ -965,7 +965,7 @@ def make(deps, run_id):
     item_codes = [code for code in codes if reasons.book().is_known(code)]
     stop = None
     if mode == "retest" and dynamic is None and item_codes:
-        # 送信の未実施の主な理由（3 要素。実行は止めず、静的の再検査を続ける。F-6）
+        # 送信の未実施の主な理由（3 要素。実行は止めず、静的の再検査を続ける）
         ordered = reasons.book().sort(item_codes)
         stop = reasons.book().stop(ordered[0], impact=consent_mod.RETEST_STATIC_ONLY_IMPACT, others=ordered[1:])
         if "CUSTOMER_DYNAMIC_UNSUPPORTED" in ordered:

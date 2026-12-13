@@ -1,12 +1,12 @@
-# 範囲（08-impl-contracts の 2.3・3.2 の B07・B10、5.2・5.5、SC-5・SC-6・SC-7、AC-05・AC-08・AC-10・AC-48）
-# - scope.json の形と読み書き（対象フォルダ。書いた直後にハッシュを登録簿に記録し、読むたびに照合する。INV-49）
-# - 資産区分・環境区分（AC-05: staging は環境の条件の 1 問が「はい」のときだけ。ほかは production）・production_hosts
+# 範囲（B07・B10）
+# - scope.json の形と読み書き（対象フォルダ。書いた直後にハッシュを登録簿に記録し、読むたびに照合する）
+# - 資産区分・環境区分（staging は環境の条件の 1 問が「はい」のときだけ。ほかは production）・production_hosts
 # - 宛先と範囲の照合（probe から呼ぶ。core/netpolicy の判定に、資産区分・環境区分の判定を前に足す）
-# - 承認の束縛の照合（SC-7 の R-3。probe から呼ぶ）・所有確認の判定とトークン（SC-6・AC-10）
+# - 承認の束縛の照合（probe から呼ぶ）・所有確認の判定とトークン
 # - 対象の中にある scope・承諾・計画のファイルは読まない（データ面の対象フォルダの、登録簿と一致するものだけを使う）
-# - retest で使う環境は retest_env（回答の期限内の最新。LD-58 の (3)。judge の choose_env と共有）。B07 は、それが無ければ
-#   step=env、それが検証環境で承諾が足りなければ承諾の入力要求を next に出す（LD-58 の (4)）
-# - B10（所有確認のトークン）は、その実行で対象を読む段の後なら止める（LD-85。判定は consent.scope_change_refusal）
+# - retest で使う環境は retest_env（回答の期限内の最新。judge の choose_env と共有）。B07 は、それが無ければ
+#   step=env、それが検証環境で承諾が足りなければ承諾の入力要求を next に出す
+# - B10（所有確認のトークン）は、その実行で対象を読む段の後なら止める（判定は consent.scope_change_refusal）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -30,7 +30,7 @@ ANSWERS_VALID_DAYS = 90
 TOKEN_MAX_DAYS = 90
 TOKEN_MAX_BYTES = 1024
 # B10 の nonce で捨てる形（数字が 11 桁以上続く）。11 桁は evidence/pii-patterns.json の数字だけの形の最も短いもの（携帯電話の
-# 11 桁）に合わせた。置いたトークンを probe が他者のデータらしき応答として伏せないため（LD-136）
+# 11 桁）に合わせた。置いたトークンを probe が他者のデータらしき応答として伏せないため
 TOKEN_NONCE_DIGIT_RUN = re.compile(r"[0-9]{11}")
 # B10 の nonce を引く回数の上限（最初の 1 回を含む。引き切ったら内部の誤り）
 TOKEN_NONCE_DRAWS_MAX = 64
@@ -86,8 +86,8 @@ ENV_SPEC = schema.Obj(
         "consent_ref": schema.Nullable(schema.Const(CONSENT_REF)),
         "answers_valid_until": schema.Date(),
     },
-    # 回答の結び付けの無い登録か（診断区間を始めていない実行での登録〔LD-95 の補足〕と、問を経ずに登録したループバックの環境
-    # 〔LD-98 の (7)〕。承認の問の文に出す。印の無い古い登録は結び付けを確かめられないので、印が true のときと同じに扱う）
+    # 回答の結び付けの無い登録か（診断区間を始めていない実行での登録と、問を経ずに登録したループバックの環境。
+    # 承認の問の文に出す。印の無い古い登録は結び付けを確かめられないので、印が true のときと同じに扱う）
     optional={"registered_unbound": schema.Bool()},
 )
 
@@ -194,8 +194,8 @@ RERUN_KINDS = ("remote_changed", "config_changed")
 
 
 def _has_control(value):
-    """LD-106 の (11): リモートの値に制御文字（Cc・Zl・Zp。CR・LF・ESC・U+0085・U+2028 など）・方向の制御（LD-107 の (2)）・
-    幅の無い文字（LD-108 の (9)）があるか。判定は git_ro.has_control_characters に従う"""
+    """リモートの値に制御文字（Cc・Zl・Zp。CR・LF・ESC・U+0085・U+2028 など）・方向の制御・
+    幅の無い文字があるか。判定は git_ro.has_control_characters に従う"""
     from tree import git_ro
 
     return git_ro.has_control_characters(value)
@@ -203,7 +203,7 @@ def _has_control(value):
 
 def git_remote(deps, target_realpath):
     """remote.origin.url から userinfo を除いた値と状態（ok・none〔remote が無い〕・unavailable〔git が使えない・失敗・値に
-    制御文字がある〕）。制御文字を含む値は返さない（LD-106 の (11)。表示にも範囲の記録にも出さない）"""
+    制御文字がある〕）。制御文字を含む値は返さない（表示にも範囲の記録にも出さない）"""
     from tree import git_ro
 
     if not target_realpath:
@@ -242,7 +242,7 @@ def preflight_remote(deps, state):
 
 def current_remote(deps, state):
     """今のリモートと状態（ok・none・unavailable）。B05 の照合があればその current を使い（B05 の非対話の判定と同じ値）、
-    無ければ git_ro で読む。記録の場所は scope.json の target.remote。制御文字を含む値は unavailable（LD-106 の (11)）"""
+    無ければ git_ro で読む。記録の場所は scope.json の target.remote。制御文字を含む値は unavailable"""
     remote = preflight_remote(deps, state)
     if remote is not None:
         if remote["status"] == "unknown":
@@ -277,7 +277,7 @@ def remote_state(deps, state, scope_doc):
         current = remote.get("current") if isinstance(remote.get("current"), str) else None
         recorded = remote.get("recorded") if isinstance(remote.get("recorded"), str) else recorded
         if current is not None and _has_control(current):
-            # LD-106 の (11): 制御文字を含む今の値は出さず、読めないとして扱う
+            # 制御文字を含む今の値は出さず、読めないとして扱う
             return None, recorded, "unknown"
         return current, recorded, (None if remote["status"] == "match" else remote["status"])
     current, status = git_remote(deps, state.get("target_realpath"))
@@ -342,7 +342,7 @@ def save_scope(deps, loc, doc, run_id):
     return doc
 
 
-# ---- 環境区分（SC-5・AC-05）----
+# ---- 環境区分 ----
 
 
 def env_by_id(doc, env_id):
@@ -379,7 +379,7 @@ def _all_loopback(env):
 
 
 def env_class(env):
-    """実際に扱う区分: local・local_undeclared（申告の前）・staging・production（AC-05）。
+    """実際に扱う区分: local・local_undeclared（申告の前）・staging・production。
     local はループバックだけ。staging は宣言と環境の条件の 1 問が「はい」のときだけ。それ以外はすべて production"""
     if not isinstance(env, dict):
         return "production"
@@ -417,7 +417,7 @@ def address_class_of(env):
 
 
 def hint_warnings(env, production_hints):
-    """リポジトリ内の手掛かり（IaC・CI・ホスト名）と宣言の矛盾は警告だけ（SC-5）"""
+    """リポジトリ内の手掛かり（IaC・CI・ホスト名）と宣言の矛盾は警告だけ"""
     hints = set(host for host in (production_hints or []) if isinstance(host, str))
     warnings = []
     for url in env.get("base_urls") or []:
@@ -443,7 +443,7 @@ def token_valid(token, today):
 
 
 def ownership_mode(address_kind, asset_class, token_ok, consent_ok, target_confirmed):
-    """所有確認の判定（AC-10）。(mode, 理由コード)。mode は active・passive・none
+    """所有確認の判定。(mode, 理由コード)。mode は active・passive・none
     - ループバック（申告済み）: active（承諾は要らない）
     - 自身・自社のプライベート: 承諾の記録と対象の 1 回の確認で active（トークンは要らない）
     - 自身・自社の公開: active はトークンが必須（承諾の記録では解除できない）。トークンが無く承諾の記録があれば passive だけ
@@ -478,8 +478,8 @@ def env_ownership(env, asset_class, consent_ok, today):
 
 
 def dynamic_codes(asset_class, env, attended, hook_confirmed, consent_doc, today, phase="plan"):
-    """動的確認を始められない理由コード（6.1 の順。空なら始められる）。phase=plan は計画の段（local の申告は承認で行う）、
-    send は送信の段（local の申告が要る）。顧客の資産は承諾の記録の有無にかかわらず CUSTOMER_DYNAMIC_UNSUPPORTED（AC-48）"""
+    """動的確認を始められない理由コード（理由コードの一覧の順。空なら始められる）。phase=plan は計画の段（local の申告は承認で行う）、
+    send は送信の段（local の申告が要る）。顧客の資産は承諾の記録の有無にかかわらず CUSTOMER_DYNAMIC_UNSUPPORTED"""
     codes = []
     if asset_class == "customer":
         codes.append("CUSTOMER_DYNAMIC_UNSUPPORTED")
@@ -534,7 +534,7 @@ def check_destination(scope_doc, env_id, url, method, resolver, production_addre
     return netpolicy.decide(url, method, effective_env(env), scope_doc.get("production_hosts"), resolver, production_addresses)
 
 
-# ---- 所有確認のトークン（5.2。置き場所は netpolicy.OWNERSHIP_PATH）----
+# ---- 所有確認のトークン（置き場所は netpolicy.OWNERSHIP_PATH）----
 
 
 def token_lines(host, env_id, issued, expires, nonce):
@@ -588,7 +588,7 @@ def verify_token_response(status, body, host, env_id, nonce_sha256, today):
     return None
 
 
-# ---- 承認の束縛（SC-7 の R-3・AC-08）----
+# ---- 承認の束縛 ----
 
 
 def plan_hashes(plan):
@@ -683,7 +683,7 @@ def run_permission(deps, state, run_id, stage):
     if stage not in ("inventory", "work"):
         raise ValueError("stage は inventory か work")
     today = common.today(deps)
-    # inventory（B15・B16・B17）は window.load_state で読むので、ここで attended_bound の根拠を照らし直す（12 の 3.2.2 の 6）
+    # inventory（B15・B16・B17）は window.load_state で読むので、ここで attended_bound の根拠を照らし直す
     state = common.checked_attended(deps, state)
     provisional = common.provisional_stage(state)
     if provisional is not None:
@@ -793,7 +793,7 @@ def answers_valid(env, today):
 
 
 def retest_env(scope_doc, today):
-    """retest の動的な再確認に使う環境（LD-58 の (3)）: 回答の期限内の環境のうち最新の登録（environments の並びの最後。
+    """retest の動的な再確認に使う環境: 回答の期限内の環境のうち最新の登録（environments の並びの最後。
     登録は末尾に足し、環境は消さない）。区分では絞らない（本番相当なら計画の段で PROD_UNSUPPORTED）。無ければ None で、
     B07 が step=env で登録を求める。ledger/judge.py の choose_env も同じ関数を使い、B07 の判定と食い違わせない"""
     envs = [env for env in (scope_doc or {}).get("environments") or [] if isinstance(env, dict)]
@@ -805,7 +805,7 @@ def retest_env(scope_doc, today):
 
 def env_consent_needed(scope_doc, consent_doc, today):
     """retest で使う環境が検証環境（staging）で、自身・自社の検証環境の承諾の記録が無い・期限切れなどで足りないか
-    （LD-58 の (4)。local は承諾が要らず、本番相当は 0.1.0 で送らないので求めない）"""
+    （local は承諾が要らず、本番相当は 0.1.0 で送らないので求めない）"""
     if scope_doc is None or scope_doc["asset_class"] not in ("self", "company"):
         return False
     env = retest_env(scope_doc, today)
@@ -813,7 +813,7 @@ def env_consent_needed(scope_doc, consent_doc, today):
 
 
 def required_steps(state, scope_status, scope_doc, consent_ok, diffs, today=None, consent_doc=None):
-    """この実行で要る質問の場面（5.5 の step）と、承諾の入力要求が要るか。retest は、回答の期限内の環境（retest_env）が
+    """この実行で要る質問の場面（step）と、承諾の入力要求が要るか。retest は、回答の期限内の環境（retest_env）が
     無ければ step=env、使う環境の検証環境の承諾が足りなければ承諾の入力要求（B24 の前に入力し、計画の承認で記録する）"""
     args = state.get("args") if isinstance(state.get("args"), dict) else {}
     if args.get("report_only"):
@@ -832,7 +832,7 @@ def required_steps(state, scope_status, scope_doc, consent_ok, diffs, today=None
     if scope_status != registry.FILE_OK:
         steps.append("asset")
     elif common.rebind_required(state):
-        # 確認中（最初の質問は ①。12 の 3.2.2 の 9）: 登録した範囲を使う前に ① を求める。前回からの差分の問は ① の呼び出しに
+        # 確認中（最初の質問は ①）: 登録した範囲を使う前に ① を求める。前回からの差分の問は ① の呼び出しに
         # 入る（scope/ask.py。質問の回数の上限の内）
         steps.append("asset")
     elif [diff for diff in diffs if diff["kind"] in RERUN_KINDS]:
@@ -854,7 +854,7 @@ def show(deps, run_id):
     diffs = scope_diffs(deps, state, scope_doc, consent_doc, today) if scope_doc else []
     steps, need_consent = required_steps(state, scope_status, scope_doc, consent_ok, diffs, today, consent_doc)
     attended = common.attended_value(state)
-    # 質問を出してよいか（対話か、確認中で最初の質問の前。12 の 3.2.2 の 3）。承諾の入力要求は対話に上がった後だけ
+    # 質問を出してよいか（対話か、確認中で最初の質問の前）。承諾の入力要求は対話に上がった後だけ
     asking = common.may_ask(state)
     display = []
     summary = None
@@ -883,7 +883,7 @@ def show(deps, run_id):
         display.append("前回からの差分: " + "・".join(sorted(set(diff["kind"] for diff in diffs))))
     env_consent = None
     if need_consent and scope_doc is not None and scope_doc["asset_class"] != "customer":
-        # retest で使う検証環境の承諾が足りない（LD-58 の (4)）。入力は B24 の前、記録は計画の承認のとき
+        # retest で使う検証環境の承諾が足りない。入力は B24 の前、記録は計画の承認のとき
         env_consent = {"env_id": retest_env(scope_doc, today)["env_id"], "codes": consent_mod.env_consent_codes(consent_doc, today)}
         if attended == "interactive":
             display.append(ENV_CONSENT_LINE % (env_consent["env_id"], _ENV_CONSENT_REASONS.get(env_consent["codes"][0], "足りません")))
@@ -917,7 +917,7 @@ def show(deps, run_id):
 
 
 def token_nonce(deps):
-    """B10 の nonce（16 進 32 文字）。数字が長く続く値（TOKEN_NONCE_DIGIT_RUN）は捨てて引き直す（LD-136）。形の違う値が来たときと、
+    """B10 の nonce（16 進 32 文字）。数字が長く続く値（TOKEN_NONCE_DIGIT_RUN）は捨てて引き直す。形の違う値が来たときと、
     上限の回数（TOKEN_NONCE_DRAWS_MAX）を引き切ったときは内部の誤り"""
     for _ in range(TOKEN_NONCE_DRAWS_MAX):
         nonce = deps.token_hex(16)
@@ -931,7 +931,7 @@ def token_nonce(deps):
 def token(deps, run_id, env_id):
     cmd = "scope token"
     state = common.load_state(deps, run_id)
-    # 所有確認のトークンは範囲（scope.json）を変える。対象を読む段の後は、状態と登録簿を変えずに止める（LD-85）
+    # 所有確認のトークンは範囲（scope.json）を変える。対象を読む段の後は、状態と登録簿を変えずに止める
     refused = consent_mod.scope_change_refusal(cmd, run_id, state)
     if refused is not None:
         return refused

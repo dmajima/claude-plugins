@@ -1,15 +1,14 @@
-# 動的確認の送信路（probe）の共通の部品（08-impl-contracts の 2.3・3.2 の B25・B26・4.1・4.4・5.4・5.5・5.9、
-# SC-3・SC-5・SC-6・SC-7、AC-05・AC-07・AC-08・AC-11）
+# 動的確認の送信路（probe）の共通の部品（B25・B26）
 # - 停止ファイル（STOP）: 全セッション共通の control/STOP と、セッションごとの control/{sid}/STOP。各要求の前に両方を見る。
 #   作るのは利用者だけで、probe は作らない。作り方は OS ごとに出す（Git Bash・macOS・Linux は touch、PowerShell は
 #   New-Item、cmd は type nul）。開始のときに残っていれば始めず、削除を促す
-# - PID ファイル: 診断区間があれば control/{sid}/probe.pid、診断区間の無い local は work/{run_id}/probe.pid（4.1）
-# - 実行の材料（Context）: state.json・範囲・計画・承認・承諾。判定に効くファイルは登録簿と一致するものだけを使う（INV-49）
+# - PID ファイル: 診断区間があれば control/{sid}/probe.pid、診断区間の無い local は work/{run_id}/probe.pid
+# - 実行の材料（Context）: state.json・範囲・計画・承認・承諾。判定に効くファイルは登録簿と一致するものだけを使う
 # - 承認した plan_hash の範囲（計画の値なら計画の dynamic、変種の値なら変種の指摘に絞った dynamic）
-# - 送る前の門（gate）: 面（クラウドのセッション・入口の値が一覧に無い面は送らない）・計画・承認の束縛（SC-7 の R-3）・範囲・
+# - 送る前の門（gate）: 面（クラウドのセッション・入口の値が一覧に無い面は送らない）・計画・承認の束縛・範囲・
 #   資産区分（顧客は送らない）・環境区分（production は送らない）・対話（非対話は送らない）・承諾・local の申告。どれか 1 つでも
 #   欠ければ送らない（fail-closed）
-# ネットワークを使わない（INV-39。送信は probe_net だけ）。書き込みは core/safe_io と scope・runlog の関数だけを通す
+# ネットワークを使わない（送信は probe_net だけ）。書き込みは core/safe_io と scope・runlog の関数だけを通す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -61,7 +60,7 @@ def _is_windows(nt=None):
 
 
 def create_commands(path, nt=None):
-    """停止ファイルの作り方（OS ごと。付録 E の A の 2）"""
+    """停止ファイルの作り方（OS ごと）"""
     slash = safe_io.to_slash(path)
     if _is_windows(nt):
         return [
@@ -108,7 +107,7 @@ def leftover_envelope(cmd, run_id, present, nt=None):
 
 
 def pid_path(deps, run_id, sid=None):
-    """診断区間があればセッションの制御面、診断区間が無ければ作業フォルダ（4.1・4.4）"""
+    """診断区間があればセッションの制御面、診断区間が無ければ作業フォルダ"""
     if schema.is_session_id(sid):
         return paths.probe_pid_path(deps, sid)
     return os.path.join(paths.work_dir(deps, run_id), PID_NAME)
@@ -165,7 +164,7 @@ class Context(object):
 
     @property
     def permission_mode(self):
-        """canary の記録の権限モード（診断区間の印の capability。表示と記録だけで、拒否に使わない〔U5〕）"""
+        """canary の記録の権限モード（診断区間の印の capability。表示と記録だけで、拒否に使わない）"""
         if self.window is None:
             return None
         value = (self.window.get("capability") or {}).get("permission_mode")
@@ -265,7 +264,7 @@ def gate(ctx, plan_hash):
 
 
 def not_sent_stop(codes, impact=None):
-    """送信の未実施の主な理由（6.3 の 3 要素。先頭は 6.1 の順の先頭、残りは「ほか」）。(stop, 並べた理由コード)"""
+    """送信の未実施の主な理由（3 要素。先頭は理由コードの一覧の順の先頭、残りは「ほか」）。(stop, 並べた理由コード)"""
     book = reasons.book()
     ordered = book.sort(list(codes))
     return book.stop(ordered[0], impact=impact or NOT_SENT_IMPACT, others=ordered[1:]), ordered

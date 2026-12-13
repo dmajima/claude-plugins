@@ -1,14 +1,14 @@
-"""合成データの検査（AC-32・LD-65 の (2)・LD-72・spec 11.5）。
+"""合成データの検査。
 
 fixture・evals・デモ（対象の決めは distribution.py の「検査の対象」の節の (3)）の値が許可の集合の中にあること。
-値の許可は LD-72 によりこのモジュールの定数に理由つきで置く:
+値の許可はこのモジュールの定数に理由つきで置く:
 - FQDN（URL のホスト・メールのドメイン・よく使う TLD の裸のホスト名）: RFC 2606・6761 の予約名（.test・.example・.invalid・
   .localhost と example.com・example.net・example.org）・localhost・許可台帳の実在ドメイン（そのサブドメインを含む）。
-  許可台帳は、intel_net・refresh_net の固定の照会先の URL のホストと knowledge/sources.json の URL のホスト（LD-65 の (2)）と、
-  intel/lockfile.py の公開レジストリの定数のホスト（LD-72 の (2)）
+  許可台帳は、intel_net・refresh_net の固定の照会先の URL のホストと knowledge/sources.json の URL のホストと、
+  intel/lockfile.py の公開レジストリの定数のホスト
 - IP アドレス: 公開のユニキャストでないもの（ループバック・RFC 5737・私設・リンクローカル・予約・マルチキャストなど）。
-  試験のファイル（tests/ の下）に限り、REPRESENTATIVE_PUBLIC_ADDRESSES の代表の公開アドレスも許す（LD-72 の (1)）
-- 電話番号（evidence/pii-patterns.json の形）: 先頭 3 桁より後ろの数字がすべて 0 のもの（実在の番号に当たらない形。LD-72 の (4)）
+  試験のファイル（tests/ の下）に限り、REPRESENTATIVE_PUBLIC_ADDRESSES の代表の公開アドレスも許す
+- 電話番号（evidence/pii-patterns.json の形）: 先頭 3 桁より後ろの数字がすべて 0 のもの（実在の番号に当たらない形）
 - カード番号（pii-patterns.json の形・Luhn の検査に通るもの・発行者の番号の範囲にあるもの）: 決済事業者の公開の試験用の番号だけ
 - 秘密らしい値（evidence/secret-patterns.json の形式の型。鍵と値の形の型は試験のコードにも当たるので除く）: 0 件。秘密の形の値は
   実行時に組み立て、ファイルに書かない
@@ -32,15 +32,15 @@ from checks import distribution
 PII = "references/evidence/pii-patterns.json"
 SECRETS = "references/evidence/secret-patterns.json"
 SOURCES = "references/knowledge/sources.json"
-# 許可台帳（LD-65 の (2)）: 固定の照会先の URL のホスト（文字列の定数の URL と *_HOST の定数）を持つモジュール
+# 許可台帳: 固定の照会先の URL のホスト（文字列の定数の URL と *_HOST の定数）を持つモジュール
 LEDGER_MODULES = ("references/scripts/intel/intel_net.py", "references/scripts/refresh/refresh_net.py")
-# 許可台帳（LD-72 の (2)）: 公開レジストリの定数（名前に PUBLIC を含み HOSTS で終わる定数）のホストを持つモジュール。
+# 許可台帳: 公開レジストリの定数（名前に PUBLIC を含み HOSTS で終わる定数）のホストを持つモジュール。
 # 試験は本体が定数として持つ公開レジストリの名前で、公開レジストリの判定を確かめる
 REGISTRY_MODULES = ("references/scripts/intel/lockfile.py",)
 # RFC 2606・6761 の予約名（例示と試験のための名前で、実在の第三者に当たらない）
 RESERVED_TLDS = ("test", "example", "invalid", "localhost")
 RESERVED_DOMAINS = ("example.com", "example.net", "example.org")
-# LD-72 の (1): 公開の判定は公開のアドレスでしか試せず、予約された公開の範囲は無い。試験のファイル（tests/ の下）に限り、
+# 公開の判定は公開のアドレスでしか試せず、予約された公開の範囲は無い。試験のファイル（tests/ の下）に限り、
 # 次の代表の公開アドレスを許す（試験は偽の送信路で動き、値を外に送らない）。足すときはここに足し、理由を書く
 REPRESENTATIVE_PUBLIC_ADDRESSES = frozenset(ipaddress.ip_address(value) for value in (
     "8.8.8.8", "2001:4860:4860::8888",              # 公開の DNS のアドレス（公開・CIDR の外の代表）
@@ -106,7 +106,7 @@ def _module_tree(root, rel):
 
 
 def ledger_hosts(root=None):
-    """許可台帳の実在ドメイン（LD-65 の (2) と LD-72 の (2)）"""
+    """許可台帳の実在ドメイン"""
     root = distribution.pin(root)
     hosts = set()
     for rel in LEDGER_MODULES:

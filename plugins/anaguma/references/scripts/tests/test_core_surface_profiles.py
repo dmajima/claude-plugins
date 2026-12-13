@@ -76,11 +76,11 @@ class ObservationState(unittest.TestCase):
         self.assertEqual(p.unattended("desktop-code"), ())
         self.assertEqual(p.status("desktop-code", "entrypoints"), "observed")
         self.assertEqual(p.status("desktop-code", "unattended_entrypoints"), "decided")
-        self.assertIn("LD-129", p.fact("desktop-code", "unattended_entrypoints")["decided"]["ref"])
+        self.assertIn("0.1.0 の面の絞り込み", p.fact("desktop-code", "unattended_entrypoints")["decided"]["ref"])
         observed = p.fact("desktop-code", "entrypoints")["observed"]
         self.assertEqual((observed["client_version"], observed["date"]), ("2.1.330", "2026-11-30"))
-        self.assertIn("vchecks/D/results.md", observed["ref"])
-        self.assertIn("1796015764830235-45557-19829-ups.json", observed["ref"])
+        self.assertIn("UserPromptSubmit 10 件", observed["ref"])
+        self.assertIn("Desktop 6.28899.6", observed["ref"])
         self.assertEqual(p.host_entrypoints(), ("cli", "sdk-cli", "claude-desktop"))
 
     def test_remote_values(self):
@@ -90,7 +90,7 @@ class ObservationState(unittest.TestCase):
         for field in ("remote_env", "remote_value"):
             with self.subTest(field=field):
                 self.assertEqual(p.data["unsupported"][field]["status"], "decided")
-                self.assertIn("LD-129", p.data["unsupported"][field]["decided"]["ref"])
+                self.assertIn("0.1.0 の面の絞り込み", p.data["unsupported"][field]["decided"]["ref"])
 
     def test_no_assumed(self):
         # 公開の関門で数える assumed は 0 件（面の表と許可名の両方）
@@ -106,7 +106,7 @@ class ObservationState(unittest.TestCase):
         self.assertEqual(statuses["command_tools.PowerShell"], "observed")
         observed = t.command_tools["PowerShell"]["observed"]
         self.assertEqual((observed["client_version"], observed["date"]), ("2.1.317", "2026-11-30"))
-        self.assertIn("R13-ps.hook.jsonl", observed["ref"])
+        self.assertIn("PreToolUse 2 件", observed["ref"])
         self.assertEqual(t.input_keys("PowerShell"), frozenset(("command", "description")))
         for role in ("timeout", "background"):
             with self.subTest(role=role):

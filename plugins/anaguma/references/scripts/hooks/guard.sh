@@ -1,53 +1,53 @@
 #!/usr/bin/env bash
-# 本プラグインの診断区間のフックの bash の段（08-impl-contracts の 3.3）
+# 本プラグインの診断区間のフックの bash の段
 #   hooks.json の文字列が、制御面に診断区間の印・封印・pending があるときだけ、特権モード（-p）の bash で起動する:
 #     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/guard.sh" "<B・E・BE・空>"
-#   -p の bash は、環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)。この段を乗っ取らせない）
-#   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない。LD-31 の (5)）。PostToolUse（AskUserQuestion）の段は
-#   第 1 引数が post で、診断区間の中にあるときだけ guard.py --phase answer に回答を記録させる（LD-86 の (1)。常に 0）
+#   -p の bash は、環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（この段を乗っ取らせない）
+#   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない）。PostToolUse（AskUserQuestion）の段は
+#   第 1 引数が post で、診断区間の中にあるときだけ guard.py --phase answer に回答を記録させる（常に 0）
 # - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
 # - 診断区間の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して診断区間を始める）
-# - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める（LD-100 の (3)。
-#   この段が起動されるのは、診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ）
-# - /clear の持ち越し（LD-132 の補いの M-1 の (b)。guard_clear_handoff）: 自分の診断区間の印も封印も無いセッションで、制御面の
+# - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める
+#   （この段が起動されるのは、診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ）
+# - /clear の持ち越し（guard_clear_handoff）: 自分の診断区間の印も封印も無いセッションで、制御面の
 #   clear-handoff/ended の下に記録があるとき、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力は、同じ作業フォルダ（入力の
 #   cwd を seal.sh と同じ規則でそろえた綴り。決められなければ結ぶ）か同じプロジェクト（入力の transcript_path の最後の projects の次の名前。
-#   決められなければ結ぶ。LD-132 の補い 4 の I-a）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い記録も結ぶ）があれば
+#   決められなければ結ぶ）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い記録も結ぶ）があれば
 #   止める（deny.clear_handoff。2 行の固定の文）。メインのモデルの呼び出しは止めない。走査では、120 秒より古い、読める
 #   通常のファイルの記録を消す（読めない記録は消さない。移すのは seal.sh）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS（guard_now）
-# - PATH（LD-132 の補い 2 の N-2・LD-133 の (A)〔x20 の M1〕）: guard_main が入力の先頭を読んだ後、最初の外部の命令より前に、PATH から空と
+# - PATH: guard_main が入力の先頭を読んだ後、最初の外部の命令より前に、PATH から空と
 #   相対の項目と、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（guard_safe_path。作業ディレクトリ〔対象の
 #   リポジトリのこともある〕とその下の bin などに置かれた date・rm・sha256sum などを動かさない。根〔/・ドライブの根〕は除く場所にしない。
 #   項目が残らなければ /dev/null にして作業ディレクトリを探させない）。診断区間の印を読んだ後は、印の対象の実体パス（target_realpath）も除く場所に
 #   足して整え直す（guard_target_path。作業ディレクトリの外にある対象の下の有効にした venv の bin などを動かさない）
-# - 封印のモード（自分の封印があり、診断区間の外にある。LD-87 の (2)）: bash の段だけで判定する（B31 の後は記録した
+# - 封印のモード（自分の封印があり、診断区間の外にある）: bash の段だけで判定する（B31 の後は記録した
 #   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める。"agent_id" の鍵の形がある
-#   入力（診断区間を終えた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める（L-1。LD-131 の補い）
-# - 進捗の道具（LD-129 の (4)・LD-133 の (A)〔x20 の M3〕。mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up）: フックの環境の
+#   入力（診断区間を終えた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める
+# - 進捗の道具（mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up）: フックの環境の
 #   CLAUDE_CODE_ENTRYPOINT が GUARD_PROGRESS_ENTRYPOINTS（claude-desktop）のどれかと完全に同じときだけ、診断区間の中は高速経路で、封印のモードでも
 #   通す。ほかの面では、診断区間の中は python の段が許可の一覧の外として止め（deny.not_allowed）、封印のモードは止める（同じ名前の別の MCP の
 #   サーバの道具を、Desktop でない面で通さない）
 # - 診断区間の中: 高速経路（先頭 4 KB の中で tool_name の鍵がちょうど 1 回で、値が高速許可の名前）と、診断区間を終える命令
 #   （B32。tool_input の直下の command がちょうど 1 回で、印の run_id と一致し、期限の内のときだけ）は bash だけで通す。
 #   Read・Grep・Glob の高速経路は、入力の全体が先頭 4 KB に収まり、パスの欄が区切り 2 つ（または NT の名前空間の
-#   接頭辞）で始まらず（LD-88 の (2)）、"agent_id" の鍵の形が無いとき（H-2。サブエージェントの読み取りの範囲は python の段が見る）
+#   接頭辞）で始まらず、"agent_id" の鍵の形が無いとき（サブエージェントの読み取りの範囲は python の段が見る）
 #   だけ。高速許可のほかの道具も、"agent_id" の鍵の形がある入力と全体が先頭 4 KB に収まらない入力は、印の期限の内と確かめてから通す
-#   （期限切れの印と封印のときは封印のモードで止める。L-1）。それ以外は、印に記録した python を確かめてから guard.py --phase window に
+#   （期限切れの印と封印のときは封印のモードで止める）。それ以外は、印に記録した python を確かめてから guard.py --phase window に
 #   入力の全体（読んだ先頭と残り）を渡す
-# - 止めたときの理由文に許可形の命令を書かない（LD-56 の (1)）
-# - ホーム（LD-120 の補い 3・LD-128 の (1)。bb.sh・hooks.json の一段目・seal.sh と同じ規則。guard_home）: OSTYPE が msys か cygwin の
+# - 止めたときの理由文に許可形の命令を書かない
+# - ホーム（bb.sh・hooks.json の一段目・seal.sh と同じ規則。guard_home）: OSTYPE が msys か cygwin の
 #   とき、ホームは USERPROFILE だけ（HOME の値は使わない）。USERPROFILE が空かフォルダとして無ければ、ホームを確かめられないとして
 #   印を探さずに 0 で通す。ほかの OSTYPE は HOME のまま（空なら同じく 0）
-# - ホームの露出（LD-128 の (1) の案 B。guard_launch_ok）: ホームそのものが、フックの作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の
+# - ホームの露出（guard_launch_ok）: ホームそのものが、フックの作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の
 #   どれかの下にあって同じでないときは、何も起動しない（診断区間の中は 2、診断区間の前の canary と PostToolUse は 0。ホームとホームの下のフォルダでの
 #   起動は通す。POSIX だけ）
-# - 締め切り（LD-121。guard_run_python）: python の段を、締め切り（20 秒）の残りを眠る sleep の子と python の終わりの早いほうで
+# - 締め切り（guard_run_python）: python の段を、締め切り（20 秒）の残りを眠る sleep の子と python の終わりの早いほうで
 #   見張る（sleep の子が USR1 を送る）。締め切りに達したら python の終わりを待たず、kill の成否によらず、診断区間の中と封印のモードは
 #   2、canary の段は 0、PostToolUse は記録せずに 0 で終える。残り（秒）を python に渡し、python はそれより 3 秒短い予算で書き込みを
 #   止める。2 で終える段の python の標準エラーは一時ファイルに受けてから写す（残った python がフックの標準エラーを開いたままに
 #   しないため）
-# - シェルの鍵の一覧（LD-114 の (2)。window-allowlist.json の command_tools と同じ値）: 診断区間の中の B32 と封印のモードの B31 を bash の段で
+# - シェルの鍵の一覧（window-allowlist.json の command_tools と同じ値）: 診断区間の中の B32 と封印のモードの B31 を bash の段で
 #   通すのは、入力の全体が先頭 4 KB に収まり（GUARD_COMPLETE）、tool_input の直下の鍵がその道具の input_keys の中だけで、道具が
 #   シェルの道具（Bash・PowerShell）のときだけ
 # bash 3.2 の書き方に限る。JSON を書かない（書くのは guard.py）。入力の本文と環境変数の値を残さない
@@ -64,15 +64,15 @@ SECONDS=0
 GUARD_PLUGIN_NAME='anaguma'
 
 # ---- 定数（window-allowlist.json と同じ値にする。試験で一致を確かめる）----
-# 高速許可（fast_path と progress_tools。Skill は名前の完全一致が要るので python の段で判定する〔LD-56 の (3)〕。
-# AskUserQuestion は回答の欄と許可する欄の一覧の検査が要るので、診断区間の中は python の段で判定する〔LD-86 の (2)・LD-95 の (3)〕）
+# 高速許可（fast_path と progress_tools。Skill は名前の完全一致が要るので python の段で判定する。
+# AskUserQuestion は回答の欄と許可する欄の一覧の検査が要るので、診断区間の中は python の段で判定する）
 GUARD_FAST_PATH='Read Grep Glob ToolSearch SubagentHandback TaskStop'
-# 進捗の道具（progress_tools）と、それを通すフックの環境の入口の値（progress_entrypoints。LD-133 の (A)〔x20 の M3〕）
+# 進捗の道具（progress_tools）と、それを通すフックの環境の入口の値（progress_entrypoints）
 GUARD_PROGRESS_TOOLS='mcp__ccd_turn__update_plan mcp__ccd_turn__wrap_up'
 GUARD_PROGRESS_ENTRYPOINTS='claude-desktop'
 # B32 の REST（close_form.re）
 GUARD_CLOSE_REST='window close --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
-# B31 の REST（bb_forms の B31 の re。封印のモードで、封印した実行の B31 だけを通す。LD-87 の (2)）
+# B31 の REST（bb_forms の B31 の re。封印のモードで、封印した実行の B31 だけを通す）
 GUARD_END_REST='session end --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})'
 # bb.sh のプラグインからの相対（entry_relative）
 GUARD_ENTRY_RELATIVE='references/scripts/entry/bb.sh'
@@ -85,25 +85,25 @@ GUARD_HEAD_MAX=4096
 GUARD_FILE_MAX=65536
 GUARD_ENTRY_MAX=1024
 GUARD_WINDOW_MAX_S=28800
-# 締め切り（秒。LD-121 の (1)）と、python の予算を残りより短くする幅（秒。LD-121 の (3)）
+# 締め切り（秒）と、python の予算を残りより短くする幅（秒）
 GUARD_DEADLINE_S=20
 GUARD_BUDGET_MARGIN_S=3
-# LD-132 の補い（M-1 の (b)）: /clear の持ち越しの記録の置き場所（制御面の下）・結ぶ時間（秒）・走査で消す古さ（秒。時間の 2 倍）。seal.sh の
+# /clear の持ち越しの記録の置き場所（制御面の下）・結ぶ時間（秒）・走査で消す古さ（秒。時間の 2 倍）。seal.sh の
 # SEAL_CLEAR_DIR・SEAL_CLEAR_WINDOW_S・SEAL_CLEAR_KEEP_S と同じ値（試験で一致を確かめる）
 GUARD_CLEAR_DIR=clear-handoff
 GUARD_CLEAR_WINDOW_S=60
 GUARD_CLEAR_KEEP_S=120
-# LD-132 の補い 2 の N-2: PATH から項目がすべて除かれたときの値（空の PATH は作業ディレクトリを探すので使わない。seal.sh の SEAL_PATH_NONE と
+# PATH から項目がすべて除かれたときの値（空の PATH は作業ディレクトリを探すので使わない。seal.sh の SEAL_PATH_NONE と
 # 同じ）
 GUARD_PATH_NONE=/dev/null
 
-# ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は 0.2 の形）----
+# ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は core/schema の名前の形と同じ）----
 GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
 GUARD_RE_SID='^[[:space:]]*[{][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
-# LD-98 の (2): 先頭の鍵で取れないときの session_id（{ か , の後の鍵。最上位でちょうど 1 回のときだけ使う）
+# 先頭の鍵で取れないときの session_id（{ か , の後の鍵。最上位でちょうど 1 回のときだけ使う）
 GUARD_RE_SID_ANY='[{,][[:space:]]*"session_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9._-]{1,128})"[[:space:]]*[,}]'
 GUARD_RE_TOOL='"tool_name"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_]{1,64})"'
-# H-2・L-1（LD-131 の補い）: サブエージェントの呼び出しの印。"agent_id" の鍵の形（引用符で囲んだ名前の後に、空白を挟んでもよい : が
+# サブエージェントの呼び出しの印。"agent_id" の鍵の形（引用符で囲んだ名前の後に、空白を挟んでもよい : が
 # 続く形）。最上位か入れ子かは見ない。値の文字列の中の綴りは、JSON では引用符が \" で逃がされるので当たらない
 GUARD_RE_AGENT_KEY='"agent_id"[[:space:]]*:'
 # B32: tool_name の直後の tool_input の最初の欄が command で、その値が B32 の形に全体一致する（入れ子の command に固定しない）。
@@ -130,12 +130,12 @@ GUARD_RE_MSYSDRIVE='^/([A-Za-z])/(.*)$'
 GUARD_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
 # 鍵の後の文字列の値（JSON の逃がしの綴りのまま取り出す）
 GUARD_RE_STRVAL='[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
-# LD-132 の補い: 持ち越しの記録（seal.sh が書く 1 行の JSON）の作業フォルダの綴りと時刻（seal.sh の SEAL_RE_REC_KEY・SEAL_RE_REC_EPOCH と同じ）
+# 持ち越しの記録（seal.sh が書く 1 行の JSON）の作業フォルダの綴りと時刻（seal.sh の SEAL_RE_REC_KEY・SEAL_RE_REC_EPOCH と同じ）
 GUARD_RE_CLEAR_KEY='"cwd_key":"([^"\\]+)"'
 GUARD_RE_CLEAR_EPOCH='"epoch":(0|[1-9][0-9]{0,11})[,}]'
-# LD-132 の補い 4（I-a）: 持ち越しの記録のプロジェクトの鍵（欄の無い古い形の記録は ? として扱う。seal.sh の SEAL_RE_REC_PROJ と同じ）
+# 持ち越しの記録のプロジェクトの鍵（欄の無い古い形の記録は ? として扱う。seal.sh の SEAL_RE_REC_PROJ と同じ）
 GUARD_RE_CLEAR_PROJ='"project_key":"([^"\\]+)"'
-# LD-95 の (3)・LD-98 の (2): 入力の骨組み（guard_skeleton。封印のモードの AskUserQuestion と session_id の深さ）を作る部品。逃がしを 1 文字の印にした後の
+# 入力の骨組み（guard_skeleton。封印のモードの AskUserQuestion と session_id の深さ）を作る部品。逃がしを 1 文字の印にした後の
 # 1 つの文字列（後ろに : が続けば鍵）と、文字列の外の 1 かたまり
 GUARD_RE_SK_STR='^"([^"]*)"([[:space:]]*:)?'
 GUARD_RE_SK_OTHER='^[^"]+'
@@ -160,7 +160,7 @@ GUARD_M_CFG=
 GUARD_M_SHA=
 GUARD_M_CREATED=
 GUARD_M_EXPIRES=
-# 診断区間の印の期限の内と確かめられたら 1（guard_marker_expired が入れる。L-1 の遅らせた高速経路が使う）
+# 診断区間の印の期限の内と確かめられたら 1（guard_marker_expired が入れる。期限を確かめるまで遅らせた高速経路が使う）
 GUARD_M_LIVE=
 GUARD_SKEL=
 GUARD_DEPTH=
@@ -176,16 +176,16 @@ GUARD_ERRD=
 # 入力の cwd（guard_cwd_value）
 GUARD_CWD=
 GUARD_VIEW_NOW=
-# 入り口の作業ディレクトリの綴り（PWD と、MSYS の Windows の綴り。LD-128 の (1) のホームの露出の確かめ。guard_main が控え、
+# 入り口の作業ディレクトリの綴り（PWD と、MSYS の Windows の綴り。ホームの露出の確かめ〔guard_launch_ok〕に使う。guard_main が控え、
 # guard_pwd_spellings が GUARD_PWDS にまとめる）
 GUARD_PWD0=
 GUARD_PWDS=()
-# ホームが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下なら 1（何も起動しない。LD-128 の (1) の案 B）
+# ホームが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下なら 1（何も起動しない）
 GUARD_EXPOSED=
-# 外部の命令の PATH から除いた綴り（guard_safe_path が求める。LD-133 の (A)）
+# 外部の命令の PATH から除いた綴り（guard_safe_path が求める）
 GUARD_SKIPS=()
-# LD-132 の補い（M-1 の (b)）: 入力の作業フォルダの綴り（seal.sh の SEAL_KEY と同じ形。決められなければ ?）と、走査で集めた古い記録（消す）。
-# LD-132 の補い 4（I-a）: 入力のプロジェクトの鍵（seal.sh の SEAL_PROJ と同じ形。決められなければ ?）
+# 入力の作業フォルダの綴り（seal.sh の SEAL_KEY と同じ形。決められなければ ?）と、走査で集めた古い記録（消す）。
+# 入力のプロジェクトの鍵（seal.sh の SEAL_PROJ と同じ形。決められなければ ?）
 GUARD_CLEAR_KEY='?'
 GUARD_CLEAR_PROJ='?'
 GUARD_CLEAR_OLD=()
@@ -218,7 +218,7 @@ guard_native() {
 }
 
 guard_deny() {
-  # $1 理由（短い説明）。固定の文と停止ファイルの場所を添えて、終了コード 2 で止める（許可形の命令は書かない。LD-56 の (1)）。
+  # $1 理由（短い説明）。固定の文と停止ファイルの場所を添えて、終了コード 2 で止める（許可形の命令は書かない）。
   # この段が止めるのは判定の失敗（締め切り・部品を起動できない・入力の NUL など）だけなので、停止ファイルの行を常に出す
   # （1 行目の末尾は guard.py の DENY_TAIL、2 行目は STOP_LINE と同じ形）
   guard_note "診断区間の中なので止めました（$1）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
@@ -228,7 +228,7 @@ guard_deny() {
 }
 
 guard_home() {
-  # LD-120 の補い 3（LD-128 の (1)・H-1。bb.sh の bb_init_paths・hooks.json の一段目・seal.sh の seal_home・guard.py の bash_home と
+  # ホームの決め方（bb.sh の bb_init_paths・hooks.json の一段目・seal.sh の seal_home・guard.py の bash_home と
   # 同じ規則。試験で一致を確かめる）: MSYS・Cygwin のホームは USERPROFILE だけ（HOME の値は使わない。python の Path.home() と同じ場所）。
   # Git Bash は Windows の親から渡された空の HOME を <作業ディレクトリ>/= の綴りに変え、そのフォルダが在れば HOME の値は作業ディレクトリの
   # 下を指すので使わない。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられない（1。フックは何もせずに通す）。POSIX は今の
@@ -250,7 +250,7 @@ guard_home() {
 }
 
 guard_normalize() {
-  # 3.1 の 3 の正規化（文字列だけ。ファイルシステムを見ない）。結果を GUARD_NORM に入れる
+  # ENTRY の照合の正規化（文字列だけ。ファイルシステムを見ない）。結果を GUARD_NORM に入れる
   # ドライブ文字の大文字化は省く（ドライブ文字があるときは大文字小文字を区別せずに比べるので結果は同じ）
   # 連続する / は正規表現の繰り返しでなく %% と # で畳む（正規表現では長い / の並びで入力長の二乗の時間になる）
   local p=$1
@@ -265,7 +265,7 @@ guard_normalize() {
 }
 
 guard_entry_ok() {
-  # $1 命令の ENTRY。フックの環境の CLAUDE_PLUGIN_ROOT の bb.sh と、正規化して一致すれば 0（3.1 の 1 と 3）
+  # $1 命令の ENTRY。フックの環境の CLAUDE_PLUGIN_ROOT の bb.sh と、正規化して一致すれば 0
   # 長すぎる綴り（GUARD_ENTRY_MAX 超）は bash の段で扱わない（python の段が判定する）
   local entry=$1 root=${CLAUDE_PLUGIN_ROOT:-} want rc
   if [ -z "$entry" ] || [ -z "$root" ] || [ "${#entry}" -gt "$GUARD_ENTRY_MAX" ] || [ "${#root}" -gt "$GUARD_ENTRY_MAX" ]; then
@@ -307,7 +307,7 @@ guard_sha256() {
 }
 
 guard_python_ok() {
-  # $1 python  $2 pyvenv.cfg  $3 記録した SHA-256。実行できるファイルで、pyvenv.cfg のハッシュが一致すれば 0（3.3 の 5f）
+  # $1 python  $2 pyvenv.cfg  $3 記録した SHA-256。実行できるファイルで、pyvenv.cfg のハッシュが一致すれば 0
   if [ ! -f "$1" ] || [ ! -x "$1" ] || [ ! -f "$2" ]; then
     return 1
   fi
@@ -333,7 +333,7 @@ guard_locate() {
 }
 
 guard_scrub_env() {
-  # python を起動する前に bb.sh と同じ集合を消す（INV-44。LD_ と DYLD_ は python の起動の時点で効く）
+  # python を起動する前に bb.sh と同じ集合を消す（LD_ と DYLD_ は python の起動の時点で効く）
   local name names
   names=$(compgen -e 2>/dev/null) || names=
   for name in $names; do
@@ -346,7 +346,7 @@ guard_scrub_env() {
 }
 
 guard_remaining() {
-  # LD-121 の (3)・I-3: $1 の締め切り（秒）から guard.sh の起動からの経過（SECONDS。1 秒の粒度の壁時計）を引き、さらに 1 秒を
+  # $1 の締め切り（秒）から guard.sh の起動からの経過（SECONDS。1 秒の粒度の壁時計）を引き、さらに 1 秒を
   # 引いて小さい側に丸めた残りを GUARD_REMAIN に入れる。締め切りより大きい値（壁時計の戻り）は締め切り − 1 秒にする。
   # 残りが予算の幅（3 秒）以下なら 1（python を起動せずに締め切りに達した扱い）
   local remain=$(($1 - SECONDS - 1))
@@ -373,7 +373,7 @@ guard_watch() {
 }
 
 guard_deadline_exit() {
-  # LD-121 の (2): 締め切りに達した。GUARD_DEADLINE_EXIT が 2 の段（診断区間の中・封印のモード・診断区間を始める段）は 2 行の理由文で 2、ほか（canary・
+  # 締め切りに達した。GUARD_DEADLINE_EXIT が 2 の段（診断区間の中・封印のモード・診断区間を始める段）は 2 行の理由文で 2、ほか（canary・
   # PostToolUse）は 0 で終える
   if [ "$GUARD_DEADLINE_EXIT" = 2 ]; then
     guard_deny "フックの判定が時間内に終わりませんでした"
@@ -382,9 +382,9 @@ guard_deadline_exit() {
 }
 
 guard_on_deadline() {
-  # USR1（見張りの sleep の子が締め切りに送る）。python の終わりを待たず、kill の成否によらず終える（L2）。python の標準エラーの
+  # USR1（見張りの sleep の子が締め切りに送る）。python の終わりを待たず、kill の成否によらず終える。python の標準エラーの
   # 一時ファイルは写さずに消す（python が開いたままで消せない OS では残る）。見張りの子は終わるところなので、EXIT の trap で止めない
-  # （PID の再利用に当てない。L-5）
+  # （PID の再利用に当てない）
   trap '' USR1
   GUARD_WATCH_PID=
   if [ -n "$GUARD_PY_PID" ]; then
@@ -401,7 +401,7 @@ guard_run_python() {
   # （既定は GUARD_DEADLINE_S）]。入力の全体を渡し、終了コードを GUARD_RC に入れる。python には締め切りの残り（--remain）を渡す。見張りは sleep の子（相対の時間なので壁時計の
   # 戻りに依らない）で、締め切りに USR1 を送る。USR1 の trap は wait をすぐに返させる（bash 3.2 でも同じ）。
   # 終了コード 2 で終える段は、python の標準エラーを一時ファイルに受け、終わった後に写す（締め切りで先に終えても、残った python・cat・
-  # sleep がフックの標準出力と標準エラーを開いたままにしない）。L-2: 一時ファイルは、自分のセッションのフォルダの下に mkdir で作った
+  # sleep がフックの標準出力と標準エラーを開いたままにしない）。一時ファイルは、自分のセッションのフォルダの下に mkdir で作った
   # 新しいフォルダの中に作り、作った後にリンクでない通常のファイル（FIFO でない）であることを確かめる
   local errf= tmpd content rc
   GUARD_ERRF=
@@ -466,7 +466,7 @@ guard_read_file() {
 }
 
 guard_before_window() {
-  # 3.3 の 4: 診断区間を始める前。pending があり、先頭に canary fire の形があるときだけ、記録した python を確かめて
+  # 診断区間を始める前。pending があり、先頭に canary fire の形があるときだけ、記録した python を確かめて
   # guard.py --phase canary を起動する。それ以外と、python を確かめられないときは 0
   local p found= run py cfg sha
   if [ -n "$GUARD_MALFORMED" ]; then
@@ -491,7 +491,7 @@ guard_before_window() {
   cfg=${BASH_REMATCH[1]}
   [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]] || exit 0
   sha=${BASH_REMATCH[1]}
-  # LD-128 の (1) の案 B: ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない（記録せずに 0）
+  # ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない（記録せずに 0）
   guard_launch_ok || exit 0
   guard_python_ok "$py" "$cfg" "$sha" || exit 0
   guard_locate || exit 0
@@ -511,7 +511,7 @@ guard_shell_tool() {
 }
 
 guard_progress_ok() {
-  # LD-133 の (A)（x20 の M3）: 道具（GUARD_TOOL）が進捗の道具（GUARD_PROGRESS_TOOLS）で、フックの環境の CLAUDE_CODE_ENTRYPOINT が
+  # 道具（GUARD_TOOL）が進捗の道具（GUARD_PROGRESS_TOOLS）で、フックの環境の CLAUDE_CODE_ENTRYPOINT が
   # GUARD_PROGRESS_ENTRYPOINTS のどれかと完全に同じなら 0（無い・空・ほかの値は 1。通す向きの判定なので、前後の空白も大文字小文字もそろえない）
   local value=${CLAUDE_CODE_ENTRYPOINT-} item
   case " $GUARD_PROGRESS_TOOLS " in
@@ -540,7 +540,7 @@ guard_keys_of() {
 }
 
 guard_input_keys_ok() {
-  # N2（LD-114 の (2)）: 入力の全体が先頭 4 KB に収まり（GUARD_COMPLETE）、骨組みの tool_input の鍵がちょうど 1 回で最上位
+  # 入力の全体が先頭 4 KB に収まり（GUARD_COMPLETE）、骨組みの tool_input の鍵がちょうど 1 回で最上位
   # （深さ 1）にあり、その値のオブジェクトの直下の鍵がどれも道具の input_keys の中で、重ならないときだけ 0（入れ子の中の鍵は見ない。
   # 入れ子の command は先頭の command の数で止める）
   local after i=1 n ch depth=0 name seen=' '
@@ -593,7 +593,7 @@ guard_form_ok() {
   # $1 命令の照合の正規表現（GUARD_RE_CLOSE か GUARD_RE_END）  $2 --run に求める run_id（空なら通さない）
   # 道具がシェルの道具で、tool_name・tool_input・command の鍵が先頭 4 KB にちょうど 1 回ずつで、tool_name の直後の tool_input の
   # 最初の欄の command が形に全体一致し、ENTRY が一致し、--run が $2 と一致し、入力の全体が先頭に収まって tool_input の直下の鍵が
-  # input_keys の中だけのとき（LD-56 の (1)・(6)・LD-114 の (2)）
+  # input_keys の中だけのとき
   local entry run
   guard_shell_tool "$GUARD_TOOL" || return 1
   if [[ $GUARD_HEAD != *'"tool_input"'* ]] || [[ $GUARD_HEAD == *'"tool_input"'*'"tool_input"'* ]]; then
@@ -621,14 +621,14 @@ guard_seal_present() {
 }
 
 guard_seal_deny() {
-  # LD-87 の (2): 封印のモードで止めたときの 2 行の固定の文（解除の方法・命令は書かない）
+  # 封印のモードで止めたときの 2 行の固定の文（解除の方法・命令は書かない）
   guard_note "診断の後のセッションのため止めました（封印）"
   printf '%s\n' "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）" >&2
   exit 2
 }
 
 guard_skeleton() {
-  # LD-95 の (3)・LD-98 の (2): $1（JSON か、その先頭の一部）の骨組みを GUARD_SKEL に作る。逃がし（逃がした \ と、\ と次の
+  # $1（JSON か、その先頭の一部）の骨組みを GUARD_SKEL に作る。逃がし（逃がした \ と、\ と次の
   # 1 文字）を先に 1 文字の印にしてから、文字列を 1 つずつ読み、鍵（後ろに : が続く文字列）は @名前:（英数字と _ のほかの文字は
   # ? にする）、文字列の値は S、true・false・null・数は V に置き換え、空白を除く。読めない形（閉じていない文字列）なら 1
   local rest chunk name s=$'\001'
@@ -672,7 +672,7 @@ guard_depth_of() {
 }
 
 guard_ask_fields_ok() {
-  # LD-95 の (3): 骨組みの tool_input の鍵がちょうど 1 回で、入力の最上位（深さ 1）にあり、その値が GUARD_ASK_RE の形
+  # 骨組みの tool_input の鍵がちょうど 1 回で、入力の最上位（深さ 1）にあり、その値が GUARD_ASK_RE の形
   # （許可する欄だけで、問の正規形の並び）のときだけ 0
   local after
   guard_skeleton "$GUARD_HEAD" || return 1
@@ -688,8 +688,8 @@ guard_ask_fields_ok() {
 }
 
 guard_sid_fallback() {
-  # LD-98 の (2): 先頭の鍵で session_id を取れないとき、"session_id" の綴りが先頭にちょうど 1 回あり、それが最上位（深さ 1）の
-  # 鍵で、値が 0.2 の形なら GUARD_SID に入れて 0（鍵の順に頼らない。入れ子や 2 回の鍵からは取らない）
+  # 先頭の鍵で session_id を取れないとき、"session_id" の綴りが先頭にちょうど 1 回あり、それが最上位（深さ 1）の
+  # 鍵で、値が session_id の形なら GUARD_SID に入れて 0（鍵の順に頼らない。入れ子や 2 回の鍵からは取らない）
   local sid
   case $GUARD_HEAD in
     *'"session_id"'*'"session_id"'*) return 1 ;;
@@ -705,7 +705,7 @@ guard_sid_fallback() {
 }
 
 guard_no_session() {
-  # $1 理由  $2 段（pre・post）。LD-100 の (3): session_id を使えないとき、PreToolUse は封印の有無によらず止める（hooks.json の
+  # $1 理由  $2 段（pre・post）。session_id を使えないとき、PreToolUse は封印の有無によらず止める（hooks.json の
   # 一段目がこの段を起動するのは、制御面に診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ。どのセッションの記録かを
   # 決められないので止める側に倒す。診断区間の中の B32 も止まる。2 行の固定の文。解除の方法・命令は書かない）。PostToolUse（回答の記録）は
   # 診断区間の外として通す（道具の呼び出しは終わっている。記録はしない）
@@ -718,7 +718,7 @@ guard_no_session() {
 }
 
 guard_ask_ok() {
-  # LD-86 の (2)・LD-95 の (3): 封印のモードの bash の段の AskUserQuestion の検査（python の段より保守的）。入力の全体が先頭に
+  # 封印のモードの bash の段の AskUserQuestion の検査（python の段より保守的）。入力の全体が先頭に
   # 収まり、どこにも "answers"・"annotations" の綴りが無く、鍵を隠せる \u の逃がしも無く（逃がした \ を先に別の文字にしてから
   # 見る）、tool_input が許可する欄だけで問の正規形の並びのとき（guard_ask_fields_ok）だけ 0
   local plain
@@ -734,13 +734,13 @@ guard_ask_ok() {
 }
 
 guard_sealed() {
-  # LD-87 の (2): 封印のモード（封印があり、診断区間の外にある）。bash の段だけで判定する（B31 の後は記録した python が無い）。
-  # 通すのは高速許可の道具（Read・Grep・Glob は LD-88 の検査つき）・進捗の道具（フックの環境の入口の値が claude-desktop のとき
-  # だけ。LD-133 の (A)）・AskUserQuestion（LD-86 の (2) の検査つき）と、封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・
+  # 封印のモード（封印があり、診断区間の外にある）。bash の段だけで判定する（B31 の後は記録した python が無い）。
+  # 通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・進捗の道具（フックの環境の入口の値が claude-desktop のとき
+  # だけ）・AskUserQuestion（回答の欄の検査つき）と、封印した実行の B31 だけ。ほかの bb.sh の命令（B01〜B30・B32）・
   # ほかの Bash と PowerShell・Write・Edit 系・Web 系・mcp・Agent・Skill・上記の外の道具は止める。検査に合わないものは、python の段に
   # 回さずに止める
   guard_head_tool
-  # L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（診断区間を終えた後も動くサブエージェントの呼び出し）は、道具によらず止める。入力の
+  # "agent_id" の鍵の形がある入力（診断区間を終えた後も動くサブエージェントの呼び出し）は、道具によらず止める。入力の
   # 全体が先頭 4 KB に収まらないときは、鍵の有無を確かめられないので止める（止めすぎ。python の段は全体を見る）
   if [ -z "$GUARD_COMPLETE" ] || guard_agent_key; then
     guard_seal_deny
@@ -785,7 +785,7 @@ guard_outside_or_sealed() {
 }
 
 guard_clear_deny() {
-  # M-1 の (b)（LD-132 の補い）: /clear の持ち越しの記録で止めたときの 2 行の固定の文（符号は deny.clear_handoff。guard.py の
+  # /clear の持ち越しの記録で止めたときの 2 行の固定の文（符号は deny.clear_handoff。guard.py の
   # CLEAR_HANDOFF_LINES と同じ。解除の方法・命令は書かない）
   guard_note "同じ作業フォルダで、診断区間か封印のあったセッションが /clear で終わった直後のため止めました（/clear の持ち越し）"
   printf '%s\n' "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）" >&2
@@ -793,7 +793,7 @@ guard_clear_deny() {
 }
 
 guard_clear_key() {
-  # M-1 の (b): seal.sh の seal_cwd_key と同じ規則（試験で一致を確かめる）。入力の cwd（ちょうど 1 回ある鍵の文字列の値。逃がしは \\ と \/
+  # seal.sh の seal_cwd_key と同じ規則（試験で一致を確かめる）。入力の cwd（ちょうど 1 回ある鍵の文字列の値。逃がしは \\ と \/
   # だけを戻す）を、実体パスにして区切りを / にそろえた綴りを GUARD_CLEAR_KEY に入れる（MSYS の実体パスは組み込みの pwd -W の Windows の
   # 綴り。実体パスに解けない綴りの /c/ はドライブ文字の綴りにそろえる。大文字小文字は比べるときにそろえる〔guard_clear_same〕）。決められない
   # （鍵が無い・2 回・ほかの逃がし・絶対パスでない・" か制御文字を含む）ときは ?（どの作業フォルダとも結ぶ。止める側）。区切り 2 つで始まる
@@ -837,7 +837,7 @@ guard_clear_key() {
 }
 
 guard_clear_project() {
-  # LD-132 の補い 4（I-a）: seal.sh の seal_project_key と同じ規則（試験で一致を確かめる）。入力の transcript_path（ちょうど 1 回ある鍵の
+  # seal.sh の seal_project_key と同じ規則（試験で一致を確かめる）。入力の transcript_path（ちょうど 1 回ある鍵の
   # 文字列の値。逃がしは \\ と \/ だけを戻す）の区切りを / にそろえ、最後の /projects/ の次の名前（次の / まで）を GUARD_CLEAR_PROJ に入れる
   # （会話の記録のフォルダの名前。cd の後の /clear でも前と新しいセッションで同じで、サブエージェントの記録の綴り〔<名前>/<sid>/subagents/
   # agent-*.jsonl〕でも同じ名前になる）。決められない（鍵が無い・2 回・ほかの逃がし・/projects/ が無い・名前の後に / が無い・名前が空・" か
@@ -894,7 +894,7 @@ guard_clear_same() {
 }
 
 guard_now() {
-  # 今の時刻（秒）を GUARD_NOW に入れる（読めなければ空）。LD-132 の補い 2 の N-2: bash 5 以降は組み込みの EPOCHSECONDS（環境の値と代入で
+  # 今の時刻（秒）を GUARD_NOW に入れる（読めなければ空）。bash 5 以降は組み込みの EPOCHSECONDS（環境の値と代入で
   # 上書きされない動的な変数。外部の命令を起動しない）を使い、それより前の版だけ date を起動する（bash 3.2・4 の EPOCHSECONDS はただの変数で、
   # 環境から入り得るので読まない）。呼ぶのは guard_launch_ok の後（date を起動し得るため）
   GUARD_NOW=
@@ -906,10 +906,10 @@ guard_now() {
 }
 
 guard_clear_handoff() {
-  # M-1 の (b)（LD-132 の補い）: 自分の診断区間の印も封印も無いセッション（guard_main が確かめてから呼ぶ）。制御面の clear-handoff/ended の下に
+  # 自分の診断区間の印も封印も無いセッション（guard_main が確かめてから呼ぶ）。制御面の clear-handoff/ended の下に
   # 記録があるとき、"agent_id" の鍵の形がある入力か、全体が先頭 4 KB に収まらない入力（鍵の有無を確かめられない）は、同じ作業フォルダ
   # （guard_clear_key。決められなければ結ぶ）か同じプロジェクト（guard_clear_project。決められなければ結ぶ。欄の無い古い形の記録も結ぶ。
-  # LD-132 の補い 4 の I-a。seal.sh の seal_same_place と同じ規則）で時間の内（GUARD_CLEAR_WINDOW_S 秒）の記録があれば止める（/clear の直後に、
+  # seal.sh の seal_same_place と同じ規則）で時間の内（GUARD_CLEAR_WINDOW_S 秒）の記録があれば止める（/clear の直後に、
   # 持ち越しの封印ができる前の新しいセッションと、同じ作業フォルダか同じプロジェクトのほかのセッションのサブエージェントの呼び出し）。
   # リンク・通常のファイルでない・読めない・時刻の無い記録と、置き場所（clear-handoff・ended）がリンクのときの記録は結ぶ（消さない。broken へ
   # 移すのは seal.sh）。今の時刻を読めないときは時間の内として結ぶ。メインのモデルの呼び出し（agent_id の無い、先頭に収まる入力）は止めない。
@@ -989,7 +989,7 @@ guard_clear_handoff() {
 
 guard_head_tool() {
   # 先頭 4 KB の tool_name を GUARD_TOOL に入れる（鍵がちょうど 1 回で、tool_input より前にあるときだけ。それ以外は空）
-  # 入力に NUL がある（malformed）ときは空にして、高速経路と閉じる命令を使わない（3.3 の 5e で止める）
+  # 入力に NUL がある（malformed）ときは空にして、高速経路と閉じる命令を使わない（診断区間の中では止める）
   GUARD_TOOL=
   if [ -z "$GUARD_MALFORMED" ] &&
     [[ $GUARD_HEAD == *'"tool_name"'* ]] &&
@@ -1001,7 +1001,7 @@ guard_head_tool() {
 }
 
 guard_agent_key() {
-  # H-2・L-1（LD-131 の補い）: 先頭（GUARD_HEAD）に "agent_id" の鍵の形（GUARD_RE_AGENT_KEY）があれば 0。最上位か入れ子かは見ない
+  # 先頭（GUARD_HEAD）に "agent_id" の鍵の形（GUARD_RE_AGENT_KEY）があれば 0。最上位か入れ子かは見ない
   # （入れ子も、診断区間の中は python の段に回し、封印のモードは止める側に倒す。python の段は最上位だけを見る）
   [[ $GUARD_HEAD =~ $GUARD_RE_AGENT_KEY ]]
 }
@@ -1015,10 +1015,10 @@ guard_view_os() {
 }
 
 guard_path_value_ok() {
-  # LD-88 の (2)・LD-94 の (1): $1 の鍵が先頭に無いか、ちょうど 1 回で値が文字列で、その値に区切り 2 つ（/ と \ の混在を
+  # $1 の鍵が先頭に無いか、ちょうど 1 回で値が文字列で、その値に区切り 2 つ（/ と \ の混在を
   # 含む）と NT の名前空間の接頭辞（区切り・? 2 つ・区切り）の形が無いときだけ 0（ファイルシステムに触れない）。
   # $2 が head なら値の先頭だけ（Read の file_path）、any なら位置によらず（Grep の path・Glob の path と pattern）。
-  # head は、1 文字目が英字か、区切り 1 つの後に区切り以外が続く形のときだけ（LD-98 の (1)。先頭の空白・全角空白・BOM など、
+  # head は、1 文字目が英字か、区切り 1 つの後に区切り以外が続く形のときだけ（先頭の空白・全角空白・BOM など、
   # JS の trim で除かれ得る文字で始まる値と、それ以外の形はすべて python の段が trim してから判定する）。
   # JSON の逃がしは、逃がした \（\\ の 2 文字）だけを 1 文字の印（\001）に戻して見る。ほかの逃がし（\u・\/・\" など）が
   # 残る値は疑わしいものとして扱う（python の段が判定する）
@@ -1035,12 +1035,12 @@ guard_path_value_ok() {
   case $d in
     *\\*) return 1 ;;
   esac
-  # LD-98 の補い（core/netspell の path_network と同じ規則）: Windows でない OS では、/net で始まる自動マウントの場所（大文字
+  # core/netspell の path_network と同じ規則: Windows でない OS では、/net で始まる自動マウントの場所（大文字
   # 小文字を区別しない）も止める。1 文字目が空白・印字できる ASCII の外（全角空白・BOM など、JS の trim で除かれ得る文字）の値は、
-  # どの欄も python の段が trim してから判定する。LD-100 の (1): . と .. の部分（区切りの間の . と ..、末尾の . と ..）を含む値は、
+  # どの欄も python の段が trim してから判定する。. と .. の部分（区切りの間の . と ..、末尾の . と ..）を含む値は、
   # どの欄も python の段が字句どおりに解いてから /net を判定する（/./net/…・/usr/../net/… を先頭の綴りだけで通さない）。
-  # LD-103 の (2): . と .. で始まる相対の値（.・..・./…・../…）も python の段に回す（python の段が入力の cwd と結んでから判定し、
-  # cwd が分からなければ止める）。LD-107 の (4): ~ で始まる値（~ だけ・~/…・~<名前>/…）も python の段に回す（python の段が止める。
+  # . と .. で始まる相対の値（.・..・./…・../…）も python の段に回す（python の段が入力の cwd と結んでから判定し、
+  # cwd が分からなければ止める）。~ で始まる値（~ だけ・~/…・~<名前>/…）も python の段に回す（python の段が止める。
   # Claude Code が ~ をホームに展開するかは確かめていない）。case の型の ~ はホームに展開されないよう引用で書く
   guard_view_os
   case $GUARD_VIEW_NOW in
@@ -1089,13 +1089,13 @@ guard_value_of() {
 }
 
 guard_glob_join_ok() {
-  # LD-104・LD-105: Glob の path と pattern の組み合わせ（欄ごとの検査は guard_path_value_ok が先に行う）。高速経路で通さないものは
+  # Glob の path と pattern の組み合わせ（欄ごとの検査は guard_path_value_ok が先に行う）。高速経路で通さないものは
   # python の段が判定する（封印のモードでは止める）
-  # - Windows でない OS: path のある Glob はすべて回す（LD-104 の (1)。python の段が pattern を path を基点にしても解く）。path の
+  # - Windows でない OS: path のある Glob はすべて回す（python の段が pattern を path を基点にしても解く）。path の
   #   無い Glob は、pattern が / で始まり根の直下の部分にワイルドカード・波括弧・逃がし（\ は印 \001）・extglob の括弧があるもの
-  #   （LD-105 の (1)(3)）と、波括弧があって .. か「{/」「,/」を含むもの（LD-105 の補い。波括弧の選択肢で上がる・根から始まる形）を回す
+  #   と、波括弧があって .. か「{/」「,/」を含むもの（波括弧の選択肢で上がる・根から始まる形）を回す
   # - Windows: path と pattern をつないだ綴り（path の末尾と pattern の先頭のどちらにも区切りが無ければ / を挟む）に、区切りが
-  #   2 つ続く形か NT の名前空間の接頭辞の形があれば回す（LD-105 の (2)。LD-104 の (2) を含む）。つなぐ端が空白・印字できる
+  #   2 つ続く形か NT の名前空間の接頭辞の形があれば回す。つなぐ端が空白・印字できる
   #   ASCII の外の文字（JS の trim で除かれ得る）なら、除いた後の形を python の段が判定する
   local path= has_path= joined first rc s=$'\001'
   guard_value_of path
@@ -1159,9 +1159,9 @@ guard_glob_join_ok() {
 }
 
 guard_fast_ok() {
-  # 高速経路で通してよいか（LD-88 の (2)・LD-94 の (1)）。Read・Grep・Glob は入力の全体が先頭に収まり、パスの欄が上の検査に
+  # 高速経路で通してよいか。Read・Grep・Glob は入力の全体が先頭に収まり、パスの欄が上の検査に
   # 合うときだけ（Read の file_path は先頭、Grep の path と Glob の path・pattern は位置によらず）。Glob は path と pattern の
-  # 組み合わせも見る（LD-104）。H-2（LD-131 の補い）: "agent_id" の鍵の形がある Read・Grep・Glob（サブエージェントの呼び出し）は
+  # 組み合わせも見る。"agent_id" の鍵の形がある Read・Grep・Glob（サブエージェントの呼び出し）は
   # 通さない（診断区間の中は python の段が読み取りの範囲を見る。封印のモードは止める）
   case $GUARD_TOOL in
     Read | Grep | Glob) guard_agent_key && return 1 ;;
@@ -1232,14 +1232,14 @@ guard_marker_expired() {
 }
 
 guard_in_window() {
-  # 3.3 の 5: 診断区間の中（自分の session_id の印のファイルがある）
+  # 診断区間の中（自分の session_id の印のファイルがある）
   local marker=$1 late=
   guard_head_tool
   # a 高速経路（bash の組み込みだけ。読み込みは先頭 4 KB だけ）。パスの欄の検査に合わないものは python の段が判定する。
-  #   L-1（LD-131 の補い）: "agent_id" の鍵の形がある入力（サブエージェントの呼び出し）と、全体が先頭 4 KB に収まらない入力は、すぐには
+  #   "agent_id" の鍵の形がある入力（サブエージェントの呼び出し）と、全体が先頭 4 KB に収まらない入力は、すぐには
   #   通さず、d で診断区間の期限の内と確かめてから通す（期限切れの印と封印のときは封印のモードで止める。Read・Grep・Glob の "agent_id" は
-  #   guard_fast_ok が通さないので python の段が範囲を見る〔H-2〕）
-  #   LD-133 の (A)（x20 の M3）: 進捗の道具は、フックの環境の入口の値が claude-desktop のときだけ高速経路に乗せる（ほかの面では python の
+  #   guard_fast_ok が通さないので python の段が範囲を見る）
+  #   進捗の道具は、フックの環境の入口の値が claude-desktop のときだけ高速経路に乗せる（ほかの面では python の
   #   段が許可の一覧の外として止める）
   if [ -n "$GUARD_TOOL" ]; then
     case " $GUARD_FAST_PATH " in
@@ -1263,11 +1263,11 @@ guard_in_window() {
   guard_marker_fields "$marker" || guard_outside_or_sealed "$GUARD_M_WHY"
   # 印の対象の実体パスも PATH から除く（最初の外部の命令〔期限の date〕より前）
   guard_target_path || guard_deny "診断区間の印の対象の実体パスの綴りを読めません"
-  # LD-128 の (1) の案 B: ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない
+  # ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない
   # （date・python も。止める）
   guard_launch_ok || guard_deny "ホームが作業ディレクトリの下にあるので、フックの判定の部品を起動しません"
   # d 期限（expires_epoch と作成 + 28,800 秒の早いほう。時刻が読めなければ python の段に任せる）。期限切れは、
-  # 封印があれば封印のモード（B32 も止める。LD-87 の (2)）、無ければ診断区間の外。B32 の判定より前に確かめる
+  # 封印があれば封印のモード（B32 も止める）、無ければ診断区間の外。B32 の判定より前に確かめる
   if guard_marker_expired; then
     guard_outside_or_sealed "診断区間の期限が切れています"
   fi
@@ -1300,7 +1300,7 @@ guard_in_window() {
 }
 
 guard_post() {
-  # LD-86 の (1): AskUserQuestion の PostToolUse（第 1 引数 post）。自分のセッションが診断区間の中にある（印が読めて期限の内）ときだけ、記録した
+  # AskUserQuestion の PostToolUse（第 1 引数 post）。自分のセッションが診断区間の中にある（印が読めて期限の内）ときだけ、記録した
   # python を確かめて guard.py --phase answer に入力の全体を渡す（回答を制御面の answers/ に記録する）。道具の呼び出しは
   # 終わっているので止めない（常に 0）
   local marker=$1
@@ -1311,7 +1311,7 @@ guard_post() {
   guard_marker_fields "$marker" || exit 0
   # 印の対象の実体パスも PATH から除く（綴りを読めなければ記録せずに 0）
   guard_target_path || exit 0
-  # LD-128 の (1) の案 B: ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない（記録せずに 0）
+  # ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない（記録せずに 0）
   guard_launch_ok || exit 0
   if guard_marker_expired; then
     exit 0
@@ -1322,11 +1322,11 @@ guard_post() {
   exit 0
 }
 
-# ---- 起動の前の確かめ（LD-128 の (1)・LD-132 の補い 2 の N-2・LD-133 の (A)）----
+# ---- 起動の前の確かめ----
 
 guard_under() {
   # $1 が $2 そのものか、区切りの境目で $2 の下か（綴りだけで比べる。MSYS の綴りはドライブ文字の綴りにそろえ、Windows と macOS
-  # では大文字小文字を区別しない〔L-3。APFS の既定。PATH の除外とホームの確かめを広げる側〕）
+  # では大文字小文字を区別しない〔APFS の既定。PATH の除外とホームの確かめを広げる側〕）
   local a b rc
   guard_normalize "$1"
   a=${GUARD_NORM%/}
@@ -1347,7 +1347,7 @@ guard_under() {
 
 guard_skip_add() {
   # $1 を GUARD_SKIPS に足す（区切りは / にする）。空・相対の綴りと、根（/・ドライブの根と、MSYS・Cygwin のドライブの綴り /c・/cygdrive/c）と、
-  # ホーム（GUARD_HOME）そのものかホームの上の場所と、同じ綴りの重複は足さない（LD-133 の (A)〔x20 の M1〕: 作業ディレクトリが根やホームの
+  # ホーム（GUARD_HOME）そのものかホームの上の場所と、同じ綴りの重複は足さない（作業ディレクトリが根やホームの
   # ときに PATH の項目を全部除かない。利用者が入れた道具の項目を残す。bb.sh の sp_skip_add と同じ規則）
   local s v=${1//\\//} t
   case $v in
@@ -1378,7 +1378,7 @@ guard_skip_add() {
 }
 
 guard_pwd_spellings() {
-  # LD-128 の (1): 入り口の作業ディレクトリの綴り（guard_main が控えた PWD と、MSYS では組み込みの pwd -W の Windows の綴り〔mount の表で
+  # 入り口の作業ディレクトリの綴り（guard_main が控えた PWD と、MSYS では組み込みの pwd -W の Windows の綴り〔mount の表で
   # 変えた /tmp/... などを戻す〕）を GUARD_PWDS に入れる（1 回だけ。外部の命令を起動せず、cd しない）
   local w
   [ "${#GUARD_PWDS[@]}" -gt 0 ] && return 0
@@ -1391,7 +1391,7 @@ guard_pwd_spellings() {
 }
 
 guard_home_inside() {
-  # LD-128 の (1) の案 B: ホーム（GUARD_HOME）が、引数の場所のどれかの下にあって、それと同じでなければ 0（綴りだけ。Git Bash の
+  # ホーム（GUARD_HOME）が、引数の場所のどれかの下にあって、それと同じでなければ 0（綴りだけ。Git Bash の
   # <作業ディレクトリ>/= のような、ホームが作業ディレクトリの中に入り込む偽の形を捕まえる）。空と相対の綴りは見ない
   local item
   for item in "$@"; do
@@ -1407,11 +1407,11 @@ guard_home_inside() {
 }
 
 guard_launch_ok() {
-  # LD-128 の (1) の案 B（H-1 の (2)）: 外部の命令（date・sha256sum・python など）を起動してよいか。ホームそのものが、入り口の作業
+  # 外部の命令（date・sha256sum・python など）を起動してよいか。ホームそのものが、入り口の作業
   # ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd のどれかの下にあって、それと同じでないときは、GUARD_EXPOSED を 1 にして 1（何も起動しない。
   # ホームとホームの下のフォルダでの起動は通す）。MSYS・Cygwin はホームを USERPROFILE に固定したので偽のホームの形は起きず、当てない
   # （ドライブの根やホームの上での起動を止めない。POSIX だけ）。起動してよければ、bb.sh と同じ集合を環境から消して（Info の (a)。外部の
-  # 命令の起動より前に。INV-44）0
+  # 命令の起動より前に）0
   [ -n "$GUARD_EXPOSED" ] && return 1
   guard_cwd_value
   guard_pwd_spellings
@@ -1429,7 +1429,7 @@ guard_launch_ok() {
 }
 
 guard_on_exit() {
-  # L-5・L-2（EXIT の trap）: 残った見張りの子を止め、一時ファイルのフォルダを消す。終了コードは変えない
+  # EXIT の trap: 残った見張りの子を止め、一時ファイルのフォルダを消す。終了コードは変えない
   [ -n "$GUARD_WATCH_PID" ] && kill "$GUARD_WATCH_PID" 2>/dev/null
   GUARD_WATCH_PID=
   if [ -n "$GUARD_ERRD" ]; then
@@ -1439,7 +1439,7 @@ guard_on_exit() {
 }
 
 guard_safe_path() {
-  # LD-132 の補い 2 の N-2・LD-133 の (A)（x20 の M1）: PATH から空・相対の項目と、引数の場所（入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・
+  # PATH から空・相対の項目と、引数の場所（入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・
   # 入力の cwd）の下の項目を除いた値を PATH にする。以後の外部の命令は、この PATH で見つかる絶対パスの実行ファイルだけが動く（作業
   # ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに置かれた date・rm・sha256sum などを
   # 見つけない）。根は除く場所にしない（guard_skip_add）。引数の場所は、子のシェルで cd した後の PWD（論理と物理の 2 通り。物理はシンボリック
@@ -1536,21 +1536,21 @@ guard_cwd_value() {
 
 guard_main() {
   local rc marker mode=pre
-  # L-5・L-2: どの終わり方でも、残った見張りの子を止め、一時ファイルのフォルダを片付ける
+  # どの終わり方でも、残った見張りの子を止め、一時ファイルのフォルダを片付ける
   trap guard_on_exit EXIT
-  # LD-128 の (1): 入り口の作業ディレクトリの綴り（bash の PWD。ファイルシステムに触れない〔L-4〕）
+  # 入り口の作業ディレクトリの綴り（bash の PWD。ファイルシステムに触れない）
   GUARD_PWD0=$PWD
   case ${1:-} in
     '' | B | E | BE) GUARD_FLAGS=${1:-} ;;
     post)
-      # LD-86 の (1): hooks.json の PostToolUse（AskUserQuestion）の段
+      # hooks.json の PostToolUse（AskUserQuestion）の段
       mode=post
       GUARD_FLAGS=
       ;;
     *) GUARD_FLAGS=X ;;
   esac
   # 1 先頭 4 KB（LC_ALL=C でバイト単位）。read が 0 で終わり 4,096 バイト未満なら NUL で止まった（malformed）。
-  #   read が 0 以外で終わったら入力の終わりに達した（入力の全体が先頭に収まった。LD-88 の (2)）
+  #   read が 0 以外で終わったら入力の終わりに達した（入力の全体が先頭に収まった）
   IFS= read -r -d '' -n "$GUARD_HEAD_MAX" GUARD_HEAD
   rc=$?
   if [ "$rc" -eq 0 ] && [ "${#GUARD_HEAD}" -lt "$GUARD_HEAD_MAX" ]; then
@@ -1558,15 +1558,15 @@ guard_main() {
   elif [ "$rc" -ne 0 ]; then
     GUARD_COMPLETE=1
   fi
-  # LD-120 の (1): ホームを確かめられなければ、印を探さずに診断区間の外として通す（POSIX で HOME が空のときの今の扱いと同じ）
+  # ホームを確かめられなければ、印を探さずに診断区間の外として通す（POSIX で HOME が空のときの今の扱いと同じ）
   guard_home || guard_outside "ホーム（HOME・USERPROFILE）を確かめられません"
-  # LD-132 の補い 2 の N-2・LD-133 の (A)（x20 の M1）: 最初の外部の命令より前に、PATH から空と相対の項目と、入り口の作業ディレクトリ・
+  # 最初の外部の命令より前に、PATH から空と相対の項目と、入り口の作業ディレクトリ・
   # CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（ここまでは bash の組み込みだけを使う）
   guard_cwd_value
   guard_safe_path "$GUARD_PWD0" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"
   GUARD_BASE="$GUARD_HOME/.claude/.local/plugins/$GUARD_PLUGIN_NAME"
-  # 2 session_id（先頭の { の直後の鍵で、0.2 の形のとき。取れなければ、最上位にちょうど 1 回ある鍵から取る〔LD-98 の (2)〕。
-  #   「.」で始まる値はフォルダの走査に掛からないので使わない）。使えないときは、PreToolUse なら止める（LD-100 の (3)）
+  # 2 session_id（先頭の { の直後の鍵で、session_id の形のとき。取れなければ、最上位にちょうど 1 回ある鍵から取る。
+  #   「.」で始まる値はフォルダの走査に掛からないので使わない）。使えないときは、PreToolUse なら止める
   if [[ $GUARD_HEAD =~ $GUARD_RE_SID ]]; then
     GUARD_SID=${BASH_REMATCH[1]}
   elif ! guard_sid_fallback; then
@@ -1575,7 +1575,7 @@ guard_main() {
   case $GUARD_SID in
     .*) guard_no_session "session_id の形が診断区間の鍵に使えません" "$mode" ;;
   esac
-  # 3 自分の印が無ければ、封印があれば封印のモード（LD-87 の (2)）、無ければ /clear の持ち越しの記録を見てから（M-1 の (b)）診断区間の前。
+  # 3 自分の印が無ければ、封印があれば封印のモード、無ければ /clear の持ち越しの記録を見てから診断区間の前。
   #   印があれば診断区間の中
   marker="$GUARD_BASE/control/$GUARD_SID/window.json"
   GUARD_SEAL="$GUARD_BASE/control/$GUARD_SID/seal.json"

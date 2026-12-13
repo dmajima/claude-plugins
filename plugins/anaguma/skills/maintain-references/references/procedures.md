@@ -29,9 +29,9 @@ flowchart TD
 
 ## 2. 命令ごとの処理と封筒
 
-`<ENTRY>` は C1 の封筒の `data.entry`、`<R>` は同じ封筒の `run_id`。Bash の timeout は、`next` の `timeout_ms` が整数ならその値、null なら 600000 にする（timeout を省いた Bash は 2 分で背景に回り、結果が次のターンに回る）。「取り決め」の欄は、スクリプトのコメントが使うサブコマンドの ID。
+`<ENTRY>` は C1 の封筒の `data.entry`、`<R>` は同じ封筒の `run_id`。Bash の timeout は、`next` の `timeout_ms` が整数ならその値、null なら 600000 にする（timeout を省いた Bash は 2 分で背景に回り、結果が次のターンに回る）。「段」の欄は、スクリプトのコメントが使う段の名前（B01〜B34）。
 
-| 命令 | 取り決め | 文字列（`bash "<ENTRY>"` の後） | 処理（担当） | display | next |
+| 命令 | 段 | 文字列（`bash "<ENTRY>"` の後） | 処理（担当） | display | next |
 |---|---|---|---|---|---|
 | C1 | B01 | `session start --mode refresh`（起動の部品 `${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh` が bb.sh に渡す） | bash: run_id・作業フォルダ・venv / python: 状態と venv の記録・期限切れの印の掃除。点検では canary を出さず、診断区間を始めない | 残った作業フォルダの件数と場所（あるとき） | C2 |
 | C2 | B33 | `refresh scan --run <R>` | refresh_scan: 確認日と層ごとの確認間隔から期限切れ・欄の不正を数える（止めない） | 1 行（資料の項目・期限切れ・欄の不正・最も古い確認日・取得の対象の件数） | C3 |

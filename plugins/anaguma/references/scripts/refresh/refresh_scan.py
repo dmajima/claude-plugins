@@ -1,7 +1,5 @@
 """鮮度の走査と点検の報告（B33 `refresh scan`・`refresh report`）。
 
-根拠: 仕様書 5.3・8.1・8.5、付録 C の AC-27・AC-28、付録 F の F-8、LD-01・LD-04・LD-27・LD-51、取り決めの 2.3・3.2 の B33。
-
 - 走査（scan）: 知識資産の鮮度の 6 欄を持つ項目（資料の項目。core.knowledge の items と tables）ごとに、確認日と
   層ごとの確認間隔から期限切れを判定する。today は Deps.now を Deps.local_tz の日付にしたもの。today が
   next_review_due より後なら期限切れ（当日は期限内）。欄の欠け・日付の形の誤り・未来の確認日・
@@ -9,7 +7,7 @@
 - 許可リスト（fetch_targets）: 点検の取得先は、sources.json の auto_check が true で、取得方法が構造化（api・atom）で、
   許容する用途（use）が core.knowledge.AUTO_FETCH_USES（適合・条件付き適合・参考のみ）の出典の fetch_urls と、
   compromised.json の check_urls（その取り出しの型を extract に持つ同じ条件の出典があるもの）だけ。保留・不採用・用途の
-  記録の無い出典は取得しない（U25）。URL は取り出しの型（EXTRACTORS）の形に全体一致するものだけ。refresh_net もこれを使う
+  記録の無い出典は取得しない。URL は取り出しの型（EXTRACTORS）の形に全体一致するものだけ。refresh_net もこれを使う
 - 報告（report）: 走査と取得の結果（refresh_net が作業フォルダに書いたもの）を合わせ、資料の項目を 4 区分（要更新・
   要確認・異常なし・点検不能）のちょうど 1 つに分け、先頭 1 行に状態（完了・一部失敗・失敗）と件数を出す。
   40 行以内・質問なし・資料への書き込みなし。取得した本文の自由文を出さない（版・日付・件数だけを出す）
@@ -19,7 +17,7 @@
 - 点検はメンテナが必要なときに /anaguma:check-refs で行う（定期の実行を前提にしない）。報告に
   次回の予定日を出さない。前回の成功日（出典一覧の last_checked の最新）が無いときは「記録なし」と出し、点検の状態の
   警告にしない。期限切れでも止めない（判定と表示だけ）
-- ネットワークの API を import しない（INV-39。取得は refresh_net だけ）
+- ネットワークの API を import しない（取得は refresh_net だけ）
 """
 import sys
 
@@ -40,7 +38,7 @@ SCAN_SCHEMA = "bb.refresh-scan/1"
 FETCH_SCHEMA = "bb.refresh-fetch/1"
 SCAN_FILE = "refresh-scan.json"
 FETCH_FILE = "refresh-fetch.json"
-MAX_LINES = 40  # F-8
+MAX_LINES = 40  # 点検の報告の行数の上限
 STRUCTURED_METHODS = ("api", "atom")
 COMPROMISED_KIND = "compromised_list"
 BLIND_SPOT_INTERVALS = 2  # 点検の死角: 今回の取得に失敗し、前回の成功が確認間隔の 2 回分より古いか記録なし
@@ -146,7 +144,7 @@ CONFIRM_TEXT = {
 }
 
 # 表示に使わない文字: 共有の隠し文字の表（core/hiddenchars。制御文字・行と段落の区切り・幅の無い文字・書字方向の制御・BOM・
-# タグ文字・Unicode の Cf のすべてなど。LD-109 の (5)）と、表に入らない改行・タブ・CR（前のこの節の一覧と同じく空白にする）
+# タグ文字・Unicode の Cf のすべてなど）と、表に入らない改行・タブ・CR（前のこの節の一覧と同じく空白にする）
 _LINE_CONTROLS = ("\t", "\n", "\r")
 
 
@@ -220,7 +218,7 @@ def timestamp_date(stamp, tz):
     return moment.astimezone(tz or timezone.utc).date()
 
 
-# ---- 走査（AC-27）----
+# ---- 走査 ----
 
 
 def judge_item(item, today):
@@ -260,7 +258,7 @@ def _unit(asset, unit_id, item, today):
 
 
 def summarize(units, asset_errors=()):
-    """件数と最も古い確認日（報告書の「参照資料の鮮度」欄の材料。AC-27）"""
+    """件数と最も古い確認日（報告書の「参照資料の鮮度」欄の材料）"""
     summary = {"total": 0, "valid": 0, "expired": 0, "invalid": 0, "oldest_reviewed": None, "by_asset": {},
                "asset_errors": list(asset_errors)}
     for unit in units:
@@ -298,7 +296,7 @@ def scan(today, loader=None, names=None):
 
 
 def last_success(sources_items, today):
-    """前回の成功日（出典一覧の last_checked の最新。AC-28・F-8）。全部が null なら記録なし（missing）、形式の不正・
+    """前回の成功日（出典一覧の last_checked の最新）。全部が null なら記録なし（missing）、形式の不正・
     未来の日付は不明（invalid・future）"""
     found = []
     invalid = False
@@ -561,7 +559,7 @@ def index_results(fetch_doc, plan, run_id=None):
     return results, "ok"
 
 
-# ---- 報告（AC-28・F-8）----
+# ---- 報告 ----
 
 
 def _upstream_commits(provenance_doc):

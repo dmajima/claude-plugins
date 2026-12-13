@@ -1,4 +1,4 @@
-# 登録簿（08-impl-contracts の 4.5・5.10、INV-49・INV-50、SC-1）
+# 登録簿
 # registry/targets/{target_key}.json に、保存先の固定・判定に効くファイルのハッシュ・連鎖の末尾・finding_id の連番を持つ
 # 書き込みは一時ファイルからの置き換え（safe_io）と registry/locks/{target_key}.lock の排他。読むたびに形を検査する
 import sys
@@ -139,7 +139,7 @@ def list_target_keys(deps):
 
 
 def ensure_target(deps, target_key, target_realpath, asset_class, customer_key, data_root, data_root_kind, target_dir):
-    """対象を登録する（無いときだけ作る。保存先は最初の決定で固定する。4.2 の 7）。登録の内容を返す"""
+    """対象を登録する（無いときだけ作る。保存先は最初の決定で固定する）。登録の内容を返す"""
     with _Lock(deps, target_key):
         entry = load(deps, target_key)
         if entry is not None:
@@ -192,10 +192,10 @@ def fixed_location(entry):
     return {"data_root": entry["data_root"], "data_root_kind": entry["data_root_kind"]}
 
 
-# ---- 固定した保存先が条件を外れたとき（4.2 の 7・LD-40）----
-# 判定は paths.decide_data_root（書かない。2〜5 の条件を固定の場所に当て直し、外れたら warnings に fixed_invalid）。
-# 登録簿の書き換えはここ（保存先の固定は登録簿の責務。2.3）。今の決定で固定し直し、files と chains を消して
-# 範囲の確認からやり直させる（元の保存先のファイルは登録と照合できなくなるので使われない。INV-49。消しはしない）
+# ---- 固定した保存先が条件を外れたとき ----
+# 判定は paths.decide_data_root（書かない。保存先の条件を固定の場所に当て直し、外れたら warnings に fixed_invalid）。
+# 登録簿の書き換えはここ（保存先の固定は登録簿の責務）。今の決定で固定し直し、files と chains を消して
+# 範囲の確認からやり直させる（元の保存先のファイルは登録と照合できなくなるので使われない。消しはしない）
 
 
 def relocated_target_dir(entry, data_root):
@@ -251,7 +251,7 @@ def apply_decision(deps, target_key, decision):
 
 
 def resolve_location(deps, target_key, cwd, target_realpath, check_excluded=None, boundary=None):
-    """4.2 の 1〜7 を 1 回で行う: 登録簿の固定を読み、paths.decide_data_root で決め、外れていれば固定し直す。
+    """保存先の決定を 1 回で行う: 登録簿の固定を読み、paths.decide_data_root で決め、外れていれば固定し直す。
     返り値 {"decision", "entry", "relocated", "previous"}。状態をどこにも置けなければ終了コード 13"""
     entry = load(deps, target_key)
     decision = paths.decide_data_root(deps, cwd, target_realpath, check_excluded=check_excluded, fixed=fixed_location(entry), boundary=boundary)
@@ -270,7 +270,7 @@ def _rel(rel_path):
 
 
 def register_file(deps, target_key, rel_path, kind, data, run_id):
-    """判定に効くファイルを書いた直後に、そのバイト列のハッシュを登録する（INV-49）"""
+    """判定に効くファイルを書いた直後に、そのバイト列のハッシュを登録する"""
     rel_path = _rel(rel_path)
     if kind not in schema.REGISTRY_FILE_KINDS:
         raise ValueError("登録できない種類: " + str(kind))
@@ -326,7 +326,7 @@ def read_registered(deps, target_key, target_dir, rel_path, max_bytes=8 * 1024 *
 
 
 def update_chain(deps, target_key, rel_path, seq, tail_sha256):
-    """連鎖のファイルの末尾（行数・最後の行の SHA-256）を記録する（INV-50）"""
+    """連鎖のファイルの末尾（行数・最後の行の SHA-256）を記録する"""
     rel_path = _rel(rel_path)
     if not schema.matches(schema.SHA256, tail_sha256) or isinstance(seq, bool) or not isinstance(seq, int) or seq < 0:
         raise ValueError("連鎖の末尾の形が違う")

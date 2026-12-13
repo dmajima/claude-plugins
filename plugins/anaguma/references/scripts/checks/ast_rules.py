@@ -1,7 +1,7 @@
-"""references/scripts/ の Python の AST の検査（AC-02 (iii)〜(vi)・AC-55・08-impl-contracts の 2.1・2.2）。
+"""references/scripts/ の Python の AST の検査。
 
 検査は 9 つ（試験は 1 本 = 1 検査）。対象のファイルは distribution.code_entries が選ぶ（除外の理由は distribution.py の
-「検査の対象」の節の 1 か所。誤検知ベンチの検体はすべての検査から除き、tests は 2.1 の 2・3 に当たる検査だけに含める）:
+「検査の対象」の節の 1 か所。誤検知ベンチの検体はすべての検査から除き、tests は先頭の UTF-8・読み込み先・open の encoding の検査だけに含める）:
 - check_network    ネットワークの API の import は probe_net・intel_net・refresh_net だけ。TLS の検証を外さない。
                    probe_net に GET・HEAD 以外のメソッドの文字列が無く、core/netpolicy の METHODS は GET・HEAD だけ（tests は対象外）
 - check_environ    環境変数を読むのは core/envpolicy.py だけ。読んでよい名前の定数が決まった集合のまま（tests は対象外）
@@ -11,7 +11,7 @@
 - check_head       すべての .py の先頭で import sys の後に標準出力・標準エラーを UTF-8 に再構成する（tests を含む）
 - check_imports    読み込み先は標準ライブラリと scripts の実体パスだけ。相対 import・sys.path の変更・依存の向き・入口の外の main（tests を含む）
 - check_encoding   open は encoding を明示（バイナリは b のモード）。subprocess は encoding="utf-8"・errors="replace"（subprocess は tests を除く。
-                   tree/git_ro.py だけは、バイト列で受けて明示の UTF-8 で解く形も認める。LD-106 の (1)。理由は BYTES_SUBPROCESS_ALLOWED）
+                   tree/git_ro.py だけは、バイト列で受けて明示の UTF-8 で解く形も認める。理由は BYTES_SUBPROCESS_ALLOWED の注記）
 - check_cli        CLI の引数の解析器を使わず、時計・乱数・transport・状態ディレクトリを渡す引数の文字列を持たない（tests は対象外）
 
 AST は同じファイルの中身なら 1 回だけ作る。構文の誤りは check_head が報告し、ほかの検査はそのファイルを飛ばす。
@@ -35,7 +35,7 @@ NETWORK_ALLOWED = ("probe/probe_net.py", "intel/intel_net.py", "refresh/refresh_
 ENVIRON_ALLOWED = ("core/envpolicy.py",)
 WRITE_ALLOWED = ("core/safe_io.py",)
 SUBPROCESS_ALLOWED = ("tree/git_ro.py", "preflight/client_version.py")
-# LD-106 の (1): 子プロセスの出力をバイト列で受け（テキストのモードの引数を渡さない）、明示の UTF-8 で解く形も認めるファイル。
+# 子プロセスの出力をバイト列で受け（テキストのモードの引数を渡さない）、明示の UTF-8 で解く形も認めるファイル。
 # テキストのモードは単独の CR と CRLF を LF に変えるので、git config --null --list の鍵（小節）の中の CR で鍵と値の切れ目がずれ、
 # 設定の確かめが git の読み方と食い違う（include の鍵とネットワークの値を見逃す）。そのファイルの .decode の呼び出しは、すべて
 # 最初の引数（か encoding）が "utf-8" であること
@@ -45,7 +45,7 @@ ENTRY_FILES = ("entry/cli.py", "hooks/guard.py", "tests/run_all.py")
 MAIN_ALLOWED = ("entry/cli.py", "hooks/guard.py")
 PLUGIN_ROOT_READER = "hooks/guard.py"
 
-# ネットワークの API（INV-39。2.1 の 8 の「一覧は checks/ast_rules.py」）
+# ネットワークの API（一覧はここ 1 か所）
 NETWORK_MODULES = ("socket", "_socket", "ssl", "_ssl", "http", "urllib.request", "urllib.response", "urllib.robotparser",
                    "ftplib", "smtplib", "poplib", "imaplib", "nntplib", "telnetlib", "asyncio", "socketserver", "xmlrpc",
                    "wsgiref", "webbrowser", "requests", "urllib3", "httpx", "aiohttp")
@@ -56,8 +56,8 @@ OTHER_METHODS = ("POST", "PUT", "DELETE", "PATCH", "CONNECT", "TRACE", "OPTIONS"
                  "COPY", "MOVE", "LOCK", "UNLOCK", "PURGE")
 
 ENVIRON_ATTRS = ("environ", "environb", "getenv", "getenvb", "putenv", "unsetenv")
-# 読んでよい名前（AC-02 (iv)。PWD は LD-71 の (5)〔保存先の決定で呼び出し元の bash の論理パスを読む〕、CLAUDE_CODE_REMOTE は
-# LD-112 の (5)〔B01 がクラウドのセッションを SURFACE_UNSUPPORTED で止める〕で足した）
+# 読んでよい名前（PWD は保存先の決定で呼び出し元の bash の論理パスを読むため、CLAUDE_CODE_REMOTE は B01 がクラウドの
+# セッションを SURFACE_UNSUPPORTED で止めるために足した）
 READ_ALLOWED = ("HOME", "USERPROFILE", "PATH", "SYSTEMROOT", "WINDIR", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT",
                 "PWD", "CLAUDE_CODE_REMOTE")
 HOOK_ONLY_ALLOWED = ("CLAUDE_PLUGIN_ROOT",)
@@ -85,7 +85,7 @@ CLI_INJECTION = re.compile(r"--(now|time|clock|today|date|tz|timezone|seed|rando
                            r"http-fetch|fetch|proxy|home|home-base|state|state-dir|data-dir|work-dir|deps|monotonic|"
                            r"sleep|python|env-file)(=.*)?")
 
-# 依存の向き（2.2）: 読んでよいローカルのパッケージ
+# 依存の向き: 読んでよいローカルのパッケージ
 DEPENDENCY_LIMITS = {"core": ("core",), "hooks": ("core", "hooks"), "checks": ("core", "checks")}
 
 # Python 3.9 には sys.stdlib_module_names が無い。そのときの最小の一覧（この配布物が使ってよい標準ライブラリ）
@@ -188,7 +188,7 @@ def _keywords(call):
     return dict((keyword.arg, keyword.value) for keyword in call.keywords if keyword.arg is not None)
 
 
-# ---- 1. ネットワーク（AC-02 (iii)・INV-39）----
+# ---- 1. ネットワーク ----
 
 def _network_modules(module, names):
     found = []
@@ -214,7 +214,7 @@ def check_network(root=None):
                 continue
             for name in _network_modules(module, names):
                 if not allowed:
-                    problems.append(_v(source, node, "ast.network", "ネットワークの API（%s）を import している。使ってよいのは probe_net・intel_net・refresh_net だけ（INV-39）" % name))
+                    problems.append(_v(source, node, "ast.network", "ネットワークの API（%s）を import している。使ってよいのは probe_net・intel_net・refresh_net だけ" % name))
         for node in ast.walk(source.tree):
             if isinstance(node, ast.Attribute) and node.attr in TLS_OFF_ATTRS:
                 problems.append(_v(source, node, "ast.tls", "TLS の検証を外す記述（%s）" % node.attr))
@@ -245,7 +245,7 @@ def _netpolicy_methods(source):
     return [distribution.violation(source.rel, 0, "ast.method", "core/netpolicy に METHODS の定数が無い")]
 
 
-# ---- 2. 環境変数（AC-02 (iv)・2.1 の 5）----
+# ---- 2. 環境変数 ----
 
 def _tuple_constant(tree, name):
     for node in tree.body:
@@ -278,11 +278,11 @@ def check_environ(root=None):
                 if node is None:
                     problems.append(distribution.violation(source.rel, 0, "ast.environ_names", "%s の定数が無い" % name))
                 elif values is None or sorted(values) != sorted(expected):
-                    problems.append(_v(source, node, "ast.environ_names", "%s は %s だけにする（AC-02 (iv)）" % (name, "・".join(expected))))
+                    problems.append(_v(source, node, "ast.environ_names", "%s は %s だけにする" % (name, "・".join(expected))))
     return problems
 
 
-# ---- 3. 書き込み（AC-02 (v)・2.1 の 6）----
+# ---- 3. 書き込み ----
 
 def _open_mode(call):
     """open の mode（文字列）。省略は "r"。決められなければ None"""
@@ -349,7 +349,7 @@ def check_writes(root=None):
     return problems
 
 
-# ---- 4. 使わない呼び出し（AC-02 (vi)・2.1 の 10）----
+# ---- 4. 使わない呼び出し ----
 
 def check_forbidden(root=None):
     root = distribution.pin(root)
@@ -361,7 +361,7 @@ def check_forbidden(root=None):
             if getattr(node, "level", 0):
                 continue
             if module.split(".")[0] in FORBIDDEN_MODULES:
-                problems.append(_v(source, node, "ast.forbidden", "使わないモジュール（%s）を import している（2.1 の 10）" % module))
+                problems.append(_v(source, node, "ast.forbidden", "使わないモジュール（%s）を import している" % module))
         for node in ast.walk(source.tree):
             if isinstance(node, ast.Call):
                 name = _dotted(node.func) or ""
@@ -386,7 +386,7 @@ def _dedupe(problems):
     return result
 
 
-# ---- 5. subprocess（AC-02 (vi)(vii)・2.1 の 7・SC-9）----
+# ---- 5. subprocess ----
 
 def _is_string_command(node):
     if isinstance(node, (ast.JoinedStr,)) or _str_const(node) is not None:
@@ -449,7 +449,7 @@ def check_subprocess(root=None):
     return problems
 
 
-# ---- 6. 先頭の UTF-8 の再構成（AC-55・2.1 の 2）----
+# ---- 6. 先頭の UTF-8 の再構成 ----
 
 def _is_reconfigure(statement, stream):
     if not isinstance(statement, ast.Expr) or not isinstance(statement.value, ast.Call):
@@ -503,7 +503,7 @@ def check_head(root=None):
     return problems
 
 
-# ---- 7. 読み込み先（SC-16・AC-55・2.1 の 1・3・2.2）----
+# ---- 7. 読み込み先 ----
 
 def _test_local_names(root):
     """tests/ の直下のモジュール名と、__init__.py を持つフォルダの名前（試験の部品）"""
@@ -610,9 +610,9 @@ def check_imports(root=None):
                 graph.setdefault(package, {}).setdefault(top, node.lineno)
                 limits = DEPENDENCY_LIMITS.get(package)
                 if limits is not None and top not in limits:
-                    problems.append(_v(source, node, "ast.dependency", "%s は %s を import しない（2.2 の依存の向き）" % (package, top)))
+                    problems.append(_v(source, node, "ast.dependency", "%s は %s を import しない（依存の向き）" % (package, top)))
                 if source.script_rel == "hooks/guard.py" and top != "core":
-                    problems.append(_v(source, node, "ast.dependency", "hooks/guard.py は core だけを使う（2.2）"))
+                    problems.append(_v(source, node, "ast.dependency", "hooks/guard.py は core だけを使う"))
         changes = _sys_path_changes(source.tree)
         is_entry = source.script_rel in ENTRY_FILES
         for node, form, elements in changes:
@@ -626,7 +626,7 @@ def check_imports(root=None):
             first = _first_local_import(source.tree)
             prepends = [node for node, form, _elements in changes if form == "prepend" and node in source.tree.body]
             if not prepends:
-                problems.append(distribution.violation(source.rel, 0, "ast.sys_path", "入口で sys.path[:0] = [<scripts の実体パス>] が無い（SC-16）"))
+                problems.append(distribution.violation(source.rel, 0, "ast.sys_path", "入口で sys.path[:0] = [<scripts の実体パス>] が無い"))
             elif first is not None and prepends[0].lineno > first.lineno:
                 problems.append(_v(source, first, "ast.sys_path", "読み込み先を固定する前に scripts のパッケージを import している"))
         guard = _main_guard(source.tree)
@@ -637,7 +637,7 @@ def check_imports(root=None):
 
 
 def _cycles(graph):
-    """パッケージの間の循環（2.2）。循環ごとに 1 件"""
+    """パッケージの間の循環。循環ごとに 1 件"""
     problems = []
     reported = set()
     for start in sorted(graph):
@@ -650,13 +650,13 @@ def _cycles(graph):
                     key = frozenset(cycle)
                     if key not in reported:
                         reported.add(key)
-                        problems.append(distribution.violation(SCRIPTS + start, 0, "ast.cycle", "パッケージの循環: %s（2.2）" % " → ".join(cycle)))
+                        problems.append(distribution.violation(SCRIPTS + start, 0, "ast.cycle", "パッケージの循環: %s" % " → ".join(cycle)))
                 elif nxt not in path and len(path) < len(graph) + 1:
                     stack.append((nxt, path + [nxt]))
     return problems
 
 
-# ---- 8. encoding（AC-55・2.1 の 6・7）----
+# ---- 8. encoding ----
 
 def _bytes_mode(call):
     """子プロセスの出力をバイト列で受ける呼び出しか（テキストのモードの引数〔TEXT_MODE_KEYWORDS〕を渡さない。位置の引数は命令の
@@ -711,7 +711,7 @@ def check_encoding(root=None):
     return problems
 
 
-# ---- 9. CLI の注入口（AC-02 (iv)・2.1 の 9）----
+# ---- 9. CLI の注入口 ----
 
 def check_cli(root=None):
     root = distribution.pin(root)

@@ -94,15 +94,15 @@
 | ID | 名称 | 説明（本プラグインの整理） | — | IPA 項目 | 観点 |
 |---|---|---|---|---|---|
 | A01:2025 | Broken Access Control | 認可の欠落・不備。本資産では認可の観点のほか、CSRF とパス・トラバーサル、開放リダイレクト（CWE-601 は A01 の対応 CWE の一覧にある。2026-11-23 に確認）も対応付けている（本資産の整理） | — | IPA-ASW-11・IPA-ASW-6・IPA-ASW-3 | VP-ASW-11・VP-ASW-06・VP-ASW-03・VP-ST-02・VP-ST-03・VP-INC-FW-02・VP-INC-FW-07・VP-INC-CF-03・VP-INC-CF-05・VP-INC-AI-02・VP-INC-AI-06 |
-| A02:2025 | Security Misconfiguration | 設定の不備。仕様書 8.2 は設定監査 P1 の ③（IaC・コンテナ）と ④（Web サーバと TLS）をここへ対応付けている | — | IPA-20・IPA-TLS・IPA-ASW-9 | VP-CFG-01・VP-CFG-02・VP-CFG-03・VP-CFG-04・VP-CFG-05・VP-ASW-09・VP-TLS-01・VP-TLS-02・VP-TLS-03・VP-TLS-04・VP-INC-FW-03・VP-INC-FW-05・VP-INC-CF-04・VP-INC-CF-06・VP-INC-SC-12・VP-INC-JP-03・VP-INC-JP-06 |
-| A03:2025 | Software Supply Chain Failures | 依存・CI/CD・配布物の失敗。仕様書 8.2 は設定監査 P1 の ②（CI/CD）をここへ対応付けている | — | IPA-ASW-10-(ii)・IPA-20-04・IPA-20-09 | VP-INC-SC-01・VP-INC-SC-02・VP-INC-SC-03・VP-INC-SC-04・VP-INC-SC-05・VP-INC-SC-06・VP-INC-SC-07・VP-INC-SC-08・VP-INC-SC-09・VP-INC-SC-13・VP-INC-FW-01・VP-INC-FW-06・VP-INC-AI-03・VP-INC-ED-01・VP-CFG-06 |
-| A04:2025 | Cryptographic Failures | 暗号の失敗。本資産ではパスワードの保存方式を対応付けている（TLS の設定は仕様書 8.2 に従い A02 へ） | — | IPA-ASW-2.5 | VP-INC-CF-07 |
+| A02:2025 | Security Misconfiguration | 設定の不備。本プラグインは設定監査 P1 の ③（IaC・コンテナ）と ④（Web サーバと TLS）をここへ対応付けている | — | IPA-20・IPA-TLS・IPA-ASW-9 | VP-CFG-01・VP-CFG-02・VP-CFG-03・VP-CFG-04・VP-CFG-05・VP-ASW-09・VP-TLS-01・VP-TLS-02・VP-TLS-03・VP-TLS-04・VP-INC-FW-03・VP-INC-FW-05・VP-INC-CF-04・VP-INC-CF-06・VP-INC-SC-12・VP-INC-JP-03・VP-INC-JP-06 |
+| A03:2025 | Software Supply Chain Failures | 依存・CI/CD・配布物の失敗。本プラグインは設定監査 P1 の ②（CI/CD）をここへ対応付けている | — | IPA-ASW-10-(ii)・IPA-20-04・IPA-20-09 | VP-INC-SC-01・VP-INC-SC-02・VP-INC-SC-03・VP-INC-SC-04・VP-INC-SC-05・VP-INC-SC-06・VP-INC-SC-07・VP-INC-SC-08・VP-INC-SC-09・VP-INC-SC-13・VP-INC-FW-01・VP-INC-FW-06・VP-INC-AI-03・VP-INC-ED-01・VP-CFG-06 |
+| A04:2025 | Cryptographic Failures | 暗号の失敗。本資産ではパスワードの保存方式を対応付けている（TLS の設定は設定監査 P1 の ④ として A02 へ） | — | IPA-ASW-2.5 | VP-INC-CF-07 |
 | A05:2025 | Injection | 注入。SQL・OS コマンド・XSS・HTTP ヘッダ・メールヘッダと、ワークフローの式の展開を対応付けている（本資産の整理） | — | IPA-ASW-1・IPA-ASW-2・IPA-ASW-5・IPA-ASW-7・IPA-ASW-8・IPA-SQL | VP-ASW-01・VP-ASW-02・VP-ASW-05・VP-ASW-07・VP-ASW-08・VP-SQL-01・VP-INC-SC-03・VP-INC-AI-01・VP-INC-AI-07 |
 | A06:2025 | Insecure Design | 設計の不備。0.1.0 で主に扱う観点は少ない（発行経路の信頼境界・LLM の権限の分離は事案の調査の対応付け） | — | — | VP-INC-AI-01 |
 | A07:2025 | Authentication Failures | 認証の失敗。認証・セッション・MFA・試行の制限を対応付けている | — | IPA-ASW-4・IPA-ASW-11-(i) | VP-ASW-04・VP-ASW-11・VP-INC-SC-05・VP-INC-CF-01・VP-INC-CF-02・VP-INC-CF-08・VP-INC-CF-09・VP-INC-JP-01・VP-INC-JP-02・VP-INC-JP-05・VP-INC-ED-02・VP-INC-ED-03・VP-INC-AI-04 |
 | A08:2025 | Software or Data Integrity Failures | ソフトウェアやデータの完全性の失敗。配布物と更新の検証・キャッシュの汚染・デシリアライズを対応付けている | — | — | VP-INC-SC-04・VP-INC-SC-09・VP-INC-SC-10・VP-INC-SC-11・VP-INC-SC-13・VP-INC-FW-04・VP-INC-AI-05・VP-CFG-06 |
 | A09:2025 | Security Logging and Alerting Failures | ログと警告の失敗（2025-12-13 に「Logging & Alerting Failures」から改名）。ログの保全と監視を対応付けている | — | IPA-20-06・IPA-20-14 | VP-INC-JP-04・VP-INC-CF-08・VP-IPA20-06・VP-IPA20-14 |
-| A10:2025 | Mishandling of Exceptional Conditions | 例外条件の誤った扱い。全体は 0.1.x。エラー表示は設定監査 P1 で扱う（仕様書 8.2） | — | IPA-ASW-1-(iii)・IPA-20-05 | VP-LATER-06・VP-IPA20-05 |
+| A10:2025 | Mishandling of Exceptional Conditions | 例外条件の誤った扱い。全体は 0.1.x。エラー表示は設定監査 P1 で扱う | — | IPA-ASW-1-(iii)・IPA-20-05 | VP-LATER-06・VP-IPA20-05 |
 
 ## ASVS 5.0.0（章）
 
@@ -113,14 +113,14 @@
 | ASVS-V3 | Web Frontend Security | ブラウザ側の防御（章名に基づく） | — | IPA-ASW-5・IPA-ASW-9 | VP-ASW-05・VP-ASW-09・VP-CFG-04 |
 | ASVS-V4 | API and Web Service | API と Web サービス（章名に基づく）。API の観点は 0.2.0 の別枠 | — | — | VP-LATER-02 |
 | ASVS-V5 | File Handling | ファイルの扱い（章名に基づく） | — | IPA-ASW-3 | VP-ASW-03・VP-LATER-05 |
-| ASVS-V6 | Authentication | 認証。仕様書 8.2 が 0.1.0 の「セッションと認証の基本」の根拠に挙げる章 | — | IPA-ASW-11-(i)・IPA-ASW-2.5 | VP-ASW-11・VP-INC-CF-07・VP-INC-CF-08 |
-| ASVS-V7 | Session Management | セッション管理。仕様書 8.2 が 0.1.0 の「セッションと認証の基本」の根拠に挙げる章 | — | IPA-ASW-4 | VP-ASW-04 |
+| ASVS-V6 | Authentication | 認証。0.1.0 の「セッションと認証の基本」の根拠にする章 | — | IPA-ASW-11-(i)・IPA-ASW-2.5 | VP-ASW-11・VP-INC-CF-07・VP-INC-CF-08 |
+| ASVS-V7 | Session Management | セッション管理。0.1.0 の「セッションと認証の基本」の根拠にする章 | — | IPA-ASW-4 | VP-ASW-04 |
 | ASVS-V8 | Authorization | 認可（章名に基づく） | — | IPA-ASW-11-(ii) | VP-ASW-11・VP-ST-02・VP-INC-FW-02 |
-| ASVS-V9 | Self-contained Tokens | 自己完結型のトークン。0.2.0 の別枠（仕様書 8.2） | — | — | VP-LATER-03 |
-| ASVS-V10 | OAuth and OIDC | OAuth と OIDC。0.2.0 の別枠（仕様書 8.2） | — | — | VP-LATER-04 |
+| ASVS-V9 | Self-contained Tokens | 自己完結型のトークン。0.2.0 の別枠 | — | — | VP-LATER-03 |
+| ASVS-V10 | OAuth and OIDC | OAuth と OIDC。0.2.0 の別枠 | — | — | VP-LATER-04 |
 | ASVS-V11 | Cryptography | 暗号（章名に基づく）。0.1.0 の観点との対応付けは無い | — | — | — |
-| ASVS-V12 | Secure Communication | 安全な通信。仕様書 8.2 は設定監査 P1 の ④（Web サーバと TLS）をここへ対応付けている | — | IPA-TLS・IPA-20-07 | VP-TLS-01・VP-TLS-02・VP-TLS-03・VP-TLS-04・VP-IPA20-07・VP-CFG-04・VP-CFG-05 |
-| ASVS-V13 | Configuration | 構成。仕様書 8.2 は設定監査 P1 の ③（IaC・コンテナ）をここへ対応付けている | — | IPA-20 | VP-CFG-01・VP-CFG-02・VP-CFG-03・VP-INC-SC-11 |
+| ASVS-V12 | Secure Communication | 安全な通信。本プラグインは設定監査 P1 の ④（Web サーバと TLS）をここへ対応付けている | — | IPA-TLS・IPA-20-07 | VP-TLS-01・VP-TLS-02・VP-TLS-03・VP-TLS-04・VP-IPA20-07・VP-CFG-04・VP-CFG-05 |
+| ASVS-V13 | Configuration | 構成。本プラグインは設定監査 P1 の ③（IaC・コンテナ）をここへ対応付けている | — | IPA-20 | VP-CFG-01・VP-CFG-02・VP-CFG-03・VP-INC-SC-11 |
 | ASVS-V14 | Data Protection | データの保護（章名に基づく）。0.1.0 の観点との対応付けは無い | — | — | — |
 | ASVS-V15 | Secure Coding and Architecture | 安全なコーディングとアーキテクチャ（章名に基づく）。0.1.0 の観点との対応付けは無い | — | — | — |
 | ASVS-V16 | Security Logging and Error Handling | ログとエラーの扱い（章名に基づく） | — | IPA-ASW-1-(iii)・IPA-20-05・IPA-20-06・IPA-20-14 | VP-IPA20-05・VP-IPA20-06・VP-IPA20-14・VP-INC-JP-04 |
@@ -176,7 +176,7 @@
 
 ## 届出状況の付表 2（書誌だけ）
 
-付表 2 の分類と深刻度の表は持たない（表の一括の転載にあたるため。U25・LD-134）。分類の名前は ipa_crosswalk と CWE の ipa_items に自前の対応として持つ。深刻度は原典で確かめる。出典: IPA「ソフトウェア等の脆弱性関連情報に関する届出状況［2026 年第 3 四半期（7 月〜9 月）］」（2026 年第 3 四半期（公開 2026-10-22）。https://www.ipa.go.jp/security/reports/vuln/software/2026q3.html）
+付表 2 の分類と深刻度の表は持たない（表の一括の転載にあたるため）。分類の名前は ipa_crosswalk と CWE の ipa_items に自前の対応として持つ。深刻度は原典で確かめる。出典: IPA「ソフトウェア等の脆弱性関連情報に関する届出状況［2026 年第 3 四半期（7 月〜9 月）］」（2026 年第 3 四半期（公開 2026-10-22）。https://www.ipa.go.jp/security/reports/vuln/software/2026q3.html）
 ## 鮮度
 
 | 対象 | 版 | 層 | 次回確認の目安 | 出典 URL |

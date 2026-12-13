@@ -1,4 +1,4 @@
-"""lockfile の 3 形式の解析（B18 `intel lockfiles`）〔LD-37・取り決め 2.3〕。ネットワークを使わない〔INV-39〕。
+"""lockfile の 3 形式の解析（B18 `intel lockfiles`）。ネットワークを使わない。
 
 - requirements.txt: `name==version` の行（--hash の有無とも）だけを照会の対象にする。範囲の指定・-e・URL・VCS・path は
   照会せず「未照会」に数える。-r・-c が対象の中のファイルを指すときはそのファイルも読み、対象の外を指すときは「未照会」
@@ -7,7 +7,7 @@
   lockfileVersion が分からないファイルは全体を UNSUPPORTED_FORMAT にする
 - 4 形式目以降（yarn.lock・poetry.lock など）は OUT_OF_RELEASE_SCOPE（細目 lockfile_format）の「未確認」とし、黙って飛ばさない
 
-非公開・社内レジストリ・file・git・path・workspace の依存は送る一覧に入れない〔SC-10〕。取得元の URL は記録にも残さない
+非公開・社内レジストリ・file・git・path・workspace の依存は送る一覧に入れない。取得元の URL は記録にも残さない
 （認証情報を含み得る）。ファイルは呼び手が渡す read_file だけで読む（本番は core.safe_io のリンク非追従の読み取り）。
 """
 import sys
@@ -32,13 +32,13 @@ FORMAT_NPM = "package-lock"
 FORMAT_PNPM = "pnpm-lock"
 FORMAT_DEFERRED = "deferred"
 
-# 1 ファイルの上限（本モジュールで決定。取り決めの 0.3 に値が無い。超えたら UNSUPPORTED_FORMAT の too_large）
+# 1 ファイルの上限（本モジュールで決定。超えたら UNSUPPORTED_FORMAT の too_large）
 LOCKFILE_MAX_BYTES = 64 * 1024 * 1024
 REQUIREMENTS_MAX_DEPTH = 8
 LINE_MAX_CHARS = 8192
 MAX_LOCATIONS = 5
 
-# 0.1.x で扱う形式（見つけたら OUT_OF_RELEASE_SCOPE の細目 lockfile_format）〔LD-37・AC-51〕
+# 0.1.x で扱う形式（見つけたら OUT_OF_RELEASE_SCOPE の細目 lockfile_format）
 DEFERRED_LOCKFILES = {
     "yarn.lock": "yarn", "poetry.lock": "poetry", "uv.lock": "uv", "pipfile.lock": "pipenv", "pdm.lock": "pdm",
     "packages.lock.json": "nuget", "composer.lock": "composer", "gemfile.lock": "bundler", "cargo.lock": "cargo",

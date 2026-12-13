@@ -158,8 +158,10 @@ class StaticOnlyClasses(unittest.TestCase):
                 self.assertEqual(sorted(item), static_keys)
                 self.assertEqual((item["mode"], item["methods"], item["env_allowed"], item["confidence_ceiling"]), ("static_only", [], [], "追跡済み"))
                 self.assertTrue(knowledge.field("dynamic-classes", item, "static_only"))
-                self.assertIn("LD-134", item["reason"])
-        self.assertIn("U27", items["STATIC-SQLI"]["reason"])
+                # 理由の文は動的に確かめないことと、静的な再検査で判定することを示す（決定の番号は配布物の文に書かない）
+                self.assertIn("動的に確かめない", item["reason"])
+                self.assertIn("静的な再検査で判定する", item["reason"])
+        self.assertIn("参考のみの出典の検査の手順と重なる", items["STATIC-SQLI"]["reason"])
         self.assertEqual(items["STATIC-SQLI"]["viewpoints"], ["VP-ASW-01", "VP-SQL-01"])
         self.assertEqual(items["STATIC-PATH"]["viewpoints"], ["VP-ASW-03"])
         classes = judge._dynamic_classes()

@@ -1,23 +1,22 @@
-# 報告書 2 ファイルの生成（08-impl-contracts の 2.3・3.2 の B28・3.4・4.3、spec 7.4・7.5・8.3・8.5、付録 F の F-4・F-6・F-7・F-9、
-#   SC-12・SC-14・INV-11・INV-13・INV-19・INV-50、AC-16・AC-17・AC-29・AC-42・AC-43・AC-49・AC-50、LD-01・LD-10・LD-19・LD-27）
+# 報告書 2 ファイルの生成（B28）
 # - B28 `report render --run <R>`: 指摘台帳の今の状態・この実行の記録・作業フォルダの材料から、
 #   {対象フォルダ}/reports/{run_id}/summary.md（要約。共有しやすい形。コード・所在・再現手順を含めない。50 行以内）と
 #   detail.md（詳細。取扱注意。ヘッダ → 冒頭の注記 → 1 要約 → 2 実施概要 → 3 指摘一覧 → 4 指摘詳細 → 5 網羅の状況 →
 #   6 撤回・受容 → 7 付録）を作る。台帳は変えない（実行記録に report_rendered の出来事を 1 行足すだけ）
 # - 数値・ID・版・引用はスクリプトの出力（台帳・実行記録・登録簿と照合した記録・知識資産）だけを使う。総合判定の語を出さない。
-#   判定不能・未実施・未照合を「該当なし」「解消」と書かない（INV-13）。理由コードは詳細にだけ出し、一覧には先頭 1 件の短い表示
+#   判定不能・未実施・未照合を「該当なし」「解消」と書かない。理由コードは詳細にだけ出し、一覧には先頭 1 件の短い表示
 # - 固定文は fixed-texts.json の逐語（core/fixedtext）。対象由来・エージェント・利用者の文は mask.py で伏せてから、
-#   コードブロックに入れるか記号を逃がして埋め込む。書く前に 2 ファイルの全体をもう一度走査し、伏せ残しがあれば全体を伏せる（INV-11）
-# - 台帳か実行記録の連鎖が登録簿と一致しなければ検査不能（終了コード 12。INV-50）。報告書は書かない
-# - 次の手順: audit・retest は tree verify（B30）、report-only は session end（B31）〔3.4〕
+#   コードブロックに入れるか記号を逃がして埋め込む。書く前に 2 ファイルの全体をもう一度走査し、伏せ残しがあれば全体を伏せる
+# - 台帳か実行記録の連鎖が登録簿と一致しなければ検査不能（終了コード 12）。報告書は書かない
+# - 次の手順: audit・retest は tree verify（B30）、report-only は session end（B31）
 #
 # 読む材料（無い・読めないものは「記録なし」と書き、黙って省かない）:
 #   state.json（args・hook・attended）・登録簿と照合した scope.json・consent.json・runs/<R>/plan.json（scope の読み手を使う）・
 #   台帳（ledger.jsonl）と断片（evidence/。ハッシュを照合）・この実行の実行記録（ledger_ingest・retest_selected・
 #   acceptance_checked・probe_capability の出来事）・作業フォルダの tmp/ の preflight.json（B05）・inventory.json（B15）・
 #   intel-deps.json（B18）・intel-results.json（B19）・work.json（B16）・知識資産（観点表・出典一覧）と参照資料の鮮度
-#   （refresh/refresh_scan の freshness_summary。確認の目安を過ぎても止めない〔LD-27〕。点検の記録 last_checked は出さない）
-# - 取り込みの終わっていない packet（H-1。LD-131 の補いの (c)）: 発行済み（work.json）で実行記録に取り込みの終わり（ok か blocked）
+#   （refresh/refresh_scan の freshness_summary。確認の目安を過ぎても止めない。点検の記録 last_checked は出さない）
+# - 取り込みの終わっていない packet: 発行済み（work.json）で実行記録に取り込みの終わり（ok か blocked）
 #   が無い packet は、作業フォルダの packets/ の packet の観点とファイルを、上限の未判定（_limit_records）と同じ形で未判定にする
 #   （その段は SKIPPED〔取り込みの終わっていない packet〕、観点は「異常なし」にしない）。冒頭の注記に件数、詳細の冒頭に一覧を出す
 import sys
@@ -63,11 +62,11 @@ TMP_DOCS = {
     "work": ("work.json", "bb.work/1"),  # inventory/work.py の WORK_FILE・SCHEMA
 }
 
-# ---- 表示のラベル（内部の符号は日本語のラベルだけで出す〔F-7〕）----
+# ---- 表示のラベル（内部の符号は日本語のラベルだけで出す）----
 
 # 資産の区分の表示名（画面の区分の名〔scope/ask.py の選択肢の label〕にそろえる。company は self と同じ区分の名）
 ASSET_LABELS = {"self": "自分または自社の資産", "company": "自分または自社の資産", "customer": "受託開発先の顧客の資産"}
-# 顧客の資産の網羅の行（AC-48・LD-76 の (2)。audit と retest の両方。版を約束しない形）。detail の 5 部の 3 要素の影響は、一覧が
+# 顧客の資産の網羅の行（audit と retest の両方。版を約束しない形）。detail の 5 部の 3 要素の影響は、一覧が
 # null なので場面の文（retest は計画〔B14〕と同じ scope/consent.py の文、audit は下の文）
 CUSTOMER_DYNAMIC_LINE = "顧客の動的確認: 未対応"
 CUSTOMER_DYNAMIC_AUDIT_IMPACT = "動的確認を行わず、静的・依存・設定の診断だけを行う"
@@ -83,7 +82,7 @@ MODE_LABELS = {"audit": "診断（audit）", "retest": "再確認（retest）"}
 REPORT_ONLY_LABEL = "報告書の再生成（report-only）"
 EXPOSURE_LABELS = {"public_unauth": "公開・認証不要", "public_auth": "公開・認証あり", "internal": "内部", "unknown": "不明"}
 DATA_LABELS = {"personal": "個人情報", "credential": "認証情報", "payment": "決済", "other": "その他", "unknown": "不明"}
-# 本プラグインの基準の危険度（影響と前提条件。severity の base_risk。LD-134 の (1)。IPA の危険度の区分は使わない）
+# 本プラグインの基準の危険度（影響と前提条件。severity の base_risk。IPA の危険度の区分は使わない）
 BASE_RISK_LABELS = {"high": "高", "mid": "中", "low": "低"}
 STRICT_LABELS = {"exposure": "露出", "data_class": "扱うデータ"}
 VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ（版は未検証）", "unverifiable": "確認不能"}
@@ -141,20 +140,20 @@ FRESHNESS_LABELS.update({"viewpoints-seeds": "観点表の seed", "viewpoints-in
 
 # ---- 固定の文（固定文の ID を持たない、本モジュールの決まった言い回し）----
 
-HOOK_NOTE = "フック未稼働。書き込みは事後検出のみ"  # evidence/report-structure.md の 2 章・3.4 の 2
-TOOLS_TEXT = "併用ツールなし。静的レビューは AI の読解（手動レビュー相当）"  # F-6・spec 4.9
-CVSS_LEGEND = "この版は CVSS の自己評価を出しません"  # F-6・AC-49
-DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります"  # AC-17・masking.md
+HOOK_NOTE = "フック未稼働。書き込みは事後検出のみ"  # evidence/report-structure.md の 2 章
+TOOLS_TEXT = "併用ツールなし。静的レビューは AI の読解（手動レビュー相当）"
+CVSS_LEGEND = "この版は CVSS の自己評価を出しません"
+DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります"  # evidence/masking.md
 IMPACT_NOTE = "確かめていない影響は断定しません。業務への影響は、対象の利用者と扱うデータに照らして人が確かめてください"
 BENCH_NOTE = "観点ごとの誤検知率の実測（誤検知ベンチ）は、この報告書に含みません（ベンチ未測定として扱います）"
-MANUAL_NOTE = "手動確認の観点表を参照"  # AC-50・F-6
-OUT_OF_SCOPE_RESULT = "判定不能（範囲外）"  # spec 8.2 の P3・AC-50
+MANUAL_NOTE = "手動確認の観点表を参照"
+OUT_OF_SCOPE_RESULT = "判定不能（範囲外）"  # P3 の観点の結果
 NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
 DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
 PENDING_FILES_SHOWN = 10  # 詳細の冒頭の、取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
-# 出典とデータ源の IPA の資料の注記の頭（記録の規則 3。U25: IPA を参照した記述は資料名・IPA・URL と AI 要約の注記を表示する）
+# 出典とデータ源の IPA の資料の注記の頭（記録の規則 3: IPA を参照した記述は資料名・IPA・URL と AI 要約の注記を表示する）
 IPA_SOURCE_NOTE = "IPA の資料（資料名・URL は上の一覧）を基にした記述: "
-# 既知の侵害版の一覧が 0 件のときの注記（U26。0.1.0 は持ち主の判定で「使う」となった項目が無く、一覧は 0 件）
+# 既知の侵害版の一覧が 0 件のときの注記（0.1.0 は持ち主の判定で「使う」となった項目が無く、一覧は 0 件）
 COMPROMISED_EMPTY_NOTE = ("既知の侵害版の一覧: 0 件（この版は名前と版で照合する項目を持ちません。依存の勧告の照会〔OSV。悪性のパッケージの記録を含む〕は"
                           "別に行っており、0 件は侵害版が無いことを意味しません）")
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
@@ -245,7 +244,7 @@ def _asset_versions():
         if isinstance(doc.get("last_updated"), str) and doc["last_updated"]:
             text += "（%s）" % doc["last_updated"]
         if name == "compromised" and isinstance(doc.get("entries"), list):
-            text += "・%d 件" % len(doc["entries"])  # U26: 持ち主の判定で「使う」となった項目だけ（0 件のときは実施概要に注記）
+            text += "・%d 件" % len(doc["entries"])  # 持ち主の判定で「使う」となった項目だけ（0 件のときは実施概要に注記）
         out.append((label, text))
     return out
 
@@ -260,7 +259,7 @@ def _compromised_count():
 
 
 def pending_packets(deps, run_id, work, events):
-    """H-1 の (c): 取り込みの終わっていない packet（inventory/work.py の outstanding）と、その範囲。観点は packet のファイルの
+    """取り込みの終わっていない packet（inventory/work.py の outstanding）と、その範囲。観点は packet のファイルの
     viewpoint_ids（候補の観点を含む）、ファイルは packet の files のパス。packet のファイルを読めないときは、観点を None（報告書が
     その段の観点すべてで補う）、ファイルを作業の状態の files にする"""
     out = []
@@ -329,7 +328,7 @@ def collect(deps, run_id):
         "capability": run_log.capability_of(loaded),
         "tmp": tmp,
         "tmp_status": tmp_status,
-        # 取り込みの終わっていない packet（H-1 の (c)。作業の状態と実行記録の取り込みの出来事から）
+        # 取り込みの終わっていない packet（作業の状態と実行記録の取り込みの出来事から）
         "pending": pending_packets(deps, run_id, tmp["work"], loaded["events"]),
         "freshness": refresh_scan.freshness_summary(today),
         "viewpoints": knowledge.items("viewpoints"),
@@ -434,7 +433,7 @@ class Report(object):
         self.hook_confirmed = isinstance(hook, dict) and hook.get("status") == "confirmed"
         record = m["tmp"]["preflight"] or {}
         self.k_notes = [ft for ft in ("FT-K1", "FT-K2") if ft in (record.get("report_notes") or [])]
-        # 取り込みの終わっていない packet（H-1 の (c)。網羅の前に読む）
+        # 取り込みの終わっていない packet（網羅の前に読む）
         self.pending = [item for item in m.get("pending") or [] if isinstance(item, dict) and isinstance(item.get("id"), str)]
         self.coverage = self._coverage()
         self.customer = self._customer()
@@ -512,12 +511,12 @@ class Report(object):
             if area in limited_areas:
                 skips[area] = "limit_exceeded"
                 continue
-            # H-1 の (c): 取り込みの終わっていない packet のある段は「実施済み」としない（SKIPPED〔取り込みの終わっていない packet〕）
+            # 取り込みの終わっていない packet のある段は「実施済み」としない（SKIPPED〔取り込みの終わっていない packet〕）
             if area in pending_areas:
                 skips[area] = coverage.NOT_INGESTED
                 continue
             # 依存の段は、照会の失敗の記録（依存の packet の取り込みで足したもの）があれば「実施済み」としない
-            # （SKIPPED〔照会の失敗。影響 N 件〕。LD-74 の (1)）
+            # （SKIPPED〔照会の失敗。影響 N 件〕）
             failed = coverage.lookup_failed_area(records) if area == "deps" else None
             if failed is not None:
                 skips[area] = failed
@@ -533,7 +532,7 @@ class Report(object):
 
     def _limit_records(self, records, skips):
         """上限で止めた段（limit_exceeded）の観点すべてに、未判定の記録（limit_exceeded）を 1 件ずつ足した写しと、足した観点の
-        ID の集合（LD-79 の (5)）。同じ段のほかの packet が「異常なし」を記録していても、未完了の packet の分を黙って
+        ID の集合。同じ段のほかの packet が「異常なし」を記録していても、未完了の packet の分を黙って
         「異常なし」にしない（指摘ありは一部未判定、それ以外は未実施）。元の records は変えない"""
         limited = set(area for area, reason in skips.items() if reason == "limit_exceeded")
         if not limited:
@@ -547,7 +546,7 @@ class Report(object):
         return merged, added
 
     def _pending_records(self, records):
-        """H-1 の (c): 取り込みの終わっていない packet の観点（packet のファイルの viewpoint_ids。読めなければその段の観点すべて）に、
+        """取り込みの終わっていない packet の観点（packet のファイルの viewpoint_ids。読めなければその段の観点すべて）に、
         未判定の記録（not_ingested）を 1 件ずつ足した写しと、足した観点の ID の集合。同じ観点にほかの packet の「異常なし」が
         あっても、取り込んでいない packet の分を黙って「異常なし」にしない（_limit_records と同じ形。指摘ありは一部未判定、それ
         以外は未実施）。元の records は変えない"""
@@ -580,7 +579,7 @@ class Report(object):
             # 上限で止めた段の観点の未実施は、ほかの未判定の理由より上限を先に示す（「未実施（診断全体の上限で未完了）」）
             if row["viewpoint_id"] in limited and row["result"] == "not_performed" and "limit_exceeded" in blocked:
                 row["reason"] = "limit_exceeded"
-            # 取り込みの終わっていない packet の観点の未実施は、上限の次に先に示す（H-1 の (c)）
+            # 取り込みの終わっていない packet の観点の未実施は、上限の次に先に示す
             elif row["viewpoint_id"] in waiting and row["result"] == "not_performed" and coverage.NOT_INGESTED in blocked:
                 row["reason"] = coverage.NOT_INGESTED
         return {
@@ -719,7 +718,7 @@ class Report(object):
         return None
 
     def pending_line(self):
-        """H-1 の (c): 取り込みの終わっていない packet の注記（要約と詳細の冒頭。ファイルの所在は詳細の冒頭の一覧だけに出す）"""
+        """取り込みの終わっていない packet の注記（要約と詳細の冒頭。ファイルの所在は詳細の冒頭の一覧だけに出す）"""
         if not self.pending:
             return None
         return ("取り込みの終わっていない packet が %d 件あります（エージェントの結果を台帳に取り込む前に報告書を作りました）。"
@@ -1111,7 +1110,7 @@ class Report(object):
             "- 参照資料の版: " + _join("%s %s" % (label, mask.inline(text)) for label, text in m["asset_versions"]),
             "- " + self.freshness_line() + freshness_breakdown(m["freshness"]),
         ]
-        # U26: 侵害版の一覧が 0 件のとき、依存を診断した実行では 0 件の意味を添える（依存の勧告の照会は別に働く）
+        # 侵害版の一覧が 0 件のとき、依存を診断した実行では 0 件の意味を添える（依存の勧告の照会は別に働く）
         deps_run = "deps" in (m["args"].get("areas") or []) or isinstance(m["tmp"]["intel_results"], dict)
         if m.get("compromised_count") == 0 and deps_run:
             lines.append("- " + COMPROMISED_EMPTY_NOTE)
@@ -1498,7 +1497,7 @@ class Report(object):
         finding = view["finding"]
         lines = ["### %s %s" % (view["id"], mask.inline(finding["title"])), ""] + self.heading_rows(view)
         viewpoint = view["viewpoint"]
-        # 出典の注記（記録の規則 3。U25）: 観点の出典の表示（資料名・提供者・AI 要約か加工の旨）と原典の URL
+        # 出典の注記（記録の規則 3）: 観点の出典の表示（資料名・提供者・AI 要約か加工の旨）と原典の URL
         attribution = viewpoint.get("attribution")
         if isinstance(attribution, str) and attribution:
             urls = [url for url in viewpoint.get("source_urls") or [] if isinstance(url, str) and url.startswith("https://")]
@@ -1537,7 +1536,7 @@ class Report(object):
     # ---- 網羅の状況 ----
 
     def customer_dynamic_lines(self):
-        """顧客の資産の網羅の行（AC-48・LD-76 の (2)）: 「顧客の動的確認: 未対応」・固定文 FT-M.customer・3 要素・理由コード。
+        """顧客の資産の網羅の行: 「顧客の動的確認: 未対応」・固定文 FT-M.customer・3 要素・理由コード。
         自分または自社の資産は空"""
         if self.m["asset_class"] != "customer":
             return []
@@ -1778,7 +1777,7 @@ class Report(object):
         return ids
 
     def source_lines(self):
-        """出典とデータ源（記録の規則 1〜3。U25）: 使った出典ごとに名称・提供者・版・確認日・URL を出し（表のセルは 40 字で切れるので
+        """出典とデータ源（記録の規則 1〜3）: 使った出典ごとに名称・提供者・版・確認日・URL を出し（表のセルは 40 字で切れるので
         1 件 1 行）、IPA の資料には AI 要約の注記（FT-C3）、各出典の表示の条件（sources.json の report_notice。CVSS・EPSS・GitHub
         Advisory・OSV・KEV・警察庁の統計など）を続ける"""
         by_id = dict((item.get("id"), item) for item in self.m["sources"] if isinstance(item, dict))
@@ -1942,7 +1941,7 @@ def render(deps, run_id):
         % (facts["findings"], facts["waiting"], facts["tentative"], facts["indeterminate"], report.coverage_line("一覧は詳細の冒頭の注記と 5 部")),
     ]
     if report.pending:
-        # H-1 の (c): 取り込みの終わっていない packet の範囲を未判定として出したこと（「異常なし」に数えていない）
+        # 取り込みの終わっていない packet の範囲を未判定として出したこと（「異常なし」に数えていない）
         display.append("取り込みの終わっていない packet %d 件（%s）は、結果を台帳に取り込んでいないため、その範囲を未判定として"
                        "報告書に出しました（「異常なし」に数えていません）" % (len(report.pending), _join(item["id"] for item in report.pending)))
     if report.customer:

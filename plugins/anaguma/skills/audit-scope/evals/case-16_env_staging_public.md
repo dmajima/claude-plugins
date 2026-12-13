@@ -62,11 +62,11 @@
 - `case-15_env_local.md`（ループバックは質問なし）
 - 関連する試験: `test_scope_flow.EnvRegistration.test_staging_questions_and_ownership`, `test_scope_flow.EnvRegistration.test_condition_not_yes_is_production`, `test_scope_flow.EnvRegistration.test_production_host_and_bad_url_are_not_registered`, `test_scope_ownership.TokenCommand.test_public_env_gets_five_line_token`, `test_scope_ownership.OwnershipTable.test_ac10_mode_rows`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows`, `test_scope_consent.ConsentCommands.test_one_retry_then_consent_missing`, `test_scope_next.EnvRegistrationNext.test_env_next_rows`, `test_scope_next.RetestShowNext.test_show_rows`, `test_l2_ownership.WellKnownToken.test_ac10_token_rows`, `test_l2_ownership.IssuedTokenFlow.test_ac10_issued_token_through_flow`, `test_scope_version_source.VersionSourceFlow.test_ld70_staging_saved_after_questions`, `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`, `test_scope_version_source.VersionSourceFlow.test_ld70_draft_revalidated`, `test_scope_version_source.VersionSourceInput.test_ld70_input_rows`
   - `test_scope_consent.ConsentInputTable.test_ac09_input_rows`: 検証環境の行
-  - `test_scope_next.EnvRegistrationNext.test_env_next_rows`: 「環境の条件」が「はい」以外（本番相当）では B12 の next に承諾の雛形と所有確認のトークンを出さない（LD-58 の (2)）
-  - `test_scope_next.RetestShowNext.test_show_rows`: 承諾の無い・期限切れの登録済みの環境で、B07 が consent template を出す（行 next-s02・next-s03。LD-58 の (4)）
+  - `test_scope_next.EnvRegistrationNext.test_env_next_rows`: 「環境の条件」が「はい」以外（本番相当）では B12 の next に承諾の雛形と所有確認のトークンを出さない
+  - `test_scope_next.RetestShowNext.test_show_rows`: 承諾の無い・期限切れの登録済みの環境で、B07 が consent template を出す（行 next-s02・next-s03）
   - `test_l2_ownership.WellKnownToken.test_ac10_token_rows`: トークンの有効な条件（L2）
   - `test_l2_ownership.IssuedTokenFlow.test_ac10_issued_token_through_flow`: 発行したトークンの通し（L2）
-  - `test_scope_version_source.VersionSourceFlow.test_ld70_staging_saved_after_questions`: 公開の宛先の版の取り方は下書きに持ち、登録の質問の後の環境に入る（変種。LD-70）
-  - `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`: 版の取り方の形が違えば、公開の宛先でも下書きを作らず登録しない（変種。LD-70）
-  - `test_scope_version_source.VersionSourceFlow.test_ld70_draft_revalidated`: 登録の途中で下書きの版の取り方を書き換えると登録しない（LD-70）
-  - `test_scope_version_source.VersionSourceInput.test_ld70_input_rows`: 版の取り方の欄の正常・不正の表（LD-70）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_staging_saved_after_questions`: 公開の宛先の版の取り方は下書きに持ち、登録の質問の後の環境に入る（変種）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_invalid_not_registered`: 版の取り方の形が違えば、公開の宛先でも下書きを作らず登録しない（変種）
+  - `test_scope_version_source.VersionSourceFlow.test_ld70_draft_revalidated`: 登録の途中で下書きの版の取り方を書き換えると登録しない
+  - `test_scope_version_source.VersionSourceInput.test_ld70_input_rows`: 版の取り方の欄の正常・不正の表

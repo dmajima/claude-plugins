@@ -1,10 +1,10 @@
 # 知識資産の JSON の項目（schema）
 
-`knowledge/` の JSON の欄の名前と構造の定義。資産を読むスクリプト（`../scripts/core/knowledge.py`・`../scripts/checks/knowledge_lint.py`）は、この文書の欄に合わせる（この文書が欄の正本）。実装の取り決め（5.14）の論理名との対応は、末尾の表のとおり。確認の間隔・期限切れの扱い・更新の手順は `maintenance.md` にある。
+`knowledge/` の JSON の欄の名前と構造の定義。資産を読むスクリプト（`../scripts/core/knowledge.py`・`../scripts/checks/knowledge_lint.py`）は、この文書の欄に合わせる（この文書が欄の正本）。スクリプトの論理名との対応は、末尾の表のとおり。確認の間隔・期限切れの扱い・更新の手順は `maintenance.md` にある。
 
 ## 共通
 
-鮮度の 6 欄（`version`・`last_reviewed`・`next_review_due`・`source_urls`・`tier`・`review_interval_days`。AC-27 の lint の欄）は、配列の各項目（viewpoints.json の `items`、viewpoints-seeds.json の `seeds.items` と `seeds.file_items`、standards.json と compromised.json の `entries`、dynamic-classes.json の `classes` と `restrictions`、sources.json の `sources`）がすべて持つ。表の全体で 6 欄を持つものは `seeds`・`ipa_crosswalk`・`ipa_todokede_ref`・`ipa_10t_2026_tags`。sources の `version` は `version_checked` と同じ値。viewpoints-incidents.json の `incidents`・`incident_sources` と、standards.json の `families`・`ipa_crosswalk.rows` は表の行で 6 欄を持たず、鮮度はそれを引用する項目か表の全体の欄で管理する（確認日はすべて 2026-11-22）。
+鮮度の 6 欄（`version`・`last_reviewed`・`next_review_due`・`source_urls`・`tier`・`review_interval_days`。knowledge_lint が確かめる欄）は、配列の各項目（viewpoints.json の `items`、viewpoints-seeds.json の `seeds.items` と `seeds.file_items`、standards.json と compromised.json の `entries`、dynamic-classes.json の `classes` と `restrictions`、sources.json の `sources`）がすべて持つ。表の全体で 6 欄を持つものは `seeds`・`ipa_crosswalk`・`ipa_todokede_ref`・`ipa_10t_2026_tags`。sources の `version` は `version_checked` と同じ値。viewpoints-incidents.json の `incidents`・`incident_sources` と、standards.json の `families`・`ipa_crosswalk.rows` は表の行で 6 欄を持たず、鮮度はそれを引用する項目か表の全体の欄で管理する（確認日はすべて 2026-11-22）。
 
 | 欄 | 型 | 意味 |
 |---|---|---|
@@ -60,7 +60,7 @@
 
 | 欄 | 意味 |
 |---|---|
-| `seeds.title`・`languages_status`・`rules` | 題名・言語の確定の状況（LD-37・LD-51）・照合の規則（1 行ずつの re.search・一致は候補・値を載せない・テンプレートは seed の外 など） |
+| `seeds.title`・`languages_status`・`rules` | 題名・言語の確定の状況・照合の規則（1 行ずつの re.search・一致は候補・値を載せない・テンプレートは seed の外 など） |
 | `seeds.languages` | 言語（`python`・`javascript`・`typescript`・`vue`・`csharp`。PHP は 0.1.0 の seed に入れない）ごとの `globs`（対象のファイル）・`uses_rules_of`（あわせて当てる言語の seed。typescript は javascript、vue は javascript と typescript）・`scan`（vue は script の中だけ）・`note` |
 | `seeds.items[]` | 言語の seed: `id`・`lang`（言語を 1 つ）・`pattern`（Python の re）・`flags`（`i` なら大文字と小文字を区別しない）・`viewpoints`・`hint`（兆候）・`fp_note`（誤検知の例）と鮮度の 6 欄 |
 | `seeds.file_items[]` | 言語に依存しない seed: `id`・`kind`（`secret` 秘密の形、`config` 設定ファイルの兆候）・`globs`（当てるファイル）・`pattern`・`flags`・`viewpoints`・`hint`・`fp_note` と鮮度の 6 欄 |
@@ -77,14 +77,14 @@
 | `top25_2025_rank`・`kev_top_counts` | CWE Top 25（2025）の順位と、KEV の追加の多い CWE の年ごとの件数（調査の集計） |
 | `ipa_items`・`viewpoints` | 対応する IPA 項目と観点 |
 | `url` | 基準の頁（CWE は定義ページの決まった形で組み立てた URL。個別には開いて確かめていない。CWE-601 だけは 2026-11-23 に確認済み） |
-| `ipa_crosswalk`・`ipa_todokede_ref` | IPA 項目の対応表（届出の分類は名前だけで、深刻度は持たない）と、届出状況の付表 2 の書誌（深刻度の表は持たない。LD-134） |
+| `ipa_crosswalk`・`ipa_todokede_ref` | IPA 項目の対応表（届出の分類は名前だけで、深刻度は持たない）と、届出状況の付表 2 の書誌（深刻度の表は持たない） |
 
 ## compromised.json
 
 | 欄 | 意味 |
 |---|---|
 | `matching_rules` | 照合の規則（`adopted_only`・完全一致・可変のタグ・照会の結果・lockfile） |
-| `entries[].adoption` | 持ち主の判定（`verdict` は `use` だけ・`decided` は判定の日）。判定で「使う」となった項目だけを置く（U26。knowledge_lint が確かめる） |
+| `entries[].adoption` | 持ち主の判定（`verdict` は `use` だけ・`decided` は判定の日）。判定で「使う」となった項目だけを置く（knowledge_lint が確かめる） |
 | `entries[].id`・`name`・`ecosystem`・`package` | ID（`CMP-<番号>`）・名前・エコシステム（`npm`・`pypi`・`github-actions`・`github-release`・`docker-hub`・`vscode-extension`・`os-package`・`multiple` など）・パッケージ（照合に使う名前） |
 | `summary`・`incident` | 要旨と、事案の ID（viewpoints-incidents.json の `incidents`） |
 | `ref_type` | `version` か `mutable_tag`（可変のタグ） |
@@ -102,7 +102,7 @@
 
 | 欄 | 意味 |
 |---|---|
-| `spec_basis`・`modes` | 根拠の仕様書の節と、`passive`（応答の観察）・`active`（入力値を GET で送る。検証環境だけ）・`static_only`（動的に確かめない） |
+| `spec_basis`・`modes` | クラス表の根拠（本プラグインの方針）と、`passive`（応答の観察）・`active`（入力値を GET で送る。検証環境だけ）・`static_only`（動的に確かめない） |
 | `common_preconditions` | 動的確認の共通の前提（文字列の配列） |
 | `restrictions` | 制約の根拠（`DYN-R-<番号>`。本プラグインの方針と事業者の方針〔参考のみ〕・法令） |
 | `classes[].id`・`title`・`mode` | クラスの ID（`DYN-P-`・`DYN-A-`・`STATIC-` で始まる）・題名・`modes` のどれか |
@@ -110,7 +110,7 @@
 | `viewpoints`・`source_ids`・`ipa_derived`・`attribution` | 対応する観点・出典の ID・IPA 由来か・出典の表示（確かめ方は本プラグインの整理） |
 | `observes`・`side_effects` | 観察すること（入力値の例は持たない）と副作用 |
 | `production` | 本番の扱い（本番には送らない） |
-| `extra_conditions` | 追加の条件（例: 認可の確認の legal の 6 条件） |
+| `extra_conditions` | 追加の条件（例: 認可の確認の 法務の 6 条件） |
 | `reason`・`retest_handling` | static_only の理由と retest での扱い |
 | `if_dynamic_unavailable`・`confidence_ceiling` | 動的確認ができないときの扱いと確度の上限 |
 
@@ -133,16 +133,16 @@
 | `report_notice` | 報告書の「出典とデータ源」に出す出典の表示（CVSS・EPSS・GitHub Advisory・OSV・KEV・警察庁の統計。IPA の資料は AI 要約の注記を報告書が足す） |
 | `affects` | 影響する参照（資産のファイルや、本フォルダ以外の参照。参考のみ・不採用で使わない出典は空） |
 
-## 実装の取り決め（5.14）の論理名との対応
+## スクリプトの論理名との対応
 
-5.14 の欄は論理名で、本フォルダの欄への対応は `../scripts/core/knowledge.py` が持つ（LD-51）。「同名」は名前が同じ欄。
+スクリプトの一部は欄を論理名で呼ぶ。論理名から本フォルダの欄への対応は `../scripts/core/knowledge.py` が持つ。「同名」は名前が同じ欄。
 
-| 5.14 の配列 | 論理名 → 本フォルダの欄 |
+| 論理名の配列 | 論理名 → 本フォルダの欄 |
 |---|---|
-| 全資産（AC-27） | `version` → 同名・`checked_at` → `last_reviewed`・`next_check` → `next_review_due`・`source_url` → `source_urls`（配列）。lint の欄は `tier`・`review_interval_days` を加えた 6 欄。層の値 `multi_year` → `multiyear` |
-| viewpoints の `items[]` | `items[]`: `id` → 同名・`name` → `title`・`area` → `areas`（配列。`retest` を含む）・`method`（static・deps・config・regression）→ `means`（静的・依存・設定・回帰）・`cwe`・`owasp`・`asvs`・`ipa` → `basis` の同名の欄・`languages`・`p_level` → 同名・`in_release` → `release`（`0.1.0` が true に当たる。ほかの値の扱いは `values.release`）。`health_check` は対応させない（健康診断仕様は参考のみ。U25） |
+| 全資産 | `version` → 同名・`checked_at` → `last_reviewed`・`next_check` → `next_review_due`・`source_url` → `source_urls`（配列）。lint の欄は `tier`・`review_interval_days` を加えた 6 欄。層の値 `multi_year` → `multiyear` |
+| viewpoints の `items[]` | `items[]`: `id` → 同名・`name` → `title`・`area` → `areas`（配列。`retest` を含む）・`method`（static・deps・config・regression）→ `means`（静的・依存・設定・回帰）・`cwe`・`owasp`・`asvs`・`ipa` → `basis` の同名の欄・`languages`・`p_level` → 同名・`in_release` → `release`（`0.1.0` が true に当たる。ほかの値の扱いは `values.release`）。`health_check` は対応させない（健康診断仕様は参考のみ） |
 | viewpoints の `items[].seeds[]` | 観点の `seeds` は seed の ID の配列で、本体は viewpoints-seeds.json の `seeds.items[]`・`seeds.file_items[]`: `rule_id` → `id`・`language` → `lang`（`items` だけ。`file_items` は `kind` と `globs`）・`pattern`・`flags` → 同名・`note` → `hint`・`fp_note` |
 | standards の `items[]` | `entries[]`: `id`・`url` → 同名・`name` → `name_ja`（と `name_en`）・`summary` → `description` |
 | compromised の `items[]` | `entries[]`: `ecosystem` → 同名・`name` → `package`（`name` は表示名）・`versions` → `compromised_versions`・`compromised_range`・`advisory` → `identifiers`・`sources` → `primary_sources`・`checked_at` → `last_reviewed` |
-| dynamic-classes の `items[]` | `classes[]`: `class_id` → `id`・`method` → `methods`（配列）・`kind` → `mode`・`static_only` → `mode` が `static_only`・`env_allowed` → 同名・`derive` → 資産に欄は無い。`health_check` は対応させない（U25） |
-| sources の `items[]` | `sources[]`: `id`・`kind`・`url`・`extract`・`version`・`last_reviewed`・`last_checked`・`tier`・`auto_check` → 同名・`fetch` → `fetch_method`（`api_json` は `api`）・`interval_days` → `review_interval_days`。5.14 の `terms_ok` は使わず、根拠の確認と許容する用途（`use` ほか）に分けた（U25） |
+| dynamic-classes の `items[]` | `classes[]`: `class_id` → `id`・`method` → `methods`（配列）・`kind` → `mode`・`static_only` → `mode` が `static_only`・`env_allowed` → 同名・`derive` → 資産に欄は無い。`health_check` は対応させない |
+| sources の `items[]` | `sources[]`: `id`・`kind`・`url`・`extract`・`version`・`last_reviewed`・`last_checked`・`tier`・`auto_check` → 同名・`fetch` → `fetch_method`（`api_json` は `api`）・`interval_days` → `review_interval_days`。論理名の `terms_ok` は使わず、根拠の確認と許容する用途（`use` ほか）に分けた |

@@ -1,4 +1,4 @@
-# 封筒（08-impl-contracts の 2.5）の組み立てと出力
+# 封筒の組み立てと出力
 # 標準出力には 1 行の JSON を 1 個だけ出す（UTF-8・ensure_ascii=False）。標準エラーは人向けの短い行だけ
 # 封筒の文字列は秘匿の検査を通してから出す（sanitizer に report/mask の関数を渡す。core は report を import しない）
 import sys
@@ -95,7 +95,7 @@ def note(message):
 
 
 def bash_next(entry, rest, timeout_ms=None):
-    """next の Bash の命令（3.1 の許可形。ENTRY は B01 の data.entry の綴り）"""
+    """next の Bash の命令（許可形。ENTRY は B01 の data.entry の綴り）"""
     return {"tool": "Bash", "command": 'bash "%s" %s' % (entry, rest), "timeout_ms": timeout_ms}
 
 

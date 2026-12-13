@@ -70,7 +70,7 @@ class AllowlistFile(unittest.TestCase):
         # LD-129 の (4): Desktop の Code の面でモデルが自分で呼ぶ、画面の計画と締めくくりの表示だけの道具（vchecks/D の観測）
         self.assertEqual(self.data["progress_tools"], ["mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up"])
         self.assertEqual((self.data["observed"]["client_version"], self.data["observed"]["date"]), ("2.1.330", "2026-11-30"))
-        self.assertIn("vchecks/D/results.md", self.data["observed"]["source"])
+        self.assertIn("Desktop 6.28899.6", self.data["observed"]["source"])
         self.assertEqual(self.data["conditional"], {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills",
                                                     "AskUserQuestion": "ask_fields"})
         self.assertEqual(self.data["ask_denied_keys"], ["answers", "annotations"])

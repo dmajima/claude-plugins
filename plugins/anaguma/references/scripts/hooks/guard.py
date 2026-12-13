@@ -1,25 +1,25 @@
-# anaguma の診断区間のフックの python の段（08-impl-contracts の 3.3。起動は guard.sh だけが行う）
+# anaguma の診断区間のフックの python の段（起動は guard.sh だけが行う）
 #   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer> --sid <session_id> --env-flags <B・E・BE・空>
 #     [--remain <締め切りの残りの秒>]
 # 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
 # - answer: AskUserQuestion の PostToolUse。診断区間の中にあって、hook.jsonl に同じ tool_use_id の allow.ask があるときだけ回答を
-#   control/{sid}/answers/ に記録する（LD-86 の (1)・LD-95 の (2)。常に 0）
-# - window: 診断区間の中の判定（3.3 の 1〜10）。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
-#   python の段で診断区間の外にある（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する（LD-87 の (2)）。
+#   control/{sid}/answers/ に記録する（常に 0）
+# - window: 診断区間の中の判定。判定を control/{sid}/hook.jsonl に追記する（本文・命令の全文・環境変数は残さない）。
+#   python の段で診断区間の外にある（印が無い・壊れた・期限切れ）と分かり、封印があれば封印のモードで判定する。
 #   サブエージェント（入力の最上位に agent_id）の Read・Grep・Glob は、診断区間の中は対象と作業フォルダの下だけを通し、封印のモードでは
-#   agent_id のある呼び出しを道具によらず止める（H-2・L-1。LD-131 の補い）
-# - canary: 診断区間を始める前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して診断区間を始める。LD-43）。pending が
-#   当たったら、ENTRY の一致によらず control/{sid}/canary-seen/{プラグインのルートの SHA-256}.json も書く（LD-122 の (1)）
+#   agent_id のある呼び出しを道具によらず止める
+# - canary: 診断区間を始める前の自己確認。B02 を止めて control/{sid}/canary.json に記録する（B03 が照合して診断区間を始める）。pending が
+#   当たったら、ENTRY の一致によらず control/{sid}/canary-seen/{プラグインのルートの SHA-256}.json も書く
 # - シェルの道具は許可名の /2 の command_tools（core/surface.py の AllowTable）で扱う: 名前は Bash と PowerShell だけ（表に無い名前の
-#   シェルは表に無い道具と同じく止める）・tool_input の直下の鍵は input_keys の中だけ（LD-114 の (2)）
-# - 進捗の道具（許可名の progress_tools。LD-129 の (4)）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が許可名の progress_entrypoints
-#   （claude-desktop）のどれかと完全に同じときだけ、診断区間の中と封印のモードで通す。ほかの面では許可の一覧の外として止める（LD-133 の (A)・
-#   x20 の M3。同じ名前の別の MCP のサーバの道具を、Desktop でない面で通さない）
-# - 締め切り（LD-121 の (3)）: --remain の残りより 3 秒短い予算（起動からの monotonic）を超えたら、許可の記録・回答の記録・witness・
+#   シェルは表に無い道具と同じく止める）・tool_input の直下の鍵は input_keys の中だけ
+# - 進捗の道具（許可名の progress_tools）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が許可名の progress_entrypoints
+#   （claude-desktop）のどれかと完全に同じときだけ、診断区間の中と封印のモードで通す。ほかの面では許可の一覧の外として止める
+#   （同じ名前の別の MCP のサーバの道具を、Desktop でない面で通さない）
+# - 締め切り: --remain の残りより 3 秒短い予算（起動からの monotonic）を超えたら、許可の記録・回答の記録・witness・
 #   canary の記録を書かずに終える（診断区間の中は deny.deadline で止め、canary と回答の記録は書かずに通す）。判定の記録の行には判定に
-#   かかった時間（elapsed_ms）を残す（LD-121 の (5)）
+#   かかった時間（elapsed_ms）を残す
 # 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy・askbind と、綴りの判定の netspell と、
-# 面の表と許可名の /2 の読み方の surface と、表示の文の接頭辞の names だけ（起動を速くする。2.2）
+# 面の表と許可名の /2 の読み方の surface と、表示の文の接頭辞の names だけ（起動を速くする）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -63,19 +63,19 @@ from core import askbind, jsonio, names, netspell, paths, safe_io, schema, surfa
 INPUT_LIMIT = 262144
 DRAIN_LIMIT = 64 * 1024 * 1024
 ALLOWLIST_MAX_BYTES = 1024 * 1024
-# LD-95 の (2): 回答の記録の前に読む hook.jsonl の上限（1 行は 300 バイトほど。超えたら記録しない側に倒す）
+# 回答の記録の前に読む hook.jsonl の上限（1 行は 300 バイトほど。超えたら記録しない側に倒す）
 HOOK_LOG_MAX_BYTES = 16 * 1024 * 1024
 TIMEOUT_MAX_MS = 600000
-# hooks.json の段の印（BASH_ENV・ENV）。python の段が envpolicy.hook_env_flags で F・S・O・P を足す（LD-56 の (2)）
+# hooks.json の段の印（BASH_ENV・ENV）。python の段が envpolicy.hook_env_flags で F・S・O・P を足す
 ENV_FLAGS = ("", "B", "E", "BE")
 ENV_FLAGS_RE = re.compile(r"[BEXFSOP]{0,8}")
 PHASES = ("window", "canary", "answer")
 # シェルの道具（許可名の /2 の command_tools の名前。試験で表との一致を確かめる）と、その有効な conditional（command_tools の名前は
-# bb_forms。13-desktop-contracts の 2.2）
+# bb_forms）
 COMMAND_TOOLS = ("Bash", "PowerShell")
 CONDITIONAL_RULES = {"Bash": "bb_forms", "PowerShell": "bb_forms", "Write": "write_areas", "Agent": "agents", "Skill": "skills", "AskUserQuestion": "ask_fields"}
 ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
-# LD-121: guard.sh の締め切り（秒）と、python の予算を残りより短くする幅（秒）。--remain が無いときの残りは締め切り − 1 秒
+# guard.sh の締め切り（秒）と、python の予算を残りより短くする幅（秒）。--remain が無いときの残りは締め切り − 1 秒
 DEADLINE_S = 20
 BUDGET_MARGIN_S = 3
 REMAIN_MAX_S = 60
@@ -87,9 +87,9 @@ DENY_HEAD = names.DISPLAY_PREFIX + "診断区間の中なので止めました�
 # 中の呼び出しなら、スキルが理由文を示して実行を終える（orchestrator-audit の envelope.md の 2 章）ので、「そのまま進みます」とは
 # 書かない（言い過ぎない）。guard.sh の guard_deny の 1 行目も同じ末尾（試験で一致を確かめる）
 DENY_TAIL = "）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
-# 理由文（REASONS）は利用者にも読める短い説明だけにし、詳細は判定の記録（hook.jsonl）の符号に任せる。許可形の命令を書かない
-# （LD-56 の (1)）。モデルが呼び直しの形を知る必要がある止め（deny.agent_background。Agent の run_in_background の 1 つの欄の形。
-# スキルの文に既にある。LD-130 の (4)・LD-131 の (1)）だけ、その形を MODEL_HINTS の 2 行目に分けて書く
+# 理由文（REASONS）は利用者にも読める短い説明だけにし、詳細は判定の記録（hook.jsonl）の符号に任せる。許可形の命令を書かない。
+# モデルが呼び直しの形を知る必要がある止め（deny.agent_background。Agent の run_in_background の 1 つの欄の形。
+# スキルの文に既にある）だけ、その形を MODEL_HINTS の 2 行目に分けて書く
 REASONS = {
     "deny.input_limit": "フックの入力が上限（256 KiB）を超えています",
     "deny.parse_error": "フックの入力を読めません",
@@ -106,7 +106,7 @@ REASONS = {
     # references/safety/window.md と path_fields_ok の注記にあり、理由文には書かない
     "deny.network_path": "パスの欄が、ネットワークや装置の場所を指す綴りか、文字列ではありません",
     "deny.other_run": "診断区間を始めた実行と違う実行 ID の命令です",
-    # H-2（LD-131 の補い）: 理由文に場所の一覧や許可の形は書かない（LD-56 の (1)）
+    # 理由文に場所の一覧や許可の形は書かない
     "deny.agent_read_scope": "サブエージェントの読み取り（Read・Grep・Glob）のパスが、診断の対象と作業フォルダの外です（リンクの先が外のもの・"
                              "範囲を決められないものを含みます）",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
@@ -117,7 +117,7 @@ REASONS = {
     "deny.base_mismatch": "HOME と python の段のホーム側の基点が食い違っています",
     "deny.marker_missing": "python の段で診断区間の印を読み直せません",
     "deny.internal": "フックの判定で想定外の失敗がありました",
-    # LD-114 の (2)・LD-121（13-desktop-contracts の 4.9 の O2 が決める符号）
+    # シェルの道具の入力の欄の検査と、判定の締め切り
     "deny.input_keys": "シェルの道具の入力に、許可名の一覧（input_keys）の外の欄があります",
     "deny.deadline": "フックの判定が時間内に終わりませんでした",
 }
@@ -152,9 +152,9 @@ OUTSIDE_LINES = {
 # 封印と /clear の持ち越しで止めたときの 2 行目（guard.sh の guard_seal_deny・guard_clear_deny・guard_no_session と同じ）。新しい
 # セッションの作り方（CLI は起動し直し・Claude Desktop は新しい会話）だけを書き、解除の方法・命令は書かない
 NEW_SESSION_LINE = "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）"
-# LD-87 の (2): 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。解除の方法・命令は書かない）
+# 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。解除の方法・命令は書かない）
 SEAL_LINES = (names.DISPLAY_PREFIX + "診断の後のセッションのため止めました（封印）", NEW_SESSION_LINE)
-# LD-132 の補い（M-1 の (b)）: 診断区間の印も封印も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
+# 診断区間の印も封印も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
 # 持ち越しの記録（制御面の clear-handoff/ended）で止めたときの符号と 2 行の固定の文。判定は guard.sh の bash の段だけが行う（guard_clear_handoff・
 # guard_clear_deny。hook.jsonl には残らない）。文書と試験が使う。解除の方法・命令は書かない
 CLEAR_HANDOFF_CODE = "deny.clear_handoff"
@@ -165,21 +165,21 @@ CLEAR_HANDOFF_LINES = (
 # 封印のモードで通す bb.sh の命令（封印した実行の B31 だけ）
 SEAL_END_FORM_ID = "B31"
 
-# LD-88: パスの欄（ファイルシステムに触れる前に文字列だけで確かめる。Write の file_path は write_allowed が見る）
-# 範囲: head は先頭の綴りだけ（Read の file_path）、any は位置によらず（Grep の path・Glob の path と pattern。LD-94 の (1)。
+# パスの欄（ファイルシステムに触れる前に文字列だけで確かめる。Write の file_path は write_allowed が見る）
+# 範囲: head は先頭の綴りだけ（Read の file_path）、any は位置によらず（Grep の path・Glob の path と pattern。
 # Glob の展開・波括弧の中の綴りも、区切り 2 つと NT の名前空間の接頭辞の形で止める）
 PATH_FIELDS = {"Read": (("file_path", "head"),), "Grep": (("path", "any"),), "Glob": (("path", "any"), ("pattern", "any"))}
 # Windows の綴りでは / と \ を同じ区切りとして扱う（ほかの OS でも同じ規則で止める側に倒す）
 SEPARATORS = ("/", "\\")
 _DOUBLE_SEPARATOR = re.compile(r"[/\\][/\\]")
 _NT_PREFIX = re.compile(r"[/\\][?][?][/\\]")
-# LD-105 の (1)(3): Glob の pattern で、根の直下で引く部分にあれば止める文字（ワイルドカード・波括弧・逃がし・extglob の括弧。
-# @(…)・+(…)・!(…)・*(…)・?(…) は括弧で当たる）。LD-106 の (7): path と pattern をつないだ綴りの根の直下の部分にも当てる
+# Glob の pattern で、根の直下で引く部分にあれば止める文字（ワイルドカード・波括弧・逃がし・extglob の括弧。
+# @(…)・+(…)・!(…)・*(…)・?(…) は括弧で当たる）。path と pattern をつないだ綴りの根の直下の部分にも当てる
 GLOB_ROOT_SPECIAL = frozenset("*?[]{}()\\")
-# LD-105 の補い: Glob の pattern の逃がし（\ と次の 1 文字。Windows でない OS の glob の書き方）と、波括弧の入れ子の上限
+# Glob の pattern の逃がし（\ と次の 1 文字。Windows でない OS の glob の書き方）と、波括弧の入れ子の上限
 _GLOB_ESCAPE = re.compile(r"\\(.)", re.S)
 BRACE_DEPTH_MAX = 16
-# LD-98 の (1): JS の String.prototype.trim が先頭と末尾から除く文字（WhiteSpace と LineTerminator。Zs の全部・U+FEFF を含む）。
+# JS の String.prototype.trim が先頭と末尾から除く文字（WhiteSpace と LineTerminator。Zs の全部・U+FEFF を含む）。
 # Claude Code が道具の入力のパスを trim してから開く場合に、先頭の空白で先頭の綴りの検査を外させない
 JS_TRIM_CHARS = "".join(
     chr(code)
@@ -192,15 +192,14 @@ _MSYS_DRIVE = re.compile(r"/([A-Za-z])/(.*)", re.S)
 _DRIVE = re.compile(r"[A-Za-z]:/")
 _FOLD = dict((ord(ch), ord(ch) + 32) for ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 
-# 許可名の /2 の形（今の欄の形は /1 と同じ。command_tools・file_tools・check_form・progress_entrypoints を足した。13-desktop-contracts の
-# 2 章・LD-133 の (A)）
+# 許可名の /2 の形（今の欄の形は /1 と同じ。command_tools・file_tools・check_form・progress_entrypoints を足した）
 ALLOWLIST = surface.ALLOWLIST_SPEC
-# 進捗の道具を通すかを決めるフックの環境の変数（LD-133 の (A)）
+# 進捗の道具を通すかを決めるフックの環境の変数
 PROGRESS_ENV = "CLAUDE_CODE_ENTRYPOINT"
 
 
 class Decision(object):
-    """判定。exit_code は 0 か 2、code は 6.4 の符号、lines は標準エラーに出す理由文"""
+    """判定。exit_code は 0 か 2、code は判定の符号、lines は標準エラーに出す理由文"""
 
     def __init__(self, exit_code, code, lines=()):
         self.exit_code = exit_code
@@ -217,7 +216,7 @@ class AllowlistError(ValueError):
 
 
 class Allowlist(object):
-    """window-allowlist.json（5.11）。許可名 = fast_path + conditional のキー（+ 入口の値が progress_entrypoints のときだけ progress_tools）"""
+    """window-allowlist.json。許可名 = fast_path + conditional のキー（+ 入口の値が progress_entrypoints のときだけ progress_tools）"""
 
     def __init__(self, data):
         errors = schema.validate(data, ALLOWLIST)
@@ -229,16 +228,16 @@ class Allowlist(object):
         except surface.SurfaceError as exc:
             raise AllowlistError(exc.message)
         self.fast = tuple(data["fast_path"])
-        # LD-133 の (A)（x20 の M3）: 進捗の道具は、フックの環境の入口の値が progress_entrypoints のときだけ通す（progress_allowed）
+        # 進捗の道具は、フックの環境の入口の値が progress_entrypoints のときだけ通す（progress_allowed）
         self.progress = tuple(data["progress_tools"])
         self.conditional = dict(data["conditional"])
         self.always_deny = tuple(data["always_deny"])
         self.skills = tuple(data["skills"])
         self.agents = tuple(data["agents"])
         self.agent_input_keys = frozenset(data["agent_input_keys"])
-        # LD-86 の (2): AskUserQuestion の入力で止める欄（利用者の回答を入れる欄）
+        # AskUserQuestion の入力で止める欄（利用者の回答を入れる欄）
         self.ask_denied_keys = frozenset(data["ask_denied_keys"])
-        # LD-95 の (3): AskUserQuestion の入力で許可する欄（直下・問・選択肢）。回答の欄と重ならない
+        # AskUserQuestion の入力で許可する欄（直下・問・選択肢）。回答の欄と重ならない
         self.ask_input_keys = frozenset(data["ask_input_keys"])
         self.ask_question_keys = frozenset(data["ask_question_keys"])
         self.ask_option_keys = frozenset(data["ask_option_keys"])
@@ -256,7 +255,7 @@ class Allowlist(object):
                 raise AllowlistError("判定を持たない条件つきの道具です: " + name)
         if set(self.table.shell_names()) != set(COMMAND_TOOLS):
             raise AllowlistError("シェルの道具が command_tools の名前と違います")
-        # 許可名（fast_path・progress_tools・その場の有効な conditional の鍵。13-desktop-contracts の 2.2）
+        # 許可名（fast_path・progress_tools・その場の有効な conditional の鍵）
         self.names = frozenset(self.fast) | frozenset(self.progress) | frozenset(self.table.effective_conditional())
         if self.names & frozenset(self.always_deny):
             raise AllowlistError("常に止める道具が許可名にあります")
@@ -281,7 +280,7 @@ class Allowlist(object):
         return frozenset(self.table.shell_names())
 
     def progress_allowed(self, tool, env):
-        """LD-133 の (A): tool が進捗の道具で、フックの環境（env）の CLAUDE_CODE_ENTRYPOINT が progress_entrypoints のどれかと
+        """tool が進捗の道具で、フックの環境（env）の CLAUDE_CODE_ENTRYPOINT が progress_entrypoints のどれかと
         完全に同じか（無い・空・ほかの値は偽）"""
         env = env if isinstance(env, dict) else {}
         return tool in self.progress and self.table.progress_allowed(env.get(PROGRESS_ENV))
@@ -296,7 +295,7 @@ class Allowlist(object):
 
 
 class Budget(object):
-    """LD-121 の (3): guard.sh から渡された締め切りの残り（秒）より BUDGET_MARGIN_S 短い予算を、起動からの経過（monotonic）で測る。
+    """guard.sh から渡された締め切りの残り（秒）より BUDGET_MARGIN_S 短い予算を、起動からの経過（monotonic）で測る。
     remain が None（試験の直の呼び出し）なら予算を超えない"""
 
     def __init__(self, remain=None, clock=None):
@@ -337,7 +336,7 @@ def load_allowlist(path=None):
     return cached
 
 
-# ---- 文字列の検査と ENTRY の照合（3.1）----
+# ---- 文字列の検査と ENTRY の照合 ----
 
 
 def _has_control(text):
@@ -356,9 +355,9 @@ def _command_sha256(command):
 
 
 def network_spelling(value):
-    """LD-88: 先頭の 2 文字がどちらも区切り（/ か \\ の混在を含む）の綴りか（UNC・拡張長の接頭辞・装置の名前空間・/ 2 つで始まるホストの綴りが当たる。文字列だけで決め、
+    """先頭の 2 文字がどちらも区切り（/ か \\ の混在を含む）の綴りか（UNC・拡張長の接頭辞・装置の名前空間・/ 2 つで始まるホストの綴りが当たる。文字列だけで決め、
     ファイルシステムに触れない。拒否より前に名前解決・SMB・WebDAV が起きる経路を塞ぐ）。
-    LD-88 の補い: 区切り 1 つ・? 2 つ・区切り 1 つで始まる NT の名前空間の綴り（区切りは / と \\ の混在を含む）も当たる
+    区切り 1 つ・? 2 つ・区切り 1 つで始まる NT の名前空間の綴り（区切りは / と \\ の混在を含む）も当たる
     （Windows の CreateFileW は区切り 1 つで始まるこの綴りも受け付け、その先にネットワークの場所を書ける）"""
     if not isinstance(value, str) or len(value) < 2 or value[0] not in SEPARATORS:
         return False
@@ -368,23 +367,23 @@ def network_spelling(value):
 
 
 def js_trim(value):
-    """LD-98 の (1): JS の trim と同じ文字（JS_TRIM_CHARS）を先頭と末尾から除いた文字列"""
+    """JS の trim と同じ文字（JS_TRIM_CHARS）を先頭と末尾から除いた文字列"""
     return value.strip(JS_TRIM_CHARS)
 
 
 def network_anywhere(value):
-    """LD-94 の (1): 位置によらず、区切りが 2 つ続く綴り（/ と \\ の混在を含む）か、NT の名前空間の接頭辞の形（区切り・? 2 つ・
+    """位置によらず、区切りが 2 つ続く綴り（/ と \\ の混在を含む）か、NT の名前空間の接頭辞の形（区切り・? 2 つ・
     区切り）を含むか（文字列だけ）。波括弧そのものは止めない（波括弧の中のネットワークの綴りは、この 2 つの形で当たる）"""
     return isinstance(value, str) and bool(_DOUBLE_SEPARATOR.search(value) or _NT_PREFIX.search(value))
 
 
 def _dotted_relative(value):
-    """LD-103 の (1): / で始まらない（相対の）値で、/ で分けた部分に . か .. があるか"""
+    """/ で始まらない（相対の）値で、/ で分けた部分に . か .. があるか"""
     return not value.startswith("/") and any(part in (".", "..") for part in value.split("/"))
 
 
 def home_spelling(value, windows=None):
-    """LD-107 の (4): Windows でない OS で、値が ~ で始まるか（~ だけ・~/…・~<名前>/…。値は JS の trim の後に渡す）。Claude Code が
+    """Windows でない OS で、値が ~ で始まるか（~ だけ・~/…・~<名前>/…。値は JS の trim の後に渡す）。Claude Code が
     ~ をホームに展開して開くかは確かめていないので、止める側に倒す（展開されると、相対の綴りとして cwd と結んだ判定が外れる）。
     名前の途中の ~ は当たらない。Windows では当たらない（規則は今のまま）。文字列だけで決める。windows は綴りの側の OS の規則
     （None ならフックの OS。試験の注入口）"""
@@ -393,14 +392,14 @@ def home_spelling(value, windows=None):
 
 
 def path_fields_ok(tool, tool_input, cwd=None, windows=None):
-    """LD-88・LD-94・LD-98: Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が
-    無いのはよい）。値は JS の trim と同じ文字を先頭と末尾から除いてから（LD-98 の (1)）、Read の file_path は先頭の綴り、
+    """Read・Grep・Glob のパスの欄（PATH_FIELDS）が、どれも文字列で、ネットワークの綴りでないか（欄が
+    無いのはよい）。値は JS の trim と同じ文字を先頭と末尾から除いてから、Read の file_path は先頭の綴り、
     Grep の path と Glob の path・pattern は位置によらず確かめる。どの欄も、Windows でない OS では /net の自動マウントの場所を
-    止める（core/netspell.path_network。LD-98 の補い）。/net は、元の綴りの先頭と、. と .. を字句どおりに解いた綴り（解く途中を
-    含む）の両方で見る（LD-100 の (1)）。LD-103 の (1): cwd（フックの入力の cwd）が / で始まる絶対パスなら、相対の値は cwd と
+    止める（core/netspell.path_network）。/net は、元の綴りの先頭と、. と .. を字句どおりに解いた綴り（解く途中を
+    含む）の両方で見る。cwd（フックの入力の cwd）が / で始まる絶対パスなら、相対の値は cwd と
     結んでから解く（netspell.path_network の base）。cwd が無い・絶対でないときは、. と .. の部分を含む相対の値を止める
-    （Windows でない OS だけ。止める側）。LD-107 の (4): Windows でない OS では、~ で始まる値も止める（home_spelling）。
-    LD-104〜LD-106: Glob は path と pattern の組み合わせも見る（glob_join_ok）。文字列だけで決め、realpath・lstat・open などを
+    （Windows でない OS だけ。止める側）。Windows でない OS では、~ で始まる値も止める（home_spelling）。
+    Glob は path と pattern の組み合わせも見る（glob_join_ok）。文字列だけで決め、realpath・lstat・open などを
     呼ばない。windows は綴りの側の OS の規則（None ならフックの OS。試験の注入口）"""
     windows = netspell.WINDOWS if windows is None else windows
     fields = PATH_FIELDS.get(tool, ())
@@ -441,7 +440,7 @@ def _lexical_parts(text):
 
 
 def _glob_root_special(pattern, anchor):
-    """LD-105 の (1)(3): pattern を anchor（/ で始まる絶対パス。相対の pattern のときだけ使う）と結んで字句どおりに解く途中で、根の
+    """pattern を anchor（/ で始まる絶対パス。相対の pattern のときだけ使う）と結んで字句どおりに解く途中で、根の
     直下で引く部分にワイルドカード（* ? [ ]）・波括弧・逃がし（\\）・extglob の括弧があるか（展開すると根の直下の net に一致し得る）。
     pattern が相対で anchor も無ければ見ない"""
     if pattern.startswith("/"):
@@ -464,7 +463,7 @@ def _glob_root_special(pattern, anchor):
 
 
 def _brace_climbs(pattern):
-    """LD-105 の補い: 最上位にカンマがある波括弧の組の選択肢に、.. の部分を含むものか / で始まるものがあるか（展開すると基点の外へ
+    """最上位にカンマがある波括弧の組の選択肢に、.. の部分を含むものか / で始まるものがあるか（展開すると基点の外へ
     上がるか、根から始まる綴りになり得る）。入れ子が BRACE_DEPTH_MAX を超えれば止める側に倒す。閉じない組は展開されないので見ない"""
     stack = []
     for index, ch in enumerate(pattern):
@@ -486,14 +485,14 @@ def _brace_climbs(pattern):
 
 
 def _glob_variants(text):
-    """LD-105 の補い: text と、逃がし（\\ と次の 1 文字）を外した綴り（違うときだけ）の並び"""
+    """text と、逃がし（\\ と次の 1 文字）を外した綴り（違うときだけ）の並び"""
     unescaped = _GLOB_ESCAPE.sub(r"\1", text)
     return (text,) if unescaped == text else (text, unescaped)
 
 
 def _glob_joined(anchor, pattern):
-    """LD-106 の (7): 基点（/ で始まる絶対パス。path か、相対の path を cwd と結んだもの）と pattern をつないだ綴りの並び。基点の
-    末尾と pattern の先頭のどちらにも / が無ければ / を 1 つ挟む綴り（Windows でない OS の結び方）と、LD-105 の (2) と同じく \\ も
+    """基点（/ で始まる絶対パス。path か、相対の path を cwd と結んだもの）と pattern をつないだ綴りの並び。基点の
+    末尾と pattern の先頭のどちらにも / が無ければ / を 1 つ挟む綴り（Windows でない OS の結び方）と、network_anywhere と同じく \\ も
     区切りとして扱う綴り（違うときだけ）。pattern が空なら基点だけ（path の部分だけでも展開され得る）"""
     if not pattern:
         return (anchor,)
@@ -506,16 +505,16 @@ def _glob_joined(anchor, pattern):
 
 
 def glob_join_ok(path, pattern, base, windows=None):
-    """LD-104・LD-105・LD-106 の (7): Glob の path と pattern の組み合わせ（欄ごとの検査は path_fields_ok が先に行う）。値は JS の
+    """Glob の path と pattern の組み合わせ（欄ごとの検査は path_fields_ok が先に行う）。値は JS の
     trim と同じ文字を前後から除いてから見る。path が空なら path が無いときと同じ。
-    - LD-105 の (2)（LD-104 の (2) を含む）: どの OS でも、path と pattern をつないだ綴り（path の末尾と pattern の先頭のどちらにも
+    - どの OS でも、path と pattern をつないだ綴り（path の末尾と pattern の先頭のどちらにも
       区切りが無ければ / を 1 つ挟む）に、区切りが 2 つ続く形か NT の名前空間の接頭辞の形（network_anywhere）があれば止める
     - Windows でない OS では、pattern を基点（path が / で始まれば path、相対なら base〔フックの入力の cwd〕と結んだもの。path が
-      無ければ base）と結んで字句どおりに解き、/net に届くか（LD-104 の (1)。netspell.path_network の base）、根の直下で引く部分に
-      ワイルドカード・波括弧・逃がし・extglob の括弧があれば止める（LD-105 の (1)(3)）。相対の path で base も使えなければ止める。
-      LD-105 の補い: 逃がし（\\ と次の 1 文字）を外した綴りでも同じく判定し（逃がした . を 2 つ並べて .. にする形で上がるもの）、
+      無ければ base）と結んで字句どおりに解き、/net に届くか（netspell.path_network の base）、根の直下で引く部分に
+      ワイルドカード・波括弧・逃がし・extglob の括弧があれば止める。相対の path で base も使えなければ止める。
+      逃がし（\\ と次の 1 文字）を外した綴りでも同じく判定し（逃がした . を 2 つ並べて .. にする形で上がるもの）、
       波括弧の選択肢が .. を含むか / で始まる組（_brace_climbs）も止める
-    - LD-106 の (7): Windows でない OS で path があれば、基点と pattern をつないだ綴り（_glob_joined）も 1 つの式として、同じ判定
+    - Windows でない OS で path があれば、基点と pattern をつないだ綴り（_glob_joined）も 1 つの式として、同じ判定
       （/net・根の直下の部分・波括弧の選択肢。逃がしを外した綴りでも）にかける。上の判定は基点の部分を字句どおりの名前として並べる
       ので、path の側のワイルドカード・波括弧・逃がし・extglob の括弧（path「/n?t/<ホスト>」と pattern「*」など）と、path と
       pattern にまたがる波括弧の組を見ない。Glob が path と pattern を 1 つの式として展開する実装への備え"""
@@ -549,11 +548,11 @@ def glob_join_ok(path, pattern, base, windows=None):
     return True
 
 
-# ---- H-2・L-1（LD-131 の補い）: サブエージェントの読み取りの範囲 ----
-# 背景で動くサブエージェントの道具の呼び出しには、入力の最上位に agent_id・agent_type が入る（メインのモデルの呼び出しには無い。vchecks/H）。
+# ---- サブエージェントの読み取りの範囲 ----
+# 背景で動くサブエージェントの道具の呼び出しには、入力の最上位に agent_id・agent_type が入る（メインのモデルの呼び出しには無い。Claude Code 2.1.335・CLI の -p・2026-12-09 の実機の観測）。
 # 診断区間の中のサブエージェントの Read・Grep・Glob は、パスの欄を実体パスに解き、診断区間の印の target_realpath か、その実行の作業フォルダ（診断区間の印の
-# work.root。packet・inbox・workspace がある所）の下のときだけ通す（LD-88 の文字列の検査の後）。封印のモードでは、agent_id のある呼び出しを
-# 道具によらず止める（診断区間を終えた後も動くサブエージェント。L-1）
+# work.root。packet・inbox・workspace がある所）の下のときだけ通す（パスの欄の文字列の検査の後）。封印のモードでは、agent_id のある呼び出しを
+# 道具によらず止める（診断区間を終えた後も動くサブエージェント）
 AGENT_READ_TOOLS = ("Read", "Grep", "Glob")
 # 範囲の判定に使う値の長さの上限（文字。サブエージェントのパスの欄はふつう短い。超えたら止める）
 SCOPE_TEXT_MAX = 4096
@@ -564,7 +563,7 @@ _SCOPE_GLOB_START = frozenset("*?[{")
 _SCOPE_EXTGLOB = frozenset("@!+")
 _WIN_ABSOLUTE = re.compile(r"[A-Za-z]:[/\\]")
 _WIN_DRIVE = re.compile(r"[A-Za-z]:")
-# H-2 の例外（メインの決定）: サブエージェントが読んでよいプラグインの文書は、7 問の関門（finding-verifier の正の文書。packet の指示も
+# 読み取りの範囲の例外: サブエージェントが読んでよいプラグインの文書は、7 問の関門（finding-verifier の正の文書。packet の指示も
 # 名指しする。秘密を含まない固定の文書）の 1 つのファイルだけ。プラグインの根（フックの plugin_root）を realpath で解いた下のこの綴りと、
 # 読み取りの実体パスが完全に一致するときだけ通す（フォルダの下は通さない）
 GATE_RELATIVE = ("references", "verify", "gate.md")
@@ -572,8 +571,8 @@ GATE_NAME = GATE_RELATIVE[-1]
 
 
 def subagent_call(data):
-    """H-2・L-1: 入力の最上位に agent_id があるか（null でない値。空でない文字列のほか、形の違う値も止める側に倒す）。メインのモデルの
-    呼び出しには agent_id の鍵が無い（vchecks/H）。tool_input の中の鍵は見ない（モデルが書ける。bash の段は入れ子の鍵の綴りでも、診断区間の中は
+    """入力の最上位に agent_id があるか（null でない値。空でない文字列のほか、形の違う値も止める側に倒す）。メインのモデルの
+    呼び出しには agent_id の鍵が無い（Claude Code 2.1.335・CLI の -p・2026-12-09 の実機の観測）。tool_input の中の鍵は見ない（モデルが書ける。bash の段は入れ子の鍵の綴りでも、診断区間の中は
     python の段に回し、封印のモードは止める）"""
     return isinstance(data, dict) and data.get("agent_id") is not None
 
@@ -626,7 +625,7 @@ def _scope_roots(win, windows):
 
 
 def _gate_real(plugin_root, windows):
-    """H-2 の例外: 関門の文書の綴り（plugin_root を realpath で解いた根の下の references/verify/gate.md）。plugin_root が文字列の絶対パス
+    """読み取りの範囲の例外: 関門の文書の綴り（plugin_root を realpath で解いた根の下の references/verify/gate.md）。plugin_root が文字列の絶対パス
     でない・制御文字・ネットワークの綴りなら None（例外を使わない。realpath を呼ばない）"""
     if not isinstance(plugin_root, str) or not plugin_root or _has_control(plugin_root) or not _scope_absolute(plugin_root, windows):
         return None
@@ -639,8 +638,8 @@ def _gate_real(plugin_root, windows):
 
 
 def _scope_inside(text, roots, windows, gate=None):
-    """text（絶対パス）が根のどれかの下か、関門の文書（gate。_gate_real）そのものか。ネットワークの綴りはファイルシステムに触れずに止め
-    （LD-88）、字句どおりに整えた綴りが根の外なら realpath を呼ばずに止める（リンクで中に入る綴りは止めすぎ）。ただし名前が gate.md の
+    """text（絶対パス）が根のどれかの下か、関門の文書（gate。_gate_real）そのものか。ネットワークの綴りはファイルシステムに触れずに止め、
+    字句どおりに整えた綴りが根の外なら realpath を呼ばずに止める（リンクで中に入る綴りは止めすぎ）。ただし名前が gate.md の
     綴りは、根の外でも realpath で解いて関門の文書と比べる（リンクで指す形も実体パスで決める。ほかの名前のリンクは解かずに止める）。中なら
     realpath で解いた実体パスでも確かめる（リンク・junction で外へ出るものを止める）"""
     lexical_roots, real_roots = roots
@@ -770,7 +769,7 @@ def _glob_scope_texts(path_value, pattern, cwd, windows):
 
 
 def agent_read_texts(tool, tool_input, cwd, windows=None):
-    """H-2: サブエージェントの Read・Grep・Glob で、範囲を確かめる絶対パスの並び（決められない・止める形なら None）。値は JS の trim と同じ
+    """サブエージェントの Read・Grep・Glob で、範囲を確かめる絶対パスの並び（決められない・止める形なら None）。値は JS の trim と同じ
     文字を前後から除いてから見る。Read は file_path、Grep は path（無いか空なら cwd）、Glob は _glob_scope_texts。windows は実体パスを解く
     OS の規則（None ならフックの OS）"""
     windows = (os.name == "nt") if windows is None else windows
@@ -794,7 +793,7 @@ def agent_read_texts(tool, tool_input, cwd, windows=None):
 
 
 def agent_read_ok(tool, tool_input, cwd, win, windows=None, plugin_root=None):
-    """H-2（LD-131 の補い）: サブエージェントの Read・Grep・Glob を通してよいか（ネットワークの綴りの検査〔path_fields_ok〕の後に呼ぶ）。
+    """サブエージェントの Read・Grep・Glob を通してよいか（ネットワークの綴りの検査〔path_fields_ok〕の後に呼ぶ）。
     範囲を確かめる絶対パス（agent_read_texts）のすべてが、診断区間の印の target_realpath か work.root の下（字句どおりに整えた綴りと、realpath で
     解いた実体パスの両方で）か、関門の文書（plugin_root の下の references/verify/gate.md。実体パスの完全一致。フォルダは通さない）の
     ときだけ真。target_realpath が無い（B05 の前）ときは偽（関門の文書も通さない）"""
@@ -819,12 +818,12 @@ def _below_spelling(file_path, area):
 
 
 def usable_session_id(sid):
-    """診断区間の鍵に使える session_id（0.2 の形で「.」で始まらない。「.」で始まるフォルダは hooks.json の走査に掛からない）"""
+    """診断区間の鍵に使える session_id（名前の形で「.」で始まらない。「.」で始まるフォルダは hooks.json の走査に掛からない）"""
     return schema.is_session_id(sid) and not sid.startswith(".")
 
 
 def normalize_entry(text):
-    """3.1 の 3 の正規化（文字列だけ。ファイルシステムを見ない）: バックスラッシュを / に →
+    """ENTRY の照合の正規化（文字列だけ。ファイルシステムを見ない）: バックスラッシュを / に →
     先頭の /x/（x は英字 1 字）をドライブの形（x にコロンと / を続けた形）に → ドライブ文字を大文字に → 連続する / を 1 つに"""
     value = text.replace("\\", "/")
     match = _MSYS_DRIVE.fullmatch(value)
@@ -856,7 +855,7 @@ def entry_matches(entry, plugin_root, relative):
 
 
 def split_command(command):
-    """3.1 の 1・2: 制御文字なし・" がちょうど 2 個・先頭が bash "・2 個目の " の直後が半角空白 1 つ・
+    """命令の文字列の検査: 制御文字なし・" がちょうど 2 個・先頭が bash "・2 個目の " の直後が半角空白 1 つ・
     REST は [A-Za-z0-9 ._-] だけ・ENTRY に $ ` \\ " が無い。(ENTRY, REST) か None"""
     if not isinstance(command, str) or _has_control(command):
         return None
@@ -876,7 +875,7 @@ def split_command(command):
 
 
 def match_command(command, plugin_root, allow, forms):
-    """3.1 の 1〜4。forms は (form_id, 正規表現) の並びで、REST に全体一致した最初の (form_id, REST) を返す（無ければ None）"""
+    """命令の文字列の検査と許可形の照合。forms は (form_id, 正規表現) の並びで、REST に全体一致した最初の (form_id, REST) を返す（無ければ None）"""
     parts = split_command(command)
     if parts is None:
         return None
@@ -917,7 +916,7 @@ def read_input(stream):
 
 
 def parse_input(raw, sid):
-    """3.3 の診断区間の中の 1・2。(入力, None) か (None, 6.4 の符号)"""
+    """診断区間の中の判定の初め（入力の大きさと、JSON・session_id・tool_name の形）。(入力, None) か (None, 止める符号)"""
     if raw is None:
         return None, "deny.input_limit"
     try:
@@ -930,7 +929,7 @@ def parse_input(raw, sid):
 
 
 def agent_context(data):
-    """main か subagent:<agent_type>（サブエージェントの呼び出しには agent_id・agent_type が入る〔V3・V4〕）"""
+    """main か subagent:<agent_type>（サブエージェントの呼び出しには agent_id・agent_type が入る〔Claude Code 2.1.317・CLI の -p・2026-11-22 の実機の観測〕）"""
     agent_type = data.get("agent_type")
     if data.get("agent_id") is None and agent_type is None:
         return "main"
@@ -950,7 +949,7 @@ def shows_stop_line(code):
 def deny_lines(reason, deps, sid, code=None):
     """止めたときの理由文: 止めた理由と固定の文「診断区間の中で使えるのは bb.sh 経由だけ」と利用者の操作が要らないことの 1 行、呼び直しの
     形がある止め（MODEL_HINTS）ではその形の 1 行、送信の恐れのある止めと判定の失敗（shows_stop_line）では停止ファイルの場所の行
-    （STOP_LINE）。許可形の命令（診断区間を終える命令を含む）は書かない（LD-56 の (1)）"""
+    （STOP_LINE）。許可形の命令（診断区間を終える命令を含む）は書かない"""
     lines = [DENY_HEAD + reason + DENY_TAIL]
     if code in MODEL_HINTS:
         lines.append(MODEL_HINTS[code])
@@ -982,7 +981,7 @@ def hook_record(deps, tool, decision, command=None, tool_use_id=None, budget=Non
 
 def log_decision(deps, sid, tool, decision, command=None, tool_use_id=None, budget=None):
     """判定を control/{sid}/hook.jsonl に追記する（道具名・判定・符号・命令の SHA-256・tool_use_id だけ）。
-    セッションのフォルダが無ければ書かない。予算を超えていれば書かない（LD-121 の (3)。許可の記録は呼び手が先に止めに替える）。
+    セッションのフォルダが無ければ書かない。予算を超えていれば書かない（許可の記録は呼び手が先に止めに替える）。
     失敗は判定を変えず、理由文に 1 行を足す"""
     if budget is not None and not budget.ok():
         return
@@ -995,7 +994,7 @@ def log_decision(deps, sid, tool, decision, command=None, tool_use_id=None, budg
         decision.lines.append(names.DISPLAY_PREFIX + "フックの判定の記録（hook.jsonl）を書けませんでした（判定は変えていません）")
 
 
-# ---- 診断区間の中の判定（3.3 の 4〜9）----
+# ---- 診断区間の中の判定 ----
 
 
 def _components_ok(base, directory):
@@ -1015,10 +1014,10 @@ def _components_ok(base, directory):
 
 
 def write_allowed(file_path, win, deps, allow):
-    """3.3 の 8: 絶対パスで、親の実体パスが印の work.inbox と等しい（直下で名前が 0.2 の形）か work.workspace の配下。
+    """絶対パスで、親の実体パスが印の work.inbox と等しい（直下で、名前が決まった形）か work.workspace の配下。
     ホーム側の基点から親までの各部分がリンク・junction でない。既存のファイルがリンク・通常のファイル以外なら不可。
-    LD-88: ファイルシステムに触れる前に文字列で決める。ネットワークの綴りは止め、inbox・workspace の綴りの接頭辞と
-    一致したものだけ実体パスを確かめる。LD-107 の (4): Windows でない OS で ~ で始まる値は止める（home_spelling。印の
+    ファイルシステムに触れる前に文字列で決める。ネットワークの綴りは止め、inbox・workspace の綴りの接頭辞と
+    一致したものだけ実体パスを確かめる。Windows でない OS で ~ で始まる値は止める（home_spelling。印の
     inbox・workspace は絶対パスなので接頭辞の照合でも外れるが、パスの欄の規則として先に止める）"""
     if not isinstance(file_path, str) or file_path == "" or _has_control(file_path) or netspell.path_network(js_trim(file_path)):
         return False
@@ -1056,12 +1055,12 @@ def write_allowed(file_path, win, deps, allow):
         return False
 
 
-# LD-131 の (1): Agent の run_in_background で通す文字列（小文字の完全一致だけ。"False"・" false"・"FALSE" は通さない）
+# Agent の run_in_background で通す文字列（小文字の完全一致だけ。"False"・" false"・"FALSE" は通さない）
 AGENT_BACKGROUND_FALSE_TEXT = "false"
 
 
 def agent_background_ok(tool_input):
-    """LD-131 の (1): Agent の run_in_background が、欄が無い・JSON の真偽値の false・文字列の "false"（小文字の完全一致）の
+    """Agent の run_in_background が、欄が無い・JSON の真偽値の false・文字列の "false"（小文字の完全一致）の
     どれかか。この照らしは、もう前景を約束しない（欄が無いと、対話のセッションでも -p でも背景で動く）。スキルが求めない形
     （true など）を見分ける印である。対話のセッション（CLI の対話・Desktop）の Agent の道具には run_in_background の欄が無く、
     サブエージェントは常に背景で動く（モデルが書いた false は、定義に無い欄なので文字列の "false" で届き、効き目も無い）。-p は
@@ -1073,14 +1072,14 @@ def agent_background_ok(tool_input):
 
 
 def agent_check(tool_input, allow):
-    """3.3 の 9: Agent の tool_input を確かめる。通すなら None、止めるなら符号（LD-130 の (1) の順に判定する）。
-    - deny.agent: tool_input が辞書でない・鍵が観測した鍵（agent_input_keys〔V17〕）の外（isolation〔worktree・remote〕などの
-      未知の欄）・subagent_type が agents の 4 つと完全一致しない（モデルが書いた文字列のまま。LD-30）
+    """Agent の tool_input を確かめる。通すなら None、止めるなら符号（下の順に判定する）。
+    - deny.agent: tool_input が辞書でない・鍵が観測した鍵（agent_input_keys〔Claude Code 2.1.317・CLI の -p・2026-11-22 の実機の観測〕）の外（isolation〔worktree・remote〕などの
+      未知の欄）・subagent_type が agents の 4 つと完全一致しない（モデルが書いた文字列のまま）
     - deny.agent_background: そのうえで run_in_background が、欄が無い・真偽値の false・文字列の "false" のどれでもない（true・
-      "true"・"False"・数・null など。LD-131 の (1)。LD-56 の (4) と LD-130 の (1) を改めた形）。この照らしは、もう前景を約束
+      "true"・"False"・数・null など）。この照らしは、もう前景を約束
       しない（欄が無いと、対話のセッションでも -p でも背景で動く）。スキルが求めない形を見分ける印である。背景で動く
       サブエージェントの道具の呼び出しにもフックが掛かるので、診断区間の中は許可の一覧と読み取りの範囲（対象と作業フォルダの下。
-      agent_read_ok）、診断区間の後は封印（LD-87）でサブエージェントの呼び出しを道具によらず止める（LD-131 の補いの L-1）。
+      agent_read_ok）、診断区間の後は封印でサブエージェントの呼び出しを道具によらず止める。
       真偽値の true（背景の要求）は、スキルが一度も求めない形なので通さない"""
     if not isinstance(tool_input, dict) or not set(tool_input) <= allow.agent_input_keys:
         return "deny.agent"
@@ -1093,7 +1092,7 @@ def agent_check(tool_input, allow):
 
 
 def ask_check(tool_input, allow):
-    """LD-86 の (2)・LD-95 の (3): AskUserQuestion の tool_input を確かめる。通すなら None、止めるなら符号。
+    """AskUserQuestion の tool_input を確かめる。通すなら None、止めるなら符号。
     直下に利用者の回答を入れる欄（ask_denied_keys。answers・annotations）があれば deny.ask_answers（モデルが回答を書き込んだ
     呼び出し）。ほかは許可する欄の一覧で縛る: 直下は ask_input_keys（questions は配列で必須）、問は ask_question_keys（object）、
     選択肢は ask_option_keys（options は配列で、各要素は object）。一覧の外の欄（preview・metadata など）と形の違いは
@@ -1136,7 +1135,7 @@ def nested_key(value, key, depth=0):
 
 
 def bash_home(env, windows=None):
-    """LD-120 の補い 3（LD-128 の (1)・H-1）: bash の段（guard.sh の guard_home・hooks.json の一段目・seal.sh・bb.sh の bb_init_paths）が
+    """bash の段（guard.sh の guard_home・hooks.json の一段目・seal.sh・bb.sh の bb_init_paths）が
     ホームに使う綴り（確かめられなければ None）。MSYS・Cygwin（python の段は Windows）のホームは USERPROFILE だけ（HOME の値は使わない。
     python の Path.home() と同じ場所）。Git Bash は Windows の親から渡された空の HOME を <作業ディレクトリ>/= の綴りに変え、そのフォルダが
     在れば HOME の値は作業ディレクトリの下を指すので使わない。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられない（None）。
@@ -1152,7 +1151,7 @@ def bash_home(env, windows=None):
 
 
 def base_mismatch(deps):
-    """LD-56 の (5): bash の段が使うホームの基点（bash_home。LD-120 の (1) の規則）と、python の段のホーム側の基点（Windows は
+    """bash の段が使うホームの基点（bash_home。guard.sh の guard_home と同じ規則）と、python の段のホーム側の基点（Windows は
     USERPROFILE）が食い違うか。bash の段がホームを確かめられないときは比べない（bash の段は診断区間の外として通す）"""
     home = bash_home(deps.env)
     if home is None:
@@ -1165,8 +1164,8 @@ def base_mismatch(deps):
 
 
 def record_witness(data, sid, deps, run_id, plan_hash, nonce, timeout_ms, budget=None):
-    """B26: 制御面の発行の記録（run_id・plan_hash が一致・期限内・未消費）を確かめて witness を書く（5.9）。
-    書けたら None、だめなら 6.4 の符号（deny.nonce_unknown・deny.witness_write。予算を超えたら書かずに deny.deadline）"""
+    """B26: 制御面の発行の記録（run_id・plan_hash が一致・期限内・未消費）を確かめて witness を書く。
+    書けたら None、だめなら止める符号（deny.nonce_unknown・deny.witness_write。予算を超えたら書かずに deny.deadline）"""
     digest = jsonio.sha256_hex(nonce)
     base = paths.home_base(deps)
     try:
@@ -1211,7 +1210,7 @@ def record_witness(data, sid, deps, run_id, plan_hash, nonce, timeout_ms, budget
 
 
 def shell_input(tool, tool_input, allow):
-    """シェルの道具の入力の検査（3.3 の 7・LD-56 の (6)・LD-114 の (2)）。(命令の文字列か None, 止める符号か None)。command の欄は
+    """シェルの道具の入力の検査。(命令の文字列か None, 止める符号か None)。command の欄は
     tool_input の直下にちょうど 1 回だけ（入れ子の command は止める）、直下の鍵はその道具の input_keys の中だけ"""
     field = allow.field(tool, "command") or "command"
     command = tool_input.get(field) if isinstance(tool_input, dict) else None
@@ -1225,9 +1224,9 @@ def shell_input(tool, tool_input, allow):
 
 
 def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
-    """3.3 の 7（シェルの道具。Bash・PowerShell）。(判定, 命令の文字列か None)。command の欄は tool_input の
-    直下にちょうど 1 回だけ（入れ子の command は止める。LD-56 の (6)）、直下の鍵は input_keys の中だけ（LD-114 の (2)）。
-    B32 は診断区間の印の run_id と一致するときだけ（LD-56 の (1)）"""
+    """シェルの道具（Bash・PowerShell）の判定。(判定, 命令の文字列か None)。command の欄は tool_input の
+    直下にちょうど 1 回だけ（入れ子の command は止める）、直下の鍵は input_keys の中だけ。
+    B32 は診断区間の印の run_id と一致するときだけ"""
     tool = data["tool_name"]
     tool_input = data.get("tool_input")
     command, failure = shell_input(tool, tool_input, allow)
@@ -1244,12 +1243,12 @@ def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
         return Decision(0, "allow.close"), command
     if form_id == allow.canary_form[0]:
         return _deny("deny.canary", deps, sid), command
-    # LD-94 の (2): 診断区間の中の bb.sh の命令（B04〜B31）は、--run が診断区間の印の run_id と一致するときだけ通す
+    # 診断区間の中の bb.sh の命令（B04〜B31）は、--run が診断区間の印の run_id と一致するときだけ通す
     # （別のセッションの実行を終える・状態を動かす呼び出しを止める。B26 は nonce の束縛に加えて）
     if option_values(rest).get("--run") != win.get("run_id"):
         return _deny("deny.other_run", deps, sid), command
     if form_id == allow.probe_form_id:
-        # input.timeout が無い道具（PowerShell）は B26 を止める（12 の 3.3.2）。背景の欄は input_keys に無ければ
+        # input.timeout が無い道具（PowerShell）は B26 を止める。背景の欄は input_keys に無ければ
         # 鍵の一覧の照らしで止まっている（Bash の run_in_background）
         timeout_field = allow.field(tool, "timeout")
         background_field = allow.field(tool, "background")
@@ -1265,10 +1264,10 @@ def _decide_command(data, win, sid, deps, plugin_root, allow, budget=None):
 
 
 def decide_sealed(data, sid, deps, plugin_root, allow=None):
-    """LD-87 の (2): 封印のモードの判定（guard.sh の guard_sealed と同じ規則）。(判定, 命令の文字列か None)。
+    """封印のモードの判定（guard.sh の guard_sealed と同じ規則）。(判定, 命令の文字列か None)。
     通すのは高速許可の道具（Read・Grep・Glob はパスの欄の検査つき）・進捗の道具（フックの環境の入口の値が progress_entrypoints の
-    ときだけ。LD-133 の (A)）・AskUserQuestion（回答の欄と許可する欄の一覧の検査つき）と、封印した実行の B31 だけ。ほかは SEAL_LINES で
-    止める。L-1（LD-131 の補い）: 入力の最上位に agent_id がある呼び出し（診断区間を終えた後も動くサブエージェント）は、道具によらず止める"""
+    ときだけ）・AskUserQuestion（回答の欄と許可する欄の一覧の検査つき）と、封印した実行の B31 だけ。ほかは SEAL_LINES で
+    止める。入力の最上位に agent_id がある呼び出し（診断区間を終えた後も動くサブエージェント）は、道具によらず止める"""
     denied = Decision(2, "deny.sealed", list(SEAL_LINES))
     if subagent_call(data):
         return denied, None
@@ -1287,7 +1286,7 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
             return Decision(0, "allow.sealed_fast"), None
         return denied, None
     if tool == "AskUserQuestion":
-        # LD-86 の (2)・LD-95 の (3) の検査つきで通す
+        # 回答の欄と許可する欄の一覧の検査（ask_allowed）つきで通す
         if ask_allowed(tool_input, allow):
             return Decision(0, "allow.sealed_ask"), None
         return denied, None
@@ -1305,15 +1304,15 @@ def decide_sealed(data, sid, deps, plugin_root, allow=None):
 
 
 def _within_budget(decision, deps, sid, budget):
-    """LD-121 の (3): 予算を超えたら許可を止めに替える（許可の記録を書かない。guard.sh の締め切りと同じ向き）"""
+    """予算を超えたら許可を止めに替える（許可の記録を書かない。guard.sh の締め切りと同じ向き）"""
     if decision.exit_code == 0 and decision.verdict == "allow" and not budget.ok():
         return _deny("deny.deadline", deps, sid)
     return decision
 
 
 def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
-    """3.3 の guard.py --phase window（上から順に判定する）。guard.sh は自分の印を見つけたときだけここに来るので、
-    基点の食い違い（LD-56 の (5)）と、印を読み直せないこと（同じ理由が多い）は止める側に倒す。budget は LD-121 の (3) の予算"""
+    """guard.py --phase window の判定（上から順に判定する）。guard.sh は自分の印を見つけたときだけここに来るので、
+    基点の食い違いと、印を読み直せないこと（同じ理由が多い）は止める側に倒す。budget は締め切りの予算（--remain の残りより短い）"""
     budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
@@ -1328,7 +1327,7 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
         return decision
     win, status = window.read_window(deps, sid)
     if status != window.STATUS_OK and window.is_sealed(deps, sid):
-        # LD-87 の (2): 診断区間の外にある（印が無い・壊れた・期限切れ）間は、封印があれば封印のモード
+        # 診断区間の外にある（印が無い・壊れた・期限切れ）間は、封印があれば封印のモード
         decision, command = decide_sealed(data, sid, deps, plugin_root, allow)
         decision = _within_budget(decision, deps, sid, budget)
         log_decision(deps, sid, tool, decision, command, tool_use_id, budget)
@@ -1356,7 +1355,7 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
         # 表に無い名前のシェル（ほかの面のシェルの道具など）も、表に無い道具と同じく止める
         decision = _deny("deny.not_allowed", deps, sid)
     elif tool in allow.progress:
-        # LD-133 の (A)（x20 の M3）: 進捗の道具は、フックの環境の入口の値が progress_entrypoints のときだけ通し、ほかの面では
+        # 進捗の道具は、フックの環境の入口の値が progress_entrypoints のときだけ通し、ほかの面では
         # 許可の一覧の外として止める
         if allow.progress_allowed(tool, deps.env):
             decision = Decision(0, "allow.fast")
@@ -1366,7 +1365,7 @@ def decide_window(raw, sid, deps, plugin_root, allow=None, budget=None):
         if not path_fields_ok(tool, tool_input, data.get("cwd")):
             decision = _deny("deny.network_path", deps, sid)
         elif tool in AGENT_READ_TOOLS and subagent_call(data) and not agent_read_ok(tool, tool_input, data.get("cwd"), win, plugin_root=plugin_root):
-            # H-2（LD-131 の補い）: サブエージェントの読み取りは、対象と作業フォルダの下と関門の文書だけ（文字列の検査の後に実体パスで見る）
+            # サブエージェントの読み取りは、対象と作業フォルダの下と関門の文書だけ（文字列の検査の後に実体パスで見る）
             decision = _deny("deny.agent_read_scope", deps, sid)
         else:
             decision = Decision(0, "allow.fast")
@@ -1409,7 +1408,7 @@ _ATTENDED = re.compile(r"[A-Za-z0-9]{0,8}")
 
 
 def hook_facts(deps):
-    """canary の記録に残すフックの環境の事実（13-desktop-contracts の 4.3。どれも形を確かめた値か null）"""
+    """canary の記録に残すフックの環境の事実（どれも形を確かめた値か null）"""
     env = deps.env if isinstance(deps.env, dict) else {}
     attended = env.get("CLAUDE_CODE_SESSION_ATTENDED")
     return {
@@ -1423,7 +1422,7 @@ def seen_record(run_id, root_sha256, deps):
 
 
 def write_canary_seen(deps, sid, run_id, plugin_root):
-    """LD-122 の (1): pending のある基点（deps の基点）の control/{sid}/canary-seen/{プラグインのルートの SHA-256}.json を書く（置き換え）。
+    """pending のある基点（deps の基点）の control/{sid}/canary-seen/{プラグインのルートの SHA-256}.json を書く（置き換え）。
     書けたら True"""
     try:
         root_sha = surface.plugin_root_sha256(plugin_root)
@@ -1451,9 +1450,9 @@ def canary_parts(tool, tool_input, allow):
 
 
 def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=None):
-    """B02 の形で pending があり run_id が一致して期限内なら、ENTRY の一致によらず canary-seen を書き（LD-122 の (1)）、ENTRY が
+    """B02 の形で pending があり run_id が一致して期限内なら、ENTRY の一致によらず canary-seen を書き、ENTRY が
     フックの CLAUDE_PLUGIN_ROOT の bb.sh と一致すれば canary.json を書いて止める（同じルートの古い実行の記録は置き換える）。
-    それ以外は通す（診断区間の外）。入力の上限・読めない入力は診断区間の中と同じく止める。予算を超えたら何も書かずに通す（LD-121 の (2)(3)）"""
+    それ以外は通す（診断区間の外）。入力の上限・読めない入力は診断区間の中と同じく止める。予算を超えたら何も書かずに通す"""
     budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
@@ -1512,7 +1511,7 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
 
 
 def ask_pre_allowed(deps, sid, tool_use_id):
-    """LD-95 の (2): そのセッションの hook.jsonl に、同じ tool_use_id の AskUserQuestion の allow.ask（PreToolUse の診断区間の中の判定）が
+    """そのセッションの hook.jsonl に、同じ tool_use_id の AskUserQuestion の allow.ask（PreToolUse の診断区間の中の判定）が
     あるか。記録が無い・読めない（リンク・上限を超える大きさを含む）ときは False（記録しない側に倒す。PreToolUse が打ち切られた・
     素通りした呼び出しの回答を記録しない）"""
     try:
@@ -1540,8 +1539,8 @@ def ask_pre_allowed(deps, sid, tool_use_id):
 
 
 def _answers_of(data):
-    """(回答〔問の文 → 文字列か文字列の配列。配列は Desktop の Code の面の複数選択。値の読み方は core/askbind の answer_item。
-    LD-129 の (5)〕, 出どころ) か (None, None)。入力の answers の欄を先に見て、無ければ tool_response の answers"""
+    """(回答〔問の文 → 文字列か文字列の配列。配列は Desktop の Code の面の複数選択。値の読み方は core/askbind の answer_item〕,
+    出どころ) か (None, None)。入力の answers の欄を先に見て、無ければ tool_response の answers"""
     tool_input = data.get("tool_input")
     if isinstance(tool_input, dict) and isinstance(tool_input.get("answers"), dict):
         return tool_input["answers"], "tool_input.answers"
@@ -1552,12 +1551,12 @@ def _answers_of(data):
 
 
 def decide_answer(raw, sid, deps, budget=None):
-    """LD-86 の (1): AskUserQuestion の PostToolUse。そのセッションが診断区間の中にあって、hook.jsonl に同じ tool_use_id の allow.ask
-    （PreToolUse の判定。LD-95 の (2)）があるときだけ、問の正規形の SHA-256・選ばれた回答
+    """AskUserQuestion の PostToolUse。そのセッションが診断区間の中にあって、hook.jsonl に同じ tool_use_id の allow.ask
+    （PreToolUse の判定）があるときだけ、問の正規形の SHA-256・選ばれた回答
     （選択肢の label と一致すればその label、一致しなければ other と自由記入の SHA-256）・tool_use_id・時刻を
     control/{sid}/answers/{tool_use_id}.json に書く（askbind.build_record・write_record。safe_io の規則）。自由記入と問の本文は
     残さない。回答が取れない・形が違う・tool_use_id の形が違う・allow.ask が無いときは記録しない。道具の呼び出しは止めない
-    （常に終了コード 0）。判定の符号は hook.jsonl に残す（回答の中身は残さない）。予算を超えたら書かない（LD-121 の (3)）"""
+    （常に終了コード 0）。判定の符号は hook.jsonl に残す（回答の中身は残さない）。予算を超えたら書かない"""
     budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
@@ -1572,7 +1571,7 @@ def decide_answer(raw, sid, deps, budget=None):
     elif not isinstance(tool_use_id, str) or not schema.matches(askbind.TOOL_USE_ID, tool_use_id):
         decision = Decision(0, "post.bad_tool_use_id")
     elif not ask_pre_allowed(deps, sid, tool_use_id):
-        # LD-95 の (2): PreToolUse の allow.ask が無い（打ち切られた・素通りした・止めた・記録を読めない）呼び出しは記録しない
+        # PreToolUse の allow.ask が無い（打ち切られた・素通りした・止めた・記録を読めない）呼び出しは記録しない
         decision = Decision(0, "post.no_pre")
     else:
         answers, source = _answers_of(data)
@@ -1649,7 +1648,7 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
     phase, sid, flags, remain = parsed
     try:
         deps = deps_mod.default_deps() if deps is None else deps
-        # LD-121 の (3): 起動からの経過で測る予算（残りが無い直の呼び出しは締め切り − 1 秒を残りとする）
+        # 起動からの経過で測る予算（残りが無い直の呼び出しは締め切り − 1 秒を残りとする）
         budget = Budget(DEADLINE_S - 1 if remain is None else remain, getattr(deps, "monotonic", None))
         plugin_root = envpolicy.get_plugin_root() if plugin_root is None else plugin_root
         raw = read_input(sys.stdin.buffer if stdin is None else stdin)
@@ -1658,7 +1657,7 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
         elif phase == "answer":
             decision = decide_answer(raw, sid, deps, budget)
         else:
-            # hooks.json の段の印（B・E）に、この処理の環境の F・S・O・P を足す（LD-56 の (2)。B03 は空のときだけ合格）
+            # hooks.json の段の印（B・E）に、この処理の環境の F・S・O・P を足す（B03 は空のときだけ合格）
             decision = decide_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, allow, budget)
     except Exception as exc:
         if phase == "window":

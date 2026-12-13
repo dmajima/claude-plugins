@@ -1,8 +1,8 @@
-# 読み書きの唯一の窓口（08-impl-contracts の 2.1 の 6・12、2.3、INV-46）
+# 読み書きの唯一の窓口
 # - リンク非追従: POSIX は O_NOFOLLOW、Windows は開く前の lstat と開いた後の fstat の一致
 # - junction と reparse point は FILE_ATTRIBUTE_REPARSE_POINT で検出し、シンボリックリンクと同じに扱う
 # - 実体パスの封じ込め: 書き込みはホーム側の基点とデータ面の基点の中だけ。対象の実体パスの配下は拒む
-# - 基点の確かめの順（LD-93 の (2)）: 基点から各部分を lstat で確かめてから realpath を呼ぶ（経路の途中のリンク・junction を
+# - 基点の確かめの順: 基点から各部分を lstat で確かめてから realpath を呼ぶ（経路の途中のリンク・junction を
 #   realpath がたどる前に止める。リンクの先がネットワークの場所でも、たどる前に止まる）。どの基点の綴りの中にも無い綴りは、
 #   realpath を呼ばずに outside で拒む
 # - フォルダは 0700、ファイルは 0600（POSIX）。一時ファイルからの置き換え。追記は fsync まで
@@ -113,7 +113,7 @@ def mtime_nofollow(path):
 
 class Roots(object):
     """書き込みを許す基点（bases。実体パス）と、書き込みを拒む領域（deny。対象の実体パス）。given は渡された基点の綴り
-    （abspath。LD-93 の (2) で、realpath の前に各部分を確かめる起点に使う）"""
+    （abspath。realpath の前に各部分を確かめる起点に使う）"""
 
     def __init__(self, bases, deny=()):
         self.bases = [realpath(b) for b in bases if b]
@@ -167,7 +167,7 @@ def _check_given(base, absolute_dir):
 
 
 def _precheck_given(base, absolute_dir, allow_missing=False):
-    """LD-93 の (2): realpath を呼ぶ前に、渡された綴りが base の綴りの中なら、base の下の各部分を上から lstat で確かめる
+    """realpath を呼ぶ前に、渡された綴りが base の綴りの中なら、base の下の各部分を上から lstat で確かめる
     （経路の途中のリンク・junction を、realpath がたどる前に止める）。リンクの先の部分は lstat しない。base そのものは見ない
     （基点の綴りは呼び手が決める。基点の上のリンクは利用者の環境として通す）。allow_missing なら、無い部分から先は見ない
     （ensure_dir が作る）"""
@@ -190,7 +190,7 @@ def _precheck_given(base, absolute_dir, allow_missing=False):
 
 
 def _precheck_roots(absolute_dir, roots, allow_missing=False):
-    """LD-93 の (2): 書き込みの基点の綴り（実体パス、次に渡された綴り）のうち、渡された綴りを含むものから _precheck_given で
+    """書き込みの基点の綴り（実体パス、次に渡された綴り）のうち、渡された綴りを含むものから _precheck_given で
     確かめる。どの基点の綴りの中にも無ければ、realpath を呼ばずに outside で拒む（基点から確かめられない綴りをたどらない）"""
     for base in list(roots.bases) + list(getattr(roots, "given", ())):
         if is_within(absolute_dir, base):
@@ -206,7 +206,7 @@ def _resolve_for_write(path, roots):
     if name in ("", ".", ".."):
         raise SafeIOError("outside", "ファイル名がありません")
     parent = os.path.dirname(absolute)
-    # LD-93 の (2): 経路の途中のリンクを realpath がたどる前に止める
+    # 経路の途中のリンクを realpath がたどる前に止める
     _precheck_roots(parent, roots)
     real_parent = realpath(parent)
     base = roots.base_of(real_parent)
@@ -233,7 +233,7 @@ def _refuse_non_regular(dest):
 def ensure_dir(path, roots):
     """フォルダを作る（0700）。基点の中だけで、経路の各部分がリンクでないことを確かめる。実体パスを返す"""
     absolute = os.path.abspath(path)
-    # LD-93 の (2): 経路の途中のリンクを realpath がたどる前に止める（無い部分から先は作るので見ない）
+    # 経路の途中のリンクを realpath がたどる前に止める（無い部分から先は作るので見ない）
     _precheck_roots(absolute, roots, allow_missing=True)
     real = realpath(absolute)
     base = roots.base_of(real)
@@ -484,7 +484,7 @@ def listdir(path):
 
 def _check_read_base(absolute, base):
     parent = os.path.dirname(absolute)
-    # LD-93 の (2): 渡された綴りが基点の綴り（渡された綴り、次に実体パス）の中なら、基点から各部分を lstat で確かめてから
+    # 渡された綴りが基点の綴り（渡された綴り、次に実体パス）の中なら、基点から各部分を lstat で確かめてから
     # realpath を呼ぶ。どちらの中にも無ければ realpath を呼ばずに outside で拒む（基点から確かめられない綴りをたどらない）
     given_base = os.path.abspath(base)
     real_base = realpath(base)

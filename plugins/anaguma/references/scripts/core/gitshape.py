@@ -1,4 +1,4 @@
-# git の探索の形の判定（LD-99 の (3)(4)(6)(7)・LD-97 の (2)(3)）。git を呼ばない（lstat と小さなファイルの読み取りだけ。リンクをたどらない）
+# git の探索の形の判定。git を呼ばない（lstat と小さなファイルの読み取りだけ。リンクをたどらない）
 # - tree/git_ro.py の確かめと core/paths.py の find_repo_root は、同じ discover を使う（写しを持たない）
 # - 進む側（.git の受け入れ）は厳しくする: HEAD がリンクでない普通のファイルで、中身が「ref: refs/」＋空白と制御文字を含まない
 #   名前＋LF だけか、小文字の 16 進 40 桁・64 桁＋LF だけに完全一致し、共有のフォルダ（commondir の先。無ければ git のフォルダ）に
@@ -11,10 +11,10 @@
 #   core/netspell.path_network の base に任せ、ここで正規化しない）を確かめてから、元の綴りのまま部分ごとに lstat する（最初の
 #   リンクで止める。normcase は比べるときだけに使う）。相対の値の先頭の .. で出るフォルダもリンクでないことを確かめる
 #   （リンクの .. は、綴りの上の親ではなくリンクの先の親へ進むため）
-# - LD-102 の (1): 対象の設定の core.worktree は、ファイルシステムに触れずに、確かめた根と同じ所を指すときだけ受ける
+# - 対象の設定の core.worktree は、ファイルシステムに触れずに、確かめた根と同じ所を指すときだけ受ける
 #   （worktree_matches。探索の中でリンクでないと確かめたフォルダを Discovery.verified に残して使う）。比べは綴りの完全一致
-#   （大文字小文字も揃えない。大文字小文字を区別するフォルダでは別の所になり得る。LD-106 の (6)）
-# - LD-106 の (5): Windows でない OS では、受け入れの判定で HEAD の読み取りの権限（access の R_OK）と、共有のフォルダの objects・
+#   （大文字小文字も揃えない。大文字小文字を区別するフォルダでは別の所になり得る）
+# - Windows でない OS では、受け入れの判定で HEAD の読み取りの権限（access の R_OK）と、共有のフォルダの objects・
 #   refs の検索の権限（X_OK）も求める（git の validate_headref・is_git_directory と同じ。無いと git はその .git を無効とみなして上の
 #   段へ進む）
 import sys
@@ -111,7 +111,7 @@ def is_link(st):
 
 
 def _access(path, mode):
-    """os.access の包み（LD-106 の (5)。試験で差し替える）。失敗は False"""
+    """os.access の包み（試験で差し替える）。失敗は False"""
     try:
         return os.access(path, mode)
     except (OSError, ValueError, TypeError):
@@ -198,7 +198,7 @@ def canonical_value(data, windows=None):
         return None, INVALID
     if not text:
         return None, INVALID
-    # 絶対の綴りの /net は、netspell.path_network が . と .. を字句どおりに解いた経路でも見る（LD-100 の (1)）
+    # 絶対の綴りの /net は、netspell.path_network が . と .. を字句どおりに解いた経路でも見る
     if netspell.path_network(text, windows=windows) or netspell.path_network(text.strip(), windows=windows):
         return None, NETWORK
     if any(unicodedata.category(ch) in _REFUSED_CATEGORIES for ch in text) or '"' in text:
@@ -295,7 +295,7 @@ def _check_dir(path, label, lstat, verified=None):
 def locate(base, data, label, lstat=None, windows=None, verified=None):
     """gitfile・commondir の値（末尾の CR・LF を除いたバイト列）を確かめて先のフォルダを求める（Discovery。FOUND なら git_dir）。
     lstat の前に、値を基点（gitfile は作業ツリーの根、commondir は git のフォルダ）と結んで字句どおりに解いた経路でも
-    ネットワークの綴りを確かめる（LD-99 の (7)。netspell.path_network の base。Windows でない OS の /net）"""
+    ネットワークの綴りを確かめる（netspell.path_network の base。Windows でない OS の /net）"""
     value, problem = canonical_value(data, windows)
     if value is None:
         if problem == NETWORK:
@@ -307,10 +307,10 @@ def locate(base, data, label, lstat=None, windows=None, verified=None):
 
 
 def worktree_matches(value, found, windows=None):
-    """LD-102 の (1): 対象の設定の core.worktree の値（git が解いた文字列）が、受け入れた .git（found）の作業ツリーの根と同じ所を
+    """対象の設定の core.worktree の値（git が解いた文字列）が、受け入れた .git（found）の作業ツリーの根と同じ所を
     指すか。ファイルシステムに触れずに決める:
     - 値は正規の形（canonical_value。. の部分・途中の ..・絶対パスの .. を含まない）に限る。絶対パスはその綴りを、相対パスは
-      git のフォルダと結んで字句どおりに解いた綴りを、根と綴りの完全一致で比べる（大文字小文字も揃えない。LD-106 の (6)）
+      git のフォルダと結んで字句どおりに解いた綴りを、根と綴りの完全一致で比べる（大文字小文字も揃えない）
     - 相対パスの先頭の .. で出るフォルダは、探索の中でリンクでないフォルダと確かめたもの（found.verified）に限る（リンクの ..
       は綴りの上の親ではなくリンクの先の親へ進み、git は chdir でその先を作業ツリーにするため）
     - submodule の .git/modules/<名前>/config の形（git のフォルダから作業ツリーの根へ戻る相対パス）はこれで通る"""
@@ -332,7 +332,7 @@ def worktree_matches(value, found, windows=None):
                 return False
             current = parent
         path = os.path.join(current, *canon.parts) if canon.parts else current
-    # LD-106 の (6): 大文字小文字を揃えない（normcase を使わない。区切りの向きと重なりだけを normpath で揃える）
+    # 大文字小文字を揃えない（normcase を使わない。区切りの向きと重なりだけを normpath で揃える）
     return os.path.normpath(path) == os.path.normpath(found.root)
 
 
@@ -351,7 +351,7 @@ def accept_git_dir(git_dir, git_label, lstat=None, windows=None, verified=None):
     """進む側の受け入れ（厳しい形）。Discovery（FOUND なら git_dir・common_dir・git_label・common_label・verified）を返す。
     HEAD の形・objects と refs が合わないときの label は .git（受け入れの不合格）、リンクは見つかった所の名前。verified は
     それまでにリンクでないフォルダと確かめたフォルダの比べる形の並び（commondir の先を確かめた分を足す）。windows（None は実行中の
-    OS）が偽なら、HEAD の読み取りの権限と objects・refs の検索の権限も求める（LD-106 の (5)。合わなければ受け入れの不合格）"""
+    OS）が偽なら、HEAD の読み取りの権限と objects・refs の検索の権限も求める（合わなければ受け入れの不合格）"""
     lstat = lstat or default_lstat
     windows = WINDOWS if windows is None else bool(windows)
     verified = [] if verified is None else verified
@@ -365,7 +365,7 @@ def accept_git_dir(git_dir, git_label, lstat=None, windows=None, verified=None):
         return Discovery(LINK, label=git_label + "/HEAD", link_path=head)
     if not stat.S_ISREG(st.st_mode) or st.st_size > HEAD_MAX_BYTES:
         return Discovery(INVALID, NOT_ACCEPTED, ".git")
-    # LD-106 の (5): git の validate_headref は HEAD を開いて読む（読めなければ git はその .git を無効とみなす）
+    # git の validate_headref は HEAD を開いて読む（読めなければ git はその .git を無効とみなす）
     if not windows and not _access(head, os.R_OK):
         return Discovery(INVALID, NOT_ACCEPTED, ".git")
     data, _missing = _read(head, HEAD_MAX_BYTES)
@@ -403,7 +403,7 @@ def accept_git_dir(git_dir, git_label, lstat=None, windows=None, verified=None):
             return Discovery(LINK, label=common_label + "/" + name, link_path=path)
         if not stat.S_ISDIR(st.st_mode):
             return Discovery(INVALID, NOT_ACCEPTED, ".git")
-        # LD-106 の (5): git の is_git_directory は objects・refs を access(X_OK) で見る（検索の権限が無いと無効とみなす）
+        # git の is_git_directory は objects・refs を access(X_OK) で見る（検索の権限が無いと無効とみなす）
         if not windows and not _access(path, os.X_OK):
             return Discovery(INVALID, NOT_ACCEPTED, ".git")
     result = Discovery(FOUND)

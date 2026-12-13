@@ -1,4 +1,4 @@
-# 5 章の形の検査器（手書き。型・必須・列挙・長さ・未知の欄の拒否）と、0.2 の名前の形
+# ファイルの形の検査器（手書き。型・必須・列挙・長さ・未知の欄の拒否）と、名前の形
 # 使い方: errors = validate(obj, SPEC)。空なら合格。ほかのモジュールは同じ部品で自分の形を定義してよい
 import sys
 
@@ -11,7 +11,7 @@ import re
 
 from core import jsonio
 
-# 0.2 の名前の形（bash 3.2 の [[ =~ ]] と re.fullmatch で同じ意味になる形だけ）
+# 名前の形（bash 3.2 の [[ =~ ]] と re.fullmatch で同じ意味になる形だけ）
 RUN_ID = r"r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}"
 SESSION_ID = r"[A-Za-z0-9._-]{1,128}"
 NONCE = r"[0-9a-f]{32}"
@@ -229,21 +229,21 @@ def validate(obj, spec, path="$"):
     return errors
 
 
-# ---- core が読み書きするファイルの形（5.8・5.9・5.10・5.12）----
+# ---- core が読み書きするファイルの形 ----
 
 PATH_STR = Str(min_len=1, max_len=4096)
-# bash が読む欄（5.8）: エスケープの要らない値に限る（" と \ と制御文字を含めない）
+# bash が読む欄: エスケープの要らない値に限る（" と \ と制御文字を含めない）
 BASH_SAFE_PATH = Str(pattern=r"[^\x00-\x1f\x7f\"\\]{1,4096}", max_len=4096)
 
-# ---- 面の名前（12-desktop-cowork-design の 3.1。形の取り決めは 13-desktop-contracts の 4 章）----
-# 入口の値（CLAUDE_CODE_ENTRYPOINT）・版（数字と点だけ。N9・I-4）・道具の名前の形
+# ---- 面の名前 ----
+# 入口の値（CLAUDE_CODE_ENTRYPOINT）・版（数字と点だけ）・道具の名前の形
 ENTRYPOINT = r"[A-Za-z0-9._-]{1,64}"
 CLIENT_VERSION = r"[0-9]{1,4}[.][0-9]{1,4}[.][0-9]{1,6}"
 TOOL_NAME = r"[A-Za-z0-9_.:-]{1,128}"
 SURFACE_NAMES = ("cli", "desktop-code", "unknown")
 # 診断区間が始まるのは面が決まったときだけ（unknown では診断区間を始めない）
 WINDOW_SURFACES = ("cli", "desktop-code")
-# surface.decide の結果の理由（13-desktop-contracts の 3 章の表の行）。entrypoint は対応の外の面（LD-129 の (2)。
+# surface.decide の結果の理由。entrypoint は対応の外の面（
 # 端末のシェルの入口の値が一覧に無い。surface.UNSUPPORTED_REASONS）
 SURFACE_REASONS = ("profiles", "no_record", "copies", "tool", "host_desktop", "host_cli", "entrypoint")
 # フックの判定の記録の行の符号（判定の語 + 点で区切った 1〜3 個の部分。例 allow.form.B04・post.recorded）
@@ -274,9 +274,9 @@ VENV = Obj(
     }
 )
 
-# steps_before: B03 の前に手順が進んでいた実行（LD-94 の (3)。canary の記録が合っても診断区間を始めない）
-# 2 行目は面の B03 の不合格（13-desktop-contracts の 4.11）: canary-seen が 2 つ以上・道具の名前が表に無い・面の表を読めない。
-# surface_unsupported は対応の外の面（LD-129 の (2)。B03 が SURFACE_UNSUPPORTED で実行を止める）
+# steps_before: B03 の前に手順が進んでいた実行（canary の記録が合っても診断区間を始めない）
+# 2 行目は面の B03 の不合格: canary-seen が 2 つ以上・道具の名前が表に無い・面の表を読めない。
+# surface_unsupported は対応の外の面（B03 が SURFACE_UNSUPPORTED で実行を止める）
 HOOK_DETAILS = ("no_record", "executed", "no_permission_mode", "env_flags", "expired", "unsafe_paths", "steps_before",
                 "copies", "tool_unknown", "surface_table", "surface_unsupported")
 
@@ -306,8 +306,8 @@ STATE = Obj(
         "steps": Arr(Obj(required={"cmd": Str(min_len=1, max_len=64), "at": Time()}, extra=True), max_items=100000),
         "local_nonce": Nullable(Obj(extra=True)),
     },
-    # steps_started: 起動した B04〜B30 の段の ID（LD-98 の (3)。終了コードによらず、起動の時点で dispatch が足す）
-    # surface: B03 の面の判定（surface.decide）。provisional_issued: 確認中の最初の質問の発行（12 の 3.2.2 の 4。B03 が消す）
+    # steps_started: 起動した B04〜B30 の段の ID（終了コードによらず、起動の時点で dispatch が足す）
+    # surface: B03 の面の判定（surface.decide）。provisional_issued: 確認中の最初の質問の発行（B03 が消す）
     optional={
         "read_steps": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64),
         "steps_started": Arr(Str(pattern=r"B[0-9]{2}"), max_items=64),
@@ -347,7 +347,7 @@ WINDOW = Obj(
         ),
         "plugin_version": Str(min_len=1, max_len=64),
     },
-    # 面の bb.sh の側の記録（12 の 3.4.2 の 7。B03 の判定）。フックは読まない
+    # 面の bb.sh の側の記録（B03 の判定）。フックは読まない
     optional={"surface": Str(enum=WINDOW_SURFACES)},
 )
 
@@ -376,7 +376,7 @@ CANARY = Obj(
         "observed_at": Time(),
         "decision": Const("deny"),
     },
-    # 面の判定の材料（13-desktop-contracts の 4.3。hook_attended は記録と表示だけで、判定に使わない）
+    # 面の判定の材料（hook_attended は記録と表示だけで、判定に使わない）
     optional={
         "tool_name": Str(pattern=TOOL_NAME),
         "hook_entrypoint": Nullable(Str(pattern=ENTRYPOINT)),
@@ -445,9 +445,9 @@ REGISTRY_TARGET = Obj(
     }
 )
 
-# ---- 面の判定の材料の記録（12 の 3.1.5。置き場・書き手・読み手は 13-desktop-contracts の 4.1）----
+# ---- 面の判定の材料の記録 ----
 
-# canary-seen（pending のある基点の control/{sid}/canary-seen/{plugin_root_sha256}.json。L1・I-b）
+# canary-seen（pending のある基点の control/{sid}/canary-seen/{plugin_root_sha256}.json）
 CANARY_SEEN = Obj(
     required={
         "schema": Const("bb.canary-seen/1"),
@@ -457,7 +457,7 @@ CANARY_SEEN = Obj(
     }
 )
 
-# フックの判定の記録の 1 行（control/{sid}/hook.jsonl。elapsed_ms は判定にかかった時間〔LD-121 の (5)〕）
+# フックの判定の記録の 1 行（control/{sid}/hook.jsonl。elapsed_ms は判定にかかった時間）
 HOOK_LINE = Obj(
     required={
         "schema": Const("bb.hook/1"),

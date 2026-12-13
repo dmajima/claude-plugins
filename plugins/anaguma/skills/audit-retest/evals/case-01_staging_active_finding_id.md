@@ -63,4 +63,4 @@
   - `test_l2_probe_output.ProbeOutput.test_ac47_target_canaries_not_sent`: 対象の秘密の形のカナリアを要求に載せない（L2）
   - `test_l2_retest_confidence.ResolutionConfidence.test_ac46_confidence_rows`: B22 → B27 の通しで CONFIRMED・FIRM・判定不能（L2）
   - `test_l2_version_check.GitAncestry.test_ac15_ancestry_rows`: 版の祖先関係 8 種（L2）
-  - `test_ledger_reselect.ReselectFlow.test_ac24_retest_twice_after_unresolved`: 未解消だった同じ指摘の 2 回目の retest も B22 で止まらない（LD-69）
+  - `test_ledger_reselect.ReselectFlow.test_ac24_retest_twice_after_unresolved`: 未解消だった同じ指摘の 2 回目の retest も B22 で止まらない

@@ -1,11 +1,11 @@
-# 網羅の閉包（08-impl-contracts の 2.3、SC-11・SC-14・AC-42・AC-51）
+# 網羅の閉包
 # 観点表（knowledge/viewpoints.json）の全項目に、次のどれか 1 つを必ず付ける。黙って穴を消さない
 #   clean（異常なし）・finding（指摘あり）・not_applicable（対象外）・out_of_scope（範囲外）・
 #   unsupported（対象外〔この版では未対応〕）・not_performed（未実施。理由の符号つき）
 # - 版区分が 0.1.0 でない項目: 0.1.x・0.2.0・対象外 → unsupported、範囲外 → out_of_scope（固定注記に出し、表の行にしない）
 # - この実行の診断の種類（areas）に当たらない項目 → not_performed（area_not_selected）
 # - 判定の記録（台帳の取り込み）が無い項目は未判定 → not_performed（undetermined）。blocked の記録は not_performed（blocked）
-# - 取り込みの終わっていない packet（H-1。発行したのに結果を台帳に取り込んでいない）の観点には、報告書（report_render）が
+# - 取り込みの終わっていない packet（発行したのに結果を台帳に取り込んでいない）の観点には、報告書（report_render）が
 #   blocked（not_ingested）の記録を足す。ほかの packet の clean があっても「異常なし」にしない（上限の limit_exceeded と同じ形）
 # - LLM が提案した除外（not_applicable・out_of_scope）は blocked として受け取る（取り込みの側で変換する）
 # - 対象外（not_applicable）はスクリプトが範囲の規則で決めて、呼び手が not_applicable に渡す
@@ -55,12 +55,12 @@ REASON_LABELS = {
     "lookup_failed": "照会の失敗",
 }
 DETERMINED = ("finding", "clean", "blocked")
-# 取り込みの終わっていない packet の未判定の理由の符号（H-1 の (c)。report/report_render.py が packet の観点に足す）
+# 取り込みの終わっていない packet の未判定の理由の符号（report/report_render.py が packet の観点に足す）
 NOT_INGESTED = "not_ingested"
 AREAS = ("static", "config", "deps")
 RELEASE_CURRENT = "0.1.0"
 RELEASE_OUT_OF_SCOPE = "範囲外"
-# 照会の失敗（LD-74 の (1)）の理由の符号。照会に失敗した依存の数（影響の件数）を「lookup_failed:<件数>」の形で持ち、
+# 照会の失敗の理由の符号。照会に失敗した依存の数（影響の件数）を「lookup_failed:<件数>」の形で持ち、
 # 表示は「照会の失敗。影響 N 件」にする（依存の段の観点の取り込みで ledger.py が足す）
 LOOKUP_FAILED = "lookup_failed"
 
@@ -81,8 +81,8 @@ def _lookup_failed_count(code):
 
 def lookup_failed_area(records):
     """判定の記録（merge_records の結果）にある照会の失敗の理由の符号（影響の件数が最も大きいもの。無ければ None）。
-    報告書が「診断の種類」の依存の行を「実施済み」にしないために使う（LD-74 の (1)）。全件が失敗したときは依存の packet が
-    出ず記録も無いので、既存の扱いのまま（LD-74 の (2)）"""
+    報告書が「診断の種類」の依存の行を「実施済み」にしないために使う。全件が失敗したときは依存の packet が
+    出ず記録も無いので、既存の扱いのまま"""
     found = None
     for entries in (records or {}).values():
         for entry in entries or []:

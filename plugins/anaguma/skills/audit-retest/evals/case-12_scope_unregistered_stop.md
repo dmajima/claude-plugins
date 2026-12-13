@@ -52,5 +52,5 @@
   - `test_scope_steps.ShowSteps.test_ac08_show_steps_rows`: retest の B07 は、範囲が未登録・登録簿と一致しないとき asset だけを出し、env と retest の場面を出さない（行 steps-01〜steps-03）
   - `test_scope_flow.SelfAudit.test_first_run_asset_plan_approve`: audit の範囲が未登録の B07（対照）
   - `test_preflight_d19.D19Table.test_ac45_d19_rows`: 非対話の SCOPE_UNCONFIRMED（変種）
-  - `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`: 登録簿と一致しない範囲の記録を判定に使わない（INV-49。L2）
+  - `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`: 登録簿と一致しない範囲の記録を判定に使わない（L2）
   - `test_scope_retest_target.RetestTargetFlow.test_ld82_cwd_unregistered_hint`: 引数なしで作業領域から起動すると、B04 が 3 要素（次の手段: target= で対象を指定する）を出して続け、対話は B07 が範囲の未登録（next は asset）で止まる（変種）

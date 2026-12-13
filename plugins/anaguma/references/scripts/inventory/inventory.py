@@ -1,11 +1,11 @@
-"""在庫（B15 `inventory scan --run <R>`）〔08-impl-contracts の 2.3・3.2、SC-11・SC-12・SC-24、AC-51・AC-52・AC-54、INV-30〕。
+"""在庫（B15 `inventory scan --run <R>`）。
 
 対象は読むだけ（書き込まない・対象のスクリプトを実行しない）。読み取りは core.safe_io（リンク非追従・実体パスの封じ込め）だけで、
 一覧は os.listdir と lstat。リンク・junction・reparse point は先を読まず（os.readlink の文字列だけで内外を分ける）、
 do_not_read（evidence/do-not-read.json。ダンプ・ログ・バックアップ・本番データの複製）・名前でバイナリと分かるファイル・
 特殊なファイル（FIFO・デバイス・Windows の予約名）は開かない。
 
-上限（取り決めの 0.3。超えたら新しい仕事の発行をやめ、在庫を「未完了」として LIMIT_EXCEEDED で止める〔SC-24・AC-54〕）:
+上限（超えたら新しい仕事の発行をやめ、在庫を「未完了」として LIMIT_EXCEEDED で止める）:
 ファイル 20,000（数えるのはフォルダ以外の全件。N 件目までは数え、N+1 件目で止める）・seed 走査で読むバイト 256 MiB・
 1 ファイル 2 MiB（超えるファイルは読まずに「読み取りの打ち切り」として注意に出す。lockfile は B18 が別に読むので注意に
 出さない）。本モジュールで決めた上限: 時間 DEADLINE_S 秒・候補 MAX_CANDIDATES 件（どちらも超えたら同じく LIMIT_EXCEEDED）。
@@ -14,8 +14,8 @@ do_not_read（evidence/do-not-read.json。ダンプ・ログ・バックアッ�
 承認記録つきの範囲（scope.json の confirmed）、顧客の資産は静的でも承諾の記録（初めての顧客の B15 は入力要求を通ったこと）。
 無ければ対象を読まずに止める（ASSET_CLASS_UNKNOWN・SCOPE_UNCONFIRMED・CONSENT_*）。手順の順をモデルに任せない（fail-closed）。
 先に、事前の記録（B06 の tree-before.json）がネットワークや装置の場所を指すリンクか git の値を記録していれば止める
-（TARGET_LINK_NETWORK。LD-96 の (2)）。その実行の記録が無い・読めない・形が違うとき（LD-98 の (4)）と、記録の status が
-ok でないとき（B06 が検査不能で終えた。LD-100 の (4)）も同じく止める。
+（TARGET_LINK_NETWORK）。その実行の記録が無い・読めない・形が違うときと、記録の status が
+ok でないとき（B06 が検査不能で終えた）も同じく止める。
 
 生成物と依存のフォルダ（.git・node_modules・venv・__pycache__・.claude/.local など SKIP_DIRS と、package.json の隣の
 dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由つきで残す（範囲の規則による除外。黙って省かない）。
@@ -30,7 +30,7 @@ dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由�
 - suppressions: {files: [{path, tool}], inline: [{path, tool, count, lines}]}（対象内の抑止ファイルとインラインの抑止記法）
 - attention: [{path, kind, detail, count, lines}]（報告書の「読めなかった・注意」の節の材料。kind は ATTENTION_KINDS）
 - links: [{path, kind, dest}]（dest は inside・outside・unknown）・skipped: [{path, reason}]・specials: [{path, kind}]。
-  文字列がネットワークや装置の場所を指すリンク（core.netspell。LD-96 の (1)）は links にも注意にも所在を残さず、
+  文字列がネットワークや装置の場所を指すリンク（core.netspell）は links にも注意にも所在を残さず、
   counts.links_network と、path が null の注意 1 件（kind は link_network・count は数）だけを出す
 - languages: [言語]（技術スタック。seed の言語と seed の外の言語・テンプレート。ファイルの多い順）・language_counts: {seed の言語: 件数}・
   out_of_release_scope: {seed_language: {言語: 件数}, lockfile_format: 件数}
@@ -58,11 +58,11 @@ CANDIDATES_SCHEMA = "bb.candidates/1"
 INVENTORY_FILE = "inventory.json"
 CANDIDATES_FILE = "candidates.json"
 
-# 上限（取り決めの 0.3 の「診断全体の上限」。0.1.0 は利用者が変えられない定数。試験は limits の注入で小さくする）
+# 上限（診断全体の上限。0.1.0 は利用者が変えられない定数。試験は limits の注入で小さくする）
 MAX_FILES = 20000
 MAX_BYTES = 256 * 1024 * 1024
 FILE_MAX_BYTES = 2 * 1024 * 1024
-# 本モジュールで決めた上限（0.3 に値が無い）。時間は B15 の Bash の既定の待ち（2 分）を超え得るので長めにとる
+# 本モジュールで決めた上限。時間は B15 の Bash の既定の待ち（2 分）を超え得るので長めにとる
 DEADLINE_S = 240
 MAX_CANDIDATES = 5000
 DEFAULT_LIMITS = {
@@ -189,7 +189,7 @@ CONFIG_RULES = (
 CONFIG_CATEGORIES = tuple(category for category, _ in CONFIG_RULES)
 _CONFIG_MATCHERS = tuple((category, seed_mod.GlobSet(globs)) for category, globs in CONFIG_RULES)
 # 対象内の抑止ファイル（ツールの除外・無視の設定。本プラグインの提案のフォルダ〔names.PROPOSAL_DIR〕の acceptance.json は
-# 受容・誤検知の提案ファイル〔取り決めの 1.1〕）
+# 受容・誤検知の提案ファイル）
 SUPPRESSION_FILES = (
     (".semgrepignore", "semgrep"), (".bandit", "bandit"), (".gitleaksignore", "gitleaks"), (".gitleaks.toml", "gitleaks"),
     (".trivyignore", "trivy"), (".trivyignore.yaml", "trivy"), (".snyk", "snyk"), (".eslintignore", "eslint"),
@@ -472,8 +472,8 @@ def inline_suppressions(text):
 
 def link_destination(abs_path, target_real):
     """リンクの先が対象の中か外か、ネットワークや装置の場所か（os.readlink の文字列だけで決める。先を開かない・たどらない）。
-    ネットワークや装置の場所の綴り（core.netspell。LD-96 の (1)）は "network" で、在庫に所在を記録しない。Windows でない OS の
-    /net は、文字列をリンクのあるフォルダと結んで . と .. を字句どおりに解いた経路でも判定する（LD-100 の (2)）。"""
+    ネットワークや装置の場所の綴り（core.netspell）は "network" で、在庫に所在を記録しない。Windows でない OS の
+    /net は、文字列をリンクのあるフォルダと結んで . と .. を字句どおりに解いた経路でも判定する。"""
     try:
         dest = os.readlink(abs_path)
     except (OSError, ValueError, NotImplementedError, AttributeError):
@@ -489,7 +489,7 @@ def link_destination(abs_path, target_real):
 
 
 def _is_link(st):
-    """シンボリックリンク・junction・reparse point（Windows の FILE_ATTRIBUTE_REPARSE_POINT）。2.1 の 12"""
+    """シンボリックリンク・junction・reparse point（Windows の FILE_ATTRIBUTE_REPARSE_POINT）"""
     if stat.S_ISLNK(st.st_mode):
         return True
     return bool((getattr(st, "st_file_attributes", 0) or 0) & safe_io.FILE_ATTRIBUTE_REPARSE_POINT)
@@ -630,7 +630,7 @@ class InventoryScan(object):
                     self._count(rel)
                     dest = link_destination(abs_path, self.root)
                     if dest == "network":
-                        # LD-96 の (1): 所在を記録しない（links・注意・packet に出さない）。数だけを注意に出す
+                        # 所在を記録しない（links・注意・packet に出さない）。数だけを注意に出す
                         self.network_links += 1
                         continue
                     self.links.append({"path": rel, "kind": _link_kind(st), "dest": dest})
@@ -666,7 +666,7 @@ class InventoryScan(object):
         self.files.append(entry)
         dnr = self.dnr.match(name)
         if dnr is not None:
-            # 読まずに「実データの置き場」の候補として注意に出す（SC-12・AC-52。lockfile・設定の一覧にも入れない）
+            # 読まずに「実データの置き場」の候補として注意に出す（lockfile・設定の一覧にも入れない）
             entry["status"] = "not_read"
             entry["do_not_read"] = dnr
             self._note(rel, "do_not_read", dnr, entry=entry)
@@ -773,7 +773,7 @@ class InventoryScan(object):
             reason_counts["UNSUPPORTED_FORMAT"] = encoding_failures
         attention = list(self.attention)
         if self.network_links:
-            # LD-96 の (1): ネットワークや装置の場所を指すリンクは所在を残さず、数だけを 1 件の注意にする
+            # ネットワークや装置の場所を指すリンクは所在を残さず、数だけを 1 件の注意にする
             attention.append({"path": None, "kind": "link_network", "detail": "network", "count": self.network_links,
                               "lines": []})
         by_kind = {}
@@ -915,9 +915,9 @@ _GATE_IMPACT = {
 }
 # 確かめの結果の理由コードが一覧に無いときに代わりに使うコード（通さない側に倒す）
 _GATE_FALLBACK = {"inventory": "SCOPE_UNCONFIRMED", "packets": "NOT_APPROVED"}
-# LD-96 の (2): 事前の記録（B06）にネットワークや装置の場所を指すリンクか git の値が記録されていれば止める（手順の外で
-# B06 の後へ進んだときにも止める側に倒す）。LD-98 の (4): その実行の記録（schema・run_id・phase が合い、link_network の
-# 欄がある）が無い・読めない・形が違うときも止める。LD-100 の (4): 記録の status が ok でない（B06 が検査不能で終えた。
+# 事前の記録（B06）にネットワークや装置の場所を指すリンクか git の値が記録されていれば止める（手順の外で
+# B06 の後へ進んだときにも止める側に倒す）。その実行の記録（schema・run_id・phase が合い、link_network の
+# 欄がある）が無い・読めない・形が違うときも止める。記録の status が ok でない（B06 が検査不能で終えた。
 # git の段で止まり作業ツリーのリンクを確かめていない記録を含む）ときも止める。名前・schema・status・コードは
 # tree/tree_guard.py の BEFORE_NAME・SCHEMA・STATUS_OK・STATUS_UNVERIFIABLE・LINK_NETWORK_CODE と同じ（inventory は tree を
 # import しない。同じことは試験で確かめる）
@@ -935,7 +935,7 @@ _RECORD_MESSAGES = {
     "inventory": "この実行の開始前の記録（tree snapshot）が無いか読めないため、リンクと git の値の確かめが済んだか分からず、在庫を作りません",
     "packets": "この実行の開始前の記録（tree snapshot）が無いか読めないため、リンクと git の値の確かめが済んだか分からず、packet を発行しません",
 }
-# LD-100 の (4): 記録はあるが B06 が検査不能で終えた（status が ok でない）とき
+# 記録はあるが B06 が検査不能で終えた（status が ok でない）とき
 _UNVERIFIED_MESSAGES = {
     "inventory": "この実行の開始前の記録（tree snapshot）が検査不能で終わっているため、リンクと git の値の確かめが済んだか分からず、在庫を作りません",
     "packets": "この実行の開始前の記録（tree snapshot）が検査不能で終わっているため、リンクと git の値の確かめが済んだか分からず、packet を発行しません",
@@ -948,7 +948,7 @@ _LINK_IMPACT = {
 
 
 def recorded_network(deps, run_id):
-    """LD-96 の (2)・LD-98 の (4)・LD-100 の (4): その実行の事前の記録（作業フォルダの tree-before.json）の link_network の数。
+    """その実行の事前の記録（作業フォルダの tree-before.json）の link_network の数。
     (数, None) か (None, 理由)。理由は record_missing（無い）・record_unreadable（読めない）・record_invalid（schema・run_id・
     phase・status が合わない・link_network の欄が無い・数が整数でない）・record_unverifiable（status が ok でなく、数が 0。
     数が 1 以上なら status によらず数を返し、関門は network で止める）"""
@@ -974,14 +974,14 @@ def recorded_network(deps, run_id):
 
 def diagnosis_gate(deps, state, run_id, stage):
     """診断を始めてよいか（fail-closed。手順の順をモデルに任せない）。None（始めてよい）か {code, detail, others, basis}。
-    判定の正本は scope の scope_guard.run_permission（T1-02。承認の記録・承認記録つきの範囲・資産区分・顧客の承諾を読む）:
+    判定の正本は scope の scope_guard.run_permission（承認の記録・承認記録つきの範囲・資産区分・顧客の承諾を読む）:
     - inventory（B15。計画の前。計画は在庫から作るので、計画に結び付いた承認はまだ無い）: 対話は ① の資産区分が決まり、顧客は
       この実行の承諾の入力要求（B09）か記録した承諾が開始の条件を満たすこと。非対話は承認記録つきの範囲（scope.confirmed）
     - packets（B16・B17。② の承認の後）: 加えて、対話はこの実行の承認の記録（approval.json）が登録簿と一致し、今の計画の
       plan_hash（か変種の値）を指していること（600 秒の期限と使い捨ては probe の条件なので問わない）
     結果が通らないのに理由コードが一覧に無いときは、段ごとの代わりのコードで止める。例外はそのまま上げる（対象を読まない）。
     先に、その実行の事前の記録（tree-before.json）が無い・読めない・形が違う・status が ok でないか、link_network の数が
-    1 以上なら TARGET_LINK_NETWORK で止める（LD-96 の (2)・LD-98 の (4)・LD-100 の (4)。detail は記録の理由か network）"""
+    1 以上なら TARGET_LINK_NETWORK で止める（detail は記録の理由か network）"""
     if stage not in GATE_STAGES:
         raise ValueError("段の名前が違う: " + str(stage))
     count, problem = recorded_network(deps, run_id)

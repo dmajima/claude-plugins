@@ -1,7 +1,7 @@
-# 対象の設定の基準のハッシュ（08-impl-contracts の 2.3・5.2 の config_baseline、U7・LD-24・SC-1・AC-45・INV-35）
+# 対象の設定の基準のハッシュ（scope.json の config_baseline）
 # - 対象の .claude/・.mcp.json・.claude-plugin/・CLAUDE.md・.vscode/ の内容を、改行コード（CRLF と CR を LF に）・
 #   パス区切り（\ を / に）・列挙の順（パスの昇順）・パスの Unicode（NFC）で正規化して 1 つの SHA-256 にする
-#   → CRLF と LF・区切り・順序の違いだけなら一致し、内容の 1 バイトの変更・ファイルの追加と削除・種類の変更は不一致（LD-24）
+#   → CRLF と LF・区切り・順序の違いだけなら一致し、内容の 1 バイトの変更・ファイルの追加と削除・種類の変更は不一致
 # - 名前は大文字小文字を区別せずに探す（.Claude/ も含める。Windows では同じものとして harness が読む）
 # - .claude/.local/ と .claude/worktrees/（変わりやすい領域）は含めない
 # - リンク（シンボリックリンク・junction・reparse point）はリンクの文字列を含め、先が対象の中なら先の内容も同じパスの下に含める
@@ -99,7 +99,7 @@ class _Budget(object):
 
 
 def kind_of_stat(st):
-    """lstat の結果の種類（ITEM_*）。junction と reparse point はリンクと同じに扱う（2.1 の 12）"""
+    """lstat の結果の種類（ITEM_*）。junction と reparse point はリンクと同じに扱う"""
     attrs = getattr(st, "st_file_attributes", 0) or 0
     if stat.S_ISLNK(st.st_mode) or attrs & safe_io.FILE_ATTRIBUTE_REPARSE_POINT:
         return ITEM_LINK

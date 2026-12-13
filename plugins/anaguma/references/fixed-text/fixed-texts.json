@@ -1,12 +1,12 @@
 {
   "schema": "bb.fixed-texts/1",
-  "source": "付録 A（固定文。統合版 v1.2・2026-11-22）",
+  "source": "本プラグインの固定文（2026-11-22 に定めた文）",
   "note": [
-    "固定文の正本。値は付録 A の逐語で、README・画面・報告書のどこで使うときも 1 字も変えない（AC-29・AC-43）",
-    "付録 A で 1 行に複数の文がある FT-B2 と FT-M は部分に分けた（composites）。FT-B2.hook はフックが未確認・無効のとき、FT-B2.mode は権限モードが auto・bypassPermissions のときだけ、FT-B2.status の後に足す。FT-M.customer は顧客の環境、FT-M.production は本番の未対応の案内",
+    "固定文の正本。値は、README・画面・報告書のどこで使うときも 1 字も変えない",
+    "1 つの固定文に複数の文がある FT-B2 と FT-M は部分に分けた（composites）。FT-B2.hook はフックが未確認・無効のとき、FT-B2.mode は権限モードが auto・bypassPermissions のときだけ、FT-B2.status の後に足す。FT-M.customer は顧客の環境、FT-M.production は本番の未対応の案内",
     "〈…〉は差し込みの印（FT-B2.status は表示する値、FT-W は未選択の項目名に置き換える）",
     "since は固定文を出し始める版。since が今の版でない固定文は表示しない（今は該当なし）",
-    "FT-SF1・FT-SF2 は Desktop 対応の面の固定文（12-desktop-cowork-design の 3.9・3.6.1・LD-118・LD-123）。FT-SF1 はシェルの道具が無い面で skill が出して終える文、FT-SF2 は起動の部品か bb.sh を起動できないときの文"
+    "FT-SF1・FT-SF2 は Desktop 対応の面の固定文。FT-SF1 はシェルの道具が無い面で skill が出して終える文、FT-SF2 は起動の部品か bb.sh を起動できないときの文"
   ],
   "texts": {
     "FT-OV": "自社が管理するサービス、または書面の承諾がある受託開発先の顧客の環境について、コード・依存関係・設定を診断し、根拠付きの指摘・修正案・修正後の再確認結果を報告書にまとめる防御用のプラグインです。本番と顧客の環境への動的確認（通信して確かめること）は行いません。",

@@ -1,5 +1,4 @@
-# 指摘台帳の唯一の書き手（08-impl-contracts の 2.2・2.3・3.2 の B20・B22・4.3・5.6・5.13、SC-11・SC-12・SC-13・INV-10・INV-16・INV-50、
-# AC-21・AC-24 (a)(b)）
+# 指摘台帳の唯一の書き手（B20・B22）
 # - 台帳: {対象フォルダ}/ledger.jsonl（1 行 = seq・prev・ts・run_id・op・finding。今の状態は finding_id ごとの最後の行）。
 #   連鎖の末尾は登録簿に記録し、読むたびに全体の連鎖と行の形・遷移を確かめる（不一致は検査不能。終了コード 12）
 # - B20 `ledger ingest --run <R> --inbox <I>`: inbox のエージェントの応答の最後の ```json ブロックだけを取り出して検査する。
@@ -7,12 +6,12 @@
 #   UTF-16・Unicode の正規化・巨大・バイナリ）、一致しなければ未検証として取り込まない。行番号・CWE などの ID・版・数値は
 #   スクリプトが引用の位置・知識資産・照会の結果から入れる（LLM の値を使わない）。文章の欄はマスクしてから入れる
 # - 不正な出力（取り出せない・形が違う）は packet ごとに 1 回だけ再発行（B17）を促し、2 回目も不正なら blocked
-# - 受ける inbox（H-1。LD-131 の補いの (b)）: 今待っている packet（作業の状態 tmp/work.json で発行済み・実行記録に取り込みの終わり
+# - 受ける inbox: 今待っている packet（作業の状態 tmp/work.json で発行済み・実行記録に取り込みの終わり
 #   〔ok か blocked〕が無い）の、今の試行の inbox（out-<P>.txt。B17 の再発行は out-<P>-retry.txt）だけを 1 回だけ受ける
 #   （判定は inventory/work.py の ingest_gate）。受けない inbox は、作業の状態・台帳・実行記録（不正の記録を含む）・検証キューを
 #   変えない。無害な重複と遅れた知らせ（取り込み済み〔同じ packet の 2 回目の知らせ〕・今の試行でない inbox・不正と記録した試行の
 #   2 回目。SOFT_REFUSALS）は、終了コード 0・data.status refused で、next に今の待ち（待っている packet の Write と ledger ingest）
-#   か B16 を出す（LD-131 の補い 2 の L-b。1 つの packet の扱いで済む失敗で、実行全体を終わらせない）。未発行・名前の形の外・
+#   か B16 を出す（1 つの packet の扱いで済む失敗で、実行全体を終わらせない）。未発行・名前の形の外・
 #   報告書（report_rendered）の後・上限で「未完了」にした packet は、使い方の誤り（終了コード 2。IngestRefused。理由コードは
 #   足さない。B03 の 2 回目と同じ扱い）で止める
 # - packet は inventory/work.py の bb.packet/1（viewpoint_ids・rule_ids・advisory_ids・candidate_ids・target_refs・candidates・
@@ -30,9 +29,9 @@
 #   commit(deps, ctx, make_changes)（judge.py の回帰結果の書き込み。make_changes(findings) → [(op, finding, by)]）
 #   record_regressions(deps, ctx, results)・apply_suppressions(deps, ctx, effective, today)・select_for_retest(deps, ctx, state)
 #
-# finding の欄は 5.6 の表に、エージェントの検査の記録 analysis（rationale・検証した経路の所在）と finding-verifier の
-# 検査の記録 verification を足した（spec 7.1 の「確定は実装」。報告書の根拠と不確実性の欄に使う）。
-# 任意の欄 dynamic_hint は動的な再確認の手掛かり（LD-54。B24 が要求を作る）で、形が合わない hint は欄だけを捨てて
+# finding の欄は、指摘の基本の欄に、エージェントの検査の記録 analysis（rationale・検証した経路の所在）と finding-verifier の
+# 検査の記録 verification を足した（報告書の根拠と不確実性の欄に使う）。
+# 任意の欄 dynamic_hint は動的な再確認の手掛かり（B24 が要求を作る）で、形が合わない hint は欄だけを捨てて
 # 取り込みの記録（hints_dropped）に残す
 import sys
 
@@ -107,10 +106,10 @@ class LedgerError(BBError):
 
 
 class IngestRefused(LedgerError):
-    """B20 が受けない inbox のうち、使い方の誤り（終了コード 2）で止めるもの（H-1 の (b)。未発行・名前の形の外・報告書の後・
+    """B20 が受けない inbox のうち、使い方の誤り（終了コード 2）で止めるもの（未発行・名前の形の外・報告書の後・
     上限で「未完了」にした packet）。作業の状態・台帳・実行記録・検証キューを変えていない。data は {packet_id, status: refused,
     refused: 理由の符号（inventory/work.py の REFUSED_LABELS の鍵）, waiting: 今待っている packet}。無害な重複と遅れた知らせ
-    （SOFT_REFUSALS）は、この例外でなく終了コード 0 の封筒にする（LD-131 の補い 2 の L-b）"""
+    （SOFT_REFUSALS）は、この例外でなく終了コード 0 の封筒にする"""
 
     def __init__(self, message, data):
         BBError.__init__(self, message, exit_code=2, data=data)
@@ -332,15 +331,15 @@ VERIFICATION = schema.Nullable(
         }
     )
 )
-# 動的な再確認の手掛かり（LD-54 の (1)。static-reviewer・config-auditor の出力の任意の欄 dynamic_hint）。B24（ledger/judge.py）が
+# 動的な再確認の手掛かり（static-reviewer・config-auditor の出力の任意の欄 dynamic_hint）。B24（ledger/judge.py）が
 # 環境の base_urls と合わせて要求を作る。経路は base_url からの相対で / から始まり、メソッドは GET だけ。根拠の所在は
 # 引用を対象の内容と照合した位置。形が合わないものは欄だけを捨てて記録する（指摘は取り込む）
-# クラスは能動の 4 つ（U10。param は入力値を送る名前）か、B24 が要求を作れる受動の 3 つ（値を送らず、route の応答を
+# クラスは能動の 4 つ（param は入力値を送る名前）か、B24 が要求を作れる受動の 3 つ（値を送らず、route の応答を
 # 観察する。param は DYN-P-COOKIE だけが観察する Cookie の名前を持て、ほかは null）。認可（DYN-A-AUTHZ）は要求を作らず、
 # DYN-P-DIRLIST は判断の規則が無いので入れない。SQL 注入とパス・トラバーサルは動的に確かめない（static_only の
-# STATIC-SQLI・STATIC-PATH。LD-134 の (2)）ので、その手掛かりは形の違う手掛かり（hint_shape）として捨てる
+# STATIC-SQLI・STATIC-PATH）ので、その手掛かりは形の違う手掛かり（hint_shape）として捨てる
 # 台帳に入れる hint には、記録した監査の run_id と、根拠のファイルの記録の時点のハッシュ（evidence.sha256）を持たせる
-# （LD-59 の (1)。B24 はハッシュが変わった手掛かりから能動の要求を作らない。承認画面は run_id を出す）
+# （B24 はハッシュが変わった手掛かりから能動の要求を作らない。承認画面は run_id を出す）
 HINT_ACTIVE_CLASSES = ("DYN-A-XSS-REFL", "DYN-A-REDIRECT", "DYN-A-HDRINJ", "DYN-A-ERROR")
 HINT_PASSIVE_CLASSES = ("DYN-P-HEADERS", "DYN-P-COOKIE", "DYN-P-TLS")
 HINT_CLASSES = HINT_ACTIVE_CLASSES + HINT_PASSIVE_CLASSES
@@ -349,10 +348,10 @@ HINT_CONFIG_ONLY = ("DYN-P-HEADERS",)  # 設定の指摘だけが持てるクラ
 HINT_ROUTE = r"/(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)?"
 HINT_ROUTE_MAX = 256
 HINT_PARAM = r"[A-Za-z_][A-Za-z0-9_.-]{0,63}"
-# 根拠にしない引用（LD-59 の (3)。文書のファイルと、すべての行がコメントの引用）
+# 根拠にしない引用（文書のファイルと、すべての行がコメントの引用）
 HINT_DOC_SUFFIXES = (".md", ".markdown", ".rst", ".txt", ".adoc")
 _HINT_COMMENT_LINE = re.compile(r"\s*(?:#|//|/\*|\*|<!--|--|;)")
-# 受動の確認の観点の表（LD-59 の (2)(5)。台帳と B24 の 1 か所）: 観点 → (確認クラス, メソッド, 判断の規則の ID)。
+# 受動の確認の観点の表（台帳と B24 の 1 か所）: 観点 → (確認クラス, メソッド, 判断の規則の ID)。
 # 表に無い観点（VP-CFG-04・VP-TLS-01〜04 など）は確かめる中身を特定できないので、受動の手掛かりを台帳が捨てる
 PASSIVE_RULES = {
     "VP-ASW-09": ("DYN-P-HEADERS", "GET", "frame_protection"),
@@ -491,7 +490,7 @@ def row_checker(ctx, smap=None):
 
 
 def load(deps, ctx, smap=None):
-    """台帳を読む。status が uncheckable のときは、その台帳に頼る表示を「検査不能」にする（INV-50）"""
+    """台帳を読む。status が uncheckable のときは、その台帳に頼る表示を「検査不能」にする"""
     check = run_log.read_chain(deps, ctx, LEDGER_NAME, row_checker(ctx, smap))
     findings = {}
     order = []
@@ -518,7 +517,7 @@ def current_findings(deps, run_id):
     return ctx, view
 
 
-# ---- マスク（secret-patterns.json・pii-patterns.json の既知の形式だけ。SC-12）----
+# ---- マスク（secret-patterns.json・pii-patterns.json の既知の形式だけ）----
 
 
 def _flags(names):
@@ -667,7 +666,7 @@ def truncate_utf8(text, limit):
     return data[:limit].decode("utf-8", errors="ignore")
 
 
-# ---- 対象のファイルの読み取りと引用の照合（AC-21）----
+# ---- 対象のファイルの読み取りと引用の照合 ----
 
 
 def decode_bytes(data):
@@ -835,7 +834,7 @@ def verify_quote(ctx, rel, quote, cache=None, near_line=None):
     return fingerprint.normalize_path(rel), text, located
 
 
-# ---- エージェントの出力（5.13）----
+# ---- エージェントの出力 ----
 
 _ITEM = schema.Obj(
     required={
@@ -857,7 +856,7 @@ _ITEM = schema.Obj(
         ),
         "exposure": schema.Str(enum=EXPOSURES),
         "data_class": schema.Str(enum=DATA_CLASSES),
-        # 本プラグインの基準の危険度（影響と前提条件。LD-134 の (1)。IPA の危険度・能動受動は受け取らない）
+        # 本プラグインの基準の危険度（影響と前提条件。IPA の危険度・能動受動は受け取らない）
         "base_risk": _nullable_enum(severity.BASE_RISKS),
         "remediation": schema.Obj(
             optional=dict((name, schema.Nullable(schema.Str(max_len=TEXT_MAX_CHARS * 4))) for name in ("diff", "root_fix", "mitigation", "regression_test"))
@@ -951,7 +950,7 @@ def candidate_viewpoints(cand):
 
 class Packet(object):
     """packet（inventory/work.py の bb.packet/1）から ledger が使う一覧。出力に書いてよい ID は
-    viewpoint_ids・rule_ids・advisory_ids・candidate_ids・target_refs（5.13。一覧の外は blocked）"""
+    viewpoint_ids・rule_ids・advisory_ids・candidate_ids・target_refs（一覧の外は blocked）"""
 
     def __init__(self, doc):
         self.doc = doc
@@ -1099,7 +1098,7 @@ def evidence_path(ctx, finding_id, digest):
 
 
 def write_snippet(deps, ctx, finding_id, text, line_start, line_end):
-    """本文の行の範囲をマスクして 2 KiB までに切り、断片のファイルに書く。5.6 の snippet を返す"""
+    """本文の行の範囲をマスクして 2 KiB までに切り、断片のファイルに書く。台帳の snippet の欄を返す"""
     lines = text.split("\n")[line_start - 1 : line_end]
     masked = truncate_utf8(mask_text("\n".join(lines))[0], SNIPPET_MAX_BYTES)
     data = masked.encode("utf-8")
@@ -1364,7 +1363,7 @@ def _hint_paths(packet):
 
 
 def _hint_quote_ok(rel, quote):
-    """手掛かりの根拠にしてよい引用か（LD-59 の (3)。文書のファイルでなく、すべての行がコメントの引用でない）"""
+    """手掛かりの根拠にしてよい引用か（文書のファイルでなく、すべての行がコメントの引用でない）"""
     if rel.lower().endswith(HINT_DOC_SUFFIXES):
         return False
     lines = [line for line in quote.splitlines() if line.strip()]
@@ -1374,7 +1373,7 @@ def _hint_quote_ok(rel, quote):
 def _dynamic_hint(ingest, item, packet, area, viewpoint):
     """エージェントの出力の dynamic_hint を検査する。(台帳に入れる hint か None, 捨てた理由か None)。
     欄は class_id・method・route・param・evidence（path と quote）だけ。送る値の欄は無い（値は B24 が実行の nonce から
-    作る。モデルが書いた値の欄は未知の欄として捨てる）。取り込むのは次をすべて満たすものだけ（LD-54・LD-59）:
+    作る。モデルが書いた値の欄は未知の欄として捨てる）。取り込むのは次をすべて満たすものだけ:
     - 経路と名前の形（能動は param が要る。受動は DYN-P-COOKIE の Cookie の名前のほかは null）
     - クラスが指摘の観点を扱う（能動は知識資産の dynamic-classes.json、受動は PASSIVE_RULES の表。B24 と同じ）。
       DYN-P-HEADERS は設定の指摘だけ（hint_area）
@@ -1449,8 +1448,8 @@ def _intel_index(deps, run_id):
 
 
 def _intel_failed(deps, run_id):
-    """照会の結果（B19）で照会に失敗した依存の件数（counts の failed と partial。報告書の「照会に失敗した依存」と同じ数え方。
-    LD-74 の (1)）。結果のファイルが無い・読めない・形が違うときは 0（取り込みの既存の扱いのまま）"""
+    """照会の結果（B19）で照会に失敗した依存の件数（counts の failed と partial。報告書の「照会に失敗した依存」と同じ数え方）。
+    結果のファイルが無い・読めない・形が違うときは 0（取り込みの既存の扱いのまま）"""
     path = os.path.join(paths.tmp_dir(deps, run_id), INTEL_RESULTS_FILE)
     try:
         doc = safe_io.read_json(path, base=paths.work_dir(deps, run_id), max_bytes=INTEL_MAX_BYTES, missing_ok=True)
@@ -1696,8 +1695,8 @@ def _process_agent(ingest, doc, packet):
             ingest.cover(vid, "blocked", "undetermined")
     if area == "deps":
         # 照会に失敗した依存があるとき（B19 の照会の結果の失敗と一部失敗）、依存の段の観点のエージェントの clean を、そのまま
-        # 網羅の値にしない（LD-74 の (1)）。照会の失敗の未判定の記録を足す: clean だけの観点は未実施（照会の失敗。影響 N 件）、
-        # 指摘のある観点は一部未判定になる。全件が失敗したときは依存の packet が出ないので、ここには来ない（LD-74 の (2)）
+        # 網羅の値にしない。照会の失敗の未判定の記録を足す: clean だけの観点は未実施（照会の失敗。影響 N 件）、
+        # 指摘のある観点は一部未判定になる。全件が失敗したときは依存の packet が出ないので、ここには来ない
         failed = _intel_failed(ingest.deps, ingest.run_id)
         if failed:
             reason = coverage.lookup_failed_reason(failed)
@@ -1718,7 +1717,7 @@ def _merge_redetected(existing, draft, ingest):
         merged["remediation"] = draft["remediation"]
     if draft["source"] is not None:
         merged["source"] = draft["source"]
-    # 手掛かりは再検出の出力のものだけを残す（LD-59 の (1)。null・欄なし・形が合わず捨てた再検出は、前の手掛かりも消す）
+    # 手掛かりは再検出の出力のものだけを残す（null・欄なし・形が合わず捨てた再検出は、前の手掛かりも消す）
     if draft.get("dynamic_hint") is not None:
         merged["dynamic_hint"] = draft["dynamic_hint"]
     else:
@@ -1738,7 +1737,7 @@ def _merge_redetected(existing, draft, ingest):
 
 def _apply_verdicts(ingest, doc, packet, current):
     """finding-verifier の判定を指摘に反映する（却下には照合できた所在が要る）。撤回で移った先が拒否のセル（誤検知 × 解消）に
-    当たるときだけ最新の回帰結果を null にする（LD-69 の (4)）"""
+    当たるときだけ最新の回帰結果を null にする"""
     changes = []
     table = viewpoint_table()
     for index, verdict in enumerate(doc["verdicts"]):
@@ -1825,7 +1824,7 @@ def _entry_spelling(deps, run_id):
     return entry
 
 
-# B20 が受けない inbox のうち、無害な重複と遅れた知らせ（LD-131 の補い 2 の L-b）。終了コード 0・data.status refused で、
+# B20 が受けない inbox のうち、無害な重複と遅れた知らせ。終了コード 0・data.status refused で、
 # next に今の待ち（待っている packet の Write と ledger ingest）か B16 を出す。ほかの理由は IngestRefused（終了コード 2）
 SOFT_REFUSALS = ("ingested", "not_current_attempt", "attempt_ingested")
 
@@ -1849,7 +1848,7 @@ def _soft_refusal(deps, run_id, inbox_name, code, waiting, data):
 
 
 def _awaited_packet(deps, ctx, run_id, inbox_name):
-    """H-1 の (b): inbox が今待っている packet の今の試行のものなら (その packet の ID, None)。無害な重複と遅れた知らせ
+    """inbox が今待っている packet の今の試行のものなら (その packet の ID, None)。無害な重複と遅れた知らせ
     （SOFT_REFUSALS）なら (packet の ID, 終了コード 0 の封筒)。ほかは IngestRefused（終了コード 2）。
     判定は作業の状態（tmp/work.json）と実行記録の出来事（ledger_ingest・report_rendered）だけを読み、何も書かない"""
     view = run_log.load(deps, ctx)
@@ -1889,7 +1888,7 @@ def _read_inbox(deps, run_id, name):
 
 def ingest(deps, run_id, inbox_name):
     """B20 の本体。封筒を返す（今待っている packet の今の試行の inbox でなければ、無害な重複と遅れた知らせは終了コード 0 の
-    refused の封筒、ほかは IngestRefused。H-1 の (b)・LD-131 の補い 2 の L-b）"""
+    refused の封筒、ほかは IngestRefused）"""
     ctx = run_log.target_context(deps, run_id)
     packet_id, refused = _awaited_packet(deps, ctx, run_id, inbox_name)
     if refused is not None:
@@ -2085,7 +2084,7 @@ def _invalid_envelope(deps, ctx, run_id, packet_id, packet, why, entry):
 def apply_suppressions(deps, ctx, effective, today):
     """effective（指紋 → 抑制）を台帳に反映する。未対応の指摘は受容（誤検知は撤回）に、抑制の外れた受容は未対応に戻す。
     期限の切れた受容は未対応に戻し、期限切れの表示のために抑制の記録は残す。{suppressed, updated, released, skipped}。
-    受容・誤検知に移した先が拒否のセル（受容 × 解消・誤検知 × 解消）に当たるときだけ最新の回帰結果を null にする（LD-69 の (4)）"""
+    受容・誤検知に移した先が拒否のセル（受容 × 解消・誤検知 × 解消）に当たるときだけ最新の回帰結果を null にする"""
     counts = {"suppressed": 0, "updated": 0, "released": 0, "skipped": 0}
     smap = state_map.load()
 
@@ -2198,7 +2197,7 @@ UNRESOLVED_STATES = ("open", "fix_pending")
 
 
 def report_records(deps, ctx):
-    """報告の完了の記録（LD-77 の (2)）: reports/ の下の実行ごとに、その実行記録の最後の report_rendered の ledger_seq（報告が
+    """報告の完了の記録: reports/ の下の実行ごとに、その実行記録の最後の report_rendered の ledger_seq（報告が
     映した台帳の行数。対象ごとに単調に増える）。{records: {run_id: ledger_seq}, unrecorded: [run_id], uncheckable: [run_id]}。
     unrecorded は完了の記録（ledger_seq）の無い報告（書いた後に止まった報告・記録を足す前の報告）、uncheckable は実行記録を
     検査できない報告（どちらも「最新」を決めるのに使わない）"""
@@ -2220,7 +2219,7 @@ def report_records(deps, ctx):
 
 
 def latest_report(records):
-    """最新の報告（LD-77 の (2)）: 映した台帳の行数（ledger_seq）が最も大きい報告の (run_id, ledger_seq)。run_id の文字列の順は
+    """最新の報告: 映した台帳の行数（ledger_seq）が最も大きい報告の (run_id, ledger_seq)。run_id の文字列の順は
     使わない（同じ秒の実行は時間の順にならない）。同じ行数の報告どうしは同じ台帳の時点を映すので、どれでも選ぶ指摘は同じ
     （表示の run_id だけを決めるために run_id の大きいほうにする）。無ければ (None, None)"""
     if not records:
@@ -2242,9 +2241,9 @@ def _snapshot_ids(deps, ctx, seq):
 def select_for_retest(deps, ctx, state):
     """retest の対象を決め、未対応の対象を修正確認待ちにする（retest の指定 = 修正の申告）。
     受容済み・誤検知・修正確認済み・台帳に無い ID は対象外（理由つき）。
-    修正確認待ちに移すときは最新の回帰結果（last_regression）を null にする（LD-69。修正確認待ち × 未解消・一部解消・解消は
+    修正確認待ちに移すときは最新の回帰結果（last_regression）を null にする（修正確認待ち × 未解消・一部解消・解消は
     写像表の拒否のセル。前の回帰結果は台帳の連鎖の前の行に残る）。修正確認待ちのままの対象は行を書かない（台帳が受け付けた組のまま）。
-    引数の無い既定の対象は「最新の報告の未解消すべて」（LD-77 の (1)）: 最新の報告（完了の記録の台帳の行数が最も大きい報告）の
+    引数の無い既定の対象は「最新の報告の未解消すべて」: 最新の報告（完了の記録の台帳の行数が最も大きい報告）の
     時点で台帳にあった指摘のうち、いま未対応・修正確認待ちのもの（指摘の first_run_id・last_run_id の一致では選ばない）。報告を
     指定したとき（report=）は、その報告の時点の指摘から同じく選ぶ（完了の記録が無ければ 0 件）。完了の記録のある報告が無いときは
     台帳の未解消すべて。返り値の report・ledger_seq は使った報告、unrecorded・uncheckable は使わなかった報告の数"""
@@ -2306,7 +2305,7 @@ EMPTY_NEXT = "確かめたい指摘の ID を指定して retest をやり直し
 
 
 def _empty_reason(result):
-    """対象 0 件の「何が起きたか」（LD-77 の (3)）"""
+    """対象 0 件の「何が起きたか」"""
     if result["scope"] == "report" and result["ledger_seq"] is None:
         return "指定した報告（%s）の完了の記録（台帳の位置）がありません" % result["report"]
     if result["scope"] in ("latest_report", "report"):
@@ -2340,7 +2339,7 @@ def retest_select(deps, run_id):
     if any(item["reason"] == "accepted" for item in result["excluded"]):
         display.append("受容済みの指摘は retest の対象にしません（受容を外すには提案ファイルから消してください）")
     if not result["selected"] and result["scope"] != "ids":
-        # 既定の選び方（と報告の指定）で 0 件のときは、理由と次の手段を 3 要素で出す（LD-77 の (3)）
+        # 既定の選び方（と報告の指定）で 0 件のときは、理由と次の手段を 3 要素で出す
         display += ["何が起きたか: " + _empty_reason(result), "影響: " + EMPTY_IMPACT, "次の手段: " + EMPTY_NEXT]
     return output.envelope("retest select", run_id, 0, display=display, data=result)
 

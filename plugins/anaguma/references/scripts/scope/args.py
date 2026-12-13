@@ -1,4 +1,4 @@
-# 引数の解釈と検証（08-impl-contracts の 2.3・3.2 の B04、付録 F の F-1、6.2 の 1、LD-82・LD-91）
+# 引数の解釈と検証（B04）
 # - inbox の args.txt（$ARGUMENTS の逐語）を読む。区切りは空白、二重引用符でまとめる、バックスラッシュは文字のまま
 #   （シェルの意味を持たない）。未知の引数・重複・併用不可は黙って捨てず ARG_INVALID（3 要素）で止める
 # - audit: target=<パス>（または先頭の 1 つのパス）/ areas=static,deps,config / report-only / scope-only / --non-interactive
@@ -6,13 +6,13 @@
 #   パスを対象として読まない）
 # - 対象の省略: cwd が Git の管理下ならそのルートを対象にし、管理下でなければ need_target を返す。モデルは利用者に対象の
 #   パスを入力で聞き（AskUserQuestion にしない）、返事を inbox の target.txt に書いてもう一度呼ぶ
-# - retest の対象（LD-82）: target= があればそれ（audit の target= と同じ扱い。相対パスは cwd から。cwd より優先）。指摘 ID・
+# - retest の対象: target= があればそれ（audit の target= と同じ扱い。相対パスは cwd から。cwd より優先）。指摘 ID・
 #   ids=・report= はその対象の中から選び、target= の対象のものでなければ、どちらかを黙って捨てず ARG_INVALID で止める
 #   （8 桁が同じ別の対象があっても target= の対象に決まる）。target= が無ければ指摘 ID（登録簿の対象鍵の 8 桁）か報告 ID から
 #   引く（ちょうど 1 件のときだけ）。どれも無ければ audit と同じく cwd の Git のルート。cwd から決めた対象に範囲が登録されて
 #   いなければ、display に 3 要素（次の手段: target= で対象を指定する）を足して続ける（止めない。範囲の確認は B05・B07 が行う）
 # - その実行は args の cwd_scope_missing を真にする。B05・B13 は、止める封筒の次の手段に同じ手段を足し、起動手順の target= に
-#   cwd から決めたパスを入れず置き場所の文にする（LD-91。途中の封筒の display は届かないことがある）。共有の文と欄の名前は
+#   cwd から決めたパスを入れず置き場所の文にする（途中の封筒の display は届かないことがある）。共有の文と欄の名前は
 #   core/retest_hint.py（preflight は scope.args を読まないため）
 # - 結果は state.json の args・target_realpath・target_key に書く（作業フォルダ）
 import sys
@@ -39,9 +39,9 @@ MAX_ARGS_LENGTH = 4096
 MAX_SHOWN = 40
 MAX_IDS = 200
 RETEST_NEXT = "retest の有効な引数: [finding-id] / ids=<ID,...> / report=<報告 ID> / target=<絶対パス> / --non-interactive"
-# cwd から決めた対象の出どころ（retest で範囲が未登録なら 3 要素を足す。LD-82）
+# cwd から決めた対象の出どころ（retest で範囲が未登録なら 3 要素を足す）
 CWD_SOURCES = ("cwd_git_root", "cwd_repo_root")
-# 3 要素の形は F-5 の 3 行（何が起きたか・影響・次の手段）に合わせる。止めないので理由コードは作らない（一覧は閉じている。AC-24）。
+# 3 要素の形は止めの封筒の 3 行（何が起きたか・影響・次の手段）に合わせる。止めないので理由コードは作らない（理由コードの一覧は閉じている）。
 # 次の手段（retest_hint.UNREGISTERED_NEXT）と、B04 が args に残す欄の名前（retest_hint.CWD_SCOPE_MISSING）は core/retest_hint.py
 UNREGISTERED_WHAT = "作業ディレクトリから決めた対象（%s）に、登録された範囲がありません"
 UNREGISTERED_IMPACT = "この対象のままでは範囲の確認で止まり、指摘を確かめません"
@@ -242,7 +242,7 @@ def resolve_path(text, cwd):
         raise ArgProblem("target_missing")
     if not safe_io.is_dir_nofollow(real):
         raise ArgProblem("target_not_dir")
-    # 実体パスにも " と（区切りを / にした後の）\ を残さない（5.1。JSON と表示のパスの約束）
+    # 実体パスにも " と（区切りを / にした後の）\ を残さない（JSON と表示のパスの約束）
     if '"' in real or "\\" in safe_io.to_slash(real):
         raise ArgProblem("target_chars")
     return real
@@ -301,7 +301,7 @@ def _target_of_report(deps, report_id):
 
 
 def _findings_in_target(deps, ids, key):
-    """retest で target= と指摘 ID を併せたとき（LD-82）: どの ID の 8 桁も target= の対象鍵の先頭と同じで、その対象が登録簿に
+    """retest で target= と指摘 ID を併せたとき: どの ID の 8 桁も target= の対象鍵の先頭と同じで、その対象が登録簿に
     あること。8 桁が同じ別の対象が登録簿にあっても、target= の対象に決まる"""
     for finding_id in ids:
         if not key.startswith(finding_id.split("-")[1]):
@@ -311,7 +311,7 @@ def _findings_in_target(deps, ids, key):
 
 
 def _report_in_target(deps, report_id, key):
-    """retest で target= と report= を併せたとき（LD-82）: その報告のフォルダが target= の対象のフォルダの reports/ にあること
+    """retest で target= と report= を併せたとき: その報告のフォルダが target= の対象のフォルダの reports/ にあること
     （同じ報告 ID が別の対象にあっても、target= の対象に決まる）"""
     entry = registry.load(deps, key)
     if entry is None or not safe_io.is_dir_nofollow(os.path.join(entry["target_dir"], "reports", report_id)):
@@ -320,7 +320,7 @@ def _report_in_target(deps, report_id, key):
 
 def decide_target(deps, parsed, cwd):
     """(実体パスか None, 出どころ)。None は need_target。target= は audit・retest とも cwd より優先する。retest で target= と
-    指摘 ID・report= を併せたときは、target= が対象を決め、指摘 ID・report= はその対象の中から選ぶ（LD-82）"""
+    指摘 ID・report= を併せたときは、target= が対象を決め、指摘 ID・report= はその対象の中から選ぶ"""
     if parsed["target_arg"] is not None:
         target = resolve_path(parsed["target_arg"], cwd)
         if parsed["mode"] == "retest" and parsed["finding_ids"]:
@@ -338,7 +338,7 @@ def decide_target(deps, parsed, cwd):
 
 
 def cwd_scope_missing(deps, args, target):
-    """retest で target=・指摘 ID・report= が無く、cwd から決めた対象に範囲が登録されていないか（LD-82）。
+    """retest で target=・指摘 ID・report= が無く、cwd から決めた対象に範囲が登録されていないか。
     範囲の登録は登録簿の scope.json の記録で見る。登録簿を読めないときは偽（範囲の確認は B05・B07 が行う）"""
     if args["mode"] != "retest" or args["target_source"] not in CWD_SOURCES or target is None:
         return False
@@ -350,7 +350,7 @@ def cwd_scope_missing(deps, args, target):
 
 
 def unregistered_lines(target):
-    """B04 の display に足す 3 要素（LD-82）"""
+    """B04 の display に足す 3 要素"""
     return [
         "何が起きたか: " + UNREGISTERED_WHAT % safe_io.to_slash(target),
         "影響: " + UNREGISTERED_IMPACT,

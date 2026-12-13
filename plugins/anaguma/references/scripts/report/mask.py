@@ -1,4 +1,4 @@
-# 報告書と封筒の秘匿（08-impl-contracts の 2.3・2.5、spec 7.4、SC-12・SC-14・INV-11・AC-16・AC-17・AC-29）
+# 報告書と封筒の秘匿
 # - マスクの実装は 1 つ: 既知の形式（evidence/secret-patterns.json・pii-patterns.json）の当て方と伏せ方は
 #   ledger/ledger.py の mask_text が正本で、ここはそれを呼ぶ（report → ledger の向き。ledger から report は呼ばない）
 # - ここに足すのは報告書と封筒に固有の処理だけ:
@@ -39,7 +39,7 @@ ENCODED_LABELS = ("base64", "16 進")
 TOKEN_MIN_CHARS = 20      # 解く塊の最短（短い語を符号として読まない）
 DECODED_MIN_CHARS = 8     # 解いた文の最短
 PRINTABLE_RATIO = 0.9     # 解いた文を「文」とみなす印字可能な文字の割合
-CELL_MAX_CHARS = 40       # 表の 1 セル（F-7・UX-7）
+CELL_MAX_CHARS = 40       # 表の 1 セル
 ELLIPSIS = "…"
 FENCE_LANGS = ("text", "diff", "python", "javascript", "typescript", "vue", "csharp", "json", "yaml")
 
@@ -61,7 +61,7 @@ _PROTECTED = re.compile(
             r"[0-9a-f]{64}",
             schema.RUN_ID,
             schema.FINDING_ID,
-            # bb.sh の命令（3.1 の許可形。ENTRY に " と制御文字を含まず、REST は英数字と ._- の語だけ）
+            # bb.sh の命令（許可の形。ENTRY に " と制御文字を含まず、REST は英数字と ._- の語だけ）
             r'bash "[^"\x00-\x1f\x7f]+"(?: [A-Za-z0-9._-]+)+',
         )
     )
@@ -74,7 +74,7 @@ def is_protected(text):
 
 
 # ---- 隠し文字と制御文字（ソースに文字そのものを書かず、符号位置の範囲から実行時に組み立てる）----
-# LD-109 の (5): 隠し文字の表は core/hiddenchars の 1 つ（前のこのモジュールの一覧と Unicode の Cf のすべて）を、tree/git_ro の
+# 隠し文字の表は core/hiddenchars の 1 つ（前のこのモジュールの一覧と Unicode の Cf のすべて）を、tree/git_ro の
 # has_control_characters・tree/tree_guard の表示の置き換えと共有する。改行とタブは表に入らない（CR は先に LF にそろえる）
 
 # ASCII だけの文字列の速い経路（表の中の ASCII の制御文字）
@@ -309,7 +309,7 @@ def cell(text, limit=CELL_MAX_CHARS):
 
 def code_block(text, lang="text"):
     """複数行の文をコードブロックにする: 隠し文字を印に → 伏せる → 中の最長のバッククォートより長い囲いで囲む。
-    HTML にしても中身はエスケープされた文字としてだけ現れる（AC-29）"""
+    HTML にしても中身はエスケープされた文字としてだけ現れる"""
     body = mask(scrub(text))
     longest = max([len(match.group(0)) for match in _BACKTICKS.finditer(body)] or [0])
     fence = "`" * max(3, longest + 1)

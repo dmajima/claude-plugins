@@ -1,11 +1,11 @@
-# 範囲と承諾（08-impl-contracts の 2.3・3.2 の B04・B07〜B12・B14、5.2〜5.5、6 章）の共通の部品
+# 範囲と承諾（B04・B07〜B12・B14）の共通の部品
 # - 引数の形の照合（dispatch が形を確かめた後でも、直接の呼び出しで同じ形だけを受ける）
 # - 実行の状態（state.json）・この実行だけの作業の記録（作業フォルダの tmp/scope-run.json。スクリプト専用）
 # - 対象フォルダの場所（登録簿の target_dir。顧客と分かったときに、まだ何も登録していなければ customers/ の下へ移す）
-# - 判定に効くファイルの読み書き（登録簿のハッシュとの照合。INV-49）・3 要素の封筒・実行記録への出来事の追記
-# scope・承諾・計画・承認の記録に書くのは scope の各モジュールだけ（2.2）。書き込みはすべて core/safe_io を通す
+# - 判定に効くファイルの読み書き（登録簿のハッシュとの照合）・3 要素の封筒・実行記録への出来事の追記
+# scope・承諾・計画・承認の記録に書くのは scope の各モジュールだけ。書き込みはすべて core/safe_io を通す
 #
-# ほかの担当との受け渡し（取り決めに細部が無いもの。作業フォルダの tmp/ のファイルは無ければ「未取得」として扱う）
+# ほかのモジュールとの受け渡し（作業フォルダの tmp/ のファイルは無ければ「未取得」として扱う）
 # - 読む: state.json の attended.value（B05。無ければ判定不能 = MODE_UNDETERMINED）・hook（B03）・data_root と data_root_kind（B05）
 #         tmp/preflight.json（B05）: launch_line・baseline_status（unrecorded・match・changed）・cwd_in_target・
 #           baseline {sha256, paths, computed_at}・client_version（無ければ state.attended.client_version）
@@ -18,7 +18,7 @@
 # - 渡す関数: scope_guard.load_scope・check_destination・consume_approval・check_approval・verify_token_response・
 #   dynamic_codes（probe・preflight）/ consent.load_consent・gate_codes・contract_warnings（preflight・report）/
 #   plan.load_plan・b2_line・harness_note（probe・report・runlog）
-# - 対話の判定の見方（12-desktop-cowork-design の 3.2.2・LD-113）:
+# - 対話の判定の見方:
 #   - attended_value は記録の値のまま（確認中は undetermined。新しい呼び手は既定で非対話の側に倒れる）
 #   - 確認中の段（provisional_stage）: fresh（最初の質問の前）・issued（最初の質問を出した後、結び付く前）・failed（結び付いた
 #     対話が照らし直しに落ちて戻った）。質問を出せるのは対話か fresh だけ（may_ask・flow_attended）。承認・承諾・基準・環境の
@@ -64,7 +64,7 @@ class UsageError(BBError):
 
 
 def parse_argv(argv, verbs, options=()):
-    """argv が verbs（固定の語）と options（(フラグ, 0.2 の形) の並び）に全体一致すれば {フラグ: 値} を返す"""
+    """argv が verbs（固定の語）と options（(フラグ, 値の形の名前〔schema.matches が読む〕) の並び）に全体一致すれば {フラグ: 値} を返す"""
     argv = list(argv)
     verbs = list(verbs)
     if len(argv) != len(verbs) + 2 * len(options) or argv[: len(verbs)] != verbs:
@@ -84,7 +84,7 @@ def parse_argv(argv, verbs, options=()):
 
 def load_state(deps, run_id):
     """state.json（無ければ 13、壊れていれば 12）。作業フォルダが無ければ 13。attended_bound の根拠を照らし直した値を返す
-    （checked_attended。12 の 3.2.2 の 6）"""
+    （checked_attended）"""
     if not safe_io.is_dir_nofollow(paths.work_dir(deps, run_id)):
         raise BBError("作業フォルダが見つかりません: " + safe_io.to_slash(paths.work_dir(deps, run_id)), exit_code=13)
     return checked_attended(deps, window.load_state(deps, run_id))
@@ -119,7 +119,7 @@ def non_interactive_code(value):
     return "MODE_UNDETERMINED" if value == "undetermined" else "NON_INTERACTIVE"
 
 
-# ---- 確認中と対話の昇格（12 の 3.2.2・LD-113）----
+# ---- 確認中と対話の昇格 ----
 
 PROVISIONAL_FRESH = "fresh"
 PROVISIONAL_ISSUED = "issued"
@@ -141,7 +141,7 @@ def provisional_stage(state):
 
 
 def may_ask(state):
-    """質問（AskUserQuestion）を出してよいか: 対話か、確認中で最初の質問の前（12 の 3.2.2 の 3・4）"""
+    """質問（AskUserQuestion）を出してよいか: 対話か、確認中で最初の質問の前"""
     return attended_value(state) == "interactive" or provisional_stage(state) == PROVISIONAL_FRESH
 
 
@@ -153,7 +153,7 @@ def flow_attended(state):
 
 def rebind_required(state):
     """その実行で ①（資産区分）を最初に求めるか: 確認中の audit（scope-only を含む。report-only を除く）で、最初の質問の前
-    （最初の質問は ①。登録した範囲があっても先に求める。12 の 3.2.2 の 9）。retest は求めない（確認中の Code の面の retest の
+    （最初の質問は ①。登録した範囲があっても先に求める）。retest は求めない（確認中の Code の面の retest の
     最初の質問は計画の承認）"""
     args = state.get("args") if isinstance(state.get("args"), dict) else {}
     if args.get("report_only"):
@@ -175,7 +175,7 @@ def window_open(deps, state):
 
 
 def bound_problem(deps, state):
-    """attended_bound の根拠の照らし直し（12 の 3.2.2 の 6）。None（根拠がある）か理由（askbind.REBIND_PROBLEMS）"""
+    """attended_bound の根拠の照らし直し。None（根拠がある）か理由（askbind.REBIND_PROBLEMS）"""
     if not window_open(deps, state):
         return "window_closed"
     hook = state["hook"]
@@ -207,8 +207,8 @@ def checked_attended(deps, state):
 
 
 def promote(deps, run_id, state, tool_use_id, question_sha256, step):
-    """確認中の最初の回答が結び付いたら、回答を記録する前に対話（attended_bound）に上げ、state.json と診断区間の印に書く
-    （12 の 3.2.2 の 5）。上げた state か None（診断区間の外にある・形が作れない。上げない）"""
+    """確認中の最初の回答が結び付いたら、回答を記録する前に対話（attended_bound）に上げ、state.json と診断区間の印に書く。
+    上げた state か None（診断区間の外にある・形が作れない。上げない）"""
     if not window_open(deps, state):
         return None
     try:
@@ -224,7 +224,7 @@ def promote(deps, run_id, state, tool_use_id, question_sha256, step):
 
 
 def today(deps):
-    """利用者の地域の日付（承諾の期間とトークンの比較に使う。5.1）"""
+    """利用者の地域の日付（承諾の期間とトークンの比較に使う）"""
     return deps.now().astimezone(deps.local_tz).date()
 
 
@@ -244,7 +244,7 @@ def entry_spelling(deps, run_id):
 
 
 def permission_mode(deps, run_id):
-    """canary の記録から得た権限モード（診断区間の印の capability）。診断区間が無ければ None（表示と記録だけ。拒否に使わない〔U5〕）"""
+    """canary の記録から得た権限モード（診断区間の印の capability）。診断区間が無ければ None（表示と記録だけ。拒否に使わない）"""
     try:
         _sid, win, _status = window.find_window_by_run(deps, run_id)
     except BBError:
@@ -392,8 +392,8 @@ def _walk_files(root):
 
 
 def relocate(deps, entry, desired, fields):
-    """対象フォルダを desired に移す（顧客と分かったときの customers/{顧客名}/targets/{対象名}/ への移動。4.3・U9）。
-    登録簿の files・chains は対象フォルダからの相対パスなので、中身を変えずに写せば照合はそのまま通る（INV-49・INV-50）。
+    """対象フォルダを desired に移す（顧客と分かったときの customers/{顧客名}/targets/{対象名}/ への移動）。
+    登録簿の files・chains は対象フォルダからの相対パスなので、中身を変えずに写せば照合はそのまま通る。
     リンクがある・移し先に既にファイルがあるときは移さず、登録の欄だけを直す。写し終えて登録を直してから元を消す"""
     old = entry["target_dir"]
     roots = paths.roots(deps, data_root=entry["data_root"], target_realpath=entry["target_realpath"])
@@ -429,12 +429,12 @@ def location(deps, state, asset_class=None, customer_name=None, create=False):
     """対象フォルダの場所（Location か None）。
     - 登録が無いとき: create なら、B05 が決めた保存先（state.data_root）に登録を作る
     - asset_class を渡したとき: 登録の資産区分と顧客を合わせ、対象フォルダが区分に合う場所（自身・自社は targets/、
-      顧客は customers/{顧客名}/targets/）でなければ中身ごと移す（4.3）"""
+      顧客は customers/{顧客名}/targets/）でなければ中身ごと移す"""
     target, key = require_target(state)
     entry = registry.load(deps, key)
     customer_key = paths.customer_key(customer_name) if asset_class == "customer" and customer_name else None
     if entry is not None and state.get("data_root") and not safe_io.same_path(state["data_root"], entry["data_root"]):
-        # B05 が決めた保存先と登録簿の固定した保存先が違う（固定し直しの前）: 古い場所に書かない（LD-40）
+        # B05 が決めた保存先と登録簿の固定した保存先が違う（固定し直しの前）: 古い場所に書かない
         raise BBError("保存先が登録簿と食い違います（preflight run で保存先を決め直してください）: " + safe_io.to_slash(entry["data_root"]), exit_code=12)
     if entry is None:
         if not create:
@@ -470,7 +470,7 @@ def read_registered(deps, loc, rel):
 
 
 def write_registered(deps, loc, rel, kind, obj, run_id):
-    """判定に効くファイルを書き、直後にハッシュを登録する（INV-49）"""
+    """判定に効くファイルを書き、直後にハッシュを登録する"""
     return registry.write_registered(
         deps, loc.target_key, loc.target_dir, rel, kind, obj, run_id, data_root=loc.data_root, target_realpath=loc.target_realpath
     )
@@ -489,7 +489,7 @@ def run_rel(run_id, name):
     return "runs/%s/%s" % (run_id, name)
 
 
-# ---- 計画ダイジェスト（5.4。plan.py が作り、scope_guard・probe が照合する）----
+# ---- 計画ダイジェスト（plan.py が作り、scope_guard・probe が照合する）----
 
 PLAN_DIGEST_EXCLUDED = ("plan_hash", "body")
 
@@ -500,7 +500,7 @@ def plan_digest(plan):
 
 
 def dynamic_block(env_id, klass, requests, ownership_first):
-    """dynamic の欄（件数・間隔・予定所要・probe の期限・Bash の timeout は要求の列から計算する。0.3）"""
+    """dynamic の欄（件数・間隔・予定所要・probe の期限・Bash の timeout は要求の列から計算する）"""
     interval = netpolicy.interval_ms(klass)
     count = len(requests)
     expected = netpolicy.expected_seconds(count, interval or 0)
@@ -546,7 +546,7 @@ def stop_envelope(cmd, run_id, code, impact=None, others=(), next_extra=None, di
 
 
 def first_code(codes):
-    """6.1・6.2 の順で並べた先頭（無ければ None）"""
+    """理由コードの一覧の順で並べた先頭（無ければ None）"""
     ordered = reasons.book().sort(list(codes))
     return (ordered[0], ordered[1:]) if ordered else (None, [])
 

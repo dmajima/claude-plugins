@@ -19,19 +19,19 @@
 
 | ID | ファイル | 方式 | 分類 | 上流の素材 | 作り手 |
 |---|---|---|---|---|---|
-| PV-001 | `references/verify/gate.md` | 2 | A | skills/triage-validation（vendored）・commands/validate.md（vendored）・skills/hunt-llm-ai の False-Positive Gate | T1-11 |
-| PV-002 | `references/safety/nondestructive.md` | 2 | A・B | skills/bb-methodology の PART 4（vendored）・skills/triage-validation（vendored）・skills/hunt-dispatch の step 0・skills/recon-scope-triage・skills/mid-engagement-ir-detection・skills/redteam-mindset のデータ最小化 | T1-11 |
-| PV-003 | `references/evidence/report-structure.md` | 2 | A・B | skills/redteam-report-template・skills/report-writing（vendored）・skills/triage-validation の撤回（vendored） | T1-11 |
-| PV-004 | `references/evidence/masking.md` | 2 | A | skills/evidence-hygiene・skills/redteam-mindset のデータ最小化 | T1-11 |
-| PV-005 | `references/severity/confidence.md` | 2 | A | skills/osint-methodology の 2 章（確度） | T1-11 |
-| PV-006 | `references/safety/scope-rules.md` | 1 | A | commands/scope.md（vendored）・skills/hunt-dispatch の subagent scope inheritance | T1-11 |
-| PV-007 | `references/safety/verb-denylist.json` | 3 | A | skills/hunt-dispatch の subagent scope inheritance の拒否リスト（15 語） | T1-10 |
-| PV-008 | `references/knowledge/viewpoints-asw.md` | 2 | B | hunt-* の 6 素材（7 項目） | kb-knowledge |
-| PV-009 | `references/knowledge/viewpoints-inc-fw-cf.md` | 2 | B | hunt-* の 3 素材（3 項目） | kb-knowledge |
-| PV-010 | `references/knowledge/viewpoints-inc-sc.md` | 2 | B | hunt-rce の Common Root Causes（1 項目） | kb-knowledge |
-| PV-011 | `references/knowledge/viewpoints-st-later-cfg.md` | 2 | B | hunt-* の 6 素材（6 項目） | kb-knowledge |
-| PV-012 | `references/knowledge/viewpoints.json` | 2 | B | hunt-* の 16 素材（20 項目。2.1 の項目ごとの行） | kb-knowledge |
-| PV-013 | `agents/finding-verifier.md` | 2 | A | PV-001 と同じ素材（gate.md の言い換えの再掲。Q1〜Q7 の表・重大度の前の 5 問・よくある誤検知の原因・判定の規則） | T1-14 |
+| PV-001 | `references/verify/gate.md` | 2 | A | skills/triage-validation（vendored）・commands/validate.md（vendored）・skills/hunt-llm-ai の False-Positive Gate | 実装担当（AI） |
+| PV-002 | `references/safety/nondestructive.md` | 2 | A・B | skills/bb-methodology の PART 4（vendored）・skills/triage-validation（vendored）・skills/hunt-dispatch の step 0・skills/recon-scope-triage・skills/mid-engagement-ir-detection・skills/redteam-mindset のデータ最小化 | 実装担当（AI） |
+| PV-003 | `references/evidence/report-structure.md` | 2 | A・B | skills/redteam-report-template・skills/report-writing（vendored）・skills/triage-validation の撤回（vendored） | 実装担当（AI） |
+| PV-004 | `references/evidence/masking.md` | 2 | A | skills/evidence-hygiene・skills/redteam-mindset のデータ最小化 | 実装担当（AI） |
+| PV-005 | `references/severity/confidence.md` | 2 | A | skills/osint-methodology の 2 章（確度） | 実装担当（AI） |
+| PV-006 | `references/safety/scope-rules.md` | 1 | A | commands/scope.md（vendored）・skills/hunt-dispatch の subagent scope inheritance | 実装担当（AI） |
+| PV-007 | `references/safety/verb-denylist.json` | 3 | A | skills/hunt-dispatch の subagent scope inheritance の拒否リスト（15 語） | 実装担当（AI） |
+| PV-008 | `references/knowledge/viewpoints-asw.md` | 2 | B | hunt-* の 6 素材（7 項目） | 知識資産の担当（AI） |
+| PV-009 | `references/knowledge/viewpoints-inc-fw-cf.md` | 2 | B | hunt-* の 3 素材（3 項目） | 知識資産の担当（AI） |
+| PV-010 | `references/knowledge/viewpoints-inc-sc.md` | 2 | B | hunt-rce の Common Root Causes（1 項目） | 知識資産の担当（AI） |
+| PV-011 | `references/knowledge/viewpoints-st-later-cfg.md` | 2 | B | hunt-* の 6 素材（6 項目） | 知識資産の担当（AI） |
+| PV-012 | `references/knowledge/viewpoints.json` | 2 | B | hunt-* の 16 素材（20 項目。2.1 の項目ごとの行） | 知識資産の担当（AI） |
+| PV-013 | `agents/finding-verifier.md` | 2 | A | PV-001 と同じ素材（gate.md の言い換えの再掲。Q1〜Q7 の表・重大度の前の 5 問・よくある誤検知の原因・判定の規則） | 実装担当（AI） |
 
 - SPDX 式はどの行も MIT AND CC-BY-4.0。MIT の行は `references/licenses/` の MIT の本文を、CC BY の行は作成者・ライセンスの URI・元の URL とコミット・改変の旨の 4 つを持つ
 - PV-013 はエージェントの定義（frontmatter で始まる）なので、表示を frontmatter の後の H1 の直下に置く（`display.kind` は `frontmatter_h1_two_lines`。4 章）。素材の節の一覧とハッシュは PV-001 の行の写しで、上流の原文から新たに取り込んでいない。食い違えば gate.md が正
@@ -126,15 +126,15 @@ IPA「ウェブ健康診断仕様」の検査文字列を配布物に引用し�
 
 | ID | 上流の素材 | 分類 | 行き先 | 担当 | 方式（予定） |
 |---|---|---|---|---|---|
-| CD-01 | engine/closure.py と試験 | A | ledger/coverage.py・試験 | T1-03 | 1 |
-| CD-02 | engine/scope.py と試験 | A | scope/scope_guard.py・core/netpolicy.py | T1-02 | 1（書き直し） |
-| CD-03 | eval/run_fp.py ほか | A | scripts/tests/bench/（samples/・labels.json・score.py ほか）・tests/test_bench_score.py（誤検知ベンチ。L4） | T3-03 | 1（設計の型の参照。取り込み済み。上流のファイルは読んでいない） |
-| CD-04 | engine/test_*.py・tests/*.py | A | scripts/tests/（lint の試験は test_lint_*.py と lint_support.py） | T3-01 | 1（テスト設計の型） |
-| CD-05 | scripts/scan_identifiers.py | A | checks/classc.py（分類 C の n-gram・検査文字列・plugin.json と名前） | T3-01 | 1（考え方の参照。取り込み済み。上流のコードは読んでいない） |
-| CD-06 | scripts/lint_skills.py・check_doc_counts.py | A | checks/（一覧は checks/CLAUDE.md） | T3-01 | 1（考え方の参照。取り込み済み。上流のコードは読んでいない） |
-| CD-07 | engine/engine.py（敵対的な検証者） | A | agents/finding-verifier.md | T1-14 | 1 |
-| CD-08 | skills/offensive-osint/scripts/secret_scan.py | B | evidence/secret-patterns.json | T1-10 | 未定（取り込むなら表示が要る） |
-| CD-09 | redteam-report-template・evidence-hygiene | A | report/report_render.py・mask.py | T1-08 | 1 |
+| CD-01 | engine/closure.py と試験 | A | ledger/coverage.py・試験 | 実装担当（AI） | 1 |
+| CD-02 | engine/scope.py と試験 | A | scope/scope_guard.py・core/netpolicy.py | 実装担当（AI） | 1（書き直し） |
+| CD-03 | eval/run_fp.py ほか | A | scripts/tests/bench/（samples/・labels.json・score.py ほか）・tests/test_bench_score.py（誤検知ベンチ。L4） | 実装担当（AI） | 1（設計の型の参照。取り込み済み。上流のファイルは読んでいない） |
+| CD-04 | engine/test_*.py・tests/*.py | A | scripts/tests/（lint の試験は test_lint_*.py と lint_support.py） | 実装担当（AI） | 1（テスト設計の型） |
+| CD-05 | scripts/scan_identifiers.py | A | checks/classc.py（分類 C の n-gram・検査文字列・plugin.json と名前） | 実装担当（AI） | 1（考え方の参照。取り込み済み。上流のコードは読んでいない） |
+| CD-06 | scripts/lint_skills.py・check_doc_counts.py | A | checks/（一覧は checks/CLAUDE.md） | 実装担当（AI） | 1（考え方の参照。取り込み済み。上流のコードは読んでいない） |
+| CD-07 | engine/engine.py（敵対的な検証者） | A | agents/finding-verifier.md | 実装担当（AI） | 1 |
+| CD-08 | skills/offensive-osint/scripts/secret_scan.py | B | evidence/secret-patterns.json | 実装担当（AI） | 未定（取り込むなら表示が要る） |
+| CD-09 | redteam-report-template・evidence-hygiene | A | report/report_render.py・mask.py | 実装担当（AI） | 1 |
 | CD-10 | .github/ISSUE_TEMPLATE/false_positive.yml | A | 誤検知の報告の様式 | 0.1.x | 1 |
 
 取り込むときの手順: (1) 候補の行を確かめる (2) 上流を読み取りだけで扱う（スクリプト・テスト・MCP・ワークフローを実行しない）(3) 9 章の除くものを除く (4) 本プラグインの規則（標準ライブラリだけ・safe_io・シェルを介さない）に合わせて書き直す (5) 方式 2・3 なら表示を付ける (6) `entries` に行を足し、候補の `status` を改める (7) 隠し文字と n-gram を走査し、人の確認を受ける。コードは、パストラバーサル・任意のファイルの書き込み・シェルの注入の型と、shell=True・eval・信頼できない入力の逆直列化を含まないことを確かめる。
@@ -150,11 +150,11 @@ IPA「ウェブ健康診断仕様」の検査文字列を配布物に引用し�
 
 | 項目 | 内容 |
 |---|---|
-| 審査した者・日付 | 実装担当（AI。T1-11）・2026-11-23。PV-013 は文書の担当（AI。fix-docs）・2026-11-24 |
+| 審査した者・日付 | 実装担当（AI）・2026-11-23。PV-013 は文書の担当（AI）・2026-11-24 |
 | 対象 | PV-001〜PV-006 と licenses/ の 3 本。PV-007〜PV-012 と PI-001〜PI-020 は台帳の行の作成と走査だけ（内容の審査は作り手の記録）。PV-013 は台帳の行の作成と表示の追加だけ（gate.md の言い換えの再掲で、上流の原文は読んでいない。持ち込みの審査は PV-001 の記録に従う） |
 | 方法 | 上流の写し（upstream-export）を読み取りだけで扱い、分類 A・B の節の考え方を日本語で書き直した |
 | 除いたもの | エージェント宛ての指示文・注入用の文字列・認可の事前宣言・確認や停止の抑止・権限確認の迂回・固定されない外部取得・第三者を対象にした記述・攻撃の手順・入力値の例・回避の方法・報奨金プラットフォームとの連携と様式・外部通信の MCP・脆弱なラボ・スポンサーの名称とロゴ・フォント・公開報告の文言・数値の例（CVSS の例示値を含む） |
-| 走査の結果 | T1-11 が作ったファイルと PV-007〜PV-012 で、双方向制御文字・ゼロ幅文字・タグ文字 0 件、分類 C の n-gram との一致 0 件（2026-11-23 の走査）。PV-013 の `agents/finding-verifier.md` を含む配布物で、隠し文字と分類 C の n-gram との一致 0 件（2026-11-24 の lint。`checks/hidden_chars.py`・`checks/classc.py`） |
+| 走査の結果 | PV-001〜PV-006 のファイルと PV-007〜PV-012 で、双方向制御文字・ゼロ幅文字・タグ文字 0 件、分類 C の n-gram との一致 0 件（2026-11-23 の走査）。PV-013 の `agents/finding-verifier.md` を含む配布物で、隠し文字と分類 C の n-gram との一致 0 件（2026-11-24 の lint。`checks/hidden_chars.py`・`checks/classc.py`） |
 | 人の確認 | 未実施。0.1.0 は、上の AI の審査と走査と、決定論の検査だけで公開する（持ち主の判断。2026-12-12） |
 | 人の確認をしない拠り所 | 引き継いだのは 13 ファイル（方式 2 が 11・方式 3 が 1・方式 1 が 1）と観点表の 20 項目だけで、除くもの（上の「除いたもの」の行）を持ち込んでいないことは、上の行の AI の審査と、作り手（AI）の記録による。方式 2・3 の表示（H1 の直下の 2 行・JSON の `attribution` か `notices.attribution`）の有無と、台帳とファイルの双方向の対応、ライセンスの写しの実際の SHA-256 と上流の SHA-256 の一致、分類 C の n-gram と隠し文字が 0 件であることは、決定論の検査（`../scripts/checks/provenance.py`・`classc.py`・`hidden_chars.py`）がふだんの試験と自己試験のたびに確かめる |
 | 残ること | 方式の判定・混在ファイルの表示の妥当さ・原文への近さは、人が確かめていない。AI の確認は弁護士の確認の代わりではない。人が確かめたときは、確認者の役割と日付をこの表と `provenance.json` の `human_review` に書く。上流から新しく取り込むときは 7 章の手順の (7) で人の確認を受ける |

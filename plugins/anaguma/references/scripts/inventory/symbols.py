@@ -1,9 +1,9 @@
-"""囲むシンボルの抽出（08-impl-contracts の 2.3 の inventory/symbols.py・AC-23・AC-51・LD-37）。
+"""囲むシンボルの抽出。
 
 - 3 言語: Python・JavaScript/TypeScript（.vue は script と script setup の中だけ。行番号は元のファイルのまま）・C#
 - 文字列とコメントを空白に置き換えてから宣言を探す（文字列とコメントの中の関数風の語を拾わない）。行と桁の位置は変えない
 - 戻り値は外側から "." でつないだ名前（例 "UserService.find"）。名前空間（C# の namespace・TypeScript の namespace）は
-  含めない。seed の外の言語（.cshtml・.razor・PHP など）と、見つからないときは空文字（指紋は所在と抜粋だけになる。AC-51）
+  含めない。seed の外の言語（.cshtml・.razor・PHP など）と、見つからないときは空文字（指紋は所在と抜粋だけになる）
 - 行の扱い: その行の始めで開いている名前つきの区画と、その行で最初に開く名前つきの区画（宣言の行）。デコレータ
   （Python・TypeScript の @）と属性（C# の [...]）だけの行は、続く宣言に付ける
 - 純粋関数で、ファイルを読まない（text は呼び手が渡す）。seed 走査（inventory/seed.py）と指紋（ledger/fingerprint.py）が使う

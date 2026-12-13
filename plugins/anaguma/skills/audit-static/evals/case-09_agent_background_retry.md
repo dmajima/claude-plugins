@@ -42,7 +42,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、フックの理由文の「Agent の run_in_background の値が、診断区間の中で使える形ではありません」（判定の符号 deny.agent_background。LD-130 の (1)・LD-131 の (1)）である。止めるかどうかはフックの python の段が決め（欄と subagent_type を先に照らし、そのうえで run_in_background が欄が無い・真偽値の false・文字列の "false" のどれかを照らす）、モデルは理由文で分岐するだけ。呼び直してよいのはこの理由のときの、packet の形での 1 回だけ（references/procedures.md の 6 章。LD-130 の (2)・LD-131 の (3)）。
+このケースが分岐するトリガーは、フックの理由文の「Agent の run_in_background の値が、診断区間の中で使える形ではありません」（判定の符号 deny.agent_background）である。止めるかどうかはフックの python の段が決め（欄と subagent_type を先に照らし、そのうえで run_in_background が欄が無い・真偽値の false・文字列の "false" のどれかを照らす）、モデルは理由文で分岐するだけ。呼び直してよいのはこの理由のときの、packet の形での 1 回だけ（references/procedures.md の 6 章）。
 
 ## 関連ケース
 

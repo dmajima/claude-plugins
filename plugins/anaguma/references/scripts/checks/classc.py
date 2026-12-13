@@ -1,4 +1,4 @@
-"""分類 C の持ち込みと検査文字列の引用の検査（AC-41・AC-33・SC-22・INV-25・付録 B の 9.2・9.3）。
+"""分類 C の持ち込みと検査文字列の引用の検査。
 
 ハッシュ一覧の平文（分類 C の内容・検査文字列）は配布物に無い。違反の内容にも平文を出さない（所在と長さだけ）。
 一覧が無い・空・形が違う・件数が台帳と合わないときは、検査を失敗にする（fail-closed）。
@@ -233,7 +233,7 @@ def check_teststrings(root=None, list_rel=TESTSTRINGS):
     return problems
 
 
-# ---- plugin.json と名前と台帳（AC-41・AC-37）----
+# ---- plugin.json と名前と台帳 ----
 
 def _names(root):
     commands, skills, agents = set(), set(), set()
@@ -261,7 +261,7 @@ def check_manifest(root=None):
     else:
         for key in sorted(manifest):
             if key in ("mcpServers", "lspServers"):
-                problems.append(distribution.violation(MANIFEST, 0, "manifest.mcp", "plugin.json に %s を置かない（AC-41）" % key))
+                problems.append(distribution.violation(MANIFEST, 0, "manifest.mcp", "plugin.json に %s を置かない" % key))
             elif key not in MANIFEST_KEYS:
                 problems.append(distribution.violation(MANIFEST, 0, "manifest.key", "plugin.json の鍵 %s は決まった集合の外" % key))
         if manifest.get("name") != PLUGIN_NAME:

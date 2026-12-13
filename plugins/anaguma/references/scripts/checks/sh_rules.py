@@ -1,9 +1,9 @@
-"""シェルの検査（AC-55）。配布物のすべての *.sh と hooks/hooks.json の command に、bash 4 以降の構文が無いこと。
+"""シェルの検査。配布物のすべての *.sh と hooks/hooks.json の command に、bash 4 以降の構文が無いこと。
 
-macOS の bash 3.2 は実機で未検証のため、この走査が唯一の担保（AC-55）。あわせて、*.sh が LF だけで、
+macOS の bash 3.2 は実機で未検証のため、この走査が唯一の担保。あわせて、*.sh が LF だけで、
 先頭が「#!/usr/bin/env bash」、末尾が改行で終わることを確かめる。行の先頭が # の行（注記）は構文の走査から除く。
 試験の test_hooks_allowlist.ShellSyntax（フックの 2 ファイル）と同じ型を、全 *.sh と command に広げたもの。
-例外は 1 つだけ（LD-132 の補い 2 の N-2）: 版で分けた 1 行の形 `[ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && 名前=${EPOCHSECONDS:-}`
+例外は 1 つだけ: 版で分けた 1 行の形 `[ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && 名前=${EPOCHSECONDS:-}`
 （GUARDED_EPOCHSECONDS）の EPOCHSECONDS は数えない。bash 3.2・4 では前の判定が偽なので読まれない（その版の EPOCHSECONDS は
 ただの変数で、環境から入り得る）。bash 5 では組み込みの動的な変数で、環境の値と代入で上書きされない。同じ行のほかの構文は数える。
 """
@@ -22,7 +22,7 @@ from checks import distribution
 SHEBANG = "#!/usr/bin/env bash"
 HOOKS_JSON = "hooks/hooks.json"
 
-# (正規表現, 構文の名前)。AC-55 の一覧（連想配列・mapfile・readarray・${var,,}・read -N・小数の read -t・&>>・|&・[[ -v ]]・
+# (正規表現, 構文の名前)。決めた一覧（連想配列・mapfile・readarray・${var,,}・read -N・小数の read -t・&>>・|&・[[ -v ]]・
 # local -n）と、bash 4 以降で入ったほかの構文
 BASH4 = (
     (r"\b(declare|local|typeset|readonly)\s+-[A-Za-z]*A", "連想配列（-A）"),

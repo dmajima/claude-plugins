@@ -1,12 +1,12 @@
-"""依存の照会（B19 `intel query`）。OSV・KEV・EPSS への唯一の送信路〔INV-39・SC-10・AC-19〕。
+"""依存の照会（B19 `intel query`）。OSV・KEV・EPSS への唯一の送信路。
 
 - 宛先は固定（intel_parse.DESTINATIONS）。https・443 だけ。リダイレクトを追わない。証明書を検証する
   （社内 CA は scope.json の network.ca_file で明示したときだけ使う。tls_verify が false でも検証は外さない）
 - 送るのは、公開レジストリのパッケージの名前・版・エコシステム（OSV の querybatch）と、OSV の応答に含まれる
-  公開の ID（OSV の記録の ID・CVE の ID）だけ〔INV-12〕。対象の内容・パス・非公開の名前は送らない
-- 「0 件」と「照会できなかった」を区別する。失敗は再試行 → キャッシュ（取得日つき）→ 未照会（LOOKUP_FAILED）〔spec 5.1・INV-13〕
-- キャッシュは取得から 86,400 秒以内を新しいとする（ちょうど 24 時間は新しい）。期限切れは古さを示して使う〔0.3・AC-19〕
-- 送信の実体は Deps.http_fetch（既定は default_http_fetch）。試験は差し替えて、実際の通信をしない〔7.2〕
+  公開の ID（OSV の記録の ID・CVE の ID）だけ。対象の内容・パス・非公開の名前は送らない
+- 「0 件」と「照会できなかった」を区別する。失敗は再試行 → キャッシュ（取得日つき）→ 未照会（LOOKUP_FAILED）
+- キャッシュは取得から 86,400 秒以内を新しいとする（ちょうど 24 時間は新しい）。期限切れは古さを示して使う
+- 送信の実体は Deps.http_fetch（既定は default_http_fetch）。試験は差し替えて、実際の通信をしない
 """
 import sys
 if hasattr(sys.stdout, "reconfigure"):
@@ -40,18 +40,18 @@ EPSS_URL = "https://api.first.org/data/v1/epss"
 # 製品名とリポジトリの URL だけ（名前は core/names.py）
 USER_AGENT = "%s (+%s)" % (names.PRODUCT, names.REPOSITORY_URL)
 
-CACHE_TTL_S = 86400  # 取り決めの 0.3「照会のキャッシュ」
+CACHE_TTL_S = 86400  # 照会のキャッシュの期限（1 日）
 CACHE_SCHEMA = "bb.intel-cache/1"
 CACHE_MAX_BYTES = 32 * 1024 * 1024
 RESULTS_SCHEMA = "bb.intel-results/1"
 
-# 送信の上限（本モジュールで決定。取り決めの 0.3 に値が無い。試験は limits で小さくする）
+# 送信の上限（本モジュールで決定。試験は limits で小さくする）
 DEFAULT_LIMITS = {
     "osv_batch": 500,                 # querybatch の 1 回の照会数
     "osv_max_pages": 50,              # 1 回の querybatch の続きのページの上限
     "osv_max_details": 2000,          # vulns/{id} の取得の上限（1 実行）
     "epss_batch": 50,                 # EPSS の 1 回の CVE の数
-    "timeout_s": 10.0,                # 1 要求の待ち（0.3 の「1 要求の待ち」と同じ値）
+    "timeout_s": 10.0,                # 1 要求の待ち
     "attempts": 2,                    # 再試行を含む試行の回数
     "retry_wait_s": 1.0,
     "retry_after_max_s": 5.0,         # Retry-After がこれより長ければ待たずに失敗とする
@@ -276,7 +276,7 @@ def approved_destinations(plan_intel, deps_list_sha256, preapproval, run_id, att
 
     - 計画が照会を含み（plan.json の intel.query が true）、送る一覧のハッシュが計画の list_sha256 と一致すること
     - scope.json の intel_preapproval があること。対話の実行では、この実行で「照会して実行」を選んだもの（run_id が一致）
-      であること。非対話（判定不能を含む）は事前承認の宛先だけを使う〔spec 5.5・取り決め 5.2〕
+      であること。非対話（判定不能を含む）は事前承認の宛先だけを使う
     - 宛先は計画と事前承認の両方にあり、固定の宛先の中のものだけ。OSV が入らなければ何も送らない"""
     nothing = frozenset()
     if not isinstance(plan_intel, dict) or plan_intel.get("query") is not True:
@@ -301,7 +301,7 @@ def approved_destinations(plan_intel, deps_list_sha256, preapproval, run_id, att
 
 
 class FileCache:
-    """データ面の cache/intel/{source}/{鍵}.json〔取り決め 4.3〕。ファイル名は論理の鍵の SHA-256。
+    """データ面の cache/intel/{source}/{鍵}.json。ファイル名は論理の鍵の SHA-256。
 
     read_bytes(path) -> bytes か None（無い）、write_bytes(path, data) は本番では core.safe_io の置き換えの書き込み。"""
 
@@ -801,7 +801,7 @@ def run_query(public, fetch, now, sleep=None, cache=None, allowed=None, limits=N
 
 
 def impact_lines(doc):
-    """表示の行（影響の件数）。件数は結果の文書の counts と一致させる〔UX-5・AC-29〕。"""
+    """表示の行（影響の件数）。件数は結果の文書の counts と一致させる。"""
     counts = doc["counts"]
     lines = []
     failed = counts["failed"] + counts["partial"]
@@ -847,7 +847,7 @@ def read_deps_doc(deps, run_id):
 
 
 def read_registered(deps, state, rel_path):
-    """判定に効くファイル（plan.json・scope.json）を登録簿と照合して読む。一致しなければ None（使わない〔INV-49〕）。"""
+    """判定に効くファイル（plan.json・scope.json）を登録簿と照合して読む。一致しなければ None（使わない）。"""
     target_key = state.get("target_key")
     if not target_key:
         return None
@@ -880,7 +880,7 @@ def cache_for(deps, state):
 
 
 def netpolicy_check():
-    """core.netpolicy の宛先の判定を、送る前に通す〔AC-02 (iii)〕。netpolicy の intel_destination_ok(url) -> bool を使う。
+    """core.netpolicy の宛先の判定を、送る前に通す。netpolicy の intel_destination_ok(url) -> bool を使う。
     その関数がまだ無い版では None を返し、固定の URL の完全一致（fixed_url_ok）と、default_http_fetch の解決後アドレスの
     全件判定（is_public_address）だけで送る。どちらだったかは結果の文書の netpolicy に残す。"""
     try:

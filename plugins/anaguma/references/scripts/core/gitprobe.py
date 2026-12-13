@@ -1,6 +1,6 @@
-# 作業ツリーの中の入れ子の .git の探りの確かめ（LD-106 の (2)）。git を呼ばない（lstat・readlink と小さなファイルの読み取り
+# 作業ツリーの中の入れ子の .git の探りの確かめ。git を呼ばない（lstat・readlink と小さなファイルの読み取り
 # だけ。リンクをたどらない）。tree/tree_guard の B06・B30 の作業ツリーの走査が使う
-# - LD-107 の (1) で B06・B30 は git に作業ツリーをたどらせなくなった（ls-files --others を使わない）。この確かめは、git が
+# - B06・B30 は git に作業ツリーをたどらせない（ls-files --others を使わない）。この確かめは、git が
 #   入れ子の .git を読む経路が別に生じたときの多層の備えとして残す（下の説明は、前の ls-files --others の経路）
 # - git の ls-files --others は、索引に無く除外もされていない未追跡のフォルダごとに is_nonbare_repository_dir（setup.c）を呼ぶ。
 #   <フォルダ>/.git を stat（リンクをたどる）で調べ、普通のファイルなら gitdir の値を切り出して値の先を、フォルダなら .git
@@ -62,7 +62,7 @@ def dot_git_name(name):
 
 
 def ignore_file_name(name):
-    """名前が、git の「.gitignore」の引き方で当たり得るか（LD-108 の (1)。dot_git_name と同じく止める側に倒す。git check-ignore は
+    """名前が、git の「.gitignore」の引き方で当たり得るか（dot_git_name と同じく止める側に倒す。git check-ignore は
     与えたパスの祖先のフォルダの .gitignore を開き、Git for Windows は junction をリンクとして拒まずに開く）"""
     return _loose_equal(name, ".gitignore", ".GITIGNORE")
 

@@ -5,7 +5,7 @@
   "asset_version": "0.1.0",
   "last_updated": "2026-12-12",
   "notices": {
-    "adoption": "配布物には、持ち主（ユーザー）の判定で「使う」となった項目だけを入れる（U26）。判定の済んでいない項目と「使わない」の項目は入れない。照合に使わず報告書の注記だけにする扱い（注記だけ）は採らない。0.1.0 の時点で判定の済んだ項目は無く、一覧は 0 件",
+    "adoption": "配布物には、持ち主（ユーザー）の判定で「使う」となった項目だけを入れる。判定の済んでいない項目と「使わない」の項目は入れない。照合に使わず報告書の注記だけにする扱い（注記だけ）は採らない。0.1.0 の時点で判定の済んだ項目は無く、一覧は 0 件",
     "empty_list": "一覧が 0 件でも、依存の勧告の照会（audit-deps の OSV。悪性のパッケージの記録〔MAL-〕を含む）は別に行う。0 件は「侵害版が無い」ことを意味しない",
     "use_when_expired": "期限切れ（next_review_due の超過）でも照合に使う。期限切れは報告書の「参照資料の鮮度」欄に出す",
     "change_rule": "一覧の変更（項目・版の追加と削除）は、2 つ以上の一次情報の一致と人の確認に加え、持ち主の判定（使う）を要件にする。点検で見つかった変化は「人の確認待ち」に留め、自動で採らない",
@@ -17,7 +17,7 @@
     "exact": "名前（package）と版の完全一致で照合する。版の範囲（compromised_range）がある項目は、その範囲の版・タグの参照を一致とみなす",
     "mutable_tag": "ref_type が mutable_tag の項目の一致は「侵害の対象だった可変のタグを参照している」ことを示す。影響期間に動いたかの確認と、完全な SHA での固定を勧める",
     "osv_result": "依存の照会の結果に identifiers の ID（別名を含む）が出たら、その版を侵害版として扱う",
-    "lockfile": "0.1.0 の lockfile は 3 形式（requirements.txt・package-lock.json・pnpm-lock.yaml。LD-37）。npm・PyPI の項目はこれらと照合し、GitHub Actions・Docker・VS Code 拡張・OS パッケージの項目は設定ファイル・定義ファイルの参照と照合する。3 形式の外は「未確認」"
+    "lockfile": "0.1.0 の lockfile は 3 形式（requirements.txt・package-lock.json・pnpm-lock.yaml）。npm・PyPI の項目はこれらと照合し、GitHub Actions・Docker・VS Code 拡張・OS パッケージの項目は設定ファイル・定義ファイルの参照と照合する。3 形式の外は「未確認」"
   },
   "entries": []
 }

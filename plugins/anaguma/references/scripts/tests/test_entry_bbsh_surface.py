@@ -46,7 +46,7 @@ REL = (".claude", ".local", "plugins", "anaguma")
 ENVELOPE_KEYS = ["bb", "cmd", "run_id", "ok", "exit", "stop", "reasons", "display", "next", "data"]
 START = ["session", "start", "--mode", "audit"]
 # PATH の整えの写しの目印（bb.sh・setup_venv.sh・teardown_venv.sh で同じ中身）
-BLOCK_HEAD = "# ---- PATH の整え（LD-133 の (A)・x20 の M1。"
+BLOCK_HEAD = "# ---- PATH の整え（bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。"
 BLOCK_TAIL = "# ---- PATH の整え（ここまで）----"
 # 偽の命令（動いたら印のファイルに名前を足す）
 FAKES = ("date", "od", "mkdir", "rm", "sleep", "sha256sum", "shasum", "python3", "python", "cygpath", "mv", "cat", "uname")
@@ -330,7 +330,7 @@ class HomeRule(ShBase):
     def test_rule_text_in_bb_sh(self):
         text = bb_text()
         self.assertIn("msys* | cygwin*)\n      home=${USERPROFILE:-}", text)
-        self.assertIn("LD-120 の補い 3", text)
+        self.assertIn("ホームの決め方: MSYS・Cygwin のホームは USERPROFILE だけ", text)
 
 
 class WorkLookup(ShBase):

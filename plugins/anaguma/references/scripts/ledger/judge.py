@@ -1,5 +1,4 @@
-# retest の判定（08-impl-contracts の 2.3・3.2 の B23・B24・B27・3.4 の retest の順・5.6・6 章、spec 5.2・7.2・7.3、
-# 付録 D の 4 の判定表、SC-14・SC-20、AC-15・AC-22・AC-46、INV-13・INV-16、LD-10）
+# retest の判定（B23・B24・B27）
 #
 # B24 `retest static --run <R>`（静的の再検査）
 # - 対象: B22（ledger.retest_select）が実行記録に残した retest_selected の指摘のうち、修正確認待ちのもの
@@ -13,23 +12,23 @@
 #   無くなれば V。版が変わった記載は、同じ retest の実行の依存の照会（B19 の tmp/intel-results.json）の結果で決め
 #   （元の助言が残れば R、照会できて助言が無ければ V、照会の失敗は U）、結果が無ければ U（REMATCH_FAILED）
 # - 動的な再確認の要求を作業フォルダの tmp/dynamic-requests.json（scope/plan.py が読む。bb.dynamic-requests/1）に書く
-#   （LD-54・LD-55。要求を作る関数は確認クラスごとに REQUEST_BUILDERS で差し替えられる）
+#   （要求を作る関数は確認クラスごとに REQUEST_BUILDERS で差し替えられる）
 #   受動: 観点の判断の規則が PASSIVE_RULES にある指摘だけ。規則と同じクラスの受動の dynamic_hint（param は null）が
 #     あればその経路、無ければ設定の指摘（area が config）だけ base_urls[0] に 1 件
 #   能動（XSS-REFL・REDIRECT・HDRINJ・ERROR の 4 クラス。SQL 注入とパス・トラバーサルは static_only で、静的の
-#     再検査だけ。LD-134 の (2)）: 指摘の dynamic_hint（台帳が形を確かめたクラス・経路・名前）と base_urls[0] から、
+#     再検査だけ）: 指摘の dynamic_hint（台帳が形を確かめたクラス・経路・名前）と base_urls[0] から、
 #     active_values が実行の nonce から決めた値を入れた GET。hint の無い指摘は要求を作らない（元が再現済みなら
 #     B27 で DYNAMIC_NOT_PERFORMED）。値を作るのは active_values の 1 か所だけで、モデルが値を書く経路は無い
 #   版: 環境に version_source があれば、版の識別子を取る要求（kind が version・finding_id なし・check_class が VERSION）を
-#     先頭に置く。kind=path の name は手掛かりの route と同じく base_url の経路からの相対（LD-59 の (5)）
-#   手掛かりの無い指摘は、能動も受動も要求を作らない（LD-59 の (2)。受動も経路を明示した手掛かりがあるときだけ）
-#   能動の要求を作らない指摘（LD-59 の (1)(3)。retest-static.json の dynamic_skip に理由を残す）: 手掛かりの根拠の
+#     先頭に置く。kind=path の name は手掛かりの route と同じく base_url の経路からの相対
+#   手掛かりの無い指摘は、能動も受動も要求を作らない（受動も経路を明示した手掛かりがあるときだけ）
+#   能動の要求を作らない指摘（retest-static.json の dynamic_skip に理由を残す）: 手掛かりの根拠の
 #     ファイルが記録の時点のハッシュと違う（hint_stale。元が再現済みなら B27 で REMATCH_FAILED）・finding-verifier の
 #     判断が needs_human（needs_human）・seed の外で finding-verifier が確かめていない（unverified）
 #   要求が 1 件も無ければ書かない（引数の無い retest は対象の変種を 2 つまで足す）
 # - 結果は作業フォルダの tmp/retest-static.json（bb.retest-static/1）。SHA-256 を実行記録の retest_static に残し、B27 が照合する
 #
-# B23 `retest version --run <R>`（版確認。SC-20）
+# B23 `retest version --run <R>`（版確認）
 # - 修正の版 = 対象の HEAD（retest の指定が修正の申告）。配備の版 = probe の導出値の version_id（環境の version_source の
 #   取り方で probe が取り出す）。git は tree/git_ro の呼び出し表（head・is_shallow・rev_commit・disambiguate・is_ancestor・
 #   index_entries）だけを使う
@@ -49,7 +48,7 @@
 # - 修正で生じた新しい指摘は判定に混ぜない（別件は audit の取り込みが introduced_by つきで扱う。本モジュールは作らない）
 # - next は report render（timeout_ms は null）
 #
-# 判定の規則（judge_finding。上から評価。付録 D の 4・spec 5.2）
+# 判定の規則（judge_finding。上から評価）
 #   要素: 静的の R・V・U。動的に再現すれば先頭の要素を R にする（動的に再現しても R）
 #   版確認が確認済み・申告のみのどちらでもない（確認不能・修正を含まない版・記録なし）ときは、動的の結果を使わない
 #   R が 1 つ以上 → V もあれば一部解消（k/N。k は V の数）、無ければ未解消
@@ -60,9 +59,9 @@
 #            元が再現済み（確度 confirmed）: 版が申告のみの有効な非再現 → 解消（firm）。それ以外 → 判定不能
 #              （DYNAMIC_NOT_PERFORMED と原因の理由コード。静的所見は「解消の見込み」。NSM の分子外）
 #            元が静的: 解消（firm。確認の範囲は静的のみ。版確認は動的だけに効く）
-#   理由コードは 6.1 の全順序（reasons.book().sort）。上流の原因が無ければ DYNAMIC_NOT_PERFORMED が先頭（LD-10）
+#   理由コードは理由コードの一覧の全順序（reasons.book().sort）。上流の原因が無ければ DYNAMIC_NOT_PERFORMED が先頭
 #
-# probe（T2-02）との受け渡し（取り決めに細部が無いもの。本モジュールで決めた欄）
+# probe との受け渡し（本モジュールで決めた欄）
 # - 実行記録の intent（plan_item_id・request_id）と result（request_id・status・derived・error）、stop（reason）を読む。
 #   要求ごとに最後の試行の result を使う
 # - result の derived（導出値。本文を含めない）から読む欄:
@@ -72,7 +71,7 @@
 #   前段の WAF・CDN の目印）か edge_signature（真偽）・kind が withheld（他者のデータらしき応答で導出値を伏せた）
 # - verdict が無い導出値（観察の値だけ）は「再現も非再現も示さない」として扱う（元が再現済みの指摘は
 #   DYNAMIC_NOT_PERFORMED、元が静的の指摘は静的の再検査で判定する）。欄が欠ける・形が違うときも同じく安全側に扱う
-# - 要求の derive（probe が判定に使う役割の ID。LD-55 の (1)）: 受動は規則の ID（frame_protection・csp_present・
+# - 要求の derive（probe が判定に使う役割の ID）: 受動は規則の ID（frame_protection・csp_present・
 #   cookie_secure・https_valid）、能動は reflection（XSS-REFL）・location（REDIRECT）・header_injection（HDRINJ）・
 #   error_markers（ERROR）、版は version_id。HDRINJ の derive は probe の導出の一覧の外なので、probe は確認クラスの
 #   既定の導出を使い、判定は確認クラスで決める。送らなかった要求（intent が無い）は送信の未実施で、理由は
@@ -127,10 +126,10 @@ VERSION_VALUES = ("verified", "declared", "unverifiable")
 LIKELY_RESOLVED = "likely_resolved"
 DNP = "DYNAMIC_NOT_PERFORMED"
 
-# 受動の確認の判断の規則（probe の derive。LD-55）: 指摘の観点 → (確認クラス, メソッド, 規則の ID)。表に無い観点
+# 受動の確認の判断の規則（probe の derive）: 指摘の観点 → (確認クラス, メソッド, 規則の ID)。表に無い観点
 # （VP-CFG-04・VP-TLS-01〜04 など）は確かめる対象を特定できないので要求を作らない。知識資産の dynamic-classes.json で
 # そのクラスが passive で、そのメソッドを許し、観点を扱うときだけ使う
-# 表の正本は台帳（ledger.PASSIVE_RULES。台帳が受動の手掛かりを取り込む観点と同じ表を使う。LD-59 の (5)）
+# 表の正本は台帳（ledger.PASSIVE_RULES。台帳が受動の手掛かりを取り込む観点と同じ表を使う）
 PASSIVE_RULES = ledger_mod.PASSIVE_RULES
 VERSION_CHECK_CLASS = "VERSION"  # 版の識別子を取る要求の check_class（kind が version。plan.py が通す）
 # probe の導出値の precondition → 理由コード（None は理由コードの無い前提確認の NG。動的は実施できない扱い）
@@ -146,7 +145,7 @@ DERIVED_VERDICTS = ("reproduced", "not_reproduced", "inconclusive")
 # 遮断器の作動の停止（probe/breaker.py の TRIPPING と同じ値。他者のデータらしき応答での停止も作動に数える）
 BREAKER_STOPS = ("breaker_403_429_timeout", "breaker_5xx", "breaker_latency", "breaker_edge", "other_party_data")
 
-# 対象の走査（移動先と参照の確認）の上限。件数と読む量は取り決めの 0.3 の診断全体の上限、時間は本モジュールで決定
+# 対象の走査（移動先と参照の確認）の上限。件数と読む量は診断全体の上限、時間は本モジュールで決定
 # （B24 は timeout を指定しない Bash で呼ばれるので、既定の 2 分より前に終える。tree_guard の 90 秒と同じ）
 SEARCH_LIMITS = {"files": 20000, "bytes": 256 * 1024 * 1024, "deadline_s": 90}
 SYMBOL_LINES_MAX = 64  # 囲むシンボルを確かめる候補の行（名前の出現）の上限
@@ -196,11 +195,11 @@ class JudgeError(BBError):
         BBError.__init__(self, message, exit_code=exit_code)
 
 
-# ---- 判定（純粋。付録 D の 4。試験は変異の関数をここに差し替える）----
+# ---- 判定（純粋。試験は変異の関数をここに差し替える）----
 
 
 def element_count_ok(elements):
-    """要素が 1 つ以上あるか（0 件は台帳へ取り込まない。付録 D の 4 の 16 行）"""
+    """要素が 1 つ以上あるか（0 件は台帳へ取り込まない）"""
     return bool(elements)
 
 
@@ -317,7 +316,7 @@ def judge_finding(obs):
 
 
 def regression_record(outcome, now, run_id):
-    """judge_finding の結果から台帳の last_regression（5.6）"""
+    """judge_finding の結果から台帳の last_regression"""
     return {
         "result": outcome["result"],
         "k": outcome["k"],
@@ -512,7 +511,7 @@ def resolve_identifier(target, identifier, deps):
 
 
 def version_decision(target, identifiers, version_source, dynamic_present, fix_paths, deps):
-    """版確認（SC-20・AC-15）。{value（verified・declared・unverifiable か None）, detail, identifier, head, resolved, shallow}"""
+    """版確認。{value（verified・declared・unverifiable か None）, detail, identifier, head, resolved, shallow}"""
     out = {"value": None, "detail": None, "identifier": None, "head": None, "resolved": None, "shallow": None}
     if not dynamic_present:
         out["detail"] = "no_dynamic"
@@ -1045,7 +1044,7 @@ def _dynamic_classes():
 
 
 def choose_env(scope_doc, today):
-    """動的な再確認に使う環境（LD-58 の (3)）。retest の B07 が環境の登録（step=env）を求める条件と食い違わせないため、
+    """動的な再確認に使う環境。retest の B07 が環境の登録（step=env）を求める条件と食い違わせないため、
     判定は scope_guard.retest_env の 1 か所だけ: 回答の期限（answers_valid_until）が切れた環境は選ばず（期限切れの後の
     再登録は環境を足すだけなので、古い環境を選ぶと NO_ENV になる）、期限内の最新の登録。区分では絞らない（本番相当は
     計画の段で PROD_UNSUPPORTED）。期限内が無ければ None"""
@@ -1065,8 +1064,8 @@ def request_token(nonce, finding_id, class_id):
 
 def _request(finding_id, method, url, check_class, derive, route, param, kind="check", hint_run_id=None, observe_name=None):
     """要求の 1 件（bb.dynamic-requests/1 の requests[]）。hint_run_id は手掛かりを記録した監査の run_id（承認画面の
-    「参照系の確認は監査の時点〈run_id〉のコード」。LD-59 の (1)）、observe_name は受動の確認で観察する名前
-    （DYN-P-COOKIE の Cookie の名前。probe はその名前の Cookie だけを見る。LD-59 の (2)）"""
+    「参照系の確認は監査の時点〈run_id〉のコード」）、observe_name は受動の確認で観察する名前
+    （DYN-P-COOKIE の Cookie の名前。probe はその名前の Cookie だけを見る）"""
     return {
         "kind": kind,
         "finding_id": finding_id,
@@ -1088,7 +1087,7 @@ def _class_usable(classes, class_id, method):
 
 def passive_requests(finding, env, classes, nonce):
     """受動の確認（環境の base_urls[0] の応答の観察。値を送らない）。観点の判断の規則が PASSIVE_RULES にあり、規則と
-    同じクラスの受動の dynamic_hint（台帳が形を確かめたもの）で経路を明示した指摘だけ（LD-59 の (2)。手掛かりの無い
+    同じクラスの受動の dynamic_hint（台帳が形を確かめたもの）で経路を明示した指摘だけ（手掛かりの無い
     指摘で根の経路 / に戻って観察しない）。メソッドは規則のもの（hint の method は使わない）。DYN-P-COOKIE は hint の
     param（Cookie の名前）を observe_name に入れる。DYN-P-TLS は https の環境だけ"""
     viewpoint_id = ((finding.get("class") or {}).get("viewpoint_id")) or ""
@@ -1112,7 +1111,7 @@ def passive_requests(finding, env, classes, nonce):
 
 
 def active_requests(finding, env, classes, nonce):
-    """能動の確認（LD-54）。指摘の dynamic_hint（台帳が形を確かめたもの）のクラス・経路・名前と環境の base_urls[0] から、
+    """能動の確認。指摘の dynamic_hint（台帳が形を確かめたもの）のクラス・経路・名前と環境の base_urls[0] から、
     active_values の値を 1 つずつ入れた GET の要求。hint が無い・形が合わない・クラスが観点を扱わないときは作らない"""
     hint = finding.get("dynamic_hint")
     if ledger_mod.hint_problem(hint) is not None or hint["class_id"] not in ledger_mod.HINT_ACTIVE_CLASSES:
@@ -1141,7 +1140,7 @@ for _class_id in ledger_mod.HINT_ACTIVE_CLASSES:
 
 def build_requests(finding, env, classes, nonce):
     """1 件の指摘の動的な再確認の要求の並び（組み立てられなければ空）。hint のクラスの関数で作る。hint の無い指摘は
-    能動も受動も作らない（LD-54・LD-59 の (2)）"""
+    能動も受動も作らない"""
     if not isinstance(env, dict) or not env.get("base_urls"):
         return []
     hint = finding.get("dynamic_hint")
@@ -1151,9 +1150,9 @@ def build_requests(finding, env, classes, nonce):
 
 
 def version_request(env):
-    """版の識別子を取る要求（LD-55 の (2)。環境に version_source があるときだけ。計画の先頭に置く。finding_id は無い）。
+    """版の識別子を取る要求（環境に version_source があるときだけ。計画の先頭に置く。finding_id は無い）。
     kind が header は base_url の応答のその名前のヘッダを、path はその経路（手掛かりの route と同じく base_url の経路からの
-    相対。LD-59 の (5)）の本文の先頭を、probe が version_source の pattern で取り出す"""
+    相対）の本文の先頭を、probe が version_source の pattern で取り出す"""
     if not isinstance(env, dict) or not env.get("base_urls"):
         return None
     # 経路と URL は計画と送信路が照らすのと同じ関数（scope/plan.py の version_route・version_url）で作る
@@ -1252,7 +1251,7 @@ def _origin(finding):
 
 
 def _suspect(finding):
-    """元の根拠が成立しない疑い（finding-verifier の判断が needs_human。誤検知候補を含む〔5.13〕）"""
+    """元の根拠が成立しない疑い（finding-verifier の判断が needs_human。誤検知候補を含む）"""
     return ((finding.get("verification") or {}).get("decision")) == "needs_human"
 
 
@@ -1264,7 +1263,7 @@ SKIP_CODES = {SKIP_HINT_STALE: "REMATCH_FAILED"}  # B27 が元の再現済みの
 
 
 def active_skip(session, finding):
-    """能動の手掛かりを持つ指摘から能動の要求を作らない理由（作ってよければ None。LD-59 の (1)(3)）。
+    """能動の手掛かりを持つ指摘から能動の要求を作らない理由（作ってよければ None）。
     finding-verifier の判断が needs_human / seed の外の指摘（候補 ID が null）で finding-verifier が confirm していない /
     手掛かりの根拠のファイルが読めない・記録の時点のハッシュと違う（参照系だという判断は監査の時点のコードに基づく）"""
     hint = finding.get("dynamic_hint")
@@ -1380,7 +1379,7 @@ def static_recheck(deps, run_id, limits=None):
         raise JudgeError("静的の再検査の記録の形が違います: " + errors[0])
     digest = _write_tmp(deps, run_id, STATIC_FILE, doc)
     # 要求が 1 件も無いときは書かない（計画は静的の再検査だけになる。所有確認の GET だけの計画を作らない）。
-    # 版の識別子を取る要求は、指摘の要求があるときだけ先頭に置く（LD-55 の (2)）
+    # 版の識別子を取る要求は、指摘の要求があるときだけ先頭に置く
     request_path = _tmp_path(deps, run_id, DYNAMIC_REQUESTS_FILE)
     requests_digest = None
     if requests:

@@ -1,10 +1,10 @@
-"""語の検査（AC-37 の持ち込まない振る舞い・AC-43 のフックの機能の文の語・P6）。
+"""語の検査（持ち込まない振る舞い・フックの機能の文の語）。
 
-- check_conduct（AC-37）: 認可の事前宣言・確認や停止の抑止・bypassPermissions の指示・固定されていない外部取得・
+- check_conduct: 認可の事前宣言・確認や停止の抑止・bypassPermissions の指示・固定されていない外部取得・
   MCP の自動起動の書き方が、SKILL.md・commands・agents・references（プラグインとスキルの。scripts は CLAUDE.md だけ。
   licenses・出典台帳・README を除く）・plugin.json・hooks.json に 0 件。命令や設定の形で書いたものを探す
   （使わない旨の説明の文は当たらないようにしてある。「」で囲んだ利用者の求めの例などの言及は除く）
-- check_hooks（AC-43）: フックに依存する機能の文（「フック」「診断区間」を含む文。文は「。」・改行・表の「|」で区切る）に
+- check_hooks: フックに依存する機能の文（「フック」「診断区間」を含む文。文は「。」・改行・表の「|」で区切る）に
   「防止・遮断・強制・保証・拒否」が無い（送信路の文はよい。「遮断器」「無保証」は語が違う）。
   「allowed-tools」を含む文に「制限」が無い。固定文の逐語・コード・「」で囲んだ語の言及は除いてから見る。
   対象は文書（md・JSON）のうち試験・licenses・固定文の正本を除くすべて（README を含む）
@@ -94,7 +94,7 @@ def check_conduct(root=None):
     return problems
 
 
-# ---- フックの機能の文の語（AC-43）----
+# ---- フックの機能の文の語 ----
 
 _FENCE = re.compile(r"^(```|~~~).*?^\1[^\n]*$", re.M | re.S)
 _CODE = re.compile(r"`[^`\n]*`")

@@ -1,51 +1,51 @@
-# 対象の不変の記録と比較（08-impl-contracts の 2.3・3.2 の B06・B30、SC-2・INV-01・AC-01）
+# 対象の不変の記録と比較（B06・B30）
 # - git 方式（対象が git の作業ツリーの最上位）: HEAD・索引の内容（ls-files -s。stat の情報を含まない）・未追跡の一覧・
 #   追跡と未追跡のファイルの内容の SHA-256・git のフォルダの中（索引を除く。objects と lfs は名前が内容のハッシュなので
 #   大きさと mtime）。無視されたファイルは記録しない
-# - LD-107 の (1): git に作業ツリーをたどらせない（ls-files --others を使わない。git は未追跡のフォルダの入れ子の .git を読み、
+# - git に作業ツリーをたどらせない（ls-files --others を使わない。git は未追跡のフォルダの入れ子の .git を読み、
 #   その先を開く。git が降りるフォルダを走査でなぞる確かめは、名前の照合・大文字小文字・reparse point の扱いで食い違う）。
-#   未追跡の一覧は、作業ツリーの走査（下の LD-106 の (2)）で集めたファイルとリンクから、索引の項目と gitlink の下と入れ子の
+#   未追跡の一覧は、作業ツリーの走査で集めたファイルとリンクから、索引の項目と gitlink の下と入れ子の
 #   リポジトリの下を除いたものとし、無視の判定だけを git check-ignore --no-index --stdin -z（git_ro の ignored_paths。作業ツリーを
 #   一覧せず、祖先のフォルダの .gitignore を開くだけ）に聞く。入れ子のリポジトリ（<フォルダ>/.git を git と同じ綴りで lstat して
 #   当たり、それが一覧の項目のどれかと同じ項目〔装置と番号〕のフォルダ。索引の項目を下に持たないもの）は中へ降りずにフォルダ 1 件に
-#   する（記録の形を前の git の一覧に近く保つため。安全の判定ではない。LD-108 の (4)・LD-109 の (4) で、lstat が当たらない綴りの
+#   する（記録の形を前の git の一覧に近く保つため。安全の判定ではない。lstat が当たらない綴りの
 #   違う名前は畳まずに中を載せる）。リンク（junction を含む）はたどらず 1 件にする（前の Git for Windows の一覧は junction の下を
 #   載せた）
-# - LD-109 の (2): 作業ツリーの走査は、最初の git の呼び出し（git_ro の中の版と設定の読み取りを含む）より前に動かす（走査は
+# - 作業ツリーの走査は、最初の git の呼び出し（git_ro の中の版と設定の読み取りを含む）より前に動かす（走査は
 #   git の結果を使わない）。作業ツリーのリンクを経る形は、どの git よりも前に止まる
-# - LD-109 の (4): 走査はフォルダごとに <フォルダ>/.git と <フォルダ>/.gitignore を git と同じ綴りで lstat し直す（ファイル
+# - 走査はフォルダごとに <フォルダ>/.git と <フォルダ>/.gitignore を git と同じ綴りで lstat し直す（ファイル
 #   システムに git と同じ引き方で答えさせ、大文字小文字・書式の文字・フォルダごとの大文字小文字の区別の見分けに頼らない）。
-#   <フォルダ>/.gitignore の lstat がリンク・reparse point か普通でない種類なら、LD-108 の (1) と同じく止める。名前の照合
+#   <フォルダ>/.gitignore の lstat がリンク・reparse point か普通でない種類なら止める（ignore_file_unverified）。名前の照合
 #   （core/gitprobe の dot_git_name・ignore_file_name）は止める側の備えとして残す
-# - LD-109 の (7)(8): リンクの文字列は、記録には戻せる形で書き（UTF-8 で表せないときは ["l", \\ を \\\\ にして表せないバイトを
+# - リンクの文字列は、記録には戻せる形で書き（UTF-8 で表せないときは ["l", \\ を \\\\ にして表せないバイトを
 #   \\xNN にした文字列, "b"]。印 b で表せる文字列の記録と取り違えない）、ネットワークの判定は今の形（サロゲートを U+FFFD にした
 #   文字列）で行う。判定は (相対パス, 文字列) ごとに 1 回（走査と記録で読んだ文字列が違えば、記録の文字列も判定する）
-# - LD-108 の (1)(2)(3): 無視の判定の git を呼ぶ前の走査で、名前が .gitignore に当たる項目がリンク・junction・reparse point か普通
+# - 無視の判定の git を呼ぶ前の走査で、名前が .gitignore に当たる項目がリンク・junction・reparse point か普通
 #   でない種類なら止め（git が開いてたどる・待つため。ignore_file_unverified か worktree_link_network）、すべてのリンクの文字列の
 #   ネットワークの判定を済ませ（当たれば worktree_link_network。無視される所と入れ子の下を含む）、UTF-8 で表せない名前は
 #   name_unrepresentable の検査不能にする（walk 方式と git のフォルダの記録も同じ）。B30 の差分の行と data の changes のパスは
-#   表示の置き換え（_shown）を通す（LD-108 の (6)）
+#   表示の置き換え（_shown）を通す
 # - 読まないファイル（evidence/do-not-read.json に名前が当たるダンプ・ログ・バックアップ・本番データの複製）は、どちらの方式
-#   でも内容を開かず、大きさと mtime を記録する（SC-12・AC-52・LD-78）。一覧を読めなければ git 方式は検査不能
+#   でも内容を開かず、大きさと mtime を記録する。一覧を読めなければ git 方式は検査不能
 # - walk 方式（git の管理外・対象がリポジトリの下のフォルダ・git が無い）: ファイルの大きさと mtime、フォルダとリンクの有無
 # - 上限の超過・safe.directory による停止・git の失敗・時間切れは「検査不能」（unverifiable）。「差分 0」と書かない
 # - status は呼ばない（対象の .git/config の filter を固定のフラグで止められない。git_ro の WORKTREE_CONTENT_COMMANDS）
-# - リンク・junction・reparse point は追わない（先を読まず、リンクの文字列だけを記録する。2.1 の 12）
+# - リンク・junction・reparse point は追わない（先を読まず、リンクの文字列だけを記録する）
 # - 記録したリンク（経路の途中のリンクと .git のリンクを含む）の文字列が、ネットワークや装置の場所の綴り（core/netspell の
-#   link_target_network）なら、B06 は診断を止める（TARGET_LINK_NETWORK・終了コード 10。LD-93 の (1)）。判定は lstat と
+#   link_target_network）なら、B06 は診断を止める（TARGET_LINK_NETWORK・終了コード 10）。判定は lstat と
 #   readlink の文字列だけで、表示と data は該当の数と対象の中の相対パスだけ（リンクの先の文字列は出さない）。
-#   Windows でない OS の /net は、文字列をリンクのあるフォルダと結んで . と .. を字句どおりに解いた経路でも判定する
-#   （LD-100 の (2)）。対象の外を指すローカルのリンクは止めない（在庫の注意の節で示す）
+#   Windows でない OS の /net は、文字列をリンクのあるフォルダと結んで . と .. を字句どおりに解いた経路でも判定する。
+#   対象の外を指すローカルのリンクは止めない（在庫の注意の節で示す）
 # - git_ro が .git の値（gitdir の行・設定の値・alternates の行など）にネットワークや装置の場所の綴りを見つけて git を
-#   呼ばなかったとき（NETWORK_PATH）も、所の名前を記録して同じく止める（LD-96 の (3)）。後の段（B15・B16・B17 の関門。
-#   inventory.diagnosis_gate）は記録の link_network.count を読み、1 以上なら止める（LD-96 の (2)）
-# - LD-106 の (2): 作業ツリーを lstat だけでたどり（リンクに降りない・最上位の .git を除く・git が無視するフォルダの中も見る。
+#   呼ばなかったとき（NETWORK_PATH）も、所の名前を記録して同じく止める。後の段（B15・B16・B17 の関門。
+#   inventory.diagnosis_gate）は記録の link_network.count を読み、1 以上なら止める
+# - 作業ツリーを lstat だけでたどり（リンクに降りない・最上位の .git を除く・git が無視するフォルダの中も見る。
 #   件数の上限は記録の entries と別の MAX_WORKTREE_WALK で、本当の歯止めは時間の上限）、名前が .git に当たる項目を
-#   core/gitprobe で確かめる（LD-107 の (1) の後も多層の備えとして残す）。ネットワークや装置の場所の綴りなら所の名前を覚えて止め
+#   core/gitprobe で確かめる（git に作業ツリーをたどらせなくなった後も、多層の備えとして残す）。ネットワークや装置の場所の綴りなら所の名前を覚えて止め
 #   （nested_git_network。B06 は TARGET_LINK_NETWORK）、確かめられなければ検査不能（nested_git_unverified。表示と data は
 #   対象の中の相対パスだけ）。どちらも無視の判定の git を呼ばない。走査が上限か時間の上限を超えたときも検査不能（limit_worktree・
 #   deadline。表示に、大きなフォルダを含まない写しで診断できる旨を添える）
-# - LD-106 の (12): git_ro が METADATA_LINK で git を呼ばなかったときは、細目（GitResult.detail）を記録の detail に残し、
+# - git_ro が METADATA_LINK で git を呼ばなかったときは、細目（GitResult.detail）を記録の detail に残し、
 #   B06・B30 の検査不能の表示を細目ごとの文（GIT_DETAIL_LABELS。preflight と同じ文）にする
 # - 書き込みは作業フォルダ（B06・B30）と、対象フォルダの runs/{run_id}/（B30。登録簿の target_dir があるとき）だけ
 import sys
@@ -66,17 +66,17 @@ from tree import git_ro
 
 SCHEMA = "bb.tree/1"
 
-# 上限（08-impl-contracts の 0.3 の「ファイル 20,000」「256 MiB」に合わせて T1-06 で決めた値。試験は limits の注入で小さくする）
+# 上限（ファイル 20,000・256 MiB。試験は limits の注入で小さくする）
 MAX_ENTRIES = 20000
 MAX_GIT_ENTRIES = 20000
 MAX_HASH_BYTES = 256 * 1024 * 1024
 DEADLINE_S = 90
-# LD-106 の (2): 入れ子の .git の確かめの走査（git が無視するフォルダの中を含み、フォルダも数える）の件数の上限。記録の entries
+# 入れ子の .git の確かめの走査（git が無視するフォルダの中を含み、フォルダも数える）の件数の上限。記録の entries
 # （2 万）と別にする（2 万のままだと node_modules を持つ JavaScript のプロジェクトの多くが止まる）。本当の歯止めは時間の上限
 # （deadline_s）。超えたら検査不能（limit_worktree）で、表示に WALK_HINT を添える
 MAX_WORKTREE_WALK = 500000
 WALK_HINT = "node_modules・ビルドの出力などを含まない写しで診断できます"
-# LD-108 の (8): 無視の判定（git check-ignore）の標準入力の上限（パスの綴りの合計。超えたら検査不能 limit_ignore_input）
+# 無視の判定（git check-ignore）の標準入力の上限（パスの綴りの合計。超えたら検査不能 limit_ignore_input）
 IGNORE_INPUT_LIMIT = 32 * 1024 * 1024
 # 走査が見つけた確かめられない所の細目（記録の reasons の並びの順。detail の paths に相対パスを並べ、表示は「確かめられない所」）
 UNVERIFIED_REASONS = ("name_unrepresentable", "ignore_file_unverified", "nested_git_unverified")
@@ -85,7 +85,7 @@ DEFAULT_LIMITS = {"entries": MAX_ENTRIES, "git_entries": MAX_GIT_ENTRIES, "hash_
 RECORD_MAX_READ = 64 * 1024 * 1024
 CHANGES_IN_DATA = 50
 CHANGES_IN_DISPLAY = 10
-# LD-93 の (1): ネットワークや装置の場所を指すリンクで B06 を止める理由コードと、data・表示に出す相対パスの数
+# ネットワークや装置の場所を指すリンクで B06 を止める理由コードと、data・表示に出す相対パスの数
 LINK_NETWORK_CODE = "TARGET_LINK_NETWORK"
 LINKS_IN_DATA = 50
 LINKS_IN_DISPLAY = 10
@@ -103,7 +103,7 @@ UNVERIFIABLE = "unverifiable"
 BEFORE_NAME = "tree-before.json"
 AFTER_NAME = "tree-after.json"
 
-# 検査不能の細目（英小文字の符号）と表示の日本語（6.4 の「検査不能」の語に添える）
+# 検査不能の細目（英小文字の符号）と表示の日本語（表示の「検査不能」の語に添える）
 REASON_LABELS = {
     "target_unknown": "対象が決まっていません",
     "target_missing": "対象がありません",
@@ -122,7 +122,6 @@ REASON_LABELS = {
     "git_dir_link": ".git がリンクです",
     "nested_git_network": "作業ツリーの中の入れ子の .git（リンク・gitdir の行・commondir・git が読む所のリンク）がネットワークや装置の場所を指すので、未追跡の一覧に git を呼んでいません",
     "nested_git_unverified": "作業ツリーの中の入れ子の .git か一覧できない所を確かめられないので、未追跡の一覧に git を呼んでいません",
-    # LD-108 の (1)(2)(3)(8)
     "worktree_link_network": "作業ツリーの中のリンク（git が無視するフォルダと入れ子のリポジトリの中を含む）がネットワークや装置の場所を指すので、未追跡の一覧に git を呼んでいません",
     "ignore_file_unverified": "作業ツリーの中の .gitignore がリンク・junction・reparse point か普通でない種類（FIFO など）なので、無視の判定に git を呼んでいません（git は .gitignore を開いてたどるため）",
     "name_unrepresentable": "UTF-8 で表せない名前（不正なバイト・対にならないサロゲート）の項目があるので、記録できません",
@@ -137,7 +136,7 @@ REASON_LABELS = {
     "do_not_read_unavailable": "読まないファイルの一覧（do-not-read.json）を読めません",
 }
 
-# LD-106 の (12): git_ro が METADATA_LINK で git を呼ばなかった細目（GitResult.detail）ごとの文。B06・B30 の検査不能の表示で、
+# git_ro が METADATA_LINK で git を呼ばなかった細目（GitResult.detail）ごとの文。B06・B30 の検査不能の表示で、
 # git_metadata_link の文の代わりに出す（無い・知らない細目は REASON_LABELS の文のまま）。preflight の GIT_DETAIL_LABELS と同じ文
 # （tree は preflight を読み込まない〔preflight が tree の git_ro を読み込むので、読み込むと循環になる〕ので写しを持ち、
 # 試験〔test_tree_guard の MetadataDetailLabels〕で一致と git_ro.DETAILS の網羅を確かめる）
@@ -160,11 +159,9 @@ GIT_DETAIL_LABELS = {
     git_ro.DETAIL_REFSTORAGE: "git の設定の extensions.refStorage が files でない（reftable など）ので git を呼んでいない",
     git_ro.DETAIL_CEILING: "作業ツリーの根の親の綴り（区切りの文字 ; や : ・制御文字など）のため、git が上のフォルダを探さない天井"
                            "（GIT_CEILING_DIRECTORIES）を付けられないので git を呼んでいない",
-    # LD-109 の (6)(9)
     git_ro.DETAIL_NAME_UNREPRESENTABLE: "git のフォルダの中に、UTF-8 で表せない名前（不正なバイト・対にならないサロゲート）のリンクか"
                                         "フォルダがあるので git を呼んでいない",
     git_ro.DETAIL_SPECIAL_FILE: "git のフォルダの中に、フォルダとふつうのファイルのほかの種類（FIFO・ソケット・装置）があるので git を呼んでいない",
-    # LD-109 の (12)
     git_ro.DETAIL_SPARSE_INDEX: "git の索引が sparse の形（sparse index）なので git を呼んでいない（git は索引を読む段で tree のオブジェクトを"
                                 ".git に書くため）",
     git_ro.DETAIL_SPLIT_INDEX: "git の索引が分割の形（split index）なので git を呼んでいない（git は索引を読む段で共有の索引の更新時刻を"
@@ -184,7 +181,7 @@ _WINDOWS_DEVICE_NAMES = frozenset(
 
 
 class _Stop(Exception):
-    """記録を検査不能で打ち切る。reasons は記録に残す細目の並び（省けば reason の 1 つ。LD-108 の (1)(3) で、走査が見つけた
+    """記録を検査不能で打ち切る。reasons は記録に残す細目の並び（省けば reason の 1 つ。走査が見つけた
     種類の違う問題を並べて出すため）"""
 
     def __init__(self, reason, detail=None, reasons=None):
@@ -202,11 +199,11 @@ class _Budget(object):
         self.monotonic = deps.monotonic
         self.start = deps.monotonic()
         self.ticks = 0
-        # LD-93 の (1): 文字列がネットワークや装置の場所の綴りのリンクの相対パス（記録を打ち切っても残す）
+        # 文字列がネットワークや装置の場所の綴りのリンクの相対パス（記録を打ち切っても残す）
         self.network = []
-        # LD-96 の (3): ネットワークや装置の場所を指す git の値の所の名前（.git・.git/config など。git_ro が返す）
+        # ネットワークや装置の場所を指す git の値の所の名前（.git・.git/config など。git_ro が返す）
         self.network_git = []
-        # LD-108 の (2)・LD-109 の (8): リンクの文字列を判定した (相対パス, 文字列) と、当たったか（走査と記録の両方で同じリンクを
+        # リンクの文字列を判定した (相対パス, 文字列) と、当たったか（走査と記録の両方で同じリンクを
         # 見るので、同じ文字列なら 1 回だけ判定する。読み直した文字列が違えば判定し直す）
         self.judged = {}
 
@@ -242,7 +239,7 @@ def _lstat(path):
 
 
 def _representable(text):
-    """UTF-8 で表せる文字列か（LD-108 の (3)。Linux の不正なバイトを表すサロゲート・Windows の対にならないサロゲートを含まない）"""
+    """UTF-8 で表せる文字列か（Linux の不正なバイトを表すサロゲート・Windows の対にならないサロゲートを含まない）"""
     try:
         text.encode("utf-8")
         return True
@@ -260,7 +257,7 @@ def _readlink(path):
 
 
 def _link_judged(text):
-    """ネットワークの綴りの判定に使う形（LD-108 の (3) のまま。サロゲートを U+FFFD にする。区切りの文字は変わらないので、判定には
+    """ネットワークの綴りの判定に使う形（サロゲートを U+FFFD にする。区切りの文字は変わらないので、判定には
     響かない）"""
     if not isinstance(text, str) or _representable(text):
         return text
@@ -268,7 +265,7 @@ def _link_judged(text):
 
 
 def _link_entry(text):
-    """LD-109 の (7): リンクの記録（戻せる形）。表せる文字列（と読めない None）は ["l", 文字列] のまま。UTF-8 で表せないときは
+    """リンクの記録（戻せる形）。表せる文字列（と読めない None）は ["l", 文字列] のまま。UTF-8 で表せないときは
     ["l", 戻せる形, "b"]: 元のバイト列（os.fsencode。Windows でない OS は surrogateescape で戻した不正なバイト、Windows は
     surrogatepass で符号化した対にならないサロゲート）の \\ を \\\\ にしてから、UTF-8 として解いて表せないバイトを \\xNN にした
     文字列（どのバイト列にも 1 つに決まる）。3 つ目の印 b で、もともと \\x と 16 進を含む表せる文字列の記録と取り違えない。表せない
@@ -288,10 +285,10 @@ def _readlink_judged(path):
 
 
 def _note_network(budget, rel, text, folder):
-    """LD-93 の (1): リンクの文字列（_link_judged の形）がネットワークや装置の場所の綴りなら、その相対パスを覚える（文字列だけ。
-    先をたどらない）。LD-100 の (2): folder はリンクのあるフォルダ（絶対パス）。Windows でない OS では、文字列をこのフォルダと
+    """リンクの文字列（_link_judged の形）がネットワークや装置の場所の綴りなら、その相対パスを覚える（文字列だけ。
+    先をたどらない）。folder はリンクのあるフォルダ（絶対パス）。Windows でない OS では、文字列をこのフォルダと
     結んで . と .. を字句どおりに解いた経路でも /net を判定する（core/netspell の link_target_network の base）。
-    LD-108 の (2)・LD-109 の (8): (相対パス, 文字列) ごとに 1 回だけ判定し（git を呼ぶ前の走査と記録の両方で見るため。読み直した
+    (相対パス, 文字列) ごとに 1 回だけ判定し（git を呼ぶ前の走査と記録の両方で見るため。読み直した
     文字列が違えば判定し直す）、当たったかを返す"""
     key = (rel, text)
     if key not in budget.judged:
@@ -318,7 +315,7 @@ def _do_not_read_path():
 
 
 def _do_not_read_rules():
-    """evidence/do-not-read.json の照合の規則 [(小文字の suffixes, names の正規表現)]。読めない・形が違えば検査不能（LD-78）"""
+    """evidence/do-not-read.json の照合の規則 [(小文字の suffixes, names の正規表現)]。読めない・形が違えば検査不能"""
     if not _DO_NOT_READ_RULES:
         try:
             doc = safe_io.read_json(_do_not_read_path(), max_bytes=DO_NOT_READ_MAX_BYTES)
@@ -368,9 +365,9 @@ def _content_entry(path, st, budget):
 
 def _entry_for(path, name, budget, content, gitlink=False, judge=None):
     """1 件の記録。content が True なら内容の SHA-256、False なら大きさと mtime。読まないファイル（do-not-read.json に名前が
-    当たるもの）は content が True でも開かず、大きさと mtime（LD-78）。リンクは _link_entry の形（["l", 文字列] か、表せない
-    文字列の ["l", 戻せる形, "b"]。LD-109 の (7)）で、judge（_link_judge）があれば、記録した文字列と同じ読み取りの文字列（判定の
-    形）で判定する（LD-109 の (8)）"""
+    当たるもの）は content が True でも開かず、大きさと mtime。リンクは _link_entry の形（["l", 文字列] か、表せない
+    文字列の ["l", 戻せる形, "b"]）で、judge（_link_judge）があれば、記録した文字列と同じ読み取りの文字列（判定の
+    形）で判定する"""
     st, failed = _lstat(path)
     if failed:
         return ["u"]
@@ -416,7 +413,7 @@ def _walk(root, limit, limit_reason, budget, classify, skip, prefix=""):
         for name in names:
             parts = rel_dir + (name,)
             if not _representable(name):
-                # LD-108 の (3): UTF-8 で表せない名前は記録（JSON）にも表示にも載せられない。理由を持つ検査不能にする
+                # UTF-8 で表せない名前は記録（JSON）にも表示にも載せられない。理由を持つ検査不能にする
                 raise _Stop("name_unrepresentable", {"count": 1, "paths": [_shown(prefix + "/".join(parts))]})
             if skip(parts):
                 continue
@@ -445,10 +442,10 @@ def _skip_nested_index(parts):
 
 
 def _skip_git_area(parts):
-    """git のフォルダの索引と fsmonitor の常駐の作業ファイルを記録しない（AC-01 の「.git/index を除く」）。fsmonitor の常駐の作業
+    """git のフォルダの索引と fsmonitor の常駐の作業ファイルを記録しない。fsmonitor の常駐の作業
     ファイル（fsmonitor--daemon.ipc のソケット・fsmonitor--daemon/cookies の下など。git の内蔵 fsmonitor の常駐が書く）は、記録の根の
-    直下と、linked worktree の git のフォルダ（共有のフォルダの worktrees/<id>/。LD-110 の (6) で git_ro がそのソケットを通す）の
-    直下の、fsmonitor--daemon で始まる名前とその下を外す（LD-111 の (1)。常駐が診断の間に書いても B30 が対象の変化として出さない）"""
+    直下と、linked worktree の git のフォルダ（共有のフォルダの worktrees/<id>/。git_ro はそこのソケットを通す）の
+    直下の、fsmonitor--daemon で始まる名前とその下を外す（常駐が診断の間に書いても B30 が対象の変化として出さない）"""
     if parts and parts[0].startswith(FSMONITOR_DAEMON_PREFIX):
         return True
     if len(parts) >= 3 and parts[0] == "worktrees" and parts[2].startswith(FSMONITOR_DAEMON_PREFIX):
@@ -495,7 +492,7 @@ def _base_record(target_real, run_id, phase, deps, limits):
         "git_entries": {},
         "counts": {"entries": 0, "git_entries": 0, "hashed_bytes": 0},
         "digest": None,
-        # LD-93 の (1)・LD-96 の (3)（比べる対象の外。digest に入れない）
+        # 比べる対象の外（digest に入れない）
         "link_network": {"count": 0, "paths": [], "git": []},
     }
 
@@ -528,7 +525,7 @@ def _unverifiable(record, reason, detail=None):
 
 
 def _git_call(call_id, cwd, deps, budget=None, stdin=None):
-    # stdin は標準入力を読む呼び出し（ignored_paths）だけに渡す（LD-107 の (1)）
+    # stdin は標準入力を読む呼び出し（ignored_paths）だけに渡す
     if stdin is None:
         result = git_ro.run(call_id, cwd=cwd, deps=deps)
     else:
@@ -536,12 +533,12 @@ def _git_call(call_id, cwd, deps, budget=None, stdin=None):
     if result.kind == git_ro.UNSAFE_REPOSITORY:
         raise _Stop("safe_directory", result.summary())
     if result.kind == git_ro.NETWORK_PATH:
-        # LD-96 の (3): .git の値かリンクがネットワークや装置の場所を指すので、git_ro は git を呼んでいない
+        # .git の値かリンクがネットワークや装置の場所を指すので、git_ro は git を呼んでいない
         if budget is not None:
             budget.network_git.extend(result.network)
         raise _Stop("git_network")
     if result.kind == git_ro.METADATA_LINK:
-        # LD-106 の (12): 細目（GitResult.detail）を記録に残し、表示の文を細目ごとにする
+        # 細目（GitResult.detail）を記録に残し、表示の文を細目ごとにする
         raise _Stop("git_metadata_link", dict(result.summary(), detail=result.detail))
     if result.kind == git_ro.BARE_REPOSITORY:
         raise _Stop("git_bare")
@@ -552,7 +549,7 @@ def _git_call(call_id, cwd, deps, budget=None, stdin=None):
 
 def _decide_method(target_real, budget):
     """.git の有無で方式を決める（git を呼ばない）。.git が無ければ walk、リンクなら検査不能（文字列がネットワークや装置の
-    場所の綴りなら覚える。LD-93 の (1)）"""
+    場所の綴りなら覚える）"""
     marker = os.path.join(target_real, ".git")
     st, failed = _lstat(marker)
     if failed:
@@ -581,7 +578,7 @@ def _safe_parts(rel, target_real):
 
 def _dir_ok_cache(target_real, budget):
     """追跡のパスの途中のフォルダがリンクでないか（字句の経路で確かめる。結果を覚える）。途中のリンクの文字列が
-    ネットワークや装置の場所の綴りなら覚える（そのリンクが一覧に無いときも。LD-93 の (1)）"""
+    ネットワークや装置の場所の綴りなら覚える（そのリンクが一覧に無いときも）"""
     known = {(): True}
 
     def ok(dir_parts):
@@ -615,9 +612,9 @@ def _is_top_marker(name, st, marker_st):
 
 
 class _Scan(object):
-    """作業ツリーの走査の結果（LD-106 の (2)・LD-107 の (1)・LD-108）。dirs と files は未追跡の一覧の候補になり得るフォルダと
+    """作業ツリーの走査の結果。dirs と files は未追跡の一覧の候補になり得るフォルダと
     ファイル（リンクと junction を含む。たどらない）の部分の並び、repo_dirs は <フォルダ>/.git の lstat が一覧の項目に当たる
-    フォルダ（根を除く。LD-109 の (4)）、
+    フォルダ（根を除く）、
     network は入れ子の .git の確かめでネットワークや装置の場所の綴りを見つけたか、link_network はほかのリンク（.gitignore を
     含む）の文字列で見つけたか、unverified は細目（UNVERIFIED_REASONS）ごとの確かめられない所の相対パス"""
 
@@ -633,21 +630,21 @@ class _Scan(object):
 
 
 def _scan_worktree(target_real, limits, budget):
-    """LD-106 の (2)・LD-107 の (1)・LD-108: git を呼んで未追跡の一覧を作る前に、作業ツリーを lstat だけでたどり（リンクに
+    """git を呼んで未追跡の一覧を作る前に、作業ツリーを lstat だけでたどり（リンクに
     降りない・最上位の .git を除く。git が無視するフォルダと入れ子のリポジトリの中も見る）、次を確かめて未追跡の一覧の候補を
     集める（_Scan を返す）:
-    - フォルダごとに <フォルダ>/.git と <フォルダ>/.gitignore を git と同じ綴りで lstat し直す（LD-109 の (4)。ファイルシステムが
+    - フォルダごとに <フォルダ>/.git と <フォルダ>/.gitignore を git と同じ綴りで lstat し直す（ファイルシステムが
       git と同じ引き方で答えるので、大文字小文字・書式の文字・フォルダごとの大文字小文字の区別の見分けに頼らない）
     - 名前が .git に当たる項目と、<フォルダ>/.git の lstat と同じ項目（装置と番号）は core/gitprobe で確かめる。<フォルダ>/.git の
       lstat と同じ項目の中はたどらず、そのフォルダを入れ子のリポジトリの候補にする。lstat が当たらない綴りの違う名前は確かめだけに
-      して、ほかの項目と同じく一覧の候補にする（LD-108 の (4)。前は中を載せなかったので、終了時の比較で見えなかった）。lstat が
+      して、ほかの項目と同じく一覧の候補にする（前は中を載せなかったので、終了時の比較で見えなかった）。lstat が
       当たったのに一覧の項目のどれとも同じ項目でないときも、その <フォルダ>/.git を確かめる
     - 名前が .gitignore に当たる項目と、<フォルダ>/.gitignore の lstat（と同じ項目）がリンク・junction・reparse point か、普通の
-      ファイルとフォルダ以外（FIFO など）なら、無視の判定（git check-ignore）を呼ばずに止める（LD-108 の (1)。git は与えたパスの
+      ファイルとフォルダ以外（FIFO など）なら、無視の判定（git check-ignore）を呼ばずに止める（git は与えたパスの
       祖先の .gitignore を開き、Git for Windows は junction をリンクとして拒まずに開く。FIFO は開いて待つ）。文字列がネットワークの
       綴りなら worktree_link_network、ほかは検査不能
-    - すべてのリンクの文字列のネットワークの判定を、ここで行う（LD-108 の (2)。当たれば git を呼ばずに worktree_link_network）
-    - UTF-8 で表せない名前は記録にも表示にも載せられないので、検査不能（LD-108 の (3)。name_unrepresentable）
+    - すべてのリンクの文字列のネットワークの判定を、ここで行う（当たれば git を呼ばずに worktree_link_network）
+    - UTF-8 で表せない名前は記録にも表示にも載せられないので、検査不能（name_unrepresentable）
     件数の上限は limits の worktree_walk（MAX_WORKTREE_WALK。記録の entries と別）で、超えたら limit_worktree、時間の上限は
     deadline（どちらも detail に {"stage": "worktree"}。表示に WALK_HINT を添える）。ネットワークの綴りは見つけた時点で所の名前を
     覚え（リンクは link_network の paths、入れ子の .git の値と中のリンクは git）、走査の後に止める。確かめられない所は細目を並べ
@@ -669,8 +666,8 @@ def _scan_worktree(target_real, limits, budget):
 
 
 def _probe_nested(scan, budget, prefix, path, st):
-    """名前か引き直しの lstat が .git に当たる項目（path。st はその lstat）を core/gitprobe で確かめる（LD-106 の (2)・LD-109 の
-    (4)）。ネットワークの綴りなら所の名前を覚え（リンクは link_network の paths、値と中のリンクは git）、確かめられなければ
+    """名前か引き直しの lstat が .git に当たる項目（path。st はその lstat）を core/gitprobe で確かめる。
+    ネットワークの綴りなら所の名前を覚え（リンクは link_network の paths、値と中のリンクは git）、確かめられなければ
     nested_git_unverified"""
     status, label = gitprobe.check(path, st, _lstat, _readlink_judged)
     if status == gitprobe.NETWORK:
@@ -681,7 +678,7 @@ def _probe_nested(scan, budget, prefix, path, st):
 
 
 def _check_ignore_file(scan, budget, rel, path, st, folder):
-    """名前か引き直しの lstat が .gitignore に当たる項目（LD-108 の (1)・LD-109 の (4)。.git にも当たる項目を含む。LD-110 の (4)）。
+    """名前か引き直しの lstat が .gitignore に当たる項目（.git にも当たる項目を含む）。
     リンク・junction・reparse point なら文字列を判定し（ネットワークの綴りなら worktree_link_network、ほかは
     ignore_file_unverified）、フォルダとふつうのファイルのほかの種類（FIFO など）も ignore_file_unverified"""
     if _is_link(st):
@@ -710,7 +707,7 @@ def _walk_worktree(target_real, limit, budget):
             # 一覧できないフォルダの中の .git も、git は引けることがある（検索の権限だけのフォルダ）
             scan.unverified["nested_git_unverified"].append("/".join(rel_dir))
             continue
-        # LD-109 の (4): git と同じ綴りで <フォルダ>/.git と <フォルダ>/.gitignore を引き直す（ファイルシステムが git と同じ引き方で
+        # git と同じ綴りで <フォルダ>/.git と <フォルダ>/.gitignore を引き直す（ファイルシステムが git と同じ引き方で
         # 答える。根の .git は最上位の .git で、_is_top_marker が除く）
         git_st = None
         if rel_dir:
@@ -739,7 +736,7 @@ def _walk_worktree(target_real, limit, budget):
             git_matched = git_matched or git_item
             ignore_matched = ignore_matched or ignore_item
             if not _representable(name):
-                # LD-108 の (3): 記録（JSON）にも表示にも載せられない。中へも降りない
+                # 記録（JSON）にも表示にも載せられない。中へも降りない
                 scan.unverified["name_unrepresentable"].append(rel)
                 continue
             if failed:
@@ -750,7 +747,7 @@ def _walk_worktree(target_real, limit, budget):
             parts = rel_dir + (name,)
             link = _is_link(st)
             is_dir = not link and stat.S_ISDIR(st.st_mode)
-            # LD-110 の (4): .gitignore に当たる項目は、.git に当たるかどうかによらず確かめる（同じ項目を .git と .gitignore の 2 つの
+            # .gitignore に当たる項目は、.git に当たるかどうかによらず確かめる（同じ項目を .git と .gitignore の 2 つの
             # 名前で置いた形。畳む .git の項目も、畳む前に確かめる）
             ignore_hit = ignore_item or gitprobe.ignore_file_name(name)
             if ignore_hit:
@@ -789,10 +786,10 @@ def _under(parts, roots, include_self):
 
 
 def _ignored(candidates, target_real, deps, budget):
-    """LD-107 の (1): candidates（部分の並びの並び）のうち、git の除外の規則で無視されるものの集合。git check-ignore --no-index
+    """candidates（部分の並びの並び）のうち、git の除外の規則で無視されるものの集合。git check-ignore --no-index
     --stdin -z（git_ro の ignored_paths）に、各パスの頭に ./ を付けて NUL 区切りで渡す（パスの指定の魔法〔:(glob) など〕を
     読ませない。check-ignore は --literal-pathspecs を受けず、魔法の綴りで全体が止まる）。git は無視されるパスを入力の綴りの
-    まま返すので、バイト列で照らす（入力に無い綴りが返れば検査不能）。LD-108 の (8): 渡す量（綴りと区切りの合計）が
+    まま返すので、バイト列で照らす（入力に無い綴りが返れば検査不能）。渡す量（綴りと区切りの合計）が
     IGNORE_INPUT_LIMIT を超えたら、組み立てを止めて検査不能（limit_ignore_input。表示に WALK_HINT を添える）"""
     if not candidates:
         return set()
@@ -821,7 +818,7 @@ def _ignored(candidates, target_real, deps, budget):
 
 
 def _untracked_paths(scan, tracked, gitlinks, target_real, deps, budget):
-    """LD-107 の (1): 未追跡の一覧（前の git ls-files --others --exclude-standard と同じ形の相対パスの集合。入れ子のリポジトリは
+    """未追跡の一覧（前の git ls-files --others --exclude-standard と同じ形の相対パスの集合。入れ子のリポジトリは
     フォルダ 1 件）を、走査の結果と索引から作る。git に作業ツリーをたどらせず、無視の判定だけを check-ignore に聞く:
     - 索引の項目（追跡のパス）と、gitlink（submodule）とその下は除く（git の一覧も除く）
     - 名前が .git に当たる項目を持ち、索引の項目を下に持たないフォルダは、入れ子のリポジトリとして中へ降りずにフォルダ 1 件にする
@@ -855,7 +852,7 @@ def _untracked_paths(scan, tracked, gitlinks, target_real, deps, budget):
 
 
 def _snapshot_git(record, target_real, deps, limits, budget):
-    # LD-109 の (2): 作業ツリーの走査（入れ子の .git・.gitignore・リンクの文字列・表せない名前の確かめ）を、最初の git の呼び出し
+    # 作業ツリーの走査（入れ子の .git・.gitignore・リンクの文字列・表せない名前の確かめ）を、最初の git の呼び出し
     # （git_ro.run。中の版と設定の読み取りの git を含む）より前に動かす。走査は git の結果を使わない（対象の根・上限・予算だけ）ので、
     # 作業ツリーのリンクを経る形は、どの git よりも前に止まる。索引の項目と gitlink は、走査の後の _untracked_paths で使う
     scan = _scan_worktree(target_real, limits, budget)
@@ -878,7 +875,7 @@ def _snapshot_git(record, target_real, deps, limits, budget):
         tracked.add(path)
         if mode == "160000":
             gitlinks.add(path)
-    # LD-106 の (2)・LD-107 の (1): 作業ツリーは自分でたどり（上の走査）、git には無視の判定だけを聞く（rev-parse・ls-files -s・
+    # 作業ツリーは自分でたどり（上の走査）、git には無視の判定だけを聞く（rev-parse・ls-files -s・
     # check-ignore は作業ツリーをたどらない）
     untracked_paths = _untracked_paths(scan, tracked, gitlinks, target_real, deps, budget)
     all_paths = sorted(tracked | untracked_paths)
@@ -960,7 +957,7 @@ def take_snapshot(target, deps=None, limits=None, phase="before", run_id=None):
 
 
 def _network_summary(budget):
-    """LD-93 の (1)・LD-96 の (3): ネットワークや装置の場所を指すリンクの相対パスと git の値の所の名前（それぞれ重複を除いて
+    """ネットワークや装置の場所を指すリンクの相対パスと git の値の所の名前（それぞれ重複を除いて
     昇順。count は両方の数の和。リンクの先と値の文字列は入れない）"""
     links = sorted(set(budget.network))
     git_values = sorted(set(budget.network_git))
@@ -1044,7 +1041,7 @@ def _roots(deps, state):
 
 
 def _walk_stopped(records):
-    """LD-106 の (2): 入れ子の .git の確かめの走査が、件数の上限か時間の上限で打ち切られた記録があるか（LD-108 の (8): 無視の判定に
+    """入れ子の .git の確かめの走査が、件数の上限か時間の上限で打ち切られた記録があるか（無視の判定に
     渡す量の上限も同じ）"""
     for record in records:
         if not isinstance(record, dict):
@@ -1062,7 +1059,7 @@ def _walk_hint(records):
 
 
 def _metadata_detail(records):
-    """LD-106 の (12): 記録（並びの先のものから）の git_metadata_link の細目（GIT_DETAIL_LABELS にあるものだけ。無ければ None）"""
+    """記録（並びの先のものから）の git_metadata_link の細目（GIT_DETAIL_LABELS にあるものだけ。無ければ None）"""
     for record in records:
         if not isinstance(record, dict) or "git_metadata_link" not in (record.get("reasons") or []):
             continue
@@ -1073,7 +1070,7 @@ def _metadata_detail(records):
 
 
 def _reason_text(reasons, records=()):
-    """理由の表示の文。git_metadata_link は、records（理由のもとの記録）に細目があればその文にする（LD-106 の (12)）"""
+    """理由の表示の文。git_metadata_link は、records（理由のもとの記録）に細目があればその文にする"""
     detail = _metadata_detail(records)
     labels = []
     for code in reasons:
@@ -1090,7 +1087,7 @@ def _method_text(record):
 
 def _shown(rel):
     """表示と data に出す相対パス（対象の名前はデータ。git_ro.has_control_characters が当てる文字〔制御文字・行と段落の区切りと、
-    core/hiddenchars の隠し文字の表。LD-109 の (5) で report/mask と 1 つの表にした〕と、表せない文字〔サロゲート〕は U+FFFD にする）"""
+    core/hiddenchars の隠し文字の表。report/mask と同じ表〕と、表せない文字〔サロゲート〕は U+FFFD にする）"""
     out = []
     for ch in rel:
         if git_ro.has_control_characters(ch) or 0xD800 <= ord(ch) <= 0xDFFF:
@@ -1101,7 +1098,7 @@ def _shown(rel):
 
 
 def _unverified_lines(record):
-    """LD-106 の (2)・LD-108 の (1)(3): 走査が確かめられなかった所（入れ子の .git・.gitignore・表せない名前など）の、対象の中の
+    """走査が確かめられなかった所（入れ子の .git・.gitignore・表せない名前など）の、対象の中の
     相対パスの行（値は出さない。上限を超えた分は数だけ）"""
     detail = record.get("detail")
     if not set(record.get("reasons") or []) & set(UNVERIFIED_REASONS) or not isinstance(detail, dict):
@@ -1116,7 +1113,7 @@ def _unverified_lines(record):
 
 
 def _network_envelope(cmd, run_id, record, data):
-    """LD-93 の (1)・LD-96 の (3): ネットワークや装置の場所を指すリンクか git の値があれば診断を止める（終了コード 10。
+    """ネットワークや装置の場所を指すリンクか git の値があれば診断を止める（終了コード 10。
     リンクの先と値の文字列は出さない）"""
     network = record["link_network"]
     git_values = network.get("git") or []
@@ -1142,7 +1139,7 @@ def _network_envelope(cmd, run_id, record, data):
 
 def snapshot_envelope(run_id, deps=None, limits=None):
     """B06 `tree snapshot --run <R>`: 事前の記録を作業フォルダに書く。検査不能は終了コード 12。ネットワークや装置の場所を
-    指すリンクがあれば TARGET_LINK_NETWORK で止める（終了コード 10。LD-93 の (1)）"""
+    指すリンクがあれば TARGET_LINK_NETWORK で止める（終了コード 10）"""
     cmd = "tree snapshot"
     deps = deps_mod.ensure(deps)
     try:
@@ -1199,7 +1196,7 @@ def _load_before(deps, run_id):
 
 
 def _persist(deps, state, run_id, before, after):
-    """対象フォルダの runs/{run_id}/ に事前・事後の記録を写す（4.3。登録簿の target_dir があるときだけ）。
+    """対象フォルダの runs/{run_id}/ に事前・事後の記録を写す（登録簿の target_dir があるときだけ）。
     写せなくても比較の結果は変えない（理由を data と display に出す）"""
     key = state.get("target_key")
     if not key or not schema.is_target_key(key):
@@ -1251,7 +1248,7 @@ def verify_envelope(run_id, deps=None, limits=None):
         "result": verdict["result"],
         "reasons": verdict["reasons"],
         "counts": verdict["counts"],
-        # LD-108 の (6): 差分のパスは対象の名前（データ）なので、表示の置き換え（_shown）を通す
+        # 差分のパスは対象の名前（データ）なので、表示の置き換え（_shown）を通す
         "changes": [dict(change, path=_shown(change["path"])) for change in verdict["changes"][:CHANGES_IN_DATA]],
         "changes_total": len(verdict["changes"]),
         "method": after.get("method"),

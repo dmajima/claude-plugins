@@ -1,8 +1,8 @@
-# 場所の決定（08-impl-contracts の 4.1〜4.3）。書き込みはしない（2.3）
-# - ホーム側の基点・制御面・作業フォルダ・登録簿の場所と、canary-seen の場所（13-desktop-contracts の 4.1）
-# - 基点の下の work・pending・control・registry のリンクの確かめ（LD-128 の (5) の L-5。bb.sh の bash の段が同じ確かめを先に行う）
-# - データ面の基点の解決（4.2。git を呼ばない。除外の確認だけ呼び手が渡す関数を使う）
-# - 対象・顧客のフォルダ名（4.3）
+# 場所の決定。書き込みはしない
+# - ホーム側の基点・制御面・作業フォルダ・登録簿の場所と、canary-seen の場所
+# - 基点の下の work・pending・control・registry のリンクの確かめ（bb.sh の bash の段が同じ確かめを先に行う）
+# - データ面の基点の解決（git を呼ばない。除外の確認だけ呼び手が渡す関数を使う）
+# - 対象・顧客のフォルダ名
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -59,7 +59,7 @@ def plugin_version():
     return _PLUGIN_VERSION[0]
 
 
-# ---- ホーム側の基点（4.1）----
+# ---- ホーム側の基点 ----
 
 
 def home_base(deps):
@@ -133,7 +133,7 @@ def session_stop_path(deps, sid):
 
 
 def seal_path(deps, sid):
-    """封印（LD-87）。B03 が診断区間を始めるときに置き、診断区間を終えても消さない。SessionEnd のフックが sealed-ended へ移す"""
+    """封印。B03 が診断区間を始めるときに置き、診断区間を終えても消さない。SessionEnd のフックが sealed-ended へ移す"""
     return os.path.join(session_dir(deps, sid), "seal.json")
 
 
@@ -167,7 +167,7 @@ def shared_rate_dir(deps):
 
 
 def git_empty_root(deps):
-    """tree/git_ro が git の版と対象の設定を git に読ませるときの作業用の空のフォルダの置き場所（LD-99 の (1)。呼び出しごとに
+    """tree/git_ro が git の版と対象の設定を git に読ませるときの作業用の空のフォルダの置き場所（呼び出しごとに
     この下に新しいフォルダを作り、使い終えたら消す。対象の中・対象の .git の中には作らない）"""
     return os.path.join(shared_dir(deps), "git-empty")
 
@@ -212,7 +212,7 @@ def canary_ran_path(deps, run_id):
     return os.path.join(work_dir(deps, run_id), "canary.ran")
 
 
-# ---- canary-seen の場所（13-desktop-contracts の 4.1。pending のある基点の下）----
+# ---- canary-seen の場所（pending のある基点の下）----
 CANARY_SEEN_DIR = "canary-seen"
 _ROOT_SHA256 = re.compile(r"[0-9a-f]{64}")
 
@@ -252,11 +252,11 @@ def roots(deps, data_root=None, target_realpath=None):
 
 
 def home_in_target(deps, target_realpath):
-    """ホーム側の基点が対象の配下にあるか（INV-46。あれば状態をどこにも置けない）"""
+    """ホーム側の基点が対象の配下にあるか（あれば状態をどこにも置けない）"""
     return safe_io.is_within(home_base(deps), safe_io.realpath(target_realpath))
 
 
-# ---- 対象と顧客のフォルダ名（4.3）----
+# ---- 対象と顧客のフォルダ名 ----
 
 
 def target_key(target_realpath):
@@ -303,11 +303,11 @@ def target_dir(data_root, target_realpath, key=None, customer_name=None):
     return os.path.join(data_root, "customers", customer_dir_name(customer_name), "targets", name)
 
 
-# ---- データ面の基点の解決（4.2）----
+# ---- データ面の基点の解決 ----
 
 
 def find_repo_root(cwd, boundary=None):
-    """cwd から上へ .git を lstat で探す（LD-97 の (2)・LD-99 の (4)。tree/git_ro と同じ core/gitshape.discover を使い、写しを
+    """cwd から上へ .git を lstat で探す（tree/git_ro と同じ core/gitshape.discover を使い、写しを
     持たない）。(ルート, 理由) を返す:
     - 各段で、先にその段のフォルダ自身が bare の形（HEAD が種類・中身によらずあり、objects と refs か commondir がある）なら
       (None, "bare_repository")
@@ -331,7 +331,7 @@ def find_repo_root(cwd, boundary=None):
     return None, "invalid_git_dir"
 
 
-# ---- 実体パスにする前の経路のリンクの検査（LD-71）----
+# ---- 実体パスにする前の経路のリンクの検査----
 # 保存先の場所は実体パスで決めるが、リンクの検査は実体パスにする前の経路で行う（実体パスにするとリンクが消える）。
 # - cwd（本番は os.getcwd() の絶対パス）: cmd・PowerShell から junction の中で起動した Windows では junction が残る
 # - 環境変数 PWD（呼び出し元の bash の論理パス）: POSIX の os.getcwd() は物理パスを返し、Git Bash も子プロセスの作業ディレクトリを
@@ -358,7 +358,7 @@ def has_link_in_path(path, boundary=None):
 
 
 def storage_cwd(deps, cwd, boundary=None):
-    """resolve_data_root に渡す作業ディレクトリ（4.2 の 2・LD-71）。cwd は実体パスにする前の作業ディレクトリ。
+    """resolve_data_root に渡す作業ディレクトリ。cwd は実体パスにする前の作業ディレクトリ。
     cwd の経路か、採った PWD（Deps.env）の経路にリンクがあれば、その経路を返す（resolve_data_root は link_in_path でホーム側）。
     無ければ cwd の実体パスを返す（除外・入れ子・対象との関係などの判定は実体パスのままで、順序と結果を変えない）。
     cwd の経路を調べられなければ OSError（呼び手が止める）。PWD の経路を調べられなければ PWD を使わない"""
@@ -395,7 +395,7 @@ def _impossible(reason):
 
 
 def resolve_data_root(deps, cwd, target_realpath, check_excluded=None, boundary=None):
-    """4.2 の 1〜6。check_excluded(repo_root) は EXCLUDED・NOT_EXCLUDED・UNKNOWN を返す関数（preflight が git_ro で作る）"""
+    """データ面の基点を決める。check_excluded(repo_root) は EXCLUDED・NOT_EXCLUDED・UNKNOWN を返す関数（preflight が git_ro で作る）"""
     target_real = safe_io.realpath(target_realpath)
     if home_in_target(deps, target_real):
         return _impossible("home_in_target")
@@ -449,8 +449,8 @@ def _fixed_repo_still_valid(fixed_data_root, target_real, check_excluded):
 
 
 def decide_data_root(deps, cwd, target_realpath, check_excluded=None, fixed=None, boundary=None):
-    """4.2 の 1〜7。fixed は登録簿に固定した {"data_root", "data_root_kind"}（無ければ None）。
-    固定した場所が条件を外れたら使わず、警告（warnings に fixed_invalid と元の場所）を付けて今の決定を使う（LD-40）"""
+    """登録簿の固定も含めて保存先を決める。fixed は登録簿に固定した {"data_root", "data_root_kind"}（無ければ None）。
+    固定した場所が条件を外れたら使わず、警告（warnings に fixed_invalid と元の場所）を付けて今の決定を使う"""
     current = resolve_data_root(deps, cwd, target_realpath, check_excluded, boundary)
     current["warnings"] = []
     current["fixed_used"] = False
@@ -483,13 +483,13 @@ def decide_data_root(deps, cwd, target_realpath, check_excluded=None, fixed=None
     return current
 
 
-# ---- 基点の下のフォルダ（LD-128 の (5) の L-5。bb.sh の bash の段も同じ確かめを先に行う）----
+# ---- 基点の下のフォルダ（bb.sh の bash の段も同じ確かめを先に行う）----
 # 基点の下の、無いかリンクでないフォルダであることを求める場所（bb.sh の BB_BASE_SUBDIRS と同じ並び）
 BASE_SUBDIRS = ("work", "pending", "control", "registry")
 
 
 def base_dirs_problem(base):
-    """LD-128 の (5) の L-5: 基点の下の work・pending・control・registry のどれかが、リンクかフォルダでない物か（無いのはよい）"""
+    """基点の下の work・pending・control・registry のどれかが、リンクかフォルダでない物か（無いのはよい）"""
     for name in BASE_SUBDIRS:
         path = os.path.join(base, name)
         if safe_io.exists(path) and not safe_io.is_dir_nofollow(path):

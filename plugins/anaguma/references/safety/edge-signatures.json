@@ -2,7 +2,7 @@
   "schema": "bb.edge-signatures/1",
   "version": "0.1.0-draft.1",
   "status": "要レビュー（初版。設計に値が無いため、公開の資料と一般に知られた表示から控えめに選んだ目安。網羅しない）",
-  "source": "SC-4（WAF・CDN の遮断の兆候。ヘッダ・状態コード・短い本文の署名の表）・付録 D の 4 の 23 行（遮断の兆候は判定不能）・references/safety/breakers.md の 2 章",
+  "source": "WAF・CDN の遮断の兆候（ヘッダ・状態コード・短い本文の署名の表。遮断の兆候は判定不能として扱う）・references/safety/breakers.md の 2 章",
   "note": [
     "block は遮断の兆候。当たったら probe は送信を止め（実行記録の stop は breaker_edge）、回避しない（経路・送り方・間隔を変えて送り直さない）",
     "markers は前段に WAF・CDN がある手掛かり（遮断ではない）。当たっても送信は続け、非再現を修正の証拠にしない材料（EDGE_PRESENT）として記録する",

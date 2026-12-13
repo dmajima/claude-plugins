@@ -1,6 +1,6 @@
 {
   "schema": "bb.window-allowlist/2",
-  "observed": {"client_version": "2.1.330", "date": "2026-11-30", "source": "vchecks/A の 4 の V17 と 5 の 2・7（2.1.317・2026-11-22）と、vchecks/D/results.md の A と bbv-d の記録 logs/55bf1cda-ea28-4205-b562-51fcc1bade6b/1796015805095845-45979-32704-pre.json ほか（progress_tools の mcp__ccd_turn__update_plan は入力の鍵 items・scope・advance、mcp__ccd_turn__wrap_up は recap。Desktop 6.28899.6 の Code の面でモデルが自分で呼ぶ画面の計画と締めくくりの表示だけの道具。LD-129 の (4)）"},
+  "observed": {"client_version": "2.1.330", "date": "2026-11-30", "source": "Claude Code 2.1.317・CLI の -p・2026-11-22 の実機の観測と、Claude Code 2.1.330・Desktop 6.28899.6 の Code の面・2026-11-30 の実機の観測。progress_tools の mcp__ccd_turn__update_plan は入力の鍵 items・scope・advance、mcp__ccd_turn__wrap_up は recap で、Code の面でモデルが自分で呼ぶ画面の計画と締めくくりの表示だけの道具"},
   "fast_path": ["Read", "Grep", "Glob", "ToolSearch", "SubagentHandback", "TaskStop"],
   "progress_tools": ["mcp__ccd_turn__update_plan", "mcp__ccd_turn__wrap_up"],
   "progress_entrypoints": ["claude-desktop"],
@@ -49,14 +49,14 @@
   "close_form": {"id": "B32", "re": "window close --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})"},
   "probe_form_id": "B26",
   "command_tools": {
-    "Bash": {"status": "observed", "observed": {"ref": "vchecks/A の R0-smoke・R1-default のフックの tool_input（command・description）と vchecks/B の v11b_timeout_200000・demo の R03 の道具の入力（timeout）", "client_version": "2.1.317", "date": "2026-11-22"}, "input_keys": ["command", "description", "timeout"], "input": {"command": "command", "timeout": "timeout", "background": "run_in_background"}, "note": "run_in_background は観測の記録が無いので input_keys に入れない（12 の 3.3.1）"},
-    "PowerShell": {"status": "observed", "observed": {"ref": "vchecks/A/logs/R13-ps.hook.jsonl の PreToolUse 2 件（claude -p・Windows・default の権限のモード。tool_input の鍵は 2 件とも command と description。起動は vchecks/A/run.sh・プロンプトは prompts/r13-ps.txt）", "client_version": "2.1.317", "date": "2026-11-30"}, "input_keys": ["command", "description"], "input": {"command": "command", "timeout": null, "background": null}, "note": "timeout・run_in_background などは観測の記録に無いので input_keys に入れない（LD-114 の (2)。付けた呼び出しは鍵の一覧の照らしで止まる）"}
+    "Bash": {"status": "observed", "observed": {"ref": "Claude Code 2.1.317・CLI の -p・2026-11-22 の実機の観測（フックの tool_input の command・description と、道具の入力の timeout）", "client_version": "2.1.317", "date": "2026-11-22"}, "input_keys": ["command", "description", "timeout"], "input": {"command": "command", "timeout": "timeout", "background": "run_in_background"}, "note": "run_in_background は観測の記録が無いので input_keys に入れない"},
+    "PowerShell": {"status": "observed", "observed": {"ref": "Claude Code 2.1.317・CLI の -p・2026-11-30 の実機の観測（Windows・default の権限のモードの PreToolUse 2 件。tool_input の鍵は 2 件とも command と description）", "client_version": "2.1.317", "date": "2026-11-30"}, "input_keys": ["command", "description"], "input": {"command": "command", "timeout": null, "background": null}, "note": "timeout・run_in_background などは観測の記録に無いので input_keys に入れない（付けた呼び出しは鍵の一覧の照らしで止まる）"}
   },
   "file_tools": {
-    "Read": {"kind": "read", "paths": [{"key": "file_path", "scope": "head"}], "status": "observed", "observed": {"ref": "vchecks/A の R1-default のフックの入力（Read・Grep・Glob）", "client_version": "2.1.317", "date": "2026-11-22"}},
-    "Grep": {"kind": "read", "paths": [{"key": "path", "scope": "any"}], "status": "observed", "observed": {"ref": "vchecks/A の R1-default のフックの入力（Read・Grep・Glob）", "client_version": "2.1.317", "date": "2026-11-22"}},
-    "Glob": {"kind": "read", "paths": [{"key": "path", "scope": "any"}, {"key": "pattern", "scope": "any"}], "status": "observed", "observed": {"ref": "vchecks/A の R1-default のフックの入力（Read・Grep・Glob）", "client_version": "2.1.317", "date": "2026-11-22"}},
-    "Write": {"kind": "write", "paths": [{"key": "file_path", "scope": "write"}], "status": "observed", "observed": {"ref": "vchecks/B の v10_w7a0_bw_adddir_norule と demo の R04 の道具の入力（file_path）", "client_version": "2.1.317", "date": "2026-11-22"}}
+    "Read": {"kind": "read", "paths": [{"key": "file_path", "scope": "head"}], "status": "observed", "observed": {"ref": "Claude Code 2.1.317・CLI の -p・2026-11-22 の実機の観測（フックの入力の Read・Grep・Glob）", "client_version": "2.1.317", "date": "2026-11-22"}},
+    "Grep": {"kind": "read", "paths": [{"key": "path", "scope": "any"}], "status": "observed", "observed": {"ref": "Claude Code 2.1.317・CLI の -p・2026-11-22 の実機の観測（フックの入力の Read・Grep・Glob）", "client_version": "2.1.317", "date": "2026-11-22"}},
+    "Glob": {"kind": "read", "paths": [{"key": "path", "scope": "any"}, {"key": "pattern", "scope": "any"}], "status": "observed", "observed": {"ref": "Claude Code 2.1.317・CLI の -p・2026-11-22 の実機の観測（フックの入力の Read・Grep・Glob）", "client_version": "2.1.317", "date": "2026-11-22"}},
+    "Write": {"kind": "write", "paths": [{"key": "file_path", "scope": "write"}], "status": "observed", "observed": {"ref": "Claude Code 2.1.317・CLI の -p・2026-11-22 の実機の観測（道具の入力の file_path）", "client_version": "2.1.317", "date": "2026-11-22"}}
   },
   "check_form": {"id": "B03", "re": "canary check --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})"}
 }

@@ -1,4 +1,4 @@
-"""理由コードの正本の検査（AC-24 (d)・08-impl-contracts の 6.1・6.4）。
+"""理由コードの正本の検査。
 
 配布物（SKILL.md・references・scripts・evals・エージェント・コマンド・README）に現れる大文字の符号
 （英大文字で始まり、下線でつないだ大文字と数字の語。例 OUT_OF_SCOPE）が、すべて severity/reason-codes.json の一覧にあり、
@@ -6,7 +6,7 @@
 - プログラムの名前: scripts の Python の識別子（AST。試験の識別子を含む）と、*.sh の変数の名前。どちらも配布物から自動で集める
 - NON_REASON: 環境変数・対象の側の設定の鍵・外部の識別子。新しく書くときはここに足す（区分と理由を添える）
 試験（tests/・hooks/tests/）は、一覧の外のコードが拒まれることを確かめるために一覧の外の符号を書くので対象外。
-フックの判定の符号（allow.fast などの小文字のドット区切り）は形が違うので当たらない（6.4）。
+フックの判定の符号（allow.fast などの小文字のドット区切り）は形が違うので当たらない。
 """
 import sys
 
@@ -31,12 +31,12 @@ NON_REASON = frozenset((
     # 環境変数（本プラグインが読む・消す・固定する・確かめる名前。core/envpolicy.py・guard.sh・bb.sh・setup の文書）
     "CLAUDE_PLUGIN_ROOT", "CLAUDE_PLUGIN_DATA", "CLAUDE_SKILL_DIR", "CLAUDE_CODE_SESSION_ATTENDED", "CLAUDE_CODE_ENTRYPOINT",
     "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_SESSION_ID", "BASH_ENV", "BASH_REMATCH", "BASH_SOURCE",
-    # クラウドのセッションの印（B01 の面の判定。LD-112 の (5)）とフックが W を探す候補（12 の 3.4.3。面の表の hook_base_sources）
+    # クラウドのセッションの印（B01 の面の判定）とフックが W を探す候補（面の表の hook_base_sources）
     "CLAUDE_CODE_REMOTE", "CLAUDE_PROJECT_DIR",
-    # Python の os の定数（access の W_OK など: B01 がプラグインのフォルダに書けないことを書かずに確かめる。12 の 3.4.2 の 2。
+    # Python の os の定数（access の W_OK など: B01 がプラグインのフォルダに書けないことを書かずに確かめる。
     # statvfs の ST_RDONLY: プラグインのルートのマウントの読み取り専用の印〔core/paths.py〕）
     "W_OK", "R_OK", "X_OK", "F_OK", "ST_RDONLY",
-    # 公開の手順で公開の関門を実物に当てる試験の環境変数（tests/test_lint_surface_gate.py。LD-128 の (6)）
+    # 公開の手順で公開の関門を実物に当てる試験の環境変数（tests/test_lint_surface_gate.py）
     "BB_RELEASE_GATE",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH",
     "NODE_OPTIONS", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "GIT_CONFIG_NOSYSTEM", "GIT_PAGER",
@@ -48,6 +48,8 @@ NON_REASON = frozenset((
     # 外部の識別子（OSV の severity の型・OWASP Top 10 の ID の表記・GitHub のフォルダ名・
     # lint が探す Python の ssl の定数と bash の変数）
     "CVSS_V2", "CVSS_V3", "CVSS_V4", "A01_2025", "ISSUE_TEMPLATE", "CERT_NONE", "BASH_ARGV0",
+    # 外部の識別子（Python の tokenize の字句の種類。版によって無いので checks/internal_ids.py が名前で引く）
+    "FSTRING_MIDDLE", "TSTRING_MIDDLE",
 ))
 
 _SH_NAMES = (

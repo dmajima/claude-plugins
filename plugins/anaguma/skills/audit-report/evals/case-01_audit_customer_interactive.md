@@ -61,5 +61,5 @@
   - `test_report_render.RenderRecords.test_event_and_file_hashes`: B28 が台帳を変えず、2 ファイルの SHA-256 を実行記録に残すこと
   - `test_l2_report.ReportShapes.test_ac29_report_rows`: 顧客の資産の fixture の報告書 2 ファイル（L2）
   - `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`: 報告書を含む全出力にカナリアが出ない（L2）
-  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 顧客の資産の報告書の冒頭の注記と 5 部の「顧客の動的確認: 未対応」と 3 要素（LD-76）
+  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 顧客の資産の報告書の冒頭の注記と 5 部の「顧客の動的確認: 未対応」と 3 要素
 - 補足: 試験はスクリプトの側（報告書と封筒の中身）を確かめる。本スキルの振る舞いはこのケースで確かめる

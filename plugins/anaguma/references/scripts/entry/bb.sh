@@ -1,21 +1,21 @@
 #!/usr/bin/env bash
-# 本プラグインの唯一の入口（08-impl-contracts の 2.3・2.6・3.2）
-#   bash "<ENTRY>" <サブコマンド> ...   形は 3.2 の表（区切りは半角空白 1 つ。利用者の文字列は入れない）
+# 本プラグインの唯一の入口
+#   bash "<ENTRY>" <サブコマンド> ...   形はサブコマンドの表（entry/dispatch.py の REST_FORMS。区切りは半角空白 1 つ。利用者の文字列は入れない）
 # bash だけで処理するもの: canary fire（B02）・window close（B32）・selftest（B34）と、
 # session start（B01）・session end（B31）の前後（run_id・作業フォルダ・venv の構築と破棄）
-# python は作業フォルダの venv.json に記録した python だけを -I -B で起動する（INV-40。-B は LD-68: プラグインのフォルダに __pycache__ を書かない）
+# python は作業フォルダの venv.json に記録した python だけを -I -B で起動する（-B はプラグインのフォルダに __pycache__ を書かないため）
 # bash 3.2 の書き方に限る。JSON を書くのは python の側で、ここが書くのは固定文の短い封筒だけ
-# Desktop 対応（12-desktop-cowork-design の 3.6・3.8.1、LD-112 の (5)・LD-118・LD-120）:
+# Desktop 対応:
 # - 作業フォルダの基点はホーム側の基点だけ
 # - B01 は、クラウドのセッション（CLAUDE_CODE_REMOTE が true）を作業フォルダを作る前に SURFACE_UNSUPPORTED で止め、
 #   sha256sum か shasum が無ければ終了コード 13 で止める（CLI にも効く）
-# - LD-129 の (2): B01 は、bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が面の表の cli と desktop-code の entrypoints（BB_ENTRYPOINTS）の
+# - B01 は、bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が面の表の cli と desktop-code の entrypoints（BB_ENTRYPOINTS）の
 #   どれとも同じでない（無い・空を含む）とき、作業フォルダを作る前に SURFACE_UNSUPPORTED で止める（細目 entrypoint。クラウドは
 #   remote）。B03 はフックの環境の入口の値でもう一度決める（Cowork とチャットはここで止まる）
 # - ENTRY は BASH_SOURCE の綴りの . と .. を字句で畳んだもの（リンクは解かない。CLI で CLAUDE_PLUGIN_ROOT の綴りと同じになる）
 # - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。hooks.json の一段目・guard.sh・seal.sh・guard.py と
-#   同じ規則。LD-120 の補い 3）
-# - LD-133 の (A)（x20 の M1）: 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の
+#   同じ規則）
+# - 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の
 #   項目を除く（sp_safe_path。作業ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに
 #   置かれた date・od・mkdir・rm・sha256sum・python3 などを動かさない。根〔/・ドライブの根〕と、ホームそのものかホームの上の場所は除く場所に
 #   しない。項目が残らなければ /dev/null にして作業ディレクトリを探させない。guard.sh・seal.sh・setup_venv.sh・teardown_venv.sh と同じ規則）
@@ -27,7 +27,7 @@ BB_PLUGIN_NAME='anaguma'
 umask 077
 IFS=$' \t\n'
 
-# ---- 環境の印（LD-89 の (1)。環境を除くより前に、有無だけを数える。値は読まない）----
+# ---- 環境の印（環境を除くより前に、有無だけを数える。値は読まない）----
 # bb.sh を起動した Bash の道具の環境に、BASH_ENV（B）・ENV（E）・環境の関数（F）・SHELLOPTS（S）・BASHOPTS（O）・PS4（P）が
 # あれば、python に BB_TOOL_ENV_<文字> という名前の変数を渡す。B03 はその名前があれば診断区間を始めない（フックの環境の検査と同じ扱い）
 # 関数はここ（bb.sh が関数を定義するより前）で数える。この時点の関数は、環境から取り込んだものか BASH_ENV が定義したもの
@@ -42,7 +42,7 @@ if compgen -A function >/dev/null 2>&1; then
   BB_ENV_MARKS="${BB_ENV_MARKS}F"
 fi
 
-# ---- 環境の除去（INV-44。LD_ と DYLD_ は python の起動の時点で効くので bash の段で消す）----
+# ---- 環境の除去（LD_ と DYLD_ は python の起動の時点で効くので bash の段で消す）----
 bb_scrub_env() {
   local name names mark
   names=$(compgen -e 2>/dev/null) || names=
@@ -72,7 +72,7 @@ export MSYS2_ARG_CONV_EXCL='*'
 # 起動した時の PATH（PATH の整えの前の値。B01 の Python の仮想環境と PATH の確かめ〔bb_python_env_ok〕が読むだけで、命令の探索には使わない）
 BB_PATH0=$PATH
 
-# ---- PATH の整え（LD-133 の (A)・x20 の M1。bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。試験で一致を確かめる）----
+# ---- PATH の整え（bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。試験で一致を確かめる）----
 # 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の項目を除く（作業ディレクトリ
 # 〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに置かれた date・od・mkdir・rm・sha256sum・
 # python3 などを動かさない）。根（/・ドライブの根と、MSYS・Cygwin のドライブの綴り /c・/cygdrive/c）と、ホームそのものかホームの上の
@@ -197,7 +197,7 @@ sp_safe_path() {
 # ---- PATH の整え（ここまで）----
 sp_safe_path "$PWD" "${CLAUDE_PROJECT_DIR:-}"
 
-# ---- 名前の形（0.2。bash 3.2 の [[ =~ ]] と python の re.fullmatch で同じ意味の形）----
+# ---- 名前の形（bash 3.2 の [[ =~ ]] と python の re.fullmatch で同じ意味の形）----
 BB_R='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
 BB_N='[0-9a-f]{32}'
 BB_H='[0-9a-f]{64}'
@@ -232,12 +232,12 @@ BB_RE_VJ_CFG='"pyvenv_cfg":"([^"\\]+)"'
 BB_RE_VJ_SHA='"pyvenv_cfg_sha256":"([0-9a-f]{64})"'
 # JSON の文字列の値の中身（逃がしの綴りのまま。閉じる引用符まで）。state.json の target_realpath の値を読む（bb_target_path）
 BB_RE_STR_HEAD='^(([^"\\]|\\.)*)"'
-# LD-129 の (2): B01 で通す bb.sh の環境の CLAUDE_CODE_ENTRYPOINT（面の表の cli と desktop-code の entrypoints をこの並びで。
+# B01 で通す bb.sh の環境の CLAUDE_CODE_ENTRYPOINT（面の表の cli と desktop-code の entrypoints をこの並びで。
 # core/surface.Profiles.host_entrypoints と同じ。試験で突き合わせる）
 BB_ENTRYPOINTS='cli sdk-cli claude-desktop'
 # 基点のホームからの相対
 BB_BASE_REL=".claude/.local/plugins/$BB_PLUGIN_NAME"
-# 基点の下の、無いかリンクでないフォルダであることを求める場所（core/paths.BASE_SUBDIRS と同じ。L-5）
+# 基点の下の、無いかリンクでないフォルダであることを求める場所（core/paths.BASE_SUBDIRS と同じ）
 BB_BASE_SUBDIRS='work pending control registry'
 
 # ---- 封筒の固定文（" と \ を含めない）----
@@ -258,7 +258,7 @@ BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確か
 BB_MSG_TARGET_PATH='実行の状態（state.json）の対象の実体パスの綴りを読めないため止めました。送信はしていません'
 # B01 の Python の仮想環境と PATH の確かめ（bb_python_env_ok）で止めたとき
 BB_MSG_PYENV='Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません（対象の中の python や bash などを動かさないため）。仮想環境を無効にして（deactivate など）PATH を直した端末から、Claude Code を起動し直してください'
-# 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文。L-5）
+# 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文）
 BB_MSG_BASE_LINK='基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました'
 # SURFACE_UNSUPPORTED の 3 要素（severity/reason-codes.json の逐語。試験で突き合わせる）
 BB_SU_WHAT='この面は診断の対象の外（Cowork・チャット・クラウドのセッション〔CLAUDE_CODE_REMOTE が true〕と、入口の値〔CLAUDE_CODE_ENTRYPOINT〕が無いか一覧に無いセッションでは始めない）'
@@ -283,7 +283,7 @@ bb_fail() {
 }
 
 bb_unsupported() {
-  # LD-112 の (5)・LD-129 の (2): 対応の外の面を、作業フォルダを作る前に止める（実行単位の停止。終了コード 10）。
+  # 対応の外の面を、作業フォルダを作る前に止める（実行単位の停止。終了コード 10）。
   # $1 は細目（remote・entrypoint。reason-codes.json の SURFACE_UNSUPPORTED の details）
   printf '{"bb":"1","cmd":"session start","run_id":null,"ok":false,"exit":10,"stop":{"code":"SURFACE_UNSUPPORTED","detail":"%s","what":"%s","impact":"%s","next":"%s","others":[]},"reasons":["SURFACE_UNSUPPORTED"],"display":["何が起きたか: %s","影響: %s","次の手段: %s"],"next":[],"data":{}}\n' \
     "$1" "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT" "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT"
@@ -291,7 +291,7 @@ bb_unsupported() {
 }
 
 bb_entry_supported() {
-  # LD-129 の (2): bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が BB_ENTRYPOINTS のどれかと完全に同じか（無い・空・ほかの値は偽。通す
+  # bb.sh の環境の CLAUDE_CODE_ENTRYPOINT が BB_ENTRYPOINTS のどれかと完全に同じか（無い・空・ほかの値は偽。通す
   # 向きの判定なので、前後の空白も大文字小文字もそろえない）
   local value=${CLAUDE_CODE_ENTRYPOINT-} item
   [ -n "$value" ] || return 1
@@ -302,7 +302,7 @@ bb_entry_supported() {
 }
 
 bb_is_remote() {
-  # 13-desktop-contracts の 1.3: CLAUDE_CODE_REMOTE（面の表の unsupported.remote_env）の値の前後の空白を除き、大文字小文字に
+  # CLAUDE_CODE_REMOTE（面の表の unsupported.remote_env）の値の前後の空白を除き、大文字小文字に
   # よらずに true（remote_value）と比べる（止める向きにしか使わないので広めに当てる）
   local value=${CLAUDE_CODE_REMOTE-}
   value=${value#"${value%%[![:space:]]*}"}
@@ -352,7 +352,7 @@ bb_native() {
 }
 
 bb_fold() {
-  # LD-118 の (2): $1（/ 区切りの絶対パス）の . と .. を字句で畳み、途中の続く / を 1 つにして BB_FOLDED に入れる（リンクは解かない）。
+  # $1（/ 区切りの絶対パス）の . と .. を字句で畳み、途中の続く / を 1 つにして BB_FOLDED に入れる（リンクは解かない）。
   # 先頭の綴り（/・//・ドライブ文字と :/）は残す
   local rest prefix out= part
   case $1 in
@@ -409,7 +409,7 @@ bb_init_paths() {
   BB_SCRIPTS=${BB_SELF%/entry/bb.sh}
   bb_native "$BB_SCRIPTS"
   BB_SCRIPTS_NATIVE=$BB_NATIVE
-  # LD-120 の補い 3（LD-128 の (1)・H-1）: MSYS・Cygwin のホームは USERPROFILE だけ（HOME の値は使わない。python の Path.home() と
+  # ホームの決め方: MSYS・Cygwin のホームは USERPROFILE だけ（HOME の値は使わない。python の Path.home() と
   # 同じ場所）。Git Bash は Windows の親から渡された空の HOME を <作業ディレクトリ>/= の綴りに変え、そのフォルダが在れば HOME の値は
   # 作業ディレクトリの下を指すので使わない。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられない（BB_MSG_HOME・
   # 終了コード 13）。POSIX は今のまま（HOME。空なら確かめられない）
@@ -533,7 +533,7 @@ bb_plain_dir() {
 }
 
 bb_base_dirs_ok() {
-  # LD-128 の (5) の L-5: 基点 $1 の下の work・pending・control・registry が、無いかリンクでないフォルダ（core/paths.BASE_SUBDIRS と同じ並び）。
+  # 基点 $1 の下の work・pending・control・registry が、無いかリンクでないフォルダ（core/paths.BASE_SUBDIRS と同じ並び）。
   # 作業フォルダと venv を作る前に確かめる（リンクの先〔対象の中など〕に作らない）
   local name
   for name in $BB_BASE_SUBDIRS; do
@@ -630,8 +630,8 @@ bb_teardown() {
 
 bb_close_base() {
   # B32: $2 の基点で、その run の診断区間の印（と nonce・witness・canary の記録）と pending を消す。python に頼らない。
-  # 封印（seal.json）は消さない（LD-87）
-  # LD-89 の (4): 消す前に、制御面・セッション・nonce・witness・pending のフォルダがリンク（シンボリックリンク・junction）で
+  # 封印（seal.json）は消さない
+  # 消す前に、制御面・セッション・nonce・witness・pending のフォルダがリンク（シンボリックリンク・junction）で
   # ないことを確かめる。リンクがあれば、そのフォルダの中を消さずに BB_CLOSE_LINK を立てる（python 側の clear_dir_files と同じ扱い）
   local run=$1 base=$2 m d content
   if [ -L "$base" ] || [ -L "$base/control" ]; then
@@ -698,9 +698,9 @@ bb_session_start() {
   local mode=$1 rc
   # 有効な Python の仮想環境と、PATH の相対の項目・仮想環境の中の項目があれば、作業フォルダと venv を作る前に止める（bb_python_env_ok）
   bb_python_env_ok || bb_fail 13 "session start" "" "$BB_MSG_PYENV" "{\"python_env\":\"$BB_PYENV_KIND\"}"
-  # 3.6.2: 記録した python の確かめ（bb_load_venv）に sha256sum か shasum が要る（作業フォルダを作る前に止める）
+  # 記録した python の確かめ（bb_load_venv）に sha256sum か shasum が要る（作業フォルダを作る前に止める）
   bb_has_sha_tool || bb_fail 13 "session start" "" "$BB_MSG_SHA"
-  # L-5: 基点の下の work・pending・control・registry のリンクは、作業フォルダと venv を作る前に止める
+  # 基点の下の work・pending・control・registry のリンクは、作業フォルダと venv を作る前に止める
   bb_base_dirs_ok "$BB_BASE" || bb_fail 13 "session start" "" "$BB_MSG_BASE_LINK"
   bb_new_run || bb_fail 13 "session start" "" "$BB_MSG_WORK"
   bb_setup_new_venv "session start"
@@ -729,7 +729,7 @@ bb_canary_fire() {
 }
 
 bb_window_close() {
-  # B32: 診断区間を終える（封印は残る。LD-87 の (5)）。制御面のフォルダにリンクがあれば、その中を消さずに止める（LD-89 の (4)）。
+  # B32: 診断区間を終える（封印は残る）。制御面のフォルダにリンクがあれば、その中を消さずに止める。
   # 作業フォルダが見つからない実行も、ホーム側の基点で終える
   local run=$1
   bb_close_run "$run"
@@ -801,8 +801,8 @@ bb_selftest() {
   if [ "$rc" -eq 0 ] && [ -n "$line" ]; then
     bb_teardown
   else
-    # 失敗した自己試験は、試験の出力（tmp/test_hooks.out・tmp/run_all.err。tests/run_all.py の KEPT_LOGS）を消さずに残す
-    # （x20 の infra の L9）。venv だけを消し、作業フォルダは残す（場所は run_all.py の封筒の display と data.kept_logs で知らせる。
+    # 失敗した自己試験は、試験の出力（tmp/test_hooks.out・tmp/run_all.err。tests/run_all.py の KEPT_LOGS）を消さずに残す。
+    # venv だけを消し、作業フォルダは残す（場所は run_all.py の封筒の display と data.kept_logs で知らせる。
     # 次の B01 が、残った作業フォルダとして件数と場所を出す）
     bb_native "$BB_WORK"
     "$BASH" "$BB_SCRIPTS/setup/teardown_venv.sh" "$BB_NATIVE" 1>&2
@@ -831,11 +831,11 @@ bb_main() {
     [ "$prev" = "--nonce" ] && nonce=$arg
     prev=$arg
   done
-  # LD-112 の (5): クラウドのセッションは、B01 が作業フォルダを作る前に止める
+  # クラウドのセッションは、B01 が作業フォルダを作る前に止める
   if [ "$1 $2" = "session start" ] && bb_is_remote; then
     bb_unsupported remote
   fi
-  # LD-129 の (2): 入口の値が一覧に無い（無い・空を含む）面も、B01 が作業フォルダを作る前に止める
+  # 入口の値が一覧に無い（無い・空を含む）面も、B01 が作業フォルダを作る前に止める
   if [ "$1 $2" = "session start" ] && ! bb_entry_supported; then
     bb_unsupported entrypoint
   fi

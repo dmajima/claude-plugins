@@ -50,7 +50,7 @@
 - `case-11_customer_recorded_consent.md`（承諾が記録済みの 2 回目は「実行の承認」の 1 問だけ）
 - 関連する試験: `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`, `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`, `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`, `test_scope_consent_warning.ConsentCheckWarning.test_ld90_customer_input_shows_ft_w`, `test_l2_storage.StorageResolution.test_ac03_storage_rows`
   - `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`: 4 問の見出しと承諾の記録
-  - `test_scope_consent_warning.ConsentCheckWarning.test_ld90_customer_input_shows_ft_w`: B09 の FT-W（「契約の確認」の前。LD-90 の (4)）
+  - `test_scope_consent_warning.ConsentCheckWarning.test_ld90_customer_input_shows_ft_w`: B09 の FT-W（「契約の確認」の前）
   - `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`: 顧客のフォルダ
   - `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`: 雛形の注記
   - `test_l2_storage.StorageResolution.test_ac03_storage_rows`: 保存先の決め方（顧客のフォルダを含む。L2）

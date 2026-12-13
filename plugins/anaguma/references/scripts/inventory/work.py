@@ -1,5 +1,5 @@
-"""packet の作成と発行（B16 `work next --run <R>`・B17 `work retry --run <R> --packet <P>`）
-〔08-impl-contracts の 2.3・3.2・3.4、SC-11・SC-24、AC-54、INV-30〕。対象には書き込まない。
+"""packet の作成と発行（B16 `work next --run <R>`・B17 `work retry --run <R> --packet <P>`）。
+対象には書き込まない。
 
 始める前の確かめ（inventory.diagnosis_gate の packets の段。計画と在庫を読む前）: 対話は、今の計画ダイジェストに結び付いた
 承認の記録（approval.json。登録簿と一致・計画の作成より後。600 秒の期限と使い捨ては probe の条件なので見ない）が無ければ
@@ -7,28 +7,28 @@ NOT_APPROVED（終了コード 0・未実施）。非対話は承認記録つき
 開始の条件を満たすこと（CONSENT_* は 10）。B17 も同じ確かめを通す。どれも packet を 1 件も作らずに止め、next は session end。
 
 順: 静的（static-reviewer）→ 設定（config-auditor）→ 依存（dependency-analyst）→ 検証（finding-verifier）。計画（plan.json。
-登録簿と照合する〔INV-49〕）の areas に無い段は作らない。依存の段は、計画が照会を含み照会の結果（B19 の
+登録簿と照合する）の areas に無い段は作らない。依存の段は、計画が照会を含み照会の結果（B19 の
 tmp/intel-results.json）がまだ無ければ、packet を出さずに next に B19 を出す。検証の段は ledger（B20）が書く
 tmp/verify-queue.json（schema bb.verify-queue/1）の、まだ割り当てていない項目から作る（無ければ 0 件）。
 
-予算（取り決めの 0.3。0.1.0 は利用者が変えられない定数。試験は limits の注入で小さくする）:
+予算（0.1.0 は利用者が変えられない定数。試験は limits の注入で小さくする）:
 エージェントの起動 40（再発行を含む）・再試行 10・1 packet の再発行 1 回。N 回目までは発行し、N+1 回目で新しい仕事の
-発行をやめ、残りの packet（計画のままのものと、B17 で出し直せなくなった再発行待ちのもの〔LD-79〕）を「未完了」
+発行をやめ、残りの packet（計画のままのものと、B17 で出し直せなくなった再発行待ちのもの）を「未完了」
 （incomplete）にして LIMIT_EXCEEDED（終了コード 10）で止める。最初の B16 で
 静的と設定の packet だけで上限を超えると分かれば、1 件も発行せずに止める。LLM の流れそのものはスクリプトで止められず、
-この上限は「申告と表示」である〔SC-24・P6〕。
+この上限は「申告と表示」である。
 
 packet のファイル（作業フォルダの packets/{packet_id}.json。schema bb.packet/1）:
-run_id・packet_id・agent・subagent_type（anaguma: 付き〔LD-30〕）・area・attempt（1、B17 の再発行は 2）・issued_at・
+run_id・packet_id・agent・subagent_type（anaguma: 付き）・area・attempt（1、B17 の再発行は 2）・issued_at・
 output_schema・target {root}・viewpoint_ids・rule_ids・advisory_ids・candidate_ids・target_refs（出力に書いてよい ID の一覧。
-ledger はこの一覧でエージェントの出力の ID を照合する〔5.13〕）・viewpoints・rules・files・context_files・
+ledger はこの一覧でエージェントの出力の ID を照合する）・viewpoints・rules・files・context_files・
 paths（files と context_files の相対パス）・candidates（candidate_id つき）・packages・targets（検証の対象）・
 do_not_read・links・instructions。読んでよいファイル・観点・規則・候補の一覧をデータとして逐語で入れる（scope-rules の 6）。
 instructions と data.packet.prompt には、結果の渡し方（呼び手に届くのは SubagentHandback の message か最終の応答だけなので、
-そこに本文と最後の json ブロックの全文を入れる）を入れ、再発行（attempt 2）は先頭に前の出力が不正だった旨を足す〔LD-80〕。
+そこに本文と最後の json ブロックの全文を入れる）を入れ、再発行（attempt 2）は先頭に前の出力が不正だった旨を足す。
 instructions の共通の指示には、Grep・Glob の path に target.root の下の絶対パスを入れること（作業ディレクトリは対象の外なので、
 省くと範囲の外として止められる）と、範囲の外で止められた所を別の綴りで読み直さないこと（対象の中を target.root の下の絶対
-パスで指すのはよい）を入れる〔LD-131 の補い 2 の L-a〕。
+パスで指すのはよい）を入れる。
 
 作業フォルダの tmp/work.json（schema bb.work/1）: 発行の状態（packets の status は planned・issued・reissued・incomplete）・
 used {launches, retries}・limits・limit・phases・out_of_area（実行の areas に無い候補）・verify_assigned・done。
@@ -42,17 +42,17 @@ next の命令: B16・B17 は [Agent（ref data.packet）, Write（inbox/out-<P>
 Bash（ledger ingest --run <R> --inbox <その名前>）]。照会の結果を待つときは [B19, B16]、終わったら [B28]、
 LIMIT_EXCEEDED は [B31]。
 
-取り込みの待ち（H-1。LD-131 の補いの (a)）: 背景で動くサブエージェント（対話のセッション）では、発行 → 結果の Write →
+取り込みの待ち: 背景で動くサブエージェント（対話のセッション）では、発行 → 結果の Write →
 ledger ingest（B20）→ 次の発行の順を、モデルの待ち方だけが保つ。B16・B17 は、発行済み（issued・reissued）で取り込みの終わり
 （実行記録の ledger_ingest の ok か blocked）の無い packet があれば、次の packet を発行せず、「発行を終えました」（data.done と
 B28 の next）も出さず、状態（work.json と予算）を変えずに、その packet の今の試行の [Write（inbox）, Bash（ledger ingest）]
 を next に出し直す（data.need は ingest。Agent を含まない）。今の試行の出力が不正（invalid）と記録され再発行を待つ packet だけなら
 [Bash（work retry）] を出す（data.need は retry）。B17 が再発行するのは、今の試行の出力が不正と記録された packet だけで、
 取り込み済みの packet の B17 は使い方の誤り（終了コード 2。状態を変えない）。B20 の受け方（今待っている packet の今の試行の
-inbox を 1 回だけ。無害な重複と遅れた知らせは終了コード 0 で今の待ちに戻す〔LD-131 の補い 2 の L-b〕）は ingest_gate、
+inbox を 1 回だけ。無害な重複と遅れた知らせは終了コード 0 で今の待ちに戻す）は ingest_gate、
 B31 の表示は end_lines、報告書（B28）の未判定は outstanding を使う。
 
-data.packet の run_in_background（LD-131 の (2)）: 診断区間を始めた実行の入口の値（B03 がフックの環境から state の surface に記録した
+data.packet の run_in_background: 診断区間を始めた実行の入口の値（B03 がフックの環境から state の surface に記録した
 entrypoint）が sdk-cli（-p）のときだけ false を入れ、前景で動かして道具の結果で最終の応答を受ける。対話のセッション（cli・
 claude-desktop）の Agent の道具には欄が無く（モデルが書くと文字列で届く）、サブエージェントは常に背景で動くので入れない。入口の
 値が分からない（記録が無い・形が違う）ときも入れない。スキルは Agent の 4 つの欄（description・prompt・subagent_type・
@@ -84,11 +84,11 @@ INTEL_RESULTS_FILE = "intel-results.json"
 INTEL_RESULTS_SCHEMA = "bb.intel-results/1"
 READ_MAX_BYTES = 256 * 1024 * 1024
 
-# 予算（取り決めの 0.3）
+# 予算
 AGENTS_MAX = 40
 RETRIES_MAX = 10
 RETRIES_PER_PACKET = 1
-# packet の大きさ（本モジュールで決定。0.3 に値が無い。1 つのファイルが上限を超えるときはその 1 件で 1 packet）
+# packet の大きさ（本モジュールで決定。1 つのファイルが上限を超えるときはその 1 件で 1 packet）
 PACKET_MAX_FILES = 40
 PACKET_MAX_BYTES = 256 * 1024
 PACKET_MAX_CANDIDATES = 60
@@ -114,19 +114,19 @@ OUTPUT_SCHEMAS = {"static": "bb.agent-output/1", "config": "bb.agent-output/1", 
                   "verify": "bb.verifier-output/1"}
 PHASE_LABELS = {"static": "静的", "config": "設定", "deps": "依存", "verify": "検証"}
 
-# 結果の渡し方（LD-80）。SubagentHandback で返すと、呼び手に届くのは message だけで、前の応答の本文と json ブロックは届かない
+# 結果の渡し方。SubagentHandback で返すと、呼び手に届くのは message だけで、前の応答の本文と json ブロックは届かない
 _HANDBACK_INSTRUCTION = (
     "呼び手に届くのは、SubagentHandback の message（使わない場合は最終の応答）だけです。そこに本文と最後の ```json ブロックの"
     "全文を入れてください。「上記のとおり」「直前の応答のとおり」と書いて前の応答を指したり、要約だけを入れたりしないでください"
     "（前の応答は呼び手に届かず、出力は不正になります）"
 )
-# 再発行（B17。attempt 2）の instructions と prompt の先頭に入れる（LD-80 の (2)。不正の理由の細目は実行記録にある）
+# 再発行（B17。attempt 2）の instructions と prompt の先頭に入れる（不正の理由の細目は実行記録にある）
 _RETRY_INSTRUCTION = (
     "これは再発行です。前の出力は、呼び手に届いた文に output_schema の形に合う最後の ```json ブロックが無かったため、"
     "台帳の取り込みで不正とされました（ブロックが無い・JSON として読めない・形や packet_id・agent が合わない など）。"
     "この出力も不正なら、この packet は未判定として記録されます"
 )
-# 読み取りの範囲の指示（LD-131 の補い 2 の L-a）。サブエージェントの Read・Grep・Glob は、フックが対象（target.root）とその実行の
+# 読み取りの範囲の指示。サブエージェントの Read・Grep・Glob は、フックが対象（target.root）とその実行の
 # 作業フォルダの下だけを通す。作業ディレクトリは対象の外なので、path を省いた Grep・Glob は範囲の外として止められる
 READ_PATH_INSTRUCTION = "Grep・Glob の path には、target.root の下の絶対パスを入れてください（省くと、範囲の外として止められます）"
 REREAD_INSTRUCTION = "範囲の外で止められた所を、別の綴りで読み直さないでください。対象の中を target.root の下の絶対パスで指すのはかまいません"
@@ -186,7 +186,7 @@ def _read_json(path, base, what, required=True):
 
 
 def read_plan(deps, state, run_id):
-    """計画（runs/{run_id}/plan.json）を登録簿と照合して読む。一致しない・登録が無い → 検査不能（終了コード 12。INV-49）。"""
+    """計画（runs/{run_id}/plan.json）を登録簿と照合して読む。一致しない・登録が無い → 検査不能（終了コード 12）。"""
     target_key = state.get("target_key")
     entry = registry.load(deps, target_key) if schema.is_target_key(target_key) else None
     if entry is None:
@@ -426,7 +426,7 @@ def _append_packets(work, area, planned):
 
 def _limit_stop(work, which, at, waiting=None):
     """上限で止める: まだ発行していない packet と、発行済みで再発行を待つ packet（waiting。出力が不正のまま出し直せないもの）を
-    「未完了」にして LIMIT_EXCEEDED の 3 要素を返す（LD-79。数えない分は黙った打ち切りになる）。"""
+    「未完了」にして LIMIT_EXCEEDED の 3 要素を返す（数えない分は黙った打ち切りになる）。"""
     incomplete = 0
     for packet in work["packets"]:
         if packet["status"] == "planned" or (packet["id"] == waiting and packet["status"] in ("issued", "reissued")):
@@ -579,7 +579,7 @@ def build_packet(deps, run_id, record, inventory_doc, candidates, ruleset, queue
         "issued_at": jsonio.iso_utc(deps.now()),
         "output_schema": OUTPUT_SCHEMAS[area],
         "target": {"root": safe_io.to_slash(target_root)},
-        # 出力に書いてよい ID の一覧（ledger はこの一覧の外を blocked にする。5.13）
+        # 出力に書いてよい ID の一覧（ledger はこの一覧の外を blocked にする）
         "viewpoint_ids": viewpoint_ids,
         "rule_ids": rule_ids,
         "advisory_ids": advisory_ids,
@@ -609,7 +609,7 @@ def _out_inbox(record):
     return inbox_name(record["id"], record["attempt"])
 
 
-# ---------------------------------------------------------------- 取り込みの待ち（H-1。LD-131 の補い）
+# ---------------------------------------------------------------- 取り込みの待ち
 
 INGEST_EVENT = "ledger_ingest"  # ledger/ledger.py が取り込みのたびに実行記録に書く出来事の名前
 INGEST_FINAL = ("ok", "blocked")  # 取り込みの終わり（ok は取り込み済み、blocked は 2 回目の不正で未判定として記録済み）
@@ -619,7 +619,7 @@ ISSUED = ("issued", "reissued")
 INBOX_RE = re.compile(r"out-(p[0-9]{4})(?:-retry)?\.txt")
 # B20 が受けない inbox の理由（封筒の data.refused。理由コードの一覧〔reason-codes.json〕の符号ではなく、受けなかった細目）。
 # 文は「<inbox の名前> は」に続ける。ingested・attempt_ingested・not_current_attempt は無害な重複と遅れた知らせで、B20 は
-# 終了コード 0 で今の待ちに戻す（ledger/ledger.py の SOFT_REFUSALS。LD-131 の補い 2 の L-b）。ほかは使い方の誤り（終了コード 2）
+# 終了コード 0 で今の待ちに戻す（ledger/ledger.py の SOFT_REFUSALS）。ほかは使い方の誤り（終了コード 2）
 REFUSED_LABELS = {
     "after_report": "報告書を作った後の取り込みです（報告書を作った後は台帳を変えません）",
     "not_inbox": "packet の結果の inbox の名前（out-<packet>.txt か out-<packet>-retry.txt）ではありません",
@@ -655,7 +655,7 @@ def report_rendered(events):
 
 
 def outstanding(work, events):
-    """発行済み（issued・reissued）で、取り込みの終わり（ok か blocked）の記録が無い packet（H-1。発行の順）。work は work.json の
+    """発行済み（issued・reissued）で、取り込みの終わり（ok か blocked）の記録が無い packet（発行の順）。work は work.json の
     中身（無ければ None）、events は実行記録の event の並び。項目は {id, area, agent, attempt, inbox, stage, files}。stage は ingest
     （今の試行の結果の取り込みを待つ。next は Write と B20）か retry（今の試行の出力が不正と記録され、B17 の再発行を待つ）。
     files は作業の状態の判定の対象のファイル（静的・設定の packet。依存と検証は packet のファイルにある）"""
@@ -676,7 +676,7 @@ def outstanding(work, events):
 
 
 def ingest_gate(work, events, inbox):
-    """B20 が受ける inbox か（H-1 の (b)）: 今待っている packet（発行済みで取り込みの終わりが無い）の、今の試行の inbox だけを
+    """B20 が受ける inbox か: 今待っている packet（発行済みで取り込みの終わりが無い）の、今の試行の inbox だけを
     1 回だけ受ける。戻り値は (packet の ID か None, 受けない理由の符号〔REFUSED_LABELS の鍵〕か None〔受ける〕)"""
     if report_rendered(events):
         return None, "after_report"
@@ -716,7 +716,7 @@ def load_work(deps, run_id):
 
 
 def end_lines(deps, run_id, state=None):
-    """B31（session end）の display の行（H-1 の (d)）と、取り込みの終わっていない packet の ID の並び。packet を発行していない
+    """B31（session end）の display の行と、取り込みの終わっていない packet の ID の並び。packet を発行していない
     実行（作業の状態が無い・発行済みの packet が無い）は ([], [])。B31 は止めないので、作業の状態か実行記録を読めないときは、
     確かめられない旨と発行済みの packet を出す（「異常なし」と読ませない）"""
     try:
@@ -739,12 +739,12 @@ def end_lines(deps, run_id, state=None):
             "いません（「異常なし」ではありません）" % shown], [item["id"] for item in pending]
 
 
-# LD-131 の (2): packet に run_in_background: false を入れる入口の値（-p だけ。対話のセッションの cli・claude-desktop は入れない）
+# packet に run_in_background: false を入れる入口の値（-p だけ。対話のセッションの cli・claude-desktop は入れない）
 FOREGROUND_ENTRYPOINTS = ("sdk-cli",)
 
 
 def foreground_packet(state):
-    """packet に run_in_background: false を入れるか（LD-131 の (2)）。state の surface（B03 の面の判定。診断区間を始めた段の記録）の
+    """packet に run_in_background: false を入れるか。state の surface（B03 の面の判定。診断区間を始めた段の記録）の
     entrypoint を、面の判定と同じ形の確かめ（surface.clean_entrypoint）を通してから比べる。B16・B17 のたびに環境の値を読み直さない
     （bb.sh の環境の値は使わない）。記録が無い・形が違うときは入れない"""
     record = state.get("surface") if isinstance(state, dict) else None
@@ -877,7 +877,7 @@ def _issue_envelope(ctx, cmd, record):
 
 
 def _outstanding_now(ctx):
-    """今の作業の状態で、取り込みの終わっていない packet（H-1 の (a)）。発行済みの packet が無ければ実行記録を読まない"""
+    """今の作業の状態で、取り込みの終わっていない packet。発行済みの packet が無ければ実行記録を読まない"""
     work = ctx.work
     packets = (work.get("packets") or []) if isinstance(work, dict) else []
     if not any(isinstance(item, dict) and item.get("status") in ISSUED for item in packets):
@@ -886,7 +886,7 @@ def _outstanding_now(ctx):
 
 
 def _pending_envelope(ctx, cmd, pending):
-    """H-1 の (a): 取り込みの終わっていない packet があるときの B16・B17 の封筒。次の packet を発行せず、「発行を終えました」も
+    """取り込みの終わっていない packet があるときの B16・B17 の封筒。次の packet を発行せず、「発行を終えました」も
     出さず、状態（work.json と予算）を変えない。今の試行の結果を待つ packet があれば、その packet の Write（今の試行の inbox）と
     ledger ingest を next に出し直す（Agent を含めない）。不正と記録して再発行を待つ packet だけなら、その work retry を出す"""
     first = next((item for item in pending if item["stage"] == "ingest"), pending[0])
@@ -982,7 +982,7 @@ def work_next(ctx):
         raise WorkError("計画か在庫が packet の発行の途中で変わりました")
     if work["limit"] is not None:
         return _limit_envelope(ctx, cmd, _stop_for(work))
-    # H-1 の (a): 発行済みで取り込みの終わり（ok か blocked）が無い packet があれば、次を発行しない（「発行を終えました」も出さない）。
+    # 発行済みで取り込みの終わり（ok か blocked）が無い packet があれば、次を発行しない（「発行を終えました」も出さない）。
     # 検証の段の計画（検証キュー）も、前の段の取り込みが終わってから作る
     pending = _outstanding_now(ctx)
     if pending:
@@ -1038,14 +1038,14 @@ def work_retry(ctx, packet_id):
     record = next((item for item in work["packets"] if item["id"] == packet_id), None)
     if record is None or record["status"] not in ("issued", "reissued"):
         raise BBError("発行していない packet です: " + packet_id, exit_code=2)
-    # H-1 の (a): 今の試行の結果の取り込みを待つ packet があれば、再発行せずにその Write と ledger ingest を出し直す。再発行するのは、
+    # 今の試行の結果の取り込みを待つ packet があれば、再発行せずにその Write と ledger ingest を出し直す。再発行するのは、
     # 今の試行の出力が不正と記録された（B20 の next が B17 の）packet だけ。取り込み済みの packet は使い方の誤り（状態を変えない）
     pending = _outstanding_now(ctx)
     if any(item["stage"] == "ingest" for item in pending):
         return _pending_envelope(ctx, cmd, pending)
     if not any(item["id"] == packet_id and item["stage"] == "retry" for item in pending):
         raise BBError("再発行を待っていない packet です（取り込み済みの packet は出し直しません）: " + packet_id, exit_code=2)
-    # 上限で出し直せない packet は、再発行を待ったまま「未完了」に数える（LD-79）
+    # 上限で出し直せない packet は、再発行を待ったまま「未完了」に数える
     if record["attempt"] - 1 >= work["limits"]["retries_per_packet"]:  # 再発行の済んだ回数が上限に達している
         return _limit_envelope(ctx, cmd, _limit_stop(work, "retries_per_packet", packet_id, waiting=packet_id))
     if work["used"]["retries"] + 1 > work["limits"]["retries"]:

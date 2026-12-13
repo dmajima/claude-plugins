@@ -1,4 +1,4 @@
-# 状態 × 最新の回帰結果の写像（08-impl-contracts の 5.6、spec 7.3・F-4・AC-24 (a)(b)・UX-8）
+# 状態 × 最新の回帰結果の写像
 # - references/severity/state-map.json の 25 セル（定義 16・不整合 9）を読み、形と不整合のセルの並びを確かめる
 # - 不整合のセルの組は台帳が取り込みを拒否する。判定不能は状態を進めない。遷移は TRANSITIONS の矢印だけ
 # - 一覧の状態欄の表示（1 セル 40 字以内。k/N と日付の差し込み・版の付記・受容の期限切れ）
@@ -22,7 +22,7 @@ STATES = ("open", "fix_pending", "fixed", "accepted", "withdrawn")
 RESULTS = ("none", "unresolved", "partial", "resolved", "indeterminate")
 REGRESSION_RESULTS = ("unresolved", "partial", "resolved", "indeterminate")
 DISPLAY_MAX = 40
-# 不整合の 9 セル（AC-24 (a)。JSON の valid と一致することを読み込みのたびに確かめる）
+# 不整合の 9 セル（JSON の valid と一致することを読み込みのたびに確かめる）
 EXPECTED_INVALID = (
     ("fix_pending", "unresolved"),
     ("fix_pending", "partial"),
@@ -34,7 +34,7 @@ EXPECTED_INVALID = (
     ("accepted", "resolved"),
     ("withdrawn", "resolved"),
 )
-# 状態の遷移（F-4 の状態遷移図）。同じ状態のままの更新は遷移に数えない。
+# 状態の遷移。同じ状態のままの更新は遷移に数えない。
 # 図に無い矢印は 1 本だけ足した: 誤検知（撤回）→ 未対応（誤検知の受容を提案ファイルから消したとき。抑制を解く側で安全側）
 TRANSITIONS = {
     "open": ("fix_pending", "accepted", "withdrawn"),
@@ -113,7 +113,7 @@ class StateMap(object):
             self.cells[key] = cell
         invalid = tuple(key for key in ((s, r) for s in STATES for r in RESULTS) if not self.cells[key]["valid"])
         if sorted(invalid) != sorted(EXPECTED_INVALID):
-            raise StateMapError("写像表の不整合のセルが AC-24 の 9 セルと違います")
+            raise StateMapError("写像表の不整合のセルが定めの 9 セルと違います")
         annotations = doc.get("annotations")
         if not isinstance(annotations, dict):
             raise StateMapError("写像表の annotations がありません")

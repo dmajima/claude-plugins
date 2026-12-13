@@ -1,4 +1,4 @@
-# NSM（北極星指標）の集計（08-impl-contracts の 3.2 の B29、spec 2.3・7.5、AC-26）
+# NSM（北極星指標）の集計（B29）
 # NSM = 修正確認まで閉じた指摘の割合 = 分子 ÷ 分母
 # - 分母: 確度が追跡済み以上（firm・confirmed）かつ重大度 High 以上（high・critical）の報告済みの指摘。
 #   受容は分母に残して件数を別に出し、撤回・誤検知は分母の外。推定・High 未満・未評価・未分類も分母の外
@@ -63,7 +63,7 @@ def in_numerator(finding):
     if regression.get("result") != "resolved":
         return False
     if regression.get("range") == "static_only":
-        # 元が静的のみの指摘を静的に確かめた解消（版の確認は動的な確認にだけ効く。付録 D の 4 の 7 行）
+        # 元が静的のみの指摘を静的に確かめた解消（版の確認は動的な確認にだけ効く）
         return True
     return regression.get("confidence") == "confirmed" and regression.get("version_check") == "verified"
 
@@ -154,7 +154,7 @@ def reported_run_ids(ctx):
 
 
 def main(argv, deps=None):
-    """B29 `ledger nsm --run <R>`。台帳の連鎖が一致しなければ検査不能（終了コード 12。INV-50）"""
+    """B29 `ledger nsm --run <R>`。台帳の連鎖が一致しなければ検査不能（終了コード 12）"""
     argv = list(argv)
     if len(argv) != 4 or argv[:3] != ["ledger", "nsm", "--run"] or not schema.is_run_id(argv[3]):
         raise BBError("使い方: ledger nsm --run <run_id>", exit_code=2)

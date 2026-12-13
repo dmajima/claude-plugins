@@ -1,7 +1,7 @@
-# 注入口 Deps と既定の実体（08-impl-contracts の 7.2）
+# 注入口 Deps と既定の実体
 # 時計・乱数・ホーム側の基点・環境変数などは関数の引数で渡す。CLI の引数と環境変数からは渡せない
 # 名前解決・送信・HTTP の取得・git・claude --version の既定の実体は、それぞれを使うモジュールの中で作る
-# （本モジュールは socket・ssl・urllib・subprocess を import しない。INV-39 の走査を保つ）
+# （本モジュールは socket・ssl・urllib・subprocess を import しない。ネットワークの API の import を限る lint を保つ）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -17,7 +17,7 @@ from pathlib import Path
 
 from core import envpolicy, names
 
-# ホーム側の基点のホームからの相対（4.1。名前は core/names.py）
+# ホーム側の基点のホームからの相対（名前は core/names.py）
 HOME_BASE_RELATIVE = names.DATA_ROOT_RELATIVE
 
 _FIELDS = (
@@ -50,7 +50,7 @@ def default_home_base():
 
 
 class Deps(object):
-    """注入口。欄は 7.2 の表のとおり。None の欄は使う側のモジュールが既定を組み立てる"""
+    """注入口。None の欄は使う側のモジュールが既定を組み立てる"""
 
     __slots__ = _FIELDS
 

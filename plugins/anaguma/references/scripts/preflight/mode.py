@@ -1,16 +1,15 @@
-# 対話・非対話の判定（08-impl-contracts の 2.3・3.2 の B13・5.8、LD-12 の (1)・LD-35・LD-113、SC-15・INV-17・INV-34・AC-45、
-#   12-desktop-cowork-design の 3.2）
+# 対話・非対話の判定（B13）
 # - 対話とみなすのは、引数に --non-interactive が無く、CLAUDE_CODE_SESSION_ATTENDED がちょうど "1" のときだけ（CLI と、面が
-#   unknown・cli のときは今のまま。LD-113 の (1)）
+#   unknown・cli のときは今のまま）
 # - "0" は NON_INTERACTIVE。欠落・空・"01"・空白付き・"true" などの想定外は MODE_UNDETERMINED（どちらも非対話として扱う）
-# - 確認中（LD-113 の (2)）: 欠落・空・想定外のうち、面が desktop-code で、B03 の面の判定（state.json の surface）が
+# - 確認中: 欠落・空・想定外のうち、面が desktop-code で、B03 の面の判定（state.json の surface）が
 #   確認中を許し、その入口の値（フックが canary で見た CLAUDE_CODE_ENTRYPOINT）が面の表のその面の entrypoints（観測した対話の
 #   値）にあって unattended_entrypoints に無く、診断区間が始まった（state.hook が confirmed で診断区間の印が有効）実行は、value を
 #   undetermined のまま provisional を真にする（provisional_allowed）。最初の質問を 1 回だけ出せ、その回答がフックの記録と
-#   結び付いたら（B12。scope/ask.py）対話（attended_bound）に上がる。"0" は確認中にしない（LD-113 の (6)）
+#   結び付いたら（B12。scope/ask.py）対話（attended_bound）に上がる。"0" は確認中にしない
 # - bb.sh の環境の CLAUDE_CODE_ENTRYPOINT は記録と表示だけに使い、判定に使わない
 # - B13（mode downgrade）で非対話に切り替えた実行は、その実行の中では対話に戻さない（以後の判定でも維持する）
-# - 環境変数は deps.env（envpolicy の許可名だけの写し）から envpolicy.get で読む（2.1 の 5）
+# - 環境変数は deps.env（envpolicy の許可名だけの写し）から envpolicy.get で読む
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -30,7 +29,7 @@ NON_INTERACTIVE = "non_interactive"
 UNDETERMINED = "undetermined"
 VALUES = (INTERACTIVE, NON_INTERACTIVE, UNDETERMINED)
 
-# 値ごとの理由コード（AC-45 の割り当て）。対話は理由コードを持たない
+# 値ごとの理由コード。対話は理由コードを持たない
 CODES = {INTERACTIVE: None, NON_INTERACTIVE: "NON_INTERACTIVE", UNDETERMINED: "MODE_UNDETERMINED"}
 
 # 判定の理由（小文字の符号。診断区間の印の attended.reason にも書く）
@@ -45,7 +44,7 @@ REASON_DOWNGRADED = "downgraded"
 REASON_BOUND = askbind.REASON_BOUND
 REASONS = (REASON_ATTENDED, REASON_NOT_ATTENDED, REASON_ARGUMENT, REASON_MISSING, REASON_EMPTY, REASON_UNEXPECTED, REASON_DOWNGRADED,
            REASON_BOUND)
-# 確認中を許す面（12 の 3.2.2 の 1。cli・unknown は今の判定のまま）
+# 確認中を許す面（cli・unknown は今の判定のまま）
 PROVISIONAL_SURFACES = ("desktop-code",)
 
 LABELS = {INTERACTIVE: "対話", NON_INTERACTIVE: "非対話", UNDETERMINED: "判別できないため非対話として扱う"}
@@ -59,7 +58,7 @@ REASON_LABELS = {
     REASON_DOWNGRADED: "確認（AskUserQuestion）が使えない・応答しないため、以後を非対話として扱う",
     REASON_BOUND: "最初の確認の回答がフックの記録と結び付いた",
 }
-# 確認中の表示（12 の 3.2.2 の 10）。理由ごとの「〜ため」
+# 確認中の表示。理由ごとの「〜ため」
 PROVISIONAL_LABEL = "確認中"
 PROVISIONAL_REASON_LABELS = {
     REASON_MISSING: "CLAUDE_CODE_SESSION_ATTENDED が無いため",
@@ -119,7 +118,7 @@ def is_downgraded(attended):
 
 def is_interactive(attended):
     """承認が要る処理を行ってよい（対話）か。値が無い・形の外は非対話。attended_bound は形を確かめる（根拠の照らし直しは
-    scope の側が使うたびに行う。12 の 3.2.2 の 6）"""
+    scope の側が使うたびに行う）"""
     if not isinstance(attended, dict) or attended.get("value") != INTERACTIVE or is_downgraded(attended):
         return False
     if askbind.claims_bound(attended):
@@ -133,7 +132,7 @@ def is_provisional(attended):
 
 
 def provisional_allowed(surface_record, window_open, profiles):
-    """確認中を許すか（12 の 3.2.2 の 1 の表の 5 行目）: 診断区間が始まり（window_open。state.hook が confirmed で診断区間の印が有効）、
+    """確認中を許すか: 診断区間が始まり（window_open。state.hook が confirmed で診断区間の印が有効）、
     B03 の面の判定（surface_record。state.json の surface）が desktop-code で確認中を許し、その入口の値が面の表
     （profiles。core/surface の Profiles）のその面の provisional が真・entrypoints にあり・unattended に無い。面の表を
     読めない（None）・形が違うときは許さない"""
@@ -167,7 +166,7 @@ def downgrade(previous=None):
 
 
 def decide(environ=None, non_interactive_arg=False, previous=None, provisional=False):
-    """対話・非対話の判定（LD-12 の (1)・LD-113）。previous は state.json の attended（B13 の後は切り替えを維持する）。
+    """対話・非対話の判定。previous は state.json の attended（B13 の後は切り替えを維持する）。
     provisional は provisional_allowed の結果（真のときだけ、欠落・空・想定外を確認中にする。"1"・"0"・引数は今のまま）。
     同じ実行で B05 をやり直したとき、確認中の条件が続いていれば、結び付いた対話（attended_bound）を保つ"""
     if is_downgraded(previous):
@@ -189,7 +188,7 @@ def decide(environ=None, non_interactive_arg=False, previous=None, provisional=F
 
 
 def window_view(attended):
-    """診断区間の印の attended（5.8。value と reason だけ）"""
+    """診断区間の印の attended（value と reason だけ）"""
     value = attended.get("value") if isinstance(attended, dict) else None
     reason = attended.get("reason") if isinstance(attended, dict) else None
     if value not in VALUES:

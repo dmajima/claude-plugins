@@ -7,7 +7,7 @@
   "related_files": ["viewpoints.json", "viewpoints-incidents.json"],
   "seeds": {
     "title": "seed 走査の元データ（候補を作るための兆候のパターン）",
-    "languages_status": "確定（LD-37・LD-51）: Python・JavaScript/TypeScript（Vue の単一ファイルの script を含む）・C#。lang の値は python・javascript・typescript・vue・csharp のいずれか。PHP は 0.1.0 の seed に入れない",
+    "languages_status": "確定: Python・JavaScript/TypeScript（Vue の単一ファイルの script を含む）・C#。lang の値は python・javascript・typescript・vue・csharp のいずれか。PHP は 0.1.0 の seed に入れない",
     "rules": {
       "engine": "Python の re（標準ライブラリ）で、1 行ずつ re.search する。flags が i の項目は大文字と小文字を区別しない。複数行にまたがる構文は拾わない",
       "role": "一致は指摘ではなく、判定の候補。候補はすべて判定し（未判定は blocked）、確度は推定から始める。seed の外で見つけた候補は、所在つきなら推定で扱う",

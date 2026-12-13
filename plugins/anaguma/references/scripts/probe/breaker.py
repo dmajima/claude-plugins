@@ -1,4 +1,4 @@
-# 遮断の条件（08-impl-contracts の 0.3・2.3、SC-4・SC-12、AC-07・AC-17、INV-08・INV-28）
+# 遮断の条件
 # - Breaker: 応答の列から止めるかを決める（入出力をしない）。止める理由は実行記録の stop.reason の符号
 #     他者のデータらしき応答（other_party_data）/ WAF・CDN の遮断の兆候（breaker_edge）/ 5xx が 1 件（breaker_5xx）/
 #     403・429・タイムアウトの連続 3 回（breaker_403_429_timeout。2 回までは続ける）/
@@ -7,7 +7,7 @@
 # - Signatures: 遮断の兆候の署名表（references/safety/edge-signatures.json）。当たらなくても「遮断なし」と言わない
 # - PiiPatterns: 個人情報の既知の形式（references/evidence/pii-patterns.json）。件数だけを返し、値を返さない
 # - ObserveSignatures: 能動の確認の応答の観察の署名（references/safety/observe-signatures.json。エラー表示の型）。
-#   当たった署名の ID だけを返す（U10・LD-54 の (3)。パス・トラバーサルは LD-134 の (2) で動的に確かめないので署名を持たない）
+#   当たった署名の ID だけを返す（パス・トラバーサルは動的に確かめないので署名を持たない）
 # ファイルを読むのは 3 つの表の読み込みだけ。形の誤りは BreakerConfigError（probe は送らない）
 import sys
 
@@ -21,7 +21,7 @@ import re
 
 from core import BBError, jsonio, paths, safe_io
 
-# ---- 遮断器の値（0.3・SC-4。利用者は下げられ、上げられない）----
+# ---- 遮断器の値（利用者は下げられ、上げられない）----
 CONSECUTIVE_LIMIT = 3
 STREAK_STATUSES = (403, 429)
 STREAK_ERRORS = ("timeout",)

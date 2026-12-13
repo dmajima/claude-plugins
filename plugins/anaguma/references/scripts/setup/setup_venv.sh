@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# venv の構築（08-impl-contracts の 2.3・5.12、SC-16・INV-42）
+# venv の構築
 #   bash setup_venv.sh <作業フォルダ>     （-WorkDir <作業フォルダ> も受け付ける）
 # - 受け付ける場所は bb.sh の作業フォルダ .claude/.local/plugins/<プラグインの名前>/work/<run_id> の形だけ
 # - <作業フォルダ>/.venv を元の python の -I -B -m venv --without-pip で作る（依存のインストールとネットワークを使わない）
 # - 既に .venv があり、venv.json が無いか一致しないなら断る（記録の無い .venv を使わない）
-# - LD-133 の (A)（x20 の M1）: 元の python（python3・python の順。MSYS・Cygwin では最後に py -3 も）は、作業ディレクトリと
+# - 元の python（python3・python の順。MSYS・Cygwin では最後に py -3 も）は、作業ディレクトリと
 #   CLAUDE_PROJECT_DIR の下の項目を除いた PATH で探す（下の PATH の整え）
 # - 最低の版は python 3.9。requirements.txt は標準ライブラリだけなので空。venv の部品（Debian 系では python3-venv）が要る
 # 人向けの行は標準エラーにだけ出す（bb.sh の標準出力は封筒 1 行だけ）
@@ -17,7 +17,7 @@ PLUGIN_NAME='anaguma'
 
 umask 077
 
-# ---- PATH の整え（LD-133 の (A)・x20 の M1。bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。試験で一致を確かめる）----
+# ---- PATH の整え（bb.sh・setup_venv.sh・teardown_venv.sh の同じ写し。試験で一致を確かめる）----
 # 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の項目を除く（作業ディレクトリ
 # 〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに置かれた date・od・mkdir・rm・sha256sum・
 # python3 などを動かさない）。根（/・ドライブの根と、MSYS・Cygwin のドライブの綴り /c・/cygdrive/c）と、ホームそのものかホームの上の
@@ -180,7 +180,7 @@ fi
 venv_dir="$work_dir/.venv"
 
 if [ -e "$venv_dir" ] || [ -L "$venv_dir" ]; then
-  # 既にある .venv は、venv.json の記録と pyvenv.cfg のハッシュが一致するときだけ使う（INV-42）
+  # 既にある .venv は、venv.json の記録と pyvenv.cfg のハッシュが一致するときだけ使う
   vj="$work_dir/venv.json"
   if [ ! -f "$vj" ] || [ -L "$vj" ] || [ -L "$venv_dir" ]; then
     say "記録の無い .venv があるので使いません: $venv_dir"

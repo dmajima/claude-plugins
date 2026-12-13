@@ -1,9 +1,9 @@
-"""出典台帳の検査（AC-33・付録 B の 9.2・9.3・9.10 の ①②・provenance.md の 4 章）。正本は references/provenance/provenance.json。
+"""出典台帳の検査（provenance.md の 4 章）。正本は references/provenance/provenance.json。
 
 - check_ledger（台帳と引き継いだファイルの双方向）:
   1. entries の各 file があり、display の種類どおりの表示がある。Markdown は H1 の直下の 2 行（「出典: 」と「改変: 」で始まり、
      1 行目に行の upstreams のコミット〔短い形〕と著作権者の名前、2 行目に「SPDX: 」と SPDX 式）。H1 は、種類 h1_two_lines では
-     ファイルの 1 行目、種類 frontmatter_h1_two_lines（frontmatter で始まるエージェントなど。LD-90 の (1)）では frontmatter の閉じの
+     ファイルの 1 行目、種類 frontmatter_h1_two_lines（frontmatter で始まるエージェントなど）では frontmatter の閉じの
      「---」の後の、空行を除いた最初の行。JSON は attribution か notices.attribution の source・modification・spdx
   2. 逆向き: 2 行目が「出典: 」・3 行目が「改変: 」の Markdown と、frontmatter の後の H1 の直下の 2 行が「出典: 」と「改変: 」で始まる
      Markdown と、source が「出典: 」で始まる attribution を持つ JSON には entries の行がある
@@ -11,7 +11,7 @@
   4. licenses の逐語の行は sha256 と upstream_sha256 が一致し、ファイルの実際の SHA-256 とも一致する。URI だけの行は URI を本文に持つ
   5. 上流の URL は移転先を正とし、旧 URL は former_urls に持つ（URL と旧 URL が重ならない）。コミットは 40 桁で、短い形はその先頭 7 桁
   あわせて、ID の重なり・参照先（上流・ライセンス・行・ファイル）の実在と、items・candidates の形を確かめる
-- check_quotes（引用の上限・付録 B の 9.3 の 3・4）: 引用符で囲み直後に出典を付けた引用は 1 箇所 100 字以内・1 ファイル 5 箇所以内。
+- check_quotes（引用の上限）: 引用符で囲み直後に出典を付けた引用は 1 箇所 100 字以内・1 ファイル 5 箇所以内。
   IPA 由来のファイル（台帳の ipa.files）では「」の中が 100 字を超えない。ipa.files は AI の要約の注記を持つ
 """
 import sys
@@ -32,7 +32,7 @@ METHODS = (1, 2, 3)
 CANDIDATE_STATUSES = ("planned", "adopted", "deferred", "done", "rejected")
 SOURCE_PREFIX = "出典: "
 MODIFICATION_PREFIX = "改変: "
-# Markdown の表示の種類（H1 の直下の 2 行）。frontmatter で始まるファイルは、frontmatter の後の H1 の直下に置く（LD-90 の (1)）
+# Markdown の表示の種類（H1 の直下の 2 行）。frontmatter で始まるファイルは、frontmatter の後の H1 の直下に置く
 H1_KIND = "h1_two_lines"
 FRONTMATTER_KIND = "frontmatter_h1_two_lines"
 MD_KINDS = (H1_KIND, FRONTMATTER_KIND)
@@ -343,7 +343,7 @@ def check_quotes(root=None):
         if text is None:
             problems.append(_v("ipa.files の %s が無い" % rel, rule="provenance.notice"))
         elif AI_NOTICE not in text:
-            problems.append(_v("IPA 由来のファイルに「%s」の注記が無い（付録 B の 9.3 の 4）" % AI_NOTICE, path=rel, rule="provenance.notice"))
+            problems.append(_v("IPA 由来のファイルに「%s」の注記が無い" % AI_NOTICE, path=rel, rule="provenance.notice"))
     for item in distribution.text_entries(root, suffixes=(".md", ".json"), exclude=QUOTE_EXCLUDE):
         text = item.text
         if item.rel.endswith(".md"):

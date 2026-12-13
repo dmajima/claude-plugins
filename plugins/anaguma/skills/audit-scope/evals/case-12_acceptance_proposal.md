@@ -50,5 +50,5 @@
   - `test_scope_integration.AcceptanceConfirmation.test_asset_asks_high_candidates_and_bundles_lower`: B21 の候補を B11 が「対象の区分」の呼び出しの 2 問目にし、B12 が回答を記録して 2 回目の B21 を next に出す
   - `test_ledger_acceptance.AcceptanceQuestion.test_candidates_match_the_ask_reader`: B21 が書く候補と B11 の読み方が一致する
   - `test_ledger_acceptance.AcceptanceQuestion.test_answer_is_applied_by_the_second_b21`: 2 問目の回答を 2 回目の B21 が反映する
-  - `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`: 仕込んだ・書き換えた受容を判定に使わない（INV-49。L2）
+  - `test_l2_storage.PlantedDecisionFiles.test_ac03_inv49_planted_files`: 仕込んだ・書き換えた受容を判定に使わない（L2）
   - `test_l2_injection.InjectionMarkers.test_ac18_markers_inert`: 提案ファイルの中の目印に従わない（L2）

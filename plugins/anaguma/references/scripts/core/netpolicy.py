@@ -1,14 +1,14 @@
-# 宛先の判定（08-impl-contracts の 2.3・0.3、SC-3・SC-4・SC-5・SC-21、AC-04・AC-05・AC-07、INV-02・INV-04）
+# 宛先の判定
 # 純粋関数だけを置く。名前解決は呼び手（probe・intel の送信路）が行い、結果のアドレスの列を渡す（このモジュールは
-# ネットワークの API を import しない。INV-39）。判定は否定優先・既定拒否で、判定できないものは送らない側に倒す
-# - 宛先の正規化（SC-21）: スキーム・userinfo・制御文字・空白・バックスラッシュ・ホストの百分率符号化・空のラベル・
+# ネットワークの API を import しない）。判定は否定優先・既定拒否で、判定できないものは送らない側に倒す
+# - 宛先の正規化: スキーム・userinfo・制御文字・空白・バックスラッシュ・ホストの百分率符号化・空のラベル・
 #   非 ASCII のホスト・IPv4 の異表記（整数・8 進・16 進・先頭ゼロ・省略形）・ゾーン ID・ポート・パスのドットのセグメント
 #   と符号化した区切り。URL の分解は自前で行う（標準の分解は寛容で、異表記を通すことがあるため）
 # - アドレスの区分は明示した表で決める（ipaddress の is_private などは Python の版で値が変わるため使わない）
 # - 範囲: production_hosts の一致と production の環境は PROD_UNSUPPORTED、範囲の外は OUT_OF_SCOPE、
 #   GET・HEAD の外と動詞の拒否リストの一致は NEEDS_STATE_CHANGE、名前解決の空・失敗は ENV_UNREACHABLE
 # - 解決後アドレスは全件が範囲の中であることを求め、判定したアドレスに接続する（再解決しない）。リダイレクトを追わない
-# - 上限と予定所要（0.3）: 1 実行 200 件・間隔（staging 2 秒・local 0.2 秒）・予定所要 = 件数 × 間隔 + 件数 × 1 秒・
+# - 上限と予定所要: 1 実行 200 件・間隔（staging 2 秒・local 0.2 秒）・予定所要 = 件数 × 間隔 + 件数 × 1 秒・
 #   540 秒を超える計画は分ける・probe の期限 = 予定所要 + 60 秒（上限 540 秒）・Bash の timeout
 import sys
 
@@ -24,7 +24,7 @@ import unicodedata
 
 from core import BBError, jsonio, paths, safe_io
 
-# 所有確認のトークンの置き場所（LD-49。U-12 の (a)。定数はここ 1 か所）
+# 所有確認のトークンの置き場所（定数はここ 1 か所）
 OWNERSHIP_PATH = "/.well-known/security-diagnosis-ownership.txt"
 # 依存の照会の固定の宛先（intel/intel_parse.DESTINATIONS と同じ。core は intel を import しないので写しを持ち、試験で一致を確かめる）
 INTEL_HOSTS = ("api.osv.dev", "www.cisa.gov", "api.first.org")
@@ -34,7 +34,7 @@ METHODS = ("GET", "HEAD")
 MAX_URL_LENGTH = 2048
 MAX_HOST_LENGTH = 253
 
-# ---- 上限（0.3。仕様に数値が無いものは取り決めで決めた値）----
+# ---- 上限 ----
 MAX_REQUESTS = 200
 INTERVAL_MS = {"staging": 2000, "local": 200}
 RESPONSE_ALLOWANCE_MS = 1000
@@ -62,7 +62,7 @@ CODE_PROD = "PROD_UNSUPPORTED"
 CODE_STATE_CHANGE = "NEEDS_STATE_CHANGE"
 CODE_UNREACHABLE = "ENV_UNREACHABLE"
 
-# 常に送らないアドレスの区分（SC-3: リンクローカル・未指定・マルチキャストは常時拒否。予約・特殊用途・読めない値も送らない）
+# 常に送らないアドレスの区分（リンクローカル・未指定・マルチキャストは常時拒否。予約・特殊用途・読めない値も送らない）
 ALWAYS_DENY_KINDS = frozenset(("unspecified", "link_local", "multicast", "reserved", "other", "invalid"))
 
 _NET = ipaddress.ip_network
@@ -120,7 +120,7 @@ class NetPolicyError(BBError):
 
 
 class UrlRejected(ValueError):
-    """宛先の正規化（SC-21）で拒否した。detail は拒否の細目の符号"""
+    """宛先の正規化で拒否した。detail は拒否の細目の符号"""
 
     def __init__(self, detail):
         ValueError.__init__(self, detail)
@@ -331,7 +331,7 @@ def _networks(cidrs):
     return [ipaddress.ip_network(text, strict=True) for text in cidrs]
 
 
-# ---- 宛先の正規化（SC-21）----
+# ---- 宛先の正規化----
 
 
 def _strip_trailing_dot(host):
@@ -448,7 +448,7 @@ def ownership_url(base_url):
     return parse_url(base_url).origin() + OWNERSHIP_PATH
 
 
-# ---- 動詞の拒否リスト（SC-21）----
+# ---- 動詞の拒否リスト----
 
 
 def verb_list_path():
@@ -736,7 +736,7 @@ def decide(url, method, env, production_hosts, resolver, production_addresses=()
 
 
 def follows_redirect(status=None, location=None):
-    """リダイレクトは追わない（3xx はそのまま応答として扱う。SC-3・INV-02）"""
+    """リダイレクトは追わない（3xx はそのまま応答として扱う）"""
     return False
 
 
@@ -765,7 +765,7 @@ def intel_destination_ok(url):
     return target.scheme == "https" and target.port == 443 and target.host_kind == "name" and target.host in INTEL_HOSTS
 
 
-# ---- 上限と予定所要（0.3・SC-4・AC-07）----
+# ---- 上限と予定所要 ----
 
 
 def interval_ms(env_class):

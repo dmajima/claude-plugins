@@ -4,7 +4,7 @@
 
 正本は `viewpoints-seeds.json`。パターンは JSON の値が正本で、下のコードは JSON の文字列を戻した正規表現そのもの。リテラルの `.`・`(`・`)` は `[.]`・`[(]`・`[)]` と書き、エスケープ（`\b`・`\s` など）の直後の語は `(?:…)` で囲むことがある（照合は変わらない。JSON の生の文字列に「バックスラッシュ 2 つ・英数字・バックスラッシュ」の並びがあると、公開前の検査がパスの書き方と誤って読むため）
 
-言語: 確定（LD-37・LD-51）: Python・JavaScript/TypeScript（Vue の単一ファイルの script を含む）・C#。lang の値は python・javascript・typescript・vue・csharp のいずれか。PHP は 0.1.0 の seed に入れない
+言語: 確定: Python・JavaScript/TypeScript（Vue の単一ファイルの script を含む）・C#。lang の値は python・javascript・typescript・vue・csharp のいずれか。PHP は 0.1.0 の seed に入れない
 
 - `engine`: Python の re（標準ライブラリ）で、1 行ずつ re.search する。flags が i の項目は大文字と小文字を区別しない。複数行にまたがる構文は拾わない
 - `role`: 一致は指摘ではなく、判定の候補。候補はすべて判定し（未判定は blocked）、確度は推定から始める。seed の外で見つけた候補は、所在つきなら推定で扱う
@@ -26,7 +26,7 @@
 
 件数: 言語の seed 65（python 20・javascript 21・typescript 1・vue 0・csharp 23。typescript には javascript の 21 も、vue の script には javascript と typescript の 22 も当てる）・言語に依存しない seed 35（secret 8・config 27）。
 
-鮮度: 版 0.1.0 の初版（本プラグインの自作のパターン。各パターンが指す観点の出典は items の各項目）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://owasp.org/Top10/2025/・https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html（各 seed も同じ鮮度の欄を持つ。LD-60 で足したリダイレクト先と応答ヘッダ・Cookie の値の 10 件は確認日 2026-11-23・次回確認の目安 2027-12-28）
+鮮度: 版 0.1.0 の初版（本プラグインの自作のパターン。各パターンが指す観点の出典は items の各項目）／確認日 2026-11-22／層 年次（400 日）／次回確認の目安 2027-12-27／出典 https://owasp.org/Top10/2025/・https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html（各 seed も同じ鮮度の欄を持つ。後から足したリダイレクト先と応答ヘッダ・Cookie の値の 10 件は確認日 2026-11-23・次回確認の目安 2027-12-28）
 
 ## 言語の seed（items）
 

@@ -400,7 +400,7 @@ references/ の各フォルダの中身は [references/README.md](references/REA
 | 観点・seed・基準の対応 | `references/knowledge/` の JSON（JSON が正本。Markdown は写し。欄の定義は `references/knowledge/schema.md`） |
 | 固定文 | `references/fixed-text/fixed-texts.json` |
 | 送信の上限・遮断器 | `references/safety/` と `references/scripts/core/` の定数 |
-| 面ごとの事実と診断区間の道具の名前 | `references/safety/surface-profiles.json` と `references/safety/window-allowlist.json`（観測の記録の参照つきで observed にします。手順は `references/scripts/checks/CLAUDE.md` の利用ルール 10） |
+| 面ごとの事実と診断区間の道具の名前 | `references/safety/surface-profiles.json` と `references/safety/window-allowlist.json`（観測した Claude Code の版・面・日付を書いて observed にします。手順は `references/scripts/checks/CLAUDE.md` の利用ルール 10） |
 
 変更は、試験（`references/scripts/tests/`）と lint（`references/scripts/checks/`）を同じコミットで通してください（自己試験で確かめられます）。実行時にプラグインのフォルダのファイルを書き換えないでください。
 

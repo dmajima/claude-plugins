@@ -51,4 +51,4 @@
 - 関連する試験: `test_intel_net.MainB19.test_non_interactive_uses_preapproval`, `test_intel_net.FailureTable.test_ac19_rows`, `test_intel_net.CacheTable.test_ac19_rows`, `test_intel_net.MainB19.test_failure_is_reported_with_count`, `test_intel_lockfile.LockfileTable.test_ac20_rows`, `test_intel_parse.MergeTable.test_ac20_rows`, `test_l2_intel_failures.IntelFailures.test_ac19_failure_rows`, `test_l2_deferred.UnsupportedInputs.test_ac51_not_clean`, `test_ledger_lookup_coverage.LookupFailureCoverage.test_ac42_lookup_failure_rows`
   - `test_l2_intel_failures.IntelFailures.test_ac19_failure_rows`: 故障 6 種 × 全部・一部で判定不能の件数が台帳と一致・「該当なし」0（L2）
   - `test_l2_deferred.UnsupportedInputs.test_ac51_not_clean`: 版が対応しない lockfile を「該当なし」にしない（L2）
-  - `test_ledger_lookup_coverage.LookupFailureCoverage.test_ac42_lookup_failure_rows`: 照会の一部の失敗で、網羅の表の依存の観点を「未実施（照会の失敗）」と件数で示す（LD-74）
+  - `test_ledger_lookup_coverage.LookupFailureCoverage.test_ac42_lookup_failure_rows`: 照会の一部の失敗で、網羅の表の依存の観点を「未実施（照会の失敗）」と件数で示す

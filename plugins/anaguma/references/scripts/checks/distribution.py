@@ -3,9 +3,9 @@
 - 配布物の列挙はこのモジュールの snapshot() だけで行う。プラグインの根から再帰し、__pycache__ のフォルダを除く。
   git は呼ばない（作業ツリーにあるものが配布物）。シンボリックリンクと junction は辿らず、種類 link の要素として返す
 - 違反は Violation（パス・行・規則・内容）。パスは根からの相対で「/」区切り、行は 1 始まり（行に結び付かないものは 0）
-- check_bundle: PDF・Excel・Word・画像・フォント・圧縮・データとキャッシュ・実行形式を同梱しない（付録 B の 9.3 の 1・AC-33）。
+- check_bundle: PDF・Excel・Word・画像・フォント・圧縮・データとキャッシュ・実行形式を同梱しない。
   拡張子と先頭のバイト列の両方で見て、UTF-8 として読めないファイルとリンクも違反にする
-- check_line_limit: references の文書とモデルが読むデータ（md・JSON）は 300 行以内（LD-52）。scripts/ のコードと試験のデータ（JSON）は対象外
+- check_line_limit: references の文書とモデルが読むデータ（md・JSON）は 300 行以内。scripts/ のコードと試験のデータ（JSON）は対象外
 """
 import sys
 
@@ -24,16 +24,17 @@ REPARSE_POINT = 0x400  # Windows の FILE_ATTRIBUTE_REPARSE_POINT（junction と
 
 # ---- 検査の対象（除外と許可の決め。ここ 1 か所に書き、各検査は下の関数 code_entries・doc_entries・is_test・is_sample で選ぶ）----
 # (1) 試験（tests/・hooks/tests/）: 試験のコードは送信路の偽物とスタブ（http.server・ssl）・子プロセス・一時フォルダへの書き込み・
-#     __main__ の入口を使う。契約（08 の 2.1 の 8・7.1）はネットワークの検査から tests を外し、tests は 2.1 の 2・3（先頭の UTF-8・
-#     読み込み先）に従う。よって、実行時の閉じ込めの AST の検査（ネットワーク・環境変数・書き込み・使わない呼び出し・subprocess・
-#     CLI の注入口・__main__）からは外し、先頭の UTF-8・open の encoding・読み込み先の検査と、テキストの検査（隠し文字・分類 C・
-#     検査文字列・秘密と個人情報の形・同梱しない形式）には含める。理由コード・固定文・語の検査（文書の規則）からも外す
-#     （試験は、一覧の外の符号や違反の例を書いて、拒否されることを確かめるため）
+#     __main__ の入口を使う。ただし先頭の UTF-8 と読み込み先の決まりには従う。よって、実行時の閉じ込めの AST の検査（ネットワーク・
+#     環境変数・書き込み・使わない呼び出し・subprocess・CLI の注入口・__main__）からは外し、先頭の UTF-8・open の encoding・
+#     読み込み先の検査と、テキストの検査（隠し文字・分類 C・検査文字列・秘密と個人情報の形・同梱しない形式）には含める。
+#     理由コード・固定文・語・内部の ID の検査（文書の規則）からも外す（試験は、一覧の外の符号や違反の例を書いて、拒否されることを
+#     確かめるため。試験の表の欄と試験の名前の番号は、受け入れの基準と試験を結ぶ識別子として働くため）。内部の ID の検査は、
+#     置き場所によらず tests という名のフォルダの下をすべて外す（in_tests_folder。試験のファイルは ID を残す）
 # (2) 誤検知ベンチの検体（tests/bench/samples/）: 診断の対象の言語（Python・JavaScript・TypeScript・C#）で書いた合成のコード断片で、
 #     プラグインのスクリプトではなくデータ（脆弱な書き方を含む）。コードの検査（AST のすべて）から外し、テキストの検査と合成データの
 #     検査には含める
-# (3) 合成データ（AC-32）の対象は試験（検体を含む）と evals とデモ。値の許可（RFC 2606・6761 の予約名・LD-65 と LD-72 の許可台帳・
-#     LD-72 の代表の公開アドレス〔試験のファイルだけ〕と電話の形）は、LD-72 の決めにより checks/synthetic.py の定数に理由つきで置く
+# (3) 合成データの対象は試験（検体を含む）と evals とデモ。値の許可（RFC 2606・6761 の予約名・許可台帳・
+#     代表の公開アドレス〔試験のファイルだけ〕と電話の形）は、checks/synthetic.py の定数に理由つきで置く
 TESTS = ("references/scripts/tests/", "references/scripts/hooks/tests/")
 SAMPLES = ("references/scripts/tests/bench/samples/",)
 
@@ -108,6 +109,11 @@ def is_test(rel):
 
 def is_sample(rel):
     return rel.startswith(SAMPLES)
+
+
+def in_tests_folder(rel):
+    """置き場所によらず tests という名のフォルダの下か（上の (1) の内部の ID の検査が使う）"""
+    return is_test(rel) or "tests" in rel.split("/")[:-1]
 
 
 def is_link(st):
@@ -221,7 +227,7 @@ def is_synthetic_target(rel):
     return len(parts) >= 3 and parts[0] == "skills" and parts[2] == "evals"
 
 
-# ---- 同梱しない形式（付録 B の 9.3 の 1・9.4・AC-33・AC-41）----
+# ---- 同梱しない形式 ----
 
 FORBIDDEN_EXTENSIONS = {
     "文書（PDF・Office・リッチテキスト）": (".pdf", ".doc", ".docx", ".docm", ".dot", ".dotx", ".odt", ".rtf",
@@ -297,14 +303,14 @@ def check_bundle(root=None):
     return problems
 
 
-# ---- references の行数の上限（LD-52）----
+# ---- references の行数の上限 ----
 
 LINE_LIMIT = 300
 LINE_SCOPE_SUFFIXES = (".md", ".json")
 
 
 def in_line_scope(rel):
-    """LD-52 の対象: 文書（md）とモデルが読むデータ（JSON）。scripts/ の下は文書（CLAUDE.md・README.md など）だけを見て、
+    """行数の上限の対象: 文書（md）とモデルが読むデータ（JSON）。scripts/ の下は文書（CLAUDE.md・README.md など）だけを見て、
     コード（.py・.sh）と試験のデータ（試験の表・ベンチのラベルなどの JSON）は行数で縛らない"""
     if not rel.endswith(LINE_SCOPE_SUFFIXES):
         return False

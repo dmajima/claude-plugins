@@ -1,10 +1,10 @@
 {
   "schema": "bb.decision-table/1",
   "status": "draft",
-  "source": "LD-47（実装の取り決めの U-10 の (a)）・仕様書 v1.2 の 7.2・SC-17・AC-25・LD-134 の (1)（基点を本プラグインの基準 base_risk に替えた）",
+  "source": "本プラグインの重大度の決定表（基点は本プラグインの基準 base_risk。IPA の危険度の区分から替えた）",
   "note": [
     "自社コードの指摘（severity.source が decision_table）の重大度の決定表。status が draft の間は、多角レビューで値を確かめる前の案（説明と確かめる点は decision-table.md）",
-    "入力は base_risk・exposure・data_class（台帳の severity.basis に記録する）。base_risk は本プラグインの基準（影響と前提条件。inputs.base_risk の definition）で、IPA の危険度の区分（ウェブ健康診断仕様）は使わない（LD-134）",
+    "入力は base_risk・exposure・data_class（台帳の severity.basis に記録する）。base_risk は本プラグインの基準（影響と前提条件。inputs.base_risk の definition）で、IPA の危険度の区分（ウェブ健康診断仕様）は使わない",
     "不明（unknown）は厳しい側に倒し、倒した軸を assumed_strict に入れる。報告書の根拠に前提として明記する",
     "入力の欄が欠けていれば unrated（未評価。低く付けない）、base_risk が null（基準で決められない）なら unclassified（未分類。人が決める）",
     "levels は低い順。依存の指摘（照会元の CVSS）は本表の対象外"

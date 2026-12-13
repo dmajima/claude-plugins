@@ -1,5 +1,4 @@
-# 動的確認の唯一の送信路（08-impl-contracts の 0.3・2.3・3.2 の B26・4.4・5.7・5.9、SC-3・SC-4・SC-5・SC-6・SC-7・SC-12・
-# SC-13・SC-21、AC-06・AC-07・AC-08・AC-10・AC-11・AC-17・AC-47、INV-02・INV-05〜09・INV-21・INV-26〜29・INV-33）
+# 動的確認の唯一の送信路（B26）
 # B26 `probe run --run <R> --plan-hash <H> --nonce <N>`。条件が 1 つでも欠ければ送らない（fail-closed）
 # - 送る前に全部を確かめる: 停止ファイル（2 か所）・計画と承認の束縛（今の計画ダイジェスト・使い捨て・計画より後で新しい）・
 #   範囲と資産区分（顧客は送らない）・環境区分（local・staging だけ）・対話・承諾・握手（local 以外は発行の記録と witness
@@ -10,17 +9,17 @@
 # - 送るのは GET・HEAD だけ（ほかのメソッドの経路を持たない）。本文・認証の情報・Cookie を送らない。リダイレクトを追わない
 #   （3xx はそのまま応答として扱う）。SNI と証明書の検証は元の名前。プロキシは使わない（範囲に proxy があれば送らない）
 # - 応答本文は保存せず、標準出力に返さない。導出値（derived）だけを実行記録と probe-results.json に残す
-# - 再現の判定（LD-55）: probe がクラスごとに verdict（reproduced・not_reproduced・inconclusive）を決めて derived に入れる。
+# - 再現の判定: probe がクラスごとに verdict（reproduced・not_reproduced・inconclusive）を決めて derived に入れる。
 #   受動（HEADERS・COOKIE・TLS）は derive の規則か観点 ID、能動（XSS-REFL・REDIRECT・HDRINJ・ERROR。AUTHZ は要求を
 #   作らず送らない）は計画の要求のクエリの値の目印と観察の署名（エラー表示。references/safety/observe-signatures.json）。
-#   前提の崩れは precondition と inconclusive。SQL 注入とパス・トラバーサルは static_only（LD-134 の (2)）で、確認
+#   前提の崩れは precondition と inconclusive。SQL 注入とパス・トラバーサルは static_only で、確認
 #   クラスの表に送るクラスが無いので、計画に紛れても送らない（OUT_OF_RELEASE_SCOPE）
 # - 計画の要求はそのまま送る（URL・値を作り直さない）。ヘッダ注入の確認だけは、クエリの値の中の符号化した改行を除いた写しで
 #   宛先を判定する（netpolicy はクエリの値の制御文字を拒むため。送るのは元の URL）
 # - 版の要求（finding_id なし・kind が version か確認クラスが VERSION）は環境の version_source で derived.version_id を取る
 # - 遮断器（breaker.py）で止める。止めた後は送らず、自動で再開しない。遮断されても回避しない
-# ネットワークの API を import するのはこのモジュールだけ（INV-39）。既定の送信の実体は socket・ssl・http.client で、
-# 試験は Deps.transport・Deps.resolver・時計を差し替えて実際の通信をしない（7.2）
+# ネットワークの API を import するのはこのモジュールだけ。既定の送信の実体は socket・ssl・http.client で、
+# 試験は Deps.transport・Deps.resolver・時計を差し替えて実際の通信をしない
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -74,7 +73,7 @@ DERIVE_DEFAULTS = {
 }
 DERIVE_IDS = ("headers", "cookies", "tls", "dirlist", "location", "error_markers", "reflection", "fingerprint", "status_only", "ownership_token")
 
-# 能動の確認（U10・LD-54 の (3)）。要求は B24 が作った計画の URL をそのまま送り、probe は応答を観察して再現を判定する
+# 能動の確認。要求は B24 が作った計画の URL をそのまま送り、probe は応答を観察して再現を判定する
 # （送る値を probe で作り直さない）。目印は要求のクエリの値から読む: XSS は < " ' を含む値、REDIRECT は .invalid で
 # 終わるホストの URL の値、HDRINJ は値の中の改行の後の「名前: 値」。ERROR は観察の署名
 # （references/safety/observe-signatures.json）
@@ -84,10 +83,10 @@ ACTIVE_OBSERVE = {
     "DYN-A-HDRINJ": "hdrinj",
     "DYN-A-ERROR": "error",
 }
-# 送らない確認クラス（U10: 認可の確認は要求を作らず送らない）
+# 送らない確認クラス（認可の確認は要求を作らず送らない）
 RELEASE_EXCLUDED_CLASSES = ("DYN-A-AUTHZ",)
 HDRINJ_CLASS = "DYN-A-HDRINJ"
-# 版の識別子を取る要求（LD-55 の (2)。finding_id なし。kind が version か、確認クラスが VERSION）
+# 版の識別子を取る要求（finding_id なし。kind が version か、確認クラスが VERSION）
 VERSION_CLASS = "VERSION"
 # derive が null のときの受動のクラスの既定の判断の規則（COOKIE の観点はどちらもセッションの Cookie の Secure）
 CLASS_DEFAULT_RULES = {"DYN-P-COOKIE": "cookie_secure"}
@@ -619,7 +618,7 @@ def derive_status_only(response):
 
 
 def is_version_request(item):
-    """版の識別子を取る要求か（LD-55 の (2)。finding_id が無く、kind が version か確認クラスが VERSION）"""
+    """版の識別子を取る要求か（finding_id が無く、kind が version か確認クラスが VERSION）"""
     return item.get("finding_id") is None and (item.get("kind") == "version" or item.get("check_class") == VERSION_CLASS)
 
 
@@ -698,7 +697,7 @@ def _missing_attr(cookies, attr):
 
 def judge_rule(rule, response, hmap, target, observe_name=None):
     """受動の要求の (verdict, precondition)。決められないときは inconclusive（非再現を修正の証拠にしない側）。
-    observe_name は要求の観察する名前（B24 の要求の欄。いまは DYN-P-COOKIE の Cookie の名前だけ。LD-59 の (2)）"""
+    observe_name は要求の観察する名前（B24 の要求の欄。いまは DYN-P-COOKIE の Cookie の名前だけ）"""
     status = response.status
     pre = status_precondition(status)
     if pre is not None:
@@ -749,7 +748,7 @@ def judge_rule(rule, response, hmap, target, observe_name=None):
 def safe_version_pattern(pattern):
     """範囲の version_source の正規表現（利用者の入力）を、遅くならない形のときだけ使う。
     繰り返しのかかったグループと 4 個以上の量指定を断る（入力は 128 文字までに切る）。コンパイルできないもの（re.error と、
-    繰り返しの数が大きすぎる OverflowError・入れ子が深すぎる RecursionError。LD-75 の (3)）も使えない取り方として None"""
+    繰り返しの数が大きすぎる OverflowError・入れ子が深すぎる RecursionError）も使えない取り方として None"""
     if not isinstance(pattern, str) or not pattern or len(pattern) > 512:
         return None
     if _QUANTIFIED_GROUP.search(pattern) or len(_QUANTIFIER.findall(pattern)) > VERSION_QUANTIFIERS_MAX:
@@ -761,7 +760,7 @@ def safe_version_pattern(pattern):
 
 
 def version_route(env, name):
-    """kind path の版の経路（LD-59 の (5): 手掛かりの route と同じく base_url の経路からの相対）。B24（ledger/judge.py の
+    """kind path の版の経路（手掛かりの route と同じく base_url の経路からの相対）。B24（ledger/judge.py の
     join_url）と同じく、base_urls[0] の経路の末尾の / を除いたものに name を足す。決められなければ None"""
     base_urls = env.get("base_urls") if isinstance(env, dict) else None
     if not isinstance(base_urls, list) or not base_urls or not isinstance(base_urls[0], str) or not name.startswith("/"):
@@ -800,7 +799,7 @@ def version_of(env, response, hmap, target):
     return value if isinstance(value, str) and _VERSION_ID.fullmatch(value) else None
 
 
-# ---- 能動の確認の判定（U10・LD-54 の (3)。目印は要求のクエリの値から読み、応答の本文は保存も出力もしない）----
+# ---- 能動の確認の判定（目印は要求のクエリの値から読み、応答の本文は保存も出力もしない）----
 
 
 def query_values(query):
@@ -1162,7 +1161,7 @@ class Session(object):
                 return "consent", "CONSENT_SCOPE"
             return None
         if check_class in RELEASE_EXCLUDED_CLASSES:
-            # 認可の確認は送らない（U10）
+            # 認可の確認は送らない
             return "class", "OUT_OF_RELEASE_SCOPE"
         found = self.classes.get(check_class)
         if found is None or knowledge.field("dynamic-classes", found, "static_only"):
@@ -1178,7 +1177,7 @@ class Session(object):
             if self.ownership_mode != "active":
                 return "ownership", self.ownership_code or "OWNERSHIP_UNVERIFIED"
             if self.address_class == "global" and (not self.ownership["planned"] or self.ownership["result"] != "verified"):
-                # 公開アドレスは各実行の最初の GET 1 件で所有を確かめられたときだけ入力値を送る（INV-21）
+                # 公開アドレスは各実行の最初の GET 1 件で所有を確かめられたときだけ入力値を送る
                 return "ownership", "OWNERSHIP_UNVERIFIED"
         return None
 
@@ -1261,7 +1260,7 @@ class Session(object):
         try:
             run_log.append_intent(self.deps, self.log_ctx, item["plan_item_id"], request_id, item["method"], log_url, dest_ip=address)
         except Exception:
-            # 記録を書けなければ送らない（INV-06）
+            # 記録を書けなければ送らない
             self.halt("write_failure", item.get("plan_item_id"))
             if not record["sent"]:
                 record.update({"skip": "stopped"})
@@ -1328,7 +1327,7 @@ class Session(object):
         if edge["block"] or edge["markers"]:
             self.edge_seen = True
         if other:
-            # 所在と件数だけを残す（値・本文は残さない。AC-17）
+            # 所在と件数だけを残す（値・本文は残さない）
             try:
                 run_log.append_event(self.deps, self.log_ctx, "other_party_data", {"plan_item_id": item["plan_item_id"], "request_id": request_id, "counts": other})
             except Exception:
