@@ -1,7 +1,8 @@
 """依存の照会（B19 `intel query`）。OSV・KEV・EPSS への唯一の送信路。
 
 - 宛先は固定（intel_parse.DESTINATIONS）。https・443 だけ。リダイレクトを追わない。証明書を検証する
-  （社内 CA は scope.json の network.ca_file で明示したときだけ使う。tls_verify が false でも検証は外さない）
+  （scope.json の network の proxy・ca_file は、値があれば使うが、範囲は決まった値〔proxy と ca_file は null・tls_verify は
+  true〕で作り、指定する手段は無い。tls_verify が false でも検証は外さない）
 - 送るのは、公開レジストリのパッケージの名前・版・エコシステム（OSV の querybatch）と、OSV の応答に含まれる
   公開の ID（OSV の記録の ID・CVE の ID）だけ。対象の内容・パス・非公開の名前は送らない
 - 「0 件」と「照会できなかった」を区別する。失敗は再試行 → キャッシュ（取得日つき）→ 未照会（LOOKUP_FAILED）

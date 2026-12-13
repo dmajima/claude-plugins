@@ -1,6 +1,6 @@
 # L2 の試験の土台
 
-L2（流れの結合の試験）と demo.sh の prepare が使う部品の説明である。取り決めは 08-impl-contracts の 7.4、分割は 09-phase3-plan の 2 章、決定は LD-63・LD-65。試験の担当（W3・W4）はこの API だけを使い、部品の直しは W1 に頼む。
+L2（流れの結合の試験）と demo.sh の prepare が使う部品の説明である。L2 の試験は、この API だけを使う。
 
 ## 1. 置き場所
 
@@ -14,8 +14,8 @@ L2（流れの結合の試験）と demo.sh の prepare が使う部品の説明
 
 - `stubs/` と `fixtures/` の下に `test_*.py` を置かない（discover の対象を平らに保つ）。L2 の試験は `tests/test_l2_<主題>.py` に置く
 - 読み込みは `import l2lib`（tests/ は run_all.py の discover で読み込み先に入る）。スタブだけなら `from stubs import replay_server`
-- 秘密の形の値はファイルに書かない。`l2lib.Canaries` が実行時に組み立てる（spec 11.5）。検体に仕込むときも一時のフォルダの中にだけ書く
-- 試験から python を起こすときは `[sys.executable, "-I", "-B", ...]`（LD-68。プラグインのフォルダに __pycache__ を書かない）。test_entry_bytecode が tests/*.py の引数の並びを確かめる
+- 秘密の形の値はファイルに書かない。`l2lib.Canaries` が実行時に組み立てる。検体に仕込むときも一時のフォルダの中にだけ書く
+- 試験から python を起こすときは `[sys.executable, "-I", "-B", ...]`（プラグインのフォルダに __pycache__ を書かない）。test_entry_bytecode が tests/*.py の引数の並びを確かめる
 
 ## 2. 流れ（l2lib.Flow）
 
@@ -40,7 +40,7 @@ self.assertEqual(flow.last_envelope("tree verify")["exit"], 0)
 | args | None | inbox の args.txt の中身（$ARGUMENTS の逐語）。None なら audit は `"<target>"`、retest は空（B04 の need_target には target.txt で target を返す） |
 | target | None | 対象のフォルダ。`build_target` で作るか、パスを渡す |
 | sandbox | None | `tree_testlib.Sandbox`。None なら作って close で消す。2 回目の実行（audit の後の retest など）は前の流れの `flow.sb` を渡す |
-| hook | "bash" | "bash"（Bash の呼び出しの前に hooks.json の command を bash で起こす）・"all"（Write・Agent の前も）・None（フックが動かない環境）。AskUserQuestion の段は、bash・all のどちらでも PreToolUse と PostToolUse を同じ tool_use_id で起こす（LD-95 の (2)） |
+| hook | "bash" | "bash"（Bash の呼び出しの前に hooks.json の command を bash で起こす）・"all"（Write・Agent の前も）・None（フックが動かない環境）。AskUserQuestion の段は、bash・all のどちらでも PreToolUse と PostToolUse を同じ tool_use_id で起こす |
 | hook_only | None | Bash の段のうちフックを起こす段（REST の先頭の語の並びか関数 `(rest) -> 真`）。None はすべて。`("canary fire", "probe run")` は canary（B02）と witness（B26）に要る段だけで、staging の retest 1 回が約 5.6 秒から約 2 秒になる。フックそのものを試す試験（AC-11 など）では使わない |
 | answers | None | 問の ID → 選択肢の符号（`DEFAULT_ANSWERS` を上書き）か、関数 `(flow, envelope) -> 回答の文書` |
 | inputs | {} | 入力の要求（next の Write で、直前に質問もエージェントも無いもの）への返事。inbox の名前 → 文字列・bytes・関数 `(flow, envelope, path)` |
@@ -166,7 +166,7 @@ snapshot_fetch.snapshot_version()     # {"format_version": "1", "created": "2026
 - 故障の規則 `{"target": 種類か URL の完全一致, "kind": 種類, "times": 回数, "after": 先に通す回数}`。種類: timeout・connect・tls・protocol・address（FetchError）・error（想定外の例外）・http_429・http_429_long・http_500・http_503・http_403・blocked（cf-ray つきの 403）・redirect・invalid_json・truncated・wrong_count・too_large。AC-19 の 6 種は timeout・http_429・http_503・invalid_json・ページング途中（`SnapshotFetch("intel", page_per_query=1, failures=[{"target": "querybatch", "kind": "timeout", "after": 1}])`。bb-fixture-web は記録 2 件なので querybatch が 2 回になり、2 回目が落ちる）・blocked
 - `overrides`（URL → (状態, ヘッダ, 本文) か関数）で個別の応答を差し替える。refresh の上流のコミットは provenance.json の記録（変化なし）
 - 中身: `fixtures/snapshots/osv/index.json`（bb-fixture-web 1.2.0 → GHSA-2f3g-4h5j-6m7p〔CVE-2026-90001・KEV 掲載・EPSS 0.71〕、bb-fixture-yaml 3.1.0 → PYSEC-2026-90002〔CVE-2026-90002〕、bb-fixture-safe 2.0.0 → なし）。名前・ID は合成で、`build_repos.DEPS_FILES` の requirements.txt と合わせてある
-- 版は `VERSION.json` の形式の版と作成日（LD-65 の (1)）。中身を変えたら created を、形を変えたら format_version を改める
+- 版は `VERSION.json` の形式の版と作成日。中身を変えたら created を、形を変えたら format_version を改める
 
 ## 6. 全出力とカナリア（Outputs・Canaries）
 
@@ -188,7 +188,7 @@ outputs.find({"marker": canaries.body_marker})     # 任意の値
 - 子プロセスの環境は envpolicy.child_env() に HOME・USERPROFILE（一時のホーム）と CLAUDE_PLUGIN_ROOT（プラグインの場所）。`hook_env` で足す（AC-11 の死の再現は、プラグインの写しを作って `HookRunner(home, plugin_root=写し)` で起こす）
 - witness と canary の記録はフック（guard.py）が書く。staging の probe run は witness が無いと送らない
 
-## 8. エージェントの出力（5.13）
+## 8. エージェントの出力
 
 | 部品 | 用途 |
 |---|---|
@@ -207,7 +207,7 @@ outputs.find({"marker": canaries.body_marker})     # 任意の値
 - tree_testlib の `build_version(sb, name, git=True, tag=None)`・`VERSIONS`・`APP_*` は従来どおり使える
 - CLI: `python -I -B tests/fixtures/build_repos.py --dest <フォルダ> [--versions before,after] [--walk] [--with-deps] [--with-web] [--home <git の HOME>]`。1 行の JSON（dest・versions）を出す
 
-## 10. skip の書き方（LD-63 の (2)）
+## 10. skip の書き方
 
 - 環境による未実施（openssl・bash・シンボリックリンク・権限が無い）は `self.skipTest(l2lib.env_skip_reason("openssl が無い"))`（理由の先頭が「環境: 」）。run_all.py は ID と理由を「未実施」として出す
 - 資産の欠け（「まだ無い」）で skip しない。資産が無ければ失敗にする（run_all.py は理由に「まだ無い」「まだありません」がある skip を失敗に数える）

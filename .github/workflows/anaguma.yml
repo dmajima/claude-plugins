@@ -1,0 +1,39 @@
+# anaguma の確かめ（plugins/anaguma の下かこの定義が変わった、枝への push と pull_request のときだけ動く）
+# - Linux（ubuntu-latest）で、.sh の構文（bash -n）と自己試験（lint・フックの試験を含む）を回す
+# - 秘匿の値を使わない。トークンの権限はリポジトリの読み取りだけで、資格情報を作業ツリーに残さない（push しない）
+# - 自己試験は外部へ通信しない（venv は --without-pip で作り、依存を入れない。送信の試験は 127.0.0.1 のスタブに向ける）
+# - 外部の action は actions/checkout だけで、40 桁のコミットに固定する（注記はそのコミットのタグ）
+name: anaguma
+
+on:
+  push:
+    branches:
+      - "**"
+    paths:
+      - "plugins/anaguma/**"
+      - ".github/workflows/anaguma.yml"
+  pull_request:
+    paths:
+      - "plugins/anaguma/**"
+      - ".github/workflows/anaguma.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+        working-directory: plugins/anaguma
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: シェルの構文（bash -n）
+        run: find . -name '*.sh' -type f -print0 | xargs -0 -n 1 bash -n
+      - name: 自己試験（lint とフックの試験を含む）
+        run: bash references/scripts/entry/bb.sh selftest

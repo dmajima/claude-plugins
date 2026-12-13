@@ -38,6 +38,8 @@ NON_REASON = frozenset((
     "W_OK", "R_OK", "X_OK", "F_OK", "ST_RDONLY",
     # 公開の手順で公開の関門を実物に当てる試験の環境変数（tests/test_lint_surface_gate.py）
     "BB_RELEASE_GATE",
+    # 利用者が設定する Claude Code の環境変数（SessionEnd のフックの全体の予算を上げる。本プラグインは読まず、文書で案内するだけ）
+    "CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS",
     "SSL_CERT_FILE", "SSL_CERT_DIR", "LD_PRELOAD", "LD_LIBRARY_PATH", "DYLD_INSERT_LIBRARIES", "DYLD_LIBRARY_PATH",
     "NODE_OPTIONS", "HTTP_PROXY", "HTTPS_PROXY", "NO_PROXY", "ALL_PROXY", "GIT_CONFIG_NOSYSTEM", "GIT_PAGER",
     "GIT_TERMINAL_PROMPT", "GIT_ALLOW_PROTOCOL", "GIT_NO_LAZY_FETCH", "GIT_DIR", "GIT_SSH_COMMAND", "GIT_CONFIG_GLOBAL",

@@ -72,7 +72,7 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
       "source": {
-        "type": "github",
+        "source": "github",
         "repo": "dmajima/claude-plugins"
       },
       "autoUpdate": true
@@ -81,7 +81,7 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
 }
 ```
 
-ローカル複製で登録した場合は `source.type` を `"path"` 等に置換してください（環境に応じた設定は Claude Code のドキュメントを参照）。
+ローカル複製で登録した場合は `source` を `{ "source": "directory", "path": "<local-path>" }` の形に置換してください（環境に応じた設定は Claude Code のドキュメントを参照）。
 
 `autoUpdate: false` の場合は `/plugin update` を手動実行することで最新化できます。
 
@@ -104,11 +104,11 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
 {
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
-      "source": { "type": "github", "repo": "dmajima/claude-plugins" },
+      "source": { "source": "github", "repo": "dmajima/claude-plugins" },
       "autoUpdate": true
     },
     "anthropic-agent-skills": {
-      "source": { "type": "github", "repo": "anthropics/skills" },
+      "source": { "source": "github", "repo": "anthropics/skills" },
       "autoUpdate": true
     }
   }
