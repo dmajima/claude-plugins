@@ -189,11 +189,15 @@ class Deadline(Base):
         self.assertFalse(guard.Budget(3, Mono()).ok())
 
     def test_allow_becomes_deadline_without_record(self):
+        # 予算を超えた許可は止めに替え、許可の記録（allow の行）は書かない。時間切れの事実（deny.deadline）の 1 行だけを残す
         self.open_window()
         decision = self.decide("Bash", {"command": B05}, guard.Budget(3, Mono()))
         self.assertEqual((decision.exit_code, decision.code), (2, "deny.deadline"))
         self.assertIn(guard.REASONS["deny.deadline"], decision.lines[0])
-        self.assertEqual(self.log_lines(), [])
+        lines = self.log_lines()
+        self.assertEqual([(line["decision"], line["code"]) for line in lines], [("deny", "deny.deadline")])
+        self.assertEqual(schema.validate(lines[0], schema.HOOK_LINE), [])
+        self.assertEqual(lines[0]["tool_use_id"], "toolu_01")
         # 予算の内なら通して記録し、判定にかかった時間（ミリ秒）を残す
         decision = self.decide("Bash", {"command": B05}, guard.Budget(19, Mono(step=0.25)))
         self.assertEqual(decision.code, "allow.form.B05")
@@ -203,10 +207,15 @@ class Deadline(Base):
         self.assertGreaterEqual(line["elapsed_ms"], 250)
 
     def test_denials_are_not_written_over_budget(self):
+        # 時間切れの符号でない止め（予算の外で決まった止め）の行は、今までどおり書かない
         self.open_window()
         decision = self.decide("Edit", {"file_path": "x"}, guard.Budget(3, Mono()))
         self.assertEqual((decision.exit_code, decision.code), (2, "deny.edit_family"))
         self.assertEqual(self.log_lines(), [])
+        self.assertTrue(guard.after_budget_loggable(guard.Decision(0, "pass.deadline")))
+        self.assertTrue(guard.after_budget_loggable(guard.Decision(0, "post.deadline")))
+        self.assertFalse(guard.after_budget_loggable(guard.Decision(2, "deny.edit_family")))
+        self.assertFalse(guard.after_budget_loggable(guard.Decision(0, "allow.fast")))
 
     def test_witness_is_not_written_over_budget(self):
         self.open_window()
@@ -230,6 +239,12 @@ class Deadline(Base):
         decision = guard.decide_canary(hook_input("Bash", {"command": command}), SID, "", self.deps, ROOT, self.allow, guard.Budget(3, Mono()))
         self.assertEqual((decision.exit_code, decision.code), (0, "pass.deadline"))
         self.assertFalse(os.path.exists(paths.session_dir(self.deps, SID)))
+        # セッションのフォルダがあれば、canary の記録は書かずに時間切れの事実（pass.deadline）の 1 行だけを残す
+        safe_io.ensure_dir(paths.session_dir(self.deps, SID), self.roots)
+        decision = guard.decide_canary(hook_input("Bash", {"command": command}), SID, "", self.deps, ROOT, self.allow, guard.Budget(3, Mono()))
+        self.assertEqual((decision.exit_code, decision.code), (0, "pass.deadline"))
+        self.assertFalse(os.path.exists(paths.canary_path(self.deps, SID)))
+        self.assertEqual([(line["decision"], line["code"]) for line in self.log_lines()], [("pass", "pass.deadline")])
 
     def test_answer_is_not_written_over_budget(self):
         self.open_window()
@@ -239,6 +254,8 @@ class Deadline(Base):
         decision = guard.decide_answer(raw, SID, self.deps, guard.Budget(3, Mono()))
         self.assertEqual((decision.exit_code, decision.code), (0, "post.deadline"))
         self.assertIsNone(askbind.read_record(self.deps, SID, "toolu_01"))
+        # 時間切れの事実（post.deadline）の行は残す
+        self.assertEqual(self.log_lines()[-1]["code"], "post.deadline")
         decision = guard.decide_answer(raw, SID, self.deps, guard.Budget(19, Mono()))
         self.assertEqual(decision.code, "post.recorded")
 
@@ -253,7 +270,7 @@ class Deadline(Base):
             code = guard.main(argv, deps=deps, stdin=io.BytesIO(hook_input("Bash", {"command": B05})), stderr=err, plugin_root=ROOT, allow=self.allow)
         self.assertEqual(code, 2)
         self.assertIn(guard.REASONS["deny.deadline"], err.getvalue())
-        self.assertEqual(self.log_lines(), [])
+        self.assertEqual([line["code"] for line in self.log_lines()], ["deny.deadline"])
         argv[-1] = "19"
         with contextlib.redirect_stdout(out):
             code = guard.main(argv, deps=deps, stdin=io.BytesIO(hook_input("Bash", {"command": B05})), stderr=err, plugin_root=ROOT, allow=self.allow)

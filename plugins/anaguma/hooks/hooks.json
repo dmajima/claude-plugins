@@ -1,5 +1,5 @@
 {
-  "description": "anaguma: 診断区間の中と、診断区間を始めたセッションの封印の間（/clear の直後の持ち越しを含む）だけ道具の呼び出しを検査し、診断区間の中の AskUserQuestion の回答を記録する。診断区間・封印・pending・/clear の持ち越しの記録が無ければ bash の組み込みだけで即終了する",
+  "description": "anaguma: 診断区間の中と、診断区間を始めたセッションの封印の間（/clear の直後の持ち越しを含む）だけ道具の呼び出しを検査し、診断区間の中の AskUserQuestion の回答を記録する。SessionStart は、終えたセッションの封印（sealed-ended）があるときも起動し、再開したセッションに封印を掛け直し、期限切れの記録を片づけ、ほかのセッションの封印が残っていれば利用者に知らせる。診断区間・封印・pending・/clear の持ち越しの記録（SessionStart は sealed-ended も）が無ければ bash の組み込みだけで即終了する",
   "hooks": {
     "PreToolUse": [
       {

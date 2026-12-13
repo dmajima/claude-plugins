@@ -22,7 +22,7 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | `preflight/` | 開始前の検査・設定の基準・対話か非対話かの判定・版の読み取り |
 | `report/` | 報告書 2 ファイルの生成・マスク |
 | `refresh/` | 鮮度の走査・点検の取得 |
-| `hooks/` | フックの判定（guard.sh・guard.py）と試験（それらを起こす hooks.json の一段目の形は「hooks.json の一段目」の節） |
+| `hooks/` | フックの判定（guard.sh・guard.py）・封印（seal.sh。利用者が Claude Code の外の端末で打つ、残った封印を外す命令 `release` を含む。モデルは起動しない）・試験とフックの所要時間を測る道具（`tests/`）。それらを起こす hooks.json の一段目の形は「hooks.json の一段目」の節、記録の形を変えるときの決まりは「制御面の記録の互換の規則」の節 |
 | `checks/` | 決定論の検査（lint） |
 | `setup/` | venv の構築と破棄（`requirements.txt` は空） |
 | `run/` | 開発者が手で試験などを回すときに任意で使う、時間の上限つきの起動のラッパー（`run_via_job.sh`。bash の timeout で包む。Python を PowerShell から起動しないので Start-Job は使わない。診断の手順からは使わない） |
@@ -49,6 +49,21 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | 入れないもの | 外部の命令・python の起動・コマンドの置換・道具の入力（tool_input）の値の展開・道具の名前ごとの PreToolUse の入口（入口は matcher が * の 1 本だけ） |
 | 変えたときに通す試験と検査 | `tests/test_hooks_allowlist.py`（形・timeout・ホームの規則）・`hooks/tests/test_hooks.sh`（一段目を bash -c で起こした振る舞い）・`checks/sh_rules.py`（bash の構文）・`checks/surface_lint.py`（PreToolUse の matcher が * だけ）・`checks/naming.py`（置き場所の綴りがプラグインの名前と一致）。自己試験（`entry/bb.sh selftest`）で全部が回る |
 | 一緒に直すもの | 記録の綴りかホームの決め方を変えるときは、`hooks/guard.sh`・`hooks/seal.sh`・`hooks/guard.py`・`entry/bb.sh` の同じ規則を同じコミットで直す |
+
+## 制御面の記録の互換の規則
+
+制御面（ホームの `.claude/.local/plugins/<プラグインの名前>/` の control・pending・sealed-ended・clear-handoff）の記録は、版の違うスクリプト（更新の前後・別の写し）が同じ場所で読み書きすることがある。記録の形を変えるときは次を守る。
+
+| 項目 | 規則 |
+|---|---|
+| 読み手 | python（`core/window.py`・`hooks/guard.py`）は schema の形を厳密に確かめる（未知の欄・違う schema の値は壊れた記録）。bash の段（`hooks/guard.sh`・`hooks/seal.sh`）は決まった欄だけを正規表現で読み、schema の値を見ない。ただし残った記録の片づけ（`guard_tidy`・`seal_tidy`）は、今の版の形（`bb.window/1`・`bb.pending/1`）の記録だけを消す |
+| 欄の追加 | 足す欄は任意（optional）にし、古い版が書いた記録（欄の無い形）を新しい版が今までどおり読めるようにする（後方互換）。新しい版が書いた記録を古い版の python が読むと未知の欄で壊れた記録になり、止める側に倒れる（診断区間の印は診断区間の外か封印のモード、封印は封印のモードのままで B31 を通さない）。新しい欄を書き始めるのは、読み手が新しい欄を受け付ける版を出した後にする |
+| 欄の意味・型・名前の変更と削除 | しない。要るときは schema の値の版を上げ（`bb.window/2` など）、読み手が古い版の値も読める版を先に出してから、書き手を替える |
+| 版の違う記録 | python は壊れた記録として扱い、B01 の掃除（`core/window.py` の sweep）は版の違う診断区間の印と pending を消す。bash の段の片づけは版の違う記録を消さない（その版のスクリプトに任せる） |
+| 封印と sealed-ended | 封印（`control/{sid}/seal.json`）は、置き場所に何かあれば中身によらず封印のモード（壊れていても止める側）。bash の段が読むのは run_id・session_id・carried_from の欄だけ（B31 の照合と /clear の持ち越し）。`sealed-ended/{sid}.json` は封印と同じ形で、SessionStart が中身を見ずに control へ戻す。封印は時間で外さない。外すのは利用者が端末で打つ `seal.sh release`（SessionEnd と同じ扱い）だけで、モデルは起動しない |
+| /clear の持ち越しの記録 | ended・started は 1 行の JSON（cwd_key・epoch・project_key・run_id・session_id）で、bash の段だけが読み書きする。欄の無い古い形（project_key の無い記録）は「分からない」として結ぶ（止める側）。時刻の読めない記録は、一度結んでから broken へ移す |
+| 診断の最中の更新 | 診断の最中は、プラグインの更新と /reload-plugins をしない（README と `../ops/incident.md` に書く）。版が混ざったときも、上の規則で止める側に倒れる |
+| 試験 | 記録の形を変えるコミットでは、古い版の形の記録を新しい版に読ませる行と、片づけ・release が版の違う記録を消さない行を、試験に足す |
 
 ## 関連フォルダ
 

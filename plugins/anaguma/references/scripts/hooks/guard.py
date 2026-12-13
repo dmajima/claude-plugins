@@ -17,7 +17,8 @@
 #   （同じ名前の別の MCP のサーバの道具を、Desktop でない面で通さない）
 # - 締め切り: --remain の残りより 3 秒短い予算（起動からの monotonic）を超えたら、許可の記録・回答の記録・witness・
 #   canary の記録を書かずに終える（診断区間の中は deny.deadline で止め、canary と回答の記録は書かずに通す）。判定の記録の行には判定に
-#   かかった時間（elapsed_ms）を残す
+#   かかった時間（elapsed_ms）を残す。予算を超えた後も、時間切れの事実（deny.deadline・pass.deadline・post.deadline）の行だけは
+#   hook.jsonl に残す（ほかの行は書かない）
 # 使う core は safe_io・window・jsonio と、それらが使う paths・schema・deps・envpolicy・askbind と、綴りの判定の netspell と、
 # 面の表と許可名の /2 の読み方の surface と、表示の文の接頭辞の names だけ（起動を速くする）
 import sys
@@ -83,10 +84,14 @@ REMAIN_MAX_S = 60
 # 理由文と標準エラーの行の頭は表示の文の接頭辞（names.DISPLAY_PREFIX。guard.sh・seal.sh の先頭の変数の名前と同じ）
 CANARY_MESSAGE = names.DISPLAY_PREFIX + "フックの自己確認です。想定どおり止めました"
 DENY_HEAD = names.DISPLAY_PREFIX + "診断区間の中なので止めました（"
-# 1 行目の末尾: 利用者の操作が要らないことを書く。止められたのが手順の外の呼び出しなら診断はそのまま続き、手順の
-# 中の呼び出しなら、スキルが理由文を示して実行を終える（orchestrator-audit の envelope.md の 2 章）ので、「そのまま進みます」とは
-# 書かない（言い過ぎない）。guard.sh の guard_deny の 1 行目も同じ末尾（試験で一致を確かめる）
+# 1 行目の末尾（停止ファイルの行を出さない無害な止め〔QUIET_DENY_CODES〕）: 利用者の操作が要らないことを書く。止められたのが手順の外の
+# 呼び出しなら診断はそのまま続き、手順の中の呼び出しなら、スキルが理由文を示して実行を終える（orchestrator-audit の envelope.md の
+# 2 章）ので、「そのまま進みます」とは書かない（言い過ぎない）
 DENY_TAIL = "）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
+# 1 行目の末尾（停止ファイルの行を出す止め〔shows_stop_line〕。送信や bb.sh の外の命令に関わる止めと判定の失敗）: 注入の兆候でもあるので、
+# 利用者の操作が要らないとは書かず、対象の文言による誤動作の可能性を書く。guard.sh の guard_deny（判定の失敗だけで呼び、停止ファイルの行を
+# 常に出す）の 1 行目も同じ末尾（試験で一致を確かめる）
+DENY_TAIL_STOP = "）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）"
 # 理由文（REASONS）は利用者にも読める短い説明だけにし、詳細は判定の記録（hook.jsonl）の符号に任せる。許可形の命令を書かない。
 # モデルが呼び直しの形を知る必要がある止め（deny.agent_background。Agent の run_in_background の 1 つの欄の形。
 # スキルの文に既にある）だけ、その形を MODEL_HINTS の 2 行目に分けて書く
@@ -152,8 +157,11 @@ OUTSIDE_LINES = {
 # 封印と /clear の持ち越しで止めたときの 2 行目（guard.sh の guard_seal_deny・guard_clear_deny・guard_no_session と同じ）。新しい
 # セッションの作り方（CLI は起動し直し・Claude Desktop は新しい会話）だけを書き、解除の方法・命令は書かない
 NEW_SESSION_LINE = "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）"
-# 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。解除の方法・命令は書かない）
-SEAL_LINES = (names.DISPLAY_PREFIX + "診断の後のセッションのため止めました（封印）", NEW_SESSION_LINE)
+# 封印のモードで止めたときの 3 行目: 外し方の文書への案内だけ（解除の命令・置き場所は書かない。外すのは利用者が Claude Code の外の端末で
+# 確かめて行う。guard.sh の GUARD_SEAL_HELP と同じ。試験で一致を確かめる）
+SEAL_HELP_LINE = "封印が残ったときの外し方は、プラグインの references/ops/incident.md の 4 章にあります（診断中か、診断の後に開いたままのセッションの封印は外さないでください）"
+# 封印のモードで止めたときの 3 行の固定の文（guard.sh の guard_seal_deny と同じ）
+SEAL_LINES = (names.DISPLAY_PREFIX + "診断の後のセッションのため止めました（封印）", NEW_SESSION_LINE, SEAL_HELP_LINE)
 # 診断区間の印も封印も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
 # 持ち越しの記録（制御面の clear-handoff/ended）で止めたときの符号と 2 行の固定の文。判定は guard.sh の bash の段だけが行う（guard_clear_handoff・
 # guard_clear_deny。hook.jsonl には残らない）。文書と試験が使う。解除の方法・命令は書かない
@@ -946,11 +954,17 @@ def shows_stop_line(code):
     return code not in QUIET_DENY_CODES
 
 
+def deny_tail(code):
+    """止めたときの 1 行目の末尾（停止ファイルの行を出す符号は DENY_TAIL_STOP、無害な止めは DENY_TAIL）"""
+    return DENY_TAIL_STOP if shows_stop_line(code) else DENY_TAIL
+
+
 def deny_lines(reason, deps, sid, code=None):
-    """止めたときの理由文: 止めた理由と固定の文「診断区間の中で使えるのは bb.sh 経由だけ」と利用者の操作が要らないことの 1 行、呼び直しの
-    形がある止め（MODEL_HINTS）ではその形の 1 行、送信の恐れのある止めと判定の失敗（shows_stop_line）では停止ファイルの場所の行
+    """止めたときの理由文: 止めた理由と固定の文「診断区間の中で使えるのは bb.sh 経由だけ」の 1 行（末尾は、無害な止めでは利用者の操作が
+    要らないこと、送信の恐れのある止めと判定の失敗〔shows_stop_line〕では対象の文言による誤動作の可能性。deny_tail）、呼び直しの
+    形がある止め（MODEL_HINTS）ではその形の 1 行、送信の恐れのある止めと判定の失敗では停止ファイルの場所の行
     （STOP_LINE）。許可形の命令（診断区間を終える命令を含む）は書かない"""
-    lines = [DENY_HEAD + reason + DENY_TAIL]
+    lines = [DENY_HEAD + reason + deny_tail(code)]
     if code in MODEL_HINTS:
         lines.append(MODEL_HINTS[code])
     if shows_stop_line(code):
@@ -979,11 +993,17 @@ def hook_record(deps, tool, decision, command=None, tool_use_id=None, budget=Non
     return record
 
 
+def after_budget_loggable(decision):
+    """予算を超えた後にも記録する判定か（時間切れの符号〔deny.deadline・pass.deadline・post.deadline〕だけ。ほかの行は書かない）"""
+    return decision.code.endswith(".deadline")
+
+
 def log_decision(deps, sid, tool, decision, command=None, tool_use_id=None, budget=None):
     """判定を control/{sid}/hook.jsonl に追記する（道具名・判定・符号・命令の SHA-256・tool_use_id だけ）。
-    セッションのフォルダが無ければ書かない。予算を超えていれば書かない（許可の記録は呼び手が先に止めに替える）。
-    失敗は判定を変えず、理由文に 1 行を足す"""
-    if budget is not None and not budget.ok():
+    セッションのフォルダが無ければ書かない。予算を超えていれば、時間切れの符号（deny.deadline・pass.deadline・post.deadline）の
+    行だけを書く（時間切れの事実を残す。許可の記録は呼び手が先に止めに替える。guard.sh の締め切りの側も、組み込みの printf で同じ形の
+    1 行を残す）。失敗は判定を変えず、理由文に 1 行を足す"""
+    if budget is not None and not budget.ok() and not after_budget_loggable(decision):
         return
     if not safe_io.is_dir_nofollow(paths.session_dir(deps, sid)):
         return
@@ -1456,7 +1476,7 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
     budget = UNLIMITED if budget is None else budget
     data, failure = parse_input(raw, sid)
     if failure is not None:
-        return Decision(2, failure, [DENY_HEAD + REASONS[failure] + DENY_TAIL])
+        return Decision(2, failure, [DENY_HEAD + REASONS[failure] + deny_tail(failure)])
     passed = Decision(0, "pass.no_window")
     allow = load_allowlist() if allow is None else allow
     tool = data["tool_name"]
@@ -1470,7 +1490,10 @@ def decide_canary(raw, sid, env_flags, deps, plugin_root, allow=None, budget=Non
     if pending is None or status != window.STATUS_OK or pending.get("run_id") != run_id:
         return passed
     if not budget.ok():
-        return Decision(0, "pass.deadline")
+        # 時間切れの事実だけを残す（canary-seen と canary.json は書かない。セッションのフォルダが無ければ記録もしない）
+        decision = Decision(0, "pass.deadline")
+        log_decision(deps, sid, tool, decision, command, data.get("tool_use_id"), budget)
+        return decision
     seen = write_canary_seen(deps, sid, run_id, plugin_root)
     if not entry_matches(entry, plugin_root, allow.entry_relative):
         # ほかの写しのプラグインの bb.sh を指す命令（canary-seen だけを残す。B03 が 2 つ以上を数えたら診断区間を始めない）
@@ -1666,7 +1689,7 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
                 # 判定の失敗なので停止ファイルの行も出す（基点を決められなければ 1 行だけ）
                 lines = deny_lines(reason, deps, sid, "deny.internal")
             except Exception:
-                lines = [DENY_HEAD + reason + DENY_TAIL]
+                lines = [DENY_HEAD + reason + deny_tail("deny.internal")]
             decision = Decision(2, "deny.internal", lines)
         elif phase == "answer":
             decision = Decision(0, "post.internal", [names.DISPLAY_PREFIX + "回答の記録で想定外の失敗がありました（" + exc.__class__.__name__ + "。記録していません）"])

@@ -365,7 +365,7 @@ class DenyText(GuardBase):
             with self.subTest(raw=raw[:60]):
                 decision = self.decide(raw)
                 self.assertEqual(decision.exit_code, 2)
-                self.assertTrue(decision.lines[0].endswith(guard.DENY_TAIL))
+                self.assertTrue(decision.lines[0].endswith(guard.deny_tail(decision.code)))
                 self.assertIn("診断区間の中で使えるのは bb.sh 経由だけです", decision.lines[0])
                 head = [decision.lines[0]] + ([guard.MODEL_HINTS[decision.code]] if decision.code in guard.MODEL_HINTS else [])
                 self.assertEqual(decision.lines[:len(head)], head)
@@ -422,7 +422,8 @@ class StopLine(GuardBase):
             with self.subTest(code=code, raw=raw[:60]):
                 decision = self.decide(raw)
                 self.assertEqual((decision.exit_code, decision.code), (2, code))
-                self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS[code] + guard.DENY_TAIL)
+                # 停止ファイルの行を出す止めの 1 行目の末尾は、対象の文言による誤動作の可能性（無害な止めは、利用者の操作が要らないこと）
+                self.assertEqual(decision.lines[0], guard.DENY_HEAD + guard.REASONS[code] + (guard.DENY_TAIL_STOP if stop else guard.DENY_TAIL))
                 self.assertEqual(decision.lines[1:], [stop_line] if stop else [])
 
     def test_user_facing_wording(self):
@@ -431,6 +432,17 @@ class StopLine(GuardBase):
         # モデルへの指示（〜してください）は書かず、呼び直しの形は MODEL_HINTS の 2 行目に分ける
         self.assertTrue(guard.DENY_TAIL.endswith("（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"))
         self.assertNotIn("そのまま進みます", guard.DENY_TAIL)
+        # 送信の恐れのある止め（停止ファイルの行を出す符号）は注入の兆候でもあるので、利用者の操作が要らないとは書かず、対象の文言による
+        # 誤動作の可能性を書く
+        self.assertTrue(guard.DENY_TAIL_STOP.endswith("（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）"))
+        self.assertNotIn("利用者の操作は要りません", guard.DENY_TAIL_STOP)
+        self.assertEqual(guard.DENY_TAIL.split("（")[0], guard.DENY_TAIL_STOP.split("（")[0])
+        for code in sorted(guard.STOP_LINE_CODES):
+            with self.subTest(tail=code):
+                self.assertEqual(guard.deny_tail(code), guard.DENY_TAIL_STOP)
+        for code in sorted(guard.QUIET_DENY_CODES):
+            with self.subTest(tail=code):
+                self.assertEqual(guard.deny_tail(code), guard.DENY_TAIL)
         self.assertTrue(guard.STOP_LINE.startswith("送信を止めたいときだけ、"))
         for code, reason in sorted(guard.REASONS.items()):
             with self.subTest(code=code):
@@ -445,7 +457,7 @@ class StopLine(GuardBase):
         base = safe_io.to_slash(paths.home_base(self.deps))
         with mock.patch.dict(guard.MODEL_HINTS, {"deny.not_allowed": "呼び直す形（モデル向け）: 試験"}):
             lines = guard.deny_lines(guard.REASONS["deny.not_allowed"], self.deps, SID, "deny.not_allowed")
-        self.assertEqual(lines, [guard.DENY_HEAD + guard.REASONS["deny.not_allowed"] + guard.DENY_TAIL,
+        self.assertEqual(lines, [guard.DENY_HEAD + guard.REASONS["deny.not_allowed"] + guard.DENY_TAIL_STOP,
                                  "呼び直す形（モデル向け）: 試験", guard.STOP_LINE % (base, base, SID)])
 
     def test_internal_failure_in_main_shows_stop_line(self):
@@ -457,7 +469,7 @@ class StopLine(GuardBase):
         self.assertEqual(code, 2)
         base = safe_io.to_slash(paths.home_base(self.deps))
         self.assertEqual(err.getvalue().split("\n"), [
-            guard.DENY_HEAD + guard.REASONS["deny.internal"] + "・RuntimeError" + guard.DENY_TAIL,
+            guard.DENY_HEAD + guard.REASONS["deny.internal"] + "・RuntimeError" + guard.DENY_TAIL_STOP,
             guard.STOP_LINE % (base, base, SID),
             "",
         ])

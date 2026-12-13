@@ -317,21 +317,40 @@ class GuardShellConstants(unittest.TestCase):
 
     def test_exit_codes_only_0_and_2(self):
         # フックの終了コードは 0 か 2 だけ（2.4）。封印のフック（SessionEnd・SessionStart）は止めないので 0 だけ。trap の文字列の
-        # 中の exit（見張りの子の `exit 0'`）も数える（引用符と ; で切る）
+        # 中の exit（見張りの子の `exit 0'`）も数える（引用符と ; で切る）。seal.sh のうち、利用者が端末で打つ release（seal_release_main）
+        # だけは、外せない・端末でないことを 1・2 で返す（フックからは起動しない）
         pattern = r"\bexit\s+([^\s;'\"]+)"
         codes = set(re.findall(pattern, self.text))
         self.assertEqual(codes, {"0", "2"})
-        self.assertEqual(set(re.findall(pattern, read_text(SEAL_SH))), {"0"})
+        seal = read_text(SEAL_SH)
+        start = seal.index("\nseal_release_main() {")
+        end = seal.index("\n}\n", start)
+        self.assertEqual(set(re.findall(pattern, seal[:start] + seal[end:])), {"0"})
+        self.assertEqual(set(re.findall(pattern, seal[start:end])), {"0", "1", "2"})
 
     def test_seal_lines_agree(self):
-        # 封印のモードの理由文（2 行）は bash の段と python の段で同じ（LD-87 の (2)。解除の方法・命令を書かない）
+        # 封印のモードの理由文（3 行）は bash の段と python の段で同じ（LD-87 の (2)。解除の命令・置き場所を書かない。3 行目は外し方の
+        # 文書への案内だけ）
         first = guard.SEAL_LINES[0][len(names.DISPLAY_PREFIX):]
+        self.assertEqual(len(guard.SEAL_LINES), 3)
         self.assertTrue(guard.SEAL_LINES[0].startswith(names.DISPLAY_PREFIX))
         self.assertIn('guard_note "%s"' % first, self.text)
         self.assertIn("printf '%%s\\n' \"%s\" >&2" % guard.SEAL_LINES[1], self.text)
+        self.assertEqual(self.string("GUARD_SEAL_HELP"), guard.SEAL_HELP_LINE)
+        self.assertEqual(guard.SEAL_LINES[2], guard.SEAL_HELP_LINE)
+        body = self.text[self.text.index("\nguard_seal_deny() {"):]
+        body = body[: body.index("\n}\n")]
+        self.assertIn("printf '%s\\n' \"$GUARD_SEAL_HELP\" >&2", body)
+        self.assertIn("references/ops/incident.md", guard.SEAL_HELP_LINE)
         for line in guard.SEAL_LINES:
-            for word in ("window close", "bash \"", "seal.json", "sealed-ended", "削除", "消して"):
+            for word in ("window close", "bash \"", "release", "seal.sh", "seal.json", "sealed-ended", "削除", "消して"):
                 self.assertNotIn(word, line)
+
+    def string(self, name):
+        """guard.sh の「名前='値'」の値"""
+        match = re.search(r"^%s='([^']*)'$" % name, self.text, re.M)
+        self.assertIsNotNone(match, name)
+        return match.group(1)
 
     def test_clear_handoff_lines_agree(self):
         # LD-132 の補い（M-1 の (b)）: /clear の持ち越しの記録で止めたときの理由文（2 行。符号は deny.clear_handoff）は guard.sh の
@@ -368,9 +387,26 @@ class GuardShellConstants(unittest.TestCase):
         bash_line = guard.STOP_LINE % ("$GUARD_NATIVE", "$GUARD_NATIVE", "$GUARD_SID")
         self.assertIn("printf '%%s\\n' \"%s\" >&2" % bash_line, body)
         self.assertIn("（作ると、消すまで次の診断を始められません）", guard.STOP_LINE)
-        # 1 行目（guard_note が表示の文の接頭辞を足す）も python の段の DENY_HEAD・DENY_TAIL と同じ形
+        # 1 行目（guard_note が表示の文の接頭辞を足す）も python の段の DENY_HEAD と、停止ファイルの行を出す止めの末尾 DENY_TAIL_STOP と
+        # 同じ形（この段は判定の失敗だけで止め、停止ファイルの行を常に出す）
         head = guard.DENY_HEAD[len(names.DISPLAY_PREFIX):]
-        self.assertIn('guard_note "%s$1%s"' % (head, guard.DENY_TAIL), body)
+        self.assertIn('guard_note "%s$1%s"' % (head, guard.DENY_TAIL_STOP), body)
+        self.assertNotIn("利用者の操作は要りません", body)
+
+    def test_tidy_and_deadline_constants_agree(self):
+        # 残った記録の片づけ（guard.sh の guard_tidy・seal.sh の seal_tidy）は同じ規則: 診断区間の印の作成と期限の欄・作成からの上限・
+        # pending の期限の欄・対象の実体パスの欄の正規表現と値が同じ。作成からの上限は core/window の WINDOW_MAX_S と同じ
+        seal = read_text(SEAL_SH)
+        for guard_name, seal_name in (("GUARD_RE_CREATED", "SEAL_RE_W_CREATED"), ("GUARD_RE_EXPIRES", "SEAL_RE_W_EXPIRES"),
+                                      ("GUARD_RE_PENDING_AT", "SEAL_RE_PENDING_AT"), ("GUARD_RE_TARGET", "SEAL_RE_TARGET"),
+                                      ("GUARD_WINDOW_MAX_S", "SEAL_WINDOW_MAX_S")):
+            with self.subTest(name=guard_name):
+                guard_value = re.search(r"^%s=('[^']*'|\S+)$" % guard_name, self.text, re.M)
+                seal_value = re.search(r"^%s=('[^']*'|\S+)$" % seal_name, seal, re.M)
+                self.assertIsNotNone(guard_value)
+                self.assertIsNotNone(seal_value)
+                self.assertEqual(guard_value.group(1), seal_value.group(1))
+        self.assertEqual(self.number("GUARD_WINDOW_MAX_S"), window.WINDOW_MAX_S)
 
     def test_clear_handoff_constants(self):
         # LD-132 の補い（M-1 の (b)）: guard.sh が読む持ち越しの記録の置き場所・結ぶ時間（60 秒）・走査で消す古さ（時間の 2 倍）・欄の正規表現は

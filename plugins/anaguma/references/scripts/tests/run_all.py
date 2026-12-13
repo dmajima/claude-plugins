@@ -5,6 +5,12 @@
 # 各回の所要時間・skip の ID と理由・python と claude の版・スナップショットの版を封筒 1 行にして標準出力に出す
 # skip の扱い（LD-63 の (2)）: 資産の欠け（理由に「まだ無い」「まだありません」）は失敗に数える。それ以外（環境による。
 # 先頭が「環境: 」の理由を推奨）は「未実施」として ID と理由を出す（T3-04 の Linux の selftest で埋める）
+# Windows の錨（start_msys_anchor）: Git Bash の /tmp（fstab の usertemp）は、同じ利用者の MSYS の処理がひとつも生きていないときに最初に
+# 起きた処理の環境（TMP・TEMP、無ければ USERPROFILE）で決まり、生きている間はほかの MSYS の処理と共有される。試験は TMP・TEMP を
+# 渡さずに USERPROFILE を一時のホームにして bash を起こすことがあり、それが最初の処理になると /tmp が一時のホームを指し、試験が消した後に
+# 起きる bash が「could not find /tmp, please create!」を標準エラーに出す。そこで、試験を始める前に、この処理と同じ環境の bash を 1 つ
+# 起こして終わりまで生かしておく（標準入力のパイプを閉じると終わる。この処理が異常に終わってもパイプが閉じて終わる）。--no-anchor で
+# 起こさない（錨の無い形を確かめるとき）
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -120,8 +126,51 @@ def _parse(argv):
     parser.add_argument("--selftest", action="store_true")
     parser.add_argument("--run", default=None)
     parser.add_argument("--hooks", default="missing")
+    parser.add_argument("--no-anchor", action="store_true", help="Windows の錨の bash を起こさない")
     parser.add_argument("--worker", action="store_true", help=argparse.SUPPRESS)
     return parser.parse_args(argv)
+
+
+def find_msys_bash(windows=None):
+    """Windows の Git Bash（MSYS の bash）の場所か None。System32 と WindowsApps の bash は WSL を起こすので使わない。Windows でなければ None"""
+    windows = os.name == "nt" if windows is None else windows
+    if not windows:
+        return None
+    folders = [folder for folder in (envpolicy.get("PATH") or "").split(os.pathsep) if folder]
+    folders = [folder for folder in folders if "system32" not in folder.lower() and "windowsapps" not in folder.lower()]
+    folders += [r"C:\Program Files\Git\usr\bin", r"C:\Program Files\Git\bin"]
+    return shutil.which("bash", path=os.pathsep.join(folders))
+
+
+def start_msys_anchor(windows=None):
+    """Windows の錨: この処理と同じ環境の Git Bash を 1 つ起こし、標準入力のパイプを開いたまま生かす（Popen か None）。Git Bash が無い・
+    Windows でない・起こせないときは None（試験はそのまま回る）"""
+    bash = find_msys_bash(windows)
+    if bash is None:
+        return None
+    try:
+        return subprocess.Popen([bash, "-c", "read -r _"], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                cwd=tempfile.gettempdir(), encoding="utf-8", errors="replace")
+    except (OSError, ValueError):
+        return None
+
+
+def stop_msys_anchor(proc):
+    """錨の標準入力を閉じて終わりを待つ（終わらなければ止める）"""
+    if proc is None:
+        return
+    try:
+        proc.stdin.close()
+    except (OSError, ValueError):
+        pass
+    try:
+        proc.wait(timeout=30)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            pass
 
 
 def _hooks_result(value):
@@ -285,6 +334,15 @@ def main(argv=None):
     seed = args.seed if args.seed is not None else random.SystemRandom().randrange(1, 2 ** 31)
     if args.worker:
         return _worker(seed, args.pattern)
+    # 種ごとの worker は親の錨の生きている間に回る（worker は錨を起こさない）
+    anchor = None if args.no_anchor else start_msys_anchor()
+    try:
+        return _main(args, seed)
+    finally:
+        stop_msys_anchor(anchor)
+
+
+def _main(args, seed):
     if not args.selftest:
         runs = []
         for index in range(max(1, args.repeat)):

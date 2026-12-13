@@ -33,8 +33,13 @@ TH_RE_CYGDRIVE='^/cygdrive/([A-Za-z])(/.*)?$'
 # 停止ファイルの行に添える文（送信の恐れのある止めと判定の失敗だけに出す）
 TH_NEW_SESSION_LINE='新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）'
 TH_STOP_NOTE='送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: '
-# 止めたときの 1 行目の末尾（guard.py の DENY_TAIL・guard.sh の guard_deny と同じ。利用者の操作が要らないことを書く）
+# 止めたときの 1 行目の末尾（停止ファイルの行を出さない無害な止め。guard.py の DENY_TAIL と同じ。利用者の操作が要らないことを書く）
 TH_DENY_TAIL='）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）'
+# 停止ファイルの行を出す止め（判定の失敗で止める guard.sh の guard_deny を含む）の 1 行目の末尾（guard.py の DENY_TAIL_STOP と同じ。
+# 対象の文言による誤動作の可能性を書く）
+TH_DENY_TAIL_STOP='）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）'
+# 封印のモードで止めたときの 3 行目（外し方の文書への案内だけ。guard.py の SEAL_HELP_LINE・guard.sh の GUARD_SEAL_HELP と同じ）
+TH_SEAL_HELP='封印が残ったときの外し方は、プラグインの references/ops/incident.md の 4 章にあります（診断中か、診断の後に開いたままのセッションの封印は外さないでください）'
 
 # ---- 場所 ----
 th_self=${BASH_SOURCE[0]}
@@ -639,6 +644,58 @@ th_check hk-s-dot-sid-pending 2 "$TH_NO_SID_MSG" -
 th_bash_input 'rm -rf /'
 th_check hk-s-pending-own-sid 0 - -
 rm -rf -- "$TH_BASE/pending"
+
+# ======== TD: 残った記録の片づけ（guard.sh の guard_tidy。自分の診断区間の印も封印も無いセッションで、期限切れの記録を消す）========
+# ほかのセッションの期限切れの診断区間の印と、期限切れの pending を消す（どちらも判定を変えない記録）。期限の内の記録・版の違う印・読めない
+# 記録・封印は消さない。片づけた後は、一段目が guard.sh を起動しない（CLAUDE_PLUGIN_ROOT を無い場所にしても 0 で終わる）
+th_make_home
+TH_RUNNER=hook
+th_now
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 7200))" "$((TH_NOW - 3600))" "$TH_SID_OTHER"
+th_write_pending "$TH_RUN" "$TH_NONCE" '2020-01-01T00:10:00.000Z'
+th_bash_input 'rm -rf /'
+th_check hk-td-expired 0 - -
+th_result hk-td-expired-marker-removed "$([ -e "$TH_BASE/control/$TH_SID_OTHER/window.json" ] && printf ' 期限切れの印が残った')"
+th_result hk-td-expired-pending-removed "$(for th_f in "$TH_BASE/pending/"*.json; do [ -e "$th_f" ] && printf ' 期限切れの pending が残った'; done)"
+th_result hk-td-no-temp-left "$(for th_f in "$TH_BASE/control/$TH_SID_OTHER/".window.json.tidy.*; do [ -e "$th_f" ] && printf ' 一時の名前の印が残った'; done)"
+th_check hk-td-after-no-guard 0 - - "CLAUDE_PLUGIN_ROOT=$TH_TMP/no-such-plugin"
+# 期限の内の印・期限の内の pending は残す（期限の内の印のセッションは、そのまま診断区間の中）
+th_fresh_window "" "$TH_SID_OTHER"
+th_write_pending "$TH_RUN" "$TH_NONCE"
+th_check hk-td-live 0 - -
+th_result hk-td-live-kept "$([ -f "$TH_BASE/control/$TH_SID_OTHER/window.json" ] || printf ' 期限の内の印が消えた'; th_sha256_text "$TH_NONCE"; [ -f "$TH_BASE/pending/$TH_SUM.json" ] || printf ' 期限の内の pending が消えた')"
+# 版の違う印（期限は過ぎている）・読めない pending・期限の欄の無い pending は消さない（その版のスクリプトと B01 の掃除に任せる）
+rm -rf -- "$TH_BASE/pending"
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 7200))" "$((TH_NOW - 3600))" "$TH_SID_OTHER"
+th_marker=
+IFS= read -r -d '' th_marker <"$TH_BASE/control/$TH_SID_OTHER/window.json"
+printf '%s' "${th_marker//bb.window\/1/bb.window/2}" >"$TH_BASE/control/$TH_SID_OTHER/window.json"
+mkdir -p -- "$TH_BASE/pending"
+printf 'not json\n' >"$TH_BASE/pending/broken.json"
+printf '{"schema":"bb.pending/1","run_id":"%s"}\n' "$TH_RUN" >"$TH_BASE/pending/no-expiry.json"
+th_check hk-td-unknown-kept 0 - -
+th_result hk-td-unknown-kept-files "$([ -f "$TH_BASE/control/$TH_SID_OTHER/window.json" ] || printf ' 版の違う印が消えた'; [ -f "$TH_BASE/pending/broken.json" ] && [ -f "$TH_BASE/pending/no-expiry.json" ] || printf ' 読めない pending が消えた')"
+rm -rf -- "$TH_BASE/pending" "$TH_BASE/control"
+# 封印（ほかのセッションのもの）は時間で消さない。自分の封印のセッションは封印のモードで判定し、片づけない
+th_now
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 7200))" "$((TH_NOW - 3600))" "$TH_SID_OTHER"
+mkdir -p -- "$TH_BASE/control/$TH_SID_OTHER"
+printf '{"created_at":"2020-01-01T00:00:00.000Z","run_id":"%s","schema":"bb.seal/1","session_id":"%s"}\n' "$TH_RUN" "$TH_SID_OTHER" >"$TH_BASE/control/$TH_SID_OTHER/seal.json"
+th_check hk-td-seal-kept 0 - -
+th_result hk-td-seal-kept-file "$([ -f "$TH_BASE/control/$TH_SID_OTHER/seal.json" ] || printf ' 封印が消えた'; [ -e "$TH_BASE/control/$TH_SID_OTHER/window.json" ] && printf ' 期限切れの印が残った')"
+# 片づけの外部の命令（mv・rm）の前に、制御面の印の対象の実体パスの下の bin を PATH から除く（対象の下の偽の rm・mv を動かさない）
+rm -rf -- "$TH_BASE/control"
+mkdir -p -- "$TH_TMP/td-target/bin"
+for th_name in rm mv date; do
+  printf '#!/bin/sh\nprintf "%%s\\n" "%s" >>"%s/td-ran.txt"\nexit 0\n' "$th_name" "$TH_TMP" >"$TH_TMP/td-target/bin/$th_name"
+  chmod +x "$TH_TMP/td-target/bin/$th_name" 2>/dev/null
+done
+th_native "$TH_TMP/td-target"
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 7200))" "$((TH_NOW - 3600))" "$TH_SID_OTHER" "\"$TH_NATIVE\""
+rm -f -- "$TH_TMP/td-ran.txt"
+th_check hk-td-target-excluded 0 - - "PATH=$TH_TMP/td-target/bin:$PATH"
+th_result hk-td-target-excluded-ran "$([ -e "$TH_TMP/td-ran.txt" ] && printf ' 対象の下の命令が動いた'; [ -e "$TH_BASE/control/$TH_SID_OTHER/window.json" ] && printf ' 期限切れの印が残った')"
+rm -rf -- "$TH_BASE/control" "$TH_TMP/td-target"
 
 # ======== C: 診断区間を始める前の自己確認（B02 を止めて canary.json に記録する）========
 th_make_home
@@ -1391,18 +1448,27 @@ if [[ $TH_ENTRY =~ ^([A-Za-z]):/(.*)$ ]]; then
   th_check hk-w-close-msys-entry 0 - -
 fi
 
-# 期限（bash の段の時計を偽の date で動かす。N-1・N は診断区間の中、N+1 は診断区間の外）
+# 期限（bash の段の時計を、guard.sh を読み込んでから今の時刻の関数 guard_now を差し替えて動かす。bash 5 以降の今の時刻は組み込みの
+# EPOCHSECONDS で、PATH の偽の date は使われない。N-1・N は診断区間の中、N+1 は診断区間の外）
 th_now
 TH_EXP=$((TH_NOW + 1000))
 th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$TH_EXP"
 th_input Edit '{"file_path":"x"}'
-th_pycheck hk-w-expiry-n-1 2 '常に止めます' deny.edit_family "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$((TH_EXP - 1))"
-th_pycheck hk-w-expiry-n 2 '常に止めます' deny.edit_family "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$TH_EXP"
-th_check hk-w-expiry-n+1 0 '期限が切れています' - "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$((TH_EXP + 1))"
+TH_RUNNER=guardfn
+TH_FAKE_CLOCK='TH_MUTATE=guard_now() { GUARD_NOW=$TH_FAKE_NOW; }'
+th_pycheck hk-w-expiry-n-1 2 '常に止めます' deny.edit_family "$TH_FAKE_CLOCK" "TH_FAKE_NOW=$((TH_EXP - 1))"
+th_pycheck hk-w-expiry-n 2 '常に止めます' deny.edit_family "$TH_FAKE_CLOCK" "TH_FAKE_NOW=$TH_EXP"
+th_check hk-w-expiry-n+1 0 '期限が切れています' - "$TH_FAKE_CLOCK" "TH_FAKE_NOW=$((TH_EXP + 1))"
 # 作成から 28,800 秒（GUARD_WINDOW_MAX_S）の N・N+1（expires_epoch はその後）
 th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 40000))"
-th_pycheck hk-w-max-age-n 2 '' '' "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$((TH_NOW - 10 + 28800))"
-th_check hk-w-max-age-n+1 0 '期限が切れています' - "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$((TH_NOW - 10 + 28801))"
+th_pycheck hk-w-max-age-n 2 '' '' "$TH_FAKE_CLOCK" "TH_FAKE_NOW=$((TH_NOW - 10 + 28800))"
+th_check hk-w-max-age-n+1 0 '期限が切れています' - "$TH_FAKE_CLOCK" "TH_FAKE_NOW=$((TH_NOW - 10 + 28801))"
+# 期限の判定は date を起動しない（PATH の先頭の偽の date が先の時刻を返しても、期限の内のまま。bash 5 より前の版だけ date を起動する）
+th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$TH_EXP"
+TH_RUNNER=hook
+if [ "${BASH_VERSINFO[0]:-0}" -ge 5 ]; then
+  th_pycheck hk-w-expiry-no-date 2 '常に止めます' deny.edit_family "PATH=$TH_TMP/fakebin:$PATH" "TH_FAKE_NOW=$((TH_EXP + 100))"
+fi
 th_write_window "${TH_PY_NATIVE:-$TH_FAKEPY}" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 28801))" "$TH_EXP"
 th_check hk-w-expiry-max-age 0 '期限が切れています' -
 th_fresh_window
@@ -1747,6 +1813,10 @@ th_write_seal "$TH_RUN"
 th_sealed_rows hk-k-closed
 th_bash_input 'rm -rf /'
 th_check hk-k-closed-nopath 2 "$TH_SEAL_MSG" - PATH=
+# 止めの文は 3 行（3 行目は外し方の文書への案内だけで、外す命令は書かない）
+th_check hk-k-closed-help-line 2 "$TH_SEAL_HELP" -
+th_result hk-k-closed-three-lines "$([ "$TH_ERR" = "anaguma: $TH_SEAL_MSG"$'\n'"$TH_NEW_SESSION_LINE"$'\n'"$TH_SEAL_HELP"$'\n' ] || printf ' 止めの文が 3 行の形でない（%s）' "${TH_ERR:0:300}")"
+th_result hk-k-closed-no-command "$([[ $TH_ERR == *release* || $TH_ERR == *seal.sh* ]] && printf ' 止めの文に外す命令がある')"
 th_input Read '{"file_path":"x"}'
 th_check hk-k-closed-read-nopath 0 - - PATH=
 # rev-impl-tests の Major 3: 封印のモードの B31 の 4 KB の境界（4,095 は通し、4,096・4,097 は止める）と、日本語で埋めた入力（バイトで数える）
@@ -2399,7 +2469,12 @@ th_home_marks() {
   rm -rf -- "$TH_BASE"
   th_now
   case $2 in
-    window | both) th_write_window "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))" ;;
+    window | both)
+      th_write_window "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+      # 作業フォルダの state.json（B01 が作業フォルダと一緒に書く。bb.sh の window close は、作業フォルダがあれば state.json の対象の実体パスを
+      # 読んでから消す。対象が決まる前の null の形）
+      printf '{"run_id":"%s","schema":"bb.state/1","target_realpath":null}\n' "$TH_RUN" >"$TH_BASE/work/$TH_RUN/state.json"
+      ;;
   esac
   case $2 in
     seal | both) th_write_seal "$TH_RUN" ;;
@@ -2527,10 +2602,15 @@ th_now
 th_write_window "$TH_SLOWPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
 th_input Edit '{"file_path":"x"}'
 TH_MAX_S=16
-th_check hk-dl-window 2 'フックの判定が時間内に終わりませんでした' -
+# 締め切りに達した事実は、組み込みの printf で hook.jsonl に 1 行（deny.deadline）残す
+th_check hk-dl-window 2 'フックの判定が時間内に終わりませんでした' deny.deadline
 th_result hk-dl-window-python-left "$(th_slow_left || printf ' 眠る python が終わるまで待った（締め切りで先に終えていない）')"
 th_result hk-dl-window-seconds "$([ "$TH_SECONDS" -ge 3 ] || printf ' 締め切りの前に終わった（%s 秒）' "$TH_SECONDS")"
-th_check hk-dl-window-second-line 2 '診断区間の中で使えるのは bb.sh 経由だけ' -
+th_re_deadline_line='^\{"at":"[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\.000Z","code":"deny\.deadline","command_sha256":null,"decision":"deny","elapsed_ms":[0-9]+,"schema":"bb\.hook/1","tool":"Edit","tool_use_id":"toolu_test"\}$'
+th_result hk-dl-window-log-line "$([[ $TH_LOG_LAST =~ $th_re_deadline_line ]] || printf ' 時間切れの記録の行の形が違う（%s）' "${TH_LOG_LAST:0:300}")"
+# 判定の失敗で止める bash の段の 1 行目の末尾は、対象の文言による誤動作の可能性（停止ファイルの行を出す止め）
+th_check hk-dl-window-second-line 2 "診断区間の中で使えるのは bb.sh 経由だけ${TH_DENY_TAIL_STOP#*経由だけ}" deny.deadline
+th_result hk-dl-window-no-user-ok "$([[ $TH_ERR == *'利用者の操作は要りません'* ]] && printf ' 判定の失敗の止めに「利用者の操作は要りません」がある')"
 # 締め切りで先に終えても、残った python がフックの標準エラーを開いたままにしない（$( ) は書き手が全部閉じるまで待つ）
 th_wait_slow
 th_t0=$SECONDS
@@ -2543,14 +2623,15 @@ th_write_venv_json "$TH_RUN" "$TH_SLOWPY" "$TH_CFG" "$TH_CFG_SUM"
 rm -f -- "$TH_BASE/control/$TH_SID/window.json"
 th_write_pending "$TH_RUN" "$TH_NONCE"
 th_bash_input "$TH_B02"
-th_check hk-dl-canary 0 '' -
+# 時間切れの事実は pass.deadline の 1 行（セッションのフォルダがあるとき）
+th_check hk-dl-canary 0 '' pass.deadline
 th_result hk-dl-canary-record "$([ ! -e "$TH_BASE/control/$TH_SID/canary.json" ] || printf ' canary.json ができた')"
 rm -rf -- "$TH_BASE/pending"
-# PostToolUse（回答の記録）は、締め切りに達したら記録しないで 0
+# PostToolUse（回答の記録）は、締め切りに達したら記録しないで 0（時間切れの事実は post.deadline の 1 行）
 th_write_window "$TH_SLOWPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
 TH_GUARD_ARG=post
 th_input AskUserQuestion '{"questions":[]}'
-th_check hk-dl-post 0 '' -
+th_check hk-dl-post 0 '' post.deadline
 th_result hk-dl-post-nothing "$([ -z "$(ls -A "$TH_BASE/control/$TH_SID/answers" 2>/dev/null)" ] || printf ' 回答の記録ができた'; [ "$TH_SECONDS" -ge 3 ] || printf ' 締め切りの前に終わった（%s 秒）' "$TH_SECONDS")"
 TH_GUARD_ARG=
 # 残りが予算の幅（3 秒）以下なら python を起動しない（環境を書き出す偽の python が呼ばれない）
@@ -2559,7 +2640,7 @@ th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NO
 rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
 th_input Edit '{"file_path":"x"}'
 TH_MAX_S=14
-th_check hk-dl-no-start 2 'フックの判定が時間内に終わりませんでした' - "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
+th_check hk-dl-no-start 2 'フックの判定が時間内に終わりませんでした' deny.deadline "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
 th_result hk-dl-no-start-python "$([ ! -e "$TH_TMP/arg.dump" ] || printf ' python を起動した')"
 # I-3: 壁時計の戻り（経過が負）は締め切り − 1 秒に丸める。進み（経過が締め切りを超える）は起動せずに締め切りの扱い
 TH_DEADLINE=6
@@ -2568,7 +2649,7 @@ th_arg_dump=
 [ -f "$TH_TMP/arg.dump" ] && IFS= read -r -d '' th_arg_dump <"$TH_TMP/arg.dump"
 th_result hk-dl-clock-back-remain "$([[ $th_arg_dump == *'[--remain]'$'\n''[5]'$'\n' ]] || printf ' 残りが 5 でない（%s）' "${th_arg_dump//$'\n'/ }")"
 rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
-th_check hk-dl-clock-forward 2 'フックの判定が時間内に終わりませんでした' - "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump" "TH_SECONDS_SET=100"
+th_check hk-dl-clock-forward 2 'フックの判定が時間内に終わりませんでした' deny.deadline "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump" "TH_SECONDS_SET=100"
 th_result hk-dl-clock-forward-python "$([ ! -e "$TH_TMP/arg.dump" ] || printf ' python を起動した')"
 th_x_out=$("$BASH" -c '
   source "$1" --source-only || exit 99
@@ -2681,12 +2762,18 @@ th_trap_hit() {
   th_result "$1" "$([ -z "$hit" ] || printf ' 作業ディレクトリの下か相対の PATH の命令が動いた（%s）' "${hit% }")"
 }
 th_spy_called() {
-  # $1 行の ID  $2 命令の名前。見張りの包み（ホームの下の bin）の $2 が呼ばれていれば成功。記録は消す
-  local log=
+  # $1 行の ID  残り: 命令の名前（どれか 1 つ）。見張りの包み（ホームの下の bin）のどれかが呼ばれていれば成功。記録は消す
+  local id=$1 log= name hit=
+  shift
   [ -f "$TH_M1_SPY_LOG" ] && log=$(tr '\n' ' ' <"$TH_M1_SPY_LOG")
   rm -f -- "$TH_M1_SPY_LOG"
   TH_ERR=
-  th_result "$1" "$(case " $log" in *" $2 "*) ;; *) printf ' ホームの下の bin の %s が呼ばれない（ホームの下の項目を除いた。呼ばれた包み: %s）' "$2" "${log% }" ;; esac)"
+  for name in "$@"; do
+    case " $log" in
+      *" $name "*) hit=1 ;;
+    esac
+  done
+  th_result "$id" "$([ -n "$hit" ] || printf ' ホームの下の bin の %s が呼ばれない（ホームの下の項目を除いた。呼ばれた包み: %s）' "$*" "${log% }")"
 }
 th_drive_spelling() {
   # $1 端末の綴り（ドライブ文字と :/ で始まる形）。MSYS は / と小文字のドライブ文字、Cygwin は /cygdrive/ と小文字のドライブ文字で始まる
@@ -2844,8 +2931,8 @@ TH_CMD=$TH_CMD_PRE
 # なるので、見張りの bin はドライブの綴りで PATH に置き、入り口の作業ディレクトリもドライブの綴りで移る（端末の PWD の綴りとホームの綴りが
 # そろう形）
 th_m1_spy_rows() {
-  # $1 行の ID の頭  $2 home か root。診断区間の中の PreToolUse（Write。記録した python は環境を書き出す偽物）と SessionEnd を起こし、date と mv の
-  # 見張りの包みが呼ばれることを確かめる
+  # $1 行の ID の頭  $2 home か root。診断区間の中の PreToolUse（Write。記録した python は環境を書き出す偽物）と SessionEnd を起こし、記録した
+  # python の確かめの sha256sum（無い OS は shasum）と mv の見張りの包みが呼ばれることを確かめる（期限の判定は date を起動しない。bash 5 以降）
   local id=$1 spy cwd place where
   th_make_home
   th_make_spies "$TH_TMP/home$TH_HOME_N/bin"
@@ -2875,7 +2962,7 @@ th_m1_spy_rows() {
   th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
   th_input Write '{"file_path":"x","content":"y"}' "$TH_SID" "$where"
   th_check "$id-window" 0 - - "PATH=$spy:$PATH" "CLAUDE_PROJECT_DIR=$place" "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump"
-  th_spy_called "$id-window-spy" date
+  th_spy_called "$id-window-spy" sha256sum shasum
   th_write_seal "$TH_RUN"
   TH_CMD=$TH_CMD_END
   th_m1_session SessionEnd ',"reason":"prompt_input_exit"' "$where"

@@ -5,7 +5,7 @@
 #   -p の bash は、環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（この段を乗っ取らせない）
 #   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない）。PostToolUse（AskUserQuestion）の段は
 #   第 1 引数が post で、診断区間の中にあるときだけ guard.py --phase answer に回答を記録させる（常に 0）
-# - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
+# - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行。封印のモードは 3 行）だけ。標準出力には何も出さない
 # - 診断区間の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して診断区間を始める）
 # - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める
@@ -16,6 +16,11 @@
 #   決められなければ結ぶ）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い記録も結ぶ）があれば
 #   止める（deny.clear_handoff。2 行の固定の文）。メインのモデルの呼び出しは止めない。走査では、120 秒より古い、読める
 #   通常のファイルの記録を消す（読めない記録は消さない。移すのは seal.sh）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS（guard_now）
+# - 残った記録の片づけ（guard_tidy）: 自分の診断区間の印も封印も無いセッションでは、ほかのセッションの期限切れの診断区間の印と、期限切れの
+#   pending を消す（どちらも残っていても判定を変えない記録。消すと、一段目がこの段を起動しなくなる）。印は同じフォルダの一時の名前へ
+#   移してから読み直し、期限切れのままのときだけ消す（その間に書き直された期限の内の印は戻す）。読めない記録・封印・sealed-ended は
+#   消さない（封印は時間で外さない。外すのは利用者が端末で打つ seal.sh release）。外部の命令（date・mv・rm）の前に、制御面の診断区間の印の
+#   対象の実体パス（target_realpath）も PATH から除く（guard_tidy_ready）
 # - PATH: guard_main が入力の先頭を読んだ後、最初の外部の命令より前に、PATH から空と
 #   相対の項目と、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（guard_safe_path。作業ディレクトリ〔対象の
 #   リポジトリのこともある〕とその下の bin などに置かれた date・rm・sha256sum などを動かさない。根〔/・ドライブの根〕は除く場所にしない。
@@ -23,7 +28,8 @@
 #   足して整え直す（guard_target_path。作業ディレクトリの外にある対象の下の有効にした venv の bin などを動かさない）
 # - 封印のモード（自分の封印があり、診断区間の外にある）: bash の段だけで判定する（B31 の後は記録した
 #   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める。"agent_id" の鍵の形がある
-#   入力（診断区間を終えた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める
+#   入力（診断区間を終えた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める。止めの文は 3 行で、3 行目は
+#   外し方の文書（incident.md の 4 章）への案内だけ（命令は書かない）
 # - 進捗の道具（mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up）: フックの環境の
 #   CLAUDE_CODE_ENTRYPOINT が GUARD_PROGRESS_ENTRYPOINTS（claude-desktop）のどれかと完全に同じときだけ、診断区間の中は高速経路で、封印のモードでも
 #   通す。ほかの面では、診断区間の中は python の段が許可の一覧の外として止め（deny.not_allowed）、封印のモードは止める（同じ名前の別の MCP の
@@ -35,7 +41,8 @@
 #   だけ。高速許可のほかの道具も、"agent_id" の鍵の形がある入力と全体が先頭 4 KB に収まらない入力は、印の期限の内と確かめてから通す
 #   （期限切れの印と封印のときは封印のモードで止める）。それ以外は、印に記録した python を確かめてから guard.py --phase window に
 #   入力の全体（読んだ先頭と残り）を渡す
-# - 止めたときの理由文に許可形の命令を書かない
+# - 止めたときの理由文に許可形の命令を書かない。この段が止めるのは判定の失敗だけで、停止ファイルの行を出すので、1 行目の末尾は
+#   「対象の文言による誤動作の可能性があります」（guard.py の DENY_TAIL_STOP と同じ）
 # - ホーム（bb.sh・hooks.json の一段目・seal.sh と同じ規則。guard_home）: OSTYPE が msys か cygwin の
 #   とき、ホームは USERPROFILE だけ（HOME の値は使わない）。USERPROFILE が空かフォルダとして無ければ、ホームを確かめられないとして
 #   印を探さずに 0 で通す。ほかの OSTYPE は HOME のまま（空なら同じく 0）
@@ -46,7 +53,8 @@
 #   見張る（sleep の子が USR1 を送る）。締め切りに達したら python の終わりを待たず、kill の成否によらず、診断区間の中と封印のモードは
 #   2、canary の段は 0、PostToolUse は記録せずに 0 で終える。残り（秒）を python に渡し、python はそれより 3 秒短い予算で書き込みを
 #   止める。2 で終える段の python の標準エラーは一時ファイルに受けてから写す（残った python がフックの標準エラーを開いたままに
-#   しないため）
+#   しないため）。締め切りに達した事実は、組み込みの printf で control/{sid}/hook.jsonl に 1 行（診断区間の中は deny.deadline、canary の段は
+#   pass.deadline、PostToolUse は post.deadline）残す（guard_deadline_log。セッションのフォルダが無い・記録がリンクのときは書かない）
 # - シェルの鍵の一覧（window-allowlist.json の command_tools と同じ値）: 診断区間の中の B32 と封印のモードの B31 を bash の段で
 #   通すのは、入力の全体が先頭 4 KB に収まり（GUARD_COMPLETE）、tool_input の直下の鍵がその道具の input_keys の中だけで、道具が
 #   シェルの道具（Bash・PowerShell）のときだけ
@@ -96,6 +104,9 @@ GUARD_CLEAR_KEEP_S=120
 # PATH から項目がすべて除かれたときの値（空の PATH は作業ディレクトリを探すので使わない。seal.sh の SEAL_PATH_NONE と
 # 同じ）
 GUARD_PATH_NONE=/dev/null
+# 封印のモードで止めたときの 3 行目（外し方の文書への案内だけ。命令・置き場所は書かない。guard.py の SEAL_HELP_LINE と同じ。試験で一致を
+# 確かめる）
+GUARD_SEAL_HELP='封印が残ったときの外し方は、プラグインの references/ops/incident.md の 4 章にあります（診断中か、診断の後に開いたままのセッションの封印は外さないでください）'
 
 # ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は core/schema の名前の形と同じ）----
 GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
@@ -135,6 +146,12 @@ GUARD_RE_CLEAR_KEY='"cwd_key":"([^"\\]+)"'
 GUARD_RE_CLEAR_EPOCH='"epoch":(0|[1-9][0-9]{0,11})[,}]'
 # 持ち越しの記録のプロジェクトの鍵（欄の無い古い形の記録は ? として扱う。seal.sh の SEAL_RE_REC_PROJ と同じ）
 GUARD_RE_CLEAR_PROJ='"project_key":"([^"\\]+)"'
+# pending の期限（core/window の PENDING の expires_at。秒より下は読まない〔切り捨てた秒より後なら期限切れ〕。seal.sh の SEAL_RE_PENDING_AT と同じ）
+GUARD_RE_PENDING_AT='"expires_at":"([0-9]{4})-([0-9]{2})-([0-9]{2})T([0-9]{2}):([0-9]{2}):([0-9]{2})(\.[0-9]{1,6})?Z"'
+# 時間切れの記録の tool_use_id（この形で 256 文字までのときだけ書く。ほかは null。正規表現の繰り返しの回数の上限〔255〕を超える
+# 指定は書けないので、長さは別に確かめる）
+GUARD_RE_TOOL_USE_ID='"tool_use_id"[[:space:]]*:[[:space:]]*"([A-Za-z0-9_-]+)"'
+GUARD_TOOL_USE_ID_MAX=256
 # 入力の骨組み（guard_skeleton。封印のモードの AskUserQuestion と session_id の深さ）を作る部品。逃がしを 1 文字の印にした後の
 # 1 つの文字列（後ろに : が続けば鍵）と、文字列の外の 1 かたまり
 GUARD_RE_SK_STR='^"([^"]*)"([[:space:]]*:)?'
@@ -189,6 +206,11 @@ GUARD_SKIPS=()
 GUARD_CLEAR_KEY='?'
 GUARD_CLEAR_PROJ='?'
 GUARD_CLEAR_OLD=()
+# python の段の名前（window・canary・answer。時間切れの記録の符号を決める。guard_run_python が入れる）
+GUARD_PHASE=
+# 残った記録の片づけ（guard_tidy）で読んだ診断区間の印の対象の実体パスと、外部の命令の前の確かめを済ませたか（guard_tidy_ready）
+GUARD_TIDY_TARGETS=()
+GUARD_TIDY_READY=
 
 guard_note() {
   printf '%s: %s\n' "$GUARD_PLUGIN_NAME" "$1" >&2
@@ -220,8 +242,8 @@ guard_native() {
 guard_deny() {
   # $1 理由（短い説明）。固定の文と停止ファイルの場所を添えて、終了コード 2 で止める（許可形の命令は書かない）。
   # この段が止めるのは判定の失敗（締め切り・部品を起動できない・入力の NUL など）だけなので、停止ファイルの行を常に出す
-  # （1 行目の末尾は guard.py の DENY_TAIL、2 行目は STOP_LINE と同じ形）
-  guard_note "診断区間の中なので止めました（$1）。診断区間の中で使えるのは bb.sh 経由だけです（利用者の操作は要りません。診断を続けられないときは、理由を示して止まります）"
+  # （1 行目の末尾は、停止ファイルの行を出す止めの guard.py の DENY_TAIL_STOP、2 行目は STOP_LINE と同じ形）
+  guard_note "診断区間の中なので止めました（$1）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）"
   guard_native "$GUARD_BASE"
   printf '%s\n' "送信を止めたいときだけ、停止ファイルを作ってください（作ると、消すまで次の診断を始められません）: $GUARD_NATIVE/control/STOP（このセッションだけなら $GUARD_NATIVE/control/$GUARD_SID/STOP）" >&2
   exit 2
@@ -372,9 +394,66 @@ guard_watch() {
   GUARD_WATCH=$!
 }
 
+guard_iso_of() {
+  # $1 時刻（秒。0 以上の整数）を UTC の YYYY-MM-DDTHH:MM:SS.000Z（core/jsonio の iso_utc と同じ形）にして GUARD_ISO に入れる。
+  # 組み込みの算術と printf -v だけ（外部の命令を起動しない。日の数から暦の日付を求める）
+  local s=$1 days sod z era doe yoe y doy mp d m
+  days=$((s / 86400))
+  sod=$((s % 86400))
+  z=$((days + 719468))
+  era=$((z / 146097))
+  doe=$((z - era * 146097))
+  yoe=$(((doe - doe / 1460 + doe / 36524 - doe / 146096) / 365))
+  y=$((yoe + era * 400))
+  doy=$((doe - (365 * yoe + yoe / 4 - yoe / 100)))
+  mp=$(((5 * doy + 2) / 153))
+  d=$((doy - (153 * mp + 2) / 5 + 1))
+  if [ "$mp" -lt 10 ]; then
+    m=$((mp + 3))
+  else
+    m=$((mp - 9))
+  fi
+  [ "$m" -le 2 ] && y=$((y + 1))
+  printf -v GUARD_ISO '%04d-%02d-%02dT%02d:%02d:%02d.000Z' "$y" "$m" "$d" "$((sod / 3600))" "$((sod % 3600 / 60))" "$((sod % 60))"
+}
+
+guard_deadline_log() {
+  # 締め切りに達した事実を、自分のセッションの hook.jsonl に 1 行（bb.hook/1。core/schema の HOOK_LINE の形）で残す。符号は段で決める
+  # （window は deny.deadline、canary は pass.deadline、answer は post.deadline）。書くのは組み込みの printf だけ。セッションのフォルダが
+  # リンクでないフォルダで、記録が無いかリンクでない通常のファイルのときだけ書く。今の時刻を読めないとき（bash 5 より前の版で date を
+  # 起動できないなど）は書かない。tool_use_id は英数字と _ と - だけの形のときだけ入れる（ほかは null）。elapsed_ms は guard.sh の起動から
+  # の経過（1 秒の粒度）
+  local dir="$GUARD_BASE/control/$GUARD_SID" file code decision tool use=null
+  case $GUARD_PHASE in
+    window) code=deny.deadline decision=deny ;;
+    canary) code=pass.deadline decision=pass ;;
+    answer) code=post.deadline decision=post ;;
+    *) return 0 ;;
+  esac
+  [ -n "$GUARD_BASE" ] && [ -n "$GUARD_SID" ] || return 0
+  file="$dir/hook.jsonl"
+  guard_plain_dir "$dir" || return 0
+  if [ -e "$file" ] || [ -L "$file" ]; then
+    [ -f "$file" ] && [ ! -L "$file" ] || return 0
+  fi
+  guard_now
+  [ -n "$GUARD_NOW" ] || return 0
+  guard_iso_of "$GUARD_NOW"
+  [ -n "$GUARD_TOOL" ] || guard_head_tool
+  tool=${GUARD_TOOL:-?}
+  if [[ $GUARD_HEAD != *'"tool_use_id"'*'"tool_use_id"'* ]] && [[ $GUARD_HEAD =~ $GUARD_RE_TOOL_USE_ID ]] &&
+    [ "${#BASH_REMATCH[1]}" -le "$GUARD_TOOL_USE_ID_MAX" ]; then
+    use="\"${BASH_REMATCH[1]}\""
+  fi
+  { printf '{"at":"%s","code":"%s","command_sha256":null,"decision":"%s","elapsed_ms":%s,"schema":"bb.hook/1","tool":"%s","tool_use_id":%s}\n' \
+    "$GUARD_ISO" "$code" "$decision" "$((SECONDS * 1000))" "$tool" "$use" >>"$file"; } 2>/dev/null
+  return 0
+}
+
 guard_deadline_exit() {
-  # 締め切りに達した。GUARD_DEADLINE_EXIT が 2 の段（診断区間の中・封印のモード・診断区間を始める段）は 2 行の理由文で 2、ほか（canary・
-  # PostToolUse）は 0 で終える
+  # 締め切りに達した。事実を hook.jsonl に 1 行残してから（guard_deadline_log）、GUARD_DEADLINE_EXIT が 2 の段（診断区間の中・封印のモード・
+  # 診断区間を始める段）は 2 行の理由文で 2、ほか（canary・PostToolUse）は 0 で終える
+  guard_deadline_log
   if [ "$GUARD_DEADLINE_EXIT" = 2 ]; then
     guard_deny "フックの判定が時間内に終わりませんでした"
   fi
@@ -405,6 +484,7 @@ guard_run_python() {
   # 新しいフォルダの中に作り、作った後にリンクでない通常のファイル（FIFO でない）であることを確かめる
   local errf= tmpd content rc
   GUARD_ERRF=
+  GUARD_PHASE=$2
   GUARD_DEADLINE_EXIT=${3:-0}
   guard_remaining "${4:-$GUARD_DEADLINE_S}" || guard_deadline_exit
   guard_scrub_env
@@ -491,8 +571,9 @@ guard_before_window() {
   cfg=${BASH_REMATCH[1]}
   [[ $GUARD_CONTENT =~ $GUARD_RE_SHA ]] || exit 0
   sha=${BASH_REMATCH[1]}
-  # ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない（記録せずに 0）
-  guard_launch_ok || exit 0
+  # ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下にあって同じでないなら、何も起動しない（記録せずに 0）。
+  # 起動する前に、制御面の診断区間の印の対象の実体パスも PATH から除く（guard_tidy_ready）
+  guard_tidy_ready || exit 0
   guard_python_ok "$py" "$cfg" "$sha" || exit 0
   guard_locate || exit 0
   guard_run_python "$py" canary 0
@@ -621,9 +702,10 @@ guard_seal_present() {
 }
 
 guard_seal_deny() {
-  # 封印のモードで止めたときの 2 行の固定の文（解除の方法・命令は書かない）
+  # 封印のモードで止めたときの 3 行の固定の文（解除の命令・置き場所は書かない。3 行目は外し方の文書への案内だけ）
   guard_note "診断の後のセッションのため止めました（封印）"
   printf '%s\n' "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）" >&2
+  printf '%s\n' "$GUARD_SEAL_HELP" >&2
   exit 2
 }
 
@@ -914,7 +996,8 @@ guard_clear_handoff() {
   # リンク・通常のファイルでない・読めない・時刻の無い記録と、置き場所（clear-handoff・ended）がリンクのときの記録は結ぶ（消さない。broken へ
   # 移すのは seal.sh）。今の時刻を読めないときは時間の内として結ぶ。メインのモデルの呼び出し（agent_id の無い、先頭に収まる入力）は止めない。
   # 走査では、時間の 2 倍（GUARD_CLEAR_KEEP_S 秒）より古い、読める通常のファイルの記録を 1 回の rm で消す（一段目の起動が続かないように）。
-  # 外部の命令（date・rm）は guard_launch_ok の後だけ起動する。止めなければ 0 で戻る
+  # 外部の命令（date・rm）は guard_launch_ok の後だけ起動し、その前に印の対象の実体パスも PATH から除く（guard_tidy_ready）。止めなければ
+  # 0 で戻る
   local dir="$GUARD_BASE/$GUARD_CLEAR_DIR/ended" rec content found= want= hit= now= linked= epoch d key proj
   for rec in "$dir"/*.json; do
     if [ -e "$rec" ] || [ -L "$rec" ]; then
@@ -926,9 +1009,12 @@ guard_clear_handoff() {
   if [ -z "$GUARD_COMPLETE" ] || guard_agent_key; then
     want=1
   fi
+  # bash 5 より前の版の今の時刻は date を起動するので、先に印の対象の実体パスも PATH から除く（guard_tidy_ready）
   if guard_launch_ok; then
-    guard_now
-    now=$GUARD_NOW
+    if [ "${BASH_VERSINFO[0]:-0}" -ge 5 ] || guard_tidy_ready; then
+      guard_now
+      now=$GUARD_NOW
+    fi
   fi
   # メインのモデルの呼び出しで時刻も読めなければ、何もしない（止めず、消さない）
   [ -n "$want" ] || [ -n "$now" ] || return 0
@@ -978,11 +1064,164 @@ guard_clear_handoff() {
       hit=1
     fi
   done
-  if [ "${#GUARD_CLEAR_OLD[@]}" -gt 0 ]; then
+  if [ "${#GUARD_CLEAR_OLD[@]}" -gt 0 ] && guard_tidy_ready; then
     rm -f -- "${GUARD_CLEAR_OLD[@]}" 2>/dev/null
   fi
   if [ -n "$want" ] && [ -n "$hit" ]; then
     guard_clear_deny
+  fi
+  return 0
+}
+
+guard_tidy_ready() {
+  # 片づけ（guard_tidy）・/clear の持ち越しの段・診断区間を始める前の段で、最初の外部の命令（date・mv・rm・sha256sum・python）の前に
+  # 1 回だけ: ホームの露出を確かめ（guard_launch_ok。外部の命令の前に環境から bb.sh と同じ集合を消す）、guard_tidy が制御面の診断区間の印
+  # から読んだ対象の実体パスを PATH から除く（guard_safe_path。PATH は guard_main で作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下を
+  # 除いてあるので、ここでは対象の場所だけを渡す。除くだけなので重ねても弱まらない）。起動してよければ 0
+  [ -n "$GUARD_TIDY_READY" ] && return 0
+  guard_launch_ok || return 1
+  if [ "${#GUARD_TIDY_TARGETS[@]}" -gt 0 ]; then
+    guard_safe_path "${GUARD_TIDY_TARGETS[@]}"
+  fi
+  GUARD_TIDY_READY=1
+  return 0
+}
+
+guard_epoch_of() {
+  # $1〜$6 UTC の年・月・日・時・分・秒（10 進の数字の並び。先頭の 0 を含む）を時刻（秒）にして GUARD_EPOCH に入れる（組み込みの算術だけ。
+  # 暦の日付から日の数を求める）。値の範囲が違えば 1
+  local y=$((10#$1)) m=$((10#$2)) d=$((10#$3)) h=$((10#$4)) mi=$((10#$5)) s=$((10#$6)) mp era yoe doy doe
+  GUARD_EPOCH=
+  if [ "$y" -lt 1970 ] || [ "$m" -lt 1 ] || [ "$m" -gt 12 ] || [ "$d" -lt 1 ] || [ "$d" -gt 31 ] || [ "$h" -gt 23 ] || [ "$mi" -gt 59 ] ||
+    [ "$s" -gt 60 ]; then
+    return 1
+  fi
+  if [ "$m" -gt 2 ]; then
+    mp=$((m - 3))
+  else
+    mp=$((m + 9))
+    y=$((y - 1))
+  fi
+  era=$((y / 400))
+  yoe=$((y - era * 400))
+  doy=$(((153 * mp + 2) / 5 + d - 1))
+  doe=$((yoe * 365 + yoe / 4 - yoe / 100 + doy))
+  GUARD_EPOCH=$(((era * 146097 + doe - 719468) * 86400 + h * 3600 + mi * 60 + s))
+  return 0
+}
+
+guard_tidy_marker() {
+  # $1 期限切れと読んだほかのセッションの診断区間の印。同じフォルダの一時の名前（「.」で始まり、一段目と python の走査に掛からない）へ
+  # 移してから読み直し、期限切れのままなら消す。読み直した印が期限の内か読めない（読む間に書き直された印）なら、元の場所が空いているとき
+  # だけ戻す。元の場所に新しい印があれば、移した古い印を消す（新しい印を残す）。戻せなければ一時の名前のまま残す（印を消さない側）
+  local m=$1 tmp content
+  tmp="${m%/window.json}/.window.json.tidy.$$.$RANDOM"
+  if [ -e "$tmp" ] || [ -L "$tmp" ]; then
+    return 0
+  fi
+  mv -f -- "$m" "$tmp" 2>/dev/null || return 0
+  content=
+  if [ -f "$tmp" ] && [ ! -L "$tmp" ]; then
+    IFS= read -r -d '' -n "$GUARD_FILE_MAX" content 2>/dev/null <"$tmp"
+  fi
+  if guard_tidy_marker_dead "$content"; then
+    rm -f -- "$tmp" 2>/dev/null
+    return 0
+  fi
+  if [ ! -e "$m" ] && [ ! -L "$m" ]; then
+    mv -f -- "$tmp" "$m" 2>/dev/null
+    return 0
+  fi
+  rm -f -- "$tmp" 2>/dev/null
+  return 0
+}
+
+guard_marker_deadline_of() {
+  # $1 診断区間の印の中身。今の版の印（bb.window/1）で、作成と期限の欄が読めれば、期限（guard_window_deadline）を GUARD_DEADLINE に入れて 0。
+  # 版の違う印・欄の読めない印は 1（片づけない。版の違う記録は、その版のスクリプトに任せる）
+  local created
+  [[ $1 == *'"schema":"bb.window/1"'* ]] || return 1
+  [[ $1 =~ $GUARD_RE_CREATED ]] || return 1
+  created=${BASH_REMATCH[1]}
+  [[ $1 =~ $GUARD_RE_EXPIRES ]] || return 1
+  guard_window_deadline "$created" "${BASH_REMATCH[1]}"
+}
+
+guard_tidy_marker_dead() {
+  # $1 診断区間の印の中身。guard_marker_deadline_of で期限が読め、今（GUARD_NOW）が期限を過ぎていれば 0
+  [ -n "$GUARD_NOW" ] || return 1
+  guard_marker_deadline_of "$1" || return 1
+  [ "$GUARD_NOW" -gt "$GUARD_DEADLINE" ]
+}
+
+guard_tidy() {
+  # 自分の診断区間の印も封印も無いセッション（guard_main が確かめてから呼ぶ。PreToolUse だけ）で、残っていても判定を変えない記録を
+  # 片づける（消すと一段目がこの段を起動しなくなる。seal.sh の seal_tidy と同じ規則）:
+  # - ほかのセッションの期限切れの診断区間の印（control/*/window.json。フォルダがリンクでなく、印がリンクでない通常のファイルで、今の版の
+  #   形〔bb.window/1〕の作成と期限の欄が読め、期限〔expires_epoch と作成 + 28,800 秒の早いほう〕を過ぎたもの）。期限切れの印は、その
+  #   セッションでも診断区間の外として扱われ（封印があれば封印のモード。封印は別の記録で、ここでは触れない）、python の段の B01 の掃除
+  #   （core/window の sweep）も消す記録。消し方は guard_tidy_marker（移してから読み直す）
+  # - 期限切れの pending（pending/*.json。リンクでない通常のファイルで、bb.pending/1 の expires_at が読め、切り捨てた秒より今が後のもの）
+  # 読めない記録・版の違う記録・封印・sealed-ended・再開した印は消さない。今の時刻を読めなければ何もしない。読みは組み込みだけで、
+  # 外部の命令（mv・rm、bash 5 より前の版の date）は、消すものがあるときだけ guard_tidy_ready の後に起動する。印の対象の実体パスは、期限の
+  # 内の印のものも GUARD_TIDY_TARGETS に集める（この段とこの後の段の外部の命令の前に PATH から除く）
+  local m p dir item content value s=$'\001'
+  local -a markers=() pendings=() dead_markers=() dead_pendings=()
+  GUARD_TIDY_TARGETS=()
+  for m in "$GUARD_BASE"/control/*/window.json; do
+    [ -f "$m" ] && [ ! -L "$m" ] || continue
+    dir=${m%/window.json}
+    [ "${dir##*/}" != "$GUARD_SID" ] || continue
+    guard_plain_dir "$dir" || continue
+    content=
+    IFS= read -r -d '' -n "$GUARD_FILE_MAX" content 2>/dev/null <"$m"
+    if [[ $content =~ $GUARD_RE_TARGET ]]; then
+      value=${BASH_REMATCH[1]}
+      value=${value//\\\\/$s}
+      value=${value//\\\//\/}
+      case $value in
+        *\\*) ;;
+        ?*) GUARD_TIDY_TARGETS[${#GUARD_TIDY_TARGETS[@]}]=${value//$s/\\} ;;
+      esac
+    fi
+    if guard_marker_deadline_of "$content"; then
+      markers[${#markers[@]}]="$GUARD_DEADLINE:$m"
+    fi
+  done
+  for p in "$GUARD_BASE"/pending/*.json; do
+    [ -f "$p" ] && [ ! -L "$p" ] || continue
+    content=
+    IFS= read -r -d '' -n "$GUARD_FILE_MAX" content 2>/dev/null <"$p"
+    [[ $content == *'"schema":"bb.pending/1"'* ]] || continue
+    [[ $content != *'"expires_at"'*'"expires_at"'* ]] || continue
+    [[ $content =~ $GUARD_RE_PENDING_AT ]] || continue
+    guard_epoch_of "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}" "${BASH_REMATCH[3]}" "${BASH_REMATCH[4]}" "${BASH_REMATCH[5]}" "${BASH_REMATCH[6]}" || continue
+    pendings[${#pendings[@]}]="$GUARD_EPOCH:$p"
+  done
+  [ "${#markers[@]}" -gt 0 ] || [ "${#pendings[@]}" -gt 0 ] || return 0
+  # 今の時刻（bash 5 より前の版は date を起動するので、先に外部の命令の前の確かめを済ませる）
+  if [ "${BASH_VERSINFO[0]:-0}" -lt 5 ]; then
+    guard_tidy_ready || return 0
+  fi
+  guard_now
+  [ -n "$GUARD_NOW" ] || return 0
+  for item in "${markers[@]}"; do
+    if [ "$GUARD_NOW" -gt "${item%%:*}" ]; then
+      dead_markers[${#dead_markers[@]}]=${item#*:}
+    fi
+  done
+  for item in "${pendings[@]}"; do
+    if [ "$GUARD_NOW" -gt "${item%%:*}" ]; then
+      dead_pendings[${#dead_pendings[@]}]=${item#*:}
+    fi
+  done
+  [ "${#dead_markers[@]}" -gt 0 ] || [ "${#dead_pendings[@]}" -gt 0 ] || return 0
+  guard_tidy_ready || return 0
+  for m in "${dead_markers[@]}"; do
+    guard_tidy_marker "$m"
+  done
+  if [ "${#dead_pendings[@]}" -gt 0 ]; then
+    rm -f -- "${dead_pendings[@]}" 2>/dev/null
   fi
   return 0
 }
@@ -1215,20 +1454,27 @@ guard_marker_fields() {
 
 guard_marker_expired() {
   # 読んだ印の期限（expires_epoch と作成 + 28,800 秒の早いほう）を過ぎていれば 0。時刻が読めなければ 1（python の段に任せる）。
-  # 期限の内と確かめられたときだけ GUARD_M_LIVE を 1 にする（時刻が読めないときは空）
-  local now deadline
+  # 期限の内と確かめられたときだけ GUARD_M_LIVE を 1 にする（時刻が読めないときは空）。今の時刻は guard_now（bash 5 以降は組み込みの
+  # EPOCHSECONDS で、外部の命令を起動しない。呼ぶのは guard_launch_ok の後）
+  local deadline
   GUARD_M_LIVE=
-  now=$(date -u +%s 2>/dev/null) || now=
-  [[ $now =~ $GUARD_RE_EPOCH ]] || return 1
-  deadline=$GUARD_M_EXPIRES
-  if [ $((GUARD_M_CREATED + GUARD_WINDOW_MAX_S)) -lt "$deadline" ]; then
-    deadline=$((GUARD_M_CREATED + GUARD_WINDOW_MAX_S))
-  fi
-  if [ "$now" -gt "$deadline" ]; then
+  guard_now
+  [ -n "$GUARD_NOW" ] || return 1
+  guard_window_deadline "$GUARD_M_CREATED" "$GUARD_M_EXPIRES"
+  deadline=$GUARD_DEADLINE
+  if [ "$GUARD_NOW" -gt "$deadline" ]; then
     return 0
   fi
   GUARD_M_LIVE=1
   return 1
+}
+
+guard_window_deadline() {
+  # $1 created_epoch  $2 expires_epoch。診断区間の印の期限（expires_epoch と作成 + GUARD_WINDOW_MAX_S 秒の早いほう）を GUARD_DEADLINE に入れる
+  GUARD_DEADLINE=$2
+  if [ $(($1 + GUARD_WINDOW_MAX_S)) -lt "$GUARD_DEADLINE" ]; then
+    GUARD_DEADLINE=$(($1 + GUARD_WINDOW_MAX_S))
+  fi
 }
 
 guard_in_window() {
@@ -1445,8 +1691,11 @@ guard_safe_path() {
   # 見つけない）。根は除く場所にしない（guard_skip_add）。引数の場所は、子のシェルで cd した後の PWD（論理と物理の 2 通り。物理はシンボリック
   # リンク・macOS の /tmp と /private/tmp・綴りの中の .. を解いたもの。MSYS・Cygwin の PATH の項目は、端末の PATH を mount の表で変えた綴り
   # 〔%TEMP% の下は /tmp/...、Git の置き場所の下は /usr/...〕なので、その綴りにもなる。MSYS では pwd -W の C:/... の綴りも）をすべての OS で
-  # 足して比べる（cwd は変えない。外部の命令を起動しない）。比べた綴りは GUARD_SKIPS に残る。項目が残らなければ GUARD_PATH_NONE にする
-  local item out= skip keep IFS=:
+  # 足して比べる（cwd は変えない。外部の命令を起動しない）。比べた綴りは GUARD_SKIPS に残る。項目が残らなければ GUARD_PATH_NONE にする。
+  # 子のシェルは、同じ場所の綴り（guard_under で互いに下にある綴り。区切り・MSYS のドライブの綴り・Windows と macOS の大文字小文字を
+  # そろえたもの）ごとに 1 回だけ起こし、その 1 回の $(…) で論理・物理・MSYS の pwd -W の綴りをまとめて受け取る（guard_cd_spellings）
+  local item out= skip keep seen IFS=:
+  local -a uniq=()
   GUARD_SKIPS=()
   for skip in "$@"; do
     guard_skip_add "$skip"
@@ -1458,12 +1707,13 @@ guard_safe_path() {
       /* | [A-Za-z]:/*) ;;
       *) continue ;;
     esac
-    item=$(CDPATH= cd -- "$skip" 2>/dev/null && printf '%s' "$PWD") && guard_skip_add "$item"
-    item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && printf '%s' "$PWD") && guard_skip_add "$item"
-    # MSYS は Windows の綴り（組み込みの pwd -W。mount の表で /tmp/... などに変わる場所の C:/... の綴り）も足す（/c/... の項目も除く）
-    if [[ ${OSTYPE:-} == msys* ]]; then
-      item=$(CDPATH= cd -P -- "$skip" 2>/dev/null && pwd -W 2>/dev/null) && guard_skip_add "$item"
-    fi
+    for seen in "${uniq[@]}"; do
+      if guard_under "$skip" "$seen" && guard_under "$seen" "$skip"; then
+        continue 2
+      fi
+    done
+    uniq[${#uniq[@]}]=$skip
+    guard_cd_spellings "$skip"
   done
   set -f
   for item in $PATH; do
@@ -1486,6 +1736,35 @@ guard_safe_path() {
   PATH=$out
   export PATH
   hash -r
+}
+
+guard_cd_spellings() {
+  # $1 絶対の綴り。子のシェル 1 つ（1 回の $(…)）の中で cd し、論理の PWD・物理の PWD（cd -P）と、MSYS では物理の場所の組み込みの
+  # pwd -W の綴りを受け取って、それぞれを guard_skip_add に渡す（cd できなかった綴りは足さない。子のシェルは「長さ:綴り」を並べ、
+  # 最後の pwd -W だけは「W:」の後ろに出す。$(…) が末尾の改行を落とすのは、元の 1 つずつの $(…) と同じ）
+  local got len item
+  got=$(
+    CDPATH= cd -- "$1" 2>/dev/null || exit 0
+    printf '%s:%s' "${#PWD}" "$PWD"
+    CDPATH= cd -P -- "$1" 2>/dev/null || exit 0
+    printf '%s:%s' "${#PWD}" "$PWD"
+    if [[ ${OSTYPE:-} == msys* ]]; then
+      printf 'W:'
+      pwd -W 2>/dev/null
+    fi
+  )
+  while [[ $got =~ ^([0-9]+): ]]; do
+    len=${BASH_REMATCH[1]}
+    got=${got#*:}
+    [ "${#got}" -ge "$len" ] || return 0
+    item=${got:0:$len}
+    got=${got:$len}
+    guard_skip_add "$item"
+  done
+  case $got in
+    W:?*) guard_skip_add "${got#W:}" ;;
+  esac
+  return 0
 }
 
 guard_target_path() {
@@ -1575,8 +1854,8 @@ guard_main() {
   case $GUARD_SID in
     .*) guard_no_session "session_id の形が診断区間の鍵に使えません" "$mode" ;;
   esac
-  # 3 自分の印が無ければ、封印があれば封印のモード、無ければ /clear の持ち越しの記録を見てから診断区間の前。
-  #   印があれば診断区間の中
+  # 3 自分の印が無ければ、封印があれば封印のモード、無ければ残った記録を片づけ（guard_tidy）、/clear の持ち越しの記録を見てから
+  #   診断区間の前。印があれば診断区間の中
   marker="$GUARD_BASE/control/$GUARD_SID/window.json"
   GUARD_SEAL="$GUARD_BASE/control/$GUARD_SID/seal.json"
   if [ "$mode" = post ]; then
@@ -1586,6 +1865,7 @@ guard_main() {
     if guard_seal_present; then
       guard_sealed
     fi
+    guard_tidy
     guard_clear_handoff
     guard_before_window
   fi

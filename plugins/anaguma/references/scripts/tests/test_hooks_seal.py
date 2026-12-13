@@ -394,6 +394,22 @@ def hooks_command(event):
         return json.load(handle)["hooks"][event][0]["hooks"][0]["command"]
 
 
+# 一時のホームで bash を起こすときの一時フォルダ（試験の一時のホームの外の、消えないフォルダ）。Git Bash の /tmp（fstab の usertemp）は、
+# 同じ利用者の MSYS の処理がひとつも生きていないときに最初に起きた処理の環境（TMP・TEMP、無ければ USERPROFILE）で決まり、生きている間は
+# ほかの処理と共有される。TMP・TEMP を渡さずに USERPROFILE を試験の一時のホームにした bash が最初の処理になると、/tmp がその一時の
+# ホームを指し、試験が一時のホームを消した後に起きる bash が「could not find /tmp, please create!」を標準エラーに出す
+STABLE_TEMP = tempfile.gettempdir()
+
+
+def hook_env(home_dir):
+    """一時のホームで hooks.json の command と seal.sh を起こす環境（最小の環境に、ホームと、消えない一時フォルダの TMP・TEMP を足す）"""
+    env = envpolicy.child_env()
+    env["HOME"] = safe_io.to_slash(home_dir)
+    env["USERPROFILE"] = home_dir
+    env["TMP"] = env["TEMP"] = STABLE_TEMP
+    return env
+
+
 @unittest.skipIf(BASH is None, "bash が見つからない")
 class SealHook(SealBase):
     def run_hook(self, event, text, path=None):
@@ -401,9 +417,7 @@ class SealHook(SealBase):
         lines_file = os.path.join(self.tmp, "input.json")
         with open(lines_file, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        env = envpolicy.child_env()
-        env["HOME"] = safe_io.to_slash(self.home_dir)
-        env["USERPROFILE"] = self.home_dir
+        env = hook_env(self.home_dir)
         env["CLAUDE_PLUGIN_ROOT"] = safe_io.to_slash(PLUGIN)
         env["INPUT_FILE"] = safe_io.to_slash(lines_file)
         if path is not None:
@@ -715,9 +729,7 @@ class ClearBase(SealBase):
         lines_file = os.path.join(self.tmp, "input.json")
         with open(lines_file, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
-        env = envpolicy.child_env()
-        env["HOME"] = safe_io.to_slash(self.home_dir)
-        env["USERPROFILE"] = self.home_dir
+        env = hook_env(self.home_dir)
         env["CLAUDE_PLUGIN_ROOT"] = safe_io.to_slash(PLUGIN)
         env["INPUT_FILE"] = safe_io.to_slash(lines_file)
         env.update(env_extra or {})
@@ -1040,14 +1052,46 @@ class ClearKeepsOldSeal(ClearBase):
         self.assertEqual(self.pre(SID, self.work_a, agent=False), (0, "", ""))
 
     def test_end_writes_the_record_first(self):
-        # ended の記録は end の処理の最初に書く（前のセッションの封印の扱い・自分の封印の扱いより前）。外部の命令の前の環境の扱い（seal_safe_env）は
-        # seal_main が end より前に済ませる（ClearSafePath.test_main_cleans_the_path_first）
+        # 要の動きを最初に行う（SessionEnd のフックは短い時間の予算で取り消され得る）: 持ち越す end は ended の記録を最初に書き、ほかの end は
+        # 自分の封印の carried_from を読んでから、前のセッションの封印の扱いより前に自分の封印を移す。外部の命令の前の環境の扱い
+        # （seal_safe_env）は seal_main が end より前に済ませる（ClearSafePath.test_main_cleans_the_path_first）
         with open(os.path.join(_SCRIPTS, "hooks", "seal.sh"), encoding="utf-8", newline="") as handle:
             text = handle.read()
         body = text[text.index("\nseal_end() {"):]
         body = body[: body.index("\n}\n")]
-        order = [body.index(word) for word in ("seal_end_wants_carry", "seal_end_clear", "seal_end_release", "seal_move")]
+        code = "\n".join(line for line in body.split("\n") if not line.strip().startswith("#"))
+        order = [code.index(word) for word in ("seal_end_wants_carry", "seal_end_clear", "seal_end_carried_from", "seal_move", "seal_end_release",
+                                               "seal_end_unmark")]
         self.assertEqual(order, sorted(order))
+
+    def cut_end(self, cut):
+        """seal.sh を読み込み、関数 cut を「その場で終わる」形に差し替えてから SessionEnd（reason が clear でない）を回す（Claude Code の予算で
+        その所で取り消された形）"""
+        lines_file = os.path.join(self.tmp, "input.json")
+        self.write_text(lines_file, clear_input(NEW_SID, "SessionEnd", self.work_a, {"reason": "prompt_input_exit"}))
+        env = hook_env(self.home_dir)
+        env.update({"SEAL_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "seal.sh")), "INPUT_FILE": safe_io.to_slash(lines_file)})
+        script = 'source "$SEAL_SH_PATH" --source-only || exit 3\n%s() { exit 0; }\nseal_main end <"$INPUT_FILE"\n' % cut
+        done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr[:300])
+
+    def places(self, sid):
+        """封印の置き場所の並び（control・sealed-ended のうち、あるもの）"""
+        return [name for name, path in (("control", paths.seal_path(self.deps, sid)), ("ended", paths.sealed_ended_path(self.deps, sid)))
+                if os.path.lexists(path)]
+
+    def test_cancelled_end_keeps_each_seal_in_one_place(self):
+        # 取り消された所によらず、封印は control か sealed-ended のどちらか一方にある（記録が食い違わない）。要の動き（自分の封印を移す）の後で
+        # 取り消されても、自分の封印は移り、前のセッションの封印は control に残る（止める側。知らせと release で外せる）
+        for cut, own, prev in (("seal_move", ["control"], ["control"]), ("seal_end_release", ["ended"], ["control"]),
+                               ("seal_end_unmark", ["ended"], ["ended"])):
+            with self.subTest(cut=cut):
+                self.reset_home()
+                window.create_seal(self.deps, SID, RUN)
+                self.own_seal(NEW_SID, SID)
+                self.cut_end(cut)
+                self.assertEqual((self.places(NEW_SID), self.places(SID)), (own, prev))
 
     def test_successor_end_moves_the_old_seal(self):
         window.create_seal(self.deps, SID, RUN)
@@ -1251,7 +1295,13 @@ class ClearUnknown(ClearBase):
         for index, source in enumerate(("resume", "compact", "startup")):
             sid = new_sid(50 + index)
             with self.subTest(source=source):
-                self.assertEqual(self.start(sid, extra={"source": source}), (0, "", ""))
+                rc, out, err = self.start(sid, extra={"source": source})
+                self.assertEqual((rc, err), (0, ""))
+                if source == "startup":
+                    # startup は、ほかのセッションの封印（ここでは持ち越した 8 件）が残っていれば 1 行で知らせる（持ち越しは確かめない）
+                    self.assertIn("ほかのセッションの封印が 8 件残っています", json.loads(out)["systemMessage"])
+                else:
+                    self.assertEqual(out, "")
                 self.assertFalse(window.is_sealed(self.deps, sid))
 
     def test_unreadable_source_restores_first(self):
@@ -1354,7 +1404,8 @@ class ClearRecordLifetime(ClearBase):
         os.replace(paths.seal_path(self.deps, SID_OTHER), paths.sealed_ended_path(self.deps, SID_OTHER))
         self.assertEqual(self.start(), (0, "", ""))
         self.assertFalse(os.path.lexists(self.record("started", NEW_SID)))
-        # 診断区間の印だけでも書く
+        # 診断区間の印だけでも書く（期限の内の印。SessionStart は始めに期限切れの印を片づけるので、印は今の時刻で作る）
+        self.clock.t = float(int(time.time()))
         venv = {"python": "C:/v/Scripts/python.exe", "pyvenv_cfg": "C:/v/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
         work = {"root": "C:/w", "inbox": "C:/w/inbox", "workspace": "C:/w/workspace"}
         capability = {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": jsonio.iso_utc(self.clock.now())}
@@ -1369,14 +1420,17 @@ class ClearRecordLifetime(ClearBase):
         future_ended = self.write_record("ended", "future.json", delta=200)
         old_started = self.write_record("started", new_sid(90) + ".json", delta=-200)
         mid_started = self.write_record("started", new_sid(91) + ".json", delta=-90)
-        # start（clear）は ended の下を走査する（時計が戻って先の時刻になった記録も、同じ差で消す）
+        # start（clear）は ended の下を走査する（時計が戻って先の時刻になった記録も、同じ差で消す）。どの start も、始めの片づけ（seal_tidy）で
+        # ended と started の古い記録（時間の 2 倍より古い、読める通常のファイル）を消す
         self.assertEqual(self.start(cwd=self.work_b), (0, "", ""))
         self.assertFalse(os.path.lexists(old_ended))
         self.assertFalse(os.path.lexists(future_ended))
         self.assertTrue(os.path.isfile(mid_ended))
-        self.assertTrue(os.path.isfile(old_started))
+        self.assertFalse(os.path.lexists(old_started))
+        self.assertTrue(os.path.isfile(mid_started))
         self.assertFalse(window.is_sealed(self.deps, NEW_SID))
         # 持ち越す end は started の下を走査する（先に始まった新しいセッションは結ぶ）
+        old_started = self.write_record("started", new_sid(90) + ".json", delta=-200)
         window.create_seal(self.deps, SID, RUN)
         self.assertEqual(self.end(cwd=self.work_b), (0, "", ""))
         self.assertFalse(os.path.lexists(old_started))
@@ -1829,7 +1883,7 @@ class ClearResumed(ClearBase):
             'source "$SEAL_SH_PATH" --source-only || exit 3\n'
             'eval "orig_$(declare -f seal_move)"\n'
             'seal_move() { [ -e "$MARK" ] || printf "x\\n" >"$MARK"; orig_seal_move "$@"; }\n'
-            'SEAL_BASE=$BASE; SEAL_SID=$NEW; seal_end_release; echo done\n'
+            'SEAL_BASE=$BASE; SEAL_SID=$NEW; seal_end_carried_from; seal_end_release; echo done\n'
         )
         env = envpolicy.child_env()
         env.update({"SEAL_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "seal.sh")), "MARK": safe_io.to_slash(self.resumed(SID)),
@@ -1852,7 +1906,7 @@ class ClearResumed(ClearBase):
         script = (
             'source "$SEAL_SH_PATH" --source-only || exit 3\n'
             'seal_move() { printf "%s %s\\n" "$1" "$2" >>"$CALLS"; return 1; }\n'
-            'SEAL_BASE=$BASE; SEAL_SID=$NEW; seal_end_release; echo done\n'
+            'SEAL_BASE=$BASE; SEAL_SID=$NEW; seal_end_carried_from; seal_end_release; echo done\n'
         )
         env = envpolicy.child_env()
         env.update({"SEAL_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "seal.sh")), "CALLS": safe_io.to_slash(calls),
@@ -2195,7 +2249,7 @@ class ClearSafePath(ClearBase):
         # // で始まるネットワークの綴りの場所は、綴りの比べで除くが、MSYS・Cygwin の別の綴りを作るための cd をしない（フックから接続を起こさない）
         other = os.path.join(self.tmp, "tools", "bin")
         os.makedirs(other)
-        for function, name in (("guard_safe_path", "guard.sh"), ("seal_safe_env", "seal.sh")):
+        for function, helper, name in (("guard_safe_path", "guard_cd_spellings", "guard.sh"), ("seal_safe_env", "seal_cd_spellings", "seal.sh")):
             with self.subTest(function=function):
                 got = self.path_after(function, ["//nohost.invalid/share/bin", self.bash_path(other)], ["//nohost.invalid/share"])
                 self.assertEqual(got, self.bash_path(other))
@@ -2203,7 +2257,54 @@ class ClearSafePath(ClearBase):
                     text = handle.read()
                 body = text[text.index("\n%s() {" % function):]
                 body = body[: body.index("\n}\n")]
-                self.assertLess(body.index("//*) continue ;;"), body.index("cd -- "))
+                # 引数の場所への cd は、綴りの判定（// は飛ばす）の後に呼ぶ 1 つの関数（子のシェル 1 つ）の中だけ
+                self.assertNotIn('cd -- "$skip"', body)
+                self.assertNotIn('cd -P -- "$skip"', body)
+                self.assertLess(body.index("//*) continue ;;"), body.index('%s "$skip"' % helper))
+                helper_body = text[text.index("\n%s() {" % helper):]
+                helper_body = helper_body[: helper_body.index("\n}\n")]
+                self.assertIn('cd -- "$1"', helper_body)
+                self.assertIn('cd -P -- "$1"', helper_body)
+
+    def test_one_child_shell_per_place(self):
+        # 同じ場所の綴り（同じ綴り・末尾の / ・区切りの \ ・Windows と macOS の大文字小文字の違い）は 1 回だけ cd し、その 1 回で論理・物理・
+        # MSYS の pwd -W の綴りをまとめて受け取る（子のシェルの数を減らす。除く結果は 1 つずつ渡したときと同じ）
+        project = os.path.join(self.tmp, "project")
+        other = os.path.join(self.tmp, "tools", "bin")
+        for folder in (os.path.join(project, "bin"), other):
+            os.makedirs(folder, exist_ok=True)
+        entries = [self.bash_path(os.path.join(project, "bin")), self.bash_path(other)]
+        spellings = [project, project + os.sep, safe_io.to_slash(project), safe_io.to_slash(project) + "/"]
+        if CASE_FOLD:
+            spellings.append(project.upper())
+        for function, helper in (("guard_safe_path", "guard_cd_spellings"), ("seal_safe_env", "seal_cd_spellings")):
+            with self.subTest(function=function):
+                # 子のシェルを起こす関数を、数を数える形に包む
+                prelude = ('eval "th_orig_$(declare -f %s)"\nTH_N=0\n%s() { TH_N=$((TH_N + 1)); th_orig_%s "$@"; }\n'
+                           'trap \'printf "n=%%s\\n" "$TH_N" >&2\' EXIT') % (helper, helper, helper)
+                lines = ['source "$SEAL_SH_PATH" --source-only || exit 3', 'source "$GUARD_SH_PATH" --source-only || exit 4', prelude,
+                         "GUARD_HOME='%s'" % safe_io.to_slash(self.home_dir), "SEAL_HOME='%s'" % safe_io.to_slash(self.home_dir),
+                         "SEAL_BASE='%s'" % safe_io.to_slash(self.home), "PATH='%s'" % ":".join(entries), '%s "$@"' % function,
+                         'printf "%s\\n" "$PATH"']
+                env = envpolicy.child_env()
+                env.update({"SEAL_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "seal.sh")),
+                            "GUARD_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "guard.sh")), "LC_ALL": "C"})
+                done = subprocess.run([BASH, "-c", "\n".join(lines) + "\n", "bash"] + [safe_io.to_slash(item) for item in spellings], env=env,
+                                      stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120, cwd=self.tmp)
+                self.assertEqual(done.returncode, 0, done.stderr[:300])
+                self.assertEqual(done.stdout.split("\n")[:-1], [self.bash_path(other)])
+                self.assertIn("n=1\n", done.stderr)
+                self.assertEqual(self.path_after(function, entries, [project]), self.bash_path(other))
+                with open(os.path.join(_SCRIPTS, "hooks", function.split("_")[0] + ".sh"), encoding="utf-8", newline="") as handle:
+                    text = handle.read()
+                def code_of(name):
+                    """関数の本文の、注記でない行"""
+                    part = text[text.index("\n%s() {" % name):]
+                    part = part[: part.index("\n}\n")]
+                    return "\n".join(line for line in part.split("\n") if not line.strip().startswith("#"))
+
+                # 子のシェル（$(…)）は、場所ごとの関数の 1 つだけ。PATH を整える関数そのものは起こさない
+                self.assertEqual((code_of(helper).count("$("), code_of(function).count("$(")), (1, 0))
 
     def test_main_cleans_the_path_first(self):
         # guard_main と seal_main は、最初の外部の命令より前（入力を読んで session_id を取る前後の組み込みだけの処理の中）で PATH を整える。渡す
@@ -2339,6 +2440,384 @@ class ClearKeyParity(ClearBase):
                     "REC": safe_io.to_slash(self.record("ended", SID)), "CLAUDE_PLUGIN_ROOT": ROOT, "LC_ALL": "C"})
         done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
         self.assertEqual(done.stdout, "%s\t%s\n" % (project, project), done.stderr[:300])
+
+
+class LeftoverBase(ClearBase):
+    """残った記録の自己回復の試験の部品（封印は時間で外さない。外すのは利用者が端末で打つ seal.sh release）"""
+
+    SEAL_SH = safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "seal.sh"))
+
+    def make_window(self, sid, delta, schema_name=None):
+        """今から delta 秒ずらした時刻で sid の診断区間の印を作る（delta が -3,601 より小さければ期限切れ。期限は作成 + 3,600 秒）。schema_name を
+        渡すと、その版の名前に書き換える（版の違う印）"""
+        self.clock.t = float(int(time.time()) + delta)
+        venv = {"python": "C:/v/Scripts/python.exe", "pyvenv_cfg": "C:/v/pyvenv.cfg", "pyvenv_cfg_sha256": "a" * 64}
+        work = {"root": "C:/w", "inbox": "C:/w/inbox", "workspace": "C:/w/workspace"}
+        capability = {"deny_effective": True, "permission_mode": "default", "agent_context": "main", "canary_at": jsonio.iso_utc(self.clock.now())}
+        window.create_window(self.deps, sid, RUN, "audit", venv, "C:/p/references/scripts/entry/bb.sh", work, capability)
+        path = paths.window_path(self.deps, sid)
+        if schema_name is not None:
+            with open(path, encoding="utf-8") as handle:
+                text = handle.read()
+            self.write_text(path, text.replace('"bb.window/1"', '"%s"' % schema_name))
+        return path
+
+    def make_pending(self, name, expires_delta):
+        """pending の記録を手で書く（expires_at は今から expires_delta 秒の時刻）"""
+        folder = paths.pending_dir(self.deps)
+        os.makedirs(folder, exist_ok=True)
+        expires = datetime.fromtimestamp(int(time.time()) + expires_delta, timezone.utc)
+        record = {"schema": "bb.pending/1", "run_id": RUN, "nonce_sha256": name, "entry": ENTRY, "issued_at": "2026-01-01T00:00:00.000Z",
+                  "expires_at": jsonio.iso_utc(expires)}
+        path = os.path.join(folder, name + ".json")
+        self.write_text(path, json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n")
+        return path
+
+    def notice(self, count):
+        """startup の知らせの 1 行（systemMessage）の本文"""
+        return (names.DISPLAY_PREFIX + "ほかのセッションの封印が %d 件残っています（端末を閉じたなどで、セッションの終わりの処理が届かなかったときに"
+                "残ります）。診断中か、診断の後に開いたままのセッションがほかに無ければ、Claude Code の外の端末で bash '%s' release を実行し、"
+                "確かめてから外してください（手順はプラグインの references/ops/incident.md の 4 章）" % (count, self.SEAL_SH))
+
+    def release(self, answers="", tty=False, env_extra=None, cwd=None):
+        """seal.sh release を起こす。tty が真なら、端末の確かめ（seal_tty_ok）を「Claude Code の中からでない」だけに差し替えて、answers を
+        標準入力に渡す（試験は端末を作れない）。偽なら、標準入力をパイプにした本物の起動。(終了コード, 標準出力, 標準エラー)"""
+        env = hook_env(self.home_dir)
+        env.update(env_extra or {})
+        if tty:
+            argv = [BASH, "-c", 'source "$1" --source-only || exit 99; seal_tty_ok() { [ -z "${CLAUDECODE:-}" ]; }; seal_release_main', "bash",
+                    self.SEAL_SH]
+        else:
+            argv = [BASH, self.SEAL_SH, "release"]
+        done = subprocess.run(argv, env=env, input=answers, capture_output=True, encoding="utf-8", errors="replace", timeout=120,
+                              cwd=cwd or self.work_b)
+        return done.returncode, done.stdout, done.stderr
+
+
+class LeftoverTidy(LeftoverBase):
+    """SessionStart（seal.sh start）は、どの source でも最初に、判定を変えない残りの記録（期限切れの診断区間の印・期限切れの pending・時間の
+    2 倍より古い読める持ち越しの記録）を片づける。封印・sealed-ended・期限の内の記録・版の違う印・読めない記録は消さない"""
+
+    def test_start_tidies_but_keeps_seals(self):
+        expired = self.make_window(SID_OTHER, -7200)
+        live = self.make_window(new_sid(201), 0)
+        other_version = self.make_window(new_sid(202), -7200, "bb.window/2")
+        window.create_seal(self.deps, SID_OTHER, RUN)
+        safe_io.ensure_dir(paths.sealed_ended_dir(self.deps), self.roots)
+        ended_seal = paths.sealed_ended_path(self.deps, new_sid(203))
+        self.write_text(ended_seal, '{"created_at":"2026-01-01T00:00:00.000Z","run_id":"%s","schema":"bb.seal/1","session_id":"%s"}\n' % (RUN, new_sid(203)))
+        old_pending = self.make_pending("a" * 64, -10)
+        live_pending = self.make_pending("b" * 64, 600)
+        broken_pending = os.path.join(paths.pending_dir(self.deps), "c" * 64 + ".json")
+        self.write_text(broken_pending, "not json\n")
+        old_ended = self.write_record("ended", "old.json", delta=-500)
+        old_started = self.write_record("started", new_sid(204) + ".json", delta=-500)
+        mid_ended = self.write_record("ended", "mid.json", delta=-90)
+        broken_ended = self.record("ended", "broken")
+        self.write_text(broken_ended, "not json\n")
+        rc, out, err = self.start(new_sid(205), extra={"source": "startup"})
+        self.assertEqual((rc, err), (0, ""))
+        self.assertEqual(out, json.dumps({"systemMessage": self.notice(1)}, ensure_ascii=False, separators=(",", ":")) + "\n")
+        for path in (expired, old_pending, old_ended, old_started):
+            with self.subTest(removed=path):
+                self.assertFalse(os.path.lexists(path))
+        for path in (live, other_version, paths.seal_path(self.deps, SID_OTHER), ended_seal, live_pending, broken_pending, mid_ended, broken_ended):
+            with self.subTest(kept=path):
+                self.assertTrue(os.path.isfile(path))
+        # 一時の名前の印を残さない
+        self.assertEqual([name for name in os.listdir(paths.session_dir(self.deps, SID_OTHER)) if name.startswith(".")], [])
+        # 期限切れの印のセッションの封印は、封印のまま（時間で外さない）
+        self.assert_seal_denied(self.pre(SID_OTHER, self.work_a, "Bash", {"command": "rm -rf /"}, agent=False))
+
+    def test_every_source_tidies(self):
+        for index, source in enumerate(("startup", "resume", "compact", "clear", None)):
+            with self.subTest(source=source):
+                expired = self.make_window(SID_OTHER, -7200)
+                pending = self.make_pending("d" * 64, -10)
+                rc, _out, err = self.start(new_sid(210 + index), extra={"source": source})
+                self.assertEqual((rc, err), (0, ""))
+                self.assertFalse(os.path.lexists(expired))
+                self.assertFalse(os.path.lexists(pending))
+
+    def test_guard_tidies_for_unrelated_sessions(self):
+        # PreToolUse の一段目は期限切れの印と pending で guard.sh を起動し、診断区間の印も封印も無いセッションの guard.sh が片づける。片づけた
+        # 後は、一段目が guard.sh を起動しない（プラグインの場所を無い場所にしても 0 で終わる）
+        expired = self.make_window(SID_OTHER, -7200)
+        pending = self.make_pending("e" * 64, -10)
+        self.assertEqual(self.pre(NEW_SID, self.work_a, "Bash", {"command": "ls"}, agent=False), (0, "", ""))
+        self.assertFalse(os.path.lexists(expired))
+        self.assertFalse(os.path.lexists(pending))
+        missing = {"CLAUDE_PLUGIN_ROOT": safe_io.to_slash(os.path.join(self.tmp, "no-such-plugin"))}
+        self.assertEqual(self.pre(NEW_SID, self.work_a, "Bash", {"command": "ls"}, agent=False, env_extra=missing), (0, "", ""))
+        # 記録が残っていれば起動する（起動できない場所なので 0 でない）
+        self.make_pending("f" * 64, 600)
+        self.assertNotEqual(self.pre(NEW_SID, self.work_a, "Bash", {"command": "ls"}, agent=False, env_extra=missing)[0], 0)
+
+    def tidy_marker(self, script, content):
+        """guard.sh と seal.sh を読み込み、印を content で書いてから script（$M が印の場所）を回す。(印が残ったか, 一時の名前が残ったか)"""
+        marker = paths.window_path(self.deps, SID_OTHER)
+        safe_io.ensure_dir(paths.session_dir(self.deps, SID_OTHER), self.roots)
+        self.write_text(marker, content)
+        env = hook_env(self.home_dir)
+        env.update({"GUARD_SH_PATH": safe_io.to_slash(os.path.join(_SCRIPTS, "hooks", "guard.sh")), "SEAL_SH_PATH": self.SEAL_SH,
+                    "M": safe_io.to_slash(marker), "LC_ALL": "C"})
+        head = 'source "$SEAL_SH_PATH" --source-only || exit 3\nsource "$GUARD_SH_PATH" --source-only || exit 4\n'
+        done = subprocess.run([BASH, "-c", head + script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
+                              errors="replace", timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr[:300])
+        left = [name for name in os.listdir(paths.session_dir(self.deps, SID_OTHER)) if name.startswith(".window.json.tidy.")]
+        return os.path.isfile(marker), left
+
+    def test_marker_is_moved_then_reread(self):
+        # 期限切れと読んだ印を消すときは、一時の名前へ移してから読み直す。その間に書き直された期限の内の印（ここでは、期限切れと読んだ後に
+        # 期限の内の中身を渡す形）と版の違う印は戻し、期限切れのままの印だけを消す（guard.sh の guard_tidy_marker・seal.sh の seal_tidy_marker）
+        now = int(time.time())
+        live = '{"created_epoch":%d,"expires_epoch":%d,"schema":"bb.window/1","session_id":"%s"}\n' % (now - 10, now + 1000, SID_OTHER)
+        dead = '{"created_epoch":%d,"expires_epoch":%d,"schema":"bb.window/1","session_id":"%s"}\n' % (now - 7200, now - 3600, SID_OTHER)
+        other = dead.replace("bb.window/1", "bb.window/2")
+        for function, clock in (("guard_tidy_marker", "GUARD_NOW"), ("seal_tidy_marker", "SEAL_NOW")):
+            for name, content, kept in (("live", live, True), ("dead", dead, False), ("other-version", other, True)):
+                with self.subTest(function=function, row=name):
+                    self.assertEqual(self.tidy_marker('%s=$(date -u +%%s)\n%s "$M"\n' % (clock, function), content), (kept, []))
+
+    def test_old_pending_boundary(self):
+        # pending の期限は、秒より下を切り捨てた期限より今が後のときだけ期限切れ（core/window の read_pending は期限ちょうどを期限の内とする）
+        self.make_window(SID_OTHER, 0)
+        future = self.make_pending("1" * 64, 30)
+        past = self.make_pending("2" * 64, -2)
+        self.assertEqual(self.pre(NEW_SID, self.work_a, "Bash", {"command": "ls"}, agent=False), (0, "", ""))
+        self.assertTrue(os.path.isfile(future))
+        self.assertFalse(os.path.lexists(past))
+
+
+class LeftoverNotice(LeftoverBase):
+    """SessionStart の startup は、ほかのセッションの封印が残っていれば、利用者に見える 1 行（systemMessage）で、残った件数・外す命令・
+    動いているセッションの封印は外さないことを示す。clear・resume・compact・未知の値では知らせない"""
+
+    def test_startup_rows(self):
+        self.assertEqual(self.start(new_sid(220), extra={"source": "startup"}), (0, "", ""))
+        window.create_seal(self.deps, SID_OTHER, RUN)
+        safe_io.ensure_dir(paths.session_dir(self.deps, new_sid(221)), self.roots)
+        os.makedirs(paths.seal_path(self.deps, new_sid(221)))
+        rc, out, err = self.start(new_sid(222), extra={"source": "startup"})
+        self.assertEqual((rc, err), (0, ""))
+        message = json.loads(out)["systemMessage"]
+        self.assertEqual(message, self.notice(2))
+        for word in ('"', "\\"):
+            self.assertNotIn(word, message)
+        self.assertFalse(any(ord(ch) < 0x20 for ch in message))
+        # 知らせるのは startup だけ
+        for index, source in enumerate(("clear", "resume", "compact", "brandnew")):
+            with self.subTest(source=source):
+                rc, out, _err = self.start(new_sid(230 + index), cwd=self.work_b, extra={"source": source})
+                self.assertEqual((rc, out), (0, ""))
+
+    def test_unsafe_place_falls_back_to_the_document(self):
+        # このファイルの場所に、JSON の文字列と単一引用符の中に入れられない文字があれば、命令の代わりに手順の文書を示す
+        window.create_seal(self.deps, SID_OTHER, RUN)
+        env = hook_env(self.home_dir)
+        env.update({"SEAL_SH_PATH": self.SEAL_SH, "BASE": safe_io.to_slash(self.home)})
+        for self_path in ("C:/it's/seal.sh", 'C:/a"b/seal.sh', "C:\\x\\seal.sh", ""):
+            with self.subTest(path=self_path):
+                env["SELF"] = self_path
+                script = 'source "$SEAL_SH_PATH" --source-only || exit 3\nSEAL_BASE=$BASE\nSEAL_SID=x\nSEAL_SELF=$SELF\nseal_leftover_notice\n'
+                done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8",
+                                      errors="replace", timeout=60)
+                message = json.loads(done.stdout)["systemMessage"]
+                self.assertNotIn("release", message)
+                self.assertIn("references/ops/incident.md の 4 章の手順で", message)
+
+
+class LeftoverRelease(LeftoverBase):
+    """残った封印を外す利用者の命令（seal.sh release）: 一覧を見せ、端末で yes の入力を受けた封印だけを SessionEnd と同じ扱い（sealed-ended へ
+    移す。再開したセッションには掛け直される）にする。端末でない起動・Claude Code の中からの起動は、一覧だけで何も変えない（終了コード 2）"""
+
+    def test_lists_and_needs_a_terminal(self):
+        window.create_seal(self.deps, SID_OTHER, RUN)
+        rc, out, err = self.release("yes\n")
+        self.assertEqual((rc, err), (2, ""))
+        for words in ("session_id: " + SID_OTHER, "実行の ID: " + RUN, "封印を置いた時刻（UTC）: ", "外せます", "確かめの入力は、Claude Code の外の端末でだけ"):
+            self.assertIn(words, out)
+        self.assertNotIn("外しますか", out)
+        self.assertTrue(window.is_sealed(self.deps, SID_OTHER))
+        self.assertFalse(os.path.lexists(paths.sealed_ended_path(self.deps, SID_OTHER)))
+        # Claude Code の中からの起動（CLAUDECODE がある）も、端末の確かめによらず受け付けない
+        rc, out, _err = self.release("yes\n", tty=True, env_extra={"CLAUDECODE": "1"})
+        self.assertEqual(rc, 2)
+        self.assertTrue(window.is_sealed(self.deps, SID_OTHER))
+
+    def test_confirms_each_seal_and_resume_reseals(self):
+        window.create_seal(self.deps, SID, RUN)
+        window.create_seal(self.deps, SID_OTHER, RUN2)
+        self.write_text(os.path.join(paths.session_dir(self.deps, SID), "resumed"), '{"epoch":1,"schema":"bb.seal-resumed/1"}\n')
+        rc, out, err = self.release("yes\nno\n", tty=True)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("外した封印: 1 件", out)
+        self.assertIn("外しませんでした", out)
+        self.assertFalse(window.is_sealed(self.deps, SID))
+        self.assertFalse(os.path.lexists(os.path.join(paths.session_dir(self.deps, SID), "resumed")))
+        self.assertEqual(window.read_seal(self.deps, SID_OTHER)[0]["run_id"], RUN2)
+        with open(paths.sealed_ended_path(self.deps, SID), encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle)["run_id"], RUN)
+        # 外した封印のセッションを再開すると、封印が掛け直される
+        rc, out, _err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": "resume"}))
+        self.assertEqual((rc, out), (0, ""))
+        self.assertEqual(window.read_seal(self.deps, SID)[0]["run_id"], RUN)
+        # yes のほか（空・Yes・y）は外さない
+        for answer in ("\n", "Yes\n", "y\n", ""):
+            with self.subTest(answer=answer):
+                self.assertEqual(self.release(answer, tty=True)[0], 0)
+                self.assertTrue(window.is_sealed(self.deps, SID_OTHER))
+
+    def test_sessions_with_a_window_are_not_released(self):
+        window.create_seal(self.deps, SID_OTHER, RUN)
+        self.make_window(SID_OTHER, 0)
+        rc, out, err = self.release("yes\n", tty=True)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("診断区間の印があるので外しません", out)
+        self.assertIn("外せる封印はありません", out)
+        self.assertNotIn("外しますか", out)
+        self.assertTrue(window.is_sealed(self.deps, SID_OTHER))
+
+    def test_window_started_after_listing_is_not_released(self):
+        # 一覧を出した後（yes を待つ間）に、そのセッションが診断区間を始めていたら外さない（外す直前に印を見直す。seal_release_one）
+        window.create_seal(self.deps, SID_OTHER, RUN)
+        self.make_window(SID_OTHER, 0)
+        env = hook_env(self.home_dir)
+        env.update({"SEAL_SH_PATH": self.SEAL_SH, "BASE": safe_io.to_slash(self.home), "D": safe_io.to_slash(paths.session_dir(self.deps, SID_OTHER))})
+        script = 'source "$SEAL_SH_PATH" --source-only || exit 3\nSEAL_BASE=$BASE\nseal_release_one "$D" ok\necho "rc=$?"\n'
+        done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=60)
+        self.assertEqual(done.stdout, "rc=1\n")
+        self.assertTrue(window.is_sealed(self.deps, SID_OTHER))
+        self.assertFalse(os.path.lexists(paths.sealed_ended_path(self.deps, SID_OTHER)))
+
+    def test_broken_seals_are_set_aside_and_reseal(self):
+        outside = os.path.join(self.tmp, "outside")
+        os.makedirs(outside)
+        self.write_text(os.path.join(outside, "seal.json"), '{"run_id":"%s"}\n' % RUN)
+        safe_io.ensure_dir(paths.control_dir(self.deps), self.roots)
+        linked = new_sid(240)
+        self.link_dir(outside, paths.session_dir(self.deps, linked))
+        safe_io.ensure_dir(paths.session_dir(self.deps, SID), self.roots)
+        os.makedirs(paths.seal_path(self.deps, SID))
+        foreign = new_sid(241)
+        window.create_seal(self.deps, SID_OTHER, RUN2)
+        safe_io.ensure_dir(paths.session_dir(self.deps, foreign), self.roots)
+        shutil.copy(paths.seal_path(self.deps, SID_OTHER), paths.seal_path(self.deps, foreign))
+        os.remove(paths.seal_path(self.deps, SID_OTHER))
+        rc, out, err = self.release("yes\nyes\nyes\n", tty=True)
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("外した封印: 3 件", out)
+        self.assertIn("壊れた封印です", out)
+        broken = sorted(os.listdir(os.path.join(paths.sealed_ended_dir(self.deps), "broken")))
+        self.assertEqual(sorted(name.split(".")[0] + "." + name.split(".")[1] for name in broken), sorted([SID + ".seal", foreign + ".seal", linked + ".dir"]))
+        for name in broken:
+            if name.startswith(linked):
+                self.links.append(os.path.join(paths.sealed_ended_dir(self.deps), "broken", name))
+        # リンクの先には触れない
+        self.assertTrue(os.path.isfile(os.path.join(outside, "seal.json")))
+        for sid in (SID, foreign, linked):
+            with self.subTest(sid=sid):
+                self.assertFalse(os.path.lexists(paths.seal_path(self.deps, sid)))
+                with open(paths.sealed_ended_path(self.deps, sid), encoding="utf-8") as handle:
+                    record = json.load(handle)
+                self.assertEqual((record["session_id"], record["run_id"]), (sid, UNKNOWN_RUN))
+        # 再開すると、実行の分からない封印が掛け直される（封印のモード）
+        self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": "resume"}))
+        self.assertEqual(window.read_seal(self.deps, SID)[0]["run_id"], UNKNOWN_RUN)
+
+    def test_old_destination_is_set_aside(self):
+        window.create_seal(self.deps, SID, RUN)
+        safe_io.ensure_dir(paths.sealed_ended_dir(self.deps), self.roots)
+        self.write_text(paths.sealed_ended_path(self.deps, SID), '{"created_at":"2026-01-01T00:00:00.000Z","run_id":"%s","schema":"bb.seal/1","session_id":"%s"}\n' % (RUN2, SID))
+        rc, out, err = self.release("yes\n", tty=True)
+        self.assertEqual((rc, err), (0, ""))
+        with open(paths.sealed_ended_path(self.deps, SID), encoding="utf-8") as handle:
+            self.assertEqual(json.load(handle)["run_id"], RUN)
+        broken = os.listdir(os.path.join(paths.sealed_ended_dir(self.deps), "broken"))
+        self.assertEqual([name.split(".")[1] for name in broken], ["prev"])
+
+    def test_linked_places_are_refused(self):
+        outside = os.path.join(self.tmp, "outside-control")
+        os.makedirs(os.path.join(outside, SID_OTHER))
+        self.write_text(os.path.join(outside, SID_OTHER, "seal.json"), '{"run_id":"%s"}\n' % RUN)
+        self.link_dir(outside, paths.control_dir(self.deps))
+        rc, out, err = self.release("yes\n", tty=True)
+        self.assertEqual(rc, 1)
+        self.assertIn("リンクかフォルダでない", err)
+        self.assertTrue(os.path.isfile(os.path.join(outside, SID_OTHER, "seal.json")))
+        self.assertFalse(os.path.lexists(paths.sealed_ended_dir(self.deps)))
+
+    def test_tidies_first_and_reports(self):
+        expired = self.make_window(SID_OTHER, -7200)
+        pending = self.make_pending("9" * 64, -10)
+        rc, out, err = self.release()
+        self.assertEqual((rc, err), (0, ""))
+        self.assertIn("片づけた記録: 期限切れの診断区間の印 1 件・期限切れの pending 1 件", out)
+        self.assertIn("残った封印はありません", out)
+        self.assertIn("残っている記録はありません", out)
+        self.assertFalse(os.path.lexists(expired))
+        self.assertFalse(os.path.lexists(pending))
+        # 記録が無ければ、そう言って 0
+        shutil.rmtree(self.home)
+        rc, out, _err = self.release()
+        self.assertEqual(rc, 0)
+        self.assertIn("封印の記録はありません", out)
+
+    def test_values_shown_are_safe(self):
+        # 端末に出す値の制御文字（C0・DEL・UTF-8 の C1）は ? にする（端末の制御の列を出さない）
+        env = hook_env(self.home_dir)
+        env["SEAL_SH_PATH"] = self.SEAL_SH
+        script = ('source "$SEAL_SH_PATH" --source-only || exit 3\nLC_ALL=C\n'
+                  "seal_show $'a\\033[31mb\\177c\\302\\233d\\n'\nprintf '%s|' \"$SEAL_SHOWN\"\nseal_show '日本語の対象'\nprintf '%s|' \"$SEAL_SHOWN\"\n")
+        done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
+                              timeout=60)
+        self.assertEqual(done.stdout, "a?[31mb?c?d?|日本語の対象|")
+
+
+class LeftoverTargets(LeftoverBase):
+    """seal.sh は、外部の命令（mv・mkdir・rm・date）の前に、制御面の診断区間の印の対象の実体パスと、このセッションの封印の実行の state.json の
+    対象の実体パスも PATH から除く（記録の形は変えない）"""
+
+    def fake_place(self, name):
+        place = os.path.join(self.tmp, name)
+        folder = os.path.join(place, "bin")
+        os.makedirs(folder)
+        self.ran = os.path.join(self.tmp, "fake-ran.txt")
+        for command in ("mv", "mkdir", "rm", "date"):
+            path = os.path.join(folder, command)
+            self.write_text(path, '#!/bin/sh\nprintf "%%s\\n" "%s" >>"%s"\nexit 0\n' % (command, safe_io.to_slash(self.ran)))
+            os.chmod(path, 0o755)
+        return place, folder
+
+    def test_end_excludes_targets(self):
+        real_path = envpolicy.get("PATH") or ""
+        for row in ("marker", "state"):
+            with self.subTest(row=row):
+                shutil.rmtree(self.home, ignore_errors=True)
+                safe_io.ensure_dir(self.home, self.roots)
+                place, folder = self.fake_place("target-" + row)
+                window.create_seal(self.deps, SID, RUN)
+                if row == "marker":
+                    self.make_window(SID, 0)
+                    marker = paths.window_path(self.deps, SID)
+                    with open(marker, encoding="utf-8") as handle:
+                        data = json.load(handle)
+                    data["target_realpath"] = safe_io.to_slash(place)
+                    self.write_text(marker, json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n")
+                else:
+                    # state.json は正規化 JSON（鍵の順・区切りの空白なし）。対象の欄は steps の後ろにある
+                    safe_io.ensure_dir(paths.work_dir(self.deps, RUN), self.roots)
+                    state = {"run_id": RUN, "steps": [{"cmd": "x"}] * 50, "target_realpath": safe_io.to_slash(place)}
+                    self.write_text(paths.state_json_path(self.deps, RUN), json.dumps(state, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n")
+                env_extra = {"PATH": os.pathsep.join([safe_io.to_slash(folder), real_path])}
+                rc, out, err = self.end(extra={"reason": "prompt_input_exit"}, env_extra=env_extra)
+                self.assertEqual((rc, out, err), (0, "", ""))
+                self.assertFalse(window.is_sealed(self.deps, SID))
+                self.assertTrue(safe_io.is_file_nofollow(paths.sealed_ended_path(self.deps, SID)))
+                self.assertFalse(os.path.exists(self.ran))
+                shutil.rmtree(place)
 
 
 if __name__ == "__main__":

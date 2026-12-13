@@ -26,7 +26,7 @@
 | case-18 | Desktop の Code の面で CLAUDE_CODE_SESSION_ATTENDED が無い（確認中） | B05 の data.attended_provisional が true（最初の確認の回答の結び付けで対話に上がる） |
 | case-19 | この会話で先に対象のファイルを読んでいた | 本文の規則（SKILL.md の前提）→ B01 を実行せず、新しいセッションで起動し直すよう案内 |
 | case-20 | Skill の args の先頭の語が audit・retest でない | 先頭の語 → B01 を実行せず、/anaguma:audit か /anaguma:retest を案内 |
-| case-21 | 診断の後の同じ会話で続けて作業する（封印のセッション。変種: /clear の後・再開） | 封印のモードのフックが Skill・Bash・Write を止める → 理由文の 2 行と新しいセッションの案内 |
+| case-21 | 診断の後の同じ会話で続けて作業する（封印のセッション。変種: /clear の後・再開） | 封印のモードのフックが Skill・Bash・Write を止める → 理由文の 3 行（新しいセッションの案内と、封印が残ったときの外し方の文書の案内を含む） |
 | case-22 | 診断の後の作業を封印の無い新しい会話で始める（変種: Desktop の Code の面の、背景の作業の無い /clear） | このセッションに診断区間の印も封印も無い → 止まらない |
 | case-23 | 実行の途中で診断区間が無くなる（期限切れ・終わった） | 封印のモードのフックか、入口の終了コード 10（HOOK_NOT_CONFIRMED）→ B30 も止まり、B31 だけが通る |
 | case-24 | B01 が環境の不備で止まる（sha256sum と shasum が無い・venv の部品が無い・停止ファイル） | B01 の終了コード 13 → display を出して終える（部品を自分で入れない） |
