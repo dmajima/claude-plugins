@@ -11,7 +11,8 @@
 # - 上限と予定所要: 1 実行 200 件・間隔（staging 2 秒・local 0.2 秒）・予定所要 = 件数 × 間隔 + 件数 × 1 秒・
 #   540 秒を超える計画は分ける・probe の期限 = 予定所要 + 60 秒（上限 540 秒）・Bash の timeout
 # - TLS の設定の決まり（harden_tls）: 3 つの送信路（probe・intel・refresh）が同じ決まりで作る。Python と同梱の OpenSSL の版で既定が
-#   違うので、証明書の検証の厳しさ・最低の版・暗号の強さを明示する。ssl は import せず、呼び手が自分の ssl のモジュールを渡す
+#   違うので、証明書の検証の厳しさ・名前の確かめ（SAN だけ）・最低の版・再ネゴシエーション・暗号の強さを明示する。ssl は import せず、
+#   呼び手が自分の ssl のモジュールを渡す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -783,6 +784,13 @@ TLS_CIPHERS = "ECDH+AESGCM:ECDH+CHACHA20:ECDH+AES:DHE+AES:!aNULL:!eNULL:!aDSS:!S
 X509_STRICT = 0x20  # ssl.VERIFY_X509_STRICT（壊れた形の証明書を許す回避を使わない）
 X509_PARTIAL_CHAIN = 0x80000  # ssl.VERIFY_X509_PARTIAL_CHAIN（信頼の置き場所の自己署名でない証明書も信頼の起点にする）
 LEGACY_SERVER_CONNECT = 0x4  # ssl.OP_LEGACY_SERVER_CONNECT（安全な再ネゴシエーション〔RFC 5746〕に対応しないサーバにつなぐ）
+# 再ネゴシエーションをしない・受けない選択肢（OpenSSL の 1.1.0h からの選択肢）の ssl の名前。ssl の定数の有無は、ssl を作った OpenSSL の
+# 版で決まる。それより古い OpenSSL では同じビットが別の意味なので、値では持たず ssl の定数を使い、無ければ送らない
+NO_RENEGOTIATION_NAME = "OP_NO_RENEGOTIATION"
+# 名前の確かめで CN を見ない設定（hostname_checks_common_name = False）が効かない組: 3.9.3 より前の Python と、1.1.1l（版の 4 つ目の
+# 数が 12）より前の OpenSSL（Python の既知の不具合。3.9.3 から Python の側で回避する）。この組では送らない
+CN_FLAG_FIXED_PYTHON = (3, 9, 3)
+CN_FLAG_FIXED_OPENSSL = (1, 1, 1, 12)
 
 
 def _tls12_ciphers(context):
@@ -790,23 +798,44 @@ def _tls12_ciphers(context):
     return [item.get("name") for item in context.get_ciphers() if isinstance(item, dict) and item.get("protocol") != "TLSv1.3"]
 
 
-def harden_tls(context, ssl_module):
+def harden_tls(context, ssl_module, version_info=None):
     """クライアントの TLS の設定（ssl.create_default_context の結果）を、Python と OpenSSL の版によらない決まりにそろえて返す。
-    動いている版の既定（3.14 の既定〔OpenSSL 3〕を含む）より緩くしない。ssl_module は呼び手の ssl（このモジュールは import しない）
+    動いている版の既定（3.14 の既定〔OpenSSL 3〕を含む）より緩くしない。ssl_module は呼び手の ssl（このモジュールは import しない）。
+    version_info は Python の版（試験で差し替える。既定は動いている版）
     - 証明書: 名前の確かめと検証を必須にし、X509_STRICT を足す（3.13 からの既定。3.12 までの既定には無い）。X509_PARTIAL_CHAIN は
       外す（3.13 からの既定には入る）。信頼の起点を、信頼の置き場所の自己署名の証明書に限るため。Windows の既定の読み込みは中間の CA
       の置き場所も読むので、付けると、そこにある中間の証明書だけで検証が通る。送る先は、固定の公開の照会先・点検先と、利用者の検証
       環境（範囲で CA のファイルを指定する手段は無い）で、検証が通らなければ送らない
-    - 最低の版は TLS 1.2（今の最低がそれより高ければ下げない）。LEGACY_SERVER_CONNECT を外す（OpenSSL 3 の既定。1.1.1 は付ける）
+    - 名前の確かめは SAN だけ（hostname_checks_common_name を False。SAN の無い証明書の CN を見ない。3.14 までのどの版の既定も CN を
+      見る）。設定できない（OpenSSL 1.1.0 より前の ssl は読むだけ）・読み返して False でない・効かない組（CN_FLAG_FIXED_PYTHON より前の
+      Python と CN_FLAG_FIXED_OPENSSL より前の OpenSSL）なら ValueError（呼び手は送らない）
+    - 最低の版は TLS 1.2（今の最低がそれより高ければ下げない）。LEGACY_SERVER_CONNECT を外す（OpenSSL 3 の既定。1.1.1 は付ける）。
+      再ネゴシエーション（TLS 1.2 まで。TLS 1.3 には無い）をしない・受けない（ssl の OP_NO_RENEGOTIATION を足す。どの版の既定にも
+      無い）。ssl に定数が無い（OpenSSL 1.1.0h より前）か、足しても付かなければ ValueError（呼び手は送らない）
     - 暗号: security level は 2 以上（3.10 からは今の値を読み、それより高ければ下げない。3.9 は読めないので 2）。TLS 1.2 までの暗号は
       TLS_CIPHERS と今の一覧の積（今の一覧に無いものを足さない）。積が空なら ValueError（呼び手は送らない）"""
+    version = tuple(sys.version_info[:3]) if version_info is None else tuple(version_info[:3])
+    openssl = tuple(getattr(ssl_module, "OPENSSL_VERSION_INFO", ())[:4])
+    no_renegotiation = getattr(ssl_module, NO_RENEGOTIATION_NAME, None)
+    if isinstance(no_renegotiation, bool) or not isinstance(no_renegotiation, int) or int(no_renegotiation) <= 0:
+        raise ValueError("再ネゴシエーションを止める設定がありません")
+    if version < CN_FLAG_FIXED_PYTHON and openssl < CN_FLAG_FIXED_OPENSSL:
+        raise ValueError("証明書の名前を SAN だけで確かめる設定が、この Python と OpenSSL の組では効きません")
     context.check_hostname = True
     context.verify_mode = ssl_module.CERT_REQUIRED
+    try:
+        context.hostname_checks_common_name = False
+    except (AttributeError, TypeError, ValueError):
+        raise ValueError("証明書の名前を SAN だけで確かめる設定ができません")
+    if getattr(context, "hostname_checks_common_name", None) is not False:
+        raise ValueError("証明書の名前を SAN だけで確かめる設定ができません")
     tls12 = ssl_module.TLSVersion.TLSv1_2
     if context.minimum_version < tls12:
         context.minimum_version = tls12
     context.verify_flags = (int(context.verify_flags) | X509_STRICT) & ~X509_PARTIAL_CHAIN
-    context.options = int(context.options) & ~LEGACY_SERVER_CONNECT
+    context.options = (int(context.options) & ~LEGACY_SERVER_CONNECT) | int(no_renegotiation)
+    if not int(context.options) & int(no_renegotiation):
+        raise ValueError("再ネゴシエーションを止める設定がありません")
     level = getattr(context, "security_level", None)
     if isinstance(level, bool) or not isinstance(level, int) or level < TLS_SECURITY_LEVEL:
         level = TLS_SECURITY_LEVEL

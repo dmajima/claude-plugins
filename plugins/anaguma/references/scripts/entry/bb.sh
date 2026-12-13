@@ -256,10 +256,9 @@ BB_MSG_CLOSE_LINK='制御面のフォルダにリンク（シンボリックリ�
 BB_MSG_SELFTEST_START='自己試験の準備に失敗しました'
 BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした（試験の出力 tmp/test_hooks.out・tmp/run_all.err を、この実行の作業フォルダ〔ホーム側の基点の work/<run_id>〕に残しました。自動では消しません）'
 BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確かめに使います）'
-# B03〜B31 の state.json の対象の実体パスの綴りを読めないとき（bb_target_path。state.json がリンクか無い・最上位の欄が無いときも）
+# B03〜B31 の state.json の対象の実体パスの綴りを読めないとき（bb_target_path。state.json がリンクか無い・最上位の欄が無いときも。
+# B32 は state.json を読まないので使わない）
 BB_MSG_TARGET_PATH='実行の状態（state.json）の対象の実体パスの綴りを読めないため止めました。送信はしていません'
-# B32 で同じく読めないとき（B31 と同じく、消す命令を標準の PATH だけで引いて診断区間を終えてから 13 で止める）
-BB_MSG_CLOSE_TARGET='実行の状態（state.json）の対象の実体パスの綴りを読めないため、標準の場所の命令だけで診断区間を終えてから止めました'
 # B01・B34 の Python の仮想環境と PATH の確かめ（bb_python_env_ok）で止めたとき
 BB_MSG_PYENV='Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません（対象の中の python や bash などを動かさないため）。仮想環境を無効にして（deactivate など）PATH を直した端末から、Claude Code（自己試験は selftest の命令）を起動し直してください'
 # 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文）
@@ -503,7 +502,7 @@ bb_require_python_env() {
 }
 
 bb_target_path() {
-  # B03〜B30・B31・B32: その実行の state.json の target_realpath（B04 が決め、B05 が診断区間の印にも書く対象の実体パス）を、PATH から除く場所に
+  # B03〜B30・B31: その実行の state.json の target_realpath（B04 が決め、B05 が診断区間の印にも書く対象の実体パス）を、PATH から除く場所に
   # 足して PATH を整え直す（作業ディレクトリの外にある対象の下の bin・有効にした venv などに置かれた sha256sum・python3・rm などを動かさない）。
   # 組み込みだけで読む（state.json は正規化 JSON で、最上位の target_realpath は最後の鍵なので、最後の出現の後ろが値と最上位の閉じ括弧だけの
   # ときに読む）。欄が null のときは何もしない（対象が決まる前の段）。次のときは 1（呼び手が止める。除外を黙って飛ばさない。作業フォルダが
@@ -644,8 +643,8 @@ bb_teardown() {
 }
 
 bb_rm() {
-  # $1 は std か空、残りは rm の引数。std は、対象の実体パスを PATH から除けなかった道（state.json を読めない・作業フォルダが無いまま
-  # 診断区間を終える B31・B32）で使い、PATH の先の rm（対象の下の bin など）を起動しないよう、標準の PATH だけで引く（command -p）
+  # $1 は std か空、残りは rm の引数。std は、B32（常に）と、対象の実体パスを PATH から除けなかった B31 の道（state.json を読めない・
+  # 作業フォルダが無いまま診断区間を終える）で使い、PATH の先の rm（対象の下の bin など）を起動しないよう、標準の PATH だけで引く（command -p）
   local how=$1
   shift
   if [ "$how" = std ]; then
@@ -699,8 +698,8 @@ bb_close_base() {
 }
 
 bb_close_run() {
-  # B32 の本体: その実行の基点（BB_BASE）の診断区間を終える。BB_CLOSED に終えた数、リンクがあれば BB_CLOSE_LINK。
-  # $2 が std なら消す命令を標準の PATH だけで引く（対象の実体パスを PATH から除けなかった道。bb_rm）
+  # B32 の本体（B31 の bash の段も使う）: その実行の基点（BB_BASE）の診断区間を終える。BB_CLOSED に終えた数、リンクがあれば BB_CLOSE_LINK。
+  # $2 が std なら消す命令を標準の PATH だけで引く（B32 と、対象の実体パスを PATH から除けなかった B31 の道。bb_rm）
   BB_CLOSE_LINK=
   BB_CLOSED=0
   bb_close_base "$1" "$BB_BASE" "${2:-}"
@@ -759,25 +758,15 @@ bb_canary_fire() {
 
 bb_window_close() {
   # B32: 診断区間を終える（封印は残る）。制御面のフォルダにリンクがあれば、その中を消さずに止める。python が壊れていても bash の段で
-  # 通る非常の出口なので、対象を PATH から除けないときも診断区間は終える（B31 と同じ）:
-  # - 作業フォルダが見つからない実行は、ホーム側の基点で終える（対象の実体パスが分からないので、消す命令は標準の PATH だけで引く）
-  # - 作業フォルダがあれば、消す命令（rm）より前に対象の実体パスも PATH から除く（bb_target_path）。読めない（state.json がリンクか
-  #   無いときも）なら、消す命令を標準の PATH だけで引いて終えてから、終了コード 13 で止める
-  local run=$1 how=std unreadable=
-  BB_WORK="$BB_HOME_BASE/work/$run"
-  if [ -d "$BB_WORK" ]; then
-    if bb_target_path; then
-      how=
-    else
-      unreadable=1
-    fi
-  fi
-  bb_close_run "$run" "$how"
+  # 通る非常の出口。起こす外部の命令は消す命令（rm）だけなので、作業フォルダの有無によらず、state.json の対象の実体パスを読まず
+  # （bb_target_path を呼ばない。対象の場所へ cd しないので、つながらないネットワークの場所の対象でも待たずに終える）、消す命令を
+  # 標準の PATH だけで引く（bb_rm の std。PATH の中身〔対象の下の bin・有効にした venv など〕によらない）。B31 は、記録した python の
+  # 確かめの sha256sum と片付けの命令（teardown_venv.sh の rm など）を PATH から引くので、今までどおり対象の実体パスを PATH から除いて
+  # から進む（bb_session_end）
+  local run=$1
+  bb_close_run "$run" std
   if [ -n "$BB_CLOSE_LINK" ]; then
     bb_fail 13 "window close" "$run" "$BB_MSG_CLOSE_LINK" "{\"closed\":$BB_CLOSED}"
-  fi
-  if [ -n "$unreadable" ]; then
-    bb_fail 13 "window close" "$run" "$BB_MSG_CLOSE_TARGET" "{\"closed\":$BB_CLOSED}"
   fi
   bb_emit 0 "window close" "$run" "$BB_MSG_CLOSED" "{\"closed\":$BB_CLOSED}"
   exit 0

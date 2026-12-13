@@ -15,8 +15,8 @@ from core import netspell
 # PWD（呼び出し元の bash の論理パス）は保存先のリンクの検査（core/paths.py の storage_cwd）だけに使う（CHILD_BASE には足さない）
 # CLAUDE_CODE_REMOTE（クラウドのセッションの印）は B01 の面の判定（SURFACE_UNSUPPORTED。止める向き）だけに使う
 # CLAUDE_CONFIG_DIR（Claude Code の設定のフォルダ）は B01 の残った封印の数え方（entry/dispatch.py の _projects_dirs）で、会話の記録の
-# 更新時刻を見る場所を足すだけに使う（中身は読まず、その下のリンクはたどらない。絶対パスでない・ネットワークや装置の場所の綴りなら、
-# その場所に触れずに数えない側に倒す。seal.sh の起動の知らせと同じ数え方）
+# 更新時刻を見る場所を足すだけに使う（中身は読まず、ホームから下の綴りのリンクとその下のリンクはたどらない。使えない綴り・ネットワークや
+# 装置の場所・ホームの外なら、その場所に触れずに数えない側に倒す。seal.sh の起動の知らせと同じ数え方）
 READ_ALLOWED = (
     "HOME",
     "USERPROFILE",

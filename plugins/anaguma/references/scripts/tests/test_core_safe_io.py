@@ -5,6 +5,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
 import os
+import re
 import shutil
 import stat
 import tempfile
@@ -314,6 +315,89 @@ class TempNameAndLongPath(SafeIOBase):
             with self.assertRaises(FileNotFoundError):
                 safe_io.write_bytes(path, b"x", self.roots)
         self.assertEqual(os.listdir(self.home), [])
+
+
+class RefusalDisplay(SafeIOBase):
+    """拒否と失敗の表示（SafeIOError の文）は、どの種類（link・missing・not_dir・not_file・outside・denied・too_large・io）でも
+    パスそのものを出さない（パスには顧客と対象の名前が入り得る）。種類を文で示し、パスの長さ（Windows は UTF-16 の単位）だけを添える"""
+
+    MARK = "acme-secret-slug"
+
+    def assertShown(self, error, path=None):
+        """表示に名前の目印・一時フォルダの綴り・改行が無く、末尾がパスの長さ（path を渡せばその長さ）"""
+        message = error.message
+        for hidden in (self.MARK, self.tmp, safe_io.to_slash(self.tmp)):
+            self.assertNotIn(hidden, message)
+        self.assertNotIn("\n", message)
+        if path is None:
+            self.assertRegex(message, r"（パスは [0-9]+ 文字）\Z")
+        else:
+            self.assertTrue(message.endswith("（パスは %d 文字）" % safe_io._path_length(path)), message)
+
+    def test_each_kind_without_path(self):
+        mark = safe_io.ensure_dir(os.path.join(self.home, self.MARK), self.roots)
+        # outside（書き込みと読み取りの基点の外）
+        out = os.path.join(self.outside, self.MARK)
+        error = self.assertKind("outside", safe_io.write_bytes, os.path.join(out, "x.json"), b"x", self.roots)
+        self.assertEqual(error.message, "書き込みの基点の外です（パスは %d 文字）" % safe_io._path_length(out))
+        self.assertShown(self.assertKind("outside", safe_io.read_bytes, os.path.join(out, "x.json"), base=self.home), out)
+        self.assertShown(self.assertKind("outside", safe_io.ensure_dir, os.path.join(out, "d"), self.roots), os.path.join(out, "d"))
+        # missing（経路のフォルダ・読む先・消す先・時刻を変える先・基点）
+        error = self.assertKind("missing", safe_io.read_bytes, os.path.join(mark, "no", "x.json"), base=self.home)
+        self.assertEqual(error.message, "フォルダがありません（パスは %d 文字）" % safe_io._path_length(os.path.join(mark, "no")))
+        absent = os.path.join(mark, "x.json")
+        self.assertShown(self.assertKind("missing", safe_io.read_bytes, absent), absent)
+        self.assertShown(self.assertKind("missing", safe_io.remove_file, absent, self.roots, missing_ok=False), absent)
+        self.assertShown(self.assertKind("missing", safe_io.set_mtime, absent, 1795400000, self.roots), absent)
+        gone = os.path.join(self.tmp, self.MARK + "-base")
+        error = self.assertKind("missing", safe_io.write_bytes, os.path.join(gone, "x.json"), b"x", safe_io.Roots([gone]))
+        self.assertEqual(error.message, "基点がありません（パスは %d 文字）" % safe_io._path_length(gone))
+        # not_dir（経路の途中が通常のファイル）
+        plain = os.path.join(mark, "plain")
+        safe_io.write_bytes(plain, b"x", self.roots)
+        error = self.assertKind("not_dir", safe_io.write_bytes, os.path.join(plain, "x.json"), b"x", self.roots)
+        self.assertEqual(error.message, "経路がフォルダではありません（パスは %d 文字）" % safe_io._path_length(plain))
+        # not_file（書き先・読む先・消す先がフォルダ）
+        self.assertShown(self.assertKind("not_file", safe_io.write_bytes, mark, b"x", self.roots), mark)
+        self.assertShown(self.assertKind("not_file", safe_io.read_bytes, mark), mark)
+        self.assertShown(self.assertKind("not_file", safe_io.remove_file, mark, self.roots), mark)
+        # too_large・文字コードの違い
+        odd = os.path.join(mark, "odd.txt")
+        safe_io.write_bytes(odd, b"\xff\xfe", self.roots)
+        self.assertShown(self.assertKind("too_large", safe_io.read_bytes, odd, max_bytes=1), odd)
+        self.assertShown(self.assertKind("io", safe_io.read_text, odd), odd)
+        # denied（対象の配下）
+        roots = safe_io.Roots([self.home], deny=[mark])
+        error = self.assertKind("denied", safe_io.write_bytes, os.path.join(mark, "a.txt"), b"x", roots)
+        self.assertEqual(error.message, "対象の配下には書き込みません（パスは %d 文字）" % safe_io._path_length(os.path.join(mark, "a.txt")))
+
+    def test_links_without_path(self):
+        real = safe_io.ensure_dir(os.path.join(self.home, "real"), self.roots)
+        link = os.path.join(self.home, self.MARK)
+        if not make_dir_link(real, link):
+            self.skipTest("フォルダのリンクを作れない環境")
+        error = self.assertKind("link", safe_io.write_bytes, os.path.join(link, "x.json"), b"x", self.roots)
+        self.assertEqual(error.message, "経路にリンクがあります（パスは %d 文字）" % safe_io._path_length(link))
+        self.assertShown(self.assertKind("link", safe_io.ensure_dir, os.path.join(link, "sub"), self.roots), link)
+        self.assertShown(self.assertKind("link", safe_io.read_bytes, os.path.join(link, "a.txt"), base=self.home), link)
+        self.assertShown(self.assertKind("link", safe_io.write_bytes, link, b"x", self.roots), link)
+        self.assertShown(self.assertKind("link", safe_io.append_bytes, link, b"x", self.roots), link)
+        self.assertShown(self.assertKind("link", safe_io.read_bytes, link), link)
+
+    def test_long_path_hint_is_kept_for_io(self):
+        # 書き込みの失敗（io）は今までどおり例外の種類と長さ（上限に届けば長いパスの案内）。拒否の表示と同じく名前を出さない
+        long_path = os.path.join(self.tmp, self.MARK, "a" * 300)
+        with mock.patch.object(safe_io, "IS_WINDOWS", True):
+            error = safe_io._io_error("一時ファイルを作れません", FileNotFoundError(2, "x"), long_path)
+        self.assertNotIn(self.MARK, error.message)
+        self.assertIn("に届きます", error.message)
+
+    def test_no_path_in_the_source(self):
+        # 文にパス（to_slash の綴り）を入れる SafeIOError は無い（拒否を足すときも _path_note か _io_error を使う）
+        with open(safe_io.__file__, encoding="utf-8") as handle:
+            source = handle.read()
+        self.assertEqual(re.findall(r"SafeIOError\([^\n]*to_slash", source), [])
+        self.assertGreater(source.count("_path_note("), 20)
 
 
 if __name__ == "__main__":

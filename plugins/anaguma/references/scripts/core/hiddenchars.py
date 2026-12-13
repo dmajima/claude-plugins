@@ -24,7 +24,8 @@ if hasattr(sys.stderr, "reconfigure"):
 import unicodedata
 
 # Unicode 13.0 の後に Cf に入った符号位置（14.0 の Arabic の通貨の印 U+0890〜U+0891 と、15.0 の Egyptian hieroglyph の書式の
-# 文字 U+13439〜U+1343F。3.9・3.10 の unicodedata では未割り当て〔Cn〕）。3.11 からの版の Cf と同じに当てるために明示する
+# 文字 U+13439〜U+1343F。前者は 3.9・3.10 の unicodedata〔13.0〕で、後者は 3.11 まで〔14.0〕で未割り当て〔Cn〕）。どの版でも
+# 3.12 以降〔15.0 以上〕の Cf と同じに当てるために明示する
 CF_ADDED = (
     (0x0890, 0x0891),
     (0x13439, 0x1343F),

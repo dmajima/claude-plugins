@@ -88,6 +88,7 @@ class Records010(seal_tests.LeftoverBase):
 
     def test_hooks_use_the_records(self):
         # 見本の封印で封印のモードになり（Bash は止め、Read は通す）、SessionEnd が移し、resume が中身を変えずに戻す。release は一覧に出す
+        # （端末の確かめを通した起動。ここでは外さない）
         seal_path = self.put(paths.seal_path(self.deps, SID), fixture("seal.json"))
         self.assert_seal_denied(self.pre(SID, self.work_a, "Bash", {"command": "rm -rf /"}, agent=False))
         self.assertEqual(self.pre(SID, self.work_a, agent=False), (0, "", ""))
@@ -97,8 +98,8 @@ class Records010(seal_tests.LeftoverBase):
         self.assertEqual((rc, out, err), (0, "", ""))
         with open(seal_path, encoding="utf-8", newline="") as handle:
             self.assertEqual(handle.read(), fixture("seal.json"))
-        rc, out, _err = self.release()
-        self.assertEqual(rc, 2)
+        rc, out, _err = self.release("no\n", tty=True)
+        self.assertEqual(rc, 0)
         self.assertIn("実行の ID: " + RUN, out)
         self.assertIn("封印を置いた時刻（UTC）: 2026-12-01T00:00:00.000Z", out)
         # 見本の /clear の持ち越しの記録（時刻を今にずらす）で、新しいセッションに封印を持ち越す

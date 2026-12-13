@@ -124,6 +124,10 @@ LEFTOVER_SEAL_RECENT_S = 28800
 _CARRIED_FROM = re.compile(r'"carried_from":"([A-Za-z0-9._-]{1,128})"')
 _SID_NAME = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 _SEAL_READ_MAX = 65536
+# CLAUDE_CONFIG_DIR の綴りの形（区切りを / にした後）。Windows はドライブ文字・コロン・区切りで始まる絶対パスだけを使う
+_CONFIG_DRIVE = re.compile(r"^[A-Za-z]:/")
+# ホームの下かを比べるときに大文字と小文字をそろえる表（Windows と macOS。ASCII の英字だけ）
+_ASCII_LOWER = dict((code, code + 32) for code in range(ord("A"), ord("Z") + 1))
 
 # ---- Desktop 対応の固定の文----
 # 基点の下の work・pending・control・registry のリンク（bb.sh の BB_MSG_BASE_LINK と同じ文）
@@ -374,23 +378,80 @@ def _home_of(deps):
     return home
 
 
+def _slashed(path):
+    """区切りを / にし（Windows だけ。ほかの OS の \\ は文字のまま）、続く / を 1 つにして、末尾の / を外した綴り（根の / は残す。
+    リンクは解かない）"""
+    value = path.replace("\\", "/") if os.name == "nt" else path
+    while "//" in value:
+        value = value.replace("//", "/")
+    if len(value) > 1 and value.endswith("/"):
+        value = value[:-1]
+    return value
+
+
+def _config_root(home, config):
+    """CLAUDE_CONFIG_DIR の値 config（空でない）から、会話の記録の projects を置く場所の綴りを返す。確かめられない値なら None（その場所に
+    触れず、接続も起こさない）。seal.sh の seal_config_root と同じ規則で（試験で件数を突き合わせる）、次のとおり:
+    - ネットワークや装置の場所の綴り（netspell.path_network。区切り 2 つ・区切りと ? 2 つで始まる綴りと、Windows でない OS の /net）は使わない
+    - Windows は、区切りを / にしてドライブ文字・コロン・区切りで始まる絶対パスだけを使う（区切り 1 つで始まる綴りは、Git Bash と
+      Claude Code で指す場所が違い、Python の版でも絶対パスかの扱いが違う）。ほかの OS は / で始まる絶対パスだけを使う
+    - ホーム（home。リンクを解かない綴り）の下の値だけを使う（区切りをそろえて比べ、Windows と macOS は ASCII の英字の大文字と小文字を
+      区別しない）。ホームの外を指す値は使わない（対象の設定の環境変数で値を変えられても、ホームの外の場所に触れない）
+    - ホームの後ろの部分に . か .. があれば使わない。ホームから下の各部分を lstat で 1 つずつ確かめ、リンク（シンボリックリンク・junction）が
+      あれば使わない（綴りの途中のリンクをたどらない）。無い・フォルダでない部分に当たれば、その下は見ない（projects は無いので飛ばされる）"""
+    if netspell.path_network(config):
+        return None
+    value = _slashed(config)
+    if os.name == "nt":
+        if not _CONFIG_DRIVE.match(value):
+            return None
+    elif not value.startswith("/"):
+        return None
+    base = _slashed(home)
+    fold = os.name == "nt" or sys.platform == "darwin"
+    left = value.translate(_ASCII_LOWER) if fold else value
+    right = base.translate(_ASCII_LOWER) if fold else base
+    stem = right.rstrip("/")
+    if left == right:
+        rest = []
+    elif left.startswith(stem + "/"):
+        rest = value[len(stem) + 1:].split("/")
+    else:
+        return None
+    if any(part in ("", ".", "..") for part in rest):
+        return None
+    current = base.rstrip("/")
+    for part in rest:
+        current = current + "/" + part
+        if safe_io.is_link_like(current):
+            return None
+        if not safe_io.is_dir_nofollow(current):
+            break
+    if not rest:
+        return base
+    return base.rstrip("/") + "".join("/" + part for part in rest)
+
+
 def _projects_dirs(deps):
     """会話の記録を探す場所: <ホーム>/.claude/projects と、CLAUDE_CONFIG_DIR（Claude Code の設定のフォルダ。あれば会話の記録はその下に
-    置かれる）が絶対パスならその projects。CLAUDE_CONFIG_DIR があっても使えない（絶対パスでない・ネットワークや装置の場所の綴り）ときは
-    None（その場所を見ず、接続も起こさない。会話の記録を確かめられないので、呼び手は数えない）"""
-    folders = [os.path.join(_home_of(deps), ".claude", "projects")]
+    置かれる）の projects（_config_root が使えると決めた綴り）。CLAUDE_CONFIG_DIR があっても使えない（綴りの形・ネットワークや装置の場所・
+    ホームの外・. と ..・途中のリンク）ときは None（その場所を見ず、接続も起こさない。会話の記録を確かめられないので、呼び手は数えない）"""
+    home = _home_of(deps)
+    folders = [os.path.join(home, ".claude", "projects")]
     config = envpolicy.get("CLAUDE_CONFIG_DIR", deps.env)
     if config is None or config == "":
         return folders
-    if not isinstance(config, str) or not os.path.isabs(config) or netspell.path_network(config):
+    root = _config_root(home, config) if isinstance(config, str) else None
+    if root is None:
         return None
-    folders.append(os.path.join(config, "projects"))
+    folders.append(os.path.join(root, "projects"))
     return folders
 
 
 def _log_folders(folders):
-    """会話の記録のフォルダ（projects の下の、. で始まらない名前のリンクでないフォルダ）の並び。場所の綴り（ホームと CLAUDE_CONFIG_DIR）の
-    リンクはそのまま通すが、projects と、その下のリンクはたどらない。確かめられない（projects がリンクかフォルダでないか読めない・その下に
+    """会話の記録のフォルダ（projects の下の、. で始まらない名前のリンクでないフォルダ）の並び。ホームの綴り（<ホーム>/.claude を含む）の
+    リンクはそのまま通す（CLAUDE_CONFIG_DIR のホームから下は、_config_root がリンクでないことを確かめてある）が、projects と、その下の
+    リンクはたどらない。確かめられない（projects がリンクかフォルダでないか読めない・その下に
     リンクがある）ときは None（どのセッションの会話の記録も確かめられないので、呼び手は数えない。seal.sh の seal_talk_roots と同じ規則）。
     無い projects は飛ばす"""
     found = []
@@ -440,8 +501,9 @@ def leftover_seals(deps):
         carried_from がそのセッション（/clear の前のセッション。続きのセッションの封印がある間は数えない。自分を指す carried_from は効かない）
     (d) 封印の更新時刻が LEFTOVER_SEAL_RECENT_S 秒の内
     (e) 会話の記録（_projects_dirs の */<sid>.jsonl）の更新時刻が LEFTOVER_SEAL_RECENT_S 秒の内（中身は読まない。フォルダの名前が
-        session_id の形でなければ見ない）か、会話の記録を確かめられない（CLAUDE_CONFIG_DIR が使えない綴り・projects がリンクかフォルダでないか
-        読めない・その下か記録がリンク・記録が通常のファイルでない）。開いたままかもしれないので数えない（数えない側に倒す）"""
+        session_id の形でなければ見ない）か、会話の記録を確かめられない（CLAUDE_CONFIG_DIR が使えない値〔_config_root。綴りの形・ホームの外・
+        途中のリンク〕・projects がリンクかフォルダでないか読めない・その下か記録がリンク・記録が通常のファイルでない）。開いたままかもしれない
+        ので数えない（数えない側に倒す）"""
     control = paths.control_dir(deps)
     sids = [name for name in safe_io.listdir(control) if not name.startswith(".")]
     sealed = [sid for sid in sids

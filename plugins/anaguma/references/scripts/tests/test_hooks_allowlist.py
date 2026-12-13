@@ -329,21 +329,21 @@ class GuardShellConstants(unittest.TestCase):
         self.assertEqual(set(re.findall(pattern, seal[start:end])), {"0", "1", "2"})
 
     def test_seal_lines_agree(self):
-        # 封印のモードの理由文（3 行）は bash の段と python の段で同じ（LD-87 の (2)。解除の命令・置き場所を書かない。3 行目は外し方の
-        # 文書への案内だけ）
+        # 封印のモードの理由文（2 行）は bash の段と python の段で同じ。2 行目は新しいセッションの作り方だけで、封印した
+        # セッションは外す対象ではないので、外し方の文書の案内・解除の命令・置き場所を書かない
         first = guard.SEAL_LINES[0][len(names.DISPLAY_PREFIX):]
-        self.assertEqual(len(guard.SEAL_LINES), 3)
+        self.assertEqual(len(guard.SEAL_LINES), 2)
         self.assertTrue(guard.SEAL_LINES[0].startswith(names.DISPLAY_PREFIX))
-        self.assertIn('guard_note "%s"' % first, self.text)
-        self.assertIn("printf '%%s\\n' \"%s\" >&2" % guard.SEAL_LINES[1], self.text)
-        self.assertEqual(self.string("GUARD_SEAL_HELP"), guard.SEAL_HELP_LINE)
-        self.assertEqual(guard.SEAL_LINES[2], guard.SEAL_HELP_LINE)
+        self.assertEqual(guard.SEAL_LINES[1], guard.NEW_SESSION_LINE)
         body = self.text[self.text.index("\nguard_seal_deny() {"):]
         body = body[: body.index("\n}\n")]
-        self.assertIn("printf '%s\\n' \"$GUARD_SEAL_HELP\" >&2", body)
-        self.assertIn("references/ops/incident.md", guard.SEAL_HELP_LINE)
+        # 関数の頭の行（{ の行）の後の、注記でない行
+        code = [line.strip() for line in body.split("\n")[2:] if line.strip() and not line.strip().startswith("#")]
+        self.assertEqual(code, ['guard_note "%s"' % first, "printf '%%s\\n' \"%s\" >&2" % guard.SEAL_LINES[1], "exit 2"])
+        self.assertNotIn("GUARD_SEAL_HELP", self.text)
+        self.assertFalse(hasattr(guard, "SEAL_HELP_LINE"))
         for line in guard.SEAL_LINES:
-            for word in ("window close", "bash \"", "release", "seal.sh", "seal.json", "sealed-ended", "削除", "消して"):
+            for word in ("window close", "bash \"", "release", "seal.sh", "seal.json", "sealed-ended", "削除", "消して", "外し方", "incident.md"):
                 self.assertNotIn(word, line)
 
     def string(self, name):

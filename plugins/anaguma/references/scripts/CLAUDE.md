@@ -55,11 +55,11 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | 項目 | 規則 |
 |---|---|
 | 引き方 | `hooks/guard.sh`・`hooks/seal.sh` の外部の命令（mv・rm・mkdir・date・cat・sleep・touch・sha256sum・shasum・cygpath）は、すべて `command -p` で引く（標準の PATH。同じ名前の関数も飛ばす）。PATH の中身（作業ディレクトリ・対象の下の bin・有効にした venv）によらず標準の場所の命令だけが動く。記録した python は絶対パスで起こす |
-| 標準の場所に命令が無い環境 | 止める側に倒れる（診断区間の中は python の確かめができずに止める。SessionEnd は封印を移せず封印のまま。SessionStart は戻せなかった旨を知らせる） |
-| PATH の整え | guard.sh は、python の段の子に渡す PATH から、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd（そのセッション自身の場所）の下を除き（cd した後の綴りも比べる）、診断区間の印の対象の実体パスの下を綴りだけで除く。seal.sh は python を起動しないので PATH を整えない |
-| cd | 対象の場所（診断区間の印と state.json の target_realpath）へは cd しない（つながらないネットワークの場所でフックが待ち、取り消されて封印が掛からない形にしない）。cd するのは、そのセッション自身の場所（PATH の整えと、/clear の持ち越しの鍵の入力の cwd）だけ |
-| 要の動きの順 | seal.sh は、要の動き（SessionEnd の封印の移しと /clear の持ち越しの記録・SessionStart の再開した印と封印を戻す扱いと持ち越し）を、片づけと知らせより前に行う |
-| 試験 | `tests/test_hooks_seal.py` の ClearSafePath（command -p の静的な確かめ）・CriticalFirst（遅い cd と片づけの差し替え）と、`hooks/tests/test_hooks.sh` の M1（2 つの層を外した本体だけが罠に当たる） |
+| 標準の場所に命令が無い環境 | 止める側に倒れる（診断区間の中は python の確かめができずに止める。SessionEnd は封印を移せず封印のまま。SessionStart は戻せなかった旨を知らせる）。例外は、命令が使えた間に sealed-ended へ移した封印を、命令が使えなくなった後の再開で戻せないときで、そのセッションは封印の外になる（まれ。`../ops/limits.md` の 1 章） |
+| PATH の整え | guard.sh は、python を起こす直前（guard_run_python の最初）にだけ、python の段の子に渡す PATH から、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd（そのセッション自身の場所）の下を除き（cd した後の綴りも比べる）、診断区間の印の対象の実体パスの下を綴りだけで除く。seal.sh は python を起動しないので PATH を整えない |
+| cd | 対象の場所（診断区間の印と state.json の target_realpath）へは cd しない（つながらないネットワークの場所でフックが待ち、取り消されて封印が掛からない形にしない）。そのセッション自身の場所（ふつうは対象そのもの）へ cd するのは、guard.sh が python を起こす直前の PATH の整えだけ（guard.py が作業ディレクトリを使うので cd / はしない）。seal.sh は最初に組み込みの cd / で入り口の作業ディレクトリを離れ、ほかへは cd しない。/clear の持ち越しの鍵（入力の cwd）は、seal.sh と guard.sh が同じ規則で綴りだけでそろえる（区切り・MSYS の /c/・末尾の区切り。リンクを解かず、ファイルシステムに触れない） |
+| 要の動きの順 | seal.sh は、要の動き（SessionEnd の封印の移しと /clear の持ち越しの記録・SessionStart の再開した印と封印を戻す扱いと持ち越し）を、片づけと知らせより前に行う。guard.sh は、封印のモードの判定・片づけ・/clear の持ち越しの段・診断区間の中の高速経路を、そのセッション自身の場所への cd より前に終える |
+| 試験 | `tests/test_hooks_seal.py` の ClearSafePath（command -p と cd の位置の静的な確かめ）・CriticalFirst（対象の場所とそのセッション自身の場所への遅い cd、片づけの差し替え）と、`hooks/tests/test_hooks.sh` の作業ディレクトリの罠の行（作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下に同じ名前の命令の罠を置く。command -p を外した本体だけが罠に当たり、guard_safe_path を外した本体は python に渡す PATH に作業ディレクトリの下の項目が残る） |
 
 ## 制御面の記録の互換の規則
 
@@ -67,15 +67,15 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 
 | 項目 | 規則 |
 |---|---|
-| 読み手 | python（`core/window.py`・`hooks/guard.py`）は schema の形を厳密に確かめる（未知の欄・違う schema の値は壊れた記録）。bash の段（`hooks/guard.sh`・`hooks/seal.sh`）は決まった欄だけを正規表現で読み、schema の値を見ない。ただし残った記録の片づけ（`guard_tidy`・`seal_tidy`）は、今の版の形（`bb.window/1`・`bb.pending/1`）の記録だけを消す |
+| 読み手 | python（`core/window.py`・`hooks/guard.py`）は schema の形を厳密に確かめる（未知の欄・違う schema の値は壊れた記録）。bash の段（`hooks/guard.sh`・`hooks/seal.sh`）は決まった欄だけを正規表現で読み、schema の値を見ない。ただし残った記録の片づけ（`guard_tidy`・`seal_tidy`）は、今の版の形（`bb.window/1`・`bb.pending/1`）の記録だけを消す（/clear の持ち越しの記録は例外。下の「/clear の持ち越しの記録」の行） |
 | 欄の追加 | 足す欄は任意（optional）にし、古い版が書いた記録（欄の無い形）を新しい版が今までどおり読めるようにする（後方互換）。新しい版が書いた記録を古い版の python が読むと未知の欄で壊れた記録になり、止める側に倒れる（診断区間の印は診断区間の外か封印のモード、封印は封印のモードのままで B31 を通さない）。新しい欄を書き始めるのは、読み手が新しい欄を受け付ける版を出した後にする |
 | 欄の意味・型・名前の変更と削除 | しない。要るときは schema の値の版を上げ（`bb.window/2` など）、読み手が古い版の値も読める版を先に出してから、書き手を替える |
-| 版の違う記録 | python は壊れた記録として扱い、B01 の掃除（`core/window.py` の sweep）は版の違う診断区間の印と pending を消す。bash の段の片づけは版の違う記録を消さない（その版のスクリプトに任せる） |
+| 版の違う記録 | python は壊れた記録として扱い、B01 の掃除（`core/window.py` の sweep）は版の違う診断区間の印と pending を消す。bash の段の片づけは版の違う記録を消さない（その版のスクリプトに任せる）。例外は /clear の持ち越しの記録で、版によらず 120 秒より古いものを消す（下の行） |
 | 封印と sealed-ended | 封印（`control/{sid}/seal.json`）は、置き場所に何かあれば中身によらず封印のモード（壊れていても止める側）。bash の段が読むのは run_id・session_id・carried_from・created_at の欄だけ（B31 の照合・/clear の持ち越し・release の一覧）。`sealed-ended/{sid}.json` は封印と同じ形で、SessionStart が中身を見ずに control へ戻す。封印は時間で外さない。SessionEnd のほかに外すのは、利用者が Claude Code の外の端末で打つ `seal.sh release`（SessionEnd と同じ扱い）か、利用者が手で外す手順（`../ops/incident.md` の 4 章）だけで、モデルは起動しない。release が外した事実は `sealed-ended/released/<sid>.<時刻>.<PID>.<通し番号>.json`（bb.seal-released/1。at・kind・run_id・session_id の 1 行）に残す（読む処理は無い。一段目の走査 `sealed-ended/*.json` に掛からない置き場所） |
-| 残った封印の数え方 | 起動の知らせ（seal.sh の startup）と B01 の表示は同じ規則で数える: 自分でないセッションの `control/<sid>/seal.json`（壊れたものも含む）のうち、セッションのフォルダも封印もリンクでなく、診断区間の印が無く、/clear の続きのセッションの封印の carried_from に当たらず、封印の更新時刻と会話の記録（`<ホーム>/.claude/projects/*/<sid>.jsonl`。CLAUDE_CONFIG_DIR が空でなければその下も）の更新時刻がどちらも 8 時間（診断区間の最長）より前のもの。確かめられないもの（時刻を比べられない・CLAUDE_CONFIG_DIR が絶対パスでないか区切り 2 つで始まる・projects がリンクか読めないか下にリンクがある・会話の記録がリンクか通常のファイルでない）は数えない。release の一覧は全部を出し、手がかり（再開した印・8 時間の内の封印・8 時間の内の会話の記録・確かめられないこと）のある封印は session_id の先頭 8 文字の入力を求める |
-| /clear の持ち越しの記録 | ended・started は 1 行の JSON（cwd_key・epoch・project_key・run_id・session_id）で、bash の段だけが読み書きする。欄の無い古い形（project_key の無い記録）は「分からない」として結ぶ（止める側）。時刻の読めない記録は、一度結んでから broken へ移す |
+| 残った封印の数え方 | 起動の知らせ（seal.sh の startup）と B01 の表示は同じ規則で数える: 自分でないセッションの `control/<sid>/seal.json`（壊れたものも含む）のうち、セッションのフォルダも封印もリンクでなく、診断区間の印が無く、/clear の続きのセッションの封印の carried_from に当たらず、封印の更新時刻と会話の記録（`<ホーム>/.claude/projects/*/<sid>.jsonl`。CLAUDE_CONFIG_DIR が空でなければその下も）の更新時刻がどちらも 8 時間（診断区間の最長）より前のもの（会話の記録が見つからないものは数える）。確かめられないもの（時刻を比べられない・CLAUDE_CONFIG_DIR が確かめられない値〔相対〈Windows でない OS のドライブ文字の綴りを含む〉・先頭の 2 文字がどちらも区切り〈/ と \〉・区切りと ? 2 つと区切りで始まる NT の名前空間・Windows〈MSYS・Cygwin〉で区切り 1 つで始まる・Windows でない OS で . と .. を字句どおりに解くと /net に入る・ホームの外〈区切りをそろえて比べ、Windows と macOS は ASCII の英字の大文字小文字によらない〉・ホームの後ろの . か ..・ホームから下の途中のリンクか junction。どれもその場所とリンクの先に触れない〈B01 は、対象の設定による環境変数の上書きを確かめる前にこの値を読むため〉。ホームの下の無い場所は、会話の記録の無い場所として扱う。CLAUDE_CONFIG_DIR が無いときの `<ホーム>/.claude` は、リンクでもその綴りのまま探す〕・projects がリンクか読めないか下にリンクがある・会話の記録がリンクか通常のファイルでない）は数えない。release の一覧は端末で打ったときだけ全部を出し（端末でない起動と CLAUDECODE がある起動は、件数と案内だけを出して終了コード 2）、手がかり（再開した印・8 時間の内の封印・8 時間の内の会話の記録・会話の記録が見つからない・確かめられないこと）のある封印は session_id の先頭 8 文字の入力を求める。2 つの数え方の端の差（どれも件数だけの差で、外すかどうかは release の一覧と確かめの入力で決まる）: 会話の記録の lstat が権限などで失敗したときは、B01 は数えず、seal.sh は無いものとして数える / 壊れた・版の違う・時刻が先の診断区間の印は B01 の掃除（sweep）が先に消すので、その封印は B01 だけが数え得る / 時刻を比べる基準のファイルを作れないとき（標準の場所に touch が無い・基点に書けない）は、seal.sh は数えず、B01 は数える / CLAUDE_CONFIG_DIR のホームから下の部分が、シンボリックリンクと junction のほかの reparse point のときは、B01 は確かめられないとして数えず、seal.sh は Git Bash の -L の判定に従う |
+| /clear の持ち越しの記録 | ended・started は 1 行の JSON（cwd_key・epoch・project_key・run_id・schema〔`bb.clear-ended/1`・`bb.clear-started/1`〕・session_id）で、bash の段だけが読み書きする。cwd_key は、入力の cwd を綴りだけでそろえた作業フォルダ（区切り・MSYS の /c/・末尾の区切り。リンクを解かず、ファイルシステムに触れない）。実体パスに解いた綴りで書かれた記録や、リンクを通した作業フォルダとは cwd_key が食い違うが、/clear の前と後のセッションは同じプロジェクトの鍵（project_key）でも結び、鍵を決められないときは ? で結ぶ（止める側）。欄の無い古い形（project_key の無い記録）は「分からない」として結ぶ（止める側）。時刻の読めない記録は、一度結んでから broken へ移す。片づけ（`seal_tidy` と guard.sh の `guard_clear_handoff`。release も先に `seal_tidy` を通す）は schema の値を見ず、epoch が今と 120 秒（結ぶ時間の 2 倍）より離れた、読めるリンクでない通常のファイルの記録を、版によらず消す（60 秒の受け渡しの記録なので、消しても判定は弱まらない） |
 | 診断の最中の更新 | 診断の最中は、プラグインの更新と /reload-plugins をしない（利用者向けの文書〔`../ops/incident.md` ほか〕に書く）。版が混ざったときも、上の規則で止める側に倒れる |
-| 試験 | 記録の形を変えるコミットでは、古い版の形の記録を新しい版に読ませる行と、片づけ・release が版の違う記録を消さない行を、試験に足す |
+| 試験 | 記録の形を変えるコミットでは、古い版の形の記録を新しい版に読ませる行と、片づけ・release が版の違う記録（/clear の持ち越しの記録を除く）を消さない行を、試験に足す |
 
 ## 関連フォルダ
 

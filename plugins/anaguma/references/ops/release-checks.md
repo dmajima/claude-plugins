@@ -14,7 +14,7 @@
 | 道具の欄と回答の形 | Bash・PowerShell・AskUserQuestion・Agent の入力の欄と、AskUserQuestion の回答の形（CLI は「, 」でつないだ文字列・Desktop の Code の面は並び）が、許可名（`../safety/window-allowlist.json`）と合うか | 欄が増えると診断区間の中の呼び出しが止まり、回答の形が変わると ANSWER_NOT_BOUND で止まる（どちらも止める側に倒れる） |
 | 作業フォルダへの書き込みと権限モード | auto で作業フォルダ（`~/.claude/.local/plugins/anaguma/work/`）に書けるか。default・acceptEdits での止まり方 | README と固定文 FT-S3 の権限モードの記述を直す |
 | 残った封印の知らせの表示 | ほかのセッションの封印を残した状態で新しいセッションを始め、起動の知らせ（SessionStart の startup の systemMessage）が CLI の対話と Desktop の Code の面で利用者に見えるか（`-p` では表示されない）。診断の開始（session start）の表示に、残った封印の件数と外し方の案内が出るか | 見えない面では、利用者は診断の開始の表示と `incident.md` の 4 章の 6 の確かめ方で気づく。README・`limits.md`・`incident.md`・`../safety/window.md` の記述を観測に合わせる |
-| release の端末の判定 | Claude Code の外の端末（Windows は Git Bash の端末と、Windows Terminal で開いた Git Bash。WSL の端末）で、`bash -p '<seal.sh の場所>' release` が確かめの入力を受け付けるか。Claude Code の中（「!」）とパイプでは受け付けないか | 受け付けない端末があれば、README と `incident.md` の 4 章の案内を直す |
+| release の端末の判定 | Claude Code の外の端末（Windows は Git Bash の端末と、Windows Terminal で開いた Git Bash。WSL の端末）で、`bash -p '<seal.sh の場所>' release` が確かめの入力を受け付けるか。Claude Code の中（「!」）とパイプでは受け付けず、一覧を出さずに件数と案内だけを出すか | 受け付けない端末があれば、README と `incident.md` の 4 章の案内を直す |
 
 確かめた結果は、README の「最低版と実機の確認」の表と `limits.md` の確認日に書く。振る舞いが変わっていて、プラグインを直すまでに時間がかかるときは、その版での注意を README と `limits.md` に書く。
 
@@ -28,5 +28,5 @@
 - 参照資料の点検（`/anaguma:check-refs`）を回し、確認日を改める（`check-refs.md`）
 - 出典台帳の人の確認: 0.1.0 は、持ち主の判断で、AI の確認と決定論の検査だけで公開する（拠り所と残ることは `../provenance/provenance.md` の 9 章）。上流から新しく取り込んだ版と、人が確かめた版では、確認者の役割と日付を出典台帳（9 章の表と `../provenance/provenance.json` の `human_review`）に書いてから公開する
 - 戻し方の実演（最初の公開の前に 1 回。版の上げ方か Claude Code の更新の扱いが変わったときも）: 使い捨てのマーケットプレイス（非公開のリポジトリ）で、ある版を入れ、版を上げた版に更新し、`incident.md` の 9 章の手順で前の版に戻るかを確かめる。確かめるのは、手元の複製（ローカルのフォルダのマーケットプレイス）で前のタグを checkout すると次のセッションの始まりから前の版になるか、ref を前のタグに固定して `/plugin` の Marketplaces のタブの Update marketplace と端末の `claude plugin update <id>` で版が下がる更新（例: 0.1.1 から 0.1.0）が適用されるか（公式の文書の記述が食い違う所）、uninstall と install で入れ直すと固定した ref の版が入るか、の 3 つ。結果を `incident.md` の 9 章に書き、戻らない手順は書き直すか外す
-- 制御面の記録の見本の凍結（公開ごと）: その版の制御面の記録（診断区間の印・封印・持ち越した封印・pending・/clear の持ち越しの記録・再開した印・外した記録）の見本を `../scripts/tests/fixtures/records-<版>/` に足し、今の版がそれを読めることと、片づけと release が版の違う記録を消さないことを試験で確かめる（0.1.0 の見本は `records-0.1.0/`、試験は `../scripts/tests/test_hooks_records.py`。記録の形を変えるときの決まりは `../scripts/CLAUDE.md` の「制御面の記録の互換の規則」）
+- 制御面の記録の見本の凍結（公開ごと）: その版の制御面の記録（診断区間の印・封印・持ち越した封印・pending・/clear の持ち越しの記録・再開した印・外した記録）の見本を `../scripts/tests/fixtures/records-<版>/` に足し、今の版がそれを読めることと、片づけと release が版の違う記録を消さないこと（/clear の持ち越しの記録は除く。数秒の受け渡しの記録なので、版によらず 120 秒より古いものを消す）を試験で確かめる（0.1.0 の見本は `records-0.1.0/`、試験は `../scripts/tests/test_hooks_records.py`。記録の形を変えるときの決まりは `../scripts/CLAUDE.md` の「制御面の記録の互換の規則」）
 - 版とタグ: 公開ごとにプラグインの版（`.claude-plugin/plugin.json` の version）を上げる。版の文字列が変わらないと、入れた利用者はキャッシュの写しのままで、新しいコミットは届かない（戻すときも、戻すコミットと版の上げを組にする。`incident.md` の 9 章）。公開したコミットに `anaguma-v<版>` のタグを付ける（利用者が版の固定と前の版への戻しに使う）

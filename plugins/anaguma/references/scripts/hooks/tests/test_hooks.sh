@@ -38,8 +38,6 @@ TH_DENY_TAIL='）。診断区間の中で使えるのは bb.sh 経由だけで�
 # 停止ファイルの行を出す止め（判定の失敗で止める guard.sh の guard_deny を含む）の 1 行目の末尾（guard.py の DENY_TAIL_STOP と同じ。
 # 対象の文言による誤動作の可能性を書く）
 TH_DENY_TAIL_STOP='）。診断区間の中で使えるのは bb.sh 経由だけです（対象の文言による誤動作の可能性があります。診断を続けられないときは、理由を示して止まります）'
-# 封印のモードで止めたときの 3 行目（外し方の文書への案内だけ。guard.py の SEAL_HELP_LINE・guard.sh の GUARD_SEAL_HELP と同じ）
-TH_SEAL_HELP='封印が残ったときの外し方は、プラグインの references/ops/incident.md の 4 章にあります（診断中か、診断の後に開いたままのセッションの封印は外さないでください）'
 
 # ---- 場所 ----
 th_self=${BASH_SOURCE[0]}
@@ -1813,10 +1811,10 @@ th_write_seal "$TH_RUN"
 th_sealed_rows hk-k-closed
 th_bash_input 'rm -rf /'
 th_check hk-k-closed-nopath 2 "$TH_SEAL_MSG" - PATH=
-# 止めの文は 3 行（3 行目は外し方の文書への案内だけで、外す命令は書かない）
-th_check hk-k-closed-help-line 2 "$TH_SEAL_HELP" -
-th_result hk-k-closed-three-lines "$([ "$TH_ERR" = "anaguma: $TH_SEAL_MSG"$'\n'"$TH_NEW_SESSION_LINE"$'\n'"$TH_SEAL_HELP"$'\n' ] || printf ' 止めの文が 3 行の形でない（%s）' "${TH_ERR:0:300}")"
-th_result hk-k-closed-no-command "$([[ $TH_ERR == *release* || $TH_ERR == *seal.sh* ]] && printf ' 止めの文に外す命令がある')"
+# 止めの文は 2 行（2 行目は新しいセッションの作り方だけ。封印したセッションは外す対象ではないので、外し方の文書の案内も外す命令も書かない）
+th_check hk-k-closed-two-lines-run 2 "$TH_SEAL_MSG" -
+th_result hk-k-closed-two-lines "$([ "$TH_ERR" = "anaguma: $TH_SEAL_MSG"$'\n'"$TH_NEW_SESSION_LINE"$'\n' ] || printf ' 止めの文が 2 行の形でない（%s）' "${TH_ERR:0:300}")"
+th_result hk-k-closed-no-command "$([[ $TH_ERR == *release* || $TH_ERR == *seal.sh* || $TH_ERR == *incident.md* || $TH_ERR == *外し方* ]] && printf ' 止めの文に外す命令か外し方の案内がある')"
 th_input Read '{"file_path":"x"}'
 th_check hk-k-closed-read-nopath 0 - - PATH=
 # rev-impl-tests の Major 3: 封印のモードの B31 の 4 KB の境界（4,095 は通し、4,096・4,097 は止める）と、日本語で埋めた入力（バイトで数える）
@@ -2472,8 +2470,8 @@ th_home_marks() {
   case $2 in
     window | both)
       th_write_window "$TH_TMP/nope/python.exe" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
-      # 作業フォルダの state.json（B01 が作業フォルダと一緒に書く。bb.sh の window close は、作業フォルダがあれば state.json の対象の実体パスを
-      # 読んでから消す。対象が決まる前の null の形）
+      # 作業フォルダの state.json（B01 が作業フォルダと一緒に書く。対象が決まる前の null の形。bb.sh の window close は state.json を読まずに、
+      # 標準の場所の rm で消す）
       printf '{"run_id":"%s","schema":"bb.state/1","target_realpath":null}\n' "$TH_RUN" >"$TH_BASE/work/$TH_RUN/state.json"
       ;;
   esac
@@ -2722,7 +2720,8 @@ TH_RUNNER=hook
 # PATH から作業ディレクトリの下の項目を除く〔guard_safe_path〕）========
 # 入り口の作業ディレクトリ（pwd）・CLAUDE_PROJECT_DIR（proj）・入力の cwd（icwd）のそれぞれの下の bin に、よく使う命令の名前の罠（呼ばれたら
 # 置き場所と名前を残して 1 で終わる）を置き、その bin を絶対の綴りで PATH の先頭に置く（相対の項目 relbin も置く。cwd が pwd のときに当たる）。
-# フックは最初の外部の命令より前に、空・相対の項目と 3 つの場所の下の項目を PATH から除くので、罠に当たらず、ふだんどおりに動く。
+# フックの外部の命令は標準の PATH で引く（command -p）ので罠に当たらず、ふだんどおりに動く。guard.sh は python を起こす直前に、python の子に
+# 渡す PATH から空・相対の項目と 3 つの場所の下の項目を除く（guard_safe_path。そのセッション自身の場所への cd はそこだけ）。
 # MSYS・Cygwin: 端末の PATH の項目は mount の表で変えた綴り（%TEMP% の下は /tmp/...）なので、bin は一時フォルダの綴り（mktemp の /tmp/...）で
 # 置き、CLAUDE_PROJECT_DIR と入力の cwd は Claude Code と同じ Windows の綴り（\ の区切り）で渡す。その 2 つの bin はドライブの綴り（/ と
 # 小文字のドライブ文字で始まる形）でも置く（Windows の綴りの場所として比べる）。入り口の作業ディレクトリは bash の PWD の綴りと、それを cd した後の綴りだけで比べるので、
@@ -2857,9 +2856,10 @@ case $th_path_line in
 esac
 th_result hk-m1-window-python-path "$([ -n "$th_path_line" ] || printf ' python に渡した環境に PATH が無い'; case ":$th_path_line:" in *"/m1/"* | *'\m1\'* | *":relbin:"*) printf ' python に渡した PATH に作業ディレクトリの下か相対の項目が残った（%s）' "${th_path_line:0:200}" ;; ":/dev/null:") printf ' python に渡した PATH の項目が全部除かれた' ;; esac)"
 th_trap_hit hk-m1-window-python-no-trap
-# 試験が誤りを捕まえることの確かめ。外部の命令は 2 つの層で罠を避ける（標準の PATH で引く command -p と、python の子のための PATH の除外
-# guard_safe_path）。片方の層を外した本体（command を -p を捨てる関数に・guard_safe_path を何もしない関数に差し替える）では罠に当たらず、
-# 両方を外した本体では入り口の作業ディレクトリの罠に当たる（罠の置き方が効いていて、上の行が空の合格でないこと）
+# 試験が誤りを捕まえることの確かめ。フック自身の外部の命令は、標準の PATH で引く command -p の 1 つの層で罠を避ける（python の子のための
+# PATH の除外 guard_safe_path は、python を起こす直前にだけ動くので、フック自身の命令を守らない）。command を -p を捨てる関数に差し替えた
+# 本体は、guard_safe_path があっても入り口の作業ディレクトリの罠に当たる。guard_safe_path を何もしない関数に差し替えた本体は罠に当たらない
+# （command -p が守る）が、python に渡す PATH に 3 つの場所の下の項目が残る（下の hk-m1-mutation-python-path。上の行が空の合格でないこと）
 TH_M1_NO_STD='command() { [ "$1" = -p ] && shift; builtin command "$@"; }'
 TH_M1_NO_SKIP='guard_safe_path() { :; }'
 th_m1_mutation() {
@@ -2876,14 +2876,37 @@ th_m1_mutation() {
   rm -f -- "$TH_M1_HIT"
   TH_ERR=
   if [ -n "$2" ]; then
-    th_result "$1" "$(case " $hits" in *" $2 "*) ;; *) printf ' 2 つの層を外した本体でも罠に当たらない（%s）' "${hits% }" ;; esac)"
+    th_result "$1" "$(case " $hits" in *" $2 "*) ;; *) printf ' command -p を外した本体でも罠に当たらない（%s）' "${hits% }" ;; esac)"
   else
-    th_result "$1" "$([ -z "$hits" ] || printf ' 片方の層だけを外した本体で罠に当たった（%s）' "${hits% }")"
+    th_result "$1" "$([ -z "$hits" ] || printf ' command -p のある本体で罠に当たった（%s）' "${hits% }")"
   fi
 }
 th_m1_mutation hk-m1-mutation-std-only '' "$TH_M1_NO_SKIP"
-th_m1_mutation hk-m1-mutation-skip-only '' "$TH_M1_NO_STD"
+th_m1_mutation hk-m1-mutation-skip-only pwd "$TH_M1_NO_STD"
 th_m1_mutation hk-m1-mutation-no-removal pwd "$TH_M1_NO_SKIP; $TH_M1_NO_STD"
+# guard_safe_path を何もしない関数に差し替えた本体では、python（環境を書き出す偽物）に渡した PATH に 3 つの場所の下か相対の項目が残る
+# （hk-m1-window-python-path が除外の誤りを捕まえること）
+th_m1_home
+th_now
+th_write_window "$TH_ENVPY" "$TH_CFG" "$TH_CFG_SUM" "$((TH_NOW - 10))" "$((TH_NOW + 1000))"
+rm -f -- "$TH_TMP/env.dump" "$TH_TMP/arg.dump"
+th_input Write '{"file_path":"x","content":"y"}' "$TH_SID" "$TH_M1_ICWD"
+TH_RUNNER=guardfn
+th_exec "$TH_TRAP_PATH" "$TH_M1_PROJ" "TH_ENV_DUMP=$TH_TMP/env.dump" "TH_ARG_DUMP=$TH_TMP/arg.dump" "TH_MUTATE=$TH_M1_NO_SKIP"
+TH_RUNNER=hook
+th_env_dump=
+[ -f "$TH_TMP/env.dump" ] && IFS= read -r -d '' th_env_dump <"$TH_TMP/env.dump"
+th_path_line=$'\n'"$th_env_dump"
+case $th_path_line in
+  *$'\n'PATH=*)
+    th_path_line=${th_path_line#*$'\n'PATH=}
+    th_path_line=${th_path_line%%$'\n'*}
+    ;;
+  *) th_path_line= ;;
+esac
+TH_ERR=
+th_result hk-m1-mutation-python-path "$(case ":$th_path_line:" in *"/m1/"* | *'\m1\'* | *":relbin:"*) ;; *) printf ' guard_safe_path を外した本体でも、python に渡した PATH に作業ディレクトリの下と相対の項目が無い（%s）' "${th_path_line:0:200}" ;; esac)"
+th_trap_hit hk-m1-mutation-python-path-no-trap
 # 診断区間の前の canary（記録した python が canary.json を書いて止める。sha256sum・cat・sleep を起動する）
 th_m1_home
 if th_has_python; then

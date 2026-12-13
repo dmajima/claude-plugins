@@ -7,8 +7,10 @@
 #   realpath を呼ばずに outside で拒む
 # - フォルダは 0700、ファイルは 0600（POSIX）。一時ファイルからの置き換え。追記は fsync まで
 # - 一時ファイルは書き先と同じフォルダの「.<16 桁の乱数>.tmp」（書き先の名前を含めず、深い置き場所でもパスを長くしない）
-# - 書き込みの失敗の表示は、例外の種類とパスの長さだけ（パスそのものは出さない）。Windows で長いパスを使えないときの上限に
-#   届いて失敗したときは、長いパスの案内を添える（_io_error）。Windows の長さは Windows の数え方（UTF-16 の単位）で数える
+# - 表示（SafeIOError の文）には、どの種類（link・missing・not_dir・not_file・outside・denied・too_large・io）でもパスそのものを
+#   出さない（パスには顧客と対象の名前が入り得る）。拒否の種類を文で示し、パスの長さだけを添える（_path_note）。書き込みの失敗（io）は
+#   例外の種類とパスの長さで、Windows で長いパスを使えないときの上限に届いて失敗したときは、長いパスの案内を添える（_io_error）。
+#   Windows の長さは Windows の数え方（UTF-16 の単位）で数える
 # 書き込みの open・os.replace・os.remove・os.mkdir などファイルを変える呼び出しはこのモジュールの中だけに置く
 import sys
 
@@ -55,6 +57,11 @@ def _path_length(path):
     if IS_WINDOWS:
         return len(path.encode("utf-16-le", "surrogatepass")) // 2
     return len(path)
+
+
+def _path_note(path):
+    """拒否の表示に添えるパスの長さ（「（パスは N 文字）」）。パスそのものは出さない"""
+    return "（パスは %d 文字）" % _path_length(path)
 
 
 def _too_long(path, exc, limit):
@@ -173,26 +180,26 @@ def _check_components(base, real_dir):
     current = base
     st = lstat_or_none(current)
     if st is None:
-        raise SafeIOError("missing", "基点がありません: " + to_slash(current))
+        raise SafeIOError("missing", "基点がありません" + _path_note(current))
     if _is_link_stat(st) or not stat.S_ISDIR(st.st_mode):
-        raise SafeIOError("link", "基点がフォルダでないかリンクです: " + to_slash(current))
+        raise SafeIOError("link", "基点がフォルダでないかリンクです" + _path_note(current))
     for part in parts:
         if part in ("", ".", ".."):
             raise SafeIOError("outside", "基点の外を指すパスです")
         current = os.path.join(current, part)
         st = lstat_or_none(current)
         if st is None:
-            raise SafeIOError("missing", "フォルダがありません: " + to_slash(current))
+            raise SafeIOError("missing", "フォルダがありません" + _path_note(current))
         if _is_link_stat(st):
-            raise SafeIOError("link", "経路にリンクがあります: " + to_slash(current))
+            raise SafeIOError("link", "経路にリンクがあります" + _path_note(current))
         if not stat.S_ISDIR(st.st_mode):
-            raise SafeIOError("not_dir", "経路がフォルダではありません: " + to_slash(current))
+            raise SafeIOError("not_dir", "経路がフォルダではありません" + _path_note(current))
 
 
 def _check_deny(real, roots):
     for denied in roots.deny:
         if is_within(real, denied):
-            raise SafeIOError("denied", "対象の配下には書き込みません: " + to_slash(real))
+            raise SafeIOError("denied", "対象の配下には書き込みません" + _path_note(real))
 
 
 def _check_given(base, absolute_dir):
@@ -217,11 +224,11 @@ def _precheck_given(base, absolute_dir, allow_missing=False):
         if st is None:
             if allow_missing:
                 return
-            raise SafeIOError("missing", "フォルダがありません: " + to_slash(current))
+            raise SafeIOError("missing", "フォルダがありません" + _path_note(current))
         if _is_link_stat(st):
-            raise SafeIOError("link", "経路にリンクがあります: " + to_slash(current))
+            raise SafeIOError("link", "経路にリンクがあります" + _path_note(current))
         if not stat.S_ISDIR(st.st_mode):
-            raise SafeIOError("not_dir", "経路がフォルダではありません: " + to_slash(current))
+            raise SafeIOError("not_dir", "経路がフォルダではありません" + _path_note(current))
 
 
 def _precheck_roots(absolute_dir, roots, allow_missing=False):
@@ -231,7 +238,7 @@ def _precheck_roots(absolute_dir, roots, allow_missing=False):
         if is_within(absolute_dir, base):
             _precheck_given(base, absolute_dir, allow_missing)
             return
-    raise SafeIOError("outside", "書き込みの基点の外です: " + to_slash(absolute_dir))
+    raise SafeIOError("outside", "書き込みの基点の外です" + _path_note(absolute_dir))
 
 
 def _resolve_for_write(path, roots):
@@ -246,7 +253,7 @@ def _resolve_for_write(path, roots):
     real_parent = realpath(parent)
     base = roots.base_of(real_parent)
     if base is None:
-        raise SafeIOError("outside", "書き込みの基点の外です: " + to_slash(real_parent))
+        raise SafeIOError("outside", "書き込みの基点の外です" + _path_note(real_parent))
     dest = os.path.join(real_parent, name)
     _check_deny(dest, roots)
     _check_given(base, parent)
@@ -259,9 +266,9 @@ def _refuse_non_regular(dest):
     if st is None:
         return None
     if _is_link_stat(st):
-        raise SafeIOError("link", "書き込み先がリンクです: " + to_slash(dest))
+        raise SafeIOError("link", "書き込み先がリンクです" + _path_note(dest))
     if not stat.S_ISREG(st.st_mode):
-        raise SafeIOError("not_file", "書き込み先が通常のファイルではありません: " + to_slash(dest))
+        raise SafeIOError("not_file", "書き込み先が通常のファイルではありません" + _path_note(dest))
     return st
 
 
@@ -273,7 +280,7 @@ def ensure_dir(path, roots):
     real = realpath(absolute)
     base = roots.base_of(real)
     if base is None:
-        raise SafeIOError("outside", "書き込みの基点の外です: " + to_slash(real))
+        raise SafeIOError("outside", "書き込みの基点の外です" + _path_note(real))
     _check_deny(real, roots)
     if lstat_or_none(base) is None:
         try:
@@ -305,9 +312,9 @@ def ensure_dir(path, roots):
                 # 例外の種類（lstat の FileNotFoundError）とパスの長さだけを出す（パスには顧客と対象の名前が入り得る）
                 raise _io_error("フォルダを作れません", FileNotFoundError(), current, WINDOWS_MAX_DIR)
         if _is_link_stat(st):
-            raise SafeIOError("link", "経路にリンクがあります: " + to_slash(current))
+            raise SafeIOError("link", "経路にリンクがあります" + _path_note(current))
         if not stat.S_ISDIR(st.st_mode):
-            raise SafeIOError("not_dir", "経路がフォルダではありません: " + to_slash(current))
+            raise SafeIOError("not_dir", "経路がフォルダではありません" + _path_note(current))
     return real
 
 
@@ -403,11 +410,11 @@ def append_bytes(path, data, roots, mode=FILE_MODE):
         opened = os.fstat(fd)
         after = lstat_or_none(dest)
         if after is None or _is_link_stat(after) or not stat.S_ISREG(opened.st_mode):
-            raise SafeIOError("link", "追記先が入れ替わりました: " + to_slash(dest))
+            raise SafeIOError("link", "追記先が入れ替わりました" + _path_note(dest))
         if (after.st_dev, after.st_ino) != (opened.st_dev, opened.st_ino):
-            raise SafeIOError("link", "追記先が入れ替わりました: " + to_slash(dest))
+            raise SafeIOError("link", "追記先が入れ替わりました" + _path_note(dest))
         if before is not None and (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino):
-            raise SafeIOError("link", "追記先が入れ替わりました: " + to_slash(dest))
+            raise SafeIOError("link", "追記先が入れ替わりました" + _path_note(dest))
         if before is None:
             _fchmod(fd, mode)
         _write_all(fd, bytes(data))
@@ -450,7 +457,7 @@ def remove_file(path, roots, missing_ok=True):
     if st is None:
         if missing_ok:
             return False
-        raise SafeIOError("missing", "ありません: " + to_slash(dest))
+        raise SafeIOError("missing", "ファイルがありません" + _path_note(dest))
     if stat.S_ISDIR(st.st_mode) and not stat.S_ISLNK(st.st_mode):
         if _is_link_stat(st) and IS_WINDOWS:
             # Windows の junction はフォルダの形をとるので rmdir でリンクだけを外す
@@ -459,13 +466,13 @@ def remove_file(path, roots, missing_ok=True):
             except OSError as exc:
                 raise SafeIOError("io", "消せません: " + exc.__class__.__name__)
             return True
-        raise SafeIOError("not_file", "フォルダは消しません: " + to_slash(dest))
+        raise SafeIOError("not_file", "フォルダは消しません" + _path_note(dest))
     try:
         os.remove(dest)
     except FileNotFoundError:
         if missing_ok:
             return False
-        raise SafeIOError("missing", "ありません: " + to_slash(dest))
+        raise SafeIOError("missing", "ファイルがありません" + _path_note(dest))
     except OSError as exc:
         raise SafeIOError("io", "消せません: " + exc.__class__.__name__)
     return True
@@ -508,7 +515,7 @@ def set_mtime(path, epoch_seconds, roots):
     """mtime を注入した時計の値にそろえる（診断区間の印の期限の判定を時計の注入で試せるようにする）"""
     real_parent, dest = _resolve_for_write(path, roots)
     if _refuse_non_regular(dest) is None:
-        raise SafeIOError("missing", "ありません: " + to_slash(dest))
+        raise SafeIOError("missing", "ファイルがありません" + _path_note(dest))
     try:
         os.utime(dest, (epoch_seconds, epoch_seconds))
     except OSError as exc:
@@ -536,10 +543,10 @@ def _check_read_base(absolute, base):
     elif is_within(parent, real_base):
         _precheck_given(real_base, parent)
     else:
-        raise SafeIOError("outside", "読み取りの基点の外です: " + to_slash(parent), exit_code=1)
+        raise SafeIOError("outside", "読み取りの基点の外です" + _path_note(parent), exit_code=1)
     real_parent = realpath(parent)
     if not is_within(real_parent, real_base):
-        raise SafeIOError("outside", "読み取りの基点の外です: " + to_slash(real_parent), exit_code=1)
+        raise SafeIOError("outside", "読み取りの基点の外です" + _path_note(real_parent), exit_code=1)
     _check_given(real_base, parent)
     _check_components(real_base, real_parent)
 
@@ -558,24 +565,24 @@ def read_bytes(path, base=None, max_bytes=DEFAULT_MAX_READ, missing_ok=False):
     if before is None:
         if missing_ok:
             return None
-        raise SafeIOError("missing", "ありません: " + to_slash(absolute), exit_code=1)
+        raise SafeIOError("missing", "ファイルがありません" + _path_note(absolute), exit_code=1)
     if _is_link_stat(before):
-        raise SafeIOError("link", "リンクは読みません: " + to_slash(absolute), exit_code=1)
+        raise SafeIOError("link", "リンクは読みません" + _path_note(absolute), exit_code=1)
     if not stat.S_ISREG(before.st_mode):
-        raise SafeIOError("not_file", "通常のファイルではありません: " + to_slash(absolute), exit_code=1)
+        raise SafeIOError("not_file", "通常のファイルではありません" + _path_note(absolute), exit_code=1)
     flags = os.O_RDONLY | O_BINARY | O_NOFOLLOW | O_CLOEXEC | O_NOINHERIT
     try:
         fd = os.open(absolute, flags)
     except FileNotFoundError:
         if missing_ok:
             return None
-        raise SafeIOError("missing", "ありません: " + to_slash(absolute), exit_code=1)
+        raise SafeIOError("missing", "ファイルがありません" + _path_note(absolute), exit_code=1)
     except OSError as exc:
         raise SafeIOError("io", "開けません: " + exc.__class__.__name__, exit_code=1)
     try:
         opened = os.fstat(fd)
         if (before.st_dev, before.st_ino) != (opened.st_dev, opened.st_ino) or not stat.S_ISREG(opened.st_mode):
-            raise SafeIOError("link", "読む間にファイルが入れ替わりました: " + to_slash(absolute), exit_code=1)
+            raise SafeIOError("link", "読む間にファイルが入れ替わりました" + _path_note(absolute), exit_code=1)
         chunks = []
         remaining = max_bytes + 1
         while remaining > 0:
@@ -588,7 +595,7 @@ def read_bytes(path, base=None, max_bytes=DEFAULT_MAX_READ, missing_ok=False):
         os.close(fd)
     data = b"".join(chunks)
     if len(data) > max_bytes:
-        raise SafeIOError("too_large", "上限を超える大きさです: " + to_slash(absolute), exit_code=1)
+        raise SafeIOError("too_large", "上限を超える大きさです" + _path_note(absolute), exit_code=1)
     return data
 
 
@@ -599,7 +606,7 @@ def read_text(path, base=None, max_bytes=DEFAULT_MAX_READ, missing_ok=False, enc
     try:
         return data.decode(encoding)
     except UnicodeDecodeError:
-        raise SafeIOError("io", "文字コードが違います: " + to_slash(os.path.abspath(path)), exit_code=1)
+        raise SafeIOError("io", "文字コードが違います" + _path_note(os.path.abspath(path)), exit_code=1)
 
 
 def read_json(path, base=None, max_bytes=DEFAULT_MAX_READ, missing_ok=False):

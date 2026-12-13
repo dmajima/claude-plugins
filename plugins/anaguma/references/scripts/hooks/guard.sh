@@ -5,15 +5,15 @@
 #   -p の bash は、環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（この段を乗っ取らせない）
 #   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない）。PostToolUse（AskUserQuestion）の段は
 #   第 1 引数が post で、診断区間の中にあるときだけ guard.py --phase answer に回答を記録させる（常に 0）
-# - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行。封印のモードは 3 行）だけ。標準出力には何も出さない
+# - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
 # - 診断区間の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して診断区間を始める）
 # - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める
 #   （この段が起動されるのは、診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ）
 # - /clear の持ち越し（guard_clear_handoff）: 自分の診断区間の印も封印も無いセッションで、制御面の
 #   clear-handoff/ended の下に記録があるとき、"agent_id" の鍵の形がある入力と、全体が先頭 4 KB に収まらない入力は、同じ作業フォルダ（入力の
-#   cwd を seal.sh と同じ規則でそろえた綴り。決められなければ結ぶ）か同じプロジェクト（入力の transcript_path の最後の projects の次の名前。
-#   決められなければ結ぶ）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い記録も結ぶ）があれば
+#   cwd を seal.sh と同じ規則で綴りだけでそろえたもの。cd しない。決められなければ結ぶ）か同じプロジェクト（入力の transcript_path の
+#   最後の projects の次の名前。決められなければ結ぶ）で 60 秒の内の記録（リンク・通常のファイルでない・読めない・時刻の無い記録も結ぶ）があれば
 #   止める（deny.clear_handoff。2 行の固定の文）。メインのモデルの呼び出しは止めない。走査では、120 秒より古い、読める
 #   通常のファイルの記録を消す（読めない記録は消さない。移すのは seal.sh）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS（guard_now）
 # - 残った記録の片づけ（guard_tidy）: 自分の診断区間の印も封印も無いセッションでは、ほかのセッションの期限切れの診断区間の印と、期限切れの
@@ -24,15 +24,16 @@
 #   関数も飛ばす）。PATH の中身（作業ディレクトリ〔対象のリポジトリのこともある〕・対象の下の bin・有効にした venv など）によらず標準の場所の
 #   命令だけが動く。標準の場所に命令が無い環境では、python の確かめ（sha256sum）ができずに診断区間の中は止める側に倒れる。記録した python は
 #   絶対パスで起こす
-# - PATH（python の段の子に渡す環境）: guard_main が入力の先頭を読んだ後、PATH から空と相対の項目と、入り口の作業ディレクトリ・
-#   CLAUDE_PROJECT_DIR・入力の cwd（そのセッション自身の場所）の下の項目を除く（guard_safe_path。根〔/・ドライブの根〕は除く場所にしない。
-#   項目が残らなければ /dev/null にして作業ディレクトリを探させない）。診断区間の印の対象の実体パス（target_realpath。自分の印は
-#   guard_target_path、ほかのセッションの印は guard_tidy_ready）は、綴りだけで比べて除く（対象の場所へ cd しない。つながらないネットワークの
-#   場所でもフックが待たない）
+# - PATH（python の段の子に渡す環境）: python を起こす直前（guard_run_python の最初）にだけ、PATH から空と相対の項目と、入り口の作業
+#   ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd（そのセッション自身の場所。ふつうは対象そのもの）の下の項目を除く（guard_safe_path。cd する
+#   のはここだけ。根〔/・ドライブの根〕は除く場所にしない。項目が残らなければ /dev/null にして作業ディレクトリを探させない）。封印のモードの
+#   判定・片づけ・/clear の持ち越しの段・診断区間の中の高速経路は、この cd を待たない。cd / はしない（guard.py が作業ディレクトリを使う）。
+#   診断区間の印の対象の実体パス（target_realpath。自分の印は guard_target_path、ほかのセッションの印は guard_tidy_ready）は、綴りだけで比べて
+#   除く（対象の場所へ cd しない。つながらないネットワークの場所でもフックが待たない）
 # - 封印のモード（自分の封印があり、診断区間の外にある）: bash の段だけで判定する（B31 の後は記録した
 #   python が無い）。高速許可の道具（下と同じ検査つき）と、封印した実行の B31 だけを通し、ほかは止める。"agent_id" の鍵の形がある
-#   入力（診断区間を終えた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める。止めの文は 3 行で、3 行目は
-#   外し方の文書（incident.md の 4 章）への案内だけ（命令は書かない）
+#   入力（診断区間を終えた後も動くサブエージェント）と、全体が先頭 4 KB に収まらない入力は、道具によらず止める。止めの文は 2 行で、2 行目は
+#   新しいセッションの作り方だけ（封印したセッションは外す対象ではないので、外し方の案内・命令は書かない）
 # - 進捗の道具（mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up）: フックの環境の
 #   CLAUDE_CODE_ENTRYPOINT が GUARD_PROGRESS_ENTRYPOINTS（claude-desktop）のどれかと完全に同じときだけ、診断区間の中は高速経路で、封印のモードでも
 #   通す。ほかの面では、診断区間の中は python の段が許可の一覧の外として止め（deny.not_allowed）、封印のモードは止める（同じ名前の別の MCP の
@@ -106,9 +107,6 @@ GUARD_CLEAR_WINDOW_S=60
 GUARD_CLEAR_KEEP_S=120
 # python の段の子に渡す PATH から項目がすべて除かれたときの値（空の PATH は作業ディレクトリを探すので使わない。seal.sh は PATH を整えない）
 GUARD_PATH_NONE=/dev/null
-# 封印のモードで止めたときの 3 行目（外し方の文書への案内だけ。命令・置き場所は書かない。guard.py の SEAL_HELP_LINE と同じ。試験で一致を
-# 確かめる）
-GUARD_SEAL_HELP='封印が残ったときの外し方は、プラグインの references/ops/incident.md の 4 章にあります（診断中か、診断の後に開いたままのセッションの封印は外さないでください）'
 
 # ---- 正規表現（変数に入れて [[ =~ ]] で使う。部品は core/schema の名前の形と同じ）----
 GUARD_RUN_RE='r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}'
@@ -195,10 +193,9 @@ GUARD_ERRD=
 # 入力の cwd（guard_cwd_value）
 GUARD_CWD=
 GUARD_VIEW_NOW=
-# 入り口の作業ディレクトリの綴り（PWD と、MSYS の Windows の綴り。ホームの露出の確かめ〔guard_launch_ok〕に使う。guard_main が控え、
-# guard_pwd_spellings が GUARD_PWDS にまとめる）
+# 入り口の作業ディレクトリの綴り（bash の PWD。guard_main が控える。ホームの露出の確かめ〔guard_launch_ok〕と、python の子に渡す PATH の
+# 整え〔guard_run_python の guard_safe_path〕に使う）
 GUARD_PWD0=
-GUARD_PWDS=()
 # ホームが作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下なら 1（何も起動しない）
 GUARD_EXPOSED=
 # python の段の子の PATH から除いた綴り（guard_safe_path・guard_path_without が求める）
@@ -491,11 +488,16 @@ guard_run_python() {
   # 戻りに依らない）で、締め切りに USR1 を送る。USR1 の trap は wait をすぐに返させる（bash 3.2 でも同じ）。
   # 終了コード 2 で終える段は、python の標準エラーを一時ファイルに受け、終わった後に写す（締め切りで先に終えても、残った python・cat・
   # sleep がフックの標準出力と標準エラーを開いたままにしない）。一時ファイルは、自分のセッションのフォルダの下に mkdir で作った
-  # 新しいフォルダの中に作り、作った後にリンクでない通常のファイル（FIFO でない）であることを確かめる
+  # 新しいフォルダの中に作り、作った後にリンクでない通常のファイル（FIFO でない）であることを確かめる。
+  # python を起こす直前にだけ、python の子に渡す PATH から、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd（そのセッション自身の
+  # 場所）の下の項目を除く（guard_safe_path。そのセッション自身の場所への cd はここだけ。封印のモードの判定・片づけ・/clear の持ち越しの段は
+  # この cd を待たない）。cd にかかった時間も締め切りの経過に数える（guard_remaining の前）
   local errf= tmpd content rc
   GUARD_ERRF=
   GUARD_PHASE=$2
   GUARD_DEADLINE_EXIT=${3:-0}
+  guard_cwd_value
+  guard_safe_path "$GUARD_PWD0" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"
   guard_remaining "${4:-$GUARD_DEADLINE_S}" || guard_deadline_exit
   guard_scrub_env
   export MSYS_NO_PATHCONV=1
@@ -712,10 +714,10 @@ guard_seal_present() {
 }
 
 guard_seal_deny() {
-  # 封印のモードで止めたときの 3 行の固定の文（解除の命令・置き場所は書かない。3 行目は外し方の文書への案内だけ）
+  # 封印のモードで止めたときの 2 行の固定の文（guard.py の SEAL_LINES と同じ。2 行目は新しいセッションの作り方だけ。封印したセッションは外す
+  # 対象ではないので、外し方の案内・解除の命令・置き場所は書かない）
   guard_note "診断の後のセッションのため止めました（封印）"
   printf '%s\n' "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）" >&2
-  printf '%s\n' "$GUARD_SEAL_HELP" >&2
   exit 2
 }
 
@@ -886,11 +888,12 @@ guard_clear_deny() {
 
 guard_clear_key() {
   # seal.sh の seal_cwd_key と同じ規則（試験で一致を確かめる）。入力の cwd（ちょうど 1 回ある鍵の文字列の値。逃がしは \\ と \/
-  # だけを戻す）を、実体パスにして区切りを / にそろえた綴りを GUARD_CLEAR_KEY に入れる（MSYS の実体パスは組み込みの pwd -W の Windows の
-  # 綴り。実体パスに解けない綴りの /c/ はドライブ文字の綴りにそろえる。大文字小文字は比べるときにそろえる〔guard_clear_same〕）。決められない
-  # （鍵が無い・2 回・ほかの逃がし・絶対パスでない・" か制御文字を含む）ときは ?（どの作業フォルダとも結ぶ。止める側）。区切り 2 つで始まる
-  # 綴り（ネットワークの場所）は実体パスに解かずに綴りのまま使う（フックから接続を起こさない）
-  local value s=$'\001' real re="[{,][[:space:]]*\"cwd\"$GUARD_RE_STRVAL"
+  # だけを戻す）を、綴りだけでそろえて GUARD_CLEAR_KEY に入れる（ファイルシステムに触れない。cd しない。作業ディレクトリがつながらない
+  # ネットワークの場所でも、/clear の持ち越しの段の判定が待たない）。そろえるのは、区切り（\ を /）・MSYS の /c/ の綴り（ドライブ文字の
+  # 綴りに）・末尾の区切り（根のほか）で、大文字小文字は比べるときにそろえる〔guard_clear_same〕。リンク・junction・mount の表の別の綴りは
+  # 解かない（同じプロジェクトの鍵で結ぶ）。決められない（鍵が無い・2 回・ほかの逃がし・絶対パスでない・" か制御文字を含む）ときは ?（どの
+  # 作業フォルダとも結ぶ。止める側）
+  local value s=$'\001' re="[{,][[:space:]]*\"cwd\"$GUARD_RE_STRVAL"
   GUARD_CLEAR_KEY='?'
   case $GUARD_HEAD in
     *'"cwd"'*'"cwd"'*) return 0 ;;
@@ -907,14 +910,7 @@ guard_clear_key() {
   value=${value//$s/\\}
   value=${value//\\//}
   case $value in
-    //*) ;;
-    /* | [A-Za-z]:/*)
-      case ${OSTYPE:-} in
-        msys*) real=$(cd -P -- "$value" 2>/dev/null && pwd -W) || real= ;;
-        *) real=$(cd -P -- "$value" 2>/dev/null && pwd -P) || real= ;;
-      esac
-      [ -n "$real" ] && value=$real
-      ;;
+    /* | [A-Za-z]:/*) ;;
     *) return 0 ;;
   esac
   case $value in
@@ -1646,19 +1642,6 @@ guard_skip_add() {
   GUARD_SKIPS[${#GUARD_SKIPS[@]}]=$v
 }
 
-guard_pwd_spellings() {
-  # 入り口の作業ディレクトリの綴り（guard_main が控えた PWD と、MSYS では組み込みの pwd -W の Windows の綴り〔mount の表で
-  # 変えた /tmp/... などを戻す〕）を GUARD_PWDS に入れる（1 回だけ。外部の命令を起動せず、cd しない）
-  local w
-  [ "${#GUARD_PWDS[@]}" -gt 0 ] && return 0
-  GUARD_PWDS=("$GUARD_PWD0")
-  case ${OSTYPE:-} in
-    msys*)
-      w=$(pwd -W 2>/dev/null) && GUARD_PWDS[1]=$w
-      ;;
-  esac
-}
-
 guard_home_inside() {
   # ホーム（GUARD_HOME）が、引数の場所のどれかの下にあって、それと同じでなければ 0（綴りだけ。Git Bash の
   # <作業ディレクトリ>/= のような、ホームが作業ディレクトリの中に入り込む偽の形を捕まえる）。空と相対の綴りは見ない
@@ -1680,14 +1663,13 @@ guard_launch_ok() {
   # ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd のどれかの下にあって、それと同じでないときは、GUARD_EXPOSED を 1 にして 1（何も起動しない。
   # ホームとホームの下のフォルダでの起動は通す）。MSYS・Cygwin はホームを USERPROFILE に固定したので偽のホームの形は起きず、当てない
   # （ドライブの根やホームの上での起動を止めない。POSIX だけ）。起動してよければ、bb.sh と同じ集合を環境から消して（Info の (a)。外部の
-  # 命令の起動より前に）0
+  # 命令の起動より前に）0。綴りだけで比べる（子のシェルを起こさず、cd しない。入り口の作業ディレクトリは guard_main が控えた PWD）
   [ -n "$GUARD_EXPOSED" ] && return 1
-  guard_cwd_value
-  guard_pwd_spellings
   case ${OSTYPE:-} in
     msys* | cygwin*) ;;
     *)
-      if guard_home_inside "${GUARD_PWDS[@]}" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"; then
+      guard_cwd_value
+      if guard_home_inside "$GUARD_PWD0" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"; then
         GUARD_EXPOSED=1
         return 1
       fi
@@ -1717,7 +1699,8 @@ guard_safe_path() {
   # 足して比べる（cwd は変えない。外部の命令を起動しない）。比べた綴りは GUARD_SKIPS に残る。項目が残らなければ GUARD_PATH_NONE にする。
   # 子のシェルは、同じ場所の綴り（guard_under で互いに下にある綴り。区切り・MSYS のドライブの綴り・Windows と macOS の大文字小文字を
   # そろえたもの）ごとに 1 回だけ起こし、その 1 回の $(…) で論理・物理・MSYS の pwd -W の綴りをまとめて受け取る（guard_cd_spellings）。
-  # 対象の場所（診断区間の印の target_realpath）はここに渡さない（guard_path_without で綴りだけを比べる。cd しない）
+  # 呼ぶのは python を起こす直前の guard_run_python だけ（そのセッション自身の場所への cd を、封印のモードの判定・片づけ・/clear の
+  # 持ち越しの段より後にする）。対象の場所（診断区間の印の target_realpath）はここに渡さない（guard_path_without で綴りだけを比べる。cd しない）
   local skip seen
   local -a uniq=()
   GUARD_SKIPS=()
@@ -1745,7 +1728,7 @@ guard_safe_path() {
 guard_path_without() {
   # 引数の場所（診断区間の印の対象の実体パス）の下の項目を、綴りだけで比べて PATH から除く（cd しない。つながらないネットワークの場所でも
   # 待たない。区切り・MSYS のドライブの綴り・Windows と macOS の大文字小文字は guard_under がそろえる。根・ホーム・ホームの上は除く場所に
-  # しない）。除くだけなので、guard_safe_path の後に重ねても弱まらない
+  # しない）。除くだけなので、guard_safe_path の前後のどちらに重ねても弱まらない
   local skip
   GUARD_SKIPS=()
   for skip in "$@"; do
@@ -1824,8 +1807,8 @@ guard_target_path() {
   esac
   value=${value//$s/\\}
   [ -n "$value" ] || return 0
-  # PATH は guard_main で入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下を除いてあるので、ここでは対象の場所だけを綴りで比べて
-  # 除く（除くだけなので弱まらない。子のシェルを起こさない）
+  # 入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下は python を起こす直前に guard_run_python が除くので、ここでは対象の場所だけを
+  # 綴りで比べて除く（除くだけなので、どちらの順に重ねても弱まらない。子のシェルを起こさない）
   guard_path_without "$value"
 }
 
@@ -1882,11 +1865,8 @@ guard_main() {
   fi
   # ホームを確かめられなければ、印を探さずに診断区間の外として通す（POSIX で HOME が空のときの今の扱いと同じ）
   guard_home || guard_outside "ホーム（HOME・USERPROFILE）を確かめられません"
-  # 最初の外部の命令より前に、PATH から空と相対の項目と、入り口の作業ディレクトリ・
-  # CLAUDE_PROJECT_DIR・入力の cwd の下の項目を除く（ここまでは bash の組み込みだけを使う。外部の命令は標準の PATH で引くので、この PATH は
-  # python の段の子に渡す環境の整え。cd するのはそのセッション自身の場所だけ）
-  guard_cwd_value
-  guard_safe_path "$GUARD_PWD0" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"
+  # 外部の命令は標準の PATH で引くので、ここでは PATH を整えず、どこへも cd しない（python の段の子に渡す PATH は、python を起こす直前に
+  # guard_run_python が整える。封印のモードの判定・片づけ・/clear の持ち越しの段は、そのセッション自身の場所への cd を待たない）
   GUARD_BASE="$GUARD_HOME/.claude/.local/plugins/$GUARD_PLUGIN_NAME"
   # 2 session_id（先頭の { の直後の鍵で、session_id の形のとき。取れなければ、最上位にちょうど 1 回ある鍵から取る。
   #   「.」で始まる値はフォルダの走査に掛からないので使わない）。使えないときは、PreToolUse なら止める

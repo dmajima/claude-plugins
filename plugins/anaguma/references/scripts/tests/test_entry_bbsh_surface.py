@@ -251,7 +251,7 @@ class EntrypointRule(ShBase):
 
     def test_only_session_start_reads_it(self):
         # B02 以降の bash の段は入口の値を見ない（B03 はフックの環境の入口の値で決める）。作業フォルダには B01 が書く実行の状態を置く
-        # （B32 は作業フォルダがあれば state.json の対象の実体パスを読む）
+        # （ふだんの形。B02 は作業フォルダを、B32 は制御面の記録だけを見て、state.json は読まない）
         from core import window
 
         self.write(os.path.join(self.home_base, "work", RUN, "state.json"), jsonio.jsonl_line(window.new_state(RUN, "audit")))
@@ -973,8 +973,10 @@ class TargetPath(ShBase):
             self.assertEqual(self.bb("session", "end", "--run", run, timeout=300)[0], 0)
 
     def test_order_in_the_script(self):
+        # B03〜B31 は、記録した python の確かめ（sha256sum）より前に対象の実体パスを PATH から除く（B32 は対象を読まない。
+        # test_standard_rm_in_window_close_and_where_the_target_is_unknown）
         text = bb_text()
-        for function, before in (("bb_python_cmd", "bb_load_venv"), ("bb_session_end", "bb_load_venv"), ("bb_window_close", "bb_close_run")):
+        for function, before in (("bb_python_cmd", "bb_load_venv"), ("bb_session_end", "bb_load_venv")):
             with self.subTest(function=function):
                 body = text[text.index("\n%s() {" % function):]
                 body = body[: body.index("\n}\n")]
@@ -1025,25 +1027,52 @@ class TargetPath(ShBase):
         with open(path, "wb") as handle:
             handle.write(original)
 
-    def test_window_close_excludes_the_target(self):
-        # B32 も、消す命令（rm）より前に対象の実体パスを PATH から除く（作業ディレクトリの外の対象の下の bin の rm を動かさない）
+    def cd_logger(self):
+        """bb.sh の cd を記録する環境の関数（BASH_FUNC_cd%%。引数を 1 行にして記録のファイルに足してから、組み込みの cd に渡す）。
+        (環境に足す名前と値, 記録のファイル)"""
+        log = os.path.join(self.tmp, "cd.log")
+        value = "() { printf '%%s\\n' \"$*\" >>'%s'; builtin cd \"$@\"; }" % safe_io.to_slash(log)
+        return {"BASH_FUNC_cd%%": value}, log
+
+    def cd_lines(self, log):
+        if not os.path.exists(log):
+            return []
+        with open(log, "r", encoding="utf-8") as handle:
+            return handle.read().splitlines()
+
+    def test_window_close_does_not_touch_the_target(self):
+        # B32 は state.json の対象の実体パスを読まず、対象の場所へ cd しない（つながらないネットワークの場所の対象でも待たない）。
+        # 消す命令は標準の PATH だけで引く（対象の下の bin が PATH の先頭にあっても、その rm を動かさない）。cd を記録する関数で、
+        # 起動の直後の PATH の整え（作業ディレクトリ）の cd は記録され、対象への cd は無いことを確かめる。比べとして、同じ実行の B07
+        # （python の段に渡す命令）は対象の実体パスを PATH から除くために対象へ cd する（記録の仕組みが対象への cd を見つけられること）
         run = self.start()
         try:
             target, folder = self.target_with_fakes()
             self.set_target(run, safe_io.to_slash(target))
             marker = self.window_marker(run)
+            pending = self.pending_record(run)
+            extra, log = self.cd_logger()
             env = dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(folder), self.real_path]))
+            env.update(extra)
             code, envelope = self.bb("window", "close", "--run", run, env=env)
-            self.assertEqual((code, envelope["data"]), (0, {"closed": 1}), envelope)
+            self.assertEqual((code, envelope["display"], envelope["data"]), (0, [bb_constant("BB_MSG_CLOSED")], {"closed": 1}), envelope)
             self.assertFalse(os.path.exists(marker))
+            self.assertFalse(os.path.exists(pending))
             self.assertEqual(self.ran_names(), [])
+            lines = self.cd_lines(log)
+            self.assertTrue(any(line.endswith("/W") for line in lines), lines)
+            self.assertEqual([line for line in lines if os.path.basename(target) in line], [])
+            os.remove(log)
+            control = dict(self.env)
+            control.update(extra)
+            self.bb("scope", "show", "--run", run, env=control)
+            self.assertTrue(any(os.path.basename(target) in line for line in self.cd_lines(log)), self.cd_lines(log))
         finally:
             self.assertEqual(self.bb("session", "end", "--run", run, timeout=300)[0], 0)
 
-    def test_window_close_ends_the_window_when_the_target_is_unreadable(self):
-        # B32 は python が壊れていても通る非常の出口なので、作業フォルダの state.json の対象の実体パスを読めないとき（読めない綴り・
-        # state.json が無い・普通のファイルでない・リンク）も、B31 と同じく診断区間を終えてから終了コード 13 で止める。対象を PATH から
-        # 除けないので、消す命令は標準の PATH だけで引く（印と pending は消え、PATH の先頭の偽の rm は動かない）
+    def test_window_close_does_not_read_the_state(self):
+        # B32 は python が壊れていても通る非常の出口で、state.json を読まない。state.json が読めない形（読めない綴り・無い・普通の
+        # ファイルでない・リンク）でも、診断区間を終えて 0 で返る（印と pending は消え、PATH の先頭の偽の rm は動かない）
         run = self.start()
         path = self.state_path(run)
         with open(path, "rb") as handle:
@@ -1056,7 +1085,7 @@ class TargetPath(ShBase):
                     pending = self.pending_record(run)
                     self.replace_state(path, how, original)
                     code, envelope = self.bb("window", "close", "--run", run, env=env)
-                    self.assertEqual((code, envelope["display"], envelope["data"]), (13, [bb_constant("BB_MSG_CLOSE_TARGET")], {"closed": 1}))
+                    self.assertEqual((code, envelope["display"], envelope["data"]), (0, [bb_constant("BB_MSG_CLOSED")], {"closed": 1}))
                     self.assertFalse(os.path.exists(marker))
                     self.assertFalse(os.path.exists(pending))
                     self.assertEqual(self.ran_names(), [])
@@ -1108,9 +1137,9 @@ class TargetPath(ShBase):
                 self.assertFalse(os.path.exists(pending))
                 self.assertEqual(self.ran_names(), [])
 
-    def test_standard_rm_only_where_the_target_is_unknown(self):
-        # 標準の PATH だけで引くのは、対象を PATH から除けなかった道（作業フォルダが無い・state.json を読めない）だけ。ふつうの道
-        # （対象を除いた後）は今までどおり整えた PATH の rm
+    def test_standard_rm_in_window_close_and_where_the_target_is_unknown(self):
+        # 標準の PATH だけで引くのは、B32（常に）と、B31 の対象を PATH から除けなかった道（作業フォルダが無い・state.json を読めない）。
+        # B31 のふつうの道（対象を除いた後）は今までどおり整えた PATH の rm
         text = bb_text()
         body = text[text.index("\nbb_rm() {"):]
         body = body[: body.index("\n}\n")]
@@ -1122,13 +1151,16 @@ class TargetPath(ShBase):
         end = text[text.index("\nbb_session_end() {"):]
         end = end[: end.index("\n}\n")]
         self.assertEqual(end.count('bb_close_run "$run" std'), 2)
-        # B32 は、対象を PATH から除けたときだけ std を外す（作業フォルダが無い・state.json を読めないときは std のまま終える）
+        # B32 は、作業フォルダと state.json を見ずに、常に std で終える（対象の実体パスを読まず、対象の場所へ cd しない）
         close_cmd = text[text.index("\nbb_window_close() {"):]
         close_cmd = close_cmd[: close_cmd.index("\n}\n")]
         code = "\n".join(line for line in close_cmd.split("\n") if not line.strip().startswith("#"))
-        self.assertIn("local run=$1 how=std", code)
-        self.assertIn('if bb_target_path; then\n      how=\n    else\n      unreadable=1', code)
-        self.assertLess(code.index('bb_close_run "$run" "$how"'), code.index('"$BB_MSG_CLOSE_TARGET"'))
+        self.assertEqual((code.count("bb_close_run"), code.count('bb_close_run "$run" std')), (1, 1))
+        for word in ("bb_target_path", "sp_safe_path", "cd ", "state.json", "BB_WORK", "BB_MSG_TARGET_PATH"):
+            with self.subTest(word=word):
+                self.assertNotIn(word, code)
+        # 読めないときの B32 だけの文は無くした（B32 は state.json を読まない）
+        self.assertIsNone(bb_constant("BB_MSG_CLOSE_TARGET"))
 
     def test_missing_or_linked_state_stops_before_the_python_check(self):
         # state.json が無い・普通のファイルでない・リンクの作業フォルダは、対象の除外を黙って飛ばさずに止める（記録した python の

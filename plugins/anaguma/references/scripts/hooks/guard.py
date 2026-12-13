@@ -159,11 +159,9 @@ OUTSIDE_LINES = {
 # 封印と /clear の持ち越しで止めたときの 2 行目（guard.sh の guard_seal_deny・guard_clear_deny・guard_no_session と同じ）。新しい
 # セッションの作り方（CLI は起動し直し・Claude Desktop は新しい会話）だけを書き、解除の方法・命令は書かない
 NEW_SESSION_LINE = "新しいセッションで作業してください（CLI は Claude Code を起動し直し、Claude Desktop は新しい会話を始めます）"
-# 封印のモードで止めたときの 3 行目: 外し方の文書への案内だけ（解除の命令・置き場所は書かない。外すのは利用者が Claude Code の外の端末で
-# 確かめて行う。guard.sh の GUARD_SEAL_HELP と同じ。試験で一致を確かめる）
-SEAL_HELP_LINE = "封印が残ったときの外し方は、プラグインの references/ops/incident.md の 4 章にあります（診断中か、診断の後に開いたままのセッションの封印は外さないでください）"
-# 封印のモードで止めたときの 3 行の固定の文（guard.sh の guard_seal_deny と同じ）
-SEAL_LINES = (names.DISPLAY_PREFIX + "診断の後のセッションのため止めました（封印）", NEW_SESSION_LINE, SEAL_HELP_LINE)
+# 封印のモードで止めたときの 2 行の固定の文（guard.sh の guard_seal_deny と同じ。試験で一致を確かめる）。封印したセッションは外す対象では
+# ないので、外し方の案内・解除の命令・置き場所は書かない（2 行目の新しいセッションの作り方だけ）
+SEAL_LINES = (names.DISPLAY_PREFIX + "診断の後のセッションのため止めました（封印）", NEW_SESSION_LINE)
 # 診断区間の印も封印も無いセッションのサブエージェントの呼び出しと 4 KB を超える入力を、同じ作業フォルダの /clear の
 # 持ち越しの記録（制御面の clear-handoff/ended）で止めたときの符号と 2 行の固定の文。判定は guard.sh の bash の段だけが行う（guard_clear_handoff・
 # guard_clear_deny。hook.jsonl には残らない）。文書と試験が使う。解除の方法・命令は書かない

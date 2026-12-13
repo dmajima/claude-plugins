@@ -333,30 +333,91 @@ class LeftoverSeals(SessionBase):
         self.assertIn(self.line(1), env["display"])
 
     def test_claude_config_dir_logs(self):
-        # CLAUDE_CONFIG_DIR が絶対パスなら、その projects の会話の記録の更新も見る。値があっても使えない（相対・ネットワークや装置の場所の
-        # 綴り）ときは、その場所に触れず、会話の記録を確かめられないので数えない（数えない側。空の値は無いのと同じ）
+        # CLAUDE_CONFIG_DIR がホームの下の絶対パスなら、その projects の会話の記録の更新も見る。値があっても使えない（相対・ネットワークや
+        # 装置の場所の綴り・ホームの外）ときは、その場所に触れず、会話の記録を確かめられないので数えない（数えない側。空の値は無いのと同じ）
         self.seal(1)
-        config = os.path.join(self.tmp, "config-dir")
+        config = os.path.join(self.tmp, "home", "config-dir")
         self.log(1, self.NEW, root=config)
         self.assertEqual(dispatch.leftover_seals(self.deps), 1)
         self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": config})), 0)
         self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": ""})), 1)
         self.log(1, self.OLD, root=config)
         self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": config})), 1)
-        self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": os.path.join(self.tmp, "no-such-dir")})), 1)
+        self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": os.path.join(self.tmp, "home", "no-such-dir")})), 1)
+        # ホームの外の場所は、会話の記録が新しくても見ない（確かめられないので数えない）
+        outside = os.path.join(self.tmp, "config-outside")
+        self.log(1, self.NEW, root=outside)
+        self.assertEqual(dispatch.leftover_seals(self.deps.replace(env={"CLAUDE_CONFIG_DIR": outside})), 0)
         real_listdir = os.listdir
 
-        def no_network(path):
+        def no_touch(path):
             spelled = os.fspath(path).replace("\\", "/")
             self.assertFalse(spelled.startswith("//"), spelled)
+            self.assertNotIn("config-outside", spelled)
             return real_listdir(path)
 
-        for value in ("config-dir", "\\\\nohost.invalid\\share\\cfg", "//nohost.invalid/share/cfg", "\\\\?\\UNC\\nohost.invalid\\share"):
+        for value in ("config-dir", "\\\\nohost.invalid\\share\\cfg", "//nohost.invalid/share/cfg", "\\\\?\\UNC\\nohost.invalid\\share", outside):
             with self.subTest(value=value):
                 deps = self.deps.replace(env={"CLAUDE_CONFIG_DIR": value})
                 self.assertIsNone(dispatch._projects_dirs(deps))
-                with mock.patch("os.listdir", side_effect=no_network):
+                with mock.patch("os.listdir", side_effect=no_touch):
                     self.assertEqual(dispatch.leftover_seals(deps), 0)
+
+    def test_config_dir_rules(self):
+        # CLAUDE_CONFIG_DIR の値ごとの、会話の記録の projects を置く場所（None は確かめられない値で、その場所に触れずに数えない）。
+        # 綴りの形・ホームの下・. と ..・途中のリンク（seal.sh の seal_config_root と同じ形の規則に、ホームの下と途中のリンクを足した規則）
+        home = os.path.join(self.tmp, "home")
+        slash = safe_io.to_slash(home)
+        os.makedirs(os.path.join(home, "cfg", "deep"))
+        with open(os.path.join(home, "plain"), "wb") as handle:
+            handle.write(b"x")
+        rows = [
+            ("home_itself", home, slash),
+            ("under_home", os.path.join(home, "cfg"), slash + "/cfg"),
+            ("deeper", os.path.join(home, "cfg", "deep"), slash + "/cfg/deep"),
+            ("missing_below", os.path.join(home, "cfg", "none", "x"), slash + "/cfg/none/x"),
+            ("file_below", os.path.join(home, "plain", "x"), slash + "/plain/x"),
+            ("doubled_and_trailing", slash + "//cfg//", slash + "/cfg"),
+            ("outside", os.path.join(self.tmp, "elsewhere"), None),
+            ("sibling_prefix", home + "2", None),
+            ("dot", slash + "/./cfg", None),
+            ("dotdot", slash + "/../home/cfg", None),
+            ("relative", "cfg", None),
+            ("network", "//nohost.invalid/share/cfg", None),
+        ]
+        # 大文字と小文字は ASCII の英字だけを変える（比べるときにそろえるのも ASCII の英字だけ）
+        upper = "".join(ch.upper() if "a" <= ch <= "z" else ch for ch in slash)
+        if os.name == "nt":
+            drive, rest = os.path.splitdrive(home)
+            rows += [
+                ("backslashes", home + "\\cfg", slash + "/cfg"),
+                ("other_case", drive.lower() + upper[len(drive):] + "\\CFG", slash + "/CFG"),
+                ("msys_single_slash", "/" + drive[0].lower() + safe_io.to_slash(rest) + "/cfg", None),
+                ("drive_relative", drive + "cfg", None),
+                ("extended", "\\\\?\\" + home + "\\cfg", None),
+            ]
+        else:
+            # \ は区切りでなく名前の文字（ホームの直後の \ はホームの外の名前）
+            rows += [("net", "/net/nohost/home/cfg", None), ("backslash_in_a_name", slash + "/a\\b", slash + "/a\\b"),
+                     ("backslash_after_home", slash + "\\cfg", None)]
+            if sys.platform != "darwin":
+                rows.append(("other_case", upper + "/cfg", None))
+        for name, value, want in rows:
+            with self.subTest(row=name):
+                self.assertEqual(dispatch._config_root(home, value), want)
+        # 途中のリンク（ホームの下のリンクのフォルダ。その先の場所には行かない）は確かめられない値
+        elsewhere = os.path.join(self.tmp, "elsewhere")
+        os.makedirs(os.path.join(elsewhere, "cfg"))
+        if make_dir_link(elsewhere, os.path.join(home, "linked")) is None:
+            self.skipTest("フォルダのリンクを作れない")
+        for value in (os.path.join(home, "linked"), os.path.join(home, "linked", "cfg")):
+            with self.subTest(row="link", value=value):
+                self.assertIsNone(dispatch._config_root(home, value))
+        os.makedirs(os.path.join(home, "cfg", "inner"))
+        if make_dir_link(elsewhere, os.path.join(home, "cfg", "inner", "link")) is None:
+            self.skipTest("フォルダのリンクを作れない")
+        self.assertIsNone(dispatch._config_root(home, os.path.join(home, "cfg", "inner", "link", "x")))
+        self.assertEqual(dispatch._config_root(home, os.path.join(home, "cfg", "inner")), slash + "/cfg/inner")
 
     def test_home_spelling_is_not_resolved(self):
         # 会話の記録は、ホーム側の基点の綴り（リンクを解かない）から求めたホームの .claude/projects で探す（~/.claude がリンクでも、
@@ -530,10 +591,37 @@ class LeftoverSeals(SessionBase):
             handle.write(b"{}\n")
         self.age(os.path.join(odd, "seal.json"), self.OLD)
         self.assertEqual(self.both_counts(), (3, 3))
-        # 使えない CLAUDE_CONFIG_DIR（相対・ネットワークの場所）は、session_id の形の名前の封印をどれも数えない（名前の形の違う封印だけ数える）
-        for value in ("config-dir", "//nohost.invalid/share/cfg"):
+        # 使えない CLAUDE_CONFIG_DIR（相対・ネットワークの場所・Windows の区切り 1 つで始まる綴り・Windows でない OS の /net）は、
+        # session_id の形の名前の封印をどれも数えない（名前の形の違う封印だけ数える）
+        unusable = ["config-dir", "//nohost.invalid/share/cfg"]
+        if os.name == "nt":
+            drive, rest = os.path.splitdrive(os.path.join(self.tmp, "home", "cfg"))
+            unusable.append("/" + drive[0].lower() + safe_io.to_slash(rest))
+        else:
+            unusable.append("/net/nohost/home/cfg")
+        for value in unusable:
             with self.subTest(config=value):
                 self.assertEqual(self.both_counts(value), (1, 1))
+        # ホームの外・ホームの後ろの . と ..・ホームから下の途中のリンクも、確かめられない値として同じに扱う（その場所の会話の記録が
+        # 8 時間の内でも見ない）
+        outside = os.path.join(self.tmp, "config-outside")
+        self.log(1, self.NEW, root=outside)
+        linked = os.path.join(self.tmp, "home", "cfg-linked")
+        for name, value in (("outside", outside), ("dot", os.path.join(self.tmp, "home", ".", "cfg")),
+                            ("dotdot", os.path.join(self.tmp, "home", "..", "home", "cfg"))):
+            with self.subTest(config=name):
+                self.assertEqual(self.both_counts(value), (1, 1))
+        # 使える CLAUDE_CONFIG_DIR（ホームの下）の会話の記録も、同じく見る（1 の記録が 8 時間の内なので 1 を数えない）
+        config = os.path.join(self.tmp, "home", "cfg")
+        self.log(1, self.NEW, root=config)
+        self.assertEqual(self.both_counts(config), (2, 2))
+        self.assertEqual(self.both_counts(os.path.join(self.tmp, "home", "cfg", "")), (2, 2))
+        # 同じ場所でも、ホームから下の途中にリンクがあれば確かめられない（リンクの先へ行かない）
+        with self.subTest(config="link"):
+            if make_dir_link(config, linked) is None:
+                self.skipTest("フォルダのリンクを作れない")
+            self.assertEqual(self.both_counts(linked), (1, 1))
+            remove_dir_link(linked)
         # 行ごとに確かめられない記録を足していく（前の行の記録は残す）。リンクの先の時刻は古い
         self.seal(5)
         elsewhere = os.path.join(self.tmp, "elsewhere")

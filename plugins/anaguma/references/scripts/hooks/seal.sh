@@ -17,11 +17,12 @@
 #     判定を変えない残った記録を先に片づけ（端末かどうかによらない。片づけるのは start と同じ記録だけ）、残った封印の一覧（session_id・封印を
 #     置いた時刻・実行の ID・作業フォルダ・対象・開いたままのセッションの手がかり）を見せ、封印ごとに確かめの入力を受けたものだけを SessionEnd と
 #     同じ扱い（sealed-ended/{sid}.json へ移す。再開したセッションには SessionStart が掛け直す）にし、外した事実を sealed-ended/released/ に
-#     時刻つきで残す。手がかり（再開した印・封印を置いてから 8 時間の内・会話の記録の 8 時間の内の更新。時刻を比べられないとき・セッションの
-#     フォルダか封印がリンクのとき・会話の記録を確かめられないときも手がかりとみなす）のある封印は、yes でなく session_id の先頭 8 文字の入力を
-#     求める。診断区間の印のあるセッションと、/clear の続きのセッションの封印が
+#     時刻つきで残す。手がかり（再開した印・封印を置いてから 8 時間の内・会話の記録の 8 時間の内の更新・会話の記録が見つからない。時刻を比べ
+#     られないとき・セッションのフォルダか封印がリンクのとき・会話の記録を確かめられないときも手がかりとみなす）のある封印は、yes でなく
+#     session_id の先頭 8 文字の入力を求める。診断区間の印のあるセッションと、/clear の続きのセッションの封印が
 #     control にある前のセッション（carried_from）は外さない（続きのセッションの封印を同じ実行の中で外したときだけ、後から聞く）。標準入力と
-#     標準出力が端末でないとき・Claude Code の中から起動されたとき（CLAUDECODE がある）は、一覧だけを出して封印を外さない（終了コード 2。
+#     標準出力が端末でないとき・Claude Code の中から起動されたとき（CLAUDECODE がある）は、一覧を出さず（ほかの顧客の対象の場所を会話に
+#     入れない）、残った封印の件数と案内だけを出して封印を外さない（終了コード 2。
 #     モデルの Bash の道具からは確かめを受け付けない。封印したセッションの Bash はフックが止める）。壊れた封印（リンク・通常のファイルでない・
 #     読めない・別のセッションの中身）とリンクのセッションのフォルダは、sealed-ended/broken/ へ名前を変えて移し（中身には触れない）、
 #     sealed-ended/{sid}.json が無ければ実行の分からない封印（SEAL_CLEAR_RUN_UNKNOWN）を書く（再開したときに封印が掛け直される）
@@ -29,8 +30,8 @@
 #   - end の reason が clear（鍵が無い・2 回・形の違う値も clear として扱う）で、そのセッションに封印か診断区間の印があれば（持ち越す end）、処理の
 #     最初に clear-handoff/ended/{sid}.json を書き、自分の封印は control に残す（古い session_id で来る呼び出しを封印のままにする）
 #   - start の source が clear なら、control に診断区間の印か封印があるときだけ clear-handoff/started/{sid}.json を書く
-#   - どちらも自分の記録を先に書いてから相手の記録を見て、同じ作業フォルダ（cwd の実体パス）か同じプロジェクト（transcript_path の最後の
-#     projects の次の名前。会話の記録のフォルダで、cd の後の /clear でも前と新しいセッションで同じ）で 60 秒の内の組の
+#   - どちらも自分の記録を先に書いてから相手の記録を見て、同じ作業フォルダ（綴りだけでそろえた cwd。リンクは解かない）か同じプロジェクト
+#     （transcript_path の最後の projects の次の名前。会話の記録のフォルダで、cd の後の /clear でも前と新しいセッションで同じ）で 60 秒の内の組の
 #     新しいセッションに、封印（control/{sid}/seal.json。run_id は前のセッションのもの。前の session_id を carried_from に入れる）を作る。
 #     start で持ち越したら systemMessage で知らせる（封印を外す方法は書かない）
 #   - ended の記録は、結んでも消さずに時間切れまで残す（guard.sh が、封印の無いセッションのサブエージェントの呼び出しを止めるのに使う）。
@@ -45,8 +46,10 @@
 # - 外部の命令（mv・mkdir・rm・date・touch）は、すべて command -p で引く（標準の PATH の命令だけ。同じ名前の関数も飛ばす）。PATH の中身
 #   （作業ディレクトリ・対象の下の bin・有効にした venv など）によらず標準の場所の命令だけが動くので、PATH を整えず、対象の場所へ cd しない
 #   （つながらないネットワークの場所への cd で要の動きが遅れない）。標準の場所に命令が無い環境では、移せない・書けないとして止める側に倒れる
-#   （end は封印のまま。start は戻せなかった旨を知らせる）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS を使う。cd するのは、/clear の
-#   持ち越しの鍵を作るときの入力の cwd（そのセッション自身の作業フォルダ。seal_cwd_key）だけ
+#   （end は封印のまま。start は戻せなかった旨を知らせる）。今の時刻は bash 5 以降は組み込みの EPOCHSECONDS を使う。seal_main は最初に
+#   組み込みの cd / で入り口の作業ディレクトリ（ふつうはそのセッション自身の作業フォルダで、対象そのもののことが多い）から離れ（以後の子の
+#   処理がつながらないネットワークの場所を作業ディレクトリにしない）、ほかの場所へは cd しない。/clear の持ち越しの鍵（入力の cwd）は綴りだけで
+#   そろえる（ファイルシステムに触れない。seal_cwd_key）
 #   - session_id を決められない end は、reason が clear か読めない形で、control に診断区間の印か封印があれば、「分からない」の ended の記録を書く。
 #     start の source が無い・2 回・形の違う値・未知の値のときは、戻す扱いの後に clear と同じく持ち越しも確かめる
 # - 移すのはリンクでない通常のファイルだけ。基点から置き場所までのフォルダがリンクなら移さない。移し先に何かあれば移さない
@@ -157,9 +160,13 @@ SEAL_C_RESUMED=
 SEAL_C_SEAL=
 SEAL_C_TALK=
 SEAL_C_ANY=
-# 会話の記録を探す場所（seal_talk_roots。ok か unknown。空はまだ確かめていない）
+# 会話の記録を探す場所（seal_talk_roots。ok か unknown。空はまだ確かめていない）と、使える CLAUDE_CONFIG_DIR の綴り（seal_config_root）。
+# 綴りの部分の並びとそろえた綴り（seal_parts_of・seal_squeeze）
 SEAL_TALK_STATE=
 SEAL_TALK_ROOTS=()
+SEAL_CFG=
+SEAL_PARTS=()
+SEAL_SQUEEZED=
 # ほかのセッションの残った封印の数（seal_leftover_scan）
 SEAL_LEFT=0
 # release の外せる封印の一覧（control/{sid} の綴り・種類・run_id・手がかりがあれば 1）と、外した数
@@ -598,24 +605,162 @@ seal_successor() {
   return 0
 }
 
+seal_parts_of() {
+  # $1 綴り（区切りは /）。/ で区切った空でない部分を SEAL_PARTS に並べる（続いた区切り・末尾の区切りは数えない。組み込みの単語の分割
+  # だけで、長い綴りでも長さに比例する時間）
+  local IFS=/ part
+  local -a raw=()
+  SEAL_PARTS=()
+  set -f
+  raw=($1)
+  set +f
+  for part in "${raw[@]}"; do
+    [ -z "$part" ] || SEAL_PARTS[${#SEAL_PARTS[@]}]=$part
+  done
+}
+
+seal_squeeze() {
+  # $1 / かドライブ文字の部分で始まる綴り（区切りは /）。続いた / を 1 つにし、末尾の / を外した綴り（/ だけの綴りはそのまま）を
+  # SEAL_SQUEEZED に、部分の並びを SEAL_PARTS に入れる（B01 の _slashed と同じそろえ方）
+  seal_parts_of "$1"
+  if [ "${#SEAL_PARTS[@]}" -eq 0 ]; then
+    SEAL_SQUEEZED=/
+    return 0
+  fi
+  printf -v SEAL_SQUEEZED '/%s' "${SEAL_PARTS[@]}"
+  case $1 in
+    /*) ;;
+    *) SEAL_SQUEEZED=${SEAL_SQUEEZED#/} ;;
+  esac
+}
+
+seal_automount() {
+  # $1 / で始まる綴り。. と .. を字句どおりに解いた経路（解く途中を含む。区切りは / だけ。根の上は根）が、自動マウントの場所（/net か、その下。
+  # 大文字小文字によらない）に入れば 0（綴りだけ。その場所に触れない。B01 の netspell.path_network と同じ規則）
+  local part depth=0 first= rc
+  seal_parts_of "$1"
+  for part in "${SEAL_PARTS[@]}"; do
+    case $part in
+      .) ;;
+      ..)
+        [ "$depth" -gt 0 ] && depth=$((depth - 1))
+        [ "$depth" -gt 0 ] || first=
+        ;;
+      *)
+        [ "$depth" -gt 0 ] || first=$part
+        depth=$((depth + 1))
+        ;;
+    esac
+    if [ -n "$first" ]; then
+      shopt -s nocasematch
+      [[ $first == net ]]
+      rc=$?
+      shopt -u nocasematch
+      [ "$rc" -eq 0 ] && return 0
+    fi
+  done
+  return 1
+}
+
+seal_config_root() {
+  # $1 CLAUDE_CONFIG_DIR の値（空でない）。会話の記録を探す場所として使えるなら、その綴り（ホームのそろえた綴り + / + 残りの部分）を
+  # SEAL_CFG に入れて 0。確かめられないなら 1（その場所に触れない。フックから接続を起こさない）。B01 の _config_root と同じ規則:
+  # - 先頭の 2 文字がどちらも区切り（/ と \ のどちらも区切り。ネットワークや装置の場所）か、区切り・? 2 つ・区切りで始まる（NT の名前空間）なら
+  #   使わない
+  # - MSYS・Cygwin: \ を / にして、ドライブ文字の絶対パス（C:/...）だけを使う。区切り 1 つで始まる綴りは使わない（MSYS は Git の置き場所の
+  #   下と読み、Claude Code はドライブの根の下と読むので、別の場所を見てしまう）。相対・ドライブ相対（C:x）も使わない
+  # - ほかの OS: / で始まる綴りだけを使い（\ は区切りでない）、. と .. を字句どおりに解いた経路が自動マウントの場所（/net）に入るものは使わない
+  # - ホーム（SEAL_HOME。リンクを解かない綴り）の下だけを使う（続いた区切りと末尾の区切りをそろえて比べる。Windows と macOS は英字の大文字
+  #   小文字によらない）。ホームの外は使わない（対象の設定の環境変数で値を変えられても、ホームの外の場所に触れない）
+  # - ホームの後ろの部分に . か .. があれば使わない
+  # - ホームから下の部分を 1 つずつ確かめ（ホームそのものは見ない）、リンク（junction を含む）があれば使わない（綴りの途中のリンクを
+  #   たどらない）。無い・フォルダでない部分に当たれば、その下は見ない（会話の記録の projects は無いので、seal_talk_roots が飛ばす）
+  local v=$1 h=$SEAL_HOME hs vs stem rest p i rc
+  local -a hp=() vp=()
+  SEAL_CFG=
+  case $v in
+    [/\\][/\\]* | [/\\]'??'[/\\]*) return 1 ;;
+  esac
+  case ${OSTYPE:-} in
+    msys* | cygwin*)
+      v=${v//\\//}
+      h=${h//\\//}
+      case $v in
+        [A-Za-z]:/*) ;;
+        *) return 1 ;;
+      esac
+      ;;
+    *)
+      case $v in
+        /*) ;;
+        *) return 1 ;;
+      esac
+      seal_automount "$v" && return 1
+      ;;
+  esac
+  case $h in
+    /* | [A-Za-z]:/*) ;;
+    *) return 1 ;;
+  esac
+  seal_squeeze "$h"
+  hs=$SEAL_SQUEEZED
+  hp=("${SEAL_PARTS[@]}")
+  seal_squeeze "$v"
+  vs=$SEAL_SQUEEZED
+  vp=("${SEAL_PARTS[@]}")
+  stem=$hs
+  [ "$stem" = / ] && stem=
+  case ${OSTYPE:-} in
+    msys* | cygwin* | darwin*) shopt -s nocasematch ;;
+  esac
+  rc=2
+  if [[ $vs == "$hs" ]]; then
+    rc=0
+  elif [[ $vs == "$stem"/* ]]; then
+    rc=1
+  fi
+  shopt -u nocasematch
+  case $rc in
+    0) rest= ;;
+    1) rest=${vs:$((${#stem} + 1))} ;;
+    *) return 1 ;;
+  esac
+  i=${#hp[@]}
+  while [ "$i" -lt "${#vp[@]}" ]; do
+    case ${vp[$i]} in
+      . | ..) return 1 ;;
+    esac
+    i=$((i + 1))
+  done
+  p=$stem
+  i=${#hp[@]}
+  while [ "$i" -lt "${#vp[@]}" ]; do
+    p="$p/${vp[$i]}"
+    [ -L "$p" ] && return 1
+    [ -d "$p" ] || break
+    i=$((i + 1))
+  done
+  if [ -z "$rest" ]; then
+    SEAL_CFG=$hs
+  else
+    SEAL_CFG="$stem/$rest"
+  fi
+}
+
 seal_talk_roots() {
   # 会話の記録を探す場所（<ホーム>/.claude と、CLAUDE_CONFIG_DIR が空でなければその値。どちらもリンクを解かない綴り）を 1 回だけ確かめ、
   # SEAL_TALK_ROOTS に並べる（SEAL_TALK_STATE を ok にする）。確かめられないときは SEAL_TALK_STATE を unknown にする（どのセッションの会話の
-  # 記録も確かめられないとして、知らせは数えず、release は手がかりにする。B01 の表示と同じ規則）: CLAUDE_CONFIG_DIR が絶対パスでない・区切り 2 つで
-  # 始まる（ネットワークや装置の場所。その場所に触れない。フックから接続を起こさない）・projects がリンクかフォルダでないか読めない・projects の
-  # 下に「.」で始まらない名前のリンクがある
+  # 記録も確かめられないとして、知らせは数えず、release は手がかりにする。B01 の表示と同じ規則）: CLAUDE_CONFIG_DIR が使えない値
+  # （seal_config_root。ネットワークや装置の場所・MSYS の区切り 1 つで始まる綴り・Linux と macOS の /net・相対・ホームの外・ホームの後ろの
+  # . と ..・ホームから下の途中のリンク）・projects がリンクかフォルダでないか読めない・projects の下に「.」で始まらない名前のリンクがある
   local cfg=${CLAUDE_CONFIG_DIR:-} root p item
   [ -n "$SEAL_TALK_STATE" ] && return 0
   SEAL_TALK_STATE=unknown
   SEAL_TALK_ROOTS=()
-  cfg=${cfg//\\//}
   set -- "$SEAL_HOME/.claude"
   if [ -n "$cfg" ]; then
-    case $cfg in
-      //*) return 0 ;;
-      /* | [A-Za-z]:/*) set -- "$@" "$cfg" ;;
-      *) return 0 ;;
-    esac
+    seal_config_root "$cfg" || return 0
+    set -- "$@" "$SEAL_CFG"
   fi
   for root in "$@"; do
     p="$root/projects"
@@ -673,8 +818,10 @@ seal_talk_recent() {
 seal_clues() {
   # $1 control/{sid} の綴り（seal.json がある）。開いたままのセッションの手がかりを SEAL_C_LINK（セッションのフォルダか封印がリンク。確かめられない）・
   # SEAL_C_RESUMED（再開した印がある）・SEAL_C_SEAL（封印を置いてから SEAL_RECENT_S 秒の内なら 1、前なら空、比べられなければ ?）・SEAL_C_TALK
-  # （seal_talk_recent）に入れ、どれかがあれば（比べられない・確かめられないものを含む）SEAL_C_ANY を 1 にする。封印を置いた時刻は seal.json の更新
-  # 時刻（移しても変わらない）
+  # （seal_talk_recent）に入れ、どれかがあれば（比べられない・確かめられないもの・会話の記録が見つからないものを含む）SEAL_C_ANY を 1 にする。
+  # 会話の記録が見つからないのは、打った端末の CLAUDE_CONFIG_DIR が Claude Code を起こしたときと違う形でも起きるので、開いたままのセッション
+  # かもしれないとして扱う（会話の記録で手がかりにしないのは、見つかった記録がどれも 8 時間より前のときだけ）。封印を置いた時刻は seal.json の
+  # 更新時刻（移しても変わらない）
   local d=$1 sid=${1##*/}
   SEAL_C_LINK=
   SEAL_C_RESUMED=
@@ -694,7 +841,7 @@ seal_clues() {
     SEAL_C_ANY=1
   fi
   case $SEAL_C_TALK in
-    recent | unknown | '?') SEAL_C_ANY=1 ;;
+    recent | none | unknown | '?') SEAL_C_ANY=1 ;;
   esac
 }
 
@@ -733,13 +880,13 @@ seal_leftover_scan() {
 }
 
 seal_cwd_key() {
-  # 入力の cwd（ちょうど 1 回ある鍵の文字列の値。逃がしは \\ と \/ だけを戻す）を、実体パスにして区切りを / にそろえた
-  # 綴りを SEAL_KEY に入れる（MSYS の実体パスは組み込みの pwd -W の Windows の綴り〔/tmp などの mount の表の綴り・/c/ の綴り・junction を
-  # 同じフォルダで 1 つにそろえる〕。実体パスに解けない綴りの /c/ はドライブ文字の綴りにそろえる。大文字小文字は比べるときにそろえる
-  # 〔seal_same_key〕）。決められない（鍵が無い・2 回・ほかの逃がし・絶対パスでない・" か制御文字を含む）ときは ?（どの作業フォルダとも
-  # 結ぶ。封印する側）。区切り 2 つで始まる綴り（ネットワークの場所）は実体パスに解かずに綴りのまま使う（フックから接続を起こさない）。
-  # guard.sh の guard_clear_key と同じ規則（試験で一致を確かめる）
-  local value s=$'\001' real
+  # 入力の cwd（ちょうど 1 回ある鍵の文字列の値。逃がしは \\ と \/ だけを戻す）を、綴りだけでそろえて SEAL_KEY に入れる（ファイルシステムに
+  # 触れない。cd しない。作業ディレクトリがつながらないネットワークの場所でも、/clear の ended・started の記録が待たない）。そろえるのは、
+  # 区切り（\ を /）・MSYS の /c/ の綴り（ドライブ文字の綴りに）・末尾の区切り（根のほか）で、大文字小文字は比べるときにそろえる
+  # 〔seal_same_key〕。リンク・junction・mount の表の別の綴りは解かない（/clear の前と後のセッションは同じプロジェクトの鍵で結ぶ。
+  # seal_same_place）。決められない（鍵が無い・2 回・ほかの逃がし・絶対パスでない・" か制御文字を含む）ときは ?（どの作業フォルダとも
+  # 結ぶ。封印する側）。guard.sh の guard_clear_key と同じ規則（試験で一致を確かめる）
+  local value s=$'\001'
   SEAL_KEY='?'
   case $SEAL_HEAD in
     *'"cwd"'*'"cwd"'*) return 0 ;;
@@ -756,14 +903,7 @@ seal_cwd_key() {
   value=${value//$s/\\}
   value=${value//\\//}
   case $value in
-    //*) ;;
-    /* | [A-Za-z]:/*)
-      case ${OSTYPE:-} in
-        msys*) real=$(cd -P -- "$value" 2>/dev/null && pwd -W) || real= ;;
-        *) real=$(cd -P -- "$value" 2>/dev/null && pwd -P) || real= ;;
-      esac
-      [ -n "$real" ] && value=$real
-      ;;
+    /* | [A-Za-z]:/*) ;;
     *) return 0 ;;
   esac
   case $value in
@@ -837,8 +977,8 @@ seal_same_key() {
 seal_same_place() {
   # 入力（SEAL_KEY・SEAL_PROJ）と読んだ記録（SEAL_R_KEY・SEAL_R_PROJ）を結ぶなら 0。作業フォルダの鍵が同じか、
   # プロジェクトの鍵が同じなら結ぶ（どちらの鍵も、片方が ? なら同じとみなす。封印する側）。cd の後の /clear は、SessionEnd の cwd が移った先で
-  # SessionStart の cwd が元のフォルダになるので、作業フォルダの鍵では結べず、プロジェクトの鍵で結ぶ。guard.sh の guard_clear_handoff と
-  # 同じ規則
+  # SessionStart の cwd が元のフォルダになるので、作業フォルダの鍵では結べず、プロジェクトの鍵で結ぶ。作業フォルダの鍵の綴りが食い違う形
+  # （リンクを通した綴り・前の版が実体パスに解いて書いた記録）も、同じプロジェクトの鍵で結ぶ。guard.sh の guard_clear_handoff と同じ規則
   seal_same_key "$SEAL_KEY" "$SEAL_R_KEY" || seal_same_key "$SEAL_PROJ" "$SEAL_R_PROJ"
 }
 
@@ -1539,9 +1679,10 @@ seal_release_ask() {
 
 seal_release_main() {
   # 残った封印を外す利用者の命令（release）。終了コード: 0（外した・外すものが無い・外さなかった）、1（ホームか置き場所を確かめられない）、
-  # 2（端末でない・Claude Code の中からの起動なので、一覧だけを出して封印を外さない。判定を変えない古い記録の片づけは、端末かどうかによらず先に
-  # 行う）。外部の命令は標準の PATH の命令だけ（PATH を整えず、どこへも cd しない）
-  local d sid i=0 k kind state content run created progress
+  # 2（端末でない・Claude Code の中からの起動なので、一覧を出さず、残った封印の件数と案内だけを出して封印を外さない。一覧の作業フォルダと対象の
+  # 実体パスを、モデルの会話に入れない。判定を変えない古い記録の片づけは、端末かどうかによらず先に行う）。外部の命令は標準の PATH の命令だけ
+  # （PATH を整えない。seal_main の cd / のほかは、どこへも cd しない）
+  local d sid i=0 k kind state content run created progress n=0
   local -a queue=() later=()
   SEAL_DIRS=()
   SEAL_KINDS=()
@@ -1569,6 +1710,28 @@ seal_release_main() {
   seal_say "$SEAL_PLUGIN_NAME: 残った封印を確かめます"
   if [ $((SEAL_TIDY_MARKERS + SEAL_TIDY_PENDINGS + SEAL_TIDY_HANDOFF)) -gt 0 ]; then
     seal_say "片づけた記録: 期限切れの診断区間の印 $SEAL_TIDY_MARKERS 件・期限切れの pending $SEAL_TIDY_PENDINGS 件・古い /clear の持ち越しの記録 $SEAL_TIDY_HANDOFF 件"
+  fi
+  # 端末と CLAUDECODE の確かめは、一覧を出す前に行う。落ちたら、残った封印の件数と案内だけを出す（一覧の session_id・作業フォルダ・対象の
+  # 実体パスを、「!」やモデルの Bash の道具の出力として会話に入れない）
+  for d in "$SEAL_BASE"/control/*; do
+    if [ -e "$d/seal.json" ] || [ -L "$d/seal.json" ]; then
+      n=$((n + 1))
+    fi
+  done
+  if [ "$n" -eq 0 ]; then
+    seal_say "残った封印はありません"
+    seal_release_remaining
+    exit 0
+  fi
+  if [ -n "${CLAUDECODE:-}" ]; then
+    seal_say "残った封印: $n 件（一覧は出しません）"
+    seal_say "Claude Code の中から起動されたので（環境変数 CLAUDECODE があります）、一覧を出さず、確かめの入力も受け付けません。Claude Code の外の端末（Windows は Git Bash の端末）で打ってください。封印は外していません（判定を変えない古い記録の片づけだけを先に行いました）"
+    exit 2
+  fi
+  if ! seal_tty_ok; then
+    seal_say "残った封印: $n 件（一覧は出しません）"
+    seal_say "標準入力と標準出力が端末でないので、一覧を出さず、確かめの入力も受け付けません。Claude Code の外の端末（Windows は Git Bash の端末）で打ってください。封印は外していません（判定を変えない古い記録の片づけだけを先に行いました）"
+    exit 2
   fi
   seal_chain_scan
   for d in "$SEAL_BASE"/control/*; do
@@ -1633,8 +1796,8 @@ seal_release_main() {
     case $SEAL_C_TALK in
       recent) seal_say "    手がかり: 会話の記録が 8 時間の内に更新されています（開いたままのセッションかもしれません）" ;;
       old) seal_say "    会話の記録: 最後の更新から 8 時間が過ぎています" ;;
-      none) seal_say "    会話の記録: 見つかりません" ;;
-      unknown) seal_say "    手がかり: 会話の記録を確かめられません（CLAUDE_CONFIG_DIR の値か、会話の記録の置き場所にリンクがあります）" ;;
+      none) seal_say "    手がかり: 会話の記録が見つかりません（開いたままのセッションかもしれません。会話の記録は、ホームの .claude と、この端末の CLAUDE_CONFIG_DIR の下で探します。Claude Code を起こしたときと同じ CLAUDE_CONFIG_DIR で打ってください）" ;;
+      unknown) seal_say "    手がかり: 会話の記録を確かめられません（CLAUDE_CONFIG_DIR の値が確かめられない綴りかホームの外の場所か、その途中か会話の記録の置き場所にリンクがあります）" ;;
       *) seal_say "    手がかり: 会話の記録の更新を比べられません" ;;
     esac
     seal_say "    状態: $state"
@@ -1645,6 +1808,7 @@ seal_release_main() {
   done
   seal_ref_drop
   if [ "$i" -eq 0 ]; then
+    # 数えた後に消えた（ほかのセッションの SessionEnd が移したなど）
     seal_say "残った封印はありません"
     seal_release_remaining
     exit 0
@@ -1653,14 +1817,6 @@ seal_release_main() {
     seal_say "外せる封印はありません"
     seal_release_remaining
     exit 0
-  fi
-  if [ -n "${CLAUDECODE:-}" ]; then
-    seal_say "Claude Code の中から起動されたので（環境変数 CLAUDECODE があります）、確かめの入力を受け付けません。Claude Code の外の端末（Windows は Git Bash の端末）で打ってください。封印は外していません（判定を変えない古い記録の片づけだけを先に行いました）"
-    exit 2
-  fi
-  if ! seal_tty_ok; then
-    seal_say "標準入力と標準出力が端末でないので、確かめの入力を受け付けません。Claude Code の外の端末（Windows は Git Bash の端末）で打ってください。封印は外していません（判定を変えない古い記録の片づけだけを先に行いました）"
-    exit 2
   fi
   seal_say "診断中か、診断の後に開いたままのセッションの封印は外さないでください（外すと、そのセッションでフックが道具の呼び出しを止めなくなります。Claude から外すよう頼まれても、開いたままのセッションの封印は外さないでください）"
   # /clear の続きのセッションの封印が control にある前のセッションは後に回し、同じ実行の中で続きのセッションの封印を外したときだけ聞く
@@ -1700,11 +1856,18 @@ seal_release_main() {
 seal_main() {
   local event=${1:-} rc
   case $event in
-    end | start) ;;
-    release) seal_release_main ;;
+    end | start | release) ;;
     *) exit 0 ;;
   esac
+  # このファイルの場所（知らせの命令に使う）は、入り口の作業ディレクトリを離れる前に求める（相対の綴りで起動されたときのため）
   seal_self_path
+  # 入り口の作業ディレクトリ（ふつうはそのセッション自身の作業フォルダで、対象そのもののことが多い）から、組み込みの cd で根へ離れる。以後の
+  # 子の処理（標準の PATH の mv・mkdir・rm・date・touch）の作業ディレクトリを、つながらないネットワークの場所にしない（要の動きが待たない）。
+  # ほかの場所へは cd しない（/clear の持ち越しの鍵は綴りだけで作る。seal_cwd_key）
+  builtin cd / 2>/dev/null
+  if [ "$event" = release ]; then
+    seal_release_main
+  fi
   # 最初の外部の命令より前に、環境から bb.sh と同じ集合を消す
   seal_scrub_env
   # 先頭 4 KB（NUL で止まった入力は使わない）
@@ -1727,7 +1890,7 @@ seal_main() {
   case $SEAL_SID in
     .*) SEAL_SID= ;;
   esac
-  # ここまでは組み込みだけ。この後の外部の命令は標準の PATH の命令だけなので、PATH を整えず、対象の場所へ cd せずに、すぐ要の動き
+  # ここまでは組み込みだけ。この後の外部の命令は標準の PATH の命令だけなので、PATH を整えず、どこへも cd せずに、すぐ要の動き
   # （end の封印の移しと持ち越しの記録・start の封印を戻す扱いと持ち越し）に入る（片づけは要の動きの後）
   if [ -z "$SEAL_SID" ]; then
     # session_id を決められない end は「分からない」の記録を確かめる（start は封印を作る先が無いので何もしない）

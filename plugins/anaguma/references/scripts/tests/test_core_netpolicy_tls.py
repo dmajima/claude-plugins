@@ -2,11 +2,13 @@
 
 - Constants: 値で持つ OpenSSL の定数が、定数のある版の ssl の値と同じ
 - Rules: 偽の設定で決まりの各項目（今の値より緩くしない形）を確かめる。3.9 のように security_level を読めない版・システムの決まりが
-  厳しい版・TLS 1.3 だけの最低の版・使える暗号が無いとき
+  厳しい版・TLS 1.3 だけの最低の版・使える暗号が無いとき・再ネゴシエーションを止める定数が無い ssl・CN を見ない設定ができないか
+  効かない版（どれも送らない）
 - SendPaths: 3 つの送信路の設定が同じで、動いている版の既定（3.14 の既定〔OpenSSL 3〕を含む）より緩くない。3.10 からの Python の
-  既定の暗号の選び方（前方秘匿・SHA-1 の MAC なし）
+  既定の暗号の選び方（前方秘匿・SHA-1 の MAC なし）・再ネゴシエーションをしない・名前の確かめは SAN だけ
 - Handshake: 127.0.0.1 の応答再生スタブ（tests/stubs/replay_server.py）に probe の送信の実体でつなぐ。EC の証明書は通り、1024 ビットの
-  RSA の鍵の証明書は止まる（security level 2。3.9 の既定〔level 1〕では通る）。外部には通信しない
+  RSA の鍵の証明書は止まる（security level 2。3.9 の既定〔level 1〕では通る）。SAN の無い証明書は、CN が名前と同じでも止まる（CN を
+  見る設定に戻すと通る）。外部には通信しない
 """
 import sys
 
@@ -19,6 +21,7 @@ import os
 import shutil
 import ssl
 import tempfile
+import types
 import unittest
 from unittest import mock
 
@@ -55,7 +58,16 @@ def summary(context):
         "ciphers": tls12(context),
         "tls13": tls13(context),
         "level": getattr(context, "security_level", None),
+        "common_name": context.hostname_checks_common_name,
     }
+
+
+def fake_ssl(no_renegotiation=True, openssl=(3, 0, 0, 19, 0)):
+    """harden_tls が読む ssl の名前だけを持つ偽物（再ネゴシエーションの定数の有無と OpenSSL の版を変える）"""
+    module = types.SimpleNamespace(CERT_REQUIRED=ssl.CERT_REQUIRED, TLSVersion=ssl.TLSVersion, OPENSSL_VERSION_INFO=openssl)
+    if no_renegotiation:
+        module.OP_NO_RENEGOTIATION = ssl.OP_NO_RENEGOTIATION
+    return module
 
 
 class Constants(unittest.TestCase):
@@ -68,6 +80,11 @@ class Constants(unittest.TestCase):
             self.assertEqual(netpolicy.LEGACY_SERVER_CONNECT, int(ssl.OP_LEGACY_SERVER_CONNECT))
         self.assertEqual(netpolicy.TLS_SECURITY_LEVEL, 2)
         self.assertEqual(netpolicy.TLS_CIPHERS, "ECDH+AESGCM:ECDH+CHACHA20:ECDH+AES:DHE+AES:!aNULL:!eNULL:!aDSS:!SHA1:!AESCCM")
+        # 再ネゴシエーションを止める選択肢は ssl の定数で引く（値で持たない。古い OpenSSL では同じビットが別の意味）
+        self.assertEqual(netpolicy.NO_RENEGOTIATION_NAME, "OP_NO_RENEGOTIATION")
+        self.assertFalse(hasattr(netpolicy, "NO_RENEGOTIATION"))
+        # CN を見ない設定が効かない組の境目（3.9.3 より前の Python と 1.1.1l より前の OpenSSL）
+        self.assertEqual((netpolicy.CN_FLAG_FIXED_PYTHON, netpolicy.CN_FLAG_FIXED_OPENSSL), ((3, 9, 3), (1, 1, 1, 12)))
 
 
 class FakeContext(object):
@@ -75,11 +92,13 @@ class FakeContext(object):
 
     PY = ["ECDHE-ECDSA-AES256-GCM-SHA384", "ECDHE-RSA-AES256-GCM-SHA384", "ECDHE-RSA-CHACHA20-POLY1305", "DHE-RSA-AES128-GCM-SHA256"]
 
-    def __init__(self, names, level=None, minimum=ssl.TLSVersion.MINIMUM_SUPPORTED, flags=0x8000, options=0x20000):
+    def __init__(self, names, level=None, minimum=ssl.TLSVersion.MINIMUM_SUPPORTED, flags=0x8000, options=0x20000, common_name=True):
         self.names = list(names)
         self.calls = []
         self.check_hostname = False
         self.verify_mode = ssl.CERT_OPTIONAL
+        if common_name is not None:
+            self.hostname_checks_common_name = common_name
         self.minimum_version = minimum
         self.verify_flags = flags
         self.options = options
@@ -104,7 +123,9 @@ class Rules(unittest.TestCase):
         self.assertEqual(context.names, FakeContext.PY)
         self.assertEqual((context.check_hostname, context.verify_mode), (True, ssl.CERT_REQUIRED))
         self.assertEqual(context.minimum_version, ssl.TLSVersion.TLSv1_2)
-        self.assertEqual((context.verify_flags, context.options), (0x8000 | 0x20, 0x20000))
+        # LEGACY_SERVER_CONNECT を外し、再ネゴシエーションをしない選択肢を足す。名前の確かめは SAN だけ（CN を見ない）
+        self.assertEqual((context.verify_flags, context.options), (0x8000 | 0x20, 0x20000 | int(ssl.OP_NO_RENEGOTIATION)))
+        self.assertIs(context.hostname_checks_common_name, False)
 
     def test_like_314_partial_chain_is_removed(self):
         # 3.13 からの既定（X509_STRICT と X509_PARTIAL_CHAIN。security level 2）
@@ -148,6 +169,69 @@ class Rules(unittest.TestCase):
                 send(probe_net.Request("GET", "https", l2lib.STAGING_HOST, 443, "/", l2lib.PRIVATE_IP, {}))
         self.assertEqual(caught.exception.kind, "tls_config")
 
+    def test_renegotiation_is_refused_on_every_version(self):
+        # 3.9 の既定（options の LEGACY_SERVER_CONNECT あり）でも 3.14 の既定でも、再ネゴシエーションをしない選択肢を足す（どの版の
+        # 既定にも無い）。ほかの選択肢のビットは残す
+        for options in (0x20000 | 0x4, 0x82520050):
+            with self.subTest(options=hex(options)):
+                context = FakeContext(FakeContext.PY, options=options)
+                netpolicy.harden_tls(context, ssl)
+                self.assertEqual(context.options, (options & ~0x4) | int(ssl.OP_NO_RENEGOTIATION))
+
+    def test_missing_settings_refuse_before_changing(self):
+        # 決まりを満たせない ssl・設定では ValueError（呼び手は送らない）。定数と版の確かめは、設定を変える前に行う
+        rows = (
+            ("no_renegotiation_constant", fake_ssl(no_renegotiation=False), None),
+            ("cn_flag_broken_pair", fake_ssl(openssl=(1, 1, 1, 9, 15)), (3, 9, 2)),
+        )
+        for name, module, version in rows:
+            with self.subTest(row=name):
+                context = FakeContext(FakeContext.PY)
+                with self.assertRaises(ValueError):
+                    netpolicy.harden_tls(context, module, version_info=version)
+                self.assertEqual((context.check_hostname, context.hostname_checks_common_name, context.calls), (False, True, []))
+        # 境目: 3.9.3 からの Python か、1.1.1l からの OpenSSL なら効くので通す
+        for version, openssl in (((3, 9, 3), (1, 1, 1, 9, 15)), ((3, 9, 2), (1, 1, 1, 12, 15)), ((3, 14, 4), (3, 0, 0, 19, 0))):
+            with self.subTest(python=version, openssl=openssl):
+                context = FakeContext(FakeContext.PY)
+                netpolicy.harden_tls(context, fake_ssl(openssl=openssl), version_info=version)
+                self.assertIs(context.hostname_checks_common_name, False)
+
+    def test_cn_flag_that_cannot_be_set_refuses(self):
+        # CN を見ない設定ができない ssl（OpenSSL 1.1.0 より前の ssl は読むだけの属性）・設定しても読み返して False にならない設定は送らない
+        class ReadOnly(FakeContext):
+            @property
+            def hostname_checks_common_name(self):
+                return True
+
+        class Ignored(FakeContext):
+            @property
+            def hostname_checks_common_name(self):
+                return True
+
+            @hostname_checks_common_name.setter
+            def hostname_checks_common_name(self, value):
+                pass
+
+        for kind in (ReadOnly, Ignored):
+            with self.subTest(context=kind.__name__):
+                with self.assertRaises(ValueError):
+                    netpolicy.harden_tls(kind(FakeContext.PY, common_name=None), ssl)
+
+    def test_option_that_does_not_stick_refuses(self):
+        # 再ネゴシエーションをしない選択肢が付かない設定（足しても読み返して無い）は送らない
+        class Dropping(FakeContext):
+            @property
+            def options(self):
+                return self._options
+
+            @options.setter
+            def options(self, value):
+                self._options = int(value) & ~int(ssl.OP_NO_RENEGOTIATION)
+
+        with self.assertRaises(ValueError):
+            netpolicy.harden_tls(Dropping(FakeContext.PY), ssl)
+
 
 class SendPaths(unittest.TestCase):
     def test_three_paths_are_the_same(self):
@@ -166,6 +250,8 @@ class SendPaths(unittest.TestCase):
                 self.assertTrue(int(context.verify_flags) & netpolicy.X509_STRICT)
                 self.assertFalse(int(context.verify_flags) & netpolicy.X509_PARTIAL_CHAIN)
                 self.assertFalse(int(context.options) & netpolicy.LEGACY_SERVER_CONNECT)
+                self.assertTrue(int(context.options) & int(ssl.OP_NO_RENEGOTIATION))
+                self.assertIs(context.hostname_checks_common_name, False)
                 level = getattr(context, "security_level", None)
                 if level is not None:
                     self.assertGreaterEqual(level, netpolicy.TLS_SECURITY_LEVEL)
@@ -189,6 +275,10 @@ class SendPaths(unittest.TestCase):
         self.assertEqual(int(hardened.verify_flags) & kept_flags, kept_flags)
         kept_options = int(default.options) & MASK64 & ~netpolicy.LEGACY_SERVER_CONNECT
         self.assertEqual(int(hardened.options) & MASK64 & kept_options, kept_options)
+        # 再ネゴシエーションをしない選択肢と、CN を見ない名前の確かめは、どの版の既定にも無い（厳しくする向き）
+        self.assertFalse(int(default.options) & int(ssl.OP_NO_RENEGOTIATION))
+        self.assertTrue(int(hardened.options) & int(ssl.OP_NO_RENEGOTIATION))
+        self.assertEqual((default.hostname_checks_common_name, hardened.hostname_checks_common_name), (True, False))
         self.assertLessEqual(set(tls12(hardened)), set(tls12(default)))
         self.assertEqual(tls13(hardened), tls13(default))
         if hasattr(default, "security_level"):
@@ -253,6 +343,42 @@ class Handshake(unittest.TestCase):
         context.set_ciphers("DEFAULT:@SECLEVEL=0")
         context.load_cert_chain(os.path.join(self.folder, "weak.pem"), os.path.join(self.folder, "weak.key"))
         return context
+
+    # SAN の無い証明書の設定（スタブの証明書と同じ拡張から subjectAltName だけを除いた形。CN は送る先の名前）
+    NOSAN_CNF = ("[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = %s\n[v3_leaf]\nbasicConstraints = critical,CA:FALSE\n"
+                 "keyUsage = critical,digitalSignature,keyEncipherment\nextendedKeyUsage = serverAuth\nsubjectKeyIdentifier = hash\n"
+                 "authorityKeyIdentifier = keyid,issuer\n")
+
+    def _nosan_server_context(self):
+        """同じ CA が署名した、SAN の無い証明書（鍵はスタブの証明書と同じ。CN は l2lib.STAGING_HOST）を出すサーバの側の設定"""
+        exe = rs.find_openssl()
+        if not exe:
+            self.skipTest(l2lib.env_skip_reason("openssl が無い"))
+        with open(os.path.join(self.folder, "nosan.cnf"), "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(self.NOSAN_CNF % l2lib.STAGING_HOST)
+        try:
+            rs._openssl(exe, ["req", "-new", "-key", "leaf.key", "-config", "nosan.cnf", "-out", "nosan.csr"], self.folder)
+            rs._openssl(exe, ["x509", "-req", "-in", "nosan.csr", "-CA", "ca.pem", "-CAkey", "ca.key", "-set_serial", "3", "-days",
+                              str(rs.TLS_DAYS), "-sha256", "-extfile", "nosan.cnf", "-extensions", "v3_leaf", "-out", "nosan.pem"],
+                        self.folder)
+        except rs.TlsUnavailable as exc:
+            self.skipTest(l2lib.env_skip_reason("SAN の無い証明書を作れない（%s）" % exc))
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(os.path.join(self.folder, "nosan.pem"), os.path.join(self.folder, "leaf.key"))
+        return context
+
+    def test_certificate_without_san_is_refused(self):
+        server = self._nosan_server_context()
+        # 決まりの設定は SAN の無い証明書の CN を見ないので、CN が送る先の名前と同じでも、版によらず名前の確かめで止まる
+        with self.assertRaises(probe_net.TransportError) as caught:
+            self._send(server_context=server)
+        self.assertEqual(caught.exception.kind, "tls_verify")
+        # 対照: 同じ決まりの設定で CN を見る形に戻すと通る（止めたのは CN を見ないことだけで、証明書の形と信頼の起点は通る）
+        relaxed = probe_net.tls_context(self.material.ca)
+        relaxed.hostname_checks_common_name = True
+        stub, response = self._send(context=relaxed, server_context=server)
+        self.assertEqual((response.status, response.body, stub.count()), (200, b"secure", 1))
 
     def test_strict_compliant_certificate_passes(self):
         # スタブの EC P-256 の証明書（X509_STRICT の形に合う）は、版によらず検証を通る
