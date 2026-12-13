@@ -23,5 +23,9 @@
   {"id": "ac16-022", "func": "mask_text", "input": [["text", "台帳の取り込み（p0001）: 新規 1 件・更新 0 件"]], "expect": {"unchanged": true}},
   {"id": "ac16-023", "func": "mask_text", "input": [["text", "計画のダイジェスト "], ["canary", "hex64_luhn"]], "expect": {"absent": ["card"], "present": ["［カード番号: 末尾 1111］"]}},
   {"id": "ac16-024", "func": "mask_text", "input": [["text", "連絡先 "], ["encoded", "percent", "email"]], "expect": {"absent": ["email", ["percent", "email"]], "present": ["［個人情報: メールアドレス］"]}},
-  {"id": "ac16-025", "func": "mask", "input": [["text", "v: "], ["encoded", "base64url", "bearer_tilde"]], "expect": {"absent": ["bearer_tilde_value", ["base64url", "bearer_tilde"]], "present": ["符号化された値（base64）"], "transform": "base64"}}
+  {"id": "ac16-025", "func": "mask", "input": [["text", "v: "], ["encoded", "base64url", "bearer_tilde"]], "expect": {"absent": ["bearer_tilde_value", ["base64url", "bearer_tilde"]], "present": ["符号化された値（base64）"], "transform": "base64"}},
+  {"id": "ac16-026", "func": "mask_text", "input": [["text", "/tmp/bb-selftest-"], ["canary", "card"], ["text", "/anaguma/references/scripts/entry/bb.sh"]], "expect": {"unchanged": true}},
+  {"id": "ac16-027", "func": "mask_text", "input": [["text", "C:/Users/u/plugins/"], ["canary", "card"], ["text", "/anaguma/references/scripts/entry/bb.sh"]], "expect": {"unchanged": true}},
+  {"id": "ac16-028", "func": "mask_text", "input": [["text", "/tmp/bb-selftest-"], ["canary", "card"], ["text", "/anaguma/references/scripts/entry/cli.py"]], "expect": {"absent": ["card"], "present": ["［カード番号: 末尾 1111］"]}},
+  {"id": "ac16-029", "func": "mask_text", "input": [["text", "場所 /tmp/bb-selftest-"], ["canary", "card"], ["text", "/anaguma/references/scripts/entry/bb.sh"]], "expect": {"absent": ["card"], "present": ["［カード番号: 末尾 1111］"]}}
 ]}

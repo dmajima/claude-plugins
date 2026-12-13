@@ -11,6 +11,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
+import json
 import os
 import time
 import unittest
@@ -20,7 +21,7 @@ sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import ledger_support as support  # noqa: E402
 import report_support as rsupport  # noqa: E402
-from core import fixedtext  # noqa: E402
+from core import fixedtext, output  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from report import mask  # noqa: E402
 
@@ -84,6 +85,16 @@ class MaskTable(unittest.TestCase):
         from entry import dispatch
 
         self.assertIs(dispatch._load_sanitizer(), mask.mask_text)
+
+    def test_entry_keeps_the_spelling_of_the_next_command(self):
+        """プラグインの場所にカード番号の形の数字の並びがあっても、封筒の sanitizer を通した後の B01 の data.entry と next の命令の中の
+        ENTRY は同じ綴り（スキルは data.entry で命令を組み立て、L2 の試験は next の ENTRY を data.entry と照合する）"""
+        entry = "/tmp/bb-selftest-%s/anaguma/references/scripts/entry/bb.sh" % rsupport.canaries()["card"]
+        rest = "canary fire --run %s --nonce 0123456789abcdef0123456789abcdef" % support.RUN
+        env = output.envelope("session start", support.RUN, 0, next_=[output.bash_next(entry, rest)], data={"entry": entry})
+        doc = json.loads(output.render(env, mask.mask_text))
+        self.assertEqual(doc["data"]["entry"], entry)
+        self.assertEqual(doc["next"][0]["command"], 'bash "%s" %s' % (doc["data"]["entry"], rest))
 
     def test_long_input_is_linear_enough(self):
         """対象由来の長い入力（256 KiB 前後）でも伏せる処理が終わる（量指定の取り合いで遅くならない）"""

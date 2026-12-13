@@ -1102,7 +1102,7 @@ class Flow(object):
         if match is None:
             raise FlowError("next の命令の形が違います: %r" % (item,))
         if self.entry is not None and match.group(1) != self.entry:
-            raise FlowError("next の ENTRY が B01 の data.entry と違います: %r" % (match.group(1),))
+            raise FlowError("next の ENTRY が B01 の data.entry と違います: next %r・data.entry %r" % (match.group(1), self.entry))
         return match.group(2)
 
     def _stop_wanted(self, rest):
