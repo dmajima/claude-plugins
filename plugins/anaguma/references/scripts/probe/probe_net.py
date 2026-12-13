@@ -1226,8 +1226,9 @@ class Session(object):
             return
         shape = plan_mod.request_shape_problem(item, self.env, self._shape_kind(item))
         if shape is not None:
-            # 要求の形の不変条件（計画と同じ関数。受動・版・所有確認はクエリなしの正規の URL、能動は param 1 つで値が目印の形）。
-            # 計画の URL をそのまま送る前に確かめ、外れた要求は送らない
+            # 要求の形の不変条件（計画と同じ関数。受動・版・所有確認はクエリなしの正規の URL、能動は param 1 つで値が目印の形。
+            # 受動・能動の経路は環境の base_url の経路に手掛かりの経路の形〔% を含まない〕を足したものだけ〔plan_mod.route_problem〕）。
+            # 計画の URL をそのまま送る前に確かめ、外れた要求は送らない（計画と実行記録の束縛が破られても、経路の中の値を送らない）
             self._skip(item, "shape", "OUT_OF_SCOPE", shape)
             return
         if "same_ip_as_production" in decision.warnings:

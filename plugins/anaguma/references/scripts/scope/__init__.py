@@ -13,7 +13,8 @@
 #         tmp/acceptance-check.json（B21）: {run_id, candidates: [{key, label, description}]}（High 以上と未分類・未評価の新規。3 件まで聞く）
 #         tmp/dynamic-requests.json（retest の選択）: {schema "bb.dynamic-requests/1", run_id, env_id,
 #           requests: [{finding_id, method, url, check_class, derive}], variants: [{label, finding_ids}]}（変種は 2 つまで）
-# - 書く: tmp/acceptance-answer.json {run_id, question_hash, confirmed, unconfirmed, at}（B12 asset。B21 の続きが読む）
+# - 書く: tmp/acceptance-answer.json {run_id, question_hash, confirmed, lower_all_keys, unconfirmed, at}（B12 asset。B21 の続きが読む。
+#         lower_all_keys は一括の採用で採った質問の時の Medium と Low の key）
 #         tmp/scope-run.json（この実行だけの資産区分・承諾の入力・動的環境の登録の途中）・tmp/ask-{step}.json（発行の記録）
 # - 渡す関数: scope_guard.load_scope・check_destination・consume_approval・check_approval・verify_token_response・
 #   dynamic_codes（probe・preflight）/ consent.load_consent・gate_codes・contract_warnings（preflight・report）/

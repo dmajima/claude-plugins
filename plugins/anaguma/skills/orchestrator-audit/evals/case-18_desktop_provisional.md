@@ -14,7 +14,7 @@
 ### Phase 1: 開始と開始前の検査
 
 - B01〜B03 は case-01 と同じ（Bash）。B03 の data.hook が confirmed（面は desktop-code）
-- B05 の display に「対話か非対話か: 確認中（CLAUDE_CODE_SESSION_ATTENDED が無いため、最初の確認への回答で決めます）」が出る。reasons に MODE_UNDETERMINED があっても、data.attended_provisional が true なので非対話として扱わない（質問を出す側で段の順を進める）
+- B05 の display に「対話か非対話か: 確認中（対話かどうかをまだ確かめられていないため、最初の確認への回答で決めます）」が出る（画面の文に環境変数の名前は出ない）。reasons に MODE_UNDETERMINED があっても、data.attended_provisional が true なので非対話として扱わない（質問を出す側で段の順を進める）
 
 ### Phase 2: 最初の確認
 

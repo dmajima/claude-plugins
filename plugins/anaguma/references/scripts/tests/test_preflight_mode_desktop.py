@@ -24,6 +24,7 @@ if _TESTS not in sys.path:
 
 from core import askbind, output, window  # noqa: E402
 from preflight import mode, preflight  # noqa: E402
+from scope import ask  # noqa: E402
 
 import preflight_testlib as tl  # noqa: E402
 import surface_support  # noqa: E402
@@ -154,12 +155,12 @@ class DesktopTable(unittest.TestCase):
 
 class Labels(unittest.TestCase):
     def test_provisional_labels(self):
-        self.assertEqual(
-            mode.label(provisional_attended()),
-            "対話か非対話か: 確認中（CLAUDE_CODE_SESSION_ATTENDED が無いため、最初の確認への回答で決めます）",
-        )
-        self.assertIn("空のため", mode.label(provisional_attended(mode.REASON_EMPTY)))
-        self.assertIn("想定外の値のため", mode.label(provisional_attended(mode.REASON_UNEXPECTED)))
+        # 確認中の表示は、値が無い・空・想定外のどれも scope/ask.py の確認中の止めの文と同じ言い方（環境変数の名前を出さない）
+        want = "対話か非対話か: 確認中（対話かどうかをまだ確かめられていないため、最初の確認への回答で決めます）"
+        for reason in (mode.REASON_MISSING, mode.REASON_EMPTY, mode.REASON_UNEXPECTED):
+            with self.subTest(reason=reason):
+                self.assertEqual(mode.label(provisional_attended(reason)), want)
+        self.assertIn("確認中（対話かどうかをまだ確かめられていない）", ask.PROVISIONAL_LINES["issued"])
         failed = askbind.provisional_again(bound_attended(), "used_missing")
         self.assertTrue(mode.label(failed).startswith("対話か非対話か: 確認中（"))
         self.assertIn("照らし直せない", mode.label(failed))

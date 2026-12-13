@@ -18,7 +18,7 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
-from core import envpolicy, fixedtext, jsonio, reasons, safe_io  # noqa: E402
+from core import envpolicy, fixedtext, jsonio, reasons, safe_io, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 
 BB = os.path.join(_SCRIPTS, "entry", "bb.sh")
@@ -182,6 +182,10 @@ class BashOnly(BbShBase):
 
 
 class RecordedPython(BbShBase):
+    def state_json(self, run_id=RUN):
+        """B01 が書く実行の状態（対象の決まる前の形）。bb.sh は state.json の無い作業フォルダの python の段を止める（bb_target_path）"""
+        self.write(os.path.join(self.work(), "state.json"), jsonio.jsonl_line(window.new_state(run_id, "audit")))
+
     def venv_json(self, **overrides):
         cfg = os.path.join(self.work(), ".venv", "pyvenv.cfg")
         self.write(cfg, "home = x\n")
@@ -204,14 +208,21 @@ class RecordedPython(BbShBase):
 
     def test_refuses_unverified_python(self):
         os.makedirs(self.work())
+        self.state_json()
         code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE)
-        self.assertEqual(code, 13)
+        self.assertEqual((code, env["display"]), (13, [bb_text_constant("BB_MSG_VENV")]))
         bash_message = env["display"]
         for overrides in ({"pyvenv_cfg_sha256": "0" * 64}, {"run_id": "r20261123T010203Z-99999999"}, {"python": safe_io.to_slash(os.path.join(self.tmp, "nope.exe"))}):
             with self.subTest(overrides=list(overrides)):
                 self.venv_json(**overrides)
                 code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE)
                 self.assertEqual((code, env["display"]), (13, bash_message))
+
+    def test_missing_state_stops_in_bash(self):
+        # state.json の無い作業フォルダは、記録した python の確かめと python の段より前に止める（対象の実体パスを PATH から除けないため）
+        self.real_venv()
+        code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE, timeout=300)
+        self.assertEqual((code, env["display"]), (13, [bb_text_constant("BB_MSG_TARGET_PATH")]))
 
     def real_venv(self):
         """作業フォルダの .venv に本物の venv を作り、venv.json に記録する。python の段の基点は起動した venv の場所から求める
@@ -242,11 +253,12 @@ class RecordedPython(BbShBase):
 
     def test_hands_over_to_recorded_python(self):
         self.real_venv()
+        # bash の段が読める state.json（対象の決まる前の形）だが、run_id が違う。python の段まで届き、python が 12 を返す（bash の段の文とは違う）
+        self.state_json(run_id="r20261123T010203Z-99999999")
         code, env = self.bb("canary", "check", "--run", RUN, "--nonce", NONCE, timeout=300)
-        # python の段まで届き、state.json が無いので python が 13 を返す（bash の段の文とは違う）
-        self.assertEqual(code, 13)
+        self.assertEqual(code, 12, env)
         self.assertIn("state.json", env["display"][0])
-        self.assertNotIn(env["display"][0], (bb_text_constant("BB_MSG_VENV"), bb_text_constant("BB_MSG_NO_WORK")))
+        self.assertNotIn(env["display"][0], (bb_text_constant("BB_MSG_VENV"), bb_text_constant("BB_MSG_NO_WORK"), bb_text_constant("BB_MSG_TARGET_PATH")))
 
 
 class SetupScripts(BbShBase):

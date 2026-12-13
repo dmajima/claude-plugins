@@ -300,6 +300,8 @@ class AcceptanceQuestion(FlowBase):
             self.env.deps, self.env.run_id, "interactive", "d" * 64, {"acceptance": {"codes": ["accept:" + self.fid(3), "lower_all"]}}
         )
         self.assertEqual(sorted(written["confirmed"]), sorted([self.fid(3), self.fid(2)]))
+        # 一括の採用で採った鍵は、質問の時の Medium と Low の鍵として別の欄にも残す
+        self.assertEqual(written["lower_all_keys"], [self.fid(2)])
         envelope = self.b21()
         self.assertEqual((envelope["data"]["phase"], envelope["data"]["confirmed"]), ("applied", 2))
         states = self.states()[0]
@@ -316,6 +318,92 @@ class AcceptanceQuestion(FlowBase):
         statuses = dict((item["finding_id"][-4:], item["status"]) for item in envelope["data"]["items"])
         self.assertEqual(statuses, {"0001": "unconfirmed", "0002": "effective", "0003": "effective"})
         self.assertEqual(self.states()[0]["0003"], "accepted")
+
+    def change_levels(self, levels):
+        """質問の後に台帳の指摘の重大度を変える（取り込みなどで変わった形。levels は番号 → 重大度）"""
+
+        def changes(current):
+            out = []
+            for number, level in sorted(levels.items()):
+                finding = dict(current[self.fid(int(number))])
+                finding["severity"] = dict(finding["severity"], level=level)
+                out.append(("update", finding))
+            return out
+
+        ledger.commit(self.env.deps, self.ctx, changes)
+
+    def test_bulk_choice_skips_items_raised_after_the_question(self):
+        # 一括の採用（Medium と Low をまとめて採用）は、採用の時に計算し直した Medium と Low に残る項目だけを採る。質問の後に重大度が
+        # High 以上・未分類に変わった項目は採用しない（1 件ずつ確かめる側の項目になる）。変わらなかった項目は採る
+        from scope import ask
+
+        self.propose([self.entry(1), self.entry(2), self.entry(6)])
+        self.b21()
+        self.assertEqual(self.check_doc()["lower"], [self.fid(2), self.fid(6)])
+        self.env.clock.advance(seconds=30)
+        written = ask.write_acceptance_answer(self.env.deps, self.env.run_id, "interactive", "d" * 64, {"acceptance": {"codes": ["lower_all"]}})
+        self.assertEqual(written["lower_all_keys"], [self.fid(2), self.fid(6)])
+        self.change_levels({"2": "high"})
+        envelope = self.b21()
+        self.assertEqual((envelope["data"]["phase"], envelope["data"]["confirmed"]), ("applied", 1))
+        states = self.states()[0]
+        self.assertEqual((states["0002"], states["0006"], states["0001"]), ("open", "accepted", "open"))
+
+    def test_bulk_choice_skips_items_without_a_level_after_the_question(self):
+        from scope import ask
+
+        self.propose([self.entry(2), self.entry(6)])
+        self.b21()
+        self.env.clock.advance(seconds=30)
+        ask.write_acceptance_answer(self.env.deps, self.env.run_id, "interactive", "d" * 64, {"acceptance": {"codes": ["lower_all"]}})
+        self.change_levels({"2": "unclassified", "6": "critical"})
+        envelope = self.b21()
+        self.assertEqual((envelope["data"]["phase"], envelope["data"]["confirmed"]), ("applied", 0))
+        states = self.states()[0]
+        self.assertEqual((states["0002"], states["0006"]), ("open", "open"))
+
+    def test_bulk_restriction_without_the_field(self):
+        # 別の欄の無い回答（一括の採用の鍵を confirmed にだけ持つ形）でも、質問の時に一括の選択肢にだけ出した鍵は、計算し直した Medium と
+        # Low の中だけで採る
+        self.propose([self.entry(2), self.entry(6)])
+        self.b21()
+        self.env.clock.advance(seconds=30)
+        self.answer([self.fid(2), self.fid(6)])
+        self.change_levels({"2": "high"})
+        envelope = self.b21()
+        self.assertEqual((envelope["data"]["phase"], envelope["data"]["confirmed"]), ("applied", 1))
+        states = self.states()[0]
+        self.assertEqual((states["0002"], states["0006"]), ("open", "accepted"))
+
+    def test_individual_choice_is_kept_when_the_level_drops(self):
+        # 1 件ずつ確かめた項目（High 以上）は、質問の後に重大度が下がっても採る（利用者がその項目を見て選んだ）
+        from scope import ask
+
+        self.propose([self.entry(1), self.entry(6)])
+        self.b21()
+        self.env.clock.advance(seconds=30)
+        written = ask.write_acceptance_answer(self.env.deps, self.env.run_id, "interactive", "d" * 64, {"acceptance": {"codes": ["accept:" + self.fid(1)]}})
+        self.assertEqual((written["confirmed"], written["lower_all_keys"]), ([self.fid(1)], []))
+        self.change_levels({"1": "medium"})
+        envelope = self.b21()
+        self.assertEqual((envelope["data"]["phase"], envelope["data"]["confirmed"]), ("applied", 1))
+        self.assertEqual(self.states()[0]["0001"], "accepted")
+
+    def test_malformed_bulk_field_is_not_read(self):
+        # 一括の採用の鍵の欄の形が違う回答は読まない（何も採用しない）
+        self.propose([self.entry(1)])
+        self.b21()
+        self.env.clock.advance(seconds=30)
+        self.answer([self.fid(1)])
+        path = acceptance.answer_path(self.env.deps, self.env.run_id)
+        with open(path, "rb") as handle:
+            doc = json.loads(handle.read().decode("utf-8"))
+        doc["lower_all_keys"] = "BB-x"
+        with open(path, "wb") as handle:
+            handle.write(jsonio.jsonl_line(doc))
+        envelope = self.b21()
+        self.assertEqual(envelope["data"]["phase"], "checked")
+        self.assertEqual(self.states()[0]["0001"], "open")
 
     def test_answer_ignored_when_entry_changed_after_the_question(self):
         self.propose([self.entry(1)])

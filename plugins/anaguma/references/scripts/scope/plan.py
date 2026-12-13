@@ -11,6 +11,8 @@
 #   示す。版の識別子の要求は「版の確認」。群が多い・経路が長いときは確認のクラスごとの件数でまとめ、要求ごとの詳細は計画の
 #   ファイル（dynamic.requests）に残す。表示は計画ダイジェストに含まれる要求だけから作る（承認と表示を食い違わせない）。
 #   手掛かりから作った要求（hint_run_id のあるもの）があれば「参照系の確認は監査の時点〈run_id〉のコード」を足す
+# - 検証環境の要求（版の要求と確認クラス）には、送信路と同じく承諾の許可された行為（allowed_actions）を当て、外れる要求は計画に
+#   入れない（CONSENT_SCOPE。承認の画面に、送信路が止める要求を出さない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -45,6 +47,8 @@ VERSION_CLASS = "VERSION"
 # ヘッダ注入の確認。値の中の符号化した改行だけを除いた写しで宛先を判定する（probe_net の HDRINJ_CLASS・_ENCODED_NEWLINE と同じ）
 HDRINJ_CLASS = "DYN-A-HDRINJ"
 _ENCODED_NEWLINE = re.compile(r"%0[dDaA]")
+# 承諾の許可された行為（allowed_actions）に無い要求の理由コード（送信路の _item_gate と同じ）
+CONSENT_SCOPE = "CONSENT_SCOPE"
 PERMISSION_MODES_WITHOUT_HARNESS = ("auto", "bypassPermissions")
 HARNESS_NOTE = "ハーネスの確認なし。承認は承認画面の記録だけ"
 # 承認画面の要求の表示。群の数・経路・パラメータの名前の長さがこの上限以内で、表示できる文字（ASCII の
@@ -67,10 +71,15 @@ _PRINTABLE = re.compile(r"[\x21-\x7e]+")
 #     差し替えた要求を計画に入れない）
 # (b) 要求の形の不変条件（request_shape_problem。計画〔B14〕と送信路〔probe_net の _one〕で同じ関数）。値を作るのは B24 の
 #     active_values の 1 か所だけなので、計画に入る要求はその形に限る。外れた要求は計画に入れず、送らない（OUT_OF_SCOPE）
+# (c) 受動・能動の要求の URL は、B24 が join_url で作る形（環境の base_urls[0] の起点と経路の後ろに、手掛かりの経路の形〔VERSION_ROUTE。
+#     % を含まず、. と .. の区切りが無い〕を足したもの）に限る（route_problem）。(a) の束縛が破られても、経路の中の値（%27・%22・%3C・
+#     %3B・%20 などの符号化した文字や、; ' ( ) などの文字）を送らない。(b) と同じく計画と送信路の両方で照らす
 STATIC_EVENT = "retest_static"
 UNBOUND_NOTE = "動的な再確認の要求が、静的の再検査（retest static）の記録と一致しないため、計画に入れませんでした（動的確認は実施しません）"
-# 版の経路（kind が path の version_source の name。ledger の HINT_ROUTE と同じ形。scope は ledger を import しない。試験で一致を確かめる）
+# 版の経路（kind が path の version_source の name。ledger の HINT_ROUTE と同じ形。scope は ledger を import しない。試験で一致を確かめる）。
+# 受動・能動の要求の経路（base_url の経路からの相対。route_problem）も同じ形と長さの上限（ledger の HINT_ROUTE_MAX と同じ値）
 VERSION_ROUTE = r"/(?:[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?)?"
+ROUTE_MAX = 256
 # 能動の要求のパラメータの名前（ledger の HINT_PARAM と同じ形。B24 は名前を符号化せずに入れる）
 _PARAM_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_.-]{0,63}")
 # 能動の値の目印（bb + 16 桁の 16 進。request_token の値）
@@ -148,13 +157,31 @@ def _canonical_problem(url):
     return None if target.url == url else "not_canonical"
 
 
+def route_problem(url, env):
+    """受動・能動の要求の URL の起点（スキーム・ホスト・ポート）が環境の base_urls[0] と同じで、経路が base_urls[0] の経路（末尾の / を
+    除く）の後ろに手掛かりの経路の形（VERSION_ROUTE。% を含まず、. と .. の区切りが無い。ROUTE_MAX 文字まで）を足したものか。合えば
+    None、外れたら route。B24 の join_url が作る形だけを通し、経路の中の値（符号化した文字・; ' ( ) など）を送らない（計画と送信路で同じ）"""
+    try:
+        base = netpolicy.parse_url(env["base_urls"][0])
+        target = netpolicy.parse_url(url)
+    except (KeyError, IndexError, TypeError, netpolicy.UrlRejected):
+        return "route"
+    prefix = base.path.rstrip("/")
+    if target.origin() != base.origin() or not target.path.startswith(prefix):
+        return "route"
+    route = target.path[len(prefix):]
+    if len(route) > ROUTE_MAX or not schema.matches(VERSION_ROUTE, route) or any(part in (".", "..") for part in route.split("/")):
+        return "route"
+    return None
+
+
 def request_shape_problem(item, env, kind):
     """要求の形の不変条件（計画と送信路で同じ）。合えば None、外れたら細目の符号。kind は SHAPE_KINDS:
     - ownership（所有確認）: 環境の base_urls[0] の所有確認の URL（netpolicy.ownership_url）と同じ
     - version（版）: 環境の version_source から作った URL（version_url。クエリなし）と同じ
-    - passive（受動のクラス）: クエリもフラグメントも無く、正規の綴り
-    - active（能動のクラス）: param がちょうど 1 つで、値がそのクラスの active_values の値を pct_encode した形と同じ（目印は
-      bb + 16 桁の 16 進）。ヘッダ注入は値の中の符号化した改行を除いた写し（destination_check_url）が正規の綴り"""
+    - passive（受動のクラス）: クエリもフラグメントも無く、正規の綴りで、経路が route_problem の形
+    - active（能動のクラス）: 経路が route_problem の形で、param がちょうど 1 つ、値がそのクラスの active_values の値を pct_encode した
+      形と同じ（目印は bb + 16 桁の 16 進）。ヘッダ注入は値の中の符号化した改行を除いた写し（destination_check_url）が正規の綴り"""
     url = item.get("url") if isinstance(item, dict) else None
     if not isinstance(url, str) or "#" in url:
         return "url"
@@ -168,11 +195,13 @@ def request_shape_problem(item, env, kind):
         expected = version_url(env)
         return None if expected is not None and url == expected else "version_url"
     if kind == "passive":
-        return "query" if "?" in url else _canonical_problem(url)
+        if "?" in url:
+            return "query"
+        return _canonical_problem(url) or route_problem(url, env)
     if kind != "active":
         return "kind"
     check_url, _query = destination_check_url(item)
-    problem = _canonical_problem(check_url)
+    problem = _canonical_problem(check_url) or route_problem(check_url, env)
     if problem is not None:
         return problem
     _base, sep, query = url.partition("?")
@@ -489,9 +518,43 @@ def planning_consent(deps, run_id, consent_doc, consent_input, asset_class):
     today = common.today(deps)
     if not consent_mod.env_consent_codes(consent_doc, today):
         return consent_doc
-    if isinstance(consent_input, dict) and consent_input.get("kind") == "env" and asset_class in ("self", "company"):
+    if _env_consent_input(consent_input, asset_class):
         return consent_mod.env_record(deps, run_id, consent_input, asset_class, [])
     return consent_doc
+
+
+def _env_consent_input(consent_input, asset_class):
+    """この実行の検証環境の承諾の入力（自身・自社）があるか（承認のときに記録する。scope/ask.py の _record_env_consent と同じ条件）"""
+    return isinstance(consent_input, dict) and consent_input.get("kind") == "env" and asset_class in ("self", "company")
+
+
+def allowed_actions(env_class_value):
+    """承諾の記録の許可された行為（確認クラスのうち、その環境で使えるものと、版の識別子を取る要求〔VERSION〕）。承認のときに、
+    この実行の承諾の入力をこの値で記録する（scope/ask.py の _allowed_actions はこの関数）。送信路は検証環境の要求にこの一覧を当てる"""
+    try:
+        doc = knowledge.load("dynamic-classes")
+        items = knowledge.items("dynamic-classes", doc)
+    except BBError:
+        return []
+    out = []
+    for item in items:
+        class_id = knowledge.field("dynamic-classes", item, "class_id")
+        allowed = knowledge.field("dynamic-classes", item, "env_allowed") or []
+        if isinstance(class_id, str) and env_class_value in allowed and not knowledge.field("dynamic-classes", item, "static_only"):
+            out.append(class_id)
+    if out:
+        out.append(VERSION_CLASS)
+    return sorted(out)[:64]
+
+
+def send_actions(consent_doc, consent_input, asset_class, env_class_value):
+    """送信路（probe_net の _item_gate）が要求に当てる承諾の許可された行為。検証環境だけで、ローカルは None（当てない）。
+    この実行の承諾の入力は、承認のときに allowed_actions の値で記録されるので、その値を使う。ほかは記録した承諾の値"""
+    if env_class_value != "staging":
+        return None
+    if _env_consent_input(consent_input, asset_class):
+        return allowed_actions(env_class_value)
+    return list((consent_doc or {}).get("allowed_actions") or [])
 
 
 def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended, asset_class, notes=None):
@@ -500,7 +563,8 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
     if mode not in ("retest", "scope"):
         return None, [], [], 0, 0
     today = common.today(deps)
-    consent_doc = planning_consent(deps, run_id, consent_doc, common.load_run_doc(deps, run_id).get("consent_input"), asset_class)
+    consent_input = common.load_run_doc(deps, run_id).get("consent_input")
+    consent_doc = planning_consent(deps, run_id, consent_doc, consent_input, asset_class)
     hook_confirmed = isinstance(state.get("hook"), dict) and state["hook"].get("status") == "confirmed"
     requests_doc = None
     if mode == "retest":
@@ -530,6 +594,9 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
     klass = scope_guard.env_class(env)
     klass = "local" if klass == "local_undeclared" else klass
     consent_ok = klass == "local" or not consent_mod.env_consent_codes(consent_doc, today)
+    # 承諾の許可された行為（検証環境だけ）。送信路と同じく版の要求と確認クラスに当て、外れる要求は計画に入れない（CONSENT_SCOPE。
+    # 承認の画面に、送信路が止める要求を出さない）
+    actions = send_actions(consent_doc, consent_input, asset_class, klass)
     ownership_mode, ownership_code = scope_guard.env_ownership(env, asset_class, consent_ok, today)
     effective = scope_guard.effective_env(env)
     production_hosts = scope_doc.get("production_hosts") or []
@@ -554,6 +621,11 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
             if any(entry["check_class"] == VERSION_CLASS for entry in planned):
                 excluded += 1
                 continue
+            if actions is not None and VERSION_CLASS not in actions:
+                # 版の要求にも承諾の許可された行為を当てる（probe_net の _item_gate と同じ）
+                excluded += 1
+                item_codes.append(CONSENT_SCOPE)
+                continue
             shape_kind = "version"
         elif not schema.matches(schema.FINDING_ID, finding_id) or not isinstance(check_class, str):
             excluded += 1
@@ -566,6 +638,11 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
                 # 同じ分け方）
                 out_of_release = item is None or knowledge.field("dynamic-classes", item, "static_only")
                 item_codes.append("OUT_OF_RELEASE_SCOPE" if out_of_release else "NEEDS_STATE_CHANGE")
+                continue
+            if actions is not None and check_class not in actions:
+                # 承諾の許可された行為に無い確認クラス（probe_net の _item_gate と同じ順で、所有の確認より前）
+                excluded += 1
+                item_codes.append(CONSENT_SCOPE)
                 continue
             if _class_kind(item) == "active" and ownership_mode != "active":
                 excluded += 1

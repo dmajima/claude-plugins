@@ -100,6 +100,27 @@ def register_self(home):
     return loc
 
 
+class ProvisionalWording(unittest.TestCase):
+    """確認中の止めの画面の文は、環境変数の名前を出さず「対話かどうかをまだ確かめられていない」と言う（利用者が読む文）"""
+
+    def test_lines_do_not_name_environment_variables(self):
+        for stage, line in ask.PROVISIONAL_LINES.items():
+            with self.subTest(stage=stage):
+                self.assertNotIn("CLAUDE_CODE_", line)
+                self.assertNotIn("ATTENDED", line)
+        for stage in ("issued", "fresh"):
+            with self.subTest(stage=stage):
+                self.assertIn("確認中（対話かどうかをまだ確かめられていない）", ask.PROVISIONAL_LINES[stage])
+
+    def test_refusal_display(self):
+        home = provisional_home(self)
+        code, env = make(home, "asset")
+        self.assertEqual(code, 0, env.get("display"))
+        code, env = make(home, "rerun")
+        self.assertEqual((code, env["display"][0]), (10, ask.PROVISIONAL_LINES["issued"]))
+        self.assertNotIn("CLAUDE_CODE_", "\n".join(env["display"]))
+
+
 class FirstQuestion(unittest.TestCase):
     """確認中の最初の質問と昇格（12 の 3.2.2 の 4・5）"""
 

@@ -21,7 +21,7 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
-from core import envpolicy, jsonio, safe_io  # noqa: E402
+from core import envpolicy, jsonio, safe_io, window  # noqa: E402
 
 BB = os.path.join(_SCRIPTS, "entry", "bb.sh")
 RUN = "r20261123T010203Z-1a2b3c4d"
@@ -202,6 +202,8 @@ class EntryEnvMarks(SafetyBase):
             "created_at": "2026-11-23T01:02:03.000Z",
         }
         self.write(os.path.join(work, "venv.json"), jsonio.jsonl_line(record))
+        # B01 が書く実行の状態（対象の決まる前の形）。bb.sh は state.json が無い作業フォルダの python の段を止める
+        self.write(os.path.join(work, "state.json"), jsonio.jsonl_line(window.new_state(RUN, "audit")))
         self.empty = safe_io.to_slash(os.path.join(self.tmp, "empty-env.sh"))
         self.write(self.empty, "")
 

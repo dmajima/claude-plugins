@@ -47,6 +47,8 @@ FAKE_RUN_ALL = (
     "sys.exit(want['exit'])\n" % RUN_ALL_TEXT
 )
 FAKE_HOOKS = "#!/usr/bin/env bash\nprintf '%%s\\n' '%s'\nexit 0\n" % HOOKS_TEXT
+# 対象の venv の bin に置く偽の命令（動いたら印のファイルに名前を足して失敗で終える）
+FAKE_COMMANDS = ("python3", "python", "py", "bash", "sh", "date", "od", "mkdir", "rm", "sleep", "sha256sum", "shasum", "cygpath", "uname")
 
 
 def _write(path, text):
@@ -75,9 +77,11 @@ class SelftestKeepsLogs(unittest.TestCase):
         name = self._testMethodName
         home = os.path.join(self.tmp, "home-" + name)
         os.makedirs(home)
-        self.work_root = os.path.join(home, *REL, "work")
+        self.base = os.path.join(home, *REL)
+        self.work_root = os.path.join(self.base, "work")
         self.cwd = os.path.join(self.tmp, "cwd-" + name)
         os.makedirs(self.cwd)
+        self.ran = os.path.join(self.tmp, "ran-" + name)
         self.env = envpolicy.child_env()
         self.env["HOME"] = safe_io.to_slash(home)
         self.env["USERPROFILE"] = safe_io.to_slash(home)
@@ -85,10 +89,10 @@ class SelftestKeepsLogs(unittest.TestCase):
         self.env.pop("CLAUDE_PROJECT_DIR", None)
         self.env["CLAUDE_CODE_ENTRYPOINT"] = "cli"
 
-    def selftest(self, exit_code, line=True):
+    def selftest(self, exit_code, line=True, env=None):
         with open(self.result, "w", encoding="utf-8") as handle:
             json.dump({"exit": exit_code, "line": line}, handle)
-        done = subprocess.run([BASH, self.bb, "selftest"], cwd=self.cwd, env=self.env, stdin=subprocess.DEVNULL, capture_output=True,
+        done = subprocess.run([BASH, self.bb, "selftest"], cwd=self.cwd, env=env or self.env, stdin=subprocess.DEVNULL, capture_output=True,
                               encoding="utf-8", errors="replace", timeout=300)
         lines = done.stdout.splitlines()
         self.assertEqual(len(lines), 1, "標準出力は封筒 1 行だけ: %r %r" % (lines, done.stderr))
@@ -121,6 +125,43 @@ class SelftestKeepsLogs(unittest.TestCase):
         code, envelope, runs, stderr = self.selftest(0)
         self.assertEqual((code, envelope["exit"]), (0, 0), stderr)
         self.assertEqual(runs, [])
+
+    def target_venv_bin(self):
+        """作業ディレクトリの外の対象の .venv（pyvenv.cfg と、偽の命令を置いた bin か Scripts）の bin か Scripts の場所"""
+        venv = os.path.join(self.tmp, "target-" + self._testMethodName, ".venv")
+        os.makedirs(venv)
+        _write(os.path.join(venv, "pyvenv.cfg"), "home = /usr/bin\ninclude-system-site-packages = false\n")
+        folder = os.path.join(venv, "Scripts" if os.name == "nt" else "bin")
+        os.makedirs(folder)
+        for name in FAKE_COMMANDS:
+            path = os.path.join(folder, name)
+            _write(path, '#!/bin/sh\nprintf "%%s\\n" "%s" >>"%s"\nexit 1\n' % (name, safe_io.to_slash(self.ran)))
+            os.chmod(path, 0o755)
+        return folder
+
+    def ran_names(self):
+        if not os.path.exists(self.ran):
+            return []
+        with open(self.ran, "r", encoding="utf-8") as handle:
+            return handle.read().split()
+
+    def test_python_env_stops_before_the_work_folder(self):
+        # B34 も B01 と同じく、有効な Python の仮想環境（VIRTUAL_ENV・CONDA_PREFIX）と、起動した時の PATH の先頭の対象の venv の bin では、
+        # 作業フォルダと venv を作る前に止める（終了コード 13・data.python_env に種類）。そこに置いた偽の命令（python3・date など）は動かない
+        folder = self.target_venv_bin()
+        rows = (
+            ("virtual_env", {"VIRTUAL_ENV": safe_io.to_slash(os.path.dirname(folder))}),
+            ("conda_prefix", {"CONDA_PREFIX": safe_io.to_slash(os.path.join(self.tmp, "some-conda"))}),
+            ("path_venv", {"PATH": os.pathsep.join([safe_io.to_slash(folder), self.env.get("PATH", "")])}),
+        )
+        for kind, extra in rows:
+            with self.subTest(kind=kind):
+                code, envelope, runs, stderr = self.selftest(0, env=dict(self.env, **extra))
+                shown = (code, envelope["cmd"], envelope["run_id"], envelope["display"], envelope["data"])
+                self.assertEqual(shown, (13, "selftest", None, [bb_text_constant("BB_MSG_PYENV")], {"python_env": kind}), stderr)
+                self.assertEqual(runs, [])
+                self.assertFalse(os.path.exists(self.base))
+                self.assertEqual(self.ran_names(), [])
 
 
 if __name__ == "__main__":

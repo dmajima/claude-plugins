@@ -48,22 +48,23 @@ REASONS = (REASON_ATTENDED, REASON_NOT_ATTENDED, REASON_ARGUMENT, REASON_MISSING
 PROVISIONAL_SURFACES = ("desktop-code",)
 
 LABELS = {INTERACTIVE: "対話", NON_INTERACTIVE: "非対話", UNDETERMINED: "判別できないため非対話として扱う"}
+# 理由の表示（利用者の画面に出る文なので、環境変数の名前を書かない。どの値だったかは記録の reason に残る）
 REASON_LABELS = {
-    REASON_ATTENDED: "CLAUDE_CODE_SESSION_ATTENDED が 1",
-    REASON_NOT_ATTENDED: "CLAUDE_CODE_SESSION_ATTENDED が 0",
+    REASON_ATTENDED: "Claude Code が対話のセッションと示した",
+    REASON_NOT_ATTENDED: "Claude Code が非対話のセッションと示した",
     REASON_ARGUMENT: "引数に --non-interactive がある",
-    REASON_MISSING: "CLAUDE_CODE_SESSION_ATTENDED が無い",
-    REASON_EMPTY: "CLAUDE_CODE_SESSION_ATTENDED が空",
-    REASON_UNEXPECTED: "CLAUDE_CODE_SESSION_ATTENDED が想定外の値",
+    REASON_MISSING: "Claude Code が対話かどうかを示していない",
+    REASON_EMPTY: "Claude Code の示す対話かどうかの値が空",
+    REASON_UNEXPECTED: "Claude Code の示す対話かどうかの値が想定外",
     REASON_DOWNGRADED: "確認（AskUserQuestion）が使えない・応答しないため、以後を非対話として扱う",
     REASON_BOUND: "最初の確認の回答がフックの記録と結び付いた",
 }
-# 確認中の表示。理由ごとの「〜ため」
+# 確認中の表示。理由ごとの「〜ため」（scope/ask.py の確認中の止めの文と同じ言い方。値が無い・空・想定外のどれも同じ文）
 PROVISIONAL_LABEL = "確認中"
 PROVISIONAL_REASON_LABELS = {
-    REASON_MISSING: "CLAUDE_CODE_SESSION_ATTENDED が無いため",
-    REASON_EMPTY: "CLAUDE_CODE_SESSION_ATTENDED が空のため",
-    REASON_UNEXPECTED: "CLAUDE_CODE_SESSION_ATTENDED が想定外の値のため",
+    REASON_MISSING: "対話かどうかをまだ確かめられていないため",
+    REASON_EMPTY: "対話かどうかをまだ確かめられていないため",
+    REASON_UNEXPECTED: "対話かどうかをまだ確かめられていないため",
 }
 PROVISIONAL_TAIL = "、最初の確認への回答で決めます"
 # 照らし直しに落ちて確認中に戻した後の表示（質問はもう出さない）
@@ -199,8 +200,8 @@ def window_view(attended):
 
 
 def label(attended):
-    """利用者に見せる 1 行（例「対話か非対話か: 非対話（CLAUDE_CODE_SESSION_ATTENDED が 0）」。確認中は「対話か非対話か: 確認中
-    （CLAUDE_CODE_SESSION_ATTENDED が無いため、最初の確認への回答で決めます）」）"""
+    """利用者に見せる 1 行（例「対話か非対話か: 非対話（Claude Code が非対話のセッションと示した）」。確認中は「対話か非対話か: 確認中
+    （対話かどうかをまだ確かめられていないため、最初の確認への回答で決めます）」）"""
     if is_provisional(attended):
         if attended.get("rebind_failed"):
             return "対話か非対話か: " + PROVISIONAL_LABEL + "（" + REBIND_FAILED_LABEL + "）"

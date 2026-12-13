@@ -117,6 +117,19 @@ class WindowView(unittest.TestCase):
         self.assertEqual(mode.window_view({"value": "yes", "reason": "x" * 300}), {"value": "undetermined", "reason": None})
 
     def test_label_lines(self):
-        self.assertEqual(mode.label(mode.decide({mode.ATTENDED_VAR: "0"})), "対話か非対話か: 非対話（CLAUDE_CODE_SESSION_ATTENDED が 0）")
-        self.assertTrue(mode.label(mode.decide({})).startswith("対話か非対話か: 判別できないため非対話として扱う（"))
+        self.assertEqual(mode.label(mode.decide({mode.ATTENDED_VAR: "0"})), "対話か非対話か: 非対話（Claude Code が非対話のセッションと示した）")
+        self.assertEqual(mode.label(mode.decide({mode.ATTENDED_VAR: "1"})), "対話か非対話か: 対話（Claude Code が対話のセッションと示した）")
+        self.assertEqual(mode.label(mode.decide({})), "対話か非対話か: 判別できないため非対話として扱う（Claude Code が対話かどうかを示していない）")
         self.assertIn("AskUserQuestion", mode.label(mode.downgrade(None)))
+
+    def test_labels_do_not_name_environment_variables(self):
+        # 利用者の画面に出る文（B05 の表示）に、環境変数の名前を出さない（どの値だったかは記録の reason に残る）
+        for name, table in (("reason", mode.REASON_LABELS), ("provisional", mode.PROVISIONAL_REASON_LABELS)):
+            for reason, text in table.items():
+                with self.subTest(table=name, reason=reason):
+                    self.assertNotIn("CLAUDE_CODE_", text)
+                    self.assertNotIn(mode.ATTENDED_VAR, text)
+        for environ in ({}, {mode.ATTENDED_VAR: ""}, {mode.ATTENDED_VAR: "x"}, {mode.ATTENDED_VAR: "0"}, {mode.ATTENDED_VAR: "1"}):
+            with self.subTest(environ=environ):
+                self.assertNotIn("CLAUDE_CODE_", mode.label(mode.decide(environ)))
+                self.assertNotIn("CLAUDE_CODE_", mode.label(mode.decide(environ, provisional=True)))

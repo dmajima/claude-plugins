@@ -27,7 +27,7 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
-from core import envpolicy, fixedtext, names, output, paths, reasons, safe_io, surface  # noqa: E402
+from core import envpolicy, fixedtext, jsonio, names, output, paths, reasons, safe_io, surface  # noqa: E402
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
 from test_entry_bbsh import BASH  # noqa: E402  （Git Bash か POSIX の bash の探し方は bb.sh の試験と同じ）
@@ -250,8 +250,11 @@ class EntrypointRule(ShBase):
         self.assertFalse(os.path.exists(self.home_base))
 
     def test_only_session_start_reads_it(self):
-        # B02 以降の bash の段は入口の値を見ない（B03 はフックの環境の入口の値で決める）
-        os.makedirs(os.path.join(self.home_base, "work", RUN))
+        # B02 以降の bash の段は入口の値を見ない（B03 はフックの環境の入口の値で決める）。作業フォルダには B01 が書く実行の状態を置く
+        # （B32 は作業フォルダがあれば state.json の対象の実体パスを読む）
+        from core import window
+
+        self.write(os.path.join(self.home_base, "work", RUN, "state.json"), jsonio.jsonl_line(window.new_state(RUN, "audit")))
         env = dict(self.env)
         env.pop("CLAUDE_CODE_ENTRYPOINT")
         code, envelope = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, env=env)
@@ -858,19 +861,42 @@ class PythonEnv(ShBase):
         with self.subTest(row="conda_prefix"):
             self.assertEqual(self.env_check(plain, "CONDA_PREFIX=/x/conda\n"), (1, "conda_prefix"))
 
+    def code_of(self, name):
+        """関数の本体のうち、注記の行を除いた行"""
+        return "\n".join(line for line in self.function_text(name).split("\n")[1:] if not line.strip().startswith("#"))
+
     def test_check_runs_before_any_command(self):
-        # 確かめは B01 の最初（sha256sum の確かめ・作業フォルダと venv の作成より前）で、組み込みだけを使う
+        # 確かめは B01 と B34 の最初（sha256sum の確かめ・基点の確かめ・作業フォルダと venv の作成より前）で、組み込みだけを使う
         text = bb_text()
-        body = text[text.index("\nbb_session_start() {"):]
-        body = body[: body.index("\n}\n")]
-        self.assertLess(body.index("bb_python_env_ok"), body.index("bb_has_sha_tool"))
-        self.assertLess(body.index("bb_python_env_ok"), body.index("bb_new_run"))
-        check = self.function_text("bb_python_env_ok")
-        code = "\n".join(line for line in check.split("\n")[1:] if not line.strip().startswith("#"))
-        for word in ("$(", "`", "command ", "python3", " date", "ls ", "cd "):
-            self.assertNotIn(word, code)
+        for function, later in (("bb_session_start", ("bb_has_sha_tool", "bb_base_dirs_ok", "bb_new_run", "bb_setup_new_venv")),
+                                ("bb_selftest", ("bb_base_dirs_ok", "bb_new_run", "bb_setup_new_venv"))):
+            with self.subTest(function=function):
+                body = self.code_of(function)
+                for word in later:
+                    self.assertLess(body.index("bb_require_python_env "), body.index(word), word)
+        self.assertIn("bb_python_env_ok || bb_fail 13", self.code_of("bb_require_python_env"))
+        for name in ("bb_python_env_ok", "bb_require_python_env"):
+            code = self.code_of(name)
+            for word in ("$(", "`", "command ", "python3", " date", "ls ", "cd "):
+                with self.subTest(function=name, word=word):
+                    self.assertNotIn(word, code)
         # PATH の整えの前の値を、整えより前に控える
         self.assertLess(text.index("BB_PATH0=$PATH"), text.index('\nsp_safe_path "$PWD" "${CLAUDE_PROJECT_DIR:-}"\n'))
+
+    def test_every_venv_maker_checks_first(self):
+        # venv を作る関数（bb_setup_new_venv を呼ぶもの）は、どれも作業フォルダを作る前（bb_new_run より前）に確かめを通す。
+        # 呼び手が増えても確かめを飛ばさない
+        text = bb_text()
+        makers = []
+        for name in re.findall(r"^([a-z_]+)\(\) \{$", text, re.M):
+            body = self.code_of(name)
+            if name != "bb_setup_new_venv" and "bb_setup_new_venv " in body:
+                makers.append(name)
+                with self.subTest(function=name):
+                    self.assertIn("bb_require_python_env ", body)
+                    self.assertLess(body.index("bb_require_python_env "), body.index("bb_new_run"))
+                    self.assertLess(body.index("bb_require_python_env "), body.index("bb_setup_new_venv "))
+        self.assertEqual(sorted(makers), ["bb_selftest", "bb_session_start"])
 
 
 class TargetPath(ShBase):
@@ -948,12 +974,229 @@ class TargetPath(ShBase):
 
     def test_order_in_the_script(self):
         text = bb_text()
-        for function, before in (("bb_python_cmd", "bb_load_venv"), ("bb_session_end", "bb_load_venv")):
+        for function, before in (("bb_python_cmd", "bb_load_venv"), ("bb_session_end", "bb_load_venv"), ("bb_window_close", "bb_close_run")):
             with self.subTest(function=function):
                 body = text[text.index("\n%s() {" % function):]
                 body = body[: body.index("\n}\n")]
                 body = "\n".join(line for line in body.split("\n") if not line.strip().startswith("#"))
                 self.assertLess(body.index("bb_target_path"), body.index(before))
+
+    # ---- B32 と、state.json が無い・リンク・読めないとき ----
+
+    def window_marker(self, run, session="s1"):
+        """その実行の診断区間の印（B32 が消すもの）を置く"""
+        path = os.path.join(self.home_base, "control", session, "window.json")
+        self.write(path, '{"run_id":"%s","schema":"bb.window/1"}\n' % run)
+        return path
+
+    def fake_tools(self):
+        """作業ディレクトリの外の場所に、記録した python の確かめと片付けの偽の命令（sha256sum・rm など）を置いた PATH の項目"""
+        folder = os.path.join(self.tmp, "fake-tools")
+        for name in FAKES:
+            script = self.write(os.path.join(folder, name), '#!/bin/sh\nprintf "%%s\\n" "%s" >>"%s"\nexit 1\n' % (name, safe_io.to_slash(self.ran)))
+            os.chmod(script, 0o755)
+        return folder
+
+    def replace_state(self, path, how, original):
+        """state.json を how の形にする（escape: 読めない綴り・missing: 無い・folder: 普通のファイルでない・link: シンボリックリンク）"""
+        if os.path.isdir(path) and not os.path.islink(path):
+            os.rmdir(path)
+        elif os.path.lexists(path):
+            os.remove(path)
+        if how == "escape":
+            with open(path, "wb") as handle:
+                handle.write(original.replace(b'"target_realpath":null', b'"target_realpath":"C:/x\\u0041"'))
+        elif how == "folder":
+            os.makedirs(path)
+        elif how == "link":
+            copy = os.path.join(self.tmp, "state-copy.json")
+            with open(copy, "wb") as handle:
+                handle.write(original)
+            try:
+                os.symlink(copy, path)
+            except (OSError, NotImplementedError):
+                self.skipTest("環境: ファイルのシンボリックリンクを作れない")
+
+    def restore_state(self, path, original):
+        if os.path.isdir(path) and not os.path.islink(path):
+            os.rmdir(path)
+        elif os.path.lexists(path):
+            os.remove(path)
+        with open(path, "wb") as handle:
+            handle.write(original)
+
+    def test_window_close_excludes_the_target(self):
+        # B32 も、消す命令（rm）より前に対象の実体パスを PATH から除く（作業ディレクトリの外の対象の下の bin の rm を動かさない）
+        run = self.start()
+        try:
+            target, folder = self.target_with_fakes()
+            self.set_target(run, safe_io.to_slash(target))
+            marker = self.window_marker(run)
+            env = dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(folder), self.real_path]))
+            code, envelope = self.bb("window", "close", "--run", run, env=env)
+            self.assertEqual((code, envelope["data"]), (0, {"closed": 1}), envelope)
+            self.assertFalse(os.path.exists(marker))
+            self.assertEqual(self.ran_names(), [])
+        finally:
+            self.assertEqual(self.bb("session", "end", "--run", run, timeout=300)[0], 0)
+
+    def test_window_close_stops_when_the_target_is_unreadable(self):
+        # B32 は、作業フォルダの state.json の対象の実体パスを読めないとき（読めない綴り・state.json が無い・普通のファイルでない・
+        # リンク）、消す命令を起動せずに止める（診断区間の印は残る。終了コード 13）
+        run = self.start()
+        path = self.state_path(run)
+        with open(path, "rb") as handle:
+            original = handle.read()
+        marker = self.window_marker(run)
+        env = dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(self.fake_tools()), self.real_path]))
+        try:
+            for how in ("escape", "missing", "folder", "link"):
+                with self.subTest(state=how):
+                    self.replace_state(path, how, original)
+                    code, envelope = self.bb("window", "close", "--run", run, env=env)
+                    self.assertEqual((code, envelope["display"], envelope["data"]), (13, [bb_constant("BB_MSG_CLOSE_TARGET")], {"closed": 0}))
+                    self.assertTrue(os.path.isfile(marker))
+                    self.assertEqual(self.ran_names(), [])
+        finally:
+            self.restore_state(path, original)
+            os.remove(marker)
+            self.assertEqual(self.bb("session", "end", "--run", run, timeout=300)[0], 0)
+
+    def pending_record(self, run, name="p1.json"):
+        """その実行の pending（B32・B31 の bash の段が消すもの）を置く"""
+        path = os.path.join(self.home_base, "pending", name)
+        self.write(path, '{"run_id":"%s","schema":"bb.pending/1"}\n' % run)
+        return path
+
+    def test_session_end_closes_with_the_standard_rm(self):
+        # B31 は state.json の対象の実体パスを読めない（無い・普通のファイルでない・リンク）ときも診断区間を終えて 13 で止まるが、対象を
+        # PATH から除けないので、消す命令は標準の PATH だけで引く（PATH の先頭の偽の rm を起動しない）
+        run = self.start()
+        path = self.state_path(run)
+        with open(path, "rb") as handle:
+            original = handle.read()
+        env = dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(self.fake_tools()), self.real_path]))
+        try:
+            for how in ("missing", "folder", "link"):
+                with self.subTest(state=how):
+                    marker = self.window_marker(run)
+                    pending = self.pending_record(run)
+                    self.replace_state(path, how, original)
+                    code, envelope = self.bb("session", "end", "--run", run, env=env, timeout=300)
+                    self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_TARGET_PATH")]))
+                    self.assertFalse(os.path.exists(marker))
+                    self.assertFalse(os.path.exists(pending))
+                    self.assertTrue(os.path.isdir(os.path.join(self.home_base, "work", run)))
+                    self.assertEqual(self.ran_names(), [])
+        finally:
+            self.restore_state(path, original)
+            self.assertEqual(self.bb("session", "end", "--run", run, timeout=300)[0], 0)
+
+    def test_without_work_folder_closes_with_the_standard_rm(self):
+        # 作業フォルダの無い実行の B31・B32 も、対象の実体パスが分からないので、消す命令は標準の PATH だけで引く
+        env = dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(self.fake_tools()), self.real_path]))
+        for argv, want in ((["session", "end", "--run", RUN], (13, [bb_constant("BB_MSG_NO_WORK")])),
+                           (["window", "close", "--run", RUN], (0, [bb_constant("BB_MSG_CLOSED")]))):
+            with self.subTest(cmd=" ".join(argv[:2])):
+                marker = self.window_marker(RUN)
+                pending = self.pending_record(RUN)
+                code, envelope = self.bb(*argv, env=env)
+                self.assertEqual((code, envelope["display"]), want)
+                self.assertFalse(os.path.exists(marker))
+                self.assertFalse(os.path.exists(pending))
+                self.assertEqual(self.ran_names(), [])
+
+    def test_standard_rm_only_where_the_target_is_unknown(self):
+        # 標準の PATH だけで引くのは、対象を PATH から除けなかった道（作業フォルダが無い・state.json を読めない）だけ。ふつうの道
+        # （対象を除いた後）は今までどおり整えた PATH の rm
+        text = bb_text()
+        body = text[text.index("\nbb_rm() {"):]
+        body = body[: body.index("\n}\n")]
+        self.assertIn("command -p rm", body)
+        close = text[text.index("\nbb_close_base() {"):]
+        close = close[: close.index("\n}\n")]
+        code = "\n".join(line for line in close.split("\n") if not line.strip().startswith("#"))
+        self.assertNotRegex(code, r"(^|[\s;(])rm ")
+        end = text[text.index("\nbb_session_end() {"):]
+        end = end[: end.index("\n}\n")]
+        self.assertEqual(end.count('bb_close_run "$run" std'), 2)
+
+    def test_missing_or_linked_state_stops_before_the_python_check(self):
+        # state.json が無い・普通のファイルでない・リンクの作業フォルダは、対象の除外を黙って飛ばさずに止める（記録した python の
+        # 確かめの sha256sum も起動しない。終了コード 13・BB_MSG_TARGET_PATH）
+        run = self.start()
+        path = self.state_path(run)
+        with open(path, "rb") as handle:
+            original = handle.read()
+        env = dict(self.env, PATH=os.pathsep.join([safe_io.to_slash(self.fake_tools()), self.real_path]))
+        try:
+            for how in ("missing", "folder", "link"):
+                with self.subTest(state=how):
+                    self.replace_state(path, how, original)
+                    code, envelope = self.bb("scope", "show", "--run", run, env=env)
+                    self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_TARGET_PATH")]))
+                    self.assertEqual(self.ran_names(), [])
+        finally:
+            self.restore_state(path, original)
+            self.assertEqual(self.bb("session", "end", "--run", run, timeout=300)[0], 0)
+
+    def target_path_harness(self, work):
+        """bb_target_path だけを回す小さな bash（sp_safe_path は受けた場所を 1 行出す偽物）。BB_WORK は work"""
+        text = bb_text()
+        consts = [re.search(r"^%s=.*$" % name, text, re.M).group(0) for name in ("BB_RE_TARGET_STR", "BB_RE_TARGET_NULL")]
+        body = text[text.index("\nbb_target_path() {") + 1:]
+        body = body[: body.index("\n}\n") + 2]
+        lines = consts + ["sp_safe_path() {", "  printf 'SP|%s\\n' \"$1\"", "}", body, "BB_WORK='%s'" % safe_io.to_slash(work), "bb_target_path",
+                          "printf 'RC|%s\\n' \"$?\""]
+        return self.write(os.path.join(self.tmp, "target-path.sh"), "\n".join(lines) + "\n")
+
+    def test_target_path_rows(self):
+        # state.json の中身ごとの bb_target_path の結果（終了コードと、PATH から除く場所）。最上位の target_realpath は正規化 JSON の
+        # 最後の鍵で、その後ろが値と閉じ括弧だけのときに読む。入れ子の同じ名前の鍵・後ろに続く文字・空・ほかの型は読まない（1）
+        work = os.path.join(self.tmp, "tp-work")
+        os.makedirs(work)
+        state = os.path.join(work, "state.json")
+        script = self.target_path_harness(work)
+        rows = (
+            ("null", '{"run_id":"r","schema":"bb.state/1","target_realpath":null}\n', (0, None)),
+            ("string", '{"schema":"bb.state/1","target_realpath":"C:/t/x y"}\n', (0, "C:/t/x y")),
+            ("escapes", '{"target_realpath":"a\\\\b\\/c"}\n', (0, "a\\b/c")),
+            ("no_newline", '{"target_realpath":"/t"}', (0, "/t")),
+            ("nested_then_null", '{"args":{"target_realpath":"/a"},"target_realpath":null}\n', (0, None)),
+            ("unicode_escape", '{"target_realpath":"C:/x\\u0041"}\n', (1, None)),
+            ("no_key", '{"schema":"bb.state/1"}\n', (1, None)),
+            ("nested_only", '{"args":{"target_realpath":"/elsewhere"},"schema":"bb.state/1"}\n', (1, None)),
+            ("trailing", '{"target_realpath":"/t"}x\n', (1, None)),
+            ("empty", '{"target_realpath":""}\n', (1, None)),
+            ("unterminated", '{"target_realpath":"/t}\n', (1, None)),
+            ("number", '{"target_realpath":1}\n', (1, None)),
+            ("missing", None, (1, None)),
+        )
+        for name, content, want in rows:
+            with self.subTest(row=name):
+                if os.path.lexists(state):
+                    os.remove(state)
+                if content is not None:
+                    with open(state, "wb") as handle:
+                        handle.write(content.encode("utf-8"))
+                code, lines, stderr = self.run_sh(script, cwd=self.tmp)
+                self.assertEqual(code, 0, stderr)
+                rc = [int(line[3:]) for line in lines if line.startswith("RC|")]
+                spot = [line[3:] for line in lines if line.startswith("SP|")]
+                self.assertEqual((rc, spot), ([want[0]], [want[1]] if want[1] is not None else []), lines)
+        with self.subTest(row="folder"):
+            if os.path.lexists(state):
+                os.remove(state)
+            os.makedirs(state)
+            code, lines, stderr = self.run_sh(script, cwd=self.tmp)
+            self.assertEqual(lines, ["RC|1"], stderr)
+
+    def test_target_realpath_is_the_last_key(self):
+        # bb_target_path は「最上位の target_realpath は正規化 JSON の最後の鍵」に頼る。実行の状態の欄を足すときは、この前提を崩さない
+        from core import schema as schema_mod
+
+        names = list(schema_mod.STATE.required) + list(schema_mod.STATE.optional)
+        self.assertEqual(max(names), "target_realpath")
 
 
 if __name__ == "__main__":

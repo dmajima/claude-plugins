@@ -2,6 +2,7 @@
 # - 要求の形の不変条件: 計画の URL をそのまま送る前に、受動・版・所有確認はクエリなしの正規の URL（版は環境の version_source から
 #   作った URL、所有確認は所有確認の URL）、能動は param がちょうど 1 つで値が B24 の形であることを確かめ、外れた要求は送らない
 #   （skip は shape、理由コードは OUT_OF_SCOPE）。計画（plan.json）が別の経路で書き換えられても送らない
+# - 受動・能動の要求の経路は、環境の base_url の経路に手掛かりの経路の形（% を含まない）を足したものだけ（細目 route。経路の値を送らない）
 # - 版の要求にも承諾の許可された行為を当てる（検証環境で allowed_actions に VERSION が無ければ CONSENT_SCOPE）
 # - static_only のクラスは OUT_OF_RELEASE_SCOPE（計画の段と同じ分け方）
 # - 面: B25・B26 は、bb.sh を起動した環境の CLAUDE_CODE_REMOTE と CLAUDE_CODE_ENTRYPOINT を B01 と同じ規則で照らし直し、対応の外の面
@@ -69,6 +70,48 @@ class RequestShapes(Base):
                     self.assertIn("OUT_OF_SCOPE", env["reasons"])
                 finally:
                     fx.close()
+
+    def test_path_values_are_not_sent(self):
+        # 束縛（計画と実行記録）が破られた想定: plan.json に経路へ値を足した要求があっても、送信路が経路の形（base_url の経路 + 手掛かりの
+        # 経路の形。% を含まない）を確かめて送らない（skip は shape、細目は route。intent も書かない）
+        rows = (
+            ("passive_sqli", "/item/1%27%20OR%20%271%27%3D%271", "DYN-P-HEADERS"),
+            ("passive_quote", "/a%22b", "DYN-P-COOKIE"),
+            ("passive_tag", "/a%3Cb%3E", "DYN-P-HEADERS"),
+            ("passive_semicolon", "/a%3Bb", "DYN-P-HEADERS"),
+            ("passive_space", "/a%20b", "DYN-P-HEADERS"),
+            ("passive_raw", "/a;b='1'(2)", "DYN-P-HEADERS"),
+            ("active_path_value", "/s%27%20OR%201%3D1?" + pl.active_query("DYN-A-ERROR", "q"), "DYN-A-ERROR"),
+            ("active_path_raw", "/s;x?" + pl.active_query("DYN-A-XSS-REFL", "q"), "DYN-A-XSS-REFL"),
+        )
+        for name, path, check_class in rows:
+            with self.subTest(case=name):
+                fx = pl.Fixture(requests=lambda holder, path=path, check_class=check_class: [holder.request(1, path, check_class)])
+                try:
+                    code, env = self.run_probe(fx)
+                    self.assertEqual((code, fx.sent()), (0, 0), env["display"])
+                    self.assertEqual(fx.rows_of("intent"), [])
+                    self.assert_shape_skip(fx)
+                    self.assertEqual(self.items(fx)["i0001"]["detail"], "route")
+                finally:
+                    fx.close()
+
+    def test_path_outside_the_base_path_is_not_sent(self):
+        # base_url に経路がある検証環境（/app/）: その下の経路だけを送る（/app/ の外・/app の後ろに区切りの無い経路は送らない）
+        def requests(holder):
+            return [holder.request(1, "/app/a", "DYN-P-HEADERS"), holder.request(2, "/other/a", "DYN-P-HEADERS"), holder.request(3, "/appx/a", "DYN-P-HEADERS")]
+
+        fx = pl.Fixture(env="staging_app", requests=requests)
+        try:
+            code, env = self.run_probe(fx)
+            self.assertEqual((code, fx.sent()), (0, 1), env["display"])
+            items = self.items(fx)
+            self.assertIsNone(items["i0001"]["skip"])
+            for plan_item_id in ("i0002", "i0003"):
+                self.assert_shape_skip(fx, plan_item_id)
+                self.assertEqual(items[plan_item_id]["detail"], "route")
+        finally:
+            fx.close()
 
     def test_valid_shapes_are_sent(self):
         # 正の側: B24 の形の能動の要求と、クエリの無い受動の要求は今までどおり送る

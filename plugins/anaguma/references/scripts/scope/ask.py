@@ -83,11 +83,11 @@ BINDING_TEXT = {
 }
 # 質問を出し直したときに、前の発行への未使用の回答の記録を捨てた旨（件数を差し込む）
 DISCARDED_LINE = "同じ質問を出し直したため、前の質問への回答の記録 %d 件を使用済み（中止）にしました"
-# 確認中の止め。MODE_UNDETERMINED の 3 要素の前に出す 1 行と、影響の文
+# 確認中の止め。MODE_UNDETERMINED の 3 要素の前に出す 1 行と、影響の文（利用者の画面に出る文なので、環境変数の名前を書かない）
 PROVISIONAL_LINES = {
-    "issued": "確認中（CLAUDE_CODE_SESSION_ATTENDED が無い面）のため、最初の確認の回答がフックの記録と結び付くまで、ほかの質問を出さず回答も記録しません",
+    "issued": "確認中（対話かどうかをまだ確かめられていない）のため、最初の確認の回答がフックの記録と結び付くまで、ほかの質問を出さず回答も記録しません",
     "failed": "対話の根拠（最初の確認の回答の記録と診断区間）を照らし直せないため、確認中に戻しました。質問を出さず回答も記録しません",
-    "fresh": "確認中（CLAUDE_CODE_SESSION_ATTENDED が無い面）のため、この実行で出した最初の質問への回答だけを記録します",
+    "fresh": "確認中（対話かどうかをまだ確かめられていない）のため、この実行で出した最初の質問への回答だけを記録します",
 }
 PROVISIONAL_IMPACT = "質問を出していない・回答を記録していない（範囲・承諾・承認を変えていない）"
 # 宛先の入力の雛形。返事は行ごとに最初のコロンで見出しと値に分けるので、見出しの（…）の中にコロンを書かない
@@ -808,16 +808,20 @@ def _acceptance_question_for(deps, run_id):
 
 def write_acceptance_answer(deps, run_id, mode, question_hash=None, answers=None):
     """受容の確認の答え（tmp/acceptance-answer.json。B21 がもう一度呼ばれたときに読んで正本に写す）。
-    非対話は質問を出さず、全件を未確認の受容として書く。確かめる候補が無ければ書かない"""
+    非対話は質問を出さず、全件を未確認の受容として書く。確かめる候補が無ければ書かない。
+    一括の採用（lower_all）で採った鍵は confirmed に入れ、質問の時の Medium と Low の鍵として lower_all_keys にも残す（B21 は、採用の時に
+    計算し直した Medium と Low に残る項目だけを採る。質問の後に重大度が変わった項目を一括の採用に混ぜない）"""
     candidates, lower, overflow = acceptance_material(deps, run_id)
     keys = [item["key"] for item in candidates]
     if not keys and not lower:
         return None
     confirmed = []
+    lower_all_keys = []
     if mode == "interactive" and answers is not None and "acceptance" in answers:
         codes = answers["acceptance"]["codes"]
         confirmed = [key for key in keys if "accept:" + key in codes]
         if "lower_all" in codes:
+            lower_all_keys = list(lower)
             confirmed.extend(lower)
     doc = {
         "schema": "bb.acceptance-answer/1",
@@ -825,6 +829,7 @@ def write_acceptance_answer(deps, run_id, mode, question_hash=None, answers=None
         "mode": mode,
         "question_hash": question_hash,
         "confirmed": confirmed,
+        "lower_all_keys": lower_all_keys,
         "unconfirmed": [key for key in keys + lower if key not in confirmed],
         "overflow": overflow,
         "at": common.now_iso(deps),
@@ -1183,23 +1188,8 @@ def _preflight_baseline(deps, run_id):
 
 def _allowed_actions(env_class_value):
     """承諾の記録の許可された行為（確認クラスのうち、その環境で使えるものと、版の識別子を取る要求〔VERSION。probe は検証環境の
-    版の要求にもこの一覧を当てる〕）"""
-    try:
-        from core import knowledge
-
-        doc = knowledge.load("dynamic-classes")
-        items = knowledge.items("dynamic-classes", doc)
-    except BBError:
-        return []
-    out = []
-    for item in items:
-        class_id = knowledge.field("dynamic-classes", item, "class_id")
-        allowed = knowledge.field("dynamic-classes", item, "env_allowed") or []
-        if isinstance(class_id, str) and env_class_value in allowed and not knowledge.field("dynamic-classes", item, "static_only"):
-            out.append(class_id)
-    if out:
-        out.append(plan_mod.VERSION_CLASS)
-    return sorted(out)[:64]
+    版の要求にもこの一覧を当てる〕）。計画の段が同じ値を当てるので、作り方は plan.allowed_actions の 1 か所"""
+    return plan_mod.allowed_actions(env_class_value)
 
 
 def _write_approval(deps, run_id, loc, plan_doc, plan_hash, record, choice_label, local):

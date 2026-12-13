@@ -230,8 +230,10 @@ BB_RE_VJ_RUN='"run_id":"([^"\\]*)"'
 BB_RE_VJ_PY='"python":"([^"\\]+)"'
 BB_RE_VJ_CFG='"pyvenv_cfg":"([^"\\]+)"'
 BB_RE_VJ_SHA='"pyvenv_cfg_sha256":"([0-9a-f]{64})"'
-# JSON の文字列の値の中身（逃がしの綴りのまま。閉じる引用符まで）。state.json の target_realpath の値を読む（bb_target_path）
-BB_RE_STR_HEAD='^(([^"\\]|\\.)*)"'
+# state.json の最上位の target_realpath の値（bb_target_path）。正規化 JSON の最後の鍵なので、最後の出現の後ろは値と最上位の閉じ括弧と
+# 改行だけ。文字列は中身を逃がしの綴りのまま取る（閉じる引用符まで）
+BB_RE_TARGET_STR='^"(([^"\\]|\\.)*)"[}][[:space:]]*$'
+BB_RE_TARGET_NULL='^null[}][[:space:]]*$'
 # B01 で通す bb.sh の環境の CLAUDE_CODE_ENTRYPOINT（面の表の cli と desktop-code の entrypoints をこの並びで。
 # core/surface.Profiles.host_entrypoints と同じ。試験で突き合わせる）
 BB_ENTRYPOINTS='cli sdk-cli claude-desktop'
@@ -254,10 +256,12 @@ BB_MSG_CLOSE_LINK='制御面のフォルダにリンク（シンボリックリ�
 BB_MSG_SELFTEST_START='自己試験の準備に失敗しました'
 BB_MSG_SELFTEST_NOOUT='自己試験の結果を読めませんでした（試験の出力 tmp/test_hooks.out・tmp/run_all.err を、この実行の作業フォルダ〔ホーム側の基点の work/<run_id>〕に残しました。自動では消しません）'
 BB_MSG_SHA='sha256sum か shasum が要ります（記録した python の確かめに使います）'
-# B03〜B31 の state.json の対象の実体パスの綴りを読めないとき（bb_target_path）
+# B03〜B31 の state.json の対象の実体パスの綴りを読めないとき（bb_target_path。state.json がリンクか無い・最上位の欄が無いときも）
 BB_MSG_TARGET_PATH='実行の状態（state.json）の対象の実体パスの綴りを読めないため止めました。送信はしていません'
-# B01 の Python の仮想環境と PATH の確かめ（bb_python_env_ok）で止めたとき
-BB_MSG_PYENV='Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません（対象の中の python や bash などを動かさないため）。仮想環境を無効にして（deactivate など）PATH を直した端末から、Claude Code を起動し直してください'
+# B32 で同じく読めないとき（消す命令を起動する前に止める）
+BB_MSG_CLOSE_TARGET='実行の状態（state.json）の対象の実体パスの綴りを読めないため、何も消さずに止めました（診断区間は終えていません）'
+# B01・B34 の Python の仮想環境と PATH の確かめ（bb_python_env_ok）で止めたとき
+BB_MSG_PYENV='Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません（対象の中の python や bash などを動かさないため）。仮想環境を無効にして（deactivate など）PATH を直した端末から、Claude Code（自己試験は selftest の命令）を起動し直してください'
 # 基点の下のフォルダのリンク（entry/dispatch.py の BASE_LINK_MESSAGE と同じ文）
 BB_MSG_BASE_LINK='基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました'
 # SURFACE_UNSUPPORTED の 3 要素（severity/reason-codes.json の逐語。試験で突き合わせる）
@@ -451,7 +455,7 @@ bb_has_sha_tool() {
 }
 
 bb_python_env_ok() {
-  # B01 で venv を作る前に、組み込みの命令だけで確かめる（外部の命令を起動しない）。有効な Python の仮想環境（VIRTUAL_ENV・CONDA_PREFIX）か、
+  # B01・B34 で venv を作る前に、組み込みの命令だけで確かめる（外部の命令を起動しない）。有効な Python の仮想環境（VIRTUAL_ENV・CONDA_PREFIX）か、
   # 起動した時の PATH（BB_PATH0）に空・相対の項目か、親のフォルダに pyvenv.cfg がある項目（venv の bin・Scripts）があれば 1 を返し、
   # 種類を BB_PYENV_KIND に入れる。PATH の整え（sp_safe_path）が除くのは作業ディレクトリ・CLAUDE_PROJECT_DIR の下だけで、作業ディレクトリの
   # 外にある対象の .venv/bin は残り、setup_venv.sh がそこの python3 を探し得るので、始める前に止める（その PATH の先頭の bash が bb.sh を
@@ -492,24 +496,35 @@ bb_python_env_ok() {
   [ -z "$BB_PYENV_KIND" ]
 }
 
+bb_require_python_env() {
+  # $1 cmd。venv を作る命令（B01・B34。どちらも bb_setup_new_venv で作る）の最初に呼び、bb_python_env_ok に外れれば終了コード 13 で
+  # 止める（作業フォルダ・venv を作る前で、date・od・mkdir・sha256sum などの外部の命令も起動する前。data.python_env に種類）
+  bb_python_env_ok || bb_fail 13 "$1" "" "$BB_MSG_PYENV" "{\"python_env\":\"$BB_PYENV_KIND\"}"
+}
+
 bb_target_path() {
-  # B03〜B30・B31: その実行の state.json の target_realpath（B04 が決め、B05 が診断区間の印にも書く対象の実体パス）を、PATH から除く場所に足して
-  # PATH を整え直す（作業ディレクトリの外にある対象の下の bin・有効にした venv などに置かれた sha256sum・python3 などを動かさない）。
-  # 組み込みだけで読む（state.json は正規化 JSON で、最上位の target_realpath は最後の鍵なので最後の出現を使う）。ファイルや欄が無い・null の
-  # ときは何もしない（対象が決まる前の段）。綴りを読めない（\\ と \/ のほかの逃がし・閉じない文字列）ときは 1（呼び手が止める）
+  # B03〜B30・B31・B32: その実行の state.json の target_realpath（B04 が決め、B05 が診断区間の印にも書く対象の実体パス）を、PATH から除く場所に
+  # 足して PATH を整え直す（作業ディレクトリの外にある対象の下の bin・有効にした venv などに置かれた sha256sum・python3・rm などを動かさない）。
+  # 組み込みだけで読む（state.json は正規化 JSON で、最上位の target_realpath は最後の鍵なので、最後の出現の後ろが値と最上位の閉じ括弧だけの
+  # ときに読む）。欄が null のときは何もしない（対象が決まる前の段）。次のときは 1（呼び手が止める。除外を黙って飛ばさない。作業フォルダが
+  # あれば state.json は B01 が書いてある）: state.json がリンクか普通のファイルとして無い・最上位の欄が無い・値が空・綴りを読めない
+  # （\\ と \/ のほかの逃がし・閉じない文字列）
   local sj content value s=$'\001'
   sj="$BB_WORK/state.json"
-  if [ ! -f "$sj" ] || [ -L "$sj" ]; then
-    return 0
+  if [ -L "$sj" ] || [ ! -f "$sj" ]; then
+    return 1
   fi
   content=
   IFS= read -r -d '' content <"$sj"
   case $content in
-    *'"target_realpath":"'*) ;;
-    *) return 0 ;;
+    *'"target_realpath":'*) ;;
+    *) return 1 ;;
   esac
-  value=${content##*'"target_realpath":"'}
-  [[ $value =~ $BB_RE_STR_HEAD ]] || return 1
+  value=${content##*'"target_realpath":'}
+  if [[ $value =~ $BB_RE_TARGET_NULL ]]; then
+    return 0
+  fi
+  [[ $value =~ $BB_RE_TARGET_STR ]] || return 1
   value=${BASH_REMATCH[1]}
   value=${value//\\\\/$s}
   value=${value//\\\//\/}
@@ -517,7 +532,7 @@ bb_target_path() {
     *\\*) return 1 ;;
   esac
   value=${value//$s/\\}
-  [ -n "$value" ] || return 0
+  [ -n "$value" ] || return 1
   # PATH は起動の直後に作業ディレクトリ・CLAUDE_PROJECT_DIR の下を除いてあるので、ここでは対象の場所だけを渡す（除くだけなので結果は同じ）
   sp_safe_path "$value"
 }
@@ -628,12 +643,24 @@ bb_teardown() {
   bb_remove_work
 }
 
+bb_rm() {
+  # $1 は std か空、残りは rm の引数。std は、対象の実体パスを PATH から除けなかった道（state.json を読めない・作業フォルダが無いまま
+  # 診断区間を終える B31・B32）で使い、PATH の先の rm（対象の下の bin など）を起動しないよう、標準の PATH だけで引く（command -p）
+  local how=$1
+  shift
+  if [ "$how" = std ]; then
+    command -p rm "$@"
+  else
+    rm "$@"
+  fi
+}
+
 bb_close_base() {
   # B32: $2 の基点で、その run の診断区間の印（と nonce・witness・canary の記録）と pending を消す。python に頼らない。
-  # 封印（seal.json）は消さない
+  # 封印（seal.json）は消さない。$3 が std なら消す命令を標準の PATH だけで引く（bb_rm）
   # 消す前に、制御面・セッション・nonce・witness・pending のフォルダがリンク（シンボリックリンク・junction）で
   # ないことを確かめる。リンクがあれば、そのフォルダの中を消さずに BB_CLOSE_LINK を立てる（python 側の clear_dir_files と同じ扱い）
-  local run=$1 base=$2 m d content
+  local run=$1 base=$2 how=${3:-} m d content
   if [ -L "$base" ] || [ -L "$base/control" ]; then
     BB_CLOSE_LINK=1
   else
@@ -650,10 +677,10 @@ bb_close_base() {
         BB_CLOSE_LINK=1
         continue
       fi
-      if rm -f -- "$m" 2>/dev/null; then
+      if bb_rm "$how" -f -- "$m" 2>/dev/null; then
         BB_CLOSED=$((BB_CLOSED + 1))
       fi
-      rm -f -- "$d/canary.json" "$d"/nonce/*.json "$d"/witness/*.json 2>/dev/null
+      bb_rm "$how" -f -- "$d/canary.json" "$d"/nonce/*.json "$d"/witness/*.json 2>/dev/null
     done
   fi
   if [ -L "$base" ] || [ -L "$base/pending" ]; then
@@ -665,21 +692,23 @@ bb_close_base() {
       content=
       IFS= read -r -d '' content <"$m"
       case $content in
-        *"\"run_id\":\"$run\""*) rm -f -- "$m" 2>/dev/null ;;
+        *"\"run_id\":\"$run\""*) bb_rm "$how" -f -- "$m" 2>/dev/null ;;
       esac
     done
   fi
 }
 
 bb_close_run() {
-  # B32 の本体: その実行の基点（BB_BASE）の診断区間を終える。BB_CLOSED に終えた数、リンクがあれば BB_CLOSE_LINK
+  # B32 の本体: その実行の基点（BB_BASE）の診断区間を終える。BB_CLOSED に終えた数、リンクがあれば BB_CLOSE_LINK。
+  # $2 が std なら消す命令を標準の PATH だけで引く（対象の実体パスを PATH から除けなかった道。bb_rm）
   BB_CLOSE_LINK=
   BB_CLOSED=0
-  bb_close_base "$1" "$BB_BASE"
+  bb_close_base "$1" "$BB_BASE" "${2:-}"
 }
 
 bb_setup_new_venv() {
-  # $1 cmd。作業フォルダに venv を作り、BB_PY に入れる（だめなら作業フォルダを消して終了コード 13）
+  # $1 cmd。作業フォルダに venv を作り、BB_PY に入れる（だめなら作業フォルダを消して終了コード 13）。呼び手は最初に bb_require_python_env を
+  # 呼んでおく（作業フォルダを作る bb_new_run より前。試験で呼び手ごとに順を確かめる）
   bb_native "$BB_WORK"
   if ! "$BASH" "$BB_SCRIPTS/setup/setup_venv.sh" "$BB_NATIVE" 1>&2; then
     bb_remove_work
@@ -697,7 +726,7 @@ bb_session_start() {
   # $1 mode
   local mode=$1 rc
   # 有効な Python の仮想環境と、PATH の相対の項目・仮想環境の中の項目があれば、作業フォルダと venv を作る前に止める（bb_python_env_ok）
-  bb_python_env_ok || bb_fail 13 "session start" "" "$BB_MSG_PYENV" "{\"python_env\":\"$BB_PYENV_KIND\"}"
+  bb_require_python_env "session start"
   # 記録した python の確かめ（bb_load_venv）に sha256sum か shasum が要る（作業フォルダを作る前に止める）
   bb_has_sha_tool || bb_fail 13 "session start" "" "$BB_MSG_SHA"
   # 基点の下の work・pending・control・registry のリンクは、作業フォルダと venv を作る前に止める
@@ -730,9 +759,16 @@ bb_canary_fire() {
 
 bb_window_close() {
   # B32: 診断区間を終える（封印は残る）。制御面のフォルダにリンクがあれば、その中を消さずに止める。
-  # 作業フォルダが見つからない実行も、ホーム側の基点で終える
-  local run=$1
-  bb_close_run "$run"
+  # 作業フォルダが見つからない実行も、ホーム側の基点で終える（対象の実体パスが分からないので、消す命令は標準の PATH だけで引く）。
+  # 作業フォルダがあれば、消す命令（rm）より前に対象の実体パスも PATH から除き（bb_target_path）、読めない（state.json がリンクか
+  # 無いときも）なら何も消さずに止める
+  local run=$1 how=std
+  BB_WORK="$BB_HOME_BASE/work/$run"
+  if [ -d "$BB_WORK" ]; then
+    bb_target_path || bb_fail 13 "window close" "$run" "$BB_MSG_CLOSE_TARGET" '{"closed":0}'
+    how=
+  fi
+  bb_close_run "$run" "$how"
   if [ -n "$BB_CLOSE_LINK" ]; then
     bb_fail 13 "window close" "$run" "$BB_MSG_CLOSE_LINK" "{\"closed\":$BB_CLOSED}"
   fi
@@ -744,13 +780,15 @@ bb_session_end() {
   local run=$1 rc
   shift
   BB_WORK="$BB_HOME_BASE/work/$run"
+  # 作業フォルダが無い・state.json の対象の実体パスを読めないときも、その実行の診断区間は終える（B31 は 0 以外でも診断区間を終える）。
+  # 対象を PATH から除けないので、消す命令は標準の PATH だけで引く（bb_close_run の std）
   if [ ! -d "$BB_WORK" ]; then
-    bb_close_run "$run"
+    bb_close_run "$run" std
     bb_fail 13 "session end" "$run" "$BB_MSG_NO_WORK"
   fi
   # 対象の実体パスも PATH から除く（bb_load_venv の sha256sum・片付けの rm より前）
   if ! bb_target_path; then
-    bb_close_run "$run"
+    bb_close_run "$run" std
     bb_fail 13 "session end" "$run" "$BB_MSG_TARGET_PATH"
   fi
   if ! bb_load_venv "$run"; then
@@ -783,6 +821,8 @@ bb_python_cmd() {
 bb_selftest() {
   # B34: 自己試験の実行を作り、tests/run_all.py と hooks/tests/test_hooks.sh を回して片付ける（基点はホーム側の基点）
   local rc hooks=missing out line
+  # B01 と同じく、有効な Python の仮想環境と、PATH の相対の項目・仮想環境の中の項目があれば、作業フォルダと venv を作る前に止める
+  bb_require_python_env selftest
   bb_base_dirs_ok "$BB_BASE" || bb_fail 13 selftest "" "$BB_MSG_BASE_LINK"
   bb_new_run || bb_fail 13 selftest "" "$BB_MSG_WORK"
   bb_setup_new_venv selftest

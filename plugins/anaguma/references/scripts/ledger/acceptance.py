@@ -397,14 +397,19 @@ def _effective_map(entries, result):
     return effective
 
 
-def apply(deps, ctx, confirmed_fps=(), today=None, interactive=False, expected=None):
+def apply(deps, ctx, confirmed_fps=(), today=None, interactive=False, expected=None, lower_only=()):
     """正本を更新し、台帳に抑制を反映する。confirmed_fps は対話で確かめた指紋（非対話は空）。
     expected（指紋 → 質問を作ったときの項目のハッシュ）を渡すと、確かめた後に提案の内容が変わった項目は採用しない。
+    lower_only（指紋の集まり）は Medium と Low の一括の採用で確かめた指紋で、計算し直した Medium と Low（confirm の lower）に残るときだけ
+    採用する（質問の後に重大度が High 以上・未分類・未評価に変わった項目は、1 件ずつ確かめる側の項目なので採用しない）。
     提案ファイルが無効・読めないときは、正本を変えずに確かめた抑制だけを残す（壊れたファイルを抑制として扱わない）"""
     result = check(deps, ctx, today=today)
-    # 確かめてよいのは候補に出した項目だけ（High 以上の新しい受容は 3 件まで。超える分は渡されても未確認のまま）
+    # 確かめてよいのは候補に出した項目だけ（High 以上の新しい受容は 3 件まで。超える分は渡されても未確認のまま）。一括の採用の項目は
+    # 計算し直した lower の中だけ
     offered = set(row["entry"]["fingerprint"] for row in result["confirm"]["high"] + result["confirm"]["lower"])
-    confirmed_fps = set(confirmed_fps if interactive else ()) & offered
+    lower_offered = set(row["entry"]["fingerprint"] for row in result["confirm"]["lower"])
+    lower_only = set(lower_only)
+    confirmed_fps = set(fp for fp in (confirmed_fps if interactive else ()) if fp in (lower_offered if fp in lower_only else offered))
     if expected is not None:
         current = dict((row["entry"]["fingerprint"], row.get("entry_sha256")) for row in result["items"] if row["entry"] is not None)
         confirmed_fps = set(fp for fp in confirmed_fps if expected.get(fp) is not None and current.get(fp) == expected.get(fp))
@@ -528,9 +533,11 @@ def display_lines(result):
 #          （質問ではまとめて採用する選択肢になる）、overflow は 3 件を超えた 1 件ずつ確かめる受容の数（未確認の受容のまま）。
 #          非対話・対象の初回（登録簿に無い）・この実行で回答を反映した後は、candidates と lower を空にする
 #   読む: tmp/acceptance-answer.json（bb.acceptance-answer/1。scope/ask.py の B11・B12 が書く）
-#         {run_id, mode, question_hash, confirmed, unconfirmed, overflow, at}
+#         {run_id, mode, question_hash, confirmed, lower_all_keys, unconfirmed, overflow, at}。lower_all_keys は一括の採用（Medium と Low を
+#         まとめて採用）で採った、質問の時の lower の key（confirmed にも入る。無い回答は空として扱う）
 #   B12 の後にもう一度 B21 を呼ぶと（B12 の next）、対話の回答の confirmed の key の項目を採用する
-#   （質問を作った後に提案の内容が変わった項目は採用しない。mode が non_interactive の回答は採用しない）
+#   （質問を作った後に提案の内容が変わった項目は採用しない。一括の採用の項目は、採用の時に計算し直した lower に残るものだけを採る。
+#   mode が non_interactive の回答は採用しない）
 
 CHECK_FILE = "acceptance-check.json"
 CHECK_SCHEMA = "bb.acceptance-check/1"
@@ -604,6 +611,10 @@ def read_answer(deps, run_id):
     if not schema.matches(schema.SHA256, doc.get("question_hash")) or not jsonio.is_time(doc.get("at")):
         return None
     if not isinstance(doc.get("confirmed"), list) or not all(isinstance(key, str) for key in doc["confirmed"]):
+        return None
+    # 一括の採用の鍵（無い回答は空として扱う。形が違えば回答を読まない）
+    bulk = doc.get("lower_all_keys", [])
+    if not isinstance(bulk, list) or not all(isinstance(key, str) for key in bulk):
         return None
     return doc
 
@@ -682,12 +693,17 @@ def check_envelope(deps, run_id):
     applied_marker = (previous or {}).get("applied")
     if interactive and _pending_answer(previous, answer):
         keys = [key for key in answer["confirmed"] if key in previous["mapping"]]
+        # 一括の採用の鍵（回答の lower_all_keys と、質問の時に一括の選択肢にだけ出した Medium と Low の鍵）は、計算し直した lower の中だけで採る
+        bulk = set(answer.get("lower_all_keys") or []) | set(key for key in previous.get("lower") or [] if isinstance(key, str))
         fingerprints = set()
+        lower_only = set()
         expected = {}
         for key in keys:
             fingerprints.update(previous["mapping"][key]["fingerprints"])
+            if key in bulk:
+                lower_only.update(previous["mapping"][key]["fingerprints"])
             expected.update(previous["mapping"][key]["entry_sha256"])
-        result = apply(deps, ctx, confirmed_fps=fingerprints, interactive=True, expected=expected)
+        result = apply(deps, ctx, confirmed_fps=fingerprints, interactive=True, expected=expected, lower_only=lower_only)
         phase = "applied"
         applied_marker = {"question_hash": answer["question_hash"], "at": jsonio.iso_utc(deps.now()), "keys": sorted(keys), "confirmed": len(result["confirmed"])}
     else:
