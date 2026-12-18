@@ -150,7 +150,7 @@ git clone https://github.com/dmajima/claude-plugins <local-path>
 /plugin install anaguma@dmajima-claude-plugins
 ```
 
-`<local-path>` は、絶対パスか、`./`・`../` で始まるパスで書きます（「名前/名前」の形の相対パスは GitHub のリポジトリとして読まれます）。この入れ方では、プラグインは複製の場所から写さずに読まれるので、複製で前のタグかコミットを checkout すると、次のセッションの始まりからその版になります（版を戻すいちばん確かな形。[障害時の手順の 9 章](references/ops/incident.md)）。
+`<local-path>` は、絶対パスか、`./`・`../` で始まるパスで書きます（「名前/名前」の形の相対パスは GitHub のリポジトリとして読まれます）。この入れ方では、入れたときにプラグインの写しがキャッシュに作られますが、セッションは複製の場所から読むので、複製で前のタグかコミットを checkout すると、版の文字列によらず、次のセッションの始まりからその版になります（版を戻すいちばん確かな形。確かめた版と手順は [障害時の手順の 9 章](references/ops/incident.md)）。
 
 ### C. 自動更新の有効化
 
@@ -173,19 +173,19 @@ git clone https://github.com/dmajima/claude-plugins <local-path>
 
 #### 版を固定する
 
-マーケットプレイスを、リリースのタグ（`anaguma-v<版>` の形。例: `anaguma-v0.1.0`）かコミットに固定して追加すると、このプラグインの版も固定されます。このプラグインはマーケットプレイスの中のフォルダとして配られるので、版はマーケットプレイスを取り出した版に従います。同じマーケットプレイスのほかのプラグインも、同じ版に固定されます。
+マーケットプレイスを、リリースのタグ（`anaguma--v<版>` の形。ハイフンは 2 つ。例: `anaguma--v0.1.0`）かコミットに固定して追加すると、このプラグインの版も固定されます。このプラグインはマーケットプレイスの中のフォルダとして配られるので、版はマーケットプレイスを取り出した版に従います。同じマーケットプレイスのほかのプラグインも、同じ版に固定されます。
 
 ```text
-/plugin marketplace add dmajima/claude-plugins#anaguma-v0.1.0
+/plugin marketplace add dmajima/claude-plugins#anaguma--v0.1.0
 ```
 
-設定で固定するときは、`source` に `ref` を足します（端末の `claude plugin marketplace add` では、`dmajima/claude-plugins@anaguma-v0.1.0` の形も使えます）。
+設定で固定するときは、`source` に `ref` を足します（端末の `claude plugin marketplace add` では、`dmajima/claude-plugins@anaguma--v0.1.0` の形も使えます）。
 
 ```json
 {
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
-      "source": { "source": "github", "repo": "dmajima/claude-plugins", "ref": "anaguma-v0.1.0" }
+      "source": { "source": "github", "repo": "dmajima/claude-plugins", "ref": "anaguma--v0.1.0" }
     }
   }
 }
@@ -433,6 +433,7 @@ IPA・OWASP・派生元（Claude-BugHunter、Agentic-Bug-Hunter）の作者・An
 - 報告書は、保存先の対象ごとのフォルダの `reports/<実行 ID>/`（summary.md と detail.md）に出ます。CI の成果物として集めるときは、このフォルダを取り出し、取扱注意として扱ってください（公開の場所に置かない）
 - 診断は合否を返しません。`claude -p` の終了コードは指摘の有無を表さないので、CI の合否の条件にしないでください。報告書を人が読んで判断します
 - 使い捨ての CI では、基準のハッシュを CI の secrets か変数（コードの外）で渡し、workflow のファイルに書かないでください。CI のジョブには、モデルの認証情報のほかの秘密を置かないでください
+- このプラグイン自身の CI（シェルの構文・自己試験・版とタグの一致の確かめ）は、GitHub Actions を使わず、公開の前にメンテナが手元（Windows の Git Bash と Linux）で回します。手順は [release-checks.md](references/ops/release-checks.md) の 2 章の「手元の CI」にあります
 
 ## ファイル構成
 

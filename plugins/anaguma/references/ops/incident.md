@@ -251,15 +251,26 @@ ls -ld control/*/window.json control/*/seal.json pending/*.json clear-handoff/en
 1. 利用者の側
    - まずプラグインを無効にする（3 章。Claude Code の外の端末で `claude plugin disable <id>` を実行し、Claude Code を起動し直す。セッションの中では `/plugin` の Installed のタブ）。無効の間は、このプラグインのフックが動かないので、ほかの作業を続けられる（診断はできない）。無効の間は、開いたままの診断の後のセッションの封印も効かないので、無効にする前に、診断したセッションを閉じる
    - 直した版が出るまで自動更新を止めておくときは、`/plugin` の Marketplaces のタブでそのマーケットプレイスの自動更新を切るか、設定の `extraKnownMarketplaces` のその項目に `"autoUpdate": false` を書く
-   - 前の版に戻すいちばん確かな形は、リポジトリの手元の複製をローカルのフォルダのマーケットプレイス（`"source": "directory"`。オフライン・企業内の環境向けの入れ方）として追加し、その複製で前のタグかコミットを checkout すること（`git checkout anaguma-v<版>`）。ローカルのフォルダのマーケットプレイスは写しを作らずにその場所から読み、版の文字列によらず、次のセッションの始まりから今のファイル（前の版）を使う（公式の文書による。このマーケットプレイスの自動更新は既定で切）。Claude Code はマーケットプレイスを名前で見分け、同じ名前のマーケットプレイスを同時に 2 つ登録できない（公式の文書による）ので、GitHub から追加したものと同じ名前のこの形に移るには、先のマーケットプレイスを外す（そこから入れたプラグインはすべて外れる）
-   - GitHub から追加したマーケットプレイスのまま戻すときは、マーケットプレイスを前のリリースのタグ（`anaguma-v<版>` の形）かコミットの完全な SHA（小文字の 40 桁。Claude Code 2.1.324 より前の版では読めない）に固定する（設定の `extraKnownMarketplaces` のその項目の `source` に `"ref": "<タグか SHA>"` を足す。新しく追加するときは `/plugin marketplace add dmajima/claude-plugins#<タグ>`）。その後、`/plugin` の Marketplaces のタブの Update marketplace（一覧を新しくし、入れたプラグインも更新する）を使うか、端末で `claude plugin marketplace update` の後に `claude plugin update <id>` を打つ（名前なしの `claude plugin marketplace update` は、入れたプラグインを今の版のままにする）。版が下がる更新（例: 0.1.1 から 0.1.0）が適用されるかは、公式の文書の記述が食い違い、確かめていない。効かないときは、プラグインを無効にしてから、上の手元の複製の形に移る（`claude plugin uninstall <id>` の後に `claude plugin install <id>` で入れ直す形も、確かめていない）
+   - 前の版に戻すいちばん確かな形は、リポジトリの手元の複製（git の複製）をローカルのフォルダのマーケットプレイス（`"source": "directory"`。オフライン・企業内の環境向けの入れ方）として追加し、その複製で前のタグかコミットを checkout すること（`git -C <複製> checkout anaguma--v<版>`。複製に前のタグが無ければ、先に `git -C <複製> fetch --tags` で取り込む）。この形では、マーケットプレイスの写しは作られない。プラグインは入れたときにキャッシュ（`~/.claude/plugins/cache/` の下）へ写されるが、セッションはその写しではなく複製のフォルダ（`<複製>/plugins/anaguma`）から読むので、版の文字列によらず、次のセッションの始まりから複製の今のファイル（前の版）を使う。複製から読んでいることは、`claude plugin list` の anaguma の「Read from:」（`--json` では readFromFolder）が `<複製>/plugins/anaguma` を指すことで確かめられる。このマーケットプレイスの自動更新は既定で切（公式の文書による）
+   - 使っている版は `git -C <複製> log -1 --oneline` で確かめる。`claude plugin list` の Version と、入れたときの記録（`installed_plugins.json` の gitCommitSha）は、取り出した版を表さない（入れたときの版の文字列とコミットのまま）。checkout の後に `claude plugin update` は要らない（打っても、複製のフォルダから読んでいるので更新するものは無い、と出るだけ）
+   - 前の版を使っている間は、複製のフォルダを動かさず、消さない。フォルダが無いと、プラグインは読み込まれず（`claude plugin list` に failed to load と cache-miss が出る）、キャッシュの写しにも戻らない。その間はこのプラグインのフックが動かず、診断の後のセッションの封印も効かない（無効にした間と同じ）
+   - Claude Code はマーケットプレイスを名前で見分ける。同じ名前のマーケットプレイスを別のフォルダから `claude plugin marketplace add` すると、外さずに登録先が置き換わり、入れたプラグインはそのまま残る（「was already added from … and now points at …」と出る。置き換えを戻すときは、前の登録先をもう一度 add する）。確かめたのは、ローカルのフォルダから別のローカルのフォルダへの置き換えだけで、GitHub から追加したマーケットプレイスからこの形に移るときも置き換わるかは確かめていない。置き換わらないときは、先のマーケットプレイスを外して（`claude plugin marketplace remove <マーケットプレイスの名前>`）から add し、入れ直す。外すと、そこから入れたプラグインはすべて外れ、それらの保存した設定・秘密・データも消えることがある（外すときの表示による）。外しても、登録先のフォルダ（手元の複製）は消えない
+   - 取り出す前に、Claude Code のセッション（特に診断中と診断の後のセッション）を閉じ、取り出した後に新しいセッションを始める（開いたままのセッションでは、始まりの版の定義と取り出した版のスクリプトが混ざり得る。開いたままのセッションで取り出したときの振る舞いと、`/reload-plugins` で切り替わるかは確かめていない）。最初にプラグインを無効にしたときは、4 章の 6 で制御面の記録を確かめてから `claude plugin enable <id>` で有効に戻し、それから新しいセッションを始める
+   - 命令の並びの例（Claude Code の外の端末で打つ。`<複製>` は手元の複製の絶対パス）:
+     1. `claude plugin marketplace add <複製>`
+     2. `claude plugin install anaguma@<マーケットプレイスの名前>`（入っていれば要らない）
+     3. `claude plugin list` で、anaguma の「Read from:」が `<複製>/plugins/anaguma` を指すことを確かめる
+     4. Claude Code のセッションを閉じてから、`git -C <複製> checkout anaguma--v<版>`（コミットの SHA でもよい）
+     5. 無効にしていたときは、4 章の 6 で確かめてから `claude plugin enable <id>`。新しいセッションを始め、`git -C <複製> log -1 --oneline` で取り出した版を確かめる
+   - この形の振る舞い（写しと読み込み先・checkout が次のセッションから効くこと・update が要らないこと・フォルダが無いときの読み込みの失敗・同じ名前の add での置き換え・外したときの表示）は、Claude Code 2.1.347 の Windows の CLI（`claude plugin` の命令と、`claude -p` で起こしたセッションの始まりのフック）で、2026-12-19 に確かめた。取り出したのはコミットの SHA で、タグの形では試していない。確かめていないこと: GitHub から追加したマーケットプレイスからの切り替え、開いたままのセッションでの checkout と `/reload-plugins`、無効にしたプラグインでの通し（disable と enable を組み合わせた手順）、対話の `/plugin` の画面、Claude Desktop、2.1.347 以外の版
+   - GitHub から追加したマーケットプレイスのまま戻すときは、マーケットプレイスを前のリリースのタグ（`anaguma--v<版>` の形）かコミットの完全な SHA（小文字の 40 桁。Claude Code 2.1.324 より前の版では読めない）に固定する（設定の `extraKnownMarketplaces` のその項目の `source` に `"ref": "<タグか SHA>"` を足す。新しく追加するときは `/plugin marketplace add dmajima/claude-plugins#<タグ>`）。その後、`/plugin` の Marketplaces のタブの Update marketplace（一覧を新しくし、入れたプラグインも更新する）を使うか、端末で `claude plugin marketplace update` の後に `claude plugin update <id>` を打つ（名前なしの `claude plugin marketplace update` は、入れたプラグインを今の版のままにする）。版が下がる更新（例: 0.1.1 から 0.1.0）が適用されるかは、公式の文書の記述が食い違い、確かめていない。効かないときは、プラグインを無効にしてから、上の手元の複製の形に移る（`claude plugin uninstall <id>` の後に `claude plugin install <id>` で入れ直す形も、確かめていない）
    - このプラグインはマーケットプレイスの中のフォルダとして配られるので、どちらの形でも、同じマーケットプレイスのほかのプラグインも同じ版になる。GitHub から入れた写しは、前の版と今の版で `plugin.json` の version の文字列が同じだと替わらない
    - 版を指定して入れ直す命令は無い（`claude plugin install` に版の指定は無く、`claude plugin update` はマーケットプレイスが出す最新の版に上げるだけ。前の版のキャッシュは、更新か削除の 14 日後に消える）
    - プラグインを外すときは `claude plugin uninstall <id>`（8 章の 2 の順で行う）。マーケットプレイスそのものを最後の範囲から外すと、そのマーケットプレイスから入れたプラグインがすべて外れる
    - 版の番号と症状を知らせる（顧客の情報・報告書・ログを公開の Issue に貼らない。4 章の 4）
-   - 直した版が出たら、その版に更新してから有効に戻す（`claude plugin enable <id>`。ref を固定したときは、直した版のタグに替えてから更新する）。有効に戻すと、無効の間に残った制御面の記録が判定に使われるので、先に 4 章の 6 で確かめる
+   - 直した版が出たら、その版に更新してから有効に戻す（`claude plugin enable <id>`。ref を固定したときは、直した版のタグに替えてから更新する。手元の複製の形では、更新の代わりに、複製で直した版のタグを checkout する）。有効に戻すと、無効の間に残った制御面の記録が判定に使われるので、先に 4 章の 6 で確かめる
 2. 配布の側（メンテナ）
-   - 公開ごとにプラグインの版（`.claude-plugin/plugin.json` の version）を上げ、公開したコミットに `anaguma-v<版>` のタグを付ける（`release-checks.md` の 2 章）。版の文字列が変わらないと、入れた利用者はキャッシュの写しのままで、新しいコミットは届かない
+   - 公開ごとにプラグインの版（`.claude-plugin/plugin.json` の version）を上げ、公開したコミットに `anaguma--v<版>` のタグを付ける（`release-checks.md` の 2 章）。版の文字列が変わらないと、入れた利用者はキャッシュの写しのままで、新しいコミットは届かない
    - 戻すときは、壊れた変更を戻すコミット（revert）を作り、版を上げてから公開する。版を上げないと、入れた利用者に戻しが届かない
    - 公開の前に `release-checks.md` の 2 章の関門を通す
    - 壊れた版の番号・症状・直した版の番号を、リポジトリの Issue で知らせる
