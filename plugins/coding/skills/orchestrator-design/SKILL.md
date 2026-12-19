@@ -1,6 +1,6 @@
 ---
 name: orchestrator-design
-description: 対象リポジトリの設計業務（実装なし）を 4 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種の構造知識を参照し、設計原則 SSOT に基づく設計書を作成する。「設計して」「設計書を作って」「実装方針を検討して」等で起動する。Use when the user requests design documents without coding. SKIP if implementation is requested (orchestrator-coding) or single-language structure only (coding-*).
+description: 対象リポジトリの設計業務（実装なし）を 4 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種の構造知識を参照し、設計原則 SSOT に基づく設計書を作成する。「設計して」「設計書を作って」「実装方針を検討して」等で起動する。Use when the user requests design documents without coding. SKIP when coding (orchestrator-coding) or single-language advice (coding-*).
 ---
 
 # Orchestrator Design（設計ワークフロー統括）
@@ -12,7 +12,7 @@ description: 対象リポジトリの設計業務（実装なし）を 4 フェ�
 - 4 フェーズ（Intake → Analyze → Design → Report）の進行制御
 - 言語・フレームワークの自動検出と言語スキルの選択
 - 設計原則 SSOT と言語スキルの知識を統合した設計書の作成統括
-- `architect` エージェントによる設計レビューの起動と結果統合
+- 設計レビュー担当（`architect`）による設計レビューの起動と結果統合
 
 ## 責務外（他スキルが担当）
 
@@ -21,7 +21,7 @@ description: 対象リポジトリの設計業務（実装なし）を 4 フェ�
 | 実装を伴う依頼（設計 + コーディング） | `orchestrator-coding`（Design フェーズを内包） |
 | 言語・FW 固有のコード構造・規約 | 言語スキル `coding-{lang}`（[skill-index.md](../../references/skill-index.md) 参照） |
 | 設計観点・リスクヘッジ・データフローの原則 | SSOT [design-principles.md](../../references/design-principles.md) |
-| Claude Code 拡張要素の作成 | `extension-toolkit`（導入済み環境のみ・任意） |
+| AI エージェント用拡張要素の作成 | `extension-toolkit`（導入済み環境のみ・任意） |
 
 ## トリガー条件
 
@@ -45,15 +45,17 @@ description: 対象リポジトリの設計業務（実装なし）を 4 フェ�
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
-| `--non-interactive` フラグあり | 非対話 | 確認をスキップしデフォルト値で進行。品質ゲート FAIL 時のみ中断して報告 |
-| 上記以外 | 標準 | 不明点は `AskUserQuestion` で確認 |
+| `--non-interactive` フラグあり | 非対話 | 確認を省き採用した既定値を記録する。品質ゲート FAIL 時は許可された範囲で修正し再評価する。解決不能・遡行上限超過・必須の権限や独立レビューの不足時は中断して報告 |
+| 上記以外 | 標準 | 不明点は対話 UI または会話で確認 |
 
 ## 実行フロー
 
 各フェーズの詳細は [references/workflow.md](references/workflow.md) を参照。
-成果物はセッション作業領域 `.claude/.local/work/{yyyyMMdd_nn_summary}/` に配置し、テンプレートは `../../references/template/` を使用する。
+[作業領域と引き継ぎ](../../references/work.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/{yyyyMMdd_nn_topic}/` に配置し、テンプレートは `../../references/template/` を使用する。
 
 ### Phase 1: Intake（指示受領）
+
+非対話の設計では、既定値を仮置きできる設計上の選択と、推測できない権限や対象の不足を区別する。前者は回答を待たず、採用値と理由を `implementation-plan.md` に残して設計・査読へ進む。例えば監査記録の保持期間は既存ポリシーに準拠し、粒度は操作単位とする。既存方針にない保存日数を創作したり、データや運用設定を変更したりしない。
 
 - 入力: ユーザの設計依頼 / 出力: `implementation-plan.md`
 - 設計のゴール（何を決めれば完了か）を明文化する
@@ -70,8 +72,8 @@ description: 対象リポジトリの設計業務（実装なし）を 4 フェ�
 - 入力: impact-analysis.md / 出力: `implementation-design.md`
 - 設計観点・リスク評価・データフロー: [design-principles.md](../../references/design-principles.md)（SSOT）
 - 言語のコード構造・FW 構造規約: 適用言語スキルの references を参照
-- 複数案が拮抗する場合は代替案比較を設計書に含め、推奨案を `AskUserQuestion` で確認
-- 大規模・高リスク（design-principles.md 節 2.3）は `architect` エージェントのレビューを実施（[references/agents.md](references/agents.md)）
+- 複数案が拮抗する場合は代替案比較を設計書に含め、推奨案を対話 UI または会話で確認
+- 大規模・高リスク（design-principles.md 節 2.3）は 設計レビュー担当（`architect`）のレビューを実施（[references/agents.md](references/agents.md)）
 
 ### Phase 4: Report（報告）
 
@@ -100,7 +102,7 @@ description: 対象リポジトリの設計業務（実装なし）を 4 フェ�
 - **コードの変更を行わない**（設計のみ。実装が必要なら orchestrator-coding へ引き継ぐ）
 - 言語・FW 固有の構造判断は必ず言語スキルの references に基づく
 - 未対応言語では言語スキル不在をユーザに明示する
-- ユーザに選択を求める場合は `AskUserQuestion` を使用する
+- ユーザに選択を求める場合は対話 UI または会話で選択肢を提示する
 
 ## 参照
 

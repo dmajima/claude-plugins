@@ -4,7 +4,7 @@
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。各チームの動作本体は対応する `*.md` ファイルおよび `extension-review` スキルから参照されます。
+このファイルは **人間向けのリファレンス** です。Claude Code と Codex はスキルの実行中にこの README を参照しません。各チームの動作本体は対応する `*.md` ファイルおよび `extension-review` スキルから参照されます。
 
 ## チーム一覧
 
@@ -24,12 +24,7 @@
 
 ## 構成エージェント
 
-各チームは「グローバル既存エージェント（`~/.claude/agents/`）」と「プラグイン同梱エージェント（`agents/`）」の組み合わせで編成される。
-
-| 種別 | 配置 |
-|-----|------|
-| グローバル | `~/.claude/agents/{name}.md` |
-| プラグイン同梱 | `plugins/extension-toolkit/agents/{name}.md` |
+チーム定義には、同梱の役割とホスト側で提供される役割があります。必要な役割がホストにない場合は、定義に記載された代替担当に評価を依頼します。プラグインレビューでは説明文を、UI を含む場合は UI も、[チーム選定の手順](../../skills/extension-review/references/team-selection.md) に従ってチーム外の専門家が独立に評価し、その結果を合わせて報告します。
 
 詳細は [`../guides/agent-utilization.md`](../guides/agent-utilization.md) を参照。
 

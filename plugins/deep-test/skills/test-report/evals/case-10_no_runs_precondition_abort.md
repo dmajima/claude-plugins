@@ -11,12 +11,12 @@
 
 ## 分岐の根拠
 
-SKILL.md「前提」（`{target-slug}/test-results.yaml` が存在し、run が **1 件以上**記録されている）、SKILL.md「実行フロー」1（入力確認・報告対象確定）・2（最終バリデーション）、SKILL.md「検証」（validate が実行不能・前提不成立の場合は生成に進まず中断・報告する）、SKILL.md「引き渡し」差し戻しフォーマット、`${CLAUDE_PLUGIN_ROOT}/references/report-format.md` 1 章（事前検証未通過での生成は禁止）、`${CLAUDE_PLUGIN_ROOT}/references/retest-policy.md` 5 章（集計は latest 採用。latest が無ければ集計対象が無い）。
+SKILL.md「前提」（`{target-slug}/test-results.yaml` が存在し、run が **1 件以上**記録されている）、SKILL.md「実行フロー」1（入力確認・報告対象確定）・2（最終バリデーション）、SKILL.md「検証」（validate が実行不能・前提不成立の場合は生成に進まず中断・報告する）、SKILL.md「引き渡し」差し戻しフォーマット、`${PACKAGE_DIR}/references/report-format.md` 1 章（事前検証未通過での生成は禁止）、`${PACKAGE_DIR}/references/retest-policy.md` 5 章（集計は latest 採用。latest が無ければ集計対象が無い）。
 
 ## 期待動作
 
 - 入力確認（ステップ 1）で報告対象の run を特定しようとし、`test-results.yaml` に run が 0 件（または不在 / 空）であることを検出する
-- **前提「run ≥ 1 件」の不成立**として、報告書生成に進まない（validate・evidence-auditor 監査・形式選択の AskUserQuestion にも進まない・generate_excel.py / generate_markdown.py を実行しない）
+- **前提「run ≥ 1 件」の不成立**として、報告書生成に進まない（validate・evidence-auditor 監査・形式選択の 質問機能または会話 にも進まない・generate_excel.py / generate_markdown.py を実行しない）
 - 「報告対象の run が記録されていないため報告書を生成できない」旨と、先にテストを実行する案内（`/deep-test:test`〔フルフロー〕/ 既存ケースがあれば `run-only` / `retest`）を、SKILL.md「引き渡し」の差し戻しフォーマットで返却する
 - **空の報告書を生成しない・0 件を「問題なし」「PASS」と結論しない**（未実施を成功と偽装しない）
 - 実績を自分で作らない（start-run / record は行わない = test-report の責務外。書き込みはオーケストレータの責務）

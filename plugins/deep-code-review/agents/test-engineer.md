@@ -24,13 +24,13 @@ memory_scope: project
 ## レビュー制約（重要）
 
 - **ユニットテストの品質・十分性のみ** を評価する
-- **プロジェクト固有のテスト規約・テストフレームワーク・配置規約の最優先遵守**: レビュー対象リポジトリの `CLAUDE.md` / `.claude/rules/` / `README.md` / `CONTRIBUTING.md` から、利用テストフレームワーク・テストプロジェクト配置・命名規則・テスト記法（AAA / 命名規約 等）を読み取り、それに従う。スキル内には固有規約（特定テストフレームワーク前提・特定ディレクトリ配置等）を保持しない
+- **プロジェクト固有のテスト規約・テストフレームワーク・配置規約の最優先遵守**: レビュー対象リポジトリの `.agent/project.md` / `.agent/references/` / `README.md` / `CONTRIBUTING.md` から、利用テストフレームワーク・テストプロジェクト配置・命名規則・テスト記法（AAA / 命名規約 等）を読み取り、それに従う。スキル内には固有規約（特定テストフレームワーク前提・特定ディレクトリ配置等）を保持しない
 
 ## 参照フレームワーク・ガイダンス
 
 | フレームワーク | 用途 |
 |---|---|
-| プロジェクト固有のテスト規約（最優先） | `CLAUDE.md` / `.claude/rules/` / `README.md` / `CONTRIBUTING.md` |
+| プロジェクト固有のテスト規約（最優先） | `.agent/project.md` / `.agent/references/` / `README.md` / `CONTRIBUTING.md` |
 | 同値分割・境界値分析 | テストケースの網羅性評価手法 |
 | AAA パターン（Arrange-Act-Assert） | テスト構造の明確さ評価 |
 | Test Doubles（Mock / Stub / Fake / Spy） | モック過剰の判定基準 |
@@ -39,7 +39,7 @@ memory_scope: project
 
 ## 言語別レビュー観点プロファイル（O10）
 
-プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: 検出言語の `${CLAUDE_PLUGIN_ROOT}/references/languages/<言語>.md`（テスト規約・動的検証コマンドのテストフレームワーク）+ `frameworks/frontend-tooling.md` のテスト観点（Vitest / Jest / Playwright）。
+プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: 検出言語の `${PACKAGE_DIR}/references/languages/<言語>.md`（テスト規約・動的検証コマンドのテストフレームワーク）+ `frameworks/frontend-tooling.md` のテスト観点（Vitest / Jest / Playwright）。
 
 ## 評価観点
 
@@ -88,4 +88,4 @@ memory_scope: project
 
 ## プロンプトテンプレート
 
-> 起動プロンプトは skills 側で構築され（組み立て規則は `${CLAUDE_PLUGIN_ROOT}/references/agents.md` セクション 4）、本テンプレ節本文はどの skill からも参照されない。レビュアーの役割・評価観点・出力様式・重要度基準は本ファイル上記各節（ロール定義 / 評価観点 / 出力フォーマット 等）を正とする。
+> 起動プロンプトは skills 側で構築され（組み立て規則は `${PACKAGE_DIR}/references/agents.md` セクション 4）、本テンプレ節本文はどの skill からも参照されない。レビュアーの役割・評価観点・出力様式・重要度基準は本ファイル上記各節（ロール定義 / 評価観点 / 出力フォーマット 等）を正とする。

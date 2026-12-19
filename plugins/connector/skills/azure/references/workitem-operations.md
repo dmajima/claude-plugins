@@ -1,6 +1,6 @@
 # 作業項目操作 API（詳細実装）
 
-`azure` スキルの作業項目（Work Item）操作の詳細実装。書き込み操作の **実行前提**: render-check 通過 + `AskUserQuestion` でのユーザー承認済みであること。
+`azure` スキルの作業項目（Work Item）操作の詳細実装。書き込み操作の **実行前提**: render-check 通過 + 選択 UI または会話でのユーザー承認済みであること。
 
 共通の安全原則は [safe-api-access.md](../../../references/safe-api-access.md)、ホスト判定は [host-detection.md](host-detection.md) を参照。
 
@@ -49,12 +49,14 @@ body: [ { "op": "add", "path": "/fields/System.History", "value": <HTML 本文> 
 ```bash
 jq -n --rawfile html "$CONTENT_FILE" \
   '[ { op: "add", path: "/fields/System.History", value: $html } ]' > "$BODY"
+```
 
-HTTP_CODE=$(curl -sS --max-time 30 --ntlm --netrc-file "$NETRC" \
-  -H "Accept: application/json" -H "Content-Type: application/json-patch+json" \
-  -X PATCH --data-binary @"$BODY" \
-  -o "$RESP" -w '%{http_code}' \
-  "{base}/{project}/_apis/wit/workitems/{id}?api-version=6.0" || echo "000")
+承認済みの履歴を追加し、HTTP コードを共通手順で判定する。
+
+```bash
+request_status --ntlm --netrc-file "$NETRC" -H "Accept: application/json" \
+  -H "Content-Type: application/json-patch+json" -X PATCH --data-binary @"$BODY" \
+  -o "$RESP" "{base}/{project}/_apis/wit/workitems/{id}?api-version=6.0"
 ```
 
 - render-check ターゲット: `ado-workitem-html`（**Markdown は解釈されない**。`## 見出し` や ``` フェンスはそのまま文字表示される）

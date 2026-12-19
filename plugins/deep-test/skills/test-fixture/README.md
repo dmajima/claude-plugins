@@ -5,10 +5,11 @@ deep-test プラグインの Phase 1.6（フィクスチャ基盤の構築 → �
 `test-analyze` が生成した `analysis.yaml` を材料に、再現可能テスト（Playwright Test = `.spec.ts` + フィクスチャ）の**下地**を SUT のテストディレクトリへ作成・拡充し、機械可読の `fixtures.yaml` を出力する。
 後段の `test-design` がこの `fixtures.yaml` を消費してケースの `fixtures:` 参照と `automation: playwright-test` を決定する。本スキルは**下地作りに徹し、ケースの定義・実行・記録はしない**。
 
+Claude Code では `/deep-test:test-fixture`、Codex では `$deep-test:test-fixture` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -42,7 +43,7 @@ deep-test プラグインの Phase 1.6（フィクスチャ基盤の構築 → �
 
 | 経路 | 説明 |
 |------|------|
-| orchestrator-test 経由 | フルフローの Phase 1.6（fixture 有効判定時）として Skill ツール経由で委譲される |
+| orchestrator-test 経由 | フルフローの Phase 1.6（fixture 有効判定時）として スキル呼び出し機能経由で委譲される |
 | 単独起動 | 上記トリガーフレーズ、または `/deep-test:test-fixture` で本スキルのみを直接起動する |
 
 ### 引数
@@ -87,15 +88,17 @@ deep-test プラグインの Phase 1.6（フィクスチャ基盤の構築 → �
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-fixture/
-├── SKILL.md                    # Claude が実行時に読むスキル定義（200 行以下）
+├── SKILL.md                    # 担当エージェントが実行時に読むスキル定義（200 行以下）
 ├── README.md                   # 本ファイル（人間向け）
 ├── references/
 │   ├── fixture-procedures.md   # 入力解決 → 消費 → 既存検出 → 生成/拡充 → 出力 → 自己チェックの詳細手順
 │   ├── fixture-patterns.md     # 認証/モック/シード/base のパターン集と最小コード例
 │   └── agents.md               # フェーズ定義（fixture-architect の起動フェーズ）
-└── evals/                      # 動作分岐検証ケース（case-01〜10 + README・10 ケース）
+└── evals/                      # 動作例と期待結果
 ```
 
 > Python は同梱しない（環境構築 setup 不要）。フィクスチャコードは LLM が Write/Edit で直接生成し、SUT のテストディレクトリのみへ書き込む。Playwright のインストール確認や雛形生成に read-only の `npx playwright` を用いる場合がある。
@@ -106,7 +109,7 @@ plugins/deep-test/skills/test-fixture/
 - テストの実行・カバレッジの実測（`test-run-*`。本スキルは実走しない）
 - 実行環境の構築（Playwright MCP 登録・ランナー検出・venv は `test-setup`。Docker は `test-environment`〔Phase 1.7〕）
 - 対象アプリの一次解析（`test-analyze`。本スキルは analysis.yaml を消費するのみ）
-- 認証情報のフル値の保存・取得（`credentials-manager`。本スキルは取得方法のみ記述する）
+- 認証情報のフル値の保存・取得（利用者本人が準備したテスト専用の環境変数を実行時に参照するコードのみ生成する）
 
 ## 関連スキル
 

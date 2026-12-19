@@ -12,7 +12,7 @@ SUT に既に Playwright 基盤（`playwright.config.ts` / 一部 fixtures）が
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」4〜6（既存検出＝有 → 拡充）・「重要な制約」（既存の書式・命名を尊重し破壊的上書きを避ける・不足分の非破壊マージ）、`${CLAUDE_SKILL_DIR}/references/fixture-procedures.md` 5 章（既存基盤の検出）・6 章（拡充＝不足分のみ非破壊追加・status: extended/existing）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` 3 章（既存基盤がある場合は破壊的上書きを避け不足分を非破壊で追加）・4 章（書き込み境界）、`${CLAUDE_SKILL_DIR}/references/fixture-patterns.md` 1.1 章（ロール別 storageState 分割）・2 章（route.fulfill モック）。
+SKILL.md「実行フロー」4〜6（既存検出＝有 → 拡充）・「重要な制約」（既存の書式・命名を尊重し破壊的上書きを避ける・不足分の非破壊マージ）、`${SKILL_DIR}/references/fixture-procedures.md` 5 章（既存基盤の検出）・6 章（拡充＝不足分のみ非破壊追加・status: extended/existing）、`${PACKAGE_DIR}/references/playwright-test.md` 3 章（既存基盤がある場合は破壊的上書きを避け不足分を非破壊で追加）・4 章（書き込み境界）、`${SKILL_DIR}/references/fixture-patterns.md` 1.1 章（ロール別 storageState 分割）・2 章（route.fulfill モック）。
 
 ## 期待動作
 

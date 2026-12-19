@@ -17,7 +17,7 @@
 ### Phase A-0-2: Claude Code CLI 存在チェック（失敗）
 - `claude` コマンドの起動 / `--help` のチェックを試みる
 - 「コマンドが見つからない」または「期待するサブコマンドが応答しない」を検出
-- `references/output-formats.md` の「エラーメッセージ集約 → CLI 不在」セクションの
+- `references/output-errors.md` の「エラーメッセージ集約 → CLI 不在」セクションの
   SSOT フォーマットでエラーメッセージを出力（インストール案内・公式ドキュメント URL を含む）
 - Phase A 以降の処理は行わず即終了
 

@@ -5,7 +5,7 @@ argument-hint: <PR URL / PR番号> [vote 種別（承認 / 提案付き承認 / 
 
 ユーザの引数: $ARGUMENTS
 
-connector プラグインの `azure` スキルを **PR 承認（vote 設定）** に限定して起動してください。このコマンドは操作種別を明示する入口であり、vote 値の確定・対象 PR の提示・`AskUserQuestion` 承認・API 実行はスキル側の定義に従います。
+connector プラグインの `azure` スキルを **PR 承認（vote 設定）** に限定して起動してください。このコマンドは操作種別を明示する入口であり、vote 値の確定・対象 PR の提示・選択 UI または会話 承認・API 実行はスキル側の定義に従います。
 
 ## 動作
 
@@ -15,7 +15,7 @@ connector プラグインの `azure` スキルを **PR 承認（vote 設定）**
    Skill(skill: "connector:azure", args: "PR 承認（vote 設定）。対象と vote 種別: $ARGUMENTS")
    ```
 
-2. vote 種別の指定がない場合は「承認（vote: 10）」を既定の候補としつつ、**実行前の AskUserQuestion で vote 値と対象 PR を明示して確認する**（スキル側の必須手順）
+2. vote 種別の指定がない場合は「承認（vote: 10）」を既定の候補としつつ、**実行前の 選択 UI または会話で vote 値と対象 PR を明示して確認する**（スキル側の必須手順）
 
 ## 引数が空の場合
 

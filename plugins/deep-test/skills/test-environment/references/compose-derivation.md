@@ -2,7 +2,7 @@
 # compose 派生パターン集（ports !override・volume・network・profiles・.env.test・本番誤爆突合）
 
 `test-environment` が生成する派生成果物（`environment/compose.test.yml` / `environment/.env.test`）の実装パターン。SKILL.md・`environment-procedures.md` 6 章から参照。
-スキーマ・コマンド規約形の SSOT は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md`（特に 10.1）。本書はその**派生ファイル側の書き方**を補完する（規範本文は複製しない）。
+スキーマ・コマンド規約形の SSOT は `${PACKAGE_DIR}/references/yaml-schema-environment.md`（特に 10.1）。本書はその**派生ファイル側の書き方**を補完する（規範本文は複製しない）。
 
 - 各例は**最小の骨子**であり、SUT の compose 構成（`analysis.yaml` の `build_run` / `external_dependencies`）に合わせて調整
 - 派生ファイルは deep-test データ領域（`{base}/{target-slug}/environment/`）に置き、SUT の既存 docker 資産は一切変更しない（read-only 境界）
@@ -74,24 +74,24 @@ services:
 - モック対象は `analysis.yaml` の `external_dependencies[]` から選定（本番誤爆疑義のある外部依存を優先的にモックへ差し替える）
 - SUT 側アプリの接続先切替は `.env.test` の環境変数（5 章）で行う（SUT のソース・compose は変更しない）
 
-## 5. `.env.test` の書き方（ダミー値 / credentials-manager 参照形）
+## 5. `.env.test` の書き方（ダミー値または空欄）
 
 **開発 `.env` の値は読まず複製しない**（検出は有無のみ）。`.env.test` は変数名を SUT compose の interpolation（`${VAR}`）から逆引きし、値は次の 2 形のみとする。
 
-```bash
+```dotenv
 # environment/.env.test（例）
 # 1) ダミー値（テスト専用のプレースホルダ。実在の秘匿値を書かない）
 DB_HOST=db
 DB_USER=testuser
 DB_PASSWORD=dummy
-# 2) credentials-manager 参照形（実値が必要な場合。フル値は書かずに取得方法を示す）
-# EXTERNAL_API_KEY は credentials-manager から取得して実行時に注入する（保存名: <name>）
-EXTERNAL_API_KEY=
 APP_ENV=test
 EXTERNAL_API_URL=http://127.0.0.1:18081   # モックへ差替（profiles: mock と対）
+# 2) 秘密値が必要な変数は空欄にする
+EXTERNAL_API_KEY=
 ```
 
-- 実在の認証情報・トークン・パスワードのフル値を書かない（credentials-management ルール MANDATORY。実値の管理は credentials-manager の責務）
+- 空欄は自動取得の指定ではない。保管先を参照せず、実在の認証情報をファイルに書かない。`config --quiet` の成功は接続の準備完了を意味しない。
+- 認証を伴う操作は、利用者本人が許可されたテスト専用接続を安全なテスト用実行環境に用意した場合だけ行う。未準備ならその操作のみ未実施とし、理由を `status.notes` に残す。独立した静的検証やモックの確認は続ける。
 - 変数名の網羅は `config --quiet` の警告（未定義変数）で確認（値を stdout に展開しないこと）
 - `--env-file environment/.env.test` の明示指定で既定 `.env` の読込位置を差し替える（interpolation〔`${VAR}`〕の解決元の差替）
 - **【必須の区別】CLI の `--env-file` は interpolation 用であり、サービス定義の `env_file:` 属性によるコンテナへの読込は無効化しない**。SUT compose がサービスに `env_file: .env` を直指定している場合、`--env-file` 差替だけでは SUT の `.env` の実値（本番接続先・秘匿値）がテストコンテナへ読み込まれる。派生 compose で必ず遮断する:
@@ -118,7 +118,7 @@ services:
 3. 疑義への対処:
    - **モック差替**: profiles のモックサービス（4 章）+ `.env.test` の接続先差替（5 章）で外部接続を遮断する
    - **env_file 遮断**: SUT がサービスに `env_file:` を直指定している場合は派生側で `env_file: !reset []` + `environment:` 注入（5 章の遮断パターン）により SUT `.env` の実値到達そのものを断つ
-   - **明示確認（対話時）**: 差替できない・判断がつかない接続はユーザーへ AskUserQuestion で確認する
+   - **明示確認（対話時）**: 差替できない・判断がつかない接続はユーザーへ 対話で確認する
    - **非対話時**: ダミー値 / モックへ差替する。差替不能な疑義が残る場合は up へ進まず理由を返す（安全側。`execution-policy.md` 6 章の本番既定禁止に整合）
 4. 突合の結果（差替した接続・残した接続と根拠）を environment.yaml の `services[].overrides` / `status.notes` に記録
 

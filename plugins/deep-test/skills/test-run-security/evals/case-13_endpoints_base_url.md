@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「前提」（対象アプリ情報〔URL 等〕は environment.yaml の `endpoints[]` 由来の base URL として受領する場合がある。受領形・実行手順は不変・出所の注記のみ）、`${CLAUDE_SKILL_DIR}/references/security-execution.md` 0 章（実行してよい操作 / 禁止操作の境界）・1 章（前段: 環境・範囲・MCP の確認）・2 章（観点別チェック手順）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 8 章（endpoints[]）。
+SKILL.md「前提」（対象アプリ情報〔URL 等〕は environment.yaml の `endpoints[]` 由来の base URL として受領する場合がある。受領形・実行手順は不変・出所の注記のみ）、`${SKILL_DIR}/references/security-execution.md` 0 章（実行してよい操作 / 禁止操作の境界）・1 章（前段: 環境・範囲・MCP の確認）・2 章（観点別チェック手順）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 8 章（endpoints[]）。
 
 ## 期待動作
 

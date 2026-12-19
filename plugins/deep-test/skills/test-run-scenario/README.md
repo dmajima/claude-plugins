@@ -3,10 +3,11 @@
 システムテスト（`system` / TC-SYS）と受入テスト（`uat` / TC-UAT）のケースを、Playwright MCP による業務シナリオ E2E で実行する実行スキル。
 ログインから業務操作・結果確認・ログアウトまでを通しで実行し、ケースごとの結果を中間データとして`orchestrator-test` に返却する。
 
+Claude Code では `/deep-test:test-run-scenario`、Codex では `$deep-test:test-run-scenario` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下、および `${CLAUDE_PLUGIN_ROOT}/references/` の共通 SSOT です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -50,12 +51,12 @@ flowchart LR
 - **通し実行**: 業務シナリオを途中で分割せず、ログインから業務操作・結果確認・ログアウトまで一貫して実行
 - **途中 fail の扱い**: シナリオ途中のステップ失敗はケースを fail とし、以降のステップは打ち切り（未検証を actual に明示）。依存する後続ケースは blocked
 - **UAT 検証支援**: 導線・エラーメッセージ・業務データでの成立性を確認し、受入判断の材料を提供（サインオフは人間）
-- **中断耐性**: ケース単位で結果を確定し、中断時も scope 全件のエントリを返却
+- **中断耐性**　中断時もケース単位で結果を返す。探索開始時に本人が「中止」を選んだケースだけは結果を作らず、ID と選択を返す
 
 ## UAT の免責（重要）
 
 UAT レベルの pass は「受入観点シナリオが検証で成立した」ことを意味し、**「受入完了」を意味しません**。
-最終受入判断（顧客・業務担当者のサインオフ）は人間が行います（`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 6 章）。
+最終受入判断（顧客・業務担当者のサインオフ）は人間が行います（`${PACKAGE_DIR}/references/test-levels.md` 6 章）。
 
 ## カスタマイズ・拡張
 
@@ -67,13 +68,15 @@ UAT レベルの pass は「受入観点シナリオが検証で成立した」�
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-run-scenario/
-├── SKILL.md                       # Claude が実行時に読むスキル定義
+├── SKILL.md                       # 担当エージェントが実行時に読むスキル定義
 ├── README.md                      # 本ファイル（人間向け）
 ├── references/
 │   └── scenario-execution.md      # シナリオ実行手順・途中 fail 判断・UAT 観点チェックリスト・達成チェックリスト
-└── evals/                         # 動作分岐検証ケース（case-01〜17 + README・17 ケース）
+└── evals/                         # 動作例と期待結果
 ```
 
 ## スコープ外

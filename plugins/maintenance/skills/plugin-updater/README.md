@@ -1,122 +1,15 @@
-# plugin-updater (skill)
+# plugin-updater
 
-Claude Code 公式 CLI（`claude plugin marketplace update` / `claude plugin update`）を経由して、インストール済みマーケットプレイスとプラグインを一括最新化する実作業スキル。`/update-all`（全プロジェクト対象）または `/update`（現在のプロジェクトのみ）コマンドから委譲されて起動する。
+[導入手順](../../README.md) を確認し、スキルに続けて `update --dry-run` または `update-all --dry-run` を明示します。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
-
-## 責務（要約）
-
-- Phase A-0 → G の固定順序での更新実行
-- 横断ルール XR-1〜XR-5（入力検証 / タイムアウト / 出力サニタイズ / リトライ上限 / Unknown 警告）の適用
-- Phase G の `AskUserQuestion` による失敗対応確認とリトライ
-- Phase F のサマリ + 詳細テーブルによる結果報告
-
-## 責務外
-
-| 業務 | 担当 |
-|-----|-----|
-| 引数（`--dry-run`）の解釈・バリデーション | `commands/update-all.md` / `commands/update.md`（呼び出し元コマンド） |
-| `marketplace.json` / マーケットプレイス README の編集 | `extension-toolkit:marketplace-toolkit` |
-| プラグインの新規公開 | `extension-toolkit:marketplace-publish` |
-
-## 導入手順
-
-### 前提
-
-- Claude Code がインストール済みで `claude plugin` サブコマンドが利用可能
-- `maintenance` プラグイン（このスキルを含む）がインストール済み
-- Read / Bash / Grep / `AskUserQuestion` ツールが利用可能
-- 依存プラグインなし
-
-プラグイン全体の導入手順（マーケットプレイス経由 / ローカル複製 / 自動更新の有効化）は [`../../README.md`](../../README.md) を参照。
-
-### 起動方法
-
-本スキルは `/update-all` または `/update` コマンド経由でのみ起動します（AI による自動起動は想定外）。
-
-```text
-/update-all              # 全プロジェクトのプラグインを一括更新
-/update-all --dry-run    # 実行予定のみ表示
-/update                  # 現在のプロジェクトの Project / Local プラグインのみ更新
-/update --dry-run        # 実行予定のみ表示
-```
+これは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 利用方法
 
-### 最小例
+Claude Code では `/maintenance:plugin-updater update --dry-run`、Codex では `$maintenance:plugin-updater update --dry-run` を指定します。
 
-ユーザ:
-> `/update-all`
+「このプロジェクトで `update --dry-run`」と依頼すると、対象と更新候補を確認できます。変更は適用しません。範囲を限定できない場合は停止します。
 
-Claude（要約）:
-> Phase A 対象収集 → Phase B マーケットプレイス更新 → Phase C/D/E 全プロジェクトのスコープ別プラグイン更新 → Phase F サマリ報告 → 失敗があれば Phase G で対応確認
-
-### 応用例
-
-| 目的 | コマンド | 動作 |
-|-----|---------|------|
-| 全プロジェクト一括更新 | `/update-all` | マーケットプレイス + User + 全プロジェクトの Project / Local を更新 |
-| 実行予定のみ確認（変更なし） | `/update-all --dry-run` | 実行予定 CLI コマンド一覧を表示 |
-| 現在のプロジェクトのみ更新 | `/update` | 現在のプロジェクトの Project / Local のみ更新（Marketplace / User はスキップ） |
-| 失敗発生時の対応 | 失敗ありで実行完了 | Phase G で `AskUserQuestion` により再試行 / スキップ / 個別判断を確認 |
-
-## 動作要件
-
-| 要件 | 内容 |
-|-----|------|
-| Claude Code | `claude plugin marketplace update` / `claude plugin update` が利用可能なバージョン |
-| 外部 CLI | `claude` コマンドが PATH 上で利用可能であること |
-| ツール | Read / Bash / Grep / `AskUserQuestion` |
-| 依存プラグイン | なし |
-
-## 重要な制約
-
-- **公式 CLI 経由限定**: `git fetch` / `git reset --hard` 等の低レベル git 操作は行わない（ADR-PU-002）
-- **Phase 順序の厳守**: Phase A-0 → G の固定順序を入れ替えない（ADR-PU-003）
-- **シークレット非接触**: `settings.json` 全文 Read は禁止。Grep + ブロック終端検出で `enabledPlugins` 以外のキーをメインコンテキストに載せない
-- **Failed のみリトライ対象**: Missing は CLI リトライで回復しないため Phase G の対象外（ADR-PU-007）
-
-## 起動コンテキスト
-
-呼び出し元コマンドから以下を受け取ります。
-
-| キー | 値の例 | 説明 |
-|------|--------|------|
-| `mode` | `normal` / `dry-run` | 通常実行か実行予定提示のみか |
-| `target` | `all` / `current-project` | 全プロジェクト更新 or 現在のプロジェクトのみ |
-
-## ファイル構成
-
-```text
-skills/plugin-updater/
-├── SKILL.md                              # スキル定義（Claude が読む）
-├── README.md                             # このファイル
-└── references/
-    ├── phase-flow.md                     # Phase A-0〜G の固定順序・実行手順詳細（実行順序の SSOT）
-    ├── cross-cutting-rules.md            # 横断ルール XR-1〜XR-5
-    ├── output-formats.md                 # Phase F のテーブル / 警告 / 質問文フォーマット集
-    └── architecture-decisions.md         # 設計判断記録 ADR-PU-001〜015
-```
-
-## 関連スキル / ドキュメント
-
-| 用途 | 参照先 |
-|-----|------|
-| プラグイン全体の概要 | [`../../README.md`](../../README.md) |
-| 呼び出し元コマンド（全プロジェクト） | [`../../commands/update-all.md`](../../commands/update-all.md) |
-| 呼び出し元コマンド（現在のプロジェクト） | [`../../commands/update.md`](../../commands/update.md) |
-| Phase 仕様の SSOT | [`references/phase-flow.md`](references/phase-flow.md) |
-| 横断ルール SSOT | [`references/cross-cutting-rules.md`](references/cross-cutting-rules.md) |
-| 出力フォーマット | [`references/output-formats.md`](references/output-formats.md) |
-| 設計判断記録 | [`references/architecture-decisions.md`](references/architecture-decisions.md) |
-| マーケットプレイス本体編集 | `extension-toolkit:marketplace-toolkit` |
-| プラグイン公開 | `extension-toolkit:marketplace-publish` |
-
-## 設計上の特徴
-
-- **コマンドとスキルの責務分離**: 引数解釈・トリガーは `/update-all` コマンド側、実作業は本スキル側（ADR-PU-008）
-- **公式 CLI 経由限定**: 低レベル git 操作を排し、Claude Code の更新セマンティクスに完全準拠（ADR-PU-002）
-- **サーキットブレーカー**: マーケットプレイス単位で累計 3 件以上の Failed が発生した場合、配下プラグインを Skip して連鎖失敗を抑止（ADR-PU-006）
-- **シークレット非接触の対象収集**: `settings.json` の `enabledPlugins` のみを Grep + ブロック終端検出で抽出。他キーをメインコンテキストに載せない
+[共通の起動条件](SKILL.md) と、[Claude Code](../../references/hosts/claude-code.md) または [Codex](../../references/hosts/codex.md) の手順を確認します。現在のプロジェクトだけに限定する方法がホストによって異なります。対象の拡大や無効化されたプラグインの再有効化は行いません。

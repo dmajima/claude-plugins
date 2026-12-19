@@ -5,9 +5,9 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "Bash ログフックに加えて Edit ログも追加" |
-| 引数 | `--plugin dev-toolkit --event PreToolUse --matcher Edit --command "node \${CLAUDE_PLUGIN_ROOT}/scripts/log_edit.js"` |
+| 引数 | `--plugin dev-toolkit --event PreToolUse --matcher Edit --command "node \${CLAUDE_PLUGIN_ROOT}/references/scripts/logging/log_edit.js"` |
 | フラグ | なし |
-| 既存状態 | `plugins/dev-toolkit/hooks/hooks.json` に `PreToolUse:Bash` フックあり |
+| 既存状態 | Claude Code 専用の既存 `plugins/dev-toolkit/hooks/hooks.json` に `PreToolUse:Bash` フックあり |
 
 ## 期待動作
 
@@ -57,3 +57,7 @@
 ## 分岐の根拠
 
 既存 hooks.json 存在 + 同イベント追加 である。
+
+## 関連ケース
+
+- [case-04 非対話モード](case-04_non_interactive.md)

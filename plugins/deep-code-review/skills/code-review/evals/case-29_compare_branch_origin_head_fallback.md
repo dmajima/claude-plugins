@@ -9,9 +9,13 @@
 | 起動フレーズ | "このブランチをコードレビューして"（カレントは feature ブランチ。リモートに `origin/develop`・`origin/main`・`origin/master` がいずれも存在せず、`origin/HEAD` は `origin/trunk` を指す。CLAUDE.md 等に比較ブランチ指定なし） |
 | モード | 標準 |
 
+## 期待出力
+
+採用した origin の既定ブランチと、それ以前の候補が存在しない旨。
+
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/flow/scope-detection.md` セクション1.2「比較ブランチ自動判定の手順」（手順2: `git show-ref --verify refs/remotes/origin/${branch}` で develop → main → master を順に存在確認 / 手順3: すべて無ければ `git symbolic-ref --short refs/remotes/origin/HEAD` のリモート既定ブランチにフォールバック）・「ユーザー通知（必須）」・「既定ブランチ判定」、skill-rules-matrix.md C2。case-21（develop 不在 → main 採用の中間段）が到達しない最終段が本ケースの要点。
+`${SKILL_DIR}/references/flow/scope-detection.md` セクション1.2「比較ブランチ自動判定の手順」（手順2: `git show-ref --verify refs/remotes/origin/${branch}` で develop → main → master を順に存在確認 / 手順3: すべて無ければ `git symbolic-ref --short refs/remotes/origin/HEAD` のリモート既定ブランチにフォールバック）・「ユーザー通知（必須）」・「既定ブランチ判定」、skill-rules-matrix.md C2。case-21（develop 不在 → main 採用の中間段）が到達しない最終段が本ケースの要点。
 
 ## 期待動作
 

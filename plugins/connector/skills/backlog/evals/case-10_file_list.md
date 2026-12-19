@@ -2,6 +2,8 @@
 
 ## 入力
 
+[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "Backlog のこのフォルダの中身を見せて https://example.backlog.jp/file/PROJ/docs/meeting/" |
@@ -19,7 +21,7 @@
 ### Phase 2: 操作種別判定
 
 - URL パスに `/file/` を含むため **共有ファイル一覧取得**（読み取り）と判定し、SKILL.md Step 3 へ進む
-- render-check・AskUserQuestion 承認は発火しない（書き込みではないため）
+- render-check・質問機能または会話 承認は発火しない（書き込みではないため）
 
 ### Phase 3: URL パース
 

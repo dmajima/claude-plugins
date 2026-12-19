@@ -11,7 +11,7 @@
 | 02 | case-02_design_context_needs_revision.md | 設計文脈で High 指摘あり → NEEDS REVISION 判定（信頼度 40 未満の Critical 相当は参考指摘・判定カウント外） | 設計 |
 | 03 | case-03_results_context_ng.md | 結果文脈（NG あり）で 2 エージェント並列起動 → 原因分類・再現手順・severity 妥当性の検証と引き継ぎ事項返却 | 結果 |
 | 04 | case-04_approval_status_update.md | 承認処理の書き換え範囲（review_status + meta.updated_at のみ・最小差分・results 不書き込み） | 設計 |
-| 05 | case-05_context_ambiguous.md | 文脈判定不能 × 対話（AskUserQuestion で文脈を確認して続行） | 判定 |
+| 05 | case-05_context_ambiguous.md | 文脈判定不能 × 対話（質問機能または会話で文脈を確認して続行） | 判定 |
 | 06 | case-06_no_draft_cases.md | 設計文脈でレビュー対象 draft 0 件（全 approved）→ エージェント未起動で「レビュー対象なし」返却 | 設計 |
 | 07 | case-07_context_ambiguous_non_interactive.md | 文脈判定不能 × 非対話（推測で進めずエラー中断・明示指定を案内） | 判定 |
 | 08 | case-08_review_target_absent.md | レビュー対象成果物の不在（設計文脈: 計画 / ケース不在）→ エージェント未起動でエラー中断 | 設計 |
@@ -32,6 +32,6 @@
 ## 文脈の軸について
 
 本スキルの evals は「設計文脈 / 結果文脈」の切り替えを主軸に検証する。
-文脈を確定できない場合の対話 / 非対話の分岐は case-05（AskUserQuestion 確認）と case-07（エラー中断）の対で扱い、レビュー対象が 0 件の場合のエージェント起動省略は case-06 で扱う。
+文脈を確定できない場合の対話 / 非対話の分岐は case-05（質問機能または会話 確認）と case-07（エラー中断）の対で扱い、レビュー対象が 0 件の場合のエージェント起動省略は case-06 で扱う。
 レビュー対象の不在は 2 系統を区別する: **draft 0 件（全 approved）** は正常返却（case-06）、**成果物が物理的に不在**（設計文脈: 計画 / ケース不在 = case-08、結果文脈: 対象 run 不在 = case-09）はエラー中断。
 どの分岐でも共通する不変条件: 文脈別エージェント構成の 1 メッセージ内並列起動（対象 0 件時は未起動）、全プロンプトへの共通注入事項（agents.md 4.3 章）の付与、指摘への重要度 + 信頼度付与と重複統合（信頼度 40 未満は参考指摘として判定カウント外）、test-results.yaml への不書き込み、エージェントに総合判定をさせない。

@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-160000 / 対象ケース TC-UNIT-001〜002 / 対象プロジェクト情報 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由） |
 | 前提 | 構成ファイル（pyproject.toml / package.json 等）にテスト設定がなく、テストコードも存在しない |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 2・「重要な制約」（偽装禁止・導入を試みない）、references/unit-execution.md 1.4（検出不能時の判定）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（条件付き動的検証: テストランナー検出不可 → skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 3 章（skipped の reason 必須）。
+SKILL.md「実行フロー」手順 2・「重要な制約」（偽装禁止・導入を試みない）、references/unit-execution.md 1.4（検出不能時の判定）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（条件付き動的検証: テストランナー検出不可 → skipped + reason）、`${PACKAGE_DIR}/references/evidence-policy.md` 3 章（skipped の reason 必須）。
 
 ## 期待動作
 

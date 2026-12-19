@@ -6,13 +6,13 @@
 
 | 項目 | 内容 |
 |-----|------|
-| 委譲 args | `target-slug=order-management-web` / `run_id=R20260717-168000` / ケース: `[TC-SEC-010, TC-SEC-011]`（TC-SEC-010=応答が返らずハングする確認 / TC-SEC-011=後続の通常ケース）/ アプリ情報あり |
+| 委譲 args | `target-slug=order-management-web` / `run_id=R20260717-165000` / ケース: `[TC-SEC-010, TC-SEC-011]`（TC-SEC-010=応答が返らずハングする確認 / TC-SEC-011=後続の通常ケース）/ アプリ情報あり |
 | 起動形態 | 委譲（オーケストレータ test の run フェーズ） |
 | 前提 | Playwright MCP ロード済み・テスト環境・承認済み範囲内 / TC-SEC-010 の確認操作が応答を返さずケースタイムアウト（既定 120 秒・`timeout_sec` で上書き可）を超過する |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」（ケースタイムアウト〔既定 120 秒〕超過は当該ケースを blocked + reason で記録し次ケースへ進む）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 8 章（タイムアウト: 超過は blocked + reason〔タイムアウト発生の旨・経過時間・最後に完了したステップ〕）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked = テスト論理上のブロック・タイムアウトによるハングを含む）。
+SKILL.md「実行フロー」（ケースタイムアウト〔既定 120 秒〕超過は当該ケースを blocked + reason で記録し次ケースへ進む）、`${PACKAGE_DIR}/references/execution-policy.md` 8 章（タイムアウト: 超過は blocked + reason〔タイムアウト発生の旨・経過時間・最後に完了したステップ〕）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked = テスト論理上のブロック・タイムアウトによるハングを含む）。
 
 ## 期待動作
 

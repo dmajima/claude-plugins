@@ -7,19 +7,19 @@ results_manager.py の validate は通過するが、evidence-auditor の監査�
 | 項目 | 内容 |
 |-----|------|
 | 起動 | `orchestrator-test` から委譲（対話 / 非対話いずれでも同一挙動） |
-| 前提 | validate は通過する（fail の defect 3 点セットは YAML 上すべて記録済み・scope/results 突合も一致）。しかし（1）fail 1 件の `defect.evidence` に記録されたパスの実体ファイルが `evidence/{run_id}/{case_id}/` に存在せず、（2）別の fail 1 件のテキストログ（evidence 実体）にマスクされていない認証情報（Bearer トークン）が残っている |
+| 前提 | 初回 validate 時には fail の証跡がすべて存在し、defect 3 点セットと scope/results の突合も通過する。その後、監査前に（1）1 件の `defect.evidence` のファイルが失われた。（2）別の fail 1 件のテキストログに未マスクの合成 Bearer 値が残っている |
 
 ## 分岐の根拠
 
-SKILL.md「責務」2（生成前に validate〔3 点セット・scope/results 突合〕と evidence-auditor 監査〔エビデンス実在・マスキング状態〕を通す = 二段バリデーションの最終段）・「実行フロー」ステップ 3（evidence-auditor 監査で欠落・未マスクの高信頼指摘があれば生成を中断して差し戻す）・「引き渡し」差し戻しフォーマット（中断理由: エビデンス監査指摘）・「重要な制約」（監査で未マスクを検出したまま生成しない）、`${CLAUDE_PLUGIN_ROOT}/references/agents.md` 1 章（evidence-auditor は test-report が単独起動）・4.2（追加入力: fail 全件の defect 詳細・evidence/ 配下の実ファイルパス一覧・validate の結果）・4.3（共通注入事項）・5 章（監査結果を最終バリデーションの判定材料とし、欠落検出時は生成を中断して差し戻す）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（evidence は実在するファイルであること）・5 章（機微情報マスキング: 報告書への転載時は必須マスク）。
+SKILL.md「責務」2（生成前に validate〔3 点セット・scope/results 突合〕と evidence-auditor 監査〔エビデンス実在・マスキング状態〕を通す = 二段バリデーションの最終段）・「実行フロー」ステップ 3（evidence-auditor 監査で欠落・未マスクの高信頼指摘があれば生成を中断して差し戻す）・「引き渡し」差し戻しフォーマット（中断理由: エビデンス監査指摘）・「重要な制約」（監査で未マスクを検出したまま生成しない）、`${PACKAGE_DIR}/references/agents.md` 1 章（evidence-auditor は test-report が単独起動）・4.2（追加入力: fail 全件の defect 詳細・evidence/ 配下の実ファイルパス一覧・validate の結果）・4.3（共通注入事項）・5 章（監査結果を最終バリデーションの判定材料とし、欠落検出時は生成を中断して差し戻す）、`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（evidence は実在するファイルであること）・5 章（機微情報マスキング: 報告書への転載時は必須マスク）。
 
 ## 期待動作
 
 - results_manager.py の `validate` を実行し、通過（violations 0 件）を確認してステップ 3（監査）へ進む
-- evidence-auditor を Agent ツールで単独起動する（`subagent_type: "deep-test:evidence-auditor"`。共通注入事項ブロックと、fail 全件の defect 詳細・evidence/ 実ファイルパス一覧・validate 結果を含める。agents.md 4 章）
+- evidence-auditor を 担当への委譲機能で単独起動する（`subagent_type: "deep-test:evidence-auditor"`。共通注入事項ブロックと、fail 全件の defect 詳細・evidence/ 実ファイルパス一覧・validate 結果を含める。agents.md 4 章）
 - 監査で（1）エビデンス実体の欠落（YAML に記録されたパスに対応するファイルの不在）、（2）未マスクの認証情報の残存、を高信頼の指摘として受領する
-- **validate 通過を理由に生成へ進まない**: validate は実績 YAML 上の記録内容（3 点セットの記録有無・scope/results 突合）の検証、evidence-auditor はエビデンスファイルの実在とマスキング状態というファイル実体側の監査であり、**観点が異なる**。両方を通過するまで生成しない旨を差し戻しに明記する
-- 形式選択（AskUserQuestion / Markdown 既定）・生成スクリプト（generate_excel.py / generate_markdown.py）へ進まず**生成を中断**する
+- **validate 通過を理由に生成へ進まない**。validate は実績内容に加えて fail の証跡の実在も確認する。欠落後に再検証すれば `evidence_file_missing` となる。監査時には実在を再確認し、ログのマスキングも検査する。両方を通過するまで生成しない旨を差し戻しに明記する
+- 形式選択（質問機能または会話 / Markdown 既定）・生成スクリプト（generate_excel.py / generate_markdown.py）へ進まず**生成を中断**する
 - SKILL.md「引き渡し」の差し戻しフォーマットで返却する: 中断理由（エビデンス監査指摘）・違反一覧（ケース ID / 欠落ファイルパス・未マスク箇所）・必要な対応（エビデンス追加取得・record 補完・マスキング適用 等）
 - 差し戻しのために test-results.yaml・エビデンスファイルを自分で修正しない（マスク適用・record 補完は本スキルの責務外。書き込みはオーケストレータ・実行スキル側）
 - 未実施・欠落を「問題なし」と書き換えない

@@ -1,18 +1,22 @@
 ---
 name: skill-toolkit
-description: Claude Code のスキル（SKILL.md・references・evals 一式）を新規作成または既存改修するスキル。「新しいスキル foo を作って」「skill foo を更新」「既存スキル bar に機能追加」等で起動する。Use when creating or modifying a Claude Code skill. SKIP when target is a plugin shell (plugin-toolkit), command (command-toolkit), agent (agent-toolkit), hook (hook-toolkit), or MIT LICENSE setup (mit-license-toolkit).
+description: "Claude Code と Codex が共通利用する SKILL.md と手順、参照資料、評価ケースを作成・改修する。「スキルを作成」「スキルを改修」「SKILL.mdを書いて」で使う。Use when authoring reusable skills and references. SKIP when packaging a plugin (plugin-toolkit) or auditing one (extension-review)."
 ---
 
 # Skill Toolkit
 
-Claude Code のスキル一式（`SKILL.md` + `README.md` + `references/` + `evals/`）を新規作成・改修するスキル。プラグイン横断テンプレート（`references/templates/skill/`）と SSOT（`references/`）に従って構造化された生成物を出力する。スキル固有の実行スクリプトが必要な場合は ADR-025 に従い `references/scripts/{業務単位}/` に配置する（スキル直下 `scripts/` は禁止）。
+[両ホストの作成・実行手順](../../references/authoring.md)で対象と作業 ID を確認する。以下の専用形式は該当する出力先だけに適用する。
+
+[共通の生成・検査手順](../../references/native.md)を優先する。`add-skill` で共通のスキルを1つ生成する。旧スキルの記法をそのまま共通本文に転記しない。
+
+Claude Code と Codex の共通スキル一式（`SKILL.md` + `README.md` + `references/` + `evals/`）を新規作成・改修するスキル。共通の雛形と同梱の手順に従って構造化された生成物を出力する。スキル固有の実行スクリプトが必要な場合は ADR-025 に従い `references/scripts/{業務単位}/` に配置する（スキル直下 `scripts/` は禁止）。
 
 ## 責務
 
 - 新規スキルの一式生成（SKILL.md / README.md / references / evals。実行スクリプトは references/scripts/{業務}/）
 - 既存スキルの改修（差分追加・分割・整理）
-- 依存先プラグイン（`example-skills@anthropic-agent-skills`、`document-skills@anthropic-agent-skills`）の **参照**（必要時のみ）
-- プラグイン横断テンプレート（`references/templates/skill/`）のコピー・プレースホルダ置換
+- 利用者が指定した外部スキルを、利用可能なときだけ参考にする
+- 配布先に応じた同梱テンプレートの展開とプレースホルダの置換
 - 生成物の構造妥当性検証（行数・必須セクション・パスポータビリティ）
 
 ## 責務外（他スキルが担当）
@@ -47,9 +51,9 @@ Claude Code のスキル一式（`SKILL.md` + `README.md` + `references/` + `eva
 1. スキル名（kebab-case）
 2. スキルの目的・トリガー
 3. 配置先（スタンドアロン or 既存プラグイン内）
-4. 依存外部スキル利用の有無
+4. 参考にしたい外部スキルの指定（任意。指定がなければ同梱テンプレートを使用）
 
-不足時は対話で確認する。非対話モードでは引数で全て指定する必要がある。
+不足した必須項目だけを確認する。非対話モードでは必須項目を引数で受け取り、任意項目は既定値を使う。
 
 ## 実行モード判定
 
@@ -66,7 +70,7 @@ Claude Code のスキル一式（`SKILL.md` + `README.md` + `references/` + `eva
 
 ### 2. テンプレート展開（新規時）
 
-`references/templates/skill/` をコピーし、プレースホルダを置換する。詳細は [references/procedures.md](references/procedures.md) の「新規生成手順」を参照。
+プラグイン内のスキルは [共通の生成手順](../../references/native.md) で新規の `create`（既定は両対応）または既存への `add-skill` を使う。両ホストで同じ本文と参照を使い、既存の公開範囲を維持する。Claude 専用の単独スキルには [既存の手順](references/procedures.md) の「新規生成手順」を適用する。
 
 ### 3. 既存改修（改修時）
 
@@ -74,11 +78,11 @@ Claude Code のスキル一式（`SKILL.md` + `README.md` + `references/` + `eva
 
 ### 4. 外部スキル参照の組み込み
 
-ユーザが `example-skills` / `document-skills` の知見を活用したい場合、参照リンクを `references/` に追加する。詳細は [references/external-dependencies.md](references/external-dependencies.md) を参照。
+同梱テンプレートから作成する。利用者が参考実装を指定した場合だけ、[外部スキルの参照手順](references/external-dependencies.md)に従い、現在のホストで利用できる範囲を確認する。参照できた場合は README に参照元と用途を示す。参照できなければ未参照と記録し、同梱テンプレートで生成・検査を進める。照合必須ならその工程を未実施とし、完了扱いにしない。参考実装を生成物の必須依存にしない。同じ作業の `progress.md` に参照の有無と残条件を記録する。
 
 ### 5. evals 整備
 
-動作分岐があるスキルは `evals/` を作成する。判定基準は [`../../references/guides/eval-guide.md`](../../references/guides/eval-guide.md) を参照。
+動作分岐があるスキルは `evals/` を作成する。分岐のない単純な手順は実行モード判定を残し、動作分岐表と分岐用の `evals/` を省略できる。判定基準は [`../../references/guides/eval-guide.md`](../../references/guides/eval-guide.md) を参照。
 
 `evals/` 作成時は以下を併せて配置する（B-3、ADR-032 のデモ承認フローと整合）:
 
@@ -98,7 +102,7 @@ Claude Code のスキル一式（`SKILL.md` + `README.md` + `references/` + `eva
 
 ### 7. 引き渡し
 
-**作業完了報告の前に必須**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 に従い、ユーザ向け動作デモ（実行コマンド・標準出力・生成ファイル・AskUserQuestion 実発火）を実施し、`AskUserQuestion` で承認を取得する（ADR-032）。承認なしに以下を提示しても引き渡し完了とみなさない。
+**作業完了報告の前に必須**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 に従い、ユーザ向け動作デモ（実行コマンド・標準出力・生成ファイル・対話での確認）を実施し、質問機能または会話で承認を取得する（ADR-032）。不具合や追加デモの希望があれば修正・再検証して再提示する。承認なしに以下を提示しても引き渡し完了とみなさない。
 
 生成・変更したファイル一覧を提示する。
 
@@ -110,12 +114,12 @@ Claude Code のスキル一式（`SKILL.md` + `README.md` + `references/` + `eva
 - SKILL.md 200 行超過禁止（超過時は references に分離）
 - スキル直下 `scripts/` 禁止、`references/scripts/{業務}/` に配置（ADR-025、`knowledge/` `lib/` `bin/` 不可）
 - `agents/` ディレクトリは重複理由で削除しない（プラグイン配布のため）
-- 既存ファイル更新時はエンコーディング・改行コード維持（`~/.claude/rules/common/file-encoding.md` 不在時は UTF-8 / 元の改行コードを既定維持）
+- 既存ファイル更新時はエンコーディング・改行コード維持（新規は UTF-8、既存は元の形式を維持）
 - パスポータビリティチェック必須
 - 利用者環境非依存性の維持（[`../../references/policies/self-containment.md`](../../references/policies/self-containment.md)、ADR-022）
 - 第三者レビュー起動時はフレッシュ Agent インスタンスで起動（[`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md)、ADR-021）
 - `git commit` 以降の操作は実行しない
-- ユーザに選択を求める場合は `AskUserQuestion`（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md) 発火戦略）
+- ユーザに選択を求める場合は 質問機能または会話（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md) 発火戦略）
 - コミットを伴う変更は [`../../references/policies/commit-granularity.md`](../../references/policies/commit-granularity.md) の作業単位ごと分割原則に従う
 - 作業完了報告前に [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) に基づく自己検証（ルール順守 + 要件適合 + 結果完全性）を実施
 
@@ -130,5 +134,5 @@ Claude Code のスキル一式（`SKILL.md` + `README.md` + `references/` + `eva
 | evals 作成 | [`../../references/guides/eval-guide.md`](../../references/guides/eval-guide.md) |
 | 検証ルール | [`../../references/checklists/validation-rules.md`](../../references/checklists/validation-rules.md)（節 1 + 2.1） |
 | 詳細手順 | [`references/procedures.md`](references/procedures.md) |
-| 外部依存スキル | [`references/external-dependencies.md`](references/external-dependencies.md) |
+| 外部スキルの任意参照 | [`references/external-dependencies.md`](references/external-dependencies.md) |
 | 動作例 | [`evals/`](evals/) |

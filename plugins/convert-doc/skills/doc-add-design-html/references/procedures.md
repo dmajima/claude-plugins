@@ -17,9 +17,9 @@
 
 ## 2. ベースの読み込み
 
-- デフォルト CSS: `${CLAUDE_PLUGIN_ROOT}/assets/css/template.css`（全セクション構成のリファレンス）
+- デフォルト CSS: `$PLUGIN/assets/css/template.css`（全セクション構成のリファレンス）
 - 契約リスト: [`css-contract.md`](css-contract.md)（REQUIRED セレクタの全リスト）
-- HTML ペア生成時のみ: `${CLAUDE_PLUGIN_ROOT}/assets/html/template.html`
+- HTML ペア生成時のみ: `$PLUGIN/assets/html/template.html`
 
 ## 3. CSS の生成
 
@@ -46,16 +46,16 @@
 ## 4. 機械検証
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-html/validate_css.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/add-design-html/validate_css.py" \
   "$SESSION_DIR/workspace/<design-name>.css"
 ```
 
 HTML ペアがある場合は追加で:
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-html/validate_html.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/add-design-html/validate_html.py" \
   "$SESSION_DIR/workspace/<design-name>.html"
 ```
 
@@ -68,11 +68,11 @@ HTML ペアがある場合は追加で:
 サンプル MD を `workspace/` に用意し、実変換する。
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-html/convert.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/convert-html/convert.py" \
   "$SESSION_DIR/workspace/sample.md" \
   "$SESSION_DIR/workspace/sample-<design-name>.html" \
-  --css-template "$SESSION_DIR/workspace/<design-name>.css"
+  --offline --no-clobber --css-template "$SESSION_DIR/workspace/<design-name>.css"
 ```
 
 HTML ペアがある場合は `--html-template "$SESSION_DIR/workspace/<design-name>.html"` も付与する。
@@ -89,7 +89,7 @@ HTML ペアがある場合は `--html-template "$SESSION_DIR/workspace/<design-n
 | 開発モード | `<repo_root>/plugins/convert-doc/assets/css/<design-name>.css` | `<repo_root>/plugins/convert-doc/assets/html/<design-name>.html` |
 | 利用者モード | `<designs>/css/<design-name>.css` | `<designs>/html/<design-name>.html` |
 
-- 配置先ディレクトリが無ければ作成する
+- 配置先の実パスと Git 境界を確認し、承認済みの配置先ディレクトリが無ければ作成する。旧資産を自動移行しない
 - 判定結果と配置先パスをユーザーに提示し、承認を得てからコピーする（対話モード時）
 - 同名ファイルが既にある場合は無確認で上書きしない
 

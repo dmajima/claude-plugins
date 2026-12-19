@@ -4,7 +4,7 @@
 # credentials-manager の PreToolUse フック（preempt_credentials_check.sh）が使う、認証情報系ファイルの判定。
 # ファイル系ツールのパス・シェルのコマンド中のトークン・Grep / Glob のパターンで共通に使う。
 # source して使う（単体では実行しない）。回帰テストから関数を直接呼べるよう、フック本体から分けている。
-# 通知文に入れる名前の無害化（cred_display_name）は lib/credential_patterns.sh にあるため、先にそちらを読み込む。
+# ファイル名や検索パターンに秘密値を含むことがあるため、通知には分類だけを使う。
 
 # 認証情報系ファイルの判定。$1（パス、またはワイルドカードを含むパターン）が該当すれば、
 # 通知の理由文を CF_REASON に入れる（該当しなければ空）。
@@ -47,20 +47,17 @@ credential_file_reason() {
   # ワイルドカード（.env* / id_rsa* 等）は除いた形で名前を判定する
   local plain="${basename//\*/}"
   plain="${plain//\?/}"
-  # 理由文に入れる名前（48 文字まで・記号は _ に置き換える。lib/credential_patterns.sh の cred_display_name）
-  cred_display_name "$basename"
-  local shown=$CRED_SHOWN
 
   # .env / .env.* / .envrc（direnv）/ <名前>.env の判定 (example/sample/template/dist/test/spec は除外)
   if [[ "$plain" == ".env" || "$plain" == ".envrc" ]]; then
-    CF_REASON="環境変数定義ファイル ($shown) を操作"
+    CF_REASON="環境変数定義ファイルを操作"
     return 0
   fi
   if [[ "$plain" == .env.* ]]; then
     case "$plain" in
       .env.example|.env.sample|.env.template|.env.dist|.env.test|.env.spec) ;;
       *)
-        CF_REASON="環境変数定義ファイル ($shown) を操作"
+        CF_REASON="環境変数定義ファイルを操作"
         return 0
         ;;
     esac
@@ -70,7 +67,7 @@ credential_file_reason() {
     case "${plain%.env}" in
       *example|*sample|*template|*dist|*test|*spec|process|import.meta) ;;
       *)
-        CF_REASON="環境変数定義ファイル ($shown) を操作"
+        CF_REASON="環境変数定義ファイルを操作"
         return 0
         ;;
     esac
@@ -85,7 +82,7 @@ credential_file_reason() {
     serviceaccountkey.json|service-account.json|application_default_credentials.json|gcloud-credentials.json|access_tokens.db|\
     msal_token_cache.json|msal_token_cache.bin|accesstokens.json|\
     kubeconfig)
-      CF_REASON="認証情報を含む可能性が高いファイル ($shown) を操作"
+      CF_REASON="認証情報を含む可能性が高いファイルを操作"
       return 0
       ;;
   esac
@@ -94,14 +91,14 @@ credential_file_reason() {
   # シェルのトークンは空白で分かれるため、CLI\hosts.yml の形も対象にする）
   local gh_dir='(^|/)(gh|github cli|cli)$'
   if [[ ($plain == hosts.yml || $plain == hosts.yaml) && $lower == */* && ${lower%/*} =~ $gh_dir ]]; then
-    CF_REASON="GitHub CLI の認証ファイル ($shown) を操作"
+    CF_REASON="GitHub CLI の認証ファイルを操作"
     return 0
   fi
 
   # Terraform の state（リソースの秘密の値を平文で含む）
   case "$basename" in
     ?*.tfstate|?*.tfstate.backup)
-      CF_REASON="認証情報を含む可能性が高いファイル ($shown) を操作"
+      CF_REASON="認証情報を含む可能性が高いファイルを操作"
       return 0
       ;;
   esac
@@ -118,7 +115,7 @@ credential_file_reason() {
   if [[ -z $skip_ext ]]; then
     case "$basename" in
       ?*.pem|?*.key|?*.p12|?*.pfx|?*.jks|?*.keystore|?*.crt|?*.cer|?*.der|?*.asc|?*.gpg)
-        CF_REASON="秘密鍵 / 証明書らしい拡張子のファイル ($shown) を操作"
+        CF_REASON="秘密鍵 / 証明書らしい拡張子のファイルを操作"
         return 0
         ;;
     esac
@@ -308,8 +305,7 @@ credential_pattern_reason() {
       base=${base,,}
       base=${base##*/}
       if cred_glob_known_name "$base"; then
-        cred_display_name "$base"
-        CF_REASON="認証情報系ファイル（$CRED_KNOWN_HIT 等）に一致しうるパターン ($CRED_SHOWN) を指定"
+        CF_REASON="認証情報系ファイル（$CRED_KNOWN_HIT 等）に一致しうるパターンを指定"
         return 0
       fi
     done

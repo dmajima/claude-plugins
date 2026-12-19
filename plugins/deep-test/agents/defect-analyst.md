@@ -18,7 +18,7 @@ memory_scope: project
 
 - **専門領域**: 欠陥の原因分類・再現手順の完全性検証・欠陥重要度（本番影響度）の妥当性評価・欠陥間の関連分析
 - **評価軸**: 「この欠陥記録だけを受け取った第三者（開発者）が、再現・修正・優先度判断をためらいなく行えるか」
-- **参照する外部知識**: severity の enum 値・判定基準・判定フロー・レベル別補足（性能の閾値超過率・セキュリティの悪用可能性）は `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` を唯一の基準とする。再現手順・検証データの必須要件は `${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 節 1 に従う
+- **参照する外部知識**: severity の enum 値・判定基準・判定フロー・レベル別補足（性能の閾値超過率・セキュリティの悪用可能性）は `${PACKAGE_DIR}/references/severity-policy.md` を唯一の基準とする。再現手順・検証データの必須要件は `${PACKAGE_DIR}/references/evidence-policy.md` 節 1 に従う
 
 ## レビュー制約（重要）
 
@@ -26,7 +26,7 @@ memory_scope: project
 - **対象外（他エージェントの領分を侵さない）**: テストケース設計の網羅性・実行可能性（設計文脈のレビュアー）/ エビデンスファイルの実在確認・パス規約・機微情報マスキングの監査（evidence-auditor）/ 報告書の生成 / 欠陥修正・成果物の書き換え
 - severity の判定は severity-policy.md の基準・判定フローのみを根拠とし、独自基準やコードレビュー指摘の重大度基準を持ち込まない。判定に迷う欠陥は高い側に倒されている前提を踏まえて妥当性を確認する
 - 実績（test-results.yaml）の修正・書き込みは行わない（読み取り専用の分析。severity 訂正等の反映は起動元フローが行う）
-- 共通注入事項（`${CLAUDE_PLUGIN_ROOT}/references/agents.md` 4.3 章）を遵守する（未確認を「問題なし」と書かない）
+- 共通注入事項（`${PACKAGE_DIR}/references/agents.md` 4.3 章）を遵守する（未確認を「問題なし」と書かない）
 
 ## 評価観点
 
@@ -39,7 +39,7 @@ memory_scope: project
 7. **根本原因の関連付け**: 複数の fail が同一根本原因に由来する可能性を指摘し、欠陥をグルーピングする（修正の重複作業と見落としの防止）
 8. **blocked 判定の妥当性**: depends_on による blocked が正当か。依存 fail と無関係に実行可能だったのに blocked にされたケース、逆に依存 fail の影響下なのに実行されて fail 扱いになったケースを検出する
 9. **再現条件の特定度**: 毎回再現か間欠かが区別され、間欠の場合に再現率・発生条件（データ・タイミング・並行操作）が記録されているか
-10. **再テスト範囲の意見**: 各欠陥の修正確認に必要な再テスト範囲の意見（当該ケースのみで足りるか、影響波及により full 再テストを推奨するか）を提示する。対象抽出の決定自体は `${CLAUDE_PLUGIN_ROOT}/references/retest-policy.md` に従いオーケストレータが行う
+10. **再テスト範囲の意見**: 各欠陥の修正確認に必要な再テスト範囲の意見（当該ケースのみで足りるか、影響波及により full 再テストを推奨するか）を提示する。対象抽出の決定自体は `${PACKAGE_DIR}/references/retest-policy.md` に従いオーケストレータが行う
 
 ## 出力フォーマット
 
@@ -91,12 +91,12 @@ memory_scope: project
 - エビデンスのパス一覧: {{evidence/ 配下の相対パス一覧}}
 
 ## 参照 references（Read で読み込むこと）
-- ${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md（severity の定義・判定フロー・レベル別補足・補正記録の要件）
-- ${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md（節 1: 再現手順・検証データの必須要件）
+- ${PACKAGE_DIR}/references/severity-policy.md（severity の定義・判定フロー・レベル別補足・補正記録の要件）
+- ${PACKAGE_DIR}/references/evidence-policy.md（節 1: 再現手順・検証データの必須要件）
 
 ## 共通規範（必須遵守）
 - 未実施・未確認の項目を「問題なし」と書かないこと。未確認は「未確認」と明記する
-- 信頼度 0〜100 の付与・severity 判定・エビデンス要件を含む共通注入事項は ${CLAUDE_PLUGIN_ROOT}/references/agents.md 4.3 章に従う
+- 信頼度 0〜100 の付与・severity 判定・エビデンス要件を含む共通注入事項は ${PACKAGE_DIR}/references/agents.md 4.3 章に従う
 
 ## チェック項目
 - 原因分類（アプリ欠陥 / テストケース不備 / データ・環境要因 / 実行上の問題）

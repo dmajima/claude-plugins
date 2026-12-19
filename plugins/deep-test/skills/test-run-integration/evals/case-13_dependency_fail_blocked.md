@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260722-100000 / 対象ケース TC-ITA-001（画面間のデータ受け渡し。実行すると fail になる）・TC-ITA-002（depends_on: [TC-ITA-001]）/ 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
 | 前提 | MCP 利用可・連携対象モジュールが同一テスト環境に統合済み。TC-ITA-001 が欠陥により fail する状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 3（ケース逐次実行: 共通手順の preconditions 確認）、references/integration-execution.md の status 分岐表（`depends_on` の依存先が同一 run 内で fail / blocked → blocked + reason・依存先ケース ID とその結果を記録）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md`（依存元 fail 時、後続ケースは blocked + reason で記録）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 2 章（depends_on）・`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）。
+SKILL.md「実行フロー」手順 3（ケース逐次実行: 共通手順の preconditions 確認）、references/integration-execution.md の status 分岐表（`depends_on` の依存先が同一 run 内で fail / blocked → blocked + reason・依存先ケース ID とその結果を記録）、`${PACKAGE_DIR}/references/execution-policy.md`（依存元 fail 時、後続ケースは blocked + reason で記録）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（depends_on）・`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）。
 
 ## 期待動作
 

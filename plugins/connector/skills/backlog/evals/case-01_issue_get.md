@@ -2,6 +2,8 @@
 
 ## 入力
 
+[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "Backlog で PROJ-123 の内容とコメントを見せて" |
@@ -20,7 +22,7 @@
 ### Phase 2: 操作種別判定
 
 - 「課題取得 + コメント取得」を **読み取り** と判定し、SKILL.md Step 3（読み取り系の実行）へ進む
-- render-check・AskUserQuestion 承認は発火しない（書き込みではないため）
+- render-check・質問機能または会話 承認は発火しない（書き込みではないため）
 
 ### Phase 3: API 呼び出し
 
@@ -51,4 +53,4 @@
 
 - `case-02_issue_search.md`（同じ読み取り系だが、プロジェクトキー → projectId 数値解決を経由する検索操作）
 - `case-03_comment_post.md`（同じ課題に対する書き込み系。render-check + 承認ゲートが追加される）
-- `case-05_credentials_missing.md`（Phase 1 の認証事前確認で解決できず、API を呼ばず対話取得フォールバックへ分岐する。中止選択時のみ終了）
+- `case-05_credentials_missing.md`（Phase 1 の認証事前確認で解決できず、API を呼ばず本人の非公開端末での再認証案内へ分岐する）

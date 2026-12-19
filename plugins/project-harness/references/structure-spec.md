@@ -1,6 +1,6 @@
-# .claude ハーネス構成仕様（SSOT）
+# .agent ハーネス構成仕様（SSOT）
 
-`project-harness` プラグインが対象プロジェクトに構築・維持する `.claude` フォルダ構成の単一情報源。
+`project-harness` プラグインが対象プロジェクトに構築・維持する `.agent` フォルダ構成の単一情報源。
 `harness-init` / `harness-update` の両スキルはこの仕様に従って生成・更新を行う。
 ドキュメントの書き方・索引維持・検証の共通規則は [authoring-spec.md](authoring-spec.md)、同期の仕組みは [sync-spec.md](sync-spec.md) が保有する。
 
@@ -10,7 +10,7 @@ AI エージェントが対象プロジェクトで自律的・正確に働く�
 
 | 要素 | 役割 | 対応フォルダ |
 |------|------|-------------|
-| 地図 | プロジェクトの全体像・どこに何があるか | `CLAUDE.md` / `architecture/` / `specs/` / `flows/` |
+| 地図 | プロジェクトの全体像・どこに何があるか | `project.md` / `architecture/` / `specs/` / `flows/` |
 | 検証手段 | 変更を自己検証するコマンド・手順 | `environments/` |
 | ルール | 出力をプロジェクト標準に揃える規約 | `conventions/` |
 | 判断履歴 | 既存判断の背景・用語の統一 | `decisions/` / `glossary.md` |
@@ -20,35 +20,36 @@ AI エージェントが対象プロジェクトで自律的・正確に働く�
 
 ```text
 <target-repo>/
-├── CLAUDE.md                  # ハーネス入口（節 4.1。既存があれば整理、無ければ最小スタブを作成）
-└── .claude/
-    ├── CLAUDE.md              # プロジェクト概要・技術スタック（常時読込・簡潔に保つ）
+├── AGENTS.md                  # Codex の入口。選択時のみ
+├── CLAUDE.md                  # Claude Code の入口。選択時のみ
+└── .agent/
+    ├── project.md              # プロジェクト概要・技術スタック（常時読込・簡潔に保つ）
     └── references/
-        ├── CLAUDE.md          # references/ 直下の一覧・用途・ドキュメント整理ルール
+        ├── README.md          # references/ 直下の一覧・用途・ドキュメント整理ルール
         ├── .sync-state.json   # 同期状態（sync-spec.md 参照）
         ├── requirements/      # 任意（節 2.1）。spec-first 運用時に harness-define が生成
-        │   ├── CLAUDE.md      # 配下ファイルの一覧・用途
+        │   ├── README.md      # 配下ファイルの一覧・用途
         │   └── *.md           # 要件定義書
         ├── specs/
-        │   ├── CLAUDE.md      # 配下ファイルの一覧・用途
+        │   ├── README.md      # 配下ファイルの一覧・用途
         │   └── *.md           # 仕様設計書
         ├── system-designs/
-        │   ├── CLAUDE.md
+        │   ├── README.md
         │   └── *.md           # 詳細設計書
         ├── flows/
-        │   ├── CLAUDE.md
+        │   ├── README.md
         │   └── *.md           # 画面位置・アクセス手順
         ├── environments/
-        │   ├── CLAUDE.md
+        │   ├── README.md
         │   └── *.md           # ビルド・テスト・起動・検証コマンド
         ├── conventions/
-        │   ├── CLAUDE.md
+        │   ├── README.md
         │   └── *.md           # コーディング規約・命名・配置・コミット/PR 規約
         ├── architecture/
-        │   ├── CLAUDE.md
+        │   ├── README.md
         │   └── *.md           # システム構成・モジュール依存・データモデル
         ├── decisions/
-        │   ├── CLAUDE.md
+        │   ├── README.md
         │   └── ADR-NNN_*.md   # 設計判断記録
         └── glossary.md        # ドメイン用語集（単一ファイル）
 ```
@@ -74,50 +75,35 @@ AI エージェントが対象プロジェクトで自律的・正確に働く�
 | `decisions/` | ADR（Architecture Decision Record）。採用した技術・構造の背景と理由 | 判断 1 件 = 1 ファイル（`ADR-NNN_<slug>.md`、NNN は 001 からの連番） |
 | `glossary.md` | ドメイン用語・ユビキタス言語の定義 | 単一ファイル |
 
-## 4. CLAUDE.md 階層索引規則（段階的開示）
+## 4. README.md 階層索引規則（段階的開示）
 
 コンテキスト効率のため、情報は「常時読込される最小限の入口 → 必要時に辿る詳細」の階層で整理する。
 
 | ファイル | 記載内容 | 制約 |
 |---------|---------|------|
-| `.claude/CLAUDE.md` | プロジェクト概要・技術スタック・主要コマンド要約・`references/` への案内 | 常時読込される入口のため **100 行以内** を目安に簡潔に保つ。詳細は書かず `references/` へ誘導する |
-| `references/CLAUDE.md` | フォルダ一覧・用途・ドキュメント整理ルール（どの情報をどこに置くか） | フォルダ単位の案内に留め、個別ファイルには踏み込まない |
-| 各サブフォルダの `CLAUDE.md` | 配下ファイルの一覧・用途の表 | ファイル実体と一覧の一致を常に維持（[authoring-spec.md](authoring-spec.md) 節 3） |
+| `.agent/project.md` | プロジェクト概要・技術スタック・主要コマンド要約・`references/` への案内 | 常時読込される入口のため **100 行以内** を目安に簡潔に保つ。詳細は書かず `references/` へ誘導する |
+| `references/README.md` | フォルダ一覧・用途・ドキュメント整理ルール（どの情報をどこに置くか） | フォルダ単位の案内に留め、個別ファイルには踏み込まない |
+| 各サブフォルダの `README.md` | 配下ファイルの一覧・用途の表 | ファイル実体と一覧の一致を常に維持（[authoring-spec.md](authoring-spec.md) 節 3） |
 
-### 4.1 ルート CLAUDE.md からの到達保証（必須）
+### 4.1 ルートの入口からの到達保証（選択ホストのみ）
 
-`.claude/CLAUDE.md` が読み込まれるかは利用者の Claude Code 設定・バージョンに依存しうるため、
-**リポジトリルートの `CLAUDE.md` から import 記法で明示的に参照** して到達性を保証する。
+ホストごとに、対象ルートにある入口から同じ `.agent/project.md` へ案内する。共通索引や個人設定の自動読込に依存しない。選択しなかった入口には触れない。
 
-| 状況 | 動作 |
-|------|------|
-| ルート `CLAUDE.md` が無い | 以下の最小スタブを新規作成する（ユーザ承認のうえ実施） |
-| ルート `CLAUDE.md` が既存 | 既存内容を残したまま、先頭または末尾に import 行 1 行を追記する（ユーザ承認のうえ実施） |
+| `--host` | 入口 | 必要な参照 |
+|---|---|---|
+| `codex` | `AGENTS.md` | ルートからの相対パス `.agent/project.md` への Markdown リンクを読み始めの案内に含める |
+| `claude` | `CLAUDE.md` | `@.agent/project.md` を独立した行に記す |
+| `both` | 上記の両方 | 同じ索引を参照する。明示的な両対応の依頼時に限る |
 
-最小スタブの内容:
-
-```markdown
-# <project-name>
-
-プロジェクトの概要・技術スタック・ドキュメント体系は `.claude/CLAUDE.md` を参照する。
-
-@.claude/CLAUDE.md
-```
-
-| 規則 | 内容 |
-|------|------|
-| 参照方法 | `@.claude/CLAUDE.md` の import 記法を使う |
-| 禁止 | 「詳細は .claude/CLAUDE.md を参照」等の **散文だけのポインタ**（読み込みが保証されない） |
-| 既存内容の扱い | 既存の記述を削除・要約しない（追記のみ。整理が必要な場合は個別にユーザ承認を得る） |
+変更が承認範囲に含まれる場合だけ、新規作成または既存の本文を保った追記を行う。既に正しい参照がある場合は重複させない。
 
 ### 4.2 他ツール・他プラグインとの相互運用
 
-`.claude/references/conventions/` 等のハーネス配下ドキュメントは、リポジトリルートの `CLAUDE.md` のみを走査する外部ツールからは参照されない。
-主要な規約・技術スタックの要約は `.claude/CLAUDE.md` に残し、節 4.1 の import で入口から到達できる状態を維持する。
+規約・技術スタックの要約は `.agent/project.md` に残し、`.agent/references/README.md` から `conventions/README.md` など各索引に辿れることを確認する。
 
 ## 5. frontmatter 規則
 
-`references/` 配下の各ドキュメント（`CLAUDE.md` と `.sync-state.json` を除く）は、先頭に以下の frontmatter を持つ。
+`references/` 配下の各ドキュメント（`README.md` と `.sync-state.json` を除く）は、先頭に以下の frontmatter を持つ。
 
 ```yaml
 ---
@@ -207,8 +193,8 @@ spec-first 運用（実装より先に仕様を書く）のために、frontmatt
 
 | 扱い | 動作 |
 |------|------|
-| 削除 | ファイルを削除し、所属フォルダの `CLAUDE.md` 索引から該当行を除去する |
-| アーカイブ | 所属フォルダ内の `archive/` サブフォルダへ移動し、frontmatter の `sources` を `[]` に変更する。索引 `CLAUDE.md` では通常一覧と分けた「アーカイブ」表に記載する |
+| 削除 | ファイルを削除し、所属フォルダの `README.md` 索引から該当行を除去する |
+| アーカイブ | 所属フォルダ内の `archive/` サブフォルダへ移動し、frontmatter の `sources` を `[]` に変更する。索引 `README.md` では通常一覧と分けた「アーカイブ」表に記載する |
 | 保持 | 現状のまま残す（歴史的経緯の参照価値がある場合）。索引の内容説明に「対応ソース削除済み」と注記する |
 
 `archive/` 配下のドキュメントは `harness-update` の差分照合対象から除外される（`sources: []` のため）。
@@ -218,10 +204,9 @@ spec-first 運用（実装より先に仕様を書く）のために、frontmatt
 
 | 状況 | 動作 |
 |------|------|
-| リポジトリルートに `CLAUDE.md` が既存 | 内容を `.claude/CLAUDE.md` と `references/` 配下へ取り込み、ルート側には節 4.1 の import 行を追記する（既存記述の削除・要約はユーザ承認時のみ） |
-| リポジトリルートに `CLAUDE.md` が無い | 節 4.1 の最小スタブをユーザ承認のうえ作成する |
+| 選択したルート入口 | 節 4.1 に従って既存の記述を保持し、共通索引への参照を追加する |
 | `docs/` 等の既存ドキュメントが存在 | 取り込み候補としてユーザに提示。取り込む場合も **元ファイルは変更しない**（コピー・要約のみ） |
-| `.claude/references/` が既存 | `harness-init` は再構築確認（保持マージ / 退避 / 破棄）、`harness-update` は節 9 の仕様バージョン照合で不足構成を補完する |
+| `.agent/references/` が既存 | `harness-init` は再構築確認（保持マージ / 退避 / 破棄）、`harness-update` は節 9 の仕様バージョン照合で不足構成を補完する |
 
 ## 8. 大規模・モノレポ対応
 
@@ -229,25 +214,25 @@ spec-first 運用（実装より先に仕様を書く）のために、frontmatt
 
 ```text
 references/specs/
-├── CLAUDE.md              # パッケージ一覧（この階層ではパッケージ単位の案内に留める）
+├── README.md              # パッケージ一覧（この階層ではパッケージ単位の案内に留める）
 ├── <package-a>/
-│   ├── CLAUDE.md          # 配下ファイルの一覧・用途
+│   ├── README.md          # 配下ファイルの一覧・用途
 │   └── *.md
 └── <package-b>/
-    ├── CLAUDE.md
+    ├── README.md
     └── *.md
 ```
 
 | 規則 | 内容 |
 |------|------|
 | 深さ | サブ名前空間は **1 階層まで**（`specs/<package>/<feature>.md`）。2 階層以上は作らない |
-| 索引 | 親 `CLAUDE.md` はパッケージ一覧、各パッケージの `CLAUDE.md` がファイル一覧を持つ 2 段構成 |
+| 索引 | 親 `README.md` はパッケージ一覧、各パッケージの `README.md` がファイル一覧を持つ 2 段構成 |
 | 適用単位 | フォルダごとに独立して判断してよい（`specs/` のみ階層化し `architecture/` は平坦、も可） |
-| `.claude/CLAUDE.md` | モノレポではパッケージ一覧と各パッケージの技術スタック要約に絞り、100 行以内を維持する |
+| `.agent/project.md` | モノレポではパッケージ一覧と各パッケージの技術スタック要約に絞り、100 行以内を維持する |
 
 ## 9. 仕様バージョンと拡張手順
 
-`.sync-state.json` の `harness_spec_version`（[sync-spec.md](sync-spec.md) 節 1）が、そのハーネスがどの版の本仕様で構築されたかを示す。現行版は **1.2**。
+`.sync-state.json` の `harness_spec_version`（[sync-spec.md](sync-spec.md) 節 1）が、そのハーネスがどの版の本仕様で構築されたかを示す。現行版は **2.0**。
 
 `harness_spec_version` が指すのは **本ファイル（structure-spec.md）の版のみ** である。[authoring-spec.md](authoring-spec.md) / [sync-spec.md](sync-spec.md) はプラグイン側の実行時仕様であり生成物に構造として埋め込まれないため、版を持たない。
 
@@ -255,6 +240,7 @@ references/specs/
 
 | 版 | 追加内容 |
 |----|---------|
+| 2.0 | `.agent/project.md` と `.agent/references/` の階層別 README を正本にする。旧配置の自動移行は行わない |
 | 1.2 | frontmatter `status` フィールド（節 5.2）・`requirements/` フォルダ（節 2.1）・骨格生成順序の共通化（節 10）。**いずれも任意要素**（下記） |
 | 1.1 | アーカイブ規則・sources グロブ記法の明確化ほか |
 | 1.0 | 初版 |
@@ -287,18 +273,20 @@ references/specs/
 
 ハーネスの骨格（フォルダ・索引・入口・同期状態）を新規生成する際の順序と規則。`harness-init`（コード解析ベース）と `harness-define`（対話・資料ベース）の両スキルが共通で従う。**本節を共通規則とし、各スキルの `procedures.md` には生成内容（何をどの根拠で書くか）などスキル固有の手順のみを置く**（二重定義の禁止）。
 
+コミット済みの新規対象では、[共通手順](project.md) の `harness.mjs init --root "$ROOT" --host "$HOST"` を先にプレビューする。手順 7・8 の判断を先に済ませ、変更一式が承認範囲に入る場合のみ `--apply` で骨格を作る。以下は成果物の確認順序。既に生成されたファイルは内容を保持して補い、初期化を繰り返さない。コミット 0 件から始める `harness-define` のみ、初回コミットまで手順 6 を保留して手動で骨格を用意する。
+
 1. フォルダ作成: `references/{specs,system-designs,flows,environments,conventions,architecture,decisions}/`（必須構成。`requirements/` は spec-first 運用時のみ追加。節 2.1）
 2. 葉のドキュメント生成: [templates/](templates/) の雛形から生成し、`{...}` プレースホルダを全置換する
-3. 各フォルダの `CLAUDE.md` 索引生成（ファイル実体と一致させる）
-4. `references/CLAUDE.md` 生成
-5. `.claude/CLAUDE.md` 生成（100 行以内）
+3. 各フォルダの `README.md` 索引生成（ファイル実体と一致させる）
+4. `references/README.md` 生成
+5. `.agent/project.md` 生成（100 行以内）
 6. `.sync-state.json` 初期化（[sync-spec.md](sync-spec.md) 節 1。`harness_spec_version` は節 9 の現行版）
-7. gitignore 検査（2 段階。いずれも `.claude/` 外への書き込みのためユーザ承認必須・非対話モードでは報告のみ）:
-   - `git check-ignore -q .claude/CLAUDE.md` でハーネス本体が無視されていないか。無視されている場合は `!.claude/CLAUDE.md` / `!.claude/references/` の否定パターン追加を提案（拒否時は「ローカル専用ハーネスとなりチームで同期状態を共有できない」旨を報告に明記）
-   - `.claude/.local/` が `.gitignore` に含まれるか。含まれない場合は追記を提案
-8. ルート `CLAUDE.md` の到達性確保（節 4.1。ユーザ承認必須・非対話モードでは報告のみ）
+7. gitignore 検査（2 段階。いずれも `.agent/` 外への書き込みのためユーザ承認必須・非対話モードでは報告のみ）:
+   - `git check-ignore -q --no-index .agent/project.md` でハーネス本体が無視されていないか。無視されている場合は親の除外を解消し `/.agent/.local/` を維持する変更を提案（拒否時は「ローカル専用ハーネスとなりチームで同期状態を共有できない」旨を報告に明記）
+   - `/.agent/.local/` が `.gitignore` に含まれるか。含まれない場合は追記を提案。`git check-ignore --no-index` で実効ルールを確認し、`git ls-files -- .agent/.local/` が空でない場合は自動修正せず停止する
+8. 選択した入口の到達性確保（節 4.1。ユーザ承認必須・非対話モードでは報告のみ）
 
-部分的既存（一部フォルダ・ファイルが存在する）の場合、既存部分は保持して不足分のみ生成する（既存ファイルの上書きは個別にユーザ承認を得る）。
+部分的に構築された対象は自動初期化せず、既存の基準と記載を保全し、不足分を報告する。基準がなければ [同期仕様](sync-spec.md) 節 1 に従う。
 
 ## 11. 記載品質
 

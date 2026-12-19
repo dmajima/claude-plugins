@@ -1,6 +1,6 @@
 ---
 name: doc-convert-from-pptx
-description: PowerPoint (PPTX) を Markdown に変換するスキル。入力 PPTX → 出力 MD。「PPTX を Markdown に変換」「スライドを MD にして」「PowerPoint を読める形に」「設計書 PPTX を解析」「.pptx をテキスト化」等で起動。Use when converting PowerPoint to Markdown. SKIP when input is Markdown (use convert-pptx) or when output is HTML (convert-html) / PDF (convert-pdf).
+description: PowerPoint (PPTX) を Markdown に変換するスキル。入力 PPTX → 出力 MD。「PPTX を Markdown に変換」「スライドを MD にして」「PowerPoint を読める形に」「設計書 PPTX を解析」「.pptx をテキスト化」等で起動。Use when converting PowerPoint to Markdown. SKIP when exporting Markdown to slides (doc-convert-pptx), HTML (doc-convert-html) or PDF (doc-convert-pdf).
 ---
 
 # doc-convert-from-pptx スキル
@@ -9,7 +9,11 @@ PowerPoint (PPTX) を「機械抽出 + LLM 意味解釈」の 2 フェーズで 
 
 ## 設計方針
 
-Python で全 shape の構造データを完全抽出して JSON に dump し、Claude が文脈解釈して Markdown を生成する 2 段階構成。装飾フィルタリング・タイトル推定・Mermaid 化・要素並べ替えは Claude メインコンテキストの責務。詳細は [`references/design.md`](references/design.md) を参照。
+Python で全 shape の構造データを完全抽出して JSON に dump し、エージェントが文脈解釈して Markdown を生成する 2 段階構成。装飾フィルタリング・タイトル推定・Mermaid 化・要素並べ替えは担当エージェントの責務。詳細は [`references/design.md`](references/design.md) を参照。
+
+## 作業と再開
+
+開始時・再開時は[共通手順](../../references/workspace.md)で対象と Git 境界を確認し、同じ作業フォルダの `progress.md` を更新する。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
 
 ## 責務
 
@@ -25,9 +29,9 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
   - フォント最大サイズ・主要色・グレースケール判定
   - テーブル内容 / 画像リンク / コネクタ接続情報
 - スライド寸法・レイアウト名・スピーカーノート・テンプレ装飾候補テキスト（マスタ/レイアウト由来）を併記
-- **装飾フィルタは適用しない**（情報損失を回避し、Claude に判断を委ねる）
+- **装飾フィルタは適用しない**（情報損失を回避し、エージェントに判断を委ねる）
 
-### Phase 2: Claude による意味解釈（文脈ベース）
+### Phase 2: エージェントによる意味解釈（文脈ベース）
 
 - JSON を読み込み、以下を文脈判断:
   - スライドのタイトル/見出し/本文/装飾の役割推定
@@ -35,7 +39,7 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
   - フロー図・組織図・SmartArt の Mermaid 化
   - 視覚順（top → left）での要素整列
   - 関係性（コネクタ・グループ・並列レイアウト）の Markdown 構造への反映
-- 最終 Markdown を出力ファイルに Write
+- 最終 Markdown を出力ファイルに書き込む
 
 ## 責務外（他スキルが担当）
 
@@ -51,8 +55,8 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 ## トリガー条件
 
 - 「PPTX を Markdown に変換」「スライドを MD にして」「PowerPoint 資料を読める形にして」「設計書 PPTX を転記」等の自然言語依頼
-- `/convert-from-pptx` スラッシュコマンド
-- 他スキルからの `Skill(skill: "convert-doc:doc-convert-from-pptx", ...)` 呼び出し
+- Codex は `$convert-doc:doc-convert-from-pptx`、Claude Code は `/convert-doc:doc-convert-from-pptx` または `/convert-from-pptx`
+- 他スキルからの `doc-convert-from-pptx` の呼び出し
 
 このスキルを起動しないケース:
 
@@ -71,33 +75,32 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 |-----|-------|------|
 | 引数で入力 PPTX / 出力 MD / 全オプションが指定 / `--non-interactive` 相当 | 非対話 | 確認を求めずデフォルト値で進行 |
 | `--no-mermaid` / `--include-notes` / `--include-hidden` 等の指定 | カスタム | 指定オプションに従って処理 |
-| 上記以外（自然言語依頼） | 対話 | 不足パラメータを `AskUserQuestion` でユーザに確認 |
+| 上記以外（自然言語依頼） | 対話 | 不足パラメータを 対話 UI または会話でユーザーに確認 |
 
 ## サイズ別フロー選択
 
 | 規模 | 目安 | 推奨フロー | 詳細 |
 |------|------|-----------|------|
 | 小規模 | スライド数 30 以下 / JSON 1 MB 以下 | 単一 JSON 全読み込み（下記 2 フェーズ） | このページの「実行フロー（2 フェーズ）」 |
-| 中規模 | スライド数 30〜100 | per-slide JSON + compact view（メインで逐次 Read） | [`references/large-pptx-workflow.md`](references/large-pptx-workflow.md) 節 2 |
-| 大規模 | スライド数 100 超 | per-slide JSON + サブエージェント並列分担 | [`references/large-pptx-workflow.md`](references/large-pptx-workflow.md) 節 3 |
+| 中規模 | スライド数 30〜100 | per-slide JSON + compact view（メインで逐次読み取り） | [`references/large-pptx-workflow.md`](references/large-pptx-workflow.md) 節 2 |
+| 大規模 | スライド数 100 超 | per-slide JSON + 範囲別の逐次処理または並列分担 | [`references/large-pptx-workflow.md`](references/large-pptx-workflow.md) 節 3 |
 
 判断は **shape 数の総和** が支配的（密度の高いスライドが多いと中規模でも分割推奨）。`metadata.json` の `slides_index` で確認。
 
 ## 実行フロー（2 フェーズ・推奨）
 
-1. **ワークディレクトリ作成**（`.claude/.local/work/yyyyMMdd_nn_convert_from_pptx/{inputs,workspace}`）
-2. **venv 構築**（`workspace/.venv` 配下、`${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/setup_venv.sh`）
+1. **作業フォルダの作成または再開**（`.agent/.local/work/yyyyMMdd_nn_convert_from_pptx/{inputs,workspace}`）
+2. **venv 構築**（`workspace/.venv` 配下、`../../references/scripts/setup/setup_venv.sh`）
 3. **Phase 1: 構造化 JSON 抽出**
    ```bash
-   "$SESSION_DIR/workspace/.venv/Scripts/python.exe" \
-     "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-from-pptx/convert_from_pptx.py" \
-     "<入力 PPTX パス>" \
-     --structured-json "<セッション>/structured.json" \
-     --json-only \
-     [--include-notes] [--include-hidden]
+   "$PY" "$PLUGIN/references/scripts/convert-from-pptx/convert_from_pptx.py" \
+     "<入力 PPTX パス>" "$SESSION_DIR/<stem>.md" \
+     --workspace-root "$SESSION_DIR" \
+     --structured-json "$SESSION_DIR/workspace/structured.json" \
+     --json-only [--include-notes] [--include-hidden]
    ```
-4. **Phase 2: Claude による意味解釈**
-   - Claude メインコンテキストが `structured.json` を Read で読み込み
+4. **Phase 2: エージェントによる意味解釈**
+   - 担当エージェントが `workspace/structured.json` を読み込み
    - スライドごとに以下を判断:
      - タイトル shape の特定（最上部・横長・短文、または最大フォントサイズ）
      - 装飾要素の除外（FOOTER/SLIDE_NUMBER placeholder、`template_decoration_texts`、薄いグレー色、極小フォント、繰り返し短文）
@@ -105,21 +108,19 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
      - テーブルの GFM 変換（`table.rows`）
      - 画像の参照リンク追加（`image.markdown_link`）
      - 視覚順での要素並べ替え（`geometry.top_ratio` / `left_ratio`）
-   - 構造化された Markdown を出力ファイルに Write
+   - 構造化された Markdown を出力ファイルに書き込む
 5. **画像ファイル**は Phase 1 で `<basename>_images/` に既に抽出済み（Markdown から相対参照可能）
 6. **Phase 3: カバレッジ検証**
    ```bash
-   "$SESSION_DIR/workspace/.venv/Scripts/python.exe" \
-     "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-from-pptx/verify_md.py" \
-     "<入力 PPTX パス>" \
-     "<生成 MD パス>" \
-     --report "<セッション>/coverage_report.json" \
-     --threshold 0.85
+   "$PY" "$PLUGIN/references/scripts/convert-from-pptx/verify_md.py" \
+     "<入力 PPTX パス>" "<生成 MD パス>" \
+     --report "$SESSION_DIR/coverage_report.json" --threshold 0.85
    ```
    - Python が機械的にテキスト/テーブル/画像/コネクタのカバレッジを集計
-   - PASSED の場合は完了、FAILED の場合は Claude が `missing_texts` / `suspicious_md_phrases` を文脈分類し MD を修正 → 再検証ループ
+   - 抽出時に `--include-hidden` を指定した場合だけ検証にも同じ引数を加える。レポートは新規作成し、同じ入力と MD の前回レポートを更新するときだけ `--replace-report` を指定する。
+   - PASSED は機械検証の結果。合否にかかわらず [検証ガイド](references/validation.md) に従い、未転記の本文・表・画像、壊れた参照、重複と `suspicious_md_phrases` を原本と突き合わせる。誤った数値や原本にない事実を修正して再検証し、除外理由と判断結果を記録する。未確認の候補が残れば完了にしない。
    - 詳細: [`references/validation.md`](references/validation.md)
-7. **venv 削除**（同一セッション内で後続の Python タスクが無い場合に実施。ユーザーが保持を指示した場合は残す）
+7. **不要となった今回作成の venv のみ削除**（同一セッション内で後続の Python タスクが無い場合に実施。ユーザーが保持を指示した場合は残す）
 
 詳細な実行手順は [`references/procedures.md`](references/procedures.md)、環境構築は [`references/setup.md`](references/setup.md) を参照。
 
@@ -128,8 +129,8 @@ Python で全 shape の構造データを完全抽出して JSON に dump し、
 LLM 呼び出しが行えない自動処理コンテキストでは、従来通り Python 単独で Markdown を直接生成する:
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python.exe" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-from-pptx/convert_from_pptx.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/convert-from-pptx/convert_from_pptx.py" \
   "<入力 PPTX>" "<出力 MD>" [--include-notes]
 ```
 
@@ -137,15 +138,15 @@ LLM 呼び出しが行えない自動処理コンテキストでは、従来通�
 
 ## スライド → Markdown の対応規則
 
-Phase 2 で Claude が JSON を解釈する際の規則は [`references/design.md`](references/design.md) を参照。
+Phase 2 でエージェントが JSON を解釈する際の規則は [`references/design.md`](references/design.md) を参照。
 
 ## アセットの場所
 
-- 変換スクリプト: `${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-from-pptx/convert_from_pptx.py`
-- 検証スクリプト: `${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-from-pptx/verify_md.py`
-- venv セットアップ: `${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/setup_venv.sh`
-- venv 撤去: `${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/teardown_venv.sh`
-- 大規模 PPTX 等で Python ハング事象の懸念がある場合は、`run_via_job.sh`ラッパー経由で起動できる。Bash ツール経由なら Start-Job 二段構成は不要
+- 変換スクリプト: `../../references/scripts/convert-from-pptx/convert_from_pptx.py`
+- 検証スクリプト: `../../references/scripts/convert-from-pptx/verify_md.py`
+- venv セットアップ: `../../references/scripts/setup/setup_venv.sh`
+- venv 撤去: `../../references/scripts/setup/teardown_venv.sh`
+- 大規模 PPTX 等で Python ハング事象の懸念がある場合は、Windows の Bash から `run_via_job.sh` ラッパー経由で起動できる。Bash 経由なら Start-Job 二段構成は不要
 
 ## オプション
 
@@ -158,7 +159,7 @@ CLI オプションの一覧と選択ガイドは [`references/options.md`](refe
 - SmartArt は python-pptx が完全サポートしないため、`diagramData` 名前空間の XML を直接読み解く
 - フロー図の Mermaid 化は `connectors` 配列（`stCxn` / `endCxn`）を対象とする。手書きの矢印などコネクタ要素として登録されていない接続は検出できない
 - アニメーション・スライド遷移情報・スライドマスター上の純装飾は破棄する
-- Phase 2 で Claude が JSON を解釈する際、`template_decoration_texts` リストにあるテキストは装飾候補だが、本文として意図的に使われている可能性も考慮（誤除外を避けるため、本文ワードと完全一致するもののみ除外）
+- Phase 2 でエージェントが JSON を解釈する際、`template_decoration_texts` リストにあるテキストは装飾候補だが、本文として意図的に使われている可能性も考慮（誤除外を避けるため、本文ワードと完全一致するもののみ除外）
 
 ## 参照
 

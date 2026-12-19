@@ -4,11 +4,17 @@
 
 ## 入力
 
+外部操作は合成した応答だけを用いる。投稿・返信・状態変更の成功を検証する箇所では、対象と確定した内容ごとに今回の本人承認が得られた条件を再現する。承認がない場合は候補の報告に留める。
+
 | 項目 | 内容 |
 |-----|------|
-| 起動フレーズ | "CR-002 と CR-005 はスコープ外として了承、スレッド閉じて"（pr-review を `ack-scope-out=CR-002,CR-005` 相当で起動） |
+| 起動フレーズ | "CR-002 と CR-005 はスコープ外として了承、スレッド閉じて"（Azure DevOps、`ack-scope-out=CR-002,CR-005 auto-resolve=true` 相当で起動） |
 | モード | 対話 |
 | PR / マッピング状態 | PR が force-push で head_sha が書き換わっている。`finding-thread-map.json` は存在するが CR-005 のマッピングが欠落。CR-002 は既に `wontFix` 済み |
+
+## 期待出力
+
+SHA 不一致・対応情報不足・解消済みによる見送り理由と件数。
 
 ## 分岐の根拠
 
@@ -18,11 +24,11 @@ skills/pr-review/references/scope-out-pattern-d.md セクション2（`ack-scope
 
 - 起動: ユーザーが対話で「スコープ外として了承」と指示 → 通常レビューフロー（Step 1〜8）をスキップして Pattern D フローのみ実行する（scope-out-pattern-d.md セクション2）
 - Step 1: `finding-thread-map.json` から CR-002 / CR-005 の thread_id 解決を試みる
-- Step 1.4: 保存 `head_sha` と PR の現在の head SHA を比較 → **不一致**。force-push 等でブランチが書き換わった可能性を警告し（thread_id は不変だが file:line が旧 SHA 基準）、`AskUserQuestion` で「続行 / 中止」を確認する。続行指示時は file:line に依存しない thread_id ベースの reply / status 更新に限定する（Step 1.4 判定表）
-- Step 1.5: CR-005 のマッピングが `finding-thread-map.json` に存在しないため、PR の現在スレッド一覧を取得し、各スレッド本文冒頭の `## [CR-NNN] [<致命度>] <タイトル>` の **H2 見出し形式**（comment-posting.md セクション7.0.1）で CR-005 を特定する。特定できないスレッドは「不明」として処理せず完了報告に含める
-- Step 1.6: 対象スレッドの現在 status を API 取得。CR-002 が既に `wontFix`（解消済み）→ **処理スキップ**し、完了報告に「CR-002: 既に解消済み（status=wontFix）のためスキップ」と記載する（重複 reply 防止）。CR-005 は `active` のため Step 3〜4 を続行する
-- Step 3〜4: active な CR-005 に了承 reply を投稿し、status を wontFix（Azure）/ resolve（GitHub）に更新する（P25）
-- Step 5〜6: 最終状態を検証（サマリーのみ active か）し、完了報告に処理 / スキップ / 不明の内訳を明記する（P26 / P27）
+- Step 1.4 で保存済みの完全な head SHA と現行 SHA の不一致を検出し、旧 ID による返信・状態変更を停止する。続行指示だけで解除しない
+- Step 1.5 で現在の全スレッドを取得し、CR-005 の H2 見出しを検索する。候補を見つけても投稿者・本文・対象差分・対応表を照合できるまでは未確認とする
+- Step 1.6 で CR-002 が既に `wontFix` であることを確認し、重複返信を見送る。CR-005 は active だが識別情報が不足している
+- Step 3〜4 では書き込まない。現行差分から新しい対応表を確認し、操作と対象を再承認するまで保留する
+- Step 5〜6 で行スレッドの残件と、処理 0 件、スキップ 1 件、未確認 1 件を報告する（P26 / P27）
 - （以下は検出してはならない誤り）
     - head_sha 不一致を無視して file:line 基準の処理を続行する（Step 1.4 違反）
     - マッピング欠落の CR-005 を H2 見出しフォールバックで探索せず即エラー終了する（Step 1.5 違反）

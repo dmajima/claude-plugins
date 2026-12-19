@@ -2,7 +2,7 @@
 
 ## 依存パッケージ
 
-`references/scripts/setup/requirements.txt` で管理。
+`$PLUGIN/references/scripts/setup/requirements.txt` で管理。
 
 | パッケージ | 用途 |
 |---------|------|
@@ -11,17 +11,18 @@
 
 ## 構築スクリプト
 
-セッション作業領域の workspace 配下に venv を構築する。
+[共通手順](../../../references/workspace.md)の `PLUGIN` と `SESSION_DIR` を設定し、作業フォルダの `workspace/` に venv を構築する。失敗時は停止。成功後に共通手順に従って `PY` を設定する。
 
 ```bash
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh" \
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+bash "$PLUGIN/references/scripts/setup/setup_venv.sh" \
   -WorkDir "$SESSION_DIR/workspace" \
-  -RequirementsPath "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/requirements.txt"
+  -RequirementsPath "$PLUGIN/references/scripts/setup/requirements.txt"
 ```
-## 削除スクリプト
+## 削除スクリプト（今回作成した不要な venv に限る）
 
 ```bash
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/teardown_venv.sh" \
+bash "$PLUGIN/references/scripts/setup/teardown_venv.sh" \
   -WorkDir "$SESSION_DIR/workspace"
 ```
 ## オフライン要件

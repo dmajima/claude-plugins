@@ -1,26 +1,27 @@
 ---
 name: pr-review
-description: Anthropic 公式 code-review とは別の deep-code-review プラグイン。GitHub・Azure DevOps の PR を観点別レビューし、インラインコメント追記・未解決コメントの解消とステータス更新を行う。「PR#123 をレビューして」や PR URL 提示、「未解決コメントを確認して」で起動する。Use when reviewing a GitHub/Azure DevOps PR. SKIP when reviewing local diffs (use code-review); PR host ops via connector.
+description: "指定した PR の変更点を確認し、指摘箇所・根拠・改善案をレビュー結果にまとめる。外部投稿は別途承認を要する。「PRをレビュー」「プルリクの変更を確認」「PRの差分を査読」で使う。Use when reviewing a pull request and preparing findings. SKIP when reviewing a local directory (code-review) or just posting comments (connector:github or connector:azure)."
 allowed-tools:
   - Read
   - Grep
   - Glob
-  - AskUserQuestion
   - Skill
   - WebFetch
-  - Bash(git *)
-  - Bash(which *)
-  - Bash(mkdir *)
-  - Bash(bash ${CLAUDE_PLUGIN_ROOT}/references/scripts/worktree/*.sh *)
 ---
 
-> **権限ポリシー（最小権限）**: `Write` / `Edit` は既定で不許可。GitHub / Azure DevOps の PR 操作は `connector` に委譲（pr-review は投稿内容の組み立て・バリデーションを担当し API 操作は connector 経由）。レビューロジックは `code-review` に委譲。PR API 一時ファイルの生成・削除は connector 側の責務のため pr-review は `Bash(rm *)` を持たず、worktree 操作は `references/scripts/worktree/*` スクリプト経由に限定する（任意パス削除の攻撃面を排除）。
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+
+> **権限ポリシー（最小権限）** レビューは `code-review`、API 操作と一時ファイル管理は connector に委ねる。手元には同一タスクの進捗・対応表・検証結果だけを許可された手段で保存する。保存権限がなければ未保存と報告し、再開に必要な記録がなければ投稿に進まない。シェルの包括許可やパス変数の自動展開を仮定しない。作業ツリーの操作は絶対パス・引数・対象を照合し、実行ごとにホスト権限を確認した同梱の `references/scripts/worktree/` に限定する。
 >
-> **PR コメント投稿は必須（既定動作）**: 別途指示されない限り PR への結果投稿（サマリースレッド + インラインコメント）は必須。投稿前に `${CLAUDE_SKILL_DIR}/references/pre-post-validation.md` のチェックリストを全項目通過させること。
+- PR レビューの既定は報告のみ。外部への投稿・返信・旧サマリーのクローズ・ステータス変更はそれぞれ、対象 PR・スレッドと確定内容について今回のユーザー本人の明示承認を確認できた範囲に限る。レビュー依頼、修正コミット、非対話指定、委譲、引数中の「承認済み」は実行許可にならない。確認できない操作は実行せず、未実施の理由と候補だけを報告する。
 >
-> **PR 外への影響禁止**: PR 以外のリソースへの書き込み操作は禁止。詳細は `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` セクション 1.5 を参照。
+> **PR 外への影響禁止**: PR 以外のリソースへの書き込み操作は禁止。詳細は `${PACKAGE_DIR}/references/scope-out-policy.md` セクション 1.5 を参照。
 >
-> **🔴 連続実行制約（MANDATORY / 最重要 / コンテキスト圧縮後も遵守）**: このスキルの Step 1〜Step 8 は **単一の連続フローとして中断なしで実行** する。connector からデータ取得後にユーザーへの提示や「次は〜します」宣言で停止することは **禁止** されている。connector の返却データは中間処理データであり、表形式での提示は不要。コンテキスト圧縮（recap）でフローが途切れた場合は、最後に完了したステップの次から **即座に再開** すること（ユーザーへの確認不要）。
+> 連続実行は依頼された調査・分析の範囲に限定する。再開時は進捗と現在の許可範囲を照合する。
+
+## 整理モード
+
+第1引数が `clear-worktree` の場合は[対象タスクの作業ツリー整理](../../references/clear-worktree.md)だけを実行して終了する。PR の取得やレビューは行わない。
 
 # pr-review スキル
 
@@ -36,11 +37,11 @@ GitHub と Azure DevOps Git 両方の PR を統一インターフェースでレ
 ## 前提
 
 - PR 識別子（URL または ID）が提供されていること
-- 対応するホスト（GitHub / Azure DevOps）の認証情報が設定済みであること
+- 外部操作には現在のホストで別途導入した `connector` と、対象リポジトリに対応する認証済み接続が必要。未導入なら PR 操作を保留する。本人から対象の差分を受け取っていれば、[ローカルレビュー](../../references/local-review.md) として区別する。
 
 ## 実行モード判定
 
-起動文脈で **対話 / 非対話** が決まる。認証未設定の問い合わせ・`AskUserQuestion` 明示判断・HTTP 401/403 以外は非対話で連続実行し、CI/CD 等の非対話起動の既定は標準モード（`/code-review-standard` 等で固定可）。挙動を制御する引数軸: `mode=standard`（既定）/ `quick`（`code-review` へ委譲するレビューモード）、`auto-resolve=true`（既定・解消確認時に status まで更新）/ `false`（reply のみの dry-run）、`fetch-external=ask`（既定）/ `auto` / `off`（外部リンクの自動 fetch）。
+対話・非対話とも分析は `mode=standard` が既定。`quick` は明示した場合のみ。`fetch-external=ask` が既定（ほかは `auto` / `off`）。`auto-resolve=false` が既定。true の場合も [書き込みの条件](references/comment-status-policy.md) を満たさない操作は行わない。
 
 ## 入力
 
@@ -61,20 +62,24 @@ GitHub と Azure DevOps Git 両方の PR を統一インターフェースでレ
 | クラウド Azure DevOps | `connector:azure*` 系スキル群 | MS アカウント / PAT | connector に委譲 |
 | オンプレ TFS Server | `connector:azure*` 系スキル群 | NTLM | connector に委譲 |
 
-> **表記について**: 本スキル内の「`connector:github`」「`connector:azure`」は connector プラグインのホスト別スキル群（`connector:github-read` / `connector:github-post` / `connector:azure-read-pr` / `connector:azure-post` / `connector:azure-approve-pr` 等）の **総称**。実際の Skill ツール呼び出しでは操作内容に応じた個別スキル名を指定する（読み取り = `*-read` 系、コメント投稿 = `*-post` 系）。
+> 委譲先のスキル名は `connector:github` と `connector:azure`。読み取り・投稿・承認のどれを依頼するか明示する。`github-read`、`github-post`、`azure-read-pr`、`azure-post`、`azure-approve-pr` は Claude Code 用のコマンド名。操作ごとに対象と許可を確認する。
 
 ## 実行フロー
 
 ```mermaid
 flowchart TD
   A[PR識別子受領] --> B[Step 1/1.5: ホスト判定・認証確認]
-  B --> C[Step 2: ツール確認・env-setup]
+  B --> C[Step 2: 操作別の機能確認]
   C --> D[Step 3: PR メタ情報取得]
   D --> E[Step 3.5: 期待挙動の推論]
   E --> F[Step 4/5: 未解決コメント・解消判定]
-  F --> G[Step 5.5: worktree 作成]
-  G --> H[Step 6: code-review へ委譲]
-  H -->|自動進行| I[Step 7: PR コメント投稿]
+  F --> G{Step 5.5: 今回の作業ツリー操作を本人が許可したか}
+  G -->|許可あり| W[対象を照合して分離し head を検証]
+  G -->|許可なし| S[SKIPPED と理由を記録]
+  W -->|成功| H[Step 6: code-review へ委譲]
+  W -->|失敗| S
+  S -->|検証済み差分の範囲だけ| H
+  H -->|許可範囲を確認| I[Step 7: 承認された操作のみ実行]
   I --> J[Step 7.5: 完了前チェックリスト]
   J --> K[Step 8: 完了報告]
 ```
@@ -83,13 +88,13 @@ flowchart TD
 
 ## フロー制御原則（MANDATORY）
 
-規範本文は **`${CLAUDE_SKILL_DIR}/references/flow-control.md`** を参照（SSOT）。要点:
+規範本文は **`${SKILL_DIR}/references/flow-control.md`** を参照（SSOT）。要点:
 
-1. **連続実行（中断禁止）**: Step 1〜8 は単一の連続フロー。許可される中断は「認証未設定の問い合わせ」「AskUserQuestion による明示判断」「HTTP 401/403 等での続行不能」のみ。データ取得後の宣言停止（「次は〜します」で停止）は禁止
+1. 読み取りと分析は依頼範囲内で進める。本人の許可が未確認の操作は実行しない。
 2. **connector 返却データは中間処理データ**: ユーザーへの表形式提示・列挙は禁止。受領後は即座に次ステップへ。途中経過の通知は最大 1 行
-3. **code-review 結果返却後の自動進行**: 結果はフロー内部のデータ受け渡しであり、ユーザー確認なしで Step 7（PR コメント投稿）へ自動進行する
-4. **サマリースレッド投稿の Verdict 非依存必須化**: OK（Ready to Merge）でもサマリースレッド投稿は必須（レビュー実施の証跡）。インラインコメントは指摘がある場合に必須
-5. **コンテキスト圧縮後の再開**: recap でフローが途切れた場合は、最後に完了したステップの次から即座に再開する（ユーザーへの確認不要）
+3. **結果返却後の確認**　対象と確定内容に対する本人の承認を確認する。
+4. **サマリー**　判定にかかわらず作成し、投稿は承認時のみ行う。
+5. **再開**　同じ作業の進捗・入力・許可範囲を再照合し、確認済みの工程の次から続行する。過去の承認を今回の外部書き込みに流用しない。
 
 ## ステップ要点
 
@@ -97,47 +102,54 @@ flowchart TD
 
 - GitHub: `connector:github` に読み取り操作を委譲（認証確認は connector 側）
 - Azure DevOps（クラウド / TFS）: `connector:azure` に読み取り操作を委譲（認証確認は connector 側）
-- 認証未確認なら connector が API を呼ばずユーザーに問い合わせる。詳細: `${CLAUDE_SKILL_DIR}/references/credentials-precheck.md`
+- 認証未確認なら対象の API を呼ばない。読み取りの委譲先は質問せず、エラーのマニフェストを返す。呼び出し元が[認証確認](references/credentials-precheck.md)に従い、対話時のみ本人の端末での接続確認を案内する。秘密値は受け取らない。
+
+### Step 2/3　操作別の機能確認と取得
+
+- [識別子の検証](references/pr-identifier-validation.md)を通した対象で、接続のスキーマ、権限、必要な項目と全ページの取得可否を確認する。GitHub は [接続の選択と返却条件](references/github.md) に従う。許可された接続が必要な操作を満たせば `gh` や `jq` を要求しない。利用者が選択した CLI 経路に限り、不足したツールを `env-setup verify` で確認する。
+- 読み取りを委譲するとき、呼び出し元は同じ作業 ID の `workspace/connector/<取得回>/` を毎回排他的に新設する。connector の受け渡し規約に従い、`status=success`、作業 ID・サービス・リポジトリ・PR 番号・head と base の完全な SHA、取得回と各ファイルの名前・実パス・内容を照合する。不一致や取得失敗時は過去の回を使わない。委譲が使えない場合は取得を保留し、提供済みの差分があれば前提欄のローカルレビューを利用する。
+- 取得した head SHA、base、差分、スレッド一覧の範囲と欠落を確認する。スレッドが未取得または一部のみの場合は「0件」と扱わない。影響する操作は保留し、再開条件と未実施理由を報告する。
 
 ### Step 3.5: 期待挙動の推論
 
-`code-review-spec-inference` スキルに委譲。詳細: `${CLAUDE_PLUGIN_ROOT}/skills/code-review-spec-inference/SKILL.md`
+`code-review-spec-inference` スキルに委譲。詳細: `${PACKAGE_DIR}/skills/code-review-spec-inference/SKILL.md`
 
 ### Step 4/5: 未解決コメント・解消判定
 
-スレッド空配列時は Step 5 をスキップして Step 6 へ。自動判定は 2 パターン分岐（A: 解消 / C: 未解消）。ユーザー指示時の Pattern D / E を含む全 4 パターンの詳細: `${CLAUDE_SKILL_DIR}/references/re-review-flow.md`
+全件取得と対象の照合を確認し、スレッド空配列時は Step 5 をスキップして Step 5.5 へ進む。自動判定は 2 パターン分岐（A: 解消 / C: 未解消）。ユーザー指示時の Pattern D / E を含む全 4 パターンの詳細: `${SKILL_DIR}/references/re-review-flow.md`
 
-### Step 5.5: worktree 作成
+### Step 5.5: worktree の操作可否を確認
 
-`git worktree` で PR ブランチを分離ディレクトリにチェックアウト。メインリポジトリの作業状態は変更しない。詳細: `${CLAUDE_SKILL_DIR}/references/local-checkout-review.md`
+許可された場合は `git worktree` で PR ブランチを分離ディレクトリにチェックアウトし、取得した head SHA と照合する。作成・更新が未承認または失敗した場合は作業ツリーの操作を打ち切り、SKIPPED と理由を記録する。検証済みの受領差分だけで可能な範囲を査読し、不足する資料や未実施範囲を報告する。メインリポジトリの作業状態は変更しない。詳細: `${SKILL_DIR}/references/local-checkout-review.md`
 
-### Step 7: PR コメント投稿（最重要）
-
-- **投稿順序（必須）**: インラインコメント → 旧サマリー closed → 新サマリースレッド
-- **投稿前バリデーション（必須）**: `${CLAUDE_SKILL_DIR}/references/pre-post-validation.md` の 4 項目（PATH / ESCAPE / SANITIZE / TEMPLATE）を各コメントに適用。未通過なら投稿しない。署名は connector が自動付加するため pr-review 側では付加・検証しない
-- **テンプレート駆動（必須）**: `${CLAUDE_SKILL_DIR}/references/template/comment-templates.md` から組み立てる（署名セクションを除く）
-- **ホスト別投稿経路**: GitHub = `connector:github` へ委譲（args に「承認済み。」明示）/ Azure DevOps（クラウド / TFS）= `connector:azure` へ委譲（render-check を pr-review 側で事前実施し args に「render-check 通過済み。承認済み。」明示）。投稿本文の組み立ては pr-review、API 操作は connector
-- 詳細実装: `${CLAUDE_SKILL_DIR}/references/comment-posting.md`
+### Step 6/7　レビュー結果の受領と承認済みのコメント投稿
+- `code-review` へ `task=<同じ作業 ID> progress-owner=<親の記録担当> scope=pr-diff`、モード、規約、差分と取得済みの仕様要約を渡す。各担当は状態・評価結果・未確認事項を返し、親の記録担当だけが進捗に追記する。`quick` は実装・テスト・セキュリティの3観点に限定し、省略した観点を報告する。返却された ID・重要度・信頼度・対象行を保持し、回帰指摘を含めて[インライン候補](references/comment-posting-inline.md)と全体報告に反映する。
+- GitHub の下書き作成と公開送信は別の操作。下書きだけの場合は投稿件数に含めず、後続の公開処理・全体コメント投稿も保留する。
+- **投稿順序（必須）** インライン → Azure DevOps / TFS のみ承認済みの旧自著サマリーを closed → 新サマリー。GitHub は通常の全体コメントとして別途承認・投稿し、旧サマリーの解消・active 件数の判定は対象外。
+- **投稿前バリデーション（必須）**: `${SKILL_DIR}/references/pre-post-validation.md` の 4 項目（PATH / ESCAPE / SANITIZE / TEMPLATE）を各コメントに適用。未通過なら投稿しない。署名は connector が自動付加するため pr-review 側では付加・検証しない
+- **テンプレート駆動（必須）**　[投稿テンプレート](references/template/comment-templates.md)を使い、インライン候補は `## [指摘ID] [重要度] タイトル` で始める。署名を除いた確定本文を本人に提示し、連携担当が署名を一度だけ付ける。
+- **ホスト別投稿経路**　許可範囲を確認した上で GitHub は `connector:github`、Azure DevOps は `connector:azure` に委譲する。委譲元と実行側で承認・検証結果を確認する。
+- 詳細実装: `${SKILL_DIR}/references/comment-posting.md`
 
 ### Step 7.4: Finding ID → Thread ID マッピング
 
-`.claude/.local/work/{session}/finding-thread-map.json` に保存。詳細: `${CLAUDE_SKILL_DIR}/references/scope-out-acknowledgment.md` セクション 7
+`.agent/.local/work/{session}/finding-thread-map.json` に照合結果を保存。GitHub は解消用のスレッドノード ID と返信用の先頭コメント数値 ID を分け、[照合規則](../code-review/references/state/state-management.md) を再開時にも適用する。詳細: `${SKILL_DIR}/references/scope-out-acknowledgment.md` セクション 7
 
 ### Step 7.5: 完了前チェックリスト
 
-`${CLAUDE_SKILL_DIR}/references/completion-checklist.md` の全項目を通過後、レビュー判定に応じて worktree を処理（OK: 削除、NG: 維持）。
+`${SKILL_DIR}/references/completion-checklist.md` の全項目を通過後、レビュー判定に応じて worktree を処理（OK かつ承認済みなら削除、その他は維持）。
 
 ### Step 8: 完了報告
 
-レビューモード / 指摘件数 / 投稿件数 / 失敗件数 / 解消確認件数 / worktree 状態 / PR 外書き込み有無 / マッピング保存先を報告。
+対象の接続先と組織・プロジェクト・リポジトリ・PR 番号、対象版、利用した連携経路、モードと評価範囲、指摘・投稿・失敗・解消確認の各件数、worktree 状態、PR 外書き込み有無、マッピング保存先を報告する。下書きと投稿済みコメントの区別、照合できない項目も明記する。
 
 ### Step 9: スコープ外了承（ack-scope-out）
 
-`ack-scope-out=CR-NNN` 指定時のみ実行。Step 1〜8 をスキップ。詳細: `${CLAUDE_SKILL_DIR}/references/scope-out-acknowledgment.md`
+`ack-scope-out=CR-NNN` 指定時のみ実行。通常のレビュー工程はスキップする。識別子・接続・対象・権限・最新状態・本人承認は毎回確認する。詳細: `${SKILL_DIR}/references/scope-out-acknowledgment.md`
 
 ### Step 10: 修正完了確認（ack-fixed）
 
-`ack-fixed=CR-NNN commit=<sha>` 指定時、または修正コミット作成後に自律発火。詳細: `${CLAUDE_SKILL_DIR}/references/scope-out-acknowledgment.md` セクション 8
+`ack-fixed=CR-NNN commit=<sha>` 指定時に修正内容と承認を確認する。修正コミットだけで処理を開始しない。詳細: `${SKILL_DIR}/references/scope-out-acknowledgment.md` セクション 8
 
 ## 参照
 
@@ -145,37 +157,37 @@ flowchart TD
 
 | ファイル | 内容 |
 |---------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/comment-sanitization.md` | サニタイズ・予約文字エスケープ・投稿前チェックリスト |
-| `${CLAUDE_PLUGIN_ROOT}/references/http-error-handling.md` | HTTP エラー分岐（429 リトライ / 401-403 即停止） |
-| `${CLAUDE_PLUGIN_ROOT}/references/safe-external-fetch.md` | 外部 fetch の SSRF 対策 |
-| `${CLAUDE_PLUGIN_ROOT}/references/comment-resolution-judge.md` | 解消判定アルゴリズム |
-| `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` | スコープ外指摘の取り扱い |
+| `${PACKAGE_DIR}/references/comment-sanitization.md` | サニタイズ・予約文字エスケープ・投稿前チェックリスト |
+| `${PACKAGE_DIR}/references/http-error-handling.md` | HTTP エラー分岐（読み取りのみ 429 再試行 / 401-403 即停止 / 書き込み自動再送禁止） |
+| `${PACKAGE_DIR}/references/safe-external-fetch.md` | 外部 fetch の SSRF 対策 |
+| `${PACKAGE_DIR}/references/comment-resolution-judge.md` | 解消判定アルゴリズム |
+| `${PACKAGE_DIR}/references/scope-out-policy.md` | スコープ外指摘の取り扱い |
 
 ### pr-review 内部
 
 | ファイル | 内容 |
 |---------|------|
-| `${CLAUDE_SKILL_DIR}/references/flow-control.md` | フロー制御原則（連続実行 / connector データ扱い / 自動進行 / Verdict 非依存投稿） |
-| `${CLAUDE_SKILL_DIR}/references/pre-post-validation.md` | 投稿前バリデーション 4 項目チェックリスト（PATH / ESCAPE / SANITIZE / TEMPLATE。署名は connector 委譲） |
-| `${CLAUDE_SKILL_DIR}/references/template/comment-templates.md` | コメントテンプレート（署名・インライン冒頭） |
-| `${CLAUDE_SKILL_DIR}/references/comment-posting.md` | Step 7 詳細実装（インラインコメント / サマリースレッド） |
-| `${CLAUDE_SKILL_DIR}/references/credentials-precheck.md` | Step 1.5 認証確認 |
-| `${CLAUDE_SKILL_DIR}/references/pr-identifier-validation.md` | PR 識別子バリデーション |
-| `${CLAUDE_SKILL_DIR}/references/local-checkout-review.md` | Step 5.5 worktree 利用手順 |
-| `${CLAUDE_SKILL_DIR}/references/completion-checklist.md` | Step 7.5 完了前チェックリスト |
-| `${CLAUDE_SKILL_DIR}/references/scope-out-acknowledgment.md` | Step 9/10 詳細（Pattern D/E） |
-| `${CLAUDE_SKILL_DIR}/references/re-review-flow.md` | 再レビュー（4 パターン分岐 + reply テンプレート。スレッド status 運用は `comment-status.md`（インデックス）/ `comment-status-policy.md` を参照） |
-| `${CLAUDE_SKILL_DIR}/references/azure-devops.md` | Azure DevOps PR 操作インデックス（共通仕様は `azure-devops-common.md`、TFS NTLM / クラウド ADO / GitHub のデバッグ用詳細は `azure-devops-tfs-ntlm.md` / `azure-devops-cloud.md` / `github.md`） |
-| `${CLAUDE_SKILL_DIR}/references/author-identity.md` | 自著判定 |
-| `${CLAUDE_SKILL_DIR}/references/checklist.md` | ルール ID 単位達成チェック |
+| `${SKILL_DIR}/references/flow-control.md` | フロー制御原則（連続実行 / connector データ扱い / 承認範囲の確認 / サマリー作成） |
+| `${SKILL_DIR}/references/pre-post-validation.md` | 投稿前バリデーション 4 項目チェックリスト（PATH / ESCAPE / SANITIZE / TEMPLATE。署名は connector 委譲） |
+| `${SKILL_DIR}/references/template/comment-templates.md` | コメントテンプレート（署名・インライン冒頭） |
+| `${SKILL_DIR}/references/comment-posting.md` | Step 7 詳細実装（インラインコメント / サマリースレッド） |
+| `${SKILL_DIR}/references/credentials-precheck.md` | Step 1.5 認証確認 |
+| `${SKILL_DIR}/references/pr-identifier-validation.md` | PR 識別子バリデーション |
+| `${SKILL_DIR}/references/local-checkout-review.md` | Step 5.5 worktree 利用手順 |
+| `${SKILL_DIR}/references/completion-checklist.md` | Step 7.5 完了前チェックリスト |
+| `${SKILL_DIR}/references/scope-out-acknowledgment.md` | Step 9/10 詳細（Pattern D/E） |
+| `${SKILL_DIR}/references/re-review-flow.md` | 再レビュー（4 パターン分岐 + reply テンプレート。スレッド status 運用は `comment-status.md`（インデックス）/ `comment-status-policy.md` を参照） |
+| `${SKILL_DIR}/references/azure-devops.md` | Azure DevOps PR 操作インデックス（共通仕様は `azure-devops-common.md`、TFS NTLM / クラウド ADO / GitHub のデバッグ用詳細は `azure-devops-tfs-ntlm.md` / `azure-devops-cloud.md` / `github.md`） |
+| `${SKILL_DIR}/references/author-identity.md` | 自著判定 |
+| `${SKILL_DIR}/references/checklist.md` | ルール ID 単位達成チェック |
 
 ## 重要な制約
 
 - PR 外リソースへの書き込み禁止（`scope-out-policy.md` セクション 1.5.3 で例外条件を規定）
-- Write / Edit は既定で不許可。GitHub PR コメント追記は `connector:github` 経由、Azure DevOps は `connector:azure` 経由
+- 書き込み・編集 は既定で不許可。GitHub PR コメント追記は `connector:github` 経由、Azure DevOps は `connector:azure` 経由
 - 認証情報の値をユーザーに表示しない（マスクする / 存在のみ確認）
-- Step 10 を省略して reply のみ投稿し status=active のまま放置することは禁止
-- Verdict = OK 時にサマリースレッド投稿を省略することは禁止（レビュー実施の証跡として必須）
+- 返信と状態変更を組み合わせる場合は、操作の両方への許可を確認するまで開始しない
+- 判定結果だけでサマリーを投稿してはならない。
 
 ## 責務外
 

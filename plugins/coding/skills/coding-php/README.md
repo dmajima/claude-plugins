@@ -2,9 +2,11 @@
 
 PHP のデファクト規約（PSR-1 / PSR-12 / PER Coding Style）・コード構造・主要フレームワーク（Laravel / Symfony / WordPress）の知識を提供する言語スキル。`orchestrator-coding` / `orchestrator-design` からの参照と、単独起動時の軽量実装フローの両方に対応する。
 
+Claude Code では `/coding:coding-php`、Codex では `$coding:coding-php` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキルの動作定義は `SKILL.md` と `references/` を参照してください。
+このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。スキルの動作定義は `SKILL.md` と `references/` を参照してください。
 
 ## 導入手順
 

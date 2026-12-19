@@ -1,7 +1,7 @@
 # シナリオ実行手順（test-run-scenario 固有）
 
 `test-run-scenario` が system / uat レベルの業務シナリオ E2E を実行する際の固有手順。
-実行共通規範・エビデンス要件・データ配置・severity 判定・中間結果フォーマットは重複記載せず、`${CLAUDE_PLUGIN_ROOT}/references/` の各 SSOT を参照（本ファイルはシナリオ特有のフローと判断のみ扱う）。
+実行共通規範・エビデンス要件・データ配置・severity 判定・中間結果フォーマットは重複記載せず、`${PACKAGE_DIR}/references/` の各 SSOT を参照（本ファイルはシナリオ特有のフローと判断のみ扱う）。
 
 ---
 
@@ -11,7 +11,7 @@
 2. 対象ケースを実行順に整列
    - `depends_on` の依存グラフに従い依存元を先に実行（循環時はエラーでオーケストレータへ返す）
    - 同順位内は `priority`（high → medium → low）で並べる
-3. Playwright MCP のロード状態を初回ブラウザ操作前に確認。未ロードなら全対象ケースを `skipped` + reason（MCP 未ロード）で返却（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 条件付き動的検証）
+3. 初回ブラウザ操作前に Playwright MCP を確認する。run 中に利用できなくなった場合は MCP が必要な未実行ケースを `skipped` + reason（MCP 未ロード）で返す。手動ケースは `manual-execution.md` 5・7 章に従う。
 
 ## 2. 1 ケース（1 シナリオ）の実行手順
 
@@ -44,13 +44,13 @@ flowchart TD
 
 - ログイン状態・初期データ・アカウント権限などケースが宣言した前提を準備・確認
 - 前提を成立させられない場合は当該ケースを `blocked` + reason（前提不成立の内容）で記録（`skipped` ではなく論理ブロックのため）
-- テストデータの前提宣言と復元の原則は `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 5 章（テストデータ分離）に従う
+- テストデータの前提宣言と復元の原則は `${PACKAGE_DIR}/references/execution-policy.md` 5 章（テストデータ分離）に従う
 
 ### 2.2 steps（シナリオ実行とエビデンス取得）
 
 - steps を先頭から 1 つずつ実行。業務シナリオは「ログイン → 業務操作（登録・検索・更新等）→ 結果確認 → ログアウト」のように複数機能・複数画面を跨ぐ
-- **各ステップ実行直後**にスクリーンショット（`browser_take_screenshot`、filename 指定必須）を取得し、`evidence/{run_id}/{case_id}/` へ **move**（移送規約は `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 5 章）
-- 待機は固定スリープではなく `browser_wait_for` の条件待機を用いる（`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 7.2）
+- **各ステップ実行直後**にスクリーンショット（`browser_take_screenshot`、filename 指定必須）を取得し、`evidence/{run_id}/{case_id}/` へ **move**（移送規約は `${PACKAGE_DIR}/references/data-locations.md` 5 章）
+- 待機は固定スリープではなく `browser_wait_for` の条件待機を用いる（`${PACKAGE_DIR}/references/playwright-mcp.md` 7.2）
 - 画面遷移でパラメータ・業務データが引き継がれることを遷移先の表示値で確認（system の主な確認観点）
 
 ### 2.3 expected 照合と postconditions
@@ -78,7 +78,7 @@ flowchart TD
 | fail したケースを `depends_on` に持つ後続ケースがある | 後続ケースを `blocked` として扱う | `reason` に「依存元 {case_id} が fail のため実行不能」を記載（`defect` は付与しない） |
 | depends_on 先が blocked（さらに上流の連鎖） | 連鎖的に blocked | `reason` に連鎖元を記載 |
 
-- blocked と fail の使い分け（論理ブロック vs 欠陥検出）は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章に従う
+- blocked と fail の使い分け（論理ブロック vs 欠陥検出）は `${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章に従う
 
 ## 4. UAT 観点チェックリスト（uat レベルのケースで追加適用）
 
@@ -92,8 +92,8 @@ uat レベルのケースは system の確認に加え、**業務担当者が実
 | 帳票・出力物 | 出力帳票が業務要件（項目・書式・体裁）を満たすか | 業務要件を満たさない出力は fail |
 
 - uat の fail は必ず**ユーザー影響（どの業務担当者のどの業務がどう困るか）**を `actual` と `defect.reproduction_steps` に含める
-- severity は本番影響度で判定（`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`）。「使いにくい」だけの軽微問題を過大評価しない
-- **本スキルは受入判断そのものを行わない**。UAT の pass は「受入観点シナリオが検証で成立した」ことを示すに留め、サインオフは人間に委ねる（`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 6 章）
+- severity は本番影響度で判定（`${PACKAGE_DIR}/references/severity-policy.md`）。「使いにくい」だけの軽微問題を過大評価しない
+- **本スキルは受入判断そのものを行わない**。UAT の pass は「受入観点シナリオが検証で成立した」ことを示すに留め、サインオフは人間に委ねる（`${PACKAGE_DIR}/references/test-levels.md` 6 章）
 
 ## 5. 長大シナリオの中断耐性
 
@@ -101,15 +101,16 @@ uat レベルのケースは system の確認に加え、**業務担当者が実
 
 - **1 ケース完了ごとに結果エントリを確定**し、途中まで完了したケースの結果を失わない構造で進める
 - 実行中のケースがタイムアウト（既定 120 秒・`timeout_sec` で上書き可）した場合は当該ケースを `blocked` + reason（タイムアウト・到達ステップ・経過時間）で記録し、次ケースへ進む
-- 中断で以降のケースに到達できない場合も、**scope 全件のエントリを返す**（未到達ケースは `blocked`〔前提未到達〕または `skipped`〔MCP 喪失等の実行手段不在〕+ reason）。これは finish-run の scope vs results 突合の前提（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 3 章）
-- 各ケースの `actual` に進行状況（到達ステップ）を残し、オーケストレータ側で resume（`${CLAUDE_PLUGIN_ROOT}/references/retest-policy.md` 6 章）を判断可能にする
+- 探索開始の判断には [手動実施規約](../../../references/manual-execution.md) 3・6・7 章を適用する。環境未起動などで開始できない場合は `human-assisted` の `blocked` と理由を返す。「後で実施」ならオーケストレータに手順書生成を依頼し、`skipped` の理由に取得したパスまたは生成失敗の理由を記す。「中止」なら当該結果は作らず、ID と選択を引き継いで `ids` 再実行を案内する。
+- この明示的な「中止」を除き、中断で以降のケースに到達できない場合も、**scope 全件のエントリを返す**（未到達ケースは `blocked`〔前提未到達〕または `skipped`〔MCP 喪失等の実行手段不在〕+ reason）。これは finish-run の scope vs results 突合の前提（`${PACKAGE_DIR}/references/execution-policy.md` 3 章）
+- 各ケースの `actual` に進行状況（到達ステップ）を残し、オーケストレータ側で resume（`${PACKAGE_DIR}/references/retest-policy.md` 6 章）を判断可能にする
 
 ## 6. 達成チェックリスト（返却前）
 
 中間結果 JSON をオーケストレータへ返却する前に以下を確認。
 
 ```
-[ ] scope の全ケースに 1 エントリを返している（中断・未到達も blocked/skipped + reason で返す）
+[ ] 探索開始時の「中止」を除き scope の全ケースに 1 エントリを返している（中断・未到達も blocked/skipped + reason で返す）
 [ ] 各ケースの actual にシナリオ完遂状況（到達ステップ・完了/中断）を記録している
 [ ] シナリオ途中 fail のケースは status=fail で、残ステップの未検証を actual に明示している
 [ ] fail を depends_on に持つ後続ケースを blocked + reason（依存元 ID）にしている
@@ -129,7 +130,7 @@ uat レベルのケースは system の確認に加え、**業務担当者が実
 ### 7.1 前提（実走のみ・テストコードは生成しない）
 
 - `fixtures.yaml`（`{base}/{target-slug}/fixtures.yaml`）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts` / フィクスチャ）が既に存在すること。これらの**生成は test-fixture（Phase 1.6）の責務**であり、本スキルは**実走のみ**行い SUT テストコードを生成・改変しない
-- system / uat シナリオの前提（ログイン状態・シードデータ）は fixtures.yaml の**認証フィクスチャ（`type: auth`・storageState）**・**シードフィクスチャ（`type: seed`）**で再現する（規約は `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md`）
+- system / uat シナリオの前提（ログイン状態・シードデータ）は fixtures.yaml の**認証フィクスチャ（`type: auth`・storageState）**・**シードフィクスチャ（`type: seed`）**で再現する（規約は `${PACKAGE_DIR}/references/playwright-test.md`）
 
 ### 7.2 実行（Bash）とシナリオの再現
 
@@ -151,12 +152,13 @@ cd "<SUT の project= ルート>" && npx playwright test tests/<対象シナリ�
 | シナリオ途中で fail | `fail`（JUnit・トレースから 3 章の後続判断・defect を組み立てる。到達ステップを actual に記録） |
 | 設定エラー等でテスト自体が実行されなかった | `blocked` + reason |
 
-- エビデンス: stdout / stderr ログ・JUnit XML・HTML レポート・失敗時トレース / スクリーンショットを `evidence/{run_id}/{case_id}/` へ保存（テストランナー実行時のエビデンス収集は `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）
+- エビデンス: stdout / stderr ログ・JUnit XML・HTML レポート・失敗時トレース / スクリーンショットを `evidence/{run_id}/{case_id}/` へ保存（テストランナー実行時のエビデンス収集は `${PACKAGE_DIR}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）
+- 前提不足で実走しないときも、必須の `executed_by` は選択した経路 `playwright-test` を示す。`status: skipped` と具体的な `reason` を併記し、実行・合格件数には含めない。
 - `executed_by` は `playwright-test` を記録（`playwright-mcp` と混同しない）
 
 ### 7.4 SKIPPED 規範（実行手段不在時・偽装禁止）
 
-- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml` / SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
+- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml` / SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${PACKAGE_DIR}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
 - UAT の pass をもって「受入完了」と結論しないのは MCP 経路と同じ（4 章・`test-levels.md` 6 章）。playwright-test 経路の pass も「受入観点シナリオが検証で成立した」ことを示すに留める
 
 ---
@@ -165,12 +167,12 @@ cd "<SUT の project= ルート>" && npx playwright test tests/<対象シナリ�
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` | 中間結果返却フォーマット（4 章）・タイムアウト・テストデータ分離・環境安全・条件付き動的検証 |
-| `${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` | system / uat の定義・入口/出口基準・UAT 免責（6 章） |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` | MCP ツール・スクリーンショット filename 規約・条件待機 |
-| `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` | エビデンス移送（5 章）・パス規約 |
-| `${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` | defect 3 点セット・機微情報マスキング |
-| `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` | severity 判定基準 |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` | results / defect / status enum |
-| `${CLAUDE_PLUGIN_ROOT}/references/retest-policy.md` | resume（中断 run の再開）判定 |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証・シードフィクスチャ）の実行規約（7 章の playwright-test 実走経路） |
+| `${PACKAGE_DIR}/references/execution-policy.md` | 中間結果返却フォーマット（4 章）・タイムアウト・テストデータ分離・環境安全・条件付き動的検証 |
+| `${PACKAGE_DIR}/references/test-levels.md` | system / uat の定義・入口/出口基準・UAT 免責（6 章） |
+| `${PACKAGE_DIR}/references/playwright-mcp.md` | MCP ツール・スクリーンショット filename 規約・条件待機 |
+| `${PACKAGE_DIR}/references/data-locations.md` | エビデンス移送（5 章）・パス規約 |
+| `${PACKAGE_DIR}/references/evidence-policy.md` | defect 3 点セット・機微情報マスキング |
+| `${PACKAGE_DIR}/references/severity-policy.md` | severity 判定基準 |
+| `${PACKAGE_DIR}/references/yaml-schema-results.md` | results / defect / status enum |
+| `${PACKAGE_DIR}/references/retest-policy.md` | resume（中断 run の再開）判定 |
+| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証・シードフィクスチャ）の実行規約（7 章の playwright-test 実走経路） |

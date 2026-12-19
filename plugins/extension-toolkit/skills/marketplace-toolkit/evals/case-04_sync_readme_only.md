@@ -5,7 +5,7 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "マーケットプレイス README を最新化" |
-| 引数 | `--sync-readme` |
+| 引数 | `--host claude --sync-readme` |
 | フラグ | `--sync-readme` |
 | 既存状態 | `marketplace.json` あり、各プラグインの `plugin.json` 存在、README は手動更新が古いまま |
 

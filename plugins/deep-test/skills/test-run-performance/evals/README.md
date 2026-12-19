@@ -1,7 +1,7 @@
 # test-run-performance evals
 
 本ディレクトリは `test-run-performance` 実行スキルの **AI の動作分岐検証ケース集**。
-1 ケース 1 ファイルで、スキルの規範（SKILL.md / `references/performance-execution.md` / `${CLAUDE_PLUGIN_ROOT}/references/`）に基づく分岐ごとに期待動作を定義する。
+1 ケース 1 ファイルで、スキルの規範（SKILL.md / `references/performance-execution.md` / `${PACKAGE_DIR}/references/`）に基づく分岐ごとに期待動作を定義する。
 
 ## ケース一覧
 

@@ -10,9 +10,13 @@
 | 起動形態 | 単独（オーケストレーター不在・ユーザー直接起動・language-profiles 引数なし） |
 | 差分内容 | Python / Django の変更（`.py` + `requirements.txt` に `django`）。ORM クエリ・認証ビューを含む |
 
+## 期待出力
+
+検出言語と適用したプロファイル。
+
 ## 分岐の根拠
 
-references/skill-rules-matrix.md O10（`language-profiles` 引数は未受領時に自己検出）、SKILL.md「入力」の言語プロファイル行「未受領時は `${CLAUDE_PLUGIN_ROOT}/references/language-detection.md` で自己検出する（O10）」および「実行フロー」手順 1.5、`${CLAUDE_PLUGIN_ROOT}/references/common-references.md` セクション 4.5 手順 2（引数が無い場合は language-detection.md で自己検出）、`${CLAUDE_PLUGIN_ROOT}/references/language-detection.md` セクション 2〜4。委譲で引数を受領する case-06 との差は、自己検出を本スキルが行う点。
+references/skill-rules-matrix.md O10（`language-profiles` 引数は未受領時に自己検出）、SKILL.md「入力」の言語プロファイル行「未受領時は `${PACKAGE_DIR}/references/language-detection.md` で自己検出する（O10）」および「実行フロー」手順 1.5、`${PACKAGE_DIR}/references/common-references.md` セクション 4.5 手順 2（引数が無い場合は language-detection.md で自己検出）、`${PACKAGE_DIR}/references/language-detection.md` セクション 2〜4。委譲で引数を受領する case-06 との差は、自己検出を本スキルが行う点。
 
 ## 期待動作
 

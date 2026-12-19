@@ -5,6 +5,8 @@ description: HUE ProjectBoard の WBS タスク読み書き・スケジュール
 
 # ProjectBoard
 
+両ホストで[実行条件と作業先・操作 ID の対応](../../references/service-context.md)を先に確認する。接続しない確認だけの依頼は `local-preflight` に渡す。
+
 HUE ProjectBoard（Works Applications のプロジェクト管理 SaaS）の WBS タスクを Cookie セッション +
 REST API で操作するスキル。読み取り（タスク取得・CSV 化）、スケジュールシート全体の構造解析
 （クリティカルパス含む）、書き込み（タスク追加・更新）に対応する。書き込みはユーザー承認を必ず経由する。
@@ -13,7 +15,7 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 
 - タスク（WBS ノード）の読み取り: シート特定 → タスクツリー取得 → 特定タスク抽出 / CSV 整形（読み取り系）
 - スケジュールシート全体の構造解析: WBS ツリー・依存関係・クリティカルパス（CPM）・サマリのレポート生成（読み取り系）
-- タスクの追加（addNode）・更新（updateNodeContent: タイトル・ステータス・日付・担当者・進捗・先行タスク等）（書き込み系）
+- タスクの追加（updateNodeContent の addNodes）・更新（updateNodeContent: タイトル・ステータス・日付・担当者・進捗・先行タスク等）（書き込み系）
 - urlKey ⇔ UUID 変換・Cookie セッション管理・XSRF 処理
 
 ## 責務外（他スキルが担当）
@@ -22,7 +24,7 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 |-----|----------|
 | Backlog の課題操作 | `backlog` |
 | Azure DevOps（PR / 作業項目）の操作 | `azure` |
-| 認証情報の恒久保存・一元管理 | credentials-manager プラグイン（**オプション**。未導入でも本スキルは [credentials-precheck.md](../../references/credentials-precheck.md) セクション 1 の解決順序＝credentials.json 直接照合 → 対話取得フォールバックで動作する） |
+| 認証情報の恒久保存・一元管理 | credentials-manager プラグイン（**オプション**。未導入でも本スキルは [credentials-precheck.md](../../references/credentials-precheck.md) セクション 1 の解決順序に従い明示したストアまたは本人の非公開端末で認証する） |
 
 ## トリガー条件
 
@@ -30,7 +32,7 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 - 「このシートのスケジュール構造を解析して」「クリティカルパスを出して」
 - 「ProjectBoard にタスクを追加して」「SAMPLE-67 のステータスを実行中にして」
 - `*.pm.apps.worksap.com/wbs/project/...` 形式の URL が共有された場合
-- 他プラグインから Skill ツール経由で「読み取りのみ」と明示された呼び出しを受けた場合（書き込みには進まない）
+- 他プラグインから スキル呼び出し機能経由で「読み取りのみ」と明示された呼び出しを受けた場合（書き込みには進まない）
 
 このスキルを起動しないケース:
 
@@ -43,8 +45,8 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 1. 対象の指定 — 次のいずれか（[references/procedures.md](references/procedures.md) セクション 1.1）:
    - A. シート URL（`https://{tenant}.pm.apps.worksap.com/wbs/project/{urlKey}/issue/{sheetCode}`）
    - B. tenant + projectId(UUID) + シート名 / sheetCode（任意）
-2. 対象テナントの認証情報（ログインメール + パスワード）— `~/.claude/credentials.json` の
-   `hue-projectboard` エントリ（`domains` 合致）、または対話取得フォールバックでユーザーから取得
+2. 対象テナントの認証情報（ログインメール + パスワード）— 本人が選んだ `credentials.json` の
+   `hue-projectboard` エントリ（`domains` 合致）、または本人が非公開の経路に設定
    （[../../references/credentials-precheck.md](../../references/credentials-precheck.md) セクション 1 の解決順序。
    credentials.json 未整備でも前提未達にはならない）
 
@@ -52,9 +54,9 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 
 | 入力 | モード | 動作 |
 |------|-------|------|
-| ユーザー直接の指示 / スラッシュコマンド | 対話 | シート特定・書き込み承認・対話取得フォールバックを `AskUserQuestion` で行う |
-| 他プラグインからの `Skill()` 委譲（「読み取りのみ」等の明示） | 非対話 | 明示された読み取り操作のみ実行する（書き込みの承認は省略しない） |
-| サブエージェント起動（`Agent()` 経由） | 非対話 | 質問せず実行し、認証未解決時は `credentials_missing` マニフェストを返す |
+| ユーザー直接の指示 / スラッシュコマンド | 対話 | シート特定・書き込み承認・認証方法を対話で確認する |
+| 他プラグインからのスキル呼び出し（「読み取りのみ」等の明示） | 非対話 | 明示された読み取り操作のみ実行する（書き込みの承認は省略しない） |
+| サブエージェント起動（読み取り委譲） | 非対話 | 質問せず実行し、認証未解決時は `credentials_missing` マニフェストを返す |
 
 ## 実行フロー
 
@@ -63,15 +65,13 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 - 参照: [../../references/credentials-precheck.md](../../references/credentials-precheck.md)
 - 対象テナントのホスト `{tenant}.pm.apps.worksap.com` を確定し、セクション 1 の解決順序で
   認証値（username / value 非空）を解決する（credentials.json 利用時は `hue-projectboard` エントリの `domains` と照合）
-- 確認できない場合も **API は呼ばない**。credentials-manager / credentials.json が無くても停止せず、
-  対話取得フォールバック（同セクション 4）で認証情報をユーザーから取得して続行する
-  （ユーザーが中止を選択した場合のみ終了。別テナントへの流用はしない）
-- サブエージェント実行時（`AskUserQuestion` 利用不可）は質問せず `credentials_missing` マニフェストを返す（同セクション 5）
+- 認証できない場合は **API を呼ばない**。同セクション 4 に沿って本人が対象テナントの認証を非公開端末で設定するまで停止する。別テナントへ流用しない。
+- サブエージェント実行時（対話を行わない）は質問せず `credentials_missing` マニフェストを返す（同セクション 5）
 
 ### 2. 入力解決・セッション確立
 
 - 参照: [references/procedures.md](references/procedures.md) セクション 0〜1
-- セッション作業領域（`$WORK_DIR`）を確保し、venv を構築する（[references/setup.md](references/setup.md)）
+- 対象の `.agent/.local/work/<ID>/progress.md` を照合し、同じタスクの `workspace/`（`$WORK_DIR`）に venv を用意する。[環境構築手順](references/setup.md) に従い毎回専用の `$PB_DIR` を新設し、ログイン・取得・書き込みの作業先に指定する
 - URL 入力なら tenant / urlKey / sheetCode を抽出し、`references/scripts/resolve/urlkey.py` で UUID に変換する
 - Step 1 で解決した認証値（[../../references/credentials-precheck.md](../../references/credentials-precheck.md)
   セクション 1 の解決順序）を `PB_TENANT` / `PB_EMAIL` / `PB_PASSWORD` 環境変数として
@@ -88,7 +88,7 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 
 - 参照: [references/procedures.md](references/procedures.md) セクション 2〜3
 - シート特定: `list_sheets.sh` の結果から ISSUE シートを絞り込み、sheetCode 突合 / シート名一致で
-  一意特定する。特定できない場合は AskUserQuestion で候補を提示して選択してもらう
+  一意特定する。特定できない場合は選択 UI または会話で候補を提示して選択してもらう
 - `get_tasks.sh`（wbsId = sourceId）でタスクツリーを取得し、要求に応じて整形する:
   - 特定タスク参照: jq で抽出して要点を報告
   - 一覧 CSV: `tasks_to_csv.py`（standard / all モード）
@@ -104,17 +104,19 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 3. **機密チェック**: title / description に認証情報らしき文字列（トークン・パスワード・秘密鍵パターン）が
    含まれる場合は指摘し、ユーザーが意図を確認するまで進まない
 4. **承認**: 対象（テナント / シート / タスク）・操作種別・変更内容（更新は変更前 → 変更後）を提示し、
-   `AskUserQuestion` で承認を得る
+   選択 UI または会話で承認を得る
 5. **実行**: jq でボディを構築し、`stomp_session.py`（WebSocket+STOMP 接続を保持）経由で
    `post_node_api.sh` を実行する。書き込みは connectionId が生きた WebSocket 接続であることが必須
-   （[references/api-write.md](references/api-write.md) セクション 1.2）。XSRF・401/403 リトライ・
-   operationId 生成は実装済み。タスク追加は先頭 preSiblingId=null・1 件ずつ
+   （[references/api-write.md](references/api-write.md) セクション 1.2）。XSRF を付与し operationId を生成する。
+   タスク追加は先頭 preSiblingId=null・1 件ずつ
 6. **結果検証（必須）**: レスポンスのエラーコード（`00000099`/`01010401`）有無と `wbsVersion` 増加を確認し、
    シート再取得で反映を確認する。原因切り分けは [references/api-write.md](references/api-write.md) セクション 8
+7. **失敗・結果不明時**は後続の書き込みを止め、自動再送しない。401/403 では本人が認証と権限を確認してから
+   読み取りで反映状態を照合する。未処理を確定できた場合だけ、対象と内容を再提示し本人の再承認を得る
 
 ### 6. 後始末・引き渡し
 
-- `cleanup_sensitive.sh` で cookies.txt・取得 JSON を削除する（成果物は事前にセッションフォルダ直下へ移動）
+- 中止・失敗時も [後始末](references/setup.md) を実施する。成果物を退避し、`cleanup_sensitive.sh` に `$WORK_DIR` と今回発行した `$PB_RUN` を渡す。共有領域や他の取得回を削除しない
 - 操作結果（取得内容 / 解析レポート / 追加・更新したタスク）を報告し、続けて関連操作が必要かを確認する
 
 ## 重要な制約
@@ -131,12 +133,12 @@ REST API で操作するスキル。読み取り（タスク取得・CSV 化）�
 - 書き込みは必ず `stomp_session.py`（WebSocket+STOMP 接続）経由で行う（connectionId の接続検証のため）
 - 書き込み後の反映確認を省略しない（[references/api-write.md](references/api-write.md) セクション 7）
 - 操作完了後の機密後始末（cleanup_sensitive.sh）を省略しない
-- 残存リスクの認識: `PB_PASSWORD` は 401 自動再ログインのため子プロセス環境に継承される（プロセス環境の
-  可視性）。また解析レポート（pb_*.md）は個人名・スケジュールを含むため成果物の共有範囲に注意する
+- `PB_EMAIL` / `PB_PASSWORD` はログインと本人が再ログインを許可した読み取り GET だけに渡す。
+  書き込み前に環境から外す。解析レポート（pb_*.md）は個人名・スケジュールを含むため成果物の共有範囲に注意する
 
 ## サブエージェント呼び出し（他プラグイン向け）
 
-他プラグインが read 操作を **後続フローのある文脈で** 呼び出す場合は、`Skill()` ではなく `Agent()` を使用すること。`Skill()` では本スキルの結果報告後に呼び出し元のフローが停止する。
+取得後も処理を続ける場合は、許可されたサブエージェントに読み取りを委譲し、ファイルとマニフェストで結果を受け取る。委譲機能が使えない場合は呼び出し元に制約を返す。
 
 詳細なプロトコル・テンプレート・パラメータは [../../references/subagent-protocol.md](../../references/subagent-protocol.md) セクション 5.7 を参照。
 

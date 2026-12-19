@@ -3,7 +3,7 @@
 - --script に渡した fetch_share.py が各シナリオの期待どおりに動くかを判定し、すべて期待どおりなら終了コード 0 を返す
 - --baseline に修正前の fetch_share.py を渡すと、同じシナリオの結果を「修正前」として表に並べる。
   修正前の判定結果は終了コードに影響しない。ただし期待に same_as_baseline を持つシナリオ（変更していない経路）では、
-  stdout・stderr・出力ファイルが修正前と一致することも判定する
+  終了状態・通信回数・出力ファイルが修正前と一致することも判定する。表示は各ケースの期待値と秘匿条件を検査する
 - ソケットの接続と名前解決（DNS 照会）を禁止した状態で実行するため、モックの漏れがあっても外部通信は起きない
   （起きようとすると失敗になる）
 - 検証対象を読み込んでも、その置き場所に __pycache__ を作らない
@@ -11,7 +11,7 @@
 使い方:
     python verify_offline.py --script <fetch_share.py> [--baseline <修正前の fetch_share.py>] [--workdir <作業用フォルダ>]
 
---workdir を省略すると一時フォルダを使い、終了時に削除する。
+--workdir の直下に毎回専用フォルダを作って保持する。省略時は一時フォルダを使い、終了時に削除する。
 """
 import sys
 sys.stdout.reconfigure(encoding='utf-8')
@@ -24,7 +24,6 @@ import contextlib
 import importlib.util
 import io
 import json
-import shutil
 import socket
 import tempfile
 from pathlib import Path
@@ -122,46 +121,6 @@ JS_OK = T(200, js_chunk(NEW), "application/javascript; charset=utf-8")
 LONG_BODY = "<html>" + "障害\r\n\x00\x07\t" * 50 + "y" * 1000 + "</html>"
 
 
-def check_preview_300(o: dict):
-    lines = [ln for ln in o["stderr"].splitlines() if ln.startswith("ERROR: GraphQL query failed")]
-    if not lines or "response: " not in lines[0]:
-        return "応答の抜粋が見つからない"
-    preview = lines[0].split("response: ", 1)[1]
-    if len(preview) != 300:
-        return f"抜粋が 300 文字でない（{len(preview)} 文字）"
-    if not preview.isprintable():
-        return "抜粋に制御文字が残っている"
-    return None
-
-
-def check_errors_preview_300(o: dict):
-    """GraphQL のエラー一覧の表示（ERROR: GraphQL returned errors）が 1 行・300 文字に整えられているか。"""
-    prefix = "ERROR: GraphQL returned errors: "
-    lines = [ln for ln in o["stderr"].splitlines() if ln.startswith(prefix)]
-    if not lines:
-        return "エラー一覧の抜粋が見つからない"
-    preview = lines[0][len(prefix):]
-    if len(preview) != 300:
-        return f"エラー一覧の抜粋が 300 文字でない（{len(preview)} 文字）"
-    if not preview.isprintable():
-        return "エラー一覧の抜粋に制御文字が残っている"
-    return None
-
-
-def check_description_one_line(o: dict):
-    """ERROR 行の例外の説明（reason 句を含む）が、制御文字の無い 1 行・600 文字以内に整えられているか。"""
-    prefix = "ERROR: GraphQL query failed: "
-    lines = [ln for ln in o["stderr"].splitlines() if ln.startswith(prefix)]
-    if not lines:
-        return "ERROR 行が見つからない"
-    if not lines[0].isprintable():
-        return "ERROR 行に制御文字が残っている"
-    description = lines[0][len(prefix):].split(" / response: ", 1)[0]
-    if len(description) > 600:
-        return f"例外の説明が 600 文字を超えている（{len(description)} 文字）"
-    return None
-
-
 # ---- シナリオ ---------------------------------------------------------------
 
 SCENARIOS = []
@@ -173,7 +132,7 @@ def scenario(sid, group, title, **cfg):
 
 scenario("S01", "A", "既知ハッシュが HTTP 400 + BAD_REQUEST（今回の事象）→ 再抽出して成功",
          known=BAD_REQ, new=OK, expect="success", calls=(2, 2),
-         err_has=["returned BAD_REQUEST, trying next..."], out_has=["Known hashes failed", f"New hash: {NEW}"])
+         err_has=["returned BAD_REQUEST, trying next..."], out_has=["Known hashes failed", "[5/5] Done."])
 scenario("S02", "A", "既知ハッシュが HTTP 200 + CLIENT_CODE_OUT_OF_DATE（従来の想定）→ 再抽出して成功",
          known=J(200, gql_error("CLIENT_CODE_OUT_OF_DATE")), new=OK, expect="success", calls=(2, 2),
          err_has=["returned CLIENT_CODE_OUT_OF_DATE"], same_as_baseline=True)
@@ -192,18 +151,18 @@ scenario("S07", "A", "応答がちょうど 1,048,576 バイト（上限ちょ�
 
 scenario("S08", "B", "HTTP 400 で本文が JSON でない", known=T(400, "<html>Bad Request</html>"),
          expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
-         err_has=["ERROR: GraphQL query failed: 400 Client Error", "response: <html>Bad Request</html>"])
+         err_has=["ERROR: GraphQL query failed: 400 Client Error"])
 scenario("S09", "B", "タイムアウト",
          known=X(lambda: requests.exceptions.Timeout("Read timed out. (read timeout=30)")),
-         expect=("exit", 1), calls=(1, 1), err_has=["ERROR: GraphQL query failed: Read timed out"])
+         expect=("exit", 1), calls=(1, 1), err_has=["ERROR: GraphQL query failed: Request timed out"])
 scenario("S10", "B", "接続エラー",
          known=X(lambda: requests.exceptions.ConnectionError("Failed to establish a new connection")),
          expect=("exit", 1), calls=(1, 1), err_has=["ERROR: GraphQL query failed: Failed to establish"])
 scenario("S11", "B", "HTTP 200 で本文が JSON でない（メンテナンス画面など）",
          known=T(200, "<html>maintenance</html>"), expect=("exit", 1), calls=(1, 1),
-         err_has=["ERROR: GraphQL query failed: Unexpected GraphQL response (HTTP 200): <html>maintenance</html>"])
+         err_has=["ERROR: GraphQL query failed: Unexpected GraphQL response (HTTP 200)"])
 scenario("S12", "B", "HTTP 200 で本文が JSON の null", known=J(200, None), expect=("exit", 1), calls=(1, 1),
-         err_has=["Unexpected GraphQL response (HTTP 200): null"])
+         err_has=["Unexpected GraphQL response (HTTP 200)"])
 scenario("S13", "B", "HTTP 302（リダイレクト）", known=R(302), expect=("exit", 1), calls=(1, 1),
          err_has=["ERROR: GraphQL query failed: GraphQL redirect detected (HTTP 302)"])
 scenario("S14", "B", "応答が 1,048,577 バイト（上限超過）",
@@ -221,9 +180,8 @@ scenario("S17", "B", "HTTP 503 + BAD_REQUEST の本文（400 以外は再抽出�
 scenario("S18", "B", "HTTP 429 + BAD_REQUEST の本文（再試行しない。範囲外事項）",
          known=J(429, gql_error("BAD_REQUEST")), expect=("exit", 1), calls=(1, 1),
          err_has=["429 Client Error"], out_not=["Known hashes failed"])
-scenario("S19", "B", "HTTP 400 で長い本文（日本語・改行・制御文字・charset なし）→ 抜粋は 1 行 300 文字",
-         known=T(400, LONG_BODY), expect=("exit", 1), calls=(1, 1), err_has=["response: <html>"],
-         check=check_preview_300)
+scenario("S19", "B", "HTTP 400 で長い本文（日本語・改行・制御文字・charset なし）→ 原文を含まない 1 行の診断",
+         known=T(400, LONG_BODY), expect=("exit", 1), calls=(1, 1), err_has=["ERROR: GraphQL query failed: 400 Client Error"])
 
 scenario("S20", "C", "HTTP 200 + ハッシュ以外のエラー（NOT_FOUND）", known=J(200, gql_error("NOT_FOUND", "share not found")),
          expect=("exit", 1), calls=(1, 1), err_has=["ERROR: GraphQL returned errors", "NOT_FOUND"],
@@ -253,10 +211,10 @@ scenario("S28", "D", "再抽出: JS チャンクが 302（case-10）", known=BAD
                                 "ERROR: Could not extract operationHash from JS chunk."])
 scenario("S29", "D", "再抽出: JS チャンクの取得が HTTP 500", known=BAD_REQ, js=T(500, "<html>x</html>"),
          expect=("exit", 1), calls=(2, 1),
-         err_has=["ERROR: Failed to fetch JS chunk: 500 Server Error", "response: <html>x</html>"])
+         err_has=["ERROR: Failed to fetch JS chunk: 500 Server Error"])
 scenario("S30", "D", "再抽出: JS チャンクの取得がタイムアウト", known=BAD_REQ,
          js=X(lambda: requests.exceptions.Timeout("Read timed out.")), expect=("exit", 1), calls=(2, 1),
-         err_has=["ERROR: Failed to fetch JS chunk: Read timed out."])
+         err_has=["ERROR: Failed to fetch JS chunk: Request timed out."])
 scenario("S31", "D", "再抽出: JS チャンクが上限超過", known=BAD_REQ,
          js=B(200, b"x" * (MAX_BYTES + 1), "application/javascript"), expect=("exit", 1), calls=(2, 1),
          err_has=["ERROR: Failed to fetch JS chunk: Response size 1048577 exceeds"])
@@ -267,10 +225,10 @@ scenario("S33", "D", "再抽出後の呼び出しも HTTP 400 + BAD_REQUEST", kn
          expect=("exit", 1), calls=(2, 2), err_has=["ERROR: GraphQL returned errors", "BAD_REQUEST"])
 scenario("S34", "D", "再抽出後の呼び出しがタイムアウト", known=BAD_REQ,
          new=X(lambda: requests.exceptions.Timeout("Read timed out.")), expect=("exit", 1), calls=(2, 2),
-         err_has=["ERROR: GraphQL query failed: Read timed out."])
+         err_has=["ERROR: GraphQL query failed: Request timed out."])
 scenario("S35", "D", "再抽出後の呼び出しが HTTP 500（本文 HTML）", known=BAD_REQ, new=T(500, "<html>x</html>"),
          expect=("exit", 1), calls=(2, 2),
-         err_has=["ERROR: GraphQL query failed: 500 Server Error", "response: <html>x</html>"])
+         err_has=["ERROR: GraphQL query failed: 500 Server Error"])
 scenario("S36", "D", "再抽出後の呼び出しが 302", known=BAD_REQ, new=R(302), expect=("exit", 1), calls=(2, 2),
          err_has=["ERROR: GraphQL query failed: GraphQL redirect detected (HTTP 302)"])
 
@@ -283,31 +241,44 @@ scenario("S38", "E", "ailead 以外の URL（case-07）", known=OK, url="https:/
 # 条件を 1 つずつ外しても検出できるように、想定外の形の応答を追加する
 scenario("S39", "B", "HTTP 400 + JSON だが GraphQL のエラー応答でない（errors の無いオブジェクト）",
          known=J(400, {"message": "Bad Request"}), expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
-         err_has=["ERROR: GraphQL query failed: 400 Client Error", 'response: {"message": "Bad Request"}'])
+         err_has=["ERROR: GraphQL query failed: 400 Client Error"])
 scenario("S40", "B", "HTTP 400 + JSON の null", known=J(400, None), expect=("exit", 1), calls=(1, 1),
-         out_not=["Known hashes failed"], err_has=["ERROR: GraphQL query failed: 400 Client Error", "response: null"])
+         out_not=["Known hashes failed"], err_has=["ERROR: GraphQL query failed: 400 Client Error"])
 scenario("S41", "B", "HTTP 400 + JSON の配列", known=J(400, [{"message": "Bad Request"}]), expect=("exit", 1),
          calls=(1, 1), out_not=["Known hashes failed"],
-         err_has=["ERROR: GraphQL query failed: 400 Client Error", 'response: [{"message": "Bad Request"}]'])
+         err_has=["ERROR: GraphQL query failed: 400 Client Error"])
 scenario("S42", "B", "HTTP 400 + errors が配列でない（GraphQL のエラー応答とみなさない）",
          known=J(400, {"errors": "BAD_REQUEST"}), expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
          err_has=["ERROR: GraphQL query failed: 400 Client Error"], err_not=["GraphQL returned errors"])
 scenario("S43", "B", "HTTP 200 で本文が JSON の配列", known=J(200, []), expect=("exit", 1), calls=(1, 1),
-         err_has=["ERROR: GraphQL query failed: Unexpected GraphQL response (HTTP 200): []"])
-scenario("S44", "C", "HTTP 200 + ハッシュ以外のエラーで、エラー一覧が長い（行区切りの文字を含む）→ 抜粋は 1 行 300 文字",
+         err_has=["ERROR: GraphQL query failed: Unexpected GraphQL response (HTTP 200)"])
+scenario("S44", "C", "HTTP 200 + ハッシュ以外のエラーで、エラー一覧が長い（行区切りの文字を含む）→ 原文を含まない 1 行の診断",
          known=J(200, gql_error("NOT_FOUND", "x" * 400 + " " + "y" * 50)), expect=("exit", 1), calls=(1, 1),
-         out_not=["Known hashes failed"], check=check_errors_preview_300)
+         out_not=["Known hashes failed"], err_has=["ERROR: GraphQL returned errors: NOT_FOUND."])
 scenario("S45", "C", "HTTP 200 + data と空の errors（errors があれば失敗として扱う現状の挙動）",
          known=J(200, {**sample(), "errors": []}), expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
-         err_has=["ERROR: GraphQL returned errors: []"])
+         err_has=["ERROR: GraphQL returned errors: no accessible share."])
 scenario("S46", "C", "HTTP 200 + errors の要素が文字列（想定外の形）", known=J(200, {"errors": ["BAD_REQUEST"]}),
          expect=("exit", 1), calls=(1, 1), out_not=["Known hashes failed"],
-         err_has=['ERROR: GraphQL returned errors: ["BAD_REQUEST"]'])
+         err_has=['ERROR: GraphQL returned errors: no accessible share.'])
 scenario("S47", "B", "HTTP 400 で reason 句に制御文字（ESC・BEL）を含み長い → 例外の説明も 1 行・上限以内",
          known=TR(400, "<html>Bad Request</html>", "Bad Request \x1b[31m\x07" + "z" * 1000), expect=("exit", 1),
          calls=(1, 1), out_not=["Known hashes failed"],
-         err_has=["ERROR: GraphQL query failed: 400 Client Error: Bad Request", "response: <html>Bad Request</html>"],
-         check=check_description_one_line)
+         err_has=["ERROR: GraphQL query failed: 400 Client Error"])
+
+
+scenario("S48", "A", "HTTP 200 + BAD_REQUEST でも再抽出は一度だけ",
+         known=J(200, gql_error("BAD_REQUEST")), new=OK, expect="success", calls=(2, 2),
+         err_has=["returned BAD_REQUEST"], out_has=["Known hashes failed"])
+scenario("S49", "C", "未定義のコードや本文を画面に表示しない",
+         known=J(400, gql_error("never-echo-code", "never-echo-body")), expect=("exit", 1), calls=(1, 1),
+         err_has=["ERROR: GraphQL returned errors: no accessible share."])
+scenario("S50", "E", "例外に含まれる共有 URL を表示しない",
+         known=OK, page=X(lambda: requests.exceptions.ConnectionError(SHARE_URL)), expect=("exit", 1),
+         calls=(1, 0), err_has=["ERROR: Failed to fetch share page: Failed to establish connection."])
+scenario("S51", "C", "閲覧可能な会議がないときはファイルを作らない",
+         known=J(200, {"data": {"externalShare": None}}), expect=("exit", 1), calls=(1, 1),
+         err_has=["ERROR: GraphQL returned no accessible share."])
 
 
 # ---- 実行 -------------------------------------------------------------------
@@ -333,6 +304,7 @@ def make_response(spec, url: str) -> requests.Response:
     else:
         resp._content = spec[2]
         resp.headers["Content-Type"] = spec[3]
+    resp.raw = io.BytesIO(resp._content)
     resp.encoding = get_encoding_from_headers(resp.headers)  # requests と同じ規則で文字コードを決める
     return resp
 
@@ -345,15 +317,23 @@ def load_module(path: str, name: str):
 
 
 def run_scenario(module_path: str, label: str, sid: str, cfg: dict, workdir: Path) -> dict:
-    mod = load_module(module_path, f"fetch_share_{label}_{sid}")
     known_specs = cfg["known"] if isinstance(cfg["known"], list) else [cfg["known"]]
     hashes = KNOWN_LIST[:len(known_specs)]
-    mod.KNOWN_HASHES = list(hashes)
     known_map = dict(zip(hashes, known_specs))
     calls = {"get": 0, "post": 0}
     violations = []
 
     def check_kwargs(method: str, kwargs: dict) -> None:
+        # Exercise requests' real authentication preparation without touching a
+        # user file or sending traffic. The dummy fallback must never be used.
+        req = requests.Request(method, SHARE_URL, auth=kwargs.get("auth"))
+        with mock.patch.object(requests.sessions, "get_netrc_auth", return_value=("fixture", "dummy")) as auth, \
+                requests.Session() as session:
+            prepared = session.prepare_request(req)
+            if auth.called or "Authorization" in prepared.headers:
+                violations.append(f"{method} に自動認証が混入した")
+        if kwargs.get("stream") is not True:
+            violations.append(f"{method} の受信上限が無効")
         if kwargs.get("timeout") != 30:
             violations.append(f"{method} の timeout が 30 でない（{kwargs.get('timeout')}）")
         if kwargs.get("allow_redirects") is not False:
@@ -386,25 +366,25 @@ def run_scenario(module_path: str, label: str, sid: str, cfg: dict, workdir: Pat
         raise AssertionError(f"想定外の POST（hash={op_hash[:8]}）")
 
     outdir = workdir / label / sid
-    if outdir.exists():
-        shutil.rmtree(outdir)
     out, err = io.StringIO(), io.StringIO()
-    outcome = {"status": None, "exit": None, "exception": None}
+    outcome = {"status": None, "exit": None}
     argv = ["fetch_share.py", "--url", cfg.get("url", SHARE_URL), "--output", str(outdir)]
     with mock.patch.object(socket.socket, "connect", _block_network), \
             mock.patch.object(socket, "create_connection", _block_network), \
             mock.patch.object(socket, "getaddrinfo", _block_network), \
             mock.patch.object(requests, "get", fake_get), mock.patch.object(requests, "post", fake_post), \
-            mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            mock.patch.object(sys, "argv", argv):
+        mod = load_module(module_path, f"fetch_share_{label}_{sid}")
+        mod.KNOWN_HASHES = list(hashes)
         try:
-            mod.main()
+            with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                mod.main()
             outcome["status"] = "success"
         except SystemExit as e:
             outcome["status"] = "exit"
             outcome["exit"] = e.code
-        except Exception as e:  # main() の外へ漏れた例外（トレースバックで止まる経路）
+        except Exception:  # main() の外へ漏れた例外（トレースバックで止まる経路）
             outcome["status"] = "uncaught"
-            outcome["exception"] = f"{type(e).__name__}: {e}"
 
     files = {name: (outdir / name).read_bytes() for name in OUTPUT_FILES if (outdir / name).exists()}
     outcome.update(stdout=out.getvalue().replace(str(outdir), "<OUT>"), stderr=err.getvalue(),
@@ -414,8 +394,19 @@ def run_scenario(module_path: str, label: str, sid: str, cfg: dict, workdir: Pat
 
 def judge(o: dict, cfg: dict, base: dict = None) -> list:
     problems = []
+    display = o["stdout"] + o["stderr"]
+    forbidden = (KEY, BUILD_ID, NEW[:16], *(h[:16] for h in KNOWN_LIST), "never-echo", "response:",
+                 "<html>", "障害", "Bad Request", "share not found", "テスト会議", "こんにちは",
+                 "example.com/share/abc", "x" * 16, "z" * 16, "y" * 16, "read timeout=30")
+    if any(token in display for token in forbidden):
+        problems.append("画面表示に外部由来の値が含まれる")
+    diagnostics = o["stderr"].splitlines()
+    if any(not line.isprintable() or len(line) > 300 for line in diagnostics):
+        problems.append("診断に制御文字が含まれるか 300 文字を超過した")
+    if cfg["expect"] != "success" and sum(line.startswith("ERROR: ") for line in diagnostics) != 1:
+        problems.append("失敗の診断が 1 行でない")
     if o["status"] == "uncaught":
-        problems.append(f"未捕捉の例外 {o['exception'][:60]}")
+        problems.append("未捕捉の例外")
     if cfg["expect"] == "success":
         if o["status"] != "success":
             problems.append("成功しなかった")
@@ -452,8 +443,8 @@ def judge(o: dict, cfg: dict, base: dict = None) -> list:
         if msg:
             problems.append(msg)
     if cfg.get("same_as_baseline") and base is not None:
-        if (o["stdout"], o["stderr"], o["files"]) != (base["stdout"], base["stderr"], base["files"]):
-            problems.append("修正前と stdout・stderr・出力ファイルが一致しない")
+        if any(o[k] != base[k] for k in ("status", "exit", "calls", "files")):
+            problems.append("修正前と終了状態・通信回数・出力ファイルが一致しない")
     return problems
 
 
@@ -461,9 +452,8 @@ def describe(o: dict) -> str:
     if o["status"] == "success":
         return "成功"
     if o["status"] == "exit":
-        errors = [ln for ln in o["stderr"].splitlines() if ln.startswith("ERROR")]
-        return f"exit {o['exit']}: {errors[-1][:70] if errors else ''}"
-    return f"未捕捉の例外（{o['exception'].split(':')[0]}）"
+        return "exit 1" if o["exit"] == 1 else "想定外の終了コード"
+    return "未捕捉の例外"
 
 
 def main() -> None:
@@ -475,7 +465,10 @@ def main() -> None:
 
     tmp = None
     if args.workdir:
-        workdir = Path(args.workdir)
+        root = Path(args.workdir).resolve()
+        root.mkdir(parents=True, exist_ok=True)
+        workdir = Path(tempfile.mkdtemp(prefix="ailead-", dir=root))
+        print(f"検証用フォルダ {workdir}")
     else:
         tmp = tempfile.TemporaryDirectory()
         workdir = Path(tmp.name)

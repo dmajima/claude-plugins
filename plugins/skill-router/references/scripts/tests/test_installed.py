@@ -8,7 +8,8 @@ appears in the agent's context.
 
 Run from the repository root::
 
-    python -m unittest plugins/skill-router/references/scripts/tests/test_installed.py
+    # PY is the absolute path to the Python executable in workspace/.venv.
+    "$PY" -I -B -X utf8 plugins/skill-router/references/scripts/tests/test_installed.py
 """
 from __future__ import annotations
 
@@ -17,6 +18,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
 _LIB = Path(__file__).resolve().parent.parent / "routing"
 sys.path.insert(0, str(_LIB))

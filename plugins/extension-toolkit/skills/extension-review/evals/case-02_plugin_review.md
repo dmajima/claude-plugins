@@ -13,7 +13,7 @@
 
 ### Phase 1: 対象判定
 
-`.claude-plugin/plugin.json` 含むディレクトリ → プラグインレビューモード。フック有無を検出（`hooks/hooks.json` の存在）。
+対象ホストのマニフェストからプラグインを判定する。`extension-toolkit` では既定の `hooks/hooks.json` がなくても、`.claude-plugin/plugin.json` と `.codex-plugin/plugin.json` にそれぞれのフックが明示されているため、フックを含む。
 
 ### Phase 2: チーム選定
 
@@ -28,13 +28,13 @@
 | `marketplace-fit-reviewer` | プラグイン同梱 | マーケット適合 |
 | `security-engineer` | グローバル | フック安全性（フック含有時） |
 
-フック未含有なら `security-engineer` を省略し **5 名構成**（リード含む）になる。
+このプラグインは 5 スキル以上で UI を持つため、チーム外で `project-leader` と `ux-designer`、説明文の `description-trigger-reviewer` を別に起動する。
 
-**グローバルエージェント不在時のフォールバック**: `architect` / `implementation-engineer` / `security-engineer` が利用者環境に存在しない場合は [`../../../references/teams/plugin-review-team.md`](../../../references/teams/plugin-review-team.md) の「グローバルエージェント不在時のフォールバック」節に従い同梱版または `general-purpose` で代替（ADR-022 準拠）。
+登録されていない役割には [チーム定義](../../../references/teams/plugin-review-team.md) に従い同梱の役割文書または専門性・観点を指定した独立担当を割り当てる。
 
 ### Phase 3: チーム起動 + 機械チェック（フレッシュ起動・ADR-021 準拠）
 
-[`../../../references/teams/plugin-review-team.md`](../../../references/teams/plugin-review-team.md) のスポーンプロンプトに従い、**フレッシュ Agent インスタンス**（過去議論・修正履歴・他レビュアー結論を引き継がない）でメンバーを 1 メッセージ内で **並列 Agent 起動**。詳細は [`../../../references/checklists/review-freshness.md`](../../../references/checklists/review-freshness.md) を参照。各スキル/コマンド/フックを横断的に機械チェック。
+[新規担当の選定手順](../../../references/checklists/review-freshness.md) に従い、過去の議論や修正履歴、他の評価結果を引き継がず、同時枠に応じて複数回に分けて並列起動する。各スキル、コマンド、フックを横断して機械検査する。
 
 ### Phase 4: 結果統合
 

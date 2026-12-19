@@ -16,7 +16,7 @@ connector プラグインの `ailead` スキルを **読み取り** で起動し
 
 ## 引数が空の場合
 
-1. `AskUserQuestion` で ailead の共有 URL を確認する
+1. 選択 UI または会話で ailead の共有 URL を確認する
 2. URL 取得後、上記と同様に `connector:ailead` を起動する
 
 ## 制約

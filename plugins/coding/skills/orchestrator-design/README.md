@@ -2,9 +2,11 @@
 
 実装を伴わない設計業務（設計書作成・実装方針の検討・技術選定の整理）を 4 フェーズ（指示受領 → 分析 → 設計 → 報告）で統括する設計ワークフローのオーケストレーター。設計観点・リスク・データフローは SSOT（`references/design-principles.md`）に、言語のコード構造は言語スキルに委譲する。
 
+Claude Code では `/coding:orchestrator-design`、Codex では `$coding:orchestrator-design` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
+このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。
 
 ## 導入手順
 
@@ -50,6 +52,8 @@
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```text
 skills/orchestrator-design/
 ├── SKILL.md                          # オーケストレーター定義
@@ -57,9 +61,7 @@ skills/orchestrator-design/
 ├── references/
 │   ├── workflow.md                   # 4 フェーズ詳細・品質ゲート
 │   └── agents.md                     # エージェント運用定義（architect）
-└── evals/                            # 動作分岐の期待挙動（6 ケース)
-    ├── README.md
-    └── case-01 〜 case-06
+└── evals/                            # 動作例と期待結果
 ```
 
 言語検出・規約解決・設計原則・成果物テンプレートはプラグイン直下 `references/`（SSOT）を参照する。

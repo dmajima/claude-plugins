@@ -35,4 +35,4 @@ argument-hint: <入力MD> [出力PDF] [--title タイトル] [--format A4] [--la
 ## 注意
 
 - 内部で `doc-convert-html` を呼び出して HTML を生成し、Playwright (Chromium) で PDF 化する
-- 初回実行時は Chromium のダウンロード（~120MB）が発生する
+- Chromium が未導入の場合だけ、本人の明示許可を得てダウンロードする。許可がなければ停止する。

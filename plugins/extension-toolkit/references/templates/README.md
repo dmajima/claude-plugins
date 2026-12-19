@@ -16,6 +16,7 @@
 
 | テンプレート | パス | 利用スキル |
 |-------------|------|----------|
+| 共通スキル、プロジェクトの入口と進捗 | `native/` | 新しいプラグイン、ホスト共通の作業領域 |
 | スキル一式 | `skill/` | `skill-toolkit` |
 | プラグイン外形 | `plugin/` | `plugin-toolkit` |
 | プラグイン LICENSE | `plugin/LICENSE`（MIT 標準文 + `{year}` `{copyright_holder}` プレースホルダ） | `mit-license-toolkit` |

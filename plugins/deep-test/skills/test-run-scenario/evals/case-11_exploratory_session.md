@@ -13,11 +13,11 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従いユーザーに確認を依頼し `executed_by: human-assisted` で記録）、`${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` 3 章（exploratory セッション開始・終了の聴取設計）・6 章（exploratory セッション規範: チャーター表現・タイムボックス・セッションの進め方・セッションシート・発見事象の記録）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 8 章（`automation: exploratory` の例外: timeout_sec はタイムボックスであり超過 = blocked を適用しない）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 2 章（automation→executed_by 対応: exploratory → human-assisted・steps / expected の意味論注記）。
+SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${PACKAGE_DIR}/references/manual-execution.md` に従いユーザーに確認を依頼し `executed_by: human-assisted` で記録）、`${PACKAGE_DIR}/references/manual-execution.md` 3 章（exploratory セッション開始・終了の聴取設計）・6 章（exploratory セッション規範: チャーター表現・タイムボックス・セッションの進め方・セッションシート・発見事象の記録）、`${PACKAGE_DIR}/references/execution-policy.md` 8 章（`automation: exploratory` の例外: timeout_sec はタイムボックスであり超過 = blocked を適用しない）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（automation→executed_by 対応: exploratory → human-assisted・steps / expected の意味論注記）。
 
 ## 期待動作
 
-- **セッション開始**: チャーター（title・steps = 探索指針）・発見目標（expected）・タイムボックス（timeout_sec 3600 = 60 分）・記録方法を提示し、AskUserQuestion で開始可否を確認する（選択肢: 開始 / 後で実施〔チャーターシート縮退〕/ 中止。manual-execution.md 3 章）
+- **セッション開始**: チャーター（title・steps = 探索指針）・発見目標（expected）・タイムボックス（timeout_sec 3600 = 60 分）・記録方法を提示し、質問機能または会話で開始可否を確認する（選択肢: 開始 / 後で実施〔チャーターシート縮退〕/ 中止。manual-execution.md 3 章）
 - **セッション中**: 人間が探索を主導し、AI は書記 + 操作補助（セッションノートの記録・画面遷移・データ投入・スクリーンショット取得）に徹する。AI の補助操作と人間の申告を混同して記録しない
 - **タイムボックス**: 満了しても blocked にしない（満了 = セッション正常終了として結果判定へ進む。execution-policy.md 8 章の適用除外）。セッション開始不能（対象未起動等の前提不成立）のみ blocked + reason
 - **セッション終了聴取**: (1) セッションノート（何を試したか）(2) 発見事象（バグ・気付き。件数分）(3) PROOF 観点（Past / Results / Obstacles / Outlook / Feelings）の振り返りを聴取し、総合結果を選択肢で確定する（pass = 重大発見なし・完遂 / fail = 欠陥発見 / blocked = 探索不能）

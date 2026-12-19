@@ -1,14 +1,7 @@
 #!/usr/bin/env bash
 # github スキルの構造検証を自動デモする再現可能スクリプト (Bash 版)
 #
-# 実装方針:
-# - 本スキルの実動作は GitHub CLI (gh) に依存するため、
-#   demo.sh では外部 API を一切呼ばない「構造検証」のみを行う
-# - 検証内容: SKILL.md の存在 / frontmatter name=github / スキル内
-#   references の存在 / プラグイン共通 references の存在 / evals ケースの存在
-# - すべて読み取り専用チェック (ファイル変更・外部通信をしない)
-# - gh CLI を伴う実動作の確認は evals/case-01 〜 06 の手順による
-#   Claude Code セッションでの目視確認に委ねる (evals/README.md 参照)
+# 合成データだけで構造と操作経路を確認する。外部通信、CLI 認証、書き込みは行わない。
 #
 # 使い方:
 #   # 計画のみ表示 (副作用ゼロ; 既定)
@@ -76,7 +69,7 @@ printf '    1. SKILL.md の存在と frontmatter (name: github) の検証\n'
 printf '    2. スキル内 references (pr-operations) の存在検証\n'
 printf '    3. プラグイン共通 references の存在検証\n'
 printf '    4. evals ケースファイルの存在検証\n'
-printf '    5. 対話モード誘導 (実 gh CLI 動作は Claude Code セッションで確認)\n'
+printf '    5. GitHub 接続と CLI 代替経路のオフライン判定\n'
 printf '    6. エラーパス確認 (負例セルフテスト)\n'
 printf '\n'
 printf '  注意: 本スクリプトは読み取り専用チェックのみを行う\n'
@@ -120,16 +113,17 @@ check_file "case-08 (サブエージェント読み取り)" "$SCRIPT_DIR/case-08
 check_file "case-09 (サブエージェント gh 未認証)" "$SCRIPT_DIR/case-09_subagent_credentials_missing.md"
 check_file "case-10 (API 401/403)" "$SCRIPT_DIR/case-10_api_auth_failed.md"
 
-# Step 5: 対話モード誘導
-write_section "Step 5: 対話モード誘導"
-printf '  実 gh CLI を伴う動作は本スクリプトでは検証しない。\n'
-printf '  Claude Code セッションで以下のフレーズを入力して確認する:\n'
-printf '\n'
-printf '    "GitHub PR #123 にインラインコメントを投稿して"   # case-01\n'
-printf '    "PR のスレッドを resolve して"                     # case-03\n'
-printf '\n'
-printf '  書き込み系は AskUserQuestion 承認が必ず挟まる\n'
-printf '  (期待動作の詳細は evals/case-01_pr_inline_comment.md を参照)。\n'
+# Step 5: 合成データによる経路判定
+write_section "Step 5: GitHub の経路判定"
+check_file "経路判定" "$SKILL_DIR/references/scripts/operations/plan.mjs"
+check_file "経路試験" "$SCRIPT_DIR/check-routes.mjs"
+if [[ "$whatif" == "false" ]]; then
+  if command -v node >/dev/null 2>&1; then
+    node "$SCRIPT_DIR/check-routes.mjs" || fail_count=$((fail_count + 1))
+  else
+    printf '  [SKIP] Node.js 未導入のため経路判定は未実施\n'
+  fi
+fi
 
 # Step 6: エラーパス確認 (負例セルフテスト)
 write_section "Step 6: エラーパス確認 (負例セルフテスト)"
@@ -154,10 +148,10 @@ if [[ "$whatif" == "false" ]]; then
   printf '  構造検証 FAIL 件数: %d\n' "$fail_count"
   printf '\n'
 fi
-printf '  承認確認時の論点 (ユーザに AskUserQuestion で問うべき項目):\n'
+printf '  確認項目\n'
 printf '    - 全 Step の出力に FAIL がないか\n'
 printf '    - SKILL.md の参照ファイルが全て実在するか (リンク切れがないか)\n'
-printf '    - 実 gh CLI 動作 (case-01 / 03 等) を検証用リポジトリで目視確認したか\n'
+printf '    - 経路判定の結果と実際の API 操作を区別したか\n'
 printf '\n'
 printf '  再現コマンド (この demo.sh 自体):\n'
 if [[ "$whatif" == "true" ]]; then

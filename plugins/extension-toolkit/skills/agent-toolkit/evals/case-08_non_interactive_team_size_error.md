@@ -18,7 +18,7 @@
 
 ### Phase 2: fail-closed エラー終了
 
-非対話モードでは `AskUserQuestion` による警告 + 選択肢提示が成立しないため、即時エラー終了:
+非対話モードでは `質問機能または会話` による警告 + 選択肢提示が成立しないため、即時エラー終了:
 
 ```text
 [agent-toolkit] Error: Team size requirement not met (non-interactive mode).
@@ -30,7 +30,7 @@ Required: minimum 3 members for review-style teams
 To proceed in non-interactive mode, specify at least one additional member:
   --members "implementation-engineer,test-engineer,security-engineer"
 
-Or run in interactive mode for AskUserQuestion-based confirmation.
+Or run in interactive mode for 質問機能または会話-based confirmation.
 ```
 
 `exit 1` で終了。チーム定義ファイルは **作成しない**（中途半端な状態を作らない）。

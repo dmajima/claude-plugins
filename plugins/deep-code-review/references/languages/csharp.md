@@ -1,6 +1,6 @@
 # C# レビュー観点プロファイル
 
-C# コードの変更差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+C# コードの変更差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 ## 1. 識別
 
@@ -80,8 +80,8 @@ C# コードの変更差分をレビューする際の言語固有観点。プ�
 
 | 検出条件 | プロファイル |
 |---------|-------------|
-| `Microsoft.AspNetCore.*` / `Microsoft.NET.Sdk.Web` / EF Core / Blazor / WebForms | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/dotnet.md` |
-| `Microsoft.EntityFrameworkCore.*`（ORM 横断観点） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` |
+| `Microsoft.AspNetCore.*` / `Microsoft.NET.Sdk.Web` / EF Core / Blazor / WebForms | `${PACKAGE_DIR}/references/frameworks/dotnet.md` |
+| `Microsoft.EntityFrameworkCore.*`（ORM 横断観点） | `${PACKAGE_DIR}/references/frameworks/orm.md` |
 
 ## 6. 動的検証コマンド【担当: linter-static-analysis / test-runner】
 

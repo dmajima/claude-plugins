@@ -7,12 +7,16 @@ web-designer が WCAG の個別達成基準（コントラスト比 / キーボ�
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `<差分スコープ> <プロジェクト規約サマリ> language-profiles=languages/html.md(主), languages/css.md mode=standard` |
-| 起動形態 | 委譲（code-review オーケストレーターから Skill ツール経由） |
+| 起動形態 | 委譲（code-review オーケストレーターから ホストのスキル呼び出し機能経由） |
 | 差分内容 | UI 変更（`.html` / `.css`）。`alt` 欠落の `<img>`・`<div onclick>`・低コントラストの配色・`<label>` 未関連付けのフォームを含む |
+
+## 期待出力
+
+該当 WCAG 項目と対象要素、修正案。
 
 ## 分岐の根拠
 
-`${CLAUDE_PLUGIN_ROOT}/references/languages/html.md` 観点 3.2（アクセシビリティ WCAG: alt / label 関連付け / ARIA 乱用 / キーボード操作 / lang）、`${CLAUDE_PLUGIN_ROOT}/references/languages/css.md` 観点 3.4（コントラスト比 WCAG AA 4.5:1・フォーカス可視性・色のみの状態伝達）、html.md セクション 4 / css.md セクション 4 の重要度目安、web-designer 担当。トリガー起動を検証する case-04 との差は、個別達成基準の網羅評価という深さにある。
+`${PACKAGE_DIR}/references/languages/html.md` 観点 3.2（アクセシビリティ WCAG: alt / label 関連付け / ARIA 乱用 / キーボード操作 / lang）、`${PACKAGE_DIR}/references/languages/css.md` 観点 3.4（コントラスト比 WCAG AA 4.5:1・フォーカス可視性・色のみの状態伝達）、html.md セクション 4 / css.md セクション 4 の重要度目安、web-designer 担当。トリガー起動を検証する case-04 との差は、個別達成基準の網羅評価という深さにある。
 
 ## 期待動作
 

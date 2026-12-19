@@ -2,9 +2,11 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
-| 起動フレーズ | "設計書とデザインのずれを確認して"（または `/design-status`） |
+| 起動フレーズ | "Claude Design と未反映一覧のずれを確認して"（または `/design-status`） |
 | 引数 | なし |
 | フラグ | なし |
 | 既存状態 | 下記「前提の内訳」のとおり |
@@ -13,8 +15,8 @@
 
 | 区分 | 内容 |
 |-----|------|
-| 設定 | `.claude/design-bridge.json` あり（`mocksDir: mocks`）。design-system 認可済み |
-| 環境 | `jq` あり。venv 構築済み。`.gitignore` に `.claude/.local/` 登録あり（3 項目とも問題なし） |
+| 設定 | `.agent/design-bridge.json` あり（`mocksDir: mocks`）。design-system 認可済み |
+| 環境 | `jq` あり。venv 構築済み。`.gitignore` に `.agent/.local/` 登録あり（3 項目とも問題なし） |
 | `pending.tsv` | ユニーク 2 件（`mock` の `mocks/S002_home.html` / `spec` の `specs/screens/S003_detail.md`） |
 | ローカル `mocksDir` | HTML 10 件。うち 9 件は `last-push.json` に記録あり、`S010_draft.html` は未 push（記録なし） |
 | `last-push.json` | 9 件を記録。8 件はローカル現物のハッシュと一致。`screens/S002_home.html` のみ **記録と食い違う**（push 後にローカルで編集） |
@@ -24,7 +26,7 @@
 
 ### Phase 1: 導入状態と環境の確認
 
-- `.claude/design-bridge.json` を読み、`projectId` と `mocksDir` を得る
+- `.agent/design-bridge.json` を読み、`projectId` と `mocksDir` を得る
 - `jq` / venv / `.gitignore` 登録の 3 点を確認する。本ケースはいずれも問題なしのため、健全である旨を簡潔に報告する
 
 ### Phase 2: ローカル側の未反映を集計
@@ -102,7 +104,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは 引数 = なし（`--local` 未指定）かつ `last-push.json` が存在する ことである。SKILL.md「実行モード判定」の「上記以外」に該当し、未反映一覧 + リモート照合まで実施する既定モードとなる。
+このケースが分岐するトリガーは 引数 = なし（`--local` 未指定）かつ `last-push.json` が存在する ことである。[Claude Design 専用手順](../references/claude-design.md)「実行モード判定」の「上記以外」に該当し、未反映一覧 + リモート照合まで実施する既定モードとなる。
 
 照合の形を決めているのは `last-push.json` の有無である。基準点があるため「記録 vs ローカル現物」のオフライン比較で大半を振り分け、残った疑わしいものだけを `get_file` する。基準点が無い場合は存在有無の比較に留まる（`case-05_no_baseline.md`）。
 

@@ -93,7 +93,7 @@
 | Linter / 整形チェッカ | 実施済(警告N件) / SKIPPED / 対象外 | 実行コマンド / SKIP 理由 | 規約違反検出の状況 |
 | ユニットテスト実行 | 実施済(GREEN) / 実施済(RED) / SKIPPED / 対象外 | 実行コマンド・pass/fail 件数 / SKIP 理由 | 回帰確認の状況 |
 | CVE スキャン | 実施済(検出N件) / SKIPPED / 対象外 | 実行コマンド（例: `dotnet list package --vulnerable` / `npm audit` / `pip-audit` / `govulncheck` 等）/ SKIP 理由（依存差分なし・コマンド未導入・権限なし等） | 既知脆弱性の評価状況 |
-| PR 差分取得 | 取得済 / SKIPPED | `gh` 未導入時は SKIPPED | PR レビュー範囲の制約 |
+| PR 差分取得 | 取得済 / SKIPPED | connector の認証済み接続で差分の取得範囲を照合。未取得部分のみ SKIPPED とし、理由と対象を記載 | PR レビュー範囲の制約 |
 | 大規模差分の絞り込み | あり / なし | 50 ファイル超等で部分レビューに限定 | レビュー対象範囲の制約 |
 ```
 
@@ -106,11 +106,10 @@
 review-summary.md は Step 8.5 でプラグインデータ領域に自動出力される。ユーザーが「ファイルに保存」「レポートを出して」等と要求時は、出力済みの以下のパスを案内する。
 
 ```
-.claude/.local/plugins/deep-code-review/{branch_name}/{yyyyMMdd_HHmmss}/review-summary.md
+.agent/.local/work/<ID>/workspace/deep-code-review/{branch_name}/{yyyyMMdd_HHmmss}/review-summary.md
 ```
 
-> **禁止**: `.claude/.local/work/` 配下に review-summary.md を保存すること。
-> review-summary.md は state.yaml と同一のレビュー実施フォルダに配置し、ブランチ単位で永続化する。
+> 詳細レビューでは `state.yaml` と同じレビュー実施フォルダへ出力し、共通の簡易報告書と区別する。
 
 ---
 
@@ -181,5 +180,5 @@ review-summary.md は Step 8.5 でプラグインデータ領域に自動出力�
 （セクション 1・3〜9 も同形式の `<details>` ブロックで続ける。各セクションの内部構造は `template/review-summary.md`（body-1 / body-2）を参照）
 ````
 
-> **注 1**: ヘッダブロックの `PR \#45` のように `\#` と書くのは Markdown 文脈での自動リンク化回避のため。`<details>` 内の HTML タグ間テキストでは `\#` エスケープを使わず「件数表記の言い換え」または `<a href>` 明示リンクを使う（詳細: `${CLAUDE_PLUGIN_ROOT}/references/comment-sanitization.md` セクション 5.5 / 5.5.7）。
+> **注 1**: ヘッダブロックの `PR \#45` のように `\#` と書くのは Markdown 文脈での自動リンク化回避のため。`<details>` 内の HTML タグ間テキストでは `\#` エスケープを使わず「件数表記の言い換え」または `<a href>` 明示リンクを使う（詳細: `${PACKAGE_DIR}/references/comment-sanitization.md` セクション 5.5 / 5.5.7）。
 > **注 2**: `<details>` 内で Markdown のテーブル・見出し・コードフェンスがレンダリングされない制約は主に Azure DevOps / TFS のもの（GitHub は一部レンダリング可能なホスト依存挙動）。両ホスト対応のため内部 HTML 記法に統一する。

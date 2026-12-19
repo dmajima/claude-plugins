@@ -1,6 +1,6 @@
 # Python Web フレームワーク レビュー観点プロファイル
 
-Python Web フレームワーク（Flask / Django / FastAPI）を用いた変更差分をレビューする際の FW 固有観点。言語共通の Python 観点は `${CLAUDE_PLUGIN_ROOT}/references/languages/python.md` に従い、本ファイルは各 FW 固有の追加観点のみを扱う。プロジェクト独自規約が存在する場合はそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+Python Web フレームワーク（Flask / Django / FastAPI）を用いた変更差分をレビューする際の FW 固有観点。言語共通の Python 観点は `${PACKAGE_DIR}/references/languages/python.md` に従い、本ファイルは各 FW 固有の追加観点のみを扱う。プロジェクト独自規約が存在する場合はそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 Flask 系は API 定義に flask-restx、JWT 認証に Flask-JWT-Extended を用いる構成を想定する。
 
@@ -45,7 +45,7 @@ Flask 系は API 定義に flask-restx、JWT 認証に Flask-JWT-Extended を用
 - [ ] **シグナルの暗黙副作用**: `post_save` 等のシグナルレシーバに重い処理・追加の DB 書き込みが隠れていないか（呼び出し側から見えない副作用） 【担当: implementation-engineer】
 - [ ] **fat model, thin view**: ビジネスロジックがビューに集中していないか（モデル / マネージャへ寄せる） 【担当: implementation-engineer】
 - [ ] **管理サイト・セキュリティミドルウェア**: 本番で Django admin が弱い URL で到達可能になっていないか。`SecurityMiddleware` / `CsrfViewMiddleware` が有効・適切な順序か 【担当: security-engineer】
-- [ ] **ALLOWED_HOSTS / セキュア Cookie**: 本番で `ALLOWED_HOSTS` が適切に絞られ、`SESSION_COOKIE_SECURE` / `CSRF_COOKIE_SECURE` が有効か 【担当: security-engineer】
+- [ ] **ALLOWED_HOSTS / セキュア Cookie**: 本番で `ALLOWED_HOSTS` が対象のホスト名に限定され、`SESSION_COOKIE_SECURE` / `CSRF_COOKIE_SECURE` が有効か 【担当: security-engineer】
 
 ### 2.3 FastAPI
 
@@ -129,7 +129,7 @@ for article in Article.objects.select_related("author"):
 
 | 対象 | プロファイル |
 |------|-------------|
-| Python 言語共通の観点（命名・例外処理・型ヒント・silent-failure） | `${CLAUDE_PLUGIN_ROOT}/references/languages/python.md` |
-| ORM 横断観点（SQLAlchemy / Django ORM のクエリ・マイグレーション安全性） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` |
-| フロントエンド（テンプレートが生成する HTML / CSS の品質） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/frontend-tooling.md` |
-| 指摘の重要度付与・重複統合 | `${CLAUDE_PLUGIN_ROOT}/references/severity-ranking.md` |
+| Python 言語共通の観点（命名・例外処理・型ヒント・silent-failure） | `${PACKAGE_DIR}/references/languages/python.md` |
+| ORM 横断観点（SQLAlchemy / Django ORM のクエリ・マイグレーション安全性） | `${PACKAGE_DIR}/references/frameworks/orm.md` |
+| フロントエンド（テンプレートが生成する HTML / CSS の品質） | `${PACKAGE_DIR}/references/frameworks/frontend-tooling.md` |
+| 指摘の重要度付与・重複統合 | `${PACKAGE_DIR}/references/severity-ranking.md` |

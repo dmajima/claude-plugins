@@ -7,7 +7,11 @@ pr-review の Step 3.5 から `spec=<path>` 付きで委譲されるケース。
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `spec=docs/specs/order.md` / PR description あり（構造化見出しを含む）/ 外部リンクなし / `fetch-external` 未指定（既定 `ask`） |
-| モード | 委譲呼び出し（pr-review Step 3.5 から Skill ツール経由・対話） |
+| モード | 委譲呼び出し（pr-review Step 3.5 から ホストのスキル呼び出し機能経由・対話） |
+
+## 期待出力
+
+指定した仕様書を最優先の根拠とする期待動作一覧。
 
 ## 分岐の根拠
 

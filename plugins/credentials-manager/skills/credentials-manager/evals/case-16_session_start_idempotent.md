@@ -1,22 +1,24 @@
-# Case 16: SessionStart hook — 既存ファイル時の no-op（idempotent）
+# Case 16: SessionStart 診断後の明示操作 — 既存ファイル時の no-op（idempotent）
 
 ## 入力
+
+セッション開始時は診断結果と手順の通知のみで、利用者設定・案件ファイルの作成や更新がないことを先に確認する。以下の配置試験は合成データの明示承認後、専用の一時環境で `--apply project` を指定した場合に限る。
 
 | 項目 | 値 |
 |-----|---|
 | トリガー | Claude Code セッション開始（任意スコープ） |
-| 既存状態 | 配置先（user / project いずれか）に `credentials-management.md` が **既に存在** |
-| フラグ | なし |
+| 既存状態 | 配置先（project）に `credentials-management.md` が **既に存在** |
+| フラグ | 開始時はなし。明示操作時は `--apply project` |
 
 ## 期待動作
 
 ### Phase 1: スコープ判定
 
-- スコープ判定に成功し、配置先 `TARGET` が決定する
+- スコープ判定に成功し、配置先 `target` が決定する
 
 ### Phase 2: 既存ファイル検出
 
-- `[[ -f "$TARGET" ]]` が真 → 直ちに `exit 0`
+- `[[ ! -e "$target" ]]` が偽。診断正常なら配置せずに `exit 0`
 - ファイル上書きしない（ユーザー編集を尊重）
 - `additionalContext` も出力しない（無音）
 

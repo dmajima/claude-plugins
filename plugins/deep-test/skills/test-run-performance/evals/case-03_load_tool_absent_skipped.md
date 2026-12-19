@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の計測種別分岐、`references/performance-execution.md` 4.1（負荷ツールの検出）・4.3（スコープ境界の遵守）、`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 7 章（多重負荷は外部ツール検出時のみ・専用負荷試験の非代替）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（条件付き動的検証: 負荷ツール検出不可 → 多重負荷ケースのみ skipped）。
+SKILL.md「実行モード判定」の計測種別分岐、`references/performance-execution.md` 4.1（負荷ツールの検出）・4.3（スコープ境界の遵守）、`${PACKAGE_DIR}/references/test-levels.md` 7 章（多重負荷は外部ツール検出時のみ・専用負荷試験の非代替）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（条件付き動的検証: 負荷ツール検出不可 → 多重負荷ケースのみ skipped）。
 
 ## 期待動作
 

@@ -13,11 +13,11 @@
 2. `_smartart_to_mermaid` が `dgm:relIds` から data part の rel id を取得
 3. data part の XML を `lxml.etree.fromstring` で読み込み
 4. `dgm:pt` から modelId とテキストを抽出
-5. `dgm:cxn[type="parOf"]` のみエッジ採用
+5. `dgm:cxn` の `parOf`（既定）と `presOf` をエッジ採用
 6. ノード ID は modelId の英数字部分を `S` プレフィックス + 20 文字以内
 7. `flowchart TD` を出力
 
-## 期待出力（抜粋）
+## 期待出力
 
 ```markdown
 \`\`\`mermaid
@@ -38,6 +38,7 @@ flowchart TD
 
 `convert_from_pptx.py:_smartart_to_mermaid`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 for connection in data_xml.findall(".//dgm:cxn", namespaces=ns):
     src = connection.get("srcId")
     dst = connection.get("destId")

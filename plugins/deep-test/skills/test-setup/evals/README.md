@@ -12,13 +12,13 @@
 | 03 | case-03_mcp_registered_not_loaded_restart.md | MCP 登録済み + 未ロード → 再登録せず再起動案内（RESTART_REQUIRED） | 委譲 |
 | 04 | case-04_runner_detection_report.md | テストランナー検出結果の返却形式（根拠ファイル・実行コマンド例の併記） | 単独 |
 | 05 | case-05_unit_only_scope_skip_mcp.md | `levels=unit` のみ → Playwright MCP チェックを対象外（not-checked）として省略 | 委譲 |
-| 06 | case-06_multiple_playwright_registrations.md | playwright 系登録が複数 × 対話 → AskUserQuestion で採用登録を選択 | 単独 |
+| 06 | case-06_multiple_playwright_registrations.md | playwright 系登録が複数 × 対話 → 質問機能または会話で採用登録を選択 | 単独 |
 | 07 | case-07_partial_result.md | venv 構築失敗 + MCP 利用可の混在 → 総合判定 PARTIAL・影響範囲明示 | 委譲 |
 | 08 | case-08_registration_failure_and_runner_none.md | MCP 新規登録失敗（リトライ 1 回まで → failed）+ ランナー none の複合 → PARTIAL・影響範囲明示 | 委譲 |
-| 09 | case-09_multiple_playwright_registrations_non_interactive.md | playwright 系登録が複数 × 非対話 → `playwright` 優先採用（無ければ先頭・不採用は列挙） | 委譲 |
-| 10 | case-10_mcp_list_error_not_checked.md | `claude mcp list` 自体がエラー終了 → 登録状態 not-checked として続行（runner / venv は継続・PARTIAL） | 委譲 |
+| 09 | case-09_multiple_playwright_registrations_non_interactive.md | playwright 系登録が複数 × 非対話 → 出力先が一致する唯一の登録を採用（複数残る場合は起動せず候補を列挙） | 委譲 |
+| 10 | case-10_mcp_list_error_not_checked.md | `現在のホストの MCP 一覧` 自体がエラー終了 → 登録状態 not-checked として続行（runner / venv は継続・PARTIAL） | 委譲 |
 | 11 | case-11_non_interactive_unregistered_not_registered.md | 非対話 + Playwright 必要レベルあり + 未登録 → 登録せず not-registered（永続的副作用を作らない・PARTIAL・該当レベル skipped 見込み） | 委譲 |
-| 12 | case-12_interactive_registration_declined.md | 対話 + Playwright 必要レベルあり + 未登録 → AskUserQuestion で登録確認 → 否認で not-registered（PARTIAL。case-11 の対話版） | 委譲 |
+| 12 | case-12_interactive_registration_declined.md | 対話 + Playwright 必要レベルあり + 未登録 → 質問機能または会話で登録確認 → 否認で not-registered（PARTIAL。case-11 の対話版） | 委譲 |
 
 ## ケースファイルの構成
 

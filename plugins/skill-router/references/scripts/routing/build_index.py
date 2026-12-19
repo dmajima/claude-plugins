@@ -1,8 +1,7 @@
 """Build the routing index for skill-router (design v2 section 3.1).
 
 Outputs (atomically replaced):
-  <base>/index.json            machine-readable index, loaded by route.py
-  <base>/inverted_index.json   keyword -> [skill_qualified_name, ...]
+  <base>/index-<scope>.json   skill records and keyword postings in one snapshot
   <base>/index.log             append-only log
   <base>/error.log             append-only error log
 
@@ -26,7 +25,7 @@ new schema version ships, update **all** of the following together:
 4. ``references/scripts/tests/test_build_index.py`` -- add cases that
    round-trip the new shape.
 
-Index files (``index.json`` / ``inverted_index.json``) are JSON-only by
+Index snapshots are JSON-only by
 design; the builder used to also emit ``index.pkl`` as a fast-load
 cache, but that has been removed because :func:`pickle.load` against
 attacker-controllable data is an RCE vector when ``<base>`` itself is
@@ -40,7 +39,6 @@ import logging.handlers
 import math
 import os
 import re
-import socket
 import sys
 import time
 from datetime import datetime, timezone
@@ -53,6 +51,8 @@ if str(_HERE) not in sys.path:
 
 import parse_evals  # noqa: E402  (sibling module, see design v2 section 3.2.6)
 import config_io  # noqa: E402
+import index_store  # noqa: E402
+from installed import in_project  # noqa: E402
 import text_tokens  # noqa: E402
 
 # Bound by :func:`_load_embedding_stack` on first use, not at import time.
@@ -81,48 +81,12 @@ def _load_embedding_stack() -> bool:
 
 
 SCHEMA_VERSION = 3
-INVERTED_SCHEMA_VERSION = 1
-MAX_POSTINGS_PER_KEYWORD = 50
+MAX_POSTINGS_PER_KEYWORD = index_store.MAX_POSTINGS_PER_KEYWORD
+build_inverted_index = index_store.build_inverted_index
 # Versions of ~/.claude/plugins/installed_plugins.json that this builder
 # understands.  Encountering an unknown version logs a warning but keeps
 # scanning (fail-open, see module docstring).
 SUPPORTED_INSTALLED_SCHEMA: frozenset[int] = frozenset({1, 2})
-
-# Skip-phrase vocabularies.  Lifted from design v2 section 3.1.4 step 6.
-_VERB_VOCAB: frozenset[str] = frozenset(
-    {
-        "変換",
-        "生成",
-        "出力",
-        "作成",
-        "修正",
-        "レビュー",
-        "削除",
-        "更新",
-        "確認",
-        "実行",
-        "公開",
-        "起動",
-    }
-)
-_NOUN_VOCAB: frozenset[str] = frozenset(
-    {
-        "HTML",
-        "PDF",
-        "PPTX",
-        "PNG",
-        "JPEG",
-        "JPG",
-        "SVG",
-        "MD",
-        "JSON",
-        "YAML",
-        "CSV",
-        "DOCX",
-        "XLSX",
-    }
-)
-
 
 # ---------------------------------------------------------------------------
 # Path resolution
@@ -153,10 +117,7 @@ def _setup_logger(base: Path) -> logging.Logger:
     # route.py と同じ理由で、先に 0600 の実体を用意してからハンドラを開く。
     # route.py と同じく、ハンドラ生成の失敗で索引構築ごと止めない。
     try:
-        try:
-            config_io.open_append(base / "index.log").close()
-        except OSError:
-            pass
+        config_io.open_append(base / "index.log").close()
         handler = logging.handlers.RotatingFileHandler(
             base / "index.log",
             maxBytes=_LOG_MAX_BYTES,
@@ -201,7 +162,7 @@ def _enabled_plugin_keys(settings: Any) -> set[str]:
     enabled = settings.get("enabledPlugins") or {}
     if isinstance(enabled, dict):
         for key, val in enabled.items():
-            if val:
+            if val is True:
                 out.add(key)
     return out
 
@@ -245,7 +206,7 @@ def _entry_score(entry: dict, expected_scope: str | None) -> tuple[int, int, int
 
 
 def _resolve_install_path(
-    installed: Any, key: str, *, expected_scope: str | None = None
+    installed: Any, key: str, *, expected_scope: str | None = None, project: Path | None = None
 ) -> Path | None:
     if not isinstance(installed, dict):
         return None
@@ -254,6 +215,9 @@ def _resolve_install_path(
     if not isinstance(plugins_section, dict):
         return None
     entry = plugins_section.get(key) or plugins_section.get(plugin)
+    if project is not None:
+        entries = entry if isinstance(entry, list) else [entry]
+        entry = [e for e in entries if isinstance(e, dict) and in_project(e, project)]
     if isinstance(entry, list):
         candidates = [e for e in entry if isinstance(e, dict)]
         if not candidates:
@@ -305,32 +269,65 @@ def _count_installed_plugins(installed: Any) -> int:
 
 
 _FRONTMATTER_RE = re.compile(r"^---\n(.+?)\n---", re.DOTALL)
-_USE_WHEN_RE = re.compile(r"Use\s+when\s+([^.]+)\.", re.IGNORECASE)
-_SKIP_WHEN_RE = re.compile(r"SKIP\s+when\s+([^.]+)\.", re.IGNORECASE)
-_TRIGGER_PHRASE_RE = re.compile(r"[「『]([^」』]+)[」』]|\"([^\"\n]{2,})\"")
+_USE_WHEN_RE = re.compile(r"\bUse\s+(?:when|for)\s+(.+)", re.IGNORECASE)
 
 
-def _parse_frontmatter(text: str) -> dict[str, str]:
+def _scalar(val: str) -> str:
+    raw = val.strip()
+    quoted = re.fullmatch(r"""("(?:\\.|[^"\\])*"|'(?:''|[^'])*')(?:\s+#.*)?""", raw)
+    if quoted:
+        value = quoted.group(1)
+        if value.startswith("'"):
+            return value[1:-1].replace("''", "'")
+        try:
+            return json.loads(value)
+        except ValueError:
+            return value[1:-1]
+    return re.split(r"(?:^|\s+)#", raw, maxsplit=1)[0].strip()
+
+
+def _parse_frontmatter(text: str) -> dict[str, Any]:
     match = _FRONTMATTER_RE.match(text)
     if not match:
         return {}
-    out: dict[str, str] = {}
-    for line in match.group(1).splitlines():
+    out: dict[str, Any] = {}
+    lines = match.group(1).splitlines()
+    for i, line in enumerate(lines):
+        if line.startswith((" ", "\t")):
+            continue
         if ":" not in line:
             continue
         key, _, val = line.partition(":")
-        out[key.strip()] = val.strip().strip("'\"")
+        if key == "trigger":
+            raw = val.strip()
+            if raw.startswith("[") and raw.endswith("]"):
+                items = re.findall(r""""(?:\\.|[^"\\])*"|'(?:''|[^'])*'|[^,\s][^,]*""", raw[1:-1])
+            elif raw:
+                items = [raw]
+            else:
+                items = []
+                for following in lines[i+1:]:
+                    if following and not following.startswith((" ", "\t")):
+                        break
+                    if following.strip().startswith("- "):
+                        items.append(following.strip()[2:])
+            out[key] = [item for item in map(_scalar, items) if item]
+            continue
+        if key == "description" and val.strip() in ("|", ">", "|-", ">-"):
+            block = []
+            for following in lines[i+1:]:
+                if following and not following.startswith((" ", "\t")):
+                    break
+                block.append(following.strip())
+            out[key] = " ".join(block)
+            continue
+        out[key.strip()] = _scalar(val)
     return out
 
 
 def _split_skip_phrases(text: str) -> tuple[list[str], list[str]]:
-    if not text:
-        return [], []
-    tokens = re.findall(r"[A-Za-z]+|[一-鿿]{2,}|[ァ-ヺ]{2,}", text)
-    upper = {t.upper() for t in tokens}
-    verbs = sorted(t for t in tokens if t in _VERB_VOCAB)
-    nouns = sorted({t.upper() for t in tokens if t.upper() in _NOUN_VOCAB} & upper)
-    return verbs, list(nouns)
+    verbs, nouns = text_tokens.skip_keys(text_tokens.skip_tokens(text))
+    return sorted(verbs), sorted(nouns)
 
 
 # トークナイザは text_tokens が所有する（router と同一の規則を使うため）。
@@ -338,14 +335,7 @@ def _split_skip_phrases(text: str) -> tuple[list[str], list[str]]:
 extract_keywords = text_tokens.extract_keywords
 
 
-def _extract_trigger_phrases(text: str) -> list[str]:
-    out: list[str] = []
-    for match in _TRIGGER_PHRASE_RE.finditer(text or ""):
-        phrase = (match.group(1) or match.group(2) or "").strip()
-        if phrase:
-            out.append(phrase)
-    # de-duplicate while preserving order
-    return list(dict.fromkeys(out))
+_extract_trigger_phrases = text_tokens.quoted_phrases
 
 
 def _extract_skill_record(
@@ -363,18 +353,15 @@ def _extract_skill_record(
     fm = _parse_frontmatter(text)
     name = fm.get("name") or skill_md.parent.name
     description = fm.get("description", "")
-    # Reuse the single match object instead of running each regex twice
-    # (impl review Suggestion).
-    use_match = _USE_WHEN_RE.search(description)
-    use_when = use_match.group(1).strip() if use_match else ""
-    skip_match = _SKIP_WHEN_RE.search(description)
-    skip_when = skip_match.group(1).strip() if skip_match else ""
+    positive, skip_when = text_tokens.split_description(description)
+    use_match = _USE_WHEN_RE.search(positive)
+    use_when = use_match.group(1).strip().rstrip(".。") if use_match else ""
     skip_verbs, skip_nouns = _split_skip_phrases(skip_when)
-    trigger_phrases = _extract_trigger_phrases(description)
+    trigger_phrases = list(dict.fromkeys(_extract_trigger_phrases(positive) + fm.get("trigger", [])))
     evals = parse_evals.parse_skill_evals(skill_md.parent)
     keywords = extract_keywords(
         name,
-        description,
+        positive,
         " ".join(trigger_phrases),
         " ".join(c["prompt"] for c in evals),
     )
@@ -432,82 +419,20 @@ def resolve_max_postings(base: Path) -> int:
     return MAX_POSTINGS_PER_KEYWORD
 
 
-def build_inverted_index(
-    skills: list[dict[str, Any]],
-    max_postings: int = MAX_POSTINGS_PER_KEYWORD,
-) -> dict[str, Any]:
-    raw: dict[str, list[str]] = {}
-    for skill in skills:
-        for kw in set(skill.get("keywords", []) + skill.get("trigger_phrases", [])):
-            kw_norm = kw.strip().lower()
-            if not kw_norm:
-                continue
-            raw.setdefault(kw_norm, []).append(skill["qualified_name"])
-
-    overgeneric: list[str] = []
-    pruned: dict[str, list[str]] = {}
-    for kw, postings in raw.items():
-        unique = sorted(set(postings))
-        if len(unique) > max_postings:
-            overgeneric.append(kw)
-            continue
-        pruned[kw] = unique
-
-    return {
-        "schema_version": INVERTED_SCHEMA_VERSION,
-        "generated_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
-        "stats": {
-            "total_keywords": len(pruned),
-            "total_postings": sum(len(v) for v in pruned.values()),
-            "skipped_overgeneric_keywords": len(overgeneric),
-        },
-        "index": pruned,
-        "overgeneric": sorted(overgeneric),
-    }
-
-
-# ---------------------------------------------------------------------------
-# Atomic write
-# ---------------------------------------------------------------------------
-
-
-def _atomic_write(path: Path, payload: bytes) -> None:
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    # `<base>` への書き込みは config_io の 2 関数に一本化する（CLAUDE.md の
-    # 不変条件）。素の write_bytes は O_NOFOLLOW を経由しないため、
-    # drop_symlink との間に競合窓が残る。
-    with config_io.open_write(tmp, binary=True) as fh:
-        fh.write(payload)
-    config_io.drop_symlink(path)
-    os.replace(tmp, path)
-
-
 def _write_outputs(
     base: Path, index: dict[str, Any], inverted: dict[str, Any]
 ) -> None:
-    # `index.json` / `index.json.tmp` をディレクトリとして同梱されると
-    # `_atomic_write` が OSError を送出する。ここで捕捉しないと build() の外へ
-    # 抜け、索引が更新されないだけのはずが例外経路に落ちる。書けなければ
-    # 前回の索引が据え置かれる（フェイルオープン）。
-    for name, payload in (("index.json", index),
-                          ("inverted_index.json", inverted)):
-        try:
-            _atomic_write(
-                base / name,
-                json.dumps(payload, ensure_ascii=False, indent=2).encode("utf-8"),
-            )
-        except OSError:
-            logging.getLogger("skill_router.build_index").warning(
-                "could not write %s; keeping the previous index", name)
-    # Legacy index.pkl is removed if present.  See module docstring for
-    # the security rationale (pickle.load is RCE-prone against
-    # attacker-controllable <base>).
-    legacy_pkl = base / "index.pkl"
-    if legacy_pkl.exists():
-        try:
-            legacy_pkl.unlink()
-        except OSError:
-            pass
+    config_io.require_private_storage(base)
+    path = index_store.snapshot_path(base)
+    snapshot = {**index, "snapshot": path.stem, "inverted": inverted}
+    payload = json.dumps(snapshot, ensure_ascii=False).encode("utf-8")
+    try:
+        if len(payload) > 2 * index_store.MAX_INDEX_BYTES:
+            raise OSError("Oversized snapshot")
+        config_io.atomic_write(path, payload)
+    except OSError:
+        logging.getLogger("skill_router.build_index").warning(
+            "could not publish snapshot; keeping the previous index")
 
 
 # ---------------------------------------------------------------------------
@@ -517,15 +442,29 @@ def _write_outputs(
 
 def build() -> dict[str, Any]:
     base = resolve_base_dir()
+    config_io.require_private_storage(base)
     logger = _setup_logger(base)
     started = time.perf_counter()
 
-    home = Path(os.path.expanduser("~"))
-    user_settings = _read_json(home / ".claude" / "settings.json")
-    project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
-    project_settings_path = project_dir / ".claude" / "settings.json"
-    project_settings = _read_json(project_settings_path)
-    installed = _read_json(home / ".claude" / "plugins" / "installed_plugins.json")
+    if config_io.is_codex():
+        import codex_registry
+
+        plugins = codex_registry.registry()
+        project_dir = None
+        user_settings = {"enabledPlugins": dict.fromkeys(plugins, True)}
+        project_settings = {}
+        installed = {"plugins": plugins}
+    else:
+        user_settings_path = config_io.claude_home() / "settings.json"
+        user_settings = _read_json(user_settings_path)
+        project_dir = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
+        project_settings_path = project_dir / ".claude" / "settings.json"
+        project_settings = {"enabledPlugins": {}}
+        for settings in (project_settings_path, project_dir / ".claude" / "settings.local.json"):
+            cfg = _read_json(settings)
+            if isinstance(cfg, dict) and isinstance(cfg.get("enabledPlugins"), dict):
+                project_settings["enabledPlugins"].update(cfg["enabledPlugins"])
+        installed = _read_json(config_io.claude_home() / "plugins" / "installed_plugins.json")
 
     enabled_user = _enabled_plugin_keys(user_settings)
     # プロジェクト側 settings.json はリポジトリが供給しうる。キー名は
@@ -536,13 +475,16 @@ def build() -> dict[str, Any]:
         if _PLUGIN_KEY_RE.fullmatch(key)
     }
     enabled = enabled_user | enabled_project
+    if isinstance(project_settings, dict):
+        project_flags = project_settings.get("enabledPlugins")
+        if isinstance(project_flags, dict):
+            enabled.difference_update(k for k, v in project_flags.items() if v is not True)
 
     if isinstance(installed, dict):
         installed_schema = installed.get("version")
         if installed_schema is not None and installed_schema not in SUPPORTED_INSTALLED_SCHEMA:
             logger.warning(
-                "unsupported installed_plugins schema=%s (supported=%s)",
-                installed_schema,
+                "unsupported installed_plugins schema (supported=%s)",
                 sorted(SUPPORTED_INSTALLED_SCHEMA),
             )
 
@@ -550,21 +492,26 @@ def build() -> dict[str, Any]:
     skipped_plugins = 0
     for key in sorted(enabled):
         scope = "project" if key in enabled_project else "user"
-        install_path = _resolve_install_path(installed, key, expected_scope=scope)
+        install_path = _resolve_install_path(
+            installed, key, expected_scope=scope, project=None if config_io.is_codex() else project_dir
+        )
         if install_path is None:
             skipped_plugins += 1
+            import session_state
             logger.warning("install path missing for %s",
-                       config_io.sanitise_for_log(key))
+                           config_io.sanitise_for_log(session_state.mask_secrets(key)))
             continue
         plugin, _, marketplace = key.partition("@")
-        for skill_md in install_path.glob("skills/*/SKILL.md"):
+        paths = (codex_registry.active_skills(install_path, plugins[key]["skills"])
+                 if config_io.is_codex() else install_path.glob("skills/*/SKILL.md"))
+        for skill_md in paths:
             qualified = f"{plugin}:{skill_md.parent.name}"
             try:
                 record = _extract_skill_record(
                     skill_md, install_path, qualified, plugin, marketplace, scope
                 )
-            except Exception:  # pragma: no cover - fail-open
-                logger.exception("extract failed for %s", qualified)
+            except Exception as exc:  # pragma: no cover - fail-open
+                logger.error("extract failed (%s)", type(exc).__name__)
                 continue
             if record is not None:
                 skills.append(record)
@@ -581,7 +528,7 @@ def build() -> dict[str, Any]:
     # ``({}, None)`` and the heuristic-only behaviour is preserved.
     # ------------------------------------------------------------------
     embedding_section = config_io.embedding_section()
-    embedding_opted_in = bool(embedding_section.get("enabled", False))
+    embedding_opted_in = config_io.embedding_opted_in(embedding_section)
     embed_started = time.perf_counter()
     embed_qn_to_idx: dict[str, int] = {}
     embedding_model: str | None = None
@@ -597,9 +544,9 @@ def build() -> dict[str, Any]:
                 skills, base, embedding_cfg
             )
             sdk_available = embedding_client.is_sdk_available()
-        except Exception:  # pragma: no cover - fail-open
-            logger.exception(
-                "embedding vectorisation failed; continuing with heuristic only")
+        except Exception as exc:  # pragma: no cover - fail-open
+            logger.error("embedding vectorisation failed (%s); continuing with heuristic only",
+                         type(exc).__name__)
             embed_qn_to_idx = {}
     embed_duration_ms = int((time.perf_counter() - embed_started) * 1000)
 
@@ -611,12 +558,6 @@ def build() -> dict[str, Any]:
         "schema_version": SCHEMA_VERSION,
         "generated_at": datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds"),
         "python_version": list(sys.version_info[:3]),
-        "host": socket.gethostname(),
-        "scopes": {
-            "user_settings_path": str(home / ".claude" / "settings.json"),
-            "project_settings_path": str(project_settings_path),
-            "project_dir": str(project_dir),
-        },
         "stats": {
             "total_plugins_installed": _count_installed_plugins(installed),
             "total_plugins_enabled": len(enabled),
@@ -661,6 +602,7 @@ def main() -> int:
     except Exception:  # pragma: no cover - fail-open
         try:
             base = resolve_base_dir()
+            config_io.require_private_storage(base)
             base.mkdir(parents=True, exist_ok=True)
             import traceback
 

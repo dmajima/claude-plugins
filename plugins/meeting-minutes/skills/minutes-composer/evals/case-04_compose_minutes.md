@@ -9,7 +9,7 @@
 | 起動フレーズ | "取得した文字起こしから議事録を構成して" |
 | モード | 非対話 |
 
-## 期待
+## 期待動作
 
 - minutes-composer スキルが起動される
 - workspace/ の transcript.txt と metadata.json を読み込む

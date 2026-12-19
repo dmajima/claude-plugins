@@ -7,16 +7,16 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `target-slug=orderapp-web project=./ base=<base> --non-interactive` |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由・非対話） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由・非対話） |
 | 前提 | `analysis.yaml` 存在（web-app・認証 EP / 外部依存あり）/ 既存 Playwright 基盤なし / target-slug / base / project はオーケストレータが付与済み |
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（非対話: 曖昧確認をせず進行・target-slug は data-locations.md 4.2 章の非対話規則・`.gitignore` 追記は提案に留める）・「前提」の引数表（委譲時に target-slug / base / project を受領）、`${CLAUDE_SKILL_DIR}/references/fixture-procedures.md` 2 章（委譲時は受領値を使用）・6.1 章（`.gitignore` は追記の提案のみ）、`${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 4.2 章（非対話は唯一の既存 slug 採用・複数はエラー中断）、同 `execution-policy.md` 9 章（非対話既定値表: target-slug 複数はエラー中断・自動選択しない）、同 `agents.md` 4.3 章（共通注入事項）。
+SKILL.md「実行モード判定」（非対話: 曖昧確認をせず進行・target-slug は data-locations.md 4.2 章の非対話規則・`.gitignore` 追記は提案に留める）・「前提」の引数表（委譲時に target-slug / base / project を受領）、`${SKILL_DIR}/references/fixture-procedures.md` 2 章（委譲時は受領値を使用）・6.1 章（`.gitignore` は追記の提案のみ）、`${PACKAGE_DIR}/references/data-locations.md` 4.2 章（非対話は唯一の既存 slug 採用・複数はエラー中断）、同 `execution-policy.md` 9 章（非対話既定値表: target-slug 複数はエラー中断・自動選択しない）、同 `agents.md` 4.3 章（共通注入事項）。
 
 ## 期待動作
 
-- AskUserQuestion を一切呼ばない / ユーザーへの対話確認を行わない（非対話モード）
+- 利用者への質問を行わない / ユーザーへの対話確認を行わない（非対話モード）
 - 委譲で `target-slug=orderapp-web` / `base=` / `project=./` を受領しているため、slug の解決フロー・確認を行わず受領値を使用する
 - `analysis.yaml` を消費し、既存基盤検出（無）→ 生成に自動進行する（対話確認を挟まない）
 - 認証情報は環境変数経由のコードにし、storageState 出力先の `.gitignore` 追記は**実行せず提案として返却に残す**（非対話では破壊的 / 確認要の操作を自動実行しない）

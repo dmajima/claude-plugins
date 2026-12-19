@@ -2,6 +2,8 @@
 
 ## 目的と範囲
 
+共通の `local-review` は [ローカル差分の手順](local-review.md) と [重要度基準](severity-ranking.md) を参照する。以下の詳細レビュー専用の永続状態や投稿手順と併用しない。
+
 `deep-code-review` プラグインの全スキル（オーケストレーター `code-review` / 観点別 5 スキル / `pr-review` / `env-setup` / `code-review-spec-inference`）が共通参照する **SSOT 規範群** を管理する。
 ルール ID 体系・サニタイズ・重要度基準・スコープ外方針・HTTP エラー処理・外部 fetch 安全方針・解消判定・**言語/FW 別レビュー観点（8 言語 + 主要 FW）・言語検出・規約優先順位解決**・ロードマップを集約する。
 

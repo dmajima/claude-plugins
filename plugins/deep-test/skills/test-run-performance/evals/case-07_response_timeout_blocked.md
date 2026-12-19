@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/performance-execution.md` 3.1（応答不能・タイムアウト〔計測不能〕の分岐: ハングで計測自体が完了しない場合は blocked + reason〔タイムアウト〕とし切り分けを actual に記す）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 8 章（ケースタイムアウト超過は blocked + reason〔経過時間・最後に完了したステップ〕）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked = テスト論理上のブロック・タイムアウトによるハングを含む / fail = 期待結果との不一致）。
+`${SKILL_DIR}/references/performance-execution.md` 3.1（応答不能・タイムアウト〔計測不能〕の分岐: ハングで計測自体が完了しない場合は blocked + reason〔タイムアウト〕とし切り分けを actual に記す）、`${PACKAGE_DIR}/references/execution-policy.md` 8 章（ケースタイムアウト超過は blocked + reason〔経過時間・最後に完了したステップ〕）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked = テスト論理上のブロック・タイムアウトによるハングを含む / fail = 期待結果との不一致）。
 
 ## 期待動作
 

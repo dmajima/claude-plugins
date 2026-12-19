@@ -24,13 +24,14 @@
 | マーケットプレイス README 同期 | `marketplace.json` を編集した場合は **必ず同一コミット** でマーケットプレイス README を同期する（ADR-019 準拠） | [`readme-policy.md`](../policies/readme-policy.md) 節 11.1 |
 | ライセンス整備（プラグイン生成・改修・公開時） | プラグイン直下に `LICENSE`（MIT 標準文 + Copyright 行が埋まっている）+ `plugin.json.license == "MIT"` + README に「ライセンス」セクションが揃っているか（ADR-029 / `mit-license-toolkit` で管理）| [`license-policy.md`](../policies/license-policy.md) |
 | レビューフレッシュ起動 | 第三者レビューは **新規 Agent インスタンス** で起動し、修正実装と同一コンテキストで評価しない（ADR-021 準拠）。必須引き継ぎ事項を明記し、引き継ぎ禁止事項（過去レビュー結論等）は伝えない | [`review-freshness.md`](review-freshness.md) |
+| プラグイン依存 | 任意の外部スキルを除いて単独導入できるか。機能別に必要な権限、代替手段、未実施の条件が明確か。Codex 版に Claude 専用の依存や許可宣言がないか | [依存の判断基準](../policies/dependencies-policy.md) |
 | 利用者環境非依存性 | グローバルルール / グローバルエージェント / 外部ツール前提などの依存箇所を棚卸しし、明示・同梱・フォールバックのいずれかで対処（ADR-022 準拠） | [`self-containment.md`](../policies/self-containment.md) |
-| ユーザ対話 | 選択は AskUserQuestion 優先 | [`user-interaction.md`](../guides/user-interaction.md) |
+| ユーザ対話 | 選択画面または会話で同じ選択肢を提示 | [`user-interaction.md`](../guides/user-interaction.md) |
 | 状態ファイル形式 | 構造化データは JSON/YAML | [`state-files.md`](../policies/state-files.md) |
 | README 規約 | 人間向け明記・導入手順優先 | [`readme-policy.md`](../policies/readme-policy.md) |
-| エージェント活用 | Explore 等の既存機能利用 | [`agent-utilization.md`](../guides/agent-utilization.md) |
-| エンコーディング | 元ファイルの文字コード・改行コード保持。グローバルルール参照は ADR-022 例外（OS/Claude Code 共通ルール）として許容、不在時は UTF-8 / 元の改行コードを既定維持 | `~/.claude/rules/common/file-encoding.md`（任意参照） |
-| **Python 子プロセス起動のハング対策**（Python スクリプトを呼ぶ場合 **MANDATORY**）| Python スクリプト（特に `python-pptx` を使うもの）を呼ぶ場合、`Start-Process -NoNewWindow` / `&` + redirect での直起動は禁止。**`Start-Job` 経由ラッパースクリプト**を経由する。`procedures.md` の起動例にラッパー経由が記載されているか確認 | `~/.claude/rules/tools/python-subprocess-hang-windows.md` / [`powershell-pitfalls.md`](../guides/powershell-pitfalls.md) 節 7.3 |
+| エージェント活用 | 現在のホストで許可された委譲機能の利用 | [`agent-utilization.md`](../guides/agent-utilization.md) |
+| エンコーディング | 元ファイルの文字コード・改行コード保持。グローバルルール参照は ADR-022 例外（OS/Claude Code 共通ルール）として許容、不在時は UTF-8 / 元の改行コードを既定維持 | `<利用者規約>/common/file-encoding.md`（任意参照） |
+| **Python 子プロセス起動のハング対策**（Python スクリプトを呼ぶ場合 **MANDATORY**）| Python スクリプト（特に `python-pptx` を使うもの）を呼ぶ場合、`Start-Process -NoNewWindow` / `&` + redirect での直起動は禁止。**`Start-Job` 経由ラッパースクリプト**を経由する。`procedures.md` の起動例にラッパー経由が記載されているか確認 | `<利用者規約>/tools/python-subprocess-hang-windows.md` / [`powershell-pitfalls.md`](../guides/powershell-pitfalls.md) 節 7.3 |
 
 ### 2.2 要件適合性チェック
 
@@ -80,18 +81,18 @@
 |------|------|
 | (a) 代表的な正常系 | dry-run モードがあれば dry-run で 1 回、なければ最も典型的なフロー |
 | (b) 主要分岐の動作確認 | 動作分岐ありなら最低 1 分岐は実行（理想はすべて） |
-| (c) AskUserQuestion 実発火 | 対話 UI を含むなら **実際に AskUserQuestion を発火** し、選択フローを通す |
+| (c) 対話の確認 | 対話モードでは選択画面または会話で実際に選択を受け、分岐を通す。利用できない UI の動作は未確認と記録 |
 | (d) エラーパス 1 件 | バリデーション失敗・不正引数等のエラーパスを 1 件確認 |
 | (e) ファイル副作用の事前提示 | 実適用前に「これから何が起きるか」をユーザに提示 |
 
 #### 2.4.3 承認取得の手順
 
 1. デモ実施結果（標準出力・生成ファイル・実行コマンド）をユーザに提示
-2. `AskUserQuestion` で承認確認:
+2. 対話時は選択画面または会話で承認を確認する。非対話では質問しない。必要な承認がなければ生成・検査結果と残条件を報告し、引き渡しを保留する。
    - 「承認・完了報告へ進む」
    - 「追加デモ・別シナリオを実施」
    - 「不具合あり・修正へ戻る」
-3. 承認後にのみ「引き渡し」セクションへ進む
+3. 追加デモまたは修正を選んだときは再検証して再提示する。承認後にのみ「引き渡し」セクションへ進む
 4. `progress.md` にデモ実施記録（実行コマンド・結果・承認結果）を残す
 
 #### 2.4.4 デモ実施の免責ケース
@@ -113,7 +114,7 @@
 | タイミング | 動作 |
 |----------|------|
 | 各スキルの「実行フロー」最終ステップ「検証」 | 本ファイルのチェックリストを参照して自己検証 |
-| 「引き渡し」前（**MANDATORY**） | 節 2.4 のデモ実施 + AskUserQuestion での承認取得 |
+| 「引き渡し」前（**MANDATORY**） | 節 2.4 のデモ実施と承認取得 |
 | 検証不合格 | 修正、再検証 |
 | 修正不可な不適合 | ユーザに不適合内容を提示、合意の上で進行または中止 |
 
@@ -177,4 +178,4 @@
 - 要件適合性の確認を省略すること
 - **節 2.4 の動作デモを実施せず引き渡しに進むこと**（ADR-032・免責ケースを除く）
 - デモを「実行コマンドの提示」のみで済ませて **実行・実発火を伴わない** こと
-- 承認取得を AskUserQuestion ではなくテキスト確認で済ませること（重要操作のため）
+- 回答のない質問や非対話指定を承認とみなすこと

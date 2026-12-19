@@ -5,9 +5,9 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "新しいマーケットプレイス `acme-claude-plugins` を作って" |
-| 引数 | `acme-claude-plugins --non-interactive --owner acme-corp --description "Acme Corp プラグイン" --target-path ./acme-claude-plugins` |
+| 引数 | `--host claude --name acme-claude-plugins --non-interactive --owner acme-corp --description "Acme Corp プラグイン" --target-path ./acme-claude-plugins` |
 | フラグ | `--non-interactive` |
-| 既存状態 | 対象パスに `marketplace.json` 未存在 |
+| 既存状態 | 対象パスに `marketplace.json` 未存在。対象・内容のデモ確認と利用者承認済み |
 
 ## 期待動作
 
@@ -18,6 +18,8 @@
 
 | 必須フラグ | 提供 |
 |-----------|-----|
+| `--host` | claude |
+| `--name` | acme-claude-plugins |
 | `--owner` | あり |
 | `--description` | あり |
 | `--target-path` | あり |
@@ -45,7 +47,7 @@
 
 ## 分岐の根拠
 
-`--non-interactive` フラグ + 必須フラグ完備 → 自動構築。
+`--non-interactive` フラグ + 必須フラグ完備かつデモ承認済み → 自動構築。承認も明示的なデモ免除もない場合は適用せず保留する。
 必須フラグ不足時はエラー終了（対話のかわりにエラーメッセージ）。
 
 ## 関連ケース

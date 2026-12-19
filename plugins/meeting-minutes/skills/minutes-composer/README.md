@@ -2,9 +2,13 @@
 
 会議の文字起こしとトピック要約から構造化議事録データ（JSON）を作成するスキル。
 
+Claude Code では `/meeting-minutes:minutes-composer`、Codex では `$meeting-minutes:minutes-composer` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-本ファイルは人間向けリファレンスであり、Claude の動作では使用されない。
+本ファイルは人間向けリファレンスであり、スキルの動作では使用されない。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 使い方
 
@@ -26,6 +30,7 @@ connector:ailead または transcript-converter でデータ取得・変換後�
 minutes-composer/
 ├── SKILL.md
 ├── README.md
+├── evals/                        # 構成手順の評価例
 └── references/
     ├── schema/
     │   └── minutes-schema.md      # JSON スキーマ定義

@@ -10,15 +10,19 @@
 | 起動形態 | 単独（オーケストレーター不在・ユーザー直接起動） |
 | 差分内容 | C# + ASP.NET Core のアプリケーション層リファクタリング（サービスクラス追加・DI 登録変更。`.cs` + `*.csproj`（`Microsoft.AspNetCore.*` / `Microsoft.NET.Sdk.Web`）。SQL / マイグレーション / DB スキーマ変更は無し。`language-profiles` は未受領） |
 
+## 期待出力
+
+自動検出した言語と採用した規約。
+
 ## 分岐の根拠
 
-SKILL.md「入力」表の「言語プロファイル」行「…未受領時は `${CLAUDE_PLUGIN_ROOT}/references/language-detection.md` で自己検出する（O10）」、SKILL.md「実行フロー」手順 1.5（未受領時は language-detection.md で自己検出）および手順 2（DB 変更判定 → dba 起動可否決定）、SKILL.md「動的に省略可（責務はオーケストレーター）」の表（architect: 常に起動 / dba: SQL・DB スキーマ・マイグレーション変更が一切ない場合のみ内部で省略）、references/skill-rules-matrix.md O10、`${CLAUDE_PLUGIN_ROOT}/references/common-references.md` セクション 4.5 手順 2、`${CLAUDE_PLUGIN_ROOT}/references/language-detection.md` セクション 2〜3。
+SKILL.md「入力」表の「言語プロファイル」行「…未受領時は `${PACKAGE_DIR}/references/language-detection.md` で自己検出する（O10）」、SKILL.md「実行フロー」手順 1.5（未受領時は language-detection.md で自己検出）および手順 2（DB 変更判定 → dba 起動可否決定）、SKILL.md「動的に省略可（責務はオーケストレーター）」の表（architect: 常に起動 / dba: SQL・DB スキーマ・マイグレーション変更が一切ない場合のみ内部で省略）、references/skill-rules-matrix.md O10、`${PACKAGE_DIR}/references/common-references.md` セクション 4.5 手順 2、`${PACKAGE_DIR}/references/language-detection.md` セクション 2〜3。
 
 **既存ケースとの差別化**: case-06 は **オーケストレーターから `language-profiles`（SQL + ORM）を受領した** 委譲経路（O10 前段・dba 主担当）を検証する。case-03 は同じ単独起動だが **DB 変更ありで dba を起動し progress.md 自スキル作成** を主眼とする。本ケースは **引数を受領しない単独起動 + DB 変更なし** で、architect が自ら csharp.md / dotnet.md を自己検出して適用し dba を内部省略する **自己検出経路**（O10 後段）を検証する。
 
 ## 期待動作
 
-- `language-profiles` 引数が無いことを検知し、`${CLAUDE_PLUGIN_ROOT}/references/language-detection.md` の手順で自己検出に切り替える（SKILL.md 実行フロー手順 1.5 / common-references.md セクション 4.5 手順 2 / O10）
+- `language-profiles` 引数が無いことを検知し、`${PACKAGE_DIR}/references/language-detection.md` の手順で自己検出に切り替える（SKILL.md 実行フロー手順 1.5 / common-references.md セクション 4.5 手順 2 / O10）
 - 差分拡張子 `.cs` から C# を列挙し、マーカーファイル `*.csproj` を Glob・Read して `Microsoft.AspNetCore.*` / `Microsoft.NET.Sdk.Web` を確認する（language-detection.md セクション 3 Step 1〜3。マーカーを確認せず拡張子だけで断定しない）
 - 検出結果から `languages/csharp.md`（主）+ `frameworks/dotnet.md`（ASP.NET Core）を適用プロファイルに確定する（language-detection.md セクション 2.1 / 2.2）
 - 差分に SQL / DB スキーマ / マイグレーション変更が一切ないと判定し、dba を内部省略する（SKILL.md「実行フロー」手順 2 / 「動的に省略可」の表）。architect は常に起動する

@@ -12,18 +12,24 @@ Two invariants live here and nowhere else:
 
 Run from the repository root::
 
-    python -m unittest plugins/skill-router/references/scripts/tests/test_config_io.py
+    # PY is the absolute path to the Python executable in workspace/.venv.
+    "$PY" -I -B -X utf8 plugins/skill-router/references/scripts/tests/test_config_io.py
 """
 from __future__ import annotations
 
 import json
 import os
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
 _LIB = Path(__file__).resolve().parent.parent / "routing"
 sys.path.insert(0, str(_LIB))
@@ -219,6 +225,46 @@ class OpenWriteTests(unittest.TestCase):
         self.outside = Path(self._tmp.name) / "outside.txt"
         self.outside.write_text("keep me", encoding="utf-8")
 
+    def test_hardlinks_are_rejected_before_any_write(self) -> None:
+        target = self.base / "linked"
+        os.link(self.outside, target)
+        for writer in (config_io.open_write, config_io.open_append):
+            with self.assertRaises(OSError):
+                with writer(target) as fh:
+                    fh.write("changed")
+            self.assertEqual(self.outside.read_text(encoding="utf-8"), "keep me")
+
+    def test_index_requires_ignored_untracked_storage(self) -> None:
+        import build_index
+
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.base, check=True, env=env)
+
+        git("init", "-q", "--template=")
+        data = self.base / ".claude/.local/plugins/skill-router"
+        data.mkdir(parents=True)
+        legacy = data / "index.pkl"
+        index = data / "index.json"
+        for f in (legacy, index):
+            f.write_text("original", encoding="utf-8")
+        with self.assertRaises(OSError):
+            build_index._write_outputs(data, {}, {})
+        (self.base / ".gitignore").write_text("/.claude/.local/\n", encoding="utf-8")
+        git("add", "-f", "--", ".claude")
+        with self.assertRaises(OSError):
+            build_index._write_outputs(data, {}, {})
+        for f in (legacy, index):
+            self.assertEqual(f.read_text(encoding="utf-8"), "original")
+        self.assertFalse((data / "inverted_index.json").exists())
+        safe = self.base / ".claude/.local/other"
+        safe.mkdir()
+        build_index._write_outputs(safe, {"count": 1}, {})
+        snapshot = build_index.index_store.load_index(safe)
+        self.assertEqual(snapshot["count"], 1)
+        self.assertEqual(snapshot["inverted"], {})
+
     def test_truncates_on_reopen(self) -> None:
         target = self.base / "vectors.tmp"
         with config_io.open_write(target) as fh:
@@ -278,6 +324,12 @@ class LoadRawConfigTests(unittest.TestCase):
             encoding="utf-8")
         self.assertTrue(config_io.embedding_enabled(self.base))
         self.assertEqual(config_io.embedding_section(self.base)["weight"], 2.0)
+
+    def test_embedding_requires_explicit_boolean(self) -> None:
+        for value in (False, "false", "true", 0, 1, None, ["yes"], {"v": True}):
+            (self.base / "config.json").write_text(
+                json.dumps({"embedding": {"enabled": value}}), encoding="utf-8")
+            self.assertFalse(config_io.embedding_enabled(self.base))
 
     def test_oversized_config_is_ignored(self) -> None:
         """巨大な config.json を毎プロンプト読み込まないこと。

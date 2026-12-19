@@ -9,10 +9,10 @@ HUE ProjectBoard 連携で実機検証により判明した落とし穴。番号
 | 3 | `getWbsNodes` の wbsId は loadProjectPages の **sourceId**（pageId ではない） | list_sheets.sh の出力から sourceId を使用 |
 | 4 | node 系 API は GET も POST も **同一 base `/wbs/wbs/node`**（読み取りと書き込みで同じ axios インスタンス） | [api-write.md](api-write.md) に SSOT 化。`/wbs/project/node` への POST は 500（過去版の誤りを訂正済み） |
 | 5 | `X-Requested-With: XMLHttpRequest` が無いと 400 illegalArgs | 全 API に付与（スクリプト実装済み） |
-| 6 | POST は CSRF 必須（403）。GET は不要 | post_node_api.sh が X-XSRF-TOKEN を自動付与・403 時再取得 |
+| 6 | POST は CSRF 必須。403 は権限不足でも起こり得る | post_node_api.sh が POST 前に X-XSRF-TOKEN を付与し、403 では再送せず停止 |
 | 7 | **書き込みには生きた WebSocket+STOMP 接続が必須**（connectionId = SockJS session_id をサーバが接続検証）。受信専用ではない | 書き込み前に `stomp_session.py` で WebSocket+STOMP CONNECT し、接続保持中に REST 書き込み（ADR-1 の方式に代わり本方式を採用） |
 | 8 | パラメータ不足時に 200 + SPA の HTML が返る | 先頭バイトの `<!DOCTYPE` / `<html` 検知（with_session.sh / post_node_api.sh 実装済み） |
-| 9 | SESSION タイムアウトで 401 | with_session.sh / post_node_api.sh が再ログイン + 1 回リトライ |
+| 9 | SESSION タイムアウトで 401 | 読み取り GET のみ with_session.sh が再ログインして 1 回再試行。書き込みは停止し [結果検証](api-write.md) へ |
 | 10 | 組織設定の SSO 切替でフォームログインが破綻しうる | login.sh の redirect 検知で明示エラー（exit 3） |
 | 11 | API 仕様が不明・変わったとき | ブラウザ F12 の HAR 保存 → `jq '.log.entries[]'` 解析が最短（[api-write.md](api-write.md) セクション 8） |
 | 12 | 日付・未設定値は**キー自体が無い**。シートによっては plannedStart/plannedEnd/progress/assignee が全ノードに存在しない | 欠落前提で処理する。CSV は空文字、CPM は duration フォールバック（analyze_schedule.py 実装済み） |

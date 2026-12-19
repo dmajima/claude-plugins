@@ -19,6 +19,8 @@
 | [case-11_existing_name_conflict.md](case-11_existing_name_conflict.md) | 既存デザイン名との重複（上書き確認） |
 | [case-12_env_failure_no_placement.md](case-12_env_failure_no_placement.md) | 環境起因の失敗時は配置しない |
 | [case-13_default_edit_refusal.md](case-13_default_edit_refusal.md) | デフォルトデザイン直接変更の依頼への対応 |
+| [case-14_destination_missing.md](case-14_destination_missing.md) | 配置先の指定なし |
+| [case-15_sample_failure.md](case-15_sample_failure.md) | HTML 試作の失敗 |
 
 ## デモ実行スクリプト
 
@@ -27,13 +29,15 @@
 
 ## 実行確認方法
 
+[共通手順](../../../references/workspace.md)に従い、`PLUGIN` と `PY` を設定する。
+
 ```bash
 # CSS 契約検証
-python "${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-html/validate_css.py" <design.css>
+"$PY" "$PLUGIN/references/scripts/add-design-html/validate_css.py" <design.css>
 
 # HTML ペア検証
-python "${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-html/validate_html.py" <design.html>
+"$PY" "$PLUGIN/references/scripts/add-design-html/validate_html.py" <design.html>
 
 # サンプル変換
-python "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-html/convert.py" <sample.md> <out.html> --css-template <design.css>
+"$PY" "$PLUGIN/references/scripts/convert-html/convert.py" <sample.md> <out.html> --css-template <design.css>
 ```

@@ -7,7 +7,7 @@
 | ファイル | 対象分岐 | モード |
 |---------|---------|-------|
 | [case-01_css_single_no_prompt.md](case-01_css_single_no_prompt.md) | CSS 合算 1 ファイル → 選択プロンプトなし | 対話/非対話 共通 |
-| [case-02_css_multi_interactive.md](case-02_css_multi_interactive.md) | CSS 合算 2-3 ファイル → AskUserQuestion で選択 | 対話 |
+| [case-02_css_multi_interactive.md](case-02_css_multi_interactive.md) | CSS 合算 2-3 ファイル → 対話選択 で選択 | 対話 |
 | [case-03_css_over4_text_select.md](case-03_css_over4_text_select.md) | CSS 合算 4 ファイル以上 → テキストベース選択 | 対話 |
 | [case-04_js_exclude_interactive.md](case-04_js_exclude_interactive.md) | features.json に機能あり、除外選択 | 対話 |
 | [case-05_js_all_disabled.md](case-05_js_all_disabled.md) | 「全て不要」選択 → JS なし出力 | 対話 |
@@ -21,14 +21,20 @@
 | [case-13_trigger_design_doc_html.md](case-13_trigger_design_doc_html.md) | トリガー: 設計書 HTML 出力の自然言語依頼 | 対話 |
 | [case-14_trigger_report_html.md](case-14_trigger_report_html.md) | トリガー: 資料 HTML 化の自然言語依頼 | 対話 |
 | [case-15_noninteractive_full.md](case-15_noninteractive_full.md) | `/convert-html-full` による非対話モード（全機能有効） | 非対話 |
+| [case-16_progress_changed.md](case-16_progress_changed.md) | 進捗の同時変更 | 保存前に排他と照合値を確認し、競合時は上書きを停止する。新しいIDへ勝手に切り替えない。 |
+| [case-17_resume_ambiguous.md](case-17_resume_ambiguous.md) | 複数の再開候補 | 進捗と原稿を照合し、一意になるまでIDを確認する。 |
+| [case-18_unapproved_diagram.md](case-18_unapproved_diagram.md) | 図を送信しない変換 | 図の検出時点で停止して通信しない。 |
+| [case-19_ambiguous_batch.md](case-19_ambiguous_batch.md) | 非対話で変換元が複数 | 不足している作業 ID と原稿の指定方法、未実施の記録。 |
 
 ## 実行確認方法
 
 各ケースは Claude Code 上で当該スキルを起動し、ケースに記載された期待動作と一致するかを目視確認する。
 スクリプト直接実行で検証する場合は以下:
 
+[共通手順](../../../references/workspace.md)に従い、`PLUGIN` と `PY` を設定する。
+
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-html/convert.py" <ケースの入力> <出力> [オプション]
+"$PY" "$PLUGIN/references/scripts/convert-html/convert.py" <ケースの入力> <出力> [オプション]
 ```
 
 期待出力の差分を `diff` で確認することも可能。

@@ -1,47 +1,37 @@
-# Case 07: setup（requirements.txt 不在 / 指定なし）
+# Case 07 依存指定を省略して同梱の定義を使用
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "Python venv だけ作って（依存なし）" |
-| 引数 | `setup --work-dir .claude/.local/work/20260430_01_test/workspace`（`--requirements` 省略） |
+|---|---|
+| 起動フレーズ | 「このプラグインが必要とする依存で仮想環境を作って」 |
+| 引数 | `setup --work-dir .agent/.local/work/20260430_01_test/workspace` |
 | フラグ | なし |
-| 既存状態 | venv 未作成 |
+| 既存状態 | 環境は未作成。対象プラグインの `references/scripts/setup/requirements.txt` に PyYAML があり、導入が承認済み。 |
 
 ## 期待動作
 
-### Phase 1: 環境チェック
+### Phase 1 既定値の選択
 
-通常チェック。
+対象の `setup_venv.sh` に `-WorkDir` だけを渡す。`check-workspace.mjs` は自身と同じディレクトリの `requirements.txt` を読み込む。
 
-### Phase 2: venv 作成
+### Phase 2 同梱依存の導入
 
-`<work_dir>/.venv` 作成、pip 最新化。
-
-### Phase 3: 依存インストールスキップ
-
-`-RequirementsPath` 省略のため、依存インストールをスキップ。`setup_venv.sh` 内部の処理で `$RequirementsPath` が空のためインストール処理を実行しない。
-
-### Phase 4: 検証 + 引き渡し
-
-- venv 存在
-- Python 実行可能
-- `pip list` の結果は基本パッケージ（pip / setuptools / wheel）のみ
+環境と所有印を作成し、対象環境の Python で同梱の依存を導入する。導入結果と PyYAML の要求版を照合する。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成 | `<work_dir>/.venv/`（基本パッケージのみインストール） |
-| 標準出力 | venv パス、Python バージョン、「依存パッケージなしで構築」メッセージ |
-| 終了状態 | 成功 |
+|---|---|
+| 作業先 | `WORK/.venv` に同梱定義どおりの PyYAML がある。 |
+| 出力 | `Ready` と Python のパス。使用した同梱定義と確認結果を報告する。 |
+| 終了状態 | 成功。定義が欠けていれば新規作成前に停止する。 |
 
 ## 分岐の根拠
 
-`--requirements` 省略 + venv 不在。最小構成での venv 作成パスをカバーする。
+新規構築で `--requirements` を省略したため、対象の同梱定義が選ばれる。
 
 ## 関連ケース
 
-- `case-01_setup_new_venv.md`（requirements.txt あり）
-- `case-02_setup_reuse.md`（既存 venv 再利用）
+- [case-01 setup で新規構築](case-01_setup_new_venv.md)
+- [case-02 setup で既存環境を保持](case-02_setup_reuse.md)

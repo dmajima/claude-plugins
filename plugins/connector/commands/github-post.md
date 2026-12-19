@@ -1,5 +1,5 @@
 ---
-description: GitHub PR へのコメント投稿・Pending Review・スレッド resolve/unresolve
+description: GitHub PR のレビューコメントを管理する
 argument-hint: <PR URL / PR番号> <操作内容>
 ---
 

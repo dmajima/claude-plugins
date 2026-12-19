@@ -9,9 +9,13 @@
 | 起動フレーズ | "このブランチをレビューして"（差分・対象コード内に既存の `CR-045` / `CR-046` 形式のマーカーコメント（旧レビュー票番号）が含まれる） |
 | モード | 標準 |
 
+## 期待出力
+
+重複のない指摘 ID と参照先の対応。
+
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/output/output-format.md` セクション 1.5「Finding ID 採番規則」の「命名衝突」行（コード側に `CR-XXX` のような既存マーカーがある場合のみ、別プレフィクス `REV-NNN` を使用）・「表記場所」行、references/flow/flow.md Step 6.2「Finding ID の一括採番」、skill-rules-matrix.md C13 / C14。
+`${SKILL_DIR}/references/output/output-format.md` セクション 1.5「Finding ID 採番規則」の「命名衝突」行（コード側に `CR-XXX` のような既存マーカーがある場合のみ、別プレフィクス `REV-NNN` を使用）・「表記場所」行、references/flow/flow.md Step 6.2「Finding ID の一括採番」、skill-rules-matrix.md C13 / C14。
 
 ## 期待動作
 

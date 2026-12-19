@@ -7,12 +7,12 @@ expected の表示内容と実際の画面が一致しないケース。fail 判
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-143000 / 対象ケース TC-FUNC-002（必須項目未入力時のバリデーションエラー表示確認）/ 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
 | 前提 | MCP 利用可・対象アプリ稼働中。全項目未入力で登録ボタンを押すとエラー表示されず登録が完了してしまう（欠陥がある）状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 5・「検証（チェックリスト）」、references/functional-execution.md 2 章（照合方法: 待機を 1 回試してから判定）・4 章（失敗時の追加収集）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（fail 時の必須 3 点セット）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`（判定フロー）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 7 章（失敗検出時の追加収集: snapshot + コンソールログ）。
+SKILL.md「実行フロー」手順 5・「検証（チェックリスト）」、references/functional-execution.md 2 章（照合方法: 待機を 1 回試してから判定）・4 章（失敗時の追加収集）、`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（fail 時の必須 3 点セット）、`${PACKAGE_DIR}/references/severity-policy.md`（判定フロー）、`${PACKAGE_DIR}/references/execution-policy.md` 7 章（失敗検出時の追加収集: snapshot + コンソールログ）。
 
 ## 期待動作
 

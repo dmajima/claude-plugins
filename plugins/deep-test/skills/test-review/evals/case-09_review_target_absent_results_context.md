@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/review-procedures.md` 4.1 章（結果文脈: `results=`〔省略時は `{target-slug}/test-results.yaml`〕を Read し、対象 run を確定する〔`run=` 指定があればその run、なければ最新 run〕。読み取りのみ）・3.1 章と同じ「レビュー対象なしで進めない」原則（指定 run が存在しない・run が 0 件で確定できない場合は中断）・2 章（推測で進めない原則）、SKILL.md「重要な制約」（推測で進めない・test-results.yaml へ書き込まない）。
+`${SKILL_DIR}/references/review-procedures.md` 4.1 章（結果文脈: `results=`〔省略時は `{target-slug}/test-results.yaml`〕を Read し、対象 run を確定する〔`run=` 指定があればその run、なければ最新 run〕。読み取りのみ）・3.1 章と同じ「レビュー対象なしで進めない」原則（指定 run が存在しない・run が 0 件で確定できない場合は中断）・2 章（推測で進めない原則）、SKILL.md「重要な制約」（推測で進めない・test-results.yaml へ書き込まない）。
 
 ## 期待動作
 

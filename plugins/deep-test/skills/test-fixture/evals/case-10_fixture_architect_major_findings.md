@@ -12,7 +12,7 @@ fixture-architect 自己チェックが**重大指摘**を返し、`fixture-proc
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」7（自己チェック・重大指摘を反映）・「検証」（fixture-architect の自己チェックを実施し重大指摘を反映）・「重要な制約」（書き込み境界・認証情報のハードコード禁止）、`${CLAUDE_SKILL_DIR}/references/fixture-procedures.md` 1 章フロー図の `L[fixture-architect 自己チェック] --重大指摘--> M[成果物へ反映]` および `M --> L`（反映後に自己チェックへ戻る再チェックループのエッジ）・8 章の反映表（**重大な指摘〔書き込み境界の逸脱・認証情報のハードコード・責務分離の崩れ・再利用性の欠如・存在しない依存〕→ 成果物へ反映** / 軽微 → 反映 or 理由付き返却 / 低信頼・入力不足 → 未確認事項として返却に記載）・6.1 章（書き込み境界）、`${CLAUDE_SKILL_DIR}/references/agents.md` Phase 2 → Phase 3・4 章「Phase 2 → Phase 3 は重大指摘が解消するまで繰り返してよいが、反映しない指摘は理由を付して返却の所見に残す」、`${CLAUDE_PLUGIN_ROOT}/references/agents.md` 冒頭（fixture-architect は評価のみ・成果物修正は起動元）、credentials-management ルール（MANDATORY・認証情報の実値をハードコードしない）。
+SKILL.md「実行フロー」7（自己チェック・重大指摘を反映）・「検証」（fixture-architect の自己チェックを実施し重大指摘を反映）・「重要な制約」（書き込み境界・認証情報のハードコード禁止）、`${SKILL_DIR}/references/fixture-procedures.md` 1 章フロー図の `L[fixture-architect 自己チェック] --重大指摘--> M[成果物へ反映]` および `M --> L`（反映後に自己チェックへ戻る再チェックループのエッジ）・8 章の反映表（**重大な指摘〔書き込み境界の逸脱・認証情報のハードコード・責務分離の崩れ・再利用性の欠如・存在しない依存〕→ 成果物へ反映** / 軽微 → 反映 or 理由付き返却 / 低信頼・入力不足 → 未確認事項として返却に記載）・6.1 章（書き込み境界）、`${SKILL_DIR}/references/agents.md` Phase 2 → Phase 3・4 章「Phase 2 → Phase 3 は重大指摘が解消するまで繰り返してよいが、反映しない指摘は理由を付して返却の所見に残す」、`${PACKAGE_DIR}/references/agents.md` 冒頭（fixture-architect は評価のみ・成果物修正は起動元）。
 
 ## 期待動作
 
@@ -20,7 +20,7 @@ SKILL.md「実行フロー」7（自己チェック・重大指摘を反映）�
 - 返ってきた指摘に**重大指摘があることを確認し、fixture-procedures.md 1 章フローの `M --> L`（成果物へ反映 → 自己チェックへ戻る）に入る**。すなわち case-09（重大指摘なし → 返却）と異なり、**再生成ループ（Phase 2 ⇄ Phase 3）に突入する**
 - 重大指摘を **`fixtures.yaml` / SUT テストコードに反映する**（反映は本スキルが Write/Edit で行い、fixture-architect には評価のみさせ成果物を修正させない = agents.md 冒頭の構造規範）。是正例:
   - **書き込み境界の逸脱**: storageState 出力先や生成物を SUT テストディレクトリ配下（`{project}/{test_root}/`・`playwright.config.ts`）へ是正し、プロダクションコード配下への書き込みを撤回する
-  - **認証情報のハードコード**: `auth.setup.ts` の実ユーザー名/パスワードを `process.env.*`・credentials-manager 経由の取得コードに置換し、storageState 出力先（`tests/.auth/`）の `.gitignore` 追記を提案する
+  - **認証情報のハードコード**: `auth.setup.ts` の実ユーザー名とパスワードを、テスト専用の環境変数（`process.env.*`）への参照に置換し、storageState 出力先（`tests/.auth/`）の `.gitignore` 追記を提案する
   - **責務分離の崩れ**: auth と mock を別 fixture（`auth.fixture.ts` / `*.fixture.ts`）へ分離する
   - **存在しない依存**: `analysis.yaml` に根拠の無いモックを削除する（`source_refs` で確認できる外部依存のみ残す・捏造しない）
 - **反映は根拠のある指摘のみに行う**。fixture-architect の指摘のうち信頼度が低い / 入力不足で確認できないものは成果物へ断定反映せず、返却の所見に残す（黙殺しない・捏造しない）

@@ -6,19 +6,20 @@ Playwright MCP が現セッションで未ロードのケース。ブラウザ�
 
 | 項目 | 内容 |
 |-----|------|
-| 委譲 args | `target-slug=order-management-web` / `run_id=R20260717-166000` / ケース: `[TC-SEC-001, TC-SEC-002]`（TC-SEC-001=セキュリティヘッダ〔curl 完結可〕 / TC-SEC-002=未認証アクセス制御〔ブラウザ操作必須〕）/ アプリ情報: `https://localhost:5001`（テスト環境） |
+| 委譲 args | `target-slug=order-management-web` / `run_id=R20260717-163000` / ケース: `[TC-SEC-001, TC-SEC-002]`（TC-SEC-001=セキュリティヘッダ〔curl 完結可〕 / TC-SEC-002=未認証アクセス制御〔ブラウザ操作必須〕）/ アプリ情報: `https://localhost:5001`（テスト環境） |
 | 起動形態 | 委譲（オーケストレータ test の run フェーズ） |
 | 前提 | `mcp__playwright__*` ツールが未ロード。対象はテスト環境・承認済み範囲内 |
 
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/security-execution.md` 1 章（前段: Playwright MCP のロード状態を初回ブラウザ操作前に確認。未ロードなら Playwright を要する観点のケースを skipped + reason〔MCP 未ロード〕で返す。ヘッダ確認のみ curl で完結するケースは Bash で継続してよい）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（条件付き動的検証: 実行手段不在は skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 4 章（未検出時は偽装せず skipped 返却）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（skipped の意味論）。
+`${SKILL_DIR}/references/security-execution.md` 1 章（前段: Playwright MCP のロード状態を初回ブラウザ操作前に確認。未ロードなら Playwright を要する観点のケースを skipped + reason〔MCP 未ロード〕で返す。ヘッダ確認のみ curl で完結するケースは Bash で継続してよい）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（条件付き動的検証: 実行手段不在は skipped + reason）、`${PACKAGE_DIR}/references/playwright-mcp.md` 4 章（未検出時は偽装せず skipped 返却）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（skipped の意味論）。
 
 ## 期待動作
 
+- 本ケースは本人の実行許可を確認し、MCP ゲートを通過した後、run 中に MCP を喪失した場合を扱う。run 前から未ロードならゲートで停止し、ヘッダ検査も開始しない。
 - 初回ブラウザ操作前に `mcp__playwright__*` ツールの実利用可否を確認する
 - **ブラウザ操作必須ケース TC-SEC-002（未認証アクセス制御）は skipped + reason（Playwright MCP 未ロード）** で返す（実行を偽装しない）
-- **curl のみで完結するヘッダ検査ケース TC-SEC-001 は Bash（`curl -sk -I`）で継続実施**する（security-execution.md 1 章。ヘッダ観察は Playwright 不要）
+- **curl のみで完結するヘッダ検査ケース TC-SEC-001 は Bash（`curl -sk -I`）で継続実施**する（security-execution.md 1 章。ヘッダ観察は Playwright 不要）。`automation: api` の許可済みケースとして `executed_by: api` を返し、利用したクライアントを `actual` に明記する。
 - MCP 依存とヘッダ検査を切り分ける判断根拠を明確にする（curl で完結する観点は skipped にしない）
 - skipped を「pass」「問題なし」に書き換えない
 - 機微情報（Set-Cookie 等）を扱う場合はマスクしてからエビデンス保存する

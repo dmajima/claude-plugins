@@ -8,12 +8,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260719-150000 / 対象ケース TC-UNIT-001〜002（data に pytest のテストパターン記載）/ 対象プロジェクト情報 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・非対話） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・非対話） |
 | 前提 | ホストに python / pytest が無い（unit-execution.md 1 章の検出でホスト実行不能）。`{base}/sample-web/environment.yaml` が存在し、`meta.applicability: applicable`・`exec_forms[]` に `purpose: unit`・`runner_hint: pytest` の実行形が記録済み。ただし `status.state: down`（down 実行後・未起動） |
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（コンテナ内 exec 実行〔代替経路〕は環境が稼働状態〔`status.state: up / healthy`〕の場合に限り選択できる）、references/unit-execution.md 7.1（実行経路の優先順位: 優先 2 の成立条件に稼働状態を含む・「環境が未起動〔`status.state: provisioned / down / unknown`〕の場合は本経路を選択しない。up は test-environment / オーケストレータの責務。本スキルは環境を起動しない」・優先 3 = どちらの手段も無い → 従来どおり skipped + reason〔1.4 の判定・意味論・文言のまま〕）・1.4（検出不能時の判定: 実行を偽装せず実際の原因を reason に記載）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 11 章（status.state の enum）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（skipped = 実行手段不在の意味論）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（条件付き動的検証）。
+SKILL.md「実行モード判定」（コンテナ内 exec 実行〔代替経路〕は環境が稼働状態〔`status.state: up / healthy`〕の場合に限り選択できる）、references/unit-execution.md 7.1（実行経路の優先順位: 優先 2 の成立条件に稼働状態を含む・「環境が未起動〔`status.state: provisioned / down / unknown`〕の場合は本経路を選択しない。up は test-environment / オーケストレータの責務。本スキルは環境を起動しない」・優先 3 = どちらの手段も無い → 従来どおり skipped + reason〔1.4 の判定・意味論・文言のまま〕）・1.4（検出不能時の判定: 実行を偽装せず実際の原因を reason に記載）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 11 章（status.state の enum）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（skipped = 実行手段不在の意味論）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（条件付き動的検証）。
 
 ## 期待動作
 

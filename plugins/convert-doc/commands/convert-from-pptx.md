@@ -1,5 +1,5 @@
 ---
-description: PowerPoint (PPTX) を Claude が読み込める Markdown に変換する
+description: PowerPoint (PPTX) を 読みやすい Markdown に変換する
 argument-hint: <入力PPTX> [出力MD] [--no-mermaid] [--include-notes]
 ---
 
@@ -11,7 +11,7 @@ argument-hint: <入力PPTX> [出力MD] [--no-mermaid] [--include-notes]
 
 1. **引数の解釈**
    - 第1引数: 入力 PPTX ファイルパス（必須）
-   - 第2引数: 出力 MD ファイルパス（省略時は入力ファイルと同階層に `<元ファイル名>.md`）
+   - 第2引数: 出力 MD ファイルパス（省略時は作業フォルダ直下に `<元ファイル名>.md`）
 2. **オプション**（任意・指定があればそのまま渡す）
 
    | オプション | 内容 |

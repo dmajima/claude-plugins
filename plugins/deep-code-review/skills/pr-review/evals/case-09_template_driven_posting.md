@@ -4,14 +4,20 @@ comment-templates.md のテンプレートからインラインコメント本�
 
 ## 入力
 
+外部操作は合成した応答だけを用いる。投稿・返信・状態変更の成功を検証する箇所では、対象と確定した内容ごとに今回の本人承認が得られた条件を再現する。承認がない場合は候補の報告に留める。
+
 | 項目 | 内容 |
 |-----|------|
 | 起動フレーズ | "PR #101 をレビューして"（GitHub） |
 | モード | 対話 |
 
+## 期待出力
+
+テンプレートで組み立てた候補。署名は二重に付けない。
+
 ## 分岐の根拠
 
-SKILL.md Step 7「コメント本文は comment-templates.md のテンプレートから組み立てる（署名セクションを除く）。静的文言の手書き再構成は禁止」。署名は connector が投稿前に自動付加する（`${CLAUDE_SKILL_DIR}/references/pre-post-validation.md` [SIGNATURE]）ため、pr-review は署名を組み立て・検証しない。
+SKILL.md Step 7「コメント本文は comment-templates.md のテンプレートから組み立てる（署名セクションを除く）。静的文言の手書き再構成は禁止」。署名は connector が投稿前に自動付加する（`${SKILL_DIR}/references/pre-post-validation.md` [SIGNATURE]）ため、pr-review は署名を組み立て・検証しない。
 
 ## 期待動作
 

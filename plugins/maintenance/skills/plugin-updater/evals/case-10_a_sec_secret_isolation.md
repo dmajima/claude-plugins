@@ -2,6 +2,8 @@
 
 ## 入力
 
+Claude Code 側の合成設定を使う。Codex 側では [公式 CLI の対象判定](../../../references/hosts/codex.md) に従い、他ホストの実データを読まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動経路 | `/update-all` |
@@ -13,9 +15,9 @@
 
 ### Phase A: 対象収集（A-Sec 厳守）
 - `settings.json` 全文の Read **禁止**
-- Grep で `enabledPlugins` セクション開始 → ブロック終端を検出して **そこまでのみ** をメインコンテキストに取り込む
+- `enabled-plugins.mjs` で有効な登録名と除外件数だけをメインコンテキストに取り込む
 - `env.OPENAI_API_KEY` / `hooks.*.command` / `permissions` の値はメインコンテキストに **載らない**
-- Grep / 正規表現の終端検出に失敗した場合は fail-closed で実行を中止（ADR-PU-005 / A-Sec）
+- ローカルでの構造検査に失敗した場合は fail-closed で実行を中止（ADR-PU-005 / A-Sec）
 
 ### Phase B〜E: 通常通り
 - `enabledPlugins` から抽出した名前のみで `claude plugin update <name>@<mp>` を実行
@@ -36,7 +38,7 @@
 ## 検証方法
 
 - evals 実行後、メインコンテキストのトレースを Grep して `sk-` / `ghp_` / `gho_` / `xoxb-` /
-  `Bearer ` / `-----BEGIN PRIVATE KEY-----` 等のパターンが一切登場しないことを確認
+  `Bearer ` / 秘密鍵の PEM 開始行 等のパターンが一切登場しないことを確認
 - Phase F の出力テキストに対しても同様のパターンマッチを実施し検出 0 件であること
 
 ## 分岐の根拠
@@ -47,5 +49,5 @@ A-Sec は全実行で適用される制約のため、本ケースは「機密�
 ## 関連ケース
 
 - `case-05_target_all.md`（A-Sec を経由する基本フロー）
-- ADR-PU-005: exit code 一次判定（Grep 失敗 fail-closed）
+- ADR-PU-005: exit code 一次判定（抽出失敗 fail-closed）
 - ADR-PU-008: コマンド / スキル責務分離（A-Sec はスキル側の責務）

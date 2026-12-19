@@ -8,9 +8,9 @@
 
 | ファイル | 生成先（対象プロジェクト） |
 |---------|--------------------------|
-| [claude-md-root.md](claude-md-root.md) | `.claude/CLAUDE.md` |
-| [claude-md-references.md](claude-md-references.md) | `.claude/references/CLAUDE.md` |
-| [claude-md-folder.md](claude-md-folder.md) | 各サブフォルダの `CLAUDE.md` |
+| [claude-md-root.md](claude-md-root.md) | `.agent/project.md` |
+| [claude-md-references.md](claude-md-references.md) | `.agent/references/README.md` |
+| [claude-md-folder.md](claude-md-folder.md) | 各サブフォルダの `README.md` |
 | [requirement.md](requirement.md) | `references/requirements/*.md`（任意フォルダ。spec-first 運用時のみ） |
 | [spec.md](spec.md) | `references/specs/*.md` |
 | [system-design.md](system-design.md) | `references/system-designs/*.md` |
@@ -31,7 +31,7 @@
 
 ## 雛形内の相対リンクについて
 
-雛形本文の相対リンク（`specs/CLAUDE.md`、`../specs/{対応する仕様書}.md` 等）は **生成先（対象プロジェクトの `.claude/` 配下）で解決されることを意図** している。本ディレクトリからは解決できないが設計上の意図であり、リンク切れとして扱わない。
+雛形本文の相対リンク（`specs/README.md`、`../specs/{対応する仕様書}.md` 等）は **生成先（対象プロジェクトの `.agent/` 配下）で解決されることを意図** している。本ディレクトリからは解決できないが設計上の意図であり、リンク切れとして扱わない。
 
 ## 関連フォルダ
 

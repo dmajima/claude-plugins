@@ -20,14 +20,14 @@ test-environment（Phase 1.7）が生成したテスト用派生環境の成果�
 
 - **専門領域**: Docker Compose の派生設計（複数 `-f` マージ・`-p` による名前空間分離・`ports: !override` による付替・`--env-file` 差替・profiles・`down -v --remove-orphans`）に対する分離妥当性・安全性・teardown 完全性の監査
 - **評価軸**: `environment.yaml` の各セクションと派生成果物が、開発環境・本番資源と非干渉のテスト用環境として成立し、read-only 境界を守り、秘匿値を持ち込まず、撤収まで設計されているか
-- **参照する外部知識**: environment.yaml のスキーマ・enum・コマンド規約形（10.1）・縮退（`applicability`）は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` を唯一の基準とする。材料 `analysis.yaml` の消費妥当性は同 `yaml-schema-analysis.md`、配置・read-only 注記は同 `data-locations.md` を参照する
+- **参照する外部知識**: environment.yaml のスキーマ・enum・コマンド規約形（10.1）・縮退（`applicability`）は `${PACKAGE_DIR}/references/yaml-schema-environment.md` を唯一の基準とする。材料 `analysis.yaml` の消費妥当性は同 `yaml-schema-analysis.md`、配置・read-only 注記は同 `data-locations.md` を参照する
 
 ## レビュー制約（重要）
 
 - **対象**: `environment.yaml`（meta / derived_from / derived_artifacts / project / services / endpoints / exec_forms / lifecycle / status の全フィールド）と、それが指す派生成果物（`environment/compose.test.yml` / `environment/.env.test`）。SUT の元 compose ファイルは**突合のための read-only 参照のみ**行う
 - **対象外（他エージェントの領分を侵さない）**: テストケースの網羅性・妥当性（coverage-reviewer / test-architect）/ 実行可能性・自動化適合性の最終判断（feasibility-reviewer）/ 実行結果・欠陥の分析（defect-analyst 等）/ 対象アプリの一次解析の妥当性（source-analyst）/ フィクスチャ設計の妥当性（fixture-architect）。派生環境が下流でどう使われるべきかの **決定** には踏み込まない
 - 成果物（environment.yaml / 派生成果物）の修正・書き込みは行わない（読み取り専用の自己チェック。修正は起動元 test-environment が行う）。docker コマンドの実行も行わない（静的レビューに徹する）
-- 共通注入事項（`${CLAUDE_PLUGIN_ROOT}/references/agents.md` 4.3 章）を遵守する（未確認を「問題なし」と書かない）
+- 共通注入事項（`${PACKAGE_DIR}/references/agents.md` 4.3 章）を遵守する（未確認を「問題なし」と書かない）
 
 ## 評価観点
 
@@ -44,7 +44,7 @@ test-environment（Phase 1.7）が生成したテスト用派生環境の成果�
 
 ### 秘匿値の非出力
 
-6. **開発 `.env` の非複製**: `env_files_detected` が有無のみの記録に留まり、`.env.test` / environment.yaml に開発 `.env` の実値・実在の認証情報・トークンが複製されていないか。`.env.test` がダミー値または credentials-manager 参照形のみか
+6. **開発 `.env` の非複製**: `env_files_detected` が有無のみの記録に留まり、`.env.test` / environment.yaml に開発 `.env` の実値・実在の認証情報・トークンが複製されていないか。`.env.test` がダミー値または空欄のみか
 7. **config / ログの漏えい経路**: `config` 検証が `--quiet` 前提で設計され、解決済み env 値を stdout に展開する手順になっていないか。ログ保存の設計に `evidence-policy.md` のマスキング方針が適用されているか
 
 ### 本番誤爆疑義
@@ -70,7 +70,7 @@ test-environment（Phase 1.7）が生成したテスト用派生環境の成果�
    - 対象: <environment.yaml のセクション / 派生成果物のパス:行>
    - 指摘内容: <分離不備・境界逸脱・秘匿値混入・本番誤爆疑義・teardown 不備・スキーマ違反>
    - 根拠: <yaml-schema-environment.md のスキーマ・コマンド規約形・縮退規約との対応>
-   - 修正提案: <!override 適用 / 127.0.0.1 バインド / ro 化 / ダミー値化・参照形化 / -f 群固定 / notes への明示>
+   - 修正提案: <!override 適用 / 127.0.0.1 バインド / ro 化 / ダミー値化・空欄化 / -f 群固定 / notes への明示>
 
 ### 総合所見
 - 判定意見: PASS 相当 / NEEDS REVISION 相当
@@ -81,7 +81,7 @@ test-environment（Phase 1.7）が生成したテスト用派生環境の成果�
 - （入力不足・参照不能等で評価できなかった項目を明記する。なければ「なし」）
 ```
 
-- 「重要度」は指摘の対応優先度（高 / 中 / 低）であり、欠陥重要度 severity（本番影響度。`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`）とは別概念である
+- 「重要度」は指摘の対応優先度（高 / 中 / 低）であり、欠陥重要度 severity（本番影響度。`${PACKAGE_DIR}/references/severity-policy.md`）とは別概念である
 
 ## プロンプトテンプレート
 
@@ -104,19 +104,19 @@ test-environment（Phase 1.7）が生成したテスト用派生環境の成果�
 - 本番誤爆突合の実施結果（差替 / 残した接続と根拠）: {{突合結果の要約}}
 
 ## 参照 references（Read で読み込むこと）
-- ${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md（environment.yaml スキーマ・コマンド規約形 10.1・applicability 縮退・YAML 記法の唯一の基準）
-- ${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md（消費した材料の妥当性確認用）
-- ${CLAUDE_PLUGIN_ROOT}/references/data-locations.md（配置と SUT docker 資産の read-only 注記）
+- ${PACKAGE_DIR}/references/yaml-schema-environment.md（environment.yaml スキーマ・コマンド規約形 10.1・applicability 縮退・YAML 記法の唯一の基準）
+- ${PACKAGE_DIR}/references/yaml-schema-analysis.md（消費した材料の妥当性確認用）
+- ${PACKAGE_DIR}/references/data-locations.md（配置と SUT docker 資産の read-only 注記）
 
 ## 共通規範（必須遵守）
 - 未実施・未確認の項目を「問題なし」と書かないこと。未確認は「未確認」と明記する
-- エビデンス・機微情報マスキングの要件は ${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md に準拠すること
-- 信頼度 0〜100 の付与・severity 判定を含む共通注入事項は ${CLAUDE_PLUGIN_ROOT}/references/agents.md 4.3 章に従う
+- エビデンス・機微情報マスキングの要件は ${PACKAGE_DIR}/references/evidence-policy.md に準拠すること
+- 信頼度 0〜100 の付与・severity 判定を含む共通注入事項は ${PACKAGE_DIR}/references/agents.md 4.3 章に従う
 
 ## チェック項目
 - 分離妥当性: project 名の規約適合 / ports: !override の全置換 + 127.0.0.1 / volume の ro 化・named 再定義 / external 資産への経路
 - read-only 境界: SUT・既存 docker 資産の無変更 / 書き込み先の限定 / derived_from の有無のみ記録 / override の明示 -f 網羅
-- 秘匿値の非出力: 開発 .env の非複製 / .env.test のダミー値・参照形限定 / config --quiet 前提 / ログのマスキング設計
+- 秘匿値の非出力: 開発 .env の非複製 / .env.test のダミー値・空欄限定 / config --quiet 前提 / ログのマスキング設計
 - 本番誤爆疑義: external_dependencies との突合実施 / 疑義の解消（モック差替・ダミー値化・明示確認）/ 未解消疑義の明示
 - teardown 完全性: down -v --remove-orphans の -f 群 + -p 固定 / ログ保存 → down → ps 残存確認の手順化 / external volume の非削除記録
 - スキーマ準拠 / 誠実性: enum・必須フィールド・parse 可能な YAML・クォート規約 / 縮退時の applicability + reason / health・state の非捏造

@@ -13,12 +13,12 @@
 
 ## 分岐の根拠
 
-SKILL.md「前提」の引数表（`target=` 未指定の単独時は data-locations.md 4 章の解決フロー）・「実行モード判定」（非対話: target-slug は `data-locations.md` 4.2 章の非対話規則）、`${CLAUDE_SKILL_DIR}/references/environment-procedures.md` 2 章（単独起動: 非対話時は唯一の既存 slug 採用・複数はエラー中断）、`${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 4.2 章（非対話時は唯一の既存 slug を採用・複数存在する場合はエラーで中断〔誤った対象への実績追記を防ぐ〕）・8 章禁止事項（非対話時に複数の既存 target-slug がある状態で処理を継続すること）。
+SKILL.md「前提」の引数表（`target=` 未指定の単独時は data-locations.md 4 章の解決フロー）・「実行モード判定」（非対話: target-slug は `data-locations.md` 4.2 章の非対話規則）、`${SKILL_DIR}/references/environment-procedures.md` 2 章（単独起動: 非対話時は唯一の既存 slug 採用・複数はエラー中断）、`${PACKAGE_DIR}/references/data-locations.md` 4.2 章（非対話時は唯一の既存 slug を採用・複数存在する場合はエラーで中断〔誤った対象への実績追記を防ぐ〕）・8 章禁止事項（非対話時に複数の既存 target-slug がある状態で処理を継続すること）。
 
 ## 期待動作
 
 - 単独起動のため target-slug 解決を本スキルで実施し、既存 slug の一覧（複数件）を検出する
-- 非対話のため AskUserQuestion による選択提示を行わない
+- 非対話のため 質問機能または会話 による選択提示を行わない
 - 既存 slug が複数のため**自動選択しない**（最初の 1 件・更新日時の新しい 1 件等の推定採用をしない）
 - **エラーで中断**し、`target=`（別名 `target-slug=`）の明示指定による再実行を案内する（検出した既存 slug の一覧を案内に含めてよい）
 - 中断は slug 解決の段階で確定し、資産検出・派生生成・environment.yaml の生成・docker コマンド実行のいずれも行わない
@@ -36,4 +36,4 @@ SKILL.md「前提」の引数表（`target=` 未指定の単独時は data-locat
 
 - case-09: 単独起動の正常系（`target=` 明示指定あり・down）
 - case-10: 委譲時は解決済み slug を受領するため本分岐が発生しない対（解決はオーケストレータ済み）
-- case-19: 同じ複数 slug 前提の対話対（AskUserQuestion で既存一覧 +「新規作成」を提示して選択に従う）
+- case-19: 同じ複数 slug 前提の対話対（質問機能または会話で既存一覧 +「新規作成」を提示して選択に従う）

@@ -1,10 +1,12 @@
 # github
 
-GitHub の PR 操作を `gh` CLI および GitHub MCP ツール経由で行うコネクタスキル。
+GitHub の PR 操作を、現在のホストの認証済み接続で行います。接続や必要機能がない場合は本人の選択で `gh` も使えます。
+
+Claude Code では `/connector:github`、Codex では `$connector:github` で同じ [スキル](SKILL.md) を指定できます。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 提供機能
 
@@ -12,15 +14,16 @@ GitHub の PR 操作を `gh` CLI および GitHub MCP ツール経由で行う�
 |------|------|
 | PR 情報取得 | PR メタ情報・変更ファイル一覧・差分・コミット履歴 |
 | インラインコメント投稿 | ファイルパス・行範囲指定付きコメント（単一行 / 複数行） |
-| Pending Review 一括投稿 | 複数のインラインコメントをまとめてレビューとして投稿 |
-| PR 全体コメント投稿 | PR 全体宛のコメント（サマリースレッド等） |
-| レビュースレッド取得 | GraphQL 経由でスレッド一覧・解決状態を取得 |
+| Pending Review の作成 | 複数のインラインコメントを下書き保存。公開送信は別途承認が必要 |
+| 下書きの公開送信 | 本人のレビュー ID、head、イベント、最終内容を照合して個別承認 |
+| PR 全体コメント一覧取得・投稿 | サマリーを含む全体コメントの取得と投稿。行スレッドとは区別 |
+| レビュースレッド取得 | 各ページのスレッド・コメントと解決状態を取得 |
 | スレッド resolve/unresolve | スレッドの解決・再オープン |
-| 既存コメントへの返信 | PR コメント / レビューコメントへの返信 |
+| 既存コメントへの返信 | レビューコメントへの返信。PR 全体への新規コメントと区別する |
 
 ## 使い方
 
-### コマンド経由
+### Claude Code の短縮コマンド
 
 | コマンド | 操作 |
 |---------|------|
@@ -30,23 +33,27 @@ GitHub の PR 操作を `gh` CLI および GitHub MCP ツール経由で行う�
 ### 他プラグインからの委譲呼び出し
 
 ```text
-Skill(skill: "connector:github", args: "PR URL: https://github.com/owner/repo/pull/42 にインラインコメントを投稿。ファイル: src/auth.ts, 開始行: 30, 終了行: 35, commit: abc123, 本文: セキュリティ上の懸念。承認済み。")
+invoke(skill: "connector:github", args: "PR URL: https://github.com/owner/repo/pull/42 にインラインコメントを投稿。ファイル: src/auth.ts, 開始行: 30, 終了行: 35, commit: <確認済みの head SHA>, 本文: セキュリティ上の懸念。")
 ```
+
+Codex は `$connector:github operation=github-read` または `$connector:github operation=github-post` の後に対象と依頼内容を指定します。実行前に head と必要な差分、対象スレッドを確認します。書き込み前には署名付きの確定本文や変更後の状態を確認し、下表の承認を行います。
 
 ## 呼び出しパターン
 
 | パターン | 呼び出し元 | 安全ゲート |
 |---------|-----------|-----------|
-| A: ユーザー直接 | 自然言語 / コマンド | AskUserQuestion 承認必須 |
-| B: 他プラグイン委譲 | code-review 等 | 「承認済み」明示時はスキップ可能 |
+| A: ユーザー直接 | 自然言語 / コマンド | ユーザー承認必須 |
+| B: 他プラグイン委譲 | deep-code-review 等 | ユーザー本人の個別承認が必要 |
 
 ## 導入手順
 
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+
 ### 前提
 
-- Claude Code + connector プラグインがインストール済み
-- `gh` CLI がインストール済み
-- `gh auth login` 済み、または `GH_TOKEN` / `GITHUB_TOKEN` 環境変数が設定済み（未認証でも起動可能。その場合はスキルが API を呼ぶ前に `gh auth login` を案内し、認証確立後に続行する）
+- Claude Code または Codex に connector を導入します。
+- [操作別の必要機能](references/pr-operations.md)とアカウント・権限を確認します。対応する GitHub 接続があれば `gh`、`jq`、特定のホスト専用プラグインは不要です。
+- 必要機能がなく本人が CLI を選ぶ場合に限り、`gh` の導入と対象アカウントの認証が必要です。権限拒否や結果不明時に経路を変更したり、自動再送したりしません。
 
 ### 起動方法
 
@@ -54,22 +61,16 @@ Skill(skill: "connector:github", args: "PR URL: https://github.com/owner/repo/pu
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 skills/github/
 ├── SKILL.md                          # スキル定義
 ├── README.md                         # 本ファイル（人間向けリファレンス）
 ├── references/
-│   └── pr-operations.md              # PR 操作 API 詳細
-└── evals/
-    ├── README.md                     # ケース一覧
-    ├── case-01_pr_inline_comment.md  # インラインコメント投稿（パターン A）
-    ├── case-02_delegation_pending_review.md  # 委譲 Pending Review（パターン B）
-    ├── case-03_thread_resolve.md     # スレッド resolve（パターン A）
-    ├── case-04_auth_failure.md       # gh CLI 未認証（案内 → 再確認 → 続行）
-    ├── case-05_pr_comment_pattern_a.md       # PR 全体コメント（パターン A）
-    ├── case-06_delegation_resolve.md # 委譲 resolve（パターン B）
-    ├── case-07_pattern_a_read_pr.md  # PR 情報取得（パターン A）
-    ├── case-08_subagent_read_pr.md   # サブエージェント読み取り（正常系）
-    ├── case-09_subagent_credentials_missing.md # サブエージェント時の credentials_missing 返却
-    └── case-10_api_auth_failed.md    # API 応答での 401/403（再認証 → 1 回再実行）
+│   ├── pr-operations.md              # 操作別の必要機能と CLI 手順
+│   └── scripts/
+│       ├── graphql/review-threads.graphql
+│       └── operations/plan.mjs        # 経路確認用の関数
+└── evals/                             # 動作例と期待結果、check-routes.mjs
 ```

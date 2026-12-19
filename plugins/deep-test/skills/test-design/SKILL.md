@@ -1,18 +1,16 @@
 ---
 name: test-design
-description: analysis.yaml（test-analyze 生成）を消費し計画 test-plan.md・ケース test-cases.yaml を設計。8 レベルから境界値/同値/異常系の Playwright ケースを生成・test-architect 自己チェック・revision 管理。test 委譲や「テスト計画を作って」「テストケースを設計して」で起動（単独時 draft のみ・承認ループなし）。Use when designing cases/plan. SKIP when running (test-run-*) or review (test-review).
+description: "analysis.yaml から8レベルの対象に応じたテスト計画 test-plan.md とケース test-cases.yaml を作る。「テスト計画を作って」「テストケースを設計して」「境界値のケースを追加」で使う。Use when designing a test plan and cases. SKIP when running tests (orchestrator-test) or reviewing cases (test-review)."
 allowed-tools:
   - Read
   - Grep
   - Glob
   - Write
   - Edit
-  - AskUserQuestion
-  - Bash(date *)
   - Agent(deep-test:test-architect)
-  # 大規模対象の調査を汎用調査エージェントへ委譲する場合（必要に応じて追加）:
-  # - Agent(Explore)
 ---
+
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
 
 # test-design スキル
 
@@ -23,10 +21,10 @@ allowed-tools:
 | # | 責務 | 概要 |
 |---|------|------|
 | 1 | 解析材料の消費（対象理解） | Phase 1.5〜1.7 が生成する材料（`analysis.yaml` / `fixtures.yaml` / `environment.yaml`）を消費して設計に反映する（材料別の消費内容は下表）。いずれも非存在時は従来既定にフォールバックする（各スキーマ SSOT は「参照」表） |
-| 2 | テストレベル選定 | 8 テストレベル（`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md`）から対象レベルを選定。未指定時は分析結果から提案し、対話時は AskUserQuestion で確定 |
+| 2 | テストレベル選定 | 8 テストレベル（`${PACKAGE_DIR}/references/test-levels.md`）から対象レベルを選定。未指定時は分析結果から提案し、対話時はユーザーに確定 |
 | 3 | test-plan.md 生成 | 対象概要・テスト方針・レベル別スコープ・環境前提・データ方針・スケジュール目安を記載した計画を `{target-slug}/` 直下に生成（環境前提は `environment.yaml`〔存在時〕の endpoints / project 名と紐付けて記載） |
-| 4 | test-cases.yaml 生成・更新 | `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema.md`（共通規約）と `yaml-schema-cases.md`（ケーススキーマ）に完全準拠でケースを生成。既存ファイルの更新は revision 規則（+1・draft 戻し・deprecated 論理削除）を遵守 |
-| 5 | 自己チェック | test-architect エージェント（`${CLAUDE_PLUGIN_ROOT}/references/agents.md`）で計画・レベル選定・ケースの妥当性を確認し、重大指摘を反映してから返却 |
+| 4 | test-cases.yaml 生成・更新 | `${PACKAGE_DIR}/references/yaml-schema.md`（共通規約）と `yaml-schema-cases.md`（ケーススキーマ）に完全準拠でケースを生成。既存ファイルの更新は revision 規則（+1・draft 戻し・deprecated 論理削除）を遵守 |
+| 5 | 自己チェック | test-architect エージェント（`${PACKAGE_DIR}/references/agents.md`）で計画・レベル選定・ケースの妥当性を確認し、重大指摘を反映してから返却 |
 
 ### 消費する解析材料（責務#1 の材料別内訳）
 
@@ -50,7 +48,7 @@ allowed-tools:
 
 起動する:
 
-- `orchestrator-test` から Skill ツール経由で委譲（フルフローの design フェーズ、design-only モード、設計レビュー NEEDS REVISION 後の修正）
+- `orchestrator-test` からスキル呼び出し機能経由で委譲（フルフローの design フェーズ、design-only モード、設計レビュー NEEDS REVISION 後の修正）
 - 「テスト計画を作って」「テストケースを設計して」「テストケースを追加・更新して」と依頼された
 
 起動しない:
@@ -61,14 +59,14 @@ allowed-tools:
 
 ## 前提
 
-- `${CLAUDE_PLUGIN_ROOT}/references/` の共通規範（test-levels.md / yaml-schema.md / yaml-schema-analysis.md / agents.md / execution-policy.md / data-locations.md）が存在する
+- `${PACKAGE_DIR}/references/` の共通規範（test-levels.md / yaml-schema.md / yaml-schema-analysis.md / agents.md / execution-policy.md / data-locations.md）が存在する
 - test-architect エージェント定義がプラグインルート `agents/` に存在する
 
 受け取る引数:
 
 | 引数 | 内容 | 未指定時 |
 |------|------|---------|
-| `対象説明=` または位置引数 | テスト対象（アプリ URL・リポジトリパス・対象名） | 対話時は AskUserQuestion で確認。非対話時はエラー中断 |
+| `対象説明=` または位置引数 | テスト対象（アプリ URL・リポジトリパス・対象名） | 対話時はユーザーに確認。非対話時はエラー中断 |
 | `spec=` | 仕様書パス（ファイルまたはディレクトリ） | 仕様書なしで分析（不明点は未確認事項へ） |
 | `levels=` | 対象レベル（カンマ区切りの level 値） | 分析結果から提案して確定する |
 | `target-slug=`（別名 `target=`） | 解決済み slug（委譲時にオーケストレータが渡す） | 単独時は `data-locations.md` 4 章の解決フローで解決する |
@@ -80,11 +78,11 @@ allowed-tools:
 | 判定条件 | モード | 動作 |
 |---------|-------|------|
 | 引数に `--non-interactive` を含む（委譲時はオーケストレータが付与） | 非対話 | レベル未指定時は分析提案を自動採用（採用根拠を返却に明記）。target-slug 解決は `data-locations.md` 4.2 章の非対話規則（複数既存 slug はエラー中断）に従う |
-| 上記以外 | 対話 | レベル選定を AskUserQuestion（複数選択）で確定。target-slug・対象の不足も AskUserQuestion で確認 |
+| 上記以外 | 対話 | レベル選定を対話（複数選択）で確定。target-slug・対象の不足も対話で確認 |
 
 ## 実行フロー
 
-詳細手順は `${CLAUDE_SKILL_DIR}/references/design-procedures.md`、ケース設計の原則は `${CLAUDE_SKILL_DIR}/references/case-design-principles.md` に従う。
+詳細手順は `${SKILL_DIR}/references/design-procedures.md`、ケース設計の原則は `${SKILL_DIR}/references/case-design-principles.md` に従う。
 
 ### 1. 引数解釈・target-slug 確定
 引数を解釈し target-slug を確定（委譲時は受領値、単独時は解決フロー）。
@@ -93,13 +91,13 @@ allowed-tools:
 Phase 1.5 の `test-analyze` が生成した `analysis.yaml` を消費し、機能・画面・API・外部 IF・リスク・ホットスポットを設計材料として取り込む。未生成時のみ仕様書・リポジトリ・提供情報から機能・画面・API・外部 IF・データ構成を軽量に補完する（二重分析を避け、対象理解の SSOT は analysis.yaml に置く）。
 
 ### 3. テストレベル選定
-`levels=` 指定があれば採用（明らかな不整合は警告）。無ければ提案を作成し、対話時は AskUserQuestion で確定、非対話時は自動採用。
+`levels=` 指定があれば採用（明らかな不整合は警告）。無ければ提案を作成し、対話時はユーザーに確定、非対話時は自動採用。
 
 ### 4. test-plan.md 生成
 6 セクション構成で生成。
 
 ### 5. test-cases.yaml 生成・更新
-新規は全ケース `revision: 1` / `review_status: draft`、更新は revision 規則を遵守。破壊的操作（データ削除・本番接続・外部送信等）を含むケースに `destructive: true` を付与（`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md`）。`fixtures.yaml` が存在する場合、fixture 基盤を前提とする再現可能ケースに `fixtures:`（使用フィクスチャ名 = `fixtures.yaml` の `fixtures[].name`）と `automation: playwright-test` を指定（fixture 基盤がないケースは従来の `automation: playwright`＝探索的 MCP のまま。使い分けは `${CLAUDE_SKILL_DIR}/references/case-design-principles.md`）。
+新規は全ケース `revision: 1` / `review_status: draft`、更新は revision 規則を遵守。破壊的操作（データ削除・本番接続・外部送信等）を含むケースに `destructive: true` を付与（`${PACKAGE_DIR}/references/yaml-schema-cases.md`）。`fixtures.yaml` が存在する場合、fixture 基盤を前提とする再現可能ケースに `fixtures:`（使用フィクスチャ名 = `fixtures.yaml` の `fixtures[].name`）と `automation: playwright-test` を指定（fixture 基盤がないケースは従来の `automation: playwright`＝探索的 MCP のまま。使い分けは `${SKILL_DIR}/references/case-design-principles.md`）。
 
 ### 6. 自己チェック
 test-architect による自己チェックを実施し重大指摘を計画・ケースへ反映。
@@ -153,9 +151,9 @@ test-architect による自己チェックを実施し重大指摘を計画・�
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/common-references.md` | プラグイン共通規範の集約インデックス（本スキルの場面別参照は 3.1 章「設計時」） |
-| `${CLAUDE_SKILL_DIR}/references/design-procedures.md` | 分析 → 計画 → ケース設計 → 自己チェックの詳細手順 |
-| `${CLAUDE_SKILL_DIR}/references/case-design-principles.md` | ケース設計原則（設計技法・レベル別観点・Playwright 実行可能性基準・検証データ設計） |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` | Phase 1.5 の `test-analyze` が生成する `analysis.yaml`（責務#1 で消費する対象理解の材料）のスキーマ SSOT |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` | Phase 1.6 の `test-fixture` が生成する `fixtures.yaml`（責務#1 で参照）のスキーマ SSOT・`automation: playwright-test` / `cases[].fixtures` の使い分け規範 |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` | Phase 1.7 の `test-environment` が生成する `environment.yaml`（責務#1 で参照・責務#3 の環境前提記載の材料）のスキーマ SSOT。fixtures.yaml と同型の「存在時に参照する任意入力」（非存在時は従来どおりユーザー提供の環境情報を前提とする） |
+| `${PACKAGE_DIR}/references/common-references.md` | プラグイン共通規範の集約インデックス（本スキルの場面別参照は 3.1 章「設計時」） |
+| `${SKILL_DIR}/references/design-procedures.md` | 分析 → 計画 → ケース設計 → 自己チェックの詳細手順 |
+| `${SKILL_DIR}/references/case-design-principles.md` | ケース設計原則（設計技法・レベル別観点・Playwright 実行可能性基準・検証データ設計） |
+| `${PACKAGE_DIR}/references/yaml-schema-analysis.md` | Phase 1.5 の `test-analyze` が生成する `analysis.yaml`（責務#1 で消費する対象理解の材料）のスキーマ SSOT |
+| `${PACKAGE_DIR}/references/playwright-test.md` | Phase 1.6 の `test-fixture` が生成する `fixtures.yaml`（責務#1 で参照）のスキーマ SSOT・`automation: playwright-test` / `cases[].fixtures` の使い分け規範 |
+| `${PACKAGE_DIR}/references/yaml-schema-environment.md` | Phase 1.7 の `test-environment` が生成する `environment.yaml`（責務#1 で参照・責務#3 の環境前提記載の材料）のスキーマ SSOT。fixtures.yaml と同型の「存在時に参照する任意入力」（非存在時は従来どおりユーザー提供の環境情報を前提とする） |

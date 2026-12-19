@@ -2,6 +2,8 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "デザインのずれを確認して"（または `/design-status`） |
@@ -13,8 +15,8 @@
 
 | 区分 | 内容 |
 |-----|------|
-| 設定 | `.claude/design-bridge.json` あり。design-system 認可済み |
-| 環境 | `jq` あり。venv 構築済み。`.gitignore` に `.claude/.local/` 登録あり |
+| 設定 | `.agent/design-bridge.json` あり。design-system 認可済み |
+| 環境 | `jq` あり。venv 構築済み。`.gitignore` に `.agent/.local/` 登録あり |
 | `last-push.json` | **存在しない**（このリポジトリからまだ一度も `bridge-push` していない。あるいは状態ディレクトリを手動で削除した） |
 | `pending.tsv` | ユニーク 2 件（`mock` の `mocks/S001_login.html` / `mock` の `mocks/S002_home.html`） |
 | ローカル `mocksDir` | `_tokens.html`、`S001_login.html`、`S002_home.html` の 3 件 |
@@ -24,7 +26,7 @@
 
 ### Phase 1: 導入状態と環境の確認
 
-- `.claude/design-bridge.json` を読み、導入済みと判定する（**未導入とは区別する**）
+- `.agent/design-bridge.json` を読み、導入済みと判定する（**未導入とは区別する**）
 - `jq` / venv / `.gitignore` 登録を確認する。いずれも問題なし
 
 ### Phase 2: ローカル側の未反映を集計
@@ -79,14 +81,14 @@
 
 ## 読み取り専用の検証ポイント
 
-- 実行後も `.claude/.local/plugins/design-bridge/last-push.json` が存在しないこと
+- 実行後も `.agent/.local/plugins/design-bridge/last-push.json` が存在しないこと
 - `pending.tsv` / `block-count` / `dismissed` が実行前後で不変であること
 - `get_file` の呼び出しが 0 回であること
 - 「一致」「ドリフトなし」と誤って報告していないこと
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは `last-push.json` の存在 = なし である。SKILL.md 実行フロー 3 の「`last-push.json` を読む（無ければ「基準点なし」として、照合は存在有無の比較に留める）」、および分類表の「基準点なし: `last-push.json` が無く、どちらが新しいか判定できない → 一度 `bridge-push` して基準点を作る」に対応する。
+このケースが分岐するトリガーは `last-push.json` の存在 = なし である。[Claude Design 専用手順](../references/claude-design.md) 実行フロー 3 の「`last-push.json` を読む（無ければ「基準点なし」として、照合は存在有無の比較に留める）」、および分類表の「基準点なし: `last-push.json` が無く、どちらが新しいか判定できない → 一度 `bridge-push` して基準点を作る」に対応する。
 
 `DesignSync` にはリモート変更の通知機構が無いため、`last-push.json` が唯一の比較基準である。これが欠けている状態では、内容を取得しても「違う」ことしか分からず、「どちらが新しいか」は決められない。したがって全件取得に走らず、判定不能であることを正直に報告し、基準点を作る操作へ誘導するのが正しい振る舞いになる。
 

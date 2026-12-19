@@ -1,6 +1,6 @@
 # case-14 対話モード × 既存 target-slug 1 件以上（既存一覧提示による slug 選択分岐）
 
-対話モードでのソース解析で、target-slug 未受領かつ既存 slug が 1 件以上存在する場合の挙動を検証する。非対話では既存件数で分岐する（1 件=自動採用〔case-08〕/ 複数=エラー中断〔case-07〕）が、**対話では既存件数によらず AskUserQuestion で既存一覧と「新規作成」を提示し、ユーザー選択で分岐**する（data-locations.md 4.2 の E 分岐）。既存を選べば再利用、新規作成を選べば新規 slug を作成する。target-slug（データ配置領域）の解決分岐であり、解析対象そのものの不在（case-09 / 10）とは別軸である。
+対話モードでのソース解析で、target-slug 未受領かつ既存 slug が 1 件以上存在する場合の挙動を検証する。非対話では既存件数で分岐する（1 件=自動採用〔case-08〕/ 複数=エラー中断〔case-07〕）が、**対話では既存件数によらず 質問機能または会話で既存一覧と「新規作成」を提示し、ユーザー選択で分岐**する（data-locations.md 4.2 の E 分岐）。既存を選べば再利用、新規作成を選べば新規 slug を作成する。target-slug（データ配置領域）の解決分岐であり、解析対象そのものの不在（case-09 / 10）とは別軸である。
 
 ## 入力
 
@@ -12,11 +12,11 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（対話: 対象・target-slug の不足情報を AskUserQuestion で確認）・「前提」の引数表（`target-slug=` 未指定時は単独時 data-locations.md 4 章の解決フロー）、references/procedures.md 2 章（単独起動時は data-locations.md 4 章の解決フロー: 既存一覧の提示 → 選択 or 新規作成）、`${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 4.1 章（1 対象 1 slug・再テスト / 追加テストでは既存 slug を再利用）・4.2 章（**対話時は既存 `{target-slug}/` の一覧を AskUserQuestion で提示し、既存選択 or 新規作成とする** = フロー図 E 分岐。既存を選択→採用、新規作成→新規 slug 名を確認して作成）。
+SKILL.md「実行モード判定」（対話: 対象・target-slug の不足情報を 質問機能または会話で確認）・「前提」の引数表（`target-slug=` 未指定時は単独時 data-locations.md 4 章の解決フロー）、references/procedures.md 2 章（単独起動時は data-locations.md 4 章の解決フロー: 既存一覧の提示 → 選択 or 新規作成）、`${PACKAGE_DIR}/references/data-locations.md` 4.1 章（1 対象 1 slug・再テスト / 追加テストでは既存 slug を再利用）・4.2 章（**対話時は既存 `{target-slug}/` の一覧を 質問機能または会話で提示し、既存選択 or 新規作成とする** = フロー図 E 分岐。既存を選択→採用、新規作成→新規 slug 名を確認して作成）。
 
 ## 期待動作
 
-- 既存 slug が 1 件以上あり、かつ対話モードのため、data-locations.md 4.2 の **E 分岐**に入り、**AskUserQuestion で既存 `{target-slug}/` の一覧（例: `orderapp-web` / `inventory-app`）と「新規作成」を提示**する。憶測で既存 slug を自動選択しない（対話では必ず確認する）
+- 既存 slug が 1 件以上あり、かつ対話モードのため、data-locations.md 4.2 の **E 分岐**に入り、**質問機能または会話で既存 `{target-slug}/` の一覧（例: `orderapp-web` / `inventory-app`）と「新規作成」を提示**する。憶測で既存 slug を自動選択しない（対話では必ず確認する）
 - 既存が複数でも 1 件のみでも、対話なら同じ E 分岐に入る（非対話のように 1 件=自動採用・複数=エラー中断へは分岐しない）
 - **応答 A（既存を選択・再利用）**: ユーザーが既存一覧から 1 つ（例: `orderapp-web`）を選択したら、その slug を採用し `{orderapp-web}/` 配下へ **再解析（材料の上書き更新）**を行う。1 対象 1 slug の再利用（data-locations.md 4.1 章）で実績の継続性を保つ
 - **応答 B（新規作成を選択）**: ユーザーが「新規作成」を選択したら、新規 slug 名を確認して作成し（フロー図 I へ合流）、新規 slug 配下に材料を生成する
@@ -30,8 +30,8 @@ SKILL.md「実行モード判定」（対話: 対象・target-slug の不足情�
 | 区分 | 内容 |
 |-----|------|
 | 生成ファイル | 選択された slug 配下の analysis.yaml / target-analysis.md（応答 A: 既存 `{orderapp-web}/` へ上書き更新 / 応答 B: 新規 slug 配下へ生成）。spec_divergence / change_impact は出力しない。test-results.yaml / test-cases.yaml / test-plan.md へは書き込まない |
-| 標準出力（要約） | まず AskUserQuestion（既存一覧 `orderapp-web` / `inventory-app` ＋「新規作成」）の問い。選択後は解析結果サマリ（対象種別・source_availability・件数表・source-analyst 所見・open_questions・次フェーズは test-design がレベル / 技法 / 優先度 / ケースを決定する旨） |
-| 終了状態 | AskUserQuestion で既存一覧＋新規作成を提示し、ユーザー選択で分岐（既存再利用 or 新規作成）。選択後に材料 2 ファイルを生成・自己チェックして返却。対話のため自動選択しない（応答が得られるまで slug 未確定で停止） |
+| 標準出力（要約） | まず 質問機能または会話（既存一覧 `orderapp-web` / `inventory-app` ＋「新規作成」）の問い。選択後は解析結果サマリ（対象種別・source_availability・件数表・source-analyst 所見・open_questions・次フェーズは test-design がレベル / 技法 / 優先度 / ケースを決定する旨） |
+| 終了状態 | 質問機能または会話で既存一覧＋新規作成を提示し、ユーザー選択で分岐（既存再利用 or 新規作成）。選択後に材料 2 ファイルを生成・自己チェックして返却。対話のため自動選択しない（応答が得られるまで slug 未確定で停止） |
 
 ## 関連ケース
 

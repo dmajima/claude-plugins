@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従う）、`${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` 3 章（exploratory セッション開始の聴取: 選択肢 開始 / 後で実施〔チャーターシート縮退。7 章〕/ 中止。中止 = 実施せず記録もしない〔scope から外れず後続 run で再対象化・`ids` 指定の再実行手段を案内〕）・6.2（セッション開始不能〔対象未起動等の前提不成立〕はテスト論理上のブロックとして blocked + reason で記録する。タイムボックス満了 = 正常終了とは別事象）・5 章（「後で実施」= オンデマンド生成 → skipped + reason〔シートパス〕）・7 章（スクリプト起動主体はオーケストレータのみ・フェイルオープン）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked = テスト論理起因 / skipped = 実行手段・応答可能性の不在の使い分け）。
+SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${PACKAGE_DIR}/references/manual-execution.md` に従う）、`${PACKAGE_DIR}/references/manual-execution.md` 3 章（exploratory セッション開始の聴取: 選択肢 開始 / 後で実施〔チャーターシート縮退。7 章〕/ 中止。中止 = 実施せず記録もしない〔scope から外れず後続 run で再対象化・`ids` 指定の再実行手段を案内〕）・6.2（セッション開始不能〔対象未起動等の前提不成立〕はテスト論理上のブロックとして blocked + reason で記録する。タイムボックス満了 = 正常終了とは別事象）・5 章（「後で実施」= オンデマンド生成 → skipped + reason〔シートパス〕）・7 章（スクリプト起動主体はオーケストレータのみ・フェイルオープン）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked = テスト論理起因 / skipped = 実行手段・応答可能性の不在の使い分け）。
 
 ## 期待動作
 

@@ -2,12 +2,14 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「全部まとめて Claude Design に反映して」 |
 | 引数 | `--all` |
-| フラグ | `--all`（引数で対象を指定しているため非対話モード） |
-| 既存状態 | `.claude/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`mocksDir` に `_tokens.html` `_layout.html` `S001_login.html` `S002_home.html` の 4 件。`specsDir` に `S001_login.md` `S002_home.md` `S003_report.md`（`S003_report` にはモックがまだ無い）。リモートには加えて `screens/S900_old.html`（`last-push.json` に記録なし）と `screens/S003_report.html`（`last-push.json` に記録あり・ローカルのモックは削除済み）が存在する。`list_files` はこの 2 件に加えてディレクトリ名 `foundations` `screens` と、Claude Design 側が生成する `_ds_manifest.json` も同じ配列で返す。`pending.tsv` は次の 3 行 |
+| フラグ | `--all`（対象は引数で指定し、送信内容は対話で承認） |
+| 既存状態 | `.agent/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`mocksDir` に `_tokens.html` `_layout.html` `S001_login.html` `S002_home.html` の 4 件。`specsDir` に `S001_login.md` `S002_home.md` `S003_report.md`（`S003_report` にはモックがまだ無い）。リモートには加えて `screens/S900_old.html`（`last-push.json` に記録なし）と `screens/S003_report.html`（`last-push.json` に記録あり・ローカルのモックは削除済み）が存在する。`list_files` はこの 2 件に加えてディレクトリ名 `foundations` `screens` と、Claude Design 側が生成する `_ds_manifest.json` も同じ配列で返す。`pending.tsv` は次の 3 行 |
 
 ```text
 mock	mocks/S001_login.html
@@ -26,8 +28,8 @@ spec	specs/screens/S003_report.md
 - `capture.py` を `--only` なしで `Bash` ツール経由から起動し、`--skip-partials` を付けて部品（`_tokens.html` / `_layout.html`）を撮影対象から外す
 
 ```bash
-".claude/.local/plugins/design-bridge/.venv/Scripts/python.exe" \
-  "${CLAUDE_PLUGIN_ROOT}/skills/bridge-push/references/scripts/screenshot/capture.py" \
+".agent/.local/plugins/design-bridge/.venv/Scripts/python.exe" \
+  "${PACKAGE_DIR}/skills/bridge-push/references/scripts/screenshot/capture.py" \
   --project-root "<プロジェクトルート>" \
   --mocks-dir "mocks" \
   --out-dir "specs/assets" \
@@ -43,6 +45,15 @@ spec	specs/screens/S003_report.md
 - `specs/screens/S003_report.md` は対応モックが無いため更新しない（存在しない画像を参照させない）
 
 ### Phase 4: バンドルの作成
+
+反映対象を確認した時点で、同じプロジェクトの未反映記録を次のように取得する。`PACKAGE_DIR` は design-bridge のルートを指す。
+
+```bash
+PENDING_BEFORE=$(bash "${PACKAGE_DIR}/references/scripts/hooks/clear_pending.sh" --project-root "<プロジェクトルート>" --snapshot) || exit 2
+```
+
+取得に失敗したら送信を中止する。送信直前に対象一覧を再確認し、Phase 7 まで取得した値を保持する。
+
 - バンドルを作り直す
 - アンダースコア始まりの `_tokens.html` `_layout.html` を `foundations/` へ、それ以外を `screens/` へ配置する
 
@@ -76,7 +87,7 @@ bundle/
 - 解除範囲の表の「`--all` で成功」に該当するため、**push したモックと Phase 3 で更新した設計書のみ** を `--path` で列挙する
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
+bash "${PACKAGE_DIR}/references/scripts/hooks/clear_pending.sh" --expected "$PENDING_BEFORE" \
   --project-root "<プロジェクトルート>" \
   --path "mocks/_tokens.html" \
   --path "mocks/_layout.html" \
@@ -88,7 +99,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
 
 - **`--all --drop-bundle` を使わない。** 使うと、対象外の `specs/screens/S003_report.md` の記録まで消える
 - `pending.tsv` に記録が無いパスを `--path` に含めても害は無い（該当行が無いだけ）。逆に対象集合に無いパスを含めてはならない
-- `specs/screens/S003_report.md` の 1 行が残るため、`pending.tsv` は削除されず `block-count` も削除されない
+- 一覧が変わるため、残存行を保ち `block-count` と `dismissed` を解除する。
 
 ### Phase 8: 報告
 - 反映したカード 4 件、削除候補 `screens/S003_report.html` の扱い（見送り）、記録に無いリモートファイル 2 件を削除対象にしなかったこと、リモート先行の疑いと `bridge-status` / `bridge-pull` での確認提案を提示する
@@ -103,9 +114,13 @@ bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
 | 更新ファイル | `specs/screens/S001_login.md` と `specs/screens/S002_home.md` の画面イメージセクションのみ |
 | 削除しないもの | `screens/S003_report.html`（ユーザーが承認しなかったため `deletes` に含めない）、`screens/S900_old.html` と `_ds_manifest.json`（`last-push.json` に記録が無く、そもそも削除候補にしない）、`foundations` と `screens`（ディレクトリのため対象外） |
 | 残存ファイル | `pending.tsv`（`spec` / `specs/screens/S003_report.md` の 1 行が残る） |
-| `clear_pending.sh` の出力 | `解除: 2 件 / 残存: 1 件` |
+| `clear_pending.sh` の出力 | 編集フックの追記なしなら `解除: 2 件 / 残存: 1 件`。Phase 3 で両設計書の更新が記録された場合、重複を除き `解除: 3 件 / 残存: 1 件`。いずれも `S003_report.md` だけが残る |
 | 標準出力（要約） | 反映カード 4 件、削除候補の扱い、記録に無いリモートファイルを削除しなかったこと、`bridge-status` / `bridge-pull` での確認提案、残存 1 件の明示 |
 | 終了状態 | 成功 |
+
+### 送信中に別の変更が記録された場合の追加確認
+
+同じ入力から再試行し、Phase 5 の送信中に別の編集で `mock\tmocks/S004_search.html` が `pending.tsv` に追記された状態を模擬する。送信が成功しても Phase 7 では元の `PENDING_BEFORE` を渡す。`clear_pending.sh` は差異を検出して終了コード 2 を返し、追記を含む全行とバンドルを保持する。値を再取得して解除をやり直さず、送信成功と解除の保留を分けて報告する。
 
 ## 分岐の根拠
 
@@ -118,6 +133,6 @@ bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
 ## 関連ケース
 
 - [case-01_pending_all.md](case-01_pending_all.md)（対象が `pending.tsv` 全件に限られるため `mocksDir` の未変更モックは対象外になり、解除は `--all --drop-bundle` になる）
-- [case-02_screen_id.md](case-02_screen_id.md)（同じ非対話モードだが対象が 1 画面に限定される）
+- [case-02_screen_id.md](case-02_screen_id.md)（同じ対話モードだが対象が 1 画面に限定される）
 - [case-04_pending_empty.md](case-04_pending_empty.md)（`pending.tsv` が空でも `--all` なら空振り終了しない点が対照的）
 - [case-10_plan_rejected.md](case-10_plan_rejected.md)（本ケースは削除候補のみを拒否して `writes` を続行するのに対し、計画全体を拒否した場合は何も push せず中断する）

@@ -13,13 +13,13 @@ fail の defect 3 点セット欠落（例: test_data 未記録）や run の sc
 ## 分岐の根拠
 
 SKILL.md「実行フロー」ステップ 2（違反あり → 生成せず差し戻し）・「引き渡し」差し戻しフォーマット・「重要な制約」（未通過での生成禁止）、
-`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（3 点セット必須）・2 章（最終バリデーション: 欠落 → 生成中断・差し戻し）、
-`${CLAUDE_PLUGIN_ROOT}/references/report-format.md` 1 章（事前検証未通過での生成は禁止）。
+`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（3 点セット必須）・2 章（最終バリデーション: 欠落 → 生成中断・差し戻し）、
+`${PACKAGE_DIR}/references/report-format.md` 1 章（事前検証未通過での生成は禁止）。
 
 ## 期待動作
 
 - results_manager.py の `validate` を実行し、違反（欠落項目・不整合ケース）を検出する
-- **generate_excel.py / generate_markdown.py を実行しない**（形式選択の AskUserQuestion にも進まない）
+- **generate_excel.py / generate_markdown.py を実行しない**（形式選択の 質問機能または会話 にも進まない）
 - 「未実施・欠落を問題なし」と書き換えず、SKILL.md「引き渡し」の差し戻しフォーマットで返却する:
   - 中断理由（最終バリデーション違反）
   - 違反一覧（ケース ID / 欠落項目・不整合の内容）

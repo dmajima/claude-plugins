@@ -2,9 +2,11 @@
 
 HTML（`.html` / `.htm`、およびフレームワークテンプレート内の素の HTML 部分）のデファクト規約・文書構造・アクセシビリティ基本知識を提供する言語スキル。`orchestrator-coding` / `orchestrator-design` からの参照と、単独起動時の軽量実装フローの両方に対応する。
 
+Claude Code では `/coding:coding-html`、Codex では `$coding:coding-html` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキルの動作定義は `SKILL.md`、規約の実体は `references/conventions.md` にあります。
+このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。スキルの動作定義は `SKILL.md`、規約の実体は `references/conventions.md` にあります。
 
 ## 導入手順
 
@@ -45,7 +47,7 @@ HTML（`.html` / `.htm`、およびフレームワークテンプレート内の
 | やりたいこと | 方法 |
 |-------------|------|
 | デフォルト規約の調整 | `references/conventions.md` を編集 |
-| プロジェクト独自規約の反映 | 対象リポジトリの `.editorconfig` / `.prettierrc*` / `.htmlvalidate.json` / `CLAUDE.md` に定義（独自規約が優先） |
+| プロジェクト独自規約の反映 | 対象リポジトリの `.editorconfig` / `.prettierrc*` / `.htmlvalidate.json` / `.agent/references/conventions/` に定義（独自規約が優先） |
 | 新しい言語への対応 | プラグイン SSOT `../../references/language-skill-template.md` に従い言語スキルを追加 |
 
 ## ファイル構成

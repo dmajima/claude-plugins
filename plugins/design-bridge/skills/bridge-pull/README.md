@@ -1,10 +1,18 @@
-# bridge-pull (skill)
+# bridge-pull
 
-claude.ai/design 側で加えられた変更をローカルのモック HTML へ取り込むスキルです。design-bridge は **ローカル正本** を原則とするため、これは例外操作であり、ユーザーが明示的に指示したときだけ実行されます。
+受け取った設計書とモックを同じ版で検証します。外部サービスを使う場合は接続先と操作を個別に指定してください。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は [`SKILL.md`](SKILL.md) を参照してください。
+これは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+
+## 共通の利用方法
+
+Claude Code では `/design-bridge:bridge-pull`、Codex では `$design-bridge:bridge-pull` に同じ Git 作業ツリーと作業 ID を指定します。「S001_login の第 2 版を照合」と依頼すると、受領版を確認し、手元の正本を上書きせずに結果を返します。[ローカル操作](../../references/local-design.md) には Node.js 22 以上と Git が必要です。ログインや外部送信は行いません。
+
+## 外部連携を指定した場合の例
+
+外部連携を明示したときだけ、[接続先と操作権限](../../references/connection.md)を確認します。Claude Code では利用可能な DesignSync、Codex では接続済みの MCP、アプリ、または許可されたブラウザを使います。認証は本人が連携先で行います。接続先の機能や権限が足りない場合は未実施として停止します。旧設定 `.claude/design-bridge.json` だけを使う既存案件では、旧設定と未反映記録を維持します。新しい共通設定を作成する前に別途移行を検討します。
 
 ## なぜこのスキルがあるか
 
@@ -30,13 +38,15 @@ claude.ai/design 上で関係者が直接モックを手直しした場合など
 
 ## 導入手順
 
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - `design-bridge` プラグインがインストール済み
 - ユーザーが取り込みを明示的に指示していること
-- 対象リポジトリに `.claude/design-bridge.json` が存在すること
-- `/design-login` による design-system 認可が済んでいること
+- 対象リポジトリに `.agent/design-bridge.json` が存在すること
+- 外部連携を選んだ場合のみ、本人が連携先の design-system で対象操作を認可済みであること
 - 作業ツリーがクリーンであること（上書きで未コミットの変更を失わないため）
 
 ### 起動方法
@@ -47,7 +57,7 @@ claude.ai/design 上で関係者が直接モックを手直しした場合など
 - 「デザイン側を正として戻して」
 - 「claude.ai/design で直したので反映して」
 
-明示起動する場合は `/design-pull [パス]` を使います。
+両ホストで「bridge-pull で Claude Design から screens/S002_home.html の1件を取り込んで」と指定できます。Claude Code では `/design-pull [パス]` も使えます。
 
 ## 利用方法（最小例）
 
@@ -66,13 +76,13 @@ Claude（要約）:
 
 **どちらのモードでも、上書き前の差分提示と承認は省略されません。** ローカル正本を壊す操作のためです。
 
-起動の文脈が曖昧な場合（単に「同期して」など、方向が読み取れない発話）は、どちらの方向かを `AskUserQuestion` で確認します。既定は `bridge-push`（ローカル正本）です。
+起動の文脈が曖昧な場合（単に「同期して」など、方向が読み取れない発話）は、どちらの方向かを ホストの質問機能または会話 で確認します。方向が決まるまで操作を停止します。
 
 ## 処理の流れ
 
 | 手順 | 内容 |
 |-----|------|
-| 1 | 明示指示の確認（曖昧なら方向を確認。既定は `bridge-push`） |
+| 1 | 明示指示の確認（曖昧なら方向を確認。未確認のまま進めない） |
 | 2 | 作業ツリーの確認（`mocksDir` 配下の未コミット変更を警告） |
 | 3 | 照合（`list_files` → ローカルと突き合わせ → 両側にあるものは `get_file` で内容比較） |
 | 4 | 差分の提示と承認（要約して提示。全文は並べない） |
@@ -111,7 +121,7 @@ Claude（要約）:
 |-------|------|
 | `bridge-push` | 逆方向かつ後続。取り込み後の整合の取り直し（スクショ再生成・設計書更新・再 push）を担当する |
 | `bridge-status` | 事前確認。ローカルを変更せずドリフト状況だけを表示する |
-| `bridge-init` | 前段。`.claude/design-bridge.json` の生成とディレクトリ構成の作成を行う |
+| `bridge-init` | 前段。`.agent/design-bridge.json` の生成とディレクトリ構成の作成を行う |
 | `bridge-mock` | モック HTML の新規生成。取り込みとは別経路 |
 
 ## 主要参照ファイル
@@ -123,21 +133,15 @@ Claude（要約）:
 | [`../bridge-init/references/config-schema.md`](../bridge-init/references/config-schema.md) | `design-bridge.json` のスキーマと状態ファイルの一覧 |
 | [`evals/`](evals/) | 動作分岐の期待挙動 |
 
-プラグイン全体の参照は `${CLAUDE_PLUGIN_ROOT}` を基点に解決されます。
+プラグイン全体の参照はこのスキルの 2 階層上を基点に解決します。
 
 ## ファイル構成
+
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
 
 ```text
 skills/bridge-pull/
 ├── SKILL.md                                 # スキル定義
 ├── README.md                                # 人間向けリファレンス（本ファイル）
-└── evals/
-    ├── README.md                            # evals の概要とケース一覧
-    ├── case-01_interactive_full_scan.md     # 対話モード・全件照合と一部承認
-    ├── case-02_ambiguous_direction.md       # 方向が曖昧 → 確認（自動起動の禁止）
-    ├── case-03_non_interactive_path.md      # パス引数指定でも差分提示と承認を省略しない
-    ├── case-04_uncommitted_changes.md       # 未コミット変更あり → 警告して判断を仰ぐ
-    ├── case-05_pending_preserved.md         # 取り込み後に pending.tsv をクリアしない
-    ├── case-06_auth_error.md                # 認可エラー → ローカル不変で中断
-    └── case-07_injected_content_quarantine.md  # 指示めいた記述 → 取り込まず検疫
+└── evals/                                   # 動作例と期待結果
 ```

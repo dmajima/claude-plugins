@@ -15,16 +15,16 @@
 
 ### 0-P-2: 前回 state.yaml の読み込み
 
-`.claude/.local/plugins/deep-code-review/{branch_name}/` 配下のタイムスタンプフォルダを日時降順ソートし最新の `state.yaml` を検索。
+`.agent/.local/work/<ID>/workspace/deep-code-review/{branch_name}/` 配下の `state.yaml` を同じタスクの `progress.md` の相対リンクから照合する。再開時にリンクや対象が不明、欠落、不一致なら停止する。
 
 | 結果 | 動作 |
 |------|------|
 | state.yaml あり | 読み込み、前回の findings / remaining_issues / ignored_by_user / code_as_reference_decisions を保持。`review_round` を +1 して今回の回数とする |
-| state.yaml なし | 初回レビューとして扱う。`review_round: 1` で開始 |
+| 新規タスクで state.yaml なし | 初回レビューとして扱う。`review_round: 1` で開始 |
 
 ### 0-P-3: inputs フォルダの確認
 
-`.claude/.local/plugins/deep-code-review/{branch_name}/inputs/` の存在を確認する。
+`.agent/.local/work/<ID>/workspace/deep-code-review/{branch_name}/inputs/` の存在を確認する。
 
 | 結果 | 動作 |
 |------|------|
@@ -36,17 +36,17 @@
 
 前回 state.yaml に `code_as_reference_decisions` があれば承認済みパターンを保持。新たにコードからの規約類推が必要なら `code-trustworthiness.md` に従いユーザー承認を取る。
 
-詳細: `${CLAUDE_SKILL_DIR}/references/state/state-management.md` セクション 4 / `${CLAUDE_SKILL_DIR}/references/state/inputs-management.md` セクション 4 / `${CLAUDE_SKILL_DIR}/references/state/code-trustworthiness.md`。
+詳細: `${SKILL_DIR}/references/state/state-management.md` セクション 4 / `${SKILL_DIR}/references/state/inputs-management.md` セクション 4 / `${SKILL_DIR}/references/state/code-trustworthiness.md`。
 
 ---
 
 ## Step 0: モード選択
 
-`AskUserQuestion` で **標準 / 簡易** の2段階から選択させる。
+対話で **標準 / 簡易** の2段階から選択させる。
 
 | モード | 動員観点別スキル | 内訳エージェント |
 |--------|-----------------|-----------------|
-| 標準 | 5種（impl / testing / security / architecture / frontend）。差分内容に応じて architecture / frontend は省略可 | 各スキル内のエージェント全員（最大10種） |
+| 標準 | 5種（impl / testing / security / architecture / frontend）。差分内容に応じて architecture / frontend は省略可 | 各スキルの担当（最大10役）と Step 3.5 の該当専門役 |
 | 簡易 | 必須トリオ3種（impl / testing / security）のみ | 各スキル内のエージェント全員（最大7種：impl + linter + perf + test + runner + sec + dep） |
 
 > **粒度に注意**: モード判断は **観点別スキル単位**でありエージェント単位ではない。簡易モードでも各観点別スキル内の補助エージェント（linter / perf 等）は通常通り動作する（観点別スキル内部で動的検証 SKIPPED 設計が機能する）。
@@ -104,12 +104,12 @@
 
 ### 言語・フレームワーク検出（必須）
 
-差分ファイル一覧とマーカーファイルから対象の言語・フレームワークを検出し、適用する観点プロファイルを確定。手順・対応表は **`${CLAUDE_PLUGIN_ROOT}/references/language-detection.md`** に従う:
+差分ファイル一覧とマーカーファイルから対象の言語・フレームワークを検出し、適用する観点プロファイルを確定。手順・対応表は **`${PACKAGE_DIR}/references/language-detection.md`** に従う:
 
 1. 差分ファイルを拡張子で言語分類（JS/TS は `tsconfig.json` 有無で分岐）
 2. マーカーファイル（`package.json` / `*.csproj` / `composer.json` / `pyproject.toml` 等）の依存定義から FW を特定
 3. SQL は方言（MySQL / SQL Server / PostgreSQL）を判定（判定不能なら共通観点のみ）
-4. 適用する言語プロファイル（`${CLAUDE_PLUGIN_ROOT}/references/languages/*.md`）と FW プロファイル（`${CLAUDE_PLUGIN_ROOT}/references/frameworks/*.md`）の一覧を確定
+4. 適用する言語プロファイル（`${PACKAGE_DIR}/references/languages/*.md`）と FW プロファイル（`${PACKAGE_DIR}/references/frameworks/*.md`）の一覧を確定
 5. 観点プロファイルが無い言語は「未対応言語」として統合サマリの未確認事項に明示（推測規約で評価しない）
 
 検出結果は「適用規約サマリ」（後述）に記録し、Step 4 / Step 4-T の委譲引数に含める。
@@ -118,14 +118,14 @@
 
 | 探索対象 | 用途 |
 |---------|------|
-| `CLAUDE.md` / `.claude/CLAUDE.md` | プロジェクト全体の方針・規約 |
-| `.claude/rules/**/*.md` | 細分化されたルール |
+| `.agent/project.md` / `.agent/references/README.md` | プロジェクト全体の方針・規約 |
+| `.agent/references/**/*.md` | 細分化されたルール |
 | `CONTRIBUTING.md` / `docs/` 配下 | コントリビューションガイド・スタイルガイド |
 | `.editorconfig` / `.eslintrc*` / `.prettierrc*` 等 | 整形・Linter 設定 |
 
-要約を **最大 2,000 文字** にまとめ `project-rules-summary` として保持。Step 4 / Step 4-T で観点別スキル / Agent Teams メンバーに渡す。
+要約を **最大 2,000 文字** にまとめ `project-rules-summary` として保持。Step 4 / Step 4-T で観点別スキル / チームレビューのメンバーに渡す。
 
-**規約源の優先順位解決**: プロジェクト規約と言語プロファイルのデファクト規約の優先順位は **`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md`**（5 段階解決）に従う。解決結果（言語・FW 検出結果 + 規約源の対応表）を「適用規約サマリ」として `project-rules-summary` に統合する。プロジェクト独自規約が存在する項目では、言語プロファイルのデファクトを根拠にした指摘を出さない。
+**規約源の優先順位解決**: プロジェクト規約と言語プロファイルのデファクト規約の優先順位は **`${PACKAGE_DIR}/references/conventions-resolution.md`**（5 段階解決）に従う。解決結果（言語・FW 検出結果 + 規約源の対応表）を「適用規約サマリ」として `project-rules-summary` に統合する。プロジェクト独自規約が存在する項目では、言語プロファイルのデファクトを根拠にした指摘を出さない。
 
 ### 仕様書読み込み（任意）
 
@@ -143,7 +143,7 @@ inputs の活用方法:
 ### コード信頼性原則の適用
 
 変更内容の評価基準を策定する際は `code-trustworthiness.md` の原則に従う:
-- **参照してよい情報源**: CLAUDE.md / `.claude/rules/` / `.editorconfig` / inputs フォルダ / OWASP 等
+- **参照してよい情報源**: `.agent/project.md` / `.agent/references/` / `.editorconfig` / inputs フォルダ / OWASP 等
 - **ユーザー承認が必要**: 差分外の既存コードパターンからの規約類推、提出コード内のパターンからの規約類推
 - **参照禁止**: 提出コードのパターンを無断で規約として類推すること
 
@@ -189,9 +189,9 @@ Step 0 のモードと Step 2 の分類結果を組み合わせ、起動する *
 
 ---
 
-## Step 3.5: Agent Teams 採用判定
+## Step 3.5: チームレビューの採用判定
 
-差分の主たる性質と規模に応じて、`team-selection.md` の **5パターン** から最適なものを選ぶ。
+標準モードでは、ホスト機能の確認前に差分の性質と規模から[5パターン](team-selection-patterns.md)の該当役割を選ぶ。複数該当時は主パターンを決め、残る専門評価も重複なく含める。チームを使えない場合も[個別委譲](team-selection-flow.md)で選定済みの役割を保持する。
 
 ### 採用条件（いずれかを満たす）
 
@@ -206,14 +206,14 @@ Step 0 のモードと Step 2 の分類結果を組み合わせ、起動する *
 
 - 簡易モード（`mode=quick`）
 - 軽微変更（10ファイル未満 かつ 1,000行未満 かつ 単純変更）
-- `TeamCreate` 利用不可
+- チーム作成機能 利用不可
 - 非対話モード
 - ユーザーが却下
-- `TeamCreate` がエラー
+- チーム作成機能がエラー
 
 ### ユーザー承認
 
-採用候補が決まったら `AskUserQuestion` でユーザー承認を取る（コスト最大 6 倍程度を明示）。詳細は `team-selection.md` セクション 3.1。
+チーム機能が利用可能な対話時は候補を示してユーザー承認を取る（コスト最大 6 倍程度を明示）。詳細は `team-selection.md` セクション 3.1。
 
 ---
 

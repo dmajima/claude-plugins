@@ -28,7 +28,7 @@
 `SKILL.md`「実行モード判定」:
 > `--aspect 4:3` / `--primary-color` / `--theme` 等の指定 | カスタム | 指定されたアスペクト比・色・テーマで処理
 
-「4:3」の自然言語指示が `--aspect 4:3` フラグに変換され、デフォルトの 16:9 ではなく 4:3 のスライドサイズ分岐を選択する（別スキルからの `Skill(...)` 呼び出しによる「非対話」モードは [case-17_theme_noninteractive.md](case-17_theme_noninteractive.md) を参照）。
+「4:3」の自然言語指示が `--aspect 4:3` フラグに変換され、デフォルトの 16:9 ではなく 4:3 のスライドサイズ分岐を選択する（別スキルからの 呼び出しによる「非対話」モードは [case-17_theme_noninteractive.md](case-17_theme_noninteractive.md) を参照）。
 
 ## 関連ケース
 

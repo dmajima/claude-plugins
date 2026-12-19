@@ -22,7 +22,7 @@
 
 ### Phase 3: Claude へ通知
 
-- `additionalContext` で credentials-reader の最優先起動を指示する
+- `additionalContext` で全マスクと未承認時の停止を案内する。通知だけで保管先を調べたり、保存・適用を行ったりしない。
 
 ## 期待出力
 

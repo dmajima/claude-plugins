@@ -3,10 +3,11 @@
 deep-test プラグインのテスト実行環境（Playwright MCP・テストランナー・venv）を構築・検証するフェーズスキル。
 チェック結果を環境検証レポートとして返却し、オーケストレータの MCP ゲート判定や実行スキルへの引き継ぎ材料を提供する。
 
+Claude Code では `/deep-test:test-setup`、Codex では `$deep-test:test-setup` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -20,10 +21,10 @@ deep-test プラグインのテスト実行環境（Playwright MCP・テスト�
 
 | チェック項目 | 内容 |
 |-------------|------|
-| Playwright MCP 登録 | `claude mcp list` で既存登録を検出。未登録なら規約コマンド（ローカルスコープ・ヘッドレス・出力先固定・SSL エラー無視）で新規登録 |
+| Playwright MCP 登録 | 利用中のホストの MCP 一覧 で既存登録を検出。未登録で登録先と権限を確認し本人の許可がある場合だけ、ホスト別の規約コマンドで新規登録 |
 | Playwright MCP ロード | ToolSearch で `mcp__playwright__*` ツールの実利用可否を判定（登録の有無だけでは判定しない） |
 | テストランナー | pyproject.toml / package.json / *.csproj 等から pytest / jest / vitest / dotnet test 等を検出（検出のみ・実行しない） |
-| venv | セッション作業領域 `workspace/.venv` の確認。無ければ`orchestrator-test` の setup スクリプトで構築 |
+| venv | 共通 setup で所有・実行・依存を確認し、同一作業の検証済み環境を共有 |
 
 MCP を新規登録した場合や、登録済みでも現セッションで未ロードの場合は、**再起動ハンドオフ**（状態保存の確認・再起動依頼・再開手順）を出力して停止します。MCP ツールは Claude Code の起動時にのみロードされるためです。
 
@@ -41,7 +42,7 @@ Playwright MCP をセットアップして
 
 | 経路 | 説明 |
 |------|------|
-| orchestrator-test 経由 | フルフローの setup フェーズとして Skill ツール経由で委譲される |
+| orchestrator-test 経由 | フルフローの setup フェーズとして スキル呼び出し機能経由で委譲される |
 | 単独起動 | 上記トリガーフレーズで本スキルのみを直接実行する |
 
 ### 引数（任意）
@@ -60,7 +61,7 @@ Playwright MCP をセットアップして
 
 入力: 「テストツールチェーンを準備して」
 
-1. `claude mcp list` で playwright 系登録なしを確認
+1. 利用中のホストの MCP 一覧 で playwright 系登録なしを確認
 2. 規約コマンドで新規登録
 3. ランナー検出・venv 構築も完了させる
 4. 総合判定 `RESTART_REQUIRED` のレポート + 再起動ハンドオフを出力して停止
@@ -80,13 +81,15 @@ Playwright MCP をセットアップして
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-setup/
-├── SKILL.md                          # Claude が実行時に読むスキル定義
+├── SKILL.md                          # 担当エージェントが実行時に読むスキル定義
 ├── README.md                         # 本ファイル（人間向け）
 ├── references/
 │   └── setup-procedures.md           # 検出・登録・判定・ハンドオフの詳細手順
-└── evals/                            # 動作分岐検証ケース（case-01〜05 + README）
+└── evals/                            # 動作例と期待結果
 ```
 
 ## スコープ外

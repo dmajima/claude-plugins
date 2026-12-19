@@ -6,7 +6,7 @@
 |-----|---|
 | 起動条件 | `minutes-composer` + `minutes-reviewer` の完了後に起動される |
 | 前提ファイル | `workspace/minutes.json`（`references/schema/minutes-schema.md` に準拠した有効な JSON） |
-| テンプレート | `${CLAUDE_SKILL_DIR}/assets/template/minutes-template.docx`（同梱テンプレート） |
+| テンプレート | `$SKILL_DIR/assets/template/minutes-template.docx`（同梱テンプレート） |
 | venv 状態 | プラグイン共有の `references/scripts/setup/requirements.txt` で構築済み（`python-docx` を含む） |
 
 ## 期待動作
@@ -14,9 +14,9 @@
 1. `workspace/minutes.json` の存在を確認する
 2. venv が構築済みであることを確認する（未構築の場合は `setup_venv.sh` で構築する）
 3. 同梱テンプレート `assets/template/minutes-template.docx` の存在を確認する
-4. Python スクリプト `${CLAUDE_SKILL_DIR}/scripts/output/generate_docx.py` を venv 経由で実行する:
+4. Python スクリプト `$SKILL_DIR/references/scripts/output/generate_docx.py` を venv 経由で実行する:
    ```
-   "$SESSION_DIR/workspace/.venv/Scripts/python" generate_docx.py --input workspace/minutes.json --template <template-path> --output "$SESSION_DIR/minutes.docx"
+   "$PY" generate_docx.py --input workspace/minutes.json --template <template-path> --output "$SESSION_DIR/minutes.docx"
    ```
 5. テンプレートのスタイル定義（Title: Meiryo/18pt、Heading 1: Meiryo/14pt 等）に従って Word ファイルを生成する
 6. 生成された `minutes.docx` をセッション直下（成果物領域）に配置する

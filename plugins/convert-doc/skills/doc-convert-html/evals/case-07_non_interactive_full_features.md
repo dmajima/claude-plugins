@@ -5,11 +5,11 @@
 以下のいずれかの呼び出し方:
 
 - `/convert-html-full <入力MD>`
-- 別スキル / コマンドからの `Skill(skill: "convert-doc:doc-convert-html", args: "<入力MD>")` 呼び出し（features 引数を渡さない）
+- 別スキル / コマンドからの `doc-convert-html` 呼び出し（features 引数を渡さない）
 
 ## 期待動作
 
-1. **`AskUserQuestion` を呼び出さない**（CSS / JS 双方とも）
+1. **対話質問を行わない**（CSS / JS 双方とも）
 2. CSS は `_resolve_asset` の first-existing 解決（スキル → プラグイン共通）
 3. `--js-features` オプションを **省略**
 4. 結果として features.json 記載の **全機能が有効** となった HTML を出力
@@ -25,7 +25,7 @@
 > CSS の選択プロンプトは出さない / JS 機能の選択プロンプトは出さない / `--js-features` オプションを **省略** することで `features.json` 記載の全機能が有効になる
 
 `references/css-js-selection.md`:
-> 別スキルからの呼び出しなど対話が難しい場合は `--js-features` を省略して全機能を導入する
+> 非対話でも指定済みの機能や全除外の指定を引き継ぐ。未指定の場合だけ `--js-features` を省略して全機能を導入する。
 
 ## 関連ケース
 

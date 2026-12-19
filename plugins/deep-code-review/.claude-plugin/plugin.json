@@ -1,6 +1,7 @@
 {
+  "commands": "./adapters/claude-commands/",
   "name": "deep-code-review",
-  "version": "1.1.0",
+  "version": "2.3.1",
   "description": "観点別マルチエージェントでコード変更・PR をレビューするプラグイン（Anthropic 公式 code-review とは別）",
   "license": "MIT",
   "author": {
@@ -33,12 +34,5 @@
     "php",
     "sql",
     "confidence-score"
-  ],
-  "dependencies": [
-    { "name": "connector", "version": ">=2.1.0 <3.0.0" },
-    { "name": "github", "marketplace": "claude-plugins-official" },
-    { "name": "csharp-lsp", "marketplace": "claude-plugins-official" },
-    { "name": "typescript-lsp", "marketplace": "claude-plugins-official" },
-    { "name": "microsoft-docs", "marketplace": "claude-plugins-official" }
   ]
 }

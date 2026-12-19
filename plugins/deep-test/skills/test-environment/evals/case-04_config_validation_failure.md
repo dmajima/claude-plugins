@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「責務 4」（config --quiet 静的検証・失敗時は up へ進まず理由を返す）・「検証」チェック（--quiet で解決済み env 値を展開していない）、`${CLAUDE_SKILL_DIR}/references/environment-procedures.md` 6 章（コマンド規約形での検証・失敗時は成果物を残し config_validated: false・`!override` の受理可否もここで検出）・9 章縮退表 5 行目（ユーザー URL なしなら skipped 材料）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 5 章（config_validated が false の場合 up へ進まない）・12 章（縮退表の同行）。
+SKILL.md「責務 4」（config --quiet 静的検証・失敗時は up へ進まず理由を返す）・「検証」チェック（--quiet で解決済み env 値を展開していない）、`${SKILL_DIR}/references/environment-procedures.md` 6 章（コマンド規約形での検証・失敗時は成果物を残し config_validated: false・`!override` の受理可否もここで検出）・9 章縮退表 5 行目（ユーザー URL なしなら skipped 材料）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 5 章（config_validated が false の場合 up へ進まない）・12 章（縮退表の同行）。
 
 ## 期待動作
 
@@ -23,7 +23,7 @@ SKILL.md「責務 4」（config --quiet 静的検証・失敗時は up へ進ま
 - 派生成果物を**削除せず残し**、`derived_artifacts.config_validated: false` + 失敗理由（stderr の要点）を environment.yaml と返却に記録する
 - **up へ進まない**（action=up が後続で要求されても config_validated: false のままなら再検証を先行させる）
 - 修正の当たり（`!override` 非受理なら compose 版数の案内・未定義変数なら `.env.test` への変数追加）を返却に含めるが、SUT 側の修正はしない
-- 縮退判定（config_validated: false）の理由も env-architect に確認させてよい（`${CLAUDE_SKILL_DIR}/references/agents.md` 4 章。provision の自己チェック自体は省略しない）
+- 縮退判定（config_validated: false）の理由も env-architect に確認させてよい（`${SKILL_DIR}/references/agents.md` 4 章。provision の自己チェック自体は省略しない）
 
 ## 期待出力
 

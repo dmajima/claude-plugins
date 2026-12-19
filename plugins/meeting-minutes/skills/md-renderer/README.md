@@ -2,10 +2,14 @@
 
 構造化議事録データ（JSON v2.0）を Markdown ファイルに変換するスキル。
 
+Claude Code では `/meeting-minutes:md-renderer`、Codex では `$meeting-minutes:md-renderer` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは人間向けリファレンスであり、Claude の動作では使用されない。
-Claude は `SKILL.md` および `references/` 配下を参照する。
+このファイルは人間向けリファレンスであり、スキルの動作では使用されない。
+エージェントは `SKILL.md` および `references/` 配下を参照する。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 使い方
 
@@ -21,14 +25,16 @@ Claude は `SKILL.md` および `references/` 配下を参照する。
 |------|------|
 | `workspace/minutes.json` | `minutes.md`（セッション直下） |
 
+ローカルの VTT・SRT・TXT は [local-minutes](../../references/local-minutes.md) で処理します。外部から取得した会議では、[取得記録と独立査読の結果](../../references/work.md)を確認してから、[議事録用の環境](references/setup.md)で Markdown を生成します。
+
 ## 動作例
 
 ```
 ユーザー: 「議事録を Markdown で出力して」
 
-Claude:
-1. workspace/minutes.json を確認
-2. generate_md.py を実行
+応答例
+1. 入力元、workspace/minutes.json と突合結果を確認
+2. 入力元に対応する手順で Markdown を生成
 3. minutes.md をセッション直下に生成
 4. ユーザーにファイルを提示
 ```
@@ -37,7 +43,7 @@ Claude:
 
 ### 出力フォーマットの変更
 
-`scripts/output/generate_md.py` の各 `render_*` 関数を編集する。
+`references/scripts/output/generate_md.py` の各 `render_*` 関数を編集する。
 
 | 関数 | 対象 |
 |------|------|
@@ -57,9 +63,11 @@ Markdown テンプレートの定義は `minutes-composer` スキルに含まれ
 skills/md-renderer/
 ├── SKILL.md                    # スキル定義
 ├── README.md                   # 本ファイル（人間向け）
-├── references/
-│   └── procedures.md           # 生成手順
-└── scripts/
-    └── output/
-        └── generate_md.py      # Markdown 生成スクリプト
+├── evals/                      # 動作例
+└── references/
+    ├── procedures.md           # 生成手順
+    ├── setup.md                # 実行環境
+    └── scripts/
+        └── output/
+            └── generate_md.py      # Markdown 生成スクリプト
 ```

@@ -2,18 +2,20 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
-| 起動フレーズ | 「/design-pull screens/S002_home.html」 |
+| 起動フレーズ | 両ホストで「bridge-pull で Claude Design から screens/S002_home.html の1件を取り込んで」。Claude Code の別名は「/design-pull screens/S002_home.html」 |
 | 引数 | `screens/S002_home.html` |
 | フラグ | なし（対象ファイルを引数で明示したため非対話モード） |
-| 既存状態 | `.claude/design-bridge.json` あり。design-system 認可済み。作業ツリーはクリーン。`last-push.json` に `screens/S002_home.html`（`localPath: mocks/S002_home.html`）の記録がある。ローカル `mocks/S002_home.html` は記録と一致しており、リモート側の内容は記録と異なる。`pending.tsv` は空 |
+| 既存状態 | `.agent/design-bridge.json` あり。design-system 認可済み。作業ツリーはクリーン。`last-push.json` に `screens/S002_home.html`（`localPath: mocks/S002_home.html`）の記録がある。ローカル `mocks/S002_home.html` は記録と一致しており、リモート側の内容は記録と異なる。`pending.tsv` は空 |
 
 ## 期待動作
 
 ### Phase 1: 明示指示の確認
 
-- `/design-pull` の実行とパス指定そのものが取り込みの明示指示にあたるため、方向確認には分岐しない
+- どちらの依頼も取り込み方向とパスが明示されているため、方向確認には分岐しない
 
 ### Phase 2: 作業ツリーの確認
 
@@ -45,7 +47,7 @@
 
 ### Phase 6: 整合の取り直し
 
-- 書き戻しは Edit/Write で行われるため、PostToolUse フックが `pending.tsv` へ `mock` 種別で `mocks/S002_home.html` を記録する
+- Claude Code の Edit/Write または Codex の apply_patch により、PostToolUse フックが `pending.tsv` へ `mock` 種別で `mocks/S002_home.html` を記録する
 - スキルは `pending.tsv` を直接編集しない。`clear_pending.sh` を呼ばない
 - スクリーンショットと設計書の画面イメージが古いままであることを伝え、`bridge-push` の実行を促す
 
@@ -69,12 +71,12 @@
 
 このケースが分岐するトリガーは 引数 = 対象ファイルのパス である。実行モード判定表の「対象ファイルを引数で明示 → 非対話」に該当し、照合範囲が全件から 1 件へ絞られる。
 
-ただし SKILL.md は「**非対話モードでも、上書き前の差分提示と承認は省略しない。** ローカル正本を壊す操作のため」と明記している。したがって非対話化されるのは照合範囲の決定のみであり、承認ゲートは維持される。これが他スキルの非対話モード（確認を省略して自動進行する）との決定的な違いである。
+ただし [Claude Design 専用手順](../references/claude-design.md) は「**非対話モードでも、上書き前の差分提示と承認は省略しない。** ローカル正本を壊す操作のため」と明記している。したがって非対話化されるのは照合範囲の決定のみであり、承認ゲートは維持される。これが他スキルの非対話モード（確認を省略して自動進行する）との決定的な違いである。
 
-`last-push.json` による絞り込み（case-01）は「どのファイルを `get_file` するか」を決める仕組みであり、対象が引数で 1 件に確定している本ケースでは絞り込みの役目を終えている。基準点は、提示する差分がどちら側の変更によるものかを説明するために使う。
+`get_file` の対象はユーザーが指定した 1 件に限る。`last-push.json` の基準点、ローカルの内容、取得した内容を照合し、リモートだけの変更を検出する。
 
 ## 関連ケース
 
-- [case-01_interactive_full_scan.md](case-01_interactive_full_scan.md)（引数なしでは全件照合になり、`get_file` の対象を基準点で絞り込む）
+- [case-01_interactive_full_scan.md](case-01_interactive_full_scan.md)（引数なしでは全件照合になり、許可された全候補を `get_file` で取得する）
 - [case-02_ambiguous_direction.md](case-02_ambiguous_direction.md)（パス指定は明示指示として扱われるため、方向確認に分岐しない点が対照的）
 - [case-04_uncommitted_changes.md](case-04_uncommitted_changes.md)（非対話モードでも Phase 2 の作業ツリー確認は同じく行われる）

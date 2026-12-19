@@ -1,7 +1,7 @@
 # ケース設計原則
 
 `test-design` スキルがテストケース（test-cases.yaml の cases[]）を設計する際の原則集。
-フィールド定義・enum 値は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md`（共通規約は同 `yaml-schema.md`）、レベル定義・確認観点は同 `test-levels.md` が SSOT。本書は「それらをどうケースに落とすか」の設計知識のみ定義する。
+フィールド定義・enum 値は `${PACKAGE_DIR}/references/yaml-schema-cases.md`（共通規約は同 `yaml-schema.md`）、レベル定義・確認観点は同 `test-levels.md` が SSOT。本書は「それらをどうケースに落とすか」の設計知識のみ定義する。
 
 ---
 
@@ -47,7 +47,7 @@ expected には「エラーが出る」ではなく**どのエラーがどこに
 
 ## 3. Playwright 実行可能性基準
 
-`automation: playwright` のケースの steps / expected が満たすべき基準。ヘッドレス実行・待機・エビデンスの実行時規約は `${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 7 章に従う。
+`automation: playwright` のケースの steps / expected が満たすべき基準。ヘッドレス実行・待機・エビデンスの実行時規約は `${PACKAGE_DIR}/references/playwright-mcp.md` 7 章に従う。
 
 | # | 基準 | 良い例 / 悪い例 |
 |---|------|---------------|
@@ -63,7 +63,7 @@ expected には「エラーが出る」ではなく**どのエラーがどこに
 
 ### 3.1 playwright-test（fixture 前提の再現可能ケース）の設計原則
 
-`fixtures.yaml`（Phase 1.6 の `test-fixture` が生成・SSOT は `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md`）が存在する場合、再現可能な自動テスト基盤（`.spec.ts` + フィクスチャ）に載せるケースは `automation: playwright-test` を選ぶ。
+`fixtures.yaml`（Phase 1.6 の `test-fixture` が生成・SSOT は `${PACKAGE_DIR}/references/playwright-test.md`）が存在する場合、再現可能な自動テスト基盤（`.spec.ts` + フィクスチャ）に載せるケースは `automation: playwright-test` を選ぶ。
 
 - **fixture 前提と使用フィクスチャの明示**: 使用するフィクスチャを `cases[].fixtures` に列挙（値は `fixtures.yaml` の `fixtures[].name` に実在するもの。捏造しない）。認証済み page・モック済み外部依存・シード済みデータ等の前提はフィクスチャで供給し、再ログイン等の手順を steps に重複させない
 - **playwright-test と playwright の使い分け**: 再現可能基盤（コード化・反復実行可能）に載せるケースは `playwright-test`、その場操作で探索的に確認するケースは従来どおり `playwright`（探索的 MCP）とする。`fixtures.yaml` 非存在・fixture 基盤がないケースは `playwright` を既定にする（既定の探索的フローを崩さない）

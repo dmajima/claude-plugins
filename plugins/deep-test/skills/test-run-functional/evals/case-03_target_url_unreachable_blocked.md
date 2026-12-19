@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-150000 / 対象ケース TC-FUNC-003（timeout_sec: 120）/ 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
 | 前提 | MCP 利用可。対象アプリがハング状態で、browser_navigate が応答を返さないままケースタイムアウト（120 秒）を超過する |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 3・手順 6、references/functional-execution.md 5 章（status 判定の分岐: 応答なしタイムアウト → blocked / 接続不能の即時判明 → skipped）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 8 章（タイムアウト超過は blocked + reason）・2 章（対象 URL 到達不可 = 実行手段不在 → skipped）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked / skipped の意味論）。
+SKILL.md「実行フロー」手順 3・手順 6、references/functional-execution.md 5 章（status 判定の分岐: 応答なしタイムアウト → blocked / 接続不能の即時判明 → skipped）、`${PACKAGE_DIR}/references/execution-policy.md` 8 章（タイムアウト超過は blocked + reason）・2 章（対象 URL 到達不可 = 実行手段不在 → skipped）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked / skipped の意味論）。
 
 ## 期待動作
 

@@ -10,6 +10,10 @@
 | モード | 標準 |
 | 観点別スキルからの返却（想定） | 3 エージェントが `OrderService.cs:42` の同一テーマ（Null ハンドリング不備）を異なる重要度・信頼度で指摘: implementation-engineer=High（信頼度 85）/ security-engineer=Critical（信頼度 75・攻撃者が Null を送り込める）/ test-engineer=Medium（信頼度 90・Null ケースのテスト未整備） |
 
+## 期待出力
+
+統合後の指摘は1件。最大の重要度・信頼度と各報告者名が残る。
+
 ## 分岐の根拠
 
 references/severity-ranking.md セクション3.1（重複判定の条件: 同一ファイル・±5 行以内・同一テーマ）・セクション3.2（重複時の処理: 最も重い重要度・連名表記・推奨対応統合・「他に N 件の同一指摘」注記）・セクション3.3（矛盾する指摘: より厳しい側 + 「5. 観点間の見解の差異」記載）・セクション6（統合例）・248 行（統合時の信頼度は最も高い値を採用）、references/flow/flow.md Step 5（結果統合・重複排除）、skill-rules-matrix.md C5 / U11 / U15。

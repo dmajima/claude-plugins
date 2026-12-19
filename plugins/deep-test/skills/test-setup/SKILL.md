@@ -1,15 +1,14 @@
 ---
 name: test-setup
-description: deep-test のテストツールチェーン（Playwright MCP・ランナー・venv）を検証するスキル。既存登録検出・規約準拠の新規登録・ToolSearch 実利用判定・再起動ハンドオフ・ランナー検出（pytest 等）・venv 構築を一元化し検証レポート返却。責務外=Docker 派生環境の構築・起動（test-environment）。deep-test の test 委譲時や「deep-test のテストツールチェーンを準備して」「Playwright MCP をセットアップして」と依頼時に使用。Use when preparing deep-test toolchain.
+description: "対象環境のテストランナーと Playwright 等の前提を検出し、利用できるツールと不足を作業記録に残す。「テストツールを準備」「テストランナーを検出」「試験の前提を確認」で使う。Use when checking the test toolchain. SKIP when creating containers (test-environment) or designing cases (test-design)."
 allowed-tools:
   - Read
   - Grep
   - Glob
   - ToolSearch
-  - AskUserQuestion
-  - Bash(claude mcp *)
-  - Bash(bash *)
 ---
+
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
 
 # test-setup スキル
 
@@ -19,12 +18,12 @@ allowed-tools:
 
 | # | 責務 | 概要 |
 |---|------|------|
-| 1 | Playwright MCP のセットアップ | `claude mcp list` で既存登録を検出し、未登録なら登録要否の判断分岐（levels の Playwright 必要レベル有無・対話 / 非対話）を経て規約コマンド（`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 1 章）で新規登録。登録した場合は再起動ハンドオフ（同 3 章）を添えて停止 |
-| 2 | Playwright MCP の実利用可否判定 | 登録済みの場合、ToolSearch による実判定（同 4 章）でロード済み / 未ロードを判定する |
-| 3 | テストランナー検出 | 構成ファイル・テストファイル規約 + ランナー実体・宣言の 3 段規則（`${CLAUDE_SKILL_DIR}/references/setup-procedures.md` 4 章 = SSOT）で pytest / jest / vitest / dotnet test 等を検出し、根拠・実行コマンド例とともに報告（テストは実行しない） |
-| 4 | venv の確認・構築 | セッション作業領域 `workspace/.venv` の存在を確認し、無ければプラグイン共通の `${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/` で構築 |
-| 5 | フィクスチャ基盤の有無検出 | SUT に Playwright Test 基盤（`playwright.config.ts` / `{tests}/fixtures/` の存在）があるかを Glob / Grep で **有無検出**（構築・拡充はしない）。検出結果は Phase 1.6 の `test-fixture` が新規構築 / 拡充を判断する材料になる |
-| 6 | docker 資産の有無検出 | SUT に docker 資産（compose / Dockerfile）があるかを Glob で **有無検出**し、存在と場所の記録のみ（構築・起動はしない = `test-environment` の責務）。検出結果は Phase 1.7 の `test-environment` が派生・起動を判断する材料になる |
+| 1 | Playwright MCP のセットアップ | 現在のホストの MCP 一覧 で既存登録を検出し、未登録なら登録要否の判断分岐（levels の Playwright 必要レベル有無・対話 / 非対話）を経て規約コマンド（`${PACKAGE_DIR}/references/playwright-mcp.md` 1 章）で新規登録。登録した場合は再起動ハンドオフ（同 3 章）を添えて停止 |
+| 2 | Playwright MCP の実利用可否判定 | 登録済みの場合、ツール検索機能による実判定（同 4 章）でロード済み / 未ロードを判定する |
+| 3 | テストランナー検出 | 構成ファイル・テストファイル規約 + ランナー実体・宣言の 3 段規則（`${SKILL_DIR}/references/setup-procedures.md` 4 章 = SSOT）で pytest / jest / vitest / dotnet test 等を検出し、根拠・実行コマンド例とともに報告（テストは実行しない） |
+| 4 | venv の確認・構築 | 既存・新規とも共通 setup で所有とパスを照合し、実行・版・依存を検査 |
+| 5 | フィクスチャ基盤の有無検出 | SUT に Playwright Test 基盤（`playwright.config.ts` / `{tests}/fixtures/` の存在）があるかを Glob / 検索機能で **有無検出**（構築・拡充はしない）。検出結果は Phase 1.6 の `test-fixture` が新規構築 / 拡充を判断する材料になる |
+| 6 | docker 資産の有無検出 | SUT に docker 資産（compose / Dockerfile）があるかをファイル列挙機能で **有無検出**し、存在と場所の記録のみ（構築・起動はしない = `test-environment` の責務）。検出結果は Phase 1.7 の `test-environment` が派生・起動を判断する材料になる |
 | 7 | 環境検証レポート返却 | チェック項目ごとの利用可 / 不可 / 未チェックの一覧と総合判定を返却 |
 
 ## 責務外（他スキルが担当）
@@ -41,7 +40,7 @@ allowed-tools:
 
 起動する:
 
-- `orchestrator-test` から Skill ツール経由で委譲（フルフローの setup フェーズ、MCP ゲート前の事前検証）
+- `orchestrator-test` からスキル呼び出し機能経由で委譲（フルフローの setup フェーズ、MCP ゲート前の事前検証）
 - 「テストツールチェーンを準備して」「Playwright MCP をセットアップして」「テストランナーを検出して」と依頼された
 
 起動しない:
@@ -51,14 +50,14 @@ allowed-tools:
 
 ## 前提
 
-- `${CLAUDE_PLUGIN_ROOT}/references/common-references.md` 3.5（セットアップ時）が参照する共通規範一式が存在する
-- `claude` CLI が利用可能である（MCP の登録・検出に使用）
+- `${PACKAGE_DIR}/references/common-references.md` 3.5（セットアップ時）が参照する共通規範一式が存在する
+- MCP 確認時のみ、現在のホストの CLI または登録一覧を使えること
 
 受け取る引数（すべて任意）:
 
 | 引数 | 内容 | 未指定時 |
 |------|------|---------|
-| `levels=` | 予定テストレベル（カンマ区切りの level 値）。MCP チェック要否の導出材料（レベル別の MCP 要否は `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 1.4 章の表） | 全チェック実施 |
+| `levels=` | 予定テストレベル（カンマ区切りの level 値）。MCP チェック要否の導出材料（レベル別の MCP 要否は `${PACKAGE_DIR}/references/execution-policy.md` 1.4 章の表） | 全チェック実施 |
 | `checks=` | チェック対象の明示指定（`playwright` / `runner` / `venv` のカンマ区切り。`levels=` より優先） | `levels=` から導出 |
 | `target-slug=`（別名 `target=`） | 対象 slug（委譲時にオーケストレータが渡す。レポートの対象識別に使用） | 対象識別なしで検証のみ実施 |
 | `base=` | 基準ディレクトリ（委譲時に受領） | `data-locations.md` 1 章で解決 |
@@ -70,24 +69,24 @@ allowed-tools:
 
 | 判定条件 | モード | 動作 |
 |---------|-------|------|
-| 引数に `--non-interactive` を含む（委譲時はオーケストレータが付与） | 非対話 | 確認なしで検出・判定を進行。未登録時の新規登録は行わず `not-registered` とする（永続的副作用を非対話で作らない。`${CLAUDE_SKILL_DIR}/references/setup-procedures.md` 3.2 章）。登録済み・未ロードで再起動が必要な場合は自動続行せず、ハンドオフを添えて停止（`execution-policy.md` 非対話既定値表の「MCP ゲートで未ロード」と同趣旨） |
-| 上記以外 | 対話 | 通常は確認なしで進行し、曖昧な状況（playwright 系登録が複数見つかる等）のみ AskUserQuestion で確認 |
+| 引数に `--non-interactive` を含む（委譲時はオーケストレータが付与） | 非対話 | 確認なしで検出・判定を進行。未登録時の新規登録は行わず `not-registered` とする（永続的副作用を非対話で作らない。`${SKILL_DIR}/references/setup-procedures.md` 3.2 章）。登録済み・未ロードで再起動が必要な場合は自動続行せず、ハンドオフを添えて停止（`execution-policy.md` 非対話既定値表の「MCP ゲートで未ロード」と同趣旨） |
+| 上記以外 | 対話 | 読み取りで既存登録を確認する。登録候補が複数ある場合は選択を依頼し、新規登録には本人の明示承認を得る |
 
 ## 実行フロー
 
-詳細手順は `${CLAUDE_SKILL_DIR}/references/setup-procedures.md` に従う。
+詳細手順は `${SKILL_DIR}/references/setup-procedures.md` に従う。
 
 ### 1. チェック対象確定
 引数を解釈し、チェック対象（playwright / runner / venv）を確定。
 
 ### 2. Playwright MCP チェック
-既存登録を検出し、未登録なら登録要否の判断分岐（setup-procedures.md 3.2 章。levels に Playwright 必要レベルが含まれない場合・対話での否認時・非対話時は登録せず `not-registered` を記録）を経て新規登録し、登録済みなら ToolSearch で実利用可否を判定。
+既存登録を検出し、未登録なら登録要否の判断分岐（setup-procedures.md 3.2 章。levels に Playwright 必要レベルが含まれない場合・対話での否認時・非対話時は登録せず `not-registered` を記録）を経て新規登録し、登録済みならツール検索機能で実利用可否を判定。
 
 ### 3. テストランナー検出
 3 段の検出規則（setup-procedures.md 4 章）でランナーを検出し、根拠・実行コマンド例を整理（構成ファイルなし + ランナー実体なしの場合のセッション venv への導入可否は同 4.4 章）。
 
 ### 4. venv チェック
-`workspace/.venv` を確認し、無ければオーケストレータの setup スクリプトで構築。
+[構築手順の第5章](references/setup-procedures.md) に従う。別所有なら環境に触れず同一作業内の専用環境を選ぶ。所有・依存を検証できたパスだけを後続に渡す。
 
 ### 5. レポート組み立て
 環境検証レポートを組み立て、総合判定（READY / RESTART_REQUIRED / PARTIAL）を確定。
@@ -102,14 +101,14 @@ allowed-tools:
 - [ ] 要求された全チェック項目に状態を付与した（未チェック項目を「利用可」と書いていない）
 - [ ] 既存の playwright 系登録に対して重複登録・上書きをしていない（playwright-mcp.md 2 章）
 - [ ] 新規登録した場合、再起動ハンドオフを添えて RESTART_REQUIRED で返却している（同 3 章）
-- [ ] ロード判定を ToolSearch の実結果で行った（`claude mcp list` の登録有無だけで「利用可」としていない。同 4 章）
+- [ ] ロード判定をツール検索機能の実結果で行った（現在のホストの MCP 一覧 の登録有無だけで「利用可」としていない。同 4 章）
 - [ ] テストランナー検出結果に根拠（検出の段・根拠ファイル・起動確認結果等）と実行コマンド例を併記した
 - [ ] venv の構築失敗・スクリプト不在を ready と偽装していない
 - [ ] 環境検証レポートの必須項目（総合判定・チェック項目表・引き継ぎ事項）が揃っている
 
 ## 引き渡し（オーケストレータへの返却内容）
 
-最終応答に以下の環境検証レポートを含めて返却する（状態値の定義・組み立て手順は `${CLAUDE_SKILL_DIR}/references/setup-procedures.md` 6〜7 章）。
+最終応答に以下の環境検証レポートを含めて返却する（状態値の定義・組み立て手順は `${SKILL_DIR}/references/setup-procedures.md` 6〜7 章）。
 
 ```markdown
 ## 環境検証レポート（test-setup）
@@ -119,7 +118,7 @@ allowed-tools:
 | チェック項目 | 状態 | 詳細 |
 |-------------|------|------|
 | Playwright MCP 登録 | registered / newly-registered / not-registered / failed / not-checked | 登録名・output-dir 設定（not-registered は理由必須） |
-| Playwright MCP ロード | loaded / not-loaded / not-checked | ToolSearch 判定結果 |
+| Playwright MCP ロード | loaded / not-loaded / not-checked | ツール検索による判定結果 |
 | テストランナー | detected / none / not-checked | ランナー・根拠ファイル・実行コマンド例 |
 | venv | ready / created / failed / not-checked | venv パス |
 | フィクスチャ基盤 | detected / none / not-checked | `playwright.config.ts` / `{tests}/fixtures/` の有無検出結果（Phase 1.6 の test-fixture が新規構築 / 拡充を判断する材料。SUT テストコードの生成は test-fixture の責務。総合判定のゲートではなく情報項目） |
@@ -137,7 +136,7 @@ allowed-tools:
 
 - 既存の playwright 系登録がある場合、重複登録・上書き（remove して add し直す等）をしない（playwright-mcp.md 2 章）
 - 新規登録した場合、同一セッションで MCP ツールの利用を試みず、必ず再起動ハンドオフを出力して停止する（同 3 章）
-- ロード済み判定を `claude mcp list` の登録有無だけで行わない（ToolSearch の実結果で判定する。同 4 章）
+- ロード済み判定を 現在のホストの MCP 一覧 の登録有無だけで行わない（ツール検索機能の実結果で判定する。同 4 章）
 - 検出したテストランナーでテストを実行しない（起動確認は `--version` 等の無害なコマンドに限る。テスト実行は `test-run-unit` の責務）
 - 未登録の Playwright MCP を判断分岐（setup-procedures.md 3.2 章）を経ずに新規登録しない（levels に必要レベルがない場合・非対話時は `not-registered` とし、永続的副作用を作らない）
 - 利用不可・未チェックの項目を「利用可」「問題なし」と書かない（条件付き動的検証。execution-policy.md 2 章）
@@ -147,5 +146,5 @@ allowed-tools:
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/common-references.md` | プラグイン共通規範の集約インデックス（本スキルの場面別参照は 3.5 章「セットアップ時」） |
-| `${CLAUDE_SKILL_DIR}/references/setup-procedures.md` | 検出・登録・実利用可否判定・ハンドオフ・レポート組み立ての詳細手順 |
+| `${PACKAGE_DIR}/references/common-references.md` | プラグイン共通規範の集約インデックス（本スキルの場面別参照は 3.5 章「セットアップ時」） |
+| `${SKILL_DIR}/references/setup-procedures.md` | 検出・登録・実利用可否判定・ハンドオフ・レポート組み立ての詳細手順 |

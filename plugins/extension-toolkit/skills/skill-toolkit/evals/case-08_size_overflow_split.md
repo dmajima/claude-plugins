@@ -23,7 +23,7 @@
 
 ### Phase 2: ユーザに分離方針を確認
 
-`AskUserQuestion` で以下を提示:
+`質問機能または会話` で以下を提示:
 
 ```text
 SKILL.md 改修後に 200 行制約（conventions.md 節 3.5）を超過する見込みです（予測 220 行）。

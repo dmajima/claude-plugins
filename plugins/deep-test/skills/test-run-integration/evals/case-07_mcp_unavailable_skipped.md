@@ -12,7 +12,7 @@ Playwright MCP ツールが現セッションで未ロードのケース。IT-a�
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 2（MCP 二重防御: 未ロードなら scope 全ケースを skipped + reason で返却）・「責務外」（MCP ゲート判定はオーケストレータ・本スキルは二重防御確認のみ）・「重要な制約」（実行手段不在時に実行を偽装しない）、`${CLAUDE_SKILL_DIR}/references/integration-execution.md` 6 章（status 判定の分岐: MCP ツール未ロード → skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（run 中の喪失: 以降の未実行ケースを skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 4 章（登録済みでもロード済みとは限らない・未検出時は偽装せず skipped 返却）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（skipped と blocked の使い分け）。
+SKILL.md「実行フロー」手順 2（MCP 二重防御: 未ロードなら scope 全ケースを skipped + reason で返却）・「責務外」（MCP ゲート判定はオーケストレータ・本スキルは二重防御確認のみ）・「重要な制約」（実行手段不在時に実行を偽装しない）、`${SKILL_DIR}/references/integration-execution.md` 6 章（status 判定の分岐: MCP ツール未ロード → skipped + reason）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（run 中の喪失: 以降の未実行ケースを skipped + reason）、`${PACKAGE_DIR}/references/playwright-mcp.md` 4 章（登録済みでもロード済みとは限らない・未検出時は偽装せず skipped 返却）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（skipped と blocked の使い分け）。
 
 ## 期待動作
 

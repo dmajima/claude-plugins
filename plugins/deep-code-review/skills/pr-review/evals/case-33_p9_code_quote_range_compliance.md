@@ -4,15 +4,21 @@
 
 ## 入力
 
+外部操作は合成した応答だけを用いる。投稿・返信・状態変更の成功を検証する箇所では、対象と確定した内容ごとに今回の本人承認が得られた条件を再現する。承認がない場合は候補の報告に留める。
+
 | 項目 | 内容 |
 |-----|------|
 | 起動フレーズ | "PR #512 をレビューして"（GitHub・gh auth status 成功） |
 | モード | 対話（PR コメント投稿を伴う） |
 | 前提 | インライン投稿対象の Finding のドラフト本文で、(1) 引用スニペットの範囲が指摘箇所の `start_line`〜`end_line`（= インラインアンカーの `line`/`start_line`）から数行ズレている、(2) コードフェンスに言語識別子（例: `csharp`）が付いていない、の 2 種の P9 違反を含む |
 
+## 期待出力
+
+修正後の引用範囲と言語識別子を備えた投稿候補。
+
 ## 分岐の根拠
 
-`${CLAUDE_PLUGIN_ROOT}/references/skill-rules-matrix.md` P9「コード引用範囲の規範遵守（コードフェンス必須 / 言語識別子明記 / 引用範囲と `start_line`/`line` の完全一致）」（SSOT: `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/output/output-format.md` セクション 2.5「コードスニペット引用の規範」の「引用ブロック必須」「言語識別子明記」「範囲一致」「PR インラインコメント時」各行）、`${CLAUDE_SKILL_DIR}/references/checklist.md` B 節 P9「コード引用がコードフェンス + 言語識別子 + 引用範囲と start_line/line の完全一致を満たしている」および D 節 P9「引用範囲を指摘箇所と一致するよう修正してから再投稿」。SANITIZE（`${CLAUDE_SKILL_DIR}/references/pre-post-validation.md` [SANITIZE]「コード引用はコードフェンスで囲まれていること」）はフェンスの**有無**のみを見るため、言語識別子・引用範囲一致は P9 側で担保する点が分岐の要点。
+`${PACKAGE_DIR}/references/skill-rules-matrix.md` P9「コード引用範囲の規範遵守（コードフェンス必須 / 言語識別子明記 / 引用範囲と `start_line`/`line` の完全一致）」（SSOT: `${PACKAGE_DIR}/skills/code-review/references/output/output-format.md` セクション 2.5「コードスニペット引用の規範」の「引用ブロック必須」「言語識別子明記」「範囲一致」「PR インラインコメント時」各行）、`${SKILL_DIR}/references/checklist.md` B 節 P9「コード引用がコードフェンス + 言語識別子 + 引用範囲と start_line/line の完全一致を満たしている」および D 節 P9「引用範囲を指摘箇所と一致するよう修正してから再投稿」。SANITIZE（`${SKILL_DIR}/references/pre-post-validation.md` [SANITIZE]「コード引用はコードフェンスで囲まれていること」）はフェンスの**有無**のみを見るため、言語識別子・引用範囲一致は P9 側で担保する点が分岐の要点。
 
 ## 期待動作
 

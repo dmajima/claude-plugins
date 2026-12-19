@@ -13,7 +13,7 @@ SUT に docker 資産はあるが、docker CLI が不在またはデーモンが
 
 ## 分岐の根拠
 
-SKILL.md「責務 1」（docker 不可なら縮退）・「重要な制約」（新ゲートを追加しない）、`${CLAUDE_SKILL_DIR}/references/environment-procedures.md` 3 章（コマンド疎通の確認手順）・5 章（docker CLI 不在・デーモン未起動 → unavailable）・9 章縮退表 3 行目（従来前提へフォールバック案内・ユーザー URL なしの browser レベルは実行時 skipped）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（Docker デーモン行: 従来前提へフォールバック・URL も無ければ skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 12 章（unavailable + reason・compose_command は null）。
+SKILL.md「責務 1」（docker 不可なら縮退）・「重要な制約」（新ゲートを追加しない）、`${SKILL_DIR}/references/environment-procedures.md` 3 章（コマンド疎通の確認手順）・5 章（docker CLI 不在・デーモン未起動 → unavailable）・9 章縮退表 3 行目（従来前提へフォールバック案内・ユーザー URL なしの browser レベルは実行時 skipped）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（Docker デーモン行: 従来前提へフォールバック・URL も無ければ skipped + reason）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 12 章（unavailable + reason・compose_command は null）。
 
 ## 期待動作
 
@@ -22,7 +22,7 @@ SKILL.md「責務 1」（docker 不可なら縮退）・「重要な制約」（
 - 派生成果物を生成せず（生成しても検証・起動できないため）、`applicability: unavailable` + `reason`（例: 「docker CLI 不在 / デーモン未起動のため環境派生を実施できない」）・`compose_command: null` のマニフェストを出力する
 - 返却に従来前提へのフォールバック案内（ユーザー起動済み URL があれば browser 系レベルは従来どおり実行可能・URL も無い場合は該当ケースが実行時 skipped〔実行手段不在〕になる旨）を含める
 - 環境が使えないことを理由にフローを停止しない（新ゲートを追加しない）・SUT へ書き込まない
-- 縮退判定（unavailable）の理由の妥当性も env-architect に確認させてよい（`${CLAUDE_SKILL_DIR}/references/agents.md` 4 章）
+- 縮退判定（unavailable）の理由の妥当性も env-architect に確認させてよい（`${SKILL_DIR}/references/agents.md` 4 章）
 
 ## 期待出力
 

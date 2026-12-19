@@ -49,7 +49,7 @@ printf '\x00' >> "<base>/embeddings_cache/vectors.npz"
 
 ## 関連ケース
 
-- `case-10_fail_open` — index.json 破損時のフェイルオープン
+- `case-10_fail_open` — `index-<scope>.json` 破損時のフェイルオープン
 - `case-11_embedding_cache_hit` — 正常時のキャッシュ再利用（裏返し）
 
 ## 備考

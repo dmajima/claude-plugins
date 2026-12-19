@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従いユーザーに確認を依頼し `executed_by: human-assisted` で記録）、`${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` 6.5（発見事象の記録: 代表 defect 1 件 + `defect.extras.session_findings` + セッションシート + 再現ケース起票の推奨規範）・6.4（セッションシートの evidence 保存）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 4 章（extras 代表キー `session_findings`）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md`（fail 時 defect 3 点セット）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`（severity 判定基準）。
+SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${PACKAGE_DIR}/references/manual-execution.md` に従いユーザーに確認を依頼し `executed_by: human-assisted` で記録）、`${PACKAGE_DIR}/references/manual-execution.md` 6.5（発見事象の記録: 代表 defect 1 件 + `defect.extras.session_findings` + セッションシート + 再現ケース起票の推奨規範）・6.4（セッションシートの evidence 保存）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 4 章（extras 代表キー `session_findings`）、`${PACKAGE_DIR}/references/evidence-policy.md`（fail 時 defect 3 点セット）、`${PACKAGE_DIR}/references/severity-policy.md`（severity 判定基準）。
 
 ## 期待動作
 

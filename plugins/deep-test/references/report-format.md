@@ -10,7 +10,7 @@
 | 項目 | 規範 |
 |------|------|
 | ファイル数 | 報告は **1 ファイル**（Excel `.xlsx` または Markdown `.md`） |
-| 形式選択 | 対話時: AskUserQuestion で Excel / Markdown を選択。非対話時: **Markdown 既定**（execution-policy.md 非対話既定値表） |
+| 形式選択 | 対話時は Excel / Markdown を選択。非対話時: **Markdown 既定**（execution-policy.md 非対話既定値表） |
 | 複数レベルの一括報告 | 複数テストレベルを同時実施した場合も 1 ファイル内で一括報告する（Excel: シート分け / Markdown: セクション分け） |
 | 集計規則 | ケースごとの**最新 run 結果（latest）**を採用。過去 run は推移情報として扱う（詳細は retest-policy.md） |
 | 再生成 | 実績 YAML が SSOT のため、報告書は何度でも再生成可能。同名ファイルは上書きしてよい（報告書は派生物） |
@@ -70,7 +70,7 @@ test-report_{target-slug}_{yyyyMMdd}.xlsx （Markdown 形式は同名で拡張�
 
 エビデンスパス基準注記（両形式のサマリ部に必ず出力する定型文）:
 
-> エビデンス参照はテスト実績データディレクトリ基準の相対パスであり、本報告書からの相対リンクではない。基準ディレクトリは test-results.yaml の実パスから導出して注記に明示する（導出不能時は「既定配置の場合 `.claude/.local/plugins/deep-test/{target-slug}/`」とフェイルセーフ表記）。
+> エビデンス参照はテスト実績データディレクトリ基準の相対パスであり、本報告書からの相対リンクではない。基準ディレクトリは test-results.yaml の実パスから導出して注記に明示する（導出不能時は「実績 YAML と同じ `{target-slug}/`」とフェイルセーフ表記）。
 
 （参考・報告書には出力しない運用知識）エビデンス実体は報告書（セッション作業領域）とは別ディレクトリにあり、外部共有時は `archive_evidence.sh` で evidence 一式をまとめる（data-locations.md 7 章）。
 
@@ -152,7 +152,7 @@ status 列の条件付き書式（推移・レベル別シート共通）:
 |------|------|
 | ライブラリ | openpyxl による**全コード生成方式**（シート数・行数が可変のため、テンプレートファイルは採用しない） |
 | 画像 | スクリーンショットは**埋め込まない**。エビデンス参照列に相対パス文字列で記載する（ファイル肥大・破損リスク回避） |
-| 生成スクリプト | `test-report` スキルの `${CLAUDE_PLUGIN_ROOT}/skills/test-report/references/scripts/report/generate_excel.py` が担当（読み込み・集計は同ディレクトリの共通モジュール `report_model.py` に一元化し、Markdown 版と共有する）。実行手順・venv セットアップは同スキルの references に従う |
+| 生成スクリプト | `test-report` スキルの `${PACKAGE_DIR}/skills/test-report/references/scripts/report/generate_excel.py` が担当（読み込み・集計は同ディレクトリの共通モジュール `report_model.py` に一元化し、Markdown 版と共有する）。実行手順・venv セットアップは同スキルの references に従う |
 | 入力 | 生成スクリプト（共通モジュール report_model.py）が test-results.yaml / test-cases.yaml を直接読み込み、latest 採用・deprecated 除外・レベル集計を機械集計する（LLM の手動転記は行わない） |
 
 ## 4. Markdown 構成
@@ -162,7 +162,7 @@ status 列の条件付き書式（推移・レベル別シート共通）:
 | # | 章 | 内容 |
 |---|-----|------|
 | 1 | サマリ | 対象・実行日・run 情報・レベル別集計表（対象数 / pass / fail / blocked / skipped / na / 自動 / 手動）・総合判定（セクション 3.2 と同一基準）。基本情報の直下に**エビデンスパス基準注記**、レベル別集計表の直下に**手動内訳注記**（いずれもセクション 3.2 の定型文）を必ず出力する |
-| 2 | 推移 | run 横断の集計推移表。必要に応じてケース別推移マトリクス |
+| 2 | 推移 | run 横断の集計推移表。ケース別の比較を依頼された場合はケース別推移マトリクス |
 | 3 | レベル別セクション | **実施レベルのみ**。セクション 3.4 と同じ項目を表形式で記載 |
 | 4 | NG 詳細 | fail ケースごとの小見出しで: 再現手順（番号付きリスト）・検証データ（入力値・期待値・実際値）・severity・**エビデンスパス**（コード span 表記）・補足情報（defect.extras のキー・値。セクション 3.4 と同じ切り詰め規則） |
 | 5 | 未確認事項 | skipped ケースの一覧（ケース ID・レベル・reason）。0 件でも「なし」と明記。latest に test-cases.yaml 未定義の実績 ID がある場合は「ケース定義に存在しない実績 ID」として併記する。章末尾に「所見・注記」小節（セクション 3.2 と同じ出所・対象・本文の表。0 件なら小節ごと省略） |

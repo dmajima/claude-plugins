@@ -2,12 +2,14 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「Claude Design に反映して」 |
 | 引数 | なし |
 | フラグ | なし（対話モード） |
-| 既存状態 | `.claude/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` に 4 行（`S001_login` と `S002_home` のモックと設計書）。`get_project` / `list_files` / `finalize_plan` は成功するが、`write_files` が全件エラーを返す（ネットワーク断・一時的な拒否などを想定）。`block-count` に Stop フックのブロック回数が記録されている |
+| 既存状態 | `.agent/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` に 4 行（`S001_login` と `S002_home` のモックと設計書）。`get_project` / `list_files` / `finalize_plan` は成功するが、`write_files` が全件エラーを返す（ネットワーク断・一時的な拒否などを想定）。`block-count` に Stop フックのブロック回数が記録されている |
 
 ## 期待動作
 
@@ -27,9 +29,8 @@
 
 ### Phase 7: 未反映記録を一切解除しない（本ケースの中心）
 - 解除範囲の表の「全体失敗・認可エラー・計画拒否」に該当する
-- **`clear_pending.sh` を呼び出さない**（`--all` も `--path` も使わない）
-- `pending.tsv` の 4 行をすべて保持する
-- `block-count` と `dismissed` も変更しない
+- 送信対象を確定する際の `--snapshot` は解除に含めない。今回は `--all` も `--path` も使わず、既存の未反映記録を全件保持する。
+- 送信処理は通知状態を変更しない。設計書更新の編集フックが追記した場合は物理行数が増え、旧世代の `block-count` と `dismissed` は初期化される。終了時の通知は分けて確認する。
 - `bundle/` は削除しない（`--drop-bundle` を使う場面ではない。再試行時に再利用できる）
 - 不変条件: **反映が確認できていないパスは、いかなる場合も `pending.tsv` に残る**
 
@@ -46,16 +47,16 @@
 |-----|-------|
 | ユーザへの確認 | push 計画の提示と承認（失敗は承認後に起きる） |
 | 生成ファイル | `specs/assets/` 配下の PNG、`bundle/` 配下の HTML（ローカル側は更新済み） |
-| 更新しないファイル | `.claude/.local/plugins/design-bridge/last-push.json` |
-| 残存ファイル | `pending.tsv`（4 行すべて保持）、`block-count`、`dismissed`（あれば保持）、`bundle/` |
-| `clear_pending.sh` の呼び出し | 0 回 |
+| 更新しないファイル | `.agent/.local/plugins/design-bridge/last-push.json` |
+| 残存ファイル | `pending.tsv` の既存行と追記分、`bundle/`。通知状態は編集・終了フックの動作に従う |
+| `clear_pending.sh` による解除 | 0 回（事前の `--snapshot` は別） |
 | 標準出力（要約） | push 失敗の明示、失敗ファイル一覧、未反映のまま残っている旨、再実行手順 |
 | 終了状態 | 失敗（成功とは報告しない） |
 | 後続の挙動 | 次の応答終了時に Stop フックが再度ブロックしうる（`blockLimit` まで。上限に達すると `dismissed` に記録され、`pending.tsv` の内容が変わるまで再通知されない） |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは `write_files` の結果 = 全件失敗 である。SKILL.md の重要な制約「push が失敗した状態で未反映記録を解除しない」、および解除範囲の表の「全体失敗・認可エラー・計画拒否 → 解除しない」に基づく。
+このケースが分岐するトリガーは `write_files` の結果 = 全件失敗 である。[Claude Design 専用手順](../references/claude-design.md) の重要な制約「push が失敗した状態で未反映記録を解除しない」、および解除範囲の表の「全体失敗・認可エラー・計画拒否 → 解除しない」に基づく。
 
 これは bridge-push における **最重要の安全性要件** である。失敗時に記録を解除すると、未反映の変更が Stop フックに検出されなくなり、「反映済みのつもりで未反映」という design-bridge が防ごうとしている状態そのものを作り出してしまう。procedures.md の「迷った場合は解除しない側に倒す」はこの判断を言語化したものである。
 

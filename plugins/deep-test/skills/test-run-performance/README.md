@@ -3,10 +3,11 @@
 性能テスト（`performance` / TC-PERF）のケースを、Playwright のタイミング計測で実行する実行スキル。
 単一セッション応答時間の複数回計測（既定 3 回・中央値採用）と閾値判定を第一線とし、外部負荷ツール検出時のみ多重負荷を条件付き実行する。結果は中間データとして`orchestrator-test` に返却する。
 
+Claude Code では `/deep-test:test-run-performance`、Codex では `$deep-test:test-run-performance` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下、および `${CLAUDE_PLUGIN_ROOT}/references/` の共通 SSOT です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -36,13 +37,13 @@ flowchart TD
 
 - 取得メトリクス: TTFB・DOMContentLoaded・load・LCP・サーバ応答時間（`browser_evaluate` で Navigation Timing / Performance API を読む）
 - 実測値は**中央値**を採用（環境の負荷変動による外れ値の影響を抑える）
-- severity は閾値超過率バンド（`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.1）で判定
+- severity は閾値超過率バンド（`${PACKAGE_DIR}/references/severity-policy.md` 4.1）で判定
 
 ## スコープ境界（重要）
 
 - **第一線**: 単一セッション応答時間計測（常時実行）
 - **条件付き**: 多重同時負荷・スループット計測は k6 / ab / Locust 等を検出した場合のみ実行
-- **対象外**: 専用負荷試験（キャパシティプランニング・ソーク・スパイク）の代替ではない（`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 7 章）
+- **対象外**: 専用負荷試験（キャパシティプランニング・ソーク・スパイク）の代替ではない（`${PACKAGE_DIR}/references/test-levels.md` 7 章）
 
 負荷ツール未検出時に多重負荷ケースを skipped とし、単一セッション計測は必ず実施します。
 
@@ -71,13 +72,15 @@ flowchart TD
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-run-performance/
-├── SKILL.md                          # Claude が実行時に読むスキル定義
+├── SKILL.md                          # 担当エージェントが実行時に読むスキル定義
 ├── README.md                         # 本ファイル（人間向け）
 ├── references/
 │   └── performance-execution.md      # 計測手順・メトリクス取得コード例・中央値算出・負荷ツール検出・閾値判定・達成チェックリスト
-└── evals/                            # 動作分岐検証ケース（case-01〜10 + README・10 ケース）
+└── evals/                            # 動作例と期待結果
 ```
 
 ## スコープ外

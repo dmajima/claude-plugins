@@ -50,7 +50,7 @@ PR にインラインコメント・サマリースレッドを投稿する際�
 
 ## 3. サマリースレッドテンプレート（SUMMARY）
 
-サマリースレッド本文は `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/template/output/review-summary.md` の統一テンプレートを使用する（既存ルール）。
+サマリースレッド本文は `${PACKAGE_DIR}/skills/code-review/references/template/output/review-summary.md` の統一テンプレートを使用する（既存ルール）。
 
 本ファイルでは **サマリースレッド固有の補足ルール** のみ定義する。
 
@@ -82,9 +82,9 @@ PR にインラインコメント・サマリースレッドを投稿する際�
   ↓
 全インライン投稿完了後、サマリースレッドを組み立て:
   1. review-summary.md テンプレートに値を埋め込み
-  2. Finding ID リンクを埋め込み（インライン投稿後に thread_id が確定）
+  2. Finding ID リンクを埋め込み（投稿後に照合した Azure の thread_id または GitHub の先頭レビューコメントの数値 comment_id を使用）
   3. サニタイズ + 投稿前バリデーション（署名は含めない・connector が自動付加）
-  4. 旧サマリーを closed → 新サマリーを POST
+  4. Azure DevOps / TFS のみ承認された旧自著サマリーを closed にし、承認済みの新サマリーを投稿（GitHub は通常の全体コメント）
 ```
 
 ---
@@ -100,7 +100,7 @@ PR にインラインコメント・サマリースレッドを投稿する際�
 
 ## 6. 関連リファレンス
 
-- `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/template/output/review-summary.md` — サマリーテンプレート（SSOT）
-- `${CLAUDE_PLUGIN_ROOT}/references/comment-sanitization.md` — サニタイズ規則
-- `${CLAUDE_SKILL_DIR}/references/comment-posting.md` — 投稿の詳細実装
-- `${CLAUDE_SKILL_DIR}/SKILL.md` Step 7 — 投稿前バリデーションチェックリスト
+- `${PACKAGE_DIR}/skills/code-review/references/template/output/review-summary.md` — サマリーテンプレート（SSOT）
+- `${PACKAGE_DIR}/references/comment-sanitization.md` — サニタイズ規則
+- `${SKILL_DIR}/references/comment-posting.md` — 投稿の詳細実装
+- `${SKILL_DIR}/SKILL.md` Step 7 — 投稿前バリデーションチェックリスト

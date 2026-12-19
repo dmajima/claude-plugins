@@ -6,12 +6,12 @@
 |-----|---|
 | 起動条件 | `transcript-converter` の出力完了後に起動される |
 | 前提ファイル | `workspace/transcript.txt` と `workspace/metadata.json` のみが存在する |
-| 判定根拠 | `workspace/response.json` が存在しないことにより汎用フローと判定される |
+| 判定根拠 | 入力記録がローカルのファイルを指し、外部取得していない |
 
 ## 期待動作
 
 1. `workspace/` 配下のファイルを読み込む（transcript.txt, metadata.json）
-2. `response.json` が存在しないことを検出し、汎用フローを選択する
+2. 取得元を確認して汎用フローを選択する。ローカルの書式名が ailead でも外部応答を要求しない
 3. 文字起こし全文を分析し、トピック境界を識別する:
    - 話題の切り替わりを文脈から検出する
    - 長い沈黙や「次の議題」等の明示的な境界マーカーを利用する
@@ -38,4 +38,4 @@ SKILL.md「入力パターン」表: 「汎用文字起こしテキスト → �
 
 ## 関連ケース
 
-- `case-01_ailead_flow.md`（response.json がある場合のトピック要約ベース構造化）
+- `case-01_ailead_flow.md`（外部取得した会議のトピック要約ベース構造化）

@@ -4,10 +4,11 @@ HUE ProjectBoard（Works Applications のプロジェクト管理 SaaS / `*.pm.a
 WBS タスクを操作するスキル。タスクの読み取り・追加・更新と、スケジュールシート全体の構造解析
 （WBS ツリー・依存関係・クリティカルパス分析）に対応する。
 
+Claude Code では `/connector:projectboard`、Codex では `$connector:projectboard` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-本ファイルはスキルの利用者・開発者向けの人間向けリファレンスであり、**Claude のスキル動作では使用しない**。
-スキルの実行定義は `SKILL.md` および `references/` 配下を参照のこと。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -15,19 +16,21 @@ WBS タスクを操作するスキル。タスクの読み取り・追加・更�
 |------|------|
 | タスク読み取り | シート特定 → タスクツリー取得 → 特定タスク参照 / 一覧 CSV 化（標準 10 列 / シート列定義からの全列動的生成） |
 | シート構造解析 | WBS ツリー・依存関係（先行 → 後続）・クリティカルパス（CPM: total float）・サマリのレポート生成 |
-| タスク追加 | addNode による新規タスク / パッケージ / マイルストーン作成（親・挿入位置指定可） |
+| タスク追加 | updateNodeContent の addNodes による新規タスク / パッケージ / マイルストーン作成（親・挿入位置指定可） |
 | タスク更新 | updateNodeContent によるフィールド単位更新（タイトル・ステータス・進捗・日付・担当者・先行タスク等） |
 
 ## 導入手順
 
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+
 ### 前提
 
-- bash (Git Bash) / curl / jq / Python 3.9+
-- credentials-manager プラグイン（認証情報の一元管理。**オプション** — 未導入でも credentials.json の直接照合と対話取得フォールバックで動作する）
+- bash (Git Bash) / curl / jq / Python 3.9+ / Node.js 22+
+- credentials-manager プラグイン（認証情報の一元管理。**オプション** — 未導入でも 明示指定したストアまたは本人の非公開端末で設定可能）
 
 ### 事前準備（認証情報・任意）
 
-`~/.claude/credentials.json` に `hue-projectboard` エントリを登録する（未登録でも起動可能。その場合はスキルが API を呼ぶ前に対話でログインメール・パスワードを確認し、「今回のみ利用」または「credentials.json へ保存」を選択できる）:
+本人の非公開端末で対象テナントの認証を設定します。会話ではログインメールやパスワードを求めません。既存ストアを明示指定する場合は、対象と保存先を確認したうえで次の `hue-projectboard` エントリを設定します。
 
 ```json
 {
@@ -64,7 +67,7 @@ WBS タスクを操作するスキル。タスクの読み取り・追加・更�
 
 入力: 「このシートのスケジュール構造を解析して <シートURL>」
 
-1. credentials.json の `hue-projectboard` を確認 → フォームログイン
+1. 本人が指定した `credentials.json` の `hue-projectboard` を確認 → フォームログイン
 2. URL から tenant / urlKey / sheetCode を抽出 → urlKey を UUID に変換
 3. シート一覧からシートを特定 → タスクツリー取得（187 タスク等）
 4. `analyze_schedule.py` が Markdown レポートを生成:
@@ -73,7 +76,9 @@ WBS タスクを操作するスキル。タスクの読み取り・追加・更�
    - 依存関係一覧・クリティカルパス（CPM の float=0 経路）
    - 警告（循環依存・duration 単位の自動判定結果等)
 
-書き込み（追加・更新）はユーザー承認（AskUserQuestion）を必ず経由し、実行後にシート再取得で反映を検証する。
+書き込み（追加・更新）は承認を得て一度だけ送信し、シートを再取得して反映を確認します。
+401/403 や通信障害が起きても自動再送しません。401/403 の場合はご本人が認証と権限を確認した後、
+読み取りで反映状態を照合します。未処理が確定した場合だけ、対象と内容を改めて提示し、再承認を得ます。
 
 ## カスタマイズ・拡張
 
@@ -88,7 +93,7 @@ WBS タスクを操作するスキル。タスクの読み取り・追加・更�
 
 ```
 skills/projectboard/
-├── SKILL.md                          # スキル定義（Claude が実行時に読み込む）
+├── SKILL.md                          # スキル定義（担当エージェントが実行時に読み込む）
 ├── README.md                         # 本ファイル（人間向け）
 ├── references/
 │   ├── CLAUDE.md                     # references の目的・ファイル一覧・利用ルール
@@ -99,7 +104,8 @@ skills/projectboard/
 │   ├── procedures.md                 # 実行手順（フロー別コマンド例）
 │   └── scripts/                      # スキル固有スクリプト（ADR-025）
 │       ├── cleanup/
-│       │   └── cleanup_sensitive.sh  # cookies.txt・取得 JSON・HAR の削除
+│       │   ├── cleanup_sensitive.sh  # 取得回の作成・後始末の入口
+│       │   └── run-dir.mjs           # 専用ディレクトリの検証と定型ファイルの削除
 │       ├── auth/
 │       │   ├── login.sh              # フォームログイン（環境変数 PB_TENANT/PB_EMAIL/PB_PASSWORD）
 │       │   └── with_session.sh       # GET ラッパ（401 再ログイン + SPA 検知）
@@ -111,7 +117,7 @@ skills/projectboard/
 │       │   └── get_tasks.sh          # タスクツリー（getWbsNodes）
 │       ├── write/
 │       │   ├── stomp_session.py      # WebSocket+STOMP 接続を保持し書き込みコマンドを実行（標準ライブラリのみ）
-│       │   └── post_node_api.sh      # 書き込み POST ラッパ（/wbs/wbs/node・XSRF・401/403・connectionId/operationId 注入）
+│       │   └── post_node_api.sh      # 書き込み POST ラッパ（XSRF・connectionId/operationId 注入、自動再送なし）
 │       └── format/
 │           ├── tasks_to_csv.py       # ツリー → CSV（standard / all モード）
 │           └── analyze_schedule.py   # 構造解析 + クリティカルパス（CPM）

@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260722-130000 / 対象ケース TC-PERF-001（一覧画面の初期表示応答時間。閾値超過で fail になる）・TC-PERF-002（depends_on: [TC-PERF-001]。一覧表示成立を前提とする絞り込み操作の応答時間）/ 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
 | 前提 | MCP 利用可・対象機能が機能レベルで安定動作。TC-PERF-001 が閾値超過により fail する状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」（preconditions 確認: 計測条件の準備）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md`（依存元 fail 時、後続ケースは blocked + reason で記録）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 2 章（depends_on）・`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）、`${CLAUDE_SKILL_DIR}/references/performance-execution.md`（計測手順・閾値判定）。
+SKILL.md「実行フロー」（preconditions 確認: 計測条件の準備）、`${PACKAGE_DIR}/references/execution-policy.md`（依存元 fail 時、後続ケースは blocked + reason で記録）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（depends_on）・`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）、`${SKILL_DIR}/references/performance-execution.md`（計測手順・閾値判定）。
 
 ## 期待動作
 

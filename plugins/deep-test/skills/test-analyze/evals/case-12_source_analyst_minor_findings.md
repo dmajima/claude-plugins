@@ -7,12 +7,12 @@ source-analyst 自己チェックが重大指摘を返さず、軽微な指摘�
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `対象説明=./ target-slug=orderapp-web base=<base>` |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
 | 前提 | full で解析済みの analysis.yaml / target-analysis.md を生成済み / source-analyst が総合所見「PASS 相当」で軽微な指摘（例: `rationale` の表現改善・任意項目 `seam_suggestion` の追記提案）のみを返す / 重大指摘（EP / 依存 / リスク / 品質特性の抜け・弱い根拠・捏造の疑い・縮退整合の不備・責務境界の逸脱）はなし |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」5（自己チェック・重大指摘を反映）・「検証」（source-analyst の自己チェックを実施し重大指摘を反映）、references/procedures.md 1 章フロー（`指摘なし/軽微のみ → 検証チェックリスト → 返却`）・7 章の反映表（重大な指摘 → 材料へ反映 / 軽微な指摘・提案 → 反映するか反映しない理由を付して返却の所見に残す / 信頼度の低い指摘・入力不足 → 未確認事項として返却に記載〔黙殺しない〕）、`${CLAUDE_PLUGIN_ROOT}/references/agents.md` 冒頭（source-analyst は評価のみ・材料修正は起動元）、`${CLAUDE_SKILL_DIR}/references/agents.md` Phase 3（指摘反映は本スキルの責務・反映不要は理由を所見に残す）。
+SKILL.md「実行フロー」5（自己チェック・重大指摘を反映）・「検証」（source-analyst の自己チェックを実施し重大指摘を反映）、references/procedures.md 1 章フロー（`指摘なし/軽微のみ → 検証チェックリスト → 返却`）・7 章の反映表（重大な指摘 → 材料へ反映 / 軽微な指摘・提案 → 反映するか反映しない理由を付して返却の所見に残す / 信頼度の低い指摘・入力不足 → 未確認事項として返却に記載〔黙殺しない〕）、`${PACKAGE_DIR}/references/agents.md` 冒頭（source-analyst は評価のみ・材料修正は起動元）、`${SKILL_DIR}/references/agents.md` Phase 3（指摘反映は本スキルの責務・反映不要は理由を所見に残す）。
 
 ## 期待動作
 

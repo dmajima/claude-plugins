@@ -512,12 +512,26 @@ def main(argv=None):
     content = build_sheet(target, automations, ids, selected, now_iso())
 
     out_dir = os.path.dirname(os.path.abspath(args.out))
+    stem, extension = os.path.splitext(args.out)
+    output = args.out
     try:
         os.makedirs(out_dir, exist_ok=True)
-        with open(args.out, "w", encoding="utf-8", newline="\n") as f:
-            f.write(content)
+        # 同秒の生成や並列実行でも既存の skipped reason の参照先を保持する。
+        for index in range(1, 1001):
+            output = args.out if index == 1 else f"{stem}-{index}{extension}"
+            try:
+                sheet = open(output, "x", encoding="utf-8", newline="\n")
+            except FileExistsError:
+                if os.path.isdir(output):
+                    raise
+                continue
+            with sheet:
+                sheet.write(content)
+            break
+        else:
+            die(f"手順書の出力名がすべて使用済みです: {args.out}")
     except OSError as e:
-        die(f"手順書の書き込みに失敗しました: {args.out}\n{e}")
+        die(f"手順書の書き込みに失敗しました: {output}\n{e}")
 
     if _TRANSCRIBE_STATE["masked"]:
         info(f"転記フィールドに機微情報パターンを検出しマスクしました（計 {_TRANSCRIBE_STATE['masked']} 件）")
@@ -528,7 +542,7 @@ def main(argv=None):
         f"manual-assist {sum(1 for c in selected if c.get('automation') == 'manual-assist')} 件 / "
         f"exploratory {sum(1 for c in selected if c.get('automation') == 'exploratory')} 件）"
     )
-    print(norm_path(args.out))
+    print(norm_path(output))
     return EXIT_OK
 
 

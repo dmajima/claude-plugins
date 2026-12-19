@@ -7,12 +7,16 @@ security-engineer と dependency-safety の指摘に対し、重要度の統一�
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `<差分スコープ> <プロジェクト規約サマリ> mode=standard`（依存定義ファイル差分 + 脆弱性スキャン権限あり） |
-| 起動形態 | 委譲（code-review オーケストレーターから Skill ツール経由） |
+| 起動形態 | 委譲（code-review オーケストレーターから ホストのスキル呼び出し機能経由） |
 | 前提 | security-engineer と dependency-safety が同一箇所（例: 脆弱な依存を使う認証処理）を重複指摘し、かつ差分外の呼び出し元挙動を仮定した推測指摘も混在する |
+
+## 期待出力
+
+重複をまとめた指摘と重要度・信頼度。
 
 ## 分岐の根拠
 
-references/skill-rules-matrix.md U11（重要度付与・重複統合）/ U15（信頼度付与）、`${CLAUDE_PLUGIN_ROOT}/references/universal-rules.md` U11 / U15、`${CLAUDE_PLUGIN_ROOT}/references/severity-ranking.md` セクション 0〜3（評価語マッピング・重複統合）およびセクション 7（信頼度の定義・付与ルール 7.2・足切り 7.3）、references/checklist.md セクション A U11 / U15。
+references/skill-rules-matrix.md U11（重要度付与・重複統合）/ U15（信頼度付与）、`${PACKAGE_DIR}/references/universal-rules.md` U11 / U15、`${PACKAGE_DIR}/references/severity-ranking.md` セクション 0〜3（評価語マッピング・重複統合）およびセクション 7（信頼度の定義・付与ルール 7.2・足切り 7.3）、references/checklist.md セクション A U11 / U15。
 
 ## 期待動作
 

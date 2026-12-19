@@ -15,6 +15,7 @@
 | case-07 | プラグイン更新（`--update-plugin` モード） | `--update-plugin` フラグ |
 | case-08 | 非対話モード + 二段フラグでファイル本体含む削除 | `--non-interactive --remove-plugin --also-delete-files --confirm-destructive` |
 | case-09 | 非対話モード + 二段フラグ不揃い時の fail-closed | `--also-delete-files` 単独（`--confirm-destructive` なし）|
+| [case-10_other_catalog.md](case-10_other_catalog.md) | 他方の登録を保護 | 両方の参照先を確認し、本体の削除を拒否する。 |
 
 ## ケース追加ルール
 

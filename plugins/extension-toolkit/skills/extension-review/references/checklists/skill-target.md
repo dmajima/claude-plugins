@@ -70,9 +70,9 @@
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| S-7-1 | High | スキル自身のスクリプト参照は `${CLAUDE_SKILL_DIR}/...` を使う | [path-portability.md](../../../../references/policies/path-portability.md) 節 1 |
-| S-7-2 | High | プラグインルート参照は `${CLAUDE_PLUGIN_ROOT}/...` を使う | 同上 |
-| S-7-3 | High | `.claude/skills/{name}/` のハードコードがない | 同上 |
+| S-7-1 | High | 共通スキルは `SKILL.md` から相対参照する。Claude 専用部分では `${SKILL_DIR}/...` を使用可能 | [path-portability.md](../../../../references/policies/path-portability.md) 節 1 |
+| S-7-2 | High | プラグイン内で参照が完結し、共通部分が `${PLUGIN_DIR}` や個人設定に依存しない | 同上 |
+| S-7-3 | High | `<Claude設定名>/skills/{name}/` のハードコードがない | 同上 |
 
 ## S-8. agents/（プラグイン配布時）
 
@@ -98,7 +98,7 @@
 
 ## S-10. README.md（人間向け）
 
-詳細は [readme.md](readme.md) を参照。スキルの README も同チェックリストを適用する。
+詳細は [readme-doc.md](readme-doc.md) を参照。スキルの README も同チェックリストを適用する。
 
 ## S-11. レビューエージェント並列起動（スキルレビュー時）
 

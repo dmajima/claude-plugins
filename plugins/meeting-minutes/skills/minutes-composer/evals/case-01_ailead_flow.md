@@ -6,12 +6,12 @@
 |-----|---|
 | 起動条件 | `connector:ailead` の出力完了後に起動される |
 | 前提ファイル | `workspace/transcript.txt`, `workspace/metadata.json`, `workspace/response.json`, `workspace/summary.md` がすべて存在する |
-| 判定根拠 | `workspace/response.json` の存在により ailead フローと判定される |
+| 判定根拠 | 取得記録が外部の ailead 会議を指し、同じ会議の有効な応答とトピック要約がある |
 
 ## 期待動作
 
-1. `workspace/` 配下のファイルを読み込む（transcript.txt, metadata.json, response.json）
-2. `response.json` の存在を検出し、ailead フローを選択する
+1. 指定された入力元と同じ作業の取得記録を照合し、外部取得した会議と確認する
+2. `workspace/` 直下の `transcript.txt`、`summary.md`、`metadata.json`、`response.json` が同じ会議・同じ版の取得結果と一致することを確認する。取得元不明、ファイルの欠落や不一致、無効な応答では保留する
 3. `response.json` 内の `callSummary.topics` をトピック要約の骨格として使用する
 4. 各トピックについて:
    - トピックの `dateTime` を起点に、前後の文字起こしセグメントを特定する
@@ -33,8 +33,8 @@
 
 ## 分岐の根拠
 
-SKILL.md「入力パターン」表: 「connector:ailead の出力（workspace/transcript.txt + workspace/response.json）→ トピック要約ベースの構造化」。SKILL.md「実行フロー」ステップ3: 「ailead の場合: トピック要約を骨格として議題構造を構成する」。詳細手順は `references/steps/ailead-flow.md` に記載。
+SKILL.md「入力パターン」と `references/steps/ailead-flow.md` に従い、外部取得の記録と有効な応答を確認してトピック要約を骨格にする。
 
 ## 関連ケース
 
-- `case-02_generic_flow.md`（response.json がない場合のゼロからの構造化）
+- `case-02_generic_flow.md`（ローカルファイルからの構造化）

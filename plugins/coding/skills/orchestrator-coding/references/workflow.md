@@ -6,10 +6,13 @@
 
 ### 0.1 成果物の配置
 
-セッション作業領域に配置する（リポジトリ配下優先、なければユーザホーム）:
+[作業領域と引き継ぎ](../../../references/work.md) に従い、同じタスクでは進捗と成果物を再利用する。
+
+対象リポジトリの作業領域に配置する。
 
 ```
-.claude/.local/work/{yyyyMMdd_nn_summary}/
+.agent/.local/work/{yyyyMMdd_nn_topic}/
+├── progress.md                # 進捗と再開情報
 ├── implementation-plan.md      # Phase 1 成果物
 ├── impact-analysis.md          # Phase 2 成果物
 ├── implementation-design.md    # Phase 3 成果物
@@ -68,9 +71,9 @@ Phase 5 のレビューは `impl-reviewer` 1 体に簡略化してよい。Phase
 
 手順:
 
-1. セッション作業領域を作成する（`0.1` の構造）
+1. 新規作業は作業領域を作成し、再開時は指定された作業領域を使う（`0.1` の構造）
 2. タスク説明を読み、目的・完了条件・制約を整理する
-3. 不明点・複数解釈があれば `AskUserQuestion` で確認する（非対話モードでは最も保守的な解釈を採用し、その判断を成果物に記録）
+3. 不明点・複数解釈があれば対話 UI または会話で確認する（非対話モードでは最も保守的な解釈を採用し、その判断を成果物に記録）
 4. タスクを作業単位に分解し、実施順序を決める
 5. ブランチ方針を確認する（現在のブランチで作業してよいか。デフォルトブランチ上なら新規ブランチ作成を提案）
 
@@ -84,7 +87,7 @@ Phase 5 のレビューは `impl-reviewer` 1 体に簡略化してよい。Phase
 
 1. **言語・FW 検出**: [language-detection.md](../../../references/language-detection.md) に従い適用言語スキルを確定する（[skill-index.md](../../../references/skill-index.md)）
 2. **規約解決**: [conventions-resolution.md](../../../references/conventions-resolution.md) に従い適用規約サマリを生成する
-3. **影響範囲調査**: 変更対象と依存関係（呼び出し元 / 参照先 / テスト / 設定）を Grep / Glob で追跡する。調査量が多い場合は `Explore` 系サブエージェントに委譲し、結果の要約のみ取り込む
+3. **影響範囲調査**: 変更対象と依存関係（呼び出し元 / 参照先 / テスト / 設定）をファイル検索と内容検索で追跡する。調査量が多く委任可能なら読み取り専用の担当者に依頼し、結果の要約だけを取り込む
 4. **技術制約の把握**: 適用言語スキル（`references/conventions.md`）のツールチェーン（ビルド / テスト / Lint コマンド）が対象環境で利用可能か確認する（利用不可は SKIPPED 記録）
 
 品質ゲート観点: 言語・FW 検出結果と適用規約サマリが記録されているか / 影響範囲に主要な依存の漏れがないか。
@@ -98,18 +101,18 @@ Phase 5 のレビューは `impl-reviewer` 1 体に簡略化してよい。Phase
 1. 実装方針（変更アプローチ・データフロー・エラーハンドリング方針）を確定する。設計観点・データフロー原則は [design-principles.md](../../../references/design-principles.md)（SSOT）に従い、言語のコード構造・FW 構造規約は適用言語スキルの references を参照
 2. 変更ファイルリスト（新規 / 修正 / 削除）を作成する
 3. リスクと対応策を列挙する（分類と標準対応は [design-principles.md](../../../references/design-principles.md) 節 2）
-4. **大規模・高リスク判定**: [design-principles.md](../../../references/design-principles.md) 節 2.3 の判定基準に該当する場合、`architect` エージェントに設計レビューを依頼し、指摘を反映する（[agents.md](agents.md)）
-5. 複数の実装方針が拮抗する場合は、推奨案と根拠を添えて `AskUserQuestion` で確認する
+4. **大規模・高リスク判定**: [design-principles.md](../../../references/design-principles.md) 節 2.3 の判定基準に該当する場合、設計レビュー担当（`architect`）に設計レビューを依頼し、指摘を反映する（[agents.md](agents.md)）
+5. 複数の実装方針が拮抗する場合は、推奨案と根拠を添えて対話 UI または会話で確認する
 
 品質ゲート観点: 変更ファイルリストが影響範囲と整合しているか / リスクへの対応が方針に含まれているか。
 
 ## Phase 4: Implement（実装）
 
-**目的**: 規約準拠の実装とローカル検証。**入力**: implementation-design.md + 適用規約サマリ。**成果物**: コード変更（リポジトリ直接）+ `file-list.md`（テンプレート `../../../references/template/file-list.md`）。
+**目的**: 規約準拠の実装とローカル検証。**入力**: implementation-design.md（クイックでは impact-analysis.md の設計節） + 適用規約サマリ。**成果物**: コード変更（リポジトリ直接）+ `file-list.md`（テンプレート `../../../references/template/file-list.md`）。
 
 手順:
 
-1. 設計の変更ファイルリストに従って実装する。実装量が大きい場合は `code-implementer` エージェントに委譲する（適用規約サマリと設計をプロンプトに含める。[agents.md](agents.md)）
+1. 設計の変更ファイルリストに従って実装する。実装量が大きく委任可能なら実装担当に依頼する（適用規約サマリと設計をプロンプトに含める。[agents.md](agents.md)）
 2. **規約準拠**: 適用規約サマリの全項目に従う。迷った場合は適用言語スキルの `references/conventions.md` を参照する
 3. **既存ファイルの編集規律**: 元ファイルのエンコーディング・改行コードを維持する。周辺コードのスタイル（コメント密度・命名・イディオム）に揃える
 4. **ローカル検証**: 適用言語スキルのツールチェーンで検証する（ビルド → Lint → フォーマット確認 → 関連テスト実行）。コマンドは規約サマリに記録されたものを使用する
@@ -119,11 +122,11 @@ Phase 5 のレビューは `impl-reviewer` 1 体に簡略化してよい。Phase
 
 ## Phase 5: Self-Review（自己レビュー）
 
-**目的**: 独立した視点による品質検証。**入力**: file-list.md + 適用規約サマリ + implementation-design.md。**成果物**: `self-review-result.md`（テンプレート `../../../references/template/self-review-result.md`）。
+**目的**: 独立した視点による品質検証。**入力**: file-list.md + 適用規約サマリ + implementation-design.md（クイックでは impact-analysis.md の設計節）。**成果物**: `self-review-result.md`（テンプレート `../../../references/template/self-review-result.md`）。
 
 手順:
 
-1. `impl-reviewer` と `test-engineer` を **並列** 起動する（役割は [agents.md](agents.md)）
+1. `impl-reviewer` と `test-engineer` の役割を独立した担当に並列または順次依頼する（役割は [agents.md](agents.md)）
 2. レビュー対象は file-list.md 記載のファイルに限定する。適用規約サマリをプロンプトに含め、**規約準拠の判定基準を規約サマリに固定** する
 3. 指摘を統合し、重大度（Critical / High / Medium / Low）で分類する
 4. Critical / High があれば Phase 4 へ遡行して修正する（設計起因なら Phase 3 へ）。Medium / Low は対応可否を判断し、未対応分は残課題として記録する
@@ -138,7 +141,7 @@ Phase 5 のレビューは `impl-reviewer` 1 体に簡略化してよい。Phase
 手順:
 
 1. 変更概要・検証結果・残課題・後続推奨アクションを implementation-report.md に集約する。遡行が発生していた場合は「遡行」という内部用語のまま書かず、経緯を平易な言葉に変換して変更概要に含める（例:「レビューで設計の不足が見つかったため、設計を見直して再実装しました」）
-2. **機密情報チェック**: 全成果物を Grep で走査する（`password` / `token` / `secret` / `Bearer ` / `sk-` / `AKIA` / `Server=` + パスワード様文字列 / PEM ヘッダ / メールアドレス形式）。検出時は該当値を `***` にマスクする
+2. **機密情報チェック**: 全成果物を内容検索で走査する（`password` / `token` / `secret` / `Bearer ` / `sk-` / `AKIA` / `Server=` + パスワード様文字列 / PEM ヘッダ / メールアドレス形式）。検出時は該当値を `***` にマスクする
 3. ユーザへ報告する（変更ファイル・検証結果・残課題の要約 + セッション作業領域の絶対パス）。コミット・PR 作成は指示があるまで行わない
 
 品質ゲート観点: 全フェーズの成果物が揃っているか / 機密チェックが完了したか。

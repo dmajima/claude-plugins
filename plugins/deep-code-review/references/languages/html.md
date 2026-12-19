@@ -1,6 +1,6 @@
 # HTML レビュー観点プロファイル
 
-HTML およびテンプレート内の素のマークアップの変更差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+HTML およびテンプレート内の素のマークアップの変更差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 ## 1. 識別
 
@@ -89,9 +89,9 @@ HTML およびテンプレート内の素のマークアップの変更差分を
 
 | 検出条件 | プロファイル |
 |---------|-------------|
-| React / Next.js コンポーネント内マークアップ（JSX / TSX） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/react.md` |
-| Vue / Nuxt コンポーネント内マークアップ（SFC `.vue`） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/vue.md` |
-| スタイル（CSS / インライン `style` / クラス設計）の評価 | `${CLAUDE_PLUGIN_ROOT}/references/languages/css.md` |
+| React / Next.js コンポーネント内マークアップ（JSX / TSX） | `${PACKAGE_DIR}/references/frameworks/react.md` |
+| Vue / Nuxt コンポーネント内マークアップ（SFC `.vue`） | `${PACKAGE_DIR}/references/frameworks/vue.md` |
+| スタイル（CSS / インライン `style` / クラス設計）の評価 | `${PACKAGE_DIR}/references/languages/css.md` |
 
 ## 6. 動的検証コマンド【担当: linter-static-analysis】
 

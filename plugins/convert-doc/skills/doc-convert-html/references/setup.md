@@ -1,50 +1,24 @@
-# doc-convert-html 環境構築手順
+# HTML 変換の環境構築
 
-## 依存パッケージ
+Python 3.9 以上と venv を使用する。固定版の [HTML 用依存定義](../../../references/scripts/setup/requirements-html.txt) は Markdown、Pygments、rcssmin、rjsmin、Pillow のみ。初回はパッケージ取得やビルドが必要になる場合がある。取得できなければ不足を報告し、システム環境にインストールしない。
 
-`references/scripts/setup/requirements.txt` で一元管理。パッケージ追加・変更はこのファイルを編集する。
+以下で `TASK` は対象プロジェクト内の作業フォルダ、`PLUGIN` は `SKILL.md` のあるディレクトリの 2 階層上の絶対パス。シェル変数は呼び出し側で設定し、値を引用する。再開時は既存の当該タスク用 venv を確認して再利用する。
 
-| パッケージ | 用途 |
-|---|---|
-| `markdown` | Markdown → HTML 変換 |
-| `Pygments` | コードブロックのシンタックスハイライト |
-| `rcssmin` | CSS minify（埋め込み前の圧縮） |
-| `rjsmin` | JS minify（埋め込み前の圧縮） |
-| `Pillow` | 200KB超過画像の圧縮処理 |
+## PowerShell
 
-## スクリプト一覧
+```powershell
+& chcp.com 65001 | Out-Null; [Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8;
+$env:PYTHONUTF8 = '1'; $env:PYTHONIOENCODING = 'utf-8'
+bash "$PLUGIN/references/scripts/setup/setup_venv.sh" -WorkDir "$TASK/workspace" -RequirementsPath "$PLUGIN/references/scripts/setup/requirements-html.txt"
+```
 
-| スクリプト | 用途 | 引数 |
-|---|---|---|
-| `references/scripts/setup/setup_venv.sh` | venv 作成 + パッケージインストール | `-WorkDir <WORK_DIR>` |
-| `references/scripts/setup/teardown_venv.sh` | venv 削除 | `-WorkDir <WORK_DIR>` |
-| `references/scripts/convert-html/convert.py` | MD → HTML 変換 | `procedures.md` 参照 |
-| `references/scripts/setup/requirements.txt` | 依存パッケージ定義 | — |
+Windows の Git Bash で作った venv は `$TASK/workspace/.venv/Scripts/python.exe`、Unix は `$TASK/workspace/.venv/bin/python` を `PY` とする。
 
-## ステップ
-
-### 1. ワークディレクトリ作成
+## Bash
 
 ```bash
-mkdir -p "$SessionDir/inputs"
-mkdir -p "$SessionDir/workspace"
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+bash "$PLUGIN/references/scripts/setup/setup_venv.sh" -WorkDir "$TASK/workspace" -RequirementsPath "$PLUGIN/references/scripts/setup/requirements-html.txt"
 ```
-- 最終成果物（HTML）は `$SessionDir` 直下に出力する
-- 中間生成物・venv は `$SessionDir/workspace/` 配下に置く
-- ユーザー提供の入力Markdownを `$SessionDir/inputs/` に置いてもよい（読み取り専用）
 
-### 2. venv 構築
-
-venv は `workspace/` 配下に作成する（`workspace/.venv/`）。
-venv 構築・変換スクリプトはプラグイン共通のため `$CLAUDE_PLUGIN_ROOT` 経由で参照する
-（ADR-024 / ADR-025 によりプラグイン直下 `references/scripts/` に集約済み。
-インストール形態に依存しないポータブルパス記法）。
-
-```bash
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh" -WorkDir "$SESSION_DIR/workspace"
-```
-### 3. venv 削除（スキル完了後）
-
-```bash
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/teardown_venv.sh" -WorkDir "$SessionDir/workspace"
-```
+PowerShell は `$LASTEXITCODE`、Bash は終了コードを確認し、0 以外なら次の処理を行わない。`PY` はホストに合わせて設定する。中間ファイルは `workspace/`、任意の入力コピーは `inputs/` に置く。venv は引き継ぎ対象外。別の環境では作り直す。

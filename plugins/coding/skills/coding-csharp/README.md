@@ -2,9 +2,11 @@
 
 C# のデファクト規約（Microsoft C# Coding Conventions / .NET Naming Guidelines）・コード構造・主要フレームワーク（ASP.NET Core / EF Core / Blazor / WebForms）の知識を提供する言語スキル。`orchestrator-coding` / `orchestrator-design` からの参照と、単独起動時の軽量実装フローの両方に対応する。
 
+Claude Code では `/coding:coding-csharp`、Codex では `$coding:coding-csharp` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキルの動作定義は `SKILL.md` と `references/` を参照してください。
+このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。スキルの動作定義は `SKILL.md` と `references/` を参照してください。
 
 ## 導入手順
 

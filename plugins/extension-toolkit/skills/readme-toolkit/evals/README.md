@@ -11,6 +11,7 @@
 | case-03 | 過去履歴除去 | 既存 README に履歴記載あり |
 | case-04 | `--non-interactive` モード（自動抽出して書き戻し） | `--non-interactive` フラグ |
 | case-05 | ADR-018 必須 4 要素欠落の自動補完 | プラグイン対象 + B/C/D 要素欠落 |
+| [case-06_catalog_root.md](case-06_catalog_root.md) | ルートの掲載一覧 | marketplace-toolkit に対象と掲載先を引き継ぐ。 |
 
 ## 実行確認方法
 

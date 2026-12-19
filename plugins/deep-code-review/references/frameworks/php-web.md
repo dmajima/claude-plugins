@@ -1,6 +1,6 @@
 # PHP Web フレームワーク レビュー観点プロファイル
 
-PHP Web フレームワーク（Laravel / Symfony / WordPress）を用いた変更差分をレビューする際の FW 固有観点。言語共通の PHP 観点は `${CLAUDE_PLUGIN_ROOT}/references/languages/php.md` に従い、本ファイルは各 FW 固有の追加観点のみを扱う。プロジェクト独自規約が存在する場合はそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+PHP Web フレームワーク（Laravel / Symfony / WordPress）を用いた変更差分をレビューする際の FW 固有観点。言語共通の PHP 観点は `${PACKAGE_DIR}/references/languages/php.md` に従い、本ファイルは各 FW 固有の追加観点のみを扱う。プロジェクト独自規約が存在する場合はそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 > **規約系統の警告**: Laravel / Symfony は PSR（PSR-12 / PER）準拠だが、**WordPress は独自の WordPress Coding Standards** を用い PSR とは根本的に異なる（タブインデント・snake_case 関数・Yoda 記法・括弧内空白）。同一コードベースで系統を混在させていないかを確認する。
 
@@ -133,7 +133,7 @@ foreach ($posts as $post) {
 
 | 対象 | プロファイル |
 |------|-------------|
-| PHP 言語共通の観点（命名・エラー処理・型・silent-failure） | `${CLAUDE_PLUGIN_ROOT}/references/languages/php.md` |
-| ORM 横断観点（Eloquent / Doctrine のクエリ・マイグレーション安全性） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` |
-| フロントエンド（Blade / Twig が生成する HTML / CSS の品質） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/frontend-tooling.md` |
-| 指摘の重要度付与・重複統合 | `${CLAUDE_PLUGIN_ROOT}/references/severity-ranking.md` |
+| PHP 言語共通の観点（命名・エラー処理・型・silent-failure） | `${PACKAGE_DIR}/references/languages/php.md` |
+| ORM 横断観点（Eloquent / Doctrine のクエリ・マイグレーション安全性） | `${PACKAGE_DIR}/references/frameworks/orm.md` |
+| フロントエンド（Blade / Twig が生成する HTML / CSS の品質） | `${PACKAGE_DIR}/references/frameworks/frontend-tooling.md` |
+| 指摘の重要度付与・重複統合 | `${PACKAGE_DIR}/references/severity-ranking.md` |

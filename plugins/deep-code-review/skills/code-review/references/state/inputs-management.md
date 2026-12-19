@@ -17,7 +17,7 @@
 ## 2. ディレクトリ構造
 
 ```
-.claude/.local/plugins/deep-code-review/
+.agent/.local/work/<ID>/workspace/deep-code-review/
 └── {branch_name}/                    # ブランチ名（"/" はそのままディレクトリ階層化）
     ├── inputs/                       # 仕様書・設計書フォルダ
     │   ├── spec.md                   # 機能仕様（ユーザー提供 or ヒアリング結果）
@@ -42,7 +42,7 @@
 
 ### 3.1 初回レビュー時
 
-1. **inputs フォルダの存在確認**: `.claude/.local/plugins/deep-code-review/{branch_name}/inputs/` の有無を確認
+1. **inputs フォルダの存在確認**: `.agent/.local/work/<ID>/workspace/deep-code-review/{branch_name}/inputs/` の有無を確認
 2. **フォルダが存在しない場合**: セクション 4 の「ヒアリングフロー」を実行
 3. **フォルダが存在する場合**: 中身を読み込み、レビューの判断根拠として使用
 
@@ -65,7 +65,7 @@ inputs フォルダが存在せず、かつ `spec=<path>` 引数も指定され�
 
 ### 4.1 仕様情報の取得方法選択
 
-inputs フォルダが未作成の場合、まず `AskUserQuestion` で仕様情報の取得方法を選択させる:
+inputs フォルダが未作成の場合、まず 対話で仕様情報の取得方法を選択させる:
 
 | 選択肢 | 動作 |
 |--------|------|
@@ -77,7 +77,7 @@ inputs フォルダが未作成の場合、まず `AskUserQuestion` で仕様情
 呼び出し例（4 選択肢・単一選択）:
 
 ```
-AskUserQuestion({
+UserChoice({
   questions: [{
     question: "レビューの判断根拠となる仕様情報をどのように取得しますか？",
     header: "仕様情報",
@@ -103,13 +103,13 @@ AskUserQuestion({
 |---------|------------|-------------|
 | Backlog | `*.backlog.jp/view/PROJ-NNN` | Backlog REST API（`apiKey` 認証。credentials-manager で管理） |
 | Azure Boards | `dev.azure.com/.../workitems/NNN` | `az boards work-item show`（認証済みの場合） |
-| GitHub Issues | `github.com/.../issues/NNN` | `gh issue view`（認証済みの場合） |
+| GitHub Issues | `github.com/.../issues/NNN` | 外部取得が許可され、対応する認証済み接続を `connector` が利用できる場合のみ。未対応なら本人提供の資料を使う |
 
 検出した場合は「外部チケットから取得」を推奨選択肢として提示する。**いずれの情報源からもチケットリンク・ID を検出できなかった場合は「外部チケットから取得」を選択肢から除外**し、3 選択肢（仕様書パス指定 / 口頭で説明 / 仕様確認不要）で提示する（選択後に空振りする体験を防ぐため）。
 
 ### 4.2 ヒアリング項目（口頭説明時）
 
-`AskUserQuestion` または自然言語で以下を確認する:
+選択 UI または会話で以下を確認する:
 
 | 項目 | 質問例 | 必須/任意 |
 |------|--------|----------|
@@ -242,11 +242,11 @@ inputs フォルダの内容とユーザーの個別指示が矛盾する場合�
 
 | 項目 | プラグイン inputs | セッション作業領域 inputs |
 |------|-----------------|----------------------|
-| パス | `.claude/.local/plugins/deep-code-review/{branch}/inputs/` | `.claude/.local/work/{session}/inputs/` |
-| ライフサイクル | ブランチ単位で永続化（ブランチマージまで保持） | セッション単位（セッション終了で参照が切れる） |
-| 用途 | ブランチ横断で再利用する仕様書・設計書・要件定義 | レビュータスク固有の一時資料（スクリーンショット・差分ログ等） |
+| パス | `.agent/.local/work/<ID>/workspace/deep-code-review/{branch}/inputs/` | `.agent/.local/work/{session}/inputs/` |
+| ライフサイクル | 同じタスクでブランチごとに保持（ブランチマージまで保持） | 同じタスクで保持（原本は読み取り専用） |
+| 用途 | 同じタスク・ブランチの仕様書・設計書・要件定義 | レビュータスク固有の一時資料（スクリーンショット・差分ログ等） |
 | 管理主体 | deep-code-review プラグイン | セッション作業領域の一般規約 |
-| 更新 | 仕様変更時にレビュー間で更新 | セッション内でのみ参照・更新 |
+| 更新 | 仕様変更時にレビュー間で更新 | 同一タスク内で参照のみ |
 
 レビュー実行時は **プラグイン inputs を「あるべき姿」の判断根拠** として優先参照する。セッション作業領域の inputs はスクリーンショット等の一時的な補助資料として扱う。
 
@@ -266,6 +266,6 @@ inputs フォルダの内容とユーザーの個別指示が矛盾する場合�
 
 | ファイル | 内容 |
 |---------|------|
-| `${CLAUDE_SKILL_DIR}/references/state/state-management.md` | state.yaml の管理 |
-| `${CLAUDE_SKILL_DIR}/references/state/code-trustworthiness.md` | コード信頼性原則 |
-| `${CLAUDE_SKILL_DIR}/references/flow/flow.md` | 実行フロー（Step 0-P で inputs 読み込み） |
+| `${SKILL_DIR}/references/state/state-management.md` | state.yaml の管理 |
+| `${SKILL_DIR}/references/state/code-trustworthiness.md` | コード信頼性原則 |
+| `${SKILL_DIR}/references/flow/flow.md` | 実行フロー（Step 0-P で inputs 読み込み） |

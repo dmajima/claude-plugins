@@ -1,22 +1,29 @@
 # extension-toolkit
 
-Claude Code の各種拡張要素（プラグイン・スキル・コマンド・エージェント・チーム・フック）の作成・改修からマーケットプレイス公開までを一気通貫で支援するプラグイン。
+Claude Code と Codex で共通スキルとプラグインを作成し、配布前にカタログ、版、参照先とフックを検査します。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。各スキルの動作本体は `skills/{skill-name}/SKILL.md` および `references/` 配下を参照してください。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
 
-## 導入手順
+## Codex CLI
+
+Git と Node.js 22 以上を用意し、このリポジトリ直下で実行します。
+
+```sh
+codex plugin marketplace add .
+codex plugin add extension-toolkit@dmajima-codex-plugins
+```
+
+作成先のリポジトリで新しいセッションを開き、`$extension-toolkit:native-toolkit` を選びます。例えば「作者 Example、名前 demo、目的は仕様確認。雛形をプレビュー」と依頼します。既定で両ホストのマニフェストと共通の `skills/`、`references/` を生成できます。片側指定、スキル追加、配布物に含める進捗の雛形、掲載済みの版の同期、静的検査は [共通手順](references/native.md) を参照してください。
+
+両ホストから全12スキルを選べます。[生成と検査](skills/native-toolkit/README.md) と [拡張別の手順](references/authoring.md) を使用します。フックはホスト別に登録します。カタログ登録には対象ホストの明示が必要です。生成・登録はローカルで完結します。
+
+## Claude Code の導入手順
 
 ### 前提
 
-- Claude Code がインストール済み
-- 依存プラグイン（`plugin.json` の `dependencies` で宣言、自動インストール対象）:
-  - `example-skills@anthropic-agent-skills`
-  - `document-skills@anthropic-agent-skills`
-- `marketplace.json` の `allowCrossMarketplaceDependenciesOn` で `anthropic-agent-skills` 由来プラグインの自動インストールを許可
-
-> **依存の役割**: これらは `skill-toolkit` がスキル雛形・ドキュメント生成系の参考実装を引用する際に利用します。**本プラグインの核機能（スキル/プラグイン/コマンド/エージェント/フック/環境構築/マーケットプレイス管理/レビュー/公開）はこれら依存なしでも動作します**が、利用体験を損なわないよう `dependencies` で宣言し自動解決します（[`references/policies/dependencies-policy.md`](references/policies/dependencies-policy.md) のセクション 4「設定する判断基準」参照）。自動インストールを避けたい場合は、利用者側でマーケットプレイスから個別アンインストールしてください。
+Claude Code、Git と Node.js 22 以上を用意します。追加のプラグインや外部マーケットプレイスは不要です。
 
 ### A. マーケットプレイス経由インストール（推奨）
 
@@ -61,7 +68,7 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
       "source": {
-        "type": "github",
+        "source": "github",
         "repo": "dmajima/claude-plugins"
       },
       "autoUpdate": true
@@ -74,69 +81,44 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
 
 ### D. 依存関係のインストール
 
-依存プラグイン（`example-skills` / `document-skills`）は、`marketplace.json` の `allowCrossMarketplaceDependenciesOn` で `anthropic-agent-skills` を許可している場合、**自動インストールされます**。
-ただし **`anthropic-agent-skills` マーケットプレイスを利用者が `/plugin marketplace add` 済みでない場合、Claude Code 公式仕様により依存は未解決のまま放置されます**（自動マーケ追加機構は存在しません）。
-本プラグインはクロスマーケットプレイス依存（自マーケ `dmajima-claude-plugins` と異なる `anthropic-agent-skills` への依存）を持つため、以下 D-1 / D-2 / D-3 の 3 ブロックを **必須実施** としています（ADR-028 準拠）。
+両ホストとも、他のプラグインとは依存関係なしで導入できます。スキルの生成には同梱のテンプレートを使います。利用者が別のスキルを参考にしたいときだけ、現在のホストで利用できるものを[任意で参照](skills/skill-toolkit/references/external-dependencies.md)します。参照できない場合も、同梱の手順で作成と検査を続けられます。
 
-**D-1. 依存マーケットプレイスの追加（必須）**
+**Python 等の外部ツール依存**
 
-```text
-/plugin marketplace add https://github.com/anthropics/skills
-```
+仮想環境の構築とレビューには、次のツールを用意します。
 
-**D-2. 依存マーケットプレイスの自動更新有効化（必須）**
-
-`~/.claude/settings.json` の `extraKnownMarketplaces` に依存マーケットプレイスを `autoUpdate: true` で登録します。これにより依存プラグインもセッション起動時に自動更新されます。自プラグインの `dmajima-claude-plugins` 登録（C 節）と並べて記述します。
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "anthropic-agent-skills": {
-      "source": {
-        "type": "github",
-        "repo": "anthropics/skills"
-      },
-      "autoUpdate": true
-    }
-  }
-}
-```
-
-**D-3. 依存プラグインの個別インストール（必須）**
-
-```text
-/plugin install example-skills@anthropic-agent-skills
-/plugin install document-skills@anthropic-agent-skills
-```
-
-#### Python 等の外部ツール依存
-
-一部スキル（`environment-setup-toolkit`）で Python venv を構築する場合、利用者環境に Python が導入されていることが前提となります:
-
-- Python 3.10 以上
+- 仮想環境の構築には Python 3.10 以上
+- [自動検査](skills/extension-review/references/automated-checks.md) には Python 3.11 以上と PyYAML（Codex のエージェント定義の TOML 検査を含む）
 - 標準ライブラリ `venv` モジュール（通常 Python に同梱）
 - `git`（ローカル複製インストール時）
 
 ### 動作確認
 
 ```text
-/extension
+/extension-toolkit:extension
 ```
 
 引数なしで呼び出すと対話モードで起動対象を確認します。
 
-## 利用方法
+### 作業用の Python 環境
+
+[環境準備](references/scripts/setup/setup_venv.sh) を使う場合は Bash、Node.js 22 以上、Git と Python を用意します。`-WorkDir <workspace> -RequirementsPath <file>` で作業 ID の `workspace` と [依存定義](references/scripts/setup/requirements.txt) を指定します。
+
+既存の環境は保持します。依存を再導入する場合のみ `--install-existing` を指定してください。[整理](references/scripts/setup/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認できます。削除には所有印と `--apply` が必要です。
+
+## Claude Code の利用方法
 
 ### スラッシュコマンド
 
 ```text
-/extension <種別> [<引数>]
+/extension-toolkit:extension <種別> [<引数>]
 ```
 
 種別:
 
 | 種別 | 起動スキル | 用途例 |
 |-----|----------|-------|
+| `native ...` | `native-toolkit` | `/extension native` から共通の生成・検査手順へ進む |
 | `skill <name>` | `skill-toolkit` | スキル新規作成・改修 |
 | `plugin <name>` | `plugin-toolkit` | プラグイン外形作成・既存資産移管 |
 | `command <name>` | `command-toolkit` | スラッシュコマンド作成・改修 |
@@ -174,20 +156,23 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
 Claude（要約）:
 > `plugin-toolkit` で外形作成 → `skill-toolkit` で `code-formatter` 雛形 →
 > `extension-review` でレビュー → `marketplace-publish` で公開ハンドオフ。
-> 各ステップで AskUserQuestion による選択 UI で意思確認します。
+> 確認が必要な工程では、利用中のホストの質問機能または会話で対象と操作を確認します。
 
 ## 動作要件
 
 | 項目 | 要件 |
 |-----|------|
-| Claude Code | 最新版推奨 |
-| Python（一部スキルで venv 利用時） | 3.10+ |
-| 依存プラグイン（自動インストール） | `example-skills` / `document-skills`（`anthropic-agent-skills` マーケットプレイス、`plugin.json` の `dependencies` で宣言） |
+| 共通の生成と検査 | Claude Code または Codex、Node.js 22 以上と Git |
+| GitHub での PR 作成 | 承認済みの接続、または GitHub CLI（`gh`）が必要です。使えない場合は PR 本文案と未送信の状態を引き渡します。 |
+| フックによる通知 | 版検査には Bash 4 以上と `jq` が必要です。Windows は Git Bash が選択されるか確認します。無効時や前提が不足した場合、通知がなくても対象スキルの選択とバージョン変更の要否を手動で確認してください。 |
+| Python | 仮想環境の構築は 3.10 以上。レビューの自動検査は 3.11 以上と PyYAML |
+| 他のプラグイン | 両ホストとも導入時の依存関係なし。外部スキルの参照は任意 |
 
-## 提供スキル一覧
+## Claude Code で提供するスキル一覧
 
 | スキル | 担当 |
 |-------|------|
+| `native-toolkit` | 両ホスト共通のプラグイン・スキル生成とカタログ検査 |
 | `skill-toolkit` | スキル新規作成・改修 |
 | `plugin-toolkit` | プラグイン外形作成・既存資産移管 |
 | `command-toolkit` | スラッシュコマンド作成・改修 |
@@ -200,24 +185,27 @@ Claude（要約）:
 | `extension-review` | 拡張要素の多角レビュー（チーム起動） |
 | `marketplace-publish` | プラグイン公開ワークフロー（git push / PR、`marketplace.json` 編集は `marketplace-toolkit` に委譲） |
 
-## 同梱フック（v1.2.0+, ADR-026）
+## Claude Code の同梱フック
 
-本プラグインは 2 種類のフックを同梱します。**ハードブロック型ではなく警告型** に設計されており、軽微な編集体験を妨げず、真の問題（バージョン更新漏れ）には Stop フックで直接対処します。
+Codex は [ネイティブマニフェスト](.codex-plugin/plugin.json) と [専用の登録](adapters/codex.json) を使い、編集、シェル操作、終了時に [確認事項](references/scripts/hooks/codex_advice.sh) を案内します。
+
+Claude Code は [マニフェスト](.claude-plugin/plugin.json) から [フック設定](adapters/claude-code.json) を明示して、2 イベントで 3 つの警告処理を登録します。CI でも静的検査を実行します。
 
 | フック | タイミング | 動作 | 目的 |
 |-----|---------|-----|-----|
 | **PreToolUse Edit/Write/MultiEdit** | 編集直前 | exit 0 + stderr に推奨スキル名提示（**ブロックしない**） | Claude の自律判断材料、新規・大規模変更時に適切な `*-toolkit` を選択させる |
+| **PreToolUse Bash・PowerShell** | コミット前 | `git commit` を検出すると版を照合 | 更新漏れを警告 |
 | **Stop** | Claude のターン終了時 | `plugins/{name}/` の未コミット変更があり `plugin.json` の version が main から未更新の場合に stderr で警告（fail-open） | バージョン更新漏れの直接的な検出（コミット前に気付ける） |
 
 | 配置 | 内容 |
 |-----|-----|
-| `hooks/hooks.json` | フック設定（`PreToolUse Edit\|Write\|MultiEdit` + `PreToolUse Bash`（git commit 検出）+ `Stop`）。各 hook は `"shell": "bash"` を明示 |
+| `adapters/claude-code.json` | フック設定（`PreToolUse Edit\|Write\|MultiEdit` + `PreToolUse Bash・PowerShell`（git commit 検出）+ `Stop`）。各 hook は `"shell": "bash"` を明示 |
 | `references/scripts/hooks/enforce_toolkit_routing.sh` | PreToolUse Edit\|Write\|MultiEdit: 推奨スキル名の提示 |
-| `references/scripts/hooks/check_version_bump_on_commit.sh` | PreToolUse Bash: `git commit` 検出時に check_version_bump.sh に委譲（ADR-027） |
+| `references/scripts/hooks/check_version_bump_on_commit.sh` | PreToolUse Bash・PowerShell: `git commit` 検出時に check_version_bump.sh に委譲（ADR-027） |
 | `references/scripts/hooks/check_version_bump.sh` | Stop: version 更新検証 |
-| 除外パス | `.claude/.local/` / `.git/` / `/tmp/` 配下、git 利用不可環境、リポジトリ外 |
+| 除外パス | `.agent/.local/` / `.claude/.local/` / `.git/` / `/tmp/` 配下、git 利用不可環境、リポジトリ外 |
 
-「軽微な編集（typo・1〜数行修正）は直接編集 OK / 新規・大規模変更時は toolkit 経由」という運用バランスを取り、コミット前に必ずバージョン更新が促される設計です。詳細は [`references/architecture/decisions-001-010.md`](references/architecture/decisions-001-010.md) ADR-026 を参照。
+配布時の分離方法は [ADR-034](references/architecture/decisions-034.md) を参照してください。
 
 ## エージェント・チーム
 
@@ -270,71 +258,25 @@ Claude（要約）:
 
 ## ファイル構成
 
-```text
-plugins/extension-toolkit/
-├── .claude-plugin/
-│   └── plugin.json
-├── README.md
-├── LICENSE                          # MIT ライセンス（ADR-029）
-├── commands/
-│   └── extension.md                 # /extension オーケストレータ
-├── references/                      # SSOT（プラグイン横断の共通ナレッジ）
-│   ├── conventions.md               # 命名・配置・構造規約
-│   ├── ai-readability.md
-│   ├── description-guide.md
-│   ├── path-portability.md
-│   ├── eval-guide.md
-│   ├── validation-rules.md
-│   ├── architecture-decisions.md
-│   ├── versioning.md
-│   ├── completion-checklist.md
-│   ├── user-interaction.md
-│   ├── state-files.md
-│   ├── readme-policy.md
-│   ├── license-policy.md            # ライセンスポリシー（MIT 必須化、ADR-029）
-│   ├── agent-utilization.md
-│   ├── review-freshness.md          # レビューフレッシュ起動原則（ADR-021）
-│   ├── self-containment.md          # プラグイン自己完結性（ADR-022）
-│   ├── dependencies-policy.md
-│   ├── teams/                       # エージェントチーム定義
-│   │   ├── plugin-review-team.md
-│   │   ├── skill-review-team.md
-│   │   └── hook-security-team.md
-│   └── templates/                   # 推奨構成テンプレート
-│       ├── skill/
-│       ├── plugin/                  # plugin.json + README + LICENSE テンプレート
-│       ├── command/
-│       ├── agent/
-│       ├── hook/
-│       ├── readme/
-│       └── marketplace/
-├── agents/                          # プラグイン同梱エージェント（Claude Code 公式仕様）
-│   ├── plugin-structure-reviewer.md
-│   ├── evals-coverage-reviewer.md
-│   ├── description-trigger-reviewer.md
-│   └── marketplace-fit-reviewer.md
-└── skills/
-    ├── skill-toolkit/
-    ├── plugin-toolkit/
-    ├── command-toolkit/
-    ├── agent-toolkit/
-    ├── hook-toolkit/
-    ├── readme-toolkit/
-    ├── environment-setup-toolkit/
-    ├── marketplace-toolkit/
-    ├── mit-license-toolkit/         # MIT LICENSE 配備・license-info.json 管理（ADR-029）
-    ├── extension-review/
-    └── marketplace-publish/
-```
+| 場所 | 内容 |
+|---|---|
+| `.codex-plugin/plugin.json` と `.claude-plugin/plugin.json` | 各ホストの公開範囲と共通の版 |
+| `skills/native-toolkit/` と `references/native.md` | 共通の入口と手順 |
+| `references/scripts/native/` と `references/templates/native/` | 生成・検査と雛形 |
+| `adapters/codex.json` | Codex のフック登録 |
+| `commands/`、`agents/`、`adapters/claude-code.json` | Claude Code 向けの拡張 |
+| `LICENSE` | MIT ライセンス |
 
 ## 技術スタック・アーキテクチャ
 
 ### 採用技術
 
 - Markdown / JSON / YAML
-- Python 3.10+（一部スクリプト：プラグイン直下 `references/scripts/setup/`、ADR-024）
+- Node.js 22 以上と Git（共通の生成と検査）
+- Python 3.10 以上（仮想環境）、3.11 以上と PyYAML（レビューの自動検査）
 - Bash（クロスプラットフォーム対応：Windows `Scripts/` / Unix `bin/`）
-- Claude Code Plugins / Skills / Agents API
+- `jq`（フックの入力解析）
+- Claude Code と Codex のプラグイン、スキル、役割別の手順
 
 ### 設計原則
 
@@ -342,15 +284,20 @@ plugins/extension-toolkit/
 - **SSOT** — 共通ナレッジはプラグイン直下の `references/` に集約
 - **テンプレート明示管理** — 推奨構成は `references/templates/` で一元管理（生成物のムラ防止）
 - **AI 誤認回避優先** — SKILL.md / references は AI が誤読しない断定表現を優先
-- **対話/非対話モード両対応** — 各スキルに `--non-interactive` モードあり
+- **対話・非対話での利用** — `--non-interactive` に対応するスキルでは質問を省略できます。共通の生成では変更内容をプレビューし、承認後に `--apply` で適用します。
 - **動作分岐は evals 必須** — 条件分岐ありのスキルは `evals/` で期待動作を例示
 - **トークン効率** — SKILL.md 200 行以内、詳細は `references/` に分離
-- **AskUserQuestion 優先** — ユーザ選択は Claude UI で実施
+- 対話が必要な場合は利用中のホストの質問機能または会話を使います。
 - **作業完了前自己検証** — チェックリスト運用を全スキルに義務化
 
 ### アーキテクチャ判断
 
-詳細は [`references/architecture/decisions-001-010.md`](references/architecture/decisions-001-010.md) を参照（全 ADR）。
+設計判断は時期と内容ごとに参照できます。
+
+- [初期の構成、チーム、評価とフック](references/architecture/decisions-001-010.md)
+- [バージョン、README、公開手順](references/architecture/decisions-011-020.md)
+- [独立した査読、仮想環境と参照資料](references/architecture/decisions-021-033.md)
+- [ホスト別の配布と共通の生成手順](references/architecture/decisions-034.md)
 
 ## ライセンス
 

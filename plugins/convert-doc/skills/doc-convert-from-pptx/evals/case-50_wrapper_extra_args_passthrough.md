@@ -9,9 +9,9 @@
 ## 期待動作
 
 1. ラッパーは位置パラメータ `InputPath` / `OutputPath` と名前付き `-PythonExe` を解釈
-2. **`ValueFromRemainingArguments=$true` の `$ExtraArgs`** に `--no-mermaid --include-notes` が入る
-3. `$pythonArgs = @($InputPath, $OutputPath) + $ExtraArgs` で `convert_from_pptx.py` 用引数を構成
-4. Start-Job の ScriptBlock 内で `& $py -u $script @pythonArgs` で splatting 起動
+2. Bash の配列 `extra_args` に `--no-mermaid` と `--include-notes` が格納される。
+3. `convert_from_pptx.py` に入力・出力を位置引数として渡す。
+4. 追加引数を配列から個別の引数として渡す。
 5. Python 側で `argparse` が `--no-mermaid` `--include-notes` を解釈し、それぞれ `args.no_mermaid = True` `args.include_notes = True`
 6. **`--no-mermaid` が反映**: 図形+コネクタや SmartArt が Mermaid 化されず、テキストフォールバック
 7. **`--include-notes` が反映**: PPTX にスピーカーノートがあれば `> [!NOTE]` ブロックとして出力
@@ -26,16 +26,8 @@
 
 ## 分岐の根拠
 
-`run_via_job.sh` の ExtraArgs 転送:
+`run_via_job.sh` は引数区切りの `--` を消費し、後続のオプションをそのまま転送する。
 
-```bash
-[Parameter(ValueFromRemainingArguments=$true)] [string[]]$ExtraArgs
-...
-    # 先頭の "--" セパレータは除去（PowerShell から渡される場合）
-    ...
-    & $py -u $script @jobArgs 2>&1 | ForEach-Object { "$_" }
-    ...
-```
 ## 確認パターン
 
 | 入力 | 期待 |
@@ -46,17 +38,6 @@
 | `... --max-image-size 1048576` | 1 MiB を超える画像はメタ情報のみ |
 | `... -- --no-mermaid` | 先頭の `--` は除去され、`--no-mermaid` が Python に渡る |
 | `... --images-dir custom_imgs` | 画像出力先が `custom_imgs/` |
-
-## 実機検証ログ
-
-```
-=== Final: wrapper with extra options (--no-mermaid --include-notes) ===
-Wrote: ...\out_with_opts.md
-Images dir: ...\out_with_opts_images
-elapsed: 1.53 sec / rc: 0
-out size: 14742 bytes
-lines containing 'mermaid' (should be 0 due to --no-mermaid): 0 hits
-```
 
 ## 関連ケース
 

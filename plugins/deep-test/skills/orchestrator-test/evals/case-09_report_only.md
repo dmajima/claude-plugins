@@ -11,7 +11,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（部分: report-only = Phase 0→7〔実績 YAML から報告書を再生成。run なし〕）、`${CLAUDE_SKILL_DIR}/references/flow.md` 1 章の状態遷移図（Phase0 --> Phase7: report-only）・6 章 Phase 7、`${CLAUDE_PLUGIN_ROOT}/references/retest-policy.md` 5 章（latest 採用の集計規則）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema.md` 3.1（validate サブコマンド）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 9 章（非対話時の報告対象 run: 最新 run・集計は latest）。
+SKILL.md「実行モード判定」（部分: report-only = Phase 0→7〔実績 YAML から報告書を再生成。run なし〕）、`${SKILL_DIR}/references/flow.md` 1 章の状態遷移図（Phase0 --> Phase7: report-only）・6 章 Phase 7、`${PACKAGE_DIR}/references/retest-policy.md` 5 章（latest 採用の集計規則）、`${PACKAGE_DIR}/references/yaml-schema.md` 3.1（validate サブコマンド）、`${PACKAGE_DIR}/references/execution-policy.md` 9 章（非対話時の報告対象 run: 最新 run・集計は latest）。
 
 ## 期待動作
 

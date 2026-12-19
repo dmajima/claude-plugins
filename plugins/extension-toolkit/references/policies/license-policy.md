@@ -20,7 +20,7 @@ MIT 以外の OSS ライセンスを使いたい場合、利用者は `LICENSE` 
 | 配置先 | 内容 | 必須 |
 |-------|------|------|
 | `plugins/{plugin-name}/LICENSE` | MIT 標準文 + `Copyright (c) <year> <holder>` 行 | **必須** |
-| `plugins/{plugin-name}/.claude-plugin/plugin.json` の `license` フィールド | `"MIT"` 固定 | **必須** |
+| `plugins/{plugin-name}/<対象ホストのマニフェストディレクトリ>/plugin.json` の `license` フィールド | `"MIT"` 固定 | **必須** |
 | `README.md` の「ライセンス」セクション | `LICENSE` への参照 | **必須**（[`readme-policy.md`](readme-policy.md) 節 3 セクション 12） |
 
 ### 2.2 LICENSE ファイルの本文
@@ -80,14 +80,14 @@ ADR-003（テンプレートの 2 階層管理）は通常「横断 → スキ�
 
 ### 3.1 保存先
 
-利用者はプロジェクトごとに著作権者・年・別名等のライセンス情報を保持できる。保存先は次の優先順位で決定する。
+利用者はプロジェクトごとに著作権者・年・別名等のライセンス情報を保持できる。利用者が明示した保存先だけを使用する。未指定時は設定ファイルを探さず、引数か会話で必要な値を受け取る。
 
-| 優先 | 条件 | パス |
+| 用途 | 条件 | パス |
 |-----|------|------|
-| 1（優先） | 現在のワーキングディレクトリがリポジトリ（`.git` を含む）配下 | `<repo_root>/.claude/.local/plugins/extension-toolkit/license-info.json` |
-| 2（フォールバック） | リポジトリ外での作業 | `~/.claude/.local/plugins/extension-toolkit/license-info.json` |
+| 新規 | リポジトリ内で保存先を指定し、保存を許可 | `<repo_root>/.agent/.local/plugins/extension-toolkit/license-info.json` |
+| 既存 | 利用者が保存先を指定 | `<本人が指定した既存の license-info.json>` |
 
-`.claude/.local/` はグローバルルール（`local-data-directory.md`）の `plugins/{name}/` カテゴリに準拠。`.gitignore` 登録対象でリポジトリには **コミットされない**。
+`.agent/.local/` はグローバルルール（`local-data-directory.md`）の `plugins/{name}/` カテゴリに準拠。`.gitignore` 登録対象でリポジトリには **コミットされない**。
 
 ### 3.2 ファイル形式（JSON）
 
@@ -130,12 +130,12 @@ ADR-003（テンプレートの 2 階層管理）は通常「横断 → スキ�
 
 | 状況 | 動作 |
 |-----|------|
-| `license-info.json` が **存在しない** | `AskUserQuestion` で `copyright_year` `copyright_holder` `author` `label` を順次収集。完了後、新規エントリを `license-info.json` に保存（`AskUserQuestion` で「保存する / 一時利用のみ」を確認）|
-| `licenses[]` に **1 件のみ** 存在 | 自動適用（適用したエントリのラベルをユーザに通知）|
-| `licenses[]` に **複数** 存在 | `AskUserQuestion` で利用するエントリを選択（`label` を選択肢ラベル、`copyright_holder` + `copyright_year` を description）|
-| 利用者が「新規追加」を選択 | 新規エントリ収集 → 保存 → そのエントリを適用 |
+| `license-info.json` が **存在しない** | `質問機能` で `copyright_year` `copyright_holder` `author` `label` を順次収集。完了後、新規エントリを `license-info.json` に保存（`質問機能` で「保存する / 一時利用のみ」を確認）|
+| `licenses[]` に **1 件のみ** 存在 | 候補として自動選択し、ラベルを利用者に通知|
+| `licenses[]` に **複数** 存在 | `質問機能` で利用するエントリを選択（`label` を選択肢ラベル、`copyright_holder` + `copyright_year` を description）|
+| 利用者が「新規追加」を選択 | 新規エントリ収集 → 許可時のみ保存 → プレビュー |
 
-`AskUserQuestion` の利用は [`user-interaction.md`](../guides/user-interaction.md) に従う。**重要なライセンス選択** を伴うため、テキスト対話で行ってはならない。
+対話時は [`user-interaction.md`](../guides/user-interaction.md) に従い、質問機能または会話で明示回答を待つ。複数候補には新規追加とキャンセルも提示する。保存と適用は別々に確認し、対象への適用はプレビューの内容に承認を得た場合に限る。
 
 ## 4. 公開フローでの検証（fail-closed）
 
@@ -165,7 +165,7 @@ ADR-003（テンプレートの 2 階層管理）は通常「横断 → スキ�
 
 | 連携元 | 連携内容 |
 |-------|--------|
-| `plugin-toolkit`（新規外形作成・既存追加） | プラグイン外形生成直前または直後に `mit-license-toolkit` を Skill ツール経由で呼び出し、`LICENSE` 配置 + `plugin.json.license` 設定 |
+| `plugin-toolkit`（新規外形作成・既存追加） | プラグイン外形生成直前または直後に `mit-license-toolkit` を 利用中のホストのスキル機能経由で呼び出し、`LICENSE` 配置 + `plugin.json.license` 設定 |
 | `readme-toolkit` | プラグイン README 生成時に「ライセンス」セクションを差し込み（本ポリシー節 5 の定型文）|
 | `marketplace-publish` | 公開前検証で `LICENSE` / `plugin.json.license` を fail-closed 検証。不備時は `mit-license-toolkit` への接続を案内 |
 | `extension-review` | レビュー対象プラグインの LICENSE 整備状況を機械チェック項目として確認 |
@@ -181,7 +181,7 @@ ADR-003（テンプレートの 2 階層管理）は通常「横断 → スキ�
 - [ ] `Copyright (c) <year> <holder>` の `<year>` `<holder>` が空でない
 - [ ] `plugin.json` の `license` フィールドが `"MIT"` である
 - [ ] README に「ライセンス」セクションが存在する
-- [ ] `license-info.json` を新規保存した場合、`.claude/.local/` 配下に正しく配置されている
+- [ ] `license-info.json` を新規保存した場合、`.agent/.local/` 配下に正しく配置されている
 - [ ] `license-info.json` は `.gitignore` 対象である（リポジトリにコミットされない）
 
 ## 8. 禁止事項
@@ -191,7 +191,7 @@ ADR-003（テンプレートの 2 階層管理）は通常「横断 → スキ�
 - `LICENSE` の本文を MIT 標準文以外に書き換えること（MIT 以外を使う場合は本スキル管轄外）
 - `Copyright (c) <year> <holder>` 行を空のまま、またはプレースホルダ `{year}` `{holder}` のまま公開すること
 - `license-info.json` をリポジトリにコミットすること（`.gitignore` 対象）
-- ライセンス選択をテキスト対話で済ませること（重要選択は AskUserQuestion 必須）
+- ライセンス選択をテキスト対話で済ませること（重要選択は 質問機能 必須）
 - `mit-license-toolkit` を介さずに `LICENSE` / `plugin.json.license` を場当たり的に編集すること（生成と検証の SSOT が崩れる）
 
 ## 9. 関連ファイル
@@ -202,6 +202,6 @@ ADR-003（テンプレートの 2 階層管理）は通常「横断 → スキ�
 | README 規約（ライセンスセクション必須化） | [`readme-policy.md`](readme-policy.md) |
 | 検証ルール（プラグイン LICENSE 検証） | [`validation-rules.md`](../checklists/validation-rules.md) 節 2.2 |
 | 命名・配置（`LICENSE` 許可リスト追加） | [`conventions.md`](conventions-naming.md) 節 2.1 |
-| ユーザ対話（AskUserQuestion 優先） | [`user-interaction.md`](../guides/user-interaction.md) |
+| ユーザ対話（質問機能 優先） | [`user-interaction.md`](../guides/user-interaction.md) |
 | 担当スキル | [`../../skills/mit-license-toolkit/SKILL.md`](../../skills/mit-license-toolkit/SKILL.md) |
 | MIT 標準文の出典 | https://opensource.org/licenses/MIT / https://spdx.org/licenses/MIT.html |

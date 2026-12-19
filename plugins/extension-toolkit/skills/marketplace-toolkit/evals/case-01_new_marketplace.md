@@ -5,7 +5,7 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "新しいマーケットプレイス `acme-claude-plugins` を作って" |
-| 引数 | `acme-claude-plugins --owner acme-corp --description "Acme Corp 内製プラグイン"` |
+| 引数 | `--host claude acme-claude-plugins --owner acme-corp --description "Acme Corp 内製プラグイン"` |
 | フラグ | なし |
 | 既存状態 | 対象パスに `.claude-plugin/marketplace.json` 未存在 |
 
@@ -24,7 +24,7 @@
 | `description` | "Acme Corp 内製プラグイン"（フラグから） |
 | `target-path` | カレントディレクトリ or ユーザ確認 |
 
-不足項目があれば `AskUserQuestion` で確認。
+不足項目があれば `質問機能または会話` で確認。
 
 ### Phase 3: テンプレート展開
 
@@ -66,7 +66,7 @@
 plugin-toolkit を起動しますか？
 ```
 
-`AskUserQuestion` で次のアクション選択。
+`質問機能または会話` で次のアクション選択。
 
 ## 期待出力
 

@@ -45,24 +45,10 @@
 
 ## 4. 具体的なサニタイズ実装（sed パターン）
 
+確定前の本文を [伏字化フィルター](scripts/comments/redact.sh) に標準入力で渡す。失敗時は投稿しない。
+
 ```bash
-# RAW = 元のレビュー結果テキスト、SAFE = サニタイズ後本文
-SAFE=$(printf '%s' "$RAW" \
-  | sed -E 's#!\[[^]]*\]\(https?://[^)]+\)##g' \
-  | sed -E 's#<img[^>]*>##gi' \
-  | sed -E 's#\[([^]]+)\]\((javascript|data|vbscript|file):[^)]+\)#[\1]#gi' \
-  | sed -E 's#(password|token|secret|api[_-]?key|authorization)([[:space:]]*[:=][[:space:]]*)[^[:space:]"'\''<>]+#\1\2***#gi' \
-  | sed -E 's#Bearer[[:space:]]+[A-Za-z0-9_+/=.-]+#Bearer ***#g' \
-  | sed -E 's#Basic[[:space:]]+[A-Za-z0-9+/=]{8,}#Basic ***#g' \
-  | sed -E 's#gh[opsur]_[A-Za-z0-9]{36,}#gh*_***#g' \
-  | sed -E 's#github_pat_[A-Za-z0-9_]{73,}#github_pat_***#g' \
-  | sed -E 's#eyJ[A-Za-z0-9_-]{8,}\.eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}#<JWT-token-redacted>#g' \
-  | sed -E 's#AKIA[0-9A-Z]{16}#AKIA***#g' \
-  | sed -E 's#AIza[0-9A-Za-z_-]{35}#AIza***#g' \
-  | sed -E 's#xox[baprs]-[0-9A-Za-z-]{10,}#xox*-***#g' \
-  | sed -E 's#-----BEGIN [A-Z ]*PRIVATE KEY-----#<private-key-redacted>#g' \
-  | sed -E 's#(AccountKey|SharedAccessKey)=[^;"'\''[:space:]]+#\1=***#g' \
-  | sed -E 's#([?&](sig|se|sp|st)=)[^&[:space:]"'\'']+#\1***#g')
+SAFE=$(printf '%s' "$RAW" | bash "$PACKAGE_DIR/references/scripts/comments/redact.sh") || exit 1
 ```
 
 各パターンの意味:
@@ -86,4 +72,4 @@ SAFE=$(printf '%s' "$RAW" \
 | `[?&](sig\|se\|sp\|st)=...` | Azure SAS トークンのクエリパラメータ | `\1***` |
 
 **疑わしい場合は伏字側に倒す** 原則（false positive を許容）。
-なお本パターンは **オープンセット** であり、脅威モデル（セクション 2）で列挙した機密経路のうち未カバーのものを検出した場合は本セクションに追記する（現状、脅威モデルの列挙項目はすべて本表でカバー済み）。最終的なコメント本文を確定してから `jq --arg body "$SAFE"`（または `--rawfile`）で JSON に組み込み、API に渡す。
+なお本パターンは **オープンセット** であり、脅威モデル（セクション 2）で列挙した機密経路のうち未カバーのものを検出した場合は本セクションに追記する（現状、脅威モデルの列挙項目はすべて本表でカバー済み）。最終的なコメント本文を確定してから、connector の型付き引数または JSON シリアライザーで本文を値として渡す。`jq` が使える場合の `--arg` / `--rawfile` も可。シェルや JSON の文字列に直接展開しない。

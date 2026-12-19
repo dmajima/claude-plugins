@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（`automation: playwright-test` のケース: fixtures.yaml と SUT テストコードを前提に `npx playwright test` で実走し `executed_by: playwright-test` で記録）、SKILL.md「実行フロー」の playwright-test 実走経路、`${CLAUDE_SKILL_DIR}/references/functional-execution.md` 7 章（前提・実行 Bash・結果マッピング〔7.3: 全 pass → pass〕とエビデンス化）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` 2 章（`npx playwright test` 実行規約）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 4 章（executed_by: playwright-test）・7 章（テストランナー実行時のエビデンス）。
+SKILL.md「実行モード判定」（`automation: playwright-test` のケース: fixtures.yaml と SUT テストコードを前提に `npx playwright test` で実走し `executed_by: playwright-test` で記録）、SKILL.md「実行フロー」の playwright-test 実走経路、`${SKILL_DIR}/references/functional-execution.md` 7 章（前提・実行 Bash・結果マッピング〔7.3: 全 pass → pass〕とエビデンス化）、`${PACKAGE_DIR}/references/playwright-test.md` 2 章（`npx playwright test` 実行規約）、`${PACKAGE_DIR}/references/execution-policy.md` 4 章（executed_by: playwright-test）・7 章（テストランナー実行時のエビデンス）。
 
 ## 期待動作
 

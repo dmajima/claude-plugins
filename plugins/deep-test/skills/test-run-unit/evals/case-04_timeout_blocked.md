@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-api / run_id=R20260717-163000 / 対象ケース TC-UNIT-001（timeout_sec: 60・対応テストが無限ループでハングする）・TC-UNIT-002（正常に成功する） |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由） |
 | 前提 | pytest 基盤あり。TC-UNIT-001 の対応テストが応答を返さない状態。ケース単位の duration 制御のためケース別実行方式を選択する状況 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 5、references/unit-execution.md 3.2（タイムアウト制御）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 8 章（タイムアウト: 超過時は blocked + reason 記録し次ケースへ）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked の意味論: ケースタイムアウトによるハング）。
+SKILL.md「実行フロー」手順 5、references/unit-execution.md 3.2（タイムアウト制御）、`${PACKAGE_DIR}/references/execution-policy.md` 8 章（タイムアウト: 超過時は blocked + reason 記録し次ケースへ）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked の意味論: ケースタイムアウトによるハング）。
 
 ## 期待動作
 

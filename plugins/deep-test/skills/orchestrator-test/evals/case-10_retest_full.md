@@ -11,7 +11,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（再テスト: Phase 0→(1 必要時)→4→5→6→7）・「重要な制約」（select を経ない再テスト対象の確定禁止）、`${CLAUDE_PLUGIN_ROOT}/references/retest-policy.md` 1 章（モード定義: full = na・deprecated を除く承認済み全ケース）・2 章（対象判定マトリクス: na は full 対象外 / deprecated は除外 / 未実行は対象）・8 章（select を経ない確定禁止）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 3 章（deprecated 論理削除）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（na = 対象外判定）。
+SKILL.md「実行モード判定」（再テスト: Phase 0→(1 必要時)→4→5→6→7）・「重要な制約」（select を経ない再テスト対象の確定禁止）、`${PACKAGE_DIR}/references/retest-policy.md` 1 章（モード定義: full = na・deprecated を除く承認済み全ケース）・2 章（対象判定マトリクス: na は full 対象外 / deprecated は除外 / 未実行は対象）・8 章（select を経ない確定禁止）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 3 章（deprecated 論理削除）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（na = 対象外判定）。
 
 ## 期待動作
 

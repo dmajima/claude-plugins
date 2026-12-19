@@ -1,5 +1,7 @@
 # architecture/
 
+## 目的
+
 **アーキテクチャ決定記録（ADR）** を管理する。構造変更・新規ルール追加の根拠を記録する。
 
 ## ファイル一覧
@@ -9,6 +11,7 @@
 | [`decisions-001-010.md`](decisions-001-010.md) | ADR-001〜010 | 初期設計判断（参照集約・チーム・evals・フック等） |
 | [`decisions-011-020.md`](decisions-011-020.md) | ADR-011〜020 | 中期判断（バージョニング・README・公開ワークフロー等） |
 | [`decisions-021-033.md`](decisions-021-033.md) | ADR-021〜033 | 後期判断（フレッシュ起動・venv 統合・CLAUDE.md 等） |
+| [`decisions-034.md`](decisions-034.md) | ADR-034 | ホスト別の配布と共通の生成手順 |
 
 ## 利用ルール
 

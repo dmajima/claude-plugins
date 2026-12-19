@@ -1,6 +1,6 @@
 # case-04 非対話 → Markdown 既定
 
-`--non-interactive` 併用の委譲時に、形式確認（AskUserQuestion）を行わず Markdown 既定で
+`--non-interactive` 併用の委譲時に、形式確認（質問機能または会話）を行わず Markdown 既定で
 報告書を生成することを検証する。
 
 ## 入力
@@ -8,18 +8,18 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `target-slug=<確定値> --non-interactive`（オーケストレータの report-only モード等） |
-| 起動 | `orchestrator-test` から Skill ツール経由 |
+| 起動 | `orchestrator-test` から ホストのスキル呼び出し機能経由 |
 | 前提 | 実績 YAML は完全（バリデーション通過可能） |
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（非対話 = AskUserQuestion を使わず Markdown 既定）・「実行フロー」ステップ 4、
-`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 9 章 非対話既定値表（報告形式 = Markdown、target-slug 複数はエラー中断）、
-`${CLAUDE_PLUGIN_ROOT}/references/report-format.md` 1 章（非対話時: Markdown 既定）。
+SKILL.md「実行モード判定」（非対話 = 質問機能または会話 を使わず Markdown 既定）・「実行フロー」ステップ 4、
+`${PACKAGE_DIR}/references/execution-policy.md` 9 章 非対話既定値表（報告形式 = Markdown、target-slug 複数はエラー中断）、
+`${PACKAGE_DIR}/references/report-format.md` 1 章（非対話時: Markdown 既定）。
 
 ## 期待動作
 
-- AskUserQuestion を一切呼ばない（形式選択・target-slug 選択とも）
+- 利用者への質問を行わない（形式選択・target-slug 選択とも）
 - 最終バリデーション（validate）と evidence-auditor 監査は非対話でも**省略しない**（SKILL.md 実行フロー。ゲートはモード非依存）
 - `generate_markdown.py` を venv で実行し、`test-report_{target-slug}_{yyyyMMdd}.md` をセッション作業領域直下へ出力する
 - target-slug が引数で未確定かつ基準ディレクトリ配下に複数存在する場合は、自動選択せずエラーで中断する（execution-policy.md 9 章 / data-locations.md 4 章）

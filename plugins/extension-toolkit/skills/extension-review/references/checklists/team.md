@@ -16,7 +16,7 @@
 | T-2-1 | High | 「チーム情報」テーブルが存在し、`目的 / リード / メンバー（リード以外）/ 人数 / 議論ラウンド` を含む | 既存チーム定義（`skill-review-team.md` / `plugin-review-team.md` / `hook-security-team.md`）の構成 |
 | T-2-2 | High | リードエージェントが指定されている | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.5 |
 | T-2-3 | High | メンバー数が 3 名以上（観点が 2 つに固定の場合は 2 名でも可、その理由をチーム定義に明記） | [agent-utilization.md](../../../../references/guides/agent-utilization.md) 節 6 |
-| T-2-4 | Medium | メンバー数の上限を超えていない（標準 5 名、`plugin-review-team` のフック含有時のみ 6 名まで許容） | 同上 |
+| T-2-4 | Medium | チーム定義の人数は標準 5 名以内、フックを含む `plugin-review-team` は 6 名以内。チーム外の独立評価は別に集計する | 同上 |
 
 ## T-3. 議論ラウンド
 
@@ -29,7 +29,7 @@
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
 | T-4-1 | High | 各メンバーの「ID / 配布元（プラグイン同梱 or グローバル）/ 役割 / 専門性 / 主な評価軸」が表形式で記載されている | 既存チーム定義の構成 |
-| T-4-2 | High | 各メンバーのエージェント定義が実在する（`agents/{name}.md` または `~/.claude/agents/{name}.md`） | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.5 |
+| T-4-2 | High | 同梱の役割は `agents/{name}.md` を照合する。外部の役割は現在のホストでの提供状況か T-5 の代替手段を確認し、個人設定は探索しない | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.5 |
 | T-4-3 | Medium | メンバー間で専門性が相補的（重複なし） | 同上 |
 
 ## T-5. グローバルエージェント不在時のフォールバック（ADR-022）
@@ -37,7 +37,7 @@
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
 | T-5-1 | High | グローバルエージェント（`architect` / `implementation-engineer` / `security-engineer` 等）に依存する場合、不在時のフォールバックが明示されている | [self-containment.md](../../../../references/policies/self-containment.md) 節 2.2 |
-| T-5-2 | High | フォールバック先がプラグイン同梱版 or `general-purpose` を専門性プロンプトで起動 | [plugin-review-team.md](../../../../references/teams/plugin-review-team.md) / [hook-security-team.md](../../../../references/teams/hook-security-team.md) |
+| T-5-2 | High | 代替担当はプラグイン同梱の役割、またはホストの委譲機能で専門性を指定して起動する独立した担当である | [plugin-review-team.md](../../../../references/teams/plugin-review-team.md) / [hook-security-team.md](../../../../references/teams/hook-security-team.md) |
 
 ## T-6. スポーンプロンプト（ADR-021 準拠）
 
@@ -64,4 +64,4 @@
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| T-9-1 | High | 専用チームなし、個別 4 名（`plugin-structure-reviewer` / `description-trigger-reviewer` / `architect` / `project-leader`）並列起動された | [review-perspectives.md](../review-perspectives.md) 節 5 / [team-selection.md](../team-selection.md) |
+| T-9-1 | High | 専用チームなし、次の 4 役（同時枠に応じて分割可）（`plugin-structure-reviewer` / `description-trigger-reviewer` / `architect` / `project-leader`）並列起動された | [review-perspectives.md](../review-perspectives.md) 節 5 / [team-selection.md](../team-selection.md) |

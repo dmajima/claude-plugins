@@ -14,7 +14,8 @@ assertions exercise the real file rather than a transcription of it.
 
 Run from the repository root::
 
-    python -m unittest plugins/skill-router/references/scripts/tests/test_resolve_base.py
+    # PY is the absolute path to the Python executable in workspace/.venv.
+    "$PY" -I -B -X utf8 plugins/skill-router/references/scripts/tests/test_resolve_base.py
 """
 from __future__ import annotations
 
@@ -26,10 +27,30 @@ import tempfile
 import unittest
 from pathlib import Path
 
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+
 _SCRIPT = (Path(__file__).resolve().parent.parent
            / "commands" / "resolve_base.sh")
 
-_BASH = shutil.which("bash")
+def _find_bash() -> str | None:
+    if os.name != "nt":
+        return shutil.which("bash")
+    # The Windows launcher for WSL also answers to bash.exe. It cannot
+    # source the native Windows paths or inherit the test's Windows HOME.
+    git = shutil.which("git")
+    if git:
+        for parent in Path(git).resolve().parents:
+            if (parent / "usr/bin/cygpath.exe").is_file() and (parent / "bin/bash.exe").is_file():
+                return str(parent / "bin/bash.exe")
+    candidate = shutil.which("bash")
+    if candidate and Path(candidate).parent.name.lower() not in ("system32", "windowsapps"):
+        return candidate
+    return None
+
+
+_BASH = _find_bash()
 
 
 def _find_cygpath() -> str | None:
@@ -74,6 +95,8 @@ class ResolveBaseShellTests(unittest.TestCase):
              cwd: Path | None = None) -> subprocess.CompletedProcess:
         env = dict(os.environ)
         env.pop("CLAUDE_PLUGIN_DATA", None)
+        env.pop("CLAUDE_CONFIG_DIR", None)
+        env["SKILL_ROUTER_HOST"] = "claude"
         env["USERPROFILE"] = str(self.home)
         env["HOME"] = str(self.home)
         env["CLAUDE_PROJECT_DIR"] = str(self.repo)
@@ -203,6 +226,18 @@ class ResolveBaseShellTests(unittest.TestCase):
         self.assertTrue(out.endswith("sr-tilde-test"), out)
         self.assertIn("home", out.replace("\\", "/"), out)
 
+    def test_custom_profile_does_not_use_default_disabled_flag(self) -> None:
+        default = self.home / ".claude/.local/plugins/skill-router/disabled"
+        default.parent.mkdir(parents=True)
+        default.touch()
+        profile = self.root / "another"
+        env = {"CLAUDE_CONFIG_DIR": str(profile)}
+        self.assertNotEqual(self._run("skill_router_is_disabled", env).returncode, 0)
+        selected = profile / ".local/plugins/skill-router/disabled"
+        selected.parent.mkdir(parents=True)
+        selected.touch()
+        self.assertEqual(self._run("skill_router_is_disabled", env).returncode, 0)
+
     def test_toggle_round_trips_with_a_tilde_plugin_data(self) -> None:
         """`/router-toggle` の off → status → on がチルダ値でも成立すること。
 
@@ -216,6 +251,8 @@ class ResolveBaseShellTests(unittest.TestCase):
         def run_toggle(action: str) -> subprocess.CompletedProcess:
             full = dict(os.environ)
             full.pop("CLAUDE_PLUGIN_DATA", None)
+            full.pop("CLAUDE_CONFIG_DIR", None)
+            full["SKILL_ROUTER_HOST"] = "claude"
             full.update({"USERPROFILE": str(self.home), "HOME": str(self.home),
                          "CLAUDE_PROJECT_DIR": str(self.repo)})
             full.update(env)
@@ -336,6 +373,8 @@ class BaseResolutionLockStepTests(unittest.TestCase):
     def _env(self, plugin_data: str | None) -> dict[str, str]:
         env = dict(os.environ)
         env.pop("CLAUDE_PLUGIN_DATA", None)
+        env.pop("CLAUDE_CONFIG_DIR", None)
+        env["SKILL_ROUTER_HOST"] = "claude"
         env.update({"USERPROFILE": str(self.home), "HOME": str(self.home),
                     "CLAUDE_PROJECT_DIR": str(self.repo)})
         if plugin_data is not None:
@@ -350,7 +389,8 @@ class BaseResolutionLockStepTests(unittest.TestCase):
         return self._canonical(out)
 
     def _python(self, expr: str, env: dict[str, str]) -> str:
-        code = (f'import sys; sys.path.insert(0, r"{self._ROUTING}");'
+        code = ('import sys; sys.stdout.reconfigure(encoding="utf-8");'
+                f' sys.path.insert(0, r"{self._ROUTING}");'
                 f' import config_io; print({expr})')
         out = subprocess.run(
             [sys.executable, "-c", code], capture_output=True, text=True,
@@ -433,6 +473,20 @@ class BaseResolutionLockStepTests(unittest.TestCase):
         self.assertNotEqual(data, venv)
         self.assertIn(self._canonical(str(self.repo)), data)
         self.assertIn(self._canonical(str(self.home)), venv)
+
+    def test_custom_profile_fallback_with_unusable_or_missing_data(self) -> None:
+        profile = self.root / "custom profile"
+        unusable = self.root / "unusable"
+        unusable.write_text("preserve", encoding="utf-8")
+        for value in (None, str(unusable), "relative"):
+            with self.subTest(value=value):
+                env = self._env(value)
+                env.update(CLAUDE_CONFIG_DIR=str(profile), CLAUDE_PROJECT_DIR=str(self.home))
+                expected = self._canonical(str(profile / ".local/plugins/skill-router"))
+                for fn, expr in (("skill_router_base", "resolve_base_dir"),
+                                 ("skill_router_venv_base", "resolve_venv_base")):
+                    self.assertEqual(self._bash(fn, env), expected)
+                    self.assertEqual(self._python(f"config_io.{expr}()", env), expected)
 
 
 if __name__ == "__main__":

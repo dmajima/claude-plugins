@@ -19,7 +19,6 @@ import os
 import re
 import sys
 import time
-import traceback
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable
@@ -35,6 +34,7 @@ if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
 import config_io  # noqa: E402
+import index_store  # noqa: E402
 import installed  # noqa: E402
 import session_state  # noqa: E402
 import text_tokens  # noqa: E402
@@ -135,10 +135,7 @@ def _setup_logger(base: Path) -> logging.Logger:
     # だけのはずが推奨機能ごと恒久停止する（git で同梱可能な DoS）。
     # ログ無しでもルーティングは続行させる。
     try:
-        try:
-            config_io.open_append(base / "route.log").close()
-        except OSError:
-            pass
+        config_io.open_append(base / "route.log").close()
         handler = logging.handlers.RotatingFileHandler(
             base / "route.log",
             maxBytes=_LOG_MAX_BYTES,
@@ -172,7 +169,7 @@ def load_config(base: Path) -> dict[str, Any]:
     if not path.is_file():
         try:
             base.mkdir(parents=True, exist_ok=True)
-            # `<base>` への書き込みは config_io の 2 関数に一本化する。
+            # `<base>` への書き込みは config_io に一本化する。
             with config_io.open_write(path) as fh:
                 json.dump(DEFAULT_CONFIG, fh, ensure_ascii=False, indent=2)
         except OSError:
@@ -254,44 +251,11 @@ def _clamp_config(cfg: dict[str, Any]) -> dict[str, Any]:
     return cfg
 
 
-# The index lives under a repository-relative base, so a clone can ship an
-# arbitrarily large index.json.  Scoring is linear in its size, which would
-# turn every prompt into a multi-second stall; refuse oversized files and fall
-# back to the no-recommendation path.  4 MiB is roughly an order of magnitude
-# above the observed size for a 120-skill install (309 KiB).
-_MAX_INDEX_BYTES = 4_194_304  # 4 MiB
+_MAX_INDEX_BYTES = index_store.MAX_INDEX_BYTES
+load_index = index_store.load_index
 
 # Names that reach additionalContext must not be able to carry instructions.
 _QUALIFIED_NAME_RE = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
-
-
-def _oversized(path: Path) -> bool:
-    try:
-        return path.stat().st_size > _MAX_INDEX_BYTES
-    except OSError:
-        return False
-
-
-def load_index(base: Path) -> dict[str, Any]:
-    json_path = base / "index.json"
-    if json_path.is_file() and not _oversized(json_path):
-        try:
-            with json_path.open("r", encoding="utf-8") as fh:
-                return json.load(fh)
-        except (OSError, json.JSONDecodeError):
-            return {}
-    return {}
-
-
-def load_inverted(base: Path) -> dict[str, Any]:
-    path = base / "inverted_index.json"
-    if not path.is_file() or _oversized(path):
-        return {"index": {}, "overgeneric": []}
-    try:
-        with path.open("r", encoding="utf-8") as fh:
-            return json.load(fh)
-    except (OSError, json.JSONDecodeError):
-        return {"index": {}, "overgeneric": []}
 
 
 # ---------------------------------------------------------------------------
@@ -341,6 +305,29 @@ def _jaccard(a: set[str], b: set[str]) -> float:
 # ---------------------------------------------------------------------------
 
 
+def _unique_example(five: dict[str, Any], skills: dict[str, dict[str, Any]]) -> str | None:
+    """A whole positive description quote must have exactly one owner."""
+    prompt = five.get("raw")
+    if not prompt:
+        return None
+    owner = None
+    for name, skill in skills.items():
+        triggers = skill.get("trigger_phrases")
+        description = skill.get("description")
+        if not isinstance(triggers, list) or prompt not in triggers or not isinstance(description, str):
+            continue
+        positive, negative = text_tokens.split_description(description)
+        if prompt not in text_tokens.quoted_phrases(positive):
+            continue
+        # A conflicting declaration or a combined verb/noun exclusion must
+        # not revive a skill. Single-word penalties still apply in score_skill.
+        if (owner is not None or prompt.casefold() in negative.casefold()
+                or _skip_phrase_signals(five["tokens"], skill, prompt, exact=True)[0]):
+            return None
+        owner = name
+    return owner
+
+
 def select_candidates(
     five: dict[str, Any],
     inverted: dict[str, Any],
@@ -360,6 +347,12 @@ def select_candidates(
         for qn in inverted.get("index", {}).get(five["file_ext"], []):
             postings[qn] = postings.get(qn, 0) + 1
 
+    # Store the match on the per-request analysis, never in the index. Include
+    # tokenless examples and reserve one slot even when postings are saturated.
+    exact = _unique_example(five, skills_by_qn)
+    five["exact_example"] = exact
+    if exact is not None:
+        postings[exact] = max(postings.values(), default=0) + 1
     ranked = sorted(postings.items(), key=lambda kv: -kv[1])[:max_candidates]
     return [skills_by_qn[qn] for qn, _ in ranked if qn in skills_by_qn]
 
@@ -390,19 +383,12 @@ def _eval_similarity(prompt: str, evals: list[dict[str, Any]]) -> float:
 
 
 def _context_continuity(
-    prompt: str, skill: dict[str, Any], recent_prompts: list[dict[str, Any]]
+    skill: dict[str, Any], recent: list[dict[str, Any]]
 ) -> float:
-    if not recent_prompts:
+    if not recent:
         return 0.0
-    qn = skill.get("qualified_name", "")
-    plugin = skill.get("plugin", "")
-    hits = sum(
-        1
-        for record in recent_prompts
-        if qn and qn in (record.get("prompt") or "")
-        or (plugin and plugin in (record.get("prompt") or ""))
-    )
-    return min(hits / max(len(recent_prompts), 1), 1.0)
+    key = session_state.mention_id(skill["qualified_name"])
+    return sum(key in row["mentions"] for row in recent) / len(recent)
 
 
 def _file_ext_match(file_ext: str | None, skill_keywords: list[str]) -> int:
@@ -413,13 +399,18 @@ def _file_ext_match(file_ext: str | None, skill_keywords: list[str]) -> int:
 
 
 def _skip_phrase_signals(
-    tokens: list[str], skill: dict[str, Any]
+    tokens: list[str], skill: dict[str, Any], raw: str = "", *, exact: bool = False
 ) -> tuple[int, int]:
-    token_set = {t for t in tokens}
-    upper_set = {t.upper() for t in tokens}
-    verb_hit = bool(token_set & set(skill.get("skip_keywords_verb", [])))
-    noun_hit = bool(upper_set & {n.upper() for n in skill.get("skip_keywords_noun", [])})
+    verbs, nouns = text_tokens.skip_keys(text_tokens.skip_tokens(raw) if raw else tuple(tokens))
+    verb_hit = bool(verbs.intersection(skill.get("skip_keywords_verb", [])))
+    noun_hit = bool(nouns.intersection(n.upper() for n in skill.get("skip_keywords_noun", [])))
     if verb_hit and noun_hit:
+        # Flattened exclusions can pair a verb from one alternative with a
+        # noun from another. A declared example warrants checking each clause.
+        exclusion = skill.get("skip_when")
+        if exact and isinstance(exclusion, str) and exclusion:
+            if not text_tokens.excluded_combination(raw, verbs, nouns, exclusion):
+                return 0, 1
         return 1, 0
     if verb_hit or noun_hit:
         return 0, 1
@@ -440,17 +431,20 @@ def score_skill(
 
     tr = _trigger_phrase_partial(five["raw"], skill.get("trigger_phrases", []))
     contributions.append(("trigger_phrase", tr * weights["trigger_phrase"]))
+    exact = bool(tr and five.get("exact_example") and five["exact_example"] == skill.get("qualified_name"))
+    if exact:
+        contributions.append(("exact_example", max(0.0, weights["trigger_phrase"])))
 
     ev = _eval_similarity(five["raw"], skill.get("evals", []))
     contributions.append(("eval_similarity", ev * weights["eval_similarity"]))
 
-    ctx = _context_continuity(five["raw"], skill, recent)
+    ctx = _context_continuity(skill, recent)
     contributions.append(("context_continuity", ctx * weights["context_continuity"]))
 
     fe = _file_ext_match(five.get("file_ext"), skill.get("keywords", []))
     contributions.append(("file_ext_match", fe * weights["file_ext_match"]))
 
-    combo, single = _skip_phrase_signals(five["tokens"], skill)
+    combo, single = _skip_phrase_signals(five["tokens"], skill, five["raw"], exact=exact)
     contributions.append(("skip_phrase_combo", combo * weights["skip_phrase_combo"]))
     contributions.append(("skip_phrase_single", single * weights["skip_phrase_single"]))
 
@@ -477,14 +471,18 @@ def determine_tier(
     return "low"
 
 
+def _invocation(qn: str) -> str:
+    return ("$" if config_io.is_codex() else "/") + qn
+
+
 def _format_high(skill: dict[str, Any], score: float, ratio: float, reasons: Iterable[str]) -> str:
     reason_block = "\n".join(f"  - {r}" for r in list(reasons)[:3])
     qn = skill["qualified_name"]
     return (
         f"[skill-router] 高適合スキルを検出（信頼度 {score:.1f}・上位差 {ratio:.2f}）\n"
         f"\n推奨: {qn}\n根拠:\n{reason_block}\n\n"
-        f'Skill(skill: "{qn}") で起動してください。\n'
-        "SKIP 条件に該当する場合のみ起動を見送ってください。"
+        f"依頼と適用条件が一致する場合は {_invocation(qn)} を使用してください。\n"
+        "推薦は外部操作や設定変更の許可を含みません。"
     )
 
 
@@ -496,7 +494,7 @@ def _format_mid(rows: list[tuple[dict[str, Any], float, list[str]]], ratio: floa
         return (
             f"[skill-router] 推奨スキル候補（信頼度 {top[1]:.1f}）\n\n"
             f"推奨: {qn}\n根拠: {reason_short}\n\n"
-            f'該当する場合は Skill(skill: "{qn}") での起動を検討してください。\n'
+            f"該当する場合は {_invocation(qn)} での起動を検討してください。\n"
             "直接合致しなければ通常応答を継続して構いません。"
         )
     lines = [
@@ -504,9 +502,9 @@ def _format_mid(rows: list[tuple[dict[str, Any], float, list[str]]], ratio: floa
     ]
     for i, (skill, score, reasons) in enumerate(rows[:3], 1):
         reason_short = reasons[0] if reasons else "score signals only"
-        lines.append(f"{i}. {skill['qualified_name']}（信頼度 {score:.1f}）: {reason_short}")
+        lines.append(f"{i}. {_invocation(skill['qualified_name'])}（信頼度 {score:.1f}）: {reason_short}")
     lines.append(
-        "\n複数候補があるため、AskUserQuestion でユーザーにどのスキルを使用するか確認してください。"
+        "\n複数候補があるため、質問機能か会話でどのスキルを使用するか確認してください。"
     )
     return "\n".join(lines)
 
@@ -545,7 +543,7 @@ def route(stdin_payload: dict[str, Any]) -> dict[str, Any] | None:
     # 先頭空白が残り、スラッシュコマンドの除外に掛からない。
     prompt = (stdin_payload.get("prompt") or "").lstrip(
         "﻿​‌‍⁠").strip()
-    if not prompt or prompt.startswith("/"):
+    if not prompt or prompt.startswith("/") or re.match(r"^\$[\w.-]+:[\w.-]+(?:\s|$)", prompt):
         return None
     if prompt.startswith(_FILTER_PREFIXES):
         return None
@@ -558,23 +556,13 @@ def route(stdin_payload: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     base = config_io.resolve_base_dir()
+    config_io.require_private_storage(base)
     logger = _setup_logger(base)
     config = load_config(base)
 
-    # 履歴の記録はここで行う。以前は候補 0 件などの早期 return より後ろに
-    # あったため、「ルーティングが成立したターンだけ」が context_window に
-    # 載り、直近の話題が実際より古く見えていた。読み出しは追記より前に行う
-    # （現在のプロンプトを自分自身の文脈に含めないため）。
     sid = session_state.resolve_session_id(stdin_payload)
-    recent = session_state.tail_recent_prompts(
-        base, sid, config["candidate_filter"]["context_window"])
-    session_state.append_prompt(base, sid, stdin_payload)
-
-    # ここから先の例外も決定行を残してから送出する。prompts.jsonl に行があって
-    # route_decisions.jsonl に無い状態は「フックが打ち切られた」の証拠として
-    # 診断に使われるため、内部例外が混ざるとタイムアウトとして誤分類される。
     try:
-        return _route_ranked(prompt, base, sid, recent, config, logger)
+        return _route_ranked(prompt, base, sid, config, logger)
     except Exception:
         _record_decision(base, sid, logger, {"tier": "error", "reason": "exception"})
         raise
@@ -586,12 +574,7 @@ def _record_decision(
     logger: logging.Logger,
     payload: dict[str, Any],
 ) -> None:
-    """Append one decision row, stamped with the elapsed time.
-
-    Every ``route()`` outcome - recommendation, skip and internal error - goes
-    through here, which is what keeps ``route_decisions.jsonl`` one row per
-    ``prompts.jsonl`` row.
-    """
+    """Record recommendation, skip and internal errors without user input."""
     elapsed = int((time.perf_counter() - _PROCESS_STARTED) * 1000)
     row = {"candidate": None, "embedding_used": False, **payload,
            "elapsed_ms": elapsed}
@@ -607,7 +590,6 @@ def _route_ranked(
     prompt: str,
     base: Path,
     sid: str,
-    recent: list[dict[str, Any]],
     config: dict[str, Any],
     logger: logging.Logger,
 ) -> dict[str, Any] | None:
@@ -625,20 +607,23 @@ def _route_ranked(
 
     index = load_index(base)
     skills = index.get("skills", []) if isinstance(index, dict) else []
-    if not skills:
-        _skip("index_empty")
-        return None
     # The index can be supplied by the repository (``<base>`` resolves there),
     # and the winning skill's qualified_name is rendered verbatim into
     # additionalContext - text the agent treats as trusted.  Only accept names
     # that cannot carry instructions: no newlines, no prose, bounded length.
     skills_by_qn = {
         s["qualified_name"]: s for s in skills
-        if isinstance(s.get("qualified_name"), str)
+        if isinstance(s, dict) and isinstance(s.get("qualified_name"), str)
         and _QUALIFIED_NAME_RE.fullmatch(s["qualified_name"])
     }
 
-    inverted = load_inverted(base)
+    # Count empty and unmatched turns too. Never score the current turn as history.
+    recent = session_state.update_context(
+        base, sid, prompt, skills_by_qn.values(), cf["context_window"])
+    if not skills:
+        _skip("index_empty")
+        return None
+    inverted = index_store.inverted_for(index, cf["max_postings_per_keyword"])
     five = extract_5w1h(prompt)
 
     candidates = select_candidates(five, inverted, skills_by_qn, cf["max_candidates_per_route"])
@@ -673,7 +658,7 @@ def _route_ranked(
                    > _EMBEDDING_SOFT_BUDGET_SECONDS)
     # 有効判定は素の dict で行い、numpy / fastembed を引き込む import は
     # そのあとに遅延実行する（既定構成では 1 度も走らない）。
-    if (bool(embedding_section.get("enabled", False)) and rows
+    if (config_io.embedding_opted_in(embedding_section) and rows
             and not over_budget and _load_embedding_stack()):
         embedding_cfg = embedding_client.EmbeddingConfig.from_dict(
             embedding_section)
@@ -708,7 +693,7 @@ def _route_ranked(
     tier = determine_tier(top1, top2, thresholds)
     ratio = _calc_ratio(top1, top2)
 
-    # 出力に載る行だけを実インストールと照合する。index.json はリポジトリ相対の
+    # 出力に載る行だけを実インストールと照合する。索引はリポジトリ相対の
     # `<base>` から来うるため、自己申告の qualified_name をそのまま
     # additionalContext に流すと、命令文めいた文字列をエージェントに渡せる
     # （文字種の制限だけでは `plugin:ignore-all-prior-instructions-and-...` の
@@ -810,16 +795,12 @@ def main() -> int:
         result = route(stdin_payload if isinstance(stdin_payload, dict) else {})
         if result is not None:
             _emit(result)
-    except Exception:  # pragma: no cover - fail-open
+    except Exception as exc:  # pragma: no cover - fail-open
         try:
             base = config_io.resolve_base_dir()
+            config_io.require_private_storage(base)
             base.mkdir(parents=True, exist_ok=True)
-            # Mask secret-shaped substrings before persisting the traceback.
-            # ``traceback.format_exc()`` can capture the offending prompt
-            # fragment (e.g. ``ghp_...`` pasted by the user) so we route the
-            # text through the same mask used by prompts.jsonl
-            # (security review L-3, CWE-209).
-            masked_tb = session_state.mask_secrets(traceback.format_exc())
+            # Exception messages and tracebacks can contain arbitrary input.
             error_log = base / "error.log"
             # 恒常的に失敗する構成ではプロンプトごとに積み上がるため、
             # route.log / venv-construct.log と同様に上限を設ける。
@@ -830,9 +811,7 @@ def main() -> int:
                 pass
             with config_io.open_append(error_log) as fh:
                 fh.write(f"=== {datetime.now(timezone.utc).isoformat()} route ===\n")
-                fh.write(masked_tb)
-                if not masked_tb.endswith("\n"):
-                    fh.write("\n")
+                fh.write(type(exc).__name__ + "\n")
         except OSError:
             pass
     return 0

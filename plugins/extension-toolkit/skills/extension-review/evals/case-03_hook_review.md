@@ -25,11 +25,11 @@
 | `implementation-engineer` | グローバル | timeout / パスポータビリティ / 終了コード |
 | `infrastructure-engineer` | グローバル | 副作用・パフォーマンス影響 |
 
-**グローバルエージェント不在時のフォールバック**: 上記 3 名のいずれかが利用者環境に存在しない場合は [`../../../references/teams/hook-security-team.md`](../../../references/teams/hook-security-team.md) の「グローバルエージェント不在時のフォールバック」節に従い `general-purpose` で代替起動（ADR-022 準拠）。
+登録されていない役割があれば、[フックのチーム定義](../../../references/teams/hook-security-team.md) に従い各担当の専門性を指定して独立起動する。利用者に見える警告を出すフックは `ux-designer` の評価も加える。
 
 ### Phase 3: チーム起動 + 機械チェック（フレッシュ起動・ADR-021 準拠）
 
-[`../../../references/teams/hook-security-team.md`](../../../references/teams/hook-security-team.md) のスポーンプロンプトに従い、**フレッシュ Agent インスタンス**（過去議論・修正履歴・他レビュアー結論を引き継がない）で 3 名を 1 メッセージ内で **並列 Agent 起動**。詳細は [`../../../references/checklists/review-freshness.md`](../../../references/checklists/review-freshness.md) を参照。command フィールドの危険コマンド検出を重点的に実施。
+[新規担当の選定手順](../../../references/checklists/review-freshness.md) に従い、過去の議論や修正履歴、他の評価結果を引き継がず、同時枠内で並列に起動する。command フィールドの危険な実行内容を重点的に検査する。
 
 ### Phase 4: セキュリティ指摘の扱い
 

@@ -2,9 +2,9 @@
 # test-environment 詳細手順（検出 → 消費 → 派生 → 検証 → up / down / status）
 
 `test-environment` スキルの実行手順詳細。SKILL.md 実行フローから参照。
-`environment.yaml` のスキーマ・enum・コマンド規約形（10.1）の SSOT は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md`、消費する `analysis.yaml` の完全スキーマは同 `yaml-schema-analysis.md`、配置・target-slug 解決・SUT docker 資産の read-only 注記は同 `data-locations.md`、縮退（skipped）・非対話既定値は同 `execution-policy.md`、エージェント運用は同 `agents.md` および `${CLAUDE_SKILL_DIR}/references/agents.md`。本書は適用手順のみ定義し、規範本文は複製しない。派生ファイルの書き方は `${CLAUDE_SKILL_DIR}/references/compose-derivation.md` を参照。
+`environment.yaml` のスキーマ・enum・コマンド規約形（10.1）の SSOT は `${PACKAGE_DIR}/references/yaml-schema-environment.md`、消費する `analysis.yaml` の完全スキーマは同 `yaml-schema-analysis.md`、配置・target-slug 解決・SUT docker 資産の read-only 注記は同 `data-locations.md`、縮退（skipped）・非対話既定値は同 `execution-policy.md`、エージェント運用は同 `agents.md` および `${SKILL_DIR}/references/agents.md`。本書は適用手順のみ定義し、規範本文は複製しない。派生ファイルの書き方は `${SKILL_DIR}/references/compose-derivation.md` を参照。
 
-> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない。docker 操作は Bash 直実行で完結し、`environment.yaml` / 派生成果物は LLM が Write で直接生成。タイムスタンプは `date` で ISO8601 を取得。
+> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない。docker 操作は Bash 直実行で完結し、`environment.yaml` / 派生成果物は LLM が書き込み機能で直接生成。タイムスタンプは `date` で ISO8601 を取得。
 
 ---
 
@@ -37,16 +37,16 @@ flowchart TD
 | 起動形態 | target-slug の確定方法 |
 |---------|----------------------|
 | 委譲（`target=` 受領） | 受領値をそのまま使用（解決はオーケストレータ済み） |
-| 単独起動 | `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 4 章の解決フローに従う（非対話時は唯一の既存 slug 採用・複数はエラー中断） |
+| 単独起動 | `${PACKAGE_DIR}/references/data-locations.md` 4 章の解決フローに従う（非対話時は唯一の既存 slug 採用・複数はエラー中断） |
 
 - `base=` は委譲時に受領、単独時は data-locations.md 1 章で解決（同一セッション中は切り替えない）
 - `project=`（SUT のプロジェクトルート）は docker 資産探索の起点。未指定時はカレント作業ディレクトリを起点とする
-- `action=` の既定は `provision`。up / down / status では既存 `{base}/{target-slug}/environment.yaml` を Read で確認し、非存在なら「先に provision が必要」と案内して終了（推定でコマンドを組み立てない）
+- `action=` の既定は `provision`。up / down / status では既存 `{base}/{target-slug}/environment.yaml` を読み取り機能で確認し、非存在なら「先に provision が必要」と案内して終了（推定でコマンドを組み立てない）
 - `run-id=` は up / down 時に任意で受領し、logs 保存先（8 章）と `status.last_run_id` に使う。未受領なら run 外の単独操作として扱う
 
 ## 3. 資産検出・v2 疎通（provision）
 
-`project=` 起点に以下を Glob で検出する。**有無・パスのみ**を記録し、内容・値（特に `.env` の実値）は読まない。
+`project=` 起点に以下をファイル列挙機能で検出する。**有無・パスのみ**を記録し、内容・値（特に `.env` の実値）は読まない。
 
 | 検出対象 | Glob パターン | environment.yaml への記録 |
 |---------|--------------|--------------------------|
@@ -73,7 +73,7 @@ test-environment は対象を**再解析しない**。`{base}/{target-slug}/anal
 | `meta.target_type` | web-app / api / batch / library 等 | 環境要否判定（5 章）・endpoints の purpose（browser / api） |
 | `entry_points[]` | 公開 EP・ポート・認証 | `endpoints[].base_url` / `purpose` の当たり付け・healthcheck 補助ポーリングの対象パス |
 
-- 非存在時（単独起動・analyze スキップ運用）は Read/Glob/Grep で compose 内サービス構成から**軽量補完**し、`meta.analysis_consumed: false` を記録（推定を確定情報として書かない）
+- 非存在時（単独起動・analyze スキップ運用）はファイルの読み取り・列挙・検索 で compose 内サービス構成から**軽量補完**し、`meta.analysis_consumed: false` を記録（推定を確定情報として書かない）
 
 ## 5. 要否判定（provision・no-op 分岐）
 
@@ -87,7 +87,7 @@ test-environment は対象を**再解析しない**。`{base}/{target-slug}/anal
 
 ## 6. 派生生成 → config 検証（provision）
 
-1. `${CLAUDE_SKILL_DIR}/references/compose-derivation.md` の各パターンに従い、`{base}/{target-slug}/environment/compose.test.yml` と `environment/.env.test` を Write する（SUT 側へは書かない）
+1. `${SKILL_DIR}/references/compose-derivation.md` の各パターンに従い、`{base}/{target-slug}/environment/compose.test.yml` と `environment/.env.test` を書き込む（SUT 側へは書かない）
 2. 本番誤爆突合（compose-derivation.md 6 章）を実施する。疑義はモック / ダミー値へ差替（非対話）or ユーザーへ明示確認（対話）
 3. コマンド規約形（yaml-schema-environment.md 10.1 の共通プレフィクス）で静的検証:
 
@@ -101,12 +101,16 @@ docker compose -f <SUT compose> -f environment/compose.test.yml -p {slug}-test -
 
 ## 7. environment.yaml 出力 → 自己チェック（provision）
 
-1. `yaml-schema-environment.md` に完全準拠して `{base}/{target-slug}/environment.yaml` を Write する。`provisioned_at` / `updated_at` は `date` の ISO8601。`endpoints[].health` は up 前のため `unknown`（healthy を捏造しない）。`lifecycle.up_command` / `down_command` は 10.1 の規約形を実パスで実体化する
+1. `yaml-schema-environment.md` に完全準拠して `{base}/{target-slug}/environment.yaml` を書き込む。`provisioned_at` / `updated_at` は `date` の ISO8601。`endpoints[].health` は up 前のため `unknown`（healthy を捏造しない）。`lifecycle.up_command` / `down_command` は 10.1 の規約形を実パスで実体化する
 2. 自由記述値（`overrides` / `notes` / `reason`）・URL・コマンド文字列・ポート表記は**ダブルクォート**する（同 2.1 の YAML 記法遵守）。生成後に読み返して parse 可能性を自己確認
-3. `env-architect` を単独起動して自己チェックする（`${CLAUDE_SKILL_DIR}/references/agents.md`）。重大指摘（read-only 境界逸脱・秘匿値の混入・分離不備・本番誤爆疑義の未解消）は成果物へ反映してから返却する
+3. `env-architect` を単独起動して自己チェックする（`${SKILL_DIR}/references/agents.md`）。重大指摘（read-only 境界逸脱・秘匿値の混入・分離不備・本番誤爆疑義の未解消）は成果物へ反映してから返却する
    - `env-architect` が Agent として解決できない環境（プラグイン未インストールのセッション等）では、`agents.md` の評価観点を読み込んで**同じ観点で自己チェックを自分で実施**し、代替実施した旨を返却の env-architect 所見に明記する（自己チェックの省略は不可）
 
 ## 8. up / down / status の手順
+
+起動前と撤収直前の両方で、作業 ID、対象の `-f` 群と `-p`、実際のコンテナ・ボリュームの所有情報を確認する。専用名だけでは所有を証明できない。今回の一時資源に限って `down -v --remove-orphans` が削除する named / anonymous volume と孤立コンテナを事前に示し、削除まで含む本人の許可を照合する。外部・既存・共有資源を削除対象に含めない。
+
+停止のみ許可、削除禁止、対象の変化、他作業との混在、所有や許可が不明な場合は up / down を実行しない。health 未達の自動撤収や中断からの再開にも適用する。対話時は対象と削除の可否を確認し、非対話時は保留理由・残存状況・再開に必要な確認を記録する。停止や撤収の完了を推定しない。
 
 ### 8.1 action=up（全ゲート通過後・start-run 直前 = Phase 5 手順 0）
 
@@ -116,7 +120,7 @@ docker compose -f <SUT compose> -f environment/compose.test.yml -p {slug}-test -
    - healthcheck 宣言済みサービス（`services[].healthcheck: declared`）→ `--wait` の通過で healthy と判定する
    - healthcheck 未定義サービス（`none`）→ `--wait` は running 到達で通過してしまうため、`endpoints[]` の 127.0.0.1 base URL へ curl で**条件付きポーリング**して補助確認する（固定スリープ禁止。試行間隔と上限回数を決めて打ち切る）。なお `up --wait` の進捗表示は healthcheck 未定義サービスでも「Healthy」と表示されることがある（実体は running 到達）ため、表示を healthy の根拠にしない
    - healthcheck 未定義かつ HTTP エンドポイントを持たないサービス（DB・キャッシュ等）→ curl 補助が使えないため、`ps` の状態（Up 継続・再起動ループなし）を確認し、判定根拠を `status.notes` に記録して代替する
-4. 結果を反映する: 全達 → `status.state: healthy`・`endpoints[].health: healthy`。未達 → 9 章の health 未達行に従う。up 自体の失敗（ビルド失敗・起動即死）→ logs を取得して理由と共に返却し `status.state: down`
+4. 結果を反映する: 全達 → `status.state: healthy`・`endpoints[].health: healthy`。未達 → 9 章の health 未達行に従う。up 自体の失敗（ビルド失敗・起動即死）→ マスク済み logs と失敗理由を返し、残存の有無と状態を 8.2 の基準で確認する。片付けも所有・対象・削除許可を再照合した場合に限る。
 5. `exec_forms[]` の `command_template`（共通プレフィクス + `exec -T <service> <runner コマンド>`）と `runner_hint` を確定し、`status`（`last_action: up` / `last_action_at` / `last_run_id`）を更新する
 6. 返却に `start-run --environment` の材料（project 名・base URL・イメージ要約）と、performance レベル見込み時の免責注記材料（8.4）を含める
 
@@ -124,14 +128,19 @@ docker compose -f <SUT compose> -f environment/compose.test.yml -p {slug}-test -
 
 1. **logs 保存（down より先）**: サービスごとに `logs` を取得し保存する。保存先は `run-id=` ありなら `evidence/{run_id}/environment/{service}.log`、なしなら `environment/logs/{timestamp}/{service}.log`。**`evidence-policy.md` 5 章の機微情報マスキング方針を適用**する（トークン・パスワード等はマスクして保存する）
 2. environment.yaml の `lifecycle.down_command`（**up と同一の `-f` 群 + `-p {slug}-test` に固定** + `down -v --remove-orphans`）を実行する。`-p` 単独 down のラベル解決には依存しない（安全側の規約）
-3. `ps` で残存確認する: 共通プレフィクス + `ps` が空であることを確認し、結果を `status.notes` に記録する。external volume は `-v` でも削除されないため、存在する場合はその旨も notes に記録する
-4. `status` を更新する（`state: down` / `last_action: down`）。残存が検出された場合は notes に残し、返却で手動対処（8.5 と同じ手順）を案内する
+3. 共通プレフィクスの `ps --all` で停止済みも含む残存を確認する。終了値・対象サービス・残存・失敗理由と external volume が削除対象外であることを `status.notes` に記録する。コマンドの失敗や観測不能を空の一覧とみなさない。
+4. 実行した操作に応じて `last_action` を記録し、次の実測基準で `state` を更新する。失敗、残存、状態不明なら完了とせず、確認結果と再開条件を引き継ぐ。自動で再起動や追加削除を行わない。
+
+起動失敗・撤収・再開に共通の実測基準
+
+- 対象を照合でき、一覧の取得に成功して対象コンテナが残っていない場合だけ `down` を記録する。停止の確認だけでボリューム削除の成功を推定しない。
+- 実行中のサービスがあり一部が欠落又は health 未達なら `degraded`、起動済みで health 未確定なら `up`。停止したコンテナだけの残存、観測失敗、対象不明は `unknown` として残存の詳細を明示する。
 
 ### 8.3 action=status / resume・retest 時の再利用
 
-1. 共通プレフィクス + `ps` でコンテナ状態を取得し、`endpoints[]` の base URL へ curl で health を再確認する
+1. 共通プレフィクス + `ps --all` でコンテナ状態を取得し、`endpoints[]` の base URL へ curl で health を再確認する
 2. `status` のみ更新する（`state`: 実測に基づき healthy / degraded / up / down / unknown。実測なしに healthy と書かない）
-3. **resume / retest の再利用判定**: `status.state` + `ps` + health 再確認で健全なら**再利用する（再 up 不要）**。不健全なら down → up で作り直す（オーケストレータの復帰手順から本 action が呼ばれる）
+3. **resume / retest の再利用判定**: `status.state` + `ps` + health 再確認で健全なら**再利用する（再 up 不要）**。不健全なら所有・対象・削除許可を再照合し、撤収成功と残存なしの両方を確認した場合のみ、起動許可を確認して作り直す（オーケストレータの復帰手順から本 action が呼ばれる）
 
 ### 8.4 performance 免責注記（annotate 連携）
 
@@ -139,16 +148,17 @@ performance レベルが `levels=` / scope に見込まれる場合、返却サ�
 
 ### 8.5 中断・停止ハンドオフ時の残存確認と手動 down
 
-MCP ゲート停止・セッション中断等で down が実施されないまま終了する場合（`status.state: up` のまま）、ハンドオフ・停止案内に以下を**必ず**含める。
+MCP ゲート停止・セッション中断等で down が実施されないまま終了する場合（状態は 8.2 の実測基準を使用）、ハンドオフ・停止案内に以下を**必ず**含める。
 
 ```bash
 # 残存確認（up と同一の -f 群 + -p。environment.yaml の lifecycle から転記する）
-docker compose -f <SUT compose> -f environment/compose.test.yml -p {slug}-test --env-file environment/.env.test ps
+docker compose -f <SUT compose> -f environment/compose.test.yml -p {slug}-test --env-file environment/.env.test ps --all
 
-# 手動 down（残存があった場合）
+# 手動 down は今回の残存資源の専有と対象を再確認し、ボリューム・孤立コンテナの削除許可が有効な場合のみ実施
 docker compose -f <SUT compose> -f environment/compose.test.yml -p {slug}-test --env-file environment/.env.test down -v --remove-orphans
 ```
 
+- 手動撤収時も操作後の `ps --all` で残存なしを確認し、8.2 の基準で状態を引き継ぐ。
 - resume 時は 8.3 の再利用判定を先に行う（健全なら down せず再利用してよい）
 
 ## 9. 縮退表（applicability / status との対応）
@@ -162,11 +172,11 @@ docker compose -f <SUT compose> -f environment/compose.test.yml -p {slug}-test -
 | docker CLI 不在・デーモン未起動 | provision / up | 縮退。従来前提へフォールバック案内 | `applicability: unavailable` + reason | ユーザー URL なしの browser レベルは実行時 **skipped**（実行手段不在） |
 | compose v1 のみ検出 | provision | 警告 + `docker-compose` 形で best-effort | `compose_command: "docker-compose"` + notes | 試行失敗時は unavailable と同じ |
 | `config --quiet` 検証失敗 | provision | 派生成果物は残し、失敗理由を返す。up へ進まない | `config_validated: false` | ユーザー URL なしなら **skipped** 材料 |
-| up 失敗（ビルド失敗・起動即死） | up | 失敗理由 + logs を返す。対話時はユーザー URL の提示を確認、非対話は縮退確定 | `status.state: down` + notes | **skipped**（実行手段不在。デーモン不可と同列） |
-| health 未達（`--wait-timeout` 超過） | up | logs 保存 → 対話: 維持 / down を確認。非対話: down して理由返却 | `status.state: degraded` + notes（degraded は health 判定時点の中間状態。down 実施後は `status.state: down` とし notes に degraded 由来〔health 未達〕を残す） | **blocked**（環境はあるが前提不成立。タイムアウト系の既存意味論と整合） |
-| 非対話モード | 全 action | up を**許可**（down までのワンサイクル完結を条件とする一時的副作用。永続的副作用は作らない） | 通常どおり | 通常どおり |
-| 中断・停止ハンドオフ（MCP 喪失等） | run 中 | down は実施されない。ハンドオフに 8.5 の残存確認 + 手動 down 手順を必須で含める | `status.state: up` のまま | resume 時に 8.3 の再利用判定 |
-| resume / retest | up | `ps` + health 再確認 → 健全なら再利用（再 up 不要）・不健全なら down → up | `status` 更新 | 通常どおり |
+| up 失敗（ビルド失敗・起動即死） | up | 失敗理由 + logs を返す。対話時はユーザー URL の提示を確認、非対話は縮退確定 | 8.2 の実測状態 + notes | **skipped**（実行手段不在。デーモン不可と同列） |
+| health 未達（`--wait-timeout` 超過） | up | logs 保存 → 対話: 維持 / down を確認。非対話: 再照合で専有・削除許可を確認できれば撤収し、できなければ保留理由を返却 | `status.state: degraded` + notes（degraded は health 判定時点の中間状態。撤収後は 8.2 の実測状態とし notes に degraded 由来〔health 未達〕を残す） | **blocked**（環境はあるが前提不成立。タイムアウト系の既存意味論と整合） |
+| 非対話モード | 全 action | up は今回の起動と専用資源の撤収・削除が明示承認された場合のみ許可（down までのワンサイクル完結を条件とする一時的副作用。永続的副作用は作らない） | 通常どおり | 通常どおり |
+| 中断・停止ハンドオフ（MCP 喪失等） | run 中 | down は実施されない。ハンドオフに 8.5 の残存確認 + 手動 down 手順を必須で含める | 8.2 の実測状態 | resume 時に 8.3 の再利用判定 |
+| resume / retest | up | 8.3 に従い `ps --all` + health 再確認。健全なら再利用し、不健全なら再照合と撤収成功・残存なしを確認してから再起動を判断 | `status` 更新 | 通常どおり |
 
 ## 10. 返却レポートの組み立て
 

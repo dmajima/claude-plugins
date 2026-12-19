@@ -2,12 +2,14 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「Claude Design に反映して」 |
 | 引数 | なし |
 | フラグ | なし（対話モード） |
-| 既存状態 | `.claude/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` に 2 行（`mocks/S001_login.html` と `specs/screens/S001_login.md`）。計画提示に対してユーザーが「やめる」「今は反映しない」と回答する |
+| 既存状態 | `.agent/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` に 2 行（`mocks/S001_login.html` と `specs/screens/S001_login.md`）。計画提示に対してユーザーが「やめる」「今は反映しない」と回答する |
 
 ## 期待動作
 
@@ -28,8 +30,8 @@
 
 ### Phase 6-7: マニフェスト更新と記録解除を行わない
 - `last-push.json` を更新しない
-- **`clear_pending.sh` を呼び出さない。** `pending.tsv` の 2 行をそのまま残す
-- `block-count` と `dismissed` も変更しない
+- 送信対象を確定する際の `--snapshot` は解除に含めない。今回は `--all` も `--path` も使わず、既存の未反映記録を全件保持する。
+- 送信処理は通知状態を変更しない。設計書更新の編集フックが追記した場合は物理行数が増え、旧世代の `block-count` と `dismissed` は初期化される。終了時の通知は分けて確認する。
 - バンドルを削除しない（`--drop-bundle` を使う場面ではない）
 
 ### Phase 8: 報告
@@ -46,14 +48,14 @@
 | 外部呼び出し | `get_project` と `list_files` のみ。`finalize_plan` / `write_files` / `delete_files` は 0 回 |
 | 生成ファイル | `specs/assets/S001_login.png`、`bundle/screens/S001_login.html`（ローカル側のみ） |
 | 更新しないファイル | `last-push.json` |
-| 残存ファイル | `pending.tsv`（2 行のまま）、`block-count`・`dismissed`（あれば保持）、`bundle/` |
-| `clear_pending.sh` の呼び出し | 0 回 |
+| 残存ファイル | `pending.tsv` の既存行と追記分、`bundle/`。通知状態は編集・終了フックの動作に従う |
+| `clear_pending.sh` による解除 | 0 回（事前の `--snapshot` は別） |
 | 標準出力（要約） | 何も push していないこと、ローカル側は更新済みであること、未反映のまま残っている旨 |
 | 終了状態 | 中断（ユーザー判断による。失敗ではない） |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは push 計画への応答 = 拒否 である。SKILL.md の「ユーザーが計画全体を拒否した場合は、何も push せず中断する。未反映記録は解除しない」、および解除範囲の表の「全体失敗・認可エラー・計画拒否 → 解除しない」に基づく。
+このケースが分岐するトリガーは push 計画への応答 = 拒否 である。[Claude Design 専用手順](../references/claude-design.md) の「ユーザーが計画全体を拒否した場合は、何も push せず中断する。未反映記録は解除しない」、および解除範囲の表の「全体失敗・認可エラー・計画拒否 → 解除しない」に基づく。
 
 重要なのは `finalize_plan` に到達しないことである。`finalize_plan` は `writes` / `deletes` / `localDir` を確定する操作であり、拒否された計画を確定させてはならない。
 

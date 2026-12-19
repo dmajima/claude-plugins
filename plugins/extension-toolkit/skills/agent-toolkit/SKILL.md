@@ -1,9 +1,13 @@
 ---
 name: agent-toolkit
-description: Claude Code のサブエージェント（agents/{name}.md）・エージェントチームを新規作成・編成・改修するスキル。「コードレビュー用エージェントを作って」「セキュリティ評価チームを編成」「実装エンジニア視点のエージェントが欲しい」等で起動する。Use when creating or refactoring a sub-agent or team. SKIP when target is a skill (skill-toolkit), command (command-toolkit), hook (hook-toolkit), plugin shell (plugin-toolkit), or MIT LICENSE setup (mit-license-toolkit).
+description: "同梱の Markdown 役割、単体の Claude Code 用 Markdown・Codex 用 TOML、チーム定義を作成・改修する。「コードレビュー用エージェントを作って」「評価チームを編成」「Codexの単体エージェントを作成」で使う。Use when authoring agents or teams. SKIP when creating a skill (skill-toolkit) or reviewing (extension-review)."
 ---
 
 # Agent Toolkit
+
+[両ホストの作成・実行手順](../../references/authoring.md)で対象と作業 ID を確認する。以下の専用形式は該当する出力先だけに適用する。
+
+[共通の生成・検査手順](../../references/native.md)を優先する。役割、入力、制約、期待出力を共通手順に記す。委譲機能が使えない場合は担当を順に実行し、独立した評価が必要なら未実施を明示する。以下のエージェント定義ファイルは Claude Code 用に依頼された場合だけ作成する。
 
 Claude Code のサブエージェント単体・エージェントチームを設計・作成するスキル。要件に合わせて専門性のあるエージェントを選定し、デファクトスタンダードや外部リファレンスを取り入れた設計を行う。
 
@@ -12,7 +16,7 @@ Claude Code のサブエージェント単体・エージェントチームを�
 - サブエージェント単体の作成（`agents/{name}.md`）
 - エージェントチームの編成（リード + メンバー、最低 3 名）
 - 専門領域・評価観点・出力フォーマット・プロンプトテンプレートの設計
-- 既存エージェント（`~/.claude/agents/` 配下）との重複チェック・統合提案
+- 既存エージェント（`<Claude設定>/agents/` 配下）との重複チェック・統合提案
 - レビュー系チームでの **観点網羅性** の検証（最低 3 観点・3 名以上）
 
 ## 責務外（他スキルが担当）
@@ -46,7 +50,7 @@ Claude Code のサブエージェント単体・エージェントチームを�
 1. モード（単体エージェント / チーム編成）
 2. エージェント名 or チーム名（kebab-case）
 3. 専門領域・主な評価観点
-4. 配置先（グローバル `~/.claude/agents/` or プラグイン内 `agents/`）
+4. 対象ホストと配置先。単体定義は[生成先ごとの表記](../../references/hosts/claude-code.md)で確認する。Claude Code のグローバル配置やプラグイン同梱の役割と、プロジェクト内の Codex 単体定義を区別する。
 
 ## 実行モード判定
 
@@ -56,6 +60,8 @@ Claude Code のサブエージェント単体・エージェントチームを�
 | 上記以外 | 対話 | 不足パラメータをユーザに確認 |
 
 ## 実行フロー
+
+生成先が Codex の場合は [単体定義と役割の対応](../../references/authoring.md) に従い TOML を出力し、必須3項目と担当範囲を検査する。下記の Markdown は Claude Code 向けの出力例。両対応では [共通の生成手順](../../references/native.md) に従って入出力や停止条件をスキルに置き、他ホストのエージェント名・権限・チーム機能を必須にしない。
 
 ### 1. モード判定（単体 / チーム）
 
@@ -70,7 +76,7 @@ Claude Code のサブエージェント単体・エージェントチームを�
 
 ### 2. 既存エージェント確認
 
-`~/.claude/agents/` および対象プラグインの `agents/` を Glob で確認。重複候補を提示し、統合 or 新規作成の判断をユーザに仰ぐ。
+指定された出力先と同梱の `agents/` で同名・同じ役割の定義を検索する。重複候補の既存の責務を示し、統合、差別化した新規作成、中止の選択を求める。レビュー担当が3名・3観点に満たないときは足りない観点のメンバー追加か中止を提案する。非対話で下限に達しない場合は作成せず `exit 1` を返す。
 
 詳細は [references/team-design.md](references/team-design.md) の「重複チェック」を参照。
 
@@ -91,8 +97,8 @@ Claude Code のサブエージェント単体・エージェントチームを�
 
 | モード | テンプレート |
 |-------|------------|
-| 単体エージェント | `${CLAUDE_PLUGIN_ROOT}/references/templates/agent/agent.md` |
-| チーム編成 | `${CLAUDE_PLUGIN_ROOT}/references/templates/agent/team.md` |
+| 単体エージェント | `../../references/templates/agent/agent.md` |
+| チーム編成 | `../../references/templates/agent/team.md` |
 
 プレースホルダ置換は [references/procedures.md](references/procedures.md) を参照。
 
@@ -117,7 +123,8 @@ Claude Code のサブエージェント単体・エージェントチームを�
 
 ### 7. 検証
 
-- [ ] frontmatter `name` `description` `model` `tools` 全て指定
+- [ ] Claude Code 用 Markdown は frontmatter の `name` `description` `model` `tools` を確認
+- [ ] Codex 単体 TOML は `name` `description` `developer_instructions` を空でない文字列として検査。Markdown の frontmatter やモデル・ツールの固定指定を要求しない
 - [ ] description が [`../../references/guides/description-guide.md`](../../references/guides/description-guide.md) のエージェント向けルール準拠
 - [ ] 評価観点が 3 つ以上
 - [ ] 出力フォーマットが定義されている
@@ -125,7 +132,7 @@ Claude Code のサブエージェント単体・エージェントチームを�
 
 ### 8. 引き渡し
 
-**作業完了報告の前に必須**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 に従い、ユーザ向け動作デモ（チーム編成時はチームメンバー実起動 1 回以上、単体エージェントは Agent ツールで実起動 1 回）を実施し、`AskUserQuestion` で承認を取得する（ADR-032）。
+**作業完了報告の前に必須**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 に従い、ユーザ向け動作デモ（対象ホストの許可された委譲機能で単体の役割またはチームの各担当を1回以上実起動。委譲できない場合は実起動を未確認として記録）を実施し、質問機能または会話で承認を取得する（ADR-032）。
 
 - 生成ファイルパスを提示
 - チーム編成時はスポーンプロンプト例も提示
@@ -140,7 +147,7 @@ Claude Code のサブエージェント単体・エージェントチームを�
 - パスポータビリティチェック必須
 - 利用者環境非依存性の維持（[`../../references/policies/self-containment.md`](../../references/policies/self-containment.md)、ADR-022）
 - 第三者レビュー起動時はフレッシュ Agent インスタンスで起動（[`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md)、ADR-021）
-- ユーザに選択を求める場合は `AskUserQuestion`（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
+- ユーザに選択を求める場合は 質問機能または会話（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
 - 作業完了報告前に [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) に基づく自己検証（ルール順守 + 要件適合 + 結果完全性）を実施
 
 ## 参照

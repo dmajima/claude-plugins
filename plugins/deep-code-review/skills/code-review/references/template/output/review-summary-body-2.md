@@ -129,7 +129,7 @@
     </tr>
     <tr>
         <td>参照規約ファイル</td>
-        <td><CLAUDE.md, .claude/rules/.../*.md, .editorconfig 等のカンマ区切り></td>
+        <td>< .agent/project.md, .agent/references/.../*.md, .editorconfig 等のカンマ区切り></td>
     </tr>
     <tr>
         <td>検出言語・FW と適用観点プロファイル</td>
@@ -221,5 +221,5 @@
 </details>
 
 <!-- Verdict 判定ルール（Critical/High/Medium × test-runner → レビュー結果）は本テンプレートには出力しない。
-     判定規範の SSOT は ${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/output/output-verdict.md セクション 3.1。
+     判定規範の SSOT は ${PACKAGE_DIR}/skills/code-review/references/output/output-verdict.md セクション 3.1。
      統合サマリは 9 セクション + ヘッダブロックのみで構成する（C7 / output-format.md）。 -->

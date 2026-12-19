@@ -12,7 +12,7 @@ latest に自動実行（playwright-mcp / test-framework 等）と手動実施�
 
 ## 分岐の根拠
 
-`${CLAUDE_PLUGIN_ROOT}/references/report-format.md` 3.2（レベル別集計表の列 = 対象数 / pass / fail / blocked / skipped / na / **自動 / 手動**〔自動 = executed_by が playwright-mcp / playwright-test / test-framework / api の件数・手動 = human-assisted の件数〕と、表直下の**手動内訳注記**の定型文「手動内訳: manual-assist X 件 / exploratory Y 件。human-assisted の結果は人間の実施・申告に基づく」）・3.4（レベル別シート 14 列・9 列目「実行主体」= executed_by・14 列目「補足情報（extras）」= results[] 直下 extras の転載）・3.5（列幅: 実行主体 12）・4 章（Markdown も同一の列・集計・注記構成）・5 章（集計値は report_model.py の機械集計。LLM の手計算・手動転記禁止）・6 章（免責注記 6 項目: UAT / 性能 / セキュリティ / 再テスト / 用語 / **手動**）。
+`${PACKAGE_DIR}/references/report-format.md` 3.2（レベル別集計表の列 = 対象数 / pass / fail / blocked / skipped / na / **自動 / 手動**〔自動 = executed_by が playwright-mcp / playwright-test / test-framework / api の件数・手動 = human-assisted の件数〕と、表直下の**手動内訳注記**の定型文「手動内訳: manual-assist X 件 / exploratory Y 件。human-assisted の結果は人間の実施・申告に基づく」）・3.4（レベル別シート 14 列・9 列目「実行主体」= executed_by・14 列目「補足情報（extras）」= results[] 直下 extras の転載）・3.5（列幅: 実行主体 12）・4 章（Markdown も同一の列・集計・注記構成）・5 章（集計値は report_model.py の機械集計。LLM の手計算・手動転記禁止）・6 章（免責注記 6 項目: UAT / 性能 / セキュリティ / 再テスト / 用語 / **手動**）。
 
 ## 期待動作
 

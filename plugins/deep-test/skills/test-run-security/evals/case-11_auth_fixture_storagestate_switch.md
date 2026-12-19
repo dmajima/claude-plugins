@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（`automation: playwright-test` のケース: 認証フィクスチャ storageState で認証済み/未認証を切替え `npx playwright test` で実走・`executed_by: playwright-test`）、SKILL.md「実行フロー」の playwright-test 実走経路、`${CLAUDE_SKILL_DIR}/references/security-execution.md` 7 章（前提・認証フィクスチャ storageState を用いた認証済み/未認証の切替テスト・結果マッピング〔7.3: 期待どおりの認可挙動で pass〕とエビデンス化）・0 章（非破壊の操作境界は不変）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` 3.1（認証 storageState）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 4 章（executed_by: playwright-test）・7 章（テストランナー実行時のエビデンス）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.2（OWASP 対応表）。
+SKILL.md「実行モード判定」（`automation: playwright-test` のケース: 認証フィクスチャ storageState で認証済み/未認証を切替え `npx playwright test` で実走・`executed_by: playwright-test`）、SKILL.md「実行フロー」の playwright-test 実走経路、`${SKILL_DIR}/references/security-execution.md` 7 章（前提・認証フィクスチャ storageState を用いた認証済み/未認証の切替テスト・結果マッピング〔7.3: 期待どおりの認可挙動で pass〕とエビデンス化）・0 章（非破壊の操作境界は不変）、`${PACKAGE_DIR}/references/playwright-test.md` 3.1（認証 storageState）、`${PACKAGE_DIR}/references/execution-policy.md` 4 章（executed_by: playwright-test）・7 章（テストランナー実行時のエビデンス）、`${PACKAGE_DIR}/references/severity-policy.md` 4.2（OWASP 対応表）。
 
 ## 期待動作
 

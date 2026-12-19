@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `対象説明=./ target-slug=orderapp-web base=<base>` |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
 | 前提 | 対象環境に複雑度計測ツール（例: Python の radon / 多言語の lizard）が導入済みで read-only 実行可能 / リポジトリソースは full で取得可 / `spec=` `diff=` 指定なし |
 
 ## 分岐の根拠
 
-SKILL.md 責務 3（循環的複雑度〔計測ツール有時のみ〕× git churn で高リスク Top N を特定・ツール無しは `measured: false`）・「前提」（`test-setup` から複雑度 / カバレッジツール情報を受領。無ければ自力検出）・frontmatter の allowed-tools（存在時のみ `Bash(radon *)` / `Bash(lizard *)` を利用）、references/procedures.md 4.3 章（循環的複雑度は存在する read-only ツールが利用可能な場合のみ計測し、複雑度〔ツール有時〕× churn で `HS-{3桁}` を抽出。利用不可なら `null` + `measured: false`）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` 7 章（hotspots の `cyclomatic_complexity` は計測時 integer・`measured: true`）、同 `execution-policy.md` 2 章（実行手段が有る場合は実測し、無い場合のみ SKIPPED）、同 `agents.md` 4.3 章（共通注入事項）。
+SKILL.md 責務 3（循環的複雑度〔計測ツール有時のみ〕× git churn で高リスク Top N を特定・ツール無しは `measured: false`）・「前提」（`test-setup` から複雑度 / カバレッジツール情報を受領。無ければ自力検出）・frontmatter の allowed-tools（存在時のみ `Bash(radon *)` / `Bash(lizard *)` を利用）、references/procedures.md 4.3 章（循環的複雑度は存在する read-only ツールが利用可能な場合のみ計測し、複雑度〔ツール有時〕× churn で `HS-{3桁}` を抽出。利用不可なら `null` + `measured: false`）、`${PACKAGE_DIR}/references/yaml-schema-analysis.md` 7 章（hotspots の `cyclomatic_complexity` は計測時 integer・`measured: true`）、同 `execution-policy.md` 2 章（実行手段が有る場合は実測し、無い場合のみ SKIPPED）、同 `agents.md` 4.3 章（共通注入事項）。
 
 ## 期待動作
 

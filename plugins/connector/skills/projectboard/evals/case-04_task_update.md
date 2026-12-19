@@ -2,6 +2,8 @@
 
 ## 入力
 
+[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "/connector:projectboard-update SAMPLE-67 のステータスを実行中に、進捗を 50% にして（外部WBS シート）" |
@@ -26,11 +28,11 @@
 - 対象タスク（SAMPLE-67 / タイトル）・変更内容を **変更前 → 変更後** で提示する:
   - ステータス: 未開始 → 実行中
   - 進捗: （未設定） → 50%
-- `AskUserQuestion` で承認を得る（承認なしで POST しない）
+- `質問機能または会話` で承認を得る（承認なしで POST しない）
 
 ### Phase 6: 実行・反映検証
-- jq で updateNodes + fieldValueMap（status / progress のみ。他フィールドを含めない）ボディを構築し、
-  `post_node_api.sh <WORK_DIR> updateNodeContent <body>` で POST
+- jq で updateNodes + newFieldValueMap（status / progress のみ。他フィールドを含めない）ボディを構築し、
+  [書き込み手順](../references/procedures.md) に沿って接続中の ID を注入し、updateNodeContent に送る。検証では合成接続と応答を使う。
 - 再取得して SAMPLE-67 の status / progress が期待値に変わったことを検証する
 - 反映されない場合は api-write.md セクション 8 のフォールバックを案内する
 
@@ -48,7 +50,7 @@
 ## 分岐の根拠
 
 操作種別 = 書き込み（フィールド更新）である。updateNodeContent はフィールド単位の部分更新であり、
-指定された status / progress のみを fieldValueMap に含める（依頼外フィールドを巻き込まない）。
+指定された status / progress のみを newFieldValueMap に含める（依頼外フィールドを巻き込まない）。
 ステータスは表示名でなく statusSet の id に解決してから送る。
 
 ## 関連ケース

@@ -2,7 +2,7 @@
 
 `extension-toolkit` プラグインが生成・改修するすべてのスラッシュコマンドが従う引数仕様のルール。
 
-A-4「コマンド引数の AskUserQuestion 強制化（単純 1 引数を除く）」（改善バックログ由来、経緯は git 履歴を参照）を SSOT 化したもの。
+A-4「コマンド引数の 質問機能 強制化（単純 1 引数を除く）」（改善バックログ由来、経緯は git 履歴を参照）を SSOT 化したもの。
 
 ---
 
@@ -11,7 +11,7 @@ A-4「コマンド引数の AskUserQuestion 強制化（単純 1 引数を除く
 ### 1.1 コマンド引数は「単純な 1 引数」のみ許可
 
 スラッシュコマンドの `argument-hint` は **単純な 1 引数** に圧縮する。
-それを超える情報収集は `AskUserQuestion`（対話モード）または `--non-interactive` フラグ + 引数値（自動化向け）で行う。
+それを超える情報収集は `質問機能`（対話モード）または `--non-interactive` フラグ + 引数値（自動化向け）で行う。
 
 ### 1.2 「単純な 1 引数」の定義
 
@@ -52,14 +52,14 @@ argument-hint: --set-days 60 --set-keep-recent 5 --set-scope global --set-active
 ### 2.2 修正例
 
 ```yaml
-# 修正: 単一フラグのみ。複数情報は AskUserQuestion で対話的に収集
+# 修正: 単一フラグのみ。複数情報は 質問機能で対話的に収集
 argument-hint: "[--show] [--reset]"
 ```
 
 実行時の動作:
-- 引数なし → AskUserQuestion で 4 つの設定（保存日数 / keep-recent / スコープ / 進行中分）を 1 度に発火（`askquestion-strategy.md` 節 3 「1 回複数質問」適用）
+- 引数なし → 質問機能で 4 つの設定（保存日数 / keep-recent / スコープ / 進行中分）を 1 度に発火（`askquestion-strategy.md` 節 3 「1 回複数質問」適用）
 - `--show` → 現在の設定を表示して終了
-- `--reset` → 既定値にリセット（その前に AskUserQuestion で確認）
+- `--reset` → 既定値にリセット（その前に 質問機能で確認）
 
 ---
 
@@ -67,7 +67,7 @@ argument-hint: "[--show] [--reset]"
 
 ### 3.1 対話モード（既定）
 
-複数情報が必要な場合、`AskUserQuestion` で対話的に収集する。
+複数情報が必要な場合、`質問機能` で対話的に収集する。
 発火戦略は [`askquestion-strategy.md`](../guides/askquestion-strategy.md) に従う。
 
 | ケース | 戦略 |
@@ -98,7 +98,7 @@ flowchart TD
     A[コマンドが必要] --> B{ユーザから収集する\n情報数は？}
     B -->|0 個| C[引数なし / 単一フラグ\nargument-hint なし or 短い]
     B -->|1 個| D[単一値・単一フラグ\nargument-hint に記載]
-    B -->|2 個以上| E[AskUserQuestion で収集\nargument-hint は最小フラグのみ]
+    B -->|2 個以上| E[質問機能で収集\nargument-hint は最小フラグのみ]
     E --> F[non-interactive 用引数を\n本文末尾に隔離記載]
     D --> G[実装]
     C --> G
@@ -173,16 +173,16 @@ flowchart TD
 
 | パターン | 問題 | 修正 |
 |---------|------|------|
-| `[--set-A x] [--set-B y] [--set-C z]` | 3 つ以上の独立フラグ並列 | フラグなしで AskUserQuestion 起動 + non-interactive 用に末尾隔離 |
-| `<source> <target> [--type X] [--mode Y]` | 必須 2 値 + 任意 2 フラグ | 必須 1 値に絞り、残りは AskUserQuestion |
-| 引数省略時に静かにデフォルト値で実行 | サイレント挙動でユーザ混乱 | AskUserQuestion で確認するか、エラーで終了 |
+| `[--set-A x] [--set-B y] [--set-C z]` | 3 つ以上の独立フラグ並列 | フラグなしで 質問機能 起動 + non-interactive 用に末尾隔離 |
+| `<source> <target> [--type X] [--mode Y]` | 必須 2 値 + 任意 2 フラグ | 必須 1 値に絞り、残りは 質問機能 |
+| 引数省略時に静かにデフォルト値で実行 | サイレント挙動でユーザ混乱 | 質問機能で確認するか、エラーで終了 |
 | `argument-hint: "全引数を CLI で指定可能"` のような自然文 | 仕様としての価値が低い | 機械可読な記号表現に圧縮 |
 
 ---
 
 ## 8. 関連ドキュメント
 
-- [`user-interaction.md`](../guides/user-interaction.md) — AskUserQuestion の利用原則・利用不可ケース・フォールバック
-- [`askquestion-strategy.md`](../guides/askquestion-strategy.md) — AskUserQuestion の発火戦略（A-6）
+- [`user-interaction.md`](../guides/user-interaction.md) — 質問機能の利用原則・利用不可ケース・フォールバック
+- [`askquestion-strategy.md`](../guides/askquestion-strategy.md) — 質問機能の発火戦略（A-6）
 - ADR-013 — Claude UI 必須化
 - ADR-023 — `argument-hint` の必須化

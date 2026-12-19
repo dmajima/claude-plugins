@@ -2,9 +2,9 @@
 # test-fixture 詳細手順（入力解決 → 消費 → 既存検出 → 生成/拡充 → 出力 → 自己チェック）
 
 `test-fixture` スキルの実行手順詳細。SKILL.md 実行フローから参照。
-`fixtures.yaml` のスキーマ・enum・Playwright Test 実行規約・認証/モック/シード/base のパターン規範・**書き込み境界**の SSOT は `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md`、消費する `analysis.yaml` の完全スキーマは同 `yaml-schema-analysis.md`、配置・target-slug 解決は同 `data-locations.md`、エージェント運用は同 `agents.md` および `${CLAUDE_SKILL_DIR}/references/agents.md`。本書は適用手順のみ定義し、規範本文は複製しない。パターン別の最小コード例は `${CLAUDE_SKILL_DIR}/references/fixture-patterns.md` を参照。
+`fixtures.yaml` のスキーマ・enum・Playwright Test 実行規約・認証/モック/シード/base のパターン規範・**書き込み境界**の SSOT は `${PACKAGE_DIR}/references/playwright-test.md`、消費する `analysis.yaml` の完全スキーマは同 `yaml-schema-analysis.md`、配置・target-slug 解決は同 `data-locations.md`、エージェント運用は同 `agents.md` および `${SKILL_DIR}/references/agents.md`。本書は適用手順のみ定義し、規範本文は複製しない。パターン別の最小コード例は `${SKILL_DIR}/references/fixture-patterns.md` を参照。
 
-> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない。フィクスチャコード・`fixtures.yaml` は LLM が Write/Edit で直接生成。雛形生成に read-only の `npx playwright` を用いる場合がある（ブラウザの実インストール等の環境構築は `test-setup` の責務で本スキルでは行わない）。
+> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない。フィクスチャコード・`fixtures.yaml` は LLM が書き込み・編集 で直接生成。雛形生成に read-only の `npx playwright` を用いる場合がある（ブラウザの実インストール等の環境構築は `test-setup` の責務で本スキルでは行わない）。
 
 ---
 
@@ -35,11 +35,11 @@ flowchart TD
 | 起動形態 | target-slug の確定方法 |
 |---------|----------------------|
 | 委譲（`target-slug=` 受領） | 受領値をそのまま使用（解決はオーケストレータ済み） |
-| 単独起動 | `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 4 章の解決フローに従う（非対話時は唯一の既存 slug 採用・複数はエラー中断） |
+| 単独起動 | `${PACKAGE_DIR}/references/data-locations.md` 4 章の解決フローに従う（非対話時は唯一の既存 slug 採用・複数はエラー中断） |
 
 - `base=` は委譲時に受領、単独時は data-locations.md 1 章で解決する（同一セッション中は切り替えない）
 - `project=`（SUT のプロジェクトルート）は**テストコード生成先の基準**であり、既存 `playwright.config.ts` 検出の起点でもある。未指定時はカレント作業ディレクトリを起点とする
-- 材料 `analysis.yaml` は引数ではなく `{base}/{target-slug}/analysis.yaml` を Read で解決する（存在時は 3 章で消費・非存在時は 3.2 の補完）
+- 材料 `analysis.yaml` は引数ではなく `{base}/{target-slug}/analysis.yaml` を読み取り機能で解決する（存在時は 3 章で消費・非存在時は 3.2 の補完）
 - 対象（`対象説明=` または位置引数）が未指定でも、`analysis.yaml` の `meta` から対象種別・対象名を補える場合は継続する。材料も対象情報も皆無なら、非対話時はエラーで中断し、対話時はユーザーに確認する
 
 ## 3. analysis.yaml の消費（重複分析の回避）
@@ -60,7 +60,7 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 
 ### 3.2 未生成時の軽量補完
 
-`analysis.yaml` が存在しない場合（fixture 単独起動・analyze スキップ運用）に限り、Read/Glob/Grep で認証入口・外部依存・テストディレクトリ構成を**軽量に補完**する。
+`analysis.yaml` が存在しない場合（fixture 単独起動・analyze スキップ運用）に限り、ファイルの読み取り・列挙・検索 で認証入口・外部依存・テストディレクトリ構成を**軽量に補完**する。
 
 - 補完で得た所見は `fixtures.yaml` の `meta.analysis_consumed: false` と各 fixture の `confidence`（medium / low）に反映し、**推定を確定情報として書かない**
 - 対象アプリへの能動プローブ（実ログイン試行等）は行わない（静的 Read に留める）。実ログインフロー探索が要る場合の Playwright MCP 利用可否は SKILL.md frontmatter への MCP 追加判断とする（既定は追加しない）
@@ -77,7 +77,7 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 
 ## 5. 既存基盤の検出（新規作成か拡充かの分岐）
 
-`project=` を起点に、以下を Glob/Grep で検出する。
+`project=` を起点に、以下を Glob/検索機能で検出する。
 
 | 検出対象 | 判定 |
 |---------|------|
@@ -90,7 +90,7 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 
 ## 6. 生成 or 拡充
 
-`${CLAUDE_SKILL_DIR}/references/fixture-patterns.md` の各パターンに従う。
+`${SKILL_DIR}/references/fixture-patterns.md` の各パターンに従う。
 
 | 状況 | 動作 |
 |------|------|
@@ -101,18 +101,19 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 
 | 対象 | 操作 | 境界 |
 |------|------|------|
-| SUT の**テストディレクトリ**（`{project}/{test_root}/` 配下・`playwright.config.ts`） | Write / Edit 可 | フィクスチャ・setup・シード・config の生成/拡充に限る |
+| SUT の**テストディレクトリ**（`{project}/{test_root}/` 配下・`playwright.config.ts`） | 書き込み・編集 可 | フィクスチャ・setup・シード・config の生成/拡充に限る |
 | SUT の**プロダクションコード**（アプリ本体・DB スキーマ・業務ロジック） | 不可 | 一切変更しない（プロダクションコード不変原則） |
 | SUT の `.gitignore` | 追記の**提案のみ**（storageState / `.auth` の除外） | 実トークンのコミット防止（対話確認 or 提案に留める） |
 | deep-test データ領域 `{base}/{target-slug}/fixtures.yaml` | Write 可 | マニフェストの生成/更新 |
 | `test-results.yaml` / `test-cases.yaml` / `analysis.yaml` | 不可 | 各所有スキルの専有 |
 
-- 認証情報の実値を config / fixture / setup に**ハードコードしない**。環境変数・credentials-manager 経由の取得コードとして記述する（credentials-management ルール MANDATORY）
+- 認証情報の実値を config / fixture / setup に**ハードコードしない**。テスト専用の環境変数を参照するコードとして記述する
+- 生成時に保管先や環境変数の値を調べない。本人が準備した許可済みのテスト用実行環境でのみ使い、必要な変数が未設定ならログイン前に停止するコードにする（`fixture-patterns.md` 1.1）
 - storageState 出力先（例: `tests/.auth/*.json`）はセッショントークンを含むため `.gitignore` 前提。追記を提案し、実トークンをコミットしない
 
 ## 7. fixtures.yaml マニフェスト出力
 
-`{base}/{target-slug}/fixtures.yaml` を Write で生成する。`${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` 1 章のスキーマに完全準拠する。
+`{base}/{target-slug}/fixtures.yaml` を書き込み機能で生成する。`${PACKAGE_DIR}/references/playwright-test.md` 1 章のスキーマに完全準拠する。
 
 1. `meta` を作成（`target` / `target_slug` / `created_at`・`updated_at`〔`date` の ISO8601〕 / `schema_version: 1` / `analysis_consumed` / `test_root` / `config_artifact`〔無ければ `null`〕）
 2. `fixtures[]` を作成（`name` / `type`〔auth|mock|seed|base〕 / `provides` / `artifact`〔SUT 内相対パス〕 / `usage`〔任意〕 / `depends_on`〔任意〕 / `source_refs`〔任意・消費した EP/EXT ID〕 / `status`〔created|extended|existing〕 / `confidence`〔high|medium|low〕）
@@ -123,14 +124,14 @@ test-fixture は対象アプリを**再分析しない**。`analysis.yaml` か�
 
 ## 8. fixture-architect 自己チェック
 
-エージェント選定・起動方式・プロンプト組み立て・共通注入事項は `${CLAUDE_PLUGIN_ROOT}/references/agents.md` および `${CLAUDE_SKILL_DIR}/references/agents.md` が SSOT（fixture-architect は単独起動）。
+エージェント選定・起動方式・プロンプト組み立て・共通注入事項は `${PACKAGE_DIR}/references/agents.md` および `${SKILL_DIR}/references/agents.md` が SSOT（fixture-architect は単独起動）。
 
 1. プロンプトを組み立てる（fixture-architect エージェント定義のプロンプトテンプレートの `{{変数}}` を解決済みの値に差し替える）:
    - 対象の説明と target-slug・`fixtures.yaml` / 生成した SUT テストコードの**解決済み絶対パス**・消費した `analysis.yaml` パス
    - `target_type` / `analysis_consumed`・SUT テストディレクトリ（書き込み境界の対象）
-   - 参照 references 指示（`${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md`）
+   - 参照 references 指示（`${PACKAGE_DIR}/references/playwright-test.md`）
    - 共通注入事項ブロック（agents.md 4.3 章）を必ず含める
-2. Agent ツールで起動する（`subagent_type: "deep-test:fixture-architect"`）
+2. 委譲機能で起動する（`subagent_type: "deep-test:fixture-architect"`）
 3. 結果の反映:
 
 | 指摘の種類 | 対応 |

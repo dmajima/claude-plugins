@@ -7,7 +7,7 @@
 | 項目 | 内容 |
 |-----|------|
 | 起動フレーズ | （フック起動。発話は任意。本ケースでは `何かファイルを開いて` 等を想定） |
-| 既存状態 | `<base>/index.json` が不正 JSON / `<base>/inverted_index.json` が破損 / `<base>/config.json` が壊れている等の異常状態 |
+| 既存状態 | `<base>/index-<scope>.json` が不正 JSON / 同じファイル内の `inverted` が破損 / `<base>/config.json` が壊れている等の異常状態 |
 | モード | 自動（UserPromptSubmit フック） |
 
 ## トリガープロンプト
@@ -22,19 +22,19 @@
 
 | Phase | 動作 |
 |-------|------|
-| 1 | `route.py` が `index.json` ロードを試行 |
+| 1 | `route.py` が `index-<scope>.json` ロードを試行 |
 | 2 | `json.JSONDecodeError` / `OSError` を捕捉し `{}` を返す |
-| 3 | `select_candidates` で 0 件となり `route` が None を返す |
+| 3 | `index_empty` を記録し `route` が None を返す |
 | 4 | `additionalContext` を出力せず exit 0 |
-| 5 | 重大な例外時は `<base>/error.log` に traceback を書き込み、それでも exit 0 |
+| 5 | 重大な例外時は `<base>/error.log` に 例外の型名 を書き込み、それでも exit 0 |
 
 ## 期待出力
 
 | ケース | 提示内容 |
 |-------|---------|
-| index.json 破損 / 不正 JSON | サイレントに空インデックスへフォールバック、`additionalContext` 出力なし |
-| inverted_index.json 不正 | 同上、ユーザ応答は通常通り進行 |
-| 致命的例外 | `<base>/error.log` に `=== <iso8601> route ===` ヘッダ + traceback、ユーザ応答は通常通り進行 |
+| `index-<scope>.json` 破損 / 不正 JSON | サイレントに空インデックスへフォールバック、`additionalContext` 出力なし |
+| inverted 不正 | 同上、ユーザ応答は通常通り進行 |
+| 致命的例外 | `<base>/error.log` に `=== <iso8601> route ===` ヘッダ + 例外の型名、ユーザ応答は通常通り進行 |
 | 副作用 | フックがブロックしない（プロンプト送信が成功する） |
 
 ## 分岐の根拠
@@ -44,11 +44,10 @@
 ## 関連ケース
 
 - `case-04_skip_negative` — 正常系のスコアリング動作
-- `references/research/s2_hook_concat.py` — 複数フック additionalContext 競合時の挙動
+- `references/scripts/research/s2_hook_concat.py` — 複数フック additionalContext 競合時の挙動
 
 ## 備考
 
-- 検証方法: `<base>/index.json` を意図的に不正 JSON へ書き換えてプロンプトを送信し、`<base>/error.log` の有無と通常応答が継続することを確認
-- 検証スクリプト例: `printf 'broken' > <base>/index.json` 後にプロンプト送信、復旧は `/router-rebuild`
+- 隔離した一時領域に作成したテスト用の索引のみを不正 JSON に変更し、判定理由と通常応答の継続を確認する。
 - `build_index.py` 側の fail-open は `case-01_rebuild` の「失敗時」セクションに記載済み
-- `route.py` は `index.json` のみをロードする（pickle 経路を持たない。`build_index.py` モジュール docstring 参照）
+- `route.py` は 現在のスコープに対応する JSON だけをロードする（pickle 経路を持たない。`build_index.py` モジュール docstring 参照）

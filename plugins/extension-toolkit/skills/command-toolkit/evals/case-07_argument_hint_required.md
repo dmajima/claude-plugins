@@ -29,7 +29,7 @@
 
 ### Phase 3: テンプレート展開
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/command/command.md` をコピーし、`argument-hint` プレースホルダを `<対象パス> [--coverage] [--bail]` に置換。
+`${PACKAGE_DIR}/references/templates/command/command.md` をコピーし、`argument-hint` プレースホルダを `<対象パス> [--coverage] [--bail]` に置換。
 
 ### Phase 4: 検証 + 引き渡し
 
@@ -72,7 +72,7 @@ argument-hint: <対象パス> [--coverage] [--bail]
 
 | モード | 動作 |
 |-------|------|
-| 対話モード | `AskUserQuestion` で argument-hint 設計を促す |
+| 対話モード | `質問機能または会話` で argument-hint 設計を促す |
 | 非対話モード | High 指摘でエラー終了（標準エラー出力に提示）|
 
 ## 分岐の根拠

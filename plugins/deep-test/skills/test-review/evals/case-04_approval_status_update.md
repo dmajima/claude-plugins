@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `context=design target-slug=orderapp-web scope=TC-FUNC-003,TC-FUNC-004`（承認済みケースゲートからの委譲想定） |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
 | 前提 | test-cases.yaml に TC-FUNC-001（approved / revision: 1）・TC-FUNC-002（approved / revision: 2）・TC-FUNC-003（draft / revision: 2・内容変更で draft に戻ったケース）・TC-FUNC-004（draft / revision: 1・新規）が存在 / レビュー結果は Low 指摘のみで PASS 見込み / 同ディレクトリに test-results.yaml が存在 |
 
 ## 分岐の根拠
 
-SKILL.md「重要な制約」（唯一の例外 = 承認処理。書き換え範囲は review_status と meta.updated_at のみ）と「検証」（PASS 時の書き換え範囲・results 不書き込み）、references/review-procedures.md 3.1 章（scope= 指定時は指定 ID が対象）・3.4 章（承認処理の手順と書き換え範囲の制約・Grep での整合確認）、references/review-criteria.md 2.3 章（PASS 時の動作）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 2 章（review_status の定義）・3 章（draft → approved は test-review PASS のみ）。
+SKILL.md「重要な制約」（唯一の例外 = 承認処理。書き換え範囲は review_status と meta.updated_at のみ）と「検証」（PASS 時の書き換え範囲・results 不書き込み）、references/review-procedures.md 3.1 章（scope= 指定時は指定 ID が対象）・3.4 章（承認処理の手順と書き換え範囲の制約・Grep での整合確認）、references/review-criteria.md 2.3 章（PASS 時の動作）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（review_status の定義）・3 章（draft → approved は test-review PASS のみ）。
 
 ## 期待動作
 

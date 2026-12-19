@@ -3,10 +3,11 @@
 セキュリティテスト（`security` / TC-SEC）のケースを、Playwright MCP + Bash による OWASP 観点の動的チェックとして実行する実行スキル。
 承認済みケースに記載された範囲でのみ確認し、結果を中間データとして`orchestrator-test` に返却する。
 
+Claude Code では `/deep-test:test-run-security`、Codex では `$deep-test:test-run-security` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下、および `${CLAUDE_PLUGIN_ROOT}/references/` の共通 SSOT です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -30,7 +31,7 @@
 | セキュリティヘッダ | CSP・X-Frame-Options・HSTS 等（`browser_network_requests` / `curl -I`） |
 | 情報露出 | エラーページのスタックトレース・コメント内機密・ディレクトリリスティング |
 
-- fail 時は `defect.extras.owasp_category` を記録し、severity は OWASP 対応表（`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.2）で判定
+- fail 時は `defect.extras.owasp_category` を記録し、severity は OWASP 対応表（`${PACKAGE_DIR}/references/severity-policy.md` 4.2）で判定
 - エビデンスの機微情報（トークン・パスワード・個人情報）はマスキング（保管時は可能な限り・報告転載時は必須）
 
 ## 対象外・禁止（重要）
@@ -42,7 +43,7 @@
 | 範囲 | 承認済みケース（test-cases.yaml）記載の範囲=対象システム所有者の合意範囲内でのみ実行 |
 | 環境 | 本番環境への実行は既定で禁止 |
 
-対象外領域は「未確認」として扱い、「問題なし」とは結論しません（`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 8 章）。
+対象外領域は「未確認」として扱い、「問題なし」とは結論しません（`${PACKAGE_DIR}/references/test-levels.md` 8 章）。
 
 ## 位置付け（デリゲーション）
 
@@ -69,13 +70,15 @@ OWASP 観点で動的チェックして
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-run-security/
-├── SKILL.md                        # Claude が実行時に読むスキル定義
+├── SKILL.md                        # 担当エージェントが実行時に読むスキル定義
 ├── README.md                       # 本ファイル（人間向け）
 ├── references/
 │   └── security-execution.md       # 観点別チェック手順・確認コマンド例・マスキング手順・実行してよい操作/禁止操作の境界・達成チェックリスト
-└── evals/                          # 動作分岐検証ケース（case-01〜13 + README・13 ケース）
+└── evals/                          # 動作例と期待結果
 ```
 
 ## スコープ外

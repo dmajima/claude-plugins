@@ -7,7 +7,7 @@
 | 起動フレーズ | "`code-formatter` スキルをレビュー" |
 | 引数 | `code-formatter` |
 | フラグ | なし |
-| 環境 | `TeamCreate` ツール **利用不可**（システムリマインダ・利用可能ツール一覧に未掲載） |
+| 環境 | Claude Code または Codex で専用チームなし、独立委譲は同時 3 名まで。対象スキルは UI なし |
 
 ## 期待動作
 
@@ -17,51 +17,36 @@
 
 ### Phase 2: 起動方式判定（フォールバック検知）
 
-[`../references/team-selection.md`](../references/team-selection.md) の「フォールバック起動」節に従い、`TeamCreate` 利用可否を判定。
-利用不可と判定した場合、フォールバック経路に切り替える（[`../../../references/guides/agent-utilization.md`](../../../references/guides/agent-utilization.md) の 6.1 章 ADR-017 準拠）。
+[選定表](../references/team-selection.md) から個別委譲を選ぶ。現在のホストで実行権限と独立した担当を用意できるか確認する。
 
 ### Phase 3: チーム定義の抽出
 
-[`../../../references/teams/skill-review-team.md`](../../../references/teams/skill-review-team.md) を Read し、以下を抽出:
+[チーム定義](../../../references/teams/skill-review-team.md) と選定表から必要な担当を抽出する。
 
 | 抽出項目 | 値 |
 |---------|----|
 | リード | `plugin-structure-reviewer` |
 | メンバー | `implementation-engineer` / `evals-coverage-reviewer` |
-| スポーンプロンプト | チーム定義末尾の「スポーンプロンプト」セクション |
+| チーム外 | `description-trigger-reviewer` |
 
 ### Phase 4: 個別並列起動
 
-`TeamCreate` を使わず、`Agent` ツールでメンバーを **同一メッセージ内に複数並列呼び出し**:
+[個別委譲の手順](../../../references/guides/agent-utilization.md) 6.1 に従い、初回に構造・実装・evals の 3 名を並列起動する。空きができたら説明文の独立担当を起動する。登録済みの役割がない場合は同梱の役割本文または専門性・評価軸を渡す。他の担当の結論は渡さない。
 
-```text
-Agent({ subagent_type: "plugin-structure-reviewer",
-        prompt: "（規約準拠観点）" })          # 並列
-Agent({ subagent_type: "implementation-engineer",
-        prompt: "（実装可能性観点）" })         # 並列
-Agent({ subagent_type: "evals-coverage-reviewer",
-        prompt: "（evals 網羅性観点）" })       # 並列
-```
+[機械検査](../references/automated-checks.md) も並行実行する。
 
-機械チェック（[`../references/automated-checks.md`](../references/automated-checks.md)）も並行実行。
+### Phase 5: 結果統合
 
-### Phase 5: 結果統合（メイン Claude が手動）
-
-チーム機能の自動統合機構が無いため、メイン Claude が:
-
-- 各メンバーの結果を Critical / High / Medium / Low に再分類
-- 矛盾指摘があればユーザに提示
-- 議論ラウンドの代用として、矛盾・補強要望があれば再依頼で最大 3 ラウンドまで実施
-- 総合判定を [`../references/review-perspectives.md`](../references/review-perspectives.md) の判定ルールに従って算出
+起動元がチームの確認・反証・確定を取り次ぎ、チーム外の評価、機械検査とともに [総合判定ルール](../references/review-perspectives.md) に従って統合する。
 
 ### Phase 6: 引き渡し（フォールバック明記）
 
 | 結果 | 接続先 |
 |-----|-------|
-| Critical/High なし | `marketplace-publish` への接続を提案 |
-| Critical/High あり | 該当 `*-toolkit` への接続を提案 |
+| `APPROVE` | `marketplace-publish` への接続を提案 |
+| `CONDITIONAL_APPROVE` または `REJECT` | 未確認の観点は再評価し、指摘には該当 `*-toolkit` での修正を提案 |
 
-報告冒頭に「**チーム機能（TeamCreate）が利用不可の環境のため、Agent 並列起動で代替実行しました**」を明記。
+専用チームの代わりに使用した委譲方法、各役割と担当者の対応、未実施の観点と理由を明記する。
 
 ## 期待出力
 
@@ -72,8 +57,7 @@ Agent({ subagent_type: "evals-coverage-reviewer",
 
 ## 分岐の根拠
 
-`TeamCreate` 利用不可 → ADR-017 のフォールバック経路を選択。
-チーム定義は SSOT として機能するため、メンバー構成・スポーンプロンプトは正規に取得可能。
+専用チームを使えない場合も、個別の独立委譲で同じ観点を評価できる。対照として独立委譲も使えない場合は、各観点を理由付きで未確認とし、合格に含めず公開を提案しない。
 
 ## 関連ケース
 

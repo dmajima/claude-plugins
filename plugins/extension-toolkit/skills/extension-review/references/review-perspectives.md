@@ -6,11 +6,14 @@
 
 ### 1. スキルレビュー
 
+[スキルレビューチーム](../../../references/teams/skill-review-team.md) の 3 名と、チーム外の説明文担当を選ぶ。
+
 | エージェント | 観点 |
 |------------|------|
-| `implementation-engineer` | SKILL.md の構造妥当性・procedures の論理 |
-| `architect` | 責務分離・他スキルとの境界・SSOT 参照 |
-| `test-engineer` | evals 充実度・分岐網羅性 |
+| `plugin-structure-reviewer`（リード） | SKILL.md、参照文書、README の構造、責務分離と他スキルとの境界 |
+| `implementation-engineer` | 手順の実行可能性・論理整合性 |
+| `evals-coverage-reviewer` | evals の形式・分岐網羅性 |
+| `description-trigger-reviewer`（チーム外） | description による起動判定の精度 |
 
 ### 2. プラグインレビュー（横断）
 
@@ -25,7 +28,7 @@
 | `marketplace-fit-reviewer` | プラグイン同梱 | マーケットプレイス整合性・命名衝突・依存解決 |
 | `security-engineer` | グローバル | フック含有時のみ（フック・外部公開機能の安全性） |
 
-人数: フック含有時 6 名 / 非含有時 5 名。グローバルエージェント不在時のフォールバックは `plugin-review-team.md` を参照。
+フック含有時は 6 名、非含有時は 5 名。`description-trigger-reviewer` は別に独立起動し、下記の観点網羅の原則に該当する専門家もチーム外に加える。登録済みの担当がいない場合はチーム定義の代替手順を参照する。
 
 ### 3. コマンドレビュー（専用チームなし、個別エージェント 4 名並列）
 
@@ -42,7 +45,7 @@
 
 | エージェント | 配布元 | 観点 |
 |------------|-------|------|
-| `plugin-structure-reviewer` | プラグイン同梱 | 規約準拠（frontmatter / 出力フォーマット定義） |
+| `plugin-structure-reviewer` | プラグイン同梱 | 配布形式別の定義項目（Markdown の frontmatter または単体 TOML）と出力条件 |
 | `description-trigger-reviewer` | プラグイン同梱 | description のトリガー精度 |
 | `architect` | グローバル | 役割の明確性・他エージェントとの差別化 |
 
@@ -74,16 +77,16 @@
 | エージェント | 配布元 | 観点 |
 |------------|-------|------|
 | `marketplace-fit-reviewer`（リード） | プラグイン同梱 | マーケットプレイス整合・命名衝突・依存解決・README 同期（ADR-019）|
-| `plugin-structure-reviewer` | プラグイン同梱 | 規約準拠（marketplace README の必須セクション・テーブル形式・追加方法 A+B）|
+| `plugin-structure-reviewer` | プラグイン同梱 | 対象ホスト別の [カタログ・README 検査](checklists/marketplace.md)（必須項目・一覧形式・追加方法） |
 | `architect` | グローバル | 構造妥当性・拡張性・依存マーケットプレイスの設計 |
 
-`architect` 不在時のフォールバック: `plugin-structure-reviewer` がリード兼任、または `general-purpose` を `architect` の専門性プロンプトで起動（ADR-022 準拠）。
+`architect` 不在時は、構造・拡張性・依存関係の設計を評価する独立した担当を選ぶ。既存 2 名とは別に起動する（ADR-022）。
 
 ## エージェント起動
 
 ### 並列起動の原則
 
-レビュー対象に対し、選定したエージェントを **同一メッセージ内で並列起動** する。各エージェントは独立した観点で評価し、結果はメインで統合する。
+[個別委譲の手順](../../../references/guides/agent-utilization.md) 6.1 に従い、許可された同時実行枠内で並列に起動する。枠を超えた分は別の組で独立して評価する。起動元が担当と結果を照合し、未実施の観点を記録する。
 
 ### スポーンプロンプトの構造
 
@@ -91,7 +94,8 @@
 あなたは {役割名} として以下を評価してください。
 
 対象: {ファイルパス or ディレクトリ}
-背景: {対象の目的・公開予定先}
+背景　{対象の目的・公開予定先}
+ユーザー指摘　{今回の指摘と制約。なければ該当なし}
 
 ## 評価観点
 {役割固有の評価観点（チェックリスト形式）}
@@ -109,13 +113,7 @@ APPROVE / CONDITIONAL_APPROVE / REJECT — {理由 1 行}
 
 ### 並列起動例
 
-```text
-Agent({ subagent_type: "implementation-engineer", prompt: "..." })
-Agent({ subagent_type: "architect", prompt: "..." })
-Agent({ subagent_type: "security-engineer", prompt: "..." })
-```
-
-3 つのツールコールを 1 つのメッセージ内に配置することで並列実行される。
+カタログの評価で同時に 2 名まで委譲できる場合は、最初に掲載内容と規約をそれぞれ担当する 2 名を起動する。空きができたら、先行評価の結論を渡さず、別の担当に構造を依頼する。
 
 ## 観点網羅の原則
 
@@ -134,18 +132,18 @@ Agent({ subagent_type: "security-engineer", prompt: "..." })
 
 | 区分 | 判定基準 |
 |------|---------|
-| (a) AskUserQuestion を発火する設計 | SKILL.md / コマンド本文に AskUserQuestion 利用箇所が明記されている |
+| (a) 質問機能を発火する設計 | SKILL.md / コマンド本文に 質問機能 利用箇所が明記されている |
 | (b) 対話的フィードバックを持つ | エラーメッセージ・進捗表示・確認プロンプト（テキスト対話）を含む |
 | (c) コマンド引数仕様がある | コマンド frontmatter に `argument-hint` が明記されている |
 | (d) ユーザ向け構造化出力 | テーブル / 色付き表示 / プログレスバー等、ユーザ向け視認性が成果物品質に影響する |
 | (e) 非対話モードと対話モードの両方を持つ | `--non-interactive` フラグ等で挙動が変わる |
 
-「UI 含有」と判定された場合、`ux-designer` を以下のスコープでチームに追加する。
+UI を含む場合は次の表に従って `ux-designer` に評価を依頼する。プラグインレビューでチーム定義に含まれない必須の専門家は別に起動し、同じ判定基準で結果を統合する。
 
 | 対象 | 追加箇所 |
 |------|---------|
-| スキルレビュー（節 1） | `ux-designer` を 4 人目として追加（合計 4 名）|
-| プラグインレビュー（節 2） | `ux-designer` を追加（フック含有時 7 名 / 非含有時 6 名）|
+| スキルレビュー（節 1） | チーム 3 名と独立した説明文担当に加えて `ux-designer` が評価する |
+| プラグインレビュー（節 2） | `ux-designer` がチーム外で独立評価し、結果を統合する。チーム人数は節 2 のまま |
 | コマンドレビュー（節 3） | `ux-designer` を追加（合計 4-5 名）|
 | エージェント単体定義（節 4） | 該当なし（エージェント定義は UI を持たないため対象外）|
 | チーム定義（節 5） | 該当なし（チーム定義そのものは UI を持たないため対象外）|
@@ -156,7 +154,7 @@ Agent({ subagent_type: "security-engineer", prompt: "..." })
 
 | 観点 | 内容 |
 |------|------|
-| AskUserQuestion 利用妥当性 | [`../../../references/guides/user-interaction.md`](../../../references/guides/user-interaction.md) / [`askquestion-strategy.md`](../../../references/guides/askquestion-strategy.md) の発火戦略との整合（分岐型 vs 非分岐型 / 利用不可ケースのフォールバック） |
+| 質問機能 利用妥当性 | [`../../../references/guides/user-interaction.md`](../../../references/guides/user-interaction.md) / [`askquestion-strategy.md`](../../../references/guides/askquestion-strategy.md) の発火戦略との整合（分岐型 vs 非分岐型 / 利用不可ケースのフォールバック） |
 | コマンド引数仕様の妥当性 | [`../../../references/policies/argument-policy.md`](../../../references/policies/argument-policy.md) の「単純な 1 引数」原則 / `argument-hint` 60 文字以内 / フラグ数 |
 | エラーメッセージの UX | 原因・対処の明示性 / 専門用語の言い換え / 次にユーザが取るべきアクションの提示 |
 | 出力フォーマットの可読性 | 重要情報のハイライト / テーブル列の妥当性 / 大量出力時のサマリー化 |
@@ -179,11 +177,12 @@ Agent({ subagent_type: "security-engineer", prompt: "..." })
 
 | 判定 | 条件 |
 |-----|------|
-| **APPROVE** | Critical 0 + High 0（Medium / Low / Suggestion はあってもよい） |
-| **CONDITIONAL_APPROVE** | Critical 0 + High 1 件以上（修正後再レビュー推奨） |
+| **APPROVE** | Critical 0 + High 0 + High 以上の未確認 0（Medium / Low / Suggestion はあってもよい） |
+| **CONDITIONAL_APPROVE** | Critical 0 で、High 指摘または High 以上の未確認が 1 件以上（理由を明示し再確認） |
 | **REJECT** | Critical 1 件以上 |
 
 注意:
+- NA は理由がある対象外。未確認は対象だが確認できなかったもの。どちらも合格件数に算入しない。
 - Medium 件数は判定に直接影響しない。Medium が多数（例: 5 件以上）でも APPROVE は可だが、ユーザに整理して提示する
 - Suggestion は判定に影響しない（参考情報）
 - 「総合判定」は重大度別の最も厳しい指摘を採用する（例: Critical 1 + High 0 → REJECT）

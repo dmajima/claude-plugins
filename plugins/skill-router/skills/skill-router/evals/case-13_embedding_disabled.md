@@ -29,17 +29,17 @@ HTML に変換したい
 | 1 | `build_index.build` が `embedding_enrich.ensure_skill_vectors` を呼ぶ |
 | 2 | `EmbeddingConfig.enabled=False` のため早期 return（`({}, None)`） |
 | 3 | `vectors.npz` / `manifest.json` ともに生成されない |
-| 4 | `index.json` の `stats.embedding.enabled` は `false` |
+| 4 | `index-<scope>.json` の `stats.embedding.enabled` は `false` |
 | 5 | UserPromptSubmit でも `route.py` の embedding ブースト経路が `embedding_cfg.enabled` で skip |
 | 6 | `route_decisions.jsonl` の `embedding_used` は `false` |
 | 7 | SessionStart の `ensure` が `venv_required`（`embedding.enabled` かつ有効依存）で false と判定し、venv を構築せず即 return する |
-| 8 | `python-bin` はシステム Python を返し、フックは標準ライブラリのみで動作する |
+| 8 | `python-bin` は軽量 venv を返し、フックは標準ライブラリのみで動作する |
 
 ## 期待出力
 
 | 出力 | 内容 |
 |-----|------|
-| `index.json` | `stats.embedding.enabled=false`、`stats.embedding.skills_vectorised=0` |
+| `index-<scope>.json` | `stats.embedding.enabled=false`、`stats.embedding.skills_vectorised=0` |
 | `embeddings_cache/` | ディレクトリ自体が存在しない（または空） |
 | `route_decisions.jsonl` | 各行に `"embedding_used": false` |
 | `route.log` | `embedding=off` の行 |
@@ -57,5 +57,5 @@ HTML に変換したい
 
 ## 備考
 
-- `config.json` を編集しない限り、追加コスト・追加副作用は発生しない。venv も構築されないため、依存パッケージのダウンロード（約 650 MB）もディスク占有も生じない
+- 初回は標準ライブラリ専用の軽量 venv を作る。埋め込み用 venv は作らず、追加依存のダウンロードは発生しない。
 - `EmbeddingConfig.from_dict({})` の defaults で `enabled=False` が保証される

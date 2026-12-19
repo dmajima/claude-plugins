@@ -9,9 +9,13 @@
 | 起動フレーズ | "このブランチをコードレビューして"（カレントは feature ブランチ。リモートに `origin/develop` は存在せず `origin/main` は存在。CLAUDE.md 等に比較ブランチ指定なし） |
 | モード | 標準 |
 
+## 期待出力
+
+比較に使ったブランチ名と上位候補を使わなかった理由。
+
 ## 分岐の根拠
 
-`${CLAUDE_PLUGIN_ROOT}/references/skill-rules-matrix.md` C2「スコープ確定（比較ブランチは `origin/develop` → `main` → `master` 順で自動判定）」（SSOT: `${CLAUDE_SKILL_DIR}/references/flow/scope-detection.md` セクション 1.2「比較ブランチ自動判定の手順」）。同手順の「`git show-ref --verify refs/remotes/origin/${branch}` で develop → main → master を順に存在確認し、最初に存在したものを `DIFF_BASE` に採用。すべて無ければ `origin/HEAD` の symbolic-ref にフォールバック」・「採用した比較ブランチを必ずユーザーに通知」・「プロジェクト規約に指定があれば最優先」に基づく。前提描写ではなく、develop 不在で候補が繰り上がる過程が分岐の要点。
+`${PACKAGE_DIR}/references/skill-rules-matrix.md` C2「スコープ確定（比較ブランチは `origin/develop` → `main` → `master` 順で自動判定）」（SSOT: `${SKILL_DIR}/references/flow/scope-detection.md` セクション 1.2「比較ブランチ自動判定の手順」）。同手順の「`git show-ref --verify refs/remotes/origin/${branch}` で develop → main → master を順に存在確認し、最初に存在したものを `DIFF_BASE` に採用。すべて無ければ `origin/HEAD` の symbolic-ref にフォールバック」・「採用した比較ブランチを必ずユーザーに通知」・「プロジェクト規約に指定があれば最優先」に基づく。前提描写ではなく、develop 不在で候補が繰り上がる過程が分岐の要点。
 
 ## 期待動作
 

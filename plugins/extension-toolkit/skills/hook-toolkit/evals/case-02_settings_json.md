@@ -40,3 +40,7 @@
 ## 分岐の根拠
 
 `--scope project` 引数（settings.json 配置） である。
+
+## 関連ケース
+
+- [case-03 既存フックへの追加（マージ）](case-03_merge_existing.md)

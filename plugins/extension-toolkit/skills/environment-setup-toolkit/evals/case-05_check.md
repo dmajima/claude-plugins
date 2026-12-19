@@ -1,62 +1,37 @@
-# Case 05: check（状態確認）
+# Case 05 check で依存差分を確認
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "venv の状態を確認して" |
-| 引数 | `check --work-dir .../workspace [--requirements .../requirements.txt]` |
+|---|---|
+| 起動フレーズ | 「現在の環境でレビューできるか調べて」 |
+| 引数 | `check --work-dir .agent/.local/work/20260430_01_test/workspace --min-python-version 3.11` |
 | フラグ | なし |
-| 既存状態 | venv 既存 or 不在 |
+| 既存状態 | 信頼できる既存の環境に Python 3.11 があり、同梱の依存定義に対して PyYAML の版に差がある。 |
 
 ## 期待動作
 
-### Phase 1: 存在確認
+### Phase 1 作業先と環境の検査
 
-venv 有無を確認。
+`check-workspace.mjs` に作業先の絶対パス一つを渡して配置を検査する。`check` というサブコマンドは渡さない。
 
-### Phase 2: 状態取得（venv 既存時）
+### Phase 2 依存との照合
 
-| 項目 | 取得方法 |
-|-----|---------|
-| Python バージョン | `python --version` |
-| インストール済パッケージ | `pip list` |
-| requirements.txt との差分 | `pip freeze` と requirements.txt を比較 |
-
-### Phase 3: 結果サマリ提示
-
-```text
-venv 状態:
-- パス: <work_dir>/.venv
-- Python: 3.11.5
-- パッケージ数: 12
-
-requirements.txt との差分:
-- 一致: 10 件
-- バージョン違い: 1 件（pkg_a 1.2.0 -> 1.2.5）
-- 不足: 1 件（pkg_b）
-```
-
-### Phase 4: 引き渡し
-
-| 状況 | 提案 |
-|-----|------|
-| 一致 | 「環境は最新です」 |
-| 差分あり | refresh の提案 |
-| venv 不在 | setup の提案 |
+対象環境の Python で版と導入済み一覧を確認し、同梱の `requirements.txt` と照合する。必要なインポートの未確認事項を区別し、変更は行わない。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 標準出力 | 状態サマリ + 必要に応じた次アクション提案 |
-| 終了状態 | 成功（読み取り専用） |
+|---|---|
+| 作業先 | ファイルの作成、依存の更新、環境の撤去なし。 |
+| 出力 | スキルが Python の実測版、PyYAML の要求版・実測版、変更案を報告する。 |
+| 終了状態 | 照会成功。依存要件の不一致を明記する。 |
 
 ## 分岐の根拠
 
-動作 = check（読み取り専用）。
+状態確認だけを依頼され、環境の変更は依頼されていない。
 
 ## 関連ケース
 
-- `case-01_setup_new_venv.md`（venv 不在時の構築）
-- `case-04_refresh.md`（差分時の再構築）
+- [case-02 setup で既存環境を保持](case-02_setup_reuse.md)
+- [case-07 依存指定を省略して同梱の定義を使用](case-07_setup_no_requirements.md)

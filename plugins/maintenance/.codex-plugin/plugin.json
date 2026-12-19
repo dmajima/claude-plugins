@@ -1,0 +1,13 @@
+{
+  "name": "maintenance",
+  "version": "1.2.15",
+  "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
+  "author": { "name": "dmajima" },
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Maintenance",
+    "shortDescription": "利用中のホストでプラグインを更新し、設定の同期と作業の整理候補を確認する",
+    "defaultPrompt": ["このプロジェクトの作業フォルダの整理候補と保護理由を確認してください。"]
+  }
+}

@@ -11,6 +11,8 @@
 
 ## 期待動作
 
+掲載・説明更新・掲載解除だけの例では対象カタログとルート README の該当差分に限定する。新規本体を同時に公開する場合だけ、承認済みの個別ファイルを明記して追加する。既存のステージ済み変更や対象ファイル内の無関係な差分があるときは変更せず停止する。ステージ前とコミット直前に、対象ファイル全体の秘密検査と承認済み差分との一致を確認し、送信前に未送信コミット全体と送信先も再照合する。不一致なら自動解除・コミット・送信を行わない。
+
 ### Phase 1: 現状確認
 
 該当エントリを検出。
@@ -18,21 +20,16 @@
 ### Phase 2: marketplace-toolkit への委譲（ADR-020 準拠）
 
 削除操作（`marketplace.json` エントリ削除 + マーケットプレイス README 同期 + 必要に応じてファイル本体削除）は本スキルでは行わない。
-Skill ツール経由で `marketplace-toolkit` を呼び出し:
+ホストのスキル呼び出し機能経由で `marketplace-toolkit` を呼び出し:
 
 ```text
-Skill(skill: "marketplace-toolkit",
-      args: "--remove-plugin legacy-plugin")
+marketplace-toolkit --host claude --remove-plugin legacy-plugin
 ```
 
 `marketplace-toolkit` 側で実行されること（[`../../marketplace-toolkit/evals/case-03_remove_plugin.md`](../../marketplace-toolkit/evals/case-03_remove_plugin.md) 参照）:
 
-- ユーザに **明示的確認**（`AskUserQuestion`）で以下を選択させる
-  1. `marketplace.json` + README + ファイル本体削除
-  2. `marketplace.json` + README のみ削除（ファイル保持）
-  3. キャンセル
-- 選択 1 はファイル本体削除前に **二重確認**
-- 選択結果に応じてエントリ削除 + リポジトリルート `README.md` のテーブル行削除
+- 対象を提示し、掲載と README の該当箇所だけを外すかキャンセルするかを確認する。プラグイン本体を保持し、他ホストの掲載を変更しない。
+- 本体の削除は別途明示依頼があり、他ホストへの掲載が残らず、`--also-delete-files` と `--confirm-destructive` の両方を指定した場合に限る。対話時は二重確認する。今回の入力には含まれない。
 
 戻り値（成功/失敗、どの選択で実行されたか）を受け取る。キャンセル時は本スキルでの後続処理を中断。
 
@@ -44,13 +41,13 @@ Skill(skill: "marketplace-toolkit",
 | リポジトリルート `README.md` のテーブルから該当行が削除されている | 必須 |
 | ファイル本体削除有無 | `marketplace-toolkit` の戻り値で確認 |
 
-ユーザに「ハンドオフ / フルオート」を選択させる（`AskUserQuestion`）。
+ユーザに「ハンドオフ / フルオート」を選択させる（`質問機能または会話`）。
 
 ### Phase 4: コミット範囲
 
 ```bash
-git add .claude-plugin/marketplace.json README.md
-# ファイル本体削除選択時は plugins/legacy-plugin/ も含む
+git add -- .claude-plugin/marketplace.json README.md
+git diff --cached --check
 git commit -m "Remove plugin: legacy-plugin"
 ```
 
@@ -58,7 +55,7 @@ git commit -m "Remove plugin: legacy-plugin"
 
 | 項目 | 期待値 |
 |-----|-------|
-| 変更ファイル | `.claude-plugin/marketplace.json`（エントリ削除）+ リポジトリルート `README.md`（テーブル行削除）+ 任意で `plugins/legacy-plugin/` 削除 |
+| 変更ファイル | `.claude-plugin/marketplace.json`（エントリ削除）+ リポジトリルート `README.md`（テーブル行削除）。`plugins/legacy-plugin/` は保持 |
 | 標準出力 | 削除確認結果 + 公開ハンドオフ or フルオート |
 | 終了状態 | 確認結果により異なる |
 

@@ -29,6 +29,7 @@
 
 `references/scripts/convert-html/convert.py:embed_image`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 candidate = base_dir / src
 if candidate.exists and _is_within(base_dir, candidate):
     img_path = candidate

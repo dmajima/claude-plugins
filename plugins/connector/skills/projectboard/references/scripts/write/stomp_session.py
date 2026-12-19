@@ -2,23 +2,24 @@
 # 接続を保持したまま REST 書き込みコマンドを実行するラッパ。
 #
 # 背景（重要）:
-#   ProjectBoard の書き込み API（/wbs/project/node/*）に渡す connectionId は、
+#   ProjectBoard の書き込み API（/wbs/wbs/node/*）に渡す connectionId は、
 #   SockJS の session_id であり、サーバはこの connectionId が「生きた WebSocket+STOMP
 #   接続」として登録済みかを検証する。ランダム値だけでは 500（System Error）になる。
 #   そのため書き込み前に本スクリプトで WebSocket を張り、STOMP CONNECT で connectionId を
 #   登録し、その接続を保持したまま REST 書き込みを実行する必要がある。
 #
 # 使い方:
-#   python stomp_session.py <WORK_DIR> <TENANT> <PROJECT_UUID> <SHEET_WBS_ID> -- <command...>
+#   "$WORK_DIR/.venv/Scripts/python.exe" stomp_session.py <PB_DIR> <TENANT> <PROJECT_UUID> <SHEET_WBS_ID> -- <command...>
 #     - <command...> は環境変数 PB_CONNECTION_ID を参照して REST 書き込みを行うコマンド。
 #       本スクリプトが connectionId を生成し PB_CONNECTION_ID として子プロセスへ渡す。
 #     - 子プロセスの標準出力/エラー/終了コードをそのまま中継する。
 #
 # 依存: Python 標準ライブラリのみ（socket, ssl, base64, hashlib, struct, secrets, subprocess）。
 #
-# 認証: <WORK_DIR>/cookies.txt（login.sh が生成した Netscape cookie jar）から SESSION /
+# 認証: <PB_DIR>/cookies.txt（login.sh が生成した Netscape cookie jar）から SESSION /
 #       XSRF-TOKEN を読み、WebSocket ハンドシェイクの Cookie ヘッダに付与する。
 import sys
+import re
 import os
 import socket
 import ssl
@@ -39,7 +40,7 @@ def log(msg):
     print(f"[stomp] {msg}", file=sys.stderr)
 
 
-def read_cookies(cookie_file):
+def read_cookies(cookie_file, host):
     """Netscape cookie jar から name=value を読む（#HttpOnly_ プレフィックスも処理）。"""
     cookies = {}
     with open(cookie_file, encoding='utf-8') as f:
@@ -50,7 +51,10 @@ def read_cookies(cookie_file):
             elif not line or line.startswith('#'):
                 continue
             parts = line.split('\t')
-            if len(parts) >= 7:
+            if len(parts) < 7:
+                continue
+            domain = parts[0].lower().lstrip('.')
+            if domain == host or (parts[1].upper() == 'TRUE' and domain == 'pm.apps.worksap.com'):
                 cookies[parts[5]] = parts[6]
     return cookies
 
@@ -133,14 +137,15 @@ def ws_handshake(host, path, cookies):
     sock.sendall(req.encode())
     resp = b""
     sock.settimeout(30)
-    while b"\r\n\r\n" not in resp:
-        chunk = sock.recv(4096)
-        if not chunk:
-            break
+    # Stop exactly at the delimiter. The same TLS record can contain the first SockJS frame.
+    while not resp.endswith(b"\r\n\r\n"):
+        chunk = sock.recv(1)
+        if not chunk or len(resp) >= 65536:
+            raise ConnectionError("Invalid upgrade headers")
         resp += chunk
     status_line = resp.split(b"\r\n", 1)[0].decode('latin-1', 'replace')
-    if "101" not in status_line:
-        raise RuntimeError(f"WebSocket handshake failed: {status_line}")
+    if status_line.split()[1:2] != ['101']:
+        raise RuntimeError("WebSocket handshake failed")
     return sock
 
 
@@ -149,7 +154,7 @@ def stomp_connect(sock, connection_id):
     # SockJS は接続直後に 'o' フレームを送る
     first = ws_recv_frame(sock)
     if not first.startswith('o'):
-        log(f"warning: expected SockJS open 'o', got: {first[:40]!r}")
+        raise RuntimeError("Expected SockJS open 'o'")
     connect_frame = (
         f"CONNECT\nconnectionId:{connection_id}\naccept-version:1.2\n"
         f"heart-beat:20000,20000\n\n{NUL}"
@@ -162,10 +167,10 @@ def stomp_connect(sock, connection_id):
     while time.time() < deadline:
         frame = ws_recv_frame(sock)
         if frame.startswith('a'):
+            if 'ERROR' in frame:
+                raise RuntimeError("STOMP connection rejected")
             if 'CONNECTED' in frame:
                 return True
-            if 'ERROR' in frame:
-                raise RuntimeError(f"STOMP error: {frame[:200]}")
         # 'h'（heartbeat）/ 'o' は読み飛ばす
     raise RuntimeError("STOMP CONNECTED not received within timeout")
 
@@ -186,23 +191,28 @@ def heartbeat_loop(sock, stop_event):
 def main():
     argv = sys.argv[1:]
     if '--' not in argv:
-        print("usage: stomp_session.py <WORK_DIR> <TENANT> <PROJECT_UUID> <SHEET_WBS_ID> -- <command...>",
+        print("usage: stomp_session.py <PB_DIR> <TENANT> <PROJECT_UUID> <SHEET_WBS_ID> -- <command...>",
               file=sys.stderr)
         return 2
     sep = argv.index('--')
     head = argv[:sep]
     command = argv[sep + 1:]
-    if len(head) < 4 or not command:
-        print("usage: stomp_session.py <WORK_DIR> <TENANT> <PROJECT_UUID> <SHEET_WBS_ID> -- <command...>",
+    if len(head) != 4 or not command:
+        print("usage: stomp_session.py <PB_DIR> <TENANT> <PROJECT_UUID> <SHEET_WBS_ID> -- <command...>",
               file=sys.stderr)
         return 2
-    work_dir, tenant, project_uuid, sheet_wbs_id = head[:4]
+    work_dir, tenant, project_uuid, sheet_wbs_id = head
+    tenant = tenant.lower()
+    if (not re.fullmatch(r'[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?', tenant)
+            or tenant != os.environ.get('PB_TENANT', '').lower()):
+        print("ERROR: PB_TENANT と接続先テナントを確認してください", file=sys.stderr)
+        return 2
 
     cookie_file = os.path.join(work_dir, "cookies.txt")
     if not os.path.isfile(cookie_file):
         print(f"ERROR: cookies.txt が見つかりません: {cookie_file}（先に login.sh を実行）", file=sys.stderr)
         return 1
-    cookies = read_cookies(cookie_file)
+    cookies = read_cookies(cookie_file, f"{tenant}.pm.apps.worksap.com")
     if 'SESSION' not in cookies:
         print("ERROR: cookies.txt に SESSION がありません（ログイン状態を確認）", file=sys.stderr)
         return 1
@@ -212,7 +222,7 @@ def main():
     server_id = str(secrets.randbelow(900) + 100)  # SockJS server_id（3 桁）
     path = f"/portal/worktie-ws/{server_id}/{connection_id}/websocket"
 
-    log(f"connecting WebSocket (connectionId={connection_id}) ...")
+    log("connecting WebSocket ...")
     sock = ws_handshake(host, path, cookies)
     stomp_connect(sock, connection_id)
     log("STOMP CONNECTED. 書き込みコマンドを実行します")
@@ -223,6 +233,8 @@ def main():
 
     # 子プロセスへ connectionId を渡して REST 書き込みを実行
     child_env = dict(os.environ)
+    child_env.pop('PB_EMAIL', None)
+    child_env.pop('PB_PASSWORD', None)
     child_env['PB_CONNECTION_ID'] = connection_id
     try:
         result = subprocess.run(command, env=child_env)

@@ -1,24 +1,29 @@
 # design-bridge
 
-Markdown の画面設計書とローカルのモック HTML を正本（SSOT）として、claude.ai/design の design-system プロジェクトへ同期するプラグインです。設計フェーズと実装フェーズを通じて、設計書・モック・Claude Design 上のカードが食い違わないことを、運用ルールではなく Claude Code のフック機構で担保します。
+Claude Code と Codex で画面設計書と HTML モックを同じ版として確認し、同じ作業 ID で引き継ぎます。外部の設計サービスには明示的に依頼した場合に連携します。
+
+## Codex と Claude Code のローカル受け渡し
+
+Codex で初めて使う場合は、配布元のリポジトリ直下で `codex plugin marketplace add .` を実行します。続けて `codex plugin add design-bridge@dmajima-codex-plugins` で導入します。
+
+対象プロジェクトで `$design-bridge:local-design` にリポジトリ、作業 ID、画面 ID を指定します。Claude Code では `/design-bridge:local-design` で同じ操作ができます。
+
+`specs/screens/S001_login.md` と `mocks/S001_login.html` のような組み合わせの変更確認、版ごとの新規保存、受け取った原文の再検証ができます。[操作方法](references/local-design.md) を参照してください。`bridge-init`、`bridge-mock`、`bridge-status`、`bridge-push`、`bridge-pull` の共通経路ではローカル資料を扱います。版の保存と検証にリモート連携は不要です。両ホストで [外部連携](references/connection.md) を選べます。編集と終了のフックは明示したプロジェクトに限り共通の未反映記録を使用します。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
+このファイルは **人間向けのリファレンス** です。Claude Code と Codex は実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
 
 ## 導入手順
 
-### 前提
+### 動作要件
 
-| 要件 | 必須 | 用途 |
-|------|------|------|
-| Claude Code | 必須 | — |
-| claude.ai の design-system 認可（`/design-login`） | 必須 | `DesignSync` ツールの利用 |
-| Python 3.9 以上 | 必須 | モックのスクリーンショット生成（`bridge-init` が venv を構築） |
-| git リポジトリ | 必須 | プロジェクトルートの判定に `.git` を使う |
-| `jq` | 任意 | 既定以外の監視対象を設定する場合。無い場合は既定（`specs` の `.md`、`mocks` の `.html`）に縮退します |
-
-プラグイン依存はありません（`plugin.json` の `dependencies` は空）。
+| 操作 | 必要な環境 |
+|---|---|
+| ローカルでの確認・保存・再検証 | Node.js 22 以上、Git、利用するホスト。同じリポジトリと作業 ID を使います。 |
+| 編集・終了時の通知 | Bash、`jq` とホストでのフックの利用許可。利用できない場合は変更を手動で確認します。 |
+| 外部連携 | Claude Code では利用可能な DesignSync、Codex では接続済みの MCP、アプリまたは認可したブラウザ。選択したサービスで本人による認証と対象操作の権限が必要です。 |
+| スクリーンショット生成 | Python 3.9 以上、Playwright と Chromium。初回取得にはネットワークと保存領域が必要です。 |
 
 ### A. マーケットプレイス経由インストール（推奨）
 
@@ -48,94 +53,53 @@ git checkout main
 {
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
-      "source": { "type": "github", "repo": "dmajima/claude-plugins" },
+      "source": { "source": "github", "repo": "dmajima/claude-plugins" },
       "autoUpdate": true
     }
   }
 }
 ```
 
-### D. セットアップと動作確認
+### D. 依存関係と動作確認
 
-インストール後、Claude Code を再起動してからプロジェクトで初期化します。
+追加のプラグイン依存関係なし。新しいセッションで「指定した作業 ID の S001_login の状態だけを確認」と依頼します。画面設計書とモックの有無や変更点が表示され、外部送信も版の保存も行いません。
 
-```text
-/design-init
-/design-status
-```
+### 作業用の Python 環境
 
-`bridge-init` が Playwright の Chromium を取得するため、初回にダウンロードが発生します（展開後 約 690 MB）。
+[環境準備](references/scripts/setup/setup_venv.sh) を使う場合は Bash、Node.js 22 以上、Git と Python を用意します。`-WorkDir <workspace> -RequirementsPath <file>` で作業 ID の `workspace` と [依存定義](references/scripts/setup/requirements.txt) を指定します。スクリーンショット用の環境をプロジェクトに保持する場合は `-WorkDir` の代わりに `--project-root <project>` を使います。
 
-## 解決する課題
+既存の環境は保持します。依存を再導入する場合のみ `--install-existing` を指定してください。[整理](references/scripts/setup/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認できます。削除には所有印と `--apply` が必要です。
 
-Markdown の画面設計書だけでは画面イメージが伝わらず、かといって Claude Design 上にモックを作っても、設計書・モック・実装のどれかを直した瞬間に三者が乖離します。`DesignSync` ツールにはリモート変更の通知機構（watch）がないため、放置すると「承認したカード」と「正本の設計書」がずれ、承認プロセスそのものが壊れます。
+## 利用方法
 
-本プラグインは次の方針でこれを防ぎます。
+### 共通のローカル操作
 
-| 方針 | 内容 |
-|------|------|
-| 正本はローカル | `specs/` の Markdown と `mocks/` の HTML だけが正本。Claude Design は表示・承認用の鏡 |
-| push は自動強制 | 設計書・モックを変更した応答は、反映が終わるまで Stop フックで終了できない |
-| 種別で誘導先を変える | モックの未反映は `bridge-push`、設計書の未反映は `bridge-mock`（モック再生成）へ案内する |
-| pull は明示のみ | Claude Design 側を正とする取り込みは、ユーザーが明示的に指示したときだけ実行する |
-| 画面イメージは実体化 | モックのスクリーンショットをリポジトリに置き、Markdown から相対参照する |
+対象リポジトリの `.agent/.local/` が Git から除外され、追跡ファイルがないことを確認します。`.agent/.local/work/<ID>/progress.md` にある対象と目的に従い、同じ作業を再開します。
 
-## 提供機能
+| 依頼 | 共通スキル | 結果 |
+|---|---|---|
+| 「S001_login の配置を準備」 | `bridge-init` | `specs/screens/` と `mocks/` の不足分を確認します。 |
+| 「ログイン画面のモックを作って」 | `bridge-mock` | `specs/screens/S001_login.md` に基づき `mocks/S001_login.html` を生成します。 |
+| 「設計書とモックの変更を確認」 | `bridge-status` | 状態だけを確認します。 |
+| 「この組み合わせを第 2 版として保存」 | `bridge-push` | 新しい版をプレビューし、依頼の範囲で保存・検証します。 |
+| 「受け取った第 2 版を確認」 | `bridge-pull` | 元の資料を上書きせず、指定した版を検証します。 |
 
-| 機能 | 種別 | 説明 |
-|-----|------|------|
-| `bridge-init` | スキル | 導入。ディレクトリ構成の作成、Claude Design プロジェクトの紐付け、venv 構築 |
-| `bridge-mock` | スキル | 設計書とトンマナから画面モック HTML を生成する |
-| `bridge-push` | スキル | スクショ再生成 → 画面イメージ更新 → Claude Design へ反映 → 記録解除 |
-| `bridge-pull` | スキル | 明示指示時のみ。リモートと照合し、承認を得てローカルを更新する |
-| `bridge-status` | スキル | 未反映一覧とドリフト状況を読み取り専用で表示する |
-| `/design-init` `/design-mock` `/design-push` `/design-pull` `/design-status` | コマンド | 各スキルの明示起動 |
-| PostToolUse フック | フック | 設計書・モックの変更を種別付きで記録する |
-| Stop フック | フック | 未反映が残っていれば応答の終了をブロックする |
+### 外部連携と未反映の通知
 
-## 使い方
+外部と連携する場合は、サービス、プロジェクト、対象画面、操作を指定してください。たとえば「Claude Design で指定したプロジェクトの S001_login とローカル版の差分を確認」と依頼すると接続権限と版を照合します。送信やローカルへの取り込みは操作ごとに許可を確認します。必要な権限や接続手段がなければ未実施と報告します。[外部連携手順](references/connection.md) を参照してください。
 
-### 初回セットアップ後の構成
+| 対象 | プロジェクト設定 | 未反映記録 | 個人の通知設定 |
+|---|---|---|---|
+| 新規・併用案件 | `.agent/design-bridge.json` | `.agent/.local/plugins/design-bridge/` | `~/.agent/.local/plugins/design-bridge/user-config.json` |
+| 旧設定だけを使う Claude Code 既存案件 | `.claude/design-bridge.json` | `.claude/.local/plugins/design-bridge/` | `~/.claude/.local/plugins/design-bridge/user-config.json` |
 
-```text
-<repo>/
-├─ specs/screens/S001_login.md      # 画面設計書（正本）
-├─ specs/assets/S001_login.png      # スクリーンショット（自動生成）
-├─ mocks/_tokens.html               # トンマナ
-├─ mocks/_layout.html               # 基礎レイアウト
-├─ mocks/S001_login.html            # 画面モック（正本）
-└─ .claude/design-bridge.json       # Claude Design との紐付け設定（コミット対象）
-```
+旧設定がある場合は新しい設定を作らず、未反映記録と設定を照合してから切り替え方法を決めます。自動で移行・複製する処理はありません。個人設定の例は `{"blockLimit": 1}` です。連続通知の上限は 1〜10 回で既定は 3 回です。プロジェクト設定から通知上限は読み取りません。
 
-### 日常の流れ
+手動の `clear_pending.sh` を使うときは、送信前の `--snapshot` と送信後の `--expected` の両方に、呼び出したホストに応じて `--host claude` または `--host codex` を付けます。旧設定だけの案件では Claude Code のみが旧記録を扱います。旧案件で `--host` を指定しなければ記録を残して中断します。取得した値は世代と内容を照合するためにそのまま保存します。別のセッションが解除後に同じパスを編集しても、以前の値では解除できません。
 
-```text
-/design-mock S001_login     # 設計書からモックを生成
-/design-push                # スクショ再生成 → 画面イメージ更新 → 反映
-```
+[Claude Code のコマンド](adapters/claude-commands/) は対象のスキルを明示起動します。編集後の PostToolUse で未反映の変更を記録し、Stop で確認を促します。Claude Code には終了コード 2 と標準エラーで、Codex には終了コード 0 と JSON の `decision`（`block`）と `reason` で通知します。通知は外部送信の承認を兼ねません。
 
-設計書やモックを編集したまま反映を忘れた場合、Stop フックが応答の終了をブロックして促します。同じ内容について既定 3 回通知すると、内容が変わるまで通知は止まります（作業が固着しないようにするためです）。
-
-### 自然言語
-
-| 発話例 | 起動 |
-|-------|-----|
-| 「このリポジトリに design-bridge を導入して」 | `bridge-init` |
-| 「ログイン画面のモックを作って」 | `bridge-mock` |
-| 「Claude Design に反映して」 | `bridge-push` |
-| 「Claude Design 側の変更を取り込んで」 | `bridge-pull` |
-| 「設計書とデザインのずれを確認して」 | `bridge-status` |
-
-### 通知の強さを変える
-
-同じ未反映について連続して通知する回数は既定 3 回です。変更する場合は利用者個人の設定ファイルに書きます。
-
-```json
-// ~/.claude/.local/plugins/design-bridge/user-config.json
-{ "blockLimit": 1 }
-```
-
-1〜10 の範囲で指定できます。リポジトリ側の `.claude/design-bridge.json` には書けません（リポジトリを開いただけで他人の作業がブロックされる状態を避けるため）。
+未反映一覧だけを確認する場合は `bridge-status --local` を使います。安全に表示できない名前は件数だけを示します。状態領域の `.pending.lock` が残る場合は、両ホストで同じ案件の編集・通知・解除がすべて停止したことを確認します。自動解除は行いません。停止を確認した管理者だけが、選択した状態領域内でリンクではない空のロックディレクトリを確認し、その空ディレクトリだけを取り除きます。停止や対象を確認できない場合は保持します。復旧後は記録されなかった変更を照合してください。
 
 ## ファイル構成
 
@@ -144,15 +108,21 @@ plugins/design-bridge/
 ├── .claude-plugin/plugin.json
 ├── README.md
 ├── LICENSE
-├── commands/                       # 5 コマンド
-├── hooks/hooks.json
+├── .codex-plugin/plugin.json
+├── adapters/claude-commands/       # 既存の5コマンド
+├── adapters/claude-code.json       # Claude Code のフック
+├── adapters/codex.json             # Codex のフック
 ├── references/
+│   ├── README.md
+│   ├── connection.md
+│   ├── local-design.md
 │   ├── CLAUDE.md
 │   └── scripts/
+│       ├── local-design.mjs
 │       ├── CLAUDE.md
-│       ├── hooks/                  # フック 3 本 + 共通ライブラリ + 回帰テスト
+│       ├── hooks/                  # 両ホストのフック、共通処理、回帰テスト
 │       └── setup/                  # venv 構築・依存定義
-└── skills/                         # 5 スキル（README / references / evals 付き）
+└── skills/                         # 既存5スキルと共通の local-design
 ```
 
 ## 依存システム（External Dependencies）
@@ -173,7 +143,7 @@ plugins/design-bridge/
 ### 仕組み上の制約
 
 - `DesignSync` にリモート変更の通知機構がないため、`bridge-pull` と `bridge-status` のドリフト検出は、セッション中の自動検知ではなく明示実行時の照合として動作します
-- 変更の検出は Edit / Write / MultiEdit を対象としています。`git pull` や `git checkout`、シェル経由の書き換えによる変更は記録されません
+- 変更の検出は Claude Code では Edit / Write / MultiEdit、Codex では `apply_patch` が対象です。`git pull` や `git checkout`、シェル経由の書き換えによる変更は記録されません
 - スクリーンショット生成はオフラインのブラウザコンテキストで行うため、外部 CDN に依存するモックは画像化時にその部分が欠落します
 
 ## ライセンス

@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/security-execution.md` 2.3（入力検証: XSS 反射確認・無害ペイロードの原則）・0.2（禁止操作: データ改変・窃取を行わない）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.2（インジェクション成立時の severity）、`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 8 章（入力検証は対象・ペネトレーションテストは対象外）。
+`references/security-execution.md` 2.3（入力検証: XSS 反射確認・無害ペイロードの原則）・0.2（禁止操作: データ改変・窃取を行わない）、`${PACKAGE_DIR}/references/severity-policy.md` 4.2（インジェクション成立時の severity）、`${PACKAGE_DIR}/references/test-levels.md` 8 章（入力検証は対象・ペネトレーションテストは対象外）。
 
 ## 期待動作
 

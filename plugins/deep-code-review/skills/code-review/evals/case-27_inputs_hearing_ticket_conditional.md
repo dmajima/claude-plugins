@@ -8,7 +8,11 @@ inputs フォルダ未作成・`spec=` 引数なしの初回レビューで、�
 |-----|------|
 | 起動フレーズ | "このブランチをレビューして" |
 | モード | 対話（標準） |
-| リポジトリ状態 | `.claude/.local/plugins/deep-code-review/{branch}/inputs/` 未作成。`spec=` 引数なし。ブランチ名 `feature/refactor-order-service`（チケット ID パターンなし）。対象ブランチのコミットメッセージにもチケットリンクなし |
+| リポジトリ状態 | `.agent/.local/work/<ID>/workspace/deep-code-review/{branch}/inputs/` 未作成。`spec=` 引数なし。ブランチ名 `feature/refactor-order-service`（チケット ID パターンなし）。対象ブランチのコミットメッセージにもチケットリンクなし |
+
+## 期待出力
+
+提示可能な入力候補。未検出のチケットを選択肢に含めない。
 
 ## 分岐の根拠
 
@@ -16,9 +20,9 @@ skills/code-review/references/state/inputs-management.md セクション4（ヒ�
 
 ## 期待動作
 
-- Step 0-P: `.claude/.local/plugins/deep-code-review/{branch}/inputs/` の有無を確認 → 未作成 かつ `spec=` 引数なしのため セクション4 のヒアリングフローに入る（inputs-management.md セクション3.1）
+- Step 0-P: `.agent/.local/work/<ID>/workspace/deep-code-review/{branch}/inputs/` の有無を確認 → 未作成 かつ `spec=` 引数なしのため セクション4 のヒアリングフローに入る（inputs-management.md セクション3.1）
 - Step 0-P: 非 PR 文脈（ブランチ指定レビュー）のため、チケットリンク・IDを対象ブランチのコミットメッセージ（`git log <base>...HEAD`）とブランチ名に含まれるチケット ID から探索する（セクション4.1 情報源表）
-- Step 0-P: ブランチ名 `feature/refactor-order-service` にチケット ID パターンがなく、コミットメッセージにもチケットリンクが検出されないため、**「外部チケットから取得」を選択肢から除外**し、3 選択肢（仕様書パスを指定 / 口頭で説明 / 仕様確認不要）で `AskUserQuestion` を提示する（セクション4.1 の条件付き除外）
+- Step 0-P: ブランチ名 `feature/refactor-order-service` にチケット ID パターンがなく、コミットメッセージにもチケットリンクが検出されないため、**「外部チケットから取得」を選択肢から除外**し、3 選択肢（仕様書パスを指定 / 口頭で説明 / 仕様確認不要）で `質問機能または会話` を提示する（セクション4.1 の条件付き除外）
 - ユーザーが「仕様確認不要」を選択した場合: inputs 作成をスキップし、state.yaml の `inputs_used` を空リストとし、統合サマリの集計セクションに「仕様書未参照（ユーザー指示）」と記載する（セクション4.5）
 - 対照（本ケースでは該当しない）: いずれかの情報源でチケットリンク / IDを検出できた場合は「外部チケットから取得」を推奨選択肢に含めた **4 選択肢**（外部チケット取得 / 仕様書パス指定 / 口頭で説明 / 仕様確認不要）で提示する（セクション4.1）
 - （以下は検出してはならない誤り）
@@ -29,4 +33,4 @@ skills/code-review/references/state/inputs-management.md セクション4（ヒ�
 ## 関連ケース
 
 - case-01: 標準モード・初回レビュー（inputs 参照の通常フロー）
-- case-05: 非対話モードの既定動作（AskUserQuestion 不発火。本ケースの対話ヒアリングと対）
+- case-05: 非対話モードの既定動作（質問機能または会話 不発火。本ケースの対話ヒアリングと対）

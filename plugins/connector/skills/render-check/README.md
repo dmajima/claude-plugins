@@ -2,9 +2,11 @@
 
 外部サービス（Backlog / Azure DevOps）へ投稿する本文が、投稿先のレンダリング方式で意図どおり表示されるかを **投稿前に** 検証するスキルです。記法不一致・意図しない自動リンクやメンション・構造崩れ・機密情報・サイズ超過を検出し、プレビューと修正案を提示します。
 
+Claude Code では `/connector:render-check`、Codex では `$connector:render-check` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -16,9 +18,11 @@
 
 ## 導入手順
 
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - connector プラグインがインストール済み
 
 ## 使い方
@@ -27,7 +31,7 @@
 
 ### 1. backlog / azure スキルからの自動ゲート（主用途）
 
-`backlog` / `azure` スキルがコメント投稿・本文更新などの **書き込み操作を行う直前に、必須ゲートとして自動で本スキルを呼び出します**。ユーザーが明示的に起動する必要はありません。Backlog の記法設定（`textFormattingRule`）は呼び出し元が API で判定した値を引き継ぎます。
+`backlog` / `azure` スキルが対象のコメント投稿・本文更新を行う **直前に、必須ゲートとして自動で本スキルを呼び出します**。ユーザーが明示的に起動する必要はありません。Backlog の記法設定（`textFormattingRule`）は呼び出し元が API で判定した値を引き継ぎます。
 
 ### 2. 単体起動（トリガーフレーズ例）
 
@@ -37,7 +41,7 @@
 - 「投稿前にレンダリング確認して」
 - 「この本文 TFS でどう見える？」
 
-単体起動でターゲット記法が不明な場合（特に Backlog の記法設定が分からない場合）は、推測せず AskUserQuestion で確認してからチェックを実行します。
+単体起動でターゲット記法が不明な場合（特に Backlog の記法設定が分からない場合）は、推測せず 選択 UI または会話で確認してからチェックを実行します。
 
 ## 動作例（FAIL → 修正 → PASS）
 
@@ -92,28 +96,21 @@ System.out.println("done");
 
 | スキル | 関係 |
 |-------|------|
-| `backlog` | 呼び出し元。Backlog への書き込み前に本スキルを必須ゲートとして実行する |
-| `azure` | 呼び出し元。Azure DevOps への書き込み前に本スキルを必須ゲートとして実行する |
+| `backlog` | 呼び出し元。Backlog で対象本文の投稿・更新前に本スキルを必須ゲートとして実行する |
+| `azure` | 呼び出し元。Azure DevOps で対象本文の投稿・更新前に本スキルを必須ゲートとして実行する |
 | credentials-manager プラグイン | 責務外の認証情報管理を担当する（オプション。本スキル自体は認証情報を使用しない） |
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 skills/render-check/
-├── SKILL.md                                  # スキル定義（Claude が実行時に読み込む）
-├── README.md                                 # 本ファイル（人間向け・Claude 動作では不使用）
+├── SKILL.md                                  # スキル定義（担当エージェントが実行時に読み込む）
+├── README.md                                 # 本ファイル（人間向け・両ホストとも実行時は不参照）
 ├── references/
 │   └── check-procedures.md                   # 5 カテゴリ検査の適用手順（前処理・判定・結果組み立て）
-└── evals/
-    ├── README.md                             # ケース一覧と実行確認方法
-    ├── case-01_backlog_notation_fail.md      # NOTATION FAIL → 修正採用 → 再チェック PASS
-    ├── case-02_autolink_warn.md              # AUTOLINK WARN → このまま投稿
-    ├── case-03_pass.md                       # 5 カテゴリ全 PASS
-    ├── case-04_secret_fail.md                # SECRET FAIL → マスク報告 → 投稿中止
-    ├── case-05_standalone_target_unknown.md  # 単体起動・ターゲット確認が先行
-    ├── case-06_structure_fail.md             # フェンス未クローズを前処理で STRUCTURE FAIL
-    ├── case-07_warn_user_fixes.md            # AUTOLINK WARN → 修正する → 再チェック PASS
-    └── demo.sh                               # 構造検証スクリプト（読み取り専用）
+└── evals/                                    # 動作例と期待結果、demo.sh
 ```
 
 検出パターンの定義本体はプラグイン共通の `../../references/rendering/` 配下（backlog-notation.md / backlog-markdown.md / azure-devops-markdown.md）にあります。

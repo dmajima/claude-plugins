@@ -1,35 +1,33 @@
-# Evals: cleanup-workspace
+# cleanup-workspace の検証
 
-このディレクトリは `cleanup-workspace` スキルの動作分岐の期待挙動を例示する。
+Claude Code と Codex の共通スキルを隔離したサンプルプロジェクトとダミーの進捗だけで確認する。実案件、利用者設定、実認証情報、旧スクリプトには触れない。
+
+対象は [共通の整理手順](../../../references/cleanup-preview.md) の Node.js スクリプト。CLI の各例では `--root` にサンプルプロジェクトの絶対パスを指定する。成功時は `dryRun: true`、失敗時は候補出力なし、全ケースでファイル一覧・内容・更新時刻が不変であることを確認する。
 
 ## ケース一覧
 
-| ケース | 内容 | 主な分岐根拠 |
-|-------|-----|-------------|
-| case-01 | ドライランで候補表示のみ | `--dry-run` 指定 |
-| case-02 | 対話モードで削除承認 | 既定モード + AskUserQuestion で「削除する」選択 |
-| case-03 | 対話モードでキャンセル | 既定モード + AskUserQuestion で「キャンセル」選択 |
-| case-04 | 非対話モードで自動削除 | `--yes` / `--non-interactive` 指定 |
-| case-05 | スコープ別（global のみ） | `--scope global` 指定 |
-| case-06 | keep-recent で最新 N 件保持 | `--keep-recent 3` 指定 |
-| case-07 | 削除対象 0 件 | 全セッションが閾値内・新しい |
-| case-08 | バリデーション失敗（不正パス検出） | 不正な名前のディレクトリが混在 |
-| case-09 | 進行中セッション保護 | `progress.md` の mtime が 5 分以内 |
-| case-10 | `--include-tmp` で tmp 追加削除 | `--include-tmp` 指定 |
-| case-11 | `--dry-run` と `--yes` 同時指定（dry-run 優先） | 両フラグ同時指定 |
-| case-12 | シンボリックリンク検出時のスキップ | `$item.LinkType` 非 `$null` |
-| case-13 | 閾値設定の表示（`/cleanup-config`） | 引数なし or `--show` |
-| case-14 | 閾値設定の変更（`/cleanup-config --set-days N` 等） | `--set-*` フラグ指定 |
-| case-15 | progress.md 不在時のフォールバック atime | `progress.md` の有無で atime 解決経路が分岐 |
-| case-16 | `/cleanup-config` 対話モード（引数なし・4 質問同時発火） | `$ARGUMENTS` が空 → AskUserQuestion 1 回で 4 質問同時 |
-| case-17 | --scope project（プロジェクトのみ・非リポジトリ環境フォールバック含む） | `--scope project` 指定 |
-| case-18 | --scope both で global/project が同一パスを指す重複排除 | procedures.md 1.1 同一パス重複除外 |
-| case-19 | 削除途中の権限エラー / ロック発生時の続行 | safety.md 節 6 失敗時の続行（1 件失敗で残りは続行） |
-
-## 実行確認方法
-
-各ケースの「入力」セクションのフレーズで Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。実機検証時は `--dry-run` を必ず併用して安全に確認する。
-
-## ケース追加ルール
-
-新しい分岐ロジック（新引数・新安全装置・新エラー系等）を追加した時は、対応するケースファイルを必ず追加する。各ケースは「入力 / 期待動作 / 期待出力 / 分岐の根拠 / 関連ケース」の構造で記述する。
+| ケース | 検証内容 |
+|---|---|
+| [case-01](case-01_dry_run.md) | ドライランで候補表示 |
+| [case-02](case-02_interactive_approve.md) | 削除の明示承認 |
+| [case-03](case-03_interactive_cancel.md) | 確認の取り消し |
+| [case-04](case-04_non_interactive.md) | 自動削除の拒否 |
+| [case-05](case-05_scope_global.md) | ホーム探索の拒否 |
+| [case-06](case-06_keep_recent.md) | 追加保持件数 |
+| [case-07](case-07_no_candidates.md) | 作業領域なし |
+| [case-08](case-08_validation_fail.md) | 不正な名前と数値 |
+| [case-09](case-09_active_session.md) | 直近の更新と進行中 |
+| [case-10](case-10_include_tmp.md) | 一時ファイル探索の拒否 |
+| [case-11](case-11_dry_run_overrides_yes.md) | フラグ混在の拒否 |
+| [case-12](case-12_symlink_skipped.md) | リンク・ジャンクション |
+| [case-13](case-13_config_show.md) | 旧設定の読み取り拒否 |
+| [case-14](case-14_config_set.md) | 設定保存の拒否 |
+| [case-15](case-15_progress_md_fallback.md) | 進捗が欠落・不明 |
+| [case-16](case-16_config_interactive_mode.md) | 対話での条件指定 |
+| [case-17](case-17_scope_project.md) | 対象プロジェクトの明示 |
+| [case-18](case-18_scope_both_dedup.md) | 複数スコープの拒否 |
+| [case-19](case-19_partial_delete_failure.md) | 一部の進捗が不正 |
+| [case-20](case-20_shared_preview.md) | 共通作業領域の整理候補 |
+| [case-21_config_stale.md](case-21_config_stale.md) | 整理設定の競合 |
+| [case-22_config_apply.md](case-22_config_apply.md) | 整理の閾値だけ変更 |
+| [case-23_unsafe_workspace.md](case-23_unsafe_workspace.md) | 作業領域の実体が不正 |

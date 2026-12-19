@@ -13,6 +13,7 @@
 | case-05 | `--non-interactive` モード（質問なしで生成） | `--non-interactive` フラグ |
 | case-06 | 非対話モード + 命名衝突の fail-closed | `--non-interactive` + 同名既存 |
 | case-07 | argument-hint 必須化（ADR-023） | 引数受取コマンドの frontmatter 検証 |
+| [case-08_invalid_mode.md](case-08_invalid_mode.md) | 名前付きモードの引数不正 | 対応するモードを共通スキルから解決し、未定義の引数は処理前に拒否する。 |
 
 ## ケース追加ルール
 

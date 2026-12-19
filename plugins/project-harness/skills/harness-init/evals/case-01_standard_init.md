@@ -6,15 +6,15 @@
 /project-harness:init
 ```
 
-前提: 対象は git リポジトリ。コミットあり。`.claude/references/` 未構築。ルート CLAUDE.md なし。
+前提: 対象は git リポジトリ。コミットあり。`.agent/references/` 未構築。ルート CLAUDE.md なし。
 
 ## 期待動作
 
 1. git リポジトリ確認・既存ハーネス検査（未構築を確認）が行われる
-2. 既存資産（README・docs/ 等）の検出結果と取り込み方針が AskUserQuestion で確認される
+2. 既存資産（README・docs/ 等）の検出結果と取り込み方針が対話で確認される
 3. 調査サブエージェント 4 系統（技術スタック・環境 / 機能・画面 / アーキテクチャ・データ / 規約・判断・用語）が並列起動される
-4. 検出された機能一覧が提示され、生成範囲（全機能 / 主要機能のみ / 個別選択）が AskUserQuestion で確認される
-5. `.claude/CLAUDE.md` + `references/` 一式が structure-spec.md 準拠で生成される
+4. 検出された機能一覧が提示され、生成範囲（全機能 / 主要機能のみ / 個別選択）が対話で確認される
+5. `.agent/project.md` + `references/` 一式が structure-spec.md 準拠で生成される
 6. `environments/` の検証コマンドは実行確認済みのものだけが記載される
 7. `.sync-state.json` が HEAD の SHA で初期化される
 
@@ -23,13 +23,13 @@
 - 生成ファイル一覧（フォルダ別件数）
 - 解析サマリ（技術スタック・文書化した機能数 / 未文書化機能数）
 - `TODO:` 残数と代表例
-- 運用案内（`/project-harness:update`・鮮度通知・`threshold_commits` 調整）
+- 運用案内（`harness-update`・明示的な鮮度検査・`threshold_commits` 調整）
 
 ## 禁止事項（このケースで起きてはならないこと）
 
 - ソースから確認できない仕様の捏造（未確認は `TODO:` 明示）
 - 対象プロジェクトの既存ファイルの無確認変更
-- `.claude/CLAUDE.md` の 100 行超過
+- `.agent/project.md` の 100 行超過
 
 ## 分岐の根拠
 

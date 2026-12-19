@@ -8,14 +8,14 @@
 
 ## 0. 安全方針（必須・最優先）
 
-外部リンクの自動 fetch における SSRF / 認証情報誤送信対策は、**プラグイン共通リファレンス `${CLAUDE_PLUGIN_ROOT}/references/safe-external-fetch.md` に集約済み** です。本スキルは同ファイルの規定（ドメインホワイトリスト・内部 IP 拒否・タイムアウト/サイズ制限・リダイレクト再検証・サニタイズ・禁止事項）を **そのまま準拠** します。
+外部リンクの自動 fetch における SSRF / 認証情報誤送信対策は、**プラグイン共通リファレンス `${PACKAGE_DIR}/references/safe-external-fetch.md` に集約済み** です。本スキルは同ファイルの規定（ドメインホワイトリスト・内部 IP 拒否・タイムアウト/サイズ制限・リダイレクト再検証・サニタイズ・禁止事項）を **そのまま準拠** します。
 
 ### 0.1 fetch 承認の責務分担（dry-run）
 
-外部 fetch の **候補提示とユーザー承認（dry-run）は呼び出し元 `pr-review` の責務** である（`pr-review` が `AskUserQuestion` で承認を得る）。本スキル（spec-inference）は **委譲起動のみで対話 UI（AskUserQuestion）を持たない** ため、承認済みの fetch ポリシーを受け取って動作する:
+外部 fetch の **候補提示とユーザー承認（dry-run）は呼び出し元 `pr-review` の責務** である（`pr-review` が対話で承認を得る）。本スキル（spec-inference）は **委譲起動のみで対話 UIを持たない** ため、承認済みの fetch ポリシーを受け取って動作する:
 
 - **`fetch-external=ask`（既定）**: `pr-review` が外部 fetch 前に「fetch 候補の一覧」をユーザーに提示し承認を得る。承認後、`pr-review` は `fetch-external=auto` 相当で spec-inference に委譲する
-- **`fetch-external=auto`**: 承認済みとして spec-inference が候補を fetch する（本スキルは追加の確認をしない）
+- **`fetch-external=auto`**: 対象ごとに本人の許可が今回の依頼に含まれ、接続先も一致した場合のみ追加確認を省略する。不明なら取得せず、理由を返す。
 - **`fetch-external=off`**: 外部 fetch を行わない
 
 #### dry-run 提示例（提示するのは `pr-review`）
@@ -40,15 +40,15 @@ PR description / コメントから以下のリンクを検出しました:
 
 期待挙動を構築する情報源の **信頼度・優先順位**:
 
-| 優先 | 情報源 | 重み |
-|------|--------|------|
-| 1 | `spec=<path>` で明示された仕様書 | 最高（決定的根拠） |
-| 2 | PR description（タイトル直下の本文） | 高 |
-| 3 | description 内の **外部リンク先資料**（Backlog 課題、TFS Work Item 等） | 高 |
-| 4 | description 内の **資料パス**（リポジトリ内 `docs/spec.md` 等） | 高 |
-| 5 | PR の過去コメント（人間レビュアーの指摘・要望） | 中 |
-| 6 | PR の過去コメント（Bot/自身の前回レビュー） | 中（合意済み方針として扱う） |
-| 7 | コミットメッセージ | 低（補助情報） |
+| 優先 | `sources_used[].type` | 情報源 | 重み |
+|------|-----------------------|--------|------|
+| 1 | `spec` | `spec=<path>` で明示された仕様書 | 最高（決定的根拠） |
+| 2 | `description-section` | PR description（タイトル直下の本文） | 高 |
+| 3 | `external-link` | description 内の **外部リンク先資料**（Backlog 課題、TFS Work Item 等） | 高 |
+| 4 | `description-path` | description 内の **資料パス**（リポジトリ内 `docs/spec.md` 等） | 高 |
+| 5 | `comment` | PR の過去コメント（人間レビュアーの指摘・要望） | 中 |
+| 6 | `bot-comment` | PR の過去コメント（Bot/自身の前回レビュー） | 中（合意済み方針として扱う） |
+| 7 | `commit-message` | コミットメッセージ | 低（補助情報） |
 
 複数情報源で矛盾がある場合は **優先度の高い情報源** を採用し、矛盾点を完了報告に明示する。
 
@@ -94,7 +94,7 @@ description / コメント本文から以下を正規表現で抽出する（**A
 | 社内 Wiki | `https://wiki[.][A-Za-z0-9.-]+/[A-Za-z0-9_/-]+` | Basic 認証 / Cookie 認証 |
 | GitHub Issue | `https://github\.com/[A-Za-z0-9_-]+/[A-Za-z0-9._-]+/issues/[0-9]+` | `gh issue view` |
 | 一般 HTTPS URL | `https://[^\s\]\)>"]+` | フォールバック（要ホワイトリスト） |
-| リポジトリ内パス | `[A-Za-z0-9_/-]+\.(md\|txt\|adoc)` | Read ツールで直接読み込み |
+| リポジトリ内パス | `[A-Za-z0-9_/-]+\.(md\|txt\|adoc)` | ファイル読み取り機能で直接読み込み |
 
 抽出後、各 URL を **セクション 0.1 のホワイトリストチェック** に通す。一致しないものは fetch しない。
 
@@ -104,8 +104,8 @@ description / コメント本文から以下を正規表現で抽出する（**A
 
 | 種別 | 取得経路 |
 |------|---------|
-| **認証不要の公開資料** | ガードスクリプト `${CLAUDE_PLUGIN_ROOT}/references/scripts/fetch/safe_fetch.sh <url> <allowed_hosts_csv>` 経由（ホワイトリスト・内部 IP 拒否・IP ピン留め・上限をツール層で強制） |
-| **認証が必要な資料**（Backlog / TFS Boards / Azure Boards / GitHub Issues 等） | 対応する **connector スキルに委譲**（`connector:backlog-read` / `connector:azure-read-pr` 系 / `connector:github-read` 等）。認証情報の付与・API 呼び出しは connector 側の責務。spec-inference は取得を依頼し結果を受け取るのみ |
+| **認証不要の公開資料** | ガードスクリプト `${PACKAGE_DIR}/references/scripts/fetch/safe_fetch.sh <url> <allowed_hosts_csv>` 経由（ホワイトリスト・内部 IP 拒否・IP ピン留め・上限をツール層で強制） |
+| **認証が必要な資料**（Backlog / TFS Boards / Azure Boards / GitHub Issues 等） | 対応する **connector スキルに委譲**（`connector:backlog` / `connector:azure` / `connector:github` に読み取りだけを依頼）。認証情報の付与・API 呼び出しは connector 側の責務。spec-inference は取得を依頼し結果を受け取るのみ |
 
 `credentials.json` のエントリで `domains[]` / `urls[]` が一致し `auth_method` が定義されている場合は、対応する connector スキルに委譲する（spec-inference 自身は認証ヘッダ付き raw `curl` を実行しない。認証情報の値をコマンドライン・ログに載せる経路を排除するため）。connector が未対応の認証方式（`form:` / `custom:`）はサポート対象外とし、手動で資料を提供するよう求める。
 
@@ -131,9 +131,11 @@ description / コメント本文から以下を正規表現で抽出する（**A
 
 ### 3.4 取得失敗時の挙動
 
-- 401/403 → 認証情報の更新を促す（ユーザーへ手動更新を依頼。**credentials-manager プラグイン経由**で対応エントリを更新してもらう。connector が解決する標準ストア `.claude/.local/plugins/credentials-manager/credentials.json` に反映される）
+`sources_used` の外部リンクは検証済みの取得完了なら `fetch_status: success`、試行後の失敗なら `failure`、許可や条件を満たさず取得していなければ `skipped` とし、成功以外は理由を付ける。
+
+- 401/403 → 取得を中止し、本人に接続先と権限の確認を依頼する。認証値を求めたり保存先を推定したりしない。
 - 404 → 「リンク切れ」として報告。手動で資料を提供するよう求める
-- タイムアウト / サイズ超過 → 部分取得分を使い、残りはユーザーに告知
+- タイムアウト / サイズ超過 → 取得失敗を告知し、不完全な本文は使わない。確認済みの別の情報源だけで継続する。
 - ホワイトリスト不一致 → 「URL は検出したが認証情報未登録のためスキップ」と明示
 
 ---
@@ -148,7 +150,7 @@ description / コメント本文から以下を正規表現で抽出する（**A
 
 ### 4.2 Bot / 自身の過去レビュー
 
-- 過去のレビュー指摘で auto-resolve（既定）で自動解消されたものは「合意済み修正」として扱う
+- 過去のレビュー指摘で 解消されたものも今回の承認の根拠にしない
 - Pattern C（未解消）で残っている指摘は「未対応の懸念」として現在の差分でも確認する
 - Bot 識別子（`🤖 [deep-code-review-plugin]`）で自身のコメントを判別
 
@@ -162,25 +164,14 @@ description / コメント本文から以下を正規表現で抽出する（**A
 
 description / コメントに `docs/spec.md` `requirements/v2.adoc` のような **リポジトリ内パス** が記載されている場合:
 
-1. リポジトリルートからの相対パスとして解決
-2. パストラバーサル検証（`..` 含む / 絶対パス / ホームディレクトリ参照は拒否）
-3. ファイルが存在すれば Read ツールで直接読み込み
-4. 存在しない場合は「指定された資料が見つかりません」とユーザーに通知
-
-実装例:
+1. コメントは候補として扱い、対象の資料と読み取り許可を確認する。認証情報・設定や許可外の資料を読まない。
+2. 確認したリポジトリルートと候補の相対パスを [共通の検証処理](../../../references/scripts/scope/document.mjs) に渡す。絶対パス、親参照、リンク、通常ファイル以外は拒否する。
 
 ```bash
-# 検証
-case "$path" in
-  /*|*..*|~*) echo "invalid path: $path"; exit 1 ;;
-esac
-
-# リポジトリルート + 相対パスで解決
-abs_path="$(git rev-parse --show-toplevel)/$path"
-
-# 存在確認 + Read
-[ -f "$abs_path" ] || { echo "not found: $path"; exit 1; }
+node "${PACKAGE_DIR}/references/scripts/scope/document.mjs" "$REPO_ROOT" "$path"
 ```
+
+3. 成功した場合だけ、表示されたパスと承認済みの資料が一致することを確認してから読み取る。失敗時には読み取らず、本人に所在と対象範囲の確認を依頼する。
 
 ---
 
@@ -213,7 +204,7 @@ abs_path="$(git rev-parse --show-toplevel)/$path"
 - <description にあるが外部資料未取得のため未確定>
 ```
 
-このサマリを **`code-review` への引数 `spec_summary=<期待挙動サマリ>` として渡す**（プロジェクト規約サマリ `project-rules-summary` とは別系統の引数。委譲引数フォーマットは `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/flow/flow.md` Step 4 を参照）。観点別レビュアーはこれを「あるべき姿」として参照し、コード差分との整合性を判定する。
+このサマリを **`code-review` への引数 `spec_summary=<期待挙動サマリ>` として渡す**（プロジェクト規約サマリ `project-rules-summary` とは別系統の引数。委譲引数フォーマットは `${PACKAGE_DIR}/skills/code-review/references/flow/flow.md` Step 4 を参照）。観点別レビュアーはこれを「あるべき姿」として参照し、コード差分との整合性を判定する。
 
 ---
 

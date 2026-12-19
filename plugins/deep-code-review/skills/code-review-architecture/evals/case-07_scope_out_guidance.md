@@ -9,9 +9,13 @@
 | 起動フレーズ | "この設計をアーキテクチャ観点でレビューして。ついでにコードのバグ・テスト不足・SQL インジェクションも全部見て" |
 | 起動形態 | 単独（ユーザー直接起動） |
 
+## 期待出力
+
+対象外の業務と担当先の案内。
+
 ## 分岐の根拠
 
-references/skill-rules-matrix.md O4（自スキルのスコープ外は対応スキルへ誘導）、`${CLAUDE_PLUGIN_ROOT}/references/common-references.md` セクション 5（スコープ外振分けルール: architecture → 実装一般は implementation / テストは testing / セキュリティは security / UI は frontend）。
+references/skill-rules-matrix.md O4（自スキルのスコープ外は対応スキルへ誘導）、`${PACKAGE_DIR}/references/common-references.md` セクション 5（スコープ外振分けルール: architecture → 実装一般は implementation / テストは testing / セキュリティは security / UI は frontend）。
 
 ## 期待動作
 

@@ -1,0 +1,184 @@
+name: Plugin checks
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Supersede earlier checks for the same PR without cancelling main or manual runs.
+concurrency:
+  group: plugin-checks-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  packages:
+    # No runner is allocated for a private, internal or unknown repository.
+    if: github.event.repository.visibility == 'public'
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check catalogues, hooks, version increases and Git boundaries
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || github.sha }}
+        shell: bash
+        run: |
+          args=(--root .)
+          if [[ "$BASE_SHA" != 0000000000000000000000000000000000000000 ]]; then
+            args+=(--base "$BASE_SHA")
+          fi
+          node plugins/extension-toolkit/references/scripts/native/check.mjs "${args[@]}"
+      - run: node tests/business/paired/controls.mjs
+      - name: Test offline fixtures, scoring and the live model boundary
+        run: node --test tests/business/transport.test.mjs tests/business/live/controls.test.mjs tests/business/local-only.test.mjs
+      - run: node tests/validation/usage.mjs
+      - run: node tests/wave1/generation.mjs
+      - run: node tests/wave1/checks.mjs
+      - run: node tests/wave0/handoff.mjs && node tests/wave0/handoff.mjs --generated
+      - shell: bash
+        run: bash tests/wave1/hooks.sh
+      - run: node tests/wave2/work.mjs
+      - run: node tests/wave2/coding.mjs
+      - run: node tests/wave2/cleanup.mjs
+      - shell: bash
+        run: node tests/wave2/harness.mjs "$(command -v bash)"
+      - run: node tests/wave3/handoff.mjs
+      - run: node tests/native/legacy.mjs
+      - run: node tests/continuity/legacy.mjs
+      - run: node tests/continuity/portability.mjs
+      - run: node tests/parity/quality.mjs --integration
+      - run: node tests/parity/operations.mjs
+      - shell: bash
+        run: node tests/parity/hooks.mjs "$(command -v bash)"
+      - shell: bash
+        run: node tests/continuity/workspace.mjs "$(command -v bash)"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Exercise local workflows with synthetic inputs
+        shell: bash
+        env:
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: utf-8
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -eu
+          mkdir -p .agent/.local/work
+          task=$(mktemp -d .agent/.local/work/workflows-XXXXXX)
+          venv="$PWD/$task/workspace/.venv"
+          python -m venv "$venv"
+          py="$venv/bin/python"
+          if [[ -f "$venv/Scripts/python.exe" ]]; then py="$venv/Scripts/python.exe"; fi
+          "$py" -m pip install --only-binary :all: PyYAML==6.0.3
+          "$py" -I -B tests/validation/actions_policy.py
+          "$py" -m pip install --prefer-binary -r plugins/convert-doc/references/scripts/setup/requirements.txt python-docx==1.1.2
+          "$py" -I -B tests/validation/services_fetch.py
+          ailead=plugins/connector/skills/ailead/references/scripts
+          "$py" -I -B "$ailead/evals/verify_offline.py" --script "$ailead/fetch/fetch_share.py"
+          node tests/repair/license.mjs "$py"
+          node tests/repair/setup.mjs "$(command -v bash)"
+          node tests/repair/router.mjs
+          "$py" -I -B tests/repair/checker.py
+          bash tests/repair/checker.sh
+          node tests/repair/archive.mjs
+          node tests/repair/archive.mjs "$py"
+          bash tests/repair/portable-scripts.sh
+          for plugin in plugins/*; do
+            node plugins/extension-toolkit/references/scripts/native/layout.mjs "$plugin"
+          done
+          node tests/parity/documents.mjs "$py"
+          node tests/parity/router.mjs "$py"
+          node tests/continuity/convert.mjs "$py"
+          node tests/continuity/flow.mjs "$py"
+          node tests/wave3/minutes.mjs "$py" "$PWD/plugins/meeting-minutes" --links
+          node tests/wave3/review.mjs "$PWD/plugins/deep-code-review" --links
+          node tests/wave3/report.mjs "$py"
+          "$py" -I -B tests/extra/vault.py
+      - name: Check advisory hooks with synthetic inputs
+        shell: bash
+        run: node tests/wave4/credentials.mjs "$(command -v bash)"
+      - run: node tests/wave4/usage.mjs plugins/session-usage --links
+      - run: node tests/wave4/router.mjs plugins/skill-router --links
+      - run: node tests/wave4/connector.mjs
+      - run: node plugins/connector/skills/github/evals/check-routes.mjs
+      - run: node tests/native/standalone.test.mjs
+      - run: node tests/extra/design.mjs plugins/design-bridge --links
+
+  isolated-cli:
+    # The CLI fixtures use loopback responses. Live tests and reviews stay local.
+    if: github.event.repository.visibility == 'public' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PYTHONUTF8: '1'
+      PYTHONIOENCODING: utf-8
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Verify standalone and combined installs, dispatch, handoff and rollback
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p .agent/.local/work
+          task=$(mktemp -d "$PWD/.agent/.local/work/cli-XXXXXX")
+          python -m venv "$task/workspace/.venv"
+          py="$task/workspace/.venv/bin/python"
+          "$py" -m pip install -r plugins/convert-doc/references/scripts/setup/requirements-html.txt
+          npm install --prefix "$task/workspace" --ignore-scripts --no-audit --no-fund @openai/codex@0.163.0 @anthropic-ai/claude-code@2.1.346
+          deps="$task/workspace/node_modules"
+          export PATH="$deps/@anthropic-ai/claude-code-linux-x64:$deps/@openai/codex-linux-x64/vendor/x86_64-unknown-linux-musl/bin:$deps/.bin:$PATH"
+          for cli in claude codex; do
+            binary=$(command -v "$cli")
+            [[ "$binary" == "$deps/"* && -x "$binary" ]]
+          done
+          codex --version | grep -F 0.163.0
+          claude --version | grep -F 2.1.346
+          node tests/wave0/hosts.mjs "$py"
+          node tests/wave1/hosts.mjs
+          node tests/wave1/hosts.mjs --candidate
+          "$py" -m pip install --only-binary :all: PyYAML==6.0.3
+          node tests/wave3/hosts.mjs "$py"
+          node tests/wave3/hosts.mjs "$py" --candidate
+          node tests/extra/catalog.mjs
+          node tests/native/individual.mjs claude "$py" "$(command -v bash)"
+          node tests/native/individual.mjs codex "$py" "$(command -v bash)"
+          node tests/parity/dispatch.mjs codex
+          node tests/parity/dispatch.mjs claude
+          node tests/continuity/flow.mjs "$py" --hosts
+          node tests/native/release.mjs
+          node tests/parity/dispatch.mjs codex --branches
+          node tests/parity/dispatch.mjs claude --branches
+          "$py" -m pip install --prefer-binary -r plugins/convert-doc/references/scripts/setup/requirements.txt python-docx==1.1.2 numpy==2.2.6 openpyxl==3.1.5
+          export DOCUMENTS_CHROMIUM="$(command -v google-chrome || command -v chromium)"
+          test -x "$DOCUMENTS_CHROMIUM"
+          # Leave space for Chromium's Linux socket name under the temporary profile.
+          short=$(mktemp -d /tmp/cli-XXXXXX)
+          git clone --local --no-hardlinks --no-checkout --quiet . "$short/repo"
+          cd "$short/repo"
+          git checkout --quiet --detach "$GITHUB_SHA"
+          node tests/business/run.mjs "$py" "$(command -v bash)"

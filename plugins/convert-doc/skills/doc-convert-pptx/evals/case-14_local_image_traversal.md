@@ -14,7 +14,7 @@
 
 ## 期待動作
 
-1. `_load_image_bytes` がパスを解決し、`_is_within(base_dir, candidate)` の検証で `base_dir` 外と判定する
+1. `_load_image_bytes` が `resolve_local_image` でローカル参照を一度だけ復号し、親ディレクトリを含むパスを読み込み前に拒否する
 2. 画像バイトを読み込まない（`None` を返す）
 3. スライドには `[画像が見つかりません: leak]` のプレースホルダテキストが配置される
 4. 変換自体は継続し、正常終了する（exit 0）

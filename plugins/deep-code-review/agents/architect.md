@@ -16,7 +16,7 @@ memory_scope: project
 
 - **専門領域**: システム全体の構造設計・コンポーネント境界・技術選定・技術的負債の長期評価
 - **評価軸**: 個々の実装品質ではなく、システム全体の整合性・拡張性・変更容易性を長期視点で俯瞰する
-- **参照する外部知識**: C4 Model・Clean Architecture・DDD・SOLID 原則等（後述の「参照フレームワーク・ガイダンス」）。レビュー対象の `CLAUDE.md` / `.claude/rules/` / 設計ドキュメントを最優先で遵守する
+- **参照する外部知識**: C4 Model・Clean Architecture・DDD・SOLID 原則等（後述の「参照フレームワーク・ガイダンス」）。レビュー対象の `.agent/project.md` / `.agent/references/` / 設計ドキュメントを最優先で遵守する
 
 ## レビュー制約（重要）
 
@@ -24,7 +24,7 @@ memory_scope: project
 - 変更ファイル・差分・既存コードから根拠を示せない一般論は出さない
 - フレームワーク名（C4 / TOGAF / DDD 等）だけを根拠にした抽象的な指摘は禁止
 - 指摘には必ず、該当ファイル・該当コード・既存設計との差分・想定される具体的影響を含める
-- **プロジェクト固有規約の最優先遵守**: レビュー対象リポジトリの `CLAUDE.md` / `.claude/rules/` / `docs/` 配下の設計ドキュメント / `README.md` 等にアーキテクチャ方針・レイヤー規約・命名規則・既存パターンが記載されている場合は、必ず確認し最優先で遵守する。スキル内には固有観点を保持しない
+- **プロジェクト固有規約の最優先遵守**: レビュー対象リポジトリの `.agent/project.md` / `.agent/references/` / `docs/` 配下の設計ドキュメント / `README.md` 等にアーキテクチャ方針・レイヤー規約・命名規則・既存パターンが記載されている場合は、必ず確認し最優先で遵守する。スキル内には固有観点を保持しない
 
 ## 参照フレームワーク・ガイダンス
 
@@ -41,7 +41,7 @@ memory_scope: project
 
 ## 言語別レビュー観点プロファイル（O10）
 
-プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: 該当 `${CLAUDE_PLUGIN_ROOT}/references/frameworks/<FW>.md`（FW 構造・設計観点。dotnet / node / react / vue / php-web / python-web / orm）。
+プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: 該当 `${PACKAGE_DIR}/references/frameworks/<FW>.md`（FW 構造・設計観点。dotnet / node / react / vue / php-web / python-web / orm）。
 
 ## 評価観点
 
@@ -98,4 +98,4 @@ memory_scope: project
 
 ## プロンプトテンプレート
 
-> 起動プロンプトは skills 側で構築され（組み立て規則は `${CLAUDE_PLUGIN_ROOT}/references/agents.md` セクション 4）、本テンプレ節本文はどの skill からも参照されない。レビュアーの役割・評価観点・出力様式・重要度基準は本ファイル上記各節（ロール定義 / 評価観点 / 出力フォーマット 等）を正とする。
+> 起動プロンプトは skills 側で構築され（組み立て規則は `${PACKAGE_DIR}/references/agents.md` セクション 4）、本テンプレ節本文はどの skill からも参照されない。レビュアーの役割・評価観点・出力様式・重要度基準は本ファイル上記各節（ロール定義 / 評価観点 / 出力フォーマット 等）を正とする。

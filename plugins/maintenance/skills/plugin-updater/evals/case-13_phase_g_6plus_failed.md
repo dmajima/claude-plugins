@@ -23,7 +23,7 @@
 - 選択肢は以下の 2 択のみ:
 
 ```text
-AskUserQuestion({
+質問機能または会話({
   questions: [{
     question: "Failed 7 件についてどう対応しますか？（5 件超のため一括処理のみ）",
     header: "Phase G リトライ",
@@ -46,7 +46,7 @@ AskUserQuestion({
 
 | 項目 | 期待値 |
 |-----|-------|
-| AskUserQuestion 選択肢数 | 2（個別判断は除外） |
+| 質問機能または会話 選択肢数 | 2（個別判断は除外） |
 | 変更系 CLI 呼び出し | 初回 7 + リトライ分 |
 | 終了状態 | 全件成功なら exit 0、残 Failed があれば exit ≠ 0 |
 

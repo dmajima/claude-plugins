@@ -1,12 +1,27 @@
 # meeting-minutes
 
-会議の文字起こし・録画データから構造化議事録を作成し、Markdown / docx（Word）出力するプラグイン。
+文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力するプラグインです。動画・音声ファイルの直接の文字起こしには対応していません。
 
 ## このドキュメントについて
 
-このファイルは人間向けリファレンスであり、Claude の動作では使用されない。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照しません。両ホストのローカル議事録は [同じスキル](skills/local-minutes/SKILL.md) と [処理手順](references/local-minutes.md) を使用します。
 
-## 導入手順
+## Codex CLI
+
+このリポジトリ直下で実行します。
+
+```sh
+codex plugin marketplace add .
+codex plugin add meeting-minutes@dmajima-codex-plugins
+```
+
+対象プロジェクトで新しいセッションを開始し、`$meeting-minutes:local-minutes` と既存のタスク ID、`inputs/会議.vtt` などのファイル名を指定します。例として「この会議の議事録を作成し、担当と期限を確認してください」と依頼できます。
+
+- `.agent/.local/work/<ID>/progress.md` と同じフォルダにある `inputs/` に、利用を許可した VTT、SRT またはテキストを置きます。作業用 `workspace/.venv/` の Python 3.9 以上を使用し、追加のライブラリは不要です。
+- `workspace/transcript.txt` と `workspace/metadata.json` を生成し、全文から議題と決定を構造化して `workspace/minutes.json` と突合記録を残します。成果物はタスク直下の `minutes.md` です。既存のファイルは上書きしません。
+- 個別工程には `transcript-converter`、`minutes-composer`、`minutes-reviewer`、`md-renderer`、`docx-renderer` も使えます。Word 出力には専用の入力形式と依存ライブラリが必要です。通し処理は `$meeting-minutes:minutes-composer minutes-docx` または `minutes-md` を指定します。外部入力は別途許可と利用可能な接続を確認し、共有は自動で行いません。
+
+## Claude Code の導入手順
 
 ### マーケットプレイス経由（推奨）
 
@@ -31,25 +46,40 @@ git clone https://github.com/dmajima/claude-plugins <local-path>
 {
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
-      "source": { "type": "github", "repo": "dmajima/claude-plugins" },
+      "source": { "source": "github", "repo": "dmajima/claude-plugins" },
       "autoUpdate": true
     }
   }
 }
 ```
 
-### 依存関係
+## 入力別の依存関係
 
-| プラグイン | 用途 | 必須 |
-|-----------|------|------|
-| connector | ailead データ取得（connector:ailead） | ailead ソース利用時 |
+ローカルの文字起こしは両ホストとも単独で処理できます。ailead の取得を依頼された場合だけ、[取得条件](skills/minutes-composer/references/steps/ailead-flow.md)を確認します。未導入なら本人が選択した場合に限り、利用中のホストで次のコマンドを使います。自動導入はしません。
+
+| 対象 | 追加する場合のコマンド |
+|---|---|
+| Claude Code | `/plugin install connector@dmajima-claude-plugins` |
+| Codex | `codex plugin add connector@dmajima-codex-plugins` |
+
+取得手段や許可がない場合、外部取得は未実施と記録します。既に提供された文字起こしを使う場合は入力元を確認してローカル手順に進みます。
 
 | 外部ツール | 用途 | 必須 |
 |-----------|------|------|
 | Python 3.9+ | スクリプト実行 | 必須 |
 | ffmpeg | HLS 動画ダウンロード | 任意 |
 
-## 使い方
+### 作業用の Python 環境
+
+[環境準備](references/scripts/setup/setup_venv.sh) を使う場合は Bash、Node.js 22 以上、Git と Python を用意します。`-WorkDir <workspace> -RequirementsPath <file>` で[入力元に対応する作業先](references/work.md#仮想環境の選択)と [依存定義](references/scripts/setup/requirements.txt) を指定します。ローカルの Markdown 生成は `workspace/.venv` の標準ライブラリだけで実行できます。
+
+外部から取得した会議を Markdown または Word に出力するときは、同じ作業の `workspace/meeting-minutes/workspace` を `-WorkDir` に指定します。議事録の生成と再開にはその直下の `.venv` を使います。取得用の環境と `workspace/` 直下の入力4件はそのまま保持します。
+
+既存の環境は保持します。依存を再導入する場合のみ `--install-existing` を指定してください。[整理](references/scripts/setup/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認できます。削除には所有印と `--apply` が必要です。
+
+## Claude Code の使い方
+
+ローカルの Markdown 出力は `/meeting-minutes:local-minutes` で同じタスクを再開できます。
 
 ### ailead 共有リンクから議事録を作成
 
@@ -67,7 +97,9 @@ https://dashboard.ailead.app/share/...
 （VTT ファイル / SRT ファイル / テキストを貼り付け or パスを指定）
 ```
 
-処理フロー: `transcript-converter` → `minutes-composer` → `minutes-reviewer` → `md-renderer` or `docx-renderer`
+Markdown は両ホストで `local-minutes` の[共通手順](references/local-minutes.md)を使います。`/meeting-minutes:minutes-md` からローカル入力を渡した場合も同じ経路で処理します。
+
+Word は Claude Code で `transcript-converter` → `minutes-composer` → `minutes-reviewer` → `docx-renderer` の順に処理します。
 
 ### 出力形式を指定して作成
 
@@ -105,12 +137,13 @@ https://dashboard.ailead.app/share/...
 | `workspace/response.json` | ailead GraphQL レスポンス（ailead ソースのみ） |
 | `workspace/summary.md` | AI 会議要約（ailead ソースのみ） |
 | `workspace/verification-log.md` | 突合検証ログ |
-| `workspace/review-result.json` | 検証結果データ |
+| `workspace/review-result.json` | 独立レビューを行う場合の検証結果データ |
 
 ## スキル構成
 
 | スキル | 責務 |
 |-------|------|
+| `local-minutes` | 両ホスト共通のローカル入力・構造化・突合・Markdown 出力 |
 | `minutes-composer` | 文字起こしから構造化議事録データ（JSON）を作成 |
 | `transcript-converter` | VTT / SRT / テキストを標準形式に変換 |
 | `md-renderer` | 構造化データを Markdown に変換 |

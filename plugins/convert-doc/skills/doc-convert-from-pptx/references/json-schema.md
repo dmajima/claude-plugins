@@ -1,6 +1,6 @@
 # 構造化 JSON スキーマと Phase 2 解釈ガイド
 
-`convert_from_pptx.py --structured-json` で出力される JSON のスキーマと、それを Claude が Markdown 化する際のガイドライン。
+`convert_from_pptx.py --structured-json` で出力される JSON のスキーマと、それをエージェントが Markdown 化する際のガイドライン。
 
 ## 1. JSON スキーマ概要
 
@@ -71,7 +71,7 @@
 }
 ```
 
-## 2. Phase 2 解釈ガイドライン（Claude 向け）
+## 2. Phase 2 解釈ガイドライン（エージェント向け）
 
 JSON を読んで Markdown を生成する際の判断基準。
 
@@ -139,8 +139,8 @@ JSON を読んで Markdown を生成する際の判断基準。
 LLM 呼び出しが行えない場面では、JSON を生成せず Python 単独で Markdown を生成する従来モードを利用する:
 
 ```bash
-& "$SESSION_DIR/workspace/.venv/Scripts/python.exe" \
-  "$CLAUDE_PLUGIN_ROOT/references/scripts/convert-from-pptx/convert_from_pptx.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/convert-from-pptx/convert_from_pptx.py" \
   "<input.pptx>" "<output.md>"
 ```
 この場合、装飾フィルタは Python 側のヒューリスティック（フォントサイズ統計・色判定・位置統計）で実行される。`--structured-json` モードとの差分は「意味解釈の精度」のみであり、出力フォーマット自体は同じ Markdown となる。
@@ -149,4 +149,4 @@ LLM 呼び出しが行えない場面では、JSON を生成せず Python 単独
 
 - 1 スライドあたり 5〜30 shape として、JSON サイズはおよそ `slide_count × 15 KB` 程度
 - 例: 18 スライドの PPTX で 300 KB 前後
-- Claude のコンテキストウィンドウに十分収まるサイズ
+- エージェントのコンテキストウィンドウに十分収まるサイズ

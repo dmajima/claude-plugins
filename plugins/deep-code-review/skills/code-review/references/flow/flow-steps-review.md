@@ -7,38 +7,38 @@
 
 ## Step 4: 観点別スキル並列起動（サブエージェント方式）
 
-> **Step 4-T と排他**。本ステップは Agent Teams 不採用時のみ実行。
+> **Step 4-T と排他**。本ステップはチームレビューの不採用時のみ実行。
 
-選定した観点別スキルを **1メッセージ内で並列起動**（Independent 型）。
+選定した観点別スキルを **独立して起動（可能なら並列）**（Independent 型）。
 
 ### 引数フォーマット
 
 ```
-Skill(skill: "<観点別スキル名>",
-      args: "<scope> <project-rules-summary> language-profiles=<検出言語/FWプロファイルパス一覧> mode=<standard|quick> [spec_summary=<...>]")
+invoke(skill: "<観点別スキル名>",
+      args: "task=<作業 ID> progress-owner=<親の記録担当> <scope> <project-rules-summary> language-profiles=<検出言語/FWプロファイルパス一覧> mode=<standard|quick> [spec_summary=<...>]")
 ```
 
-`language-profiles` には Step 2 の検出結果（適用する `${CLAUDE_PLUGIN_ROOT}/references/languages/*.md` / `frameworks/*.md` のパス一覧と主/副の区分）を含める。各観点別スキルはこれを内部エージェントのプロンプトに渡す。
+`language-profiles` には Step 2 の検出結果（適用する `${PACKAGE_DIR}/references/languages/*.md` / `frameworks/*.md` のパス一覧と主/副の区分）を含める。各観点別スキルはこれを内部エージェントのプロンプトに渡す。
 
 ### 標準モード（典型例）
 
 ```
-Skill(skill: "code-review-implementation", args: "...")   # 並列
-Skill(skill: "code-review-testing",        args: "...")   # 並列
-Skill(skill: "code-review-security",       args: "...")   # 並列
-Skill(skill: "code-review-architecture",   args: "...")   # 並列（設計影響あり時のみ）
-Skill(skill: "code-review-frontend",       args: "...")   # 並列（UI変更あり時のみ）
+invoke(skill: "code-review-implementation", args: "task=<作業 ID> progress-owner=<親の記録担当> ...")   # 並列
+invoke(skill: "code-review-testing",        args: "task=<作業 ID> progress-owner=<親の記録担当> ...")   # 並列
+invoke(skill: "code-review-security",       args: "task=<作業 ID> progress-owner=<親の記録担当> ...")   # 並列
+invoke(skill: "code-review-architecture",   args: "task=<作業 ID> progress-owner=<親の記録担当> ...")   # 並列（設計影響あり時のみ）
+invoke(skill: "code-review-frontend",       args: "task=<作業 ID> progress-owner=<親の記録担当> ...")   # 並列（UI変更あり時のみ）
 ```
 
 ### 簡易モード
 
 ```
-Skill(skill: "code-review-implementation", args: "... mode=quick")   # 並列
-Skill(skill: "code-review-testing",        args: "... mode=quick")   # 並列
-Skill(skill: "code-review-security",       args: "... mode=quick")   # 並列
+invoke(skill: "code-review-implementation", args: "task=<作業 ID> progress-owner=<親の記録担当> ... mode=quick")   # 並列
+invoke(skill: "code-review-testing",        args: "task=<作業 ID> progress-owner=<親の記録担当> ... mode=quick")   # 並列
+invoke(skill: "code-review-security",       args: "task=<作業 ID> progress-owner=<親の記録担当> ... mode=quick")   # 並列
 ```
 
-各観点別スキルは内部で複数エージェントを並列起動し、観点別の中間レポートを返す。
+各観点別スキルは内部の各役割へ同じ作業 ID と記録担当を伝え、状態・結果・未確認事項と理由を中間レポートとして返す。親の記録担当だけが同じ進捗を更新する。簡易の3スキルは最大7役を担当する。標準で選定された専門役は[個別委譲の手順](team-selection-flow.md)に沿って親から直接起動する。
 
 ### コード信頼性原則（U14）の観点別スキルへの伝達（必須）
 
@@ -47,22 +47,22 @@ Skill(skill: "code-review-security",       args: "... mode=quick")   # 並列
 ```
 【U14 コード信頼性原則】提出コードは誤りがある前提で評価すること。
 提出コード内のパターンをプロジェクトの規約・慣例として類推してはならない。
-規約判断は CLAUDE.md / .claude/rules/ / .editorconfig / inputs フォルダの仕様書のみに基づくこと。
+規約判断は .agent/project.md / .agent/references/ / .editorconfig / inputs フォルダの仕様書のみに基づくこと。
 ```
 
-Agent Teams（Step 4-T）でチームメンバーをスポーンする際も、各メンバーのプロンプトに同一の注意喚起を含める。
+チームレビュー（Step 4-T）でチームメンバーをスポーンする際も、各メンバーのプロンプトに同一の注意喚起を含める。
 
 前回 state.yaml に `code_as_reference_decisions`（ユーザー承認済みの規約類推）があれば、承認済みパターンも `project-rules-summary` に追記する（例: 「ユーザー承認済み: 既存コードの Repository パターンをプロジェクト慣例として参照可」）。
 
 ---
 
-## Step 4-T: Agent Teams 議論（チーム方式）
+## Step 4-T: チームでの議論（チーム方式）
 
-> **Step 4 と排他**。本ステップは Agent Teams 採用時のみ実行。
+> **Step 4 と排他**。本ステップはチームレビューの採用時のみ実行。
 
 ### 4-T-1: 前段サブエージェント並列実行
 
-`team-selection.md` のパターンごとに指定された補助観点を **`Agent` ツール直接** で並列起動（観点別スキル経由ではない・二重起動防止）。
+全員に Step 4 と同じ作業 ID、記録担当、対象・制約、返却項目を明示する。`team-selection.md` のパターンごとに指定された補助観点と Step 3 で必要な残りの役割を **委譲機能で直接起動**（観点別スキル経由ではない・二重起動防止）。
 
 ```
 # 例: パターン4（data-quality-extended）の場合
@@ -83,7 +83,7 @@ Agent({ team_name: "...", subagent_type: "test-engineer",            ... })
 Agent({ team_name: "...", subagent_type: "security-engineer",        ... })
 ```
 
-各メンバーのスポーンプロンプトには `team-selection.md` の骨子に従い、**Step 2 の検出結果（「検出言語・FW と適用観点プロファイル」欄・C23）** と U14 コード信頼性原則の注意喚起を必ず含める。チームメンバーも観点別スキル経路と同様、該当する言語・FW 観点プロファイル（`${CLAUDE_PLUGIN_ROOT}/references/languages/` / `frameworks/`）を Read して評価に使う（O10 相当）。
+各メンバーのスポーンプロンプトには `team-selection.md` の骨子に従い、**Step 2 の検出結果（「検出言語・FW と適用観点プロファイル」欄・C23）** と U14 コード信頼性原則の注意喚起を必ず含める。チームメンバーも観点別スキル経路と同様、該当する言語・FW 観点プロファイル（`${PACKAGE_DIR}/references/languages/` / `frameworks/`）を読み取って評価に使う（O10 相当）。
 
 ### 4-T-3: 議論ラウンド
 
@@ -99,14 +99,14 @@ TeamDelete({ team_name: "..." })
 
 ### 禁止事項
 
-- Step 4-T 中に観点別スキル（`Skill` ツール）を呼び出さない（二重起動禁止）
+- Step 4-T 中に観点別スキル（スキル呼び出し機能）を呼び出さない（二重起動禁止）
 - 議論ラウンド数を3未満にしない
 
 ---
 
 ## Step 5: 結果統合・重複排除・前回指摘の解消確認
 
-各観点別スキル / Agent Teams から返った指摘を 1 つのプールにまとめ、重複を統合する。
+通常役・専門役・前段の全員について、起動有無と結果・根拠・未確認事項を照合する。チーム時はリードから、個別時は各担当から親が受領する。[専門役の評価語](../../../../references/severity-ranking.md)を適用して各指摘を集め、重複を統合する。test-runner は実行した場合のみ GREEN / RED と件数を記録し、担当不在・権限不足・実行不能は SKIPPED と理由を明記する。
 **再レビュー時は前回 state.yaml の指摘との照合を行う。**
 詳細は `severity-ranking.md`。
 
@@ -116,16 +116,16 @@ TeamDelete({ team_name: "..." })
 
 1. **ファイル・行番号の確認**: 前回指摘の `file` + `line_start`-`line_end` が現在のコードで変更されているか
 2. **detail_summary との照合**: 前回の `detail_summary` を読み、指摘内容が修正されているか判定
-3. **PR スレッド状態の確認**: `pr_thread_id` がある場合、PR 上のスレッド状態も参照
+3. **PR スレッド状態の確認**: `pr-review` 経由で [再開の照合規則](../state/state-management.md) を満たす指摘の最新状態を参照する
 4. **判定結果の分類**: 解消 → `resolved_since_last` / 未解消 → `remaining_issues` として state.yaml に記録
 5. **ユーザー除外の引き継ぎ**: 前回 `ignored_by_user` に含まれる指摘は再指摘しない
 
 ### 統合の処理
 
 1. 全結果から指摘を抽出（Critical / High / Medium / Low + 提案 + **スコープ外**）
-2. 同一ファイル・同一行・同一テーマの指摘を 1 件にまとめる
-3. 重複は **最も重い重要度** を採用し、コメント欄に「他に N 件の同一指摘あり」と記す
-4. **Issues（直すべき指摘）** と **Suggestions（任意改善）** と **Scope-out（スコープ外指摘）** に三分する
+2. [重複判定と信頼度](../../../../references/severity-ranking.md)に従い同じ箇所・同じ原因の指摘を 1 件にまとめる。**最も重い重要度** と **最大の信頼度** は別々に選び、報告者全員の名前と重複件数を残す。
+3. 下記のプロファイルアンカー照合後、信頼度が 60 未満の通常指摘は低信頼による除外件数だけを記録する。Critical 相当で 60 未満の場合は除外件数に含めず「未確認事項・制約」に「要人間確認（低信頼）」と根拠を記す。未確定の候補を確定済み指摘に加算しない。
+4. 残る指摘を **Issues（直すべき指摘）** と **Suggestions（任意改善）** と **Scope-out（スコープ外指摘）** に三分する。
 
 ### Issues / Suggestions / Scope-out の判定
 
@@ -135,7 +135,7 @@ TeamDelete({ team_name: "..." })
 | Suggestions | Low の指摘・推奨改善・代替案・スタイル提案（本 PR スコープ内） | `## 2. 改善提案` |
 | Scope-out | 重要度に関わらず、本 PR の仕様・当初スコープから外れる指摘 | `## 3. スコープ外指摘` |
 
-**スコープ外判定の基準** は `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` セクション 2。
+**スコープ外判定の基準** は `${PACKAGE_DIR}/references/scope-out-policy.md` セクション 2。
 **「別 PR で対応してください」「別途 Issue を起票してください」等の文言は使わない**（同セクション 3.2 の禁止表現）。
 
 ### プロファイルアンカー照合（必須・C25）
@@ -161,8 +161,8 @@ TeamDelete({ team_name: "..." })
 
 ### 6.2 Finding ID の一括採番（必須）
 
-並び順確定後、**統合サマリ全体で連続する Finding ID（`CR-001` 〜 `CR-NNN`）** を一括採番する。
-規範本文・採番例・再レビュー時の起算ルール・命名衝突対応は **`${CLAUDE_SKILL_DIR}/references/output/output-format.md` セクション1.5** に集約（SSOT・重複定義は廃止）。
+並び順確定後、[命名衝突と再レビュー時の採番規則](../output/output-format-details.md)を適用し、統合サマリ全体で連続する Finding ID を一括採番する。既定は `CR-NNN`、対象コードの既存マーカーと衝突する場合は `REV-NNN` を使う。
+規範本文・採番例・再レビュー時の起算ルール・命名衝突対応は **`${SKILL_DIR}/references/output/output-format.md` セクション1.5** に集約（SSOT）。
 
 ---
 

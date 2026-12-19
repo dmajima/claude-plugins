@@ -1,6 +1,6 @@
 # Vue / Nuxt レビュー観点プロファイル
 
-Vue 3 / Nuxt の変更差分をレビューする際の FW 固有観点。JavaScript / TypeScript の言語共通観点は各言語プロファイルに従い、本ファイルは FW 固有観点のみを扱う。プロジェクト独自規約が存在する場合はそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+Vue 3 / Nuxt の変更差分をレビューする際の FW 固有観点。JavaScript / TypeScript の言語共通観点は各言語プロファイルに従い、本ファイルは FW 固有観点のみを扱う。プロジェクト独自規約が存在する場合はそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 準拠する主要出典（プロジェクト独自規約が無い場合のデフォルト基準）:
 
@@ -123,7 +123,7 @@ export function useCurrentUser() {
 
 | 検出条件 | プロファイル |
 |---------|-------------|
-| Nuxt サーバルート（Nitro）・Node.js ツールチェーン | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/node.md` |
-| TypeScript で実装 | `${CLAUDE_PLUGIN_ROOT}/references/languages/typescript.md` |
-| JavaScript で実装 | `${CLAUDE_PLUGIN_ROOT}/references/languages/javascript.md` |
-| HTML / CSS・アクセシビリティ観点 | `${CLAUDE_PLUGIN_ROOT}/references/languages/html.md` |
+| Nuxt サーバルート（Nitro）・Node.js ツールチェーン | `${PACKAGE_DIR}/references/frameworks/node.md` |
+| TypeScript で実装 | `${PACKAGE_DIR}/references/languages/typescript.md` |
+| JavaScript で実装 | `${PACKAGE_DIR}/references/languages/javascript.md` |
+| HTML / CSS・アクセシビリティ観点 | `${PACKAGE_DIR}/references/languages/html.md` |

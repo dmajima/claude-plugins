@@ -22,7 +22,7 @@
 
 ### Phase 3: Claude へ通知
 
-- `additionalContext` で、フル値を復唱せずマスクすること・credentials-reader の最優先起動・承諾時のみ credentials-manager に引き継ぐことを指示する
+- `additionalContext` で全マスクと処理の停止を案内する。チャットでの再入力を求めず、`credentials-reader` にも値を渡さない。
 
 ## 期待出力
 

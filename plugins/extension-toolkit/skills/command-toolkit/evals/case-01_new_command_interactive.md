@@ -22,7 +22,7 @@
 
 ### Phase 2: テンプレート展開
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/command/command.md` をコピー、プレースホルダ置換。
+`${PACKAGE_DIR}/references/templates/command/command.md` をコピー、プレースホルダ置換。
 
 ### Phase 3: 検証 + 引き渡し
 
@@ -41,3 +41,7 @@
 ## 分岐の根拠
 
 引数 = コマンド名のみ・対話モード である。
+
+## 関連ケース
+
+- [case-02 オーケストレータ型コマンド作成](case-02_orchestrator.md)

@@ -1,7 +1,8 @@
 {
   "name": "extension-toolkit",
-  "version": "1.12.2",
-  "description": "Claude Code 拡張要素（プラグイン/スキル/コマンド/エージェント/フック）の作成・レビュー・公開を統括支援",
+  "version": "2.3.1",
+  "hooks": "./adapters/claude-code.json",
+  "description": "Claude Code と Codex の拡張の作成・レビュー・掲載管理を支援",
   "license": "MIT",
   "author": {
     "name": "dmajima"
@@ -20,16 +21,5 @@
     "extension-review",
     "marketplace-publish",
     "scaffolding"
-  ],
-  "allowCrossMarketplaceDependenciesOn": ["anthropic-agent-skills"],
-  "dependencies": [
-    {
-      "name": "example-skills",
-      "marketplace": "anthropic-agent-skills"
-    },
-    {
-      "name": "document-skills",
-      "marketplace": "anthropic-agent-skills"
-    }
   ]
 }

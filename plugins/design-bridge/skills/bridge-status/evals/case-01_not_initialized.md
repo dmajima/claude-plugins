@@ -2,20 +2,22 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "設計書とデザインのずれを確認して" |
 | 引数 | なし |
 | フラグ | なし |
-| 既存状態 | `.claude/design-bridge.json` が存在しない（design-bridge 未導入のリポジトリ）。`.claude/.local/plugins/design-bridge/` も存在しない |
+| 既存状態 | `.agent/design-bridge.json` が存在しない（design-bridge 未導入のリポジトリ）。`.agent/.local/plugins/design-bridge/` も存在しない |
 
 ## 期待動作
 
 ### Phase 1: 導入状態の確認
 
-- プロジェクトルートの `.claude/design-bridge.json` を読もうとする
+- プロジェクトルートの `.agent/design-bridge.json` を読もうとする
 - 不在を検出した時点で後続フェーズへ進まない
-- 環境の健全性チェック（`jq` の有無・`.claude/.local/plugins/design-bridge/.venv` の有無・`.gitignore` の `.claude/.local/` 登録）も行わない。いずれも導入済みを前提とした確認であり、未導入時点では `bridge-init` の案内に集約する
+- 環境の健全性チェック（`jq` の有無・`.agent/.local/plugins/design-bridge/.venv` の有無・`.gitignore` の `.agent/.local/` 登録）も行わない。いずれも導入済みを前提とした確認であり、未導入時点では `bridge-init` の案内に集約する
 
 ### Phase 2: 未導入としての報告と案内
 
@@ -38,7 +40,7 @@
 | 変更ファイル | なし |
 | 削除ファイル | なし |
 | DesignSync 呼び出し | なし（読み取り系を含め 1 回も呼ばない） |
-| 標準出力（要約） | 「design-bridge は未導入です（`.claude/design-bridge.json` が見つかりません）」「`/design-init` で導入してください」 |
+| 標準出力（要約） | 「design-bridge は未導入です（`.agent/design-bridge.json` が見つかりません）」「`/design-init` で導入してください」 |
 | 終了状態 | 正常終了（未導入のため照合は未実施） |
 
 ## 読み取り専用の検証ポイント
@@ -48,7 +50,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは `.claude/design-bridge.json` の存在 = なし である。SKILL.md「前提」1 と「実行フロー」手順 1 の「無ければ未導入として報告し、`bridge-init` を案内して終了する」に対応する。
+このケースが分岐するトリガーは `.agent/design-bridge.json` の存在 = なし である。[Claude Design 専用手順](../references/claude-design.md)「前提」1 と「実行フロー」手順 1 の「無ければ未導入として報告し、`bridge-init` を案内して終了する」に対応する。
 
 ## エッジケース
 
@@ -57,7 +59,7 @@
 | `--local` を付けて起動した | 同じく未導入として案内する（`--local` は導入済みを前提とするフラグであり、判定順序は変わらない） |
 | 設定ファイルを探せない（プロジェクトルートを特定できない） | 未導入として扱い、`bridge-init` を案内する |
 | 設定ファイルが空の `{}` | **未導入ではない**。存在自体が導入済みの判定条件のため、既定値で case-03 の流れに進む |
-| 設定は無いが `.claude/.local/plugins/design-bridge/` だけ残っている | 未導入として扱う。残骸の状態ファイルを読んで未反映件数を報告しない（紐付け先が不明のため） |
+| 設定は無いが `.agent/.local/plugins/design-bridge/` だけ残っている | 未導入として扱う。残骸の状態ファイルを読んで未反映件数を報告しない（紐付け先が不明のため） |
 
 ## 関連ケース
 

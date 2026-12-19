@@ -3,10 +3,11 @@
 ユニットテスト（level: unit / TC-UNIT）をテストフレームワーク実行機構で実施する実行スキル。
 プロジェクトのテストランナー（pytest / jest / vitest / dotnet test 等）を検出・実行し、出力を解析してテストケース単位の中間結果 JSON をオーケストレータへ返却する。
 
+Claude Code では `/deep-test:test-run-unit`、Codex では `$deep-test:test-run-unit` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -59,13 +60,15 @@
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-run-unit/
-├── SKILL.md                              # Claude が実行時に読むスキル定義
+├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
 ├── references/
 │   └── unit-execution.md                 # ランナー別実行・出力解析・マッピング手順
-└── evals/                                # 動作分岐検証ケース（case-01〜10 + README・10 ケース）
+└── evals/                                # 動作例と期待結果
 ```
 
 ## スコープ外

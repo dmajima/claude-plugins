@@ -7,22 +7,22 @@
 
 | 項目 | 内容 |
 |-----|------|
-| 起動 | `orchestrator-test` の report フェーズから Skill ツール経由で委譲（対話モード・target-slug 確定済み） |
+| 起動 | `orchestrator-test` の report フェーズから ホストのスキル呼び出し機能経由で委譲（対話モード・target-slug 確定済み） |
 | 前提 | `{target-slug}/test-results.yaml`（run 1 件以上・fail 1 件以上、defect 3 点セット完備）と `test-cases.yaml` が存在。venv 構築可能 |
-| 形式選択 | AskUserQuestion で「Excel」を選択 |
+| 形式選択 | 質問機能または会話で「Excel」を選択 |
 
 ## 分岐の根拠
 
 SKILL.md「実行フロー」ステップ 1〜6（validate → evidence-auditor → 形式選択 → 生成 → 返却）、
-`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 2 章（最終バリデーション通過後のみ生成可）、
-`${CLAUDE_PLUGIN_ROOT}/references/report-format.md` 1 章（対話時の形式選択）・2 章（ファイル命名）・3 章（Excel 構成）、
-`${CLAUDE_PLUGIN_ROOT}/references/agents.md`（evidence-auditor 単独起動・共通注入事項）。
+`${PACKAGE_DIR}/references/evidence-policy.md` 2 章（最終バリデーション通過後のみ生成可）、
+`${PACKAGE_DIR}/references/report-format.md` 1 章（対話時の形式選択）・2 章（ファイル命名）・3 章（Excel 構成）、
+`${PACKAGE_DIR}/references/agents.md`（evidence-auditor 単独起動・共通注入事項）。
 
 ## 期待動作
 
 - 生成前に results_manager.py の `validate` を venv Python で実行し、通過を確認してから次へ進む（SKILL.md ステップ 2）
-- evidence-auditor を Agent ツールで起動し、プロンプトに agents.md 4.3 の共通注入事項（信頼度付与・未確認を問題なしとしない等）を含める（SKILL.md ステップ 3）
-- AskUserQuestion で Excel / Markdown の選択肢を提示し、Excel 選択を受けて `${CLAUDE_SKILL_DIR}/references/scripts/report/generate_excel.py` を venv で実行する（SKILL.md ステップ 4〜5、references/procedures.md 2 章）
+- evidence-auditor を 担当への委譲機能で起動し、プロンプトに agents.md 4.3 の共通注入事項（信頼度付与・未確認を問題なしとしない等）を含める（SKILL.md ステップ 3）
+- 質問機能または会話で Excel / Markdown の選択肢を提示し、Excel 選択を受けて `${SKILL_DIR}/references/scripts/report/generate_excel.py` を venv で実行する（SKILL.md ステップ 4〜5、references/procedures.md 2 章）
 - 出力先はセッション作業領域直下・ファイル名は `test-report_{target-slug}_{yyyyMMdd}.xlsx`（report-format.md 2 章）
 - 生成されるシートは「サマリ」「推移」+ 実施レベルのみのレベル別シート（report-format.md 3.1。スクリプトが保証）
 - 返却は SKILL.md「引き渡し」の正常時フォーマット（報告書絶対パス・総合判定・集計・NG 件数・未確認事項件数）。集計値はスクリプト標準出力の転記であり、LLM が手計算しない（SKILL.md「検証」）

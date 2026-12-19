@@ -7,13 +7,13 @@
 
 ## 期待動作
 
-1. `AskUserQuestion` の options 上限（4 件、「全て不要」を含む）に収まらないため **テキストベース選択** に切り替え
+1. 候補が「全て不要」を含めて 4 件以上になるため **テキストベース選択** に切り替え
 2. 機能名を番号付きリストで列挙し、除外したい機能の番号またはカンマ区切り名をユーザーに返答してもらう
 3. 入力に応じて `--js-features` を解決
 
 ## 期待出力
 
-選択された機能のみ埋め込まれた HTML
+指定された機能を除外し、残った機能だけを埋め込んだ HTML
 
 ## 分岐の根拠
 
@@ -22,4 +22,4 @@
 
 ## 関連ケース
 
-- [case-04_js_exclude_interactive.md](case-04_js_exclude_interactive.md): 1-2 機能（AskUserQuestion）
+- [case-04_js_exclude_interactive.md](case-04_js_exclude_interactive.md): 1-2 機能（対話選択）

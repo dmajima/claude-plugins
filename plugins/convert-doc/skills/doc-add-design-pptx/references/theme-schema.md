@@ -15,8 +15,8 @@ convert-pptx のテーマ JSON（`convert_pptx.py --theme <path>` で適用）�
   予約名の混入を避ける）
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-pptx/convert_pptx.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/convert-pptx/convert_pptx.py" \
   --dump-default-theme
 ```
 
@@ -216,8 +216,7 @@ convert-pptx のテーマ JSON（`convert_pptx.py --theme <path>` で適用）�
 <!-- default-composition-16x9:end -->
 
 ※ `content_header.title` の `w: "full"` は既定構図の内部表現。テーマ JSON から指定できる
-テキスト幅は number または `"sym"` のみ（`x=0` + `margin=0.35` により、旧実装の帯内テキストと
-同じ実効開始位置 0.35in を再現している）。
+テキスト幅は number または `"sym"` のみ（`x=0` + `margin=0.35` により、帯内テキストの実効開始位置は 0.35in になる）。
 
 ### `--dump-default-theme` が composition を含めない理由
 

@@ -17,9 +17,9 @@
    - 文字起こしテキストを直接貼り付ける
 3. ユーザーの回答に応じて適切なスキルを起動する:
    - ailead URL が提供された場合 → `connector:ailead` を起動する
-   - ファイルパスが提供された場合 → `meeting-minutes:transcript-converter` を起動する
-   - テキストが直接貼り付けられた場合 → `meeting-minutes:transcript-converter` を起動する
-4. 以降は case-01 または case-02 と同じパイプラインを実行する
+   - ファイルまたは貼り付けテキストから Markdown を作る場合 → `meeting-minutes:local-minutes` を使用する
+   - ファイルまたは貼り付けテキストから Word を作る場合 → `meeting-minutes:transcript-converter` を起動する
+4. 以降は case-01、case-02 または case-04 の該当経路を実行する
 
 ## 期待出力
 
@@ -31,7 +31,7 @@
 
 ## 分岐の根拠
 
-`commands/minutes-md.md` および `commands/minutes-docx.md` の「1. データ取得」セクション: 「引数の内容を判定し、適切なスキルを起動する」表の「空 → ユーザーに入力方法を確認」行に該当。`$ARGUMENTS` が空の場合、コマンドはデータソースを自動判定できないため、ユーザーに対話的に確認する。
+`$ARGUMENTS` が空の場合、コマンドはデータソースを自動判定できないため、ユーザーに対話的に確認する。
 
 ## 関連ケース
 

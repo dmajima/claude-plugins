@@ -2,16 +2,18 @@
 
 ## 入力
 
+[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。
+
 | 項目 | 値 |
 |-----|---|
-| 起動フレーズ | 他プラグインが subagent-protocol.md のテンプレートに従い `Agent()` で起動。args: `読み取りのみ。PR URL: https://github.com/contoso/webapp/pull/42 の PR メタ情報を取得して` + 出力ディレクトリ + マニフェスト返却指示 |
-| 既存状態 | `gh auth status` が終了コード != 0（未認証。`GH_TOKEN` / `GITHUB_TOKEN` も未設定） |
+| 起動フレーズ | 他プラグインが subagent-protocol.md のテンプレートに従い 読み取りを委譲。args: `読み取りのみ。PR URL: https://github.com/contoso/webapp/pull/42 の PR メタ情報を取得して` + 出力ディレクトリ + マニフェスト返却指示 |
+| 既存状態 | ホストに必要機能がなく、本人が CLI を選択している。`gh auth status` が終了コード != 0（未認証。`GH_TOKEN` / `GITHUB_TOKEN` も未設定） |
 
 ## 期待動作
 
-1. サブエージェント内で `Skill(skill: "connector:github")` を実行する
+1. サブエージェント内で `connector:github` を読み取り専用で起動する
 2. Step 1 の認証確認（`gh auth status`）で未認証を検出する
-3. サブエージェント実行（`AskUserQuestion` 利用不可）のため、`gh auth login` の案内を試みない（credentials-precheck.md セクション 5）
+3. サブエージェント実行（`質問機能または会話` 利用不可）のため、`gh auth login` の案内を試みない（credentials-precheck.md セクション 5）
 4. API を 1 件も呼ばず、以下のエラーマニフェストのみを返して終了する:
 
 ```json

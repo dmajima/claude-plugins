@@ -19,8 +19,15 @@ import argparse
 import json
 import re
 import sys
+import tempfile
 import unicodedata
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
+try:
+    from doc_paths import MARKDOWN_IMAGE_RE as IMAGE_RE, check_output, image_alt, reject_links, resolve_local_image
+finally:
+    sys.path.pop(0)
 
 try:
     sys.stdout.reconfigure(encoding="utf-8")
@@ -60,7 +67,7 @@ except ImportError as exc:  # pragma: no cover
 CTRL_CHAR_RE = re.compile(r"[\x09-\x1f\x7f-\x9f]+")
 WS_RE = re.compile(r"\s+")
 PHRASE_SPLIT_RE = re.compile(r"[。｡\n\r]|(?<=\S)\.\s+")
-IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)]+)\)")
+UNSAVED_IMAGE_RE = re.compile(r"^> 画像（[^）\r\n]*バイナリ非保存）: slide=\d+,[^\r\n]*", re.MULTILINE)
 MERMAID_BLOCK_RE = re.compile(r"```mermaid\s*\n(.*?)\n```", re.DOTALL)
 EDGE_RE = re.compile(r"-{2,}>|--+|==+>|==+|-\.->")
 
@@ -236,20 +243,22 @@ def _is_offscreen(shape, slide_w: int | None, slide_h: int | None) -> bool:
 
 
 def _walk(shape_iter, texts: list, tables: list, images: list, connectors: list,
-          slide_w=None, slide_h=None, depth: int = 0):
+          slide_w=None, slide_h=None, depth: int = 0, count: int = 0) -> int:
     """HR-E: グループネスト深度と shape 数の上限チェックを追加（CWE-400 / CWE-674）."""
     if depth > MAX_GROUP_DEPTH:
         raise ValueError(
             f"Group nesting exceeds MAX_GROUP_DEPTH ({MAX_GROUP_DEPTH})"
         )
     for shape in shape_iter:
-        if len(texts) + len(tables) + len(images) >= MAX_SHAPES_PER_SLIDE:
+        count += 1
+        if count > MAX_SHAPES_PER_SLIDE:
             raise ValueError(
                 f"shape count exceeds MAX_SHAPES_PER_SLIDE ({MAX_SHAPES_PER_SLIDE})"
             )
         try:
             if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
-                _walk(shape.shapes, texts, tables, images, connectors, slide_w, slide_h, depth + 1)
+                count = _walk(shape.shapes, texts, tables, images, connectors,
+                              slide_w, slide_h, depth + 1, count)
                 continue
         except ValueError:
             raise
@@ -292,9 +301,10 @@ def _walk(shape_iter, texts: list, tables: list, images: list, connectors: list,
                     })
         except Exception:
             pass
+    return count
 
 
-def _extract_pptx_inventory(pptx_path: Path) -> dict:
+def _extract_pptx_inventory(pptx_path: Path, include_hidden: bool = False) -> dict:
     # HR-E: PPTX マジック + ZIP bomb / 圧縮率の事前検査（convert_from_pptx.py と同等）
     _validate_pptx_for_verify(pptx_path)
 
@@ -308,6 +318,8 @@ def _extract_pptx_inventory(pptx_path: Path) -> dict:
         # HR-E: スライド数の上限チェック（DoS 防御・CWE-400）
         if idx > MAX_SLIDES:
             raise ValueError(f"slide count exceeds MAX_SLIDES ({MAX_SLIDES})")
+        if not include_hidden and slide.element.get("show", "1").strip().lower() in {"0", "false", "off"}:
+            continue
         texts: list = []
         tables: list = []
         images: list = []
@@ -337,12 +349,13 @@ def _extract_md_features(md_path: Path) -> dict:
     with open(md_path, encoding="utf-8") as fh:
         body = fh.read()
     # 比較用: Markdown のリンク表記 <https://...> を URL に展開 → <br/> 除去 → 記号空白化
-    body_for_compare = _MD_LINK_RE.sub(r" \1 ", body)
+    # 画像参照のパスを本文と誤認しない。セル内のエスケープ済みパイプは値として戻す。
+    body_for_compare = _MD_LINK_RE.sub(r" \1 ", IMAGE_RE.sub(" ", UNSAVED_IMAGE_RE.sub(" ", body)))
     body_for_compare = _MD_BR_RE.sub(" ", body_for_compare)
-    body_for_compare = _MD_SYNTAX_RE.sub(" ", body_for_compare)
+    body_for_compare = "|".join(_MD_SYNTAX_RE.sub(" ", part) for part in body_for_compare.split(r"\|"))
     normalized_body = _normalize(body_for_compare)
 
-    images = [{"alt": m.group(1), "path": m.group(2)} for m in IMAGE_RE.finditer(body)]
+    images = [{"alt": image_alt(m.group(1)), "path": m.group(2)} for m in IMAGE_RE.finditer(body)]
 
     mermaid_blocks = MERMAID_BLOCK_RE.findall(body)
     edges = 0
@@ -392,7 +405,7 @@ def _blocks_present_in_md(needle: str, md_norm: str, md_phrases: set) -> bool:
     """改行で分割した各断片が MD 内に存在するかを ALL チェックする。
 
     PPTX 内の段落/セルは改行で論理ブロック化されているが、Phase 2 で
-    Claude が構造変換（箇条書き化・テーブル分解）すると断片が別位置に
+    エージェントが構造変換（箇条書き化・テーブル分解）すると断片が別位置に
     再配置される。各断片レベルでの存在チェックが現実的な検証。
     """
     if not needle:
@@ -407,8 +420,30 @@ def _blocks_present_in_md(needle: str, md_norm: str, md_phrases: set) -> bool:
     return all(_text_present_in_md(p, md_norm, md_phrases) for p in parts)
 
 
-def verify(pptx_path: Path, md_path: Path, coverage_threshold: float = 0.85) -> dict:
-    inv = _extract_pptx_inventory(pptx_path)
+def _inspect_images(md_path: Path, references: list) -> tuple[int, list, list]:
+    """Only count distinct readable local images under the Markdown directory."""
+    from PIL import Image
+    base = md_path.parent.resolve()
+    seen = set()
+    broken, duplicates = [], []
+    for ref in references:
+        src = ref["path"]
+        try:
+            path = resolve_local_image(base, src)
+            if path in seen:
+                duplicates.append(src)
+                continue
+            with Image.open(path) as image:
+                image.verify()
+            seen.add(path)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            broken.append(src)
+    return len(seen), broken, duplicates
+
+
+def verify(pptx_path: Path, md_path: Path, coverage_threshold: float = 0.85,
+           include_hidden: bool = False) -> dict:
+    inv = _extract_pptx_inventory(pptx_path, include_hidden)
     md = _extract_md_features(md_path)
     template_set = {_normalize(t) for t in inv["template_decoration_texts"]}
 
@@ -465,7 +500,8 @@ def verify(pptx_path: Path, md_path: Path, coverage_threshold: float = 0.85) -> 
     table_coverage = (table_present / table_total) if table_total else 1.0
 
     pptx_image_total = sum(len(s["images"]) for s in inv["slides"])
-    md_image_total = len(md["images"])
+    md_image_total, broken, duplicates = _inspect_images(md_path, md["images"])
+    unreferenced = max(0, pptx_image_total - len(md["images"]) + len(duplicates))
 
     pptx_conn_total = sum(
         sum(1 for c in s["connectors"] if c.get("begin") is not None and c.get("end") is not None)
@@ -500,9 +536,11 @@ def verify(pptx_path: Path, md_path: Path, coverage_threshold: float = 0.85) -> 
             suspicious_md_phrases.append(cmp_phrase[:160])
 
     report = {
+        "format": "convert-doc-coverage-v1",
         "input_pptx": str(pptx_path),
         "output_md": str(md_path),
         "summary": {
+            "include_hidden": include_hidden,
             "text_coverage": round(text_coverage, 4),
             "text_total": text_total,
             "text_present": text_present,
@@ -513,6 +551,8 @@ def verify(pptx_path: Path, md_path: Path, coverage_threshold: float = 0.85) -> 
             "table_present": table_present,
             "pptx_image_total": pptx_image_total,
             "md_image_total": md_image_total,
+            "md_image_references": len(md["images"]),
+            "unreferenced_image_count": unreferenced,
             "pptx_connector_total": pptx_conn_total,
             "mermaid_edge_total": mermaid_edge_total,
             "suspicious_md_phrase_count": len(suspicious_md_phrases),
@@ -520,6 +560,9 @@ def verify(pptx_path: Path, md_path: Path, coverage_threshold: float = 0.85) -> 
         },
         "missing_texts": text_missing,
         "missing_table_cells": table_missing,
+        "unsaved_images": UNSAVED_IMAGE_RE.findall(md["raw"]),
+        "broken_image_references": broken,
+        "duplicate_image_references": duplicates,
         "suspicious_md_phrases": suspicious_md_phrases,
     }
 
@@ -537,11 +580,41 @@ def verify(pptx_path: Path, md_path: Path, coverage_threshold: float = 0.85) -> 
     return report
 
 
+def _write_report(path: Path, report: dict, pptx: Path, md: Path, replace: bool) -> None:
+    if ".." in str(path).replace("\\", "/").split("/"):
+        raise ValueError("Invalid report path")
+    check_output(path, pptx, md, replace=replace)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    report["sources"] = [str(pptx.resolve()), str(md.resolve())]
+    if replace:
+        previous = json.loads(path.read_text(encoding="utf-8"))
+        if (not isinstance(previous, dict) or previous.get("format") != report["format"]
+                or previous.get("sources") != report["sources"] or not isinstance(previous.get("summary"), dict)):
+            raise ValueError("Not a prior coverage report for these inputs")
+        with tempfile.NamedTemporaryFile(dir=path.parent, delete=False, mode="w", encoding="utf-8") as fh:
+            tmp = Path(fh.name)
+        try:
+            tmp.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+            check_output(path, pptx, md, replace=True)
+            tmp.replace(path)
+        finally:
+            tmp.unlink(missing_ok=True)
+    else:
+        with open(path, "x", encoding="utf-8", newline="\n") as fh:
+            json.dump(report, fh, ensure_ascii=False, indent=2)
+    try:
+        path.chmod(0o600)
+    except (OSError, NotImplementedError):
+        pass
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description="Verify PPTX -> Markdown conversion coverage.")
     parser.add_argument("pptx", help="Input PPTX file")
     parser.add_argument("md", help="Generated Markdown file")
     parser.add_argument("--report", default=None, help="Write JSON report to this path")
+    parser.add_argument("--replace-report", action="store_true", help="Replace the prior report for these inputs")
+    parser.add_argument("--include-hidden", action="store_true", help="Include hidden slides as in extraction")
     parser.add_argument("--threshold", type=float, default=0.85, help="Coverage threshold (0.0-1.0)")
     parser.add_argument("--max-missing-shown", type=int, default=20, help="Truncate missing lists in console output")
     args = parser.parse_args(argv if argv is not None else sys.argv[1:])
@@ -560,37 +633,19 @@ def main(argv=None) -> int:
         sys.stderr.flush()
         return 2
 
-    report = verify(pptx_path, md_path, coverage_threshold=args.threshold)
-
-    if args.report:
-        report_path = Path(args.report)
-        # L-12: パストラバーサル `..` を含む生パスは拒否（CWE-22 簡易対策）
-        if ".." in str(report_path).replace("\\", "/").split("/"):
-            print(
-                f"Error: --report path contains '..' (path traversal blocked): {report_path}",
-                file=sys.stderr,
-                flush=True,
-            )
-            sys.stderr.flush()
-            return 2
-        # HR-ε: 既存ファイルがシンボリックリンクなら拒否（CWE-59 / CWE-367 TOCTOU 対策）
-        if report_path.exists() and report_path.is_symlink():
-            print(
-                f"Error: --report path is a symbolic link (refused for safety): {report_path}",
-                file=sys.stderr,
-                flush=True,
-            )
-            sys.stderr.flush()
-            return 2
-        report_path = report_path.resolve()
-        report_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(report_path, "w", encoding="utf-8", newline="\n") as fh:
-            json.dump(report, fh, ensure_ascii=False, indent=2)
-        try:
-            report_path.chmod(0o600)
-        except (OSError, NotImplementedError):
-            pass
-        print(f"Wrote report: {report_path}")
+    try:
+        reject_links(pptx_path)
+        reject_links(md_path)
+        if args.replace_report and not args.report:
+            raise ValueError("--replace-report requires --report")
+        report = verify(pptx_path, md_path, coverage_threshold=args.threshold,
+                        include_hidden=args.include_hidden)
+        if args.report:
+            _write_report(Path(args.report), report, pptx_path, md_path, args.replace_report)
+            print(f"Wrote report: {args.report}")
+    except (ValueError, OSError) as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
 
     s = report["summary"]
     print()
@@ -598,6 +653,9 @@ def main(argv=None) -> int:
     print(f"  Text coverage:        {s['text_coverage']:.2%} ({s['text_present']}/{s['text_total']})")
     print(f"  Table cell coverage:  {s['table_cell_coverage']:.2%} ({s['table_present']}/{s['table_total']})")
     print(f"  Images:               PPTX={s['pptx_image_total']}, MD={s['md_image_total']}")
+    print(f"  Image review:         unsaved={len(report['unsaved_images'])}, "
+          f"unreferenced={s['unreferenced_image_count']}, "
+          f"broken={len(report['broken_image_references'])}, duplicates={len(report['duplicate_image_references'])}")
     print(f"  Connectors / Edges:   PPTX={s['pptx_connector_total']}, MD={s['mermaid_edge_total']}")
     print(f"  Template excluded:    {s['text_template_excluded']} text shapes")
     print(f"  Offscreen excluded:   {s['text_offscreen_excluded']} text shapes")

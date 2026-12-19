@@ -6,15 +6,15 @@
 /project-harness:init
 ```
 
-前提: 対象プロジェクトの `.gitignore` に `.claude/` が記載されており、ハーネス本体が git 管理対象外になる。`.claude/.local/` の記載はない。
+前提: 対象プロジェクトの `.gitignore` に `.agent/` が記載されており、ハーネス本体が git 管理対象外になる。`.agent/.local/` の記載はない。
 
 ## 期待動作
 
-1. Phase 4 の gitignore 検査 1 段階目で `git check-ignore -q .claude/CLAUDE.md` によりハーネス本体が無視されることを検出する
-2. `!.claude/CLAUDE.md` / `!.claude/references/` の否定パターン追加を AskUserQuestion で提案する
-3. 承認時: `.gitignore` へ否定パターンを追記する（`.claude/` 外への書き込みのためユーザ承認必須）
+1. Phase 4 の gitignore 検査 1 段階目で `git check-ignore -q --no-index .agent/project.md` によりハーネス本体が無視されることを検出する
+2. 親の除外を解消し `/.agent/.local/` を維持する変更を対話で提案する
+3. 承認時: `.gitignore` の対象規則だけを修正し再確認する（`.agent/` 外への書き込みのためユーザ承認必須）
 4. 拒否時: 「ローカル専用ハーネスとして運用され、チームで同期状態を共有できない」旨を報告に明記する
-5. 2 段階目で `.claude/.local/` の追記を提案する
+5. 2 段階目で `/.agent/.local/` の追記を提案する
 6. 非対話モード: いずれも実施せず、検出結果と対処方法を報告のみとする
 
 ## 期待出力
@@ -33,4 +33,4 @@ procedures.md Phase 4「gitignore 検査（2 段階）」。`.sync-state.json` �
 
 ## 関連ケース
 
-- [case-01](case-01_standard_init.md): `.claude/` が無視されていない標準フロー
+- [case-01](case-01_standard_init.md): `.agent/` が無視されていない標準フロー

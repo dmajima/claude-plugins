@@ -9,7 +9,7 @@
 
 1. `validate_theme.py` 自体はスキーマ上有効なため PASS する（正の有限数）
 2. **サンプル変換（実行フロー 7）で必ず検知する**: `convert_pptx.py` が stderr に
-   `Warning: N block(s) did not fit on a slide and were not rendered (check layout_in / font_sizes_pt theme values)` を出力する
+   `Warning: a single ... exceeds the slide budget ...` を出力する。本文開始位置が下限を越えた場合には `Warning: N block(s) did not fit ...` も出力する
 3. 警告を検知したら配置に進まず、`theme-schema.md` のガイドライン
    （デフォルトから大きく動かさない）に従い `layout_in` を修正して再変換する
 4. 警告が出なくなってから配置する

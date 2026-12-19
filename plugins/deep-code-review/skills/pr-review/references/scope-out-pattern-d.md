@@ -1,7 +1,9 @@
 # Pattern D: スコープ外了承（scope-out-acknowledgment 詳細）
 
+[書き込みの条件](comment-status-policy.md)を先に適用する。以下の投稿・返信・状態変更とその必須手順は、今回許可された操作に限る。未承認なら候補の報告のみ。ステータス変更は既定で無効。
+
 > **親索引**: [`scope-out-acknowledgment.md`](scope-out-acknowledgment.md) ｜ **対の詳細**（Pattern E・マッピング永続化・共通事項）: [`scope-out-pattern-e.md`](scope-out-pattern-e.md)
-> 本ファイルは `scope-out-acknowledgment.md`（薄い索引）から分割した **Pattern D（スコープ外了承）** の詳細（セクション 1〜5）です。セクション番号は元ファイル準拠。
+> Pattern D（スコープ外了承）の手順をセクション 1〜5 に示す。
 
 ---
 
@@ -15,7 +17,7 @@
 4. pr-review が Pattern D 動作:
    - 各スレッドに「ユーザー判断によりスコープ外として了承されました」reply
    - ステータスを wontFix（Azure DevOps）/ resolve（GitHub）に更新
-5. すべての指摘が解消（fixed or wontFix）すれば、active な未解決スレッドはサマリースレッド 1 件のみ
+5. 未解決の行スレッドとサマリーをサービス別に確認する
 ```
 
 ---
@@ -25,11 +27,11 @@
 `pr-review` スキルへの引数で起動する。専用の引数 `ack-scope-out=CR-NNN[,CR-NNN...]` を受け取る。
 
 ```
-Skill(skill: "pr-review",
+invoke(skill: "pr-review",
       args: "<PR識別子> ack-scope-out=CR-002,CR-005")
 ```
 
-または明示的に Skill 経由ではなく、ユーザーが対話で「CR-005 はスコープ外」と言った際に、Claude が `pr-review` を本モードで呼び出す。
+または明示的に Skill 経由ではなく、ユーザーが対話で「CR-005 はスコープ外」と言った際に、担当エージェントが `pr-review` を本モードで呼び出す。
 
 | 引数 | 形式 | 例 |
 |------|------|------|
@@ -42,7 +44,7 @@ Skill(skill: "pr-review",
 
 ## 3. 安全方針
 
-Pattern D の安全方針 3 項目（自動判定禁止 / `auto-resolve=false` 指定の影響なし / 自著限定）は **`${CLAUDE_SKILL_DIR}/references/comment-status-policy.md` セクション0.5** に SSOT として集約。本ファイルでは重複定義しない（キーワード除外と警告再確認は撤廃済み）。
+Pattern D の安全方針 3 項目（自動判定禁止 / `auto-resolve=false` は変更なし / 自著限定）は **`${SKILL_DIR}/references/comment-status-policy.md` セクション0.5** に SSOT として集約。
 
 加えて Pattern D 固有のロールバック方針:
 
@@ -59,13 +61,13 @@ flowchart TD
   A[ack-scope-out=CR-NNN,... 受領] --> B[Step 1: Finding ID → Thread ID 解決]
   B --> C{解決成功？}
   C -->|No| Q[ユーザーへ未解決 Finding ID を報告]
-  C -->|Yes| F[Step 3: 各スレッドへ reply 投稿]
-  F --> H[Step 4: 各スレッドのステータスを wontFix / resolve に更新]
-  H --> I[Step 5: 最終状態検証（サマリーのみ active か）]
+  C -->|Yes| F[Step 3: 既存返信を照合し未実施かつ承認済みの分のみ返信]
+  F --> H[Step 4: 本人が承認した未実施の状態変更のみ反映]
+  H --> I[Step 5: 最終状態検証（サービス別の未解決件数）]
   I --> J[Step 6: 完了報告]
 ```
 
-> Step 2（Critical/High/security 系の警告表示）は廃止済み（キーワード除外撤廃に伴う。Step 番号は参照互換のため欠番として維持）。
+> Step 2 は欠番。Step 1 の後に Step 3 の照合と承認を行う。
 
 ---
 
@@ -76,108 +78,81 @@ flowchart TD
 `pr-review` は初回レビュー時にコメント投稿後、**Finding ID と PR Thread ID の対応マッピング** をセッション作業領域に保存しておく:
 
 ```
-.claude/.local/work/{yyyyMMdd_nn_summary}/finding-thread-map.json
+.agent/.local/work/{yyyyMMdd_nn_summary}/finding-thread-map.json
 ```
+
+Azure DevOps の例（初期化後に照合結果を保存した状態）
 
 ```json
 {
+  "host": "dev.azure.com",
+  "owner": "sample-org",
+  "project": "sample-project",
+  "repository": "sample-repo",
   "pr_id": "46",
-  "head_sha": "a3c4d5e",
+  "head_sha": "a3c4d5e678901234567890123456789012345678",
   "review_run": 1,
   "mappings": [
     {
       "finding_id": "CR-001",
       "thread_id": "1234",
       "comment_id": "5678",
+      "author": "sample-bot",
       "file_path": "src/web/admin/OrderSearch.cs",
       "line_range": "140-148",
       "severity": "Critical",
       "category": "セキュリティ",
       "title": "SQL インジェクション可能性"
-    },
-    {
-      "finding_id": "CR-002",
-      "thread_id": "1235",
-      ...
     }
   ]
 }
 ```
 
-`ack-scope-out=CR-002,CR-005` を受領したら、このマッピングから対応する `thread_id` を解決する。
+`ack-scope-out=` を受領したら、[照合規則](../../code-review/references/state/state-management.md) で最新の対象と対応表を照合する。GitHub では解消用 `thread_id` と返信用 `comment_id` の両方を確認する。
 
 ### Step 1.4: head_sha 整合性チェック（必須）
 
-`finding-thread-map.json` の `head_sha` と PR の現在の head SHA を比較する。
-
-```bash
-SAVED_SHA=$(jq -r '.head_sha' "$SESSION_DIR/finding-thread-map.json")
-CURRENT_SHA=$(gh pr view <PR-N> --json headRefOid -q '.headRefOid' 2>/dev/null \
-              || curl -sS --ntlm --netrc-file "$NETRC" \
-                   "${API_BASE}/pullrequests/<N>?api-version=6.0" \
-                 | jq -r '.lastMergeSourceCommit.commitId')
-
-if [ "$SAVED_SHA" != "$CURRENT_SHA" ]; then
-  cat <<MSG
-⚠️ head_sha 不一致警告:
-  マッピング保存時: $SAVED_SHA
-  現在の PR head:   $CURRENT_SHA
-  PR ブランチが force-push 等で書き換わった可能性があります。
-  thread_id 自体は不変ですが、ファイル名・行範囲が旧 SHA 基準のため
-  指摘箇所と PR の現状が乖離している可能性があります。
-MSG
-  # ユーザーに「続行」or「中止」を確認
-  AskUserQuestion: "Pattern D を続行しますか？（マッピング側の file:line は旧 SHA 基準）"
-fi
-```
+`finding-thread-map.json` の `head_sha` と、対象サービスの connector が取得した最新の `headRefOid` または `lastMergeSourceCommit.commitId` を比較する。対象サービスが違う API への自動切替は行わない。取得失敗は未確認とし、不一致時は旧 SHA に基づく操作を停止する。
 
 | 判定 | 対応 |
 |------|------|
-| `SAVED_SHA == CURRENT_SHA` | 通常通り Step 2 へ |
-| `SAVED_SHA != CURRENT_SHA` | **警告 + ユーザー確認**。続行指示があれば file:line に依存しない処理（thread_id ベースの reply / status 更新）に限定実行。マッピング再取得を推奨 |
-| 比較不能（取得失敗） | 警告のみ表示し続行（thread_id は不変のため致命的ではない） |
+| `SAVED_SHA == CURRENT_SHA` | 対応表の全項目を照合し Step 1.6 へ。不足時は Step 1.5 で候補を調べる |
+| `SAVED_SHA != CURRENT_SHA` | 旧 ID による返信・解消を禁止。現行差分で対象と対応表を再確認し、改めて操作別承認を照合するまで読み取りと候補報告に限定 |
+| 比較不能（取得失敗） | 識別子と最新状態を再照合できるまで書き込みを保留 |
 
 ### Step 1.5: マッピングが存在しない場合のフォールバック
 
 セッション作業領域にマッピングがない場合（前回セッション終了済み・別セッションでの操作等）:
 
-1. PR の現在のスレッド一覧を取得（`gh api graphql` / Azure DevOps REST）
+1. 対象サービスの connector に現在の PR の全スレッド取得を依頼する。取得漏れがある場合は対象の特定を保留する
 2. 各スレッドの **本文冒頭** を確認（`## [CR-NNN] [<致命度>] <タイトル>` の **H2 見出し形式** で投稿されているはず・詳細: `comment-posting.md` セクション7.0.1）
-3. Finding ID で該当スレッドを特定
+3. Finding ID は候補検索のみに使う。本人識別子、PR、完全な head SHA、レビュー回、本文、対象位置、スレッドと先頭コメントの対応を照合し、欠落・重複時は書き込み禁止。新しい対応表と対象を確認し、本人の操作別承認を得るまで候補として扱う
 4. 特定できないスレッドは「不明」として完了報告に含める（処理せずユーザー報告）
 
 ### Step 1.6: 既解消スレッドのスキップ判定（必須）
 
 対象スレッドの **現在の status** を API で取得し、既に解消されているスレッドへの重複 reply 投稿を防止する。
 
-```bash
-# Azure DevOps / TFS
-THREAD_STATUS=$(curl -sS --ntlm --netrc-file "$NETRC" \
-  "${API_BASE}/threads/${threadId}?api-version=6.0" \
-  | jq -r '.status')
-
-# GitHub
-THREAD_RESOLVED=$(gh api graphql -f query='
-  query($id: ID!) { node(id: $id) { ... on PullRequestReviewThread { isResolved } } }
-' -f id="$thread_node_id" | jq -r '.data.node.isResolved')
-```
+対象サービスで読み取りを依頼する。Azure DevOps と TFS は `threadId` でスレッドの `status` を取得する。GitHub は `PullRequestReviewThread` のノード ID から `isResolved` を取得する。応答不明、削除済み、取得できない場合は投稿や状態変更を止める。
 
 | ステータス | 対応 |
 |-----------|------|
-| Azure: `active` / `pending` / GitHub: `isResolved=false` | Pattern D を続行（Step 3〜4 へ） |
+| Azure: `active` / `pending` / GitHub: `isResolved=false` | 既存の返信を照合し、未実施の操作だけを候補にする |
 | Azure: `fixed` / `wontFix` / `closed` / `byDesign` / GitHub: `isResolved=true` | **処理スキップ**。完了報告に「CR-NNN: 既に解消済み（status=<...>）のためスキップ」と記載 |
 
 **目的**:
 - 同一スレッドへの重複 reply 投稿（スレッドノイズ）防止
-- 既に Pattern A（自動解消）/ Pattern D（過去のユーザー指示）で対応済みのスレッドへの誤再処理防止
+- 既に Pattern A（解消候補の判定）/ Pattern D（過去のユーザー指示）で対応済みのスレッドへの誤再処理防止
 
-### Step 2: 廃止・欠番（キーワード除外撤廃）
+### Step 2: 欠番
 
-> 旧「警告表示（Critical/High/security 系の確認）」は廃止済み。Pattern D はユーザー明示指示経路のため警告なしで Step 3 へ進む。
+Step 3 の返信照合と操作ごとの承認を行う。
 
 ### Step 3: 各スレッドへ reply 投稿
 
-スレッド ID ごとに **了承コメント** を投稿。本文テンプレート:
+現在の返信を全件取得し、対象、先頭コメント、投稿者、承認対象の本文、返信 ID と記録を照合する。返信済みで解消だけが失敗した場合は返信を繰り返さず Step 4 の状態変更のみを候補とし、改めて本人の承認を確認する。結果が不明な場合は投稿も状態変更も停止する。
+
+返信の未実施を確認した自著スレッドごとに、今回承認済みの **了承コメント** を投稿。GitHub は先頭レビューコメントの数値 `comment_id` 宛に返信する。本文テンプレート:
 
 ```
 ✋ [deep-code-review-plugin / pr-review] スコープ外として了承（ユーザー指示）
@@ -185,7 +160,7 @@ THREAD_RESOLVED=$(gh api graphql -f query='
 - 指示日時: <YYYY-MM-DD HH:MM>（<タイムゾーン>）
 - Finding ID: <CR-NNN>
 - 判定: ユーザーから「本 PR のスコープ外」として了承指示を受領しました
-- 本 PR では対応しません。必要に応じて PR 作成者・PdM の判断で別取り組みとして検討されます
+- 本 PR では対応しません。別の取り組みとして検討するかは PR 作成者・PdM が判断します
 ```
 
 connector 呼び出し時: `marker: [deep-code-review-plugin] user-acknowledged scope-out`
@@ -196,27 +171,11 @@ connector 呼び出し時: `marker: [deep-code-review-plugin] user-acknowledged 
 
 #### Azure DevOps / TFS
 
-```bash
-# wontFix に更新（「対応しない」が意味的に最適）
-jq -n '{status: "wontFix"}' > "$BODY"
-
-HTTP_CODE=$(curl -sS --max-time 30 -X PATCH --ntlm --netrc-file "$NETRC" \
-  -H "Content-Type: application/json" --data-binary "@$BODY" \
-  -o "$RESP" -w '%{http_code}' \
-  "${API_BASE}/threads/${threadId}?api-version=6.0")
-[[ "$HTTP_CODE" =~ ^2 ]] || { echo "HTTP $HTTP_CODE"; head -c 300 "$RESP"; exit 1; }
-```
+変更の承認と対象スレッドの照合後、`connector:azure` に該当 ID の `PATCH` を依頼する。本文は `{"status":"wontFix"}` とし、再取得で状態を確認する。
 
 #### GitHub
 
-```bash
-# resolveReviewThread mutation
-gh api graphql -f query='
-  mutation($threadId: ID!) {
-    resolveReviewThread(input: { threadId: $threadId }) { thread { isResolved } }
-  }
-' -f threadId="$thread_node_id"
-```
+本人の変更承認、同一 PR・head SHA・自著スレッドの照合後、`connector:github` に該当スレッド ID の解消を依頼する。変更に必要な機能や結果を確認できなければ更新済みと数えず、別経路で再送しない。
 
 ### Step 5: 最終状態検証（必須）
 
@@ -224,55 +183,24 @@ gh api graphql -f query='
 
 | 状態 | 期待値 |
 |------|--------|
-| 残っている active スレッド | サマリースレッドのみ（`threadContext.filePath == null`） |
-| その他のスレッド | すべて fixed / wontFix / closed / byDesign / resolved（GitHub）|
+| 未解決の行スレッド | サービス別に全件を数え、残件と未確認範囲を報告 |
+| サマリー | GitHub の全体コメントは件数・解消の対象外。Azure は旧自著サマリーのクローズと新規投稿の両方が承認された場合に限り active 1 件を確認 |
 
 #### Azure DevOps / TFS
 
-```bash
-# active スレッドのうち、サマリースレッド（threadContext == null）以外を抽出
-HTTP_CODE=$(curl -sS --max-time 30 --ntlm --netrc-file "$NETRC" \
-  -H "Accept: application/json" \
-  -o "$RESP" -w '%{http_code}' \
-  "${API_BASE}/threads?api-version=6.0")
-[[ "$HTTP_CODE" =~ ^2 ]] || { echo "HTTP $HTTP_CODE"; exit 1; }
-
-REMAINING=$(jq '[.value[]
-  | select(.status == "active")
-  | select(.threadContext.filePath != null)] | length' "$RESP")
-
-if [ "$REMAINING" -gt 0 ]; then
-  echo "WARN: 未対応の active なインラインスレッドが $REMAINING 件残っています"
-  jq -r '.value[]
-    | select(.status == "active")
-    | select(.threadContext.filePath != null)
-    | "- thread_id=\(.id) file=\(.threadContext.filePath):\(.threadContext.rightFileStart.line)"' "$RESP"
-fi
-```
+`connector:azure` で対象 PR のスレッド一覧を再取得する。取得完了を確認し、`status` が `active` かつ `threadContext.filePath` のあるスレッドを集計する。残件は `id`、ファイル、`rightFileStart.line` を添えて報告する。
 
 #### GitHub
 
-```bash
-gh api graphql -f query='
-  query($owner: String!, $repo: String!, $number: Int!) {
-    repository(owner: $owner, name: $repo) {
-      pullRequest(number: $number) {
-        reviewThreads(first: 100) {
-          nodes { id isResolved comments(first: 1) { nodes { path } } }
-        }
-      }
-    }
-  }
-' -F owner=<owner> -F repo=<repo> -F number=<N> \
-  | jq -r '.data.repository.pullRequest.reviewThreads.nodes[]
-      | select(.isResolved == false)
-      | select(.comments.nodes[0].path != null)
-      | "- thread=\(.id) path=\(.comments.nodes[0].path)"'
-```
+[スレッド一覧の取得手順](github.md) で全ページを取り込み、GraphQL エラーがないことを確認する。取得結果から未解決の行コメントを抽出し、残存件数とパスを報告する。
+
+`isResolved` が false で `path` のあるスレッドの ID とパスを抽出する。取得不完全なら未解決件数を確定しない。
 
 未解決の `active` インラインスレッドが残っている場合、**その一覧を完了報告に明記**してユーザーに次のアクションを提示する（「CR-XXX も対応しますか？」「コードを修正してから再レビューしますか？」等）。
 
 ### Step 6: 完了報告
+
+以下は Azure DevOps で自著サマリーの状態も確認できた例。GitHub では未解決の行スレッドと全体コメントの投稿結果を別々に報告する。
 
 ```markdown
 ## スコープ外了承処理 結果
@@ -286,10 +214,9 @@ gh api graphql -f query='
 
 ### PR の最終状態
 - active なインラインスレッド: 0 件
-- active なサマリースレッド: 1 件（PR 全体宛サマリー）
-- ✅ 対応すべき指摘がすべて対応され、サマリーのみ active な状態を達成
+- Azure DevOps の自著サマリーは active 1 件。行スレッドは全件解消済み
 
 または:
 - active なインラインスレッド: 2 件（CR-001 / CR-003 が未対応）
-- ⚠️ 未対応の指摘が残っています。コードを修正するか、追加で `ack-scope-out=...` を指示してください
+- 未対応の指摘が残っています。コードを修正するか、追加で `ack-scope-out=...` を指示してください
 ```

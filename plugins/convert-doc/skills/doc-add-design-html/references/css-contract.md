@@ -83,8 +83,8 @@ markdown の `footnotes` 拡張を有効化しておらず生成されない（�
 ## 4. 検証コマンド
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-html/validate_css.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/add-design-html/validate_css.py" \
   "<design.css>"
 ```
 

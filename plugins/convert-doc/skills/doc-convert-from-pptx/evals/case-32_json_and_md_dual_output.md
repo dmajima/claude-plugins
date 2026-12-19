@@ -35,6 +35,7 @@ Images dir: <セッション>/output_images
 
 `convert_from_pptx.py:main` のフロー:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 if converter.structured_json_path is not None:
     json_path = converter.export_structured_json
     print(f"Wrote JSON: {json_path}")
@@ -52,5 +53,5 @@ output_path = converter.convert
 
 ## 関連ケース
 
-- [case-23a_structured_json_normal.md](case-23a_structured_json_normal.md): `--json-only` あり（JSON のみ）
-- [case-23b_json_only_alone.md](case-23b_json_only_alone.md): `--json-only` 単独（MD 生成にフォールバック）
+- [case-23_structured_json_normal.md](case-23_structured_json_normal.md): `--json-only` あり（JSON のみ）
+- [case-56_json_only_alone.md](case-56_json_only_alone.md): `--json-only` 単独（MD 生成にフォールバック）

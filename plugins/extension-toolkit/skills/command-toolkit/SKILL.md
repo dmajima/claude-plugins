@@ -1,11 +1,15 @@
 ---
 name: command-toolkit
-description: Claude Code のスラッシュコマンド（commands/{name}.md）を新規作成・改修するスキル。「新しい /foo コマンドを作って」「foo コマンドを更新」「○○用のコマンドが欲しい」等で起動する。Use when creating or modifying a slash command file. SKIP when target is a skill (skill-toolkit), agent (agent-toolkit), hook (hook-toolkit), plugin shell (plugin-toolkit), MIT LICENSE setup (mit-license-toolkit), or review (extension-review).
+description: "Claude Code のスラッシュコマンド Markdown と Codex の対応スキル入口を設計・改修し、委譲先と引数を確認する。「コマンドを作成」「スラッシュコマンドを修正」「Codexの対応入口を作る」で使う。Use when authoring commands and equivalent skill entry points. SKIP when creating a package (plugin-toolkit)."
 ---
 
 # Command Toolkit
 
-Claude Code のスラッシュコマンドファイル（`{plugin}/commands/{name}.md` または `<repo>/.claude/commands/{name}.md`）を作成・改修するスキル。プラグイン横断テンプレート（`${CLAUDE_PLUGIN_ROOT}/references/templates/command/command.md`）に従って構造化された生成物を出力する。
+[両ホストの作成・実行手順](../../references/authoring.md)で対象と作業 ID を確認する。以下の専用形式は該当する出力先だけに適用する。
+
+[共通の生成・検査手順](../../references/native.md)を優先する。共通の入力・処理・成果物はスキル側に置く。Codex ではそのスキルを直接指定する。以下のスラッシュコマンドは Claude Code 用の薄い入口を明示依頼されたときだけ作成する。
+
+Claude Code のスラッシュコマンドファイル（`{plugin}/commands/{name}.md` または `<repo>/<Claude設定名>/commands/{name}.md`）を作成・改修するスキル。プラグイン横断テンプレート（`../../references/templates/command/command.md`）に従って構造化された生成物を出力する。
 
 ## 責務
 
@@ -40,7 +44,7 @@ Claude Code のスラッシュコマンドファイル（`{plugin}/commands/{nam
 ## 前提
 
 - コマンド名（kebab-case、`/` 抜き）
-- 配置先（`<repo>/.claude/commands/` or `plugins/{plugin}/commands/`）
+- 配置先（`<repo>/<Claude設定名>/commands/` or `plugins/{plugin}/commands/`）
 - コマンドの効果（1 行説明）
 - 引数の有無と意味
 
@@ -53,11 +57,14 @@ Claude Code のスラッシュコマンドファイル（`{plugin}/commands/{nam
 
 ## 実行フロー
 
+Codex 向けの操作は共通スキルに名前付きのモードと引数を定義し、明示起動と無効な引数の両方を試験する。以下のスラッシュコマンドは Claude Code 向けに生成する。両対応の業務手順は [共通スキル](../../references/native.md) に置き、Codex からスラッシュコマンドを呼ばせない。
+
 ### 1. シナリオ判定
 
 | 条件 | シナリオ |
 |-----|---------|
-| コマンドファイルが既存 | 既存改修 |
+| コマンドファイルが既存で、改修を依頼された | 既存改修 |
+| 新規作成の依頼で同名が既存 | 命名衝突。手順3で停止条件を確認 |
 | 未存在 | 新規作成 |
 
 ### 2. パラメータ確定
@@ -72,11 +79,11 @@ Claude Code のスラッシュコマンドファイル（`{plugin}/commands/{nam
 
 ### 3. 命名衝突チェック
 
-配置先に同名 `.md` がある場合はユーザに上書き可否を確認。
+新規依頼で配置先に同名 `.md` がある場合は既存の内容を保護する。対話では別名で作成、既存を改修、上書き、中止から選んでもらう。上書き時は失う内容を提示し、再承認後にバックアップを取る。非対話ではファイルを変更せず `exit 1` とし、別名指定・既存改修・対話での再実行を案内する。
 
 ### 4. テンプレート展開
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/command/command.md` を配置先にコピーし、プレースホルダ置換。詳細は [references/procedures.md](references/procedures.md) を参照。
+`../../references/templates/command/command.md` を配置先にコピーし、プレースホルダ置換。詳細は [references/procedures.md](references/procedures.md) を参照。
 
 ### 5. プロンプト本体の充填
 
@@ -123,7 +130,7 @@ Claude Code のスラッシュコマンドファイル（`{plugin}/commands/{nam
 
 ### 8. 引き渡し
 
-**作業完了報告の前に必須**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 に従い、ユーザ向け動作デモ（コマンド起動・引数分岐・AskUserQuestion 実発火）を実施し、`AskUserQuestion` で承認を取得する（ADR-032）。
+**作業完了報告の前に必須**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 に従い、ユーザ向け動作デモ（コマンド起動・引数分岐・対話での確認）を実施し、質問機能または会話で承認を取得する（ADR-032）。
 
 - 生成ファイルパスを提示
 - プラグイン内配置の場合は `marketplace-publish` への接続を提案
@@ -137,7 +144,7 @@ Claude Code のスラッシュコマンドファイル（`{plugin}/commands/{nam
 - パスポータビリティチェック必須
 - 利用者環境非依存性の維持（[`../../references/policies/self-containment.md`](../../references/policies/self-containment.md)、ADR-022）
 - 第三者レビュー起動時はフレッシュ Agent インスタンスで起動（[`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md)、ADR-021）
-- ユーザに選択を求める場合は `AskUserQuestion`（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
+- ユーザに選択を求める場合は 質問機能または会話（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
 - コマンド引数仕様は [`../../references/policies/argument-policy.md`](../../references/policies/argument-policy.md) の「単純な 1 引数」原則に従う
 - 作業完了報告前に [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) に基づく自己検証（ルール順守 + 要件適合 + 結果完全性）を実施
 

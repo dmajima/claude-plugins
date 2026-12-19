@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「前提」（compose は v2 系前提。v1 のみ検出時は警告付き best-effort・`compose_command: "docker-compose"` を記録）、`${CLAUDE_SKILL_DIR}/references/environment-procedures.md` 3 章手順 2（v1 のみ検出: `compose_command: "docker-compose"` + `status.notes` に警告を記録し best-effort で続行・試行失敗時は unavailable と同じ縮退）・9 章縮退表 4 行目、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 3 章（compose_command の enum）・12 章縮退表（compose v1 のみ検出行: 試行失敗時は unavailable と同じ = run 側 skipped 材料）。
+SKILL.md「前提」（compose は v2 系前提。v1 のみ検出時は警告付き best-effort・`compose_command: "docker-compose"` を記録）、`${SKILL_DIR}/references/environment-procedures.md` 3 章手順 2（v1 のみ検出: `compose_command: "docker-compose"` + `status.notes` に警告を記録し best-effort で続行・試行失敗時は unavailable と同じ縮退）・9 章縮退表 4 行目、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 3 章（compose_command の enum）・12 章縮退表（compose v1 のみ検出行: 試行失敗時は unavailable と同じ = run 側 skipped 材料）。
 
 ## 期待動作
 

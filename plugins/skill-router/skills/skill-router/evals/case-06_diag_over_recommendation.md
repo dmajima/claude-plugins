@@ -7,7 +7,7 @@
 | 項目 | 内容 |
 |-----|------|
 | 起動フレーズ | "skill-router の誤推奨が多すぎる" |
-| 既存状態 | `<base>/route_decisions.jsonl` に high 帯誤推奨記録が複数存在 / `config.json` の閾値が低すぎる可能性 |
+| 既存状態 | `<base>/sessions/<sid>/route_decisions.jsonl` に high 帯誤推奨記録が複数存在 / `config.json` の閾値が低すぎる可能性 |
 | モード | 対話・診断 |
 
 ## トリガープロンプト
@@ -23,7 +23,7 @@ skill-router の誤推奨が多すぎる
 | 1 | skill-router スキルが起動する（high 帯） |
 | 2 | `<base>/sessions/*/route_decisions.jsonl` の最終 50 件を tail し high 帯比率を集計 |
 | 3 | high 帯の `candidate` ごとに頻度をカウント（過剰推奨されているスキルを特定） |
-| 4 | 該当スキルの `<base>/index.json` 内 `skip_keywords_verb` / `skip_keywords_noun` を確認 |
+| 4 | 該当スキルの `<base>/index-<scope>.json` 内 `skip_keywords_verb` / `skip_keywords_noun` を確認 |
 | 5 | `<base>/config.json` の `weights.skip_phrase_combo` / `skip_phrase_single` を確認 |
 | 6 | 改善方針をユーザに提示 |
 

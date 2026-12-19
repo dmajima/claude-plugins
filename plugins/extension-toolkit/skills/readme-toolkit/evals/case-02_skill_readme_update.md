@@ -42,3 +42,7 @@
 ## 分岐の根拠
 
 `--skill` 引数 + README 既存 である。
+
+## 関連ケース
+
+- [case-03 過去履歴除去](case-03_remove_history.md)

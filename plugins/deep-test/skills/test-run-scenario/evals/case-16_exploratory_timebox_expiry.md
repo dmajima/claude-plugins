@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従う）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 8 章（`automation: exploratory` の例外: `timeout_sec` はタイムボックスであり、**超過 = blocked を適用しない**。自動実行系のケースタイムアウトが blocked になる規約〔case-04 等〕との差）、`${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` 6.2（タイムボックス満了 = セッションの正常終了。開始不能〔前提不成立〕の blocked とは別事象）・6.3〜6.5（終了聴取・セッションシート・発見事象の記録）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 4 章（非 fail セッションの発見は results[] 直下の `extras.session_findings`・fail は `defect.extras.session_findings`）・6 章（blocked の意味論）。
+SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${PACKAGE_DIR}/references/manual-execution.md` に従う）、`${PACKAGE_DIR}/references/execution-policy.md` 8 章（`automation: exploratory` の例外: `timeout_sec` はタイムボックスであり、**超過 = blocked を適用しない**。自動実行系のケースタイムアウトが blocked になる規約〔case-04 等〕との差）、`${PACKAGE_DIR}/references/manual-execution.md` 6.2（タイムボックス満了 = セッションの正常終了。開始不能〔前提不成立〕の blocked とは別事象）・6.3〜6.5（終了聴取・セッションシート・発見事象の記録）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 4 章（非 fail セッションの発見は results[] 直下の `extras.session_findings`・fail は `defect.extras.session_findings`）・6 章（blocked の意味論）。
 
 ## 期待動作
 

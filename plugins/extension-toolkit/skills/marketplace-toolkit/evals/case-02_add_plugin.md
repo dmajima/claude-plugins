@@ -5,7 +5,7 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "`marketplace.json` に `dev-toolkit` を追加" |
-| 引数 | `--add-plugin dev-toolkit --description "開発支援ツール一式" --source ./plugins/dev-toolkit` |
+| 引数 | `--host claude --add-plugin dev-toolkit --description "開発支援ツール一式" --source ./plugins/dev-toolkit` |
 | フラグ | `--add-plugin` |
 | 既存状態 | `marketplace.json` 既存、`dev-toolkit` 未登録 |
 
@@ -69,7 +69,7 @@ dev-toolkit を marketplace.json に追加し、README を同期しました。
 どうしますか？
 ```
 
-`AskUserQuestion` で接続先を選択。
+`質問機能または会話` で接続先を選択。
 
 ## 期待出力
 

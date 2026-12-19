@@ -1,11 +1,17 @@
 ---
 name: doc-convert-pptx
-description: Markdown ファイルを Wiki スタイルの PowerPoint (PPTX) スライドに変換するスキル（入力 MD → 出力 PPTX）。「MD を PPTX に変換」「資料をスライドにして」「設計書を PPTX で出力」等で起動する。Use when converting Markdown into PPTX slides. SKIP when input is PPTX (convert-from-pptx), output is HTML/PDF (convert-html/convert-pdf), or a new theme (add-design-pptx).
+description: Markdown ファイルを Wiki スタイルの PowerPoint (PPTX) スライドに変換するスキル（入力 MD → 出力 PPTX）。「MD を PPTX に変換」「資料をスライドにして」「設計書を PPTX で出力」等で起動する。Use when converting Markdown into PPTX slides. SKIP when reading slides (doc-convert-from-pptx) or designing themes (doc-add-design-pptx).
 ---
 
 # doc-convert-pptx スキル
 
 Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する。
+
+## 作業と再開
+
+開始時・再開時は[共通手順](../../references/workspace.md)で対象と Git 境界を確認し、同じ作業フォルダの `progress.md` を更新する。実行許可は引き継がない。以下の相対パスはこの `SKILL.md` のあるディレクトリを基準とする。
+
+既定はオフライン。図のコードを mermaid.ink に送る今回の許可がある場合だけ `--allow-mermaid-upload` を指定する。画像 URL を検査し、全取得先へのアクセス許可がある場合だけ `--allow-remote-images` を指定する。未描画の図や除外した画像を報告する。
 
 ## 責務
 
@@ -27,8 +33,8 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 ## トリガー条件
 
 - 「MD を PowerPoint に変換」「資料をスライドにして」「設計書を PPTX で出力」等の自然言語依頼
-- `/convert-pptx` スラッシュコマンド
-- 他スキルからの `Skill(skill: "convert-doc:doc-convert-pptx", ...)` 呼び出し
+- Codex は `$convert-doc:doc-convert-pptx`、Claude Code は `/convert-doc:doc-convert-pptx` または `/convert-pptx`
+- 他スキルからの `doc-convert-pptx` の呼び出し
 
 このスキルを起動しないケース:
 
@@ -48,16 +54,16 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 |-----|-------|------|
 | `/convert-pptx` または自然言語依頼 | 通常（対話） | 16:9 ワイドスクリーン。追加テーマが存在する場合はテーマ選択 UI を提示 |
 | `--aspect 4:3` / `--primary-color` / `--theme` 等の指定 | カスタム | 指定されたアスペクト比・色・テーマで処理 |
-| 別スキルからの `Skill(...)` 呼び出し | 非対話 | テーマ選択 UI を出さずデフォルトデザイン（または引数指定テーマ）で処理 |
+| 別スキルからの呼び出し | 非対話 | テーマ選択 UI を出さずデフォルトデザイン（または引数指定テーマ）で処理 |
 
 ## 実行フロー
 
-1. **ワークディレクトリ作成**（`.claude/.local/work/yyyyMMdd_nn_convert_pptx/{inputs,workspace}`）
+1. **作業フォルダの作成または再開**（`.agent/.local/work/yyyyMMdd_nn_convert_pptx/{inputs,workspace}`）
 2. **venv 構築**（`workspace/.venv` 配下）→ 依存パッケージをインストール
 3. **テーマの選択**（対話モード時のみ・追加テーマが存在する場合のみ。詳細は [`references/theme-selection.md`](references/theme-selection.md)）
-4. **変換スクリプト実行**（`references/scripts/convert-pptx/convert_pptx.py`）
+4. **変換スクリプト実行**（`../../references/scripts/convert-pptx/convert_pptx.py`）
 5. **出力ファイルをユーザーに報告**（最終 PPTX はセッションフォルダ直下）
-6. **venv 削除**
+6. **不要となった今回作成の venv のみ削除**
 
 詳細な実行手順は [`references/procedures.md`](references/procedures.md)、環境構築は [`references/setup.md`](references/setup.md) を参照。
 
@@ -66,6 +72,7 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 | Markdown | 出力スライド |
 |---------|-------------|
 | 最初の `# タイトル` | タイトルスライド（1 枚目） |
+| H1 より前に段落・表がある | タイトルスライドの後、本文の先頭に保持する |
 | H1 が 1 つもない | タイトルスライドを生成しない（本文スライドのみ） |
 | 各 `## セクション` | 新規スライドの先頭 |
 | `### / #### / ...` | 同一スライド内の小見出し |
@@ -77,13 +84,13 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 - タイトル帯にネイビー（#003879）を使用
 - コードブロックはモノスペースフォントのテキストフレーム
 - 表は PowerPoint ネイティブの表（行/列選択・編集可能）
-- mermaid 図は PNG として取得してスライドに配置
-- 画像はローカルファイル・HTTP(S) いずれも対応
+- 今回の図の内容と送信先への明示許可がある場合だけ `--allow-mermaid-upload` を渡し、Mermaid 図を PNG として取得する。ほかはコードで表示する。
+- 画像はローカルファイルを既定とし、今回許可された外部画像だけに `--allow-remote-images` を使用する。許可対象外の URL を含む場合はこのフラグを付けない。
 
 ## アセットの場所
 
-- 変換スクリプト: `${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-pptx/convert_pptx.py`
-- 追加デザインテーマ: `${CLAUDE_PLUGIN_ROOT}/assets/pptx-themes/*.json` およびローカルデザインディレクトリ（`${CLAUDE_PLUGIN_ROOT}/references/design-locations.md`）。新規追加は `doc-add-design-pptx` スキルが担当
+- 変換スクリプト: `../../references/scripts/convert-pptx/convert_pptx.py`
+- 追加デザインテーマ: `../../assets/pptx-themes/*.json` およびローカルデザインディレクトリ（`../../references/design-locations.md`）。新規追加は `doc-add-design-pptx` スキルが担当
 
 ## オプション
 
@@ -103,7 +110,8 @@ Markdown ファイルを Wiki デザインの PowerPoint (PPTX) に変換する�
 - 1 スライドを超える長さのコンテンツは自動で継続スライドに分割するが、レイアウトの完全性は保証しない（ベストエフォート）
 - 画像 URL は HTTP(S) のみ許可。プライベート IP（`127.0.0.1`、`10.0.0.0/8`、`192.168.0.0/16` 等）の IP リテラルへの接続は SSRF 対策として拒否する。ホスト名指定の解決可否は実行環境のファイアウォール / DNS ポリシーに委譲する（意図的なトレードオフ）
 - ローカル画像パスは `base_dir` 配下に解決されることを検証する（パストラバーサル対策）
-- mermaid.ink のレスポンスは Content-Type が `image/png` で、かつ PNG マジックバイト（`\x89PNG`）で始まることを検証してから埋め込む
+- 出力は新規ファイルに限定する。入力との重複、既存の出力、親を含むリンクや別名は拒否する。
+- mermaid.ink の応答はメディア型が `image/png` と一致し、PNG 署名、画像の構造、デコードを検証できた場合だけ埋め込む。失敗時はコードで表示する。
 - `--primary-color` は `#RGB` または `#RRGGBB` 形式のみ受理（不正値は `argparse.ArgumentTypeError` で拒否）
 
 ## 参照

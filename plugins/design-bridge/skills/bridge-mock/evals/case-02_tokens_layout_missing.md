@@ -2,12 +2,14 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「ログイン画面のモックを作って」 |
 | 引数 | なし |
 | フラグ | なし |
-| 既存状態 | `.claude/design-bridge.json` あり。`specsDir` に `S001_login.md` あり。`mocksDir/_tokens.html` と `mocksDir/_layout.html` が両方とも無い |
+| 既存状態 | `.agent/design-bridge.json` あり。`specsDir` に `S001_login.md` あり。`mocksDir/_tokens.html` と `mocksDir/_layout.html` が両方とも無い |
 
 ## 期待動作
 

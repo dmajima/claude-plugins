@@ -1,7 +1,6 @@
 ---
 name: docx-renderer
-description: |
-  minutes-composer が生成した構造化議事録データ（JSON）を python-docx で docx（Word）ファイルに変換するスキル。
+description: "構造化された議事録 JSON から Word 用テンプレートを使って DOCX を指定された作業先に生成する。「議事録をWordで出力」「議事録をdocxに変換」「Word版の議事録を作って」で使う。Use when rendering structured meeting minutes as Word. SKIP when creating Markdown (md-renderer)."
 trigger:
   - '議事録の docx / Word 出力を依頼された場合'
   - 'minutes-composer の出力後に Word で出して 等の依頼'
@@ -10,6 +9,10 @@ trigger:
 # Docx Renderer
 
 構造化議事録データ（JSON）を docx（Word）ファイルに変換するスキル。
+
+## 作業と再開
+
+[共通手順](../../references/work.md)で対象と Git 境界を確認する。指定された `.agent/.local/work/` の同じタスクと `progress.md` を使い、実行許可は引き継がない。
 
 ## 責務
 
@@ -40,7 +43,7 @@ trigger:
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
-| workspace/minutes.json が存在 | 非対話 | 自動で docx 生成 |
+| workspace/minutes.json が存在 | 非対話 | 個別起動でも[独立査読後の出力条件](../../references/work.md#独立査読後の出力条件)を確認し、現行版の指摘が解消済みの場合だけ docx を生成 |
 | minutes.json 不在 | 対話 | minutes-composer の実行を提案 |
 
 ## 概要
@@ -53,8 +56,8 @@ trigger:
 ## 実行フロー
 
 1. `minutes.json` をセッション作業領域の `workspace/` から読み込む
-2. テンプレート `${CLAUDE_SKILL_DIR}/assets/template/minutes-template.docx` を読み込む
-3. Python スクリプト `${CLAUDE_SKILL_DIR}/scripts/output/generate_docx.py` を実行する
+2. テンプレート `assets/template/minutes-template.docx` を読み込む
+3. 以下のラッパーから `references/scripts/output/generate_docx.py` を実行する
 4. 生成された `minutes.docx` をセッション直下に配置する
 
 ## 入力
@@ -85,11 +88,11 @@ trigger:
 ## Python スクリプト
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "$CLAUDE_SKILL_DIR/scripts/output/generate_docx.py" \
-  --input "$SESSION_DIR/workspace/minutes.json" \
-  --template "$CLAUDE_SKILL_DIR/assets/template/minutes-template.docx" \
-  --output "$SESSION_DIR/minutes.docx"
+bash "$PLUGIN/references/scripts/output/run_docx_via_job.sh" \
+  --python-exe "$PY" --script-path "$SKILL_DIR/references/scripts/output/generate_docx.py" \
+  --input-json "$SESSION_DIR/workspace/minutes.json" \
+  --template-path "$SKILL_DIR/assets/template/minutes-template.docx" \
+  --output-docx "$SESSION_DIR/minutes.docx"
 ```
 ## 依存
 
@@ -106,5 +109,5 @@ trigger:
 | 環境構築 | [`references/setup.md`](references/setup.md) |
 | 生成手順 | [`references/procedures.md`](references/procedures.md) |
 | docx テンプレート | [`assets/template/minutes-template.docx`](assets/template/minutes-template.docx) |
-| JSON スキーマ | `${CLAUDE_PLUGIN_ROOT}/skills/minutes-composer/references/schema/minutes-schema.md` |
+| JSON スキーマ | `../minutes-composer/references/schema/minutes-schema.md` |
 | 動作分岐検証 | [`evals/`](evals/) |

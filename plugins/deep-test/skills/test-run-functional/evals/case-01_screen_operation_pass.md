@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-143000 / 対象ケース TC-FUNC-001（ログイン成功・priority: high・steps 4 手順）/ 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
 | 前提 | `mcp__playwright__*` ツールがロード済み。対象アプリがテスト環境で稼働中。テストユーザーが preconditions どおり準備済み |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 3〜4・手順 7、references/functional-execution.md 1 章（基本パターン・対応表）・2 章（照合方法）・3 章（エビデンス取得・移送手順）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 6 章（filename 指定必須）、`${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 5 章（ステップ直後の移送）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 6 章（priority: high の pass エビデンス必須）。
+SKILL.md「実行フロー」手順 3〜4・手順 7、references/functional-execution.md 1 章（基本パターン・対応表）・2 章（照合方法）・3 章（エビデンス取得・移送手順）、`${PACKAGE_DIR}/references/playwright-mcp.md` 6 章（filename 指定必須）、`${PACKAGE_DIR}/references/data-locations.md` 5 章（ステップ直後の移送）、`${PACKAGE_DIR}/references/evidence-policy.md` 6 章（priority: high の pass エビデンス必須）。
 
 ## 期待動作
 

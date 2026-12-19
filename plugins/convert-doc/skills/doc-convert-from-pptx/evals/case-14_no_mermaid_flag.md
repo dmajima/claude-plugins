@@ -12,7 +12,7 @@
 3. 通常の各図形のテキストは個別の段落として `_convert_text_frame` 経由で出力される
 4. コネクタはテキスト出力されない（接続情報は失われる）
 
-## 期待出力（抜粋）
+## 期待出力
 
 ```markdown
 # タイトル
@@ -39,6 +39,7 @@ if not self.no_mermaid:
 
 `_collect_shape`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 if self._is_smartart(shape):
     mermaid = None
     if not self.no_mermaid:

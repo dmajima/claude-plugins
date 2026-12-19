@@ -18,7 +18,7 @@
 
 ### Phase 2: fail-closed エラー終了
 
-非対話モードでは `AskUserQuestion` による上書き許可確認が成立しないため、即時エラー終了:
+非対話モードでは `質問機能または会話` による上書き許可確認が成立しないため、即時エラー終了:
 
 ```text
 [command-toolkit] Error: Naming collision detected (non-interactive mode).
@@ -28,7 +28,7 @@ Target: plugins/dev-toolkit/commands/extension.md (already exists)
 Non-interactive mode does not support overwrite confirmation. Either:
 1. Remove the existing file before re-running
 2. Use a different command name (--name <new>)
-3. Run in interactive mode for AskUserQuestion-based overwrite/rename selection
+3. Run in interactive mode for 質問機能または会話-based overwrite/rename selection
 ```
 
 `exit 1` で終了。**既存ファイルは無傷で保持**（中途半端な上書きを避ける）。
@@ -53,7 +53,7 @@ Non-interactive mode does not support overwrite confirmation. Either:
 ## 分岐の根拠
 
 `--non-interactive` + 命名衝突 → 対話確認が成立しないため fail-closed。
-case-04（対話モード + 命名衝突）の AskUserQuestion 4 択提示と対称な同値分割の対称ペア。
+case-04（対話モード + 命名衝突）の 質問機能または会話 4 択提示と対称な同値分割の対称ペア。
 
 ## 関連ケース
 
