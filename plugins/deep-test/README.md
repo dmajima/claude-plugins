@@ -90,7 +90,7 @@ git checkout main
 - Node.js / npx（Playwright MCP の登録・起動に使用）
 - Playwright MCP（`test-setup` が現在のホストでの登録・再開手順を案内。他ツールが `playwright` 名で MCP 登録済みの場合は test-setup が検出して再利用します〔重複登録しません〕）
 - IT-b の [API 補助確認](skills/test-run-integration/references/integration-execution.md) には、許可済みの HTTP クライアントを使います。Bash と `curl` は実行例で使います。安全に確認できる手段がない場合は API 補助確認を未実施とし、可能な画面確認を続けます。
-- [証跡のアーカイブ](references/scripts/run/archive_evidence.sh) の作成と展開後の照合には Bash と Node.js 22 以上が必要です。既定の `.tar.gz` では gzip 圧縮に対応する `tar` を使います。`.zip` では Windows 標準の `tar.exe`、それ以外の環境では `zip` と `unzip` を使います。
+- [証跡のアーカイブ](references/scripts/run/archive_evidence.sh) の作成と展開後の照合には Bash と Node.js 22 以上が必要です。Windows で日本語などを含む場合は [作業用 Python の指定方法](references/data-locations.md#72-evidence-のアーカイブと原本の保持) に従い、`--python` で両形式を UTF-8 で扱います。省略時は `.tar.gz` に gzip 対応の `tar`、`.zip` に Windows 標準の `tar.exe` または他の OS の `zip` と `unzip` を使います。
 - テストランナー（ユニットテスト実行時のみ。対象プロジェクト側の pytest / jest / vitest / dotnet test 等を自動検出）
 - 負荷計測ツール（性能テストの多重負荷計測時のみ。k6 等を検出した場合に限り使用、なければ該当ケースは skipped 記録）
 - docker CLI / Docker Compose v2（テスト用派生環境の生成・起動時のみ〔Phase 1.7〕に使用する**任意依存**。未導入・利用不可の場合は環境構築を縮退〔no-op 記録〕し、環境前提のケースは skipped 記録の材料になる）

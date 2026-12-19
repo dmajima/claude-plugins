@@ -8,7 +8,7 @@ import { repo, sandbox } from '../wave0/sandbox.mjs'
 import { checkStandalone } from './standalone.mjs'
 import { checkHooks, selected } from './selection.mjs'
 
-const host = process.argv[2]
+const [, , host, python, bash] = process.argv
 const catalog = checkStandalone(repo, host)
 assert.equal(catalog.plugins.length, 13)
 const read = path => JSON.parse(readFileSync(path, 'utf8'))
@@ -40,6 +40,11 @@ for (const { name } of catalog.plugins) {
   const installed = realpathSync(path)
   assert.ok(installed.startsWith(home + sep))
   assert.deepEqual(read(join(path, file)), original)
+  if (name === 'deep-test' && python && bash) {
+    execFileSync(process.execPath, [join(repo, 'tests/repair/archive.mjs'), python, installed, bash], {
+      cwd, env, stdio: 'inherit', windowsHide: true
+    })
+  }
   if (name === 'session-usage') {
     execFileSync(process.execPath, [join(repo, 'tests/validation/usage.mjs'), installed], {
       cwd, env, stdio: 'inherit', windowsHide: true

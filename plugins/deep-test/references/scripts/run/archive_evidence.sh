@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# archive_evidence.sh [--run <run_id>] <target-dir> <output-archive> [report-file...]
+# archive_evidence.sh [--python <venv-python>] [--run <run_id>] <target-dir> <output-archive> [report-file...]
 # --run 指定時は evidence/<run_id>/、省略時は evidence/ 全体を格納する。
 # 拡張子 .zip は ZIP、その他は tar.gz。報告書はファイル名だけで格納する。
 # 新規出力を展開照合し、原本を保持する。既存の出力やリンクは拒否する。

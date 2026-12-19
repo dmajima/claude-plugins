@@ -21,7 +21,7 @@
 | `convert-doc` | Markdown から HTML・PDF・PowerPoint への変換、PowerPoint の取り込みとデザイン追加 | 5.3.2 | `codex plugin add convert-doc@dmajima-codex-plugins` |
 | `credentials-manager` | 認証情報の有無の照会、本人による保管と更新、入力時の注意喚起 | 3.1.14 | `codex plugin add credentials-manager@dmajima-codex-plugins` |
 | `deep-code-review` | コードと PR の観点別レビュー、指摘の確認と報告 | 2.3.1 | `codex plugin add deep-code-review@dmajima-codex-plugins` |
-| `deep-test` | テスト分析・設計・環境準備・実行・証跡の確認と再テスト | 3.2.5 | `codex plugin add deep-test@dmajima-codex-plugins` |
+| `deep-test` | テスト分析・設計・環境準備・実行・証跡の確認と再テスト | 3.2.6 | `codex plugin add deep-test@dmajima-codex-plugins` |
 | `design-bridge` | 画面設計書とモックの作成・版管理・明示した連携先との同期 | 0.4.28 | `codex plugin add design-bridge@dmajima-codex-plugins` |
 | `extension-toolkit` | プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援 | 2.3.1 | `codex plugin add extension-toolkit@dmajima-codex-plugins` |
 | `maintenance` | プラグイン更新、設定同期、作業フォルダの整理 | 1.2.15 | `codex plugin add maintenance@dmajima-codex-plugins` |
@@ -41,7 +41,7 @@
 | `convert-doc` | Markdown から HTML・PDF・PowerPoint への変換、PowerPoint の取り込みとデザイン追加 | 5.3.2 | `/plugin install convert-doc@dmajima-claude-plugins` |
 | `credentials-manager` | 認証情報の有無の照会、本人による保管と更新、入力時の注意喚起 | 3.1.14 | `/plugin install credentials-manager@dmajima-claude-plugins` |
 | `deep-code-review` | コードと PR の観点別レビュー、指摘の確認と報告 | 2.3.1 | `/plugin install deep-code-review@dmajima-claude-plugins` |
-| `deep-test` | テスト分析・設計・環境準備・実行・証跡の確認と再テスト | 3.2.5 | `/plugin install deep-test@dmajima-claude-plugins` |
+| `deep-test` | テスト分析・設計・環境準備・実行・証跡の確認と再テスト | 3.2.6 | `/plugin install deep-test@dmajima-claude-plugins` |
 | `design-bridge` | 画面設計書とモックの作成・版管理・明示した連携先との同期 | 0.4.28 | `/plugin install design-bridge@dmajima-claude-plugins` |
 | `extension-toolkit` | プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援 | 2.3.1 | `/plugin install extension-toolkit@dmajima-claude-plugins` |
 | `maintenance` | プラグイン更新、設定同期、作業フォルダの整理 | 1.2.15 | `/plugin install maintenance@dmajima-claude-plugins` |

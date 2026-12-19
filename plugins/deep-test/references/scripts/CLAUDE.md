@@ -13,6 +13,7 @@
 | [report/local_report.py](report/local_report.py) | 試験記録の集計と報告 |
 | [run/archive_evidence.sh](run/archive_evidence.sh) | 証跡アーカイブの起動 |
 | [run/archive-evidence.mjs](run/archive-evidence.mjs) | 形式別の圧縮と展開内容の照合 |
+| [run/archive_unicode.py](run/archive_unicode.py) | 作業用 Python を指定した場合の UTF-8 圧縮・再展開 |
 | [run/run_via_job.sh](run/run_via_job.sh) | ジョブ単位でのテスト実行 |
 | [setup/check-workspace.mjs](setup/check-workspace.mjs) | 作業先・既存環境・所有印の検証 |
 | [setup/requirements.txt](setup/requirements.txt) | 仮想環境の依存パッケージ |

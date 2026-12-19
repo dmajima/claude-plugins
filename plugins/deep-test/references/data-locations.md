@@ -137,15 +137,19 @@ flowchart TD
 
 報告書を提出済みで `latest` が参照していない古い run を選ぶ。作成前に、対象と出力先が同じ作業領域にあり、未使用のファイル名であることを確認する。アーカイブ作成時は原本を保持する。
 
-Node.js 22 以上と Bash を使う。tar.gz には tar、ZIP には Windows 標準の tar.exe または他の OS の zip と unzip が必要。出力先には一時コピーと展開先の容量を確保する。
+Node.js 22 以上と Bash を使う。Windows ではシステムの文字コードに依存しないよう、作業用に作成・確認した Python 3.12 の仮想環境を指定する。tar.gz と ZIP の両方を標準ライブラリで処理する。出力先には一時コピーと展開先の容量を確保する。
+
+`SESSION_DIR` は絶対パスとする。`WORK` は [セットアップ](../skills/test-setup/references/setup-procedures.md) で所有印を照合した環境の親の絶対パスを引き継ぐ。別所有の場合は同じ作業の `workspace/deep-test/workspace` に準備した環境を選ぶ。`PYTHON_EXE` には確認済みの実行ファイルの絶対パスを設定する。Windows は `$WORK/.venv/Scripts/python.exe`、その他は `$WORK/.venv/bin/python` を使う。
 
 ```bash
 base="$SESSION_DIR/workspace/deep-test/{target-slug}"
 old_run="R20260601-090000"
 
 bash "${PACKAGE_DIR}/references/scripts/run/archive_evidence.sh" \
-  --run "$old_run" "$base" "$base/archive/evidence-${old_run}.tar.gz"
+  --python "${PYTHON_EXE:?}" --run "$old_run" "$base" "$base/archive/evidence-${old_run}.tar.gz"
 ```
+
+`--python` を省略した従来の呼び出しも使用できる。tar.gz には tar、ZIP には Windows 標準の tar.exe または他の OS の zip と unzip が必要。ファイル名を扱えない場合は原本を保持し、作業用 Python を指定して再実行する。
 
 注意事項:
 

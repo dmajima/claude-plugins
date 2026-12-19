@@ -7,6 +7,7 @@ import {
 } from 'node:fs'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { parseArgs } from 'node:util'
+import { fileURLToPath } from 'node:url'
 
 function requireValid(ok, message) {
   if (!ok) throw new Error(message)
@@ -63,7 +64,7 @@ function inventory(inputs, stage) {
   return files
 }
 
-function compressAndVerify(tmp, zip, inputs) {
+function compressAndVerify(tmp, zip, inputs, python) {
   const stage = join(tmp, 'input')
   const check = join(tmp, 'verify')
   mkdirSync(stage)
@@ -74,13 +75,30 @@ function compressAndVerify(tmp, zip, inputs) {
   const options = { cwd: tmp, stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true }
   const env = { ...process.env }
   for (const key of ['TAR_OPTIONS', 'ZIPOPT', 'ZIP', 'UNZIP', 'UNZIPOPT']) delete env[key]
-  if (zip && process.platform !== 'win32') {
-    execFileSync('zip', ['-qr', '../' + name, '.'], { ...options, env, cwd: stage })
-    execFileSync('unzip', ['-q', name, '-d', 'verify'], { ...options, env })
+  function run(phase, command, args, cwd = tmp) {
+    try {
+      execFileSync(command, args, { ...options, env, cwd })
+    } catch (error) {
+      const hint = !python && process.platform === 'win32' ? ' 作業用の --python を指定してください。' : ''
+      const failure = Error(name + ' の' + phase + 'に失敗しました (' + (error.status ?? error.code ?? 'unknown') + ')。' + hint)
+      failure.code = error.code
+      throw failure
+    }
+  }
+  if (python) {
+    const helper = fileURLToPath(new URL('./archive_unicode.py', import.meta.url))
+    env.PYTHONUTF8 = '1'
+    env.PYTHONIOENCODING = 'utf-8'
+    const args = ['-I', '-B', '-X', 'utf8', helper, name]
+    run('作成', python, [...args, 'create'])
+    run('展開', python, [...args, 'verify'])
+  } else if (zip && process.platform !== 'win32') {
+    run('作成', 'zip', ['-qr', '../' + name, '.'], stage)
+    run('展開', 'unzip', ['-q', name, '-d', 'verify'])
   } else {
     const tar = process.platform === 'win32' ? join(process.env.SystemRoot, 'System32', 'tar.exe') : 'tar'
-    execFileSync(tar, [zip ? '-acf' : '-czf', name, '-C', 'input', '.'], { ...options, env })
-    execFileSync(tar, ['-xf', name, '-C', 'verify'], { ...options, env })
+    run('作成', tar, [zip ? '-acf' : '-czf', name, '-C', 'input', '.'])
+    run('展開', tar, ['-xf', name, '-C', 'verify'])
   }
   for (const actual of [inventory([[check, '']]), inventory(inputs)]) {
     requireValid(actual.size === expected.size && [...expected].every(([file, sha]) => actual.get(file) === sha),
@@ -93,10 +111,24 @@ function compressAndVerify(tmp, zip, inputs) {
 
 function main() {
   const { values, positionals } = parseArgs({
-    options: { run: { type: 'string', multiple: true } }, allowPositionals: true
+    options: { run: { type: 'string', multiple: true }, python: { type: 'string', multiple: true } },
+    allowPositionals: true
   })
   const [source, destination, ...reports] = positionals
   const run = values.run?.[0]
+  let python
+  if (values.python) {
+    const [requested] = values.python
+    const suffix = join('workspace', '.venv', process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
+    requireValid(values.python.length === 1 && isAbsolute(requested) && !requested.split(/[\\/]/).includes('..')
+      && resolve(requested).endsWith(sep + suffix),
+    '信頼できる作業用 workspace/.venv の Python を絶対パスで指定してください')
+    // The executable itself is normally a symlink on POSIX.
+    const bin = localPath(dirname(resolve(requested)))
+    requireValid(lstatSync(join(dirname(bin), 'pyvenv.cfg'), { throwIfNoEntry: false })?.isFile(),
+      '仮想環境の構成が確認できません')
+    python = join(bin, basename(resolve(requested)))
+  }
   requireValid(source && destination && (!values.run ||
     (values.run.length === 1 && /^[A-Za-z0-9][A-Za-z0-9_-]*$/.test(run))),
   '引数または run ID が不正です')
@@ -116,7 +148,7 @@ function main() {
   mkdirSync(parent, { recursive: true })
   const tmp = mkdtempSync(join(localPath(parent), '.evidence-'))
   try {
-    const { archive, size } = compressAndVerify(tmp, /\.zip$/i.test(target), inputs)
+    const { archive, size } = compressAndVerify(tmp, /\.zip$/i.test(target), inputs, python)
     // The exclusive link also protects a destination created during compression.
     try {
       linkSync(archive, target)
@@ -133,6 +165,6 @@ function main() {
 }
 
 try { main() } catch (error) {
-  console.error('[archive_evidence]', error.status ? 'アーカイブ作成・検証に失敗しました' : error.message)
+  console.error('[archive_evidence]', error.message)
   process.exitCode = error.code === 'ENOENT' ? 66 : 1
 }
