@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { repo, sandbox } from '../wave0/sandbox.mjs'
 
 const program = fileURLToPath(new URL('../../plugins/deep-test/references/scripts/run/archive-evidence.mjs', import.meta.url))
-const parent = resolve(tmpdir())
-const tmp = mkdtempSync(join(parent, 'archive-test-'))
+// Windows runners may expose TEMP through an 8.3 alias. The archive tool
+// deliberately rejects those paths, so build the fixture in the canonical work area.
+const parent = join(repo, '.agent', '.local', 'work')
+const tmp = sandbox('archive-test-')
 const target = join(tmp, 'my-target')
 const evidence = join(target, 'evidence')
 const input = join(evidence, 'R20260601-090000', 'ログ 1.txt')
