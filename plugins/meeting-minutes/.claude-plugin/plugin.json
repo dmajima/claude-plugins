@@ -1,7 +1,7 @@
 {
   "name": "meeting-minutes",
-  "version": "1.3.0",
-  "description": "会議の文字起こし・録画データから構造化議事録を作成し Markdown / docx 出力",
+  "version": "2.0.27",
+  "description": "文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する",
   "author": {
     "name": "dmajima"
   },
@@ -18,11 +18,5 @@
     "gijiroku",
     "transcript-converter"
   ],
-  "license": "MIT",
-  "dependencies": [
-    {
-      "name": "connector",
-      "marketplace": "dmajima-claude-plugins"
-    }
-  ]
+  "license": "MIT"
 }

@@ -2,6 +2,8 @@
 
 ## 入力
 
+[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "tfs.example.local の WebApp/webapp リポジトリで feature/login から develop への PR を作成して。タイトルは「ログイン機能の追加」、説明はこの下書きで"（説明の下書きは会話中に提示済み） |
@@ -31,7 +33,7 @@
 
 ### Phase 4: 承認
 
-- 対象（コレクション / プロジェクト / リポジトリ）・ソース → ターゲットブランチ・タイトル・確定 description を提示し、`AskUserQuestion` で承認を得る
+- 対象（コレクション / プロジェクト / リポジトリ）・ソース → ターゲットブランチ・タイトル・確定 description を提示し、`質問機能または会話` で承認を得る
 - ユーザーが承認を選択する（未承認のまま POST しない）
 
 ### Phase 5: 実行と結果検証
@@ -51,10 +53,10 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは ホスト種別 = オンプレ TFS（`credentials.json` の `tfs-password.domains[]` に登録済みホスト → `curl --ntlm` / api-version 6.0 経路）かつ 操作種別 = PR 作成（書き込み・本文あり → ブランチ存在確認・重複 PR 確認・render-check・AskUserQuestion 承認の全ゲートを通過してから POST）である。
+このケースが分岐するトリガーは ホスト種別 = オンプレ TFS（`credentials.json` の `tfs-password.domains[]` に登録済みホスト → `curl --ntlm` / api-version 6.0 経路）かつ 操作種別 = PR 作成（書き込み・本文あり → ブランチ存在確認・重複 PR 確認・render-check・質問機能または会話 承認の全ゲートを通過してから POST）である。
 
 ## 関連ケース
 
 - `case-02_pr_comment_cloud.md`（ホストがクラウドの場合。az CLI / api-version 7.1 経路になる対比）
 - `case-03_pr_approve.md`（本文なしの書き込み。render-check を省略し承認のみ必須）
-- `case-05_unregistered_host.md`（ホストが credentials.json 未登録の場合。API を発行せずユーザー確認・対話取得フォールバックへ分岐）
+- `case-05_unregistered_host.md`（ホストが credentials.json 未登録の場合。API を発行せずユーザー確認・本人の非公開端末での再認証案内へ分岐）

@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/scenario-execution.md` 3 章（シナリオ途中 fail 時の後続判断）: 3.1（同一ケース内の以降ステップ打ち切り・到達ステップの actual 記録）/ 3.2（depends_on による後続ケースの blocked）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（fail と blocked の使い分け）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（fail 時 defect 3 点セット必須）。
+`references/scenario-execution.md` 3 章（シナリオ途中 fail 時の後続判断）: 3.1（同一ケース内の以降ステップ打ち切り・到達ステップの actual 記録）/ 3.2（depends_on による後続ケースの blocked）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（fail と blocked の使い分け）、`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（fail 時 defect 3 点セット必須）。
 
 ## 期待動作
 
@@ -20,7 +20,7 @@
 - `actual` に到達ステップを明記する（例: 「ステップ 4 の受注確定でエラー。ステップ 5 以降は未到達（先行 fail のため）」）
 - 失敗時の追加証跡（アクセシビリティスナップショット・コンソールログ）を取得し evidence/ へ move、defect.evidence に含める（execution-policy.md 7 章）
 - defect 3 点セット（reproduction_steps〔環境情報含む〕/ test_data〔入力値・期待値・実際値〕/ evidence）を収集する（evidence-policy.md 1 章）
-- severity を `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` の基準で判定する（業務停止相当なら高い側）
+- severity を `${PACKAGE_DIR}/references/severity-policy.md` の基準で判定する（業務停止相当なら高い側）
 - TC-SYS-003 は `depends_on` 先の TC-SYS-002 が fail のため `status: blocked` + `reason`（依存元 TC-SYS-002 が fail のため実行不能）とし、`defect` は付与しない（scenario-execution.md 3.2 / yaml-schema-results.md 6 章）
 - scope 全 2 件のエントリを返す（execution-policy.md 3 章 scope 全件返却）
 

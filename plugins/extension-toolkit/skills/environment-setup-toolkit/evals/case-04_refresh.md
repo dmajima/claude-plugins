@@ -1,45 +1,37 @@
-# Case 04: refresh（再構築）
+# Case 04 refresh で再構築
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "venv を作り直して" |
-| 引数 | `refresh --work-dir .../workspace --requirements .../requirements.txt` |
+|---|---|
+| 起動フレーズ | 「この作業の古い環境を作り直して」 |
+| 引数 | `refresh --work-dir .agent/.local/work/20260430_01_test/workspace --min-python-version 3.11` |
 | フラグ | なし |
-| 既存状態 | venv 既存（古い） |
+| 既存状態 | 対象が作成した環境と一致する所有印がある。新規作成用の Python と同梱依存を確認し、撤去と再構築を承認する。 |
 
 ## 期待動作
 
-### Phase 1: ユーザ確認
+### Phase 1 再構築前の確認
 
-AskUserQuestion で再構築確認（既存 venv 削除を伴うため）。
+新規作成の要件と依存取得の許可を確認する。撤去対象をプレビューし、作業先と所有印を照合する。旧環境の自動復元がないことを伝える。
 
-### Phase 2: teardown
+### Phase 2 撤去後の再作成
 
-case-03 と同じ手順で削除。
-
-### Phase 3: setup
-
-case-01 と同じ手順で新規構築。
-
-### Phase 4: 検証 + 引き渡し
-
-新 venv の状態確認。
+承認後に `teardown_venv.sh` へ `--apply` を渡す。撤去成功と不在を確認してから `setup_venv.sh` へ `-WorkDir` と `-MinPythonVersion 3.11` を渡す。新しい環境で依存を照合する。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 削除 + 生成 | 旧 venv 削除 + 新 venv 作成 |
-| 標準出力 | refresh 手順の進行状況 + 新 venv 情報 |
-| 終了状態 | 成功（or キャンセル） |
+|---|---|
+| 作業先 | 同じ作業 ID の `WORK/.venv` に新規環境と所有印がある。 |
+| 出力 | プレビュー、`Removed`、`Ready` の順に対象を確認する。 |
+| 終了状態 | 両操作と事後確認が成功。撤去失敗時は再作成へ進まない。 |
 
 ## 分岐の根拠
 
-動作 = refresh。
+再作成の明示依頼があり、旧環境の撤去に必要な条件と新規構築の条件がそろっている。
 
 ## 関連ケース
 
-- `case-02_setup_reuse.md`（再利用選択時）
-- `case-03_teardown.md`（撤去のみ）
+- [case-03 teardown のプレビューと承認後の撤去](case-03_teardown.md)
+- [case-07 依存指定を省略して同梱の定義を使用](case-07_setup_no_requirements.md)

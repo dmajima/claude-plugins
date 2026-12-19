@@ -34,8 +34,8 @@
 
 ### Phase 4: テンプレート展開 + 充填（自動）
 
-テンプレート（`${CLAUDE_PLUGIN_ROOT}/references/templates/agent/agent.md`）を展開し、
-ドメインに応じたデフォルト値を埋める。`AskUserQuestion` は **一切呼び出さない**。
+テンプレート（`${PACKAGE_DIR}/references/templates/agent/agent.md`）を展開し、
+ドメインに応じたデフォルト値を埋める。`質問機能または会話` は **一切呼び出さない**。
 
 ### Phase 5: 検証 + 引き渡し
 

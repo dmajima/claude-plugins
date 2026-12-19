@@ -8,7 +8,7 @@
 | 項目 | 内容 |
 |-----|------|
 | ユーザー発話 | 「resume」（または `/deep-test:test resume`） |
-| 前提 | 中断 run が 1 件（in_progress / interrupted）。`environment.yaml` が存在し `applicability: applicable`・`status.state: up` のまま（down 未実施で中断）。Playwright MCP はロード済み |
+| 前提 | 中断 run が 1 件（in_progress / interrupted）。`environment.yaml` が存在し `applicability: applicable`・`status.state: up` のまま（down 未実施で中断）。Playwright MCP はロード済み。今回の起動と専用資源の撤収・削除を本人が明示許可し、専有・対象と権限を照合済み。撤収した場合は操作成功と残存なしを確認できる。 |
 
 ## 分岐の根拠
 
@@ -31,6 +31,10 @@ references/flow-resume.md 5.1 手順 6（environment.yaml が applicable の場�
 | 生成ファイル | test-results.yaml（同一 run_id への record / finish-run。Edit / Write の直接編集なし）・environment.yaml の status 更新（status / down / up の各 action で test-environment が更新）・報告書 |
 | 標準出力（要約） | 環境再確認の結果（再利用 or 作り直し）を含む resume 完了報告（SKILL.md「引き渡し」の正常フォーマット） |
 | 終了状態 | 同一 run_id で finish-run → Phase 6 → down → Phase 7 完了（健全時は再 up なしで継続） |
+
+## 撤収を保留する場合
+
+所有不明・他作業との混在・許可撤回時は撤収せず、再開条件を引き継ぐ。失敗や残存を検出した場合は停止済みと推定せず、実測状態を保持して自動再起動を止める。
 
 ## 関連ケース
 

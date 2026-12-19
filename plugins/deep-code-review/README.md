@@ -6,21 +6,34 @@
 
 > **関連プラグイン**: テストの実行・検証（8 レベルの動的テスト・実施・報告・再テスト）は `deep-test` プラグインが担当します（本プラグインはコード変更・PR のレビューに特化し、テスト実行そのものは行いません）。
 
-> **対応環境**: 現バージョンは **Windows 環境を主想定**（外部依存ツールのインストールに `winget` を使用）。macOS / Linux は将来対応予定。
+> 外部ツールの有無は `env-setup` で確認できます。利用中の OS と選択した操作に応じ、承認を得たものだけを導入します。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
+このファイルは **人間向けのリファレンス** です。ホストがスキル動作中に参照することはありません。
 スキルが実行時に参照するのは各スキル配下の `SKILL.md` と `references/` です。
 
 > **ロードマップ・ガバナンス**: バージョン別計画・共通化昇格基準・リリース判定ルールは [`references/roadmap.md`](references/roadmap.md) を参照。
 
-## 導入手順
+## Codex CLI
+
+Node.js 22 以上を用意し、このリポジトリ直下で次のコマンドを実行します。
+
+```sh
+codex plugin marketplace add .
+codex plugin add deep-code-review@dmajima-codex-plugins
+```
+
+対象プロジェクトで新しいセッションを開き、`$deep-code-review:local-review` を指定します。Claude Code でも `/deep-code-review:local-review` が同じ [共通手順](references/local-review.md) を使います。作業 ID と `inputs/changes.diff` を渡し、観点別レビューの根拠を中間 JSON に整理します。出力は同じタスク内の `review-summary.md` と `next-tests.md` です。
+
+両ホストで全10スキルを使えます。`$deep-code-review:code-review mode=quick` で簡易レビュー、`$deep-code-review:pr-review` で指定 PR のレビューを依頼します。PR 連携には Codex でも同じ市場の `connector` を別途導入し、接続先と権限を確認してください。投稿・解決は個別に承認します。[実行条件と引数](references/execution-context.md)に従います。
+
+## Claude Code の導入手順
 
 ### 前提
 
-- Claude Code がインストール済み
-- 依存プラグイン: `connector`（同一マーケットプレイス内・インストール時に自動解決）+ `claude-plugins-official` 所属の 4 プラグイン（後述「外部依存プラグイン（dependencies）」の手順 1〜2 が必要）
+- Claude Code がインストール済みであること。ローカル差分の集約には Node.js 22 以上を使用します。
+- 外部マーケットプレイスの追加は不要です。PR の取得・投稿には、別途 `connector` を導入してください。
 
 ### A. マーケットプレイス経由インストール（推奨）
 
@@ -58,7 +71,7 @@ git checkout <tag-or-branch>
 {
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
-      "source": { "type": "github", "repo": "dmajima/claude-plugins" },
+      "source": { "source": "github", "repo": "dmajima/claude-plugins" },
       "autoUpdate": true
     }
   }
@@ -67,39 +80,9 @@ git checkout <tag-or-branch>
 
 `autoUpdate: false` の場合は `/plugin update` を手動実行することで最新化できます。
 
-### D. 依存関係のインストール
+### D. PR 連携を使う場合
 
-クロスマーケットプレイス依存（`claude-plugins-official` 所属の 4 プラグイン: github / csharp-lsp / typescript-lsp / microsoft-docs）は以下の 3 ステップで解決します（ADR-028 準拠。各手順の詳細解説は後述「外部依存プラグイン（dependencies）」セクションを参照）。
-
-**D-1. 依存マーケットプレイスの追加**
-
-```text
-/plugin marketplace add anthropics/claude-plugins-official
-```
-
-**D-2. 自動更新の有効化（`~/.claude/settings.json` の `extraKnownMarketplaces`）**
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "claude-plugins-official": {
-      "source": { "type": "github", "repo": "anthropics/claude-plugins-official" },
-      "autoUpdate": true
-    }
-  }
-}
-```
-
-**D-3. 依存プラグインの個別インストール（自動解決失敗時のみ）**
-
-D-1 実施済みなら、メインプラグインのインストール（上記セクション A の `/plugin install deep-code-review@dmajima-claude-plugins`）時に `plugin.json` の `dependencies` が自動解決され、以下 4 依存プラグインが連動インストールされます。**自動解決に失敗した場合のみ** 各依存を個別にインストールしてください:
-
-```text
-/plugin install github@claude-plugins-official
-/plugin install csharp-lsp@claude-plugins-official
-/plugin install typescript-lsp@claude-plugins-official
-/plugin install microsoft-docs@claude-plugins-official
-```
+Claude Code では `/plugin install connector@dmajima-claude-plugins`、Codex では `codex plugin add connector@dmajima-codex-plugins` で導入します。各ホストで別々に利用可能な接続と権限を確認します。
 
 ## 使い方
 
@@ -129,18 +112,18 @@ PR #123 の未解決コメントを確認して                   # → pr-revie
 ### PR レビューの流れ
 
 1. `pr-review` スキルが PR 識別子（URL or ID）を受領しホスト判定
-2. 必要な外部ツール（gh / az / azure-devops 拡張）の存在確認、不足時は `env-setup` 経由でインストール
+2. `connector` が対象と権限、利用可能な操作を確認。選択した経路で必要な場合だけ `env-setup` でツールを確認
 3. PR メタ情報・差分・スレッド取得
-4. 未解決コメントの **解消判定 → ネイティブステータス更新**（GitHub: resolveReviewThread / Azure DevOps: status=fixed）
+4. 未解決コメントの **解消判定 → 本人承認後のみステータス更新**（GitHub: resolveReviewThread / Azure DevOps: status=fixed）
 5. `code-review` オーケストレーターへ委譲し観点別スキル並列実行
-6. レビュー結果を **行範囲指定でインラインコメント追加**
+6. レビュー結果を報告し、内容と対象の本人承認がある場合だけ行範囲を指定して投稿
 7. 完了報告
 
 ### 必要な認証
 
 | ホスト | 推奨認証 | 補助認証 | 備考 |
 |-------|--------|---------|------|
-| GitHub | `gh auth login`（OAuth） | `GH_TOKEN` 環境変数（PAT） | `--with-token < token.txt` 例示は使わない（平文ファイル禁止） |
+| GitHub | 現在のホストの認証済み GitHub 接続 | 本人が選択した `gh` 経路での認証 | 操作ごとに `connector:github` が確認 |
 | クラウド Azure DevOps（dev.azure.com） | `az login`（MS アカウント） | `AZURE_DEVOPS_EXT_PAT` 環境変数 | `az devops invoke` / `az rest` が動作 |
 | **オンプレ TFS Server**（自社 TFS） | **NTLM（既存ドメインアカウント）** | PAT | **`az devops` 拡張は TFS 非対応**。`curl --ntlm --netrc-file` で REST API を直接呼ぶ |
 
@@ -148,131 +131,18 @@ PR #123 の未解決コメントを確認して                   # → pr-revie
 
 **オンプレ TFS Server** を使う場合、PAT を発行せずに **既存のドメインアカウント** で動作可能（NTLM 認証）。
 
-> **実装の所在と認証情報ストアの前提（U12）**: 以下の手順（credentials.json 登録・netrc 経由 curl 等）は **connector プラグイン（azure 系スキル）側の内部実装** の解説です。pr-review スキルは PR 操作を connector に委譲するのみで、NTLM 認証処理・認証情報取得を自前では行いません（`credentials.json` を直接参照しません）。**connector に接続していれば credentials-manager を別途直接呼び出す必要はなく、deep-code-review は credentials-manager を直接依存に持ちません**（connector が抽象化層）。利用者が行う作業は「1. TFS パスワードを **credentials-manager プラグイン経由で登録** する」だけです。登録先は credentials-manager の標準ストア `.claude/.local/plugins/credentials-manager/credentials.json`（リポジトリ優先 → ホーム。後方互換で従来パス `~/.claude/credentials.json` も connector が参照）で、connector がこれを解決します。
+`pr-review` は `connector:azure` に認証と接続を委譲します。現在のホストで接続先と認証方法を照合してください。本人が指定した既存ストアを使う場合は `tfs-password` の対象ホストが一致することを確認します。未設定なら API を呼ばず、本人による非公開端末での登録を案内します。秘密値や別ホストのストアは自動で共有しません。
 
-```powershell
-# 1. TFS パスワードを credentials-manager プラグインで "tfs-password" エントリとして登録（初回のみ・手動）
-#    → credentials-manager 標準ストア .claude/.local/plugins/credentials-manager/credentials.json に保存される
-#    最低限必要なフィールド:
-#    {
-#      "credentials": {
-#        "tfs-password": {
-#          "type": "password",
-#          "username": "<your-username>",
-#          "value": "<password>",
-#          "urls": ["https://<tfs-host>/*"],
-#          "domains": ["<tfs-host>"],
-#          "auth_method": "ntlm:<your-username>"
-#        }
-#      }
-#    }
-#    ※未設定で pr-review スキルを起動すると、最初にユーザーへ問い合わせます。
+### 認証情報の扱い
 
-# 2. 利用時は環境変数経由で取得（null 文字列を弾く）※connector 内部の解決例。実体は connector が複数ストアを横断解決
-$env:TFS_HOST = '<tfs-host>'    # 例: tfs.example.com
-# credentials-manager 標準ストアを解決（リポジトリ優先 → ホーム。後方互換で従来パスも）
-$repoRoot = (& git rev-parse --show-toplevel 2>$null)
-$credPath = @(
-    (Join-Path $repoRoot '.claude/.local/plugins/credentials-manager/credentials.json'),
-    (Join-Path $HOME '.claude/.local/plugins/credentials-manager/credentials.json'),
-    (Join-Path $HOME '.claude/credentials.json')          # 後方互換（従来パス）
-) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-$creds = (Get-Content -LiteralPath $credPath -Raw -Encoding utf8 | ConvertFrom-Json).credentials.'tfs-password'
-$env:TFS_USER = $creds.username
-$tfsPass      = $creds.value     # SecureString に変換できればより安全
-if (-not $env:TFS_HOST) { throw 'TFS_HOST が未設定' }
-if (-not $env:TFS_USER) { throw 'tfs-password.username が credentials.json に未設定' }
-if (-not $tfsPass)      { throw 'tfs-password.value が credentials.json に未設定' }
-
-# 3. .netrc 経由で curl.exe 呼び出し（PASS をコマンドラインに出さない・try/finally で確実削除）
-$Netrc = New-TemporaryFile
-$Resp  = New-TemporaryFile
-# 必要に応じて NTFS ACL で他ユーザのアクセスを禁止する（例）
-$acl = Get-Acl $Netrc.FullName
-$acl.SetAccessRuleProtection($true, $false)
-$rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
-    $env:USERNAME, 'FullControl', 'Allow')
-$acl.AddAccessRule($rule)
-Set-Acl -Path $Netrc.FullName -AclObject $acl
-
-try {
-    "machine $($env:TFS_HOST)`nlogin $($env:TFS_USER)`npassword $tfsPass" |
-        Out-File -LiteralPath $Netrc.FullName -Encoding ascii
-    $tfsPass = $null   # メモリ上の PASS を即削除（参照を切る）
-
-    # HTTP コード取得 + switch 分岐は ${CLAUDE_PLUGIN_ROOT}/references/http-error-handling.md セクション 3 を適用
-    $HttpCode = & curl.exe -sS --max-time 30 --ntlm --netrc-file $Netrc.FullName `
-        -o $Resp.FullName -w '%{http_code}' `
-        "https://$($env:TFS_HOST)/tfs/<collection>/<project>/_apis/git/repositories/<repo>/pullrequests?api-version=6.0"
-    if ([string]$HttpCode -notmatch '^2\d{2}$') {
-        Write-Host "HTTP $HttpCode"
-        Get-Content -LiteralPath $Resp.FullName -TotalCount 10 -Encoding utf8
-        throw "HTTP $HttpCode"
-    }
-} finally {
-    Remove-Item -LiteralPath $Netrc.FullName -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $Resp.FullName  -Force -ErrorAction SilentlyContinue
-}
-```
-
-`pr-review` スキルが上記手順を内部で自動化する。詳細は `skills/pr-review/references/azure-devops-tfs-ntlm.md` を参照。
-
-**認証情報未設定時の動作**: connector が解決する credentials-manager ストア（`.claude/.local/plugins/credentials-manager/credentials.json`。後方互換で従来パスも）に必要な情報がない場合、`pr-review` スキルは **API アクセスを試みる前にユーザーへ問い合わせ**ます（PAT 発行 / NTLM パスワード入力 / az login 等の指示を提示、または credentials-manager プラグインでの登録を案内）。これにより、誤った資格情報で外部 API を叩く事故を防ぎます。
-
-### PAT が必要な場合（補助・通常は不要）
-
-NTLM 認証が有効なオンプレ TFS では **NTLM 認証で完結する** ため通常 PAT は不要。以下のいずれかの場合のみ PAT を発行する。
-
-| ケース | 対応 |
-|------|------|
-| CI/CD パイプライン（ブラウザ認証不可） | PAT 発行 |
-| NTLM が無効化された TFS インスタンス | PAT 発行 |
-| クラウド Azure DevOps の利用（dev.azure.com） | `az login` を最優先・必要時のみ PAT |
-| GitHub PR レビュー | `gh auth login`（OAuth）を最優先・必要時のみ PAT |
-
-PAT 発行手順は各サービスの Web UI（右上ユーザーアイコン → Personal Access Tokens / Settings → Developer settings → Tokens）から行う。発行時の最小スコープ:
-
-| サービス | 必要スコープ |
-|---------|------------|
-| Azure DevOps（クラウド・オンプレ共通） | `Code` Read & Write, `Pull Request Threads` Read & Write |
-| GitHub | `repo`（プライベート）/ `pull_request` / `read:org`（組織リポ時） |
-
-PAT 取得後の保存:
-
-```powershell
-# 環境変数経由（推奨：履歴・プロセス引数に残らない）
-$env:GH_TOKEN = Read-Host -Prompt 'GH_TOKEN' -AsSecureString |
-    ConvertFrom-SecureString -AsPlainText            # GitHub
-# または
-$env:AZURE_DEVOPS_EXT_PAT = Read-Host -Prompt 'AZURE_DEVOPS_EXT_PAT' -AsSecureString |
-    ConvertFrom-SecureString -AsPlainText            # Azure DevOps
-
-# 永続化したい場合は credentials-manager プラグインで登録（標準ストア .claude/.local/plugins/credentials-manager/credentials.json に保存）、または OS の安全な保管領域（DPAPI / Keychain / Secret Service）を利用
-```
-
-### 認証情報の取り扱い禁止事項
-
-- 禁止: パスワード・PAT をチャット欄に平文で貼らない（履歴・ログに永続化される）
-- 禁止: `setx AZURE_DEVOPS_EXT_PAT <PAT>` で Windows レジストリに永続化しない
-- 禁止: `gh auth login --with-token < token.txt` で平文ファイル経由ログインしない
-- 禁止: `curl -u user:pass <URL>` でコマンドライン引数渡ししない（`ps` から漏洩）
-- 推奨: `Read-Host -AsSecureString` でエコーオフ入力 → 環境変数 → `.netrc` ファイル（temp 生成 + `try/finally` で確実削除。Windows/Git Bash では `chmod` の実効性が限定的なため、主防御は一時ファイルの短命化と確実削除）経由が安全
+現在の接続で対象と操作が確認できれば別の認証手段を要求しません。CLI を使う場合のログインや追加の認証設定は本人が非公開の端末で行います。認証情報をチャット、引数、リポジトリ、進捗、ログに残さず、別ホストの設定からも取得しません。
 
 ## クイックスタート（初回利用者向け）
 
-1. **プラグインを有効化**（`/plugin marketplace add ...` 等で追加済みなら自動有効化）
-2. **必要ツールのインストール**: 「環境構築して」とだけ Claude に依頼すると `env-setup` スキルが起動し、`gh` / `az` / `jq` 等の不足分をインストール提案する
-3. **認証**:
-   - GitHub: `gh auth login`（ブラウザでサインイン）または `GH_TOKEN` 環境変数
-   - クラウド Azure DevOps: `az login`（**MS アカウントで OK・PAT 不要**）。CI/CD 等の特殊ケースのみ PAT
-   - **オンプレ TFS Server**: 下記「オンプレ TFS Server の NTLM 認証セットアップ」セクションを参照（**PAT 不要・既存ドメインアカウントで動作**）
-4. **最初のレビュー**:
-   - ブランチ差分: 「このブランチをレビューして」
-   - PR レビュー: 「PR #123 をレビューして」または PR の URL を貼る
-   - ファイル指定: 「`src/Order/Order.cs` をレビューして」
-5. **モードを固定したい場合**: `/code-review-standard`（最大 10 種エージェント動員・差分内容により一部省略）または `/code-review-quick`（必須トリオのみ）
-
-> **大規模 / クリティカル変更時**: 標準モード実行中に Agent Teams（コスト最大約 6 倍）の採用提案が表示されることがある。承認すれば多角的議論レビュー、却下すればサブエージェント方式で続行。
+1. 利用するホストでプラグインを有効化します。
+2. ローカルの例は「このブランチをレビューして」。ファイルや差分を明示し、簡易レビューは `mode=quick`、標準レビューは `mode=standard` を指定できます。
+3. PR の例は「PR #123 をレビューして」。対象リポジトリと `connector` の認証済み接続を確認します。投稿は個別の承認がある場合のみです。
+4. 不足したツールの確認だけなら「環境を確認して」と依頼してください。明示された対象と承認の範囲でのみ導入します。
 
 ## 特徴
 
@@ -299,9 +169,9 @@ $env:AZURE_DEVOPS_EXT_PAT = Read-Host -Prompt 'AZURE_DEVOPS_EXT_PAT' -AsSecureSt
 | `code-review-security` | セキュリティ観点 | security-engineer / dependency-safety |
 | `code-review-architecture` | アーキテクチャ観点（DB含む） | architect / dba |
 | `code-review-frontend` | フロントエンド観点 | web-designer |
-| `code-review-spec-inference` | **期待挙動の推論支援**（PR description / コメント / 外部リンクから「あるべき姿」を推論） | — |
+| `code-review-spec-inference` | **期待挙動の推論支援**（PR description / コメント / 外部リンクから「あるべき姿」を推論） | `pr-review` または `code-review` からの委譲専用 |
 | `pr-review` | PR レビュー（GitHub / Azure DevOps 両対応・I/O アダプタ層） | code-review に委譲 + spec-inference 連携 |
-| `env-setup` | 外部依存ツールの環境構築（gh / az / csharp-ls / typescript-language-server 等。将来独立プラグイン化予定） | — |
+| `env-setup` | 外部依存ツールの環境構築（gh / az / csharp-ls / typescript-language-server 等） | — |
 
 ### Agent Teams パターン
 
@@ -356,73 +226,27 @@ $env:AZURE_DEVOPS_EXT_PAT = Read-Host -Prompt 'AZURE_DEVOPS_EXT_PAT' -AsSecureSt
 
 > 観点別スキル動員エージェントのうち architect / implementation-engineer / security-engineer / test-engineer / dba は Agent Teams のメンバーとしても利用される。
 
-## 外部依存プラグイン（dependencies）
+## 追加機能と利用条件
 
-`plugin.json` の `dependencies` に以下を登録（プラグインインストール時に自動連動）。種別は依存ポリシー（`dependencies-policy.md`）の分類に従う。`connector` は **必須依存**（PR レビューの I/O を担い、不在では PR レビューが成立しない）。`claude-plugins-official` 所属の 4 件は **推奨依存**（あるとレビュー精度・網羅性が向上する機能拡張。**いずれも不在時は縮退動作し、レビュー自体は継続する**）。
+両ホストとも別のプラグインは自動導入しません。[共通の実行条件](references/execution-context.md) に従います。
 
-| プラグイン | 種別 | 用途 | 利用箇所 / 不在時の縮退動作 | アクセス先 | コード送信 |
-|-----------|------|------|--------------------------|----------|-----------|
-| `connector`（同一マーケ） | **必須** | PR メタ取得・コメント投稿の I/O + **外部接続の認証情報解決** | `pr-review` が全 PR 操作を委譲。**認証情報も connector が credentials-manager ストア等から解決**（下記「認証情報取得モデル」参照）。**不在では PR レビュー不可** | GitHub / Azure DevOps API | あり（各ホスト内に留まる） |
-| `github@claude-plugins-official` | 推奨 | GitHub 公式 MCP（補助的なメタ参照） | 主経路は `connector`（gh CLI 経由）。MCP は補助で、**不在時は connector のみで動作** | `api.githubcopilot.com/mcp/` | あり（GitHub 内に留まる） |
-| `csharp-lsp@claude-plugins-official` | 推奨 | C# シンボル解決 | C# ファイル読解時に Claude Code のコード知能（シンボル解決・型情報）を **透過的に補強**し、C# を扱う観点別スキル（`code-review-implementation` / `-architecture` / `-security`）の読解精度が向上する（レビューエージェントが明示的に呼ぶツールではなく、環境に導入されていれば自動で効く。詳細な利用スキルは `skills/env-setup/references/tools-catalog.md` 2.1）。**不在時は静的読解のみで継続**（透過的縮退でスキル側に明示分岐は持たない。`env-setup` がツール不在を検出した場合は警告のみで処理継続） | **ローカルのみ**（`csharp-ls`） | なし |
-| `typescript-lsp@claude-plugins-official` | 推奨 | TS/JS シンボル解決 | TS/JS ファイル読解時にコード知能を透過的に補強し、TS/JS を扱う観点別スキル（`code-review-frontend` / `code-review-implementation`）の読解精度が向上する（`tools-catalog.md` 2.2）。**不在時は静的読解のみで継続** | **ローカルのみ**（`typescript-language-server`） | なし |
-| `microsoft-docs@claude-plugins-official` | 推奨 | .NET / ASP.NET 一次情報照合 | `code-review-architecture` が .NET API の非推奨・推奨パターンを learn.microsoft.com で照合（`references/frameworks/dotnet.md` の動的照合）。**不在時は照合をスキップ** | `learn.microsoft.com`（**検索クエリのみ送信、コード非送信**） | なし |
+| 操作 | 必要な機能 | 利用できない場合 |
+|---|---|---|
+| GitHub・Azure DevOps の PR 操作 | 別途導入した `connector` と対象の認証済み接続。GitHub では必要な操作を接続で実行できれば `gh` は不要 | 取得・投稿・変更のうち利用できない操作は未実施。手元の差分を指定された場合はその範囲でレビュー |
+| C#・TypeScript・JavaScript の型や参照の確認 | ホストの言語機能、接続済み LSP、同一版の型検査結果 | 静的読解を行い、型・参照の未確認範囲を報告 |
+| .NET の非推奨 API・破壊的変更の照合 | Microsoft Learn 接続または許可された公式ページの取得。公開 API 名と公開バージョンのみ送信 | 静的読解に限定し、一次情報は未照合 |
 
-> **種別の意味**: 推奨依存は `dependencies` に登録するが（`dependencies-policy.md` 節1「推奨依存 → `plugin.json` の `dependencies`（任意）」）、動作の前提ではない。C#/TS を扱わない・GitHub を使わないレビューでは、対応する推奨依存が未解決でもレビューは通常どおり成立する。
->
+必須の確認を実施できなかった場合は完了と判定しません。
+
 > **採用しないプラグイン**: 外部AI/SaaS にコードを送信するもの（coderabbit / sonarqube / autofix-bot 等）はプロダクト情報保護のため不採用。
 
 ### 認証情報取得モデル（connector 委譲・U12）
 
-外部接続（GitHub / Azure DevOps クラウド / オンプレ TFS の PR API、外部 URL fetch）の **認証情報取得は `connector` に委譲**します。connector が **credentials-manager プラグインの認証情報ストア**（`.claude/.local/plugins/credentials-manager/credentials.json`。リポジトリ優先 → ホーム。後方互換で従来パス `~/.claude/credentials.json` も参照）を含む複数ソース（`gh` / `az` CLI・環境変数等）から解決します。
+PR API や外部 URL へのアクセスは `connector` に委譲し、現在のホストで対象と権限を検証します。
 
-- **connector に接続していれば credentials-manager は不要**: deep-code-review は credentials-manager を **直接依存に持たず**（`plugin.json` の `dependencies` に含めない）、credentials-manager スキルを直接呼び出しもしません。connector が抽象化層として credentials-manager ストアを解決するためです。
-- **認証情報の登録・保存**はユーザーが **credentials-manager プラグイン経由**で行います（それが「credentials-manager 連携前提」の実体）。deep-code-review 自身は認証情報を保存せず、`credentials.json` を直接参照しません。
+- PR 操作は connector に委譲し、利用者が対象のホストで認可した接続だけを使います。credentials-manager は任意です。
+- 保存先の指定や認証情報の登録は本人が行います。旧保管先は指定された操作だけに使用し、別ホストの設定を探索・転記しません。
 - 認証情報の **値そのもの**はユーザー出力・PR コメント・ログに出さず、レビュー対象コード内の機密パターンは伏字化します。
-
-### クロスマーケットプレイス依存の設定（ADR-028）
-
-上記依存プラグインは `claude-plugins-official` マーケットプレイスに所属しています。利用するには以下の設定が必要です。
-
-**手順 1: 依存マーケットプレイスの追加（必須）**
-
-```text
-/plugin marketplace add anthropics/claude-plugins-official
-```
-
-依存先マーケットプレイスが未追加の場合、Claude Code 公式仕様により `dependencies` は未解決のまま放置されます（自動マーケットプレイス追加機構はありません）。
-
-**手順 2（方法 A）: `~/.claude/settings.json` に `extraKnownMarketplaces` を追加**
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "claude-plugins-official": {
-      "source": { "type": "github", "repo": "anthropics/claude-plugins-official" },
-      "autoUpdate": true
-    }
-  }
-}
-```
-
-**手順 2（方法 B）: CLI でインストール**
-
-> **前提**: 手順 1 の依存マーケットプレイス追加（および任意で方法 A の `extraKnownMarketplaces` 設定）が完了していること。クロスマーケットプレイス依存（`claude-plugins-official` 所属プラグイン）は、依存先マーケットプレイスが既知でない限り自動解決されません。
-
-```bash
-/plugin install deep-code-review@dmajima-claude-plugins
-```
-
-手順 1 実施済みの環境では、インストール時に `plugin.json` の `dependencies` が自動解決され、`claude-plugins-official` の依存プラグイン（github / csharp-lsp / typescript-lsp / microsoft-docs）が連動インストールされます。自動解決に失敗した場合は各依存を個別にインストールしてください:
-
-```bash
-/plugin install github@claude-plugins-official
-/plugin install csharp-lsp@claude-plugins-official
-/plugin install typescript-lsp@claude-plugins-official
-/plugin install microsoft-docs@claude-plugins-official
-```
-
-> **補足**: 同マーケットプレイスの `connector` プラグイン（PR コメント投稿等の I/O を担当）は同一マーケットプレイス内依存のため、本プラグインのインストール時に自動解決されます。
 
 ## 動的検証コマンドの追加方法
 
@@ -442,8 +266,9 @@ $env:AZURE_DEVOPS_EXT_PAT = Read-Host -Prompt 'AZURE_DEVOPS_EXT_PAT' -AsSecureSt
 
 ```
 plugins/deep-code-review/
+├── .codex-plugin/plugin.json                  # 共通の全スキルを公開
 ├── .claude-plugin/
-│   └── plugin.json                            # dependencies に connector（同一マーケ）+ github/csharp-lsp/typescript-lsp/microsoft-docs（クロスマーケ）を登録
+│   └── plugin.json                            # Claude Code 用マニフェスト
 ├── LICENSE                                    # MIT License
 ├── README.md                                  # 本ファイル（人間向け・現行バージョンのみ記載）
 ├── agents/                                    # 共有エージェント定義（観点別スキル動員 10 種 + Agent Teams 用 3 種）
@@ -460,11 +285,13 @@ plugins/deep-code-review/
 │   ├── test-engineer.md                       # 観点別スキル / Agent Teams 共通
 │   ├── test-runner.md                         # 観点別スキル
 │   └── web-designer.md                        # 観点別スキル
-├── commands/                                  # カスタムコマンド
+├── adapters/claude-commands/                                  # カスタムコマンド
 │   ├── code-review-standard.md
 │   ├── code-review-quick.md
 │   └── clear-worktree.md                      # worktree 対話削除
 ├── references/                                # プラグイン共通 SSOT モジュール + 選定／集約規範
+│   ├── execution-context.md                   # 両ホストでの作業と再開
+│   ├── local-review.md                        # 共通のローカル差分と観点別結果の受け渡し
 │   ├── CLAUDE.md                              # 読み込みガイド（AI 向け原則・ナビゲーション）
 │   ├── README.md                              # 共通 references の人間向けインデックス
 │   ├── universal-rules.md                     # Universal Rules U1-U16 索引（全スキル共通 SSOT・300行分割）
@@ -499,6 +326,7 @@ plugins/deep-code-review/
 │   ├── scope-out-policy.md                    # 別 PR 推奨禁止・PR 外への影響禁止
 │   ├── severity-ranking.md                    # 重要度付与・重複統合・信頼度足切り
 │   └── scripts/                               # 自動化スクリプト
+│       ├── local-review.mjs                   # ローカル変更行と根拠の照合・簡易報告書
 │       ├── fetch/
 │       │   └── safe_fetch.sh                  # SSRF ガード付き外部 fetch（ホワイトリスト・内部 IP 拒否・IP ピン留め）
 │       └── worktree/                          # PR レビュー時の worktree 管理
@@ -506,53 +334,54 @@ plugins/deep-code-review/
 │           ├── teardown.sh                    # worktree 削除
 │           └── list.sh                        # worktree 一覧出力
 └── skills/
+    ├── local-review/                          # 両ホストで共通のローカル差分レビュー
     ├── code-review/                           # オーケストレーター
     │   ├── SKILL.md
     │   ├── README.md
-    │   ├── evals/                             # 動作分岐検証ケース（case-01〜29 + README）
+    │   ├── evals/                             # 動作例と期待結果
     │   └── references/                        # オーケストレーター固有リファレンス（フォルダ分類済み）
     │       ├── CLAUDE.md                      # 読み込みガイド
     │       ├── flow/                          # 実行フロー（flow.md 索引 + flow-steps-early.md / flow-steps-review.md / flow-steps-output.md / mode-selection.md / scope-detection.md / team-selection.md 索引 + team-selection-patterns.md / team-selection-flow.md）
     │       ├── state/                         # 状態管理（state-management.md / inputs-management.md / code-trustworthiness.md）
     │       ├── output/                        # 出力フォーマット（output-format.md 索引 + output-format-details.md / output-verdict.md）
-    │       ├── template/                      # テンプレート（output/review-summary.md 索引 + review-summary-body-1.md / review-summary-body-2.md / state/state_template.yaml）
+    │       ├── template/                      # テンプレート（output/review-summary.md 索引 + review-summary-body-1.md / review-summary-body-2.md / state/state-template.yaml）
     │       └── quality/                       # 達成チェック（checklist.md）
     ├── code-review-implementation/            # 実装品質観点
     │   ├── SKILL.md
     │   ├── README.md
-    │   ├── evals/                             # 動作分岐検証ケース（case-01〜10 + README）
+    │   ├── evals/                             # 動作例と期待結果
     │   └── references/checklist.md
     ├── code-review-testing/                   # テスト観点
     │   ├── SKILL.md
     │   ├── README.md
-    │   ├── evals/                             # 動作分岐検証ケース（case-01〜08 + README）
+    │   ├── evals/                             # 動作例と期待結果
     │   └── references/checklist.md
     ├── code-review-security/                  # セキュリティ観点
     │   ├── SKILL.md
     │   ├── README.md
-    │   ├── evals/                             # 動作分岐検証ケース（case-01〜10 + README）
+    │   ├── evals/                             # 動作例と期待結果
     │   └── references/checklist.md
     ├── code-review-architecture/              # アーキテクチャ観点
     │   ├── SKILL.md
     │   ├── README.md
-    │   ├── evals/                             # 動作分岐検証ケース（case-01〜09 + README）
+    │   ├── evals/                             # 動作例と期待結果
     │   └── references/checklist.md
     ├── code-review-frontend/                  # フロントエンド観点
     │   ├── SKILL.md
     │   ├── README.md
-    │   ├── evals/                             # 動作分岐検証ケース（case-01〜09 + README）
+    │   ├── evals/                             # 動作例と期待結果
     │   └── references/checklist.md
     ├── code-review-spec-inference/            # 期待挙動推論
     │   ├── SKILL.md
     │   ├── README.md
-    │   ├── evals/                             # 動作分岐検証ケース（case-01〜07 + README）
+    │   ├── evals/                             # 動作例と期待結果
     │   └── references/
     │       ├── checklist.md                   # ルール ID 達成チェック
     │       └── expected-behavior.md           # 期待挙動推論ルール
     ├── pr-review/                             # PR レビュー I/O アダプタ（GitHub / Azure DevOps クラウド・オンプレ TFS）
     │   ├── SKILL.md
     │   ├── README.md
-    │   ├── evals/                             # 動作分岐検証ケース（case-01〜37 + README）
+    │   ├── evals/                             # 動作例と期待結果
     │   └── references/
     │       ├── author-identity.md             # 自著判定の集約ルール
     │       ├── azure-devops.md                # Azure DevOps 共通エントリ
@@ -579,10 +408,10 @@ plugins/deep-code-review/
     │       ├── scope-out-pattern-d.md         # └ Pattern D スコープ外了承（詳細）
     │       ├── scope-out-pattern-e.md         # └ Pattern E 修正完了確認・マッピング永続化（詳細）
     │       └── template/comment-templates.md  # コメントテンプレート（署名・インライン冒頭）
-    └── env-setup/                             # 外部依存ツール環境構築（将来独立プラグイン化予定）
+    └── env-setup/                             # 外部依存ツールの環境構築
         ├── SKILL.md
         ├── README.md
-        ├── evals/                             # 動作分岐検証ケース（case-01〜10 + README）
+        ├── evals/                             # 動作例と期待結果
         └── references/
             ├── checklist.md
             └── tools-catalog.md
@@ -605,7 +434,7 @@ plugins/deep-code-review/
 
 ### 外部依存プラグインの追加・削除
 
-`plugin.json` の `dependencies` を編集。アクセス先・コード送信有無を README に明記する（プロダクト情報保護のため）。
+必要な機能、任意の導入手順、アクセス先と送信範囲、利用できない場合の挙動を共通手順と README に明記します。機能ごとの任意依存をプラグイン全体の必須依存に含めません。
 
 ### 新しい PR ホスト（GitLab / Bitbucket 等）への対応
 

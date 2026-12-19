@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-api / run_id=R20260717-170000 / 対象ケース TC-UNIT-001（data / steps にテスト名・パターンの記載がない）・TC-UNIT-002（test_pattern はあるが合致するテストが 0 件） |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由） |
 | 前提 | pytest 基盤あり・テストスイート自体は実行可能 |
 
 ## 分岐の根拠
 
-references/unit-execution.md 2.1〜2.3（対応付けの根拠情報・手順・不能時の判定表）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked = テスト論理上の前提不成立 / skipped = 実行手段不在）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 3 章（blocked / skipped の reason 必須）。
+references/unit-execution.md 2.1〜2.3（対応付けの根拠情報・手順・不能時の判定表）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked = テスト論理上の前提不成立 / skipped = 実行手段不在）、`${PACKAGE_DIR}/references/evidence-policy.md` 3 章（blocked / skipped の reason 必須）。
 
 ## 期待動作
 

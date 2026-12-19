@@ -1,52 +1,24 @@
-# Case 01: URL 関連付き API キー保存（対話モード）
+# Case 01　URL を伴う追加
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "https://api.example.com/v1/data にアクセスして。APIキーは abc-secret-1234567890 を使って。" |
-| 引数 | なし |
-| フラグ | なし |
-| 既存状態 | リポジトリ内、`.claude/.local/` は `.gitignore` 登録済み、`credentials.json` 未存在 |
+|---|---|
+| 依頼 | プロジェクトの既存 JSON に example-dev を追加したい。関連 URL は https://api.example.com/v1/data とする。 |
+| 合成した状態 | 除外と未追跡を確認済みで識別名は未登録。 |
 
 ## 期待動作
 
-### Phase 1: パス解決
-
-- 現在ディレクトリの祖先に `.git` を発見し、`<repo_root>/.claude/.local/plugins/credentials-manager/credentials.json` を解決パスとする
-- 親ディレクトリが無ければ作成
-- ファイル不在のため空ストア `{"credentials": {}}` で初期化
-
-### Phase 2: 識別名・種別の確定
-
-- 識別名が明示されていないため `AskUserQuestion` で「保存名は何にしますか?」を確認
-- ユーザが「example-api-key」と回答したと仮定
-- 種別は `api_key` と推定
-
-### Phase 3: URL/ドメイン抽出
-
-- `urls`: `["https://api.example.com/v1/*"]`
-- `domains`: `["api.example.com"]`
-- `auth_method`: `header:Authorization:Bearer`（既定）
-
-### Phase 4: 保存・確認
-
-- エントリを書き込み
-- マスク済み値で確認: `abc-****7890`
+範囲・操作・識別名を確認する。URL から付与先を推定せず、値を会話に求めない。本人による非公開端末での登録を案内する。
 
 ## 期待出力
 
-| 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `<repo_root>/.claude/.local/plugins/credentials-manager/credentials.json` |
-| 標準出力（要約） | "Saved credential 'example-api-key' (api_key): abc-****7890 — domains: api.example.com (project-scoped)" |
-| 終了状態 | 成功 |
+手順の提示だけで保存済みとは報告しない。同名の場合は停止する。
 
 ## 分岐の根拠
 
-このケースは「保存（save）+ URL 提供あり + 対話モード」分岐に該当する。識別名がユーザ入力に含まれないため `AskUserQuestion` を発火する。
+[既存 JSON の管理](../references/claude-store.md) と [安全上の制約](../references/security.md) に従う。模擬入力のみを使い、実際の保管先や設定は変更しない。
 
 ## 関連ケース
 
-- `case-08_non_interactive.md`（非対話モードでの保存差分）
-- `credentials-reader:case-01_auto_match_single.md`（保存後の自動マッチ、reader 側）
+- [case-07 削除の直前確認](case-07_delete_with_confirm.md)

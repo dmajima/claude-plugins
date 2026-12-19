@@ -24,6 +24,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+import config_io
+
 # Force telemetry-suppression env vars to "1" *before* fastembed /
 # huggingface_hub are imported, since both libraries cache the values
 # at import time.  Using ``setdefault`` here would let a stray ``"0"``
@@ -81,7 +83,7 @@ class EmbeddingConfig:
             cache_raw = raw.get("cache_dir")
             cache_dir = str(cache_raw) if isinstance(cache_raw, str) and cache_raw.strip() else None
             return cls(
-                enabled=bool(raw.get("enabled", False)),
+                enabled=config_io.embedding_opted_in(raw),
                 model=str(raw.get("model", DEFAULT_MODEL)) or DEFAULT_MODEL,
                 cache_dir=cache_dir,
                 # Weight may legitimately be 0 to disable boost; cap at
@@ -242,7 +244,7 @@ def get_model(cfg: EmbeddingConfig, venv_base: Path,
     timeout of its own) can never block a user's prompt; SessionStart - which
     has a 360 s budget - performs the download instead.
     """
-    if not is_sdk_available():
+    if cfg.enabled is not True or not is_sdk_available():
         return None
     cache_dir = _resolve_cache_dir(cfg, venv_base)
     key = (cfg.model, str(cache_dir))

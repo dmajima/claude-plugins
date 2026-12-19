@@ -2,11 +2,11 @@
 # post_node_api.sh - WBS ノード書き込み API（POST）の共通呼び出しラッパ
 #
 # 使い方:
-#   PB_TENANT=<tenant> [PB_EMAIL=... PB_PASSWORD=...] \
-#     bash "${CLAUDE_SKILL_DIR}/references/scripts/write/post_node_api.sh" <WORK_DIR> <API_NAME> <BODY_FILE>
+#   PB_TENANT=<tenant> \
+#     bash "${SKILL_DIR}/references/scripts/write/post_node_api.sh" <PB_DIR> <API_NAME> <BODY_FILE>
 #
 # 引数:
-#   WORK_DIR   セッション作業領域（cookies.txt が必要。事前に login.sh 実行）
+#   PB_DIR   今回の取得回専用ディレクトリ（cookies.txt が必要。事前に login.sh 実行）
 #   API_NAME   呼び出す API 名（下記ホワイトリストのみ許可）
 #   BODY_FILE  JSON リクエストボディのファイルパス（jq 等で構築したもの）
 #
@@ -19,7 +19,7 @@
 #   reverseWbsNodeActivity   操作の取り消し（operationId 単位の Undo）
 #
 # 出力:
-#   $WORK_DIR/pb_write_response.json に保存し、パスを stdout に出力
+#   $PB_DIR/pb_write_response.json に保存し、パスを stdout に出力
 #
 # CSRF: POST には X-XSRF-TOKEN ヘッダが必須（落とし穴 #6）。
 #   XSRF-TOKEN Cookie が cookie jar に無い場合は任意 GET で発行させてから読み取る。
@@ -28,8 +28,10 @@
 #   0 = 成功 / 1 = HTTP エラー / 2 = SPA フォールバック検知 / 3 = 引数エラー
 
 set -euo pipefail
+umask 077
+unset PB_EMAIL PB_PASSWORD
 
-WORK_DIR="${1:?エラー: WORK_DIR を第1引数に指定してください}"
+PB_DIR="${1:?エラー: PB_DIR を第1引数に指定してください}"
 API_NAME="${2:?エラー: API_NAME を第2引数に指定してください}"
 BODY_FILE="${3:?エラー: BODY_FILE を第3引数に指定してください}"
 : "${PB_TENANT:?エラー: 環境変数 PB_TENANT を設定してください}"
@@ -52,13 +54,13 @@ if [ ! -f "$BODY_FILE" ]; then
   echo "エラー: BODY_FILE が存在しません: $BODY_FILE" >&2
   exit 3
 fi
-# BODY_FILE が WORK_DIR 配下であることを確認（パストラバーサルで任意ファイルを送信する事故を防止）
+# BODY_FILE が PB_DIR 配下であることを確認（パストラバーサルで任意ファイルを送信する事故を防止）
 BODY_FILE_REAL=$(realpath "$BODY_FILE" 2>/dev/null) || { echo "エラー: BODY_FILE のパス解決に失敗: $BODY_FILE" >&2; exit 3; }
-WORK_DIR_REAL=$(realpath "$WORK_DIR" 2>/dev/null) || { echo "エラー: WORK_DIR のパス解決に失敗: $WORK_DIR" >&2; exit 3; }
+PB_DIR_REAL=$(realpath "$PB_DIR" 2>/dev/null) || { echo "エラー: PB_DIR のパス解決に失敗: $PB_DIR" >&2; exit 3; }
 case "$BODY_FILE_REAL" in
-  "$WORK_DIR_REAL"/*) ;;
+  "$PB_DIR_REAL"/*) ;;
   *)
-    echo "エラー: BODY_FILE は WORK_DIR 配下に配置してください: $BODY_FILE" >&2
+    echo "エラー: BODY_FILE は PB_DIR 配下に配置してください: $BODY_FILE" >&2
     exit 3
     ;;
 esac
@@ -76,10 +78,14 @@ if [ -n "${PB_CONNECTION_ID:-}" ]; then
   if [[ "$PB_CONNECTION_ID" =~ ^[A-Za-z0-9]+$ ]]; then
     # connectionId + epoch ミリ秒（単調増加・ユニーク）を operationId にする
     op_id="${PB_CONNECTION_ID}$(date +%s%N | cut -c1-13)"
-    tmp_injected="$WORK_DIR/pb_body_injected.json"
-    jq --arg conn "$PB_CONNECTION_ID" --arg op "$op_id" \
-      '.connectionId = $conn | .operationId = $op' "$BODY_FILE" > "$tmp_injected" \
-      && chmod 600 "$tmp_injected" && BODY_FILE="$tmp_injected"
+    tmp_injected="$PB_DIR/pb_body_injected.json"
+    if ! jq -e --arg conn "$PB_CONNECTION_ID" --arg op "$op_id" \
+      '.connectionId = $conn | .operationId = $op' "$BODY_FILE" > "$tmp_injected" ||
+       ! chmod 600 "$tmp_injected"; then
+      echo "エラー: ID の設定に失敗しました" >&2
+      exit 3
+    fi
+    BODY_FILE="$tmp_injected"
   else
     echo "エラー: PB_CONNECTION_ID が不正です" >&2
     exit 3
@@ -87,9 +93,8 @@ if [ -n "${PB_CONNECTION_ID:-}" ]; then
 fi
 
 BASE="https://${PB_TENANT}.pm.apps.worksap.com"
-COOKIE="$WORK_DIR/cookies.txt"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-OUTFILE="$WORK_DIR/pb_write_response.json"
+COOKIE="$PB_DIR/cookies.txt"
+OUTFILE="$PB_DIR/pb_write_response.json"
 H=(-H 'Accept: application/json' -H 'X-Requested-With: XMLHttpRequest' -H 'Content-Type: application/json')
 
 # cookie jar から XSRF-TOKEN を抽出し、形式検証（ヘッダインジェクション・破損 jar 対策）して返す
@@ -101,81 +106,54 @@ read_xsrf_from_jar() {
   fi
 }
 
-# 任意 GET で XSRF-TOKEN を発行・更新させる（/wbs/account/getLoginUserInfo は 404 を返すが Set-Cookie する）
-refresh_xsrf() {
-  curl -sS --max-time 30 -b "$COOKIE" -c "$COOKIE" "${H[@]:0:4}" \
-    "$BASE/wbs/account/getLoginUserInfo" -o /dev/null || true
-  read_xsrf_from_jar
-}
-
-# XSRF-TOKEN を cookie jar から読む。無ければ GET で発行させる
-get_xsrf() {
-  local token
-  token=$(read_xsrf_from_jar)
-  if [ -z "${token:-}" ]; then
-    token=$(refresh_xsrf)
-  fi
-  printf '%s' "${token:-}"
-}
-
 # curl.exe（Windows ネイティブ）は POSIX パスを「@file」埋め込み形式では解釈できないため変換する
 to_curl_path() {
   if command -v cygpath > /dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi
 }
 
-post_once() {  # stdout に HTTP コード
-  local xsrf="$1" code
-  code=$(curl -sS --max-time 30 -b "$COOKIE" -c "$COOKIE" "${H[@]}" \
-    -H "X-XSRF-TOKEN: ${xsrf}" \
-    -X POST --data-binary @"$(to_curl_path "$BODY_FILE")" \
-    -o "$OUTFILE" -w '%{http_code}' \
-    "$BASE/wbs/wbs/node/${API_NAME}" || echo "000")
-  echo "$code"
-}
-
-XSRF=$(get_xsrf)
+# 初回送信前のみ XSRF を補う。この GET は 404 でも Set-Cookie を返すことがある。
+XSRF=$(read_xsrf_from_jar)
+if [ -z "$XSRF" ]; then
+  code=$(curl -q -sS --max-time 30 -b "$COOKIE" -c "$COOKIE" "${H[@]:0:4}" \
+    "$BASE/wbs/account/getLoginUserInfo" -o /dev/null -w '%{http_code}') || code=000
+  if [[ "$code" != 200 && "$code" != 404 ]]; then
+    echo "ERROR: http=$code XSRF 取得失敗。未送信です。本人が認証と権限を確認してください。" >&2
+    exit 1
+  fi
+  XSRF=$(read_xsrf_from_jar)
+fi
 if [ -z "$XSRF" ]; then
   echo "エラー: XSRF-TOKEN を取得できません。ログイン状態を確認してください" >&2
   exit 1
 fi
 
-code=$(post_once "$XSRF")
+# 承認 1 回につき POST は 1 回。curlrc の retry / location も無効にし、秘密値は標準入力から渡す。
+: > "$OUTFILE"
+code=$(curl -q -sS --max-time 30 -b "$COOKIE" -c "$COOKIE" "${H[@]}" \
+  -H @- -X POST --data-binary @"$(to_curl_path "$BODY_FILE")" \
+  -o "$OUTFILE" -w '%{http_code}' "$BASE/wbs/wbs/node/${API_NAME}" \
+  <<< "X-XSRF-TOKEN: $XSRF") || code=000
 
-# 401: セッション切れ → 再ログイン + XSRF 再取得 → 1 回リトライ
-if [ "$code" = "401" ]; then
-  if [ -n "${PB_EMAIL:-}" ] && [ -n "${PB_PASSWORD:-}" ]; then
-    echo "session expired (401)。再ログインします" >&2
-    bash "$SCRIPT_DIR/../auth/login.sh" "$WORK_DIR" >&2
-    XSRF=$(get_xsrf)
-    code=$(post_once "$XSRF")
-  else
-    echo "ERROR: 401 (セッション切れ)。PB_EMAIL/PB_PASSWORD 未設定のため再ログイン不可" >&2
-    exit 1
-  fi
-fi
-
-# 403: CSRF トークン不整合 → 強制 GET でトークンを更新（jar 内の失効値を使い回さない）→ 1 回リトライ
-if [ "$code" = "403" ]; then
-  echo "403 (CSRF)。XSRF-TOKEN を強制再取得してリトライします" >&2
-  XSRF=$(refresh_xsrf)
-  if [ -z "$XSRF" ]; then
-    echo "エラー: XSRF-TOKEN を再取得できません" >&2
-    exit 1
-  fi
-  code=$(post_once "$XSRF")
-fi
+write_unconfirmed() {
+  : > "$OUTFILE"
+  echo "ERROR: http=$code api=$API_NAME 書き込み結果は未確認です。自動再送しません。" >&2
+  echo "本人が認証と権限を確認後、読み取りで反映状態を照合し、未処理が確定した場合のみ再承認を得てください。" >&2
+}
 
 if [ "$code" != "200" ]; then
-  echo "ERROR: http=$code api=$API_NAME" >&2
-  # エラー本文の先頭をダンプする際、CSRF/セッション値をマスクする
-  head -c 500 "$OUTFILE" 2>/dev/null | sed -E 's/(XSRF-TOKEN|_csrf|SESSION)[^ <>",;]*/\1=[REDACTED]/gi' >&2 || true
-  echo "" >&2
+  write_unconfirmed
   exit 1
 fi
 
 if head -c 200 "$OUTFILE" | grep -qi '<!DOCTYPE\|<html' 2>/dev/null; then
-  echo "ERROR: SPA fallback (HTML が返却)。パラメータ/ボディ構造を確認してください: $API_NAME" >&2
+  echo "ERROR: SPA fallback (HTML が返却)。" >&2
+  write_unconfirmed
   exit 2
+fi
+
+if ! jq -e -s 'length == 1 and (.[0] | type == "object")' "$OUTFILE" >/dev/null 2>&1; then
+  write_unconfirmed
+  exit 1
 fi
 
 echo "OK: $OUTFILE"

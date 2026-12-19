@@ -6,7 +6,8 @@ download.
 
 Run from the repository root::
 
-    python -m unittest discover -s plugins/skill-router/references/scripts/tests \\
+    # PY is the absolute path to the Python executable in workspace/.venv.
+    "$PY" -I -B -X utf8 -m unittest discover -s plugins/skill-router/references/scripts/tests \\
         -p "test_embedding_client.py"
 """
 from __future__ import annotations
@@ -17,6 +18,10 @@ import types
 import unittest
 from pathlib import Path
 from unittest import mock
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
 _LIB = Path(__file__).resolve().parent.parent / "routing"
 sys.path.insert(0, str(_LIB))
@@ -30,6 +35,17 @@ except ImportError:  # pragma: no cover - numpy missing
 
 
 class EmbeddingConfigFromDictTests(unittest.TestCase):
+    def test_non_booleans_do_not_load_model(self) -> None:
+        for value in (False, "false", "true", "0", 1, 0, ["yes"], {"a": 1}, None):
+            with self.subTest(value=value), mock.patch.object(
+                    embedding_client, "_TextEmbedding") as load, mock.patch.object(
+                    embedding_client, "_np", object()), tempfile.TemporaryDirectory() as tmp:
+                cfg = embedding_client.EmbeddingConfig.from_dict({"enabled": value})
+                self.assertFalse(cfg.enabled)
+                self.assertIsNone(embedding_client.get_model(cfg, Path(tmp)))
+                load.assert_not_called()
+                self.assertEqual(list(Path(tmp).iterdir()), [])
+
     def test_defaults_when_input_not_dict(self) -> None:
         cfg = embedding_client.EmbeddingConfig.from_dict("not-a-dict")
         self.assertFalse(cfg.enabled)
@@ -208,17 +224,13 @@ class ResolveCacheDirTests(unittest.TestCase):
         """On Windows, very deep <base> should fall back to AppData."""
         cfg = embedding_client.EmbeddingConfig()
         deep = Path("C:/" + "/".join(["very_long_segment_name"] * 10))
-        with mock.patch.object(embedding_client.os, "name", "nt"), \
+        with tempfile.TemporaryDirectory() as tmp, \
+             mock.patch.object(embedding_client, "os") as win_os, \
              mock.patch.object(embedding_client, "_fallback_cache_dir",
-                               return_value=Path("C:/cache-fallback")):
-            with tempfile.TemporaryDirectory() as tmp:
-                # Redirect fallback to a real writable path so mkdir works.
-                with mock.patch.object(
-                    embedding_client,
-                    "_fallback_cache_dir",
-                    return_value=Path(tmp) / "fb",
-                ):
-                    out = embedding_client._resolve_cache_dir(cfg, deep)
+                               return_value=Path(tmp) / "fb"):
+            # Do not change the global os.name used by pathlib on POSIX.
+            win_os.name = "nt"
+            out = embedding_client._resolve_cache_dir(cfg, deep)
         self.assertNotEqual(out, deep / "embeddings_cache" / "models")
         self.assertTrue(out.name == "fb")
 

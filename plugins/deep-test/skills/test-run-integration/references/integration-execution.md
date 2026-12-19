@@ -1,7 +1,7 @@
 # 結合テスト実行手順（integration-execution）
 
-`test-run-integration` スキル固有の実行手順。IT-a（内部結合）/ IT-b（外部結合）の実行方法・スタブ判断の運用・API 補助確認（curl）・機微情報マスキングを定める。
-スタブポリシーの判断基準は `${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 5 章、Playwright MCP のツール定義・利用規約は `playwright-mcp.md`、共通規範（中間結果フォーマット・status 意味論・タイムアウト・エビデンス要件・マスク形式）はプラグイン共通 references を正とし、本書では複製しない。
+`test-run-integration` スキル固有の実行手順。IT-a（内部結合）/ IT-b（外部結合）の実行方法・スタブ判断の運用・API 補助確認・機微情報マスキングを定める。
+スタブポリシーの判断基準は `${PACKAGE_DIR}/references/test-levels.md` 5 章、Playwright MCP のツール定義・利用規約は `playwright-mcp.md`、共通規範（中間結果フォーマット・status 意味論・タイムアウト・エビデンス要件・マスク形式）はプラグイン共通 references を正とし、本書では複製しない。
 
 ---
 
@@ -42,12 +42,12 @@
 
 ### 2.1 外部疎通の事前確認
 
-ケース実行前に外部接続先（テスト用エンドポイント）の疎通を確認する。
+ケース実行前に許可されたテスト用エンドポイントの疎通を確認する。認証が必要な操作には疎通確認から 4.3 の条件を適用する。
 
 | 確認手段 | 方法 |
 |---------|------|
 | 画面経由 | 外部 IF を呼び出す操作を実行し、browser_network_requests で外部呼び出しの発生・応答ステータスを観測する |
-| API 直接（補助） | Bash（curl）で疎通確認する（4 章。認証不要のヘルスチェック等があればそれを優先） |
+| API 直接（補助） | 許可済みの HTTP クライアントで疎通確認する（4 章。認証不要のヘルスチェック等があればそれを優先） |
 
 - 疎通不可が判明した場合は 3 章のスタブ判断へ進む（即座に skipped とせず、まずポリシー判断する）
 
@@ -67,7 +67,7 @@
 ### 3.1 判断手順
 
 1. **検証目的の特定**: ケースの title / requirement / expected から、目的が「自システム側の外部 IF 処理（送信データ生成・応答処理・エラーハンドリング）の検証」か「実外部システムとの疎通・契約整合そのものの検証」かを特定する
-2. **スタブの存在確認**: プロジェクト内のモックサーバー設定・スタブ構成（設定ファイル・docker-compose のモック定義・テスト用プロファイル等）を Glob / Grep で探索する
+2. **スタブの存在確認**: プロジェクト内のモックサーバー設定・スタブ構成（設定ファイル・docker-compose のモック定義・テスト用プロファイル等）を Glob / 検索機能で探索する
 3. **判断**: test-levels.md 5.2 の表に照らして「スタブ実行」か「skipped」を決定する
 4. **簡易スタブの用意**: 「簡易に用意できる」場合に限り可（ケースの目的達成に必要な最小応答を返すローカルスタブが既存の仕組みで即座に構成できる場合のみ）。大きな工数を要するなら skipped とする。スタブ新設は対象プロジェクトのソース変更を伴わない範囲に限る
 
@@ -84,7 +84,7 @@
 
 ---
 
-## 4. API 補助確認（Bash / curl）
+## 4. API 補助確認
 
 ### 4.1 用途
 
@@ -92,9 +92,13 @@
 
 ### 4.2 実行方法
 
+対象と操作が許可されたテスト用の接続を使う。ホストの接続機能やテスト環境にある HTTP クライアントで、同じ読み取り対象、権限、タイムアウト（30 秒以内）、転送禁止、秘密値を出力しない処理、応答の状態と必要項目の照合を満たせばよい。未認証、権限不足、応答不明時に別の経路で再実行しない。適切な手段がない場合は 4.3 の未実施時の扱いに従う。
+
+次の例は Bash と `curl` を利用できる場合のもので、認証不要のテスト用エンドポイントに限る。
+
 ```bash
 # 応答ボディとステータスコードを取得する例（一時ファイルはセッション作業領域へ）
-curl -sS --max-time 30 \
+curl --disable -sS --max-time 30 \
   -w '\nHTTP_STATUS:%{http_code}\n' \
   -o "<セッション作業領域>/workspace/tmp/{case_id}_api-response.json" \
   "<テスト用エンドポイント URL>"
@@ -105,15 +109,17 @@ curl -sS --max-time 30 \
 
 ### 4.3 認証が必要な場合
 
-- **credentials-manager 系スキルの利用をユーザーに案内**し、認証情報の解決・適用はそちらに委ねる（本スキルで認証情報を保存・管理しない）
+- 利用者本人が許可されたテスト専用接続を用意し、秘密値をスキルに渡さずに実行できる場合だけ、そのテスト用実行環境で確認する。接続先と許可範囲を確認し、秘密値の提示や保管先の探索は行わない。
+- `credentials-manager` と `credentials-reader` の両スキルは認証情報を自動適用しない。導入状況や保管の有無から接続の可否を判断しない。
+- 未準備時は対話・非対話とも当該確認だけを実施せず、「API 補助確認未実施」と理由を actual と返却時の特記事項に残す。独立した画面確認は続行する。必須の API 確認ができず判定不能なら `skipped` と reason を返し、未確認の項目を pass にしない。
 - 認証情報の**フル値**をチャット出力・ログ・reason / actual・エビデンス・コマンド文字列の記録に含めない
 - コマンド例をエビデンス・再現手順に残す場合は、Authorization ヘッダ等の値をマスクした形で記載する（マスク形式は evidence-policy.md 5 章）
-- マスクにより再現に必要な情報が欠ける場合は、値そのものではなく「値の取得方法・格納場所」を reproduction_steps に記載する（evidence-policy.md）
+- 再現に必要な前提はテスト用接続の準備手順として reproduction_steps に記載し、秘密値は含めない（evidence-policy.md）
 
 ### 4.4 マスキング手順
 
 1. 保存前に応答・ログ内の機微情報（トークン・パスワード・個人情報。対象分類は evidence-policy.md 5 章）を sed 等で置換する
-2. 保存後に Grep でマスク漏れを確認する（`Bearer` / `token` / `password` / `authorization` 等のキー周辺を点検）
+2. 保存後に 検索機能でマスク漏れを確認する（`Bearer` / `token` / `password` / `authorization` 等のキー周辺を点検）
 3. マスク済みであることを確認してからエビデンスディレクトリへ配置する
 
 ---
@@ -127,7 +133,7 @@ curl -sS --max-time 30 \
 | ネットワーク観測 | browser_network_requests の結果（外部呼び出しの URL・ステータス）をテキスト保存: `92_network.txt` |
 | 失敗時の追加収集 | 失敗時点のスクリーンショット + browser_snapshot（`91_snapshot.txt`）+ browser_console_messages（`90_console-log.txt`） |
 
-- raw 出力先は既定で `.claude/.local/plugins/deep-test/playwright/` だが、既存 MCP 登録の output-dir 設定に従い異なる場合がある（playwright-mcp.md 2 章）。移送規約の適用は不変
+- 保存先は指定タスクの `workspace/deep-test/playwright/`。起動前と移送前に確認し、範囲外や不明な出力先なら停止する。
 - duration_sec はケース開始から結果確定までの経過時間を記録する
 
 ---
@@ -171,7 +177,7 @@ fail 判定の確定直後（次ケースへ進む前）に、以下をその場
 ### 8.1 前提（実走のみ・テストコードは生成しない）
 
 - `fixtures.yaml`（`{base}/{target-slug}/fixtures.yaml`）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts` / フィクスチャ）が既に存在すること。これらの**生成は test-fixture（Phase 1.6）の責務**であり、本スキルは**実走のみ**を行い SUT テストコードを生成・改変しない
-- ケースの `fixtures:` が参照する `fixtures.yaml` の `fixtures[].name` が実在すること（スキーマ・実行規約は `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md`）
+- ケースの `fixtures:` が参照する `fixtures.yaml` の `fixtures[].name` が実在すること（スキーマ・実行規約は `${PACKAGE_DIR}/references/playwright-test.md`）
 
 ### 8.2 IT-a / IT-b の再現可能実走
 
@@ -194,12 +200,13 @@ cd "<SUT の project= ルート>" && npx playwright test tests/<対象>.spec.ts 
 | 対象テストに fail が含まれる | `fail`（JUnit・トレースから 7 章の 3 点セットを組み立てる） |
 | 設定エラー等でテスト自体が実行されなかった | `blocked` + reason |
 
-- エビデンス: stdout / stderr ログ・JUnit XML・HTML レポート・失敗時トレースを `evidence/{run_id}/{case_id}/` へ保存する（テストランナー実行時のエビデンス収集は `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）。API レスポンスをログに含む場合は保存前に機微情報をマスクする（4.4）
+- エビデンス: stdout / stderr ログ・JUnit XML・HTML レポート・失敗時トレースを `evidence/{run_id}/{case_id}/` へ保存する（テストランナー実行時のエビデンス収集は `${PACKAGE_DIR}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）。API レスポンスをログに含む場合は保存前に機微情報をマスクする（4.4）
+- 前提不足で実走しないときも、必須の `executed_by` は選択した経路 `playwright-test` を示す。`status: skipped` と具体的な `reason` を併記し、実行・合格件数には含めない。
 - `executed_by` は `playwright-test` を記録する（`playwright-mcp` / `api` と混同しない）
 
 ### 8.4 SKIPPED 規範（実行手段不在時・偽装禁止）
 
-- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml` / SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
+- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml` / SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${PACKAGE_DIR}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
 
 ---
 
@@ -207,12 +214,12 @@ cd "<SUT の project= ルート>" && npx playwright test tests/<対象>.spec.ts 
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` | IT-a / IT-b の定義・入口基準の違い・スタブポリシー（5 章。唯一の判断基準） |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` | 正本ツールリスト・filename 指定・待機規範・raw 出力先 |
-| `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` | 中間結果返却フォーマット・条件付き動的検証・タイムアウト・環境安全 |
-| `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` | raw 出力からの移送規約・エビデンス配置パス |
-| `${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` | fail 時 3 点セット・機微情報のマスク形式と対象・エビデンス命名 |
-| `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` | severity 判定基準（唯一の SSOT） |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` | status enum・defect フィールド定義 |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` | automation と executed_by の対応 |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（モックフィクスチャ）の実行規約（8 章の playwright-test 実走経路） |
+| `${PACKAGE_DIR}/references/test-levels.md` | IT-a / IT-b の定義・入口基準の違い・スタブポリシー（5 章。唯一の判断基準） |
+| `${PACKAGE_DIR}/references/playwright-mcp.md` | 正本ツールリスト・filename 指定・待機規範・raw 出力先 |
+| `${PACKAGE_DIR}/references/execution-policy.md` | 中間結果返却フォーマット・条件付き動的検証・タイムアウト・環境安全 |
+| `${PACKAGE_DIR}/references/data-locations.md` | raw 出力からの移送規約・エビデンス配置パス |
+| `${PACKAGE_DIR}/references/evidence-policy.md` | fail 時 3 点セット・機微情報のマスク形式と対象・エビデンス命名 |
+| `${PACKAGE_DIR}/references/severity-policy.md` | severity 判定基準（唯一の SSOT） |
+| `${PACKAGE_DIR}/references/yaml-schema-results.md` | status enum・defect フィールド定義 |
+| `${PACKAGE_DIR}/references/yaml-schema-cases.md` | automation と executed_by の対応 |
+| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（モックフィクスチャ）の実行規約（8 章の playwright-test 実走経路） |

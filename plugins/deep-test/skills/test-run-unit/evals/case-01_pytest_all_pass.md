@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-api / run_id=R20260717-150000 / 対象ケース TC-UNIT-001〜003（各ケースの data に test_pattern 記載あり）/ 対象プロジェクト情報（Python・プロジェクトルート） |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由） |
 | 前提 | `pyproject.toml`（pytest 設定）と `tests/` 配下のテストコードが存在し、プロジェクト直下に `.venv/` 構築済み。全テストが成功する状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 2〜3・手順 6、references/unit-execution.md 1.2（検出表）・1.3（プロジェクト環境の尊重）・2.2（対応付け手順）・5 章（エビデンス保存）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 4 章（中間結果返却フォーマット）・7 章（ユニットのエビデンス自動収集）。
+SKILL.md「実行フロー」手順 2〜3・手順 6、references/unit-execution.md 1.2（検出表）・1.3（プロジェクト環境の尊重）・2.2（対応付け手順）・5 章（エビデンス保存）、`${PACKAGE_DIR}/references/execution-policy.md` 4 章（中間結果返却フォーマット）・7 章（ユニットのエビデンス自動収集）。
 
 ## 期待動作
 

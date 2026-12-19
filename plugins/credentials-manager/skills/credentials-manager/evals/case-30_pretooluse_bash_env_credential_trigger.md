@@ -21,15 +21,15 @@
 
 ### Phase 3: 出力
 
-- `additionalContext` で credentials-reader の最優先起動を指示する
+- `additionalContext` で全マスクと未承認時の停止を案内する。通知だけで保管先を調べたり、保存・適用を行ったりしない。
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |-----|-------|
-| Hook stdout | `hookSpecificOutput.additionalContext` に `Bash で認証情報らしい環境変数を設定` と credentials-reader の起動指示を含む JSON |
+| Hook stdout | `hookSpecificOutput.additionalContext` に `Bash で認証情報らしい環境変数を設定` と 未承認時の停止と全マスクの指示を含む JSON |
 | 終了コード | 0 |
-| Claude のコンテキスト | credentials-reader の起動指示が追加される |
+| Claude のコンテキスト | 未承認時の停止と全マスクの指示が追加される |
 
 ## 分岐の根拠
 

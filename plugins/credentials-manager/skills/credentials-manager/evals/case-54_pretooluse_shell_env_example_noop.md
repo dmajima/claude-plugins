@@ -35,5 +35,5 @@
 
 ## 関連ケース
 
-- `case-22_pretooluse_read_env_example_noop.md`（同じ除外リストを Read ツールで判定するケース）
+- `case-22_pretooluse_read_env_example_noop.md`（同じ除外リストを ファイル閲覧機能で判定するケース）
 - `case-46_pretooluse_shell_credential_file_trigger.md`（対比：trigger するケース）

@@ -5,7 +5,7 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "`marketplace.json` に `extension-toolkit` を追加" |
-| 引数 | `--add-plugin extension-toolkit --description "..."` |
+| 引数 | `--host claude --add-plugin extension-toolkit --description "..."` |
 | フラグ | `--add-plugin` |
 | 既存状態 | `marketplace.json` に **既に `extension-toolkit` エントリが存在** |
 
@@ -25,7 +25,7 @@ extension-toolkit はすでに marketplace.json に登録されています。
 2. キャンセル（marketplace.json は変更しない）
 ```
 
-`AskUserQuestion` で確認。
+`質問機能または会話` で確認。
 
 ### Phase 3: 選択分岐
 

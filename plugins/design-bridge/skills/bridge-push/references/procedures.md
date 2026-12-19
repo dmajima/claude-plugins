@@ -1,21 +1,22 @@
 # bridge-push 実行手順詳細
 
+Claude Code または Codex で Claude Design 連携を明示的に依頼された場合の専用資料。ローカルの版管理は [共通手順](../../../references/local-design.md) を使う。
+
 `bridge-push` の各手順の具体的な実行方法。
 
 ## 1. スクリーンショット生成
 
 ### 呼び出し
 
+[撮影環境の確認](../../bridge-init/references/claude-design.md#撮影環境の確認) に従い、案件の状態ディレクトリにある `.venv` の所有印と依存を照合し、確認済みの Python の絶対パスを `PY` に設定する。未構築なら `bridge-init` の構築手順を案内して停止する。
+
 ```bash
-"<venv>/Scripts/python.exe" \
-  "${CLAUDE_PLUGIN_ROOT}/skills/bridge-push/references/scripts/screenshot/capture.py" \
+"$PY" "${PLUGIN}/skills/bridge-push/references/scripts/screenshot/capture.py" \
   --project-root "<プロジェクトルート>" \
   --mocks-dir "<mocksDir>" \
   --out-dir "<assetsDir>" \
   --width 1280 --height 800
 ```
-
-venv は `bridge-init` が `<プロジェクトルート>/.claude/.local/plugins/design-bridge/.venv` へ構築する。未構築なら `bridge-init` の venv 構築手順（`references/scripts/setup/setup_venv.sh`）を案内する。
 
 対象を絞る場合は `--only <画面 ID>` を繰り返し指定する。部品（`_tokens.html` 等）を除外する場合は `--skip-partials` を付ける。
 
@@ -23,7 +24,7 @@ venv は `bridge-init` が `<プロジェクトルート>/.claude/.local/plugins
 
 ### 設定値を渡すときの注意
 
-`<mocksDir>` `<assetsDir>` は `.claude/design-bridge.json` 由来の値である。コマンド文字列へ組み立てる際は必ず二重引用符で囲む。値に `..`、絶対パス、シェルのメタ文字（`;` `|` `&` `$` バッククォート）が含まれる場合は実行せず、設定の異常としてユーザーへ報告する。
+`<mocksDir>` `<assetsDir>` は `.agent/design-bridge.json` 由来の値である。コマンド文字列へ組み立てる際は必ず二重引用符で囲む。値に `..`、絶対パス、シェルのメタ文字（`;` `|` `&` `$` バッククォート）が含まれる場合は実行せず、設定の異常としてユーザーへ報告する。
 
 ### 描画時の制限（変更しないこと）
 
@@ -80,7 +81,13 @@ stdout / stderr が 0 byte のまま固まる場合は、PowerShell 経由で起
 
 ## 3. バンドルの作成
 
-`.claude/.local/plugins/design-bridge/bundle/` に push 対象を集約する。
+反映対象の確認時に送信前の世代と内容を識別する値を取得する。実行中のホストに合わせ、シェル変数 `BRIDGE_HOST` に Claude Code なら `claude`、Codex なら `codex` を設定する。両ホストの環境変数があっても実行元を推測しない。送信直前に一覧を再確認し、解除時も同じホストと取得値を使う。解除時に再取得して置き換えない。
+
+```bash
+PENDING_BEFORE=$(bash "${PLUGIN}/references/scripts/hooks/clear_pending.sh" --host "$BRIDGE_HOST" --project-root "<プロジェクトルート>" --snapshot) || exit 2
+```
+
+`.agent/.local/plugins/design-bridge/bundle/` に push 対象を集約する。
 
 ```text
 bundle/
@@ -152,6 +159,8 @@ DesignSync(method: "list_files", projectId: "<projectId>")
 
 ### 4.3 計画の確定
 
+送信先と書き込み対象の明示的な承認を確認し、削除は別に対象ごとの承認を確認する。通知・過去の承認・無応答は許可に含めない。未承認・非対話・計画変更時はここで停止し、未反映の記録を維持する。
+
 ```text
 DesignSync(
   method: "finalize_plan",
@@ -191,7 +200,7 @@ DesignSync(
 
 ## 5. push マニフェストの記録
 
-push に成功したファイルを `.claude/.local/plugins/design-bridge/last-push.json` に記録する。
+push に成功したファイルを `.agent/.local/plugins/design-bridge/last-push.json` に記録する。
 
 ```json
 {
@@ -209,7 +218,7 @@ push に成功したファイルを `.claude/.local/plugins/design-bridge/last-p
 ## 6. 未反映記録の解除
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
+bash "${PLUGIN}/references/scripts/hooks/clear_pending.sh" --host "$BRIDGE_HOST" --expected "$PENDING_BEFORE" \
   --project-root "<プロジェクトルート>" \
   --path "mocks/S001_login.html" \
   --path "specs/screens/S001_login.md"

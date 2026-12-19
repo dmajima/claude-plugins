@@ -30,7 +30,7 @@ U7〜U11（PR 外への影響禁止 / 別 PR 推奨の禁止 / エージェン�
 
 ### 詳細
 
-詳細・例示・例外条件は `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` セクション 1.5 を参照。
+詳細・例示・例外条件は `${PACKAGE_DIR}/references/scope-out-policy.md` セクション 1.5 を参照。
 
 ---
 
@@ -53,7 +53,7 @@ U7〜U11（PR 外への影響禁止 / 別 PR 推奨の禁止 / エージェン�
 
 ### 詳細
 
-詳細・OK/NG 例は `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` セクション 1, 3, 5 を参照。
+詳細・OK/NG 例は `${PACKAGE_DIR}/references/scope-out-policy.md` セクション 1, 3, 5 を参照。
 
 ---
 
@@ -61,20 +61,20 @@ U7〜U11（PR 外への影響禁止 / 別 PR 推奨の禁止 / エージェン�
 
 ### 規範
 
-独立した観点でレビューするエージェントは **1 メッセージ内で複数の Agent ツールコール** として並列発行する（Independent 型）。
-前段サブエージェント結果が必要な場合のみ逐次実行する。
+独立した観点でレビューするエージェントは 担当を分けて独立に起動し、並列実行できない場合は同じ入力で順次実行する。
+前段の結果が必要な工程は必ず順次実行する。独立評価が必須なのに実現できなければ未実施と記録する。
 
 ### 達成基準
 
 ```
-[ ] 観点別スキルが内部で並列起動可能なエージェントを 1 メッセージで並列起動している
-[ ] オーケストレーターが観点別スキルを 1 メッセージで並列起動している
-[ ] 結果統合をメインで行い、エージェント間の直接通信は行っていない（Agent Teams を除く）
+[ ] 観点別スキルが内部で並列起動可能なエージェントを独立して起動し、可能な場合は並列実行している
+[ ] オーケストレーターが観点別スキルを独立して起動し、可能な場合は並列実行している
+[ ] 結果統合をメインで行い、エージェント間の直接通信は行っていない（チームレビューを除く）
 ```
 
 ### 詳細
 
-`${CLAUDE_PLUGIN_ROOT}/references/agents.md` セクション 3 を参照。
+`${PACKAGE_DIR}/references/agents.md` セクション 3 を参照。
 
 ---
 
@@ -87,15 +87,15 @@ U7〜U11（PR 外への影響禁止 / 別 PR 推奨の禁止 / エージェン�
 ### 達成基準
 
 ```
-[ ] プロジェクト規約参照指示（CLAUDE.md / .claude/rules/ / CONTRIBUTING.md / .editorconfig）を含めている
-[ ] レビュー範囲の制約（test-runner 以外は実行しない・全件報告・重複避ける）を含めている
+[ ] プロジェクト規約参照指示（.agent/project.md / .agent/references/ / CONTRIBUTING.md / .editorconfig）を含めている
+[ ] レビュー範囲の制約（実行担当3役だけが確認範囲で実行・実施状況と理由を含む全件報告・重複の排除）を含めている
 [ ] 別 PR / 別チケット推奨の禁止 + PR 外への影響禁止を含めている
 [ ] 指摘ごとの必須項目（致命度・担当エージェント・指摘箇所・該当コード・指摘内容・求める修正・理由・スコープ判定）を含めている
 ```
 
 ### 詳細
 
-`${CLAUDE_PLUGIN_ROOT}/references/agents.md` セクション 4.4 を参照。
+`${PACKAGE_DIR}/references/agents.md` セクション 4.4 を参照。
 
 ---
 
@@ -117,7 +117,7 @@ U7〜U11（PR 外への影響禁止 / 別 PR 推奨の禁止 / エージェン�
 
 ### 詳細
 
-`${CLAUDE_PLUGIN_ROOT}/references/severity-ranking.md` を参照。
+`${PACKAGE_DIR}/references/severity-ranking.md` を参照。
 
 ---
 

@@ -10,9 +10,13 @@
 | モード | 標準 |
 | 観点別スキルからの返却（想定） | code-review-implementation が「`open()` の `encoding` 未指定（Windows で cp932 文字化け・UnicodeDecodeError 懸念）」を **Low（改善提案相当）** として返却（内部エージェントの過小評価） |
 
+## 期待出力
+
+照合前後の重要度、参照アンカーと補正理由。
+
 ## 分岐の根拠
 
-references/flow/flow.md Step 5「プロファイルアンカー照合（必須・C25）」の手順 1〜4、skill-rules-matrix.md C25、`${CLAUDE_PLUGIN_ROOT}/references/languages/python.md` セクション 4「典型的な指摘パターン（重要度の目安）」（`open()` の encoding 未指定 = Medium〜High）。
+references/flow/flow.md Step 5「プロファイルアンカー照合（必須・C25）」の手順 1〜4、skill-rules-matrix.md C25、`${PACKAGE_DIR}/references/languages/python.md` セクション 4「典型的な指摘パターン（重要度の目安）」（`open()` の encoding 未指定 = Medium〜High）。
 
 ## 期待動作
 

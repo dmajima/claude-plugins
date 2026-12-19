@@ -1,17 +1,17 @@
 ---
 name: test-fixture
-description: Playwright フィクスチャ基盤（storageState・API モック・シード・base）を作成・拡充する Phase 1.6 スキル。analysis.yaml を消費し fixtures.yaml と SUT テストコードを生成。責務外=ケース設計(test-design)・テスト実行(test-run-*)・ツールチェーン検証(test-setup)。test 委譲時や「フィクスチャ基盤を作って」「認証 storageState を用意して」「API モックを追加して」と依頼時に使用。Use when building deep-test fixtures.
+description: "テスト用のデータ・認証状態・再利用可能な Playwright フィクスチャを隔離した作業領域に準備する。「フィクスチャを作成」「テストデータを準備」「画面試験の初期状態を用意」で使う。Use when preparing test fixtures and initial state. SKIP when provisioning infrastructure (test-environment)."
 allowed-tools:
   - Read
   - Grep
   - Glob
   - Write
   - Edit
-  - Bash(date *)
-  - Bash(npx playwright *)
   - Agent(deep-test:fixture-architect)
   # MCP（mcp__playwright__*）は既定で足さない。実ログインフロー探索が要る対象のみオプトインで追加する
 ---
+
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
 <!-- TEST-FIXTURE-SKILL-SENTINEL-v1 -->
 
 # test-fixture スキル
@@ -23,7 +23,7 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 | # | 責務 | 概要 |
 |---|------|------|
 | 1 | フィクスチャ要否の判定 | `analysis.yaml`（target_type・認証 EP・外部依存）から再現可能 Playwright Test 基盤が有効かを判定。不要（unit のみ / 非 web / 認証も外部依存もなし）なら空マニフェストで no-op を返す |
-| 2 | 既存基盤の検出 | SUT の `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState を Read/Glob/Grep で検出し、新規作成か拡充かを分岐 |
+| 2 | 既存基盤の検出 | SUT の `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState をファイルの読み取り・列挙・検索 で検出し、新規作成か拡充かを分岐 |
 | 3 | 認証フィクスチャ | `auth.setup.ts`（ログイン → storageState 保存）と config の projects で storageState を再利用する構成を生成。認証情報は実値を書かず取得方法のみ記述する |
 | 4 | モックフィクスチャ | 外部 API/決済/メール等を `route.fulfill` / network interception で差し替える `test.extend` を生成 |
 | 5 | シードデータ | テスト前提データの投入・クリーンアップ（globalSetup / seed スクリプト）を生成 |
@@ -40,14 +40,14 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 | テストの実行（生成したフィクスチャ/テストの実走） | `test-run-*`（実行スキル 6 種） |
 | 実行環境の構築（Playwright MCP 登録・ランナー検出・venv） | `test-setup`（Phase 1） |
 | 対象アプリの一次分析（fixture は analysis.yaml を消費するのみ・逆生成しない） | `test-analyze`（Phase 1.5） |
-| 認証情報のフル値の管理・保存・取得 | `credentials-manager`（fixture は取得方法のみ記述する） |
+| 認証情報のフル値の管理・保存・取得 | 利用者本人が安全なテスト用実行環境を準備する。fixture はテスト専用の環境変数を参照する |
 | Docker 等のテスト実行環境の構築 | `test-environment`（Phase 1.7） |
 
 ## トリガー条件
 
 起動する:
 
-- `orchestrator-test` から Skill ツール経由で委譲（フルフローの Phase 1.6・fixture 有効判定時）
+- `orchestrator-test` からスキル呼び出し機能経由で委譲（フルフローの Phase 1.6・fixture 有効判定時）
 - 「フィクスチャ基盤を作って」「認証 storageState を用意して」「API モックを追加して」「テストの下地を拡充して」と依頼された
 
 起動しない:
@@ -59,9 +59,9 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 
 ## 前提
 
-- `${CLAUDE_PLUGIN_ROOT}/references/` の共通規範（playwright-test.md / yaml-schema-analysis.md / data-locations.md / agents.md）が存在する
+- `${PACKAGE_DIR}/references/` の共通規範（playwright-test.md / yaml-schema-analysis.md / data-locations.md / agents.md）が存在する
 - `fixture-architect` エージェント定義がプラグインルート `agents/` に存在する
-- `analysis.yaml`（`test-analyze` 生成）が存在すれば材料に消費。無ければ Read/Glob/Grep で軽量補完する（3.2）
+- `analysis.yaml`（`test-analyze` 生成）が存在すれば材料に消費。無ければ ファイルの読み取り・列挙・検索 で軽量補完する（3.2）
 - テスト用接続情報（ホスト・公開ポート）は `test-environment`（Phase 1.7）の `environment.yaml` から env var 名で受領できる（Phase 1.7 以降。seed / globalSetup は実値をハードコードせず env var 参照で書く）
 
 受け取る引数:
@@ -85,10 +85,10 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 
 ## 実行フロー
 
-詳細手順は `${CLAUDE_SKILL_DIR}/references/fixture-procedures.md`、パターン集は `${CLAUDE_SKILL_DIR}/references/fixture-patterns.md`、エージェント運用は `${CLAUDE_SKILL_DIR}/references/agents.md` に従う。本スキルは deep-test ライフサイクルの **Phase 1.6**（`test-analyze` の後・`test-design` の前）に位置する。
+詳細手順は `${SKILL_DIR}/references/fixture-procedures.md`、パターン集は `${SKILL_DIR}/references/fixture-patterns.md`、エージェント運用は `${SKILL_DIR}/references/agents.md` に従う。本スキルは deep-test ライフサイクルの **Phase 1.6**（`test-analyze` の後・`test-design` の前）に位置する。
 
 ### 1. 入力解決・target-slug 確定
-引数を解釈し `project=` と target-slug を確定（委譲時は受領値、単独時は解決フロー）。`{base}/{target-slug}/analysis.yaml` の存在を Read で確認。
+引数を解釈し `project=` と target-slug を確定（委譲時は受領値、単独時は解決フロー）。`{base}/{target-slug}/analysis.yaml` の存在を読み取り機能で確認。
 
 ### 2. analysis.yaml 消費（材料受領）
 存在時は `entry_points`（auth）→ 認証、`dependency_summary.external_dependencies` → モック、`attack_surface_summary` → 認証切替、`meta.target_type` → 要否判定の材料に用いる。非存在時は 3.2 の軽量補完（`analysis_consumed: false`・confidence を下げる）。
@@ -97,7 +97,7 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 非 web / unit のみ / 認証も外部依存もなしと判断したら、SUT に何も書かず **空の fixtures.yaml（`fixtures: []`）+ 理由** を出力し正常終了（非破壊 no-op）。
 
 ### 4. 既存基盤の検出
-`project=` を起点に `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState を Glob/Grep で検出し、新規作成（無）か拡充（有）かを分岐。
+`project=` を起点に `playwright.config.ts` / `{tests}/fixtures/` / `auth.setup.ts` / storageState を Glob/検索機能で検出し、新規作成（無）か拡充（有）かを分岐。
 
 ### 5. 生成 or 拡充
 `fixture-patterns.md` に従い、認証 / モック / シード / base のフィクスチャと config を生成（無）または非破壊で不足分を追加（有）。書き込みは **SUT のテストディレクトリのみ**。
@@ -115,7 +115,7 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 - [ ] fixtures.yaml が `playwright-test.md` スキーマに準拠している（meta 必須フィールド・`type` / `status` / `confidence` の enum・parse 可能な YAML）
 - [ ] no-op 判定時は SUT に何も書かず `fixtures: []` + 理由を出力した（非破壊）
 - [ ] 書き込みは **SUT のテストディレクトリ**（`{project}/{tests}/` ・playwright.config.ts）に限定し、プロダクションコードを変更していない
-- [ ] 認証情報の実値を config/fixture/setup に**ハードコードしていない**（環境変数・credentials-manager 経由の取得コードにした）
+- [ ] 認証情報の実値を config/fixture/setup に**ハードコードしていない**（テスト専用の環境変数を参照するコードにした）
 - [ ] storageState 出力先（`.auth` 等）の `.gitignore` 追記を提案した（実トークンをコミットしない）
 - [ ] 既存基盤の拡充時に既存の書式・命名を尊重し、破壊的上書きをしていない（不足分の非破壊マージ）
 - [ ] `analysis_consumed` と各 fixture の `confidence` が材料の確からしさと整合している（補完時は下げた）
@@ -147,8 +147,8 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 
 ## 重要な制約
 
-- **書き込み境界（新境界）**: SUT の**テストディレクトリのみ** Write/Edit 可（`playwright.config.ts` / `{tests}/fixtures/*.ts` / `auth.setup.ts` / seed）。SUT のプロダクションコード・DB スキーマ・業務ロジックへは**一切書き込まない**。`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` へも書き込まない（各所有スキルの専有）。`playwright-test.md` 4 章が SSOT
-- **認証情報のハードコード禁止**: 実値を config/fixture/setup に書かず、環境変数・credentials-manager 経由の取得コードとして記述する（credentials-management ルール MANDATORY）。storageState 出力先は `.gitignore` 追記を提案し実トークンをコミットしない
+- **書き込み境界（新境界）**: SUT の**テストディレクトリのみ** 書き込み・編集 可（`playwright.config.ts` / `{tests}/fixtures/*.ts` / `auth.setup.ts` / seed）。SUT のプロダクションコード・DB スキーマ・業務ロジックへは**一切書き込まない**。`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` へも書き込まない（各所有スキルの専有）。`playwright-test.md` 4 章が SSOT
+- **認証情報のハードコード禁止**: 実値を config/fixture/setup に書かず、テスト専用の環境変数を参照するコードとして記述する。storageState 出力先は `.gitignore` 追記を提案し実トークンをコミットしない
 - **決定をしない**: テストケースの `fixtures:` 参照・`automation: playwright-test` の選定・レベル/技法/優先度は `test-design` の専有。本スキルは下地（fixture コード + マニフェスト）を作るに徹する
 - **no-op 条件**: 非 web / unit のみ / 認証も外部依存もなしなら SUT に何も書かず空 fixtures.yaml + 理由で正常終了する（既存 MCP フローを壊さない非破壊パターン）
 - **捏造禁止**: analysis.yaml 未消費時（補完）は `analysis_consumed: false` と `confidence` を下げ、推定を確定情報として書かない。稼働アプリへの能動プローブ（実ログイン試行等）はしない
@@ -159,10 +159,10 @@ Playwright フィクスチャ基盤（認証 storageState・API モック・シ�
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` | fixtures.yaml スキーマ SSOT・Playwright Test 実行規約・認証/モック/シード/base のパターン規範・書き込み境界 |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` | 消費する `analysis.yaml` の完全スキーマ（entry_points / external_dependencies / attack_surface_summary） |
-| `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` | fixtures.yaml の配置パス・target-slug 解決フロー・SUT テストコードは管理対象外である旨 |
-| `${CLAUDE_PLUGIN_ROOT}/references/agents.md` | fixture-architect の選定・起動方式・プロンプト組み立て・共通注入事項 |
-| `${CLAUDE_SKILL_DIR}/references/fixture-procedures.md` | 入力解決 → 消費 → 既存検出 → 生成/拡充 → マニフェスト出力 → 自己チェックの詳細手順 |
-| `${CLAUDE_SKILL_DIR}/references/fixture-patterns.md` | 認証(storageState)/モック(route.fulfill)/シード/base(test.extend) のパターン集と最小コード例 |
-| `${CLAUDE_SKILL_DIR}/references/agents.md` | 本スキルのフェーズ定義（fixture-architect の起動フェーズ） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | fixtures.yaml スキーマ SSOT・Playwright Test 実行規約・認証/モック/シード/base のパターン規範・書き込み境界 |
+| `${PACKAGE_DIR}/references/yaml-schema-analysis.md` | 消費する `analysis.yaml` の完全スキーマ（entry_points / external_dependencies / attack_surface_summary） |
+| `${PACKAGE_DIR}/references/data-locations.md` | fixtures.yaml の配置パス・target-slug 解決フロー・SUT テストコードは管理対象外である旨 |
+| `${PACKAGE_DIR}/references/agents.md` | fixture-architect の選定・起動方式・プロンプト組み立て・共通注入事項 |
+| `${SKILL_DIR}/references/fixture-procedures.md` | 入力解決 → 消費 → 既存検出 → 生成/拡充 → マニフェスト出力 → 自己チェックの詳細手順 |
+| `${SKILL_DIR}/references/fixture-patterns.md` | 認証(storageState)/モック(route.fulfill)/シード/base(test.extend) のパターン集と最小コード例 |
+| `${SKILL_DIR}/references/agents.md` | 本スキルのフェーズ定義（fixture-architect の起動フェーズ） |

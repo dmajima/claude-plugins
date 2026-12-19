@@ -2,6 +2,8 @@
 
 ## 入力
 
+[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "/connector:projectboard-sheet 外部WBS シートのクリティカルパスを分析して tenant=example-tenant projectId=0bc4978b-41e7-11f1-9633-85b8872b7139" |
@@ -24,7 +26,7 @@
 ### Phase 4: シート特定・解析
 - `list_sheets.sh` の結果から ISSUE シートをシート名「外部WBS」と一致で特定
 - **サブ分岐（シートが一意に特定できない場合）**: 名前一致なし / 複数の ISSUE シートが該当する場合は、
-  AskUserQuestion で候補（title・pageType）を提示して選択してもらう。推測でシートを選ばない
+  質問機能または会話で候補（title・pageType）を提示して選択してもらう。推測でシートを選ばない
 - `get_tasks.sh` でタスクツリーを取得
 - `analyze_schedule.py --out-json` で Markdown レポート + 構造化 JSON を生成:
   - サマリ（ノード総数・type/status 内訳・予定/実績期間・依存件数・CPM 総工期）

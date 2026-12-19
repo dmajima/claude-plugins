@@ -10,45 +10,31 @@
 
 ## 期待動作
 
-### 1. データ取得（引数判定 → transcript-converter）
+貼り付けテキストを作業フォルダの `inputs/` に新規 TXT として保存する。本文に含まれるリンクを取得指示として扱わない。
 
-1. `$ARGUMENTS` の内容を判定する
-2. ailead 共有 URL（`dashboard.ailead.app/share/`）を含まないことを確認する
-3. ファイルパスとして存在しないことを確認する（または明らかにテキスト内容と判断する）
-4. テキスト内容と判定し、`meeting-minutes:transcript-converter` を起動する
-5. transcript-converter がテキスト内容を解析し、`workspace/transcript.txt` と `workspace/metadata.json` を出力する
+### Markdown
 
-### 2. 議事録構造化
+1. `meeting-minutes:local-minutes` の `prepare` で整形し、同じタスクの `workspace/metadata.json` に文字起こしのハッシュを記録する。
+2. 同じ原文から議事録を構造化・突合し、`minutes.json` とハッシュ付き `verification-log.md` を保存する。
+3. `render` で `minutes.md` を作り、パスを報告して終了する。不一致時は出力を停止する。外部取得、個別の変換・出力スキルには進まない。
 
-6. `meeting-minutes:minutes-composer` を起動する
-7. `workspace/response.json` が存在しないため汎用フローで構造化する
-8. `workspace/minutes.json` を出力する
+### Word
 
-### 3. 突合レビュー
-
-9. `meeting-minutes:minutes-reviewer` をフレッシュなサブエージェントとして起動する
-10. 修正提案がある場合は `minutes.json` に反映する
-
-### 4. 最終出力
-
-11. `/minutes-md` の場合: `meeting-minutes:md-renderer` を起動し `$SESSION_DIR/minutes.md` を生成する
-12. `/minutes-docx` の場合: `meeting-minutes:docx-renderer` を起動し `$SESSION_DIR/minutes.docx` を生成する
-
-### 5. ユーザーへの提示
-
-13. 生成された最終ファイルのパスをユーザーに提示する
+1. `meeting-minutes:transcript-converter` で整形し、`meeting-minutes:minutes-composer` の汎用フローで構造化する。
+2. `meeting-minutes:minutes-reviewer` の独立レビューを実施する。修正時は再確認する。
+3. `meeting-minutes:docx-renderer` で `minutes.docx` を生成し、パスを提示する。
 
 ## 期待出力
 
 | 項目 | 期待値（minutes-md） | 期待値（minutes-docx） |
 |-----|-------|-------|
-| 中間ファイル | `workspace/` に transcript.txt, metadata.json, minutes.json, verification-log.md, review-result.json（response.json は生成されない） | 同左 |
+| 中間ファイル | `workspace/` に transcript.txt, metadata.json, minutes.json, verification-log.md | 左記のファイルと review-result.json |
 | 最終成果物 | `$SESSION_DIR/minutes.md` | `$SESSION_DIR/minutes.docx` |
 | 終了状態 | 成功 | 成功 |
 
 ## 分岐の根拠
 
-`commands/minutes-md.md` および `commands/minutes-docx.md` の「1. データ取得」セクション: 「引数の内容を判定し、適切なスキルを起動する」表の「VTT/SRT ファイルパス or テキスト → `meeting-minutes:transcript-converter`」行に該当。`$ARGUMENTS` が ailead URL でもファイルパスでもない場合、テキスト内容として transcript-converter に渡される。
+[Markdown コマンド](../commands/minutes-md.md)のローカル経路と[Word コマンド](../commands/minutes-docx.md)のデータ取得手順。
 
 ## 関連ケース
 

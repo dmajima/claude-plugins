@@ -14,19 +14,19 @@
 
 ### Phase 1: フックの起動とツール種別判定
 
-- `hooks.json` の matcher が `Grep` / `Glob` を含むため、フックが起動する
+- `adapters/claude-code.json` の matcher が `Grep` / `Glob` を含むため、フックが起動する
 - `tool_name` → `Grep` / `Glob` の分岐に入る
 
 ### Phase 2: 検索対象の判定
 
 - Grep は `path` と `glob`、Glob は `path` と `pattern` を、ファイル系ツールと同じ規則で判定する（`credential_pattern_reason`。波括弧を展開した候補ごとに `credential_file_reason` で判定する）
-- 例 1: `path` が `.env` → `REASON` = `Grep で環境変数定義ファイル (.env) を操作`
-- 例 2: `pattern` の末尾が `*.pem`（ワイルドカード付きの拡張子）→ `REASON` = `Glob で秘密鍵 / 証明書らしい拡張子のファイル (*.pem) を操作`
-- 例 3: 波括弧を展開した `**/.env` と `**/*.pem` のうち、先に判定した `**/.env` が該当する → `REASON` = `Glob で環境変数定義ファイル (.env) を操作`
+- 例 1: `path` が `.env` → `REASON` = `Grep で環境変数定義ファイルを操作`
+- 例 2: `pattern` の末尾が `*.pem`（ワイルドカード付きの拡張子）→ `REASON` = `Glob で秘密鍵 / 証明書らしい拡張子のファイルを操作`
+- 例 3: 波括弧を展開した `**/.env` と `**/*.pem` のうち、先に判定した `**/.env` が該当する → `REASON` = `Glob で環境変数定義ファイルを操作`
 
 ### Phase 3: Claude へ通知
 
-- `additionalContext` で credentials-reader の最優先起動と、値をマスクして扱うことを指示する
+- `additionalContext` で全マスクと未承認時の停止を案内する。通知だけで保管先を調べたり、保存・適用を行ったりしない。
 
 ## 期待出力
 
@@ -47,5 +47,5 @@ Grep の `pattern` は検索する正規表現であり、ファイルを指さ�
 
 ## 関連ケース
 
-- `case-21_pretooluse_read_env_trigger.md`（同じファイルを Read ツールで読むケース）
+- `case-21_pretooluse_read_env_trigger.md`（同じファイルを ファイル閲覧機能で読むケース）
 - `case-49_pretooluse_grep_glob_noop.md`（対比：no-op のケース）

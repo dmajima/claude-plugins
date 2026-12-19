@@ -1,11 +1,11 @@
 ---
-description: 対話・提供資料から要件定義書・仕様設計書と .claude ハーネスを作成（spec-first）
+description: 対話・提供資料から要件定義書・仕様設計書と .agent ハーネスを作成（spec-first）
 argument-hint: "[対象パス] [資料パス...] [--non-interactive]"
 ---
 
 ユーザの引数: $ARGUMENTS
 
-`project-harness` プラグインの `harness-define` スキルを Skill ツール経由で起動し、プログラム実態がない状態（要件定義・仕様作成フェーズ）での `.claude` ハーネス構築と仕様先行ドキュメント作成を開始してください。
+指定された引数を [harness-define](../skills/harness-define/SKILL.md) に渡し、実装前の要件定義・仕様作成のための `.agent` ハーネス構築と仕様先行ドキュメント作成を開始してください。
 
 ## 動作モード判定
 

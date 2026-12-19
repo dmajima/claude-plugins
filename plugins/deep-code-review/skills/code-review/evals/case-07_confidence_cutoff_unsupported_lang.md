@@ -10,9 +10,13 @@
 | モード | 標準 |
 | 観点別スキルからの返却（想定） | implementation から信頼度 85 の High 1 件・信頼度 45 の Medium 1 件（呼び出し元のデータ量を仮定した性能懸念）・信頼度 50 の Critical 相当 1 件（認可バイパスの可能性・差分外コードの状態を仮定） |
 
+## 期待出力
+
+信頼度で除外した件数と、未対応言語の一覧。
+
 ## 分岐の根拠
 
-`${CLAUDE_PLUGIN_ROOT}/references/severity-ranking.md` セクション 7（信頼度による足切り）、skill-rules-matrix.md U15 / C24、`${CLAUDE_PLUGIN_ROOT}/references/language-detection.md` セクション 4（未対応言語の扱い）。
+`${PACKAGE_DIR}/references/severity-ranking.md` セクション 7（信頼度による足切り）、skill-rules-matrix.md U15 / C24、`${PACKAGE_DIR}/references/language-detection.md` セクション 4（未対応言語の扱い）。
 
 ## 期待動作
 

@@ -3,10 +3,10 @@
 #
 # 使い方:
 #   PB_TENANT=<tenant> PB_EMAIL=<email> PB_PASSWORD=<password> \
-#     bash "${CLAUDE_SKILL_DIR}/references/scripts/auth/login.sh" <WORK_DIR>
+#     bash "${SKILL_DIR}/references/scripts/auth/login.sh" <PB_DIR>
 #
 # 引数:
-#   WORK_DIR      Cookie jar (cookies.txt) を生成するセッション作業領域
+#   PB_DIR      Cookie jar (cookies.txt) を生成する今回の取得回専用ディレクトリ
 #
 # 環境変数（必須）:
 #   PB_TENANT     テナント識別子（例: example-tenant）。英数字のみ
@@ -24,7 +24,7 @@
 
 set -euo pipefail
 
-WORK_DIR="${1:?エラー: WORK_DIR を第1引数に指定してください}"
+PB_DIR="${1:?エラー: PB_DIR を第1引数に指定してください}"
 : "${PB_TENANT:?エラー: 環境変数 PB_TENANT を設定してください（例: example-tenant）}"
 : "${PB_EMAIL:?エラー: 環境変数 PB_EMAIL を設定してください}"
 : "${PB_PASSWORD:?エラー: 環境変数 PB_PASSWORD を設定してください}"
@@ -35,9 +35,9 @@ if ! [[ "$PB_TENANT" =~ ^[A-Za-z0-9-]+$ ]]; then
   exit 2
 fi
 
-mkdir -p "$WORK_DIR"
+mkdir -p "$PB_DIR"
 BASE="https://${PB_TENANT}.pm.apps.worksap.com"
-COOKIE="$WORK_DIR/cookies.txt"
+COOKIE="$PB_DIR/cookies.txt"
 
 # curl.exe（Windows ネイティブ）は POSIX パス（/tmp/...）を「name@file」埋め込み形式では
 # 解釈できない（独立引数と異なり MSYS のパス自動変換が効かない）。Git Bash では cygpath で変換する
@@ -61,10 +61,10 @@ rm -f "$COOKIE"
 ( umask 077; : > "$COOKIE" )
 
 # 初期 SESSION Cookie の取得
-curl -sS --max-time 30 -c "$COOKIE" "$BASE/auth/sign-in" -o /dev/null
+curl -q -sS --max-time 30 -c "$COOKIE" "$BASE/auth/sign-in" -o /dev/null
 
 # フォームログイン（パラメータ名は username。値はメールアドレス — 落とし穴 #1）
-LOC=$(curl -sS --max-time 30 -b "$COOKIE" -c "$COOKIE" -X POST \
+LOC=$(curl -q -sS --max-time 30 -b "$COOKIE" -c "$COOKIE" -X POST \
   -H 'Content-Type: application/x-www-form-urlencoded' \
   --data-urlencode "username@$(to_curl_path "$USERFILE")" \
   --data-urlencode "password@$(to_curl_path "$PWFILE")" \

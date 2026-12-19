@@ -7,12 +7,12 @@ PPTX → Markdown 変換において、Python 単独でルールベースに装�
 | フェーズ | 担当 | 役割 |
 |---------|------|------|
 | Phase 1 | Python（`convert_from_pptx.py`） | 全 shape の構造データを完全抽出して JSON に dump（装飾フィルタは適用しない） |
-| Phase 2 | Claude メインコンテキスト | JSON を文脈解釈し、装飾とコンテンツを区別した Markdown を生成 |
-| Phase 3 | Python + Claude（`verify_md.py`） | 生成 MD を元 PPTX と機械的に突き合わせて漏れ・誤転記を検証 |
+| Phase 2 | 担当エージェント | JSON を文脈解釈し、装飾とコンテンツを区別した Markdown を生成 |
+| Phase 3 | Python + エージェント（`verify_md.py`） | 生成 MD を元 PPTX と機械的に突き合わせて漏れ・誤転記を検証 |
 
-## Claude メインコンテキストの責務
+## 担当エージェントの責務
 
-以下は Python 側ではなく Claude が判断する。
+以下は Python 側ではなく エージェントが判断する。
 
 - 装飾フィルタリング（フッタ・ページ番号・凡例ラベルの除外）
 - タイトル推定（placeholder 種別・幾何・フォントサイズの優先順位）

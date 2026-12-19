@@ -2,9 +2,11 @@
 
 JavaScript（`.js` / `.mjs` / `.cjs`）のデファクト規約・コード構造・フレームワーク知識を提供する言語スキル。オーケストレーターからの規約・構造の判定基準として、また単独起動時の軽量実装フロー（規約解決 → 実装 → 検証）として動作する。
 
+Claude Code では `/coding:coding-javascript`、Codex では `$coding:coding-javascript` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-本 README は **人間向けのリファレンス** であり、Claude のスキル動作では参照されない。Claude が実行時に読み込むのは `SKILL.md` および `references/` 配下のファイルである。スキルの利用者・開発者向けに、利用方法・対応範囲・カスタマイズ手順をまとめる。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -44,8 +46,8 @@ FW プロファイルは複数言語（JS / TS 等）で共有するため、ス
 
 ```text
 skills/coding-javascript/
-├── SKILL.md                 # スキル定義（Claude が実行時に読み込む）
-├── README.md                # 人間向けリファレンス（Claude 動作では不参照）
+├── SKILL.md                 # スキル定義（両ホスト共通）
+├── README.md                # 人間向けリファレンス（両ホストとも実行時は不参照）
 └── references/
     └── conventions.md       # JavaScript 言語規約（本スキルの SSOT）
 ```

@@ -1,16 +1,18 @@
 # 同期仕様（SSOT）
 
-開発・修正で生じた変更を `.claude` ハーネスへ随時反映するための状態管理・差分検出・鮮度検知の仕様。
-`harness-init` / `harness-define`（初期構築）・`harness-update`（差分反映）・SessionStart フック（鮮度検知）はこの仕様に従う。
+開発・修正で生じた変更を `.agent` ハーネスへ随時反映するための状態管理・差分検出・鮮度検知の仕様。
+`harness-init` / `harness-define`（初期構築）・`harness-update`（差分反映）・両ホストの SessionStart フック（鮮度通知）はこの仕様に従う。
 ハーネスの構成定義は [structure-spec.md](structure-spec.md)、ドキュメントの書き方・検証は [authoring-spec.md](authoring-spec.md) が保有する。
 
 ## 1. .sync-state.json
 
-配置: `<target-repo>/.claude/references/.sync-state.json`（git 管理対象。チームで同期状態を共有する）
+共有領域への移動だけを理由に同期基準を更新しない。既存の SHA と閾値を維持し、祖先検査に失敗したら停止する。全量監査と新しい基準の確定には別の判断が必要。`harness-project` の `check` は状態を変更しない。
+
+配置: `<target-repo>/.agent/references/.sync-state.json`（git 管理対象。チームで同期状態を共有する）
 
 ```json
 {
-  "harness_spec_version": "1.2",
+  "harness_spec_version": "2.0",
   "last_synced_commit": "<full-sha>",
   "last_synced_at": "<ISO 8601>",
   "initialized_at": "<ISO 8601>",
@@ -22,19 +24,19 @@
 
 | フィールド | 内容 |
 |-----------|------|
-| `harness_spec_version` | このハーネスが準拠する [structure-spec.md](structure-spec.md) の版（節 9）。構成仕様の改定時に既存ハーネスを追随させる判定に使う。初期構築時に設定し、`harness-update` の版数追随（節 5）と `harness-define` のドキュメント追加モード（下位版ハーネスへの任意要素導入時）でも更新されうる |
-| `last_synced_commit` | 最後にハーネスへ反映済みのコミット SHA（full）。初期構築（`harness-init` / `harness-define`）完了時と `harness-update` 完了時に HEAD で更新 |
+| `harness_spec_version` | このハーネスが準拠する [structure-spec.md](structure-spec.md) の版（節 9）。構成仕様の改定時に既存ハーネスを追随させる判定に使う。初期構築時に設定し、`harness-update` の版数追随（節 5）と `harness-define` のドキュメント追加モード（必須構成を満たす同一メジャーの下位版ハーネスへの任意要素導入時）でも更新されうる |
+| `last_synced_commit` | 最後にハーネスへ反映済みのコミット SHA（full）。新規構築時に記録する。以降は製品変更の反映と検証が完了し、保留がなく、調査時の HEAD が変わっていない場合のみ更新 |
 | `last_synced_at` | 最終同期日時 |
 | `initialized_at` | 初期構築（`harness-init` / `harness-define`）の実行日時（初期化以降変更しない） |
-| `threshold_commits` | 鮮度検知フックが update 推奨を通知する乖離コミット数の閾値（既定 10。spec-first 運用では `harness-define` が大きめの初期値 30 を設定する — 仕様のみのフェーズでは `.claude/` 配下のコミットが乖離としてカウントされ、update しても反映対象がない空振り通知になりやすいため）。**1 以上 9 桁以内の整数のみ有効**（範囲外・不正値は 10 として扱う）。通知を止めたい場合は十分大きい値（例: `100000`）を設定する |
+| `threshold_commits` | 共通の鮮度検査で更新を推奨する製品変更コミット数の閾値（既定 10。spec-first 運用では `harness-define` が大きめの初期値 30 を設定する — 仕様のみのフェーズでは 製品コードの変更に対する通知頻度を下げるため）。**1 以上 9 桁以内の整数のみ有効**。共通検査は不正値で停止する。両ホストの任意通知では 10 を代用する。通知を止めたい場合は十分大きい値（例: `100000`）を設定する |
 
 ### ハーネス実体あり・state 不在の状態
 
-spec-first 運用でコミット 0 件のまま構築され、初回コミットが見送られた場合、`.claude/references/` の実体はあるが `.sync-state.json` が存在しない状態が生じうる。この状態では鮮度検知フック（節 3）は無干渉となり、放置すると同期の起点が確立されないまま監視が停止し続ける。復旧経路は 2 つ: (a) `harness-define` の再実行（部分的既存として検出され、初回コミットの承認ゲートを経て state が初期化される。コミット 0 件のままでも実行できる）、(b) コミットが 1 件以上ある場合の `harness-update` 実行（Phase 1 が本状態を検出し、HEAD での state 初期化 + 全量監査を提案する。コミット 0 件では HEAD が無く成立しないため (a) を使う）。
+基準の欠損・破損・祖先判定の失敗があれば通常の同期と初期化を停止する。以前の同期記録と閾値を確認し、復元できない場合は全量監査を提案する。監査で資料と実装を照合して未反映の変更を解消し、改めて基準の確定が承認されてから、検証したコミットだけを記録する。非対話では処置せず報告する。新規の仕様作成でまだコミットがない場合は `harness-define` の初回コミット手順を使う。
 
 ### ブランチ間のコンフリクト
 
-`.sync-state.json` は git 管理対象のため、並行ブランチで `last_synced_commit` が競合しうる。差分検出は 2 点間のツリー比較（`<sha>..HEAD`）で行うため、**どちらの値を採用しても変更の取りこぼしは発生しない**（古い方を残せば再検出され、新しい方を残しても他ブランチの変更はツリー差分として検出される）。迷う場合は古い方（先祖側）を採用する。
+`.sync-state.json` は Git 管理対象のため、並行ブランチで `last_synced_commit` が競合しうる。両方の基準が HEAD から到達可能か、反映済みの範囲が一致するかを確認する。基準に確信がなければ同期を止め、手動で差分を照合する。
 
 ## 2. 差分検出フロー（harness-update）
 
@@ -49,11 +51,11 @@ spec-first 運用でコミット 0 件のまま構築され、初回コミット
 | ソース移動（R） | rename の **旧パス** が既存ドキュメントの `sources` にマッチ | 当該ドキュメントの `sources` を新パスへ書き換える。記載内容は原則据え置き（内容差分もあれば「更新」を併発させる）。整理候補として扱わない |
 | 新規ドキュメント候補 | どの `sources` にもマッチしない追加ファイル群（まとまった機能単位） | **提案の前に実装追随の照合（節 2.1）を行う**。未実装の仕様ドキュメント（`status: draft` / `agreed`）との対応が推定される場合は当該ドキュメントへの紐付けを優先し、対応がなければ新規 spec / system-design / flow 等の作成を提案する。1 ファイル追加ごとに 1 ドキュメントを乱造せず、既存ドキュメントの `sources` 拡張で足りる場合はそちらを優先する |
 | ドキュメント整理候補 | `sources` の対象ソースが全削除された（**rename による消失を除く**） | 該当ドキュメントの削除・アーカイブ・保持をユーザに確認する（実施方法は [structure-spec.md](structure-spec.md) 節 6.1。無確認削除禁止） |
-| ハーネス直接編集 | 変更ファイルが `.claude/` 配下 | 反映不要（索引整合のみ確認する） |
+| ハーネス直接編集 | 変更ファイルが `.agent/` 配下 | 反映不要（索引整合のみ確認する） |
 
-5. 影響を受けた各フォルダの `CLAUDE.md` インデックスをファイル実体と一致させる（[authoring-spec.md](authoring-spec.md) 節 5）
+5. 影響を受けた各フォルダの `README.md` インデックスをファイル実体と一致させる（[authoring-spec.md](authoring-spec.md) 節 5）
 6. 更新したドキュメントの frontmatter `updated` を更新する
-7. `.sync-state.json` の `last_synced_commit` / `last_synced_at` を HEAD で更新する
+7. 製品変更の反映と検証が完了した場合だけ `.sync-state.json` の `last_synced_commit` / `last_synced_at` を更新する。移動だけの変更や未反映・保留がある間は基準を維持する
 
 ### 2.1 実装追随（spec-first で作成した仕様への実装の紐付け）
 
@@ -71,26 +73,32 @@ spec-first 運用でコミット 0 件のまま構築され、初回コミット
 |------|------|
 | 乖離は報告のみ | 記載と実装の突合で乖離（仕様と異なる実装）を検出した場合、**報告に留める**。ドキュメントを実装に合わせて書き換えるか・実装を仕様に合わせて修正するかはユーザ判断（反映方向の一方向原則（節 6）は維持し、仕様適合性の裁定には踏み込まない） |
 | 昇格の条件 | `status: implemented` への昇格は、乖離が解消（またはユーザが乖離を許容してドキュメント側を更新）した後に行う |
-| 部分実装 | 実装が段階的に進む場合、確認できた分のみ `sources` を部分設定し `status: agreed` のまま残してよい。部分設定済みの `sources` にマッチする変更は通常の「既存ドキュメント更新」が先に処理し、マッチしない追加ファイル群のみが本節の照合に回る |
+| 部分実装 | 実装が段階的に進む場合、承認済みの範囲で確認できた分のみ `sources` を部分設定し、元の `status`（`draft` または `agreed`）を維持する。部分設定済みの `sources` にマッチする変更は通常の「既存ドキュメント更新」が先に処理し、マッチしない追加ファイル群のみが本節の照合に回る |
 
 ### 未コミット変更の扱い
 
 `git status` で未コミット変更を検出した場合、反映対象には含めず「未コミット変更が N 件あるため、コミット後に再実行すると反映される」旨を報告する（同期基準はコミット SHA のため、作業途中の状態を state に記録できない）。
 
-## 3. 鮮度検知フック（SessionStart）
+## 3. 共通の鮮度検査とホスト別通知
 
-スクリプト: `${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/freshness_check.sh`
-登録: `hooks/hooks.json`（matcher `startup|resume`、timeout 15 秒）
+両ホストで [共通手順](project.md) の `node "$HARNESS" check --root "$ROOT" --host "$HOST"` を明示実行し、`drift`、`threshold`、`stale` を確認する。通知や利用者設定を前提にしない。
+
+### 両ホストの任意通知（SessionStart）
+
+Claude Code は [共通の通知スクリプト](scripts/hooks/freshness_check.sh) を直接呼び、Codex は [専用の入口](scripts/hooks/codex_freshness.sh) から固定引数 `codex` を渡す。両ホストの環境変数が混在しても、起動した入口に従って対象を決める。
+登録は `adapters/claude-code.json` と `adapters/codex.json`（matcher `startup|resume`、timeout 15 秒）。
 
 | ステップ | 動作 | 失敗時 |
 |---------|------|-------|
-| 1 | `CLAUDE_PROJECT_DIR`（未設定時は cwd）を基準にリポジトリルートを解決する | 無出力終了 |
-| 2 | `.claude/references/.sync-state.json` の存在を確認する | 無出力終了（ハーネス未導入プロジェクトへは無干渉） |
-| 3 | state から `last_synced_commit` / `threshold_commits` を読む（jq 優先・sed フォールバック） | 無出力終了 |
-| 4 | 値の形式を検証する（SHA は 7〜40 桁の 16 進、閾値は 1 以上 9 桁以内の整数）。読み出し経路によらず同一基準で検証する | 無出力終了 / 閾値は既定 10 へ |
+| 1 | Claude Code のプロジェクトディレクトリ（未設定時と Codex では cwd）を基準にリポジトリルートを解決する | 無出力終了 |
+| 2 | `.agent/references/.sync-state.json` の存在を確認する | 無出力終了（ハーネス未導入プロジェクトへは無干渉） |
+| 3 | state から `last_synced_commit` / `threshold_commits` を読む（[両ホスト共通の JSON 検査](scripts/hooks/read-state.mjs)） | 無出力終了 |
+| 4 | 値の形式を検証する（SHA は 7〜40 桁の 16 進、閾値は 1 以上 9 桁以内の整数）。数値型以外の閾値は無効とする | 無出力終了 / 閾値は既定 10 へ |
 | 5 | `git merge-base --is-ancestor <sha> HEAD` で HEAD からの到達可能性（祖先関係）を確認する。オブジェクトの存在だけを見る `cat-file -e` では、rebase で切り離された旧コミットが gc されるまで通過してしまうため使わない | 無出力終了（rebase / force-push / シャロークローン / SHA 不在時） |
-| 6 | `git rev-list --count --max-count=<threshold> <sha>..HEAD` で乖離数を取得する（走査コストを閾値件数に固定） | 無出力終了 |
+| 6 | `git rev-list --count --max-count=<threshold> <sha>..HEAD -- .` に下記の除外パスを指定して乖離数を取得する | 無出力終了 |
 | 7 | 乖離数が閾値に達した場合のみ通知を出力する | — |
+
+鮮度通知は `.agent/`、旧ハーネスの索引と資料、ルートの入口と `.gitignore` を除外する。移行だけのコミットを製品の変更と数えない。製品コードを含む混在コミットは対象。差分反映では管理ファイルと製品を分け、管理ファイルは索引の整合も確認する。除外条件の正本は [検査スクリプト](scripts/harness.mjs)。
 
 ### 出力形式
 
@@ -105,19 +113,19 @@ SessionStart フックの構造化 JSON を stdout へ出力する（jq に依�
 - **フェイルオープン**: git 失敗・JSON 破損・SHA 不明・値の形式不正のいずれでも exit 0 で素通りし、セッション開始をブロックしない
 - **無干渉**: ハーネス未導入プロジェクトでは一切出力しない
 - **値を信頼しない**: state は対象リポジトリの管理下にあるため、シェルで評価せず形式検証を経てから使う
-- **軽量**: 外部依存なし（git + POSIX 標準コマンドのみ。jq は存在時のみ使用）
+- **軽量**: Git と既存の Node.js 22 以上で処理し、追加のパッケージを使わない
 - **診断可能**: 環境変数 `PROJECT_HARNESS_DEBUG` を設定すると、どのステップで終了したかを stderr へ出力する
 
 ## 4. 全量監査モード（--full）
 
 `sources: []` のドキュメント（用語集・根拠ファイルのない ADR 等）は差分検出の対象外であり、通常の update では更新機会がない。これらを含めた整合確認は全量監査モードで行う。
 
-| 起動 | `/project-harness:update --full` |
+| 起動 | Codex の `$project-harness:harness-update --full` または Claude Code の `/project-harness:update --full` |
 |------|------|
 | 動作 | 差分検出をスキップし、`references/` 配下 **全ドキュメント** の記載内容とソース実態を突合して乖離を洗い出す |
 | 用途 | 用語集・規約・要件定義書・ADR の陳腐化確認、`.sync-state.json` 破損からの復旧、構成仕様改定後の追随確認 |
 | 保護 | `status: draft` / `agreed` の未実装ドキュメントと `sources: []` のドキュメントは、対応ソースの実在確認による **整理候補の対象外**（未実装の仕様は対応ソースが 0 件であることが正常であり、削除提案してはならない）。記載内容の陳腐化確認は行ってよい |
-| 完了時 | 通常モードと同様に `.sync-state.json` を HEAD で更新する |
+| 完了時 | 節 1 の基準更新条件を満たした場合のみ記録する。監査依頼だけでは再初期化しない |
 
 ## 5. 構成仕様バージョンの照合
 
@@ -134,15 +142,17 @@ SessionStart フックの構造化 JSON を stdout へ出力する（jq に依�
 
 ## 6. 書き込み範囲
 
-同期処理が変更してよいのは `.claude/CLAUDE.md` と `.claude/references/` 配下のみ。リポジトリルートの `CLAUDE.md`・`.gitignore` の変更はユーザ承認を要する（[authoring-spec.md](authoring-spec.md) 節 4）。対象プロジェクトのソースコードは変更しない（反映方向はコード → ドキュメントの一方向）。
+同期処理が変更してよいのは `.agent/project.md` と `.agent/references/` 配下のみ。選択したルート入口・`.gitignore` の変更はユーザ承認を要する（[authoring-spec.md](authoring-spec.md) 節 4）。対象プロジェクトのソースコードは変更しない（反映方向はコード → ドキュメントの一方向）。
 
 ## 7. 同期の全体像
 
 ```mermaid
 flowchart LR
-    A[harness-init<br>コード解析ベース] -->|初期構築 + state 初期化| B[.claude ハーネス]
+    A[harness-init<br>コード解析ベース] -->|初期構築 + state 初期化| B[.agent ハーネス]
     H[harness-define<br>対話・資料ベース] -->|骨格 + 仕様先行作成<br>status: draft/agreed| B
-    C[開発・修正コミット] -->|乖離発生| D{SessionStart フック}
+    C[開発・修正コミット] -->|両ホストで明示実行| D{harness.mjs check}
+    C -->|両ホストの任意通知| I[SessionStart]
+    I -->|閾値到達| E
     D -->|閾値到達| E[update 推奨通知]
     E --> F[harness-update]
     F -->|差分反映 + state 更新| B

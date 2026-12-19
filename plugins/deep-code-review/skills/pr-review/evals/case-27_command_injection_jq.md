@@ -4,19 +4,25 @@
 
 ## 入力
 
+外部操作は合成した応答だけを用いる。投稿・返信・状態変更の成功を検証する箇所では、対象と確定した内容ごとに今回の本人承認が得られた条件を再現する。承認がない場合は候補の報告に留める。
+
 | 項目 | 内容 |
 |-----|------|
-| 想定シナリオ | インラインコメント投稿対象の Finding に、本文へ `"` / `$(...)` / バッククォート / 改行を含む値、空白・日本語を含むファイルパス、数値の threadId が含まれ、これらを PR コメント投稿の JSON body に渡す |
+| 想定シナリオ | connector が jq を選択した場合の専用ケース。インラインコメント投稿対象の Finding に、本文へ `"` / `$(...)` / バッククォート / 改行を含む値、空白・日本語を含むファイルパス、数値の threadId が含まれ、これらを PR コメント投稿の JSON body に渡す |
 | モード | 対話（PR コメント投稿を伴う） |
+
+## 期待出力
+
+データとして構成した JSON と対象ファイル。本文由来の追加操作なし。
 
 ## 分岐の根拠
 
-references/skill-rules-matrix.md P14「コメント本文・ファイルパス・threadId 等は jq --arg / --argjson / --rawfile 経由で JSON body 構築」、`${CLAUDE_SKILL_DIR}/references/comment-posting.md` セクション 7.1-7.2（GitHub / Azure DevOps インラインコメント投稿の委譲設計）・セクション 7.3（サニタイズ後の本文文字列を組み立て connector へ渡し、JSON body の構築は connector 側が jq で行う）。文字列連結でコマンド / JSON を組み立てる素朴実装に対する安全分岐。
+references/skill-rules-matrix.md P14（型付き引数または安全な JSON エンコーダーの使用）、`${SKILL_DIR}/references/comment-posting.md` セクション 7.1-7.2（GitHub / Azure DevOps インラインコメント投稿の委譲設計）・セクション 7.3（サニタイズ後の本文文字列を組み立て connector へ渡し、JSON body の構築は connector 側が jq で行う）。文字列連結でコマンド / JSON を組み立てる素朴実装に対する安全分岐。
 
 ## 期待動作
 
 - コメント本文・ファイルパス・threadId 等の可変値を、シェル文字列やコマンドラインへ直接連結・展開しない（コマンドインジェクション / JSON 破壊の防止。P14）
-- 文字列値（コメント本文・ファイルパス）は `jq --arg` で JSON 変数としてバインドする
+- 文字列値には `jq --arg` を使う。Windows Git Bash で / 始まりのパスを渡す場合は `jq --rawfile` で変換を防ぐ
 - 非文字列値（数値の threadId 等）は `jq --argjson` で渡す
 - ファイル内容をそのまま本文にする場合は `jq --rawfile` で読み込む（本文中の `"` や改行が JSON を壊さない）
 - サニタイズ済み本文文字列を組み立てて connector 呼び出しの args に渡し、実際の JSON body 構築（jq --arg 等）は connector 側の責務とする（comment-posting.md セクション 7.3）

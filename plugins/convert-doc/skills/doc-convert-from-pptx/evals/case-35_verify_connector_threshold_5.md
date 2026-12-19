@@ -1,12 +1,10 @@
-# Case 35: `verify_md.py` コネクタ閾値 5 件境界値
+# case-35 `verify_md.py` コネクタ閾値 5 件境界値（条件 接続4本）
 
-## 入力（3 パターン）
+## 入力
 
 | パターン | PPTX コネクタ数 | MD Mermaid edges | 期待判定 |
 |---|---|---|---|
 | 35a | 4 | 0 | PASS（5 未満なので `connectors` 検証スキップ）|
-| 35b | 5 | 0 | FAIL（5 以上 + edges=0、`failures` に追加）|
-| 35c | 5 | 3 | PASS（edges > 0）|
 
 - オプション: `--report <セッション>/coverage_report.json --threshold 0.85`
 
@@ -14,14 +12,11 @@
 
 1. `verify` で PPTX のコネクタ数 (`begin` / `end` が両方設定済みのもの) と MD 内 Mermaid edges をカウント
 2. 判定式 `pptx_conn_total >= 5 and mermaid_edge_total == 0` を評価
-3. 35a: `4 >= 5` が False → 検証スキップ → PASS
-4. 35b: `5 >= 5 and 0 == 0` が True → `failures` に追加 → FAIL
-5. 35c: `5 >= 5 and 3 == 0` が False → PASS
+3. `4 >= 5` が False → 検証スキップ → PASS
 
 ## 期待出力
 
-- 35a / 35c: `passed: true`、終了コード 0
-- 35b: `passed: false`、終了コード 1、`failures` に `"connectors: pptx=5 but no Mermaid edges in MD"` を含む
+- `passed: true`、終了コード 0
 
 ## 分岐の根拠
 
@@ -35,6 +30,6 @@ if pptx_conn_total >= 5 and mermaid_edge_total == 0:
 
 ## 関連ケース
 
-- [case-25a_verify_pass.md](case-25a_verify_pass.md): 通常 PASS
+- [case-25_verify_pass.md](case-25_verify_pass.md): 通常 PASS
 - [case-05_flowchart_mermaid.md](case-05_flowchart_mermaid.md): フロー図 Mermaid 化の正常系
 - [case-14_no_mermaid_flag.md](case-14_no_mermaid_flag.md): `--no-mermaid` 指定時の挙動

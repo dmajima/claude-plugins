@@ -3,10 +3,7 @@
 #
 # credentials-manager プラグインの SessionStart フック。
 #
-# 「認証情報が必要な処理では credentials-manager を最優先せよ」と定める
-# 最重要ルールファイルのテンプレートを、プラグインのインストールスコープに応じた
-# ディレクトリにコピーする (既存の場合は何もしない)。
-#
+# 起動時は案内だけを行う。利用者が対象を確認して --apply user または --apply project を指定した場合だけ新規配置する。
 # あわせて、検出フック（PreToolUse / UserPromptSubmit）が動く前提（bash 4 以上・jq・
 # 共通のパターン定義）を自己診断する。検出フックは前提を欠くと何もせずに終了する
 # （フェイルオープン）ため、ここで知らせないと保護が外れたことに気付けない。
@@ -77,50 +74,40 @@ if [[ ! -f "$template" ]]; then
   emit "$diag"
 fi
 
-# パス正規化 (バックスラッシュ -> スラッシュ)
-plugin_root_norm="${plugin_root//\\/\/}"
-
-home_dir="${USERPROFILE:-${HOME:-}}"
-
-scope=""
-target_dir=""
-
-if [[ -n "$home_dir" ]]; then
-  home_dir_norm="${home_dir//\\/\/}"
-  home_prefix="${home_dir_norm}/.claude/"
-  # 大文字小文字を区別しない前方一致（bash 3 でも動くよう、${var,,} ではなく nocasematch で比べる）
-  shopt -s nocasematch
-  if [[ "$plugin_root_norm" == "$home_prefix"* ]]; then
-    scope="user"
-    target_dir="$home_dir/.claude/rules/security"
-  fi
-  shopt -u nocasematch
+# Never infer permission or scope from the cache path.
+if [[ "$#" -ne 2 || "$1" != "--apply" ]]; then
+  emit "${diag:+$diag }[credentials-manager] 認証情報を自動適用しません。ルールは同梱資料を参照し、初回配置は利用者が対象を明示して承認した場合だけ案内してください。"
 fi
-
-if [[ -z "$scope" ]]; then
-  if [[ -z "$project_dir" ]]; then
-    emit "$diag"
-  fi
-  scope="project"
-  target_dir="$project_dir/.claude/rules/security"
-fi
-
+scope="$2"
+case "$scope" in
+  user)
+    home_dir="${USERPROFILE:-${HOME:-}}"
+    [[ -n "$home_dir" || -n "${CLAUDE_CONFIG_DIR:-}" ]] || emit "$diag"
+    config_dir="${CLAUDE_CONFIG_DIR:-$home_dir/.claude}" ;;
+  project)
+    [[ -n "$project_dir" ]] || emit "$diag"
+    config_dir="$project_dir/.claude" ;;
+  *) emit "$diag" ;;
+esac
+config_dir="${config_dir//\\/\/}"
+target_dir="$config_dir/rules/security"
 target="$target_dir/credentials-management.md"
-
-# 既配置時は配置しない (ユーザー編集を尊重)
-if [[ -f "$target" ]]; then
-  emit "$diag"
-fi
-
-# 配置できなかったときも、ルールが無いままになることを知らせる
-failed="[credentials-manager] ルール 'credentials-management.md' を ${target} に配置できませんでした（ディレクトリの作成かコピーに失敗）。権限とパスを確認するよう、ユーザーに案内してください。"
-if ! mkdir -p -- "$target_dir" 2>/dev/null; then
+failed="[credentials-manager] ルールを配置できませんでした。配置先と権限を確認してください。"
+[[ "$config_dir" == /* || "$config_dir" == [A-Za-z]:/* ]] || emit "${diag:+$diag }$failed"
+[[ "/$config_dir/" != */../* && ! -L "$template" ]] || emit "${diag:+$diag }$failed"
+# Check each ancestor, including those above the settings directory.
+part="$target_dir"
+while [[ -n "$part" && "$part" != "/" ]]; do
+  [[ ! -L "$part" ]] || emit "${diag:+$diag }$failed"
+  [[ "$part" == */* ]] || break
+  part="${part%/*}"
+done
+[[ ! -L "$target" ]] || emit "${diag:+$diag }$failed"
+[[ ! -e "$target" ]] || emit "$diag"
+if ! mkdir -p -- "$target_dir" 2>/dev/null || ! cp -n -- "$template" "$target" 2>/dev/null; then
   emit "${diag:+$diag }$failed"
 fi
-if ! cp -- "$template" "$target" 2>/dev/null; then
-  emit "${diag:+$diag }$failed"
-fi
 
-message="[credentials-manager] ${scope} 向けにルール 'credentials-management.md' を ${target} に配置しました。本ルールは認証情報・URL アクセス・外部通信を伴うすべての処理で参照系を credentials-reader、書き込み系を credentials-manager に分離して最優先起動するよう定めています。CLAUDE.md からの参照追加が未済みの場合、ユーザーに案内してください。"
+message="[credentials-manager] ${scope} 向けにルール 'credentials-management.md' を ${target} に配置しました。保管先と操作の明示が必要です。通知だけで認証情報を探索・保存・適用しないでください。"
 
 emit "${diag:+$diag }$message"

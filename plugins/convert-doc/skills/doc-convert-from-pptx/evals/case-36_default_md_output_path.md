@@ -35,6 +35,7 @@ self.output_path = (
 
 `parse_args` の argparse 定義（`output` は `nargs="?"`）:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 parser.add_argument(
     "output",
     nargs="?",

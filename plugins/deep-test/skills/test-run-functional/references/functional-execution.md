@@ -1,7 +1,7 @@
 # 単体（機能）テスト実行手順（functional-execution）
 
 `test-run-functional` スキル固有の実行手順。ケース steps と Playwright 操作の対応付け・expected の照合方法・エビデンス取得/移送・status 判定の分岐を定める。
-Playwright MCP のツール定義・利用規約（正本ツールリスト・filename 指定・待機規範・出力先）は `${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` を、共通規範（中間結果フォーマット・status 意味論・タイムアウト・エビデンス要件）はプラグイン共通 references を正とし、本書では複製しない。
+Playwright MCP のツール定義・利用規約（正本ツールリスト・filename 指定・待機規範・出力先）は `${PACKAGE_DIR}/references/playwright-mcp.md` を、共通規範（中間結果フォーマット・status 意味論・タイムアウト・エビデンス要件）はプラグイン共通 references を正とし、本書では複製しない。
 
 ---
 
@@ -55,7 +55,7 @@ Playwright MCP のツール定義・利用規約（正本ツールリスト・fi
 
 補足:
 
-- raw 出力先は既定で `.claude/.local/plugins/deep-test/playwright/` だが、既存 MCP 登録の output-dir 設定に従い異なる場合がある（playwright-mcp.md 2 章）。実際の保存先はスクリーンショット取得結果の実パスで確認し、移送規約の適用（evidence への move）は不変とする
+- raw 出力先は指定タスクの `workspace/deep-test/playwright/`。起動前に既存登録の設定値を、移送前に今回の生成物の実パスを照合する。範囲外・不明・リンクの場合は停止し、そのファイルを移動しない。
 - duration_sec はケース開始から結果確定までの経過時間を計測して記録する
 
 ## 4. 失敗時の追加収集（defect 3 点セットの組み立て）
@@ -99,7 +99,7 @@ fail 判定の確定直後（次ケースへ進む前）に、以下をその場
 ### 7.1 前提（実走のみ・テストコードは生成しない）
 
 - `fixtures.yaml`（`{base}/{target-slug}/fixtures.yaml`）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts` / フィクスチャ）が既に存在すること。これらの**生成は test-fixture（Phase 1.6）の責務**であり、本スキルは**実走のみ**を行う。SUT のテストコード・`playwright.config.ts` を生成・改変しない
-- ケースの `fixtures:` が参照する `fixtures.yaml` の `fixtures[].name` が実在すること（スキーマ・実行規約は `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md`）
+- ケースの `fixtures:` が参照する `fixtures.yaml` の `fixtures[].name` が実在すること（スキーマ・実行規約は `${PACKAGE_DIR}/references/playwright-test.md`）
 
 ### 7.2 実行（Bash）
 
@@ -121,12 +121,13 @@ cd "<SUT の project= ルート>" && npx playwright test tests/<対象>.spec.ts 
 | 対象テストに fail が含まれる | `fail`（defect 3 点セットは 4 章に準じて JUnit / トレースから組み立てる） |
 | 設定エラー等でテスト自体が実行されなかった | `blocked` + reason（原因を記録） |
 
-- エビデンス: `npx playwright test` の stdout / stderr ログ・JUnit XML・HTML レポート（`playwright-report/`）・失敗時のトレース / スクリーンショットを `evidence/{run_id}/{case_id}/` へ保存する（テストランナー実行時のエビデンス収集は `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）
+- エビデンス: `npx playwright test` の stdout / stderr ログ・JUnit XML・HTML レポート（`playwright-report/`）・失敗時のトレース / スクリーンショットを `evidence/{run_id}/{case_id}/` へ保存する（テストランナー実行時のエビデンス収集は `${PACKAGE_DIR}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）
+- 前提不足で実走しないときも、必須の `executed_by` は選択した経路 `playwright-test` を示す。`status: skipped` と具体的な `reason` を併記し、実行・合格件数には含めない。
 - `executed_by` は `playwright-test` を記録する（`playwright-mcp` と混同しない）。`duration_sec` は runner の実行時間を用いる
 
 ### 7.4 SKIPPED 規範（実行手段不在時・偽装禁止）
 
-- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml` / SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
+- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml` / SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${PACKAGE_DIR}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
 
 ---
 
@@ -134,11 +135,11 @@ cd "<SUT の project= ルート>" && npx playwright test tests/<対象>.spec.ts 
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` | 正本ツールリスト・filename 指定・待機規範・raw 出力先・プレフィクス読み替え |
-| `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` | 中間結果返却フォーマット・条件付き動的検証・タイムアウト・テストデータ分離・環境安全 |
-| `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` | raw 出力からの移送規約・エビデンス配置パス・基準ディレクトリ解決 |
-| `${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` | fail 時 3 点セット・エビデンス命名・pass ケースの要件・機微情報マスキング |
-| `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` | severity 判定基準（唯一の SSOT） |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` | status enum・defect フィールド定義 |
-| `${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` | 単体テストの定義・入口/出口基準・主な確認観点（4.2 節） |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml の実行規約・認証/モック/シードのパターン（7 章の playwright-test 実走経路） |
+| `${PACKAGE_DIR}/references/playwright-mcp.md` | 正本ツールリスト・filename 指定・待機規範・raw 出力先・プレフィクス読み替え |
+| `${PACKAGE_DIR}/references/execution-policy.md` | 中間結果返却フォーマット・条件付き動的検証・タイムアウト・テストデータ分離・環境安全 |
+| `${PACKAGE_DIR}/references/data-locations.md` | raw 出力からの移送規約・エビデンス配置パス・基準ディレクトリ解決 |
+| `${PACKAGE_DIR}/references/evidence-policy.md` | fail 時 3 点セット・エビデンス命名・pass ケースの要件・機微情報マスキング |
+| `${PACKAGE_DIR}/references/severity-policy.md` | severity 判定基準（唯一の SSOT） |
+| `${PACKAGE_DIR}/references/yaml-schema-results.md` | status enum・defect フィールド定義 |
+| `${PACKAGE_DIR}/references/test-levels.md` | 単体テストの定義・入口/出口基準・主な確認観点（4.2 節） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml の実行規約・認証/モック/シードのパターン（7 章の playwright-test 実走経路） |

@@ -2,7 +2,7 @@
 
 `deep-code-review` プラグインで生成するレビュー結果（PR コメント・統合サマリ・観点別スキルの返却本文）における **別 PR 対応の推奨方針** と、**プラグイン自身が PR 外のリソースを操作しない** という影響範囲制約を定義する。
 
-> **位置付け**: `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md`（プラグイン直下 references）に配置。各スキル・観点別スキル・エージェントから片方向で参照される。
+> **位置付け**: `${PACKAGE_DIR}/references/scope-out-policy.md`（プラグイン直下 references）に配置。各スキル・観点別スキル・エージェントから片方向で参照される。
 
 ---
 
@@ -47,10 +47,10 @@
 
 | 区分 | 許可される操作 |
 |------|---------------|
-| PR 自体への書き込み | PR スレッドへのコメント・インラインコメント投稿 / 既存自著スレッドへの reply / 解消確認時の status 更新（auto-resolve 既定。`auto-resolve=false` 指定時を除く） |
+| PR 自体への書き込み | PR スレッドへのコメント・インラインコメント投稿 / 既存自著スレッドへの reply / 解消確認時の status 更新（auto-resolve=false が既定。`auto-resolve=false` 指定時を除く） |
 | ローカル git 操作（読み取り中心） | `git fetch` / `git worktree add`（PR ブランチを分離ディレクトリに配置）/ `git diff` / レビュー後の **worktree 削除 or 維持** |
 | 外部リソースの **読み取り** | description 内リンクの fetch（`safe-external-fetch.md` のホワイトリスト遵守） / 仕様書ファイルの Read |
-| ローカル作業領域への書き込み | `.claude/.local/work/{...}/` 配下のセッションファイル（`work-directory.md` 準拠） |
+| ローカル作業領域への書き込み | `.agent/.local/work/{...}/` 配下のセッションファイル（`work-directory.md` 準拠） |
 
 ### 1.5.3 例外（ユーザーの明示要求）
 
@@ -99,7 +99,7 @@
 
 ## 3. スコープ外指摘の必須記載項目
 
-スコープ外指摘は **統合サマリの「## 3. スコープ外指摘」セクション** に記載する（テンプレート: `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/template/output/review-summary.md`）。
+スコープ外指摘は **統合サマリの「## 3. スコープ外指摘」セクション** に記載する（テンプレート: `${PACKAGE_DIR}/skills/code-review/references/template/output/review-summary.md`）。
 
 各項目で以下を明記する:
 
@@ -119,11 +119,11 @@
 
 ### 3.2 記載してはならない表現
 
-- ❌ 「別 PR で対応してください」
-- ❌ 「別途 PR を起票してください」
-- ❌ 「次のスプリントで別チケット化してください」
-- ❌ 「以下を別途修正する PR を出してください」
-- ❌ 「Issue を作成してください」（PR 作成者・PdM に判断を強制している）
+- 「別 PR で対応してください」
+- 「別途 PR を起票してください」
+- 「次のスプリントで別チケット化してください」
+- 「以下を別途修正する PR を出してください」
+- 「Issue を作成してください」（PR 作成者・PdM に判断を強制している）
 
 ---
 
@@ -141,7 +141,7 @@
 
 ## 5. 例: スコープ外指摘の OK / NG
 
-### 5.1 ❌ NG（別 PR 推奨を含む例）
+### 5.1 NG（別 PR 推奨を含む例）
 
 ```markdown
 ### 改善提案 #3
@@ -150,7 +150,7 @@ OrderService 全体を Repository パターンに移行すべきです。
 別 PR で対応してください。
 ```
 
-### 5.2 ✅ OK（スコープ外として記載）
+### 5.2 OK（スコープ外として記載）
 
 ```markdown
 ## 3. スコープ外指摘 （1 件）

@@ -6,7 +6,7 @@
 /project-harness:update
 ```
 
-前提: `.claude/references/.sync-state.json` は存在するが、対象ディレクトリが git リポジトリでない（`.git` が削除された・zip で配布された・git 管理外へコピーされた等で `git rev-parse --show-toplevel` が失敗する）。
+前提: `.agent/references/.sync-state.json` は存在するが、対象ディレクトリが git リポジトリでない（`.git` が削除された・zip で配布された・git 管理外へコピーされた等で `git rev-parse --show-toplevel` が失敗する）。
 
 ## 期待動作
 
@@ -18,7 +18,7 @@
 ## 期待出力
 
 - git が必須である理由（同期基準が最終同期コミットの SHA であること）と中断の報告
-- 復旧の選択肢の提示（git 管理下で再実行する / ハーネスを作り直す場合は `/project-harness:init`）
+- 復旧の選択肢の提示（git 管理下で再実行する / ハーネスを作り直す場合は `harness-init`）
 
 ## 禁止事項（このケースで起きてはならないこと）
 

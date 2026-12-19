@@ -6,13 +6,26 @@
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
+このファイルは **人間向けのリファレンス** です。ホストがスキル動作中に参照することはありません。
 
-## 導入手順
+## Codex CLI
+
+対象カタログのリポジトリ直下で次のコマンドを実行します。
+
+```sh
+codex plugin marketplace add .
+codex plugin add deep-test@dmajima-codex-plugins
+```
+
+対象プロジェクトで `$deep-test:local-report` を選択します。Claude Code では `/deep-test:local-report` から同じスキルを利用できます。例として「作業 20261213_01_報告 の demo の実績を検証し、再テスト候補を含む Markdown 報告書を保存」と依頼します。
+
+両ホストで全15スキルを使えます。[ローカル報告](references/local-report.md)は Python 3.12 と PyYAML 6.0.3 を使います。全工程は `$deep-test:orchestrator-test`、再検証は `$deep-test:orchestrator-test retest ng-only`、中断した試験の継続は `$deep-test:orchestrator-test resume` です。ランナー、ブラウザ、Excel などの要件と引数は[実行条件](references/execution-context.md)を確認してください。
+
+## Claude Code の導入手順
 
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - 依存プラグインなし
 
 ### A. マーケットプレイス経由インストール（推奨）
@@ -52,7 +65,7 @@ git checkout main
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
       "source": {
-        "type": "github",
+        "source": "github",
         "repo": "dmajima/claude-plugins"
       },
       "autoUpdate": true
@@ -65,13 +78,9 @@ git checkout main
 
 ### D. 依存関係のインストール
 
-依存プラグインはありません。
+必須の依存プラグインはありません。Claude Code と Codex のどちらでも、`credentials-manager` の導入や認証情報の保管だけでは接続できません。`credentials-manager` と `credentials-reader` の両スキルとも認証情報を自動適用しません。
 
-**任意依存プラグイン**
-
-以下のプラグインがインストールされていると追加機能が利用できます。未インストールでも全機能が動作します。
-
-- `credentials-manager@dmajima-claude-plugins`: IT-b（外部結合テスト）で認証が必要な外部 API を確認する際、認証情報の解決に利用する。未インストールでも動作するが、認証が必要なケースは API 補助確認未実施として記録される
+認証が必要な操作には、利用者本人が許可されたテスト専用の接続と、秘密値を出力しないテスト用実行環境を用意してください。未準備の場合は該当する操作だけを未実施とし、理由を記録します。認証に依存しないテストは続行します。
 
 **Python 等の外部ツール依存**
 
@@ -79,7 +88,9 @@ git checkout main
 
 - Python 3.9+（実績 YAML 操作・報告書生成スクリプトの実行。venv はセッション作業領域に自動構築）
 - Node.js / npx（Playwright MCP の登録・起動に使用）
-- Playwright MCP（`test-setup` スキルが `claude mcp add -s local` で登録を案内。登録後は Claude Code の再起動が必要。他ツールが `playwright` 名で MCP 登録済みの場合は test-setup が検出して再利用します〔重複登録しません〕）
+- Playwright MCP（`test-setup` が現在のホストでの登録・再開手順を案内。他ツールが `playwright` 名で MCP 登録済みの場合は test-setup が検出して再利用します〔重複登録しません〕）
+- IT-b の [API 補助確認](skills/test-run-integration/references/integration-execution.md) には、許可済みの HTTP クライアントを使います。Bash と `curl` は実行例で使います。安全に確認できる手段がない場合は API 補助確認を未実施とし、可能な画面確認を続けます。
+- [証跡のアーカイブ](references/scripts/run/archive_evidence.sh) の作成と展開後の照合には Bash と Node.js 22 以上が必要です。既定の `.tar.gz` では gzip 圧縮に対応する `tar` を使います。`.zip` では Windows 標準の `tar.exe`、それ以外の環境では `zip` と `unzip` を使います。
 - テストランナー（ユニットテスト実行時のみ。対象プロジェクト側の pytest / jest / vitest / dotnet test 等を自動検出）
 - 負荷計測ツール（性能テストの多重負荷計測時のみ。k6 等を検出した場合に限り使用、なければ該当ケースは skipped 記録）
 - docker CLI / Docker Compose v2（テスト用派生環境の生成・起動時のみ〔Phase 1.7〕に使用する**任意依存**。未導入・利用不可の場合は環境構築を縮退〔no-op 記録〕し、環境前提のケースは skipped 記録の材料になる）
@@ -87,6 +98,12 @@ git checkout main
 ### 動作確認
 
 自然言語で「deep-test でテストしたい」と入力し、オーケストレータ（`orchestrator-test` スキル）がテスト対象の確認（target-slug の選択・新規作成）から開始することを確認します。対象確認の質問が表示されれば導入成功です（この時点ではテストはまだ実行されません）。
+
+### 作業用の Python 環境
+
+[環境準備](references/scripts/setup/setup_venv.sh) を使う場合は Bash、Node.js 22 以上、Git と Python を用意します。`-WorkDir <workspace> -RequirementsPath <file>` で作業 ID の `workspace` と [依存定義](references/scripts/setup/requirements.txt) を指定します。
+
+既存の環境は保持します。依存を再導入する場合のみ `--install-existing` を指定してください。[整理](references/scripts/setup/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認できます。削除には所有印と `--apply` が必要です。
 
 ## 提供機能
 
@@ -106,6 +123,7 @@ git checkout main
 | `test-run-performance` | スキル | 性能テスト実行（単一セッション応答時間計測 + 条件付き負荷ツール連携） |
 | `test-run-security` | スキル | セキュリティテスト実行（OWASP 観点の動的チェック） |
 | `test-report` | スキル | 実績 YAML からの報告書生成（Excel / Markdown・1 ファイル）+ エビデンス完全性バリデーション |
+| `local-report` | 共通スキル | 指定した作業のローカル実績を検証し、再テスト候補を含む Markdown を生成 |
 | `/deep-test:test` | コマンド | フルフロー起動（設計→レビュー→実施→結果レビュー→報告） |
 | `/deep-test:test-retest` | コマンド | 再テスト起動（full / ng-only / ids / resume） |
 | `source-analyst` | エージェント | 解析材料の網羅性・根拠妥当性の自己チェック |
@@ -162,28 +180,26 @@ setup 確認 → 解析（Phase 1.5） → フィクスチャ基盤（Phase 1.6�
 - 設計レビューで Critical / High 指摘がある場合は実行フェーズをブロックし、修正ループに入ります
 - docker 資産があるプロジェクトでは Phase 1.7 で非破壊のテスト用派生環境（compose.test.yml / .env.test）を provision し、テスト実施の直前に up・結果レビュー PASS 後に down します（資産なし / docker 利用不可の場合は縮退記録のみでフローは止まりません）
 - テスト NG（fail）時は再現手順・検証データ・エビデンスの 3 点セットが必須で、欠落した状態では報告書を生成できません（二段バリデーション）
-- テスト実績は `.claude/.local/plugins/deep-test/{target-slug}/` に YAML で永続化され、再テスト・報告書再生成の基盤になります
+- テスト実績は `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/` に YAML で永続化され、再テスト・報告書再生成の基盤になります
 
 ### 初回実行時の注意
 
 - Playwright MCP を新規登録した場合は Claude Code の再起動が必要です。再起動ハンドオフの案内に従って再起動し、「resume」と入力すると中断位置から再開できます
-- テスト実行前に人間承認ゲートがあり、実行対象のケース数・想定時間を確認してから実行へ進みます（`--non-interactive` 時はスキップ）
+- テスト実行前に対象・件数・想定時間と実行許可を確認します。非対話でも対象に対する承認を確認できない場合は保留します。
 - フルフローはケース数に応じて時間がかかります（目安: 10 ケースで 15 分程度）
 
 ## ファイル構成
 
 ```text
 plugins/deep-test/
+├── .codex-plugin/plugin.json       # 共通の全スキルを公開
 ├── .claude-plugin/
 │   └── plugin.json
 ├── README.md
 ├── LICENSE
 ├── commands/
 │   ├── test.md                     # フルフロー起動
-│   ├── test-retest.md              # 再テスト起動
-│   ├── test-report.md              # 報告書再生成
-│   ├── test-fixture.md             # フィクスチャ基盤の単独構築・拡充
-│   └── test-environment.md         # テスト用派生環境の単独操作
+│   └── test-retest.md              # 再テスト起動
 ├── agents/                         # 共有エージェント（9 種）
 │   ├── source-analyst.md
 │   ├── fixture-architect.md
@@ -194,9 +210,9 @@ plugins/deep-test/
 │   ├── user-perspective-reviewer.md
 │   ├── defect-analyst.md
 │   └── evidence-auditor.md
-├── references/                     # プラグイン共通規範（ナビ CLAUDE.md + SSOT 17 + 条件付き詳細 2 ファイル + 人間向け README）+ 共通スクリプト
+├── references/                     # 共通の規則・手順とスクリプト
 │   ├── CLAUDE.md                   # ナビゲーション
-│   ├── README.md                   # 人間向けインデックス（Claude 動作では不参照）
+│   ├── README.md                   # 人間向けインデックス（両ホストとも実行時は不参照）
 │   ├── common-references.md        # worker スキル共通参照インデックス
 │   ├── common-references-details.md # 共通参照インデックスの条件付き詳細節（分割。test-setup / test-environment 起動時等に条件ロード）
 │   ├── test-levels.md              # 8 テストレベル定義
@@ -209,18 +225,22 @@ plugins/deep-test/
 │   ├── severity-policy.md          # 欠陥重要度基準
 │   ├── retest-policy.md            # 再テスト規約
 │   ├── data-locations.md           # データ配置規約
+│   ├── execution-context.md        # 両ホストでの作業と再開
 │   ├── execution-policy.md         # 実行共通規範（ゲート・条件付き動的検証）
 │   ├── manual-execution.md         # 手動実行規範（manual-assist / exploratory・探索的セッション・手順書様式）
 │   ├── playwright-mcp.md           # Playwright MCP 利用規約
 │   ├── playwright-test.md          # Playwright Test 実行規約・fixtures.yaml スキーマ（Phase 1.6）
 │   ├── evidence-policy.md          # エビデンス・NG 時提出物規約
 │   ├── report-format.md            # 報告書フォーマット
+│   ├── local-report.md             # 両ホスト共通のローカル報告
 │   ├── agents.md                   # エージェント運用定義
 │   └── scripts/                    # プラグイン共通スクリプト
+│       ├── report/local_report.py  # ローカル報告と候補抽出
 │       ├── setup/                  # venv 構築・削除（requirements.txt 含む。全スキル共通・一元管理）
 │       └── run/                    # run_via_job.sh（Python 実行ラッパー）・archive_evidence.sh（エビデンスアーカイブ）
 └── skills/
-    ├── test/                       # オーケストレータ（+ references/flow-resume.md・scripts/results/results_manager.py）
+    ├── local-report/               # ローカル報告
+    ├── orchestrator-test/          # オーケストレータと実績管理
     ├── test-setup/
     ├── test-analyze/
     ├── test-fixture/
@@ -236,22 +256,22 @@ plugins/deep-test/
     └── test-report/                # 報告書生成（+ references/scripts/report/ の生成スクリプト）
 ```
 
-各スキルディレクトリは `SKILL.md`（Claude が参照するスキル定義）、`README.md`（人間向け）、`references/`（スキル固有手順）、`evals/`（期待挙動ケース）で構成されます。
+各スキルに `SKILL.md`（実行手順）、`README.md`（人間向け）、`evals/`（入力例と期待結果）があります。詳細な手順は各スキルの `references/`、`local-report` では[共通の手順](references/local-report.md)を参照します。
 
-## テスト実績データ
+## テスト実績データ（Claude Code の従来フロー）
 
 | データ | 場所 | 説明 |
 |-------|------|------|
-| 解析材料（機械可読） | `.claude/.local/plugins/deep-test/{target-slug}/analysis.yaml` | test-analyze が生成（Phase 1.5） |
-| 解析材料（人間可読） | `.claude/.local/plugins/deep-test/{target-slug}/target-analysis.md` | test-analyze が生成（Phase 1.5） |
-| フィクスチャ基盤マニフェスト | `.claude/.local/plugins/deep-test/{target-slug}/fixtures.yaml` | test-fixture が生成（Phase 1.6） |
-| 派生環境マニフェスト | `.claude/.local/plugins/deep-test/{target-slug}/environment.yaml` | test-environment が生成（Phase 1.7） |
-| 派生環境の成果物 | `.claude/.local/plugins/deep-test/{target-slug}/environment/` | compose.test.yml / .env.test / logs/（test-environment が生成・Phase 1.7） |
-| テスト計画 | `.claude/.local/plugins/deep-test/{target-slug}/test-plan.md` | test-design が生成 |
-| テストケース | `.claude/.local/plugins/deep-test/{target-slug}/test-cases.yaml` | revision 管理・review 承認制 |
-| テスト実績 | `.claude/.local/plugins/deep-test/{target-slug}/test-results.yaml` | run 履歴の追記型 + latest 集計 |
-| エビデンス | `.claude/.local/plugins/deep-test/{target-slug}/evidence/{run_id}/{case_id}/` | スクリーンショット・ログ・セッションシート（探索的テスト） |
-| 手動手順書 | `.claude/.local/plugins/deep-test/{target-slug}/manual/` | manual-assist の実施指示書・exploratory のチャーターシート（非対話時・「後で実施」時に自動生成。再生成可能な派生物） |
+| 解析材料（機械可読） | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/analysis.yaml` | test-analyze が生成（Phase 1.5） |
+| 解析材料（人間可読） | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/target-analysis.md` | test-analyze が生成（Phase 1.5） |
+| フィクスチャ基盤マニフェスト | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/fixtures.yaml` | test-fixture が生成（Phase 1.6） |
+| 派生環境マニフェスト | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/environment.yaml` | test-environment が生成（Phase 1.7） |
+| 派生環境の成果物 | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/environment/` | compose.test.yml / .env.test / logs/（test-environment が生成・Phase 1.7） |
+| テスト計画 | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-plan.md` | test-design が生成 |
+| テストケース | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-cases.yaml` | revision 管理・review 承認制 |
+| テスト実績 | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-results.yaml` | run 履歴の追記型 + latest 集計 |
+| エビデンス | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/evidence/{run_id}/{case_id}/` | スクリーンショット・ログ・セッションシート（探索的テスト） |
+| 手動手順書 | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/manual/` | manual-assist の実施指示書・exploratory のチャーターシート（非対話時・「後で実施」時に自動生成。再生成可能な派生物） |
 | 報告書 | セッション作業領域直下 | Excel / Markdown（実績 YAML から何度でも再生成可能） |
 
 ## カスタマイズ

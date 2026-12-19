@@ -1,7 +1,8 @@
 {
   "name": "maintenance",
-  "version": "1.0.0",
-  "description": "Claude Code 環境のメンテナンス統合プラグイン（プラグイン一括更新 / 古い作業フォルダ整理 / Git 経由設定同期）",
+  "version": "1.2.15",
+  "commands": "./adapters/claude-commands/",
+  "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
   "author": {
     "name": "dmajima"
   },

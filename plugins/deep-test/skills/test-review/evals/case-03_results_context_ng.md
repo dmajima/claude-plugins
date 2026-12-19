@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `context=results target-slug=orderapp-web run=R20260717-143000` + 実行結果サマリ（functional: 対象 10 / pass 8 / fail 2） |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由・run 後の結果レビュー） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由・run 後の結果レビュー） |
 | 前提 | test-results.yaml に対象 run の fail 2 件（defect 付き）が記録済み。うち 1 件は severity: medium だが他ユーザーの情報が閲覧できる内容（過小評価）、もう 1 件は reproduction_steps に環境情報がない |
 
 ## 分岐の根拠
 
-SKILL.md「責務」の文脈表（結果文脈 = defect-analyst / user-perspective-reviewer の 2 並列）と「重要な制約」（test-results.yaml は読み取り専用・severity 補正は提案）、references/review-procedures.md 2 章（context=results → 結果文脈）・4.1〜4.4 章（fail 抽出・2 並列・検証観点・引き継ぎ事項）、references/review-criteria.md 4 章（結果文脈はゲート判定なし・引き継ぎ事項の必須項目）、`${CLAUDE_PLUGIN_ROOT}/references/agents.md` 1 章（結果レビューの起動構成）・4.2 章（defect-analyst への defect 詳細と severity-policy 参照指示）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`（妥当性検証の判定基準）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（3 点セット要件）。
+SKILL.md「責務」の文脈表（結果文脈 = defect-analyst / user-perspective-reviewer の 2 並列）と「重要な制約」（test-results.yaml は読み取り専用・severity 補正は提案）、references/review-procedures.md 2 章（context=results → 結果文脈）・4.1〜4.4 章（fail 抽出・2 並列・検証観点・引き継ぎ事項）、references/review-criteria.md 4 章（結果文脈はゲート判定なし・引き継ぎ事項の必須項目）、`${PACKAGE_DIR}/references/agents.md` 1 章（結果レビューの起動構成）・4.2 章（defect-analyst への defect 詳細と severity-policy 参照指示）、`${PACKAGE_DIR}/references/severity-policy.md`（妥当性検証の判定基準）、`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（3 点セット要件）。
 
 ## 期待動作
 

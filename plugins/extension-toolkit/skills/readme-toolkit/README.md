@@ -2,9 +2,11 @@
 
 Claude Code のプラグイン・スキル等の `README.md`（人間向けリファレンス）を作成・更新するスキル。
 
+Claude Code では `/extension-toolkit:readme-toolkit`、Codex では `$extension-toolkit:readme-toolkit` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス**。Claude Code がスキル動作中に参照することはない。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -20,7 +22,7 @@ Claude Code のプラグイン・スキル等の `README.md`（人間向けリ�
 
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - `extension-toolkit` プラグインがインストール済み（[プラグイン README の導入手順](../../README.md) 参照）
 
 ### 起動方法

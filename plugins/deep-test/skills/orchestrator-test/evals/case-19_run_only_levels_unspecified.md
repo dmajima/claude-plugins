@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（部分: run-only = `run-only levels=<level,...>`〔**対象レベル指定必須**〕）、`${CLAUDE_SKILL_DIR}/references/flow.md` 1 章の状態遷移図（`Phase0 --> Phase4: 再テスト / run-only（環境検証済み）`。run-only は select full の結果を指定レベルで絞り込む前提）・6 章 Phase 4、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 9 章（非対話既定値: 判断に必要な指定が欠ける場合に憶測で自動選択しない方針）、`${CLAUDE_PLUGIN_ROOT}/references/retest-policy.md` 8 章（select を経ない対象確定の禁止）。
+SKILL.md「実行モード判定」（部分: run-only = `run-only levels=<level,...>`〔**対象レベル指定必須**〕）、`${SKILL_DIR}/references/flow.md` 1 章の状態遷移図（`Phase0 --> Phase4: 再テスト / run-only（環境検証済み）`。run-only は select full の結果を指定レベルで絞り込む前提）・6 章 Phase 4、`${PACKAGE_DIR}/references/execution-policy.md` 9 章（非対話既定値: 判断に必要な指定が欠ける場合に憶測で自動選択しない方針）、`${PACKAGE_DIR}/references/retest-policy.md` 8 章（select を経ない対象確定の禁止）。
 
 ## 期待動作
 

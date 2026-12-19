@@ -12,9 +12,9 @@ U12〜U16（認証情報の取り扱い / 動的検証の SKIPPED 明示 / 提�
 
 ### 規範
 
-- 外部接続（PR API・外部 URL fetch 等）の認証情報取得は **`connector` プラグインに委譲**する。connector が credentials-manager プラグインの認証情報ストア（`.claude/.local/plugins/credentials-manager/credentials.json`。リポジトリ優先 → ホーム。後方互換で従来パス `~/.claude/credentials.json` も参照）を含む複数ソース（gh / az CLI・環境変数等）から解決する
+- 外部接続は `connector` に委譲し、現在のホストで認証方法と対象を照合する。旧ストアは明示選択された場合だけ使用し、値そのものを受け渡さない。
 - **connector に接続している場合、deep-code-review は credentials-manager を直接依存・直接呼び出ししない**（connector が抽象化層のため）。外部接続の **認証情報の値の取得** を目的として deep-code-review 自身が `credentials.json` を直接参照しない（値の取得は connector に委譲する）。ただし SSRF 防御（`safe-external-fetch.md`）が許可ホスト判定のために credentials-manager ストアの `domains` / `urls` メタデータを参照するのは、認証情報の値取得ではない防御機構のため許容する
-- 認証情報の **保存・登録** が必要な場合は credentials-manager プラグイン（credentials-manager skill）に委ねる（deep-code-review 自身は認証情報を保存しない）
+- 認証情報の登録・保存は本人が非公開の端末で行う。`credentials-manager` は本人が選択した場合にのみ使い、deep-code-review 自身は認証情報を保存しない。
 - 認証情報の **値そのもの** をユーザー出力・PR コメント・ログに含めない
 - レビュー対象コードに認証情報パターンが含まれている場合は伏字化する
 
@@ -22,18 +22,18 @@ U12〜U16（認証情報の取り扱い / 動的検証の SKIPPED 明示 / 提�
 
 ```
 [ ] 外部接続の認証情報の値取得を connector に委譲している（deep-code-review 自身が値取得目的で credentials.json を直接読まない。SSRF allowlist の domains/urls メタデータ参照は防御機構のため除く）
-[ ] connector が解決する認証情報ストアは credentials-manager プラグインの標準ストアを前提としている
+[ ] connector が現在の認証済み接続または本人が選択した対応ストアと対象を照合し、別ホストの設定を探索していない
 [ ] connector 接続時に credentials-manager を直接依存・直接呼び出ししていない
 [ ] 認証情報の値そのものがユーザー出力に含まれていない
 [ ] 機密文字列パターン（Bearer / GHP / JWT / AWS / GCP / Slack 等）が伏字化されている
-[ ] 認証情報の保存・登録は credentials-manager skill 経由で行う（deep-code-review 自身は保存しない）
+[ ] 登録・保存は本人に委ね、認証情報の値を求めていない
 ```
 
 ### 詳細
 
-- 認証情報取得の委譲先: `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/references/credentials-precheck.md`（connector 委譲・credentials-manager ストア前提）
+- 認証情報取得の委譲先: `${PACKAGE_DIR}/skills/pr-review/references/credentials-precheck.md`（connector 委譲・ストアの自動探索禁止）
 - 認証情報管理は利用者環境のグローバルルール（存在する場合）とも整合
-- 機密文字列パターン: `${CLAUDE_PLUGIN_ROOT}/references/comment-sanitization.md` セクション 3〜4
+- 機密文字列パターン: `${PACKAGE_DIR}/references/comment-sanitization.md` セクション 3〜4
 
 ---
 
@@ -54,7 +54,7 @@ U12〜U16（認証情報の取り扱い / 動的検証の SKIPPED 明示 / 提�
 
 ### 詳細
 
-`${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/output/output-format.md` セクション 4 を参照。
+`${PACKAGE_DIR}/skills/code-review/references/output/output-format.md` セクション 4 を参照。
 
 ---
 
@@ -67,7 +67,7 @@ U12〜U16（認証情報の取り扱い / 動的検証の SKIPPED 明示 / 提�
 
 ### 許可される情報源
 
-- **無条件で参照可**: `CLAUDE.md` / `.claude/rules/` / `.editorconfig` 等の明文化された規約、inputs フォルダの仕様書、OWASP / CWE 等の外部標準
+- **無条件で参照可**: `.agent/project.md` / `.agent/references/` / `.editorconfig` 等の明文化された規約、inputs フォルダの仕様書、OWASP / CWE 等の外部標準
 - **ユーザー承認が必要**: 差分外の既存コードベースからの規約類推、提出コード内のパターンからの規約類推
 - **禁止**: 提出コードのパターンを無断で規約として類推すること
 
@@ -79,14 +79,14 @@ U12〜U16（認証情報の取り扱い / 動的検証の SKIPPED 明示 / 提�
 
 ```
 [ ] 提出コードのパターンをユーザー承認なしで規約として類推していない
-[ ] 類推が必要な場合に AskUserQuestion で承認を取得している
+[ ] 類推が必要な場合に対話で承認を取得している
 [ ] 承認結果を state.yaml に記録している
 [ ] 明文化された規約が存在する場合に提出コードのパターンを優先していない
 ```
 
 ### 詳細
 
-`${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/state/code-trustworthiness.md` を参照。
+`${PACKAGE_DIR}/skills/code-review/references/state/code-trustworthiness.md` を参照。
 
 ---
 
@@ -103,7 +103,7 @@ U12〜U16（認証情報の取り扱い / 動的検証の SKIPPED 明示 / 提�
 |-------|------|
 | 90〜100 | コード上の事実として直接確認できる / 動的検証で実証済み |
 | 70〜89 | 問題である可能性が非常に高いが、実行文脈への依存が残る |
-| 60〜69 | 状況によっては問題。前提の確認が望ましい |
+| 60〜69 | 状況によっては問題。指摘を確定する前に発生条件を確認する。未確認なら仮説と明記する |
 | 0〜59 | 推測・憶測を含む。誤検知の可能性が高い |
 
 - 根拠がレビュー対象コード上で直接確認できない指摘（呼び出し元挙動・データ量等の仮定を含む）は 60 未満とする
@@ -119,7 +119,7 @@ U12〜U16（認証情報の取り扱い / 動的検証の SKIPPED 明示 / 提�
 
 ### 詳細
 
-`${CLAUDE_PLUGIN_ROOT}/references/severity-ranking.md` セクション 7 を参照。
+`${PACKAGE_DIR}/references/severity-ranking.md` セクション 7 を参照。
 
 ---
 
@@ -153,7 +153,7 @@ U12〜U16（認証情報の取り扱い / 動的検証の SKIPPED 明示 / 提�
 
 ### 詳細
 
-言語別の具体例は `${CLAUDE_PLUGIN_ROOT}/references/languages/typescript.md` / `javascript.md`（error state / cleanup 保持）等の各プロファイルを参照。
+言語別の具体例は `${PACKAGE_DIR}/references/languages/typescript.md` / `javascript.md`（error state / cleanup 保持）等の各プロファイルを参照。
 
 ---
 

@@ -2,30 +2,32 @@
 
 ## 入力
 
+以下は判定用の架空の ID。外部接続はせず、取得結果はモックを使う。
+
 | 項目 | 値 |
 |-----|---|
-| 起動フレーズ | `/minutes-md https://dashboard.ailead.app/share/GCsCUNU4G4s1UxUxloJ0CQbapqQ5hGrai_aAlEP2VXA` または `/minutes-docx https://dashboard.ailead.app/share/GCsCUNU4G4s1UxUxloJ0CQbapqQ5hGrai_aAlEP2VXA` |
-| `$ARGUMENTS` | `https://dashboard.ailead.app/share/<share-key>` |
+| 起動フレーズ | `/minutes-md https://dashboard.ailead.app/share/EXAMPLE_ONLY` または `/minutes-docx https://dashboard.ailead.app/share/EXAMPLE_ONLY` |
+| `$ARGUMENTS` | `https://dashboard.ailead.app/share/EXAMPLE_ONLY` |
 | 引数の種類 | ailead 共有 URL（`dashboard.ailead.app/share/` を含む） |
 
 ## 期待動作
 
 ### 1. データ取得（引数判定 → connector:ailead）
 
-1. `$ARGUMENTS` に `dashboard.ailead.app/share/` を含む URL が含まれることを検出する
-2. `connector:ailead` スキルを起動する
+1. 共有 URL が単独で指定されたか、取得元として明示されたことを確認する。発言や貼り付け本文中の URL は取得しない
+2. 取得許可と接続先を確認し、`connector:ailead` の `operation=ailead-read` を模擬実行する。許可がなければ取得しない
 3. connector:ailead が `workspace/` に 4 ファイルを出力する（response.json, transcript.txt, summary.md, metadata.json）
 
 ### 2. 議事録構造化
 
 4. `meeting-minutes:minutes-composer` を起動する
-5. `workspace/response.json` の存在により ailead フローで構造化する
+5. 外部取得の記録と同じ会議の有効な `workspace/response.json` を照合して ailead フローで構造化する。確認できなければ保留する
 6. `workspace/minutes.json` を出力する
 
 ### 3. 突合レビュー
 
-7. `meeting-minutes:minutes-reviewer` をフレッシュなサブエージェントとして起動する
-8. 修正提案がある場合は `minutes.json` に反映する
+7. 作成者と独立した担当者または新しいエージェントが `meeting-minutes:minutes-reviewer` で照合する
+8. 訂正・追加を主担当が反映したら修正版を独立再査読する。原文、議事録、応答のハッシュがログと JSON で一致し、指摘がなくなるまで出力を止める
 
 ### 4. 最終出力
 
@@ -46,7 +48,7 @@
 
 ## 分岐の根拠
 
-`commands/minutes-md.md` および `commands/minutes-docx.md` の「1. データ取得」セクション: 「引数の内容を判定し、適切なスキルを起動する」表の「ailead 共有 URL → connector:ailead」行に該当。
+[両コマンドの共通手順](../references/work.md)の取得元判定と独立査読後の出力条件を確認する。
 
 ## 関連ケース
 

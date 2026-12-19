@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-183000 / 対象ケース TC-ITA-002（顧客登録画面で入力した顧客名が顧客詳細画面に正しく表示されることの検証）/ 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
 | 前提 | MCP 利用可・モジュール統合済み。登録した顧客名の一部（例: 全角スペース以降）が詳細画面で欠落して表示される欠陥がある状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 3（IT-a: 突合結果を actual に記録）・手順 5（fail 時）、references/integration-execution.md 1.3（データ受け渡しの突合: 不一致は登録側・参照側両方の証跡）・7 章（defect の組み立て: test_data に登録値・期待値・実際値）、`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 4.3 節（IT-a の確認観点: モジュール間のデータ整合）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（3 点セット）。
+SKILL.md「実行フロー」手順 3（IT-a: 突合結果を actual に記録）・手順 5（fail 時）、references/integration-execution.md 1.3（データ受け渡しの突合: 不一致は登録側・参照側両方の証跡）・7 章（defect の組み立て: test_data に登録値・期待値・実際値）、`${PACKAGE_DIR}/references/test-levels.md` 4.3 節（IT-a の確認観点: モジュール間のデータ整合）、`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（3 点セット）。
 
 ## 期待動作
 

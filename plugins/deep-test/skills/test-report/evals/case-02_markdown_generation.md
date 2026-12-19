@@ -9,17 +9,17 @@
 |-----|------|
 | 起動 | ユーザーが「テスト報告書を作成して」と直接起動（単独・対話） |
 | 前提 | 基準ディレクトリ配下に target-slug が 1 件以上存在し、実績 YAML は完全（バリデーション通過可能） |
-| 形式選択 | AskUserQuestion で「Markdown」を選択 |
+| 形式選択 | 質問機能または会話で「Markdown」を選択 |
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（単独・対話 = target-slug 解決から実施）・「実行フロー」ステップ 1（`${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 4 章の解決フロー）、
-`${CLAUDE_PLUGIN_ROOT}/references/report-format.md` 1 章（1 ファイル原則）・4 章（Markdown 6 章構成・エビデンスのコード span パス表記・禁止記号不使用）。
+SKILL.md「実行モード判定」（単独・対話 = target-slug 解決から実施）・「実行フロー」ステップ 1（`${PACKAGE_DIR}/references/data-locations.md` 4 章の解決フロー）、
+`${PACKAGE_DIR}/references/report-format.md` 1 章（1 ファイル原則）・4 章（Markdown 6 章構成・エビデンスのコード span パス表記・禁止記号不使用）。
 
 ## 期待動作
 
-- 単独起動のため target-slug を data-locations.md 4 章のフローで解決する（既存一覧の AskUserQuestion 提示 or 新規）
-- validate → evidence-auditor 監査を通過後、AskUserQuestion の Markdown 選択を受けて `${CLAUDE_SKILL_DIR}/references/scripts/report/generate_markdown.py` を venv で実行する
+- 単独起動のため target-slug を data-locations.md 4 章のフローで解決する（既存一覧の 質問機能または会話 提示 or 新規）
+- validate → evidence-auditor 監査を通過後、質問機能または会話 の Markdown 選択を受けて `${SKILL_DIR}/references/scripts/report/generate_markdown.py` を venv で実行する
 - 出力は `test-report_{target-slug}_{yyyyMMdd}.md` の 1 ファイル（セッション作業領域直下）
 - 章構成は「1. サマリ → 2. 推移 → 3. レベル別結果 → 4. NG 詳細 → 5. 未確認事項 → 6. 免責注記」の順（report-format.md 4 章。スクリプトが保証）
 - サマリにはエビデンスパス基準注記（テスト実績データディレクトリ基準・報告書からの相対リンクではない旨）が含まれる

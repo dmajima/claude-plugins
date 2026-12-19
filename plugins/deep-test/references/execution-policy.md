@@ -17,7 +17,7 @@ flowchart TD
     RV --> G3
     G3 -->|"全ケース approved"| G2{"人間承認ゲート"}
     G2 -->|"否認"| STOP1["中断"]
-    G2 -->|"承認 / 非対話スキップ"| G4{"MCP ゲート"}
+    G2 -->|"対象ごとの実行承認あり"| G4{"MCP ゲート"}
     G4 -->|"必要ツールロード済み or unit のみ"| RUN["run 実行"]
     G4 -->|"未ロード"| HANDOFF["状態保存 + 再起動指示を出して停止"]
     HANDOFF -.->|"再起動後 resume"| RUN
@@ -42,12 +42,14 @@ flowchart TD
 
 ### 1.3 人間承認ゲート
 
+開始・再開・再テスト・個別の実行スキル起動のいずれでも、今回の対象・環境・ケース・副作用に対する利用者本人の明示的な実行許可を照合する。ケースの設計承認、`--non-interactive`、委譲、保存された進捗や過去の run は実行許可を与えない。破壊的操作・外部送信・環境の起動はその操作まで許可されていることが必要。対象や条件の変更時は再確認する。未確認なら環境起動、テスト開始、実績の更新を行わず停止し、未実行の範囲を返す。
+
 | 項目 | 内容 |
 |------|------|
 | 位置 | run 前（scope 確定・承認済みケースゲート通過後） |
-| 動作 | AskUserQuestion で「実行に進むか」を確認する |
+| 動作 | 対話で「実行に進むか」を確認する |
 | 提示必須項目 | 実行ケース数 / 対象テストレベル / 想定所要時間（ケース数とケースタイムアウト上限からの概算）/ **破壊的操作を含むケース数**（test-cases.yaml の `destructive: true` を select 出力から機械集計。LLM の自由記述推測ではなく構造化フィールドに基づく）/ **手動実施ケース件数**（`automation: manual-assist` / `exploratory` を select 出力の `details.automation` から destructive と同型で機械集計。対話発生の旨と概算拘束時間の根拠。処理規範は `manual-execution.md`） |
-| 非対話時 | **スキップ**（自動進行。セクション 9 参照） |
+| 非対話時 | 今回の対象に対する明示承認がなければ実行前に停止する |
 
 文言例（提示必須項目を質問文に埋め込み、各選択肢に帰結を 1 行で添える）: 質問「テスト実行に進みますか？（対象 12 ケース / unit, functional / 想定 15 分 / 破壊的操作 0 件 / 手動確認 2 件〔うち探索的 1〕）」、選択肢「実行する」（run を開始する）/「対象を見直す」（select からやり直す）/「中断する」（実績未変更のまま終了する）
 
@@ -57,7 +59,7 @@ flowchart TD
 |------|------|
 | 位置 | run 直前（人間承認ゲート通過後） |
 | 判定対象 | Playwright MCP 必要レベルを scope に含む場合のみ判定。**unit のみの実行では MCP 不要のため通過**（unit 以外の 7 レベルはすべて MCP 必要） |
-| 判定方法 | `mcp__playwright__` 系ツールの**実利用可否**を ToolSearch で確認する（実判定手順は playwright-mcp.md 参照） |
+| 判定方法 | `mcp__playwright__` 系ツールの**実利用可否**をツール検索機能で確認する（実判定手順は playwright-mcp.md 参照） |
 | 未ロード時 | 状態保存（test-cases.yaml / test-results.yaml は既に永続化済み）+ ユーザーへの再起動指示（再起動ハンドオフ）を出して**停止**する。利用可を装った続行は禁止 |
 | 再開 | 再起動後のセッションで `resume` モードにより未実行ケースから継続する |
 
@@ -67,7 +69,7 @@ flowchart TD
 
 | 実行手段 | 主な利用箇所 | 利用不可時の扱い |
 |---------|-------------|----------------|
-| Playwright MCP | unit 以外の 7 レベル | run 前: MCP ゲートで停止（セクション 1.4）。run 中の喪失: 以降の未実行ケースを skipped + reason |
+| Playwright MCP | unit 以外の 7 レベル | run 前に未ロードなら MCP ゲートで停止する（1.4）。ゲート通過後の run 中に喪失したら、MCP を必要とする未実行ケースは skipped + reason とする。本人の許可範囲内で MCP を使わず完結する手動確認や security の `automation: api` によるヘッダ確認は、各手順に従い実施できる。実行手段を無断で切り替えない |
 | Playwright Test ランナー（`npx playwright test` + フィクスチャ） | `automation: playwright-test`（fixture 前提の再現可能テスト） | Playwright / ランナー未導入・fixtures.yaml 不在時 → 対象ケースを skipped + reason（規約は `playwright-test.md`） |
 | テストランナー（pytest / jest / dotnet test 等） | unit | 検出不可 → 対象ケースを skipped + reason |
 | 対象アプリケーション | ブラウザ駆動レベル全般 | 対象 URL 到達不可・起動未確認 → 対象ケースを skipped + reason |
@@ -81,9 +83,9 @@ flowchart TD
 | 項目 | 規範 |
 |------|------|
 | 結果の返却 | 実行スキルは実行結果を**中間データとしてオーケストレータへ返却するのみ**（セクション 4 のフォーマット） |
-| 実績 YAML 書き込み | `test-results.yaml` への書き込みは**オーケストレータが `results_manager.py`（record 等）経由で一元実行**する。実行スキルによる直接書き込み・Edit / Write は禁止 |
+| 実績 YAML 書き込み | `test-results.yaml` への書き込みは**オーケストレータが `results_manager.py`（record 等）経由で一元実行**する。実行スキルによる直接書き込み・編集・書き込み は禁止 |
 | 起動順序 | 実行スキルは**逐次起動**を原則とする（既定はレベル順: unit → functional → integration-internal → integration-external → system → uat → performance → security）。**Playwright MCP はブラウザセッションを共有するため実行スキルの並列起動は禁止** |
-| scope 全件返却 | 割り当てられた scope の全ケースについて**必ず 1 エントリを返す**（実行不能でも skipped / blocked として返す）。finish-run の scope vs results 突合の前提 |
+| scope 全件返却 | 各ケースに 1 エントリを返す（実行不能は skipped / blocked）。唯一の例外は探索開始時に本人が「中止」を選んだケース。結果を作らず対象 ID と中止を引き継ぎ、[手動実施規約](manual-execution.md) 3 章に従う |
 | エビデンス移送 | 実行スキルはステップ実行直後に raw 出力をケース単位の evidence/ へ移送してから、移送後パスを返却する（移送規約は data-locations.md 参照） |
 
 進捗可視化（オーケストレータの責務）: レベル完了時にサマリ（レベル名・実行件数・pass / fail 内訳）を出力する。長時間レベル（scenario / uat / integration / performance / security）でケース数が多い場合は、加えて一定間隔（例: 5 ケースごと）に intra-level の簡易進捗（実行済み / 総数・pass / fail 内訳）も出力し、無反応に見える時間を作らない。
@@ -122,7 +124,7 @@ flowchart TD
 }
 ```
 
-results[] 各要素（1 ケース 1 エントリ）:
+`results[]` には記録対象の 1 ケースにつき 1 エントリを返す。探索開始時の「中止」は 3 章に従い、JSON の外で対象 ID と選択を伝える。
 
 | フィールド | 型 | 必須 | 内容 |
 |-----------|-----|------|------|
@@ -177,12 +179,12 @@ results[] 各要素（1 ケース 1 エントリ）:
 
 ## 9. 非対話モード既定値表
 
-`--non-interactive` 併用時は確認をスキップし、以下の既定値で進行する。
+`--non-interactive` は質問を行わない指定。必要な実行許可を確認できない場合は停止する。
 
 | 確認項目 | 非対話時の既定値 |
 |---------|----------------|
 | 報告形式 | Markdown |
-| 人間承認ゲート | スキップ（自動進行） |
+| 人間承認ゲート | 今回の範囲に対する本人の明示承認が必要（1.3） |
 | 設計レビューゲートで NEEDS REVISION | 修正ループ（上限 3 回）→ 超過時はエラー中断 |
 | `automation: manual-assist` のケース | 実行せず**手順書を一括生成し** skipped + reason（**手順書パス**を含む）を記録する（生成はオーケストレータ。生成失敗時は従来どおり理由のみで skipped。`manual-execution.md` 7 章） |
 | `automation: exploratory` のケース | 実行せず**チャーターシート様式で手順書を一括生成し** skipped + reason（シートパスを含む）を記録する（同上。`manual-execution.md` 7 章） |
@@ -190,8 +192,8 @@ results[] 各要素（1 ケース 1 エントリ）:
 | target-slug が複数存在 | エラー中断（自動選択しない） |
 | 報告対象 run（report-only 時） | 最新 run（集計自体は latest 規則で run 横断。retest-policy.md） |
 | MCP ゲートで未ロード | 再起動ハンドオフを出力して停止（非対話でも自動続行しない） |
-| environment up（test-environment の action=up） | 許可（down までのワンサイクル完結を条件とする一時的副作用として自動進行。永続的副作用は作らない） |
-| environment の health 未達（--wait-timeout 超過） | down して対象レベルの blocked 材料として記録（環境を維持したまま放置しない） |
+| environment up（test-environment の action=up） | 今回の起動と専用資源の撤収・削除を本人が明示許可し、対象と所有を確認した場合のみ。撤収までの一連の操作を対象とする |
+| environment の health 未達（--wait-timeout 超過） | 対象レベルの blocked 材料として記録する。撤収直前に専有・対象・削除許可を再照合し、確認できない場合は操作を保留する。停止確認時のみ down とし、残存・不明時は実測状態と再開条件を引き継ぐ |
 
 ## 10. 関連 references
 

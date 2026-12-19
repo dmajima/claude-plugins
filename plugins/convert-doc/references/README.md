@@ -1,9 +1,6 @@
 # convert-doc references/
 
-convert-doc プラグインの **プラグイン横断共通リソース** を集約するディレクトリの人間向けインデックス。
-
-> エージェント向けの参照原則・ナビゲーションは [`CLAUDE.md`](CLAUDE.md) を参照
-> （本 README は Claude のスキル動作では使用されません）。
+この README は[導入ガイド](../README.md)を補う人間向けの索引です。Claude Code と Codex は実行時にこの README を参照せず、各スキルの手順と同梱資料を使います。
 
 ## 内容
 
@@ -11,7 +8,7 @@ convert-doc プラグインの **プラグイン横断共通リソース** を�
 |------|------|------|
 | [`design-locations.md`](design-locations.md) | 規約（SSOT） | デザインアセット（CSS / HTML テンプレート / PPTX テーマ）の配置場所・探索順序・命名規則 |
 | [`ruff.toml`](ruff.toml) | 設定 | `scripts/` 配下 Python スクリプトの静的解析設定 |
-| [`scripts/`](scripts/) | 実行スクリプト | 変換本体・検証スクリプト・venv 構築（一覧は [`scripts/CLAUDE.md`](scripts/CLAUDE.md)） |
+| [`scripts/`](scripts/) | 実行スクリプト | 変換本体・検証スクリプト・venv 構築 |
 
 ## 関連
 

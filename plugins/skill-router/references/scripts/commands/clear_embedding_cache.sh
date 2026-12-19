@@ -1,32 +1,13 @@
 #!/usr/bin/env bash
 # clear_embedding_cache.sh - Clear the skill-router embedding cache (Bash 版)
 #
-# Usage: bash clear_embedding_cache.sh [-Base <base>] | <base>
-#
-# Removes only vectors.npz and manifest.json. models/ は保持。Exit 0 always.
-
-base=""
-while [[ $# -gt 0 ]]; do
-  case "$1" in
-    -Base|--base) base="${2:-}"; shift 2 ;;
-    *) [[ -z "$base" ]] && base="$1"; shift ;;
-  esac
-done
-
-if [[ -z "$base" ]]; then
-  echo 'skill-router: <base> argument required for clear_embedding_cache.sh'
-  exit 0
-fi
-
-cache_dir="$base/embeddings_cache"
-for file in vectors.npz manifest.json; do
-  path="$cache_dir/$file"
-  if [[ -f "$path" ]]; then
-    rm -f -- "$path" 2>/dev/null || true
-  fi
-done
-
-echo "skill-router: embedding cache cleared at $cache_dir/"
-echo "次回 SessionStart で再生成されます (embedding.enabled=true 時のみ)。"
+# Compatibility entry. The same preview and authorization as router.sh apply.
+set -eu
+dir="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+source "$dir/resolve_base.sh"
+case "${1:-}" in -Base|--base) shift ;; esac
+[[ $# -ge 1 && "$1" == "$(skill_router_base)" ]] || exit 2
+shift
+exec bash "$dir/router.sh" "${SKILL_ROUTER_HOST:-claude}" router-embedding-cache --clear "$@"
 
 exit 0

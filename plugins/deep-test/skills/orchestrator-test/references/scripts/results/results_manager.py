@@ -18,7 +18,7 @@ summary）の区別は、呼び出すサブコマンドの制約によって担�
   init        {base}/{target}/ を初期化（test-results.yaml 骨格・evidence/ 生成）
   start-run   run 開始記録（run_id 採番・status=in_progress）。run_id と active_runs_warning を
               含む JSON を stdout に出力（scope に未承認 draft ケースを含む場合は既定 exit 2。
-              --allow-draft 指定時のみ [WARN] で続行）
+              --allow-draft 指定時のみ [WARN] で続行。未完了 run があれば常に exit 2）
   record      ケース結果 1 件追記 + latest 更新（JSON 入力。fail は一次バリデーション）
   finish-run  run 完了記録（scope と results の突合・欠落検出・status 確定）
   select      再テスト対象抽出（full / ng-only / ids。JSON 出力）
@@ -34,7 +34,7 @@ exit code:
   1   一般エラー（引数値の実行時検証エラー・確定済み run への操作・ファイル不在・
       スキーマ不整合・YAML/JSON 解析失敗）
   2   バリデーションエラー（fail の defect 3 点セット欠落・必須フィールド欠落・
-      completed 確定不能・start-run の未承認 draft scope（--allow-draft なし）・
+      completed 確定不能・start-run の未完了 run 競合・未承認 draft scope（--allow-draft なし）・
       validate の violations 検出。欠落フィールドは stderr に出力）
   3   ロック競合（test-results.yaml.lock が既に存在）
   64  引数パースエラー（サブコマンド不明・オプション名の typo・choices 外の値等の
@@ -50,11 +50,12 @@ if hasattr(sys.stdin, "reconfigure"):
     sys.stdin.reconfigure(encoding="utf-8")
 
 import argparse
+import hashlib
 import json
 import os
 import re
 import time
-from datetime import datetime
+from datetime import date, datetime
 
 try:
     import yaml
@@ -79,6 +80,7 @@ sys.path.insert(
     ),
 )
 from levels import CASE_ID_PATTERN, ID_PREFIX_TO_LEVEL, LEVEL_ORDER  # noqa: E402
+from result_schema import check_target, RESULT_STATUS, check_deprecated, check_result_statuses  # noqa: E402
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -87,7 +89,6 @@ EXIT_LOCKED = 3
 EXIT_USAGE = 64  # 引数パースエラー（argparse 既定の 2 は EXIT_VALIDATION と衝突するため分離）
 
 SCHEMA_VERSION = 1
-RESULT_STATUS = ("pass", "fail", "blocked", "skipped", "na")
 REASON_REQUIRED_STATUS = ("blocked", "skipped", "na")
 ACTUAL_REQUIRED_STATUS = ("pass", "fail")
 EXECUTED_BY = ("playwright-mcp", "playwright-test", "test-framework", "api", "human-assisted")
@@ -270,6 +271,7 @@ def load_results(path):
                 f"test-results.yaml のスキーマ不整合（results[{i}] に case_id / run_id が"
                 f"ありません）: {path}"
             )
+    check_result_statuses(data["results"], data["latest"], die)
     # annotations は任意のトップレベルキー（annotate サブコマンドが追記する所見・注記）。
     # 存在する場合のみリスト型を検証する（要素単位の構造検証は validate が担当）
     annotations = data.get("annotations")
@@ -288,6 +290,7 @@ def load_cases(path):
         cases = []
     if not isinstance(cases, list) or not all(isinstance(c, dict) for c in cases):
         die(f"test-cases.yaml のスキーマ不整合（cases はマップのリスト）: {path}")
+    check_deprecated(cases, die)
     ids = [c.get("id") for c in cases]
     # id 欠落（None / 空文字）の明示チェック（黙殺すると select / summary の集計から漏れる）
     missing_id_indexes = [
@@ -302,15 +305,10 @@ def load_cases(path):
     dups = sorted({i for i in ids if i is not None and ids.count(i) > 1})
     if dups:
         die(f"test-cases.yaml に重複したケース ID があります: {dups}")
-    # destructive（任意・既定 false）の正規化。承認ゲートが機械集計する破壊的操作フラグであり、
-    # 非真偽値は false 扱いとして警告する（型を厳密化して下流の集計を安定させる）
+    # 承認ゲートで件数を過小評価しないよう、省略時だけ既定値を補う。
     for c in cases:
-        dv = c.get("destructive")
-        if dv is None:
-            c["destructive"] = False
-        elif not isinstance(dv, bool):
-            warn(f"destructive が真偽値ではないため false として扱います（id={c.get('id')}）: {dv!r}")
-            c["destructive"] = False
+        if not isinstance(c.setdefault("destructive", False), bool):
+            die(f"destructive には真偽値を指定してください（id={c.get('id')}）")
         # level enum 検証: levels.py の LEVEL_ORDER（8 値）以外の level は過去互換のため die せず
         # 警告し、値は保持する。未知レベルは集計・ソート・報告書のレベル別分類から静かに脱落する
         # ため、検出して呼び出し側（オーケストレータ・validate）へ surfacing する。
@@ -322,6 +320,15 @@ def load_cases(path):
             )
     data["cases"] = cases
     return data
+
+
+def checked_definitions(paths, data):
+    """実績を更新するたびにロック内で定義の対象を再照合する。"""
+    if not os.path.isfile(paths["cases"]):
+        return None
+    definitions = load_cases(paths["cases"])
+    check_target(definitions, data, die)
+    return definitions
 
 
 def save_results(path, data):
@@ -347,6 +354,67 @@ def run_scope(run):
 
 def results_of_run(data, run_id):
     return [r for r in data["results"] if r.get("run_id") == run_id]
+
+
+def case_digest(case):
+    """ケース単位でマップ順を統一し、手順等のリスト順と本文は保持する。"""
+    def encode_date(value):
+        if isinstance(value, date):  # YAML の日付・日時は ISO 表記にそろえる。
+            return value.isoformat()
+        raise TypeError
+
+    try:
+        text = json.dumps(
+            {"deprecated": False, "timeout_sec": DEFAULT_TIMEOUT_SEC, **case},
+            default=encode_date, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+        )
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+    except (TypeError, ValueError, RecursionError):
+        die(f"{case.get('id')}: ケース定義を正規化できません", EXIT_VALIDATION)
+
+
+def scope_snapshot_issues(run, case_map, recorded):
+    """記録済みケースを含む全対象を開始時の設計と照合する。旧 run の版は推定しない。"""
+    scope = run_scope(run)
+    snapshot = run.get("scope_snapshot")
+    if not scope or not isinstance(snapshot, dict) or set(snapshot) != set(scope):
+        return ["開始時の scope_snapshot がないか、scope と一致しません"]
+
+    issues = []
+    for cid in scope:
+        initial = snapshot[cid]
+        if not isinstance(initial, dict) or initial.get("review_status") not in ("approved", "draft"):
+            issues.append(f"{cid}: 開始時の review_status が不正です")
+            continue
+        revision = initial.get("revision")
+        current = case_map.get(cid)
+        if type(revision) is not int or revision < 1:
+            issues.append(f"{cid}: 開始時の revision は 1 以上の整数が必要です")
+        elif current is None:
+            issues.append(f"{cid}: test-cases.yaml に定義がありません")
+        elif current.get("deprecated") is True:
+            issues.append(f"{cid}: deprecated のケースです")
+        elif current.get("review_status") != initial["review_status"]:
+            issues.append(f"{cid}: review_status が開始時と一致しません")
+        elif type(current.get("revision")) is not int or current["revision"] != revision:
+            issues.append(f"{cid}: revision が開始時の {revision} と一致しません")
+        elif initial.get("sha256") != case_digest(current):
+            issues.append(f"{cid}: 開始時の sha256 がないか、ケース定義の内容が変更されています")
+    for result in recorded:
+        cid = result["case_id"]
+        revision = result.get("case_revision")
+        initial = snapshot.get(cid)
+        if (not isinstance(initial, dict) or type(revision) is not int
+                or revision != initial.get("revision")):
+            issues.append(f"{cid}: 記録済みの case_revision が開始時の版と一致しません")
+    return issues
+
+
+def require_scope_snapshot(run, definitions, recorded):
+    case_map = {c["id"]: c for c in definitions["cases"]} if definitions else {}
+    issues = scope_snapshot_issues(run, case_map, recorded)
+    if issues:
+        die("scope_snapshot_mismatch: 実行を保留しました。\n" + "\n".join(issues), EXIT_VALIDATION)
 
 
 def level_of_case(case):
@@ -415,11 +483,11 @@ def check_fail_requirements(result):
 def cmd_init(args):
     paths = resolve_paths(args)
     os.makedirs(paths["target_dir"], exist_ok=True)
-    os.makedirs(paths["evidence"], exist_ok=True)
     created = False
     with ResultsLock(paths["results"]):
         if os.path.isfile(paths["results"]):
-            load_results(paths["results"])  # 既存ファイルのスキーマ検証のみ
+            checked_definitions(paths, load_results(paths["results"]))
+            os.makedirs(paths["evidence"], exist_ok=True)
             info(f"test-results.yaml は既に存在します（再初期化しません）: {paths['results']}")
         else:
             skeleton = {
@@ -428,6 +496,11 @@ def cmd_init(args):
                 "results": [],
                 "latest": {},
             }
+            if os.path.isfile(paths["cases"]):
+                definitions = load_cases(paths["cases"])
+                skeleton["meta"]["target"] = definitions["meta"].get("target")
+                check_target(definitions, skeleton, die)
+            os.makedirs(paths["evidence"], exist_ok=True)
             save_results(paths["results"], skeleton)
             created = True
     print_json(
@@ -468,52 +541,43 @@ def cmd_start_run(args):
 
     with ResultsLock(paths["results"]):
         data = load_results(paths["results"])
-
+        cases_data = checked_definitions(paths, data)
+        # 同時開始を防ぐため、既存 run の確認から新規保存まで同じロックを保持する。
         active = [r["run_id"] for r in data["runs"] if r.get("status") in RUN_ACTIVE_STATUS]
         if active:
-            warn(
-                f"未完了の run が存在します: {active}\n"
-                "  中断からの継続は resume（新規 run を作らない）が正です。"
-                "再開しない run はユーザー確認のうえ finish-run --status aborted で整理してください"
-                "（references/retest-policy.md 6 章）。"
+            print_json({"ok": False, "run_id": None, "active_runs_warning": active})
+            die(
+                "未完了の run があります。新規採番を中止しました。"
+                "進捗と実績を照合してください（references/retest-policy.md 6 章）。",
+                EXIT_VALIDATION,
             )
 
-        if os.path.isfile(paths["cases"]):
-            cases_data = load_cases(paths["cases"])
-            case_map = {c.get("id"): c for c in cases_data["cases"]}
-            unknown = [cid for cid in scope if cid not in case_map]
-            if unknown:
-                warn(f"scope に test-cases.yaml 未定義のケース ID が含まれています: {unknown}")
-            deprecated = [
-                cid for cid in scope if cid in case_map and case_map[cid].get("deprecated") is True
-            ]
-            if deprecated:
-                warn(f"scope に deprecated ケースが含まれています（select の抽出漏れの疑い）: {deprecated}")
-            draft = [
-                cid
-                for cid in scope
-                if cid in case_map and case_map[cid].get("review_status") != "approved"
-            ]
-            if draft:
-                # 承認済みケースゲートの機械的強制。未承認（draft）ケースを scope に含む start-run は
-                # 既定で拒否（exit 2）し、未実行の run レコードを残さない。意図的に draft を含める
-                # 場合のみ --allow-draft で [WARN] に緩和する（承認ゲートは references/retest-policy.md 4 章）。
-                if args.allow_draft:
-                    warn(
-                        "scope に未承認（draft）ケースが含まれています"
-                        f"（--allow-draft 指定のため続行します）: {draft}"
-                    )
-                else:
-                    die(
-                        "scope に未承認（draft）ケースが含まれています"
-                        f"（承認済みケースゲート未通過のため run を開始できません）: {draft}\n"
-                        "  既定では approved 化済みケースのみ実行できます。test-review（設計文脈）で "
-                        "approved 化してから再実行するか、意図的に draft を含める場合は "
-                        "--allow-draft を付与してください（references/retest-policy.md 4 章）。",
-                        EXIT_VALIDATION,
-                    )
-        else:
-            warn(f"test-cases.yaml が見つからないため scope の照合を省略しました: {paths['cases']}")
+        if cases_data is None:
+            die("test-cases.yaml がないため run を開始できません", EXIT_VALIDATION)
+        case_map = {c["id"]: c for c in cases_data["cases"]}
+        unknown = [cid for cid in scope if cid not in case_map]
+        if unknown:
+            die(f"scope に test-cases.yaml 未定義のケース ID があります: {unknown}", EXIT_VALIDATION)
+        snapshot = {
+            cid: {
+                "revision": case_map[cid].get("revision"),
+                "review_status": case_map[cid].get("review_status"),
+                "sha256": case_digest(case_map[cid]),
+            }
+            for cid in scope
+        }
+        issues = scope_snapshot_issues({"scope": scope, "scope_snapshot": snapshot}, case_map, [])
+        if issues:
+            die("\n".join(issues), EXIT_VALIDATION)
+        draft = [cid for cid in scope if snapshot[cid]["review_status"] == "draft"]
+        if draft:
+            if not args.allow_draft:
+                die(
+                    f"scope に未承認（draft）ケースがあります: {draft}。"
+                    "test-review（設計文脈）で approved 化してください（references/retest-policy.md 4 章）。",
+                    EXIT_VALIDATION,
+                )
+            warn(f"--allow-draft 指定のため未承認（draft）ケースを含めて続行します: {draft}")
 
         existing_ids = {r.get("run_id") for r in data["runs"]}
         run_id = None
@@ -534,15 +598,13 @@ def cmd_start_run(args):
                 "status": "in_progress",
                 "mode": args.mode,
                 "scope": scope,
+                "scope_snapshot": snapshot,
                 "environment": environment,
             }
         )
         save_results(paths["results"], data)
 
     info(f"run を開始しました: {run_id}（mode={args.mode} / scope {len(scope)} 件）")
-    # 非対話オーケストレータが stderr の警告を見落とさないよう、検出済みの未完了 run
-    # （in_progress / interrupted）の run_id リストを active_runs_warning として JSON にも明示する
-    # （非検出時は空リスト）。run_id 取得側は本 JSON の run_id フィールドを参照する。
     print_json(
         {
             "ok": True,
@@ -618,6 +680,11 @@ def validate_record_payload(payload, run, existing_results):
     case_revision = payload.get("case_revision")
     if isinstance(case_revision, bool) or not isinstance(case_revision, int) or case_revision < 1:
         errors.append("case_revision（必須・1 以上の整数）")
+    elif "scope_snapshot" in run and case_id in run_scope(run):
+        # local-report は scope_snapshot 導入前の確定履歴にもこの検証を使用する。
+        initial = run["scope_snapshot"].get(case_id)
+        if not isinstance(initial, dict) or case_revision != initial.get("revision"):
+            errors.append(f"scope_snapshot_mismatch: {case_id} の case_revision が開始時の版と一致しません")
 
     status = payload.get("status")
     if status not in RESULT_STATUS:
@@ -720,6 +787,7 @@ def cmd_record(args):
 
     with ResultsLock(paths["results"]):
         data = load_results(paths["results"])
+        definitions = checked_definitions(paths, data)
         run = find_run(data, args.run_id)
         if run is None:
             die(f"run が見つかりません: {args.run_id}（start-run を先に実行してください）")
@@ -729,7 +797,9 @@ def cmd_record(args):
                 "再テストは新規 run（start-run）で行ってください。"
             )
 
-        errors, entry = validate_record_payload(payload, run, data["results"])
+        recorded = results_of_run(data, args.run_id)
+        require_scope_snapshot(run, definitions, recorded)
+        errors, entry = validate_record_payload(payload, run, recorded)
         if errors:
             err(
                 "[VALIDATION] record を確定できません（test-results.yaml は変更していません）。"
@@ -784,6 +854,7 @@ def cmd_finish_run(args):
     paths = resolve_paths(args)
     with ResultsLock(paths["results"]):
         data = load_results(paths["results"])
+        definitions = checked_definitions(paths, data)
         run = find_run(data, args.run_id)
         if run is None:
             die(f"run が見つかりません: {args.run_id}")
@@ -793,7 +864,8 @@ def cmd_finish_run(args):
             die(f"run {args.run_id} は既に確定済みです（status={run.get('status')}）。")
 
         scope = run_scope(run)
-        recorded_ids = [r.get("case_id") for r in results_of_run(data, args.run_id)]
+        recorded = results_of_run(data, args.run_id)
+        recorded_ids = [r.get("case_id") for r in recorded]
         recorded_set = set(recorded_ids)
         missing = [cid for cid in scope if cid not in recorded_set]
         extra = sorted(recorded_set - set(scope))
@@ -811,12 +883,14 @@ def cmd_finish_run(args):
         else:
             status = "completed" if not missing else "interrupted"
 
+        if status == "completed":
+            require_scope_snapshot(run, definitions, recorded)
         run["status"] = status
         run["finished_at"] = now_iso()
         save_results(paths["results"], data)
 
     if missing:
-        info(f"scope の未記録ケースを検出しました（{len(missing)} 件）。resume の対象です。")
+        info(f"scope の未記録ケースを検出しました（{len(missing)} 件）。")
     print_json(
         {
             "ok": True,
@@ -841,7 +915,9 @@ def cmd_select(args):
 
     warnings = []
     if os.path.isfile(paths["results"]):
-        latest = load_results(paths["results"])["latest"]
+        data = load_results(paths["results"])
+        check_target(cases_data, data, die)
+        latest = data["latest"]
     else:
         latest = {}
         warnings.append(
@@ -941,7 +1017,7 @@ def cmd_select(args):
             "revision": current_revision,
             "review_status": review_status,
             # destructive: 破壊的操作ケースか（既定 false）。人間承認ゲートが機械集計する
-            "destructive": bool(case.get("destructive", False)),
+            "destructive": case["destructive"],
             "latest_status": latest_status(cid),
             "latest_run_id": latest_entry.get("run_id") if latest_entry else None,
             "latest_case_revision": latest_case_revision,
@@ -1028,7 +1104,9 @@ def cmd_validate(args):
 
     case_map = {}
     if os.path.isfile(paths["cases"]):
-        case_map = {c.get("id"): c for c in load_cases(paths["cases"])["cases"]}
+        cases_data = load_cases(paths["cases"])
+        check_target(cases_data, data, die)
+        case_map = {c.get("id"): c for c in cases_data["cases"]}
         # level enum 整合性検査: LEVEL_ORDER（8 値）以外の level を持つケースを構造化警告として
         # surfacing する（load_cases も stderr 警告するが、validate の warnings は
         # オーケストレータが機械的に読む経路のため見落とし防止として二重に出す）。
@@ -1133,7 +1211,8 @@ def cmd_validate(args):
     for run in runs:
         rid = run.get("run_id")
         scope = run_scope(run)
-        recorded = [r.get("case_id") for r in results_of_run(data, rid)]
+        run_results = results_of_run(data, rid)
+        recorded = [r.get("case_id") for r in run_results]
         recorded_set = set(recorded)
         missing = [cid for cid in scope if cid not in recorded_set]
         extra = sorted(recorded_set - set(scope))
@@ -1149,11 +1228,20 @@ def cmd_validate(args):
                 }
             )
         elif status in RUN_ACTIVE_STATUS:
-            warnings.append(
-                f"run {rid} は {status} です（未記録 {len(missing)} 件）。resume の対象です。"
-            )
-            # 副作用なしで resume scope（未記録 case_id リスト）を取得できる構造化データ
-            resumable_runs.append({"run_id": rid, "status": status, "missing": missing})
+            issues = scope_snapshot_issues(run, case_map, run_results)
+            if issues:
+                violations.append({
+                    "type": "scope_snapshot_mismatch", "run_id": rid, "case_id": None, "detail": issues,
+                })
+            else:
+                warnings.append(
+                    f"run {rid} は {status} です（未記録 {len(missing)} 件）。resume の対象です。"
+                )
+                candidate = {"run_id": rid, "status": status, "missing": missing}
+                drafts = [cid for cid in scope if run["scope_snapshot"][cid]["review_status"] == "draft"]
+                if drafts:
+                    candidate["draft_cases"] = drafts
+                resumable_runs.append(candidate)
         if extra:
             violations.append(
                 {
@@ -1302,7 +1390,9 @@ def cmd_summary(args):
 
     cases = []
     if os.path.isfile(paths["cases"]):
-        cases = load_cases(paths["cases"])["cases"]
+        cases_data = load_cases(paths["cases"])
+        check_target(cases_data, data, die)
+        cases = cases_data["cases"]
     else:
         warnings.append(
             "test-cases.yaml が見つからないため、latest のケース ID プレフィクスから"
@@ -1319,7 +1409,7 @@ def cmd_summary(args):
         return bucket
 
     levels = {}
-    deprecated_cases = []
+    deprecated_cases = set()
 
     def bucket_for(level):
         key = level if level in LEVEL_ORDER else "unknown"
@@ -1334,7 +1424,7 @@ def cmd_summary(args):
             if cid is None:
                 continue
             if case.get("deprecated") is True:
-                deprecated_cases.append(cid)
+                deprecated_cases.add(cid)
                 continue
             counted_ids.add(cid)
             bucket = bucket_for(case.get("level"))
@@ -1377,7 +1467,10 @@ def cmd_summary(args):
         rid = run.get("run_id")
         counts = {s: 0 for s in status_keys}
         recorded = 0
+        # 過去の実績は保持し、集計では報告書と同様に廃止済みケースを除く。
         for res in results_of_run(data, rid):
+            if res.get("case_id") in deprecated_cases:
+                continue
             recorded += 1
             st = res.get("status")
             if st in counts:
@@ -1390,7 +1483,7 @@ def cmd_summary(args):
                 "status": run.get("status"),
                 "mode": run.get("mode"),
                 "environment": run.get("environment"),
-                "scope_size": len(run_scope(run)),
+                "scope_size": sum(cid not in deprecated_cases for cid in run_scope(run)),
                 "recorded": recorded,
                 "counts": counts,
             }
@@ -1399,7 +1492,7 @@ def cmd_summary(args):
     case_title = {c.get("id"): c.get("title") for c in cases}
     latest_fails = []
     for cid, entry in sorted(data["latest"].items()):
-        if not isinstance(entry, dict) or entry.get("status") != "fail":
+        if cid in deprecated_cases or not isinstance(entry, dict) or entry.get("status") != "fail":
             continue
         res = next(
             (
@@ -1489,19 +1582,14 @@ def cmd_annotate(args):
     case_id = (args.case_id or "").strip() or None
     run_id = (args.run_id or "").strip() or None
 
-    # case_id の実在検証（不在は警告のみで追記は許可: 柔軟性優先）
-    if case_id is not None:
-        if os.path.isfile(paths["cases"]):
-            case_ids = {c.get("id") for c in load_cases(paths["cases"])["cases"]}
-            if case_id not in case_ids:
-                warn(
-                    f"--case-id が test-cases.yaml に存在しません（注釈は追記します）: {case_id}"
-                )
-        else:
-            warn(f"test-cases.yaml が見つからないため --case-id の照合を省略しました: {paths['cases']}")
-
     with ResultsLock(paths["results"]):
         data = load_results(paths["results"])
+        definitions = checked_definitions(paths, data)
+        if case_id is not None:
+            if definitions is None:
+                warn(f"test-cases.yaml が見つからないため --case-id の照合を省略しました: {paths['cases']}")
+            elif case_id not in {c.get("id") for c in definitions["cases"]}:
+                warn(f"--case-id が test-cases.yaml に存在しません（注釈は追記します）: {case_id}")
         if run_id is not None and find_run(data, run_id) is None:
             warn(f"--run-id が runs に存在しません（注釈は追記します）: {run_id}")
         annotations = data.get("annotations")
@@ -1560,7 +1648,7 @@ def build_parser():
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_common(sp):
-        sp.add_argument("--base", required=True, help="基準ディレクトリ（.claude/.local/plugins/deep-test）")
+        sp.add_argument("--base", required=True, help="対象タスク内の基準ディレクトリ（target-slug の親）")
         sp.add_argument("--target", required=True, help="target-slug（kebab-case）")
 
     sp = sub.add_parser("init", help="{base}/{target}/ の初期化（test-results.yaml 骨格生成）")

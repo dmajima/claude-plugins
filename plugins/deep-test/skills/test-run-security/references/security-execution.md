@@ -1,7 +1,7 @@
 # セキュリティ動的チェック手順（test-run-security 固有）
 
 `test-run-security` が OWASP 観点の動的チェックを実行する際の固有手順。
-実行共通規範・エビデンス要件・データ配置・severity 判定・機微情報マスキング・中間結果フォーマットは重複記載せず、`${CLAUDE_PLUGIN_ROOT}/references/` の各 SSOT を参照する（本ファイルは観点別チェックの実務と操作境界のみを扱う）。
+実行共通規範・エビデンス要件・データ配置・severity 判定・機微情報マスキング・中間結果フォーマットは重複記載せず、`${PACKAGE_DIR}/references/` の各 SSOT を参照する（本ファイルは観点別チェックの実務と操作境界のみを扱う）。
 
 ---
 
@@ -24,9 +24,9 @@
 | 実データの改変・削除・作成を伴う攻撃 | 破壊的操作。環境汚染・データ破壊のリスク |
 | DoS・総当たり（ブルートフォース）・大量リクエスト | 可用性への破壊的影響 |
 | 権限昇格の**実行**（他者データの実際の窃取・改変） | 到達可否の確認に留め、実害を発生させない |
-| エクスプロイトの実証・攻撃連鎖 | ペネトレーションテストの領域（対象外。`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 8 章） |
+| エクスプロイトの実証・攻撃連鎖 | ペネトレーションテストの領域（対象外。`${PACKAGE_DIR}/references/test-levels.md` 8 章） |
 | 承認済みケースに記載のない対象・操作 | 所有者の合意範囲外 |
-| 本番環境への実行 | 既定で禁止（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 環境安全） |
+| 本番環境への実行 | 既定で禁止（`${PACKAGE_DIR}/references/execution-policy.md` 環境安全） |
 
 - 禁止操作に該当する検証は**実施せず**、その旨を actual / reason に記録する（「未確認: 破壊的検証のため実施せず」等）
 - 判断に迷う操作は実行せず、ケースの承認範囲を確認する（範囲外なら skipped + reason）
@@ -35,7 +35,7 @@
 
 1. 対象が**テスト環境**であることを確認する（本番 URL なら実行しない。test-levels.md 4.8 入口基準）
 2. 実行対象が承認済みケースの範囲内であることを確認する
-3. Playwright MCP のロード状態を初回ブラウザ操作前に確認する。未ロードなら Playwright を要する観点のケースを `skipped` + reason（MCP 未ロード）で返す（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 条件付き動的検証）。ヘッダ確認のみ `curl` で完結するケースは Bash で継続してよい
+3. 本人の実行許可と MCP ゲート通過を確認する。run 中は Playwright MCP のロード状態を初回ブラウザ操作前に確認する。利用できなくなっていれば MCP が必要な未実行ケースを `skipped` + reason（MCP 未ロード）で返す（`${PACKAGE_DIR}/references/execution-policy.md` 条件付き動的検証）。承認範囲内の HTTP ヘッダ確認だけで完結する `automation: api` は、利用可能な `curl` または同等の許可済み HTTP クライアントで継続できる。`executed_by: api` として実際に使った手段を `actual` に記し、機微情報を除いて保存する
 
 ## 2. 観点別チェック手順
 
@@ -107,8 +107,8 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 
 ## 3. 判定と severity
 
-- 検出した欠陥は `status: fail` とし、`defect.extras.owasp_category` に該当カテゴリを記録する（フィールド定義は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 4 章）
-- severity は**悪用可能性と影響範囲**で判定する。判定基準の SSOT は `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.2（OWASP 対応表。本ファイルに複製しない）
+- 検出した欠陥は `status: fail` とし、`defect.extras.owasp_category` に該当カテゴリを記録する（フィールド定義は `${PACKAGE_DIR}/references/yaml-schema-results.md` 4 章）
+- severity は**悪用可能性と影響範囲**で判定する。判定基準の SSOT は `${PACKAGE_DIR}/references/severity-policy.md` 4.2（OWASP 対応表。本ファイルに複製しない）
 - 悪用の成立（実際に権限外データへ到達できた等）を確認できた場合は 1 段階の引き上げを検討し、理由を defect に記録する（severity-policy.md 4.2）
 - 対象外領域（ペネトレーションテスト・SCA・SAST）は「未確認」として扱い「問題なし」と結論しない（test-levels.md 8 章。報告書側の未確認事項記載は report-format.md）
 
@@ -120,12 +120,12 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 | スクリーンショット | 未認証到達画面・エラー画面・反射結果等 |
 | コンソールログ | XSS 検知時等の `browser_console_messages` テキスト |
 
-- すべてステップ実行直後に `evidence/{run_id}/{case_id}/` へ move する（`${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 5 章）
+- すべてステップ実行直後に `evidence/{run_id}/{case_id}/` へ move する（`${PACKAGE_DIR}/references/data-locations.md` 5 章）
 - テキスト系エビデンスは**保存前に**機微情報を置換する（5 章）
 
 ## 5. 機微情報マスキング手順（本スキルは特に高頻度）
 
-セキュリティテストのエビデンスは認証情報・トークン・セッション ID・個人情報を含む頻度が高い。マスク形式・対象・タイミングの SSOT は `${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 5 章。本スキルでの適用手順:
+セキュリティテストのエビデンスは認証情報・トークン・セッション ID・個人情報を含む頻度が高い。マスク形式・対象・タイミングの SSOT は `${PACKAGE_DIR}/references/evidence-policy.md` 5 章。本スキルでの適用手順:
 
 | タイミング | 手順 |
 |-----------|------|
@@ -148,7 +148,7 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 [ ] エビデンスの機微情報をマスク済み（テキストは保存前に置換）
 [ ] actual / reason / defect に機微情報の生値を書いていない
 [ ] fail に defect 3 点セット（reproduction_steps / test_data / evidence）を収集している
-[ ] scope の全ケースに 1 エントリを返している（skipped/blocked も reason 付き）
+[ ] 探索開始時の「中止」を除き、scope の全ケースに 1 エントリを返している（skipped/blocked は reason 付き）
 [ ] executed_by / evidence を各エントリに埋めている
 [ ] test-results.yaml を直接編集していない（返却のみ）
 ```
@@ -160,7 +160,7 @@ curl -sk -I "https://localhost:5001/" | grep -iE '^(content-security-policy|x-fr
 ### 7.1 前提（実走のみ・テストコードは生成しない）
 
 - `fixtures.yaml`（`{base}/{target-slug}/fixtures.yaml`）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts` / フィクスチャ）が既に存在すること。これらの**生成は test-fixture（Phase 1.6）の責務**であり、本スキルは**実走のみ**を行い SUT テストコードを生成・改変しない
-- 認証状態別の検証には fixtures.yaml の**認証フィクスチャ（`type: auth`・storageState）**を用いる（規約は `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` 3.1）
+- 認証状態別の検証には fixtures.yaml の**認証フィクスチャ（`type: auth`・storageState）**を用いる（規約は `${PACKAGE_DIR}/references/playwright-test.md` 3.1）
 
 ### 7.2 認証フィクスチャ（storageState）を用いた認証済み / 未認証の切替テスト
 
@@ -191,12 +191,13 @@ cd "<SUT の project= ルート>" && npx playwright test tests/<対象>.spec.ts 
 | 未認証で保護リソースに到達等の欠陥を検出 | `fail`（`extras.owasp_category` を記録・severity は severity-policy.md 4.2・JUnit / トレースから 3 点セットを組み立てる） |
 | 設定エラー等でテスト自体が実行されなかった | `blocked` + reason |
 
-- エビデンス: stdout / stderr ログ・JUnit XML・HTML レポート・失敗時トレース / スクリーンショットを `evidence/{run_id}/{case_id}/` へ保存する（テストランナー実行時のエビデンス収集は `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）。保存前に storageState 値・トークン・Set-Cookie 等の機微情報をマスクする（5 章）
+- エビデンス: stdout / stderr ログ・JUnit XML・HTML レポート・失敗時トレース / スクリーンショットを `evidence/{run_id}/{case_id}/` へ保存する（テストランナー実行時のエビデンス収集は `${PACKAGE_DIR}/references/execution-policy.md` 7 章に準ずる。命名例: `80_playwright-stdout.txt` / `81_junit.xml`）。保存前に storageState 値・トークン・Set-Cookie 等の機微情報をマスクする（5 章）
+- 前提不足で実走しないときも、必須の `executed_by` は選択した経路 `playwright-test` を示す。`status: skipped` と具体的な `reason` を併記し、実行・合格件数には含めない。
 - `executed_by` は `playwright-test` を記録する（`playwright-mcp` と混同しない）
 
 ### 7.4 SKIPPED 規範（実行手段不在時・偽装禁止）
 
-- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml`（認証フィクスチャ）/ SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
+- Playwright 本体・テストランナー（`npx playwright test`）が未導入、または `fixtures.yaml`（認証フィクスチャ）/ SUT テストコードが不在の場合は、実行を偽装せず当該ケースを `skipped` + reason で返す（`${PACKAGE_DIR}/references/execution-policy.md` 2 章・`playwright-test.md`）。「未実施」を「問題なし」と書かない
 - 対象外領域（ペネトレーションテスト・SCA・SAST）を playwright-test 経路の pass で「問題なし」と結論しないのは MCP 経路と同じ（3 章・`test-levels.md` 8 章）
 
 ---
@@ -205,11 +206,11 @@ cd "<SUT の project= ルート>" && npx playwright test tests/<対象>.spec.ts 
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` | security の定義・入口/出口基準・スコープ境界（8 章） |
-| `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` | 4.2 セキュリティテストの severity 判定（OWASP 対応表） |
-| `${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` | fail 時 defect 3 点セット・機微情報マスキング（5 章） |
-| `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` | 中間結果返却フォーマット（4 章）・環境安全・条件付き動的検証 |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` | browser_network_requests / browser_handle_dialog・エビデンス出力 |
-| `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` | エビデンス移送（5 章）・パス規約 |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` | results / defect / extras（owasp_category） |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証フィクスチャ storageState）の実行規約（7 章の playwright-test 実走経路） |
+| `${PACKAGE_DIR}/references/test-levels.md` | security の定義・入口/出口基準・スコープ境界（8 章） |
+| `${PACKAGE_DIR}/references/severity-policy.md` | 4.2 セキュリティテストの severity 判定（OWASP 対応表） |
+| `${PACKAGE_DIR}/references/evidence-policy.md` | fail 時 defect 3 点セット・機微情報マスキング（5 章） |
+| `${PACKAGE_DIR}/references/execution-policy.md` | 中間結果返却フォーマット（4 章）・環境安全・条件付き動的検証 |
+| `${PACKAGE_DIR}/references/playwright-mcp.md` | browser_network_requests / browser_handle_dialog・エビデンス出力 |
+| `${PACKAGE_DIR}/references/data-locations.md` | エビデンス移送（5 章）・パス規約 |
+| `${PACKAGE_DIR}/references/yaml-schema-results.md` | results / defect / extras（owasp_category） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証フィクスチャ storageState）の実行規約（7 章の playwright-test 実走経路） |

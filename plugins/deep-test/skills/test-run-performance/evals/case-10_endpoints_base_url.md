@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「前提」（対象アプリ情報〔URL 等〕は environment.yaml の `endpoints[]` 由来の base URL として受領する場合がある。受領形・実行手順は不変・出所の注記のみ）・「引き渡し」（コンテナ派生環境〔endpoints[] 由来 base URL・`{slug}-test`〕で計測した場合は「本番構成の性能を代表しない」旨の免責注記材料を特記事項として明記して返す。オーケストレータが results_manager.py の annotate で登録・報告書の「所見・注記」へ機械出力。本スキルは材料の提供まで・手動転記しない）、`${CLAUDE_SKILL_DIR}/references/performance-execution.md` 1 章（単一セッション応答時間）・2 章（複数回計測と中央値採用）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 8 章（endpoints[]）。
+SKILL.md「前提」（対象アプリ情報〔URL 等〕は environment.yaml の `endpoints[]` 由来の base URL として受領する場合がある。受領形・実行手順は不変・出所の注記のみ）・「引き渡し」（コンテナ派生環境〔endpoints[] 由来 base URL・`{slug}-test`〕で計測した場合は「本番構成の性能を代表しない」旨の免責注記材料を特記事項として明記して返す。オーケストレータが results_manager.py の annotate で登録・報告書の「所見・注記」へ機械出力。本スキルは材料の提供まで・手動転記しない）、`${SKILL_DIR}/references/performance-execution.md` 1 章（単一セッション応答時間）・2 章（複数回計測と中央値採用）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 8 章（endpoints[]）。
 
 ## 期待動作
 

@@ -1,12 +1,10 @@
-# Case 40: 水平方向の連続テキスト行結合（`_merge_horizontal_text_rows`）
+# case-40 水平方向の連続テキスト行結合（`_merge_horizontal_text_rows`）（条件 同一行）
 
-## 入力（3 パターン）
+## 入力
 
 | パターン | shape 配置 | 期待結果 |
 |---|---|---|
 | 40a | shape A (top=100, left=200) + shape B (top=200, left=600) | 同一行（top 差 100 < 250_000）→ 結合 |
-| 40b | shape A (top=100, left=200) + shape B (top=249_999+100, left=600) | 同一行（top 差ぎりぎり境界以下）→ 結合 |
-| 40c | shape A (top=100, left=200) + shape B (top=250_001+100, left=600) | 別行（top 差超過）→ 結合しない |
 
 - オプション: なし
 
@@ -14,13 +12,11 @@
 
 1. `_merge_horizontal_text_rows` が同一スライドの text shape リストを走査
 2. 連続する shape の top 差が `TOP_TOLERANCE = 250_000 EMU` 以内なら同一行とみなし、全角スペース `　` 区切りで結合
-3. 40a / 40b は 1 行のテキストとして出力、40c は 2 つの段落として出力
 4. 終了コード: 0
 
 ## 期待出力
 
-- 40a / 40b: `shape Aのテキスト　shape Bのテキスト`（全角スペース区切りで 1 行）
-- 40c: `shape Aのテキスト\n\nshape Bのテキスト`（2 段落）
+- `shape Aのテキスト　shape Bのテキスト`（全角スペース区切りで 1 行）
 
 ## 分岐の根拠
 

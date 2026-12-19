@@ -2,9 +2,13 @@
 
 構造化議事録データ（minutes.json）を python-docx で Word ファイルに変換するスキル。
 
+Claude Code では `/meeting-minutes:docx-renderer`、Codex では `$meeting-minutes:docx-renderer` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-本ファイルは人間向けリファレンスであり、Claude の動作では使用されない。
+本ファイルは人間向けリファレンスであり、スキルの動作では使用されない。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 使い方
 
@@ -34,10 +38,12 @@ docx-renderer/
 ├── assets/
 │   └── template/
 │       └── minutes-template.docx  # Word テンプレート
-├── references/
-│   └── procedures.md              # 生成手順
-└── scripts/
-    └── output/
-        ├── generate_docx.py       # docx 生成スクリプト
-        └── create_template.py     # テンプレート作成スクリプト
+├── evals/                      # 動作例
+└── references/
+    ├── procedures.md           # 生成手順
+    ├── setup.md                # 実行環境
+    └── scripts/
+        └── output/
+            ├── generate_docx.py       # docx 生成スクリプト
+            └── create_template.py     # テンプレート作成スクリプト
 ```

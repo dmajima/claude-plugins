@@ -2,9 +2,9 @@
 # meeting-minutes プラグイン: generate_docx.py を Bash 経由で起動するラッパー
 #
 #
-# Bash ツール経由なら Windows + python-docx の Start-Process ハング事象は
+# Bash 経由なら Windows + python-docx の Start-Process ハング事象は
 # 再現しないため、PowerShell 版のような Start-Job 二段構成は不要。
-# 詳細: ~/.claude/rules/tools/python-subprocess-hang-windows.md
+# 実行環境と作業フォルダはプラグインの references/work.md を参照。
 #
 # 使い方:
 #   bash run_docx_via_job.sh -PythonExe <py> -ScriptPath <script> -InputJson <json> -OutputDocx <docx> [-TemplatePath <tpl>] [-TimeoutSec <sec>]

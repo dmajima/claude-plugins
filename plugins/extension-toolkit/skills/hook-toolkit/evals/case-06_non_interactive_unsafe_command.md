@@ -26,7 +26,7 @@
 
 ### Phase 2: エラー終了（対話なし）
 
-非対話モードでは `AskUserQuestion` による修正提案フローが成立しないため、即時エラー終了:
+非対話モードでは `質問機能または会話` による修正提案フローが成立しないため、即時エラー終了:
 
 ```text
 [hook-toolkit] Error: Unsafe command pattern detected (non-interactive mode).
@@ -34,9 +34,9 @@
 Detected: ローカル絶対パスのハードコード（C:\Users\me\scripts\log.bat）
 
 Non-interactive mode does not support interactive remediation. Either:
-1. Use ${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/log-tool-use.sh (recommended for plugin-bundled scripts, PowerShell unified per shell-preference.md)
+1. Use ${PACKAGE_DIR}/references/scripts/hooks/log-tool-use.sh (recommended for plugin-bundled scripts, PowerShell unified per shell-preference.md)
 2. Use ${HOME}/.claude/scripts/log-tool-use.sh (assumes the path exists in user environment)
-3. Run in interactive mode for AskUserQuestion-based remediation flow
+3. Run in interactive mode for 質問機能または会話-based remediation flow
 
 References: ../../references/policies/path-portability.md
 ```
@@ -63,7 +63,7 @@ References: ../../references/policies/path-portability.md
 ## 分岐の根拠
 
 `--non-interactive` + 危険パターン検出（パスポータビリティ NG / コマンド置換 / eval 等）→ fail-closed。
-case-05（対話モード + 危険コマンド）の AskUserQuestion 修正提案フローと対称な同値分割の対称ペア。
+case-05（対話モード + 危険コマンド）の 質問機能または会話 修正提案フローと対称な同値分割の対称ペア。
 hook の command フィールドは利用者環境で実行されるため、危険パターン混入のリスクは特に高く、非対話モードでも検出を緩めない。
 
 ## 関連ケース

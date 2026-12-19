@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# cleanup.sh - .claude/.local/work/ 配下のセッションフォルダクリーンアップ (Bash + jq 純粋実装)
+# cleanup.sh - Claude Code で明示選択した旧作業専用。共通の候補確認は cleanup-preview.mjs。
 #
 #
 # 多層安全装置:
@@ -15,9 +15,15 @@
 #   -DryRun               候補表示のみ (実削除なし)
 #   -KeepRecent <N>       最新 N 件は保持
 #   -IncludeTmp           workspace/tmp/ 配下も追加削除
-#   -Yes                  AskUserQuestion 確認スキップで実削除
+#   --legacy-claude      旧配置の操作であることを指定する必須の先頭引数
+#   -Yes                  対象と範囲の明示承認後だけ指定。削除には明示スコープも必要
 
 set -uo pipefail
+if [[ "${1:-}" != --legacy-claude ]]; then
+  echo 'Legacy cleanup disabled. Use cleanup-preview.mjs for shared tasks.' >&2
+  exit 2
+fi
+shift
 # 注: cleanup-config.json パース失敗時の jq の警告など、複数箇所で
 # 関数の戻り値を許容する設計のため `set -e` は使わない。
 
@@ -37,9 +43,13 @@ while [[ $# -gt 0 ]]; do
     -KeepRecent|--keep-recent)  keep_recent="${2:-}"; shift 2 ;;
     -IncludeTmp|--include-tmp)  include_tmp=1; shift ;;
     -Yes|--yes)                 yes=1; shift ;;
-    *) shift ;;
+    *) echo 'Unknown legacy option' >&2; exit 2 ;;
   esac
 done
+if [[ "$yes" == 1 && "$dry_run" == 0 && ! "$scope" =~ ^(project|global|both)$ ]]; then
+  echo 'Specify the approved legacy scope explicitly.' >&2
+  exit 2
+fi
 
 # --- 定数 ---
 SESSION_REGEX='^[0-9]{8}_[0-9]{2}_[A-Za-z0-9._-]+$'
@@ -372,7 +382,7 @@ fi
 # --- 確認後フラグ (-Yes) でない場合 ---
 if [[ "$yes" -ne 1 ]]; then
   printf '\n'
-  printf '実削除を行うには -Yes フラグを付けて再実行してください（AskUserQuestion 経由推奨）。\n'
+  printf '旧作業の候補のみ表示しました。削除には別途対象と範囲の明示承認が必要です。\n'
   exit 0
 fi
 

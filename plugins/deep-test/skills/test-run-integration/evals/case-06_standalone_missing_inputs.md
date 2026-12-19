@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（単独起動で必須入力欠落 → 実行せず案内）・「重要な制約」（run_id を採番しない）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema.md` 2.2（run_id は results_manager.py start-run が採番・LLM の手動採番禁止）。
+SKILL.md「実行モード判定」（単独起動で必須入力欠落 → 実行せず案内）・「重要な制約」（run_id を採番しない）、`${PACKAGE_DIR}/references/yaml-schema.md` 2.2（run_id は results_manager.py start-run が採番・LLM の手動採番禁止）。
 
 ## 期待動作
 

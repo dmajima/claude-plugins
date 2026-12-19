@@ -87,7 +87,7 @@ skills/skill-toolkit/evals/
 ├── case-02_new_skill_non_interactive.md  # 新規作成・非対話モード
 ├── case-03_existing_skill_update.md      # 既存スキル更新
 ├── case-04_with_python_setup.md          # Python venv セット付き
-└── case-05_dependent_external_skill.md   # example-skills/document-skills 連携
+└── case-05_external_dependency.md       # 外部スキルの任意参照と未導入時の続行
 ```
 
 ## 6. README.md（evals 配下）
@@ -124,7 +124,7 @@ skills/skill-toolkit/evals/
 
 ## 9. 仕様書としての位置づけ
 
-`evals/` は **仕様書としての期待動作の記述** が第一義。自動テスト化（節 10）はあくまでオプトインの補強であり、機械的に検証可能な範囲（標準出力 / 終了コード / 副作用なし）に限定される。AskUserQuestion 実発火 / UI 出力 / インタラクティブ承認 等は機械検証の射程外のため、人間レビューを引き続き必須とする（A-1 のデモ承認フローと相補的）。
+`evals/` は **仕様書としての期待動作の記述** が第一義。自動テスト化（節 10）はあくまでオプトインの補強であり、機械的に検証可能な範囲（標準出力 / 終了コード / 副作用なし）に限定される。質問機能 実発火 / UI 出力 / インタラクティブ承認 等は機械検証の射程外のため、人間レビューを引き続き必須とする（A-1 のデモ承認フローと相補的）。
 
 実行可能テストが必要な場合（多言語連携・複雑な前提環境）は `tests/` を別途用意し、`scripts/` 配下に実行スクリプトを置く。
 
@@ -164,15 +164,10 @@ env:                              # 任意。実行時に追加する環境変�
 
 ### 10.3 起動方法
 
+環境の作成・保持と PY の決定は [機械検査手順](../../skills/extension-review/references/automated-checks.md) に従う。承認済みの評価対象のみを指定する。
+
 ```bash
-# venv 経由（推奨）
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh" "<workspace>"
-& "<workspace>/.venv/Scripts/python.exe" \
-  "$CLAUDE_PLUGIN_ROOT/references/scripts/evals/run_evals.py" \
-  --target plugins/maintenance/skills/cleanup-workspace/evals \
-  --output .claude/.local/work/{session}/evals-result.json \
-  --scope-root . \
-  --parallel 4
+"$PY" "$PLUGIN_DIR/references/scripts/evals/run_evals.py" --target plugins/maintenance/skills/cleanup-workspace/evals --output "$WORK/evals-result.json" --scope-root . --parallel 4
 ```
 ### 10.4 出力 JSON 構造
 
@@ -206,4 +201,4 @@ bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh" "<workspace>"
 
 ### 10.6 自動実行と人間レビューの併用
 
-機械検証で網羅できない観点（AskUserQuestion 実発火 UX / 視覚的フォーマット / ファイル副作用の妥当性）は **A-1 のデモ承認フロー** で人間レビューを継続する。`run_evals.py` の合格は A-1 の承認を代替しない（相補的な関係）。
+機械検証で網羅できない観点（質問機能 実発火 UX / 視覚的フォーマット / ファイル副作用の妥当性）は **A-1 のデモ承認フロー** で人間レビューを継続する。`run_evals.py` の合格は A-1 の承認を代替しない（相補的な関係）。

@@ -1,6 +1,6 @@
 # SQL レビュー観点プロファイル
 
-SQL コード（DDL / DML / マイグレーション）の変更差分をレビューする際の言語固有観点。SQL には単一のデファクトスタンダード規約が存在しないため、プロジェクト内の既存書式・命名が存在する場合は必ずそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。主担当は【担当: dba】。
+SQL コード（DDL / DML / マイグレーション）の変更差分をレビューする際の言語固有観点。SQL には単一のデファクトスタンダード規約が存在しないため、プロジェクト内の既存書式・命名が存在する場合は必ずそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。主担当は【担当: dba】。
 
 ## 1. 識別
 
@@ -22,7 +22,7 @@ SQL コード（DDL / DML / マイグレーション）の変更差分をレビ�
 
 - 各 DBMS 公式リファレンスのコーディング例（MySQL Reference Manual / Microsoft Learn T-SQL / PostgreSQL Documentation）
 - SQLFluff 等のスタイルガイド（`.sqlfluff` があればそれを一次情報源とする）
-- ORM の命名・DDL 規約（ORM がスキーマを生成する場合は `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` が一次情報源）
+- ORM の命名・DDL 規約（ORM がスキーマを生成する場合は `${PACKAGE_DIR}/references/frameworks/orm.md` が一次情報源）
 
 ## 3. レビュー観点
 
@@ -103,10 +103,10 @@ EXEC sys.sp_executesql @sql, N'@name NVARCHAR(100)', @name = @name;
 
 | 検出条件 | プロファイル |
 |---------|-------------|
-| Prisma（`schema.prisma` / Prisma Migrate） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` |
-| EF Core（`Migrations/*.cs` / `DbContext` / `Microsoft.EntityFrameworkCore.*`） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` |
-| SQLAlchemy / Alembic（`alembic/versions/`） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` |
-| Eloquent（Laravel `database/migrations/`） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` |
+| Prisma（`schema.prisma` / Prisma Migrate） | `${PACKAGE_DIR}/references/frameworks/orm.md` |
+| EF Core（`Migrations/*.cs` / `DbContext` / `Microsoft.EntityFrameworkCore.*`） | `${PACKAGE_DIR}/references/frameworks/orm.md` |
+| SQLAlchemy / Alembic（`alembic/versions/`） | `${PACKAGE_DIR}/references/frameworks/orm.md` |
+| Eloquent（Laravel `database/migrations/`） | `${PACKAGE_DIR}/references/frameworks/orm.md` |
 
 ORM がスキーマ・マイグレーション・クエリを生成する場合、命名・DDL・N+1 対策はそちらが一次情報源となる。ORM 経由でも生 SQL（raw query）を書く箇所はパラメータ化を確認する。
 

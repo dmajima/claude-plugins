@@ -49,14 +49,14 @@ git checkout {tag-or-branch}
 
 ## 自動更新の有効化（推奨）
 
-`~/.claude/settings.json` の `extraKnownMarketplaces` で `autoUpdate: true` を設定すると、Claude Code セッション起動時にマーケットプレイス + インストール済みプラグインが自動更新されます。
+`<Claude設定>/settings.json` の `extraKnownMarketplaces` で `autoUpdate: true` を設定すると、Claude Code セッション起動時にマーケットプレイス + インストール済みプラグインが自動更新されます。
 
 ```json
 {
   "extraKnownMarketplaces": {
     "{marketplace-name}": {
       "source": {
-        "type": "github",
+        "source": "github",
         "repo": "{owner}/{repo}"
       },
       "autoUpdate": true
@@ -65,19 +65,19 @@ git checkout {tag-or-branch}
 }
 ```
 
-ローカル複製で登録した場合は `source.type` を `"path"` 等に置換してください（環境に応じた設定は Claude Code のドキュメントを参照）。
+ローカル複製を使う場合は `"source": { "source": "directory", "path": "<複製先の絶対パス>" }` を指定し、複製先の更新を別途行います。[Claude Code の設定形式](https://code.claude.com/docs/en/plugins/marketplace-reference)も確認してください。
 
 `autoUpdate: false` の場合は `/plugin update` を手動実行することで最新化できます。
 
 ## 依存マーケットプレイス
 
-`marketplace.json` の `allowCrossMarketplaceDependenciesOn` で別マーケットプレイスのプラグインを依存として宣言可能にしている場合のみ本セクションを記載します。空配列の場合は本セクションごと削除してください。
+Claude Code の必須依存を `.claude-plugin/marketplace.json` の `allowCrossMarketplaceDependenciesOn` で許可している場合のみ本節を記載します。未指定・空配列・任意参照のみの場合は節ごと削除します。
 
 | 依存マーケットプレイス | 用途 | 利用プラグイン | 個別追加（自動解決不可時） |
 |------------------|-----|------------|----------------------|
 | `{dependency-marketplace}` | {用途} | {依存を宣言しているプラグイン} | `/plugin marketplace add {dependency-url}` |
 
-依存マーケットプレイスは `allowCrossMarketplaceDependenciesOn` で許可していれば自動解決されます。許可されていない / ネットワーク制約がある環境では、利用者が手動で依存マーケットプレイスを追加してください。
+別のマーケットプレイスへの依存がある場合は、その名前を `allowCrossMarketplaceDependenciesOn` で許可し、利用者が先に上記の追加コマンドで依存先を登録します。未登録やネットワーク制約で取得できない場合は未導入として案内します。
 
 ## プラグイン追加手順（メンテナ向け）
 

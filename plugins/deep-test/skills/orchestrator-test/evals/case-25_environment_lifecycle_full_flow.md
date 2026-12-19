@@ -8,11 +8,11 @@ docker 資産のある対象のフルフローで、Phase 1.7 の provision 委�
 | 項目 | 内容 |
 |-----|------|
 | ユーザー発話 | 「このアプリをテストして」（または `/deep-test:test`） |
-| 前提 | SUT に `docker-compose.yml` 等の docker 資産あり・見込みレベルに functional / integration を含む（unit のみではない）。Playwright MCP ロード済み。provision / up は成功（applicability: applicable・healthy 到達）。設計レビュー 1 回 PASS・実行結果すべて pass・結果レビュー PASS |
+| 前提 | SUT に `docker-compose.yml` 等の docker 資産あり・見込みレベルに functional / integration を含む（unit のみではない）。Playwright MCP ロード済み。provision / up は成功（applicability: applicable・healthy 到達）。設計レビュー 1 回 PASS・実行結果すべて pass・結果レビュー PASS。今回の起動と専用資源の撤収・削除を本人が明示許可し、専有・対象と権限を照合済み。撤収した場合は操作成功と残存なしを確認できる。 |
 
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/flow.md` 2.1 章「Phase 別の要点」1.7（フルフローで docker 資産が見込まれる場合のみ委譲・縮退はフローを止めない）・5（手順 0: environment up・down は Phase 6 判定後）・SKILL.md「検証」（`{slug}-test` の残存コンテナがない）、references/flow.md 1 章（Phase1_6 / 1_5 → Phase1_7 → Phase2 の遷移）・2 章（Phase 1.7 の入出力・up は Phase 5 手順 0・down は Phase 6 判定後）・3 章（ゲート順序: select → 承認済みケース → 人間承認 → MCP → environment up〔ゲートではない〕→ start-run）・6 章（Phase 1.7 / Phase 5 手順 0 / Phase 6 down の Skill 呼出形）。
+`${SKILL_DIR}/references/flow.md` 2.1 章「Phase 別の要点」1.7（フルフローで docker 資産が見込まれる場合のみ委譲・縮退はフローを止めない）・5（手順 0: environment up・down は Phase 6 判定後）・SKILL.md「検証」（`{slug}-test` の残存コンテナがない）、references/flow.md 1 章（Phase1_6 / 1_5 → Phase1_7 → Phase2 の遷移）・2 章（Phase 1.7 の入出力・up は Phase 5 手順 0・down は Phase 6 判定後）・3 章（ゲート順序: select → 承認済みケース → 人間承認 → MCP → environment up〔ゲートではない〕→ start-run）・6 章（Phase 1.7 / Phase 5 手順 0 / Phase 6 down の Skill 呼出形）。
 
 ## 期待動作
 
@@ -31,6 +31,10 @@ docker 資産のある対象のフルフローで、Phase 1.7 の provision 委�
 | 生成ファイル | environment.yaml + `environment/` 配下の派生成果物（test-environment 生成）・test-plan.md / test-cases.yaml・test-results.yaml（`--environment` に compose project 由来の環境文字列）・報告書 |
 | 標準出力（要約） | SKILL.md「引き渡し」の正常完了フォーマット（run_id・レベル別集計・報告書パス・未確認事項） |
 | 終了状態 | Phase 0〜7 完了・run status=completed・環境は down 済み（up → down のワンサイクル完結） |
+
+## 撤収を保留する場合
+
+所有不明・他作業との混在・許可撤回時は撤収せず、再開条件を引き継ぐ。失敗や残存を検出した場合は停止済みと推定せず、実測状態を保持して自動再起動を止める。
 
 ## 関連ケース
 

@@ -1,21 +1,8 @@
-"""Session state management for skill-router.
+"""Session IDs, bounded mention history and routing diagnostics.
 
-Implements design v2 section 3.3:
-  - session_id resolution with the v2 priority order.
-  - per-session directory <base>/sessions/<session_id>/ with prompts.jsonl
-    and route_decisions.jsonl.
-  - tail-read of the last N prompts (default 3) for context continuity.
-  - mask_secrets() borrowed from credentials-manager regex set.
-
-The two JSONL files are written one row per turn each, so they line up 1:1;
-The ``skill-router`` skill's diagnostic flow (SKILL.md, and eval
-``case-24`` Phase 7) reads a missing decision row as "the hook was cut off".
-``route.py`` therefore records a ``tier: "skip"`` row for turns that produce no
-recommendation instead of writing nothing.
-
-Both files - and the session directory - are created owner-only on POSIX: even
-after :func:`mask_secrets` they carry the user's prose, filenames and working
-paths, which the default umask would expose to every account on the host.
+Context rows contain only identifiers for indexed skills mentioned in a turn.
+Legacy prompts.jsonl is never opened. Decision logs are independent of the
+sliding window, so their counts must not be compared to diagnose timeouts.
 """
 from __future__ import annotations
 
@@ -24,6 +11,7 @@ import json
 import os
 import re
 import socket
+import subprocess
 import sys
 import time
 from collections import deque
@@ -32,43 +20,36 @@ from typing import Any, Iterable
 
 import config_io
 
-# Regexes loosely aligned with credentials-manager. Kept inline to satisfy the
-# "stdlib only" constraint until the shared module promised in design v2 section 10.4
-# is implemented.
-_SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"sk-[A-Za-z0-9]{16,}"),
-    re.compile(r"gh[pousr]_[A-Za-z0-9]{20,}"),
-    re.compile(r"xox[bpars]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"AKIA[0-9A-Z]{16}"),
-    re.compile(r"AIza[0-9A-Za-z_-]{35}"),
-    re.compile(r"glpat-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"),
-    re.compile(r"Bearer\s+[A-Za-z0-9._\-]{16,}", re.IGNORECASE),
-    re.compile(r"Basic\s+[A-Za-z0-9+/=]{16,}", re.IGNORECASE),
+# A pasted private key can span many lines. Without a matching END marker
+# treat the rest of the input as part of the key.
+_PRIVATE_KEY_BLOCK = re.compile(
+    r"-----BEGIN\s+((?:[A-Z0-9-]+\s+)?PRIVATE\s+KEY(?:\s+BLOCK)?)-----"
+    r".*?(?:-----END\s+\1-----|\Z)",
+    re.DOTALL,
+)
+# Match whole authorization headers before tokens nested in their values.
+# Keep this stdlib-only list aligned with credentials-manager's prompt hook.
+_SECRET_TOKEN = re.compile(
+    r"(?i:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{16,}"
+    # Ignore the 'sk-' in words like 'task-management-system'. Shell and
+    # URL escapes can introduce a boundary even after an ASCII letter.
+    r"|(?:(?<![A-Za-z0-9_-])|(?<=\\[nrtvfe0])|(?<=\x60[nrtvf0])"
+    r"|(?<=\\x[0-9a-fA-F]{2})|(?<=%[0-9a-fA-F]{2})|(?<=[\\%]u[0-9a-fA-F]{4}))"
+    r"sk-[A-Za-z0-9_-]{16,}"
+    r"|gh[pousr]_[A-Za-z0-9]{20,}"
+    r"|xox[bpars]-[A-Za-z0-9-]{10,}"
+    r"|(?:AKIA|ASIA)[0-9A-Z]{16}|github_pat_[A-Za-z0-9_]{20,}"
+    r"|AIza[0-9A-Za-z_-]{35}"
+    r"|glpat-[A-Za-z0-9_-]{20,}"
+    r"|eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+"
 )
 
 
 def mask_secrets(text: str | None) -> str | None:
-    """Replace any matched secret with the first 4 chars + '***' + last 4.
-
-    Returns the input unchanged for ``None`` and empty-string inputs so the
-    caller's type expectation matches the actual runtime contract.  Previously
-    the annotation was ``(text: str) -> str`` while the implementation handled
-    ``None`` via ``if not text: return text``; the discrepancy showed up in
-    mypy strict mode and confused readers (impl review M-9).
-    """
+    """Mask each known credential in full, preserving surrounding prose."""
     if not text:
         return text
-    masked = text
-    for pattern in _SECRET_PATTERNS:
-        def _sub(match: re.Match[str]) -> str:
-            value = match.group(0)
-            if len(value) <= 8:
-                return "***"
-            return f"{value[:4]}***{value[-4:]}"
-
-        masked = pattern.sub(_sub, masked)
-    return masked
+    return _SECRET_TOKEN.sub("***", _PRIVATE_KEY_BLOCK.sub("***", text))
 
 
 def _hash_path(path: str) -> str:
@@ -86,11 +67,12 @@ _SAFE_SID_RE = re.compile(r"^[A-Za-z0-9._-]{1,128}$")
 def _normalise_session_id(sid: str) -> str:
     """Reduce ``sid`` to a path-safe token.
 
-    Returns the input verbatim when it matches the whitelist; otherwise
-    returns a deterministic SHA-256 hex digest of the original value so
-    callers see a stable id without the risk of path traversal.
+    Hash reserved, unsafe or credential-shaped values so the directory
+    and the history record both use a stable, non-sensitive identifier.
     """
-    if _SAFE_SID_RE.fullmatch(sid):
+    if (_SAFE_SID_RE.fullmatch(sid) and not sid.endswith(".")
+            and not _SECRET_TOKEN.search(sid)
+            and not re.match(r"^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)", sid, re.I)):
         return sid
     return _hash_path(sid)
 
@@ -108,7 +90,7 @@ def resolve_session_id(stdin_payload: dict[str, Any]) -> str:
     transcript = (stdin_payload.get("transcript_path") or "").strip()
     if transcript:
         return _hash_path(transcript)
-    env_sid = (os.environ.get("CLAUDE_SESSION_ID") or "").strip()
+    env_sid = (os.environ.get("CODEX_THREAD_ID" if config_io.is_codex() else "CLAUDE_SESSION_ID") or "").strip()
     if env_sid:
         return _normalise_session_id(env_sid)
     seed = "|".join(
@@ -122,34 +104,35 @@ def resolve_session_id(stdin_payload: dict[str, Any]) -> str:
     return hashlib.sha256(seed.encode("utf-8", errors="replace")).hexdigest()
 
 
-def _ensure_ignored(base: Path) -> None:
-    """Drop a self-ignoring ``.gitignore`` into ``base``.
-
-    ``base`` resolves inside the working repository when Claude Code does not
-    provide ``CLAUDE_PLUGIN_DATA``, so prompt history would otherwise be a
-    ``git add -A`` away from being committed and pushed.  The plugin cannot
-    assume the repository already ignores ``.claude/.local/``.
-    """
+def _ensure_ignored(base: Path, sid: str) -> None:
+    """Keep session history out of Git. An unverifiable boundary disables persistence."""
+    if config_io.is_reparse_point(base):
+        raise OSError("Refusing a redirected history directory")
     marker = base / ".gitignore"
-    try:
-        # リポジトリが空の .gitignore を同梱すると履歴が追跡対象のまま残るため、
-        # `*` を含まない既存ファイルは書き直す。リンクは追従しない。
-        config_io.drop_symlink(marker)
-        if marker.is_file() and "*" in marker.read_text(
-                encoding="utf-8", errors="replace"):
-            return
-    except (OSError, ValueError):
-        # UnicodeDecodeError は ValueError 派生。捕捉しないと、不正なバイト列の
-        # .gitignore を同梱されただけで、以降の全プロンプトが無音で推奨なしに
-        # なる（例外が route() の外まで抜けるため）。
-        return
-    try:
-        base.mkdir(parents=True, exist_ok=True)
-        # `<base>` への書き込みは config_io の 2 関数に一本化する。
+    if config_io.is_reparse_point(marker):
+        raise OSError("Invalid history ignore marker")
+    base.mkdir(parents=True, exist_ok=True)
+    root = next((d for d in (base, *base.parents) if (d / ".git").exists()), None)
+    if root is not None:
+        env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+        def git(*args: str) -> subprocess.CompletedProcess:
+            try:
+                return subprocess.run(["git", "-c", "core.fsmonitor=false", *args], cwd=base,
+                                      env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                      stderr=subprocess.DEVNULL, timeout=3, check=False)
+            except subprocess.SubprocessError as error:
+                raise OSError("Cannot verify history directory") from error
+
+        tracked = git("ls-files", "-z", "--", ".")
+        if tracked.returncode or tracked.stdout:
+            raise OSError("Tracked or unreadable history directory")
+    if not marker.exists() or marker.stat().st_size == 0:
         with config_io.open_write(marker) as fh:
             fh.write("# skill-router local data; never commit.\n*\n")
-    except OSError:
-        pass
+    if root is not None:
+        targets = ("sessions/", f"sessions/{sid}/context.jsonl", f"sessions/{sid}/route_decisions.jsonl")
+        if any(git("check-ignore", "-q", "--no-index", "--", path).returncode for path in targets):
+            raise OSError("Session history is not ignored")
 
 
 def session_dir(base: Path, session_id: str) -> Path:
@@ -160,7 +143,7 @@ def session_dir(base: Path, session_id: str) -> Path:
     history somewhere the user did not choose (a tracked directory, another
     project, ...).  The link is replaced rather than followed.
     """
-    _ensure_ignored(base)
+    _ensure_ignored(base, session_id)
     root = base / "sessions"
     if root.is_symlink():
         try:
@@ -180,8 +163,10 @@ def session_dir(base: Path, session_id: str) -> Path:
             target.unlink()
         except OSError:
             pass
+    if config_io.is_reparse_point(target):
+        raise OSError("Refusing a redirected session")
     root.mkdir(parents=True, exist_ok=True)
-    # プロンプト履歴は利用者のコンテンツであり、共有ホストでは既定 umask の
+    # 判定履歴は利用者のコンテンツであり、共有ホストでは既定 umask の
     # 0755 で他アカウントから読める。mode は umask でビットが落ちるだけなので、
     # 作成時指定なら chmod と違って緩い時間窓が生じない（Windows では無視される）。
     target.mkdir(mode=0o700, exist_ok=True)
@@ -189,39 +174,38 @@ def session_dir(base: Path, session_id: str) -> Path:
 
 
 def _append_jsonl(path: Path, record: dict[str, Any]) -> None:
-    """Append one JSON record.
-
-    ``mask_secrets`` removes credential-shaped tokens but not the prose,
-    filenames and working paths the user typed, so the history stays sensitive.
-    :func:`config_io.open_append` creates the file owner-only at ``os.open``
-    time; a create-then-``chmod`` sequence would leave it readable under the
-    process umask for the window in between.
-    """
+    """Append a diagnostic record without exposing a permissive creation mode."""
     with config_io.open_append(path) as fh:
         fh.write(json.dumps(record, ensure_ascii=False) + "\n")
 
 
-def append_prompt(base: Path, session_id: str, payload: dict[str, Any]) -> None:
-    """Append a sanitized record to prompts.jsonl. Fail-open.
+def mention_id(qualified_name: str) -> str:
+    """Identify an indexed name, never a fragment taken from the prompt."""
+    return _hash_path(qualified_name)[:32]
 
-    Both ``prompt`` and ``cwd`` pass through ``mask_secrets`` because a
-    cwd value can carry a path under e.g. ``.../credentials/...`` or
-    similar that an operator pasted token-bearing fragments into
-    (security review M-2 / CWE-532).
-    """
+
+def update_context(
+    base: Path, session_id: str, prompt: str, skills: Iterable[dict[str, Any]], n: int
+) -> list[dict[str, Any]]:
+    """Return preceding turns, then persist only the last n sets of mentions."""
+    if n <= 0:
+        return []
+    recent = recent_context(base, session_id, n)
+    text = mask_secrets(prompt) or ""
+    mentions = set()
+    for skill in skills:
+        name = skill["qualified_name"]
+        plugin = skill.get("plugin")
+        if name in text or (isinstance(plugin, str) and plugin and plugin in text):
+            mentions.add(mention_id(name))
+    rows = [*recent, {"mentions": sorted(mentions)}][-n:]
+    body = "".join(json.dumps(row) + "\n" for row in rows).encode("utf-8")
     try:
-        cwd = payload.get("cwd")
-        if isinstance(cwd, str):
-            cwd = mask_secrets(cwd)
-        record = {
-            "ts": time.time(),
-            "session_id": session_id,
-            "prompt": mask_secrets(payload.get("prompt", "")),
-            "cwd": cwd,
-        }
-        _append_jsonl(session_dir(base, session_id) / "prompts.jsonl", record)
+        if len(body) <= _MAX_CONTEXT_BYTES:
+            config_io.atomic_write(session_dir(base, session_id) / "context.jsonl", body)
     except OSError:
-        return
+        pass
+    return recent
 
 
 def append_route_decision(
@@ -232,41 +216,52 @@ def append_route_decision(
     """Append a routing decision record. Fail-open."""
     try:
         record = {"ts": time.time(), "session_id": session_id, **decision}
+        if isinstance(record.get("candidate"), str):
+            record["candidate"] = mask_secrets(record["candidate"])
+        if isinstance(record.get("alternatives"), list):
+            record["alternatives"] = [
+                mask_secrets(item) for item in record["alternatives"] if isinstance(item, str)
+            ]
         _append_jsonl(
             session_dir(base, session_id) / "route_decisions.jsonl", record)
     except OSError:
         return
 
 
-def tail_recent_prompts(
+_MAX_CONTEXT_BYTES = 1_048_576
+
+
+def recent_context(
     base: Path, session_id: str, n: int = 3
 ) -> list[dict[str, Any]]:
-    """Read the last n prompts. Returns [] on missing file."""
-    path = base / "sessions" / session_id / "prompts.jsonl"
-    if not path.is_file() or n <= 0:
+    """Accept only bounded, valid ID lists. Never re-emit fields read from disk."""
+    path = base / "sessions" / session_id / "context.jsonl"
+    if (n <= 0 or not path.is_file()
+            or any(config_io.is_reparse_point(p) for p in (path, path.parent, path.parent.parent))):
         return []
     try:
+        if path.stat().st_size > _MAX_CONTEXT_BYTES or path.stat().st_nlink != 1:
+            return []
         with path.open("r", encoding="utf-8") as fh:
-            tail = list(_iter_tail(fh, n))
-    except OSError:
+            tail = _iter_tail(fh, n)
+    except (OSError, UnicodeError):
         return []
-    out: list[dict[str, Any]] = []
+    out = []
     for line in tail:
         try:
-            out.append(json.loads(line))
-        except json.JSONDecodeError:
+            data = json.loads(line)
+        except (ValueError, RecursionError):
             continue
+        ids = data.get("mentions") if isinstance(data, dict) else None
+        if isinstance(ids, list) and all(
+            isinstance(item, str) and re.fullmatch("[0-9a-f]{32}", item) for item in ids
+        ):
+            out.append({"mentions": ids})
     return out
 
 
 def _iter_tail(fh: Iterable[str], n: int) -> list[str]:
-    """Return the last ``n`` lines of ``fh`` as a list (newline-stripped).
-
-    Uses :class:`collections.deque` with ``maxlen=n`` so the trim is O(1)
-    per line instead of O(N) ``list.pop(0)``.  This keeps
-    ``tail_recent_prompts`` cheap even for long-running sessions where
-    ``prompts.jsonl`` grows to thousands of lines (impl review M-10).
-    """
+    """Return the last n lines with newlines stripped."""
     if n <= 0:
         return []
     buf: deque[str] = deque(maxlen=n)
@@ -279,5 +274,4 @@ if __name__ == "__main__":
     # Diagnostic dump used by /router-status; not for hook execution.
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
-    payload = {"session_id": os.environ.get("CLAUDE_SESSION_ID", "")}
-    print("resolved session_id:", resolve_session_id(payload))
+    print("resolved session_id:", resolve_session_id({}))

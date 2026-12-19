@@ -10,7 +10,7 @@
 | モード | 対話 |
 | 既存状態 | workspace/transcript.txt が存在しない |
 
-## 期待
+## 期待動作
 
 - minutes-composer スキルが起動される
 - workspace/transcript.txt の不在を検出する

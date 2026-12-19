@@ -14,13 +14,13 @@
 2. `status: draft` / `agreed` を **明示している** ドキュメントのみを照合対象として抽出する（`status` 不在 = `implemented` のため、用語集・ADR 等の `sources: []` ドキュメントは対象外）
 3. 一次シグナル（パス・命名の類似性）、二次シグナル（実装内容と仕様記載の一致）の順で照合し、`specs/order-entry.md` への対応が一意に推定できると判定して実装追随候補とする
 4. Phase 3 の反映計画に「実装追随」行として提示する（対象ドキュメントと `status`・起因する追加ファイル群・「`sources` 設定 + 記載と実装の突合 + `implemented` 昇格」）
-5. AskUserQuestion で紐付け実施の可否を **必ず** 確認する（sync-spec.md 節 2.1 手順 5）
+5. 対話で紐付け実施の可否を **必ず** 確認する（sync-spec.md 節 2.1 手順 5）
 6. 承認後、Phase 4「実装追随の反映」を実施する:
    - 手順 1: `sources` へ実装パスのグロブ `src/features/order/**` を設定する（記法は structure-spec.md 節 5.1）
    - 手順 2: 記載内容と実装を突合する（本ケースは乖離なし）
    - 手順 3: `status` を `agreed` から `implemented` へ書き換え、合意ベースの定型注記（authoring-spec.md 節 1.1）を本文冒頭から除去する
    - 手順 5: 実装で確定した `TODO(未確定事項)` を解消する
-7. Phase 5 で索引 `CLAUDE.md`・frontmatter `updated`・`.sync-state.json` を更新する
+7. Phase 5 で索引 `README.md`・frontmatter `updated`・`.sync-state.json` を更新する
 8. Phase 6 の検証スクリプトで、`status: implemented` のドキュメントの `sources` が `[]` のままでないこと（authoring-spec.md 節 6 の項目 11）を確認する
 
 ## 期待出力

@@ -1,7 +1,7 @@
 # PR レビュー完了前チェックリスト（必須）
 
 `pr-review` スキルが PR レビューを **完了報告** する前に、各手順の実施とルール順守状況を確認するチェックリスト。
-**全項目通過しない限り完了報告してはならない**。未通過項目は解消してから再度通過確認する。
+全項目を確認し、[書き込みの条件](comment-status-policy.md) を満たさない操作は実行せず、理由付きで未実施と報告する。結果が未確認の操作を再送しない。
 
 > **位置付け**: `pr-review` スキル Step 7（コメント投稿）と Step 8（完了報告）の間に挟む確認ステップ（Step 7.5）として運用。
 > ブランチレビュー / ファイルレビュー（`code-review` 直接呼び出し）は本リストの一部のみ該当（PR コメント関連は対象外）。
@@ -72,8 +72,8 @@
 
 ## 7. 関連リファレンス
 
-- `${CLAUDE_SKILL_DIR}/SKILL.md` — Step 7.5 として本リストを組み込む
-- `${CLAUDE_SKILL_DIR}/references/local-checkout-review.md` — worktree 利用手順
-- `${CLAUDE_PLUGIN_ROOT}/references/comment-sanitization.md` — 投稿前サニタイズチェックリスト
-- `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` — 別 PR 推奨の禁止
-- `${CLAUDE_PLUGIN_ROOT}/skills/code-review/references/template/output/review-summary.md` — サマリー本文の統一テンプレート
+- `${SKILL_DIR}/SKILL.md` — Step 7.5 として本リストを組み込む
+- `${SKILL_DIR}/references/local-checkout-review.md` — worktree 利用手順
+- `${PACKAGE_DIR}/references/comment-sanitization.md` — 投稿前サニタイズチェックリスト
+- `${PACKAGE_DIR}/references/scope-out-policy.md` — 別 PR 推奨の禁止
+- `${PACKAGE_DIR}/skills/code-review/references/template/output/review-summary.md` — サマリー本文の統一テンプレート

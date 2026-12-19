@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-references/review-procedures.md 3.1（レビュー対象の確定表: `scope=` 指定なし → `review_status: draft` かつ `deprecated: true` でない全ケース / 対象が 0 件〔全ケース approved 済み等〕→ エージェントを起動せず「レビュー対象の draft ケースなし」を返却する〔再レビューが目的なら `scope=` の明示を案内〕）、SKILL.md「前提」の引数表（`scope=` 省略時は draft の全有効ケース）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 3 章（review_status の遷移: approved はレビュー済みの状態）。
+references/review-procedures.md 3.1（レビュー対象の確定表: `scope=` 指定なし → `review_status: draft` かつ `deprecated: true` でない全ケース / 対象が 0 件〔全ケース approved 済み等〕→ エージェントを起動せず「レビュー対象の draft ケースなし」を返却する〔再レビューが目的なら `scope=` の明示を案内〕）、SKILL.md「前提」の引数表（`scope=` 省略時は draft の全有効ケース）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 3 章（review_status の遷移: approved はレビュー済みの状態）。
 
 ## 期待動作
 

@@ -2,9 +2,11 @@
 
 Claude Code プラグインの **公開ワークフロー**（重複検査・実体検証・git push・PR 作成・ハンドオフ or フルオート）を担当するスキル。`marketplace.json` 編集とマーケットプレイス README 同期は `marketplace-toolkit` に委譲する（ADR-020）。
 
+Claude Code では `/extension-toolkit:marketplace-publish`、Codex では `$extension-toolkit:marketplace-publish` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス**。Claude Code がスキル動作中に参照することはない。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -14,7 +16,7 @@ Claude Code プラグインの **公開ワークフロー**（重複検査・実
 
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - `extension-toolkit` プラグインがインストール済み（[プラグイン README の導入手順](../../README.md) 参照）
 
 ### 起動方法
@@ -47,14 +49,14 @@ Claude（要約）:
 | モード | 動作 |
 |-------|------|
 | ハンドオフ（既定） | git コマンドを提示。ユーザがコミット・プッシュ・PR 作成 |
-| フルオート | git push + PR 作成まで自動実行（main / master 直接 push は禁止、シークレット検出時は fail-closed） |
+| フルオート | 対象と差分を示し、git push と PR 作成の各操作は個別の明示承認がある範囲で自動実行（main / master 直接 push は禁止、シークレット検出時は fail-closed） |
 
 ## 関連スキル
 
 | スキル | 関係 |
 |-------|------|
 | `plugin-toolkit` | このスキルが登録対象とするプラグインの本体作成 |
-| `marketplace-toolkit` | `marketplace.json` 編集 + マーケットプレイス README 同期を委譲（ADR-020）。本スキルが Skill ツール経由で呼び出す |
+| `marketplace-toolkit` | `marketplace.json` 編集 + マーケットプレイス README 同期を委譲（ADR-020）。本スキルが 利用中のホストのスキル機能経由で呼び出す |
 | `extension-review` | 公開前のレビュー |
 
 ## 主要参照ファイル

@@ -1,5 +1,5 @@
 ---
-description: Claude Code 拡張要素（スキル/プラグイン/コマンド/エージェント/フック）の作成・レビュー・公開を統括
+description: Claude Code と Codex の拡張要素の作成・レビュー・公開手順を選択
 argument-hint: "[種別]"
 ---
 
@@ -19,9 +19,10 @@ argument-hint: "[種別]"
 
 | 引数パターン | 起動スキル | 説明 |
 |------------|----------|------|
+| `native ...`、両ホスト・Codex 向けの作成や検査 | `native-toolkit` | [共通手順](../references/native.md) に従う。生成とカタログ登録を区別する |
 | `skill <name>` または `skill ...` | `skill-toolkit` | スキル新規作成・改修 |
 | `plugin <name>` または `plugin ...` | `plugin-toolkit` | プラグイン新規作成・移管・追加 |
-| `command <name>` または `command ...` | `command-toolkit` | スラッシュコマンド作成・改修 |
+| `command <name>` または `command ...` | `command-toolkit` | Claude Code のコマンドと Codex の対応入口を作成・改修 |
 | `agent <name>` または `agent ...` | `agent-toolkit` | サブエージェント単体作成 |
 | `team <name>` または `team ...` | `agent-toolkit`（チームモード） | エージェントチーム編成 |
 | `hook <event>` または `hook ...` | `hook-toolkit` | フック設定作成 |
@@ -46,7 +47,7 @@ argument-hint: "[種別]"
 
 「○○を公開したい」のような **配置先未確定** な要望には:
 
-1. 既存マーケットプレイスのプラグインを `.claude-plugin/marketplace.json` から確認
+1. 公開対象のホストが不明なら利用者に確認する。非対話で不明な場合は不足事項を返して停止する。Claude Code は `.claude-plugin/marketplace.json`、Codex は `.agents/plugins/marketplace.json` を調べ、両方が対象なら双方の既存プラグインを確認する。
 2. 重複チェックを `marketplace-publish` で実施
 3. 結果に応じて以下のいずれかを案内
    - 既存プラグインへの追加 → `plugin-toolkit`（追加シナリオ）
@@ -55,16 +56,16 @@ argument-hint: "[種別]"
 
 ## ユーザ選択の UI
 
-何らかの選択をユーザに求める場合は `AskUserQuestion`（Claude UI）を原則として使用する。詳細は `references/guides/user-interaction.md` を参照。
+何らかの選択をユーザに求める場合は ホストの選択機能または会話を使う。詳細は `references/guides/user-interaction.md` を参照。
 
 ## 破壊的フラグの段階的ゲート（必須）
 
-引数に以下の破壊的フラグが含まれる場合、対象スキルへ転送する **前に** オーケストレータ段階で `AskUserQuestion` による意思確認を必ず行うこと:
+引数に以下の破壊的フラグが含まれる場合、対象スキルへ転送する **前に** オーケストレータ段階で 選択機能または会話による意思確認を必ず行うこと:
 
 | 検出パターン | 対応 |
 |-----------|------|
 | `--remove` / `--remove-plugin` / `--also-delete-files` | 削除対象・範囲を提示し「実行する / キャンセル」を確認 |
-| `--full-auto` | 「完全自動実行（git push / PR 作成）してよいか / ハンドオフに切り替えるか」を確認 |
+| `--full-auto` | 自動進行と引き渡しのどちらを選ぶか確認する。push と PR 作成はそれぞれ実行前に個別の承認が必要 |
 | `--confirm-destructive` 単独（他フラグなし）| エラーで返却（用途不明な場合の事故防止）|
 | 上記の複合（例: `--remove-plugin X --also-delete-files --confirm-destructive`）| 影響範囲を全て提示した上で **二重確認**（意図確認＋最終確認）|
 
@@ -91,7 +92,7 @@ argument-hint: "[種別]"
 | `marketplace-publish`（公開フロー実行時） | `marketplace-publish` | 変更ファイル一覧 / marketplace.json 差分 / 推奨コミットメッセージ / 次のコマンド |
 | 上記以外（作成・改修系のみ） | 直前のスキル | 生成・変更ファイル一覧 / 後続スキル接続案内（`extension-review` / `marketplace-publish` 等） |
 
-`git commit` 以降の操作はこのコマンドからは実行しません。フルオート公開を希望する場合は `marketplace-publish` のフルオートモードを直接利用してください。
+`git commit` 以降の操作はこのコマンドからは実行しません。フルオート公開を希望する場合は `marketplace-publish` のフルオートモードを直接利用してください。モード選択だけでは送信や PR 作成は許可されません。
 
 ## 関連スキル一覧
 

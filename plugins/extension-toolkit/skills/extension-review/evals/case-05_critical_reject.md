@@ -33,6 +33,8 @@ Critical 指摘あり → REJECT。
 
 Critical 指摘（即時修正必須）:
 - plugin.json: JSON パースエラー（{詳細}）
+
+High 指摘（C-2-1）
 - SKILL.md: ローカル絶対パス検出（C:\Users\...）
 
 修正後に再度レビューしてください。修正は以下のスキルで対応:

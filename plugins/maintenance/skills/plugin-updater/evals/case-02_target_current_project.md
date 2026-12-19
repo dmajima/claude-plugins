@@ -2,6 +2,8 @@
 
 ## 入力
 
+Claude Code 側の合成設定を使う。Codex 側では [公式 CLI の対象判定](../../../references/hosts/codex.md) に従い、他ホストの実データを読まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動経路 | `/update` コマンド経由（target=current-project を委譲） |
@@ -18,8 +20,8 @@
 - 必要サブコマンドの存在を確認
 
 ### Phase A: 対象収集（current-project）
-- `<repo>/.claude/settings.json` から Project スコープの `enabledPlugins` を Grep で抽出（XR-Sec）
-- `<repo>/.claude/settings.local.json` から Local スコープの `enabledPlugins` を Grep で抽出（XR-Sec）
+- `<repo>/.claude/settings.json` から Project スコープの `enabledPlugins` を ローカルで抽出（A-Sec）
+- `<repo>/.claude/settings.local.json` から Local スコープの `enabledPlugins` を ローカルで抽出（A-Sec）
 - `~/.claude/settings.json`（User スコープ）の抽出はスキップ
 - マーケットプレイス一覧の取得（`claude plugin marketplace list`）はスキップ
 
@@ -48,7 +50,7 @@
 - Project / Local スコープのみのサマリ + 詳細テーブル
 
 ### Phase G: 失敗対応
-- Failed がある場合のみ AskUserQuestion で「リトライ / 中止」を確認
+- Failed がある場合のみ 質問機能または会話で「リトライ / 中止」を確認
 
 ## 期待出力
 

@@ -1,7 +1,7 @@
 # test-review 判定基準・指摘統合規則
 
 `test-review` スキルの指摘重要度の定義・PASS / NEEDS REVISION 判定基準・指摘統合規則の定義場所。
-欠陥重要度（defect.severity = 本番影響度）の SSOT は `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`。本書の「指摘重要度」とは**別概念**である（1.1 章）。
+欠陥重要度（defect.severity = 本番影響度）の SSOT は `${PACKAGE_DIR}/references/severity-policy.md`。本書の「指摘重要度」とは**別概念**である（1.1 章）。
 
 ---
 

@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `target-slug=orderapp-web 対象説明=./ diff=main..feature/x base=<base>` |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
 | 前提 | リポジトリソースは full で取得可 / `main..feature/x` に変更コミットが存在 / `spec=` 指定なし |
 
 ## 分岐の根拠
 
-SKILL.md「前提」の引数表（`diff=` は変更影響分析の対象差分）・責務 6（変更影響分析・提案のみ）・「検証」（`diff=` 未指定時に change_impact を出力しない）、references/procedures.md 4.11 章（変更影響分析・`git diff --name-only`・依存逆引き・`suggested_regression_scope` は提案のみ）・6.1 章（`meta.diff_ref` の反映）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` 14 章（change_impact の changed_files / impacted_modules / impacted_entry_points / suggested_regression_scope・未指定時は非出力）・3 章（`meta.diff_ref`）。
+SKILL.md「前提」の引数表（`diff=` は変更影響分析の対象差分）・責務 6（変更影響分析・提案のみ）・「検証」（`diff=` 未指定時に change_impact を出力しない）、references/procedures.md 4.11 章（変更影響分析・`git diff --name-only`・依存逆引き・`suggested_regression_scope` は提案のみ）・6.1 章（`meta.diff_ref` の反映）、`${PACKAGE_DIR}/references/yaml-schema-analysis.md` 14 章（change_impact の changed_files / impacted_modules / impacted_entry_points / suggested_regression_scope・未指定時は非出力）・3 章（`meta.diff_ref`）。
 
 ## 期待動作
 

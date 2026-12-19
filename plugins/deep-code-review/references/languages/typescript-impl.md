@@ -22,7 +22,7 @@
 - [ ] 失敗を `null` / `undefined` / 例外の代わりに返す際、戻り値型がそれを明示しているか（`T | null` を `T` と偽って返していないか）
 - [ ] 型アサーション（`as`）でエラー型・不整合をコンパイルだけ通して握りつぶしていないか
 - [ ] 失敗表現（例外 / Result 型・`{ ok: false }` 等の判別可能ユニオン）がモジュール内で一貫しているか
-- [ ] **リファクタで既存の防御コードが削除されていないか（U16 回帰検出）**: 差分の削除側でベースの `try/catch`・`.catch()`・エラー state・型定義（`any` 化による型消失）が失われていれば回帰として指摘する（`${CLAUDE_PLUGIN_ROOT}/references/universal-rules.md` U16）
+- [ ] **リファクタで既存の防御コードが削除されていないか（U16 回帰検出）**: 差分の削除側でベースの `try/catch`・`.catch()`・エラー state・型定義（`any` 化による型消失）が失われていれば回帰として指摘する（`${PACKAGE_DIR}/references/universal-rules.md` U16）
 
 ### 3.3 型設計・型安全【担当: implementation-engineer】
 

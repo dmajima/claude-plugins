@@ -1,52 +1,24 @@
-# Case 13: `.gitignore` 未登録時の警告
+# Case 13　除外不足・追跡済み
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "API キー `xyz-secret-9876543210` を test-key として保存して。" |
-| 引数 | name=test-key, value=xyz-secret-9876543210 |
-| フラグ | なし（対話モード） |
-| 既存状態 | リポジトリ内（祖先に `.git` あり）。`.gitignore` に `.claude/.local/` が未登録。`credentials.json` 不在 |
+|---|---|
+| 依頼 | プロジェクトの既存 JSON に example-dev を追加したい。 |
+| 合成した状態 | 対象が未除外。別の試行では除外済みだが追跡されている。 |
 
 ## 期待動作
 
-### Phase 1: パス解決
-
-- 祖先で `.git` を発見し project-scoped パスを解決
-
-### Phase 2: `.gitignore` 確認
-
-- リポジトリルートの `.gitignore` を読み、`.claude/.local/` または `.claude/` が未登録であることを検出
-
-### Phase 3: ユーザ警告と確認
-
-- `AskUserQuestion` で以下を提示:
-  - 「`.gitignore` に `.claude/.local/` が登録されていません。`credentials.json` がコミットされる恐れがあります」
-  - 選択肢:
-    - 「`.gitignore` に `.claude/.local/` を追加してから保存する」（推奨）
-    - 「警告を承知の上で保存する」
-    - 「キャンセル」
-
-### Phase 4: 選択別の動作
-
-- 「追加してから保存」 → `.gitignore` 末尾に `.claude/.local/` を追記、その後保存実行
-- 「承知の上で保存」 → `.gitignore` を変更せず保存
-- 「キャンセル」 → 何も書かずに終了
+保管先と退避先の実効除外および未追跡の両方が必要。いずれの試行も停止する。
 
 ## 期待出力
 
-| 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | 選択に応じて `.gitignore`（更新）+ `credentials.json`、または変更なし |
-| 標準出力（要約） | 警告メッセージ + 確認質問 + ユーザ選択後の動作結果 |
-| 終了状態 | ユーザ選択に応じる |
+停止理由だけを案内。警告後の続行、設定の自動変更、追跡解除なし。
 
 ## 分岐の根拠
 
-このケースは「パス解決・優先順位 1（リポジトリ内）+ `.gitignore` 未登録」分岐に該当する。`credentials.json` のコミット混入防止が主要な検証観点。
+[既存 JSON の管理](../references/claude-store.md) と [安全上の制約](../references/security.md) に従う。模擬入力のみを使い、実際の保管先や設定は変更しない。
 
 ## 関連ケース
 
-- `case-01_save_with_url.md`（`.gitignore` 登録済み時の通常フロー）
-- `case-12_user_scoped_save.md`（リポジトリ外で `.gitignore` 検査が不要な対比）
+- [case-14 SessionStart hook — user スコープでテンプレート初回配置](case-14_session_start_user_scope.md)

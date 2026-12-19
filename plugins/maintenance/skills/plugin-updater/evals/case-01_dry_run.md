@@ -2,6 +2,8 @@
 
 ## 入力
 
+Claude Code 側の合成設定を使う。Codex 側では [公式 CLI の対象判定](../../../references/hosts/codex.md) に従い、他ホストの実データを読まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動経路 | `/update-all --dry-run` |
@@ -20,7 +22,7 @@
 
 ### Phase A: 対象収集
 - `claude plugin marketplace list` でマーケットプレイス列挙
-- 各スコープの `settings.json` から `enabledPlugins` のみ Grep で抽出（XR-Sec）
+- 各スコープの `settings.json` から `enabledPlugins` のみ ローカルで抽出（A-Sec）
 
 ### Phase A-1〜A-3: 入力検証
 - プラグイン名 / MP 名 / スコープ名の正規表現照合（XR-1）

@@ -2,49 +2,28 @@
 
 環境構築は `setup.md` を参照すること。
 
-## 変換スクリプト実行（**Start-Job ラッパー経由を必須**）
+## 変換スクリプトの実行
 
 Windows + PowerShell + python-pptx の組み合わせで、`Start-Process -NoNewWindow`
 または `&` 演算子 + ファイルリダイレクトで Python を子プロセスとして起動すると、
-`python-pptx.Presentation` 呼び出しで**ハングして終了しない既知事象**がある
-（Claude Code の Bash ツール経由実行が該当）。
+`python-pptx.Presentation` 呼び出しで**ハングして終了しない既知事象**がある。Windows では Bash から起動する。PowerShell のみを使う場合はタイムアウト付きの `Start-Job` を使う。以下のシェルスクリプトは Bash 用で、`Start-Job` を呼び出さない。Unix では Bash から `"$PY"` とスクリプトの実体を直接指定する。
 
-このため、本スクリプトは **`Start-Job` 経由のラッパー（`run_via_job.sh`）** から
-起動することを必須とする。
-
-### 必須起動コマンド
+### Windows の Bash 用ラッパー（.exe 専用）
 
 ```bash
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/convert-from-pptx/run_via_job.sh" \
-  "<入力PPTXファイルパス>" \
-  "<出力MDファイルパス>" \
-  -PythonExe "$SESSION_DIR/workspace/.venv/Scripts/python.exe" \
-  [-TimeoutSec <秒>] \
-  [--images-dir <DIR>] \
-  [--no-mermaid] \
-  [--include-notes] \
-  [--include-hidden] \
-  [--no-first-slide-as-title] \
-  [--max-image-size <BYTES>]
+bash "$PLUGIN/references/scripts/convert-from-pptx/run_via_job.sh" "<入力PPTXファイルパス>" "<出力MDファイルパス>" -PythonExe "$PY"
 ```
+
+必要なオプションだけを末尾に加える。`-TimeoutSec <秒>`、`--images-dir <DIR>`、`--no-mermaid`、`--include-notes`、`--include-hidden`、`--no-first-slide-as-title`、`--max-image-size <BYTES>` を指定できる。
 - 第 1 引数: 入力 PPTX パス（位置パラメータ）
 - 第 2 引数: 出力 MD パス（位置パラメータ）
 - `-PythonExe`: venv の python.exe（環境変数 `CONVERT_FROM_PPTX_PYTHON` でも指定可）
 - `-TimeoutSec`: ラッパージョブのタイムアウト秒（既定 600 / 環境変数 `CONVERT_FROM_PPTX_TIMEOUT_SEC` でも指定可）
 - 残りの `--no-mermaid` 等は `convert_from_pptx.py` にそのまま転送される
 
-### 旧形式（直接呼び出し）を使ってはならない
+### 出力先
 
-```bash
-# ✗ 禁止: -NoNewWindow / &+redirect で起動するとハングする
-& "$SESSION_DIR/workspace/.venv/Scripts/python.exe" \
-  "$CLAUDE_PLUGIN_ROOT/references/scripts/convert-from-pptx/convert_from_pptx.py" \
-  "<入力>" "<出力>"
-```
-事象再現と原因切り分けの詳細は本リポジトリ調査セッション参照
-（`.claude/.local/work/20260521_01_convert_from_pptx_hung_repro/root-cause.md`）。
-
-- 出力先が未指定の場合、入力ファイルと同ディレクトリ・同名で `.md` 拡張子
+- スキル実行では `--json-only` の場合も出力 MD を位置引数に渡す。これが画像と JSON の基準になる。既定は `$SESSION_DIR/<stem>.md`、変換スクリプト単体での出力引数省略時のみ入力ファイルの隣に出力する。
 - `--images-dir` 未指定時は `<出力MD basename>_images/` を出力 MD と同階層に作成
 - `--max-image-size` は 1 画像あたりのバイト上限（既定 5 MiB）。超過時はメタ情報のみ Markdown に残す
 
@@ -54,15 +33,10 @@ bash "$CLAUDE_PLUGIN_ROOT/references/scripts/convert-from-pptx/run_via_job.sh" \
 ラッパー `run_verify_via_job.sh` 経由で起動する。
 
 ```bash
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/convert-from-pptx/run_verify_via_job.sh" \
-  "<入力PPTXファイルパス>" \
-  "<検証対象MDファイルパス>" \
-  -PythonExe "$SESSION_DIR/workspace/.venv/Scripts/python.exe" \
-  [-TimeoutSec <秒>] \
-  [--report <REPORT.json>] \
-  [--threshold <0.85 等>] \
-  [--max-missing-shown <件数>]
+bash "$PLUGIN/references/scripts/convert-from-pptx/run_verify_via_job.sh" "<入力PPTXファイルパス>" "<検証対象MDファイルパス>" -PythonExe "$PY"
 ```
+
+必要なオプションだけを末尾に加える。`-TimeoutSec <秒>`、`--report <REPORT.json>`、`--threshold <0.85 等>`、`--max-missing-shown <件数>` を指定できる。抽出時に非表示を含めた場合は `--include-hidden`、同じ入力の前回レポートを更新する場合は `--replace-report` も加える。
 設計と挙動は `run_via_job.sh` と対称（タイムアウト時 exit 124、PythonExe 検証、
 stderr マージ等の動作仕様すべて共通）。
 
@@ -122,7 +96,7 @@ stderr マージ等の動作仕様すべて共通）。
 | Mermaid に変換されず原図形がテキストで残る | 図形がコネクタで接続されていないか、SmartArt の構造が複雑すぎる可能性。`--no-mermaid` で挙動を切り替えて差分を確認 |
 | 日本語が文字化け | 出力は UTF-8（BOM なし）。読み込みエディタのエンコーディング設定を確認 |
 | 大量の画像で生成が遅い | `--max-image-size` を下げる、または前段で不要画像を削除した PPTX に差し替える |
-| **起動して 30 秒以上経っても何も出力されずプロセスが終了しない** | **直接 `python.exe` を `&` / `Start-Process -NoNewWindow` で呼んでいないか確認**。必ず `run_via_job.sh` ラッパー経由で起動する（procedures.md 冒頭参照） |
+| **起動して 30 秒以上経っても何も出力されずプロセスが終了しない** | **直接 `python.exe` を `&` / `Start-Process -NoNewWindow` で呼んでいないか確認**。Windows の Bash では `run_via_job.sh` ラッパー経由で起動する（procedures.md 冒頭参照） |
 | stdout/stderr が両方とも 0 byte のまま固まる | 同上。Windows + PowerShell + python-pptx の組み合わせ問題で、`Presentation` 呼び出しでハングする |
 | 「`exited: False`」がログに出る | プロセスがタイムアウトで kill された証拠。`run_via_job.sh` 経由に切り替える |
 

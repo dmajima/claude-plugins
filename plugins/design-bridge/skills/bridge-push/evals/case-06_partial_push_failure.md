@@ -2,12 +2,14 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「Claude Design に反映して」 |
 | 引数 | なし |
 | フラグ | なし（対話モード） |
-| 既存状態 | `.claude/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` は次の 4 行。`write_files` のうち `screens/S001_login.html` は成功し、`screens/S002_home.html` が失敗する |
+| 既存状態 | `.agent/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` は次の 4 行。`write_files` のうち `screens/S001_login.html` は成功し、`screens/S002_home.html` が失敗する |
 
 ```text
 mock	mocks/S001_login.html
@@ -25,6 +27,12 @@ spec	specs/screens/S002_home.md
 - バンドルを作り直し、`screens/S001_login.html` と `screens/S002_home.html` を配置する
 
 ### Phase 5: DesignSync による push（一部失敗）
+
+送信前に対象と実行元を確認し、`BRIDGE_HOST` に `claude` または `codex` を指定する。取得失敗時は送信しない。
+
+```bash
+PENDING_BEFORE=$(bash "${PACKAGE_DIR}/references/scripts/hooks/clear_pending.sh" --host "$BRIDGE_HOST" --project-root "<プロジェクトルート>" --snapshot) || exit 2
+```
 - `get_project` → `list_files` → 計画提示 → 承認 → `finalize_plan` で `planId` を得る
 - `write_files` を `localPath` 指定で呼ぶ
 - `screens/S001_login.html` は成功、`screens/S002_home.html` は失敗する
@@ -38,16 +46,16 @@ spec	specs/screens/S002_home.md
 - 解除範囲の表の「一部失敗 → 成功したものだけを `--path` で列挙」に該当する
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
+bash "${PACKAGE_DIR}/references/scripts/hooks/clear_pending.sh" --host "$BRIDGE_HOST" --expected "$PENDING_BEFORE" \
   --project-root "<プロジェクトルート>" \
   --path "mocks/S001_login.html" \
   --path "specs/screens/S001_login.md"
 ```
 
 - **`--all --drop-bundle` を使わない。** 対象集合は `pending.tsv` 全件だが、全件成功していないため条件を満たさない
-- 失敗した `S002_home` のモックと設計書の 2 行は `pending.tsv` に残す
+- 失敗した `S002_home` のモックと設計書の一意な 2 件は `pending.tsv` に残す。更新フックが設計書を追記した場合は物理 3 行になる
 - `bundle/` は削除しない（再試行に使うため `--drop-bundle` を付けない）
-- 残存が 0 件ではないため `block-count` は削除されない
+- 一覧が変わるため、残存行を保ち `block-count` と `dismissed` を解除する。
 
 ### Phase 8: 報告
 - 成功 1 件・失敗 1 件を区別して提示する
@@ -62,7 +70,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
 | ユーザへの確認 | push 計画の提示と承認 |
 | 生成ファイル | `specs/assets/S001_login.png`・`specs/assets/S002_home.png`、バンドル内 HTML 2 件 |
 | 更新ファイル | 両方の設計書の画面イメージセクション、`last-push.json`（成功した 1 件のみ） |
-| 残存ファイル | `pending.tsv`（`S002_home` の 2 行が残る）、`block-count`（あれば保持）、`bundle/` |
+| 残存ファイル | `pending.tsv`（`S002_home` の 2 件。更新フックの追記があれば物理 3 行）、`bundle/` |
 | `clear_pending.sh` の出力 | `解除: 2 件 / 残存: 2 件` |
 | 標準出力（要約） | 成功 1 件・失敗 1 件の内訳、解除 2 件・残存 2 件、再実行の案内 |
 | 終了状態 | 部分完了（成功とも全体失敗とも報告しない） |

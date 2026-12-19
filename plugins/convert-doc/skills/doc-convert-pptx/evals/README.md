@@ -34,6 +34,8 @@
 | [case-26_no_h1_no_title_slide.md](case-26_no_h1_no_title_slide.md) | H1 なし → タイトルスライドを生成しない |
 | [case-27_missing_input_arg.md](case-27_missing_input_arg.md) | input 引数省略 → exit 2（argparse 経路） |
 | [case-28_default_output_path.md](case-28_default_output_path.md) | output 省略時のデフォルト出力パス |
+| [case-29_unapproved_diagram.md](case-29_unapproved_diagram.md) | 図を送信しない変換 |
+| [case-30_unknown_theme.md](case-30_unknown_theme.md) | 未登録テーマ名の確認 |
 
 ## デモ実行スクリプト
 
@@ -42,6 +44,8 @@
 
 ## 実行確認方法
 
+[共通手順](../../../references/workspace.md)に従い、`PLUGIN` と `PY` を設定する。
+
 ```bash
-python "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-pptx/convert_pptx.py" <ケースの入力> <出力> [オプション]
+"$PY" "$PLUGIN/references/scripts/convert-pptx/convert_pptx.py" <ケースの入力> <出力> [オプション]
 ```

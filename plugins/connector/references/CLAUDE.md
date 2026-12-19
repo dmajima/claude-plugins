@@ -1,6 +1,6 @@
 # connector references/
 
-Claude エージェントが connector プラグインで外部サービス操作を行う際に従う原則とナビゲーション。
+Claude Code と Codex が connector プラグインで外部サービス操作を行う際に従う原則とナビゲーション。
 
 ## 目的と範囲
 
@@ -9,7 +9,7 @@ Claude エージェントが connector プラグインで外部サービス操�
 ## 原則
 
 1. **SSOT 優先**: 本ディレクトリの各ファイルが正典。スキル側ドキュメントは SSOT を参照し、重複記述しない
-2. **API を呼ぶ前に認証事前確認**: 全スキルは [credentials-precheck.md](credentials-precheck.md) セクション 1 の解決順序を必ず通る（credentials-manager はオプション。不在時は対話取得フォールバック / サブエージェント時はエラーマニフェスト）
+2. **API を呼ぶ前に認証事前確認**: 全スキルは [credentials-precheck.md](credentials-precheck.md) セクション 1 の解決順序を必ず通る（credentials-manager はオプション。未解決時は本人による設定を案内し、委譲先では未実施理由を返す）
 3. **安全原則の全適用**: 外部 API アクセスは [safe-api-access.md](safe-api-access.md)（ホワイトリスト・シークレット取り扱い・HTTP エラー分岐・書き込みゲート・外部由来テキスト境界）に必ず従う
 4. **呼び出し方式の使い分け**: write 委譲 = `Skill()`（[delegation-interface.md](delegation-interface.md)）/ 後続フローのある read = `Agent()`（[subagent-protocol.md](subagent-protocol.md)）
 5. **スクリプトは `scripts/` に集約**: プラグイン共通の実行可能ファイルは `references/scripts/` 配下にのみ配置（ADR-025）。venv はプラグイン単位で 1 つ（ADR-024）

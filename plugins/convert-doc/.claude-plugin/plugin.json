@@ -1,7 +1,7 @@
 {
   "name": "convert-doc",
-  "version": "5.0.0",
-  "description": "Markdown と HTML / PDF / PPTX を相互変換するドキュメント変換プラグイン（PPTX 取り込み・デザイン追加対応）",
+  "version": "5.3.2",
+  "description": "Markdown を HTML / PDF / PPTX に変換し、PPTX の取り込みとデザイン追加にも対応する",
   "author": {
     "name": "dmajima"
   },

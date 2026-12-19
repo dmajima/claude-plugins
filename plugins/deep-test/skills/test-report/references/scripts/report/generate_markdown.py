@@ -43,6 +43,7 @@ from report_model import (
     format_extras_value_lines,
     join_lines,
     level_label,
+    check_output_path,
     load_yaml,
     manual_breakdown_note,
     sanitize,
@@ -414,6 +415,7 @@ def main():
 
     out_dir = os.path.dirname(os.path.abspath(args.output))
     os.makedirs(out_dir, exist_ok=True)
+    check_output_path(args.output, args.cases, args.results)
     with open(args.output, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
 

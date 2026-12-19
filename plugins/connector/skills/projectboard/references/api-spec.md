@@ -37,7 +37,7 @@ redirect_url による判定:
 認証情報は credentials.json の `hue-projectboard` エントリ
 （`type=password` / `username`=メール / `value`=パスワード / `auth_method=form:email:password`）。
 取得は [credentials-precheck.md](../../../references/credentials-precheck.md) セクション 1 の解決順序で行う
-（credentials-manager（導入時）→ credentials.json 直接照合 → 対話取得フォールバック。ハードコード禁止）。
+（現在のホストの認証済み接続または明示した既存ストア。未解決なら本人の非公開端末で設定。ハードコード禁止）。
 
 ## 3. urlKey ⇔ UUID 変換
 
@@ -65,7 +65,7 @@ X-Requested-With: XMLHttpRequest     # 無いと 400 illegalArgs
 | **getWbsNodes** | `/wbs/wbs/node/getWbsNodes?wbsId={sourceId}` | GET | **タスクツリー取得（本命）** |
 | getTaskDependenceInformation | `/wbs/wbs/node/...` | GET | 依存情報の読み取り |
 
-> **重要**: node 系は GET=`/wbs/wbs/node`、POST=`/wbs/project/node` で base が異なる。
+> node 系は GET と [POST](api-write.md) の両方で `/wbs/wbs/node` を使う。
 > getWbsNodes の `wbsId` は loadProjectPages の **sourceId**（pageId ではない）。
 
 ### 4.3 SPA フォールバック検知（必須の防御）
@@ -77,8 +77,8 @@ X-Requested-With: XMLHttpRequest     # 無いと 400 illegalArgs
 
 | HTTP / code | 意味 | 対処 |
 |---|---|---|
-| 401 | 未認証 / セッション切れ | `with_session.sh` が再ログイン + 1 回リトライ |
-| 403 | CSRF 不足（POST のみ） | X-XSRF-TOKEN 付与（[api-write.md](api-write.md)） |
+| 401 | 未認証 / セッション切れ | 読み取り GET に限り、認証情報が設定済みなら `with_session.sh` が再ログインして 1 回再試行 |
+| 403 | 権限不足等 | 停止し本人が認証と権限を確認する。書き込みの場合は [書き込みの結果検証](api-write.md) に従う |
 | 400 `01010401` illegalArgs | パラメータ / ヘッダ不足、UUID でない | X-Requested-With 付与・projectId は UUID |
 | 500 `00000099` | body 不正・必須欠落 | パラメータ見直し |
 | 200 + HTML | SPA フォールバック | 4.3 で検知 |
@@ -155,7 +155,7 @@ X-Requested-With: XMLHttpRequest     # 無いと 400 illegalArgs
   ├─[1] urlkey.py で urlKey → projectId(UUID)（URL 入力時のみ）
   ├─[2] list_sheets.sh → シート一覧
   │       ・sheetCode があれば getPageDetail.optionalData.code と突合して一意特定
-  │       ・特定できず ISSUE が複数なら Claude 層で AskUserQuestion
+  │       ・特定できず ISSUE が複数なら ユーザーに確認
   ├─[3] (任意) sheet_detail.sh → 列定義・statusSet
   └─[4] get_tasks.sh（wbsId = sourceId）→ タスクツリー
           → tasks_to_csv.py / analyze_schedule.py で整形

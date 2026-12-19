@@ -3,10 +3,13 @@
 `deep-code-review` プラグイン配下の **観点別レビュースキル** を統括するオーケストレーター。
 モード選択（標準/簡易）・スコープ確定・観点別スキルへの並列委譲・結果統合・最終判定（Verdict）を担当する。
 
+Claude Code では `/deep-code-review:code-review`、Codex では `$deep-code-review:code-review` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 役割
 
@@ -16,7 +19,7 @@
 |------|------|
 | モード選択 | 標準（impl / testing / security / arch / frontend）/ 簡易（impl / testing / security のみ）の判定 |
 | スコープ確定 | PR / ブランチ / ファイルの判定。比較ブランチの自動判定（develop > main > master） |
-| プロジェクト規約読込 | `CLAUDE.md` / `.claude/rules/` / `.editorconfig` 等の読み込みと要約生成（`project-rules-summary`） |
+| プロジェクト規約読込 | `.agent/project.md` / `.agent/references/` / `.editorconfig` 等の読み込みと要約生成（`project-rules-summary`） |
 | 仕様書サマリ生成 | `spec=<path>` 引数指定時に仕様書を読み込み要約 |
 | 観点別スキル委譲 | `Skill` ツールで並列起動 |
 | 結果統合 | 各観点別スキルの中間レポートを集約 |
@@ -66,7 +69,7 @@ src/Order/Order.cs をレビューして
 
 ```
 skills/code-review/
-├── SKILL.md                          # スキル定義（Claude が読み込むエントリポイント）
+├── SKILL.md                          # スキル定義（担当エージェントが読み込むエントリポイント）
 ├── README.md                         # 本ファイル（人間向け）
 └── references/                       # オーケストレーター固有のリファレンス
     ├── CLAUDE.md                     # 読み込みガイド（優先度・構成）
@@ -85,7 +88,7 @@ skills/code-review/
     │   ├── output/
     │   │   └── review-summary.md     # 統合サマリテンプレート
     │   └── state/
-    │       └── state_template.yaml   # state.yaml テンプレート
+    │       └── state-template.yaml   # state.yaml テンプレート
     └── quality/                      # 達成チェック
         └── checklist.md              # U1-U16 + C1-C25
 ```
@@ -96,7 +99,7 @@ skills/code-review/
 
 ### モード追加（例: 詳細モード）
 
-`references/flow/mode-selection.md` の `AskUserQuestion` 選択肢を変更し、動員する観点別スキルを定義する。
+`references/flow/mode-selection.md` の `質問機能または会話` 選択肢を変更し、動員する観点別スキルを定義する。
 
 ### 比較ブランチの優先順位変更
 
@@ -111,10 +114,10 @@ skills/code-review/
 
 新しい観点（例: `code-review-cloud-infra`）を追加したい場合:
 
-1. `${CLAUDE_PLUGIN_ROOT}/skills/code-review-<新観点>/SKILL.md` を作成
-2. 新観点が使うエージェント定義を `${CLAUDE_PLUGIN_ROOT}/agents/` に追加
+1. `${PACKAGE_DIR}/skills/code-review-<新観点>/SKILL.md` を作成
+2. 新観点が使うエージェント定義を `${PACKAGE_DIR}/agents/` に追加
 3. 本スキルの `SKILL.md` の委譲表に追加
-4. `${CLAUDE_PLUGIN_ROOT}/references/agents.md` の選定ルールを更新
+4. `${PACKAGE_DIR}/references/agents.md` の選定ルールを更新
 
 ### プロジェクト固有規約の取り扱い
 
@@ -123,8 +126,8 @@ skills/code-review/
 
 | 探索対象 | 用途 |
 |---------|------|
-| `CLAUDE.md` / `.claude/CLAUDE.md` | プロジェクト全体の方針・規約 |
-| `.claude/rules/**/*.md` | 細分化されたルール |
+| `CLAUDE.md` / `.agent/project.md` | プロジェクト全体の方針・規約 |
+| `.agent/references/**/*.md` | 細分化されたルール |
 | `CONTRIBUTING.md` / `docs/` 配下 | コントリビューションガイド・スタイルガイド |
 | `.editorconfig` / `.eslintrc*` / `.prettierrc*` / `.stylelintrc*` 等 | 整形・Linter 設定 |
 

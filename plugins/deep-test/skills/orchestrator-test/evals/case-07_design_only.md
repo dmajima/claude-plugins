@@ -11,7 +11,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（部分: design-only = Phase 0→2→3〔設計レビューゲートまで。run へ進まない〕）、`${CLAUDE_SKILL_DIR}/references/flow.md` 1 章の状態遷移図（Phase3 --> Phase4: PASS〔design-only はここで完了〕）・2 章（Phase 2〜3 の入出力）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 1.1（設計レビューゲート）。
+SKILL.md「実行モード判定」（部分: design-only = Phase 0→2→3〔設計レビューゲートまで。run へ進まない〕）、`${SKILL_DIR}/references/flow.md` 1 章の状態遷移図（Phase3 --> Phase4: PASS〔design-only はここで完了〕）・2 章（Phase 2〜3 の入出力）、`${PACKAGE_DIR}/references/execution-policy.md` 1.1（設計レビューゲート）。
 
 ## 期待動作
 

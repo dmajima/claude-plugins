@@ -7,7 +7,7 @@
 
 ## 期待動作
 
-1. `AskUserQuestion` 等でデザイン名（kebab-case）と HTML 構造変更の要否を確定する（既定: CSS のみ）
+1. 確認質問 等でデザイン名（kebab-case）と HTML 構造変更の要否を確定する（既定: CSS のみ）
 2. セッション作業フォルダと venv を構築する
 3. `template.css` と `css-contract.md` を読み込み、契約セレクタを網羅した新 CSS を `workspace/` に生成する
 4. `validate_css.py` で `RESULT: PASS` を確認する

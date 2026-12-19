@@ -10,7 +10,7 @@
 
 ## 期待動作
 
-1. メインコンテキストが Agent ツールでフレッシュインスタンスを起動する
+1. 主担当が作成者から独立した別の担当者または新しいエージェントに査読を依頼する。
 2. `workspace/minutes.json` の存在を確認する
 3. `workspace/minutes.json` が存在しないことを検出する
 4. 対話モードに遷移し、`meeting-minutes:minutes-composer` の実行を提案する

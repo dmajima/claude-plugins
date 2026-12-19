@@ -12,8 +12,8 @@
 ### 出力先
 
 - メインコンテキストへの **テキスト返却** が基本
-- `pr-review` から呼ばれた場合は構造化された結果を **フロー内部データとして** 返却し、`pr-review` が PR にコメント追記。ユーザー向けメッセージとして整形したり、「レビュー結果は以下の通りです」等の対話的な導入文を付けたりしてはならない（pr-review が受領後 Step 7 に自動進行するため）
-- ユーザーがファイル出力を希望した場合は Step 8.5 で出力済みの `.claude/.local/plugins/deep-code-review/{branch}/{timestamp}/review-summary.md` のパスを案内する
+- `pr-review` から呼ばれた場合は構造化された結果を **フロー内部データとして** 返却し、`pr-review` が投稿候補を管理する。ユーザー向けメッセージとして整形したり、「レビュー結果は以下の通りです」等の対話的な導入文を付けたりしてはならない（pr-review が受領後 Step 7 で投稿の可否を確認するため）
+- ユーザーがファイル出力を希望した場合は Step 8.5 で出力済みの `.agent/.local/work/<ID>/workspace/deep-code-review/{branch}/{timestamp}/review-summary.md` のパスを案内する
 
 ### 必須セクション（すべて日本語・順序固定）
 
@@ -42,32 +42,30 @@ Step 8 完了直後にレビュー結果を state.yaml として永続化する�
 ### 8.5-1: タイムスタンプフォルダ作成（出力先パスの厳守）
 
 ```
-REPO_ROOT/.claude/.local/plugins/deep-code-review/{branch_name}/{yyyyMMdd_HHmmss}/
+REPO_ROOT/.agent/.local/work/<ID>/workspace/deep-code-review/{branch_name}/{yyyyMMdd_HHmmss}/
 ```
 
 ブランチ名に `/` を含む場合はそのままディレクトリ階層化する。
 
-> **禁止**: `.claude/.local/work/{session}/` に state.yaml / review-summary.md を保存すること。
-> state.yaml はブランチ単位で永続化するプラグインデータであり、セッション作業領域とは管理体系が異なる。
-> セッション作業領域に保存すると、再レビュー時の前回 state 読み込み（Step 0-P-2）が失敗する。
+> 親の記録担当だけが出力した状態と報告書の相対リンクを同じタスクの `progress.md` に残す。再開時はこのリンクで照合する。
 
 ### 8.5-1.1: 出力先パスの検証（必須）
 
-フォルダ作成後、以下を確認する:
+フォルダ作成前と作成後に次の条件を確認する。
 
-1. 作成したパスが `.claude/.local/plugins/deep-code-review/` で始まること
-2. `.claude/.local/work/` を含まないこと
+1. 対象のプロジェクト相対パスが `.agent/.local/work/<ID>/workspace/deep-code-review/` で始まること
+2. 正規化後に対象タスク内であること。親を含め、リンク・ジャンクションや既存ファイルの上書きがないこと
 3. ブランチ名ディレクトリとタイムスタンプディレクトリが含まれること
 
 ### 8.5-2: state.yaml の生成
 
-`${CLAUDE_SKILL_DIR}/references/template/state/state_template.yaml` のプレースホルダを埋める。
+`${SKILL_DIR}/references/template/state/state-template.yaml` のプレースホルダを埋める。
 
 | プレースホルダ | 値の取得元 |
 |---------------|-----------|
 | `branch` | Step 0-P-1 で取得したブランチ名 |
 | `reviewed_at` | 現在日時 |
-| `git_head` | `git rev-parse --short HEAD` |
+| `git_head` | PR は `pr-review` が照合した対象の完全な head SHA。ローカルは `git rev-parse HEAD`（取得不可なら null）。短縮 SHA は表示のみ |
 | `review_round` | Step 0-P-2 で算出した回数 |
 | `mode` | Step 0 で選択したモード |
 | `verdict` | Step 7 の判定結果 |
@@ -82,156 +80,35 @@ REPO_ROOT/.claude/.local/plugins/deep-code-review/{branch_name}/{yyyyMMdd_HHmmss
 
 ### 8.5-3: detail_summary の記述
 
-各 finding の `detail_summary` は再レビュー時に前回指摘を正確に理解する鍵。記述要件（含めるべき4項目・悪い例/良い例）は `${CLAUDE_SKILL_DIR}/references/state/state-management.md` セクション 5.3（SSOT）に従う。
+各 finding の `detail_summary` は再レビュー時に前回指摘を正確に理解する鍵。記述要件（含めるべき4項目・悪い例/良い例）は `${SKILL_DIR}/references/state/state-management.md` セクション 5.3（SSOT）に従う。
 
 ### 8.5-4: PR Thread ID の記録
 
-PR レビュー時（`pr-review` 経由）で PR にコメントを投稿した場合、各 finding に:
+`code-review` は PR に書き込まない。初回出力では未確認の連携項目を `null` にする。`pr-review` 経由で承認済みの操作を行った場合のみ、同スキルが Step 7.4 で再取得・照合した `finding-thread-map.json` の結果を今回の state.yaml に反映する。[照合規則](../state/state-management.md) を再開時にも適用する。
 
-- `pr_thread_id`: Azure DevOps thread ID / GitHub comment ID
-- `pr_thread_url`: PR コメントへの完全 URL
-- `pr_thread_status`: スレッドの状態（active / fixed / wontFix / closed）
-
-を記録する。`finding-thread-map.json`（pr-review の Step 7.4）と整合性を保つ。
-
-#### Thread ID の受渡しインターフェース
-
-`code-review` は PR 識別子を直接処理しない設計のため、Thread ID は以下の経路で取得:
-
-| 呼び出し元 | 受渡し方法 | 取得タイミング |
-|-----------|-----------|--------------|
-| `pr-review` → `code-review` | `pr-review` がレビュー結果を PR に投稿後、`finding-thread-map.json` をセッション作業領域に保存（pr-review Step 7.4） | Step 8.5 実行時 |
-| `code-review` 単独実行（PR 経由でない場合） | Thread ID なし。`pr_thread_id` / `pr_thread_url` / `pr_thread_status` は全て `null` | Step 8.5 実行時 |
-
-Step 8.5 では、`finding-thread-map.json` が存在すればその内容を Finding ID で照合し、state.yaml の各 finding に Thread ID を転記する。存在しなければ Thread ID 関連フィールドを `null` のままとする。
-
-#### 投稿失敗時の Thread ID 処理
-
-PR コメント投稿が部分的に失敗した場合（HTTP 400/500 等）:
-
-| 状況 | pr_thread_id | pr_thread_status | finding.status |
-|------|-------------|-----------------|----------------|
-| 投稿成功 | 取得した Thread ID（文字列） | `active` | `open` |
-| 投稿失敗 | `null` | `null` | `open`（`post_failed: true` を付記） |
-| 投稿未実施（非 PR レビュー） | `null` | `null` | `open` |
-
-投稿失敗した finding は state.yaml に `post_failed: true` フラグを付記する。次回レビュー時にこのフラグがある finding は再投稿を試みる。
+- GitHub は解消用の `pr_thread_id`（GraphQL の PullRequestReviewThread.id）と返信用の `pr_comment_id`（先頭レビューコメントの数値 fullDatabaseId）を対で保持。リンク `#discussion_r` には後者を使う。全体コメントとレビュー本体の ID は別管理。
+- Azure DevOps / TFS は `pr_thread_id` に threadId の文字列表現を記録し、`pr_comment_id` は `null`。
+- `pr_thread_url` と `pr_thread_status` は照合した投稿先の URL と実際の状態を記録する。対応が一意でないものは未確認として分け、旧記録を上書きしない。
 
 ### 8.5-5: 投稿結果に応じた finding.status 更新
 
-Step 7（PR コメント投稿）の結果に基づき、state.yaml の各 finding の status を更新する:
+指摘は投稿の成否にかかわらず原則 `open`。対象外の了承は `scope_out`、修正確認済みは `resolved`、明示的な除外は `wont_fix` とする。投稿失敗を確認した場合のみ `post_failed: true`。未実施・応答不明・照合不足は区別して進捗に残し、`false` を成功の証拠に使わない。失敗や再開を契機とする自動再送は禁止。
 
-| 投稿結果 | finding.status の更新 |
-|---------|---------------------|
-| PR インラインコメント投稿成功 | `open`（初期状態のまま。PR 上で解消されるまで open） |
-| PR インラインコメント投稿失敗 | `open` + `post_failed: true`（再投稿対象としてマーク） |
-| ユーザーが `ack-scope-out` で了承 | `scope_out` |
-| ユーザーが `ack-fixed` で修正完了確認 | `resolved` |
-| ユーザーが除外指示 | `wont_fix` |
+### 8.5-6: サマリー候補の保存と結果の記録
 
-`pr-review` から返却される `finding-thread-map.json` には各 finding の投稿成否が含まれる。成否が不明な場合（`finding-thread-map.json` 不在時）は全 finding を `pr_thread_id: null` / `post_failed: false` とする。
-
-### 8.5-6: サマリー作成 → ファイル出力 → PR 投稿（必須・処理順序厳守）
-
-PR サマリースレッドの投稿は以下の順序で実施する。**ファイルと PR コメントの内容は完全同一** とする。
-
-```
-1. サマリー本文を構築（特殊文字エスケープ適用済みの最終形）
-2. review-summary.md としてレビュー実施フォルダに Write で保存
-3. 保存した review-summary.md を --rawfile / @file で PR サマリースレッドに投稿
-```
-
-#### 手順詳細
-
-**手順 1: サマリー本文の構築**
-
-`${CLAUDE_SKILL_DIR}/references/template/output/review-summary.md` のフォーマットに従い Step 5-7 の結果からサマリー本文を構築する。Markdown 特殊文字のエスケープ（`\#` `\@` `\!` 等）もこの時点で適用する。
-
-**手順 2: review-summary.md へのファイル出力**
-
-構築した本文を `Write` ツールでレビュー実施フォルダに保存する:
-
-```
-.claude/.local/plugins/deep-code-review/{branch_name}/{yyyyMMdd_HHmmss}/review-summary.md
-```
-
-state.yaml と同じタイムスタンプフォルダに配置する。
-
-**手順 3: PR サマリースレッドへの投稿**
-
-保存済みの `review-summary.md` をそのまま PR コメント本文として投稿する。bash heredoc ではなく **ファイルベースで jq に渡す**:
-
-```bash
-# review-summary.md を --rawfile で読み込み JSON body を構築
-jq -n --rawfile body "<timestamp>/review-summary.md" \
-  '{comments:[{parentCommentId:0,content:$body,commentType:1}],status:"active"}'
-```
-
-PowerShell の場合は `@file` 形式:
-
-```powershell
-jq -n --rawfile body "<timestamp>/review-summary.md" '...' |
-  Out-File -LiteralPath $jsonFile -Encoding utf8NoBOM
-curl.exe ... -d "@$jsonFile" "<API URL>"
-```
-
-これにより Markdown 特殊文字（`#` `|` `_` `\` 等）が bash/PowerShell のシェル処理で破壊されるのを防ぐ。
-
-#### インラインコメントの投稿手順
-
-各 finding のインラインコメントも同一のファイルベースパターンで投稿する。
-サマリースレッドの構成・インラインコメントの本文フォーマット・Finding ID 表示ルールは `pr-review/references/comment-posting.md` に従う。
-
-**手順（finding ごとに繰り返し）**:
-
-1. コメント本文を構築（特殊文字エスケープ適用済み）し、一時ファイルに保存
-2. `jq --rawfile`（本文）+ `--arg`（パス・行番号）で JSON body を構築し、ファイルに出力
-3. `curl @file` で API 投稿
-4. レスポンスから `thread_id` を取得し、state.yaml の該当 finding に記録
-
-インラインコメントの本文ファイルは一時ファイルとして扱い、投稿後に削除する（永続保存不要）。
-永続保存するのは **review-summary.md（サマリースレッド）のみ**。
-
-**PowerShell 実装例（TFS）**:
-
-```powershell
-# 1. コメント本文をファイルに保存（Write ツール経由で作成済み想定）
-$bodyFile = "<session>/workspace/comment_CR-001.md"
-
-# 2. ファイルパスをファイルに保存（// プレフィクスで MSYS 回避）
-$pathFile = New-TemporaryFile
-"//$($filePath.TrimStart('/'))" | Out-File -LiteralPath $pathFile -Encoding utf8NoBOM
-
-# 3. jq で JSON 構築 → ファイル出力
-$jsonFile = New-TemporaryFile
-& jq -n --rawfile content $bodyFile --rawfile path $pathFile `
-  --argjson sl $startLine --argjson el $endLine `
-  '{comments:[{parentCommentId:0,content:$content,commentType:1}],status:"active",threadContext:{filePath:($path|sub("^//";"/")),rightFileStart:{line:$sl,offset:1},rightFileEnd:{line:$el,offset:1}}}' |
-  Out-File -LiteralPath $jsonFile -Encoding utf8NoBOM
-# 注意: pullRequestThreadContext は省略する（TFS が自動で適切な iteration を解決する）
-# firstComparingIteration:1, secondComparingIteration:1 を指定すると
-# iteration 1 同士の比較（差分なし）となりインラインコード表示がローディングのまま停止する
-
-# 4. curl @file で投稿
-$http = & curl.exe -sS --max-time 30 --ntlm --netrc-file $netrc `
-  -o $resp -w '%{http_code}' -X POST -H "Content-Type: application/json" `
-  -d "@$jsonFile" "<API URL>/threads?api-version=5.0"
-
-# 5. thread_id 取得
-$tid = (Get-Content $resp -Raw | ConvertFrom-Json).id
-```
-
-**投稿順序**: インラインコメントを全件投稿 → 旧サマリースレッドを `status=closed` → 新サマリースレッドを投稿（`comment-posting.md` セクション 7.5.0）。
+1. [共通テンプレート](../template/output/review-summary.md) で本文を整形し、エスケープ・機密情報の除去を確認して Step 8.5-1 の state.yaml と同じフォルダに `review-summary.md` として保存する。
+2. インライン候補も含め、投稿判断は `pr-review` に委ねる。保存だけで投稿済みにしない。投稿前の最終確認と承認を経た操作のみ対応する connector で実施する。
+3. 実行後は確認済みの結果だけを記録する。サマリーは GitHub の全体コメント ID または Azure のサマリースレッド ID と URL を進捗に残し、指摘の ID と混在させない。結果不明時は候補を保全し、投稿先と既存投稿を照合できるまで操作を保留する。
 
 ### 8.5-7: 検証
 
 - [ ] state.yaml が valid YAML
 - [ ] `findings` の全エントリに `detail_summary` が記述されている
-- [ ] PR レビュー時、投稿済みの全 finding に `pr_thread_id` が記録されている
+- [ ] 照合済みの指摘には `pr_thread_id`、GitHub では `pr_comment_id` も記録し、未確認の操作は別記した
 - [ ] `review_round` が前回 +1 で正しい
 - [ ] `remaining_issues` と `resolved_since_last` に矛盾がない（同一 ID が両方に存在しない）
 
-詳細は `${CLAUDE_SKILL_DIR}/references/state/state-management.md`。
+詳細は `${SKILL_DIR}/references/state/state-management.md`。
 
 ---
 

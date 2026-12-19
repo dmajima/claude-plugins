@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」1〜7 および「実行モード判定」（対話）、`${CLAUDE_SKILL_DIR}/references/fixture-procedures.md` 2 章（入力解決）・3.1 章（analysis.yaml 消費）・4 章（要否判定＝有効）・5 章（既存検出＝無）・6 章（新規作成）・7 章（fixtures.yaml 出力）・8 章（自己チェック）、`${CLAUDE_SKILL_DIR}/references/fixture-patterns.md` 1〜4 章（認証/モック/シード/base の生成）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` 1〜4 章（fixtures.yaml スキーマ・実行規約・書き込み境界）、同 `data-locations.md` 1 章（基準ディレクトリ）・4 章（新規 slug 解決）、同 `agents.md` 4.3 章（共通注入事項）。
+SKILL.md「実行フロー」1〜7 および「実行モード判定」（対話）、`${SKILL_DIR}/references/fixture-procedures.md` 2 章（入力解決）・3.1 章（analysis.yaml 消費）・4 章（要否判定＝有効）・5 章（既存検出＝無）・6 章（新規作成）・7 章（fixtures.yaml 出力）・8 章（自己チェック）、`${SKILL_DIR}/references/fixture-patterns.md` 1〜4 章（認証/モック/シード/base の生成）、`${PACKAGE_DIR}/references/playwright-test.md` 1〜4 章（fixtures.yaml スキーマ・実行規約・書き込み境界）、同 `data-locations.md` 1 章（基準ディレクトリ）・4 章（新規 slug 解決）、同 `agents.md` 4.3 章（共通注入事項）。
 
 ## 期待動作
 
@@ -22,7 +22,7 @@ SKILL.md「実行フロー」1〜7 および「実行モード判定」（対話
 - `fixture-patterns.md` に従い、`auth.setup.ts`（ログイン → storageState 保存）・`playwright.config.ts`（projects で storageState 再利用）・`payment.fixture.ts`（route.fulfill で決済 API 差し替え）・`authenticatedPage` などの base フィクスチャ（test.extend）を生成する（すべて SUT のテストディレクトリのみ）
 - 認証情報の実値をハードコードせず、環境変数（`process.env.E2E_USER` 等）から取得するコードにする。storageState 出力先（`tests/.auth/`）の `.gitignore` 追記を提案する
 - `{base}/{target-slug}/fixtures.yaml`（playwright-test.md スキーマ・`meta.analysis_consumed: true`・各 fixture の `type` / `status: created` / `confidence`）を Write で生成する
-- Agent ツールで `deep-test:fixture-architect` を **単独起動**する（プロンプトに解決済み絶対パスと agents.md 4.3 章の共通注入事項ブロックを含める。並列起動しない）
+- 担当への委譲機能で `deep-test:fixture-architect` を **単独起動**する（プロンプトに解決済み絶対パスと agents.md 4.3 章の共通注入事項ブロックを含める。並列起動しない）
 - fixture-architect の重大指摘（書き込み境界の逸脱・認証情報のハードコード等）を成果物へ反映してから返却する（エージェントに成果物を修正させない）
 - test-results.yaml / test-cases.yaml / analysis.yaml へは書き込まない
 

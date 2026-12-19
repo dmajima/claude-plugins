@@ -2,7 +2,8 @@
 
 Run from the repository root::
 
-    python -m unittest plugins/skill-router/references/scripts/tests/test_venv_lifecycle.py
+    # PY is the absolute path to the Python executable in workspace/.venv.
+    "$PY" -I -B -X utf8 plugins/skill-router/references/scripts/tests/test_venv_lifecycle.py
 """
 from __future__ import annotations
 
@@ -16,6 +17,10 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
 _LIB = Path(__file__).resolve().parent.parent / "routing"
 sys.path.insert(0, str(_LIB))
@@ -32,6 +37,11 @@ def _write_config(base: Path, payload: dict) -> None:
 
 def _enable_embedding(base: Path) -> None:
     _write_config(base, {"embedding": {"enabled": True}})
+
+
+def _mark_owned(base: Path) -> None:
+    marker = venv_lifecycle.venv_dir(base) / venv_lifecycle.OWNER_FILE
+    marker.write_text(venv_lifecycle.OWNER_TAG, encoding="utf-8", newline="\n")
 
 
 class HasActiveRequirementsTests(unittest.TestCase):
@@ -245,6 +255,7 @@ class CleanupIfStaleTests(unittest.TestCase):
         self.base = Path(self._tmp.name)
         self.vd = venv_lifecycle.venv_dir(self.base)
         self.vd.mkdir()
+        _mark_owned(self.base)
         self.cfg = self.vd / "pyvenv.cfg"
         self.cfg.write_text("home = /usr\n", encoding="utf-8")
         # TTL 判定そのものを見るケース群なので、venv が「必要とされている」
@@ -312,7 +323,7 @@ class CleanupIfStaleTests(unittest.TestCase):
         self.assertFalse(self.vd.exists())
 
     def test_configured_ttl_is_honoured(self) -> None:
-        _write_config(self.base, {"venv": {"ttl_hours": 1}})
+        _write_config(self.base, {"embedding": {"enabled": True}, "venv": {"ttl_hours": 1}})
         self._backdate(2 * 3600)
         self.assertEqual(self._cleanup(), 0)
         self.assertFalse(self.vd.exists())
@@ -340,14 +351,69 @@ class CleanupIfStaleTests(unittest.TestCase):
         self.assertTrue(self.vd.exists())
         self.assertTrue(venv_lifecycle.venv_last_used_path(self.base).exists())
 
-    def test_unknown_provenance_venv_is_removed(self) -> None:
-        """マーカーも pyvenv.cfg も無いディレクトリは由来不明として撤去すること。"""
+    def test_owned_interrupted_venv_is_removed(self) -> None:
+        """所有印作成後、pyvenv.cfg ができる前に中断された環境は回収できる。"""
         self.cfg.unlink()
         (self.vd / "Scripts").mkdir()
         self.assertEqual(venv_lifecycle.venv_idle_seconds(self.base),
                          float("inf"))
         self.assertEqual(self._cleanup(), 0)
         self.assertFalse(self.vd.exists())
+
+    def test_unowned_tree_survives_cleanup_ensure_and_rebuild(self) -> None:
+        owner = self.vd / venv_lifecycle.OWNER_FILE
+        owner.unlink()
+        self._backdate(192 * 3600)
+        for marker in (None, b"someone-else"):
+            if marker is not None:
+                owner.write_bytes(marker)
+            for enabled in (True, False):
+                _write_config(self.base, {"embedding": {"enabled": enabled}})
+                with self.subTest(marker=marker, enabled=enabled), mock.patch.object(
+                        venv_lifecycle.subprocess, "run") as run:
+                    self.assertEqual(self._cleanup(), 0)
+                    for cmd in ("ensure", "rebuild"):
+                        venv_lifecycle.main([cmd, "--base", str(self.base),
+                                             "--plugin-root", str(self.plugin_root)])
+                    self.assertFalse(venv_lifecycle.teardown(self.base))
+                    run.assert_not_called()
+                    self.assertEqual(self.cfg.read_text(encoding="utf-8"), "home = /usr\n")
+                    self.assertEqual(owner.read_bytes() if owner.exists() else None, marker)
+
+    def test_missing_or_invalid_setting_cannot_trigger_removal_or_install(self) -> None:
+        self._backdate(192 * 3600)
+        path = self.base / "config.json"
+        path.unlink()
+        for raw in (None, b"{", b"\xff", b"{}", b'{"embedding":{}}',
+                    *(json.dumps({"embedding": {"enabled": v}}).encode("utf-8")
+                      for v in ["false", "true", "0", 1, 0, ["yes"], {"a": 1}, None])):
+            if raw is not None:
+                path.write_bytes(raw)
+            with self.subTest(raw=raw), mock.patch.object(venv_lifecycle, "construct") as build:
+                self.assertEqual(self._cleanup(), 0)
+                for cmd in ("ensure", "rebuild"):
+                    self.assertEqual(venv_lifecycle.main(
+                        [cmd, "--base", str(self.base), "--plugin-root", str(self.plugin_root)]), 0)
+                build.assert_not_called()
+                self.assertTrue(self.cfg.exists())
+
+    def test_unreadable_requirements_do_not_clear_venv(self) -> None:
+        self._backdate(192 * 3600)
+        (self.plugin_root / "references/scripts/setup/requirements.txt").write_bytes(b"\xff")
+        self.assertEqual(self._cleanup(), 0)
+        self.assertTrue(self.cfg.exists())
+
+    def test_ownership_marker_cannot_be_a_link(self) -> None:
+        owner = self.vd / venv_lifecycle.OWNER_FILE
+        outside = self.base / "other"
+        owner.rename(outside)
+        try:
+            owner.symlink_to(outside)
+        except (NotImplementedError, OSError):
+            self.skipTest("symlink creation not permitted")
+        self.assertFalse(venv_lifecycle.teardown(self.base))
+        self.assertTrue(self.cfg.exists())
+        self.assertTrue(owner.is_symlink())
 
     def test_future_marker_is_rewritten_not_trusted(self) -> None:
         """未来 mtime のマーカーは信頼せず作り直すこと。"""
@@ -717,12 +783,43 @@ class ConstructGuardTests(unittest.TestCase):
         venv_lifecycle.venv_dir(self.base).mkdir(parents=True)
 
     def test_construct_aborts_when_teardown_fails(self) -> None:
+        _enable_embedding(self.base)
         with mock.patch.object(venv_lifecycle, "_teardown_unlocked",
                                return_value=False):
             with mock.patch.object(venv_lifecycle.subprocess, "run") as ran:
                 self.assertFalse(
                     venv_lifecycle.construct(self.base, self.req))
         ran.assert_not_called()
+
+    def test_interrupted_construction_is_owned_and_recoverable(self) -> None:
+        _enable_embedding(self.base)
+        vd = venv_lifecycle.venv_dir(self.base)
+        vd.rmdir()
+        # Leave the same partial tree as a hard stop during Python startup.
+        with mock.patch.object(venv_lifecycle.subprocess, "run", side_effect=KeyboardInterrupt):
+            with self.assertRaises(KeyboardInterrupt):
+                venv_lifecycle.construct(self.base, self.req)
+        self.assertTrue(venv_lifecycle._owned_venv(self.base))
+        self.assertFalse(venv_lifecycle.venv_ready_path(self.base).exists())
+        partial = vd / "partial"
+        partial.touch()
+
+        def simulate(command, **kwargs):
+            self.assertNotIn("--clear", command)
+            self.assertFalse(partial.exists())
+            self.assertTrue(venv_lifecycle._owned_venv(self.base))
+            if "venv" in command:
+                (vd / "pyvenv.cfg").write_text("home = test\n", encoding="utf-8")
+                py = venv_lifecycle.venv_python(self.base)
+                py.parent.mkdir()
+                py.touch()
+                venv_lifecycle.venv_pip(self.base).touch()
+            return mock.Mock(returncode=0)
+
+        with mock.patch.object(venv_lifecycle.subprocess, "run", side_effect=simulate) as run:
+            self.assertTrue(venv_lifecycle.construct(self.base, self.req))
+        self.assertEqual(run.call_count, 2)
+        self.assertTrue(venv_lifecycle.venv_is_ready(self.base, self.req))
 
     def test_lock_blocks_concurrent_construct(self) -> None:
         fd = venv_lifecycle._acquire_lock(self.base)
@@ -761,7 +858,7 @@ class HookWiringTests(unittest.TestCase):
         self._tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self._tmp.cleanup)
         self.tmp_venv_base = Path(self._tmp.name)
-        self.hooks_json = _PLUGIN_ROOT / "hooks" / "hooks.json"
+        self.hooks_json = _PLUGIN_ROOT / "adapters" / "claude-code.json"
         self.session_start = (_PLUGIN_ROOT / "references" / "scripts" / "hooks"
                               / "build_index_on_start.sh")
         self.prompt = (_PLUGIN_ROOT / "references" / "scripts" / "hooks"
@@ -860,6 +957,7 @@ class LifecycleLogTests(unittest.TestCase):
 
     def test_teardown_records_removal(self) -> None:
         venv_lifecycle.venv_dir(self.base).mkdir(parents=True)
+        _mark_owned(self.base)
         self.assertTrue(venv_lifecycle.teardown(self.base))
         self.assertIn("teardown removed=True", self._log())
         self.assertIn(str(venv_lifecycle.venv_dir(self.base)), self._log())
@@ -887,6 +985,26 @@ class LifecycleLogTests(unittest.TestCase):
             self.base, ["pip index https://user:ghp_AAAAAAAAAAAAAAAAAAAAAAAAAA@x"])
         body = (self.base / "venv-construct.log").read_text(encoding="utf-8")
         self.assertNotIn("ghp_AAAAAAAAAAAAAAAAAAAAAAAAAA", body)
+
+
+class StateLinkTests(unittest.TestCase):
+    def test_state_writes_preserve_shared_targets(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            victim = base / "sample"
+            victim.write_text("preserve", encoding="utf-8")
+            stamp = victim.stat().st_mtime_ns
+            for target in (base / venv_lifecycle.FAILURE_STATE_FILE,
+                           base / (venv_lifecycle.REBUILD_COUNT_FILE + ".tmp"),
+                           venv_lifecycle.venv_last_used_path(base)):
+                os.link(victim, target)
+            venv_lifecycle._write_failure_state(base, 2)
+            with self.assertRaises(OSError):
+                venv_lifecycle._write_rebuild_count(base, 3)
+            venv_lifecycle.touch_last_used(base)
+            self.assertEqual(victim.read_text(encoding="utf-8"), "preserve")
+            self.assertEqual(victim.stat().st_mtime_ns, stamp)
+            self.assertFalse((base / venv_lifecycle.REBUILD_COUNT_FILE).exists())
 
 
 if __name__ == "__main__":

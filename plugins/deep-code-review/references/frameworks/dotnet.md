@@ -1,6 +1,6 @@
 # .NET フレームワークレビュー観点プロファイル
 
-C# / .NET の主要フレームワークが関与する変更差分をレビューする際の FW 固有観点。言語共通観点は `${CLAUDE_PLUGIN_ROOT}/references/languages/csharp.md` を先に適用し、本ファイルはそれに上乗せする。プロジェクト独自規約が存在する場合はそちらを優先する。
+C# / .NET の主要フレームワークが関与する変更差分をレビューする際の FW 固有観点。言語共通観点は `${PACKAGE_DIR}/references/languages/csharp.md` を先に適用し、本ファイルはそれに上乗せする。プロジェクト独自規約が存在する場合はそちらを優先する。
 
 ## 1. 対象と検出条件
 
@@ -13,7 +13,7 @@ C# / .NET の主要フレームワークが関与する変更差分をレビュ�
 | Blazor | `.razor` ファイル、`Microsoft.AspNetCore.Components.*` 参照。WebAssembly は `Microsoft.AspNetCore.Components.WebAssembly.*` |
 | ASP.NET WebForms（レガシー / .NET Framework） | `.aspx` / `.ascx` / `.master`、`System.Web` 参照、旧形式 csproj（`<TargetFrameworkVersion>v4.x</...>`）、`Web.config`、`packages.config` |
 
-**EF Core 観点の正典は本ファイル節 2.2**（N+1・`AsNoTracking`・生 SQL・トランザクション・マイグレーションを含む）。`${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` 節 2.3 は本ファイルを正典として参照し、ORM 横断比較の追加観点（ChangeTracker 肥大化・cartesian explosion 等）のみを提供する（片方向参照）。
+**EF Core 観点の正典は本ファイル節 2.2**（N+1・`AsNoTracking`・生 SQL・トランザクション・マイグレーションを含む）。`${PACKAGE_DIR}/references/frameworks/orm.md` 節 2.3 は本ファイルを正典として参照し、ORM 横断比較の追加観点（ChangeTracker 肥大化・cartesian explosion 等）のみを提供する（片方向参照）。
 
 ## 2. FW ごとのレビュー観点
 
@@ -79,7 +79,7 @@ var orders = await db.Orders.Include(o => o.Items).AsNoTracking().ToListAsync();
 - [ ] **JS interop の null / 破棄後呼び出し**: プリレンダリング中（`OnAfterRenderAsync` の `firstRender` 前）に JS 呼び出ししていないか、破棄済みコンポーネントから interop していないか【担当: implementation-engineer】
 - [ ] **パラメータの直接変更**: `[Parameter]` プロパティを子側で直接書き換えていないか（親の再レンダリングで上書きされ、一方向バインディングの原則に反する）【担当: implementation-engineer】
 - [ ] **入力検証（`EditForm`）**: `EditForm` + `DataAnnotationsValidator` を用い、クライアント検証のみに依存してサーバー側検証を欠いていないか【担当: implementation-engineer / security-engineer】
-- [ ] **エラー境界（`ErrorBoundary`）**: 未処理例外で Blazor Server のサーキットが切断されないよう `ErrorBoundary` を適切に配置しているか【担当: implementation-engineer】
+- [ ] **エラー境界（`ErrorBoundary`）**: 未処理例外で Blazor Server のサーキットが切断されないよう `ErrorBoundary` を例外を封じ込める対象のコンポーネントに配置しているか【担当: implementation-engineer】
 
 ### 2.4 ASP.NET WebForms（レガシー / .NET Framework）
 
@@ -114,26 +114,28 @@ var orders = await db.Orders.Include(o => o.Items).AsNoTracking().ToListAsync();
 
 ## 4. 動的検証コマンド（FW 固有分のみ）【担当: linter-static-analysis / dba】
 
-汎用のビルド・テスト・フォーマット検証コマンド（`dotnet build` / `dotnet test` / `dotnet format` / `msbuild`）は **`${CLAUDE_PLUGIN_ROOT}/references/languages/csharp.md` セクション 6 が正典**。本セクションは FW 固有コマンドのみを定義する。
+汎用のビルド・テスト・フォーマット検証コマンド（`dotnet build` / `dotnet test` / `dotnet format` / `msbuild`）は **`${PACKAGE_DIR}/references/languages/csharp.md` セクション 6 が正典**。本セクションは FW 固有コマンドのみを定義する。
 対応する Bash 権限が許可されている場合のみ実行（なければ SKIPPED 記録。「未実施」を「問題なし」と書かない）:
 
 | 検証 | コマンド | 判定 |
 |------|---------|------|
 | マイグレーション差分確認 | `dotnet ef migrations script` | 破壊的 DDL（DROP / ALTER ... NOT NULL）検出時は dba へ回付し Medium〜High |
 
-### 4.1 .NET 一次情報の照合（推奨依存 `microsoft-docs`・任意）
+### 4.1 .NET 一次情報の照合（任意）
 
-`microsoft-docs`（`claude-plugins-official`）プラグインが提供する **Microsoft Learn ドキュメント検索・取得 MCP ツール**が利用可能な場合、差分で使われている .NET / ASP.NET Core / EF Core の API について、**非推奨（`[Obsolete]` / deprecated）・推奨パターン・バージョン間破壊的変更**を learn.microsoft.com の一次情報で照合し、指摘の根拠として引用する（ドキュメント検索ツールでクエリ→必要に応じて取得ツールで詳細取得。MCP ツール名は導入環境で解決される）。照合対象の典型:
+差分で使用する .NET / ASP.NET Core / EF Core の公開 API と対象バージョンを特定する。ユーザーの外部参照方針と [外部取得の条件](../safe-external-fetch.md) を守る。本人が提供した対象版の公式資料、または許可された Microsoft Learn 接続で一次情報を確認する。公式ページの URL を自動取得する場合も接続先の完全一致を確認し、[共通手順](../safe-external-fetch.md) に従って `learn.microsoft.com` の公開資料に限定する。公開 API 名と公開バージョンだけを検索に渡し、ソースコード・社内のシンボル・PR 情報を送らない。対象版の記載と根拠 URL を記録する。
+
+照合対象の典型:
 
 - 使用 API が対象 TFM（Target Framework）で非推奨・削除されていないか
 - ASP.NET Core / EF Core のバージョン間破壊的変更（認証ミドルウェア順序・`DbContext` API 変更等）
 - 公式の推奨実装（Minimal API のルーティング・オプションパターン等）との乖離
 
-**推奨依存のため任意**: `microsoft-docs` が未解決の環境では本照合をスキップし、静的観点（本ファイル 2〜3 章）のみで評価する（「未照合」を「問題なし」と記載しない）。コードは送信せず、**検索クエリ（API 名・シンボル名）のみ**を送信する。呼び出し元は `code-review-architecture` スキル（.NET 差分検出時）。
+外部取得不可・対象版の資料不足なら、静的観点（本ファイル 2〜3 章）で評価し、一次情報は「未照合」とする。「問題なし」と報告しない。一次情報の確認が必須の場合は当該判定を保留する。呼び出し元は `code-review-architecture`（.NET 差分検出時）。
 
 ## 5. 関連プロファイル参照
 
 | 参照先 | 用途 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/languages/csharp.md` | C# 言語共通観点（非同期・null 安全・例外処理・命名）。本ファイルより先に適用 |
-| `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` | EF Core を含む ORM 横断観点（N+1・トランザクション・生 SQL・マイグレーション） |
+| `${PACKAGE_DIR}/references/languages/csharp.md` | C# 言語共通観点（非同期・null 安全・例外処理・命名）。本ファイルより先に適用 |
+| `${PACKAGE_DIR}/references/frameworks/orm.md` | EF Core を含む ORM 横断観点（N+1・トランザクション・生 SQL・マイグレーション） |

@@ -194,13 +194,13 @@ https://firebasestorage.googleapis.com/v0/b/champs-production.appspot.com/o/comp
 GET https://dashboard.ailead.app/api/v1/share/password?key=<share-key>
 ```
 
-パスワード認証のフローは本スキル初回バージョンでは **未実装**。
+パスワード保護リンクには対応しない。パスワードを要求しない。
 
 ## 6. 既知の制約・注意事項
 
 | 項目 | 説明 |
 |------|------|
-| `operationHash` の有効期限 | ailead のデプロイごとに変更される可能性がある。失効したハッシュは HTTP 400 + `BAD_REQUEST`（`GraphQL operations must contain a non-empty query ...`）で拒否される（2026-12-10 確認）。取得失敗時は JS チャンクからハッシュを再抽出する |
+| `operationHash` の有効期限 | デプロイ更新時に変わることがある。2026-12-10 に失効時の HTTP 400 + `BAD_REQUEST` を確認。このコードだけでは失効を断定できない |
 | `buildId` の更新 | デプロイごとに変更される。HTML から毎回動的に取得するため通常は問題ない |
 | 共有リンクの有効期限 | `expirationDatetime` を超過するとデータ取得不可 |
 | `transcripts[].startTime` | 正規化値（0.0〜1.0）。実秒数は `startTime * duration` で算出 |
@@ -214,4 +214,4 @@ GET https://dashboard.ailead.app/api/v1/share/password?key=<share-key>
 | 2026-05-26 | `4a1237bbe10bf7ef3a7e9586ef2eb3a171b96311f6d3dbd6323be604b207f037` | `e4cd6bf-20260519` | 2026-12-10 時点で失効 |
 | 2026-12-10 | `953510d7be8901003017064916c598bb71e0a63c6d5efa4709167cff4de59785` | `3fe4196b3c-20261209` | |
 
-デプロイ更新で変更される可能性があるため、取得失敗時は JS チャンクから再抽出すること。
+現在の既知候補は [取得スクリプト](scripts/fetch/fetch_share.py) の `KNOWN_HASHES` に置く。失効済みの値は候補に含めない。HTTP 400 または 200 の GraphQL エラーのうち、先頭の `extensions.code` が `BAD_REQUEST`、`CLIENT_CODE_OUT_OF_DATE`、`PERSISTED_QUERY_NOT_FOUND` の場合に限り次の候補へ進む。全候補が該当した場合か候補がない場合に再抽出し、未試行の値で1回だけ問い合わせる。詳細は[取得手順](procedures.md)を参照。

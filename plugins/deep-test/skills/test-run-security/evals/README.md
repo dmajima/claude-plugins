@@ -1,7 +1,7 @@
 # test-run-security evals
 
 本ディレクトリは `test-run-security` 実行スキルの **AI の動作分岐検証ケース集**。
-1 ケース 1 ファイルで、スキルの規範（SKILL.md / `references/security-execution.md` / `${CLAUDE_PLUGIN_ROOT}/references/`）に基づく分岐ごとに期待動作を定義する。
+1 ケース 1 ファイルで、スキルの規範（SKILL.md / `references/security-execution.md` / `${PACKAGE_DIR}/references/`）に基づく分岐ごとに期待動作を定義する。
 
 ## ケース一覧
 
@@ -21,6 +21,7 @@
 | 12 | case-12_playwright_test_skipped.md | automation: playwright-test だが Playwright/ランナー・fixtures.yaml（認証フィクスチャ）/SUT テストコード不在 → skipped + reason（実走前提の欠如・MCP 未ロード skipped〔case-05〕とは別前提） | 認証 / セッション管理 |
 | 13 | case-13_endpoints_base_url.md | environment.yaml の endpoints[] 由来 base URL を対象として受領して観点別チェック（操作境界・範囲限定・マスキングは不変） | 対象受領（テスト用派生環境） |
 | 14 | case-14_dependency_fail_blocked.md | depends_on 依存先 fail → 後続ケース blocked（依存先 ID と結果を reason に記録・owasp_category/severity は付与しない。functional case-05 の同型） | 依存関係 / blocked |
+| 15 | [case-15_error_disclosure.md](case-15_error_disclosure.md) | 合成済みの画面で情報露出を判定 | 情報露出で fail とし、ケースと実行の識別情報、実際の表示の種類、影響に基づく重要度、分類、保護した証跡の参照を中間結果として返す。 |
 
 ## ケースファイルの構成
 

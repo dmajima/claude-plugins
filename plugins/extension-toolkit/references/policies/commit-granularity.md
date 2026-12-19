@@ -105,7 +105,7 @@ docs(extension-toolkit): ADR-xxx 改名理由・互換性方針追加
 
 ```text
 docs(extension-toolkit): A-3 commit-granularity.md 追加
-docs(extension-toolkit): A-5 user-interaction AskUserQuestion 原則化
+docs(extension-toolkit): A-5 user-interaction 質問機能 原則化
 docs(extension-toolkit): A-6 askquestion-strategy.md 追加
 docs(extension-toolkit): A-4 argument-policy.md 追加
 docs(extension-toolkit): A-1 動作デモ承認フロー必須化 + ADR-031

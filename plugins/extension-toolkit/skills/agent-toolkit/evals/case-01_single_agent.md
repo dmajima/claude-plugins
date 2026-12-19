@@ -32,7 +32,7 @@
 
 ### Phase 4: テンプレート展開 + 充填
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/agent/agent.md` をコピー、専門性セクションにデファクトスタンダード（Clean Code、SOLID）を反映。
+`${PACKAGE_DIR}/references/templates/agent/agent.md` をコピー、専門性セクションにデファクトスタンダード（Clean Code、SOLID）を反映。
 
 ### Phase 5: 検証 + 引き渡し
 
@@ -49,3 +49,7 @@
 ## 分岐の根拠
 
 単数の役割指定・「チーム」発話なし である。
+
+## 関連ケース
+
+- [case-02 レビューチーム編成（4 名）](case-02_review_team.md)

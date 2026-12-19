@@ -1,11 +1,15 @@
 # 性能計測手順（test-run-performance 固有）
 
 `test-run-performance` が単一セッション応答時間計測と条件付き多重負荷を実行する際の固有手順。
-実行共通規範・エビデンス要件・データ配置・severity 判定・中間結果フォーマットは重複記載せず、`${CLAUDE_PLUGIN_ROOT}/references/` の各 SSOT を参照する（本ファイルは性能計測特有のフローと算出のみを扱う）。
+実行共通規範・エビデンス要件・データ配置・severity 判定・中間結果フォーマットは重複記載せず、`${PACKAGE_DIR}/references/` の各 SSOT を参照する（本ファイルは性能計測特有のフローと算出のみを扱う）。
 
 ---
 
 ## 1. 計測の第一線: 単一セッション応答時間
+
+最初に Playwright MCP の利用可否を確認する。未ロードなら単一計測・多重負荷とも実行せず、対象ごとに skipped と理由を返す。負荷ツールの検出結果を待たず、外部ツールに切り替えない。
+
+未実施時の `executed_by` には実行を妨げた段階の担当を記す。MCP 未ロードで停止した場合は全件 `playwright-mcp`。MCP 確認後に API の負荷ツールが未検出なら、その多重負荷ケースだけ `api` とする。いずれも status は skipped、実測値を入れず reason に未実施理由を明記する。
 
 性能ケースの計測対象は「対象操作 1 回あたりの応答時間」である。以下 2 系統の値を取得する。
 
@@ -18,27 +22,7 @@
 
 対象ページへ遷移し描画安定後（`browser_wait_for` で主要要素の出現を待機）、`browser_evaluate` で以下の JavaScript を実行しメトリクスを取得する。
 
-```javascript
-// browser_evaluate に渡す関数。Navigation Timing Level 2 + Paint/LCP を 1 回分まとめて返す
-() => {
-  const nav = performance.getEntriesByType('navigation')[0] || {};
-  const paint = performance.getEntriesByType('paint');
-  const fcp = (paint.find(p => p.name === 'first-contentful-paint') || {}).startTime ?? null;
-  const lcpEntries = performance.getEntriesByType('largest-contentful-paint');
-  const lcp = lcpEntries.length ? lcpEntries[lcpEntries.length - 1].startTime : null;
-  return {
-    // すべてミリ秒。navigationStart を 0 とした相対値
-    ttfb_ms: nav.responseStart ?? null,                       // Time To First Byte
-    dom_content_loaded_ms: nav.domContentLoadedEventEnd ?? null,
-    load_ms: nav.loadEventEnd ?? null,
-    response_time_ms: (nav.responseEnd != null && nav.requestStart != null)
-      ? (nav.responseEnd - nav.requestStart) : null,          // サーバ応答時間
-    first_contentful_paint_ms: fcp,
-    largest_contentful_paint_ms: lcp,
-    transfer_size_bytes: nav.transferSize ?? null
-  };
-}
-```
+[計測関数 navigation.js](scripts/metrics/navigation.js) の内容を関数として渡し、完了を待つ。LCP はブラウザーが提供した直近の観測値を採用し、取得できない指標は `null` のまま記録する。
 
 - API 応答時間そのものを計りたいケースでは、`browser_network_requests` で対象リクエストの所要時間を取得する（該当エンドポイントの request/response タイミング）
 - LCP は計測タイミングに依存するため、主要コンテンツ描画完了を待ってから取得する。取得できない場合は `null` とし、応答時間の主判定は TTFB / load / 操作所要時間で行う
@@ -46,7 +30,7 @@
 
 ### 1.2 計測の前処理（計測条件の統一）
 
-- ケースの preconditions に宣言された計測条件（キャッシュ有無・ログイン状態・データ量）を満たす（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 5 章）
+- ケースの preconditions に宣言された計測条件（キャッシュ有無・ログイン状態・データ量）を満たす（`${PACKAGE_DIR}/references/execution-policy.md` 5 章）
 - キャッシュ影響を排除する指定があるケースでは、初回アクセスと再アクセスを区別して計測する（どちらを閾値対象とするかはケース定義に従う）
 - 計測中は他の実行スキルを動かさない（逐次起動が前提。`execution-policy.md` 3 章）
 
@@ -83,7 +67,7 @@ flowchart TD
 
 ### 3.2 severity（severity-policy.md 4.1 のバンドに従う）
 
-閾値超過は fail とし、severity は**閾値超過率**と業務影響で判定する。判定基準の SSOT は `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.1（本ファイルには複製しない）。超過率の算出のみ示す。
+閾値超過は fail とし、severity は**閾値超過率**と業務影響で判定する。判定基準の SSOT は `${PACKAGE_DIR}/references/severity-policy.md` 4.1（本ファイルには複製しない）。超過率の算出のみ示す。
 
 ```
 超過率 = （実測値 − 閾値）÷ 閾値
@@ -93,7 +77,7 @@ flowchart TD
 
 ## 4. 条件付き多重負荷（外部負荷ツール検出時のみ）
 
-多重同時負荷・スループット計測は、外部負荷ツールを**プロジェクト環境で検出した場合のみ**実行する（`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 7 章）。
+多重同時負荷・スループット計測は、外部負荷ツールを**プロジェクト環境で検出した場合のみ**実行する（`${PACKAGE_DIR}/references/test-levels.md` 7 章）。
 
 ### 4.1 負荷ツールの検出
 
@@ -117,7 +101,7 @@ done
 - ケース定義の並列数・継続時間・シナリオ（対象 URL・リクエスト）に従って負荷ツールを実行する
 - 取得指標: スループット（req/s）・エラー率・応答時間のパーセンタイル（p50 / p95 等）
 - 実行ログ・集計結果を JSON / テキストで evidence/ へ保存する
-- この計測を実施したケースの `executed_by` は実際の主実行手段に合わせる（Playwright 計測部分は `playwright-mcp`、負荷ツール部分の実行主体・ツール名は actual に明記する）
+- ケース単位で `executed_by` を記録する。外部負荷ツールで API を測定したケースは `api`、Playwright で単一セッションの応答を測定したケースは `playwright-mcp`。同じ run でも区別する。負荷ツール名と実測条件は actual に記す。
 
 ### 4.3 スコープ境界の遵守
 
@@ -131,7 +115,7 @@ done
 | スクリーンショット | 計測対象画面の表示（描画完了時） | 各計測ステップ直後 |
 | 多重負荷ログ（検出時） | 負荷ツールの実行ログ・集計結果 | 負荷計測完了時 |
 
-- すべてステップ実行直後に `evidence/{run_id}/{case_id}/` へ move する（`${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 5 章）
+- すべてステップ実行直後に `evidence/{run_id}/{case_id}/` へ move する（`${PACKAGE_DIR}/references/data-locations.md` 5 章）
 - 計測値生データはケースの再検証・監査のため必ず保存する（数値だけを actual に書いて生データを捨てない）
 
 ## 6. 達成チェックリスト（返却前）
@@ -145,7 +129,7 @@ done
 [ ] 単一セッション応答時間計測は負荷ツール未検出でも実施している
 [ ] 多重負荷を「専用負荷試験の代替」と表現していない
 [ ] 計測値の生データ（JSON）を evidence/ に保存・move 済み
-[ ] scope の全ケースに 1 エントリを返している（skipped/blocked も reason 付きで返す）
+[ ] 探索開始時の「中止」を除き、scope の全ケースに 1 エントリを返している（skipped/blocked は reason 付き）
 [ ] executed_by / duration_sec / evidence を各エントリに埋めている
 [ ] test-results.yaml を直接編集していない（返却のみ）
 ```
@@ -154,10 +138,10 @@ done
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` | performance の定義・入口/出口基準・スコープ境界（7 章） |
-| `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` | 4.1 性能テストの severity 判定（閾値超過率バンド） |
-| `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` | 中間結果返却フォーマット（4 章）・タイムアウト・テストデータ分離・条件付き動的検証 |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` | browser_evaluate / browser_network_requests・条件待機・エビデンス出力 |
-| `${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` | fail 時 defect 3 点セット・エビデンス要件 |
-| `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` | エビデンス移送（5 章）・パス規約 |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` | results / defect / extras（measured_value / threshold） |
+| `${PACKAGE_DIR}/references/test-levels.md` | performance の定義・入口/出口基準・スコープ境界（7 章） |
+| `${PACKAGE_DIR}/references/severity-policy.md` | 4.1 性能テストの severity 判定（閾値超過率バンド） |
+| `${PACKAGE_DIR}/references/execution-policy.md` | 中間結果返却フォーマット（4 章）・タイムアウト・テストデータ分離・条件付き動的検証 |
+| `${PACKAGE_DIR}/references/playwright-mcp.md` | browser_evaluate / browser_network_requests・条件待機・エビデンス出力 |
+| `${PACKAGE_DIR}/references/evidence-policy.md` | fail 時 defect 3 点セット・エビデンス要件 |
+| `${PACKAGE_DIR}/references/data-locations.md` | エビデンス移送（5 章）・パス規約 |
+| `${PACKAGE_DIR}/references/yaml-schema-results.md` | results / defect / extras（measured_value / threshold） |

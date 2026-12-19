@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-160000 / 対象ケース TC-FUNC-001（ログイン成功。実行すると fail になる）・TC-FUNC-002（depends_on: [TC-FUNC-001]）/ 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
 | 前提 | MCP 利用可・対象アプリ稼働中。TC-FUNC-001 が欠陥により fail する状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 4（preconditions 確認: 依存先 fail は blocked）、references/functional-execution.md 5 章（分岐表: depends_on の依存先が同一 run 内で fail / blocked → blocked + reason）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 5 章（テストデータ分離: 依存元 fail 時、後続ケースは blocked + reason で記録）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 2 章（depends_on）・`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）。
+SKILL.md「実行フロー」手順 4（preconditions 確認: 依存先 fail は blocked）、references/functional-execution.md 5 章（分岐表: depends_on の依存先が同一 run 内で fail / blocked → blocked + reason）、`${PACKAGE_DIR}/references/execution-policy.md` 5 章（テストデータ分離: 依存元 fail 時、後続ケースは blocked + reason で記録）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（depends_on）・`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）。
 
 ## 期待動作
 

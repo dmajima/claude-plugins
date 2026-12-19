@@ -3,7 +3,7 @@
 
 `environment.yaml`（test-environment が生成するテスト用派生環境のマニフェスト）の完全スキーマを定義する SSOT である（`yaml-schema.md` のスキーマ定義群ハブから参照される environment 系スキーマ）。
 `environment.yaml` は test-environment（Phase 1.7）が SUT の docker 資産（compose / Dockerfile / `.env` 系）から**非破壊で派生**させたテスト用環境（`environment/compose.test.yml` / `environment/.env.test`）の内訳と、そのライフサイクル状態（provision / up / down / status）を記録する **機械可読のマニフェスト** であり、下流（test-design / browser 系実行スキル / `orchestrator-test` / test-fixture の seed）が **単方向に消費** する。
-生成主体は test-environment の LLM（Write で直接生成・更新）であり、`test-results.yaml`（results_manager.py 経由）とは別系統である。test-environment は `test-results.yaml` / `test-cases.yaml` / `analysis.yaml` / `fixtures.yaml` に一切書き込まない。
+生成主体は test-environment の LLM（書き込み機能で直接生成・更新）であり、`test-results.yaml`（results_manager.py 経由）とは別系統である。test-environment は `test-results.yaml` / `test-cases.yaml` / `analysis.yaml` / `fixtures.yaml` に一切書き込まない。
 共通の YAML 記述規約（UTF-8・スペース 2・ISO8601 等）は `yaml-schema.md` 2.1 を継承する。フィールド・enum 値の追加・変更・改廃は本ファイルを起点に行い、他 references・スキルへは参照のみで内容を複製しない。
 
 ---
@@ -14,7 +14,7 @@
 - 下流スキルは本スキーマを **読み取り専用で消費** し、environment.yaml を書き換えない（生成・更新〔`action=up / down / status` による `status` 更新を含む〕は test-environment の専有）
 - `meta.applicability`（`applicable` / `not-applicable` / `unavailable`）を **縮退動作の分岐キー** とする（12 章）。docker 資産なし・docker 利用不可の場合も推定値を捏造せず、理由を `meta.reason` に必ず記録する
 - SUT 側の docker 資産（compose・Dockerfile・`.env` 等）は **read-only** である。`derived_from` には検出した有無・パスのみを記録し、内容・値（特に `.env` の実値）は読み取らず複製しない
-- 秘匿値（認証情報・トークン・パスワード等）のフル値を environment.yaml にも派生成果物にも記録しない。`environment/.env.test` はダミー値または credentials-manager 参照形のみとする
+- 秘匿値（認証情報・トークン・パスワード等）のフル値を environment.yaml にも派生成果物にも記録しない。`environment/.env.test` はダミー値または空欄のみとする
 - 相対パス（`derived_artifacts` 等）は `{target-slug}/` 直下を基準に記述する（`yaml-schema.md` 2.1。配置は `data-locations.md` 2 章）
 - test-environment はテスト実行そのものを行わない。`endpoints[]` / `exec_forms[]` は下流への **提供形の記録** であり、実行はテスト実行スキル / オーケストレータの責務である
 
@@ -39,7 +39,7 @@ derived_from:                              # SUT 側の元資産（read-only。�
   dockerfiles: [ "Dockerfile" ]
 derived_artifacts:                         # test-environment が生成した派生成果物（deep-test データ領域）
   compose_test_file: "environment/compose.test.yml"
-  env_test_file: "environment/.env.test"   # ダミー値 / credentials-manager 参照形のみ
+  env_test_file: "environment/.env.test"   # ダミー値または空欄のみ
   config_validated: true | false           # config --quiet による静的検証の結果
 project:
   name: "{slug}-test"                      # -p に渡す分離名前空間（テスト用 compose プロジェクト名）
@@ -125,7 +125,7 @@ test-environment が生成した派生成果物。パスは `{target-slug}/` 直
 | フィールド | 型 / 許容値 | 必須 | 説明 |
 |-----------|------------|------|------|
 | `compose_test_file` | string | 必須 | 派生 compose のパス。固定値 `environment/compose.test.yml`（ports の `!override` による全置換 + 127.0.0.1 バインド・bind mount の `ro` 化等を担う） |
-| `env_test_file` | string | 必須 | テスト用 env ファイルのパス。固定値 `environment/.env.test`。**ダミー値または credentials-manager 参照形のみ**（開発 `.env` の値は読まず複製しない） |
+| `env_test_file` | string | 必須 | テスト用 env ファイルのパス。固定値 `environment/.env.test`。**ダミー値または空欄のみ**（開発 `.env` の値は読まず複製しない） |
 | `config_validated` | boolean | 必須 | `config --quiet` による静的検証の結果（`-q` 必須。省略すると解決済み env 値が stdout に展開され秘匿値漏えいリスク）。`false` の場合 up へ進まない |
 
 ## 6. project
@@ -200,6 +200,8 @@ browser 系実行スキル・test-fixture の seed への提供形（テスト�
 
 ## 12. applicability による縮退
 
+起動失敗や撤収を試みただけで `down` にしない。所有と対象を照合し、同一条件の `ps --all` に成功して対象コンテナが残っていない場合のみ `down`。実行中で一部欠落・health 未達は `degraded`、起動済みで health 未確定は `up`、観測失敗・停止したコンテナのみの残存・対象不明は `unknown`。失敗・残存・保留の詳細は `notes` に残す。
+
 `meta.applicability` と `derived_artifacts` / `status` を分岐キーに、環境派生が成立しない場合へ縮退する。**新ゲートは追加しない**（ユーザーが起動済み URL を渡した場合は従来前提が常に優先され、本マニフェストの不成立はフローを止めない）。run 側 status の `skipped`（実行手段不在）/ `blocked`（テスト論理上の前提不成立）の意味論は `yaml-schema-results.md` / `test-levels.md` 3 章に整合させる（`execution-policy.md` の「実行を偽装しない」原則）。
 
 | 状況 | environment.yaml の記録 | run 側 status への影響 |
@@ -209,9 +211,9 @@ browser 系実行スキル・test-fixture の seed への提供形（テスト�
 | docker CLI 不在・デーモン未起動 | `applicability: unavailable` + `reason` | ユーザー起動 URL なしの browser 駆動レベルは **skipped**（実行手段不在） |
 | compose v1 のみ検出 | `compose_command: "docker-compose"` + `notes`（警告付き best-effort） | 試行失敗時は `unavailable` と同じ |
 | `config --quiet` 検証失敗 | `config_validated: false`（派生成果物は残す。up へ進まない） | ユーザー起動 URL なしなら **skipped** 材料 |
-| up 失敗（ビルド失敗・起動即死） | `status.state: down` + `notes` | **skipped**（実行手段不在） |
-| health 未達（`--wait-timeout` 超過） | `status.state: degraded` + `notes`（degraded は health 判定時点の中間状態。非対話等で down を実施した後は `status.state: down` とし、notes に degraded 由来〔health 未達〕を残す） | **blocked**（環境はあるが前提不成立） |
-| 中断・停止ハンドオフ（down 未実施） | `status.state: up` のまま（残存コンテナの `ps` 確認 + 手動 down 手順はハンドオフ側で案内） | resume 時に health 再確認のうえ再利用（不健全なら down → up） |
+| up 失敗（ビルド失敗・起動即死） | 失敗理由・残存を `notes` に記録し、下記の実測状態を使用 | **skipped**（実行手段不在） |
+| health 未達（`--wait-timeout` 超過） | `status.state: degraded` + `notes`（degraded は health 判定時点の中間状態。撤収後は再確認した実測状態とし、notes に degraded 由来〔health 未達〕を残す） | **blocked**（環境はあるが前提不成立） |
+| 中断・停止ハンドオフ（down 未実施） | 実測状態 + 残存と未実施の理由。所有・対象・削除許可の再確認を引き継ぐ | resume 時に health 再確認のうえ再利用（不健全なら所有と許可を再照合し、撤収成功・残存なしを確認後に再起動の可否を判断） |
 
 ## 13. 関連 references
 

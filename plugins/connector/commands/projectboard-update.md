@@ -6,7 +6,7 @@ argument-hint: <対象タスク（SAMPLE-67 等） + 変更内容>
 ユーザの引数: $ARGUMENTS
 
 connector プラグインの `projectboard` スキルを **タスク更新** で起動してください。
-変更前 → 変更後の提示と AskUserQuestion 承認を経てから updateNodeContent API を実行します。
+変更前 → 変更後の提示と 選択 UI または会話 承認を経てから updateNodeContent API を実行します。
 
 ## 動作
 

@@ -18,6 +18,7 @@ generate_excel.py / generate_markdown.py が共有する読み込み・集計・
 
 import os
 import re
+import stat
 import sys
 
 import yaml
@@ -41,6 +42,7 @@ from levels import (  # noqa: E402
     LEVEL_ORDER,
     LEVEL_TERM_NOTES,
 )
+from result_schema import check_target, RESULT_STATUS, check_deprecated, check_result_statuses  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # 共通定数（report-format.md 準拠）
@@ -53,7 +55,7 @@ SCHEMA_VERSION = 1
 # levels.py（コード SSOT。散文 SSOT は references/test-levels.md）から import している（上部参照）。
 # レベルの追加・改名・表示名変更・用語注記変更は levels.py と test-levels.md の両方を同時更新すること。
 
-STATUS_ORDER = ["pass", "fail", "blocked", "skipped", "na"]
+STATUS_ORDER = RESULT_STATUS
 
 # 実行主体（executed_by）の自動 / 手動分類キー（report-format.md 3.2 レベル別集計）。
 # human-assisted（人間の実施・申告に基づく記録）のみ manual、それ以外の enum 4 値
@@ -301,8 +303,8 @@ def evidence_path_note(target, results_path=None):
 
     基準ディレクトリは results ファイル（test-results.yaml）の実パスから導出する
     （エビデンスは実績 YAML と同じ {target-slug}/ 直下基準のため。data-locations.md）。
-    これにより非既定 base・home フォールバック配置でも注記と実配置が一致する。
-    results_path 未指定・導出不能時は、既定配置のパス表記に「既定配置の場合」を付す
+    これにより共有入力と作業データのどちらでも注記と実配置が一致する。
+    results_path 未指定・導出不能時は、実績 YAML を含むディレクトリ名を表示する
     フェイルセーフへ縮退する（従来の第 1 引数のみの呼出シグネチャとも互換）。
     """
     base_dir = ""
@@ -325,7 +327,7 @@ def evidence_path_note(target, results_path=None):
     slug = slug or "{target-slug}"
     return (
         "エビデンス参照はテスト実績データディレクトリ"
-        f"（既定配置の場合 .claude/.local/plugins/deep-test/{slug}/）基準の相対パスであり、"
+        f"（実績 YAML と同じ {slug}/）基準の相対パスであり、"
         "本報告書からの相対リンクではない。"
     )
 
@@ -339,6 +341,17 @@ def die_schema(detail):
     """スキーマ不整合を統一メッセージで報告し exit 2 で終了する（report_model 共通）。"""
     print(f"[ERROR] {detail}", file=sys.stderr)
     sys.exit(2)
+
+
+def check_output_path(output, cases, results):
+    """報告書は再生成できるが、元のケース定義や実績への書き込みは許可しない。"""
+    if not os.path.lexists(output):
+        return
+    info = os.lstat(output)
+    if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+            or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+            or any(os.path.samefile(output, path) for path in (cases, results))):
+        die_schema("報告書の出力先には入力と異なる通常ファイルを指定してください")
 
 
 def load_yaml(path, label):
@@ -374,6 +387,7 @@ def build_model(cases_doc, results_doc):
     # コンテナ型の検証（results_manager.py の load_results / load_cases と同水準）。
     # list であるべき箇所が非 list、latest が非 dict の場合に未捕捉の TypeError を送出せず、
     # 明確な診断メッセージで die する（meta.schema_version は load_yaml が既に検証済み）。
+    target = check_target(cases_doc, results_doc, die_schema)
     cases_raw = cases_doc.get("cases")
     if cases_raw is None:
         cases_raw = []
@@ -402,7 +416,9 @@ def build_model(cases_doc, results_doc):
     if annotations_raw is not None and not isinstance(annotations_raw, list):
         die_schema("test-results.yaml のスキーマ不整合: annotations はリストである必要があります")
 
-    all_cases = [c for c in cases_raw if isinstance(c, dict)]
+    check_deprecated(cases_raw, die_schema)
+    check_result_statuses(results_raw, latest, die_schema)
+    all_cases = cases_raw
     active_cases = sorted(
         [c for c in all_cases if not c.get("deprecated", False)],
         key=lambda c: str(c.get("id", "")),
@@ -416,7 +432,7 @@ def build_model(cases_doc, results_doc):
     if not runs:
         print("[ERROR] test-results.yaml に run がありません（報告対象がありません）", file=sys.stderr)
         sys.exit(2)
-    results = [r for r in results_raw if isinstance(r, dict)]
+    results = results_raw
 
     # ケース定義（deprecated 含む）に存在しない実績 ID の検出（黙殺しない）
     all_ids = {c.get("id") for c in all_cases}
@@ -624,11 +640,6 @@ def build_model(cases_doc, results_doc):
             statuses.append(str(entry.get("status", "")) if entry else "")
         matrix.append({"case_id": cid, "statuses": statuses})
 
-    target = (
-        (cases_doc.get("meta") or {}).get("target")
-        or (results_doc.get("meta") or {}).get("target")
-        or ""
-    )
     return {
         "target": target,
         "active_cases": active_cases,

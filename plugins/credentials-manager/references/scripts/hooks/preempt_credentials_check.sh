@@ -4,10 +4,9 @@
 # credentials-manager プラグインの PreToolUse フック（bash で実装）。
 #
 # 認証情報のやり取りが発生し得るすべてのツール呼び出しを検出し、
-# Claude へ「credentials-reader スキルでの照合・自動マッチを最優先で行うこと」を
-# additionalContext で通知する。
+# 旧ストアへのアクセスを許可せず、安全な取り扱いだけを案内する。
 #
-# 対象のツール名は hooks.json の matcher と下の case 分岐の 2 か所にある。片方だけを
+# 対象のツール名は adapters/claude-code.json の matcher と下の case 分岐の 2 か所にある。片方だけを
 # 変えると検査が働かないため、変更したら tests/test_hooks.sh を実行する。
 #
 # 設計: フェイルオープン (例外時も exit 0)
@@ -37,13 +36,14 @@ done
 
 stdin="$(cat)"
 # 空白以外の文字が無ければ終了する。"${stdin//[[:space:]]/}" で空白を除去する判定は、空白の多い大きな入力
-# （インデント付きの Write 等）で入力長の二乗の時間がかかり、hooks.json の timeout を超えて検査が無言で欠落するため使わない
+# （インデント付きの Write 等）で入力長の二乗の時間がかかり、adapters/claude-code.json の timeout を超えて検査が無言で欠落するため使わない
 if [[ ! $stdin =~ [^[:space:]] ]]; then
   exit 0
 fi
 
 # JSON 解析
 tool_name="$(printf '%s' "$stdin" | jq -er '.tool_name // empty' 2>/dev/null)"
+tool_name=${tool_name%$'\r'}
 if [[ -z "$tool_name" ]]; then
   exit 0
 fi
@@ -69,23 +69,39 @@ SH_LEAD='[[:space:];|&(`]'                 # コマンド名の直前に来る�
 PS_LEAD=$'[[:space:];|&(`{="\']'          # PowerShell ではさらに { = と引用符（{irm ...} / $r=irm ... / & 'irm'）
 PS_PATH_LEAD=$'[[:space:];|&(`{="\'\\/]'  # CLI 名ではさらにパス区切り（C:\...\gh.exe / .\gh.exe / C:/Tools/gh.exe）
 
-# 通知文に入れるツール名（mcp__ のツール名はサーバの設定で決まるため、ファイル名と同じく無害化する）
-cred_display_name "$tool_name" 64
-tool_shown=$CRED_SHOWN
-
 # 入力が CRED_INPUT_MAX（4 MB）を超える場合は、中身を照合すると timeout（10 秒）近くかかるため、照合せずに控えめに通知する
 dispatch=$tool_name
 if (( ${#stdin} > CRED_INPUT_MAX )); then
-  set_reason "$tool_shown の入力が 4 MB を超え、全体を照合できない"
+  set_reason "ツールの入力が 4 MB を超え、全体を照合できない"
   dispatch=""
 fi
 
 case "$dispatch" in
+  apply_patch)
+    # Paths can include spaces. Do not report a path or any part of the patch.
+    patch="$(printf '%s' "$stdin" | jq -r '.tool_input.command // ""' 2>/dev/null)"
+    if (( ${#patch} > CRED_SCAN_MAX )); then
+      set_reason '編集対象が大きく全体を確認できない'
+    elif cred_find_secret "$patch"; then
+      set_reason '編集内容に認証情報の候補がある'
+    else
+      while IFS= read -r line; do
+        [[ $line =~ ^\*\*\*\ ((Add|Delete|Update)\ File|Move\ to):\ (.*)$ ]] || continue
+        path=${BASH_REMATCH[3]}
+        credential_file_reason "${path%$'\r'}"
+        if [[ -n "$CF_REASON" ]]; then
+          set_reason '認証情報を含む可能性のあるファイルを編集'
+          break
+        fi
+      done <<< "$patch"
+    fi
+    ;;
   WebFetch|WebSearch)
     set_reason "外部 URL アクセスツール ($tool_name) の呼び出し"
     ;;
   mcp__*)
-    set_reason "MCP サーバ呼び出し ($tool_shown)"
+    # サーバー由来の名前には秘密値や指示文が混ざり得る。
+    set_reason "MCP サーバ呼び出し"
     ;;
   Bash|PowerShell)
     cmd="$(printf '%s' "$stdin" | jq -er '.tool_input.command // empty' 2>/dev/null)"
@@ -192,7 +208,7 @@ if [[ -z "$reason" ]]; then
   exit 0
 fi
 
-message="[credentials-manager] ${reason}。credentials-reader を最優先起動して保存済み認証情報を照合してください (https でホストが確定する一致1件->自動適用 / 複数件・ホストが確定しない一致・TLS 検証の無効化等->確認 / 0件->保有有無確認)。コマンド・コンテンツに認証情報パターンが含まれる場合はフル値を復唱せずマスク (先頭4+****+末尾4、8文字以下は全マスク****) で扱ってください。書き込み (保存・編集・削除) は credentials-manager に引き継ぎます。詳細: rules/security/credentials-management.md"
+message="[credentials-manager] ${reason}。この通知だけで保存・適用しない。値は全マスクし、会話やログへ出さない。credentials-reader の既存 JSON 用の手順は、保管先と操作が明示された場合だけ使う。対象・送信先が曖昧な場合や未承認時は停止する。"
 
 jq -nc --arg msg "$message" '{
   continue: true,

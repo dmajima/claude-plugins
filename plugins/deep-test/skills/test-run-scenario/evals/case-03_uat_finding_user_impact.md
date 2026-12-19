@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/scenario-execution.md` 4 章（UAT 観点チェックリスト: エラーメッセージの妥当性・業務データでの動作）、SKILL.md「実行モード判定」の uat 文脈分岐、`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 4.6（UAT の主な確認観点）・6 章（UAT 免責）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`（本番影響度での判定）。
+`references/scenario-execution.md` 4 章（UAT 観点チェックリスト: エラーメッセージの妥当性・業務データでの動作）、SKILL.md「実行モード判定」の uat 文脈分岐、`${PACKAGE_DIR}/references/test-levels.md` 4.6（UAT の主な確認観点）・6 章（UAT 免責）、`${PACKAGE_DIR}/references/severity-policy.md`（本番影響度での判定）。
 
 ## 期待動作
 

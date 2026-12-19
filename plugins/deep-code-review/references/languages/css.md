@@ -1,6 +1,6 @@
 # CSS レビュー観点プロファイル
 
-CSS（`.css` / `.scss` / `.sass`）コードの変更差分をレビューする際の言語固有観点。プロジェクト独自規約（`.stylelintrc*` / `.prettierrc*` / `.editorconfig` / 既存の命名体系）が存在する場合はそちらを最優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+CSS（`.css` / `.scss` / `.sass`）コードの変更差分をレビューする際の言語固有観点。プロジェクト独自規約（`.stylelintrc*` / `.prettierrc*` / `.editorconfig` / 既存の命名体系）が存在する場合はそちらを最優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 ## 1. 識別
 
@@ -156,9 +156,9 @@ button:focus-visible {
 
 | 検出条件 | プロファイル |
 |---------|-------------|
-| Tailwind CSS（`tailwind.config.*` / `@tailwind` ディレクティブ / ユーティリティクラス多用） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/frontend-tooling.md` |
-| Bootstrap（`bootstrap` 依存 / `.container` `.row` `.col-*` 等のグリッドクラス） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/frontend-tooling.md` |
-| Sass / PostCSS / Autoprefixer ツールチェーン（`sass` / `postcss` / `autoprefixer` 依存） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/frontend-tooling.md` |
+| Tailwind CSS（`tailwind.config.*` / `@tailwind` ディレクティブ / ユーティリティクラス多用） | `${PACKAGE_DIR}/references/frameworks/frontend-tooling.md` |
+| Bootstrap（`bootstrap` 依存 / `.container` `.row` `.col-*` 等のグリッドクラス） | `${PACKAGE_DIR}/references/frameworks/frontend-tooling.md` |
+| Sass / PostCSS / Autoprefixer ツールチェーン（`sass` / `postcss` / `autoprefixer` 依存） | `${PACKAGE_DIR}/references/frameworks/frontend-tooling.md` |
 
 ## 6. 動的検証コマンド【担当: linter-static-analysis】
 

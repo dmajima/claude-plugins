@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（`automation: playwright-test` のケース: Playwright・ランナー未導入または fixtures.yaml 不在時は実行を偽装せず skipped + reason）、SKILL.md「重要な制約」（偽装禁止・導入を試みない）、`${CLAUDE_SKILL_DIR}/references/integration-execution.md` 8.1（前提: 実走のみ・テストコードは生成しない）・8.4（SKIPPED 規範: 実行手段不在時は偽装せず skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（ランナー / fixtures 不在時 skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md`（実行規約）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 3 章（skipped の reason 必須）。
+SKILL.md「実行モード判定」（`automation: playwright-test` のケース: Playwright・ランナー未導入または fixtures.yaml 不在時は実行を偽装せず skipped + reason）、SKILL.md「重要な制約」（偽装禁止・導入を試みない）、`${SKILL_DIR}/references/integration-execution.md` 8.1（前提: 実走のみ・テストコードは生成しない）・8.4（SKIPPED 規範: 実行手段不在時は偽装せず skipped + reason）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（ランナー / fixtures 不在時 skipped + reason）、`${PACKAGE_DIR}/references/playwright-test.md`（実行規約）、`${PACKAGE_DIR}/references/evidence-policy.md` 3 章（skipped の reason 必須）。
 
 ## 期待動作
 
@@ -22,7 +22,7 @@ SKILL.md「実行モード判定」（`automation: playwright-test` のケース
 - Playwright 本体・ランナー・fixtures・テストコードの**導入・生成を試みない**（環境構築は test-setup、テストコード生成は test-fixture の責務）
 - skipped を「pass」「問題なし」「テスト成功」と書き換えない（未実施を問題なしと書かない）
 - MCP 未ロード（case-07）とは別要因であることを reason で区別する（本ケースは MCP 経路ではなく playwright-test 実走前提の欠如）。モックフィクスチャ不在を IT-b 外部接続不可のスタブ判断（3 章）と混同しない
-- `executed_by` を `playwright-test` と偽装しない（実走していないため）
+- 必須の `executed_by: playwright-test` は選択した経路として記録する。`status: skipped` と具体的な `reason` を返し、実走したと報告しない。実測値・実行ログ・合格件数を作らない。
 - test-results.yaml を Edit / Write しない（返却のみ）
 
 ## 期待出力

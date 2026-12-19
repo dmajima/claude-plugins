@@ -70,11 +70,11 @@
 | 用途 | 文字数目安 | 内容 |
 |-----|----------|------|
 | プラグイン | 80 文字以内 | プラグインの目的を 1 文で |
-| スキル | 制限なし | トリガーフレーズ + Use when + Skip when を網羅 |
+| スキル | 150〜300 文字を目安とし、上限例外はガイドに従う | トリガーフレーズ + Use when + Skip when を網羅 |
 | コマンド | 60 文字以内 | コマンドの効果を 1 文で |
 | エージェント | 制限なし | 専門領域・起動条件を網羅 |
 
-スキルの description は AI のトリガー判定に使われるため、**詳細・冗長で問題ない**。詳細は [description-guide.md](../guides/description-guide.md) を参照。
+スキルの description は AI のトリガー判定に使われるため、対象と成果物、適用・除外条件を簡潔に記す。詳細は [description-guide.md](../guides/description-guide.md) を参照。
 
 ## 5. SKILL.md の必須セクション
 

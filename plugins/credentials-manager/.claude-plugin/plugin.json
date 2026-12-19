@@ -1,7 +1,9 @@
 {
   "name": "credentials-manager",
-  "version": "2.3.0",
-  "description": "認証情報の参照(reader)/管理(manager)/対話UI(/manage)を分離した責務特化型セキュリティプラグイン",
+  "version": "3.1.14",
+  "hooks": "./adapters/claude-code.json",
+  "commands": "./adapters/claude-commands/",
+  "description": "本人による認証情報の管理・有無確認を支援し、旧保管先は明示した操作に限定する",
   "author": {
     "name": "dmajima"
   },
@@ -13,7 +15,7 @@
     "token",
     "auth",
     "url-match",
-    "auto-apply",
+    "manual-approval",
     "hooks",
     "rule-template",
     "session-start",

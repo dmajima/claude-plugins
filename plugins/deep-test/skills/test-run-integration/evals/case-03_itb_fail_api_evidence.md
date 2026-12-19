@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-180000 / 対象ケース TC-ITB-003（外部在庫 API の応答値が画面の在庫数表示に反映されることの検証）/ 対象 URL・外部接続先情報 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
-| 前提 | MCP 利用可・外部テスト用エンドポイント疎通可。外部 API は正しい値を返すが、画面表示への反映に欠陥がある状態 |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
+| 前提 | MCP・Bash・外部コマンドの `curl` が利用可。許可済みの認証不要なテスト用エンドポイントに疎通可。外部 API は正しい値を返すが、画面表示への反映に欠陥がある状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 3（API 補助確認）・手順 5（fail 時）・「検証（チェックリスト）」（マスク確認）、references/integration-execution.md 2.2（連携確認）・4 章（API 補助確認・マスキング手順）・5 章（エビデンス）・7 章（defect の組み立て）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（3 点セット）・5 章（マスク形式・対象）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`（判定フロー）。
+SKILL.md「実行フロー」手順 3（API 補助確認）・手順 5（fail 時）・「検証（チェックリスト）」（マスク確認）、references/integration-execution.md 2.2（連携確認）・4 章（API 補助確認・マスキング手順）・5 章（エビデンス）・7 章（defect の組み立て）、`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（3 点セット）・5 章（マスク形式・対象）、`${PACKAGE_DIR}/references/severity-policy.md`（判定フロー）。
 
 ## 期待動作
 
@@ -38,4 +38,4 @@ SKILL.md「実行フロー」手順 3（API 補助確認）・手順 5（fail �
 ## 関連ケース
 
 - case-02: 外部接続不可（スタブ判断の分岐）
-- case-05: 認証が必要な API 確認（credentials 案内）
+- case-05: 認証付き API 確認の前提と未実施の記録

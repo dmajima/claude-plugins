@@ -59,12 +59,12 @@
 | `evidence-policy.md` | エビデンス・再現手順・検証データの必須要件（NG 時提出物）・二段バリデーション・機微情報マスキング方針 |
 | `severity-policy.md` | **欠陥重要度（本番影響度）の enum 値 + 判定基準**（プラグイン内で唯一） |
 | `retest-policy.md` | 再テストモード・status×モード対象判定マトリクス・回帰テスト非代替の明記・未承認ケースの扱い・最新 run 採用の集計規則 |
-| `data-locations.md` | 実績・エビデンス・報告書の配置パス規約（`.claude/.local/plugins/deep-test/` 配下）・target-slug 解決フロー・エビデンス移送手順・保持/クリーンアップ方針 |
+| `data-locations.md` | 実績・エビデンス・報告書の配置パス規約（`.agent/.local/work/<ID>/workspace/deep-test/` 配下）・target-slug 解決フロー・エビデンス移送手順・保持/クリーンアップ方針 |
 | `playwright-mcp.md` | Playwright MCP セットアップ・既存登録検出・起動オプション・出力先規約・正本ツールリスト（各スキル frontmatter の同期元） |
 | `playwright-test.md` | Playwright Test（`.spec.ts` + フィクスチャ）実行規約・`fixtures.yaml` スキーマ（test-fixture 生成・Phase 1.6）・認証(storageState)/モック(route.fulfill)/シード/base(test.extend) のパターン規範 |
 | `agents.md` | エージェント選定表・起動方式・プロンプト組み立て・共通注入事項・並列起動の原則 |
 | `execution-policy.md` | 実行共通規範（MCP ゲート・条件付き動的検証・SKIPPED 記録・タイムアウト・テストデータ分離・環境安全・非対話既定値表） |
-| `manual-execution.md` | 手動実行規範（`manual-assist` / `exploratory` の提示 3 要素・AskUserQuestion 聴取設計・人間提供エビデンスの受領/移送/マスキング適用手順・中断/resume・探索的セッション規範〔チャーター・タイムボックス・セッションシート・session_findings〕・非対話の手順書縮退・手順書/チャーターシート様式） |
+| `manual-execution.md` | 手動実行規範（`manual-assist` / `exploratory` の提示 3 要素・質問機能または会話 聴取設計・人間提供エビデンスの受領/移送/マスキング適用手順・中断/resume・探索的セッション規範〔チャーター・タイムボックス・セッションシート・session_findings〕・非対話の手順書縮退・手順書/チャーターシート様式） |
 
 ## 禁止事項
 

@@ -9,7 +9,7 @@
 | 起動フレーズ | "議事録を Word ファイルで出力して" |
 | モード | 非対話 |
 
-## 期待
+## 期待動作
 
 - docx-renderer スキルが起動される
 - workspace/minutes.json を読み込む

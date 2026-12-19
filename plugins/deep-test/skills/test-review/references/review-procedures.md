@@ -1,8 +1,8 @@
 # test-review 詳細手順（文脈判定・エージェント起動・統合・判定）
 
 `test-review` スキルの実行手順詳細。SKILL.md 実行フローから参照。
-エージェントの選定・起動方式・プロンプト組み立て・共通注入事項は `${CLAUDE_PLUGIN_ROOT}/references/agents.md` が SSOT。
-判定基準・統合規則は `${CLAUDE_SKILL_DIR}/references/review-criteria.md` を併読。
+エージェントの選定・起動方式・プロンプト組み立て・共通注入事項は `${PACKAGE_DIR}/references/agents.md` が SSOT。
+判定基準・統合規則は `${SKILL_DIR}/references/review-criteria.md` を併読。
 
 ---
 
@@ -14,7 +14,7 @@ flowchart TD
     B -->|設計文脈| C[test-plan.md /<br>test-cases.yaml 読み込み]
     B -->|結果文脈| D[実行結果サマリ受領 +<br>test-results.yaml 読み取り]
     B -->|判定不能| E{対話モード?}
-    E -->|Yes| F[AskUserQuestion で確認]
+    E -->|Yes| F[対話で確認]
     E -->|No| G[エラー中断]
     F --> B
     C --> H[レビュー対象ケース確定]
@@ -42,13 +42,13 @@ flowchart TD
 | 3 | `plan=` / `cases=`（または test-plan.md / test-cases.yaml のパス）のみが入力に含まれる | 設計文脈 |
 | 4 | 依頼文言が「テスト結果・実行結果・NG・欠陥」のレビューを指す | 結果文脈 |
 | 5 | 依頼文言が「テストケース・テスト計画・設計」のレビューを指す | 設計文脈 |
-| 6 | 上記で確定しない（両方の材料が混在・いずれも欠落） | 対話: AskUserQuestion で確認 / 非対話: エラー中断（推測で進めない） |
+| 6 | 上記で確定しない（両方の材料が混在・いずれも欠落） | 対話時はユーザーに確認 / 非対話: エラー中断（推測で進めない） |
 
 ## 3. 設計文脈の手順
 
 ### 3.1 入力読み込みと対象確定
 
-1. `plan=` / `cases=`（省略時は `.claude/.local/plugins/deep-test/{target-slug}/` 直下）の test-plan.md / test-cases.yaml を Read する。存在しない場合はエラー中断（レビュー対象なしで進めない）
+1. `plan=` / `cases=`（省略時は `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/` 直下）の test-plan.md / test-cases.yaml を読み取る。存在しない場合はエラー中断（レビュー対象なしで進めない）
 2. レビュー対象ケースを確定する:
 
 | 条件 | 対象 |
@@ -59,7 +59,7 @@ flowchart TD
 
 ### 3.2 エージェント起動（3 並列）
 
-coverage-reviewer / feasibility-reviewer / user-perspective-reviewer を **1 メッセージ内で並列起動**する（agents.md 1 章の文脈別構成・3 章の並列原則）。
+coverage-reviewer / feasibility-reviewer / user-perspective-reviewer を **独立して起動（可能なら並列）**する（agents.md 1 章の文脈別構成・3 章の並列原則）。
 
 プロンプトの組み立て（agents.md 4 章準拠）:
 
@@ -82,7 +82,7 @@ coverage-reviewer / feasibility-reviewer / user-perspective-reviewer を **1 メ
 1. レビュー対象とした draft ケース全件の `review_status` を `approved` へ Edit で更新
 2. `meta.updated_at` を現在時刻（`date` コマンドの ISO8601）へ更新
 3. **書き換え範囲の制約**: 上記 2 点以外（revision・updated_at〔ケース側〕・steps 等の内容フィールド・レビュー対象外のケース）には一切触れない
-4. 更新後の整合確認: レビュー対象ケースに `review_status: draft` が残っていないことを Grep で確認
+4. 更新後の整合確認: レビュー対象ケースに `review_status: draft` が残っていないことを 検索機能で確認
 
 - NEEDS REVISION 時は test-cases.yaml に**一切書き込まない**（draft のまま維持。`yaml-schema-cases.md` 3 章の遷移図のとおり、draft → approved の遷移は PASS のみ）
 
@@ -108,16 +108,16 @@ Critical / High 指摘を test-design が着手できる粒度の修正指示に
 ### 4.1 入力読み込みと対象確定
 
 1. 実行結果サマリ（レベル別集計・fail 概要）を引数から受領する。未受領の場合は test-results.yaml から自ら要約する
-2. `results=`（省略時は `{target-slug}/test-results.yaml`）を Read する（**読み取りのみ**。Edit / Write は禁止）
+2. `results=`（省略時は `{target-slug}/test-results.yaml`）を読み取る（**読み取りのみ**。編集・書き込み は禁止）
 3. 対象 run を確定: `run=` 指定があればその run、なければ最新 run（run_id 降順の先頭）
 4. 対象 run の結果から以下を抽出・整理する:
    - fail 全件の defect 詳細（severity / reproduction_steps / test_data / evidence / extras）と results[] 直下の extras（measured_value / threshold 等・存在する場合。defect.extras とは別領域）、対応するケース定義（test-cases.yaml の steps / expected / data）
-   - defect.evidence / results[].evidence のパス一覧（実在確認は Glob で行い、欠落はそのまま指摘材料にする）
+   - defect.evidence / results[].evidence のパス一覧（実在確認はファイル列挙機能で行い、欠落はそのまま指摘材料にする）
    - blocked / skipped の件数と reason（未確認事項の材料）
 
 ### 4.2 エージェント起動（2 並列）
 
-defect-analyst / user-perspective-reviewer を **1 メッセージ内で並列起動**する。
+defect-analyst / user-perspective-reviewer を **独立して起動（可能なら並列）**する。
 
 | 構成要素 | 内容 |
 |---------|------|

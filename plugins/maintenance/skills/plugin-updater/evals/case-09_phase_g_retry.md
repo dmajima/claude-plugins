@@ -1,4 +1,4 @@
-# Case 09: Phase G 失敗対応 AskUserQuestion + リトライ
+# Case 09: Phase G 失敗対応 質問機能または会話 + リトライ
 
 ## 入力
 
@@ -22,7 +22,7 @@
 - 5 件閾値以下のため、個別判断 UI を発火（ADR-PU-007）
 
 ```text
-AskUserQuestion({
+質問機能または会話({
   questions: [{
     question: "Failed 3 件についてどう対応しますか？",
     header: "Phase G リトライ",
@@ -50,7 +50,7 @@ AskUserQuestion({
 
 | 項目 | 期待値 |
 |-----|-------|
-| AskUserQuestion 発火回数 | 1 回（個別判断選択時は Failed 件数分） |
+| 質問機能または会話 発火回数 | 1 回（個別判断選択時は Failed 件数分） |
 | 変更系 CLI 呼び出し | 初回 + リトライ分 |
 | 終了状態 | 全件リトライ成功なら exit 0、残 Failed があれば exit ≠ 0 |
 

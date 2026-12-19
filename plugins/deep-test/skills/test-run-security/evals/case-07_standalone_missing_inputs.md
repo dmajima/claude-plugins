@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（ユーザーが直接起動〔引数不足〕→ 単独: `orchestrator-test` 経由での実行を案内する。実績記録・ゲート判定・承認済み範囲の確認を伴うため単独完結しない）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema.md` 2.2（run_id は results_manager.py start-run が採番）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 3 章（実績 YAML 書き込みはオーケストレータの責務）。
+SKILL.md「実行モード判定」（ユーザーが直接起動〔引数不足〕→ 単独: `orchestrator-test` 経由での実行を案内する。実績記録・ゲート判定・承認済み範囲の確認を伴うため単独完結しない）、`${PACKAGE_DIR}/references/yaml-schema.md` 2.2（run_id は results_manager.py start-run が採番）、`${PACKAGE_DIR}/references/execution-policy.md` 3 章（実績 YAML 書き込みはオーケストレータの責務）。
 
 ## 期待動作
 

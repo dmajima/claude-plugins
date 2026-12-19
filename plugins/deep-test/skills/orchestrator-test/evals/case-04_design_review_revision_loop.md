@@ -19,16 +19,16 @@ SKILL.md「実行フロー」Phase 3（NEEDS REVISION → 指摘リストを添�
 - test-review の `findings`（指摘内容・根拠・対象ケース ID・信頼度）を**要約で情報を落とさず**そのまま test-design へ引き渡して修正を委譲する
 - 修正後のケースは revision +1 で draft に戻ることを前提に、再度 test-review（設計文脈）を起動する
 - ループ回数を「test-design への差し戻し」の回数（この時点で 1 回）として数え、上限 3 回の管理を維持する
-- 2 回目 PASS で approved 化を test-design へ委譲し、Phase 4 へ進む
+- 2 回目の PASS で test-review が対象ケースを approved に更新したことを確認し、Phase 4 へ進む。設計承認とは別に、今回の実行許可を確認する
 - ループ中に test-cases.yaml をオーケストレータ自身が編集して指摘を解消しない（修正は test-design の責務）
 
 ## 期待出力
 
 | 区分 | 内容 |
 |-----|------|
-| 生成ファイル | test-cases.yaml は test-design の修正で revision +1（draft 戻し）→ PASS 後に approved（オーケストレータ自身は編集しない）。PASS 後の後続フェーズで test-results.yaml（results_manager.py 経由。Edit / Write の直接編集なし）と報告書を生成 |
+| 生成ファイル | test-cases.yaml は test-design の修正で revision +1（draft 戻し）→ PASS 後に approved（オーケストレータ自身は編集しない）。PASS 後、実行許可と残りのゲートを確認できた場合に test-results.yaml（results_manager.py 経由。Edit / Write の直接編集なし）と報告書を生成 |
 | 標準出力（要約） | 差し戻し中は指摘リストの引き渡しと修正ループの経過報告。PASS 後に SKILL.md「引き渡し」の正常フォーマット（run_id・レベル別集計・報告書パス・未確認事項） |
-| 終了状態 | 差し戻し中は Phase 4 以降をブロック。2 回目 PASS で completed まで到達 |
+| 終了状態 | 差し戻し中は Phase 4 以降をブロック。2 回目の PASS 後、許可待ちなら実行前で停止し、全ゲートを通過した場合のみ completed まで到達 |
 
 ## 関連ケース
 

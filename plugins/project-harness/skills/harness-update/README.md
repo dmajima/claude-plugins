@@ -1,12 +1,14 @@
 # harness-update
 
-構築済みの `.claude` ハーネスへ、開発・修正で生じたコード変更を差分反映するスキル。
+構築済みの `.agent` ハーネスへ、開発・修正で生じたコード変更を差分反映するスキル。
 最終同期コミットと HEAD の差分から影響ドキュメントを特定し、記載内容・索引・同期状態を最新化する。
 `harness-define` で先行作成した未実装仕様（`status: draft` / `agreed`）への実装の紐付け（実装追随）も担う。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
+このファイルは **人間向けのリファレンス** です。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) に従います。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 使い方
 
@@ -14,10 +16,12 @@
 
 - 「ハーネスを更新して」
 - 「変更をドキュメントに反映して」
-- 「開発内容を .claude に同期して」
+- 「開発内容を .agent に同期して」
 - 「実装を仕様に紐付けて」（spec-first で作成した仕様への実装追随）
-- `/project-harness:update`
-- SessionStart フックの鮮度通知（「乖離が閾値を超えています」）を受けた実行
+- `$project-harness:harness-update`（Codex）または `/project-harness:harness-update`（Claude Code の短縮コマンドは `/project-harness:update`）
+- `harness.mjs check` による明示的な検査、または両ホスト（Claude Code・Codex）の SessionStart フックの鮮度通知（「乖離が閾値を超えています」）を受けた実行
+
+[共通手順](../../references/project.md) に従い、対象のホストだけを選びます。引き継ぎは同じ Git 作業ツリーで `work.mjs resume` に同じ ID を渡し、`.agent/.local/work/<ID>/progress.md` と成果物を照合します。
 
 ### 入力 → 出力の流れ
 
@@ -25,16 +29,17 @@
 2. 各ドキュメントの frontmatter `sources` と照合し、影響を 5 分類（更新 / ソース移動 / 新規候補 / 整理候補 / ハーネス直接編集）する。どの `sources` にもマッチしない追加ファイル群は、新規候補とする前に未実装仕様（`status: draft` / `agreed`）との対応を照合する（実装追随）
 3. 反映計画が提示され、対象を選択する（実装追随は `sources` 設定 + `implemented` 昇格を常に個別確認）
 4. ドキュメント更新・新規作成・実装追随・索引同期が実行される
-5. 検証スクリプトが実行され、`.sync-state.json` が HEAD へ更新される
+5. 製品変更の反映と検証が完了し、保留がない場合のみ `.sync-state.json` の基準を更新する
 
-用語集・規約など対応ソースを持たないドキュメントも棚卸しする場合は `/project-harness:update --full`（全量監査モード）を使う。
+用語集・規約など対応ソースを持たないドキュメントも棚卸しする場合は `harness-update` に `--full` を指定する方法（全量監査モード）を使う。
 
 ## 動作例
 
 入力:
 
 ```text
-/project-harness:update
+Codex  $project-harness:harness-update
+Claude Code  /project-harness:update
 ```
 
 出力（反映計画の例）:
@@ -62,7 +67,7 @@
 
 ```text
 skills/harness-update/
-├── SKILL.md                   # スキル定義（Claude が実行時に読み込む）
+├── SKILL.md                   # スキル定義（両ホスト共通）
 ├── README.md                  # 本ファイル（人間向け）
 ├── references/
 │   ├── procedures.md          # Phase 1〜7 の詳細手順

@@ -32,7 +32,7 @@
 
 ### Phase 4: テンプレート展開
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/agent/team.md` を配置先にコピー、プレースホルダ置換。
+`${PACKAGE_DIR}/references/templates/agent/team.md` を配置先にコピー、プレースホルダ置換。
 
 ### Phase 5: スポーンプロンプト充填
 
@@ -53,3 +53,7 @@
 ## 分岐の根拠
 
 `--team` フラグ + メンバー数 4 名（最低 3 名） である。
+
+## 関連ケース
+
+- [case-03 既存エージェント改修](case-03_existing_update.md)

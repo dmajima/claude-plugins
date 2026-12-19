@@ -4,10 +4,13 @@
 内部で architect / dba の 2 エージェントを並列起動し、結果を観点別中間レポートとして返却する
 （DB 変更がない場合は dba を内部で省略）。
 
+Claude Code では `/deep-code-review:code-review-architecture`、Codex では `$deep-code-review:code-review-architecture` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 評価観点
 
@@ -42,7 +45,7 @@ DB スキーマ変更 / マイグレーションをレビューして
 
 | 経路 | 説明 |
 |------|------|
-| code-review オーケストレーター経由 | 標準モードの観点別スキルとして Skill ツール経由で委譲される（簡易モードでは実行されない） |
+| code-review オーケストレーター経由 | 標準モードの観点別スキルとして スキル呼び出し機能経由で委譲される（簡易モードでは実行されない） |
 | 単独起動 | 上記トリガーフレーズで本スキルのみを直接実行する |
 
 ## 出力
@@ -53,11 +56,13 @@ DB 変更あり時はスキーマ変更の安全性評価・マイグレーシ�
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-code-review/skills/code-review-architecture/
-├── SKILL.md                              # Claude が実行時に読むスキル定義
+├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── evals/                                # 動作分岐検証ケース（case-01〜09 + README）
+├── evals/                                # 動作例と期待結果
 └── references/
     └── checklist.md                      # 中間レポート返却前の達成チェックリスト
 ```

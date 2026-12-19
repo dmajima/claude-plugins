@@ -11,8 +11,8 @@
 # 実装方針:
 # - 代表的な正常系 (dry-run) を必ず含める
 # - 主要分岐 1 件以上を実行 (引数・フラグ違いで挙動が変わる箇所)
-# - AskUserQuestion 含有スキルなら「対話モードへの誘導コマンド」を 1 件記載
-#   (対話 UI そのものは Claude Code セッションでないと発火しないため、
+# - 質問機能 含有スキルなら「対話モードへの誘導コマンド」を 1 件記載
+#   (対話 UI そのものは 現在のセッションでないと発火しないため、
 #    誘導コマンドの起動確認まで demo.sh で扱う)
 # - エラーパス (引数不正・前提不足等) を 1 件含める
 # - ファイル副作用がある場合は実行前に「これから何が起きるか」を提示
@@ -35,7 +35,7 @@ set -euo pipefail
 
 # --- 引数パース ---
 whatif=true
-workspace=".claude/.local/work/demo_{skill-name}"
+workspace=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -97,12 +97,12 @@ printf '\n'
 printf '  実施するシナリオ:\n'
 printf '    1. 代表的な正常系 (dry-run)\n'
 printf '    2. 主要分岐の動作確認\n'
-printf '    3. 対話モード誘導 (AskUserQuestion を発火する場合)\n'
+printf '    3. 対話モード誘導 (質問機能 を発火する場合)\n'
 printf '    4. エラーパス確認 (引数不正等)\n'
 printf '\n'
 
 if [[ "$whatif" == "false" ]]; then
-  mkdir -p "$workspace"
+  [[ -n "$workspace" && -d "$workspace" && -f "$workspace/../progress.md" ]] || { echo "Specify --workspace for an existing task" >&2; exit 2; }
 fi
 
 # Step 1: 代表的な正常系 (必ず dry-run / --whatif 等の副作用ゼロコマンドを使う)
@@ -117,11 +117,11 @@ invoke_demo_step \
   "{ 例: bash scripts/main.sh --scope global --dry-run }" \
   "0"
 
-# Step 3: 対話モード誘導 (AskUserQuestion を含むスキルのみ)
+# Step 3: 対話モード誘導 (質問機能 を含むスキルのみ)
 write_section "Step: 対話モード誘導"
-printf '  Claude Code セッションで以下を実行することで、AskUserQuestion 実発火を確認:\n'
+printf '  現在のセッションで以下を実行することで、質問機能 実発火を確認:\n'
 printf '\n'
-printf '    /your-command       # 引数なしで起動 → AskUserQuestion 発火\n'
+printf '    /your-command       # 引数なしで起動 → 質問機能 発火\n'
 printf '\n'
 printf '  (本スクリプトからは UI を直接発火できないため誘導のみ)\n'
 
@@ -135,7 +135,7 @@ invoke_demo_step \
 # --- 完了サマリ ---
 write_section "デモ実行完了"
 printf '\n'
-printf '  承認確認時の論点 (ユーザに AskUserQuestion で問うべき項目):\n'
+printf '  承認確認時の論点 (ユーザに 質問機能 で問うべき項目):\n'
 printf '    - 全 Step の標準出力に想定外のエラー/警告がないか\n'
 printf '    - 副作用 (生成ファイル / 設定変更) が想定通りか\n'
 printf '    - 対話モード誘導の UI 表示が読みやすいか\n'
@@ -147,4 +147,4 @@ else
   printf '    bash evals/demo.sh --no-whatif\n'
 fi
 printf '\n'
-printf '  ADR-032 に従い、これらの結果を AskUserQuestion で承認してから引き渡しに進むこと。\n'
+printf '  ADR-032 に従い、これらの結果を 質問機能 で承認してから引き渡しに進むこと。\n'

@@ -9,9 +9,9 @@
 |------|--------|-----|
 | 1 | **ユーザー明示指示**（当該セッション） | 「今回は命名規則の指摘は不要」「この PR では性能観点を重点的に」 |
 | 2 | **機械設定ファイル** | `.editorconfig` / `eslint.config.js` / `.eslintrc*` / `.prettierrc*` / `pyproject.toml [tool.ruff]` / `.php-cs-fixer.php` / `phpcs.xml` / `.stylelintrc*` / `tsconfig.json`（strict 等） |
-| 3 | **文書規約** | レビュー対象リポジトリの `CLAUDE.md` 階層 / `.claude/rules/**` / `docs/` 配下の規約 / `CONTRIBUTING.md` / スタイルガイド |
+| 3 | **文書規約** | レビュー対象の `.agent/project.md`、`.agent/references/README.md` と `.agent/references/conventions/` の関連規約、`docs/` と `CONTRIBUTING.md`。利用中のホストの入口があれば、その適用範囲で併せて確認する |
 | 4 | **既存コードの一貫した慣習** | 変更対象ファイル周辺・同一モジュールで一貫して使われているパターン |
-| 5 | **言語観点プロファイルのデファクト規約** | `${CLAUDE_PLUGIN_ROOT}/references/languages/*.md` の準拠規約（Microsoft 規約 / PEP 8 / PSR-12 等） |
+| 5 | **言語観点プロファイルのデファクト規約** | `${PACKAGE_DIR}/references/languages/*.md` の準拠規約（Microsoft 規約 / PEP 8 / PSR-12 等） |
 
 - 解決は **項目単位のオーバーライド**: 上位の規約源が言及していない項目は、下位の規約源で補完する（全置換ではない）
 - 優先度 2 と 3 が矛盾する場合は **機械設定（2）を優先** する（ビルド・CI で強制されるため）
@@ -47,7 +47,7 @@
 
 ### 2.4 未対応言語での適用
 
-観点プロファイル（優先度 5）が存在しない言語では、優先度 1〜4 のみで評価する。詳細は `${CLAUDE_PLUGIN_ROOT}/references/language-detection.md` セクション 4 を参照。
+観点プロファイル（優先度 5）が存在しない言語では、優先度 1〜4 のみで評価する。詳細は `${PACKAGE_DIR}/references/language-detection.md` セクション 4 を参照。
 
 ### 2.5 欠落系指摘（「無いこと」の指摘）での兄弟コード確認
 

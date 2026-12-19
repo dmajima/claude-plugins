@@ -9,8 +9,8 @@
 # スキルからはこれを呼ぶだけにする。
 #
 # 使い方:
-#   bash clear_pending.sh --project-root <path> --path specs/a.md --path mocks/a.html
-#   bash clear_pending.sh --project-root <path> --all --drop-bundle
+#   bash clear_pending.sh --project-root <path> --snapshot
+#   bash clear_pending.sh --project-root <path> --expected <snapshot> --path specs/a.md
 #
 # --path には pending.tsv の第 2 列の値をそのまま渡すこと。正規化は行わない
 # （`./mocks/a.html` のような表記は一致せず 0 件解除になる）。
@@ -22,6 +22,7 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DB_HOOK_HOST=""
 # shellcheck source=lib/design_bridge_common.sh
 source "${SCRIPT_DIR}/lib/design_bridge_common.sh" 2>/dev/null || {
   printf 'エラー: 共通ライブラリを読み込めません\n' >&2
@@ -33,9 +34,12 @@ usage() {
 使い方: clear_pending.sh [options]
 
   --project-root <path>  対象プロジェクトのルート（省略時は現在地から探索）
+  --host claude|codex    呼び出し元を明示する。旧案件では必ず指定する
   --path <rel>           取り除く相対パス（複数指定可。pending.tsv の値をそのまま）
   --all                  すべての未反映記録を取り除く
-  --drop-bundle          push 用バンドルディレクトリも削除する
+  --snapshot             送信対象確定時の世代と未反映リストのハッシュを取得する
+  --expected <snapshot>  送信前と同じ世代・リストの場合だけ解除する（解除時必須）
+  --drop-bundle          --all の場合だけ push 用バンドルディレクトリも削除する
   -h, --help             このヘルプ
 
 --path と --all はいずれか一方を指定する。
@@ -46,9 +50,14 @@ project_root=""
 paths=()
 clear_all=false
 drop_bundle=false
+snapshot=false
+expected=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --host)
+      [[ -z "$DB_HOOK_HOST" && ( "${2:-}" == claude || "${2:-}" == codex ) ]] || exit 2
+      DB_HOOK_HOST="$2"; shift 2 ;;
     --project-root)
       if [[ -z "${2:-}" ]]; then
         printf 'エラー: --project-root に値が必要です\n' >&2
@@ -62,13 +71,17 @@ while [[ $# -gt 0 ]]; do
       fi
       paths+=("$2"); shift 2 ;;
     --all) clear_all=true; shift ;;
+    --snapshot) snapshot=true; shift ;;
+    --expected) [[ -n "${2:-}" ]] || exit 2; expected="$2"; shift 2 ;;
     --drop-bundle) drop_bundle=true; shift ;;
     -h|--help) usage; exit 0 ;;
-    *) printf 'エラー: 不明なオプション: %s\n' "$1" >&2; usage; exit 2 ;;
+    *) printf 'エラー: 不明なオプションです\n' >&2; usage; exit 2 ;;
   esac
 done
 
-if [[ "$clear_all" == false && "${#paths[@]}" -eq 0 ]]; then
+if [[ "$snapshot" == true ]]; then
+  [[ "$clear_all" == false && "$drop_bundle" == false && -z "$expected" && "${#paths[@]}" -eq 0 ]] || exit 2
+elif [[ "$clear_all" == false && "${#paths[@]}" -eq 0 ]]; then
   printf 'エラー: --path または --all のいずれかを指定してください\n' >&2
   usage
   exit 2
@@ -78,12 +91,17 @@ if [[ "$clear_all" == true && "${#paths[@]}" -gt 0 ]]; then
   exit 2
 fi
 
+if [[ "$drop_bundle" == true && "$clear_all" != true ]]; then
+  printf 'エラー: --drop-bundle は --all とともに指定してください\n' >&2
+  exit 2
+fi
+
 # --path の値も記録側と同じ基準で検証する。改行を含む値を通すと
 # 1 引数で複数行ぶんを巻き込んで削除してしまう。
 for p in "${paths[@]:-}"; do
   [[ -z "$p" ]] && continue
   if ! db_is_trackable_rel "$p"; then
-    printf 'エラー: 解除対象として扱えないパスです（制御文字・上位参照・絶対パス・過長のいずれか）: %q\n' "$p" >&2
+    printf 'エラー: 解除対象として扱えないパスです（制御文字・上位参照・絶対パス・過長のいずれか）\n' >&2
     exit 2
   fi
 done
@@ -96,9 +114,14 @@ if [[ -z "$project_root" ]]; then
   exit 2
 fi
 project_root="$(db_normalize_path "$project_root")"
+if [[ -z "$DB_HOOK_HOST" &&
+      ! -e "$project_root/.agent/design-bridge.json" && -f "$project_root/.claude/design-bridge.json" ]]; then
+  printf 'エラー: 旧案件では --host claude または --host codex で実行元を指定してください。\n' >&2
+  exit 2
+fi
 
 db_is_enabled "$project_root" || {
-  printf 'エラー: design-bridge が導入されていません: %s\n' "$(db_config_path "$project_root")" >&2
+  printf 'エラー: design-bridge の設定または状態保存先を確認できません\n' >&2
   exit 2
 }
 
@@ -111,27 +134,59 @@ bundle_dir="${state_dir}/bundle"
 # state の経路に symlink があれば触らない（別のファイルを壊す恐れがある）。
 for target in "$pending" "$count_file" "$dismissed_file" "$bundle_dir"; do
   if ! db_path_has_no_symlink "$project_root" "$target"; then
-    printf 'エラー: state の経路に symlink が含まれます。解除を中止しました: %s\n' "$target" >&2
+    printf 'エラー: state の経路に symlink が含まれます。解除を中止しました。\n' >&2
     exit 2
   fi
 done
 
-# 件数は Stop フックと同じ基準（追跡可能な行）で数える。
-count_entries() {
-  [[ -s "$pending" ]] || { printf '0'; return 0; }
-  local n=0 kind rel
-  while IFS=$'\t' read -r kind rel; do
-    [[ -z "$rel" ]] && continue
-    db_is_trackable_rel "$rel" || continue
-    n=$((n + 1))
-  done < <(sort -u "$pending" 2>/dev/null)
-  printf '%s' "$n"
-}
+db_is_safe_write_target "$project_root" "$pending" || exit 2
+if [[ "$snapshot" == false ]]; then
+  [[ -n "$expected" ]] || { printf 'エラー: --expected が必要です\n' >&2; exit 2; }
+  if [[ ! -d "$state_dir" && "$expected" == empty ]]; then
+    printf '解除: 0 件 / 残存: 0 件\n'
+    exit 0
+  fi
+fi
+if [[ -d "$state_dir" ]]; then
+  db_lock_pending "$state_dir" || exit 2
+  db_is_safe_write_target "$project_root" "$pending" || exit 2
+elif [[ "$snapshot" != true ]]; then
+  exit 2
+fi
+generation="$(db_generation "$project_root" "$state_dir")" || exit 2
+current="$(db_content_hash "$pending")"
+[[ "$current" == empty || "$current" =~ ^[0-9a-f]{64}$ ]] || exit 2
+current="$generation$current"
+if [[ "$snapshot" == true ]]; then
+  printf '%s\n' "$current"
+  exit 0
+fi
+if [[ "$expected" != "$current" ]]; then
+  printf 'エラー: 送信中に未反映記録が変わりました。記録とバンドルを保持します。\n' >&2
+  exit 2
+fi
 
-before="$(count_entries)"
+# 件数は Stop フックと同じ基準（追跡可能な行）で数える。
+count_entries() (
+  set -o pipefail
+  [[ -s "$1" ]] || { printf '0'; return 0; }
+  local n=0 kind rel line
+  LC_ALL=C sort -u "$1" 2>/dev/null | {
+    while IFS= read -r line; do
+      [[ -n "$line" ]] || continue
+      db_parse_pending_row "$line" || exit 1
+      n=$((n + 1))
+    done
+    printf '%s' "$n"
+  }
+)
+
+before="$(count_entries "$pending")" || { printf 'エラー: 未反映記録を集計できません\n' >&2; exit 2; }
+after=0
 
 if [[ "$clear_all" == true ]]; then
-  rm -f -- "$pending" 2>/dev/null
+  db_change_generation "$project_root" "$state_dir" || exit 2
+  rm -f -- "$pending" 2>/dev/null || exit 2
   after=0
 else
   if [[ -s "$pending" ]]; then
@@ -152,7 +207,10 @@ else
     # 2 列目（相対パス）が指定リストに含まれる行を落とす。
     if awk -F'\t' 'NR==FNR { drop[$0]=1; next } !($2 in drop)' \
          "$list_file" "$pending" > "$tmp_file" 2>/dev/null; then
-      if ! mv -f -- "$tmp_file" "$pending" 2>/dev/null; then
+      # 残存件数を確認してから原本を置換する。集計不能を空として扱わない。
+      if ! after="$(count_entries "$tmp_file")" ||
+         ! db_change_generation "$project_root" "$state_dir" ||
+         ! mv -f -- "$tmp_file" "$pending" 2>/dev/null; then
         rm -f -- "$tmp_file" "$list_file" 2>/dev/null
         printf 'エラー: 未反映リストを更新できません\n' >&2
         exit 2
@@ -164,17 +222,13 @@ else
     fi
     rm -f -- "$list_file" 2>/dev/null
   fi
-  after="$(count_entries)"
   # 空になったファイルは残さない
-  [[ "$after" -eq 0 ]] && rm -f -- "$pending" 2>/dev/null
+  [[ ! -s "$pending" ]] && rm -f -- "$pending" 2>/dev/null
 fi
 
-# 残りが無くなったら、ブロック関連の状態もまとめて解除する。
-if [[ "$after" -eq 0 ]]; then
-  rm -rf -- "$count_file" "$dismissed_file" 2>/dev/null
-else
-  # 内容が変わったので却下済みマーカーは無効化する。
-  rm -rf -- "$dismissed_file" 2>/dev/null
+# 残存リストが変わったら通知回数と却下をリセットする。変更なしなら維持する。
+if [[ ! -s "$pending" || "$after" != "$before" ]]; then
+  rm -f -- "$count_file" "$dismissed_file" 2>/dev/null
 fi
 
 if [[ "$drop_bundle" == true ]]; then

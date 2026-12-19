@@ -1,11 +1,11 @@
 ---
-description: コード変更を検出して .claude ハーネスへ差分反映
+description: コード変更を検出して .agent ハーネスへ差分反映
 argument-hint: "[--full] [--non-interactive]"
 ---
 
 ユーザの引数: $ARGUMENTS
 
-`project-harness` プラグインの `harness-update` スキルを Skill ツール経由で起動し、最終同期コミット以降のコード変更を `.claude` ハーネスへ反映してください。
+指定された引数を [harness-update](../skills/harness-update/SKILL.md) に渡し、最終同期コミット以降のコード変更を `.agent` ハーネスへ反映してください。
 
 ## 動作モード判定
 
@@ -13,19 +13,19 @@ argument-hint: "[--full] [--non-interactive]"
 |-----|-------|------|
 | 空 | 対話 | 反映計画をスキル側で提示し、対象を確認してから反映する |
 | `--full` フラグ含む | 全量監査 | 差分検出をスキップし、全ドキュメントの記載とソース実態を突合する（`sources: []` の用語集・ADR も対象に含む） |
-| `--non-interactive` フラグ含む | 非対話 | フラグごとスキルへ渡す（更新・新規は全反映、整理候補は提案のみ） |
+| `--non-interactive` フラグ含む | 非対話 | 前提を満たした場合のみ更新・新規を反映し、整理候補と実装追随は提案に留める |
 
-`--full` と `--non-interactive` は併用できる。
+`--full` と `--non-interactive` は併用できる。未定義の引数は処理を始める前に確認する。
 
 ## ルーティング
 
 | 引数パターン | 起動スキル |
 |------------|----------|
-| すべて（任意フラグ） | `project-harness:harness-update` |
+| 引数なし、または上記のフラグ | `project-harness:harness-update` |
 
 このコマンドは薄いラッパーであり、差分取得・影響分析・ドキュメント反映・索引同期・同期状態更新の実処理はすべて `harness-update` スキルが行う。
 
-`.claude/references/.sync-state.json` が無い場合、スキルは状態に応じて分岐する: ハーネス実体（`references/` のドキュメント群）があるなら HEAD での state 初期化を提案し（spec-first でコミット前に構築された場合の復旧経路）、実体も無いなら `/project-harness:init`（コード解析ベース）または `/project-harness:define`（spec-first）への切替を提案する。
+`.agent/references/.sync-state.json` が無い場合は [前提確認](../skills/harness-update/references/procedures.md) に従う。資料が残っていれば自動初期化を停止し、既存基準を復元できなければ全量監査を提案する。監査と未反映変更の検証を経て、別途承認を得た場合だけ確認済み SHA を記録する。非対話モードでは処置せず中断する。資料も無ければ `/project-harness:init` または `/project-harness:define` を案内する。
 
 このコマンドは対象プロジェクトのドキュメント同期を行うものであり、Claude Code のプラグイン自体を更新する `/plugin update` や `maintenance` プラグインの `/maintenance:update` とは無関係。
 

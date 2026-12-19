@@ -28,6 +28,7 @@
 `convert_from_pptx.py` の全 fail-close 経路に `flush=True` と明示 flush を付与済み:
 
 ```python
+# 判定条件を示す擬似コード（実行しない）
 if not input_path.exists:
     print(f"Error: Input file not found: {input_path}", file=sys.stderr, flush=True)
     sys.stderr.flush
@@ -49,21 +50,9 @@ except Exception as exc:
 
 import 失敗時（`pptx` / `lxml` が無い場合）の経路も同様に flush 強制を適用済み。
 
-## 経緯（回帰防止のメモ）
+## 確認条件
 
-旧版では `print(..., file=sys.stderr)` のあと flush せずに `sys.exit(N)` していたため、
-Windows + Python + PowerShell `Start-Process -RedirectStandardError` の組み合わせで
-**エラーメッセージがファイルに到達しない**事象が観測された。
-親プロセスは exit を検知できず `WaitForExit` でブロックし続け、結果として
-「ハング」として観測されていた。
-
-`Start-Job` + `Receive-Job`（テキストパイプ）経由では PowerShell がストリームを
-能動的に読むためバッファが解放されるが、`Start-Process -RedirectStandardError` は
-**ファイルハンドルがプロセス終了まで stdio バッファを保持**する挙動になりやすく、
-明示 flush がなければエラーメッセージが消失する。
-
-本ケースは、リダイレクト経由でも fail-close 時にエラーメッセージが必ず観測できる
-ことを保証する。
+Windows の標準エラー出力をリダイレクトした場合も、失敗時にメッセージが記録され、プロセスの終了を確認できること。明示的な flush と、出力先に依存しない終了コードの両方を検査する。
 
 ## 関連ケース
 

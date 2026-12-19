@@ -16,15 +16,16 @@
 | case-08 | 生成対象 10 件超過時のサブエージェント委譲（1 フォルダ = 1 エージェント・境界検証） | Phase 4 委譲条件 + agents.md Phase 4 |
 | case-09 | 合意確認で修正指示が出た場合（承認分のみ `agreed`・修正分は `draft` のまま再提示） | Phase 5 手順 2〜4 |
 | case-10 | 提供資料に秘匿値が含まれる場合（値を転記せず変数名・取得方法のみ記載） | authoring-spec.md 節 2 + 節 6 検証項目 7 |
-| case-11 | 部分的に構築済みのハーネスへの骨格補完（既存保持・不足分のみ生成・上書きは個別確認） | Phase 1 部分的既存検査 + structure-spec.md 節 10 |
-| case-12 | gitignore の 2 段階検査（ハーネス本体の無視検出・`.claude/.local/` 登録確認） | structure-spec.md 節 10 手順 7 |
+| case-11 | 部分的に構築済みのハーネスでの基準欠損（既存保持・不足分のみ生成・上書きは個別確認） | Phase 1 部分的既存検査 + structure-spec.md 節 10 |
+| case-12 | gitignore の 2 段階検査（ハーネス本体の無視検出・`.agent/.local/` 登録確認） | structure-spec.md 節 10 手順 7 |
 | case-13 | ルート CLAUDE.md の到達性確保（最小スタブ作成 / import 追記 / 拒否時は既知の未達） | structure-spec.md 節 4.1・節 10 手順 8 + authoring-spec.md 節 6.1 |
+| [case-14_missing_source.md](case-14_missing_source.md) | 非対話で資料なし | 生成なし。中断理由と再開手順。 |
 
 ## 実行確認方法
 
-各ケースの「入力」セクションのフレーズで Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。
+各ケースを `$project-harness:harness-define`（Codex）または `/project-harness:define`（Claude Code）で実行し、期待動作と出力を確認する。入力例のコマンド名は選択したホストの起動名に置き換える。入口の検査では Codex 側は `AGENTS.md` の相対リンク、Claude Code 側は `CLAUDE.md` の import を確認する。分担例は委譲が許可された場合だけ試し、単独でも同じ結果を確認する。
 本スキルはユーザとの対話・提供資料を入力とする AI 主導スキルであり、実行結果がヒアリング内容に依存するため、自動実行スクリプト（demo.sh）は適用外とし、目視確認を基本とする。
-生成物の機械検証は `${CLAUDE_PLUGIN_ROOT}/references/scripts/validate/validate_harness.sh` が担う。
+生成物の機械検証は `../../../references/scripts/validate/validate_harness.sh` に `--host codex`、`--host claude` または `--host both` と対象ルートを指定する。
 
 ## ケース追加ルール
 

@@ -1,51 +1,37 @@
-# Case 08: 非対話モード（全パラメータ引数指定）
+# Case 08 非対話での引数変換
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "environment-setup-toolkit setup を非対話で実行" |
-| 引数 | `setup --work-dir .claude/.local/work/20260430_01_test/workspace --requirements .claude/.local/work/20260430_01_test/requirements.txt --min-python-version 3.10` |
+|---|---|
+| 起動フレーズ | 「指定した作業環境を非対話で新規作成して」 |
+| 引数 | `setup --work-dir .agent/.local/work/20260430_01_test/workspace --requirements .agent/.local/work/20260430_01_test/inputs/requirements.txt --min-python-version 3.11` |
 | フラグ | `--non-interactive` |
-| 既存状態 | venv 未作成、requirements.txt 存在 |
+| 既存状態 | 新規構築。必要な情報、依存導入の承認、作業先、指定ファイル、Python 3.11 以上がそろっている。 |
 
 ## 期待動作
 
-### Phase 1: モード判定
+### Phase 1 入力の確定
 
-`--non-interactive` フラグありのため、対話せず引数値で確定する。
+スキル内で `--non-interactive` を消費する。`-WorkDir`、`-RequirementsPath`、`-MinPythonVersion 3.11` に変換し、必要な値を対象の構築入口へ渡す。
 
-### Phase 2: 環境チェック（非対話）
+### Phase 2 許可範囲の確認と構築
 
-- Python 実行可能性確認
-- バージョン要件 `--min-python-version 3.10` を検証
-- 作業ディレクトリ書き込み可確認
-- 既存 venv 検出（不在）
-
-ユーザ確認は行わず、要件を満たさない場合は **エラー終了**（中断）。
-
-### Phase 3: venv 作成 + 依存インストール
-
-case-01 と同じ手順。エラー時のみメッセージ出力。
-
-### Phase 4: 完了報告のみ
-
-確認・選択は行わず、結果サマリのみ標準出力する。
+既存環境の変更や撤去の許可を推定せず、`--install-existing` と `--apply` を追加しない。新規作成後、対象環境の版と依存を確認する。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成 | `<work_dir>/.venv/`、依存パッケージインストール済 |
-| 標準出力 | 完了報告（venv パス、Python バージョン、インストール件数）。質問なし |
-| 終了状態 | 成功（エラー時は exit 1） |
+|---|---|
+| 作業先 | 指定の作業 ID の `WORK/.venv` に新規環境がある。 |
+| 出力 | `Ready` と Python のパス。スキルが実測結果を報告する。 |
+| 終了状態 | 質問なしで成功。情報や承認が不足した操作は保留する。 |
 
 ## 分岐の根拠
 
-`--non-interactive` フラグ + 全必須パラメータ引数指定。他スキルからの自動呼び出し（バッチ処理）の典型ケース。
+スキルの非対話指定があり、新規作成に必要な条件を満たす。
 
 ## 関連ケース
 
-- `case-01_setup_new_venv.md`（対話モード、新規構築）
-- `case-02_setup_reuse.md`（対話モード、既存再利用）
-- `case-07_setup_no_requirements.md`（依存なし、対話モード）
+- [case-01 setup で新規構築](case-01_setup_new_venv.md)
+- [case-09 Python を起動できない場合](case-09_python_unavailable.md)

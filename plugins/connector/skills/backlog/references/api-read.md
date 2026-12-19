@@ -6,30 +6,20 @@
 
 - ベース URL: `https://{space-host}/api/v2`（`{space-host}` 例: `example.backlog.jp`）
 - 認証: API キーをクエリパラメータ `apiKey` で付与する
-- API キーの取得（credentials.json から domains 照合で特定。全ストアの横断照合はプラグイン共通スクリプトに集約 — credentials-precheck.md セクション 2.1）:
-
-```bash
-APIKEY=$(bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/credentials/cred_lookup.sh" --domain "$SPACE_HOST") \
-  || { echo "認証情報なし: $SPACE_HOST（credentials-precheck.md セクション 4 の対話取得フォールバックへ。サブエージェント実行時はセクション 5）"; exit 1; }
-```
+- 認証済み連携を優先する。本人が選択した保管先で `cred_lookup.sh` が返す `available` は存在の通知だけである。API キーに代入してはならない。値をモデルに渡さず実行できる本人の非公開経路がなければ送信前に停止する。
 
 - **プロセス一覧への露出対策**: URL に `apiKey` を含める場合は curl の `--config` ファイル経由で渡す（下記パターン）。`--config` ファイルには `url` 行のみを記載し、メソッド・データ・出力フォーマットは CLI 側で渡す（二重指定回避）
 - **アーキテクチャ上の制約**: Backlog API v2 の API キー認証はクエリパラメータ方式のみ（ヘッダ方式は提供されない。OAuth 2.0 は別フローのため本スキルのスコープ外）。クエリ中のキーは **Backlog 側のサーバーログに記録されうる**（回避不能）。漏洩が疑われる場合は Backlog の個人設定からキーを再発行（ローテーション）する
 - **会話出力のマスク**: コマンド・URL を会話出力へ転記する際は `apiKey=` 以降を `apiKey=***REDACTED***` に **完全置換** する（末尾文字も残さない）
 - **デバッグ禁止**: Backlog 呼び出しに `-L`（リダイレクト自動追従）/ `-v` / `--trace` 系を付けない。3xx が返った場合は異常として停止する（Backlog API は通常リダイレクトしない）
 
+[共通の一時ファイル管理](../../../references/safe-api-access.md) を読み込んだ専用シェルで、照合済みの `SPACE_HOST` と `APIKEY` を使用する。`EXTRA_QUERY` は空または `&` から始まるエンコード済みのパラメーターとする。
+
 ```bash
-# 共通呼び出しパターン（GET）
-CURLCFG=""; RESP=""
-cleanup() { rm -f "${CURLCFG:-}" "${RESP:-}" 2>/dev/null || true; unset APIKEY; }
-trap cleanup EXIT INT TERM HUP QUIT
-CURLCFG=$(mktemp); chmod 600 "$CURLCFG"
-RESP=$(mktemp); chmod 600 "$RESP"
-printf 'url = "https://%s/api/v2/%s?apiKey=%s%s"\n' "$SPACE_HOST" "$API_PATH" "$APIKEY" "$EXTRA_QUERY" > "$CURLCFG"
-HTTP_CODE=$(curl -sS --max-time 30 -H "Accept: application/json" \
-  --config "$CURLCFG" -o "$RESP" -w '%{http_code}')
-# HTTP_CODE の分岐は safe-api-access.md セクション 5 に従う
+backlog_get "$API_PATH" "$EXTRA_QUERY"
 ```
+
+HTTP コードの判定は共通手順のセクション 5 に従う。
 
 - クエリ値（keyword 等）は URL エンコード必須。`jq -rn --arg v "$VALUE" '$v|@uri'` でエンコードして `$EXTRA_QUERY` に連結する
 
@@ -149,52 +139,23 @@ https://{space-host}/file/{projectKey}/{encoded-path}
 - `{projectKey}`: プロジェクトキー（URL の `/file/` 直後のセグメント）
 - `{encoded-path}`: URL エンコード済みのパス。末尾 `/` はディレクトリ、末尾がファイル名ならファイル
 
-パース手順:
+[共通の一時ファイル管理](../../../references/scripts/http/request-files.sh) を読み込んだ専用シェルで、承認済みの `SPACE_HOST` と照合する。下の処理は、クエリとフラグメントを取り除いたパスから `PROJECT_KEY` と `FILE_PATH` を取り出す。ホスト不一致または入力不正で終了したら、API を呼ばず対象を確認する。
 
 ```bash
-# URL からスペースホスト・プロジェクトキー・パスを抽出
-SPACE_HOST=$(echo "$URL" | sed -n 's|^https://\([^/]*\)/file/.*|\1|p')
-PROJECT_KEY=$(echo "$URL" | sed -n 's|^https://[^/]*/file/\([^/]*\)/.*|\1|p')
-# プロジェクトキー以降のパス部分（URL エンコード済みのまま取得し、クエリ/フラグメントを除去）
-FILE_PATH=$(echo "$URL" | sed -n 's|^https://[^/]*/file/[^/]*/\(.*\)|\1|p' | sed 's|[?#].*||')
-```
-
-**入力値の検証**: URL からパースした `SPACE_HOST` / `PROJECT_KEY` / `FILE_PATH` を `--config` に埋め込む前に、以下で検証する（[safe-api-access.md](../../../references/safe-api-access.md) のインジェクションガードと同水準）:
-
-```bash
-[[ "$SPACE_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "不正なホスト名"; exit 1; }
-case "${PROJECT_KEY}${FILE_PATH}" in (*$'\n'*|*$'\r'*|*\"*) echo "パース値に改行・制御文字・引用符が含まれる"; exit 1;; esac
+parse_backlog_file_url direct "$URL"
 ```
 
 **ディレクトリ URL（末尾 `/`）の場合:**
 
 ```bash
-# パスをそのまま使用（末尾 / 付き）
-printf 'url = "https://%s/api/v2/projects/%s/files/metadata/%s?apiKey=%s&count=100"\n' \
-  "$SPACE_HOST" "$PROJECT_KEY" "$FILE_PATH" "$APIKEY" > "$CURLCFG"
-HTTP_CODE=$(curl -sS --max-time 30 -H "Accept: application/json" \
-  --config "$CURLCFG" -o "$RESP" -w '%{http_code}')
+backlog_get "projects/$PROJECT_KEY/files/metadata/$FILE_PATH" '&count=100'
 ```
 
 **ファイル URL（末尾がファイル名）の場合:**
 
 `files/metadata` はファイルパスを直接受け付けない（400 エラー）。親ディレクトリの一覧から該当ファイルを抽出する。
 
-```bash
-# 親ディレクトリパスを取得（最後の / までの部分）
-# ルート直下ファイル（/ を含まない）の場合は空文字列（= ルートディレクトリ）にする
-if echo "$FILE_PATH" | grep -q '/'; then
-  PARENT_DIR=$(echo "$FILE_PATH" | sed 's|/[^/]*$|/|')
-else
-  PARENT_DIR=""
-fi
-printf 'url = "https://%s/api/v2/projects/%s/files/metadata/%s?apiKey=%s&count=100"\n' \
-  "$SPACE_HOST" "$PROJECT_KEY" "$PARENT_DIR" "$APIKEY" > "$CURLCFG"
-HTTP_CODE=$(curl -sS --max-time 30 -H "Accept: application/json" \
-  --config "$CURLCFG" -o "$RESP" -w '%{http_code}')
-# レスポンス配列からファイル名で抽出（name フィールドはデコード済み）
-# jq '.[] | select(.name == "<デコード済みファイル名>")' "$RESP"
-```
+`FILE_PATH` の最後の `/` までを `PARENT_DIR` とし、区切りがなければ空文字列とする。各パス要素は URL エンコードし、`API_PATH` を `projects/{PROJECT_KEY}/files/metadata/{PARENT_DIR}`、`EXTRA_QUERY` を `&count=100` にして冒頭の GET を行う。応答の `name` とデコード済みのファイル名を比較し、該当なしで次ページがある場合だけ次ページを取得する。
 
 **パターン B: エイリアス URL**
 
@@ -206,36 +167,22 @@ https://{space-host}/alias/file/{sharedFileId}
 
 エイリアス URL は API エンドポイントではなく、Web 認証（ブラウザセッション）でのみ解決される。API キーでは解決できない（認証なしリダイレクトはログインページへ向かう）。
 
-パース手順:
+同じ専用シェルで承認済みの `SPACE_HOST` と照合し、数値の `SHARED_FILE_ID` を取り出す。不正な URL の場合は API を呼ばず対象を確認する。
 
 ```bash
-# エイリアス URL からスペースホスト・ファイル ID を抽出
-SPACE_HOST=$(echo "$URL" | sed -n 's|^https://\([^/]*\)/alias/file/.*|\1|p')
-SHARED_FILE_ID=$(echo "$URL" | sed -n 's|^https://[^/]*/alias/file/\([0-9]*\).*|\1|p')
+parse_backlog_file_url alias "$URL"
 ```
 
 **エイリアス解決手順:**
 
-1. **プロジェクトキーの取得**: エイリアス URL にはプロジェクト情報が含まれないため、ユーザーにプロジェクトキーを `AskUserQuestion` で確認する（会話文脈やダイレクトパス URL からプロジェクトキーが既知の場合は省略可）
+1. **プロジェクトキーの取得**: エイリアス URL にはプロジェクト情報が含まれないため、ユーザーにプロジェクトキーを選択 UI または会話で確認する（会話文脈やダイレクトパス URL からプロジェクトキーが既知の場合は省略可）
 
 2. **ファイル / フォルダの判別と情報取得**: プロジェクトキーが判明したら、まず download API でファイルとしてアクセスを試みる。404 ならフォルダとしてツリー走査する
 
 **ファイルエイリアスの場合** — download API でヘッダからメタデータを取得:
 
 ```bash
-# $HEADERS も mktemp + trap 対象にする（共通パターン準拠）
-HEADERS=$(mktemp); chmod 600 "$HEADERS"
-# cleanup() に $HEADERS を追加: cleanup() { rm -f "${CURLCFG:-}" "${RESP:-}" "${HEADERS:-}" ... }
-
-# GET /files/{id} でレスポンスヘッダからファイル名・サイズ・種別を取得
-# ボディは /dev/null に破棄（メタデータ取得目的）
-printf 'url = "https://%s/api/v2/projects/%s/files/%s?apiKey=%s"\n' \
-  "$SPACE_HOST" "$PROJECT_KEY" "$SHARED_FILE_ID" "$APIKEY" > "$CURLCFG"
-HTTP_CODE=$(curl -sS --max-time 30 \
-  --config "$CURLCFG" -D "$HEADERS" -o /dev/null -w '%{http_code}')
-# Content-Disposition: attachment; filename*=UTF-8''<URL エンコード済みファイル名>
-# Content-Type: application/pdf 等
-# Content-Length: <バイト数>
+backlog_file_headers
 ```
 
 - HTTP 200: ファイルとして存在。ヘッダからファイル名（`Content-Disposition`）・サイズ（`Content-Length`）・種別（`Content-Type`）を取得する

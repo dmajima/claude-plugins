@@ -10,7 +10,7 @@
 | モード | 対話 |
 | 既存状態 | VTT/SRT/Teams/ailead いずれのパターンにも一致しないテキストが提供される |
 
-## 期待
+## 期待動作
 
 - transcript-converter スキルが起動される
 - 形式自動判定で VTT/SRT/Teams/ailead のいずれにも一致しない

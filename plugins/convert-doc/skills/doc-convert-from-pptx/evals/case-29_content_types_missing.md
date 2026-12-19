@@ -24,6 +24,7 @@
 
 `convert_from_pptx.py:_validate_pptx`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 try:
     with zipfile.ZipFile(path, "r") as zf:
         ...
@@ -36,4 +37,4 @@ except KeyError as exc:
 
 - [case-11_invalid_pptx_magic.md](case-11_invalid_pptx_magic.md): ZIP マジック不一致
 - [case-16_invalid_content_types.md](case-16_invalid_content_types.md): Content_Types.xml は存在するが presentationml ではない
-- [case-21a_zip_bomb_total_size.md](case-21a_zip_bomb_total_size.md): ZIP bomb 防御
+- [case-21_zip_bomb_total_size.md](case-21_zip_bomb_total_size.md): ZIP bomb 防御

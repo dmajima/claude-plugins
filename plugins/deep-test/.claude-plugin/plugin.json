@@ -1,6 +1,6 @@
 {
   "name": "deep-test",
-  "version": "2.0.0",
+  "version": "3.2.5",
   "description": "テスト設計→環境構築→実施→報告→再テストを支援するプラグイン。コードレビューの差分テスト（deep-code-review）とは別",
   "license": "MIT",
   "author": {

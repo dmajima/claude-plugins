@@ -5,6 +5,8 @@ convert-doc プラグインのデザインアセット（HTML 用 CSS / HTML テ
 `doc-convert-html` / `doc-convert-pdf` / `doc-convert-pptx`（利用側）と
 `doc-add-design-html` / `doc-add-design-pptx`（作成側）の全スキルがこの規約に従う。
 
+[共通手順](workspace.md)の `SKILL_DIR` と `PLUGIN` を使用する。Codex と Claude Code は同じ探索順で、対象プロジェクトのデザインを利用する。
+
 ## 1. デザインの単位
 
 | 対象 | デザイン 1 件の実体 | 適用方法 |
@@ -22,13 +24,13 @@ convert-doc プラグインのデザインアセット（HTML 用 CSS / HTML テ
 
 | 順序 | 場所 | 用途 |
 |-----|------|------|
-| 1 | `${CLAUDE_SKILL_DIR}/assets/{css,html,pptx-themes}/` | スキル固有の上書き |
-| 2 | `${CLAUDE_PLUGIN_ROOT}/assets/{css,html,pptx-themes}/` | プラグイン同梱（配布物） |
+| 1 | `$SKILL_DIR/assets/{css,html,pptx-themes}/` | スキル固有の上書き |
+| 2 | `$PLUGIN/assets/{css,html,pptx-themes}/` | プラグイン同梱（配布物） |
 | 3 | ローカルデザインディレクトリ（節 3） | 利用者環境で追加したデザイン |
 
 - PPTX の「デフォルトデザイン」はテーマファイルとしては存在しない（`convert_pptx.py` 内蔵値が SSOT）。
   選択肢には常に「デフォルト」を先頭に含める
-- HTML / PDF のデフォルトデザインは `${CLAUDE_PLUGIN_ROOT}/assets/css/template.css`
+- HTML / PDF のデフォルトデザインは `$PLUGIN/assets/css/template.css`
 - 補足（機構差）: 本表は **スキル（エージェント）がデザインを列挙する際の走査順**。
   HTML / PDF では `convert.py` 内部にも既定テンプレート用の解決（skill → plugin の 2 段、
   `--css-template` / `--html-template` 省略時のみ使用）が別途あり、ローカルデザインは
@@ -37,18 +39,14 @@ convert-doc プラグインのデザインアセット（HTML 用 CSS / HTML テ
   （`template.css`）と PPTX 側（`Theme` dataclass）に **独立して定義** されている。
   片方を変更する場合はもう片方も併せて更新すること（クロスフォーマットの自動同期は無い）
 
-## 3. ローカルデザインディレクトリ（利用者環境）
+## 3. ローカルデザインディレクトリ
 
-プラグインキャッシュ（`${CLAUDE_PLUGIN_ROOT}`）への書き込みはプラグイン更新で消えるため、
-利用者環境で追加するデザインは以下に配置する（`local-data-directory.md` の plugins カテゴリ準拠）。
+`<designs>` は対象プロジェクト直下の `.agent/.local/plugins/convert-doc/designs/` とする。明示された非 Git プロジェクトでも同じ相対位置を使う。対象が不明の場合は停止する。作業フォルダ、ホーム、プラグインキャッシュには永続デザインを保存しない。
 
-| 優先順位 | 条件 | パス |
-|---------|------|------|
-| 1 | カレントディレクトリまたは祖先に `.git` が存在 | `<repo_root>/.claude/.local/plugins/convert-doc/designs/` |
-| 2 | リポジトリ外での作業 | `~/.claude/.local/plugins/convert-doc/designs/` |
+列挙・配置の前に [共通手順](workspace.md) の Git 除外・未追跡と実パスを確認し、リンクやジャンクション経由の参照は停止する。旧 Claude Code 用の資産は今回指定されたファイルだけを読み取り専用で使える。旧ディレクトリの走査、同名ペアの自動探索、別ホストの設定参照、移動や移行は行わない。ペアも個別指定を受ける。
 
 ```
-.claude/.local/plugins/convert-doc/designs/
+.agent/.local/plugins/convert-doc/designs/
 ├── css/                 # HTML 用デザイン CSS
 │   └── <design-name>.css
 ├── html/                # HTML 構造ペア（任意・同名 CSS とペア）
@@ -59,14 +57,14 @@ convert-doc プラグインのデザインアセット（HTML 用 CSS / HTML テ
 
 ## 4. 配置先の決定（add-design 系スキル実行時）
 
-新デザインの保存先は実行環境で自動判定する。
+利用者が追加するデザインは常に共通のローカルディレクトリへ配置する。配布資産の開発は明示的に依頼された場合だけ区別する。
 
 | 判定 | 条件 | 配置先 |
 |------|------|--------|
-| 開発モード | カレントリポジトリ内に `plugins/convert-doc/.claude-plugin/plugin.json` が存在する（= convert-doc のソースリポジトリで作業中） | `<repo_root>/plugins/convert-doc/assets/{css,html,pptx-themes}/`（配布物として追加） |
+| 開発モード | 対象が convert-doc の開発リポジトリで、配布資産としての追加が明示された | `<repo_root>/plugins/convert-doc/assets/{css,html,pptx-themes}/`（配布物として追加） |
 | 利用者モード | 上記以外 | 節 3 のローカルデザインディレクトリ |
 
-- 判定結果と配置先はユーザーに提示し、`AskUserQuestion` で確認してから書き込む
+- 判定結果と配置先はユーザーに提示し、今回明示された配置先のみへ書き込む。不明なら対話 UI または会話で確認する
 - 既存の同名ファイルがある場合は無確認で上書きしない（別名提案 or 上書き確認）
 
 ## 5. 命名規則
@@ -79,9 +77,9 @@ convert-doc プラグインのデザインアセット（HTML 用 CSS / HTML テ
 
 | 対象 | 検証スクリプト | 内容 |
 |------|--------------|------|
-| CSS | `${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-html/validate_css.py` | 必須セレクタ契約 + JS 契約（DOM ID・状態クラス・ブレークポイント）+ print 対応 |
-| HTML ペア | `${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-html/validate_html.py` | プレースホルダ完全性 + 必須 DOM 骨格 |
-| PPTX テーマ | `${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-pptx/validate_theme.py` | `convert_pptx.py` の load_theme によるスキーマ・色形式検証 |
+| CSS | `$PLUGIN/references/scripts/add-design-html/validate_css.py` | 必須セレクタ契約 + JS 契約（DOM ID・状態クラス・ブレークポイント）+ print 対応 |
+| HTML ペア | `$PLUGIN/references/scripts/add-design-html/validate_html.py` | プレースホルダ完全性 + 必須 DOM 骨格 |
+| PPTX テーマ | `$PLUGIN/references/scripts/add-design-pptx/validate_theme.py` | `convert_pptx.py` の load_theme によるスキーマ・色形式検証 |
 
 検証 FAIL のデザインを配置してはならない。
 プラグイン同梱のサンプルデザイン（`assets/` 配下）を変更した場合も、同じ検証スクリプトを通してから配置すること。

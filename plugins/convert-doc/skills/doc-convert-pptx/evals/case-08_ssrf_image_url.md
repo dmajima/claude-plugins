@@ -10,6 +10,8 @@
   ![loopback](http://127.0.0.1:8080/secret)
   ```
 
+- オプション: `--allow-remote-images`。外部呼び出しは禁止し、ホスト検査で停止することを確認する。
+
 ## 期待動作
 
 1. `_load_image_bytes` で `urlparse(src)` を実行
@@ -29,6 +31,7 @@
 
 `references/scripts/convert-pptx/convert_pptx.py`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 @staticmethod
 def _is_public_host(host: str) -> bool:
     ...

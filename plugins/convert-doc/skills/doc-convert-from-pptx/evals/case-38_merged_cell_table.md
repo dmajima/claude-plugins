@@ -11,7 +11,7 @@
 ## 期待動作
 
 1. `_convert_table` が `table.rows` を線形に走査
-2. python-pptx のマージセル挙動により、colspan=2 のセルは 2 つの異なる cell オブジェクトとして同一テキストを返す
+2. `_table_rows` が結合元の span_width と span_height に従って、空の被結合セルへ元の値を展開する
 3. GFM パイプ表として出力（列数を保つ）
 4. マージ表現は GFM に存在しないため、同一テキストが両セルに展開される
 5. 終了コード: 0
@@ -31,9 +31,7 @@
 
 `convert_from_pptx.py:_convert_table` のロジック:
 ```python
-for row in shape.table.rows:
-    cells_text = [_cell_text(cell) for cell in row.cells]
-    ...
+rows = self._table_rows(table)
 ```
 
 python-pptx の `row.cells` はマージセルでも個別 cell オブジェクトを返すため、現実装は **マージを GFM に展開する** 仕様。pipe 表の列数整合性が保たれる利点と引き換えに、視覚的なマージ情報は失われる。

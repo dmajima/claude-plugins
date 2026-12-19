@@ -17,7 +17,7 @@
 
 ### Phase 2: テンプレート展開 + ルーティング表充填
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/command/command.md` の `## ルーティング` セクションに引数情報を反映。
+`${PACKAGE_DIR}/references/templates/command/command.md` の `## ルーティング` セクションに引数情報を反映。
 
 ### Phase 3: 検証
 
@@ -35,3 +35,7 @@
 ## 分岐の根拠
 
 `--routes` 引数の有無 である。
+
+## 関連ケース
+
+- [case-03 既存コマンドの改修](case-03_existing_update.md)

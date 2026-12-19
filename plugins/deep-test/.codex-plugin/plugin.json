@@ -1,0 +1,13 @@
+{
+  "name": "deep-test",
+  "version": "3.2.5",
+  "description": "テスト分析・設計・環境準備・実行・証跡の確認と再テスト",
+  "author": { "name": "dmajima" },
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Deep Test",
+    "shortDescription": "テスト分析・設計・環境準備・実行・証跡の確認と再テスト",
+    "defaultPrompt": ["指定したタスクのローカル実績を確認して報告書をプレビューしてください。"]
+  }
+}

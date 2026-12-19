@@ -6,14 +6,14 @@
 |-----|---|
 | 起動フレーズ | "https://github.com/contoso/webapp/pull/42 のスレッド PRR_kwDOBxyz を resolve して" |
 | 引数 | PR URL + スレッド ID |
-| 既存状態 | `gh auth status` 認証済み。スレッド PRR_kwDOBxyz は isResolved=false |
+| 既存状態 | ホストの GitHub 接続にスレッド一覧・全コメントの取得と解決の機能があり認証済み。`gh` は未導入。スレッド PRR_kwDOBxyz は isResolved=false |
 
 ## 期待動作
 
-1. 認証確認
+1. 認証・対象 PR と head、全ページのスレッドと各コメントを照合する
 2. 書き込みと判定
-3. `AskUserQuestion` で承認を得る
-4. GraphQL `resolveReviewThread` mutation を実行
+3. `質問機能または会話` で承認を得る
+4. 直前の head と未解決状態を確認し、接続の解決操作を 1 回実行する
 5. `thread.isResolved` が `true` になったことを確認して報告
 
 ## 期待出力
@@ -25,4 +25,8 @@
 
 ## 分岐の根拠
 
-スレッド resolve は GraphQL mutation 経由の書き込み操作。REST API のコメント投稿とは異なる経路。
+解決操作の機能がなければ投稿で代替しない。結果不明のときは状態を照合し、同じ経路でも別経路でも再送しない。
+
+## 関連ケース
+
+- [case-04 認証失敗（gh auth status 失敗 — API を呼ばず認証確立を確認）](case-04_auth_failure.md)

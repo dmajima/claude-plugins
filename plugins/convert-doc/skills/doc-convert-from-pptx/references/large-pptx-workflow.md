@@ -7,8 +7,8 @@
 | 規模 | 目安 | 推奨フロー |
 |---|---|---|
 | 小規模 | スライド数 30 以下 / JSON 1 MB 以下 | **単一 JSON 全読み込み**（`--structured-json` のみ） |
-| 中規模 | スライド数 30〜100 / JSON 1〜5 MB | **per-slide JSON + compact view**（メインコンテキストで Read 分散） |
-| 大規模 | スライド数 100 超 / JSON 5 MB 超 | **per-slide JSON + サブエージェント並列分担**（10 スライド単位等） |
+| 中規模 | スライド数 30〜100 / JSON 1〜5 MB | **per-slide JSON + compact view**（メインコンテキストで分割読み取り） |
+| 大規模 | スライド数 100 超 / JSON 5 MB 超 | **per-slide JSON + 範囲別の逐次処理または並列分担**（10 スライド単位等） |
 
 判断は **shape 数の総和** が支配的（スライド数だけでなく shape 密度も考慮）。`metadata.json` の `slides_index` で各スライドの `shape_count` を確認できる。
 
@@ -17,37 +17,35 @@
 ### 2.1 抽出
 
 ```bash
-& "$SESSION_DIR/workspace/.venv/Scripts/python.exe" \
-  "$CLAUDE_PLUGIN_ROOT/references/scripts/convert-from-pptx/convert_from_pptx.py" \
-  "<入力 PPTX>" \
-  --per-slide-json   "<セッション>/json/" \
-  --compact-view     "<セッション>/views/" \
-  --json-only \
-  [--include-notes] [--include-hidden]
+"$PY" "$PLUGIN/references/scripts/convert-from-pptx/convert_from_pptx.py" \
+  "<入力 PPTX>" "$SESSION_DIR/<stem>.md" \
+  --workspace-root "$SESSION_DIR" --per-slide-json   "$SESSION_DIR/workspace/json/" \
+  --compact-view     "$SESSION_DIR/workspace/views/" \
+  --json-only [--include-notes] [--include-hidden]
 ```
 出力ファイル構成:
 
 ```
 <セッション>/
-├── json/
+├── workspace/json/
 │   ├── metadata.json                  # 全体メタ (slides_index 含む)
 │   ├── slide-01.json
 │   ├── slide-02.json
 │   └── ...
-├── views/
+├── workspace/views/
 │   ├── slide-01.txt                   # 人間/LLM 可読の簡潔ビュー
 │   ├── slide-02.txt
 │   └── ...
 └── <出力MD basename>_images/          # 抽出画像（共通）
 ```
 
-### 2.2 Claude による解釈
+### 2.2 エージェントによる解釈
 
-1. `metadata.json` を Read で読み、スライド構成（layout / shape 数）を把握
-2. スライドごとに `views/slide-NN.txt` または `json/slide-NN.json` を Read
+1. `metadata.json` を読み、スライド構成（layout / shape 数）を把握
+2. スライドごとに `workspace/views/slide-NN.txt` または `workspace/json/slide-NN.json` を読み込む
    - **コンパクトビューを優先**: text/位置/フォント/色がまとまっており、軽量
    - 細部（段落構造・フォント詳細）が必要なときのみ JSON を補助参照
-3. スライドごとの Markdown ブロックを順次組み立て、最終 MD ファイルに Write
+3. スライドごとの Markdown ブロックを順次組み立て、最終 MD ファイルに書き込む
 
 ### 2.3 検証
 
@@ -59,9 +57,9 @@
 
 `--per-slide-json` と `--compact-view` を使用する。
 
-### 3.2 サブエージェント並列分担
+### 3.2 範囲ごとの逐次処理または並列分担
 
-スライドを範囲分割し、サブエージェントに担当範囲を割り当てる:
+範囲ごとに分割し、既定は担当エージェントが順に処理する。ホストが対応し、今回の実行で委任できる場合はサブエージェントに各範囲の処理を任せてもよい。作業用の出力先を分け、進捗の更新と統合は担当エージェントに限定する。
 
 ```text
 Agent A: スライド 1〜25
@@ -73,9 +71,10 @@ Agent D: スライド 76〜100+
 各サブエージェントへの指示テンプレート:
 
 ```text
-{セッション}/views/slide-{N1:02d}.txt 〜 slide-{N2:02d}.txt を Read で読み、
+metadata.json の slides_index[].file の拡張子を .txt に替えた名前で、
+{セッション}/workspace/views/ の担当範囲を読み（連番は総枚数と同じ桁数、最小2桁）、
 references/json-schema.md の Phase 2 ガイドラインに従って Markdown ブロックを生成してください。
-出力は {セッション}/parts/part-{担当範囲}.md に書き込みます。
+出力は {セッション}/workspace/parts/part-{担当範囲}.md に書き込みます。
 
 ルール:
 - タイトル推定はガイドライン 2.1 に従う
@@ -83,19 +82,19 @@ references/json-schema.md の Phase 2 ガイドラインに従って Markdown �
 - フロー図は Mermaid 化する（コネクタ 2 件以上）
 - 視覚順 (top → left) で並べる
 - 画像参照は {basename}_images/slideN_imgM.png 形式
-- 詳細が必要な場合は {セッション}/json/slide-NN.json も補助参照可
+- 詳細が必要な場合は {セッション}/workspace/json/slide-NN.json も補助参照可
 
 出力後、担当範囲の総スライド数と特記事項（フロー図化したスライド番号等）を報告。
 ```
 
 ### 3.3 統合
 
-メインコンテキストが各 `parts/part-*.md` を Read し、章構成・スライド順序・統一感を確認したうえで最終 MD に統合する。具体的には:
+メインコンテキストが各 `workspace/parts/part-*.md` を読み込み、章構成・スライド順序・統一感を確認したうえで最終 MD に統合する。具体的には:
 
-1. すべての part を順序通り Read
+1. すべての part を順序通り読み込む
 2. 重複した見出し / 章扉の表記揺れを統一
 3. Mermaid ノード ID の衝突を回避（範囲ごとに prefix を分けるよう事前指示するか、統合時に rename）
-4. 最終 MD としてセッション フォルダ直下に Write
+4. 最終 MD としてセッション フォルダ直下に書き込む
 
 ### 3.4 検証
 
@@ -128,7 +127,7 @@ references/json-schema.md の Phase 2 ガイドラインに従って Markdown �
 
 ### 4.4 検証カバレッジの判定
 
-機械検証の閾値は中規模と同じ（`text_coverage >= 0.85` / `table_cell_coverage >= 0.85`）。大規模 PPTX では蓄積的に微小ズレが効いてカバレッジが低下しやすいため、**`missing_texts` を必ず Claude が分類** し、真の漏れだけを修正対象にする（[validation.md](validation.md) 節 3 参照）。
+機械検証の閾値は中規模と同じ（`text_coverage >= 0.85` / `table_cell_coverage >= 0.85`）。大規模 PPTX では蓄積的に微小ズレが効いてカバレッジが低下しやすいため、**`missing_texts` を必ず エージェントが分類** し、真の漏れだけを修正対象にする（[validation.md](validation.md) 節 3 参照）。
 
 ## 5. 推奨ワークフロー（中規模・大規模共通）
 
@@ -138,14 +137,14 @@ flowchart TD
     B --> B1[metadata.json + slide-NN.json + slide-NN.txt 生成]
     B1 --> C{規模判定}
     C -->|中規模| D1[メインコンテキストで全スライド解釈]
-    C -->|大規模| D2[サブエージェントに範囲分担]
+    C -->|大規模| D2[範囲ごとに逐次処理または並列分担]
     D1 --> E[Markdown 統合]
     D2 --> D2a[各エージェントが part-*.md 生成]
     D2a --> E
     E --> F[Phase 3: 機械検証 verify_md.py]
     F --> F1{PASSED?}
-    F1 -->|Yes| G[Claude が suspicious_md_phrases を最終確認]
-    F1 -->|No| H[Claude が missing_texts / suspicious を分類]
+    F1 -->|Yes| G[エージェントが suspicious_md_phrases を最終確認]
+    F1 -->|No| H[エージェントが missing_texts / suspicious を分類]
     H --> H1[MD 修正]
     H1 --> F
     G --> Z[完了]

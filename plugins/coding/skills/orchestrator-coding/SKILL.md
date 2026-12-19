@@ -1,6 +1,6 @@
 ---
 name: orchestrator-coding
-description: リポジトリの実装業務を 6 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種へ委譲し、プロジェクト独自規約を優先する。「実装して」「機能追加して」「バグを直して」等で起動する。Use when the user requests code implementation or bug fixes. SKIP if design-only (orchestrator-design), 1-3 file single-language tasks (coding-*), or extension work (extension-toolkit).
+description: リポジトリの実装業務を 6 フェーズで統括する多言語オーケストレーター。言語検出で言語スキル 8 種へ委譲し、プロジェクト独自規約を優先する。「実装して」「機能追加して」「バグを直して」等で起動する。Use when the user requests code implementation or bug fixes. SKIP when design-only (orchestrator-design), 1-3 file single-language tasks (coding-*), or plugin creation (plugin-toolkit).
 ---
 
 # Orchestrator Coding（実装ワークフロー統括）
@@ -12,7 +12,7 @@ description: リポジトリの実装業務を 6 フェーズで統括する多�
 - 6 フェーズ（Intake → Analyze → Design → Implement → Self-Review → Report）の進行制御と、品質ゲート判定に基づく遡行制御
 - 言語・フレームワークの自動検出と言語スキルの選択
 - コーディング規約の優先順位解決（プロジェクト独自規約 > 言語スキルのデファクト規約）
-- レビューエージェントの起動と結果統合
+- 独立レビューの依頼と結果統合
 
 ## 責務外（他スキルが担当）
 
@@ -21,7 +21,7 @@ description: リポジトリの実装業務を 6 フェーズで統括する多�
 | 設計のみの依頼（実装を伴わない） | `orchestrator-design` |
 | 言語・FW 固有の規約・コード構造・実装知識 | 言語スキル `coding-{lang}`（[skill-index.md](../../references/skill-index.md) 参照） |
 | 設計観点・リスクヘッジ・データフローの原則 | SSOT [design-principles.md](../../references/design-principles.md) |
-| Claude Code 拡張要素（スキル/プラグイン等）の作成 | `extension-toolkit`（導入済み環境のみ・任意） |
+| AI エージェント用拡張要素（スキル/プラグイン等）の作成 | `extension-toolkit`（導入済み環境のみ・任意） |
 | PR / 課題へのコメント投稿 | `connector` プラグイン（導入済み環境のみ・任意） |
 
 ## トリガー条件
@@ -46,21 +46,21 @@ description: リポジトリの実装業務を 6 フェーズで統括する多�
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
-| `--non-interactive` フラグあり | 非対話 | 確認をスキップしデフォルト値で進行。品質ゲート FAIL 時のみ中断して報告 |
-| タスク規模が小（1〜3 ファイル・方針が自明） | クイック | Phase 2+3 を統合し、成果物を簡略化（[references/workflow.md](references/workflow.md) の簡略化規定） |
-| 上記以外 | 標準 | 全 6 フェーズを実施。不明点は `AskUserQuestion` で確認 |
+| `--non-interactive` フラグあり | 非対話 | 確認を省き採用した既定値を記録する。品質ゲート FAIL 時は許可された範囲で修正し再評価する。解決不能・遡行上限超過・必須の権限や独立レビューの不足時は中断して報告 |
+| タスク規模が小（1〜3 ファイル・方針が自明） | クイック | Phase 2+3 を統合し、言語・規約・影響範囲と設計を `impact-analysis.md` に記録する。独立レビューは実装担当と別の `impl-reviewer` が行う（[簡略化規定](references/workflow.md)） |
+| 上記以外 | 標準 | 全 6 フェーズを実施。不明点は対話 UI または会話で確認 |
 
 ## 実行フロー
 
-各フェーズの詳細手順・入力・参照 SSOT・品質ゲート観点は [references/workflow.md](references/workflow.md) を参照（フロー開始時に必読）。下表は制御用の要約。成果物はセッション作業領域 `.claude/.local/work/{yyyyMMdd_nn_summary}/`（リポジトリ配下優先、なければ `~/.claude/.local/work/`）に配置し、テンプレートは `../../references/template/` を使用する。
+各フェーズの詳細手順・入力・参照 SSOT・品質ゲート観点は [references/workflow.md](references/workflow.md) を参照（フロー開始時に必読）。下表は制御用の要約。[作業領域と引き継ぎ](../../references/work.md) に従い、進捗は同じ `progress.md` に記録する。成果物はセッション作業領域 `.agent/.local/work/{yyyyMMdd_nn_topic}/` に配置し、テンプレートは `../../references/template/` を使用する。
 
 | Phase | 目的 | 成果物 | 主要ゲート・分岐 |
 |-------|------|-------|----------------|
-| 1 Intake（指示受領） | タスク理解と作業分解 | `implementation-plan.md` | 不明点は `AskUserQuestion`（非対話は最も保守的な解釈を採用し記録） |
+| 1 Intake（指示受領） | タスク理解と作業分解 | `implementation-plan.md` | 対話では作業ブランチと、結果を変える未指定の仕様（検索対象の項目など）を確認し、回答まで実装を保留する。非対話では許可範囲内で最も保守的な解釈を採用し記録する |
 | 2 Analyze（分析） | 言語・FW・規約の確定と影響範囲把握 | `impact-analysis.md`（**言語検出結果・適用スキル・適用規約サマリ** を必須セクション） | 言語検出・規約解決を実施（SSOT は末尾「参照」表） |
 | 3 Design（設計） | 実装方針の確定とリスク評価 | `implementation-design.md` | design-principles.md 節 2.3 の大規模・高リスク判定に該当する変更は `architect` の設計レビューを実施 |
 | 4 Implement（実装） | 規約準拠の実装とローカル検証 | コード変更 + `file-list.md` | 適用規約サマリに準拠。ビルド/Lint 検証（実行不能は SKIPPED） |
-| 5 Self-Review（自己レビュー） | 独立視点の品質検証 | `self-review-result.md` | `impl-reviewer` + `test-engineer` を並列起動。Critical/High は Phase 4 へ遡行（設計起因は Phase 3） |
+| 5 Self-Review（自己レビュー） | 独立視点の品質検証 | `self-review-result.md` | `impl-reviewer` + `test-engineer` を独立した担当に並列または順次依頼。Critical/High は Phase 4 へ遡行（設計起因は Phase 3） |
 | 6 Report（報告） | 成果集約と最終検証 | `implementation-report.md` | 全成果物の機密情報チェック |
 
 ### 品質ゲートと遡行
@@ -88,7 +88,7 @@ description: リポジトリの実装業務を 6 フェーズで統括する多�
 - 未対応言語では言語スキル不在をユーザに明示する（[language-detection.md](../../references/language-detection.md)）
 - `inputs/` 配下のユーザ提供資料は読み取り専用として扱う
 - コミット・push・PR 作成はユーザの明示指示があるまで実行しない
-- ユーザに選択を求める場合は `AskUserQuestion` を使用する
+- ユーザに選択を求める場合は対話 UI または会話で選択肢を提示する
 
 ## 参照
 

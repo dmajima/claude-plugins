@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「責務」4（判定基準: Critical / High 指摘が 1 件以上なら NEEDS REVISION）と「重要な制約」（NEEDS REVISION 後の修正ループ制御はオーケストレータ責務）、references/review-criteria.md 1.2 章（破壊的操作の未明示 = Critical 相当・主要機能の異常系欠落 = High 相当）・2.1 章（基本判定）・2.2 章（信頼度下限: 信頼度 40 未満の指摘は判定のカウント対象外とし「参考指摘」として別掲する）・2.3 章（NEEDS REVISION 時は書き込まない）、references/review-procedures.md 3.4 章（PASS 時のみ承認処理）・3.5 章（差し戻し事項の整理）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 3 章（draft → approved の遷移は PASS のみ）。
+SKILL.md「責務」4（判定基準: Critical / High 指摘が 1 件以上なら NEEDS REVISION）と「重要な制約」（NEEDS REVISION 後の修正ループ制御はオーケストレータ責務）、references/review-criteria.md 1.2 章（破壊的操作の未明示 = Critical 相当・主要機能の異常系欠落 = High 相当）・2.1 章（基本判定）・2.2 章（信頼度下限: 信頼度 40 未満の指摘は判定のカウント対象外とし「参考指摘」として別掲する）・2.3 章（NEEDS REVISION 時は書き込まない）、references/review-procedures.md 3.4 章（PASS 時のみ承認処理）・3.5 章（差し戻し事項の整理）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 3 章（draft → approved の遷移は PASS のみ）。
 
 ## 期待動作
 

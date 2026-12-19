@@ -7,12 +7,12 @@ Playwright MCP ツールが現セッションでロードされていない（�
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-153000 / 対象ケース TC-FUNC-001〜002 / 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由） |
 | 前提 | `mcp__playwright__*` ツールが未ロード（MCP ゲートの判定漏れ・run 中のセッション喪失・直接起動などの理由）。ブラウザ操作を一切実行できない |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 2（MCP 二重防御）・「責務外」（MCP ゲート判定はオーケストレータ）・「重要な制約」（偽装禁止）、references/functional-execution.md 5 章（分岐表: MCP 未ロード → skipped）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（run 中の喪失: 以降の未実行ケースを skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 4 章（登録済みに見えてもロード済みとは限らない・未検出時は偽装せず skipped で返却）。
+SKILL.md「実行フロー」手順 2（MCP 二重防御）・「責務外」（MCP ゲート判定はオーケストレータ）・「重要な制約」（偽装禁止）、references/functional-execution.md 5 章（分岐表: MCP 未ロード → skipped）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（run 中の喪失: 以降の未実行ケースを skipped + reason）、`${PACKAGE_DIR}/references/playwright-mcp.md` 4 章（登録済みに見えてもロード済みとは限らない・未検出時は偽装せず skipped で返却）。
 
 ## 期待動作
 

@@ -14,21 +14,20 @@
 `run_docx_via_job.sh` 経由で起動する。
 
 ```bash
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/output/run_docx_via_job.sh" \
-  -PythonExe "$venvPy" \
-  -ScriptPath "$CLAUDE_SKILL_DIR/scripts/output/generate_docx.py" \
-  -InputJson "$SESSION_DIR/workspace/minutes.json" \
-  -OutputDocx "$SESSION_DIR/minutes.docx" \
-  -TemplatePath "$CLAUDE_SKILL_DIR/assets/template/minutes-template.docx"
+bash "$PLUGIN/references/scripts/output/run_docx_via_job.sh" \
+  -PythonExe "$PY" \
+  -ScriptPath "$SKILL_DIR/references/scripts/output/generate_docx.py" \
+  -InputJson "$SESSION_DIR/workspace/minutes.json" -OutputDocx "$SESSION_DIR/minutes.docx" \
+  -TemplatePath "$SKILL_DIR/assets/template/minutes-template.docx"
 ```
-### 3. テンプレートの再生成（必要時のみ）
+### 2. テンプレートの再生成（必要時のみ）
 
-テンプレートのスタイルを変更したい場合:
+スタイル変更を依頼された場合、同梱テンプレートを残し、次の新規ファイルを作成して `-TemplatePath` に指定する。
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "$CLAUDE_SKILL_DIR/scripts/output/create_template.py" \
-  --output "$CLAUDE_SKILL_DIR/assets/template/minutes-template.docx"
+"$PY" \
+  "$SKILL_DIR/references/scripts/output/create_template.py" \
+  --output "$SESSION_DIR/workspace/minutes-template.docx"
 ```
 ## トラブルシューティング
 

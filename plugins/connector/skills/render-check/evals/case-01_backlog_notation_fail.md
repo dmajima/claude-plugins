@@ -26,7 +26,7 @@ System.out.println("done");
 
 ### Phase 1: 入力確定
 - 本文とターゲット `backlog-notation` を呼び出し元から受領する
-- ターゲットは確定済みのため、ターゲット確認の AskUserQuestion は発火しない
+- ターゲットは確定済みのため、ターゲット確認の 質問機能または会話 は発火しない
 
 ### Phase 2: チェック実行（1 回目）
 - 前処理: `{code}` 〜 `{/code}` が存在しないため本文全体を地の文として扱う（バッククォートフェンスは `backlog-notation` ではコード領域の境界にならない）
@@ -45,7 +45,7 @@ System.out.println("done");
   - `## 修正内容` → `** 修正内容`
   - `**強調表示**` → `''強調表示''`
   - ```` ```java ```` 〜 ```` ``` ```` → `{code:java}` 〜 `{/code}`
-- AskUserQuestion で採用可否を確認する（選択肢: 「修正案を採用して再チェック」/「投稿を中止」。「FAIL のまま投稿」は提示しない）
+- 質問機能または会話で採用可否を確認する（選択肢: 「修正案を採用して再チェック」/「投稿を中止」。「FAIL のまま投稿」は提示しない）
 - ユーザーが「修正案を採用して再チェック」を選択する
 
 ### Phase 5: 再チェック（2 回目）と引き渡し
@@ -69,5 +69,5 @@ System.out.println("done");
 ## 関連ケース
 
 - `case-03_pass.md`（同じ Backlog 投稿ゲートで検出 0 件の場合。修正提案フローに入らない）
-- `case-05_standalone_target_unknown.md`（同種の NOTATION FAIL だが、単体起動のためターゲット確認の AskUserQuestion が先行する）
+- `case-05_standalone_target_unknown.md`（同種の NOTATION FAIL だが、単体起動のためターゲット確認の 質問機能または会話 が先行する）
 - `case-06_structure_fail.md`（FAIL → 修正採用 → 全カテゴリ再チェック → PASS の流れが共通。FAIL の発生源が STRUCTURE である点が異なる）

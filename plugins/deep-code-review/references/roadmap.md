@@ -2,7 +2,7 @@
 
 本プラグインの機能計画・共通化昇格基準・リリース判定・ガバナンスを管理する。
 
-> **位置付け**: `${CLAUDE_PLUGIN_ROOT}/references/roadmap.md`（プラグイン直下 references）。
+> **位置付け**: `${PACKAGE_DIR}/references/roadmap.md`（プラグイン直下 references）。
 > 過去の変更履歴は Git コミット履歴で管理する（CHANGELOG は持たない）。
 
 ---
@@ -36,7 +36,7 @@
 ### 中長期（バージョン未定）
 
 - **言語プロファイルの追加**: Go / Rust / Ruby / Java / Kotlin 等（`languages/CLAUDE.md` の章構成テンプレートに準拠して追加）
-- **env-setup 独立プラグイン化**: 汎用ランタイム（.NET SDK / Node.js / Python 等）のインストール機能を `tooling-installer` プラグインとして分離し、env-setup はカテゴリ A（pr-review 必須ツール）のみに縮小
+- **env-setup 独立プラグイン化**: 汎用ランタイム（.NET SDK / Node.js / Python 等）のインストール機能を `tooling-installer` プラグインとして分離し、env-setup はカテゴリ A（選択した PR 連携手段に必要なツール）のみに縮小
 - **GitLab / Bitbucket 対応**: pr-review にホスト分岐追加
 - **macOS / Linux のインストール手順整備**: 現状は Windows 主想定（winget 使用）
 - **Agent Teams パターンの拡充**: 利用実績に応じてテンプレート追加
@@ -47,7 +47,7 @@
 
 ## 3. 共通化昇格の判定基準
 
-`pr-review` / `code-review-*` 等の **個別スキル references** から、プラグイン共通 `${CLAUDE_PLUGIN_ROOT}/references/` へ昇格させる際の判定基準。
+`pr-review` / `code-review-*` 等の **個別スキル references** から、プラグイン共通 `${PACKAGE_DIR}/references/` へ昇格させる際の判定基準。
 
 ### 3.1 昇格対象の特徴
 
@@ -71,9 +71,9 @@
 
 ### 3.3 昇格時の手順
 
-1. プラグイン共通 `${CLAUDE_PLUGIN_ROOT}/references/<name>.md` に新規ファイルを作成
+1. プラグイン共通 `${PACKAGE_DIR}/references/<name>.md` に新規ファイルを作成
 2. 元位置からコンテンツを移動（または短縮 + 参照のみに変更）
-3. 各スキルから新位置への参照を `${CLAUDE_PLUGIN_ROOT}/references/<name>.md` 形式で更新
+3. 各スキルから新位置への参照を `${PACKAGE_DIR}/references/<name>.md` 形式で更新
 4. **依存方向を厳守**: 共通モジュールから個別スキルへの参照を一切持たない（「適用契約」セクションで明示宣言）
 5. `references/CLAUDE.md` のナビゲーション表を同期する
 
@@ -95,7 +95,7 @@
 | **NG（再レビュー：不要）** | 軽微な指摘あり。任意対応で次バージョンに持ち越し可能 |
 | **NG（再レビュー：要）** | 重要な指摘あり（Critical / High）。修正後の再レビューが必須 |
 
-詳細な判定ルールは `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/references/comment-posting.md` セクション 7.5 を参照。
+詳細な判定ルールは `${PACKAGE_DIR}/skills/pr-review/references/comment-posting.md` セクション 7.5 を参照。
 
 ---
 

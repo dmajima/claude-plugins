@@ -6,7 +6,8 @@ the full hook machinery to exercise.
 
 Run from the repository root::
 
-    python -m unittest plugins/skill-router/references/scripts/tests/test_route.py
+    # PY is the absolute path to the Python executable in workspace/.venv.
+    "$PY" -I -B -X utf8 plugins/skill-router/references/scripts/tests/test_route.py
 """
 from __future__ import annotations
 
@@ -20,6 +21,10 @@ import time
 import unittest
 from pathlib import Path
 from unittest import mock
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
 _LIB = Path(__file__).resolve().parent.parent / "routing"
 sys.path.insert(0, str(_LIB))
@@ -121,7 +126,7 @@ class ClampConfigHostileValuesTests(unittest.TestCase):
     """リポジトリ供給の config.json で例外を外へ抜けさせないこと。
 
     `route()` の try より前で `load_config` が走るため、ここで例外が漏れると
-    そのリポジトリを開いている間ずっと推奨が出ず、`prompts.jsonl` /
+    そのリポジトリを開いている間ずっと推奨が出ず、`context.jsonl` /
     `route_decisions.jsonl` の行も両方欠落する。
     """
 
@@ -211,25 +216,13 @@ class ScoreSignalTests(unittest.TestCase):
         self.assertEqual(route._eval_similarity("", [{"prompt": "x"}]), 0.0)
         self.assertEqual(route._eval_similarity("x", []), 0.0)
 
-    def test_context_continuity_counts_qualified_name_hits(self) -> None:
+    def test_context_continuity_counts_only_matching_turns(self) -> None:
         skill = {"qualified_name": "p:s", "plugin": "p"}
-        recent = [{"prompt": "run p:s again"}, {"prompt": "unrelated"}]
-        self.assertAlmostEqual(
-            route._context_continuity("now", skill, recent), 0.5)
-
-    def test_context_continuity_counts_plugin_hits(self) -> None:
-        skill = {"qualified_name": "zzz:s", "plugin": "convert-doc"}
-        recent = [{"prompt": "use convert-doc"}]
-        self.assertAlmostEqual(route._context_continuity("now", skill, recent), 1.0)
-
-    def test_context_continuity_is_zero_without_history(self) -> None:
-        skill = {"qualified_name": "p:s", "plugin": "p"}
-        self.assertEqual(route._context_continuity("now", skill, []), 0.0)
-
-    def test_context_continuity_is_zero_when_nothing_matches(self) -> None:
-        skill = {"qualified_name": "p:s", "plugin": "p"}
-        self.assertEqual(
-            route._context_continuity("now", skill, [{"prompt": "zzz"}]), 0.0)
+        key = route.session_state.mention_id("p:s")
+        recent = [{"mentions": [key]}, {"mentions": []}]
+        self.assertAlmostEqual(route._context_continuity(skill, recent), 0.5)
+        self.assertEqual(route._context_continuity(skill, []), 0.0)
+        self.assertEqual(route._context_continuity(skill, recent[1:]), 0.0)
 
 
 class CalcRatioTests(unittest.TestCase):
@@ -434,6 +427,13 @@ class RouteEntryPointSmokeTests(unittest.TestCase):
         self.assertIsNone(route.embedding_enrich)
         self.assertIsNone(route.embedding_route)
 
+    def test_invalid_embedding_flag_skips_sdk_import(self) -> None:
+        with mock.patch.object(route.config_io, "embedding_section",
+                               return_value={"enabled": "false"}), mock.patch.object(
+                route, "_load_embedding_stack", return_value=False) as load:
+            route.route({"session_id": "sid-invalid", "prompt": "hello world"})
+        load.assert_not_called()
+
     def test_decision_records_elapsed_and_budget(self) -> None:
         """経過時間と予算超過フラグが決定ログに残ること。"""
         route.route({"session_id": "sid-budget", "prompt": "hello world"})
@@ -449,11 +449,25 @@ class RouteEntryPointSmokeTests(unittest.TestCase):
         sid = "sid-history"
         route.route({"session_id": sid, "prompt": "zzz unmatched gibberish"})
         route.route({"session_id": sid, "prompt": "hello world"})
-        prompts = (self.base / "sessions" / sid / "prompts.jsonl")
-        records = [json.loads(line) for line
-                   in prompts.read_text(encoding="utf-8").splitlines()]
-        self.assertEqual([r["prompt"] for r in records],
-                         ["zzz unmatched gibberish", "hello world"])
+        directory = self.base / "sessions" / sid
+        self.assertFalse((directory / "prompts.jsonl").exists())
+        self.assertEqual(route.session_state.recent_context(self.base, sid),
+                         [{"mentions": []}, {"mentions": []}])
+
+    def test_window_preserves_mentions_and_leaves_old_prose_untouched(self) -> None:
+        sid = "sid-upgrade"
+        directory = self.base / "sessions" / sid
+        directory.mkdir(parents=True)
+        legacy = directory / "prompts.jsonl"
+        legacy.write_text('{"prompt":"p:hello"}\n', encoding="utf-8")
+        self.assertEqual(route.session_state.recent_context(self.base, sid), [])
+        for value in ("p:hello", "private", "zzz", "zzz"):
+            route.route({"session_id": sid, "prompt": value, "cwd": "private path"})
+        key = route.session_state.mention_id("p:hello")
+        records = route.session_state.recent_context(self.base, sid, 50)
+        self.assertEqual(records, [{"mentions": [key]}, {"mentions": []}, {"mentions": []}])
+        self.assertEqual(legacy.read_text(encoding="utf-8"), '{"prompt":"p:hello"}\n')
+        self.assertNotIn("private", (directory / "context.jsonl").read_text(encoding="utf-8"))
 
     def test_empty_index_records_its_own_skip_reason(self) -> None:
         """index 不在と候補 0 件を診断側で区別できること。"""
@@ -553,14 +567,14 @@ class RouteEntryPointSmokeTests(unittest.TestCase):
         数えてしまう（過去に修正した既知バグ）。
         """
         seen: list[int] = []
-        real_tail = route.session_state.tail_recent_prompts
+        real_tail = route.session_state.recent_context
 
         def spy(base, sid, n):
             rows = real_tail(base, sid, n)
             seen.append(len(rows))
             return rows
 
-        with mock.patch.object(route.session_state, "tail_recent_prompts", spy):
+        with mock.patch.object(route.session_state, "recent_context", spy):
             route.route({"session_id": "sid-order", "prompt": "hello world"})
             route.route({"session_id": "sid-order", "prompt": "hello world"})
         # 1 ターン目は履歴 0 件、2 ターン目は 1 件（自分自身を含まない）。
@@ -571,19 +585,14 @@ class RouteEntryPointSmokeTests(unittest.TestCase):
         self.assertIsNone(
             route.route({"session_id": "sid-slash", "prompt": "/router-status"}))
         self.assertFalse(
-            (self.base / "sessions" / "sid-slash" / "prompts.jsonl").exists())
+            (self.base / "sessions" / "sid-slash" / "context.jsonl").exists())
 
     def test_skipped_turns_still_emit_a_decision_row(self) -> None:
-        """prompts と decisions を 1:1 に保つこと。
-
-        診断フロー（`case-24` Phase 7）は突き合わせの欠落をフック打ち切りと
-        みなすため、
-        推奨なしのターンを無記録にすると全て誤検知になる。
-        """
+        """候補なしの判定も診断に使えること。"""
         sid = "sid-skip"
         route.route({"session_id": sid, "prompt": "zzz unmatched gibberish"})
         session = self.base / "sessions" / sid
-        prompts = session / "prompts.jsonl"
+        prompts = session / "context.jsonl"
         decisions = session / "route_decisions.jsonl"
         self.assertEqual(
             len(prompts.read_text(encoding="utf-8").splitlines()),
@@ -606,11 +615,7 @@ class RouteEntryPointSmokeTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 route.route({"session_id": sid, "prompt": "hello world"})
         session = self.base / "sessions" / sid
-        self.assertEqual(
-            len(session.joinpath("prompts.jsonl")
-                .read_text(encoding="utf-8").splitlines()),
-            len(session.joinpath("route_decisions.jsonl")
-                .read_text(encoding="utf-8").splitlines()))
+        self.assertFalse(session.joinpath("context.jsonl").exists())
         row = json.loads(session.joinpath("route_decisions.jsonl")
                          .read_text(encoding="utf-8").splitlines()[-1])
         self.assertEqual(row["tier"], "error")

@@ -1,10 +1,20 @@
-# bridge-status (skill)
+# bridge-status
 
-ローカル正本（Markdown の画面設計書・モック HTML）と claude.ai/design の同期状況を、**何も変更せずに** 報告するスキルです。未反映の一覧と、リモートとのドリフト（ずれ）を分類して提示します。
+指定した設計書とモックの状態を確認します。外部サービスを使う場合は接続先と操作を個別に指定してください。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` を参照してください。
+これは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+
+## 共通の利用方法
+
+Claude Code では `/design-bridge:bridge-status`、Codex では `$design-bridge:bridge-status` に同じ Git 作業ツリーと作業 ID を指定します。「S001_login の変更を確認」と依頼すると、原文を変更せずにファイルの有無と差分を報告します。[ローカル操作](../../references/local-design.md) には Node.js 22 以上と Git が必要です。ログインや外部送信は行いません。
+
+「未反映一覧だけ」または `--local` と指定すると、両ホストで [未反映一覧](../../references/scripts/hooks/pending_status.sh) を使います。外部には接続しません。名前を表示できない分は件数だけを示します。フックの記録漏れは検出できないので、無効時は変更を別途照合してください。
+
+## 外部連携を指定した場合の例
+
+外部連携を明示したときだけ、[接続先と操作権限](../../references/connection.md)を確認します。Claude Code では利用可能な DesignSync、Codex では接続済みの MCP、アプリ、または許可されたブラウザを使います。認証は本人が連携先で行います。接続先の機能や権限が足りない場合は未実施として停止します。旧設定 `.claude/design-bridge.json` だけを使う既存案件では、旧設定と未反映記録を維持します。新しい共通設定を作成する前に別途移行を検討します。
 
 ## なぜこのスキルがあるのか
 
@@ -23,7 +33,7 @@ design-bridge は、Markdown の画面設計書・ローカルのモック HTML�
 
 ## 責務（要約）
 
-- 未反映リスト（`pending.tsv`）の内容を一覧表示する
+- 未反映の種別、表示可能な名前、非表示件数を一覧表示する
 - リモートとローカルを照合し、ドリフトを分類して検出する
 - 連続ブロックカウンタ（`block-count`）の状態を表示する
 - 次に取るべきアクション（`bridge-push` / `bridge-pull`）を提案する
@@ -32,24 +42,26 @@ design-bridge は、Markdown の画面設計書・ローカルのモック HTML�
 
 ## 導入手順
 
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - `design-bridge` プラグインがインストール済み
-- 対象リポジトリで `/design-init` が実行済み（`.claude/design-bridge.json` が存在する）
-- リモート照合を行う場合のみ: `/design-login` による claude.ai/design（design-system）の認可
+- 対象リポジトリで `bridge-init` が実行済み（`.agent/design-bridge.json` が存在する）
+- リモート照合を行う場合のみ、本人が連携先の design-system で読み取りを認可済みであること
 
-`.claude/design-bridge.json` が無い場合は「未導入」と報告して `bridge-init` を案内し、照合は行いません（エラーにはなりません）。認可が済んでいない場合はローカル側の情報のみを報告します。
+`.agent/design-bridge.json` が無い場合は「未導入」と報告して `bridge-init` を案内し、照合は行いません（エラーにはなりません）。認可が済んでいない場合はローカル側の情報のみを報告します。
 
 ### 起動方法
 
-以下のフレーズで自動起動します。
+外部の対象と操作を明示します。曖昧な場合は接続前に確認します。
 
-- 「設計書とデザインのずれを確認して」
+- 「設計書と Claude Design のずれをリモート照合して」
 - 「同期状況を見せて」
 - 「未反映は何がある？」
 
-コマンドからの明示起動:
+Claude Code では次のコマンドも利用できます。
 
 ```text
 /design-status            # 未反映一覧 + リモート照合
@@ -62,7 +74,7 @@ design-bridge は、Markdown の画面設計書・ローカルのモック HTML�
 ### 例 1: 全体の同期状況を見る
 
 ユーザ:
-> 設計書とデザインのずれを確認して
+> 設計書と Claude Design のずれをリモート照合して
 
 Claude（要約）:
 > 未反映 3 件を一覧表示し、リモートと照合。「ローカル先行 2 件 / リモートのみ 1 件 / 一致 8 件」のように分類して提示し、`bridge-push` の実行を提案する。
@@ -87,8 +99,8 @@ Claude（要約）:
 
 | 発話 | 既定動作 |
 |-----|---------|
-| 「デザインのずれを確認して」 | 未反映一覧 + リモート照合 |
-| 「未反映は何がある？」 | 未反映一覧 + リモート照合 |
+| 「デザインのずれを確認して」 | 通常はローカルの保存版と比較。接続先と照合操作の明示時だけリモート照合 |
+| 「未反映は何がある？」 | `--local` 相当（リモート照合なし） |
 | 「ローカルだけでいいので早く見せて」 | `--local` 相当（リモート照合なし） |
 | 「Claude Design に反映して」 | 本スキルではなく `bridge-push` |
 | 「Claude Design 側の変更を取り込んで」 | 本スキルではなく `bridge-pull` |
@@ -103,7 +115,7 @@ Claude（要約）:
 | リモートのみ | ローカルで削除済み、または別経路で追加された | 内容を確認のうえ判断 |
 | 一致 | 差分なし | 不要 |
 
-連続ブロックが上限（既定 3 回。`~/.claude/.local/plugins/design-bridge/user-config.json` の `blockLimit` で 1〜10 に調整可能）に達すると、その時点の未反映内容が却下済みとして記録され、内容が変わるまで通知が止まります。この状態にあることも併せて報告します。
+連続ブロックが上限（既定 3 回。`~/.agent/.local/plugins/design-bridge/user-config.json` の `blockLimit` で 1〜10 に調整可能）に達すると、その時点の未反映内容が却下済みとして記録され、内容が変わるまで通知が止まります。この状態にあることも併せて報告します。
 
 ## 読み取り専用の保証
 
@@ -113,7 +125,7 @@ Claude（要約）:
 | 状態ファイルを消さない | `pending.tsv` / `block-count` を削除・更新しない（クリアは `bridge-push` 成功時のみの責務） |
 | リモートを変更しない | `finalize_plan` / `write_files` / `delete_files` を呼ばない |
 | 呼ぶのは読み取り系のみ | `list_files` と、対象を絞り込んだ `get_file` のみ |
-| 問い合わせを行わない | 読み取りのみのため `AskUserQuestion` を発火しない |
+| 問い合わせを行わない | 読み取りのみのため ホストの質問機能または会話 を発火しない |
 
 ### リモート内容の扱い
 
@@ -135,24 +147,19 @@ Claude（要約）:
 | ファイル | 内容 |
 |---------|------|
 | `SKILL.md` | スキル定義とトリガー条件 |
-| `../bridge-init/references/config-schema.md` | `.claude/design-bridge.json` と状態ファイルのスキーマ |
-| `../../commands/design-status.md` | `/design-status` コマンド定義 |
+| `../bridge-init/references/config-schema.md` | `.agent/design-bridge.json` と状態ファイルのスキーマ |
+| `../../adapters/claude-commands/design-status.md` | `/design-status` コマンド定義 |
 | `evals/` | 動作分岐の期待挙動 |
 
-プラグイン内からスキル自身を参照する場合は `${CLAUDE_PLUGIN_ROOT}/skills/bridge-status/` を基点とします（絶対パスは書きません）。
+スキル固有の参照はこのファイルと同じディレクトリを基点に解決します。
 
 ## ファイル構成
+
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
 
 ```text
 skills/bridge-status/
 ├── SKILL.md                              # スキル定義
 ├── README.md                             # 人間向けリファレンス（本ファイル）
-└── evals/
-    ├── README.md                         # evals の概要とケース一覧
-    ├── case-01_not_initialized.md        # 未導入 → bridge-init を案内
-    ├── case-02_local_only.md             # --local（リモート照合なし）
-    ├── case-03_full_drift_check.md       # 全照合（last-push.json を基準に絞り込み）
-    ├── case-04_unauthorized_remote.md    # 未認可 → ローカル情報のみ報告
-    ├── case-05_no_baseline.md            # 基準点なし → push を提案
-    └── case-06_deep_remote_ahead.md      # --deep → リモート先行を判定
+└── evals/                                # 動作例と期待結果
 ```

@@ -1,10 +1,28 @@
 # convert-doc
 
-Markdown と **HTML / PDF / PowerPoint（PPTX）** を相互変換できる、6 スキル + 7 コマンド同梱の配布用プラグイン。PPTX → Markdown の取り込み変換、および出力デザインの追加（HTML 用 CSS / PPTX 用テーマ）にも対応する。
+Markdown を **HTML / PDF / PowerPoint（PPTX）** に変換できる、6 スキル + 7 コマンド同梱の配布用プラグイン。PPTX → Markdown の取り込み変換、および出力デザインの追加（HTML 用 CSS / PPTX 用テーマ）にも対応する。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は各スキルの `SKILL.md` および `references/` 配下を参照してください。
+このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。スキル動作の本体は各スキルの `SKILL.md` および `references/` 配下を参照してください。
+
+## Codex CLI
+
+6 スキルすべてが有効です。インストールされるパッケージ全体は両ホストで共通です。導入する場合はこの版のリポジトリ直下から、対象の Codex プロファイルで実行します。
+
+```sh
+codex plugin marketplace add .
+codex plugin add convert-doc@dmajima-codex-plugins
+codex plugin list --marketplace dmajima-codex-plugins --json
+```
+
+対象プロジェクトで `/.agent/.local/` が Git 除外され、追跡ファイルがないことを確認します。新しいセッションで `$` の一覧から次のスキルを選択します。
+
+> $convert-doc:doc-convert-html 「仕様 サンプル.md」を標準デザインの HTML に変換。外部送信なし。
+
+[スキル本体](skills/doc-convert-html/SKILL.md) と [環境構築](skills/doc-convert-html/references/setup.md) を使用します。Python 3.9 以上と HTML 用の依存 5 件が必要です。標準 CSS と全 JS を使い、`.agent/.local/work/yyyyMMdd_nn_convert_html/仕様 サンプル.html` に出力し、同じフォルダの `progress.md` に結果を記録します。再開時はフォルダ名を指定してください。この例では Mermaid 図を検出すると送信前に停止します。既存ファイルは上書きしません。信頼できる Markdown と入力ディレクトリ配下のローカル画像を使用してください。
+
+Codex では下表のスキル名に `$convert-doc:` を付けます。Claude Code は `/convert-doc:` を付けます。`convert-html-full` 相当は `doc-convert-html` に「標準 CSS・全 JS・選択質問なし」と指定します。PDF は既定でオフラインです。
 
 ## 提供スキル
 
@@ -19,7 +37,11 @@ Markdown と **HTML / PDF / PowerPoint（PPTX）** を相互変換できる、6 
 
 出力系の 3 スキル（HTML / PDF / PPTX）は既定で共通のデザイントーン（ネイビー #003879 基調）で出力する。デザインは追加可能で、HTML / PDF は CSS ファイル単位、PPTX はテーマ JSON 単位で切り替えられる（HTML 構造・変換処理・JS 機能は全デザイン共通のため、デザインを増やしても動作は変わらない）。取り込みスキル（`doc-convert-from-pptx`）は構造を Markdown に転記し、フロー図や SmartArt は Mermaid に変換する。
 
-## 導入手順
+## 共通の作業フォルダ
+
+[作業と再開の手順](references/workspace.md)に従い、全スキルの新規作業は対象プロジェクトの `.agent/.local/work/yyyyMMdd_nn_topic/` に置きます。Git 管理下では `.agent/.local/` 全体の除外と未追跡を確認します。変換先は原則その作業フォルダ直下です。同じ `progress.md` から再開し、実行許可は引き継ぎません。
+
+## Claude Code の導入手順
 
 ### A. マーケットプレイス経由でインストール（推奨）
 
@@ -58,9 +80,8 @@ git clone https://github.com/dmajima/claude-plugins.git
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
       "source": {
-        "type": "github",
-        "owner": "dmajima",
-        "repo": "claude-plugins"
+        "source": "github",
+        "repo": "dmajima/claude-plugins"
       },
       "autoUpdate": true
     }
@@ -70,7 +91,9 @@ git clone https://github.com/dmajima/claude-plugins.git
 
 ### D. 依存関係のインストール
 
-全スキル（6 スキル）とも Python 仮想環境を利用します。スキル初回起動時に `references/scripts/setup/setup_venv.sh` が自動実行され、以下の依存パッケージがインストールされます。
+依存プラグインはありません。
+
+各スキルの手順に従って Python 仮想環境を構築します。HTML 単独では `references/scripts/setup/requirements-html.txt`、全体では同ファイルを含む `references/scripts/setup/requirements.txt` を使います。
 
 | スキル | 主要パッケージ | 追加ダウンロード |
 |-------|--------------|----------------|
@@ -81,7 +104,13 @@ git clone https://github.com/dmajima/claude-plugins.git
 | doc-add-design-html | doc-convert-html と同一（サンプル変換で再利用。検証スクリプト自体は標準ライブラリのみ） | なし |
 | doc-add-design-pptx | doc-convert-pptx と同一（サンプル変換・テーマ検証で再利用） | なし |
 
-すべてピン固定（`==`）バージョンで管理されています。バージョンは各スキルの `references/scripts/setup/requirements.txt` を参照してください。
+すべてピン固定（`==`）バージョンで管理されています。バージョンはプラグイン共通の `references/scripts/setup/requirements.txt` を参照してください。
+
+### 作業用の Python 環境
+
+[環境準備](references/scripts/setup/setup_venv.sh) を使う場合は Bash、Node.js 22 以上、Git と Python を用意します。`-WorkDir <workspace> -RequirementsPath <file>` で作業 ID の `workspace` と [依存定義](references/scripts/setup/requirements.txt) を指定します。HTML 単体には [専用の依存定義](references/scripts/setup/requirements-html.txt) を指定できます。
+
+既存の環境は保持します。依存を再導入する場合のみ `--install-existing` を指定してください。[整理](references/scripts/setup/teardown_venv.sh) は `-WorkDir <workspace>` で対象を確認できます。削除には所有印と `--apply` が必要です。
 
 ## 使い方
 
@@ -97,7 +126,7 @@ git clone https://github.com/dmajima/claude-plugins.git
 スライドを読める形にして         → convert-from-pptx
 ```
 
-### スラッシュコマンド
+### Claude Code のスラッシュコマンド
 
 | コマンド | 役割 | 備考 |
 |---------|------|------|
@@ -121,7 +150,7 @@ git clone https://github.com/dmajima/claude-plugins.git
 /add-design-pptx dark-console ダーク基調のエンジニア向けテーマ
 ```
 
-### 他スキルからの呼び出し
+### Claude Code での他スキルからの呼び出し
 
 ```
 Skill(skill: "convert-doc:doc-convert-html",      args: "<入力MD> <出力HTML> [--title <タイトル>]")
@@ -132,7 +161,7 @@ Skill(skill: "convert-doc:doc-convert-from-pptx", args: "<入力PPTX> <出力MD>
 
 ## 共通の特徴
 
-- mermaid 図の自動描画（`mermaid.ink` API を利用）
+- HTML・PDF・PPTX は既定で Mermaid 図を送信しません。今回の図の内容と送信先 `mermaid.ink` について許可を得た場合だけ、`--allow-mermaid-upload` を指定します。再開時には送信許可を改めて確認します。
 - コードブロックのシンタックスハイライト
 - 画像の埋め込み（HTML は base64、PDF/PPTX はバイト埋め込み）
 - 表の可読性を維持したレイアウト
@@ -141,9 +170,9 @@ Skill(skill: "convert-doc:doc-convert-from-pptx", args: "<入力PPTX> <出力MD>
 
 ### HTML（`doc-convert-html`）
 
-- HTML 1 ファイルで完結（外部ファイル参照なし）
+- 標準デザインのオフライン実行では HTML 1 ファイルに出力。外部 URL や未解決画像の参照は残るため配布前に確認
 - 画像を base64 埋め込み・ライトボックス表示（ズーム・パン対応）
-- mermaid 図を SVG に変換してインライン埋め込み
+- 図の外部送信を承認した場合に Mermaid を SVG に変換して埋め込み
 - 右スティッキーサイドバーに自動生成目次
 - `~~打ち消し線~~` を `<del>` タグに変換（GFM 互換）
 
@@ -151,12 +180,13 @@ Skill(skill: "convert-doc:doc-convert-from-pptx", args: "<入力PPTX> <出力MD>
 
 - 内部で `doc-convert-html` を実行し、生成された HTML を Chromium（Playwright）経由で PDF 化
 - A4 縦・背景色印刷ありがデフォルト
-- 表・mermaid・コードブロックのデザインは HTML と完全一致
+- HTML と共通のデザインを使用。Mermaid 図は HTML と同じ許可条件で描画し、印刷中は Chromium の外部通信を無効化
 
 ### PPTX（`doc-convert-pptx`）
 
 - 各 `## 見出し` ごとに 1 スライドを生成（1 枚目は `# タイトル` をタイトルスライドに）
-- mermaid 図は PNG で取得してスライドに配置
+- 許可された Mermaid 図は PNG で配置。未許可や取得・検証失敗時はコードを表示
+- 外部画像はすべての画像 URL を検査し、全取得先の許可を別途得た場合だけ `--allow-remote-images` で取得
 - コードブロックはモノスペースフォントのテキストフレームとして配置
 - 表は PowerPoint ネイティブの表として配置
 - タイトル帯・装飾は既定でネイビーカラーを使用（`--theme` でデザインテーマ切替可、`--dump-default-theme` で既定値を JSON 取得可）
@@ -165,7 +195,7 @@ Skill(skill: "convert-doc:doc-convert-from-pptx", args: "<入力PPTX> <出力MD>
 
 - **HTML / PDF 用**: デフォルト `template.css` をベースに新デザイン CSS を生成。目次トグル・ライトボックス等の JS が依存する DOM ID・状態クラス・ブレークポイントを `validate_css.py` が機械検証するため、デザインを増やしても JS 機能が壊れない。CSS で表現できない構造変更は、JS 契約検証（`validate_html.py`）付きの同名 HTML テンプレートペアとして追加可能
 - **PPTX 用**: 色・フォント・サイズ・シンタックス配色に加え、**構図（表紙・本文見出し部のレイアウト構造）** を差し替えるテーマ JSON を生成。構図は `composition` セクションに矩形シェイプ群 + テキスト配置 + コンテンツ開始位置として宣言的に記述でき、スクリプト改修なしで新レイアウト（例: executive 風）を追加できる。`validate_theme.py`（変換スクリプトと同じロードロジック）で検証し、既定構図のリファレンスは `check_default_composition.py` で実装と同期担保
-- 配置先は自動判定: convert-doc ソースリポジトリ内なら `plugins/convert-doc/assets/`（配布物化）、利用者環境なら `.claude/.local/plugins/convert-doc/designs/`（プラグイン更新で消えない位置）
+- 追加デザインは対象プロジェクトの `.agent/.local/plugins/convert-doc/designs/` に保存します。旧 Claude Code 用資産は指定されたファイルのみ読み取り、自動探索・移行しません。開発リポジトリで配布資産への追加を明示した場合だけ `plugins/convert-doc/assets/` に配置します。
 - 配置後は `doc-convert-html` / `doc-convert-pdf` / `doc-convert-pptx` 実行時の選択肢に自動的に現れる（規約: `references/design-locations.md`。PDF は `--css-template` パススルーで HTML と同じデザインを適用）
 - 同梱サンプルデザイン: `warm-paper`（HTML / PDF 用・温かみのある紙面イメージ）、`dark-console`（PPTX 用・暗色コンソール風コードブロック）
 
@@ -184,6 +214,7 @@ Skill(skill: "convert-doc:doc-convert-from-pptx", args: "<入力PPTX> <出力MD>
 
 ```
 plugins/convert-doc/
+├── .codex-plugin/plugin.json
 ├── .claude-plugin/
 │   └── plugin.json
 ├── LICENSE
@@ -203,6 +234,7 @@ plugins/convert-doc/
 │   │   └── template.html             # 共通 HTML テンプレート（デザイン固有ペアも並置可）
 │   └── pptx-themes/                  # PPTX 追加テーマ JSON（doc-add-design-pptx が配置）
 ├── references/                       # プラグイン共通リソース
+│   ├── workspace.md                  # 作業と再開の共通手順
 │   ├── CLAUDE.md                     # references/ 配下の参照原則（エージェント向け）
 │   ├── README.md                     # references/ の人間向けインデックス
 │   ├── design-locations.md           # デザイン配置・探索規約（SSOT）
@@ -221,7 +253,7 @@ plugins/convert-doc/
 │       ├── convert-from-pptx/
 │       │   ├── convert_from_pptx.py
 │       │   ├── verify_md.py          # 変換結果の検証
-│       │   ├── run_via_job.sh        # Start-Job 経由ラッパー（Windows ハング対策）
+│       │   ├── run_via_job.sh        # Bash 用ラッパー（Windows ハング対策）
 │       │   └── run_verify_via_job.sh
 │       ├── add-design-html/
 │       │   ├── validate_css.py       # デザイン CSS の契約検証
@@ -273,7 +305,7 @@ plugins/convert-doc/
 | 状態 | Accepted（extension-toolkit ADR-030 に統合・正規化済み）|
 | 決定 | プラグイン直下 `assets/` に HTML/PDF 共通の CSS / HTML テンプレートを格納し、スキル直下 `assets/` でスキル固有のリソース（JS 等）を保持する。同名ファイルがあればスキル直下が優先 |
 | 文脈 | `doc-convert-html` と `doc-convert-pdf` は同一の HTML 表現を共有するため CSS / HTML テンプレートを 2 箇所で重複保持すると DRY 違反になる。一方で `doc-convert-html` 固有の対話 JS（`lightbox.js` 等）はプラグイン共通には属さない |
-| 上流 SSOT | [extension-toolkit ADR-030](../extension-toolkit/references/architecture/decisions-021-033.md)（プラグイン直下・スキル直下 `assets/` の許可リスト追加）|
+| 上流 SSOT | extension-toolkit ADR-030（リポジトリ内の補足資料 `plugins/extension-toolkit/references/architecture/decisions-021-033.md`）（プラグイン直下・スキル直下 `assets/` の許可リスト追加）|
 | 代替案 | 各スキルに完全コピー（重複・同期保守コスト高）/ `references/template/` への配置（実行時参照と語義不一致） |
 | トレードオフ | プラグイン直下・スキル直下のトップレベルディレクトリが増えるが、共通リソースの SSOT 化と固有上書きの両立を優先 |
 
@@ -284,7 +316,7 @@ plugins/convert-doc/
 | 状態 | Accepted |
 | 決定 | `doc-convert-pdf` は `doc-convert-html` の `convert.py` を subprocess で呼び出し、HTML 生成ロジックを SSOT に保つ |
 | 文脈 | HTML 生成ロジックを HTML / PDF で重複実装すると、デザイン更新時に両方修正が必要になる |
-| 解決順序 | `$CONVERT_HTML_SCRIPT` → `$CLAUDE_PLUGIN_ROOT/references/scripts/convert-html/convert.py` → 同一プラグイン内の `__file__.parent.parent/convert-html/convert.py`（`convert_pdf.py:locate_convert_html_script`）|
+| 解決順序 | `$CONVERT_HTML_SCRIPT` → 同一プラグイン内の `__file__.parent.parent/convert-html/convert.py`（`convert_pdf.py:locate_convert_html_script`）|
 | 代替案 | convert-html をライブラリ化して import / Skill ツール経由（subprocess 内では呼べない） |
 | トレードオフ | プロセス起動オーバーヘッドが発生するが、依存方向の単純さを優先する |
 
@@ -293,10 +325,10 @@ plugins/convert-doc/
 | 項目 | 内容 |
 |------|------|
 | 状態 | Accepted（extension-toolkit ADR-024 に準拠）|
-| 決定 | `plugins/convert-doc/references/scripts/setup/{setup_venv.sh, teardown_venv.sh, requirements.txt}` をプラグイン共通として 1 箇所に集約。requirements.txt は全スキル分の依存をマージし、venv は `<work_dir>/.venv` にプラグイン単位で 1 つ作成して全スキルで共有 |
+| 決定 | `plugins/convert-doc/references/scripts/setup/{setup_venv.sh, teardown_venv.sh, requirements.txt}` をプラグイン共通として 1 箇所に集約。requirements.txt は全スキル分の依存をマージし、venv は作業フォルダの `workspace/.venv` に作成。HTML 単体は `requirements-html.txt` で必要な依存のみ導入 |
 | 文脈 | スキル単位 venv は同一プラグイン内で重複構築されコストが大きい。`environment-setup-toolkit` への委譲は extension-toolkit 環境に依存するが、本プラグインは ADR-024 のプラグイン単位 venv 採用で簡便性と単体配布性を両立する |
-| 上流 SSOT | [extension-toolkit ADR-024](../extension-toolkit/references/architecture/decisions-021-033.md)（プラグイン単位 venv と `references/scripts/setup/` 配置）|
-| 代替案 | スキルごとに個別 venv（ADR-024 違反・廃止）/ `environment-setup-toolkit` への委譲（外部依存増加）|
+| 上流 SSOT | extension-toolkit ADR-024（リポジトリ内の補足資料 `plugins/extension-toolkit/references/architecture/decisions-021-033.md`）（プラグイン単位 venv と `references/scripts/setup/` 配置）|
+| 代替案 | スキルごとに個別 venv（ADR-024 のプラグイン単位という方針に反する）/ `environment-setup-toolkit` への委譲（外部依存増加）|
 | トレードオフ | venv が肥大化するが、複数スキル並行利用時の再構築コスト削減を優先する |
 
 ### ADR-004: デザインの外部化（CSS 単位 / テーマ JSON 単位）と配置規約
@@ -304,7 +336,7 @@ plugins/convert-doc/
 | 項目 | 内容 |
 |------|------|
 | 状態 | Accepted |
-| 決定 | デザインの単位を HTML / PDF は「CSS ファイル（+ 任意の同名 HTML ペア）」、PPTX は「テーマ JSON」とし、変換パイプライン（HTML 構造・convert.py・JS・convert_pptx.py のレンダリング）は全デザイン共通に保つ。PPTX のデフォルト値は `Theme` dataclass のフィールドデフォルトを SSOT とし、テーマファイルとして二重管理しない（`--dump-default-theme` で参照可能）。利用者環境の追加デザインは `.claude/.local/plugins/convert-doc/designs/` に配置する |
+| 決定 | デザインの単位を HTML / PDF は「CSS ファイル（+ 任意の同名 HTML ペア）」、PPTX は「テーマ JSON」とし、変換パイプライン（HTML 構造・convert.py・JS・convert_pptx.py のレンダリング）は全デザイン共通に保つ。PPTX のデフォルト値は `Theme` dataclass のフィールドデフォルトを SSOT とし、テーマファイルとして二重管理しない（`--dump-default-theme` で参照可能）。利用者環境の追加デザインは `.agent/.local/plugins/convert-doc/designs/` に配置する |
 | 文脈 | デザインごとに HTML / JS / 変換処理が分岐すると、JS 機能導入のバグやデザイン固有の動作不良が発生しやすい。差し替え面を CSS / テーマ JSON に限定し、JS が依存する DOM 契約を `validate_css.py` / `validate_html.py` で機械検証することで抑制する |
 | 上流 SSOT | [`references/design-locations.md`](references/design-locations.md)（配置・探索規約）、[`skills/doc-add-design-html/references/css-contract.md`](skills/doc-add-design-html/references/css-contract.md)（セレクタ契約） |
 | 代替案 | テンプレート .pptx 方式（座標直書き構築と相性が悪い）/ デザインごとの HTML 複製（JS 契約の保守が発散）/ プラグインキャッシュへの直接追加（更新で消える） |
@@ -343,15 +375,14 @@ plugins/convert-doc/
 
 ## 依存システム（External Dependencies）
 
-本プラグインの 6 スキルのうち、出力系 3 スキル（doc-convert-html / doc-convert-pdf / doc-convert-pptx）と、サンプル変換でそれらを再利用する add-design 系 2 スキルは、変換処理のために以下の外部サービスへアクセスする。`doc-convert-from-pptx` は外部依存なしで動作する。
+標準デザインでは HTML のオフライン変換時に Google Fonts の読み込みを除きます。外部 URL が残る HTML を開くと、閲覧時に通信が発生する場合があります。
 
 | 依存先 | 用途 | 影響するスキル | オフライン時の挙動 |
 |-------|------|-------------|------------------|
-| `https://mermaid.ink/svg/{base64url}` | mermaid を SVG に変換（HTML / PDF 用） | convert-html, convert-pdf | 3 回リトライ後 `<div class="mermaid-error">` を出力（コードはエスケープされたまま表示） |
+| `https://mermaid.ink/svg/{base64url}` | mermaid を SVG に変換（HTML / PDF 用） | convert-html, convert-pdf | 図がある場合は送信前に停止 |
 | `https://mermaid.ink/img/{base64url}?type=png` | mermaid を PNG に変換（PPTX 用） | convert-pptx | mermaid 図はテキストコードブロックとしてフォールバック |
-| `https://fonts.googleapis.com/css2?family=Lato` | 本文フォントの読み込み（HTML / PDF 用） | convert-html, convert-pdf | システムフォント（ヒラギノ角ゴ Pro W3 等）にフォールバック |
+| `https://fonts.googleapis.com/css2?family=Lato` | 本文フォントの読み込み（HTML 表示時） | convert-html | システムフォント（ヒラギノ角ゴ Pro W3 等）にフォールバック |
 
-- mermaid.ink のエンドポイントは各スクリプト内で定数として定義しているため、オフライン環境向けに差し替え可能。
 - convert-pdf は初回実行時に Playwright が Chromium をダウンロードする（~120MB）。
 - convert-from-pptx は外部 API を呼び出さない。SmartArt / 図形フロー → Mermaid 変換も python-pptx + lxml のみで完結する。
 
@@ -359,11 +390,11 @@ plugins/convert-doc/
 
 - **HTML / PDF の新デザイン追加（推奨）**: `doc-add-design-html` スキル（`/add-design-html`）を使う。契約検証付きで CSS（必要時 HTML ペア）を生成・配置し、複数デザインは変換時の選択プロンプトに自動で現れる
 - **PPTX の新デザイン追加（推奨）**: `doc-add-design-pptx` スキル（`/add-design-pptx`）を使う。テーマ JSON（色・フォント・サイズ・シンタックス配色・構図）を検証付きで生成・配置する。既定値の一覧は `convert_pptx.py --dump-default-theme` で取得できる（構図は動的追従のため含まれない。既定構図は `skills/doc-add-design-pptx/references/theme-schema.md` を参照）
-- デフォルトデザイン自体の変更: `${CLAUDE_PLUGIN_ROOT}/assets/css/template.css`（HTML / PDF）を直接編集する。PPTX の既定値は `convert_pptx.py` の `Theme` dataclass のフィールドデフォルトが SSOT
+- デフォルトデザイン自体の変更: `assets/css/template.css`（HTML / PDF）を直接編集する。PPTX の既定値は `convert_pptx.py` の `Theme` dataclass のフィールドデフォルトが SSOT
 - convert-html / convert-pdf だけで上書きしたい場合: `skills/<skill-name>/assets/css/` に同名ファイルを置く（スキル側がプラグイン共通を上書きする）
-- デザインの配置場所・探索順序の規約: `${CLAUDE_PLUGIN_ROOT}/references/design-locations.md`
-- PPTX → Markdown の取り込みカスタマイズ: `${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-from-pptx/convert_from_pptx.py` 冒頭の `MONOSPACE_FONTS` / `ALLOWED_IMAGE_EXTS` 等の定数を編集
-- Python 依存パッケージの更新: `${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/requirements.txt`（プラグイン統合）を編集
+- デザインの配置場所・探索順序の規約: `references/design-locations.md`
+- PPTX → Markdown の取り込みカスタマイズ: `references/scripts/convert-from-pptx/convert_from_pptx.py` 冒頭の `MONOSPACE_FONTS` / `ALLOWED_IMAGE_EXTS` 等の定数を編集
+- Python 依存パッケージの更新: `references/scripts/setup/requirements.txt`（プラグイン統合）を編集
 
 ## ライセンス
 

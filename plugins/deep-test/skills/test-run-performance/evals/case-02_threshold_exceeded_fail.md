@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/performance-execution.md` 3.1（fail 判定）・3.2（超過率算出）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.1（閾値超過率バンド: 実測値が閾値の 2 倍以上 → high）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 4 章（extras の measured_value / threshold と使い分け: results[] 直下が第一記録先・fail 時の defect.extras 併記は従来互換）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（fail 時 defect 3 点セット）。
+`references/performance-execution.md` 3.1（fail 判定）・3.2（超過率算出）、`${PACKAGE_DIR}/references/severity-policy.md` 4.1（閾値超過率バンド: 実測値が閾値の 2 倍以上 → high）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 4 章（extras の measured_value / threshold と使い分け: results[] 直下が第一記録先・fail 時の defect.extras 併記は従来互換）、`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（fail 時 defect 3 点セット）。
 
 ## 期待動作
 

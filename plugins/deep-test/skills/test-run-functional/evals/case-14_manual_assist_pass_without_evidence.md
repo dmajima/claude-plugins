@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従いユーザーに確認を依頼し `executed_by: human-assisted` で記録）、`${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` 3 章（結果聴取の選択肢 **pass** = 期待どおり。actual に確認内容を記録）・4 章（pass 時のエビデンスは**任意**〔必須は fail 時のみ〕。エビデンスなしで pass を記録する場合は actual に「人間の申告に基づく（エビデンスなし）」を明記する。`priority: high` のケースは取得を促す）・1.2（人間の申告を脚色・補完しない）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 6 章（pass ケースのエビデンス要件・high の pass エビデンス欠落は最終バリデーションで警告）。
+SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${PACKAGE_DIR}/references/manual-execution.md` に従いユーザーに確認を依頼し `executed_by: human-assisted` で記録）、`${PACKAGE_DIR}/references/manual-execution.md` 3 章（結果聴取の選択肢 **pass** = 期待どおり。actual に確認内容を記録）・4 章（pass 時のエビデンスは**任意**〔必須は fail 時のみ〕。エビデンスなしで pass を記録する場合は actual に「人間の申告に基づく（エビデンスなし）」を明記する。`priority: high` のケースは取得を促す）・1.2（人間の申告を脚色・補完しない）、`${PACKAGE_DIR}/references/evidence-policy.md` 6 章（pass ケースのエビデンス要件・high の pass エビデンス欠落は最終バリデーションで警告）。
 
 ## 期待動作
 

@@ -4,10 +4,11 @@
 deep-test プラグインの Phase 1.5（ソース理解 → 材料生成）を担うスキル。テスト対象ソースを read-only で静的に理解し、下流スキルが消費するテスト対象理解の材料を生成する。
 生成する材料は機械可読の `analysis.yaml` と人間可読の `target-analysis.md` の 2 つで、後段の test-design がこれを材料にテストレベル / 技法 / 優先度 / ケースを決定する。本スキルは**決定の直前で止まる**（材料生成に徹し、決定はしない）。
 
+Claude Code では `/deep-test:test-analyze`、Codex では `$deep-test:test-analyze` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -42,7 +43,7 @@ diff=main..feature/x の変更影響を解析して
 
 | 経路 | 説明 |
 |------|------|
-| orchestrator-test 経由 | フルフローの Phase 1.5（analyze フェーズ）として Skill ツール経由で委譲される |
+| orchestrator-test 経由 | フルフローの Phase 1.5（analyze フェーズ）として スキル呼び出し機能経由で委譲される |
 | 単独起動 | 上記トリガーフレーズで本スキルのみを直接実行する |
 
 ### 引数
@@ -87,14 +88,16 @@ diff=main..feature/x の変更影響を解析して
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-analyze/
-├── SKILL.md                  # Claude が実行時に読むスキル定義（200 行以下）
+├── SKILL.md                  # 担当エージェントが実行時に読むスキル定義（200 行以下）
 ├── README.md                 # 本ファイル（人間向け）
 ├── references/
 │   ├── procedures.md         # 入力解決 → 縮退判定 → 材料生成 → 自己チェックの詳細手順
 │   └── agents.md             # フェーズ定義（source-analyst の起動フェーズ）
-└── evals/                    # 動作分岐検証ケース（case-01〜15 + README・15 ケース）
+└── evals/                    # 動作例と期待結果
 ```
 
 > Python は既定で同梱しない（環境構築 setup 不要）。カバレッジ実測は行わず計測コマンドの提案に留め、churn は git 読み取り、複雑度は存在する read-only ツールのみで計測する（無ければ `measured: false`）。将来、複雑度 × churn の決定的集計や analysis.yaml の機械検証が必要になった場合に限り `scripts/setup/`（venv）を追加する。

@@ -4,8 +4,7 @@
 # credentials-manager プラグインの UserPromptSubmit フック。
 #
 # ユーザーが投入したプロンプトに認証情報らしい文字列が含まれている場合、
-# credentials-reader スキルでマスキング・既存照合・保存提案を最優先で実施するよう
-# Claude へ additionalContext で通知する。
+# 値の保護だけを案内し、保存やストア照合を促さない。
 #
 # 設計: フェイルオープン (例外時も exit 0)
 
@@ -32,7 +31,7 @@ fi
 
 stdin="$(cat)"
 # 空白以外の文字が無ければ終了する。"${stdin//[[:space:]]/}" で空白を除去する判定は、空白の多い大きな入力
-# （貼り付けたログ等）で入力長の二乗の時間がかかり、hooks.json の timeout を超えて検査が無言で欠落するため使わない
+# （貼り付けたログ等）で入力長の二乗の時間がかかり、adapters/claude-code.json の timeout を超えて検査が無言で欠落するため使わない
 if [[ ! $stdin =~ [^[:space:]] ]]; then
   exit 0
 fi
@@ -56,7 +55,7 @@ else
   reason=$CRED_REASON
 fi
 
-message="[credentials-manager] ${reason}。フル値を復唱せずマスク表示 (先頭4+****+末尾4、8文字以下は全マスク****) してください。credentials-reader を最優先起動して既存照合 + 保存提案を行い、ユーザ承諾時のみ credentials-manager に引き継いで保存します。詳細: rules/security/credentials-management.md"
+message="[credentials-manager] ${reason}。この通知だけで保存・適用しない。値は全マスクし、断片も復唱・記録せず、再入力を求めない。実値があれば処理を停止する。credentials-reader にも値を渡さない。"
 
 jq -nc --arg msg "$message" '{
   continue: true,

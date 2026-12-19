@@ -20,62 +20,59 @@ stdin="$(cat)"
 file_path="$(printf '%s' "$stdin" | jq -er '.tool_input.file_path // empty' 2>/dev/null)"
 [[ -z "$file_path" ]] && exit 0
 
-# パス正規化
+# ホストにより同じ編集が絶対パスまたは相対パスになる。
+# リポジトリの親にある /tmp/ や .agent/.local/ を除外対象と混同しない。
+file_path="${file_path%$'\r'}"
+base="$(printf '%s' "$stdin" | jq -r '.cwd // empty' 2>/dev/null)"
+base="${base%$'\r'}"
+base="${base:-$PWD}"
+base="${base//\\/\/}"
 normalized_path="${file_path//\\/\/}"
+if [[ -n "$base" && "$normalized_path" == "${base%/}/"* ]]; then
+  normalized_path="/${normalized_path#"${base%/}/"}"
+fi
+[[ "$normalized_path" == /* ]] || normalized_path="/$normalized_path"
 
 # 除外: セッション作業領域・git 内部・テンポラリ
-if [[ "$normalized_path" =~ /\.claude/\.local/ \
+if [[ "$normalized_path" =~ /\.(claude|agent)/\.local/ \
    || "$normalized_path" =~ /\.git/ \
-   || "$normalized_path" =~ /tmp/ \
-   || "$normalized_path" =~ ^/tmp/ ]]; then
+   || "$normalized_path" =~ /tmp/ ]]; then
   exit 0
 fi
 
-# 検知対象判定
-target_patterns=(
-  '/plugins/[^/]+/\.claude-plugin/'
-  '/plugins/[^/]+/skills/'
-  '/plugins/[^/]+/commands/'
-  '/plugins/[^/]+/agents/'
-  '/plugins/[^/]+/hooks/'
-  '/plugins/[^/]+/references/'
-  '/plugins/[^/]+/SKILL\.md$'
-  '/plugins/[^/]+/README\.md$'
-  '/plugins/[^/]+/\.claude-plugin/plugin\.json$'
-)
-is_target=0
-for pattern in "${target_patterns[@]}"; do
-  if [[ "$normalized_path" =~ $pattern ]]; then
-    is_target=1
-    break
-  fi
-done
-[[ "$is_target" -eq 0 ]] && exit 0
+# プラグイン内の評価・素材を含む全ファイルと、両カタログを対象にする。
+if [[ ! "$normalized_path" =~ /(\.claude-plugin|\.agents/plugins)/marketplace\.json$ \
+   && ! "$normalized_path" =~ /plugins/[^/]+/.+ ]]; then
+  exit 0
+fi
 
 # 推奨スキル判定
-if [[ "$normalized_path" =~ /SKILL\.md$ ]]; then
+if [[ "$normalized_path" =~ /(\.claude-plugin|\.agents/plugins)/marketplace\.json$ ]]; then
+  recommended="marketplace-toolkit"
+elif [[ "$normalized_path" =~ /plugins/[^/]+/LICENSE$ ]]; then
+  recommended="mit-license-toolkit"
+elif [[ "$normalized_path" =~ /SKILL\.md$ ]]; then
   recommended="skill-toolkit"
-elif [[ "$normalized_path" =~ /commands/[^/]+\.md$ ]]; then
+elif [[ "$normalized_path" =~ /(commands|adapters/claude-commands)/[^/]+\.md$ ]]; then
   recommended="command-toolkit"
-elif [[ "$normalized_path" =~ /agents/[^/]+\.md$ ]]; then
+elif [[ "$normalized_path" =~ /agents/[^/]+\.(md|toml)$ ]]; then
   recommended="agent-toolkit"
-elif [[ "$normalized_path" =~ /hooks/(hooks\.json|[^/]+\.json|[^/]+\.sh)$ ]]; then
+elif [[ "$normalized_path" =~ /(hooks|adapters)/[^/]+\.(json|sh)$ ]]; then
   recommended="hook-toolkit"
 elif [[ "$normalized_path" =~ /README\.md$ ]]; then
   recommended="readme-toolkit"
-elif [[ "$normalized_path" =~ /\.claude-plugin/plugin\.json$ ]]; then
+elif [[ "$normalized_path" =~ /\.(claude|codex)-plugin/plugin\.json$ ]]; then
   recommended="plugin-toolkit"
 elif [[ "$normalized_path" =~ /references/scripts/setup/ ]]; then
   recommended="environment-setup-toolkit"
-elif [[ "$normalized_path" =~ /references/ || "$normalized_path" =~ /evals/ ]]; then
+elif [[ "$normalized_path" =~ /references/ || "$normalized_path" =~ /evals/ || "$normalized_path" =~ /skills/ ]]; then
   recommended="skill-toolkit (または該当する *-toolkit)"
 else
-  recommended="skill-toolkit / plugin-toolkit のいずれか"
+  recommended="plugin-toolkit"
 fi
 
 cat >&2 <<EOF
 [extension-toolkit hook] プラグイン/スキル領域への直接 Edit/Write を検知 (情報提示のみ・編集は許可):
-  対象ファイル: $file_path
   推奨スキル: $recommended
 
 新規作成・大規模改修・構造変更を伴う場合は、上記 toolkit を経由することで
@@ -84,8 +81,9 @@ cat >&2 <<EOF
 
 参考ルーティング:
   SKILL.md -> skill-toolkit / commands/*.md -> command-toolkit /
-  agents/*.md -> agent-toolkit / hooks/* -> hook-toolkit /
-  README.md -> readme-toolkit / plugin.json -> plugin-toolkit /
+  agents/*.md -> agent-toolkit / hooks/*・adapters/* -> hook-toolkit /
+  LICENSE -> mit-license-toolkit / README.md -> readme-toolkit / plugin.json -> plugin-toolkit /
+  marketplace.json -> marketplace-toolkit /
   references/scripts/setup/ -> environment-setup-toolkit /
   公開 -> marketplace-publish / レビュー -> extension-review
 

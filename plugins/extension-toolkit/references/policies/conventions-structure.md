@@ -19,10 +19,14 @@
 
 ```text
 plugins/{plugin-name}/
-├── .claude-plugin/                # 必須（Claude Code 公式仕様）
+├── .codex-plugin/                 # Codex を対象にする場合
+│   └── plugin.json                # 公開する skills の範囲を明示
+├── adapters/                      # 任意。ホスト別フックを明示指定
+├── .claude-plugin/                # Claude Code を対象にする場合
 │   └── plugin.json                # 必須（license: "MIT" 必須、ADR-029）
 ├── README.md                      # 必須（人間向けリファレンス、../readme-policy.md 準拠）
 ├── LICENSE                        # 必須（MIT 標準文、ADR-029 / license-policy.md 準拠）
+├── evals/                         # 任意。複数スキルをまたぐコマンド評価専用。個々の評価は各スキル内に置く
 ├── commands/                      # 任意（Claude Code 公式仕様）
 │   └── {command-name}.md
 ├── skills/                        # 任意（Claude Code 公式仕様、節 3 で詳述）
@@ -46,9 +50,12 @@ plugins/{plugin-name}/
 
 | エントリ | 由来 | 必須/任意 |
 |---------|------|----------|
-| `.claude-plugin/plugin.json` | Claude Code 公式 | 必須 |
+| `.claude-plugin/plugin.json` | Claude Code 公式 | Claude 対応時に必須 |
+| `.codex-plugin/plugin.json` | Codex 用 | Codex 対応時に必須。ルートの plugin.json は併置しない |
+| `adapters/` | [ADR-034](../architecture/decisions-034.md) | フックは各マニフェストに明示。既定の hooks/hooks.json は既存 Claude 専用時のみ許容 |
 | `README.md` | 独自ルール（[`../readme-policy.md`](readme-policy.md)） | 必須 |
 | `LICENSE` | 独自ルール（[`license-policy.md`](license-policy.md)、ADR-029） | 必須（MIT 標準文 + Copyright 行を `mit-license-toolkit` が生成） |
+| `evals/` | 複数スキルをまたぐコマンドの評価 | 任意。個別の評価は各スキルに置く |
 | `commands/` | Claude Code 公式 | 任意 |
 | `skills/` | Claude Code 公式 | 任意 |
 | `agents/` | Claude Code 公式 | 任意 |
@@ -66,7 +73,7 @@ plugins/{plugin-name}/
 | プラグイン直下に `shared/` `common/` `lib/` 等を置く | `references/` を使う |
 | **プラグイン直下に `scripts/` を置く（実スクリプト・サブフォルダ含む）** | 実スクリプトは `references/scripts/` に集約（ADR-025） |
 | プラグイン直下に `docs/` を置く | `README.md` + `references/` で完結させる |
-| Claude Code 公式 + `references/` 以外のトップレベルディレクトリを追加 | ADR で明示する場合のみ例外 |
+| 節 2.1 の許可リストにないトップレベルディレクトリを追加 | ADR で明示する場合のみ例外 |
 | **スキル直下に `references/scripts/setup/setup_venv.sh` 等の venv 関連スクリプトを置く** | プラグイン単位 venv（ADR-024）に違反、プラグイン直下 `references/scripts/setup/` に集約する |
 | **スキルごとの個別 `requirements.txt` を作る** | プラグイン直下に統合（ADR-024） |
 
@@ -242,7 +249,7 @@ plugins/{plugin-name}/references/scripts/
 |-------|------|
 | venv 実体の作成先 | `<work_dir>/.venv`（セッション作業領域内） |
 | venv ライフサイクルスクリプト | プラグイン直下 `references/scripts/setup/` |
-| 各スキルの呼び出し方 | `bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh" -WorkDir "$WorkDir" -RequirementsPath "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/requirements.txt"`  |
+| 各スキルの呼び出し方 | `bash "$PLUGIN_DIR/references/scripts/setup/setup_venv.sh" -WorkDir "$WorkDir" -RequirementsPath "$PLUGIN_DIR/references/scripts/setup/requirements.txt"`  |
 | `environment-setup-toolkit` の役割 | プラグイン直下スクリプト呼び出しのオーケストレーション（自前で setup を持たない、ADR-024） |
 
 詳細は [`scripts-policy.md`](scripts-policy.md) 節 5 を参照。

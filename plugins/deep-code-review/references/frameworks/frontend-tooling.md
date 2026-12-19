@@ -1,6 +1,6 @@
 # フロントエンドツールチェーン レビュー観点プロファイル
 
-ビルド（Vite）・スタイリング（Tailwind / Sass / Bootstrap）・テスト（Vitest / Playwright / Jest）のツール群を横断的にレビューする際の観点。言語共通の観点は JavaScript / TypeScript / CSS の各言語プロファイルに従い、本ファイルは各ツール固有の追加観点のみを扱う。React / Vue 等の FW 観点は別プロファイルを参照する。プロジェクト独自規約が存在する場合はそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+ビルド（Vite）・スタイリング（Tailwind / Sass / Bootstrap）・テスト（Vitest / Playwright / Jest）のツール群を横断的にレビューする際の観点。言語共通の観点は JavaScript / TypeScript / CSS の各言語プロファイルに従い、本ファイルは各ツール固有の追加観点のみを扱う。React / Vue 等の FW 観点は別プロファイルを参照する。プロジェクト独自規約が存在する場合はそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 ## 1. 対象と検出条件
 
@@ -131,8 +131,8 @@ it("fetches user", async () => {
 
 | 対象 | プロファイル |
 |------|-------------|
-| JavaScript 言語共通の観点 | `${CLAUDE_PLUGIN_ROOT}/references/languages/javascript.md` |
-| TypeScript 言語共通の観点 | `${CLAUDE_PLUGIN_ROOT}/references/languages/typescript.md` |
-| CSS 言語共通の観点（詳細度・レイアウト・アクセシビリティ） | `${CLAUDE_PLUGIN_ROOT}/references/languages/css.md` |
-| React / Vue 等のコンポーネント FW 観点 | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/react.md` / `vue.md` |
-| 指摘の重要度付与・重複統合 | `${CLAUDE_PLUGIN_ROOT}/references/severity-ranking.md` |
+| JavaScript 言語共通の観点 | `${PACKAGE_DIR}/references/languages/javascript.md` |
+| TypeScript 言語共通の観点 | `${PACKAGE_DIR}/references/languages/typescript.md` |
+| CSS 言語共通の観点（詳細度・レイアウト・アクセシビリティ） | `${PACKAGE_DIR}/references/languages/css.md` |
+| React / Vue 等のコンポーネント FW 観点 | `${PACKAGE_DIR}/references/frameworks/react.md` / `vue.md` |
+| 指摘の重要度付与・重複統合 | `${PACKAGE_DIR}/references/severity-ranking.md` |

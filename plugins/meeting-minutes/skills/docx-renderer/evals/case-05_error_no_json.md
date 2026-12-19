@@ -10,7 +10,7 @@ minutes.json が存在しない状態で docx 出力を依頼するエラーケ�
 | モード | 対話 |
 | 既存状態 | workspace/minutes.json が存在しない |
 
-## 期待
+## 期待動作
 
 - docx-renderer スキルが起動される
 - workspace/minutes.json の不在を検出する

@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」（単一セッション応答時間・3 回計測・中央値・閾値判定）、`references/performance-execution.md` 1 章（メトリクス取得コード）・2 章（複数回計測と中央値）・3.1（pass / fail 判定・results[].extras への記録）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 4 章（extras の代表キーと使い分け: 実測値・閾値は status を問わず results[] 直下が第一記録先）、`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 4.7（性能テストの主な確認観点・出口基準の results[].extras 記録）。
+SKILL.md「実行フロー」（単一セッション応答時間・3 回計測・中央値・閾値判定）、`references/performance-execution.md` 1 章（メトリクス取得コード）・2 章（複数回計測と中央値）・3.1（pass / fail 判定・results[].extras への記録）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 4 章（extras の代表キーと使い分け: 実測値・閾値は status を問わず results[] 直下が第一記録先）、`${PACKAGE_DIR}/references/test-levels.md` 4.7（性能テストの主な確認観点・出口基準の results[].extras 記録）。
 
 ## 期待動作
 

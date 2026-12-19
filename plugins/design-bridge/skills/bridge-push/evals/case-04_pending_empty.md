@@ -2,17 +2,19 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「Claude Design に反映して」 |
 | 引数 | なし |
 | フラグ | なし（対話モード） |
-| 既存状態 | `.claude/design-bridge.json` あり（design-system 型）。認可済み。直前の `bridge-push` が全件成功しているため `.claude/.local/plugins/design-bridge/pending.tsv` が存在しない（または空）。`last-push.json` は前回の記録が残っている |
+| 既存状態 | `.agent/design-bridge.json` あり（design-system 型）。認可済み。直前の `bridge-push` が全件成功しているため `.agent/.local/plugins/design-bridge/pending.tsv` が存在しない（または空）。`last-push.json` は前回の記録が残っている |
 
 ## 期待動作
 
 ### Phase 1: 導入確認と対象決定
-- `.claude/design-bridge.json` を読み、導入済みであることを確認する
+- `.agent/design-bridge.json` を読み、導入済みであることを確認する
 - 引数が無いため、対象は `pending.tsv` の全件となる
 - `pending.tsv` が存在しない、または空であることを検出する
 - 対象決定の条件「`pending.tsv` が空で引数も無い場合」に合致するため、ここで正常終了へ分岐する
@@ -44,7 +46,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは 引数 = なし かつ `pending.tsv` = 空（または不在） である。SKILL.md の対象決定で明示された早期正常終了の分岐であり、空のバンドルを push して Claude Design 側を意図せず空にする事故を防ぐ役割を持つ。
+このケースが分岐するトリガーは 引数 = なし かつ `pending.tsv` = 空（または不在） である。[Claude Design 専用手順](../references/claude-design.md) の対象決定で明示された早期正常終了の分岐であり、空のバンドルを push して Claude Design 側を意図せず空にする事故を防ぐ役割を持つ。
 
 `capture.py` も `DesignSync` も呼ばないことが本ケースの要点である。対象 0 件でも `capture.py` を起動してしまうと、venv が未構築な環境では不要な失敗（exit 2）を招き、「反映すべき変更が無いだけ」なのに中断として報告されてしまう。
 

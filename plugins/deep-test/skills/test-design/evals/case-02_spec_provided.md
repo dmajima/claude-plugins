@@ -7,18 +7,18 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `target-slug=orderapp-web 対象説明=https://localhost:5001 spec=docs/requirements/spec.md levels=functional,system` |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
 | 前提 | `docs/requirements/spec.md` に要件 ID（REQ-AUTH-01 等）と受入基準を含む仕様書が存在 / `{target-slug}/` は初期化済みでケース未作成 |
 
 ## 分岐の根拠
 
-SKILL.md「前提」の引数表（`spec=` は仕様書パス）と「検証」（requirement 対応付け）、references/design-procedures.md 3.1 章（spec あり: 要件 ID・機能一覧・受入基準の抽出）、references/case-design-principles.md 1 章（requirement トレーサビリティ: 全ケースの requirement に要件参照を設定）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 2 章（requirement 必須フィールド）。
+SKILL.md「前提」の引数表（`spec=` は仕様書パス）と「検証」（requirement 対応付け）、references/design-procedures.md 3.1 章（spec あり: 要件 ID・機能一覧・受入基準の抽出）、references/case-design-principles.md 1 章（requirement トレーサビリティ: 全ケースの requirement に要件参照を設定）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（requirement 必須フィールド）。
 
 ## 期待動作
 
 - `docs/requirements/spec.md` を Read で読解し、要件 ID・機能一覧・画面一覧・受入基準を抽出する
 - 委譲で `target-slug=` を受領しているため、slug の解決フロー・確認は行わない
-- `levels=functional,system` 指定のためレベル提案・AskUserQuestion を行わず指定を採用する
+- `levels=functional,system` 指定のためレベル提案・質問機能または会話 を行わず指定を採用する
 - 生成する全ケースの `requirement` フィールドに仕様書の要件 ID または節番号を設定する（「仕様書参照」のような曖昧な値にしない）
 - 仕様書に記載があるのにケース化していない主要機能を作らない（網羅の突合は仕様書の機能一覧に対して行う）
 - 仕様書から読み取れなかった事項（画面遷移の詳細等）は推測で補わず、返却の未確認事項に列挙する

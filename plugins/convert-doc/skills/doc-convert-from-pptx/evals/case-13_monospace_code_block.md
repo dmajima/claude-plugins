@@ -34,6 +34,7 @@ let y = x + 1;
 
 `convert_from_pptx.py:_convert_text_frame`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 code_buffer: List[str] = []
 
 def flush_code:

@@ -1,10 +1,12 @@
 # marketplace-toolkit (skill)
 
-Claude Code のプラグインマーケットプレイスを **新規構築** し、`.claude-plugin/marketplace.json` とマーケットプレイス直下 README の同期を担当するスキル。
+Claude Code と Codex のカタログと掲載一覧を管理する。実行中のホストと掲載するホストは別々に選択できる。
+
+Claude Code では `/extension-toolkit:marketplace-toolkit`、Codex では `$extension-toolkit:marketplace-toolkit` で同じ [スキル](SKILL.md) を指定できます。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -16,7 +18,7 @@ Claude Code のプラグインマーケットプレイスを **新規構築** �
 
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - `extension-toolkit` プラグインがインストール済み（[プラグイン README の導入手順](../../README.md) 参照）
 
 ### 起動方法

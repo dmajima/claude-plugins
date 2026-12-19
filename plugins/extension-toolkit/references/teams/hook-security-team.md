@@ -6,7 +6,7 @@
 
 | 項目 | 内容 |
 |------|------|
-| 目的 | Claude Code フック設定（hooks.json または settings.json の hooks）が安全に運用できるかを評価する |
+| 目的 | Claude Code と Codex の各対象ホストで、明示指定・暗黙探索によるフック設定が安全に運用できるかを評価する |
 | リード | `security-engineer`（グローバル） |
 | メンバー（リード以外） | `implementation-engineer`（グローバル） / `infrastructure-engineer`（グローバル） |
 | 人数 | 3 名（リード含む） |
@@ -37,17 +37,17 @@
 
 詳細は [`../../skills/hook-toolkit/references/hook-events.md`](../../skills/hook-toolkit/references/hook-events.md) の「セキュリティ設計（command の安全な書き方）」を参照。
 
-3 名はいずれもグローバル既存エージェント。プラグイン同梱エージェントは含まない（フック評価はプラグイン特有観点が少ないため）。
+3 名ともホスト側の役割を利用できる。未登録の役割には次の代替手順を使う。
 
 ### グローバルエージェント不在時のフォールバック（ADR-022 準拠）
 
 | 不在エージェント | フォールバック |
 |---------------|------------|
-| `security-engineer` | `general-purpose` を `security-engineer` の専門性プロンプトで起動。脅威モデリング・command 安全性レビュー観点を明示 |
-| `implementation-engineer` | `general-purpose` を `implementation-engineer` のプロンプトで起動。または `plugin-structure-reviewer`（同梱）が部分的に兼任 |
-| `infrastructure-engineer` | `general-purpose` を `infrastructure-engineer` のプロンプトで起動。タイムアウト・パフォーマンス・副作用観点を明示 |
+| `security-engineer` | 脅威モデリングと「必須チェック観点（コマンドインジェクション）」の全項目を独立担当に依頼し、リードを任せる |
+| `implementation-engineer` | タイムアウト・終了コード・クォート・移植性を独立担当に依頼する |
+| `infrastructure-engineer` | 性能、障害時の影響範囲、副作用を独立担当に依頼する |
 
-利用環境に応じて、可能な限り 3 名の独立観点を維持することを優先する。3 名揃わない場合でもセキュリティ観点（リード）は必須とする。
+[個別委譲の手順](../guides/agent-utilization.md) 6.1 に従い、同時枠が不足しても 3 名の独立性を維持する。担当を確保できない場合は該当観点と理由を未確認として記録する。
 
 ## 調整ガイドライン
 
@@ -68,13 +68,15 @@ hook-security-team チームを作成し、以下のフック設定をセキュ�
 - implementation-engineer エージェントが timeout / パスポータビリティ / 終了コードの実装妥当性を評価
 - infrastructure-engineer エージェントがパフォーマンス影響・副作用・失敗時の影響を評価
 
-対象: {{hooks.json または settings.json の hooks セクション}}
-背景: {{プラグイン同梱フックか settings.json への追加か / 公開予定}}
+対象: {{対象ホストごとのマニフェストと各マニフェストが明示する全ファイル、自動探索される hooks/hooks.json、対象に含めた場合だけ設定ファイルの hooks}}
+ユーザー指摘・要件を記す欄 {{今回の依頼と検証条件。以前のレビュー結論を含めない}}
+背景: {{対象ホスト、明示設定と既定探索の区別・重複、信頼状態、設定追加の有無、公開予定}}
 
 攻撃シナリオの相互検証を含む最低 3 回の議論ラウンドを経て、
 脅威一覧と対策方針を優先度付きでレポートにまとめてください。
 セキュリティ指摘は重大度を Critical / High / Medium / Low で明示してください。
 
 注意: 過去の議論・修正履歴・他レビュアーの結論は与えていません。これらに依らず、対象を白紙で評価してください。
-「修正済み」「対応完了」等のメタ評価を前提とせず、現時点のファイル内容のみで判断してください。
+事前の評価を前提とせず、現時点のファイル内容のみで判断してください。
+合意できない項目は証拠と選択肢のトレードオフを併記し、利用者判断が必要な点を分ける。
 ```

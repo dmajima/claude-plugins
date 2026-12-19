@@ -2,10 +2,10 @@
 # test-fixture パターン集（認証 / モック / シード / base）
 
 `test-fixture` が生成 / 拡充するフィクスチャの実装パターンと最小コード例。SKILL.md・`fixture-procedures.md` 6 章から参照。
-実行規約・fixtures.yaml スキーマ・書き込み境界の SSOT は `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md`。本書はその**パターン別の適用例**を補完する（`playwright.config.ts` の骨子は playwright-test.md 2.1 を正とし、本書は fixture コード側を主に示す。規範本文は複製しない）。
+実行規約・fixtures.yaml スキーマ・書き込み境界の SSOT は `${PACKAGE_DIR}/references/playwright-test.md`。本書はその**パターン別の適用例**を補完する（`playwright.config.ts` の骨子は playwright-test.md 2.1 を正とし、本書は fixture コード側を主に示す。規範本文は複製しない）。
 
 - 各コード例は**最小の骨子**であり、対象の技術スタック（`analysis.yaml` の `architecture.frameworks`）に合わせて調整する
-- 認証情報の実値は**ハードコードしない**（環境変数・credentials-manager 経由）。storageState 出力先は `.gitignore` 追記を提案
+- 認証情報の実値は**ハードコードしない**（テスト専用の環境変数）。storageState 出力先は `.gitignore` 追記を提案
 - 既存基盤の拡充時は既存の書式・命名を尊重し、不足分のみ非破壊で追加する
 - 生成した各フィクスチャは `fixtures.yaml` の 1 エントリ（`type` / `name` / `provides` / `artifact` / `status` / `confidence`）として記録する
 
@@ -17,6 +17,8 @@
 
 ### 1.1 auth.setup.ts（ログイン → storageState 保存）
 
+認証画面がある場合の参考実装。対象のラベルとログイン完了条件に置き換える。生成時はログインせず、認証情報も探さない。実行時には本人が用意した許可済みのテスト用実行環境を使う。準備できなければ認証に依存する操作だけを未実施とし、理由を記録する。未設定のまま誤って setup が起動してもログイン前に停止する。
+
 ```ts
 // tests/auth.setup.ts
 import { test as setup, expect } from '@playwright/test';
@@ -24,7 +26,7 @@ import { test as setup, expect } from '@playwright/test';
 const authFile = 'tests/.auth/user.json';
 
 setup('authenticate', async ({ page }) => {
-  // 認証情報の実値はハードコードせず環境変数から取得する（credentials-manager 経由で注入）
+  // 利用者本人が許可されたテスト用実行環境に用意した変数だけを参照する
   const user = process.env.E2E_USER;
   const pass = process.env.E2E_PASS;
   if (!user || !pass) throw new Error('E2E_USER / E2E_PASS が未設定です');
@@ -48,6 +50,8 @@ setup('authenticate', async ({ page }) => {
 `analysis.yaml` の `dependency_summary.external_dependencies[]`（`kind: http | thirdparty` 等）を材料に、外部 API・決済・メール・キューを `route.fulfill` で差し替える `test.extend` を生成する。
 
 ### 2.1 payment.fixture.ts（外部 API を成功 / 失敗で差し替え）
+
+決済先をモックで差し替える参考実装。対象 API のパスと応答形式に合わせる。
 
 ```ts
 // tests/fixtures/payment.fixture.ts
@@ -83,6 +87,8 @@ export const test = base.extend<PaymentFixtures>({
 
 ### 3.1 orders.seed.ts（前提データ投入・クリーンアップ）
 
+専用テスト環境の参考実装。対象 API と後片付けの方法を確認してから設計する。
+
 ```ts
 // tests/seed/orders.seed.ts
 import { test as base } from '@playwright/test';
@@ -93,14 +99,19 @@ export const test = base.extend<SeedFixtures>({
   seedOrders: async ({ request }, use) => {
     // 投入（実 API / シード用エンドポイント経由。認証情報はハードコードしない）
     const created: string[] = [];
-    for (let i = 0; i < 10; i++) {
-      const res = await request.post('/api/test/orders', { data: { seq: i } });
-      created.push((await res.json()).id);
-    }
-    await use(created);
-    // クリーンアップ（テスト後に必ず削除・状態復元）
-    for (const id of created) {
-      await request.delete(`/api/test/orders/${id}`);
+    try {
+      for (let i = 0; i < 10; i++) {
+        const res = await request.post('/api/test/orders', { data: { seq: i } });
+        const id = res.ok() && (await res.json()).id;
+        if (typeof id !== 'string' || !id) throw new Error('テスト注文の作成に失敗');
+        created.push(id);
+      }
+      await use(created);
+    } finally {
+      await Promise.all(created.map(async id => {
+        const res = await request.delete(`/api/test/orders/${encodeURIComponent(id)}`);
+        if (!res.ok()) throw new Error('テスト注文の削除に失敗');
+      }));
     }
   },
 });
@@ -114,6 +125,8 @@ export const test = base.extend<SeedFixtures>({
 `test.extend()` により、認証済み page・モック済み context・page object 等を合成したカスタムフィクスチャを提供する。上位（auth / mock / seed）に依存する場合は `depends_on` に依存先 `name` を記録し、責務を分離したまま合成する。
 
 ### 4.1 auth.fixture.ts（認証済み page を提供する base フィクスチャ）
+
+認証済み画面を共有する参考実装。対象システムの初期画面に合わせる。
 
 ```ts
 // tests/fixtures/auth.fixture.ts
@@ -143,7 +156,7 @@ storageState・認証状態ファイルは実トークンを含むため、以�
 tests/.auth/
 ```
 
-- 機微情報の取り扱い・マスキングは `${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` に従う
+- 機微情報の取り扱い・マスキングは `${PACKAGE_DIR}/references/evidence-policy.md` に従う
 
 ---
 
@@ -151,6 +164,6 @@ tests/.auth/
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` | fixtures.yaml スキーマ・playwright.config.ts 骨子・実行規約・パターン規範・書き込み境界の SSOT |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` | 材料 `analysis.yaml`（entry_points / external_dependencies / attack_surface_summary） |
-| `${CLAUDE_SKILL_DIR}/references/fixture-procedures.md` | 消費 → 検出 → 生成/拡充 → 出力 → 自己チェックの手順 |
+| `${PACKAGE_DIR}/references/playwright-test.md` | fixtures.yaml スキーマ・playwright.config.ts 骨子・実行規約・パターン規範・書き込み境界の SSOT |
+| `${PACKAGE_DIR}/references/yaml-schema-analysis.md` | 材料 `analysis.yaml`（entry_points / external_dependencies / attack_surface_summary） |
+| `${SKILL_DIR}/references/fixture-procedures.md` | 消費 → 検出 → 生成/拡充 → 出力 → 自己チェックの手順 |

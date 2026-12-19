@@ -3,7 +3,7 @@
 `deep-test` プラグインの全 worker スキル 13 種が共通参照するリファレンスの集約インデックス。
 各スキルの SKILL.md は本ファイルを 1 行参照するだけで共通規範一式に到達できる。
 
-> **位置付け**: `${CLAUDE_PLUGIN_ROOT}/references/common-references.md`（プラグイン共通 references）。対象は worker スキル（フェーズスキル 7 + 実行スキル 6）。`orchestrator-test` は制御専任のため本ファイルの参照契約の対象外（必要な references を直接参照する）。本ファイル → 個別スキルへの依存は持たない（適用先スキルを示す一覧の記載は許容）。
+> **位置付け**: `${PACKAGE_DIR}/references/common-references.md`（プラグイン共通 references）。対象は worker スキル（フェーズスキル 7 + 実行スキル 6）。`orchestrator-test` は制御専任のため本ファイルの参照契約の対象外（必要な references を直接参照する）。本ファイル → 個別スキルへの依存は持たない（適用先スキルを示す一覧の記載は許容）。
 > 特定スキル起動時のみ必要な節（1 章スキル一覧・3.5 セットアップ時・3.8 環境構築時）は `common-references-details.md` に分離し、本ファイルには見出しとポインタを温存する。
 
 ---
@@ -17,7 +17,7 @@
 | ファイル | 内容 | 主な利用タイミング |
 |---------|------|-------------------|
 | `test-levels.md` | 8 テストレベル定義・入口/出口基準・ケース ID プレフィクス・用語注記 | テストレベルに言及・判定する全処理 |
-| `data-locations.md` | target-slug 解決・実績/エビデンス/報告書の配置パス（`.claude/.local/plugins/deep-test/` 配下） | データの読み書き前 |
+| `data-locations.md` | target-slug 解決・実績/エビデンス/報告書の配置パス（`.agent/.local/work/<ID>/workspace/deep-test/` 配下） | データの読み書き前 |
 | `execution-policy.md` | 実行共通規範（条件付き動的検証・SKIPPED 記録・非対話既定値表） | 実行可否の分岐判断・非対話モードでの既定値適用時 |
 
 ## 3. 場面別参照

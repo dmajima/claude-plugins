@@ -7,7 +7,7 @@
 
 ## 期待動作
 
-1. `AskUserQuestion` を **呼び出さない**（options 上限 4 件 + Other 自動付与で実質 3 件しか提示できないため）
+1. 対話 UI を **呼び出さない**（4 件以上では番号付きの一覧を使うため）
 2. 代わりにテキストベースの選択提示:
    - 検出した CSS ファイル名を番号付きリストで列挙
    - ユーザーに番号またはファイル名を返答してもらう
@@ -20,8 +20,8 @@
 ## 分岐の根拠
 
 `references/css-js-selection.md`「制約」節:
-> `AskUserQuestion` の options は最大 4 件（「Other」は自動付与のため実質 3 件）。CSS ファイルが 4 件以上の場合はテキストベースの選択に切り替える
+> CSS ファイルが 4 件以上の場合はテキストベースの選択に切り替える
 
 ## 関連ケース
 
-- [case-02_css_multi_interactive.md](case-02_css_multi_interactive.md): 2-3 ファイル（AskUserQuestion）
+- [case-02_css_multi_interactive.md](case-02_css_multi_interactive.md): 2-3 ファイル（対話選択）

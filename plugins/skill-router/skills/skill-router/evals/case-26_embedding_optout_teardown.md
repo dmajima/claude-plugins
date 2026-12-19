@@ -25,7 +25,7 @@
 | 3 | TTL を評価せずに `teardown()` を実行する（最終利用が直前でも撤去する） |
 | 4 | `.venv` と `.venv-last-used` の両方が削除される |
 | 5 | 続く `ensure` は `venv_required` が false のため何も構築しない |
-| 6 | `python-bin` はシステム Python を返し、以降は heuristic のみで動作する |
+| 6 | `python-bin` は軽量 venv を返し、以降は heuristic のみで動作する |
 
 ## 期待出力
 
@@ -34,7 +34,7 @@
 | `<venv-base>/.venv` | 不在（約 650MB が解放される） |
 | `<venv-base>/.venv-last-used` | 不在（`teardown` が併せて削除する） |
 | `<venv-base>/venv-lifecycle.log` | `teardown removed=True path=<venv-base>/.venv` の行 |
-| `index.json` | `stats.embedding.enabled=false`、`skills_vectorised=0` |
+| `index-<scope>.json` | `stats.embedding.enabled=false`、`skills_vectorised=0` |
 | `route_decisions.jsonl` | 以降の行は `"embedding_used": false` |
 | ロック競合時 | 別セッションが `.venv.lock` を保持していれば撤去を見送り、`teardown skipped: lock held by another session` を記録する（次回 SessionStart で再試行） |
 

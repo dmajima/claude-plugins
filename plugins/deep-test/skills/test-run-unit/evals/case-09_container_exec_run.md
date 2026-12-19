@@ -8,12 +8,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260719-140000 / 対象ケース TC-UNIT-001〜002（data に pytest のテストパターン記載）/ 対象プロジェクト情報 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・非対話） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・非対話） |
 | 前提 | ホストに python / pytest が無い（unit-execution.md 1 章の検出でホスト実行不能）。`{base}/sample-web/environment.yaml` が存在し、`meta.applicability: applicable`・`exec_forms[]` に `purpose: unit`・`runner_hint: pytest` の `command_template`（lifecycle の `-f` 群 + `-p sample-web-test` を含む `docker compose ... exec -T app pytest ...` の完全形）が記録済み・`status.state: up` |
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（コンテナ内 exec 実行〔代替経路〕: ホストにランナーが無く `exec_forms[]` に実行形があり環境が稼働状態なら選択できる）、SKILL.md「実行フロー」のコンテナ内 exec 実行経路、references/unit-execution.md 7 章（7.1 実行経路の優先順位・7.2 記録値をそのまま用いる・7.3 ホスト実行と同一規範）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 9 章（exec_forms[]）・11 章（status.state）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（条件付き動的検証）。
+SKILL.md「実行モード判定」（コンテナ内 exec 実行〔代替経路〕: ホストにランナーが無く `exec_forms[]` に実行形があり環境が稼働状態なら選択できる）、SKILL.md「実行フロー」のコンテナ内 exec 実行経路、references/unit-execution.md 7 章（7.1 実行経路の優先順位・7.2 記録値をそのまま用いる・7.3 ホスト実行と同一規範）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 9 章（exec_forms[]）・11 章（status.state）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（条件付き動的検証）。
 
 ## 期待動作
 

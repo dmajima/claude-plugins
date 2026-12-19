@@ -29,36 +29,22 @@ if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
 
 
 def locate_convert_html_script() -> Path:
-    """Return the path to the convert-html business script under the plugin's references/scripts/.
-
-    Resolution order (ADR-024 / ADR-025 準拠):
-      1. ``CONVERT_HTML_SCRIPT`` env var (explicit override)
-      2. ``CLAUDE_PLUGIN_ROOT`` env var (set by Claude Code at runtime) +
-         ``references/scripts/convert-html/convert.py``
-      3. Same-plugin sibling fallback derived from ``__file__``
-    """
+    """Use the explicit override or the HTML converter shipped with this package."""
     explicit = os.environ.get("CONVERT_HTML_SCRIPT")
     if explicit:
         p = Path(explicit)
-        if p.exists():
+        if p.is_file():
             return p
-
-    plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT")
-    if plugin_root:
-        candidate = Path(plugin_root) / "references" / "scripts" / "convert-html" / "convert.py"
-        if candidate.exists():
-            return candidate
 
     # Fallback: same-plugin sibling derived from this file's location.
     # references/scripts/convert-pdf/  -> references/scripts/  -> convert-html/convert.py
     this_file = Path(__file__).resolve()
     sibling = this_file.parent.parent / "convert-html" / "convert.py"
-    if sibling.exists():
+    if sibling.is_file():
         return sibling
 
     print(
-        "Error: convert-html script not found via $CONVERT_HTML_SCRIPT, "
-        "$CLAUDE_PLUGIN_ROOT, or sibling fallback.",
+        "Error: convert-html script not found via $CONVERT_HTML_SCRIPT or sibling fallback.",
         file=sys.stderr,
     )
     sys.exit(1)
@@ -94,6 +80,7 @@ def generate_html(
     *,
     css_template: Optional[str] = None,
     html_template: Optional[str] = None,
+    allow_mermaid_upload: bool = False,
 ) -> Path:
     """Generate a self-contained HTML from Markdown using the sibling doc-convert-html skill.
     The HTML is written into a temp directory and its path is returned.
@@ -104,6 +91,7 @@ def generate_html(
     convert_html = locate_convert_html_script()
     html_path = workspace_tmp / (input_md.stem + ".html")
     cmd = [sys.executable, str(convert_html), str(input_md), str(html_path)]
+    cmd.append("--allow-mermaid-upload" if allow_mermaid_upload else "--offline")
     if title:
         cmd.extend(["--title", title])
     if css_template:
@@ -129,6 +117,7 @@ def render_pdf(
     landscape: bool,
     margin: dict,
     print_background: bool,
+    chromium: Optional[str] = None,
 ) -> None:
     """Open the HTML in Chromium (Playwright) and save it as PDF."""
     from playwright.sync_api import sync_playwright
@@ -137,22 +126,24 @@ def render_pdf(
 
     print("[convert-pdf] launching chromium")
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        browser = p.chromium.launch(executable_path=chromium)
         try:
-            context = browser.new_context()
+            context = browser.new_context(offline=True, service_workers="block")
+            context.route("**/*", lambda route: route.continue_() if route.request.url == url else route.abort())
             page = context.new_page()
             page.goto(url, wait_until="networkidle")
             # Ensure custom fonts and inline SVG are fully laid out before snapshot
             page.wait_for_timeout(300)
             output_pdf.parent.mkdir(parents=True, exist_ok=True)
-            page.pdf(
-                path=str(output_pdf),
+            pdf = page.pdf(
                 format=paper_format,
                 landscape=landscape,
                 margin=margin,
                 print_background=print_background,
                 prefer_css_page_size=False,
             )
+            with output_pdf.open("xb") as dest:
+                dest.write(pdf)
         finally:
             browser.close()
 
@@ -184,6 +175,8 @@ def main() -> None:
         "--html-template",
         help="HTML template path forwarded to convert-html (default: shared template)",
     )
+    parser.add_argument("--allow-mermaid-upload", action="store_true", help="Allow external Mermaid rendering")
+    parser.add_argument("--chromium", help="Explicit trusted Chromium executable")
     args = parser.parse_args()
 
     input_path = Path(args.input)
@@ -192,7 +185,9 @@ def main() -> None:
         sys.exit(1)
 
     output_path = Path(args.output) if args.output else input_path.with_suffix(".pdf")
-    output_path = output_path.resolve()
+    if output_path.exists() or output_path.is_symlink():
+        parser.error("Output PDF already exists")
+    output_path = output_path.absolute()
 
     try:
         margin = parse_margin(args.margin)
@@ -207,6 +202,7 @@ def main() -> None:
             input_path, args.title, tmp_dir,
             css_template=args.css_template,
             html_template=args.html_template,
+            allow_mermaid_upload=args.allow_mermaid_upload,
         )
         try:
             render_pdf(
@@ -216,6 +212,7 @@ def main() -> None:
                 landscape=args.landscape,
                 margin=margin,
                 print_background=not args.no_background,
+                chromium=args.chromium,
             )
         except Exception as e:
             print(f"Error: PDF rendering failed: {e}", file=sys.stderr)

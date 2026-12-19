@@ -6,16 +6,16 @@
 /project-harness:init
 ```
 
-前提: `.claude/references/.sync-state.json` が既存（ハーネス構築済み）。
+前提: `.agent/references/.sync-state.json` が既存（ハーネス構築済み）。
 
 ## 期待動作
 
 1. Phase 1 の既存ハーネス検査で構築済みを検出する
-2. `harness-update`（`/project-harness:update`）への切替を提案する
-3. ユーザが再構築を明示した場合のみ、既存内容の扱いを AskUserQuestion で確認して続行する。選択ごとの結果は procedures.md Phase 1 の 3 択表に従う:
+2. `harness-update`への切替を提案する
+3. ユーザが再構築を明示した場合のみ、既存内容の扱いをユーザに確認して続行する。選択ごとの結果は procedures.md Phase 1 の 3 択表に従う:
    - 保持マージ: 既存ドキュメントを残して新解析結果とマージ（既存記載優先・矛盾はユーザに提示）
    - 退避: `references/` 全体を `references-backup-<yyyyMMdd>/` へ移動してから全量新規生成
-   - 破棄: 削除範囲を提示し最終確認を経てから `references/` 配下と `.claude/CLAUDE.md` を削除して全量新規生成
+   - 破棄: 削除範囲を提示し最終確認を経てから `references/` 配下と `.agent/project.md` を削除して全量新規生成
 
 4. `--non-interactive` 併用時: 再構築の 3 択を提示せず、「ハーネス構築済み」の報告と `harness-update` への切替提案のみで **中断** する（既存ハーネスの扱いはユーザ判断が必須のため、非対話では自動処置しない）
 

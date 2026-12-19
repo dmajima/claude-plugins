@@ -1,6 +1,6 @@
 # convert-doc references/
 
-Claude エージェントが convert-doc の変換・デザイン追加作業を行う際に従う原則とナビゲーション。
+エージェントが convert-doc の変換・デザイン追加作業を行う際に従う原則とナビゲーション。
 
 ## 目的と範囲
 
@@ -10,10 +10,10 @@ Claude エージェントが convert-doc の変換・デザイン追加作業を
 
 1. **SSOT 優先**: デザインの配置・探索・命名の正典は `design-locations.md`。各スキルの references はこれを参照し、重複記述しない
 2. **スクリプトは `scripts/` に集約**: 実行可能ファイルは `references/scripts/{業務単位}/` 配下にのみ配置（extension-toolkit ADR-025 準拠）。スキル直下に `scripts/` を作らない
-3. **venv はプラグイン単位**: `scripts/setup/` の共通スクリプトで `<work_dir>/.venv` に 1 つ構築し全スキルで共有（本プラグイン ADR-003 / extension-toolkit ADR-024）
+3. **venv は作業フォルダ単位**: `scripts/setup/` の共通スクリプトで `workspace/.venv` に構築する（本プラグイン ADR-003 / extension-toolkit ADR-024）
 4. **デフォルトデザインの SSOT**: HTML/PDF は `assets/css/template.css`、PPTX は `convert_pptx.py` の `Theme` dataclass フィールドデフォルト（テーマファイルとして二重管理しない）
 5. **README.md 参照禁止**: `README.md` は人間向け資料であり、エージェント動作で参照してはならない
-6. **パスポータビリティ**: `${CLAUDE_PLUGIN_ROOT}` / `${CLAUDE_SKILL_DIR}` を使用。絶対パス・ドライブレターは禁止
+6. **パスポータビリティ**: `workspace.md` に従い、各 `SKILL.md` の位置を基準にプラグインを解決する。端末固有のパスを埋め込まない
 
 ## ナビゲーション
 

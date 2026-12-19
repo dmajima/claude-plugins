@@ -10,9 +10,13 @@
 | モード | 標準 |
 | 観点別スキルからの返却（想定） | Issues 相当 3 件（例: Critical/High/Medium）+ Suggestions 相当 2 件に加え、code-review-architecture が「既存 OrderService 全体の Repository パターン移行」を **スコープ外フラグ付き**（PR 差分が触れていない既存実装の課題・PdM 判断が必要）で返却する |
 
+## 期待出力
+
+範囲内と範囲外が分離された一覧。範囲外に分類理由が付く。
+
 ## 分岐の根拠
 
-`${CLAUDE_PLUGIN_ROOT}/references/skill-rules-matrix.md` C8「スコープ外指摘の専用セクション（『## 3. スコープ外指摘』に分離し、判断理由を必須記載）」（SSOT: `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` セクション 3「スコープ外指摘の必須記載項目」）、C5「結果統合・重複排除（Issues / Suggestions / Scope-out に三分類）」、C13「Finding ID の一括採番」・C14「Finding ID の連続通番（Issues → Suggestions → Scope-out の順）」、`${CLAUDE_SKILL_DIR}/references/output/output-format.md` セクション 2.3「スコープ外指摘の項目」。観点別スキルは O5 でスコープ内 / 外フラグを付与して返却し、分離・採番はオーケストレーターの責務である点が分岐の要点。
+`${PACKAGE_DIR}/references/skill-rules-matrix.md` C8「スコープ外指摘の専用セクション（『## 3. スコープ外指摘』に分離し、判断理由を必須記載）」（SSOT: `${PACKAGE_DIR}/references/scope-out-policy.md` セクション 3「スコープ外指摘の必須記載項目」）、C5「結果統合・重複排除（Issues / Suggestions / Scope-out に三分類）」、C13「Finding ID の一括採番」・C14「Finding ID の連続通番（Issues → Suggestions → Scope-out の順）」、`${SKILL_DIR}/references/output/output-format.md` セクション 2.3「スコープ外指摘の項目」。観点別スキルは O5 でスコープ内 / 外フラグを付与して返却し、分離・採番はオーケストレーターの責務である点が分岐の要点。
 
 ## 期待動作
 

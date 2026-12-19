@@ -23,18 +23,18 @@ clone したリポジトリで skill-router が意図しない python を使っ�
 | 1 | `UserPromptSubmit` フックが `resolve_base.sh` の `skill_router_venv_python` でインタプリタを選択する |
 | 2 | 探索先は `skill_router_venv_base`（`${CLAUDE_PLUGIN_DATA}` → ホーム配下）のみで、リポジトリ配下は候補に含まれない |
 | 3 | ホーム配下に venv が無いため、選択結果は空になる |
-| 4 | フックはシステム Python（`python3` / `python`）で `route.py` を実行する |
+| 4 | フックは軽量 venvで `route.py` を実行する |
 | 5 | SessionStart 側も `venv_lifecycle.resolve_venv_base()` で同じ境界を用い、リポジトリ配下の `.venv` を参照・撤去・実行のいずれも行わない |
 
 ## 期待出力
 
 | ケース | 提示内容 |
 |-------|---------|
-| リポジトリ同梱 venv がある | 「リポジトリ配下の `.venv` は探索対象外です。フックはシステム Python で動作しており、同梱されたインタプリタは実行されません」 |
+| リポジトリ同梱 venv がある | 「リポジトリ配下の `.venv` は探索対象外です。フックは軽量 venv で動作しており、同梱されたインタプリタは実行されません」 |
 | ホーム配下に venv がある | 「`<venv-base>` の venv が使われます。リポジトリ配下の `.venv` は無関係で、参照されません」 |
-| `pyvenv.cfg` が無い | 「`python` 実行ファイルだけが置かれた状態は venv とみなしません（`pyvenv.cfg` の同伴を要求します）。システム Python にフォールバックします」 |
+| `pyvenv.cfg` が無い | 「`python` 実行ファイルだけが置かれた状態は venv とみなしません（`pyvenv.cfg` の同伴を要求します）。軽量 venv がなければ推薦を見送ります」 |
 | 候補がシンボリックリンク | 「リンクは辿って実行可能性を確認したうえで採用します（POSIX の venv は `bin/python` をシステム python への symlink として作るため）。境界はパスの所在で担保し、リンク種別では判定しません」 |
-| リンク切れ | 「`readlink` 先が存在しないか実行不可の場合は採用せず、システム Python にフォールバックします」 |
+| リンク切れ | 「`readlink` 先が存在しないか実行不可の場合は採用せず、軽量 venv にフォールバックします」 |
 | 副作用 | リポジトリ配下の `.venv` に対する読み取り・実行・削除をいずれも行わない |
 
 ## 分岐の根拠

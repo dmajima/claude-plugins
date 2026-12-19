@@ -1,14 +1,15 @@
 # pr-review スキル
 
 GitHub と Azure DevOps Git の両方に対応した PR レビュースキル。
-PR の内容を読み取り、deep-code-review プラグインの観点別スキルでレビューし、
-**該当範囲を選択した状態でコメントを追記**。
-**未解決コメントの解消状態を確認** し、解消済みであれば該当指摘の **ステータスを更新**。
+PR の内容を読み取り、観点別スキルでレビューして指摘と解消状況を報告します。行範囲を指定したコメント投稿や状態変更は、対象と操作内容ごとに本人の承認を確認してから実行します。
+
+Claude Code では `/deep-code-review:pr-review`、Codex では `$deep-code-review:pr-review` で同じ [スキル](SKILL.md) を指定できます。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 提供機能
 
@@ -18,7 +19,7 @@ PR の内容を読み取り、deep-code-review プラグインの観点別スキ
 | URL/ID 受領 | URL でも ID（`#123`）でも識別可能 |
 | 範囲指定インラインコメント | `start_line`-`line` を指定して該当範囲にコメント追記 |
 | 未解決コメントの解消確認 | コードの差分から解消判定し、ホスティングのネイティブステータスを更新 |
-| ツール不足時の自動依頼 | `gh` / `az` / `azure-devops` 拡張不在時に env-setup スキルへ依頼 |
+| 接続機能の確認 | `connector` で必要な操作・権限を照合し、選択した経路で不足するツールのみ `env-setup verify` に委譲 |
 | code-review への委譲 | レビューロジックは code-review オーケストレーターに委譲して観点別並列実行 |
 
 ## 使い方
@@ -42,17 +43,19 @@ PR #123 をレビューして  mode=quick      # 簡易モード
 
 ### 必要な認証
 
+PR 連携には両ホストとも `connector` の別途導入が必要です。接続できない場合は、利用者が提供した差分のローカルレビューに限定します。
+
 | ホスト | 必要なもの |
 |--------|----------|
-| GitHub | `gh auth login` 済み、または `GITHUB_TOKEN` / `GH_TOKEN` 環境変数 |
+| GitHub | 必要な操作と権限を備えた認証済み接続、または本人が選択した認証済み `gh` 経路 |
 | クラウド Azure DevOps（dev.azure.com） | `az login` 済み（MS アカウント・推奨）、または `AZURE_DEVOPS_EXT_PAT` 環境変数（Code+PR の R/W スコープ） |
-| **オンプレ TFS Server**（自社 TFS） | **NTLM 認証**（credentials-manager プラグインで `tfs-password` エントリを登録。connector が標準ストア `.claude/.local/plugins/credentials-manager/credentials.json` から解決）。**PAT 不要・既存ドメインアカウントで動作**。詳細はプラグインルート README の「オンプレ TFS Server の NTLM 認証セットアップ」、および `references/azure-devops-tfs-ntlm.md` を参照 |
+| **オンプレ TFS Server**（自社 TFS） | **NTLM 認証**（本人指定のストアの `tfs-password` と対象ホストを connector が照合）。**PAT 不要・既存ドメインアカウントで動作**。詳細はプラグインルート README の「オンプレ TFS Server の NTLM 認証セットアップ」、および `references/azure-devops-tfs-ntlm.md` を参照 |
 
 ## ファイル構成
 
 ```
 plugins/deep-code-review/skills/pr-review/
-├── SKILL.md                              # Claude が実行時に読むスキル定義
+├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
 └── references/
     ├── github.md                         # GitHub PR 操作詳細
@@ -63,12 +66,12 @@ plugins/deep-code-review/skills/pr-review/
 ## 動作フロー
 
 1. PR 識別子からホストを判定
-2. 必要な外部ツール（gh / az / azure-devops 拡張）の存在確認
-3. 不足があれば env-setup スキルへインストール依頼
+2. `connector` で対象の認証と操作ごとの対応範囲を確認
+3. 必要な場合に限りツールの存在を確認。インストールには対象ごとの承認が必要
 4. PR メタ情報・差分・スレッドを取得
-5. 未解決コメントの解消判定 → ネイティブステータス更新
+5. 未解決コメントの解消判定。状態変更は本人が承認した場合のみ
 6. code-review オーケストレーターへレビュー委譲（観点別スキル並列実行）
-7. レビュー結果を PR に行範囲指定で追記
+7. 指摘を報告し、承認された範囲だけ PR に追記。下書き作成と公開は別途承認
 8. 完了報告
 
 ## カスタマイズ
@@ -81,7 +84,7 @@ plugins/deep-code-review/skills/pr-review/
 
 ### コメント追記フォーマットの変更
 
-`references/github.md` / `references/azure-devops.md` のコマンド例を変更する。
+`references/template/comment-templates.md` と投稿前検証を確認する。
 
 ### 新しいホスト（GitLab / Bitbucket 等）への対応
 

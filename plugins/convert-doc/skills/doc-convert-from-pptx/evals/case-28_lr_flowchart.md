@@ -35,6 +35,7 @@ flowchart LR
 
 `convert_from_pptx.py:FlowExtractor._infer_direction`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 x_range = max(xs) - min(xs)
 y_range = max(ys) - min(ys)
 if x_range > y_range * 1.5:

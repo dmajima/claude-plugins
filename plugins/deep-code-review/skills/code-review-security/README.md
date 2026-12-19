@@ -3,10 +3,13 @@
 コード変更を **セキュリティ観点**（脅威モデル・OWASP/STRIDE・依存安全性）からレビューする観点別スキル。
 内部で security-engineer / dependency-safety の 2 エージェントを並列起動し、結果を観点別中間レポートとして返却する。
 
+Claude Code では `/deep-code-review:code-review-security`、Codex では `$deep-code-review:code-review-security` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 評価観点
 
@@ -38,7 +41,7 @@ OWASP / STRIDE で確認して
 
 | 経路 | 説明 |
 |------|------|
-| code-review オーケストレーター経由 | 標準・簡易モード両方の必須スキルとして Skill ツール経由で委譲される |
+| code-review オーケストレーター経由 | 標準・簡易モード両方の必須スキルとして スキル呼び出し機能経由で委譲される |
 | 単独起動 | 上記トリガーフレーズで本スキルのみを直接実行する |
 
 ## 出力
@@ -49,11 +52,13 @@ CVE / 既知脆弱性・破壊的変更/マイグレーションリスクを **�
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-code-review/skills/code-review-security/
-├── SKILL.md                              # Claude が実行時に読むスキル定義
+├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── evals/                                # 動作分岐検証ケース（case-01〜10 + README）
+├── evals/                                # 動作例と期待結果
 └── references/
     └── checklist.md                      # 中間レポート返却前の達成チェックリスト
 ```

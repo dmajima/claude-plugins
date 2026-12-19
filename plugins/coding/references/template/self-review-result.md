@@ -4,7 +4,7 @@
 
 | 項目 | 内容 |
 |------|------|
-| レビュアー | impl-reviewer / test-engineer（並列） / クイックモード: impl-reviewer のみ |
+| レビュアー | impl-reviewer / test-engineer（並列または順次） / クイックモード: impl-reviewer のみ |
 | 対象 | file-list.md 記載の {n} ファイル |
 | 判定基準 | impact-analysis.md の適用規約サマリ |
 

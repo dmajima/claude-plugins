@@ -24,13 +24,13 @@
 | 2 | `embedding_enrich.ensure_skill_vectors` で各スキルの `content_hash` を計算 |
 | 3 | `manifest.json` の既存 entry と `(content_hash, model)` が一致 → 再ベクトル化スキップ |
 | 4 | 既存 `vectors.npz` を `expected_sha256` 検証付きで `load_vectors` 経由再利用 |
-| 5 | `index.json` を上書き、`stats.embedding.skills_vectorised` は既存件数と同じ |
+| 5 | `index-<scope>.json` を上書き、`stats.embedding.skills_vectorised` は既存件数と同じ |
 
 ## 期待出力
 
 | 出力 | 内容 |
 |-----|------|
-| 標準出力 | `index.json` 末尾の `stats` 抜粋（`build_duration_ms` が初回より顕著に小さい） |
+| 標準出力 | `index-<scope>.json` の `stats` 抜粋（`build_duration_ms` が初回より顕著に小さい） |
 | 副作用 | `vectors.npz` / `manifest.json` の再書き出しされるが `entries[].content_hash` と `idx` の対応は不変（`generated_at` と `vectors_sha256` は毎回更新される） |
 | 計測値 | 2 回目の `build_duration_ms` が 1 回目の 1/100 程度（モデル推論をスキップしているため）|
 | 失敗時 | `<base>/error.log` に `traceback.format_exc` を `mask_secrets` 経由で記録、フェイルオープン |

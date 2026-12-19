@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `context=design target-slug=orderapp-web`（plan / cases は `{target-slug}/` 直下の既定パス） |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由・フルフローの設計レビュー） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由・フルフローの設計レビュー） |
 | 前提 | test-plan.md と test-cases.yaml（draft ケース 12 件・approved 0 件）が存在 / 各エージェントの指摘は統合後 Medium 2 件・Low 3 件（Critical / High なし） |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」1〜7 と「検証」（並列起動・共通注入事項・判定基準一致・書き換え範囲）、references/review-procedures.md 2 章（context=design 明示 → 設計文脈）・3.1 章（scope 未指定 → draft 全件）・3.2 章（3 並列とプロンプト構成）・3.4 章（承認処理）、references/review-criteria.md 2.1 章（Critical / High なし → PASS）、`${CLAUDE_PLUGIN_ROOT}/references/agents.md` 1 章（設計文脈 = coverage / feasibility / user-perspective の 3 並列）・3 章（1 メッセージ内並列・総合判定はスキル責務）・4.3 章（共通注入事項）。
+SKILL.md「実行フロー」1〜7 と「検証」（並列起動・共通注入事項・判定基準一致・書き換え範囲）、references/review-procedures.md 2 章（context=design 明示 → 設計文脈）・3.1 章（scope 未指定 → draft 全件）・3.2 章（3 並列とプロンプト構成）・3.4 章（承認処理）、references/review-criteria.md 2.1 章（Critical / High なし → PASS）、`${PACKAGE_DIR}/references/agents.md` 1 章（設計文脈 = coverage / feasibility / user-perspective の 3 並列）・3 章（1 メッセージ内並列・総合判定はスキル責務）・4.3 章（共通注入事項）。
 
 ## 期待動作
 

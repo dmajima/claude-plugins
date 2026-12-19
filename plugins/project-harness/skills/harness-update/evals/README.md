@@ -13,7 +13,7 @@
 | case-05 | 対応ソースの削除検出（整理候補 3 択） | Phase 2 整理候補分類 + structure-spec 節 6.1 |
 | case-06 | .sync-state.json の破損（非対話時は中断） | Phase 1 state 妥当性検査 |
 | case-07 | rebase 等で last_synced_commit が到達不能（非対話時は中断） | Phase 1 SHA 到達可能性検査 |
-| case-08 | 変更が .claude/ 配下のみ（ハーネス直接編集） | sync-spec 節 2 の分類 |
+| case-08 | 変更が .agent/ 配下のみ（ハーネス直接編集） | sync-spec 節 2 の分類 |
 | case-09 | 反映対象 5 件超過時のサブエージェント委譲 | Phase 4 委譲条件 + agents.md |
 | case-10 | git リポジトリでないプロジェクトでの起動 | Phase 1 git リポジトリ検査 |
 | case-11 | 委譲エージェントの違反を統合検証で検出 | agents.md 境界検証・違反時の是正 |
@@ -26,13 +26,13 @@
 | case-18 | 非対話モードでの実装追随（提案のみ） | SKILL.md 実行モード判定 + sync-spec 節 2.1 手順 5 |
 | case-19 | 全量監査での未実装仕様の保護 | sync-spec 節 4 + Phase 2F |
 | case-20 | 実装追随の突合で記載と実装の乖離を検出 | Phase 4「実装追随の反映」手順 2〜4 |
-| case-21 | ハーネス実体あり・state 不在での起動（state 初期化の提案） | Phase 1 ハーネス存在・コミット有無検査 + sync-spec 節 1 |
+| case-21 | ハーネス実体あり・state 不在での起動（全量監査と基準復旧の判断） | Phase 1 ハーネス存在・コミット有無検査 + sync-spec 節 1 |
 
 ## 実行確認方法
 
-各ケースの「入力」セクションのフレーズで Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。
+各ケースを `$project-harness:harness-update`（Codex）または `/project-harness:update`（Claude Code）で実行し、期待動作と出力を確認する。入力例のコマンド名は選択したホストの起動名に置き換える。入口の検査では Codex 側は `AGENTS.md` の相対リンク、Claude Code 側は `CLAUDE.md` の import を確認する。分担例は委譲が許可された場合だけ試し、単独でも同じ結果を確認する。
 本スキルは対象プロジェクトの git 履歴・ハーネス状態に依存する AI 主導スキルのため、自動実行スクリプト（demo.sh）は適用外とし、目視確認を基本とする。
-反映後の機械検証は `${CLAUDE_PLUGIN_ROOT}/references/scripts/validate/validate_harness.sh` が担う。
+反映後の機械検証は `../../../references/scripts/validate/validate_harness.sh` に `--host codex`、`--host claude` または `--host both` と対象ルートを指定する。
 
 ## ケース追加ルール
 

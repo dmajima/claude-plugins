@@ -10,6 +10,10 @@
 | 起動形態 | 単独（オーケストレーター不在・ユーザー直接起動） |
 | 前提 | 差分に HTML / CSS の変更が含まれる（language-profiles 引数は未受領） |
 
+## 期待出力
+
+変更画面ごとの指摘と優先度。
+
 ## 分岐の根拠
 
 SKILL.md「トリガー条件」の「「フロントエンドをレビューして」「HTML / CSS / Vue / JS の変更を見て」と言われた場合」、SKILL.md「実行フロー」手順 2（web-designer の起動）、references/checklist.md セクション B O1 / O8（単独実行時は本スキル自身で progress.md を作成・維持）。委譲経由（case-01）との差は 起動形態 が 単独 である点。

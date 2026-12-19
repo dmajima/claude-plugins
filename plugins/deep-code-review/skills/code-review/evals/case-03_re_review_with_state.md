@@ -6,8 +6,12 @@
 
 | 項目 | 内容 |
 |-----|------|
-| 起動フレーズ | "指摘を修正したので再レビューして"（`.claude/.local/plugins/deep-code-review/{branch}/` に前回 state.yaml あり） |
+| 起動フレーズ | "指摘を修正したので再レビューして"（`.agent/.local/work/<ID>/workspace/deep-code-review/{branch}/` に前回 state.yaml あり） |
 | モード | 対話 |
+
+## 期待出力
+
+前回の未解消指摘ごとに今回の確認結果、残件とラウンド番号。
 
 ## 分岐の根拠
 
@@ -15,7 +19,7 @@ references/flow/flow.md Step 0-P-2「state.yaml あり → 前回の findings / 
 
 ## 期待動作
 
-- Step 0-P-2: タイムスタンプフォルダを日時降順でソートし、最新の state.yaml を読み込む
+- Step 0-P-2: 同じ作業 ID の `progress.md` から前回の `state.yaml` への相対リンクを確認し、対象ブランチを照合して読み込む。対応が曖昧な場合は停止し、フォルダの日時では決めない。
 - review_round を前回 +1 で算出する
 - 前回 findings + remaining_issues の各項目について、ファイル・行番号の変更有無と detail_summary との照合で解消判定する（flow.md Step 5）
 - 解消と判定した前回指摘は resolved_since_last に、未解消は remaining_issues として今回の state.yaml に記録する

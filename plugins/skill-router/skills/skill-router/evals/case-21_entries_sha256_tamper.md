@@ -16,22 +16,16 @@
 HTML に変換したい
 ```
 
-事前準備:
+事前準備は [キャッシュの単体試験](../../../references/scripts/tests/test_embedding_enrich.py) で行う。一時領域に作ったマニフェストのエントリー内容だけを変更し、署名の不一致で読み込みを拒否することを検証する。利用者の設定・履歴・既存キャッシュは変更しない。
+
+`PY` は作業用 `workspace/.venv` 内の Python、`TEST` は上記試験ファイルの絶対パス。Bash から以下を実行し、NumPy がなくスキップされた場合は未確認とする。
 
 ```bash
-# 検証用に manifest.json の entries を改竄するが entries_sha256 は元のまま
-python -c "
-import json, sys
-from pathlib import Path
-p = Path('<base>/embeddings_cache/manifest.json')
-data = json.loads(p.read_text(encoding='utf-8'))
-# 攻撃シナリオ: 別スキルへ誘導するため idx を入れ替え
-first_key = next(iter(data['entries']))
-data['entries'][first_key]['idx'] = (data['entries'][first_key]['idx'] + 1) % 100
-# entries_sha256 はあえて再計算しない
-p.write_text(json.dumps(data), encoding='utf-8')
-"
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+"$PY" -I -B -X utf8 "$TEST" IntegrityVerificationTests.test_load_manifest_rejects_tampered_entries
 ```
+
+以下のフック全体の検証は別の隔離プロファイルで行う。検証用のキャッシュだけに不整合がある状態を用意する。単体試験だけではホストの発火とログ出力を確認済みにしない。
 
 ## 期待動作
 

@@ -15,14 +15,14 @@ SKILL.md「実行モード判定」（既定 = フル: Phase 0→1→2→3→4�
 
 ## 期待動作
 
-- Phase 0: 既存 slug がないため新規 slug 名をユーザーに確認して作成し（AskUserQuestion）、venv 準備後に `results_manager.py init` を実行する
+- Phase 0: 既存 slug がないため新規 slug 名をユーザーに確認して作成し（質問機能または会話）、venv 準備後に `results_manager.py init` を実行する
 - Phase 1: `Skill(deep-test:test-setup)` で環境検出を受領する（MCP ロード済みのため再起動ハンドオフは出さない）
 - Phase 2〜3: `Skill(deep-test:test-design)` → `Skill(deep-test:test-review, context=design)` の順に起動し、PASS 受領後に test-design へ approved 化を委譲する
-- Phase 4: `results_manager.py select --mode full` で scope を機械的に確定し、`draft_cases` が空であることを確認（承認済みケースゲート）→ AskUserQuestion でケース数・対象レベル・想定所要時間・破壊的操作の有無を提示（人間承認ゲート）→ ToolSearch で `mcp__playwright__*` の実利用可否を確認（MCP ゲート）する
+- Phase 4: `results_manager.py select --mode full` で scope を機械的に確定し、`draft_cases` が空であることを確認（承認済みケースゲート）→ 質問機能または会話でケース数・対象レベル・想定所要時間・破壊的操作の有無を提示（人間承認ゲート）→ ツール検索機能 で `mcp__playwright__*` の実利用可否を確認（MCP ゲート）する
 - Phase 5: `start-run` で run_id を採番 → scope をレベル別にグループ化し test-run-* を**レベル順に逐次** Skill 起動（並列起動しない）→ 中間結果の results[] を 1 件ずつ `record` → 全レベル完了後 `finish-run`（status=completed）
 - test-results.yaml を Edit / Write で直接編集しない（すべて results_manager.py 経由）
 - Phase 6: `Skill(deep-test:test-review, context=results)` を起動する
-- Phase 7: `validate` が ok であることを確認してから `Skill(deep-test:test-report)` を起動する（報告形式の AskUserQuestion は test-report 側）
+- Phase 7: `validate` が ok であることを確認してから `Skill(deep-test:test-report)` を起動する（報告形式の 質問機能または会話 は test-report 側）
 - 引き渡し: run_id・レベル別集計（summary）・報告書パス・未確認事項を含めて報告する（SKILL.md「引き渡し」）
 
 ## 期待出力

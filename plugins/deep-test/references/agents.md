@@ -38,7 +38,7 @@
 
 ## 2. 起動方式
 
-- **Agent ツール**で起動する。`subagent_type` は `deep-test:<agent-name>` 形式で指定し、プラグインルート `agents/` 配下のエージェント定義を参照させる
+- **委譲機能**で起動する。`subagent_type` は `deep-test:<agent-name>` 形式で指定し、プラグインルート `agents/` 配下のエージェント定義を参照させる
 - エージェント定義（`agents/<agent-name>.md`）の frontmatter（tools / model）がそのまま適用される
 
 ```
@@ -51,7 +51,7 @@ Agent({
 
 ## 3. 並列起動の原則
 
-- **同一文脈のレビューエージェントは 1 メッセージ内で複数の Agent ツールコールとして並列起動**する
+- 同一文脈のレビュー担当は独立させる。可能なら並列、利用できなければ同じ入力で担当を分けて順次実行する。独立性を保てない場合は未実施と記録する。
 - 各エージェントは独立した観点で評価し、相互の結果には依存しない
 - 結果の統合（重複指摘の統合・矛盾の整理・PASS / NEEDS REVISION 判定）は**起動元スキルの責務**。エージェント自身に総合判定をさせない
 
@@ -70,10 +70,11 @@ Agent({ subagent_type: "deep-test:user-perspective-reviewer", description: "ユ�
 
 | 入力 | 内容 |
 |------|------|
+| 作業の識別 | 同じ作業 ID と親の記録担当。実績が対象なら照合済みの run_id と実績へのパスも含める |
 | 対象の説明 | テスト対象（アプリケーション・機能）の概要と target-slug |
-| テスト計画のパス | `.claude/.local/plugins/deep-test/{target-slug}/test-plan.md` |
-| テストケースのパス | `.claude/.local/plugins/deep-test/{target-slug}/test-cases.yaml` |
-| references 参照指示 | 読むべき共通 references の絶対参照（`${CLAUDE_PLUGIN_ROOT}/references/...`）と、その参照で確認すべき観点 |
+| テスト計画のパス | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-plan.md` |
+| テストケースのパス | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-cases.yaml` |
+| references 参照指示 | 読むべき共通 references の絶対参照（`${PACKAGE_DIR}/references/...`）と、その参照で確認すべき観点 |
 
 エージェントは独立コンテキストで動作するため、パスはすべて解決済みの形（実際の target-slug を埋めた形）で渡すこと。
 
@@ -97,10 +98,11 @@ Agent({ subagent_type: "deep-test:user-perspective-reviewer", description: "ユ�
 
 ```text
 ## 共通規範（必須遵守）
+- 進捗や対象ファイルを編集しない。担当範囲、状態、所見と未確認事項を起動元スキルへ返すこと
 - 各指摘・評価には信頼度 0〜100 を付与すること
 - 未実施・未確認の項目を「問題なし」と書かないこと。未確認は「未確認」と明記する
-- 欠陥重要度（severity）は ${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md の基準でのみ判定すること
-- エビデンス・再現手順・検証データの要件は ${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md に準拠すること
+- 欠陥重要度（severity）は ${PACKAGE_DIR}/references/severity-policy.md の基準でのみ判定すること
+- エビデンス・再現手順・検証データの要件は ${PACKAGE_DIR}/references/evidence-policy.md に準拠すること
 ```
 
 ### 4.4 出力に求める形式（プロンプトに明記する）

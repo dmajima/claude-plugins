@@ -12,9 +12,9 @@
 
 1. `workspace/minutes.json` の存在を確認する
 2. venv が構築済みであることを確認する（未構築の場合は `setup_venv.sh` で構築する）
-3. Python スクリプト `${CLAUDE_SKILL_DIR}/scripts/output/generate_md.py` を venv 経由で実行する:
+3. Python スクリプト `$SKILL_DIR/references/scripts/output/generate_md.py` を venv 経由で実行する:
    ```
-   "$SESSION_DIR/workspace/.venv/Scripts/python" generate_md.py --input workspace/minutes.json --output "$SESSION_DIR/minutes.md"
+   "$PY" generate_md.py --input workspace/minutes.json --output "$SESSION_DIR/minutes.md"
    ```
 4. `minutes-composer/references/template/minutes-template.md` と同一のフォーマットで Markdown を生成する
 5. 生成された `minutes.md` をセッション直下（成果物領域）に配置する
@@ -25,7 +25,8 @@
 | 項目 | 期待値 |
 |-----|-------|
 | `$SESSION_DIR/minutes.md` | 会議タイトル・参加者・日時・議事内容・決定事項・アクションアイテム・次回予定を含む Markdown ファイル |
-| Markdown 構造 | 見出し階層（`#` 会議タイトル、`##` セクション見出し）、箇条書き、表形式のメタデータ |
+| Markdown 構造 | テンプレートの見出し階層（`#` 会議タイトル、`##` 議題・アクションまとめ・次回予定、`###` 議題内の区分）と箇条書き |
+| メタデータ | タイトルの下に `日時:` と `場所:` の段落をこの順で置き、`出席者:` の下に参加者を箇条書きで記載する |
 | 文字コード | UTF-8（BOM なし） |
 | 終了状態 | 成功 |
 

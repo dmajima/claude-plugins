@@ -5,7 +5,7 @@ set -euo pipefail
 #
 # code-review-spec-inference が外部資料を取得する際、raw `curl` の代わりに本スクリプト
 # 経由でのみ HTTP GET を許すことで、ホワイトリスト・内部 IP 拒否・DNS rebinding 対策・
-# サイズ/タイムアウト/リダイレクト上限を allowed-tools（Bash(bash .../fetch/*.sh *)）で強制する。
+# サイズ/タイムアウト/リダイレクト上限を検査する。ホストの実行許可は別に確認する。
 #
 # 規範: ${CLAUDE_PLUGIN_ROOT}/references/safe-external-fetch.md
 #
@@ -21,60 +21,24 @@ set -euo pipefail
 URL="${1:?Usage: safe_fetch.sh <url> <allowed_hosts_csv>}"
 ALLOWED_CSV="${2:?Usage: safe_fetch.sh <url> <allowed_hosts_csv>}"
 
-# 1. スキーム検証（https のみ）
-case "$URL" in
-  https://*) : ;;
-  *) echo "ERROR: https スキームのみ許可されます: $URL" >&2; exit 1 ;;
-esac
-
-# 2. ホスト抽出（ASCII 限定・ポート分離）
-HOSTPORT="${URL#https://}"; HOSTPORT="${HOSTPORT%%/*}"
-HOST="${HOSTPORT%%:*}"
-PORT="${HOSTPORT##*:}"; [ "$PORT" = "$HOSTPORT" ] && PORT=443
-if ! printf '%s' "$HOST" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]{0,251}[A-Za-z0-9])?$'; then
-  echo "ERROR: 不正なホスト名（ASCII 英数字・ドット・ハイフンのみ許可）: $HOST" >&2; exit 1
+# プロキシが再解決する環境では接続先を保証できない。手動提供を依頼する。
+if [[ -n "${https_proxy:-}${HTTPS_PROXY:-}${all_proxy:-}${ALL_PROXY:-}" ]]; then
+  echo "ERROR: プロキシ経由の自動取得はできません" >&2
+  exit 1
 fi
-if printf '%s' "$HOST" | grep -qF '..'; then
-  echo "ERROR: ホスト名に連続ドットが含まれます: $HOST" >&2; exit 1
+PIN=$(node "$(dirname "$0")/pin.mjs" "$URL" "$ALLOWED_CSV") || exit 1
+[[ -n "$PIN" ]] || exit 1
+umask 077
+body=$(mktemp)
+trap 'rm -f -- "$body"' EXIT
+# 個人の curl 設定を読まず、転送や URL 展開を許可しない。本文は成功時に限り渡す。
+status=$(curl -q -s --globoff --resolve "$PIN" --proto '=https' \
+  --max-time 30 --max-filesize 1048576 -o "$body" -w '%{http_code}' -- "$URL") || {
+    echo "ERROR: 取得が完了しませんでした" >&2
+    exit 1
+  }
+if [[ ! "$status" =~ ^2[0-9][0-9]$ ]] || (( $(wc -c < "$body") > 1048576 )); then
+  echo "ERROR: 転送・エラー・上限超過の場合は取得を停止します" >&2
+  exit 1
 fi
-
-# 3. ホワイトリスト照合（完全一致）
-MATCHED=0
-IFS=',' read -ra ALLOWED <<< "$ALLOWED_CSV"
-for h in "${ALLOWED[@]}"; do
-  h="$(printf '%s' "$h" | tr -d '[:space:]')"
-  [ -n "$h" ] && [ "$HOST" = "$h" ] && MATCHED=1 && break
-done
-if [ "$MATCHED" -ne 1 ]; then
-  echo "ERROR: $HOST はホワイトリストに未登録のため取得しません（safe-external-fetch.md セクション 1.2）" >&2; exit 1
-fi
-
-# 4. 名前解決
-IPS=""
-if command -v getent > /dev/null 2>&1; then
-  IPS=$(getent ahosts "$HOST" 2>/dev/null | awk '{print $1}' | sort -u)
-elif command -v nslookup > /dev/null 2>&1; then
-  IPS=$(nslookup "$HOST" 2>/dev/null | awk '/^Address/ && !/#/ {print $NF}')
-fi
-if [ -z "$IPS" ]; then
-  echo "ERROR: $HOST の名前解決に失敗しました" >&2; exit 1
-fi
-
-# 5. 内部 IP / IMDS 拒否（0.0.0.0/8・ループバック・私設・リンクローカル・IMDS・IPv4-mapped IPv6・ULA fc00::/7）
-DENY_REGEX='^(0\.|127\.|10\.|192\.168\.|169\.254\.|::1$|::ffff:|fe80:|f[cd][0-9a-f][0-9a-f]:|172\.(1[6-9]|2[0-9]|3[01])\.)'
-PIN_IP=""
-for ip in $IPS; do
-  if printf '%s' "$ip" | grep -Eq "$DENY_REGEX"; then
-    echo "ERROR: $HOST → $ip は拒否範囲に含まれます（内部 IP / IMDS）" >&2; exit 1
-  fi
-  [ -z "$PIN_IP" ] && PIN_IP="$ip"
-done
-
-# 6. DNS rebinding 対策で照合済み IP をピン留めし、サイズ/タイムアウト/リダイレクト上限付きで取得
-curl -sS \
-  --resolve "${HOST}:${PORT}:${PIN_IP}" \
-  --proto '=https' \
-  --max-time 30 \
-  --max-filesize 1048576 \
-  -L --max-redirs 3 \
-  "$URL"
+cat "$body"

@@ -14,7 +14,7 @@
 | `ids` | `retest ids=TC-FUNC-002,TC-SYS-001` | 指定した case_id のみ | ピンポイントの再確認 |
 | `resume` | `resume` | 中断 run の scope のうち results 未記録のケース | 中断からの継続（6 章。新規 run を作らない） |
 
-- `full` / `ng-only` / `ids` は新規 run（新しい `run_id`）として実行する。`resume` のみ既存の中断 run を引き継ぐ
+- `full` / `ng-only` / `ids` は未完了 run がないときだけ新規 run（新しい `run_id`）として実行する。`resume` のみ既存の中断 run を引き継ぐ
 - モードの起動経路（コマンド・オーケストレータのモード判定）は`orchestrator-test` スキル側の定義に従う
 
 ---
@@ -89,11 +89,17 @@ flowchart TD
 
 | 項目 | 規約 |
 |------|------|
-| 対象 run | `runs[].status` が `in_progress` または `interrupted` の run |
+| 対象 run | `runs[].status` が `in_progress` または `interrupted` で、開始時の設計と照合できた run |
 | 対象ケース | 当該 run の `scope` のうち、同一 `run_id` の results に**記録がない**ケース |
 | run_id | **新規採番しない**。中断 run の `run_id` を引き継いで残りケースの結果を追記する |
 | 完了処理 | 全ケース記録後に `finish-run` で scope と results を突合し、status を `completed` に確定する |
-| 複数中断時 | 最新の 1 件（run_id 降順の先頭）を対象とする。それより古い中断 run は再開せず、ユーザー確認のうえ `aborted` に整理する |
+| 再開対象の照合（複数中断時を含む） | 同じ作業 ID の `progress.md` で進行中または中断中と記録された slug・実績への相対リンク・run_id を実績と照合する。一意に一致し、ほかの実行者が停止したことを確認できた run のみ再開する。不明・不一致なら停止し、他の run は変更しない。 |
+
+- `summary` で未完了 run を検出した場合は新規開始しない。複数件でも日時順で選ばない。開始後の進捗保存失敗時は、下書きと `validate` の実績を照合し、対応が不明なら利用者に対象を確認する。記録担当が競合を解消して正しい対応を進捗に残すまでは実行しない。
+- `start-run` は対象全件の `revision`、`review_status`、定義の `sha256` を [scope_snapshot](yaml-schema-results.md) に保存する。通常は承認済みのケースに限る。単独の CLI で明示的に `--allow-draft` を指定して下書きを含めた run は `resumable_runs` の `draft_cases` で識別し、通常の resume から除く。
+- 再開前の `validate`、各 `record`、`completed` 確定時には記録済みを含む対象全件で、定義が存在し、廃止されておらず、版と承認状態と定義本体が開始時と一致することを確認する。結果の `case_revision` も開始時の版と一致させる。対象外の改訂は再開を妨げない。
+- 改訂後に同じ ID で再承認された場合や、開始時の版を保存していない旧 run も保留する。照合できない run は `resumable_runs` に含まれない。版の推測や実績の書き換えで補わず、対象と理由を進捗に残す。新しい設計での実行は未完了 run の扱いが決まってから、改めて対象選択と実行許可の確認を行う。
+- 明示的に破棄が指示された run は、実行停止を確認し、対象 ID ごとに `finish-run --status aborted` で終了を記録する。既存の実績を削除しない。
 
 - MCP ゲート（Playwright MCP 未ロード検知）による停止・再起動後の継続は resume で行う（ゲートの挙動は `execution-policy.md`）
 - 実績 YAML は常に永続化済みのため、中断時点までの結果は resume 後もそのまま有効である

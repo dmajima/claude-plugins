@@ -1,11 +1,10 @@
 ---
 name: test-run-scenario
-description: システムテスト(TC-SYS)・受入テスト(TC-UAT)を Playwright MCP の業務シナリオ E2E で実行。ログインから業務操作・結果確認・ログアウトまで通し実行し中間データ返す。deep-test の test の run から system/uat 実行委譲や「システムテストを実行して」「業務シナリオを通しで検証して」で起動。入力不足なら非実行。UAT の最終受入判断は人間が行う（材料を揃える支援）。Use when running system/UAT E2E. SKIP when component (test-run-functional/integration).
+description: "システム・受入テスト（TC-SYS・TC-UAT）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「システム・受入テストを実行」「受入試験を実施」「システム・受入のケースを実行して」で使う。Use when running scenario test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
 allowed-tools:
   - Read
   - Grep
   - Glob
-  - Bash
   # Playwright MCP ツール（playwright-mcp.md 正本ツールリストから同期。改訂時は本 frontmatter を再同期する）
   - mcp__playwright__browser_navigate
   - mcp__playwright__browser_navigate_back
@@ -27,6 +26,8 @@ allowed-tools:
   - mcp__playwright__browser_close
 ---
 
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+
 # test-run-scenario スキル
 
 システムテスト（`system` / TC-SYS）と受入テスト（`uat` / TC-UAT）のケースを、Playwright MCP による業務シナリオ E2E で実行する実行スキル。
@@ -38,10 +39,10 @@ allowed-tools:
 |------|------|
 | シナリオ通し実行 | 割り当てられた scope の system / uat レベルのケースを、`preconditions → steps 実行（エビデンス取得）→ expected 照合 → postconditions` の順で通しで実行する |
 | 完遂状況の記録 | 業務シナリオの完遂状況（どのステップまで到達したか）を `actual` に記録する（`test-levels.md` の system / uat 出口基準） |
-| 途中 fail 時の後続判断 | シナリオ途中のステップ fail 時に、以降のステップと依存する後続ケースの扱い（fail / blocked）を判断する（`${CLAUDE_SKILL_DIR}/references/scenario-execution.md`） |
+| 途中 fail 時の後続判断 | シナリオ途中のステップ fail 時に、以降のステップと依存する後続ケースの扱い（fail / blocked）を判断する（`${SKILL_DIR}/references/scenario-execution.md`） |
 | UAT 観点の検証 | UAT レベルはユーザー受入観点（導線のわかりやすさ・エラーメッセージの妥当性・業務データでの動作）で検証し、受入判断の材料（結果・エビデンス）を揃える |
-| defect 収集 | fail 検出時に defect 3 点セット（再現手順・検証データ・エビデンス）を収集する（`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md`） |
-| 中断耐性 | 長大シナリオの中断に備え、各ケースの進行状況を返却データに含め、中断時も scope 全件のエントリを返す |
+| defect 収集 | fail 検出時に defect 3 点セット（再現手順・検証データ・エビデンス）を収集する（`${PACKAGE_DIR}/references/evidence-policy.md`） |
+| 中断耐性 | 長大シナリオの中断に備え、各ケースの進行状況を返却データに含め、中断時も scope 全件を報告する。探索開始時に本人が「中止」を選んだケースのみ結果を作らず ID と選択を返す |
 
 ## 責務外（他スキルが担当）
 
@@ -49,23 +50,23 @@ allowed-tools:
 |------------|------|
 | unit / functional / integration-internal / integration-external / performance / security の各レベル実行 | 各 `test-run-*` スキル |
 | `test-results.yaml` への書き込み・latest 更新 | `orchestrator-test`（`results_manager.py` 経由） |
-| **UAT の最終受入判断（顧客・業務担当者のサインオフ）** | 人間（本スキルは検証支援のみ。`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 6 章免責） |
+| **UAT の最終受入判断（顧客・業務担当者のサインオフ）** | 人間（本スキルは検証支援のみ。`${PACKAGE_DIR}/references/test-levels.md` 6 章免責） |
 | 報告書（Excel / Markdown）の生成 | `test-report` |
 | ケース設計・test-cases.yaml の生成・承認 | `test-design` / `test-review` |
-| MCP ゲート・人間承認ゲートの判定 | `orchestrator-test`（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md`） |
+| MCP ゲート・人間承認ゲートの判定 | `orchestrator-test`（`${PACKAGE_DIR}/references/execution-policy.md`） |
 
 ## トリガー条件
 
-- `orchestrator-test` の run フェーズから Skill ツール経由で system / uat レベルの実行を委譲された場合
+- `orchestrator-test` の run フェーズからスキル呼び出し機能経由で system / uat レベルの実行を委譲された場合
 - 「システムテストを実行して」「業務シナリオを通しで検証して」「受入観点でシナリオを流して」と指示された場合（単独起動時は実行モード判定を参照）
 
 ## 前提
 
-- Playwright MCP が現セッションでロード済み（MCP ゲートはオーケストレータが通過済み。本スキルは初回ブラウザ操作前に未ロードを検出したら偽装せず skipped で返却する）
+- run 開始前にオーケストレータが本人の実行許可を確認し、Playwright MCP のゲートを通過済みであること。
 - 入力として `target-slug` / `run_id` / 対象ケースリスト / 対象アプリ情報（URL 等）を受領していること
 - 対象アプリ情報（URL 等）は、test-environment（Phase 1.7）が生成する environment.yaml の `endpoints[]` 由来の base URL（テスト用派生環境）として受領する場合がある（受領形・実行手順は不変。出所の注記のみ）
-- 対象は**テスト環境**であること（本番実行は既定で禁止。`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 環境安全）
-- 共通参照は `${CLAUDE_PLUGIN_ROOT}/references/common-references.md` に集約（本スキルは実行時セクション 3.3 を参照）
+- 対象は**テスト環境**であること（本番実行は既定で禁止。`${PACKAGE_DIR}/references/execution-policy.md` 環境安全）
+- 共通参照は `${PACKAGE_DIR}/references/common-references.md` に集約（本スキルは実行時セクション 3.3 を参照）
 
 ## 実行モード判定
 
@@ -81,8 +82,8 @@ allowed-tools:
 | `system` | システムシナリオ | 業務フローの完遂・複数機能/画面を跨ぐデータ整合 |
 | `uat` | 受入観点シナリオ | 上記に加え、業務担当者目線の導線・エラーメッセージ妥当性・業務データでの成立性（`references/scenario-execution.md` の UAT 観点チェックリスト） |
 
-- `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し結果を `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従う）。非対話時は skipped + reason 記録（`execution-policy.md` 9 章。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
-- `automation: playwright-test` のケース: fixtures.yaml（認証・シードフィクスチャ）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に `npx playwright test`（Bash 実行）で system / uat シナリオを再現可能に実走し、pass / fail と JUnit / レポートをエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は skipped + reason（手順は `${CLAUDE_SKILL_DIR}/references/scenario-execution.md` 7 章）。既存の MCP・manual-assist 経路は不変
+- `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し結果を `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${PACKAGE_DIR}/references/manual-execution.md` に従う）。非対話時は skipped + reason 記録（`execution-policy.md` 9 章。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
+- `automation: playwright-test` のケース: fixtures.yaml（認証・シードフィクスチャ）と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に `npx playwright test`（Bash 実行）で system / uat シナリオを再現可能に実走し、pass / fail と JUnit / レポートをエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は skipped + reason（手順は `${SKILL_DIR}/references/scenario-execution.md` 7 章）。既存の MCP・manual-assist 経路は不変
 
 ## 実行フロー
 
@@ -105,19 +106,19 @@ flowchart TD
     E --> C
     L --> C
     M --> C
-    C -->|全ケース処理済 or 中断| N[scope 全件の結果 JSON を組み立て返却]
+    C -->|全ケース処理済 or 中断| N[結果 JSON と探索開始前の中止情報を返却]
 ```
 
-- エビデンス取得・移送の手順（raw 出力先からの move）は `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 5 章、収集タイミングは `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 7 章に従う
-- シナリオ途中 fail 時の後続ステップ・依存ケースの扱いは `${CLAUDE_SKILL_DIR}/references/scenario-execution.md` を参照
+- エビデンス取得・移送の手順（raw 出力先からの move）は `${PACKAGE_DIR}/references/data-locations.md` 5 章、収集タイミングは `${PACKAGE_DIR}/references/execution-policy.md` 7 章に従う
+- シナリオ途中 fail 時の後続ステップ・依存ケースの扱いは `${SKILL_DIR}/references/scenario-execution.md` を参照
 - ケースタイムアウト（既定 120 秒）超過は当該ケースを blocked + reason（到達ステップ含む）で記録し次ケースへ進む
-- `automation: playwright-test` のケースは fixtures.yaml（認証・シードフィクスチャ）+ SUT テストコードを前提に `npx playwright test` で system / uat シナリオを実走する（手順・エビデンス化・SKIPPED 判定は `${CLAUDE_SKILL_DIR}/references/scenario-execution.md` 7 章）。既存 MCP・manual-assist 経路と併存し置き換えない
+- `automation: playwright-test` のケースは fixtures.yaml（認証・シードフィクスチャ）+ SUT テストコードを前提に `npx playwright test` で system / uat シナリオを実走する（手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/scenario-execution.md` 7 章）。既存 MCP・manual-assist 経路と併存し置き換えない
 
 ## 検証（チェックリスト）
 
-中間結果 JSON をオーケストレータへ返却する前に、`${CLAUDE_SKILL_DIR}/references/scenario-execution.md` の達成チェックリストを通過すること。要点:
+中間結果 JSON をオーケストレータへ返却する前に、`${SKILL_DIR}/references/scenario-execution.md` の達成チェックリストを通過すること。要点:
 
-- scope の全ケースについて 1 エントリを返している（中断時も未到達ケースを blocked / skipped + reason で返す）
+- scope の各ケースについて 1 エントリを返す（中断で未到達なら blocked / skipped + reason）。探索開始時の「中止」だけは結果を作らず、該当 ID と選択をオーケストレータに伝える
 - 各ケースの `actual` にシナリオ完遂状況（到達ステップ）を記録している
 - fail ケースに defect 3 点セット（`reproduction_steps` / `test_data` / `evidence`）を収集している
 - uat ケースの fail はユーザー影響（業務担当者への影響）を `actual` / defect に明記している
@@ -126,7 +127,7 @@ flowchart TD
 
 ## 引き渡し（中間結果 JSON 返却）
 
-最終応答に、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 4 章の中間結果返却フォーマット（`skill` / `run_id` / `results[]`）に準拠した JSON を 1 つのコードブロックで含めて返す。スキーマ SSOT は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md`。
+最終応答に、`${PACKAGE_DIR}/references/execution-policy.md` 4 章の中間結果返却フォーマット（`skill` / `run_id` / `results[]`）に準拠した JSON を 1 つのコードブロックで含めて返す。スキーマ SSOT は `${PACKAGE_DIR}/references/yaml-schema-results.md`。
 
 本スキル固有の埋め方（フォーマット自体は複製しない）:
 
@@ -138,8 +139,8 @@ flowchart TD
 
 ## 重要な制約
 
-- `test-results.yaml` への書き込み・Edit / Write を行わない（返却のみ。書き込みはオーケストレータの責務）
-- Playwright MCP 未ロードを検出した場合、利用可を装って続行せず skipped + reason で返却する（`execution-policy.md` 条件付き動的検証）
+- `test-results.yaml` への書き込み・編集・書き込みを行わない（返却のみ。書き込みはオーケストレータの責務）
+- run 中に Playwright MCP を喪失した場合は、MCP が必要な未実行ケースを skipped + reason で返す。手動ケースは `manual-execution.md` 5・7 章に従う。
 - **UAT の pass をもって「受入完了」と結論しない**。最終受入判断は人間の責務（`test-levels.md` 6 章）
 - エビデンスはステップ実行直後に `evidence/{run_id}/{case_id}/` へ move する（`data-locations.md` 5 章）
 - 実行スキルは逐次起動が前提。ブラウザセッションを共有するため他実行スキルと並列起動しない（`execution-policy.md` 3 章）
@@ -148,8 +149,8 @@ flowchart TD
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/common-references.md` | worker スキル共通参照の集約インデックス |
-| `${CLAUDE_SKILL_DIR}/references/scenario-execution.md` | シナリオ実行手順・途中 fail 時の後続判断・UAT 観点チェックリスト・達成チェックリスト・playwright-test 実走経路（本スキル固有） |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証・シードフィクスチャ）の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
+| `${PACKAGE_DIR}/references/common-references.md` | worker スキル共通参照の集約インデックス |
+| `${SKILL_DIR}/references/scenario-execution.md` | シナリオ実行手順・途中 fail 時の後続判断・UAT 観点チェックリスト・達成チェックリスト・playwright-test 実走経路（本スキル固有） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml（認証・シードフィクスチャ）の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
 
-> **正本ツールリストとの同期（同期義務）**: frontmatter の allowed-tools に列挙した `mcp__playwright__browser_*` ツールは、`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 5 章（正本ツールリスト）から同期している。正本リストの改訂時は本スキルの frontmatter へ必ず反映すること。Playwright MCP が `playwright` 以外の名前で登録されている場合のプレフィクス読み替えは同 2 章に従う。
+> **正本ツールリストとの同期（同期義務）**: frontmatter の allowed-tools に列挙した `mcp__playwright__browser_*` ツールは、`${PACKAGE_DIR}/references/playwright-mcp.md` 5 章（正本ツールリスト）から同期している。正本リストの改訂時は本スキルの frontmatter へ必ず反映すること。Playwright MCP が `playwright` 以外の名前で登録されている場合のプレフィクス読み替えは同 2 章に従う。

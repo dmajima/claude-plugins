@@ -1,11 +1,10 @@
 ---
 name: test-run-performance
-description: 性能テスト（TC-PERF）を Playwright タイミング計測で実行するスキル。応答時間を既定 3 回計測し中央値を閾値比較で pass/fail 判定。k6 等の負荷ツール検出時のみ多重負荷を条件付き実行、なければ skipped。deep-test の test の run から performance 実行委譲や「性能テストを実行して」「応答時間を計測して閾値判定して」で起動。入力不足なら非実行。Use when running perf tests. SKIP when non-perf levels (other test-run-*).
+description: "性能テスト（TC-PERF）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「性能テストを実行」「性能試験を実施」「性能のケースを実行して」で使う。Use when running performance test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
 allowed-tools:
   - Read
   - Grep
   - Glob
-  - Bash
   # Playwright MCP ツール（playwright-mcp.md 正本ツールリストから同期。改訂時は本 frontmatter を再同期する）
   - mcp__playwright__browser_navigate
   - mcp__playwright__browser_navigate_back
@@ -27,6 +26,8 @@ allowed-tools:
   - mcp__playwright__browser_close
 ---
 
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
+
 # test-run-performance スキル
 
 性能テスト（`performance` / TC-PERF）のケースを、Playwright のタイミング計測で実行する実行スキル。
@@ -37,9 +38,9 @@ allowed-tools:
 | 責務 | 内容 |
 |------|------|
 | 応答時間計測 | scope の performance レベルのケースについて、対象操作の**単一セッション応答時間**を計測する（`browser_navigate` の所要時間 + `browser_evaluate` による Navigation Timing API / Performance API メトリクス: TTFB・DOMContentLoaded・load・LCP 等） |
-| 複数回計測・中央値採用 | 同一計測を**既定 3 回**繰り返し、**中央値**を実測値として採用する（`${CLAUDE_SKILL_DIR}/references/performance-execution.md`） |
+| 複数回計測・中央値採用 | 同一計測を**既定 3 回**繰り返し、**中央値**を実測値として採用する（`${SKILL_DIR}/references/performance-execution.md`） |
 | 閾値判定 | ケースの expected が持つ閾値（例: 3 秒以内）と実測値を比較し pass / fail を判定する |
-| 実測値・defect 記録 | 実測値・閾値を status を問わず results[] 直下の `extras.measured_value` / `extras.threshold` に記録し（fail 時の defect.extras 併記は従来互換）、fail 時は severity を `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.1（閾値超過率バンド）で判定する |
+| 実測値・defect 記録 | 実測値・閾値を status を問わず results[] 直下の `extras.measured_value` / `extras.threshold` に記録し（fail 時の defect.extras 併記は従来互換）、fail 時は severity を `${PACKAGE_DIR}/references/severity-policy.md` 4.1（閾値超過率バンド）で判定する |
 | 条件付き多重負荷 | 多重負荷は k6 / ab / Locust 等を Bash で検出した場合のみ実行し、未検出なら該当ケースを `skipped` + reason で返す（偽装しない） |
 | エビデンス収集 | 計測値の生データ（JSON）・スクリーンショットをエビデンスとして収集・移送する |
 
@@ -49,24 +50,24 @@ allowed-tools:
 |------------|------|
 | unit / functional / integration / system / uat / security の各レベル実行 | 各 `test-run-*` スキル |
 | `test-results.yaml` への書き込み・latest 更新 | `orchestrator-test`（`results_manager.py` 経由） |
-| **専用負荷試験（キャパシティプランニング・ソーク・スパイク等）の代替** | 対象外。本スキルは実施しない（`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 7 章。報告書に免責記載） |
+| **専用負荷試験（キャパシティプランニング・ソーク・スパイク等）の代替** | 対象外。本スキルは実施しない（`${PACKAGE_DIR}/references/test-levels.md` 7 章。報告書に免責記載） |
 | 報告書の生成 | `test-report` |
 | ケース設計・閾値の定義 | `test-design` / `test-review` |
-| MCP ゲート・人間承認ゲートの判定 | `orchestrator-test`（`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md`） |
+| MCP ゲート・人間承認ゲートの判定 | `orchestrator-test`（`${PACKAGE_DIR}/references/execution-policy.md`） |
 
 ## トリガー条件
 
-- `orchestrator-test` の run フェーズから Skill ツール経由で performance レベルの実行を委譲された場合
+- `orchestrator-test` の run フェーズからスキル呼び出し機能経由で performance レベルの実行を委譲された場合
 - 「性能テストを実行して」「応答時間を計測して閾値判定して」と指示された場合（単独起動時は実行モード判定を参照）
 
 ## 前提
 
-- Playwright MCP が現セッションでロード済み（MCP ゲートはオーケストレータが通過済み。未ロード検出時は偽装せず skipped で返却する）
+- run 開始前にオーケストレータが本人の実行許可を確認し、Playwright MCP のゲートを通過済みであること。
 - 入力として `target-slug` / `run_id` / 対象ケースリスト / 対象アプリ情報（URL 等）を受領していること
 - 対象アプリ情報（URL 等）は、test-environment（Phase 1.7）が生成する environment.yaml の `endpoints[]` 由来の base URL（テスト用派生環境）として受領する場合がある（受領形・実行手順は不変。出所の注記のみ）
-- 各 performance ケースの expected / `data` に計測対象と閾値が定義されていること（`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 4.7 入口基準）
+- 各 performance ケースの expected / `data` に計測対象と閾値が定義されていること（`${PACKAGE_DIR}/references/test-levels.md` 4.7 入口基準）
 - 対象機能が機能レベルで安定動作していること（計測条件は preconditions で宣言済み）
-- 共通参照は `${CLAUDE_PLUGIN_ROOT}/references/common-references.md` に集約（本スキルは実行時セクション 3.3 を参照）
+- 共通参照は `${PACKAGE_DIR}/references/common-references.md` に集約（本スキルは実行時セクション 3.3 を参照）
 
 ## 実行モード判定
 
@@ -82,7 +83,7 @@ allowed-tools:
 | 単一セッション応答時間（第一線） | 常時実行 | — |
 | 多重同時負荷・スループット（条件付き） | k6 / ab / Locust 等の外部負荷ツールを Bash で検出した場合のみ | 該当ケースを `skipped` + reason（負荷ツール未検出）。単一セッション計測は実施する |
 
-- `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し結果を `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従う）。非対話時は skipped + reason 記録（`execution-policy.md` 9 章。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
+- `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し結果を `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${PACKAGE_DIR}/references/manual-execution.md` に従う）。非対話時は skipped + reason 記録（`execution-policy.md` 9 章。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
 
 ## 実行フロー
 
@@ -104,23 +105,23 @@ flowchart TD
     J --> B
     L --> B
     M --> B
-    B -->|全ケース処理済| N[scope 全件の結果 JSON を組み立て返却]
+    B -->|全ケース処理済| N[結果 JSON と探索開始前の中止情報を返却]
 ```
 
-- メトリクス取得コード（`browser_evaluate` で実行する JavaScript）・複数回計測と中央値の算出・負荷ツール検出コマンド・閾値判定は `${CLAUDE_SKILL_DIR}/references/performance-execution.md` を参照
+- メトリクス取得コード（`browser_evaluate` で実行する JavaScript）・複数回計測と中央値の算出・負荷ツール検出コマンド・閾値判定は `${SKILL_DIR}/references/performance-execution.md` を参照
 - ケースタイムアウト（既定 120 秒）超過・応答不能は当該ケースを blocked + reason で記録し次ケースへ進む（応答不能を性能 fail とするか blocked とするかの判断は performance-execution.md 参照）
 
 ## 検証（チェックリスト）
 
-中間結果 JSON を返却する前に、`${CLAUDE_SKILL_DIR}/references/performance-execution.md` の達成チェックリスト（計測方法・中央値・閾値判定・`extras.measured_value` / `extras.threshold` 記録・fail 時 severity・計測生データのエビデンス化）を通過すること。捏造対策の要点:
+中間結果 JSON を返却する前に、`${SKILL_DIR}/references/performance-execution.md` の達成チェックリスト（計測方法・中央値・閾値判定・`extras.measured_value` / `extras.threshold` 記録・fail 時 severity・計測生データのエビデンス化）を通過すること。捏造対策の要点:
 
 - 負荷ツール未検出時に多重負荷ケースを `skipped` + reason で返し、「多重負荷・スループット計測は専用負荷試験の代替ではない」旨と整合している
-- scope の全ケースについて 1 エントリを返している
+- scope 内の各ケースに 1 エントリを返している。探索開始時に本人が「中止」を選んだ場合だけ結果を作らず、対象 ID と選択をオーケストレータへ伝える（`manual-execution.md` 3 章）
 - `test-results.yaml` を直接編集していない（返却のみ）
 
 ## 引き渡し（中間結果 JSON 返却）
 
-最終応答に、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 4 章の中間結果返却フォーマットに準拠した JSON を 1 つのコードブロックで含めて返す。スキーマ SSOT は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md`。
+最終応答に、`${PACKAGE_DIR}/references/execution-policy.md` 4 章の中間結果返却フォーマットに準拠した JSON を 1 つのコードブロックで含めて返す。スキーマ SSOT は `${PACKAGE_DIR}/references/yaml-schema-results.md`。
 
 本スキル固有の埋め方（フォーマット自体は複製しない）:
 
@@ -134,9 +135,9 @@ flowchart TD
 
 ## 重要な制約
 
-- `test-results.yaml` への書き込み・Edit / Write を行わない（返却のみ）
+- `test-results.yaml` への書き込み・編集・書き込みを行わない（返却のみ）
 - **多重負荷・スループット計測は専用負荷試験（キャパシティプランニング・ソーク・スパイク）の代替ではない**（`test-levels.md` 7 章）。負荷ツール未検出時に多重負荷を「実施済み」と扱わない
-- Playwright MCP 未ロード検出時は偽装せず skipped + reason で返却する（`execution-policy.md` 条件付き動的検証）
+- run 中に Playwright MCP を喪失した場合は、MCP が必要な未実行ケースを skipped + reason で返す。手動ケースは `manual-execution.md` 5・7 章に従う。
 - 実行環境の負荷変動により計測がぶれるため、複数回計測（既定 3 回）と中央値採用を省略しない
 - エビデンス（計測値生データ・スクリーンショット）はステップ直後に `evidence/{run_id}/{case_id}/` へ move する（`data-locations.md` 5 章）
 - 実行スキルは逐次起動が前提。他実行スキルと並列起動しない（`execution-policy.md` 3 章）
@@ -145,7 +146,7 @@ flowchart TD
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/common-references.md` | worker スキル共通参照の集約インデックス |
-| `${CLAUDE_SKILL_DIR}/references/performance-execution.md` | 計測手順・メトリクス取得コード例・複数回計測と中央値・負荷ツール検出・閾値判定・達成チェックリスト（本スキル固有） |
+| `${PACKAGE_DIR}/references/common-references.md` | worker スキル共通参照の集約インデックス |
+| `${SKILL_DIR}/references/performance-execution.md` | 計測手順・メトリクス取得コード例・複数回計測と中央値・負荷ツール検出・閾値判定・達成チェックリスト（本スキル固有） |
 
-> **正本ツールリストとの同期（同期義務）**: frontmatter の `mcp__playwright__browser_*` は正本リスト（`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 5 章）の改訂時に必ず frontmatter へ反映する。`playwright` 以外の登録名でのプレフィクス読み替えは同 2 章に従う。
+> **正本ツールリストとの同期（同期義務）**: frontmatter の `mcp__playwright__browser_*` は正本リスト（`${PACKAGE_DIR}/references/playwright-mcp.md` 5 章）の改訂時に必ず frontmatter へ反映する。`playwright` 以外の登録名でのプレフィクス読み替えは同 2 章に従う。

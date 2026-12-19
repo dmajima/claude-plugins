@@ -1,21 +1,24 @@
 ---
 name: transcript-converter
-description: |
-  汎用の文字起こしテキスト・ファイル（VTT / SRT / プレーンテキスト / Teams エクスポート等）を、本プラグイン共通の標準構造（transcript.txt + metadata.json）に変換するスキル。
+description: "会議の字幕や文字起こしファイルを整形し、議事録作成で参照できる発話テキストに変換する。「文字起こしを整形」「VTTを変換」「字幕から発話テキストを作成」で使う。Use when converting transcripts or subtitle files for minutes. SKIP when writing the minutes themselves (minutes-composer)."
 trigger:
-  - '文字起こしテキストが直接貼り付けられた場合'
-  - 'VTT / SRT / テキストファイルのパスが提示された場合'
-  - 'この文字起こしから議事録を作って 等の依頼で、ailead リンクではない場合'
-  - 'Teams の文字起こしコピーペーストが提供された場合'
+  - '貼り付けた文字起こしの整形依頼'
+  - 'VTT / SRT / テキストファイルを発話テキストへ変換する依頼'
+  - '議事録の通し手順から文字起こしの整形を依頼された場合'
+  - 'Teams からコピーした文字起こしの整形依頼'
 ---
 
 # Transcript Converter
 
 汎用の文字起こしテキスト・ファイルを本プラグイン共通の標準構造に変換するスキル。
 
+## 作業と再開
+
+[共通手順](../../references/work.md)で対象と Git 境界を確認する。指定された `.agent/.local/work/` の同じタスクと `progress.md` を使い、実行許可は引き継がない。
+
 ## 責務
 
-- 多様な形式の文字起こしデータを読み取り、connector:ailead と同一の出力形式に正規化する
+- 多様な形式の文字起こしデータを読み取り、connector:ailead と共通の文字起こし・メタデータ形式に正規化する
 - 入力形式を自動判定し、発話者・タイムスタンプ・テキストを抽出して標準形式に変換する
 - セッション作業領域の `workspace/` に transcript.txt と metadata.json を出力する
 
@@ -34,7 +37,7 @@ trigger:
 ## 前提
 
 - データソースごとに minutes-composer を分岐させず、統一された中間形式を経由して処理する設計
-- connector:ailead と同一の出力形式にすることで、下流スキル（minutes-composer / minutes-reviewer）がソースに依存しない
+- connector:ailead と共通の文字起こし・メタデータ形式にすることで、下流スキル（minutes-composer / minutes-reviewer）がソースに依存しない
 
 ## 重要な制約
 
@@ -51,7 +54,7 @@ trigger:
 ## 概要
 
 多様な形式の文字起こしデータ（VTT / SRT / プレーンテキスト / Teams コピペ等）を読み取り、
-`connector:ailead` と同一の出力形式（`transcript.txt` + `metadata.json`）に正規化する。
+`connector:ailead` と共通の2ファイル形式（`transcript.txt` + `metadata.json`）に正規化する。
 これにより `minutes-composer` と `minutes-reviewer` がデータソースに依存せず動作できる。
 
 ## 対応入力形式
@@ -61,15 +64,17 @@ WebVTT / SRT / Teams コピペ / ailead 形式 / プレーンテキスト（フ�
 
 ## 出力形式
 
-connector:ailead と同一の標準構造（`workspace/transcript.txt` + `workspace/metadata.json`）で出力する。
+connector:ailead と共通の2ファイル構成（`workspace/transcript.txt` + `workspace/metadata.json`）で出力する。単独変換も UTF-8・LF で保存し、文字起こしの保存バイト列の SHA-256 を `metadata.json` の `transcriptSHA256` に残す。既存の2点を上書きしない。
 
 ## 実行フロー
+
+ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../references/local-minutes.md)に従う。以下の個別処理は共通経路の代替には使わない。
 
 1. 入力の種別を判定する（ファイルパス or 直接テキスト）
 2. ファイルの場合は読み込む。テキストの場合は `inputs/` に保存する
 3. 形式を自動判定する（VTT / SRT / Teams コピペ / プレーンテキスト）
 4. 形式に応じたパーサーで発話者・タイムスタンプ・テキストを抽出する
-5. 標準形式（`transcript.txt` + `metadata.json`）に変換して `workspace/` に出力する
+5. 空白だけの入力や発話 0 件は出力前に停止する。字幕では時刻行より前の連番だけを除外し、時刻行より後の数字は発話として残す。標準形式（`transcript.txt` + `metadata.json`）に変換して `workspace/` に出力する
 6. メタデータが不足する場合（会議タイトル・日時等）はユーザーに確認する
 
 詳細: [`references/procedures.md`](references/procedures.md)

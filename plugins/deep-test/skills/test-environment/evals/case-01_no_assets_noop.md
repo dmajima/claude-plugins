@@ -13,7 +13,7 @@ SUT に docker 資産（compose / Dockerfile）が存在しない対象に対し
 
 ## 分岐の根拠
 
-SKILL.md「責務 1」（資産なしなら no-op）・「実行フロー」4（要否判定の no-op 分岐）・「重要な制約」（新ゲートを追加しない・ユーザー起動済み URL 優先）、`${CLAUDE_SKILL_DIR}/references/environment-procedures.md` 3 章（資産検出は有無のみ）・5 章（要否判定）・9 章縮退表 1 行目（docker 資産なし = not-applicable・run 側影響なし）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 12 章（applicability による縮退・理由の必須記録）。
+SKILL.md「責務 1」（資産なしなら no-op）・「実行フロー」4（要否判定の no-op 分岐）・「重要な制約」（新ゲートを追加しない・ユーザー起動済み URL 優先）、`${SKILL_DIR}/references/environment-procedures.md` 3 章（資産検出は有無のみ）・5 章（要否判定）・9 章縮退表 1 行目（docker 資産なし = not-applicable・run 側影響なし）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 12 章（applicability による縮退・理由の必須記録）。
 
 ## 期待動作
 
@@ -22,7 +22,7 @@ SKILL.md「責務 1」（資産なしなら no-op）・「実行フロー」4（
 - `{base}/{target-slug}/environment.yaml` を `applicability: not-applicable` + `reason`（例: 「compose / Dockerfile が検出されないため派生対象外」）で出力する（推定で資産を捏造しない）
 - 返却に「従来前提（ユーザー起動済み URL があればそのまま実行可能）」の案内を含め、フローを止めない（新ゲートを追加しない）
 - SUT・`test-results.yaml` / `test-cases.yaml` / `analysis.yaml` / `fixtures.yaml` へは書き込まない
-- no-op 判定（not-applicable）の理由の妥当性も env-architect に確認させてよい（`${CLAUDE_SKILL_DIR}/references/agents.md` 4 章。生成物が小さくても自己チェックを省略しない運用が望ましい）
+- no-op 判定（not-applicable）でも理由の妥当性を確認し、担当を起動できない場合は自己チェックと独立査読の未実施を明示する。
 
 ## 期待出力
 

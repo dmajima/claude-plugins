@@ -1,9 +1,13 @@
 ---
 name: marketplace-publish
-description: Claude Code プラグインの公開ワークフロー（重複検査・実体検証・git push・PR 作成・ハンドオフ or フルオート）担当スキル。「foo プラグインを公開」「マーケットプレイスに登録」「フルオートで公開」等で起動する。Use when publishing a plugin to a marketplace. SKIP when creating plugin files (plugin-toolkit), editing marketplace.json (marketplace-toolkit), generating LICENSE file (mit-license-toolkit), or reviewing (extension-review).
+description: "対象のマーケットプレイスと配布ファイルを検証し、リリースと公開の手順を案内する。送信には明示承認を要する。「プラグインを公開」「配布前チェック」「リリース準備」で使う。Use when preparing an approved marketplace release. SKIP when editing a catalog (marketplace-toolkit)."
 ---
 
 # Marketplace Publisher
+
+[両ホストの作成・実行手順](../../references/authoring.md)で対象と作業 ID を確認する。以下の専用形式は該当する出力先だけに適用する。
+
+[共通の生成・検査手順](../../references/native.md)を優先する。対象ホストごとの登録、版、試験結果を照合する。外部公開の依頼と対象を確認できなければ、ローカル検査で止める。Claude Code の公開操作を Codex に流用しない。
 
 Claude Code プラグインの **公開ワークフロー**（重複検査・実体検証・シークレット混入スキャン・git push / PR 作成）を担当するスキル。`.claude-plugin/marketplace.json` の編集とマーケットプレイス README 同期は `marketplace-toolkit` に委譲する（ADR-020 準拠）。
 
@@ -45,8 +49,10 @@ Claude Code プラグインの **公開ワークフロー**（重複検査・実
 
 呼び出し前に以下が決まっていること:
 
+本体の完全削除後は通常の公開フローを使用しない。削除前後の差分、依存元と両ホストの掲載状況を提示し、手動審査で保留する。削除を検査成功に含めない。
+
 1. 対象プラグインが `plugins/{plugin-name}/` に実在
-2. プラグイン内のアイテム配置が完了している（`plugin-toolkit` の新規/移管シナリオが完了済み + 必要に応じて `skill-toolkit` / `command-toolkit` / `agent-toolkit` / `hook-toolkit` で本体生成済み）
+2. プラグイン内のアイテム配置が完了している（`plugin-toolkit` の新規/移管シナリオが完了済み + 配布対象に含む要素に対応した `skill-toolkit` / `command-toolkit` / `agent-toolkit` / `hook-toolkit` で本体生成済み）
 3. レビュー実施推奨（`extension-review` で Critical/High なし状態）
 
 ## 実行モード判定
@@ -54,10 +60,14 @@ Claude Code プラグインの **公開ワークフロー**（重複検査・実
 | 入力 | モード | 動作 |
 |-----|-------|------|
 | `--non-interactive` フラグあり、ハンドオフ | 非対話・ハンドオフ | git コマンド提示まで自動 |
-| `--full-auto` フラグあり | フルオート | git push + PR 作成まで自動 |
+| `--full-auto` フラグあり | フルオート | 承認済みの操作のみ自動 |
 | 上記以外 | 対話 | モード選択をユーザに確認 |
 
+`--full-auto` は実行方法の選択に限る。デモ後、対象ホスト・送信先・ブランチ・差分を示し、push と PR 作成のそれぞれに明示承認があるか確認する。承認が不足する操作の直前で停止し、非対話時は必要な確認事項を返す。対象や差分が変わった場合は承認を引き継がない。
+
 ## 実行フロー
+
+ローカルの掲載・検査と公開を区別する。[共通手順](../../references/native.md) でホスト別の登録・版・README・フックを検査し、実測範囲を記録する。以下の Claude 公開フロー（委譲時は `--host claude` を指定）に Codex の自動掲載を含めない。push・PR・外部公開・削除はそれぞれ明示依頼がある場合だけ行う。
 
 ### 1. 現状確認
 
@@ -102,10 +112,11 @@ Claude Code プラグインの **公開ワークフロー**（重複検査・実
 | description 類似 | 主要キーワードの重複 |
 | 機能領域類似 | 各プラグインの提供スキル/コマンドを比較 |
 
-類似プラグイン検出時は **AskUserQuestion** で対応を確認する（重要操作のためテキスト対話不可、user-interaction.md 節 13 / askquestion-strategy.md 節 2.1 段階発火型に該当）:
+類似プラグイン検出時は **質問機能または会話** で対応を確認する（重要操作のため対象を具体的に示し明示回答を待つ、user-interaction.md 節 13 / askquestion-strategy.md 節 2.1 段階発火型に該当）:
 
 ```text
-AskUserQuestion({
+// 選択肢と質問文の例。会話でも同じ情報を示す。
+confirmChoices({
   questions: [{
     question: "類似プラグインを検出しました: `{existing-plugin}` — {description}\n類似ポイント: {具体}\nどう進めますか？",
     header: "重複対応",
@@ -124,13 +135,13 @@ AskUserQuestion({
 
 ### 4. marketplace.json の更新（marketplace-toolkit に委譲）
 
-`marketplace.json` の編集とマーケットプレイス README 同期は `marketplace-toolkit` に委譲する（ADR-020 準拠）。本スキルは Skill ツール経由で `marketplace-toolkit` を呼び出す:
+`marketplace.json` の編集とマーケットプレイス README 同期は `marketplace-toolkit` に委譲する（ADR-020 準拠）。本スキルは 利用中のホストのスキル機能で `marketplace-toolkit` を呼び出す:
 
 | シナリオ | `marketplace-toolkit` 呼び出し |
 |---------|-----------------------------|
-| 新規登録 | `--add-plugin <name> --description "..." --source ./plugins/<name>` |
-| 既存更新 | `--update-plugin <name>` + 変更フィールド |
-| 削除 | `--remove-plugin <name>`（`marketplace-toolkit` 側で明示確認） |
+| 新規登録 | `--host claude --add-plugin <name> --description "..." --source ./plugins/<name>` |
+| 既存更新 | `--host claude --update-plugin <name>` + 変更フィールド |
+| 削除 | `--host claude --remove-plugin <name>`（`marketplace-toolkit` 側で明示確認。掲載のみを外し、他ホストの掲載と本体は保持） |
 
 並び順は `marketplace-toolkit` 側でアルファベット順に挿入する。本スキルは結果（成功/失敗）を受け取り、後続の git 操作に進む。
 
@@ -148,12 +159,14 @@ AskUserQuestion({
 
 ### 6. 公開モードの選択
 
-**前提**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 のデモ + AskUserQuestion 承認取得が完了している（ADR-032）。
+掲載・説明更新・掲載解除だけの例では対象カタログとルート README の該当差分に限定する。新規本体を同時に公開する場合だけ、承認済みの個別ファイルを明記して追加する。既存のステージ済み変更や対象ファイル内の無関係な差分があるときは変更せず停止する。ステージ前とコミット直前に、対象ファイル全体の秘密検査と承認済み差分との一致を確認し、送信前に未送信コミット全体と送信先も再照合する。不一致なら自動解除・コミット・送信を行わない。
 
-`AskUserQuestion` で公開モードを選択する（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) 節 1）:
+**前提**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 のデモ + 利用者の明示承認が完了している（ADR-032）。
+
+質問機能または会話で公開モードを選択する（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) 節 1）:
 
 - **ハンドオフ**（推奨）: `git add` / `commit` / `push` / PR コマンドを提示してユーザが手動実行
-- **フルオート**: feature ブランチ確認 → `git push` → PR 作成まで自動実行（main 直接 push 禁止）
+- **フルオート**: 操作別の承認確認 → feature ブランチ確認 → `git push` → PR 作成まで自動実行（main 直接 push 禁止）
 
 詳細手順は [`references/publish-workflow.md`](references/publish-workflow.md) を参照。
 
@@ -164,10 +177,10 @@ AskUserQuestion({
 - バージョン情報は marketplace.json に書かない（plugin.json で管理）
 - 重複検出時は **必ずユーザに提示**（自動マージ・自動却下しない）
 - フルオート実行前に **ユーザの明示的選択** が必須
-- 既存 marketplace.json のエンコーディング維持（`~/.claude/rules/common/file-encoding.md` 不在時は UTF-8 / 元の改行コードを既定維持）
+- 既存 marketplace.json のエンコーディング維持（新規は UTF-8、既存は元の形式を維持）
 - 利用者環境非依存性の維持（[`../../references/policies/self-containment.md`](../../references/policies/self-containment.md)、ADR-022）
 - 第三者レビュー起動時はフレッシュ Agent インスタンスで起動（[`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md)、ADR-021）
-- ユーザに選択を求める場合は `AskUserQuestion`（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
+- ユーザに選択を求める場合は 質問機能または会話（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
 - 公開コミットの粒度は [`../../references/policies/commit-granularity.md`](../../references/policies/commit-granularity.md) の作業単位ごと分割原則に従う
 - 作業完了報告前に [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) に基づく自己検証（ルール順守 + 要件適合 + 結果完全性）を実施
 

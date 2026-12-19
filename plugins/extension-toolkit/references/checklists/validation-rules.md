@@ -13,7 +13,7 @@
 | `§` 記号の使用 | Medium | Grep `§` |
 | エンコーディング・改行コード保持 | Critical | バイト列比較 |
 | description 文字数 | Medium | 文字数カウント（[`description-guide.md`](../guides/description-guide.md) 参照） |
-| ディレクトリ構造の許可リスト遵守 | High | `conventions.md` 節 2.1 / 3.1 と照合 |
+| ディレクトリ構造の許可リスト遵守 | High | [構造規約](../policies/conventions-structure.md) 節 2.1 / 3.1 と照合 |
 | 利用者環境非依存性（ADR-022） | High | グローバルルール / グローバルエージェント / 外部ツール前提の棚卸し（[`self-containment.md`](../policies/self-containment.md) 節 5） |
 | レビュー起動はフレッシュインスタンス（ADR-021） | High | スポーンプロンプトに必須引き継ぎ事項が含まれ、引き継ぎ禁止事項が含まれないこと（[`review-freshness.md`](review-freshness.md) 節 2-3） |
 | **md インラインスクリプト不在（ADR-025）** | High | フェンス付きコードブロック（`bash` / `python` / `sh` / `powershell` 等）が 6 行以上、または制御構造を含む 5 行以上を検出すれば違反（[`scripts-policy.md`](../policies/scripts-policy.md) 節 3-4） |
@@ -23,60 +23,24 @@
 
 ### 1.1 ディレクトリ構造の許可リスト機械チェック（厳格対象のみ）
 
-[`conventions-structure.md`](../policies/conventions-structure.md) の許可リストを正典として、**厳格運用 2 階層** に対して機械チェックする。`references/` 直下と `scripts/` 直下は推奨例のため対象外（人間レビューで確認）。
+[`conventions-structure.md`](../policies/conventions-structure.md) の許可リストを正典として、**厳格運用 2 階層** に対して機械チェックする。`references/` 直下と `references/scripts/` 直下は推奨例とし、後者の禁止項目だけ機械検査する。
 
 | 階層 | 厳格度 | 許可リスト | 違反時の重大度 |
 |-----|-------|----------|------------|
-| プラグイン直下 | **厳格** | `.claude-plugin/` `README.md` `LICENSE` `commands/` `skills/` `agents/` `hooks/` `mcp/` `references/` | High |
-| スキル直下 | **厳格** | `SKILL.md` `README.md` `references/` `agents/` `evals/` | High |
+| プラグイン直下 | **厳格** | `.claude-plugin/` `.codex-plugin/` `adapters/` `README.md` `LICENSE` `commands/` `skills/` `agents/` `hooks/` `mcp/` `references/` `assets/` `evals/`（複数スキルの横断評価） | High |
+| スキル直下 | **厳格** | `SKILL.md` `README.md` `references/` `agents/` `evals/` `assets/` | High |
 | `references/` 直下 | 推奨例 | （機械チェックなし、人間レビュー）。`scripts/` 配下は推奨業務単位サブフォルダ（[`conventions-structure.md`](../policies/conventions-structure.md) 節 5）| - |
 | `references/scripts/` 直下 | 推奨例 + 一部禁止 | 禁止項目（`knowledge/` `lib/` `bin/`、拡張子別サブフォルダ）のみ機械検出 | Medium |
 | トップレベル `scripts/` 直下（プラグイン/スキル両方） | **厳格・存在禁止** | 配置自体が ADR-025 違反 | High |
 
 許可リスト外のエントリ（厳格 2 階層）を検出した場合は High 指摘とし、ADR で例外として明示されているか確認する。明示されていなければ修正必須。
 
-#### Bash でのチェック例
+#### 構造チェック
 
-以下の例は **テンプレート** であり、`{plugin-name}` を実プラグイン名（例: `dev-toolkit`）に置換してから実行する必要がある。
-そのまま実行するとリテラル文字列 `{plugin-name}` として glob 展開されず、空ループになる点に注意。
+[配置検査](../scripts/native/layout.mjs) に対象のプラグインディレクトリを渡す。隠し要素、明示アダプター、横断評価も含む。
 
 ```bash
-# プラグイン名を変数化（{plugin-name} を実値に置換）
-PLUGIN_NAME="dev-toolkit"   # ← 実値に置換
-
-# プラグイン直下に許可されないディレクトリ・ファイルがあるか
-ALLOWED_PLUGIN_ROOT=".claude-plugin commands skills agents hooks mcp references assets README.md LICENSE"
-for entry in plugins/"$PLUGIN_NAME"/*; do
-  name=$(basename "$entry")
-  if ! echo "$ALLOWED_PLUGIN_ROOT" | grep -qw "$name"; then
-    echo "[High] Disallowed entry at plugin root: $entry"
-  fi
-done
-
-# スキル直下に許可されないエントリがあるか（scripts/ は ADR-025 で禁止、assets/ は ADR-030 で許可）
-ALLOWED_SKILL_ROOT="SKILL.md README.md references agents evals assets"
-for skill_dir in plugins/"$PLUGIN_NAME"/skills/*/; do
-  for entry in "$skill_dir"*; do
-    name=$(basename "$entry")
-    if ! echo "$ALLOWED_SKILL_ROOT" | grep -qw "$name"; then
-      echo "[High] Disallowed entry at skill root: $entry"
-    fi
-  done
-done
-
-# トップレベル scripts/ の存在チェック（ADR-025: references/scripts/ に集約）
-[ -d "plugins/$PLUGIN_NAME/scripts" ] && \
-  echo "[High] ADR-025 違反: トップレベル scripts/ が存在します（references/scripts/ に移行してください）"
-find plugins/"$PLUGIN_NAME"/skills/*/scripts -maxdepth 0 -type d 2>/dev/null \
-  | while read d; do echo "[High] ADR-025 違反: $d は references/scripts/ に移行してください"; done
-
-# references/scripts/ 配下の禁止命名チェック
-for forbidden in knowledge lib bin py sh; do
-  find plugins/"$PLUGIN_NAME"/skills/*/references/scripts -maxdepth 1 -type d -name "$forbidden" 2>/dev/null \
-    | while read d; do echo "[Medium] Forbidden subfolder name: $d"; done
-  find plugins/"$PLUGIN_NAME"/references/scripts -maxdepth 1 -type d -name "$forbidden" 2>/dev/null \
-    | while read d; do echo "[Medium] Forbidden subfolder name: $d"; done
-done
+node "$TOOLKIT/references/scripts/native/layout.mjs" "$TARGET"
 ```
 
 ## 2. 種別別検証項目
@@ -89,8 +53,8 @@ done
 | frontmatter `name` がディレクトリ名と一致 | High | パス比較 |
 | 必須セクション存在（責務 / 責務外 / トリガー条件 / 前提 / 実行モード判定 / 実行フロー / 重要な制約 / 参照） | High | パターン検索 |
 | `scripts/` 命名（`knowledge/` 不可） | Medium | パス確認 |
-| Python 利用時の依存はプラグイン直下 `scripts/setup/requirements.txt` に統合（ADR-024） | High | ファイル存在確認 + スキル独自 requirements.txt 不在 |
-| スキル直下 `scripts/setup/setup_venv.sh` 等の venv 関連スクリプト不在（ADR-024） | High | パターン不在確認（プラグイン直下に集約済） |
+| Python 利用時の依存はプラグイン直下 `references/scripts/setup/requirements.txt` に統合（ADR-024） | High | ファイル存在確認 + スキル独自 requirements.txt 不在 |
+| スキル直下 `references/scripts/setup/setup_venv.sh` 等の venv 関連スクリプト不在（ADR-024） | High | パターン不在確認（プラグイン直下に集約済） |
 | md インライン実行スクリプト不在（ADR-025） | High | コードブロック行数 + 制御構造検出（[`scripts-policy.md`](../policies/scripts-policy.md)） |
 | `agents/` 削除痕跡なし（更新時） | High | git diff |
 | 動作分岐がある場合 `evals/` 存在 | High | ディレクトリ存在確認 |
@@ -101,6 +65,7 @@ done
 | 項目 | 重大度 | 確認方法 |
 |-----|-------|---------|
 | `plugin.json` の `name` がディレクトリ名と一致 | High | パス比較 |
+| ホスト別の依存宣言 | High | [依存の判断基準](../policies/dependencies-policy.md) に従い、Claude の必須依存と任意参照を分ける。Codex のマニフェストに Claude の依存宣言・許可を転記しない |
 | `README.md` 存在 | High | ファイル存在確認 |
 | **`LICENSE` 存在（ADR-029）** | Critical | ファイル存在確認（`plugins/{name}/LICENSE`） |
 | **`LICENSE` 本文が MIT 標準文と一致（ADR-029）** | Critical | [`license-policy.md`](../policies/license-policy.md) 節 2.2 と本文比較（copyright 行除く） |
@@ -118,11 +83,14 @@ done
 | frontmatter `description` 60 文字以内 | Medium | 文字数カウント |
 | 引数仕様が description に記載されていない | Low | パターン検索 |
 | frontmatter `argument-hint` 存在（引数受取コマンド、ADR-023） | High | YAML キー存在 + 本文 `$ARGUMENTS` 有無の照合 |
-| `argument-hint` 60 文字以内・改行なし | Medium | 文字数 + 改行検査 |
+| `argument-hint` 60 文字以内 | Medium | 文字数検査 |
+| `argument-hint` 改行なし | High | 改行検査 |
 | `argument-hint` の引数表記規則順守（`<...>` / `[...]` / `[--flag]`） | Medium | 正規表現照合 |
 | ルーティング先スキルが存在（オーケストレータ型） | High | スキル存在確認 |
 
 ### 2.4 エージェント（`agent-toolkit` 出力）
+
+以下は Markdown 定義に適用する。単体の Codex TOML は [エージェント検査](../../skills/extension-review/references/checklists/agent.md) に沿って構文と役割の必須項目を確認する。
 
 | 項目 | 重大度 | 確認方法 |
 |-----|-------|---------|
@@ -135,10 +103,10 @@ done
 
 | 項目 | 重大度 | 確認方法 |
 |-----|-------|---------|
-| メンバー数 3 名以上（レビュー系） | High | リスト件数確認 |
+| チームの人数はリードを含めて 3 名以上 | High | [人数の規約](../guides/agent-utilization.md) に従い、2 観点に限る例外は定義中の理由を確認。チーム外の独立評価は別に記録する |
 | リードエージェント指定済 | High | パターン検索 |
-| 各メンバーのエージェント定義が存在 | High | ファイル存在確認 |
-| 議論ラウンド数 3 以上 | Medium | パターン検索 |
+| 各役割に対応する定義か代替手段がある | High | 同梱定義、現在のホストで利用できる役割と代替手順を照合する。個人の設定は探索しない |
+| 議論ラウンド数は最低 3、上限 5 | Medium | チーム定義と照合 |
 | 専門性が相補的（重複なし） | Medium | 担当エージェント比較 |
 
 ### 2.6 フック（`hook-toolkit` 出力）
@@ -165,6 +133,8 @@ done
 
 #### プラグイン README 固有項目（ADR-018 準拠）
 
+Claude Code の導入・自動更新は Claude Code 対応時だけ検査する。Codex 対応時は当該カタログの追加方法と `codex plugin add` の対象、実行前提を確認する。
+
 | 項目 | 重大度 | 確認方法 |
 |-----|-------|---------|
 | 導入手順 4 要素の存在（A: マーケットプレイス経由 / B: ローカル複製 / C: 自動更新 / D: 依存関係） | High | 必須セクションパターン検索 |
@@ -176,25 +146,30 @@ done
 
 #### marketplace.json
 
+[共通手順](../native.md) に従い、対象ホストのローカルカタログごとに検査する。両対応では同名のプラグインが同じ配布ディレクトリ・スキルを使い、版と MIT ライセンスが一致することを確認する。暗黙のフック設定や配布元のルートにある `plugin.json` との競合も確認する。ホストの追加・公開範囲の拡大は明示された対象に限る。
+
 | 項目 | 重大度 | 確認方法 |
 |-----|-------|---------|
 | `marketplace.json` JSON valid | Critical | JSON パース |
-| `name` がリポジトリディレクトリ名と一致 | High | パス比較 |
-| `plugins[]` 各エントリに `name` / `source` / `description` 必須 | High | キー存在確認 |
-| 各 `plugins[].source` が実在 | Critical | パス確認 |
-| 各 `plugins[].name` が `<source>/.claude-plugin/plugin.json` の `name` と一致 | High | クロス参照 |
+| 依存の許可範囲 | High | Claude の別カタログへの必須依存だけを Claude 用カタログのルートで許可する。Codex 用カタログと各項目には `dependencies` や `allowCrossMarketplaceDependenciesOn` を置かない |
+| カタログの `name` がホスト別の導入手順と一致 | High | 両対応では異なるカタログ名を使う。複製先のフォルダ名には依存しない |
+| 各エントリに `name` とホスト固有の必須項目がある | High | Claude Code は `source` と空でない `description`。Codex は `source.source = local`、`source.path`、`category` と配布方針（`policy.installation = AVAILABLE`、`policy.authentication = ON_INSTALL`） |
+| 配布元が実在 | Critical | Claude Code の `source` と Codex の `source.path` を各プラグインの `./plugins/{name}` と照合 |
+| 各 `plugins[].name` が対象ホストのマニフェストの `name` と一致 | High | 配布元の `.claude-plugin/plugin.json` または `.codex-plugin/plugin.json` と照合 |
 | バージョン情報を `marketplace.json` に持たせない（`plugin.json` のみが正典） | Medium | フィールド不在確認 |
 | `plugins[]` がアルファベット順 | Low | ソート比較 |
 
 #### マーケットプレイス直下 README
+
+各ホストの一覧と導入コマンドを該当するカタログ単位で照合する。URL とローカル複製の 2 通りの追加方法・自動更新の設定例は Claude Code 対応時に検査する。
 
 | 項目 | 重大度 | 確認方法 |
 |-----|-------|---------|
 | 「プラグイン一覧」セクション存在 | Critical | パターン検索 |
 | プラグイン一覧テーブル行数 = `marketplace.json` の `plugins[]` 件数 | Critical | カウント比較 |
 | 各行のプラグイン名が `marketplace.json` と完全一致 | Critical | クロス参照 |
-| バージョン列が各 `<source>/.claude-plugin/plugin.json` の `version` と一致 | High | クロス参照 |
-| 「マーケットプレイスの追加方法」セクション存在（A: URL / B: ローカル複製の両方） | High | パターン検索 |
+| バージョン列が各ホストのマニフェストの `version` と一致 | High | クロス参照 |
+| ホスト別の導入手順がある | High | Claude Code は `/plugin install`、Codex は `codex plugin add` の `プラグイン名@カタログ名` を照合 |
 | 「自動更新の有効化」セクション存在 | High | パターン検索 |
 | `marketplace.json` 編集と同一コミットに README 変更が含まれる | High | git diff 確認 |
 

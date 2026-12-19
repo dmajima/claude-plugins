@@ -29,10 +29,10 @@
 
 ```bash
 # 構図リファレンスと実装の同期（テーマ作成とは独立に常時 PASS していること）
-python "${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-pptx/check_default_composition.py"
+"$PY" "$PLUGIN/references/scripts/add-design-pptx/check_default_composition.py"
 
 # 作成テーマの検証（composition が overrides に列挙される）
-python "${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-pptx/validate_theme.py" <theme.json>
+"$PY" "$PLUGIN/references/scripts/add-design-pptx/validate_theme.py" <theme.json>
 ```
 
 ## 分岐の根拠

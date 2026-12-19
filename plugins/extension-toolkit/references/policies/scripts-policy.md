@@ -97,23 +97,25 @@ plugins/{plugin-name}/
 
 ### 5.4 venv のライフサイクル
 
+作業 ID ごとに作成元のプラグインを記録し、同じプラグインのスキルは `workspace/.venv` を共有する。別のプラグインが所有する環境を流用・上書き・撤去せず、複数のプラグインが同一作業で依存関係を使う場合は `workspace/<プラグイン名>/workspace` を各プラグインの `-WorkDir` に指定し、元の作業 ID と進捗に相対パスを残す。設計の撮影用に本人が明示した案件環境と、ルーターのフック用軽量環境・埋め込み環境は、作業用環境とは作成・終了の条件が異なる。各手順の所有確認を優先する。
+
 呼び出し側（各スキル）は以下の 3 ステップのみを実施する:
 
 ```bash
 # 1. 構築（セッション開始時）
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh"   -WorkDir "$SessionDir/workspace"   -RequirementsPath "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/requirements.txt"
+bash "$PLUGIN_DIR/references/scripts/setup/setup_venv.sh"   -WorkDir "$SessionDir/workspace"   -RequirementsPath "$PLUGIN_DIR/references/scripts/setup/requirements.txt"
 
 # 2. Python 実行（Start-Job ラッパー経由必須・5.5 参照）
-bash "$CLAUDE_SKILL_DIR/references/scripts/{業務}/run_via_job.sh"   -PythonExe "$SessionDir/workspace/.venv/Scripts/python.exe"
+bash "$SKILL_DIR/references/scripts/{業務}/run_via_job.sh"   -PythonExe "$SessionDir/workspace/.venv/Scripts/python.exe"
 
 # 3. 撤去（セッション完了時）
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/teardown_venv.sh"   -WorkDir "$SessionDir/workspace"
+bash "$PLUGIN_DIR/references/scripts/setup/teardown_venv.sh"   -WorkDir "$SessionDir/workspace"
 ```
 venv 内部のロジック（python コマンド検出・pip 操作・OS 別パス分岐等）はすべて setup スクリプト側で完結させる。
 
 ### 5.5 Python 子プロセス起動は Start-Job 経由ラッパー必須（MANDATORY）
 
-Windows + PowerShell から Python スクリプトを `Start-Process -NoNewWindow` または `&` + ファイルリダイレクトで直接起動すると、ライブラリ（`python-pptx.Presentation` 等）の呼び出しでハングする既知事象がある。グローバルルール `~/.claude/rules/tools/python-subprocess-hang-windows.md` 参照。
+Windows + PowerShell から Python スクリプトを `Start-Process -NoNewWindow` または `&` + ファイルリダイレクトで直接起動すると、ライブラリ（`python-pptx.Presentation` 等）の呼び出しでハングする既知事象がある。グローバルルール `<利用者規約>/tools/python-subprocess-hang-windows.md` 参照。
 
 **Python スクリプトを呼ぶ拡張要素（スキル / コマンド）を作る場合、必ず Start-Job 経由ラッパーを `references/scripts/{業務}/` に同梱**し、procedures.md 等の起動例ではラッパー経由のみを示すこと。
 
@@ -155,7 +157,7 @@ Windows + PowerShell から Python スクリプトを `Start-Process -NoNewWindo
 
 ## 9. extension-toolkit 同梱フック（ADR-026）
 
-プラグイン同梱フック `hooks/hooks.json` で 2 種類のフックを登録する。**警告型 + コミット前 version 検証** の 2 段構成（ADR-026）。
+プラグイン同梱フック `adapters/claude-code.json` で 2 種類のフックを登録する。**警告型 + コミット前 version 検証** の 2 段構成（ADR-026）。
 
 | フック | タイミング | スクリプト | 動作 |
 |-----|---------|---------|-----|
@@ -164,7 +166,7 @@ Windows + PowerShell から Python スクリプトを `Start-Process -NoNewWindo
 
 | 項目 | 内容 |
 |-----|------|
-| 除外パス | `.claude/.local/` / `.git/` 配下、git 利用不可環境、リポジトリ外、ファイルパス取得失敗時 |
+| 除外パス | `<Claude設定名>/.local/` / `.git/` 配下、git 利用不可環境、リポジトリ外、ファイルパス取得失敗時 |
 | 設計方針 | ハードブロック型ではなく警告型を採用。軽微な編集体験を妨げず、真因（バージョン更新漏れ）には Stop フックで直接対処 |
 
 詳細は `../architecture/decisions-021-033.md` ADR-026 を参照。
@@ -178,4 +180,4 @@ Windows + PowerShell から Python スクリプトを `Start-Process -NoNewWindo
 | `../architecture/decisions-021-033.md` | ADR-024（プラグイン単位 venv）・ADR-025（インラインスクリプト禁止 + `references/scripts/` 配置義務）・ADR-026（経由強制フック） |
 | [`../policies/path-portability.md`](../policies/path-portability.md) | スクリプト内のパス記述ルール |
 | 各スキルの `references/scripts/checks/run_checks.py`（extension-review） | 本ポリシーの自動検出 |
-| `hooks/hooks.json` + `references/scripts/hooks/enforce_toolkit_routing.sh` + `check_version_bump.sh`（本プラグイン同梱） | toolkit 経由の推奨提示（PreToolUse 警告型）+ バージョン更新漏れ検証（Stop）、ADR-026 |
+| `adapters/claude-code.json` + `references/scripts/hooks/enforce_toolkit_routing.sh` + `check_version_bump.sh`（本プラグイン同梱） | toolkit 経由の推奨提示（PreToolUse 警告型）+ バージョン更新漏れ検証（Stop）、ADR-026 |

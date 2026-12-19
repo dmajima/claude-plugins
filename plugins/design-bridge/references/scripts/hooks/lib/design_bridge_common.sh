@@ -32,7 +32,7 @@ DB_BLOCK_LIMIT_DEFAULT=3
 DB_BLOCK_LIMIT_MIN=1
 DB_BLOCK_LIMIT_MAX=10
 
-# stderr（＝モデルのコンテキスト）へ出してよい相対パスの文字集合。
+# モデルに通知してよい相対パスの文字集合。
 # 先頭にハイフンを許さない（他用途へ流用したときのオプション誤認を防ぐ）。
 DB_DISPLAYABLE_REL_RE='^[A-Za-z0-9._][A-Za-z0-9._/-]{0,199}$'
 
@@ -59,6 +59,10 @@ db_normalize_path() {
   while [[ "$p" == *//* ]]; do
     p="${p//\/\//\/}"
   done
+  # 両ホストの絶対パスから現在ディレクトリだけを除く。上位参照は解決しない。
+  while [[ "$p" == */./* ]]; do
+    p="${p//\/.\//\/}"
+  done
   while [[ "${#p}" -gt 1 && "$p" == */ ]]; do
     p="${p%/}"
   done
@@ -83,14 +87,24 @@ db_find_project_root() {
   return 1
 }
 
+# Prefer a single project state for both hosts. Keep pre-existing Claude
+# projects on their original state until an explicit migration is requested.
+db_base() {
+  if [[ -e "$1/.agent/design-bridge.json" || -L "$1/.agent/design-bridge.json" || "${DB_HOOK_HOST:-}" == codex || ( -z "${DB_HOOK_HOST:-}" && -n "${PLUGIN_ROOT:-}" ) || ! -f "$1/.claude/design-bridge.json" ]]; then
+    printf '%s/.agent' "$1"
+  else
+    printf '%s/.claude' "$1"
+  fi
+}
+
 # プロジェクト設定ファイル（コミット対象）のパス。
 db_config_path() {
-  printf '%s/.claude/design-bridge.json' "$1"
+  printf '%s/design-bridge.json' "$(db_base "$1")"
 }
 
 # state ディレクトリ（バージョン管理対象外）のパス。
 db_state_dir() {
-  printf '%s/.claude/.local/plugins/design-bridge' "$1"
+  printf '%s/.local/plugins/design-bridge' "$(db_base "$1")"
 }
 
 # 未反映リスト（TSV: <kind>\t<相対パス>）のパス。
@@ -142,20 +156,38 @@ db_path_has_no_symlink() {
   return 0
 }
 
-# 書き込み先として安全か（symlink でなく、存在するなら通常ファイルである）。
+# 状態を読み書きできるか。既存ファイルは他の名前から参照されていないこと。
 db_is_safe_write_target() {
   local root="$1"
   local target="$2"
+  local links
   db_path_has_no_symlink "$root" "$target" || return 1
-  if [[ -e "$target" && ! -f "$target" ]]; then
-    return 1
+  if [[ -e "$target" ]]; then
+    [[ -f "$target" ]] || return 1
+    links="$(stat -c %h -- "$target" 2>/dev/null || stat -f %l "$target" 2>/dev/null)" || return 1
+    [[ "$links" == 1 ]] || return 1
   fi
   return 0
 }
 
 # design-bridge が導入済みのプロジェクトかどうか。
 db_is_enabled() {
-  [[ -f "$(db_config_path "$1")" ]]
+  local config scope tracked
+  config="$(db_config_path "$1")"
+  [[ -f "$config" ]] && db_path_has_no_symlink "$1" "$config" || return 1
+  db_path_has_no_symlink "$1" "$(db_state_dir "$1")" || return 1
+  # 共通案件は作業領域全体、旧案件は既存の design-bridge の保存先だけを検査する。
+  if [[ "$config" == "$1/.agent/design-bridge.json" ]]; then
+    scope=.agent/.local/
+  else
+    scope=.claude/.local/plugins/design-bridge/
+  fi
+  if ! git -C "$1" check-ignore --no-index -q -- "$scope" 2>/dev/null ||
+     ! tracked="$(git -C "$1" ls-files -- "$scope" 2>/dev/null)" || [[ -n "$tracked" ]]; then
+    printf '[design-bridge] 状態保存先が Git の対象外で未追跡であることを確認できません。記録を変更せず処理を中止します。\n' >&2
+    return 1
+  fi
+  return 0
 }
 
 # jq が利用可能かどうか。
@@ -193,10 +225,14 @@ db_classify() {
   local rel="$1"
   local config="$2"
   local d e k
+  db_is_trackable_rel "$rel" || return 1
 
   while IFS='|' read -r d e k; do
     [[ -z "$d" || -z "$e" ]] && continue
-    d="${d%/}"
+    d="$(db_normalize_path "$d")"
+    while [[ "$d" == ./* ]]; do d="${d#./}"; done
+    db_is_trackable_rel "$d" || continue
+    if [[ -z "$k" && "$d" == *mock* ]]; then k=mock; fi
     if [[ "$rel" == "${d}/"* && "$rel" == *".${e}" ]]; then
       case "$k" in
         mock*) printf 'mock' ;;
@@ -204,7 +240,7 @@ db_classify() {
       esac
       return 0
     fi
-  done <<< "$(db_watch_entries "$config")"
+  done <<< "${3:-$(db_watch_entries "$config")}"
   return 1
 }
 
@@ -214,14 +250,15 @@ db_classify() {
 db_is_trackable_rel() {
   local rel="$1"
   [[ -z "$rel" ]] && return 1
+  case "/$rel/" in */.git/*|*/.agent/.local/*|*/.claude/.local/*|*/.codex/.local/*|*/tmp/*) return 1;; esac
   [[ "${#rel}" -gt "$DB_TRACKABLE_REL_MAX" ]] && return 1
-  [[ "$rel" == /* ]] && return 1
+  [[ "$rel" == /* || "$rel" == *\\* || "$rel" =~ ^[A-Za-z]: ]] && return 1
   [[ "$rel" == *".."* ]] && return 1
   [[ "$rel" =~ [[:cntrl:]] ]] && return 1
   return 0
 }
 
-# stderr（モデルのコンテキスト）へ出力してよい相対パスか。
+# 未反映の通知（モデルのコンテキスト）へ出力してよい相対パスか。
 # 追跡はできるが表示はできない値（日本語名など）があるため、呼び出し側は
 # 表示できなかった件数を別途伝えること。
 db_is_displayable_rel() {
@@ -231,14 +268,27 @@ db_is_displayable_rel() {
   return 0
 }
 
-# 連続ブロックの上限。リポジトリ設定は参照しない。
-# ユーザースコープ設定 $HOME/.claude/.local/plugins/design-bridge/user-config.json
-# の blockLimit があればそれを使い、範囲外は既定値へ丸める。
-db_block_limit() {
-  local limit=""
-  local user_config="${HOME}/.claude/.local/plugins/design-bridge/user-config.json"
+# 読み手ごとに列やパスの解釈が分かれないよう、呼び出し元の kind, rel に分解する。
+db_parse_pending_row() {
+  [[ "$1" == *$'\t'* ]] || return 1
+  kind="${1%%$'\t'*}"
+  rel="${1#*$'\t'}"
+  [[ "$kind" == spec || "$kind" == mock ]] && db_is_trackable_rel "$rel"
+}
 
-  if db_has_jq && [[ -f "$user_config" ]]; then
+# フックとローカル一覧の双方で同じ表示制限を使う。
+db_is_notice_path() {
+  db_is_displayable_rel "$1" &&
+    [[ ! "$1" =~ (sk-|gh[pousr]_|github_pat_|AKIA|ASIA|AIza|glpat-|xox[bpars]-|eyJ|[a-zA-Z0-9_-]{32}) ]]
+}
+
+# 連続ブロックの上限。リポジトリ設定は参照しない。
+# 利用者の設定は選択済みの案件と同じ形式を参照。ホームが不明なら既定値にする。
+db_block_limit() {
+  local limit="" home="${HOME:-}" base user_config
+  base="$(db_base "$1")"
+  user_config="$home/${base##*/}/.local/plugins/design-bridge/user-config.json"
+  if db_has_jq && [[ -n "$home" && -f "$user_config" && ! -L "$user_config" ]]; then
     limit="$(jq -r '.blockLimit // empty' "$user_config" 2>/dev/null | tr -d '\r')"
   fi
   if [[ "$limit" =~ ^[0-9]{1,3}$ ]]; then
@@ -252,10 +302,44 @@ db_block_limit() {
   printf '%s' "$DB_BLOCK_LIMIT_DEFAULT"
 }
 
-# ファイル内容のハッシュを返す（却下済み判定に使う）。
-# 暗号学的ハッシュが使えない環境では空を返す。弱いハッシュで代用すると、
-# 衝突を作られて却下済み判定を恒久的に黙らせられるため、その場合は
-# 却下機構そのものを使わない（呼び出し側が空を見て判断する）。
+# 未反映リストの追記・解除中だけ排他する。既存のロックを強制解除しない。
+db_lock_pending() {
+  local attempts=0
+  db_pending_lock="$1/.pending.lock"
+  until mkdir -- "$db_pending_lock" 2>/dev/null; do
+    attempts=$((attempts + 1))
+    if (( attempts >= 40 )); then
+      printf '[design-bridge] 状態領域の .pending.lock を確認してください。同時作業の有無と記録漏れを点検し、自動解除はしないでください。\n' >&2
+      return 1
+    fi
+    sleep 0.05
+  done
+  trap 'rmdir -- "$db_pending_lock" 2>/dev/null' EXIT
+}
+
+# Assign a new revision before changing pending.tsv, while holding .pending.lock.
+# Recreating the same rows after a clear must not validate an earlier receipt.
+db_change_generation() {
+  local root="$1" state="$2" file="$2/.pending-generation" tmp
+  db_is_safe_write_target "$root" "$file" || return 1
+  tmp="$(mktemp "$state/.generation.XXXXXXXXXXXXXXXX" 2>/dev/null)" || return 1
+  if ! printf '%s\n' "${tmp##*.}" > "$tmp" || ! mv -f -- "$tmp" "$file" 2>/dev/null; then
+    rm -f -- "$tmp"
+    return 1
+  fi
+}
+
+db_generation() {
+  local file="$2/.pending-generation" generation
+  db_is_safe_write_target "$1" "$file" || return 1
+  [[ -f "$file" ]] || return 0
+  generation="$(head -c 18 "$file" 2>/dev/null)" || return 1
+  [[ "$generation" =~ ^[a-zA-Z0-9]{16}$ ]] || return 1
+  printf '%s.' "$generation"
+}
+
+# 却下済み判定と解除直前の照合に使う。SHA-256 が使えない場合は
+# 空を返し、却下済み扱いや記録の解除を行わない。
 db_content_hash() {
   local f="$1"
   [[ -f "$f" ]] || { printf 'empty'; return 0; }

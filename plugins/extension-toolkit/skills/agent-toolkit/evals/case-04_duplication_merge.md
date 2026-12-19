@@ -51,3 +51,7 @@ Glob で既存エージェントを列挙。`implementation-engineer` の descri
 ## 分岐の根拠
 
 新規作成対象が既存エージェントと領域重複 である。
+
+## 関連ケース
+
+- [case-05 チームサイズ不足の警告](case-05_team_size_warning.md)

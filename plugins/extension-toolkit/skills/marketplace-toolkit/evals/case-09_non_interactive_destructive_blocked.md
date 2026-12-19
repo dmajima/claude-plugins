@@ -5,7 +5,7 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "`legacy-plugin` のファイル本体も削除（自動）" |
-| 引数 | `--non-interactive --remove-plugin legacy-plugin --also-delete-files`（**`--confirm-destructive` なし**） |
+| 引数 | `--host claude --non-interactive --remove-plugin legacy-plugin --also-delete-files`（**`--confirm-destructive` なし**） |
 | フラグ | `--non-interactive` + `--remove-plugin` + `--also-delete-files`（二段フラグ片方のみ） |
 | 既存状態 | `marketplace.json` に `legacy-plugin` エントリ存在、`plugins/legacy-plugin/` 実体あり |
 
@@ -60,4 +60,4 @@ Aborting. No changes have been made.
 ## 関連ケース
 
 - `case-08_non_interactive_destructive_removal.md`（二段フラグ揃いの正常実行）
-- `case-03_remove_plugin.md`（対話モードの削除 + AskUserQuestion 二重確認）
+- `case-03_remove_plugin.md`（対話モードの削除 + 質問機能または会話 二重確認）

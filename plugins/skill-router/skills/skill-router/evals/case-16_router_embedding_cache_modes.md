@@ -36,7 +36,7 @@
 
 ## 分岐の根拠
 
-`commands/router-embedding-cache.md` で定義された統計表示モード。スキル `skill-router` が利用者に提示する操作系コマンドの動作分岐を完全カバーする必要があるため、引数なしの統計表示モードを独立ケースとして担保する。
+`adapters/claude-commands/router-embedding-cache.md` で定義された統計表示モード。スキル `skill-router` が利用者に提示する操作系コマンドの動作分岐を完全カバーする必要があるため、引数なしの統計表示モードを独立ケースとして担保する。
 
 ## 関連ケース
 

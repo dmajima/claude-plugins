@@ -1,6 +1,6 @@
 # extension-toolkit references/
 
-Claude エージェントが extension-toolkit の作成・レビュー・公開作業を行う際に従う原則とナビゲーション。
+Claude Code と Codex が extension-toolkit の作成・レビュー・公開作業を行う際に従う原則とナビゲーション。
 
 ## 目的と範囲
 
@@ -12,7 +12,7 @@ Claude エージェントが extension-toolkit の作成・レビュー・公開
 2. **ファイル種別の分離**: 1 ファイルに 1 種別（ポリシー / ガイド / チェックリスト / 手順 / テンプレート / ADR）。混在禁止
 3. **200 行制約**: 各ファイルは 200 行以下。超過時は分割する
 4. **ADR による変更管理**: 構造変更・新規ルール追加時は `architecture/` に ADR を追記してからルールを変更する
-5. **README.md 参照禁止**: `README.md` は人間向け資料であり、エージェント動作で参照してはならない
+5. プラグイン・スキル直下の人間向け README は実行手順に使わない。検査対象の README と、明示されたチェックリストの索引は用途に従い確認する
 6. **パスポータビリティ**: ファイル参照は相対パスを使用。絶対パス・環境変数・ドライブレターは禁止（`policies/path-portability.md`）
 7. **スクリプトは `scripts/` に集約**: 実行可能ファイルは `references/scripts/` 配下にのみ配置（ADR-025）
 8. **テンプレートは `templates/` に集約**: ひな形ファイルは `references/templates/` に配置。未解決の相対パスを含んでよい
@@ -22,6 +22,7 @@ Claude エージェントが extension-toolkit の作成・レビュー・公開
 
 | タスク | 最初に読む | 次に読む |
 |-------|----------|---------|
+| **新規生成・ホスト別の配布検査** | [native.md](native.md) | [ADR-034](architecture/decisions-034.md) |
 | **スキルを新規作成する** | `policies/conventions-structure.md` 節 3 | `policies/conventions-naming.md` → `guides/description-guide.md` → `templates/skill/` |
 | **プラグインを新規作成する** | `policies/conventions-structure.md` 節 2 | `policies/license-policy.md` → `templates/plugin/` |
 | **コマンドを新規作成する** | `policies/conventions-structure.md` | `policies/argument-policy.md` → `templates/command/` |

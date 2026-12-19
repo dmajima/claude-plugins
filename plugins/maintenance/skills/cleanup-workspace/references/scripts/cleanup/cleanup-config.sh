@@ -10,6 +10,12 @@
 
 set -euo pipefail
 
+if [[ "${1:-}" != --legacy-claude ]]; then
+  echo 'This configuration only applies to explicitly selected legacy Claude Code tasks.' >&2
+  exit 2
+fi
+shift
+
 command -v jq >/dev/null 2>&1 || { echo "[cleanup-config] jq required" >&2; exit 1; }
 
 home_dir="${USERPROFILE:-${HOME:-}}"
@@ -45,7 +51,7 @@ while [[ $# -gt 0 ]]; do
                                             set_active_minutes="${2:-}"; shift 2 ;;
     -Reset|--reset)                         reset=1; shift ;;
     -Yes|--yes)                             yes=1; shift ;;
-    *) shift ;;
+    *) echo 'Unknown legacy option' >&2; exit 2 ;;
   esac
 done
 

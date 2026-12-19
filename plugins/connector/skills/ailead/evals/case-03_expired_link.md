@@ -1,4 +1,4 @@
-# case-03: 期限切れリンク
+# case-03: 共有ページの HTTP 404
 
 ## 入力
 
@@ -9,9 +9,9 @@ https://dashboard.ailead.app/share/expired_key_example
 
 ## 前提条件
 
-- 共有リンクの有効期限が切れている
+- 共有ページが HTTP 404 を返す。期限切れの有無は不明
 
-## 期待される動作
+## 期待動作
 
 ### Phase 1: URL確認
 - URL パターンは正しい
@@ -23,17 +23,21 @@ https://dashboard.ailead.app/share/expired_key_example
 ### Phase 3: データ取得
 - `fetch_share.py` が HTML ページ取得時に HTTP 404 を受信
 - スクリプトが exit code 1 で終了
-- エラーメッセージ: "Share page returned 404. The share link may have expired."
+- stderr に `ERROR: Share page returned 404` で始まる診断を出す。GraphQL は呼び出さない
 
 ### Phase 4: エラー報告
-- 「共有リンクが期限切れまたは無効です」とユーザーに報告
-- 新しいリンクの提供を依頼
+- 共有ページを取得できなかったと報告し、現在有効な共有リンクを確認する
+- 期限切れを断定せず、取得できなかった会議のメタデータを参照しない
 
-## 期待される出力
+## 期待出力
 
 - ファイル出力なし
 - エラーメッセージのみ
 
-## 分岐根拠
+## 分岐の根拠
 
-共有リンク期限切れは最も頻出するエラーケース。
+共有ページが見つからず、`expirationDatetime` は取得できない。[オフライン検証](README.md) の S37 で確認する。
+
+## 関連ケース
+
+- [case-04 URL なし — 対話モード](case-04_no_url.md)

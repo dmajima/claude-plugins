@@ -2,12 +2,14 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「Claude Design に反映して」 |
 | 引数 | なし |
 | フラグ | なし（対話モード） |
-| 既存状態 | `.claude/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` は次の 4 行。`capture.py` は `S001_login` の撮影に成功し、`S002_home` で失敗して **exit 1** を返す |
+| 既存状態 | `.agent/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` は次の 4 行。`capture.py` は `S001_login` の撮影に成功し、`S002_home` で失敗して **exit 1** を返す |
 
 ```text
 mock	mocks/S001_login.html
@@ -40,7 +42,7 @@ spec	specs/screens/S002_home.md
 - 失敗したモック（`mocks/S002_home.html`）と、`capture.py` が出力した失敗理由を提示する
 - **「成功した `S001_login` だけで push を続けるか、それとも中止するか」をユーザーに確認する**
 - Claude の判断だけで続行・中止を決めない。exit 1 は終了コード表の 3 分岐のうち唯一、判断をユーザーに委ねる値である
-- 非対話モードでの扱いは SKILL.md・procedures.md に規定が無い。本ケースは対話モードに限定して定義する
+- 非対話モードでの扱いは [Claude Design 専用手順](../references/claude-design.md)・procedures.md に規定が無い。本ケースは対話モードに限定して定義する
 
 以降は回答によって 2 つに分かれる。
 
@@ -55,6 +57,12 @@ spec	specs/screens/S002_home.md
 - `screens/S002_home.html` をバンドルに入れない（**失敗した画面を以降の対象から外す**）
 
 #### Phase 5: DesignSync による push
+
+送信前に対象と実行元を確認し、`BRIDGE_HOST` に `claude` または `codex` を指定する。取得失敗時は送信しない。
+
+```bash
+PENDING_BEFORE=$(bash "${PACKAGE_DIR}/references/scripts/hooks/clear_pending.sh" --host "$BRIDGE_HOST" --project-root "<プロジェクトルート>" --snapshot) || exit 2
+```
 - `get_project` → `list_files` → 計画提示 → 承認 → `finalize_plan` → `write_files`
 - 計画は `screens/S001_login.html` の 1 件。承認を得て送信し、成功する
 
@@ -65,7 +73,7 @@ spec	specs/screens/S002_home.md
 #### Phase 7: 成功分だけを `--path` で解除
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
+bash "${PACKAGE_DIR}/references/scripts/hooks/clear_pending.sh" --host "$BRIDGE_HOST" --expected "$PENDING_BEFORE" \
   --project-root "<プロジェクトルート>" \
   --path "mocks/S001_login.html" \
   --path "specs/screens/S001_login.md"
@@ -73,7 +81,7 @@ bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
 
 - **`--all --drop-bundle` を使わない。** 対象集合は `pending.tsv` 全件だが、全件を反映できていない
 - `S002_home` のモックと設計書の 2 行を `pending.tsv` に残す（**記録も解除しない**）
-- 残存が 0 件ではないため `block-count` は削除されない
+- 部分解除で一覧が変わるため `block-count` と `dismissed` を削除する。終了時の再通知は別に観測する
 - `bundle/` は削除しない（再試行に使う）
 
 #### Phase 8: 報告
@@ -103,11 +111,11 @@ bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/clear_pending.sh" \
 | 項目 | 期待値 |
 |-----|-------|
 | ユーザへの確認 | 2 回（撮影失敗時の続行可否、push 計画の提示） |
-| 外部呼び出し | `capture.py` 1 回（exit 1）、`get_project` / `list_files` / `finalize_plan` / `write_files` 各 1 回、`clear_pending.sh` 1 回 |
+| 外部呼び出し | `capture.py` 1 回（exit 1）、`get_project` / `list_files` / `finalize_plan` / `write_files` 各 1 回、`clear_pending.sh` 2 回（送信前の `--snapshot` 1 回、成功分の解除 1 回） |
 | 生成ファイル | `specs/assets/S001_login.png`、`bundle/screens/S001_login.html`、`last-push.json`（`S001_login` の 1 件のみ） |
 | 更新ファイル | `specs/screens/S001_login.md` の画面イメージセクションのみ |
 | 更新しないファイル | `specs/screens/S002_home.md`（画像参照を更新しない） |
-| 残存ファイル | `pending.tsv`（`S002_home` の 2 行が残る）、`block-count`（あれば保持）、`bundle/` |
+| 残存ファイル | `pending.tsv`（`S002_home` の 2 行が残る）、`bundle/` |
 | `clear_pending.sh` の出力 | `解除: 2 件 / 残存: 2 件` |
 | 標準出力（要約） | 撮影 成功 1 / 失敗 1、push 成功 1 件、解除 2 件・残存 2 件、失敗理由と再実行の案内 |
 | 終了状態 | 部分完了（成功とも全体失敗とも報告しない） |

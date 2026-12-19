@@ -37,7 +37,7 @@
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| V-5-1 | Medium | バージョン更新時に AskUserQuestion でユーザに確認している（変更内容と提案バージョンを提示） | [versioning.md](../../../../references/policies/versioning.md) 節 8 |
+| V-5-1 | Medium | 版の変更内容と根拠を示し、会話・質問機能による確認または事前に明示されたローカル作業の承認範囲を記録している | [versioning.md](../../../../references/policies/versioning.md) 節 8 |
 
 ## V-6. CHANGELOG / 履歴管理
 

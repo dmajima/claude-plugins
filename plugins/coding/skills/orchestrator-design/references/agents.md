@@ -1,13 +1,13 @@
 # エージェント運用定義（設計ワークフロー）
 
 `orchestrator-design` が利用するサブエージェントと起動定義。
-エージェント定義本体はプラグインの `agents/` に同梱されている。起動プロンプトの必須要素・結果の取り込み方は `orchestrator-coding` の [agents.md](../../orchestrator-coding/references/agents.md) と同一の運用とする。
+Claude Code 向けの定義は `../../../agents/` に同梱する。他の環境では[共通手順](../../../references/work.md)に従い、独立した同等の担当を選ぶ。任意の調査は委任できなければ主担当が行う。起動プロンプトの必須要素・結果の取り込み方は `orchestrator-coding` の [agents.md](../../orchestrator-coding/references/agents.md) と同一の運用とする。
 
 ## このスキルで使用するエージェント
 
-| ID | subagent_type | 役割 | 主なツール |
+| ID | Claude Code の登録名 | 役割 | 必要な権限 |
 |----|---------------|------|----------|
-| arch | `coding:architect` | 設計妥当性・構造・技術的負債のレビュー（読み取り専用） | Read, Grep, Glob |
+| arch | `coding:architect` | 設計妥当性・構造・技術的負債のレビュー（読み取り専用） | 閲覧・検索 |
 
 設計ワークフローはコード変更を行わないため、実装系エージェント（`code-implementer`）・実装レビュー系（`impl-reviewer` / `test-engineer`）は使用しない。
 
@@ -15,7 +15,7 @@
 
 ### Phase 2: Analyze — 現状構造調査の委譲（任意）
 
-- 実行エージェント: 汎用探索エージェント（`Explore` 等の read-only 系）
+- 実行エージェント: 汎用探索エージェント（読み取り専用）
 - 目的: 既存アーキテクチャ・依存関係の調査が大量になる場合の委譲
 - 入力: 設計対象の候補パス・シンボル名
 - 出力: 現状構造の要約（層構造・境界・依存の説明）

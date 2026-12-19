@@ -3,7 +3,7 @@
 ## 入力
 
 - 同名テーマ `corp-theme.json` が以下の 2 箇所に存在する状態
-  - `${CLAUDE_PLUGIN_ROOT}/assets/pptx-themes/corp-theme.json`（プラグイン共通）
+  - `$PLUGIN/assets/pptx-themes/corp-theme.json`（プラグイン共通）
   - ローカルデザインディレクトリ `<designs>/pptx-themes/corp-theme.json`
 - ユーザー依頼: 「この MD をスライドにして」（対話モード・テーマ未指定）
 

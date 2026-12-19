@@ -6,20 +6,17 @@
 |-----|---|
 | 起動条件 | `connector:ailead` の出力完了後に起動される |
 | 前提ファイル | `workspace/transcript.txt`, `workspace/metadata.json`, `workspace/response.json`, `workspace/summary.md` がすべて存在する |
-| 特殊条件 | `workspace/response.json` 内の `externalShare.callSummary` が `null`（AI 会議要約が未生成）。`workspace/metadata.json` の `topicCount` が `0` |
-| 判定根拠 | `workspace/response.json` の存在により ailead フローと判定されるが、`callSummary` が null のためトピック骨格が利用不可 |
+| 特殊条件 | `response.json` の `data.externalShare.callSummary` が `null`、`metadata.json` の `topicCount` が `0`、`summary.md` に「要約データなし」とある |
+| 判定根拠 | 指定された入力元と同じ作業の取得記録が外部の ailead 会議を指し、4ファイルが同じ取得結果と一致する |
 
 ## 期待動作
 
-1. `workspace/` 配下のファイルを読み込む（transcript.txt, metadata.json, response.json）
-2. `response.json` の存在を検出し、ailead フローを選択する
-3. `response.json` 内の `callSummary` を確認する
-4. `callSummary` が null であることを検出し、トピック要約ベースの骨格構成が不可能と判断する
-5. **`ailead-flow.md` Step 3 のフォールバック規定に従い、`generic-flow.md` の Step 2 以降（文字起こしからのゼロ構造化）に切替える**
-   - メタデータの整理（Step 2）までは ailead フローの手順を使用する（ailead 固有の参加者情報・開始日時等を metadata.json から取得）
-6. 文字起こしからトピック境界を識別し議題構造を構成する（generic flow 相当）
-7. 会議全体から決定事項・アクションアイテム・次回予定を抽出する
-8. `workspace/minutes.json` としてスキーマ準拠の JSON を出力する
+1. 指定された入力元と同じ作業の取得記録を照合し、外部取得した会議と確認する
+2. `workspace/` 直下の `transcript.txt`、`summary.md`、`metadata.json`、`response.json` が同じ会議・同じ版の取得結果と一致することを確認する。取得元不明、ファイルの欠落や不一致、無効な応答では保留する
+3. `response.json` に `errors` がなく、`data.externalShare` が有効な会議データであることを確認する。解析不能や無効な応答では汎用入力に切り替えない
+4. `metadata.json` から会議情報を整理する。`callSummary` が null なので、[汎用手順](../references/steps/generic-flow.md) の Step 2 以降に従って文字起こしから議題を組み立てる
+5. 会議全体から決定事項・アクションアイテム・次回予定を抽出する
+6. `workspace/minutes.json` としてスキーマ準拠の JSON を出力する
 
 ## 期待出力
 
@@ -31,11 +28,9 @@
 
 ## 分岐の根拠
 
-`references/steps/ailead-flow.md` Step 3 のフォールバック規定: 「`callSummary` が null または `topics` が空の場合、トピック骨格は構成できないため `generic-flow.md` の Step 2 以降（文字起こしからのゼロ構造化）に切替える。メタデータの整理（Step 2）までは本フローの手順を使用してよい。」これにより ailead フロー判定後でも generic flow にフォールバックする分岐が存在する。
-
-connector:ailead の case-08（callSummary null）が正常終了した後に minutes-composer がその出力を受け取った場合に発生するパス。
+[取得と構造化の手順](../references/steps/ailead-flow.md) に従い、照合済みの外部取得結果で要約だけが空なら、文字起こしから議題を組み立てる。外部取得の記録を維持し、独立査読にも同じ応答を引き渡す。
 
 ## 関連ケース
 
 - `case-01_ailead_flow.md`（callSummary が存在する正常な ailead フロー）
-- `case-02_generic_flow.md`（response.json 自体が不在の場合のゼロ構造化）
+- `case-02_generic_flow.md`（ローカル入力の記録に基づく構造化）

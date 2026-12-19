@@ -1,7 +1,7 @@
 # ユニットテスト実行手順（unit-execution）
 
 `test-run-unit` スキル固有の実行手順。テストランナーの検出・ランナー別実行・出力解析・ケースマッピング・エビデンス保存の方法を定める。
-共通規範（中間結果フォーマット・status 意味論・タイムアウト・エビデンス要件・severity 判定）はプラグイン共通 references（`${CLAUDE_PLUGIN_ROOT}/references/`）を正とし、本書では複製しない。
+共通規範（中間結果フォーマット・status 意味論・タイムアウト・エビデンス要件・severity 判定）はプラグイン共通 references（`${PACKAGE_DIR}/references/`）を正とし、本書では複製しない。
 
 ---
 
@@ -10,7 +10,7 @@
 ### 1.1 検出規則（SSOT 参照）
 
 検出規則（構成ファイル・テストファイル規約フォールバック・宣言の 3 段評価と、構成ファイル別の判定材料）の SSOT は
-`${CLAUDE_PLUGIN_ROOT}/skills/test-setup/references/setup-procedures.md` 4 章であり、本書には複製しない。
+`${PACKAGE_DIR}/skills/test-setup/references/setup-procedures.md` 4 章であり、本書には複製しない。
 
 ### 1.2 実行時の再確認手順
 
@@ -78,7 +78,7 @@ test-cases.yaml のケースは、`data` または `steps` にテスト名・パ
 | 一括実行（既定） | scope のケース数が多い・全体回帰 | scope 全ケースのパターンを結合（pytest: 複数 nodeid 引数 / dotnet: `--filter` の or 結合 等）して 1 回実行し、結果を各ケースへ振り分ける |
 | ケース別実行 | ケース単位の duration_sec を正確に計測したい・タイムアウトをケース単位で制御したい・テスト間の干渉が疑われる | ケースごとにパターン指定で個別に実行する |
 
-- 一括実行時の `duration_sec` は、ランナー出力の個別テスト時間を採用できればそれを記録し、取得不能なら全体時間を案分せず null とする（値を偽装しない）
+- 一括実行時の `duration_sec` は、ランナー出力の個別テスト時間を取得した場合はそれを記録し、取得不能なら全体時間を案分せず null とする（値を偽装しない）
 
 ### 3.2 タイムアウト制御
 
@@ -155,7 +155,7 @@ fail 判定の確定直後（次ケースへ進む前）に、以下をその場
 
 ## 7. コンテナ内 exec 実行経路（environment.yaml の exec_forms[]・ホスト実行と併存）
 
-本章は、ホストにランタイム / テストランナーが無い場合の**代替経路**として、test-environment（Phase 1.7）が environment.yaml に記録した `exec_forms[]`（コンテナ内ランナー実行形）で実行する経路を定める。1〜6 章のホスト実行経路とは**併存**し、既存のホスト実行・manual-assist 経路を置き換えない（environment.yaml のスキーマ SSOT は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md`）。
+本章は、ホストにランタイム / テストランナーが無い場合の**代替経路**として、test-environment（Phase 1.7）が environment.yaml に記録した `exec_forms[]`（コンテナ内ランナー実行形）で実行する経路を定める。1〜6 章のホスト実行経路とは**併存**し、既存のホスト実行・manual-assist 経路を置き換えない（environment.yaml のスキーマ SSOT は `${PACKAGE_DIR}/references/yaml-schema-environment.md`）。
 
 ### 7.1 実行経路の優先順位
 
@@ -186,12 +186,12 @@ fail 判定の確定直後（次ケースへ進む前）に、以下をその場
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/skills/test-setup/references/setup-procedures.md` | テストランナー検出規則の SSOT（4 章） |
-| `${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` | 中間結果返却フォーマット・条件付き動的検証・タイムアウト・テストデータ分離 |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` | status enum・defect フィールド定義 |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` | automation と executed_by の対応 |
-| `${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` | fail 時 3 点セット・reason 必須・エビデンス命名 |
-| `${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` | severity 判定基準（唯一の SSOT） |
-| `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` | エビデンス配置パス・基準ディレクトリ解決 |
-| `${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` | ユニットテストの定義・入口/出口基準（4.1 節） |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` | environment.yaml（`exec_forms[]` / `status` / `applicability`）のスキーマ SSOT（7 章のコンテナ内 exec 代替経路の入力） |
+| `${PACKAGE_DIR}/skills/test-setup/references/setup-procedures.md` | テストランナー検出規則の SSOT（4 章） |
+| `${PACKAGE_DIR}/references/execution-policy.md` | 中間結果返却フォーマット・条件付き動的検証・タイムアウト・テストデータ分離 |
+| `${PACKAGE_DIR}/references/yaml-schema-results.md` | status enum・defect フィールド定義 |
+| `${PACKAGE_DIR}/references/yaml-schema-cases.md` | automation と executed_by の対応 |
+| `${PACKAGE_DIR}/references/evidence-policy.md` | fail 時 3 点セット・reason 必須・エビデンス命名 |
+| `${PACKAGE_DIR}/references/severity-policy.md` | severity 判定基準（唯一の SSOT） |
+| `${PACKAGE_DIR}/references/data-locations.md` | エビデンス配置パス・基準ディレクトリ解決 |
+| `${PACKAGE_DIR}/references/test-levels.md` | ユニットテストの定義・入口/出口基準（4.1 節） |
+| `${PACKAGE_DIR}/references/yaml-schema-environment.md` | environment.yaml（`exec_forms[]` / `status` / `applicability`）のスキーマ SSOT（7 章のコンテナ内 exec 代替経路の入力） |

@@ -5,9 +5,9 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "plugin-toolkit dev-toolkit を非対話で外形作成" |
-| 引数 | `dev-toolkit --description "開発支援" --include-types "commands,skills" --author dmajima` |
+| 引数 | `dev-toolkit --host both --skill inspect --description "開発支援" --include-types "commands,skills" --author dmajima` |
 | フラグ | `--non-interactive` |
-| 既存状態 | 未存在 |
+| 既存状態 | 未存在。作者・著作権者・年と適用対象は確認済み。生成案と必要な承認は同じ作業で取得済み |
 
 ## 期待動作
 
@@ -26,7 +26,7 @@ case-01 と同じ手順を非対話で実行。不足パラメータはデフォ
 
 ### Phase 3: 検証 + 引き渡し
 
-質問なしで完了報告のみ。
+承認対象と生成案が一致するときだけ適用する。未承認時はプレビューまでで保留する。
 
 ## 期待出力
 
@@ -39,3 +39,7 @@ case-01 と同じ手順を非対話で実行。不足パラメータはデフォ
 ## 分岐の根拠
 
 このケースが分岐するトリガーは `--non-interactive` フラグ である。
+
+## 関連ケース
+
+- [case-06 命名衝突検出](case-06_naming_collision.md)

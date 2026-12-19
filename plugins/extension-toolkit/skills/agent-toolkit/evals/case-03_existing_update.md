@@ -51,3 +51,7 @@ WCAG はアクセシビリティ観点であり、`security-engineer` の専門�
 ## 分岐の根拠
 
 同名エージェント既存 + 専門領域不一致の検出 である。
+
+## 関連ケース
+
+- [case-04 重複検出時の統合提案](case-04_duplication_merge.md)

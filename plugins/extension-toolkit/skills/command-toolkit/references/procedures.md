@@ -6,15 +6,15 @@
 
 | 用途 | 配置先 |
 |-----|-------|
-| プロジェクト固有 | `<repo>/.claude/commands/{name}.md` |
-| グローバル | `~/.claude/commands/{name}.md` |
+| プロジェクト固有 | `<repo>/<Claude設定名>/commands/{name}.md` |
+| グローバル | `<Claude設定>/commands/{name}.md` |
 | プラグイン同梱 | `plugins/{plugin-name}/commands/{name}.md` |
 
 ## テンプレート展開手順
 
 ### 1. ベースコピー
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/command/command.md` を配置先にコピー。
+`${PLUGIN_DIR}/references/templates/command/command.md` を配置先にコピー。
 
 ### 2. プレースホルダ置換
 

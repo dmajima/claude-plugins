@@ -1,6 +1,6 @@
 # Backlog 書き込み API（詳細実装）
 
-`backlog` スキル Step 4（書き込み系）の詳細実装。**実行前提**: render-check 通過（FAIL なし）+ `AskUserQuestion` でのユーザー承認済みであること（SKILL.md Step 4）。
+`backlog` スキル Step 4（書き込み系）の詳細実装。**実行前提**: render-check 通過（FAIL なし）+ 選択 UI または会話でのユーザー承認済みであること（SKILL.md Step 4）。
 
 共通の呼び出しパターン（`--config` 経由の apiKey 渡し・一時ファイル管理・HTTP エラー分岐）は [api-read.md](api-read.md) の「共通事項」と [safe-api-access.md](../../../references/safe-api-access.md) に従う。
 
@@ -18,16 +18,10 @@ Content-Type: application/x-www-form-urlencoded
 
 本文は一時ファイル経由で渡す（特殊文字・複数行を安全に扱うため）:
 
-```bash
-CONTENT_FILE=$(mktemp); chmod 600 "$CONTENT_FILE"
-# render-check 通過済みの確定本文を書き込んでおく
-printf '%s' "$CONFIRMED_CONTENT" > "$CONTENT_FILE"
+[一時ファイル管理](../../../references/safe-api-access.md) を読み込み、承認済みの本文と対象を照合する。本人の非公開経路で `backlog_comment` が一時ファイルを準備して送信する。
 
-CURLCFG=$(mktemp); chmod 600 "$CURLCFG"
-printf 'url = "https://%s/api/v2/issues/%s/comments?apiKey=%s"\n' "$SPACE_HOST" "$ISSUE_KEY" "$APIKEY" > "$CURLCFG"
-HTTP_CODE=$(curl -sS --max-time 30 -X POST --config "$CURLCFG" \
-  --data-urlencode "content@${CONTENT_FILE}" \
-  -o "$RESP" -w '%{http_code}')
+```bash
+backlog_comment
 ```
 
 - `--data-urlencode "content@file"` でファイル内容を URL エンコードして送信する（シェル変数の直接埋め込み禁止）

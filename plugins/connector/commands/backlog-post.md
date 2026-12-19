@@ -5,7 +5,7 @@ argument-hint: <課題キー / 課題URL> <投稿内容の指示>
 
 ユーザの引数: $ARGUMENTS
 
-connector プラグインの `backlog` スキルを **コメント投稿** に限定して起動してください。このコマンドは操作種別を明示する入口であり、記法判定（textFormattingRule）・render-check 検証・`AskUserQuestion` 承認・API 実行はスキル側の書き込みゲートに従います。
+connector プラグインの `backlog` スキルを **コメント投稿** に限定して起動してください。このコマンドは操作種別を明示する入口であり、記法判定（textFormattingRule）・render-check 検証・選択 UI または会話 承認・API 実行はスキル側の書き込みゲートに従います。
 
 ## 動作
 

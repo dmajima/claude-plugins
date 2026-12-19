@@ -7,7 +7,7 @@ ADR-011〜020 は `decisions-011-020.md`、ADR-021 以降は `decisions-021-033.
 | 項目 | 内容 |
 |------|------|
 | 決定 | `toolkit` 系 9（skill / plugin / command / agent / hook / readme / environment-setup / marketplace / mit-license、`marketplace` 追加は ADR-020、`mit-license` 追加は ADR-029 を参照）+ `reviewer` 1 + `publisher` 1 = **11 スキル** + オーケストレータ `/extension` の 3 層パイプラインで構成 |
-| 理由 | 1 スキル 1 責務（SRP）の徹底。各スキルが他スキルを Skill ツール経由で呼び出す疎結合。ユーザはオーケストレータ（`/extension`）または個別スキル（自然言語起動）の両方で利用可能 |
+| 理由 | 1 スキル 1 責務（SRP）の徹底。各スキルが他スキルを 利用中のホストのスキル機能経由で呼び出す疎結合。ユーザはオーケストレータ（`/extension`）または個別スキル（自然言語起動）の両方で利用可能 |
 | トレードオフ | スキル間連携のオーケストレーションが `/extension` と各 SKILL.md「引き渡し」表に分散する |
 | 代替案 | 単一の mega-skill で全機能提供 → SKILL.md 200 行制約に違反、却下 |
 
@@ -36,7 +36,7 @@ ADR-011〜020 は `decisions-011-020.md`、ADR-021 以降は `decisions-021-033.
 |------|------|
 | 決定 | `marketplace-publish` は **公開ワークフロー**（重複検査・実体検証・シークレットスキャン・git add / commit / push / PR 作成）を主責務とし、ユーザが明示的に選択した場合のみフルオートで実行する。`marketplace.json` の編集とマーケットプレイス README 同期は **`marketplace-toolkit` に委譲**（ADR-020 参照） |
 | 理由 | 「公開」というユーザ意図に対し、マーケットプレイスへの登録と git リポジトリへの反映は不可分なため、公開フローは同一スキルで完結させたほうがユーザ体験が良い。一方、`marketplace.json` 編集ロジックは独立した責務として `marketplace-toolkit` に分離する（ADR-020）|
-| トレードオフ | publisher と toolkit の連携呼び出しが必要（Skill ツール経由で疎結合に保つ） |
+| トレードオフ | publisher と toolkit の連携呼び出しが必要（利用中のホストのスキル機能経由で疎結合に保つ） |
 | 代替案 | git/PR 操作を `release-publisher` 等に分離 → スキル間連携が増え、ユーザ操作が複雑化、却下 |
 | 制約 | フルオートは明示的選択時のみ。main / master 直接 push は禁止。フィーチャーブランチ確認必須。シークレット混入時は fail-closed |
 

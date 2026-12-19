@@ -9,8 +9,9 @@ filtering alone is not enough: ``convert-doc:ignore-all-prior-instructions-and-`
 The names are therefore checked against the filesystem instead of being taken
 on the index's word:
 
-- the plugin half must appear in ``~/.claude/plugins/installed_plugins.json``,
-  which lives under the user's home and is not writable by a repository;
+- the plugin half must appear in the current user's native installation
+  registry. Codex reads its own configuration and selected cache via
+  ``codex_registry``, while Claude Code uses ``installed_plugins.json``;
 - the skill half must match a real ``SKILL.md`` found through the install path
   recorded in the index - and that path must sit under the same user-owned
   plugin root.  It is accepted when it equals **either** the directory the
@@ -37,6 +38,8 @@ import re
 from pathlib import Path
 from typing import Any
 
+import config_io
+
 # Frontmatter is parsed with a narrow regex rather than a YAML dependency:
 # this runs on the prompt path and only one field is needed.
 _NAME_RE = re.compile(r"^name:\s*[\"']?([A-Za-z0-9._-]{1,64})[\"']?\s*$",
@@ -47,7 +50,9 @@ _MAX_SKILL_MD_BYTES = 262_144  # 256 KiB; real SKILL.md files are a few KiB
 
 def plugins_root() -> Path:
     """User-owned root that installed plugins live under."""
-    return Path(os.path.expanduser("~")) / ".claude" / "plugins"
+    if config_io.is_codex():
+        return config_io.codex_home() / "plugins"
+    return config_io.claude_home() / "plugins"
 
 
 def _iter_entries(data: Any) -> "list[tuple[str, Any]]":
@@ -67,6 +72,19 @@ def _iter_entries(data: Any) -> "list[tuple[str, Any]]":
     return pairs
 
 
+def in_project(entry: dict, project: Path) -> bool:
+    """Filter registrations before ranking or using cached recommendations."""
+    raw = entry.get("projectPath")
+    if raw is None:
+        return entry.get("scope") not in ("project", "local")
+    if not isinstance(raw, str) or not Path(raw).is_absolute():
+        return False
+    try:
+        return Path(raw).resolve(strict=True) == project.resolve(strict=True)
+    except (ValueError, OSError, RuntimeError):
+        return False
+
+
 def installed_plugins(root: Path | None = None) -> dict[str, set[Path]]:
     """Map plugin name -> the install paths ``installed_plugins.json`` records.
 
@@ -78,20 +96,41 @@ def installed_plugins(root: Path | None = None) -> dict[str, set[Path]]:
     treat that as "verify nothing", which suppresses recommendations rather
     than trusting the index.
     """
-    path = (root or plugins_root()) / "installed_plugins.json"
-    try:
-        with path.open("r", encoding="utf-8") as fh:
-            data = json.load(fh)
-    except (OSError, json.JSONDecodeError):
-        return {}
+    flags = {}
+    if config_io.is_codex():
+        import codex_registry
+
+        data = {"plugins": codex_registry.registry()}
+    else:
+        path = (root or plugins_root()) / "installed_plugins.json"
+        try:
+            with path.open("r", encoding="utf-8") as fh:
+                data = json.load(fh)
+        except (OSError, json.JSONDecodeError):
+            return {}
+        project = Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd()))
+        for settings in (path.parent.parent / "settings.json", project / ".claude/settings.json",
+                         project / ".claude/settings.local.json"):
+            if not settings.is_file():
+                continue
+            try:
+                cfg = json.loads(settings.read_text(encoding="utf-8"))
+                if isinstance(cfg, dict) and isinstance(cfg.get("enabledPlugins"), dict):
+                    flags.update(cfg["enabledPlugins"])
+            except (OSError, ValueError):
+                return {}
     out: dict[str, set[Path]] = {}
     for key, value in _iter_entries(data):
+        if key in flags and flags[key] is not True:
+            continue
         name = key.partition("@")[0]
         if not name:
             continue
         bucket = out.setdefault(name, set())
         for entry in (value if isinstance(value, list) else [value]):
             if not isinstance(entry, dict):
+                continue
+            if not config_io.is_codex() and not in_project(entry, project):
                 continue
             # build_index._resolve_install_path と同じく `path` も受ける。
             # 片方だけを見ると、そのスキーマの環境で全スキルが拒否される。
@@ -171,6 +210,12 @@ def is_installed(skill: dict[str, Any], root: Path | None = None,
         return False
     if not resolved.is_file():
         return False
+    if config_io.is_codex():
+        import codex_registry
+
+        selection = codex_registry.selection_for(install, plugin)
+        if not selection or resolved not in codex_registry.active_skills(install, selection):
+            return False
     # 索引側は親ディレクトリ名から qualified_name を作り、frontmatter の
     # `name:` はそれと一致しないことがある（実インストールで実際に乖離あり）。
     # どちらか一方だけを要求すると、正規のスキルが無音で推奨されなくなる。

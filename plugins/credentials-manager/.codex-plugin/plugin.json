@@ -1,0 +1,14 @@
+{
+  "name": "credentials-manager",
+  "version": "3.1.14",
+  "description": "認証情報の有無の照会、本人による保管と更新、入力時の注意喚起",
+  "license": "MIT",
+  "author": { "name": "dmajima" },
+  "hooks": "./adapters/codex.json",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Credentials Manager",
+    "shortDescription": "認証情報の有無の照会、本人による保管と更新、入力時の注意喚起",
+    "defaultPrompt": ["example-dev の登録手順をプレビューしてください。実行や値の取得は不要です。"]
+  }
+}

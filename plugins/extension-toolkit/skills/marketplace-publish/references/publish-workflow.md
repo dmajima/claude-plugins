@@ -2,6 +2,8 @@
 
 ハンドオフモードとフルオートモードの実行手順。
 
+掲載・説明更新・掲載解除だけの例では対象カタログとルート README の該当差分に限定する。新規本体を同時に公開する場合だけ、承認済みの個別ファイルを明記して追加する。既存のステージ済み変更や対象ファイル内の無関係な差分があるときは変更せず停止する。ステージ前とコミット直前に、対象ファイル全体の秘密検査と承認済み差分との一致を確認し、送信前に未送信コミット全体と送信先も再照合する。不一致なら自動解除・コミット・送信を行わない。
+
 ## モード A: ハンドオフフォーマット
 
 ユーザが「1. ハンドオフ」を選択した場合に提示する内容。
@@ -16,13 +18,11 @@
 
 ### フォーマット例
 
-```text
+````text
 ## 変更ファイル
 
-- 新規: plugins/{plugin-name}/.claude-plugin/plugin.json
-- 新規: plugins/{plugin-name}/README.md
-- 新規: plugins/{plugin-name}/skills/{skill-name}/SKILL.md
 - 更新: .claude-plugin/marketplace.json
+- 更新: README.md
 
 ## marketplace.json の差分
 
@@ -32,7 +32,9 @@
 
 ```bash
 git status
-git add plugins/{plugin-name} .claude-plugin/marketplace.json
+git add -- .claude-plugin/marketplace.json README.md
+git diff --cached --check
+git diff --cached --stat
 git commit -m "Add plugin: {plugin-name}"
 git push origin <branch>
 ```
@@ -42,7 +44,7 @@ git push origin <branch>
 main は保護ブランチのため、必ずフィーチャーブランチで作業し PR を作成してください:
 
 {リモート種別に応じた PR 作成 URL}
-```
+````
 
 ### 制約
 
@@ -52,6 +54,8 @@ main は保護ブランチのため、必ずフィーチャーブランチで作
 ## モード B: フルオートモード手順
 
 ユーザが「2. フルオート」を選択した場合に実行する手順。
+
+`--full-auto` は実行方法の選択に限る。デモ後、対象ホスト・送信先・ブランチ・差分を示し、push と PR 作成のそれぞれに明示承認があるか確認する。承認が不足する操作の直前で停止し、非対話時は必要な確認事項を返す。対象や差分が変わった場合は承認を引き継がない。
 
 ### 1. 現在のブランチ確認
 
@@ -65,29 +69,11 @@ git branch --show-current
 | 上流追跡が `origin/main` 等の保護候補へ直接 fast-forward する設定 | フルオートを **中断**、利用者に確認 |
 | その他 | 進行 |
 
-ブランチ名候補リストはユーザリポジトリの慣習に応じて拡張可能。利用者が組織独自の保護ブランチ名（例: `staging`、`hotfix-*`）を使う場合は AskUserQuestion で確認する。
+ブランチ名候補リストはユーザリポジトリの慣習に応じて拡張可能。利用者が組織独自の保護ブランチ名（例: `staging`、`hotfix-*`）を使う場合は 質問機能で確認する。
 
 #### 推奨実装
 
-```bash
-CURRENT_BRANCH=$(git branch --show-current)
-PROTECTED_PATTERNS="main master release production develop staging"
-for p in $PROTECTED_PATTERNS; do
-  if [ "$CURRENT_BRANCH" = "$p" ]; then
-    echo "Error: refusing to push protected branch: $CURRENT_BRANCH" >&2
-    exit 1
-  fi
-done
-
-# 上流が保護ブランチを直接追跡していないか確認
-UPSTREAM=$(git rev-parse --abbrev-ref @{upstream} 2>/dev/null || echo "")
-case "$UPSTREAM" in
-  origin/main|origin/master|origin/release|origin/production|origin/develop)
-    echo "Error: branch tracks a protected upstream: $UPSTREAM" >&2
-    exit 1
-    ;;
-esac
-```
+[現在のブランチと上流の検査](scripts/git/check-branch.sh) を対象リポジトリで実行する。失敗時は中止する。検査の成功は送信の許可を意味しない。
 
 ### 2. リモート種別判定
 
@@ -104,7 +90,9 @@ esac
 `marketplace.json` の編集とマーケットプレイス README 同期は事前に `marketplace-toolkit` へ委譲済み（ADR-019 / ADR-020 準拠）。本ステップではコミット対象に **README.md** を必ず含める:
 
 ```bash
-git add plugins/{plugin-name} .claude-plugin/marketplace.json README.md
+git add -- .claude-plugin/marketplace.json README.md
+git diff --cached --check
+git diff --cached --stat
 git commit -m "Add plugin: {plugin-name}"
 ```
 
@@ -124,7 +112,7 @@ git add 前に以下を確認:
 - [ ] プラグイン一覧テーブルの行数 = `marketplace.json` の `plugins[]` 件数
 - [ ] バージョン列 = 各 `plugin.json` の `version`
 
-不整合検出時は `marketplace-toolkit --sync-readme` を呼び出して再同期する（fail-closed: 不整合のまま push しない）。
+不整合検出時は `marketplace-toolkit --host claude --sync-readme` を呼び出して再同期する（fail-closed: 不整合のまま push しない）。
 
 ### 4. git push
 
@@ -179,7 +167,7 @@ PR 作成完了: {PR URL}
 
 | エラー | リカバリ |
 |-------|---------|
-| `git commit` で nothing to commit | 既にコミット済み、push のみ実行 |
+| `git commit` で nothing to commit | 送信せず停止。対象コミット、送信先、差分、承認を照合して再開判断を求める |
 | `git push` で rejected | `git pull --rebase` を提案、解決後に再 push |
 | PR 作成失敗 | ハンドオフに切り替え、PR 作成 URL を提示 |
 | 認証エラー | ユーザに認証情報の確認を依頼（`credentials-manager` スキルがインストール済みなら接続を提案、未導入時は **ユーザに直接** 認証情報の確認・再設定を依頼。ADR-022 自己完結性原則のグローバルスキル依存フォールバック）|

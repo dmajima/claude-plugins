@@ -24,6 +24,7 @@
 
 `convert_from_pptx.py:convert`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 for slide in presentation.slides:
     if self._is_hidden(slide) and not self.include_hidden:
         continue

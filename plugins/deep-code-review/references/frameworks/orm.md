@@ -1,6 +1,6 @@
 # ORM レビュー観点プロファイル（Prisma / EF Core / SQLAlchemy / Eloquent）
 
-ORM が関与する変更差分をレビューする際の FW 固有観点。各 ORM のホスト言語プロファイル（`${CLAUDE_PLUGIN_ROOT}/references/languages/csharp.md` 等）と SQL 共通観点を先に適用し、本ファイルはそれに上乗せする。ORM はテーブル名・カラム名を生成・管理するため、ORM を検出したら **その ORM の規約を SQL 共通慣習より優先** する。プロジェクト独自規約が存在する場合はそちらを優先する。
+ORM が関与する変更差分をレビューする際の FW 固有観点。各 ORM のホスト言語プロファイル（`${PACKAGE_DIR}/references/languages/csharp.md` 等）と SQL 共通観点を先に適用し、本ファイルはそれに上乗せする。ORM はテーブル名・カラム名を生成・管理するため、ORM を検出したら **その ORM の規約を SQL 共通慣習より優先** する。プロジェクト独自規約が存在する場合はそちらを優先する。
 
 ## 1. 対象と検出条件
 
@@ -11,7 +11,7 @@ ORM が関与する変更差分をレビューする際の FW 固有観点。各
 | SQLAlchemy | Python | 依存定義の `SQLAlchemy`、`DeclarativeBase` / `declarative_base()` を用いたモデル、`alembic/` ディレクトリ |
 | Eloquent | PHP | `composer.json` の `laravel/framework`、`app/Models/`、`database/migrations/`、`artisan` |
 
-EF Core は本ファイル（ORM 横断）と `${CLAUDE_PLUGIN_ROOT}/references/frameworks/dotnet.md`（.NET 統合面）の両方に観点がある。両者を併読する。
+EF Core は本ファイル（ORM 横断）と `${PACKAGE_DIR}/references/frameworks/dotnet.md`（.NET 統合面）の両方に観点がある。両者を併読する。
 
 ## 2. FW ごとのレビュー観点
 
@@ -51,7 +51,7 @@ await prisma.$queryRaw`SELECT * FROM users WHERE email = ${email}`;
 
 ### 2.3 Entity Framework Core（C#）
 
-EF Core の N+1・`AsNoTracking`・生 SQL・トランザクション・マイグレーション観点は `${CLAUDE_PLUGIN_ROOT}/references/frameworks/dotnet.md` 節 2.2 が正典。本節では ORM 横断観点への追加分のみを扱う。
+EF Core の N+1・`AsNoTracking`・生 SQL・トランザクション・マイグレーション観点は `${PACKAGE_DIR}/references/frameworks/dotnet.md` 節 2.2 が正典。本節では ORM 横断観点への追加分のみを扱う。
 
 - [ ] **ChangeTracker 肥大化**: 大量エンティティを追跡状態でロードし、変更追跡がメモリと `SaveChanges` を圧迫していないか。読み取り専用は `AsNoTracking()`【担当: performance-reviewer】
 - [ ] **複数 `Include` の直積膨張（cartesian explosion）**: 巨大 JOIN の重複行が発生していないか → `AsSplitQuery()` の検討【担当: performance-reviewer / dba】
@@ -77,7 +77,7 @@ session.execute(text("SELECT * FROM users WHERE id = :id"), {"id": user_id})
 - [ ] **mass assignment（`$fillable` / `$guarded`）**: モデルに許可リスト / 禁止リストが設定されているか。無設定の一括代入（`Model::create($request->all())` 等）で意図しない列を書き換えられないか【担当: security-engineer】
 - [ ] **チャンク処理（`chunk` / `cursor`）**: 大量レコードを `all()` / `get()` で一括ロードしメモリを圧迫していないか → `chunk()` / `cursor()` でストリーミング【担当: performance-reviewer】
 - [ ] **クエリスコープの活用**: 繰り返す絞り込み条件をローカル / グローバルスコープに集約し、条件漏れ（論理削除の `withTrashed` 等）を防いでいるか【担当: implementation-engineer】
-- [ ] **`whereHas` / `withCount` の多用**: 相関サブクエリの多用で重いクエリになっていないか（必要に応じて JOIN・集計の見直し）【担当: performance-reviewer】
+- [ ] **`whereHas` / `withCount` の多用**: 相関サブクエリの多用で重いクエリになっていないか（実行計画で高負荷を確認した場合は JOIN・集計の見直し）【担当: performance-reviewer】
 - [ ] **`DB::raw` / `whereRaw` のパラメタライズ**: バインディング（`DB::select('... = ?', [$id])`）を使い、文字列連結で値を埋め込んでいないか【担当: security-engineer】
 
 ## 3. 典型的な指摘パターン（重要度の目安）
@@ -106,7 +106,7 @@ session.execute(text("SELECT * FROM users WHERE id = :id"), {"id": user_id})
 | ORM | マイグレーション差分確認 |
 |-----|----------------------|
 | Prisma | `prisma migrate diff` / 生成された `prisma/migrations/**/migration.sql` の目視 |
-| EF Core | `dotnet ef migrations script`（`${CLAUDE_PLUGIN_ROOT}/references/frameworks/dotnet.md` 節 4 と共通） |
+| EF Core | `dotnet ef migrations script`（`${PACKAGE_DIR}/references/frameworks/dotnet.md` 節 4 と共通） |
 | SQLAlchemy | `alembic upgrade --sql`（オフライン SQL 生成）で `alembic/versions/*.py` を検証 |
 | Eloquent | `php artisan migrate --pretend`（実行 SQL のドライラン表示） |
 
@@ -114,5 +114,5 @@ session.execute(text("SELECT * FROM users WHERE id = :id"), {"id": user_id})
 
 | 参照先 | 用途 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/frameworks/dotnet.md` | EF Core の .NET 統合面・詳細観点（`DbContext` ライフタイム・トランザクション・N+1） |
-| `${CLAUDE_PLUGIN_ROOT}/references/languages/csharp.md` | EF Core のホスト言語（C#）共通観点 |
+| `${PACKAGE_DIR}/references/frameworks/dotnet.md` | EF Core の .NET 統合面・詳細観点（`DbContext` ライフタイム・トランザクション・N+1） |
+| `${PACKAGE_DIR}/references/languages/csharp.md` | EF Core のホスト言語（C#）共通観点 |

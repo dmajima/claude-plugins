@@ -1,17 +1,19 @@
 # harness-init エージェント運用定義
 
+単独実行では同じ観点を順に調査し、担当範囲と根拠を照合してから統合する。以下は実行環境が委譲に対応し、利用が許可されている場合の分担例。固定のエージェント名や個人設定は不要。
+
 ## このスキルで使用するエージェント
 
 | 用途 | subagent_type | 実行形態 |
 |------|--------------|---------|
-| プロジェクト調査（Phase 3・下表の 4 観点） | `Explore`（読み取り専用のため調査にはこちらを使う） | 並列（Independent 型） |
-| ドキュメント一括生成（Phase 4・10 件超過時のみ） | `general-purpose`（書き込みが必要なため） | フォルダ単位で並列 |
+| プロジェクト調査（Phase 3・下表の 4 観点） | 読み取り専用の調査担当 | 並列（Independent 型） |
+| ドキュメント一括生成（Phase 4・10 件超過時のみ） | 担当ファイルのみ編集できる執筆担当 | フォルダ単位で並列 |
 
 ## Phase 3: 調査エージェント構成（並列）
 
 | # | 担当領域 | 調査内容 | 対応する生成先 |
 |---|---------|---------|---------------|
-| 1 | 技術スタック・環境 | 言語 / フレームワーク / バージョン、ビルド・テスト・リント・起動コマンド、環境変数の変数名、CI 設定 | `.claude/CLAUDE.md` / `environments/` |
+| 1 | 技術スタック・環境 | 言語 / フレームワーク / バージョン、ビルド・テスト・リント・起動コマンド、環境変数の変数名、CI 設定 | `.agent/project.md` / `environments/` |
 | 2 | 機能・画面 | 画面・機能の一覧（名称 / 対応ソース / 概要）、画面遷移、ルーティング定義、業務ルール | `specs/` / `flows/` |
 | 3 | アーキテクチャ・データ | モジュール構成・依存関係・レイヤ構造・データモデル（テーブル / エンティティ） | `architecture/` / `system-designs/` |
 | 4 | 規約・判断・用語 | linter / formatter 設定、命名・配置の実態パターン、コード実態から読み取れる技術選定、ドメイン用語 | `conventions/` / `decisions/` / `glossary.md` |
@@ -37,22 +39,22 @@ Independent 型並列調査のため、統合時にメインが以下を検証�
 
 ## Phase 4: 生成エージェント構成（10 件超過時のみ・並列）
 
-フォルダ単位（specs / system-designs / flows 等）で `general-purpose` に委譲する。プロンプトには以下を **すべて** 含める。
+フォルダ単位（specs / system-designs / flows 等）で 担当ファイルのみ編集できる執筆担当 に委譲する。プロンプトには以下を **すべて** 含める。
 
-1. テンプレートパス（`${CLAUDE_PLUGIN_ROOT}/references/templates/` 配下の該当ファイル）
-2. frontmatter 規則と `sources` の記法（`${CLAUDE_PLUGIN_ROOT}/references/structure-spec.md` 節 5・5.1）
+1. テンプレートパス（`../../../references/templates/` 配下の該当ファイル）
+2. frontmatter 規則と `sources` の記法（`../../../references/structure-spec.md` 節 5・5.1）
 3. Phase 3 の解析結果のうち担当フォルダ分
 4. 「確認できない内容は `TODO:` と書く。推測で仕様を記載しない」制約
 5. 秘匿値の非記載（[authoring-spec.md](../../../references/authoring-spec.md) 節 2）と未信頼入力の扱い（同 節 3）
-6. **書き込み境界**: 「書き込み先は担当フォルダ配下のみ。`.claude/` の外と他エージェントの担当フォルダには書き込まない」
+6. **書き込み境界**: 「書き込み先は担当フォルダ配下のみ。`.agent/` の外と他エージェントの担当フォルダには書き込まない」
 
-ファイル競合防止のため、**1 フォルダ = 1 エージェント** とする。各フォルダの `CLAUDE.md` 索引・`.claude/CLAUDE.md`・`.sync-state.json`（Phase 5 で生成）は **メインのみ** が生成する。
+ファイル競合防止のため、**1 フォルダ = 1 エージェント** とする。各フォルダの `README.md` 索引・`.agent/project.md`・`.sync-state.json`（Phase 5 で生成）は **メインのみ** が生成する。
 
 ### 境界の検証
 
 統合時にメインが以下を実施する（[authoring-spec.md](../../../references/authoring-spec.md) 節 4）。
 
 - `git status --porcelain` で編集ファイル一覧を取得し、担当割当と突合する
-- 想定外のパス（`.claude/` 外・他エージェントの担当フォルダ）への変更を検出した場合、内容をユーザに提示し、無断で確定しない
+- 想定外のパス（`.agent/` 外・他エージェントの担当フォルダ）への変更を検出した場合、内容をユーザに提示し、無断で確定しない
 - 各生成物の frontmatter（`title` / `sources` / `updated`）の存在を確認する
-- 検証スクリプト（`${CLAUDE_PLUGIN_ROOT}/references/scripts/validate/validate_harness.sh`）を実行し、結果を報告に含める
+- 検証スクリプト（`../../../references/scripts/validate/validate_harness.sh`）を実行し、結果を報告に含める

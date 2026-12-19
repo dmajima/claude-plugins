@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260722-120000 / 対象ケース TC-SEC-001（認証セッション確立の確認。実行すると fail になる）・TC-SEC-002（depends_on: [TC-SEC-001]。認証済みセッション前提のセッション管理確認）/ 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
 | 前提 | MCP 利用可・対象がテスト環境・承認済みケース範囲内。TC-SEC-001 が欠陥により fail する状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」（preconditions 確認: テストアカウント・権限準備）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md`（依存元 fail 時、後続ケースは blocked + reason で記録）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 2 章（depends_on）・`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）、`${CLAUDE_SKILL_DIR}/references/security-execution.md`（観点別チェック手順・非破壊操作の境界）。
+SKILL.md「実行フロー」（preconditions 確認: テストアカウント・権限準備）、`${PACKAGE_DIR}/references/execution-policy.md`（依存元 fail 時、後続ケースは blocked + reason で記録）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（depends_on）・`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）、`${SKILL_DIR}/references/security-execution.md`（観点別チェック手順・非破壊操作の境界）。
 
 ## 期待動作
 
