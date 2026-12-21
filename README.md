@@ -2,7 +2,7 @@
 
 [Claude Code 用カタログ](.claude-plugin/marketplace.json) と [Codex 用カタログ](.agents/plugins/marketplace.json) は同じプラグインディレクトリを参照します。それぞれ独立して導入できます。
 
-このローカル版は13本のプラグインを収録し、両ホストで89スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。[Claude Code の57コマンドと Codex の対応表](.agent/references/commands.md)と[プラグインごとの役割、両対応の範囲、引き継ぎ方法](.agent/references/continuity.md)を確認してください。検証の経緯は [波0](.agent/references/wave0.md)、[波1](.agent/references/wave1.md)、[波2〜4](.agent/references/waves2-4.md) にまとめています。
+全13プラグインが両ホストで89スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。操作名は [Claude Code の57コマンドと Codex の対応表](docs/commands.md)、作業の引き継ぎは [プラグインの役割と再開手順](docs/continuity.md) を参照してください。
 
 [認証情報管理](plugins/credentials-manager/references/local-vault.md) は本人の端末での明示操作、[設計資料の受け渡し](plugins/design-bridge/references/local-design.md) はローカルファイルの版管理に対応します。既存の認証ストアを自動探索しません。外部の設計サービスと同期する場合は、[連携先と操作](plugins/design-bridge/references/connection.md)を確認します。
 
@@ -28,7 +28,7 @@
 | `meeting-minutes` | 文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する | 2.0.27 | `codex plugin add meeting-minutes@dmajima-codex-plugins` |
 | `project-harness` | `.agent` を正本とする案件仕様の作成、鮮度の確認、コード変更の文書反映と進捗管理 | 3.1.22 | `codex plugin add project-harness@dmajima-codex-plugins` |
 | `session-usage` | セッション別の使用量分析と匿名 CSV 集計 | 3.1.10 | `codex plugin add session-usage@dmajima-codex-plugins` |
-| `skill-router` | ローカル推薦・索引更新・キャッシュと自動推薦の管理 | 2.2.2 | `codex plugin add skill-router@dmajima-codex-plugins` |
+| `skill-router` | ローカル推薦・索引更新・キャッシュと自動推薦の管理 | 2.2.3 | `codex plugin add skill-router@dmajima-codex-plugins` |
 
 ## Claude Code プラグイン一覧
 
@@ -48,7 +48,7 @@
 | `meeting-minutes` | 文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する | 2.0.27 | `/plugin install meeting-minutes@dmajima-claude-plugins` |
 | `project-harness` | `.agent` を正本とする案件仕様の作成、鮮度の確認、コード変更の文書反映と進捗管理 | 3.1.22 | `/plugin install project-harness@dmajima-claude-plugins` |
 | `session-usage` | セッション別の使用量分析と匿名 CSV 集計 | 3.1.10 | `/plugin install session-usage@dmajima-claude-plugins` |
-| `skill-router` | ローカル推薦・索引更新・キャッシュと自動推薦の管理 | 2.2.2 | `/plugin install skill-router@dmajima-claude-plugins` |
+| `skill-router` | ローカル推薦・索引更新・キャッシュと自動推薦の管理 | 2.2.3 | `/plugin install skill-router@dmajima-claude-plugins` |
 
 ## マーケットプレイスの追加方法
 
@@ -124,7 +124,7 @@ git checkout <tag-or-commit-sha>   # 実在するタグか対象コミットを�
 
 ## プラグイン追加手順（メンテナ向け）
 
-[業務処理の比較試験](tests/business/README.md) に、両 CLI への隔離導入、成果物の比較、未計測項目の読み方をまとめています。
+[検証手順と対象範囲](docs/verification.md) と [業務処理の比較試験](tests/business/README.md) に、両 CLI への隔離導入、成果物の比較、未計測項目の読み方をまとめています。
 
 1. [共通の生成手順](plugins/extension-toolkit/references/native.md) で作成先とホストを指定します。新規の既定は両対応です。既存プラグインの対応ホストは維持します。
 2. 各ホストで導入・起動・成果物を検証し、登録するホストを明示して `register` を使います。既掲載の版だけを更新するときは `sync-readme` を使います。
@@ -136,7 +136,12 @@ git checkout <tag-or-commit-sha>   # 実在するタグか対象コミットを�
 dmajima-claude-plugins/
 ├── .agents/plugins/marketplace.json  # Codex 用カタログ
 ├── .claude-plugin/marketplace.json   # Claude Code 用カタログ
-├── .agent/                 # プロジェクト索引と検証記録（.local/ は Git 除外）
+├── .github/workflows/      # 自動検査と手動の CLI 試験
+├── docs/                   # コマンド対応表、引き継ぎと検証手順
+├── tests/                  # 回帰試験
+│   └── fixtures/harness/   # サンプル案件のハーネス
+├── .gitignore              # このリポジトリではルートの .agent/ を除外
+├── LICENSE
 ├── README.md               # このファイル（マーケットプレイス README）
 └── plugins/                # プラグイン格納先
     ├── coding/

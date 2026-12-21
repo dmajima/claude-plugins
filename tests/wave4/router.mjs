@@ -65,6 +65,12 @@ for (const host of ['codex', 'claude']) {
   assert.deepEqual(run('unlisted'), [])
   assert.deepEqual(run('excluded'), [])
   assert.deepEqual(run('短縮操作'), [{ id: 'alpha:compose', byName: 0, byDescription: 1 }])
+  put('docs/commands.md', '| `/beta:manual-select` | `$beta:compose` |\n')
+  assert.deepEqual(run('manual-select'), [{ id: 'beta:compose', byName: 0, byDescription: 0, byAlias: 1 }])
+  put('docs/commands.md', '| `/alpha:manual-select` | `$beta:compose` |\n')
+  run('manual-select', false)
+  put('docs/commands.md', '')
+  assert.deepEqual(run('manual-select'), [])
   for (const invalid of [[...entries, entries[0]], [entry('../other')], [{ ...entry('alpha'), source: '../other' }]]) {
     put(catalog, { plugins: invalid })
     run('議事録', false)

@@ -1,5 +1,5 @@
 .claude/.local/
-/.agent/.local/
+/.agent/
 *.log
 .DS_Store
 Thumbs.db

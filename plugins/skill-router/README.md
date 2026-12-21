@@ -11,7 +11,7 @@ codex plugin marketplace add .
 codex plugin add skill-router@dmajima-codex-plugins
 ```
 
-新規セッションで `$skill-router:suggest-skill` を選び、対象リポジトリと「議事録 Markdown」などの短い用途語を渡します。Claude Code でも `/skill-router:suggest-skill` から[同じ手順](references/suggestion.md)を使えます。手動検索には Node.js 22 以上を使います。ローカルの掲載情報と操作名対応表から、対象ホストで公開されている候補を選びます。導入や実行は行いません。
+新規セッションで `$skill-router:suggest-skill` を選び、対象リポジトリと「議事録 Markdown」などの短い用途語を渡します。Claude Code でも `/skill-router:suggest-skill` から[同じ手順](references/suggestion.md)を使えます。手動検索には Node.js 22 以上を使います。ローカルの掲載情報と操作名対応表（`docs/commands.md`、未配置時は `.agent/references/commands.md`）から、対象ホストで公開されている候補を選びます。導入や実行は行いません。
 
 ## 自動推薦を使う
 
