@@ -1,6 +1,6 @@
 {
   "name": "extension-toolkit",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "description": "プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援",
   "license": "MIT",
   "author": {

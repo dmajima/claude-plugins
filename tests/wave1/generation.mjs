@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
 
@@ -160,6 +160,57 @@ for (const target of ['both', 'claude', 'codex']) {
   }
   refuse(remove)
   const unlist = [...remove, '--host', target]
+  if (target === 'both') {
+    const header = '## プラグイン一覧\n\n| プラグイン | 説明 | バージョン | Codex CLI での導入 | Claude Code での導入 | 備考 |\n|---|---|---|---|---|---|\n'
+    const makeRow = id => '| `' + id + '` | 共通の説明 | 0.1.0 | `codex plugin add ' + id +
+      '@example-codex-plugins` | `/plugin install ' + id + '@example-claude-plugins` | 備考 0.1.0 |\n'
+    const shared = header + makeRow('alpha') + makeRow('beta') + example
+    const save = text => writeFileSync(join(root, 'README.md'), text)
+    save(shared.replace('0.1.0', '0.0.9'))
+    check(/README mismatch/)
+    apply(sync)
+    assert.equal(read('README.md'), shared)
+    check()
+    for (const [host, command] of [['codex', '`codex plugin add alpha@example-codex-plugins`'],
+                                   ['claude', '`/plugin install alpha@example-claude-plugins`']]) {
+      const other = host === 'claude' ? 'codex' : 'claude'
+      const single = ['sync-readme', '--name', 'alpha', '--host', other]
+      const meta = plugin + '.' + host + '-plugin/plugin.json'
+      const saved = read(meta)
+      const catalog = host === 'claude' ? cc : cx
+      const original = read(catalog)
+      save(shared.replace('0.1.0', '0.0.9'))
+      unlinkSync(join(root, meta))
+      refuse(single)
+      writeFileSync(join(root, meta), saved)
+      writeFileSync(join(root, catalog), original.replace('./plugins/alpha', './plugins/beta'))
+      refuse(single)
+      writeFileSync(join(root, catalog), original)
+      for (const invalid of [shared.replace(command, '—'), shared.replace(command, command.replace('alpha', 'beta')),
+                             shared.replace(command, ''), shared.replace(makeRow('beta'), makeRow('alpha'))]) {
+        save(invalid)
+        check(/README/)
+        refuse(single)
+      }
+      save(shared)
+      invoke([...remove, '--host', host, '--apply'])
+      assert.equal(read('README.md'), shared.replace(command, '—'))
+      check()
+      unlinkSync(join(root, meta))
+      assert.equal(invoke([...single, '--apply']).trim(), 'No changes')
+      writeFileSync(join(root, meta), saved)
+      refuse(['sync-readme', '--name', 'alpha', '--host', host])
+      apply(['register', '--name', 'alpha', '--host', host])
+      assert.equal(read('README.md'), shared)
+    }
+    invoke([...unlist, '--apply'])
+    assert.equal(read('README.md'), header + makeRow('beta') + example)
+    check()
+    apply(register)
+    assert.equal(read('README.md'), shared.replace('共通の説明', '仕様書を確認する').replace('備考 0.1.0', '—'))
+    check()
+    save(listing)
+  }
   refuse([...unlist, '--also-delete-files', '--confirm-destructive'])
   writeFileSync(join(root, 'README.md'), listing.replace(row.replace('仕様書を確認する', '1.0.0'), ''))
   refuse(unlist)

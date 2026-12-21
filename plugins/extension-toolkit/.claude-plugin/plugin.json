@@ -1,6 +1,6 @@
 {
   "name": "extension-toolkit",
-  "version": "2.3.1",
+  "version": "2.3.2",
   "hooks": "./adapters/claude-code.json",
   "description": "Claude Code と Codex の拡張の作成・レビュー・掲載管理を支援",
   "license": "MIT",

@@ -109,10 +109,10 @@ git commit -m "Add plugin: {plugin-name}"
 git add 前に以下を確認:
 
 - [ ] `marketplace.json` の編集差分が、マーケットプレイス README（リポジトリルート `README.md`）の同期と整合しているか
-- [ ] プラグイン一覧テーブルの行数 = `marketplace.json` の `plugins[]` 件数
+- [ ] 対象ホストの導入コマンドがある行数と、そのカタログの `plugins[]` 件数が一致する
 - [ ] バージョン列 = 各 `plugin.json` の `version`
 
-不整合検出時は `marketplace-toolkit --host claude --sync-readme` を呼び出して再同期する（fail-closed: 不整合のまま push しない）。
+不整合があれば対象ホストを指定して [掲載内容を再確認](../../marketplace-toolkit/references/readme-sync.md) し、再検査に合格するまで push しない。
 
 ### 4. git push
 

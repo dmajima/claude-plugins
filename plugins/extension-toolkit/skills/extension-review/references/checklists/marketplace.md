@@ -27,18 +27,18 @@
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
 | M-3-1 | Critical | 対象ホストのプラグイン一覧が存在する | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.8 / [readme-policy.md](../../../../references/policies/readme-policy.md) 節 11.1 / ADR-019 |
-| M-3-2 | Critical | プラグイン一覧テーブル行数 = `marketplace.json` の `plugins[]` 件数 | 同上 |
-| M-3-3 | Critical | 各行のプラグイン名が `marketplace.json` と完全一致 | 同上 |
+| M-3-2 | Critical | 対象ホストの導入コマンドがある行数が、当該カタログの `plugins[]` 件数と一致 | 同上 |
+| M-3-3 | Critical | 対象ホストに掲載した名前が `marketplace.json` と完全一致 | 同上 |
 | M-3-4 | High | バージョン列が各ホストのマニフェストの `version` と一致 | 同上 |
 | M-3-5 | High | 対象ホストごとにカタログの追加方法がある。Claude Code は URL とローカル複製の両方、Codex はローカルカタログの追加手順を確認する | [readme-policy.md](../../../../references/policies/readme-policy.md) 節 11.1 |
-| M-3-6 | High | 「## 自動更新の有効化」セクションが存在する（`extraKnownMarketplaces` の `autoUpdate: true` 設定例） | 同上 |
+| M-3-6 | High | Claude Code 対応時は自動更新の案内がある（`extraKnownMarketplaces` の `autoUpdate: true` 設定例） | 同上 |
 | M-3-7 | High | 依存マーケットプレイス（`allowCrossMarketplaceDependenciesOn` 非空時）の説明セクションが存在する | 同上 |
 
 ## M-4. プラグイン一覧テーブルの形式
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| M-4-1 | High | テーブルが `プラグイン / 説明 / バージョン / インストール` の列を持つ | [readme-policy.md](../../../../references/policies/readme-policy.md) 節 11.1 |
+| M-4-1 | High | ホスト別4列（プラグイン、説明、版、導入コマンド）または共通6列（プラグイン、説明、版、Codex 導入、Claude Code 導入、備考）。共通表の未掲載側は `—`、両側未掲載の行は不可 | [readme-policy.md](../../../../references/policies/readme-policy.md) 節 11.1 |
 | M-4-2 | High | バージョンが各プラグインの `plugin.json` から **直接転記** されている | 同上 |
 | M-4-3 | High | Claude では `/plugin install`、Codex では `codex plugin add` に該当ホストの `プラグイン名@カタログ名` が続く | 同上 |
 

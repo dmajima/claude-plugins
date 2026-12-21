@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { catalogs, commandNames, hosts, identifier, inside, install, listingHeader, listingTitle,
-  manifest, parse, parseVersion, read, readmeListing, rootPath } from './files.mjs'
+  manifest, parse, parseVersion, read, readmeListing, rootPath, sharedHeader, unlisted } from './files.mjs'
 
 const templates = rootPath(fileURLToPath(new URL('../../templates/', import.meta.url)))
 const json = data => JSON.stringify(data, null, 2) + '\n'
@@ -31,35 +31,65 @@ function readmeRow(text, host, market, meta, firstRegistration, description) {
   for (const name of listing?.rows.keys() ?? []) {
     if (!names.has(name)) throw Error(`Stale README entry: ${host}/${name}`)
   }
-  const existing = listing?.rows.get(meta.name)
+  const existing = listing?.allRows.get(meta.name)
+  const cmd = '`' + install(meta.name, host, market.name) + '`'
   if (existing) {
     const { index, cells, version } = existing
     if (description !== undefined) cells[2] = ' ' + description + ' '
     cells[3] = cells[3].replace(version, meta.version)
+    if (!listing.rows.has(meta.name)) cells[listing.column] = ' ' + cmd + ' '
     lines[index] = cells.join('|')
   } else {
-    const cmd = install(meta.name, host, market.name)
-    const row = `| \`${meta.name}\` | ${field(description ?? meta.description, 'description')} | ${meta.version} | \`${cmd}\` |`
+    const tail = listing?.shared ? [unlisted, unlisted, unlisted] : [cmd]
+    if (listing?.shared) tail[listing.column - 4] = cmd
+    const row = `| \`${meta.name}\` | ${field(description ?? meta.description, 'description')} | ${meta.version} | ${tail.join(' | ')} |`
     if (!listing) return text.trimEnd() + `\n\n${listingTitle(host)}\n\n${listingHeader}\n|---|---|---|---|\n${row}\n`
-    const later = [...listing.rows.keys()].find(name => name.localeCompare(meta.name, 'en') > 0)
-    lines.splice(listing.rows.get(later)?.index ?? listing.end, 0, row)
+    const later = [...listing.allRows.keys()].find(name => name.localeCompare(meta.name, 'en') > 0)
+    lines.splice(listing.allRows.get(later)?.index ?? listing.end, 0, row)
   }
   return lines.join('\n')
+}
+
+function localSource(host, entry) {
+  const path = './plugins/' + entry.name
+  return host === 'claude' ? entry.source === path :
+    entry.source?.source === 'local' && entry.source.path === path
+}
+
+// A shared row belongs to both catalogues. Validate the original files before
+// planning a change, even when only one of its command columns will change.
+function checkSharedListing(root, table, name) {
+  const lines = table.split(/\r?\n/)
+  if (!lines.some(line => line.trim() === sharedHeader)) return
+  for (const host of hosts) {
+    const file = catalogs[host]
+    const raw = read(root, file)
+    const catalog = raw === null ? null : parse(raw, file)
+    const listing = readmeListing(lines, host, catalog?.name)
+    if (!listing?.shared) continue
+    const entries = catalog?.plugins ?? []
+    const names = new Set(entries.map(p => identifier(p.name)))
+    if (names.size !== entries.length || names.size !== listing.rows.size ||
+        entries.some(p => !listing.rows.has(p.name) || !localSource(host, p))) {
+      throw Error('Conflicting catalog or README: ' + host)
+    }
+    if (names.has(name) && read(root, manifest(name, host)) === null) {
+      throw Error(`Missing ${host} manifest: ${name}`)
+    }
+  }
 }
 
 // Remove a listing only after checking the original table and the remaining consumers.
 // No paths under plugins/ are ever scheduled for writing in this mode.
 function unregister(root, table, host, market, name) {
   const lines = table.split(/\r?\n/)
-  const rows = readmeListing(lines, host, identifier(market.name))?.rows
+  const listing = readmeListing(lines, host, identifier(market.name))
+  const rows = listing?.rows
   if (!rows?.has(name)) throw Error(`Missing README entry: ${host}/${name}`)
   const names = new Set()
   for (const entry of market.plugins) {
     const key = identifier(entry.name)
-    const path = './plugins/' + key
-    const local = host === 'claude' ? entry.source === path :
-      entry.source?.source === 'local' && entry.source.path === path
-    if (!local || names.has(key) || 'dependencies' in entry) throw Error(`Conflict: ${host}/${key}`)
+    if (!localSource(host, entry) || names.has(key) || 'dependencies' in entry) throw Error(`Conflict: ${host}/${key}`)
     names.add(key)
     const file = manifest(key, host)
     const meta = parse(read(root, file), file)
@@ -75,7 +105,11 @@ function unregister(root, table, host, market, name) {
     }
   }
   if ('dependencies' in market || rows.size !== names.size) throw Error('Conflicting catalog or README: ' + host)
-  lines.splice(rows.get(name).index, 1)
+  const { cells, index } = rows.get(name)
+  if (listing.shared && cells[listing.other].trim() !== unlisted) {
+    cells[listing.column] = ' ' + unlisted + ' '
+    lines[index] = cells.join('|')
+  } else lines.splice(index, 1)
   market.plugins = market.plugins.filter(entry => entry.name !== name)
   return lines.join('\n')
 }
@@ -184,6 +218,7 @@ function run() {
     let version
     const original = read(root, 'README.md')
     let table = original ?? '# Plugins\n'
+    checkSharedListing(root, table, name)
     for (const h of hosts) {
       const file = manifest(name, h)
       const raw = read(root, file)
@@ -208,8 +243,7 @@ function run() {
       identifier(market.name)
       const entries = market.plugins.filter(p => p.name === name)
       const source = h === 'codex' ? { source: 'local', path } : path
-      if (entries.length > 1 || entries.some(p => h === 'codex' ?
-        p.source?.source !== 'local' || p.source.path !== path : p.source !== path)) throw Error(`Conflict: ${catalog}`)
+      if (entries.length > 1 || entries.some(p => !localSource(h, p))) throw Error(`Conflict: ${catalog}`)
       if (!entries.length && action !== 'register') throw Error(`Not registered: ${h}/${name}`)
       if (action === 'unregister') {
         table = unregister(root, table, h, market, name)
