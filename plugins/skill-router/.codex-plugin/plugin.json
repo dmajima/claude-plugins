@@ -1,6 +1,6 @@
 {
   "name": "skill-router",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "description": "現在のホストで使えるスキルの自動推薦を管理する",
   "author": { "name": "dmajima" },
   "license": "MIT",

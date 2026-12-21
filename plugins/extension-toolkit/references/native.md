@@ -25,7 +25,7 @@ node "$TOOL" sync-readme --root "$ROOT" --name example --host both
 
 `register` は登録対象を明示した場合だけ実行する。カタログがないときは `--marketplace` に接頭辞を渡し、個別の名前で作る。既存の名前・登録とユーザーの説明文を維持する。カタログに版は記載しない。`sync-readme` は登録済みの版とルート README の表だけを同期し、未掲載なら停止する。各カタログ操作で `--host` は必須。リモート配布は別の承認と手順が必要。
 
-掲載解除には `node "$TOOL" unregister --root "$ROOT" --name example --host codex` を使う。依頼された掲載先に合わせて `claude`、`codex`、`both` を明示する。掲載解除の承認後、同じ引数に `--apply` を付ける。対象カタログの登録とルート README の対応行だけを一緒に外す。選択先の未掲載、表の不整合、残る掲載プラグインからの同一カタログ依存があれば変更前に停止する。他ホストの掲載、共有本体、利用者設定は変更しない。操作の前後に両カタログを検査する。
+掲載解除には `node "$TOOL" unregister --root "$ROOT" --name example --host codex` を使う。依頼された掲載先に合わせて `claude`、`codex`、`both` を明示する。掲載解除の承認後、同じ引数に `--apply` を付ける。対象カタログの登録とルート README の導入コマンドだけを一緒に外す。[共通表](../skills/marketplace-toolkit/references/readme-sync.md) を使う場合、他方の掲載が残る行は維持する。選択先の未掲載、表の不整合、残る掲載プラグインからの同一カタログ依存があれば変更前に停止する。他ホストの掲載、共有本体、利用者設定は変更しない。操作の前後に両カタログを検査する。
 
 ## 生成する拡張と作業先の区別
 

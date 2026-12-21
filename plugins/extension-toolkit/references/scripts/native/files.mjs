@@ -20,10 +20,13 @@ export const install = (name, host, market) =>
 
 export const listingTitle = host => `## ${host === 'codex' ? 'Codex' : 'Claude Code'} プラグイン一覧`
 export const listingHeader = '| プラグイン | 説明 | バージョン | インストール |'
+export const sharedHeader = '| プラグイン | 説明 | バージョン | Codex CLI での導入 | Claude Code での導入 | 備考 |'
+export const unlisted = '—'
 
-// Only the host's listing is authoritative. Usage tables can repeat install commands.
+// The unqualified heading can also be a legacy Claude-only four-column table.
+// Use the header to distinguish them and ignore fenced examples.
 export function readmeListing(lines, host, market) {
-  let active = false, found = false, header = -1, fence
+  let active = false, common = false, found = false, header = -1, fence
   for (const [i, raw] of lines.entries()) {
     const line = raw.trim()
     if (fence) {
@@ -36,35 +39,50 @@ export function readmeListing(lines, host, market) {
       continue
     }
     if (/^#{1,6}\s/.test(line)) {
-      active = line === listingTitle(host) || (host === 'claude' && line === '## プラグイン一覧')
+      common = line === '## プラグイン一覧'
+      active = line === listingTitle(host) || (host === 'claude' && common)
       if (active && found) throw Error(`Duplicate README listing: ${host}`)
       found ||= active
     }
-    if (active && line === listingHeader) {
+    if (common && line === sharedHeader && !active) {
+      if (found) throw Error(`Duplicate README listing: ${host}`)
+      active = found = true
+    }
+    if ((active && line === listingHeader) || (common && line === sharedHeader)) {
       if (header !== -1) throw Error(`Duplicate README table: ${host}`)
       header = i
     }
   }
   if (!found) return null
-  if (!market) throw Error(`Missing catalog: ${host}`)
-  if (header < 0 || !/^\|(?:\s*:?-{3,}:?\s*\|){4}$/.test(lines[header + 1]?.trim())) {
+  const shared = lines[header]?.trim() === sharedHeader
+  if (!shared && !market) throw Error(`Missing catalog: ${host}`)
+  const separator = lines[header + 1]?.trim().split('|')
+  const width = shared ? 6 : 4
+  if (header < 0 || separator?.length !== width + 2 || separator[0] || separator.at(-1) ||
+      !separator.slice(1, -1).every(cell => /^:?-{3,}:?$/.test(cell.trim()))) {
     throw Error(`Invalid README table: ${host}`)
   }
-  const rows = new Map()
+  const rows = new Map(), allRows = new Map()
+  const column = shared && host === 'claude' ? 5 : 4
+  const other = shared ? (column === 4 ? 5 : 4) : null
   let end = header + 2
   while (lines[end]?.trimStart().startsWith('|')) {
     const cells = lines[end].split(/(?<!\\)\|/)
-    const [left, label, description, version, command, right] = cells.map(cell => cell.trim())
+    const [left, label, description, version] = cells.map(cell => cell.trim())
+    const command = cells[column]?.trim()
+    const absent = shared && command === unlisted
     const name = /^`([a-z0-9-]+)`$/.exec(label)?.[1]
-    if (cells.length !== 6 || left || right || !name || !description || !/^\d+\.\d+\.\d+$/.test(version) ||
-        command !== '`' + install(name, host, market) + '`') {
+    if (cells.length !== width + 2 || left || cells.at(-1).trim() || !name || !description || !/^\d+\.\d+\.\d+$/.test(version) ||
+        (absent ? cells[other].trim() === unlisted : !market || command !== '`' + install(name, host, market) + '`')) {
       throw Error(`Unexpected README row: ${host} line ${end + 1}`)
     }
-    if (rows.has(name)) throw Error(`Duplicate README entry: ${host}/${name}`)
-    rows.set(name, { index: end, cells, version })
+    if (allRows.has(name)) throw Error(`Duplicate README entry: ${host}/${name}`)
+    const row = { index: end, cells, version }
+    allRows.set(name, row)
+    if (!absent) rows.set(name, row)
     end++
   }
-  return { rows, end }
+  return { rows, allRows, end, column, other, shared }
 }
 
 export function identifier(value) {

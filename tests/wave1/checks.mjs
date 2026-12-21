@@ -27,6 +27,19 @@ assert.match(review('evals/case-29_missing_evidence.md'), /P-10-4.*未確認 1 �
 assert.match(review('evals/case-30_not_applicable.md'), /P-10-4.*NA 1 件.*APPROVE/)
 const entries = readRepo('.claude-plugin/marketplace.json').plugins
 const claude = entries.map(p => p.name)
+const marketDoc = readFileSync(join(repo, 'README.md'), 'utf8')
+assert.deepEqual(marketDoc.match(/^## .*プラグイン一覧$/gm), ['## プラグイン一覧'])
+const table = marketDoc.split('## プラグイン一覧')[1].split('\n## ')[0]
+const records = table.split(/\r?\n/).filter(line => line.startsWith('| `')).map(line => line.split('|').slice(1, -1).map(cell => cell.trim()))
+assert.equal(records.length, claude.length)
+for (const id of claude) {
+  const record = records.find(cells => cells[0] === '`' + id + '`')
+  assert.equal(record?.length, 6, id)
+  assert.ok(record[1] && record[5].includes('(plugins/' + id + '/README.md)'))
+  assert.equal(record[2], readRepo('plugins/' + id + '/.codex-plugin/plugin.json').version)
+  assert.equal(record[3], '`codex plugin add ' + id + '@' + readRepo('.agents/plugins/marketplace.json').name + '`')
+  assert.equal(record[4], '`/plugin install ' + id + '@' + readRepo('.claude-plugin/marketplace.json').name + '`')
+}
 assert.deepEqual(readRepo('.agents/plugins/marketplace.json').plugins.map(p => p.name).sort(), Object.keys(expected).sort())
 for (const [name, skill] of Object.entries(expected)) {
   assert.ok(claude.includes(name))
@@ -81,6 +94,9 @@ assert.ok(!existsSync(join(root, '.agent')))
 save('.gitignore', '/.agent/.local/\n')
 save('.agent/project.md', 'existing project\n')
 save('.agent/references/README.md', 'existing documents\n')
+save('.gitignore', '/.agent/\n')
+check(null)
+save('.gitignore', '/.agent/.local/\n')
 const sync = '.agent/references/.sync-state.json'
 save(sync, 'project-owned baseline\n')
 generate('sync-readme', '--name', 'demo', '--host', 'both')
@@ -91,6 +107,11 @@ git('add', '.')
 git('-c', 'user.name=Example', '-c', 'user.email=example@example.invalid', 'commit', '-qm', 'baseline')
 const base = git('rev-parse', 'HEAD')
 check(null)
+save('.gitignore', '/.agent/\n')
+unlinkSync(join(root, '.agent/project.md'))
+check(/Tracked files in ignored/)
+save('.agent/project.md', 'existing project\n')
+save('.gitignore', '/.agent/.local/\n')
 const dir = 'plugins/demo/'
 env.GIT_DIR = join(root, 'unrelated')
 env.GIT_INDEX_FILE = join(root, 'unrelated-index')
@@ -144,6 +165,7 @@ const mutations = [
   [cc, s => JSON.stringify({ ...JSON.parse(s), hooks: './adapters/codex.json' }), /Unexpected hook/],
   ['README.md', s => s.replace('0.1.0', '9.1.0'), /README mismatch/],
   ['.gitignore', () => '', /Missing/],
+  ['.gitignore', () => '/.agent/\n', /Tracked files in ignored/],
   ['.gitignore', () => partial + '\n', /check-ignore/],
   ['.gitignore', s => s + '/.agent/references/README.md\n', /Ignored harness/]
 ]

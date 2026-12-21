@@ -2,7 +2,7 @@
 
 [Claude Code 用カタログ](.claude-plugin/marketplace.json) と [Codex 用カタログ](.agents/plugins/marketplace.json) は同じプラグインディレクトリを参照します。それぞれ独立して導入できます。
 
-このローカル版は13本のプラグインを収録し、両ホストで89スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。[Claude Code の57コマンドと Codex の対応表](.agent/references/commands.md)と[プラグインごとの役割、両対応の範囲、引き継ぎ方法](.agent/references/continuity.md)を確認してください。検証の経緯は [波0](.agent/references/wave0.md)、[波1](.agent/references/wave1.md)、[波2〜4](.agent/references/waves2-4.md) にまとめています。
+全13プラグインが両ホストで89スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。操作名は [Claude Code の57コマンドと Codex の対応表](docs/commands.md)、作業の引き継ぎは [プラグインの役割と再開手順](docs/continuity.md) を参照してください。
 
 [認証情報管理](plugins/credentials-manager/references/local-vault.md) は本人の端末での明示操作、[設計資料の受け渡し](plugins/design-bridge/references/local-design.md) はローカルファイルの版管理に対応します。既存の認証ストアを自動探索しません。外部の設計サービスと同期する場合は、[連携先と操作](plugins/design-bridge/references/connection.md)を確認します。
 
@@ -10,51 +10,37 @@
 
 このファイルは **人間向けのリファレンス** です。カタログごとに掲載済みのプラグインと導入コマンドを示します。
 
-## Codex プラグイン一覧
+## プラグイン一覧
 
-このリポジトリ直下で `codex plugin marketplace add .` を実行し、下表から必要なものを選びます。使い方は [Markdown → HTML](plugins/convert-doc/README.md#codex-cli) と [プラグイン生成・検査](plugins/extension-toolkit/README.md#codex-cli) を参照してください。
+最初に [マーケットプレイスを登録](#マーケットプレイスの追加方法) し、必要なプラグインだけを選びます。Codex のコマンドはターミナルで、Claude Code のコマンドはセッション内で実行してください。説明とバージョンは両ホストで共通です。備考から各プラグインの使い方を確認できます。
 
-| プラグイン | 説明 | バージョン | インストール |
-|----------|------|----------|----------|
-| `coding` | 規約確認、8言語の実装と設計 | 2.0.16 | `codex plugin add coding@dmajima-codex-plugins` |
-| `connector` | 7サービスの取得と承認付き操作、レンダリング確認 | 3.2.15 | `codex plugin add connector@dmajima-codex-plugins` |
-| `convert-doc` | Markdown から HTML・PDF・PowerPoint への変換、PowerPoint の取り込みとデザイン追加 | 5.3.2 | `codex plugin add convert-doc@dmajima-codex-plugins` |
-| `credentials-manager` | 認証情報の有無の照会、本人による保管と更新、入力時の注意喚起 | 3.1.14 | `codex plugin add credentials-manager@dmajima-codex-plugins` |
-| `deep-code-review` | コードと PR の観点別レビュー、指摘の確認と報告 | 2.3.1 | `codex plugin add deep-code-review@dmajima-codex-plugins` |
-| `deep-test` | テスト分析・設計・環境準備・実行・証跡の確認と再テスト | 3.2.6 | `codex plugin add deep-test@dmajima-codex-plugins` |
-| `design-bridge` | 画面設計書とモックの作成・版管理・明示した連携先との同期 | 0.4.28 | `codex plugin add design-bridge@dmajima-codex-plugins` |
-| `extension-toolkit` | プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援 | 2.3.1 | `codex plugin add extension-toolkit@dmajima-codex-plugins` |
-| `maintenance` | プラグイン更新、設定同期、作業フォルダの整理 | 1.2.15 | `codex plugin add maintenance@dmajima-codex-plugins` |
-| `meeting-minutes` | 文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する | 2.0.27 | `codex plugin add meeting-minutes@dmajima-codex-plugins` |
-| `project-harness` | `.agent` を正本とする案件仕様の作成、鮮度の確認、コード変更の文書反映と進捗管理 | 3.1.22 | `codex plugin add project-harness@dmajima-codex-plugins` |
-| `session-usage` | セッション別の使用量分析と匿名 CSV 集計 | 3.1.10 | `codex plugin add session-usage@dmajima-codex-plugins` |
-| `skill-router` | ローカル推薦・索引更新・キャッシュと自動推薦の管理 | 2.2.2 | `codex plugin add skill-router@dmajima-codex-plugins` |
-
-## Claude Code プラグイン一覧
-
-各プラグインの詳細は `plugins/{plugin-name}/README.md` を参照してください。
-
-| プラグイン | 説明 | バージョン | インストール |
-|----------|------|----------|----------|
-| `coding` | 多言語対応の実装・設計ワークフロープラグイン（言語スキル8種+SSOT規約管理・自動検出・プロジェクト規約優先） | 2.0.16 | `/plugin install coding@dmajima-claude-plugins` |
-| `connector` | 7サービスの取得と承認付き操作、レンダリング確認 | 3.2.15 | `/plugin install connector@dmajima-claude-plugins` |
-| `convert-doc` | Markdown から HTML・PDF・PowerPoint への変換、PowerPoint の取り込みとデザイン追加 | 5.3.2 | `/plugin install convert-doc@dmajima-claude-plugins` |
-| `credentials-manager` | 認証情報の有無の照会、本人による保管と更新、入力時の注意喚起 | 3.1.14 | `/plugin install credentials-manager@dmajima-claude-plugins` |
-| `deep-code-review` | コードと PR の観点別レビュー、指摘の確認と報告 | 2.3.1 | `/plugin install deep-code-review@dmajima-claude-plugins` |
-| `deep-test` | テスト分析・設計・環境準備・実行・証跡の確認と再テスト | 3.2.6 | `/plugin install deep-test@dmajima-claude-plugins` |
-| `design-bridge` | 画面設計書とモックの作成・版管理・明示した連携先との同期 | 0.4.28 | `/plugin install design-bridge@dmajima-claude-plugins` |
-| `extension-toolkit` | プラグイン・コマンド・スキル・エージェント・フックの作成、検査、公開支援 | 2.3.1 | `/plugin install extension-toolkit@dmajima-claude-plugins` |
-| `maintenance` | プラグイン更新、設定同期、作業フォルダの整理 | 1.2.15 | `/plugin install maintenance@dmajima-claude-plugins` |
-| `meeting-minutes` | 文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する | 2.0.27 | `/plugin install meeting-minutes@dmajima-claude-plugins` |
-| `project-harness` | `.agent` を正本とする案件仕様の作成、鮮度の確認、コード変更の文書反映と進捗管理 | 3.1.22 | `/plugin install project-harness@dmajima-claude-plugins` |
-| `session-usage` | セッション別の使用量分析と匿名 CSV 集計 | 3.1.10 | `/plugin install session-usage@dmajima-claude-plugins` |
-| `skill-router` | ローカル推薦・索引更新・キャッシュと自動推薦の管理 | 2.2.2 | `/plugin install skill-router@dmajima-claude-plugins` |
+| プラグイン | 説明 | バージョン | Codex CLI での導入 | Claude Code での導入 | 備考 |
+|---|---|---|---|---|---|
+| `coding` | プロジェクト規約の検出と8言語の設計・実装 | 2.0.16 | `codex plugin add coding@dmajima-codex-plugins` | `/plugin install coding@dmajima-claude-plugins` | [規約の優先順](plugins/coding/README.md) |
+| `connector` | 7サービスの情報取得・承認付き操作と表示確認 | 3.2.15 | `codex plugin add connector@dmajima-codex-plugins` | `/plugin install connector@dmajima-claude-plugins` | [連携先と権限](plugins/connector/README.md) |
+| `convert-doc` | MarkdownとPowerPointの相互変換、HTML・PDF出力、デザイン追加 | 5.3.2 | `codex plugin add convert-doc@dmajima-codex-plugins` | `/plugin install convert-doc@dmajima-claude-plugins` | [必要なソフト](plugins/convert-doc/README.md) |
+| `credentials-manager` | 認証情報の保管・更新・有無の確認と入力時の注意喚起 | 3.1.14 | `codex plugin add credentials-manager@dmajima-codex-plugins` | `/plugin install credentials-manager@dmajima-claude-plugins` | [本人による操作](plugins/credentials-manager/README.md) |
+| `deep-code-review` | コードとPRの観点別レビュー、指摘の確認と報告 | 2.3.1 | `codex plugin add deep-code-review@dmajima-codex-plugins` | `/plugin install deep-code-review@dmajima-claude-plugins` | [レビューの選び方](plugins/deep-code-review/README.md) |
+| `deep-test` | テスト設計、環境準備、実行、証跡の確認と再テスト | 3.2.6 | `codex plugin add deep-test@dmajima-codex-plugins` | `/plugin install deep-test@dmajima-claude-plugins` | [テストの進め方](plugins/deep-test/README.md) |
+| `design-bridge` | 画面設計書とモックの作成・版管理・指定先との同期 | 0.4.28 | `codex plugin add design-bridge@dmajima-codex-plugins` | `/plugin install design-bridge@dmajima-claude-plugins` | [ローカルでの利用](plugins/design-bridge/README.md) |
+| `extension-toolkit` | プラグインやスキル、コマンド、エージェント、フックの作成・検査・公開支援 | 2.3.2 | `codex plugin add extension-toolkit@dmajima-codex-plugins` | `/plugin install extension-toolkit@dmajima-claude-plugins` | [配布物の管理](plugins/extension-toolkit/README.md) |
+| `maintenance` | プラグイン更新、設定同期、作業フォルダの整理 | 1.2.15 | `codex plugin add maintenance@dmajima-codex-plugins` | `/plugin install maintenance@dmajima-claude-plugins` | [対象と実行条件](plugins/maintenance/README.md) |
+| `meeting-minutes` | 文字起こし・字幕・aileadからの議事録作成、原文との照合、Markdown・Word出力 | 2.0.27 | `codex plugin add meeting-minutes@dmajima-codex-plugins` | `/plugin install meeting-minutes@dmajima-claude-plugins` | [入力形式と出力](plugins/meeting-minutes/README.md) |
+| `project-harness` | 利用先の案件仕様の作成、変更の反映、鮮度確認と進捗管理 | 3.1.22 | `codex plugin add project-harness@dmajima-codex-plugins` | `/plugin install project-harness@dmajima-claude-plugins` | [案件の初期設定](plugins/project-harness/README.md) |
+| `session-usage` | セッション別の使用量分析と匿名CSVの集計 | 3.1.10 | `codex plugin add session-usage@dmajima-codex-plugins` | `/plugin install session-usage@dmajima-claude-plugins` | [集計の範囲](plugins/session-usage/README.md) |
+| `skill-router` | 用途に応じたスキル推薦、索引・キャッシュ・自動推薦の管理 | 2.2.3 | `codex plugin add skill-router@dmajima-codex-plugins` | `/plugin install skill-router@dmajima-claude-plugins` | [手動と自動の推薦](plugins/skill-router/README.md) |
 
 ## マーケットプレイスの追加方法
 
-利用者環境に応じて以下のいずれかでマーケットプレイスを Claude Code に登録します。
+### Codex CLI
 
-### A. リモート URL 経由で追加（推奨）
+このリポジトリをローカルに複製し、リポジトリ直下で `codex plugin marketplace add .` を実行します。導入後の例は [Markdown → HTML](plugins/convert-doc/README.md#codex-cli) と [プラグイン生成・検査](plugins/extension-toolkit/README.md#codex-cli) を参照してください。
+
+### Claude Code
+
+次のいずれかでマーケットプレイスを登録します。
+
+#### A. リモート URL 経由で追加（推奨）
 
 公開リポジトリへのアクセスがある環境向け。
 
@@ -62,7 +48,7 @@
 /plugin marketplace add https://github.com/dmajima/claude-plugins
 ```
 
-### B. ローカル複製で追加（オフライン・企業内環境向け）
+#### B. ローカル複製で追加（オフライン・企業内環境向け）
 
 公開リポジトリにアクセスできない環境では、リポジトリをローカルに複製してから登録します。
 
@@ -86,7 +72,7 @@ git checkout <tag-or-commit-sha>   # 実在するタグか対象コミットを�
 
 両方式とも、登録後は `/plugin install {plugin-name}@dmajima-claude-plugins` で個別プラグインをインストールできます。
 
-## 自動更新の有効化（推奨）
+## 自動更新の有効化（Claude Code）
 
 `~/.claude/settings.json` の `extraKnownMarketplaces` で `autoUpdate: true` を設定すると、Claude Code セッション起動時にマーケットプレイス + インストール済みプラグインが自動更新されます。
 
@@ -120,11 +106,11 @@ git checkout <tag-or-commit-sha>   # 実在するタグか対象コミットを�
 | 認証付きの結合テスト | `deep-test` と本人が用意したテスト専用の接続。`credentials-manager` は任意の登録状況確認用 | その操作を未実施と記録し、判定に必須ならテストを合格にしない |
 | 議事録の作成 | `meeting-minutes`。ailead 取得時は `connector` または許可された同等の取得手段を確認 | 提供された文字起こしがあれば対象を確認しローカルで処理 |
 
-連携を使う場合の `connector` の導入先は、Claude Code では `/plugin install connector@dmajima-claude-plugins`、Codex では `codex plugin add connector@dmajima-codex-plugins` です。ホスト間で引き継ぐのは同じ作業 ID の進捗と成果物です。接続と実行権限を再開先で確認し、必須の照合ができない場合は完了扱いにしません。
+連携を使う場合は [プラグイン一覧](#プラグイン一覧) の `connector` の行から対象ホストの導入コマンドを選びます。ホスト間で引き継ぐのは同じ作業 ID の進捗と成果物です。接続と実行権限を再開先で確認し、必須の照合ができない場合は完了扱いにしません。
 
 ## プラグイン追加手順（メンテナ向け）
 
-[業務処理の比較試験](tests/business/README.md) に、両 CLI への隔離導入、成果物の比較、未計測項目の読み方をまとめています。
+[検証手順と対象範囲](docs/verification.md) と [業務処理の比較試験](tests/business/README.md) に、両 CLI への隔離導入、成果物の比較、未計測項目の読み方をまとめています。
 
 1. [共通の生成手順](plugins/extension-toolkit/references/native.md) で作成先とホストを指定します。新規の既定は両対応です。既存プラグインの対応ホストは維持します。
 2. 各ホストで導入・起動・成果物を検証し、登録するホストを明示して `register` を使います。既掲載の版だけを更新するときは `sync-readme` を使います。
@@ -136,7 +122,12 @@ git checkout <tag-or-commit-sha>   # 実在するタグか対象コミットを�
 dmajima-claude-plugins/
 ├── .agents/plugins/marketplace.json  # Codex 用カタログ
 ├── .claude-plugin/marketplace.json   # Claude Code 用カタログ
-├── .agent/                 # プロジェクト索引と検証記録（.local/ は Git 除外）
+├── .github/workflows/      # 自動検査と手動の CLI 試験
+├── docs/                   # コマンド対応表、引き継ぎと検証手順
+├── tests/                  # 回帰試験
+│   └── fixtures/harness/   # サンプル案件のハーネス
+├── .gitignore              # このリポジトリではルートの .agent/ を除外
+├── LICENSE
 ├── README.md               # このファイル（マーケットプレイス README）
 └── plugins/                # プラグイン格納先
     ├── coding/

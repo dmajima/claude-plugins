@@ -37,10 +37,14 @@ function read(root, file, directory = false) {
 // another host's command directories. The selected manifest is authoritative.
 function aliases(root) {
   const result = new Map()
-  let table
-  try { table = read(root, '.agent/references/commands.md') } catch (err) {
-    if (err.code === 'ENOENT') return result
-    throw err
+  let table = ''
+  for (const file of ['docs/commands.md', '.agent/references/commands.md']) {
+    try {
+      table = read(root, file)
+      break
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err
+    }
   }
   for (const [, id, command, target, item] of table.matchAll(
     /^\| `\/([\w-]+):([\w-]+)` \| `\$([\w-]+):([\w-]+)(?: [^`\r\n]+)?` \|$/gm)) {

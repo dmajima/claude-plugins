@@ -166,11 +166,11 @@ Claude Code の導入・自動更新は Claude Code 対応時だけ検査する�
 | 項目 | 重大度 | 確認方法 |
 |-----|-------|---------|
 | 「プラグイン一覧」セクション存在 | Critical | パターン検索 |
-| プラグイン一覧テーブル行数 = `marketplace.json` の `plugins[]` 件数 | Critical | カウント比較 |
-| 各行のプラグイン名が `marketplace.json` と完全一致 | Critical | クロス参照 |
+| 対象ホストの導入コマンドがある行数が、当該カタログの `plugins[]` 件数と一致 | Critical | カウント比較 |
+| 対象ホストに掲載した名前が `marketplace.json` と完全一致 | Critical | クロス参照 |
 | バージョン列が各ホストのマニフェストの `version` と一致 | High | クロス参照 |
 | ホスト別の導入手順がある | High | Claude Code は `/plugin install`、Codex は `codex plugin add` の `プラグイン名@カタログ名` を照合 |
-| 「自動更新の有効化」セクション存在 | High | パターン検索 |
+| Claude Code 対応時は自動更新の案内がある | High | `extraKnownMarketplaces` に `autoUpdate: true` の設定例があることを確認 |
 | `marketplace.json` 編集と同一コミットに README 変更が含まれる | High | git diff 確認 |
 
 ## 3. 検証実施タイミング

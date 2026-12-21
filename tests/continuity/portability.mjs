@@ -13,7 +13,7 @@ let total = 0
 let count = 0
 let hookCount = 0
 let roles = 0
-const mapped = [...read('.agent/references/commands.md').matchAll(/^\| `\/([\w-]+):([\w-]+)` \| `\$([\w-]+):([\w-]+)(?: [^`]+)?` \|$/gm)]
+const mapped = [...read('docs/commands.md').matchAll(/^\| `\/([\w-]+):([\w-]+)` \| `\$([\w-]+):([\w-]+)(?: [^`]+)?` \|$/gm)]
 const allCommands = []
 for (const name of packages) {
   const base = 'plugins/' + name

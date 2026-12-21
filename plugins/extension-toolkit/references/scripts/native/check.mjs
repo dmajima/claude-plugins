@@ -173,8 +173,13 @@ function verifyGit(root, base, plugins) {
   const git = (...args) => readGit(root, ...args)
   requireThat(rootPath(git('rev-parse', '--show-toplevel')) === root, 'Expected repository root')
   requireThat(!git('ls-files', '--', '.agent/.local/'), 'Tracked .agent/.local/ files')
-  if (existsSync(inside(root, '.agent/project.md'))) {
-    requireThat(read(root, '.gitignore')?.split(/\r?\n/).includes('/.agent/.local/'), 'Missing /.agent/.local/ rule')
+  const rules = read(root, '.gitignore')?.split(/\r?\n/) ?? []
+  // A distribution may keep an entirely local harness. Never exempt tracked project files.
+  if (rules.includes('/.agent/')) {
+    git('check-ignore', '-q', '--no-index', '--', '.agent/')
+    requireThat(!git('ls-files', '--', '.agent/'), 'Tracked files in ignored .agent/')
+  } else if (existsSync(inside(root, '.agent/project.md'))) {
+    requireThat(rules.includes('/.agent/.local/'), 'Missing /.agent/.local/ rule')
     git('check-ignore', '-q', '--no-index', '--', '.agent/.local/')
     requireThat(!git('ls-files', '-i', '-c', '-o', '--exclude-standard', '--', '.agent/project.md', '.agent/references/'),
       'Ignored harness')

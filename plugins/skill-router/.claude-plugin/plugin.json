@@ -1,6 +1,6 @@
 {
   "name": "skill-router",
-  "version": "2.2.2",
+  "version": "2.2.3",
   "hooks": "./adapters/claude-code.json",
   "commands": "./adapters/claude-commands/",
   "description": "プロンプト送信時に available-skills を自動スコアリングしてフック注入で適合スキルを推奨。ロジック編集は対象外",

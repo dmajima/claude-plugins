@@ -88,7 +88,7 @@ x.y.z
 |---------|----------|
 | `plugins/{plugin}/.claude-plugin/plugin.json` | `"version"` |
 | `plugins/{plugin}/.codex-plugin/plugin.json` | `"version"` |
-| ルート `README.md` | 登録済みのホスト別の一覧にある版 |
+| ルート `README.md` | 掲載済みの共通表またはホスト別の一覧にある版 |
 
 存在するマニフェストの版を同じコミットで同じ値に上げる。片側だけの既存プラグインには新しいマニフェストを追加しない。[共通手順](../native.md) の `sync-readme` で掲載済みの行だけを同期し、`check.mjs --base` に変更前のコミットを渡して検査する。フックは補助的な警告を担当する。
 

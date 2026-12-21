@@ -48,7 +48,7 @@ Claude Code の `.claude-plugin/marketplace.json` と Codex の `.agents/plugins
 
 [共通手順](../../references/native.md) の `register` は新規掲載を依頼された場合だけ使う。既掲載の版をルート README に反映する場合は `sync-readme` を使い、未掲載なら停止する。同期のために登録を追加しない。両対応では同じプラグインディレクトリを参照し、README の一覧をホスト別に照合する。
 
-掲載解除（`--remove-plugin` を含む）は両ホスト共通の[モード D](references/operations.md) に従う。対象ホストと名前を明示して `unregister` を使い、登録と README の掲載行を一緒に外す。本体は保持する。先にカタログだけを編集しない。
+掲載解除（`--remove-plugin` を含む）は両ホスト共通の[モード D](references/operations.md) に従う。対象ホストと名前を明示して `unregister` を使い、登録と README の該当ホストの導入コマンドを一緒に外す。共通表では他方の掲載が残る行を保持する。本体は保持する。先にカタログだけを編集しない。
 
 `--non-interactive` の場合は指定済みの入力だけで進め、必須の値や承認が足りなければ停止する。共通手順での登録・掲載解除・同期後は手順 5 に進む。次の表と実行フローの手順 1〜4 は Claude Code 専用の従来モードに限る。
 
@@ -88,7 +88,7 @@ JSON 整合性は編集後に必ず検証（[`../../references/checklists/valida
 
 ### 4. マーケットプレイス README 同期（ADR-019 準拠）
 
-`marketplace.json` の現状から README のプラグイン一覧テーブルを再生成。テーブル列:
+両ホストの共通表は [README 同期手順](references/readme-sync.md) で更新し、説明・版・備考を共有する。Claude Code 専用の従来形式を作成する場合は以下の列を使う。
 
 | 列 | 値の取得元 |
 |---|----------|
@@ -105,8 +105,8 @@ JSON 整合性は編集後に必ず検証（[`../../references/checklists/valida
 - [ ] [依存の判断基準](../../references/policies/dependencies-policy.md) に従い、任意参照用の許可を追加せず、Codex 版に Claude 専用の依存宣言や許可を転記しない
 - [ ] `plugins[].name` がプラグインディレクトリ名と対象ホストのマニフェストに一致
 - [ ] Claude Code の `source`、Codex の `source.path` が指定したプラグインの実在するディレクトリを指す
-- [ ] README のプラグイン一覧テーブルが `marketplace.json` と完全一致（行数・名前・バージョン）
-- [ ] 掲載解除の前後に `check.mjs` で両カタログを検査し、選択外の表・カタログと本体が不変であることを確認
+- [ ] README のホスト別の掲載数・名前・導入コマンドを各カタログと照合し、版を各マニフェストと照合した
+- [ ] 掲載解除の前後に `check.mjs` で両カタログを検査し、選択外のホストの導入コマンド・カタログと本体が不変であることを確認
 - [ ] README 必須セクション（[`../../references/policies/readme-policy.md`](../../references/policies/readme-policy.md) 節 11.1）が揃う
 - [ ] [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) に基づく自己検証
 

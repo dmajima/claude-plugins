@@ -17,6 +17,8 @@ codex plugin add extension-toolkit@dmajima-codex-plugins
 
 作成先のリポジトリで新しいセッションを開き、`$extension-toolkit:native-toolkit` を選びます。例えば「作者 Example、名前 demo、目的は仕様確認。雛形をプレビュー」と依頼します。既定で両ホストのマニフェストと共通の `skills/`、`references/` を生成できます。片側指定、スキル追加、配布物に含める進捗の雛形、掲載済みの版の同期、静的検査は [共通手順](references/native.md) を参照してください。
 
+マーケットプレイスの README は [両ホストの共通表と従来のホスト別表](skills/marketplace-toolkit/references/readme-sync.md) に対応します。共通表の備考は版の同期後も維持されます。
+
 両ホストから全12スキルを選べます。[生成と検査](skills/native-toolkit/README.md) と [拡張別の手順](references/authoring.md) を使用します。フックはホスト別に登録します。カタログ登録には対象ホストの明示が必要です。生成・登録はローカルで完結します。
 
 ## Claude Code の導入手順

@@ -7,6 +7,16 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, realpat
 import { join } from 'node:path'
 import { repo, sandbox } from './sandbox.mjs'
 
+// Only the marketplace ignores the whole local harness. A consuming project
+// must still track its specifications and ignore just the local records.
+if (existsSync(join(repo, '.git'))) {
+  const index = (...args) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' }).trim()
+  assert.equal(index('ls-files', '--', '.agent/'), '')
+  for (const path of ['.agent/project.md', '.agent/references/example.md', '.agent/.local/work/progress.md']) {
+    assert.match(index('check-ignore', '--no-index', '-v', '--', path), /^\.gitignore:\d+:\/\.agent\/\t/)
+  }
+}
+
 const root = sandbox('handoff-')
 const sample = join(root, '試験 repo')
 const local = '.agent/.local/work'
@@ -31,9 +41,9 @@ if (generated) {
   harness.push(...created.files.filter(p => p.startsWith('.agent/references/') && p.endsWith('.md') && !harness.includes(p)))
 } else {
   mkdirSync(join(sample, '.agent/references'), { recursive: true })
-  harness.push(...['wave0', 'wave1', 'waves2-4', 'continuity', 'commands'].map(file => '.agent/references/' + file + '.md'))
+  const fixture = join(repo, 'tests/fixtures/harness')
   for (const path of ['.gitignore', ...harness]) {
-    copyFileSync(join(repo, path), join(sample, path))
+    copyFileSync(join(fixture, path.replace(/^\.agent\//, '')), join(sample, path))
   }
   for (const entry of ['AGENTS.md', 'CLAUDE.md']) {
     writeFileSync(join(sample, entry), 'Read .agent/project.md\n')
