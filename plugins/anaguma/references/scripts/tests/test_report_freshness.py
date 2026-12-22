@@ -23,6 +23,7 @@ from unittest import mock
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 sys.path[:0] = [item for item in (os.path.dirname(_TESTS), _TESTS) if item not in sys.path]
 
+import refresh_support  # noqa: E402
 import test_report_render as trr  # noqa: E402
 from core import jsonio, knowledge, output  # noqa: E402
 from refresh import refresh_scan  # noqa: E402
@@ -108,10 +109,13 @@ class ReportedReferences(unittest.TestCase):
     def tearDown(self):
         output.configure(sanitizer=None)
 
-    def render(self, material=None):
-        """(要約, 詳細, その実行の今日)。material を渡せば、鮮度の材料（freshness_summary の返り値）をそれに差し替える"""
+    def render(self, material=None, on=None):
+        """(要約, 詳細, その実行の今日)。material を渡せば、鮮度の材料（freshness_summary の返り値）をそれに差し替える。
+        on（日付）を渡せば、その日の時計（UTC の 3 時）で報告書を作る"""
         fixture = trr.Fixture(SPEC)
         try:
+            if on is not None:
+                fixture.env.clock.value = refresh_support.noon_jst(on)
             argv = ["report", "render", "--run", RUN]
             if material is None:
                 code, envelope, _line = trr.capture(report_render.main, argv, fixture.env.deps)
@@ -167,8 +171,11 @@ class ReportedReferences(unittest.TestCase):
                 self.assert_hidden(summary, detail)
 
     def test_overview_date_line(self):
-        """実物の知識資産の材料で、詳細の実施概要に「参照資料の確認日: 最も古い確認日 X」が出る（要約には出ない）"""
-        summary, detail, today = self.render()
+        """実物の知識資産の材料で、詳細の実施概要に「参照資料の確認日: 最も古い確認日 X」が出る（要約には出ない）。報告書は、資産に
+        記録した日付の最も新しい日に作る（それより前の日では、確認日が未来の日付として欄の不正に数える）"""
+        recorded = refresh_support.recorded_through()
+        summary, detail, today = self.render(on=recorded)
+        self.assertEqual(today, recorded)
         expected = refresh_scan.scan(today)["summary"]
         self.assertEqual((expected["invalid"], expected["asset_errors"]), (0, []))
         jsonio.parse_date(expected["oldest_reviewed"])

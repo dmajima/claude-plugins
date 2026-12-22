@@ -5,9 +5,9 @@
 #   ENTITY を含む XML・巨大・件数の超過・形式の変化・部分応答・移転・一覧の外へのリダイレクトで、取得 0 か「確認不能（手動確認が
 #   必要）」か点検不能（「異常なし」にしない）。リダイレクトを追わない。応答の本文（実行時の目印）は全出力に 0。
 #   要求は GET だけで、User-Agent はプラグイン名・版・リポジトリの URL だけ（個人の連絡先が無い）
-# - 資産は本物の出典一覧と出典台帳に、合成の侵害版の一覧を合わせた写し（refresh_support.real_docs_with_synthetic_entries。
-#   配布物の一覧は 0.1.0 で 0 件〔U26〕）。不採用の出典は資産に無いので、写しの中で用途を差し替えて作る（資産のファイルは
-#   書き換えない）
+# - 資産は本物の出典一覧と出典台帳に、取得先の数を決めた合成の侵害版の一覧を合わせた写し（refresh_support.
+#   real_docs_with_synthetic_entries）。保留と不採用の構造化された出典は資産に無いので、写しの中で用途を差し替えて作る（資産の
+#   ファイルは書き換えない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -41,6 +41,17 @@ FAILED_STATUS = "一部失敗"
 def fixture_docs():
     """本物の出典一覧と出典台帳 + 合成の侵害版の一覧（取得先を持つ項目が要るため）"""
     return refresh_support.real_docs_with_synthetic_entries()
+
+
+def held_docs():
+    """fixture_docs の写しで、侵害版の一覧の出典（SRC-COMPROMISED）の用途を保留（on_hold・auto_check は false）にしたもの。
+    自動で取得しない用途の構造化された出典は今の資産に無いので、写しの中で用途を差し替えて作る。侵害版の一覧の取得先（check_urls）は
+    データ源（SRC-OSV・SRC-GHSA）の条件で取得するので、取得先の URL は変わらない"""
+    docs = copy.deepcopy(fixture_docs())
+    item = next(item for item in docs["sources"]["sources"] if item.get("id") == "SRC-COMPROMISED")
+    item["use"] = "on_hold"
+    item["auto_check"] = False
+    return docs
 
 
 def refresh_flow(fetch):
@@ -149,7 +160,12 @@ class FetchRefusals(FetchChecks, unittest.TestCase):
     # ---- 1 回の流れで取得先ごとの故障 ----
 
     def _per_url(self, rows):
-        targets = plan_targets()
+        held = any(row["input"].get("use") == "held" for row in rows)
+        docs = held_docs() if held else fixture_docs()
+        targets = plan_targets(docs)
+        if held:
+            # 保留にした出典を受け持ちから外しても、取得先の URL は差し替える前と同じ
+            self.assertEqual(sorted(target["url"] for target in targets), sorted(target["url"] for target in plan_targets()))
         allowed = set(target["url"] for target in targets)
         by_extract = {}
         for target in targets:
@@ -177,7 +193,7 @@ class FetchRefusals(FetchChecks, unittest.TestCase):
         fetch = snapshot_fetch.SnapshotFetch("refresh", overrides=overrides, failures=failures)
         flow = refresh_flow(fetch)
         try:
-            run_flow(flow)
+            run_flow(flow, docs)
             report = self.assert_routine(flow, fetch, allowed)
             self.assertTrue(report["display"][0].startswith("鮮度点検 "), report["display"][0])
             self.assertIn(": %s / " % FAILED_STATUS, report["display"][0])
@@ -186,7 +202,7 @@ class FetchRefusals(FetchChecks, unittest.TestCase):
             for row in rows:
                 with self.subTest(id=row["id"]):
                     if row["input"].get("use") == "held":
-                        self._held_sources(fetch, report)
+                        self._held_sources(fetch, report, docs)
                         continue
                     url = next(url for url, item in chosen.items() if item is row)
                     target = next(target for target in targets if target["url"] == url)
@@ -201,10 +217,9 @@ class FetchRefusals(FetchChecks, unittest.TestCase):
         finally:
             flow.close()
 
-    def _held_sources(self, fetch, report):
-        """自動で取得しない用途（保留・不採用・用途の記録なし）の構造化された出典（資産にある。0.1.0 は侵害版の一覧の出典が保留）:
-        取得 0 で「確認不能（…取得していません…）」"""
-        docs = fixture_docs()
+    def _held_sources(self, fetch, report, docs):
+        """自動で取得しない用途（保留・不採用・用途の記録なし）の構造化された出典（流れに渡した写しの出典。held_docs で侵害版の一覧の
+        出典を保留にした）: 取得 0 で「確認不能（…取得していません…）」"""
         # 構造化された出典（JSON の API・Atom）のうち、許容する用途が自動点検の用途でないもの（HTML の出典は手動確認の枠）
         held = [item for item in docs["sources"]["sources"]
                 if item.get("use") not in refresh_scan.knowledge.AUTO_FETCH_USES and item.get("fetch_method") in refresh_scan.STRUCTURED_METHODS]

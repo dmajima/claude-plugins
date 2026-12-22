@@ -41,8 +41,9 @@ knowledge/
 ├── viewpoints-seeds.md          # seed（人向けの写し）
 ├── standards.json               # 基準対応（正本）
 ├── standards.md
-├── compromised.json             # 既知の侵害版の一覧（正本。0.1.0 は 0 件）
-├── compromised.md               # 扱い・照合の規則・項目を入れるときの手順
+├── compromised.json             # 既知の侵害版の一覧（正本。0.1.0 は npm と PyPI の 5 件）
+├── compromised.md               # 扱い・照合の規則・項目を入れるときの手順・一覧
+├── compromised-details.md       # 既知の侵害版の項目ごとの詳細
 ├── dynamic-classes.json         # 動的確認のクラス表（正本）
 ├── dynamic-classes.md           # 扱い・mode・共通の前提・制約の根拠・一覧
 ├── dynamic-classes-details.md   # クラスごとの詳細
@@ -51,7 +52,7 @@ knowledge/
 └── sources-details.md           # 出典ごとの詳細
 ```
 
-## 資産の一覧と件数（0.1.0。確認日 2026-11-22・出典の利用条件の確認 2026-12-12）
+## 資産の一覧と件数（0.1.0。確認日 2026-11-22〔既知の侵害版の一覧とその出典は 2026-12-22〕・出典の利用条件の確認 2026-12-12）
 
 | 資産 | 内容 | 件数 |
 |---|---|---|
@@ -59,9 +60,9 @@ knowledge/
 | viewpoints-incidents（付表） | 事案 31（調査の 30 件と国内の統計）、事案の出典 49、IPA 10 大脅威 2026 の関連タグ 6 | — |
 | viewpoints-seeds（付表） | 言語の seed（`items`）65: python 20・javascript 21・typescript 1・csharp 23（typescript のファイルには javascript の seed も、vue の script には javascript と typescript の seed も当てる）。言語に依存しない seed（`file_items`）35: config 27・secret 8 | 100 seed |
 | standards | CWE 59、OWASP Top 10:2025 の 10、ASVS 5.0.0 の章 17、OWASP GenAI LLM Top 10 2026 の 10、IPA 項目の対応表、届出状況の付表 2 の書誌（深刻度の表は持たない） | 96 項目 |
-| compromised | 既知の侵害版（持ち主の判定で「使う」となった項目だけ。0.1.0 は判定の済んだ項目が無い。依存の勧告の照会は別に働く） | 0 項目 |
+| compromised | 既知の侵害版（持ち主の判定で「使う」となった項目だけ。0.1.0 は照合が当たる npm 2・PyPI 3。名前と版の完全一致と、照会の結果の識別子で照合する。一覧と一致しないことは侵害版が無いことを意味せず、依存の勧告の照会は別に働く） | 5 項目 |
 | dynamic-classes | passive 4・active 5・static_only 16 と、制約の根拠 2 | 25 クラス |
-| sources | 法令 2・標準 7・ガイド 13・API 6・事業者ポリシー 5・ツール（派生元）2・侵害版リスト 1（自動点検 2。許容する用途は適合 5・条件付き適合 23・参考のみ 6・保留 1・不採用 1） | 36 出典 |
+| sources | 法令 2・標準 7・ガイド 13・API 6・事業者ポリシー 5・ツール（派生元）2・侵害版リスト 1（自動点検 5〔派生元 2・OSV・GitHub Advisory Database・侵害版の一覧〕。許容する用途は適合 5・条件付き適合 24・参考のみ 6・不採用 1） | 36 出典 |
 
 ```mermaid
 flowchart LR
@@ -112,6 +113,6 @@ flowchart LR
 | TLS 暗号設定ガイドラインの要求値 | 調査資料に値が無いため持たない。原典のチェックリストで確かめる |
 | CWE の名称の一部と URL | 調査資料に名称の無い 19 件は日本語の名称が未確認（CWE-601 は英語の名称を CWE の頁で確認済み）。URL は定義ページの形で組み立てたもの（CWE-601 は頁を確認済み） |
 | OWASP Top 10:2025 と ASVS 5.0.0 の対応 | 本プラグインの整理で、OWASP の CWE の対応表・ASVS の要件 ID とは照合していない（CWE-601 と A01:2025 の対応だけは確認済み） |
-| 判定・再判定の待ち | 既知の侵害版の 22 件（配布物の外のメンテナの下書きで持ち主の判定を待つ。「使う」の項目だけを戻す）・MyJVN（再開と配布物の利用条件の確認の後に再判定）・OWASP Top 10:2025 のライセンスの表記の差（本文や翻訳を入れる計画に変わるときだけ解消して再判定） |
+| 判定・再判定の待ち | MyJVN（再開と配布物の利用条件の確認の後に再判定）・OWASP Top 10:2025 のライセンスの表記の差（本文や翻訳を入れる計画に変わるときだけ解消して再判定） |
 | 派生元の点検の URL（GitHub の API） | 応答の形とリリースの有無は未検証 |
 | 「出典台帳の last_checked」の指す先 | 点検の日の欄は、本フォルダの sources.json の `last_checked` を指す想定で作った（provenance の出典台帳と取り違えないよう要確認） |

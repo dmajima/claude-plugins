@@ -251,8 +251,8 @@ class MainB18(unittest.TestCase):
         self.assertEqual(len(env["display"]), 1)
 
     def test_compromised_from_knowledge(self):
-        # 既知の侵害版の一覧（knowledge/compromised.json の形）と名前・版が一致する依存を数える。配布物の一覧は持ち主の判定で
-        # 「使う」となった項目だけで 0.1.0 は 0 件（U26）なので、読み込みを合成の一覧に差し替える（本物の侵害版を試験の前提にしない）
+        # 既知の侵害版の一覧（knowledge/compromised.json の形）と名前・版が一致する依存を数える。照合の仕組み（注記だけの項目を
+        # 数えない）は、読み込みを合成の一覧に差し替えて確かめる（配布物の一覧の中身は test_compromised_list_in_distribution）
         synthetic = {"entries": [
             {"id": "CMP-901", "ecosystem": "pypi", "package": "example-compromised-pkg", "compromised_versions": ["9.9.1"],
              "identifiers": {"mal": ["MAL-0000-0001"]}, "adoption": {"verdict": "use", "decided": "2026-12-12"},
@@ -275,15 +275,32 @@ class MainB18(unittest.TestCase):
         # 照合に使うのは matching.enabled が true の項目だけ（注記だけの項目は数えない）
         self.assertEqual(env["data"]["compromised"], 1)
 
-    def test_compromised_list_empty_in_distribution(self):
-        # 配布物の一覧は 0 件（U26）。読めること（loaded）と、一致 0 件で表示に侵害版の行を出さないことを確かめる
-        self.home.write_target("requirements.txt", b"requests==2.31.0\n")
+    def test_compromised_list_in_distribution(self):
+        # 配布物の一覧（持ち主の判定で「使う」となった npm と PyPI の項目。U42）を読み、名前と版の一致を数えて表示に出す
+        self.home.write_target("requirements.txt", b"litellm==1.82.8\nrequests==2.31.0\n")
+        self.home.write_inventory(["requirements.txt"])
+        self.home.write_state()
+        code, env = self._run()
+        self.assertEqual(code, 0)
+        self.assertEqual((env["data"]["compromised_list"], env["data"]["compromised"]), ("loaded", 1))
+        self.assertIn("既知の侵害版と名前・版が一致した依存: 1 件", env["display"])
+        doc = self.home.read_tmp(lockfile.DEPS_FILE)
+        self.assertEqual([(item["entry_id"], item["name"], item["version"]) for item in doc["compromised"]],
+                         [("CMP-19", "litellm", "1.82.8")])
+
+    def test_compromised_list_no_match(self):
+        # 一覧と名前・版が一致しない依存だけなら、一致 0 件で表示に侵害版の行を出さない（「侵害版なし」と書かない）。
+        # 前提: 配布物の一覧に同じ名前の項目があり、版だけが違う（空の一覧で空の合格にしない）
+        entries = intel_parse.compromised_entries(lockfile.knowledge.load("compromised"))
+        self.assertTrue(any(entry["name"] == "litellm" and entry["versions"] and "1.82.9" not in entry["versions"]
+                            for entry in entries), entries)
+        self.home.write_target("requirements.txt", b"litellm==1.82.9\nrequests==2.31.0\n")
         self.home.write_inventory(["requirements.txt"])
         self.home.write_state()
         code, env = self._run()
         self.assertEqual(code, 0)
         self.assertEqual((env["data"]["compromised_list"], env["data"]["compromised"]), ("loaded", 0))
-        self.assertFalse(any("既知の侵害版" in line for line in env["display"]))
+        self.assertFalse(any("侵害版" in line for line in env["display"]))
 
     def test_missing_inventory_and_target(self):
         self.home.write_state()

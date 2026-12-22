@@ -25,9 +25,9 @@
 | 許容する用途（use） | 意味 | 件数 |
 |---|---|---|
 | 適合（fit） | 適合（use_scope の使い方で使える） | 5 |
-| 条件付き適合（conditional） | 条件付き適合（use_conditions を満たす use_scope の使い方だけ） | 23 |
+| 条件付き適合（conditional） | 条件付き適合（use_conditions を満たす use_scope の使い方だけ） | 24 |
 | 参考のみ（reference_only） | 参考のみ（人が確かめる参照先として残し、内容・機能を組み込まない） | 6 |
-| 保留（on_hold） | 保留（追加の資料が要る。使わない） | 1 |
+| 保留（on_hold） | 保留（追加の資料が要る。使わない） | 0 |
 | 不採用（rejected） | 不採用（使わない。再判定の条件は use_conditions） | 1 |
 
 ## 規則
@@ -47,8 +47,8 @@ flowchart LR
   A["sources.json（出典の固定の一覧）"] --> U{"許容する用途（use）"}
   U -->|"on_hold・rejected"| X["取得しない（確認不能と報告）"]
   U -->|"fit・conditional・reference_only"| B{"auto_check"}
-  B -->|"true（上流の GitHub API。公開のメタデータだけ）"| C["refresh_net が点検のたびに取得して版・日付だけを比べる"]
-  B -->|"false（HTML・PDF・取り出しの型が無い API・0 件の一覧のデータ源）"| D["手動確認の枠（期限切れの一覧に出す）"]
+  B -->|"true（上流の GitHub API と、侵害版の一覧の勧告の記録の API。公開のメタデータだけ）"| C["refresh_net が点検のたびに取得して版・日付・識別子だけを比べる"]
+  B -->|"false（HTML・PDF・取り出しの型が無い API）"| D["手動確認の枠（期限切れの一覧に出す）"]
   C --> E["maintain-references の報告（最終応答だけ）"]
   D --> E
   X --> E
@@ -80,8 +80,8 @@ flowchart LR
 | SRC-OWASP-WSTG | OWASP Web Security Testing Guide（WSTG） | 標準 | HTML | v4.2（2020-12-03。v5.0 は作業中。他の文書からは版付きの ID〔例: WSTG-v42-ATHN-03〕で参照する） | 年次 | 2027-12-27 | しない | 条件付き適合 |
 | SRC-CWE-TOP25 | 2025 CWE Top 25 Most Dangerous Software Weaknesses | 標準 | HTML | 2025 版（2025-12-11 公表。Top 25 の頁の最終更新 2026-01-29。2026 版は 2026-11-22 時点で未公表） | 年次 | 2027-12-27 | しない | 条件付き適合 |
 | SRC-FIRST-CVSS | FIRST「Common Vulnerability Scoring System（CVSS）」 | 標準 | HTML | v4.0 が現行（v3.1 は FIRST のサイト上で Archive 扱い） | 年次 | 2027-12-27 | しない | 条件付き適合 |
-| SRC-OSV | OSV（OSV.dev）の API | API | API（JSON） | 2026-11-22 時点（版の表記なし。GET /v1/vulns/{id}・POST /v1/query・POST /v1/querybatch） | 月次 | 2026-12-27 | しない | 条件付き適合 |
-| SRC-GHSA | GitHub Advisory Database（REST API の global advisories） | API | API（JSON） | 2026-11-22 時点（版の表記なし。対応エコシステム 12） | 月次 | 2026-12-27 | しない | 条件付き適合 |
+| SRC-OSV | OSV（OSV.dev）の API | API | API（JSON） | 2026-11-22 時点（版の表記なし。GET /v1/vulns/{id}・POST /v1/query・POST /v1/querybatch） | 月次 | 2026-12-27 | する | 条件付き適合 |
+| SRC-GHSA | GitHub Advisory Database（REST API の global advisories） | API | API（JSON） | 2026-11-22 時点（版の表記なし。対応エコシステム 12） | 月次 | 2026-12-27 | する | 条件付き適合 |
 | SRC-NVD | NVD API 2.0 | API | API（JSON） | 2026-11-22 時点。2026-04-15 から KEV 掲載などを優先するエンリッチの方針（それ以外は Lowest Priority） | 月次 | 2026-12-27 | しない | 条件付き適合 |
 | SRC-CISA-KEV | CISA Known Exploited Vulnerabilities Catalog（JSON フィード） | API | API（JSON） | catalogVersion 2026.11.20（2026-11-20、1,790 件） | 月次 | 2026-12-27 | しない | 適合 |
 | SRC-EPSS | FIRST EPSS（API・日次 CSV） | API | API（JSON） | V5（model_version v2026.06.15。score_date 2026-11-21 を確認） | 月次 | 2026-12-27 | しない | 条件付き適合 |
@@ -94,6 +94,6 @@ flowchart LR
 | SRC-NPA-R08 | 警察白書 令和 8 年版 第 3 章 第 4 項「ランサムウェアの情勢」 | ガイド | HTML | 令和 8 年版（公開日の記載なし） | 年次 | 2027-12-27 | しない | 条件付き適合 |
 | SRC-UP-CBH | Claude-BugHunter（派生元） | ツール | API（JSON） | 8258d29（8258d29726804f5b954a09c625caedc183f7130d。コミット日時 2026-11-21 04:24:40 +0000） | 月次 | 2026-12-27 | する | 参考のみ |
 | SRC-UP-ABH | Agentic-Bug-Hunter（旧 claude-bug-bounty。派生元の上流） | ツール | API（JSON） | 82f4512（82f4512ec432765297c36e6b3ef7dc3fe5a58be2）。移転先の URL を正とし、旧 URL を併記（同一リポジトリの移転を 2026-11-22 に確認） | 月次 | 2026-12-27 | する | 参考のみ |
-| SRC-COMPROMISED | 既知の侵害版の一覧（本プラグインの compromised.json） | 侵害版リスト | API（JSON） | 0 件の一覧（2026-12-12。持ち主の判定で「使う」となった項目だけを入れる。判定の前の 22 件は配布物に入れない） | 月次 | 2026-12-27 | しない | 保留 |
+| SRC-COMPROMISED | 既知の侵害版の一覧（本プラグインの compromised.json） | 侵害版リスト | API（JSON） | 5 件の一覧（2026-12-22。持ち主の判定で「使う」となった npm と PyPI の項目だけ） | 月次 | 2027-01-26 | する | 条件付き適合 |
 
-last_reviewed は 2026-11-22、利用条件の確認日（terms_checked）は 2026-12-12、last_checked は点検が未実行のためすべて空。
+last_reviewed は 2026-11-22（SRC-COMPROMISED は 2026-12-22）、利用条件の確認日（terms_checked）は 2026-12-12。last_checked は SRC-UP-CBH・SRC-UP-ABH が 2026-12-22（点検の報告をメンテナが確かめた日）で、ほかは空。

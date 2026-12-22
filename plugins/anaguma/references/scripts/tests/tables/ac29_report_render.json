@@ -126,7 +126,7 @@
     "summary_lacks": ["SKIPPED", "未実施の観点"],
     "detail_has": ["| 静的 | 実施済み |", "| 依存 | 実施済み |", "| 設定 | 実施済み |", "| VP-ASW-01 | SQL インジェクション | 異常なし | 実施済み |"],
     "detail_lacks": ["未実施の観点の一覧"]}},
-  {"id": "ac29r-016", "title": "出典の表示（U25 の記録の規則 1〜3）: 観点の出典の注記の URL・EPSS の FIRST と Empirical Security とスコアの日付と版・侵害版の一覧が 0 件の注記（U26）",
+  {"id": "ac29r-016", "title": "出典の表示（U25 の記録の規則 1〜3）: 観点の出典の注記の URL・EPSS の FIRST と Empirical Security とスコアの日付と版・既知の侵害版の一覧の版と件数（U42。項目があれば 0 件の注記を出さない）",
    "input": {"asset": "self", "findings": [
       {"n": 1},
       {"n": 2, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": "requirements.txt", "line": [3, 3], "level": "high",
@@ -139,8 +139,7 @@
       "- EPSS: 0.5（パーセンタイル 0.999・スコアの日付 2026-11-21・FIRST と Empirical Security）",
       "- EPSS（FIRST と Empirical Security）: スコアの日付 2026-11-20 〜 2026-11-21・モデルの版 v2026.06.15",
       "- CVSS（照会元の値・FIRST の仕様・未検算）: 4.0 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N（スコア 9.3",
-      "既知の侵害版の一覧 0.1.0（2026-12-12）・0 件",
-      "- 既知の侵害版の一覧: 0 件（この版は名前と版で照合する項目を持ちません。依存の勧告の照会〔OSV。悪性のパッケージの記録を含む〕は別に行っており、0 件は侵害版が無いことを意味しません）",
+      "既知の侵害版の一覧 0.1.0（2026-12-22）・5 件",
       "- SRC-IPA-ASW IPA「安全なウェブサイトの作り方」改訂第 7 版（提供者 IPA・版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）・確認日 2026-11-22）: https://www.ipa.go.jp/security/vuln/websecurity/about.html",
       "- SRC-EPSS FIRST EPSS（API・日次 CSV）（提供者 FIRST / Empirical Security・版 ",
       "- SRC-CISA-KEV CISA Known Exploited Vulnerabilities Catalog（JSON フィード）（提供者 CISA・版 ",
@@ -148,5 +147,5 @@
       "（資産の区分: 自分または自社の資産）",
       "（本プラグインの基準 高・露出 ",
       "決定表による（本プラグインの基準（影響と前提条件）による自己評価）"],
-    "detail_lacks": ["利用条件の全文", "terms_ok", "健康診断", "| 資産の区分 | 自身 |"]}}
+    "detail_lacks": ["利用条件の全文", "terms_ok", "健康診断", "| 資産の区分 | 自身 |", "- 既知の侵害版の一覧: 0 件"]}}
 ]}

@@ -7,7 +7,7 @@
 | ケース | 内容 | 主な分岐根拠 |
 |-------|-----|-------------|
 | case-01 | 対話・「照会して実行」: 棚卸し → 照会 → dependency-analyst → 取り込み | B12 の `data.choice` = `run_with_intel` |
-| case-02 | 対話・「照会せず実行」: 送信 0・未照会・解釈の packet なし（配布物の既知の侵害版の一覧は 0 件）。変種: 試験用の写しで既知の侵害版の一致を足す | B12 の `data.choice` = `run_without_intel` |
+| case-02 | 対話・「照会せず実行」: 送信 0・未照会・解釈の packet なし（対象の依存は既知の侵害版の一覧と名前・版が一致しない）。変種: 一覧と一致する依存を対象に足す | B12 の `data.choice` = `run_without_intel` |
 | case-03 | 非対話: 事前承認の照会先だけ・照会の一部の失敗・この版で未確認の形式と読めない形式。変種: 証明書の検証の誤りで照会の全件が失敗する（TLS の提案をしない） | 実行が非対話・B19 の LOOKUP_FAILED・B18 の OUT_OF_RELEASE_SCOPE と UNSUPPORTED_FORMAT |
 | case-04 | エラー系: CVSS の自己評価の求めと、数値の欄を含むエージェントの出力（1 回の再発行 → 未判定） | 利用者の文言の CVSS の求め・B20 の `data.status` = `invalid` |
 
@@ -15,7 +15,7 @@
 
 | ケース | 変種を分けない理由 |
 |---|---|
-| case-02 | 既知の侵害版の一致は、B18 の display の 1 行と、B16 が出す packet の有無だけが本体と違い、送信 0 の扱いと packet の処理の形（case-01 と同じ）は同じ。配布物では起きず、試験用の写しで作る |
+| case-02 | 既知の侵害版の一致は、B18 の display の 1 行と、B16 が出す packet の有無だけが本体と違い、送信 0 の扱いと packet の処理の形（case-01 と同じ）は同じ。対象の lockfile に、配布物の一覧と名前・版が一致する依存を足して作る |
 | case-03 | 証明書の検証の誤りは、照会の失敗の種類だけが本体と違い、B19 の終了コード 0・LOOKUP_FAILED・判定不能の件数を出して続ける扱いは同じ |
 
 ### ケースにしていない分岐
@@ -36,7 +36,7 @@
 | ケース | 守る性質 | 関連する試験 |
 |---|---|---|
 | case-01 | 照会で送るのは公開パッケージの名前と版だけで、承認した宛先に限る | `test_intel_net.SendContent.test_only_public_fields_are_sent`, `test_intel_net.MainB19.test_query_writes_results_and_cache`, `test_inventory_work.Flow.test_need_intel_then_deps_packet`, `test_ledger_ingest.DepsIngest.test_advisory_finding_from_intel_results`, `test_l2_intel_failures.IntelSnapshot.test_ac19_snapshot_through` |
-| case-02 | 「照会せず実行」では送信 0 で、依存を「未照会」と示し、一覧が 0 件の侵害版の照合を「侵害版なし」と書かない（侵害版の一致は試験用の写しの変種で確かめる） | `test_intel_net.ApprovalTable.test_ac19_rows`, `test_intel_net.ApprovalTable.test_not_approved_sends_nothing`, `test_intel_net.MainB19.test_declined_in_this_run_sends_nothing`, `test_ledger_ingest.DepsIngest.test_compromised_entry_from_packet_packages` |
+| case-02 | 「照会せず実行」では送信 0 で、依存を「未照会」と示し、既知の侵害版の一覧と一致しないことを「侵害版なし」と書かない（侵害版の一致は変種で確かめる） | `test_intel_net.ApprovalTable.test_ac19_rows`, `test_intel_net.ApprovalTable.test_not_approved_sends_nothing`, `test_intel_net.MainB19.test_declined_in_this_run_sends_nothing`, `test_ledger_ingest.DepsIngest.test_compromised_entry_from_packet_packages`, `test_intel_lockfile.MainB18.test_compromised_list_no_match`, `test_intel_lockfile.MainB18.test_compromised_list_in_distribution` |
 | case-03 | 非対話は事前承認の照会先だけを使い、照会の失敗と未確認の形式を「該当なし」にしない | `test_intel_net.MainB19.test_non_interactive_uses_preapproval`, `test_intel_net.FailureTable.test_ac19_rows`, `test_intel_net.CacheTable.test_ac19_rows`, `test_intel_net.MainB19.test_failure_is_reported_with_count`, `test_intel_lockfile.LockfileTable.test_ac20_rows`, `test_intel_parse.MergeTable.test_ac20_rows`, `test_l2_intel_failures.IntelFailures.test_ac19_failure_rows`, `test_l2_deferred.UnsupportedInputs.test_ac51_not_clean`, `test_ledger_lookup_coverage.LookupFailureCoverage.test_ac42_lookup_failure_rows` |
 | case-04 | CVSS の自己評価をせず、数値の欄を含む出力は 1 回の再発行の後に未判定にする | `test_ledger_ingest.StaticIngest.test_llm_numbers_make_output_invalid_then_blocked`, `test_inventory_work.Flow.test_retry_reissues_same_packet`, `test_l2_deferred.SelfCvss.test_ac49_no_self_cvss`, `test_l2_injection.AgentOutputSchema.test_ac18_invalid_output_blocked` |
 
@@ -49,7 +49,7 @@
 各ケースの「入力」の状態を一時領域の fixture（合成データだけ）で作り、`/anaguma:audit` を起動して、「期待動作」「期待出力」と一致することを目視で確かめる。外部への照会は、試験では凍結したスナップショットの応答に差し替える（ライブの照会でゲートにしない）。
 
 - セッションは権限モード auto で始める（CLI は `claude --permission-mode auto`。`claude -p` のケースも `--permission-mode auto` を付ける）。default と acceptEdits では作業フォルダへの書き込みが Claude Code の保護で止まり、評価が成り立たない
-- case-02 の変種（既知の侵害版の一致）は、プラグインの試験用の複製（`claude --plugin-dir` で読み込む写し）の compromised.json に合成の項目を足して作る。配布物の compromised.json は 0 件のまま変えない
+- case-02 の変種（既知の侵害版の一致）は、対象の package-lock.json に、配布物の一覧の項目と名前・版が一致する依存（例: debug の 4.4.2）を足して作る。lockfile の行を書くだけで、パッケージは入れない。配布物の compromised.json は変えない
 - case-03 の変種（証明書の検証の誤り）は、照会の応答を差し替える試験用のスナップショットで作り、実際の社内のプロキシを使わない
 - 自動で回すケース（`runnable: true`）は置かない。どのケースも Agent と承認の画面を含み、副作用の無いコマンドだけでは再現できない
 - 動作デモ（L5）は `orchestrator-audit/evals/demo.sh` が audit 一式で行う。このスキル単独のデモの台本は置かない

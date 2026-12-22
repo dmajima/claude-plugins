@@ -18,6 +18,7 @@ import json
 import os
 import re
 import unittest
+from unittest import mock
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
@@ -494,6 +495,32 @@ class RenderRecords(unittest.TestCase):
         self.assertEqual(count, 2)
         self.assertIn("- 伏せた値 2 件", detail_out)
         self.assertEqual(report_render.finalize(summary_out, detail_out)[3], 0)
+
+
+class CompromisedListNote(unittest.TestCase):
+    """既知の侵害版の一覧の件数の注記: 依存を診断した実行で、一覧が 0 件のときだけ、0 件の意味（侵害版が無いことを意味しない）を
+    実施概要に添える。項目がある一覧（配布物は持ち主の判定で「使う」となった項目を持つ）と、件数を読めないときは添えない"""
+
+    def tearDown(self):
+        output.configure(sanitizer=None)
+
+    def detail_with_count(self, count):
+        fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
+        try:
+            with mock.patch.object(report_render, "_compromised_count", return_value=count) as patched:
+                code, envelope, _line = capture(report_render.main, ["report", "render", "--run", RUN], fixture.env.deps)
+            self.assertEqual(patched.call_count, 1)
+            self.assertEqual((code, envelope["exit"]), (0, 0), envelope)
+            return read_reports(envelope)[1].decode("utf-8")
+        finally:
+            fixture.close()
+
+    def test_note_only_when_empty(self):
+        note = "- " + report_render.COMPROMISED_EMPTY_NOTE
+        self.assertIn(note, self.detail_with_count(0).split("\n"))
+        for count in (5, None):
+            with self.subTest(count=count):
+                self.assertNotIn(note, self.detail_with_count(count))
 
 
 if __name__ == "__main__":

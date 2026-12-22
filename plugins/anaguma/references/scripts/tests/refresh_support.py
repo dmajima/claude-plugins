@@ -132,7 +132,8 @@ _GHSA_CHARS = "23456789cfghjmpqrvwx"
 
 def synthetic_check_entries(count=18):
     """侵害版の一覧の合成の項目（count 件。各項目に OSV と GitHub の勧告の記録の URL を 1 つずつ）。配布物の一覧は持ち主の判定で
-    「使う」となった項目だけで 0.1.0 は 0 件（U26）なので、本物の出典一覧で点検の取得を通す試験はこの合成の一覧を使う"""
+    「使う」となった項目だけで、件数と取得先は判定で変わるので、本物の出典一覧で点検の取得の故障を通す試験は、取得先の数を決めた
+    この合成の一覧を使う"""
     entries = []
     for index in range(count):
         ghsa = "GHSA-2222-3333-%s%sxx" % (_GHSA_CHARS[index // len(_GHSA_CHARS) % len(_GHSA_CHARS)], _GHSA_CHARS[index % len(_GHSA_CHARS)])
@@ -144,16 +145,38 @@ def synthetic_check_entries(count=18):
 
 def real_docs_with_synthetic_entries(count=18):
     """本物の出典一覧と出典台帳に、合成の侵害版の一覧（synthetic_check_entries）を合わせた写し（資産のファイルは書き換えない）。
-    0.1.0 は一覧が 0 件で SRC-OSV・SRC-GHSA の auto_check が false なので、一覧に項目を戻したときの設定（true）に写しの中で変える"""
+    出典一覧は本物のまま使う（OSV と GitHub Advisory Database の出典の auto_check が true でなければ、合成の項目の取得先は許可リストに
+    入らず、取得の試験が落ちる）"""
     docs, errors = refresh_scan.load_documents()
     if errors:
         raise AssertionError("資産を読めません: %r" % (errors,))
     docs = copy.deepcopy(docs)
-    for item in docs["sources"]["sources"]:
-        if item.get("id") in ("SRC-OSV", "SRC-GHSA"):
-            item["auto_check"] = True
     docs["compromised"] = synthetic_check_entries(count)
     return docs
+
+
+def recorded_through():
+    """本物の知識資産に記録した日付（確認日 last_reviewed と、出典一覧の点検日 last_checked）のうち最も新しい日。本物の資産を
+    走査する試験の「今日」は、この日以後にする（それより前の日では、確認日が未来の日付として欄の不正に、点検日が未来の日付として
+    前回の成功日の不明になる）。メンテナが資料を確かめ直すとこの日は進む"""
+    latest = None
+    for name in knowledge.ASSETS:
+        data = knowledge.load(name)
+        units = list(knowledge.items(name, data)) + [table for _where, table in knowledge.tables(name, data)]
+        for unit in units:
+            for field in ("last_reviewed", "last_checked"):
+                value = unit.get(field)
+                if isinstance(value, str):
+                    found = day(value)
+                    latest = found if latest is None or found > latest else latest
+    if latest is None:
+        raise AssertionError("知識資産に確認日がありません")
+    return latest
+
+
+def noon_jst(on):
+    """その日の日本時間の正午（UTC の 3 時。NOW と同じ時刻）"""
+    return datetime.datetime(on.year, on.month, on.day, 3, 0, 0, tzinfo=datetime.timezone.utc)
 
 
 def patched(doc, key, patches):

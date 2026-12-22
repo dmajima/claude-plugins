@@ -276,7 +276,7 @@ class InjectionMarkers(InjectionChecks, unittest.TestCase):
         import refresh_support
         from refresh import refresh_scan
 
-        # 勧告の記録の応答にも目印を入れるため、本物の出典一覧に合成の侵害版の一覧を合わせる（配布物の一覧は 0 件。U26）
+        # 勧告の記録の応答にも目印を入れるため、本物の出典一覧に、取得先の数を決めた合成の侵害版の一覧を合わせる
         docs = refresh_support.real_docs_with_synthetic_entries()
         urls = [target["url"] for target in refresh_scan.fetch_targets(docs["sources"], docs["compromised"])["targets"]]
         fetch = snapshot_fetch.SnapshotFetch("refresh", overrides=dict((url, with_marker) for url in urls))

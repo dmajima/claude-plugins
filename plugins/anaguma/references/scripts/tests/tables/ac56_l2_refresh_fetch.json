@@ -2,7 +2,7 @@
   "ac": "AC-56",
   "inv": ["INV-38", "INV-39"],
   "batch": "first",
-  "note": "L2 の点検の取得の故障。per_url は 1 回の点検の流れで、取り出しの型ごとの nth 番目の取得先に response を返す。ほかの group は 1 行 1 回の流れ。資産は本物の出典一覧に合成の侵害版の一覧を合わせた写し（配布物の一覧は 0 件。U26）。応答の本文には実行時に作る目印を入れ、全出力に出ないことを確かめる",
+  "note": "L2 の点検の取得の故障。per_url は 1 回の点検の流れで、取り出しの型ごとの nth 番目の取得先に response を返す。ほかの group は 1 行 1 回の流れ。資産は本物の出典一覧に、取得先の数を決めた合成の侵害版の一覧を合わせた写し。use が held の行は、写しの中で侵害版の一覧の出典の用途を保留にして作る（保留の構造化された出典は資産に無い）。応答の本文には実行時に作る目印を入れ、全出力に出ないことを確かめる",
   "rows": [
     {"id": "ac56-l2-001", "input": {"group": "per_url", "extract": "ghsa_record", "nth": 0, "response": "status_401"}, "expect": {"outcome": "manual", "kind": "auth_required"}},
     {"id": "ac56-l2-002", "input": {"group": "per_url", "extract": "ghsa_record", "nth": 1, "response": "xml_doctype"}, "expect": {"outcome": "failed", "kind": "xml_doctype"}},

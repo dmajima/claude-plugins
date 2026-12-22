@@ -253,7 +253,10 @@ class RealAssets(unittest.TestCase):
     """本物の知識資産で、走査と許可リストが成り立つこと（資産の形が変わったら気づく）"""
 
     def test_scan_counts_follow_assets(self):
-        for today in (support.TODAY, datetime.date(2026, 12, 28), datetime.date(2030, 1, 1)):
+        # 今日は資産に記録した日付の最も新しい日以後（その日・月次の項目がすべて期限を過ぎる日・遠い先）。それより前の日は、確認日が
+        # 未来の日付として欄の不正に数える（表の ac27-exp-011）
+        latest = support.recorded_through()
+        for today in (latest, latest + 36 * DAY, datetime.date(2030, 1, 1)):
             with self.subTest(today=today.isoformat()):
                 result = refresh_scan.scan(today)
                 self.assertEqual(result["asset_errors"], [])

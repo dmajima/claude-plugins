@@ -221,11 +221,8 @@ class Knowledge(TempFiles):
                 # 配布物の資産が無いときは skip せず失敗にする（LD-63 の (2)）
                 self.assertTrue(os.path.isfile(knowledge.asset_path(name)), "知識資産がありません（配布物の欠け）: " + name)
                 data = knowledge.load(name)
-                if name == "compromised":
-                    # 既知の侵害版の一覧は、持ち主の判定で「使う」となった項目だけで、0.1.0 は 0 件（U26）。配列があることだけを確かめる
-                    self.assertIsInstance(data.get("entries"), list)
-                else:
-                    self.assertTrue(knowledge.items(name, data) or knowledge.tables(name, data))
+                # 既知の侵害版の一覧も項目を持つ（持ち主の判定で「使う」となった項目だけ。中身は test_intel_compromised_list）
+                self.assertTrue(knowledge.items(name, data) or knowledge.tables(name, data))
                 self.assertEqual(knowledge.lint(name, data), [])
                 if name == "viewpoints-seeds":
                     self.assertTrue(set(knowledge.seed_languages(data)) <= set(knowledge.SEED_LANGUAGES))

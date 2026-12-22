@@ -10,6 +10,7 @@ sys.stdout.reconfigure(encoding="utf-8")
 sys.stderr.reconfigure(encoding="utf-8")
 
 import contextlib
+import datetime
 import io
 import json
 import os
@@ -241,13 +242,15 @@ class Transport(unittest.TestCase):
 
 
 class MainFlow(unittest.TestCase):
-    """B33 の 3 つ（scan → fetch → report）を本物の資産と偽の送信の実体で結合する（INV-24・INV-38）"""
+    """B33 の 3 つ（scan → fetch → report）を本物の資産と偽の送信の実体で結合する（INV-24・INV-38）。今日は、資産に記録した日付
+    （確認日・点検日）の最も新しい日（support.recorded_through）の日本時間の正午"""
 
     def setUp(self):
         self.docs, errors = refresh_scan.load_documents()
         self.assertEqual(errors, [])
+        self.today = support.recorded_through()
         self.web = support.RealAssetWeb(self.docs["provenance"])
-        self.home = support.TempHome(http_fetch=self.web)
+        self.home = support.TempHome(http_fetch=self.web, now=support.noon_jst(self.today))
         self.cli = os.path.join(paths.scripts_root(), "entry", "cli.py")
         self.entry = refresh_scan.entry_from_argv0(self.cli)
 
@@ -277,7 +280,7 @@ class MainFlow(unittest.TestCase):
         self._next(scan_env, "refresh fetch")
         record = self.home.read_tmp(refresh_scan.SCAN_FILE)
         self.assertEqual(record["schema"], refresh_scan.SCAN_SCHEMA)
-        self.assertEqual(record["today"], support.TODAY.isoformat())
+        self.assertEqual(record["today"], self.today.isoformat())
         plan = refresh_scan.fetch_targets(self.docs["sources"], self.docs["compromised"])
         self.assertEqual(scan_env["data"]["targets"], len(plan["targets"]))
 
@@ -306,7 +309,7 @@ class MainFlow(unittest.TestCase):
         self.assertEqual(data["counts"]["unchecked"], 0)
         self.assertEqual(report_env["reasons"], [])
         # 最後の行は前回の成功日だけ（点検は必要なときに行い、次回の予定日を出さない）
-        success = refresh_scan.last_success(self.docs["sources"]["sources"], support.TODAY)
+        success = refresh_scan.last_success(self.docs["sources"]["sources"], self.today)
         self.assertEqual(report_env["display"][-1], refresh_scan.last_success_text(success))
         self.assertNotIn("次回予定日", "\n".join(report_env["display"]))
         # 資料・リポジトリへの書き込み 0（INV-24）と、取得した本文の自由文 0
@@ -316,10 +319,12 @@ class MainFlow(unittest.TestCase):
     def test_upstream_changes(self):
         cbh = "https://api.github.com/repos/elementalsouls/Claude-BugHunter/commits?per_page=1"
         releases = "https://api.github.com/repos/elementalsouls/Claude-BugHunter/releases?per_page=1"
+        day = self.today.isoformat()
+        eve = (self.today - datetime.timedelta(days=1)).isoformat()
         self.web.overrides = {
-            cbh: {"json": [{"sha": support.NEW_SHA, "commit": {"committer": {"date": "2026-11-23T01:00:00Z"},
+            cbh: {"json": [{"sha": support.NEW_SHA, "commit": {"committer": {"date": day + "T01:00:00Z"},
                                                                "message": support.CANARY}}]},
-            releases: {"json": [{"tag_name": "v1.4.0", "published_at": "2026-11-22T20:00:00Z", "prerelease": False,
+            releases: {"json": [{"tag_name": "v1.4.0", "published_at": eve + "T20:00:00Z", "prerelease": False,
                                  "body": support.CANARY_JA}]},
         }
         self._main(refresh_scan, "scan")
@@ -327,8 +332,9 @@ class MainFlow(unittest.TestCase):
         _code, report_env = self._main(refresh_scan, "report")
         text = "\n".join(report_env["display"])
         self.assertIn("- 要更新 SRC-UP-CBH ", text)
-        self.assertIn("新しいコミット %s（2026-11-23）" % support.NEW_SHA[:7], text)
-        self.assertIn("新しいリリース v1.4.0（2026-11-23）", text)  # UTC の 20 時は JST の翌日
+        self.assertIn("新しいコミット %s（%s）" % (support.NEW_SHA[:7], day), text)
+        # UTC の 20 時は JST の翌日（比較の基準の日は点検日 last_checked。その日の JST の日付なので変化に数える）
+        self.assertIn("新しいリリース v1.4.0（%s）" % day, text)
         self.assertIn("次にすること 1: 上流の新しいコミット・リリースを確かめ", text)
         self.assertEqual(report_env["data"]["counts"]["update"], 1)
         _no_canary(self, text)
@@ -341,7 +347,7 @@ class MainFlow(unittest.TestCase):
         self.assertIn("取得の記録がありません", "\n".join(report_env["display"]))
         self.assertEqual(report_env["reasons"], ["LOOKUP_FAILED"])
         self.assertEqual(self.web.calls, [])
-        self.assertTrue(report_env["display"][0].startswith("鮮度点検 2026-11-23: 失敗 / "))
+        self.assertTrue(report_env["display"][0].startswith("鮮度点検 %s: 失敗 / " % self.today.isoformat()))
 
     def test_report_with_tampered_fetch_record(self):
         self._main(refresh_scan, "scan")
@@ -358,7 +364,7 @@ class MainFlow(unittest.TestCase):
         self._main(refresh_net, "fetch")
         _code, report_env = self._main(refresh_scan, "report")
         self.assertEqual(report_env["data"]["scan_record"], "missing")
-        self.assertTrue(report_env["display"][0].startswith("鮮度点検 2026-11-23: 完了 / "))
+        self.assertTrue(report_env["display"][0].startswith("鮮度点検 %s: 完了 / " % self.today.isoformat()))
 
     def test_mode_usage_and_missing_work(self):
         audit = support.TempHome(http_fetch=self.web, mode="audit")

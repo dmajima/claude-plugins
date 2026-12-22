@@ -85,11 +85,11 @@
 |---|---|
 | `matching_rules` | 照合の規則（`adopted_only`・完全一致・可変のタグ・照会の結果・lockfile） |
 | `entries[].adoption` | 持ち主の判定（`verdict` は `use` だけ・`decided` は判定の日）。判定で「使う」となった項目だけを置く（knowledge_lint が確かめる） |
-| `entries[].id`・`name`・`ecosystem`・`package` | ID（`CMP-<番号>`）・名前・エコシステム（`npm`・`pypi`・`github-actions`・`github-release`・`docker-hub`・`vscode-extension`・`os-package`・`multiple` など）・パッケージ（照合に使う名前） |
+| `entries[].id`・`name`・`ecosystem`・`package` | ID（`CMP-<番号>`）・名前・エコシステム（`npm`・`pypi`。0.1.0 の照合はこの 2 つだけに当たるので、ほかのエコシステムの項目は置かない）・パッケージ（照合に使う名前） |
 | `summary`・`incident` | 要旨と、事案の ID（viewpoints-incidents.json の `incidents`） |
-| `ref_type` | `version` か `mutable_tag`（可変のタグ） |
-| `compromised_versions`・`compromised_range` | 侵害版の版、または版の範囲 |
-| `compromised_refs_note`・`affected_examples`・`affected_examples_note` | 版の注記と、例として挙がった名前とその注記（照合に使わない） |
+| `ref_type` | `version`（0.1.0 の照合は可変のタグ〔`mutable_tag`〕の参照を見ないので、`version` の項目だけを置く） |
+| `compromised_versions`・`compromised_range` | 侵害版の版と、版の範囲（0.1.0 の照合は範囲を使わないので null） |
+| `compromised_refs_note` | 版の注記（照合に使わない）。注記だけの扱いの欄（例として挙がった名前など）は置かない |
 | `safe_versions_noted` | 出典が挙げる安全な版 |
 | `identifiers` | `cve`・`ghsa`・`osv`（GO-）・`mal`・`pysec` |
 | `dates`・`window_utc`・`kev` | 公表・勧告の日付、影響期間、KEV の掲載 |
