@@ -57,7 +57,7 @@ git checkout {tag-or-branch}
 {
   "extraKnownMarketplaces": {
     "{marketplace-name}": {
-      "source": { "...": "..." },
+      "source": { "source": "github", "repo": "{owner}/{repo}" },
       "autoUpdate": true
     }
   }
@@ -68,10 +68,9 @@ git checkout {tag-or-branch}
 
 ### D. 依存関係のインストール
 
-`plugin.json` の `dependencies` で宣言された依存プラグインは、利用者のマーケットプレイスで `allowCrossMarketplaceDependenciesOn` が許可されていれば自動インストールされます。
-ただし **依存先マーケットプレイスを利用者が `/plugin marketplace add` で追加していない場合、Claude Code 公式仕様により依存は未解決のまま放置されます**（自動マーケ追加機構は存在しません）。
-クロスマーケットプレイス依存（`plugin.json` の `dependencies` に **自プラグインの所属マーケ名と異なる** `marketplace` フィールドが含まれる場合）があるプラグインでは、以下 D-1 / D-2 / D-3 の 3 ブロックを **必須記載** してください（ADR-028 準拠）。
-依存なし・同一マーケ依存のみのプラグインでは、本セクション全体を「依存関係なし」の 1 行に置き換えます（**セクションごとの省略は不可**）。
+Claude Code で起動に必須の依存先だけを `.claude-plugin/plugin.json` の `dependencies` に宣言します。依存がなければ本節には「依存関係なし」と明記します。同じマーケットプレイスの依存先は名称と個別の導入手順を記載します。
+別のマーケットプレイスへの必須依存がある場合だけ、Claude 用カタログのルートで `allowCrossMarketplaceDependenciesOn` を指定し、次の D-1 / D-2 / D-3 の案内をすべて掲載します。利用者の登録や権限を確認せずに自動導入を前提にしません。D-2 は希望者向けの設定例です。
+任意の参考実装や一部の業務で使う外部ツールは用途と利用できない場合の手順を別に説明します。Codex 版には Claude 専用の宣言や設定手順を転記しません。
 
 **D-1. 依存マーケットプレイスの追加（必須）**
 
@@ -79,7 +78,7 @@ git checkout {tag-or-branch}
 /plugin marketplace add {dependency-marketplace-url}
 ```
 
-**D-2. 依存マーケットプレイスの自動更新有効化（必須）**
+**D-2. 依存マーケットプレイスの自動更新（利用は任意）**
 
 `~/.claude/settings.json` の `extraKnownMarketplaces` に依存マーケットプレイスを `autoUpdate: true` で登録します。これにより依存プラグインもセッション起動時に自動更新されます。自プラグインのマーケットプレイス登録（C 節）と同形式で並べて記述してください。
 
@@ -88,7 +87,7 @@ git checkout {tag-or-branch}
   "extraKnownMarketplaces": {
     "{dependency-marketplace-name}": {
       "source": {
-        "type": "github",
+        "source": "github",
         "repo": "{owner}/{repo}"
       },
       "autoUpdate": true
@@ -99,7 +98,7 @@ git checkout {tag-or-branch}
 
 複数の依存マーケットプレイスがある場合は `extraKnownMarketplaces` 配下に同形式で並べて登録してください。
 
-**D-3. 依存プラグインの個別インストール（必須）**
+**D-3. 依存プラグインの個別インストール（未解決の場合）**
 
 ```text
 /plugin install {dependency-plugin-1}@{dependency-marketplace}

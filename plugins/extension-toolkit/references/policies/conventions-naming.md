@@ -22,7 +22,7 @@
 | コマンド名 | kebab-case（拡張子 `.md` を除く） | `extension` |
 | エージェント名 | kebab-case | `code-reviewer` |
 | エージェントチーム名 | kebab-case | `skill-review-team` |
-| フックファイル | `hooks.json` 固定 | `hooks/hooks.json` |
+| フックファイル | ホスト別に明示 | `adapters/claude-code.json`、`adapters/codex.json`。既存 Claude 単体は `hooks/hooks.json` も可 |
 | references 配下のドキュメント | kebab-case + 用途名 | `references/conventions.md` |
 | evals ケースファイル | `case-{2 桁番号}_{snake_case 名}.md` | `case-01_new_skill_interactive.md` |
 
@@ -45,7 +45,7 @@
 
 | 症状 | 内容 |
 |-----|------|
-| コマンドの自己再帰呼び出し | コマンド本文の `Skill(skill: "{plugin}:{name}")` が、委譲先のスキルではなく **コマンド自身** に解決される |
+| コマンドの自己再帰呼び出し | コマンド本文の `{plugin}:{name}` が、委譲先のスキルではなく **コマンド自身** に解決される |
 | スキルの遮蔽 | available-skills 一覧にコマンド側だけが現れ、同名スキルは列挙されず **起動できなくなる** |
 
 いずれもコマンド・スキル個別の検証では現れず、両者を突き合わせて初めて検出できる。
@@ -105,5 +105,5 @@ tools: {許可ツールのカンマ区切りリスト}
 | ロール定義 | 1〜3 文の役割記述 |
 | 専門性 | 専門領域 / 評価軸 / 参照する外部知識 |
 | 評価観点 | 3 項目以上のチェックリスト |
-| 出力フォーマット | Critical / High / Medium / Low / 総合判定の構造 |
+| 出力フォーマット | 専門家は職務固有の成果物と判定基準。総合レビューは Critical / High / Medium / Low と総合判定 |
 | プロンプトテンプレート | 起動時に渡すプロンプトのひな形 |

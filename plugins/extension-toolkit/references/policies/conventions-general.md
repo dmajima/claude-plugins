@@ -44,17 +44,19 @@
 
 詳細は [`path-portability.md`](path-portability.md) を参照。
 
+共通スキルでは参照元からの相対パスを使う。以下は説明用の記号。出力先では[専用入口の対応表](../hosts/claude-code.md)を使う。
+
 | 用途 | 変数 |
 |-----|------|
-| スキル自身のディレクトリ | `${CLAUDE_SKILL_DIR}` |
-| プラグイン自身のルート | `${CLAUDE_PLUGIN_ROOT}` |
-| プラグインの永続データ領域 | `${CLAUDE_PLUGIN_DATA}` |
+| スキル自身のディレクトリ | `${SKILL_DIR}` |
+| プラグイン自身のルート | `${PLUGIN_DIR}` |
+| プラグインの永続データ領域 | `${PLUGIN_DATA_DIR}` |
 
 ローカル絶対パスのハードコード禁止。
 
 ## 11. ファイル編集時のエンコーディング
 
-既存ファイル更新時は **元ファイルのエンコーディング・改行コードを維持** する（文字化け防止）。詳細は `~/.claude/rules/common/file-encoding.md` を参照。
+既存ファイル更新時は **元ファイルのエンコーディング・改行コードを維持** する（文字化け防止）。詳細は `<利用者規約>/common/file-encoding.md` を参照。
 
 UTF-8 以外（Shift-JIS / CP932 等）のファイルは Edit / Write ツールを直接使用せず、Python 経由で書き戻す。
 
@@ -96,7 +98,7 @@ UTF-8 以外（Shift-JIS / CP932 等）のファイルは Edit / Write ツール
 ### 13.4 厳格な禁止（操作）
 
 - 既存ファイル更新時のエンコーディング・改行コード変更
-- ユーザ選択を AskUserQuestion 以外の方法で求める（重要な選択肢の場合）
+- 重要な選択肢を質問機能または会話で提示せず、利用者の意思を確認しないまま決定する
 - 作業完了報告前に [`../checklists/completion-checklist.md`](../checklists/completion-checklist.md) の自己検証を省略
 
 ### 13.5 厳格な禁止（ドキュメント履歴記載）

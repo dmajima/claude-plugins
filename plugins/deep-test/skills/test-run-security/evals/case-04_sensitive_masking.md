@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/security-execution.md` 5 章（機微情報マスキング手順）・2.2（セッション管理・Cookie 属性）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 5 章（マスク形式・対象・適用タイミング）、SKILL.md「重要な制約」（reason / actual / チャット出力に生値を書かない）。
+`references/security-execution.md` 5 章（機微情報マスキング手順）・2.2（セッション管理・Cookie 属性）、`${PACKAGE_DIR}/references/evidence-policy.md` 5 章（マスク形式・対象・適用タイミング）、SKILL.md「重要な制約」（reason / actual / チャット出力に生値を書かない）。
 
 ## 期待動作
 

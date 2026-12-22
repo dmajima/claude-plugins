@@ -25,7 +25,7 @@ HTML / CSS / SCSS / Web フロントエンド（Razor / JSX / TSX / Vue / Svelte
 
 - **差分に直接関係する観点のみ指摘する**
 - 変更ファイル・差分・既存コードから根拠を示せない一般論は出さない
-- プロジェクト固有のデザインシステム / スタイルガイド / 既存 CSS 規約 / `CLAUDE.md` / `.claude/rules/` があれば最優先で参照する
+- プロジェクト固有のデザインシステム / スタイルガイド / 既存 CSS 規約 / `.agent/project.md` / `.agent/references/` があれば最優先で参照する
 
 ## 参照フレームワーク・ガイダンス
 
@@ -41,7 +41,7 @@ HTML / CSS / SCSS / Web フロントエンド（Razor / JSX / TSX / Vue / Svelte
 
 ## 言語別レビュー観点プロファイル（O10）
 
-プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: `${CLAUDE_PLUGIN_ROOT}/references/languages/html.md` + `languages/css.md` + 該当 `frameworks/react.md` / `frameworks/vue.md` / `frameworks/frontend-tooling.md`。
+プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: `${PACKAGE_DIR}/references/languages/html.md` + `languages/css.md` + 該当 `frameworks/react.md` / `frameworks/vue.md` / `frameworks/frontend-tooling.md`。
 
 ## 評価観点
 
@@ -147,4 +147,4 @@ HTML / CSS / SCSS / Web フロントエンド（Razor / JSX / TSX / Vue / Svelte
 
 ## プロンプトテンプレート
 
-> 起動プロンプトは skills 側で構築され（組み立て規則は `${CLAUDE_PLUGIN_ROOT}/references/agents.md` セクション 4）、本テンプレ節本文はどの skill からも参照されない。レビュアーの役割・評価観点・出力様式・重要度基準は本ファイル上記各節（ロール定義 / 評価観点 / 出力フォーマット 等）を正とする。
+> 起動プロンプトは skills 側で構築され（組み立て規則は `${PACKAGE_DIR}/references/agents.md` セクション 4）、本テンプレ節本文はどの skill からも参照されない。レビュアーの役割・評価観点・出力様式・重要度基準は本ファイル上記各節（ロール定義 / 評価観点 / 出力フォーマット 等）を正とする。

@@ -11,7 +11,7 @@
 
 1. `_validate_pptx` で入力 PPTX を検証
 2. `PPTXMarkdownConverter.convert` を呼び、Python 側のヒューリスティック（フォントサイズ統計・色判定・位置統計）で装飾フィルタ・タイトル推定・Mermaid 化を実行
-3. Phase 2（Claude 解釈）を経ずに直接 Markdown 出力
+3. Phase 2（エージェントの解釈）を経ずに直接 Markdown 出力
 4. 出力品質は対話モード（2 フェーズ）より劣るが、人手介入なしで完結
 5. 終了コード: 0
 
@@ -44,4 +44,4 @@ LLM 呼び出しが行えない自動処理コンテキストでは、従来通�
 
 - [case-01_normal_with_title.md](case-01_normal_with_title.md): 2 フェーズの標準変換
 - [case-26_interactive_mode.md](case-26_interactive_mode.md): 対話モード
-- [case-23a_structured_json_normal.md](case-23a_structured_json_normal.md): Phase 1 JSON 出力
+- [case-23_structured_json_normal.md](case-23_structured_json_normal.md): Phase 1 JSON 出力

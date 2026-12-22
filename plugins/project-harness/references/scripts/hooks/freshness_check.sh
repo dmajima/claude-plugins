@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # project-harness: SessionStart 鮮度検知フック
 #
-# .claude/references/.sync-state.json の last_synced_commit と HEAD の乖離コミット数を数え、
+# .agent/references/.sync-state.json の last_synced_commit と HEAD の乖離コミット数を数え、
 # threshold_commits（既定 10）以上の場合のみ stdout（additionalContext）で
-# /project-harness:update の実行推奨を通知する。
+# 両ホストに harness-update の実行推奨を通知する。
 #
 # 設計原則（sync-spec.md 節 3）:
 # - フェイルオープン: いかなる失敗でも exit 0 で素通りし、セッション開始をブロックしない
 # - 無干渉: ハーネス未導入プロジェクト（.sync-state.json なし）では一切出力しない
-# - 軽量: 外部依存なし（git + 標準コマンドのみ。jq はあれば使用）
+# - 軽量: Git・Bash・Node.js の標準機能だけを使う
 # - 値を信頼しない: state ファイルは対象リポジトリの管理下にあるため、形式検証を経てから使う
 #
 # 診断: 環境変数 PROJECT_HARNESS_DEBUG を非空にすると、どのステップで終了したかを stderr へ出力する。
@@ -20,54 +20,29 @@ debug() {
     return 0
 }
 
-# 1) リポジトリルートの解決（フックの cwd を信頼せず CLAUDE_PROJECT_DIR を優先する）
-base_dir="${CLAUDE_PROJECT_DIR:-$PWD}"
+# 1) Codex の入口だけが固定引数を渡す。親プロセスの環境変数からホストを推測しない。
+base_dir="$PWD"
+if [[ "${1:-claude}" != codex ]]; then base_dir="${CLAUDE_PROJECT_DIR:-$PWD}"; fi
 repo_root=$(git -C "$base_dir" rev-parse --show-toplevel 2>/dev/null) || {
-    debug "not a git repository: $base_dir"
+    debug "not a git repository"
     exit 0
 }
 [ -n "$repo_root" ] || exit 0
 
 # 2) sync-state 存在確認（ハーネス未導入なら無干渉）
-state_file="$repo_root/.claude/references/.sync-state.json"
-[ -f "$state_file" ] || {
+state_file="$repo_root/.agent/references/.sync-state.json"
+[ ! -L "$repo_root/.agent" ] && [ ! -L "$repo_root/.agent/references" ] &&
+    [ ! -L "$state_file" ] && [ -f "$state_file" ] || {
     debug "harness not installed (no .sync-state.json)"
     exit 0
 }
 
-# 3) state 読み出し（jq 優先、なければ sed フォールバック）
-last_synced=""
-threshold=""
-if command -v jq >/dev/null 2>&1; then
-    last_synced=$(jq -r '.last_synced_commit // empty' "$state_file" 2>/dev/null) || last_synced=""
-    threshold=$(jq -r '.threshold_commits // empty' "$state_file" 2>/dev/null) || threshold=""
-else
-    last_synced=$(sed -n 's/.*"last_synced_commit"[[:space:]]*:[[:space:]]*"\([0-9a-fA-F]\{7,40\}\)".*/\1/p' "$state_file" 2>/dev/null | head -n 1)
-    threshold=$(sed -n 's/.*"threshold_commits"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' "$state_file" 2>/dev/null | head -n 1)
-fi
-
-# 4) 形式検証（jq 経路 / sed 経路のどちらで読んでも同一基準で検証する）
-case "$last_synced" in
-    ''|*[!0-9a-fA-F]*)
-        debug "invalid last_synced_commit format"
-        exit 0
-        ;;
-esac
-if [ "${#last_synced}" -lt 7 ] || [ "${#last_synced}" -gt 40 ]; then
-    debug "last_synced_commit length out of range"
+# 3-4) 不正な JSON は通知せず、不正な閾値だけなら既定値に戻す。
+state_pair=$(node "$(dirname "${BASH_SOURCE[0]}")/read-state.mjs" < "$state_file" 2>/dev/null) || {
+    debug "invalid sync state or Node.js unavailable"
     exit 0
-fi
-
-# 閾値は 1 以上 9 桁以内の整数のみ採用する（桁溢れで比較が失敗し通知が恒久的に無効化されるのを防ぐ）
-# 通知を止めたい場合は十分大きい値（例: 100000）を設定する。sync-spec.md 節 1 を参照。
-case "$threshold" in
-    ''|*[!0-9]*) threshold=10 ;;
-    *)
-        if [ "${#threshold}" -gt 9 ] || [ "$threshold" -lt 1 ]; then
-            threshold=10
-        fi
-        ;;
-esac
+}
+read -r last_synced threshold <<< "$state_pair" || exit 0
 
 # 5) HEAD からの到達可能性（rebase / force-push / シャロークローンで到達不能な場合は
 #    harness-update 実行時に基準を選び直すため、ここでは無出力で終了する）
@@ -80,7 +55,9 @@ git -C "$repo_root" merge-base --is-ancestor "$last_synced" HEAD 2>/dev/null || 
 
 # 6) 乖離コミット数の取得（判定に必要なのは閾値到達の有無のみのため、
 #    走査コストを --max-count で閾値件数に固定する）
-drift=$(git -C "$repo_root" rev-list --count --max-count="$threshold" "${last_synced}..HEAD" 2>/dev/null) || {
+drift=$(git -C "$repo_root" rev-list --count --max-count="$threshold" "${last_synced}..HEAD" -- . \
+    ":(exclude).agent" ":(exclude).claude/references" ":(exclude).claude/CLAUDE.md" \
+    ":(exclude)AGENTS.md" ":(exclude)CLAUDE.md" ":(exclude).gitignore" 2>/dev/null) || {
     debug "rev-list failed"
     exit 0
 }
@@ -94,7 +71,7 @@ esac
 #    `"` と `\` を含まないため JSON エスケープは不要。文言を編集する際もこの 2 文字を入れないこと。
 if [ "$drift" -ge "$threshold" ]; then
     debug "threshold reached: drift>=$threshold"
-    message="[project-harness] .claude ハーネスの最終同期から ${threshold} コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、/project-harness:update の実行を推奨します。通知頻度は .claude/references/.sync-state.json の threshold_commits で調整できます。"
+    message="[project-harness] .agent ハーネスの最終同期から ${threshold} コミット以上進行しています。仕様・設計ドキュメントが実装と乖離している可能性があるため、project-harness の harness-update スキルの実行を推奨します。通知頻度は .agent/references/.sync-state.json の threshold_commits で調整できます。"
     printf '{"continue":true,"suppressOutput":false,"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$message"
 else
     debug "below threshold: drift=$drift threshold=$threshold"

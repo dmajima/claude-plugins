@@ -5,10 +5,11 @@ deep-test プラグインの Phase 1.7（テスト用派生環境の生成 → �
 SUT の docker 資産（compose / Dockerfile / `.env` 系）を**一切変更せず**、deep-test のデータ領域にテスト用の派生ファイル（`environment/compose.test.yml` / `environment/.env.test`）を生成し、`docker compose` の分離プロジェクト（`-p {slug}-test`）として起動・撤収する。
 生成・更新される機械可読マニフェスト `environment.yaml` は、`test-design`（環境前提の材料）・browser 系実行スキル（`endpoints[]` の base URL）・`orchestrator-test`（`start-run --environment` の材料・up / down の呼出）が単方向に消費する。本スキルは**環境の用意に徹し、テストの実行はしない**。
 
+Claude Code では `/deep-test:test-environment`、Codex では `$deep-test:test-environment` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -20,7 +21,7 @@ SUT の docker 資産（compose / Dockerfile / `.env` 系）を**一切変更せ
 
 | action | フェーズ位置 | 内容 |
 |--------|------------|------|
-| `provision`（既定） | Phase 1.7（test-fixture の後・test-design の前） | docker 資産の検出（有無のみ）→ `analysis.yaml` 消費 → 要否判定 → 派生生成（`ports: !override` + 127.0.0.1 バインド・`.env.test` はダミー値 / credentials-manager 参照形）→ `config --quiet` 静的検証 → `environment.yaml` 出力 → env-architect 自己チェック |
+| `provision`（既定） | Phase 1.7（test-fixture の後・test-design の前） | docker 資産の検出（有無のみ）→ `analysis.yaml` 消費 → 要否判定 → 派生生成（`ports: !override` + 127.0.0.1 バインド・`.env.test` はダミー値または空欄）→ `config --quiet` 静的検証 → `environment.yaml` 出力 → env-architect 自己チェック |
 | `up` | 全ゲート通過後・start-run 直前（Phase 5 手順 0） | `docker version` 疎通 → `up --wait --wait-timeout {N}` → healthcheck 未定義サービスのみ curl（127.0.0.1）補助ポーリング → endpoints / exec_forms 確定 → status 更新 |
 | `down` | Phase 6 判定後（PASS 時） | サービス別 logs 保存（マスキング適用）→ `down -v --remove-orphans`（up と同一 `-f` 群 + `-p`）→ `ps` 残存確認 → status 更新 |
 | `status` | 任意（resume / retest・単独確認） | `ps` + health 再確認で status のみ更新（健全なら再 up 不要） |
@@ -40,7 +41,7 @@ compose からテスト環境を派生して
 
 | 経路 | 説明 |
 |------|------|
-| orchestrator-test 経由 | フルフローの Phase 1.7（provision）・Phase 5 手順 0（up）・Phase 6 判定後（down）として Skill ツール経由で委譲される |
+| orchestrator-test 経由 | フルフローの Phase 1.7（provision）・Phase 5 手順 0（up）・Phase 6 判定後（down）として スキル呼び出し機能経由で委譲される |
 | 単独起動 | 上記トリガーフレーズ、または `/deep-test:test-environment` で本スキルのみを直接起動する（中断後の残存確認・手動 down に有用） |
 
 ### 引数
@@ -53,7 +54,7 @@ compose からテスト環境を派生して
 | `action=<provision\|up\|down\|status>` | 実行する操作（既定 `provision`） |
 | `levels=<CSV>` | 見込みテストレベル（unit のみなら環境不要 = no-op） |
 | `run-id=<id>` | up / down 時に任意で受領（logs 保存先と `status.last_run_id`） |
-| `--non-interactive` | 非対話モード（up は down までのワンサイクル完結を条件に許可） |
+| `--non-interactive` | 非対話モード（今回の起動許可があり、down まで完結できる場合のみ up 可） |
 
 ## 動作例
 
@@ -62,7 +63,7 @@ compose からテスト環境を派生して
 1. `project=` 起点で compose / Dockerfile / `.env` 系の有無を Glob 検出し、`docker compose version` で v2 疎通を確認
 2. `{base}/{target-slug}/analysis.yaml` を Read し、`build_run`・外部依存（決済 API）・target_type=web-app を派生方針の材料化
 3. `environment/compose.test.yml` を生成（`ports: !override` で `127.0.0.1:18080:80` に全置換・uploads bind を `ro` 化・モック系サービスを profiles 配下に）
-4. `environment/.env.test` を生成（ダミー値 / credentials-manager 参照形のみ。開発 `.env` の値は読まない）
+4. `environment/.env.test` を生成（ダミー値または空欄のみ。開発 `.env` の値は読まない）
 5. `docker compose -f docker-compose.yml -f environment/compose.test.yml -p {slug}-test --env-file environment/.env.test config --quiet` で静的検証
 6. `{base}/{target-slug}/environment.yaml` を生成（endpoints の health は `unknown`）→ env-architect 自己チェック → 指摘反映 → 結果サマリを返却
 7. （後日・全ゲート通過後）`action=up` で起動し health 確認 → テスト実行 → Phase 6 判定後に `action=down` で撤収・残存確認
@@ -88,15 +89,17 @@ compose からテスト環境を派生して
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-environment/
-├── SKILL.md                          # Claude が実行時に読むスキル定義（200 行以下）
+├── SKILL.md                          # 担当エージェントが実行時に読むスキル定義（200 行以下）
 ├── README.md                         # 本ファイル（人間向け）
 ├── references/
 │   ├── environment-procedures.md     # 検出 → 消費 → 派生 → 検証 → up / down / status の詳細手順・縮退表・resume・ハンドオフ
 │   ├── compose-derivation.md         # 派生パターン集（ports !override・volume・network・profiles・.env.test・本番誤爆突合）
 │   └── agents.md                     # フェーズ定義（env-architect の起動フェーズ）
-└── evals/                            # 動作分岐検証ケース（case-01〜19 + README・19 ケース）
+└── evals/                            # 動作例と期待結果
 ```
 
 > Python は同梱しない（venv 構築も不要）。docker 操作は Bash 直実行（docker CLI の単発呼出）で完結し、`environment.yaml` と派生成果物は LLM が Write で直接生成する。起動待機は `up --wait --wait-timeout`（公式フラグ）と条件付き curl ポーリングで行い、独自の待機スクリプトを持たない。
@@ -107,7 +110,7 @@ plugins/deep-test/skills/test-environment/
 - テストツールチェーンの検証（Playwright MCP 登録・ランナー検出・venv は `test-setup`。本スキルは SUT が動く環境を担う）
 - 対象アプリの一次解析（`test-analyze`。本スキルは analysis.yaml を消費するのみ）
 - フィクスチャ・seed コードの生成（`test-fixture`。seed が使うテスト用接続情報は environment.yaml で提供する）
-- 認証情報のフル値の保存・取得（`credentials-manager`。本スキルは `.env.test` に参照形を書くまで）
+- 認証情報のフル値の保存・取得（利用者本人が許可されたテスト用実行環境を用意する。`.env.test` には秘密値を記録しない）
 - SUT イメージ・アプリ自体の品質保証（ビルド失敗・起動即死はそのまま理由として返す）
 
 ## 関連スキル

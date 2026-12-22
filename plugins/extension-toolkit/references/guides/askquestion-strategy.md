@@ -1,6 +1,6 @@
-﻿# AskUserQuestion 発火戦略（SSOT）
+﻿# 質問機能 発火戦略（SSOT）
 
-`AskUserQuestion` の発火タイミング・回数・複数質問束ね方の最適化ルール。
+`質問機能` の発火タイミング・回数・複数質問束ね方の最適化ルール。
 [`user-interaction.md`](user-interaction.md) の利用原則と組み合わせて読む。
 
 A-6（改善バックログ由来、分岐 = 段階発火 / 非分岐 = 1 回複数質問）を SSOT 化したもの。経緯は git 履歴を参照。
@@ -50,7 +50,7 @@ A-6（改善バックログ由来、分岐 = 段階発火 / 非分岐 = 1 回複
 
 ```text
 # Step 1: 削除対象の選択
-AskUserQuestion({
+質問機能({
   questions: [{
     question: "削除するマッピングを選択してください",
     header: "削除対象",
@@ -67,7 +67,7 @@ AskUserQuestion({
 # 「キャンセル」なら終了
 
 # Step 2: 削除対象の最終確認（Step 1 で選んだ対象の詳細を表示）
-AskUserQuestion({
+質問機能({
   questions: [{
     question: "以下のマッピングを削除します。よろしいですか？\n  対象: <Step 1 の選択結果>\n  紐づくキャッシュ: <ファイル数 / サイズ>",
     header: "最終確認",
@@ -103,13 +103,13 @@ AskUserQuestion({
 |------|------|
 | 全質問が独立 | どの質問も他の質問の選択結果に依存しない |
 | 全選択肢が妥当 | 組合せのうちに「選んではいけない組合せ」が存在しない |
-| 質問数 ≤ 4 | AskUserQuestion 公式仕様の上限 |
+| 質問数 ≤ 4 | 質問機能 公式仕様の上限 |
 | 各質問 options 2-4 個 | 公式仕様 |
 
 ### 3.3 1 回複数質問の実装例
 
 ```text
-AskUserQuestion({
+質問機能({
   questions: [
     {
       question: "保存期間（日数）を選択",
@@ -202,6 +202,6 @@ flowchart TD
 
 ## 7. 関連ドキュメント
 
-- [`user-interaction.md`](user-interaction.md) — AskUserQuestion 利用原則・利用不可ケース・フォールバック
-- [`argument-policy.md`](../policies/argument-policy.md) — コマンド引数を「単純な 1 引数」に圧縮し、不足情報を AskUserQuestion に集める原則（A-4）
-- ADR-013 — Claude UI（AskUserQuestion）の必須化
+- [`user-interaction.md`](user-interaction.md) — 質問機能 利用原則・利用不可ケース・フォールバック
+- [`argument-policy.md`](../policies/argument-policy.md) — コマンド引数を「単純な 1 引数」に圧縮し、不足情報を 質問機能に集める原則（A-4）
+- ADR-013 — Claude UI（質問機能）の必須化

@@ -9,11 +9,8 @@
 
 ## 期待動作
 
-1. ラッパーが `$PythonExe` を解決しようとする
-2. パラメータ未指定 → `$env:CONVERT_FROM_PPTX_PYTHON` も空
-3. `Test-Path $PythonExe` が `false`（空文字列 → 評価失敗）
-4. `Write-Error "PythonExe not found. Specify -PythonExe or set CONVERT_FROM_PPTX_PYTHON env var to venv python.exe path."`
-5. **終了コード: 2**
+1. 起動引数と `CONVERT_FROM_PPTX_PYTHON` のいずれからも venv の実行ファイルを解決できない。
+2. Bash ラッパーはエラーを標準エラーに出力し、Python を起動せず終了コード 2 を返す。
 
 ## 期待出力
 
@@ -41,18 +38,6 @@ exit 2
 | `-PythonExe "存在しないパス"` | 2 | `PythonExe not found. ...` |
 | `-PythonExe "fake.bat"` | 2 | `PythonExe must be a .exe file: ...` |
 | `-PythonExe "存在する .exe"` | 0（Python 側で続行） | - |
-
-## 実機検証ログ
-
-```
-=== T23-5: 存在しない PythonExe ===
-rc: 2
->> Write-Error: PythonExe not found. Specify -PythonExe or set CONVERT_FROM_PPTX_PYTHON env var to venv python.exe path.
-
-=== T23-2: SEC-M2 PythonExe が .bat なら拒否 ===
-rc: 2
->> Write-Error: PythonExe must be a .exe file: ...\fake_py.bat
-```
 
 ## 関連ケース
 

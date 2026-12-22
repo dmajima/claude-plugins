@@ -4,10 +4,6 @@
     "name": "dmajima"
   },
   "description": "dmajima 個人用 Claude Code プラグインマーケットプレイス",
-  "allowCrossMarketplaceDependenciesOn": [
-    "anthropic-agent-skills",
-    "claude-plugins-official"
-  ],
   "plugins": [
     {
       "name": "anaguma",
@@ -102,7 +98,7 @@
     {
       "name": "convert-doc",
       "source": "./plugins/convert-doc",
-      "description": "Markdown と HTML / PDF / PPTX を相互変換するドキュメント変換プラグイン（PPTX 取り込み・デザイン追加対応）",
+      "description": "Markdown を HTML / PDF / PPTX に変換し、PPTX の取り込みとデザイン追加にも対応する",
       "author": {
         "name": "dmajima"
       },
@@ -125,7 +121,7 @@
     },
     {
       "name": "credentials-manager",
-      "description": "認証情報の参照(reader)/管理(manager)/対話UI(/manage)を分離した責務特化型セキュリティプラグイン",
+      "description": "本人による認証情報の管理・有無確認を支援し、旧保管先は明示した操作に限定する",
       "category": "security",
       "source": "./plugins/credentials-manager",
       "author": {
@@ -138,7 +134,7 @@
         "token",
         "auth",
         "url-match",
-        "auto-apply",
+        "explicit-confirmation",
         "hooks",
         "rule-template",
         "session-start",
@@ -227,7 +223,7 @@
     {
       "name": "design-bridge",
       "source": "./plugins/design-bridge",
-      "description": "Markdown 画面設計書とモック HTML を claude.ai/design へ同期し未反映を Stop フックで防止",
+      "description": "画面設計書とモックのローカル版管理、未反映の通知と承認後の外部同期",
       "author": {
         "name": "dmajima"
       },
@@ -252,7 +248,7 @@
     {
       "name": "extension-toolkit",
       "source": "./plugins/extension-toolkit",
-      "description": "Claude Code 拡張要素（プラグイン/スキル/コマンド/エージェント/フック）の作成・レビュー・公開を統括支援",
+      "description": "Claude Code と Codex の拡張の作成・レビュー・掲載管理を支援",
       "category": "developer-tools",
       "author": {
         "name": "dmajima"
@@ -275,7 +271,7 @@
     {
       "name": "maintenance",
       "source": "./plugins/maintenance",
-      "description": "Claude Code 環境のメンテナンス統合プラグイン（プラグイン一括更新 / 古い作業フォルダ整理 / Git 経由設定同期）",
+      "description": "対象と変更内容を事前に確認しながら、利用中の開発環境の保守を支援する",
       "author": {
         "name": "dmajima"
       },
@@ -301,7 +297,7 @@
     {
       "name": "meeting-minutes",
       "source": "./plugins/meeting-minutes",
-      "description": "会議の文字起こし・録画データから構造化議事録を作成し Markdown / docx 出力",
+      "description": "文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する",
       "category": "productivity",
       "author": {
         "name": "dmajima"
@@ -322,7 +318,7 @@
     {
       "name": "project-harness",
       "source": "./plugins/project-harness",
-      "description": ".claude ハーネス（仕様・設計・検証環境の文書体系）の構築と開発変更の同期を担う環境整備プラグイン。要件定義からの仕様先行作成にも対応",
+      "description": ".agent ハーネス（仕様・設計・検証環境の文書体系）の構築と開発変更の同期を担う環境整備プラグイン。要件定義からの仕様先行作成にも対応",
       "category": "developer-tools",
       "author": {
         "name": "dmajima"
@@ -356,7 +352,7 @@
     {
       "name": "session-usage",
       "source": "./plugins/session-usage",
-      "description": "セッションのトークン消費量をJSONLから集計し、AskUserQuestion対話メニューで操作する診断プラグイン",
+      "description": "匿名トークン数の手動集計と、Claude Code のセッション JSONL を利用する対話式の使用量表示",
       "author": {
         "name": "dmajima"
       },

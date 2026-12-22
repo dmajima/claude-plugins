@@ -12,14 +12,16 @@ convert-pptx（Markdown → PPTX 変換）で使える **新しいデザイン�
 変換パイプライン（`convert_pptx.py`）自体は共通のまま、テーマ JSON だけでデザインを切り替えるため、
 デザインごとの動作不良が構造的に起きにくいのが特徴です。
 
+Claude Code では `/convert-doc:doc-add-design-pptx`、Codex では `$convert-doc:doc-add-design-pptx` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-本ファイルは人間向けリファレンスであり、Claude のスキル動作では使用されません。
+本ファイルは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照しません。
 スキルの動作定義は `SKILL.md` と `references/` を参照してください。
 
 ## 導入手順
 
-本スキルは `convert-doc` プラグインに同梱されています。プラグインのインストール方法（マーケットプレイス経由 / ローカル複製 / 自動更新 / 依存パッケージ）は [`plugins/convert-doc/README.md`](../../README.md) の「導入手順」を参照してください。
+[プラグインの導入手順](../../README.md) で利用するホストと依存パッケージを確認してください。 以下は Claude Code 用の例です。
 
 ```text
 /plugin install convert-doc@dmajima-claude-plugins
@@ -42,7 +44,7 @@ convert-pptx（Markdown → PPTX 変換）で使える **新しいデザイン�
 
 入力: 「コーポレートグリーン系の PPTX テーマ `corp-green` を追加して」
 
-出力（開発リポジトリ内での実行時）:
+出力（開発リポジトリで配布資産としての追加を依頼した場合）:
 
 ```
 plugins/convert-doc/assets/pptx-themes/corp-green.json
@@ -51,14 +53,14 @@ plugins/convert-doc/assets/pptx-themes/corp-green.json
 利用者環境での実行時:
 
 ```
-<repo>/.claude/.local/plugins/convert-doc/designs/pptx-themes/corp-green.json
+<repo>/.agent/.local/plugins/convert-doc/designs/pptx-themes/corp-green.json
 ```
 
 以後 `doc-convert-pptx` 実行時に「デフォルト / corp-green」の選択肢が表示されます。
 明示指定する場合:
 
 ```bash
-python convert_pptx.py input.md output.pptx --theme "<テーマ JSON の絶対パス>"
+"${VENV_PYTHON:?}" convert_pptx.py input.md output.pptx --theme "<テーマ JSON の絶対パス>"
 ```
 
 ## カスタマイズ・拡張
@@ -72,18 +74,17 @@ python convert_pptx.py input.md output.pptx --theme "<テーマ JSON の絶対�
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 skills/doc-add-design-pptx/
-├── SKILL.md                        # スキル定義（Claude が実行時に読む）
+├── SKILL.md                        # スキル定義（エージェントが実行時に読む）
 ├── README.md                       # 本ファイル（人間向け）
 ├── references/
 │   ├── procedures.md               # 実行手順詳細
 │   ├── theme-schema.md             # テーマ JSON スキーマ
 │   └── setup.md                    # venv 構築・削除
-└── evals/                          # 動作分岐の期待挙動ケース
-    ├── README.md
-    ├── demo.sh                     # デモ実行スクリプト
-    └── case-01 〜 case-15
+└── evals/                          # 動作例と期待結果、demo.sh
 ```
 
 関連スクリプト（プラグイン共通）:

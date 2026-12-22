@@ -1,0 +1,13 @@
+{
+  "name": "session-usage",
+  "version": "3.1.10",
+  "description": "セッション別の使用量分析と匿名 CSV 集計",
+  "license": "MIT",
+  "author": { "name": "dmajima" },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Session Usage",
+    "shortDescription": "セッション別の使用量分析と匿名 CSV 集計",
+    "defaultPrompt": ["指定したタスクにある匿名の使用量 CSV を集計してください。"]
+  }
+}

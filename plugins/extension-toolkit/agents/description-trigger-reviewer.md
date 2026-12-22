@@ -83,12 +83,12 @@ tools: Read, Grep, Glob
 description: {{description 文字列}}
 
 ## 評価観点
-（上記の対象種別に該当する評価観点リストに従う）
+（description-trigger-reviewer.md の「評価観点」節にある対象種別の一覧に従う）
 
 ## 参照すべき規約
 - references/guides/description-guide.md
 - references/policies/ai-readability.md
 
 ## 出力
-上記の出力フォーマットに従って結果をまとめてください。改善案を具体的に提示してください。
+description-trigger-reviewer.md の「出力フォーマット」節に従って結果をまとめてください。改善案を具体的に提示してください。
 ```

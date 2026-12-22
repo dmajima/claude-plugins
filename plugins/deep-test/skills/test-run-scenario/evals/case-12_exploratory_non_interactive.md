@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（非対話時は skipped + reason 記録。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 9 章（非対話既定値表: exploratory は実行せずチャーターシート様式で手順書を一括生成し skipped + reason〔シートパスを含む〕を記録。生成はオーケストレータ・生成失敗時は従来どおり理由のみで skipped）、`${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` 7 章（非対話縮退: reason の形式・スクリプト起動主体はオーケストレータのみ・フェイルオープン）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（skipped = 実行手段不在〔人間の応答可能性の不在〕の意味論）。
+SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（非対話時は skipped + reason 記録。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）、`${PACKAGE_DIR}/references/execution-policy.md` 9 章（非対話既定値表: exploratory は実行せずチャーターシート様式で手順書を一括生成し skipped + reason〔シートパスを含む〕を記録。生成はオーケストレータ・生成失敗時は従来どおり理由のみで skipped）、`${PACKAGE_DIR}/references/manual-execution.md` 7 章（非対話縮退: reason の形式・スクリプト起動主体はオーケストレータのみ・フェイルオープン）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（skipped = 実行手段不在〔人間の応答可能性の不在〕の意味論）。
 
 ## 期待動作
 

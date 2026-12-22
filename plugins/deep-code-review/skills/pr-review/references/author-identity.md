@@ -30,32 +30,10 @@ NTLM 認証では `comments[0].author.uniqueName` の形式が複数あり得る
 | `username@domain.com`（UPN 形式） | `jdoe@contoso.example.com` | `${val%%@*}` |
 | `username` 単体 | `jdoe` | そのまま |
 
+[自著判定](../../../references/scripts/comments/check-author.mjs) の入力は connector が照合した `current_user` と先頭コメントの `author` を含む一時 JSON。両方とも `uniqueName` を使い、同一の認証ドメインに属することを事前確認する。片側だけドメインが省略された場合は、この確認を終えたときだけ `same_domain: true` を加える。ドメイン不明や異なる場合はユーザー名だけで判定しない。戻り値 0 は一致、1 は不一致、2 は入力不備。0 以外はすべて未解決のままとする。認証値を含めず、確認後は一時ファイルを破棄する。
+
 ```bash
-# === 自著判定（NTLM 用） ===
-AUTHOR_UNIQUENAME=$(echo "$thread_json" | jq -r '.comments[0].author.uniqueName // ""')
-
-# 形式に応じて username 部分を抽出
-if [[ "$AUTHOR_UNIQUENAME" == *"\\"* ]]; then
-  AUTHOR_USER="${AUTHOR_UNIQUENAME##*\\}"   # DOMAIN\username
-elif [[ "$AUTHOR_UNIQUENAME" == *"@"* ]]; then
-  AUTHOR_USER="${AUTHOR_UNIQUENAME%%@*}"    # username@domain
-else
-  AUTHOR_USER="$AUTHOR_UNIQUENAME"          # username 単体
-fi
-
-# 大文字小文字を無視して比較
-ME=$(echo "$TFS_USER" | tr '[:upper:]' '[:lower:]')
-AUTHOR=$(echo "$AUTHOR_USER" | tr '[:upper:]' '[:lower:]')
-
-# 空文字ガード（必須）
-if [ -z "$ME" ] || [ -z "$AUTHOR" ]; then
-  echo "WARN: 認証ユーザーまたはスレッド作者の uniqueName が空。自著判定スキップ → 未解決のまま残す"
-  return 1   # または continue
-fi
-
-if [ "$ME" = "$AUTHOR" ]; then
-  echo "自著スレッド → resolve 候補"
-fi
+node "$PACKAGE_DIR/references/scripts/comments/check-author.mjs" ntlm < "$IDENTITY_FILE"
 ```
 
 > NTLM の `displayName` は人間が変更可能。常に `uniqueName` を使い、空文字ガードを通す。
@@ -66,52 +44,32 @@ fi
 
 クラウドでは `comments[0].author.uniqueName` は **UPN 形式（`user@example.com`）固定**。`az account show --query user.name -o tsv` の値と **大文字小文字を無視して** 比較する。
 
+上記と同じ入力形式で、両者の完全な `uniqueName` を比較する。
+
 ```bash
-# === 自著判定（クラウド ADO 用） ===
-ME=$(az account show --query user.name -o tsv | tr '[:upper:]' '[:lower:]')
-AUTHOR=$(echo "$thread_json" | jq -r '.comments[0].author.uniqueName // ""' | tr '[:upper:]' '[:lower:]')
-
-# 空文字ガード（必須）
-if [ -z "$ME" ] || [ -z "$AUTHOR" ]; then
-  echo "WARN: 認証ユーザーまたはスレッド作者の uniqueName が空。自著判定スキップ"
-  return 1
-fi
-
-if [ "$ME" = "$AUTHOR" ]; then
-  echo "自著スレッド → resolve 候補"
-fi
+node "$PACKAGE_DIR/references/scripts/comments/check-author.mjs" azure < "$IDENTITY_FILE"
 ```
 
 ---
 
 ## 4. GitHub（`login` フィールド）
 
-GitHub では `comments[0].author.login`（GraphQL）または `user.login`（REST）を使う。`gh api user --jq .login` の値と比較。GitHub の login は大文字小文字を保持するが、ユニーク性は **大文字小文字無視で保証** されるため `tolower` 正規化を行う。
+GitHub では `comments[0].author.login`（GraphQL）または `user.login`（REST）を使う。`connector:github` に同じ接続の認証済み利用者の `login` を確認し、その値と比較する。取得不能・接続の取り違えがあれば自著判定を保留し、状態を変更しない。GitHub の login は大文字小文字を保持するが、ユニーク性は **大文字小文字無視で保証** されるため `tolower` 正規化を行う。
+
+上記と同じ入力形式で、両者の `login` を比較する。
 
 ```bash
-# === 自著判定（GitHub 用） ===
-ME=$(gh api user --jq .login | tr '[:upper:]' '[:lower:]')
-AUTHOR=$(echo "$thread_json" | jq -r '.comments[0].author.login // ""' | tr '[:upper:]' '[:lower:]')
-
-# 空文字ガード
-if [ -z "$ME" ] || [ -z "$AUTHOR" ]; then
-  echo "WARN: 認証ユーザーまたはスレッド作者の login が空。自著判定スキップ"
-  return 1
-fi
-
-if [ "$ME" = "$AUTHOR" ]; then
-  echo "自著スレッド → resolve 候補"
-fi
+node "$PACKAGE_DIR/references/scripts/comments/check-author.mjs" github < "$IDENTITY_FILE"
 ```
 
 ---
 
 ## 5. 共通の禁止事項
 
-- ❌ `displayName` での比較（表示名変更可能・一意性なし・なりすまし可能）
-- ❌ 空文字ガードなしの一致判定（両方空で `[ "" = "" ]` が真になる誤一致）
-- ❌ 大文字小文字を無視せずに比較（`Jdoe` と `jdoe` を別人扱いする誤判定）
-- ❌ NTLM の 3 形式（`DOMAIN\user` / `user@domain` / `user`）のうち 1 形式しか考慮しない実装
+- `displayName` での比較（表示名変更可能・一意性なし・なりすまし可能）
+- 空文字ガードなしの一致判定（両方空で `[ "" = "" ]` が真になる誤一致）
+- 大文字小文字を無視せずに比較（`Jdoe` と `jdoe` を別人扱いする誤判定）
+- NTLM の 3 形式（`DOMAIN\user` / `user@domain` / `user`）のうち 1 形式しか考慮しない実装
 
 ---
 

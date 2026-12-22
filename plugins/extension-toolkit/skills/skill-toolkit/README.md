@@ -1,10 +1,12 @@
 # skill-toolkit (skill)
 
-Claude Code のスキル一式（SKILL.md / README.md / references / scripts / evals）を新規作成・改修するスキル。
+Claude Code と Codex の共通スキル一式（SKILL.md / README.md / references / scripts / evals）を新規作成・改修するスキル。
+
+Claude Code では `/extension-toolkit:skill-toolkit`、Codex では `$extension-toolkit:skill-toolkit` で同じ [スキル](SKILL.md) を指定できます。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス**。Claude Code がスキル動作中に参照することはない。スキル動作の本体は `SKILL.md` および `references/` 配下を参照する。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -14,7 +16,7 @@ Claude Code のスキル一式（SKILL.md / README.md / references / scripts / e
 
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - `extension-toolkit` プラグインがインストール済み（[プラグイン README の導入手順](../../README.md) 参照）
 
 ### 起動方法
@@ -24,14 +26,14 @@ Claude Code のスキル一式（SKILL.md / README.md / references / scripts / e
 - 「`code-formatter` スキルを作って」
 - 「`my-skill` を改修したい」
 
-または `/extension skill <対象>` 経由で起動できます（[`/extension` コマンド](../../commands/extension.md)）。
+Claude Code では `/extension skill <対象>` 経由でも起動できます（[`/extension` コマンド](../../commands/extension.md)）。
 
 ## 利用方法（最小例）
 
-ユーザ:
+依頼の例
 > 新しいスキル `code-formatter` を作って
 
-Claude（要約）:
+応答の例
 > テンプレートから外形作成 → ユーザに観点・分岐を確認 → SKILL.md 生成 → evals 雛形 → README
 
 ## トリガー例
@@ -50,12 +52,9 @@ Claude（要約）:
 | `extension-review` | 完成後のレビュー |
 | `marketplace-publish` | プラグイン化後の公開 |
 
-## 依存外部スキル（任意参照）
+## 外部スキルの任意参照
 
-| 依存先 | 用途 |
-|-------|------|
-| `example-skills@anthropic-agent-skills` | スキル雛形・ベストプラクティス参照 |
-| `document-skills@anthropic-agent-skills` | ドキュメント生成系スキル参照 |
+同梱テンプレートだけで生成できます。利用者が希望し、現在のホストで参照可能な場合に限り、`example-skills` の雛形や `document-skills` の文書処理例などを参考にします。利用できない場合は未参照であることを伝え、同梱手順で続行します。
 
 ## 主要参照ファイル
 
@@ -63,5 +62,5 @@ Claude（要約）:
 |---------|------|
 | `SKILL.md` | スキル定義とトリガー条件 |
 | `references/procedures.md` | 新規生成・既存改修の詳細手順 |
-| `references/external-dependencies.md` | 依存外部スキルの利用方法 |
+| `references/external-dependencies.md` | 外部スキルを参考にする条件と利用できない場合の手順 |
 | `evals/` | 動作分岐の期待挙動 |

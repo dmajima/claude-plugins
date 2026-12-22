@@ -1,4 +1,4 @@
-# Case 20: SmartArt 解析失敗時のテキストフォールバック
+# case-20 SmartArt をテキストで代替する
 
 ## 入力
 
@@ -16,7 +16,7 @@
 3. `_smartart_fallback_text(shape)` を呼び出し
 4. shape 内の `a:t` を全件抽出して箇条書きに整形
 
-## 期待出力（テキスト抽出成功時）
+## 期待出力
 
 ```markdown
 # タイトル
@@ -27,18 +27,11 @@
 - ノードC
 ```
 
-## 期待出力（テキストもなし）
-
-```markdown
-# タイトル
-
-> SmartArt（解析失敗・テキスト抽出不可）
-```
-
 ## 分岐の根拠
 
 `convert_from_pptx.py:_collect_shape`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 if self._is_smartart(shape):
     mermaid = None
     if not self.no_mermaid:
@@ -51,6 +44,7 @@ if self._is_smartart(shape):
 
 `_smartart_fallback_text`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 text_nodes = shape.element.findall(f".//{{{NS_A}}}t")
 lines = [f"- {node.text.strip}" for node in text_nodes if node.text and node.text.strip]
 if lines:
@@ -60,4 +54,5 @@ return "> SmartArt（解析失敗・テキスト抽出不可）"
 
 ## 関連ケース
 
+[case-65 解析不能な SmartArt にテキストもない](case-65_smartart_empty.md)
 - [case-06_smartart_mermaid.md](case-06_smartart_mermaid.md): Mermaid 化成功

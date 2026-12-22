@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/performance-execution.md` 4.1（負荷ツールの検出）・4.2（多重負荷計測の実行）・4.3（スコープ境界の遵守）、`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 7 章（条件付き多重負荷）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.1（エラー率・応答不能時の severity）、`${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 5 章（負荷ログの evidence 移送）。
+`references/performance-execution.md` 4.1（負荷ツールの検出）・4.2（多重負荷計測の実行）・4.3（スコープ境界の遵守）、`${PACKAGE_DIR}/references/test-levels.md` 7 章（条件付き多重負荷）、`${PACKAGE_DIR}/references/severity-policy.md` 4.1（エラー率・応答不能時の severity）、`${PACKAGE_DIR}/references/data-locations.md` 5 章（負荷ログの evidence 移送）。
 
 ## 期待動作
 

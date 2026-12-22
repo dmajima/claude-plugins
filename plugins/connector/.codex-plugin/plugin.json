@@ -1,0 +1,13 @@
+{
+  "name": "connector",
+  "version": "3.2.15",
+  "description": "7サービスの取得と承認付き操作、レンダリング確認",
+  "license": "MIT",
+  "author": { "name": "dmajima" },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Connector",
+    "shortDescription": "7サービスの取得と承認付き操作、レンダリング確認",
+    "defaultPrompt": ["Slack への投稿前に必要な確認事項を、接続せずに調べてください。"]
+  }
+}

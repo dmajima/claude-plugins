@@ -46,7 +46,7 @@ convert-doc:doc-convert-pdf のキャッシュ entry は存在しません
 
 ## 分岐の根拠
 
-`commands/router-embedding-cache.md` の `--show` モード。スキル個別の埋め込み状態を診断する用途で、`case-16`（全体統計）と相補的な役割を担う（review evals H-F）。
+`adapters/claude-commands/router-embedding-cache.md` の `--show` モード。スキル個別の埋め込み状態を診断する用途で、`case-16`（全体統計）と相補的な役割を担う（review evals H-F）。
 
 ## 関連ケース
 

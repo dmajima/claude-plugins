@@ -1,6 +1,6 @@
 # Python レビュー観点プロファイル
 
-Python コードの差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+Python コードの差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 ## 1. 識別
 
@@ -81,8 +81,8 @@ Python コードの差分をレビューする際の言語固有観点。プロ�
 
 | 検出条件 | プロファイル |
 |---------|-------------|
-| `flask` / `django` / `fastapi`（依存定義・import） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/python-web.md` |
-| `sqlalchemy` / `alembic`（ORM 横断観点） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` |
+| `flask` / `django` / `fastapi`（依存定義・import） | `${PACKAGE_DIR}/references/frameworks/python-web.md` |
+| `sqlalchemy` / `alembic`（ORM 横断観点） | `${PACKAGE_DIR}/references/frameworks/orm.md` |
 
 ## 6. 動的検証コマンド【担当: linter-static-analysis / test-runner】
 

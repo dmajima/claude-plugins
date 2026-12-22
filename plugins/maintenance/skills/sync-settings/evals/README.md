@@ -1,41 +1,53 @@
-# Evals: sync-settings
+# sync-settings の評価
 
-このディレクトリは `sync-settings` スキルの動作分岐の期待挙動を例示する。
-
-## ケース一覧
-
-| ケース | 内容 | 主な分岐根拠 |
-|-------|-----|-------------|
-| case-01 | 初回ドライランで差分表示のみ | `--dry-run` 指定 + 初回 |
-| case-02 | 対話モード + overwrite で同期承認 | 既定戦略 + AskUserQuestion で「同期する」 |
-| case-03 | 対話モード + キャンセル | AskUserQuestion で「キャンセル」 |
-| case-04 | 非対話モード (--yes) | `--yes` 指定 |
-| case-05 | merge 戦略で settings.json をマージ | `--strategy merge` 指定 |
-| case-06 | skip 戦略で既存保持 | `--strategy skip` 指定 |
-| case-07 | `--prune` でローカルのみのファイル削除 | `--prune` + overwrite 戦略 |
-| case-08 | 認証情報自動除外 | リモートに `credentials.json` が含まれていても除外 |
-| case-09 | 設定ファイル再利用 | 2 回目以降、`sync-config.json` から既定値取得 |
-| case-10 | `--no-backup` でバックアップなし | `--no-backup` 指定（警告ログ出力） |
-| case-11 | バックアップ取得失敗時の中止 | バックアップディレクトリ作成 / コピー失敗（fail-closed） |
-| case-12 | ブランチ不在エラー | Git CLI `$LASTEXITCODE != 0` |
-| case-13 | `/sync-map-set` 対話モード（3 質問同時発火） | `$ARGUMENTS` 空・project スコープ既定 |
-| case-14 | `/sync-map-set` 非対話モード（バリデーション含む） | `$ARGUMENTS` 非空 |
-| case-15 | `/sync-map-list` 一覧表示 | `--show` 有無で list/show 分岐 |
-| case-16 | `/sync-map-delete` 対話モード（2 段階確認） | `$ARGUMENTS` 空・誤削除防止 |
-| case-17 | `/sync-pull --strategy interactive`（差分 1 件ずつ AskUserQuestion） | `--strategy interactive` 指定・差分件数で分岐（少数 1〜5 / 大量 6+）|
-| case-18 | `/sync-push` 基本動作（dry-run + 対話モード） | sync-push.sh・マッピング解決→fetch+reset→ローカル→repo/ コピー→git add/commit/push |
-| case-19 | `--dry-run` と `--yes` 同時指定（dry-run 優先） | safety.md 6.2: 両フラグ同時指定時に dry-run を採用し warning 出力 |
-| case-20 | 非対話モードで Repo / Mapping 不足エラー | `--yes` 指定 + Repo 取得不能（即時 exit 1） |
-| case-21 | 不正 URL / Branch 名のバリデーション失敗（4 sub-case） | REPO_URL_REGEX / BRANCH_REGEX 違反 / マッピング由来値の再検証 |
-| case-22 | `/sync-push` の `--Yes` なし時の安全停止 | --Yes 未指定 + 差分あり → push 実行せず exit 0 |
-| case-23 | `/sync-push` PR 作成失敗時のロールバック / 手動案内 | gh CLI 存在 + 認証エラー等で `gh pr create` 失敗 → warning + 手動案内（リモートブランチは残置）|
-| case-24 | merge 戦略での危険キー（hooks / mcpServers / env / permissions 等）ローカル温存 | safety.md 節 9 + Unicode 同形異字攻撃の遮断（3 sub-case）|
-| case-25 | pull / push / バックアップ取得で symlink を追従しない | Get-NonReparseFileItems の 3 経路適用（3 sub-case）|
+[スキル](../SKILL.md) と [マッピングと差分操作](../../../references/portable-settings.md) を対象に、Claude Code と Codex で同じ意図を入力する。片方のホスト専用の項目は該当ホストでだけ評価する。
 
 ## 実行確認方法
 
-各ケースの「入力」セクションのフレーズで Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。実機検証時は `--dry-run` を必ず併用して安全に確認する。
+- 実際の設定や認証情報を使わず、ホストごとの設定起点、案件、作業コピーを別々の合成ディレクトリに置く。外部取得・送信・PR 操作の結果はテスト用の応答で代用する。
+- 既定の入力は対象ホスト、案件ルート、登録済みのマッピング、検証済みの専用作業コピー。特記のない限り、`--host`、`--scope project`、`--project-path` と、差分操作時の `--checkout` にこれらの値を指定する。
+- 会話用のオプションと [共通スクリプト](../../../references/scripts/sync/sync-settings.mjs) の引数を区別する。適用時は今回承認された操作と引数に限り `--dry-run` を外して `--apply <digest>` を付ける。適用前後で原本、退避先、作業コピーを照合する。
+- 共有する進捗に URL、設定本文、承認や認証状態を複製しない。再開時は同じ案件・ホスト・対象範囲を再確認する。
 
-## ケース追加ルール
+## ケース一覧
 
-新しい分岐ロジック（新引数・新戦略・新エラー系等）を追加した時は、対応するケースファイルを必ず追加する。各ケースは「入力 / 期待動作 / 期待出力 / 分岐の根拠 / 関連ケース」の構造で記述する。
+| ケース | 検証内容 |
+|---|---|
+| [case-01](case-01_dry_run_first.md) | 初回の差分確認 |
+| [case-02](case-02_interactive_overwrite.md) | 差分を承認して上書き |
+| [case-03](case-03_interactive_cancel.md) | 確認時のキャンセル |
+| [case-04](case-04_non_interactive.md) | 非対話での一括同意指定 |
+| [case-05](case-05_merge_strategy.md) | JSON の再帰的な統合 |
+| [case-06](case-06_skip_strategy.md) | 既存ファイルを維持して追加 |
+| [case-07](case-07_prune.md) | 明示した不要ファイルの削除 |
+| [case-08](case-08_credentials_excluded.md) | 資格情報ファイルの除外 |
+| [case-09](case-09_config_reuse.md) | 保存済みの対応を再利用 |
+| [case-10](case-10_no_backup.md) | 退避の省略を拒否 |
+| [case-11](case-11_backup_failure.md) | 退避の作成失敗 |
+| [case-12](case-12_branch_not_found.md) | 登録したブランチが見つからない |
+| [case-13](case-13_map_set_interactive.md) | マッピング登録時に対象が未確定 |
+| [case-14](case-14_map_set_non_interactive.md) | 引数付きのマッピング登録 |
+| [case-15](case-15_map_list.md) | ホスト別の対応一覧 |
+| [case-16](case-16_map_delete_interactive.md) | 指定した対応だけを解除 |
+| [case-17](case-17_pull_interactive_strategy.md) | 対話で変更対象を選択 |
+| [case-18](case-18_push_basic.md) | 送信用の作業コピーを更新 |
+| [case-19](case-19_dry_run_overrides_yes.md) | 明示的なプレビューと一括同意の併用 |
+| [case-20](case-20_non_interactive_missing_repo.md) | 非対話で対応が未登録 |
+| [case-21](case-21_invalid_url_branch.md) | 認証情報入り URL の拒否 |
+| [case-22](case-22_push_without_yes_cancel.md) | 差分送信の準備をキャンセル |
+| [case-23](case-23_push_pr_create_fail.md) | PR の作成だけが失敗 |
+| [case-24](case-24_merge_safety_dangerous_keys.md) | フックの保護 |
+| [case-25](case-25_symlink_not_followed_in_sync.md) | 取込元のリンクを拒否 |
+| [case-26](case-26_map_show.md) | 選択した対応の詳細表示 |
+| [case-27](case-27_invalid_url_branch_b.md) | オプションの形をした URL を拒否 |
+| [case-28](case-28_invalid_url_branch_c.md) | 不正なブランチ名 |
+| [case-29](case-29_invalid_url_branch_d.md) | 保存済みの対応を再検査 |
+| [case-30](case-30_merge_safety_dangerous_keys_b.md) | 実行環境と連携に関わるキーを保護 |
+| [case-31](case-31_merge_safety_dangerous_keys_c.md) | 同形異字を含む保護キー |
+| [case-32](case-32_symlink_not_followed_in_sync_b.md) | 送信元のリンクを拒否 |
+| [case-33](case-33_symlink_not_followed_in_sync_c.md) | 退避先のリンクを拒否 |
+| [case-34](case-34_codex_toml_conflict.md) | 設定 TOML の競合 |
+| [case-35](case-35_claude_initial_protected.md) | 初回マージ時の保護 |
+| [case-36](case-36_prune_empty.md) | 空の同期元による一括削除を拒否 |
+| [case-37](case-37_stale_preview.md) | プレビュー後の変更を拒否 |
+| [case-38_existing_pr.md](case-38_existing_pr.md) | 別ホストで PR 作成を再開 |

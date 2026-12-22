@@ -1,23 +1,16 @@
 ---
 name: test-analyze
-description: テスト対象ソースを read-only で静的に理解し、下流が消費する解析材料（analysis.yaml / target-analysis.md）を生成する Phase 1.5 のフェーズスキル。決定は行わず提案（hint）に留める。責務外=ケース設計・レベル/技法/優先度決定（test-design が担当）、テスト実行・カバレッジ実測（test-run-* が担当）。test 委譲時や「テスト対象を解析して」「解析材料を作って」「テスト対象のリスクを洗い出して」と依頼時に使用。Use when analyzing a test target for deep-test.
+description: "対象ソースを読み取り専用で調べ、テスト対象・依存・入口と制約を analysis.yaml に記録する。「テスト対象を分析」「テストの依存を洗い出して」「テスト用にソースを解析」で使う。Use when analyzing a system under test. SKIP when designing cases (test-design) or running tests (orchestrator-test)."
 allowed-tools:
   - Read
   - Grep
   - Glob
   - Write
-  - AskUserQuestion
-  - Bash(git log *)
-  - Bash(git diff *)
-  - Bash(git shortlog *)
-  - Bash(date *)
   - Agent(deep-test:source-analyst)
-  # 存在時のみ利用する複雑度計測ツール（read-only。無ければ measured:false）:
-  # - Bash(radon *)
-  # - Bash(lizard *)
-  # 大規模対象の調査を汎用調査エージェントへ委譲する場合（必要に応じて追加）:
-  # - Agent(Explore)
+  # 複雑度計測は許可済みの読み取り専用コマンドのみ使用。利用できないときは measured:false。
 ---
+
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
 <!-- TEST-ANALYZE-SKILL-SENTINEL-v1 -->
 
 # test-analyze スキル
@@ -40,7 +33,7 @@ allowed-tools:
 | 10 | 攻撃面・軽量脅威モデリング | 公開 EP・信頼境界から STRIDE 6 分類の静的所見を付与 |
 | 11 | カバレッジ観点の提示 | 必要網羅基準（statement / branch 等）と計測コマンド案を提示（**実測はしない**） |
 | 12 | 品質特性マッピング | ISO/IEC 25010:2023 の 9 特性を対象・EP から判定し材料化 |
-| 13 | 自己チェック | `source-analyst` エージェント（`${CLAUDE_PLUGIN_ROOT}/references/agents.md`）で材料の網羅性・根拠妥当性を単独レビューし重大指摘を反映 |
+| 13 | 自己チェック | `source-analyst` エージェント（`${PACKAGE_DIR}/references/agents.md`）で材料の網羅性・根拠妥当性を単独レビューし重大指摘を反映 |
 
 ## 責務外（他スキルが担当）
 
@@ -59,7 +52,7 @@ allowed-tools:
 
 起動する:
 
-- `orchestrator-test` から Skill ツール経由で委譲（フルフローの Phase 1.5 analyze フェーズ、変更影響分析 / 仕様乖離検出の依頼）
+- `orchestrator-test` からスキル呼び出し機能経由で委譲（フルフローの Phase 1.5 analyze フェーズ、変更影響分析 / 仕様乖離検出の依頼）
 - 「テスト対象を解析して」「解析材料を作って」「テスト対象のリスクを洗い出して」と依頼された
 
 起動しない:
@@ -71,7 +64,7 @@ allowed-tools:
 
 ## 前提
 
-- `${CLAUDE_PLUGIN_ROOT}/references/` の共通規範（yaml-schema-analysis.md / data-locations.md / agents.md / execution-policy.md）が存在する
+- `${PACKAGE_DIR}/references/` の共通規範（yaml-schema-analysis.md / data-locations.md / agents.md / execution-policy.md）が存在する
 - `source-analyst` エージェント定義がプラグインルート `agents/` に存在する
 - Bash は read-only の git 読み取り（`git log` / `git diff` / `git shortlog`）と**存在する場合のみ**複雑度計測ツール（radon / lizard 等）に限定。SUT のプロダクションコードへは書き込まない（書き込み境界厳守）
 
@@ -79,7 +72,7 @@ allowed-tools:
 
 | 引数 | 内容 | 未指定時 |
 |------|------|---------|
-| `対象説明=` または位置引数 | テスト対象（アプリ URL・リポジトリパス・対象名） | 対話時は AskUserQuestion で確認。非対話時はエラー中断 |
+| `対象説明=` または位置引数 | テスト対象（アプリ URL・リポジトリパス・対象名） | 対話時はユーザーに確認。非対話時はエラー中断 |
 | `spec=` | 仕様書パス（ファイルまたはディレクトリ） | 仕様なしで解析（乖離検出はスキップし未確認事項へ） |
 | `target-slug=`（別名 `target=`） | 解決済み slug（委譲時にオーケストレータが付与） | 単独時は `data-locations.md` 4 章の解決フロー |
 | `base=` | 基準ディレクトリ（委譲時に受領） | `data-locations.md` 1 章で解決 |
@@ -93,11 +86,11 @@ allowed-tools:
 | 判定条件 | モード | 動作 |
 |---------|-------|------|
 | 引数に `--non-interactive` を含む（委譲時はオーケストレータが付与） | 非対話 | 曖昧確認せず進行。target-slug は `data-locations.md` 4.2 章の非対話規則（唯一の既存 slug 採用・複数はエラー中断）に従う |
-| 上記以外 | 対話 | 対象・target-slug の不足を AskUserQuestion で確認 |
+| 上記以外 | 対話 | 対象・target-slug の不足を対話で確認 |
 
 ## 実行フロー
 
-詳細手順は `${CLAUDE_SKILL_DIR}/references/procedures.md`、エージェント運用は `${CLAUDE_SKILL_DIR}/references/agents.md` に従う。本スキルは deep-test ライフサイクルの **Phase 1.5**（`test-setup` の後・`test-design` の前）。
+詳細手順は `${SKILL_DIR}/references/procedures.md`、エージェント運用は `${SKILL_DIR}/references/agents.md` に従う。本スキルは deep-test ライフサイクルの **Phase 1.5**（`test-setup` の後・`test-design` の前）。
 
 ### 1. 引数解釈・target-slug 確定
 引数を解釈し target-slug を確定（委譲時は受領値、単独時は解決フロー）。
@@ -109,7 +102,7 @@ allowed-tools:
 `source_availability` に応じ責務 1〜12 を解析。`full` は全解析、`partial` は取得可能範囲を解析し欠落を `open_questions` へ、`none` はコードベース解析（複雑度・churn・依存グラフ・seam）をスキップし spec / 公開仕様から静的導出（`confidence: low`）。数値は計測ツールが無ければ `measured: false` + `null`（捏造禁止）。
 
 ### 4. 出力生成
-`{target-slug}/analysis.yaml`（機械可読・yaml-schema-analysis.md 準拠）と `{target-slug}/target-analysis.md`（人間可読）を Write で生成。配置は `data-locations.md` 準拠。
+`{target-slug}/analysis.yaml`（機械可読・yaml-schema-analysis.md 準拠）と `{target-slug}/target-analysis.md`（人間可読）を書き込み機能で生成。配置は `data-locations.md` 準拠。
 
 ### 5. 自己チェック
 `source-analyst` エージェントを単独起動し材料の網羅性・根拠妥当性・誠実性をレビューさせる。重大指摘を材料へ反映（反映は本スキルが行い、エージェントには修正させない）。
@@ -167,9 +160,9 @@ allowed-tools:
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/common-references.md` | プラグイン共通規範の集約インデックス（本スキルの場面別参照は 3.6 章「解析時」） |
-| `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` | analysis.yaml の完全スキーマ SSOT（enum・ID 形式・縮退動作・リスク二軸注記） |
-| `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` | analysis.yaml / target-analysis.md の配置パス・target-slug 解決フロー |
-| `${CLAUDE_PLUGIN_ROOT}/references/agents.md` | source-analyst の選定・起動方式・プロンプト組み立て・共通注入事項 |
-| `${CLAUDE_SKILL_DIR}/references/procedures.md` | 入力解決 → 縮退判定 → 材料生成 → 自己チェックの詳細手順 |
-| `${CLAUDE_SKILL_DIR}/references/agents.md` | 本スキルのフェーズ定義（source-analyst の起動フェーズ） |
+| `${PACKAGE_DIR}/references/common-references.md` | プラグイン共通規範の集約インデックス（本スキルの場面別参照は 3.6 章「解析時」） |
+| `${PACKAGE_DIR}/references/yaml-schema-analysis.md` | analysis.yaml の完全スキーマ SSOT（enum・ID 形式・縮退動作・リスク二軸注記） |
+| `${PACKAGE_DIR}/references/data-locations.md` | analysis.yaml / target-analysis.md の配置パス・target-slug 解決フロー |
+| `${PACKAGE_DIR}/references/agents.md` | source-analyst の選定・起動方式・プロンプト組み立て・共通注入事項 |
+| `${SKILL_DIR}/references/procedures.md` | 入力解決 → 縮退判定 → 材料生成 → 自己チェックの詳細手順 |
+| `${SKILL_DIR}/references/agents.md` | 本スキルのフェーズ定義（source-analyst の起動フェーズ） |

@@ -102,7 +102,7 @@ if ($s.StartsWith("./")) { $s = $s.Substring(2) }
 |------|------|
 | 症状 | `Write-Output "日本語"` で `?` 化、`Write-Host "日本語"` は問題なし |
 | 原因 | `Write-Output` はパイプラインに渡るため、下流のホスト/外部プロセスのエンコーディングに依存。`Write-Host` はホスト直書きで `[Console]::OutputEncoding` を尊重 |
-| 回避策 | `~/.claude/rules/tools/console-encoding.md` の必須プリフィクス（`chcp.com 65001` + `[Console]::OutputEncoding = UTF8` + `$OutputEncoding = UTF8`）をコマンド冒頭に必ず付与 |
+| 回避策 | `<利用者規約>/tools/console-encoding.md` の必須プリフィクス（`chcp.com 65001` + `[Console]::OutputEncoding = UTF8` + `$OutputEncoding = UTF8`）をコマンド冒頭に必ず付与 |
 | 注意 | PSScriptAnalyzer は `PSAvoidUsingWriteHost` で `Write-Host` を非推奨扱いするが、ユーザ向け装飾出力では `Write-Host` の方が確実 |
 
 ---
@@ -154,7 +154,7 @@ if ($s.StartsWith("./")) { $s = $s.Substring(2) }
 | 項目 | 内容 |
 |------|------|
 | 症状 | `python` が複数バージョン入っていると意図しない python が起動 |
-| **正** | venv 内 python を絶対パスで明示: `& "${env:CLAUDE_PLUGIN_ROOT}/.venv/Scripts/python.exe" script.py` |
+| **正** | venv 内 python を絶対パスで明示: `& "${env:PLUGIN_DIR}/.venv/Scripts/python.exe" script.py` |
 
 ### 7.2 `Start-Process -Wait` は終了コードを `$LASTEXITCODE` に反映しない
 
@@ -175,7 +175,9 @@ if ($s.StartsWith("./")) { $s = $s.Substring(2) }
 | **誤** | `Start-Process -FilePath $py -ArgumentList @(...) -NoNewWindow -RedirectStandardOutput ...` ← ハング |
 | **正** | `Start-Job` 経由ラッパースクリプトを介して起動（実装例: `plugins/convert-doc/references/scripts/convert-from-pptx/run_via_job.sh`）|
 | 検出方法 | `procedures.md` の起動例が「ラッパー経由」になっているか、生 `&` / `Start-Process` 直叩きになっていないかをレビュー時に確認 |
-| グローバルルール | `~/.claude/rules/tools/python-subprocess-hang-windows.md` を参照（全プロジェクト共通）|
+| グローバルルール | `<利用者規約>/tools/python-subprocess-hang-windows.md` を参照（全プロジェクト共通）|
+
+誤用と修正を比べる構文例（実行しない）
 
 ```powershell
 # 誤: 直接呼び出し（ハングする）
@@ -215,7 +217,7 @@ Remove-Job $job -Force
 
 ## 9. 関連ドキュメント
 
-- `~/.claude/rules/tools/console-encoding.md` — PowerShell コンソール出力エンコーディングのグローバルルール
-- `~/.claude/rules/tools/shell-preference.md` — Bash 標準・PowerShell はフォールバック時のみ
+- `<利用者規約>/tools/console-encoding.md` — PowerShell コンソール出力エンコーディングのグローバルルール
+- `<利用者規約>/tools/shell-preference.md` — Bash 標準・PowerShell はフォールバック時のみ
 - [`automated-checks.md`](../../skills/extension-review/references/automated-checks.md) 節 14 — PSScriptAnalyzer 統合（B-1）
 - ADR-032 — 動作デモ + ユーザ承認フロー必須化（実機検証で本ファイルの落とし穴を検出する補完手段）

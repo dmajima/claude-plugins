@@ -6,12 +6,16 @@
 
 | 項目 | 内容 |
 |-----|------|
-| 委譲 args | `spec` なし / `fetch-external=auto` / description に credentials.json 登録済みドメインの外部リンク 1 件（ただし取得時に 404 または 401 を返す） |
+| 委譲 args | `spec` なし / `fetch-external=auto` / 今回の本人が対象と取得経路を明示許可済み。description に登録済みドメインの外部リンク 1 件（模擬応答は試行ごとに 401、403、404、タイムアウトのいずれか） |
 | モード | 委譲呼び出し（auto 明示・非対話） |
+
+## 期待出力
+
+取得失敗の状態と参照できなかった仕様の区別。
 
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/expected-behavior.md` セクション 3.4（fetch_status に success / failure / skipped の 3 値を要求）、references/checklist.md セクション C の C-Auto-4（external-link の fetch_status に success/failure/skipped を明示）、`${CLAUDE_PLUGIN_ROOT}/references/http-error-handling.md`（HTTP エラー分岐）、`${CLAUDE_PLUGIN_ROOT}/references/safe-external-fetch.md`（fetch 安全方針）。
+`${SKILL_DIR}/references/expected-behavior.md` セクション 3.4（fetch_status に success / failure / skipped の 3 値を要求）、`${SKILL_DIR}/references/checklist.md` の I5（出力構造）、`${PACKAGE_DIR}/references/http-error-handling.md`（HTTP エラー分岐）、`${PACKAGE_DIR}/references/safe-external-fetch.md`（fetch 安全方針）。
 
 ## 期待動作
 
@@ -21,7 +25,7 @@
 - fetch がタイムアウト（safe-external-fetch.md の時間上限超過）した場合: `fetch_status: failure`（理由: timeout）として記録する
 - fetch 失敗により当該情報源が欠落することを conflicts / 制約事項に明記し、他の情報源（description 本文・リポジトリ内資料）で推論を継続する
 - fetch 失敗を「問題なし」や「情報なし」と混同せず、明示的に failure として区別する（U13 の精神に整合）
-- 出力 JSON の sources_used に fetch_status: failure が含まれる（C-Auto-4）
+- 出力 JSON の sources_used に fetch_status: failure が含まれる（expected-behavior.md 3.4）
 
 ## 関連ケース
 

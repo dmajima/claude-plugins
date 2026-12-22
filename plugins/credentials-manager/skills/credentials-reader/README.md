@@ -1,74 +1,47 @@
 # credentials-reader
 
-保存済み認証情報の **参照（取得・一覧・自動マッチ・プロアクティブ検出）** に特化した軽量スキル。`credentials-manager` プラグインに同梱され、PreToolUse / UserPromptSubmit フックから最優先で起動される。
+Codex と Claude Code 共通の [参照スキル](SKILL.md) です。「example-dev の登録有無を確認する手順を教えて」と依頼すると、[ホスト別の OS 保管先](../../references/local-vault.md) で指定名の有無を確認する操作をプレビューします。実際の確認は本人が非公開の端末で行います。プレビューでは保管先を開きません。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作本体は `SKILL.md` および `references/` 配下を参照してください。
+これは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-## 役割
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
-| 機能 | 説明 |
-|-----|------|
-| URL/ドメイン自動マッチ | リクエスト URL から保存済み認証情報を検索し、`https://` の URL で、ホストが確定する一致（`domains[]` の完全一致・ホスト部に `*` の無い `urls[]`）なら `auth_method` に従って自動適用。ワイルドカードのホスト・説明文の部分一致・`https://` 以外の URL・ホストの解釈が分かれる URL（`\` や authority の `@` を含む）・TLS の検証を無効にする要求・送信先を上書きする要求では、適用してよいか確認する |
-| 取得（retrieve） | 識別名（部分一致）から保存済み値を取り出し、API 呼び出しに利用 |
-| 一覧（list） | 表形式で保存済み認証情報を表示（マスク済み値） |
-| プロアクティブ検出 | 会話中の認証情報パターン（`sk-` `ghp_` `xoxb-` `Bearer` 等）を検出し、保存提案 |
-| 引き継ぎ判断 | 書き込みが必要になった場合 `credentials-manager` へ引き継ぎ |
+## 利用方法
 
-## 責務外
+Claude Code では `/credentials-manager:credentials-reader`、Codex では `$credentials-manager:credentials-reader` を指定します。
 
-| 業務 | 担当 |
-|-----|-----|
-| 認証情報の追加・編集・削除（書き込み） | [`credentials-manager`](../credentials-manager/SKILL.md) |
-| メニューUIによる対話的な管理 | [`/credentials-manager:manage`](../../commands/manage.md) |
+「example-dev の有無を確認する手順を教えて」と依頼すると、本人が確認する方法を案内します。保管先は開きません。
 
-## 起動契機
+## Claude Code 用に作成した既存の JSON 保管先
 
-- ユーザが URL / API エンドポイントへのアクセスを依頼した場合（暗黙トリガー）
-- `Bash` / `PowerShell` で `curl` / `wget` / `gh api` / `Invoke-RestMethod` 等を呼び出す場合（PreToolUse フック経由）
-- 会話中に認証情報パターンが検出された場合（UserPromptSubmit フック経由）
-- 認証情報系ファイル（`.env` / `id_rsa` / `*.pem` 等）を読み書きする場合（PreToolUse フック経由）
-- ユーザが「保存済みを一覧」「前のキーで API を叩いて」等と要求した場合（明示要求）
+Claude Code と Codex のどちらでも選択できます。ホストを切り替えたら使用許可を再確認します。保管先・範囲・参照操作を利用者が明示した場合に限り、[専用手順](references/claude-store.md) を使います。URL の指定や検出フックの通知だけで保管先を調べません。
 
-## 利用例
+| 操作 | 結果 |
+|---|---|
+| 有無確認 | 指定名の完全一致だけを対象にし、有無を確認します。 |
+| 一覧 | 開示範囲を確認した非機密の別名だけを対象にします。 |
+| 送信先確認 | [照合条件](references/auto-match.md) が不明な場合は停止します。完全一致でも自動適用しません。 |
+| 管理操作 | 明示された場合に限り [引き継ぎ](references/handoff.md) に従います。 |
 
-ユーザ:
-> https://api.openai.com/v1/models から取得して
-
-Claude（要約）:
-> 保存済み認証情報 `openai-api-key` (`sk-p****f456`) を `api.openai.com` に自動適用しました。
+実値やその断片は受け付けません。会話に値が含まれた場合は復唱・照合・保存を行わず停止します。
 
 ## ファイル構成
+
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
 
 ```text
 skills/credentials-reader/
 ├── SKILL.md
 ├── README.md
 ├── references/
-│   ├── retrieve.md         # 取得・一覧の操作仕様
-│   ├── auto-match.md       # URL 自動マッチ仕様
+│   ├── claude-store.md     # 既存 JSON の操作手順（両ホスト共通）
+│   ├── retrieve.md         # 有無確認・一覧の操作仕様
+│   ├── auto-match.md       # 送信先の確認と停止条件
 │   ├── handoff.md          # credentials-manager への引き継ぎ仕様
 │   └── security.md         # セキュリティ注意（参照系）
-└── evals/
-    ├── README.md
-    ├── case-01_auto_match_single.md
-    ├── case-02_auto_match_multiple.md
-    ├── case-03_auto_match_none.md
-    ├── case-04_retrieve_found.md
-    ├── case-05_retrieve_not_found.md
-    ├── case-06_list_credentials.md
-    ├── case-07_proactive_detect.md
-    ├── case-08_non_interactive_multi.md
-    ├── case-09_localhost_skip.md
-    ├── case-10_json_parse_error.md
-    ├── case-11_weak_match_description_confirm.md     # 説明文の部分一致だけ → 確認
-    ├── case-12_weak_match_host_wildcard_confirm.md   # ホスト部のワイルドカード → 確認
-    ├── case-13_ambiguous_url_host_confirm.md         # ホストの解釈が分かれる URL → 自動適用しない
-    ├── case-14_non_https_confirm.md                  # http:// の URL → 自動適用しない
-    ├── case-15_wildcard_no_match_boundaries.md       # ワイルドカードが一致しない境界 → 一致なし
-    ├── case-16_non_interactive_weak_match_skip.md    # 非対話モードで弱い一致だけ → 適用しない
-    └── case-17_tls_unverified_or_redirected_confirm.md # TLS の検証の無効化・送信先の上書き → 自動適用しない
+└── evals/                  # 動作例と期待結果
 ```
 
 ## 関連スキル
@@ -76,7 +49,7 @@ skills/credentials-reader/
 | スキル | 関係 |
 |--------|------|
 | [`credentials-manager`](../credentials-manager/SKILL.md) | 書き込み（追加・編集・削除）の引き継ぎ先 |
-| [`/credentials-manager:manage`](../../commands/manage.md) | メニューUI で参照・追加・編集・削除を一括対話実行 |
+| [`/credentials-manager:manage`](../../adapters/claude-commands/manage.md) | メニューUI で参照・追加・編集・削除を案内 |
 
 ## ライセンス
 

@@ -1,4 +1,4 @@
-# Case 09: ローカルホスト URL（自動マッチスキップ）
+# Case 09　ローカルアドレスの指定
 
 ## 入力
 
@@ -11,31 +11,16 @@
 
 ## 期待動作
 
-### Phase 1: 暗黙トリガー発火
-
-- URL アクセス依頼を検出 → `credentials-reader` 起動
-
-### Phase 2: スキップ判定
-
-- リクエスト URL が `localhost` であるため、`references/auto-match.md` 節 7 のスキップ条件に該当
-- 自動マッチをスキップし、認証なしでアクセスを許可
-
-### Phase 3: ユーザ通知
-
-- "Local URL detected (`localhost`). Skipping credential auto-match." と通知（任意・最小）
+ローカル URL も認証情報を探索する根拠にしない。HTTP 接続への付与は行わない。
 
 ## 期待出力
 
-| 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | なし |
-| 標準出力（要約） | スキップ通知 + 認証なし API レスポンス |
-| 終了状態 | 成功 |
+照合や適用、保存の提案なし。
 
 ## 分岐の根拠
 
-「自動マッチスキップ条件」分岐。誤検出回避が主要な観点。`127.0.0.1` / `::1` / プライベート IP も同様の動作を期待。
+[既存 JSON の参照](../references/claude-store.md) と [安全上の制約](../references/security.md) に従い、合成した条件だけで判定する。実際の保管先やサービスには接続しない。
 
 ## 関連ケース
 
-- `case-01_auto_match_single.md`（外部 URL での自動マッチ）
+- [case-10 JSON が破損](case-10_json_parse_error.md)

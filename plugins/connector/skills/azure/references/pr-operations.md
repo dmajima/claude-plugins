@@ -1,16 +1,13 @@
 # PR 操作 API（詳細実装）
 
-`azure` スキルの PR 操作（取得・作成・コメント投稿・承認・メタ情報更新）の詳細実装。書き込み操作の **実行前提**: render-check 通過（本文を伴う操作）+ `AskUserQuestion` でのユーザー承認済みであること。
+`azure` スキルの PR 操作（取得・作成・コメント投稿・承認・メタ情報更新）の詳細実装。書き込み操作の **実行前提**: render-check 通過（本文を伴う操作）+ 選択 UI または会話でのユーザー承認済みであること。
 
-共通の安全原則（NETRC パターン・一時ファイル管理・jq --arg による body 構築・HTTP エラー分岐）は [safe-api-access.md](../../../references/safe-api-access.md) に従う。TFS の REST 呼び出しは全て以下の形を基本とする:
+共通の安全原則（NETRC パターン・一時ファイル管理・jq --arg による body 構築・HTTP エラー分岐）は [safe-api-access.md](../../../references/safe-api-access.md) に従う。本文付き操作に限り共通処理を読み込む。`METHOD` と `APPROVED_URL` は承認済みメソッドと照合済みの HTTPS 宛先に固定し、読取りには本文を付けない。
 
 ```bash
 # NETRC / BODY / RESP は mktemp + chmod 600 + 先張り trap で管理（safe-api-access.md セクション 3）
-HTTP_CODE=$(curl -sS --max-time 30 --ntlm --netrc-file "$NETRC" \
-  -H "Accept: application/json" -H "Content-Type: application/json" \
-  -X <METHOD> --data-binary @"$BODY" \
-  -o "$RESP" -w '%{http_code}' \
-  "{base}/{project}/_apis/git/repositories/{repo}/<RESOURCE>?api-version=6.0" || echo "000")
+request_status --ntlm --netrc-file "$NETRC" -H "Accept: application/json" \
+  -H "Content-Type: application/json" -X "$METHOD" --data-binary @"$BODY" -o "$RESP" "$APPROVED_URL"
 ```
 
 body は必ず `--data-binary` で送る（`-d` は改行を削除する。safe-api-access.md セクション 4）。本パターンは PR 作成・スレッド投稿・status 更新の実運用実績（HTTP 200 / 201）に基づく。
@@ -41,8 +38,9 @@ body は必ず `--data-binary` で送る（`-d` は改行を削除する。safe-
 
 TFS の body（`jq -n` で構築。日本語を含むタイトル・説明は `--rawfile` でファイル渡し。`--arg` に日本語を渡すと Windows の jq.exe が CP932 解釈して文字化けする — safe-api-access.md セクション 4）:
 
+共通の一時ファイル管理手順でタイトルと説明を権限 600 の UTF-8 ファイルに保存し、`TITLE_FILE` と `DESC_FILE` を指定する。例のブランチ名は承認済みの値に置き換える。
+
 ```bash
-TITLE_FILE=$(mktemp); chmod 600 "$TITLE_FILE"; printf '%s' "$PR_TITLE" > "$TITLE_FILE"
 jq -n --arg src "refs/heads/feature/x" --arg tgt "refs/heads/develop" \
       --rawfile title "$TITLE_FILE" --rawfile desc "$DESC_FILE" \
   '{ sourceRefName: $src, targetRefName: $tgt, title: $title, description: $desc }' > "$BODY"
@@ -75,28 +73,14 @@ jq -n --rawfile content "$CONTENT_FILE" \
 
 body:
 
-```bash
-# CONTENT_FILE / PATH_FILE は cleanup_secrets の管理対象（safe-api-access.md セクション 3）
-CONTENT_FILE=$(mktemp); chmod 600 "$CONTENT_FILE"
-PATH_FILE=$(mktemp); chmod 600 "$PATH_FILE"
-printf '%s' "$comment_body" > "$CONTENT_FILE"
-# 二重スラッシュで MSYS パス自動変換を回避し jq 内で正規化
-printf '%s' "//${file_path#/}" > "$PATH_FILE"
+共通手順の `prepare_body` を呼び、[スレッド用フィルター](scripts/comments/thread.jq) で JSON を組み立てる。
 
-jq -n \
-  --rawfile content "$CONTENT_FILE" \
-  --rawfile path    "$PATH_FILE" \
-  --argjson sl "$start_line" \
-  --argjson el "$end_line" \
-  '{
-    comments: [{ parentCommentId: 0, content: $content, commentType: 1 }],
-    threadContext: {
-      filePath: ($path | sub("^//"; "/")),
-      rightFileStart: { line: $sl, offset: 1 },
-      rightFileEnd:   { line: $el, offset: 1 }
-    },
-    status: "active"
-  }' > "$BODY"
+```bash
+printf '%s' "$comment_body" > "$CONTENT_FILE"
+printf '%s' "//${file_path#/}" > "$PATH_FILE"
+jq -n --rawfile content "$CONTENT_FILE" --rawfile path "$PATH_FILE" \
+  --argjson sl "$start_line" --argjson el "$end_line" \
+  -f "$SKILL_DIR/references/scripts/comments/thread.jq" > "$BODY"
 ```
 
 - `filePath`: `/` 始まりのリポジトリルート相対パス（例: `/src/web/admin/OrderSearch.cs`）
@@ -149,7 +133,7 @@ jq -n --arg s "$new_status" '{ status: $s }' > "$BODY"
 | -5 | 作成者の対応待ち（Waiting for author） |
 | -10 | 却下（Rejected） |
 
-**承認はユーザー本人の意思表示の代行**。実行前に vote 値と対象 PR を明示して `AskUserQuestion` で確認する（SKILL.md Step 4）。
+**承認はユーザー本人の意思表示の代行**。実行前に vote 値と対象 PR を明示して 選択 UI または会話で確認する（SKILL.md Step 4）。
 
 ### 自分（認証ユーザー）の ID 取得
 
@@ -247,10 +231,10 @@ PATCH {base}/{project}/_apis/git/repositories/{repo}/pullrequests/{prId}?api-ver
 CI テストエラーの内容を取得して呼び出し元に渡す場合:
 
 ```text
-Skill(skill: "connector:azure", args: "読み取りのみ。<org-url> のプロジェクト <project> のビルド <buildId> の結果・テスト結果・ログを取得して")
+invoke(skill: "connector:azure", args: "読み取りのみ。<org-url> のプロジェクト <project> のビルド <buildId> の結果・テスト結果・ログを取得して")
 ```
 
-connector は取得結果を **解釈・要約せずそのまま** 呼び出し元に返す。呼び出し元（coding / code-review 等）がエラー内容を解析して次のアクションを決定する。
+connector は取得結果を **解釈・要約せずそのまま** 呼び出し元に返す。呼び出し元（coding / deep-code-review 等）がエラー内容を解析して次のアクションを決定する。
 
 **シークレット注記**: Azure DevOps Pipelines はシークレット変数（`$(secret_var)`）をログ出力時に自動マスク（`***`）するが、ユーザー定義のカスタムログ出力（`echo` / `Write-Host` 等）に秘密情報が平文で含まれる可能性がある。パターン B でログを透過的に返す際は、返却前にシークレットパターン（API キー・トークン・パスワード等の正規表現。safe-api-access.md の機密情報検出パターンを流用）の簡易チェックを実施し、検出時は呼び出し元に警告を付与する。
 

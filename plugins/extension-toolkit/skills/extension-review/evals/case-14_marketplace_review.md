@@ -4,17 +4,16 @@
 
 | 項目 | 値 |
 |-----|---|
-| 起動フレーズ | "`dmajima-claude-plugins` マーケットプレイスをレビュー" |
-| 引数 | `dmajima-claude-plugins`（リポジトリルート） |
+| 起動フレーズ | この複製先にある両ホストのマーケットプレイスをレビュー |
+| 引数 | カタログ名と異なるローカルのリポジトリルート |
 | フラグ | なし |
-| 既存状態 | `.claude-plugin/marketplace.json` + マーケットプレイス README 既存 |
+| 既存状態 | `.claude-plugin/marketplace.json` と `.agents/plugins/marketplace.json`、ルート README がある。作業ディレクトリ名はカタログ名と異なる |
 
 ## 期待動作
 
 ### Phase 1: 対象判定
 
-`.claude-plugin/marketplace.json` 含むリポジトリルートを検出。
-**プラグイン（`.claude-plugin/plugin.json`）と区別** し、マーケットプレイスレビューモードに切替。
+リポジトリルートから対象ホストのカタログを特定する。対象が片方のホストに限られる場合は、そのホストのカタログと対応する README の記述を照合する。
 
 ### Phase 2: チーム選定 + フォールバック判定
 
@@ -26,38 +25,24 @@
 | `plugin-structure-reviewer` | プラグイン同梱 | 規約準拠（README + marketplace.json 構造） |
 | `architect` | グローバル | 構造妥当性 + 拡張性 |
 
-**グローバルエージェント不在時のフォールバック（ADR-022 準拠）**:
-
-| 不在エージェント | フォールバック |
-|---------------|------------|
-| `architect` | `plugin-structure-reviewer`（同梱）が「全体構造観点」を兼任、または `general-purpose` を `architect` の専門性プロンプトで起動 |
-
-`marketplace-fit-reviewer` / `plugin-structure-reviewer` はプラグイン同梱のため、利用者環境に依らず常に利用可能。
+ホストに `architect` が未登録なら、全体構造・拡張性・依存関係を評価する独立担当を別に起動する。他の 2 役も自動登録を仮定せず、必要なら同梱の役割文書を渡す。3 名の独立性を確保できなければ未確認の理由を残す。
 
 ### Phase 3: 並列起動 + 機械チェック（フレッシュ起動・ADR-021 準拠）
 
-3 名を 1 メッセージ内で並列 Agent 起動。**フレッシュインスタンス**（過去議論・修正履歴を引き継がない）で起動し、各メンバーのスポーンプロンプトに以下を必ず含める:
-
-- 必須引き継ぎ事項（目的 / 役割 / ユーザー指摘 / 対象 / 観点 / 出力フォーマット）
-- 引き継ぎ禁止事項（過去レビュー結論・修正実装者の主観・「修正済み」等のメタ評価）
+ホストの同時実行枠内で 3 名を並列起動する。必要に応じて組を分ける。目的、役割、ユーザー指摘、対象、観点、出力形式を伝える。過去の結論と修正履歴は引き継がない。
 
 詳細は [`../../../references/checklists/review-freshness.md`](../../../references/checklists/review-freshness.md) を参照。
 
-並行して機械チェック:
+[機械検査](../references/automated-checks.md) と [マーケットプレイスのチェックリスト](../references/checklists/marketplace.md) で次の点を照合する。
 
 | チェック | 対象 |
 |---------|-----|
-| `marketplace.json` JSON valid | 必須 |
-| `name` がリポジトリディレクトリ名と一致 | 必須 |
-| 各 `plugins[].source` が実在 | 必須 |
-| 各 `plugins[].name` が `<source>/.claude-plugin/plugin.json` の `name` と一致 | 必須 |
-| マーケットプレイス README にプラグイン一覧テーブル存在 | 必須 |
-| テーブル行数 = `plugins[]` 件数 | 必須 |
-| バージョン列 = 各 `plugin.json` の `version` | 必須 |
-| マーケットプレイス追加方法（A: URL / B: ローカル複製）両記載 | 必須 |
-| 自動更新セクション存在 | 必須 |
-
-詳細は [`../references/automated-checks.md`](../references/automated-checks.md) を参照。
+| カタログの JSON が有効で、`name` がそのホストの導入手順に一致する。作業ディレクトリ名の違いは許容する | 各ホスト |
+| `plugins[].name` が掲載先のマニフェスト名と一致する | 各ホスト |
+| 一覧の件数、名称、版、導入コマンドが各カタログ・マニフェストと一致する | 各ホスト |
+| `source` が実在し、URL とローカル複製の追加手順、自動更新の説明がある | Claude Code |
+| `source.path` が実在し、ローカルカタログの追加とプラグインの導入手順がある | Codex |
+| 同じプラグインは同じディレクトリを参照し、カタログ名は異なる | 両対応 |
 
 ### Phase 4: 結果統合
 
@@ -67,8 +52,8 @@
 
 | 結果 | 接続先 |
 |-----|-------|
-| Critical/High なし | OK 表示 |
-| Critical/High あり | `marketplace-toolkit` への接続を提案（README 同期や `marketplace.json` 編集が必要） |
+| `APPROVE` | 確認結果を示す |
+| `CONDITIONAL_APPROVE` または `REJECT` | 未確認事項の再確認や、必要に応じて `marketplace-toolkit` での修正を提案する |
 
 ## 期待出力
 

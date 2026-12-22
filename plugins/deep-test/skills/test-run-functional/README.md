@@ -3,10 +3,11 @@
 単体テスト（level: functional / TC-FUNC）を Playwright MCP によるブラウザ実操作で実施する実行スキル。
 実アプリケーションの画面・機能単位の動作をユーザー操作レベルで確認し、ステップごとのスクリーンショットをエビデンスとして収集して、テストケース単位の中間結果 JSON をオーケストレータへ返却する。
 
+Claude Code では `/deep-test:test-run-functional`、Codex では `$deep-test:test-run-functional` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -48,7 +49,7 @@
 5. 不一致（fail）なら失敗時点のスクリーンショット・コンソールログ・操作列から組み立てた再現手順を収集
 6. postconditions（データ復元・ログアウト）を実行し、中間結果 JSON を返却
 
-MCP ツールが利用できない場合は、実行を偽装せず scope 全ケースを skipped + reason で返却する。
+run 前に MCP が利用できなければゲートで停止し、run 中に喪失した場合は MCP が必要な未実行ケースを skipped + reason で返す。
 
 ## カスタマイズ・拡張
 
@@ -61,13 +62,15 @@ MCP ツールが利用できない場合は、実行を偽装せず scope 全ケ
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-run-functional/
-├── SKILL.md                              # Claude が実行時に読むスキル定義
+├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
 ├── references/
 │   └── functional-execution.md           # steps→Playwright 対応・照合方法・エビデンス手順
-└── evals/                                # 動作分岐検証ケース（case-01〜14 + README・14 ケース）
+└── evals/                                # 動作例と期待結果
 ```
 
 ## スコープ外

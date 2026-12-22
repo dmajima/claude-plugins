@@ -1,6 +1,6 @@
 # Evals: bridge-push
 
-このディレクトリは `bridge-push` スキルの動作分岐ごとの期待挙動を定義するケース集。各ケースは仕様書として機能する（`DesignSync` への実アクセスと対話承認を伴うため、自動実行フロントマターは付与しない）。
+このディレクトリは `bridge-push` スキルの動作分岐ごとの期待挙動を定義するケース集。ローカル保存のケースは外部接続を行わず、外部連携のケースは隔離環境で合成応答を使う。
 
 正本は [`../SKILL.md`](../SKILL.md) と [`../references/procedures.md`](../references/procedures.md)。状態ファイルの形式は [`../../bridge-init/references/config-schema.md`](../../bridge-init/references/config-schema.md) を参照する。
 
@@ -9,7 +9,7 @@
 | ケース | 内容 | 主な分岐根拠 |
 |-------|-----|-------------|
 | [case-01_pending_all.md](case-01_pending_all.md) | 引数なし。`pending.tsv` の全件を対象に、計画提示 → 承認 → push → `last-push.json` 更新 → `--all --drop-bundle` での解除まで実行する | 引数 = なし かつ `pending.tsv` が非空 かつ 全件成功 |
-| [case-02_screen_id.md](case-02_screen_id.md) | 画面 ID を指定。その画面のみを非対話で反映し、`--path` で部分解除する。他画面の記録は `pending.tsv` に残る | 引数 = 画面 ID → 非対話モード・対象が `pending.tsv` の部分集合 |
+| [case-02_screen_id.md](case-02_screen_id.md) | 画面 ID を指定。承認した画面のみを反映し、`--path` で部分解除する。他画面の記録は `pending.tsv` に残る | 引数 = 画面 ID → 対話モード・対象が `pending.tsv` の部分集合 |
 | [case-03_all_mocks.md](case-03_all_mocks.md) | `--all` 指定。`mocksDir` 配下の全モックを対象にし、リモート側の余剰ファイル（削除候補）をユーザーに確認する。解除は push したモックと更新した設計書のみ | 引数 = `--all` → 全モック対象。かつ `list_files` に削除候補あり |
 | [case-04_pending_empty.md](case-04_pending_empty.md) | 引数なしで `pending.tsv` が空。「反映すべき変更はありません」と報告して正常終了し、`capture.py` も `DesignSync` も呼ばない | 引数 = なし かつ `pending.tsv` が空（または不在） |
 | [case-05_push_failure.md](case-05_push_failure.md) | `write_files` が全件失敗。`clear_pending.sh` を呼ばず、記録を一切解除しない | `write_files` の結果 = 全件失敗 |
@@ -21,15 +21,17 @@
 | [case-11_invalid_config_value.md](case-11_invalid_config_value.md) | `mocksDir` に `..`・絶対パス・シェルのメタ文字が入っている。コマンドを組み立てる前に設定異常として報告し、`capture.py` を起動せず中断する。記録は温存する | 設定値 = `..` / 絶対パス / シェルのメタ文字を含む |
 | [case-12_capture_containment_violation.md](case-12_capture_containment_violation.md) | 文字列検査を通る値（symlink）でスキル側の検証をすり抜けた場合でも、`capture.py` が `--mocks-dir` / `--out-dir` の実体位置を検証して exit 2 を返す多層防御。中断し記録は温存する | `capture.py` の終了コード = 2（原因 = 封じ込め違反） |
 | [case-13_capture_partial_failure.md](case-13_capture_partial_failure.md) | `capture.py` が exit 1（2 画面のうち 1 件が撮影失敗）。残りで push を続けるかユーザーに確認し、続行時は失敗画面を以降の対象から外す（設計書も更新せず記録も解除しない）。中止時は何も push しない | `capture.py` の終了コード = 1 |
+| [case-15_local_snapshot.md](case-15_local_snapshot.md) | 第2版をローカルに保存し、検証後に同じ進捗に相対リンクを記録する | 版保存を明示、原文と進捗に変更なし |
+| [case-16_non_interactive_plan.md](case-16_non_interactive_plan.md) | 指定画面の反映計画を提示して停止する | 非対話で送信承認なし |
 
 ## 必須カバレッジ対応表
 
 | カバレッジ | 観点 | 対応ケース |
 |----------|-----|----------|
 | 対話モード | 引数・フラグなしでの通常実行 | case-01、case-04、case-05、case-06、case-07、case-08、case-09、case-10、case-11、case-12、case-13 |
-| 非対話モード | 引数で対象を指定（`--non-interactive` 相当）。計画提示は省略しない | case-02、case-03 |
+| 非対話モード | `--non-interactive` は計画まで。送信と記録解除なし | case-16 |
 | 主要分岐: 対象決定 | 引数なし（`pending.tsv` 全件） | case-01、case-05、case-06 |
-| 主要分岐: 対象決定 | 画面 ID 指定 | case-02 |
+| 主要分岐: 対象決定 | 画面 ID 指定 | case-02、case-16 |
 | 主要分岐: 対象決定 | `--all`（`mocksDir` 配下の全モック） | case-03 |
 | 主要分岐: 対象決定 | `pending.tsv` が空 → 早期正常終了 | case-04 |
 | 主要分岐: 解除範囲 | 全件成功 → `--all --drop-bundle` | case-01 |
@@ -48,6 +50,8 @@
 | エラー系: 環境不備 | venv 未整備による `capture.py` exit 2 | case-09 |
 | エラー系: 撮影失敗 | 一部のモックで撮影に失敗（exit 1） | case-13 |
 | エラー系: 送信失敗 | 全件失敗 / 一部失敗 | case-05、case-06 |
+| [case-14_stale_progress_only.md](case-14_stale_progress_only.md) | 保存直前に進捗だけ変更 | 原文と進捗の両方を照合し、進捗不一致なら保存を拒否する。 |
+| ローカルの共通手順 | 保存・検証後に同じ作業へ記録 | case-15 |
 
 `capture.py` の終了コードは 3 分岐すべてをケース化している（0 = case-01 ほか、1 = case-13、2 = case-09 / case-12）。
 
@@ -70,9 +74,9 @@ case-05 から case-13 が検証するのは bridge-push の最重要要件で�
 
 ## 実行確認方法
 
-各ケースの「入力」セクションのフレーズで Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。
+case-14・15 はローカルの共通手順だけを使う。case-16 は外部応答を模擬し、計画提示で終了する。以下は送信を伴うケースの確認方法である。
 
-- `DesignSync` への実アクセスを伴うため、検証用の design-system プロジェクトに対して実施する
+- `DesignSync` と今回の送信承認を模擬して実施する
 - 事前に `pending.tsv` の内容を「入力」の状態に揃える（記録は PostToolUse フックが行う。手で `pending.tsv` を書かない）
 - case-05 から case-13 の確認後は、`pending.tsv` が期待どおり残っていることをファイルシステム上で確認する
 - 部分解除のケース（case-02 / case-03 / case-06 / case-13 の続行時）は `clear_pending.sh` が出力する `解除: N 件 / 残存: M 件` を突き合わせる

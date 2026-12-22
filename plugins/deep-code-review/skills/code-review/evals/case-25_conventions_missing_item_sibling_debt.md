@@ -11,6 +11,10 @@
 | リポジトリ状態 | 差分外の兄弟メソッド（同一 Controller の既存 read 系）も同様に明示認可属性を持たない。`Program.cs` のフォールバック認可ポリシー（`RequireAuthorization()` 等）は確認が取れない |
 | 観点別スキルからの返却（想定） | code-review-security が「新設メソッドに認可属性がない」を **High** の欠落系指摘として返却 |
 
+## 期待出力
+
+兄弟コードの比較箇所と既存負債か今回の変更かの区別。
+
 ## 分岐の根拠
 
 references/conventions-resolution.md セクション2.5（欠落系指摘での兄弟コード確認・手順1〜3）、references/severity-ranking.md セクション7（信頼度付与）、references/flow/flow.md Step 5（三分類・重要度整合）、skill-rules-matrix.md C5 / C8 / U15。

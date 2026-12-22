@@ -41,22 +41,12 @@
 #   削除されたため撤去した（呼び出すと AttributeError → fail-close で起動不能）.
 ```
 
-## 経緯（回帰防止のメモ）
-
-defusedxml 0.7 以降では `defusedxml.lxml.monkey_patch_lxml` 関数が **完全削除** された。
-旧版の起動コードはこれを呼び出して `AttributeError` で `sys.exit(2)` していたため、
-**defusedxml==0.7.x が固定されている全環境で本スキルが起動不能**だった
-（`Start-Process -RedirectStandardError` 経由では stderr が flush されず「ハング」として観測される）。
-
-本ケースは、旧依存を撤去したあとも XML 攻撃保護が維持されていること、かつ通常の変換が
-成功することを保証する。
-
 ## 関連ケース
 
-- [case-21a_zip_bomb_total_size.md](case-21a_zip_bomb_total_size.md): ZIP bomb 検査（総展開サイズ）
-- [case-21b_zip_bomb_compression_ratio.md](case-21b_zip_bomb_compression_ratio.md): ZIP bomb 検査（圧縮率）
-- [case-42a_max_slides_exceeded.md](case-42a_max_slides_exceeded.md): スライド数上限
-- [case-42b_max_shapes_exceeded.md](case-42b_max_shapes_exceeded.md): shape 数上限
-- [case-42c_max_group_depth_exceeded.md](case-42c_max_group_depth_exceeded.md): グループ再帰深度上限
-- [case-42d_max_image_count_exceeded.md](case-42d_max_image_count_exceeded.md): 画像枚数・総量上限
+- [case-21_zip_bomb_total_size.md](case-21_zip_bomb_total_size.md): ZIP bomb 検査（総展開サイズ）
+- [case-55_zip_bomb_compression_ratio.md](case-55_zip_bomb_compression_ratio.md): ZIP bomb 検査（圧縮率）
+- [case-42_max_slides_exceeded.md](case-42_max_slides_exceeded.md): スライド数上限
+- [case-61_max_shapes_exceeded.md](case-61_max_shapes_exceeded.md): shape 数上限
+- [case-62_max_group_depth_exceeded.md](case-62_max_group_depth_exceeded.md): グループ再帰深度上限
+- [case-63_max_image_count_exceeded.md](case-63_max_image_count_exceeded.md): 画像枚数・総量上限
 - [case-47_fail_close_stderr_flush.md](case-47_fail_close_stderr_flush.md): fail-close 経路の flush 強制

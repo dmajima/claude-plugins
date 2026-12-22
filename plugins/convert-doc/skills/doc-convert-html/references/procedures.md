@@ -4,32 +4,28 @@
 
 ## 変換スクリプト実行
 
-スキル自身のスクリプトは `${CLAUDE_SKILL_DIR}` 経由で参照する。
+環境構築で設定した変数を使う。[変換スクリプト](../../../references/scripts/convert-html/convert.py) はインストール先の実体に対して実行する。`MD` は入力、`OUT` は新規 HTML の絶対パス。
 
-```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-html/convert.py" \
-  "<入力MDファイルパス>" \
-  "<出力HTMLファイルパス>" \
-  [--title "タイトル文字列"]
+```powershell
+& chcp.com 65001 | Out-Null; [Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.Encoding]::UTF8; $OutputEncoding = [System.Text.Encoding]::UTF8;
+& $PY "$PLUGIN/references/scripts/convert-html/convert.py" "$MD" "$OUT" --offline --no-clobber
 ```
 
+```bash
+"$PY" "$PLUGIN/references/scripts/convert-html/convert.py" "$MD" "$OUT" --offline --no-clobber
+```
+
+- `--offline` は Mermaid の外部描画を送信前に停止し、標準 CSS から Google Fonts の読み込みを除く。入力や独自テンプレートに含まれる外部参照の除去や生 HTML の無害化は行わない。
+- `--no-clobber` は既存の出力を排他的な新規作成で保護する。
+- `.agent/.local/` 配下の出力では、変換前と書き込み直前にリンクと Git 境界を検査する。Git 管理下では対象ルートのディレクトリ全体が除外・未追跡でなければ停止する。出力先の親は[作業手順](../../../references/workspace.md)に従い事前に準備する。
 - `--title` は省略可能（省略時はMD内の最初のH1見出しを使用）
 - `--html-template` は省略可能（省略時は skill→plugin の順で `assets/html/template.html` を解決）
 - `--css-template` は省略可能（省略時は skill→plugin の順で `assets/css/template.css` を解決）
 - `--js-features` は省略可能（省略時は `features.json` に登録された全機能を使用）
   - 例: `--js-features lightbox.js` （ライトボックスのみ）
   - 例: `--js-features lightbox.js,other.js` （複数指定、カンマ区切り）
-  - 機能なし: `--js-features ""` （JSなし）
-- 出力先が未指定の場合、入力ファイルと同ディレクトリ・同名で `.html` 拡張子で出力
-
-## 出力先の決定ルール
-
-| ユーザー指定 | 出力先 |
-|---|---|
-| 出力パスを明示指定 | 指定パス |
-| 出力パスなし | 入力MDファイルと同ディレクトリに `<stem>.html` |
-| ワークディレクトリへの出力を希望 | `.claude/.local/work/yyyyMMdd_nn_convert_html/<stem>.html`（最終成果物はセッションフォルダ直下） |
+  - 機能なし: `--js-features=` （JSなし）
+- スキルは `<作業フォルダ>/<stem>.html` または依頼されたプロジェクト内のパスを必ず指定する。直接実行で出力引数を省いた場合のみ従来どおり入力の隣に出力される。
 
 ## convert.py の変換処理フロー
 
@@ -37,13 +33,13 @@
 
 1. **打ち消し線前処理** — `~~text~~` → `<del>text</del>`（python-markdown非対応のため）
 2. **手書き目次除去** — `## 目次` セクションを本文から削除（サイドバーTOCで代替）
-3. **mermaid前処理** — `\n`（バックスラッシュ+n）を `<br/>` に変換してからAPIに送信
+3. **オンライン描画が許可された場合のみ、mermaid前処理** — `\n`（バックスラッシュ+n）を `<br/>` に変換してからAPIに送信
 4. **mermaid → SVG変換** — `mermaid.ink` API に送信（最大3回リトライ・2秒間隔）
 5. **Markdown → HTML変換** — python-markdown（tables / fenced_code / codehilite / toc / sane_lists）
 6. **プレースホルダー復元** — SVGをbodyに埋め込み
 7. **ローカル画像base64埋め込み**
 8. **H1除去** — `doc-title` として別途表示するため本文から削除
-9. **TOCリンク除去** — サイドバーTOCの `<a>` タグを除去してテキストのみ表示
+9. **TOC制御** — 目次トグルの選択に応じて目次を出力
 10. **HTML組み立て** — CSS + Pygments CSS + 選択されたJSフィーチャーをインライン埋め込み
 
 ## Mermaid 変換について
@@ -68,28 +64,28 @@
 
 ## アセットの場所
 
-convert.py は各アセットを以下の順序で解決する（先に見つかったものを使う）:
+以下のパスは `SKILL.md` のあるディレクトリを基準とする。convert.py は先に見つかったアセットを使う。
 
-1. スキル側の同名パス（`${CLAUDE_SKILL_DIR}/assets/...`）— 上書き
-2. プラグイン共通（`${CLAUDE_PLUGIN_ROOT}/assets/...`）— フォールバック
+1. スキル側の同名パス（`assets/...`）— 上書き
+2. プラグイン共通（`../../assets/...`）— フォールバック
 
 | ファイル | 既定の配置 | 分類 |
 |---|---|---|
-| HTMLテンプレート | `${CLAUDE_PLUGIN_ROOT}/assets/html/template.html` | プラグイン共通（PDF と共有） |
-| CSSテンプレート | `${CLAUDE_PLUGIN_ROOT}/assets/css/template.css` | プラグイン共通（PDF と共有） |
-| ライトボックス JS | `${CLAUDE_SKILL_DIR}/assets/js/lightbox.js` | スキル固有（HTML 専用） |
-| 目次トグル JS | `${CLAUDE_SKILL_DIR}/assets/js/toc-toggle.js` | スキル固有（HTML 専用） |
-| JS 機能カタログ | `${CLAUDE_SKILL_DIR}/assets/js/features.json` | スキル固有（HTML 専用） |
+| HTMLテンプレート | `../../assets/html/template.html` | プラグイン共通（PDF と共有） |
+| CSSテンプレート | `../../assets/css/template.css` | プラグイン共通（PDF と共有） |
+| ライトボックス JS | `assets/js/lightbox.js` | スキル固有（HTML 専用） |
+| 目次トグル JS | `assets/js/toc-toggle.js` | スキル固有（HTML 専用） |
+| JS 機能カタログ | `assets/js/features.json` | スキル固有（HTML 専用） |
 
 - **HTMLテンプレート**: 生成 HTML の骨格。`{{PLACEHOLDER}}` 形式のプレースホルダーを使用。削除したプレースホルダーは挿入されない。
 - **CSSテンプレート**: Wiki デザインを模倣したスタイルシート。デザイン変更はこのファイルを編集する（HTML/PDF 両方に反映）。
 - **ライトボックス JS**: 画像・Mermaid 図のポップアップ表示用。IIFE 形式で単独動作。
-- **スキル側で上書きしたい場合**: 同じ相対パス（例: `${CLAUDE_SKILL_DIR}/assets/css/template.css`）にファイルを置けば、そのスキル限定で上書きされる。
+- **スキル側で上書きしたい場合**: 同じ相対パス（例: `assets/css/template.css`）にファイルを置けば、そのスキル限定で上書きされる。
 
 ## 目次サイドバーの仕様
 
 - H2〜H6を対象に自動生成（H1はdoc-titleで表示するため除外）
 - 右側に sticky 表示（スクロールに追随）
-- テキストのみ（アンカーリンクなし）
+- 見出しへのアンカーリンク付き
 - 幅24rem、フォント1.2rem
 - 1024px以下でカラムレイアウトに切替（本文上部に移動）

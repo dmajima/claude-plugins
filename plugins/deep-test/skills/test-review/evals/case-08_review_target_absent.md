@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/review-procedures.md` 3.1 章（設計文脈: `plan=` / `cases=`〔省略時は既定パス〕の test-plan.md / test-cases.yaml を Read する。**存在しない場合はエラー中断**〔レビュー対象なしで進めない〕）・2 章（推測で進めない原則）、SKILL.md「重要な制約」（推測で進めない・test-results.yaml へ書き込まない）。
+`${SKILL_DIR}/references/review-procedures.md` 3.1 章（設計文脈: `plan=` / `cases=`〔省略時は既定パス〕の test-plan.md / test-cases.yaml を Read する。**存在しない場合はエラー中断**〔レビュー対象なしで進めない〕）・2 章（推測で進めない原則）、SKILL.md「重要な制約」（推測で進めない・test-results.yaml へ書き込まない）。
 
 ## 期待動作
 

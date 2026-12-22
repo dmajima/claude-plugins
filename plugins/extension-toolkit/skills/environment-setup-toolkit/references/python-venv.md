@@ -1,162 +1,35 @@
-# Python venv 仕様
+# Python 仮想環境の配置と保護条件
 
-Python 仮想環境（venv）の詳細仕様と互換性ガイド。
+[実行手順](procedures.md) の構築・撤去は対象プラグインに同梱の検査処理を使う。extension-toolkit では [check-workspace.mjs](../../../references/scripts/setup/check-workspace.mjs) が判定する。
 
-## 1. venv の配置
+## 作業先
 
-| 配置先 | パス |
-|-------|-----|
-| セッション作業領域内 | `.claude/.local/work/{yyyyMMdd_nn_summary}/workspace/.venv` |
-| プラグインのデータ領域内（永続必要時のみ） | `${CLAUDE_PLUGIN_DATA}/.venv`（推奨度低） |
+- 通常の作業先は `.agent/.local/work/{yyyyMMdd_nn_summary}/workspace`。ID は数字 8 桁、アンダースコア、2 桁の連番（`01`〜`99`）、アンダースコア、概要の順。概要は 1〜80 文字で、先頭は文字か数字、以降は文字・数字・ピリオド・ハイフン・アンダースコアを使える。末尾にピリオドは使えない。
+- 同じ作業を分担するときは `workspace/<プラグイン名>/workspace` も使える。同梱検査の対応を先に確認し、再開時は同じ作業 ID の進捗から作成元と相対パスを照合する。所有印がない場合や作成元が異なる場合、既存の環境を保持して停止する。`--install-existing` でも所有確認を省略しない。
+- 作業 ID のディレクトリと、その直下の通常ファイル `progress.md` が必要。新規構築時の `workspace` と `.venv` は未作成でもよい。リンクや別名を通る作業先、`..` を含む指定は使わない。
+- Git 管理下では対象ルートとリポジトリの最上位が一致し、`.agent/.local/` が除外され、その配下に追跡ファイルがないことを確認する。上位のリポジトリ内に別の作業ルートを仮定しない。
+- 既存の `workspace` と `.venv` は実ディレクトリで、既存環境には通常ファイル `pyvenv.cfg` が必要。`progress.md` と `pyvenv.cfg` のリンクや多重リンクは拒否される。
+- `design-bridge` の明示的な `--project-root` は永続環境用で、通常の作業先と併用できない。撤去はこの作業の終了処理に含めない。
 
-通常は **セッション作業領域内** を採用。タスク完了後に teardown で削除する。
+## Python と版の確認
 
-## 2. クロスプラットフォーム互換
+| OS | 新規構築に使う起動コマンド | 作成後の `PY` |
+|---|---|---|
+| Windows | `python` | `$WORK/.venv/Scripts/python.exe` |
+| Linux・macOS | `python3` の `--version` に失敗した場合は `python` | `$WORK/.venv/bin/python` |
 
-| OS | venv のバイナリ配置 |
-|---|------------------|
-| Windows | `<.venv>/Scripts/python.exe` `<.venv>/Scripts/pip.exe` |
-| Unix / macOS | `<.venv>/bin/python` `<.venv>/bin/pip` |
+起動コマンドは新規構築時だけ選ぶ。`-MinPythonVersion` を指定すると、選んだ Python の版を数値で比較する。指定例は `3.11` または `3.11.2`。要件を満たさない場合は中止し、必要な版を案内する。要件を外して再実行しない。未指定の場合は最小版の検証をしないため、Python の起動に失敗したときに空の `.venv` が残ることがある。
 
-スクリプトでは両方を試行する:
+既存環境への承認済みの導入では `PY` を直接使用する。保持のみのときはスキル側で版と依存を確認する。別の OS で再開した場合や実行ファイルを信頼できない場合は実行せず、互換性と再構築の要否を確認する。
 
-```bash
-if [ -f "${VENV_DIR}/Scripts/python" ] || [ -f "${VENV_DIR}/Scripts/python.exe" ]; then
-  PYTHON="${VENV_DIR}/Scripts/python"
-else
-  PYTHON="${VENV_DIR}/bin/python"
-fi
-```
+## 依存と実行範囲
 
-## 3. 利用するパッケージ
+- 配布用の依存は対象の `references/scripts/setup/requirements.txt` に集約する。再現性が必要なら `package_name==1.2.3`、互換範囲を許容する場合は `package_name>=1.2,<2` のように指定する。
+- pip は対象の仮想環境の Python 経由で呼ぶ。システムへの導入やシェル設定の変更はしない。構築処理は pip、setuptools、wheel の一括更新を行わない。導入されたパッケージと版を実測する。
+- 既存環境は作業 ID 単位で維持する。`--install-existing` で依存定義を適用する場合、同じ環境を使う他のスキルへの影響も説明する。
 
-| パッケージ | 用途 |
-|----------|------|
-| `pip` | パッケージ管理（最新版に upgrade 推奨） |
-| `setuptools` | 古い setup.py ベースのインストールに必要 |
-| `wheel` | バイナリパッケージのビルド・インストール |
+## 所有印と撤去
 
-base venv にこれらが含まれる。最新化推奨:
+新規構築時に仮想環境の作成・配置を検証してから、依存の導入前に `.venv/.agent-venv-owner` を新規作成する。所有印だけでは依存導入の成功を示さない。既存環境に所有印を追加・修復しない。
 
-```bash
-"${PYTHON}" -m pip install --upgrade pip setuptools wheel
-```
-
-## 4. requirements.txt の書き方
-
-### 4.1 推奨形式
-
-```text
-# コメント可
-package_name==1.2.3        # 厳密一致（再現性最優先）
-another_pkg>=2.0,<3.0       # 範囲指定
-optional_pkg                # バージョン指定なし（最新）
-```
-
-### 4.2 推奨パターン
-
-| 用途 | 推奨形式 |
-|-----|---------|
-| 再現性最優先 | 厳密一致（`==1.2.3`） |
-| 互換範囲を許容 | `>=1.0,<2.0` |
-| 最新を許容 | バージョン指定なし |
-
-### 4.3 依存パッケージはプラグイン直下に統合（ADR-024）
-
-各スキルの依存もすべて **プラグイン直下** の `references/scripts/setup/requirements.txt` に統合する。スキルごとの個別 `requirements.txt` は禁止:
-
-```
-plugins/{plugin-name}/
-└── references/
-    └── scripts/
-        └── setup/
-            └── requirements.txt    # 全スキルの依存をマージ
-```
-
-## 5. venv の独立性
-
-| 観点 | 内容 |
-|-----|------|
-| システム Python | venv は base Python から独立してパッケージを管理 |
-| 別 venv との独立 | 別タスクの venv に影響しない |
-| シェル環境変数 | venv をアクティベートしないとシステム pip が動く |
-
-明示的な venv 内 pip 利用:
-
-```bash
-"${VENV_DIR}/Scripts/python" -m pip install <pkg>   # アクティベート不要
-```
-
-## 6. アクティベート vs 直接実行
-
-| 方法 | 推奨度 |
-|-----|-------|
-| `source <.venv>/bin/activate` | スクリプト内では非推奨（環境変数が残る） |
-| 直接 `<.venv>/bin/python` を呼ぶ | **推奨**（明示的・副作用なし） |
-
-スクリプトでは **直接実行** を採用する。
-
-## 7. teardown の安全性
-
-`teardown_venv.sh` の安全装置は 3 段構成。詳細は実装（プラグイン直下 `$CLAUDE_PLUGIN_ROOT/references/scripts/setup/teardown_venv.sh`）を参照。要点のみ記載:
-
-| 段 | 内容 |
-|---|------|
-| 1 | パスを `realpath` / `readlink` で正規化し、シンボリックリンク迂回を防ぐ（不在環境では fail-closed） |
-| 2 | 正規化後パスが `.claude/.local/` を含むか文字列検査。含まなければ拒否 |
-| 3 | 既知のシステムパス（`/`、`/root`、`/home`、`/etc`、`C:/` 等）に該当する場合は二重チェックで拒否 |
-
-範囲外の `.venv` の誤削除を防ぐと同時に、シンボリックリンク経由の迂回攻撃にも対応する。
-
-## 8. キャッシュとパフォーマンス
-
-| 戦略 | 効果 |
-|-----|------|
-| pip キャッシュ利用 | 再インストール時の高速化（`pip install` のデフォルト） |
-| venv 再利用 | 既存 venv があれば作成スキップ |
-| 依存パッケージのバージョン固定 | キャッシュヒット率向上 |
-
-## 9. グローバルルールとの関係
-
-プラグイン内 SSOT として、venv は **必ずセッション作業領域 `.claude/.local/work/{...}/workspace/.venv`** に作成、タスク完了で削除する。グローバルルール（`~/.claude/rules/tools/python-venv.md`）は **存在すれば追加情報** として参照可能（ADR-022、不在時は本ルールのみで動作）:
-
-- venv は作業ディレクトリ内に作成
-- システム環境へのインストール禁止
-- タスク完了後に削除
-
-本スキルはこのルールの実装として位置づけられる。
-
-## 10. アンチパターン
-
-| パターン | 問題 | 代替 |
-|---------|------|------|
-| プラグインソースディレクトリ内に venv 作成 | バージョン管理対象に紛れ込み、ポータビリティ低下 | 作業領域内に作成 |
-| システム Python に直接インストール | 環境汚染 | 必ず venv 経由 |
-| アクティベート前提のスクリプト | 副作用残存・移植困難 | 直接 `python` 呼び出し |
-| 依存バージョン無指定（再現性が必要な場面） | バージョン変動で挙動が変わる | バージョン固定 |
-
-## 10.5 Python バージョン要件チェック
-
-`setup_venv.sh` は `-MinPythonVersion` パラメータで **最小 Python バージョン要件** を受け付ける:
-
-```bash
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh" `
-  -WorkDir <work_dir> [-RequirementsPath <path>] [-MinPythonVersion <ver>]
-```
-例: Python 3.10 以上を要求する場合
-
-```bash
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh" `
-  -WorkDir "$WorkDir" -RequirementsPath "$ReqPath" -MinPythonVersion "3.10"
-```
-要件を満たさない場合はエラー終了し、ユーザに pyenv 等での切替を案内する。要件未指定時はチェックをスキップする。
-
-## 11. 検証コマンド
-
-setup 直後の確認:
-
-```bash
-"${VENV_DIR}/Scripts/python" --version
-"${VENV_DIR}/Scripts/python" -m pip list
-"${VENV_DIR}/Scripts/python" -c "import {package}; print({package}.__version__)"
-```
+`teardown_venv.sh` は既定で対象の存在と場所を表示する。撤去にはプレビューした対象への明示承認と `--apply` が必要。実行時は所有印が単一リンクの通常ファイルで、内容が作成元プラグイン名と仮想環境の絶対パスをこの順に並べた JSON 配列の生成文字列と一致するかを調べ、作業先も再検証する。所有印の欠落・不一致や検証失敗時は撤去しない。

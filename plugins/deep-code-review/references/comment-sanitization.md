@@ -2,7 +2,7 @@
 
 `deep-code-review` プラグイン内で **PR / Issue / 外部資料 等にコメントを投稿する際** に共通で適用するサニタイズ規則。XSS・トラッキング画像・リンク偽装・機密文字列の意図しない混入を防ぐ。
 
-> **位置付け**: `${CLAUDE_PLUGIN_ROOT}/references/comment-sanitization.md`（プラグイン直下 references）に配置。各スキルから参照される。スキル個別の references 配下に同じ対策を重複実装してはならない。
+> **位置付け**: `${PACKAGE_DIR}/references/comment-sanitization.md`（プラグイン直下 references）に配置。各スキルから参照される。スキル個別の references 配下に同じ対策を重複実装してはならない。
 
 > **本ファイルの構成（分割）**: 本体は 300 行超のため、詳細を 2 つのサブファイルへ分割し、本ファイルは索引（セクションマップ）＋適用契約＋禁止事項を保持する。外部からの `comment-sanitization.md セクション N` 参照は、下記セクションマップに全識別子を保持しているため引き続き解決できる。
 > - [`comment-sanitization-patterns.md`](comment-sanitization-patterns.md) — セクション 1〜4（適用範囲・脅威モデル・必須対策・具体的なサニタイズ実装）

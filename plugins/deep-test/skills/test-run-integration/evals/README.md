@@ -11,7 +11,7 @@
 | 02 | case-02_itb_external_unreachable_stub_policy.md | IT-b 外部接続不可 → スタブポリシー判断（スタブ実行 / skipped の使い分け） | 委譲 |
 | 03 | case-03_itb_fail_api_evidence.md | IT-b fail（マスク済み API レスポンスを証跡に含む defect 3 点セット） | 委譲 |
 | 04 | case-04_ita_data_mismatch_fail.md | IT-a データ受け渡し不一致 fail（登録値・参照値の対比） | 委譲 |
-| 05 | case-05_api_auth_credentials_guidance.md | API 補助確認に認証が必要 → credentials-manager 系スキル案内・フル値非出力 | 委譲 |
+| 05 | case-05_api_auth_credentials_guidance.md | 認証付き API 補助確認の前提と未実施の記録・フル値非出力 | 委譲 |
 | 06 | case-06_standalone_missing_inputs.md | 単独起動で必須入力欠落 → 実行せずオーケストレータ経由を案内 | 単独 |
 | 07 | case-07_mcp_unavailable_skipped.md | MCP ツール不可 → IT-a/IT-b 混在 scope 全件 skipped（二重防御） | 委譲 |
 | 08 | case-08_manual_assist.md | automation: manual-assist × 対話（人手確認・executed_by: human-assisted で記録） | 委譲 |

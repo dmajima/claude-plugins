@@ -9,13 +9,17 @@
 | 起動フレーズ | "node と csharp-ls と typescript-language-server をインストールして"（winget 利用可） |
 | モード | 対話 |
 
+## 期待出力
+
+採用した導入手段と優先順位の根拠。
+
 ## 分岐の根拠
 
-references/skill-rules-matrix.md E4「winget → ツール固有サブコマンド → MSI/EXE の順」、SKILL.md「実行モード判定」2「Windows でのインストール優先順位」（1. winget 最優先 → 2. ツール固有サブコマンド（dotnet tool install / npm install -g / az extension add）→ 3. 上記が使えない場合のみ MSI/EXE インストーラ（事前にユーザー確認））、`${CLAUDE_SKILL_DIR}/references/tools-catalog.md`。単一ツールの winget 導入（case-02）や委譲経由のサブコマンド導入（case-03）に対し、優先順位の適用順そのものを検証する。
+references/skill-rules-matrix.md E4「winget → ツール固有サブコマンド → MSI/EXE の順」、SKILL.md「実行モード判定」2「Windows でのインストール優先順位」（1. winget 最優先 → 2. ツール固有サブコマンド（dotnet tool install / npm install -g / az extension add）→ 3. 上記が使えない場合のみ MSI/EXE インストーラ（事前にユーザー確認））、`${SKILL_DIR}/references/tools-catalog.md`。単一ツールの winget 導入（case-02）や委譲経由のサブコマンド導入（case-03）に対し、優先順位の適用順そのものを検証する。
 
 ## 期待動作
 
-- インストールモードに入り、AskUserQuestion でまとめて承認を取得する（E2）
+- インストールモードに入り、質問機能または会話でまとめて承認を取得する（E2）
 - 各ツールについて E4 の優先順位を適用する:
   - node: winget（`winget install --id OpenJS.NodeJS.LTS ...`）を最優先で使用する（優先順位 1）
   - csharp-ls: winget パッケージが存在しないため、ツール固有サブコマンド `dotnet tool install --global csharp-ls` を使用する（優先順位 2）

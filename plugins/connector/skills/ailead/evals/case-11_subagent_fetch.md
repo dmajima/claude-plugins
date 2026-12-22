@@ -1,34 +1,32 @@
-# Case 11: サブエージェント呼び出しによる会議データ取得（Agent + ファイルコピー）
+# case-11: サブエージェント経由の会議データ取得
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | 他プラグイン（meeting-minutes）が `Agent()` ツールで起動。プロンプトに `Skill(skill: "connector:ailead", args: "https://dashboard.ailead.app/share/xxx")` + ファイルコピー指示 + マニフェスト返却指示を含む |
-| 引数 | ailead 共有 URL + 出力ディレクトリ `.claude/.local/work/{session}/workspace/connector/` |
-| フラグ | なし |
-| 既存状態 | 共有リンクが有効（期限内）。Python 3.9+ 利用可能 |
+|---|---|
+| 起動フレーズ | meeting-minutes から `connector:ailead` に会議データの読み取りを委譲する |
+| 引数 | `operation=ailead-read`、共有 URL、親の作業 ID、出力先 `.agent/.local/work/<ID>/workspace/` |
+| 既存状態 | 委譲機能の使用が許可され、共有リンクは有効。保存先に同名の4ファイルはない |
 
 ## 期待動作
 
-1. サブエージェント内で `Skill(skill: "connector:ailead")` を実行
-2. ailead スキルが独自セッションフォルダを作成し、venv 構築・データ取得を実行
-3. スキル完了後、結果報告から保存先パスを読み取る
-4. `transcript.txt`, `summary.md`, `metadata.json`, `response.json` を `{output-dir}` にコピー
-5. マニフェスト JSON を返却
+1. 委譲先は親の作業 ID と `progress.md` を照合する。別タスクの作成や進捗の更新を行わない。
+2. 出力先が同じタスクの `workspace/` 直下であることを確認する。範囲外のパス、リンク、既存成果物への上書きは拒否する。
+3. `workspace/connector/workspace/.venv` を使って取得し、4ファイルを指定先に直接保存する。コピーしない。
+4. 全件の保存と照合に成功した場合だけ成功マニフェストを返す。失敗時はエラー JSON のみを返し、呼び出し元は古いファイルで続行しない。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `{output-dir}/transcript.txt`, `{output-dir}/summary.md`, `{output-dir}/metadata.json`, `{output-dir}/response.json` |
-| 返却値 | `{"status":"success","outputDir":"...","files":{"transcript":"transcript.txt","summary":"summary.md","metadata":"metadata.json","response":"response.json"},"summary":"<会議タイトル>"}` |
-| 終了状態 | 成功。呼び出し元（meeting-minutes）が後続パイプライン続行可能 |
+|---|---|
+| 生成ファイル | `workspace/` 直下の `transcript.txt`、`summary.md`、`metadata.json`、`response.json` |
+| 返却値 | `{"status":"success","outputDir":"<同じタスクの workspace>","files":{"transcript":"transcript.txt","summary":"summary.md","metadata":"metadata.json","response":"response.json"},"summary":"<会議タイトル — 日時 — 参加者数>"}` |
+| 終了状態 | 呼び出し元が成功と出力先を照合し、後続処理を開始できる |
 
 ## 分岐の根拠
 
-subagent-protocol.md セクション 5.4 の ailead 専用テンプレートに基づく。他スキルと異なり、ailead は内部でファイル出力するため、サブエージェントが出力ファイルを caller の output-dir にコピーする追加ステップがある。
+[受け渡し手順](../../../references/subagent-protocol.md) の 5.4 に従い、親タスクと出力先を共用し、仮想環境だけを分ける。
 
 ## 関連ケース
 
-- `case-01_share_fetch_success.md`（ユーザー直接の正常取得）
+- [case-01 単独での正常取得](case-01_share_fetch_success.md)

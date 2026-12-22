@@ -10,9 +10,13 @@
 | 起動形態 | 単独（オーケストレーター不在・ユーザー直接起動） |
 | 前提 | 差分に UI 変更（.vue / .css）とバックエンド API 実装の変更が混在している |
 
+## 期待出力
+
+担当範囲外の理由と依頼先。
+
 ## 分岐の根拠
 
-SKILL.md「トリガー条件」の「「アクセシビリティを確認して」と言われた場合」、references/checklist.md セクション B O4（バックエンド実装・API 設計・XSS 重点レビュー・E2E テスト実行はスコープ外として明示）/ O8（オーケストレーター不在で単独実行された場合、本スキル自身で progress.md を作成・維持）およびセクション C C-Auto-3（スコープ外指摘の混入チェック）、`${CLAUDE_PLUGIN_ROOT}/references/common-references.md` セクション 5（frontend 行: バックエンド → `code-review-implementation` / API 設計 → `code-review-architecture` / XSS 重点 → `code-review-security`）およびセクション 4（オーケストレーター不在時の進捗管理）。
+SKILL.md「トリガー条件」の「「アクセシビリティを確認して」と言われた場合」、references/checklist.md セクション B O4（バックエンド実装・API 設計・XSS 重点レビュー・E2E テスト実行はスコープ外として明示）/ O8（オーケストレーター不在で単独実行された場合、本スキル自身で progress.md を作成・維持）およびセクション C C-Auto-3（スコープ外指摘の混入チェック）、`${PACKAGE_DIR}/references/common-references.md` セクション 5（frontend 行: バックエンド → `code-review-implementation` / API 設計 → `code-review-architecture` / XSS 重点 → `code-review-security`）およびセクション 4（オーケストレーター不在時の進捗管理）。
 
 ## 期待動作
 

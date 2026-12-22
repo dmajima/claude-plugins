@@ -18,6 +18,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from collections.abc import Iterable
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
+try:
+    from doc_paths import check_output, reject_links as _reject_output_link
+finally:
+    sys.path.pop(0)
+
 try:
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -246,10 +252,9 @@ def _enforce_under(
     を併用する）。
     """
     base_resolved = base.resolve(strict=False)
-    if candidate.is_absolute():
-        cand_resolved = candidate.resolve(strict=False)
-    else:
-        cand_resolved = (base / candidate).resolve(strict=False)
+    target = candidate if candidate.is_absolute() else base / candidate
+    _reject_output_link(target)
+    cand_resolved = target.resolve(strict=False)
     try:
         cand_resolved.relative_to(base_resolved)
     except ValueError as exc:
@@ -265,11 +270,9 @@ def _check_safe_output(path: Path, force: bool = False) -> None:
     - 既存ファイルがシンボリックリンクなら拒否（TOCTOU 対策）
     - 既存ファイル + `force=False` なら拒否（無確認上書き防止）
     """
-    if path.exists():
-        if path.is_symlink():
-            raise ValueError(f"Refusing to write through symlink: {path}")
-        if not force:
-            raise ValueError(f"Output already exists (use --force to overwrite): {path}")
+    _reject_output_link(path)
+    if path.exists() and not force:
+        raise ValueError(f"Output already exists (use --force to overwrite): {path}")
 
 
 def _apply_safe_perm(path: Path) -> None:
@@ -284,7 +287,8 @@ def _apply_safe_perm(path: Path) -> None:
 def _safe_write_bytes(path: Path, data: bytes, force: bool = False) -> None:
     """ファイルにバイト書き込みする際の安全策（_check_safe_output + _apply_safe_perm を統合）."""
     _check_safe_output(path, force)
-    path.write_bytes(data)
+    with open(path, "wb" if force else "xb") as fh:
+        fh.write(data)
     _apply_safe_perm(path)
 
 
@@ -309,7 +313,7 @@ def _resolve_images_dir(output_md: Path, images_dir_opt: str | None) -> Path:
         return _enforce_under(
             base, Path(images_dir_opt), "images-dir", "output MD directory"
         )
-    return (base / f"{output_md.stem}_images").resolve()
+    return _enforce_under(base, Path(f"{output_md.stem}_images"), "images-dir", "output MD directory")
 
 
 # ----------------------------------------------------------------------------- #
@@ -428,6 +432,7 @@ class PPTXMarkdownConverter:
             raise ValueError(
                 f"Input PPTX is a symbolic link (refused for safety): {input_arg}"
             )
+        _reject_output_link(input_arg)
         self.input_path = input_arg.resolve()
         # workspace_root: 全副次出力のパストラバーサル検証 (CWE-22 / CWE-73) で共通利用するベース.
         # --workspace-root が明示された場合は output_path 本体もそこに強制（HR-B 修正）.
@@ -437,6 +442,7 @@ class PPTXMarkdownConverter:
             Path(args.output) if args.output else self.input_path.with_suffix(".md")
         )
         if workspace_arg:
+            _reject_output_link(Path(workspace_arg))
             self._workspace_root: Path = Path(workspace_arg).resolve()
             self.output_path = _enforce_under(
                 self._workspace_root,
@@ -445,6 +451,7 @@ class PPTXMarkdownConverter:
                 "workspace root (--workspace-root)",
             )
         else:
+            _reject_output_link(default_output)
             self.output_path = default_output.resolve()
             self._workspace_root = self.output_path.parent.resolve()
         self.images_dir = _resolve_images_dir(self.output_path, args.images_dir)
@@ -454,6 +461,7 @@ class PPTXMarkdownConverter:
         self.first_slide_as_title = not bool(args.no_first_slide_as_title)
         self.max_image_bytes = int(args.max_image_size)
         self._image_seq: dict[int, int] = {}
+        self._picture_links: dict[tuple, str | None] = {}
         self._template_texts: set[str] = set()
         # SlideContext: 1 スライド処理中のローカル状態を集約.
         # 既存の self._current_* は property 経由でこの _slide_ctx を参照する（後方互換）.
@@ -488,6 +496,12 @@ class PPTXMarkdownConverter:
             else None
         )
         self.json_only = bool(getattr(args, "json_only", False))
+        if self.structured_json_path is not None:
+            check_output(self.structured_json_path, self.input_path, replace=self._force)
+            if not self.json_only and self.structured_json_path == self.output_path:
+                raise ValueError("Structured JSON and Markdown require distinct paths")
+        if not (self.json_only and (self.structured_json_path or args.per_slide_json or args.compact_view)):
+            check_output(self.output_path, self.input_path, replace=self._force)
         self.per_slide_json_dir = (
             _enforce_under(
                 self._workspace_root,
@@ -508,6 +522,29 @@ class PPTXMarkdownConverter:
             if getattr(args, "compact_view", None)
             else None
         )
+
+        # Check all destinations before writing even when replacing old outputs.
+        files = [self.input_path, self.structured_json_path]
+        if not self.json_only:
+            files.append(self.output_path)
+        paths = [p for p in files if p is not None]
+        if any(a in b.parents for a in paths for b in paths):
+            raise ValueError("Conflicting single-file paths")
+        for folder, pattern in (
+            (self.per_slide_json_dir, r"metadata\.json|slide-\d+\.json"),
+            (self.compact_view_dir, r"slide-\d+\.txt"),
+        ):
+            if folder is None:
+                continue
+            for file in files:
+                if file is not None and (file == folder or file in folder.parents):
+                    raise ValueError("Conflicting per-slide and single-file paths")
+            for target in [*files, self.per_slide_json_dir, self.compact_view_dir, self.images_dir]:
+                if target is None or folder not in target.parents:
+                    continue
+                # A generated filename must not double as a subdirectory for another export.
+                if re.fullmatch(pattern, target.relative_to(folder).parts[0], re.I):
+                    raise ValueError("Conflicting per-slide and single-file paths")
 
     # ---------- SlideContext property（後方互換、Suggestion 12）----------
     # 既存の `self._current_*` 参照を SlideContext のフィールドに委譲する.
@@ -599,7 +636,25 @@ class PPTXMarkdownConverter:
                 raise
             except Exception:
                 pass
+            # 直接 MD、JSON、簡潔ビューのいずれも、再帰走査や画像保存の前に検査する。
+            for number, slide in enumerate(self._presentation_cache.slides, 1):
+                self._validate_shape_tree(slide.shapes, number)
         return self._presentation_cache
+
+    @staticmethod
+    def _validate_shape_tree(shapes, slide_no: int) -> None:
+        count = 0
+        pending = [(shapes, 0)]
+        while pending:
+            children, depth = pending.pop()
+            if depth > MAX_GROUP_DEPTH:
+                raise ValueError(f"Group nesting exceeds MAX_GROUP_DEPTH ({MAX_GROUP_DEPTH}) on slide {slide_no}")
+            for shape in children:
+                count += 1
+                if count > MAX_SHAPES_PER_SLIDE:
+                    raise ValueError(f"shape count exceeds MAX_SHAPES_PER_SLIDE ({MAX_SHAPES_PER_SLIDE}) on slide {slide_no}")
+                if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
+                    pending.append((shape.shapes, depth + 1))
 
     def _get_template_texts(self) -> set:
         """マスタ/レイアウト由来のテンプレ装飾テキスト集合を取得（キャッシュ付き）.
@@ -633,7 +688,7 @@ class PPTXMarkdownConverter:
         if not body.endswith("\n"):
             body += "\n"
         _check_safe_output(self.output_path, self._force)
-        with open(self.output_path, "w", encoding="utf-8", newline="\n") as fh:
+        with open(self.output_path, "w" if self._force else "x", encoding="utf-8", newline="\n") as fh:
             fh.write(body)
         _apply_safe_perm(self.output_path)
         return self.output_path
@@ -678,7 +733,7 @@ class PPTXMarkdownConverter:
             raise ValueError("structured_json_path is required for export_structured_json()")
         self.structured_json_path.parent.mkdir(parents=True, exist_ok=True)
         _check_safe_output(self.structured_json_path, self._force)
-        with open(self.structured_json_path, "w", encoding="utf-8", newline="\n") as fh:
+        with open(self.structured_json_path, "w" if self._force else "x", encoding="utf-8", newline="\n") as fh:
             json.dump(document, fh, ensure_ascii=False, indent=2)
         _apply_safe_perm(self.structured_json_path)
         return self.structured_json_path
@@ -692,7 +747,7 @@ class PPTXMarkdownConverter:
             <per-slide-dir>/slide-02.json
             ...
 
-        Phase 2 で Claude がスライド単位に Read することで、コンテキスト ウィンドウへの
+        Phase 2 で エージェントがスライド単位に読み込むことで、コンテキスト ウィンドウへの
         負荷を分散できる（サブエージェント並列分担にも適する）。
         """
         import json
@@ -707,15 +762,16 @@ class PPTXMarkdownConverter:
         self.per_slide_json_dir.mkdir(parents=True, exist_ok=True)
 
         slide_summaries: list[dict] = []
+        digits = max(2, len(str(len(presentation.slides))))
         emitted = 0
         for slide in presentation.slides:
             if self._is_hidden(slide) and not self.include_hidden:
                 continue
             emitted += 1
             slide_data = self._slide_to_dict(slide, emitted)
-            slide_path = self.per_slide_json_dir / f"slide-{emitted:02d}.json"
+            slide_path = self.per_slide_json_dir / f"slide-{emitted:0{digits}d}.json"
             _check_safe_output(slide_path, self._force)
-            with open(slide_path, "w", encoding="utf-8", newline="\n") as fh:
+            with open(slide_path, "w" if self._force else "x", encoding="utf-8", newline="\n") as fh:
                 json.dump(slide_data, fh, ensure_ascii=False, indent=2)
             _apply_safe_perm(slide_path)
             slide_summaries.append({
@@ -740,7 +796,7 @@ class PPTXMarkdownConverter:
         }
         metadata_path = self.per_slide_json_dir / "metadata.json"
         _check_safe_output(metadata_path, self._force)
-        with open(metadata_path, "w", encoding="utf-8", newline="\n") as fh:
+        with open(metadata_path, "w" if self._force else "x", encoding="utf-8", newline="\n") as fh:
             json.dump(metadata, fh, ensure_ascii=False, indent=2)
         _apply_safe_perm(metadata_path)
         return emitted
@@ -749,7 +805,7 @@ class PPTXMarkdownConverter:
         """大規模 PPTX 向け: 1 スライド 1 ファイルの人間/LLM 可読な簡潔ビューを出力する。
 
         各 shape は 1 行で「pos (top,left) / size (h,w) / フォント / プレースホルダ / フラグ / テキスト」を表示する。
-        Claude が Read で読み込み Phase 2 解釈する際の標準フォーマット。
+        エージェントが読み込み Phase 2 解釈する際の標準フォーマット。
         """
         presentation = self._load_presentation()
         self.images_dir.mkdir(parents=True, exist_ok=True)
@@ -760,15 +816,16 @@ class PPTXMarkdownConverter:
             raise ValueError("compact_view_dir is required for export_compact_view()")
         self.compact_view_dir.mkdir(parents=True, exist_ok=True)
 
+        digits = max(2, len(str(len(presentation.slides))))
         emitted = 0
         for slide in presentation.slides:
             if self._is_hidden(slide) and not self.include_hidden:
                 continue
             emitted += 1
             view_text = self._render_compact_slide_view(slide, emitted, template_texts)
-            view_path = self.compact_view_dir / f"slide-{emitted:02d}.txt"
+            view_path = self.compact_view_dir / f"slide-{emitted:0{digits}d}.txt"
             _check_safe_output(view_path, self._force)
-            with open(view_path, "w", encoding="utf-8", newline="\n") as fh:
+            with open(view_path, "w" if self._force else "x", encoding="utf-8", newline="\n") as fh:
                 fh.write(view_text)
             _apply_safe_perm(view_path)
         return emitted
@@ -1063,12 +1120,7 @@ class PPTXMarkdownConverter:
         table_data: dict | None = None
         try:
             if getattr(shape, "has_table", False) and shape.has_table:
-                rows_out = []
-                for row in shape.table.rows:
-                    cells_out = []
-                    for cell in row.cells:
-                        cells_out.append(_safe_text(cell.text or ""))
-                    rows_out.append(cells_out)
+                rows_out = self._table_rows(shape.table)
                 table_data = {
                     "rows": rows_out,
                     "row_count": len(rows_out),
@@ -1134,7 +1186,7 @@ class PPTXMarkdownConverter:
     @staticmethod
     def _is_hidden(slide) -> bool:
         try:
-            return slide.element.get("show") == "0"
+            return slide.element.get("show", "1").strip().lower() in {"0", "false", "off"}
         except Exception:
             return False
 
@@ -1294,13 +1346,12 @@ class PPTXMarkdownConverter:
         candidates.sort(key=lambda x: (x[0], x[1], x[2]))
         return candidates[0][3]
 
-    @staticmethod
-    def _collect_template_texts(presentation) -> set:
+    def _collect_template_texts(self, presentation) -> set:
         """テンプレ装飾として除外するテキスト集合を構築する。
 
         収集対象:
             1. スライドマスタ / レイアウトに登場するテキスト
-            2. 全スライドの 3 スライド以上に同テキストで出現する ASCII 短文
+            2. 抽出対象の 3 スライド以上に同テキストで出現する ASCII 短文
                (例: "Core Colors" / "Sub Colors" 等の凡例ラベル) のみ。
                日本語本文ワードや混合テキストは誤除外回避のため対象外。
         """
@@ -1333,7 +1384,7 @@ class PPTXMarkdownConverter:
 
         # ASCII 短文 (英数字 + 空白) の全スライド頻出パターンを凡例ラベルとして検出
         try:
-            slides = list(presentation.slides)
+            slides = [s for s in presentation.slides if self.include_hidden or not self._is_hidden(s)]
         except Exception:
             return texts
         if len(slides) < 3:
@@ -1432,6 +1483,13 @@ class PPTXMarkdownConverter:
         except Exception:
             return
 
+        if self._current_is_section_cover:
+            # 大きな章番号をタイトル候補と最大フォントの計算から共に外す。
+            self._current_decoration_shape_ids.update(
+                m["shape_id"] for m in shapes_metrics
+                if m["text"].isdigit() and 1 <= len(m["text"]) <= 3
+            )
+            shapes_metrics = [m for m in shapes_metrics if m["shape_id"] not in self._current_decoration_shape_ids]
         font_sizes = [m["font_size_pt"] for m in shapes_metrics if m.get("font_size_pt")]
         if font_sizes:
             self._current_max_font_pt = max(font_sizes)
@@ -2024,31 +2082,36 @@ class PPTXMarkdownConverter:
 
     # ---------- 表 ----------
 
+    @staticmethod
+    def _table_rows(table) -> list[list[str]]:
+        """結合元の値を占有範囲に展開し、JSON と GFM の列位置をそろえる。"""
+        rows = [[_safe_text(cell.text or "") for cell in row.cells] for row in table.rows]
+        for y, row in enumerate(table.rows):
+            for x, cell in enumerate(row.cells):
+                if not cell.is_merge_origin:
+                    continue
+                for yy in range(y, min(y + cell.span_height, len(rows))):
+                    for xx in range(x, min(x + cell.span_width, len(rows[yy]))):
+                        if not rows[yy][xx]:
+                            rows[yy][xx] = rows[y][x]
+        return rows
+
     def _convert_table(self, table) -> str:
-        rows = list(table.rows)
+        rows = self._table_rows(table)
         if not rows:
             return ""
-        header_cells = [self._cell_text(cell) for cell in rows[0].cells]
+        header_cells = rows[0]
         col_count = len(header_cells)
         if col_count == 0:
             return ""
         # 全セルが空のテーブルはレイアウト装飾とみなして抑制
-        all_cells_empty = True
-        for row in rows:
-            for cell in row.cells:
-                if self._cell_text(cell).strip():
-                    all_cells_empty = False
-                    break
-            if not all_cells_empty:
-                break
-        if all_cells_empty:
+        if not any(cell.strip() for row in rows for cell in row):
             return ""
         lines = [
             "| " + " | ".join(_escape_md_pipe(c) for c in header_cells) + " |",
             "| " + " | ".join(["---"] * col_count) + " |",
         ]
-        for row in rows[1:]:
-            cells = [self._cell_text(cell) for cell in row.cells]
+        for cells in rows[1:]:
             while len(cells) < col_count:
                 cells.append("")
             lines.append(
@@ -2056,17 +2119,30 @@ class PPTXMarkdownConverter:
             )
         return "\n".join(lines)
 
-    @staticmethod
-    def _cell_text(cell) -> str:
-        if cell is None:
-            return ""
-        return _safe_text(cell.text or "")
-
     # ---------- 画像 ----------
 
     def _handle_picture(self, shape, slide_no: int) -> str | None:
+        # 同一図形を複数形式で再走査しても、画像の保存・採番・上限集計は一度だけ。
+        key = (slide_no, shape.element)
+        if key not in self._picture_links:
+            self._picture_links[key] = self._save_picture(shape, slide_no) or (
+                f"> 画像（抽出・書込失敗のためバイナリ非保存）: slide={slide_no}, shape={shape.shape_id}"
+            )
+        return self._picture_links[key]
+
+    def _save_picture(self, shape, slide_no: int) -> str | None:
         try:
-            blob = shape.image.blob
+            # python-pptx exposes unrecognised embedded formats as a generic Part.
+            # Never follow external relationships or write an unverified extension.
+            blip = shape.element.find(f".//{{{NS_A}}}blip")
+            rid = blip.get(f"{{{NS_R}}}embed") if blip is not None else None
+            rel = shape.part.rels.get(rid) if rid else None
+            if rel is None or rel.is_external or rel.reltype != f"{NS_R}/image":
+                raise ValueError("Not an embedded image relationship")
+            part = rel.target_part
+            if not str(part.partname).startswith("/ppt/media/"):
+                raise ValueError("Unexpected image part location")
+            blob = part.blob
         except Exception as exc:
             print(
                 f"Warning: failed to extract image on slide {slide_no}: {exc}",
@@ -2086,11 +2162,15 @@ class PPTXMarkdownConverter:
                 f"name={shape.name}, size={size}B"
             )
 
-        raw_ext = (shape.image.ext or "png").lower()
-        ext = raw_ext if raw_ext in ALLOWED_IMAGE_EXTS else "bin"
-        if ext != raw_ext:
+        raw_ext = part.partname.ext.lower()
+        try:
+            detected = part.image.ext.lower() if raw_ext in ALLOWED_IMAGE_EXTS else None
+        except (AttributeError, OSError, ValueError):
+            detected = None
+        ext = detected if detected in ALLOWED_IMAGE_EXTS else "bin"
+        if ext == "bin":
             print(
-                f"Warning: image extension '{raw_ext}' is not in allowlist; "
+                f"Warning: image extension '{raw_ext}' is not in allowlist or could not be verified; "
                 f"normalized to 'bin' on slide {slide_no}",
                 file=sys.stderr,
             )
@@ -2124,7 +2204,9 @@ class PPTXMarkdownConverter:
             rel = out_path.relative_to(self.output_path.parent)
         except ValueError:
             rel = out_path
-        return f"![{alt}]({rel.as_posix()})"
+        # Keep readable Unicode while escaping Markdown delimiters and URL syntax.
+        link = re.sub(r"[\x00-\x20%()#?<>\[\]\\]", lambda m: f"%{ord(m[0]):02X}", rel.as_posix())
+        return f"![{alt}]({link})"
 
     @staticmethod
     def _image_alt(shape, img_no: int) -> str:
@@ -2143,7 +2225,9 @@ class PPTXMarkdownConverter:
                 result = descr
             else:
                 # element 属性（new public）または _element（fallback）で XML 要素を取得
-                elem = getattr(shape, "element", None) or getattr(shape, "_element", None)
+                elem = getattr(shape, "element", None)
+                if elem is None:
+                    elem = getattr(shape, "_element", None)
                 if elem is not None:
                     for sub in elem.iter():
                         v = sub.get("descr")

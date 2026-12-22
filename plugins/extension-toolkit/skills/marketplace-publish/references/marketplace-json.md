@@ -61,7 +61,7 @@
 - **検証**: JSON valid / プラグイン名整合 / source パス実在 / README 同期確認
 - **コミット範囲への含有**: `git add .claude-plugin/marketplace.json` を実行（変更したのは `marketplace-toolkit`）
 
-**書き換え（plugins[] の追加・更新・削除）は本スキルの責務外**。`marketplace-toolkit` を Skill ツール経由で呼び出して実行する。
+**書き換え（plugins[] の追加・更新・削除）は本スキルの責務外**。`marketplace-toolkit` を 利用中のホストのスキル機能経由で呼び出して実行する。
 
 ## 検証ルール
 

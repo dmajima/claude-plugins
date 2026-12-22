@@ -29,7 +29,7 @@
 | `marketplace-fit-reviewer` | プラグイン同梱 | メンバー | マーケット適合 | 命名衝突 / 機能重複 / 依存解決 |
 | `security-engineer` | グローバル | メンバー | セキュリティ | フック / 外部公開機能の安全性 |
 
-注: フックを含むプラグインの場合 `security-engineer` を必ず含める（6 名構成）。フック未含有の場合は省略可（5 名構成）。いずれもリードを含む人数。
+対象ホストのマニフェストで明示したフックと、既定で探索されるフックを確認する。いずれかを含めば `security-engineer` を加えた 6 名、含まなければ 5 名とする。説明文と、[観点網羅の原則](../../skills/extension-review/references/review-perspectives.md) で必要になる追加担当はチーム外で独立評価する。外部公開 API の安全性も必ず対象に含める。
 
 ## 調整ガイドライン
 
@@ -40,16 +40,16 @@
 
 ## グローバルエージェント不在時のフォールバック（ADR-022 準拠）
 
-`architect` / `implementation-engineer` / `security-engineer` はグローバルエージェント（`~/.claude/agents/`）に依存している。利用者環境に存在しない場合のフォールバックを以下に定義する:
+対象ホストに `architect`、`implementation-engineer`、`security-engineer` が無い場合は、独立した担当に次の観点を割り当てる。
 
 | 不在エージェント | フォールバック |
 |---------------|------------|
-| `architect` | `plugin-structure-reviewer`（同梱）にリード兼任。「全体構造観点」を `plugin-structure-reviewer` に追加プロンプトで指示 |
-| `implementation-engineer` | `plugin-structure-reviewer`（同梱）が「実装品質観点」を兼任。または `general-purpose` に観点別プロンプトで委譲 |
-| `security-engineer`（フック含有時） | `general-purpose` を `security-engineer` のプロンプトテンプレートで起動（[`../../agents/`](../../agents/) への将来同梱を予定） |
-| `evals-coverage-reviewer` / `marketplace-fit-reviewer` / `plugin-structure-reviewer` | プラグイン同梱、不在ケースは想定外（インストールで自動配備） |
+| `architect` | 全体構造とコンポーネント境界の評価を独立担当に依頼し、リードを任せる |
+| `implementation-engineer` | スキルの手順、参照先、スクリプトの整合性を独立担当に依頼する |
+| `security-engineer`（フック含有時） | [フックの安全性の確認事項](hook-security-team.md) と対象ホストの権限・外部操作の検査を独立担当に依頼する |
+| `evals-coverage-reviewer` / `marketplace-fit-reviewer` / `plugin-structure-reviewer` | [同梱の役割定義](../../agents/) をそれぞれ独立した担当に渡す |
 
-利用者が `/plugin install extension-toolkit@dmajima-claude-plugins` でプラグインをインストールすると、すべての同梱エージェントが自動配備される。グローバルエージェント不在環境ではメイン Claude が上記マッピングに従って `subagent_type` を切り替える。
+どちらのホストでも [個別委譲の手順](../guides/agent-utilization.md) 6.1 に従う。権限や独立性を確保できない観点は理由とともに未確認として記録する。
 
 ## スポーンプロンプト
 
@@ -67,11 +67,13 @@ plugin-review-team チームを作成し、以下のプラグインを多角的�
 - security-engineer エージェントがフック・外部公開機能の安全性を評価（フック未含有なら省略）
 
 対象: {{プラグインパス}}
+ユーザー指摘・要件を記す欄 {{今回の依頼と検証条件。以前のレビュー結論を含めない}}
 背景: {{公開予定 / 改修内容 / 公開先マーケットプレイス}}
 
 最低 3 回の議論ラウンドを経て、合意形成された総合判定（APPROVE / CONDITIONAL_APPROVE / REJECT）と
 重大度別指摘リストをレポートにまとめてください。合意至らない項目はトレードオフとして明記してください。
 
 注意: 過去の議論・修正履歴・他レビュアーの結論は与えていません。これらに依らず、対象を白紙で評価してください。
-「修正済み」「対応完了」等のメタ評価を前提とせず、現時点のファイル内容のみで判断してください。
+事前の評価を前提とせず、現時点のファイル内容のみで判断してください。
+合意できない項目は証拠と選択肢のトレードオフを併記し、利用者判断が必要な点を分ける。
 ```

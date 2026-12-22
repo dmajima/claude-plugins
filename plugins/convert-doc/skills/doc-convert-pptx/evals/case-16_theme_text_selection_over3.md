@@ -7,8 +7,8 @@
 
 ## 期待動作
 
-1. 「デフォルト + テーマ 3 件」で `AskUserQuestion` の options 上限（4 件・「Other」自動付与のため実質 3 件）を超えると判定する
-2. `AskUserQuestion` ではなく **テキストベースの選択** に切り替える（番号付き一覧を提示して回答を待つ）
+1. 「デフォルト + テーマ 3 件」で 対話 UI の代わりに番号付きの一覧を使うと判定する
+2. **テキストベースの選択** に切り替える（番号付き一覧を提示して回答を待つ）
 3. 選択されたテーマの絶対パスを `--theme` に渡して変換する
 
 ## 期待出力
@@ -18,8 +18,8 @@
 ## 分岐の根拠
 
 `references/theme-selection.md`「選択の分岐」:
-> 3 以上 | `AskUserQuestion` の options 上限（4 件・「Other」自動付与のため実質 3 件）を超えるため、テキストベースの選択に切り替える
+> 3 以上 | テキストベースの選択に切り替える
 
 ## 関連ケース
 
-- [case-13_theme_selection.md](case-13_theme_selection.md): 1〜2 個（AskUserQuestion）
+- [case-13_theme_selection.md](case-13_theme_selection.md): 1〜2 個（対話選択）

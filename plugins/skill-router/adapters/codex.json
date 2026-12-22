@@ -1,0 +1,26 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_start.sh\"",
+            "timeout": 360
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex_prompt.sh\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}

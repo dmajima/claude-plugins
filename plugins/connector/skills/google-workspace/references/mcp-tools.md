@@ -1,6 +1,6 @@
 # Google Drive MCP ツール詳細
 
-本スキルが利用する MCP ツール（`mcp__claude_ai_Google_Drive__*`）の詳細仕様。
+ホストが提供するツールのスキーマを優先する。以下は Claude Code のツール例（`mcp__claude_ai_Google_Drive__*`）の詳細仕様。
 
 ## 読み取りツール
 

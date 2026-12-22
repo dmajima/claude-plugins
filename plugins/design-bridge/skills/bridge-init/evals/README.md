@@ -8,7 +8,7 @@
 |-------|-----|-------------|
 | [case-01](case-01_new_setup_interactive.md) | 未導入リポジトリへの新規導入（対話モード・候補複数から選択・Chromium は `--skip-browser` で後回し） | 実行モード判定 = 対話 + 実行フロー 2 の「候補が複数」 |
 | [case-02](case-02_new_setup_non_interactive.md) | 未導入リポジトリへの新規導入（非対話モード・`jq` 不在のまま続行） | 実行モード判定 = 非対話（`--non-interactive` / projectId 指定）+ 実行フロー 1 の `jq` 検査 NG |
-| [case-03](case-03_existing_config_update.md) | 導入済みリポジトリでの再実行（更新モード・差分提示・既存 venv 再利用） | 実行フロー 1 の「既に `.claude/design-bridge.json` がある」 |
+| [case-03](case-03_existing_config_update.md) | 導入済みリポジトリでの再実行（更新モード・差分提示・既存 venv 再利用） | 実行フロー 1 の「既に `.agent/design-bridge.json` がある」 |
 | [case-04](case-04_design_auth_error.md) | design-system 未認可で `list_projects` が認可エラー（中断） | 実行フロー 2 の「`list_projects` が認可エラーを返した場合」 |
 | [case-05](case-05_no_candidate_create_project.md) | 候補が 0 件。確認のうえ `create_project` で design-system プロジェクトを新規作成する | 実行フロー 2 の「候補が 0 件」 |
 | [case-06](case-06_non_design_system_type.md) | 選んだプロジェクトが `get_project` で design-system 型でないと判明し、選び直す | 実行フロー 2 の `get_project` による型確認 = NG |
@@ -24,8 +24,9 @@
 | 主要分岐の各ブランチ（venv） | case-01（`--skip-browser` で後回し）/ case-02（既定どおり Chromium まで導入）/ case-03（既存 venv の再利用） |
 | エラー系（既知・中断） | case-04（認可エラー） |
 | エラー系（既知・続行） | case-02（`jq` 不在） |
+| [case-07_local_only.md](case-07_local_only.md) | 共通作業で初期化 |
 
-実行フロー 2 の「候補が 1 件」は、確認の形が `AskUserQuestion` による単一確認になるだけで以降の挙動が case-01 と同一のため、case-01 の「分岐の根拠」で兄弟分岐として記述している。
+実行フロー 2 の「候補が 1 件」は、確認の形が `質問機能または会話` による単一確認になるだけで以降の挙動が case-01 と同一のため、case-01 の「分岐の根拠」で兄弟分岐として記述している。
 
 ### 意図的にケース化していない分岐
 
@@ -37,19 +38,19 @@
 
 | 観点 | 期待 |
 |-----|------|
-| venv の構築方法 | design-bridge 同梱の `${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/setup_venv.sh --project-root <path>` を使う。他プラグインへ委譲しない |
-| venv の配置 | `.claude/.local/plugins/design-bridge/.venv`（永続）。セッション作業領域には作らない |
+| venv の構築方法 | design-bridge 同梱の `${PACKAGE_DIR}/references/scripts/setup/setup_venv.sh --project-root <path>` を使う。他プラグインへ委譲しない |
+| venv の配置 | `.agent/.local/plugins/design-bridge/.venv`（永続）。セッション作業領域には作らない |
 | Python 要件 | 3.9 以上 |
 | `jq` の位置付け | 任意依存。不在でも導入は続行でき、`watch` 設定が読めず既定の監視対象（`specs` の `.md` / `mocks` の `.html`）へ縮退する |
-| `.claude/design-bridge.json` の内容 | 構成情報のみ。`blockLimit` などブロック挙動を変える値を書かない（調整は `~/.claude/.local/plugins/design-bridge/user-config.json`）。`watch` の各エントリに `kind`（`spec` / `mock`）がある |
+| `.agent/design-bridge.json` の内容 | 構成情報のみ。`blockLimit` などブロック挙動を変える値を書かない（調整は `~/.agent/.local/plugins/design-bridge/user-config.json`）。`watch` の各エントリに `kind`（`spec` / `mock`）がある |
 
 ## 実行確認方法
 
 各ケースの「入力」セクションのフレーズで Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。
 
-本スキルは `DesignSync` によるリモート状態と対象リポジトリの状態に依存する AI 主導スキルのため、自動実行フロントマターは付与せず、目視確認を基本とする。生成された `.claude/design-bridge.json` の妥当性は [`../references/config-schema.md`](../references/config-schema.md) のフィールド表と突き合わせて確認する。
+本スキルは `DesignSync` によるリモート状態と対象リポジトリの状態に依存する AI 主導スキルのため、自動実行フロントマターは付与せず、目視確認を基本とする。生成された `.agent/design-bridge.json` の妥当性は [`../references/config-schema.md`](../references/config-schema.md) のフィールド表と突き合わせて確認する。
 
-venv については、実行後に `.claude/.local/plugins/design-bridge/.venv` が存在することと、`--skip-browser` を使ったケースで Chromium の後追い手順が報告に含まれていることをファイルシステムと出力の双方で確認する。
+venv については、実行後に `.agent/.local/plugins/design-bridge/.venv` が存在することと、`--skip-browser` を使ったケースで Chromium の後追い手順が報告に含まれていることをファイルシステムと出力の双方で確認する。
 
 ## ケース追加ルール
 

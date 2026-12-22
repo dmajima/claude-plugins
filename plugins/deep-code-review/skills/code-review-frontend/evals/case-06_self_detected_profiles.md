@@ -10,9 +10,13 @@
 | 起動形態 | 単独（オーケストレーター不在・ユーザー直接起動・language-profiles 引数なし） |
 | 差分内容 | Vue 3 SFC + SCSS の変更（`.vue` + `.scss`、`package.json` に `vue`）。テンプレートは SFC の `<template>` |
 
+## 期待出力
+
+自動検出した言語と採用根拠。
+
 ## 分岐の根拠
 
-references/skill-rules-matrix.md O10（`language-profiles` 引数は未受領時に自己検出）、SKILL.md「入力」の言語プロファイル行および「実行フロー」手順 1.5（未受領時は language-detection.md で自己検出）、`${CLAUDE_PLUGIN_ROOT}/references/common-references.md` セクション 4.5 手順 2、`${CLAUDE_PLUGIN_ROOT}/references/language-detection.md` セクション 2〜4。委譲で引数を受領する case-05（React + CSS）との差は、自己検出を本スキルが行う点。
+references/skill-rules-matrix.md O10（`language-profiles` 引数は未受領時に自己検出）、SKILL.md「入力」の言語プロファイル行および「実行フロー」手順 1.5（未受領時は language-detection.md で自己検出）、`${PACKAGE_DIR}/references/common-references.md` セクション 4.5 手順 2、`${PACKAGE_DIR}/references/language-detection.md` セクション 2〜4。委譲で引数を受領する case-05（React + CSS）との差は、自己検出を本スキルが行う点。
 
 ## 期待動作
 

@@ -1,0 +1,14 @@
+{
+  "name": "skill-router",
+  "version": "2.2.3",
+  "description": "現在のホストで使えるスキルの自動推薦を管理する",
+  "author": { "name": "dmajima" },
+  "license": "MIT",
+  "hooks": "./adapters/codex.json",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Skill Router",
+    "shortDescription": "ローカル推薦・索引更新・キャッシュと自動推薦の管理",
+    "defaultPrompt": ["このカタログから議事録を作成できるスキルの候補を挙げてください。"]
+  }
+}

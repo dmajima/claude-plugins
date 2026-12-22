@@ -2,7 +2,7 @@
 
 `README.md`（プラグイン直下またはスキル直下）を対象とするチェック項目。`common.md` の項目と併用すること。
 
-> **ファイル名注記**: 本来 `readme.md` としたいが、本ディレクトリの索引である `README.md`（大文字）と Windows のケース非依存ファイルシステムで衝突するため、`readme-doc.md` として配置している。索引（[`README.md`](README.md)）の節 2「適用するチェックリスト」の `readme.md` は本ファイルを指す。
+> [適用するチェックリスト](../checklist-selection.md) の README 検査にはこのファイルを使用する。
 
 ## R-1. 必須化と冒頭セクション
 
@@ -10,26 +10,28 @@
 |-----|-------|---------|-----|
 | R-1-1 | Critical | プラグイン直下 / スキル直下に `README.md` が存在する | [readme-policy.md](../../../../references/policies/readme-policy.md) 節 1 |
 | R-1-2 | High | 冒頭にタイトル（プラグイン名 / スキル名）+ 概要（1〜3 文）が配置されている | 同 節 3 |
-| R-1-3 | High | 「## このドキュメントについて」セクションが存在し、「人間向けリファレンス・Claude 動作で不参照」が明記されている | 同 節 4 |
+| R-1-3 | High | 「## このドキュメントについて」に、人間向けの資料でありエージェントは実行時に参照しないことが明記されている | 同 節 2 |
 
-## R-2. 「導入手順」セクション（プラグイン README 必須 4 要素・ADR-018）
+## R-2. プラグイン README の導入手順
+
+対象ホストごとに導入先を照合する。Claude Code 固有の R-2-2、R-2-3、R-2-7 は Codex 単独では対象外。両対応では一方の記載だけで両方を合格にしない。
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| R-2-1 | High | (A) マーケットプレイス経由インストール手順（`/plugin marketplace add` + `/plugin install`）が記載されている | [readme-policy.md](../../../../references/policies/readme-policy.md) 節 5.1 / ADR-018 |
+| R-2-1 | High | (A) Claude Code は `/plugin marketplace add` と `/plugin install`、Codex は `codex plugin marketplace add` と `codex plugin add` の手順があり、導入する `プラグイン名@カタログ名` が該当ホストの登録と一致する | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.7 / ADR-018 |
 | R-2-2 | High | (B) ローカル複製インストール手順（`git clone` + `/plugin marketplace add <local-path>`）が記載されている | 同上 |
 | R-2-3 | High | (C) 自動更新の有効化方法（`extraKnownMarketplaces` の `autoUpdate: true` 設定例）が記載されている | 同上 |
 | R-2-4 | High | (D) 依存関係セクションが存在する（依存なしの場合も「依存関係なし」と明示する。セクション省略は不可） | 同上 |
 | R-2-5 | Medium | 自動インストール不成立時の個別インストール手順が依存プラグインごとに明示されている | 同上 |
-| R-2-6 | Medium | Python 等の外部ツール依存が「動作要件」に明記されている | 同 節 5.1 |
-| R-2-7 | High | クロスマーケットプレイス依存（`plugin.json` の `dependencies` 配列に **自プラグインの所属マーケ名と異なる** `marketplace` フィールド値を含むエントリが 1 件以上）の場合、D セクションに D-1（依存マーケ `/plugin marketplace add`）/ D-2（依存マーケの `extraKnownMarketplaces` 登録 JSON）/ D-3（依存プラグイン `/plugin install`）の 3 ブロックが揃っている | [readme-policy.md](../../../../references/policies/readme-policy.md) 節 5.1 D / ADR-028 |
+| R-2-6 | Medium | Python 等の外部ツール依存が「動作要件」に明記されている | [readme-policy.md](../../../../references/policies/readme-policy.md) 節 3 |
+| R-2-7 | High | クロスマーケットプレイス依存（`plugin.json` の `dependencies` 配列に **自プラグインの所属マーケ名と異なる** `marketplace` フィールド値を含むエントリが 1 件以上）の場合、D セクションに D-1（依存マーケ `/plugin marketplace add`）/ D-2（依存マーケの `extraKnownMarketplaces` 登録 JSON）/ D-3（依存プラグイン `/plugin install`）の 3 ブロックが揃っている | [dependencies-policy.md](../../../../references/policies/dependencies-policy.md) 節 2.3 / ADR-028 |
 
 ## R-3. 利用方法
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| R-3-1 | High | 「## 利用方法」セクションが存在し、最小例（ユーザ発話 → Claude 応答の要約）が記載されている | [readme-policy.md](../../../../references/policies/readme-policy.md) 節 6.1 |
-| R-3-2 | Medium | 応用例が表形式で記載されている（任意） | 同 節 6.2 |
+| R-3-1 | High | 利用方法に依頼と期待結果の最小例がある。公開スキルの明示起動例（Claude Code は `/プラグイン名:スキル名`、Codex は `$プラグイン名:スキル名`）が各対象ホストの公開内容と一致する | [両ホストの作成・実行手順](../../../../references/authoring.md) |
+| R-3-2 | Medium | 応用例が表形式で記載されている（任意） | [readme-policy.md](../../../../references/policies/readme-policy.md) 節 3 |
 
 ## R-4. 技術スタック・アーキテクチャ（後半配置）
 

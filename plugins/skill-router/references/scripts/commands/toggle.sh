@@ -8,7 +8,7 @@
 #   bash toggle.sh on       # remove disabled flag from every layer where it exists
 
 # shellcheck source=resolve_base.sh
-source "$(dirname -- "${BASH_SOURCE[0]}")/resolve_base.sh"
+source "$(dirname -- "${BASH_SOURCE[0]}")/resolve_base.sh" || exit 1
 
 action="${1:-status}"
 
@@ -24,40 +24,59 @@ invoke_status() {
   fi
 }
 
+# Match config_io.require_private_storage before either creating or removing a flag.
+private_toggle_base() (
+  local base root scope tracked var
+  base="$(skill_router_normalise_path "$1")" || return 1
+  base="${base%/}"
+  skill_router_is_absolute_path "$base" || return 1
+  [[ "$base" != *$'\n'* && "$base" != *$'\r'* && "/$base/" != */../* ]] || return 1
+  skill_router_path_has_symlink "$base/disabled" && return 1
+  [[ ! -e "$base/disabled" || -f "$base/disabled" ]] || return 1
+  root="$base"
+  while [[ ! -e "$root/.git" && ! -L "$root/.git" ]]; do
+    [[ "$root" == */* && "$root" != / ]] || return 0
+    root="${root%/*}"
+    root="${root:-/}"
+  done
+  [[ "$root" != "$base" ]] || return 1
+  scope="${base#"${root%/}/"}/"
+  for var in "${!GIT_@}"; do unset "$var"; done
+  tracked="$(git -C "$root" -c core.fsmonitor=false --literal-pathspecs ls-files -- "$scope" 2>/dev/null)" || return 1
+  [[ -z "$tracked" ]] || return 1
+  git -C "$root" -c core.fsmonitor=false check-ignore --no-index -q -- "$scope" 2>/dev/null
+)
+
 invoke_off() {
-  local base
-  base="$(skill_router_base)"
-  if [[ -z "$base" ]]; then
-    echo "skill-router: failed to resolve base directory"
-    return
-  fi
-  if ! mkdir -p -- "$base" 2>/dev/null; then
-    echo "skill-router: failed to write disabled flag at $base/disabled"
-    return
-  fi
-  local flag_path="$base/disabled"
+  local base flag_path
+  base="$(skill_router_base)" || return 1
+  private_toggle_base "$base" || return 1
+  flag_path="$base/disabled"
   if [[ ! -f "$flag_path" ]]; then
-    : > "$flag_path" 2>/dev/null || { echo "skill-router: failed to write disabled flag at $flag_path"; return; }
-  else
-    touch -- "$flag_path" 2>/dev/null || true
+    (umask 077; mkdir -p -- "$base" && set -C && : > "$flag_path") 2>/dev/null || return 1
   fi
-  echo "skill-router toggled OFF (flag: $base/disabled)"
+  echo "skill-router toggled OFF (flag: $flag_path)"
 }
 
 invoke_on() {
-  local removed=0 base flag_path
+  local removed=0 base flag_path candidates
+  local -a flags=()
+  candidates="$(skill_router_disabled_candidates)" || return 1
+  [[ -n "$candidates" ]] || return 1
+  # Validate all layers first. A tracked project flag must not clear a user flag.
   while IFS= read -r base; do
     [[ -z "$base" ]] && continue
     flag_path="$base/disabled"
-    if [[ -f "$flag_path" ]]; then
-      if rm -f -- "$flag_path" 2>/dev/null; then
-        echo "skill-router: removed disabled flag at $flag_path"
-        removed=$((removed + 1))
-      else
-        echo "skill-router: failed to remove disabled flag at $flag_path"
-      fi
-    fi
-  done < <(skill_router_disabled_candidates)
+    [[ -e "$flag_path" || -L "$flag_path" ]] || continue
+    private_toggle_base "$base" || return 1
+    flags+=("$flag_path")
+  done <<< "$candidates"
+  for flag_path in "${flags[@]}"; do
+    [[ -e "$flag_path" ]] || continue
+    rm -f -- "$flag_path" 2>/dev/null || return 1
+    removed=$((removed + 1))
+  done
+  skill_router_is_disabled && return 1
   echo "skill-router toggled ON (cleared $removed flag(s))"
 }
 
@@ -65,7 +84,8 @@ case "${action,,}" in
   status) invoke_status ;;
   off)    invoke_off ;;
   on)     invoke_on ;;
-  *)      echo "skill-router: unknown action '$action' (expected: status|on|off)" ;;
-esac
-
-exit 0
+  *)      echo "skill-router: expected status|on|off" >&2; exit 2 ;;
+esac || {
+  echo "skill-router: toggle failed. Check permissions, links and ignored, untracked storage." >&2
+  exit 1
+}

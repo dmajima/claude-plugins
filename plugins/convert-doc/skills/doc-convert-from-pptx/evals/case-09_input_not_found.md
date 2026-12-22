@@ -28,14 +28,13 @@ if not input_path.exists:
 
 ## 起動経路についての注記
 
-本ケースは `convert_from_pptx.py` 単独実行時の挙動を記述しているが、実運用では
-`run_via_job.sh` ラッパー経由起動が必須（[`../references/procedures.md`](../references/procedures.md) 参照）。
+本ケースは `convert_from_pptx.py` 単独実行時の挙動を記述しているが、Windows の Bash では
+`run_via_job.sh` ラッパーを利用可能（[`../references/procedures.md`](../references/procedures.md) 参照）。
 ラッパー経由の場合の挙動:
 
-- Python が `sys.exit(1)` で終了 → ラッパー内 Start-Job の `$LASTEXITCODE = 1`
-- ラッパーは `return $LASTEXITCODE` で Receive-Job を介して終了コードを回収
+- Python が終了コード 1 で終了し、Bash ラッパーが `rc=$?` で終了コードを取得
 - ラッパー自身も `exit 1` で呼び出し元に返却
-- stderr メッセージは `2>&1` で stdout に統合され、呼び出し元（Receive-Job 経由）に確実に届く
+- stderr メッセージは `2>&1` で stdout に統合され、呼び出し元に確実に届く
 
 ## 関連ケース
 

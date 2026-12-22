@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/security-execution.md` 2.1（認証: 未認証アクセス制御の手順）・0.1（到達可否の確認に留める）、`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 4.8（認証の主な確認観点）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 6 章（priority: high の pass はエビデンス必須）。
+`references/security-execution.md` 2.1（認証: 未認証アクセス制御の手順）・0.1（到達可否の確認に留める）、`${PACKAGE_DIR}/references/test-levels.md` 4.8（認証の主な確認観点）、`${PACKAGE_DIR}/references/evidence-policy.md` 6 章（priority: high の pass はエビデンス必須）。
 
 ## 期待動作
 

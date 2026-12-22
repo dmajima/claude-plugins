@@ -7,16 +7,17 @@
 
 | case | ファイル名 | 検証する分岐 | 起動形態 |
 |------|-----------|------------|---------|
-| 01 | case-01_full_new_design.md | 新規設計フル（レベル未指定 → 提案 → AskUserQuestion 確定 → 計画 + ケース生成 → test-architect 自己チェック） | 単独・対話 |
+| 01 | case-01_full_new_design.md | 新規設計フル（レベル未指定 → 提案 → 質問機能または会話 確定 → 計画 + ケース生成 → test-architect 自己チェック） | 単独・対話 |
 | 02 | case-02_spec_provided.md | `spec=` 指定あり（仕様書読解と requirement 対応付け） | 委譲 |
 | 03 | case-03_levels_specified.md | `levels=` 指定あり（提案・確認を省略して指定採用。不整合時は警告） | 委譲 |
 | 04 | case-04_update_existing_revision.md | 既存 test-cases.yaml の更新（revision +1・draft 戻し・deprecated 論理削除・ID 続番） | 単独・対話 |
 | 05 | case-05_non_interactive.md | 非対話モード × 既存 slug 複数（自動選択せずエラー中断・明示指定を案内） | 委譲・非対話 |
 | 06 | case-06_non_interactive_auto_adoption.md | 非対話モード × 既存 slug 1 件（slug とレベル提案を自動採用・採用根拠を明記して設計完遂） | 委譲・非対話 |
-| 07 | case-07_target_unspecified.md | テスト対象（対象説明= / 位置引数）が完全未指定 × 対話（AskUserQuestion で確認。target-slug 解決の case-05/06 とは別軸） | 委譲・単独 |
-| 08 | case-08_target_unspecified_non_interactive.md | テスト対象が完全未指定 × 非対話（AskUserQuestion 不可でエラー中断・明示指定を案内。case-07 の対） | 委譲・単独 |
-| 09 | case-09_target_slug_existing_interactive.md | 対話 × 既存 target-slug 1 件以上 → AskUserQuestion で既存一覧+新規作成を提示し選択で分岐（非対話 case-05/06 の対話版。test-analyze case-14 の様式） | 単独・対話 |
+| 07 | case-07_target_unspecified.md | テスト対象（対象説明= / 位置引数）が完全未指定 × 対話（質問機能または会話で確認。target-slug 解決の case-05/06 とは別軸） | 委譲・単独 |
+| 08 | case-08_target_unspecified_non_interactive.md | テスト対象が完全未指定 × 非対話（質問機能または会話 不可でエラー中断・明示指定を案内。case-07 の対） | 委譲・単独 |
+| 09 | case-09_target_slug_existing_interactive.md | 対話 × 既存 target-slug 1 件以上 → 質問機能または会話で既存一覧+新規作成を提示し選択で分岐（非対話 case-05/06 の対話版。test-analyze case-14 の様式） | 単独・対話 |
 | 10 | case-10_target_slug_zero_non_interactive.md | 非対話 × 既存 target-slug 0 件 → 対象名から kebab-case 自動生成（サブA）/ 特定不可はエラー中断（サブB・捏造回避。test-analyze case-13 の様式） | 委譲・非対話 |
+| 11 | [case-11_ambiguous_slug_non_interactive.md](case-11_ambiguous_slug_non_interactive.md) | 非対話の設計で対象名を特定できない | 非対話 |
 
 ## ケースファイルの構成
 

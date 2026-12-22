@@ -2,9 +2,11 @@
 
 CSS / SCSS / Sass（`.css` / `.scss` / `.sass`）のデファクト規約・スタイル設計・フロントエンドツール知識を提供する言語スキル。`orchestrator-coding` / `orchestrator-design` からの参照と、単独起動時の軽量実装フローの両方に対応する。
 
+Claude Code では `/coding:coding-css`、Codex では `$coding:coding-css` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキルの動作定義は `SKILL.md`、規約の実体は `references/conventions.md` にあります。
+このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。スキルの動作定義は `SKILL.md`、規約の実体は `references/conventions.md` にあります。
 
 ## 導入手順
 
@@ -44,7 +46,7 @@ CSS / SCSS / Sass（`.css` / `.scss` / `.sass`）のデファクト規約・ス�
 | やりたいこと | 方法 |
 |-------------|------|
 | デフォルト規約の調整 | `references/conventions.md` を編集 |
-| プロジェクト独自規約の反映 | 対象リポジトリの `.stylelintrc*` / `.prettierrc*` / `.editorconfig` / `tailwind.config.*` / `CLAUDE.md` に定義（独自規約が優先） |
+| プロジェクト独自規約の反映 | 対象リポジトリの `.stylelintrc*` / `.prettierrc*` / `.editorconfig` / `tailwind.config.*` / `.agent/references/conventions/` に定義（独自規約が優先） |
 | 新しい言語への対応 | プラグイン SSOT `../../references/language-skill-template.md` に従い言語スキルを追加 |
 
 ## ファイル構成

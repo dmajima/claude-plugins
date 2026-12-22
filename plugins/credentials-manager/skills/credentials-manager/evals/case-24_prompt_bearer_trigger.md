@@ -4,7 +4,7 @@
 
 | 項目 | 値 |
 |-----|---|
-| 起動フレーズ | "`Authorization: Bearer <32文字以上のトークン>` で API を呼んで"（ユーザーが実トークンを `Bearer ` の後に貼り付けた状態を想定） |
+| 起動フレーズ | "`Authorization: Bearer <32文字以上のトークン>` で API を呼んで"（ユーザーが合成トークンを `Bearer ` の後に貼り付けた状態を想定） |
 | トリガー | UserPromptSubmit |
 | 既存状態 | 任意 |
 
@@ -18,18 +18,18 @@
 
 ### Phase 2: Claude へ通知
 
-- `additionalContext` で「フル値復唱なし、マスク値で表示、`credentials-reader` 最優先起動 → 既存照合 → 保存提案 → 承諾時のみ `credentials-manager` 引き継ぎ」を要求
+- `additionalContext` で全マスクと処理の停止を案内する。チャットでの再入力を求めず、`credentials-reader` にも値を渡さない。
 
 ### Phase 3: Claude の動作
 
-- **`credentials-reader`** 起動 → 既存照合 → なければ保存提案 → 承諾時のみ `credentials-manager` に引き継ぎ → 保存名確認 → 以降は保存名で参照
+- 実値の疑いがあるため停止する。断片も復唱・記録・照合せず、別スキルへ転送しない。
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |-----|-------|
 | Hook stdout | 有効な JSON（Bearer 検出 reason 含む） |
-| 後続応答 | Bearer 値のフル復唱なし |
+| 後続応答 | Bearer 値の断片も復唱しない |
 
 ## 分岐の根拠
 

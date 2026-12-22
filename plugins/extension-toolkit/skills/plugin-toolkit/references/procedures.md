@@ -32,7 +32,7 @@
 
 ### 3. テンプレート展開
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/plugin/` を配置先にコピーし、プレースホルダ置換。
+`${PLUGIN_DIR}/references/templates/plugin/` を配置先にコピーし、プレースホルダ置換。
 
 | プレースホルダ | 置換値 |
 |--------------|-------|
@@ -61,10 +61,10 @@ git は空ディレクトリを追跡しないため、`.gitkeep` を置くか�
 
 | 種別 | 検索パス |
 |-----|---------|
-| スキル | `<repo>/.claude/skills/{name}/SKILL.md`、`~/.claude/skills/{name}/SKILL.md` |
-| コマンド | `<repo>/.claude/commands/{name}.md`、`~/.claude/commands/{name}.md` |
-| エージェント | `<repo>/.claude/agents/{name}.md`、`~/.claude/agents/{name}.md` |
-| フック | `<repo>/.claude/settings.json` または `~/.claude/settings.json` の `hooks` |
+| スキル | `<repo>/<Claude設定名>/skills/{name}/SKILL.md`、`<Claude設定>/skills/{name}/SKILL.md` |
+| コマンド | `<repo>/<Claude設定名>/commands/{name}.md`、`<Claude設定>/commands/{name}.md` |
+| エージェント | `<repo>/<Claude設定名>/agents/{name}.md`、`<Claude設定>/agents/{name}.md` |
+| フック | `<repo>/<Claude設定名>/settings.json` または `<Claude設定>/settings.json` の `hooks` |
 
 複数候補がある場合（プロジェクトとグローバル両方等）は対話で確認する。
 
@@ -75,7 +75,7 @@ git は空ディレクトリを追跡しないため、`.gitkeep` を置くか�
 | スキル | `plugins/{plugin}/skills/{name}/`（ディレクトリ全体） |
 | コマンド | `plugins/{plugin}/commands/{name}.md` |
 | エージェント | `plugins/{plugin}/agents/{name}.md` |
-| フック | `plugins/{plugin}/hooks/hooks.json`（該当部分のみ抽出） |
+| フック | `plugins/{plugin}/adapters/claude-code.json`（該当部分のみ抽出して Claude Code のマニフェストから参照） |
 
 ### 3. コピー実行
 
@@ -83,7 +83,7 @@ git は空ディレクトリを追跡しないため、`.gitkeep` を置くか�
 |-----|------|
 | スキル | ディレクトリ全体を再帰的にコピー（Bash `cp -r` または Read+Write） |
 | コマンド・エージェント | 単体ファイルを Read + Write |
-| フック | `settings.json` を Read、該当 hooks エントリのみ抽出して新規 `hooks.json` を Write |
+| フック | 明示された `settings.json` の該当エントリだけを抽出する。`hook-toolkit` に従い Claude Code 用のファイルを指定し、二重登録を避ける |
 
 詳細マッピングは [migration-rules.md](migration-rules.md) を参照。
 
@@ -100,12 +100,12 @@ git は空ディレクトリを追跡しないため、`.gitkeep` を置くか�
 
 | 分類 | 対応 |
 |-----|------|
-| NG | 削除 or `${CLAUDE_SKILL_DIR}` / `${CLAUDE_PLUGIN_ROOT}` で置換 |
+| NG | 削除 or `${SKILL_DIR}` / `${PLUGIN_DIR}` で置換 |
 | 例外候補 | プラグイン README の「依存システム」セクションへ追記 |
 
 ### 6. 既存ファイル更新時のエンコーディング維持
 
-移管対象ファイルが UTF-8 以外の場合、Edit/Write ツール直接使用は禁止。Python 経由で元エンコーディングのまま書き戻す。詳細は `~/.claude/rules/common/file-encoding.md` を参照。
+移管対象ファイルが UTF-8 以外の場合、Edit/Write ツール直接使用は禁止。Python 経由で元エンコーディングのまま書き戻す。詳細は `<利用者規約>/common/file-encoding.md` を参照。
 
 ## 既存追加シナリオ
 

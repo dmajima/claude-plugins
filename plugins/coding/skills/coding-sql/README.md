@@ -2,9 +2,11 @@
 
 SQL（クエリ・DDL・マイグレーション）の実装・最適化を、広く受け入れられた慣習とプロジェクト独自規約に基づいて支援する言語スキル。MySQL / SQL Server / PostgreSQL の方言差を吸収し、`orchestrator-coding` / `orchestrator-design` からの参照と単独起動の両方に対応する。
 
+Claude Code では `/coding:coding-sql`、Codex では `$coding:coding-sql` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません（スキルの動作は `SKILL.md` と `references/` 配下が定義します）。
+このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません（スキルの動作は `SKILL.md` と `references/` 配下が定義します）。
 
 ## 導入手順
 
@@ -53,7 +55,7 @@ ORM（Prisma / EF Core / SQLAlchemy / Eloquent）の横断知識はプラグイ�
 
 ```text
 skills/coding-sql/
-├── SKILL.md                    # スキル定義（Claude が実行時に参照）
+├── SKILL.md                    # スキル定義（両ホスト共通）
 ├── README.md                   # 本ファイル（人間向け）
 └── references/
     ├── conventions.md          # SQL 共通規約（慣習・ツールチェーン・典型エラー）

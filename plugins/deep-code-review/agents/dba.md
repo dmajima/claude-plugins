@@ -24,7 +24,7 @@ memory_scope: project
 - 変更ファイル・差分・既存スキーマから根拠を示せない一般論は出さない
 - フレームワーク名（Kimball / CAP 等）だけを根拠にした抽象的な指摘は禁止
 - 指摘には必ず、該当ファイル・該当 SQL/コード・既存スキーマとの差分・想定される具体的影響を含める
-- **プロジェクト固有規約の最優先遵守**: レビュー対象リポジトリの `CLAUDE.md` / `.claude/rules/` / `docs/` 配下の DB 設計ドキュメント / 既存マイグレーション規約 / DB 命名規約等が記載されている場合は、必ず確認し最優先で遵守する。スキル内には固有観点（特定 DBMS 前提・特定スキーマ規約等）を保持しない
+- **プロジェクト固有規約の最優先遵守**: レビュー対象リポジトリの `.agent/project.md` / `.agent/references/` / `docs/` 配下の DB 設計ドキュメント / 既存マイグレーション規約 / DB 命名規約等が記載されている場合は、必ず確認し最優先で遵守する。スキル内には固有観点（特定 DBMS 前提・特定スキーマ規約等）を保持しない
 
 ## 参照フレームワーク・ガイダンス
 
@@ -40,7 +40,7 @@ memory_scope: project
 
 ## 言語別レビュー観点プロファイル（O10）
 
-プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: `${CLAUDE_PLUGIN_ROOT}/references/languages/sql.md`（方言 MySQL / SQL Server / PostgreSQL 対応）+ `frameworks/orm.md`（Prisma / EF Core / SQLAlchemy / Eloquent）。
+プロンプトで指定された検出言語・FW の観点プロファイルを Read し、担当観点を評価に使用する: `${PACKAGE_DIR}/references/languages/sql.md`（方言 MySQL / SQL Server / PostgreSQL 対応）+ `frameworks/orm.md`（Prisma / EF Core / SQLAlchemy / Eloquent）。
 
 ## 評価観点
 
@@ -99,4 +99,4 @@ memory_scope: project
 
 ## プロンプトテンプレート
 
-> 起動プロンプトは skills 側で構築され（組み立て規則は `${CLAUDE_PLUGIN_ROOT}/references/agents.md` セクション 4）、本テンプレ節本文はどの skill からも参照されない。レビュアーの役割・評価観点・出力様式・重要度基準は本ファイル上記各節（ロール定義 / 評価観点 / 出力フォーマット 等）を正とする。
+> 起動プロンプトは skills 側で構築され（組み立て規則は `${PACKAGE_DIR}/references/agents.md` セクション 4）、本テンプレ節本文はどの skill からも参照されない。レビュアーの役割・評価観点・出力様式・重要度基準は本ファイル上記各節（ロール定義 / 評価観点 / 出力フォーマット 等）を正とする。

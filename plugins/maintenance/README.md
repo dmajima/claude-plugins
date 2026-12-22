@@ -1,228 +1,90 @@
 # maintenance
 
-Claude Code 環境のメンテナンスを統合的に支援するプラグイン。プラグイン一括更新・古い作業フォルダのクリーンアップ・Git リポジトリ経由の設定同期を 1 つのプラグインに集約する。
+Claude Code と Codex で、導入済みプラグインの更新、指定の Git リポジトリとの設定同期、完了した作業の整理候補の確認を行います。Node.js 22 以上と Git が必要です。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がプラグイン動作中に参照することはありません。
-各機能の本体は `commands/{name}.md` / `skills/{name}/SKILL.md` および同 `references/` 配下を参照してください。
-
-## 提供機能
-
-| 機能 | 種別 | 説明 |
-|-----|------|------|
-| `/update-all` | コマンド | 全マーケットプレイスとインストール済みプラグインを公式 CLI 経由で全プロジェクト一括更新 |
-| `/update` | コマンド | 現在のプロジェクトの Project / Local スコーププラグインのみを更新 |
-| `plugin-updater` | スキル | `/update-all` の実作業を担う（Phase A-0〜G、横断ルール XR-1〜5） |
-| `cleanup-workspace` | スキル | `.claude/.local/work/` 配下の古いセッションフォルダ・一時ファイルを多層安全装置付きで削除 |
-| `sync-settings` | スキル | 特定の Git リポジトリから `~/.claude/` 配下の設定（settings.json / skills / rules 等）を pull 同期 |
-
-## 既存ユーザ向け移行手順（plugins-update v1.x からの移行）
-
-**`plugins-update` プラグイン v1.x をご利用の方**: 本プラグインは旧 `plugins-update` の機能を `plugin-updater` スキルとして取り込んでいます。
-
-```text
-# 旧プラグインをアンインストール
-/plugin uninstall plugins-update@dmajima-claude-plugins
-
-# 新プラグインをインストール
-/plugin install maintenance@dmajima-claude-plugins
-```
-
-`/update-all` コマンドはそのまま利用できます（互換性維持）。旧 `plugins-update@dmajima-claude-plugins` 名前空間でのインストールは今後できなくなります。
-
-設計判断の経緯は `skills/plugin-updater/references/architecture-decisions.md` の ADR-PU-010 を参照してください。
+これは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
 
 ## 導入手順
 
-### 前提
+配布元のリポジトリ直下で、使うホストの行を実行します。
 
-- Claude Code がインストール済みで `claude plugin` サブコマンドが利用可能
-- Git CLI 2.30+（`sync-settings` / `plugin-updater` で必要）
-- PowerShell 7+（Windows 環境主軸）
-- 依存プラグインなし（`plugin.json` で `dependencies: []` を明示）
+| ホスト | カタログ追加 | インストール |
+|---|---|---|
+| Claude Code | `claude plugin marketplace add .` | `claude plugin install maintenance@dmajima-claude-plugins` |
+| Codex | `codex plugin marketplace add .` | `codex plugin add maintenance@dmajima-codex-plugins` |
 
-### A. マーケットプレイス経由インストール（推奨）
+### Claude Code から直接追加
+
+GitHub から導入する場合は Claude Code で次の順に実行します。
 
 ```text
 /plugin marketplace add https://github.com/dmajima/claude-plugins
 /plugin install maintenance@dmajima-claude-plugins
 ```
 
-### B. ローカル複製してインストール（オフライン・企業内環境向け）
+### ローカル複製から追加
+
+`<local-path>` に複製先を指定します。複製済みなら、リポジトリ直下から上表の CLI を使えます。
 
 ```bash
-# 1. リポジトリを複製
 git clone https://github.com/dmajima/claude-plugins <local-path>
-
-# 2. 必要に応じてブランチ・タグ切替
 cd <local-path>
-git checkout <tag-or-branch>   # 例: git checkout v0.2.0 / git checkout main
 ```
 
-```text
-# 3. ローカルパスでマーケットプレイスを登録
-/plugin marketplace add <local-path>
+Claude Code からローカルパスを指定する場合は次の手順です。
 
-# 4. プラグインをインストール
+```text
+/plugin marketplace add <local-path>
 /plugin install maintenance@dmajima-claude-plugins
 ```
 
-### C. 自動更新の有効化（推奨）
+### 自動更新
 
-`~/.claude/settings.json` の `extraKnownMarketplaces` で `autoUpdate: true` を設定すると、セッション起動時に自動更新されます。
+Claude Code の自動更新を有効にする場合は、`~/.claude/settings.json` の `extraKnownMarketplaces` で対象の `autoUpdate` を `true` にします。以下は GitHub から追加した場合の例です。ローカル複製では既存の登録先を維持してください。
 
 ```json
 {
   "extraKnownMarketplaces": {
-    "dmajima-claude-plugins": {
-      "source": {
-        "type": "github",
-        "repo": "dmajima/claude-plugins"
-      },
-      "autoUpdate": true
-    }
+    "dmajima-claude-plugins": { "source": { "source": "github", "repo": "dmajima/claude-plugins" }, "autoUpdate": true }
   }
 }
 ```
 
-`autoUpdate: false` の場合は `/plugin update maintenance@dmajima-claude-plugins` を手動実行することで最新化できます。
+### 依存関係
 
-### D. 依存関係
+Node.js 22 以上、Git、利用するホストの CLI を用意してください。ほかのマーケットプレイスプラグインは不要です。設定の送信と PR 作成は、接続先と権限を個別に確認してから行います。
 
-依存プラグインなし（`dependencies: []` を `plugin.json` で明示）。
+## 利用方法
 
-**外部ツール依存**:
+| 目的 | Claude Code | Codex |
+|---|---|---|
+| 導入済みプラグイン | `/maintenance:plugin-updater` | `$maintenance:plugin-updater` |
+| 設定と Git の同期 | `/maintenance:sync-settings` | `$maintenance:sync-settings` |
+| 完了タスクの整理と閾値 | `/maintenance:cleanup-workspace` | `$maintenance:cleanup-workspace` |
 
-- Git CLI 2.30+
-- PowerShell 7+
-- Claude Code CLI（`/update-all` で `claude plugin` サブコマンドを呼び出す）
+スキル名に続けて操作と引数を指定します。Claude Code では `/maintenance:update --dry-run` や `/maintenance:sync-map-list` などの[操作別コマンド](adapters/claude-commands/)からも起動できます。変更前に対象を確認します。自動的に別ホストの設定や更新処理に切り替わることはありません。
 
-### 動作確認
+| 操作例 | 対象と確認方法 |
+|---|---|
+| `update-all --dry-run` | 利用中ホストの登録済み市場と有効なプラグイン |
+| `update --dry-run` | 現在のプロジェクトのみ。Codex CLI 0.163.0 では既存のプロジェクト専用プロフィールが必要 |
+| `sync-map-list` | 利用中ホストに明示登録した設定と Git の対応 |
+| `sync-map-set --scope global --repo https://example.invalid/team/settings --targets skills,rules` | 対応を登録する前の確認 |
+| `sync-map-delete --scope global` | 対応の解除を確認。同期先のファイルは残す |
+| `sync-pull --scope global --dry-run` | 選択した設定の取得差分 |
+| `sync-push --scope global --dry-run` | Git 側の作業コピーへの変更候補。送信と PR にはそれぞれ別の承認が必要 |
+| `90 日より古い完了タスクを確認し、最新 3 件は残して` | `.agent/.local/work/` の候補と保護理由。タスクは削除しない |
+| `cleanup-config --show` | 共通の整理設定を確認。設定は明示指定時だけ適用する |
 
-```text
-/update-all --dry-run
-```
+## 利用上の注意
 
-または
-
-```text
-cleanup-workspace の dry-run を実行して
-```
-
-## 使い方
-
-### スラッシュコマンド
-
-| コマンド | 効果 |
-|---------|-----|
-| `/update-all` | 全プロジェクトのマーケットプレイスとプラグインを一括最新化 |
-| `/update-all --dry-run` | 実行予定の CLI コマンドのみ表示 |
-| `/update` | 現在のプロジェクトの Project / Local プラグインのみ更新 |
-| `/update --dry-run` | 実行予定の CLI コマンドのみ表示 |
-
-### 自然言語トリガー
-
-| 発話例 | 起動 |
-|-------|-----|
-| 「古い作業フォルダを整理して」 | `cleanup-workspace` |
-| 「セッションフォルダのクリーンアップ」 | `cleanup-workspace` |
-| 「Claude の設定を Git から同期して」 | `sync-settings` |
-| 「`~/.claude/` を Git リポジトリから更新」 | `sync-settings` |
-| 「プラグインを最新にして」 | `plugin-updater`（`/update-all` 経由が推奨） |
-
-### 安全装置
-
-破壊的操作を行う 3 機能すべてに以下を採用しています:
-
-| 装置 | plugin-updater | cleanup-workspace | sync-settings |
-|---------|----------------|-------------------|---------------|
-| ドライラン（変更なしプレビュー） | 必須 | 必須 | 必須 |
-| 安全装置（バリデーション / 確認） | 必須（XR-1〜5）| 必須（パス・LinkType・進行中）| 必須（除外フィルタ・URL 検証）|
-| ロールバック手段 | アンインストール + 旧版再インストール | （削除のため不可、事前バックアップ推奨） | バックアップディレクトリ |
-| 認証情報の保護 | 出力サニタイズ（XR-3） | 適用外 | 自動除外 |
-
-## ファイル構成
-
-```text
-maintenance/
-├── .claude-plugin/
-│   └── plugin.json                            # プラグイン定義（version / category / keywords 等）
-├── README.md                                   # このファイル（人間向けリファレンス）
-├── LICENSE                                     # MIT
-├── commands/
-│   ├── update-all.md                           # /update-all コマンド本体（plugin-updater 委譲）
-│   ├── cleanup-config.md                       # /cleanup-config（cleanup-workspace 設定操作）
-│   ├── sync-pull.md                            # /sync-pull（マッピング pull 同期）
-│   ├── sync-push.md                            # /sync-push（マッピング push 同期 + PR 自動作成）
-│   ├── sync-map-set.md                         # /sync-map-set（マッピング設定/更新）
-│   ├── sync-map-list.md                        # /sync-map-list（マッピング一覧表示）
-│   └── sync-map-delete.md                      # /sync-map-delete（マッピング削除）
-└── skills/
-    ├── plugin-updater/                         # /update-all の実作業スキル（Phase A-0〜G）
-    │   ├── SKILL.md
-    │   ├── README.md
-    │   ├── references/
-    │   │   ├── phase-flow.md
-    │   │   ├── output-formats.md
-    │   │   ├── cross-cutting-rules.md
-    │   │   └── architecture-decisions.md       # ADR-PU-001〜011（ADR-PU-011 で sync-settings の SSOT 統一決定）
-    │   └── evals/                              # 14 ケース（dry-run / 各スコープ / 異常系 / Phase B/G / A-Sec 等）
-    ├── cleanup-workspace/                      # 古い作業フォルダのクリーンアップ
-    │   ├── SKILL.md
-    │   ├── README.md
-    │   ├── references/
-    │   │   ├── procedures.md
-    │   │   ├── safety.md
-    │   │   └── scripts/cleanup/
-    │   │       ├── cleanup.sh                 # メイン削除スクリプト
-    │   │       └── cleanup-config.sh          # 設定 CRUD スクリプト
-    │   └── evals/                              # 17 ケース（dry-run / 各スコープ / progress.md atime / config 操作 等）
-    └── sync-settings/                          # Git リポジトリと設定を同期（pull / push 双方向）
-        ├── SKILL.md
-        ├── README.md
-        ├── references/
-        │   ├── procedures.md
-        │   ├── safety.md
-        │   ├── strategies.md
-        │   └── scripts/sync/
-        │       ├── sync-common.sh             # 共通ライブラリ（除外リスト / バリデーション / SSOT 永続化）
-        │       ├── sync.sh                    # pull 同期スクリプト
-        │       ├── sync-push.sh               # push 同期スクリプト（新ブランチ + PR）
-        │       └── sync-mappings.sh           # マッピング CRUD スクリプト
-        └── evals/                              # 22 ケース（各戦略 / interactive / マッピング / push 等）
-```
-
-## キャッシュディレクトリの寿命管理（ADR-PU-013）
-
-`maintenance` プラグインは以下のキャッシュを `~/.claude/.local/plugins/maintenance/` 配下に
-蓄積します。**自動削除は行わない** 設計のため、必要に応じて手動削除してください。
-
-| ディレクトリ | 用途 | 削除方針 |
-|------------|------|---------|
-| `repo/` | sync-settings pull 用 clone 領域（`--depth 1`） | 任意に削除可。次回 pull で自動再生成 |
-| `repo-push/` | sync-settings push 用 clone 領域（`--depth 1`） | 任意に削除可。次回 push で自動再生成 |
-| `backup/` | sync-settings バックアップ領域（`YYYYMMDD_HHmmss` 連番） | 復旧用途のため自動削除は不可。利用者が定期削除（古いものから） |
-| `sync-config.json` / `sync-mappings.json` / `cleanup-config.json` | 設定ファイル | 削除すると次回起動時に再生成（マッピングは要再設定） |
-
-`cleanup-workspace` スキルは `.claude/.local/work/` 配下のセッションフォルダを対象とし、
-**maintenance キャッシュには干渉しません**（責務分離）。
-
-## 関連プラグイン
-
-| プラグイン | 関係 |
-|----------|-----|
-| `extension-toolkit` | プラグイン作成・公開ワークフロー |
-| `credentials-manager` | 認証情報管理。`sync-settings` でプライベート repo 利用時に連携 |
-| `session-usage` | セッショントークン消費の可視化（`category=diagnostics` として独立配布、本プラグインとは別関心） |
-
-## 関連ルール
-
-- セッション作業領域: `~/.claude/rules/claude/work-directory.md`（`.claude/.local/work/` の運用）
-- ローカルデータ領域: `~/.claude/rules/claude/local-data-directory.md`（`.claude/.local/` 全般）
-- 自動更新ポリシー: `~/.claude/rules/claude/plugin-auto-update.md`（`autoUpdate: true` 必須・週 1 回更新チェック）
-
+- [更新手順](skills/plugin-updater/SKILL.md) は [Claude Code](references/hosts/claude-code.md) と [Codex](references/hosts/codex.md) の公式 CLI に分かれます。対象を限定できないときは全体更新に拡大しません。
+- [設定同期](references/portable-settings.md) の対象は明示した設定だけです。グローバルとプロジェクト、ホストごとに格納先が異なります。Git に送信する前に必ず内容を確認してください。設定の適用時は変更先の既存ファイルを退避します。
+- [整理手順](references/cleanup-preview.md) は同じ作業 ID を参照し、進行中・引き継ぎ待ち・競合中の作業を保護します。
+- [旧 Claude Code 設定の扱い](references/hosts/claude-code.md) を参照してください。旧マッピング、旧設定、キャッシュやバックアップの自動移行・削除は行いません。初回利用時は新しいマッピングをプレビューし、従来とリポジトリ内の配置が異なることを確認してください。
 
 ## ライセンス
 
-[MIT License](LICENSE) の下で配布されています。
+[MIT License](LICENSE)

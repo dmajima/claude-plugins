@@ -32,7 +32,7 @@
 
 ### Phase 4: テンプレート展開（自動）
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/command/command.md` を配置先にコピーし、プレースホルダ置換。`AskUserQuestion` は **一切呼び出さない**。
+`${PACKAGE_DIR}/references/templates/command/command.md` を配置先にコピーし、プレースホルダ置換。`質問機能または会話` は **一切呼び出さない**。
 
 ### Phase 5: 検証 + 引き渡し
 

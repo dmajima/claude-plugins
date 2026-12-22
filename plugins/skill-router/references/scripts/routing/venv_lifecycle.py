@@ -4,8 +4,8 @@ Policy
 ------
 - Location
     The venv lives under a *user-owned* directory only: ``${CLAUDE_PLUGIN_DATA}``
-    when Claude Code provides it, otherwise
-    ``~/.claude/.local/plugins/skill-router/``.  Index / config / session data
+    when Claude Code provides a writable location, otherwise the selected
+    host profile's ``.local/plugins/skill-router/``. Index / config / session data
     may still resolve to a repository-relative base (see
     :func:`build_index.resolve_base_dir`), but the interpreter the hooks
     execute must never be supplied by a checked-out repository: a clone could
@@ -68,11 +68,9 @@ Policy
     :func:`construct`.  Continuous use therefore keeps the venv alive
     indefinitely; only a real idle period expires it.
 
-    A venv whose marker is missing but whose ``pyvenv.cfg`` is present is
-    treated as "adopted": the marker is created and the venv is kept, so an
-    install that predates the marker is not torn down on first contact.  A
-    directory with neither marker nor ``pyvenv.cfg`` has unknown provenance and
-    is removed.
+    Only directories created with an internal ownership marker may be
+    removed. A missing or unreadable setting is not an explicit opt-out.
+    The separate last-used and readiness markers never authorize deletion.
 
 - Concurrency
     :func:`construct` and :func:`teardown` take a best-effort lock
@@ -131,6 +129,8 @@ except Exception:  # pragma: no cover - defensive
 
 
 VENV_DIR_NAME = ".venv"
+OWNER_FILE = ".skill-router-venv"
+OWNER_TAG = "skill-router-embedding-v1\n"
 VENV_TTL_HOURS_DEFAULT = 168  # 7 days, measured from last use (not creation)
 VENV_TTL_HOURS_MIN = 1  # floor for the configurable TTL
 REBUILD_COUNT_FILE = ".venv-rebuild-count"
@@ -204,6 +204,21 @@ def venv_dir(base: Path) -> Path:
     return base / VENV_DIR_NAME
 
 
+def _owned_venv(base: Path) -> bool:
+    """Only a marker inside an unredirected directory identifies our tree."""
+    directory = venv_dir(base)
+    marker = directory / OWNER_FILE
+    try:
+        return (not config_io.is_reparse_point(base)
+                and not config_io.is_reparse_point(directory)
+                and not config_io.is_reparse_point(marker)
+                and marker.is_file() and marker.stat().st_nlink == 1
+                and marker.stat().st_size == len(OWNER_TAG)
+                and marker.read_bytes() == OWNER_TAG.encode("utf-8"))
+    except (OSError, RuntimeError):
+        return False
+
+
 def venv_python(base: Path) -> Path:
     vd = venv_dir(base)
     if os.name == "nt":
@@ -218,18 +233,22 @@ def venv_pip(base: Path) -> Path:
     return vd / "bin" / "pip"
 
 
-def has_active_requirements(requirements: Path) -> bool:
-    """Return True iff ``requirements`` exists and has any non-comment line."""
+def _active_requirements(requirements: Path) -> bool | None:
+    """An unreadable file must not be mistaken for a decision to remove dependencies."""
     if not requirements.is_file():
-        return False
+        return None
     try:
         for line in requirements.read_text(encoding="utf-8").splitlines():
             stripped = line.strip()
             if stripped and not stripped.startswith("#"):
                 return True
     except (OSError, UnicodeDecodeError):
-        return False
+        return None
     return False
+
+
+def has_active_requirements(requirements: Path) -> bool:
+    return _active_requirements(requirements) is True
 
 
 def embedding_enabled(venv_base: Path) -> bool:
@@ -328,6 +347,8 @@ def touch_last_used(base: Path) -> None:
             # second line of defence for the race between the two calls.
             path.unlink()
         if path.exists():
+            if config_io.is_reparse_point(path) or not path.is_file() or path.stat().st_nlink != 1:
+                return
             if os.utime in getattr(os, "supports_follow_symlinks", set()):
                 os.utime(path, None, follow_symlinks=False)
             else:  # Windows: flag unsupported, the unlink above still applies
@@ -368,9 +389,8 @@ def venv_idle_seconds(base: Path) -> float | None:
     """Seconds since the venv was last used.
 
     Returns ``None`` when there is nothing to evaluate (no venv directory).
-    Returns ``inf`` when a directory exists but carries neither the marker nor
-    ``pyvenv.cfg``: its provenance is unknown, so it must not be executed and
-    should be removed.
+    Returns ``inf`` when neither the timestamp nor ``pyvenv.cfg`` exists.
+    Only an owned, interrupted construction may be reclaimed in that case.
     """
     if not venv_dir(base).exists():
         return None
@@ -409,31 +429,6 @@ def marker_absent_with_venv(base: Path) -> bool:
 # ---------------------------------------------------------------------------
 
 
-def safe_which(name: str) -> str | None:
-    """Locate an executable on PATH, refusing anything under the CWD.
-
-    On Windows ``shutil.which`` searches the process working directory before
-    PATH.  The hooks run with the project directory as CWD, so a cloned
-    repository shipping ``python3.exe`` would otherwise be handed straight to
-    ``subprocess.run`` - bypassing the whole point of keeping the venv out of
-    repository-controlled paths.  Anything resolving inside the CWD is
-    therefore discarded rather than executed.
-    """
-    found = shutil.which(name)
-    if not found:
-        return None
-    try:
-        resolved = Path(found).resolve()
-        cwd = Path.cwd().resolve()
-    except OSError:
-        return None
-    try:
-        resolved.relative_to(cwd)
-    except ValueError:
-        pass  # outside the CWD: acceptable
-    else:
-        return None
-    return str(resolved) if resolved.is_file() else None
 
 
 def _python_for_subprocess() -> str:
@@ -442,17 +437,13 @@ def _python_for_subprocess() -> str:
     Some Windows environments (notably pyenv-win) expose ``python3.exe``
     as an App Execution Alias that raises ``WinError 2`` when invoked
     via :func:`subprocess.run`.  Prefer ``python.exe`` colocated with
-    ``sys.executable``; fall back to a PATH lookup that excludes the CWD,
-    then to ``sys.executable`` itself.
+    ``sys.executable``; do not reselect a different environment via PATH.
     """
     exe = Path(sys.executable)
     if os.name == "nt":
         sibling = exe.parent / "python.exe"
         if sibling.is_file() and sibling != exe:
             return str(sibling)
-    found = safe_which("python") or safe_which("python3")
-    if found:
-        return found
     return str(exe)
 
 
@@ -508,7 +499,8 @@ def _write_failure_state(base: Path, count: int) -> None:
     try:
         base.mkdir(parents=True, exist_ok=True)
         payload = json.dumps({"count": count, "last_attempt": time.time()})
-        (base / FAILURE_STATE_FILE).write_text(payload, encoding="utf-8")
+        with config_io.open_write(base / FAILURE_STATE_FILE) as fh:
+            fh.write(payload)
     except OSError:
         pass
 
@@ -584,19 +576,15 @@ def _teardown_unlocked(base: Path) -> bool:
     ``Scripts/pip.exe`` remains there.
     """
     vd = venv_dir(base)
-    ok = True
-    if vd.is_symlink():
-        # A link is never something we created; drop the link itself and do not
-        # recurse into whatever it points at.
-        try:
-            vd.unlink()
-        except OSError:
-            ok = False
-    elif vd.exists():
+    if config_io.is_reparse_point(base) or config_io.is_reparse_point(vd):
+        return False
+    if vd.exists():
+        if not _owned_venv(base):
+            return False
         try:
             shutil.rmtree(vd)
         except OSError:
-            ok = not vd.exists()
+            return False
     # Drop the sentinels too: a stale timestamp surviving into the next
     # construct() would make the fresh venv look instantly expired, and a
     # stale ready-marker would make a half-built tree look complete.
@@ -605,7 +593,7 @@ def _teardown_unlocked(base: Path) -> bool:
         venv_ready_path(base).unlink()
     except OSError:
         pass
-    return ok
+    return True
 
 
 def teardown(base: Path) -> bool:
@@ -640,16 +628,28 @@ def construct(base: Path, requirements: Path) -> bool:
     try:
         base.mkdir(parents=True, exist_ok=True)
         log: list[str] = []
+        if not venv_required(base, requirements):
+            return False
         if not _teardown_unlocked(base):
             log.append(f"teardown failed; refusing to build over {venv_dir(base)}")
             _record_failure(base, log)
             _write_failure_state(base, int(_failure_state(base).get("count", 0)) + 1)
             return False
+        # Reserve a new directory exclusively and mark it before starting
+        # Python. A timeout during venv or pip is recoverable next start.
+        vd = venv_dir(base)
+        try:
+            vd.mkdir(mode=0o700)
+            with (vd / OWNER_FILE).open("x", encoding="utf-8", newline="\n") as owner:
+                owner.write(OWNER_TAG)
+        except OSError:
+            _record_failure(base, ["could not reserve the embedding venv"])
+            return False
         py = _python_for_subprocess()
         log.append(f"python={py}")
         try:
             result = subprocess.run(
-                [py, "-m", "venv", "--clear", str(venv_dir(base))],
+                [py, "-I", "-B", "-X", "utf8", "-m", "venv", str(vd)],
                 capture_output=True,
                 timeout=60,
             )
@@ -697,8 +697,8 @@ def construct(base: Path, requirements: Path) -> bool:
                 return False
         _clear_failure_state(base)
         try:
-            venv_ready_path(base).write_text(
-                _requirements_fingerprint(requirements), encoding="utf-8")
+            with config_io.open_write(venv_ready_path(base)) as fh:
+                fh.write(_requirements_fingerprint(requirements))
         except OSError:
             pass
         touch_last_used(base)
@@ -757,7 +757,8 @@ def _write_rebuild_count(base: Path, value: int) -> None:
     base.mkdir(parents=True, exist_ok=True)
     target = base / REBUILD_COUNT_FILE
     tmp = base / (REBUILD_COUNT_FILE + ".tmp")
-    tmp.write_text(str(value), encoding="utf-8")
+    with config_io.open_write(tmp) as fh:
+        fh.write(str(value))
     os.replace(tmp, target)
 
 
@@ -772,22 +773,25 @@ def cmd_rebuild(args: argparse.Namespace) -> int:
         # 取り違え等）。「依存なし」と誤判定して健全な venv を撤去しないよう、
         # 判定不能として何もせずに返す。
         return 0
-    _write_rebuild_count(vbase, current + 1)
     if not venv_required(vbase, requirements):
-        teardown(vbase)
         return 0
+    try:
+        _write_rebuild_count(vbase, current + 1)
+    except OSError:
+        return 1
     return 0 if construct(vbase, requirements) else 1
 
 
 def cmd_cleanup_if_stale(args: argparse.Namespace) -> int:
     vbase = _resolve_venv_base(args)
     requirements = _requirements_path(Path(args.plugin_root).expanduser())
-    if not requirements.is_file():
-        # --plugin-root が実際のプラグインを指していない（手動実行での
-        # 取り違え等）。「依存なし」と誤判定して健全な venv を撤去しないよう、
-        # 判定不能として何もせずに返す。
+    if not _owned_venv(vbase):
         return 0
-    if venv_dir(vbase).exists() and not venv_required(vbase, requirements):
+    active = _active_requirements(requirements)
+    section = config_io.embedding_section(vbase)
+    if active is None or not isinstance(section.get("enabled"), bool):
+        return 0  # Missing, invalid or unreadable settings leave existing data intact.
+    if not active or not config_io.embedding_opted_in(section):
         # The user opted out (or the dependency list went empty): the venv can
         # no longer be reached through any supported path, so hold onto it and
         # its ~650 MB would be pure waste.  TTL is irrelevant here.
@@ -827,9 +831,9 @@ def cmd_python_bin(args: argparse.Namespace) -> int:
             if construct(vbase, requirements):
                 print(str(venv_python(vbase)))
                 return 0
-    fallback = (safe_which("python3") or safe_which("python")
-                or sys.executable)
-    print(fallback)
+    # Preserve the interpreter chosen by the hook, including active virtual
+    # environments. A fresh PATH lookup could pick an unrelated Windows shim.
+    print(sys.executable)
     return 0
 
 

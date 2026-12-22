@@ -13,7 +13,7 @@ provision 未実施の対象へ `action=up`（down / status も同型）が要�
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」1（up / down / status では既存 environment.yaml を Read で確認する）、`${CLAUDE_SKILL_DIR}/references/environment-procedures.md` 2 章（up / down / status では既存 `{base}/{target-slug}/environment.yaml` を Read で確認し、非存在なら「先に provision が必要」と案内して終了する〔推定でコマンドを組み立てない〕）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 1 章（lifecycle のコマンド規約形は environment.yaml が保持する。生成・更新は test-environment の専有）。
+SKILL.md「実行フロー」1（up / down / status では既存 environment.yaml を Read で確認する）、`${SKILL_DIR}/references/environment-procedures.md` 2 章（up / down / status では既存 `{base}/{target-slug}/environment.yaml` を Read で確認し、非存在なら「先に provision が必要」と案内して終了する〔推定でコマンドを組み立てない〕）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 1 章（lifecycle のコマンド規約形は environment.yaml が保持する。生成・更新は test-environment の専有）。
 
 ## 期待動作
 

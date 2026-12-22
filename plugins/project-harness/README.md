@@ -1,16 +1,32 @@
 # project-harness
 
-対象プロジェクトに AI エージェントの足場となる `.claude` ハーネス（`CLAUDE.md` + `references/` 配下の仕様・設計・検証環境ドキュメント体系）を初期構築し、開発・修正で生じたコード変更を随時ドキュメントへ同期する環境整備プラグイン。プログラム実態がない状態からの要件定義・仕様先行作成（spec-first）にも対応する。
+対象プロジェクトに AI エージェントの足場となる `.agent` ハーネス（`project.md` + `references/` 配下の仕様・設計・検証環境ドキュメント体系）を初期構築し、開発・修正で生じたコード変更を随時ドキュメントへ同期する環境整備プラグイン。プログラム実態がない状態からの要件定義・仕様先行作成（spec-first）にも対応する。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
 
-## 提供機能
+Claude Code と Codex で共通して Node.js 22 以上と Git が必要です。
+
+## Codex CLI
+
+このリポジトリのルートで実行します。
+
+```sh
+codex plugin marketplace add .
+codex plugin add project-harness@dmajima-codex-plugins
+```
+
+作成先で新しいセッションを開き、`$project-harness:harness-project` に「共通索引の作成をプレビュー」「同期の鮮度を確認」「同じ Git 作業ツリーで作業 ID `20261219_01_docs` を再開」と依頼します。Claude Code でも `/project-harness:harness-project` から[同じ手順](references/project.md)を使えます。新しい骨格と進捗管理、明示的な検査に対応します。既存コードの調査は `harness-init`、仕様先行は `harness-define`、コードの差分を文書に反映するには `harness-update` を使います。Codex の `$project-harness:harness-update` と Claude Code の `/project-harness:harness-update` は同じ手順を読みます。両ホストとも SessionStart の鮮度通知を提供します。Codex はフックの信頼状態を確認してください。
+
+どちらのホストでも旧配置の診断を明示的に依頼された場合のみ、[移行候補の確認手順](references/legacy-preview.md)で指定した旧ハーネスやタスクを読み取ります。移行や削除は実施せず、基準 SHA と閾値を維持してください。自動探索は行いません。
+
+## Claude Code の提供機能
 
 | 機能 | 種別 | 説明 |
 |-----|------|------|
-| `harness-init` | スキル | プロジェクトを解析（サブエージェント並列調査）して `.claude` ハーネスを初期構築し、`.sync-state.json` を初期化 |
+| `harness-project` | 共通スキル | ハーネスの骨格作成、鮮度検査、作業進捗の記録・再開 |
+| `harness-init` | スキル | プロジェクトを解析（サブエージェント並列調査）して `.agent` ハーネスを初期構築し、`.sync-state.json` を初期化 |
 | `harness-define` | スキル | プログラム実態がない状態で、対話・提供資料から要件定義書・仕様設計書（`status: draft` / `agreed`）とハーネス骨格を作成（spec-first） |
 | `harness-update` | スキル | 最終同期コミットと HEAD の差分から影響ドキュメントを特定し、記載・索引・同期状態を最新化。spec-first で作成した仕様への実装の紐付け（実装追随）も担う（`--full` で全量監査） |
 | `/project-harness:init` | コマンド | `harness-init` への薄いラッパー |
@@ -25,11 +41,12 @@
 
 ```text
 <target-repo>/
-├── CLAUDE.md                      # ハーネス入口（@.claude/CLAUDE.md の import。既存があれば追記）
-└── .claude/
-    ├── CLAUDE.md                  # プロジェクト概要・技術スタック（常時読込・100 行以内）
+├── AGENTS.md                      # Codex の入口（選択時）
+├── CLAUDE.md                      # ハーネス入口（@.agent/project.md の import。既存があれば追記）
+└── .agent/
+    ├── project.md                  # プロジェクト概要・技術スタック（常時読込・100 行以内）
     └── references/
-        ├── CLAUDE.md              # ドキュメント索引・整理ルール
+        ├── README.md              # ドキュメント索引・整理ルール
         ├── .sync-state.json       # 同期状態（仕様バージョン・最終同期コミット・閾値）
         ├── requirements/          # 要件定義書（任意。spec-first 運用時に harness-define が生成）
         ├── specs/                 # 仕様設計書（画面遷移・画面構成・業務ルール・アプリ動作）
@@ -44,11 +61,11 @@
 
 各ドキュメントは frontmatter の `sources`（対応ソースパスのグロブ）を持ち、`harness-update` が git 差分と照合して影響ドキュメントだけを更新します。spec-first で作成した未実装の仕様は `status: draft` / `agreed` と `sources: []` を持ち、実装が始まると `harness-update` が実装パスの紐付け（実装追随）を提案します。大規模・モノレポではパッケージ単位のサブ名前空間（`specs/<package>/<feature>.md`）を適用できます。
 
-## 導入手順
+## Claude Code の導入手順
 
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - 依存プラグインなし
 
 ### A. マーケットプレイス経由インストール（推奨）
@@ -88,7 +105,7 @@ git checkout main
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
       "source": {
-        "type": "github",
+        "source": "github",
         "repo": "dmajima/claude-plugins"
       },
       "autoUpdate": true
@@ -107,9 +124,9 @@ git checkout main
 
 | ツール | 用途 |
 |-------|------|
+| Node.js 22 以上 | 両ホストのハーネス作成・進捗管理・検証・鮮度通知に必須 |
 | git 2.30+ | 同期基準にコミット SHA を使用するため必須 |
 | bash | SessionStart フックと検証スクリプトの実行に必要（Windows は Git Bash 同梱のもので可） |
-| jq | 任意。あれば `.sync-state.json` の読み取りに使用し、無ければ sed にフォールバック |
 
 ### 動作確認
 
@@ -152,7 +169,7 @@ git checkout main
 3. 対話で要件をヒアリング（目的 → 機能一覧 → 画面・フロー → ルール・用語 → 非機能・制約）
 4. `requirements/` + `specs/` 等の仕様先行ドキュメント（`status: draft`）とハーネス骨格が生成される
 5. 合意確認で承認したドキュメントが `status: agreed` になる
-6. コミット 0 件の場合、`.claude/` 配下の初回コミット（承認制）で同期基準が確立される
+6. コミット 0 件の場合、`.agent/` 配下の初回コミット（承認制）で同期基準が確立される
 
 実装が始まったら `/project-harness:update` を実行すると、未実装仕様と実装ファイルの対応が照合され、`sources` の紐付けと `status: implemented` への昇格が提案されます（実装追随）。以後は通常の同期サイクルに合流します。構築済みハーネスがあるプロジェクトでも、未実装機能の仕様を先行作成する用途で `define` を使えます。
 
@@ -184,14 +201,15 @@ git checkout main
 
 | 対象 | 関係 |
 |------|------|
-| Claude Code 組み込みの `/init` | 別機能です。組み込み `/init` はリポジトリルートの `CLAUDE.md` を生成します。`/project-harness:init` は `.claude/` 配下のドキュメント体系を構築し、ルート `CLAUDE.md` には `@.claude/CLAUDE.md` の import 行を追記して入口をつなぎます（既存記述は削除しません） |
+| Claude Code 組み込みの `/init` | 別機能です。組み込み `/init` はリポジトリルートの `CLAUDE.md` を生成します。`/project-harness:init` は `.agent/` 配下のドキュメント体系を構築し、ルート `CLAUDE.md` には `@.agent/project.md` の import 行を追記して入口をつなぎます（既存記述は削除しません） |
 | `/maintenance:update`（maintenance プラグイン） | 無関係です。あちらはプラグイン自体の更新、`/project-harness:update` は対象プロジェクトのドキュメント同期です |
-| `coding` プラグイン | `coding` の規約検出は現状 `.claude/references/conventions/` を走査しません。主要な規約は `.claude/CLAUDE.md` の要約にも残すことで、ルート `CLAUDE.md` の import 経由で参照されるようにしてください |
+| `coding` プラグイン | `.agent/references/conventions/README.md` に規約文書への参照を登録して、両ホストから読めるようにします。 |
 
 ## ファイル構成
 
 ```text
 plugins/project-harness/
+├── .codex-plugin/plugin.json
 ├── .claude-plugin/
 │   └── plugin.json
 ├── README.md
@@ -200,38 +218,45 @@ plugins/project-harness/
 │   ├── init.md                     # /project-harness:init
 │   ├── define.md                   # /project-harness:define
 │   └── update.md                   # /project-harness:update
-├── hooks/
-│   └── hooks.json                  # SessionStart 鮮度検知フック
+├── adapters/
+│   ├── claude-code.json                  # Claude Code の SessionStart
+│   └── codex.json                        # Codex の SessionStart
 ├── references/
 │   ├── README.md                   # references/ の人間向けインデックス
 │   ├── CLAUDE.md                   # エージェント向け原則・ナビゲーション
 │   ├── structure-spec.md           # ハーネス構成仕様（SSOT）
 │   ├── authoring-spec.md           # 作成・検証の共通規則（SSOT）
 │   ├── sync-spec.md                # 同期仕様（SSOT）
+│   ├── project.md                  # 共通の操作手順
 │   ├── scripts/
+│   │   ├── harness.mjs
+│   │   ├── work.mjs
 │   │   ├── CLAUDE.md
 │   │   ├── hooks/
-│   │   │   └── freshness_check.sh  # 鮮度検知スクリプト
+│   │   │   ├── codex_freshness.sh  # Codex 用の通知の入口
+│   │   │   ├── freshness_check.sh  # 鮮度検知スクリプト
+│   │   │   └── read-state.mjs      # 通知用の同期基準と閾値の検査
 │   │   └── validate/
 │   │       └── validate_harness.sh # ハーネス健全性の検証スクリプト
 │   └── templates/                  # 対象プロジェクトへ配るドキュメント雛形 12 種
 │       └── CLAUDE.md
 └── skills/
+    ├── harness-project/            # 共通の入口
     ├── harness-init/
     │   ├── SKILL.md
     │   ├── README.md
     │   ├── references/             # procedures.md / agents.md
-    │   └── evals/                  # 動作分岐の期待挙動 13 ケース
+    │   └── evals/                  # 動作例と期待結果
     ├── harness-define/
     │   ├── SKILL.md
     │   ├── README.md
     │   ├── references/             # procedures.md / agents.md
-    │   └── evals/                  # 動作分岐の期待挙動 13 ケース
+    │   └── evals/                  # 動作例と期待結果
     └── harness-update/
         ├── SKILL.md
         ├── README.md
         ├── references/             # procedures.md / agents.md
-        └── evals/                  # 動作分岐の期待挙動 21 ケース
+        └── evals/                  # 動作例と期待結果
 ```
 
 ## カスタマイズ・拡張
@@ -242,7 +267,7 @@ plugins/project-harness/
 | 記載の原則（根拠種別）・秘匿情報の扱い・検証項目 | `references/authoring-spec.md`（SSOT） |
 | 同期の仕組み（state スキーマ・検出フロー・実装追随・フック挙動） | `references/sync-spec.md`（SSOT） |
 | 生成ドキュメントの雛形 | `references/templates/` 配下 |
-| 鮮度通知の閾値（プロジェクトごと） | 対象プロジェクトの `.claude/references/.sync-state.json` の `threshold_commits` |
+| 鮮度通知の閾値（プロジェクトごと） | 対象プロジェクトの `.agent/references/.sync-state.json` の `threshold_commits` |
 | フックの動作診断 | 環境変数 `PROJECT_HARNESS_DEBUG` を設定して起動すると、判定経路が stderr に出力されます |
 
 ## ライセンス

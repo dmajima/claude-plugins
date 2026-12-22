@@ -1,0 +1,14 @@
+{
+  "name": "project-harness",
+  "version": "3.1.22",
+  "description": "案件仕様の作成、鮮度の確認、コード変更の文書反映と進捗管理",
+  "license": "MIT",
+  "author": { "name": "dmajima" },
+  "hooks": "./adapters/codex.json",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Project Harness",
+    "shortDescription": "案件仕様の作成、鮮度の確認、コード変更の文書反映と進捗管理",
+    "defaultPrompt": ["このリポジトリの共有ハーネスを読み取り専用で確認してください。"]
+  }
+}

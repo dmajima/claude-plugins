@@ -35,7 +35,7 @@ skill-router を一時停止して
 
 ## 分岐の根拠
 
-`commands/router-toggle.md` と `references/scripts/hooks/route_prompt.sh` のトグル参照順位に基づく即時無効化機構。`route_prompt.sh` の base 解決順位と一致しており、Claude Code 再起動なしで反映される。
+`adapters/claude-commands/router-toggle.md` と `references/scripts/hooks/route_prompt.sh` のトグル参照順位に基づく即時無効化機構。`route_prompt.sh` の base 解決順位と一致しており、Claude Code 再起動なしで反映される。
 
 ## 関連ケース
 

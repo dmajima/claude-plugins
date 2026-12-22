@@ -35,7 +35,7 @@ Windows 環境で `<venv-base>/embeddings_cache/models/` のフルパス長が 1
 | `index.log` | `embedding cache_dir <primary> is too deep for Windows MAX_PATH (len=N > 100); falling back to <home>/AppData/Local/skill-router/models. Set config.embedding.cache_dir explicitly to override.` |
 | `<home>/AppData/Local/skill-router/models/` | fastembed の ONNX モデルファイル群が DL される |
 | `<base>/embeddings_cache/manifest.json` | 通常通り生成（vectors も同様）|
-| `index.json` | `stats.embedding.enabled=true`、`skills_vectorised>0` |
+| `index-<scope>.json` | `stats.embedding.enabled=true`、`skills_vectorised>0` |
 
 ## 分岐の根拠
 

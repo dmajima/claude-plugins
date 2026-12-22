@@ -24,6 +24,7 @@
 
 `convert_from_pptx.py:_resolve_images_dir`:
 ```python
+# 判定条件を示す擬似コード（実行しない）
 try:
     candidate.relative_to(base)
 except ValueError as exc:

@@ -3,10 +3,11 @@
 `deep-test` プラグインのテストライフサイクル全体（設計 → 設計レビュー → 実行 → 結果レビュー → 報告 → 再テスト）を制御するオーケストレータ。
 モード判定・target-slug 解決・フェーズ委譲・ゲート判定・実績記録（専用スクリプト経由）を担当し、テストの実務はフェーズスキル・実行スキルへ委譲する。
 
+Claude Code では `/deep-test:orchestrator-test`、Codex では `$deep-test:orchestrator-test` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下、およびプラグイン共通の `references/` です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -19,7 +20,7 @@
 | 責務 | 内容 |
 |------|------|
 | モード判定 | フル / 再テスト（full・ng-only・ids）/ 部分（design-only・run-only・report-only）/ resume / 非対話 |
-| target-slug 解決 | `.claude/.local/plugins/deep-test/{target-slug}/` の選択・初期化 |
+| target-slug 解決 | `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/` の選択・初期化 |
 | フェーズ委譲 | test-setup / test-design / test-review / test-run-*（6 種）/ test-report の Skill 起動 |
 | ゲート判定 | 設計レビュー / 承認済みケース / 人間承認 / MCP の 4 ゲート |
 | 実績記録 | 実行スキルの中間結果を `results_manager.py` で test-results.yaml へ一元記録 |
@@ -54,10 +55,10 @@ resume（再起動後の中断再開）
 | 再テスト | `retest full` / `retest ng-only` / `retest ids=TC-...` | 対象抽出（select）→ ゲート → 実行 → 結果レビュー → 報告（実績はマージ） |
 | 部分 | `design-only` / `run-only levels=...` / `report-only` | 該当フェーズのみ |
 | 再開 | `resume` | 中断 run（in_progress / interrupted）の未実行ケースから継続（run_id を引き継ぐ） |
-| 非対話 | `--non-interactive` 併用 | 確認をスキップし既定値で進行（承認ゲートスキップ・報告 Markdown 等） |
+| 非対話 | `--non-interactive` 併用 | 報告は Markdown が既定。実行許可を確認できなければ停止 |
 
 - ng-only は「NG だったケースの修正確認」専用で、回帰テストの代替ではありません（副作用検出には full を推奨）
-- Playwright MCP が未ロードの場合は状態を保存して停止し、Claude Code 再起動後に `resume` で継続します
+- Playwright MCP が未ロードの場合は状態を保存して停止し、利用中のホストで接続を確認した後に `resume` で継続します
 
 ## 実績 YAML とスクリプト
 
@@ -79,18 +80,25 @@ results_manager.py の依存は PyYAML のみです。venv はセッション作
 `references/scripts/setup/setup_venv.sh`（プラグインルート直下。requirements はプラグイン単位で一元管理）で構築します。
 
 ```bash
-# プラグインルート（plugins/deep-test/）からの相対パスで例示
-bash references/scripts/setup/setup_venv.sh ".claude/.local/work/{session}/workspace"
-".claude/.local/work/{session}/workspace/.venv/Scripts/python.exe" \
-  skills/orchestrator-test/references/scripts/results/results_manager.py summary \
-  --base ".claude/.local/plugins/deep-test" --target "my-app"
+# TASK は .agent/.local/work/<ID> の絶対パス、PACKAGE は deep-test の導入先
+# WORK は同じ TASK の workspace または workspace/deep-test/workspace の絶対パス
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+bash "$PACKAGE/references/scripts/setup/setup_venv.sh" -WorkDir "$WORK" -RequirementsPath "$PACKAGE/references/scripts/setup/requirements.txt" || exit 1
+```
+
+所有と依存を検証してから集計します。`PY` に Windows なら `$WORK/.venv/Scripts/python.exe`、Unix なら `$WORK/.venv/bin/python` を設定します。
+
+```bash
+"$PY" "$PACKAGE/skills/orchestrator-test/references/scripts/results/results_manager.py" summary --base "$TASK/workspace/deep-test" --target "my-app"
 ```
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 skills/orchestrator-test/
-├── SKILL.md                        # スキル定義（Claude が読み込むエントリポイント）
+├── SKILL.md                        # スキル定義（担当エージェントが読み込むエントリポイント）
 ├── README.md                       # 本ファイル（人間向け）
 ├── references/
 │   ├── flow.md                     # フェーズ遷移・状態遷移図・ゲート判定手順・遡行ループ
@@ -99,9 +107,7 @@ skills/orchestrator-test/
 │   └── scripts/
 │       └── results/
 │           └── results_manager.py  # 実績 YAML 操作スクリプト（唯一の書き込み経路）
-└── evals/                          # 動作分岐の検証ケース集
-    ├── README.md
-    └── case-01 〜 case-30（30 ケース）
+└── evals/                          # 動作例と期待結果
 ```
 
 > テストレベル定義・YAML スキーマ・再テスト規約・ゲート定義などの規範はプラグイン共通の `references/`（プラグインルート直下）にあり、全スキルで共有しています。

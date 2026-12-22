@@ -51,45 +51,24 @@ PR ホスティングサービスの **Markdown レンダラ** は特定の文�
 | **件数表記の `#` （ハッシュ記号）** | 「No.123」「123 件」「件数: 123」のように **そもそも `#` を使わない** 表現を優先。`\#` エスケープは可だが、表記の意図がぶれる |
 | **コードシンボル中の `@` `!` `#`**（例: `@param`, `cls!member`, C#マクロ）| インラインコード（`` ` `` 囲み）またはコードフェンスで囲む |
 
-### 5.5.3 実装パターン: 自動リンク変換と保護プレースホルダ
+### 5.5.3 自動リンク変換と明示リンクの保護
 
 サニタイズスクリプトで自動エスケープする場合、**意図的な Markdown リンク `[...](...)` 内のテキストは保護** する必要がある（リンクテキスト内の `#` をエスケープすると Markdown が壊れる）。
 
-```bash
-# 1. Markdown リンク `[xxx](yyy)` を一時プレースホルダに退避
-# 2. 残りの本文で予約文字をエスケープ
-# 3. プレースホルダを復元
+伏字化した本文を [予約文字の変換](scripts/comments/escape-references.mjs) に標準入力で渡す。単純な Markdown リンク、インラインコード、フェンス内の文字は保持する。
 
-SAFE=$(printf '%s' "$RAW" | python3 -c '
-import sys, re
-text = sys.stdin.read()
-# Markdown リンクを退避
-links = []
-def stash(m):
-    links.append(m.group(0))
-    return f"\x00LINK{len(links)-1}\x00"
-text = re.sub(r"\[[^\]]+\]\([^)]+\)", stash, text)
-# 予約文字をエスケープ
-# lookbehind の文字クラス [\\\w] は「リテラル \ またはワード文字」（raw string 内の \\ = 正規表現のリテラル \）
-text = re.sub(r"(?<![\\\w])#(\d+)", r"\\#\1", text)        # #<数字>
-text = re.sub(r"(?<![\\\w])@([A-Za-z0-9_./-]+)", r"\\@\1", text)  # @<word>
-text = re.sub(r"(?<![\\\w])!(\d+)", r"\\!\1", text)        # !<数字>（Azure）
-# プレースホルダを復元
-def restore(m):
-    return links[int(m.group(1))]
-text = re.sub(r"\x00LINK(\d+)\x00", restore, text)
-sys.stdout.write(text)
-')
+```bash
+SAFE=$(printf '%s' "$SAFE" | node "$PACKAGE_DIR/references/scripts/comments/escape-references.mjs") || exit 1
 ```
 
-`python3` が利用不可な環境では、サニタイズスクリプト作成者が **手動で `\#` / `\@` / `\!` をヒアドキュメント内に記述** する。
+Node.js を使えないときは `\#`、`\@`、`\!` を手動で補い、変換結果を照合する。
 
 ### 5.5.4 既知の例外と制限
 
 - **コードフェンス内（`` ` `` または ` ``` ` で囲まれた範囲）**: Azure / GitHub ともに自動リンク変換を **行わない**。コードブロック内の `#123` はそのままで OK
 - **URL の一部としての `#` / `@`**: URL 内のフラグメント (`#section`) や `user@host` 形式はリンク変換されない
 - **メールアドレス**: `user@example.com` 形式は自動リンク化されるが、これは多くの場合意図通り
-- **Markdown リンクテキスト内の `]`**: セクション 5.5.3 の python3 stash 正規表現 `r"\[[^\]]+\]\([^)]+\)"` は、リンクテキストに `]` を含むケース（例: `[fix [issue]](url)` のような入れ子）では stash されず予約文字エスケープが誤適用される可能性がある。**入れ子の角括弧を含むリンクテキストは避ける**こと
+- **Markdown リンクテキスト内の `]`**。`[fix [issue]](url)` のような入れ子は単純なリンクとして識別できないため、角括弧を重ねず、出力を確認する。
 - **URL 内の閉じ括弧 `)`**: 同様に `[text](https://example.com/foo(bar))` のような URL に `)` を含むケースでは早期終了する。**URL 内に閉じ括弧を含む場合は事前にエスケープ**するか、URL を別の形式（リファレンス形式リンク等）に変更する
 - 完全に堅牢な実装は CommonMark / GFM の本格パーサ（Python の `markdown-it-py` 等）が必要だが、本サンプルは **9 割以上のケースをカバー** する実用的な近似実装
 
@@ -100,22 +79,22 @@ sys.stdout.write(text)
 1. 機密文字列の伏字化（セクション 4）
 2. 予約文字のエスケープ（本セクション）
 3. 投稿前チェックリスト（セクション 5.6）の通過確認
-4. 最終的に `jq --rawfile` で JSON に組み込み API 投稿
+4. 承認された投稿だけを connector に委譲し、構造化引数または JSON エンコーダーで渡す（jq では `--rawfile` 等）
 
 ### 5.5.6 OK / NG 例
 
 | 区分 | 例 |
 |------|------|
-| ❌ NG（自動リンクに化ける） | `#123 と #456 を確認しました` → Work Item #123 / #456 へのリンクに変換される |
-| ✅ OK（エスケープ済み） | `\#123 と \#456 を確認しました` → 文字列としてそのまま表示 |
-| ✅ OK（明示リンク化） | `[Work Item \#123](https://.../workItem/123) と [Work Item \#456](https://.../workItem/456) を確認しました` |
-| ❌ NG（メンション化） | `@taro さんに確認依頼` → `@taro` へのメンション通知 |
-| ✅ OK | `\@taro さんに確認依頼` または `担当者: taro さんに確認依頼` |
-| ❌ NG（行番号と称した数字が Work Item にリンク） | `OrderService.cs の #123 行目` |
-| ✅ OK | `OrderService.cs の 123 行目` または `` `OrderService.cs:123` `` |
-| ✅ OK（コードフェンス内は変換されない） | <code>``` <br>// 変更箇所: OrderService.cs#L123 <br>``` </code> |
-| ❌ NG（コミット SHA がリンクに） | `修正コミット a3c4d5e を参照` |
-| ✅ OK | `` 修正コミット `a3c4d5e` を参照 `` |
+| NG（自動リンクに化ける） | `#123 と #456 を確認しました` → Work Item #123 / #456 へのリンクに変換される |
+| OK（エスケープ済み） | `\#123 と \#456 を確認しました` → 文字列としてそのまま表示 |
+| OK（明示リンク化） | `[Work Item \#123](https://.../workItem/123) と [Work Item \#456](https://.../workItem/456) を確認しました` |
+| NG（メンション化） | `@taro さんに確認依頼` → `@taro` へのメンション通知 |
+| OK | `\@taro さんに確認依頼` または `担当者: taro さんに確認依頼` |
+| NG（行番号と称した数字が Work Item にリンク） | `OrderService.cs の #123 行目` |
+| OK | `OrderService.cs の 123 行目` または `` `OrderService.cs:123` `` |
+| OK（コードフェンス内は変換されない） | <code>``` <br>// 変更箇所: OrderService.cs#L123 <br>``` </code> |
+| NG（コミット SHA がリンクに） | `修正コミット a3c4d5e を参照` |
+| OK | `` 修正コミット `a3c4d5e` を参照 `` |
 
 ### 5.5.7 HTML ブロック（`<details>` 内）における特殊文字の取り扱い
 
@@ -141,17 +120,17 @@ sys.stdout.write(text)
 
 ## 5.6 投稿前チェックリスト（必須）
 
-PR / Issue / Work Item にコメント・スレッドを投稿する **直前** に、以下を全項目通過することを確認する。1 つでも未通過なら投稿を中止し、本文を修正してから再投稿する。
+PR / Issue / Work Item にコメント・スレッドを投稿する **直前** に、以下を全項目通過することを確認する。1 つでも未通過なら投稿を中止し、本文を修正して再検証する。修正した内容と対象の承認を照合するまでは送信しない。
 
 ### 5.6.0 チェックリストの実行タイミング（必須）
 
 本チェックリストは以下のタイミングで **各コメントごとに** 実行する:
 
 1. コメント本文の生成完了後
-2. jq での JSON body 構築前
-3. curl での API 投稿前
+2. 構造化引数または JSON body の構築前
+3. connector による投稿前
 
-3 段階のうち、**段階 2（jq での JSON body 構築前）を必須** とする。段階 1・3 は追加確認として実施を推奨する。
+3 段階のうち、**段階 2（構造化引数または JSON body の構築前）を必須** とする。段階 1・3 は追加確認として実施を推奨する。
 
 ### 5.6.0.1 呼び出し元スキルでの参照義務
 
@@ -167,7 +146,7 @@ PR / Issue / Work Item にコメント・スレッドを投稿する **直前** 
 [ ] (S5) 本文中の意図しない `@<英数字>` が `\@` でエスケープされている、または明示リンク化されている
 [ ] (S6) Azure DevOps 投稿時、本文中の意図しない `!<数字>` が `\!` でエスケープされている
 [ ] (S7) GitHub 投稿時、コミット SHA を裸書きせず `` ` `` 囲みまたは明示リンク化されている
-[ ] (S8) 意図的に Work Item / Issue / PR へリンクする箇所はすべて明示 Markdown リンク `[表示](URL)` 形式
+[ ] (S8) 意図的に Work Item / Issue / PR へリンクする箇所はすべて明示 Markdown リンク `[表示](https://example.invalid/review)` 形式
 [ ] (S9) コードフェンス外で `#`/`@`/`!` を含む識別子を引用する場合はインラインコード `` ` `` で囲んでいる
 ```
 
@@ -196,13 +175,7 @@ PR / Issue / Work Item にコメント・スレッドを投稿する **直前** 
 `comment-posting.md` の Step 7 実装側で、以下のような簡易チェックを追加すると安全性が高まる:
 
 ```bash
-# 本文 SAFE が確定した時点で、以下のいずれかにマッチしないことを確認
-violation=0
-echo "$SAFE" | grep -nE '(^|[^\\\\\w])#[0-9]+([^a-zA-Z0-9_]|$)'        && violation=$((violation+1))
-echo "$SAFE" | grep -nE '(^|[^\\\\\w])@[A-Za-z0-9_./-]+'                 && violation=$((violation+1))
-echo "$SAFE" | grep -nEi '<img\b'                                         && violation=$((violation+1))
-echo "$SAFE" | grep -nEi '\[[^]]+\]\((javascript|data|vbscript|file):'    && violation=$((violation+1))
-[ "$violation" -gt 0 ] && { echo "ERROR: サニタイズチェック未通過。投稿を中止します。"; exit 1; }
+printf '%s' "$SAFE" | node "$PACKAGE_DIR/references/scripts/comments/escape-references.mjs" --check || exit 1
 ```
 
-> 上記は **コードフェンス外** のパターン違反を検出する簡易ガード。コードフェンス内の文字列は許容したい場合、別途プレースホルダ退避が必要。
+> 上記はフェンス外の未処理の予約文字と、本文全体の外部画像や危険なリンクを検出する簡易検査。結果は投稿前に目視でも確認する。

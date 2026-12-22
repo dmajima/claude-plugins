@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `target-slug=orderapp-web 対象説明=./ spec=docs/requirements/spec.md base=<base>` |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
 | 前提 | `docs/requirements/spec.md` に要件 ID・主要ルート / ルールを含む仕様書が存在 / リポジトリソースは full で取得可 / `diff=` 指定なし |
 
 ## 分岐の根拠
 
-SKILL.md「前提」の引数表（`spec=` は仕様書パス）・「実行フロー」3〜4・「検証」（`spec=` 未指定時に spec_divergence を出力しない、の適用）、references/procedures.md 4.12 章（仕様乖離検出・`spec=` 指定時のみ・突合で確証が持てない事項は open_questions へ）・6.1 章（`meta.spec_provided` の反映）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` 13 章（spec_divergence[] の spec_ref / code_ref / finding / confidence・未指定時は非出力）・3 章（`meta.spec_provided`）、同 `agents.md` 4.3 章（共通注入事項）。
+SKILL.md「前提」の引数表（`spec=` は仕様書パス）・「実行フロー」3〜4・「検証」（`spec=` 未指定時に spec_divergence を出力しない、の適用）、references/procedures.md 4.12 章（仕様乖離検出・`spec=` 指定時のみ・突合で確証が持てない事項は open_questions へ）・6.1 章（`meta.spec_provided` の反映）、`${PACKAGE_DIR}/references/yaml-schema-analysis.md` 13 章（spec_divergence[] の spec_ref / code_ref / finding / confidence・未指定時は非出力）・3 章（`meta.spec_provided`）、同 `agents.md` 4.3 章（共通注入事項）。
 
 ## 期待動作
 

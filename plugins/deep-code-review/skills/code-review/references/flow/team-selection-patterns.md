@@ -1,7 +1,7 @@
-# Agent Teams 選定: パターン定義（セクション 2 / セクション 5）
+# チームレビューの選定: パターン定義（セクション 2 / セクション 5）
 
 > **索引（親）**: [team-selection.md](team-selection.md)
-> 本ファイルは `code-review` の Agent Teams 選定パターンの詳細サブファイル。
+> 本ファイルは `code-review` の チームレビューの選定パターンの詳細サブファイル。
 > **セクション 2（パターン定義・パターン1〜5）** と **セクション 5（パターン早見表）** を収録する。
 > 選定フロー図・排他/コスト前提（セクション 0）・共通運用ルール（セクション 3）・
 > フォールバック条件（セクション 4）・将来拡張（セクション 6）は
@@ -11,11 +11,13 @@
 
 ## 2. パターン定義
 
+チーム方式・個別委譲とも Step 3 の必須担当と該当する設計・DB・UI の担当を含める。チーム方式では表のリード・メンバー以外の該当役割を前段に補い、同じ役割は 1 回だけ起動する。全パターンで test-runner の結果または未実施理由を取得する。
+
 ### パターン1: quality-assurance（標準的な品質総合レビュー）
 
 | 項目 | 内容 |
 |------|------|
-| ベース | **既存チーム**（`~/.claude/rules/claude/agent-teams.md` で定義済み） |
+| ベース | **既存チーム**（利用中のホストで定義済みの場合） |
 | リード | `architect` |
 | メンバー | `implementation-engineer` / `test-engineer` / `security-engineer` |
 | 人数 | 4 名 |
@@ -36,7 +38,7 @@
 
 対象差分: {{差分要約}}
 プロジェクト規約サマリ: {{project-rules-summary}}
-検出言語・FW と適用観点プロファイル: {{language-profiles（Step 2 の検出結果。各メンバーは該当プロファイル（${CLAUDE_PLUGIN_ROOT}/references/languages/ 等）を Read して評価に使用する）}}
+検出言語・FW と適用観点プロファイル: {{language-profiles（Step 2 の検出結果。各メンバーは該当プロファイル（${PACKAGE_DIR}/references/languages/ 等）を読み取って評価に使用する）}}
 仕様書サマリ: {{spec-summary または「未指定」}}
 前段サブエージェントの結果: {{linter / performance / dependency / runner の中間レポート}}
 
@@ -50,13 +52,13 @@
 
 | 項目 | 内容 |
 |------|------|
-| ベース | **既存チーム**（agent-teams.md 定義済み） |
+| ベース | 同梱の役割定義（ホストに登録がない場合も同じ役割と制約を指定） |
 | リード | `security-engineer` |
 | メンバー | `implementation-engineer` / `legal-advisor` / `infrastructure-engineer` |
 | 人数 | 4 名 |
 | 起動条件 | 認証/認可変更、決済処理、個人情報取り扱い、外部公開 API、OSS ライセンス追加・破壊的変更 |
 | 議論ラウンド | 最低 3 回（攻撃シナリオの相互検証含む） |
-| 前段サブエージェント | `dependency-safety`（脆弱性スキャン）/ `linter-static-analysis` / `dba`（DB絡む場合） |
+| 前段サブエージェント | `dependency-safety` / `linter-static-analysis` / `performance-reviewer` / `test-engineer` / `test-runner` / `dba`（DB 変更時） |
 | 想定コスト | 約 4〜6 倍（議論ラウンド込み） |
 
 #### スポーンプロンプトの骨子
@@ -71,8 +73,8 @@
 
 対象差分: {{差分要約}}
 変更内容のセキュリティ的特徴: {{認証変更/決済処理/PII等の分類}}
-検出言語・FW と適用観点プロファイル: {{language-profiles（Step 2 の検出結果。各メンバーは該当プロファイルのセキュリティ観点を Read して評価に使用する）}}
-前段スキャン結果: {{dependency-safety の脆弱性スキャン結果}}
+検出言語・FW と適用観点プロファイル: {{language-profiles（Step 2 の検出結果。各メンバーは該当プロファイルのセキュリティ観点を読み取って評価に使用する）}}
+前段報告: {{依存・静的解析・性能・テスト品質・単体テスト結果と未実施理由・該当時のDB所見}}
 
 攻撃シナリオの相互検証を含む最低3回の議論ラウンドを経て、
 脅威一覧と対策方針を優先度付き（Critical/High/Medium/Low）でレポートにまとめてください。
@@ -84,13 +86,13 @@
 
 | 項目 | 内容 |
 |------|------|
-| ベース | **既存チーム**（agent-teams.md 定義済み） |
+| ベース | 同梱の役割定義（ホストに登録がない場合も同じ役割と制約を指定） |
 | リード | `architect` |
 | メンバー | `implementation-engineer` / `security-engineer` / `project-leader` |
 | 人数 | 4 名 |
 | 起動条件 | 大規模リファクタリング、コンポーネント境界変更、DI/状態管理刷新、技術スタック変更、依存方向の変更 |
 | 議論ラウンド | 最低 3 回 |
-| 前段サブエージェント | `linter-static-analysis` / `performance-reviewer` / `test-runner` |
+| 前段サブエージェント | `linter-static-analysis` / `performance-reviewer` / `dependency-safety` / `test-engineer` / `test-runner` |
 | 想定コスト | 約 4〜6 倍（議論ラウンド込み） |
 
 #### スポーンプロンプトの骨子
@@ -106,7 +108,7 @@
 対象差分: {{差分要約}}
 既存アーキテクチャ概要: {{architecture-summary}}
 プロジェクト規約サマリ: {{project-rules-summary}}
-検出言語・FW と適用観点プロファイル: {{language-profiles（Step 2 の検出結果。各メンバーは該当プロファイル（${CLAUDE_PLUGIN_ROOT}/references/languages/ 等）を Read して評価に使用する）}}
+検出言語・FW と適用観点プロファイル: {{language-profiles（Step 2 の検出結果。各メンバーは該当プロファイル（${PACKAGE_DIR}/references/languages/ 等）を読み取って評価に使用する）}}
 
 最低3回の議論ラウンドを経て、合意形成された設計方針をレポートにまとめてください。
 合意に至らない項目はトレードオフとして明記し、確認先（ユーザー/PdM/顧客）を提示してください。
@@ -124,7 +126,7 @@
 | 人数 | 4 名 |
 | 起動条件 | DB スキーマ変更、マイグレーション、ストアドプロシージャ変更、大量データクエリ追加、トランザクション境界変更 |
 | 議論ラウンド | 最低 3 回 |
-| 前段サブエージェント | **`dba`（重点）** / `performance-reviewer` / `linter-static-analysis` / `test-runner` |
+| 前段サブエージェント | **`dba`（重点）** / `performance-reviewer` / `linter-static-analysis` / `dependency-safety` / `test-runner` |
 | 想定コスト | 約 4〜6 倍（チーム・議論ラウンド込み）+ 前段サブエージェント |
 
 #### 前段サブエージェントの強化
@@ -150,7 +152,7 @@
 | 人数 | 4 名 |
 | 起動条件 | 大規模UI変更、Vue.js コンポーネント設計刷新、Liquid/DotLiquid テンプレート再構築、アクセシビリティ要件強化、フロントエンドビルド設定変更 |
 | 議論ラウンド | 最低 3 回 |
-| 前段サブエージェント | **`web-designer`（重点）** / `linter-static-analysis` / `test-runner` |
+| 前段サブエージェント | **`web-designer`（重点）** / `linter-static-analysis` / `performance-reviewer` / `dependency-safety` / `test-runner` |
 | 想定コスト | 約 4〜6 倍（チーム・議論ラウンド込み）+ 前段サブエージェント |
 
 #### 前段サブエージェントの強化
@@ -172,10 +174,10 @@
 | 適用シーン | パターン | リード | メンバー | 前段サブエージェント |
 |-----------|---------|-------|---------|------|
 | 標準的な大規模レビュー | quality-assurance | arch | impl + test + sec | linter / perf / dep / runner |
-| 認証/決済/PII/外部API/OSS追加 | security-compliance | sec | impl + legal + infra | dep / linter / dba（DB絡む場合） |
-| 大規模設計変更・技術選定 | system-design | arch | impl + sec + pl | linter / perf / runner |
-| DB変更主体 | data-quality-extended | arch | impl + test + sec | **dba（重点）** + linter / perf / runner |
-| FE変更主体 | frontend-quality-extended | arch | impl + test + sec | **web-designer（重点）** + linter / runner |
+| 認証/決済/PII/外部API/OSS追加 | security-compliance | sec | impl + legal + infra | dep / linter / perf / test / runner / dba（DB 変更時） |
+| 大規模設計変更・技術選定 | system-design | arch | impl + sec + pl | linter / perf / dep / test / runner |
+| DB変更主体 | data-quality-extended | arch | impl + test + sec | **dba（重点）** + linter / perf / dep / runner |
+| FE変更主体 | frontend-quality-extended | arch | impl + test + sec | **web-designer（重点）** + linter / perf / dep / runner |
 
 
 ---

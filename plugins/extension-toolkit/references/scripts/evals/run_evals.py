@@ -80,6 +80,7 @@ import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -174,7 +175,7 @@ def collect_case_files(target: pathlib.Path) -> list[pathlib.Path]:
         if is_excluded(path, target):
             continue
         # evals/ 配下のみを対象（templates/ 配下は除外）
-        if "templates" in path.parts:
+        if "evals" not in path.parts or "templates" in path.parts:
             continue
         cases.append(path)
     return sorted(cases)
@@ -289,8 +290,13 @@ def execute_case(
     # pwsh が必要な場合は eval-guide.md / case-template.md のフォールバック節を参照。
     # command 文字列は shell スクリプトとして bash -c に渡す。
     try:
+        # Resolving the executable first prevents CreateProcess preferring
+        # System32's WSL launcher to Git Bash on the caller's PATH.
+        bash = shutil.which("bash")
+        if not bash:
+            raise FileNotFoundError("bash")
         proc = subprocess.run(
-            ["bash", "-c", command],
+            [bash, "--noprofile", "--norc", "-c", command],
             cwd=str(run_cwd),
             env=run_env,
             capture_output=True,

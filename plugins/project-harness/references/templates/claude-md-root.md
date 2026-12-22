@@ -20,7 +20,7 @@
 | リント | `{lint-command}` |
 | ローカル起動 | `{run-command}` |
 
-詳細な環境情報・検証手順は [.claude/references/environments/](references/environments/CLAUDE.md) を参照。
+詳細な環境情報・検証手順は [.agent/references/environments/](references/environments/README.md) を参照。
 
 ## リポジトリ構成（概要）
 
@@ -30,8 +30,8 @@
 
 ## ドキュメントハーネス
 
-仕様・設計・規約などの詳細情報は `.claude/references/` 配下に整理されている。
-**実装・修正・調査の前に [references/CLAUDE.md](references/CLAUDE.md) で該当ドキュメントを確認すること。**
+仕様・設計・規約などの詳細情報は `.agent/references/` 配下に整理されている。
+**実装・修正・調査の前に [references/README.md](references/README.md) で該当ドキュメントを確認すること。**
 
 | 知りたいこと | 参照先 |
 |-------------|-------|

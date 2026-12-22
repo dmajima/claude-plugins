@@ -28,21 +28,21 @@ export HF_HUB_OFFLINE=1
 
 | Phase | 動作 |
 |-------|------|
-| 0 | venv 未構築の場合、SessionStart の `ensure` が `construct()` を実行し、`pip install` がネットワーク到達不可で失敗する。`<venv-base>/venv-construct.log` に記録され、`<venv-base>/.venv-construct-failed` の `count` が加算される。以降 `python-bin` はシステム Python を返すため `fastembed` は import できない |
+| 0 | venv 未構築の場合、SessionStart の `ensure` が `construct()` を実行し、`pip install` がネットワーク到達不可で失敗する。`<venv-base>/venv-construct.log` に記録され、`<venv-base>/.venv-construct-failed` の `count` が加算される。以降 `python-bin` は軽量 venv を返すため `fastembed` は import できない |
 | 1 | `build_index.build` 内で `embedding_enrich.ensure_skill_vectors` を呼ぶ |
 | 2 | `embedding_client.get_model` が `fastembed.TextEmbedding` を構築試行 |
 | 3 | モデル DL 失敗 → 例外発生 |
 | 4 | `get_model` の except 節で `None` 返却 |
 | 5 | `ensure_skill_vectors` が `({}, None)` を返却 |
 | 6 | `build_index.build` の except で WARNING ログを `index.log` に記録（`heuristic-only` に縮退）|
-| 7 | `stats.embedding.enabled=false`、`skills_vectorised=0` で `index.json` 書き出し |
+| 7 | `stats.embedding.enabled=false`、`skills_vectorised=0` で `index-<scope>.json` 書き出し |
 | 8 | UserPromptSubmit でも `matrix is None` で `boost_rows` をスキップ |
 
 ## 期待出力
 
 | 出力 | 内容 |
 |-----|------|
-| `index.json` | `stats.embedding.enabled=false`、`stats.embedding.skills_vectorised=0` |
+| `index-<scope>.json` | `stats.embedding.enabled=false`、`stats.embedding.skills_vectorised=0` |
 | `index.log` | `indexed skills=... embedding=off` 等の WARNING |
 | `error.log` | （任意）`traceback.format_exc` を `mask_secrets` 経由で記録 |
 | 副作用 | プロセス継続、例外伝播なし。`vectors.npz` / `manifest.json` 未生成 |

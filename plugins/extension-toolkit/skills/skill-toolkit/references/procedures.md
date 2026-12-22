@@ -27,21 +27,21 @@
 | 主なトリガーフレーズ | 必須（3 つ以上） | `「コード整形して」` | 引数 or 対話 |
 | 配置先 | 必須 | スタンドアロン or 既存プラグイン名 | 引数 or 対話 |
 | Python 利用 | 任意 | true / false | 引数 or デフォルト false |
-| 外部依存スキル | 任意 | example-skills 等 | 引数 or デフォルトなし |
+| 参考にする外部スキル | 任意 | `example-skills` 等 | 指定時だけ [参照条件](external-dependencies.md) を確認。既定では同梱テンプレートを使用 |
 | 動作分岐の有無 | 任意 | true / false | 引数 or デフォルト true |
 
 ### 2. 配置先決定
 
 | 配置先 | 配置パス |
 |-------|---------|
-| スタンドアロン（ユーザのスキル領域） | `<repo>/.claude/skills/{skill-name}/` または `~/.claude/skills/{skill-name}/` |
+| スタンドアロン（ユーザのスキル領域） | `<repo>/<Claude設定名>/skills/{skill-name}/` または `<Claude設定>/skills/{skill-name}/` |
 | 既存プラグイン内 | `plugins/{plugin-name}/skills/{skill-name}/` |
 
 既存プラグインに配置する場合、外形が未存在なら `plugin-toolkit` を先に呼ぶようユーザに案内する。
 
 ### 3. テンプレートコピー
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/skill/` を配置先にコピーする。コピー対象:
+`${PLUGIN_DIR}/references/templates/skill/` を配置先にコピーする。コピー対象:
 
 ```text
 SKILL.md
@@ -54,7 +54,7 @@ evals/case-template.md       ← 動作分岐ありの時のみ
 
 スキル固有の実行スクリプトが必要な場合は `references/scripts/{業務単位}/` に配置する（ADR-025）。スキル直下に `scripts/` ディレクトリを作成してはならない。
 
-**venv 構築・撤去スクリプト・依存リスト（requirements.txt）はスキル内に置かない**（ADR-024）。プラグイン直下 `${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/` に集約され、新規依存はその `requirements.txt` に追加する。
+**venv 構築・撤去スクリプト・依存リスト（requirements.txt）はスキル内に置かない**（ADR-024）。プラグイン直下 `${PLUGIN_DIR}/references/scripts/setup/` に集約され、新規依存はその `requirements.txt` に追加する。
 
 ### 4. プレースホルダ置換
 
@@ -111,7 +111,7 @@ evals/case-template.md       ← 動作分岐ありの時のみ
 
 ### 4. 既存ファイル編集時の注意
 
-- エンコーディング・改行コード維持（`~/.claude/rules/common/file-encoding.md`）
+- エンコーディング・改行コード維持（`<利用者規約>/common/file-encoding.md`）
 - 既存 frontmatter の `name` を変えない（変える場合はディレクトリ名と同期）
 - 既存の `references/` 構造を尊重し、勝手に再構成しない
 
@@ -128,6 +128,6 @@ evals/case-template.md       ← 動作分岐ありの時のみ
 | 失敗 | リカバリ |
 |-----|---------|
 | プレースホルダ置換漏れ | `{` 残存を Grep し再置換 |
-| パスポータビリティ NG 検出 | 該当箇所を `${CLAUDE_SKILL_DIR}` 等に置換 |
+| パスポータビリティ NG 検出 | 該当箇所を `${SKILL_DIR}` 等に置換 |
 | 200 行超過 | `references/{topic}.md` に分離 |
 | 必須セクション欠落 | テンプレートと比較し追加 |

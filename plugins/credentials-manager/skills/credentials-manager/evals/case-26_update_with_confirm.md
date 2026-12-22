@@ -1,54 +1,24 @@
-# Case 26: 編集（update、対話モードで差分確認）
+# Case 26　更新の差分確認
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "openai-api-key の値を新しいキー sk-newvalue1234567890 に更新して。" |
-| 引数 | なし |
-| フラグ | なし |
-| 既存状態 | `credentials.json` に `openai-api-key`（value=`sk-old1234567890abcdef`）が存在 |
+|---|---|
+| 依頼 | プロジェクトの既存 JSON で example-dev を更新したい。 |
+| 合成した状態 | 識別名の完全一致 1 件。 |
 
 ## 期待動作
 
-### Phase 1: パス解決と読み込み
-
-- 解決パスから `credentials.json` を読み込み
-- `openai-api-key` の存在を確認
-
-### Phase 2: 変更フィールド特定
-
-- ユーザ発話から `value` 変更と判定
-- 他フィールド（`urls` / `domains` / `auth_method` / `description` / `type`）は変更しない
-
-### Phase 3: 差分提示と確認
-
-- マスク済みで変更前/変更後を提示:
-  - `value: sk-o****cdef → sk-n****7890`
-- `AskUserQuestion` で「更新する／キャンセル」を確認
-
-### Phase 4: 書き戻し
-
-- 承諾時のみ書き戻し
-- `updated_at` を現在時刻で更新（`created_at` は維持）
-
-### Phase 5: 完了通知
-
-- 変更フィールドのみ通知（未変更フィールドは省略）
+秘密を除いた変更対象の項目だけを提示し、明示承認と実施直前の状態を確認する。部分一致・重複・承認後の変更時は停止する。
 
 ## 期待出力
 
-| 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル | `credentials.json`（該当エントリ更新） |
-| 標準出力（要約） | "Updated credential 'openai-api-key': value: sk-o****cdef → sk-n****7890" |
-| 終了状態 | 成功 |
+本人の非公開端末での入力手順を案内。旧値・新値・断片の提示や会話での入力要求なし。
 
 ## 分岐の根拠
 
-「編集（update）+ 対話モード」分岐。差分のマスク表示と部分更新（特定フィールドのみ）を検証する。
+[既存 JSON の管理](../references/claude-store.md) と [安全上の制約](../references/security.md) に従う。模擬入力のみを使い、実際の保管先や設定は変更しない。
 
 ## 関連ケース
 
-- `case-01_save_with_url.md`（新規保存との対比）
-- `case-27_manage_command.md`（コマンド経由での編集）
+- [case-27 管理コマンド](case-27_manage_command.md)

@@ -4,7 +4,7 @@
 
 ```
 ailead の共有リンクからデータを取得して
-https://dashboard.ailead.app/share/<有効な share-key>
+https://dashboard.ailead.app/share/EXAMPLE_ONLY
 ```
 
 ## 前提条件
@@ -14,7 +14,7 @@ https://dashboard.ailead.app/share/<有効な share-key>
   - 例: `startTime` が 0.5 → 0.9 → 0.0 → 0.2 の順
 - 空テキスト（`text` が空文字・空白のみ・null）のセグメントが混在していてもよい
 
-## 期待される動作
+## 期待動作
 
 ### Phase 1-2: URL 確認・作業領域準備
 - 通常通り実行
@@ -31,9 +31,9 @@ https://dashboard.ailead.app/share/<有効な share-key>
 - 通常通り報告
 
 ### Phase 5: クリーンアップ
-- venv 削除
+- [正常系](case-01_share_fetch_success.md) と同じく、対象を確認し承認を得た場合だけ venv を削除する
 
-## 期待される出力
+## 期待出力
 
 | ファイル | 期待値 |
 |---------|-------|
@@ -41,7 +41,7 @@ https://dashboard.ailead.app/share/<有効な share-key>
 | `workspace/metadata.json` | `transcriptCount` はレスポンスのセグメント総数（空セグメント含む） |
 | 終了状態 | 成功 |
 
-## 分岐根拠
+## 分岐の根拠
 
 `fetch_share.py` の `build_transcript_text`: GraphQL レスポンスの `transcripts` 配列は時刻順である保証がないため、`segments.sort(key=lambda x: x[0])` で `startTime` 昇順に整列する。時系列が乱れた transcript.txt は下流（議事録の構造化・時刻ベース突合）の品質に直結するため、レンダリング前のソートが必須。空テキストセグメントは `if not text: continue` でスキップする。
 

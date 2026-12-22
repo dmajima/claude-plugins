@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」5（更新: revision 規則遵守）・「重要な制約」（ID 改変・物理削除・deprecated ID 再利用の禁止 / 内容変更のないケースの approved 維持）、references/design-procedures.md 7 章（更新手順の分類表・確定時 1 回のインクリメント）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema.md` 2.2 章（ID 改変禁止・欠番許容・再利用禁止）・`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 3 章（revision +1 で draft 戻し・論理削除のみ）。
+SKILL.md「実行フロー」5（更新: revision 規則遵守）・「重要な制約」（ID 改変・物理削除・deprecated ID 再利用の禁止 / 内容変更のないケースの approved 維持）、references/design-procedures.md 7 章（更新手順の分類表・確定時 1 回のインクリメント）、`${PACKAGE_DIR}/references/yaml-schema.md` 2.2 章（ID 改変禁止・欠番許容・再利用禁止）・`${PACKAGE_DIR}/references/yaml-schema-cases.md` 3 章（revision +1 で draft 戻し・論理削除のみ）。
 
 ## 期待動作
 

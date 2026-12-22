@@ -2,7 +2,7 @@
 
 外部サービスへのコメント投稿時に本文末尾に付与する署名の一元定義。
 
-**本ファイルが署名の唯一の定義元（SSOT）**。各プラグイン（code-review / coding 等）は自身のテンプレートに署名を持たず、connector が投稿前に自動付加する。
+**本ファイルが署名の唯一の定義元（SSOT）**。各プラグイン（deep-code-review / coding 等）は自身のテンプレートに署名を持たず、connector が投稿前に自動付加する。
 
 ## 1. 署名テンプレート
 
@@ -11,7 +11,7 @@
 全投稿の末尾に付与する共通署名。呼び出し元プラグインの種別を問わず適用する。
 
 ```
-🤖 Generated with [Claude Code](https://claude.ai/claude-code)
+🤖 Generated with AI
 ```
 
 ### 1.2 操作マーカー（任意・呼び出し元が指定）
@@ -19,17 +19,17 @@
 汎用署名に加えて、投稿の種別を識別するマーカー。呼び出し元が args で `marker: <マーカー文字列>` を指定した場合に、汎用署名の末尾に全角括弧で付記する。
 
 ```
-🤖 Generated with [Claude Code](https://claude.ai/claude-code)（[{マーカー文字列}]）
+🤖 Generated with AI（[{マーカー文字列}]）
 ```
 
 呼び出し元が指定するマーカーの例:
 
 | 呼び出し元 | 操作 | マーカー |
 |-----------|------|---------|
-| code-review (pr-review) | 自動解消確認 reply | `[code-review-plugin] auto-resolve (default)` |
-| code-review (pr-review) | 未解消 reply | `[code-review-plugin] unresolved; reply only` |
-| code-review (pr-review) | スコープ外了承 | `[code-review-plugin] user-acknowledged scope-out` |
-| code-review (pr-review) | 修正完了確認 | `[code-review-plugin] user-acknowledged fix` |
+| deep-code-review (pr-review) | 自動解消確認 reply | `[code-review-plugin] auto-resolve (default)` |
+| deep-code-review (pr-review) | 未解消 reply | `[code-review-plugin] unresolved; reply only` |
+| deep-code-review (pr-review) | スコープ外了承 | `[code-review-plugin] user-acknowledged scope-out` |
+| deep-code-review (pr-review) | 修正完了確認 | `[code-review-plugin] user-acknowledged fix` |
 | coding (orchestrator-fix) | 修正対応返信 | `[orchestrator-fix] fix-reply` |
 | coding (orchestrator-fix) | 修正対応サマリ | `[orchestrator-fix] fix-summary` |
 
@@ -39,7 +39,7 @@
 
 ### 2.1 付加タイミング
 
-connector の書き込み系操作（コメント投稿・スレッド返信）の **実行直前** に、投稿本文の末尾に署名を自動付加する。
+connector の書き込み系操作（コメント投稿・スレッド返信）の **本文検証・承認前** に、投稿本文の末尾に署名を自動付加する。両ホストで同じ署名を使う。過去の投稿は編集しない。承認後は署名を含めて変更を禁止し、変更があれば再検証と再承認を行う。
 
 ### 2.2 付加条件
 
@@ -57,7 +57,7 @@ connector の書き込み系操作（コメント投稿・スレッド返信）�
 ```
 {投稿本文}
 
-🤖 Generated with [Claude Code](https://claude.ai/claude-code)
+🤖 Generated with AI
 ```
 
 マーカーありの場合:
@@ -65,7 +65,7 @@ connector の書き込み系操作（コメント投稿・スレッド返信）�
 ```
 {投稿本文}
 
-🤖 Generated with [Claude Code](https://claude.ai/claude-code)（[{マーカー文字列}]）
+🤖 Generated with AI（[{マーカー文字列}]）
 ```
 
 ## 3. 署名検証
@@ -82,7 +82,7 @@ connector の書き込み系操作（コメント投稿・スレッド返信）�
 
 | 呼び出し元 | 変更前 | 変更後 |
 |-----------|--------|--------|
-| code-review (pr-review) | 投稿前バリデーション SIGNATURE 項目で署名の完全一致を検証し、テンプレートから転記 | **署名の付加を行わない**。投稿前バリデーションの SIGNATURE 項目は削除。connector が自動付加 |
+| deep-code-review (pr-review) | 投稿前バリデーション SIGNATURE 項目で署名の完全一致を検証し、テンプレートから転記 | **署名の付加を行わない**。投稿前バリデーションの SIGNATURE 項目は削除。connector が自動付加 |
 | coding (orchestrator-fix) | テンプレート内に署名を含めて組み立て | **署名を本文に含めない**。connector が自動付加。マーカーが必要な場合は args に `marker:` を指定 |
 
 ## 5. 対象サービス

@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/scenario-execution.md` 5 章（長大シナリオの中断耐性）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 8 章（タイムアウト時の blocked 記録）・3 章（scope 全件返却）、`${CLAUDE_PLUGIN_ROOT}/references/retest-policy.md` 6 章（resume 判定の材料）。
+`references/scenario-execution.md` 5 章（長大シナリオの中断耐性）、`${PACKAGE_DIR}/references/execution-policy.md` 8 章（タイムアウト時の blocked 記録）・3 章（scope 全件返却）、`${PACKAGE_DIR}/references/retest-policy.md` 6 章（resume 判定の材料）。
 
 ## 期待動作
 

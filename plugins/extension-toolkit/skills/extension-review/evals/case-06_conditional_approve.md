@@ -20,24 +20,23 @@ case-01 と同じ。エージェント並列起動 + 機械チェック。
 | 重大度 | 件数 |
 |-------|-----|
 | Critical | 0 |
-| High | 2（evals の網羅性不足、description が短すぎる） |
-| Medium | 3 |
+| High | 1（evals の網羅性不足） |
+| Medium | 4（150 文字未満の description を含む、S-3-7） |
 | Low | 1 |
 
 ### Phase 5: 総合判定
 
 Critical 0 + High 1 件以上 → **CONDITIONAL_APPROVE**。
 
-判定ルールの SSOT は [`../references/review-perspectives.md`](../references/review-perspectives.md) の「総合判定ルール」を参照する。本ケースの数値（Critical 0、High 2、Medium 3、Low 1）は CONDITIONAL_APPROVE 条件に該当する。
+判定ルールの SSOT は [`../references/review-perspectives.md`](../references/review-perspectives.md) の「総合判定ルール」を参照する。本ケースの数値（Critical 0、High 1、Medium 4、Low 1）は CONDITIONAL_APPROVE 条件に該当する。
 
 ### Phase 6: 引き渡し
 
 ```text
-総合判定: CONDITIONAL_APPROVE（High 指摘 2 件、修正後再レビュー推奨）
+総合判定: CONDITIONAL_APPROVE（High 指摘 1 件、修正後再レビュー推奨）
 
 High 指摘:
 - {問題 1}（{担当エージェント}）
-- {問題 2}（{担当エージェント}）
 
 次のアクション:
 - High 指摘の修正は `skill-toolkit` で対応してください

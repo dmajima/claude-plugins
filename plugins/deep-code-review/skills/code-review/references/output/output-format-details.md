@@ -54,7 +54,7 @@
 | 改善提案 件数 | ✓ | 採用件数（最大 10 件） |
 | スコープ外 件数 | ✓ | スコープ外指摘の件数 |
 | 実施日時 | ✓ | `YYYY-MM-DD HH:MM`（タイムゾーン明記） |
-| 対象 head SHA | ✓ | PR レビュー時は PR 最新コミットの 7 桁 SHA |
+| 対象 head SHA | ✓ | PR レビューのヘッダーには対象コミットの先頭 7 桁を表示。照合と状態保存には完全な SHA を使う |
 | レビュー対象 | ✓ | PR 番号 / `branch-diff (base...HEAD)` / file-list 等 |
 | レビューモード | ✓ | `標準` / `簡易` |
 
@@ -71,13 +71,13 @@
 
 ### 1.4 集計セクションの必須項目
 
-集計セクション（統合サマリ セクション 8）に以下を **必ず明記** する（透明性のため）。各項目の記入例・値の書式・HTML 構造は実体テンプレート `${CLAUDE_SKILL_DIR}/references/template/output/review-summary-body-2.md` セクション 8「集計」を SSOT とする（template 優先・本ディレクトリ `output-format.md` L9）:
+集計セクション（統合サマリ セクション 8）に以下を **必ず明記** する（透明性のため）。各項目の記入例・値の書式・HTML 構造は実体テンプレート `${SKILL_DIR}/references/template/output/review-summary-body-2.md` セクション 8「集計」を SSOT とする（template 優先・本ディレクトリ `output-format.md` L9）:
 
 - 実施日時 / レビューモード / 参加観点別スキル / 参加エージェント
 - 比較ブランチ（自動判定 / CLAUDE.md 指定 / PR 別を書き分け）/ 対象 head SHA
 - 参照規約ファイル一覧 / 検出言語・FW と適用観点プロファイル（未収録言語は「観点プロファイル未収録」と明記）/ 参照仕様書一覧（未指定時は「（仕様書未指定）」）
 - 件数集計（Critical / High / Medium / 改善提案 / スコープ外）/ 低信頼のため除外（信頼度 60 未満の足切り件数・0 件時も明記・C24）
-- test-runner ステータス（GREEN / RED / SKIPPED）/ レビュー対象 / Agent Teams 採用パターン（不採用時も明記）
+- test-runner ステータス（GREEN / RED / SKIPPED）/ レビュー対象 / チームレビューの採用パターン（不採用時も明記）
 
 ---
 
@@ -175,7 +175,7 @@ CR-006  [Scope-out] Repository パターン移行   → セクション 3（ス�
 | 該当コード | コードスニペット |
 | 提案内容 | どう変えると良くなるか |
 | 修正案 | コード例（任意） |
-| 理由・根拠 | なぜ改善が望ましいか |
+| 理由・根拠 | 改善で解消する問題と根拠 |
 | 関連コミット | 履歴参照が必要な場合のみ。明示リンク化 |
 
 ### 2.3 「スコープ外指摘」の項目
@@ -199,7 +199,7 @@ CR-006  [Scope-out] Repository パターン移行   → セクション 3（ス�
 | 関連コミット | 履歴参照が必要な場合のみ。`[<sha7>](<commit-url>)` 形式で明示リンク化（TFS / GitHub 各々の commit URL を使う） |
 
 > **重要**: スコープ外指摘では **「別 PR で対応してください」「別途 PR を起票してください」と書かない**。
-> 別 PR 対応の推奨は修正指示のノイズになるため、`scope-out-policy` の規範に従う。詳細は `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` 参照。
+> 別 PR 対応の推奨は修正指示のノイズになるため、`scope-out-policy` の規範に従う。詳細は `${PACKAGE_DIR}/references/scope-out-policy.md` 参照。
 
 ### 2.4 必須項目を満たせない場合の扱い
 
@@ -216,7 +216,7 @@ CR-006  [Scope-out] Repository パターン移行   → セクション 3（ス�
 | 言語識別子明記 | コードフェンスは `` ```csharp `` 等、`<pre><code>` は `class="language-csharp"` 等。不明時は省略可 |
 | 範囲一致 | コメント本文で示す引用は **指摘箇所の `start_line`〜`end_line` と一致** させる |
 | 過大引用禁止 | ファイル全文・関数全体の貼り付けは禁止。前後 2〜3 行のコンテキストに留める |
-| 自動リンク防止 | スニペット中の `#123` `@user` 等はコードフェンス / `<pre><code>` 内ならエスケープ不要。Markdown 文脈のフェンス外は `\#` / `\@` でエスケープ、HTML タグ間テキストは `#` を使わない表現に言い換える（詳細: `${CLAUDE_PLUGIN_ROOT}/references/comment-sanitization.md` セクション 5.5 / 5.5.7） |
+| 自動リンク防止 | スニペット中の `#123` `@user` 等はコードフェンス / `<pre><code>` 内ならエスケープ不要。Markdown 文脈のフェンス外は `\#` / `\@` でエスケープ、HTML タグ間テキストは `#` を使わない表現に言い換える（詳細: `${PACKAGE_DIR}/references/comment-sanitization.md` セクション 5.5 / 5.5.7） |
 | PR インラインコメント時 | `pulls/<N>/comments` または ADO `threadContext.rightFileStart/rightFileEnd` の行番号を **指摘箇所と完全一致** させる |
 
 ### 2.6 PR インラインコメントへの URL（リンク方針・必須）

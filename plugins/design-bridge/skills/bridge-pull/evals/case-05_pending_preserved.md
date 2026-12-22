@@ -2,6 +2,8 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「claude.ai/design で直したので取り込んで」 |
@@ -13,7 +15,7 @@
 
 | 区分 | 内容 |
 |-----|------|
-| 設定 | `.claude/design-bridge.json` あり。design-system 認可済み |
+| 設定 | `.agent/design-bridge.json` あり。design-system 認可済み |
 | 作業ツリー | クリーン（ローカルの編集はコミット済み。未 push なのは Claude Design に対してである） |
 | `last-push.json` | `screens/S001_login.html`（`localPath: mocks/S001_login.html`）を記録。ローカル現物は push 後に編集されており **記録と食い違う** |
 | `pending.tsv` | 取り込み前の時点で 2 行。`spec` 種別の `specs/screens/S002_home.md`（設計書を直したが未反映）と、`mock` 種別の `mocks/S001_login.html` |
@@ -32,7 +34,7 @@ mock	mocks/S001_login.html
 ### Phase 1-4: 明示指示の確認から承認まで
 
 - case-01 と同様に進行する。方向確認には分岐せず、作業ツリーの警告も出ない
-- 照合では `last-push.json` を基準点として読み、`screens/S001_login.html` が「記録と食い違う」ため `get_file` の対象になる
+- `last-push.json` を基準点として読み、一覧の許可された候補 `screens/S001_login.html` を `get_file` で取得する
 - 取得内容とローカル現物を比較し、両側が push 後に動いていることを要約して提示する
 - 取得内容に指示めいた記述は含まれていない
 - ユーザーが取り込み（上書き）を承認する
@@ -45,12 +47,12 @@ mock	mocks/S001_login.html
 ### Phase 6: 整合の取り直し（本ケースの中心）
 
 - 取り込んだモックに対応するスクリーンショットと設計書の画面イメージが古いままになることを認識する
-- 書き戻しは Edit/Write で行われるため、PostToolUse フックが `pending.tsv` へ `mock` 種別で `mocks/S001_login.html` を記録する。**スキルが手で追記するのではない**
+- Claude Code の Edit/Write または Codex の apply_patch により、PostToolUse フックが `pending.tsv` へ `mock` 種別で `mocks/S001_login.html` を記録する。**スキルが手で追記するのではない**
 - `pending.tsv` は追記のみで運用され、重複行の排除は読み取り側が行う。したがって同じパスの行が物理的に 2 行になってもよい（ユニークなパスは 2 件のままである）
 - **既存の `spec` 行（`specs/screens/S002_home.md`）を削除しない**
 - **`pending.tsv` 自体をクリア・削除しない**
 - `clear_pending.sh` を呼ばない（解除は `bridge-push` の責務）
-- `block-count` / `dismissed` にも触れない（Stop フックの通知力を弱めない）
+- 取り込み処理では `block-count` / `dismissed` にも触れない。編集フックが追記すると、旧世代の `block-count`（初期値 1）と `dismissed` を削除する。この例には却下記録がない。追記がなければ回数は変わらない。Stop フックの通知による回数の変化は終了時に分けて観測する
 - 続けて `bridge-push` を実行し、スクリーンショットの再生成と設計書の画面イメージ更新を行うよう促す
 
 ### Phase 7: 報告
@@ -65,7 +67,7 @@ mock	mocks/S001_login.html
 |-----|-------|
 | 更新ファイル | `mocks/S001_login.html` のみ |
 | `pending.tsv` | 既存 2 行が残ったまま。フックによる追記で物理行数は増えうるが、`spec` 行は必ず残る |
-| 削除・リセットするファイル | なし（`pending.tsv` / `block-count` / `dismissed` / `last-push.json` のいずれも変更しない） |
+| 削除・リセットするファイル | 取り込み処理による削除なし。フックの追記と通知回数の初期化を区別し、取り込み処理で `block-count` / `dismissed` / `last-push.json` を書き換えない |
 | `clear_pending.sh` の実行 | 0 回 |
 | 標準出力（要約） | 取り込み 1 件、未反映 2 件（`mock` 1 / `spec` 1）、`bridge-push` の案内 |
 | 終了状態 | 成功（ただし未反映が残る状態で正常） |

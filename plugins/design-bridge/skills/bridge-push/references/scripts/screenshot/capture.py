@@ -6,7 +6,7 @@ design-bridge の bridge-push から呼び出される。Playwright (chromium) �
 
 安全性:
     モック HTML は bridge-pull 経由で他の利用者が書いたものが入りうる。
-    `.claude/design-bridge.json` もリポジトリ同梱＝第三者が支配しうる入力。
+    `.agent/design-bridge.json` と旧案件の `.claude/design-bridge.json` も第三者が変更しうる入力。
     そのため次の多層の制限を置く。
 
     1. `--project-root` を必須とし、`--mocks-dir` / `--out-dir` がその配下に
@@ -33,6 +33,10 @@ design-bridge の bridge-push から呼び出される。Playwright (chromium) �
 from __future__ import annotations
 
 import argparse
+import stat
+import tempfile
+from urllib.parse import urlsplit
+from urllib.request import url2pathname
 import sys
 from pathlib import Path
 
@@ -159,7 +163,7 @@ def collect_targets(
         except OSError:
             escaped.append(p.name)
             continue
-        if is_inside(root, real):
+        if is_inside(mocks_dir, real) and is_inside(root, real) and p.is_file():
             inside.append(p)
         else:
             escaped.append(p.name)
@@ -173,16 +177,54 @@ def collect_targets(
     return found, missing, escaped
 
 
-def read_png_height(path: Path) -> int | None:
-    """PNG の IHDR から高さを読む（撮影結果の検証用）。"""
+def allowed_file(url: str, root: Path) -> bool:
+    """別のホスト、隣のディレクトリ、外向きのリンクは許可しない。"""
     try:
-        with open(path, "rb") as f:
-            head = f.read(24)
-    except OSError:
-        return None
-    if len(head) < 24 or head[:8] != b"\x89PNG\r\n\x1a\n":
-        return None
-    return int.from_bytes(head[20:24], "big")
+        parts = urlsplit(url)
+        if parts.scheme != "file" or parts.netloc:
+            return False
+        target = Path(url2pathname(parts.path))
+        return target.is_absolute() and is_inside(root, target.resolve(strict=True)) and target.is_file()
+    except (OSError, RuntimeError, ValueError):
+        return False
+
+
+def save_png(path: Path, data: bytes) -> None:
+    """出力先リンクをたどらず、今回の画像を完成させてから置換する。"""
+    if path.parent.resolve(strict=True) != path.parent:
+        raise ContainmentError("出力先のディレクトリが変更されました")
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        pass
+    else:
+        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or path.resolve() != path:
+            raise ContainmentError("画像の出力先が通常ファイルではありません")
+    with tempfile.NamedTemporaryFile(dir=path.parent, delete=False) as fp:
+        tmp = Path(fp.name)
+        try:
+            fp.write(data)
+            fp.close()
+            tmp.replace(path)
+        finally:
+            fp.close()
+            tmp.unlink(missing_ok=True)
+
+
+def has_project_config(root: Path) -> bool:
+    # 共通設定がない場合だけ旧案件の設定を使う。壊れたリンクや不正な共通設定を迂回しない。
+    for base in (".agent", ".claude"):
+        config = root / base / "design-bridge.json"
+        try:
+            if config.parent.is_symlink() or config.parent.resolve() != config.parent:
+                return False
+            config.lstat()
+        except FileNotFoundError:
+            continue
+        except (OSError, RuntimeError):
+            return False
+        return not config.is_symlink() and config.is_file()
+    return False
 
 
 def main() -> int:
@@ -195,10 +237,10 @@ def main() -> int:
 
     # root が広すぎる指定（/ など）だと封じ込めが意味を失う。design-bridge の
     # プロジェクトであることを要求して下限を設ける。
-    if not (root / ".claude" / "design-bridge.json").is_file():
+    if not has_project_config(root):
         print(
             "エラー: project-root が design-bridge のプロジェクトではありません"
-            "（.claude/design-bridge.json が見つかりません）: "
+            "（.agent または旧案件の .claude に有効な design-bridge.json が必要です）: "
             f"{root}",
             file=sys.stderr,
         )
@@ -221,7 +263,7 @@ def main() -> int:
 
     if escaped:
         print(
-            "警告: 実体がプロジェクト外を指すため対象から除外しました: "
+            "警告: 実体がモックディレクトリ内のファイルではないため除外しました: "
             + ", ".join(escaped),
             file=sys.stderr,
         )
@@ -254,7 +296,6 @@ def main() -> int:
         return EXIT_ABORT
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    allowed_prefix = mocks_dir.as_uri()
     full_page = not args.no_full_page
 
     failed: list[str] = []
@@ -281,7 +322,7 @@ def main() -> int:
 
                 def _guard(route):
                     # モックディレクトリ配下以外は全て遮断する。
-                    if route.request.url.startswith(allowed_prefix):
+                    if allowed_file(route.request.url, mocks_dir):
                         route.continue_()
                     else:
                         route.abort()
@@ -307,29 +348,23 @@ def main() -> int:
                     if args.settle_ms > 0:
                         page.wait_for_timeout(args.settle_ms)
 
-                    page.screenshot(path=str(png_path), full_page=full_page)
-
+                    options = {"type": "png", "full_page": full_page}
+                    clipped = False
                     if full_page:
-                        height = read_png_height(png_path)
-                        if height is not None and height > MAX_FULL_PAGE_HEIGHT:
-                            # clip だけでは full_page 扱いにならずビューポート内に
-                            # 制限されるため、full_page と併せて指定する。
-                            page.screenshot(
-                                path=str(png_path),
-                                full_page=True,
-                                clip={
-                                    "x": 0,
-                                    "y": 0,
-                                    "width": args.width,
-                                    "height": MAX_FULL_PAGE_HEIGHT,
-                                },
-                            )
-                            print(
-                                f"生成: {png_path.name} <- {html_path.name} "
-                                f"（高さ {height}px を {MAX_FULL_PAGE_HEIGHT}px で切り詰め）"
-                            )
-                            continue
-                    print(f"生成: {png_path.name} <- {html_path.name}")
+                        # Measure before allocating the screenshot. No user expression runs here.
+                        size = page.evaluate("""() => ({
+                            width: Math.max(document.documentElement.scrollWidth, innerWidth),
+                            height: Math.max(document.documentElement.scrollHeight, innerHeight)
+                        })""")
+                        clipped = size["height"] > MAX_FULL_PAGE_HEIGHT or size["width"] > 10000
+                        options["clip"] = {
+                            "x": 0, "y": 0,
+                            "width": min(size["width"], 10000),
+                            "height": min(size["height"], MAX_FULL_PAGE_HEIGHT),
+                        }
+                    save_png(png_path, page.screenshot(**options))
+                    note = "（上限で切り詰め）" if clipped else ""
+                    print(f"生成: {png_path.name} <- {html_path.name}{note}")
                 except Exception as exc:  # noqa: BLE001 - 1 件の失敗で全体を止めない
                     failed.append(html_path.name)
                     print(

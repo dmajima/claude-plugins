@@ -6,7 +6,7 @@
 #
 # 使い方:
 #   bash demo.sh "<venv の python.exe パス>"
-#   例: bash demo.sh ".claude/.local/work/<session>/workspace/.venv/Scripts/python.exe"
+#   例: bash demo.sh ".agent/.local/work/<session>/workspace/.venv/Scripts/python.exe"
 set -uo pipefail
 
 PY="${1:?Usage: demo.sh <venv-python-path>}"

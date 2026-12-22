@@ -18,6 +18,7 @@ stdin="$(cat)"
 [[ ! $stdin =~ [^[:space:]] ]] && exit 0
 
 tool_name="$(printf '%s' "$stdin" | jq -er '.tool_name // empty' 2>/dev/null)"
+tool_name=${tool_name%$'\r'}
 # Bash と PowerShell の両方を受け入れる
 [[ "$tool_name" != "Bash" && "$tool_name" != "PowerShell" ]] && exit 0
 
@@ -34,11 +35,42 @@ delegate="$script_dir/check_version_bump.sh"
 
 # 委譲スクリプトの stderr のみを捕捉して additionalContext に変換
 # stdout は /dev/null に捨て、将来 delegate が stdout を使っても混入しない
-warnings="$(printf '%s' '{}' | bash "$delegate" 2>&1 1>/dev/null)"
+# 通常のコミットは索引だけを照合。-a や明示的なパス指定時は作業中の版を確認する。
+# 引用された本文をトークンに置換してから引数を確認する。入力は評価しない。
+args="$(printf '%s' "$cmd" | jq -Rrs '
+  gsub("\"(?:\\\\.|[^\"\\\\])*\"|\u0027[^\u0027]*\u0027|\\\\."; "VALUE")
+  | sub("^.*?git\\s+commit\\b"; "")
+  | sub("[;&|\\n].*$"; ""; "m")
+' 2>/dev/null)"
+args="${args%$'\r'}"
+mode=index
+read -r -a words <<< "$args"
+skip=0
+for word in "${words[@]}"; do
+  if ((skip)); then skip=0; continue; fi
+  case "$word" in
+    --message|--file|--reuse-message|--reedit-message|--author|--date|--template|--trailer|--cleanup)
+      skip=1 ;;
+    --all|--only|--include|--pathspec-from-file|--pathspec-from-file=*|--) mode=all; break ;;
+    --*) ;;
+    -?*)
+      flags="${word#-}"
+      while [[ -n "$flags" ]]; do
+        case "${flags:0:1}" in
+          a|i|o) mode=all; break 2 ;;
+          S) break ;;
+          m|F|C|c|t) [[ "${#flags}" == 1 ]] && skip=1; break ;;
+        esac
+        flags="${flags:1}"
+      done ;;
+    *) mode=all; break ;;
+  esac
+done
+warnings="$(bash "$delegate" "$mode" </dev/null 2>&1 1>/dev/null)"
 
 if [[ -n "${warnings//[[:space:]]/}" ]]; then
   # additionalContext として stdout に JSON 出力（Claude に警告を届ける）
-  jq -n --arg ctx "$warnings" '{"additionalContext": $ctx}'
+  jq -n --arg ctx "$warnings" '{"hookSpecificOutput":{"hookEventName":"PreToolUse","additionalContext":$ctx}}'
 fi
 
 exit 0

@@ -14,8 +14,8 @@ argument-hint: <入力MDパス> [出力HTMLパス] [--title タイトル]
    - 第2引数: 出力 HTML ファイルパス（省略時はセッションフォルダ直下に `<元ファイル名>.html`）
    - `--title <タイトル>`: 任意。HTML の `<title>` と本文先頭の見出しに使用
 2. **対話選択**は SKILL.md の通り実施
-   - CSS が複数ある場合は `AskUserQuestion` で選択
-   - JS 機能は `AskUserQuestion`（multiSelect）で除外したいものを選択
+   - CSS が複数ある場合は 対話 UI または会話で単一選択
+   - JS 機能は 対話 UI または会話（複数選択）で除外したいものを選択
 3. **Skill ツール経由で実行**
 
    ```

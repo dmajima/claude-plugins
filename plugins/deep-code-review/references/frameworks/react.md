@@ -1,6 +1,6 @@
 # React / Next.js レビュー観点プロファイル
 
-React / Next.js の変更差分をレビューする際の FW 固有観点。JavaScript / TypeScript の言語共通観点は各言語プロファイルに従い、本ファイルは FW 固有観点のみを扱う。プロジェクト独自規約が存在する場合はそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+React / Next.js の変更差分をレビューする際の FW 固有観点。JavaScript / TypeScript の言語共通観点は各言語プロファイルに従い、本ファイルは FW 固有観点のみを扱う。プロジェクト独自規約が存在する場合はそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 準拠する主要出典（プロジェクト独自規約が無い場合のデフォルト基準）:
 
@@ -27,7 +27,7 @@ React / Next.js の変更差分をレビューする際の FW 固有観点。Jav
 - [ ] Hooks を関数コンポーネントまたはカスタムフックからのみ呼んでいるか（通常の JS 関数から呼んでいないか）
 - [ ] useEffect の依存配列に過不足がないか（`exhaustive-deps`。Effect 内で参照する reactive 値を全列挙し、意図的省略のために配列を偽っていないか）
 - [ ] useEffect のクリーンアップ漏れがないか（イベント購読・タイマー・WebSocket・`AbortController` の解除を return 関数で行っているか）
-- [ ] **リファクタ前後で防御コードが保持されているか（U16 回帰検出）**: 差分でベースに存在した error state 表示（`role="alert"` 等）・エラーハンドリング（`try/catch` / `.catch()`）・クリーンアップ（`AbortController` / return 関数）・依存配列が削除されていないか。削除されていれば回帰として指摘する（`${CLAUDE_PLUGIN_ROOT}/references/universal-rules.md` U16）
+- [ ] **リファクタ前後で防御コードが保持されているか（U16 回帰検出）**: 差分でベースに存在した error state 表示（`role="alert"` 等）・エラーハンドリング（`try/catch` / `.catch()`）・クリーンアップ（`AbortController` / return 関数）・依存配列が削除されていないか。削除されていれば回帰として指摘する（`${PACKAGE_DIR}/references/universal-rules.md` U16）
 - [ ] カスタムフックが `use` プレフィクスで命名され、その内部の Hook 呼び出しも条件分岐・早期 return の影響下に入っていないか
 
 #### 2.1.2 useEffect の濫用・状態設計【担当: implementation-engineer】
@@ -66,7 +66,7 @@ React / Next.js の変更差分をレビューする際の FW 固有観点。Jav
 - [ ] `fetch` のキャッシュ制御（`cache` / `next: { revalidate }`）が意図通りか（過剰キャッシュによる古いデータ表示・キャッシュ漏れによる過負荷）
 - [ ] Route Handler（`route.ts`）で正しい HTTP メソッド関数（`GET` / `POST` 等）を export しているか
 - [ ] `page` / `route` の無いセグメントを公開ルートと誤認していないか
-- [ ] `metadata` エクスポートまたは `generateMetadata` を適切に定義しているか
+- [ ] `metadata` エクスポートまたは `generateMetadata` でページ固有のタイトル・説明を定義しているか
 - [ ] `loading.tsx` / `Suspense` 境界と `error.tsx` 境界が適切な粒度で配置され、待ち時間・失敗を局所化しているか
 
 #### 2.2.3 環境変数・機密【担当: security-engineer】
@@ -77,7 +77,7 @@ React / Next.js の変更差分をレビューする際の FW 固有観点。Jav
 
 #### 2.2.4 画像・リンク・ハイドレーション【担当: web-designer / implementation-engineer】
 
-- [ ] `next/image` / `next/link` を適切に使っているか（生 `<img>` / `<a>` による画像最適化・プリフェッチの喪失）
+- [ ] `next/image` / `next/link` を画像最適化・アプリ内遷移に使っているか（生 `<img>` / `<a>` による画像最適化・プリフェッチの喪失）
 - [ ] ハイドレーションミスマッチを招く実装がないか（サーバ / クライアントで初期出力が異なる: `Date.now()` / `Math.random()` / `window` 参照 / ロケール依存の日時・数値整形を初期レンダーで使用）
 
 ## 3. 典型的な指摘パターン（重要度の目安）
@@ -125,7 +125,7 @@ function FullName({ firstName, lastName }) {
 
 | 検出条件 | プロファイル |
 |---------|-------------|
-| 同一リポジトリのバックエンドが Node.js（Express / NestJS） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/node.md` |
-| TypeScript で実装 | `${CLAUDE_PLUGIN_ROOT}/references/languages/typescript.md` |
-| JavaScript で実装 | `${CLAUDE_PLUGIN_ROOT}/references/languages/javascript.md` |
-| HTML / CSS・アクセシビリティ観点 | `${CLAUDE_PLUGIN_ROOT}/references/languages/html.md` |
+| 同一リポジトリのバックエンドが Node.js（Express / NestJS） | `${PACKAGE_DIR}/references/frameworks/node.md` |
+| TypeScript で実装 | `${PACKAGE_DIR}/references/languages/typescript.md` |
+| JavaScript で実装 | `${PACKAGE_DIR}/references/languages/javascript.md` |
+| HTML / CSS・アクセシビリティ観点 | `${PACKAGE_DIR}/references/languages/html.md` |

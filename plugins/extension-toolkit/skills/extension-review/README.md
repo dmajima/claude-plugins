@@ -1,10 +1,10 @@
 # extension-review (skill)
 
-Claude Code の拡張要素（スキル・プラグイン・マーケットプレイス・コマンド・エージェント・チーム・フック）を多角的に横断レビューするスキル。
+Claude Code と Codex の拡張要素（スキル・プラグイン・マーケットプレイス・コマンド・エージェント・チーム・フック）を多角的に横断レビューするスキル。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス**。Claude Code がスキル動作中に参照することはない。
+このファイルは **人間向けのリファレンス**。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 責務（要約）
 
@@ -14,25 +14,25 @@ Claude Code の拡張要素（スキル・プラグイン・マーケットプ�
 
 ### 前提
 
-- Claude Code がインストール済み
+- 利用する Claude Code または Codex、Node.js 22 以上、Git、Python 3.11 以上、PyYAML と Bash が使用可能
 - `extension-toolkit` プラグインがインストール済み（[プラグイン README の導入手順](../../README.md) 参照）
 
 ### 起動方法
 
-以下のフレーズで自動起動します:
+Claude Code では `/extension-toolkit:extension-review`、Codex では `$extension-toolkit:extension-review` を指定します。たとえば次のように依頼できます。
 
 - 「`code-formatter` スキルをレビュー」
 - 「`dev-toolkit` プラグイン全体をチェック」
 
-または `/extension review <対象>` 経由で起動できます（[`/extension` コマンド](../../commands/extension.md)）。
+Claude Code では [コマンド](../../commands/extension.md) から `/extension-toolkit:extension review <対象>` としても起動できます。
 
 ## 利用方法（最小例）
 
 ユーザ:
 > `extension-toolkit` プラグインをレビュー
 
-Claude（要約）:
-> 対象判定 → フレッシュ Agent で 6 名並列レビュー → 結果統合・優先度付け
+応答の要約
+> 新しいセッションで配布先と対象を確認し、共通・ホスト別の検査と観点別レビューを行います。結果と根拠、未実施項目を報告します。
 
 ## トリガー例
 
@@ -54,7 +54,9 @@ Claude（要約）:
 | `description-trigger-reviewer` | description のトリガー精度 |
 | `marketplace-fit-reviewer` | マーケットプレイス整合・命名衝突・依存解決 |
 
-### グローバル既存（`~/.claude/agents/`、利用者環境に依存）
+### 各ホストで利用できる専門担当と代替手順
+
+ホストに対応する役割がなければ、同梱の役割定義を使います。`general-purpose` は汎用担当を表し、利用中のホストで対応する担当に観点を指定します。
 
 | エージェント | 観点 | 不在時フォールバック |
 |------------|------|------------------|
@@ -86,28 +88,8 @@ Claude（要約）:
 | `references/scripts/checks/run_checks.py` | 機械的チェック一括実行スクリプト（Bash + venv 経由で起動） |
 | `evals/` | 動作分岐の期待挙動 |
 
-venv 構築・撤去スクリプトと依存パッケージはプラグイン直下（ADR-024）に集約:
+## 機械チェックの実行
 
-| ファイル | 配置 |
-|---------|------|
-| `setup_venv.sh` | `$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh` |
-| `teardown_venv.sh` | `$CLAUDE_PLUGIN_ROOT/references/scripts/setup/teardown_venv.sh` |
-| `requirements.txt` | `$CLAUDE_PLUGIN_ROOT/references/scripts/setup/requirements.txt`（PyYAML 含む全スキルの依存統合） |
+両ホストで [機械チェックの実行手順](references/automated-checks.md) を使います。作業 ID、対象と出力先を指定し、[共通の環境準備](../../references/scripts/setup/) と [依存定義](../../references/scripts/setup/requirements.txt) を確認してください。
 
-## 機械チェックの実行（手動実行例）
-
-```bash
-mkdir -p "$SessionDir/workspace"
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/setup_venv.sh" \
-  -WorkDir "$SessionDir/workspace" \
-  -RequirementsPath "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/requirements.txt"
-"$SessionDir/workspace/.venv/Scripts/python" \
-  "$CLAUDE_SKILL_DIR/references/scripts/checks/run_checks.py" \
-  --target plugins/foo --scope-root . \
-  --output "$SessionDir/workspace/checks.json"
-bash "$CLAUDE_PLUGIN_ROOT/references/scripts/setup/teardown_venv.sh" \
-  -WorkDir "$SessionDir/workspace"
-```
-> **重要**: 必ず Bash 経由 + venv 内 Python の明示パス指定で実行してください
-> （shell-preference.md / python-encoding-mandatory.md 準拠、PowerShell はフォールバック）。
-> `.sh` は UTF-8 を強制し、Python 側でも `sys.stdout.reconfigure(encoding='utf-8')` を実施します。
+実行するプロセスで `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8` を設定します。指定した `workspace/.venv` の Python は Windows では `Scripts/python.exe`、macOS と Linux では `bin/python` です。既存の仮想環境は保持します。再導入には `--install-existing` の明示、削除には所有印の確認と `--apply` が必要です。

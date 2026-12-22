@@ -43,3 +43,7 @@
 ## 分岐の根拠
 
 既存 README に過去履歴記載検出 である。
+
+## 関連ケース
+
+- [case-04 non-interactive モード（自動抽出して書き戻し）](case-04_non_interactive.md)

@@ -29,4 +29,4 @@ SKILL.md の実行モード判定表で「上記以外（自然言語依頼）�
 ## 関連ケース
 
 - [case-51_trigger_pptx_to_md.md](case-51_trigger_pptx_to_md.md): 基本的な変換トリガー
-- [case-25a_verify_pass.md](case-25a_verify_pass.md): Phase 3 カバレッジ検証の詳細
+- [case-25_verify_pass.md](case-25_verify_pass.md): Phase 3 カバレッジ検証の詳細

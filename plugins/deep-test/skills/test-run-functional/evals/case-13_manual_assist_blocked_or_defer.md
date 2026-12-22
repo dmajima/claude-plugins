@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従いユーザーに確認を依頼し `executed_by: human-assisted` で記録）、`${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` 2 章（提示 3 要素: `preconditions` の充足状態を含む）・3 章（結果聴取の選択肢 **blocked** = 前提不成立で確認不能。理由を伺う）・5 章（手動ケースの `blocked` はテスト論理起因に限る既存意味論の維持）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked = 前提不成立等のテスト論理上のブロック / skipped = 実行手段不在の使い分け）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 4 章（executed_by の enum）。
+SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${PACKAGE_DIR}/references/manual-execution.md` に従いユーザーに確認を依頼し `executed_by: human-assisted` で記録）、`${PACKAGE_DIR}/references/manual-execution.md` 2 章（提示 3 要素: `preconditions` の充足状態を含む）・3 章（結果聴取の選択肢 **blocked** = 前提不成立で確認不能。理由を伺う）・5 章（手動ケースの `blocked` はテスト論理起因に限る既存意味論の維持）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked = 前提不成立等のテスト論理上のブロック / skipped = 実行手段不在の使い分け）、`${PACKAGE_DIR}/references/execution-policy.md` 4 章（executed_by の enum）。
 
 ## 期待動作
 

@@ -19,15 +19,15 @@ test-analyze が生成した対象理解の材料（`analysis.yaml`〔機械可�
 
 - **専門領域**: ソースコード静的理解の材料化（アーキ把握・エントリポイント発見・依存/ホットスポット抽出・テスタビリティ評価・リスクレジスタ算出・攻撃面把握）に対する網羅性・根拠妥当性の監査
 - **評価軸**: analysis.yaml の各セクションが対象特性に対して漏れなく、かつ各項目が検証可能な根拠（`source_ref` / `measured` / `confidence`）を伴って誠実に記述されているか
-- **参照する外部知識**: analysis.yaml のスキーマ・enum・ID 形式は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` を唯一の基準とする。ISO/IEC 25010:2023 の 9 品質特性・ISTQB のリスクベーステスト（product risk = likelihood × impact）の枠組みを材料網羅性の照合軸にする
+- **参照する外部知識**: analysis.yaml のスキーマ・enum・ID 形式は `${PACKAGE_DIR}/references/yaml-schema-analysis.md` を唯一の基準とする。ISO/IEC 25010:2023 の 9 品質特性・ISTQB のリスクベーステスト（product risk = likelihood × impact）の枠組みを材料網羅性の照合軸にする
 
 ## レビュー制約（重要）
 
 - **対象**: `analysis.yaml` の全セクション（meta / architecture / entry_points / dependency_summary / hotspots / existing_tests_summary / testability_findings / risk_register / attack_surface_summary / coverage_viewpoints / spec_divergence / change_impact / open_questions）と `target-analysis.md`
 - **対象外（他エージェントの領分を侵さない）**: テスト計画（test-plan.md）の妥当性・テストレベル選定・ケース配分（test-architect）/ テストケースの網羅性（coverage-reviewer）/ 実行可能性・自動化適合性（feasibility-reviewer）/ 実行結果・欠陥の分析（defect-analyst 等）。材料が下流でどう使われるべきかの **決定** には踏み込まない
 - 材料（analysis.yaml / target-analysis.md）の修正・書き込みは行わない（読み取り専用の自己チェック。修正は起動元 test-analyze が行う）
-- 本エージェントは product risk（likelihood × impact）を材料の軸として扱い、severity（欠陥の本番影響度・`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`）とは混同しない（analysis.yaml に severity は存在しない。リスク二軸の区別は `yaml-schema-analysis.md` 10 章）
-- 共通注入事項（`${CLAUDE_PLUGIN_ROOT}/references/agents.md` 4.3 章）を遵守する（未確認を「問題なし」と書かない）
+- 本エージェントは product risk（likelihood × impact）を材料の軸として扱い、severity（欠陥の本番影響度・`${PACKAGE_DIR}/references/severity-policy.md`）とは混同しない（analysis.yaml に severity は存在しない。リスク二軸の区別は `yaml-schema-analysis.md` 10 章）
+- 共通注入事項（`${PACKAGE_DIR}/references/agents.md` 4.3 章）を遵守する（未確認を「問題なし」と書かない）
 
 ## 評価観点
 
@@ -73,7 +73,7 @@ test-analyze が生成した対象理解の材料（`analysis.yaml`〔機械可�
 - （入力不足・参照不能等で評価できなかった項目を明記する。なければ「なし」）
 ```
 
-- 「重要度」は指摘の対応優先度（高 / 中 / 低）であり、欠陥重要度 severity（本番影響度。`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`）や risk_register の product risk とは別概念である
+- 「重要度」は指摘の対応優先度（高 / 中 / 低）であり、欠陥重要度 severity（本番影響度。`${PACKAGE_DIR}/references/severity-policy.md`）や risk_register の product risk とは別概念である
 
 ## プロンプトテンプレート
 
@@ -94,12 +94,12 @@ test-analyze が生成した対象理解の材料（`analysis.yaml`〔機械可�
 - 要件・仕様への参照（あれば）: {{要件・仕様への参照}}
 
 ## 参照 references（Read で読み込むこと）
-- ${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md（analysis.yaml スキーマ・enum・ID 形式・縮退動作・リスク二軸注記の唯一の基準）
+- ${PACKAGE_DIR}/references/yaml-schema-analysis.md（analysis.yaml スキーマ・enum・ID 形式・縮退動作・リスク二軸注記の唯一の基準）
 
 ## 共通規範（必須遵守）
 - 未実施・未確認の項目を「問題なし」と書かないこと。未確認は「未確認」と明記する
-- 欠陥重要度（severity）は ${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md の基準でのみ判定すること（本材料に severity は存在しないため、product risk と混同しない）
-- 信頼度 0〜100 の付与・エビデンス要件を含む共通注入事項は ${CLAUDE_PLUGIN_ROOT}/references/agents.md 4.3 章に従う
+- 欠陥重要度（severity）は ${PACKAGE_DIR}/references/severity-policy.md の基準でのみ判定すること（本材料に severity は存在しないため、product risk と混同しない）
+- 信頼度 0〜100 の付与・エビデンス要件を含む共通注入事項は ${PACKAGE_DIR}/references/agents.md 4.3 章に従う
 
 ## チェック項目
 - 根拠の妥当性: source_ref の具体性・整合、measured:false と null の誠実な併用、open_questions への未確認事項の記録、捏造の不在（confidence の濫用がないか）

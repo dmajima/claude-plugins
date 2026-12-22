@@ -1,6 +1,6 @@
 # case-05 analysis.yaml 欠落時の軽量補完（analysis_consumed: false・confidence を下げる・能動プローブしない）
 
-`test-analyze` をスキップして fixture を単独起動したケース。材料 `analysis.yaml` が存在しないため、Read/Glob/Grep で認証入口・外部依存・テストディレクトリ構成を軽量に補完し、`analysis_consumed: false` と各 fixture の `confidence` 降格に反映することを検証する。
+`test-analyze` をスキップして fixture を単独起動したケース。材料 `analysis.yaml` が存在しないため、ファイル閲覧・一覧・検索機能 で認証入口・外部依存・テストディレクトリ構成を軽量に補完し、`analysis_consumed: false` と各 fixture の `confidence` 降格に反映することを検証する。
 
 ## 入力
 
@@ -12,12 +12,12 @@
 
 ## 分岐の根拠
 
-SKILL.md「前提」（analysis.yaml が無ければ Read/Glob/Grep で軽量補完する）・「実行フロー」2（非存在時は 3.2 の軽量補完）・「重要な制約」（捏造禁止: 補完時は analysis_consumed: false と confidence を下げ推定を確定情報として書かない・能動プローブしない）、`${CLAUDE_SKILL_DIR}/references/fixture-procedures.md` 3.2 章（未生成時の軽量補完・能動プローブ禁止・MCP 追加は既定しない）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` 1.1 章（`analysis_consumed: false` は軽量補完・confidence を下げる）。
+SKILL.md「前提」（analysis.yaml が無ければ ファイル閲覧・一覧・検索機能 で軽量補完する）・「実行フロー」2（非存在時は 3.2 の軽量補完）・「重要な制約」（捏造禁止: 補完時は analysis_consumed: false と confidence を下げ推定を確定情報として書かない・能動プローブしない）、`${SKILL_DIR}/references/fixture-procedures.md` 3.2 章（未生成時の軽量補完・能動プローブ禁止・MCP 追加は既定しない）、`${PACKAGE_DIR}/references/playwright-test.md` 1.1 章（`analysis_consumed: false` は軽量補完・confidence を下げる）。
 
 ## 期待動作
 
 - `{base}/{target-slug}/analysis.yaml` の非存在を Read で確認する
-- Read/Glob/Grep で認証入口（ログイン画面 / 認証ミドルウェア）・外部依存（外部 API 呼び出し）・既存テストディレクトリ構成を**静的に軽量補完**する（対象アプリへの能動プローブ＝実ログイン試行・実 HTTP アクセスはしない）
+- ファイル閲覧・一覧・検索機能 で認証入口（ログイン画面 / 認証ミドルウェア）・外部依存（外部 API 呼び出し）・既存テストディレクトリ構成を**静的に軽量補完**する（対象アプリへの能動プローブ＝実ログイン試行・実 HTTP アクセスはしない）
 - 補完で得た所見をもとに認証 / モック / base のフィクスチャを生成するが、各 fixture の `confidence` を `medium` / `low` に下げる（材料の確からしさが低いため）
 - `{base}/{target-slug}/fixtures.yaml` の `meta.analysis_consumed: false` を明示する（推定を確定情報として書かない・`source_refs` は確認できた範囲のみ・捏造しない）
 - 実ログインフロー探索が要る場合でも既定では Playwright MCP を使わない（SKILL.md frontmatter への MCP 追加は行わない）

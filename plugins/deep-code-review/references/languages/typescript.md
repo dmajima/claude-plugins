@@ -1,8 +1,8 @@
 # TypeScript レビュー観点プロファイル
 
-TypeScript コードの変更差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+TypeScript コードの変更差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
-TypeScript は JavaScript のスーパーセットである。命名・フォーマット・イディオム・非同期・パフォーマンス・セキュリティの基礎観点は **JavaScript プロファイル（`${CLAUDE_PLUGIN_ROOT}/references/languages/javascript.md`）を継承** し、本ファイルは型システムに固有の追加観点を上乗せする。JS プロファイルと重複する観点は本ファイルで再掲せず、型固有の強化点のみを記す。
+TypeScript は JavaScript のスーパーセットである。命名・フォーマット・イディオム・非同期・パフォーマンス・セキュリティの基礎観点は **JavaScript プロファイル（`${PACKAGE_DIR}/references/languages/javascript.md`）を継承** し、本ファイルは型システムに固有の追加観点を上乗せする。JS プロファイルと重複する観点は本ファイルで再掲せず、型固有の強化点のみを記す。
 
 ## 1. 識別
 
@@ -100,11 +100,11 @@ async function getUser(id: string): Promise<User> {
 
 | 検出条件 | プロファイル |
 |---------|-------------|
-| `express` / `@nestjs/*`（Node.js サーバー） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/node.md` |
-| `react` / `next`（React / Next.js） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/react.md` |
-| `vue` / `nuxt`（Vue / Nuxt） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/vue.md` |
-| `vite` / `tailwindcss` / `vitest` / `jest` / `@playwright/test`（フロントエンドツール） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/frontend-tooling.md` |
-| `@prisma/client` / `prisma`（ORM 横断観点） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/orm.md` |
+| `express` / `@nestjs/*`（Node.js サーバー） | `${PACKAGE_DIR}/references/frameworks/node.md` |
+| `react` / `next`（React / Next.js） | `${PACKAGE_DIR}/references/frameworks/react.md` |
+| `vue` / `nuxt`（Vue / Nuxt） | `${PACKAGE_DIR}/references/frameworks/vue.md` |
+| `vite` / `tailwindcss` / `vitest` / `jest` / `@playwright/test`（フロントエンドツール） | `${PACKAGE_DIR}/references/frameworks/frontend-tooling.md` |
+| `@prisma/client` / `prisma`（ORM 横断観点） | `${PACKAGE_DIR}/references/frameworks/orm.md` |
 
 ## 6. 動的検証コマンド【担当: linter-static-analysis / test-runner】
 

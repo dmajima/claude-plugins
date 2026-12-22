@@ -24,6 +24,7 @@
 `ArgumentTypeError` に変換して exit 2 を維持する）:
 
 ```python
+# 判定条件を示す擬似コード（実行しない）
 _HEX_COLOR_RE = re.compile(r"^#?[0-9A-Fa-f]{3}([0-9A-Fa-f]{3})?$")
 
 def _parse_hex_color(hex_str) -> RGBColor:

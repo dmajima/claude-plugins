@@ -1,7 +1,7 @@
 # code-review-frontend 達成チェックリスト
 
 `code-review-frontend` 観点別スキルが **中間レポートを返却する前** に通過すべきルール群。
-ID 体系・SSOT は `${CLAUDE_PLUGIN_ROOT}/references/skill-rules-matrix.md` を参照。
+ID 体系・SSOT は `${PACKAGE_DIR}/references/skill-rules-matrix.md` を参照。
 
 > **確認タイミング**: web-designer エージェントの結果統合後、オーケストレーターへの返却前。
 > **未通過時**: 該当項目を解消してから返却する。
@@ -10,10 +10,10 @@ ID 体系・SSOT は `${CLAUDE_PLUGIN_ROOT}/references/skill-rules-matrix.md` �
 
 ## A. Universal ルール（全スキル共通）
 
-> 規範本文・達成基準は **`${CLAUDE_PLUGIN_ROOT}/references/universal-rules.md`** を参照（プラグイン内 SSOT）。
-> 適用範囲は `${CLAUDE_PLUGIN_ROOT}/references/skill-rules-matrix.md` セクション8 を参照。
+> 規範本文・達成基準は **`${PACKAGE_DIR}/references/universal-rules.md`** を参照（プラグイン内 SSOT）。
+> 適用範囲は `${PACKAGE_DIR}/references/skill-rules-matrix.md` セクション8 を参照。
 
-上記 SSOT（`${CLAUDE_PLUGIN_ROOT}/references/universal-rules.md` の U マップ表）の U1〜U16 全項目の通過を確認する（各 U の 1 行要約・達成基準は同ファイルおよび `universal-rules-{environment,process,quality}.md` を参照）。
+上記 SSOT（`${PACKAGE_DIR}/references/universal-rules.md` の U マップ表）の U1〜U16 全項目の通過を確認する（各 U の 1 行要約・達成基準は同ファイルおよび `universal-rules-{environment,process,quality}.md` を参照）。
 
 ---
 
@@ -24,8 +24,8 @@ ID 体系・SSOT は `${CLAUDE_PLUGIN_ROOT}/references/skill-rules-matrix.md` �
 [ ] (O2)  SKILL.md「出力フォーマット」セクションに従って中間レポートを返している
 [ ] (O4)  バックエンド実装・API 設計・XSS 重点レビュー・E2E テスト実行はスコープ外として明示している
 [ ] (O5)  各指摘・改善提案にスコープ内/外フラグを付与している
-[ ] (O6)  プロジェクト規約（CLAUDE.md / .claude/rules/ / .stylelintrc / .eslintrc / 既存デザインシステム）を最優先評価基準にし根拠に引用している
-[ ] (O8)  オーケストレーター不在で単独実行された場合、本スキル自身で progress.md を作成・維持している
+[ ] (O6)  プロジェクト規約（.agent/project.md / .agent/references/ / .stylelintrc / .eslintrc / 既存デザインシステム）を最優先評価基準にし根拠に引用している
+[ ] (O8)  単独時は指定タスクの progress.md を維持し、委譲時は状態・結果・未確認事項を親の記録担当へ返している
 [ ] (O9)  Finding ID（CR-NNN）を自スキルで採番していない（採番はオーケストレーター責務）
 [ ] (O10) language-profiles 引数（未受領時は language-detection.md で自己検出）に基づき、検出言語・FW の観点プロファイル（languages/ / frameworks/）をエージェントプロンプトに含めている。未対応言語は制約事項に明記
 ```
@@ -60,8 +60,8 @@ ID 体系・SSOT は `${CLAUDE_PLUGIN_ROOT}/references/skill-rules-matrix.md` �
 
 ## E. 関連リファレンス
 
-- `${CLAUDE_PLUGIN_ROOT}/references/skill-rules-matrix.md` — 全スキルのルール ID 体系
-- `${CLAUDE_PLUGIN_ROOT}/references/agents.md` — エージェント選定・プロンプト構成
-- `${CLAUDE_PLUGIN_ROOT}/references/severity-ranking.md` — 重要度付与・重複統合
-- `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` — 別 PR 推奨禁止 / PR 外影響禁止
-- `${CLAUDE_SKILL_DIR}/SKILL.md` — 本スキルの実行フロー・出力フォーマット
+- `${PACKAGE_DIR}/references/skill-rules-matrix.md` — 全スキルのルール ID 体系
+- `${PACKAGE_DIR}/references/agents.md` — エージェント選定・プロンプト構成
+- `${PACKAGE_DIR}/references/severity-ranking.md` — 重要度付与・重複統合
+- `${PACKAGE_DIR}/references/scope-out-policy.md` — 別 PR 推奨禁止 / PR 外影響禁止
+- `${SKILL_DIR}/SKILL.md` — 本スキルの実行フロー・出力フォーマット

@@ -18,20 +18,19 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import sys
 from pathlib import Path
+
+sys.stdout.reconfigure(encoding="utf-8")
+sys.stderr.reconfigure(encoding="utf-8")
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from apply_license import manifests
 
 COPYRIGHT_RE = re.compile(r"^Copyright \(c\) (\S+) (.+)$")
 
 
 def resolve_template_path() -> Path:
-    skill_dir = os.environ.get("CLAUDE_SKILL_DIR")
-    if skill_dir:
-        candidate = Path(skill_dir) / "references" / "template" / "LICENSE"
-        if candidate.is_file():
-            return candidate
     here = Path(__file__).resolve()
     candidate = here.parent.parent.parent / "template" / "LICENSE"
     if candidate.is_file():
@@ -53,7 +52,6 @@ def main() -> int:
 
     plugin_dir = Path(args.plugin_dir).resolve()
     license_path = plugin_dir / "LICENSE"
-    plugin_json_path = plugin_dir / ".claude-plugin" / "plugin.json"
 
     if not license_path.is_file():
         print(f"[FAIL] LICENSE missing: {license_path}", file=sys.stderr)
@@ -68,7 +66,7 @@ def main() -> int:
         return 3
 
     copyright_lines = [line for line in actual_text.splitlines() if line.startswith("Copyright (c)")]
-    if not copyright_lines:
+    if len(copyright_lines) != 1:
         print("[FAIL] Copyright line missing", file=sys.stderr)
         return 4
     match = COPYRIGHT_RE.match(copyright_lines[0])
@@ -80,13 +78,15 @@ def main() -> int:
         print(f"[FAIL] Year or holder empty/placeholder: '{year}' '{holder}'", file=sys.stderr)
         return 4
 
-    if not plugin_json_path.is_file():
-        print(f"[FAIL] plugin.json missing: {plugin_json_path}", file=sys.stderr)
+    try:
+        entries = manifests(plugin_dir)
+    except (ValueError, OSError, TypeError) as exc:
+        print(f"[FAIL] {exc}", file=sys.stderr)
         return 7
-    data = json.loads(plugin_json_path.read_text(encoding="utf-8"))
-    if data.get("license") != "MIT":
-        print(f"[FAIL] plugin.json.license is {data.get('license')!r}, expected 'MIT'", file=sys.stderr)
-        return 5
+    for path, (_, data) in entries.items():
+        if data.get("license") != "MIT":
+            print(f"[FAIL] Expected MIT in {path}", file=sys.stderr)
+            return 5
     print(f"[PASS] {plugin_dir} has valid MIT LICENSE (year={year}, holder={holder})")
     return 0
 

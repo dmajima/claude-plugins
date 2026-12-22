@@ -5,11 +5,13 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "hook-toolkit dev-toolkit に PreToolUse Bash ログフックを非対話で追加" |
-| 引数 | `--plugin dev-toolkit --event PreToolUse --matcher Bash --command "node \${CLAUDE_PLUGIN_ROOT}/scripts/log_command.js" --timeout 5` |
+| 引数 | `--plugin dev-toolkit --event PreToolUse --matcher Bash --command "node \${PACKAGE_DIR}/references/scripts/logging/log-command.js" --timeout 5` |
 | フラグ | `--non-interactive` |
 | 既存状態 | プラグイン既存、`hooks/hooks.json` 未存在 |
 
 ## 期待動作
+
+両ホスト用に各マニフェストから専用ファイルだけを指定し、暗黙探索用のフックを併置しない。各実行ホストで利用できるイベントと引数を照合する。
 
 ### Phase 1: モード判定
 
@@ -17,11 +19,11 @@
 
 ### Phase 2: テンプレート展開
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/hook/hooks.json` をコピー、引数値を反映。
+`${PACKAGE_DIR}/references/templates/hook/hooks.json` をコピー、引数値を反映。
 
 ### Phase 3: パスポータビリティチェック
 
-`command` フィールドが `${CLAUDE_PLUGIN_ROOT}` を使用していることを確認。NG パス検出時はエラー終了（非対話モードでもセキュリティ・パスポータビリティはユーザに通知）。
+Claude Code は `${CLAUDE_PLUGIN_ROOT}` と `shell: bash`、Codex は `${PLUGIN_ROOT}` と同梱の Codex アダプターで許可されたフィールドを使用する。ホストごとの設定を相互に流用しない。
 
 ### Phase 4: 検証 + 引き渡し
 
@@ -31,7 +33,7 @@
 
 | 項目 | 期待値 |
 |-----|-------|
-| 生成ファイル | `plugins/dev-toolkit/hooks/hooks.json` |
+| 生成ファイル | `plugins/dev-toolkit/adapters/claude-code.json` と `plugins/dev-toolkit/adapters/codex.json` |
 | 標準出力 | 完了報告 + 動作確認手順（質問なし） |
 | 終了状態 | 成功 |
 

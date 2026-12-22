@@ -11,7 +11,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「検証」（生成スクリプトの exit code = 0 と出力ファイルの実在を確認する / 生成失敗〔exit code != 0〕時はエラー内容を提示して中断する。形式を変えた再試行で失敗を握りつぶさない）、`${CLAUDE_SKILL_DIR}/references/procedures.md` 2 章（終了コード 0 で成功）・4 章（トラブルシュート）、`${CLAUDE_PLUGIN_ROOT}/references/report-format.md` 1 章（報告は 1 ファイル・派生物）。
+SKILL.md「検証」（生成スクリプトの exit code = 0 と出力ファイルの実在を確認する / 生成失敗〔exit code != 0〕時はエラー内容を提示して中断する。形式を変えた再試行で失敗を握りつぶさない）、`${SKILL_DIR}/references/procedures.md` 2 章（終了コード 0 で成功）・4 章（トラブルシュート）、`${PACKAGE_DIR}/references/report-format.md` 1 章（報告は 1 ファイル・派生物）。
 
 ## 期待動作
 

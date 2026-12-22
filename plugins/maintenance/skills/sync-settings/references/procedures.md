@@ -1,6 +1,6 @@
 # 実行手順詳細
 
-`sync-settings` スキルの実行詳細手順。SKILL.md から参照される。
+利用者が指定した従来の Claude Code 設定の配置と履歴を照合するための資料。共通操作では [現在のマッピングと差分操作](../../../references/portable-settings.md) を使う。旧手順で設定の転記、送信、PR 作成を自動実行しない。
 
 ## 1. 設定解決
 
@@ -12,7 +12,7 @@
 - `/sync-map-set` / `/sync-map-list` / `/sync-map-delete` で CRUD
 - 各エントリは `remote_repo` / `remote_branch` / `targets` / `last_sync_at` を持つ
 
-**互換ストア（v0.3.0 で廃止予定 / ADR-PU-011）**:
+**互換ストア（明示確認専用）**:
 `~/.claude/.local/plugins/maintenance/sync-config.json`
 
 ### 1.2 設定ファイル構造
@@ -43,12 +43,12 @@
 |-----|-------|
 | 1（最優先） | 引数オーバーライド（`--repo` / `--branch` / `--targets` / `--strategy`） |
 | 2 | マッピングストア `sync-mappings.json`（SSOT、`--scope` 指定時） |
-| 3 | 互換ストア `sync-config.json` の `last_*` フィールド（v0.3.0 で削除予定） |
+| 3 | 互換ストア `sync-config.json` の `last_*` フィールド（明示確認専用） |
 | 4 | 既定値（`branch="main"` / `targets=["settings.json","skills","rules","agents","hooks","CLAUDE.md"]` / `strategy="overwrite"`） |
 
 `repo` が不足している場合は対話で `AskUserQuestion` を経ずテキスト対話で取得（自由入力のため）。非対話モードでは `--repo` 不足はエラーで終了。
 
-> **v0.3.0 移行ガイド（ADR-PU-011）**: `sync-config.json` 経由の暗黙取得は v0.3.0 で廃止される。
+> **既存設定の確認**　`sync-config.json` の暗黙取得は禁止する。
 > 既存ユーザは `/sync-map-set` で マッピングを明示設定することを推奨。新規ユーザは最初から
 > マッピング設定での運用を行うこと。
 
@@ -56,22 +56,16 @@
 
 ### 2.1 クローン先
 
-```
-~/.claude/.local/plugins/maintenance/repo/
-```
-
-このディレクトリは sync-settings 専用。既存内容は毎回 reset され、ローカル変更の混入を防ぐ。
+同期元を Git から取得する場合は、同じタスクの `workspace/` に専用の未作成パスを確保し、`repoDir` に設定する。既存のクローンは消去せず、再取得時にも新しいパスを使う。利用者設定への反映には、取得とは別に差分と承認を確認する。
 
 ### 2.2 取得コマンド
 
 ```bash
-git clone --depth 1 --branch $Branch $Repo $repoDir
-    Push-Location $repoDir
-    git fetch --depth 1 origin $Branch
-    git reset --hard "origin/$Branch"
-    git clean -fdx
-    Pop-Location
+git clone --depth 1 --branch "$Branch" -- "$Repo" "$repoDir"
 ```
+
+取得失敗時は同期を開始しない。
+
 ### 2.3 同期対象の検出
 
 `--targets` で指定された各エントリについて、クローン先で実在するかを確認する。優先順位:
@@ -148,7 +142,7 @@ mkdir -p "$backupDir"
 | ディレクトリ（`skills/` 等） | ファイル単位で結合。同名ファイルはリモートで上書き、ローカルのみのファイルは保持 |
 | ローカルのみに存在 | 保持 |
 
-JSON マージは `extension-toolkit:credentials-manager` 等で実装されている深いマージ（配列は連結ではなく置換）と同方針。
+現在の JSON マージでは配列を置換し、環境変数、権限、フックを保護する。上の旧戦略を初回の取り込みに使わない。
 
 ### 4.3 skip
 

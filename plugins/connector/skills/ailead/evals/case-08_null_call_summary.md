@@ -4,7 +4,7 @@
 
 ```
 ailead の共有リンクからデータを取得して
-https://dashboard.ailead.app/share/<有効な share-key>
+https://dashboard.ailead.app/share/EXAMPLE_ONLY
 ```
 
 ## 前提条件
@@ -13,14 +13,14 @@ https://dashboard.ailead.app/share/<有効な share-key>
 - 文字起こしは正常に存在
 - GraphQL レスポンスの `externalShare.callSummary` が **値 `null` で存在**する（AI 会議要約が未生成の会議）
 
-## 期待される動作
+## 期待動作
 
 ### Phase 1: URL 確認
 - 引数から `dashboard.ailead.app/share/` パターンの URL を検出
 - share key を抽出
 
 ### Phase 2: セッション作業領域準備
-- `.claude/.local/work/{yyyyMMdd_nn_ailead_fetch}/workspace/` を作成
+- 新規のタスク ID を明示し、`.agent/.local/work/<ID>/progress.md` と `workspace/` を用意する
 - venv 構築（`setup_venv.sh`）
 
 ### Phase 3: データ取得
@@ -38,9 +38,9 @@ https://dashboard.ailead.app/share/<有効な share-key>
   - AI 要約が未生成のため、`topicCount: 0` であること
 
 ### Phase 5: クリーンアップ
-- venv 削除（`teardown_venv.sh`）
+- [正常系](case-01_share_fetch_success.md) と同じく、対象を確認し承認を得た場合だけ venv を削除する
 
-## 期待される出力
+## 期待出力
 
 | ファイル | 期待値 |
 |---------|-------|
@@ -50,7 +50,7 @@ https://dashboard.ailead.app/share/<有効な share-key>
 | `workspace/metadata.json` | `topicCount: 0` を含む。`title`, `participants`, `transcriptCount` 等は正常値 |
 | 終了状態 | 成功（exit 0。正常系として処理続行） |
 
-## 分岐根拠
+## 分岐の根拠
 
 `fetch_share.py` の `build_summary_md`: `share.get("callSummary") or {}` により `callSummary` が `null` の場合は空辞書にフォールバックし、`if not summary:` で `"要約データなし"` を出力する。`build_metadata` の `(share.get("callSummary") or {}).get("topics") or []` は `callSummary` が `null` でも AttributeError を起こさない（`dict.get(key)` は値が `None` の場合 `None` を返すため `or {}` ガードが必須）。
 

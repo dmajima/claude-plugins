@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/scenario-execution.md` 1 章（前段: 初回ブラウザ操作前の MCP ロード確認）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（条件付き動的検証: 実行手段不在時は skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 4 章（実行スキルは未ロード検出時に偽装せず skipped + reason で返却）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（skipped と blocked の使い分け）。
+`references/scenario-execution.md` 1 章（前段: 初回ブラウザ操作前の MCP ロード確認）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（条件付き動的検証: 実行手段不在時は skipped + reason）、`${PACKAGE_DIR}/references/playwright-mcp.md` 4 章（実行スキルは未ロード検出時に偽装せず skipped + reason で返却）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（skipped と blocked の使い分け）。
 
 ## 期待動作
 

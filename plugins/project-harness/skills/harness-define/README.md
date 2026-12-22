@@ -1,10 +1,12 @@
 # harness-define
 
-プログラム実態がない状態（要件定義・仕様作成フェーズ）で、ユーザとの対話・提供資料に基づき `.claude` ハーネスの骨格と要件定義書・仕様設計書を作成する spec-first スキル。
+プログラム実態がない状態（要件定義・仕様作成フェーズ）で、ユーザとの対話・提供資料に基づき `.agent` ハーネスの骨格と要件定義書・仕様設計書を作成する spec-first スキル。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
+このファイルは **人間向けのリファレンス** です。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) に従います。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 使い方
 
@@ -14,7 +16,9 @@
 - 「実装前に仕様を作って」「コードのないプロジェクトにハーネスを作って」
 - 「この資料から仕様設計書を起こして」
 - 「新機能の仕様を先行作成して」（構築済みハーネスへの追加）
-- `/project-harness:define`
+- `$project-harness:harness-define`（Codex）または `/project-harness:harness-define`（Claude Code の短縮コマンドは `/project-harness:define`）
+
+[共通手順](../../references/project.md) に従い、対象のホストだけを選びます。引き継ぎは同じ Git 作業ツリーで `work.mjs resume` に同じ ID を渡し、`.agent/.local/work/<ID>/progress.md` と成果物を照合します。
 
 ### 入力 → 出力の流れ
 
@@ -23,8 +27,8 @@
 3. 対話で要件をヒアリングされる（目的 → 機能一覧 → 画面・フロー → ルール・用語 → 非機能・制約）
 4. `requirements/` + `specs/` 等の仕様先行ドキュメント（`status: draft`）とハーネス骨格が生成される
 5. 生成内容の合意確認で承認したドキュメントが `status: agreed` になる
-6. コミットが 1 つもない場合、`.claude/` 配下の初回コミットで同期基準が確立される
-7. 実装開始後は `/project-harness:update` の実装追随が `sources` 紐付けと `implemented` 昇格を提案する
+6. コミットが 1 つもない場合、`.agent/` 配下の初回コミットで同期基準が確立される
+7. 実装開始後は `harness-update` の実装追随が `sources` 紐付けと `implemented` 昇格を提案する
 
 ### コードがあるプロジェクトとの使い分け
 
@@ -40,16 +44,17 @@
 入力:
 
 ```text
-/project-harness:define
+Codex  $project-harness:harness-define
+Claude Code  /project-harness:define
 ```
 
 出力（対象プロジェクト側）:
 
 ```text
-<target-repo>/.claude/
-├── CLAUDE.md                  # プロジェクト概要（合意済みの技術スタック等）
+<target-repo>/.agent/
+├── project.md                  # プロジェクト概要（合意済みの技術スタック等）
 └── references/
-    ├── CLAUDE.md              # ドキュメント索引・整理ルール
+    ├── README.md              # ドキュメント索引・整理ルール
     ├── .sync-state.json       # 同期状態（初回コミット後に初期化）
     ├── requirements/          # 要件定義書（背景・スコープ・機能要求・非機能要求）
     ├── specs/                 # 仕様設計書（status: draft / agreed・sources: []）
@@ -87,7 +92,7 @@ updated: 2026-08-29
 
 ```text
 skills/harness-define/
-├── SKILL.md                   # スキル定義（Claude が実行時に読み込む）
+├── SKILL.md                   # スキル定義（両ホスト共通）
 ├── README.md                  # 本ファイル（人間向け）
 ├── references/
 │   ├── procedures.md          # Phase 1〜7 の詳細手順

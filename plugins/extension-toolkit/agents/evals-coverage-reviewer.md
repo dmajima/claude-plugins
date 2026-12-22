@@ -59,12 +59,12 @@ tools: Read, Grep, Glob
 分岐ロジックの概要: {{SKILL.md の実行モード判定 / 主要分岐の要約}}
 
 ## 評価観点
-（上記の評価観点リストに従って各項目を確認）
+（evals-coverage-reviewer.md の「評価観点」節に従って各項目を確認）
 
 ## 参照すべき規約
 - references/guides/eval-guide.md
 - references/checklists/validation-rules.md（節 1）
 
 ## 出力
-上記の出力フォーマットに従って結果をまとめてください。不足ケースには想定される入力・期待動作も提示してください。
+evals-coverage-reviewer.md の「出力フォーマット」節に従って結果をまとめてください。不足ケースには想定される入力・期待動作も提示してください。
 ```

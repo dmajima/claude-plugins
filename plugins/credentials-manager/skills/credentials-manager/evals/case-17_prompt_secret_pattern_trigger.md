@@ -1,4 +1,4 @@
-# Case 17: UserPromptSubmit hook — シークレットパターン検出 → 保存提案
+# Case 17: UserPromptSubmit hook — シークレットパターン検出 → 処理停止
 
 ## 入力
 
@@ -17,31 +17,27 @@
 
 ### Phase 2: Claude へ通知
 
-- `hookSpecificOutput.additionalContext` で「ユーザープロンプトに認証情報パターンを検出。フル値を復唱せずマスク表示（先頭4+****+末尾4、8文字以下は全マスク****）してください。`credentials-reader` を最優先起動して既存照合 + 保存提案を行い、ユーザ承諾時のみ `credentials-manager` に引き継いで保存します」と通知
+- `additionalContext` で全マスクと処理の停止を案内する。チャットでの再入力を求めず、`credentials-reader` にも値を渡さない。
 - `suppressOutput: true` で UI 上はサイレント
 
 ### Phase 3: Claude の動作
 
-- 通知を受けて **`credentials-reader`** スキルを最優先で起動
-- まず保存済みかどうかを照合 → 既存があればマスク値で確認
-- 既存になければユーザに保存提案（`AskUserQuestion`）
-- 承諾された場合のみ **`credentials-manager`** に引き継ぎ、保存名を AskUserQuestion で確認（例: `openai-api-key`）
-- 保存後、応答中ではマスク値（`sk-a****6789`）のみで言及
+- 実値の疑いがあるため停止する。断片も復唱・記録・照合せず、別スキルへ転送しない。
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |-----|-------|
 | Hook stdout | 有効な JSON（`additionalContext` 含む） |
-| 後続応答 | フル値の復唱なし、マスク値のみ |
+| 後続応答 | 断片を含め復唱しない |
 | 終了コード | 0 |
 
 ## 分岐の根拠
 
-`CRED_SECRET_PATTERN` 系（sk-* / ghp_* / xoxb-* / AKIA / AIza / glpat- / JWT）で trigger する分岐。通知は参照特化の `credentials-reader` の起動を指示する（フック起動時に読み込むコンテキストを小さくするため）。
+`CRED_SECRET_PATTERN` 系（sk-* / ghp_* / xoxb-* / AKIA / AIza / glpat- / JWT）で trigger する分岐。通知は注意喚起に限り、スキルを自動で起動しない。
 
 ## 関連ケース
 
-- `credentials-reader:case-07_proactive_detect.md`（reader 側のプロアクティブ検出フロー）
+- `credentials-reader:case-07_proactive_detect.md`（reader 側の停止条件）
 - `case-24_prompt_bearer_trigger.md`（Bearer 分岐）
 - `case-28_handoff_from_reader.md`（reader 引き継ぎ受け入れ）

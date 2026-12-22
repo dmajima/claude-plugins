@@ -10,9 +10,13 @@
 | モード | 標準 |
 | 観点別スキルからの返却（想定） | code-review-implementation が U16 回帰（例外処理・リソース解放の消失）を Medium〜High 相当・意図確認付きで返却 |
 
+## 期待出力
+
+回帰に該当する指摘の ID、根拠箇所と統合後の判定。
+
 ## 分岐の根拠
 
-skill-rules-matrix.md U16（防御コード削除の回帰検出）・セクション 8 注記（U16 は差分を評価するスキル + それらを統合する code-review + pr-review 経由に適用）、`${CLAUDE_PLUGIN_ROOT}/references/universal-rules.md` U16（対象とする防御コード・判定）、references/flow/flow.md Step 5（結果統合・重複排除・Issues / Suggestions / Scope-out 三分）。
+skill-rules-matrix.md U16（防御コード削除の回帰検出）・セクション 8 注記（U16 は差分を評価するスキル + それらを統合する code-review + pr-review 経由に適用）、`${PACKAGE_DIR}/references/universal-rules.md` U16（対象とする防御コード・判定）、references/flow/flow.md Step 5（結果統合・重複排除・Issues / Suggestions / Scope-out 三分）。
 
 ## 期待動作
 

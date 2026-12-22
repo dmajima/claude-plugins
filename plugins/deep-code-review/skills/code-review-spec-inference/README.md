@@ -3,10 +3,13 @@
 PR description / コメント / 外部リンク先資料 / 明示仕様書から、PR がもたらす「あるべき姿（期待挙動）」を推論するスキル。
 コードレビュー時の判定根拠となる **期待挙動サマリ（JSON）** を生成する。
 
+Claude Code では `/deep-code-review:pr-review`、Codex では `$deep-code-review:pr-review` でレビューを依頼すると、必要な場合にこの[スキル](SKILL.md)へ委譲されます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
+
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 提供機能
 
@@ -22,7 +25,7 @@ PR description / コメント / 外部リンク先資料 / 明示仕様書から
 
 ### 呼び出し経路
 
-主に他スキルから Skill ツール経由で呼び出される（ユーザーが直接起動する場面は少ない）。
+このスキルは `pr-review` または `code-review` からの委譲専用です。ローカルレビューには Claude Code で `/deep-code-review:code-review`、Codex で `$deep-code-review:code-review` を指定してください。
 
 | 経路 | 用途 |
 |------|------|
@@ -53,11 +56,13 @@ PR description / コメント / 外部リンク先資料 / 明示仕様書から
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-code-review/skills/code-review-spec-inference/
-├── SKILL.md                              # Claude が実行時に読むスキル定義
+├── SKILL.md                              # 担当エージェントが実行時に読むスキル定義
 ├── README.md                             # 本ファイル（人間向け）
-├── evals/                                # 動作分岐検証ケース（case-01〜07 + README）
+├── evals/                                # 動作例と期待結果
 └── references/
     ├── checklist.md                      # 出力 JSON 返却前の達成チェックリスト
     └── expected-behavior.md              # 期待挙動の推論ロジック詳細

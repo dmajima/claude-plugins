@@ -27,12 +27,12 @@ skill-router スキルの動作分岐検証用ケース集。`parse_evals.py` �
 | `case-19_air_gapped_model_dl_failure` | 負例 | HF モデル DL 失敗時のフェイルオープン（エアギャップ） | 自動・エラー系 |
 | `case-20_embedding_model_switch` | 変形 | `embedding.model` 変更時の全キャッシュ無効化 | 運用・モデル切替 |
 | `case-21_entries_sha256_tamper` | 負例 | manifest.json `entries_sha256` 不一致時のフェイルオープン | 自動・エラー系 |
-| `case-22_ambiguous_intent_interactive` | 正例 | SKILL.md 実行モード判定第 3 分岐 (不明意図 → AskUserQuestion で操作 / 診断確定) | 対話・意図判定 |
-| `case-23_status_clean_noninteractive` | 変形 | `/router-status --clean` の 30 日超セッション削除（破壊的副作用） | 操作系・非対話・破壊的 |
-| `case-24_diag_prompt_hook_timeout` | 診断 | UserPromptSubmit タイムアウトの切り分け（初回構築 / TTL 超過 / env-error 再構築 / バックオフ / ロック競合 / マーカー未生成 / 撤去の部分失敗 / timeout 値未更新 / index 肥大化 / ソフト予算超過の継続 / 正常範囲）。`prompts.jsonl` と `route_decisions.jsonl` の 1:1 対応と `elapsed_ms` / `over_budget` を根拠に使う | 診断系・対話 |
+| `case-22_ambiguous_intent_interactive` | 正例 | SKILL.md 実行モード判定第 3 分岐 (不明意図 → 質問機能または会話で操作 / 診断確定) | 対話・意図判定 |
+| `case-23_status_clean_noninteractive` | 変形 | `/router-status --clean` の 30 日超セッション候補表示と承認時のみの削除 | 操作系・非対話・破壊的 |
+| `case-24_diag_prompt_hook_timeout` | 診断 | UserPromptSubmit タイムアウトの切り分け（初回構築 / TTL 超過 / env-error 再構築 / バックオフ / ロック競合 / マーカー未生成 / 撤去の部分失敗 / timeout 値未更新 / index 肥大化 / ソフト予算超過の継続 / 正常範囲）。`route_decisions.jsonl` の時刻と `elapsed_ms` / `over_budget` を根拠に使う | 診断系・対話 |
 | `case-25_venv_base_repo_isolation` | 負例 | リポジトリ同梱 `.venv` を実行しない境界（`pyvenv.cfg` 同伴要求 / リポジトリ層の非探索） | 自動・セキュリティ境界 |
 | `case-26_embedding_optout_teardown` | 変形 | 埋め込みを無効に戻した際の venv 撤去（TTL 無関係・破壊的） | 自動・破壊的 |
-| `case-27_index_name_tamper` | 負例 | リポジトリ供給 `index.json` の名前偽装を `additionalContext` に載せない（実インストール照合） | 自動 |
+| `case-27_index_name_tamper` | 負例 | リポジトリ供給 `index-<scope>.json` の名前偽装を `additionalContext` に載せない（実インストール照合） | 自動 |
 
 ## カバレッジ達成状況
 
@@ -42,7 +42,7 @@ skill-router スキルの動作分岐検証用ケース集。`parse_evals.py` �
 | スコアリング正例 / 負例 | ✓ | case-12 (boost による再ソート), case-04 (skip 発火) |
 | 診断 4 分岐 | ✓ | case-05, 06, 07, 24 |
 | 対話モード / 非対話モード | ✓ | 対話: case-01〜03, 05〜08, 22 ／ 非対話（利用者がコマンドで起動）: case-09, 17, 18, 23 ／ 非対話（フックが自動起動）: case-04, 10〜15, 19〜21, 25〜27 |
-| 実行モード判定 (明確 / 症状 / 不明) | ✓ | case-01〜03 (明確), case-05〜07, 24 (症状), case-22 (不明 → AskUserQuestion) |
+| 実行モード判定 (明確 / 症状 / 不明) | ✓ | case-01〜03 (明確), case-05〜07, 24 (症状), case-22 (不明 → 質問機能または会話) |
 | 破壊的副作用を伴う非対話モード | ✓ | case-17 (`--clear`), case-23 (`--clean`) |
 | エラー系（フェイルオープン） | ✓ | case-10, case-14, case-19, case-21 |
 | 埋め込み有効化フロー | ✓ | case-11 (キャッシュヒット), case-12 (boost), case-13 (no-op) |
@@ -60,7 +60,7 @@ skill-router スキルの動作分岐検証用ケース集。`parse_evals.py` �
 
 ### 手動確認（対話）
 
-各ケースの「トリガープロンプト」を Claude Code に入力し、「期待動作」「期待出力」と一致するかを観察する。
+各ケースの「トリガープロンプト」を Claude Code と Codex の隔離環境に入力し、「期待動作」「期待出力」と一致するかを観察する。
 
 ### 自動確認（ゴールデンテスト）
 
@@ -68,55 +68,36 @@ skill-router スキルの動作分岐検証用ケース集。`parse_evals.py` �
 
 ```bash
 # parse_evals.py の動作確認
-python plugins/skill-router/references/scripts/routing/parse_evals.py \
+"${VENV_PYTHON:?}" plugins/skill-router/references/scripts/routing/parse_evals.py \
   plugins/skill-router/skills/skill-router
 ```
 
 期待される共通スキーマ（`{id, prompt, expectations, kind}` の配列）を返すことを確認する。`expectations` は case_md 形式では常に空配列になる（抽出器は `## 期待` 単独見出しのみを対象とし、本ケース集は `## 期待動作` / `## 期待出力` を使う）。これは意図した仕様で、`test_parse_evals.py` が固定している。
 
+各ケースの `index-<scope>.json` は現在のホストで `router-status` の `snapshot` に表示されたファイル。`inverted` は同じ JSON 内の逆引き情報。
+
 ### スコアリング確認（負例ケース）
 
 `case-04_skip_negative` は実インデックスを使った動作確認が必要。手順:
 
-1. `/router-rebuild` で `<base>/index.json` を生成
+1. `/router-rebuild` で `<base>/index-<scope>.json` を生成
 2. プロンプト「HTML にして」を送信
 3. `<base>/sessions/<id>/route_decisions.jsonl` を tail し、`candidate` が `convert-doc:doc-convert-html` であること（`convert-pptx` ではないこと）を確認
 
 ### フェイルオープン確認
 
-`case-10_fail_open` は意図的に `<base>/index.json` を不正 JSON に書き換えて確認する。
-
-```bash
-# 検証用（注意: 実環境では復旧が必要）
-printf 'broken' > <base>/index.json
-# プロンプト送信後に <base>/sessions/<sid>/route_decisions.jsonl を確認
-/router-rebuild   # 復旧
-```
+`case-10_fail_open` は隔離した一時領域のテスト用スナップショットだけに不正 JSON を書き、判定結果と例外時の処理を確認する。実環境の索引は変更しない。
 
 不正 JSON は `load_index()` が `json.JSONDecodeError` を捕捉して `{}` を返すため、例外は外へ伝播しない。したがって **`error.log` は更新されない**。確認すべきは `route_decisions.jsonl` に `tier: "skip"` / `reason: "index_empty"` が記録され、通常応答が継続することである。`error.log` が書かれるのは `main()` の外側まで例外が抜けた致命的経路のみで、`case-10_fail_open` の期待出力表はこの 2 経路を区別している。
 
-`route.py` は `index.json` のみをロードする（pickle 経路を持たない）。
+`route.py` は 現在のスコープに対応する JSON だけをロードする（pickle 経路を持たない）。
 
 ### venv TTL 撤去の確認
 
-`case-24_diag_prompt_hook_timeout` の中核分岐（TTL 超過による撤去）を再現する。`<venv-base>` は `${CLAUDE_PLUGIN_DATA}`、無ければ `~/.claude/.local/plugins/skill-router/`。
-
-TTL 判定は最終利用時刻と構築時刻の両方を見る（マーカーだけを遡らせても撤去されない。`test_backdated_marker_alone_does_not_remove_fresh_venv` が保証する仕様）。したがって両方を遡らせる。
+[隔離環境のライフサイクル試験](../../../references/scripts/tests/test_venv_lifecycle.py) を使用する。テスト用一時領域で期限内の保持と、期限超過時の撤去を別々に検査する。利用者の設定・実環境の時刻や最終使用マーカーを変更してはならない。作業専用の仮想環境内の Python を `VENV_PYTHON` に指定し、リポジトリルートで実行する。
 
 ```bash
-touch -d '8 days ago' "<venv-base>/.venv-last-used" "<venv-base>/.venv/pyvenv.cfg"
-python "$CLAUDE_PLUGIN_ROOT/references/scripts/routing/venv_lifecycle.py" cleanup-if-stale --plugin-root "$CLAUDE_PLUGIN_ROOT"
-test -d "<venv-base>/.venv" && echo "NG: 残存" || echo "OK: 撤去された"
-```
-
-`--plugin-root` は必須。省略すると requirements が見つからず「判定不能」として何もせずに返る。また `<venv-base>/config.json` の `embedding.enabled` が true でないと TTL 以前に「不要」と判定されて撤去されるため、TTL 分岐の検証にはならない。
-
-判定は `cleanup-if-stale` を単体で実行して確認する。SessionStart フック全体を実行すると、`embedding.enabled=true` の場合は後続の `ensure` が同一フック内で再構築するため、撤去の成否を `.venv` の有無で判別できない。
-
-マーカーを即時に復旧する場合は次を実行する。
-
-```bash
-python "$CLAUDE_PLUGIN_ROOT/references/scripts/routing/venv_lifecycle.py" touch-last-used
+"${VENV_PYTHON:?}" -m unittest discover -s plugins/skill-router/references/scripts/tests -p test_venv_lifecycle.py
 ```
 
 ## ケースフォーマット

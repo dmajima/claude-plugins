@@ -13,14 +13,16 @@ HTML 構造・変換処理・JS 機能は全デザイン共通のまま **CSS �
 デザインを増やしても JS 機能のバグやデザインごとの動作不良が構造的に起きにくいのが特徴です。
 CSS だけで表現できないデザインに限り、JS 契約を守った同名 HTML テンプレートをペアで持てます。
 
+Claude Code では `/convert-doc:doc-add-design-html`、Codex では `$convert-doc:doc-add-design-html` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-本ファイルは人間向けリファレンスであり、Claude のスキル動作では使用されません。
+本ファイルは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照しません。
 スキルの動作定義は `SKILL.md` と `references/` を参照してください。
 
 ## 導入手順
 
-本スキルは `convert-doc` プラグインに同梱されています。プラグインのインストール方法（マーケットプレイス経由 / ローカル複製 / 自動更新 / 依存パッケージ）は [`plugins/convert-doc/README.md`](../../README.md) の「導入手順」を参照してください。
+[プラグインの導入手順](../../README.md) で利用するホストと依存パッケージを確認してください。 以下は Claude Code 用の例です。
 
 ```text
 /plugin install convert-doc@dmajima-claude-plugins
@@ -43,7 +45,7 @@ CSS だけで表現できないデザインに限り、JS 契約を守った同�
 
 入力: 「温かみのある紙っぽいデザイン `warm-paper` を追加して」
 
-出力（開発リポジトリ内での実行時）:
+出力（開発リポジトリで配布資産としての追加を依頼した場合）:
 
 ```
 plugins/convert-doc/assets/css/warm-paper.css
@@ -52,14 +54,14 @@ plugins/convert-doc/assets/css/warm-paper.css
 利用者環境での実行時:
 
 ```
-<repo>/.claude/.local/plugins/convert-doc/designs/css/warm-paper.css
+<repo>/.agent/.local/plugins/convert-doc/designs/css/warm-paper.css
 ```
 
 以後 `doc-convert-html` 実行時に「template / warm-paper」の選択肢が表示されます。
 明示指定する場合:
 
 ```bash
-python convert.py input.md output.html --css-template "<デザイン CSS の絶対パス>"
+"${VENV_PYTHON:?}" convert.py input.md output.html --css-template "<デザイン CSS の絶対パス>"
 ```
 
 ## カスタマイズ・拡張
@@ -71,18 +73,17 @@ python convert.py input.md output.html --css-template "<デザイン CSS の絶�
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 skills/doc-add-design-html/
-├── SKILL.md                        # スキル定義（Claude が実行時に読む）
+├── SKILL.md                        # スキル定義（エージェントが実行時に読む）
 ├── README.md                       # 本ファイル（人間向け）
 ├── references/
 │   ├── procedures.md               # 実行手順詳細
 │   ├── css-contract.md             # セレクタ契約・JS 契約の全リスト
 │   └── setup.md                    # venv 構築・削除
-└── evals/                          # 動作分岐の期待挙動ケース
-    ├── README.md
-    ├── demo.sh                     # デモ実行スクリプト
-    └── case-01 〜 case-13
+└── evals/                          # 動作例と期待結果、demo.sh
 ```
 
 関連スクリプト（プラグイン共通）:

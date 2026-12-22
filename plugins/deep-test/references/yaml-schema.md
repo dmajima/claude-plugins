@@ -69,8 +69,8 @@ deep-test プラグインが状態管理に用いる `test-cases.yaml`（テス�
 
 ### 3.1 test-results.yaml は results_manager.py 経由のみ
 
-- 追記・集計・抽出・検証は、`orchestrator-test` スキルの専用スクリプト `${CLAUDE_PLUGIN_ROOT}/skills/orchestrator-test/references/scripts/results/results_manager.py` に一元化する
-- **LLM が test-results.yaml を Edit / Write で直接編集することを禁止**する（肥大 YAML の誤編集・集計ミスの防止）
+- 追記・集計・抽出・検証は、`orchestrator-test` スキルの専用スクリプト `${PACKAGE_DIR}/skills/orchestrator-test/references/scripts/results/results_manager.py` に一元化する
+- **LLM が test-results.yaml を編集・書き込みで直接編集することを禁止**する（肥大 YAML の誤編集・集計ミスの防止）
 - 実行スキル（test-run-*）は実行結果を中間データとして返却するのみとし、書き込みはオーケストレータが一元実行する（並列競合の防止）
 
 サブコマンド概要（実装・引数の詳細は`orchestrator-test` スキル側のドキュメントに従う）:
@@ -78,11 +78,11 @@ deep-test プラグインが状態管理に用いる `test-cases.yaml`（テス�
 | サブコマンド | 機能 |
 |------------|------|
 | `init` | target-slug 配下の初期化 |
-| `start-run` | run 開始記録（run_id 採番・scope 記録・status=in_progress） |
-| `record` | ケース結果 1 件追記 + latest 更新（JSON 入力） |
+| `start-run` | run 開始記録（run_id 採番・scope と scope_snapshot 記録・status=in_progress）。未完了 run があれば採番・保存をせず exit 2。JSON の `active_runs_warning` に対象 ID を返す |
+| `record` | 開始時の設計と現在の定義、結果の版を照合後、ケース結果 1 件追記 + latest 更新（JSON 入力） |
 | `finish-run` | run 完了記録（scope と results の突合・欠落ケース検出・status 確定） |
 | `select` | 再テスト対象抽出（`retest-policy.md` のマトリクスに従い case_id リストを出力） |
-| `validate` | エビデンス欠落・整合性チェック（fail の defect 3 点セット検証・annotations 構造検証）。未完了 run の未記録ケースを `resumable_runs` として JSON 出力（resume 対象の副作用なし取得） |
+| `validate` | エビデンス欠落・整合性チェック（fail の defect 3 点セット検証・annotations 構造検証）。設計照合を通過した未完了 run の未記録ケースを `resumable_runs` として JSON 出力。照合できない場合は `scope_snapshot_mismatch` で保留 |
 | `summary` | レベル別集計・推移データ出力（報告書生成用 JSON） |
 | `annotate` | 所見・注記 1 件追記（トップレベル `annotations` へ append-only。実行結果 runs / results / latest には影響しない。スキーマは `yaml-schema-results.md` 7 章） |
 

@@ -3,23 +3,27 @@
 ## 概要
 
 Markdown ファイルを Wiki スタイルのデザインが適用された自己完結型 HTML ファイルに変換するスキル。
-変換後の HTML は外部ファイルへの依存なしに単体で機能し、要件定義資料・設計書・お客様向け提出物として使用できる。
+標準デザインのオフライン実行では CSS・JS と解決可能なローカル画像を埋め込む。入力中の外部 URL や未解決の画像参照は残るため、配布前に確認する。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
+このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
 
 ## 導入手順
 
-本スキルは `convert-doc` プラグインに同梱されています。プラグインのインストール方法（マーケットプレイス経由 / ローカル複製 / 自動更新 / 依存パッケージ）は [`plugins/convert-doc/README.md`](../../README.md) の「導入手順」を参照してください。
+[プラグインの導入手順](../../README.md) で利用するホストと依存パッケージを確認してください。
+
+導入後、Claude Code では `/convert-doc:doc-convert-html`、Codex では `$convert-doc:doc-convert-html` を選択します。両ホストで CSS と JS の選択手順を共有します。非対話時の既定は標準デザイン・全 JS・外部送信なしです。以下のコマンド例は Claude Code 用です。
 
 ```text
 /plugin install convert-doc@dmajima-claude-plugins
 ```
 
-依存パッケージ（markdown / Pygments / rcssmin / rjsmin / Pillow）は初回実行時に `references/scripts/setup/setup_venv.sh` が自動で venv を構築してインストールします。
+依存パッケージ（markdown / Pygments / rcssmin / rjsmin / Pillow）は[環境構築手順](references/setup.md) に沿ってタスク内の venv に導入します。
 
 ## 使い方
+
+既定では Mermaid 図を検出すると、外部に送信せずに変換を停止します。今回の図の内容と送信先 `mermaid.ink` について許可を得た場合だけ、`--allow-mermaid-upload` を指定して外部描画します。再開時は送信許可を改めて確認します。
 
 ### トリガーフレーズ（例）
 
@@ -36,20 +40,21 @@ Markdown ファイルを Wiki スタイルのデザインが適用された自�
 ### 出力
 
 ```
-.claude/.local/work/20260408_01_convert_html/
+.agent/.local/work/20260408_01_convert_html/
 ├── {元ファイル名}.html        # 自己完結型 HTML（最終成果物・直下）
+├── progress.md                # 進捗と成果物への相対リンク
 ├── inputs/                    # （任意）ユーザー提供の元 Markdown
 └── workspace/
-    └── .venv/                 # Python venv（処理後削除）
+    └── .venv/                 # Python venv（Git 管理外）
 ```
 
 ### 出力 HTML の特徴
 
 | 機能 | 内容 |
 |------|------|
-| 自己完結 | 外部ファイル参照なし・単一ファイルで完結 |
+| 自己完結 | 外部リソースを含まない入力と同梱デザインで単一ファイルに出力 |
 | 画像埋め込み | base64 エンコードで HTML に埋め込み |
-| mermaid 図 | SVG 変換・インライン埋め込み（横スクロール・クリック拡大対応） |
+| mermaid 図 | 外部送信承認時のみ SVG 変換・インライン埋め込み（横スクロール・クリック拡大対応） |
 | 打ち消し線 | `~~テキスト~~` を `<del>` タグに変換（GFM 互換） |
 | シンタックスハイライト | Pygments によるコードブロック着色 |
 | 目次自動生成 | 右サイドバーに H2〜H6 の目次を自動表示 |
@@ -61,15 +66,15 @@ Markdown ファイルを Wiki スタイルのデザインが適用された自�
 ユーザー: 「要件定義書.md を HTML に変換して」
 
 Claude の動作:
-  1. venv を構築（.claude/.local/work/20260408_01_convert_html/workspace/.venv）
-  2. CSSファイルが複数ある場合: AskUserQuestion UI（ラジオボタン）で選択させる
-  3. JS機能の選択: AskUserQuestion UI（チェックボックス）で除外機能を選択させる
+  1. venv を構築（.agent/.local/work/20260408_01_convert_html/workspace/.venv）
+  2. CSSファイルが複数ある場合: 対話 UI または会話（単一選択）で選択させる
+  3. JS機能の選択: 対話 UI または会話（複数選択）で除外機能を選択させる
      ※ 何も選ばない = 全機能有効 / 「全て不要」を選択 = JS埋め込みなし
   4. references/scripts/convert-html/convert.py を実行
   5. 出力パスを報告
-  6. venv を削除
+  6. progress.md に相対リンクと結果を記録
 
-出力: .claude/.local/work/20260408_01_convert_html/要件定義書.html
+出力: .agent/.local/work/20260408_01_convert_html/要件定義書.html
 ```
 
 ## カスタマイズ・拡張
@@ -127,13 +132,13 @@ JS ファイルの作成ルールは `references/template/js-feature-template.js
 ### 変換スクリプトを変更する
 
 - `references/scripts/convert-html/convert.py` を編集する
-- 依存パッケージを追加する場合は `references/scripts/setup/requirements.txt` も更新する
+- 依存パッケージを追加する場合は `references/scripts/setup/requirements-html.txt` も更新する
 
 ## ファイル構成
 
 ```
 skills/doc-convert-html/
-├── SKILL.md                          # Claude が実行時に読み込むスキル定義
+├── SKILL.md                          # エージェントが実行時に読み込むスキル定義
 ├── README.md                         # 本ファイル（人間向けリファレンス）
 ├── assets/
 │   └── js/                           # スキル固有 assets（HTML 専用 JS）
@@ -142,10 +147,10 @@ skills/doc-convert-html/
 │       └── toc-toggle.js             # 目次トグル機能
 ├── evals/                            # 動作分岐の期待挙動ケース
 └── references/
-    ├── setup.md                      # 環境構築手順（Claude 参照用）
-    ├── procedures.md                 # 変換実行手順（Claude 参照用）
+    ├── setup.md                      # 環境構築手順（エージェント参照用）
+    ├── procedures.md                 # 変換実行手順（エージェント参照用）
     ├── css-js-selection.md           # CSS / JS 機能の対話選択ルール
-    ├── js-authoring.md               # JS 機能の作成ルール（Claude 参照用）
+    ├── js-authoring.md               # JS 機能の作成ルール（エージェント参照用）
     └── template/
         └── js-feature-template.js    # JS 機能テンプレート
 ```

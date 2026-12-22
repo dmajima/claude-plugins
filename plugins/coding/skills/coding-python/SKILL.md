@@ -1,6 +1,6 @@
 ---
 name: coding-python
-description: Python のコード実装・構造設計を PEP 8 とプロジェクト規約優先で支援する言語スキル。「Python で実装して」「この Python を直して」「pytest を追加して」等で起動する。Use when implementing or structuring Python code. SKIP if 4+ files/full phases (orchestrator-coding), design-only (orchestrator-design), or other languages (coding-*).
+description: Python のコード実装・構造設計を PEP 8 とプロジェクト規約優先で支援する言語スキル。「Python で実装して」「この Python を直して」「pytest を追加して」等で起動する。Use when implementing or structuring Python code. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or other languages (coding-*).
 ---
 
 # Coding Python（Python 言語スキル）
@@ -50,18 +50,20 @@ Python のデファクト規約（PEP 8 / PEP 257）・コード構造・フレ�
 | モード | 起動元 | 動作 |
 |-------|-------|------|
 | 参照モード | `orchestrator-coding` / `orchestrator-design` / サブエージェント | [references/conventions.md](references/conventions.md) と FW プロファイルを規約・構造の判定基準として提供する（本スキルはフェーズ制御を行わない） |
-| 単独実行モード | ユーザの直接依頼（「Python で〜を実装して」） | 下記の軽量実装フローを実施する |
+| 単独実行モード | ユーザの直接依頼（「Python で〜を実装して」） | 「実行フロー（単独実行モード）」に従って実装する |
 
 ## 実行モード判定
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
 | `--non-interactive` フラグあり | 非対話 | 確認をスキップし、最も保守的な解釈を採用して進行する（採用した判断は報告に記録） |
-| 上記以外 | 対話 | 規約の矛盾・実装方針の拮抗は `AskUserQuestion` で確認する |
+| 上記以外 | 対話 | 規約の矛盾・実装方針の拮抗は対話 UI または会話で確認する |
 
 ## 実行フロー（単独実行モード）
 
-1. **規約解決**: SSOT `../../references/conventions-resolution.md` に従い、プロジェクト独自規約（`pyproject.toml` の tool 設定・`.editorconfig`・`CLAUDE.md`・既存慣習）を走査する。独自規約がない項目は [references/conventions.md](references/conventions.md) のデファクト規約を適用する
+実装・設計では[作業領域と引き継ぎ](../../references/work.md)に従い、対象の `.agent/.local/work/yyyyMMdd_nn_topic/` と同一の `progress.md` を使う。規約参照だけの場合は作業領域を作らず、呼び出し元の進捗を変更しない。実行許可は引き継がない。
+
+1. **規約解決**: SSOT `../../references/conventions-resolution.md` に従い、プロジェクト独自規約（`pyproject.toml` の tool 設定・`.editorconfig`・`.agent/references/conventions/`・既存慣習）を走査する。独自規約がない項目は [references/conventions.md](references/conventions.md) のデファクト規約を適用する
 2. **FW 確認**: 依存定義に `flask` / `django` / `fastapi` があれば [references/frameworks/python-web.md](references/frameworks/python-web.md) を、SQLAlchemy 等の ORM があれば SSOT `../../references/frameworks/orm.md` を併用する
 3. **実装**: 解決した規約とコード構造ガイダンスに従って実装する。既存ファイルの編集では周辺コードのスタイル・エンコーディング・改行コードを維持する
 4. **検証**: 利用可能なツールチェーン（`pytest` / `ruff check` / `ruff format` / `mypy` 等、規約解決で確定したもの）で検証する。実行不能な検証は SKIPPED として報告する

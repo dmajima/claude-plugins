@@ -7,7 +7,7 @@
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
 | PR-1-1 | Critical | レビュー対象の種別（スキル / プラグイン / マーケットプレイス / コマンド / エージェント / チーム / フック / README）を SKILL.md 節「1. 対象判定」のテーブルに従って正しく判定した | [SKILL.md](../../SKILL.md) 節 1 |
-| PR-1-2 | High | 複数種別が混在する対象（プラグイン全体）に対し、含有要素ごとのチェックリストもすべて適用した | [SKILL.md](../../SKILL.md) 節 1 / [README.md](README.md) 節 2 |
+| PR-1-2 | High | 複数種別が混在する対象（プラグイン全体）に対し、含有要素ごとのチェックリストもすべて適用した | [SKILL.md](../../SKILL.md) 節 1 / [対象別の選定と報告](../checklist-selection.md) 節 2 |
 
 ## PR-2. レビュー観点の選定
 
@@ -20,11 +20,11 @@
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| PR-3-1 | High | [`team-selection.md`](../team-selection.md) の対象別チーム表に従ってチームを起動した（または同等構成を Agent 並列起動した） | [SKILL.md](../../SKILL.md) 節 3 / [team-selection.md](../team-selection.md) |
-| PR-3-2 | High | TeamCreate 利用不可の場合、`Agent` ツールでメンバーを **同一メッセージ内で並列起動** している | [agent-utilization.md](../../../../references/guides/agent-utilization.md) 節 6.1 |
+| PR-3-1 | High | [`team-selection.md`](../team-selection.md) の対象別チーム表に従ってチームを起動した（または全観点を対応付け、同時枠内で独立並列評価した。必要に応じて複数回に分割） | [SKILL.md](../../SKILL.md) 節 3 / [team-selection.md](../team-selection.md) |
+| PR-3-2 | High | 専用チーム機能がない場合、ホストの独立委譲機能で担当者を同時枠内で並列起動している | [agent-utilization.md](../../../../references/guides/agent-utilization.md) 節 6.1 |
 | PR-3-3 | High | 最低 3 名のエージェントが並列起動された（観点 2 つに固定の場合は 2 名でも可、理由必須） | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.5 |
 | PR-3-4 | High | `description-trigger-reviewer` が必要対象（スキル / コマンド / エージェント / チーム）でチーム外の単独並列起動として呼ばれている | [agent-utilization.md](../../../../references/guides/agent-utilization.md) 節 5.4 |
-| PR-3-5 | High | フォールバック起動時、ユーザへの最終報告に「チーム機能不可のため Agent 並列起動で代替」が明記される予定である | 同 節 6.1.5 |
+| PR-3-5 | High | フォールバック起動時、ユーザへの最終報告に専用チームの代わりに独立並列評価した旨が明記される予定である | 同 節 6.1.5 |
 
 ## PR-4. レビューフレッシュ起動原則（ADR-021）
 
@@ -59,7 +59,7 @@
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
 | PR-7-1 | Critical | 総合判定が `APPROVE` / `CONDITIONAL_APPROVE` / `REJECT` のいずれかで明示されている | [review-perspectives.md](../review-perspectives.md) 節「総合判定ルール」 |
-| PR-7-2 | Critical | 判定ルール（Critical 1 件以上 → `REJECT`、Critical 0 + High 1 件以上 → `CONDITIONAL_APPROVE`、Critical 0 + High 0 → `APPROVE`）に従っている | 同上 |
+| PR-7-2 | Critical | 判定ルール（Critical の指摘あり → `REJECT`、それ以外で High の指摘または High 以上の未確認あり → `CONDITIONAL_APPROVE`、その他 → `APPROVE`）に従っている | 同上 |
 | PR-7-3 | High | Critical / High 指摘が修正されない限り `APPROVE` を確定していない | 同上 |
 
 ## PR-8. 自動修正の境界
@@ -74,8 +74,8 @@
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| PR-9-1 | Medium | Critical / High なし → `marketplace-publish` への接続を提案している | [SKILL.md](../../SKILL.md) 節 7 |
-| PR-9-2 | Medium | Critical / High あり → 該当 `*-toolkit` への接続を提案し、修正後再レビューを推奨している | 同上 |
+| PR-9-1 | Medium | `APPROVE` かつ公開を希望する場合のみ `marketplace-publish` への接続を提案している | [SKILL.md](../../SKILL.md) 節 7 |
+| PR-9-2 | Medium | Critical / High の指摘または High 以上の未確認あり → 該当 `*-toolkit` への接続を提案し、修正後再レビューを推奨している | 同上 |
 
 ## PR-10. 報告フォーマット
 
@@ -83,14 +83,14 @@
 |-----|-------|---------|-----|
 | PR-10-1 | High | 報告に「## レビュー結果統合」セクションがあり、Critical / High / Medium / Low / Suggestion の重大度別に整理されている | [SKILL.md](../../SKILL.md) 節 5 |
 | PR-10-2 | High | 各指摘にファイルパス + 行番号 + 担当エージェント名 + 具体的な問題と修正案を記載している | [review-perspectives.md](../review-perspectives.md) |
-| PR-10-3 | High | 報告に「## チェックリスト通過記録」セクションが含まれ、適用ファイル・項目数・OK/NG/未確認の集計が示されている | [README.md](README.md) 節 5 |
+| PR-10-3 | High | 報告に「## チェックリスト通過記録」セクションが含まれ、適用ファイル・項目数・OK/NG/NA/未確認の集計が示されている | [対象別の選定と報告](../checklist-selection.md) 節 5 |
 | PR-10-4 | Medium | フォールバック起動時はその旨をユーザへの最終報告に明記している | [agent-utilization.md](../../../../references/guides/agent-utilization.md) 節 6.1.5 |
 
 ## PR-11. 進捗管理（progress.md）
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| PR-11-1 | Medium | 3 タスク以上 / マルチエージェント作業の場合、`progress.md` を作成・更新している | グローバルルール `~/.claude/rules/claude/progress-management.md`（参照は任意・利用者環境に依存しないようプラグインのルール集約優先） |
+| PR-11-1 | Medium | 3 タスク以上 / マルチエージェント作業の場合、`progress.md` を作成・更新している | グローバルルール `<利用者規約>/claude/progress-management.md`（参照は任意・利用者環境に依存しないようプラグインのルール集約優先） |
 | PR-11-2 | Medium | 機械チェックの stderr 警告を `progress.md` の「ブロッカー・懸念事項」節に転記している | [automated-checks.md](../automated-checks.md) |
 
 ## PR-12. 完了前自己検証
@@ -104,5 +104,5 @@
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| PR-13-1 | Critical | 本ディレクトリ（`checklists/`）配下の **適用ファイル全項目を走査** した（未確認項目はゼロ、または明示的な NA 判定 + 理由を記録） | [README.md](README.md) 節 1 / 4 |
-| PR-13-2 | Critical | High 以上の未確認項目がある場合、総合判定を `CONDITIONAL_APPROVE` 以下に抑え、未確認理由をレポートに明記した | [README.md](README.md) 節 1 |
+| PR-13-1 | Critical | 本ディレクトリ（`checklists/`）配下の **適用ファイル全項目を走査** した（NA と未確認を区別し、それぞれ理由と重大度を記録） | [対象別の選定と報告](../checklist-selection.md) 節 1 / 4 |
+| PR-13-2 | Critical | High 以上の未確認項目がある場合、総合判定を `CONDITIONAL_APPROVE` 以下に抑え、未確認理由をレポートに明記した | [対象別の選定と報告](../checklist-selection.md) 節 1 |

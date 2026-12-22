@@ -1,37 +1,47 @@
 # dmajima-claude-plugins
 
-dmajima 個人用 Claude Code プラグインマーケットプレイス。
+[Claude Code 用カタログ](.claude-plugin/marketplace.json) と [Codex 用カタログ](.agents/plugins/marketplace.json) は同じプラグインディレクトリを参照します。それぞれ独立して導入できます。
+
+全13プラグインが両ホストで89スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。操作名は [Claude Code の57コマンドと Codex の対応表](docs/commands.md)、作業の引き継ぎは [プラグインの役割と再開手順](docs/continuity.md) を参照してください。
+
+[認証情報管理](plugins/credentials-manager/references/local-vault.md) は本人の端末での明示操作、[設計資料の受け渡し](plugins/design-bridge/references/local-design.md) はローカルファイルの版管理に対応します。既存の認証ストアを自動探索しません。外部の設計サービスと同期する場合は、[連携先と操作](plugins/design-bridge/references/connection.md)を確認します。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code が動作中に参照することはありません。マーケットプレイス本体の定義は `.claude-plugin/marketplace.json` にあります。
+このファイルは **人間向けのリファレンス** です。カタログごとに掲載済みのプラグインと導入コマンドを示します。
 
 ## プラグイン一覧
 
-各プラグインの詳細は `plugins/{plugin-name}/README.md` を参照してください。
+最初に [マーケットプレイスを登録](#マーケットプレイスの追加方法) し、必要なプラグインだけを選びます。Codex のコマンドはターミナルで、Claude Code のコマンドはセッション内で実行してください。説明とバージョンは両ホストで共通です。備考から各プラグインの使い方を確認できます。
 
-| プラグイン | 説明 | バージョン | インストール |
-|----------|------|----------|----------|
-| `anaguma` | 自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別） | 0.1.0 | `/plugin install anaguma@dmajima-claude-plugins` |
-| `coding` | 多言語対応の実装・設計ワークフロープラグイン（言語スキル8種+SSOT規約管理・自動検出・プロジェクト規約優先） | 1.0.1 | `/plugin install coding@dmajima-claude-plugins` |
-| `connector` | 7サービス対応の外部連携プラグイン（安全ゲート・レンダリングチェック・承認付き） | 2.5.1 | `/plugin install connector@dmajima-claude-plugins` |
-| `convert-doc` | Markdown と HTML / PDF / PPTX を相互変換するドキュメント変換プラグイン（PPTX 取り込み・デザイン追加対応） | 5.0.0 | `/plugin install convert-doc@dmajima-claude-plugins` |
-| `credentials-manager` | 認証情報の参照(reader)/管理(manager)/対話UI(/manage)を分離した責務特化型セキュリティプラグイン | 2.3.0 | `/plugin install credentials-manager@dmajima-claude-plugins` |
-| `deep-code-review` | 観点別マルチエージェントでコード変更・PR をレビュー（Anthropic 公式 code-review とは別）。Azure DevOps/オンプレTFS・GitHub PR 対応、8言語+主要FW・信頼度スコアで統合サマリと判定を返す | 1.1.0 | `/plugin install deep-code-review@dmajima-claude-plugins` |
-| `deep-test` | テスト設計→環境構築→実施→報告→再テストを支援。8レベル・Playwright実動作・手動/探索的・YAML実績管理。コードレビュー（deep-code-review）の差分テストとは別 | 2.0.0 | `/plugin install deep-test@dmajima-claude-plugins` |
-| `design-bridge` | Markdown 画面設計書とモック HTML を claude.ai/design へ同期し未反映を Stop フックで防止 | 0.2.1 | `/plugin install design-bridge@dmajima-claude-plugins` |
-| `extension-toolkit` | Claude Code 拡張要素（プラグイン/スキル/コマンド/エージェント/フック）の作成・レビュー・公開を統括支援 | 1.12.2 | `/plugin install extension-toolkit@dmajima-claude-plugins` |
-| `maintenance` | Claude Code 環境のメンテナンス統合プラグイン（プラグイン一括更新 / 古い作業フォルダ整理 / Git 経由設定同期） | 1.0.0 | `/plugin install maintenance@dmajima-claude-plugins` |
-| `meeting-minutes` | 会議の文字起こし・録画データから構造化議事録を作成し Markdown / docx 出力 | 1.3.0 | `/plugin install meeting-minutes@dmajima-claude-plugins` |
-| `project-harness` | .claude ハーネス（仕様・設計・検証環境の文書体系）の構築と開発変更の同期を担う環境整備プラグイン。要件定義からの仕様先行作成にも対応 | 2.0.0 | `/plugin install project-harness@dmajima-claude-plugins` |
-| `session-usage` | セッションのトークン消費量をJSONLから集計し、AskUserQuestion対話メニューで操作する診断プラグイン | 2.0.0 | `/plugin install session-usage@dmajima-claude-plugins` |
-| `skill-router` | プロンプト送信時に available-skills を自動スコアリングし、フック注入で適合スキルを推奨。完全ローカルの埋め込み意味判定をオプトインで搭載（既定無効・外部送信なし） | 1.0.1 | `/plugin install skill-router@dmajima-claude-plugins` |
+| プラグイン | 説明 | バージョン | Codex CLI での導入 | Claude Code での導入 | 備考 |
+|---|---|---|---|---|---|
+| `anaguma` | 自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別） | 0.1.0 | — | `/plugin install anaguma@dmajima-claude-plugins` | [対象と承諾](plugins/anaguma/README.md) |
+| `coding` | プロジェクト規約の検出と8言語の設計・実装 | 2.0.16 | `codex plugin add coding@dmajima-codex-plugins` | `/plugin install coding@dmajima-claude-plugins` | [規約の優先順](plugins/coding/README.md) |
+| `connector` | 7サービスの情報取得・承認付き操作と表示確認 | 3.2.15 | `codex plugin add connector@dmajima-codex-plugins` | `/plugin install connector@dmajima-claude-plugins` | [連携先と権限](plugins/connector/README.md) |
+| `convert-doc` | MarkdownとPowerPointの相互変換、HTML・PDF出力、デザイン追加 | 5.3.2 | `codex plugin add convert-doc@dmajima-codex-plugins` | `/plugin install convert-doc@dmajima-claude-plugins` | [必要なソフト](plugins/convert-doc/README.md) |
+| `credentials-manager` | 認証情報の保管・更新・有無の確認と入力時の注意喚起 | 3.1.14 | `codex plugin add credentials-manager@dmajima-codex-plugins` | `/plugin install credentials-manager@dmajima-claude-plugins` | [本人による操作](plugins/credentials-manager/README.md) |
+| `deep-code-review` | コードとPRの観点別レビュー、指摘の確認と報告 | 2.3.1 | `codex plugin add deep-code-review@dmajima-codex-plugins` | `/plugin install deep-code-review@dmajima-claude-plugins` | [レビューの選び方](plugins/deep-code-review/README.md) |
+| `deep-test` | テスト設計、環境準備、実行、証跡の確認と再テスト | 3.2.6 | `codex plugin add deep-test@dmajima-codex-plugins` | `/plugin install deep-test@dmajima-claude-plugins` | [テストの進め方](plugins/deep-test/README.md) |
+| `design-bridge` | 画面設計書とモックの作成・版管理・指定先との同期 | 0.4.28 | `codex plugin add design-bridge@dmajima-codex-plugins` | `/plugin install design-bridge@dmajima-claude-plugins` | [ローカルでの利用](plugins/design-bridge/README.md) |
+| `extension-toolkit` | プラグインやスキル、コマンド、エージェント、フックの作成・検査・公開支援 | 2.3.2 | `codex plugin add extension-toolkit@dmajima-codex-plugins` | `/plugin install extension-toolkit@dmajima-claude-plugins` | [配布物の管理](plugins/extension-toolkit/README.md) |
+| `maintenance` | プラグイン更新、設定同期、作業フォルダの整理 | 1.2.15 | `codex plugin add maintenance@dmajima-codex-plugins` | `/plugin install maintenance@dmajima-claude-plugins` | [対象と実行条件](plugins/maintenance/README.md) |
+| `meeting-minutes` | 文字起こし・字幕・aileadからの議事録作成、原文との照合、Markdown・Word出力 | 2.0.27 | `codex plugin add meeting-minutes@dmajima-codex-plugins` | `/plugin install meeting-minutes@dmajima-claude-plugins` | [入力形式と出力](plugins/meeting-minutes/README.md) |
+| `project-harness` | 利用先の案件仕様の作成、変更の反映、鮮度確認と進捗管理 | 3.1.22 | `codex plugin add project-harness@dmajima-codex-plugins` | `/plugin install project-harness@dmajima-claude-plugins` | [案件の初期設定](plugins/project-harness/README.md) |
+| `session-usage` | セッション別の使用量分析と匿名CSVの集計 | 3.1.10 | `codex plugin add session-usage@dmajima-codex-plugins` | `/plugin install session-usage@dmajima-claude-plugins` | [集計の範囲](plugins/session-usage/README.md) |
+| `skill-router` | 用途に応じたスキル推薦、索引・キャッシュ・自動推薦の管理 | 2.2.3 | `codex plugin add skill-router@dmajima-codex-plugins` | `/plugin install skill-router@dmajima-claude-plugins` | [手動と自動の推薦](plugins/skill-router/README.md) |
 
 ## マーケットプレイスの追加方法
 
-利用者環境に応じて以下のいずれかでマーケットプレイスを Claude Code に登録します。
+### Codex CLI
 
-### A. リモート URL 経由で追加（推奨）
+このリポジトリをローカルに複製し、リポジトリ直下で `codex plugin marketplace add .` を実行します。導入後の例は [Markdown → HTML](plugins/convert-doc/README.md#codex-cli) と [プラグイン生成・検査](plugins/extension-toolkit/README.md#codex-cli) を参照してください。
+
+### Claude Code
+
+次のいずれかでマーケットプレイスを登録します。
+
+#### A. リモート URL 経由で追加（推奨）
 
 公開リポジトリへのアクセスがある環境向け。
 
@@ -39,7 +49,7 @@ dmajima 個人用 Claude Code プラグインマーケットプレイス。
 /plugin marketplace add https://github.com/dmajima/claude-plugins
 ```
 
-### B. ローカル複製で追加（オフライン・企業内環境向け）
+#### B. ローカル複製で追加（オフライン・企業内環境向け）
 
 公開リポジトリにアクセスできない環境では、リポジトリをローカルに複製してから登録します。
 
@@ -49,8 +59,8 @@ git clone https://github.com/dmajima/claude-plugins <local-path>
 
 # 2. リリースタグ（推奨）またはブランチに切替
 cd <local-path>
-git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タグは plugins/extension-toolkit/.claude-plugin/plugin.json の version、または `git tag --sort=-v:refname | head -1` を参照）
-# 厳密な再現性が必要な場合はコミット SHA を直接指定: git checkout <commit-sha>
+git tag --list          # 使用するタグが存在することを確認
+git checkout <tag-or-commit-sha>   # 実在するタグか対象コミットを指定
 # または: git checkout main   # 最新版を追従（上流変更を取り込みます）
 ```
 
@@ -65,7 +75,7 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
 
 両方式とも、登録後は `/plugin install {plugin-name}@dmajima-claude-plugins` で個別プラグインをインストールできます。
 
-## 自動更新の有効化（推奨）
+## 自動更新の有効化（Claude Code）
 
 `~/.claude/settings.json` の `extraKnownMarketplaces` で `autoUpdate: true` を設定すると、Claude Code セッション起動時にマーケットプレイス + インストール済みプラグインが自動更新されます。
 
@@ -83,55 +93,44 @@ git checkout v{x.y.z}   # 推奨: 特定リリースタグを指定（最新タ�
 }
 ```
 
-ローカル複製で登録した場合は `source` を `{ "source": "directory", "path": "<local-path>" }` の形に置換してください（環境に応じた設定は Claude Code のドキュメントを参照）。Windows のパスは、JSON の中では `\` を 2 つ重ねるか `/` で書きます。
+ローカル複製を使う場合は `"source": { "source": "directory", "path": "<複製先の絶対パス>" }` を指定し、複製先の更新を別途行います。[Claude Code の設定形式](https://code.claude.com/docs/en/plugins/marketplace-reference)も確認してください。Windows のパスは、JSON の中では `\` を 2 つ重ねるか `/` で書きます。
 
 `autoUpdate: false` の場合は `/plugin update` を手動実行することで最新化できます。
 
-## 依存マーケットプレイス
+## 機能別の依存関係
 
-`marketplace.json` で `allowCrossMarketplaceDependenciesOn: ["anthropic-agent-skills", "claude-plugins-official"]` を宣言しています。これにより本マーケットプレイス内のプラグインが以下のマーケットプレイスのプラグインを `dependencies` として宣言可能です。
+両ホストとも各プラグインを単独で導入できます。外部マーケットプレイスの登録や他プラグインの自動導入は不要です。既存の設定や導入済みの拡張を削除する必要はありません。
 
-| 依存マーケットプレイス | 用途 | 利用プラグイン | 個別追加（自動解決不可時） |
-|------------------|-----|------------|----------------------|
-| `anthropic-agent-skills` | スキル雛形・ドキュメント生成系の参考実装 | `extension-toolkit`（`example-skills` / `document-skills` を依存宣言） | `/plugin marketplace add https://github.com/anthropics/skills` |
-| `claude-plugins-official` | GitHub MCP / C#・TS LSP / Microsoft Docs 連携 | `deep-code-review`（`github` / `csharp-lsp` / `typescript-lsp` / `microsoft-docs` を依存宣言） | `/plugin marketplace add anthropics/claude-plugins-official` |
+| 作業 | 利用する機能 | 利用できない場合 |
+|---|---|---|
+| 拡張の作成・検査 | `extension-toolkit` の同梱テンプレートと共通の検査手順 | 利用者が指定した外部の参考実装がなければ未参照と記録し、可能な処理を続行 |
+| ローカル差分のレビュー | `deep-code-review`。型情報は同じ版のホスト機能・言語サーバー・検査結果を利用。一次資料は対象版を照合 | 静的読解の範囲を明示し、型解決や一次資料との未照合を記録 |
+| PR の取得・反映 | `connector` と対象の認証済み接続。GitHub では操作に必要な機能が不足し、本人が選択した場合のみ `gh` を使用 | ローカルで確認できる範囲を報告。権限不足や応答不明時は別経路で再送しない |
+| 認証付きの結合テスト | `deep-test` と本人が用意したテスト専用の接続。`credentials-manager` は任意の登録状況確認用 | その操作を未実施と記録し、判定に必須ならテストを合格にしない |
+| 議事録の作成 | `meeting-minutes`。ailead 取得時は `connector` または許可された同等の取得手段を確認 | 提供された文字起こしがあれば対象を確認しローカルで処理 |
 
-依存マーケットプレイスは `allowCrossMarketplaceDependenciesOn` で許可されていても、**利用者が `/plugin marketplace add` 済みでなければ Claude Code 公式仕様により依存は未解決のまま放置されます**（自動マーケ追加機構なし）。詳細は ADR-028（[`plugins/extension-toolkit/references/architecture/decisions-021-033.md`](plugins/extension-toolkit/references/architecture/decisions-021-033.md)）参照。
-
-### 依存マーケットプレイスの自動更新有効化（推奨）
-
-依存マーケットプレイスの `extraKnownMarketplaces` 登録（`autoUpdate: true`）も併せて行うと、依存先プラグインもセッション起動時に自動更新されます。本マーケットプレイス自身の登録（前述「自動更新の有効化」節）と並べて記述します。
-
-```json
-{
-  "extraKnownMarketplaces": {
-    "dmajima-claude-plugins": {
-      "source": { "source": "github", "repo": "dmajima/claude-plugins" },
-      "autoUpdate": true
-    },
-    "anthropic-agent-skills": {
-      "source": { "source": "github", "repo": "anthropics/skills" },
-      "autoUpdate": true
-    }
-  }
-}
-```
+連携を使う場合は [プラグイン一覧](#プラグイン一覧) の `connector` の行から対象ホストの導入コマンドを選びます。ホスト間で引き継ぐのは同じ作業 ID の進捗と成果物です。接続と実行権限を再開先で確認し、必須の照合ができない場合は完了扱いにしません。
 
 ## プラグイン追加手順（メンテナ向け）
 
-1. `plugins/{plugin-name}/` ディレクトリを作成し、プラグインを配置する（`plugin-toolkit` を利用推奨）
-2. `.claude-plugin/marketplace.json` の `plugins[]` にエントリを追加する（`marketplace-toolkit` を利用推奨）
-3. **本 README のプラグイン一覧テーブルを同一コミットで更新する**（ADR-019 準拠、`marketplace-toolkit` で自動同期可能）
-4. コミット・push して反映する
+[検証手順と対象範囲](docs/verification.md) と [業務処理の比較試験](tests/business/README.md) に、両 CLI への隔離導入、成果物の比較、未計測項目の読み方をまとめています。
 
-更新時も同様に、`marketplace.json` の編集と本 README のテーブル更新を **同一コミットで行う** ことを必須とします（ADR-019）。
+1. [共通の生成手順](plugins/extension-toolkit/references/native.md) で作成先とホストを指定します。新規の既定は両対応です。既存プラグインの対応ホストは維持します。
+2. 各ホストで導入・起動・成果物を検証し、登録するホストを明示して `register` を使います。既掲載の版だけを更新するときは `sync-readme` を使います。
+3. `check.mjs` に変更前のコミットを渡し、カタログ、版と本 README を照合します。関連する差分を同じコミットにまとめます。push と公開は個別に承認を得て行います。
 
 ## 構成
 
 ```text
 dmajima-claude-plugins/
-├── .claude-plugin/
-│   └── marketplace.json    # マーケットプレイス定義（プラグイン一覧の正典）
+├── .agents/plugins/marketplace.json  # Codex 用カタログ
+├── .claude-plugin/marketplace.json   # Claude Code 用カタログ
+├── .github/workflows/      # 自動検査と手動の CLI 試験
+├── docs/                   # コマンド対応表、引き継ぎと検証手順
+├── tests/                  # 回帰試験
+│   └── fixtures/harness/   # サンプル案件のハーネス
+├── .gitignore              # このリポジトリではルートの .agent/ を除外
+├── LICENSE
 ├── README.md               # このファイル（マーケットプレイス README）
 └── plugins/                # プラグイン格納先
     ├── anaguma/

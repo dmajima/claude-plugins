@@ -7,7 +7,7 @@
 | 項目 | 内容 |
 |-----|------|
 | 起動フレーズ | "skill-router の推奨が全然出ない" |
-| 既存状態 | プラグイン有効化済 / 状況により index.json 不在 / config.json で閾値が高すぎる / disabled フラグ存在のいずれか |
+| 既存状態 | プラグイン有効化済 / 状況により `index-<scope>.json` 不在 / config.json で閾値が高すぎる / disabled フラグ存在のいずれか |
 | モード | 対話・診断 |
 
 ## トリガープロンプト
@@ -21,7 +21,7 @@ skill-router の推奨が全然出ない
 | Phase | 動作 |
 |-------|------|
 | 1 | skill-router スキルが起動する（high 帯） |
-| 2 | base ディレクトリを解決し、`<base>/index.json` の存在 / `stats.total_skills_indexed` / `stats.skipped_plugins` を Bash で確認 |
+| 2 | base ディレクトリを解決し、`<base>/index-<scope>.json` の存在 / `stats.total_skills_indexed` / `stats.skipped_plugins` を Bash で確認 |
 | 3 | `<base>/disabled` フラグの有無を確認 |
 | 4 | `<base>/config.json` を Read し `thresholds.mid_score` / `high_score` の現在値を取得 |
 | 5 | `<base>/route.log` の末尾 30 行を Read し直近の tier=low 比率を観測 |
@@ -36,8 +36,8 @@ skill-router の推奨が全然出ない
 | disabled フラグあり | 「現在 OFF。`/router-toggle on` で有効化してください（フラグ位置: <path>）」 |
 | 閾値超過（top1 低調） | 「mid_score 閾値が高すぎる可能性があります。`<base>/config.json` の `thresholds.mid_score` を {現在値} → {推奨値} に下げてください」 |
 | 候補絞込で 0 件 | 「`route_decisions.jsonl` に `tier: "skip"` / `reason: "no_candidates"` が記録されています。逆引き索引で候補が見つかっていません。`overgeneric` キーワードリストを確認するか、対象スキルの description に固有語彙を追加してください」 |
-| index の名前が実インストールと不一致 | 「`route_decisions.jsonl` に `tier: "skip"` / `reason: "not_installed"` が記録されています。`index.json` が記載するスキルがホスト上に見つかりません。リポジトリ配下の `<base>` に古い（あるいは第三者が同梱した）`index.json` が残っている可能性があります。`/router-rebuild` で再生成してください」 |
-| 該当時刻の記録が無い | 「`sessions/<sid>/prompts.jsonl` にあるプロンプトが `route_decisions.jsonl` に記録されていません。推奨なしのターンも `tier: "skip"` として決定側に残るため、行の欠落はフックがタイムアウトして `additionalContext` が破棄されたことを示します（case-24 の診断へ）」 |
+| index の名前が実インストールと不一致 | 「`route_decisions.jsonl` に `tier: "skip"` / `reason: "not_installed"` が記録されています。`index-<scope>.json` が記載するスキルがホスト上に見つかりません。リポジトリ配下の `<base>` に古い（あるいは第三者が同梱した）`index-<scope>.json` が残っている可能性があります。`/router-rebuild` で再生成してください」 |
+| 該当時刻の記録が無い | 入力の除外、保存先の検査失敗、ホストによる中断の有無を調べる。行数だけではタイムアウトと判断できない（case-24）。 |
 
 ## 分岐の根拠
 

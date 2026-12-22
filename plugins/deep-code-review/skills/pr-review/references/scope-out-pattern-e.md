@@ -1,7 +1,9 @@
 # Pattern E 修正完了確認・マッピング永続化・共通事項（scope-out-acknowledgment 詳細）
 
+[書き込みの条件](comment-status-policy.md)を先に適用する。以下の投稿・返信・状態変更とその必須手順は、今回許可された操作に限る。未承認なら候補の報告のみ。ステータス変更は既定で無効。
+
 > **親索引**: [`scope-out-acknowledgment.md`](scope-out-acknowledgment.md) ｜ **対の詳細**（Pattern D スコープ外了承）: [`scope-out-pattern-d.md`](scope-out-pattern-d.md)
-> 本ファイルは `scope-out-acknowledgment.md`（薄い索引）から分割した詳細（セクション 6 / 6.5 / 7 / 8 / 9 / 10）です。セクション番号は元ファイル準拠。Pattern D のステップ詳細（セクション 5.x）は `scope-out-pattern-d.md` を参照。
+> Pattern E の手順をセクション 6〜10 に示す。Pattern D のステップ詳細（セクション 5.x）は `scope-out-pattern-d.md` を参照。
 
 ---
 
@@ -14,27 +16,17 @@
 
 ## 6.5 再レビュー時の prev マッピング退避（必須）
 
-`pr-review` Step 7.4 で `finding-thread-map.json` を保存する際、**直前のレビューラウンドのマッピングが既に存在する場合は `finding-thread-map.prev.json` にリネーム退避** してから新規マッピングを書き込む。これにより、completion-checklist.md E-2.5（再レビュー時の起算番号チェック）が前回最終 ID を機械的に取得できる。
+`pr-review` Step 7.4 で `finding-thread-map.json` を保存する際、**直前のレビューラウンドのマッピングが既に存在する場合は `finding-thread-map.prev.json` に複製して退避** してから新規マッピングを書き込む。これにより、completion-checklist.md E-2.5（再レビュー時の起算番号チェック）が前回最終 ID を機械的に取得できる。
 
 ### 退避手順（Step 7.4 開始時に必ず実行）
 
+両ホストで同じタスクを開き、`progress.md` に保存済みのレビュー回を確認する。既存の回の再開では実行しない。新しい回の開始時のみ、対象 PR 番号と完全な head SHA を確認して [マッピング初期化](scripts/state/start-review.mjs) を一度実行する。
+
 ```bash
-SESSION_DIR=".claude/.local/work/{yyyyMMdd_nn_summary}"
-CURRENT_MAP="$SESSION_DIR/finding-thread-map.json"
-PREV_MAP="$SESSION_DIR/finding-thread-map.prev.json"
-
-# 既存マッピングがあれば prev へ退避（review_run > 1 の検出元）
-if [ -f "$CURRENT_MAP" ]; then
-  mv "$CURRENT_MAP" "$PREV_MAP"
-  echo "前回マッピングを $PREV_MAP に退避（再レビュー第 $(jq -r '.review_run + 1' "$PREV_MAP") 回として処理）"
-fi
-
-# 新規マッピングを生成
-jq -n --argjson run "$REVIEW_RUN" --arg sha "$HEAD_SHA" --arg pr "$PR_ID" \
-  '{pr_id: $pr, head_sha: $sha, review_run: $run, mappings: []}' \
-  > "$CURRENT_MAP"
-# Step 7.4 の本処理で mappings[] に各 Finding ID を追記
+node "$SKILL_DIR/references/scripts/state/start-review.mjs" "$SESSION_DIR" "$PR_ID" "$HEAD_SHA"
 ```
+
+初期化前に作業 ID、接続先とリポジトリ、PR、前回の記録とレビュー回を照合し、未確認・旧形式は上書きしない。初期化スクリプトは空の対応表と PR 番号・SHA・回数を用意する。失敗時は停止する。成功時は実行回を進捗に残し、Step 7.4 で接続先情報と各 Finding ID の照合結果を追記する。
 
 ### prev マッピングの利用箇所
 
@@ -47,7 +39,7 @@ jq -n --argjson run "$REVIEW_RUN" --arg sha "$HEAD_SHA" --arg pr "$PR_ID" \
 
 - **退避は最初の 1 回のみ**: prev.json が既に存在する場合、さらに古い prev は削除（履歴は最大 1 世代のみ保持）
 - **review_run のインクリメント**: 退避後、新規 `finding-thread-map.json` の `review_run` は `prev.review_run + 1` に設定
-- **退避失敗時**: `mv` が失敗した場合は新規マッピングを **書き込まず**、ユーザーに状況報告（誤って prev を上書きするリスクを防ぐ）
+- **退避失敗時**: 初期化が失敗した場合は新規マッピングを **書き込まず**、ユーザーに状況報告（誤って prev を上書きするリスクを防ぐ）
 
 ---
 
@@ -61,57 +53,51 @@ jq -n --argjson run "$REVIEW_RUN" --arg sha "$HEAD_SHA" --arg pr "$PR_ID" \
 
 | フィールド | 内容 |
 |-----------|------|
+| `host` / `owner` / `project` / `repository` | サービスの接続先、所有者または組織、プロジェクト（GitHub は null）、リポジトリ |
 | `pr_id` | PR 番号 |
 | `head_sha` | レビュー対象の head SHA（再レビュー時の整合確認用） |
 | `review_run` | レビュー回数（第 N 回） |
 | `mappings[]` | 各 Finding ID と PR スレッド情報の対応 |
 | `mappings[].finding_id` | `CR-NNN` |
-| `mappings[].thread_id` | PR ホスト固有のスレッド ID |
-| `mappings[].comment_id` | 親コメント ID（reply 時に必要） |
+| `mappings[].thread_id` | GitHub は解消用の PullRequestReviewThread.id、Azure は threadId の文字列表現。state.yaml の pr_thread_id に対応 |
+| `mappings[].comment_id` | GitHub は返信・リンク用の先頭レビューコメントの数値 fullDatabaseId（state.yaml の pr_comment_id）。Azure は親コメント ID |
+| `mappings[].author` | 先頭コメントの投稿者の一意識別子 |
 | `mappings[].file_path` | 指摘ファイルパス |
 | `mappings[].line_range` | `<開始>-<終了>` |
 | `mappings[].severity` | Critical / High / Medium / Low |
 | `mappings[].category` | スコープ判定（in/out）含むカテゴリ |
 | `mappings[].title` | 指摘タイトル（PR コメント本文の冒頭からも復元可能） |
 
-このマッピングは `ack-scope-out=` 引数受領時の Step 1 / `ack-fixed=` 引数受領時のセクション 8 で参照される。
+未投稿・未照合は外部 ID を null とし、理由を進捗に残す。`ack-scope-out=` / `ack-fixed=` や再開時は [照合規則](../../code-review/references/state/state-management.md) を適用し、ID の転用・推測を禁止する。旧 SHA による対応は現行差分で照合し直すまで書き込みに使わない。
 
 ---
 
 ## 8. Pattern E: ユーザー指示による修正完了確認（必須運用）
 
-ユーザーが Finding ID を指定して **「修正してください」「対応してください」「全て対応して」** 等と指示し、**Claude がコードを実際に修正・コミットした場合**、対応スレッドの status を `fixed`（Azure DevOps）/ resolved（GitHub）に更新する。
-**本ステップを省略して reply のみ投稿し status=active のまま放置することは禁止**（修正完了後にスレッドが解決にならない不具合の根本原因）。
+ユーザーが指定した指摘の修正完了を確認し、返信と解消の候補を作る。承認済みの場合はセクション 8.2 に従い、返信と状態変更を個別に照合する。
 
 ### 8.1 引数仕様
 
 ```
-Skill(skill: "pr-review",
+invoke(skill: "pr-review",
       args: "<PR識別子> ack-fixed=CR-NNN[,CR-NNN...] commit=<sha>")
 ```
 
 `ack-fixed=` を受領した場合、pr-review は通常レビューフロー（Step 1〜8）をスキップし、本セクションのフローのみ実行する。
 `commit=<sha>` は Pattern E reply に明示リンクとして埋め込む修正コミットの SHA（必須）。
 
-### 8.2 Pattern E の発火条件（自律判断ルール）
+### 8.2 Pattern E の実行条件
 
-ユーザーが Skill 引数で明示指示しなくても、**以下のすべてを満たす場合は Claude 自身が自律的に Pattern E を発火する**:
-
-1. ユーザーが「修正して」「対応して」「全て対応して」等の **修正指示** をチャットで明示
-2. Claude が **対象 Finding ID に対応する修正コミットを作成済**（`git log` で確認可能）
-3. 対象 PR にその修正が反映されている（push 済み or ローカル commit）
-4. Finding ID → Thread ID マッピング（`finding-thread-map.json`）が利用可能
-
-これらが成立した時点で、Claude は **追加のユーザー確認なしに** ack-fixed を実行する（修正完了の事実は確実なため）。
+修正指示やコミットだけで `ack-fixed` を実行しない。本件の修正コミット・対象スレッドと自著を確認し、[書き込みの条件](comment-status-policy.md)に基づいて返信と状態変更の両方を承認された場合だけ進む。未確認なら候補を報告する。
 
 ### 8.3 安全方針
 
 | 項目 | 方針 |
 |------|------|
-| トリガー | ユーザー修正指示 + Claude による修正コミット作成（両方必須） |
+| トリガー | ユーザー修正指示 + 担当エージェントによる修正コミット作成（両方必須） |
 | 修正コミットへのリンク | reply に **必ず明示リンク** で含める（実証ありを表す） |
 | 自著限定 | 適用する（自著スレッドのみ。他者起票は触らない） |
-| `auto-resolve=false` 指定 | 影響しない（修正コミットありで即時実行） |
+| `auto-resolve=false` 指定 | 状態を変更せず候補を報告 |
 
 ### 8.4 reply テンプレート + status 更新
 
@@ -121,16 +107,18 @@ status 更新は Azure DevOps `{status: "fixed"}` PATCH / GitHub `resolveReviewT
 
 ### 8.5 完了報告
 
+以下は Azure DevOps の例。GitHub ではサマリーを active 件数に含めず、未解決の行スレッドを報告する。
+
 ```
 ## 修正完了確認結果（Pattern E）
 - CR-001 / Thread 193 → status=fixed（コミット [sha7](url) で対応）
 - ...
-- 最終状態: active インライン 0 件 / active サマリー 1 件 / ✅ サマリーのみ active 達成
+- Azure DevOps の未解決の行スレッドは 0 件。自著サマリーは active 1 件
 ```
 
 ### 8.6 禁止事項
 
-- **修正コミット作成後に Pattern E を実行せず status=active のまま放置すること**（不具合の根本原因）
+- 修正コミットを根拠に無断で返信・解消すること。未承認または `auto-resolve=false` の場合は候補と保留理由を報告する。
 - 修正コミットへの明示リンクを reply に含めずに status を変更すること（実証なき変更）
 - 他者起票のスレッドへ Pattern E を適用すること（自著限定違反）
 
@@ -148,9 +136,9 @@ status 更新は Azure DevOps `{status: "fixed"}` PATCH / GitHub `resolveReviewT
 
 ## 10. 関連リファレンス
 
-- `${CLAUDE_SKILL_DIR}/references/comment-status-policy.md` — 安全方針（Pattern A〜C + Pattern D セクション 0.5 + Pattern E セクション 0.5.E）
-- `${CLAUDE_SKILL_DIR}/references/re-review-flow.md` — 4 パターン分岐 + 各 reply テンプレ
-- `${CLAUDE_SKILL_DIR}/references/comment-posting.md` — Step 7 詳細実装（Finding ID マッピング永続化を含む）
-- `${CLAUDE_SKILL_DIR}/references/completion-checklist.md` — 完了前チェックリスト（最終状態検証を含む）
-- `${CLAUDE_PLUGIN_ROOT}/references/comment-resolution-judge.md` — 解消判定アルゴリズム（自動判定対象。本ファイルとは独立）
-- `${CLAUDE_PLUGIN_ROOT}/references/scope-out-policy.md` — 別 PR 推奨禁止 / PR 外影響禁止
+- `${SKILL_DIR}/references/comment-status-policy.md` — 安全方針（Pattern A〜C + Pattern D セクション 0.5 + Pattern E セクション 0.5.E）
+- `${SKILL_DIR}/references/re-review-flow.md` — 4 パターン分岐 + 各 reply テンプレ
+- `${SKILL_DIR}/references/comment-posting.md` — Step 7 詳細実装（Finding ID マッピング永続化を含む）
+- `${SKILL_DIR}/references/completion-checklist.md` — 完了前チェックリスト（最終状態検証を含む）
+- `${PACKAGE_DIR}/references/comment-resolution-judge.md` — 解消判定アルゴリズム（自動判定対象。本ファイルとは独立）
+- `${PACKAGE_DIR}/references/scope-out-policy.md` — 別 PR 推奨禁止 / PR 外影響禁止

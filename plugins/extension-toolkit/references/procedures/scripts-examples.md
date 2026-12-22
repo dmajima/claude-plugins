@@ -17,15 +17,14 @@ parts = content.split('---', 2)
 yaml.safe_load(parts[1])
 ```
 
-理由: 12 行を超え、制御構造・例外処理を含み、再利用が見込まれる。
+理由: 制御構造・例外処理を含み、再利用が見込まれる。
 
 ### 4.2 OK 例（呼び出し方の提示）
 
 `references/scripts/checks/run_checks.py` に実行ロジックを切り出し、md には呼び出し方のみを記載する:
 
 ```bash
-"" "${CLAUDE_SKILL_DIR}/references/scripts/checks/run_checks.py" 
-  --target "${TARGET_DIR}" --output "${OUT_JSON}"
+"${PY}" "${SKILL_DIR}/references/scripts/checks/run_checks.py" --target "${TARGET_DIR}" --output "${OUT_JSON}"
 ```
 
 理由: 実行ロジックは `references/scripts/checks/run_checks.py` に切り出され、md には呼び出し方のみが残る。
@@ -33,7 +32,7 @@ yaml.safe_load(parts[1])
 ### 4.3 OK 例（単発コマンド）
 
 ```bash
-mkdir -p .claude/.local/work/20260501_01_foo/{inputs,workspace}
+mkdir -p .agent/.local/work/20260501_01_foo/{inputs,workspace}
 ```
 
 理由: 1 行・1 責務・制御構造なし。

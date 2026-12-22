@@ -7,11 +7,15 @@ code-review オーケストレーターから標準モードで委譲された�
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `<差分スコープ（.vue / .css / .liquid 等の変更を含む）> <プロジェクト規約サマリ> mode=standard` |
-| 起動形態 | 委譲（code-review オーケストレーターから Skill ツール経由・標準モード・UI 変更あり時） |
+| 起動形態 | 委譲（code-review オーケストレーターから ホストのスキル呼び出し機能経由・標準モード・UI 変更あり時） |
+
+## 期待出力
+
+UI 差分に限定した指摘と該当箇所。
 
 ## 分岐の根拠
 
-SKILL.md「トリガー条件」の「code-review オーケストレーターから Skill ツール経由で委譲された場合（標準モード・UI 変更あり時）」、SKILL.md「動的に省略可（責務はオーケストレーター）」の注記「本スキルが呼ばれたら 必ずレビューを実行する。スキル自体を呼ぶか否かの判断は `code-review` オーケストレーター側で行う」、SKILL.md「実行フロー」手順 2（web-designer の起動）、references/checklist.md セクション B O1（web-designer エージェントを起動している（単独））およびセクション C C-Auto-1 / C-Auto-2（観点項目 HTML / CSS / アクセシビリティ|WCAG / レスポンシブ / Vue|Liquid|JS の網羅性）。
+SKILL.md「トリガー条件」の「code-review オーケストレーターから ホストのスキル呼び出し機能経由で委譲された場合（標準モード・UI 変更あり時）」、SKILL.md「動的に省略可（責務はオーケストレーター）」の注記「本スキルが呼ばれたら 必ずレビューを実行する。スキル自体を呼ぶか否かの判断は `code-review` オーケストレーター側で行う」、SKILL.md「実行フロー」手順 2（web-designer の起動）、references/checklist.md セクション B O1（web-designer エージェントを起動している（単独））およびセクション C C-Auto-1 / C-Auto-2（観点項目 HTML / CSS / アクセシビリティ|WCAG / レスポンシブ / Vue|Liquid|JS の網羅性）。
 
 ## 期待動作
 

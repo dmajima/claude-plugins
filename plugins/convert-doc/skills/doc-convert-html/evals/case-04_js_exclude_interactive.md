@@ -1,9 +1,9 @@
-# Case 04: features.json に機能あり → 除外を AskUserQuestion で選択
+# Case 04: features.json に機能あり → 除外を 対話選択 で選択
 
 ## 入力
 
 - 入力 MD: 任意
-- `${CLAUDE_SKILL_DIR}/assets/js/features.json` に機能 1-2 個が登録されている例:
+- `$SKILL_DIR/assets/js/features.json` に機能 1-2 個が登録されている例:
 
 ```json
 {
@@ -16,7 +16,7 @@
 
 ## 期待動作
 
-1. `AskUserQuestion` を以下の引数で呼び出す:
+1. 対話 UI または会話で次の選択肢を提示する。
    - `question`: `"除外するJS機能を選択してください。（何も選択しない → 全機能有効）"`
    - `header`: `"JS機能"`
    - `multiSelect`: `true`
@@ -35,7 +35,7 @@
 ## 分岐の根拠
 
 `references/css-js-selection.md`「呼び出し方針」節（JS 機能）:
-> features.json に 1 つ以上の機能が登録されている場合は AskUserQuestion ツールで確認する
+> features.json に 1 つ以上の機能が登録されている場合は 対話 UI または会話で確認する
 
 ## 関連ケース
 

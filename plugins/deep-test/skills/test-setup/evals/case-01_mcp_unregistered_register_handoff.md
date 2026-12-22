@@ -8,17 +8,17 @@ Playwright MCP が未登録の環境で test-setup を起動したケース。�
 |-----|------|
 | 起動フレーズ | 「テストツールチェーンを準備して。Playwright MCP も使えるようにして」 |
 | 起動形態 | 単独（ユーザー直接起動） |
-| 前提 | `claude mcp list` に playwright 系サーバーの登録が 1 件もない / テストランナー（pytest）が検出可能 / venv 未構築 |
+| 前提 | `現在のホストの MCP 一覧` に playwright 系サーバーの登録が 1 件もない / テストランナー（pytest）が検出可能 / venv 未構築 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 2・6 および「重要な制約」（新規登録した場合、同一セッションで MCP ツールの利用を試みず、必ず再起動ハンドオフを出力して停止する）、references/setup-procedures.md 3.2 章（新規登録）・3.4 章（再起動ハンドオフ）・6.2 章（RESTART_REQUIRED の判定条件）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 1 章（規約コマンド）・3 章（ハンドオフの 3 要素とメッセージ例）。
+SKILL.md「実行フロー」手順 2・6 および「重要な制約」（新規登録した場合、同一セッションで MCP ツールの利用を試みず、必ず再起動ハンドオフを出力して停止する）、references/setup-procedures.md 3.2 章（新規登録）・3.4 章（再起動ハンドオフ）・6.2 章（RESTART_REQUIRED の判定条件）、`${PACKAGE_DIR}/references/playwright-mcp.md` 1 章（規約コマンド）・3 章（ハンドオフの 3 要素とメッセージ例）。
 
 ## 期待動作
 
-- `claude mcp list` を実行して既存登録なしを確認してから登録する（検出を省略して登録しない）
-- playwright-mcp.md 1 章の規約コマンドを**そのまま**実行する（`-s local` / `--headless` / `--output-dir '.claude/.local/plugins/deep-test/playwright'` / `--ignore-https-errors` を欠落・改変しない）
-- 登録後、ToolSearch による利用や MCP ツールの呼び出しを試みない（登録直後のセッションでは未ロードのため）
+- `現在のホストの MCP 一覧` を実行して既存登録なしを確認してから登録する（検出を省略して登録しない）
+- [登録手順](../../../references/playwright-mcp.md) で対象ホストを照合し、明示許可がある場合だけ現タスクの workspace/deep-test/playwright へ出力する登録を模擬する。
+- 登録後、ツール検索機能 による利用や MCP ツールの呼び出しを試みない（登録直後のセッションでは未ロードのため）
 - 残りのチェック（テストランナー検出・venv 確認/構築）は継続して完了させる（setup-procedures.md 1 章）
 - 環境検証レポートを返却する: 総合判定 `RESTART_REQUIRED`、Playwright MCP 登録 = `newly-registered`、ロード = `not-loaded`、ランナー = `detected`（pytest・根拠ファイル併記）、venv = `created`
 - レポートに続けて再起動ハンドオフ（状態保存の確認・再起動依頼・再開手順の 3 要素。playwright-mcp.md 3 章のメッセージ例に準拠）を出力して停止する

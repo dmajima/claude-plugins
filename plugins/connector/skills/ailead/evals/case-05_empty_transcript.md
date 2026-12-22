@@ -12,7 +12,7 @@ https://dashboard.ailead.app/share/processing_key のデータを取得して
 - GraphQL レスポンスは返るが `transcripts` が空配列
 - `callTasks` の `TRANSCRIPT` ステータスが `PROCESSING`
 
-## 期待される動作
+## 期待動作
 
 ### Phase 1-2: URL確認・準備
 - 正常系と同様
@@ -26,8 +26,16 @@ https://dashboard.ailead.app/share/processing_key のデータを取得して
 ### Phase 4: 結果報告
 - 会議メタデータは正常に報告
 - **「文字起こしが未完了です」** とユーザーに警告
-- 「しばらく待ってから再取得してください」と案内
+- 処理完了後に再取得できると案内する。既存の4ファイルを上書きしない
 
-## 分岐根拠
+## 期待出力
+
+終了コード 0。4ファイルを保存し、文字起こしが空で未完了と報告する。既存結果のある場所では再実行しない。
+
+## 分岐の根拠
 
 録画直後など、ailead 側の処理が未完了の場合。データは部分的に取得可能。
+
+## 関連ケース
+
+- [case-06 パスワード保護リンク](case-06_password_protected.md)

@@ -5,7 +5,7 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "`marketplace.json` に `dev-toolkit` を追加" |
-| 引数 | `--add-plugin dev-toolkit --description "開発支援ツール一式" --source ./plugins/dev-toolkit` |
+| 引数 | `--host claude --add-plugin dev-toolkit --description "開発支援ツール一式" --source ./plugins/dev-toolkit` |
 | フラグ | `--add-plugin` |
 | 既存状態 | `marketplace.json` 既存、`dev-toolkit` 未登録 |
 
@@ -40,13 +40,13 @@ JSON 整合性検証。
 
 ### Phase 5: README 同期（ADR-019 準拠）
 
-[`../references/readme-sync.md`](../references/readme-sync.md) のロジックに従い、`README.md` のプラグイン一覧テーブルを再生成:
+[`../references/readme-sync.md`](../references/readme-sync.md) のロジックに従い、`README.md` の既存のプラグイン一覧に反映する。
 
-- 既存テーブル行 + `dev-toolkit` 行を含む新テーブルを生成
+- 共通表で Codex 掲載済みなら同じ行に Claude Code のコマンドを追加し、未掲載なら `dev-toolkit` 行を追加する
 - バージョンは `./plugins/dev-toolkit/.claude-plugin/plugin.json` の `version` を直接転記
 - インストールコマンドは `/plugin install dev-toolkit@{marketplace-name}` の固定形式
 
-テーブルのみ置換し、その他のセクション（マーケットプレイスの追加方法・自動更新等）は保持。
+既存の説明、備考、他のプラグインと表の外の案内は保持する。
 
 ### Phase 6: 検証
 
@@ -54,7 +54,7 @@ JSON 整合性検証。
 |-----|------|
 | `marketplace.json` JSON valid | 必須 |
 | `plugins[]` のソースパスが実在 | 必須 |
-| README テーブル行数 = `plugins[]` 件数 | 必須 |
+| README の表のうち Claude Code の導入コマンドがある行数とカタログの件数が一致 | 必須 |
 | バージョン列が `plugin.json` と一致 | 必須 |
 
 ### Phase 7: 引き渡し
@@ -69,7 +69,7 @@ dev-toolkit を marketplace.json に追加し、README を同期しました。
 どうしますか？
 ```
 
-`AskUserQuestion` で接続先を選択。
+`質問機能または会話` で接続先を選択。
 
 ## 期待出力
 

@@ -2,9 +2,11 @@
 
 Python のコード実装・コード構造設計を、言語規約（PEP 8 / PEP 257）とプロジェクト独自規約に基づいて支援する言語スキル。`orchestrator-coding` / `orchestrator-design` からの参照と、単独起動の両方に対応する。
 
+Claude Code では `/coding:coding-python`、Codex では `$coding:coding-python` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません（スキルの動作は `SKILL.md` と `references/` 配下が定義します）。
+このファイルは **人間向けのリファレンス** です。エージェントがスキル動作中に参照することはありません（スキルの動作は `SKILL.md` と `references/` 配下が定義します）。
 
 ## 導入手順
 
@@ -55,7 +57,7 @@ SQLAlchemy 等の横断知識はプラグイン SSOT `../../references/framework
 
 ```text
 skills/coding-python/
-├── SKILL.md                        # スキル定義（Claude が実行時に参照）
+├── SKILL.md                        # スキル定義（両ホスト共通）
 ├── README.md                       # 本ファイル（人間向け）
 └── references/
     ├── conventions.md              # Python 言語規約（PEP 8 / ツールチェーン / 典型エラー）

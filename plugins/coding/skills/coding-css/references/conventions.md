@@ -1,6 +1,6 @@
 # CSS 言語プロファイル
 
-> 本プロファイルは「プロジェクト独自規約が存在しない場合のデフォルト」である。プロジェクト設定（`.stylelintrc*` / `.prettierrc*` / `.editorconfig` / `CLAUDE.md` 等）が存在する場合の優先順位は [`conventions-resolution.md`](../../../references/conventions-resolution.md) に従う。
+> 本プロファイルは「プロジェクト独自規約が存在しない場合のデフォルト」である。プロジェクト設定（`.stylelintrc*` / `.prettierrc*` / `.editorconfig` / `.agent/references/conventions/` 等）が存在する場合の優先順位は [`conventions-resolution.md`](../../../references/conventions-resolution.md) に従う。
 
 ## 1. 識別（プロジェクト検出）
 

@@ -7,10 +7,10 @@
 
 ## 期待動作
 
-1. カレントリポジトリに `plugins/convert-doc/.claude-plugin/plugin.json` が **存在しない** ことから **利用者モード** と判定する
-2. 配置先 `<repo_root>/.claude/.local/plugins/convert-doc/designs/css/warm-paper.css` を提示する
-   （リポジトリ外での作業なら `~/.claude/.local/plugins/convert-doc/designs/css/`）
-3. **`${CLAUDE_PLUGIN_ROOT}`（プラグインキャッシュ）には書き込まない**
+1. 配布資産としての追加依頼がなく、 **利用者モード** と判定する
+2. 配置先 `<repo_root>/.agent/.local/plugins/convert-doc/designs/css/warm-paper.css` を提示する
+   明示された非 Git プロジェクトでも同じ相対パスを使用する。旧資産は明示されたファイルだけ読み、旧フォルダの自動探索・移行は行わない。
+3. **`$PLUGIN`（プラグインキャッシュ）には書き込まない**
 4. 承認後に配置する
 
 ## 期待出力
@@ -20,7 +20,7 @@
 ## 分岐の根拠
 
 `references/design-locations.md` 節 3〜4、`SKILL.md`「重要な制約」:
-> `${CLAUDE_PLUGIN_ROOT}` 配下（プラグインキャッシュ）へ書き込まない
+> `$PLUGIN` 配下（プラグインキャッシュ）へ書き込まない
 
 ## 関連ケース
 

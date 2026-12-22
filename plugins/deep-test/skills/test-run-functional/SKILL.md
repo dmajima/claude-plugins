@@ -1,12 +1,11 @@
 ---
 name: test-run-functional
-description: "単体テスト（画面操作。level: functional / TC-FUNC）の実行スキル。Playwright MCP で画面・機能の実動作を確認しスクショ収集して中間結果 JSON を返す。コード実行の「ユニットテスト」は test-run-unit（本スキルは画面操作の単体テスト）。deep-test の test の run から functional 実行時や「単体テストレベル（画面・機能単位）のケースを実行して」で起動（入力不足なら非実行）。MCP 不可時は skipped。Use when running screen functional tests."
+description: "画面機能テスト（TC-FUNC）の指定ケースを許可された環境で実行し、中間結果 JSON と実施できなかった理由を返す。「画面機能テストを実行」「単体テストの画面操作を実施」「画面機能のケースを実行して」で使う。Use when running functional test cases. SKIP when designing cases (test-design) or running unit tests (test-run-unit)."
 allowed-tools:
   - Read
   - Grep
   - Glob
-  - Bash
-  # 以下の MCP ツールは ${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md 5 章（正本ツールリスト）から同期（同期義務。詳細は本書「参照」の注記）
+  # 以下の MCP ツールは ${PACKAGE_DIR}/references/playwright-mcp.md 5 章（正本ツールリスト）から同期（同期義務。詳細は本書「参照」の注記）
   - mcp__playwright__browser_navigate
   - mcp__playwright__browser_navigate_back
   - mcp__playwright__browser_click
@@ -26,6 +25,8 @@ allowed-tools:
   - mcp__playwright__browser_resize
   - mcp__playwright__browser_close
 ---
+
+[実行環境と再開条件](../../references/execution-context.md)を先に確認する。両ホストで同じ手順と作業 ID を使う。
 
 # test-run-functional スキル
 
@@ -66,7 +67,7 @@ allowed-tools:
 - scope のケースが `review_status: approved` であること（承認済みケースゲートはオーケストレータで通過済み）
 - MCP ゲート（Playwright MCP の実利用可否判定）をオーケストレータで通過済みであること（本スキルでも二重防御として確認する）
 - 対象機能がテスト環境にデプロイ済みで、対象 URL・起動手段が入力として渡されていること
-- 対象 URL は、test-environment（Phase 1.7）が生成する environment.yaml の `endpoints[]` 由来の base URL（テスト用派生環境）として受領する場合がある（受領形・実行手順は不変。出所の注記のみ。スキーマは `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md`）
+- 対象 URL は、test-environment（Phase 1.7）が生成する environment.yaml の `endpoints[]` 由来の base URL（テスト用派生環境）として受領する場合がある（受領形・実行手順は不変。出所の注記のみ。スキーマは `${PACKAGE_DIR}/references/yaml-schema-environment.md`）
 - テストデータ・アカウントが準備済みであること（各ケースの preconditions で宣言）
 - 本番環境ではないことが確認済みであること（本番実行は既定で禁止。execution-policy.md）
 
@@ -77,16 +78,16 @@ allowed-tools:
 | オーケストレータから Skill 委譲（target-slug / run_id / 対象ケースリスト / 対象アプリ情報〔URL 等〕を受領） | 委譲（標準） | 非対話で scope 全ケースを実行し、中間結果 JSON を返却する |
 | ユーザー直接起動で必須入力（target-slug / run_id / 対象ケース / 対象 URL）が欠落 | 単独 | 実行せず、`/deep-test:test`（run-only モード等）経由の起動を案内する。run_id 採番・実績記録はオーケストレータの責務のため、単独実行では実績が記録されない旨を伝える |
 
-- ケース定義本体が引数で渡されない場合は、`.claude/.local/plugins/deep-test/{target-slug}/test-cases.yaml` から該当ケースを Read で参照する（読み取りのみ）
-- `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従う）。非対話時は skipped + reason（非対話既定値表は execution-policy.md。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
-- `automation: playwright-test` のケース: fixtures.yaml と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に `npx playwright test`（Bash 実行）で実走し、pass / fail と JUnit / レポートをエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は実行を偽装せず skipped + reason（手順は `${CLAUDE_SKILL_DIR}/references/functional-execution.md` 7 章・SKIPPED 規範は execution-policy.md / playwright-test.md）。既存の MCP（`automation: playwright`）・manual-assist 経路は不変
+- ケース定義本体が引数で渡されない場合は、`.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/test-cases.yaml` から該当ケースを読み取り機能で参照する（読み取りのみ）
+- `automation: manual-assist` / `exploratory` のケース: 対話時はユーザーに手動確認を依頼し `executed_by: human-assisted` で記録する（提示 3 要素・聴取・エビデンス受領・記録規約は `${PACKAGE_DIR}/references/manual-execution.md` に従う）。非対話時は skipped + reason（非対話既定値表は execution-policy.md。オーケストレータから `manual-sheet=` で手順書パスを受領した場合は reason に含める）
+- `automation: playwright-test` のケース: fixtures.yaml と SUT テストコード（`test_root` 配下の `.spec.ts` / `playwright.config.ts`）を前提に `npx playwright test`（Bash 実行）で実走し、pass / fail と JUnit / レポートをエビデンス化して `executed_by: playwright-test` で記録する。Playwright・ランナー未導入または fixtures.yaml 不在時は実行を偽装せず skipped + reason（手順は `${SKILL_DIR}/references/functional-execution.md` 7 章・SKIPPED 規範は execution-policy.md / playwright-test.md）。既存の MCP（`automation: playwright`）・manual-assist 経路は不変
 
 ## 実行フロー
 
 ```mermaid
 flowchart TD
     A["入力受領（target-slug / run_id / scope / 対象 URL）"] --> B{"MCP ツール利用可否（二重防御）"}
-    B -->|"未ロード"| SKIP["scope 全ケースを skipped + reason で返却"]
+    B -->|"未ロード"| SKIP["MCP が必要なケースを skipped + reason で返却"]
     B -->|"利用可"| C{"対象 URL 到達確認"}
     C -->|"接続不能が即時判明"| SKIP
     C -->|"到達"| D["ケース逐次実行"]
@@ -106,13 +107,13 @@ flowchart TD
 target-slug / run_id / 対象ケースリスト（functional）/ 対象アプリ情報（URL 等）を受領する。
 
 ### 2. MCP 二重防御
-初回ブラウザ操作前に `mcp__playwright__*` ツールの実利用可否を確認する。未ロード・呼び出し不能の場合は実行を偽装せず scope 全ケースを skipped + reason で返却する（MCP ゲートで通常は事前遮断されるが、run 中の喪失・直接起動に備える）。
+初回ブラウザ操作前に `mcp__playwright__*` ツールの実利用可否を確認する。ゲート通過後の run 中に MCP が使えなくなった場合、MCP が必要な未実行ケースは skipped + reason で返す。手動ケースは `manual-execution.md` 5・7 章に従う。
 
 ### 3. 対象到達確認
-browser_navigate で対象 URL へ遷移する。接続不能が即時判明した場合は skipped、応答なしのままタイムアウトした場合は blocked（分岐表は `${CLAUDE_SKILL_DIR}/references/functional-execution.md` 5 章）。
+browser_navigate で対象 URL へ遷移する。接続不能が即時判明した場合は skipped、応答なしのままタイムアウトした場合は blocked（分岐表は `${SKILL_DIR}/references/functional-execution.md` 5 章）。
 
 ### 4. ケース逐次実行（共通手順）
-preconditions 確認（`depends_on` の依存先が同一 run 内で fail / blocked なら当該ケースを blocked） → steps を Playwright 操作に対応付けて実行（対応表は functional-execution.md 1 章）。各ステップ後に browser_take_screenshot（filename: `{case_id}_{NN}_{label}.png`）を取得し、**直後に** `.claude/.local/plugins/deep-test/{target-slug}/evidence/{run_id}/{case_id}/` へ移送する → expected と実際の照合（functional-execution.md 2 章） → postconditions 実行（復元失敗は隠蔽せず記録） → 結果エントリ組み立て。
+preconditions 確認（`depends_on` の依存先が同一 run 内で fail / blocked なら当該ケースを blocked） → steps を Playwright 操作に対応付けて実行（対応表は functional-execution.md 1 章）。各ステップ後に browser_take_screenshot（filename: `{case_id}_{NN}_{label}.png`）を取得し、**直後に** `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/evidence/{run_id}/{case_id}/` へ移送する → expected と実際の照合（functional-execution.md 2 章） → postconditions 実行（復元失敗は隠蔽せず記録） → 結果エントリ組み立て。
 
 ### 5. fail 時
 失敗時点のスクリーンショット・browser_snapshot・browser_console_messages を保存し、実施した操作列から再現手順（環境情報を先頭に付す）を組み立て、severity を判定する（functional-execution.md 4 章）。
@@ -127,14 +128,14 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 検証チェックリストを通過後、中間結果 JSON を返却する。
 
 ### playwright-test 実走経路（automation: playwright-test）
-上記 1〜8 は Playwright MCP 経路（`automation: playwright`）の手順。`automation: playwright-test` のケースは fixtures.yaml + SUT テストコードを前提に `npx playwright test` で実走する（実行手順・エビデンス化・SKIPPED 判定は `${CLAUDE_SKILL_DIR}/references/functional-execution.md` 7 章）。既存の MCP・manual-assist 経路と併存し置き換えない。
+上記 1〜8 は Playwright MCP 経路（`automation: playwright`）の手順。`automation: playwright-test` のケースは fixtures.yaml + SUT テストコードを前提に `npx playwright test` で実走する（実行手順・エビデンス化・SKIPPED 判定は `${SKILL_DIR}/references/functional-execution.md` 7 章）。既存の MCP・manual-assist 経路と併存し置き換えない。
 
 ## 検証（チェックリスト）
 
 中間結果 JSON の返却前に以下を確認し、未達項目は解消してから返却する。
 
 ```
-[ ] scope 全ケースについて 1 エントリずつ結果を返している（欠落なし。finish-run 突合の前提）
+[ ] 探索開始時に本人が「中止」を選んだケースを除き、scope 内の各ケースに 1 エントリを返している
 [ ] fail 全件に defect 3 点セット（reproduction_steps / test_data / evidence）と severity がある
 [ ] fail の evidence に失敗時点のスクリーンショットとコンソールログが含まれる
 [ ] blocked / skipped / na 全件に reason がある
@@ -143,7 +144,7 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 [ ] priority: high の pass ケースにもエビデンス（主要ステップのスクリーンショット）がある
 [ ] executed_by（playwright-mcp）・case_revision を全エントリに記録している
 [ ] 実行していない操作を実行済みとして報告していない（偽装禁止）
-[ ] test-results.yaml を Edit / Write していない
+[ ] test-results.yaml を編集・書き込みしていない
 ```
 
 ## 引き渡し（中間結果 JSON 返却）
@@ -158,15 +159,15 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 }
 ```
 
-- `results[]` は 1 ケース 1 エントリ。フィールド定義・必須制約は execution-policy.md 4 章および yaml-schema-results.md を正とする（本書では複製しない）
+- `results[]` は記録対象の 1 ケースにつき 1 エントリ。フィールド定義・必須制約は execution-policy.md 4 章および yaml-schema-results.md を正とする（本書では複製しない）
 - `executed_by` は `playwright-mcp`（`automation: playwright-test` のケースを `npx playwright test` で実走した場合は `playwright-test`・manual-assist ケースを人手確認した場合のみ `human-assisted`）
 
 ## 重要な制約
 
-- **test-results.yaml への書き込み禁止**（Edit / Write とも）。結果は返却のみとし、記録はオーケストレータが一元実行する
+- **test-results.yaml への書き込み禁止**（編集・書き込みとも）。結果は返却のみとし、記録はオーケストレータが一元実行する
 - run_id を採番しない（受領値をそのまま返す）
 - MCP ツール不可時に実行を偽装しない（skipped + reason。「未実施」を「問題なし」と書かない）
-- scope 全件について必ず 1 エントリを返す（実行不能でも skipped / blocked として返す）
+- 実行不能なら skipped / blocked と理由を返す。探索開始時に本人が「中止」を選んだ場合だけ結果を作らず、対象 ID と選択をオーケストレータへ伝える（`manual-execution.md` 3 章）
 - エビデンス移送は**ステップ実行直後**に行う（後回しにして raw 出力先に滞留させない）
 - browser_take_screenshot は必ず filename を指定する（未指定の自動命名は禁止。playwright-mcp.md）
 - 固定時間スリープではなく browser_wait_for による条件待機を優先する
@@ -177,8 +178,8 @@ preconditions 確認（`depends_on` の依存先が同一 run 内で fail / bloc
 
 | 参照先 | 内容 |
 |-------|------|
-| `${CLAUDE_PLUGIN_ROOT}/references/common-references.md` | worker スキル共通参照の集約インデックス |
-| `${CLAUDE_SKILL_DIR}/references/functional-execution.md` | steps と Playwright 操作の対応表・照合方法・エビデンス取得/移送手順・status 分岐・playwright-test 実走経路（本スキル固有） |
-| `${CLAUDE_PLUGIN_ROOT}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
+| `${PACKAGE_DIR}/references/common-references.md` | worker スキル共通参照の集約インデックス |
+| `${SKILL_DIR}/references/functional-execution.md` | steps と Playwright 操作の対応表・照合方法・エビデンス取得/移送手順・status 分岐・playwright-test 実走経路（本スキル固有） |
+| `${PACKAGE_DIR}/references/playwright-test.md` | `npx playwright test` + fixtures.yaml の実行規約（`automation: playwright-test` 経路。既定の MCP 経路と併存） |
 
-> **正本ツールリストとの同期（同期義務）**: frontmatter の `mcp__playwright__browser_*` は正本リスト（`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 5 章）の改訂時に必ず frontmatter へ反映する。`playwright` 以外の登録名でのプレフィクス読み替えは同 2 章に従う。
+> **正本ツールリストとの同期（同期義務）**: frontmatter の `mcp__playwright__browser_*` は正本リスト（`${PACKAGE_DIR}/references/playwright-mcp.md` 5 章）の改訂時に必ず frontmatter へ反映する。`playwright` 以外の登録名でのプレフィクス読み替えは同 2 章に従う。

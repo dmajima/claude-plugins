@@ -14,6 +14,8 @@ import json
 import mimetypes
 import os
 import re
+import stat
+import subprocess
 import sys
 import time
 import urllib.request
@@ -31,6 +33,63 @@ MAX_REMOTE_BYTES = 20 * 1024 * 1024
 
 # 画像圧縮: このサイズを超えるローカル画像は埋め込み前に圧縮する
 IMAGE_COMPRESS_THRESHOLD = 200 * 1024  # 200 KB
+
+
+def check_local_output(output: Path) -> None:
+    """Validate the actual local workspace, independent of cwd and Git overrides."""
+    def local_root(path: Path) -> Optional[Path]:
+        for parent in path.parents:
+            if parent.name.lower() == ".local" and parent.parent.name.lower() == ".agent":
+                return parent.parent.parent
+        return None
+
+    absolute = Path(os.path.abspath(output))
+    resolved = output.resolve()
+    root = local_root(absolute)
+    if not root and not local_root(resolved):
+        return  # Standalone CLI conversion outside the workspace.
+    if not root or absolute != resolved:
+        raise ValueError("Linked workspace output")
+    for path in (absolute, *absolute.parents):
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            if path == absolute:
+                continue
+            raise
+        if (stat.S_ISLNK(info.st_mode)
+                or getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                or (path == absolute and (info.st_nlink != 1 or not stat.S_ISREG(info.st_mode)))):
+            raise ValueError("Linked workspace output")
+
+    # A .git file (linked worktree) is just as significant as a .git directory.
+    for parent in absolute.parents:
+        try:
+            (parent / ".git").lstat()
+        except FileNotFoundError:
+            continue
+        if parent != root:
+            raise ValueError("Expected .agent/.local/ at the Git root")
+        break
+    else:
+        return  # Explicitly selected non-Git project.
+
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+
+    def git(*args: str) -> bytes:
+        return subprocess.run(
+            ["git", "-c", "core.fsmonitor=false", *args], cwd=root, env=env,
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True, timeout=10,
+        ).stdout
+
+    top = git("rev-parse", "--show-toplevel").rstrip(b"\r\n").decode("utf-8")
+    if not root.samefile(top):
+        raise ValueError("Expected Git root")
+    # Check the directory itself. A child-only rule or a negated match must fail.
+    git("check-ignore", "--no-index", "-q", "--", ".agent/.local")
+    if git("ls-files", "-z", "--", ".agent/.local"):
+        raise ValueError("Tracked files in .agent/.local/")
 
 
 def has_background_in_init(diagram_code: str) -> bool:
@@ -56,7 +115,7 @@ def fetch_mermaid_svg(diagram_code: str, retries: int = 3, delay: float = 2.0) -
             req = urllib.request.Request(url, headers={"User-Agent": "convert-html/1.0"})
             with urllib.request.urlopen(req, timeout=20) as resp:
                 ctype = resp.headers.get("Content-Type", "")
-                if "image/svg+xml" not in ctype and "text/xml" not in ctype:
+                if ctype.partition(";")[0].strip().lower() != "image/svg+xml":
                     raise ValueError(f"unexpected Content-Type: {ctype}")
                 data = resp.read(MAX_REMOTE_BYTES + 1)
                 if len(data) > MAX_REMOTE_BYTES:
@@ -113,7 +172,6 @@ def _is_within(parent: Path, child: Path) -> bool:
 def _is_external_path_ref(src: str) -> bool:
     """True for absolute / UNC / drive-anchored paths that must never be joined
     onto base_dir (they would escape it or trigger network filesystem lookups).
-    Mirrored in convert-pptx/convert_pptx.py — keep both copies in sync.
     """
     from pathlib import PurePosixPath, PureWindowsPath
     return bool(
@@ -352,6 +410,9 @@ def normalize_mermaid_newlines(code: str) -> str:
     return code.replace('\\n', '<br/>')
 
 
+MERMAID_BLOCK = re.compile(r"```mermaid\s*\n(.*?)```", re.DOTALL)
+
+
 def process_mermaid_blocks(md_text: str) -> tuple:
     """
     Extract mermaid code blocks from Markdown, replace with placeholders.
@@ -376,8 +437,7 @@ def process_mermaid_blocks(md_text: str) -> tuple:
             placeholders[key] = svg
         return f"\n\n{key}\n\n"
 
-    pattern = re.compile(r"```mermaid\s*\n(.*?)```", re.DOTALL)
-    md_text = pattern.sub(replace_mermaid, md_text)
+    md_text = MERMAID_BLOCK.sub(replace_mermaid, md_text)
     return md_text, placeholders
 
 
@@ -529,7 +589,7 @@ def convert_markdown_to_html(md_text: str) -> tuple:
     }
     md = markdown.Markdown(extensions=extensions, extension_configs=extension_configs)
     body_html = md.convert(md_text)
-    toc_html = getattr(md, "toc", "")
+    toc_html = md.toc if md.toc_tokens else ""
     return body_html, toc_html
 
 
@@ -579,6 +639,13 @@ def main():
     parser.add_argument("input", help="Input .md file path")
     parser.add_argument("output", nargs="?", help="Output .html file path")
     parser.add_argument("--title", help="Document title (default: extracted from first H1)")
+    rendering = parser.add_mutually_exclusive_group()
+    rendering.add_argument("--allow-mermaid-upload", action="store_false", dest="offline",
+                           help="Allow external Mermaid rendering only with explicit approval")
+    rendering.add_argument("--offline", action="store_true", default=True,
+                        help="Reject Mermaid before upload and omit the template's Google Fonts import")
+    parser.add_argument("--no-clobber", action="store_true",
+                        help="Create a new HTML file only, failing if the path already exists")
     parser.add_argument(
         "--css-template",
         help=(
@@ -609,13 +676,16 @@ def main():
 
     output_path = Path(args.output) if args.output else input_path.with_suffix(".html")
 
+    def validate_output() -> None:
+        try:
+            check_local_output(output_path)
+        except (OSError, RuntimeError, ValueError, subprocess.SubprocessError) as exc:
+            parser.error(f"Cannot verify .agent/.local/ workspace: {exc}")
+
+    validate_output()
+
     # Path(__file__) = <plugin_root>/references/scripts/convert-html/convert.py
-    script_dir = Path(__file__).resolve().parent
-    env_plugin_root = os.environ.get("CLAUDE_PLUGIN_ROOT")
-    if env_plugin_root:
-        plugin_root = Path(env_plugin_root)
-    else:
-        plugin_root = script_dir.parent.parent.parent    # plugins/convert-doc/
+    plugin_root = Path(__file__).resolve().parents[3]
     skill_root = plugin_root / "skills" / "doc-convert-html"
 
     def _resolve_asset(relative_path: str) -> Path:
@@ -670,6 +740,8 @@ def main():
     md_text = restore_placeholders(md_text, fence_map)
 
     # Step 3: Mermaidブロックを先に処理（APIコール）
+    if args.offline and MERMAID_BLOCK.search(md_text):
+        parser.error("Mermaid requires external rendering. No diagram sent in offline mode.")
     md_text_processed, mermaid_map = process_mermaid_blocks(md_text)
 
     # Step 4: Markdown → HTML変換
@@ -697,6 +769,12 @@ def main():
 
     # Step 10: CSS読み込み
     css = read_css_template(css_template_path)
+    if args.offline:
+        # Keep the template's local font stack. Custom CSS and raw HTML are trusted input.
+        css = re.sub(
+            r"""(?im)^[ \t]*@import\s+url\(['"]https://fonts\.googleapis\.com/[^'"]+['"]\);[ \t]*$""",
+            "", css,
+        )
     if not css:
         # An unstyled page would be silently broken output; fail like the
         # HTML-template case instead of continuing with an empty stylesheet.
@@ -724,7 +802,12 @@ def main():
 
     # Step 14: HTML生成・出力
     html = build_html(title, toc_html, body_html, css, pygments_css, combined_js, html_template)
-    output_path.write_text(html, encoding="utf-8")
+    validate_output()
+    try:
+        with output_path.open("x" if args.no_clobber else "w", encoding="utf-8", newline="\n") as output:
+            output.write(html)
+    except FileExistsError:
+        parser.error(f"Output already exists: {output_path}")
     print(f"Generated: {output_path}")
 
 

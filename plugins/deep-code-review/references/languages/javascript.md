@@ -1,6 +1,6 @@
 # JavaScript レビュー観点プロファイル
 
-JavaScript コードの変更差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先する（`${CLAUDE_PLUGIN_ROOT}/references/conventions-resolution.md` の優先順位に従う）。
+JavaScript コードの変更差分をレビューする際の言語固有観点。プロジェクト独自規約が存在する場合はそちらを優先する（`${PACKAGE_DIR}/references/conventions-resolution.md` の優先順位に従う）。
 
 ## 1. 識別
 
@@ -10,7 +10,7 @@ JavaScript コードの変更差分をレビューする際の言語固有観点
 | マーカーファイル | `package.json` / `package-lock.json` / `pnpm-lock.yaml` / `yarn.lock` / `eslint.config.js` / `.eslintrc*` / `.prettierrc*` |
 | 世代判別 | `package.json` の `"type": "module"` = ESM 既定 / 無し or `"commonjs"` = CommonJS 既定 |
 
-> `tsconfig.json` が存在する場合は TypeScript プロファイル（`${CLAUDE_PLUGIN_ROOT}/references/languages/typescript.md`）を優先する。JavaScript と TypeScript が混在するプロジェクトでは両プロファイルを併用する。
+> `tsconfig.json` が存在する場合は TypeScript プロファイル（`${PACKAGE_DIR}/references/languages/typescript.md`）を優先する。JavaScript と TypeScript が混在するプロジェクトでは両プロファイルを併用する。
 
 ## 2. 準拠規約（プロジェクト規約が無い場合のデフォルト基準）
 
@@ -105,10 +105,10 @@ async function saveOrder(order) {
 
 | 検出条件 | プロファイル |
 |---------|-------------|
-| `express` / `@nestjs/*` / Node.js サーバーコード | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/node.md` |
-| `react` / `next` | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/react.md` |
-| `vue` / `nuxt` | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/vue.md` |
-| `vite` / `jest` / `vitest` / `@playwright/*` 等（フロントエンドツール） | `${CLAUDE_PLUGIN_ROOT}/references/frameworks/frontend-tooling.md` |
+| `express` / `@nestjs/*` / Node.js サーバーコード | `${PACKAGE_DIR}/references/frameworks/node.md` |
+| `react` / `next` | `${PACKAGE_DIR}/references/frameworks/react.md` |
+| `vue` / `nuxt` | `${PACKAGE_DIR}/references/frameworks/vue.md` |
+| `vite` / `jest` / `vitest` / `@playwright/*` 等（フロントエンドツール） | `${PACKAGE_DIR}/references/frameworks/frontend-tooling.md` |
 
 ## 6. 動的検証コマンド【担当: linter-static-analysis / test-runner】
 

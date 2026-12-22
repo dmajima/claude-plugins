@@ -12,9 +12,9 @@
 
 ## 分岐の根拠
 
-`${CLAUDE_PLUGIN_ROOT}/references/report-format.md` 1 章（複数レベルの一括報告は 1 ファイル内。Excel = シート分け / Markdown = セクション分け）・
+`${PACKAGE_DIR}/references/report-format.md` 1 章（複数レベルの一括報告は 1 ファイル内。Excel = シート分け / Markdown = セクション分け）・
 3.1（レベル別シートは**実施レベルのみ**作成。level 値 → シート表示名の対応）・6 章（免責注記は実施していないレベルの項目も削除しない）、
-`${CLAUDE_PLUGIN_ROOT}/references/retest-policy.md` 5 章（latest 採用の集計）。
+`${PACKAGE_DIR}/references/retest-policy.md` 5 章（latest 採用の集計）。
 
 ## 期待動作
 

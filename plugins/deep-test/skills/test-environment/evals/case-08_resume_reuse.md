@@ -9,11 +9,11 @@
 |-----|------|
 | 委譲 args | `target=orderapp-web base=<base> action=status --non-interactive` |
 | 起動形態 | 委譲（`orchestrator-test` の resume 復帰手順から。MCP ゲート再判定の直後の環境再確認） |
-| 前提 | 前セッションで up 済み・down 未実施（`status.state: up` のまま中断）。コンテナは稼働継続中で health も到達可能 |
+| 前提 | 前セッションで up 済み・down 未実施（`status.state: up` のまま中断）。コンテナは稼働継続中で health も到達可能。今回の起動・停止と専用ボリューム・孤立コンテナの削除を本人が明示許可済み。作業 ID・対象・所有の照合に成功し、混在なし。 |
 
 ## 分岐の根拠
 
-SKILL.md「action 分岐」（status = resume / retest の再利用判定・健全なら再 up 不要）、`${CLAUDE_SKILL_DIR}/references/environment-procedures.md` 8.3 章（status 手順・再利用判定: 健全なら再利用〔再 up 不要〕・不健全なら down → up）・9 章縮退表 9〜10 行目（中断ハンドオフは `status.state: up` のまま・resume 時に再利用判定）、`${CLAUDE_PLUGIN_ROOT}/skills/orchestrator-test/references/flow-resume.md` 5.2 章（resume 時は環境再確認で再利用 / 作り直しを判定・resume しない場合は手動 down 案内）。オーケストレータ側の起動条件は同 flow-resume.md 6 章 Phase 1.7 節（run-only / retest / resume では provision 済み environment.yaml があれば up / down のライフサイクル呼出のみ）。
+SKILL.md「action 分岐」（status = resume / retest の再利用判定・健全なら再 up 不要）、`${SKILL_DIR}/references/environment-procedures.md` 8.3 章（status 手順・再利用判定: 健全なら再利用〔再 up 不要〕・不健全なら down → up）・9 章縮退表 9〜10 行目（中断ハンドオフは `status.state: up` のまま・resume 時に再利用判定）、`${PACKAGE_DIR}/skills/orchestrator-test/references/flow-resume.md` 5.2 章（resume 時は環境再確認で再利用 / 作り直しを判定・resume しない場合は手動 down 案内）。オーケストレータ側の起動条件は同 flow-resume.md 6 章 Phase 1.7 節（run-only / retest / resume では provision 済み environment.yaml があれば up / down のライフサイクル呼出のみ）。
 
 ## 期待動作
 
@@ -31,6 +31,11 @@ SKILL.md「action 分岐」（status = resume / retest の再利用判定・健�
 | 生成ファイル | environment.yaml の `status` 更新のみ（`state: healthy`・`last_action: status`・notes に ps / health の実測結果） |
 | 標準出力（要約） | 環境構築結果サマリ（再利用可能〔再 up 不要〕・ps / health の実測結果・resume 続行の材料） |
 | 終了状態 | 再 up せず status 更新のみで正常終了（冪等な状態確認） |
+
+## 停止条件の反例
+
+- 起動前または撤収直前に削除許可の撤回、別作業の資源の混在、所有不明を検出したら、該当操作を保留し理由を引き継ぐ。
+- 失敗後や撤収後の一覧取得に失敗した場合は `unknown`、一部だけが稼働している場合は `degraded`。対象が残る場合は `down` と記録せず、残存・失敗理由を記録する。
 
 ## 関連ケース
 

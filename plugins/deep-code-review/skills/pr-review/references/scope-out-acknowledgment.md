@@ -27,11 +27,11 @@ flowchart TD
   C -->|No| Q[ユーザーへ未解決 Finding ID を報告]
   C -->|Yes| F[Step 3: 各スレッドへ reply 投稿]
   F --> H[Step 4: 各スレッドのステータスを wontFix / resolve に更新]
-  H --> I[Step 5: 最終状態検証（サマリーのみ active か）]
+  H --> I[Step 5: 最終状態検証（サービス別の未解決件数）]
   I --> J[Step 6: 完了報告]
 ```
 
-> Step 2 は廃止・欠番（キーワード除外撤廃に伴う。Step 番号は参照互換のため維持）。Pattern E の全体像はセクション 8 を参照。
+> Step 2 は欠番。Pattern E の全体像はセクション 8 を参照。
 
 ---
 
@@ -39,7 +39,7 @@ flowchart TD
 
 | 識別子 | 概要 | 詳細 |
 |---|---|---|
-| 1. 想定シナリオ | 指摘投稿 → ユーザー指示 → スコープ外了承 → 解消（サマリーのみ active）までの流れ | [pattern-d](scope-out-pattern-d.md) |
+| 1. 想定シナリオ | 指摘投稿 → ユーザー指示 → スコープ外了承 → 解消・未解決件数の確認までの流れ | [pattern-d](scope-out-pattern-d.md) |
 | 2. 起動方法 | `ack-scope-out=CR-NNN[,...]` 引数仕様。受領時は通常レビュー（Step 1〜8）をスキップ | [pattern-d](scope-out-pattern-d.md) |
 | 3. 安全方針 | 自動判定禁止・自著限定は `comment-status-policy.md` 0.5 に集約。ロールバック不可 | [pattern-d](scope-out-pattern-d.md) |
 | 4. 実行フロー | Pattern D の mermaid フロー（上記「全体フロー」に再掲） | [pattern-d](scope-out-pattern-d.md) |
@@ -48,10 +48,10 @@ flowchart TD
 | └ Step 1.4 | head_sha 整合性チェック（force-push 検知） | [pattern-d](scope-out-pattern-d.md) |
 | └ Step 1.5 | マッピング不在時のフォールバック（スレッド本文から特定） | [pattern-d](scope-out-pattern-d.md) |
 | └ Step 1.6 | 既解消スレッドのスキップ判定（重複 reply 防止） | [pattern-d](scope-out-pattern-d.md) |
-| └ Step 2 | 廃止・欠番（キーワード除外撤廃） | [pattern-d](scope-out-pattern-d.md) |
+| └ Step 2 | 欠番 | [pattern-d](scope-out-pattern-d.md) |
 | └ Step 3 | 各スレッドへ了承 reply 投稿 | [pattern-d](scope-out-pattern-d.md) |
 | └ Step 4 | ステータス更新（Azure `wontFix` / GitHub `resolve`） | [pattern-d](scope-out-pattern-d.md) |
-| └ Step 5 | 最終状態検証（サマリーのみ active か） | [pattern-d](scope-out-pattern-d.md) |
+| └ Step 5 | 最終状態検証（サービス別の未解決件数） | [pattern-d](scope-out-pattern-d.md) |
 | └ Step 6 | 完了報告 | [pattern-d](scope-out-pattern-d.md) |
 | 6. 観点別スキル・オーケストレーター連携 | pr-review 単独完結。マッピングは Step 7 で永続化 | [pattern-e](scope-out-pattern-e.md) |
 | 6.5 再レビュー時の prev マッピング退避（必須） | `finding-thread-map.prev.json` への退避手順・利用箇所・制約 | [pattern-e](scope-out-pattern-e.md) |

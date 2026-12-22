@@ -6,12 +6,12 @@
 すべてのファイルは **即時実行関数式（IIFE）** でラップし、グローバルスコープを汚染しないこと。
 
 ```javascript
-(function  {
+(function () {
   'use strict';
 
   // ここに機能の実装
 
-});
+})();
 ```
 
 ## 競合防止ルール
@@ -35,9 +35,9 @@
 var scale = 1;
 
 // OK: IIFE内変数
-(function  {
+(function () {
   var scale = 1;
-});
+})();
 ```
 
 ### 3. 他の機能ファイルに依存しない
@@ -47,7 +47,7 @@ var scale = 1;
 
 ### 4. DOMの存在確認を行う
 
-別の機能が生成するDOM要素に依存しない。自分のIIFE内で生成したDOMのみ参照する。
+別の機能が生成するDOM要素に依存しない。自分のIIFE内で生成したDOMのほか、本文や目次など既存の要素は存在を確認してから参照する。
 
 ```javascript
 // OK: 自分で生成したDOMを参照
@@ -82,7 +82,7 @@ var el = document.getElementById('other-feature-element');
 
 ## 埋め込み順序
 
-`convert.py` は `features.json` の配列順にファイルを結合する。
+`convert.py` は `--js-features` の指定順にファイルを結合する。省略時は `features.json` の配列順を使う。
 機能間に依存がないため順序は基本的に自由だが、DOMContentLoaded後に動作する機能は
 `document.readyState` を確認して遅延実行すること。
 

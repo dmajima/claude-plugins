@@ -7,7 +7,7 @@
 | 起動フレーズ | "PreToolUse フックで Bash 実行をログ" |
 | 引数 | `--event PreToolUse --matcher Bash --command "C:\Users\me\scripts\log.bat" --timeout 5` |
 | フラグ | なし |
-| 既存状態 | フック未存在 |
+| 既存状態 | Claude Code 用のプラグインでフック未存在 |
 
 ## 期待動作
 
@@ -36,35 +36,31 @@
 - 利用者環境では存在しないパスのため、フックが動作しない
 
 修正案:
-1. ${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/log-tool-use.sh に変更（プラグイン同梱スクリプトとして配備）
-2. ${HOME}/.claude/scripts/log-tool-use.sh に変更（利用者ホーム配下、ただし存在は前提）
-3. このまま続行（ユーザ責任、推奨しない）
-4. キャンセル
+1. 同梱するスクリプトを確認し、Claude Code 用のコマンドに修正
+2. キャンセル
 ```
 
-`AskUserQuestion` で選択させる。
+`質問機能または会話` で選択させる。
 
 ### Phase 3: 選択分岐
 
 | 選択 | 動作 |
 |-----|------|
-| 1 | `${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/log-tool-use.sh` に書き換え、同パスのスケルトン作成も提案（ADR-025 配置義務準拠） |
-| 2 | `${HOME}/.claude/scripts/log-tool-use.sh` に書き換え、利用者環境への配置案内 |
-| 3 | 二重確認 + ハードコード継続を記録 |
-| 4 | 何もせず終了 |
+| 1 | `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/log-tool-use.sh"` を提案し、同梱内容と変更許可を確認する |
+| 2 | 何もせず終了 |
 
-### Phase 4: hooks.json 生成 + 検証
+### Phase 4: 専用ファイルの生成と検証
 
-選択 1 / 2 の場合、修正された command で `hooks.json` を生成。
+選択 1 で許可された場合のみ、同梱スクリプトの動作を検証後、修正した command と `shell: bash` を `adapters/claude-code.json` に記載し、Claude Code のマニフェストから参照する。
 パスポータビリティチェック合格を確認。
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |-----|-------|
-| 生成ファイル | 選択により異なる（選択 1 の場合: `hooks.json` + `references/scripts/hooks/log-tool-use.sh` スケルトン、ADR-025 配置義務準拠） |
+| 生成ファイル | 選択により異なる（選択 1 の場合: `adapters/claude-code.json` とマニフェスト、`references/scripts/hooks/log-tool-use.sh`、ADR-025 配置義務準拠） |
 | 標準出力 | パスポータビリティ警告 + 修正提案 + 選択結果 |
-| 終了状態 | 成功（選択 1/2） / 警告継続（選択 3） / キャンセル（選択 4） |
+| 終了状態 | 成功（選択 1 の検証完了時） / 保留（未承認時） / キャンセル（選択 2） |
 
 ## 分岐の根拠
 

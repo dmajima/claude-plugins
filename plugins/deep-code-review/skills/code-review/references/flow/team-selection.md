@@ -1,10 +1,10 @@
-# Agent Teams 選定パターン
+# チームレビューの選定パターン
 
-`code-review` オーケストレーターが Agent Teams（`TeamCreate`）を採用する際の **チーム選定パターン** を事前定義する。差分・性質を確認し、この中から最適なパターンを選んで `TeamCreate` で組織する。
+`code-review` オーケストレーターがチームレビュー（チーム作成機能）を採用する際の **チーム選定パターン** を事前定義する。差分・性質を確認し、この中から最適なパターンを選んでチーム作成機能で組織する。
 
-> **上位ルール**: 本ファイルは `~/.claude/rules/claude/agent-teams.md` の規約に従う。
+> **上位ルール**: 本ファイルは 利用中のホストで適用される委譲規約に従う。チーム作成・相互連絡・終了の権限が揃わなければ通常の観点別レビューを選択する。
 > 既存定義済みチーム（`quality-assurance` / `security-compliance` / `system-design`）を最大限活用し、
-> code-review 固有の補助観点は **Agent Teams 起動の前段サブエージェント** として並列実行する2段階構成を採る。
+> code-review 固有の補助観点は **チームレビュー 起動の前段サブエージェント** として並列実行する2段階構成を採る。
 
 > **本ファイルは索引です**。詳細は同ディレクトリの詳細サブファイルに分割済み。
 > 外部から `team-selection.md セクション 2` のように参照される識別子（セクション 0〜6・パターン1〜5）は、
@@ -24,24 +24,24 @@
 ```mermaid
 flowchart TD
   A[Step 3 後: 差分分類完了] --> B{簡易モード?}
-  B -->|Yes| Z[サブエージェント方式（Agent Teams 不採用）]
+  B -->|Yes| Z[サブエージェント方式（チームレビューの不採用）]
   B -->|No| C{軽微変更?<br/>10ファイル未満<br/>かつ 1,000行未満<br/>かつ 単純変更}
   C -->|Yes| Z
-  C -->|No| D{TeamCreate 利用可能?}
-  D -->|No| Z
-  D -->|Yes| E{差分の主たる性質は?}
+  C -->|No| E{差分の主たる性質は?}
   E -->|認証・決済・個人情報・<br/>外部公開API・OSS依存追加| P2[パターン2:<br/>security-compliance]
   E -->|大規模リファクタ・<br/>コンポーネント境界変更・<br/>技術選定| P3[パターン3:<br/>system-design]
   E -->|DB スキーマ・マイグ・<br/>SP・大量クエリ| P4[パターン4:<br/>data-quality-extended]
   E -->|大規模UI・Vue.js設計・<br/>Liquid/DotLiquid再構築| P5[パターン5:<br/>frontend-quality-extended]
   E -->|上記以外の<br/>標準的な品質レビュー| P1[パターン1:<br/>quality-assurance]
-  P1 --> U[ユーザー承認 AskUserQuestion]
-  P2 --> U
-  P3 --> U
-  P4 --> U
-  P5 --> U
-  U -->|承認| T[TeamCreate → 議論 → TeamDelete]
-  U -->|却下| Z
+  P1 --> D{チーム機能と対話が利用可能?}
+  P2 --> D
+  P3 --> D
+  P4 --> D
+  P5 --> D
+  D -->|No| I[選定した役割を個別委譲]
+  D -->|Yes| U[ユーザー承認 対話]
+  U -->|承認| T[チーム作成 → 議論 → 終了]
+  U -->|却下| I
 ```
 
 ---

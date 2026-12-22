@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「前提」（IT-a / IT-b の対象 URL は environment.yaml の `endpoints[]` 由来の base URL として受領する場合がある。受領形・実行手順は不変・出所の注記のみ）、`${CLAUDE_SKILL_DIR}/references/integration-execution.md` 1 章（IT-a の実行手順: 画面経由の連携確認・登録値と参照値の突合）・5 章（エビデンス: 画面 + API レスポンス）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 8 章（endpoints[]）。
+SKILL.md「前提」（IT-a / IT-b の対象 URL は environment.yaml の `endpoints[]` 由来の base URL として受領する場合がある。受領形・実行手順は不変・出所の注記のみ）、`${SKILL_DIR}/references/integration-execution.md` 1 章（IT-a の実行手順: 画面経由の連携確認・登録値と参照値の突合）・5 章（エビデンス: 画面 + API レスポンス）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 8 章（endpoints[]）。
 
 ## 期待動作
 

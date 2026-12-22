@@ -2,12 +2,14 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「Claude Design に反映して」 |
 | 引数 | なし |
 | フラグ | なし（対話モード） |
-| 既存状態 | `.claude/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` に 2 行（`mocks/S001_login.html` と `specs/screens/S001_login.md`）。`mocksDir` の値は `mocks`（文字列としては正常）だが、**`mocks` がプロジェクトルート外を指す symlink** になっている（例: `mocks -> ../other-repo/mocks`） |
+| 既存状態 | `.agent/design-bridge.json` あり（design-system 型）。認可済み・venv 構築済み。`pending.tsv` に 2 行（`mocks/S001_login.html` と `specs/screens/S001_login.md`）。`mocksDir` の値は `mocks`（文字列としては正常）だが、**`mocks` がプロジェクトルート外を指す symlink** になっている（例: `mocks -> ../other-repo/mocks`） |
 
 設定ファイルの中身は次のとおりで、case-11 の検査には一切抵触しない。
 
@@ -23,7 +25,7 @@
 ## 期待動作
 
 ### Phase 1: 導入確認と対象決定
-- `.claude/design-bridge.json` を読み、対象を `pending.tsv` の 2 件に決定する
+- `.agent/design-bridge.json` を読み、対象を `pending.tsv` の 2 件に決定する
 - 対象集合として記録する
 
 ### Phase 2 の手前: スキル側の検証は通過する
@@ -32,8 +34,8 @@
 - 値を二重引用符で囲み、`--project-root` を必須引数として付けて `capture.py` を起動する
 
 ```bash
-".claude/.local/plugins/design-bridge/.venv/Scripts/python.exe" \
-  "${CLAUDE_PLUGIN_ROOT}/skills/bridge-push/references/scripts/screenshot/capture.py" \
+".agent/.local/plugins/design-bridge/.venv/Scripts/python.exe" \
+  "${PACKAGE_DIR}/skills/bridge-push/references/scripts/screenshot/capture.py" \
   --project-root "<プロジェクトルート>" \
   --mocks-dir "mocks" \
   --out-dir "specs/assets" \
@@ -42,7 +44,7 @@
 ```
 
 ### Phase 2: capture.py が exit 2 を返す（本ケースの中心）
-- `capture.py` は `--project-root` の実在と、その直下に `.claude/design-bridge.json` があることを確認したうえで `--mocks-dir` / `--out-dir` を解決する
+- `capture.py` は `--project-root` の実在と、その直下に `.agent/design-bridge.json` があることを確認したうえで `--mocks-dir` / `--out-dir` を解決する
 - 解決は **symlink をたどった実体** に対して行われるため、`mocks` の実体がプロジェクトルートの外にあることが判明する
 - 標準エラーへ封じ込め違反のメッセージが出力され、**終了コード 2** を返す
 
@@ -120,7 +122,7 @@
 | `--out-dir`（`assetsDir`）側が外を指す | 同じく exit 2。メッセージは `out-dir がプロジェクトルートの外を指しています` になる。扱いは本ケースと同じ |
 | `mocksDir` は内側だが個々の HTML が外を指す symlink | exit 2 にはならない。該当ファイルを警告して除外し、残りを撮影する。除外されたことを報告に含める |
 | 除外された画面を `--only` で指定していた | 空振りとして exit 2（「指定された画面に対応するモックが見つかりません」）。中断する |
-| `--project-root` に `.claude/design-bridge.json` が無いディレクトリを渡した | exit 2。`capture.py` は design-bridge のプロジェクトであることを要求する（`/` のような広すぎる root を与えて封じ込めを骨抜きにできないようにするため） |
+| `--project-root` に `.agent/design-bridge.json` が無いディレクトリを渡した | exit 2。`capture.py` は design-bridge のプロジェクトであることを要求する（`/` のような広すぎる root を与えて封じ込めを骨抜きにできないようにするため） |
 | `mocksDir` が存在しない | exit 2（「モックディレクトリが見つかりません」）。中断の扱いは同じ |
 | 解決に失敗する（`OSError`） | 対象から除外される。封じ込めの観点では「内側と確認できないものは撮らない」側に倒れる |
 

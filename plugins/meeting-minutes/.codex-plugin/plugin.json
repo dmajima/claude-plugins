@@ -1,0 +1,13 @@
+{
+  "name": "meeting-minutes",
+  "version": "2.0.27",
+  "description": "文字起こし・字幕または取得を許可された ailead 共有リンクから議事録を作成し、原文と突合して Markdown または Word に出力する",
+  "license": "MIT",
+  "author": { "name": "dmajima" },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Meeting Minutes",
+    "shortDescription": "文字起こしから議事録を作成",
+    "defaultPrompt": ["指定した作業のローカル文字起こしを基に、議事録を Markdown で作成してください。"]
+  }
+}

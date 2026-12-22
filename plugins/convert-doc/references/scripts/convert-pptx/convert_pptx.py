@@ -29,6 +29,12 @@ from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Emu, Inches, Pt
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "shared"))
+try:
+    from doc_paths import MARKDOWN_IMAGE_RE, check_output, image_alt, reject_links, resolve_local_image
+finally:
+    sys.path.pop(0)
+
 if sys.stdout.encoding and sys.stdout.encoding.lower() != "utf-8":
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
@@ -55,20 +61,6 @@ def _read_capped(resp, label: str) -> Optional[bytes]:
             return None
         chunks.append(chunk)
     return b"".join(chunks)
-
-
-def _is_external_path_ref(src: str) -> bool:
-    """True for absolute / UNC / drive-anchored paths that must never be joined
-    onto base_dir (they would escape it or trigger network filesystem lookups).
-    Mirrored in convert-html/convert.py — keep both copies in sync.
-    """
-    from pathlib import PurePosixPath, PureWindowsPath
-    return bool(
-        src.startswith(("\\\\", "//"))
-        or PureWindowsPath(src).drive
-        or PureWindowsPath(src).root
-        or PurePosixPath(src).root
-    )
 
 
 # ===================== Composition (cover / content-header layout) =====================
@@ -662,7 +654,7 @@ class Block:
 
 
 HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$")
-IMAGE_RE = re.compile(r"^!\[([^\]]*)\]\(([^)]+)\)\s*$")
+IMAGE_RE = re.compile(r"^" + MARKDOWN_IMAGE_RE.pattern + r"\s*$")
 UL_RE = re.compile(r"^(\s*)[-*+]\s+(.+)$")
 OL_RE = re.compile(r"^(\s*)\d+\.\s+(.+)$")
 HR_RE = re.compile(r"^\s*(-{3,}|\*{3,}|_{3,})\s*$")
@@ -707,7 +699,7 @@ def parse_markdown(md_text: str) -> List[Block]:
         # Standalone image
         m = IMAGE_RE.match(line)
         if m:
-            blocks.append(Block(kind="image", alt=m.group(1), src=m.group(2)))
+            blocks.append(Block(kind="image", alt=image_alt(m.group(1)), src=m.group(2)))
             i += 1
             continue
 
@@ -811,35 +803,28 @@ def split_into_slides(blocks: List[Block]) -> (Optional[str], Optional[str], Lis
     # Find first H1
     while idx < n and not (blocks[idx].kind == "heading" and blocks[idx].level == 1):
         idx += 1
+    preamble = blocks[:idx] if idx < n else []
     if idx < n:
         doc_title = blocks[idx].text
         idx += 1
-        # Optional subtitle: the first paragraph before any H2
-        j = idx
-        while j < n:
-            b = blocks[j]
-            if b.kind == "heading" and b.level == 2:
-                break
-            if b.kind == "paragraph" and doc_subtitle is None:
-                doc_subtitle = b.text
-                break
-            j += 1
+        # A document without sections keeps all paragraphs on its body slides.
+        if (idx < n and blocks[idx].kind == "paragraph"
+                and any(b.kind == "heading" and b.level == 2 for b in blocks[idx:])):
+            doc_subtitle = blocks[idx].text
+            idx += 1
     else:
         idx = 0  # no H1 at all; still try to build slides
 
     # Segment remaining blocks by H2
     current: Optional[SlideSpec] = None
     any_h2 = False
-    for b in blocks[idx:]:
+    for b in preamble + blocks[idx:]:
         if b.kind == "heading" and b.level == 2:
             any_h2 = True
             current = SlideSpec(title=b.text, blocks=[])
             slides.append(current)
             continue
         if current is None:
-            # Before the first H2; skip the subtitle paragraph we already captured
-            if b.kind == "paragraph" and b.text == doc_subtitle:
-                continue
             current = SlideSpec(title=None, blocks=[])
             slides.append(current)
         current.blocks.append(b)
@@ -886,12 +871,17 @@ def fetch_mermaid_png(code: str) -> Optional[bytes]:
         encoded = base64.urlsafe_b64encode(json.dumps(payload).encode()).decode().rstrip("=")
         url = MERMAID_PNG_ENDPOINT.format(encoded)
         resp = requests.get(
-            url, timeout=20, headers={"User-Agent": "convert-pptx/1.0"}, stream=True
+            url, timeout=20, allow_redirects=False, headers={"User-Agent": "convert-pptx/1.0"}, stream=True
         )
         ctype = resp.headers.get("Content-Type", "")
-        if resp.status_code == 200 and "image/png" in ctype:
+        if resp.status_code == 200 and ctype.split(";", 1)[0].strip().lower() == "image/png":
             content = _read_capped(resp, "mermaid.ink PNG")
-            if content is not None and content.startswith(b"\x89PNG"):
+            if content is not None and content.startswith(b"\x89PNG\r\n\x1a\n"):
+                from PIL import Image
+                with Image.open(io.BytesIO(content), formats=("PNG",)) as image:
+                    image.verify()
+                with Image.open(io.BytesIO(content), formats=("PNG",)) as image:
+                    image.load()
                 return content
         print(
             f"Warning: mermaid.ink returned status={resp.status_code} content-type={ctype!r}",
@@ -1049,7 +1039,9 @@ def strip_inline_markdown(text: str) -> str:
 # ===================== PPTX builder =====================
 
 class Deck:
-    def __init__(self, *, aspect: str, theme: Theme):
+    def __init__(self, *, aspect: str, theme: Theme, allow_mermaid_upload=False, allow_remote_images=False):
+        self.allow_mermaid_upload = allow_mermaid_upload
+        self.allow_remote_images = allow_remote_images
         self.theme = theme
         self.prs = Presentation()
         # Keep the inch sizes as literals (not derived from EMU) so that
@@ -1291,7 +1283,20 @@ class Deck:
         height_used = 0.0
         chars_used = 0
 
-        for b in blocks:
+        # Split long paragraphs before packing. Keep tables, lists and code intact.
+        # Mirror the renderer's floor(len / 60) + 1 lines and 0.1 inch gap.
+        lines = int((budget_in - 0.1) / 0.35)
+        limit = min(max_chars, 60 * lines - 1) if lines > 0 else max_chars
+
+        def pieces():
+            for block in blocks:
+                if block.kind == "paragraph" and len(block.text) > limit:
+                    for start in range(0, len(block.text), limit):
+                        yield replace(block, text=block.text[start:start + limit])
+                else:
+                    yield block
+
+        for b in pieces():
             h = self._estimate_block_height_in(b)
             # rows are [level, text] pairs for lists and cell lists for tables;
             # single-cell table rows have no x[1], fall back to the first cell.
@@ -1299,7 +1304,7 @@ class Deck:
                 len((x[1] if len(x) > 1 else x[0]) or "") + 4 for x in (b.rows or [])
             )
 
-            if h > budget_in:
+            if h - 0.1 > budget_in:
                 # A single block taller than one slide cannot be split by the
                 # chunker; it will overflow past the slide edge when rendered.
                 print(
@@ -1485,7 +1490,7 @@ class Deck:
         return height
 
     def _render_mermaid(self, slide, left, top, width, code: str):
-        png = fetch_mermaid_png(code)
+        png = fetch_mermaid_png(code) if self.allow_mermaid_upload else None
         if not png:
             return self._render_code(slide, left, top, width, code)
         max_w = self.theme.mermaid_max_width_in
@@ -1493,14 +1498,14 @@ class Deck:
         try:
             w, h = measure_image_bytes(png)
             img_w, img_h = fit_size_inches(w, h, max_w, max_h)
+            slide.shapes.add_picture(io.BytesIO(png), left, top, width=img_w, height=img_h)
         except Exception as e:
-            print(f"Warning: cannot measure mermaid PNG size ({e}); using max size", file=sys.stderr)
-            img_w, img_h = Inches(max_w), Inches(max_h)
-        slide.shapes.add_picture(io.BytesIO(png), left, top, width=img_w, height=img_h)
+            print(f"Warning: cannot embed mermaid PNG ({e}); keeping code", file=sys.stderr)
+            return self._render_code(slide, left, top, width, code)
         return img_h
 
     def _render_image(self, slide, left, top, width, src: str, alt: str, base_dir: Path):
-        data = self._load_image_bytes(src, base_dir)
+        data = self._load_image_bytes(src, base_dir, allow_remote=self.allow_remote_images)
         if data is None:
             return self._render_text(
                 slide, left, top, width, f"[画像が見つかりません: {alt or src}]", Pt(13)
@@ -1515,15 +1520,6 @@ class Deck:
             img_w, img_h = Inches(max_w), Inches(max_h)
         slide.shapes.add_picture(io.BytesIO(data), left, top, width=img_w, height=img_h)
         return img_h
-
-    @staticmethod
-    def _is_within(parent: Path, child: Path) -> bool:
-        try:
-            parent_r = parent.resolve()
-            child_r = child.resolve()
-        except OSError:
-            return False
-        return child_r == parent_r or parent_r in child_r.parents
 
     @staticmethod
     def _is_public_host(host: str) -> bool:
@@ -1563,9 +1559,12 @@ class Deck:
         return True
 
     @classmethod
-    def _load_image_bytes(cls, src: str, base_dir: Path) -> Optional[bytes]:
+    def _load_image_bytes(cls, src: str, base_dir: Path, *, allow_remote=False) -> Optional[bytes]:
         parsed = urlparse(src)
         if parsed.scheme in ("http", "https"):
+            if not allow_remote:
+                print("Warning: remote image disabled", file=sys.stderr)
+                return None
             if not cls._is_public_host(parsed.hostname or ""):
                 print(f"Warning: image URL host blocked (SSRF guard): {parsed.hostname}", file=sys.stderr)
                 return None
@@ -1583,20 +1582,11 @@ class Deck:
             except Exception:
                 return None
             return None
-        # local path: reject absolute/UNC references BEFORE any filesystem access
-        # (a UNC src would otherwise trigger an SMB lookup during .is_file()).
-        if _is_external_path_ref(src):
-            print(f"Warning: absolute/UNC image path rejected: {src}", file=sys.stderr)
+        try:
+            return resolve_local_image(base_dir, src).read_bytes()
+        except (OSError, ValueError) as exc:
+            print(f"Warning: cannot read image {src}: {exc}", file=sys.stderr)
             return None
-        # must resolve inside base_dir to prevent traversal
-        candidate = base_dir / src
-        if candidate.is_file() and cls._is_within(base_dir, candidate):
-            try:
-                return candidate.read_bytes()
-            except OSError as e:
-                print(f"Warning: cannot read image {candidate}: {e}", file=sys.stderr)
-                return None
-        return None
 
     def _render_table(self, slide, left, top, width, rows: List[List[str]]):
         if not rows:
@@ -1630,7 +1620,9 @@ class Deck:
         return height
 
     def save(self, path: Path):
-        self.prs.save(str(path))
+        reject_links(path)
+        with open(path, "xb") as output:
+            self.prs.save(output)
 
 
 # ===================== Entry point =====================
@@ -1656,6 +1648,8 @@ def main() -> None:
                         help="Path to a theme JSON file (partial override of the default design)")
     parser.add_argument("--dump-default-theme", action="store_true",
                         help="Print the built-in default theme as JSON and exit")
+    parser.add_argument("--allow-mermaid-upload", action="store_true")
+    parser.add_argument("--allow-remote-images", action="store_true")
     args = parser.parse_args()
 
     if args.dump_default_theme:
@@ -1679,7 +1673,11 @@ def main() -> None:
         sys.exit(1)
 
     output_path = Path(args.output) if args.output else input_path.with_suffix(".pptx")
-    output_path = output_path.resolve()
+    try:
+        reject_links(input_path)
+        check_output(output_path, input_path)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
     md_text = input_path.read_text(encoding="utf-8")
@@ -1691,7 +1689,8 @@ def main() -> None:
     if args.subtitle:
         doc_subtitle = args.subtitle
 
-    deck = Deck(aspect=args.aspect, theme=theme)
+    deck = Deck(aspect=args.aspect, theme=theme, allow_mermaid_upload=args.allow_mermaid_upload,
+                allow_remote_images=args.allow_remote_images)
     if doc_title:
         deck.add_title_slide(doc_title, doc_subtitle)
     for spec in slides:

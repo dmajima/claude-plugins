@@ -1,5 +1,7 @@
 # guides/
 
+## 目的
+
 拡張要素の設計・記述における **ベストプラクティスと設計指針** を管理する。
 
 ## ファイル一覧
@@ -7,7 +9,7 @@
 | ファイル | 内容 |
 |---------|------|
 | [`agent-utilization.md`](agent-utilization.md) | エージェント活用ガイド（チーム選定・並列起動・フォールバック） |
-| [`askquestion-strategy.md`](askquestion-strategy.md) | AskUserQuestion の設計戦略（選択肢設計・タイミング） |
+| [`askquestion-strategy.md`](askquestion-strategy.md) | 質問機能と会話での確認方法（選択肢設計・タイミング） |
 | [`description-guide.md`](description-guide.md) | description フィールドの設計ガイド（5W1H・文字数・トリガー判定） |
 | [`eval-guide.md`](eval-guide.md) | evals の設計ガイド（ケース構成・分岐網羅・エラー系） |
 | [`powershell-pitfalls.md`](powershell-pitfalls.md) | PowerShell の落とし穴と回避策（Windows 環境固有） |

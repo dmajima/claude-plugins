@@ -10,9 +10,9 @@
 # 使い方:
 #   bash run_via_job.sh [-t <timeout_sec>] <python-exe> <script.py> [args...]
 # 例:
-#   bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/run_via_job.sh" \
+#   bash "${PLUGIN_ROOT}/references/scripts/run_via_job.sh" \
 #     "$WORK_DIR/.venv/Scripts/python.exe" \
-#     "${CLAUDE_SKILL_DIR}/references/scripts/resolve/urlkey.py" "<urlKey>"
+#     "${SKILL_DIR}/references/scripts/resolve/urlkey.py" "<urlKey>"
 set -euo pipefail
 
 usage() { echo "usage: run_via_job.sh [-t <timeout_sec>] <python-exe> <script.py> [args...]" >&2; exit 2; }
@@ -50,11 +50,14 @@ exec pwsh -NoProfile -Command '
   if ($env:RVJ_ARGS) { $jobArgs = @($env:RVJ_ARGS -split "`n" | Where-Object { $_ -ne "" }) }
   $job = Start-Job -ScriptBlock {
     param($py, $script, $a)
+    & chcp.com 65001 | Out-Null
+    [Console]::InputEncoding = [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+    $OutputEncoding = [System.Text.Encoding]::UTF8
     $env:PYTHONUTF8 = "1"
     $env:PYTHONIOENCODING = "utf-8"
     & $py -u $script @a
     if ($LASTEXITCODE -ne 0) { throw "python exited with code $LASTEXITCODE" }
-  } -ArgumentList $env:RVJ_PY, $env:RVJ_SCRIPT, (,$jobArgs)
+  } -ArgumentList $env:RVJ_PY, $env:RVJ_SCRIPT, $jobArgs
   $timeout = [int]$env:RVJ_TIMEOUT
   if (-not (Wait-Job $job -Timeout $timeout)) {
     Stop-Job $job -ErrorAction SilentlyContinue

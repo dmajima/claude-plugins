@@ -6,7 +6,7 @@
 
 ### 3.7 セキュリティ【担当: security-engineer】
 
-> **埋め込み SQL の横断適用**: `$pdo->query(...)` / `mysqli_query` / `$wpdb->query` 等でコードに埋め込まれた SQL 文字列には、インジェクション以外にも `${CLAUDE_PLUGIN_ROOT}/references/languages/sql.md` の観点（`SELECT *`・列非明示・NULL 三値論理・方言固有）を併用適用する（`.sql` ファイルが差分に無くても適用。language-detection.md Step 4）。
+> **埋め込み SQL の横断適用**: `$pdo->query(...)` / `mysqli_query` / `$wpdb->query` 等でコードに埋め込まれた SQL 文字列には、インジェクション以外にも `${PACKAGE_DIR}/references/languages/sql.md` の観点（`SELECT *`・列非明示・NULL 三値論理・方言固有）を併用適用する（`.sql` ファイルが差分に無くても適用。language-detection.md Step 4）。
 
 - [ ] **SQL 文字列連結**（ユーザー入力を連結したクエリ）→ PDO プリペアドステートメント（`prepare` + バインド）/ ORM
 - [ ] **XSS**: `echo` / テンプレートへの未エスケープ出力 → `htmlspecialchars($v, ENT_QUOTES, 'UTF-8')`（FW のテンプレートエスケープ）

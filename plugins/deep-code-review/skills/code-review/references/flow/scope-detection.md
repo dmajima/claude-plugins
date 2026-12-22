@@ -31,26 +31,16 @@ flowchart TD
 
 リモート参照（`origin/`）を使い、未 fetch なローカルブランチとの差分による誤判定を防ぐ。
 
+リモート参照の取得が許可されていれば `git fetch origin --prune` で更新する。取得不可の場合は未検証の鮮度を明記する。[比較先選択](../../../../references/scripts/scope/select-base.sh) は `origin/develop`、`origin/main`、`origin/master`、`origin/HEAD` の順で候補を確認する。解決できなければ比較を止める。
+
 ```bash
-# 1. リモート最新を取得（必須）
-git fetch origin --prune
+bash "$PACKAGE_DIR/references/scripts/scope/select-base.sh"
+```
 
-# 2. 比較ブランチ候補を順に存在確認
-#    優先度: develop → main → master → リモート HEAD
-for branch in develop main master; do
-  if git show-ref --quiet --verify "refs/remotes/origin/${branch}"; then
-    DIFF_BASE="origin/${branch}"
-    break
-  fi
-done
+成功した場合だけ出力された比較先を `DIFF_BASE` とし、採用するブランチを本人へ通知する。失敗時は比較を開始しない。
 
-# 3. 上記すべてなければリモート HEAD（リポジトリのデフォルトブランチ）にフォールバック
-if [ -z "$DIFF_BASE" ]; then
-  DIFF_BASE=$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)  # 例: origin/trunk
-fi
-
-# 4. 差分取得
-git diff "${DIFF_BASE}...HEAD"
+```bash
+git diff "${DIFF_BASE:?}...HEAD"
 ```
 
 #### ユーザー通知（必須）
@@ -64,7 +54,7 @@ git diff "${DIFF_BASE}...HEAD"
 
 #### プロジェクト固有の上書き
 
-レビュー対象リポジトリの `CLAUDE.md` / `.claude/rules/` 等に「比較ブランチは XXX を使う」と明記されていれば、その指定を **最優先**。自動判定をスキップして指定値を使い、その旨をユーザーに通知する。
+レビュー対象リポジトリの `.agent/project.md` / `.agent/references/` 等に「比較ブランチは XXX を使う」と明記されていれば、その指定を **最優先**。自動判定をスキップして指定値を使い、その旨をユーザーに通知する。
 
 ```
 比較ブランチは CLAUDE.md の指定により origin/release/2026.04 を使用します。
@@ -109,7 +99,7 @@ git diff HEAD~1 HEAD         # 互換
 「PR #N をレビュー」「PR URL をレビュー」「Azure DevOps の PR をレビュー」と依頼されたら、**`pr-review` スキルへ委譲する**（オーケストレーター内では PR 操作を直接行わない）。
 
 ```
-Skill(skill: "pr-review", args: "<PR識別子> mode=<standard|quick>")
+invoke(skill: "pr-review", args: "<PR識別子> mode=<standard|quick>")
 ```
 
 `pr-review` は GitHub と Azure DevOps Git の両方に対応し、以下を行う:
@@ -121,10 +111,10 @@ Skill(skill: "pr-review", args: "<PR識別子> mode=<standard|quick>")
 - レビュー結果を行範囲指定で PR にコメント追記
 
 詳細手順は以下を参照:
-- `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/SKILL.md` — PR レビュー全体フロー
-- `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/references/github.md` — GitHub PR 操作詳細
-- `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/references/azure-devops.md` — Azure DevOps PR 操作詳細
-- `${CLAUDE_PLUGIN_ROOT}/skills/pr-review/references/comment-status.md` — コメントステータス管理
+- `${PACKAGE_DIR}/skills/pr-review/SKILL.md` — PR レビュー全体フロー
+- `${PACKAGE_DIR}/skills/pr-review/references/github.md` — GitHub PR 操作詳細
+- `${PACKAGE_DIR}/skills/pr-review/references/azure-devops.md` — Azure DevOps PR 操作詳細
+- `${PACKAGE_DIR}/skills/pr-review/references/comment-status.md` — コメントステータス管理
 
 ---
 
@@ -139,7 +129,7 @@ Skill(skill: "pr-review", args: "<PR識別子> mode=<standard|quick>")
 | 含まれるアセット | プログラムコード / テストコード / 設定 / SQL / マイグレーション / HTML / CSS / 画像 / ドキュメント |
 | 危険度 | 認証・決済・個人情報・外部公開・データ破壊リスクを含むか |
 
-> プロジェクト固有のディレクトリ構成・モジュール分類はスキル内に保持しない。レビュー対象リポジトリの `CLAUDE.md` / `.claude/rules/` / `README.md` 等から各エージェントが必要に応じ読み取る。
+> プロジェクト固有のディレクトリ構成・モジュール分類はスキル内に保持しない。レビュー対象リポジトリの `.agent/project.md` / `.agent/references/` / `README.md` 等から各エージェントが必要に応じ読み取る。
 
 ---
 

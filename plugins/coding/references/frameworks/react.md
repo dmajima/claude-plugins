@@ -150,7 +150,7 @@ App Router のファイル規約（Next.js 公式「Project structure and organi
 - **App Router では Pages Router 固有 API を使わない**（`getServerSideProps` / `getStaticProps` / `getInitialProps` は Pages Router 専用）。App Router ではサーバ側 `fetch` や Server Components 内のデータ取得を用いる。
 - **`page` / `route` のないセグメントは公開されない**性質を活かし、コンポーネント・ユーティリティを `app/` 内にコロケーションしてよい（`_folder` で明示的に非ルート化も可）。
 - **`error.tsx` は Client Component**（`'use client'` 必須）である点に注意する。
-- App Router と Pages Router の**混在時は役割を明確化**し、同一ルートの二重定義を避ける。
+- App Router と Pages Router の**混在時は役割を明確化**し、同じルートを両方に定義してはならない。
 
 ## 4. 出典一覧
 

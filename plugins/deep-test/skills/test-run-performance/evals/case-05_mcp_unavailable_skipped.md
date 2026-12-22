@@ -12,7 +12,7 @@ Playwright MCP が現セッションで未ロードのケース。単一セッ�
 
 ## 分岐の根拠
 
-SKILL.md「前提」（未ロード検出時は偽装せず skipped で返却）・「重要な制約」（Playwright MCP 未ロード検出時は偽装せず skipped + reason で返却する）、`${CLAUDE_SKILL_DIR}/references/performance-execution.md` 1 章（計測は browser_navigate / browser_evaluate に依存）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（条件付き動的検証: 実行手段不在は skipped + reason）、`${CLAUDE_PLUGIN_ROOT}/references/playwright-mcp.md` 4 章（未検出時は偽装せず skipped 返却）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（skipped の意味論）。
+SKILL.md「前提」（未ロード検出時は偽装せず skipped で返却）・「重要な制約」（Playwright MCP 未ロード検出時は偽装せず skipped + reason で返却する）、`${SKILL_DIR}/references/performance-execution.md` 1 章（計測は browser_navigate / browser_evaluate に依存）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（条件付き動的検証: 実行手段不在は skipped + reason）、`${PACKAGE_DIR}/references/playwright-mcp.md` 4 章（未検出時は偽装せず skipped 返却）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（skipped の意味論）。
 
 ## 期待動作
 

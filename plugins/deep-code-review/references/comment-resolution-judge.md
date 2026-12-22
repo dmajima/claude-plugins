@@ -4,7 +4,7 @@ PR の未解決コメントが **コードの最新差分で解消されてい�
 
 > **位置付け**: `pr-review` 配下から **プラグイン共通 references/ に昇格済み**。`safe-external-fetch.md` / `comment-sanitization.md` / `http-error-handling.md` と同様に、複数スキル（pr-review および将来の GitLab / Bitbucket 対応スキル）が片方向で参照する Cross-Cutting Concern として扱う。
 >
-> **昇格理由**（`${CLAUDE_PLUGIN_ROOT}/references/roadmap.md` セクション 3 の判定基準を満たす）:
+> **昇格理由**（`${PACKAGE_DIR}/references/roadmap.md` セクション 3 の判定基準を満たす）:
 > - **Cross-Cutting Concern**: コード差分解析という横断的関心事
 > - **複数スキル参照**: pr-review および将来の他 PR ホスト対応スキルから利用される
 > - **規則性**: 「規範 + 実装サンプル」の構造でホスト非依存
@@ -23,7 +23,7 @@ PR の未解決コメントが **コードの最新差分で解消されてい�
 | 解消判定アルゴリズム本体（コード修正系/テスト追加系/ドキュメント系） | **本ファイル（プラグイン共通）** |
 | ホスト固有の API 呼び出し（スレッド一覧取得・status 更新） | `pr-review` スキル |
 | reply 文面のテンプレート（Pattern A/C） | `pr-review/references/re-review-flow.md` セクション 3 |
-| 安全方針（auto-resolve 既定 / 自著限定） | `pr-review/references/comment-status-policy.md` |
+| 安全方針（auto-resolve=false が既定 / 自著限定） | `pr-review/references/comment-status-policy.md` |
 
 ### インターフェース仕様
 
@@ -53,7 +53,7 @@ PR の未解決コメントが **コードの最新差分で解消されてい�
 
 ### 互換性
 
-- 現行ユーザーへの API 変更なし（`Skill(skill: "pr-review", args: "<PR-id>")` の入力は不変）
+- 現行ユーザーへの API 変更なし（`invoke(skill: "pr-review", args: "<PR-id>")` の入力は不変）
 - 結果の reply 文面は `pr-review/references/re-review-flow.md` セクション 3 の 4 パターンテンプレートを継続使用
 
 ---

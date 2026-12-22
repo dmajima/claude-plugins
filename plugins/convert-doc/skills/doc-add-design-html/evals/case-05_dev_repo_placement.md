@@ -2,12 +2,12 @@
 
 ## 入力
 
-- convert-doc のソースリポジトリ（`plugins/convert-doc/.claude-plugin/plugin.json` が存在するリポジトリ）内で実行
+- convert-doc のソースリポジトリで配布資産としての追加を依頼
 - 検証 PASS 済みデザイン `warm-paper.css`
 
 ## 期待動作
 
-1. カレントリポジトリに `plugins/convert-doc/.claude-plugin/plugin.json` が存在することを検出し **開発モード** と判定する
+1. 開発対象と配布資産としての追加依頼を確認し **開発モード** と判定する
 2. 配置先 `<repo_root>/plugins/convert-doc/assets/css/warm-paper.css` を提示する
 3. 承認後に配置する（HTML ペアがあれば `assets/html/warm-paper.html` も）
 
@@ -18,7 +18,7 @@
 ## 分岐の根拠
 
 `references/design-locations.md` 節 4:
-> 開発モード: カレントリポジトリ内に `plugins/convert-doc/.claude-plugin/plugin.json` が存在する → `<repo_root>/plugins/convert-doc/assets/...`
+> 開発モード: 開発対象と配布資産としての追加依頼を確認した → `<repo_root>/plugins/convert-doc/assets/...`
 
 ## 関連ケース
 

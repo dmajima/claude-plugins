@@ -1,0 +1,13 @@
+{
+  "name": "coding",
+  "version": "2.0.16",
+  "description": "対象プロジェクトの規約を確認し、8言語の実装と設計を支援します。",
+  "license": "MIT",
+  "author": { "name": "dmajima" },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Coding",
+    "shortDescription": "規約に沿った設計と実装",
+    "defaultPrompt": ["このプロジェクトで適用する C# の規約と根拠を確認してください。"]
+  }
+}

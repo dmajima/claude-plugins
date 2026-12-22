@@ -13,7 +13,7 @@
 1. `_is_section_cover_layout(slide)` で章扉判定 → True
 2. `_compute_slide_visual_stats` 内の装飾判定で shape A について以下を確認:
    - `is_section_cover_layout = True`（章扉）
-   - `_is_decoration_number(shape)` で True（純数字 1〜3 桁テキスト）
+   - テキストの `isdigit()` と長さで判定（純数字 1〜3 桁テキスト）
 3. shape A の shape_id を `_current_decoration_shape_ids` に登録
 4. `_collect_shape` 内で当該 shape_id が登録済みのためスキップ
 5. shape B（章タイトル）と shape C（補足）は通常通り出力
@@ -23,7 +23,7 @@
 
 `output.md`:
 ```markdown
-## 設計フェーズ
+# 設計フェーズ
 
 2026 年 Q2 開始
 ```
@@ -34,9 +34,11 @@ shape A「3」は装飾扱いで本文に含まれない。
 
 `convert_from_pptx.py` の装飾除外:
 ```python
-# _compute_slide_visual_stats 内
-if self._current_is_section_cover and self._is_decoration_number(shape):
-    self._current_decoration_shape_ids.add(shape_id)
+# 章扉では統計処理前に章番号を装飾として登録し、最大フォント計算から外す。
+if self._current_is_section_cover:
+    self._current_decoration_shape_ids.update(
+        m["shape_id"] for m in shapes_metrics if m["text"].isdigit() and 1 <= len(m["text"]) <= 3
+    )
 ```
 
 `_is_decoration_number`:

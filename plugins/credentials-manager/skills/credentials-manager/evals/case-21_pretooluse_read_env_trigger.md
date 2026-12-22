@@ -19,11 +19,11 @@
 
 - `credential_file_reason`（`lib/credential_files.sh`）が basename `.env` を判定
 - 完全一致 `.env` → 認証情報系ファイル該当
-- `set_reason "環境変数定義ファイル (.env) を操作"` に到達
+- `set_reason "環境変数定義ファイルを操作"` に到達
 
 ### Phase 3: Claude へ通知
 
-- `additionalContext` で **`credentials-reader`** 最優先起動を要求（書き込みが必要な場合のみ `credentials-manager` に引き継ぎ）。コンテンツ内シークレット検出時はマスク表示（先頭4+****+末尾4）を要求
+- `additionalContext` で全マスクと未承認時の停止を案内する。通知だけで保管先を調べたり、保存・適用を行ったりしない。
 
 ## 期待出力
 

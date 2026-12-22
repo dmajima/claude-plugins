@@ -27,7 +27,7 @@
 
 ### Phase 3: チーム起動 + 機械チェック
 
-[`../../../references/teams/skill-review-team.md`](../../../references/teams/skill-review-team.md) のスポーンプロンプトに従い、3 名を 1 メッセージ内で **並列 Agent 起動**。同時に機械チェック（[`../references/automated-checks.md`](../references/automated-checks.md)）を実行。
+[チーム定義](../../../references/teams/skill-review-team.md) に沿って 3 名と独立した `description-trigger-reviewer` を起動する。UI を含む場合は `ux-designer` を追加する。現在のホストの同時枠内で並列に評価し、[機械検査](../references/automated-checks.md) も実行する。
 
 ### Phase 4: 結果統合
 
@@ -37,8 +37,8 @@
 
 | 結果 | 接続先 |
 |-----|-------|
-| Critical/High なし | `marketplace-publish` への接続を提案 |
-| Critical/High あり | 該当 `*-toolkit` への接続を提案 |
+| `APPROVE` | `marketplace-publish` への接続を提案 |
+| `CONDITIONAL_APPROVE` または `REJECT` | 未確認の観点は再評価し、指摘には該当 `*-toolkit` での修正を提案 |
 
 ## 期待出力
 
@@ -55,6 +55,6 @@
 
 - `case-02_plugin_review.md`（プラグイン横断、`plugin-review-team`）
 - `case-03_hook_review.md`（フック専用、`hook-security-team`）
-- `case-07_command_review.md`（コマンド単体、専用チームなし・個別 4 名並列）
+- `case-07_command_review.md`（コマンド単体、UI と危険操作あり）
 - `case-08_agent_definition_review.md`（エージェント単体定義）
 - `case-09_team_definition_review.md`（チーム定義）

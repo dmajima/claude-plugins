@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」（preconditions → steps 実行・エビデンス取得 → expected 照合 → postconditions → pass 記録）、`references/scenario-execution.md` 2 章（1 シナリオの実行手順）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 7 章（エビデンス自動収集）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 6 章（priority: high の pass はエビデンス必須）。
+SKILL.md「実行フロー」（preconditions → steps 実行・エビデンス取得 → expected 照合 → postconditions → pass 記録）、`references/scenario-execution.md` 2 章（1 シナリオの実行手順）、`${PACKAGE_DIR}/references/execution-policy.md` 7 章（エビデンス自動収集）、`${PACKAGE_DIR}/references/evidence-policy.md` 6 章（priority: high の pass はエビデンス必須）。
 
 ## 期待動作
 

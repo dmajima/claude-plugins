@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の manual-assist 分岐（対話時は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従いユーザーに確認を依頼する）、`${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` 3 章（結果聴取の選択肢 **後で実施** = 手順書を生成し skipped で記録・後日 ng-only 再テスト対象）・5 章（「後で実施」を選択 → その場で手順書生成へ縮退〔7 章と同型のオンデマンド生成〕→ skipped + reason〔手順書パス〕で記録・skipped = 人間の応答可能性の不在の意味論）・7 章（スクリプト起動主体は**オーケストレータのみ**・実行スキルは起動せずパスを reason に転記するだけ・フェイルオープン）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 9 章（生成失敗時は従来どおり理由のみで skipped）。
+SKILL.md「実行モード判定」の manual-assist 分岐（対話時は `${PACKAGE_DIR}/references/manual-execution.md` に従いユーザーに確認を依頼する）、`${PACKAGE_DIR}/references/manual-execution.md` 3 章（結果聴取の選択肢 **後で実施** = 手順書を生成し skipped で記録・後日 ng-only 再テスト対象）・5 章（「後で実施」を選択 → その場で手順書生成へ縮退〔7 章と同型のオンデマンド生成〕→ skipped + reason〔手順書パス〕で記録・skipped = 人間の応答可能性の不在の意味論）・7 章（スクリプト起動主体は**オーケストレータのみ**・実行スキルは起動せずパスを reason に転記するだけ・フェイルオープン）、`${PACKAGE_DIR}/references/execution-policy.md` 9 章（生成失敗時は従来どおり理由のみで skipped）。
 
 ## 期待動作
 

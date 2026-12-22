@@ -13,7 +13,7 @@
 | 役割 | 内容 |
 |-----|------|
 | **対象読者** | 人間（利用者・開発者） |
-| **Claude が動作中に参照** | しない |
+| **ホストが動作中に参照** | しない |
 | **保管期間** | 常に最新版のみ（過去履歴は Git で管理、README に残さない、ADR-016 準拠） |
 
 ## 3. 必須セクションと優先順位
@@ -24,8 +24,8 @@ README は **利用者の知りたい順** にセクションを並べる。
 |-----|----------|------|------|
 | 1 | タイトル | 必須 | プラグイン名 / スキル名 |
 | 2 | 概要（1〜3 文） | 必須 | 何ができるか |
-| 3 | このドキュメントについて | 必須 | 「人間向けリファレンス・Claude 動作で不参照」明記 |
-| 4 | **導入手順（インストール）** | 必須 | プラグインなら `/plugin install`、スキルならトリガー |
+| 3 | このドキュメントについて | 必須 | 「人間向けリファレンス・実行時に不参照」明記 |
+| 4 | **導入手順（インストール）** | 必須 | 対応ホストごとの導入手順とスキルの起動例 |
 | 5 | **利用方法（基本）** | 必須 | スラッシュコマンド・自然言語フレーズ・最小例 |
 | 6 | 利用方法（応用） | 推奨 | 高度な機能・組み合わせ例 |
 | 7 | 動作要件 | 必須（該当時） | 依存プラグイン・依存ツール・OS |
@@ -55,7 +55,7 @@ README は **利用者の知りたい順** にセクションを並べる。
 
 ## 10. 検証
 
-README 作成・更新後に以下を確認:
+README 作成・更新後に配布先ごとに確認する。下記の A〜D、D-1〜D-3、`extraKnownMarketplaces` は Claude Code 版の導入手順に限る。Codex 版には対象カタログと `codex plugin add`、必要な機能とその代替手順を示す。任意の参考実装は両ホストで導入条件から外し、利用不可時の扱いを明記する。
 
 - [ ] タイトル + 概要が冒頭にある
 - [ ] 「このドキュメントについて」セクションあり
@@ -86,8 +86,8 @@ README 作成・更新後に以下を確認:
 | 2 | 概要 | 必須 | このマーケットプレイスの目的・配布方針 |
 | 3 | プラグイン一覧 | **必須** | 名前 / 説明 / 現行バージョン / インストールコマンドのテーブル |
 | 4 | 利用方法（マーケットプレイス登録） | **必須** | A: URL 経由 + B: ローカル複製の両方 |
-| 5 | 自動更新の有効化 | **必須** | `extraKnownMarketplaces` の `autoUpdate: true` 設定例 |
-| 6 | 依存マーケットプレイス | 条件付き必須（`allowCrossMarketplaceDependenciesOn` 非空時に必須） | 依存先名・用途・個別追加コマンド |
+| 5 | 自動更新の有効化 | Claude Code 対応時 | `extraKnownMarketplaces` の `autoUpdate: true` 設定例 |
+| 6 | 依存マーケットプレイス | Claude Code の必須依存で `allowCrossMarketplaceDependenciesOn` が非空のとき | 依存先名・用途・個別追加コマンド |
 | 7 | プラグイン追加手順（メンテナ向け） | 推奨 | リポジトリ構成・新規プラグイン追加フロー |
 | 8 | ライセンス・連絡先 | 該当時 | LICENSE / 連絡先 |
 
@@ -102,20 +102,20 @@ README 作成・更新後に以下を確認:
 | `{plugin-name-2}` | ... | ... | ... |
 ```
 
-バージョンは各プラグインの `plugin.json` から **直接転記** する（`marketplace.json` 側にバージョン情報は持たない）。
+[両ホストの共通表](../../skills/marketplace-toolkit/references/readme-sync.md) または従来のホスト別表を使う。共通表は説明と版を1件にまとめ、各ホストの導入コマンドと備考を分ける。上記は従来の Claude Code 用の例。Codex 版では `codex plugin add` に対象カタログの名前を使う。バージョンは各プラグインの `plugin.json` から **直接転記** する（`marketplace.json` 側にバージョン情報は持たない）。
 
 ### 同期トリガー
 
 | トリガー | README 更新内容 |
 |---------|---------------|
-| プラグイン新規追加 | プラグイン一覧に行追加、必要なら関連セクションを追記 |
-| プラグイン更新（バージョン変更含む） | バージョン列・説明列を最新化 |
-| プラグイン削除 | 該当行を削除、関連リンクを除去 |
+| プラグイン新規追加 | 既存の共通行に対象コマンドを追加し、未掲載のときだけ新規行を作る |
+| プラグイン更新（バージョン変更含む） | 版を同期し、説明は明示依頼時だけ変更。備考は保持 |
+| プラグイン削除 | 対象ホストのコマンドを外し、掲載先がなくなった行を削除 |
 | マーケットプレイス自体の方針変更 | 概要・利用方法を更新 |
 
 ### 担当
 
-- 通常は **`marketplace-toolkit` が `marketplace.json` 編集と同期で本 README を更新する**（ADR-020 準拠、[`../../skills/marketplace-toolkit/references/readme-sync.md`](../../skills/marketplace-toolkit/references/readme-sync.md) のロジックに従う）。`marketplace-publish` はプラグイン公開フロー内で `marketplace-toolkit` を Skill ツール経由で呼び出して同期させる（[`../../skills/marketplace-publish/references/publish-workflow.md`](../../skills/marketplace-publish/references/publish-workflow.md)）
+- 通常は **`marketplace-toolkit` が `marketplace.json` 編集と同期で本 README を更新する**（ADR-020 準拠、[`../../skills/marketplace-toolkit/references/readme-sync.md`](../../skills/marketplace-toolkit/references/readme-sync.md) のロジックに従う）。`marketplace-publish` はプラグイン公開フロー内で `marketplace-toolkit` を 利用中のホストのスキル機能経由で呼び出して同期させる（[`../../skills/marketplace-publish/references/publish-workflow.md`](../../skills/marketplace-publish/references/publish-workflow.md)）
 - ハンドオフモードの場合は、ハンドオフ手順書に「マーケットプレイス README 更新」を **必ず含める**
 - `marketplace.json` のみを変更してマーケットプレイス README を放置するコミットは ADR-019 違反として禁止
 
@@ -126,7 +126,7 @@ README 作成・更新後に以下を確認:
 - 技術スタック・アーキテクチャを冒頭に配置
 - 「このドキュメントについて」セクションの省略
 - AI 動作で参照される前提の記述（README は人間向け）
-- **プラグイン README で導入手順 4 要素（A/B/C/D）のいずれかを欠落させること**（ADR-018 違反）
+- **Claude Code 対応プラグインの README で導入手順 4 要素（A/B/C/D）のいずれかを欠落させること**（ADR-018 違反）
 - **依存関係を持つプラグインで個別インストール手順を省略すること**（自動解決前提の記述のみは不可）
-- **クロスマーケットプレイス依存ありのプラグインで `extraKnownMarketplaces` 登録テンプレート（D-2）を省略すること**（ADR-028 違反、自動更新ポリシーと不整合）
+- **Claude Code のクロスマーケットプレイス依存ありのプラグインで `extraKnownMarketplaces` 登録テンプレート（D-2）を省略すること**（ADR-028 違反、自動更新ポリシーと不整合）
 - **プラグイン README で「ライセンス」セクションを省略すること**（ADR-029 / [`license-policy.md`](license-policy.md) 違反、利用者がライセンス条件を確認できなくなる）

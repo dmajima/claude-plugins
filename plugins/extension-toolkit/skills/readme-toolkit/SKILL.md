@@ -1,11 +1,15 @@
 ---
 name: readme-toolkit
-description: Claude Code のプラグイン・スキル等の README.md（人間向けリファレンス）を新規作成・更新するスキル。「foo プラグインの README を書いて」「bar スキルの README を更新」「README を最新化」等で起動。Use when creating or updating a human-facing README.md. SKIP when target is SKILL.md (skill-toolkit), plugin.json (plugin-toolkit), generating LICENSE file (mit-license-toolkit), or marketplace README (marketplace-toolkit).
+description: "プラグインやスキルの README.md に導入手順、使い方、必要な依存とホスト別の制約を記述・更新する。「READMEを作成」「利用ガイドを直して」「スキルの説明書を更新」で使う。Use when writing extension README files. SKIP when editing a marketplace catalog (marketplace-toolkit)."
 ---
 
 # README Toolkit
 
-Claude Code のプラグイン・スキル等の `README.md`（人間向けリファレンス）を作成・更新するスキル。プラグイン横断テンプレート（`${CLAUDE_PLUGIN_ROOT}/references/templates/readme/README.md`）を使用する。
+[両ホストの作成・実行手順](../../references/authoring.md)で対象と作業 ID を確認する。以下の専用形式は該当する出力先だけに適用する。
+
+[共通の生成・検査手順](../../references/native.md)を優先する。両対応では各ホストの導入・起動と共通の成果物・再開条件を記載する。版の反映は `sync-readme` を使う。
+
+Claude Code・Codex 向けのプラグインやスキルの `README.md`（人間向けリファレンス）を作成・更新する。
 
 ## 責務
 
@@ -48,14 +52,16 @@ Claude Code のプラグイン・スキル等の `README.md`（人間向けリ�
 
 ## 実行フロー
 
+対象のマニフェストとカタログをホスト別に確認する。導入コマンド・起動名・使える機能・制限を分ける。未登録のホストを追加しない。
+
 ### 1. 対象種別判定
 
 | 対象 | 判定 | 動作 |
 |-----|------|-----|
-| プラグイン名 | `plugins/{plugin}/.claude-plugin/plugin.json` の存在を確認 | プラグインテンプレート（ADR-018 4 要素）で生成 |
+| マーケットプレイス直下の README | 対象ルートに `.claude-plugin/marketplace.json` または `.agents/plugins/marketplace.json` がある | 汎用テンプレートを使わず `marketplace-toolkit` に委譲する。既掲載の版同期は対象ホストを明示して `sync-readme` を使う |
+| プラグイン名 | 対象ホストのマニフェストの存在を確認 | 手順 3 のホスト別手順で生成 |
 | スキル名 | `skills/{skill}/SKILL.md` の存在を確認 | スキルテンプレートで生成 |
 | パス指定 | 指定パスの内容を確認 | 汎用テンプレートで生成 |
-| マーケットプレイス（`.claude-plugin/marketplace.json` を含むリポジトリルート） | 検出時 | **本スキルの対象外**、`marketplace-toolkit --sync-readme` への接続を提案 |
 
 ### 2. 既存内容のスキャン
 
@@ -66,13 +72,13 @@ Claude Code のプラグイン・スキル等の `README.md`（人間向けリ�
 
 ### 3. テンプレート選定 + 展開
 
-対象種別に応じて以下のテンプレートを使う:
+Codex 向けには [共通手順](../../references/native.md) の生成例に従い、カタログ追加・導入・明示起動・対応範囲を記す。以下のテンプレートは Claude Code 対応時だけ、そのホストの案内に使う。
 
 | 対象 | テンプレート | 備考 |
 |-----|------------|-----|
-| プラグイン | `${CLAUDE_PLUGIN_ROOT}/references/templates/plugin/README.md` | **ADR-018 必須 4 要素**（A: マーケットプレイス経由 / B: ローカル複製 / C: 自動更新 / D: 依存関係）が含まれる |
-| スキル | `${CLAUDE_PLUGIN_ROOT}/references/templates/skill/README.md` | スキル単体用 |
-| その他（任意ディレクトリ等） | `${CLAUDE_PLUGIN_ROOT}/references/templates/readme/README.md` | 汎用テンプレート |
+| プラグイン | `../../references/templates/plugin/README.md` | **ADR-018 必須 4 要素**（A: マーケットプレイス経由 / B: ローカル複製 / C: 自動更新 / D: 依存関係）が含まれる |
+| スキル | `../../references/templates/skill/README.md` | スキル単体用 |
+| その他（任意ディレクトリ等） | `../../references/templates/readme/README.md` | 汎用テンプレート |
 
 スキャンした内容を反映してプレースホルダを置換する。マーケットプレイス README は本スキルの対象外（→ `marketplace-toolkit`）。
 
@@ -81,13 +87,13 @@ Claude Code のプラグイン・スキル等の `README.md`（人間向けリ�
 | セクション | 内容 |
 |----------|------|
 | 概要 | 1〜2 文で目的を記載 |
-| このドキュメントについて | 「人間向けリファレンス・Claude 動作で不参照」を明記 |
+| このドキュメントについて | 人間向けの資料であり、エージェントは実行時に参照しないことを明記 |
 | 提供機能 | スキャン結果から自動生成（スキル/コマンド/エージェント一覧） |
-| 使い方 | スラッシュコマンド + 自然言語フレーズ例 |
+| 使い方 | 対応ホストごとの起動例（Claude Code は `/プラグイン名:スキル名`、Codex は `$プラグイン名:スキル名`）と自然言語での依頼例 |
 | ファイル構成 | ツリー形式（実構成と一致、プラグインの場合は `LICENSE` を含める） |
 | 依存システム | 該当時のみ（外部 URL・特定システム参照） |
 | カスタマイズ | 編集ポイントの一覧 |
-| **ライセンス**（プラグイン: 必須、ADR-029） | プラグイン直下 `LICENSE` への相対リンク（`[MIT License](../../LICENSE) の下で配布されています。`）。LICENSE / `plugin.json.license` の整備自体は `mit-license-toolkit` の責務で、本スキルは README への記載のみ担当 |
+| **ライセンス**（プラグイン必須、ADR-029） | プラグイン直下の README に `[MIT License](LICENSE)` を記載する。LICENSE とマニフェストの整備は `mit-license-toolkit` が担当する |
 
 ### 5. 過去履歴の除去（更新時）
 
@@ -95,7 +101,7 @@ Claude Code のプラグイン・スキル等の `README.md`（人間向けリ�
 
 ### 6. 既存ファイル更新時のエンコーディング維持
 
-エンコーディング・改行コード維持（`~/.claude/rules/common/file-encoding.md` 不在時は UTF-8 / 元の改行コードを既定維持）。
+エンコーディング・改行コード維持（新規は UTF-8、既存は元の形式を維持）。
 
 ### 7. 検証
 
@@ -108,7 +114,7 @@ Claude Code のプラグイン・スキル等の `README.md`（人間向けリ�
 
 ### 8. 引き渡し
 
-**作業完了報告の前に**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 に従い、生成 README のプレビュー表示・リンク到達性確認を実施し、`AskUserQuestion` で承認を取得する（ADR-032）。README 単体の軽微変更（誤字修正等）は節 2.4.4 の免責ケースに該当する。
+**作業完了報告の前に**: [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) 節 2.4 に従い、生成 README のプレビュー表示・リンク到達性確認を実施し、質問機能または会話で承認を取得する（ADR-032）。README 単体の軽微変更（誤字修正等）は節 2.4.4 の免責ケースに該当する。
 
 - 生成・更新ファイルパス提示
 - 関連する変更（提供機能変更等）が他に必要なら案内
@@ -122,7 +128,7 @@ Claude Code のプラグイン・スキル等の `README.md`（人間向けリ�
 - パスポータビリティチェック必須（README 内のパス例も対象）
 - 利用者環境非依存性の維持（[`../../references/policies/self-containment.md`](../../references/policies/self-containment.md)、ADR-022）
 - 第三者レビュー起動時はフレッシュ Agent インスタンスで起動（[`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md)、ADR-021）
-- ユーザに選択を求める場合は `AskUserQuestion`（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
+- ユーザに選択を求める場合は 質問機能または会話（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) + [`../../references/guides/askquestion-strategy.md`](../../references/guides/askquestion-strategy.md)）
 - 作業完了報告前に [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) に基づく自己検証（ルール順守 + 要件適合 + 結果完全性）を実施
 
 ## 参照

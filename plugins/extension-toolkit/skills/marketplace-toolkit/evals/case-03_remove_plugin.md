@@ -5,7 +5,7 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "`marketplace.json` から `legacy-toolkit` を削除" |
-| 引数 | `--remove-plugin legacy-toolkit` |
+| 引数 | `--host claude --remove-plugin legacy-toolkit --also-delete-files --confirm-destructive` |
 | フラグ | `--remove-plugin` |
 | 既存状態 | `marketplace.json` に `legacy-toolkit` エントリ存在、`plugins/legacy-toolkit/` 実体あり |
 
@@ -18,7 +18,7 @@
 
 ### Phase 2: 明示的確認（fail-closed）
 
-`AskUserQuestion` で必ず確認:
+`質問機能または会話` で必ず確認:
 
 ```text
 legacy-toolkit をマーケットプレイスから削除します。
@@ -33,21 +33,20 @@ legacy-toolkit をマーケットプレイスから削除します。
 
 選択 3 → 何もせず終了。
 選択 2 → ファイル本体保持。
-選択 1 → ファイル本体も削除（最も破壊的）。
+選択 1 では、両フラグを確認し、他ホストの掲載が残らず、削除対象が対象リポジトリ内の該当プラグインに限定されることを確認する。変更前に質問機能または会話で本体削除を再確認する。取消時には一覧も変更しない。
 
 ### Phase 3: marketplace.json から削除
 
-選択 1 または 2 の場合、`plugins[]` から該当エントリを削除。
+選択 1 または 2 の場合、指定ホストの `unregister` で `plugins[]` の該当エントリと README 掲載行のみを解除する。本体操作は別工程。
 JSON 整合性検証。
 
 ### Phase 4: ファイル本体削除（選択 1 のみ）
 
-`plugins/legacy-toolkit/` を削除（`rm -rf` 相当）。
-削除前に再度 `AskUserQuestion` で「実行してよいか？」を確認（二重確認）。
+事前に二重確認した対象 `plugins/legacy-toolkit/` だけを削除する。
 
 ### Phase 5: README 同期
 
-プラグイン一覧テーブルから該当行を削除（[`../references/readme-sync.md`](../references/readme-sync.md) のロジック）。
+フェーズ3でプラグイン一覧テーブルから該当行だけが消えたことを確認（[`../references/readme-sync.md`](../references/readme-sync.md) のロジック）。
 
 ### Phase 6: 引き渡し
 
@@ -60,7 +59,7 @@ legacy-toolkit を削除しました。
 - plugins/legacy-toolkit/: {ファイル本体削除選択時のみ}
 
 次のステップ:
-- marketplace-publish でコミット・push
+- 本体を完全削除した場合は通常の公開処理へ進めない。削除差分、残る依存と両ホストの掲載状況を示して手動審査で保留する。掲載のみの解除時は対象カタログと README の差分だけを引き渡す。
 ```
 
 ## 期待出力

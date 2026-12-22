@@ -2,6 +2,8 @@
 
 ## 入力
 
+Claude Code 側の合成設定を使う。Codex 側では [公式 CLI の対象判定](../../../references/hosts/codex.md) に従い、他ホストの実データを読まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動経路 | `/update-all` |
@@ -18,7 +20,7 @@
 - 必要サブコマンドの存在を確認
 
 ### Phase A: 対象収集（全スコープ）
-- `~/.claude/settings.json`（User）から `enabledPlugins` を Grep で抽出（XR-Sec）
+- `~/.claude/settings.json`（User）から `enabledPlugins` を ローカルで抽出（A-Sec）
 - `installed_plugins.json` の `projectPath` 一覧（projA / projB）を取得し、各プロジェクトの `settings.json` / `settings.local.json` から `enabledPlugins` を抽出
 
 ### Phase A-1〜A-3: 入力検証
@@ -47,13 +49,13 @@
 - 全体サマリ（成功 / 失敗 / Skipped / Missing の区分集計）
 
 ### Phase G: 失敗対応
-- Failed が出た場合のみ AskUserQuestion
+- Failed が出た場合のみ 質問機能または会話
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |-----|-------|
-| 変更系 CLI 呼び出し | MP 更新 ×2 + User 更新 ×2 + projA Project ×2 + projB Project ×1 + projA Local ×1 |
+| 変更系 CLI 呼び出し | MP 一括更新 ×1 + User 更新 ×2 + projA Project ×2 + projB Project ×1 + projA Local ×1 |
 | 標準出力（要約） | 「===== 更新サマリ =====」「target: all」 |
 | Phase F テーブル形式 | projectPath ヘッダ（`#### <projA（XR-3 サニタイズ済み）>`）付きのグルーピングテーブル |
 | 終了状態 | 全件成功なら exit 0 |

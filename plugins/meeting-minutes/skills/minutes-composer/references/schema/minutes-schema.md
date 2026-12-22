@@ -17,6 +17,10 @@ minutes-composer が出力する `minutes.json` の構造定義。
 
 ## metadata
 
+取得・整形した `metadata.json` の `duration` は秒数。正の値を60で割り、分単位の数値 `durationMinutes` にする。端数は小数第2位まで四捨五入し、60倍して秒単位に丸めると元の値に戻ることを確認する。0 や未取得の場合は所要時間を推測せず省略する。既に分単位の値は再換算しない。
+
+[ローカル Markdown 経路](../../../../references/local-minutes.md)では `transcriptSHA256` も必須。整形済みの `metadata.json` に記録された値を転記する。
+
 ```json
 {
   "title": "会議タイトル",
@@ -36,7 +40,7 @@ minutes-composer が出力する `minutes.json` の構造定義。
   "source": "ailead | vtt | srt | teams-paste | plain | manual",
   "sourceUrl": "https://dashboard.ailead.app/share/...",
   "recordingSystem": "TEAMS",
-  "createdBy": "AI（ailead + Claude）"
+  "createdBy": "AI（ailead の要約と原文を使用）"
 }
 ```
 
@@ -94,13 +98,13 @@ minutes-composer が出力する `minutes.json` の構造定義。
 
 - `background`: 自由テキスト（1段落〜3段落）
 - `specifications`: 箇条書き配列。各項目は1文〜2文
-- `discussions`: 箇条書き配列。発言者を「W2より」「日世様より」等で明記
-- `concerns`: 箇条書き配列。未解決・リスクのみ記載（解決済みは conclusions へ）
+- `discussions`: 箇条書き配列。判断に影響した当初案と提案者、反対意見と理由、質疑、合意の経緯を発言者とともに記す。承認が必要と説明した人と承認者を区別する
+- `concerns`: 箇条書き配列。未解決の課題・リスクを記載する。他の欄に記載した保留理由だけを重ねて追加しない
 - `conclusions`: 箇条書き配列。合意・決定のみ記載（議論過程は discussions へ）
 
 ## actionItems
 
-アクションまとめ。組織別・期限付きで管理する。
+アクションまとめ。組織別・期限付きで管理する。`deadline` は原文の精度を保つ。月日だけの期限に会議日の年を補わず、「次回まで」を推定日付に変換しない。同じ作業の期限が後で明示された場合はその発言に従う。
 
 ```json
 [
@@ -138,11 +142,6 @@ minutes-composer が出力する `minutes.json` の構造定義。
 }
 ```
 
-## v1.0 からの変更点
+## 出力確認
 
-| 項目 | v1.0 | v2.0 |
-|------|------|------|
-| 議題内の分類 | summary + discussions + confirmations | background + specifications + discussions + concerns + conclusions |
-| decisions | トップレベルに独立配列 | 各議題の conclusions に統合（トップレベル廃止） |
-| actionItems | relatedAgendaId + task + assignee | label + assignee + deadline + content（人間が作成する形式に準拠） |
-| version | "1.0" | "2.0" |
+`version` は `"2.0"`。決定事項は議題ごとの `conclusions` にまとめる。`actionItems` は `label`、`assignee`、`deadline`、`content` を持つ。

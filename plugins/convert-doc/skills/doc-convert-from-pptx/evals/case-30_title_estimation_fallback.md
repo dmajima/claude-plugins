@@ -9,7 +9,7 @@
 
 ## 期待動作
 
-1. スライド 1: `_guess_title_shape` の優先順位 A（最上部・薄い帯・短文）で TextBox をタイトル推定 → `## 導入`
+1. スライド 1: `_guess_title_shape` の優先順位 A（最上部・薄い帯・短文）で TextBox をタイトル推定 → `# 導入`
 2. スライド 2: `_guess_title_shape` の優先順位 B（章扉中央・最大フォントに近い大型テキスト）でタイトル推定
 3. いずれも代替推定パスを通り、placeholder ベースの推定にフォールバックしない
 4. 終了コード: 0
@@ -17,20 +17,20 @@
 ## 期待出力
 
 ```markdown
-## 導入
+# 導入
 
 導入本文...
 
 ## 第 2 章のタイトル
 ```
 
-（スライド 1 は `--no-first-slide-as-title` がない場合は `# 導入` になるが、本ケースは複数スライド経路を検証する目的のため `##` 表記で記載）
+1 枚目の見出しは既定の H1、2 枚目からは H2 を使用する。
 
 ## 分岐の根拠
 
 `convert_from_pptx.py:_guess_title_shape` の閾値は **EMU 絶対値** で実装されている:
 - 優先順位 A: `top <= TOP_THRESHOLD_EMU (1_500_000)` かつ `height <= HEIGHT_THRESHOLD_EMU (1_400_000)` の短文（`MAX_TITLE_LEN = 80` 文字以下）
-- 優先順位 B: `is_section_cover_layout` かつ `font_size_max_pt >= max_font_pt * 0.8`
+- 優先順位 B: スライド上半分にあり、`font_size_max_pt >= max_font_pt * 0.8`（フォントサイズを取得できる場合）
 
 EMU 絶対値の理由: 標準スライド寸法（9144000 × 6858000 EMU、ワイドスクリーン 12192000 × 6858000 EMU）でスライド高さに対する比率はおおむね top 約 0.22 / height 約 0.20 に相当するが、レイアウトに依存しない一定の絶対値判定を採用している。
 

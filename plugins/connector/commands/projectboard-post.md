@@ -6,7 +6,7 @@ argument-hint: <対象シート + 追加するタスクの内容（タイトル�
 ユーザの引数: $ARGUMENTS
 
 connector プラグインの `projectboard` スキルを **タスク追加** で起動してください。
-追加内容の提示と AskUserQuestion 承認を経てから addNode API を実行します。
+追加内容の提示と 選択 UI または会話 承認を経てから updateNodeContent の addNodes で追加します。
 
 ## 動作
 

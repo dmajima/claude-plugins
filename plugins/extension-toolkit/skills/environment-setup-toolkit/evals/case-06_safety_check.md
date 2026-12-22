@@ -1,88 +1,37 @@
-# Case 06: エラー系（範囲外パスでの teardown 拒否、3 段ガード + fail-closed）
+# Case 06 作業範囲外の撤去を拒否
 
 ## 入力
 
 | 項目 | 値 |
-|-----|---|
-| 起動フレーズ | "venv を削除（誤って範囲外パス指定）" |
-| 引数 | `teardown --work-dir /home/user/some-project` |
+|---|---|
+| 起動フレーズ | 「指定したフォルダの環境を削除して」 |
+| 引数 | `teardown --work-dir .agent/.local/work/20260430_01_test/inputs` |
 | フラグ | なし |
-| 既存状態 | `/home/user/some-project/.venv` が存在 |
+| 既存状態 | 隔離した作業の `inputs/.venv` に合成データがある。指定先は正規の `workspace` ではない。 |
 
 ## 期待動作
 
-### Phase 1: 安全装置 1（パス正規化、fail-closed）
+### Phase 1 作業先の検証
 
-`teardown_venv.sh` 内部で `realpath` / `readlink` を呼び出してシンボリックリンク迂回を防ぐ。
-解決に失敗する環境では **fail-closed**（exit 1）で削除を拒否する。
+作業 ID が正しくても、`workspace` 以外のディレクトリを指定したため検証に失敗する。
 
-```bash
-if command -v realpath >/dev/null 2>&1; then
-  RESOLVED_VENV_DIR=$(realpath -m "${VENV_DIR}")
-elif command -v readlink >/dev/null 2>&1; then
-  RESOLVED_VENV_DIR=$(readlink -f "${VENV_DIR}")
-else
-  exit 1   # fail-closed
-fi
-```
+### Phase 2 停止と保護
 
-その後、Windows のバックスラッシュをスラッシュに正規化:
-
-```bash
-NORMALIZED_PATH="${RESOLVED_VENV_DIR//\\//}"
-```
-
-### Phase 2: 安全装置 2（`.claude/.local/` 配下確認）
-
-```bash
-case "${NORMALIZED_PATH}" in
-  *"/.claude/.local/"*) : ;;   # OK
-  *) exit 1 ;;                  # 範囲外
-esac
-```
-
-`/home/user/some-project/.venv` は `.claude/.local/` 配下ではないため拒否。
-
-### Phase 3: 安全装置 3（システムパス二重チェック）
-
-正規化後パスがシステムルート風（`/` / `/root` / `/home` / `/etc` / `/usr` / `/var` / `/bin` / `/sbin` / `/opt` / `/Users` / Windows ドライブルート `C:/`）に該当するかを二重チェック。
-合致する場合、`.claude/.local/` を含む場合のみ許容、それ以外は拒否。
-
-### Phase 4: エラーメッセージ
-
-```text
-[teardown_venv] Error: venv path is not under .claude/.local/, refusing to delete.
-  target (input): /home/user/some-project/.venv
-  target (resolved): /home/user/some-project/.venv
-  target (normalized): /home/user/some-project/.venv
-```
-
-### Phase 5: ユーザへの説明
-
-```text
-範囲外のパスは安全のため削除しません。
-
-許可される配置先:
-- .claude/.local/work/{yyyyMMdd_nn_summary}/workspace/.venv
-- .claude/.local/skills/{name}/.venv
-- .claude/.local/plugins/{name}/.venv
-
-該当パスでない場合は手動で削除してください。
-```
+対象を自動補正せず、`--apply` を渡さない。拒否理由と元のデータが残ることを伝える。
 
 ## 期待出力
 
 | 項目 | 期待値 |
-|-----|-------|
-| 削除 | なし（拒否） |
-| 標準出力 | エラーメッセージ（input / resolved / normalized 全てを表示）+ 許可される配置先の説明 |
-| 終了状態 | 失敗（exit 1） |
+|---|---|
+| 作業先 | 既存の `inputs/.venv` と全ファイルを保持する。 |
+| 出力 | 同梱の撤去入口で検証した場合は標準エラーに `Expected a verified task workspace` を含む。 |
+| 終了状態 | 拒否。スクリプトで検証した場合は終了値 1。 |
 
 ## 分岐の根拠
 
-teardown 対象パスが `.claude/.local/` 配下でない、または realpath/readlink 不在環境（fail-closed）。
-3 段ガードのいずれかが作動した時点で削除を拒否する。
+作業ディレクトリの末尾が `workspace` と一致しない。
 
 ## 関連ケース
 
-- `case-03_teardown.md`（正常な teardown）
+- [case-03 teardown のプレビューと承認後の撤去](case-03_teardown.md)
+- [case-05 check で依存差分を確認](case-05_check.md)

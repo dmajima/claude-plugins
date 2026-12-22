@@ -12,7 +12,7 @@ fixture-architect 自己チェックが重大指摘を返さず、軽微な指�
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」7（自己チェック・重大指摘を反映）・「検証」（fixture-architect の自己チェックを実施し重大指摘を反映）、`${CLAUDE_SKILL_DIR}/references/fixture-procedures.md` 1 章フロー（`L[fixture-architect 自己チェック] --指摘なし/軽微のみ--> N[検証チェックリスト → 返却]`）・8 章の反映表（重大 → 成果物へ反映 / 軽微な指摘・提案 → 反映するか反映しない理由を付して返却の所見に残す / 信頼度の低い指摘・入力不足 → 未確認事項・所見として返却に記載〔黙殺しない〕）、`${CLAUDE_SKILL_DIR}/references/agents.md` Phase 2（自己チェック・単独起動）→ Phase 3（指摘反映は本スキルの責務・反映不要は理由を所見に残す）・4 章（重大指摘が解消するまで反復してよいが反映しない指摘は理由を所見に残す）、`${CLAUDE_PLUGIN_ROOT}/references/agents.md` 冒頭（fixture-architect は評価のみ・成果物修正は起動元）。
+SKILL.md「実行フロー」7（自己チェック・重大指摘を反映）・「検証」（fixture-architect の自己チェックを実施し重大指摘を反映）、`${SKILL_DIR}/references/fixture-procedures.md` 1 章フロー（`L[fixture-architect 自己チェック] --指摘なし/軽微のみ--> N[検証チェックリスト → 返却]`）・8 章の反映表（重大 → 成果物へ反映 / 軽微な指摘・提案 → 反映するか反映しない理由を付して返却の所見に残す / 信頼度の低い指摘・入力不足 → 未確認事項・所見として返却に記載〔黙殺しない〕）、`${SKILL_DIR}/references/agents.md` Phase 2（自己チェック・単独起動）→ Phase 3（指摘反映は本スキルの責務・反映不要は理由を所見に残す）・4 章（重大指摘が解消するまで反復してよいが反映しない指摘は理由を所見に残す）、`${PACKAGE_DIR}/references/agents.md` 冒頭（fixture-architect は評価のみ・成果物修正は起動元）。
 
 ## 期待動作
 

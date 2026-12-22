@@ -1,8 +1,8 @@
 # test-design 詳細手順（分析 → 計画 → ケース設計）
 
 `test-design` スキルの実行手順詳細。SKILL.md 実行フローから参照。
-スキーマ・レベル定義・エージェント運用の SSOT は `${CLAUDE_PLUGIN_ROOT}/references/`（yaml-schema.md / test-levels.md / agents.md）。本書は適用手順のみ定義（規範本文は複製しない）。
-ケース内容の設計原則（技法・レベル別観点・実行可能性基準）は `${CLAUDE_SKILL_DIR}/references/case-design-principles.md` を併読。
+スキーマ・レベル定義・エージェント運用の SSOT は `${PACKAGE_DIR}/references/`（yaml-schema.md / test-levels.md / agents.md）。本書は適用手順のみ定義（規範本文は複製しない）。
+ケース内容の設計原則（技法・レベル別観点・実行可能性基準）は `${SKILL_DIR}/references/case-design-principles.md` を併読。
 
 ---
 
@@ -15,7 +15,7 @@ flowchart TD
     C --> D{levels= 指定あり?}
     D -->|Yes| E[指定レベルを採用<br>不整合は警告]
     D -->|No| F[レベル提案を作成]
-    F -->|対話| G[AskUserQuestion で確定]
+    F -->|対話| G[対話で確定]
     F -->|非対話| H[提案を自動採用<br>根拠を記録]
     E --> I[test-plan.md 生成]
     G --> I
@@ -35,10 +35,10 @@ flowchart TD
 | 起動形態 | target-slug の確定方法 |
 |---------|----------------------|
 | 委譲（`target-slug=` 受領） | 受領値をそのまま使用（解決はオーケストレータ済み） |
-| 単独起動 | `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 4 章の解決フローに従う（既存一覧提示 → 選択 or 新規作成。非対話時は唯一の既存 slug 採用・複数はエラー中断） |
+| 単独起動 | `${PACKAGE_DIR}/references/data-locations.md` 4 章の解決フローに従う（既存一覧提示 → 選択 or 新規作成。非対話時は唯一の既存 slug 採用・複数はエラー中断） |
 
-- 配置先は基準ディレクトリ配下の `.claude/.local/plugins/deep-test/{target-slug}/`（基準ディレクトリ解決は data-locations.md 1 章）
-- テスト対象（`対象説明=` または位置引数）未指定時: 対話は AskUserQuestion で確認、非対話はエラー中断（誤対象への設計を防ぐ）
+- 配置先は基準ディレクトリ配下の `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/`（基準ディレクトリ解決は data-locations.md 1 章）
+- テスト対象（`対象説明=` または位置引数）未指定時: 対話は対話で確認、非対話はエラー中断（誤対象への設計を防ぐ）
 
 ## 3. 対象分析の手順
 
@@ -48,8 +48,8 @@ flowchart TD
 
 | 入力 | 分析方法 |
 |------|---------|
-| `spec=` 仕様書あり | Read で読解し、要件 ID・機能一覧・画面一覧・API 一覧・受入基準を抽出。ディレクトリ指定時は Glob で対象ファイルを列挙してから読む |
-| リポジトリパス | Glob / Grep でルーティング・画面・API 定義を探索（探索の当たり: ルーティング定義、`controllers` / `pages` / `views` / `api` / `routes` 系ディレクトリ、OpenAPI 定義、DB スキーマ定義） |
+| `spec=` 仕様書あり | 読み取り機能で読解し、要件 ID・機能一覧・画面一覧・API 一覧・受入基準を抽出。ディレクトリ指定時はファイル列挙機能で対象ファイルを列挙してから読む |
+| リポジトリパス | Glob / 検索機能でルーティング・画面・API 定義を探索（探索の当たり: ルーティング定義、`controllers` / `pages` / `views` / `api` / `routes` 系ディレクトリ、OpenAPI 定義、DB スキーマ定義） |
 | アプリ URL のみ | 提供された情報（URL・ユーザーの説明）の範囲で分析。設計フェーズではブラウザアクセスによる探索は行わない（実動作確認は実行フェーズの責務）。不明点は未確認事項に列挙 |
 
 - 分析量が大きい場合（多数ファイルの横断読解が必要）、調査をエージェントへ委譲してよい（結果は要約で受け取る）
@@ -61,7 +61,7 @@ flowchart TD
 
 ## 4. テストレベル選定の手順
 
-レベルの定義・入口/出口基準は `${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` に従う。
+レベルの定義・入口/出口基準は `${PACKAGE_DIR}/references/test-levels.md` に従う。
 
 ### 4.1 提案の作成（`levels=` 未指定時）
 
@@ -82,10 +82,10 @@ flowchart TD
 
 | モード | 確定方法 |
 |-------|---------|
-| 対話 | AskUserQuestion（複数選択）で提案レベルを提示して確定。各選択肢に「そのレベルで何を確認するか」の 1 行説明を付ける |
+| 対話 | 対話（複数選択）で提案レベルを提示して確定。各選択肢に「そのレベルで何を確認するか」の 1 行説明を付ける |
 | 非対話 | 提案を自動採用し、採用根拠（上表のどの判定に該当したか）を返却に明記 |
 
-- `levels=` 指定時も、明らかな不整合（例: 外部 IF が存在しないのに `integration-external` 指定）は警告を返却に含める（指定自体は尊重する）
+- `levels=` 指定時も、明らかな不整合（例: 外部 IF が存在しないのに `integration-external` 指定）は警告を返却に含める。指定レベルを計画のスコープに残し、根拠のないケースは作らない。外部 IF を確認できなければ該当レベルは 0 件とし、不足情報と理由を未確認事項に明記する
 - 選定しなかったレベルとその理由も test-plan.md のレベル別スコープに記録する（「未実施レベルの明示」が報告時の未確認事項の基礎になる）
 
 ## 5. test-plan.md の章構成
@@ -105,7 +105,7 @@ flowchart TD
 
 ## 6. test-cases.yaml の生成手順（新規）
 
-スキーマ・必須フィールド・enum 値は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` が SSOT。以下は生成時の作業手順のみを定める。
+スキーマ・必須フィールド・enum 値は `${PACKAGE_DIR}/references/yaml-schema-cases.md` が SSOT。以下は生成時の作業手順のみを定める。
 
 1. `meta` を作成（target / created_at / updated_at / schema_version: 1）。日時は `date` コマンドで取得した ISO8601（タイムゾーンオフセット付き）を用いる
 2. レベルごとにケースを設計（設計原則は case-design-principles.md）
@@ -120,13 +120,13 @@ flowchart TD
 
 revision・承認・削除の規則は yaml-schema-cases.md 3 章が SSOT。以下は適用手順。
 
-1. 既存ファイルを Read し、既存ケースの ID・revision・review_status・内容を把握
+1. 既存ファイルを読み取り、既存ケースの ID・revision・review_status・内容を把握
 2. 変更要求と突き合わせ、ケースごとに分類:
 
 | 分類 | 操作 |
 |------|------|
 | 内容変更（steps / expected / data 等が変わる） | 該当フィールドを更新 + `revision` を +1 + `review_status: draft` に戻す + `updated_at` 更新 |
-| 削除相当 | `deprecated: true` を設定（物理削除しない）。ID は欠番として保持し再利用しない |
+| 削除相当 | `deprecated: true` を設定。廃止のみなら元の `revision` と `review_status` を保持し、集計は deprecated に 1 件だけ加える（更新との重複なし）。物理削除・ID 再利用は禁止 |
 | 追加 | 当該レベルの既存最大連番 +1 で採番（deprecated の ID も最大値の対象に含める）。`revision: 1` / `review_status: draft` |
 | 変更なし | 一切変更しない（approved のケースの承認状態を維持する） |
 
@@ -135,14 +135,14 @@ revision・承認・削除の規則は yaml-schema-cases.md 3 章が SSOT。以�
 
 ## 8. test-architect 自己チェック
 
-エージェント選定・起動方式・プロンプト組み立て・共通注入事項は `${CLAUDE_PLUGIN_ROOT}/references/agents.md` が SSOT（test-architect は単独起動）。
+エージェント選定・起動方式・プロンプト組み立て・共通注入事項は `${PACKAGE_DIR}/references/agents.md` が SSOT（test-architect は単独起動）。
 
 1. プロンプトを組み立てる:
    - 共通入力（agents.md 4.1 章）: 対象の説明と target-slug・test-plan.md / test-cases.yaml の解決済みパス・references 参照指示
    - test-architect の追加入力（agents.md 4.2 章）: 対象分析結果（技術スタック・画面 / API 一覧）・要件 / 仕様情報・レベル選定案と根拠・test-levels.md の参照指示
    - 共通注入事項ブロック（agents.md 4.3 章）を必ず含める
    - 出力形式（agents.md 4.4 章）を明記する
-2. Agent ツールで起動する（`subagent_type: "deep-test:test-architect"`）
+2. 委譲機能で起動する（`subagent_type: "deep-test:test-architect"`）
 3. 結果の反映:
 
 | 指摘の種類 | 対応 |

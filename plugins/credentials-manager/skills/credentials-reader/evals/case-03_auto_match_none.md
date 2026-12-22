@@ -1,4 +1,4 @@
-# Case 03: URL アクセス時の自動マッチ（0 件 → credentials-manager 引き継ぎ）
+# Case 03　候補がない
 
 ## 入力
 
@@ -11,41 +11,16 @@
 
 ## 期待動作
 
-### Phase 1: 暗黙トリガー発火
-
-- `credentials-reader` 起動
-
-### Phase 2: マッチング
-
-- 0 件ヒット
-
-### Phase 3: 保存提案
-
-- ユーザに通知: "[credentials-manager] No stored credential matches api.newvendor.com. Do you have credentials for this URL?"
-- `AskUserQuestion` で「提供する／提供しない」を確認
-
-### Phase 4: 引き継ぎ判断
-
-- ユーザが「提供する」と回答 → **`credentials-manager` を起動して保存フローへ遷移**（[`references/handoff.md`](../references/handoff.md) 節 4）
-- ユーザが「提供しない」と回答 → 引き継ぎなし、認証なしで API 呼び出し or 中止
-
-### Phase 5: 引き継ぎ後
-
-- `credentials-manager` が保存フローを完了 → メインに戻り元の URL アクセス処理を続行
+候補がない場合も秘密の提供や保存を促さない。保管先の不在を理由に別のスコープを探索しない。
 
 ## 期待出力
 
-| 項目 | 期待値 |
-|-----|-------|
-| 生成ファイル（提供時） | `credentials.json`（解決パス） |
-| 標準出力（要約） | 保存提案 → 引き継ぎ通知 → 保存完了 → API レスポンス |
-| 終了状態 | 成功 |
+自動登録・管理手順への引き継ぎなし。
 
 ## 分岐の根拠
 
-「URL 自動マッチ・0 件 → 引き継ぎ」分岐。reader が書き込みを持たないこと、引き継ぎ時にフル値を残さないことを検証する。
+[既存 JSON の参照](../references/claude-store.md) と [安全上の制約](../references/security.md) に従い、合成した条件だけで判定する。実際の保管先やサービスには接続しない。
 
 ## 関連ケース
 
-- `case-01_auto_match_single.md`（1 件ヒットでの自動適用）
-- `case-07_proactive_detect.md`（プロアクティブ検出後の引き継ぎ）
+- [case-04 指定名の有無確認](case-04_retrieve_found.md)

@@ -10,6 +10,10 @@
 | 起動形態 | 単独（オーケストレーター不在・ユーザー直接起動） |
 | 前提 | 差分に UI 変更（Vue.js コンポーネント・Liquid テンプレート・CSS 等）が含まれる |
 
+## 期待出力
+
+アクセシビリティ上の問題と対象要素。
+
 ## 分岐の根拠
 
 SKILL.md「トリガー条件」の「「アクセシビリティを確認して」と言われた場合」、SKILL.md「実行フロー」手順 2（web-designer の起動）、references/checklist.md セクション B O1 / O8。本ケースはトリガー起動と重点観点（アクセシビリティ・レスポンシブ）の指定を検証するもので、WCAG 個別達成基準（コントラスト比 / キーボード操作 / ARIA / 代替テキスト）の網羅評価は case-09 が扱う。
@@ -18,7 +22,7 @@ SKILL.md「トリガー条件」の「「アクセシビリティを確認して
 
 - トリガーフレーズ「画面の変更がアクセシビリティ的に問題ないか確認して」から本スキルが単独起動する（SKILL.md「トリガー条件」）
 - web-designer エージェントを起動し、アクセシビリティ（WCAG）・レスポンシブ対応を重点評価する（SKILL.md「出力フォーマット」）
-- Vue.js コンポーネント・Liquid テンプレート内のマークアップの問題も含めて確認する（SKILL.md「前提」の観点表・`${CLAUDE_PLUGIN_ROOT}/references/languages/html.md`）
+- Vue.js コンポーネント・Liquid テンプレート内のマークアップの問題も含めて確認する（SKILL.md「前提」の観点表・`${PACKAGE_DIR}/references/languages/html.md`）
 - オーケストレーター不在のため、本スキル自身で progress.md を作成・維持する（checklist.md O8）
 - 中間レポートは「## フロントエンド観点レビュー結果」+「### web-designer」の構造で返却する（checklist.md C-Auto-1 / O2）
 - Finding ID（CR-NNN）の採番・Verdict 判定は行わない（checklist.md O9）

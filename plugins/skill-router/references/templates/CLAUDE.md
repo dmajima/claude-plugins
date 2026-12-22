@@ -13,12 +13,13 @@
 
 ## 配置先の解決順
 
-2 つのテンプレートは **別ファイルへ** 配置する。同じ `config.json` という名前だが、解決順が異なるため同一ディレクトリになるとは限らない。
+2 つのテンプレートの配置先は `router-status` の `base` と `venv_base` で確認する。両者が同じ場合は 1 つの設定に統合する。Claude の設定先は `CLAUDE_CONFIG_DIR`、未指定時は `~/.claude`。
 
 | 記号 | 解決順 |
 |------|-------|
-| `<base>` | `${CLAUDE_PLUGIN_DATA}` → リポジトリルート `/.claude/.local/plugins/skill-router/` → `~/.claude/.local/plugins/skill-router/` |
-| `<venv-base>` | `${CLAUDE_PLUGIN_DATA}` → `~/.claude/.local/plugins/skill-router/`（**リポジトリ相対の階層を持たない**） |
+| Codex の `<base>` と `<venv-base>` | `CODEX_HOME/.local/plugins/skill-router/`。未指定時のホームは `~/.codex` |
+| Claude Code の `<base>` | `${CLAUDE_PLUGIN_DATA}` → リポジトリルート `/.claude/.local/plugins/skill-router/` → `<Claude 設定先>/.local/plugins/skill-router/` |
+| Claude Code の `<venv-base>` | `${CLAUDE_PLUGIN_DATA}` → `<Claude 設定先>/.local/plugins/skill-router/`（**リポジトリ相対の階層を持たない**） |
 
 - `<base>/config.json` は不在時に `route.py` が `config.default.json` 相当の内容で自動生成する
 - `<venv-base>/config.json` は **自動生成しない**。埋め込みを有効化する利用者が、`config.venv-base.default.json` をコピーして `embedding.enabled` を `true` にする。自動生成すると、依存導入のスイッチをプラグイン側が勝手に配ることになる

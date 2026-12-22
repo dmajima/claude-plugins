@@ -69,7 +69,7 @@ memory_scope: project
 ```text
 あなたは実装担当（code-implementer）として、以下の設計に従って実装してください。
 
-設計書: {{implementation-design.md の絶対パス}}
+設計書: {{標準は implementation-design.md の絶対パス、クイックは impact-analysis.md の絶対パスと設計節の見出し}}
 影響分析: {{impact-analysis.md の絶対パス}}
 担当ファイル: {{担当する変更ファイルリスト}}
 
@@ -83,8 +83,8 @@ memory_scope: project
 {{規約サマリに記録されたビルド / Lint / テストコマンド}}
 
 ## 禁止事項
-上記「評価観点」に定めた不可逆操作の禁止に従う。
+code-implementer.md の「評価観点」節に定めた不可逆操作の禁止に従う。
 
 ## 出力
-上記の出力フォーマットに従って実装結果をまとめてください。
+code-implementer.md の「出力フォーマット」節に従って実装結果をまとめてください。
 ```

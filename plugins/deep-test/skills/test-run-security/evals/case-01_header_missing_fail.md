@@ -12,7 +12,7 @@
 
 ## 分岐の根拠
 
-`references/security-execution.md` 2.4（セキュリティヘッダの確認手順・`curl -I` / `browser_network_requests`）・3 章（判定と severity）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md` 4.2（セキュリティヘッダ欠如の severity 目安: medium）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 4 章（defect.extras.owasp_category）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（fail 時 defect 3 点セット）。
+`references/security-execution.md` 2.4（セキュリティヘッダの確認手順・`curl -I` / `browser_network_requests`）・3 章（判定と severity）、`${PACKAGE_DIR}/references/severity-policy.md` 4.2（セキュリティヘッダ欠如の severity 目安: medium）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 4 章（defect.extras.owasp_category）、`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（fail 時 defect 3 点セット）。
 
 ## 期待動作
 

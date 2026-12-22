@@ -1,6 +1,6 @@
 ---
 name: coding-css
-description: CSS/SCSS のスタイル実装・設計を Google HTML/CSS Style Guide + BEM とプロジェクト規約優先で支援する言語スキル。「CSS を書いて」「Flexbox でレイアウトして」「レスポンシブにして」等で起動する。Use when implementing or structuring CSS styles. SKIP if 4+ files/full phases (orchestrator-coding), design-only (orchestrator-design), or markup changes (coding-*).
+description: CSS/SCSS のスタイル実装・設計を Google HTML/CSS Style Guide + BEM とプロジェクト規約優先で支援する言語スキル。「CSS を書いて」「Flexbox でレイアウトして」「レスポンシブにして」等で起動する。Use when implementing or structuring CSS styles. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or markup changes (coding-*).
 ---
 
 # Coding CSS（CSS 言語スキル）
@@ -52,18 +52,20 @@ CSS / SCSS / Sass のデファクト規約（Google HTML/CSS Style Guide / BEM �
 | モード | 起動元 | 動作 |
 |-------|-------|------|
 | 参照モード | `orchestrator-coding` / `orchestrator-design` / サブエージェント | [references/conventions.md](references/conventions.md) と FW プロファイルを規約・構造の判定基準として提供する（本スキルはフェーズ制御を行わない） |
-| 単独実行モード | ユーザの直接依頼（「CSS で〜を書いて」） | 下記の軽量実装フローを実施する |
+| 単独実行モード | ユーザの直接依頼（「CSS で〜を書いて」） | 「実行フロー（単独実行モード）」に従って実装する |
 
 ## 実行モード判定
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
 | `--non-interactive` フラグあり | 非対話 | 確認をスキップし、最も保守的な解釈を採用して進行する（採用した判断は報告に記録） |
-| 上記以外 | 対話 | 規約の矛盾・実装方針の拮抗は `AskUserQuestion` で確認する |
+| 上記以外 | 対話 | 規約の矛盾・実装方針の拮抗は対話 UI または会話で確認する |
 
 ## 実行フロー（単独実行モード）
 
-1. **規約解決**: SSOT `../../references/conventions-resolution.md` に従い、プロジェクト独自規約（`.stylelintrc*`・`.prettierrc*`・`.editorconfig`・`tailwind.config.*`・`CLAUDE.md`・既存慣習）を走査する。独自規約がない項目は [references/conventions.md](references/conventions.md) のデファクト規約を適用する
+実装・設計では[作業領域と引き継ぎ](../../references/work.md)に従い、対象の `.agent/.local/work/yyyyMMdd_nn_topic/` と同一の `progress.md` を使う。規約参照だけの場合は作業領域を作らず、呼び出し元の進捗を変更しない。実行許可は引き継がない。
+
+1. **規約解決**: SSOT `../../references/conventions-resolution.md` に従い、プロジェクト独自規約（`.stylelintrc*`・`.prettierrc*`・`.editorconfig`・`tailwind.config.*`・`.agent/references/conventions/`・既存慣習）を走査する。独自規約がない項目は [references/conventions.md](references/conventions.md) のデファクト規約を適用する
 2. **FW 確認**: 依存定義・設定に `tailwindcss` / `sass` / `bootstrap` / `vite` 等があれば SSOT `../../references/frameworks/frontend-tooling.md` を併用する。BEM 採用の有無は既存クラス名の形式で判定する
 3. **実装**: 解決した規約とスタイル構造ガイダンスに従って実装する。既存ファイルの編集では周辺コードのスタイル・エンコーディング・改行コードを維持する
 4. **検証**: 利用可能なツールチェーン（`npx stylelint` / `npx prettier --check` 等、規約解決で確定したもの）で検証する。実行不能な検証は SKIPPED として報告する

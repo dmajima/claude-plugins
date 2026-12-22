@@ -1,10 +1,10 @@
 # Azure DevOps PR 操作 — 共通仕様（クラウド・オンプレ TFS の両方に適用）
 
-> **本ファイルは connector:azure の内部実装リファレンス（デバッグ・トラブルシューティング用）として維持する。pr-review からの直接 API / CLI 実行は廃止され、すべて `connector:azure` 経由で操作する。認証情報取得も connector に委譲する（U12）。**
+> **本ファイルは connector:azure の内部実装リファレンス（デバッグ・トラブルシューティング用）として維持する。pr-review の外部操作はすべて `connector:azure` に委譲する。認証情報取得も connector に委譲する（U12）。**
 
 `pr-review` スキルが Azure DevOps Git の PR を扱う際の **クラウド・オンプレ TFS 共通仕様** をまとめたファイル。
 
-> **位置付け**: 旧 `azure-devops.md` の 3.x 〜 6.x セクションから分離。クラウド固有の操作は `azure-devops-cloud.md`、オンプレ TFS 固有の操作は `azure-devops-tfs-ntlm.md` を参照。
+> **位置付け**: クラウド固有の操作は `azure-devops-cloud.md`、オンプレ TFS 固有の操作は `azure-devops-tfs-ntlm.md` を参照。
 
 ---
 
@@ -79,7 +79,7 @@ PR 識別子のホワイトリスト正規表現は `pr-review/SKILL.md` 参照�
 - 大量コメント追加時は順次実行＋短時間スリープを挟むことを検討
 - スレッド取得は1回ですべて取得できる（1 PR あたり通常 100 件以下）
 
-429 Too Many Requests を受けた場合のリトライポリシーは `${CLAUDE_PLUGIN_ROOT}/references/http-error-handling.md` セクション 3 参照（指数バックオフ 1s/2s/4s、最大 3 回）。
+読み取りで 429 Too Many Requests を受けた場合のリトライポリシーは `${PACKAGE_DIR}/references/http-error-handling.md` セクション 3 参照（指数バックオフ 1s/2s/4s、最大 3 回）。
 
 ---
 
@@ -90,10 +90,10 @@ PR 識別子のホワイトリスト正規表現は `pr-review/SKILL.md` 参照�
 | コメント単位 | review thread | thread |
 | 解消ステータス | `isResolved: true/false` | `status: active/fixed/closed/byDesign/...` |
 | 範囲指定 | `start_line` + `line` + `side` | `rightFileStart` + `rightFileEnd` (line+offset) |
-| 認証（クラウド） | gh CLI / `GITHUB_TOKEN` | az CLI（MS アカウント）/ PAT |
+| 認証（クラウド） | GitHub の認証済み接続または本人選択の CLI | az CLI（MS アカウント）/ PAT |
 | 認証（オンプレ） | — | **NTLM（既存ドメインアカウント）** |
 | パスの先頭 | リポルートからの相対 | 先頭に `/` 必須 |
-| diff 取得 | `gh pr diff` 一発 | `git diff` または iterations API |
+| diff 取得 | `connector:github` が取得した対象版の全差分 | `git diff` または iterations API |
 
 `pr-review` スキルはこの差分を吸収して統一インターフェースを提供する。
 

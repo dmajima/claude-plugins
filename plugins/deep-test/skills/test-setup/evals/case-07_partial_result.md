@@ -12,11 +12,11 @@
 
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/setup-procedures.md` 5 章（venv 構築失敗は `failed`・構築を偽装しない）・6.2 章（総合判定: 停止不要だがいずれかの項目が `failed` / `none` → PARTIAL）・7 章（引き継ぎ事項に利用不可項目と後続影響を記載）、SKILL.md「検証」（venv の構築失敗を ready と偽装していない）・「引き渡し」（総合判定 READY / RESTART_REQUIRED / PARTIAL）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（利用不可項目に対応するケースは実行時 skipped 見込み）。
+`${SKILL_DIR}/references/setup-procedures.md` 5 章（venv 構築失敗は `failed`・構築を偽装しない）・6.2 章（総合判定: 停止不要だがいずれかの項目が `failed` / `none` → PARTIAL）・7 章（引き継ぎ事項に利用不可項目と後続影響を記載）、SKILL.md「検証」（venv の構築失敗を ready と偽装していない）・「引き渡し」（総合判定 READY / RESTART_REQUIRED / PARTIAL）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（利用不可項目に対応するケースは実行時 skipped 見込み）。
 
 ## 期待動作
 
-- MCP ロード判定（ToolSearch）= `loaded`、テストランナー = `detected`、venv = `failed`（構築失敗の理由を詳細欄に記録し `ready` と偽装しない。setup-procedures.md 5 章）
+- MCP ロード判定（ツール検索機能）= `loaded`、テストランナー = `detected`、venv = `failed`（構築失敗の理由を詳細欄に記録し `ready` と偽装しない。setup-procedures.md 5 章）
 - 停止（RESTART_REQUIRED）には該当しないが、venv が `failed` のため**総合判定を PARTIAL** とする（setup-procedures.md 6.2）
 - 影響範囲を引き継ぎ事項に明示する:
   - MCP 利用可のためブラウザ依存レベル（functional 等）は実行可能な見込み

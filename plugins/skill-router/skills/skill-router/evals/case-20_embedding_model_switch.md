@@ -16,19 +16,16 @@
 /router-rebuild
 ```
 
-事前準備:
+事前準備は [キャッシュの単体試験](../../../references/scripts/tests/test_embedding_enrich.py) で行う。一時領域でモデル A と B を模擬し、同じスキルの再計算を検証する。利用者の設定・履歴・既存キャッシュは変更しない。
+
+`PY` は作業用 `workspace/.venv` 内の Python、`TEST` は上記試験ファイルの絶対パス。Bash から以下を実行し、NumPy がなくスキップされた場合は未確認とする。
 
 ```bash
-# config.json を書き換える
-cat > <venv-base>/config.json <<'JSON'
-{
-  "embedding": {
-    "enabled": true,
-    "model": "BAAI/bge-small-en-v1.5"
-  }
-}
-JSON
+export PYTHONUTF8=1 PYTHONIOENCODING=utf-8
+"$PY" -I -B -X utf8 "$TEST" EnsureSkillVectorsHappyPathTests.test_model_change_invalidates_cache
 ```
+
+以下のフック全体の検証は別の隔離プロファイルで行う。必要なモデルと取得許可を確認し、検証専用の設定だけでモデル名を切り替える。外部取得の許可がない場合は模擬試験の結果のみを記録する。
 
 ## 期待動作
 
@@ -40,13 +37,13 @@ JSON
 | 4 | `BAAI/bge-small-en-v1.5` モデルを HF ハブから DL（初回時のみ） |
 | 5 | 全スキルを新モデルで再ベクトル化 |
 | 6 | `vectors.npz` + `manifest.json` を上書き、`vectors_sha256` / `entries_sha256` 再記録 |
-| 7 | `index.json` の `stats.embedding.model` が新値に更新 |
+| 7 | `index-<scope>.json` の `stats.embedding.model` が新値に更新 |
 
 ## 期待出力
 
 | 出力 | 内容 |
 |-----|------|
-| `index.json` | `stats.embedding.model="BAAI/bge-small-en-v1.5"`、`skills_vectorised` は再ベクトル化されたスキル件数 |
+| `index-<scope>.json` | `stats.embedding.model="BAAI/bge-small-en-v1.5"`、`skills_vectorised` は再ベクトル化されたスキル件数 |
 | `manifest.json` | 全エントリの `model` フィールドが新モデル名に更新、`vectors_sha256` も新ベクトル群の SHA に置換 |
 | `build_duration_ms` | 初回相当に増加（推論を再実行したため、case-11 のキャッシュヒット時と比べて顕著に大きい）|
 

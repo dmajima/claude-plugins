@@ -2,10 +2,10 @@
 
 環境構築は `setup.md` を参照すること。
 
-> **実行シェルの注意**: `convert_pptx.py` は python-pptx を使うため、Windows の `PowerShell` ツール経由の
-> 直接起動ではハングする既知事象がある。本手順のコマンドは **Bash ツール経由** で実行すること。
+> **実行シェルの注意**: `convert_pptx.py` は python-pptx を使うため、Windows の PowerShell 経由の
+> 直接起動ではハングする既知事象がある。本手順のコマンドは **Bash 経由** で実行すること。
 > Bash 経由でも timeout 付きで起動したい場合はラッパー
-> `${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-pptx/run_via_job.sh` を使用する（サンプル変換の起動にも利用可）。
+> `$PLUGIN/references/scripts/convert-pptx/run_via_job.sh` を使用する（サンプル変換の起動にも利用可）。
 
 ## 1. 要件確定
 
@@ -23,8 +23,8 @@
 ## 2. デフォルトテーマの取得
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-pptx/convert_pptx.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/convert-pptx/convert_pptx.py" \
   --dump-default-theme > "$SESSION_DIR/workspace/default-theme.json"
 ```
 
@@ -59,8 +59,8 @@
 ## 4. スキーマ検証
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/add-design-pptx/validate_theme.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/add-design-pptx/validate_theme.py" \
   "$SESSION_DIR/workspace/<design-name>.json"
 ```
 
@@ -72,8 +72,8 @@
 見出し・段落・箇条書き・コードブロック・表・水平線を含むサンプル MD を `workspace/` に用意し、実変換する。
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "${CLAUDE_PLUGIN_ROOT}/references/scripts/convert-pptx/convert_pptx.py" \
+"$PY" \
+  "$PLUGIN/references/scripts/convert-pptx/convert_pptx.py" \
   "$SESSION_DIR/workspace/sample.md" \
   "$SESSION_DIR/workspace/sample-<design-name>.pptx" \
   --theme "$SESSION_DIR/workspace/<design-name>.json"
@@ -91,7 +91,7 @@
 | 開発モード（convert-doc ソースリポジトリ内） | `<repo_root>/plugins/convert-doc/assets/pptx-themes/<design-name>.json` |
 | 利用者モード | `<designs>/pptx-themes/<design-name>.json`（`<designs>` は design-locations.md 節 3） |
 
-- 配置先ディレクトリが無ければ作成する
+- 配置先の実パスと Git 境界を確認し、承認済みの配置先ディレクトリが無ければ作成する。旧資産を自動移行しない
 - 判定結果と配置先パスをユーザーに提示し、承認を得てからコピーする（対話モード時）
 - 同名ファイルが既にある場合は無確認で上書きしない
 

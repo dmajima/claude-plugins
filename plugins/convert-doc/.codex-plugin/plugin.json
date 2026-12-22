@@ -1,0 +1,17 @@
+{
+  "name": "convert-doc",
+  "version": "5.3.2",
+  "description": "Markdown・HTML・PDF・PowerPoint 変換とデザイン追加",
+  "author": {
+    "name": "dmajima"
+  },
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "convert-doc",
+    "shortDescription": "Markdown・HTML・PDF・PowerPoint 変換とデザイン追加",
+    "defaultPrompt": [
+      "Markdown を標準デザインの HTML に変換してください。"
+    ]
+  }
+}

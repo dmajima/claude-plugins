@@ -5,8 +5,8 @@
 # harness-init / harness-update の検証フェーズから実行し、結果を報告に含める。
 #
 # 使い方:
-#   bash validate_harness.sh [対象リポジトリのルート]
-#   （省略時は CLAUDE_PROJECT_DIR、未設定なら cwd を使う）
+#   bash validate_harness.sh [--host codex|claude|both] [対象リポジトリのルート]
+#   対象ルート省略時は cwd。従来の呼び出しは Claude Code の入口を検査する。
 #
 # 終了コード:
 #   0 = 全項目合格
@@ -17,8 +17,25 @@
 
 set -u
 
-target="${1:-${CLAUDE_PROJECT_DIR:-$PWD}}"
-harness_root="$target/.claude"
+target=$PWD
+host=claude
+if [ "${1:-}" = --host ]; then
+    [ "$#" -ge 2 ] || exit 2
+    host=$2
+    shift 2
+fi
+[ "$#" -le 1 ] || exit 2
+if [ "$#" = 1 ]; then
+    [ -n "$1" ] && [[ "$1" != -* ]] || exit 2
+    target=$1
+fi
+case "$host" in
+    codex) entries=(AGENTS.md) ;;
+    claude) entries=(CLAUDE.md) ;;
+    both) entries=(AGENTS.md CLAUDE.md) ;;
+    *) printf '%s\n' 'Expected --host codex|claude|both' >&2; exit 2 ;;
+esac
+harness_root="$target/.agent"
 refs_root="$harness_root/references"
 
 violations=0
@@ -28,53 +45,68 @@ report() { printf '%s' "$1" | LC_ALL=C tr -d '\000-\037\177' | cut -b -1024; pri
 fail() { report "  NG  $1"; violations=$((violations + 1)); }
 pass() { report "  OK  $1"; }
 
+for path in "$target" "$harness_root" "$refs_root" "$harness_root/project.md"; do
+    [ ! -L "$path" ] || { report "リンクは検査対象外です: $path"; exit 2; }
+done
 if [ ! -d "$refs_root" ]; then
     report "ハーネスが見つかりません: $refs_root"
     exit 2
 fi
 
+if [ -n "$(find "$refs_root" -type l -print -quit)" ]; then
+    report "参照先にリンクがあります。検査を停止します"
+    exit 2
+fi
 report "ハーネス検証: $harness_root"
 report ""
 
-# --- 1. .claude/CLAUDE.md の存在と行数（100 行以内） ---
-report "[1] .claude/CLAUDE.md"
-if [ ! -f "$harness_root/CLAUDE.md" ]; then
-    fail ".claude/CLAUDE.md が存在しない"
+# --- 1. .agent/project.md の存在と行数（100 行以内） ---
+report "[1] .agent/project.md"
+if [ ! -f "$harness_root/project.md" ]; then
+    fail ".agent/project.md が存在しない"
 else
-    lines=$(awk 'END{print NR}' "$harness_root/CLAUDE.md")
+    lines=$(awk 'END{print NR}' "$harness_root/project.md")
     if [ "$lines" -gt 100 ]; then
-        fail ".claude/CLAUDE.md が 100 行を超過（${lines} 行）。詳細を references/ へ委譲すること"
+        fail ".agent/project.md が 100 行を超過（${lines} 行）。詳細を references/ へ委譲すること"
     else
-        pass ".claude/CLAUDE.md は ${lines} 行（100 行以内）"
+        pass ".agent/project.md は ${lines} 行（100 行以内）"
     fi
 fi
 
-# --- 2. ルート CLAUDE.md からの到達性（@import） ---
-report "[2] ルート CLAUDE.md からの到達性"
-if [ ! -f "$target/CLAUDE.md" ]; then
-    fail "ルート CLAUDE.md が存在しない（structure-spec.md 節 4.1 の最小スタブが必要）"
-elif grep -q '@\.claude/CLAUDE\.md' "$target/CLAUDE.md" 2>/dev/null; then
-    pass "ルート CLAUDE.md に @.claude/CLAUDE.md の import がある"
-else
-    fail "ルート CLAUDE.md に @.claude/CLAUDE.md の import がない（散文ポインタでは読み込みが保証されない）"
-fi
+# --- 2. 選択されたルート入口からの到達性 ---
+report "[2] 共通索引への参照 ($host)"
+for entry in "${entries[@]}"; do
+    path="$target/$entry"
+    [ ! -L "$path" ] || { report "リンクは検査対象外です: $path"; exit 2; }
+    if [ ! -f "$path" ]; then
+        fail "ルート $entry が存在しない"
+    elif [ "$entry" = AGENTS.md ] && grep -qF '](.agent/project.md)' "$path"; then
+        pass "AGENTS.md に共通索引へのリンクがある"
+    elif [ "$entry" = CLAUDE.md ] && grep -q '^@\.agent/project\.md[[:space:]]*$' "$path"; then
+        pass "CLAUDE.md に共通索引への import がある"
+    else
+        fail "$entry に .agent/project.md への参照がない"
+    fi
+done
 
 # --- 3. .sync-state.json が valid JSON ---
 report "[3] .sync-state.json"
 state_file="$refs_root/.sync-state.json"
 if [ ! -f "$state_file" ]; then
     fail ".sync-state.json が存在しない"
-elif command -v jq >/dev/null 2>&1; then
-    # 標準入力渡しにする（ネイティブ jq.exe へ角括弧等を含む POSIX パスを渡すと開けない環境があるため）
-    if jq -e . < "$state_file" >/dev/null 2>&1; then
-        pass ".sync-state.json は valid JSON"
-    else
-        fail ".sync-state.json が JSON として不正"
-    fi
-elif grep -q '"last_synced_commit"[[:space:]]*:' "$state_file" 2>/dev/null; then
-    pass ".sync-state.json に last_synced_commit がある（jq 不在のため簡易確認）"
+elif ! command -v node >/dev/null 2>&1; then
+    fail "同期基準の検証には Node.js が必要"
+elif node -e '
+    const raw = require("node:fs").readFileSync(0)
+    const state = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(raw))
+    if (typeof state?.last_synced_commit !== "string" ||
+        !/^[0-9a-f]{40}$/i.test(state.last_synced_commit) ||
+        !Number.isInteger(state.threshold_commits) || state.threshold_commits <= 0 ||
+        state.threshold_commits >= 1e9) process.exit(1)
+' < "$state_file" 2>/dev/null; then
+    pass ".sync-state.json の JSON と基準 SHA、閾値は妥当"
 else
-    fail ".sync-state.json に last_synced_commit が見つからない"
+    fail ".sync-state.json の JSON または同期基準が不正"
 fi
 
 # --- 4. frontmatter の必須フィールド（title / sources / updated） ---
@@ -82,7 +114,7 @@ report "[4] frontmatter 必須フィールド"
 missing_fm=0
 while IFS= read -r -d '' doc; do
     base=$(basename "$doc")
-    [ "$base" = "CLAUDE.md" ] && continue
+    [ "$base" = "README.md" ] && continue
     # frontmatter ブロック（1 つ目と 2 つ目の `---` の間）を抽出する。
     # sources / related が複数エントリでも取りこぼさないよう固定行数では切らない。
     # CRLF 改行でも破綻しないよう行末 CR を除去してから判定する。
@@ -96,16 +128,16 @@ while IFS= read -r -d '' doc; do
 done < <(find "$refs_root" -name '*.md' -type f -print0)
 [ "$missing_fm" -eq 0 ] && pass "全ドキュメントに title / sources / updated がある"
 
-# --- 5. 索引 CLAUDE.md とファイル実体の一致 ---
-report "[5] 索引 CLAUDE.md とファイル実体の一致"
+# --- 5. 索引 README.md とファイル実体の一致 ---
+report "[5] 索引 README.md とファイル実体の一致"
 index_ng=0
 while IFS= read -r -d '' dir; do
-    idx="$dir/CLAUDE.md"
-    [ -f "$idx" ] || { fail "索引が無い: ${dir#"$target"/}/CLAUDE.md"; index_ng=$((index_ng + 1)); continue; }
+    idx="$dir/README.md"
+    [ -f "$idx" ] || { fail "索引が無い: ${dir#"$target"/}/README.md"; index_ng=$((index_ng + 1)); continue; }
     for f in "$dir"/*.md; do
         [ -e "$f" ] || continue
         name=$(basename "$f")
-        [ "$name" = "CLAUDE.md" ] && continue
+        [ "$name" = "README.md" ] && continue
         # -- でオプション終端を明示（ファイル名が - 始まりでも grep がオプション解釈しない）
         if ! grep -qF -- "$name" "$idx"; then
             fail "索引に未記載: ${dir#"$target"/}/${name}"
@@ -133,7 +165,7 @@ while IFS= read -r -d '' doc; do
         }
     ' "$doc" 2>/dev/null)
     [ -n "$hit" ] && ph_files="${ph_files}${doc}:${hit}"$'\n'
-done < <(find "$refs_root" -name '*.md' -type f -print0; [ -f "$harness_root/CLAUDE.md" ] && printf '%s\0' "$harness_root/CLAUDE.md")
+done < <(find "$refs_root" -name '*.md' -type f -print0; [ -f "$harness_root/project.md" ] && printf '%s\0' "$harness_root/project.md")
 
 if [ -n "$ph_files" ]; then
     while IFS= read -r entry; do
@@ -153,7 +185,7 @@ report "[7] 秘匿値パターン"
 # password/pwd は大文字小文字を問わず検出する（DB_PASSWORD= 等の全大文字形を含む。authoring-spec 節 2 の宣言どおり）。
 # 値部は「< で始まらない ASCII 印字 4 文字以上」に限定し、<REDACTED> / <設定値> と日本語説明文を誤検出しない。
 secret_pat='(sk-[A-Za-z0-9]{16,}|gh[opusr]_[A-Za-z0-9]{20,}|xox[a-z]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|glpat-[A-Za-z0-9_-]{16,}|-----BEGIN [A-Z ]*(PRIVATE KEY|CERTIFICATE|PGP)|[Aa]uthorization:[[:space:]]*(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+/=-]{8,}|[Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,}|[Pp][Ww][Dd][[:space:]]*[:=][[:space:]]*[^<[:space:]][A-Za-z0-9!-~]{3,})'
-sec=$(grep -rlE "$secret_pat" "$refs_root" "$harness_root/CLAUDE.md" 2>/dev/null || true)
+sec=$(grep -rlE "$secret_pat" "$refs_root" "$harness_root/project.md" 2>/dev/null || true)
 if [ -n "$sec" ]; then
     # ヒアストリングで回す（パイプのサブシェルだと violations 加算が失われるため）。1 ファイル = 1 違反として数える
     while IFS= read -r f; do
@@ -169,7 +201,7 @@ report "[8] status フィールド"
 status_ng=0
 while IFS= read -r -d '' doc; do
     base=$(basename "$doc")
-    [ "$base" = "CLAUDE.md" ] && continue
+    [ "$base" = "README.md" ] && continue
     fm=$(awk '{ sub(/\r$/, "") } NR==1 && $0!="---"{exit} /^---$/{c++; if(c==2) exit; next} c==1' "$doc" 2>/dev/null) || continue
     # キー重複は YAML パーサ（末尾優先が多い）と本検査（先頭採用）で解釈が割れるため、それ自体を NG とする
     scount=$(printf '%s\n' "$fm" | grep -c '^status:' || true)

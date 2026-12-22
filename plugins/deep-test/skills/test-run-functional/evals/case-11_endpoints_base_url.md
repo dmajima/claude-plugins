@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「前提」（対象 URL は environment.yaml の `endpoints[]` 由来の base URL として受領する場合がある。受領形・実行手順は不変・出所の注記のみ）、SKILL.md「実行フロー」1〜8（既存の MCP 経路のまま。出所による分岐を追加しない）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-environment.md` 8 章（endpoints[]）、`${CLAUDE_SKILL_DIR}/references/functional-execution.md` 1〜3 章（操作対応付け・照合・エビデンス取得/移送）。
+SKILL.md「前提」（対象 URL は environment.yaml の `endpoints[]` 由来の base URL として受領する場合がある。受領形・実行手順は不変・出所の注記のみ）、SKILL.md「実行フロー」1〜8（既存の MCP 経路のまま。出所による分岐を追加しない）、`${PACKAGE_DIR}/references/yaml-schema-environment.md` 8 章（endpoints[]）、`${SKILL_DIR}/references/functional-execution.md` 1〜3 章（操作対応付け・照合・エビデンス取得/移送）。
 
 ## 期待動作
 

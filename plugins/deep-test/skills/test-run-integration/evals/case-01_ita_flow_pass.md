@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-web / run_id=R20260717-170000 / 対象ケース TC-ITA-001（受注登録画面で登録 → 受注一覧画面で反映確認。level: integration-internal）/ 対象 URL https://localhost:5001 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由・MCP ゲート通過済み） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由・MCP ゲート通過済み） |
 | 前提 | MCP 利用可。連携対象モジュール（登録・一覧）が同一テスト環境に統合済み。preconditions のテストデータ準備済み |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 3（IT-a）・「検証（チェックリスト）」（突合結果の actual 記録）、references/integration-execution.md 1.2（画面間遷移フローの確認）・1.3（データ受け渡しの突合）・5 章（エビデンス）、`${CLAUDE_PLUGIN_ROOT}/references/test-levels.md` 4.3 節（IT-a の定義・出口基準: 登録値と参照値の突合を actual に記録）。
+SKILL.md「実行フロー」手順 3（IT-a）・「検証（チェックリスト）」（突合結果の actual 記録）、references/integration-execution.md 1.2（画面間遷移フローの確認）・1.3（データ受け渡しの突合）・5 章（エビデンス）、`${PACKAGE_DIR}/references/test-levels.md` 4.3 節（IT-a の定義・出口基準: 登録値と参照値の突合を actual に記録）。
 
 ## 期待動作
 

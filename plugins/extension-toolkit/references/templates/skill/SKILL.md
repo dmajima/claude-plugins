@@ -1,10 +1,3 @@
-<!--
-NOTE: このファイルはテンプレートです。
-本文中の `../../references/...` 等の相対リンクはテンプレート格納場所
-（`references/templates/skill/SKILL.md`）からは解決できませんが、これは設計上の意図です。
-スキル展開後（`skills/{skill-name}/SKILL.md` にコピー後）に正しく解決されます。
-レビュー時は本ファイルでのリンク切れを実害として扱わないでください。
--->
 ---
 name: {skill-name}
 description: {主目的の 1 文}。「{トリガーフレーズ例 1}」「{トリガーフレーズ例 2}」「{トリガーフレーズ例 3}」などの依頼で起動する。Use when {english trigger condition}. SKIP when {skip condition} (use {related-skill} for {their responsibility}).
@@ -80,25 +73,12 @@ description: {主目的の 1 文}。「{トリガーフレーズ例 1}」「{ト
 
 - {制約 1}
 - {制約 2}
-- パスポータビリティチェック必須（[`../../references/policies/path-portability.md`](../../references/policies/path-portability.md)）
-- 既存ファイル更新時のエンコーディング維持（`~/.claude/rules/common/file-encoding.md` 不在時は UTF-8 / 元の改行コードを既定維持）
-- 利用者環境非依存性の維持（[`../../references/policies/self-containment.md`](../../references/policies/self-containment.md)、ADR-022）
-- 第三者レビュー起動時はフレッシュ Agent インスタンスで起動（[`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md)、ADR-021）
-- ユーザに選択を求める場合は `AskUserQuestion`（[`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md)）
-- 作業完了報告前に [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) に基づく自己検証を実施
+- 同梱資料はこのファイルからの相対パスで解決する。インストール先に作業データを書かない。
+- 既存ファイル更新時のエンコーディング維持（新規は UTF-8、既存は元の形式を維持）
+- 利用者個人の設定に依存しない。第三者レビューが必要な場合は独立した担当に依頼し、未実施ならその旨を報告する。
+- 確認が必要なら質問機能または会話で同じ選択肢を示し、明示回答を待つ。
+- 入力と出力、停止条件を両ホストで検証し、未検証の項目を明記する。
 
 ## 参照
 
-| 用途 | ファイル |
-|-----|---------|
-| 命名・配置規約 | [`../../references/policies/conventions-structure.md`](../../references/policies/conventions-structure.md) |
-| AI 誤認回避規約 | [`../../references/policies/ai-readability.md`](../../references/policies/ai-readability.md) |
-| description 設計 | [`../../references/guides/description-guide.md`](../../references/guides/description-guide.md) |
-| ポータブルパス | [`../../references/policies/path-portability.md`](../../references/policies/path-portability.md) |
-| evals ガイド | [`../../references/guides/eval-guide.md`](../../references/guides/eval-guide.md) |
-| 検証ルール | [`../../references/checklists/validation-rules.md`](../../references/checklists/validation-rules.md) |
-| 完了チェックリスト | [`../../references/checklists/completion-checklist.md`](../../references/checklists/completion-checklist.md) |
-| ユーザ対話ルール | [`../../references/guides/user-interaction.md`](../../references/guides/user-interaction.md) |
-| バージョン管理 | [`../../references/policies/versioning.md`](../../references/policies/versioning.md) |
-| 自己完結性 | [`../../references/policies/self-containment.md`](../../references/policies/self-containment.md) |
-| レビューフレッシュ起動原則 | [`../../references/checklists/review-freshness.md`](../../references/checklists/review-freshness.md) |
+[このスキルの手順](references/procedures.md)

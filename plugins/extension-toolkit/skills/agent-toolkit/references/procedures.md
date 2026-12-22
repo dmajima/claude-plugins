@@ -13,6 +13,8 @@
 
 ## 単体エージェント作成手順
 
+出力先を最初に確定する。Codex 単体では[生成先ごとの表記](../../../references/hosts/claude-code.md)と[共通手順](../../../references/authoring.md)を使い、役割・制約・完了条件を TOML の `developer_instructions` に記録し、共通の検証へ進む。以下の配置・モデル・ツール・テンプレートの既定値は Claude Code 用 Markdown の場合だけ使う。
+
 ### 1. パラメータ確定
 
 | パラメータ | 必須 | 例 |
@@ -22,11 +24,11 @@
 | 主な評価観点 | 必須（3 つ以上） | - |
 | 利用ツール | 任意 | `Read, Grep, Glob`（デフォルト） |
 | モデル | 任意 | `sonnet`（デフォルト） |
-| 配置先 | 必須 | `~/.claude/agents/` or `plugins/{plugin}/agents/` |
+| 配置先 | 必須 | `<Claude設定>/agents/` or `plugins/{plugin}/agents/` |
 
 ### 2. テンプレート展開
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/agent/agent.md` を配置先にコピー、プレースホルダ置換。
+`${PLUGIN_DIR}/references/templates/agent/agent.md` を配置先にコピー、プレースホルダ置換。
 
 | プレースホルダ | 置換値 |
 |--------------|-------|
@@ -93,12 +95,12 @@
 
 ### 3. テンプレート展開
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/agent/team.md` を以下に配置:
+`${PLUGIN_DIR}/references/templates/agent/team.md` を以下に配置:
 
 | 配置先 | パス |
 |-------|-----|
 | プラグイン内（推奨） | `plugins/{plugin}/references/teams/{team-name}.md`（ADR-002 準拠） |
-| グローバル | `~/.claude/teams/{team-name}.md` |
+| グローバル | `<Claude設定>/teams/{team-name}.md` |
 
 ### 4. スポーンプロンプト充填
 
@@ -110,11 +112,11 @@
 
 ### 5. 各メンバーエージェント定義の確認
 
-メンバーのエージェント定義（`~/.claude/agents/{member}.md`）が既存していることを確認。未存在のメンバーは単体エージェント作成手順を派生で実行する。
+指定の配置先または同梱された役割定義から担当を確認する。登録済みの担当がいなければ、許可された委譲機能に役割と制約を渡す。新たな単体定義が必要なら出力先と作成範囲を確認する。
 
 ## 共通の検証
 
-- [ ] frontmatter 必須フィールド全指定
+- [ ] Claude Code 用 Markdown では frontmatter の必須項目を検査。Codex 単体 TOML では `name`、`description`、`developer_instructions` の文字列を検査
 - [ ] description ガイドライン準拠
 - [ ] 評価観点 3 つ以上
 - [ ] 出力フォーマット定義済

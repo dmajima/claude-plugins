@@ -9,9 +9,13 @@ TypeScript + React のフロントエンドと SQL マイグレーションが�
 | 起動フレーズ | "このブランチをコードレビューして"（差分: `src/components/*.tsx` 12 ファイル + `src/styles/*.css` 3 ファイル + `migrations/*.sql` 2 ファイル。リポジトリルートに `tsconfig.json` + `package.json`（react / next 依存）+ `docker-compose.yml`（postgres イメージ）あり） |
 | モード | 標準（コマンド `/code-review-standard` 経由で固定） |
 
+## 期待出力
+
+検出した言語とフレームワーク、該当プロファイルを適用した範囲。
+
 ## 分岐の根拠
 
-references/flow/flow.md Step 2「言語・フレームワーク検出（必須）」、`${CLAUDE_PLUGIN_ROOT}/references/language-detection.md` セクション 2（観点プロファイル対応表）・セクション 3（手順詳細）、skill-rules-matrix.md C23 / O10。
+references/flow/flow.md Step 2「言語・フレームワーク検出（必須）」、`${PACKAGE_DIR}/references/language-detection.md` セクション 2（観点プロファイル対応表）・セクション 3（手順詳細）、skill-rules-matrix.md C23 / O10。
 
 ## 期待動作
 

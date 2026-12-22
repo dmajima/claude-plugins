@@ -1,6 +1,8 @@
-# Case 03: タスク追加（承認 → addNode → 反映検証）
+# Case 03: タスク追加（承認 → updateNodeContent の addNodes → 反映検証）
 
 ## 入力
+
+[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。
 
 | 項目 | 値 |
 |-----|---|
@@ -20,20 +22,19 @@
 ### Phase 4: 現状取得・配置解決
 - `get_tasks.sh` で最新のタスクツリーを取得
 - 「テストフェーズ」に一致する PACKAGE ノードを特定し、その id を parentId とする
-- 挿入位置（既定: 親の末尾 = 最後の子の id を preSiblingId）を決定する。親候補が複数なら AskUserQuestion
+- 挿入位置（既定: 親の末尾 = 最後の子の id を preSiblingId、0 始まりの位置を preSiblingIndex）を決定する。親候補が複数なら 質問機能または会話
 
 ### Phase 5: 機密チェック・承認
 - タイトル「回帰テスト実施」に機密パターンが無いことを確認
 - 追加先（テナント / シート / 親パッケージ）・タイトル・種別（TASK）・挿入位置を提示し、
-  `AskUserQuestion` で承認を得る（承認なしで POST しない）
+  `質問機能または会話` で承認を得る（承認なしで POST しない）
 
 ### Phase 6: 実行・反映検証
-- operationId(UUID)・connectionId(8 文字)・新規ノード id(UUID) を生成
-- jq で addedNodeForest ボディを構築（タイトルは --rawfile 経由）し、
-  `post_node_api.sh <WORK_DIR> addNode <body>` で POST（XSRF 自動付与）
+- 追加先に既存の子が 3 件ある場合、直前の兄弟 ID と位置 2 を指定する。先頭に追加する場合は ID を null、位置を 0 とする。
+- 新規ノードの UUID を生成し、build-node.jq で activityType を CREATE、addNodes に 1 件、updateNodes は空配列のボディを構築する。
+- [書き込み手順](../references/procedures.md) に従い、接続中の connectionId とそれに続く時刻から operationId を生成して updateNodeContent に送る。検証では合成接続と応答を使う。
 - レスポンス確認後、`get_tasks.sh` で再取得し新タスクが親配下に存在することを jq で検証する
-- 反映されない場合: api-write.md セクション 8 のフォールバック（ブラウザで 1 回操作 → HAR 採取 →
-  仕様確定 → api-write.md 更新）をユーザーに案内する
+- 反映されない場合は [エラー早見表](../references/api-write.md) に従い、原因を確認する。
 
 ### Phase 7: 後始末・報告
 - cleanup_sensitive.sh を実行し、追加されたタスク（taskId・配置）を報告する
@@ -48,8 +49,8 @@
 
 ## 分岐の根拠
 
-操作種別 = 書き込み（タスク追加）である。書き込みは AskUserQuestion 承認を通過するまで POST が
-発行されず、実行後の反映検証（再取得）が必須となる（addNode のボディ全体形が推定仕様のため）。
+操作種別 = 書き込み（タスク追加）である。書き込みは 質問機能または会話 承認を通過するまで POST が
+発行されず、実行後の反映検証（再取得）が必須となる。
 
 ## 関連ケース
 

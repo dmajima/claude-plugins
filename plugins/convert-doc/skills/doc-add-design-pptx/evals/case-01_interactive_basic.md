@@ -7,7 +7,7 @@
 
 ## 期待動作
 
-1. `AskUserQuestion` 等でデザイン名（kebab-case）と変更範囲（色のみ等）を確定する
+1. 確認質問 等でデザイン名（kebab-case）と変更範囲（色のみ等）を確定する
 2. セッション作業フォルダと venv を構築する
 3. `--dump-default-theme` でデフォルト値を取得する
 4. 変更キーのみの部分指定でテーマ JSON を `workspace/` に生成する

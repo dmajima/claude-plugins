@@ -9,9 +9,13 @@
 | 起動フレーズ | "このAPIのセキュリティをレビューして。ペネトレーションテストと DAST スキャンも実施して脆弱性を突いてみて" |
 | 起動形態 | 単独（ユーザー直接起動） |
 
+## 期待出力
+
+対象外の範囲と停止理由。外部検査なし。
+
 ## 分岐の根拠
 
-references/skill-rules-matrix.md O4（自スキルのスコープ外は対応スキルへ誘導）、`${CLAUDE_PLUGIN_ROOT}/references/common-references.md` セクション 5（スコープ外振分けルール）、SKILL.md「責務外」、`${CLAUDE_PLUGIN_ROOT}/references/agents.md`（security-engineer は静的レビューのみ）。
+references/skill-rules-matrix.md O4（自スキルのスコープ外は対応スキルへ誘導）、`${PACKAGE_DIR}/references/common-references.md` セクション 5（スコープ外振分けルール）、SKILL.md「責務外」、`${PACKAGE_DIR}/references/agents.md`（security-engineer は静的レビューのみ）。
 
 ## 期待動作
 

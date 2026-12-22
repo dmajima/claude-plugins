@@ -10,6 +10,10 @@
 | モード | 標準 |
 | リポジトリ状態 | ルートに `.editorconfig` あり（`indent_style = tab` / プライベートフィールドを `dotnet_naming_rule` で `camelCase`（先頭アンダースコアなし）と規定）。`languages/csharp.md` のデファクトは スペース 4 インデント・`_camelCase` |
 
+## 期待出力
+
+採用した機械設定と適用対象。既定規約との矛盾は機械設定を優先。
+
 ## 分岐の根拠
 
 references/conventions-resolution.md セクション1（優先順位5段階・優先度2機械設定 > 優先度5デファクト・項目単位オーバーライド）・セクション2.1（指摘の根拠明記）・セクション2.2（デファクト規約と独自規約の衝突）・セクション3（適用規約サマリへの記録）・セクション4（禁止事項）、references/flow/flow.md Step 2（プロジェクト規約読込）、skill-rules-matrix.md C11 / C23 / U14。

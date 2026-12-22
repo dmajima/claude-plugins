@@ -1,5 +1,7 @@
 # 変換手順
 
+ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../../references/local-minutes.md)に従う。以下の個別処理は共通経路の代替には使わない。
+
 ## 前提
 
 - [`setup.md`](setup.md) の手順で venv が構築済みであること
@@ -13,13 +15,13 @@
 - セッション作業領域の `inputs/transcript_raw.txt` に保存する
 
 ファイルパスが指定された場合:
-- そのパスをそのまま入力として使用する
+- 対象の `inputs/` に提供されたファイルをそのまま使う。外の資料は許可された範囲で元の拡張子を保ったコピーを置き、例の `transcript_raw.txt` を実際の名前に置き換える
 
 ### 2. Python スクリプトで変換
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "$CLAUDE_SKILL_DIR/scripts/convert/convert_transcript.py" \
+"$PY" \
+  "$SKILL_DIR/references/scripts/convert/convert_transcript.py" \
   --input "$SESSION_DIR/inputs/transcript_raw.txt" \
   --output "$SESSION_DIR/workspace" \
   --title "会議タイトル"
@@ -36,7 +38,7 @@
 ### 4. メタデータの補完
 
 Python スクリプトで自動推定できないフィールドがある場合、
-Claude が `AskUserQuestion` でユーザーに確認する:
+対話 UI または会話でユーザーに確認する。
 
 - 会議タイトル（ファイル名から推定できない場合）
 - 会議日時（タイムスタンプがない場合）

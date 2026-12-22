@@ -27,7 +27,7 @@
 
 ### Phase 3: テンプレート展開 + 充填
 
-`${CLAUDE_PLUGIN_ROOT}/references/templates/readme/README.md` をベースに、スキャン結果を反映。
+`${PACKAGE_DIR}/references/templates/readme/README.md` をベースに、スキャン結果を反映。
 
 ### Phase 4: 検証 + 引き渡し
 
@@ -44,3 +44,7 @@
 ## 分岐の根拠
 
 `--plugin` 引数 + README 未存在 である。
+
+## 関連ケース
+
+- [case-02 スキル README 更新](case-02_skill_readme_update.md)

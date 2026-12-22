@@ -37,7 +37,7 @@
 | `automation` | enum | 必須 | 実行手段。`playwright` / `playwright-test` / `test-framework` / `api` / `manual-assist` / `exploratory`（人間主導のチャーターベース探索セッション。処理規範は `manual-execution.md`） |
 | `fixtures` | list[string] | 任意 | 使用するフィクスチャ名（`fixtures.yaml` の `fixtures[].name` を参照）。`automation: playwright-test` のケースで指定する（fixtures.yaml スキーマは `playwright-test.md`） |
 | `timeout_sec` | integer | 任意（既定 `120`） | ケース単位の実行タイムアウト秒。超過時は `blocked` 記録（規約は `execution-policy.md`）。`automation: exploratory` ではセッションのタイムボックス（計画時間）として扱い、超過 `blocked` は適用しない（本章末尾の注記） |
-| `destructive` | boolean | 任意（既定 `false`） | データ削除・更新・本番接続・外部システムへの送信等の破壊的操作を含むケースは `true`（4 章参照） |
+| `destructive` | boolean | 任意（既定 `false`） | データ削除・更新・本番接続・外部システムへの送信等の破壊的操作を含むケースは `true`（4 章参照）。既定値は省略時のみ。指定した値が文字列、数値、`null` など真偽値以外なら `select` を停止する |
 | `deprecated` | boolean | 任意（既定 `false`） | 論理削除フラグ。`true` のケースは以後の実行・集計対象外（物理削除禁止。3 章参照） |
 
 `automation` と実行実績側 `executed_by` の対応: `playwright` → `playwright-mcp`、`playwright-test` → `playwright-test`、`test-framework` → `test-framework`、`api` → `api`、`manual-assist` → `human-assisted`、`exploratory` → `human-assisted`（人の実施・申告に基づく検証である点で `manual-assist` と同じ実行主体。`executed_by` enum への追加はない）。
@@ -51,6 +51,7 @@
 - ケース内容（`steps` / `expected` / `data` 等）を変更する場合は `revision` を +1 し、`updated_at` を更新する
 - `revision` を +1 したケースの `review_status` は `draft` に戻す（変更後の内容は未承認となるため。再度 test-review〔設計文脈〕の PASS で `approved` に戻る）
 - 削除は `deprecated: true` による**論理削除のみ**とし、物理削除を禁止する（過去実績の `case_id` 参照を破壊しないため）
+- 廃止フラグだけの変更では、既存の `revision`、`review_status`、ケース内容を保持する。廃止前の承認履歴を上書きしない
 - `deprecated: true` のケースは以後の実行・集計対象外。過去の実績（results）はそのまま保持される
 
 ```mermaid

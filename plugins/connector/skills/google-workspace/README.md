@@ -2,17 +2,21 @@
 
 Google Drive のファイル操作を行うコネクタスキル。
 
+Claude Code では `/connector:google-workspace`、Codex では `$connector:google-workspace` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは人間向けリファレンスです。Claude の動作では使用されません。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
+
 ### 前提
 
-- Claude Code + connector プラグインがインストール済み
-- claude.ai の Settings → Integrations → Google Drive を有効化（MCP 経由・推奨）
-- API トークン等の事前登録は不要（MCP が認証を自動管理。MCP 未導入時は「MCP 未導入時」セクションを参照）
+- Claude Code または Codex に connector を導入済み
+- 現在のホストで承認済みの Google Drive 連携を使用
+- 認証済みの MCP 接続ではトークンの追加登録は不要。対象アカウントと操作権限を確認します。
 
 ### 起動方法
 
@@ -29,7 +33,7 @@ Google Drive に新しいスプレッドシートを作成して
 最近の Google Drive ファイルを見せて
 ```
 
-### コマンド
+### Claude Code のコマンド
 
 | コマンド | 説明 |
 |---------|------|
@@ -38,12 +42,11 @@ Google Drive に新しいスプレッドシートを作成して
 
 ## MCP 未導入時
 
-MCP ツールが利用できない場合:
-1. MCP 導入サポート or 直接対応の選択肢を提示
-2. MCP 導入: Google Drive MCP 接続設定を案内
-3. 直接対応: Google Drive API v3 + Bearer Token でフォールバック（トークンは credentials.json を照合し、未登録なら対話で確認して「今回のみ利用」または「credentials.json へ保存」を選択できる。credentials-manager プラグインは不要。書き込みはフォールバック非対応）
+MCP を利用できない場合は、接続設定を案内するか、本人の選択に従って [API の利用手順](references/mcp-fallback.md) を確認します。既存の `credentials.json` は本人が今回指定した場合だけ使います。[認証](../../references/credentials-precheck.md)を確認できなければ API を呼ばず停止します。秘密値は会話に入力しないでください。直接の API 利用は読み取り専用です。ファイルの作成・コピーには認証済みの MCP 接続と今回の明示承認が必要です。
 
 ## ファイル構成
+
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
 
 ```
 skills/google-workspace/
@@ -51,13 +54,5 @@ skills/google-workspace/
 ├── README.md                         # 人間向けリファレンス（本ファイル）
 ├── references/
 │   └── mcp-tools.md                  # MCP ツール詳細仕様
-└── evals/
-    ├── case-01_file_search.md         # ファイル検索
-    ├── case-02_read_document.md       # ドキュメント読取
-    ├── case-03_create_file.md         # ファイル作成（承認フロー）
-    ├── case-04_recent_files.md        # 最近のファイル一覧
-    ├── case-05_mcp_unavailable.md     # MCP 未導入フォールバック
-    ├── case-06_user_cancel_create.md  # 作成中止
-    ├── case-07_token_expired.md       # フォールバックトークン失効（401）
-    └── case-08_subagent_mcp_unavailable.md # サブエージェント時の mcp_unavailable 返却
+└── evals/                            # 動作例と期待結果
 ```

@@ -4,9 +4,22 @@
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、各スキルの `SKILL.md` と参照資料に従います。
 
-## 提供機能
+## Codex CLI
+
+Node.js 22 以上を用意し、このカタログのチェックアウト直下から導入します。
+
+```sh
+codex plugin marketplace add .
+codex plugin add coding@dmajima-codex-plugins
+```
+
+規約を確認するリポジトリで新しいセッションを開き、`$coding:project-conventions` に「C# の命名とインデントを根拠付きで確認」と依頼します。対象の `.agent/project.md` と `.agent/references/README.md` が必要です。`.agent/references/conventions/csharp.md` などのプロジェクト規約と同梱の言語規約を読み、結果を回答します。書き込みは行いません。
+
+両ホストで [規約確認](skills/project-conventions/README.md)、8言語の実装、設計と実装の統括を使えます。例えば Codex は `$coding:orchestrator-design`、Claude Code は `/coding:orchestrator-design` を指定します。独立した評価が必要な工程で担当を確保できない場合は保留します。
+
+## Claude Code の提供機能
 
 | 機能 | 種別 | 説明 |
 |-----|------|------|
@@ -37,11 +50,11 @@
 
 ツールチェーン系: Vite / Vitest / Playwright / Jest にも対応。検出マーカーの詳細は `references/skill-index.md` を参照してください。
 
-## 導入手順
+## Claude Code の導入手順
 
 ### 前提
 
-- Claude Code がインストール済み
+- Claude Code または Codex がインストール済み
 - 依存プラグインなし
 
 > **同名プラグインとの競合について（重要）**: 別のマーケットプレイスに同名の `coding` プラグインが存在する環境では、両方をインストールするとスキル・エージェント・コマンドの名前空間 `coding:*` が衝突し、片方の定義が見えなくなります（例: 同名のスキル・エージェントは一方しか解決されません）。**同名プラグインとはどちらか一方のみをインストールしてください**。本プラグインは本 README 記載のモダン多言語スタックを対象とします。
@@ -83,7 +96,7 @@ git checkout main
   "extraKnownMarketplaces": {
     "dmajima-claude-plugins": {
       "source": {
-        "type": "github",
+        "source": "github",
         "repo": "dmajima/claude-plugins"
       },
       "autoUpdate": true
@@ -115,7 +128,7 @@ git checkout main
 /design <設計対象の説明> [--non-interactive]  # 設計ワークフロー（4 フェーズ、実装なし）
 ```
 
-`--non-interactive` を付けると、確認プロンプト（AskUserQuestion）を発火せず、最も保守的な解釈を自動採用して進行します（採用した判断は成果物に記録されます）。
+`--non-interactive` を付けると、確認プロンプトを出さず、最も保守的な解釈を自動採用して進行します（採用した判断は成果物に記録されます）。
 
 ### 自然言語
 
@@ -135,7 +148,7 @@ git checkout main
 5. **Self-Review**: impl-reviewer + test-engineer の並列レビュー（self-review-result.md）
 6. **Report**: 報告書生成 + 機密情報チェック（implementation-report.md）
 
-成果物はセッション作業領域 `.claude/.local/work/{yyyyMMdd_nn_summary}/` に生成され、完了時にそのパスが提示されます。
+成果物はセッション作業領域 `.agent/.local/work/{yyyyMMdd_nn_topic}/` に生成され、完了時にそのパスが提示されます。
 
 ## 規約の優先順位
 
@@ -143,7 +156,7 @@ git checkout main
 
 1. ユーザの明示指示
 2. プロジェクトの機械設定（`.editorconfig` / リンター・フォーマッタ設定）
-3. プロジェクトの文書規約（`CLAUDE.md` / `docs/` の規約文書）
+3. プロジェクトの文書規約（`.agent/references/conventions/` と `docs/` の規約文書）
 4. 既存コードの一貫した慣習
 5. 言語スキルのデファクト規約プロファイル
 
@@ -161,6 +174,7 @@ git checkout main
 
 ```text
 plugins/coding/
+├── .codex-plugin/plugin.json
 ├── .claude-plugin/
 │   └── plugin.json
 ├── README.md
@@ -174,6 +188,7 @@ plugins/coding/
 │   ├── test-engineer.md              # テスト評価（Bash）
 │   └── architect.md                  # 設計レビュー（read-only）
 ├── skills/
+│   ├── project-conventions/          # 共通の規約確認
 │   ├── orchestrator-coding/          # 実装ワークフロー統括（6 フェーズ）
 │   │   ├── SKILL.md / README.md
 │   │   ├── references/               # workflow.md / agents.md
@@ -194,6 +209,8 @@ plugins/coding/
     ├── README.md / CLAUDE.md
     ├── design-principles.md          # 設計観点・リスクヘッジ・データフロー
     ├── conventions-resolution.md     # 規約優先順位の解決
+    ├── scripts/conventions/read.mjs  # 対象と同梱の規約読取
+    ├── work.md                       # 進捗の記録と再開
     ├── language-detection.md         # 言語・FW 検出手順
     ├── skill-index.md                # 検出マーカー → 言語スキル対応表
     ├── language-skill-template.md    # 言語スキル追加ガイド

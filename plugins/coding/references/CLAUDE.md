@@ -1,6 +1,6 @@
 # coding references/
 
-Claude エージェントが coding プラグインで実装・設計業務を行う際の原則とナビゲーション。
+エージェントが coding プラグインで実装・設計業務を行う際の原則とナビゲーション。
 
 ## 目的と範囲
 
@@ -14,7 +14,7 @@ coding プラグイン横断の **SSOT（唯一の情報源）**: 設計原則�
 4. **検出してから適用**: 言語スキル・FW プロファイルの適用は [skill-index.md](skill-index.md) の検出マーカーに基づく。未検出の言語の知識を適用しない
 5. **未対応言語は明示**: [skill-index.md](skill-index.md) に無い言語では言語スキル不在をユーザに明示する（推測規約で進めない）
 6. **言語スキル追加は template 準拠**: 新言語・FW の追加は [language-skill-template.md](language-skill-template.md) の構成を踏襲する
-7. **README.md 参照禁止**: `README.md` は人間向け資料であり、エージェント動作で参照してはならない
+7. プラグイン内の `README.md` は人間向け。対象リポジトリでは `.agent/project.md` と `.agent/references/README.md` を共通の索引として明示的に開く。
 
 ## ナビゲーション
 
@@ -22,6 +22,7 @@ coding プラグイン横断の **SSOT（唯一の情報源）**: 設計原則�
 |-------|----------|---------|
 | **対象プロジェクトの言語・FW を検出する** | [language-detection.md](language-detection.md) | [skill-index.md](skill-index.md) |
 | **適用する規約を決定する** | [conventions-resolution.md](conventions-resolution.md) | 該当言語スキルの `references/conventions.md` |
+| **作業を再開する** | [work.md](work.md) | 指定タスクの `progress.md` と成果物 |
 | **設計する（観点・リスク・データフロー）** | [design-principles.md](design-principles.md) | 該当言語スキルの references（コード構造） |
 | **言語横断 FW の規約を知る** | [skill-index.md](skill-index.md) 節 2 | [frameworks/](frameworks/) の該当ファイル |
 | **成果物を作成する** | 各オーケストレーターの workflow.md | [template/](template/) の該当テンプレート |

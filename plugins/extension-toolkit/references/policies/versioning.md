@@ -87,12 +87,16 @@ x.y.z
 | ファイル | フィールド |
 |---------|----------|
 | `plugins/{plugin}/.claude-plugin/plugin.json` | `"version"` |
+| `plugins/{plugin}/.codex-plugin/plugin.json` | `"version"` |
+| ルート `README.md` | 掲載済みの共通表またはホスト別の一覧にある版 |
+
+存在するマニフェストの版を同じコミットで同じ値に上げる。片側だけの既存プラグインには新しいマニフェストを追加しない。[共通手順](../native.md) の `sync-readme` で掲載済みの行だけを同期し、`check.mjs --base` に変更前のコミットを渡して検査する。フックは補助的な警告を担当する。
 
 `marketplace.json` には version を書かない（重複管理を避けるため、`plugin.json` で一元管理する）。
 
 ## 8. ユーザへの確認
 
-バージョン更新時は **AskUserQuestion でユーザに確認** する（[`user-interaction.md`](../guides/user-interaction.md) 参照）:
+版の変更内容と根拠を示し、ホストの質問機能または会話で利用者の意向を確認する。作業の自動進行が明示されている場合、承認範囲内のローカル修正は提案版と理由を記録して進める。外部公開・タグ付け・送信の許可は別に確認する（[`user-interaction.md`](../guides/user-interaction.md) 参照）:
 
 ```
 今回の変更内容:
@@ -135,11 +139,4 @@ x.y.z
 
 `plugin.json` のバージョン更新漏れを防ぐため、`pre-commit` フックや CI で以下のチェックを実装することを推奨する:
 
-```bash
-# プラグイン内ファイルが変更されているのに plugin.json の version が変わっていない場合は拒否
-if git diff --cached --name-only | grep -q "^plugins/extension-toolkit/" && \
-   ! git diff --cached plugins/extension-toolkit/.claude-plugin/plugin.json | grep -q '"version"'; then
-  echo "Error: plugin.json version must be updated for every commit." >&2
-  exit 1
-fi
-```
+[検査手順](../../skills/extension-review/references/automated-checks.md) に従い、各変更コミットと作業中の差分を分けて確認する。両対応の場合は両方の版が上がり、一致することを確認する。

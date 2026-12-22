@@ -7,18 +7,18 @@
 | 起動フレーズ | "`code-formatter --non-interactive --auto-fix` でレビュー" |
 | 引数 | `code-formatter` |
 | フラグ | `--non-interactive` + `--auto-fix` |
-| 既存状態 | スキル存在、軽微指摘（パスポータビリティ NG / `§` 記号 / プレースホルダ等）あり |
+| 既存状態 | スキル存在、軽微指摘（パスポータビリティ NG / `禁止記号の例（U+00A7）` 記号 / プレースホルダ等）あり |
 
 ## 期待動作
 
 ### Phase 1: モード判定
 
 両フラグ検出 → **非対話 + 自動修正モード**。
-ユーザ確認は **一切行わない**（`AskUserQuestion` 呼び出しなし）。
+ユーザ確認は **一切行わない**（`質問機能または会話` 呼び出しなし）。
 
 ### Phase 2: フレッシュ起動でレビュー実施
 
-[`../references/team-selection.md`](../references/team-selection.md) に従い `skill-review-team` をフレッシュインスタンスで並列起動（ADR-021 / [`../../../references/checklists/review-freshness.md`](../../../references/checklists/review-freshness.md) 準拠）。
+[選定表](../references/team-selection.md) に従い、`skill-review-team` とチーム外の `description-trigger-reviewer` を[新しい担当](../../../references/checklists/review-freshness.md) として並列起動する。ユーザー向け UI があれば `ux-designer` を加える。
 
 ### Phase 3: 軽微指摘の自動修正適用
 
@@ -26,8 +26,8 @@
 
 | 指摘種別 | 自動修正 |
 |---------|---------|
-| `§` 記号 | 「セクション」「節」等に置換 |
-| 明らかな NG パス（個人ホームディレクトリ等） | `${CLAUDE_PLUGIN_ROOT}` への置換提案 |
+| `禁止記号の例（U+00A7）` 記号 | 「セクション」「節」等に置換 |
+| 明らかな NG パス（個人ホームディレクトリ等） | `${PACKAGE_DIR}` への置換提案 |
 | プレースホルダ残存 | 修正不可、警告のみ記録 |
 | 構造的問題 | 修正不可、警告のみ記録 |
 | **セキュリティ指摘 / シークレット混入** | **修正対象外**（fail-safe、ユーザ確認なしで自動適用しない） |
@@ -48,7 +48,7 @@
 | ユーザ対話 | 発生しない |
 | 終了状態 | Critical/High なし → 0、あり → 1 |
 
-`AskUserQuestion` は **一切呼び出さない**。CI / 自動化スクリプトでの利用を想定。
+`質問機能または会話` は **一切呼び出さない**。CI / 自動化スクリプトでの利用を想定。
 
 ## 期待出力
 

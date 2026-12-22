@@ -22,9 +22,9 @@
 
 ## 実行確認方法
 
-各ケースの「入力」セクションのフレーズで Claude Code を起動し、「期待動作」「期待出力」と一致することを目視確認する。
+各ケースを `$project-harness:harness-init`（Codex）または `/project-harness:init`（Claude Code）で実行し、期待動作と出力を確認する。入力例のコマンド名は選択したホストの起動名に置き換える。入口の検査では Codex 側は `AGENTS.md` の相対リンク、Claude Code 側は `CLAUDE.md` の import を確認する。分担例は委譲が許可された場合だけ試し、単独でも同じ結果を確認する。
 本スキルは対象プロジェクトの状態に依存する AI 主導スキルのため、自動実行スクリプト（demo.sh）は適用外とし、目視確認を基本とする。
-生成物の機械検証は `${CLAUDE_PLUGIN_ROOT}/references/scripts/validate/validate_harness.sh` が担う。
+生成物の機械検証は `../../../references/scripts/validate/validate_harness.sh` に `--host codex`、`--host claude` または `--host both` と対象ルートを指定する。
 
 ## ケース追加ルール
 

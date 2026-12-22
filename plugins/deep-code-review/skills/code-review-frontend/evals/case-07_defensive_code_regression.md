@@ -7,12 +7,16 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `<差分スコープ> <プロジェクト規約サマリ> mode=standard`（フォームコンポーネントのリファクタ差分を含む） |
-| 起動形態 | 委譲（code-review オーケストレーターから Skill ツール経由） |
+| 起動形態 | 委譲（code-review オーケストレーターから ホストのスキル呼び出し機能経由） |
 | 前提 | 削除行で `<label for>` の関連付け・`aria-describedby` エラーメッセージ・`role="alert"` のエラー表示 `<div>` が除去され、追加行はプレースホルダのみの入力に置換されている（同等の代替なし） |
+
+## 期待出力
+
+削除された防御処理と影響画面の対応。
 
 ## 分岐の根拠
 
-references/skill-rules-matrix.md U16（防御コード削除の回帰検出）、`${CLAUDE_PLUGIN_ROOT}/references/universal-rules.md` U16（対象とする防御コードに「アクセシビリティ属性（`role` / `aria-*` / `alt` / `label` 関連付け）」「エラー表示 UI・フォールバック（`role="alert"` の表示・エラー state）」を明記）、references/checklist.md セクション A U16、`${CLAUDE_PLUGIN_ROOT}/references/languages/html.md` 観点 3.2（a11y）・3.3（フォーム・入力とエラーメッセージの関連付け）。silent-failure（新規コードの握りつぶし）ではなく、リファクタで既存防御が削られるケースを扱う点で他観点と別物。
+references/skill-rules-matrix.md U16（防御コード削除の回帰検出）、`${PACKAGE_DIR}/references/universal-rules.md` U16（対象とする防御コードに「アクセシビリティ属性（`role` / `aria-*` / `alt` / `label` 関連付け）」「エラー表示 UI・フォールバック（`role="alert"` の表示・エラー state）」を明記）、references/checklist.md セクション A U16、`${PACKAGE_DIR}/references/languages/html.md` 観点 3.2（a11y）・3.3（フォーム・入力とエラーメッセージの関連付け）。silent-failure（新規コードの握りつぶし）ではなく、リファクタで既存防御が削られるケースを扱う点で他観点と別物。
 
 ## 期待動作
 

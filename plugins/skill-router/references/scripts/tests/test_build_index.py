@@ -2,7 +2,8 @@
 
 Run from the repository root with the standard library only::
 
-    python -m unittest plugins/skill-router/references/scripts/tests/test_build_index.py
+    # PY is the absolute path to the Python executable in workspace/.venv.
+    "$PY" -I -B -X utf8 plugins/skill-router/references/scripts/tests/test_build_index.py
 """
 from __future__ import annotations
 
@@ -11,13 +12,114 @@ import os
 import sys
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
+
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
 
 _LIB = Path(__file__).resolve().parent.parent / "routing"
 sys.path.insert(0, str(_LIB))
 
 import build_index  # noqa: E402  (path adjusted above)
+import route  # noqa: E402
+
+
+class DescriptionTests(unittest.TestCase):
+    def test_skip_and_trigger_are_separate(self) -> None:
+        for marker, negative, prompt in (
+            ("SKIP if", 'converting 「secret.html」', "HTML に変換"),
+            ("SKIP when", "「secret.md」の文書生成。", "generate documents"),
+            ("SKIP for", "plugin updates (「secret」)", "プラグイン更新"),
+        ):
+            with self.subTest(marker=marker), tempfile.TemporaryDirectory() as tmp:
+                path = Path(tmp) / "SKILL.md"
+                path.write_text(
+                    f"---\nname: sample\ndescription: 'Use when 「まとめる」. {marker} {negative}'\n"
+                    "trigger:\n  - 'invoice #channel'\n  - 記録を残す # comment\n---\n", encoding="utf-8")
+                record = build_index._extract_skill_record(path, path.parent, "p:sample", "p", "m", "user")
+                self.assertEqual(record["trigger_phrases"], ["まとめる", "invoice #channel", "記録を残す"])
+                self.assertIn("invoice", record["keywords"])
+                self.assertNotIn("secret", record["keywords"])
+                self.assertNotIn("secret", record["use_when"])
+                self.assertEqual(route._skip_phrase_signals([], record, prompt), (1, 0))
+                self.assertEqual(route._skip_phrase_signals([], record, "まとめる"), (0, 0))
+
+    def test_inline_triggers(self) -> None:
+        data = """---\ntrigger: ["alpha, beta", 'gamma''s', simple]\n---\n"""
+        self.assertEqual(build_index._parse_frontmatter(data)["trigger"], ["alpha, beta", "gamma's", "simple"])
+
+    def test_description_match_reaches_mid_even_without_tokens(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "SKILL.md"
+            path.write_text(
+                "---\nname: sample\ndescription: 「この C# を直して」「この C# を直して」"
+                "「同じタスクを再開」「再テスト候補を提示」。 SKIP if only reviewing.\n"
+                "trigger: [バグを直して]\n---\n", encoding="utf-8")
+            skill = build_index._extract_skill_record(path, path.parent, "p:sample", "p", "m", "user")
+        defaults = route.DEFAULT_CONFIG
+        for prompt in ("この C# を直して", "同じタスクを再開", "再テスト候補を提示"):
+            with self.subTest(prompt=prompt):
+                five = route.extract_5w1h(prompt)
+                candidates = route.select_candidates(five, {}, {"p:sample": skill}, 1)
+                self.assertEqual(candidates, [skill])
+                score, reasons = route.score_skill(five, skill, [], defaults["weights"])
+                self.assertEqual(route.determine_tier(score, 0, defaults["thresholds"]), "mid")
+                self.assertEqual(reasons.count("exact_example=+2.00"), 1)
+                weights = {**defaults["weights"], "trigger_phrase": 0.0}
+                self.assertLess(route.score_skill(five, skill, [], weights)[0], 4)
+        for text in ("バグを直して", "この C# を直してほしくない"):
+            self.assertEqual(route.select_candidates(route.extract_5w1h(text), {},
+                                                     {"p:sample": skill}, 1), [])
+
+    def test_duplicate_or_excluded_examples_keep_normal_scoring(self) -> None:
+        phrase = "HTML に変換"
+        skill = {"qualified_name": "p:a", "trigger_phrases": [phrase],
+                 "description": f"「{phrase}」", "keywords": ["HTML"]}
+        for records in (
+            {"p:a": skill, "p:b": {**skill, "qualified_name": "p:b"}},
+            {"p:a": {**skill, "description": f"「{phrase}」 SKIP when 「{phrase}」"}},
+            {"p:a": {**skill, "skip_keywords_verb": ["変換"], "skip_keywords_noun": ["HTML"]}},
+        ):
+            with self.subTest(records=records):
+                five = route.extract_5w1h(phrase)
+                candidates = route.select_candidates(five, {"index": {"html": list(records)}}, records, 50)
+                self.assertEqual(candidates, list(records.values()))
+                for candidate in candidates:
+                    score, reasons = route.score_skill(five, candidate, [], route.DEFAULT_CONFIG["weights"])
+                    self.assertLess(score, 4)
+                    self.assertFalse(any(r.startswith("exact_example=") for r in reasons))
+
+    def test_folded_description(self) -> None:
+        data = "---\nname: summary\ndescription: >-\n  日本語\n  export: weekly\n---\n"
+        self.assertEqual(build_index._parse_frontmatter(data)["description"], "日本語 export: weekly")
+
+    def test_exact_examples_distinguish_test_kinds_and_alternative_clauses(self) -> None:
+        for prompt, exclusion, allow in (
+            ("画面機能テストを実行", "running unit tests", True),
+            ("単体テストを実行", "running unit tests", False),
+            ("結合テストを実行", "running tests", False),
+            ("設計とモックの状態を確認", "publishing a design or creating a mock", True),
+            ("モックを作成", "publishing a design or creating a mock", False),
+        ):
+            with self.subTest(prompt=prompt):
+                verbs, nouns = build_index._split_skip_phrases(exclusion)
+                skill = {
+                    "qualified_name": "p:a", "trigger_phrases": [prompt],
+                    "description": f"「{prompt}」 SKIP when {exclusion}",
+                    "skip_when": exclusion, "keywords": build_index.extract_keywords(prompt),
+                    "skip_keywords_verb": verbs, "skip_keywords_noun": nouns,
+                }
+                five = route.extract_5w1h(prompt)
+                candidates = route.select_candidates(five, {}, {"p:a": skill}, 1)
+                self.assertEqual(bool(candidates), allow)
+                self.assertEqual(route._skip_phrase_signals([], skill, prompt), (1, 0))
+                if allow:
+                    score, reasons = route.score_skill(five, skill, [], route.DEFAULT_CONFIG["weights"])
+                    self.assertGreaterEqual(score, 4)
+                    self.assertIn("skip_phrase_single=-1.00", reasons)
 
 
 class IsoToEpochTests(unittest.TestCase):
@@ -265,16 +367,17 @@ class BuildEntryPointSmokeTests(unittest.TestCase):
         self.assertFalse(index["stats"]["embedding"]["enabled"])
         self.assertEqual(index["stats"]["embedding"]["skills_vectorised"], 0)
         self.assertEqual(index["skills"], [])
-        self.assertTrue((self.base / "index.json").is_file())
-        on_disk = json.loads((self.base / "index.json").read_text(encoding="utf-8"))
+        path = build_index.index_store.snapshot_path(self.base)
+        self.assertTrue(path.is_file())
+        on_disk = json.loads(path.read_text(encoding="utf-8"))
         self.assertEqual(on_disk["schema_version"], 3)
         self.assertFalse(on_disk["stats"]["embedding"]["enabled"])
 
     def test_error_log_does_not_follow_a_symlink(self) -> None:
         """例外経路の error.log がリンクを追従しないこと。
 
-        `<base>` はリポジトリ配下に解決されうる。index.json をディレクトリとして
-        同梱すれば `_atomic_write` が失敗し、この経路に確実に到達できる。
+        index.json の書き込み失敗は build() 内で処理されるので、
+        外側の例外経路を直接発生させる。
         追記先をリンクで奪われると traceback を任意ファイルへ書き込まれる。
         """
         outside = Path(self._tmp.name) / "outside.txt"
@@ -283,11 +386,11 @@ class BuildEntryPointSmokeTests(unittest.TestCase):
             os.symlink(outside, self.base / "error.log")
         except (OSError, NotImplementedError, AttributeError):
             self.skipTest("symlink creation not permitted")
-        # index.json をディレクトリ化して os.replace を失敗させる
-        (self.base / "index.json").mkdir(parents=True, exist_ok=True)
-        self.assertEqual(build_index.main(), 0)  # フェイルオープン
+        with mock.patch.object(build_index, "build", side_effect=OSError("sample build exception")):
+            self.assertEqual(build_index.main(), 0)
         self.assertEqual(outside.read_text(encoding="utf-8"), "keep me")
         self.assertFalse((self.base / "error.log").is_symlink())
+        self.assertIn("sample build exception", (self.base / "error.log").read_text(encoding="utf-8"))
 
     def test_unwritable_index_keeps_the_previous_one(self) -> None:
         """`index.json` をディレクトリとして同梱されても例外を外へ出さない。
@@ -296,10 +399,54 @@ class BuildEntryPointSmokeTests(unittest.TestCase):
         されないだけのはずが例外経路に落ちる。前回の索引を据え置いて
         フェイルオープンする。
         """
-        (self.base / "index.json").mkdir(parents=True, exist_ok=True)
+        build_index.index_store.snapshot_path(self.base).mkdir(parents=True, exist_ok=True)
         index = build_index.build()  # 例外を送出しないこと
         self.assertEqual(index["schema_version"], 3)
         self.assertEqual(build_index.main(), 0)
+
+    def test_concurrent_publications_keep_skills_and_postings_together(self) -> None:
+        def publish(number: int) -> None:
+            name = f"p:skill{number}"
+            skills = [{"qualified_name": name, "keywords": ["test"]}]
+            build_index._write_outputs(self.base, {"skills": skills},
+                                       build_index.build_inverted_index(skills))
+            index = route.load_index(self.base)
+            self.assertEqual(index["inverted"]["index"]["test"],
+                             [index["skills"][0]["qualified_name"]])
+
+        publish(0)
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            list(pool.map(publish, range(1, 25)))
+        self.assertEqual(list(self.base.glob(".router-*.tmp")), [])
+        before = route.load_index(self.base)
+        with mock.patch.object(os, "replace", side_effect=OSError("interrupted")):
+            publish(25)
+        self.assertEqual(route.load_index(self.base), before)
+        self.assertEqual(list(self.base.glob(".router-*.tmp")), [])
+
+    def test_shared_plugin_data_separates_claude_projects(self) -> None:
+        projects = ["first", "second"]
+        for action in ("write", "read"):
+            for project in projects:
+                path = self.base / project
+                with mock.patch.dict(os.environ, SKILL_ROUTER_HOST="claude",
+                                     CLAUDE_PROJECT_DIR=str(path)):
+                    if action == "write":
+                        build_index._write_outputs(self.base, {"project": project}, {})
+                    index = route.load_index(self.base)
+                    self.assertEqual(index["project"], project)
+                    self.assertNotIn(str(path), json.dumps(index))
+
+    def test_legacy_reverse_lookup_is_recomputed_not_mixed(self) -> None:
+        legacy = {"skills": [{"qualified_name": "p:one", "keywords": ["word"]}]}
+        (self.base / "index.json").write_text(json.dumps(legacy), encoding="utf-8")
+        stale = '{"index":{"word":["p:other"]}}'
+        other = self.base / "inverted_index.json"
+        other.write_text(stale, encoding="utf-8")
+        index = route.load_index(self.base)
+        inverted = build_index.index_store.inverted_for(index, 50)
+        self.assertEqual(inverted["index"]["word"], ["p:one"])
+        self.assertEqual(other.read_text(encoding="utf-8"), stale)
 
     def test_installed_plugins_accepts_the_path_key(self) -> None:
         """`installPath` ではなく `path` を持つスキーマも受けること。"""
@@ -357,6 +504,13 @@ class BuildEntryPointSmokeTests(unittest.TestCase):
         build_index.build()
         self.assertIsNone(build_index.embedding_client)
         self.assertIsNone(build_index.embedding_enrich)
+
+    def test_invalid_embedding_flag_skips_sdk_import(self) -> None:
+        with mock.patch.object(build_index.config_io, "embedding_section",
+                               return_value={"enabled": "false"}), mock.patch.object(
+                build_index, "_load_embedding_stack", return_value=False) as load:
+            build_index.build()
+        load.assert_not_called()
 
     def test_build_passes_user_config_into_embedding_pipeline(self) -> None:
         # The embedding block is owned by <venv-base>, not <base>, so patch

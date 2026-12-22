@@ -2,9 +2,9 @@
 # test-analyze 詳細手順（入力解決 → 縮退判定 → 材料生成 → 自己チェック）
 
 `test-analyze` スキルの実行手順詳細。SKILL.md 実行フローから参照。
-`analysis.yaml` のスキーマ・enum・ID 形式・縮退動作・リスク二軸注記の SSOT は `${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md`、配置・target-slug 解決は同 `data-locations.md`、エージェント運用は同 `agents.md` および `${CLAUDE_SKILL_DIR}/references/agents.md`。本書は適用手順のみ定義し、規範本文は複製しない。
+`analysis.yaml` のスキーマ・enum・ID 形式・縮退動作・リスク二軸注記の SSOT は `${PACKAGE_DIR}/references/yaml-schema-analysis.md`、配置・target-slug 解決は同 `data-locations.md`、エージェント運用は同 `agents.md` および `${SKILL_DIR}/references/agents.md`。本書は適用手順のみ定義し、規範本文は複製しない。
 
-> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない（setup 手順不要）。churn は Bash の git 読み取り、複雑度は read-only ツールのみ、analysis.yaml / target-analysis.md は LLM が Write で直接生成。
+> **環境構築（setup）について**: 本スキルは Python 非同梱で `scripts/setup/`（venv）を持たない（setup 手順不要）。churn は Bash の git 読み取り、複雑度は read-only ツールのみ、analysis.yaml / target-analysis.md は LLM が書き込み機能で直接生成。
 
 ---
 
@@ -38,10 +38,10 @@ flowchart TD
 | 起動形態 | target-slug の確定方法 |
 |---------|----------------------|
 | 委譲（`target-slug=` 受領） | 受領値をそのまま使用（解決はオーケストレータ済み） |
-| 単独起動 | `${CLAUDE_PLUGIN_ROOT}/references/data-locations.md` 4 章の解決フローに従う（既存一覧提示 → 選択 or 新規作成。非対話時は唯一の既存 slug 採用・複数はエラー中断） |
+| 単独起動 | `${PACKAGE_DIR}/references/data-locations.md` 4 章の解決フローに従う（既存一覧提示 → 選択 or 新規作成。非対話時は唯一の既存 slug 採用・複数はエラー中断） |
 
-- 配置先は基準ディレクトリ配下の `.claude/.local/plugins/deep-test/{target-slug}/`（基準ディレクトリ解決は data-locations.md 1 章）
-- テスト対象（`対象説明=` または位置引数）未指定時: 対話は AskUserQuestion で確認、非対話はエラー中断
+- 配置先は基準ディレクトリ配下の `.agent/.local/work/<ID>/workspace/deep-test/{target-slug}/`（基準ディレクトリ解決は data-locations.md 1 章）
+- テスト対象（`対象説明=` または位置引数）未指定時: 対話は対話で確認、非対話はエラー中断
 - `spec=` / `diff=` / `base=` を解釈し `meta.spec_provided` / `meta.diff_ref` / `meta.base_ref` へ反映（未指定は `false` / `null`）
 
 ## 3. source_availability の判定
@@ -62,10 +62,10 @@ flowchart TD
 以下を実施し、結果を `analysis.yaml` 各セクションと `target-analysis.md` に反映。フィールド定義・enum・ID 形式は yaml-schema-analysis.md が SSOT。
 
 ### 4.1 アーキ・技術スタック把握（`architecture`）
-Glob / Read でビルド定義（package.json / pom.xml / build.gradle / *.csproj / go.mod / pyproject.toml 等）・ディレクトリ構成を確認し、`languages` / `frameworks` / `layers`（name・responsibility）/ `build_run` を整理。
+Glob / 読み取り機能でビルド定義（package.json / pom.xml / build.gradle / *.csproj / go.mod / pyproject.toml 等）・ディレクトリ構成を確認し、`languages` / `frameworks` / `layers`（name・responsibility）/ `build_run` を整理。
 
 ### 4.2 依存グラフ・エントリポイント抽出（`entry_points` / `dependency_summary`）
-- Grep で import / 呼出関係、ルーティング定義（controllers / routes / pages / api）、CLI エントリ、メッセージ購読、スケジュールジョブ、UI 画面、公開関数を探索
+- 検索機能で import / 呼出関係、ルーティング定義（controllers / routes / pages / api）、CLI エントリ、メッセージ購読、スケジュールジョブ、UI 画面、公開関数を探索
 - 各 EP に `id`（`EP-{3桁}`）/ `kind`（`http-route` / `api` / `cli` / `message-consumer` / `scheduled-job` / `ui-page` / `public-function`）/ `signature` / `exposure`（`public` / `authenticated` / `internal`）/ `auth` / `source_ref`（`file:line`）を付与。`source_ref` は確認できた範囲のみ記載し、捏造しない
 - `dependency_summary` に `internal_module_count` / `key_edges`（`"moduleA -> moduleB"`）/ `external_dependencies`（`name` / `kind`=db|http|queue|fs|thirdparty / `usage`）を整理
 
@@ -82,10 +82,10 @@ Glob / Read でビルド定義（package.json / pom.xml / build.gradle / *.cspro
 - 複雑度（ツール有時）× churn の掛け合わせで高リスク Top N を `HS-{3桁}` として抽出し、`location` / `cyclomatic_complexity` / `churn` / `measured` / `rationale` を付与
 
 ### 4.4 既存テスト資産分析（`existing_tests_summary`）
-既存テスト（test / spec / __tests__ 等）を Glob / Read で確認し、`frameworks` / `test_file_count` / `covered_areas_estimated`（推定である旨を保つ）/ `gaps_suspected` を整理。
+既存テスト（test / spec / __tests__ 等）を Glob / 読み取り機能で確認し、`frameworks` / `test_file_count` / `covered_areas_estimated`（推定である旨を保つ）/ `gaps_suspected` を整理。
 
 ### 4.5 テスタビリティ評価（`testability_findings`）
-DI 欠如 / グローバル状態 / ハードコード依存 / 隠れ I/O / 非決定性 / 時刻結合を Grep で検出し、`TF-{3桁}` として `concern`（`di-missing` / `global-state` / `hardcoded-dependency` / `hidden-io` / `nondeterminism` / `time-coupling`）/ `location` / `impact` / `seam_suggestion`（任意）を付与。
+DI 欠如 / グローバル状態 / ハードコード依存 / 隠れ I/O / 非決定性 / 時刻結合を 検索機能で検出し、`TF-{3桁}` として `concern`（`di-missing` / `global-state` / `hardcoded-dependency` / `hidden-io` / `nondeterminism` / `time-coupling`）/ `location` / `impact` / `seam_suggestion`（任意）を付与。
 
 ### 4.6 対象種別判定（`meta.target_type`）
 検出したアーキ・EP から `web-app` / `api` / `batch` / `library` / `data-pipeline` / `cli` / `mixed` / `unknown` を判定（複合は `mixed`、判定不能は `unknown`）。
@@ -114,7 +114,7 @@ DI 欠如 / グローバル状態 / ハードコード依存 / 隠れ I/O / 非�
 `git diff --name-only <diff-ref>` 等の読み取りで `changed_files` を取得し、依存逆引きで `impacted_modules` / `impacted_entry_points`（EP-id 参照）/ `suggested_regression_scope`（**提案のみ**）を算出。`diff=` 未指定時は本セクションを出力しない。
 
 ### 4.12 仕様乖離検出（`spec_divergence`・`spec=` 指定時のみ）
-`spec=` を Read し（ディレクトリは Glob で列挙）、主要ルート / ルールを実装と粗く突合し、`spec_ref` / `code_ref` / `finding` / `confidence` を記録。`spec=` 未指定時は本セクションを出力せず、必要事項は `open_questions` へ回す。
+`spec=` を読み取って（ディレクトリはファイル列挙機能で列挙）、主要ルート / ルールを実装と粗く突合し、`spec_ref` / `code_ref` / `finding` / `confidence` を記録。`spec=` 未指定時は本セクションを出力せず、必要事項は `open_questions` へ回す。
 
 ## 5. 縮退動作（`partial` / `none`）
 
@@ -132,7 +132,7 @@ yaml-schema-analysis.md 16 章に従う。
 ## 6. analysis.yaml / target-analysis.md の生成
 
 ### 6.1 analysis.yaml（機械可読）
-`{target-slug}/analysis.yaml` を Write で生成する。yaml-schema-analysis.md 2 章の代表スキーマに完全準拠する。
+`{target-slug}/analysis.yaml` を書き込み機能で生成する。yaml-schema-analysis.md 2 章の代表スキーマに完全準拠する。
 
 1. `meta` を作成する（`schema_version: 1` / `target_slug` / `analyzed_at`〔`date` コマンドの ISO8601〕 / `analyzer: test-analyze` / `source_availability` / `target_type` / `base_ref` / `diff_ref` / `spec_provided`）
 2. 4〜5 章で得た各セクションを ID 形式（`EP-` / `HS-` / `TF-` / `RISK-`）・enum 値・必須フィールドを守って埋める
@@ -143,7 +143,7 @@ yaml-schema-analysis.md 16 章に従う。
 7. 生成後に analysis.yaml を自分で読み返し、全ての自由記述値が 6 の規則でクォート / ブロックスカラー化されているか自己確認する（YAML パーサが利用可能な環境なら安全のため parse 検証してもよいが、既定は記法規則の厳守と自己確認とする）
 
 ### 6.2 target-analysis.md（人間可読）
-`{target-slug}/target-analysis.md` を Write で生成する。以下を含める。
+`{target-slug}/target-analysis.md` を書き込み機能で生成する。以下を含める。
 
 | 章 | 内容 |
 |----|------|
@@ -162,14 +162,14 @@ yaml-schema-analysis.md 16 章に従う。
 
 ## 7. source-analyst 自己チェック
 
-エージェント選定・起動方式・プロンプト組み立て・共通注入事項は `${CLAUDE_PLUGIN_ROOT}/references/agents.md` および `${CLAUDE_SKILL_DIR}/references/agents.md` が SSOT（source-analyst は単独起動）。
+エージェント選定・起動方式・プロンプト組み立て・共通注入事項は `${PACKAGE_DIR}/references/agents.md` および `${SKILL_DIR}/references/agents.md` が SSOT（source-analyst は単独起動）。
 
 1. プロンプトを組み立てる（source-analyst エージェント定義のプロンプトテンプレートの `{{変数}}` を解決済みの値に差し替える）:
    - 対象の説明と target-slug・analysis.yaml / target-analysis.md の**解決済み絶対パス**
    - `target_type` / `source_availability`・要件 / 仕様への参照
-   - 参照 references 指示（`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md`）
+   - 参照 references 指示（`${PACKAGE_DIR}/references/yaml-schema-analysis.md`）
    - 共通注入事項ブロック（agents.md 4.3 章）を必ず含める
-2. Agent ツールで起動する（`subagent_type: "deep-test:source-analyst"`）
+2. 委譲機能で起動する（`subagent_type: "deep-test:source-analyst"`）
 3. 結果の反映:
 
 | 指摘の種類 | 対応 |

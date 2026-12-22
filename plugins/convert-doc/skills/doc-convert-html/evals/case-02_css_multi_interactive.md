@@ -1,15 +1,15 @@
-# Case 02: CSS が合算 2-3 ファイル → AskUserQuestion で選択
+# Case 02: CSS が合算 2-3 ファイル → 対話選択 で選択
 
 ## 入力
 
 - 入力 MD: 任意
-- `${CLAUDE_PLUGIN_ROOT}/assets/css/template.css`（プラグイン共通）
-- `${CLAUDE_SKILL_DIR}/assets/css/dark-theme.css`（スキル固有・プラグイン共通とは別名）
+- `$PLUGIN/assets/css/template.css`（プラグイン共通）
+- `$SKILL_DIR/assets/css/dark-theme.css`（スキル固有・プラグイン共通とは別名）
 - 合算: 2 ファイル
 
 ## 期待動作
 
-1. `AskUserQuestion` を以下の引数で呼び出す:
+1. 対話 UI または会話で次の選択肢を提示する。
    - `question`: `"適用するCSSを選択してください。"`
    - `header`: `"CSS"`
    - `multiSelect`: `false`
@@ -25,7 +25,7 @@
 ## 分岐の根拠
 
 `references/css-js-selection.md`「呼び出し方針」節:
-> CSS が 2 つ以上存在する場合は `AskUserQuestion` ツールで選択させる
+> CSS が 2 つ以上存在する場合は 対話 UI または会話で選択させる
 
 ## 関連ケース
 

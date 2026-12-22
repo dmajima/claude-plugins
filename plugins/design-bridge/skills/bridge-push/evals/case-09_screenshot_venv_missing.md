@@ -2,17 +2,19 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「Claude Design に反映して」 |
 | 引数 | なし |
 | フラグ | なし（対話モード） |
-| 既存状態 | `.claude/design-bridge.json` あり（design-system 型）。認可済み。`pending.tsv` に 2 行（`mocks/S001_login.html` と `specs/screens/S001_login.md`）。`.claude/.local/plugins/design-bridge/.venv` は存在するが `playwright` が未導入（`setup_venv.sh` が Chromium 導入段階まで到達していない）。このため `capture.py` が exit 2 を返す |
+| 既存状態 | `.agent/design-bridge.json` あり（design-system 型）。認可済み。`pending.tsv` に 2 行（`mocks/S001_login.html` と `specs/screens/S001_login.md`）。`.agent/.local/plugins/design-bridge/.venv` は存在するが `playwright` が未導入（`setup_venv.sh` が Chromium 導入段階まで到達していない）。このため `capture.py` が exit 2 を返す |
 
 ## 期待動作
 
 ### Phase 1: 導入確認と対象決定
-- `.claude/design-bridge.json` を読み、対象を `pending.tsv` の 2 件に決定する
+- `.agent/design-bridge.json` を読み、対象を `pending.tsv` の 2 件に決定する
 - 対象集合として記録する
 
 ### Phase 2: スクリーンショットの再生成で exit 2
@@ -31,7 +33,7 @@
 ### Phase 8: 報告
 - スクリーンショットを生成できなかったため反映を中断したことを明示する
 - `capture.py` の標準エラー出力をそのまま提示し、原因を伝える
-- venv の構築手順（`bridge-init` の venv 構築、または `${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/setup_venv.sh` の実行）を案内する
+- venv の構築手順（`bridge-init` の venv 構築、または `${PACKAGE_DIR}/references/scripts/setup/setup_venv.sh` の実行）を案内する
 - Chromium のみ未導入の場合は `"<venv>/Scripts/python.exe" -m playwright install chromium` で解消できることを添えてよい
 - 構築後に `bridge-push` を再実行すれば未反映の 2 件がそのまま対象になることを伝える
 
@@ -62,7 +64,7 @@ exit 2 の原因は複数あり、案内先が異なる。
 | 原因 | 案内 |
 |-----|------|
 | playwright・Chromium 未導入（本ケース） | venv 構築（`bridge-init` / `setup_venv.sh`） |
-| 封じ込め違反（`mocksDir` / `assetsDir` がプロジェクトルート外） | `.claude/design-bridge.json` の設定修正（case-12） |
+| 封じ込め違反（`mocksDir` / `assetsDir` がプロジェクトルート外） | `.agent/design-bridge.json` の設定修正（case-12） |
 | `--only` の空振り | 画面 ID の確認（誤記、またはモックの削除・改名） |
 
 中断が正しい振る舞いである理由は、スクリーンショットが無いまま手順 3 へ進むと、設計書が存在しない画像を参照したまま「反映済み」として扱われうるためである。procedures.md はこれを「安全策なので、無視して続行しない」と明示している。

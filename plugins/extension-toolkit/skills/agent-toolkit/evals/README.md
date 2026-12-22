@@ -14,6 +14,7 @@
 | case-06 | `--non-interactive` モード（質問なしで生成） | `--non-interactive` フラグ |
 | case-07 | 既存改修・専門性一致時の正常系 | 既存 + 専門領域一致 |
 | case-08 | 非対話 + チームサイズ不足の fail-closed | `--non-interactive` + メンバー 2 名 |
+| [case-09](case-09_standalone_toml.md) | Codex 向けの単体定義を作成 | 合成入力 |
 
 ## 実行確認方法
 

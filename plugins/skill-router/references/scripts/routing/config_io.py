@@ -33,6 +33,9 @@ from __future__ import annotations
 
 import json
 import os
+import stat
+import subprocess
+import tempfile
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +83,24 @@ def is_reparse_point(path: Path) -> bool:
         return True
 
 
+def _private_fd(path: Path, flags: int) -> int:
+    """Check the opened file before writing or truncating any bytes."""
+    drop_symlink(path)
+    if is_reparse_point(path):
+        raise OSError("Refusing a redirected router file")
+    flags |= getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0)
+    fd = os.open(path, flags | os.O_WRONLY | os.O_CREAT, 0o600)
+    try:
+        info = os.fstat(fd)
+        if (not stat.S_ISREG(info.st_mode) or info.st_nlink != 1
+                or is_reparse_point(path) or not os.path.samestat(info, path.lstat())):
+            raise OSError("Refusing a shared or redirected router file")
+        return fd
+    except BaseException:
+        os.close(fd)
+        raise
+
+
 def open_append(path: Path, encoding: str = "utf-8"):
     """Open ``path`` for appending inside ``<base>``, never following a link.
 
@@ -96,11 +117,7 @@ def open_append(path: Path, encoding: str = "utf-8"):
     umask for the window in between.  The mode is ignored for an existing file,
     so an operator who deliberately widened it is not overridden.
     """
-    drop_symlink(path)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND
-    # O_NOFOLLOW closes the race between drop_symlink and this open.
-    flags |= getattr(os, "O_NOFOLLOW", 0)
-    fd = os.open(path, flags, 0o600)
+    fd = _private_fd(path, os.O_APPEND)
     return os.fdopen(fd, "a", encoding=encoding)
 
 
@@ -108,7 +125,7 @@ def open_write(path: Path, binary: bool = False, encoding: str = "utf-8"):
     """Open ``path`` for truncating writes inside ``<base>``, never via a link.
 
     The counterpart of :func:`open_append`, and subject to the same rule:
-    **every write into ``<base>`` must go through one of the two.**  Truncation
+    snapshot replacement uses :func:`atomic_write`. Truncation
     is the more destructive of the pair - a link planted at the leaf lets a
     repository pick a file to empty and overwrite - and a write path added
     later is exactly how the guard gets missed.
@@ -116,14 +133,27 @@ def open_write(path: Path, binary: bool = False, encoding: str = "utf-8"):
     Created owner-only on POSIX via the ``mode`` argument of :func:`os.open`,
     which applies at creation time and therefore leaves no umask window.
     """
-    drop_symlink(path)
-    flags = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-    flags |= getattr(os, "O_NOFOLLOW", 0)
-    if binary:
-        flags |= getattr(os, "O_BINARY", 0)
-    fd = os.open(path, flags, 0o600)
+    fd = _private_fd(path, getattr(os, "O_BINARY", 0) if binary else 0)
+    try:
+        os.ftruncate(fd, 0)
+    except OSError:
+        os.close(fd)
+        raise
     return os.fdopen(fd, "wb" if binary else "w",
                      **({} if binary else {"encoding": encoding}))
+
+
+def atomic_write(path: Path, payload: bytes) -> None:
+    """Publish a complete private file. No two writers share a staging name."""
+    if is_reparse_point(path) or (path.exists() and path.stat().st_nlink != 1):
+        raise OSError("Refusing a shared or redirected file")
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix=".router-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "wb") as stream:
+            stream.write(payload)
+        os.replace(name, path)
+    finally:
+        Path(name).unlink(missing_ok=True)
 
 
 def sanitise_for_log(value: object, limit: int = 200) -> str:
@@ -170,6 +200,72 @@ def _has_symlink_component(path: Path) -> bool:
     return True
 
 
+def is_codex() -> bool:
+    # Chosen by the adapter, not inferred from an inherited environment.
+    return os.environ.get("SKILL_ROUTER_HOST") == "codex"
+
+
+def claude_home() -> Path:
+    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or (Path.home() / ".claude"))
+    if not home.is_absolute():
+        raise OSError("An absolute Claude home is required")
+    return home
+
+
+def codex_home() -> Path:
+    home = Path(os.environ.get("CODEX_HOME") or (Path.home() / ".codex"))
+    if not home.is_absolute():
+        raise OSError("An absolute Codex home is required")
+    return home
+
+
+def _profile_base() -> Path:
+    home = codex_home() if is_codex() else claude_home()
+    target = home / ".local" / "plugins" / "skill-router"
+    if any(is_reparse_point(p) for p in (target, *target.parents)):
+        raise OSError("Refusing a redirected router path")
+    return target
+
+
+def _plugin_data() -> Path | None:
+    value = os.environ.get("CLAUDE_PLUGIN_DATA", "").strip()
+    if not value:
+        return None
+    try:
+        candidate = Path(value).expanduser() if value == "~" or value.startswith("~/") else Path(value)
+        if candidate.is_absolute():
+            candidate.mkdir(parents=True, exist_ok=True)
+            if os.access(candidate, os.W_OK):
+                return candidate
+    except OSError:
+        pass
+    return None
+
+
+def require_private_storage(base: Path) -> None:
+    """Refuse writes to tracked, non-ignored or redirected project storage."""
+    if any(is_reparse_point(part) for part in (base, *base.parents)):
+        raise OSError("Refusing redirected router storage")
+    root = next((p for p in (base, *base.parents) if (p / ".git").exists()), None)
+    if root is None:
+        return
+    if root == base:
+        raise OSError("Refusing a repository root as router storage")
+    scope = base.relative_to(root).as_posix() + "/"
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    for args in (("ls-files", "-z", "--", scope),
+                 ("check-ignore", "--no-index", "-q", "--", scope)):
+        try:
+            result = subprocess.run(["git", "-c", "core.fsmonitor=false", *args],
+                                    cwd=root, env=env, stdin=subprocess.DEVNULL,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                    timeout=3, check=False)
+        except subprocess.SubprocessError as exc:
+            raise OSError("Cannot verify router storage") from exc
+        if result.returncode or result.stdout:
+            raise OSError("Router storage must be ignored and untracked")
+
+
 def resolve_base_dir() -> Path:
     """Directory holding the index, config, session history and logs.
 
@@ -179,17 +275,11 @@ def resolve_base_dir() -> Path:
     The repository tier is skipped when it contains a symlink component, so a
     clone cannot redirect the plugin's writes outside its own tree.
     """
-    plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA", "").strip()
-    if plugin_data:
-        # resolve_venv_base / resolve_base.sh と同じ正規化。
-        # 揃えないと "~/x" のような値で 3 実装が別のディレクトリを指す。
-        candidate = Path(plugin_data).expanduser()
-        try:
-            candidate.mkdir(parents=True, exist_ok=True)
-            if os.access(candidate, os.W_OK):
-                return candidate
-        except OSError:
-            pass
+    if is_codex():
+        return _profile_base()
+    plugin_data = _plugin_data()
+    if plugin_data is not None:
+        return plugin_data
 
     project = _project_root(Path(os.environ.get("CLAUDE_PROJECT_DIR", os.getcwd())))
     if project is not None:
@@ -197,7 +287,7 @@ def resolve_base_dir() -> Path:
         if not _has_symlink_component(candidate):
             return candidate
 
-    return Path(os.path.expanduser("~")) / ".claude" / ".local" / "plugins" / "skill-router"
+    return _profile_base()
 
 
 def resolve_venv_base() -> Path:
@@ -212,17 +302,9 @@ def resolve_venv_base() -> Path:
     pair: the difference between them *is* the security boundary, and a change
     to one that is not mirrored in the other erases it.
     """
-    plugin_data = os.environ.get("CLAUDE_PLUGIN_DATA", "").strip()
-    if plugin_data:
-        candidate = Path(plugin_data).expanduser()
-        try:
-            candidate.mkdir(parents=True, exist_ok=True)
-            if os.access(candidate, os.W_OK):
-                return candidate
-        except OSError:
-            pass
-    return (Path(os.path.expanduser("~")) / ".claude" / ".local"
-            / "plugins" / "skill-router")
+    if is_codex():
+        return _profile_base()
+    return _plugin_data() or _profile_base()
 
 
 def embedding_section(venv_base: Path | None = None) -> dict[str, Any]:
@@ -242,6 +324,11 @@ def embedding_section(venv_base: Path | None = None) -> dict[str, Any]:
     return section if isinstance(section, dict) else {}
 
 
+def embedding_opted_in(section: dict) -> bool:
+    """Only JSON true authorizes installation and model use."""
+    return isinstance(section, dict) and section.get("enabled") is True
+
+
 def embedding_enabled(venv_base: Path | None = None) -> bool:
     """Return True iff the user opted into embedding routing.
 
@@ -252,7 +339,7 @@ def embedding_enabled(venv_base: Path | None = None) -> bool:
     ``<venv-base>/config.json`` only.  Any read error means "disabled" -
     failing towards *not* installing is the safe direction.
     """
-    return bool(embedding_section(venv_base).get("enabled", False))
+    return embedding_opted_in(embedding_section(venv_base))
 
 
 def load_raw_config(base: Path) -> dict[str, Any]:
@@ -273,7 +360,7 @@ def load_raw_config(base: Path) -> dict[str, Any]:
             return {}
         with path.open("r", encoding="utf-8") as fh:
             data = json.load(fh)
-    except (OSError, json.JSONDecodeError, RecursionError):
+    except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
         # 深くネストした JSON は json のパーサが再帰で処理するため
         # RecursionError（RuntimeError 派生であって OSError ではない）になる。
         # サイズ上限では防げない（2000 段で約 10 KB）。

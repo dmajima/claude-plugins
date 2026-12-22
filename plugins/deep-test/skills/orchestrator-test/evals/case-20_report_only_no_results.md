@@ -11,7 +11,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」（部分: report-only = Phase 0→7〔実績 YAML から報告書を再生成。run なし〕）、`${CLAUDE_SKILL_DIR}/references/flow.md` 1 章の状態遷移図（`Phase0 --> Phase7: report-only`）・6 章 Phase 7（`validate` → `Skill: test-report`）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema.md` 3.1（validate サブコマンド）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 9 章（報告対象 run: 最新 run。対象実績がない場合の前提不成立）。
+SKILL.md「実行モード判定」（部分: report-only = Phase 0→7〔実績 YAML から報告書を再生成。run なし〕）、`${SKILL_DIR}/references/flow.md` 1 章の状態遷移図（`Phase0 --> Phase7: report-only`）・6 章 Phase 7（`validate` → `Skill: test-report`）、`${PACKAGE_DIR}/references/yaml-schema.md` 3.1（validate サブコマンド）、`${PACKAGE_DIR}/references/execution-policy.md` 9 章（報告対象 run: 最新 run。対象実績がない場合の前提不成立）。
 
 ## 期待動作
 

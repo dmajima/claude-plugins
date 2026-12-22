@@ -1,7 +1,6 @@
 ---
 name: md-renderer
-description: |
-  minutes-composer が生成した構造化議事録データ（JSON）を Markdown ファイルに変換するスキル。
+description: "確認済みの構造化議事録 JSON から見出しと項目を整理し、作業先に Markdown ファイルを出力する。「議事録をMarkdownで出力」「議事録をMDに変換」「テキスト版議事録を作って」で使う。Use when rendering meeting minutes as Markdown. SKIP when creating Word documents (docx-renderer)."
 trigger:
   - '議事録の md / Markdown 出力を依頼された場合'
   - 'minutes-composer の出力後に Markdown で出して 等の依頼'
@@ -10,6 +9,10 @@ trigger:
 # Md Renderer
 
 構造化議事録データ（JSON）を Markdown ファイルに変換するスキル。
+
+## 作業と再開
+
+[共通手順](../../references/work.md)で対象と Git 境界を確認する。指定された `.agent/.local/work/` の同じタスクと `progress.md` を使い、実行許可は引き継がない。
 
 ## 責務
 
@@ -38,7 +41,7 @@ trigger:
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
-| workspace/minutes.json が存在 | 非対話 | 自動で Markdown 生成 |
+| workspace/minutes.json が存在 | 非対話 | 外部入力または独立査読を依頼された場合は、個別起動でも[独立査読後の出力条件](../../references/work.md#独立査読後の出力条件)を確認する。ローカル入力では下記の共通経路を使う |
 | minutes.json 不在 | 対話 | minutes-composer の実行を提案 |
 
 ## 概要
@@ -49,8 +52,10 @@ Python スクリプトで議事録 Markdown ファイルを生成する。
 
 ## 実行フロー
 
-1. `minutes.json` をセッション作業領域の `workspace/` から読み込む
-2. Python スクリプト `${CLAUDE_SKILL_DIR}/scripts/output/generate_md.py` を実行する
+ローカルの VTT・SRT・TXT から Markdown を作成・再開する場合は[共通の突合手順](../../references/local-minutes.md)に従う。以下の個別処理は共通経路の代替には使わない。
+
+1. `minutes.json` をセッション作業領域の `workspace/` から読み込み、外部入力では同じ作業の取得記録・4ファイルと独立査読の結果を照合する
+2. [環境構築](references/setup.md)に従い、外部取得後の生成・再開では `PY` を `workspace/meeting-minutes/workspace/.venv` の Python に設定し、`references/scripts/output/generate_md.py` を実行する
 3. 生成された `minutes.md` をセッション直下に配置する
 
 ## 入力
@@ -68,8 +73,8 @@ Python スクリプトで議事録 Markdown ファイルを生成する。
 ## Python スクリプト
 
 ```bash
-"$SESSION_DIR/workspace/.venv/Scripts/python" \
-  "$CLAUDE_SKILL_DIR/scripts/output/generate_md.py" \
+"$PY" \
+  "$SKILL_DIR/references/scripts/output/generate_md.py" \
   --input "$SESSION_DIR/workspace/minutes.json" \
   --output "$SESSION_DIR/minutes.md"
 ```
@@ -77,6 +82,7 @@ Python スクリプトで議事録 Markdown ファイルを生成する。
 
 | 用途 | ファイル |
 |-----|---------|
+| 環境構築 | [`references/setup.md`](references/setup.md) |
 | 生成手順 | [`references/procedures.md`](references/procedures.md) |
-| Markdown テンプレート（参考） | `${CLAUDE_PLUGIN_ROOT}/skills/minutes-composer/references/template/minutes-template.md` |
-| JSON スキーマ | `${CLAUDE_PLUGIN_ROOT}/skills/minutes-composer/references/schema/minutes-schema.md` |
+| Markdown テンプレート（参考） | `../minutes-composer/references/template/minutes-template.md` |
+| JSON スキーマ | `../minutes-composer/references/schema/minutes-schema.md` |

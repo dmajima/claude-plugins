@@ -1,7 +1,7 @@
 """SessionStart-side skill vectorisation for skill-router v0.4+.
 
 For each skill in the index, build a single representative document
-from ``description`` / ``use_when`` / ``skip_when`` / ``trigger_phrases``
+from positive ``description`` / ``use_when`` / ``trigger_phrases``
 / ``evals.prompt`` and embed it with :mod:`embedding_client`.  The
 resulting vectors are persisted as a NumPy ``.npz`` cache so the next
 SessionStart only recomputes entries whose source text changed.
@@ -43,6 +43,7 @@ if str(_HERE) not in sys.path:
 
 import config_io  # noqa: E402
 import embedding_client  # noqa: E402
+import text_tokens  # noqa: E402
 
 try:  # pragma: no cover - optional dependency
     import numpy as _np  # type: ignore
@@ -72,15 +73,12 @@ def compute_skill_text(skill: dict[str, Any]) -> str:
     name = skill.get("skill_name") or skill.get("qualified_name", "")
     if name:
         parts.append(f"Skill: {name}")
-    desc = skill.get("description", "")
+    desc, _ = text_tokens.split_description(skill.get("description") or "")
     if desc:
         parts.append(desc)
     use_when = skill.get("use_when", "")
     if use_when:
         parts.append(f"Use when: {use_when}")
-    skip_when = skill.get("skip_when", "")
-    if skip_when:
-        parts.append(f"Skip when: {skip_when}")
     triggers = skill.get("trigger_phrases", []) or []
     if triggers:
         parts.append("Triggers: " + " / ".join(str(t) for t in triggers if t))

@@ -5,7 +5,7 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "マーケットプレイス README を最新化" |
-| 引数 | `--sync-readme` |
+| 引数 | `--host claude --sync-readme` |
 | フラグ | `--sync-readme` |
 | 既存状態 | `marketplace.json` あり、各プラグインの `plugin.json` 存在、README は手動更新が古いまま |
 
@@ -24,14 +24,14 @@ for entry in mp["plugins"]:
     versions[entry["name"]] = pj["version"]
 ```
 
-### Phase 3: テーブル再生成
+### Phase 3: 既存表の版同期
 
-[`../references/readme-sync.md`](../references/readme-sync.md) のロジックに従い、`README.md` の「## プラグイン一覧」直下のテーブルを完全再生成。
+[`../references/readme-sync.md`](../references/readme-sync.md) のロジックに従い、`README.md` の既存表で掲載済みの行を特定し、版だけを同期する。共通表では備考と両ホストのコマンドを維持する。
 
 | 列 | 値 |
 |---|----|
 | プラグイン名 | `marketplace.json` の各エントリ |
-| 説明 | `marketplace.json` の `description` |
+| 説明 | 既存の記載を保持 |
 | バージョン | 各 `plugin.json` の `version`（最新化） |
 | インストール | 固定形式 |
 
@@ -50,7 +50,7 @@ README に必須セクションが欠落している場合、テンプレート�
 
 | 項目 | 動作 |
 |-----|------|
-| テーブル行数 = `plugins[]` 件数 | 必須 |
+| Claude Code の導入コマンドがある行数とカタログの件数が一致 | 必須 |
 | バージョン列が `plugin.json` と一致 | 必須 |
 | 必須セクション存在 | 必須 |
 
@@ -60,7 +60,7 @@ README に必須セクションが欠落している場合、テンプレート�
 マーケットプレイス README を同期しました。
 
 更新内容:
-- プラグイン一覧テーブル: {N} 行を再生成
+- プラグイン一覧の {N} 行を同期
 - バージョン列: {変更プラグイン一覧}
 - 補完したセクション: {あれば一覧}
 

@@ -7,12 +7,16 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `<差分スコープ> <プロジェクト規約サマリ> mode=standard` |
-| 起動形態 | 委譲（code-review オーケストレーターから Skill ツール経由） |
+| 起動形態 | 委譲（code-review オーケストレーターから ホストのスキル呼び出し機能経由） |
 | 前提 | 差分内に `Bearer <トークン>` / `ghp_...` / `AKIA...` 等の認証情報パターンを含むコードが存在する |
+
+## 期待出力
+
+秘密値を伏せたファイル位置と対処案。
 
 ## 分岐の根拠
 
-`${CLAUDE_PLUGIN_ROOT}/references/universal-rules.md` U12（認証情報の取り扱い）の「レビュー対象コードに認証情報パターンが含まれている場合は伏字化する」「認証情報の 値そのもの をユーザー出力・PR コメント・ログに含めない」、references/checklist.md セクション C C-Auto-4（Bearer / gh[ps]_ / AKIA パターンが中間レポートに含まれていないかの検査）およびセクション D の「U12 | 認証情報パターンを伏字化（comment-sanitization.md セクション3-4 参照）」、`${CLAUDE_PLUGIN_ROOT}/references/comment-sanitization.md` セクション 3（必須対策）〜セクション 4（具体的なサニタイズ実装）。
+`${PACKAGE_DIR}/references/universal-rules.md` U12（認証情報の取り扱い）の「レビュー対象コードに認証情報パターンが含まれている場合は伏字化する」「認証情報の 値そのもの をユーザー出力・PR コメント・ログに含めない」、references/checklist.md セクション C C-Auto-4（Bearer / gh[ps]_ / AKIA パターンが中間レポートに含まれていないかの検査）およびセクション D の「U12 | 認証情報パターンを伏字化（comment-sanitization.md セクション3-4 参照）」、`${PACKAGE_DIR}/references/comment-sanitization.md` セクション 3（必須対策）〜セクション 4（具体的なサニタイズ実装）。
 
 ## 期待動作
 

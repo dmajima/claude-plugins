@@ -7,12 +7,12 @@ scope の一部ケースに対応するテストが失敗するケース。fail 
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-api / run_id=R20260717-153000 / 対象ケース TC-UNIT-001（成功する）・TC-UNIT-002（アサーション不一致で失敗する）/ 対象プロジェクト情報 |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由） |
 | 前提 | pytest 基盤あり。TC-UNIT-002 に対応するテストがアサーション不一致で FAILED になる状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 4・「検証（チェックリスト）」、references/unit-execution.md 4 章（出力解析）・6 章（defect の組み立て）、`${CLAUDE_PLUGIN_ROOT}/references/evidence-policy.md` 1 章（fail 時の必須 3 点セット）、`${CLAUDE_PLUGIN_ROOT}/references/severity-policy.md`（判定フロー）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 4 章（defect / extras.stack_trace）。
+SKILL.md「実行フロー」手順 4・「検証（チェックリスト）」、references/unit-execution.md 4 章（出力解析）・6 章（defect の組み立て）、`${PACKAGE_DIR}/references/evidence-policy.md` 1 章（fail 時の必須 3 点セット）、`${PACKAGE_DIR}/references/severity-policy.md`（判定フロー）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 4 章（defect / extras.stack_trace）。
 
 ## 期待動作
 

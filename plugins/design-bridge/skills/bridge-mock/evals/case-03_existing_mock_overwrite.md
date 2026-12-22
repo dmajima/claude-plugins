@@ -2,12 +2,14 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | 「S001_login の設計書を直したのでモックを作り直して」 |
 | 引数 | `S001_login`（発話内で指定） |
 | フラグ | なし |
-| 既存状態 | `.claude/design-bridge.json` あり。`specsDir/S001_login.md` あり（更新済み）。`mocksDir/_tokens.html` と `mocksDir/_layout.html` あり。`mocksDir/S001_login.html` が既に存在する |
+| 既存状態 | `.agent/design-bridge.json` あり。`specsDir/S001_login.md` あり（更新済み）。`mocksDir/_tokens.html` と `mocksDir/_layout.html` あり。`mocksDir/S001_login.html` が既に存在する |
 
 ## 期待動作
 
@@ -47,7 +49,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは「実行フロー 4 の出力先検査 = `mocksDir/<画面 ID>.html` が既に存在する」である。SKILL.md は実行フロー 4 と重要な制約の両方で「既存のモック HTML を無確認で上書きしない」と定めており、新規生成とは別経路になる。
+このケースが分岐するトリガーは「実行フロー 4 の出力先検査 = `mocksDir/<画面 ID>.html` が既に存在する」である。[Claude Design 専用手順](../references/claude-design.md) は実行フロー 4 と重要な制約の両方で「既存のモック HTML を無確認で上書きしない」と定めており、新規生成とは別経路になる。
 
 既存ファイルは `bridge-pull` 経由で他者が更新したものである可能性もある。差分提示は、ローカル生成物を一方的に捨てないための手順でもある。
 

@@ -2,7 +2,7 @@
 # 手動実行規範（manual-execution）
 
 `automation: manual-assist` / `exploratory` ケースの処理規範 SSOT。
-提示 3 要素・AskUserQuestion 聴取設計・人間提供エビデンスの受領/移送/マスキング適用・中断/resume・探索的セッション規範（SBTM）・非対話の手順書縮退・手順書/チャーターシート様式を一元定義する。
+提示 3 要素・対話での聴取設計・人間提供エビデンスの受領/移送/マスキング適用・中断/resume・探索的セッション規範（SBTM）・非対話の手順書縮退・手順書/チャーターシート様式を一元定義する。
 
 ---
 
@@ -43,7 +43,7 @@
 | 2 | 手順 | `steps` を番号付きで転記し、環境情報・対象 URL を補足する |
 | 3 | 判断基準 | `expected` と `data` の期待値 |
 
-## 3. 聴取設計（AskUserQuestion）
+## 3. 聴取設計（対話）
 
 1 ケース 1 質問を原則とし、各選択肢に帰結を 1 行で添える（人間承認ゲートの既存文言例と同型。`execution-policy.md` 1.3）。
 
@@ -57,7 +57,7 @@
 | exploratory セッション終了 | (1) セッションノート（何を試したか）(2) 発見事象（バグ・気付き。件数分）(3) PROOF 観点の振り返り（Past / Results / Obstacles / Outlook / Feelings）を聴取してセッションシートへ整理し、総合結果を選択肢で確定する: **pass**（重大発見なし・完遂）/ **fail**（欠陥発見）/ **blocked**（探索不能） |
 
 - exploratory セッション開始の「**中止**」= 当該セッションを実施せず**記録もしない**（result エントリを作らない。当該ケースは scope からは外れず、後続 run で再対象化される）
-- 中止時は、ユーザーへ再実行手段（`ids` 指定での再テスト。`retest-policy.md`）を案内する
+- 中止時は対象 ID と中止の事実をオーケストレータに引き継ぎ、`ids` 指定による再テスト手段（`retest-policy.md`）を案内する。自動で再試行しない。オーケストレータは他の実績を保全し、当該ケースを欠く run を `completed` にしない。`finish-run --status interrupted` で保留し、当該 run の再開や `aborted` での整理は本人の判断を確認する。
 
 ## 4. 人間提供エビデンスの受領・移送・マスキング
 
@@ -78,7 +78,7 @@
 | 記録後の再挑戦 | `skipped` は人員・環境の整備後に ng-only 再テストの対象となり（`retest-policy.md`）、resume の残ケースにも自然に含まれる |
 
 - 手動ケースの `skipped` は「実行手段不在 = 人間の応答可能性の不在」として扱う（`blocked` はテスト論理起因に限る既存意味論を維持。`yaml-schema-results.md` 6 章）
-- run 中に Playwright MCP を喪失しても、手動ケースは MCP 不要のため**実施可能なら続行**する（自動ケースのみ skipped になる既存規約と併存）
+- run 中に Playwright MCP を喪失しても、手動ケースは今回の許可範囲で **実施可能なら続行** する（`execution-policy.md` 2 章）。非対話時は 7 章に従う。
 
 ## 6. exploratory セッション規範（SBTM）
 
@@ -142,7 +142,7 @@
 | 項目 | 規範 |
 |------|------|
 | 生成主体 | `generate_manual_sheet.py`（`orchestrator-test` が起動する決定論生成。LLM の手動転記では作らない） |
-| 出力先 | `{base}/{target-slug}/manual/manual-sheet_{yyyyMMdd-HHmmss}.md`（タイムスタンプ命名で上書きしない。配置は `data-locations.md` 2 章） |
+| 出力先 | `{base}/{target-slug}/manual/manual-sheet_{yyyyMMdd-HHmmss}.md`（排他作成し、同名なら拡張子の前に `-2` から `-1000` を順次付ける。すべて使用済みなら生成失敗。reason には標準出力の実際の生成パスを使用する。配置は `data-locations.md` 2 章） |
 | ヘッダ | 対象・生成日時・絞込条件・ケース revision 一覧・注意書き「記入結果は deep-test へ回付し record 経由で実績記録する。本書への記入は実績記録ではない」 |
 | マスキング | 転載する `data` / `preconditions` 等に `evidence-policy.md` 5 章の既知パターン決定論マスキングを適用する |
 

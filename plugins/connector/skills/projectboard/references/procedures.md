@@ -9,9 +9,9 @@ API 仕様の詳細は [api-spec.md](api-spec.md)（読み取り）/ [api-write.
 
 | 規約 | 内容 |
 |---|---|
-| WORK_DIR | 第 1 引数でセッション作業領域（`.claude/.local/work/{session}/workspace`）を受け取る。出力は全て `$WORK_DIR` 配下 |
-| Cookie | `$WORK_DIR/cookies.txt` をスクリプト間で共有。相対パス `cookies.txt` 禁止 |
-| 認証値 | `PB_TENANT` / `PB_EMAIL` / `PB_PASSWORD` 環境変数で受け渡す。スクリプト内で credentials.json を直接読まない（値の取得は Claude エージェント層が [credentials-precheck.md](../../../references/credentials-precheck.md) セクション 1 の解決順序＝credentials-manager（導入時）→ credentials.json 直接照合 → 対話取得フォールバックで行う）。パスワードはコマンドライン引数に乗せない |
+| 作業先 | [環境構築手順](setup.md) で取得回を作成する。ログイン、取得、送信スクリプトの第 1 引数には専用の `$PB_DIR` を指定する。共有の `$WORK_DIR` は venv と取得回の管理に使う |
+| Cookie | `$PB_DIR/cookies.txt` を同じ取得回でのみ共有。相対パス `cookies.txt` 禁止 |
+| 認証値 | [認証の事前確認](../../../references/credentials-precheck.md) に従い、本人の非公開端末で `PB_TENANT` / `PB_EMAIL` / `PB_PASSWORD` を必要な処理だけに設定する。スクリプトから保管先を自動探索せず、引数、ログ、チャットに値を残さない。 |
 | 機密マスク | ログ / 標準出力に Cookie 値・パスワード・トークンを出さない |
 | Python | venv の python を明示指定。先頭で `sys.stdout.reconfigure(encoding='utf-8')`。`open()` は `encoding='utf-8'` 明示 |
 
@@ -28,45 +28,45 @@ URL 入力時の urlKey → UUID 変換:
 
 ```bash
 PY="$WORK_DIR/.venv/Scripts/python.exe"   # Unix は .venv/bin/python
-UUID=$("$PY" "${CLAUDE_SKILL_DIR}/references/scripts/resolve/urlkey.py" "$URLKEY")
+UUID=$("$PY" "${SKILL_DIR}/references/scripts/resolve/urlkey.py" "$URLKEY")
 ```
 
 ### 1.2 認証情報の取得とログイン
 
-1. Claude エージェント層が [credentials-precheck.md](../../../references/credentials-precheck.md)
-   セクション 1 の解決順序で認証値（username=メール / value=パスワード）を取得する
-   （credentials-manager（導入時）→ credentials.json の `hue-projectboard` エントリ → 対話取得フォールバック）
-2. tenant のホスト `{tenant}.pm.apps.worksap.com` の許可を確認する — credentials.json 利用時は
-   同エントリの `domains` 合致（ワイルドカード `pm.apps.worksap.com` 含む）、対話取得時は
-   ユーザー本人が明示指定したテナントであること（合致・確認できないテナントへはアクセスしない）
+1. 利用中のホストで [認証の事前確認](../../../references/credentials-precheck.md) を行う。本人の非公開端末で必要な処理にだけ環境変数を注入し、引数や会話に値を載せない。
+2. テナント `{tenant}.pm.apps.worksap.com` と `PB_TENANT` が本人の明示した対象に一致することを確認する。照合できない場合は停止する。
 3. ログイン実行:
 
 ```bash
-PB_TENANT="$TENANT" PB_EMAIL="$EMAIL" PB_PASSWORD="$PASSWORD" \
-  bash "${CLAUDE_SKILL_DIR}/references/scripts/auth/login.sh" "$WORK_DIR"
+bash "${SKILL_DIR}/references/scripts/auth/login.sh" "$PB_DIR"
 ```
 
-以降の fetch / write スクリプトにも同じ環境変数を渡す（401 時の自動再ログインに使用）。
+以降も `PB_TENANT` は必要。`PB_EMAIL` と `PB_PASSWORD` は、本人が 401 時の再ログインを許可した読み取り GET に限り引き継げる。書き込みには渡さない。
 
 ## 2. 読み取り: シート特定とタスク取得
 
+1. シート一覧を `$PB_DIR/pb_sheets.json` に取得する。
+
 ```bash
-ENV=(env PB_TENANT="$TENANT" PB_EMAIL="$EMAIL" PB_PASSWORD="$PASSWORD")
+bash "${SKILL_DIR}/references/scripts/fetch/list_sheets.sh" "$PB_DIR" "$UUID"
+```
 
-# [1] シート一覧 → $WORK_DIR/pb_sheets.json
-"${ENV[@]}" bash "${CLAUDE_SKILL_DIR}/references/scripts/fetch/list_sheets.sh" "$WORK_DIR" "$UUID"
+2. 一覧から `pageType=ISSUE` の候補を抽出する。
 
-# [2] シート特定（Claude エージェント層が実施）
-#   - pageType=ISSUE で絞り込み
-#   - sheetCode があれば sheet_detail.sh の optionalData.code と突合して一意特定
-#   - 一意に特定できなければ AskUserQuestion で候補（title）を提示して選択してもらう
-jq -r '.[] | select(.pageType == "ISSUE") | "\(.title)\t\(.id)\t\(.sourceId)"' "$WORK_DIR/pb_sheets.json"
+```bash
+jq -r '.[] | select(.pageType == "ISSUE") | "\(.title)\t\(.id)\t\(.sourceId)"' "$PB_DIR/pb_sheets.json"
+```
 
-# [3] (任意) 列定義・statusSet → $WORK_DIR/pb_pagedetail.json
-"${ENV[@]}" bash "${CLAUDE_SKILL_DIR}/references/scripts/fetch/sheet_detail.sh" "$WORK_DIR" "$UUID" "$PAGE_ID"
+3. sheetCode の照合や列定義・statusSet が必要な場合だけ候補の詳細を取得し、`optionalData.code` と照合する。
 
-# [4] タスクツリー → $WORK_DIR/pb_wbsnodes.json（wbsId は sourceId — 落とし穴 #3）
-"${ENV[@]}" bash "${CLAUDE_SKILL_DIR}/references/scripts/fetch/get_tasks.sh" "$WORK_DIR" "$SOURCE_ID"
+```bash
+bash "${SKILL_DIR}/references/scripts/fetch/sheet_detail.sh" "$PB_DIR" "$UUID" "$PAGE_ID"
+```
+
+4. 一意に決まらない場合は選択 UI または会話で候補の title を提示し、回答を待つ。選択したシートの sourceId を wbsId としてタスクツリーを取得する。
+
+```bash
+bash "${SKILL_DIR}/references/scripts/fetch/get_tasks.sh" "$PB_DIR" "$SOURCE_ID"
 ```
 
 ### 2.1 特定タスクの読み取り
@@ -76,7 +76,7 @@ jq -r '.[] | select(.pageType == "ISSUE") | "\(.title)\t\(.id)\t\(.sourceId)"' "
 ```bash
 jq -r --arg key "SAMPLE-67" \
   '.displayRoot | recurse(.children[]?) | .data | select(.taskId == $key)' \
-  "$WORK_DIR/pb_wbsnodes.json"
+  "$PB_DIR/pb_wbsnodes.json"
 ```
 
 ノード id が必要な場合（書き込みの対象指定）は data と同階層の id を拾う:
@@ -84,28 +84,28 @@ jq -r --arg key "SAMPLE-67" \
 ```bash
 jq -r --arg key "SAMPLE-67" \
   '.displayRoot | recurse(.children[]?) | select(.data.taskId == $key) | {id, data}' \
-  "$WORK_DIR/pb_wbsnodes.json"
+  "$PB_DIR/pb_wbsnodes.json"
 ```
 
 ### 2.2 タスク一覧の CSV 化
 
 ```bash
 # 標準 10 列
-"$PY" "${CLAUDE_SKILL_DIR}/references/scripts/format/tasks_to_csv.py" \
-  "$WORK_DIR/pb_wbsnodes.json" "$WORK_DIR/pb_tasks.csv"
+"$PY" "${SKILL_DIR}/references/scripts/format/tasks_to_csv.py" \
+  "$PB_DIR/pb_wbsnodes.json" "$PB_DIR/pb_tasks.csv"
 
 # 全列（シートの列定義から動的生成 — ADR-8。pb_pagedetail.json が必要）
-"$PY" "${CLAUDE_SKILL_DIR}/references/scripts/format/tasks_to_csv.py" \
-  "$WORK_DIR/pb_wbsnodes.json" "$WORK_DIR/pb_tasks.csv" \
-  --mode all --page-detail "$WORK_DIR/pb_pagedetail.json"
+"$PY" "${SKILL_DIR}/references/scripts/format/tasks_to_csv.py" \
+  "$PB_DIR/pb_wbsnodes.json" "$PB_DIR/pb_tasks.csv" \
+  --mode all --page-detail "$PB_DIR/pb_pagedetail.json"
 ```
 
 ## 3. シート全体の構造解析（クリティカルパス含む）
 
 ```bash
-"$PY" "${CLAUDE_SKILL_DIR}/references/scripts/format/analyze_schedule.py" \
-  "$WORK_DIR/pb_wbsnodes.json" \
-  --out-json "$WORK_DIR/pb_analysis.json" > "$WORK_DIR/pb_analysis.md"
+"$PY" "${SKILL_DIR}/references/scripts/format/analyze_schedule.py" \
+  "$PB_DIR/pb_wbsnodes.json" \
+  --out-json "$PB_DIR/pb_analysis.json" > "$PB_DIR/pb_analysis.md"
 ```
 
 出力内容: サマリ（type/status 内訳・期間・依存件数・総工期）/ WBS ツリー / 依存関係一覧 /
@@ -118,7 +118,7 @@ jq -r --arg key "SAMPLE-67" \
 
 ## 4. 書き込み: タスクの追加・更新
 
-> 書き込みは必ず SKILL.md の書き込みゲート（変更内容の提示 + AskUserQuestion 承認）を通過してから実行する。
+> 書き込みは必ず SKILL.md の書き込みゲート（変更内容の提示 + ユーザー承認）を通過してから実行する。
 > ボディ仕様の詳細は [api-write.md](api-write.md) を参照（2026-06-12 実機検証で確定済み）。
 
 ### 4.1 共通: WebSocket 接続経由で書き込む
@@ -128,32 +128,25 @@ jq -r --arg key "SAMPLE-67" \
 ボディの `connectionId` / `operationId` は `"__INJECT__"` プレースホルダにし、post_node_api.sh が
 `PB_CONNECTION_ID` から注入・生成する（operationId = connectionId + epochms）。
 
+対象シートを `get_tasks.sh` で再取得し、対象ノード、親、既存値を照合する。`umask 077` を設定し、4.2、4.3 または [型変換](api-write.md) の手順でローカル JSON を作る。承認された宛先と内容に一致することを確かめた後に一度だけ次を実行する。
+
 ```bash
-ENV=(env PB_TENANT="$TENANT" PB_EMAIL="$EMAIL" PB_PASSWORD="$PASSWORD")
-write_node() {  # write_node <body.json>
-  "${ENV[@]}" "$PY" "${CLAUDE_SKILL_DIR}/references/scripts/write/stomp_session.py" \
-    "$WORK_DIR" "$TENANT" "$UUID" "$SOURCE_ID" \
-    -- bash "${CLAUDE_SKILL_DIR}/references/scripts/write/post_node_api.sh" "$WORK_DIR" updateNodeContent "$1"
-}
-# 対象シートの最新状態を取得（対象ノード id・親 id・既存値の確認）
-"${ENV[@]}" bash "${CLAUDE_SKILL_DIR}/references/scripts/fetch/get_tasks.sh" "$WORK_DIR" "$SOURCE_ID"
+unset PB_EMAIL PB_PASSWORD
+"$PY" "$SKILL_DIR/references/scripts/write/stomp_session.py" \
+  "$PB_DIR" "$PB_TENANT" "$UUID" "$SOURCE_ID" \
+  -- bash "$SKILL_DIR/references/scripts/write/post_node_api.sh" \
+  "$PB_DIR" updateNodeContent "$PB_DIR/pb_body.json"
 ```
 
 ### 4.2 タスク追加（updateNodeContent の addNodes 経由）
 
+`NODE_ID` は新規の UUID v4 を使用する。先頭に追加するときは `PRE_SIBLING_ID` を空、`PRE_SIBLING_INDEX` を 0 にする。それ以外は再取得した親の `children` で直前の兄弟の ID と 0 始まりの位置を確認し、両方を指定する。ID に `0` は使えない。次は [追加用ボディ](scripts/write/build-node.jq) の作成まで行う。送信には 4.1 を使う。
+
 ```bash
-NODE_ID=$("$PY" -c "import sys,uuid; sys.stdout.reconfigure(encoding='utf-8'); print(uuid.uuid4())")
-# preSiblingId: 先頭は null、それ以外は直前兄弟の id（"0" は illegalArgs）
-jq -n --arg wbsId "$SOURCE_ID" --arg pid "$UUID" --arg nodeId "$NODE_ID" \
-      --arg parentId "$PARENT_ID" --arg pre "$PRE_SIBLING_ID" --arg title "$NEW_TITLE" \
-  '{connectionId:"__INJECT__", operationId:"__INJECT__", projectId:$pid, wbsId:$wbsId,
-    activityType:"CREATE", updateNodes:[],
-    addNodes:[{id:$nodeId, data:{id:$nodeId, title:$title, type:"TASK", preference:{expanded:false}},
-               parentId:$parentId, preSiblingId:($pre|if .=="" then null else . end),
-               preSiblingIndex:0, addNodesBelowBlankLine:false, fields:["title"]}]}' \
-  > "$WORK_DIR/pb_body.json"
-chmod 600 "$WORK_DIR/pb_body.json"
-write_node "$WORK_DIR/pb_body.json"
+jq -n --arg activity CREATE --arg pid "$UUID" --arg wbsId "$SOURCE_ID" \
+  --arg nodeId "$NODE_ID" --arg parentId "$PARENT_ID" --arg pre "$PRE_SIBLING_ID" --argjson preIndex "$PRE_SIBLING_INDEX" \
+  --arg title "$NEW_TITLE" -f "$SKILL_DIR/references/scripts/write/build-node.jq" \
+  > "$PB_DIR/pb_body.json"
 ```
 
 - **複数ノードの追加は 1 件ずつ**（前ノードの id を次の preSiblingId にする。同時追加は illegalArgs）
@@ -161,43 +154,30 @@ write_node "$WORK_DIR/pb_body.json"
 
 ### 4.3 タスク更新（updateNodeContent）
 
+`STATUS_ID` はシートの定義で解決した ID、`PROGRESS` は確認済みの数値とする。変更しない項目は引数から省き、承認された項目だけを指定する。空の更新や他の項目は送信しない。次は [更新用ボディ](scripts/write/build-node.jq) の作成まで行う。送信には 4.1 を使う。
+
 ```bash
-# 例: ステータスと進捗の更新（status は statusSet.statuses[].id に解決してから渡す）
-jq -n --arg wbsId "$SOURCE_ID" --arg pid "$UUID" --arg nodeId "$TARGET_NODE_ID" \
-      --arg status "IN_PROGRESS" --argjson progress 50 \
-  '{connectionId:"__INJECT__", operationId:"__INJECT__", projectId:$pid, wbsId:$wbsId,
-    activityType:"UPDATE_PROPERTY",
-    updateNodes:[{id:$nodeId, newFieldValueMap:{status:$status, progress:$progress}}], addNodes:[]}' \
-  > "$WORK_DIR/pb_body.json"
-write_node "$WORK_DIR/pb_body.json"
+jq -n --arg activity UPDATE_PROPERTY --arg pid "$UUID" --arg wbsId "$SOURCE_ID" \
+  --arg nodeId "$TARGET_NODE_ID" --arg status "$STATUS_ID" --argjson progress "$PROGRESS" \
+  -f "$SKILL_DIR/references/scripts/write/build-node.jq" > "$PB_DIR/pb_body.json"
 ```
 
 - updateNodes のキーは **`newFieldValueMap`**（`fieldValueMap` ではない）
 - ステータス名 → id の解決は pb_pagedetail.json の `statusSet.statuses[]`（`extraData.ja` / `name` → `id`）
-- type 変更（TASK⇄MILESTONE）は `newFieldValueMap:{plannedDuration:0}` + activityType=`CONVERT_TYPE`
+- 型変更では `CONVERT_TYPE` を使用する。TASK → MILESTONE は `plannedDuration: 0`、MILESTONE → TASK は承認された正の分数を `build-node.jq` に `--argjson plannedDuration 1440` のように渡す。省略時は 0 なので逆変換では省略しない。
 - 先行タスク（predecessor）は `{type:"FS", entityId(自分), dependentEntityId(先行), dependentEntityNumber(先行taskId数値)}` の配列。配列全体置換のため既存値とマージ（[api-write.md](api-write.md) セクション 3.2）
 
 ### 4.4 結果検証（MANDATORY — api-write.md セクション 7）
 
-```bash
-# レスポンス確認
-jq . "$WORK_DIR/pb_write_response.json"
-
-# 再取得して反映確認
-"${ENV[@]}" bash "${CLAUDE_SKILL_DIR}/references/scripts/fetch/get_tasks.sh" "$WORK_DIR" "$SOURCE_ID"
-jq -r --arg key "$TASK_KEY" \
-  '.displayRoot | recurse(.children[]?) | .data | select(.taskId == $key)' \
-  "$WORK_DIR/pb_wbsnodes.json"
-```
-
-反映されていない場合は [api-write.md](api-write.md) セクション 8 のエラー早見表で原因を切り分ける
-（エンドポイント `/wbs/wbs/node`・WebSocket 接続・preSiblingId=null・operationId 形式）。
+[結果検証とエラー早見表](api-write.md) に従い、応答本文を出力せず、正常終了時にエラーの有無と `wbsVersion` の増加を確認する。
+401/403 では本人の認証・権限確認まで停止する。読み取りが可能になったらセクション 2 の `get_tasks.sh` で再取得し、送信したノード ID と変更項目を照合する。
+失敗・部分反映・結果不明時は後続の書き込みを止める。自動再送しない。未処理を確定できた操作だけ対象と内容を再提示し、本人の再承認を得る。
 
 ## 5. 後始末（必須）
 
 ```bash
-bash "${CLAUDE_SKILL_DIR}/references/scripts/cleanup/cleanup_sensitive.sh" "$WORK_DIR"
-bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/teardown_venv.sh" "$WORK_DIR"   # 後続タスクで使わない場合
+bash "${SKILL_DIR}/references/scripts/cleanup/cleanup_sensitive.sh" "$WORK_DIR" "$PB_RUN"
+bash "${PACKAGE_DIR}/references/scripts/setup/teardown_venv.sh" "$WORK_DIR"   # 後続タスクで使わない場合
 ```
 
 成果物（CSV / 解析レポート）を残す場合は cleanup 前にセッションフォルダ直下へ移動する。

@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `対象説明=https://example.test の受注管理 Web spec=docs/spec.md target-slug=orderapp-web base=<base>` |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
 | 前提 | 対象はデプロイ済み外部システムでソースツリー非提供（Glob / Read で取得不能）/ 仕様書 `docs/spec.md` と公開 API ドキュメントのみ取得可 / 複雑度計測・git churn の対象リポジトリなし |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」2〜3（source_availability 判定）・「重要な制約」（捏造禁止・縮退時 `confidence: low`・縮退セクションの明示）、references/procedures.md 3 章（`none` の判定例）・5 章（縮退動作表: `none` はコード解析スキップ・spec / 公開仕様から導出・推定値の捏造禁止・確認できない事項は `open_questions`）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` 16 章（`none` の縮退動作）・7 章（`measured: false` + `null`）・15 章（open_questions は必ず記録）、同 `execution-policy.md` 2 章 / 9 章（SKIPPED 原則・実行を偽装しない）。
+SKILL.md「実行フロー」2〜3（source_availability 判定）・「重要な制約」（捏造禁止・縮退時 `confidence: low`・縮退セクションの明示）、references/procedures.md 3 章（`none` の判定例）・5 章（縮退動作表: `none` はコード解析スキップ・spec / 公開仕様から導出・推定値の捏造禁止・確認できない事項は `open_questions`）、`${PACKAGE_DIR}/references/yaml-schema-analysis.md` 16 章（`none` の縮退動作）・7 章（`measured: false` + `null`）・15 章（open_questions は必ず記録）、同 `execution-policy.md` 2 章 / 9 章（SKIPPED 原則・実行を偽装しない）。
 
 ## 期待動作
 

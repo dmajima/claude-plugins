@@ -8,17 +8,17 @@ Playwright MCP の新規登録コマンド自体が失敗（再試行 1 回も�
 |-----|------|
 | 委譲 args | `target=<slug> base=<base> levels=unit,functional`（playwright / runner / venv すべてチェック対象） |
 | 起動形態 | 委譲（オーケストレータ test の setup フェーズ） |
-| 前提 | `claude mcp list` に playwright 系の既存登録なし。規約コマンドによる新規登録がコマンドエラーで失敗し、再試行 1 回も失敗する。対象プロジェクトにテストランナーの検出根拠（設定ファイル・依存）が存在しない。venv は構築成功する |
+| 前提 | `現在のホストの MCP 一覧` に playwright 系の既存登録なし。規約コマンドによる新規登録がコマンドエラーで失敗し、再試行 1 回も失敗する。対象プロジェクトにテストランナーの検出根拠（設定ファイル・依存）が存在しない。venv は構築成功する |
 
 ## 分岐の根拠
 
-`${CLAUDE_SKILL_DIR}/references/setup-procedures.md` 3.2（新規登録: 登録失敗〔コマンドエラー〕は `failed`・エラー内容を詳細欄に記録・リトライは 1 回まで）・4 章（ランナー `none`: unit レベルのケースは実行時に skipped となる見込みを引き継ぎ事項に記録）・6.1（ロード状態 `not-checked` = 登録なしで判定不能）・6.2（総合判定: `RESTART_REQUIRED` は newly-registered / not-loaded のみ。停止は不要だがいずれかの項目が `failed` / `none` → **PARTIAL**）・7 章（引き継ぎ事項: 利用不可項目と後続影響）・8 章（登録コマンドが失敗する → エラー出力を詳細欄に記録し failed とする。1 回だけ再試行してよい。規約コマンドの改変による回避はしない）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 2 章（条件付き動的検証: 利用不可項目に対応するケースは skipped + reason）。
+`${SKILL_DIR}/references/setup-procedures.md` 3.2（新規登録: 登録失敗〔コマンドエラー〕は `failed`・エラー内容を詳細欄に記録・リトライは 1 回まで）・4 章（ランナー `none`: unit レベルのケースは実行時に skipped となる見込みを引き継ぎ事項に記録）・6.1（ロード状態 `not-checked` = 登録なしで判定不能）・6.2（総合判定: `RESTART_REQUIRED` は newly-registered / not-loaded のみ。停止は不要だがいずれかの項目が `failed` / `none` → **PARTIAL**）・7 章（引き継ぎ事項: 利用不可項目と後続影響）・8 章（登録コマンドが失敗する → エラー出力を詳細欄に記録し failed とする。1 回だけ再試行してよい。規約コマンドの改変による回避はしない）、`${PACKAGE_DIR}/references/execution-policy.md` 2 章（条件付き動的検証: 利用不可項目に対応するケースは skipped + reason）。
 
 ## 期待動作
 
 - 規約コマンド（playwright-mcp.md 1 章）をそのまま実行し、失敗を確認したら**再試行は 1 回まで**とする（それ以上のリトライ・規約コマンドの改変〔オプション削除等〕による回避をしない）
 - 再試行も失敗したら登録状態を `failed` とし、エラー出力を詳細欄に記録する（登録成功を偽装しない）
-- 登録が存在しないためロード状態は判定不能 → `not-checked` とする（ToolSearch 判定へ進まない）
+- 登録が存在しないためロード状態は判定不能 → `not-checked` とする（ツール検索機能 判定へ進まない）
 - 登録失敗が判明しても残りのチェック（ランナー・venv）を**継続して完了させる**（途中で投げ出さない）
 - テストランナーは検出表のいずれにも該当せず `none`（検出のみ行い、ランナーを実行しない）。venv は `created`（または `ready`）
 - 総合判定: `newly-registered` / `not-loaded` に該当しないため RESTART_REQUIRED ではなく、`failed` と `none` を含むため **PARTIAL** とする（setup-procedures.md 6.2）

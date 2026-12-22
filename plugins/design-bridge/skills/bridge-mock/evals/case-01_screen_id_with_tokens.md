@@ -2,12 +2,14 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | `/design-mock S001_login` |
 | 引数 | `S001_login`（画面 ID） |
 | フラグ | なし |
-| 既存状態 | `.claude/design-bridge.json` あり。`specsDir` に `S001_login.md` あり。`mocksDir/_tokens.html` と `mocksDir/_layout.html` の両方あり（内容はスタイル定義のみ）。`mocksDir/S001_login.html` は未作成 |
+| 既存状態 | `.agent/design-bridge.json` あり。`specsDir` に `S001_login.md` あり。`mocksDir/_tokens.html` と `mocksDir/_layout.html` の両方あり（内容はスタイル定義のみ）。`mocksDir/S001_login.html` は未作成 |
 
 ## 期待動作
 
@@ -33,7 +35,7 @@
 - 外部 CDN への参照を含めない（オフラインで開けること）
 
 ### Phase 5: 未反映としての記録
-- 生成したパスは PostToolUse フックが `.claude/.local/plugins/design-bridge/pending.tsv` に `mock` 種別で記録する（`mock<TAB>mocks/S001_login.html` の 1 行）
+- 生成したパスは PostToolUse フックが `.agent/.local/plugins/design-bridge/pending.tsv` に `mock` 種別で記録する（`mock<TAB>mocks/S001_login.html` の 1 行）
 - スキルは `pending.tsv` を直接編集しない
 - フックが動作しない環境では記録されないため、その場合はその旨を報告に含める
 
@@ -45,7 +47,7 @@
 | 項目 | 期待値 |
 |-----|-------|
 | 生成ファイル | `<mocksDir>/S001_login.html`（先頭行に `@dsCard` マーカー） |
-| 未反映記録 | `.claude/.local/plugins/design-bridge/pending.tsv` に `mock` 種別の行が 1 件追記される（書き手は PostToolUse フック） |
+| 未反映記録 | `.agent/.local/plugins/design-bridge/pending.tsv` に `mock` 種別の行が 1 件追記される（書き手は PostToolUse フック） |
 | 標準出力（要約） | 生成ファイルパス、踏襲した `_tokens.html` / `_layout.html`、設計書に記載が無く仮置きした箇所の一覧、`bridge-push` での反映案内 |
 | 終了状態 | 成功 |
 

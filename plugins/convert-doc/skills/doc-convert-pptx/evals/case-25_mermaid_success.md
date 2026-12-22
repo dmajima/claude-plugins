@@ -2,16 +2,16 @@
 
 ## 入力
 
-- mermaid コードブロックを含む MD（mermaid.ink へ HTTPS 接続可能な環境）:
+- mermaid コードブロックを含む MD（`--allow-mermaid-upload`、合成図と模擬 PNG 応答を使用）:
 
-  ```markdown
+  ````markdown
   ## フロー
 
   ```mermaid
   flowchart LR
       A --> B
   ```
-  ```
+  ````
 
 ## 期待動作
 

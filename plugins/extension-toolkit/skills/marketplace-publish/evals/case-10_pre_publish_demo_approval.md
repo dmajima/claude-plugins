@@ -1,4 +1,4 @@
-# Case 10: 公開モード選択前の動作デモ + AskUserQuestion 承認取得（A-1 / ADR-032）
+# Case 10: 公開モード選択前の動作デモ + 質問機能または会話 承認取得（A-1 / ADR-032）
 
 ## 入力
 
@@ -27,14 +27,14 @@
 | ステップ | 内容 |
 |---------|------|
 | (a) 公開対象プラグインの主要スキル / コマンドを起動 | `bash <plugin>/evals/demo.sh` または該当スキルの代表シナリオ |
-| (b) AskUserQuestion 含有スキルなら実発火 | 公開後の利用者が遭遇する UI を実機で確認 |
+| (b) 質問機能または会話 含有スキルなら実発火 | 公開後の利用者が遭遇する UI を実機で確認 |
 | (c) marketplace 整合性確認 | marketplace-toolkit が同期した README の表示確認 |
 | (d) 結果を提示 | 標準出力 / 生成成果物 / 同期 README の差分 |
 
-### Phase 6: AskUserQuestion による公開承認
+### Phase 6: 質問機能または会話 による公開承認
 
 ```text
-AskUserQuestion({
+質問機能または会話({
   questions: [{
     question: "公開対象プラグインのデモを確認しました。公開してよいですか？",
     header: "公開承認",
@@ -55,19 +55,19 @@ AskUserQuestion({
 
 | ユーザ選択 | 後続動作 |
 |----------|---------|
-| 承認・公開モード選択へ進む | SKILL.md 節 6「公開モードの選択」へ進み、ハンドオフ / フルオートを `AskUserQuestion` で再選択 |
+| 承認・公開モード選択へ進む | SKILL.md 節 6「公開モードの選択」へ進み、ハンドオフ / フルオートを `質問機能または会話` で再選択 |
 | 追加デモ・別シナリオを実施 | Phase 6 直前に戻り、別シナリオでデモ |
 | 不具合あり・公開中断 | 該当 `*-toolkit` への接続を提案して終了。`marketplace.json` の更新は維持するか revert するか確認 |
 
 ### Phase 8: 公開モード選択（A-1 承認後のみ）
 
-SKILL.md 節 6 のフローに従い、ハンドオフ or フルオートを AskUserQuestion で選択（[case-01](case-01_new_register_handoff.md) / [case-04](case-04_full_auto.md) のいずれかへ分岐）。
+SKILL.md 節 6 のフローに従い、ハンドオフ or フルオートを 質問機能または会話で選択（[case-01](case-01_new_register_handoff.md) / [case-04](case-04_full_auto.md) のいずれかへ分岐）。
 
 ## 期待出力
 
 | 項目 | 期待値 |
 |-----|-------|
-| 標準出力 | デモ実行結果 + AskUserQuestion 公開承認 UI 発火 + 承認後の公開モード選択 |
+| 標準出力 | デモ実行結果 + 質問機能または会話 公開承認 UI 発火 + 承認後の公開モード選択 |
 | 終了状態 | 承認時: 公開モード選択へ / 不具合時: 公開中断（marketplace.json は維持） |
 
 ## 分岐の根拠

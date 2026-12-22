@@ -1,0 +1,13 @@
+{
+  "name": "deep-code-review",
+  "version": "2.3.1",
+  "description": "コードと PR の観点別レビュー、指摘の確認と報告",
+  "author": { "name": "dmajima" },
+  "license": "MIT",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Deep Code Review",
+    "shortDescription": "コードと PR の観点別レビュー、指摘の確認と報告",
+    "defaultPrompt": ["指定した作業のローカル差分をレビューし、根拠と次のテストをまとめてください。"]
+  }
+}

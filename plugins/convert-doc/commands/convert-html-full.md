@@ -10,8 +10,8 @@ argument-hint: <入力MDパス> [出力HTMLパス] [--title タイトル]
 ## 実行ルール（MANDATORY）
 
 - **CSS の選択プロンプトは出さない**
-  - プラグイン共通の `${CLAUDE_PLUGIN_ROOT}/assets/css/template.css` を使用する（既定）
-  - スキル側に `${CLAUDE_SKILL_DIR}/assets/css/template.css` が存在する場合はそちらが優先される（解決はスキル側のロジックに委ねる）
+  - `doc-convert-html` の `SKILL.md` を基準にプラグイン共通の `../../assets/css/template.css` を使用する（既定）
+  - スキル側に `assets/css/template.css` が存在する場合はそちらが優先される（解決はスキル側のロジックに委ねる）
   - `--css-template` を明示する必要はない（SKILL.md の解決ロジックで自動選択）
 - **JS 機能の選択プロンプトは出さない**
   - `--js-features` オプションを **省略** することで `features.json` 記載の全機能が有効になる
@@ -23,7 +23,7 @@ argument-hint: <入力MDパス> [出力HTMLパス] [--title タイトル]
 1. 第1引数を入力 Markdown ファイルパスとして扱う
 2. 第2引数があれば出力 HTML ファイルパス、なければセッションフォルダ直下に `<元ファイル名>.html`
 3. `--title <タイトル>` があればそのまま渡す
-4. **AskUserQuestion を呼び出さない**
+4. **選択質問は行わない**
 5. Skill ツール経由で実行
 
    ```

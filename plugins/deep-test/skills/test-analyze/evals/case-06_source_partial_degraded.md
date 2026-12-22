@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | `対象説明=./ target-slug=orderapp-web base=<base>` |
-| 起動形態 | 委譲（`orchestrator-test` から Skill ツール経由） |
+| 起動形態 | 委譲（`orchestrator-test` から ホストのスキル呼び出し機能経由） |
 | 前提 | 一部ディレクトリ（例: `web/` `api/` のみ提供・`payment/` サブモジュールと一部外部依存が非公開で Glob / Read 取得不能）/ 複雑度計測ツール（radon / lizard 等）は未導入 / `spec=` `diff=` 指定なし |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」2〜3（source_availability 判定・`partial` は取得可能範囲を解析し欠落を `open_questions` へ）・「重要な制約」（縮退時 `confidence: low`・縮退セクションの明示）、references/procedures.md 3 章（`partial` の判定例: 一部ディレクトリのみ提供・ビルド生成物のみ・依存の一部が非公開）・5 章（縮退動作表: `partial` は取得可能範囲のみ 4 章を実施し欠落を `open_questions` に明記・数値は `measured: false` 厳守）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-analysis.md` 16 章（`partial` の縮退動作）・7 章（`measured: false` + `null`）・15 章（open_questions は必ず記録）、同 `execution-policy.md` 2 章（未実施を問題なしと書かない SKIPPED 原則）、同 `agents.md` 4.3 章（共通注入事項）。
+SKILL.md「実行フロー」2〜3（source_availability 判定・`partial` は取得可能範囲を解析し欠落を `open_questions` へ）・「重要な制約」（縮退時 `confidence: low`・縮退セクションの明示）、references/procedures.md 3 章（`partial` の判定例: 一部ディレクトリのみ提供・ビルド生成物のみ・依存の一部が非公開）・5 章（縮退動作表: `partial` は取得可能範囲のみ 4 章を実施し欠落を `open_questions` に明記・数値は `measured: false` 厳守）、`${PACKAGE_DIR}/references/yaml-schema-analysis.md` 16 章（`partial` の縮退動作）・7 章（`measured: false` + `null`）・15 章（open_questions は必ず記録）、同 `execution-policy.md` 2 章（未実施を問題なしと書かない SKIPPED 原則）、同 `agents.md` 4.3 章（共通注入事項）。
 
 ## 期待動作
 

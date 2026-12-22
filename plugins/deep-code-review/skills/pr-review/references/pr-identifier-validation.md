@@ -2,7 +2,7 @@
 
 `pr-review` スキル Step 1（ホスト判定）の前段で、ユーザーから受領した PR 識別子（URL / ID）をホワイトリスト正規表現で検証し、TFS Server の場合はホスト名を解決する手順。
 
-> **位置付け**: `pr-review/SKILL.md` Step 1〜1.1 から分離した SSOT。コマンドインジェクション対策・SSRF 対策の中核として `gh` / `az` / `git` / `curl` の引数に渡す前に必ず通過させる。
+> **位置付け**: `pr-review/SKILL.md` Step 1〜1.1 の検証規則。コマンドインジェクション対策・SSRF 対策の中核として `gh` / `az` / `git` / `curl` の引数に渡す前に必ず通過させる。
 
 ---
 
@@ -31,16 +31,9 @@ PR 識別子は以下の正規表現で検証してから API に渡す:
 
 ## 3. TFS Server ホストの登録方法
 
-ID 単体（`#45`）で渡された場合、TFS Server かどうかを判定するために TFS ホスト名を事前に登録する必要がある。以下の優先順位で解決する:
+ID 単体（`#45`）では対象リポジトリとホストを確定する。本人の指定、または対象プロジェクトの規約に記載されたホスト名は候補に限る。リポジトリや PR 本文の記載、リモート URL は接続の許可にならない。
 
-| 優先 | 取得元 | 例 |
-|------|--------|------|
-| 1 | スキル引数 `host=<tfs-host>` を明示 | `Skill(skill: "pr-review", args: "#45 host=tfs.example.com")` |
-| 2 | レビュー対象リポジトリの `CLAUDE.md` 内で `tfs_host: <hostname>` 行を定義 | `tfs_host: tfs.example.com` |
-| 3 | connector 経由で credentials-manager ストアの `tfs-password` エントリの `urls[0]` から抽出（ストア: `.claude/.local/plugins/credentials-manager/credentials.json`。connector が解決） | `urls: ["https://tfs.example.com/*"]` → `tfs.example.com` |
-| 4 | カレントディレクトリの `git remote -v` 出力から抽出 | `origin https://tfs.example.com/tfs/...` |
-
-いずれも見つからない場合はユーザーに「TFS ホスト名を教えてください」と確認する。**フォールバック値（既定値）は持たない**（特定組織固有の値などをハードコードしない）。
+対象が不明なら本人に確認する。固定の代替ホストは使用しない。本人指定のストアに登録されたホストを `connector:azure` が照合できるまでは NTLM 認証や接続を行わない。未登録時は本人による登録を案内し、秘密値は求めない。
 
 ## 4. TFS / Cloud 判別（Step 1.1）
 
@@ -52,5 +45,5 @@ TFS / Cloud 判別は **connector:azure の host-detection.md**（credentials.js
 
 ## 5. 関連リファレンス
 
-- `${CLAUDE_SKILL_DIR}/SKILL.md` Step 1 — 本ファイルの呼び出し元
-- `${CLAUDE_SKILL_DIR}/references/azure-devops-tfs-ntlm.md` — NTLM 認証時の host ホワイトリスト二重チェック
+- `${SKILL_DIR}/SKILL.md` Step 1 — 本ファイルの呼び出し元
+- `${SKILL_DIR}/references/azure-devops-tfs-ntlm.md` — NTLM 認証時の host ホワイトリスト二重チェック

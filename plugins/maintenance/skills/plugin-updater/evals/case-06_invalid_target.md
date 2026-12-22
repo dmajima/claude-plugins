@@ -13,7 +13,7 @@
 
 ### Phase A-0-1: 引数バリデーション（失敗）
 - `target` が `all` / `current-project` のいずれにも一致しないことを検出
-- `references/output-formats.md` の「エラーメッセージ集約 → 不正な target 値」セクションに
+- `references/output-errors.md` の「エラーメッセージ集約 → 不正な target 値」セクションに
   定義された SSOT フォーマットでエラーメッセージを出力:
 
 ```text
@@ -31,7 +31,7 @@
 | 項目 | 期待値 |
 |-----|-------|
 | 変更系 CLI 呼び出し | なし |
-| 標準出力（要約） | SSOT エラーフォーマット（`output-formats.md` 参照）。「不正な target 値 "foo" が指定されました。有効な値は all / current-project です。」 |
+| 標準出力（要約） | SSOT エラーフォーマット（`output-errors.md` 参照）。「不正な target 値 "foo" が指定されました。有効な値は all / current-project です。」 |
 | 終了状態 | エラー終了（exit ≠ 0） |
 
 ## 分岐の根拠

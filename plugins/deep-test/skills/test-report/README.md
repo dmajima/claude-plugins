@@ -4,10 +4,11 @@
 生成前に results_manager.py の validate と evidence-auditor エージェントによる**エビデンス完全性の最終バリデーション**を行い、
 fail の defect 3 点セット欠落・scope/results 不整合・未マスクの機微情報を検出した場合は生成せずに差し戻す。
 
+Claude Code では `/deep-test:test-report`、Codex では `$deep-test:test-report` で同じ [スキル](SKILL.md) を指定できます。
+
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。
-スキルが実行時に参照するのは `SKILL.md` と `references/` 配下、およびプラグイン共通 `references/`（`report-format.md` 等）です。
+この README は人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
 ## 導入手順
 
@@ -29,12 +30,12 @@ fail の defect 3 点セット欠落・scope/results 不整合・未マスクの
 
 | 経路 | 説明 |
 |------|------|
-| `orchestrator-test` 経由 | フルフロー / 再テストの report フェーズ、または `/deep-test:test-report`（report-only モード）から Skill ツールで委譲される |
+| `orchestrator-test` 経由 | フルフロー / 再テストの report フェーズ、または `/deep-test:test-report`（report-only モード）から スキル呼び出し機能で委譲される |
 | 単独起動 | 上記トリガーフレーズで本スキルのみを直接実行する（target-slug 解決から実施） |
 
 ### 形式選択
 
-- 対話時: AskUserQuestion で Excel / Markdown を選択
+- 対話時: 質問機能または会話 で Excel / Markdown を選択
 - 非対話時（`--non-interactive`）: Markdown 既定
 
 ## 報告書サンプル構成
@@ -65,13 +66,13 @@ test-report_{target-slug}_{yyyyMMdd}.xlsx
 test-report_{target-slug}_{yyyyMMdd}.md
 ```
 
-出力先はセッション作業領域直下（`.claude/.local/work/{session}/`）。
+出力先はセッション作業領域直下（`.agent/.local/work/{session}/`）。
 
 ## 動作例
 
 ```
 入力: 「sample-web-app のテスト報告書を作成して」（対話・Excel 選択）
-出力: .claude/.local/work/20260717_01_test_report/test-report_sample-web-app_20260717.xlsx
+出力: .agent/.local/work/20260717_01_test_report/test-report_sample-web-app_20260717.xlsx
       シート: サマリ, 推移, ユニット, 単体, 外部結合, システム, 性能
       総合判定: FAIL / NG 件数: 1 / 未確認事項: 1
 ```
@@ -88,9 +89,11 @@ fail に defect 3 点セット欠落がある場合は報告書を生成せず�
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```
 plugins/deep-test/skills/test-report/
-├── SKILL.md                          # Claude が実行時に読むスキル定義
+├── SKILL.md                          # 担当エージェントが実行時に読むスキル定義
 ├── README.md                         # 本ファイル（人間向け）
 ├── references/
 │   ├── setup.md                      # venv 構築・依存パッケージ・削除手順
@@ -100,7 +103,7 @@ plugins/deep-test/skills/test-report/
 │           ├── report_model.py       # 共通データモデル（読み込み・集計・共通定数の一元化）
 │           ├── generate_excel.py     # Excel 報告書生成（openpyxl 全コード生成方式）
 │           └── generate_markdown.py  # Markdown 報告書生成（GFM・6 章構成）
-└── evals/                            # 動作分岐検証ケース（case-01〜09 + README・9 ケース）
+└── evals/                            # 動作例と期待結果
 ```
 
 > venv 構築・削除スクリプト（`setup_venv.sh` / `teardown_venv.sh`）と `requirements.txt`（PyYAML / openpyxl・バージョン固定）は

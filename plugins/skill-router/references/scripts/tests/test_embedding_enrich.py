@@ -13,6 +13,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
+if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
+
 _LIB = Path(__file__).resolve().parent.parent / "routing"
 sys.path.insert(0, str(_LIB))
 
@@ -45,7 +49,9 @@ class ComputeSkillTextTests(unittest.TestCase):
         text = embedding_enrich.compute_skill_text(_skill())
         self.assertIn("Convert markdown to PDF", text)
         self.assertIn("Use when: user wants a PDF", text)
-        self.assertIn("Skip when: target is HTML", text)
+        self.assertNotIn("HTML", text)
+        self.assertNotIn("HTML", embedding_enrich.compute_skill_text(
+            _skill(description="Convert to PDF. SKIP if exporting to HTML.")))
         self.assertIn("MD を PDF に変換", text)
         self.assertIn("PDF にして", text)
 

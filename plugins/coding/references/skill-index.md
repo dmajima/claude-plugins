@@ -13,7 +13,7 @@
 | TypeScript | `coding-typescript` | `skills/coding-typescript/references/conventions.md` | `tsconfig.json` / `*.ts` / `*.tsx` |
 | HTML | `coding-html` | `skills/coding-html/references/conventions.md` | `*.html` / `*.htm` |
 | CSS | `coding-css` | `skills/coding-css/references/conventions.md` | `*.css` / `*.scss` / `*.sass` |
-| PHP | `coding-php` | `skills/coding-php/references/conventions.md` | `composer.json` / `*.php` |
+| PHP | `coding-php` | `skills/coding-php/references/conventions.md` | `composer.json` / `wp-config.php`（存在のみ） / `*.php` |
 | SQL | `coding-sql` | `skills/coding-sql/references/conventions.md` + 方言別（下表） | `*.sql` / `migrations/` / ORM スキーマファイル |
 
 ### SQL 方言リファレンス（coding-sql スキル内）
@@ -43,7 +43,7 @@ FW プロファイルの配置は「単一言語専用 = 言語スキル内 / �
 | Express / NestJS | JS/TS | [frameworks/node.md](frameworks/node.md) | dependencies に `express` / `@nestjs/core` |
 | React / Next.js | JS/TS | [frameworks/react.md](frameworks/react.md) | dependencies に `react` / `next` |
 | Vue / Nuxt | JS/TS | [frameworks/vue.md](frameworks/vue.md) | dependencies に `vue` / `nuxt` |
-| Vite / Tailwind / Sass / Vitest / Playwright / Jest | JS/TS/CSS | [frameworks/frontend-tooling.md](frameworks/frontend-tooling.md) | devDependencies に `vite` / `tailwindcss` / `vitest` / `@playwright/test` / `jest` |
+| Vite / Tailwind / Sass / Bootstrap / Vitest / Playwright / Jest | JS/TS/CSS | [frameworks/frontend-tooling.md](frameworks/frontend-tooling.md) | dependencies または devDependencies に `vite` / `tailwindcss` / `sass` / `bootstrap` / `vitest` / `@playwright/test` / `jest` |
 | Prisma / EF Core / SQLAlchemy / Eloquent | SQL/ORM（TS・C#・Python・PHP） | [frameworks/orm.md](frameworks/orm.md) | `prisma/schema.prisma`、`Microsoft.EntityFrameworkCore`、依存定義に `sqlalchemy`、Laravel 標準 |
 
 ## 3. 検出優先順位
@@ -59,5 +59,5 @@ FW プロファイルの配置は「単一言語専用 = 言語スキル内 / �
 本インデックスに存在しない言語を検出した場合:
 
 1. 言語スキル不在をユーザに明示する（勝手に推測した規約で進めない）
-2. プロジェクト独自規約（`CLAUDE.md` / `.editorconfig` 等）が存在すればそれのみを根拠に作業する
+2. プロジェクト独自規約（`.agent/references/conventions/` / `.editorconfig` 等）が存在すればそれのみを根拠に作業する
 3. 言語スキルの追加を提案する（[language-skill-template.md](language-skill-template.md) の構造に従う）

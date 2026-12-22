@@ -1,6 +1,6 @@
 ---
 name: coding-sql
-description: SQL の実装を広く受け入れられた慣習とプロジェクト独自規約（優先）で支援する言語スキル。MySQL / SQL Server / PostgreSQL の方言に対応。「SQL を書いて」「クエリを最適化して」「マイグレーションを作って」等で起動する。Use when writing or optimizing SQL. SKIP if 4+ files/full phases (orchestrator-coding), design-only (orchestrator-design), or ORM model code (coding-*).
+description: SQL の実装を広く受け入れられた慣習とプロジェクト独自規約（優先）で支援する言語スキル。MySQL / SQL Server / PostgreSQL の方言に対応。「SQL を書いて」「クエリを最適化して」「マイグレーションを作って」等で起動する。Use when writing or optimizing SQL. SKIP when 4+ files/full phases (orchestrator-coding), design documents (orchestrator-design), or ORM model code (coding-*).
 ---
 
 # Coding SQL（SQL 言語スキル）
@@ -52,19 +52,21 @@ SQL の広く受け入れられた慣習（キーワード大文字・snake_case
 | モード | 起動元 | 動作 |
 |-------|-------|------|
 | 参照モード | `orchestrator-coding` / `orchestrator-design` / サブエージェント | [references/conventions.md](references/conventions.md) と方言プロファイルを規約・構造の判定基準として提供する（本スキルはフェーズ制御を行わない） |
-| 単独実行モード | ユーザの直接依頼（「SQL で〜を書いて」「このクエリを最適化して」） | 下記の軽量実装フローを実施する |
+| 単独実行モード | ユーザの直接依頼（「SQL で〜を書いて」「このクエリを最適化して」） | 「実行フロー（単独実行モード）」に従って実装する |
 
 ## 実行モード判定
 
 | 入力 | モード | 動作 |
 |-----|-------|------|
 | `--non-interactive` フラグあり | 非対話 | 確認をスキップし、最も保守的な解釈を採用して進行する（採用した判断は報告に記録） |
-| 上記以外 | 対話 | 方言の判定不能・規約の矛盾・実装方針の拮抗は `AskUserQuestion` で確認する |
+| 上記以外 | 対話 | 方言の判定不能・規約の矛盾・実装方針の拮抗は対話 UI または会話で確認する |
 
 ## 実行フロー（単独実行モード）
 
-1. **方言判定**: 対象 DBMS を特定する。判定材料は SSOT `../../references/skill-index.md`（および `../../references/language-detection.md` Step 3）に従い、ORM 設定の provider（`schema.prisma` の `provider` 等）・接続設定／ポート／コンテナイメージ（3306=MySQL / 1433=SQL Server / 5432=PostgreSQL）・既存 `.sql` の方言固有構文（`AUTO_INCREMENT` / `IDENTITY` / `SERIAL` 等）を走査する。特定できた方言のプロファイル（[references/mysql.md](references/mysql.md) / [references/sqlserver.md](references/sqlserver.md) / [references/postgresql.md](references/postgresql.md)）を適用対象に加える。判定不能なら共通規約のみで進め、方言固有構文が必要になった時点で `AskUserQuestion` で対象 DBMS を確認する（非対話モードでは共通構文に留めて報告する）
-2. **規約解決**: SSOT `../../references/conventions-resolution.md` に従い、プロジェクト独自規約（`.sqlfluff`・`.editorconfig`・ORM スキーマ（`prisma/schema.prisma` 等）の命名／DDL 規約・`CLAUDE.md`・既存 `.sql` の書式／命名慣習）を走査する。独自規約がない項目は [references/conventions.md](references/conventions.md) の慣習を適用する
+実装・設計では[作業領域と引き継ぎ](../../references/work.md)に従い、対象の `.agent/.local/work/yyyyMMdd_nn_topic/` と同一の `progress.md` を使う。規約参照だけの場合は作業領域を作らず、呼び出し元の進捗を変更しない。実行許可は引き継がない。
+
+1. **方言判定**: 対象 DBMS を特定する。判定材料は SSOT `../../references/skill-index.md`（および `../../references/language-detection.md` Step 3）に従い、ORM 設定の provider（`schema.prisma` の `provider` 等）・接続設定／ポート／コンテナイメージ（3306=MySQL / 1433=SQL Server / 5432=PostgreSQL）・既存 `.sql` の方言固有構文（`AUTO_INCREMENT` / `IDENTITY` / `SERIAL` 等）を走査する。特定できた方言のプロファイル（[references/mysql.md](references/mysql.md) / [references/sqlserver.md](references/sqlserver.md) / [references/postgresql.md](references/postgresql.md)）を適用対象に加える。判定不能なら共通規約のみで進め、方言固有構文が必要になった時点で対話 UI または会話で対象 DBMS を確認する（非対話モードでは共通構文に留めて報告する）
+2. **規約解決**: SSOT `../../references/conventions-resolution.md` に従い、プロジェクト独自規約（`.sqlfluff`・`.editorconfig`・ORM スキーマ（`prisma/schema.prisma` 等）の命名／DDL 規約・`.agent/references/conventions/`・既存 `.sql` の書式／命名慣習）を走査する。独自規約がない項目は [references/conventions.md](references/conventions.md) の慣習を適用する
 3. **ORM 確認**: `prisma/schema.prisma` / EF Core の `Migrations/` / Alembic / Laravel の `database/migrations/` 等の ORM が SQL を生成する場合、命名・DDL の一次情報源として SSOT `../../references/frameworks/orm.md` を併用する
 4. **実装**: 解決した規約・方言プロファイル・構造ガイダンスに従って実装する。ユーザ入力を含むクエリは **必ずパラメータ化** する（文字列連結禁止）。破壊的なスキーマ変更は expand-contract で後方互換を保ち、大量更新・削除はバッチ分割する。既存ファイルの編集では周辺コードのスタイル・エンコーディング・改行コードを維持する
 5. **検証**: 利用可能な範囲で検証する。`.sqlfluff` があれば `sqlfluff lint` / `sqlfluff fix`、実行計画は方言別コマンド（`EXPLAIN` 等）で確認する。DB 接続やツールが無く実行できない検証は SKIPPED として報告する

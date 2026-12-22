@@ -7,12 +7,12 @@
 | 項目 | 内容 |
 |-----|------|
 | 委譲 args | target-slug=sample-api / run_id=R20260722-110000 / 対象ケース TC-UNIT-001（共通初期化ユーティリティのテスト。実行すると fail になる）・TC-UNIT-002（depends_on: [TC-UNIT-001]。初期化成立を前提とするテスト） |
-| 起動形態 | 委譲（オーケストレータ test から Skill ツール経由） |
+| 起動形態 | 委譲（オーケストレータ test から ホストのスキル呼び出し機能経由） |
 | 前提 | テストランナー（pytest 等）検出済み・テストコード参照可。TC-UNIT-001 に対応するテストが欠陥により fail する状態 |
 
 ## 分岐の根拠
 
-SKILL.md「実行フロー」手順 3（ケース実行の共通手順: preconditions 確認 → 照合）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md`（依存元 fail 時、後続ケースは blocked + reason で記録）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-cases.md` 2 章（depends_on）・`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）、`${CLAUDE_SKILL_DIR}/references/unit-execution.md`（ランナー実行・ケースマッピングの手順。マッピング後に依存関係を反映する）。
+SKILL.md「実行フロー」手順 3（ケース実行の共通手順: preconditions 確認 → 照合）、`${PACKAGE_DIR}/references/execution-policy.md`（依存元 fail 時、後続ケースは blocked + reason で記録）、`${PACKAGE_DIR}/references/yaml-schema-cases.md` 2 章（depends_on）・`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked の意味論: 依存ケースの fail）、`${SKILL_DIR}/references/unit-execution.md`（ランナー実行・ケースマッピングの手順。マッピング後に依存関係を反映する）。
 
 ## 期待動作
 

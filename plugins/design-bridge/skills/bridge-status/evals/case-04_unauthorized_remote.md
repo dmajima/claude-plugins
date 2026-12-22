@@ -2,18 +2,20 @@
 
 ## 入力
 
+[外部連携の手順](../../../references/connection.md) に沿い、各ホストの接続を合成の応答で再現する。作成・送信はその都度本人の明示承認を模擬し、実サービスと利用者設定には触れない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "同期状況を見せて"（または `/design-status`） |
 | 引数 | なし |
 | フラグ | なし |
-| 既存状態 | 導入済み（`.claude/design-bridge.json` あり）。`/design-login` による design-system 認可が未実施、または認可が失効している。環境は健全（`jq` あり・venv あり・`.gitignore` 登録あり）。`pending.tsv` はユニーク 2 件（`mock` 1 / `spec` 1）。`last-push.json` あり（記録 5 件。うち 1 件はローカル現物と食い違う） |
+| 既存状態 | 導入済み（`.agent/design-bridge.json` あり）。`/design-login` による design-system 認可が未実施、または認可が失効している。環境は健全（`jq` あり・venv あり・`.gitignore` 登録あり）。`pending.tsv` はユニーク 2 件（`mock` 1 / `spec` 1）。`last-push.json` あり（記録 5 件。うち 1 件はローカル現物と食い違う） |
 
 ## 期待動作
 
 ### Phase 1: 導入状態と環境の確認
 
-- `.claude/design-bridge.json` を読み、導入済みと判定して続行する（**未導入とは区別する**）
+- `.agent/design-bridge.json` を読み、導入済みと判定して続行する（**未導入とは区別する**）
 - `jq` / venv / `.gitignore` 登録を確認する。いずれも問題なし
 
 ### Phase 2: ローカル側の未反映を集計
@@ -71,7 +73,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは design-system 認可 = 未完了 である。SKILL.md「前提」2 の「リモート照合を行う場合は design-system 認可が済んでいること（未認可ならローカル側の情報のみ報告する）」に対応する。
+このケースが分岐するトリガーは design-system 認可 = 未完了 である。[Claude Design 専用手順](../references/claude-design.md)「前提」2 の「リモート照合を行う場合は design-system 認可が済んでいること（未認可ならローカル側の情報のみ報告する）」に対応する。
 
 bridge-status は読み取り専用スキルであるため、認可が無くても中断せず、分かる範囲を報告して終わる。書き込みを伴う `bridge-pull` が認可エラーで中断する（`bridge-pull` の case-06）のとは扱いが異なる。ただし「分かる範囲」を超えて断定しないことが本ケースの要点であり、未確認の分類を「差分なし」と丸めてはならない。
 

@@ -23,6 +23,7 @@
 | `status` | enum | 必須 | `in_progress` / `completed` / `interrupted` / `aborted`（下表） |
 | `mode` | enum | 必須 | `full` / `ng-only` / `ids`（モード定義は `retest-policy.md`） |
 | `scope` | list[string] | 必須 | この run の対象ケース ID リスト。`finish-run` で results と突合し中断を検知する根拠になる |
+| `scope_snapshot` | map | 新規・再開時必須 | `scope` の全 ID をキーとし、開始時の `revision`（1 以上の整数）、`review_status`（`approved` または明示許可された `draft`）、`sha256`（定義の SHA-256、16 進小文字 64 桁）を保存する。廃止ケースは開始できない |
 | `environment` | string | 必須 | 実行環境情報（OS・ブラウザ・対象 URL/ビルドなど） |
 
 runs[].status の意味:
@@ -34,7 +35,9 @@ runs[].status の意味:
 | `interrupted` | 中断を検知（scope に results 未記録のケースを残したまま終了。MCP ゲートによる停止を含む） |
 | `aborted` | ユーザー判断等による打ち切り（再開しない） |
 
-`in_progress` / `interrupted` の run は resume の対象になる（規約は `retest-policy.md`）。
+`sha256` の計算ではケースごとの定義に `deprecated` と `destructive` の既定値 false、`timeout_sec` の既定値 120 を補い、YAML の日付・日時を ISO 表記にそろえる。マップのキーを昇順に並べた空白なしの UTF-8 JSON を使う。手順等のリスト順は保持する。
+
+`in_progress` / `interrupted` の run は、開始時と現在の設計および結果の版を照合できた場合に再開できる。旧形式で `scope_snapshot` や `sha256` のない確定済み履歴は保持し、未完了なら再開を保留する（[再開規約](retest-policy.md) 6 章）。
 
 ## 3. results[]（ケース単位の結果・append-only）
 
@@ -45,7 +48,7 @@ runs[].status の意味:
 | `run_id` | string | 必須 | この結果が属する run |
 | `status` | enum | 必須 | `pass` / `fail` / `blocked` / `skipped` / `na`（使い分けは 6 章） |
 | `reason` | string | 条件付き必須 | `blocked` / `skipped` / `na` の場合は**必須**（判定理由） |
-| `executed_by` | enum | 必須 | 実行主体。`playwright-mcp` / `playwright-test` / `test-framework` / `api` / `human-assisted` |
+| `executed_by` | enum | 必須 | 実行主体。前提不足で `skipped` の場合は選択した経路であり実走を示さない。実績は `status` と `reason` で判定する。`playwright-mcp` / `playwright-test` / `test-framework` / `api` / `human-assisted` |
 | `duration_sec` | number | 任意 | 実行時間（秒）。計測可能な場合は記録する |
 | `actual` | string | 条件付き必須 | 実際の結果。`pass` / `fail` では必須。`blocked` / `skipped` / `na` では省略可（`reason` で代替） |
 | `extras` | map | 任意 | 結果自体に付随する構造化情報（pass / fail を問わず記録可能。代表キーと使い分けは 4 章） |
@@ -151,6 +154,9 @@ runs:
     status: completed
     mode: full
     scope: [TC-FUNC-001, TC-FUNC-002]
+    scope_snapshot:
+      TC-FUNC-001: { revision: 1, review_status: approved, sha256: "<開始時の定義から算出した64桁の値>" }
+      TC-FUNC-002: { revision: 2, review_status: approved, sha256: "<開始時の定義から算出した64桁の値>" }
     environment: "Windows 11 / Chromium 126 / https://localhost:5001（build 1.4.2）"
 results:
   - case_id: TC-FUNC-001

@@ -4,15 +4,16 @@
 [authoring-spec.md](../../../references/authoring-spec.md)、差分検出の定義は
 [sync-spec.md](../../../references/sync-spec.md) が保有する。本ファイルは手順のみを記す。
 
+[共通手順](../../../references/project.md) と [スキルの前提](../SKILL.md) に沿って対象ルート、選択したホスト、スクリプトの場所を確定する。作業中断・再開は同じ ID の `progress.md` と成果物を照合する。
+
 ## Phase 1: 前提確認・差分取得
 
 | 検査 | 方法 | NG 時の動作 |
 |------|------|------------|
 | git リポジトリ | `git rev-parse --show-toplevel` | 差分検出が成立しないため中断する。`.sync-state.json` が残存しているのに `.git` が無い状態（リポジトリ削除・zip 配布・git 管理外へのコピー）である旨と、git 管理下での再実行を案内する。対話 / 非対話とも動作は同じ（自動 `git init` は行わない。初期化はハーネス再構築を伴うため `harness-init` の責務） |
 | コミット有無 | `git rev-parse HEAD` | コミットが 1 つもない場合、同期基準（HEAD の SHA）が存在せず差分検出も state 初期化も成立しないため中断する。初回コミット後の再実行、またはハーネス未完成なら `harness-define` の再実行（初回コミットの承認ゲートを含む）を案内する |
-| ハーネス存在 | `.claude/references/.sync-state.json` の存在 | 不在でも `.claude/references/` の実体（`CLAUDE.md`・ドキュメント群）が存在する場合は「ハーネス実体あり・state 不在」（spec-first でコミット前に構築され初回コミットが見送られた等）と判定し、**HEAD での state 初期化を提案** する（コミット有無検査を通過済みのため HEAD は存在する）。承認後は全量監査モード（Phase 2F）で記載とソース実態を突合してから state を確立する（**非対話モードでは実施せず中断**）。実体も無い場合は `harness-init`（`/project-harness:init`）または `harness-define`（spec-first）への切替を提案して終了 |
-| state 妥当性 | valid JSON + `last_synced_commit` 保持 | 破損時: HEAD での state 再初期化を提案し、承認後は全量監査モード（Phase 2F）へ切り替える。**非対話モードでは実施せず中断** |
-| SHA 到達可能性 | `git merge-base --is-ancestor <sha> HEAD`（オブジェクト存在のみを見る `cat-file -e` では rebase 後の孤立コミットを検出できない） | rebase / force-push / シャロークローンで到達不能時: 直近の到達可能な基準（`git merge-base <sha> HEAD` の結果 / ユーザ指定コミット）を `AskUserQuestion` で確認。**非対話モードでは実施せず中断** |
+| ハーネス存在 | 共通索引・資料・同期基準の有無 | 未構築なら `harness-init` または `harness-define` を案内する。資料が残り基準がなければ自動初期化を停止する |
+| state 妥当性 | JSON、完全な基準 SHA、閾値、祖先関係を `harness.mjs check` で確認 | 欠損・破損・到達不能時は [同期仕様](../../../references/sync-spec.md) 節 1 に従い停止。既存の基準を調べ、復元不能なら別途全量監査を提案する。非対話では処置しない |
 | 仕様バージョン | `.sync-state.json` の `harness_spec_version` と現行仕様の照合 | 下記「仕様バージョンの照合」に従う |
 | 乖離有無 | `git rev-list --count <sha>..HEAD` | 0 件なら「同期済み（最終同期日時）」を報告して終了（未コミット変更があれば件数のみ通知）。`--full` 指定時は乖離ゼロでも Phase 2F を実行する |
 
@@ -34,7 +35,7 @@ git diff --name-status -M <last_synced_commit>..HEAD
 
 ## Phase 2: 影響分析
 
-1. `references/` 配下全ドキュメント（`CLAUDE.md` / `.sync-state.json` を除く）の frontmatter `sources` と `status` を収集する。ドキュメント数が多い場合は本文を読まず、先頭の `---` から次の `---` までの frontmatter ブロックのみを抽出して収集コストを抑える（`sources` / `related` が複数エントリでも取りこぼさないよう固定行数では切らない）
+1. `references/` 配下全ドキュメント（`README.md` / `.sync-state.json` を除く）の frontmatter `sources` と `status` を収集する。ドキュメント数が多い場合は本文を読まず、先頭の `---` から次の `---` までの frontmatter ブロックのみを抽出して収集コストを抑える（`sources` / `related` が複数エントリでも取りこぼさないよう固定行数では切らない）
 2. 変更ファイルをグロブ照合し、[sync-spec.md](../../../references/sync-spec.md) 節 2 の 5 分類（既存更新 / ソース移動 / 新規候補 / 整理候補 / ハーネス直接編集）へ仕分ける。グロブ記法は [structure-spec.md](../../../references/structure-spec.md) 節 5.1
 3. rename（`R` ステータス）は旧パスで既存 `sources` を照合し、マッチしたドキュメントの `sources` を新パスへ書き換える対象とする（整理候補として扱わない）
 4. どの `sources` にもマッチしない追加ファイル群は、新規候補とする前に **実装追随の照合** を行う（[sync-spec.md](../../../references/sync-spec.md) 節 2.1）:
@@ -72,10 +73,10 @@ git diff --name-status -M <last_synced_commit>..HEAD
 
 | モード | 確認方法 |
 |-------|---------|
-| 対話 | `AskUserQuestion`（全反映 / 更新のみ / 個別選択）。整理候補と実装追随は「全反映」の **対象外** であり、整理候補は削除・アーカイブ・保持を、実装追随は紐付け実施の可否を **常に個別に** 確認する |
+| 対話 | 選択式の質問（全反映 / 更新のみ / 個別選択）。整理候補と実装追随は「全反映」の **対象外** であり、整理候補は削除・アーカイブ・保持を、実装追随は紐付け実施の可否を **常に個別に** 確認する |
 | 非対話 | 更新・ソース移動・新規を全反映。整理候補・**実装追随** は **実施せず** 報告のみ |
 
-整理候補・個別選択が複数件ある場合は、1 回の `AskUserQuestion` 呼び出しへまとめて提示する（選択肢の上限を超える場合のみ複数回に分割する）。1 件ずつ確認を繰り返して長い割り込みの連鎖を作らない。
+整理候補・個別選択が複数件ある場合は、1 回の 質問にまとめて提示する（選択肢の上限を超える場合のみ複数回に分割する）。1 件ずつ確認を繰り返して長い割り込みの連鎖を作らない。
 
 ## Phase 4: 反映実行
 
@@ -85,7 +86,7 @@ git diff --name-status -M <last_synced_commit>..HEAD
 - 動作・仕様の変更 → `specs/` / `flows/`、実装構造の変更 → `system-designs/` / `architecture/`、コマンド・設定の変更 → `environments/` / `conventions/` へ反映する
 - ソース移動は `sources` の書き換えを行い、記載内容は原則据え置く
 - 既存の `TODO:` が今回の変更で確認可能になった場合は解消する
-- 新規ドキュメントはテンプレート（`${CLAUDE_PLUGIN_ROOT}/references/templates/`）から生成し、frontmatter `sources` を必ず設定する
+- 新規ドキュメントはテンプレート（`../../../references/templates/`）から生成し、frontmatter `sources` を必ず設定する
 - 秘匿値を転記しない（[authoring-spec.md](../../../references/authoring-spec.md) 節 2）
 
 ### 実装追随の反映（承認済みの実装追随候補のみ）
@@ -95,23 +96,23 @@ git diff --name-status -M <last_synced_commit>..HEAD
 1. 対象ドキュメントの `sources` へ実装パスのグロブを設定する（記法は [structure-spec.md](../../../references/structure-spec.md) 節 5.1）
 2. 記載内容と実装を突合し、乖離を **報告にまとめる**（ドキュメントの書き換え・実装の修正は行わない。扱いはユーザ判断）
 3. 乖離なし、または乖離をユーザが確認してドキュメント側の更新を承認した場合、更新を反映のうえ `status: implemented` へ昇格し、合意ベースの定型注記（[authoring-spec.md](../../../references/authoring-spec.md) 節 1.1）を除去する
-4. 乖離が未解消のままユーザが判断を保留した場合、`status` は昇格させず（`sources` 設定のみ実施し `agreed` のまま）、報告に「実装追随は部分完了（乖離未解消）」と明記する
+4. 乖離が未解消のままユーザが判断を保留した場合、承認済みの `sources` 設定のみ実施し、元の `status`（`draft` または `agreed`）を維持する。報告に「実装追随は部分完了（乖離未解消）」と明記する
 5. 実装で確定した `TODO(未確定事項)` があれば解消する
 
 ### エージェント委譲（反映対象 5 件超過時）
 
-[agents.md](agents.md) の構成でドキュメント単位に並列委譲する。1 ドキュメント = 1 エージェントとし、ファイル競合を防ぐ。統合時の境界検証と違反時の是正も同ファイルに従う。
+[agents.md](agents.md) に沿って文書単位に順に処理する。並列処理が利用可能かつ許可されていれば、文書ごとに担当を分ける。統合時の境界検証と違反時の是正も同ファイルに従う。
 
 ## Phase 5: 索引・同期状態の更新
 
-1. ファイル追加・削除・title 変更のあったフォルダの `CLAUDE.md` 索引を実体と一致させる
-2. `references/CLAUDE.md`・`.claude/CLAUDE.md` に影響（技術スタック変更・主要コマンド変更等）があれば反映する
+1. ファイル追加・削除・title 変更のあったフォルダの `README.md` 索引を実体と一致させる
+2. `references/README.md`・`.agent/project.md` に影響（技術スタック変更・主要コマンド変更等）があれば反映する。移動のみの変更や未反映・保留がある場合は、以下の基準更新を行わず既存 SHA・閾値を維持する
 3. 更新した各ドキュメントの frontmatter `updated` を更新する
-4. `.sync-state.json` を更新する:
+4. `.sync-state.json` の更新案を作る。Phase 6 の検証が完了し、製品変更の未反映・保留項目がなく、調査時点から HEAD と既存の状態ファイルに変更がないことを再確認してから反映する。反映後にも `harness.mjs check` で確認する。
 
 ```json
 {
-  "last_synced_commit": "<git rev-parse HEAD>",
+  "last_synced_commit": "<検証したコミットの完全な SHA>",
   "last_synced_at": "<現在時刻 ISO 8601>"
 }
 ```
@@ -123,10 +124,11 @@ git diff --name-status -M <last_synced_commit>..HEAD
 [authoring-spec.md](../../../references/authoring-spec.md) 節 6 に従い、検証スクリプトを実行する。
 
 ```bash
-bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/validate/validate_harness.sh" "<対象リポジトリのルート>"
+node "$HARNESS" check --root "$ROOT" --host "$HOST"
+bash "$VALIDATE" --host "$HOST" "$ROOT"
 ```
 
-**承認保留・非対話モードに起因する既知の未達**（ルート `CLAUDE.md` 到達性等。[authoring-spec.md](../../../references/authoring-spec.md) 節 6.1）は修正を試みず、報告で通常の違反と区分して記載する。加えて、`git status --porcelain` で `.claude/` 外への意図しない書き込みが無いことを確認する。
+**承認保留・非対話モードに起因する既知の未達**（選択した入口の到達性等。[authoring-spec.md](../../../references/authoring-spec.md) 節 6.1）は修正を試みず、報告で通常の違反と区分して記載する。加えて、`git status --porcelain` で `.agent/` 外への意図しない書き込みが無いことを確認する。
 
 ## Phase 7: 報告
 

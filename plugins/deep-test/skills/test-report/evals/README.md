@@ -12,11 +12,12 @@
 | 03 | case-03_validation_failure_abort.md | 最終バリデーション違反（fail の 3 点セット欠落 / scope 不整合）→ 生成中断・差し戻し | 対話 / 非対話共通 |
 | 04 | case-04_noninteractive_markdown_default.md | 非対話起動 → 形式確認なしで Markdown 既定 | 非対話 |
 | 05 | case-05_multilevel_single_file.md | 複数レベル一括報告（1 ファイル・実施レベルのみシート / セクション分け） | 対話 |
-| 06 | case-06_standalone_invocation.md | 単独起動（target-slug 自己解決・形式選択とも AskUserQuestion） | 単独・対話 |
+| 06 | case-06_standalone_invocation.md | 単独起動（target-slug 自己解決・形式選択とも 質問機能または会話） | 単独・対話 |
 | 07 | case-07_generation_script_failure.md | 生成スクリプトの非 0 終了 → エラー提示して中断（握りつぶし・空報告書禁止） | 対話 / 非対話共通 |
 | 08 | case-08_evidence_audit_failure.md | validate 通過 + evidence-auditor 監査不合格（実体欠落・マスク不備）→ 生成中断・差し戻し | 対話 / 非対話共通 |
 | 09 | case-09_mixed_execution_report.md | 自動 / 手動混在実績の報告生成（実行主体列〔明細 14 列〕・サマリの自動 / 手動列 + 手動内訳注記・免責 6 項目） | 対話 / 非対話共通 |
 | 10 | case-10_no_runs_precondition_abort.md | 実績 run が 0 件（前提「run ≥ 1 件」違反）→ 生成中断・差し戻し（空報告書生成・実績捏造なし・テスト実行を案内。case-03 は run ありの違反） | 対話 / 非対話共通 |
+| 11 | [case-11_shared_input.md](case-11_shared_input.md) | 共有実績からの報告 | 指定した実績に基づく Markdown と同じ進捗からの参照先。 |
 
 ## ケースファイルの構成
 
@@ -33,7 +34,7 @@
 ## モードの軸について
 
 本スキルの evals は「対話 / 非対話」を主軸に分岐を検証する。
-対話時は形式選択（Excel / Markdown）を AskUserQuestion で行い、非対話時（`--non-interactive` 委譲）は
+対話時は形式選択（Excel / Markdown）を 質問機能または会話で行い、非対話時（`--non-interactive` 委譲）は
 execution-policy.md 9 章の非対話既定値表に従い Markdown 既定で自動進行する。
 バリデーション・監査による生成中断（差し戻し）はモードに関わらず同一挙動である（一段目 validate = case-03 / 二段目 evidence-auditor 監査 = case-08）。
 自動 / 手動（executed_by: human-assisted）混在実績の実行主体列・自動 / 手動内訳・免責 6 項目の出力は case-09 で検証する（report-format.md 3 章・6 章）。

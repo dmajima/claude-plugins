@@ -26,7 +26,7 @@ deep-test の Playwright 利用には 2 モードがあり、正本ファイル�
 ## 1. fixtures.yaml スキーマ（SSOT）
 
 `fixtures.yaml` は test-fixture（Phase 1.6）が生成し、`test-design`（Phase 2）が **単方向に消費** する機械可読のフィクスチャマニフェスト。
-配置は `{base}/{target-slug}/fixtures.yaml`（`data-locations.md` の配置規約に準拠）。生成主体は test-fixture の LLM（Write で直接生成）。
+配置は `{base}/{target-slug}/fixtures.yaml`（`data-locations.md` の配置規約に準拠）。生成主体は test-fixture の LLM（書き込み機能で直接生成）。
 
 ### 1.1 meta
 
@@ -133,6 +133,8 @@ fixtures:
 
 ### 2.1 playwright.config.ts の骨子（例）
 
+以下はプロジェクト向けの設定例。テスト対象の URL と認証方式に合わせて調整する。
+
 ```ts
 import { defineConfig } from '@playwright/test';
 
@@ -164,7 +166,7 @@ export default defineConfig({
 - `auth.setup.ts` で 1 度だけログインし、`context.storageState({ path })` で storageState を保存する。本体プロジェクトは `use.storageState` でこれを再利用し、各テストで再ログインしない
 - ロール別（admin / general 等）に storageState を分割する場合は、`analysis.yaml` の `entry_points[].auth` / `attack_surface_summary` を材料にロールを決める
 - storageState 出力先（例: `tests/.auth/*.json`）は **セッショントークンを含むため .gitignore 前提**。test-fixture は `.gitignore` への追記を提案し、実トークンをコミットしない
-- 認証情報の実値を `config` / `fixture` / `setup` に **ハードコードしない**（取得方法〔環境変数・credentials-manager 経由〕・機微情報の扱いは 4 章）
+- 認証情報の実値を `config` / `fixture` / `setup` に **ハードコードしない**（取得方法〔テスト専用の環境変数〕・機微情報の扱いは 4 章）
 
 ### 3.2 モック（mock / route.fulfill）
 
@@ -192,13 +194,14 @@ test-fixture は deep-test で **初めて SUT にファイルを書き込むス
 
 | 対象 | 操作 | 境界 |
 |------|------|------|
-| SUT の **テストディレクトリ**（`{project}/{test_root}/` 配下・`playwright.config.ts`） | Write / Edit 可 | フィクスチャ・setup・シード・config の生成 / 拡充に限る |
+| SUT の **テストディレクトリ**（`{project}/{test_root}/` 配下・`playwright.config.ts`） | 書き込み・編集 可 | フィクスチャ・setup・シード・config の生成 / 拡充に限る |
 | SUT の **プロダクションコード**（アプリ本体のソース・DB スキーマ・業務ロジック） | 不可 | 一切変更しない（プロダクションコード不変原則） |
 | SUT の `.gitignore` | 追記の提案のみ（storageState / `.auth` の除外） | 実トークンのコミット防止（対話確認 or 提案に留める） |
 | deep-test データ領域 `{base}/{target-slug}/fixtures.yaml` | Write 可 | マニフェストの生成 / 更新 |
 | `test-results.yaml` / `test-cases.yaml` / `analysis.yaml` | 不可 | 各所有スキルの専有 |
 
-- 認証情報の実値を config / fixture / setup に **ハードコードしない**（環境変数・credentials-manager 経由の取得コードとして記述する）。機微情報の取り扱い・マスキングは `evidence-policy.md` に従う
+- 認証情報の実値を config / fixture / setup に **ハードコードしない**（テスト専用の環境変数を参照するコードとして記述する）。機微情報の取り扱い・マスキングは `evidence-policy.md` に従う
+- 利用者本人が許可されたテスト専用接続を安全な実行環境に用意した場合のみ、テストランナーがその環境で認証する。保管先や既存セッションを探索しない。未準備なら認証依存の操作のみ未実施とし、実行できないケースは `skipped` と理由を返す。独立したケースは続行する
 - 既存テストコードの拡充時は破壊的上書きを避け、既存の書式・命名を尊重して不足分のみ非破壊マージする
 
 ---

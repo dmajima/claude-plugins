@@ -1,110 +1,53 @@
-# credentials-manager skill
+# credentials-manager
 
-Claude Code セッションをまたいで認証情報の **追加・編集・削除** を担う管理特化スキル。参照（取得・一覧・自動マッチ・プロアクティブ検出）は同梱の [`credentials-reader`](../credentials-reader/SKILL.md) スキルが担当する。
+Codex と Claude Code 共通の [管理スキル](SKILL.md) です。登録・更新・削除は [ホスト別の OS 保管先](../../references/local-vault.md) の操作をプレビューします。有無確認は [credentials-reader](../credentials-reader/SKILL.md) が担当します。
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
+これは人間向けのリファレンスです。Claude Code と Codex は実行時にこの README を参照せず、[スキル定義](SKILL.md) と参照資料に従います。
 
-## 導入手順
-
-### 前提
-
-- Claude Code がインストール済み
-- `credentials-manager` プラグイン（このスキル + `credentials-reader` スキル + フック群を含む）がインストール済み
-- 依存プラグインなし
-
-### 起動方法
-
-以下のフレーズで自動起動します（書き込み系のみ）。
-
-明示要求:
-
-- 「OpenAI の API キー `sk-...` を保存して」
-- 「保存済みの GitHub トークンを更新して」
-- 「`openai-api-key` を削除して」
-- 「JSON が壊れているので修復して」
-
-引き継ぎ起動:
-
-- `credentials-reader` から保存承諾を受けた場合（0 件マッチ後・プロアクティブ検出後）
-- `credentials-reader` から JSON 破損の修復承諾を受けた場合
-- `/credentials-manager:manage` コマンドのメニュー操作で「追加 / 編集 / 削除」が選択された場合
-
-参照系（一覧表示・先ほどのキーで API 呼び出し・自動マッチ等）は `credentials-reader` が起動します。
+[プラグインの導入方法](../../README.md) で利用するホストの手順を確認してください。
 
 ## 利用方法
 
-### 最小例
+Claude Code では `/credentials-manager:credentials-manager`、Codex では `$credentials-manager:credentials-manager` を指定します。
 
-ユーザ:
-> OpenAI の API キー `sk-proj-<openai-proj-key-sample>` を保存して
+「example-dev の登録手順を確認したい」と依頼します。操作名と公開可能な別名だけを指定し、値は会話に含めません。プレビューで登録は行われません。実際の入力や変更は利用者本人が非公開の端末で行います。
 
-Claude（要約）:
-> `openai-api-key` として保存しました（api_key）。値: `sk-p****7890` 保存先: `<repo>/.claude/.local/plugins/credentials-manager/credentials.json`（project-scoped）
+## Claude Code 用に作成した既存の JSON 保管先
 
-### 応用例
+Claude Code と Codex のどちらでも選択できます。ホストを切り替えたら使用許可を再確認します。保管先・範囲・操作を利用者が明示した場合に限り、[専用手順](references/claude-store.md) を使います。[管理メニュー](../../adapters/claude-commands/manage.md) や参照手順からの引き継ぎでも、操作ごとに対象と承認を確認します。
 
-| 目的 | フレーズ | 動作 |
-|-----|---------|------|
-| 新規保存 | 「OpenAI の API キー `sk-...` を保存して」 | save フローで識別名・URL/ドメインを推定して保存 |
-| 編集 | 「openai-api-key の値を新しいキーに更新して」 | update フローで差分を提示し確認後に更新 |
-| 削除 | 「`openai-api-key` を削除」 | 対話モードでは要確認 → エントリ削除 |
-| 修復 | 「credentials.json を修復して」 | JSON 破損ファイルをバックアップ → 空ストア再初期化 |
-| メニューUI | `/credentials-manager:manage` | AskUserQuestion で対話的に管理操作 |
+| 操作 | 確認事項 |
+|---|---|
+| 追加 | 未登録の識別名と指定範囲を確認します。 |
+| 更新 | 完全一致する 1 件と変更項目を確認します。 |
+| 削除 | 完全一致する 1 件について直前の承認が必要です。 |
+| 修復 | 保全・復旧を優先し、初期化には個別承認が必要です。 |
 
-## 動作要件
-
-| 要件 | 内容 |
-|-----|------|
-| Claude Code | 任意の最新版 |
-| 外部 CLI | 不要 |
-| 外部プラグイン依存 | なし |
-
-## カスタマイズ・拡張
-
-| 観点 | 拡張ポイント |
-|-----|------------|
-| 保存先のスコープ | リポジトリ内の場合は project-scoped、外なら user-scoped を自動選択 |
-| `auth_method` の既定 | `header:Authorization:Bearer`。サービス固有の方式が必要なら `header:X-API-Key:` 等を保存時に指定 |
-| URL ワイルドカード | `urls[]` で末尾 `*` および中間 `*` を利用可能。ホスト部の `*` は 1 つのラベルにだけ一致し、その一致では自動適用せず確認を求める。確認なしで自動適用させたいホストは `domains[]` に入れる（`../credentials-reader/references/auto-match.md` 参照） |
+旧 JSON は平文のため本番用の秘密には使いません。リポジトリ内の除外・追跡状況が不明な場合、曖昧な入力、非対話、未承認の場合は停止します。会話に実値を含めた場合は復唱・転送・保存を行いません。
 
 ## ファイル構成
 
+[評価一覧](evals/README.md) に入力例と期待結果をまとめています。
+
 ```text
 skills/credentials-manager/
-├── SKILL.md                # スキル定義（Claude が読む。書き込み系特化）
+├── SKILL.md                # スキル定義（両ホスト共通）
 ├── README.md               # このファイル
 ├── references/
+│   ├── claude-store.md     # 既存 JSON の操作手順（両ホスト共通）
 │   ├── operations.md       # save / update / delete / repair の詳細仕様
 │   └── security.md         # セキュリティ注意・制約
-└── evals/
-    ├── README.md
-    ├── case-01_save_with_url.md
-    ├── case-07_delete_with_confirm.md
-    ├── case-08_non_interactive.md
-    ├── case-11_json_parse_error.md          # repair（reader 引き継ぎ）
-    ├── case-12_user_scoped_save.md
-    ├── case-13_gitignore_warning.md
-    ├── case-14〜25                            # 同梱フック動作の評価（SessionStart / PreToolUse / UserPromptSubmit）
-    ├── case-26_update_with_confirm.md       # update
-    ├── case-27_manage_command.md            # /credentials-manager:manage コマンド経由
-    ├── case-28_handoff_from_reader.md       # reader 引き継ぎ受け入れ
-    └── case-29〜55                            # 同梱フック動作の評価（PreToolUse の環境変数・PowerShell 等、UserPromptSubmit の PEM、SessionStart の自己診断）
+└── evals/                  # 動作例と期待結果
 ```
 
 ## 関連ドキュメント
 
 | 用途 | 参照先 |
 |-----|------|
-| プラグイン全体の概要 | `../../README.md` |
+| プラグイン全体の概要 | [認証情報の管理](../../README.md) |
 | 書き込み系操作詳細 | `references/operations.md` |
 | セキュリティ注意 | `references/security.md` |
 | 参照系スキル | `../credentials-reader/SKILL.md` |
-| メニューUIコマンド | `../../commands/manage.md` |
-
-## 設計上の特徴
-
-- **責務分離**: 参照は `credentials-reader`、書き込みは本スキル。フック起動時のコンテキスト読み込みを軽量な reader に絞ることで効率化
-- **install スコープ自動解決**: ワーキングディレクトリに `.git` があればプロジェクト単位、無ければユーザー単位を自動選択
-- **平文保存（ローカル開発用途）**: 本番秘匿情報運用は対象外。`references/security.md` 参照
+| メニューUIコマンド | `../../adapters/claude-commands/manage.md` |

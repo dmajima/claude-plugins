@@ -1,19 +1,19 @@
 # references/ ドキュメント索引
 
-`.claude/references/` 配下のフォルダ一覧・用途・整理ルール。
+`.agent/references/` 配下のフォルダ一覧・用途・整理ルール。
 
 ## フォルダ一覧
 
 | フォルダ | 用途 | 索引 |
 |---------|------|------|
-| `requirements/` | 要件定義書（背景・目的・スコープ・機能要求・非機能要求）。spec-first 運用時のみ存在 | [requirements/CLAUDE.md](requirements/CLAUDE.md) |
-| `specs/` | 仕様設計書（画面遷移・画面構成・業務ルール・アプリ動作） | [specs/CLAUDE.md](specs/CLAUDE.md) |
-| `system-designs/` | 詳細設計書（specs 対応・実装で詳細化すべき設計情報） | [system-designs/CLAUDE.md](system-designs/CLAUDE.md) |
-| `flows/` | 画面位置・アクセス手順（URL・ナビゲーション経路・前提条件） | [flows/CLAUDE.md](flows/CLAUDE.md) |
-| `environments/` | ビルド・テスト・起動・検証コマンドと環境構築手順 | [environments/CLAUDE.md](environments/CLAUDE.md) |
-| `conventions/` | コーディング規約・命名・配置・コミット / PR 規約 | [conventions/CLAUDE.md](conventions/CLAUDE.md) |
-| `architecture/` | システム構成・モジュール依存・データモデル | [architecture/CLAUDE.md](architecture/CLAUDE.md) |
-| `decisions/` | ADR（設計判断記録） | [decisions/CLAUDE.md](decisions/CLAUDE.md) |
+| `requirements/` | 要件定義書（背景・目的・スコープ・機能要求・非機能要求）。spec-first 運用時のみ存在 | [requirements/README.md](requirements/README.md) |
+| `specs/` | 仕様設計書（画面遷移・画面構成・業務ルール・アプリ動作） | [specs/README.md](specs/README.md) |
+| `system-designs/` | 詳細設計書（specs 対応・実装で詳細化すべき設計情報） | [system-designs/README.md](system-designs/README.md) |
+| `flows/` | 画面位置・アクセス手順（URL・ナビゲーション経路・前提条件） | [flows/README.md](flows/README.md) |
+| `environments/` | ビルド・テスト・起動・検証コマンドと環境構築手順 | [environments/README.md](environments/README.md) |
+| `conventions/` | コーディング規約・命名・配置・コミット / PR 規約 | [conventions/README.md](conventions/README.md) |
+| `architecture/` | システム構成・モジュール依存・データモデル | [architecture/README.md](architecture/README.md) |
+| `decisions/` | ADR（設計判断記録） | [decisions/README.md](decisions/README.md) |
 | `glossary.md` | ドメイン用語集 | （単一ファイル） |
 
 {requirements/ を生成しない場合（code-first 構築で要件定義書を持たない場合）は、上表の requirements/ 行と「情報の置き場所」の requirements/ 行を削除する}
@@ -42,7 +42,7 @@
 - ファイル名は kebab-case。ADR のみ `ADR-NNN_<slug>.md` 形式
 - 図解は mermaid 記法を使用する
 - 未確認・不明箇所は `TODO:` として明示する（推測で記載しない）
-- ファイルを追加・削除したら所属フォルダの `CLAUDE.md` 索引を必ず同期する
+- ファイルを追加・削除したら所属フォルダの `README.md` 索引を必ず同期する
 
 ### 同期状態
 

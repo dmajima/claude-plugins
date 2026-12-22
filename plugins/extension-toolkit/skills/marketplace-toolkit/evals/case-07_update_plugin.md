@@ -5,7 +5,7 @@
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "`marketplace.json` の `dev-toolkit` description を更新" |
-| 引数 | `--update-plugin dev-toolkit --description "新しい説明"` |
+| 引数 | `--host claude --update-plugin dev-toolkit --description "新しい説明"` |
 | フラグ | `--update-plugin` |
 | 既存状態 | `marketplace.json` に `dev-toolkit` エントリ存在 |
 
@@ -22,7 +22,7 @@
 
 | フィールド | 検証 |
 |----------|------|
-| `--description` | 1〜200 文字、`§` 記号不可 |
+| `--description` | 1〜200 文字、`禁止記号の例（U+00A7）` 記号不可 |
 | `--source` | `./plugins/` プレフィックス必須、パストラバーサル不可（`assert_source_safe`） |
 
 ### Phase 3: marketplace.json 更新
@@ -31,6 +31,8 @@
 JSON 整合性検証（valid + name 一致 + source 実在）。
 
 ### Phase 4: README 同期（ADR-019）
+
+対象ホストの `sync-readme --host claude --name <対象名> --description "新しい説明"` をプレビューし、カタログとの一致と該当セルだけの差分を確認して適用する。
 
 [`../references/readme-sync.md`](../references/readme-sync.md) のロジックに従い、リポジトリルート README のプラグイン一覧テーブルを再生成。
 バージョン列は各 `plugin.json` から自動取得（更新不要）。description 列のみ反映。

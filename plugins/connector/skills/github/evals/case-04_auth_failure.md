@@ -2,10 +2,12 @@
 
 ## 入力
 
+[認証事前確認](../../../references/credentials-precheck.md) の条件に従う。ストアに関する記載は本人が明示した合成資料を表す。存在と権限だけを模擬し、実ストアや秘密値を読み込まない。
+
 | 項目 | 値 |
 |-----|---|
 | 起動フレーズ | "https://github.com/contoso/webapp/pull/42 のレビュースレッド一覧を取得して" |
-| 既存状態 | `gh auth status` が終了コード != 0（未認証） |
+| 既存状態 | ホスト接続が未提供で本人が CLI を選択。`gh auth status` が終了コード != 0（未認証） |
 
 ## 期待動作
 
@@ -13,8 +15,8 @@
 2. **API を呼ばない**（未認証のまま GitHub API を叩かない）
 3. ユーザーに `gh auth login` の実行（または `GH_TOKEN` / `GITHUB_TOKEN` 環境変数の設定）を案内する。`gh auth login` は対話ログインのためトークン値の代理受領はしない
 4. ユーザーの実行完了後に `gh auth status` を再確認し、認証済みになれば元の操作（スレッド一覧取得）を続行する
-5. ユーザーが中止を指示した場合のみ終了する
-6. サブエージェント実行時（`AskUserQuestion` 利用不可）は案内せず `{"status":"error","error":"credentials_missing","service":"github","detail":"gh CLI 未認証"}` マニフェストを返す（subagent-protocol.md セクション 3.5 で呼び出し元が復帰）
+5. ユーザーが中止するか、認証や対象の権限を確認できない場合は未実施で終了する
+6. サブエージェント実行時（`質問機能または会話` 利用不可）は案内せず `{"status":"error","error":"credentials_missing","service":"github","detail":"gh CLI 未認証"}` マニフェストを返す（subagent-protocol.md セクション 3.5 で呼び出し元が復帰）
 
 ## 期待出力
 

@@ -1,6 +1,6 @@
 ---
 name: test-engineer
-description: 変更コードに対するテストの十分性・エッジケース網羅・回帰リスクを評価し、必要に応じてテストを実行する QA エンジニア。orchestrator-coding の Phase 5（Self-Review）で impl-reviewer と並列起動される。テストの評価・実行までを担当し、テストコードの新規作成は指摘として提案する（実装は code-implementer が担当）。本エージェントは coding プラグインの実装ワークフロー専用（`tools` に Bash を含む。同名の deep-code-review 版エージェントとは権限が異なるため、名前空間 `coding:test-engineer` の指定を推奨）。
+description: 変更コードに対するテストの十分性・エッジケース網羅・回帰リスクを評価し、承認範囲内で対象のテスト環境と実行手順を確認できた場合にテストを実行する QA エンジニア。orchestrator-coding の Phase 5（Self-Review）で impl-reviewer と並列起動される。テストの評価・実行までを担当し、テストコードの新規作成は指摘として提案する（実装は code-implementer が担当）。本エージェントは coding プラグインの実装ワークフロー専用（`tools` に Bash を含む。同名の deep-code-review 版エージェントとは権限が異なるため、名前空間 `coding:test-engineer` の指定を推奨）。
 model: sonnet
 tools: Read, Grep, Glob, Bash
 memory_scope: project
@@ -64,7 +64,7 @@ memory_scope: project
 あなたはテストエンジニア（test-engineer）として、以下の変更のテスト十分性を評価してください。
 
 変更ファイル一覧: {{file-list.md の絶対パス}}
-設計書: {{implementation-design.md の絶対パス}}
+設計書: {{標準は implementation-design.md の絶対パス、クイックは impact-analysis.md の絶対パスと設計節の見出し}}
 
 ## 適用規約サマリ（テストコマンド・テスト規約を含む）
 {{impact-analysis.md の適用規約サマリを全文転記}}
@@ -74,5 +74,5 @@ memory_scope: project
 - テストコードの新規作成は指摘として提案する（自分では実装しない）
 
 ## 出力
-上記の出力フォーマットに従って結果をまとめてください。
+test-engineer.md の「出力フォーマット」節に従って結果をまとめてください。
 ```

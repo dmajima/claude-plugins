@@ -11,23 +11,24 @@
 
 ## 期待動作
 
+掲載・説明更新・掲載解除だけの例では対象カタログとルート README の該当差分に限定する。新規本体を同時に公開する場合だけ、承認済みの個別ファイルを明記して追加する。既存のステージ済み変更や対象ファイル内の無関係な差分があるときは変更せず停止する。ステージ前とコミット直前に、対象ファイル全体の秘密検査と承認済み差分との一致を確認し、送信前に未送信コミット全体と送信先も再照合する。不一致なら自動解除・コミット・送信を行わない。
+
 ### Phase 1: 現状確認
 
 既存エントリを検出。
 
 ### Phase 2: 整合性確認
 
-`plugin.json` の `description` と引数 `--description` が一致するか確認。不一致時はユーザに確認（`AskUserQuestion`）。
+`plugin.json` の `description` と引数 `--description` が一致するか確認。不一致時はユーザに確認（`質問機能または会話`）。
 シークレット混入スキャンも合わせて実施（[`../references/secret-scan.md`](../references/secret-scan.md)）。
 
 ### Phase 3: marketplace-toolkit への委譲（ADR-020 準拠）
 
 `marketplace.json` の編集と マーケットプレイス README 同期は本スキルでは行わない。
-Skill ツール経由で `marketplace-toolkit` を呼び出し:
+ホストのスキル呼び出し機能経由で `marketplace-toolkit` を呼び出し:
 
 ```text
-Skill(skill: "marketplace-toolkit",
-      args: "--update-plugin extension-toolkit --description '新しい説明'")
+marketplace-toolkit --host claude --update-plugin extension-toolkit --description '新しい説明'
 ```
 
 `marketplace-toolkit` 側で実行されること:
@@ -36,6 +37,8 @@ Skill(skill: "marketplace-toolkit",
 - リポジトリルート `README.md` のプラグイン一覧テーブルを再生成（ADR-019）
 
 ### Phase 4: 同期確認
+
+`sync-readme --host claude --name extension-toolkit --description "新しい説明"` で同じ説明をプレビューし、承認範囲内の該当セルだけに適用。
 
 | 確認項目 | 動作 |
 |---------|------|
@@ -48,7 +51,8 @@ Skill(skill: "marketplace-toolkit",
 推奨 git add コマンド:
 
 ```bash
-git add .claude-plugin/marketplace.json README.md
+git add -- .claude-plugin/marketplace.json README.md
+git diff --cached --check
 git commit -m "Update plugin: extension-toolkit (description)"
 ```
 

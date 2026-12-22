@@ -1,13 +1,13 @@
 # コマンド対象チェックリスト
 
-`commands/{name}.md` 単体を対象とするチェック項目。`common.md` の項目と併用すること。
+既定またはマニフェストの指定先にあるコマンドを対象とするチェック項目。`common.md` の項目と併用すること。
 
 ## CMD-1. ファイル名と命名
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
 | CMD-1-1 | High | ファイル名が kebab-case + `.md`（例: `extension.md`） | [conventions.md](../../../../references/policies/conventions-structure.md) 節 1 |
-| CMD-1-2 | High | 配置が `plugins/{plugin}/commands/{name}.md`（プラグイン直下 `commands/`） | 同 節 2.1 |
+| CMD-1-2 | High | 配置が `plugins/{plugin}/commands/{name}.md` またはマニフェストが明示するプラグイン内の配置 | 同 節 2.1 |
 
 ## CMD-2. frontmatter `description`
 
@@ -46,7 +46,7 @@
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| CMD-6-1 | High | コマンド本文内のパスが `${CLAUDE_PLUGIN_ROOT}` / `${CLAUDE_SKILL_DIR}` / 相対パス を使用している | [path-portability.md](../../../../references/policies/path-portability.md) |
+| CMD-6-1 | High | コマンド本文内のパスが `${PLUGIN_DIR}` / `${SKILL_DIR}` / 相対パス を使用している | [path-portability.md](../../../../references/policies/path-portability.md) |
 | CMD-6-2 | High | ローカル絶対パスのハードコードがない | 同上 |
 
 ## CMD-7. レビューエージェント並列起動（コマンドレビュー時）
@@ -62,4 +62,4 @@
 |-----|-------|---------|-----|
 | CMD-8-1 | Critical | 任意の `$ARGUMENTS` 値を `eval` / `$(...)` / バッククォートでシェル実行していない | [hook-security-team.md](../../../../references/teams/hook-security-team.md)（コマンドインジェクション観点を準用） |
 | CMD-8-2 | High | 動的データを文字列補間で `command` フィールドに埋め込まず、引数で安全に渡している | 同上 |
-| CMD-8-3 | High | 削除・上書き等の破壊的操作はユーザ確認（AskUserQuestion）を経る | [user-interaction.md](../../../../references/guides/user-interaction.md) |
+| CMD-8-3 | High | 削除・上書き等の破壊的操作はユーザ確認（質問機能）を経る | [user-interaction.md](../../../../references/guides/user-interaction.md) |

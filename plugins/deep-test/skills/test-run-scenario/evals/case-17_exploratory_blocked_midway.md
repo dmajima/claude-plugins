@@ -13,7 +13,7 @@
 
 ## 分岐の根拠
 
-SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` に従う）、`${CLAUDE_PLUGIN_ROOT}/references/manual-execution.md` 3 章（exploratory セッション終了聴取の総合結果選択肢: pass〔重大発見なし・完遂〕/ fail〔欠陥発見〕/ **blocked〔探索不能〕**）・6.2（セッション開始不能の blocked は「開始前の前提不成立」= 本ケースの「開始後の続行不能」とは検出タイミングが異なる）・6.3〜6.5（セッションの進め方・セッションシート・発見事象の記録）、`${CLAUDE_PLUGIN_ROOT}/references/yaml-schema-results.md` 6 章（blocked = テスト論理上のブロック / skipped = 実行手段・応答可能性の不在の使い分け）、`${CLAUDE_PLUGIN_ROOT}/references/execution-policy.md` 4 章（executed_by の enum: exploratory → human-assisted）。
+SKILL.md「実行モード判定」の manual-assist / exploratory 分岐（対話時は `${PACKAGE_DIR}/references/manual-execution.md` に従う）、`${PACKAGE_DIR}/references/manual-execution.md` 3 章（exploratory セッション終了聴取の総合結果選択肢: pass〔重大発見なし・完遂〕/ fail〔欠陥発見〕/ **blocked〔探索不能〕**）・6.2（セッション開始不能の blocked は「開始前の前提不成立」= 本ケースの「開始後の続行不能」とは検出タイミングが異なる）・6.3〜6.5（セッションの進め方・セッションシート・発見事象の記録）、`${PACKAGE_DIR}/references/yaml-schema-results.md` 6 章（blocked = テスト論理上のブロック / skipped = 実行手段・応答可能性の不在の使い分け）、`${PACKAGE_DIR}/references/execution-policy.md` 4 章（executed_by の enum: exploratory → human-assisted）。
 
 ## 期待動作
 

@@ -1,12 +1,10 @@
-# Case 37: `_guess_title_shape` 優先順位 A/B の境界値
+# case-37 `_guess_title_shape` 優先順位 A/B の境界値（条件 位置と高さが上限内）
 
-## 入力（3 パターン）
+## 入力
 
 | パターン | shape 構成 | 期待される推定経路 |
 |---|---|---|
 | 37a | top=1_499_999 EMU / height=1_399_999 EMU / 短文「概要」 | A経路マッチ（EMU 閾値ぎりぎり以下）|
-| 37b | top=1_500_001 EMU / height=1_400_001 EMU / 短文「概要」 | A経路マッチせず（閾値超過、フォールバック）|
-| 37c | 章扉レイアウト + font 28pt（max_font_pt=30pt の 93%）| B経路マッチ（`font >= max * 0.8`）|
 
 - オプション: なし
 
@@ -14,14 +12,12 @@
 
 1. スライドの placeholder にタイトル shape がない場合に `_guess_title_shape` が起動
 2. 優先順位 A: `top <= TOP_THRESHOLD_EMU (1_500_000)` かつ `height <= HEIGHT_THRESHOLD_EMU (1_400_000)` かつ短文（`MAX_TITLE_LEN = 80` 字以下）
-3. 優先順位 B: `is_section_cover_layout` かつ `font_size_max_pt >= max_font_pt * 0.8`
-4. いずれも該当しない場合は `## スライド<N>` フォールバック
+3. 優先順位 B: スライド上半分にあり、`font_size_max_pt >= max_font_pt * 0.8`（フォントサイズを取得できる場合）
+4. いずれも該当しない場合は 1 枚目は `# タイトル`、以降は `## スライド<N>` にフォールバック
 
 ## 期待出力
 
-- 37a: タイトル shape として「概要」が選ばれ `## 概要`
-- 37b: A 経路マッチせず `## スライド<N>` または別経路（B が満たされなければフォールバック）
-- 37c: B 経路マッチで該当 shape のテキストがタイトル
+- タイトル shape として「概要」が選ばれ `# 概要`
 
 ## 分岐の根拠
 

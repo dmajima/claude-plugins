@@ -9,6 +9,10 @@
 | 委譲 args | `spec` なし / description に「## 期待挙動」見出しあり / 過去コメント（人間レビュアー）に description と食い違う制約の言及あり / 外部リンクなし / `fetch-external` 未指定（既定 `ask`） |
 | モード | 委譲呼び出し（対話） |
 
+## 期待出力
+
+矛盾する仕様項目と両方の根拠。
+
 ## 分岐の根拠
 
 SKILL.md「ステップ詳細」Step 5「複数情報源間の矛盾（仕様書 vs description / 過去コメント vs description 等）を検出し、出力 JSON の conflicts フィールドに格納する」、references/expected-behavior.md セクション 1 末尾「複数情報源で矛盾がある場合は優先度の高い情報源を採用し、矛盾点を完了報告に明示する」と同セクションの優先順位表（優先 2: PR description 高 / 優先 5: PR の過去コメント（人間レビュアーの指摘・要望）中）、同セクション 2.1（「## 期待挙動」等の見出し直下の本文を優先度高く扱う）・セクション 4.1（人間レビュアーコメントからの要望・制約の抽出）、references/checklist.md セクション B の I1 / I4。

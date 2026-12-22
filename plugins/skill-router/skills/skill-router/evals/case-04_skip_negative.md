@@ -7,7 +7,7 @@
 | 項目 | 内容 |
 |-----|------|
 | 起動フレーズ | "HTML にして" |
-| 既存状態 | `<base>/index.json` 生成済 / インデックス内に `convert-doc:doc-convert-pptx` と `convert-doc:doc-convert-html` が共存 |
+| 既存状態 | `<base>/index-<scope>.json` 生成済 / インデックス内に `convert-doc:doc-convert-pptx` と `convert-doc:doc-convert-html` が共存 |
 | モード | 自動（UserPromptSubmit フック発火） |
 
 ## トリガープロンプト

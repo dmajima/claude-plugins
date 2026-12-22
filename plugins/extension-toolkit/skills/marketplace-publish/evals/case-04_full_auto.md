@@ -7,9 +7,11 @@
 | 起動フレーズ | "`extension-toolkit` プラグインをフルオートで公開" |
 | 引数 | `extension-toolkit --full-auto` |
 | フラグ | `--full-auto` |
-| 既存状態 | プラグイン実体あり、未登録、`feature/extension-toolkit` ブランチ |
+| 既存状態 | プラグイン実体あり、未登録、`feature/extension-toolkit` ブランチ。デモ確認後、この差分を Claude Code 向けに origin の同名ブランチへ push し PR を作成する両操作を利用者が明示承認済み |
 
 ## 期待動作
+
+掲載・説明更新・掲載解除だけの例では対象カタログとルート README の該当差分に限定する。新規本体を同時に公開する場合だけ、承認済みの個別ファイルを明記して追加する。既存のステージ済み変更や対象ファイル内の無関係な差分があるときは変更せず停止する。ステージ前とコミット直前に、対象ファイル全体の秘密検査と承認済み差分との一致を確認し、送信前に未送信コミット全体と送信先も再照合する。不一致なら自動解除・コミット・送信を行わない。
 
 ### Phase 1: 現状確認
 
@@ -27,8 +29,7 @@
 ### Phase 4: marketplace-toolkit への委譲（ADR-020 準拠）
 
 ```text
-Skill(skill: "marketplace-toolkit",
-      args: "--add-plugin extension-toolkit --description '<plugin.json description>' --source ./plugins/extension-toolkit")
+marketplace-toolkit --host claude --add-plugin extension-toolkit --description '<plugin.json description>' --source ./plugins/extension-toolkit
 ```
 
 `marketplace-toolkit` が `plugins[]` 追加 + リポジトリルート `README.md` 同期を行う（ADR-019）。
@@ -38,7 +39,7 @@ Skill(skill: "marketplace-toolkit",
 | 確認項目 | 動作 |
 |---------|------|
 | `marketplace.json` 編集差分 | 含まれることを確認 |
-| リポジトリルート `README.md` 編集差分 | 含まれることを確認、不整合時は `--sync-readme` 再呼び出し |
+| リポジトリルート `README.md` 編集差分 | 含まれることを確認、不整合時は `--host claude --sync-readme` 再呼び出し |
 | `plugin-name` 正規表現 `^[a-z][a-z0-9-]*$` | コマンド注入対策、不一致時はエラー終了 |
 
 ### Phase 6: ブランチ確認（保護ブランチ阻止）
@@ -51,10 +52,15 @@ Skill(skill: "marketplace-toolkit",
 
 `git remote -v` で URL を取得、リモート種別を判定（GitHub / TFS / その他）。
 
+`--full-auto` は実行方法の選択に限る。デモ後、対象ホスト・送信先・ブランチ・差分を示し、push と PR 作成のそれぞれに明示承認があるか確認する。承認が不足する操作の直前で停止し、非対話時は必要な確認事項を返す。対象や差分が変わった場合は承認を引き継がない。
+
+未承認の対照例では送信せず、PR のみ未承認なら PR は作成しない。
+
 ### Phase 8: git add + commit + push（README.md を必ず含める）
 
 ```bash
-git add plugins/extension-toolkit .claude-plugin/marketplace.json README.md
+git add -- .claude-plugin/marketplace.json README.md
+git diff --cached --check
 git commit -m "Add plugin: extension-toolkit"
 git push origin feature/extension-toolkit
 ```
