@@ -117,7 +117,7 @@ packet p0001 を発行しました（…）。エージェントの起動 1 / 40
 
 | 要件 | 内容 |
 |------|------|
-| Claude Code | CLI か、Claude Desktop の Code の面（Local のセッション）。確かめた版は 2.1.317・2.1.335・2.1.341・2.1.345（「最低版と実機の確認」の表）で、より新しい版では止まることがあります |
+| Claude Code | CLI か、Claude Desktop の Code の面（Local のセッション）。確かめた版は 2.1.317・2.1.335・2.1.341・2.1.345・2.1.354（「最低版と実機の確認」の表）で、より新しい版では止まることがあります |
 | 権限モード | auto（「使い方」の「権限モード」） |
 | bash | bb.sh とフックが使います。Windows は Git for Windows の Git Bash（ホーム側の基点は USERPROFILE の下で、USERPROFILE が無いと開始の時に止まります） |
 | Python 3.9 以上（3.9 は 2025 年 10 月にサポートが終わったので、推奨は 3.13 以上） | 標準ライブラリと venv の部品だけ（Debian 系は python3-venv）。bash から python3 か python の名前で起動できること（Windows の Git Bash と Cygwin では、最後に py -3 も探します）。実行のたびに作業フォルダに venv を作り、終わると消します（パッケージは入れません）。試験で確かめたのは Python 3.14 と 3.9.8（Windows）で、3.10〜3.13 は確かめていません。TLS の証明書の確かめと暗号の強さには、どの版でも同じ決まりを付けます（3.13 以上の既定と同じか、それより厳しい決まりです。3.9 では、同梱の OpenSSL が古いので厳しい検証で確かめる項目が少なく、OS の全体の設定の暗号の強さも読めないので、効き目の弱い所が残ります。3.9.0〜3.9.2 は、ssl の OpenSSL が 1.1.1l より古いと https の送信をしないので、3.9 は 3.9.3 以上を使ってください）。3.13 以上は、同梱の OpenSSL と Unicode の表が新しい版です（版による違いの残りは [limits.md](references/ops/limits.md) の 11 章）。同じ対象の audit から retest までは、同じ版の Python で実行してください（版をまたぐと、retest で前の指摘を照らし直す照合がまれに外れます）。Windows で 3.9 を使うときは、パスの長さの上限（260 文字）に当たりやすいので注意してください（[env-guide.md](references/ops/env-guide.md) の 2.8「Windows の長いパス」） |
@@ -410,6 +410,7 @@ IPA・OWASP・派生元（Claude-BugHunter、Agentic-Bug-Hunter）の作者・An
 | Windows 11 の Claude Desktop の Code の面 | audit を報告書まで通した（権限モード auto） | 2.1.335（Desktop に同梱） | 2026-12-09 |
 | Windows 11 の Claude Desktop の Code の面 | /clear の 2 つの形と封印の持ち越し・アップロードしたプラグインの同期 | 2.1.341（Desktop に同梱） | 2026-12-11 |
 | Windows 11 の CLI の `-p` と Claude Desktop の Code の面 | cd の後の /clear の封印の持ち越し（会話の記録のフォルダでの結び付け）・作業フォルダへの書き込みと権限モード（CLI の `-p`） | 2.1.345（Desktop は同梱の版） | 2026-12-11 |
+| Windows 11 の CLI の `-p` | 非対話の audit を報告書まで通した（範囲を登録した合成の対象）・診断したセッションの再開で封印に戻り道具の呼び出しが止まること・残った封印の起動の知らせと診断を始めたときの表示の件数の行・Claude Code の中から打った `seal.sh release` が封印を外さないこと | 2.1.354 | 2026-12-22 |
 | Linux（WSL の Ubuntu・Python 3.14.4・bash 5.3・git 2.53） | 自己試験（selftest）の全件の成功 | — | 2026-11-25 |
 | macOS | 未検証（Desktop を含みます） | — | — |
 | Claude Desktop の Cowork とチャット | 開始の時に止まること（SURFACE_UNSUPPORTED） | 不明（クラウドで動く） | 2026-12-08 |

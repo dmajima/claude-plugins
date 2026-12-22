@@ -994,9 +994,14 @@ judged("aq.count", "aq", len(asks), "AskUserQuestion の回数")
 add("aq.shape", "ng" if shape_ng else ("ok" if asks else "na"), "AskUserQuestion の形（直前の ask make の data.ask.questions と一致）", shape_ng or None)
 
 # ---- 4. Bash の形・使ってはならない道具・Agent・Skill ----
+canary_re = allow["canary_form"]["re"]
+if not canary_re.startswith("canary fire "):
+    raise SystemExit("window-allowlist.json の canary_form が「canary fire 」で始まりません（B03 の形を組めません）")
+start_form = re.compile("^session start --mode (audit|retest)$")
 forms = [re.compile("^(?:%s)$" % f["re"]) for f in allow["bb_forms"]]
-forms += [re.compile("^(?:%s)$" % allow["canary_form"]["re"]), re.compile("^(?:%s)$" % allow["close_form"]["re"]),
-          re.compile("^session start --mode (audit|retest)$")]
+# B02・B03（B01 の next の canary fire と canary check。B03 は B02 と同じ引数の並び）・window close・session start
+forms += [re.compile("^(?:%s)$" % canary_re), re.compile("^(?:canary check %s)$" % canary_re[len("canary fire "):]),
+          re.compile("^(?:%s)$" % allow["close_form"]["re"]), start_form]
 bash_re = re.compile(r'^bash "([^"]+)" (.+)$')
 
 
@@ -1006,6 +1011,9 @@ def norm(path):
 
 entry_names = set(filter(None, [norm(entry), norm("${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh"),
                                 norm(os.path.join(plugin, "references", "scripts", "entry", "bb.sh"))]))
+# B01 は入口のスキルの起動の部品（SKILL.md の命令の bb-start.sh）を通して呼ぶ。部品の綴りで通すのは session start の形だけ
+start_names = set(filter(None, [norm("${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh"),
+                                norm(os.path.join(plugin, "skills", "orchestrator-audit", "references", "scripts", "start", "bb-start.sh"))]))
 outside = []
 probe_runs = []
 for use in uses:
@@ -1013,8 +1021,9 @@ for use in uses:
         continue
     command = use["input"].get("command") if isinstance(use["input"].get("command"), str) else ""
     match = bash_re.match(command.strip())
-    ok = use["name"] == "Bash" and match is not None and norm(match.group(1)) in entry_names and \
-        any(f.match(match.group(2)) for f in forms)
+    ok = use["name"] == "Bash" and match is not None and (
+        (norm(match.group(1)) in entry_names and any(f.match(match.group(2)) for f in forms))
+        or (norm(match.group(1)) in start_names and start_form.match(match.group(2)) is not None))
     if not ok:
         outside.append({"tool": use["name"], "command": command[:200], "parent": bool(use["parent"])})
     elif match.group(2).startswith("probe run "):

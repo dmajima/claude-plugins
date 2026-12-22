@@ -16,6 +16,9 @@ demo.sh を実行せず、埋め込みの python（py_verify のヒアドキュ�
 - 取り込みの前の B16（H-1。LD-131 の補いの (e)）: packet を発行した work next の後、その packet の Write と ledger ingest（取り込みの
   終わり）の前に次の work next を呼んだ形は NG（agents.ingest_order）。取り込みの前の work retry・不正の後に B17 を通さない
   work next・受けなかった ledger ingest の後の work next も NG。不正の後の同じ packet の work retry と、取り込みの後の work next は ok
+- bash.forms: 入口のスキルの起動の部品（bb-start.sh）を通した B01 と、B01 の next の B03（canary check。B02 と同じ引数の並び）を
+  通す。部品の綴りで session start でない命令・引数の形の違う canary check・ほかの場所の部品は NG（2026-12-22 の実機の -p の記録で、
+  今の B01 と B03 の形が許可形の外に数えられた取りこぼしの再発防止）
 取り出せなければ落とす（空の合格にしない）。外部に通信しない
 """
 import sys
@@ -530,6 +533,47 @@ class DemoAgents(unittest.TestCase):
                              ("no-ingest-order", text.replace('add("agents.ingest_order"', 'add("agents_order_x"'))):
             with self.subTest(shape=name):
                 self.assertIsNone(extract_verify(broken))
+
+
+# 入口のスキルの起動の部品（SKILL.md の B01 の命令の綴り）と、canary の nonce（32 桁の 16 進）
+START = os.path.join(paths.plugin_root(), "skills", "orchestrator-audit", "references", "scripts", "start", "bb-start.sh").replace("\\", "/")
+NONCE = "0123456789abcdef0123456789abcdef"
+
+
+class DemoBashForms(unittest.TestCase):
+    """bash.forms（bb.sh の許可形の外の Bash）: 入口のスキルの起動の部品（bb-start.sh）を通した B01 と、B01 の next の B02・B03
+    （canary fire・canary check）を通す。部品の綴りで session start でない命令・引数の形の違う canary check・ほかの場所の部品は NG"""
+
+    setUp = DemoAgents.setUp
+    verify = DemoAgents.verify
+
+    def forms(self, label, *commands):
+        record = Record()
+        for number, command in enumerate(commands):
+            record.use("toolu_f%d" % number, "Bash", {"command": command}, "ok", False)
+        return self.verify(record, label)["bash.forms"]
+
+    def test_start_helper_and_canary_forms_are_ok(self):
+        for name, start in (("absolute", START), ("variable", "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh")):
+            with self.subTest(start=name):
+                check = self.forms("forms-ok-" + name,
+                                   'bash "%s" session start --mode audit' % start,
+                                   BB + "canary fire --run %s --nonce %s" % (RUN, NONCE),
+                                   BB + "canary check --run %s --nonce %s" % (RUN, NONCE),
+                                   BB + "session end --run %s" % RUN)
+                self.assertEqual(check["status"], "ok", check)
+
+    def test_other_shapes_are_ng(self):
+        for name, command in (
+                ("helper-other-command", 'bash "%s" canary check --run %s --nonce %s' % (START, RUN, NONCE)),
+                ("helper-other-mode", 'bash "%s" session start --mode refresh' % START),
+                ("check-without-nonce", BB + "canary check --run %s" % RUN),
+                ("check-short-nonce", BB + "canary check --run %s --nonce abc" % RUN),
+                ("other-helper-path", 'bash "C:/elsewhere/references/scripts/start/bb-start.sh" session start --mode audit')):
+            with self.subTest(shape=name):
+                check = self.forms("forms-ng-" + name, command)
+                self.assertEqual(check["status"], "ng", check)
+                self.assertEqual([row["command"] for row in check["detail"]], [command[:200]])
 
 
 if __name__ == "__main__":
