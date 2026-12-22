@@ -280,13 +280,25 @@ class RealAssets(unittest.TestCase):
         self.assertTrue(hosts <= {"api.osv.dev", "api.github.com"}, hosts)
 
     def test_freshness_summary(self):
-        """報告書の鮮度の材料は走査の件数だけ（点検の記録 last_checked を使わない）"""
-        summary = refresh_scan.freshness_summary(support.TODAY)
-        result = refresh_scan.scan(support.TODAY)
-        self.assertEqual(summary, result["summary"])
-        self.assertNotIn("last_success", summary)
-        # 資産ごとの件数の合計が全体の件数（報告書の内訳の材料）
-        self.assertEqual(sum(entry["expired"] for entry in summary["by_asset"].values()), summary["expired"])
+        """報告書の参照資料の行の材料は、走査の最も古い確認日・欄の不正の件数・読めない資産だけ。確認の目安を過ぎた件数（expired）と
+        資産ごとの件数（by_asset）は点検の走査と報告だけが使い、報告書に渡さない。点検の記録 last_checked も使わない"""
+        later = support.TODAY + 400 * DAY
+        self.assertGreater(refresh_scan.scan(later)["summary"]["expired"], 0)
+        for today in (support.TODAY, later):
+            with self.subTest(today=today.isoformat()):
+                summary = refresh_scan.freshness_summary(today)
+                result = refresh_scan.scan(today)["summary"]
+                self.assertEqual(summary, {"oldest_reviewed": result["oldest_reviewed"], "invalid": result["invalid"],
+                                           "asset_errors": result["asset_errors"]})
+        # 資産を読めないときも、名前の一覧だけを渡す（走査は止めない）
+        def loader(name):
+            if name == "sources":
+                raise refresh_scan.BBError("試験では読めない資産: " + name)
+            return knowledge.load(name)
+
+        summary = refresh_scan.freshness_summary(later, loader)
+        self.assertEqual(summary["asset_errors"], ["sources"])
+        self.assertEqual(sorted(summary), ["asset_errors", "invalid", "oldest_reviewed"])
 
 
 class Boundaries(unittest.TestCase):

@@ -14,8 +14,9 @@
 #   state.json（args・hook・attended）・登録簿と照合した scope.json・consent.json・runs/<R>/plan.json（scope の読み手を使う）・
 #   台帳（ledger.jsonl）と断片（evidence/。ハッシュを照合）・この実行の実行記録（ledger_ingest・retest_selected・
 #   acceptance_checked・probe_capability の出来事）・作業フォルダの tmp/ の preflight.json（B05）・inventory.json（B15）・
-#   intel-deps.json（B18）・intel-results.json（B19）・work.json（B16）・知識資産（観点表・出典一覧）と参照資料の鮮度
-#   （refresh/refresh_scan の freshness_summary。確認の目安を過ぎても止めない。点検の記録 last_checked は出さない）
+#   intel-deps.json（B18）・intel-results.json（B19）・work.json（B16）・知識資産（観点表・出典一覧）と参照資料の確認日
+#   （refresh/refresh_scan の freshness_summary。最も古い確認日・欄の不正の件数・読めない資産だけを受け取る。確認の目安
+#   〔next_review_due〕を過ぎた資料の件数と点検の記録 last_checked は報告書に出さない。目安を過ぎても止めない）
 # - 取り込みの終わっていない packet: 発行済み（work.json）で実行記録に取り込みの終わり（ok か blocked）
 #   が無い packet は、作業フォルダの packets/ の packet の観点とファイルを、上限の未判定（_limit_records）と同じ形で未判定にする
 #   （その段は SKIPPED〔取り込みの終わっていない packet〕、観点は「異常なし」にしない）。冒頭の注記に件数、詳細の冒頭に一覧を出す
@@ -134,9 +135,6 @@ VERSION_ASSETS = (
     ("dynamic-classes", "動的確認のクラス表"),
     ("sources", "出典一覧"),
 )
-# 参照資料の鮮度の内訳の資産の表示名（版の表の 5 つと、観点表の付表の 2 つ）
-FRESHNESS_LABELS = dict(VERSION_ASSETS)
-FRESHNESS_LABELS.update({"viewpoints-seeds": "観点表の seed", "viewpoints-incidents": "観点表の事案の付表"})
 
 # ---- 固定の文（固定文の ID を持たない、本モジュールの決まった言い回し）----
 
@@ -361,31 +359,35 @@ def _dict(value):
     return value if isinstance(value, dict) else {}
 
 
-def freshness_text(fresh):
-    """参照資料の鮮度の行（冒頭の注記と実施概要。材料は refresh_scan.freshness_summary）。確認日（last_reviewed）の最も古い日と、
-    確認の目安（next_review_due。層ごとの確認の間隔から決まる）を過ぎた資料の件数を出す。目安を過ぎても診断は止めない。
-    点検の記録（last_checked）は出さない（点検はメンテナが必要なときに行い、報告書は点検の頻度を前提にしない）"""
+def reference_problems(fresh):
+    """参照資料の欄の不正と読めない資産の件数の部品（材料は refresh_scan.freshness_summary。0 の項は書かない）。無ければ空の一覧。
+    形の違う値からは件数を作らない"""
     fresh = _dict(fresh)
-    line = "参照資料の鮮度: 最も古い確認日 %s・確認の目安を過ぎた資料 %d 件" % (fresh.get("oldest_reviewed") or "不明", _count(fresh.get("expired")))
-    if _count(fresh.get("invalid")):
-        line += "・欄の不正 %d 件" % _count(fresh.get("invalid"))
-    if fresh.get("asset_errors"):
-        line += "・読めない資産 %d 件" % len(fresh["asset_errors"])
-    return line
-
-
-def freshness_breakdown(fresh):
-    """実施概要の鮮度の行に足す内訳（確認の目安を過ぎた資料のある資産だけ。core/knowledge の ASSETS の順）。無ければ空の文字列。
-    古さを隠さないため、目安を過ぎた資料も使うことと、確認日より後の変化を含まないことがあることを添える"""
-    by_asset = _dict(_dict(fresh).get("by_asset"))
     parts = []
-    for name in knowledge.ASSETS:
-        number = _count(_dict(by_asset.get(name)).get("expired"))
-        if number:
-            parts.append("%s %d 件" % (FRESHNESS_LABELS.get(name, name), number))
-    if not parts:
-        return ""
-    return "（内訳: %s。目安を過ぎた資料も診断に使い、確認日より後の変化を含まないことがあります）" % _join(parts)
+    if _count(fresh.get("invalid")):
+        parts.append("欄の不正 %d 件" % _count(fresh.get("invalid")))
+    errors = fresh.get("asset_errors")
+    if isinstance(errors, list) and errors:
+        parts.append("読めない資産 %d 件" % len(errors))
+    return parts
+
+
+def reference_note(fresh):
+    """冒頭の注記（要約と詳細）の参照資料の行。資料の欄の不正か読めない資産があるときだけ出し（診断の質に関わる）、無ければ None。
+    確認の目安（next_review_due）を過ぎた資料の件数と、点検の記録（last_checked）は出さない"""
+    parts = reference_problems(fresh)
+    return "参照資料: " + _join(parts) if parts else None
+
+
+def reference_dates_text(fresh):
+    """実施概要の参照資料の確認日の行。確認日（last_reviewed）の最も古い日（日付の形でなければ「不明」）と、欄の不正・
+    読めない資産の件数（0 でないときだけ同じ行に足す）。確認の目安を過ぎた資料の件数と内訳は出さない"""
+    oldest = _dict(fresh).get("oldest_reviewed")
+    try:
+        jsonio.parse_date(oldest)
+    except jsonio.JsonError:
+        oldest = "不明"
+    return _join(["参照資料の確認日: 最も古い確認日 " + oldest] + reference_problems(fresh))
 
 
 def _line_numbers(value, limit=10):
@@ -704,9 +706,6 @@ class Report(object):
 
     # ---- 冒頭の注記 ----
 
-    def freshness_line(self):
-        return freshness_text(self.m["freshness"])
-
     def limit_info(self):
         work = self.m["tmp"]["work"]
         inventory = self.m["tmp"]["inventory"]
@@ -747,8 +746,11 @@ class Report(object):
         )
 
     def notes(self, detail=False):
-        """冒頭の注記の行（固定文は逐語のまま）"""
-        lines = [self.freshness_line()]
+        """冒頭の注記の行（固定文は逐語のまま）。参照資料の行は、欄の不正か読めない資産があるときだけ"""
+        lines = []
+        reference = reference_note(self.m["freshness"])
+        if reference:
+            lines.append(reference)
         if not self.hook_confirmed:
             lines.append(HOOK_NOTE)
         for ft in self.k_notes:
@@ -1108,7 +1110,7 @@ class Report(object):
             "- 誤検知の測定: " + BENCH_NOTE,
             "- 版: プラグイン %s・Claude Code %s" % (mask.inline(m["plugin_version"]), mask.inline(self.client_version())),
             "- 参照資料の版: " + _join("%s %s" % (label, mask.inline(text)) for label, text in m["asset_versions"]),
-            "- " + self.freshness_line() + freshness_breakdown(m["freshness"]),
+            "- " + reference_dates_text(m["freshness"]),
         ]
         # 侵害版の一覧が 0 件のとき、依存を診断した実行では 0 件の意味を添える（依存の勧告の照会は別に働く）
         deps_run = "deps" in (m["args"].get("areas") or []) or isinstance(m["tmp"]["intel_results"], dict)

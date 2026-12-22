@@ -6,7 +6,7 @@
 - last_reviewed と next_review_due は ISO 8601 の日付（YYYY-MM-DD）。last_reviewed は今日より後でない（未来日は不正）
 - tier は monthly・yearly・multiyear のどれかで、review_interval_days はその層の確認間隔（35・400・1,095）
 - next_review_due は last_reviewed + review_interval_days（更新の手順の 3。計算し直していない値を見つける）
-期限切れ（今日 > next_review_due）は違反にしない（止めない。refresh_scan の期限切れの一覧と報告書の鮮度の欄に出す）。
+期限切れ（今日 > next_review_due）は違反にしない（止めない。refresh_scan の期限切れの一覧と点検の報告に出す。利用者の報告書には出さない）。
 
 出典の利用条件（knowledge.terms）: sources.json の各出典は、根拠の確認（terms_checked は今日より後でない日付・terms_status は
 空でない文字列・terms_urls は https:// で始まる URL の空でない配列）と許容する用途（use は core/knowledge.SOURCE_USES のどれか・

@@ -25,7 +25,7 @@
   },
   "rules": {
     "next_review_due": "last_reviewed に review_interval_days を日数で足した日（数年の層は 3 年を 1,095 日として数える）",
-    "expired": "today が next_review_due より後なら期限切れ（当日は期限内）。期限切れでも診断は止めず、報告書の「参照資料の鮮度」の行に、最も古い確認日と、確認の目安を過ぎた資料の件数を出す（確認の間隔は出典の変わる速さで決めたもので、点検の頻度ではない）",
+    "expired": "today が next_review_due より後なら期限切れ（当日は期限内）。期限切れでも診断は止めず、資料も使う。期限切れは点検（/anaguma:check-refs）の報告に出し、利用者の報告書には出さない（報告書の実施概要には最も古い確認日を出す）。確認の間隔は出典の変わる速さで決めたもので、点検の頻度ではない",
     "compromised_list": "侵害版リストは期限切れでも使う",
     "last_checked": "点検の日（メンテナが /anaguma:check-refs の報告を確かめ、リリースで記入する。定期の実行はしない）。自動点検の対象外、または未実施なら null",
     "auto_check_scope": "0.1.0 の自動点検は、構造化された出典（JSON の API・Atom）のうち、auto_check が true で use が fit・conditional・reference_only のものだけ。取り出すのは公開のメタデータ（版・日付・識別子）だけで、内容を取り込まない（reference_only の上流は、人が確かめるための比較だけ）。HTML・PDF は手動確認の枠。use が on_hold・rejected の出典と、use の記録が無い出典は取得せず「確認不能」と報告する",

@@ -258,7 +258,7 @@ def _unit(asset, unit_id, item, today):
 
 
 def summarize(units, asset_errors=()):
-    """件数と最も古い確認日（報告書の「参照資料の鮮度」欄の材料）"""
+    """件数と最も古い確認日（点検の走査と報告の材料。報告書には freshness_summary が一部の欄だけを渡す）"""
     summary = {"total": 0, "valid": 0, "expired": 0, "invalid": 0, "oldest_reviewed": None, "by_asset": {},
                "asset_errors": list(asset_errors)}
     for unit in units:
@@ -335,9 +335,11 @@ def last_success_text(info):
 
 
 def freshness_summary(today, loader=None):
-    """報告書の「参照資料の鮮度」の行の材料（最も古い確認日・確認の目安を過ぎた件数〔expired〕・欄の不正・資産ごとの件数）。
-    点検の記録（last_checked）は使わない（利用者の報告書は点検の頻度を前提にしない）"""
-    return dict(scan(today, loader)["summary"])
+    """報告書（report_render）の参照資料の行の材料: 最も古い確認日・欄の不正の件数・読めない資産の名前だけ。確認の目安を
+    過ぎた件数（expired）と資産ごとの件数（by_asset）は、点検の走査と報告だけが使い、報告書には渡さない。点検の記録
+    （last_checked）は使わない（利用者の報告書は点検の頻度を前提にしない）"""
+    summary = scan(today, loader)["summary"]
+    return {"oldest_reviewed": summary["oldest_reviewed"], "invalid": summary["invalid"], "asset_errors": list(summary["asset_errors"])}
 
 
 # ---- 許可リスト（取得の対象）----

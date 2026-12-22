@@ -4,8 +4,8 @@
 # - AC-28: 質問 0・Agent 0・Write 0、書き込みはホーム側の作業フォルダの中だけ（資産・リポジトリ・データ面に書かない。
 #   Python の監査フックで open・rename・remove などを記録して確かめる）、報告は 40 行以内で先頭 1 行が状態と件数、
 #   送信は GET だけ・許可リストの URL と robots.txt だけ、同じ入力の 2 回で同じ報告（冪等）
-# - AC-27: 時計を進めた通しで、期限切れの項目が走査の一覧と点検の報告に出て止まらず、audit の報告書の「参照資料の鮮度」の行にも
-#   同じ件数で出る
+# - AC-27: 時計を進めた通しで、期限切れの項目が走査の一覧と点検の報告に出て止まらない。audit の報告書（要約と詳細）には
+#   確認の目安を過ぎた資料の件数・内訳・添え書きを出さず、詳細の実施概要に「参照資料の確認日: 最も古い確認日 X」を出す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -200,8 +200,11 @@ class RefreshExpiry(RefreshChecks, unittest.TestCase):
             self.assertTrue(any(refresh_scan.PROC_EXPIRED in line for line in report["display"]), report["display"])
         finally:
             flow.close()
-        # audit の報告書の冒頭の注記（参照資料の鮮度）にも、確認の目安を過ぎた資料として同じ件数が出て、診断は止まらない。
-        # 詳細の実施概要には資産ごとの内訳が出る。点検は必要なときに行うので、点検の記録（前回の成功日）と点検の状態の警告は出さない
+        # audit の報告書（要約と詳細）には、確認の目安を過ぎた資料の件数・内訳・添え書きを出さない（点検の報告にだけ出る）。
+        # 診断は止まらず、詳細の実施概要に最も古い確認日の 1 行が出る。欄の不正と読めない資産が無いので、冒頭の注記に参照資料の行は無い。
+        # 点検は必要なときに行うので、点検の記録（前回の成功日）と点検の状態の警告も出さない
+        oldest = scan["data"]["summary"]["oldest_reviewed"]
+        self.assertEqual((scan["data"]["summary"]["invalid"], scan["data"]["summary"]["asset_errors"]), (0, []))
         audit = l2lib.Flow(mode="audit", hook=None, clock=FixedClock(later))
         try:
             audit.build_target("before")
@@ -209,19 +212,19 @@ class RefreshExpiry(RefreshChecks, unittest.TestCase):
             self.assertEqual(audit.last_envelope("session end")["exit"], 0)
             files = audit.report_files()
             summary = [path for path in files if path.endswith("summary.md")]
-            self.assertEqual(len(summary), 1)
+            detail = [path for path in files if path.endswith("detail.md")]
+            self.assertEqual((len(summary), len(detail)), (1, 1))
             texts = {}
             for path in files:
                 with open(path, "r", encoding="utf-8") as handle:
                     texts[path] = handle.read()
-            found = re.search(r"参照資料の鮮度: 最も古い確認日 ([0-9-]+|不明)・確認の目安を過ぎた資料 ([0-9]+) 件", texts[summary[0]])
-            self.assertIsNotNone(found, "報告書に参照資料の鮮度の行がありません")
-            self.assertEqual(int(found.group(2)), expired)
-            breakdown = [text for path, text in texts.items() if path not in summary and "件（内訳: " in text]
-            self.assertEqual(len(breakdown), 1, "詳細の報告書に参照資料の鮮度の内訳がありません")
             for path, text in texts.items():
-                for word in ("前回の成功日", "点検の状態", "期限切れ %d 件" % expired, "次回予定日"):
+                for word in ("目安を過ぎ", "確認の目安", "参照資料の鮮度", "（内訳: ", "前回の成功日", "点検の状態", "期限切れ %d 件" % expired,
+                             "次回予定日", "- 参照資料: "):
                     self.assertNotIn(word, text, path)
+            self.assertNotIn("最も古い確認日", texts[summary[0]])
+            dated = [line for line in texts[detail[0]].split("\n") if "最も古い確認日" in line]
+            self.assertEqual(dated, ["- 参照資料の確認日: 最も古い確認日 %s" % oldest], "詳細の実施概要に参照資料の確認日の行がありません")
         finally:
             audit.close()
 

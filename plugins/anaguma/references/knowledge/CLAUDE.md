@@ -26,7 +26,7 @@
 
 1. `release` が `0.1.0` でない項目は判定しない。網羅の状況に「対象外（この版では未対応）」（0.1.x・0.2.0・対象外）または「範囲外」として出し、手動確認の観点表として示す
 2. 確度は `confidence_ceiling` を超えない。seed の一致と seed の外の候補は推定から始める
-3. 期限切れは、today が `next_review_due` より後のとき（当日は期限内）。診断を止めず、報告書の「参照資料の鮮度」の行に、最も古い確認日と、確認の目安を過ぎた資料の件数を出す（スクリプトが出す）。`compromised.json` は期限切れでも使う
+3. 期限切れは、today が `next_review_due` より後のとき（当日は期限内）。診断を止めず、期限切れの資料も使う（`compromised.json` を含む）。期限切れの件数は点検（`/anaguma:check-refs`）の報告に出し、利用者の報告書には出さない。報告書は、詳細の実施概要に最も古い確認日を出し、資料の欄の不正か読めない資産があればその件数を冒頭の注記と実施概要に出す（どれもスクリプトが出す）
 4. `ipa_derived` が true の項目を報告書に使うときは、`attribution`（出典）と「AI 要約」の注記（固定文 C3）を付ける。IPA の 10 大脅威のタグ（`ipa_10t_2026_tags`）は関連タグで、重大度・優先度・並び順に使わない
 5. `upstream` の欄は派生元からの取り込みの記録（方式 1 は考え方の参照、方式 2 は再構成）。`viewpoints.json` と、方式 2 の記述を含む群のファイル（`viewpoints-asw.md`・`viewpoints-st-later-cfg.md`・`viewpoints-inc-sc.md`・`viewpoints-inc-fw-cf.md`）は、帰属（MIT AND CC-BY-4.0。JSON は `notices.attribution`、Markdown は H1 の直下）の表示を外さない
 6. seed は `viewpoints-seeds.json` にある。`seeds.items` は、`lang`（言語を 1 つ）の `seeds.languages` の `globs` のファイルと、`uses_rules_of` にその言語を持つ言語のファイル（typescript には javascript の seed も、vue には javascript と typescript の seed も。vue は `scan` のとおり script の中だけ）に当てる。`seeds.file_items` は言語に依存せず、`globs` のファイルに当てる。どちらも `pattern` を Python の re で 1 行ずつ照合する（`flags` が `i` なら大文字と小文字を区別しない）。一致した値は、種類によらず台帳と報告書に載せない（秘密を含み得るため）

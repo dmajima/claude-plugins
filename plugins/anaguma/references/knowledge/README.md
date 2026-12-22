@@ -78,7 +78,7 @@ flowchart LR
   VS --> AUD
   DC --> RET["audit-retest"]
   CM --> AUD
-  VP --> REP["報告書の網羅の状況・固定注記・参照資料の鮮度"]
+  VP --> REP["報告書の網羅の状況・固定注記・参照資料の確認日"]
 ```
 
 ## 鮮度・更新の手順と JSON の欄

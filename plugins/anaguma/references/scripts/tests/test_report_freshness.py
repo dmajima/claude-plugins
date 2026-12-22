@@ -1,9 +1,12 @@
-"""報告書の参照資料の鮮度の行（report/report_render.py の freshness_text・freshness_breakdown。AC-27）の L1。
+"""報告書の参照資料の行（report/report_render.py の reference_note・reference_dates_text と、材料の
+refresh/refresh_scan.py の freshness_summary。AC-27）の L1。
 
-点検はメンテナが必要なときに /anaguma:check-refs で行い、定期の実行を前提にしない。報告書の鮮度の行は、確認日
-（last_reviewed）の最も古い日と、確認の目安（next_review_due）を過ぎた資料の件数を出す。目安を過ぎても診断は止めず、
-古さを隠さないため、実施概要には資産ごとの内訳と、目安を過ぎた資料も使う旨を添える。点検の記録（last_checked）・
-次回の予定日・点検の状態の警告は出さない。
+確認の目安（next_review_due）を過ぎた資料の件数・資産ごとの内訳・添え書きは、報告書（要約と詳細）のどこにも出さない
+（目安を過ぎた資料は、メンテナの点検のコマンドの報告に「要更新 期限切れ」として出る）。冒頭の注記（要約と詳細）には、
+資料の欄の不正か読めない資産があるときだけ「参照資料: 欄の不正 N 件・読めない資産 N 件」（0 の項は書かない）を出す。
+詳細の実施概要には「参照資料の確認日: 最も古い確認日 X」の 1 行を出し、欄の不正・読めない資産が 0 でなければ同じ行に
+件数を足す。点検の記録（last_checked）・次回の予定日・点検の状態の警告は出さない。
+通しの試験の材料は tests/test_report_render.py の Fixture で作り、鮮度の材料だけを差し替える（通信をしない）。
 """
 import sys
 
@@ -14,99 +17,165 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import datetime
 import os
-import re
 import unittest
+from unittest import mock
 
-sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+sys.path[:0] = [item for item in (os.path.dirname(_TESTS), _TESTS) if item not in sys.path]
 
-from core import knowledge  # noqa: E402
+import test_report_render as trr  # noqa: E402
+from core import jsonio, knowledge, output  # noqa: E402
 from refresh import refresh_scan  # noqa: E402
 from report import report_render  # noqa: E402
 
-LINE = re.compile(r"参照資料の鮮度: 最も古い確認日 ([0-9]{4}-[0-9]{2}-[0-9]{2}|不明)・確認の目安を過ぎた資料 ([0-9]+) 件")
-NOT_SHOWN = ("期限切れ", "前回の成功日", "点検の状態", "次回予定日", "月次の目安", "last_checked")
+RUN = trr.RUN
+SPEC = {"asset": "self", "findings": [{"n": 1}]}
+# 報告書のどこにも出さない語（確認の目安を過ぎた資料の件数の行・内訳・添え書きと、点検の記録・予定・状態の警告）
+HIDDEN = ("目安を過ぎ", "確認の目安", "参照資料の鮮度", "（内訳: ", "前回の成功日", "点検の状態", "次回予定日", "月次の目安", "last_checked")
+DATE_LINE = "- 参照資料の確認日: 最も古い確認日 "
+NOTE_HEAD = "- 参照資料: "
 
 
-def summary(expired=0, invalid=0, oldest="2026-11-22", by_asset=None, asset_errors=()):
-    return {"total": 10, "valid": 10 - expired - invalid, "expired": expired, "invalid": invalid, "oldest_reviewed": oldest,
-            "by_asset": by_asset or {}, "asset_errors": list(asset_errors)}
+def past_due_day():
+    """実物の知識資産のどれかが確認の目安を過ぎる最初の日（最も早い next_review_due の翌日）"""
+    dues = []
+    for name in knowledge.ASSETS:
+        data = knowledge.load(name)
+        units = list(knowledge.items(name, data)) + [table for _where, table in knowledge.tables(name, data)]
+        dues.extend(unit["next_review_due"] for unit in units if isinstance(unit.get("next_review_due"), str))
+    if not dues:
+        raise AssertionError("知識資産に next_review_due がありません")
+    return datetime.date.fromisoformat(min(dues)) + datetime.timedelta(days=1)
 
 
-class FreshnessText(unittest.TestCase):
-    def assert_plain(self, text):
-        for word in NOT_SHOWN:
-            self.assertNotIn(word, text)
+def section(detail, heading):
+    """詳細の ## の節（見出しから次の ## まで）の行"""
+    start = detail.index(heading + "\n")
+    end = detail.find("\n## ", start + len(heading))
+    return detail[start : end if end >= 0 else len(detail)].split("\n")
 
-    def test_none_expired(self):
-        text = report_render.freshness_text(summary())
-        self.assertEqual(text, "参照資料の鮮度: 最も古い確認日 2026-11-22・確認の目安を過ぎた資料 0 件")
-        self.assertEqual(report_render.freshness_breakdown(summary()), "")
-        self.assert_plain(text)
 
-    def test_expired_with_breakdown(self):
-        by_asset = {
-            "sources": {"total": 36, "expired": 12, "invalid": 0},
-            "compromised": {"total": 22, "expired": 22, "invalid": 0},
-            "viewpoints": {"total": 116, "expired": 3, "invalid": 0},
-            "dynamic-classes": {"total": 28, "expired": 1, "invalid": 0},
-            "standards": {"total": 98, "expired": 0, "invalid": 0},
-        }
-        fresh = summary(expired=38, by_asset=by_asset)
-        text = report_render.freshness_text(fresh)
-        self.assertEqual(text, "参照資料の鮮度: 最も古い確認日 2026-11-22・確認の目安を過ぎた資料 38 件")
-        extra = report_render.freshness_breakdown(fresh)
-        # 内訳は core/knowledge の ASSETS の順で、0 件の資産を出さない
-        self.assertEqual(extra, "（内訳: 観点表 3 件・既知の侵害版の一覧 22 件・動的確認のクラス表 1 件・出典一覧 12 件。"
-                                "目安を過ぎた資料も診断に使い、確認日より後の変化を含まないことがあります）")
-        self.assertNotIn("基準対応", extra)
-        self.assert_plain(text + extra)
+def reference_lines(text):
+    """参照資料の確認日と状態の行（参照資料の版の行を除く）"""
+    return [line for line in text.split("\n")
+            if "最も古い確認日" in line or (line.startswith("- 参照資料") and not line.startswith("- 参照資料の版: "))]
 
-    def test_invalid_and_unreadable(self):
-        text = report_render.freshness_text(summary(invalid=2, oldest=None, asset_errors=["sources"]))
-        self.assertEqual(text, "参照資料の鮮度: 最も古い確認日 不明・確認の目安を過ぎた資料 0 件・欄の不正 2 件・読めない資産 1 件")
+
+class ReferenceText(unittest.TestCase):
+    """冒頭の注記と実施概要の行の部品"""
+
+    BASE = {"oldest_reviewed": "2026-11-22", "invalid": 0, "asset_errors": []}
+
+    def test_note_only_for_problems(self):
+        """冒頭の注記の行は、欄の不正か読めない資産があるときだけ（0 の項は書かない）"""
+        self.assertIsNone(report_render.reference_note(self.BASE))
+        # 目安を過ぎた件数と資産ごとの件数が材料にあっても出さない
+        past_due = dict(self.BASE, expired=38, by_asset={"sources": {"total": 36, "expired": 12, "invalid": 0}})
+        self.assertIsNone(report_render.reference_note(past_due))
+        self.assertEqual(report_render.reference_note(dict(past_due, invalid=2)), "参照資料: 欄の不正 2 件")
+        self.assertEqual(report_render.reference_note(dict(past_due, asset_errors=["sources"])), "参照資料: 読めない資産 1 件")
+        self.assertEqual(report_render.reference_note(dict(past_due, invalid=2, asset_errors=["sources", "standards"])),
+                         "参照資料: 欄の不正 2 件・読めない資産 2 件")
+
+    def test_dates_text(self):
+        """実施概要の行は最も古い確認日。欄の不正・読めない資産が 0 でなければ同じ行に件数を足す"""
+        self.assertEqual(report_render.reference_dates_text(dict(self.BASE, expired=38)), "参照資料の確認日: 最も古い確認日 2026-11-22")
+        self.assertEqual(report_render.reference_dates_text(dict(self.BASE, invalid=3)), "参照資料の確認日: 最も古い確認日 2026-11-22・欄の不正 3 件")
+        self.assertEqual(report_render.reference_dates_text(dict(self.BASE, oldest_reviewed=None, invalid=2, asset_errors=["sources"])),
+                         "参照資料の確認日: 最も古い確認日 不明・欄の不正 2 件・読めない資産 1 件")
 
     def test_malformed_material(self):
-        """材料の形が違っても値を作らない（件数は 0、内訳は空）"""
-        for fresh in (None, [], "x", {"expired": True, "invalid": -1, "by_asset": []},
-                      {"expired": 1, "by_asset": {"sources": {"expired": "1"}, "compromised": None, "viewpoints": {"expired": False}}}):
+        """材料の形が違っても値を作らない（日付でない値は「不明」、件数は出さない）"""
+        for fresh in (None, [], "x", {"oldest_reviewed": 20261122, "invalid": True, "asset_errors": "sources"},
+                      {"oldest_reviewed": "2026-02-30", "invalid": -1, "asset_errors": None},
+                      {"oldest_reviewed": "2026/11/22", "invalid": "2", "asset_errors": {"sources": 1}}):
             with self.subTest(fresh=repr(fresh)):
-                text = report_render.freshness_text(fresh)
-                self.assertRegex(text, LINE)
-                self.assertNotIn("欄の不正", text)
-                self.assertEqual(report_render.freshness_breakdown(fresh), "")
-
-    def test_labels_cover_assets(self):
-        """内訳の表示名は知識資産のすべてにある（資産の名前をそのまま出さない）"""
-        self.assertEqual(sorted(report_render.FRESHNESS_LABELS), sorted(knowledge.ASSETS))
-
-
-class FreshnessFromAssets(unittest.TestCase):
-    """実物の知識資産の走査から作った行（期限の翌日にして、目安を過ぎた件数と内訳の合計が走査と同じ）"""
+                self.assertIsNone(report_render.reference_note(fresh))
+                self.assertEqual(report_render.reference_dates_text(fresh), "参照資料の確認日: 最も古い確認日 不明")
 
     def test_real_assets_past_due(self):
-        dues = []
-        for name in knowledge.ASSETS:
-            data = knowledge.load(name)
-            units = list(knowledge.items(name, data)) + [table for _where, table in knowledge.tables(name, data)]
-            dues.extend(unit["next_review_due"] for unit in units if isinstance(unit.get("next_review_due"), str))
-        self.assertTrue(dues)
-        later = datetime.date.fromisoformat(min(dues)) + datetime.timedelta(days=1)
+        """実物の知識資産が目安を過ぎた日の材料（freshness_summary）からも、件数の行を作らない"""
+        later = past_due_day()
+        self.assertGreater(refresh_scan.scan(later)["summary"]["expired"], 0)
         fresh = refresh_scan.freshness_summary(later)
-        self.assertGreater(fresh["expired"], 0)
-        found = LINE.fullmatch(report_render.freshness_text(fresh))
-        self.assertIsNotNone(found)
-        self.assertEqual(int(found.group(2)), fresh["expired"])
-        self.assertEqual(found.group(1), fresh["oldest_reviewed"])
-        extra = report_render.freshness_breakdown(fresh)
-        numbers = [int(value) for value in re.findall(r" ([0-9]+) 件", extra)]
-        self.assertEqual(sum(numbers), fresh["expired"])
-        self.assertNotIn("last_success", fresh)
+        self.assertIsNone(report_render.reference_note(fresh))
+        self.assertEqual(report_render.reference_dates_text(fresh), "参照資料の確認日: 最も古い確認日 " + fresh["oldest_reviewed"])
 
-    def test_no_breakdown_before_due(self):
-        """どの目安よりも前の日は、目安を過ぎた資料 0 件で内訳なし"""
-        fresh = refresh_scan.freshness_summary(datetime.date(2026, 11, 23))
-        self.assertEqual(fresh["expired"], 0)
-        self.assertEqual(report_render.freshness_breakdown(fresh), "")
+
+class ReportedReferences(unittest.TestCase):
+    """報告書 2 ファイルの通し（Fixture の対象に report render を当てる）"""
+
+    def tearDown(self):
+        output.configure(sanitizer=None)
+
+    def render(self, material=None):
+        """(要約, 詳細, その実行の今日)。material を渡せば、鮮度の材料（freshness_summary の返り値）をそれに差し替える"""
+        fixture = trr.Fixture(SPEC)
+        try:
+            argv = ["report", "render", "--run", RUN]
+            if material is None:
+                code, envelope, _line = trr.capture(report_render.main, argv, fixture.env.deps)
+            else:
+                with mock.patch.object(refresh_scan, "freshness_summary", return_value=material) as patched:
+                    code, envelope, _line = trr.capture(report_render.main, argv, fixture.env.deps)
+                # 差し替えた材料が報告書に届いている（空の合格にしない）
+                self.assertEqual(patched.call_count, 1)
+            self.assertEqual((code, envelope["exit"]), (0, 0), envelope)
+            summary, detail = trr.read_reports(envelope)
+            return summary.decode("utf-8"), detail.decode("utf-8"), refresh_scan.local_today(fixture.env.deps)
+        finally:
+            fixture.close()
+
+    def assert_hidden(self, summary, detail):
+        for name, text in (("summary", summary), ("detail", detail)):
+            for word in HIDDEN:
+                self.assertNotIn(word, text, name)
+
+    def test_past_due_not_shown(self):
+        """確認の目安を過ぎた資料があっても、要約と詳細のどちらにも「目安を過ぎた」の語と件数・内訳・添え書きが出ない"""
+        material = refresh_scan.scan(past_due_day())["summary"]
+        # 材料に目安を過ぎた件数と資産ごとの件数がある（欄の不正と読めない資産は無い）
+        self.assertGreater(material["expired"], 0)
+        self.assertTrue(any(entry["expired"] for entry in material["by_asset"].values()))
+        self.assertEqual((material["invalid"], material["asset_errors"]), (0, []))
+        summary, detail, _today = self.render(material)
+        self.assert_hidden(summary, detail)
+        for name, text in (("summary", summary), ("detail", detail)):
+            for line in reference_lines(text):
+                self.assertNotIn("%d 件" % material["expired"], line, name)
+                self.assertNotIn("件", line, name)
+        # 冒頭の注記に参照資料の行は無く、詳細の実施概要に確認日の 1 行だけ
+        self.assertEqual(reference_lines(summary), [])
+        self.assertEqual(reference_lines(detail), [DATE_LINE + material["oldest_reviewed"]])
+        self.assertIn(DATE_LINE + material["oldest_reviewed"], section(detail, "## 2 実施概要"))
+
+    def test_problems_shown(self):
+        """資料の欄の不正と読めない資産は、要約と詳細の冒頭の注記と、詳細の実施概要に件数が出る（0 の項は書かない）"""
+        base = refresh_scan.scan(past_due_day())["summary"]
+        self.assertGreater(base["expired"], 0)
+        cases = (
+            ({"invalid": 2, "asset_errors": ["sources"]}, "欄の不正 2 件・読めない資産 1 件"),
+            ({"invalid": 3, "asset_errors": []}, "欄の不正 3 件"),
+            ({"invalid": 0, "asset_errors": ["sources", "standards"]}, "読めない資産 2 件"),
+        )
+        for change, counts in cases:
+            with self.subTest(counts=counts):
+                summary, detail, _today = self.render(dict(base, **change))
+                self.assertIn(NOTE_HEAD + counts, summary.split("\n"))
+                self.assertIn(NOTE_HEAD + counts, section(detail, "## 冒頭の注記"))
+                self.assertIn("%s%s・%s" % (DATE_LINE, base["oldest_reviewed"], counts), section(detail, "## 2 実施概要"))
+                self.assert_hidden(summary, detail)
+
+    def test_overview_date_line(self):
+        """実物の知識資産の材料で、詳細の実施概要に「参照資料の確認日: 最も古い確認日 X」が出る（要約には出ない）"""
+        summary, detail, today = self.render()
+        expected = refresh_scan.scan(today)["summary"]
+        self.assertEqual((expected["invalid"], expected["asset_errors"]), (0, []))
+        jsonio.parse_date(expected["oldest_reviewed"])
+        self.assertIn(DATE_LINE + expected["oldest_reviewed"], section(detail, "## 2 実施概要"))
+        self.assertEqual(reference_lines(detail), [DATE_LINE + expected["oldest_reviewed"]])
+        self.assertEqual(reference_lines(summary), [])
+        self.assert_hidden(summary, detail)
 
 
 if __name__ == "__main__":
