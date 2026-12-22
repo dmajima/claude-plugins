@@ -8,6 +8,9 @@ import { fileURLToPath } from 'node:url'
 
 const scripts = dirname(fileURLToPath(import.meta.url))
 const plugin = 'design-bridge'
+// Windows searches a bare command name in the working directory before PATH unless this is set
+// in the spawning process. Child processes also start from this script's folder, never the project.
+process.env.NoDefaultCurrentDirectoryInExePath = '1'
 
 function check(input, persistent = false) {
   const workspace = resolve(input)
@@ -40,8 +43,8 @@ function check(input, persistent = false) {
     if (path === venv && info && !regular(join(path, 'pyvenv.cfg'))) return false
   }
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^GIT_/i.test(k)))
-  const git = (...args) => execFileSync('git', ['-c', 'core.fsmonitor=false', ...args], {
-    cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8'
+  const git = (...args) => execFileSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...args], {
+    cwd: scripts, env, stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8'
   }).trim()
   for (let dir = root; ; dir = dirname(dir)) {
     if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) {
@@ -117,17 +120,17 @@ function main([action, ...args]) {
   req = resolve(req || join(scripts, 'requirements.txt'))
   if (!lstatSync(req).isFile()) throw Error('Invalid requirements file')
   const python = join(venv, process.platform === 'win32' ? 'Scripts/python.exe' : 'bin/python')
-  const run = (cmd, ...argv) => execFileSync(cmd, argv, { stdio: 'inherit' })
+  const run = (cmd, ...argv) => execFileSync(cmd, argv, { stdio: 'inherit', cwd: scripts })
   let launcher = python
   if (!existing) {
     launcher = process.platform === 'win32' ? 'python' : 'python3'
-    try { execFileSync(launcher, ['--version'], { stdio: 'ignore' }) } catch { launcher = 'python' }
+    try { execFileSync(launcher, ['--version'], { stdio: 'ignore', cwd: scripts }) } catch { launcher = 'python' }
   }
   if (minimum) run(launcher, '-I', '-c', 'import sys;sys.stdout.reconfigure(encoding="utf-8");sys.exit(sys.version_info[:3] < tuple(map(int,sys.argv[1].split("."))))', minimum)
   if (!existing) {
     mkdirSync(work, { recursive: true })
     mkdirSync(venv)
-    run(launcher, '-m', 'venv', venv)
+    run(launcher, '-I', '-m', 'venv', venv)
     if (!check(work, !!project)) throw Error('Invalid new environment')
     writeFileSync(marker, owner, { flag: 'wx' })
   }

@@ -1,6 +1,6 @@
 {
   "name": "design-bridge",
-  "version": "0.4.28",
+  "version": "0.4.29",
   "hooks": "./adapters/claude-code.json",
   "commands": "./adapters/claude-commands/",
   "description": "画面設計書とモックのローカル版管理、未反映の通知と承認後の外部同期",

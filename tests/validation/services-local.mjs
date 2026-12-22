@@ -83,8 +83,10 @@ console.log('PASS cleanup preview and rejection branches')
 const guard = join(base, 'fixture.cjs')
 put(guard, `
   require('node:child_process').execFileSync = (exe, args, opts) => {
-    if (exe !== 'git' || !['rev-parse','ls-files','check-ignore'].includes(args[2])) throw Error('Unexpected process')
-    return args[2] === 'rev-parse' ? opts.cwd : ''
+    if (exe !== 'git' || args[0] !== '-C' || args[2] !== '-c' ||
+        !['rev-parse','ls-files','check-ignore'].includes(args[4])) throw Error('Unexpected process')
+    if (!opts.cwd || opts.cwd === args[1]) throw Error('The project must not be the working directory')
+    return args[4] === 'rev-parse' ? args[1] : ''
   }
   require('node:module').syncBuiltinESMExports()
 `)

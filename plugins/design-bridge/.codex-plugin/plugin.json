@@ -1,6 +1,6 @@
 {
   "name": "design-bridge",
-  "version": "0.4.28",
+  "version": "0.4.29",
   "description": "画面設計書とモックの作成・版管理・明示した連携先との同期",
   "license": "MIT",
   "author": { "name": "dmajima" },

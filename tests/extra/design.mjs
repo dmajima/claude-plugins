@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
 
@@ -49,9 +49,11 @@ run('status', { fail: /Git/ })
 put('.gitignore', '/.agent/.local/\n')
 run('status', { target: dir, fail: /Missing task/ })
 run('status', { id: '../outside', fail: /task/ })
-for (const name of ['../secret', 'C:/other', '_tokens', 'con', 'NUL', 'x.html', 'file:stream']) {
-  run('snapshot', { name, fail: /screen/ })
+for (const name of ['../secret', 'C:/other', '_tokens', 'con', 'NUL', 'prn', 'aux', 'Com0', 'com1', 'LPT9',
+  'COM\u00b9', 'COM\u00b2', 'lpt\u00b3', 'x.html', 'file:stream']) {
+  run('snapshot', { name, fail: /Invalid screen ID/ })
 }
+for (const name of ['com10', 'console', 'nul_1']) assert.equal(run('status', { name }).files.spec.state, 'missing')
 run('status', { args: ['--apply'], fail: /Only snapshot/ })
 run('snapshot', { args: ['--revision', '../outside'], fail: /revision/ })
 run('snapshot', { args: ['--root', root], fail: /Repeated/ })
@@ -111,6 +113,61 @@ writeFileSync(join(dest, 'handoff.md'), 'edited')
 run('verify', { fail: /changed/ })
 mkdirSync(join(dir, 'design-S001_login-3'))
 run('status', { args: ['--revision', '3'], fail: /incomplete/ })
+{
+  // A program placed in the project must not start instead of git or python. Windows also searches the
+  // working directory, and every system resolves a relative PATH entry from it. The children run without
+  // the host's lookup guard; this process sets the guard only to protect its own git calls.
+  const win = process.platform === 'win32'
+  assert.equal(env.NoDefaultCurrentDirectoryInExePath, undefined)
+  if (win) process.env.NoDefaultCurrentDirectoryInExePath = '1'
+  // where.exe fails on git's options. node.exe and the script both report "bad option" for Python's -I.
+  const fakeGit = win ? join(process.env.SystemRoot, 'System32', 'where.exe') : '#!/bin/sh\nexit 3\n'
+  const fakePython = win ? process.execPath : '#!/bin/sh\necho "bad option: $1" >&2\nexit 9\n'
+  function plant(files, from, use) {
+    for (const file of files) {
+      const path = join(root, file)
+      mkdirSync(join(path, '..'), { recursive: true })
+      if (win) copyFileSync(from, path)
+      else writeFileSync(path, from, { mode: 0o755 })
+    }
+    try { use() } finally {
+      for (const file of files) rmSync(join(root, file), { recursive: true, maxRetries: 5, retryDelay: 200 })
+    }
+  }
+  const relative = { ...options, env: { ...env, PATH: ['bin', env.PATH].join(win ? ';' : ':') } }
+  const gits = win ? [['git.exe', options], ['git.com', options], ['bin/git.exe', relative]] : [['bin/git', relative]]
+  // A plain call must find each placement, or the checks below could pass for the wrong reason.
+  const naive = "require('node:child_process').execFileSync('git', ['--version'], { stdio: 'ignore' })"
+  for (const [file, base] of gits) plant([file], fakeGit, () => {
+    assert.notEqual(spawnSync(process.execPath, ['-e', naive], base).status, 0, file + ' was not found')
+    const r = spawnSync(process.execPath, [script, 'status', '--root', root, '--task', task, '--screen', screen, ...v2], base)
+    assert.equal(r.status, 0, file + ': ' + r.stderr)
+  })
+  const setup = join(plugin, 'references/scripts/setup/check-workspace.mjs')
+  const ws = join(dir, 'workspace')
+  const empty = join(home, 'requirements.txt')
+  mkdirSync(ws)
+  writeFileSync(empty, '')
+  // Keep pip offline even if the version check below ever passed.
+  const quiet = { PIP_NO_INDEX: '1', PIP_DISABLE_PIP_VERSION_CHECK: '1' }
+  const prepare = (args, base) => spawnSync(process.execPath, [setup, ...args], { ...base, env: { ...base.env, ...quiet } })
+  for (const [file, base] of gits) plant([file], fakeGit, () => {
+    const r = prepare([ws], base)
+    assert.equal(r.status, 0, file + ': ' + r.stderr)
+  })
+  // The real Python must be reached and fail the version check before anything is created.
+  const pythons = win ? [[['python.exe'], options], [['bin/python.exe'], relative]] :
+    [[['bin/python3', 'bin/python'], relative]]
+  for (const [files, base] of pythons) plant(files, fakePython, () => {
+    const r = prepare(['setup', '-WorkDir', ws, '-RequirementsPath', empty, '-MinPythonVersion', '99.0', '--skip-browser'], base)
+    assert.equal(r.status, 1, r.stderr)
+    assert.match(r.stderr, /Command failed: python3? -I -c|spawnSync python3? ENOENT/)
+    assert.doesNotMatch(r.stdout + r.stderr, /bad option/)
+  })
+  assert.deepEqual(readdirSync(ws), [])
+  rmSync(ws, { recursive: true })
+  rmSync(empty)
+}
 if (process.argv.includes('--links')) {
   const outside = join(home, '別ルート')
   mkdirSync(outside)
@@ -130,4 +187,4 @@ assert.equal(git('ls-files', '--', '.agent/.local/'), '')
 git('add', '-f', '--', work)
 run('status', { fail: /Tracked local/ })
 assert.ok(!existsSync(join(home, '.codex')) && !existsSync(join(home, '.claude')))
-console.log('PASS local design: preview, drift, revisions, immutable snapshots, handoff integrity and path guards')
+console.log('PASS local design: preview, drift, revisions, immutable snapshots, handoff integrity, path guards and executable lookup')
