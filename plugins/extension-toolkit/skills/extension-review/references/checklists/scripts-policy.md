@@ -77,7 +77,7 @@ shell-preference.md  と python-encoding-mandatory.md (Python 実行時の必須
 
 | 項目 | 重大度 | 確認方法 | 出典 |
 |-----|-------|---------|-----|
-| SP-9-1 | High | Claude 用 `adapters/claude-code.json` と既存 `hooks/hooks.json` の `command` が `bash "...sh"` 形式（`shell` が `bash` なら `"$BASH" "...sh"` も可。ADR-035）である | [shell-preference.md](https://github.com/dmajima/claude-plugins) |
+| SP-9-1 | High | Claude 用 `adapters/claude-code.json` と既存 `hooks/hooks.json` の `command` が `bash "...sh"` 形式（`shell` が `bash` なら `"$BASH" "...sh"` と `"$BASH" -p "...sh"` も可。ADR-035）である | [shell-preference.md](https://github.com/dmajima/claude-plugins) |
 | SP-9-2 | High | `references/scripts/` 配下に `.sh` が配置されている | 同上 |
 | SP-9-3 | Medium | md ドキュメント内の実行例が `bash ...sh` を主軸としている | 同上 |
 | SP-9-4 | High | `run_checks.py` の `check_no_bash_invocation` がチェックを通している（旧版の Bash 禁止検査は本リポジトリでは無効化済み） | [automated-checks.md](../automated-checks.md) #12 |

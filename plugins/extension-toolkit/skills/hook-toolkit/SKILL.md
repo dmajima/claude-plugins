@@ -97,7 +97,7 @@ Claude Code のフックを作成・改修する。設定の雛形は [共通テ
 | timeout | 秒単位、デフォルト 60、軽い処理は短く（5〜10） |
 | 終了コード | `0` = 成功、`2` = ブロック、その他 = 失敗 |
 | 実行環境 | 本マーケットプレイスは Bash 標準（`bash "...sh"` 形式）、PowerShell はフォールバック |
-| 守りのフック | 許可の確認より前に止める Claude Code のフックは、`"shell": "bash"` のうえで先頭を `"$BASH"` にした形を勧める（PATH を探さない。綴りは[ホスト別の表記](../../references/hosts/claude-code.md)、ADR-035）。Codex は `bash` の形だけ |
+| 守りのフック | 許可の確認より前に止める Claude Code のフックは、`"shell": "bash"` のうえで先頭を `"$BASH" -p` にした形を勧める（PATH を探さず、一段目も環境の選択肢・関数の影響を受けない。綴りは[ホスト別の表記](../../references/hosts/claude-code.md)、ADR-035）。Codex は `bash` の形だけ |
 | `shell` 指定 | **必須**: `"shell": "bash"` を `type: "command"` と同階層に明示する（フォールバック時は `"powershell"`） |
 
 詳細は [references/hook-events.md](references/hook-events.md) の「command 設計」「shell 指定（MANDATORY）」を参照。
@@ -121,7 +121,7 @@ settings.json への追加の場合は既存 `hooks` を Read してマージ書
 - [ ] command にローカル絶対パスのハードコードなし
 - [ ] プラグインに同梱するときは対象ホストごとにルートから同梱スクリプトを指定し、同じ検査を明示実行できる
 - [ ] Claude Code 用では **`"shell": "bash"` が `type: "command"` と同階層に明示されている**（MANDATORY、フォールバック時は `"powershell"`）
-- [ ] 先頭が `"$BASH"` の command は、Claude Code 用で `"shell": "bash"` のときだけ使い、引数や前置きの選択肢を足していない（Codex 用は `bash` の形だけ）
+- [ ] 先頭が `"$BASH"` か `"$BASH" -p` の command は、Claude Code 用で `"shell": "bash"` のときだけ使い、`-p` の重ねやほかの選択肢・引数を足していない（Codex 用は `bash` の形だけ）
 - [ ] timeout が指定されている（デフォルト 60 秒）
 
 ### 8. 動作確認手順の提示

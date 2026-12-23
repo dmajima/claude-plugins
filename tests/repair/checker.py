@@ -318,28 +318,36 @@ folder="a # D:/Tools" # E:/example
         self.assertEqual([i["severity"] for i in errors if "timeout" in i["item"]], ["Medium"])
 
     def test_claude_bash_hook_may_start_with_its_own_bash(self):
-        # ADR-035: only a Claude Code hook whose shell is bash may use "$BASH" (no PATH lookup).
+        # ADR-035: only a Claude Code hook whose shell is bash may use "$BASH" or "$BASH" -p (no PATH lookup).
         self.reference_index("references/scripts/CLAUDE.md", "hooks/demo.sh")
         self.plugin(hooks="./startup/claude.json")
         self.plugin("codex", hooks="./startup/codex.json")
         self.write("references/scripts/hooks/demo.sh", "exit 0")
         script = '/references/scripts/hooks/demo.sh"'
-        own = '"$BASH" "${CLAUDE_PLUGIN_ROOT}' + script
+        claude_root, codex_root = ' "${CLAUDE_PLUGIN_ROOT}' + script, ' "${PLUGIN_ROOT}' + script
+        own, privileged = '"$BASH"' + claude_root, '"$BASH" -p' + claude_root
         invalid = "hook の起動コマンドまたはホスト変数が不正"
-        self.write("startup/codex.json", hooks(command='bash "${PLUGIN_ROOT}' + script, timeout=10))
-        self.write("startup/claude.json", hooks(command=own, timeout=10, shell="bash"))
-        self.assertEqual(self.scan()["issues"], [])
-        for command in ('"${BASH}" "${CLAUDE_PLUGIN_ROOT}' + script, '$BASH "${CLAUDE_PLUGIN_ROOT}' + script,
-                        '"$BASH" -p "${CLAUDE_PLUGIN_ROOT}' + script, '"$BASH"  "${CLAUDE_PLUGIN_ROOT}' + script,
-                        own + " extra", '"$BASH" "${PLUGIN_ROOT}' + script):
+        self.write("startup/codex.json", hooks(command="bash" + codex_root, timeout=10))
+        for command in (own, privileged):
+            self.write("startup/claude.json", hooks(command=command, timeout=10, shell="bash"))
+            self.assertEqual(self.scan()["issues"], [], command)
+        heads = ('"${BASH}"', "$BASH", '"$BASH" -x', '"$BASH" ', '"$BASH" -p -p', '"$BASH" -p ', '"$BASH"  -p',
+                 '"$BASH" -x -p', '"$BASH" -p -x')
+        for command in [head + claude_root for head in heads] + [own + " extra", privileged + " extra",
+                                                                  '"$BASH"' + codex_root, '"$BASH" -p' + codex_root]:
             self.write("startup/claude.json", hooks(command=command, timeout=10, shell="bash"))
             self.assertEqual([i["item"] for i in self.scan()["issues"]], [invalid], command)
-        self.write("startup/claude.json", hooks(command=own, timeout=10))
+        for command in (own, privileged):
+            self.write("startup/claude.json", hooks(command=command, timeout=10))
+            self.assertEqual(sorted(i["item"] for i in self.scan()["issues"]),
+                             sorted(["hook の `shell` フィールド未指定", invalid]), command)
+        self.write("startup/claude.json", hooks(command=privileged, timeout=10, shell="powershell"))
         self.assertEqual(sorted(i["item"] for i in self.scan()["issues"]),
-                         sorted(["hook の `shell` フィールド未指定", invalid]))
-        self.write("startup/claude.json", hooks(command=own, timeout=10, shell="bash"))
-        self.write("startup/codex.json", hooks(command='"$BASH" "${PLUGIN_ROOT}' + script, timeout=10))
-        self.assertEqual([i["item"] for i in self.scan()["issues"]], [invalid])
+                         sorted(["hook の `shell` フィールド値が不正", invalid]))
+        self.write("startup/claude.json", hooks(command=privileged, timeout=10, shell="bash"))
+        for head in ('"$BASH"', '"$BASH" -p'):
+            self.write("startup/codex.json", hooks(command=head + codex_root, timeout=10))
+            self.assertEqual([i["item"] for i in self.scan()["issues"]], [invalid], head)
 
     def test_single_hook_and_nested_examples(self):
         self.reference_index("references/scripts/CLAUDE.md", "hooks/demo.sh")

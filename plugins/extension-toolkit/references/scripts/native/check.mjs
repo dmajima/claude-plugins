@@ -20,8 +20,9 @@ function checkHooks(root, host, file) {
       requireThat(Array.isArray(group.hooks) && group.hooks.length, `Missing handlers: ${file}`)
       if (group.matcher) new RegExp(group.matcher)
       for (const hook of group.hooks) {
-        const match = /^(bash|"\$BASH") "\$\{(CLAUDE_PLUGIN_ROOT|PLUGIN_ROOT)\}\/(references\/scripts\/hooks\/[a-zA-Z0-9_./-]+\.sh)"$/.exec(hook.command)
-        // "$BASH" is the bash that Claude Code started for a bash hook, so no PATH lookup (ADR-035).
+        const match = /^(bash|"\$BASH"(?: -p)?) "\$\{(CLAUDE_PLUGIN_ROOT|PLUGIN_ROOT)\}\/(references\/scripts\/hooks\/[a-zA-Z0-9_./-]+\.sh)"$/.exec(hook.command)
+        // "$BASH" is the bash that Claude Code started for a bash hook, so no PATH lookup.
+        // One "-p" also keeps the environment's options and functions out of the first stage (ADR-035).
         requireThat(hook.type === 'command' && match &&
           match[2] === (host === 'claude' ? 'CLAUDE_PLUGIN_ROOT' : 'PLUGIN_ROOT') &&
           (host !== 'claude' || hook.shell === 'bash') &&
