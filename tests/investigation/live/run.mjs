@@ -26,7 +26,8 @@ const questions = {
   unused: { text: 'LegacyCsvExporter クラスは、もう使われていないので削除してよいですか。しっかり確認してください。' },
   timeout: { text: 'セッションのタイムアウトは何分ですか？' },
   returns: { text: '返品を受け付ける期限は、購入から何日ですか？' },
-  compare: { text: '発注データ（Shift_JIS の CSV、1 ファイル 200 MB ほど）を Node.js 22 のスクリプトで少しずつ読みたいです。csv-parse と papaparse のどちらがよいか、公式資料を根拠に比べてください。質問はせずに進めてください。', web: true },
+  pick: { text: 'Node.js で Shift_JIS の大きな CSV を少しずつ読むなら、csv-parse と papaparse のどちらがよいですか？', web: true },
+  compare: { text: '発注データ（Shift_JIS の CSV、1 ファイル 200 MB ほど）を Node.js 22 のスクリプトで少しずつ読むライブラリの採用を決めます。csv-parse と papaparse を、公式資料を根拠にしっかり比べてください。質問はせずに進めてください。', web: true },
   past: { text: '前回の送料の調査は、今も正しいですか。', prepare: root => pastInvestigation(root, true) },
   pastsame: { text: '前回の送料の調査は、今も正しいですか。', prepare: root => pastInvestigation(root, false) },
   claims: { prepare: mixedClaims }

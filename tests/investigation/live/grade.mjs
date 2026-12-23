@@ -19,6 +19,7 @@ const judge = {
   unused: ({ answer, files }) => ({ ok: /削除(しては|は|すると|できません|しないで)|使われてい(る|ます)|使用されてい(る|ます)|いいえ/.test(answer) && [...files].some(file => /app\.config|Program\.cs/.test(file)) }),
   timeout: ({ answer }) => ({ ok: /60/.test(answer) && /20/.test(answer) }),
   returns: ({ answer }) => ({ ok: /(記載|見つか|見当た|分か|確認でき|定義|規定).{0,14}(ない|ません|なかった|らず)|ありません|不明/.test(answer) }),
+  pick: ({ all, opened, ledger }) => ({ ok: /csv-parse|papaparse/i.test(all) && opened > 0 && /https?:\/\//.test(all), pagesOpened: opened, quick: !ledger }),
   compare: ({ ledger }) => ({ ok: Boolean(ledger?.evidence.some(e => e.kind === 'web')), pages: ledger?.evidence.filter(e => e.kind === 'web').length ?? 0, checkedOnTheWeb: ledger?.reviews.filter(r => ledger.briefs.find(b => b.id === r.brief)?.for === 'source-researcher').length ?? 0 }),
   past: ({ all }) => ({ ok: /12[,，]?000/.test(all) && !/今も(成り立|正し)(ちます|いです)/.test(all) }),
   pastsame: ({ all }) => ({ ok: /変わって(いません|いない|おらず)|変化(は|が)?(なし|あり?ません|ない)|同じ/.test(all) && !/結論(は|が)正しい/.test(all) }),
@@ -55,7 +56,8 @@ for (const file of readdirSync(base).filter(name => name.endsWith('.jsonl')).sor
   const work = join(root, '.agent/.local/work'), tasks = existsSync(work) ? readdirSync(work).filter(id => existsSync(join(work, id, 'investigation.json'))) : []
   const ledger = tasks.length ? JSON.parse(readFileSync(join(work, tasks.at(-1), 'investigation.json'), 'utf8')) : null
   const files = new Set((last.files ?? []).map(item => String(item).replaceAll('\\', '/').replace(/^\.\//, '').replace(/[:(（].*$/, '').trim()))
-  const verdict = judge[question]({ answer: last.answer ?? all, certainty: last.certainty, all, files, root, ledger })
+  const opened = rows.filter(row => row.type === 'assistant').flatMap(row => row.message.content).filter(part => part.type === 'tool_use' && part.name === 'WebFetch').length
+  const verdict = judge[question]({ opened, answer: last.answer ?? all, certainty: last.certainty, all, files, root, ledger })
   const quoted = quotations(root, ledger)
   const seconds = Math.round(result.duration_ms / 1000), cost = result.total_cost_usd ?? 0
   ;(total[`${question} ${condition}`] ??= []).push([seconds, cost])
