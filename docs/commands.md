@@ -43,6 +43,7 @@
 | `/design-bridge:design-push` | `$design-bridge:bridge-push Claude Design 専用 design-push` |
 | `/design-bridge:design-status` | `$design-bridge:bridge-status Claude Design 専用 design-status` |
 | `/extension-toolkit:extension` | `$extension-toolkit:native-toolkit extension` |
+| `/investigation:investigate` | `$investigation:orchestrator-investigation` |
 | `/maintenance:cleanup-config` | `$maintenance:cleanup-workspace cleanup-config` |
 | `/maintenance:sync-map-delete` | `$maintenance:sync-settings sync-map-delete` |
 | `/maintenance:sync-map-list` | `$maintenance:sync-settings sync-map-list` |
