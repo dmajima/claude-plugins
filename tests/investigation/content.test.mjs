@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { commentsIn } from '../../plugins/investigation/references/scripts/ledger/comments.mjs'
 import * as files from '../../plugins/investigation/references/scripts/ledger/files.mjs'
 import { hasSecret, knownSecrets, mask, maskPatch, recall, recallPart } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { compare, describe, place, scopeOf } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
@@ -68,7 +69,7 @@ test('paths cannot leave the root or hide a control character', () => {
 test('documents and comments are not treated as behaviour', () => {
   for (const [path, lines, expected] of [
     ['a.cs', ['// limit is 5000', '', '  // yes'], 'comment'], ['a.cs', ['// limit', 'var x = 1;'], 'code'], ['a.py', ['# note'], 'comment'], ['a.sh', ['#!/bin/bash'], 'code'],
-    ['a.css', ['#main { color: red }'], 'code'], ['a.css', ['* { margin: 0 }'], 'code'], ['a.css', ['/* note */'], 'comment'], ['a.php', ["#[Route('/fee')]"], 'code'], ['a.php', ['# note'], 'comment'], ['a.sql', ['-- note'], 'comment'], ['a.vb', ["' note"], 'comment'], ['a.html', ['<!-- note -->'], 'comment'], ['a.html', ['<p>x</p>'], 'code'],
+    ['a.css', ['#main { color: red }'], 'code'], ['a.css', ['* { margin: 0 }'], 'code'], ['a.css', ['/* note */'], 'comment'], ['a.php', ['# note'], 'code'], ['a.sql', ['-- note'], 'comment'], ['a.vb', ["' note"], 'comment'], ['a.html', ['<!-- note -->'], 'comment'], ['a.html', ['<p>x</p>'], 'code'],
     ['docs/spec.md', ['x'], 'document'], ['README', ['x'], 'document'], ['a.ini', ['; note'], 'comment'], ['web.config', ['<!-- <add key="a" /> -->'], 'comment'], ['a.unknown', ['// x'], 'code']    , ['requirements.txt', ['flask==1.0'], 'code'], ['src/CMakeLists.txt', ['add_library(a)'], 'code'], ['requirements-dev.txt', ['pytest'], 'code'], ['notes.txt', ['x'], 'document']
   ]) assert.equal(files.natureOf(path, lines), expected, path + ' ' + lines[0])
   // Nothing loads an example or a leftover copy. A name alone does not make one.
@@ -87,9 +88,25 @@ test('comments of several lines are known in every kind of file', () => {
     // In Python the same marks hold an explanation or a text that is used.
     ['a.py', ['"""Module text."""', 'Q = """', 'SELECT 1', '"""', 'def f():', '    """Free above 5000."""', '    run(', '        """', '        SELECT 2', '        """', '    )', "    '''", '    old()', "    '''", '    return 1', 'x = r"""a""" + b', '# note'], [0, 5, 11, 12, 13, 16]],
     ['a.liquid', ['{% comment %}', '{{ old }}', '{% endcomment %}', '{{ live }}', '{%- comment -%} x {%- endcomment -%}'], [0, 1, 2, 4]], ['a.html', ["<p>Don't</p> <!-- x", '<b/>', '-->', '<i/>'], [1, 2]],
-    ['a.ps1', ['<#', 'Old', '#>', 'Live'], [0, 1, 2]], ['a.rb', ['=begin', 'old', '=end', 'live', '# x'], [0, 1, 2, 4]], ['a.sql', ['SELECT 1 /* a', 'old', '*/', '-- x'], [1, 2, 3]], ['a.php', ['# x', '#[Attr]', '/* a', 'b */', 'c();'], [0, 2, 3]],
+    ['a.ps1', ['<#', 'Old', '#>', 'Live'], [0, 1, 2]], ['a.rb', ['=begin', 'old', '=end', 'live', '# x'], [0, 1, 2, 4]], ['a.sql', ['SELECT 1 /* a', 'old', '*/', '-- x'], [1, 2, 3]], ['a.php', ['<?php', '# x', '#[Attr]', '/* a', 'b */', 'c(); ?>', '# text', '<!-- <?php d(); ?>', 'old', '--> <b/>', '<!-- <i/> -->', '<?php // y ?>', '// <?= e() ?>'], [1, 3, 4, 8, 10]],
     ['a.js', ["glob('src/ /*')", 'live()', 'const u = "http://x"', '/** doc */', 'a() /* b */', "it's /* open", 'live()'], [3]]
-  ]) assert.deepEqual([...files.commentsIn(path, lines)], silent, path)
+  ]) assert.deepEqual([...commentsIn(path, lines)], silent, path)
+})
+
+test('what only looks like a comment is not taken for one, in any kind of file', () => {
+  for (const [path, lines, silent] of [
+    ['a.js', ['try { warm() } catch (e) {/* ignore */ }', 'pay()', 'const r = /[/*]"/g, s = a / b /* c', '*/', 'const t = `<p>${ list.map(x => `// ${x}`).join("/*") }', '// text', '</p>`', '}) // end', '// note', 'f(`${ {/* c */ a: 1} }`)', '/* x', '*/ g()'], [3, 8, 10]],
+    ['a.jsx', ['<a>', '{ /* one */ }', '{/* two', 'three */ }', 'b {/* four */}', '</a>'], [1, 2, 3]],
+    ['a.py', ["MARK = '\"\"\"'", 'def f():', "    'Short.'", '    run()', 's = (', '    """a"""', '    """b"""', ')', '#!x', 'x = "# no"', 'class A:', '    """Long', '    text."""', '    y = 1'], [2, 11, 12]],
+    ['a.cs', ['var p = @"C:\\";', '// yes', 'var q = @"a ""b"" // no', '// no', '";', 'var e = @"";', '// yes', 'var j = """', '/* no', '""";', '/* yes */', '#if 0', '#if X', 'dead', '#endif', 'dead', '#endif', 'live();', "var c = '\"'; // x", '// yes'], [1, 6, 10, 11, 12, 13, 14, 15, 16, 19]],
+    ['a.go', ['x := `/*', '// no', '`', '// yes'], [3]], ['a.rs', ["fn f<'a>(x: &'a str) {}", '// yes'], [1]], ['a.kt', ['val s = """', '// no', '"""', '/** yes */'], [3]], ['a.scss', ['a { b: url(http://x) }', '// yes', '/* yes */'], [1, 2]],
+    ['a.bat', ['@echo off', 'REM yes', '@rem yes', ':: yes', 'remove x', 'echo :: no'], [1, 2, 3]], ['a.json', ['{', '// yes', '"u": "http://x" // no', '/* yes */', '}'], [1, 3]], ['a.tf', ['/*', 'a = "x"', '*/', '# yes', 'b = "#"', '// yes'], [0, 1, 2, 3, 5]],
+    ['a.php', ['<div>', '<!--', '<p>550</p>', '-->', '# no'], [1, 2, 3]], ['a.blade.php', ['{{--', 'x', '--}}', '@php', '// yes', '@endphp', '// no'], [0, 1, 2, 4]], ['a.jsp', ['<%--', 'x', '--%>', '<% // yes', '/* yes */ %>', '<!-- <%= live() %> -->', '<!-- x -->'], [0, 1, 2, 6]],
+    ['a.html.erb', ['<%# yes %>', '<!-- yes -->', '<%= run # no', '%>', '# no'], [0, 1]], ['a.yml.erb', ['# yes', 'a: <%= b %>', 'c: "# no"'], [0]], ['a.html.j2', ['{# yes', 'yes #}', '{{ x }}', '<!-- yes -->'], [0, 1, 3]], ['a.hbs', ['{{!-- yes', 'yes --}}', '{{! yes }}', '{{x}}'], [0, 1, 2]], ['a.aspx', ['<%-- yes --%>', '<asp:X />', '<% // yes', '%>'], [0]],
+    ['a.cshtml', ['@* yes', 'yes *@', '<p>//</p>', '// yes', 'glob("a/*")', '/* yes */'], [0, 1, 3, 5]], ['a.svelte', ['<script>', '// yes', '</script>', '// no', '<style>', '/* yes */', '</style>'], [1, 5]], ['a.html', ['<script>', '// yes', '</script>', '// no', "it's <!-- yes", 'yes -->'], [1, 5]],
+    ['a.sql', ["SELECT '--'", '#tmp', '# yes', '-- yes'], [2, 3]], ['a.lua', ['--[[', 'yes', ']]', 'x = "--"', '-- yes'], [0, 1, 2, 4]], ['a.vb', ['Rem yes', "x = \"'\" ' no", "' yes"], [0, 2]], ['a.sh', ['#!/bin/sh', 'echo $# a#b', '# yes', "echo 'it # no'"], [2]], ['a.pl', ['=pod', 'yes', '=cut', 'my $n = $#a;'], [0, 1, 2]],
+    ['a.ps1', ['$x = @"', '# no', '"@', '<# yes', '#>', '# yes'], [3, 4, 5]], ['Dockerfile.prod', ['# yes', 'RUN x'], [0]], ['a.properties', ['! yes', '# yes', 'a=#x'], [0, 1]], ['a.xml', ['<a>', "<!-- it's -->", '</a>'], [1]], ['a.hs', ['{- yes', '-}', 'x = 1 -- no', '-- yes'], [0, 1, 3]], ['c.unknown', ['// x', '# x'], []]
+  ]) assert.deepEqual([...commentsIn(path, lines)], silent, path)
 })
 
 test('files that hold secrets are recognised under other spellings', () => {

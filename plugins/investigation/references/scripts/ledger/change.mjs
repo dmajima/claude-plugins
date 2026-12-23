@@ -1,6 +1,6 @@
 // What one commit changed in one file, and whether that change is still there.
-import { contentOf, decode, InputError, LIMITS, locate, need, readFile, toLines, unify } from './files.mjs'
-import { compare, describe, findLoosely, isAlive, isTelling } from './place.mjs'
+import { decode, InputError, LIMITS, locate, need, readFile, toLines, unify } from './files.mjs'
+import { compare, describe, findLoosely, isAlive, isTelling, linesOf } from './place.mjs'
 
 export function changeOf(repo, commit, path, encoding) {
   // A merge is shown as what it brought into the branch.
@@ -29,16 +29,20 @@ export function changeOf(repo, commit, path, encoding) {
   return { commit, path, encoding, text, lines, signs, numbers }
 }
 
-// The line that holds the expected words. Prefer one that was changed to an equal word in the lines around it.
+// The line that holds the expected words. What was added says more than what was removed, and both say more than an equal word in the lines around them.
 export function lineOf({ lines, signs }, expect) {
   if (!expect) return 0
-  const changed = lines.findIndex((line, i) => signs[i] && line.includes(expect))
-  return changed >= 0 ? changed : lines.findIndex(line => line.includes(expect))
+  return ['+', '-', null].map(sign => lines.findIndex((line, i) => (sign === null || signs[i] === sign) && line.includes(expect))).find(i => i >= 0) ?? -1
 }
 
-// Quote as much around the expected words as is still there: a page, a few lines, or the line itself.
+// Quote as much around the expected words as is still there: a page, a few lines, or the line itself. A removed line stands together with what took its place.
 export function settle(repo, change, hit) {
   const pages = [[12, 24], [5, 6], [0, 1]].map(([up, down]) => [Math.max(0, hit - up), Math.min(change.lines.length, hit + down)])
+  if (change.signs[hit] === '-') {
+    let to = hit + 1
+    while (change.signs[to]) to++
+    pages[2] = [hit, Math.min(to, hit + 24)]
+  }
   let first
   for (const rows of pages) {
     const result = { rows, ...follow(repo, change, rows, hit) }
@@ -61,27 +65,35 @@ export function follow(repo, { commit, path, encoding, lines, signs, numbers }, 
   if (!runs.length) return { nature: 'other', stands: false }
   // One line of a removed block that came back on its own is enough, when it is the line in question.
   if (signs[hit] === '-' && hit >= from && hit < to) runs.push({ sign: '-', end: hit, lines: [numbers[hit], numbers[hit]] })
-  const read = bytes => { try { return contentOf(path, bytes) } catch (error) { if (error instanceof InputError) return contentOf(path, bytes, encoding); throw error } }
+  const read = bytes => { try { return linesOf(path, bytes) } catch (error) { if (error instanceof InputError) return linesOf(path, bytes, encoding); throw error } }
   const after = repo.blob(commit, path), before = runs.some(run => run.sign === '-') ? repo.blob(commit + '^1', path) : null, now = present(repo, commit, path)
+  // A submodule or a link has no content of its own.
+  if ((!after && runs.some(run => run.sign === '+')) || (!before && runs.some(run => run.sign === '-'))) return { nature: 'other', stands: false }
   const natures = [], stand = runs.map(({ sign, lines: range }) => {
-    const source = sign === '+' ? after : before, content = read(source), all = content.text.split('\n'), block = all.slice(range[0] - 1, range[1])
+    const source = sign === '+' ? after : before, content = read(source), all = content.lines, block = all.slice(range[0] - 1, range[1])
     const item = { lines: range, excerpt: block.join('\n'), encoding: content.encoding, ...describe(path, all, all, range, block.join('\n')) }
     natures.push(item.nature)
     const alive = bytes => Boolean(bytes) && isAlive(compare(item, path, bytes, source).state)
     if (sign === '+') return alive(now)
     // Some removed words are still there right after the commit, for example where it only indented them. They tell nothing.
-    const count = bytes => bytes ? findLoosely(read(bytes).text.split('\n'), block).length : 0
+    const count = bytes => bytes ? findLoosely(read(bytes).lines, block).length : 0
     return alive(after) || !(alive(now) || (isTelling(item.excerpt) && count(now) > count(after)))
   })
   return { nature: natures.find(nature => nature === 'code') ?? natures[0], stands: stand.every(Boolean) }
 }
 
-// The file as it is now, also under a name that it got after the commit.
+// The name that a file got after a commit, when Git can tell.
+export function renamedTo(repo, commit, path) {
+  const names = repo.attempt('diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '-M', '--diff-filter=R', commit, 'HEAD')?.toString('utf8').split('\0') ?? []
+  const at = names.findIndex((name, i) => i % 3 === 1 && name === path)
+  return at < 0 ? null : names[at + 1]
+}
+
+// The file as it is now, also under another name.
 function present(repo, commit, path) {
   const open = name => { try { return readFile(locate(repo.root, name).full, LIMITS.fileBytes) } catch (error) { if (error instanceof InputError) return null; throw error } }
   const here = open(path)
   if (here) return here
-  const names = repo.attempt('diff', '--no-ext-diff', '--no-textconv', '--name-status', '-z', '-M', '--diff-filter=R', commit, 'HEAD')?.toString('utf8').split('\0') ?? []
-  const at = names.findIndex((name, i) => i % 3 === 1 && name === path)
-  return at < 0 ? null : open(names[at + 1])
+  const name = renamedTo(repo, commit, path)
+  return name && open(name)
 }

@@ -2,7 +2,8 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import vm from 'node:vm'
-import { commentsIn, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, need, unify } from './files.mjs'
+import { commentsIn } from './comments.mjs'
+import { contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, need, unify } from './files.mjs'
 import { hiddenIn, mask } from './mask.mjs'
 import { scopeOf } from './place.mjs'
 
@@ -38,7 +39,9 @@ export function toMatcher(glob) {
 }
 
 // Build output, downloaded packages, caches and the folders of tools. Everything else that Git ignores may hold a setting that matters here.
-const GENERATED = /(?:^|\/)(?:node_modules|bower_components|vendor|packages|bin|obj|out|dist|build|target|coverage|logs?|te?mp|cache|__pycache__|[^/]+\.egg-info|\.(?!env)[\w-]+)\/|(?:^|\/)(?:\.ds_store|thumbs\.db|desktop\.ini)$|\.(?:log|tmp|cache|pyc|user|suo|swp|bak|pid|tsbuildinfo|map)$/i
+const GENERATED = /(?:^|\/)(?:node_modules|bower_components|vendor|packages|bin|obj|out|dist|build|target|coverage|testresults|test-results|playwright-report|allure-results|logs?|te?mp|cache|__pycache__|[^/]+\.egg-info|\.(?!env)[\w-]+)\/|(?:^|\/)(?:\.ds_store|thumbs\.db|desktop\.ini|\.coverage|lcov\.info)$|\.(?:log|tmp|cache|pyc|user|suo|swp|bak|pid|tsbuildinfo|map|trx)$/i
+// Folders where people keep keys. Nobody is to be sent there to have a look.
+const CLOSET = /(?:^|\/)(?:secrets?|credentials?|certs?|private|\.ssh|\.gnupg|\.aws|\.kube)\/$/i
 
 // Another program holds the file, or this user may not read it. Say so instead of giving up on the rest.
 const CLOSED = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENAMETOOLONG', 'EIO'])
@@ -68,7 +71,7 @@ function readListing(repo) {
     for (const path of ignored) {
       // Nobody is to open an environment file, so the search looks into it, wherever Git leaves it out.
       if (isEnvFile(path)) files.push(path)
-      else if (!isAsset(path) && !inner.has(path)) skipped.push([path.replace(/\/$/, ''), GENERATED.test(path) ? 'generated' : 'ignored'])
+      else if (!isAsset(path) && !inner.has(path)) skipped.push([path.replace(/\/$/, ''), isSecretFile(path) || CLOSET.test(path) ? 'secret' : GENERATED.test(path) ? 'generated' : 'ignored'])
     }
     for (const line of untracked.warnings) skipped.push([/'([^']+)'/.exec(line)?.[1].replace(/\/$/, '') ?? '.', 'closed'])
   } else {
@@ -119,8 +122,8 @@ function shorten(line, spec) {
   return (at > 100 ? '…' : '') + text.slice(Math.max(0, at - 100), at + 200) + '…'
 }
 
-// Check one request before any file is read.
-export function prepare(spec, listing) {
+// Check one request before any file is read. A search that is run `again` may find that its folder is gone.
+export function prepare(spec, listing, { again = false } = {}) {
   need((spec.find === undefined) !== (spec.regex === undefined), 'give either "find" or "regex"')
   need(!/[\r\n]/.test(spec.find ?? spec.regex), 'the search looks at one line at a time, so the words must not contain a line break')
   need(!spec.word || !spec.find || /^[\x20-\x7e]*$/.test(spec.find), '"word" needs spaces or signs around a name. Leave it out for Japanese words')
@@ -128,7 +131,7 @@ export function prepare(spec, listing) {
   need(!regex.test(''), 'the pattern matches an empty line')
   const include = (spec.in ?? []).map(toMatcher), exclude = (spec.not ?? []).map(toMatcher)
   include.forEach((matches, i) => {
-    if (listing.files.some(matches)) return
+    if (again || listing.files.some(matches)) return
     const wanted = spec.in[i].toLowerCase()
     const near = listing.files.find(path => path.toLowerCase().startsWith(wanted.replace(/[*?{].*$/, '')) && wanted.replace(/[*?{].*$/, ''))
     need(false, `in[${i}] matches no file: ${spec.in[i]}` + (near ? `. Upper and lower case matter, e.g. ${near}` : ''))
@@ -256,6 +259,8 @@ export function search(repo, spec, known = []) {
 
 // Excluding a path with "not" is the way to accept that it stays unread.
 export const unread = scan => Object.entries(scan.skipped ?? {}).filter(([reason]) => !['secret', 'generated'].includes(reason)).flatMap(([, paths]) => paths)
+// Settings with secrets may still use the name that is looked for. A bare key cannot.
+export const sealed = scan => (scan.skipped?.secret ?? []).filter(path => !/\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$|(?:^|\/)id_\w+$/i.test(path))
 
 const keyOf = hit => [hit.repo ?? '', hit.path, hit.nth, hit.mark ?? hit.text].join('\0')
 

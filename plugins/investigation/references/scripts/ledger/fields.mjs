@@ -25,11 +25,11 @@ const rules = {
     matrix: { criteria: [{ id: id('X'), text: str(300), must: flag }], options: [{ id: id('O'), text: str(200), version: str(100), official: [host] }],
       cells: [{ c: id('X'), o: id('O'), text: str(500), by: [id('EC')], unknown: str(300) }], pick: id('O'), flips: [str(300)] } }],
   evidence: [{ id: id('E'), ...source }],
-  scans: [{ id: id('S'), q: id('Q'), find: str(300), regex: str(500), ignoreCase: flag, word: flag, in: [str(300)], not: [str(300)], repo: str(20) }],
+  scans: [{ id: id('S'), q: id('Q'), find: str(300), regex: str(500), ignoreCase: flag, word: flag, in: [str(300)], not: [str(300)], repo: str(20), replaces: id('S') }],
   sort: [{ q: id('Q'), match: str(300), text: str(300), as: one('in', 'out', 'unsure'), label: str(120), reason: str(300), repo: str(20), unsorted: flag }],
   claims: [{ id: id('C'), q: id('Q'), role: one(...CHOICES.roles), text: str(1500), supports: [id('ESC')],
     against: [id('E')], settled: [{ against: id('E'), by: [id('E')], why: str(500) }], rivals: [id('C')], depends: [str(300)],
-    lower: { to: one('likely', 'guess'), why: str(300) }, check: str(500), replaces: id('C') }],
+    lower: { to: one('likely', 'guess'), why: str(300) }, check: str(500), replaces: id('C'), dropped: [str(500)] }],
   reviews: [{ brief: id('B'), target: id('C'), verdict: one('upheld', 'weakened', 'refuted', 'undecided'), tried: [str(500)], opened: [str(500)], counter: [{ evidence: id('E'), ...source }], note: str(2000) }],
   gaps: [{ id: id('G'), q: id('Q'), text: str(500), needs: str(500), effect: str(500), by: [id('C')] }],
   next: [{ text: str(500), to: str(60) }]

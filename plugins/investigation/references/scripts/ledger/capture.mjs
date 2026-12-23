@@ -1,7 +1,7 @@
 // Copy a quotation from its source. The notes only say where to look.
 import { cleanPath, contentOf, decode, digest, hideValues, isEnvFile, isSecretFile, LIMITS, locate, need, parseRange, readFile, sliceLines, toLines, unify } from './files.mjs'
 import { changeOf, lineOf, settle } from './change.mjs'
-import { hostOf, kindOf } from './kinds.mjs'
+import { hostOf, isWritten, kindOf } from './kinds.mjs'
 import { hiddenIn, mask, maskPatch } from './mask.mjs'
 import { describe } from './place.mjs'
 
@@ -87,6 +87,8 @@ function fromTask(spec, kind, { dir, known, secrets }) {
   const [from, to] = wanted
   const wish = cleanPath(inside(dir, spec.path))
   need(/^(?:inputs|evidence)\//.test(wish), 'put the file under inputs/ or evidence/ of the task first')
+  // A specification tells what was meant. As a log it would count as something that happened.
+  need(!['log', 'data'].includes(kind) || !isWritten(wish), `a document says what somebody wrote, not what happened. Quote it with kind doc: ${wish}`)
   // A file that somebody handed over holds the same secrets as one in the repository.
   need(!isSecretFile(wish), 'files that hold secrets are not quoted: ' + wish)
   const file = locate(dir, wish)
@@ -97,7 +99,7 @@ function fromTask(spec, kind, { dir, known, secrets }) {
   need(decoded, 'cannot decode this file. Give "encoding", e.g. utf-8 or shift_jis')
   const text = settings ? hideValues(unify(decoded.text)) : unify(decoded.text)
   const shown = toLines(mask(text, { path: file.path, people: true, known }))
-  quoteLines(toLines(text), shown, wanted, spec.expect, slice.first, kind === 'run' ? LIMITS.lines : LIMITS.logLines, secrets)
+  quoteLines(toLines(text), shown, wanted, spec.expect, slice.first, ['run', 'doc'].includes(kind) ? LIMITS.lines : LIMITS.logLines, secrets)
   const extra = kind === 'run' ? { command: spec.command, where: spec.where, approved: spec.approved } : { origin: spec.origin }
   return { path: file.path, lines: wanted, expect: spec.expect, ...extra, encoding: decoded.encoding, ...(decoded.lossy && { lossy: true }), digest: digest(bytes),
     ...clip(shown.slice(from - slice.first, to - slice.first + 1).join('\n'), spec.expect) }
@@ -124,4 +126,4 @@ function fromFile(spec, repo, { known, secrets }) {
 }
 
 // Files that the investigation saved are not part of the repository, and personal data in them must be hidden.
-const refuseTaskFiles = path => need(!path.startsWith('.agent/.local/'), 'this file belongs to a task folder. Quote it with kind log, data or run')
+const refuseTaskFiles = path => need(!path.startsWith('.agent/.local/'), 'this file belongs to a task folder. Quote it with kind doc (a specification or a memo), log, data or run')

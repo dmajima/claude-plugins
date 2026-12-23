@@ -14,7 +14,7 @@ import { knownSecrets } from './ledger/mask.mjs'
 import { applyNotes } from './ledger/notes.mjs'
 import { compareScans, inspectAll, quotedSecrets } from './ledger/recheck.mjs'
 import { renderExternal, renderReport } from './ledger/report.mjs'
-import { listFiles, unread } from './ledger/scan.mjs'
+import { listFiles, sealed, unread } from './ledger/scan.mjs'
 import { addProgress, ChangedError, checkIgnored, createLedger, createTask, homeOf, load, RULES, save, taskIds, writeGenerated, writeNew } from './ledger/store.mjs'
 import { inEnglish, localDate, span, STATUS_NAMES } from './ledger/words.mjs'
 
@@ -25,7 +25,7 @@ const allowed = {
 const print = (...lines) => console.log(lines.flat().filter(line => line !== null && line !== undefined).join('\n'))
 const matches = (value, pattern, name) => { need(value === undefined || pattern.test(value), 'invalid --' + name); return value }
 const slashes = path => path.replaceAll('\\', '/')
-const stateOf = q => `${q.id} ${q.status}${q.level ? ' ' + q.level : ''}`
+const stateOf = q => `${q.id} ${q.status}${q.level ? ' ' + q.level : ''}${q.written ? ' (as written in documents, not checked in the system)' : ''}`
 
 function openTask(root, id, { writes = false } = {}) {
   const repo = openRepository(root)
@@ -63,7 +63,7 @@ function summary({ state }) {
   const lines = []
   for (const result of questions) {
     const q = state.ledger.questions.find(item => item.id === result.id)
-    lines.push(`${q.id} [${q.type}] ${result.status}${result.level ? ' ' + result.level : ''}${result.todo.length ? ' | todo: ' + result.todo.map(inEnglish).join('; ') : ''}${result.held.length ? ' | held down: ' + result.held.map(inEnglish).join('; ') : ''}`)
+    lines.push(`${q.id} [${q.type}] ${stateOf(result).slice(q.id.length + 1)}${result.todo.length ? ' | todo: ' + result.todo.map(inEnglish).join('; ') : ''}${result.held.length ? ' | held down: ' + result.held.map(inEnglish).join('; ') : ''}`)
     for (const c of state.ledger.claims.filter(item => item.q === q.id)) {
       const r = claims.get(c.id)
       // What was wrong with the old wording is settled. Naming it again would look like work that is left.
@@ -91,7 +91,8 @@ function rescan({ state, repos, known }) {
 // Why a piece of evidence does not show by itself what the code does.
 function weakness(e) {
   if (e.kind === 'commit' && !e.path) return ' (date and subject only, indirect. Add "path" and "expect" to quote the change)'
-  if (e.stands === false) return ' (the change is no longer in the file, indirect)'
+  if (e.stands === false) return e.nature === 'other' ? ' (this change has no text to compare, indirect)' : ' (the change is no longer in the file, indirect)'
+  if (e.kind === 'doc') return ' (a document, indirect)'
   return e.nature && e.nature !== 'code' ? ` (${e.nature}, indirect)` : ''
 }
 
@@ -127,8 +128,8 @@ const operations = {
     print(result.evidence.map(e => `${e.id} ${e.path ? `${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.commit?.slice(0, 10) ?? e.url ?? e.who}` +
       `${weakness(e)}${e.kind === 'file' && !e.commit && task.repo.git ? ' (uncommitted)' : ''}` +
       `${e.excerpt ? ' | ' + (e.excerpt.split('\n').find(line => line.trim())?.trim().slice(0, 80) ?? '') : ''}${e.cut ? ' (cut: too long)' : ''}${e.lossy ? ' (some characters could not be read)' : ''}`),
-    result.scans.map(s => `${s.id} ${s.total} hit(s) in ${s.files} file(s), ${s.added} new` + (s.total > s.limit ? '. TOO MANY: nothing was kept. Narrow the words or the paths under a new ID' : '') +
-      (s.missed.length ? ` | unread ${s.missed.length}: ${s.missed.slice(0, 5).join(', ')}` : '') + (s.office || s.assets ? ` | not searched: ${[s.office && `${s.office} Office or PDF`, s.assets && `${s.assets} image or binary`].filter(Boolean).join(', ')}` : '')),
+    result.scans.map(s => `${s.id} ${s.total} hit(s) in ${s.files} file(s), ${s.added} new` + (s.total > s.limit ? `. TOO MANY: nothing was kept. Narrow the words or the paths under a new ID with "replaces": "${s.id}"` : '') +
+      (s.missed.length ? ` | unread ${s.missed.length}: ${s.missed.slice(0, 5).join(', ')}` : '') + (sealed(s).length ? ` | not opened, may hold secrets ${sealed(s).length}: ${sealed(s).slice(0, 5).join(', ')}` : '') + (s.office || s.assets ? ` | not searched: ${[s.office && `${s.office} Office or PDF`, s.assets && `${s.assets} image or binary`].filter(Boolean).join(', ')}` : '')),
     result.sorted.map(s => `sorted ${s.count} as ${s.as}: ${s.match}`),
     result.counters.map(c => `${c.target} counterexample recorded as ${c.ids.join(', ')}`), lines)
   },
@@ -142,8 +143,8 @@ const operations = {
     const wanted = args.state ?? 'unsorted'
     if (wanted === 'unread') {
       const why = new Map()
-      for (const s of ledger.scans) if (s.q === args.q) for (const path of unread(s)) why.set(path, [...(why.get(path) ?? [Object.keys(s.skipped).find(reason => s.skipped[reason].includes(path))]), s.id])
-      const all = [...why].map(([path, [reason, ...ids]]) => `  ${path} (${reason}, ${ids.join(' ')})`)
+      for (const s of ledger.scans) if (s.q === args.q) for (const path of [...unread(s), ...sealed(s)]) why.set(path, [...(why.get(path) ?? [Object.keys(s.skipped).find(reason => s.skipped[reason].includes(path))]), s.id])
+      const all = [...why].map(([path, [reason, ...ids]]) => `  ${path} (${reason === 'secret' ? 'may hold secrets, do not open it' : reason}, ${ids.join(' ')})`)
       return print(`${args.q} unread: ${all.length}`, all.slice(0, Number(args.limit ?? 80)), all.length > Number(args.limit ?? 80) ? `... ${all.length - Number(args.limit ?? 80)} more. Raise --limit` : null)
     }
     const rows = hits.filter(h => h.q === args.q && (h.as ?? 'unsorted') === wanted)
@@ -208,15 +209,19 @@ const operations = {
     const task = openTask(args.root, args.task)
     const { state, notices } = task
     const { ledger } = state
-    const changed = new Map(), lines = []
+    const changed = new Map(), lines = [], beside = new Map()
     for (const e of ledger.evidence) {
       const now = state.places.get(e.id)
-      if (now.state === 'same' && !now.manual && !now.note) continue
-      const place = e.path ? `${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.url ?? e.who ?? e.commit.slice(0, 10)
+      if (now.elsewhere) beside.set(now.path ?? e.path, [...(beside.get(now.path ?? e.path) ?? []), e.id])
+      if (now.state === 'same' && !now.manual && !now.taken && !now.note) continue
+      const place = e.path ? `${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.url ?? e.who ?? e.commit.slice(0, 10), here = now.lines && `${now.path ?? e.path}:${span(now.lines)}`
       if (now.manual) { lines.push(`${e.id} by hand: ${place}${e.accessed ? ` (read on ${e.accessed})` : ''}`); continue }
-      lines.push(`${e.id} ${now.state}: ${place}${now.state === 'moved' ? ` -> ${now.path ?? e.path}:${span(now.lines)}` : ''}${now.note ? ` (${now.note})` : ''}`)
-      if (['changed', 'missing', 'ambiguous'].includes(now.state)) changed.set(e.id, `${e.id} ${now.state}`)
+      if (now.taken && now.state === 'same') { lines.push(`${e.id} as taken: ${place} (${now.note ?? `${e.kind}, ${e.origin ?? e.where}`})`); continue }
+      lines.push(`${e.id} ${now.state}: ${place}${here && here !== place && !['changed', 'ambiguous'].includes(now.state) ? ` -> ${here}` : ''}${now.note ? ` (${now.note})` : ''}`)
+      if (['changed', 'missing', 'ambiguous', 'around'].includes(now.state)) changed.set(e.id, `${e.id} ${now.state === 'around' ? 'stands in changed surroundings' : now.state}`)
     }
+    // The quoted function is the same. Whether the rest of the file matters is for a reader to say.
+    for (const [path, ids] of beside) lines.push(`${path} changed outside the function or section around ${ids.join(', ')}`)
     const again = rescan(task)
     lines.push(...again.lines)
     for (const [id, why] of again.changed) changed.set(id, why)
@@ -232,13 +237,16 @@ const operations = {
     // A search that no claim cites still guards the answer: new lines may override the quoted ones.
     const loose = ledger.scans.filter(s => changed.has(s.id) && !ledger.claims.some(c => basisOf(c, ledger).includes(s.id)))
     const { claims, questions } = evaluate(ledger, state.hits, state.states)
-    // Nothing here can tell whether a page or a person still says the same.
-    const byHand = ledger.claims.filter(c => !claims.get(c.id).replacedBy && basisOf(c, ledger).some(id => state.places.get(id)?.manual)).map(c => c.id)
+    // Nothing here can tell whether a page or a person still says the same, or whether a value that was taken from a database is still there.
+    const under = (id, seen = new Set()) => { const c = ledger.claims.find(item => item.id === id); for (const key of c ? basisOf(c, ledger) : []) if (!seen.has(key)) { seen.add(key); under(key, seen) } return [...seen] }
+    const open = id => under(id).filter(key => state.places.get(key)?.manual || state.places.get(key)?.taken)
+    const byHand = ledger.claims.filter(c => !claims.get(c.id).replacedBy && open(c.id).length).map(c => `${c.id} (${open(c.id).join(', ')})`)
     print(`${ledger.id} "${ledger.title}" recorded at ${ledger.base?.commit?.slice(0, 10) ?? 'no commit'}, now ${task.repo.head?.slice(0, 10) ?? 'no commit'}`, notices,
       `${ledger.evidence.length} evidence, ${ledger.scans.length} scan(s) compared`, lines.length ? lines : 'nothing changed',
       [...affected].map(([key, why]) => `${key} needs another look: ${why.join('; ')}`), loose.map(s => `${s.q} needs another look: ${changed.get(s.id)}. Open the added and removed lines`),
-      byHand.length ? `not compared: the pages and statements behind ${byHand.join(', ')}. Open the pages and ask the people again` : null,
-      affected.size || loose.length ? null : `no claim is affected${byHand.length ? ' by the files' : ''}`, questions.map(q => `${stateOf(q)} against the current files`), 'The old ledger was not changed')
+      byHand.length ? `not compared: ${byHand.join(', ')}. These rest on pages, statements, results, data or a fixed version. To speak about today, take them again` : null,
+      affected.size || loose.length ? null : `no claim is affected${byHand.length ? ' by the files' : ''}`,
+      questions.map(q => { const answer = ledger.questions.find(item => item.id === q.id).answer; return `${stateOf(q)} ${answer && open(answer).length ? `when it was recorded. Not compared with today: ${open(answer).join(', ')}` : 'against the current files'}` }), 'The old ledger was not changed')
   },
 
   list(args) {

@@ -1,12 +1,20 @@
-// Compare recorded evidence with what is there now. Reads only.
-import { changeOf, follow, lineOf, settle } from './change.mjs'
+// Compare recorded evidence with what is there now. Reads only. `manual` and `taken` mark what has no present to compare with:
+// a page or a statement, and a log, a result or a version that shows what was true when it was taken.
+import { changeOf, follow, lineOf, renamedTo, settle } from './change.mjs'
 import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify } from './files.mjs'
 import { kindOf } from './kinds.mjs'
 import { HIDDEN, hiddenIn, recallPart } from './mask.mjs'
 import { compare, isAlive } from './place.mjs'
 import { isElsewhere, listFiles, prepare, runAll, unread } from './scan.mjs'
 
-function inspect(item, { repos, dir, names, base }) {
+function inspect(item, context) {
+  try { return look(item, context) } catch (error) {
+    // One file that nobody can read any more must not close the whole ledger.
+    if (!(error instanceof InputError)) throw error
+    return { state: 'missing', note: error.message }
+  }
+}
+function look(item, { repos, dir, names, files, base }) {
   const kind = kindOf(item)
   if (kind.typed) return { state: 'same', manual: true }
   const repo = repos.get(item.repo ?? '')
@@ -21,34 +29,36 @@ function inspect(item, { repos, dir, names, base }) {
     const now = item.rows ? follow(repo, change, item.rows, hit) : settle(repo, change, hit)
     return now.stands ? { state: 'same', ...note } : { state: 'changed', note: 'the change is no longer in the file' }
   }
-  try {
-    if (kind.own) return { state: digest(readFile(locate(dir, item.path).full, LIMITS.taskBytes)) === item.digest ? 'same' : 'changed' }
-    // The recorded version may be gone, for example in a fresh clone of a rewritten history.
-    const old = (() => { try { return item.commit && repo.git ? repo.blob(item.commit, item.path) : null } catch (error) { if (error instanceof InputError) return null; throw error } })()
-    if (item.pinned) return inspectPinned(item, repo, old)
-    const read = path => { const file = locate(repo.root, path); return compare(item, file.path, readFile(file.full, LIMITS.fileBytes), old) }
-    try { return { path: item.path, ...read(item.path) } } catch (error) {
-      if (!(error instanceof InputError) || !/^file not found/.test(error.message)) throw error
-    }
-    // The file may have been moved. A file that already stood there beside the old one is not the moved one.
-    if (!names.has(repo)) names.set(repo, listFiles(repo).files)
-    const name = '/' + item.path.split('/').at(-1), commit = item.commit ?? (item.repo ? null : base)
-    const holds = names.get(repo).filter(path => ('/' + path).endsWith(name) && path !== item.path)
-      .map(path => ({ path, ...read(path) })).filter(result => result.state === 'same' || result.state === 'moved')
-    const fresh = holds.filter(({ path }) => repo.git && commit && repo.attempt('cat-file', '-e', `${commit}:${path}`) === null)
-    if (fresh.length === 1) return { ...fresh[0], state: 'moved' }
-    return { state: 'missing', ...(holds.length && { note: 'the same text is in ' + holds.slice(0, 3).map(result => result.path).join(', ') }) }
-  } catch (error) {
-    if (!(error instanceof InputError)) throw error
-    return { state: 'missing', note: error.message }
+  if (kind.own) return { state: digest(readFile(locate(dir, item.path).full, LIMITS.taskBytes)) === item.digest ? 'same' : 'changed', taken: true }
+  // The recorded version may be gone, for example in a fresh clone of a rewritten history.
+  const old = (() => { try { return item.commit && repo.git ? repo.blob(item.commit, item.path) : null } catch (error) { if (error instanceof InputError) return null; throw error } })()
+  const bytesOf = file => { if (!files.has(file.full)) files.set(file.full, readFile(file.full, LIMITS.fileBytes)); return files.get(file.full) }
+  const read = path => { const file = locate(repo.root, path); return { path, ...compare(item, file.path, bytesOf(file), old) } }
+  if (item.pinned) return inspectPinned(item, repo, old, read)
+  try { return read(item.path) } catch (error) {
+    if (!(error instanceof InputError) || !/^file not found/.test(error.message)) throw error
   }
+  // The file may have a new name. The words are the same there, but a folder such as "sites-available" or "staging" can change what they do.
+  const commit = item.commit ?? (item.repo ? null : base), elsewhere = result => ({ ...result, ...(isAlive(result.state) && { state: 'around', note: 'the file was moved or renamed' }) })
+  const renamed = repo.git && commit ? renamedTo(repo, commit, item.path) : null
+  if (renamed) return elsewhere(read(renamed))
+  // A file that already stood there beside the old one is not the moved one.
+  if (!names.has(repo)) names.set(repo, listFiles(repo).files)
+  const name = '/' + item.path.split('/').at(-1), holds = names.get(repo).filter(path => ('/' + path).endsWith(name) && path !== item.path)
+    .flatMap(path => { try { return [read(path)] } catch (error) { if (error instanceof InputError) return []; throw error } }).filter(result => isAlive(result.state))
+  const fresh = holds.filter(({ path }) => repo.git && commit && repo.attempt('cat-file', '-e', `${commit}:${path}`) === null)
+  if (fresh.length === 1) return elsewhere(fresh[0])
+  return { state: 'missing', ...(holds.length && { note: 'the same text is in ' + holds.slice(0, 3).map(result => result.path).join(', ') }) }
 }
 
-// A branch goes on after it was quoted. A version number stays where it is.
-function inspectPinned(item, repo, old) {
+// A branch goes on after it was quoted. A version number stays where it is, and says nothing about the files of today.
+function inspectPinned(item, repo, old, read) {
   const now = repo.attempt('rev-parse', '--verify', '--quiet', '--end-of-options', item.at + '^{commit}')?.toString('utf8').trim()
   const pinned = 'pinned to ' + item.commit.slice(0, 8)
-  if (!now || now === item.commit) return { state: 'same', note: now ? pinned : `${pinned}, "${item.at}" is gone` }
+  if (!now || now === item.commit) {
+    const today = (() => { try { return isAlive(read(item.path).state) } catch (error) { if (error instanceof InputError) return false; throw error } })()
+    return { state: 'same', taken: true, note: (now ? pinned : `${pinned}, "${item.at}" is gone`) + (today ? '' : ', and the current files differ from it') }
+  }
   const note = `"${item.at}" is ${now.slice(0, 8)} now`, bytes = repo.blob(now, item.path)
   if (!bytes) return { state: 'missing', note }
   const result = compare(item, item.path, bytes, old)
@@ -56,8 +66,8 @@ function inspectPinned(item, repo, old) {
 }
 
 export function inspectAll(state, repos) {
-  const names = new Map()
-  return new Map(state.ledger.evidence.map(item => [item.id, inspect(item, { repos, dir: state.dir, names, base: state.ledger.base?.commit })]))
+  const names = new Map(), files = new Map()
+  return new Map(state.ledger.evidence.map(item => [item.id, inspect(item, { repos, dir: state.dir, names, files, base: state.ledger.base?.commit })]))
 }
 
 // What was hidden in the recorded quotations, read once more from their sources. It is only used to notice the same value in a new sentence.
@@ -80,7 +90,7 @@ export function compareScans(state, repos, known) {
   for (const [name, repo] of [['', repos.get('')], ...[...repos].filter(([key]) => key)]) {
     const listing = listFiles(repo), jobs = [], mine = []
     for (const scan of state.ledger.scans.filter(s => (s.repo ?? '') === name && !results.has(s.id))) {
-      try { jobs.push(prepare(scan, listing)); mine.push(scan) } catch (error) {
+      try { jobs.push(prepare(scan, listing, { again: true })); mine.push(scan) } catch (error) {
         if (!(error instanceof InputError)) throw error
         results.set(scan.id, { id: scan.id, error: error.message })
       }

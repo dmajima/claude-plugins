@@ -1,6 +1,7 @@
 // Hide secrets in a text. secrets.mjs judges names and values, this module knows where the two stand together.
 import { readFileSync, statSync } from 'node:fs'
-import { decode, hideValues, isEnvFile, kindName } from './files.mjs'
+import { kindName } from './comments.mjs'
+import { decode, hideValues, isEnvFile } from './files.mjs'
 import { formats, isSecret, isWords, keyword, looksMade, secrecy, shapes, typed } from './secrets.mjs'
 
 export const HIDDEN = '****'

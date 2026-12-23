@@ -5,6 +5,7 @@ import { need } from './files.mjs'
 import { hostOf, kindOf } from './kinds.mjs'
 import { basisOf, evaluate } from './level.mjs'
 import { namesIn } from './names.mjs'
+import { isAlive } from './place.mjs'
 import { unread } from './scan.mjs'
 import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, localDate, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, span, VERDICT_NAMES } from './words.mjs'
 
@@ -38,7 +39,7 @@ const where = (item, base) => {
   const kept = () => code(item.path + ':' + span(item.lines))
   if (item.kind === 'file') return link(item, base) + (item.nature === 'document' ? '（文書）' : item.nature === 'comment' ? '（コメント）' : '') +
     (item.pinned ? ` 版 ${code(item.at)}` : item.commit ? '' : '（未コミットの内容）')
-  if (item.kind === 'commit') return `コミット ${code(item.commit.slice(0, 10))} ${item.date.slice(0, 10)}「${inline(item.subject)}」${item.path ? ' ' + code(item.path) : ''}${item.stands === false ? '（この変更は、今のファイルには残っていない）' : ''}`
+  if (item.kind === 'commit') return `コミット ${code(item.commit.slice(0, 10))} ${item.date.slice(0, 10)}「${inline(item.subject)}」${item.path ? ' ' + code(item.path) : ''}${item.stands === false && item.nature !== 'other' ? '（この変更は、今のファイルには残っていない）' : ''}`
   if (item.kind === 'run') return `実行 ${code(item.command)}（${inline(item.where)}。許可: ${inline(item.approved)}）${kept()}`
   if (item.kind === 'web') return `[${inline(item.title)}](${new URL(item.url).href.replaceAll('(', '%28').replaceAll(')', '%29')})（${hostOf(item.url)}、${item.published ? `${item.published} 公開、` : ''}${item.accessed} 閲覧${item.version ? '、対象の版 ' + inline(item.version) : ''}）`
   if (item.kind === 'person') return `${inline(item.who)}（${inline(item.when)}）`
@@ -85,6 +86,8 @@ export function renderReport(state, repo) {
   // An earlier wording reads almost like the answer. Listing it as rejected would make the answer look refuted.
   const reworded = ledger.claims.filter(c => claims.get(c.id).replacedBy)
   if (reworded.length) out.push(`書き直した主張（右が今の文）: ${reworded.map(c => `${c.id} → ${claims.get(c.id).replacedBy}`).join('、')}。前の文は台帳に残っている。`, '')
+  const dropped = ledger.claims.filter(c => c.dropped?.length && !claims.get(c.id).replacedBy)
+  if (dropped.length) out.push('書き直しで外したことと、その理由:', '', ...dropped.flatMap(c => c.dropped.map(text => `- ${c.id}: ${inline(text)}`)), '')
   const rejected = ledger.claims.filter(c => claims.get(c.id).level === 'refuted' && !claims.get(c.id).replacedBy)
   if (rejected.length) out.push('## 検討して退けた見方', '', ...rejected.map(c => `- ${inline(c.text)}（${c.id}） — ${claims.get(c.id).reasons.map(inJapanese).join('、')}`), '')
   const quoted = ledger.evidence.filter(e => used.has(e.id) || rejected.some(c => basisOf(c, ledger).includes(e.id)))
@@ -115,6 +118,7 @@ function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf }) 
   else if (level === 'guess') out.push('まだ答えは出ていない。', '', `現時点の推測: ${inline(answer.text)}${answer.check ? `（確かめ方: ${inline(answer.check)}）` : ''}`, '')
   else out.push('まだ答えは出ていない。分かったことと、足りないものを以下に示す。', '')
   out.push(usable ? `- 確度: **${LEVEL_NAMES[result.level]}**（${LEVEL_NOTES[result.level]}）` : '- 確度: なし（答えが出ていない）')
+  if (result.written) out.push('- **文書に書かれていることの確度。** システムが実際にそう動くかは、確かめていない')
   const why = [...new Set([...(answer ? reasonsOf(answer.id) : []), ...result.todo.map(inJapanese), ...result.held.map(inJapanese), ...(result.gap ? ['分かっていない項目がある（下の「分かっていないこと」）'] : [])])]
   if (why.length) out.push('- 確定でない理由:', ...why.map(reason => `  - ${inline(reason)}`))
   if (q.assumed?.length) out.push('- 置いた前提:', ...q.assumed.map(text => `  - ${inline(text)}`))
@@ -180,10 +184,11 @@ function renderEvidence(quoted, places, base) {
   for (const e of quoted) {
     const place = places.get(e.id)
     // The link leads to where the text is now.
-    const moved = place.state === 'moved' && !e.pinned
+    const moved = Boolean(place.lines) && ['moved', 'around'].includes(place.state) && !e.pinned && ((place.path ?? e.path) !== e.path || span(place.lines) !== span(e.lines))
     out.push(`### ${e.id}. ${where(moved ? { ...e, path: place.path ?? e.path, lines: place.lines } : e, base)}`, '', inline(e.fact), '')
     if (moved) out.push(`記録したときは ${code(e.path + ':' + span(e.lines))} にあった。`, '')
-    else if (!['same', 'spaces'].includes(place.state)) out.push('**記録したあとに内容が変わっている。** 下は記録時の引用。', '')
+    if (place.state === 'around') out.push('**引用した行は同じだが、そのまわりが変わっている。** 読み直しが要る。', '')
+    else if (!isAlive(place.state)) out.push('**記録したあとに内容が変わっている。** 下は記録時の引用。', '')
     if (e.excerpt) out.push(...fence(e.excerpt, e.kind === 'file' ? languageOf(e.path) : e.kind === 'commit' ? 'diff' : 'text'), ...(e.cut ? ['（長いため、一部だけ）'] : []), ...(e.lossy ? ['（読めない文字を � に置き換えた）'] : []), '')
     if (e.quote) out.push(...e.quote.split('\n').map(line => '> ' + prose(line)), '>', '> （書き写し。機械では照合していない）', '')
   }
@@ -196,8 +201,8 @@ function renderMethod(ledger, quoted) {
     out.push('| 検索 | 語 | 範囲 | 読んだファイル | ヒット | 調べていないもの |', '|---|---|---|---|---|---|')
     for (const s of ledger.scans) {
       const others = [s.office && `Office と PDF ${s.office} 件`, s.assets && `画像や実行ファイルなど ${s.assets} 件`].filter(Boolean)
-      const skipped = Object.entries(s.skipped ?? {}).map(([reason, paths]) => `${SKIP_NAMES[reason] ?? reason} ${paths.length} 件${reason !== 'secret' ? `（${paths.slice(0, 3).map(codeCell).join(', ')}${paths.length > 3 ? ' ほか' : ''}）` : ''}`)
-      out.push(`| ${s.id} | ${codeCell(s.find ?? s.regex)} | ${[...(s.in?.map(codeCell) ?? ['全体']), ...(s.not ?? []).map(n => '除外 ' + codeCell(n))].join(' ')} | ${s.files} | ${s.total} | ${[...skipped, ...(others.length ? [`検索の対象外: ${others.join('、')}`] : [])].join('、') || 'なし'} |`)
+      const skipped = Object.entries(s.skipped ?? {}).map(([reason, paths]) => `${SKIP_NAMES[reason] ?? reason} ${paths.length} 件（${paths.slice(0, 3).map(codeCell).join(', ')}${paths.length > 3 ? ' ほか' : ''}）`)
+      out.push(`| ${s.id}${s.replaces ? `（${s.replaces} を絞り直した）` : ''} | ${codeCell(s.find ?? s.regex)} | ${[...(s.in?.map(codeCell) ?? ['全体']), ...(s.not ?? []).map(n => '除外 ' + codeCell(n))].join(' ')} | ${s.files} | ${s.total} | ${[...skipped, ...(others.length ? [`検索の対象外: ${others.join('、')}`] : [])].join('、') || 'なし'} |`)
     }
     out.push('')
   }
@@ -224,7 +229,7 @@ export function renderExternal(state, repos) {
     const result = questions[ledger.questions.indexOf(q)]
     out.push(`## ${inline(q.text)}`, '', prose(q.plain), '')
     const gaps = open.filter(g => g.q === q.id && g.effect)
-    out.push(`確認の状況: ${result.level === 'confirmed' ? '現在のシステムを調べた結果です。' : '現時点で最も確からしい内容です。'}${gaps.length ? '以下の点は確認が残っています。' : ''}`, '')
+    out.push(`確認の状況: ${result.written ? '資料に書かれている内容です。システムの実際の動きは確かめていません。' : result.level === 'confirmed' ? '現在のシステムを調べた結果です。' : '現時点で最も確からしい内容です。'}${gaps.length ? '以下の点は確認が残っています。' : ''}`, '')
     if (gaps.length) out.push('確認が残っている点:', '', ...gaps.map(g => `- ${inline(g.effect)}`), '')
     else need(result.level === 'confirmed', `${q.id} is not confirmed. Record a gap with "effect" that tells the reader what remains open`)
   }

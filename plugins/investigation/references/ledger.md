@@ -63,11 +63,12 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 | `file`（省略時） | `path` `lines` `expect` | `lines` は `"120-145"`。`expect` はその範囲に必ずある語（3 文字以上、日本語なら 2 文字以上）。ずれた行を引用していないかを確かめる。台帳に残るので、伏せられる値は書けない（`password: ****` のように、伏せた後の形なら書ける） |
 | `commit` | `commit` | `path`（1 ファイル）と `expect`（位置を選ぶ語）を足すと、その変更を引用する。足さなければ、日付と件名しか示せない。引用は、今も残っている範囲に絞られる |
 | `run` | `path` `lines` `expect` `command` `where` `approved` | 出力を `evidence/` に保存してから。`where` は実行した場所と接続先、`approved` は許可した人。`command` の秘密の値は `$DB_PASSWORD` のような名前に置き換える |
-| `log` `data` | `path` `lines` `expect` `origin` | 渡されたファイルを `inputs/` に置いてから。`origin` は誰から、いつの分か |
+| `log` `data` | `path` `lines` `expect` `origin` | 渡されたログや DB の照会結果。`inputs/` に置いてから。`origin` は誰から、いつの分か |
+| `doc` | `path` `lines` `expect` `origin` | 渡された仕様書、手順書、メモ。`inputs/` に置いてから。リポジトリの中の文書と同じく、間接の根拠になる |
 | `web` | `url` `title` `quote` `accessed` | `quote` は原文のまま。`version` に対象の版 |
 | `person` | `who` `when` `quote` | 名前ではなく立場を書く |
 
-- 1 件の引用は 60 行と 4,000 文字、ログとデータは 20 行まで。長い 1 行は `expect` の前後だけが残る
+- 1 件の引用は 60 行と 4,000 文字、`log` と `data` は 20 行まで。長い 1 行は `expect` の前後だけが残る
 - `at` に版（タグ、コミット）を書くと、その版の内容を引用する。本番の版が今と違うときに使う。`commit` は `kind: commit` だけの項目で、ほかの種類に書くと断られる
 - 別のリポジトリは `"repos": [{ "name": "api", "root": "…" }]` で名前を付け、根拠と検索に `"repo": "api"` と書く。ほかの場所で作られた台帳では、安全のため開かれない。`repos` を書き直すと使える
 - 文字が化けたり読めなかったりしたら、`encoding` に指定する（例: `shift_jis`、`euc-jp`）。読めない文字は � になり、報告書にもそう書かれる
@@ -87,6 +88,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 | `check` | 確かめ方。誰が何を見れば決まるか |
 | `lower` | 控えめに見る指定 `{ "to": "guess", "why": "…" }` |
 | `replaces` | 書き直した元の主張 |
+| `dropped` | 書き直しで落とした `depends`、`lower`、`rivals` と、その理由。`["会員ランク（DB）: E7 で値を確かめた"]` のように、落とした文か ID（`lower` はそのまま `lower`）で始める |
 
 ### scans と sort（洗い出し）
 
@@ -102,8 +104,9 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 ```
 
 - `as` は `in`（該当）、`out`（対象外）、`unsure`（要確認）。`out` と `unsure` には理由が要る。`in` は、開いて確かめてから付ける
-- 2,000 件を超えた検索は使えない。語か範囲を絞り、新しい ID で検索し直す
+- 2,000 件を超えた検索は使えない。語か範囲を絞り、新しい ID で検索し直す。`"replaces": "S1"` と書くと、使えなかった検索の代わりになる。書かないと、使えない検索が残ったままで確定しない
 - 調べていないもの（`unread`）があると、「全部」「使われていない」は確定しない。大きすぎる、壊れている、取り出していないファイルのほか、Git の除外対象（例: `config/local.json`）もここに出る。開いて確かめたうえで、同じ ID の `not` に足して検索し直す（フォルダは `data` か `data/**`）。報告書には、外したことが残る。反証を頼む前に済ませる。後で足すと、その検索に頼る主張の反証がやり直しになる
+- 秘密情報を含みうるファイル（例: `k8s/secret.yaml`、`credentials.json`）は開かず、`not opened, may hold secrets` に出る。「全部」「使われていない」はそのままでは確定しない。開いて確かめようとせず、名前が使われているかを利用者に聞いてから、`not` に足す。鍵だけのファイル（例: `*.pem`）は数えない
 - 生成物と取り込んだ部品（例: `node_modules`、`bin`、`*.log`）は `unread` に数えない。報告書の「調べていないもの」には出る
 - 画像と Office、PDF は検索されない。件数が `not searched` に出る。中に名前が書かれていそうなら、別に開く
 - 1 回の操作で検索に使う時間は 60 秒まで。越えた分は `unread` になる

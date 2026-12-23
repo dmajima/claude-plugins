@@ -431,7 +431,7 @@ describe('ledger', { concurrency: 8 }, () => {
     const log = { id: 'E3', kind: 'log', path: 'inputs/a.log', lines: 2, expect: 'fail', origin: 'operator', fact: 'f' }
     await t.reject(/cannot decode this file\. Give "encoding"/, { evidence: [log] })
     assert.match(await t.add({ evidence: [{ ...log, encoding: 'utf-8' }] }), /^E3 .*\(some characters could not be read\)$/m)
-    await t.reject(/belongs to a task folder\. Quote it with kind log, data or run/, { evidence: [{ ...fee, id: 'E4', path: `.agent/.local/work/${t.task}/inputs/a.log`, lines: 1, expect: 'ok' }] })
+    await t.reject(/belongs to a task folder\. Quote it with kind doc \(a specification or a memo\), log, data or run/, { evidence: [{ ...fee, id: 'E4', path: `.agent/.local/work/${t.task}/inputs/a.log`, lines: 1, expect: 'ok' }] })
     await t.reject(/Q1\.matrix X1\/O1: give "text" and "by"/, { questions: [{ id: 'Q1', matrix: { criteria: [{ id: 'X1', text: 'c' }], options: [{ id: 'O1', text: 'a' }], cells: [{ c: 'X1', o: 'O1', text: 'yes' }] } }] })
     rmSync(join(t.dir, t.ledger().hits))
     await t.refuse(/hits-\w+\.jsonl is missing/, 'show')
@@ -603,6 +603,73 @@ describe('ledger', { concurrency: 8 }, () => {
     // After a result the same file may not touch the words that were judged.
     await t.do('brief', '--for', 'claim-refuter')
     await t.reject(/claims\[0\]\.text: cannot be withdrawn after a review/, { reviews: [result('B3', 'C2', 'weakened')], claims: [{ id: 'C2', text: 'narrower' }] })
+  })
+
+  test('a new wording keeps what spoke for caution, or says why it no longer holds', async () => {
+    const t = await open(project()), claim = (id, extra) => ({ id, q: 'Q1', text: 'text of ' + id, supports: ['E1'], ...extra })
+    await t.add({ ...base, claims: [claim('C1', { depends: ['the rank in the database'], lower: { to: 'likely', why: 'not seen in production' }, rivals: ['C3'] }), claim('C3')] })
+    const next = extra => ({ questions: [{ id: 'Q1', answer: 'C2' }], claims: [claim('C2', { replaces: 'C1', ...extra })] })
+    await t.reject(/C2: leaves out what C1 said: the rank in the database, lower, C3\. Repeat it, or say under "dropped" why/, next())
+    await t.reject(/C2: leaves out what C1 said: lower, C3\./, next({ depends: ['the rank in the database'], dropped: ['C3'] }))
+    await t.add(next({ depends: ['the rank in the database'], lower: { to: 'guess', why: 'still' }, dropped: ['C3: it cannot happen, see E1'] }))
+    await t.do('report')
+    assert.match(t.read('report.md'), /^書き直しで外したことと、その理由:\n\n- C2: C3: it cannot happen, see E1$/m)
+    // Taking a newer wording of the same rival is not dropping it.
+    await t.add({ claims: [claim('C4'), claim('C5', { rivals: ['C4'] }), claim('C6', { replaces: 'C4' }), claim('C7', { replaces: 'C5', rivals: ['C6'], text: 'other' })] })
+  })
+
+  test('words that did not stand up do not come back under a new name', async () => {
+    const t = await open(project()), claim = (id, text, extra) => ({ id, q: 'Q1', text, supports: ['E1'], ...extra })
+    await t.add({ ...base, claims: [claim('C1', '会員は、常に送料が無料。'), claim('C2', 'Guests pay 550')] })
+    await t.do('brief', '--for', 'claim-refuter', '--targets', 'C1,C2')
+    await t.add({ reviews: [result('B1', 'C1', 'weakened'), result('B1', 'C2', 'refuted', { counter: [{ path: 'src/Shipping.cs', lines: 5, expect: 'member', fact: 'members pay nothing' }] })] })
+    await t.reject(/C3: says the same as C1, which B1 called overstated\. Write what can still be said$/m, { claims: [claim('C3', '会員は常に送料が無料', { replaces: 'C1' })] })
+    await t.reject(/C3: says the same as C2, which B1 called wrong\. Write what can still be said, or answer the counterexample under "settled" of C2$/m, { claims: [claim('C3', 'guests pay  550.')] })
+    await t.add({ claims: [claim('C3', '会員は、5,000 円未満でも送料が無料', { replaces: 'C1' })] })
+  })
+
+  test('a specification that was handed over is a document, not something that happened', async () => {
+    const t = await open(project()), at = (id, extra) => ({ id, path: 'inputs/spec.md', lines: 3, expect: '5,000', origin: 'the client', fact: 'f', ...extra })
+    put(t.dir, 'inputs/spec.md', '# Shipping\n\nFree from 5,000 yen.\n'); put(t.dir, 'inputs/memo.txt', 'Free from 5,000 yen.\n')
+    for (const kind of ['log', 'data']) await t.reject(/evidence\[0\]: a document says what somebody wrote, not what happened\. Quote it with kind doc: inputs\/spec\.md/, { evidence: [at('E1', { kind })] })
+    assert.match(await t.add({ ...base, evidence: [at('E1', { kind: 'doc' }), { ...at('E2', { kind: 'doc' }), path: 'inputs/memo.txt', lines: 1 }], claims: [{ ...base.claims[0], role: 'documented' }] }), /^E1 inputs\/spec\.md:3 \(a document, indirect\) \| Free from 5,000 yen\.$/m)
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(t.read('workspace/brief-B1.md'), /inputs\/spec\.md:3（渡された文書。書かれていることは示すが、実際の動きは示さない）/)
+    // A reviewer who quotes it without a kind does not turn it into a log.
+    assert.match(await t.add({ reviews: [result('B1', 'C1', 'refuted', { counter: [{ path: `.agent/.local/work/${t.task}/inputs/spec.md`, lines: 3, expect: 'Free', fact: 'f' }] })] }), /C1 counterexample recorded as E3/)
+    assert.equal(t.ledger().evidence[2].kind, 'doc')
+  })
+
+  test('an answer out of documents never speaks for the system', async () => {
+    const t = await open(project({ 'docs/spec.md': '# Shipping\n\nFree from 5,000 yen.\n' }))
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: '5,000 円以上で無料です。' }], evidence: [{ id: 'E1', path: 'docs/spec.md', lines: 3, expect: '5,000', fact: 'f' }], claims: [{ ...base.claims[0], role: 'documented' }] })
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /^Q1 \[explain\] answered confirmed \(as written in documents, not checked in the system\)$/m)
+    await t.do('report'); await t.do('report', '--for', 'external')
+    assert.match(t.read('report.md'), /^- 確度: \*\*確定\*\*.*\n- \*\*文書に書かれていることの確度。\*\* システムが実際にそう動くかは、確かめていない$/m)
+    assert.match(t.read('report-external.md'), /^確認の状況: 資料に書かれている内容です。システムの実際の動きは確かめていません。$/m)
+  })
+
+  test('files that may hold secrets are named as closed, and nobody is sent to open them', async () => {
+    const root = project({ 'k8s/secret.yaml': 'stringData:\n  LegacyPay: x\n' }), t = await open(root)
+    put(root, '.gitignore', '/.agent/.local/\n/config/master.key\n/secrets/\n/local.json\n'); put(root, 'config/master.key', 'x\n'); put(root, 'secrets/a.json', '{}\n'); put(root, 'local.json', '{}\n')
+    const scans = [{ id: 'S1', q: 'Q1', find: 'LegacyPay' }, { id: 'S2', q: 'Q1', find: 'legacy_pay' }]
+    const out = await t.add({ ...base, questions: [{ id: 'Q1', type: 'impact', text: 'used?', answer: 'C1' }], scans, claims: [{ id: 'C1', q: 'Q1', role: 'absent', text: 'not used', supports: ['S1', 'S2'] }] })
+    assert.match(out, /^S1 0 hit\(s\) in \d+ file\(s\), 0 new \| unread 1: local\.json \| not opened, may hold secrets 2: secrets, k8s\/secret\.yaml/m)
+    assert.match(out, /S1 left 2 file\(s\) with secrets closed: secrets \/ k8s\/secret\.yaml\. Do not open them\. Ask the user/)
+    assert.match(await t.do('show', '--q', 'Q1', '--state', 'unread'), /^ {2}k8s\/secret\.yaml \(may hold secrets, do not open it, S1 S2\)$/m)
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(t.read('workspace/brief-B1.md'), /秘密情報を含みうるため開いていないもの 2 件: secrets, k8s\/secret\.yaml（開かない）/)
+    assert.doesNotMatch(await t.add({ scans: scans.map(s => ({ id: s.id, not: ['k8s', 'secrets', 'local.json'] })) }), /closed|unread/)
+  })
+
+  test('a request names the place where a quotation stands today, and asks about the claims in a table', async () => {
+    const root = project(), t = await open(root), matrix = { criteria: [{ id: 'X1', text: 'c' }], options: [{ id: 'O1', text: 'a' }, { id: 'O2', text: 'b' }], cells: [{ c: 'X1', o: 'O1', text: 'x', by: ['C2'] }, { c: 'X1', o: 'O2', text: 'y', by: ['E1'] }], pick: 'O1' }
+    await t.add({ ...base, questions: [{ id: 'Q1', type: 'compare', text: 'which?', matrix, answer: 'C1' }], claims: [{ id: 'C1', q: 'Q1', role: 'choice', text: 'a', supports: ['E1'] }, { id: 'C2', q: 'Q1', text: 'a is fast', supports: ['E1'] }] })
+    put(root, 'src/Shipping.cs', '// x\n'.repeat(20) + source)
+    assert.match(await t.do('brief', '--for', 'claim-refuter'), /^B1 for claim-refuter: C1, C2$/m)
+    assert.match(t.read('workspace/brief-B1.md'), /^- E1: src\/Shipping\.cs:24-26$/m)
+    assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld'), result('B1', 'C2', 'weakened')] }), /^ {2}C1 likely \| C2 is likely$/m)
   })
 
   test('a search is narrowed by naming only what is new', async () => {

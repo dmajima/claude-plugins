@@ -23,6 +23,7 @@
 | [ledger/report.mjs](ledger/report.mjs) | 報告書と対外回答の下書き |
 | [ledger/words.mjs](ledger/words.mjs) | 出力と報告書の用語 |
 | [ledger/files.mjs](ledger/files.mjs) | パスの検査、文字コードの判定、行の切り出し |
+| [ledger/comments.mjs](ledger/comments.mjs) | コメントだけの行の見分け。言語ごとの記号と、ページの中のプログラム |
 | [ledger/mask.mjs](ledger/mask.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付けて伏せる |
 | [ledger/secrets.mjs](ledger/secrets.mjs) | 名前が秘密を指すか、値が秘密に見えるかの判断 |
 | [ledger/git.mjs](ledger/git.mjs) | フック、filter、通信を止めた Git の参照 |

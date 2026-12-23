@@ -2,6 +2,7 @@
 import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { extname, isAbsolute, join, relative, sep } from 'node:path'
+import { commentsIn, kindName } from './comments.mjs'
 
 export class InputError extends Error {}
 export function need(ok, message) {
@@ -147,58 +148,6 @@ export function sliceLines(bytes, from, to, margin = 200) {
 }
 
 const documents = new Set('md markdown mdx txt text rst adoc asciidoc org log'.split(' '))
-const slash = 'cs js mjs cjs jsx ts mts cts tsx java go php swift kt kts scala c cc cpp h hpp m rs dart css scss less groovy gradle proto'
-const hash = 'py rb sh bash zsh yml yaml toml properties conf cfg ini tf ps1 psm1 php r pl mk dockerfile makefile'
-const markup = 'html htm xml xaml config csproj vbproj props targets vue svelte cshtml vbhtml razor aspx ascx master liquid svg'
-const comment = new Map()
-export const kindName = path => { const name = path.split('/').at(-1).toLowerCase(); return extname(name).slice(1) || name }
-for (const ext of slash.split(' ')) if (ext !== 'css') comment.set(ext, [/^\/\//])
-for (const ext of hash.split(' ')) comment.set(ext, [...(comment.get(ext) ?? []), ext === 'php' ? /^#(?!\[)/ : /^#(?!!)/, ...(/^(?:ini|conf|cfg)$/.test(ext) ? [/^;/] : [])])
-for (const ext of markup.split(' ')) comment.set(ext, [])
-// Pages that carry their own script.
-const scripted = 'html htm vue svelte cshtml vbhtml razor aspx ascx master'
-for (const ext of scripted.split(' ')) comment.get(ext).push(/^\/\//)
-for (const ext of ['sql', 'lua']) comment.set(ext, [/^--/])
-for (const ext of ['vb', 'bas', 'vbs']) comment.set(ext, [/^'/, /^rem\s/i])
-// What runs over several lines without running at all: how it opens, how it closes, and where. In Python the same marks also hold a text that is used.
-const blocks = [[/\{\/\*/, /\*\/\}/, 'js jsx tsx'], [/\/\*/, /\*\//, slash + ' sql ' + scripted], [/<!--/, /-->/, markup], [/@\*/, /\*@/, 'cshtml vbhtml razor'],
-  [/<%--/, /--%>/, 'aspx ascx master'], [/\{%-?\s*comment\s*-?%\}/, /\{%-?\s*endcomment\s*-?%\}/, markup], [/<#/, /#>/, 'ps1 psm1'], [/^=begin\b/, /^=end\b/, 'rb'],
-  [/^#if\s+(?:false|0)\b/i, /^#(?:else|elif|endif)\b/, 'cs c cc cpp h hpp'], [/\b[rub]{0,2}"""|"""/i, /"""/, 'py'], [/\b[rub]{0,2}'''|'''/i, /'''/, 'py']]
-const even = (text, mark) => text.split(mark).length % 2 === 1
-// "src/*" inside a string opens nothing, and neither does anything behind "//".
-const opens = (before, mark) => !before || !mark.endsWith('/*') || (/[\s;{}(),>]$/.test(before) && !before.includes('//') && ['"', "'", '`'].every(quote => even(before, quote)))
-
-// The numbers of all lines, counted from 0, that hold nothing but a comment.
-export function commentsIn(path, lines) {
-  const ext = kindName(path), patterns = comment.get(ext) ?? [], kinds = blocks.filter(([, , exts]) => exts.split(' ').includes(ext)), found = new Set()
-  let inside = null, previous = ''
-  lines.forEach((line, i) => {
-    let rest = line.trim(), dead = false, live = false
-    if (!rest) return
-    const whole = rest
-    while (rest) {
-      if (!inside) {
-        if (patterns.some(p => p.test(rest))) { dead = true; break }
-        const [next] = kinds.map(([open, close]) => ({ close, match: open.exec(rest) })).filter(({ match }) => match).sort((a, b) => a.match.index - b.match.index)
-        const before = next && rest.slice(0, next.match.index)
-        live ||= !next || Boolean(before)
-        if (!next || !opens(before, next.match[0])) break
-        // A text that is assigned or handed over is used. Alone on its line it only explains.
-        inside = { close: next.close, used: ext === 'py' && (Boolean(before) || /[([{,=+%\\]$/.test(previous)) }
-        rest = rest.slice(next.match.index + next.match[0].length)
-      }
-      if (inside.used) live = true; else dead = true
-      const end = inside.close.exec(rest)
-      if (!end) break
-      inside = null
-      rest = rest.slice(end.index + end[0].length).trim()
-    }
-    if (dead && !live) found.add(i)
-    previous = whole
-  })
-  return found
-}
-
 // A document or a comment shows intent. Only what runs shows behaviour.
 export function natureOf(path, lines, from = 1, to = lines.length) {
   const name = path.split('/').at(-1).toLowerCase(), ext = kindName(path)

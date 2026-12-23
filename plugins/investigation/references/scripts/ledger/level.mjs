@@ -2,7 +2,7 @@
 import { digest, need } from './files.mjs'
 import { kindOf } from './kinds.mjs'
 import { isAlive } from './place.mjs'
-import { unread } from './scan.mjs'
+import { sealed, unread } from './scan.mjs'
 
 export const LEVELS = ['refuted', 'guess', 'likely', 'confirmed']
 const rank = level => LEVELS.indexOf(level)
@@ -44,13 +44,15 @@ export function pinOf(claim, ledger, hits) {
     return (e => e && [e.kind, e.repo, e.path, e.url, e.who, e.command, e.kind === 'commit' ? e.commit : e.at, e.excerpt ?? e.quote])(find('evidence', key))
   }
   // Counterexamples of a colleague do not end an approval by themselves. The claim is refuted until they are answered.
-  const keys = basisOf(claim, { ...ledger, reviews: [] }).sort()
+  // What its author holds against a rival cause is a part of the argument, so a new piece of it was not approved yet.
+  const alone = { ...ledger, reviews: [] }, rivals = ledger.rules < 4 ? [] : (claim.rivals ?? []).map(id => find('claims', id)).filter(Boolean)
+  const keys = [...new Set([...basisOf(claim, alone), ...rivals.flatMap(rival => [...(rival.against ?? []), ...(rival.settled ?? []).flatMap(s => [s.against, ...s.by])])])].sort()
   const { criteria, options, cells, pick } = matrixOf(claim, ledger) ?? {}
   // How the question was put and what the reader is told matter for its answer, not for the facts below it.
   const question = find('questions', claim.q), answer = question?.answer === claim.id
   const told = !answer ? [] : ledger.rules < 3 ? [question.assumed].filter(list => list?.length) : [question.type, question.text, question.plain ?? null, question.assumed ?? []]
   return digest(JSON.stringify([claim.q, claim.role ?? 'fact', claim.text, [...(claim.depends ?? [])].sort(), claim.settled ?? [],
-    keys.map(key => [key, content(key)]),
+    keys.map(key => [key, content(key)]), ...rivals.map(rival => [rival.id, [...(rival.against ?? [])].sort(), rival.settled ?? []]),
     hitsOf(claim, ledger, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as, ...(h.comment ? ['comment'] : [])])).sort(), criteria, options, cells, pick, ...told]))
 }
 
@@ -121,11 +123,14 @@ export function evaluate(ledger, hits, states = new Map()) {
     if (!pieces.some(e => holds(e.id, c)) && !(searching && usable.length) && !parts.some(p => carries(p, c))) {
       const old = pieces.filter(e => isDirect(e.id, c))
       for (const e of old) cap('stale', { ids: [e.id], state: states.get(e.id) })
-      if (!old.length && !rewritten.length) cap(pieces.length || parts.length || searches.length ? 'indirect' : 'unsupported')
+      // Searches show that something is nowhere, or that these are all. A claim must say which of the two it means.
+      if (!old.length && !rewritten.length) cap(searches.length && !searching && !pieces.length && !parts.length ? 'role-missing' : pieces.length || parts.length || searches.length ? 'indirect' : 'unsupported')
       return finish('guess')
     }
 
     for (const e of pieces) if (!isFresh(e.id)) cap('stale', { ids: [e.id], state: states.get(e.id) })
+    const shaken = [...new Set([...basisOf(c, ledger), ...(c.rivals ?? []).flatMap(rival => claims.get(rival)?.against ?? [])])].filter(key => states.get(key) === 'around')
+    if (shaken.length) cap('around', { ids: shaken })
     for (const s of searches) if (!isFresh(s.id)) cap('scan-changed', { ids: [s.id] })
     for (const e of openAgainst(c)) cap(isFresh(e) ? 'doubt' : 'counter-stale', { ids: [e] })
     for (const p of parts) if (!p.replacedBy && p.level !== 'confirmed') cap('part', { ids: [p.id], level: p.level })
@@ -167,10 +172,13 @@ export function evaluate(ledger, hits, states = new Map()) {
   function searchReasons(c, usable, searches, cap) {
     const terms = new Set(usable.map(s => (s.find ?? s.regex).toLowerCase()))
     if (terms.size < 2) cap('few-scans', { count: terms.size })
+    // A search that found too much says nothing, also when no claim mentions it. A narrower one can take its place.
+    const narrowed = new Set(ledger.scans.map(s => s.replaces)), silent = ledger.scans.filter(s => s.q === c.q && !searches.includes(s) && !narrowed.has(s.id) && s.total > s.limit)
+    for (const s of [...searches, ...silent]) if (!usable.includes(s)) cap('scan-unusable', { ids: [s.id] })
     for (const s of searches) {
-      if (!usable.includes(s)) cap('scan-unusable', { ids: [s.id] })
-      const missed = unread(s)
+      const missed = unread(s), closed = sealed(s)
       if (missed.length) cap('unread', { ids: [s.id], count: missed.length, text: missed.slice(0, 3) })
+      if (closed.length) cap('sealed', { ids: [s.id], count: closed.length, text: closed.slice(0, 3) })
     }
     const mine = hitsOf(c, ledger, hits)
     const count = as => mine.filter(h => (h.as ?? null) === as).length
@@ -189,6 +197,8 @@ export function evaluate(ledger, hits, states = new Map()) {
     const current = key => key.startsWith('C') ? rank(claim(key, trail).level) >= 2 && !claim(key, trail).replacedBy : isFresh(key)
     const weak = (matrix?.cells ?? []).filter(cell => cell.by?.length && !(cell.by.some(sound) && cell.by.every(current)))
     if (weak.length) cap('weak-cells', { text: weak.map(cell => `${cell.c}/${cell.o}`) })
+    // A recommendation is no surer than what its table says.
+    for (const key of new Set((matrix?.cells ?? []).filter(cell => !weak.includes(cell)).flatMap(cell => cell.by ?? []))) if (key.startsWith('C') && claim(key, trail).level !== 'confirmed') cap('part', { ids: [key], level: claim(key, trail).level })
   }
 
   function reviewReasons(c, pieces, parts, searches, reviews, cap) {
@@ -249,7 +259,8 @@ export function evaluate(ledger, hits, states = new Map()) {
     // Nothing is confirmed while something about the question is still open.
     if ((gap || todo.length) && level) level = lower(level, 'likely')
     const usable = answer && !answer.replacedBy && rank(answer.level) >= 2
-    return { id: q.id, level, status: !usable ? 'open' : todo.length || gap ? 'partial' : 'answered', gap, todo, held }
+    // An answer out of documents says what was meant. Nobody has looked at what the system does.
+    return { id: q.id, level, status: !usable ? 'open' : todo.length || gap ? 'partial' : 'answered', gap, todo, held, written: Boolean(usable) && claims.get(q.answer).role === 'documented' }
   })
   return { claims: levels, questions: results, gaps: ledger.gaps.filter(gap => !isClosed(gap)), opened }
 }

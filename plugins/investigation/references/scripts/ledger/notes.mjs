@@ -5,7 +5,7 @@ import { capture, inside } from './capture.mjs'
 import { InputError, need } from './files.mjs'
 import { findSecrets, REQUIRED } from './fields.mjs'
 import { openRepository } from './git.mjs'
-import { kindOf } from './kinds.mjs'
+import { isWritten, kindOf } from './kinds.mjs'
 import { basisOf, pinOf } from './level.mjs'
 import { mask } from './mask.mjs'
 import { listFiles, MAX_HITS, mergeHits, prepare, runAll, sortHits, toMatcher, unread } from './scan.mjs'
@@ -162,6 +162,8 @@ export function applyNotes(state, notes, context) {
     ledger.next = notes.next
   }
 
+  for (const item of notes.claims ?? []) if (find('claims', item.id)) checkRewriting(find('claims', item.id), ledger, errors)
+
   // What was hidden in a quotation must not come back in a sentence about it.
   if (secrets.size) findSecrets(notes, '', [...secrets], errors)
 
@@ -176,7 +178,7 @@ export function applyNotes(state, notes, context) {
 function asRegistered(spec, ledger, dir) {
   const path = spec.path && inside(dir, spec.path).replaceAll('\\', '/')
   if (spec.kind || !/^(?:inputs|evidence)\//.test(path ?? '') || !existsSync(join(dir, path))) return spec
-  const { kind = 'log', origin = '反証の担当が引用', command, where, approved } = ledger.evidence.find(e => e.path === path && kindOf(e).own) ?? {}
+  const { kind = isWritten(path) ? 'doc' : 'log', origin = '反証の担当が引用', command, where, approved } = ledger.evidence.find(e => e.path === path && kindOf(e).own) ?? {}
   return { ...spec, path, kind, ...(kind === 'run' ? { command, where, approved } : { origin }) }
 }
 
@@ -185,13 +187,13 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
   specs.forEach((given, i) => attempt(`scans[${i}]`, () => {
     need(given.id, 'id is required')
     // What is not written stays as it was. Leaving out more paths is still the same search. An approval ends all the same, because the reviewer saw the wider one.
-    const { files, assets, office, total, skipped, commit, limit, not: left = [], ...before } = find('scans', given.id) ?? {}, spec = { ...before, ...(left.length && { not: left }), ...given }, { not: leaves = [], ...asked } = spec
+    const { files, assets, office, total, skipped, commit, limit, not: left = [], ...before } = find('scans', given.id) ?? {}, spec = { ...before, ...(left.length && { not: left }), ...given }, { not: leaves = [], replaces, ...asked } = spec, { replaces: taken, ...was } = before
     complete('scans', spec, `scans[${i}]`)
     const repo = context.repos.get(spec.repo ?? '')
     need(repo, 'unknown repo name: ' + spec.repo)
-    need(!before.id || (sameFields(before, asked) && left.every(glob => leaves.includes(glob))), 'this ID was used for a different search. Use a new ID')
+    need(!before.id || (sameFields(was, asked) && (!taken || taken === replaces) && left.every(glob => leaves.includes(glob))), 'this ID was used for a different search. Use a new ID')
     if (!listings.has(repo)) listings.set(repo, listFiles(repo))
-    jobs.push({ repo, spec, at: `scans[${i}]`, job: prepare(spec, listings.get(repo)) })
+    jobs.push({ repo, spec, at: `scans[${i}]`, job: prepare(spec, listings.get(repo), { again: Boolean(before.id) }) })
   }))
   for (const [repo, listing] of listings) {
     const mine = jobs.filter(item => item.repo === repo)
@@ -219,6 +221,23 @@ function reach(ledger, id, seen = new Set()) {
   return seen
 }
 
+// The same words, whatever spaces and marks stand between them.
+const plainly = text => text.normalize('NFKC').toLowerCase().replace(/[\s、。「」『』()"']|[.,](?=\s|$)/g, '')
+// A new wording must not get rid of what spoke for caution, and the old wording must not come back under a new name.
+function checkRewriting(claim, ledger, errors) {
+  const twin = ledger.claims.find(c => c.id !== claim.id && c.q === claim.q && plainly(c.text) === plainly(claim.text) && ledger.reviews.some(r => r.target === c.id && ['weakened', 'refuted'].includes(r.verdict)))
+  if (twin) {
+    const { brief, verdict } = ledger.reviews.find(r => r.target === twin.id && ['weakened', 'refuted'].includes(r.verdict))
+    errors.push(`${claim.id}: says the same as ${twin.id}, which ${brief} called ${verdict === 'weakened' ? 'overstated' : 'wrong'}. Write what can still be said${openObjections(ledger, twin.id).length ? `, or answer the counterexample under "settled" of ${twin.id}` : ''}`)
+  }
+  const old = claim.replaces && ledger.claims.find(c => c.id === claim.replaces)
+  if (!old) return
+  const newer = id => { const next = ledger.claims.find(c => c.replaces === id); return next ? newer(next.id) : id }
+  const gone = [...(old.depends ?? []).filter(text => !claim.depends?.includes(text)), ...(old.lower && claim.lower?.to !== 'guess' && claim.lower?.to !== old.lower.to ? ['lower'] : []),
+    ...(old.rivals ?? []).filter(id => newer(id) !== claim.id && !claim.rivals?.some(rival => newer(rival) === newer(id)))].filter(item => !claim.dropped?.some(text => text.startsWith(item) && text.length > item.length + 3))
+  if (gone.length) errors.push(`${claim.id}: leaves out what ${old.id} said: ${gone.join(', ')}. Repeat it, or say under "dropped" why it no longer holds, e.g. "${gone[0]}: E7 shows the value"`)
+}
+
 function checkReferences(ledger, errors, declared) {
   const known = new Set([...declared, ...['questions', 'claims', 'evidence', 'scans', 'gaps'].flatMap(list => ledger[list].map(item => item.id))])
   const refer = (at, ids) => { for (const key of [ids ?? []].flat()) if (!known.has(key)) errors.push(`${at}: ${key} does not exist`) }
@@ -241,7 +260,11 @@ function checkReferences(ledger, errors, declared) {
     }
     if (c.supports?.includes(c.id) || c.rivals?.includes(c.id) || c.replaces === c.id) errors.push(`${c.id}: refers to itself`)
   }
-  for (const s of ledger.scans) refer(`${s.id}.q`, s.q)
+  for (const s of ledger.scans) {
+    refer(`${s.id}.q`, s.q)
+    refer(`${s.id}.replaces`, s.replaces)
+    if (s.replaces === s.id) errors.push(`${s.id}: refers to itself`)
+  }
   for (const g of ledger.gaps) { refer(`${g.id}.q`, g.q); refer(`${g.id}.by`, g.by) }
   for (const q of ledger.questions) {
     refer(`${q.id}.answer`, q.answer)

@@ -6,7 +6,7 @@ import { digest, InputError, need } from './files.mjs'
 
 // FORMAT is the shape of the file, RULES the way levels are worked out from it.
 const FORMAT = 1
-export const RULES = 3
+export const RULES = 4
 // When FORMAT grows, add a function that turns the old shape into the next one. Old investigations must stay readable.
 const upgrades = {}
 const WORK = ['.agent', '.local', 'work']

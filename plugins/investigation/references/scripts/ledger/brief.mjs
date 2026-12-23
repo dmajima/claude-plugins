@@ -3,7 +3,8 @@ import { isEnvFile, need } from './files.mjs'
 import { kindOf } from './kinds.mjs'
 import { evaluate, hitsOf, pagesOf, pinOf } from './level.mjs'
 import { namesIn } from './names.mjs'
-import { unread } from './scan.mjs'
+import { isAlive } from './place.mjs'
+import { sealed, unread } from './scan.mjs'
 import { ROLE_NAMES, span, TYPE_NAMES } from './words.mjs'
 
 const shape = (brief, targets, web) => {
@@ -14,10 +15,12 @@ const shape = (brief, targets, web) => {
     `    "counter": [${JSON.stringify(counter)}],`, '    "note": "判断の理由" }', '] }'].join('\n')
 }
 
-const cite = (item, dir) => {
-  const repo = item.repo ? `[${item.repo}] ` : ''
-  if (item.kind === 'file') return `${repo}${item.path}:${span(item.lines)}` + (item.pinned ? `（版 ${item.at}。現在のファイルとは違う場合がある）` : '')
-  if (item.kind === 'commit') return `${repo}コミット ${item.commit.slice(0, 12)}（${item.date.slice(0, 10)}「${item.subject}」）${item.path ?? ''}${item.stands === false ? '（この変更は、今のファイルには残っていない）' : ''}`
+// `now` is where the words stand today. The reviewer opens the file of today.
+const cite = (item, dir, now) => {
+  const repo = item.repo ? `[${item.repo}] ` : '', here = now?.lines && isAlive(now.state) && !item.pinned ? now : item
+  if (item.kind === 'file') return `${repo}${here.path ?? item.path}:${span(here.lines)}` + (item.pinned ? `（版 ${item.at}。現在のファイルとは違う場合がある）` : '')
+  if (item.kind === 'commit') return `${repo}コミット ${item.commit.slice(0, 12)}（${item.date.slice(0, 10)}「${item.subject}」）${item.path ?? ''}${item.stands === false && item.nature !== 'other' ? '（この変更は、今のファイルには残っていない）' : ''}`
+  if (item.kind === 'doc') return `${dir}/${item.path}:${span(item.lines)}（渡された文書。書かれていることは示すが、実際の動きは示さない）`
   if (item.kind === 'web') return `${item.url}（${item.title}、${item.accessed} 閲覧）`
   if (item.kind === 'person') return `${item.who}（${item.when}）`
   return `${dir}/${item.path}:${span(item.lines)}`
@@ -41,7 +44,7 @@ export function issueBrief(state, { role, targets, lens, question, repos }) {
     const item = byId.get(key)
     const closed = item.path && isEnvFile(item.path)
     const body = item.kind === 'commit' || item.pinned || closed ? item.excerpt : kindOf(item).typed ? item.quote : null
-    return [`- ${key}: ${cite(item, dir)}${closed ? '（開かない。値を伏せた引用で判断する）' : ''}`, ...(body ? ['', fence(body), ''] : [])]
+    return [`- ${key}: ${cite(item, dir, state.places?.get(key))}${closed ? '（開かない。値を伏せた引用で判断する）' : ''}`, ...(body ? ['', fence(body), ''] : [])]
   }
   const finish = (lines, extra = {}) => {
     const text = lines.join('\n') + '\n'
@@ -108,10 +111,11 @@ const objectionsTo = (c, ledger) => [...new Set([...(c.against ?? []), ...ledger
 function claimLines(c, q, { ledger, hits, byId, quote, id, dir, listed }) {
   const lines = [`### 主張 ${c.id}（${ROLE_NAMES[c.role ?? 'fact']}）`, '', c.text, '', ...told(c, q)]
   if (c.depends?.length) lines.push(`リポジトリの外の値で変わると断っている点: ${c.depends.join(' / ')}`, '')
+  if (c.dropped?.length) lines.push('前の文から外したことと、その理由（妥当かどうかも確かめる）:', '', ...c.dropped.map(text => `- ${text}`), '')
   lines.push('挙げられた根拠:', '')
   for (const key of c.supports ?? []) {
     if (key.startsWith('C')) lines.push(`- 主張 ${key}: ${byId.get(key).text}`)
-    else if (key.startsWith('S')) lines.push('- ' + describeScan(byId.get(key), hits))
+    else if (key.startsWith('S')) lines.push('- ' + describeScan(byId.get(key), hits, ledger))
     else lines.push(...quote(key))
   }
   const answered = new Set((c.settled ?? []).map(s => s.against))
@@ -126,7 +130,7 @@ function claimLines(c, q, { ledger, hits, byId, quote, id, dir, listed }) {
   }
   // An awkward search that the author did not cite must not stay unseen.
   const silent = ledger.scans.filter(s => s.q === c.q && !c.supports?.includes(s.id))
-  if (['absent', 'complete'].includes(c.role) && silent.length) lines.push('', 'この問いで行い、上の根拠に挙げていない検索:', '', ...silent.map(s => '- ' + describeScan(s, hits)))
+  if (['absent', 'complete'].includes(c.role) && silent.length) lines.push('', 'この問いで行い、上の根拠に挙げていない検索:', '', ...silent.map(s => '- ' + describeScan(s, hits, ledger)))
   const rows = hitsOf(c, ledger, hits)
   if (rows.length) {
     rows.forEach(h => listed.add(h))
@@ -179,6 +183,8 @@ function choose(ledger, claims, pick, role, lens) {
   }
   for (const q of pick) {
     if (q.answer) visit(q.answer)
+    // A recommendation is no surer than the claims in its table.
+    for (const key of (q.matrix?.cells ?? []).flatMap(cell => cell.by ?? [])) if (key.startsWith('C')) visit(key)
     const closers = (q.checks ?? []).flatMap(check => check.by ?? []).flatMap(key => ledger.gaps.find(gap => gap.id === key)?.by ?? [key])
     for (const key of closers) if (key.startsWith('C')) visit(key)
   }
@@ -191,12 +197,13 @@ function choose(ledger, claims, pick, role, lens) {
   })
 }
 
-function describeScan(scan, hits) {
+function describeScan(scan, hits, ledger) {
   const words = scan.find !== undefined ? `「${scan.find}」` : `正規表現 ${scan.regex}`
   const range = [scan.in?.length ? '範囲 ' + scan.in.join(', ') : '全体', scan.not?.length ? '除外 ' + scan.not.join(', ') : ''].filter(Boolean).join('、')
   const count = as => hits.filter(h => h.by.includes(scan.id) && (h.as ?? null) === as).length, sorted = [['out', '対象外'], ['in', '該当'], ['unsure', '要確認'], [null, '未仕分け']].map(([as, name]) => [name, count(as)]).filter(([, n]) => n)
-  const missed = unread(scan)
-  return `検索 ${words}（${range}、${scan.files} ファイル）: ${scan.total} 件` + (sorted.length ? `（${sorted.map(([name, n]) => `${name} ${n}`).join('、')}）` : '') + (missed.length ? `。調べていないもの ${missed.length} 件: ${missed.slice(0, 5).join(', ')}` : '')
+  const missed = unread(scan), closed = sealed(scan), next = ledger.scans.find(s => s.replaces === scan.id)
+  return `検索 ${words}（${range}、${scan.files} ファイル）: ${scan.total} 件` + (scan.total > scan.limit ? `（多すぎて、一覧は残していない${next ? `。${next.id} に絞り直した` : ''}）` : '') + (sorted.length ? `（${sorted.map(([name, n]) => `${name} ${n}`).join('、')}）` : '') + (missed.length ? `。調べていないもの ${missed.length} 件: ${missed.slice(0, 5).join(', ')}` : '') +
+    (closed.length ? `。秘密情報を含みうるため開いていないもの ${closed.length} 件: ${closed.slice(0, 5).join(', ')}（開かない）` : '')
 }
 
 const plainCell = text => String(text ?? '').replace(/\s+/g, ' ').replaceAll('|', '\\|')

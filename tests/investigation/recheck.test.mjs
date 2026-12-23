@@ -82,8 +82,8 @@ describe('recheck', { concurrency: 8 }, () => {
     git(root, 'mv', 'src/Folder/Moved.cs', 'src/Moved.cs')
     put(root, 'app.config', '<add key="FreeLimit" value="9000" />\n')
     const out = await t.do('recheck')
-    for (const pattern of [/^E1 moved: src\/Shipping\.cs:4-6 -> src\/Shipping\.cs:6-8$/m, /^E3 missing: src\/Gone\.cs:1-3$/m, /^E4 moved: src\/Folder\/Moved\.cs:1-3 -> src\/Moved\.cs:1-3$/m, /^E5 changed: app\.config:1$/m,
-      /^C2 needs another look: E3 missing$/m, /^C3 needs another look: rests on C2$/m, /^C4 needs another look: E5 changed$/m]) assert.match(out, pattern)
+    for (const pattern of [/^E1 moved: src\/Shipping\.cs:4-6 -> src\/Shipping\.cs:6-8$/m, /^E3 missing: src\/Gone\.cs:1-3$/m, /^E4 around: src\/Folder\/Moved\.cs:1-3 -> src\/Moved\.cs:1-3 \(the file was moved or renamed\)$/m, /^E5 changed: app\.config:1$/m,
+      /^C2 needs another look: E3 missing$/m, /^C3 needs another look: rests on C2; E4 stands in changed surroundings$/m, /^C4 needs another look: E5 changed$/m]) assert.match(out, pattern)
     assert.doesNotMatch(out, /^E2|^C1 needs/m)
     assert.equal(t.read('investigation.json'), before)
   })
@@ -153,20 +153,25 @@ describe('recheck', { concurrency: 8 }, () => {
     commit(root, 'later')
     const out = await t.do('recheck')
     assert.match(out, /^E1 changed: src\/Shipping\.cs:4-6 \("main" is \w{8} now\)$/m)
-    assert.match(out, /^E2 same: src\/Shipping\.cs:4-6 \(pinned to \w{8}\)$/m)
+    assert.match(out, /^E2 as taken: src\/Shipping\.cs:4-6 \(pinned to \w{8}, and the current files differ from it\)$/m)
     assert.doesNotMatch(out, /^E3/m)
     assert.match(out, /^S1 can no longer read 1 file\(s\): data\.sql$/m)
     assert.match(out, /^Q1 needs another look: S1 changed/m)
   })
 
-  test('a search that found too many lines does not hold the answer back', async () => {
+  test('a search that found too many lines holds the answer back until a narrower one takes its place', async () => {
     const root = project({ 'big.txt': 'value\n'.repeat(2001), 'src/main.txt': 'the value here\n' }), t = await open(root)
     assert.match(await t.add({ ...base, questions: [{ id: 'Q1', type: 'impact', text: 'where?' }], claims: [], scans: [{ id: 'S1', q: 'Q1', find: 'value' }] }), /TOO MANY/)
     await t.add({ questions: [{ id: 'Q1', answer: 'C1' }], scans: [{ id: 'S2', q: 'Q1', find: 'value here' }, { id: 'S3', q: 'Q1', find: 'the value' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }],
       claims: [{ id: 'C1', q: 'Q1', role: 'complete', text: 'only main.txt', supports: ['S2', 'S3'] }] })
     await t.do('brief', '--for', 'claim-refuter')
     await t.add({ reviews: [result('B1', 'C1', 'upheld')] })
+    assert.match(await t.do('show'), /^ {2}C1 likely \| S1 read no file or found too many hits\. Search with narrower words under a new ID with "replaces": "S1"$/m)
+    await t.reject(/S2\.replaces: S9 does not exist/, { scans: [{ id: 'S2', replaces: 'S9' }] })
+    assert.match(await t.add({ scans: [{ id: 'S2', replaces: 'S1' }] }), /^ {2}C1 confirmed$/m)
+    await t.reject(/S2.*different search|different search/, { scans: [{ id: 'S2', replaces: 'S3' }] })
     assert.match(await t.do('report'), /^Q1 answered confirmed$/m)
+    assert.match(t.read('report.md'), /^\| S2（S1 を絞り直した） \|/m)
     // Such a search supports nothing.
     assert.match(await t.add({ claims: [{ id: 'C2', q: 'Q1', role: 'absent', text: 'no other use', supports: ['S1', 'S2'] }] }), /S1 read no file or found too many hits/)
   })
@@ -179,7 +184,7 @@ describe('recheck', { concurrency: 8 }, () => {
     git(root, 'mv', 'old/Deep.cs', 'src/Deep.cs')
     const out = await t.do('recheck')
     assert.match(out, /^E1 missing: app1\/web\.config:1 \(the same text is in app2\/web\.config\)$/m)
-    assert.match(out, /^E2 moved: old\/Deep\.cs:1-3 -> src\/Deep\.cs:1-3$/m)
+    assert.match(out, /^E2 around: old\/Deep\.cs:1-3 -> src\/Deep\.cs:1-3 \(the file was moved or renamed\)$/m)
   })
 
   test('names a commit, a folder or a source that is no longer there', async () => {
@@ -187,7 +192,9 @@ describe('recheck', { concurrency: 8 }, () => {
     await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'commit', commit: 'HEAD', fact: 'f' }], claims: [{ ...base.claims[0], supports: ['E1', 'E2'] }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit', in: ['web/**'] }] })
     git(root, 'rm', '-rq', 'web')
     put(root, 'src/Shipping.cs', source.replace('5000)', '6000)'))
-    assert.match(await t.do('recheck'), /^E1 changed: [\s\S]*^S1 failed: in\[0\] matches no file: web\/\*\*$/m)
+    assert.match(await t.do('recheck'), /^E1 changed: [\s\S]*^S1 1 -> 0 hit\(s\)\n {2}- web\/a\.js:1 FreeLimit$/m)
+    // The same search can be recorded again, although its folder is gone.
+    assert.match(await t.add({ scans: [{ id: 'S1' }] }), /^S1 0 hit\(s\) in 0 file\(s\), 0 new$/m)
     await t.do('report')
     assert.match(t.read('report.md'), /\*\*記録したあとに内容が変わっている。\*\* 下は記録時の引用。/)
     // The same ledger beside another history: the commit is unknown there.
@@ -268,7 +275,7 @@ describe('recheck', { concurrency: 8 }, () => {
     put(root, 'beside.cs', file(method('Member', '    if (closed) return 0m;\n' + line)))
     put(root, 'cart.vue', '<script>\n/*\nconst limit = 5000\n*/\n</script>\n'); put(root, 'cart.tsx', 'return <div>\n  {/*\n  <Fee limit={5000} />\n  */}\n</div>\n')
     const out = await t.do('recheck')
-    for (const pattern of [/^E2 changed: wrap\.cs:5 \(it stands under other lines now/m, /^E3 changed: copy\.cs:5$/m, /^E4 same: beside\.cs:6 \(a line next to it changed\)$/m, /^E5 changed: cart\.vue:2 \(it is inside a comment now\)$/m, /^E6 changed: cart\.tsx:2 \(it is inside a comment now\)$/m]) assert.match(out, pattern)
+    for (const pattern of [/^E2 around: wrap\.cs:5 -> wrap\.cs:7 \(it stands under other lines now/m, /^E3 changed: copy\.cs:5$/m, /^E4 around: beside\.cs:6 \(something else in the same function or section changed\)$/m, /^E5 changed: cart\.vue:2 \(it is inside a comment now\)$/m, /^E6 changed: cart\.tsx:2 \(it is inside a comment now\)$/m]) assert.match(out, pattern)
   })
 
   test('a line that was ruled out because of its place is news once it moves', async () => {
@@ -309,9 +316,73 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(await ok(clone, 'recheck', '--task', t.task), /private line, new/)
   })
 
+  test('a result, a value from a database and a tagged version show only what was true when they were taken', async () => {
+    const root = project()
+    git(root, 'tag', 'v1.0')
+    for (const [evidence, file, line] of [[{ kind: 'data', path: 'inputs/a.csv', lines: 2, expect: 'FreeLimit', origin: 'operator' }, ['inputs/a.csv', 'key,value\nFreeLimit,5000\n'], /^E1 as taken: inputs\/a\.csv:2 \(data, operator\)$/m],
+      [{ kind: 'run', path: 'evidence/a.txt', lines: 1, expect: 'Fee', command: 'dotnet run', where: 'a copy', approved: 'user' }, ['evidence/a.txt', 'Fee(5000) = 0\n'], /^E1 as taken: evidence\/a\.txt:1 \(run, a copy\)$/m], [{ ...fee, at: 'v1.0' }, null, /^E1 as taken: src\/Shipping\.cs:4-6 \(pinned to \w{8}, and the current files differ from it\)$/m]]) {
+      put(root, 'src/Shipping.cs', source)
+      const t = await open(root)
+      if (file) put(t.dir, ...file)
+      await t.add({ ...base, evidence: [{ id: 'E1', fact: 'f', ...evidence }] })
+      put(root, 'src/Shipping.cs', source.replace('5000);', '12000);'))
+      const out = await t.do('recheck')
+      assert.match(out, line)
+      assert.match(out, /^not compared: C1 \(E1\)\. These rest on[^\n]*\nno claim is affected by the files\nQ1 answered likely when it was recorded\. Not compared with today: E1$/m)
+      assert.doesNotMatch(out, /nothing changed|against the current files/)
+    }
+  })
+
+  test('changed surroundings are told, and changes elsewhere in the file are at least mentioned', async () => {
+    const root = project(), t = await open(root)
+    await t.add(base)
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /^ {2}C1 confirmed$/m)
+    await t.do('report')
+    put(root, 'src/Shipping.cs', source + '\nclass Other { }\n')
+    assert.match(await t.do('recheck'), /^src\/Shipping\.cs changed outside the function or section around E1\nno claim is affected\nQ1 answered confirmed against the current files$/m)
+    put(root, 'src/Shipping.cs', source.replace('    var limit', '    if (closed) return 0;\n    var limit'))
+    const out = await t.do('recheck')
+    assert.match(out, /^E1 around: src\/Shipping\.cs:4-6 -> src\/Shipping\.cs:5-7 \(something else in the same function or section changed\)$/m)
+    assert.match(out, /^C1 needs another look: E1 stands in changed surroundings$/m)
+    assert.match(out, /^Q1 answered likely against the current files$/m)
+    // The finished report says what was true at the time.
+    await t.refuse(/report\.md is kept/, 'report')
+    rmSync(join(t.dir, 'report.md'))
+    await t.do('report')
+    assert.match(t.read('report.md'), /\*\*引用した行は同じだが、そのまわりが変わっている。\*\* 読み直しが要る。/)
+    assert.match(t.read('report.md'), /根拠 E1 のまわり（囲む条件、同じ関数や節、置き場所のどれか）が、記録したあとに変わった/)
+  })
+
+  test('a removed line stands together with what took its place', async () => {
+    const root = project(), file = 'src/Shipping.cs', at = n => source.replace('5000);', n + ');')
+    put(root, file, at(6000)); const first = commit(root, 'raise'); put(root, file, at(8000)); const second = commit(root, 'raise again'), t = await open(root), quote = (id, sha, expect) => ({ id, kind: 'commit', commit: sha, path: file, expect, fact: 'f' })
+    const out = await t.add({ ...base, evidence: [fee, quote('E2', first, 'FreeLimit'), quote('E3', first, '5000'), quote('E4', second, '6000'), quote('E5', second, 'FreeLimit')] })
+    for (const id of ['E2', 'E3']) assert.match(out, new RegExp(`^${id} .*the change is no longer in the file, indirect`, 'm'))
+    for (const id of ['E4', 'E5']) assert.doesNotMatch(out, new RegExp(`^${id} .*indirect`, 'm'))
+  })
+
+  test('a file that nobody can read any more does not close the ledger', async () => {
+    // Shift_JIS, and later a line of UTF-8 in it.
+    const jp = Buffer.from([0x2f, 0x2f, 0x20, 0x91, 0x97, 0x97, 0xbf, 0x0a]), root = project({ 'a.cs': Buffer.concat([jp, Buffer.from('int limit = 5000;\n')]) })
+    put(root, 'a.cs', Buffer.concat([jp, Buffer.from('int limit = 8000;\n')])); const sha = commit(root, 'raise'), t = await open(root)
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'commit', commit: sha, path: 'a.cs', expect: '8000', fact: 'f' }] })
+    put(root, 'a.cs', Buffer.concat([Buffer.from('// 値引きの対応を追加した\n'), ...Array(12).fill(jp), Buffer.from('int limit = 8000;\n')]))
+    assert.match(await t.do('recheck'), /^E2 missing: a\.cs \(cannot decode this file/m)
+    await t.do('show'); await t.do('report')
+  })
+
+  test('a submodule and a mode have nothing to quote', async () => {
+    const root = project(), inner = project({ 'x.txt': 'x\n' })
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', inner, 'lib'); commit(root, 'add lib'); put(inner, 'x.txt', 'y\n'); commit(inner, 'next')
+    git(join(root, 'lib'), '-c', 'protocol.file.allow=always', 'pull', '-q'); const sha = commit(root, 'raise lib'), t = await open(root)
+    assert.match(await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'commit', commit: sha, path: 'lib', expect: 'Subproject', fact: 'f' }] }), /^E2 lib \(this change has no text to compare, indirect\)/m)
+    assert.match(await t.do('recheck'), /nothing changed/)
+  })
+
   test('pages and statements are named as not compared', async () => {
     const t = await open(project()), web = { id: 'E2', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
     await t.add({ ...base, questions: [{ ...q, official: ['docs.example.com'], answer: 'C2' }], evidence: [fee, web], claims: [base.claims[0], { id: 'C2', q: 'Q1', text: 'A supports it', supports: ['E2'] }] })
-    assert.match(await t.do('recheck'), /^not compared: the pages and statements behind C2\. Open the pages and ask the people again\nno claim is affected by the files$/m)
+    assert.match(await t.do('recheck'), /^not compared: C2 \(E2\)\. These rest on pages, statements[^\n]*\nno claim is affected by the files\nQ1 answered likely when it was recorded\. Not compared with today: E2$/m)
   })
 })

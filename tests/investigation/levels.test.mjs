@@ -163,7 +163,8 @@ test('a cell of the table needs direct, current evidence', () => {
   assert.equal(level(['E3']).level, 'confirmed')
   assert.deepEqual(codes(level(['E3'], new Map([['E3', 'changed']]))), ['weak-cells'])
   const part = { id: 'C2', q: 'Q1', text: 'p', supports: ['E1'] }
-  assert.equal(level(['C2'], undefined, [part]).level, 'confirmed')
+  // A recommendation is no surer than the claims in its table.
+  assert.deepEqual(codes(level(['C2'], undefined, [part])), ['part'])
   assert.deepEqual(codes(level(['C2'], undefined, [{ ...part, supports: ['E2'] }])), ['weak-cells'])
   // What a document says is not what the product does, one changed piece is enough, and a rewritten part no longer counts.
   assert.deepEqual(codes(level(['C2'], undefined, [{ ...part, role: 'documented' }])), ['weak-cells'])
@@ -404,4 +405,48 @@ test('official places are declared by host and path, not claimed by the page', (
   }
   assert.ok(isOfficial('https://a.test/x', { matrix: { options: [{ official: ['a.test'] }] } }))
   assert.equal(LEVELS.length, 4)
+})
+
+test('changed surroundings hold a claim back, wherever the quotation is used', () => {
+  const states = new Map([['E2', 'around']]), all = [code('E1'), code('E2'), { id: 'E3', kind: 'log' }]
+  const around = (claim, more = {}) => levelOf(ledger({ evidence: all, claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1'], ...claim }, ...(more.claims ?? [])], briefs: [brief('B1')], reviews: [review('B1', 'upheld')], ...more.ledger }), 'C1', [], states)
+  assert.deepEqual([around({ supports: ['E2'] }).level, codes(around({ supports: ['E2'] }))], ['likely', ['around']])
+  assert.deepEqual(codes(around({ supports: ['E1', 'E2'] })), ['around'])
+  // An objection that was answered with it, and a rival that was ruled out with it.
+  assert.deepEqual(codes(around({ against: ['E1'], settled: [{ against: 'E1', by: ['E2'], why: 'w' }] })), ['around'])
+  assert.deepEqual(codes(around({ role: 'cause', supports: ['E1', 'E3'], rivals: ['C2'] }, { claims: [{ id: 'C2', q: 'Q1', role: 'cause', text: 'r', supports: ['E1'], against: ['E2'] }] })), ['around'])
+  assert.equal(around({}).level, 'confirmed')
+})
+
+test('what an author holds against a rival cause was not approved before it was there', () => {
+  const l = ledger({ evidence: [code('E1'), { id: 'E2', kind: 'log' }, code('E3')], claims: [{ id: 'C1', q: 'Q1', role: 'cause', text: 't', supports: ['E1', 'E2'], rivals: ['C2'] }, { id: 'C2', q: 'Q1', role: 'cause', text: 'r', supports: ['E2'] }], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] })
+  assert.deepEqual(codes(levelOf(l)), ['rival'])
+  l.claims[1].against = ['E3']
+  assert.deepEqual(codes(evaluate(l, []).claims.get('C1')), ['review-outdated'])
+  assert.equal(levelOf(l).level, 'confirmed')
+  // Ledgers of the earlier rules keep the approvals that were given under them.
+  const old = { ...l, rules: 3, claims: [l.claims[0], { ...l.claims[1], against: undefined }] }
+  issue(old); old.claims[1].against = ['E3']
+  assert.equal(evaluate(old, []).claims.get('C1').level, 'confirmed')
+})
+
+test('a search must say what it shows, and what it left out counts', () => {
+  const scan = (id, extra) => ({ id, q: 'Q1', find: id, files: 3, total: 0, limit: 2000, ...extra }), claim = { id: 'C1', q: 'Q1', role: 'absent', text: 't', supports: ['S1', 'S2'] }
+  const level = (scans, extra) => levelOf(ledger({ questions: [{ id: 'Q1', type: 'impact', text: 'q', answer: 'C1' }], scans, claims: [{ ...claim, ...extra }], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] }))
+  assert.equal(level([scan('S1'), scan('S2')]).level, 'confirmed')
+  assert.deepEqual(codes(level([scan('S1'), scan('S2')], { role: undefined })), ['role-missing'])
+  // A search that found too much counts although nobody mentions it, until a narrower one takes its place.
+  assert.deepEqual(codes(level([scan('S1'), scan('S2'), scan('S3', { total: 2001 })])), ['scan-unusable'])
+  assert.equal(level([scan('S1'), scan('S2', { replaces: 'S3' }), scan('S3', { total: 2001 })]).level, 'confirmed')
+  // Settings with secrets may use the name. A bare key cannot.
+  assert.deepEqual(level([scan('S1', { skipped: { secret: ['k8s/secret.yaml', 'a.pem', '.ssh/id_rsa'] } }), scan('S2')]).reasons, [{ code: 'sealed', ids: ['S1'], count: 1, text: ['k8s/secret.yaml'] }])
+})
+
+test('an answer out of documents is marked as such', () => {
+  const written = (role, type = 'explain') => evaluate(issue(ledger({ questions: [{ id: 'Q1', type, text: 'q', answer: 'C1' }], evidence: [code('E1', { nature: 'document' }), { id: 'E2', kind: 'doc' }, code('E3')], claims: [{ id: 'C1', q: 'Q1', role, text: 't', supports: role === 'documented' ? ['E1', 'E2'] : ['E3'] }], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] })), []).questions[0]
+  assert.deepEqual([written('documented').level, written('documented').written], ['confirmed', true])
+  assert.deepEqual([written('fact').level, written('fact').written], ['confirmed', false])
+  // A specification that was handed over is no observation and no support for what the system does.
+  assert.deepEqual(codes(levelOf(ledger({ evidence: [{ id: 'E2', kind: 'doc' }], claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E2'] }] }))), ['indirect'])
+  assert.deepEqual(codes(levelOf(ledger({ evidence: [code('E1'), { id: 'E2', kind: 'doc' }, code('E3')], claims: [{ id: 'C1', q: 'Q1', role: 'cause', text: 't', supports: ['E1', 'E2'], rivals: ['C2'] }, { id: 'C2', q: 'Q1', role: 'cause', text: 'r', supports: ['E1'], against: ['E3'] }], briefs: [brief('B1')], reviews: [review('B1', 'upheld')] }))), ['no-observation'])
 })
