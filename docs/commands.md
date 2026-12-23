@@ -1,6 +1,6 @@
 # Claude Code コマンドから Codex で同じ処理を選ぶ
 
-両ホストで共通のスキルと参照を使う。Claude Code からも右列の先頭のドル記号をスラッシュに置き換えてスキルを直接呼べる。ただし anaguma の 8 スキルは直接呼ばない内部用（`user-invocable: false`）なので、Claude Code では左列のコマンドから起動する。0.1.0 の Codex では開始の時に止まる（0.2.0 で対応する予定）。操作名の後ろに入力と既存のタスク ID を渡し、進捗・成果物を確認する。下記はシェルのコマンドではない。
+両ホストで共通のスキルと参照を使う。Claude Code からも右列の先頭のドル記号をスラッシュに置き換えてスキルを直接呼べる。ただし anaguma の 8 スキルは直接呼ばない内部用（`user-invocable: false`）なので、Claude Code では左列のコマンドから起動する。0.1.x の Codex では開始の時に止まる（0.2.0 で対応する予定）。操作名の後ろに入力と既存のタスク ID を渡し、進捗・成果物を確認する。下記はシェルのコマンドではない。
 
 | Claude Code の入口 | Codex の指定 |
 |---|---|
@@ -62,7 +62,7 @@
 
 ## 引数と実行条件
 
-- [セキュリティ診断](../plugins/anaguma/references/hosts/codex.md) は自分・自社と書面の承諾がある顧客の資産だけが対象。0.1.0 の Codex は診断・再確認・参照資料の点検を始めずに止まる（0.2.0 で対応する予定）。`check-refs` はメンテナ向けで、後ろに引数を付けない。
+- [セキュリティ診断](../plugins/anaguma/references/hosts/codex.md) は自分・自社と書面の承諾がある顧客の資産だけが対象。0.1.x の Codex は診断・再確認・参照資料の点検を始めずに止まる（0.2.0 で対応する予定）。`check-refs` はメンテナ向けで、後ろに引数を付けない。
 - [外部連携](../plugins/connector/references/service-context.md) はサービスと操作 ID、引数、対象、承認を照合する。事前確認と実行を区別する。
 - [レビュー](../plugins/deep-code-review/references/execution-context.md) で PR を指定した場合は `pr-review` に同じモードを渡す。作業ツリー整理は一覧の提示と今回の承認が必要。
 - [再テスト](../plugins/deep-test/references/test-retest-arguments.md) は `retest full`、`retest ng-only`、`retest ids=…` から選ぶ。中断した run の再開は `retest` の代わりに `resume` を渡す。

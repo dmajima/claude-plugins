@@ -194,7 +194,7 @@ class Order(unittest.TestCase):
         # ほかの細目の文は変わらない。版を約束する言い方は「0.2.0 で対応する予定」にそろえ、「次の版」と書かない（0.1 系の版を出すと誤りになる）
         codex = book.stop("SURFACE_UNSUPPORTED", detail="host_codex")
         self.assertEqual(book.detail_whats["SURFACE_UNSUPPORTED"], {"host_codex": codex["what"]})
-        self.assertEqual(codex["what"], "この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を始められない（Codex には 0.2.0 で対応する予定）")
+        self.assertEqual(codex["what"], "この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を始められない（Codex には 0.2.0 で対応する予定）")
         self.assertIn("参照資料の点検", codex["what"])
         self.assertNotIn("次の版", codex["what"])
         self.assertNotIn("。", codex["what"])

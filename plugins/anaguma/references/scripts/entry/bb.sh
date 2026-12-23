@@ -274,7 +274,7 @@ BB_SU_IMPACT='診断を始めていない（作業フォルダを作っていな
 BB_SU_NEXT='Claude Code の CLI か、Claude Desktop の Code の面（Local のセッション）で実行する'
 # SURFACE_UNSUPPORTED の細目 host_codex の何が起きたか（severity/reason-codes.json の細目の what の逐語。影響と次の手段は上の 2 つのまま。
 # 試験で突き合わせる）
-BB_SU_CODEX_WHAT='この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を始められない（Codex には 0.2.0 で対応する予定）'
+BB_SU_CODEX_WHAT='この版（0.1.1）の Codex では、診断・再確認・参照資料の点検を始められない（Codex には 0.2.0 で対応する予定）'
 
 bb_emit() {
   # $1 終了コード  $2 cmd（検証した語）  $3 run_id（検証済みか空）  $4 表示の 1 行（固定文）

@@ -1,5 +1,5 @@
 {
-  "description": "anaguma: この版（0.1.0）の Codex のフックは何もしない（守りを持たない）。Codex では診断の開始（B01・C1）が SURFACE_UNSUPPORTED（細目 host_codex）で止まり、診断区間の印も封印も置かない。各イベントの入口のスクリプト（references/scripts/hooks/codex-*.sh）は、入力を読まず、何も書かず、制御面を見ずに 0 で終える。事象の並びは adapters/claude-code.json と同じ（PreToolUse・PostToolUse・SessionEnd・SessionStart）。matcher は置かない",
+  "description": "anaguma: この版（0.1.1）の Codex のフックは何もしない（守りを持たない）。Codex では診断の開始（B01・C1）が SURFACE_UNSUPPORTED（細目 host_codex）で止まり、診断区間の印も封印も置かない。各イベントの入口のスクリプト（references/scripts/hooks/codex-*.sh）は、入力を読まず、何も書かず、制御面を見ずに 0 で終える。事象の並びは adapters/claude-code.json と同じ（PreToolUse・PostToolUse・SessionEnd・SessionStart）。matcher は置かない",
   "hooks": {
     "PreToolUse": [
       {
