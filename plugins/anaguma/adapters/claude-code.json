@@ -1,0 +1,54 @@
+{
+  "description": "anaguma: 診断区間の中と、診断区間を始めたセッションの封印の間（/clear の直後の持ち越しを含む）だけ道具の呼び出しを検査し、診断区間の中の AskUserQuestion の回答を記録する。SessionStart は、終えたセッションの封印（sealed-ended）があるときも起動し、再開したセッションに封印を掛け直し、期限切れの記録を片づけ、ほかのセッションの長く動いていない封印（8 時間を過ぎたもの）が残っていれば利用者に知らせる。各イベントの command は、command を動かしている bash（Claude Code が起こした bash 自身。$BASH）を特権モード（-p）で起こして入口のスクリプト（references/scripts/hooks/claude-*.sh）を動かし、PATH で bash を探さない（-p の bash は、環境の関数・SHELLOPTS・BASHOPTS と、BASH_ENV・ENV が指す起動ファイルを読まない）。入口のスクリプトは、PreToolUse は診断区間の印・封印・pending・/clear の持ち越しの記録、PostToolUse は診断区間の印、SessionEnd は封印と診断区間の印、SessionStart は sealed-ended・封印・診断区間の印・/clear の持ち越しの記録が無ければ、bash の組み込みだけで即終了する。PreToolUse は matcher を置かず、すべての道具の呼び出しに当てる",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "timeout": 30,
+            "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh\""
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "timeout": 30,
+            "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-post.sh\""
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "timeout": 10,
+            "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-end.sh\""
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "shell": "bash",
+            "timeout": 10,
+            "command": "\"$BASH\" -p \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-start.sh\""
+          }
+        ]
+      }
+    ]
+  }
+}

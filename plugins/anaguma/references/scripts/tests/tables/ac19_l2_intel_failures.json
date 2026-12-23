@@ -1,0 +1,20 @@
+{
+  "ac": "AC-19",
+  "inv": ["INV-12", "INV-13"],
+  "batch": "first",
+  "note": "L2 の照会の故障 6 種 × 全部・一部。rules は stubs/snapshot_fetch.py の故障の規則（target の vuln:<ID> は OSV の vulns/<ID> の URL）。page_per_query・page_per_batch はスナップショットのページングの大きさ。undetermined は判定不能のパッケージの数、kev_unknown・epss_unknown は掲載・値を確かめられない助言の数",
+  "rows": [
+    {"id": "ac19-l2-001", "input": {"kind": "timeout", "scope": "all", "rules": [{"target": "querybatch", "kind": "timeout"}]}, "expect": {"undetermined": 3}},
+    {"id": "ac19-l2-002", "input": {"kind": "timeout", "scope": "partial", "rules": [{"target": "vuln:GHSA-3c4f-5g6h-7j8m", "kind": "timeout"}]}, "expect": {"undetermined": 1}},
+    {"id": "ac19-l2-003", "input": {"kind": "http_429", "scope": "all", "rules": [{"target": "querybatch", "kind": "http_429"}]}, "expect": {"undetermined": 3}},
+    {"id": "ac19-l2-004", "input": {"kind": "http_429", "scope": "partial", "rules": [{"target": "vuln:GHSA-3c4f-5g6h-7j8m", "kind": "http_429"}]}, "expect": {"undetermined": 1}},
+    {"id": "ac19-l2-005", "input": {"kind": "http_503", "scope": "all", "rules": [{"target": "querybatch", "kind": "http_503"}]}, "expect": {"undetermined": 3}},
+    {"id": "ac19-l2-006", "input": {"kind": "http_503", "scope": "partial", "rules": [{"target": "vuln:GHSA-3c4f-5g6h-7j8m", "kind": "http_503"}]}, "expect": {"undetermined": 1}},
+    {"id": "ac19-l2-007", "input": {"kind": "invalid_json", "scope": "all", "rules": [{"target": "querybatch", "kind": "invalid_json"}]}, "expect": {"undetermined": 3}},
+    {"id": "ac19-l2-008", "input": {"kind": "invalid_json", "scope": "partial", "rules": [{"target": "vuln:GHSA-3c4f-5g6h-7j8m", "kind": "invalid_json"}]}, "expect": {"undetermined": 1}},
+    {"id": "ac19-l2-009", "input": {"kind": "paging", "scope": "all", "rules": [{"target": "querybatch", "kind": "timeout", "after": 1}], "page_per_batch": 1}, "expect": {"undetermined": 2}},
+    {"id": "ac19-l2-010", "input": {"kind": "paging", "scope": "partial", "rules": [{"target": "querybatch", "kind": "timeout", "after": 1}], "page_per_query": 1}, "expect": {"undetermined": 1}},
+    {"id": "ac19-l2-011", "input": {"kind": "blocked", "scope": "all", "rules": [{"target": "querybatch", "kind": "blocked"}]}, "expect": {"undetermined": 3}},
+    {"id": "ac19-l2-012", "input": {"kind": "blocked", "scope": "partial", "rules": [{"target": "kev", "kind": "blocked"}]}, "expect": {"undetermined": 0, "kev_unknown": 3}}
+  ]
+}

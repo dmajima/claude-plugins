@@ -1,0 +1,28 @@
+{
+  "schema": "bb.surface-profiles/1",
+  "source": "Desktop 対応の設計・0.1.0 の面の絞り込み（CLI と Desktop の Code の面の 2 つ）・Cowork の分かれた形の削除",
+  "note": [
+    "面ごとの事実の正本（core/surface.py が読む）。道具の名前はここに置かない（window-allowlist.json の 1 か所）",
+    "値はどれも {value, status} の入れ物に入れる。status は assumed（実機で確かめていない）・observed（実機の観測の参照 observed つき）・decided（決定の参照 decided つき）のどれか",
+    "入口の値の一覧（entrypoints・unattended_entrypoints）には観測した値だけを入れる。推測で足さない。人のいない動かし方の入口の値は unattended_entrypoints に記録し、確認中にしない",
+    "assumed の値は、試験の偽物で確かめた後に実機で観測し、observed にして観測した Claude Code の版・面・日付を書く。assumed が 0 件になるまで公開しない（checks/surface_lint の公開の関門）",
+    "0.1.0 の不変条件（surface.invariants。読み込みと lint の両方で確かめる）: cli の provisional は false・入口の値の一覧は面をまたいで重ならない",
+    "端末のシェルの入口の値は、cli と desktop-code の entrypoints にある値だけを通す（B01 は bb.sh の環境の値、B03 はフックの環境の値。ほかの値と値が無いときは SURFACE_UNSUPPORTED で止める）。entrypoints を直すときは bb.sh の BB_ENTRYPOINTS も同じ並びに直す（試験で突き合わせる）",
+    "Cowork（クラウドの形と手元の仮想マシンの形）とチャットの面は置かない。どちらも入口の値の一覧に無い値か、CLAUDE_CODE_REMOTE（unsupported）で止まる"
+  ],
+  "surfaces": {
+    "cli": {
+      "entrypoints": {"value": ["cli", "sdk-cli"], "status": "observed", "observed": {"ref": "Claude Code 2.1.317・CLI の -p・2026-11-22 の実機の観測（フックの環境の sdk-cli）と、CLI の対話のセッションの実機の観測（Bash の道具の環境の cli。フックの環境の cli は 2026-11-30 の観測）", "client_version": "2.1.317", "date": "2026-11-22"}},
+      "provisional": {"value": false, "status": "decided", "decided": {"ref": "CLI は確認中にしない（対話かどうかは ATTENDED の値で決める）"}}
+    },
+    "desktop-code": {
+      "entrypoints": {"value": ["claude-desktop"], "status": "observed", "observed": {"ref": "Claude Code 2.1.330・Desktop 6.28899.6 の Code の面（Local のセッション）・2026-11-30 の実機の観測（3 セッションの UserPromptSubmit 10 件のフックの環境の CLAUDE_CODE_ENTRYPOINT と、Bash の道具の環境）", "client_version": "2.1.330", "date": "2026-11-30"}},
+      "unattended_entrypoints": {"value": [], "status": "decided", "decided": {"ref": "入口の値は entrypoints の一覧だけを通す（0.1.0 の面の絞り込み）"}, "note": "入口の値は entrypoints の値だけを通すので、人のいない動かし方（予定のタスク・遠隔の操作）の入口の値は観測しなくても止まる（この欄に入れても通らない）"},
+      "provisional": {"value": true, "status": "decided", "decided": {"ref": "Desktop の Code の面は、ATTENDED が無い・空・想定外の実行を確認中にする"}}
+    }
+  },
+  "unsupported": {
+    "remote_env": {"value": "CLAUDE_CODE_REMOTE", "status": "decided", "decided": {"ref": "CLAUDE_CODE_REMOTE が true なら B01 が SURFACE_UNSUPPORTED で止める（0.1.0 の面の絞り込み）"}, "note": "Claude Code の文書に載る環境変数。B01 は値が remote_value なら SURFACE_UNSUPPORTED で止める。止める向きにだけ使い、通すかは入口の値の一覧が決めるので、観測を公開の前提にしない"},
+    "remote_value": {"value": "true", "status": "decided", "decided": {"ref": "CLAUDE_CODE_REMOTE が true なら B01 が SURFACE_UNSUPPORTED で止める（0.1.0 の面の絞り込み）"}, "note": "remote_env と同じ（止める向きにだけ使う）"}
+  }
+}

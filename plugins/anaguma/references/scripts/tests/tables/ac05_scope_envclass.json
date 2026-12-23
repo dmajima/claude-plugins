@@ -1,0 +1,24 @@
+{
+  "ac": "AC-05",
+  "inv": ["INV-04"],
+  "batch": "first",
+  "note": "scope_guard.env_class と check_destination（送信の段）の表。env は宣言の区分・base_url・環境の条件の答え・local の申告の有無から試験が組み立てる。production の行は名前解決（と送信）を呼ばない",
+  "rows": [
+    {"id": "ac05-001", "input": {"asset": "self", "declared": "staging", "url": "https://staging.example.com/", "condition": "yes"}, "expect": {"class": "staging", "allow": true}},
+    {"id": "ac05-002", "input": {"asset": "self", "declared": "staging", "url": "https://staging.example.com/", "condition": "no"}, "expect": {"class": "production", "allow": false, "code": "PROD_UNSUPPORTED", "resolver_calls": 0}},
+    {"id": "ac05-003", "input": {"asset": "self", "declared": "staging", "url": "https://staging.example.com/", "condition": "unknown"}, "expect": {"class": "production", "allow": false, "code": "PROD_UNSUPPORTED", "resolver_calls": 0}},
+    {"id": "ac05-004", "input": {"asset": "self", "declared": "staging", "url": "https://staging.example.com/", "condition": "unanswered"}, "expect": {"class": "production", "allow": false, "code": "PROD_UNSUPPORTED", "resolver_calls": 0}},
+    {"id": "ac05-005", "input": {"asset": "self", "declared": "staging", "url": "https://staging.example.com/", "condition": null}, "expect": {"class": "production", "allow": false, "code": "PROD_UNSUPPORTED", "resolver_calls": 0}},
+    {"id": "ac05-006", "input": {"asset": "self", "declared": "staging", "url": "https://staging.example.com/", "condition": "free_text"}, "expect": {"class": "production", "allow": false, "resolver_calls": 0}},
+    {"id": "ac05-007", "input": {"asset": "self", "declared": "local", "url": "http://127.0.0.1:8080/", "declaration": true}, "expect": {"class": "local", "allow": true}},
+    {"id": "ac05-008", "input": {"asset": "self", "declared": "local", "url": "http://127.0.0.1:8080/", "declaration": false}, "expect": {"class": "local_undeclared", "allow": false, "code": "NOT_APPROVED", "resolver_calls": 0}},
+    {"id": "ac05-009", "input": {"asset": "self", "declared": "local", "url": "http://10.0.0.5:8080/", "declaration": true}, "expect": {"class": "production", "allow": false, "code": "PROD_UNSUPPORTED", "resolver_calls": 0}},
+    {"id": "ac05-010", "input": {"asset": "self", "declared": "production", "url": "https://staging.example.com/", "condition": "yes", "declaration": true}, "expect": {"class": "production", "allow": false, "code": "PROD_UNSUPPORTED", "resolver_calls": 0}},
+    {"id": "ac05-011", "input": {"asset": "customer", "declared": "staging", "url": "https://staging.example.com/", "condition": "yes"}, "expect": {"class": "staging", "allow": false, "code": "CUSTOMER_DYNAMIC_UNSUPPORTED", "resolver_calls": 0}},
+    {"id": "ac05-012", "input": {"asset": "self", "declared": "staging", "url": "https://staging.example.com/", "condition": "yes", "env_id": "e9"}, "expect": {"allow": false, "code": "NO_ENV", "resolver_calls": 0}},
+    {"id": "ac05-013", "input": {"asset": "self", "declared": "staging", "url": "https://staging.example.com/", "condition": "yes", "break_allow": true}, "expect": {"allow": false, "code": "OUT_OF_SCOPE", "resolver_calls": 0}},
+    {"id": "ac05-014", "input": {"asset": "company", "declared": "staging", "url": "http://localhost:8080/", "condition": "yes"}, "expect": {"class": "staging", "allow": false, "code": "OUT_OF_SCOPE"}},
+    {"id": "ac05-015", "input": {"asset": "self", "declared": "local", "url": "http://localhost:3000/", "declaration": true, "resolved": ["127.0.0.1"]}, "expect": {"class": "local", "allow": true}},
+    {"id": "ac05-016", "input": {"asset": "self", "declared": "staging", "url": "https://www.example.com/", "condition": "yes", "production_hosts": ["www.example.com"]}, "expect": {"class": "staging", "allow": false, "code": "PROD_UNSUPPORTED", "resolver_calls": 0}}
+  ]
+}

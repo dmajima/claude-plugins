@@ -1,0 +1,17 @@
+{"ac": "AC-03", "inv": ["INV-46"], "batch": "first", "note": "4.3 の slug。フォルダ名に ..・区切り・非 ASCII・予約名が出ず、32 文字で切る。大文字小文字だけが違う名前はハッシュで別のフォルダになる", "rows": [
+  {"id": "ac03-name-001", "input": {"text": "MyRepo"}, "expect": {"slug": "myrepo"}},
+  {"id": "ac03-name-002", "input": {"text": ".."}, "expect": {"slug": "x-"}},
+  {"id": "ac03-name-003", "input": {"text": "a/b\\c"}, "expect": {"slug": "a-b-c"}},
+  {"id": "ac03-name-004", "input": {"text": "CON"}, "expect": {"slug": "x-con"}},
+  {"id": "ac03-name-005", "input": {"text": "con.txt"}, "expect": {"slug": "x-con-txt"}},
+  {"id": "ac03-name-006", "input": {"text": "COM1"}, "expect": {"slug": "x-com1"}},
+  {"id": "ac03-name-007", "input": {"text": "lpt9.log"}, "expect": {"slug": "x-lpt9-log"}},
+  {"id": "ac03-name-008", "input": {"text": "com10"}, "expect": {"slug": "com10"}},
+  {"id": "ac03-name-009", "input": {"text": "nul"}, "expect": {"slug": "x-nul"}},
+  {"id": "ac03-name-010", "input": {"text": "日本語のリポジトリ"}, "expect": {"slug": "x-"}},
+  {"id": "ac03-name-011", "input": {"text": "--a--b--"}, "expect": {"slug": "a-b"}},
+  {"id": "ac03-name-012", "input": {"text": ""}, "expect": {"slug": "x-"}},
+  {"id": "ac03-name-013", "input": {"text": "Ｆｕｌｌｗｉｄｔｈ"}, "expect": {"slug": "x-"}},
+  {"id": "ac03-name-014", "input": {"text": "repo-2026.v1"}, "expect": {"slug": "repo-2026-v1"}},
+  {"id": "ac03-name-015", "input": {"text": "x", "repeat": 300}, "expect": {"length": 32}}
+]}

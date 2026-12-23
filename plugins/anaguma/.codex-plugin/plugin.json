@@ -1,0 +1,14 @@
+{
+  "name": "anaguma",
+  "version": "0.1.0",
+  "description": "自分・自社と書面承諾のある顧客のコード・依存・設定を防御的に診断し、報告書と修正後の再確認を出す（第三者・報奨金制度は対象外。差分レビューと動作試験はしない）",
+  "license": "MIT",
+  "author": { "name": "dmajima" },
+  "hooks": "./adapters/codex.json",
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Anaguma",
+    "shortDescription": "承諾のある自社・顧客の資産の防御的な診断（報奨金制度は対象外。0.1.0 の Codex では開始の時に止まる）",
+    "defaultPrompt": ["この版の Codex で anaguma が使えるかを、実行せずに説明してください。"]
+  }
+}

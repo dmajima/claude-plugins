@@ -27,14 +27,16 @@ const archive = execFileSync('git', ['archive', legacy, market, folder], {
   cwd: repo, env: cc.env, maxBuffer: 64 * 1024 * 1024
 })
 execFileSync('tar', ['-xf', '-'], { cwd: active, env: cc.env, input: archive })
-// Plugins added after that release have nothing to compare with. A missing or renamed one still fails.
-const released = new Set(json(join(active, market)).plugins.map(p => p.name))
+// Plugins first listed after the legacy release must be absent from its catalogue.
+// Name them here explicitly. Every other entry is still compared in full.
+const added = ['anaguma', 'investigation']
 // Check the retired external allowlist separately, preserving all other registration fields.
 function registration(source) {
   const { plugins, allowCrossMarketplaceDependenciesOn, ...catalog } = json(join(source, market))
   assert.deepEqual(allowCrossMarketplaceDependenciesOn,
     source === active ? ['anthropic-agent-skills', 'claude-plugins-official'] : undefined)
-  return { ...catalog, plugins: plugins.filter(p => released.has(p.name)).map(({ description, ...entry }) => {
+  assert.deepEqual(plugins.map(p => p.name).filter(n => added.includes(n)), source === active ? [] : added)
+  return { ...catalog, plugins: plugins.filter(p => !added.includes(p.name)).map(({ description, ...entry }) => {
     assert.ok(typeof description === 'string' && description.trim())
     if (entry.name === 'credentials-manager') {
       const keyword = source === active ? 'auto-apply' : 'explicit-confirmation'

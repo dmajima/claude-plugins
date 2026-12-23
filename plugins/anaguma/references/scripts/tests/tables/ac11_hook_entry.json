@@ -1,0 +1,16 @@
+{"ac": "AC-11", "inv": [], "batch": "first", "note": "3.1 の 3 の ENTRY の正規化（guard.normalize_entry。文字列だけで、ファイルシステムを見ない）", "rows": [
+  {"id": "ac11-ent-001", "input": {"text": "C:/plug/references/scripts/entry/bb.sh"}, "expect": {"norm": "C:/plug/references/scripts/entry/bb.sh"}},
+  {"id": "ac11-ent-002", "input": {"text": "C:\\plug\\references\\scripts\\entry\\bb.sh"}, "expect": {"norm": "C:/plug/references/scripts/entry/bb.sh"}},
+  {"id": "ac11-ent-003", "input": {"text": "c:/plug/x"}, "expect": {"norm": "C:/plug/x"}},
+  {"id": "ac11-ent-004", "input": {"text": "/c/plug/x"}, "expect": {"norm": "C:/plug/x"}},
+  {"id": "ac11-ent-005", "input": {"text": "/D/plug/x"}, "expect": {"norm": "D:/plug/x"}},
+  {"id": "ac11-ent-006", "input": {"text": "/c"}, "expect": {"norm": "/c"}},
+  {"id": "ac11-ent-007", "input": {"text": "/cd/plug"}, "expect": {"norm": "/cd/plug"}},
+  {"id": "ac11-ent-008", "input": {"text": "C://plug///x//"}, "expect": {"norm": "C:/plug/x/"}},
+  {"id": "ac11-ent-009", "input": {"text": "//srv//share/x"}, "expect": {"norm": "/srv/share/x"}},
+  {"id": "ac11-ent-010", "input": {"text": "/c//plug"}, "expect": {"norm": "C:/plug"}},
+  {"id": "ac11-ent-011", "input": {"text": "/srv/plug/x"}, "expect": {"norm": "/srv/plug/x"}},
+  {"id": "ac11-ent-012", "input": {"text": "/cygdrive/c/plug"}, "expect": {"norm": "/cygdrive/c/plug"}},
+  {"id": "ac11-ent-013", "input": {"text": "C:\\plug/x\\y"}, "expect": {"norm": "C:/plug/x/y"}},
+  {"id": "ac11-ent-014", "input": {"text": "plug/x"}, "expect": {"norm": "plug/x"}}
+]}

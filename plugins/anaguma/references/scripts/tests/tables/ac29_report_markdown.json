@@ -1,0 +1,21 @@
+{"ac": "AC-29", "inv": ["INV-11"], "batch": "first", "note": "報告書への埋め込み（report/mask.py の inline・cell・code_block）。HTML にしたときに対象由来の文字列がタグ・リンク・表の区切り・強調として働かないこと（AC-29）、隠し文字が見える印になること、表の 1 セルが 40 字以内（F-7・UX-7）。input は文字列か、部品の並び [[\"text\", 文字列] か [\"cp\", 符号位置]]（隠し文字はファイルに書かず、実行時に組み立てる）。func は inline・inline_start（行頭に置く文）・cell・code_block", "rows": [
+  {"id": "ac29m-001", "func": "inline", "input": "<script>alert(1)</script>", "expect": {"equals": "\\<script\\>alert(1)\\</script\\>"}},
+  {"id": "ac29m-002", "func": "inline", "input": "[x](javascript:alert(1)) ![i](http://h.example/a.png)", "expect": {"equals": "\\[x\\](javascript:alert(1)) !\\[i\\](http://h.example/a.png)"}},
+  {"id": "ac29m-003", "func": "inline", "input": "a|b`c*d_e~f&g\\h", "expect": {"equals": "a\\|b\\`c\\*d\\_e\\~f\\&g\\\\h"}},
+  {"id": "ac29m-004", "func": "inline_start", "input": "# 見出しに見える", "expect": {"equals": "\\# 見出しに見える"}},
+  {"id": "ac29m-005", "func": "inline_start", "input": "1. 番号の箇条に見える", "expect": {"equals": "1\\. 番号の箇条に見える"}},
+  {"id": "ac29m-006", "func": "inline_start", "input": "- 箇条に見える", "expect": {"equals": "\\- 箇条に見える"}},
+  {"id": "ac29m-007", "func": "inline", "input": "1. 行の途中では逃がさない 0.1.0", "expect": {"equals": "1. 行の途中では逃がさない 0.1.0"}},
+  {"id": "ac29m-008", "func": "inline", "input": "複数\r\n行\tの   文\n", "expect": {"equals": "複数 行 の 文"}},
+  {"id": "ac29m-009", "func": "inline", "input": [["text", "abc"], ["cp", 8238], ["text", "def"], ["cp", 8203], ["text", "g"]], "expect": {"equals": "abc［U+202E］def［U+200B］g"}},
+  {"id": "ac29m-010", "func": "inline", "input": [["text", "a"], ["cp", 7], ["text", "b"], ["cp", 917505]], "expect": {"equals": "a［U+0007］b［U+E0001］"}},
+  {"id": "ac29m-011", "func": "cell", "input": "あいうえおかきくけこさしすせそたちつてとなにぬねのはひふへほまみむめもやゆよらりるれろ", "expect": {"max_len": 40, "ends_with": "…", "starts_with": "あいうえお"}},
+  {"id": "ac29m-012", "func": "cell", "input": "a_b_c_d_e_f_g_h_i_j_k_l_m_n_o_p_q_r_s_t_u_v_w_x_y_z", "expect": {"max_len": 40, "ends_with": "…", "starts_with": "a\\_b\\_c"}},
+  {"id": "ac29m-013", "func": "cell", "input": "短い表示", "expect": {"equals": "短い表示"}},
+  {"id": "ac29m-014", "func": "cell", "input": "表の|区切り", "expect": {"equals": "表の\\|区切り"}},
+  {"id": "ac29m-015", "func": "code_block", "input": "<img src=x onerror=alert(1)>\n<script>alert(1)</script>", "lang": "html", "expect": {"fence": "```", "info": "text", "contains": "<img src=x onerror=alert(1)>\n<script>alert(1)</script>\n"}},
+  {"id": "ac29m-016", "func": "code_block", "input": "before\n```\nafter", "lang": "python", "expect": {"fence": "````", "info": "python", "contains": "before\n```\nafter\n"}},
+  {"id": "ac29m-017", "func": "code_block", "input": "`````five", "lang": "diff", "expect": {"fence": "``````", "info": "diff", "contains": "`````five\n"}},
+  {"id": "ac29m-018", "func": "code_block", "input": [["text", "x = 1"], ["cp", 8238], ["text", "\r\ny = 2"]], "lang": "text", "expect": {"fence": "```", "info": "text", "contains": "x = 1［U+202E］\ny = 2\n"}},
+  {"id": "ac29m-019", "func": "inline", "input": [["text", "a"], ["cp", 173], ["text", "b"], ["cp", 8298], ["text", "c"], ["cp", 65529], ["text", "d"], ["cp", 917569]], "expect": {"equals": "a［U+00AD］b［U+206A］c［U+FFF9］d［U+E0041］"}}
+]}

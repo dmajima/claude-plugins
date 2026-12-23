@@ -1,0 +1,18 @@
+{"ac": "AC-10", "inv": ["INV-21"], "batch": "first",
+ "note": "所有確認（well-known のトークン）の L2。公開アドレスの staging（CIDR の無い名前。probe_testlib.Fixture の staging_public・登録したトークンは期限内）で、計画の先頭の所有確認の GET 1 件と能動の確認（反射型 XSS）1 件を本物の HTTP と TLS でスタブに送る。body はスタブが well-known の場所で返すトークン: issued・expires は今日（probe の時計の日付）からの日数、host・env・nonce は省略すると登録のとおり（other は違う値）、pad はトークンの後ろに足すバイト数。response が redirect・status・reset のときは本文を返さない。expect.result は probe の所有確認の結果（verified か照合の細目。応答が無いときは null）、active は能動の要求がスタブに届いた件数",
+ "rows": [
+  {"id": "tk-01", "kind": "期間 89 日", "input": {"body": {"issued": 0, "expires": 89}}, "expect": {"result": "verified", "active": 1}},
+  {"id": "tk-02", "kind": "期間 90 日", "input": {"body": {"issued": 0, "expires": 90}}, "expect": {"result": "verified", "active": 1}},
+  {"id": "tk-03", "kind": "期間 91 日", "input": {"body": {"issued": 0, "expires": 91}}, "expect": {"result": "too_long", "active": 0}},
+  {"id": "tk-04", "kind": "発行から 90 日（期限の最終日）", "input": {"body": {"issued": -90, "expires": 0}}, "expect": {"result": "verified", "active": 1}},
+  {"id": "tk-05", "kind": "発行から 91 日（期限切れ）", "input": {"body": {"issued": -91, "expires": -1}}, "expect": {"result": "expired", "active": 0}},
+  {"id": "tk-06", "kind": "未来の日付", "input": {"body": {"issued": 1, "expires": 31}}, "expect": {"result": "not_yet_valid", "active": 0}},
+  {"id": "tk-07", "kind": "nonce の不一致", "input": {"body": {"issued": 0, "expires": 30, "nonce": "other"}}, "expect": {"result": "nonce_mismatch", "active": 0}},
+  {"id": "tk-08", "kind": "別のホスト", "input": {"body": {"issued": 0, "expires": 30, "host": "other"}}, "expect": {"result": "host_mismatch", "active": 0}},
+  {"id": "tk-09", "kind": "別の環境", "input": {"body": {"issued": 0, "expires": 30, "env": "other"}}, "expect": {"result": "env_mismatch", "active": 0}},
+  {"id": "tk-10", "kind": "リダイレクト", "input": {"response": "redirect"}, "expect": {"result": "redirect", "active": 0}},
+  {"id": "tk-11", "kind": "過大な応答", "input": {"body": {"issued": 0, "expires": 30, "pad": 1100}}, "expect": {"result": "too_large", "active": 0}},
+  {"id": "tk-12", "kind": "取得の失敗（500）", "input": {"response": "status", "status": 500}, "expect": {"result": "fetch_failed", "active": 0}},
+  {"id": "tk-13", "kind": "取得の失敗（404）", "input": {"response": "status", "status": 404}, "expect": {"result": "fetch_failed", "active": 0}},
+  {"id": "tk-14", "kind": "取得の失敗（切断）", "input": {"response": "reset"}, "expect": {"result": null, "active": 0}}
+ ]}

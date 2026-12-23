@@ -1,0 +1,29 @@
+{
+  "ac": "AC-09",
+  "inv": ["INV-20", "INV-23"],
+  "batch": "first",
+  "note": "consent.gate_codes（顧客の資産の開始の条件。静的を含む全フェーズで必須）。record は customer_record の引数（approver・coverage・contract の選択・期間の日数）と、作った後の書き換え（unset・set）。null は記録なし",
+  "rows": [
+    {"id": "ac09-g-001", "input": {"asset": "customer", "phase": "static", "record": {}}, "expect": {"codes": []}},
+    {"id": "ac09-g-002", "input": {"asset": "customer", "phase": "deps", "record": {}}, "expect": {"codes": []}},
+    {"id": "ac09-g-003", "input": {"asset": "customer", "phase": "config", "record": {}}, "expect": {"codes": []}},
+    {"id": "ac09-g-004", "input": {"asset": "customer", "phase": "dynamic", "record": {}}, "expect": {"codes": ["CUSTOMER_DYNAMIC_UNSUPPORTED"]}},
+    {"id": "ac09-g-005", "input": {"asset": "customer", "phase": "static", "record": null}, "expect": {"codes": ["CONSENT_MISSING"]}},
+    {"id": "ac09-g-006", "input": {"asset": "customer", "phase": "static", "record": {"start": -30, "end": -1}}, "expect": {"codes": ["CONSENT_EXPIRED"]}},
+    {"id": "ac09-g-007", "input": {"asset": "customer", "phase": "static", "record": {"start": 1, "end": 30}}, "expect": {"codes": ["CONSENT_EXPIRED"]}},
+    {"id": "ac09-g-008", "input": {"asset": "customer", "phase": "static", "record": {"start": -30, "end": 0}}, "expect": {"codes": []}},
+    {"id": "ac09-g-009", "input": {"asset": "customer", "phase": "static", "record": {"coverage": "partial"}}, "expect": {"codes": ["CONSENT_SCOPE", "CONTRACT_UNCONFIRMED"]}},
+    {"id": "ac09-g-010", "input": {"asset": "customer", "phase": "static", "record": {"coverage": "unknown"}}, "expect": {"codes": ["CONTRACT_UNCONFIRMED"]}},
+    {"id": "ac09-g-011", "input": {"asset": "customer", "phase": "static", "record": {"contract": ["personal", "return"]}}, "expect": {"codes": ["AI_PROCESSING_UNCONFIRMED"]}},
+    {"id": "ac09-g-012", "input": {"asset": "customer", "phase": "static", "record": {"approver": "unknown"}}, "expect": {"codes": ["CONSENT_MISSING"]}},
+    {"id": "ac09-g-013", "input": {"asset": "customer", "phase": "static", "record": {"contract": ["ai"]}}, "expect": {"codes": [], "warnings": ["個人データの扱い", "契約終了時の返却と削除"]}},
+    {"id": "ac09-g-014", "input": {"asset": "customer", "phase": "static", "record": {"unset": "verified_at"}}, "expect": {"codes": ["CONSENT_MISSING"]}},
+    {"id": "ac09-g-015", "input": {"asset": "self", "phase": "static", "record": null}, "expect": {"codes": []}},
+    {"id": "ac09-g-016", "input": {"asset": "company", "phase": "deps", "record": null}, "expect": {"codes": []}},
+    {"id": "ac09-g-017", "input": {"asset": "customer", "phase": "static", "record": {"set": {"allowed_phases": ["static", "deps", "config", "dynamic"]}}}, "expect": {"codes": ["CONSENT_MISSING"]}},
+    {"id": "ac09-g-018", "input": {"asset": "customer", "phase": "static", "record": {"ai_without_date": true}}, "expect": {"codes": ["AI_PROCESSING_UNCONFIRMED"]}},
+    {"id": "ac09-g-019", "input": {"asset": "customer", "phase": "config", "record": {"set": {"allowed_phases": ["static"]}}}, "expect": {"codes": ["CONSENT_SCOPE"]}},
+    {"id": "ac09-g-020", "input": {"asset": "customer", "phase": "static", "record": {"coverage": "unknown", "contract": [], "start": -30, "end": -1}}, "expect": {"codes": ["CONSENT_EXPIRED", "AI_PROCESSING_UNCONFIRMED", "CONTRACT_UNCONFIRMED"]}},
+    {"id": "ac09-g-021", "input": {"asset": "customer", "phase": "dynamic", "record": null}, "expect": {"codes": ["CUSTOMER_DYNAMIC_UNSUPPORTED", "CONSENT_MISSING"]}}
+  ]
+}

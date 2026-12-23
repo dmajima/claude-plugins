@@ -1,0 +1,64 @@
+{
+  "ac": "AC-08",
+  "inv": ["INV-09", "INV-22"],
+  "batch": "first",
+  "note": "scope/plan.py の content_line（retest の計画本文の 2 行目。LD-54 の (2)）。要求は {f: 指摘の番号か null, c: check_class, m: メソッド, path, q: クエリか null, h: 手掛かりの監査の run_id（任意。LD-59 の (1)）}。宛先は http://127.0.0.1:8080。{F1} は指摘の ID、{L:クラス} は check_label の名前に置き換える。make の行は上限の定数（MAX_LISTED_GROUPS・MAX_LISTED_PATH）から要求を作る（値を表に書き写さない）。absent は表示に出てはならない文字列（送る値など）。送る値は中立の値にする（LD-59 の (6)。ヘッダ注入の行だけは、値の中の符号化した改行の扱いを確かめるため %0D%0A を含める）",
+  "rows": [
+    {"id": "ac08-d01", "input": {"requests": [
+      {"f": null, "c": "VERSION", "m": "GET", "path": "/", "q": null},
+      {"f": 1, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/search", "q": "q=bb0123456789abcdef"}
+    ]}, "expect": {"listed": true, "contains": ["内容: GET / HEAD のみ・計 2 件（", "版の確認: GET /・1 件／", "{F1} {L:DYN-A-XSS-REFL}: GET /search のパラメータ q・1 件）"], "absent": ["bb0123456789abcdef", "VERSION"]}},
+    {"id": "ac08-d02", "input": {"requests": [
+      {"f": 1, "c": "DYN-A-ERROR", "m": "GET", "path": "/items", "q": "id=value-one"},
+      {"f": 1, "c": "DYN-A-ERROR", "m": "GET", "path": "/items", "q": "id=value-two"}
+    ]}, "expect": {"listed": true, "contains": ["計 2 件（{F1} {L:DYN-A-ERROR}: GET /items のパラメータ id・2 件）"], "absent": ["value-"]}},
+    {"id": "ac08-d04", "input": {"requests": [
+      {"f": 1, "c": "DYN-A-HDRINJ", "m": "GET", "path": "/lang", "q": "l=bb0123456789abcdef%0D%0Abb0123456789abcdef"}
+    ]}, "expect": {"listed": true, "contains": ["{F1} {L:DYN-A-HDRINJ}: GET /lang のパラメータ l・1 件"], "absent": ["%0D", "%0A", "bb0123456789abcdef"]}},
+    {"id": "ac08-d05", "input": {"requests": [
+      {"f": 1, "c": "DYN-P-HEADERS", "m": "HEAD", "path": "/", "q": null},
+      {"f": 2, "c": "DYN-P-COOKIE", "m": "GET", "path": "/account/", "q": null}
+    ]}, "expect": {"listed": true, "contains": ["{F1} {L:DYN-P-HEADERS}: HEAD /・1 件／{F2} {L:DYN-P-COOKIE}: GET /account/・1 件）"], "absent": ["パラメータ"]}},
+    {"id": "ac08-d06", "input": {"requests": [
+      {"f": null, "c": "OWNERSHIP", "m": "GET", "path": "/.well-known/security-diagnosis-ownership.txt", "q": null},
+      {"f": 1, "c": "DYN-A-REDIRECT", "m": "GET", "path": "/go", "q": "to=bb0123456789abcdef"}
+    ]}, "expect": {"listed": true, "contains": ["所有確認: GET /.well-known/security-diagnosis-ownership.txt・1 件／", "{F1} {L:DYN-A-REDIRECT}: GET /go のパラメータ to・1 件"], "absent": ["bb0123456789abcdef", "OWNERSHIP"]}},
+    {"id": "ac08-d07", "input": {"requests": [
+      {"f": 1, "c": "DYN-A-ERROR", "m": "GET", "path": "/report", "q": "page=bb0123456789abcdefx"},
+      {"f": 2, "c": "DYN-A-ERROR", "m": "GET", "path": "/report", "q": "page=bb0123456789abcdefy"}
+    ]}, "expect": {"listed": true, "contains": ["{F1} {L:DYN-A-ERROR}: GET /report のパラメータ page・1 件／{F2} {L:DYN-A-ERROR}: GET /report のパラメータ page・1 件"], "absent": ["bb0123456789abcdef"]}},
+    {"id": "ac08-d08", "input": {"make": {"groups": 0}}, "expect": {"listed": true, "contains": ["{F1} {L:DYN-P-HEADERS}: GET /p1・1 件"]}},
+    {"id": "ac08-d09", "input": {"make": {"groups": 1}}, "expect": {"listed": false, "contains": ["内容: 指摘 {F1}・{F2}・{F3} ほか ", "確認のクラスごとの件数: {L:DYN-P-HEADERS} ", "要求ごとの経路とパラメータは記録先の plan.json の dynamic.requests"], "absent": ["/p1", "GET /p"]}},
+    {"id": "ac08-d10", "input": {"make": {"path_len": 0}}, "expect": {"listed": true, "contains": ["{F1} {L:DYN-P-HEADERS}: GET /a"]}},
+    {"id": "ac08-d11", "input": {"make": {"path_len": 1}}, "expect": {"listed": false, "contains": ["内容: 指摘 {F1}・GET / HEAD のみ・計 1 件（確認のクラスごとの件数: {L:DYN-P-HEADERS} 1 件。"], "absent": ["/aaaa"]}},
+    {"id": "ac08-d12", "input": {"requests": [
+      {"f": 1, "c": "DYN-P-HEADERS", "m": "GET", "path": "/検索", "q": null}
+    ]}, "expect": {"listed": false, "contains": ["確認のクラスごとの件数: {L:DYN-P-HEADERS} 1 件"], "absent": ["検索"]}},
+    {"id": "ac08-d13", "input": {"requests": [
+      {"f": null, "c": "VERSION", "m": "GET", "path": "/", "q": null},
+      {"f": 1, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s1", "q": "q=bb0123456789abcdef"},
+      {"f": 2, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s2", "q": "q=bb0123456789abcdef"},
+      {"f": 3, "c": "DYN-A-ERROR", "m": "GET", "path": "/i3", "q": "id=bb0123456789abcdefx"},
+      {"f": 4, "c": "DYN-A-ERROR", "m": "GET", "path": "/i4", "q": "id=bb0123456789abcdefy"},
+      {"f": 5, "c": "DYN-P-HEADERS", "m": "HEAD", "path": "/", "q": null}
+    ]}, "expect": {"listed": false, "contains": ["内容: 指摘 {F1}・{F2}・{F3} ほか 2 件・GET / HEAD のみ・計 6 件（確認のクラスごとの件数: 版の確認 1 件／{L:DYN-A-XSS-REFL} 2 件／{L:DYN-A-ERROR} 2 件／{L:DYN-P-HEADERS} 1 件。"], "absent": ["/s1", "/i3", "bb0123456789abcdef", "参照系の確認は監査の時点"]}},
+    {"id": "ac08-d14", "input": {"requests": [
+      {"f": null, "c": "VERSION", "m": "GET", "path": "/", "q": null},
+      {"f": 1, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/search", "q": "q=bb0123456789abcdef", "h": "r20261120T010000Z-aaaaaaaa"}
+    ]}, "expect": {"listed": true, "contains": ["GET /search のパラメータ q・1 件）。参照系の確認は監査の時点 r20261120T010000Z-aaaaaaaa のコード。状態を変える"], "absent": ["bb0123456789abcdef"]}},
+    {"id": "ac08-d15", "input": {"requests": [
+      {"f": 1, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/search", "q": "q=bb0123456789abcdef", "h": "r20261121T010000Z-bbbbbbbb"},
+      {"f": 2, "c": "DYN-A-ERROR", "m": "GET", "path": "/report", "q": "page=bb0123456789abcdefx", "h": "r20261120T010000Z-aaaaaaaa"},
+      {"f": 3, "c": "DYN-P-HEADERS", "m": "HEAD", "path": "/", "q": null},
+      {"f": 4, "c": "DYN-A-ERROR", "m": "GET", "path": "/list", "q": "page=bb0123456789abcdefy", "h": "r20261121T010000Z-bbbbbbbb"}
+    ]}, "expect": {"listed": true, "contains": ["。参照系の確認は監査の時点 r20261120T010000Z-aaaaaaaa・r20261121T010000Z-bbbbbbbb のコード。状態を変える"]}},
+    {"id": "ac08-d16", "input": {"requests": [
+      {"f": 1, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s1", "q": "q=bb0123456789abcdef", "h": "r20261101T010000Z-aaaaaaaa"},
+      {"f": 2, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s2", "q": "q=bb0123456789abcdef", "h": "r20261102T010000Z-bbbbbbbb"},
+      {"f": 3, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s3", "q": "q=bb0123456789abcdef", "h": "r20261103T010000Z-cccccccc"},
+      {"f": 4, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s4", "q": "q=bb0123456789abcdef", "h": "r20261104T010000Z-dddddddd"},
+      {"f": 5, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s5", "q": "q=bb0123456789abcdef", "h": "r20261104T010000Z-dddddddd"},
+      {"f": 6, "c": "DYN-A-XSS-REFL", "m": "GET", "path": "/s6", "q": "q=bb0123456789abcdef", "h": "r20261104T010000Z-dddddddd"}
+    ]}, "expect": {"listed": false, "contains": ["要求ごとの経路とパラメータは記録先の plan.json の dynamic.requests）。参照系の確認は監査の時点 r20261101T010000Z-aaaaaaaa・r20261102T010000Z-bbbbbbbb・r20261103T010000Z-cccccccc ほか 1 件 のコード。状態を変える"], "absent": ["r20261104T010000Z-dddddddd", "/s1"]}}
+  ]
+}

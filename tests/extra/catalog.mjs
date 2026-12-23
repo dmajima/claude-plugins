@@ -26,7 +26,7 @@ for (const { name, source } of catalog.plugins) {
 const { skills, hooks } = await inventory(cwd, env)
 assert.deepEqual(skills.errors, [])
 assert.deepEqual(hooks.errors, [])
-assert.equal(expected.size, 14)
+assert.equal(expected.size, 15)
 for (const [id, names] of expected) {
   assert.deepEqual(skills.skills.filter(s => s.pluginId === id && s.enabled).map(s => s.name).sort(), names)
   const name = id.split('@')[0]
@@ -47,7 +47,7 @@ for (const [id, marker] of [
   console.log('PASS expanded', id)
 }
 for (const path of [cwd, home]) assert.ok(!existsSync(join(path, '.claude')))
-console.log('PASS 14 native plugins,', [...expected.values()].flat().length, 'skills,', hooks.hooks.filter(h => expected.has(h.pluginId)).length, 'native hooks')
+console.log('PASS 15 native plugins,', [...expected.values()].flat().length, 'skills,', hooks.hooks.filter(h => expected.has(h.pluginId)).length, 'native hooks')
 
 // The full Claude catalogue must also work without removing commands or hooks.
 const claude = profile(sandbox('native-catalog-'), 'claude', 'all')
@@ -57,7 +57,7 @@ const ids = market.plugins.map(({ name }) => name + '@' + market.name)
 for (const id of ids) claude.run('plugin', 'install', id)
 const entries = JSON.parse(claude.run('plugin', 'list', '--json')).filter(p => !p.id.endsWith('@builtin'))
 assert.deepEqual(entries.map(p => p.id).sort(), ids.sort())
-assert.equal(entries.length, 14)
+assert.equal(entries.length, 15)
 for (const entry of entries) {
   const name = entry.id.split('@')[0]
   assert.ok(entry.enabled)
@@ -66,4 +66,4 @@ for (const entry of entries) {
   const manifest = '.claude-plugin/plugin.json'
   assert.deepEqual(read(join(entry.installPath, manifest)), read(join('plugins', name, manifest)))
 }
-console.log('PASS 14 original Claude plugins installed together', claude.run('--version'))
+console.log('PASS 15 original Claude plugins installed together', claude.run('--version'))

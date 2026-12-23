@@ -6,6 +6,31 @@
   "description": "dmajima 個人用 Claude Code プラグインマーケットプレイス",
   "plugins": [
     {
+      "name": "anaguma",
+      "source": "./plugins/anaguma",
+      "description": "自分・自社と書面承諾のある顧客のコード・依存・設定を防御的に診断し、報告書と修正後の再確認を出す（第三者・報奨金制度は対象外。差分レビューと動作試験はしない）",
+      "category": "security",
+      "author": {
+        "name": "dmajima"
+      },
+      "keywords": [
+        "security",
+        "security-audit",
+        "vulnerability",
+        "static-analysis",
+        "dependency-audit",
+        "cve",
+        "osv",
+        "cwe",
+        "owasp",
+        "configuration-audit",
+        "ipa",
+        "retest",
+        "defensive",
+        "japanese"
+      ]
+    },
+    {
       "name": "coding",
       "source": "./plugins/coding",
       "description": "対象リポジトリの言語・フレームワークを自動検出し、プロジェクト規約準拠の実装・設計を統括する多言語対応プラグイン。",

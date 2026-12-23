@@ -1,0 +1,12 @@
+{
+  "schema": "bb.snapshots/1",
+  "format_version": "1",
+  "created": "2026-11-23",
+  "kind": "synthetic",
+  "note": [
+    "LD-65 の (1): L2 の照会と点検のスナップショットは、実際の応答の形に合わせた合成のもの（tests/intel_support.py・refresh_support.py と同じ作り方）。実物の応答は含まない",
+    "版は「形式の版（format_version）と作成日（created）」。形を変えたら format_version を上げ、作り直したら created を改める",
+    "パッケージ名（bb-fixture-*）・ID（GHSA-2f3g-4h5j-6m7p など）・CVE（CVE-2026-9000x）は合成で、実在の脆弱性を指さない",
+    "読み手は tests/stubs/snapshot_fetch.py（Deps.http_fetch の形）。外部に通信しない"
+  ]
+}

@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import { repo } from '../wave0/sandbox.mjs'
 
 const all = {
-  'coding': 'coding-csharp coding-css coding-html coding-javascript coding-php coding-python coding-sql coding-typescript orchestrator-coding orchestrator-design project-conventions',
+  'anaguma': 'audit-config audit-deps audit-report audit-retest audit-scope audit-static maintain-references orchestrator-audit',
+  'coding':'coding-csharp coding-css coding-html coding-javascript coding-php coding-python coding-sql coding-typescript orchestrator-coding orchestrator-design project-conventions',
   'connector': 'ailead azure backlog github google-workspace local-preflight projectboard render-check slack',
   'convert-doc': 'doc-add-design-html doc-add-design-pptx doc-convert-from-pptx doc-convert-html doc-convert-pdf doc-convert-pptx',
   'credentials-manager': 'credentials-manager credentials-reader local-vault',

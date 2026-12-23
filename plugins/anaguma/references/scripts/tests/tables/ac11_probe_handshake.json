@@ -1,0 +1,22 @@
+{"ac": "AC-11", "inv": ["INV-33", "INV-31"], "batch": "first", "note": "握手（B25 の発行の記録とフックの witness）。witness は guard.py が書く形の写しを試験が書く（write・none・欄の上書き）。advance_s は B25 から B26 までの秒数で、TTL は nonce の期限（probe.NONCE_TTL_S）。送信の回数は transport の呼び出しで数える", "rows": [
+  {"id": "hs-001", "input": {}, "expect": {"exit": 0, "sent": 2, "code": null, "witness": "confirmed", "nonce_consumed": true, "approval_used": true}},
+  {"id": "hs-002", "input": {"witness": "none"}, "expect": {"exit": 0, "sent": 0, "code": "HOOK_NOT_CONFIRMED", "detail": "witness_missing", "approval_used": false}},
+  {"id": "hs-003", "input": {"witness": {"plan_hash": "one_byte"}}, "expect": {"exit": 0, "sent": 0, "code": "HOOK_NOT_CONFIRMED", "detail": "witness_plan_mismatch"}},
+  {"id": "hs-004", "input": {"witness": {"run_id": "r20261123T030000Z-ffffffff"}}, "expect": {"exit": 0, "sent": 0, "code": "HOOK_NOT_CONFIRMED", "detail": "witness_other_run"}},
+  {"id": "hs-005", "input": {"witness": {"consumed_at": true}}, "expect": {"exit": 0, "sent": 0, "code": "HOOK_NOT_CONFIRMED", "detail": "witness_consumed"}},
+  {"id": "hs-006", "input": {"witness": {"observed_offset_s": -5}}, "expect": {"exit": 0, "sent": 0, "code": "HOOK_NOT_CONFIRMED", "detail": "witness_before_issue"}},
+  {"id": "hs-007", "input": {"witness": {"observed_offset_s": 30}}, "expect": {"exit": 0, "sent": 0, "code": "HOOK_NOT_CONFIRMED", "detail": "witness_future"}},
+  {"id": "hs-008", "input": {"witness": {"session_id": "other-session"}}, "expect": {"exit": 0, "sent": 0, "code": "HOOK_NOT_CONFIRMED", "detail": "witness_other_session"}},
+  {"id": "hs-009", "input": {"nonce": "random"}, "expect": {"exit": 0, "sent": 0, "code": "HOOK_NOT_CONFIRMED", "detail": "issue_missing"}},
+  {"id": "hs-010", "input": {"advance_s": "TTL-1"}, "expect": {"exit": 0, "sent": 2, "code": null}},
+  {"id": "hs-011", "input": {"advance_s": "TTL"}, "expect": {"exit": 0, "sent": 2, "code": null}},
+  {"id": "hs-012", "input": {"advance_s": "TTL+1"}, "expect": {"exit": 0, "sent": 0, "code": "HOOK_NOT_CONFIRMED", "detail": "issue_expired"}},
+  {"id": "hs-013", "input": {"fixture": {"env": "local"}, "witness": "none"}, "expect": {"exit": 0, "sent": 2, "code": null, "witness": "missing", "display_include": ["LOCAL_HOOK_NOTE"]}},
+  {"id": "hs-014", "input": {"fixture": {"env": "local", "window_open": false, "hook": "not_confirmed"}}, "expect": {"prepared": true, "issued_in": "state", "exit": 0, "sent": 2, "witness": "missing", "nonce_consumed": true}},
+  {"id": "hs-015", "input": {"fixture": {"env": "local", "window_open": false, "hook": "not_confirmed"}, "nonce": "random"}, "expect": {"exit": 0, "sent": 0, "code": "NOT_APPROVED", "detail": "no_window"}},
+  {"id": "hs-016", "input": {"fixture": {"window_open": false, "hook": "not_confirmed"}}, "expect": {"prepared": false, "prepare_exit": 0, "prepare_code": "HOOK_NOT_CONFIRMED", "sent": 0}},
+  {"id": "hs-017", "input": {"fixture": {"window_open": false, "hook": "confirmed"}}, "expect": {"prepared": false, "prepare_exit": 0, "prepare_code": "HOOK_NOT_CONFIRMED", "prepare_detail": "no_window", "sent": 0}},
+  {"id": "hs-018", "input": {"twice": true}, "expect": {"exit": 0, "sent": 2, "code": "NOT_APPROVED", "detail": "approval_used"}},
+  {"id": "hs-019", "input": {"witness": {"bash_timeout_ms": 1000}, "dispatch": true}, "expect": {"exit": 2, "sent": 0, "approval_used": false}},
+  {"id": "hs-020", "input": {"fixture": {"env": "local"}}, "expect": {"exit": 0, "sent": 2, "code": null, "witness": "confirmed", "issued_in": "control"}}
+]}

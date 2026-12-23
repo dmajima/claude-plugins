@@ -1,0 +1,39 @@
+{
+  "ac": "AC-08",
+  "inv": ["INV-09", "INV-19", "INV-22"],
+  "batch": "first",
+  "note": "scope_guard.check_approval（承認が今の計画ダイジェストを指し、使い捨てで、計画の作成より後の 600 秒以内のものか）。基準: 計画の作成 = 試験の時刻、承認の作成 = +10 秒、照合の時刻 = +30 秒。各行はそこからの変更だけを書く",
+  "rows": [
+    {"id": "ac08-001", "input": {}, "expect": {"ok": true}},
+    {"id": "ac08-002", "input": {"approval_plan_hash": "one_byte"}, "expect": {"ok": false, "detail": "plan_mismatch"}},
+    {"id": "ac08-003", "input": {"tamper_plan": {"areas": ["static"]}}, "expect": {"ok": false, "detail": "plan_tampered"}},
+    {"id": "ac08-004", "input": {"plan_set": {"target_key": "0000000000000000000000000000000000000000000000000000000000000000"}}, "expect": {"ok": false, "detail": "other_target"}},
+    {"id": "ac08-005", "input": {"approval_set": {"run_id": "r20261123T030000Z-99999999"}}, "expect": {"ok": false, "detail": "other_run"}},
+    {"id": "ac08-006", "input": {"approval_set": {"used_at": "2026-11-23T03:00:20.000Z"}}, "expect": {"ok": false, "detail": "used"}},
+    {"id": "ac08-007", "input": {"now_offset_s": 611}, "expect": {"ok": false, "detail": "expired"}},
+    {"id": "ac08-008", "input": {"now_offset_s": 610}, "expect": {"ok": true}},
+    {"id": "ac08-009", "input": {"approval_offset_s": 601, "now_offset_s": 602}, "expect": {"ok": false, "detail": "stale"}},
+    {"id": "ac08-010", "input": {"approval_offset_s": 600, "now_offset_s": 601}, "expect": {"ok": true}},
+    {"id": "ac08-011", "input": {"approval_offset_s": 0}, "expect": {"ok": false, "detail": "before_plan"}},
+    {"id": "ac08-012", "input": {"approval_set": {"persistent": true}}, "expect": {"ok": false, "detail": "invalid"}},
+    {"id": "ac08-013", "input": {"approval_expires_s": 86400}, "expect": {"ok": false, "detail": "invalid"}},
+    {"id": "ac08-014", "input": {"no_approval": true}, "expect": {"ok": false, "detail": "missing"}},
+    {"id": "ac08-015", "input": {"approval_plan_hash": "variant"}, "expect": {"ok": true}},
+    {"id": "ac08-016", "input": {"plan_hash_arg": "other"}, "expect": {"ok": false, "detail": "plan_mismatch"}},
+    {"id": "ac08-017", "input": {"now_offset_s": 5}, "expect": {"ok": false, "detail": "future"}},
+    {"id": "ac08-018", "input": {"approval_set": {"permission_mode": "bypassPermissions"}}, "expect": {"ok": true}},
+    {"id": "ac08-019", "input": {"approval_set": {"permission_mode": "auto"}}, "expect": {"ok": true}},
+    {"id": "ac08-020", "input": {"no_plan": true}, "expect": {"ok": false, "detail": "plan_missing"}},
+    {"id": "ac08-021", "input": {"approval_offset_s": 0.0004}, "expect": {"ok": false, "detail": "before_plan"}},
+    {"id": "ac08-022", "input": {"approval_offset_s": 0.001}, "expect": {"ok": true}}
+  ],
+  "b2": [
+    {"id": "ac08-b2-001", "input": {"hook": "confirmed", "mode": "default", "version": "2.1.317"}, "expect": {"contains": ["フック有効", "権限モードdefault", "Claude Code 2.1.317"], "hook_sentence": false, "mode_sentence": false, "harness_note": false}},
+    {"id": "ac08-b2-002", "input": {"hook": "confirmed", "mode": "acceptEdits", "version": "2.1.317"}, "expect": {"contains": ["権限モードacceptEdits"], "hook_sentence": false, "mode_sentence": false, "harness_note": false}},
+    {"id": "ac08-b2-003", "input": {"hook": "confirmed", "mode": "auto", "version": "2.1.317"}, "expect": {"contains": ["権限モードauto"], "hook_sentence": false, "mode_sentence": true, "harness_note": true}},
+    {"id": "ac08-b2-004", "input": {"hook": "confirmed", "mode": "bypassPermissions", "version": null}, "expect": {"contains": ["権限モードbypassPermissions", "Claude Code 版不明"], "hook_sentence": false, "mode_sentence": true, "harness_note": true}},
+    {"id": "ac08-b2-005", "input": {"hook": "confirmed", "mode": null, "version": "2.1.317"}, "expect": {"contains": ["権限モード不明"], "hook_sentence": false, "mode_sentence": false, "harness_note": false}},
+    {"id": "ac08-b2-006", "input": {"hook": "no_record", "mode": "default", "version": "2.1.317"}, "expect": {"contains": ["フック未確認"], "hook_sentence": true, "mode_sentence": false, "harness_note": false}},
+    {"id": "ac08-b2-007", "input": {"hook": "executed", "mode": "auto", "version": "2.1.317"}, "expect": {"contains": ["フック無効の可能性"], "hook_sentence": true, "mode_sentence": true, "harness_note": true}}
+  ]
+}

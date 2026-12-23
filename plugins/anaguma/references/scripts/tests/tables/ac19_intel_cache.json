@@ -1,0 +1,20 @@
+{
+  "ac": "AC-19",
+  "inv": ["INV-13"],
+  "batch": "first",
+  "note": "照会のキャッシュの TTL（取得から CACHE_TTL_S 秒以内が新しい。ちょうど 24 時間は新しい）。age_offset は CACHE_TTL_S からの秒の差（-60 が 23:59・0 が 24:00・+60 が 24:01）。future は取得日時が今より後。tamper はキャッシュの書き換え（key・schema・data）。fetch が fail なら照会は毎回タイムアウトする",
+  "rows": [
+    {"id": "ac19-cache-001", "title": "23:59（TTL-60 秒）は新しい → 送らない", "input": {"age_offset": -60, "fetch": "ok"}, "expect": {"querybatch": 0, "freshness": "cache_fresh", "status": "ok"}},
+    {"id": "ac19-cache-002", "title": "24:00（TTL ちょうど）は新しい → 送らない", "input": {"age_offset": 0, "fetch": "ok"}, "expect": {"querybatch": 0, "freshness": "cache_fresh", "status": "ok"}},
+    {"id": "ac19-cache-003", "title": "24:01（TTL+60 秒）は期限切れ → 照会し、新しい結果を使う", "input": {"age_offset": 60, "fetch": "ok"}, "expect": {"querybatch": 1, "freshness": "fresh", "status": "ok"}},
+    {"id": "ac19-cache-004", "title": "TTL-1 秒は新しい", "input": {"age_offset": -1, "fetch": "ok"}, "expect": {"querybatch": 0, "freshness": "cache_fresh", "status": "ok"}},
+    {"id": "ac19-cache-005", "title": "TTL+1 秒は期限切れ", "input": {"age_offset": 1, "fetch": "ok"}, "expect": {"querybatch": 1, "freshness": "fresh", "status": "ok"}},
+    {"id": "ac19-cache-006", "title": "期限切れで照会に失敗 → 古さ（経過秒）を示してキャッシュを使う", "input": {"age_offset": 60, "fetch": "fail"}, "expect": {"querybatch": 2, "freshness": "cache_stale", "status": "ok", "age_offset": 60}},
+    {"id": "ac19-cache-007", "title": "未来の取得日時のキャッシュは使わない → 照会する", "input": {"future": true, "fetch": "ok"}, "expect": {"querybatch": 1, "freshness": "fresh", "status": "ok"}},
+    {"id": "ac19-cache-008", "title": "未来の取得日時のキャッシュしか無く照会に失敗 → 未照会（判定不能）", "input": {"future": true, "fetch": "fail"}, "expect": {"querybatch": 2, "freshness": null, "status": "failed"}},
+    {"id": "ac19-cache-009", "title": "ほかの鍵として置かれたキャッシュは使わない", "input": {"age_offset": -60, "fetch": "ok", "tamper": "key"}, "expect": {"querybatch": 1, "freshness": "fresh", "status": "ok"}},
+    {"id": "ac19-cache-010", "title": "schema の違うキャッシュは使わない", "input": {"age_offset": -60, "fetch": "ok", "tamper": "schema"}, "expect": {"querybatch": 1, "freshness": "fresh", "status": "ok"}},
+    {"id": "ac19-cache-011", "title": "形の誤りの ID を含むキャッシュは使わない", "input": {"age_offset": -60, "fetch": "ok", "tamper": "data"}, "expect": {"querybatch": 1, "freshness": "fresh", "status": "ok"}},
+    {"id": "ac19-cache-012", "title": "キャッシュが無く照会に失敗 → 未照会（判定不能）", "input": {"none": true, "fetch": "fail"}, "expect": {"querybatch": 2, "freshness": null, "status": "failed"}}
+  ]
+}
