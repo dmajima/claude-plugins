@@ -29,6 +29,7 @@ import l2lib  # noqa: E402
 import tree_testlib as tl  # noqa: E402
 from core import fixedtext, knowledge, safe_io  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
+from ledger import state_map  # noqa: E402
 from report import report_render  # noqa: E402
 
 PARTS = ["## 1 要約", "## 2 実施概要", "## 3 指摘一覧", "## 4 指摘詳細", "## 5 網羅の状況", "## 6 撤回・受容", "## 7 付録"]
@@ -109,12 +110,16 @@ class ReportChecks(object):
         self.assertNotIn(safe_io.to_slash(flow.target), summary)
         # 各指摘に資産の区分と確度
         for finding_id, finding in flow.findings().items():
-            block = detail[detail.index(finding_id):]
+            # 親の見出し表（資産の区分・確度）と、該当箇所の表のその ID の行の確度
+            row = detail.index("\n| %s |" % finding_id)
+            block = detail[detail.rindex("\n### 指摘 ", 0, row):row]
             self.assertRegex(block, r"\| 資産の区分 \| [^|]+ \|")
             match = re.search(r"\| 確度 \| ([^|]+) \|", block)
             self.assertIsNotNone(match, finding_id)
+            cells = [cell.strip() for cell in detail[row + 1:detail.index("\n", row + 1)].strip("|").split(" | ")]
+            self.assertEqual(cells[3], state_map.confidence_label(finding["confidence"]["level"]), finding_id)
             if finding["confidence"]["level"] == "tentative":
-                self.assertIn("（人の確認の前に是正要求へ使わない）", match.group(1))
+                self.assertIn("人の確認の前に是正要求へ使わない", match.group(1))
 
 
 class ReportShapes(ReportChecks, unittest.TestCase):
@@ -154,7 +159,7 @@ class ReportShapes(ReportChecks, unittest.TestCase):
             self.assertIn("判定不能 2 件", "\n".join(judged["display"]), judged["display"])
             states = sorted(f["state"]["value"] for f in retest.findings().values())
             self.assertNotIn("resolved", states)
-            self.assertIn("判定不能: 2 件", summary)
+            self.assertIn("判定不能 2 件", summary)
             self.assert_common(retest, summary, detail)
         finally:
             audit.close()

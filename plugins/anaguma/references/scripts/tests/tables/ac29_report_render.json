@@ -1,4 +1,4 @@
-{"ac": "AC-29", "inv": ["INV-11", "INV-13", "INV-19", "INV-50"], "ac_also": ["AC-16", "AC-17", "AC-42", "AC-43", "AC-49", "AC-50"], "batch": "first", "note": "報告書 2 ファイル（B28 report render）。input は一時の対象と台帳の作り方（test_report_render.py の Fixture）: asset・mode・args・hook・attended・consent（顧客の ⑥ で選んだ項目）・findings（n は連番、ほかは ledger_support.make_finding に重ねる欄）・events（実行記録の出来事）・tmp（作業フォルダの tmp/ の材料。schema と run_id は試験が足す）・previous_report。文の部品は report_support.build の形（秘密の形の値は実行時に組み立てる）。expect の文字列で FT: で始まるものは固定文の逐語、FTW: で始まるものは未確認の項目名を差し込んだ FT-W。全行で共通に確かめること（要約 50 行以内・総合判定の語なし・「該当なし」なし・7 部の順・固定文・要約にコードと所在なし・ローカルの絶対パスなし・表は 5 列以内で 1 セル 40 字以内）は試験の関数が持つ", "rows": [
+{"ac": "AC-29", "inv": ["INV-11", "INV-13", "INV-19", "INV-50"], "ac_also": ["AC-16", "AC-17", "AC-42", "AC-43", "AC-49", "AC-50"], "batch": "first", "note": "報告書 2 ファイル（B28 report render）。input は一時の対象と台帳の作り方（test_report_render.py の Fixture）: asset・mode・args・hook・attended・consent（顧客の ⑥ で選んだ項目）・findings（n は連番、ほかは ledger_support.make_finding に重ねる欄）・events（実行記録の出来事）・tmp（作業フォルダの tmp/ の材料。schema と run_id は試験が足す）・previous_report。文の部品は report_support.build の形（秘密の形の値は実行時に組み立てる）。expect の文字列で FT: で始まるものは固定文の逐語、FTW: で始まるものは未確認の項目名を差し込んだ FT-W。全行で共通に確かめること（要約 50 行以内・総合判定の語なし・「該当なし」なし・7 部の順・固定文・要約にコードと所在なし・ローカルの絶対パスなし・表は 5 列以内で、題名・所在・内容の列のほかは 1 セル 40 字以内・どの ID も該当箇所の表に 1 回だけ）は試験の関数が持つ", "rows": [
   {"id": "ac29r-001", "input": {"asset": "self"}, "expect": {
     "next": "tree verify",
     "summary_has": ["台帳の未対応・修正確認待ちの指摘は 0 件", "1. 誰が: 診断の担当者。何を: 未実施の", "フック未稼働。書き込みは事後検出のみ", "網羅の状況: 注記付き"],
@@ -15,7 +15,7 @@
       "- 何が起きたか: フックの記録を確認できず、動的確認を始めなかった",
       "- 影響: この指摘の回帰結果は判定不能です。修正の確認とは数えず、状態は進めていません",
       "- 理由コード: HOOK_NOT_CONFIRMED"],
-    "summary_has": ["判定不能: 2 件"],
+    "summary_has": ["判定不能 2 件"],
     "display_has": ["判定不能 2 件"]}},
   {"id": "ac29r-003", "input": {"asset": "customer", "consent": {"selected": ["ai"]}, "findings": [{"n": 1}, {"n": 2, "confidence": "tentative", "level": "low"}]}, "expect": {
     "summary_has": ["- 顧客: 株式会社テスト顧客（承諾の記録あり）", "FTW:個人データの扱い・契約終了時の返却と削除"],
@@ -77,7 +77,7 @@
       "- EPSS（Exploit Prediction Scoring System）の値は FIRST と Empirical Security によるものです",
       "・FIRST と Empirical Security）",
       "- IPA の資料（資料名・URL は上の一覧）を基にした記述: IPA 由来の記述は、IPA の公開資料を基に AI が要約したもので",
-      "依存 requests 2.0.0（PyPI）・requirements.txt（3 行）に、助言 GHSA-9wx4-h78v-vm56 があります。"],
+      "依存 requests（PyPI）の使っている版（2.0.0）に、助言が 1 件あります（1 か所）", "##### 1-1 requirements.txt（3 行）の requests 2.0.0", "- 助言: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56・CVE-2024-35195 https://nvd.nist.gov/vuln/detail/CVE-2024-35195"],
     "summary_has": ["誰が: 依存関係を管理する開発の担当者", "（KEV 掲載: 悪用の報告あり）"],
     "summary_lacks": ["CVSS:3.1"],
     "detail_count": {"CVSS:3.1/": 1}}},
@@ -92,10 +92,10 @@
     "masked_min": 7,
     "detail_has": ["［個人情報: メールアドレス］", "［カード番号: 末尾 1111］", "符号化された値（base64）", "符号化された値（16 進）"]}},
   {"id": "ac29r-010", "input": {"asset": "self", "findings": [
-      {"n": 1, "title": "XSS（<img src=x onerror=alert(1)>）", "snippet": "<script>alert(1)</script>\n", "rationale": "<script>alert(1)</script> が出力される"}]}, "expect": {
+      {"n": 1, "path": "src/<img src=x onerror=alert(1)>.py", "snippet": "<script>alert(1)</script>\n", "rationale": "<script>alert(1)</script> が出力される"}]}, "expect": {
     "html_only_in_fence": ["<script>alert(1)</script>", "<img src=x onerror=alert(1)>"],
     "fence_has": ["<script>alert(1)</script>"],
-    "detail_has": ["XSS（\\<img src=x onerror=alert(1)\\>）"]}},
+    "detail_has": ["src/\\<img src=x onerror=alert(1)\\>.py（1 行）"]}},
   {"id": "ac29r-011", "input": {"asset": "customer", "consent": {"selected": []}, "attended": "non_interactive", "findings": [
       {"n": 1, "level": "critical"}, {"n": 2, "level": "high"}, {"n": 3, "level": "medium"}, {"n": 4, "level": "low"}, {"n": 5, "level": "unrated"}, {"n": 6, "level": "unclassified"},
       {"n": 7, "suppression": {"kind": "accepted", "reason": "期限切れの受容", "expires": "2026-11-01"}},
@@ -135,7 +135,7 @@
     "tmp": {"intel_results": {"counts": {"packages": 1, "with_advisories": 1}, "packages": [{"name": "requests", "advisories": [
       {"advisory_id": "GHSA-9wx4-h78v-vm56", "epss": {"cve": "CVE-2024-35195", "score": 0.5, "percentile": 0.9, "date": "2026-11-20", "model_version": "v2026.06.15"}}]}]}}}, "expect": {
     "detail_has": [
-      "出典の注記: IPA「安全なウェブサイトの作り方」改訂第 7 版 1.1 節と巻末のチェックリストを基に作成（AI 要約）。原典: https://www.ipa.go.jp/security/vuln/websecurity/about.html",
+      "出典の注記: IPA「安全なウェブサイトの作り方」改訂第 7 版 1.1 節と巻末のチェックリストを基に作成（AI 要約）・原典 https://www.ipa.go.jp/security/vuln/websecurity/about.html",
       "- EPSS: 0.5（パーセンタイル 0.999・スコアの日付 2026-11-21・FIRST と Empirical Security）",
       "- EPSS（FIRST と Empirical Security）: スコアの日付 2026-11-20 〜 2026-11-21・モデルの版 v2026.06.15",
       "- CVSS（照会元の値・FIRST の仕様・未検算）: 4.0 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N（スコア 9.3",

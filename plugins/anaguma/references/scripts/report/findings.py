@@ -1,0 +1,602 @@
+# 指摘（親）と該当箇所（子）の中身
+# - 集約（report/grouping.py）の結果から、詳細（detail.md）と HTML の報告書が共通で使う中身を、書式によらない部品の並びで作る。
+#   Markdown と HTML のどちらも同じ文になり、片方だけに書き忘れることがない
+# - 部品（report/parts.py）の文は伏せる前の文のまま渡す。伏せる・記号を逃がす（Markdown）・HTML のエスケープは、書き出す側が
+#   部品ごとに必ず行う（書き出す側が忘れても、書く前の最後の走査が残りを伏せる）
+# - 数値・ID・版・引用は、台帳・証拠・知識資産の値だけを使う。エージェントの文は「未検証」と分かる見出しを付ける
+# - 1 か所に指摘（ID）が 2 件以上あるときは、どの ID にも同じ部品は 1 回だけ書き、違う部品は ID ごとにまとめる（Block）。
+#   案のある該当箇所のすべてに共通する対策・試験の案は、親に 1 回だけ書く
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+from core import jsonio, names
+from ledger import ledger as ledger_mod
+from ledger import severity, state_map
+from report import grouping, links, mask
+from report.parts import AID_EPSS, AID_KEV, Block, Code, Command, Field, Links, Mark, Prose, Text
+
+# ---- 表示のラベル（内部の符号は日本語のラベルだけで出す）----
+
+EXPOSURE_LABELS = {"public_unauth": "公開・認証不要", "public_auth": "公開・認証あり", "internal": "内部", "unknown": "不明"}
+DATA_LABELS = {"personal": "個人情報", "credential": "認証情報", "payment": "決済", "other": "その他", "unknown": "不明"}
+# 本プラグインの基準の危険度（影響と前提条件。severity の base_risk。IPA の危険度の区分は使わない）
+BASE_RISK_LABELS = {"high": "高", "mid": "中", "low": "低"}
+STRICT_LABELS = {"exposure": "露出", "data_class": "扱うデータ"}
+VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ（版は未検証）", "unverifiable": "確認不能"}
+BASIS_LABELS = {
+    "seed_match": "seed の一致（経路は未追跡）",
+    "dataflow_traced": "入力から処理までの経路を、照合した引用で追跡",
+    "outside_seed": "seed の外で見つけた候補（所在つき）",
+    "advisory_match": "依存の助言と名前・版が一致",
+    "verifier_confirm": "検証（finding-verifier）で確認",
+    "verifier_downgrade": "検証で確度を下げた",
+    "verifier_needs_human": "検証で人の確認が要るとされた",
+    "regression": "再確認（retest）の結果",
+}
+DECISION_LABELS = {"confirm": "確認", "withdraw": "撤回", "downgrade": "確度を下げる", "needs_human": "人の確認が要る"}
+GATE_LABELS = {"pass": "通過", "fail": "不通過", "unknown": "不明", "n_a": "対象外"}
+RAISED_LABELS = {"kev": "KEV 掲載（悪用の報告あり）", "epss": "EPSS の値あり"}
+STATE_LABELS = {"open": "未対応", "fix_pending": "修正確認待ち", "fixed": "修正確認済み", "accepted": "受容"}
+UNSEEN_LABELS = {
+    "static": "コードの静的な読解に基づきます。実行時の設定・データ・前段の防御（WAF など）は見ていません",
+    "config": "設定ファイルの記述に基づきます。実環境の設定の状態は見ていません",
+    "deps": "依存の記録の名前と版の一致に基づきます。実際に呼ばれる経路（到達性）は確かめていません",
+}
+EVIDENCE_LABELS = {
+    "none": "保存していません（秘密の形の検出などは値を残しません）",
+    "missing": "ファイルがありません（保持の期限で削除済みの可能性があります）",
+    "mismatch": "ハッシュが台帳と一致しないため、載せません",
+    "too_large": "2 KiB を超えるため、載せません",
+    "unreadable": "読めないため、載せません",
+}
+LANG_FENCES = {"python": "python", "javascript": "javascript", "typescript": "typescript", "vue": "vue", "csharp": "csharp"}
+ACTIVE_STATES = ("open", "fix_pending")
+_STATE_ORDER = ("open", "fix_pending", "fixed", "accepted")
+_CONFIDENCE_ORDER = ("confirmed", "firm", "tentative")
+IMPACT_NOTE = "確かめていない影響は断定しません。業務への影響は、対象の利用者と扱うデータに照らして人が確かめてください"
+DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
+UNCHANGED_NOTE = "対象のコードと設定は変えていません。修正は利用者が行ってください"
+TENTATIVE_NOTE = "人の確認の前に是正要求へ使わない"
+MAX_RETEST_IDS = 200  # scope/args.py の MAX_IDS と同じ（1 回の retest で指定できる指摘の数）
+REFS_SHOWN = 8  # 見出し表の「観点と基準」に並べる数（残りは件数）
+
+
+def _join(items, sep="・"):
+    return sep.join(item for item in items if item)
+
+
+def _count(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+
+def _distinct(items):
+    out = []
+    for item in items:
+        if item and item not in out:
+            out.append(item)
+    return out
+
+
+# ---- 集約した値（親と該当箇所の重大度・確度・状態）----
+
+
+def unresolved(views):
+    """未対応・修正確認待ちの指摘（無ければ全部）"""
+    return [view for view in views if view["state"] in ACTIVE_STATES] or list(views)
+
+
+def level_of(views):
+    """いちばん高い重大度（直していない指摘から決める）"""
+    return max((view["level"] for view in unresolved(views)), key=severity.order_rank)
+
+
+def confidence_of(views):
+    """いちばん高い確度（直していない指摘から決める）"""
+    levels = [view["confidence"] for view in unresolved(views)]
+    return min(levels, key=lambda level: _CONFIDENCE_ORDER.index(level) if level in _CONFIDENCE_ORDER else len(_CONFIDENCE_ORDER))
+
+
+def state_of(views):
+    """いちばん進んでいない状態"""
+    states = [view["state"] for view in views]
+    return min(states, key=lambda state: _STATE_ORDER.index(state) if state in _STATE_ORDER else len(_STATE_ORDER))
+
+
+def is_waiting(view):
+    """人の確認待ち（推定かつ未対応）"""
+    return view["state"] == "open" and view["confidence"] == "tentative"
+
+
+def spot_waiting(spot):
+    """該当箇所の、直していない指摘がすべて人の確認待ちか"""
+    active = [view for view in spot.views if view["state"] in ACTIVE_STATES]
+    return bool(active) and all(is_waiting(view) for view in active)
+
+
+def group_waiting(group):
+    """該当箇所がすべて人の確認待ちか"""
+    return all(spot_waiting(spot) for spot in group.spots)
+
+
+def tally(values, label_of, order):
+    """「High 2・Medium 1」の形の内訳（order の順）"""
+    counts = {}
+    for value in values:
+        counts[value] = counts.get(value, 0) + 1
+    known = [value for value in order if value in counts] + sorted(value for value in counts if value not in order)
+    return _join("%s %d" % (label_of(value), counts[value]) for value in known)
+
+
+def merged(views, items_of):
+    """指摘ごとの部品の並びを、まとまり（Block）の並びにする。どの指摘にもある部品は 1 回だけ先に置き、一部の指摘にしか無い
+    部品は、持ち主の ID の組ごとにまとめる（指摘が 1 件ならまとまりは 1 つ）"""
+    order = []
+    owners = {}
+    for view in views:
+        for item in items_of(view):
+            if item not in owners:
+                owners[item] = []
+                order.append(item)
+            if view["id"] not in owners[item]:
+                owners[item].append(view["id"])
+    shared = [item for item in order if len(owners[item]) == len(views)]
+    blocks = [Block((), shared)] if shared else []
+    for item in order:
+        ids = tuple(owners[item])
+        if len(ids) == len(views):
+            continue
+        block = next((block for block in blocks if block.ids == ids), None)
+        if block is None:
+            block = Block(ids, [])
+            blocks.append(block)
+        block.items.append(item)
+    return blocks
+
+
+def proposals(blocks):
+    """まとまりの並びの中の、エージェントの案（文とコード。差分は箇所ごとの案なので除く）"""
+    return [item for block in blocks for item in block.items if isinstance(item, (Prose, Code)) and getattr(item, "lang", "") != "diff"]
+
+
+class SpotContent(object):
+    """該当箇所 1 か所の中身"""
+
+    __slots__ = ("spot", "number", "place", "level", "confidence", "state", "rows", "basis", "severity", "remedy", "tests", "uncertainty")
+
+
+class GroupContent(object):
+    """指摘（親）1 件の中身"""
+
+    __slots__ = (
+        "group", "number", "title", "level", "confidence", "state", "waiting", "rows", "attributions", "overview", "impact", "remedy",
+        "verify", "unseen", "references", "retest", "spots",
+    )
+
+
+class FindingContent(object):
+    """材料（report_render.Report）から、親と該当箇所の中身を作る"""
+
+    def __init__(self, report):
+        self.r = report
+
+    # ---- 名前と所在 ----
+
+    def viewpoint(self, viewpoint_id):
+        return self.r.vp.get(viewpoint_id) or {}
+
+    def key_title(self, key, views):
+        """鍵の題名。観点は観点表の題名、依存はパッケージの名前（views はその鍵の指摘を 1 件以上含む並び）"""
+        if key[0] == grouping.KIND_VIEWPOINT:
+            return self.viewpoint(key[1]).get("title") or key[1]
+        own = [view for view in views if grouping.key_of(view) == key]
+        package = grouping.package_of(own[0])
+        what = "侵害された版（悪性のコードの報告）" if any(self.is_malicious(view) for view in own) else "既知の脆弱性"
+        return "依存 %s（%s）の%s" % (package.get("name"), package.get("ecosystem"), what)
+
+    @staticmethod
+    def is_malicious(view):
+        """悪性のパッケージの助言（OSV の MAL-）か、既知の侵害版の一覧との一致か"""
+        source = view["finding"].get("source") or {}
+        return str(source.get("advisory_id") or "").startswith("MAL-") or source.get("data_source") == "compromised"
+
+    def title(self, group):
+        return self.key_title(group.key, group.views)
+
+    @staticmethod
+    def lines_text(location):
+        start, end = location.get("line_start"), location.get("line_end")
+        if not start:
+            return ""
+        return "（%d〜%d 行）" % (start, end) if end and end != start else "（%d 行）" % start
+
+    def place(self, view):
+        """所在の文（パス・行・シンボルか設定の鍵かパッケージの版）"""
+        location = view["finding"]["location"]
+        lines = self.lines_text(location)
+        package = grouping.package_of(view)
+        if package is not None:
+            return "%s%sの %s %s" % (location.get("path"), lines, package.get("name"), package.get("version"))
+        if location.get("kind") == "config_key" and location.get("config_key"):
+            return "%s%sの設定 %s" % (location.get("path"), lines, location["config_key"])
+        return "%s%s%s" % (location.get("path"), lines, " の " + location["symbol"] if location.get("symbol") else "")
+
+    def what(self, view):
+        """ID の表の「観点か助言」の列"""
+        source = view["finding"].get("source") or {}
+        if grouping.package_of(view) is not None and source.get("advisory_id"):
+            return source["advisory_id"]
+        return self.viewpoint(view["finding"]["class"]["viewpoint_id"]).get("title") or view["finding"]["class"]["viewpoint_id"]
+
+    # ---- 該当箇所 ----
+
+    def basis_items(self, view):
+        """根拠: 照合済みの引用・経路・エージェントの説明"""
+        finding = view["finding"]
+        items = []
+        text, status = self.r.m["evidence"].get(view["id"], (None, "none"))
+        if text is not None:
+            condition = (finding.get("detection") or {}).get("condition") or {}
+            lang = LANG_FENCES.get(condition.get("language"), "text")
+            quote = ledger_mod.truncate_utf8(mask.mask(text), ledger_mod.SNIPPET_MAX_BYTES)
+            items.append(Code("対象の内容の逐語の引用（スクリプトが照合し、伏せたもの）", quote, lang))
+        else:
+            items.append(Field("引用", EVIDENCE_LABELS.get(status, EVIDENCE_LABELS["unreadable"])))
+        analysis = finding.get("analysis") or {}
+        flow = [step for step in analysis.get("dataflow") or [] if isinstance(step, dict)]
+        if flow:
+            places = " → ".join("%s（%s〜%s 行）" % (step.get("path"), step.get("line_start"), step.get("line_end")) for step in flow)
+            items.append(Field("経路（照合済みの引用の所在）", places))
+        if analysis.get("rationale"):
+            items.append(Prose("エージェントの説明（文は未検証。引用と経路の所在はスクリプトが照合済み）", analysis["rationale"]))
+        if finding.get("introduced_by"):
+            items.append(Text("修正によって生じた新しい指摘です（元の指摘: %s）" % finding["introduced_by"]))
+        return items
+
+    def severity_items(self, view):
+        """重大度の根拠（依存は照会元の値。CVSS は未検算）"""
+        finding = view["finding"]
+        sev = finding.get("severity") or {}
+        basis = sev.get("basis") or {}
+        label = severity.label(view["level"])
+        items = []
+        if sev.get("source") == "advisory":
+            source = finding.get("source") or {}
+            items.append(links.advisory_links(source))
+            origin = "（%s）" % basis["label_source"] if basis.get("label_source") else ""
+            items.append(Field("重大度 " + label, "照会元の区分" + origin))
+            if view["level"] == "unrated":
+                items.append(Text("照会元に重大度の区分が無いため「未評価」です（低くは付けていません）"))
+            for item in source.get("cvss") or []:
+                if isinstance(item, dict):
+                    items.append(links.cvss_links(item, self.cvss_text(item)))
+            items.append(Links("KEV", ((self.kev_text(source.get("kev")), None), (AID_KEV, links.kev_url(source)))))
+            items.append(Links("EPSS", ((self.epss_text(source.get("epss")), None), (AID_EPSS, links.EPSS_PAGE))))
+        elif view["level"] == "unrated":
+            items.append(Field("重大度 " + label, "決定表の入力（本プラグインの基準・露出・扱うデータ）が欠けたため、低くは付けていません"))
+        elif view["level"] == "unclassified":
+            items.append(Field("重大度 " + label, "本プラグインの基準（影響と前提条件）で決められませんでした。人が重大度を決めてください"))
+        else:
+            items.append(
+                Field(
+                    "重大度 " + label,
+                    "決定表の行 %s（本プラグインの基準 %s・露出 %s・扱うデータ %s）"
+                    % (
+                        basis.get("row_id") or "記録なし",
+                        BASE_RISK_LABELS.get(basis.get("base_risk"), "不明"),
+                        EXPOSURE_LABELS.get(basis.get("exposure"), "不明"),
+                        DATA_LABELS.get(basis.get("data_class"), "不明"),
+                    ),
+                )
+            )
+        strict = [STRICT_LABELS.get(axis, axis) for axis in basis.get("assumed_strict") or []]
+        if strict:
+            items.append(Text("%s が不明のため、厳しい側の値で評価しました" % _join(strict)))
+        return items
+
+    @staticmethod
+    def cvss_text(item):
+        return "%s %s（スコア %s・出典 %s・取得 %s）" % (
+            item.get("version") or "版の記載なし",
+            item.get("vector"),
+            item.get("score") if item.get("score") is not None else "記載なし",
+            item.get("source") or "記載なし",
+            item.get("fetched_at") or "記載なし",
+        )
+
+    @staticmethod
+    def kev_text(kev):
+        if not isinstance(kev, dict):
+            return "照会の記録がありません"
+        catalog = kev.get("catalog_version") or "版の記載なし"
+        if kev.get("listed") is True:
+            return "掲載あり（追加 %s・期限 %s・カタログ %s）" % (kev.get("date_added") or "記載なし", kev.get("due_date") or "記載なし", catalog)
+        if kev.get("listed") is False:
+            return "掲載なし（カタログ %s）" % catalog
+        return "掲載を確かめられませんでした（未掲載とは限りません）"
+
+    @staticmethod
+    def epss_text(epss):
+        if not isinstance(epss, dict):
+            return "値の記録がありません"
+        # EPSS の出典の表示（SRC-EPSS）: FIRST と Empirical Security とスコアの日付（モデルの版は付録の「照会の取得日」）
+        return "%s（パーセンタイル %s・スコアの日付 %s・FIRST と Empirical Security）" % (
+            epss.get("score"),
+            epss.get("percentile") if epss.get("percentile") is not None else "記載なし",
+            epss.get("date") or "記載なし",
+        )
+
+    def remedy_items(self, view):
+        """修正案（エージェントの案）と、親と違う観点の修正方針"""
+        remediation = view["finding"].get("remediation") or {}
+        items = []
+        absent = []
+        for name, label in (("diff", "差分"), ("root_fix", "根本的解決"), ("mitigation", "保険的対策")):
+            value = remediation.get(name)
+            if not isinstance(value, str) or not value.strip():
+                absent.append(label)
+            elif name == "diff":
+                items.append(Code(label + "（エージェントの案。未検証）", value, "diff"))
+            else:
+                items.append(Prose(label + "（エージェントの案。未検証）", value))
+        if absent:
+            items.append(Text("エージェントの修正案はありません") if len(absent) == 3 else Field("案の無い欄", _join(absent)))
+        return items
+
+    def test_items(self, view):
+        test = (view["finding"].get("remediation") or {}).get("regression_test")
+        if isinstance(test, str) and test.strip():
+            return [Code("恒久テストのコード案（エージェントの案。未検証）", test, "text")]
+        return [Field("恒久テストのコード案", "案がありません")]
+
+    def regression_items(self, view):
+        """最新の回帰結果と、判定不能の理由（理由コードと 3 要素）"""
+        regression = view["regression"]
+        if not regression:
+            return []
+        parts = [self.r.local_date(regression.get("at")), "版の確認: " + VERSION_LABELS.get(regression.get("version_check"), "記録なし")]
+        range_label = (self.r.smap.range_labels or {}).get(regression.get("range"))
+        if range_label:
+            parts.append("確認の範囲: " + range_label)
+        if regression.get("confidence"):
+            parts.append("解消の確度: " + state_map.confidence_label(regression["confidence"]))
+        items = [Field("最新の回帰結果", "%s（%s）" % (self.r.regression_label(view), _join(parts)))]
+        codes = view["codes"]
+        if not codes:
+            return items
+        first = codes[0]
+        entry = self.r.book.get(first)
+        if self.r.dynamic_not_performed(view):
+            items.append(
+                Text("判定不能（理由: %s）。静的所見: 解消の見込み。影響: %s。次の手段: %s" % (entry["what"], DNP_IMPACT, entry["next"]))
+            )
+        else:
+            undecided = regression.get("result") == "indeterminate"
+            impact = (
+                "この指摘の回帰結果は判定不能です。修正の確認とは数えず、状態は進めていません" if undecided else "回帰結果の判定の前提に当たる理由です"
+            )
+            items += [Field("何が起きたか", entry["what"]), Field("影響", impact), Field("次の手段", entry["next"])]
+        items.append(Mark("理由コード", first + ("（ほか: %s）" % _join(codes[1:]) if len(codes) > 1 else "")))
+        return items
+
+    def uncertainty_items(self, view):
+        """不確実性: 確度の根拠・検証の記録・回帰結果"""
+        finding = view["finding"]
+        confidence = finding.get("confidence") or {}
+        items = [Field("確度の根拠", BASIS_LABELS.get(confidence.get("basis"), "記録の理由（ほか）"))]
+        history = [item for item in confidence.get("history") or [] if isinstance(item, dict)]
+        if len(history) > 1:
+            steps = ["%s（%s）" % (state_map.confidence_label(item.get("level")), self.r.local_date(item.get("at"))) for item in history]
+            items.append(Field("確度の履歴", " → ".join(steps)))
+        analysis = finding.get("analysis") or {}
+        if _count(analysis.get("dataflow_unverified")):
+            items.append(Text("経路の引用のうち %d 件は対象の内容と照合できず、根拠に使っていません" % analysis["dataflow_unverified"]))
+        if _count(analysis.get("quote_occurrences")) > 1:
+            items.append(Text("同じ引用が %d 箇所にあります（所在は候補の行に最も近い 1 箇所）" % analysis["quote_occurrences"]))
+        verification = finding.get("verification")
+        if isinstance(verification, dict):
+            gates = verification.get("gates") or {}
+            gate_text = _join("%s %s" % (gate.upper(), GATE_LABELS.get(gates.get(gate), "記録なし")) for gate in ledger_mod.GATES)
+            items.append(
+                Field(
+                    "検証（7 問の関門）",
+                    "判断 %s（求めた判断: %s）・%s"
+                    % (
+                        DECISION_LABELS.get(verification.get("decision"), "記録なし"),
+                        DECISION_LABELS.get(verification.get("requested"), "記録なし"),
+                        gate_text,
+                    ),
+                )
+            )
+            if _count(verification.get("evidence_unverified")):
+                items.append(Text("検証の引用のうち %d 件は対象の内容と照合できず、使っていません" % verification["evidence_unverified"]))
+            if isinstance(verification.get("note"), str) and verification["note"].strip():
+                items.append(Prose("検証の注記（文は未検証）", verification["note"]))
+        else:
+            items.append(Text("検証（finding-verifier）の記録はありません"))
+        return items + self.regression_items(view)
+
+    def spot(self, spot):
+        content = SpotContent()
+        content.spot = spot
+        content.number = spot.number
+        content.place = self.place(spot.view)
+        content.level = level_of(spot.views)
+        content.confidence = confidence_of(spot.views)
+        content.state = state_of(spot.views)
+        content.rows = [(view["id"], self.what(view), view["level"], view["confidence"], self.r.status_text(view)) for view in spot.views]
+        content.basis = merged(spot.views, self.basis_items)
+        content.severity = merged(spot.views, self.severity_items)
+        content.remedy = merged(spot.views, self.remedy_items)
+        for key in spot.also():
+            # 親と違う観点の修正方針（親の修正方針には無いので、この箇所に書く）
+            if key[0] == grouping.KIND_VIEWPOINT and self.viewpoint(key[1]).get("fix"):
+                ids = tuple(view["id"] for view in spot.views if grouping.key_of(view) == key)
+                item = Field("観点表の修正方針（参考）", self.viewpoint(key[1])["fix"])
+                block = next((block for block in content.remedy if block.ids == ids), None)
+                if block is None:
+                    content.remedy.append(Block(ids, [item]))
+                else:
+                    block.items.append(item)
+        content.tests = merged(spot.views, self.test_items)
+        content.uncertainty = merged(spot.views, self.uncertainty_items)
+        return content
+
+    # ---- 指摘（親）----
+
+    def references(self, group):
+        """「観点と基準」に並べる ID（観点・CWE・OWASP・ASVS。重複なし）"""
+        viewpoints, standards = [], []
+        for view in group.views:
+            klass = view["finding"]["class"]
+            viewpoints.append(klass["viewpoint_id"])
+            for name in ("cwe", "owasp", "asvs"):
+                standards += list(klass.get(name) or [])
+        return _distinct(viewpoints), _distinct(standards)
+
+    def group_rows(self, group, content):
+        """見出し表"""
+        spots = group.spots
+        level = severity.label(content.level)
+        levels = [level_of(spot.views) for spot in spots]
+        if len(set(levels)) > 1:
+            level += "（%s）" % tally(levels, severity.label, sorted(set(levels), key=severity.order_rank, reverse=True))
+        confidences = [confidence_of(spot.views) for spot in spots]
+        confidence = state_map.confidence_label(content.confidence)
+        if len(set(confidences)) > 1:
+            confidence += "（%s）" % tally(confidences, state_map.confidence_label, _CONFIDENCE_ORDER)
+        if content.waiting:
+            confidence += "（%s）" % TENTATIVE_NOTE
+        elif "tentative" in confidences:
+            confidence += "。推定の箇所は%s" % TENTATIVE_NOTE
+        viewpoints, standards = self.references(group)
+        refs = viewpoints + standards
+        shown = refs[:REFS_SHOWN] + (["ほか %d 件" % (len(refs) - REFS_SHOWN)] if len(refs) > REFS_SHOWN else [])
+        assets = _distinct(self.r.asset_label(view["finding"].get("asset_class")) for view in group.views)
+        rows = [
+            ("該当箇所", "%d か所（%s）" % (len(spots), spots[0].number if len(spots) == 1 else "%s〜%s" % (spots[0].number, spots[-1].number))),
+            ("重大度", level),
+            ("確度", confidence),
+            ("状態", tally([state_of(spot.views) for spot in spots], lambda state: STATE_LABELS.get(state, state), _STATE_ORDER)),
+            ("資産の区分", _join(assets)),
+            ("観点と基準", _join(shown)),
+        ]
+        raised = _distinct(
+            RAISED_LABELS.get(item, item) for view in group.views for item in (view["finding"].get("severity") or {}).get("raised_by") or []
+        )
+        if raised:
+            rows.append(("引き上げ理由", _join(raised)))
+        return rows
+
+    def attribution_items(self, group):
+        """出典の注記（記録の規則 3）: 使った観点の出典の表示（資料名・提供者・AI 要約か加工の旨）と原典の URL"""
+        items = []
+        for viewpoint_id in self.references(group)[0]:
+            viewpoint = self.viewpoint(viewpoint_id)
+            attribution = viewpoint.get("attribution")
+            if not isinstance(attribution, str) or not attribution:
+                continue
+            urls = [url for url in viewpoint.get("source_urls") or [] if isinstance(url, str) and url.startswith("https://")]
+            items.append(Links("出典の注記", ((attribution, None),) + tuple(("原典", links.readable(url)) for url in urls)))
+        return _distinct(items)
+
+    def overview_items(self, group):
+        count = len(group.spots)
+        items = []
+        if group.kind == grouping.KIND_PACKAGE:
+            package = grouping.package_of(group.own_views()[0])
+            advisories = _distinct((view["finding"].get("source") or {}).get("advisory_id") for view in group.own_views())
+            versions = _distinct(grouping.package_of(view).get("version") for view in group.own_views())
+            items.append(
+                Text(
+                    "依存 %s（%s）の使っている版（%s）に、助言が %d 件あります（%d か所）。直し方はどの箇所も同じ（版の更新か置き換え）なので、1 つの指摘にまとめています"
+                    % (package.get("name"), package.get("ecosystem"), _join(versions), len(advisories), count)
+                )
+            )
+        else:
+            viewpoint = self.viewpoint(group.key[1])
+            items.append(Text("観点「%s」に当たる記述を %d か所で検出しました" % (self.title(group), count)))
+            if isinstance(viewpoint.get("detection"), str) and viewpoint["detection"]:
+                items.append(Field("この観点が見るもの（観点表）", viewpoint["detection"]))
+        for key, spots in group.also():
+            items.append(Text("%d か所は、観点「%s」にも当たります（該当箇所にあわせて書いています）" % (spots, self.key_title(key, group.views))))
+        for spot in group.linked:
+            items.append(Text("ほかに、指摘 %d の該当箇所 %s もこの観点に当たります（重ねて書かず、そちらにまとめています）" % (spot.group.number, spot.number)))
+        return items
+
+    def impact_items(self, group):
+        views = unresolved(group.views)
+        return [Text(self.r.impact_sentence(views) + "。"), Text(IMPACT_NOTE)]
+
+    def remedy_of_group(self, group):
+        items = []
+        for viewpoint_id in _distinct(view["finding"]["class"]["viewpoint_id"] for view in group.own_views()):
+            fix = self.viewpoint(viewpoint_id).get("fix")
+            if isinstance(fix, str) and fix:
+                items.append(Field("観点表の修正方針（参考）", fix))
+        return items
+
+    def verify_of_group(self, group):
+        items = []
+        for viewpoint_id in _distinct(view["finding"]["class"]["viewpoint_id"] for view in group.own_views()):
+            verify = self.viewpoint(viewpoint_id).get("verify")
+            if isinstance(verify, str) and verify:
+                items.append(Field("観点表の確かめ方（非破壊の確認だけ）", verify))
+        return items
+
+    @staticmethod
+    def hoist(target, spots, name):
+        """案のある該当箇所のすべてに同じ対策・試験の案は、親に 1 回だけ書いて該当箇所から外す（2 か所以上のとき）"""
+        having = [spot for spot in spots if proposals(getattr(spot, name))]
+        if len(having) < 2:
+            return
+        where = "すべての該当箇所に共通" if len(having) == len(spots) else _join(spot.number for spot in having) + " に共通"
+        for item in _distinct(proposals(getattr(having[0], name))):
+            if not all(item in proposals(getattr(spot, name)) for spot in having):
+                continue
+            target.append(item._replace(label="%s（%s）" % (item.label, where)))
+            for spot in having:
+                blocks = [Block(block.ids, [other for other in block.items if other != item]) for block in getattr(spot, name)]
+                setattr(spot, name, [block for block in blocks if block.items])
+
+    def group(self, group):
+        content = GroupContent()
+        content.group = group
+        content.number = group.number
+        content.title = self.title(group)
+        content.level = level_of(group.views)
+        content.confidence = confidence_of(group.views)
+        content.state = state_of(group.views)
+        content.waiting = group_waiting(group)
+        content.rows = self.group_rows(group, content)
+        content.attributions = self.attribution_items(group)
+        content.spots = [self.spot(spot) for spot in group.spots]
+        content.overview = self.overview_items(group)
+        content.impact = self.impact_items(group)
+        content.remedy = self.remedy_of_group(group)
+        self.hoist(content.remedy, content.spots, "remedy")
+        content.remedy.append(Text(UNCHANGED_NOTE))
+        content.verify = self.verify_of_group(group)
+        self.hoist(content.verify, content.spots, "tests")
+        ids = [view["id"] for view in group.views if view["state"] in ACTIVE_STATES][:MAX_RETEST_IDS]
+        content.retest = "%s ids=%s" % (names.command("retest"), ",".join(ids)) if ids else None
+        if content.retest:
+            content.verify.append(Command("直した後の再確認（新しいセッションで）", content.retest))
+        content.unseen = [Text(text) for text in _distinct(UNSEEN_LABELS.get(view["area"], UNSEEN_LABELS["static"]) for view in group.views)]
+        content.references = links.standard_links(self.references(group)[1])
+        return content
+
+
+def local_date(text, tz):
+    """日時か日付の文を、利用者の地域の日付にする（形が違えば「日付不明」）"""
+    if not isinstance(text, str) or not text:
+        return "日付不明"
+    if len(text) == 10:
+        return text
+    try:
+        return jsonio.parse_iso_utc(text).astimezone(tz).date().isoformat()
+    except jsonio.JsonError:
+        return "日付不明"

@@ -1,0 +1,557 @@
+# 報告書の、指摘のほかの節（実施概要・網羅の状況・撤回と受容・付録）の中身
+# - 詳細（detail.md）と HTML の報告書が共通で使う部品（report/parts.py）の並びを作る。文は伏せる前の文のまま渡し、伏せる・記号を
+#   逃がす・HTML のエスケープは、書き出す側が部品ごとに行う
+# - report_render の Report に足す部分（材料 self.m と、集計 self.coverage・self.views などを読む）。書き込みも通信もしない
+# - 判定不能・未実施・未照合を「該当なし」「解消」と言い換えない。理由コードは詳細と HTML にだけ出す
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+from datetime import timezone
+
+from core import fixedtext, jsonio, reasons
+from inventory import inventory as inventory_mod
+from ledger import acceptance, coverage
+from report import links
+from report.parts import Entry, Field, Heading, Links, Mark, Para, Table, Text
+from runlog import run_log
+from scope import consent as consent_mod
+from scope import plan as plan_mod
+
+# 資産の区分の表示名（画面の区分の名〔scope/ask.py の選択肢の label〕にそろえる。company は self と同じ区分の名）
+ASSET_LABELS = {"self": "自分または自社の資産", "company": "自分または自社の資産", "customer": "受託開発先の顧客の資産"}
+# 顧客の資産の網羅の行（audit と retest の両方。版を約束しない形）。詳細の 5 部の 3 要素の影響は、一覧が
+# null なので場面の文（retest は計画〔B14〕と同じ scope/consent.py の文、audit は下の文）
+CUSTOMER_DYNAMIC_LINE = "顧客の動的確認: 未対応"
+CUSTOMER_DYNAMIC_AUDIT_IMPACT = "動的確認を行わず、静的・依存・設定の診断だけを行う"
+AREA_LABELS = {"static": "静的", "deps": "依存", "config": "設定"}
+REPORT_ONLY_LABEL = "報告書の再生成（report-only）"
+TOOLS_TEXT = "併用ツールなし。静的レビューは AI の読解（手動レビュー相当）"
+BENCH_NOTE = "観点ごとの誤検知率の実測（誤検知ベンチ）は、この報告書に含みません（ベンチ未測定として扱います）"
+MANUAL_NOTE = "手動確認の観点表を参照"
+OUT_OF_SCOPE_RESULT = "判定不能（範囲外）"  # P3 の観点の結果
+# 出典とデータ源の IPA の資料の注記の頭（記録の規則 3: IPA を参照した記述は資料名・IPA・URL と AI 要約の注記を表示する）
+IPA_SOURCE_NOTE = "IPA の資料（資料名・URL は上の一覧）を基にした記述: "
+# 既知の侵害版の一覧が 0 件のときの注記（読めた一覧に項目が無いときだけ、依存を診断した実行の実施概要に添える）
+COMPROMISED_EMPTY_NOTE = ("既知の侵害版の一覧: 0 件（この版は名前と版で照合する項目を持ちません。依存の勧告の照会〔OSV。悪性のパッケージの記録を含む〕は"
+                          "別に行っており、0 件は侵害版が無いことを意味しません）")
+TERMS = (
+    ("推定", "パターンの一致だけ。経路の追跡が途中で切れたもの"),
+    ("追跡済み", "入力源から危険な処理までの経路をコードで追跡したもの"),
+    ("再現済み", "検証環境で非破壊に再現したもの"),
+    ("判定不能", "前提の確認が通らず、修正の確認に数えないもの"),
+    ("未実施", "この実行で判定していないもの（異常なしの意味ではない）"),
+    ("受容", "理由・承認者の役割・期限つきで対応を見送ったもの"),
+)
+
+
+def _join(items, sep="・"):
+    return sep.join(item for item in items if item)
+
+
+def _count(value):
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+
+def _dict(value):
+    """ほかの担当の出力の欄（形が違えば空として扱う。黙って値を作らない）"""
+    return value if isinstance(value, dict) else {}
+
+
+def local_time(moment, tz):
+    local = moment.astimezone(tz or timezone.utc)
+    offset = local.strftime("%z") or "+0000"
+    return "%s（UTC%s:%s）" % (local.strftime("%Y-%m-%d %H:%M"), offset[:3], offset[3:5])
+
+
+def reference_problems(fresh):
+    """参照資料の欄の不正と読めない資産の件数の部品（材料は refresh_scan.freshness_summary。0 の項は書かない）。無ければ空の一覧。
+    形の違う値からは件数を作らない"""
+    fresh = _dict(fresh)
+    out = []
+    if _count(fresh.get("invalid")):
+        out.append("欄の不正 %d 件" % _count(fresh.get("invalid")))
+    errors = fresh.get("asset_errors")
+    if isinstance(errors, list) and errors:
+        out.append("読めない資産 %d 件" % len(errors))
+    return out
+
+
+def reference_note(fresh):
+    """冒頭の注記（要約と詳細）の参照資料の行。資料の欄の不正か読めない資産があるときだけ出し（診断の質に関わる）、無ければ None。
+    確認の目安（next_review_due）を過ぎた資料の件数と、点検の記録（last_checked）は出さない"""
+    problems = reference_problems(fresh)
+    return "参照資料: " + _join(problems) if problems else None
+
+
+def reference_dates_text(fresh):
+    """実施概要の参照資料の確認日の行。確認日（last_reviewed）の最も古い日（日付の形でなければ「不明」）と、欄の不正・
+    読めない資産の件数（0 でないときだけ同じ行に足す）。確認の目安を過ぎた資料の件数と内訳は出さない"""
+    oldest = _dict(fresh).get("oldest_reviewed")
+    try:
+        jsonio.parse_date(oldest)
+    except jsonio.JsonError:
+        oldest = "不明"
+    return _join(["参照資料の確認日: 最も古い確認日 " + oldest] + reference_problems(fresh))
+
+
+def _line_numbers(value, limit=10):
+    if not isinstance(value, list):
+        return ""
+    return _join("%d" % item for item in value[:limit] if isinstance(item, int) and not isinstance(item, bool))
+
+
+def stop_items(stop):
+    """理由コードの 3 要素（何が起きたか・影響・次の手段）の部品"""
+    return [Text(line) for line in reasons.display_lines(stop)]
+
+
+class ReportSections(object):
+    """report_render.Report の、指摘のほかの節"""
+
+    # ---- 実施概要 ----
+
+    def overview_items(self):
+        m = self.m
+        cov = self.coverage
+        if m["report_only"]:
+            kinds = "この実行では診断していません（台帳の今の状態を示します）"
+        elif cov["kind"] == "retest":
+            kinds = "再確認（修正の後の静的な再検査と、条件を満たすときの動的な再確認）"
+        else:
+            kinds = _join(AREA_LABELS[area] for area in cov["areas"]) or "選んでいません"
+        start = None
+        for step in m["state"].get("steps") or []:
+            if step.get("cmd") == "session start":
+                start = step.get("at")
+                break
+        began = local_time(jsonio.parse_iso_utc(start), self.tz) if jsonio.is_time(start) else "開始の記録なし"
+        items = [
+            Field("対象", "%s（資産の区分: %s）" % (self.display_name(), ASSET_LABELS.get(m["asset_class"], "記録なし"))),
+            Field("診断の種類", kinds),
+            Field("道具", TOOLS_TEXT),
+            Field("外部照会の内訳", self.intel_text()),
+            Field("期間", "%s 〜 %s" % (began, local_time(m["now"], self.tz))),
+            Field("対話・非対話", run_log.ATTENDED_LABELS.get(m["attended"], "判定不能")),
+            Text(self.b2_line()),
+            Text(self.permission_text()),
+        ]
+        collation = m["collation"]
+        if isinstance(collation, dict) and (collation.get("sent") or collation.get("planned")):
+            items += [Text(line) for line in run_log.collation_lines(collation)]
+        inventory = m["tmp"]["inventory"]
+        if isinstance(inventory, dict):
+            items += [Text(line) for line in self.inventory_summary(inventory)]
+        elif not m["report_only"]:
+            items.append(Text("在庫: 記録がありません（%s）" % ("読めません" if m["tmp_status"]["inventory"] == "invalid" else "この実行では作っていません")))
+        items += [
+            Field("誤検知の測定", BENCH_NOTE),
+            Field("版", "プラグイン %s・Claude Code %s" % (m["plugin_version"], self.client_version())),
+            Field("参照資料の版", _join("%s %s" % (label, text) for label, text in m["asset_versions"])),
+            Text(reference_dates_text(m["freshness"])),
+        ]
+        # 侵害版の一覧が 0 件のとき、依存を診断した実行では 0 件の意味を添える（依存の勧告の照会は別に働く）
+        deps_run = "deps" in (m["args"].get("areas") or []) or isinstance(m["tmp"]["intel_results"], dict)
+        if m.get("compromised_count") == 0 and deps_run:
+            items.append(Text(COMPROMISED_EMPTY_NOTE))
+        return items
+
+    @staticmethod
+    def inventory_summary(inventory):
+        """在庫（B15）の件数の行（件数は在庫の counts と同じ。判定不能・未実施を言い換えない）"""
+        counts = inventory.get("counts") if isinstance(inventory.get("counts"), dict) else {}
+        lines = [
+            "在庫: ファイル %d 件（読んだ %d 件・seed を当てた %d 件・seed の候補 %d 件）%s"
+            % (
+                _count(counts.get("files")),
+                _count(counts.get("read")),
+                _count(counts.get("scanned")),
+                _count(counts.get("candidates")),
+                "" if inventory.get("complete") is not False else "。上限で打ち切り（未完了）",
+            )
+        ]
+        by_kind = counts.get("attention_by_kind") if isinstance(counts.get("attention_by_kind"), dict) else {}
+        if _count(counts.get("attention")):
+            detail = _join("%s %d" % (inventory_mod.ATTENTION_LABELS.get(kind, "注意"), _count(count)) for kind, count in sorted(by_kind.items()))
+            lines.append("読めなかった・注意: %d 件（%s。一覧は網羅の状況）" % (counts["attention"], detail or "内訳の記録なし"))
+        external = _dict(_dict(inventory.get("out_of_release_scope")).get("seed_language"))
+        if external:
+            lines.append(
+                "この版で seed の無い言語・テンプレートのファイル: %d 件（%s。対象外（この版では未対応））"
+                % (sum(_count(value) for value in external.values()), _join("%s %d" % (name, _count(value)) for name, value in sorted(external.items())))
+            )
+        deferred = _count(_dict(inventory.get("out_of_release_scope")).get("lockfile_format"))
+        if deferred:
+            lines.append("この版で未確認の形式の依存の記録: %d ファイル（対象外（この版では未対応））" % deferred)
+        if _count(counts.get("skipped_dirs")):
+            lines.append("生成物・依存などのフォルダとして読まなかったもの: %d か所" % counts["skipped_dirs"])
+        if _count(counts.get("claude_ide")):
+            lines.append("対象の中の Claude Code・IDE の設定: %d ファイル" % counts["claude_ide"])
+        if _count(counts.get("suppression_files")) or _count(counts.get("suppression_inline")):
+            lines.append("抑止の設定と記法: ファイル %d・記法 %d か所（一覧は網羅の状況）" % (_count(counts.get("suppression_files")), _count(counts.get("suppression_inline"))))
+        languages = [item for item in inventory.get("languages") or [] if isinstance(item, str)]
+        if languages:
+            lines.append("技術スタック（在庫）: " + _join(languages))
+        return lines
+
+    def client_version(self):
+        m = self.m
+        record = m["tmp"]["preflight"] or {}
+        if isinstance(record.get("client_version"), str) and record["client_version"]:
+            return record["client_version"]
+        attended = m["state"].get("attended") if isinstance(m["state"].get("attended"), dict) else {}
+        if isinstance(attended.get("client_version"), str) and attended["client_version"]:
+            return attended["client_version"]
+        header = m["header"] or {}
+        return header.get("client_version") or run_log.CLIENT_UNKNOWN
+
+    def b2_line(self):
+        record = self.m["tmp"]["preflight"] or {}
+        b2 = record.get("b2") if isinstance(record.get("b2"), dict) else {}
+        if isinstance(b2.get("line"), str) and b2["line"]:
+            return b2["line"]
+        return plan_mod.b2_line(self.m["state"].get("hook"), self.m["permission_mode"], self.client_version())
+
+    def permission_text(self):
+        capability = self.m["capability"]
+        if not isinstance(capability, dict):
+            mode = self.m["permission_mode"]
+            note = plan_mod.harness_note(mode)
+            return "権限モードの記録: %s%s" % (mode or "記録なし", "（%s）" % note if note else "")
+        permission = capability.get("permission_mode") or {}
+        text = "権限モードの記録: canary %s・probe %s" % (permission.get("canary") or "記録なし", permission.get("witness") or "送信なし")
+        if capability.get("harness_note"):
+            text += "（%s）" % capability["harness_note"]
+        return text
+
+    def intel_text(self):
+        m = self.m
+        results = m["tmp"]["intel_results"]
+        intel = (m["plan"] or {}).get("intel") or {}
+        if isinstance(results, dict):
+            summary = results.get("query_summary") or {}
+            by_destination = summary.get("by_destination") or {}
+            sent = ["%s %d 回" % (dest, _count(count)) for dest, count in sorted(by_destination.items())]
+            counts = results.get("counts") or {}
+            failed, not_approved = self._intel_failures()
+            return "照会 %d 回（%s）。パッケージ %d 件（助言あり %d 件・照会の失敗 %d 件・照会の承認なし %d 件）。送ったのはパッケージの名前・版・エコシステムと公開の ID だけです" % (
+                _count(summary.get("requests")),
+                _join(sent) or "宛先の記録なし",
+                _count(counts.get("packages")),
+                _count(counts.get("with_advisories")),
+                failed,
+                not_approved,
+            )
+        if m["mode"] == "audit" and "deps" not in self.coverage.get("areas", []):
+            return "依存の診断をしていないため、照会していません（0 件）"
+        if intel.get("query") is False:
+            return "照会していません（照会せずに実行。0 件）"
+        return "照会の記録がありません"
+
+    def _deferred_lockfiles(self):
+        doc = self.m["tmp"]["intel_deps"]
+        if isinstance(doc, dict):
+            return _count(_dict(doc.get("counts")).get("deferred_files"))
+        inventory = self.m["tmp"]["inventory"]
+        if isinstance(inventory, dict):
+            return _count(_dict(inventory.get("out_of_release_scope")).get("lockfile_format"))
+        return 0
+
+    def _intel_failures(self):
+        doc = self.m["tmp"]["intel_results"]
+        if not isinstance(doc, dict):
+            return 0, 0
+        counts = _dict(doc.get("counts"))
+        return _count(counts.get("failed")) + _count(counts.get("partial")), _count(counts.get("not_approved"))
+
+    # ---- 網羅の状況 ----
+
+    def previous_text(self):
+        """前回の報告書を指す文"""
+        return self.m["previous_label"] or "記録なし"
+
+    def customer_dynamic_items(self):
+        """顧客の資産の網羅の行: 「顧客の動的確認: 未対応」・固定文 FT-M.customer・3 要素・理由コード。
+        自分または自社の資産は空"""
+        if self.m["asset_class"] != "customer":
+            return []
+        impact = consent_mod.RETEST_STATIC_ONLY_IMPACT if self.coverage["kind"] == "retest" else CUSTOMER_DYNAMIC_AUDIT_IMPACT
+        stop = self.book.stop(consent_mod.CUSTOMER_DYNAMIC_CODE, impact=impact)
+        items = [Para(CUSTOMER_DYNAMIC_LINE), Text(fixedtext.get("FT-M.customer"))] + stop_items(stop)
+        return items + [Mark("理由コード", consent_mod.CUSTOMER_DYNAMIC_CODE)]
+
+    def coverage_items(self):
+        cov = self.coverage
+        items = [Para(self.coverage_line())]
+        if cov["kind"] == "retest":
+            items.append(Para("この実行は再確認（retest）です。観点表の網羅は、診断（audit）の報告書を参照してください（前回の報告書: %s）" % self.previous_text()))
+            items += self.customer_dynamic_items()
+            items.append(Heading("再確認の対象"))
+            if not cov["items"]:
+                items.append(Para("（再確認の対象の記録がありません）"))
+            else:
+                rows = [(item["id"], item["view"]["finding"]["title"] if item["view"] else "台帳に無い指摘", item["text"]) for item in cov["items"]]
+                items.append(Table(("ID", "題名", "結果"), rows, (1,)))
+        else:
+            if self.m["report_only"]:
+                items.append(
+                    Para(
+                        "この実行は%sで、観点表の診断をしていません。診断を行った実行の網羅の状況は、その報告書を参照してください（前回の報告書: %s）"
+                        % (REPORT_ONLY_LABEL, self.previous_text())
+                    )
+                )
+            items += self.customer_dynamic_items()
+            rows = []
+            for area in coverage.AREAS:
+                status = cov["area_status"][area]
+                rows.append((AREA_LABELS[area], "実施済み" if status["status"] == "performed" else "SKIPPED（%s）" % self.reason_label({"reason": status["reason"]})))
+            items += [Heading("診断の種類"), Table(("診断の種類", "状況"), rows, ())]
+            rows = [(row["viewpoint_id"], row.get("title") or row["viewpoint_id"], self.row_result(row), self.row_group(row)) for row in cov["rows"]]
+            items += [Heading("観点表の項目"), Table(("観点 ID", "観点", "結果", "区分"), rows, (1,))]
+            unsupported = [row for row in cov["rows"] if row["result"] == "unsupported"]
+            if unsupported:
+                stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="観点表の %d 項目は、この版では判定していません" % len(unsupported))
+                items += [Para("対象外（この版では未対応）の項目について:")] + stop_items(stop) + [Mark("理由コード", "OUT_OF_RELEASE_SCOPE")]
+            if cov["unknown"]:
+                items += [Heading("観点表に無い判定の記録"), Text(_join(cov["unknown"]) + "（観点表から消えた観点の記録。判定に使っていません）")]
+        items.append(Heading("リポジトリと IaC から見えない範囲（%s）" % OUT_OF_SCOPE_RESULT))
+        for row in cov["fixed_notes"]:
+            detection = (self.vp.get(row["viewpoint_id"]) or {}).get("detection")
+            items.append(
+                Field(
+                    "%s %s" % (row["viewpoint_id"], row.get("title") or row["viewpoint_id"]),
+                    OUT_OF_SCOPE_RESULT + ("（%s）" % detection if isinstance(detection, str) and detection else ""),
+                )
+            )
+        return items + self.inventory_items() + self.intel_items()
+
+    def inventory_items(self):
+        inventory = self.m["tmp"]["inventory"]
+        items = [Heading("読めなかった・注意")]
+        if not isinstance(inventory, dict):
+            return items + [Text("在庫の記録がありません（この実行では在庫を作っていません）"), Heading("対象内の抑止の棚卸し"), Text("在庫の記録がありません")]
+        attention = [item for item in inventory.get("attention") or [] if isinstance(item, dict)]
+        if not attention:
+            items.append(Text("在庫の範囲で、注意の記録は 0 件です"))
+        for item in attention:
+            detail = []
+            if _count(item.get("count")):
+                detail.append("%d 件" % item["count"])
+            if _line_numbers(item.get("lines")):
+                detail.append("行 " + _line_numbers(item.get("lines")))
+            label = inventory_mod.ATTENTION_LABELS.get(item.get("kind"), "注意")
+            items.append(Field(item.get("path") or "所在なし", label + ("（%s）" % _join(detail) if detail else "")))
+        items.append(Heading("対象内の抑止の棚卸し"))
+        suppressions = inventory.get("suppressions") or {}
+        files = [item for item in suppressions.get("files") or [] if isinstance(item, dict)]
+        inline_items = [item for item in suppressions.get("inline") or [] if isinstance(item, dict)]
+        if not files and not inline_items:
+            items.append(Text("在庫の範囲で、抑止の設定ファイルと記法は 0 件です"))
+        for item in files:
+            items.append(Field("抑止の設定ファイル", "%s（%s）" % (item.get("path") or "所在なし", item.get("tool") or "種類の記録なし")))
+        for item in inline_items:
+            where = "・行 " + _line_numbers(item.get("lines")) if _line_numbers(item.get("lines")) else ""
+            items.append(Field("抑止の記法", "%s（%s・%d か所%s）" % (item.get("path") or "所在なし", item.get("tool") or "種類の記録なし", _count(item.get("count")), where)))
+        external = (inventory.get("out_of_release_scope") or {}).get("seed_language") or {}
+        if isinstance(external, dict) and external:
+            items.append(Heading("この版で seed の無い言語"))
+            total = sum(_count(count) for count in external.values())
+            stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="%d 件のファイルは seed で走査していません" % total, detail="seed_language")
+            languages = sorted(external.items())
+            for language, count in languages[:-1]:
+                items.append(Text("%s: %d 件（対象外（この版では未対応）。%s）" % (language, _count(count), MANUAL_NOTE)))
+            language, count = languages[-1]
+            items.append(
+                Entry(
+                    "%s: %d 件（対象外（この版では未対応）。%s）" % (language, _count(count), MANUAL_NOTE),
+                    stop_items(stop) + [Mark("理由コード", "OUT_OF_RELEASE_SCOPE（細目: seed の無い言語）")],
+                )
+            )
+        return items
+
+    def intel_items(self):
+        deferred = self._deferred_lockfiles()
+        deps_doc = self.m["tmp"]["intel_deps"]
+        unsupported = _count(((deps_doc or {}).get("reason_counts") or {}).get("UNSUPPORTED_FORMAT")) if isinstance(deps_doc, dict) else 0
+        failed, not_approved = self._intel_failures()
+        if not (deferred or unsupported or failed or not_approved):
+            return []
+        items = [Heading("依存の記録と照会")]
+        if deferred:
+            stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="%d ファイルの依存の記録は、この版では読まず、照会していません" % deferred, detail="lockfile_format")
+            items.append(Entry("この版で未確認の形式の依存の記録: %d ファイル（対象外（この版では未対応））" % deferred, stop_items(stop)))
+        if unsupported:
+            stop = self.book.stop("UNSUPPORTED_FORMAT", impact="%d 件の依存の記録を読めず、照会していません" % unsupported)
+            items.append(Entry("読めない依存の記録: %d 件" % unsupported, stop_items(stop)))
+        if failed:
+            stop = self.book.stop("LOOKUP_FAILED", impact="%d 件のパッケージの照会に失敗し、助言の有無を判定できていません" % failed)
+            items.append(Entry("照会に失敗した依存: %d 件（判定不能）" % failed, stop_items(stop)))
+        if not_approved:
+            stop = self.book.stop("NOT_APPROVED", impact="%d 件のパッケージは照会していません" % not_approved)
+            items.append(Entry("照会していない依存: %d 件（未実施）" % not_approved, stop_items(stop)))
+        return items
+
+    # ---- 撤回・受容 ----
+
+    def suppression_items(self):
+        result = acceptance.summary([view["finding"] for view in self.views], self.today, self.m["run_id"])
+        delta = result["delta"]
+        items = [
+            Heading("受容済み"),
+            Field(
+                "抑制の件数",
+                "受容 %d 件・誤検知 %d 件（この実行での増減: 受容・誤検知に +%d 件・抑制の解除 %d 件・期限切れで未対応に戻した %d 件）"
+                % (result["counts"]["accepted"], result["counts"]["false_positive"], delta["added"], delta["removed"], delta["expired"]),
+            ),
+        ]
+        unconfirmed = None
+        for event in self.m["events"]:
+            if event.get("name") == "acceptance_checked" and isinstance(event.get("unconfirmed"), int):
+                unconfirmed = event["unconfirmed"]
+        if unconfirmed:
+            items.append(Text("未確認の受容（対話で確かめるまで未対応のまま扱います）: %d 件" % unconfirmed))
+        items += [self._suppressed(view, "受容") for view in self.accepted]
+        if self.expired:
+            items.append(Heading("受容の期限切れ（未対応に戻したもの）"))
+            items += [self._suppressed(view, "受容の期限切れ") for view in self.expired]
+        items.append(Heading("撤回（誤検知）"))
+        if not self.withdrawn:
+            items.append(Text("撤回した指摘は 0 件です"))
+        return items + [self._withdrawn(view) for view in self.withdrawn]
+
+    @staticmethod
+    def _suppressed(view, label):
+        finding = view["finding"]
+        suppression = finding.get("suppression") if isinstance(finding.get("suppression"), dict) else {}
+        return Entry(
+            "%s（%s・期限 %s）: %s" % (view["id"], label, suppression.get("expires") or "記録なし", finding["title"]),
+            [Field("理由", suppression.get("reason") or "記録なし"), Field("承認者の役割", suppression.get("approver_role") or "記録なし")],
+        )
+
+    def _withdrawn(self, view):
+        finding = view["finding"]
+        verification = finding.get("verification") if isinstance(finding.get("verification"), dict) else {}
+        suppression = finding.get("suppression") if isinstance(finding.get("suppression"), dict) else {}
+        details = [
+            Field("元の信号", "%s（観点 %s・所在 %s）" % (finding["title"], finding["class"]["viewpoint_id"], self.finding_content.place(view))),
+        ]
+        evidence = [step for step in verification.get("evidence") or [] if isinstance(step, dict)]
+        if evidence:
+            places = _join("%s（%s〜%s 行）" % (step.get("path"), step.get("line_start"), step.get("line_end")) for step in evidence)
+            details.append(Field("反証（所在）", places))
+        elif suppression.get("kind") == "false_positive":
+            details.append(Field("反証（所在）", "受容・誤検知の提案ファイルによる撤回（承認者の役割: %s）" % (suppression.get("approver_role") or "記録なし")))
+        else:
+            details.append(Field("反証（所在）", "記録がありません"))
+        if isinstance(verification.get("note"), str) and verification["note"].strip():
+            details.append(Field("誤検知の原因（検証の注記。文は未検証）", verification["note"]))
+        elif suppression.get("reason"):
+            details.append(Field("誤検知の原因（提案ファイルの理由）", suppression["reason"]))
+        return Entry("%s（撤回 %s）" % (view["id"], self.local_date((finding.get("state") or {}).get("since"))), details)
+
+    # ---- 付録 ----
+
+    def appendix_items(self):
+        versions = [("プラグイン", self.m["plugin_version"]), ("Claude Code", self.client_version())] + list(self.m["asset_versions"])
+        if self.m["decision_status"] == "draft":
+            versions.append(("重大度の決定表", "案（多角レビューの前）"))
+        items = [Text(fixedtext.get(ft)) for ft in ("FT-D1", "FT-D2", "FT-D3", "FT-D4")]
+        items += [Heading("用語"), Table(("用語", "意味"), list(TERMS), (1,))]
+        items += [Heading("版"), Table(("項目", "版"), versions, (1,))]
+        return items + [Heading("出典とデータ源")] + self.source_items()
+
+    def _used_source_ids(self):
+        ids = []
+        views = self.listed + self.accepted + self.withdrawn
+        for view in views:
+            for sid in view["viewpoint"].get("source_ids") or []:
+                if isinstance(sid, str) and sid not in ids:
+                    ids.append(sid)
+        for row in self.coverage["fixed_notes"]:
+            for sid in (self.vp.get(row["viewpoint_id"]) or {}).get("source_ids") or []:
+                if isinstance(sid, str) and sid not in ids:
+                    ids.append(sid)
+        deps_used = any(view["area"] == "deps" for view in views) or isinstance(self.m["tmp"]["intel_results"], dict)
+        if deps_used:
+            for sid in ("SRC-OSV", "SRC-CISA-KEV", "SRC-EPSS", "SRC-FIRST-CVSS"):
+                if sid not in ids:
+                    ids.append(sid)
+            aliases = []
+            for view in views:
+                source = view["finding"].get("source") or {}
+                aliases += [source.get("advisory_id") or ""] + list(source.get("aliases") or [])
+            if any(isinstance(item, str) and item.startswith("GHSA-") for item in aliases) and "SRC-GHSA" not in ids:
+                ids.append("SRC-GHSA")
+        return ids
+
+    def source_items(self):
+        """出典とデータ源（記録の規則 1〜3）: 使った出典ごとに名称・提供者・版・確認日・URL を 1 件 1 行で出し、IPA の資料には
+        AI 要約の注記（FT-C3）、各出典の表示の条件（sources.json の report_notice。CVSS・EPSS・GitHub Advisory・OSV・KEV・警察庁の
+        統計など）を続ける"""
+        by_id = dict((item.get("id"), item) for item in self.m["sources"] if isinstance(item, dict))
+        ids = [sid for sid in self._used_source_ids() if sid in by_id]
+        if not ids:
+            return [Text("この報告書が参照した出典の記録はありません")]
+        items = []
+        for sid in ids:
+            item = by_id[sid]
+            label = "%s %s（提供者 %s・版 %s・確認日 %s）" % (
+                sid,
+                item.get("title") or sid,
+                item.get("publisher") or "記載なし",
+                item.get("version") or "記載なし",
+                item.get("last_reviewed") or "記載なし",
+            )
+            url = links.readable(item["url"]) if isinstance(item.get("url"), str) and item["url"].startswith("https://") else None
+            items.append(Links(label, ((url or "URL の記載なし", url),)))
+        notices = []
+        if any(by_id[sid].get("publisher") == "IPA" for sid in ids):
+            notices.append(IPA_SOURCE_NOTE + fixedtext.get("FT-C3"))
+        for sid in ids:
+            notice = by_id[sid].get("report_notice")
+            if isinstance(notice, str) and notice.strip():
+                notices.append(notice)
+        if notices:
+            items += [Para("出典の表示:")] + [Text(text) for text in notices]
+        dates = self.fetch_dates()
+        if dates:
+            items += [Para("照会の取得日:")] + [Text(line) for line in dates]
+        return items
+
+    def fetch_dates(self):
+        out = []
+        stamps = []
+        epss_days = []
+        for view in self.listed + self.accepted + self.withdrawn:
+            source = view["finding"].get("source") or {}
+            if isinstance(source.get("fetched_at"), str):
+                stamps.append(source["fetched_at"])
+            epss = source.get("epss") if isinstance(source.get("epss"), dict) else {}
+            if isinstance(epss.get("date"), str) and epss["date"]:
+                epss_days.append(epss["date"])
+        if stamps:
+            out.append("依存の助言（OSV ほか）: %s 〜 %s" % (min(stamps), max(stamps)))
+        results = self.m["tmp"]["intel_results"]
+        kev = ((results or {}).get("sources") or {}).get("kev") if isinstance(results, dict) else None
+        if isinstance(kev, dict) and kev.get("catalog_version"):
+            out.append("KEV: カタログ %s（公開 %s）" % (kev["catalog_version"], kev.get("date_released") or "記載なし"))
+        models = []
+        packages = results.get("packages") if isinstance(results, dict) and isinstance(results.get("packages"), list) else []
+        for package in packages:
+            advisories = package.get("advisories") if isinstance(package, dict) and isinstance(package.get("advisories"), list) else []
+            for advisory in advisories:
+                epss = advisory.get("epss") if isinstance(advisory, dict) and isinstance(advisory.get("epss"), dict) else {}
+                if isinstance(epss.get("date"), str) and epss["date"]:
+                    epss_days.append(epss["date"])
+                if isinstance(epss.get("model_version"), str) and epss["model_version"] and epss["model_version"] not in models:
+                    models.append(epss["model_version"])
+        if epss_days:
+            # EPSS の出典の表示の条件（SRC-EPSS）: FIRST と Empirical Security・スコアの日付・版
+            out.append(
+                "EPSS（FIRST と Empirical Security）: スコアの日付 %s 〜 %s・モデルの版 %s"
+                % (min(epss_days), max(epss_days), "・".join(sorted(models)) if models else "この実行の照会の記録なし")
+            )
+        return out

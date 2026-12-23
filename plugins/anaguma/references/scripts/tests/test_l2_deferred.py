@@ -63,10 +63,11 @@ def own_reports(flow):
 
 
 def finding_block(detail, finding_id):
-    """詳細の 4 部の指摘の節（### <ID> から次の ### まで）"""
-    start = detail.index("### " + finding_id)
-    end = detail.find("\n### ", start + 4)
-    return detail[start:end if end >= 0 else len(detail)]
+    """詳細の 4 部の、その指摘（ID）の該当箇所の節（##### の見出しから、次の該当箇所か指摘か部の見出しまで）"""
+    row = detail.index("\n| %s |" % finding_id)
+    start = detail.rindex("\n##### ", 0, row)
+    ends = [detail.find(mark, row) for mark in ("\n##### ", "\n### ", "\n## ")]
+    return detail[start:min([end for end in ends if end >= 0] or [len(detail)])]
 
 
 def three_elements(code):

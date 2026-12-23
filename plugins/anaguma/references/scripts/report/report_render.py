@@ -3,6 +3,8 @@
 #   summary.md（要約。共有しやすい形。コード・所在・再現手順を含めない。50 行以内）と
 #   detail.md（詳細。取扱注意。ヘッダ → 冒頭の注記 → 1 要約 → 2 実施概要 → 3 指摘一覧 → 4 指摘詳細 → 5 網羅の状況 →
 #   6 撤回・受容 → 7 付録）を作る。台帳は変えない（実行記録に report_rendered の出来事を 1 行足すだけ）
+# - 指摘は、同じ内容（観点か依存のパッケージ）を 1 つの親にまとめ、該当箇所を子として並べる（集約は grouping.py、中身は
+#   findings.py）。件数は、指摘（親）・該当箇所（子）・台帳の ID の 3 つを、どれの数か分かるように書く
 # - 置き場所は成果物の置き場所（core/outputs.py。対象のリポジトリの直下の .agent/.local の下か、ホーム側）の
 #   yyyyMMdd_reports/。同じ日の 2 回目の実行からは番号を付け、前の報告書を上書きしない。実行 ID との対応は、対象フォルダの
 #   runs/{run_id}/report.json に残す（報告書を書いた後、出来事を足す前に書く）
@@ -38,10 +40,12 @@ from core import BBError, fixedtext, jsonio, knowledge, output, outputs, paths, 
 from core import deps as deps_mod
 from inventory import inventory as inventory_mod
 from inventory import work as work_mod
-from ledger import acceptance, coverage, severity, state_map
+from ledger import coverage, severity, state_map
 from ledger import ledger as ledger_mod
 from refresh import refresh_scan
-from report import mask
+from report import findings as findings_mod
+from report import grouping, mask, parts, sections
+from report.sections import AREA_LABELS, ASSET_LABELS, CUSTOMER_DYNAMIC_LINE, MANUAL_NOTE, OUT_OF_SCOPE_RESULT, REPORT_ONLY_LABEL
 from runlog import run_log
 from scope import consent as consent_mod
 from scope import plan as plan_mod
@@ -65,39 +69,12 @@ TMP_DOCS = {
 
 # ---- 表示のラベル（内部の符号は日本語のラベルだけで出す）----
 
-# 資産の区分の表示名（画面の区分の名〔scope/ask.py の選択肢の label〕にそろえる。company は self と同じ区分の名）
-ASSET_LABELS = {"self": "自分または自社の資産", "company": "自分または自社の資産", "customer": "受託開発先の顧客の資産"}
-# 顧客の資産の網羅の行（audit と retest の両方。版を約束しない形）。detail の 5 部の 3 要素の影響は、一覧が
-# null なので場面の文（retest は計画〔B14〕と同じ scope/consent.py の文、audit は下の文）
-CUSTOMER_DYNAMIC_LINE = "顧客の動的確認: 未対応"
-CUSTOMER_DYNAMIC_AUDIT_IMPACT = "動的確認を行わず、静的・依存・設定の診断だけを行う"
 # 顧客の承諾の記録の役割の符号の表示名（表示だけ。記録と封筒の値は変えない）。access_admin・delegate は scope/ask.py の ③ の
 # 選択肢と references/ops/consent-template.md の 4 章の語、operator（scope/consent.py の VERIFIED_BY_ROLE）は同じ文書の「受託側
 # （利用者）」。一覧に無い符号はそのまま出さない
 ROLE_LABELS = {"access_admin": "顧客のアクセス管理者", "delegate": "委任を受けた顧客の担当者", consent_mod.VERIFIED_BY_ROLE: "受託側（利用者）"}
 ROLE_NOT_LISTED = "一覧に無い値（承諾の記録を確かめてください）"
-AREA_LABELS = {"static": "静的", "deps": "依存", "config": "設定"}
 MODE_LABELS = {"audit": "診断（audit）", "retest": "再確認（retest）"}
-REPORT_ONLY_LABEL = "報告書の再生成（report-only）"
-EXPOSURE_LABELS = {"public_unauth": "公開・認証不要", "public_auth": "公開・認証あり", "internal": "内部", "unknown": "不明"}
-DATA_LABELS = {"personal": "個人情報", "credential": "認証情報", "payment": "決済", "other": "その他", "unknown": "不明"}
-# 本プラグインの基準の危険度（影響と前提条件。severity の base_risk。IPA の危険度の区分は使わない）
-BASE_RISK_LABELS = {"high": "高", "mid": "中", "low": "低"}
-STRICT_LABELS = {"exposure": "露出", "data_class": "扱うデータ"}
-VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ（版は未検証）", "unverifiable": "確認不能"}
-BASIS_LABELS = {
-    "seed_match": "seed の一致（経路は未追跡）",
-    "dataflow_traced": "入力から処理までの経路を、照合した引用で追跡",
-    "outside_seed": "seed の外で見つけた候補（所在つき）",
-    "advisory_match": "依存の助言と名前・版が一致",
-    "verifier_confirm": "検証（finding-verifier）で確認",
-    "verifier_downgrade": "検証で確度を下げた",
-    "verifier_needs_human": "検証で人の確認が要るとされた",
-    "regression": "再確認（retest）の結果",
-}
-DECISION_LABELS = {"confirm": "確認", "withdraw": "撤回", "downgrade": "確度を下げる", "needs_human": "人の確認が要る"}
-GATE_LABELS = {"pass": "通過", "fail": "不通過", "unknown": "不明", "n_a": "対象外"}
-RAISED_LABELS = {"kev": "KEV 掲載（悪用の報告あり）", "epss": "EPSS の値あり"}
 WHO_LABELS = {"static": "開発の担当者", "config": "開発と運用の担当者", "deps": "依存関係を管理する開発の担当者"}
 WHEN_LABELS = {
     "critical": "直ちに",
@@ -107,25 +84,12 @@ WHEN_LABELS = {
     "unclassified": "人が重大度を決めてから",
     "unrated": "人が重大度を決めてから",
 }
-UNSEEN_LABELS = {
-    "static": "コードの静的な読解に基づきます。実行時の設定・データ・前段の防御（WAF など）は見ていません",
-    "config": "設定ファイルの記述に基づきます。実環境の設定の状態は見ていません",
-    "deps": "依存の記録の名前と版の一致に基づきます。実際に呼ばれる経路（到達性）は確かめていません",
-}
-EVIDENCE_LABELS = {
-    "none": "保存していません（秘密の形の検出などは値を残しません）",
-    "missing": "ファイルがありません（保持の期限で削除済みの可能性があります）",
-    "mismatch": "ハッシュが台帳と一致しないため、載せません",
-    "too_large": "2 KiB を超えるため、載せません",
-    "unreadable": "読めないため、載せません",
-}
 SEVERITY_ROWS = ("critical", "high", "medium", "low", "unclassified", "unrated")
 MAIN_SEVERITIES = ("critical", "high", "medium", "low")
 STATE_COLUMNS = ("open", "fix_pending", "fixed", "accepted")
 LISTED_STATES = ("open", "fix_pending", "fixed")
 ACTIVE_STATES = ("open", "fix_pending")
 CONTRACT_ITEMS = ("個人データの扱い", "契約終了時の返却と削除")  # scope/consent.py の contract_warnings の項目名
-LANG_FENCES = {"python": "python", "javascript": "javascript", "typescript": "typescript", "vue": "vue", "csharp": "csharp"}
 VERSION_ASSETS = (
     ("viewpoints", "観点表"),
     ("standards", "基準対応"),
@@ -137,21 +101,10 @@ VERSION_ASSETS = (
 # ---- 固定の文（固定文の ID を持たない、本モジュールの決まった言い回し）----
 
 HOOK_NOTE = "フック未稼働。書き込みは事後検出のみ"  # evidence/report-structure.md の 2 章
-TOOLS_TEXT = "併用ツールなし。静的レビューは AI の読解（手動レビュー相当）"
 CVSS_LEGEND = "この版は CVSS の自己評価を出しません"
 DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります"  # evidence/masking.md
-IMPACT_NOTE = "確かめていない影響は断定しません。業務への影響は、対象の利用者と扱うデータに照らして人が確かめてください"
-BENCH_NOTE = "観点ごとの誤検知率の実測（誤検知ベンチ）は、この報告書に含みません（ベンチ未測定として扱います）"
-MANUAL_NOTE = "手動確認の観点表を参照"
-OUT_OF_SCOPE_RESULT = "判定不能（範囲外）"  # P3 の観点の結果
 NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
-DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
 PENDING_FILES_SHOWN = 10  # 詳細の冒頭の、取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
-# 出典とデータ源の IPA の資料の注記の頭（記録の規則 3: IPA を参照した記述は資料名・IPA・URL と AI 要約の注記を表示する）
-IPA_SOURCE_NOTE = "IPA の資料（資料名・URL は上の一覧）を基にした記述: "
-# 既知の侵害版の一覧が 0 件のときの注記（読めた一覧に項目が無いときだけ、依存を診断した実行の実施概要に添える）
-COMPROMISED_EMPTY_NOTE = ("既知の侵害版の一覧: 0 件（この版は名前と版で照合する項目を持ちません。依存の勧告の照会〔OSV。悪性のパッケージの記録を含む〕は"
-                          "別に行っており、0 件は侵害版が無いことを意味しません）")
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 
@@ -160,23 +113,6 @@ _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 def _tz(deps):
     return deps.local_tz or timezone.utc
-
-
-def _local_date(text, tz):
-    if not isinstance(text, str) or not text:
-        return "日付不明"
-    if len(text) == 10:
-        return text
-    try:
-        return jsonio.parse_iso_utc(text).astimezone(tz).date().isoformat()
-    except jsonio.JsonError:
-        return "日付不明"
-
-
-def _local_time(moment, tz):
-    local = moment.astimezone(tz)
-    offset = local.strftime("%z") or "+0000"
-    return "%s（UTC%s:%s）" % (local.strftime("%Y-%m-%d %H:%M"), offset[:3], offset[3:5])
 
 
 def _read_tmp(deps, run_id, key):
@@ -360,43 +296,6 @@ def _dict(value):
     return value if isinstance(value, dict) else {}
 
 
-def reference_problems(fresh):
-    """参照資料の欄の不正と読めない資産の件数の部品（材料は refresh_scan.freshness_summary。0 の項は書かない）。無ければ空の一覧。
-    形の違う値からは件数を作らない"""
-    fresh = _dict(fresh)
-    parts = []
-    if _count(fresh.get("invalid")):
-        parts.append("欄の不正 %d 件" % _count(fresh.get("invalid")))
-    errors = fresh.get("asset_errors")
-    if isinstance(errors, list) and errors:
-        parts.append("読めない資産 %d 件" % len(errors))
-    return parts
-
-
-def reference_note(fresh):
-    """冒頭の注記（要約と詳細）の参照資料の行。資料の欄の不正か読めない資産があるときだけ出し（診断の質に関わる）、無ければ None。
-    確認の目安（next_review_due）を過ぎた資料の件数と、点検の記録（last_checked）は出さない"""
-    parts = reference_problems(fresh)
-    return "参照資料: " + _join(parts) if parts else None
-
-
-def reference_dates_text(fresh):
-    """実施概要の参照資料の確認日の行。確認日（last_reviewed）の最も古い日（日付の形でなければ「不明」）と、欄の不正・
-    読めない資産の件数（0 でないときだけ同じ行に足す）。確認の目安を過ぎた資料の件数と内訳は出さない"""
-    oldest = _dict(fresh).get("oldest_reviewed")
-    try:
-        jsonio.parse_date(oldest)
-    except jsonio.JsonError:
-        oldest = "不明"
-    return _join(["参照資料の確認日: 最も古い確認日 " + oldest] + reference_problems(fresh))
-
-
-def _line_numbers(value, limit=10):
-    if not isinstance(value, list):
-        return ""
-    return _join("%d" % item for item in value[:limit] if isinstance(item, int) and not isinstance(item, bool))
-
-
 def role_label(code):
     """顧客の承諾の記録の役割の表示名。記録が無ければ「記録なし」、一覧に無い符号はそのまま出さない"""
     if not isinstance(code, str) or not code:
@@ -404,7 +303,7 @@ def role_label(code):
     return ROLE_LABELS.get(code, ROLE_NOT_LISTED)
 
 
-class Report(object):
+class Report(sections.ReportSections):
     """材料から 2 ファイルの本文を作る（純粋。書き込みなし）"""
 
     def __init__(self, m):
@@ -435,7 +334,14 @@ class Report(object):
         self.pending = [item for item in m.get("pending") or [] if isinstance(item, dict) and isinstance(item.get("id"), str)]
         self.coverage = self._coverage()
         self.customer = self._customer()
-        self.groups = self._groups()
+        # 指摘（親）と該当箇所（子）: 確認済みの親の後に、該当箇所がすべて人の確認待ちの親を置き、この順に番号を付ける
+        self.finding_content = findings_mod.FindingContent(self)
+        groups = grouping.build(self.listed)
+        self.confirmed_groups = [group for group in groups if not findings_mod.group_waiting(group)]
+        self.waiting_groups = [group for group in groups if findings_mod.group_waiting(group)]
+        self.groups = grouping.assign_numbers(self.confirmed_groups + self.waiting_groups)
+        self.contents = [self.finding_content.group(group) for group in self.groups]
+        self.spots = [spot for group in self.groups for spot in group.spots]
 
     # ---- 指摘の見方 ----
 
@@ -463,8 +369,11 @@ class Report(object):
             "viewpoint": self.vp.get(finding["class"]["viewpoint_id"]) or {},
         }
 
-    def _vp_title(self, view):
-        return view["viewpoint"].get("title") or view["finding"]["class"]["viewpoint_id"]
+    def local_date(self, text):
+        return findings_mod.local_date(text, self.tz)
+
+    def asset_label(self, asset_class):
+        return ASSET_LABELS.get(asset_class or self.m["asset_class"], "記録なし")
 
     def _what(self, code):
         return self.book.get(code)["what"]
@@ -472,7 +381,7 @@ class Report(object):
     def _next(self, code):
         return self.book.get(code)["next"]
 
-    def _dnp(self, view):
+    def dynamic_not_performed(self, view):
         regression = view["regression"] or {}
         return regression.get("result") == "indeterminate" and "DYNAMIC_NOT_PERFORMED" in view["codes"] and regression.get("static_outlook") == "likely_resolved"
 
@@ -480,7 +389,7 @@ class Report(object):
         """一覧の状態欄（写像表の表示。判定不能は先頭 1 件の短い表示を足す。DYNAMIC_NOT_PERFORMED は静的所見を足す）"""
         text = view["display"]
         regression = view["regression"] or {}
-        if self._dnp(view):
+        if self.dynamic_not_performed(view):
             return text + "・静的所見: 解消の見込み"
         if regression.get("result") == "indeterminate" and view["codes"]:
             return text + "・" + self._what(view["codes"][0])
@@ -744,7 +653,7 @@ class Report(object):
     def notes(self, detail=False):
         """冒頭の注記の行（固定文は逐語のまま）。参照資料の行は、欄の不正か読めない資産があるときだけ"""
         lines = []
-        reference = reference_note(self.m["freshness"])
+        reference = sections.reference_note(self.m["freshness"])
         if reference:
             lines.append(reference)
         if not self.hook_confirmed:
@@ -771,14 +680,27 @@ class Report(object):
     # ---- 件数 ----
 
     def counts(self):
+        """重大度 × 状態の該当箇所の数（1 か所に指摘が 2 件以上あれば、いちばん高い重大度と、いちばん進んでいない状態で 1 と数える。
+        受容は集約の外なので ID ごと）"""
         table = dict((level, dict((state, 0) for state in STATE_COLUMNS)) for level in SEVERITY_ROWS)
-        for view in self.views:
-            if view["state"] in STATE_COLUMNS and view["level"] in table:
-                table[view["level"]][view["state"]] += 1
+        cells = [(findings_mod.level_of(spot.views), findings_mod.state_of(spot.views)) for spot in self.spots]
+        cells += [(view["level"], view["state"]) for view in self.accepted]
+        for level, state in cells:
+            if level in table and state in STATE_COLUMNS:
+                table[level][state] += 1
         return table
+
+    def active_groups(self):
+        """未対応・修正確認待ちの該当箇所がある指摘（親）"""
+        return [group for group in self.groups if any(view["state"] in ACTIVE_STATES for view in group.views)]
+
+    def active_spots(self):
+        return [spot for spot in self.spots if any(view["state"] in ACTIVE_STATES for view in spot.views)]
 
     def facts(self):
         return {
+            "groups": len(self.groups),
+            "spots": len(self.spots),
             "findings": len(self.listed),
             "active": len(self.active),
             "waiting": len(self.waiting),
@@ -793,14 +715,14 @@ class Report(object):
         }
 
     def conclusion(self):
-        parts = []
-        for level in SEVERITY_ROWS:
-            count = sum(1 for view in self.active if view["level"] == level)
-            if count:
-                parts.append("%s %d" % (severity.label(level), count))
-        text = "台帳の未対応・修正確認待ちの指摘は %d 件%s" % (len(self.active), "（%s）" % _join(parts) if parts else "")
-        if self.waiting:
-            text += "で、うち人の確認待ち（推定）は %d 件" % len(self.waiting)
+        groups = self.active_groups()
+        text = "台帳の未対応・修正確認待ちの指摘は %d 件" % len(groups)
+        if groups:
+            levels = findings_mod.tally([findings_mod.level_of(group.views) for group in groups], severity.label, SEVERITY_ROWS)
+            text += "（%s。該当箇所は %d か所）" % (levels, len(self.active_spots()))
+        waiting = [group for group in groups if findings_mod.group_waiting(group)]
+        if waiting:
+            text += "で、うち人の確認待ち（推定）は %d 件" % len(waiting)
         return text + "、" + self.coverage_line().replace("網羅の状況: ", "網羅の状況は") + "です。"
 
     def count_table(self):
@@ -818,28 +740,19 @@ class Report(object):
         return lines
 
     def count_note(self):
-        return "誤検知（撤回）: %d 件。人の確認待ち（推定かつ未対応）: %d 件。判定不能: %d 件" % (len(self.withdrawn), len(self.waiting), len(self.indeterminate))
+        return "表の数は該当箇所の数です。指摘 %d 件（同じ内容を 1 つにまとめた数）・該当箇所 %d か所・台帳の ID %d 件（人の確認待ち %d 件・判定不能 %d 件）。誤検知（撤回）: %d 件" % (
+            len(self.groups), len(self.spots), len(self.listed), len(self.waiting), len(self.indeterminate), len(self.withdrawn)
+        )
 
     # ---- 上位 3 提言 ----
 
-    def _groups(self):
-        """確認済み（追跡済み以上）の未対応・修正確認待ちを観点ごとにまとめ、並び順（KEV → EPSS → 重大度）の先頭から"""
-        groups = []
-        index = {}
-        for view in self.active:
-            if view["confidence"] not in ("firm", "confirmed"):
-                continue
-            key = view["finding"]["class"]["viewpoint_id"]
-            if key not in index:
-                index[key] = len(groups)
-                groups.append([])
-            groups[index[key]].append(view)
-        return groups
-
-    def _impact_sentence(self, views):
-        first = views[0]
+    def impact_sentence(self, views):
+        """直さないときの影響の文（views は同じ指摘の、並び順の指摘）"""
+        first = max(views, key=lambda view: severity.order_rank(view["level"]))
         finding = first["finding"]
         if first["area"] == "deps" or (finding.get("severity") or {}).get("source") == "advisory":
+            if any(self.finding_content.is_malicious(view) for view in views):
+                return "悪性のコードを含むと報告された版が使われ続けます"
             kev = any(((view["finding"].get("source") or {}).get("kev") or {}).get("listed") is True for view in views)
             return "既知の脆弱性の助言がある版が使われ続けます%s" % ("（KEV 掲載: 悪用の報告あり）" if kev else "")
         basis = (finding.get("severity") or {}).get("basis") or {}
@@ -847,30 +760,48 @@ class Report(object):
             return "重大度の入力が欠けているか本プラグインの基準で決められないため、影響の大きさは人が確かめる必要があります"
         return "重大度 %s の根拠（露出: %s、扱うデータ: %s）に当たる欠陥が残ります" % (
             severity.label(first["level"]),
-            EXPOSURE_LABELS.get(basis.get("exposure"), "不明"),
-            DATA_LABELS.get(basis.get("data_class"), "不明"),
+            findings_mod.EXPOSURE_LABELS.get(basis.get("exposure"), "不明"),
+            findings_mod.DATA_LABELS.get(basis.get("data_class"), "不明"),
         )
 
-    def recommendations(self):
-        lines = []
-        for views in self.groups[:TOP_N]:
-            first = views[0]
+    def recommended(self):
+        """提言にする指摘: 直していない・確度が追跡済み以上の該当箇所がある親（並び順）と、その箇所の指摘 [(親, 指摘の並び)]"""
+        out = []
+        for group in self.confirmed_groups:
+            views = [view for view in group.views if view["state"] in ACTIVE_STATES and view["confidence"] in ("firm", "confirmed")]
+            if views:
+                out.append((group, views))
+        return out
+
+    def recommendation_items(self):
+        """上位 3 提言の材料（指摘の親ごと。文は伏せる前）"""
+        items = []
+        for group, views in self.recommended()[:TOP_N]:
+            spots = [spot for spot in group.spots if any(view in views for view in spot.views)]
             ids = [view["id"] for view in views[:IDS_SHOWN]]
             more = "ほか %d 件" % (len(views) - IDS_SHOWN) if len(views) > IDS_SHOWN else ""
             pending_only = all(view["state"] == "fix_pending" for view in views)
             action = "の修正を retest で確かめる" if pending_only else "を修正する"
+            level = findings_mod.level_of(views)
+            items.append(
+                {
+                    "number": group.number,
+                    "level": level,
+                    "who": WHO_LABELS.get(views[0]["area"], "開発の担当者"),
+                    "what": "指摘 %d「%s」%s（該当箇所 %d か所。%s）"
+                    % (group.number, self.finding_content.title(group), action, len(spots), _join(ids + [more])),
+                    "when": WHEN_LABELS.get(level, "人が重大度を決めてから"),
+                    "impact": self.impact_sentence(views),
+                }
+            )
+        return items
+
+    def recommendations(self):
+        lines = []
+        for item in self.recommendation_items():
             lines.append(
-                "%d. 誰が: %s。何を: %sの指摘 %d 件（%s）%s。目安: %s。放置したときの影響: %s。"
-                % (
-                    len(lines) + 1,
-                    WHO_LABELS.get(first["area"], "開発の担当者"),
-                    mask.inline(self._vp_title(first)),
-                    len(views),
-                    _join(ids + [more]),
-                    action,
-                    WHEN_LABELS.get(first["level"], "人が重大度を決めてから"),
-                    self._impact_sentence(views),
-                )
+                "%d. 誰が: %s。何を: %s。目安: %s。放置したときの影響: %s。"
+                % (len(lines) + 1, item["who"], mask.inline(item["what"]), item["when"], item["impact"])
             )
         if len(lines) < TOP_N and self.waiting:
             lines.append(
@@ -928,22 +859,6 @@ class Report(object):
             rows.append(("照会していない依存", "%d 件" % not_approved, "未実施（照会の承認なし）"))
         return rows
 
-    def _deferred_lockfiles(self):
-        doc = self.m["tmp"]["intel_deps"]
-        if isinstance(doc, dict):
-            return _count(_dict(doc.get("counts")).get("deferred_files"))
-        inventory = self.m["tmp"]["inventory"]
-        if isinstance(inventory, dict):
-            return _count(_dict(inventory.get("out_of_release_scope")).get("lockfile_format"))
-        return 0
-
-    def _intel_failures(self):
-        doc = self.m["tmp"]["intel_results"]
-        if not isinstance(doc, dict):
-            return 0, 0
-        counts = _dict(doc.get("counts"))
-        return _count(counts.get("failed")) + _count(counts.get("partial")), _count(counts.get("not_approved"))
-
     def outside_table(self, limit=None):
         rows = self.outside_rows()
         lines = ["| 範囲 | 件数 | 扱い |", "|---|---|---|"]
@@ -971,14 +886,14 @@ class Report(object):
             ASSET_LABELS.get(self.m["asset_class"], "記録なし"),
             self.m["run_id"],
             mode,
-            _local_time(self.m["now"], self.tz),
+            sections.local_time(self.m["now"], self.tz),
         )
 
     def summary_sections(self, level, compact=0):
         """要約の本文（level は見出しの # の数）。compact は 50 行に収めるための詰め方の段（0〜2）"""
         mark = "#" * level
         lines = [mark + " 結論", self.conclusion(), ""]
-        lines += [mark + " 件数（重大度 × 状態）"] + self.count_table() + ["", self.count_note(), ""]
+        lines += [mark + " 件数（重大度 × 状態。該当箇所の数）"] + self.count_table() + ["", self.count_note(), ""]
         lines += [mark + " 上位 3 提言"] + self.recommendations() + [""]
         lines += [mark + " 調べていない範囲", "- " + fixedtext.get("FT-R1"), "- " + fixedtext.get("FT-R2"), ""]
         lines += self.outside_table(limit=None if compact < 1 else 4) + [""]
@@ -1029,7 +944,7 @@ class Report(object):
         m = self.m
         lines = ["# 診断の報告書（詳細）", fixedtext.get("FT-F1"), "", "- " + self.meta_line()]
         if m["previous_report"]:
-            lines.append("- 前回の報告書: %s" % mask.inline(m["previous_label"]))
+            lines.append("- 前回の報告書: %s" % mask.inline(self.previous_text()))
         if self.customer:
             customer = self.customer
             lines += [
@@ -1070,357 +985,60 @@ class Report(object):
             lines.append("- 判定できていない再確認の対象: %s" % _join(item["id"] for item in cov["pending"]))
         return lines
 
-    def overview_lines(self):
-        m = self.m
-        cov = self.coverage
-        if m["report_only"]:
-            kinds = "この実行では診断していません（台帳の今の状態を示します）"
-        elif cov["kind"] == "retest":
-            kinds = "再確認（修正の後の静的な再検査と、条件を満たすときの動的な再確認）"
-        else:
-            kinds = _join(AREA_LABELS[area] for area in cov["areas"]) or "選んでいません"
-        start = None
-        for step in m["state"].get("steps") or []:
-            if step.get("cmd") == "session start":
-                start = step.get("at")
-                break
-        lines = [
-            "- 対象: %s（資産の区分: %s）" % (mask.inline(self.display_name()), ASSET_LABELS.get(m["asset_class"], "記録なし")),
-            "- 診断の種類: " + kinds,
-            "- 道具: " + TOOLS_TEXT,
-            "- 外部照会の内訳: " + self.intel_text(),
-            "- 期間: %s 〜 %s" % (_local_time(jsonio.parse_iso_utc(start), self.tz) if jsonio.is_time(start) else "開始の記録なし", _local_time(m["now"], self.tz)),
-            "- 対話・非対話: %s" % run_log.ATTENDED_LABELS.get(m["attended"], "判定不能"),
-            "- " + self.b2_line(),
-        ]
-        lines += self.permission_lines()
-        collation = m["collation"]
-        if isinstance(collation, dict) and (collation.get("sent") or collation.get("planned")):
-            lines += ["- " + line for line in run_log.collation_lines(collation)]
-        inventory = m["tmp"]["inventory"]
-        if isinstance(inventory, dict):
-            lines += ["- " + line for line in self.inventory_summary(inventory)]
-        elif not m["report_only"]:
-            lines.append("- 在庫: 記録がありません（%s）" % ("読めません" if m["tmp_status"]["inventory"] == "invalid" else "この実行では作っていません"))
-        lines += [
-            "- 誤検知の測定: " + BENCH_NOTE,
-            "- 版: プラグイン %s・Claude Code %s" % (mask.inline(m["plugin_version"]), mask.inline(self.client_version())),
-            "- 参照資料の版: " + _join("%s %s" % (label, mask.inline(text)) for label, text in m["asset_versions"]),
-            "- " + reference_dates_text(m["freshness"]),
-        ]
-        # 侵害版の一覧が 0 件のとき、依存を診断した実行では 0 件の意味を添える（依存の勧告の照会は別に働く）
-        deps_run = "deps" in (m["args"].get("areas") or []) or isinstance(m["tmp"]["intel_results"], dict)
-        if m.get("compromised_count") == 0 and deps_run:
-            lines.append("- " + COMPROMISED_EMPTY_NOTE)
-        return lines
-
-    @staticmethod
-    def inventory_summary(inventory):
-        """在庫（B15）の件数の行（件数は在庫の counts と同じ。判定不能・未実施を言い換えない）"""
-        counts = inventory.get("counts") if isinstance(inventory.get("counts"), dict) else {}
-        lines = [
-            "在庫: ファイル %d 件（読んだ %d 件・seed を当てた %d 件・seed の候補 %d 件）%s"
-            % (
-                _count(counts.get("files")),
-                _count(counts.get("read")),
-                _count(counts.get("scanned")),
-                _count(counts.get("candidates")),
-                "" if inventory.get("complete") is not False else "。上限で打ち切り（未完了）",
-            )
-        ]
-        by_kind = counts.get("attention_by_kind") if isinstance(counts.get("attention_by_kind"), dict) else {}
-        if _count(counts.get("attention")):
-            detail = _join("%s %d" % (inventory_mod.ATTENTION_LABELS.get(kind, "注意"), _count(count)) for kind, count in sorted(by_kind.items()))
-            lines.append("読めなかった・注意: %d 件（%s。一覧は 5 部）" % (counts["attention"], detail or "内訳の記録なし"))
-        external = _dict(_dict(inventory.get("out_of_release_scope")).get("seed_language"))
-        if external:
-            lines.append(
-                "この版で seed の無い言語・テンプレートのファイル: %d 件（%s。対象外（この版では未対応））"
-                % (sum(_count(value) for value in external.values()), _join("%s %d" % (mask.inline(name), _count(value)) for name, value in sorted(external.items())))
-            )
-        deferred = _count(_dict(inventory.get("out_of_release_scope")).get("lockfile_format"))
-        if deferred:
-            lines.append("この版で未確認の形式の依存の記録: %d ファイル（対象外（この版では未対応））" % deferred)
-        if _count(counts.get("skipped_dirs")):
-            lines.append("生成物・依存などのフォルダとして読まなかったもの: %d か所" % counts["skipped_dirs"])
-        if _count(counts.get("claude_ide")):
-            lines.append("対象の中の Claude Code・IDE の設定: %d ファイル" % counts["claude_ide"])
-        if _count(counts.get("suppression_files")) or _count(counts.get("suppression_inline")):
-            lines.append("抑止の設定と記法: ファイル %d・記法 %d か所（一覧は 5 部）" % (_count(counts.get("suppression_files")), _count(counts.get("suppression_inline"))))
-        languages = [item for item in inventory.get("languages") or [] if isinstance(item, str)]
-        if languages:
-            lines.append("技術スタック（在庫）: " + _join(mask.inline(item) for item in languages))
-        return lines
-
-    def client_version(self):
-        m = self.m
-        record = m["tmp"]["preflight"] or {}
-        if isinstance(record.get("client_version"), str) and record["client_version"]:
-            return record["client_version"]
-        attended = m["state"].get("attended") if isinstance(m["state"].get("attended"), dict) else {}
-        if isinstance(attended.get("client_version"), str) and attended["client_version"]:
-            return attended["client_version"]
-        header = m["header"] or {}
-        return header.get("client_version") or run_log.CLIENT_UNKNOWN
-
-    def b2_line(self):
-        record = self.m["tmp"]["preflight"] or {}
-        b2 = record.get("b2") if isinstance(record.get("b2"), dict) else {}
-        if isinstance(b2.get("line"), str) and b2["line"]:
-            return b2["line"]
-        return plan_mod.b2_line(self.m["state"].get("hook"), self.m["permission_mode"], self.client_version())
-
-    def permission_lines(self):
-        capability = self.m["capability"]
-        if not isinstance(capability, dict):
-            mode = self.m["permission_mode"]
-            note = plan_mod.harness_note(mode)
-            return ["- 権限モードの記録: %s%s" % (mask.inline(mode or "記録なし"), "（%s）" % note if note else "")]
-        permission = capability.get("permission_mode") or {}
-        text = "- 権限モードの記録: canary %s・probe %s" % (
-            mask.inline(permission.get("canary") or "記録なし"),
-            mask.inline(permission.get("witness") or "送信なし"),
-        )
-        if capability.get("harness_note"):
-            text += "（%s）" % capability["harness_note"]
-        return [text]
-
-    def intel_text(self):
-        m = self.m
-        results = m["tmp"]["intel_results"]
-        intel = (m["plan"] or {}).get("intel") or {}
-        if isinstance(results, dict):
-            summary = results.get("query_summary") or {}
-            by_destination = summary.get("by_destination") or {}
-            parts = ["%s %d 回" % (mask.inline(dest), _count(count)) for dest, count in sorted(by_destination.items())]
-            counts = results.get("counts") or {}
-            failed, not_approved = self._intel_failures()
-            return "照会 %d 回（%s）。パッケージ %d 件（助言あり %d 件・照会の失敗 %d 件・照会の承認なし %d 件）。送ったのはパッケージの名前・版・エコシステムと公開の ID だけです" % (
-                _count(summary.get("requests")),
-                _join(parts) or "宛先の記録なし",
-                _count(counts.get("packages")),
-                _count(counts.get("with_advisories")),
-                failed,
-                not_approved,
-            )
-        if m["mode"] == "audit" and "deps" not in self.coverage.get("areas", []):
-            return "依存の診断をしていないため、照会していません（0 件）"
-        if intel.get("query") is False:
-            return "照会していません（照会せずに実行。0 件）"
-        return "照会の記録がありません"
-
-    def list_table(self, views):
-        if not views:
+    def list_table(self, contents):
+        """指摘（親）の行の下に、該当箇所（子）の行を並べる。題名と所在は省略しない"""
+        if not contents:
             return ["（0 件）"]
-        lines = ["| ID | 題名 | 重大度 | 確度 | 状態 |", "|---|---|---|---|---|"]
-        for view in views:
+        lines = ["| 番号 | 指摘と該当箇所 | 重大度 | 確度 | 状態 |", "|---|---|---|---|---|"]
+        for content in contents:
+            states = [findings_mod.state_of(spot.views) for spot in content.group.spots]
             lines.append(
-                "| %s | %s | %s | %s | %s |"
+                "| **%d** | **%s**（該当箇所 %d か所） | %s | %s | %s |"
                 % (
-                    view["id"],
-                    mask.cell(view["finding"]["title"]),
-                    severity.label(view["level"]),
-                    state_map.confidence_label(view["confidence"]),
-                    mask.cell(self.status_text(view)),
+                    content.number,
+                    mask.inline(content.title),
+                    len(content.spots),
+                    severity.label(content.level),
+                    state_map.confidence_label(content.confidence),
+                    findings_mod.tally(states, lambda state: findings_mod.STATE_LABELS.get(state, state), STATE_COLUMNS),
                 )
             )
+            for spot in content.spots:
+                lines.append(
+                    "| %s | %s・%s | %s | %s | %s |"
+                    % (
+                        spot.number,
+                        mask.inline(spot.place),
+                        _join(row[0] for row in spot.rows),
+                        severity.label(spot.level),
+                        state_map.confidence_label(spot.confidence),
+                        mask.cell(self.spot_status(spot)),
+                    )
+                )
         return lines
 
+    def spot_status(self, spot):
+        """該当箇所の状態の文（指摘が 1 件なら写像表の表示、2 件以上なら ID ごとの状態の内訳）"""
+        texts = [row[4] for row in spot.rows]
+        if len(set(texts)) == 1:
+            return texts[0]
+        return findings_mod.tally(
+            [view["state"] for view in spot.spot.views], lambda state: findings_mod.STATE_LABELS.get(state, state), STATE_COLUMNS
+        )
+
     def list_lines(self):
-        lines = ["並び順: KEV の掲載 → EPSS → 重大度（優先度の軸は設けず、引き上げの理由を詳細に示します）", ""]
-        lines += ["### 確認済み"] + self.list_table(self.confirmed) + [""]
-        lines += ["### 人の確認待ち（推定かつ未対応）"] + self.list_table(self.waiting)
+        lines = [
+            "同じ内容の指摘を 1 つにまとめ、該当箇所をその下に並べています。番号はこの報告書の中だけのもので、再確認（retest）には ID を使います。"
+            "並び順: KEV の掲載 → EPSS → 重大度（優先度の軸は設けず、引き上げの理由を詳細に示します）",
+            "",
+        ]
+        confirmed = [content for content in self.contents if not content.waiting]
+        waiting = [content for content in self.contents if content.waiting]
+        lines += ["### 確認済み"] + self.list_table(confirmed) + [""]
+        lines += ["### 人の確認待ち（どの該当箇所も推定かつ未対応）"] + self.list_table(waiting)
         return lines
 
     # ---- 指摘詳細 ----
-
-    def location_text(self, finding, limit=None, start=False):
-        location = finding["location"]
-        lines_ = ""
-        if location.get("line_start"):
-            if location.get("line_end") and location["line_end"] != location["line_start"]:
-                lines_ = "（%d〜%d 行）" % (location["line_start"], location["line_end"])
-            else:
-                lines_ = "（%d 行）" % location["line_start"]
-        if location.get("kind") == "package" and isinstance(location.get("package"), dict):
-            package = location["package"]
-            text = "%s %s（%s）・%s%s" % (package.get("name"), package.get("version"), package.get("ecosystem"), location.get("path"), lines_)
-        elif location.get("kind") == "config_key" and location.get("config_key"):
-            text = "%s の設定 %s%s" % (location.get("path"), location["config_key"], lines_)
-        else:
-            text = "%s%s%s" % (location.get("path"), lines_, (" の " + location["symbol"]) if location.get("symbol") else "")
-        return mask.inline(text, limit, start)
-
-    def source_text(self, finding):
-        klass = finding["class"]
-        ids = [klass["viewpoint_id"]] + list(klass.get("cwe") or [])[:2] + list(klass.get("owasp") or [])[:1] + list(klass.get("asvs") or [])[:1]
-        source = finding.get("source") or {}
-        if source.get("advisory_id"):
-            ids.insert(1, source["advisory_id"])
-        return mask.cell(_join(ids))
-
-    def heading_rows(self, view):
-        finding = view["finding"]
-        confidence = state_map.confidence_label(view["confidence"])
-        if view["confidence"] == "tentative":
-            confidence += "（人の確認の前に是正要求へ使わない）"
-        rows = [
-            ("ID", view["id"]),
-            ("資産の区分", ASSET_LABELS.get(finding.get("asset_class") or self.m["asset_class"], "記録なし")),
-            ("重大度", severity.label(view["level"])),
-            ("確度", confidence),
-            ("状態", mask.cell(view["display"])),
-            ("所在", self.location_text(finding, mask.CELL_MAX_CHARS)),
-            ("出典", self.source_text(finding)),
-        ]
-        raised = [RAISED_LABELS.get(item, item) for item in (finding.get("severity") or {}).get("raised_by") or []]
-        if raised:
-            rows.append(("引き上げ理由", mask.cell(_join(raised))))
-        return ["| 項目 | 内容 |", "|---|---|"] + ["| %s | %s |" % row for row in rows]
-
-    def point_text(self, view):
-        finding = view["finding"]
-        location = finding["location"]
-        if location.get("kind") == "package" and isinstance(location.get("package"), dict):
-            source = finding.get("source") or {}
-            text = "依存 %sに、助言 %s があります。" % (
-                self.location_text(finding),
-                mask.inline(source.get("advisory_id") or "記録なし"),
-            )
-        else:
-            text = "%sで、観点「%s」に当たる記述を検出しました。" % (self.location_text(finding, start=True), mask.inline(self._vp_title(view)))
-        text += "確度は%sです。" % state_map.confidence_label(view["confidence"])
-        if finding.get("introduced_by"):
-            text += "修正によって生じた新しい指摘です（元の指摘: %s）。" % finding["introduced_by"]
-        return text
-
-    def basis_lines(self, view):
-        finding = view["finding"]
-        lines = ["- 所在: " + self.location_text(finding)]
-        text, status = self.m["evidence"].get(view["id"], (None, "none"))
-        if text is not None:
-            lines.append("- 対象の内容の逐語の引用（スクリプトが照合し、伏せたもの）:")
-            lines.append(mask.code_block(ledger_mod.truncate_utf8(mask.mask(text), ledger_mod.SNIPPET_MAX_BYTES), self._fence_lang(finding)))
-        else:
-            lines.append("- 断片: " + EVIDENCE_LABELS.get(status, EVIDENCE_LABELS["unreadable"]))
-        analysis = finding.get("analysis") or {}
-        flow = [step for step in analysis.get("dataflow") or [] if isinstance(step, dict)]
-        if flow:
-            lines.append(
-                "- 経路（照合済みの引用の所在）: "
-                + " → ".join(mask.inline("%s（%s〜%s 行）" % (step.get("path"), step.get("line_start"), step.get("line_end"))) for step in flow)
-            )
-        if analysis.get("rationale"):
-            lines.append("- エージェントの説明（文は未検証。引用と経路の所在はスクリプトが照合済み）:")
-            lines.append(mask.code_block(analysis["rationale"]))
-        return lines
-
-    def _fence_lang(self, finding):
-        condition = (finding.get("detection") or {}).get("condition") or {}
-        return LANG_FENCES.get(condition.get("language"), "text")
-
-    def impact_lines(self, view):
-        finding = view["finding"]
-        sev = finding.get("severity") or {}
-        basis = sev.get("basis") or {}
-        label = severity.label(view["level"])
-        lines = []
-        if sev.get("source") == "advisory":
-            source_label = "（%s）" % mask.inline(basis["label_source"]) if basis.get("label_source") else ""
-            lines.append("- 重大度 %s: 照会元の区分%s" % (label, source_label))
-            if view["level"] == "unrated":
-                lines.append("- 照会元に重大度の区分が無いため「未評価」です（低くは付けていません）")
-            source = finding.get("source") or {}
-            for item in source.get("cvss") or []:
-                if isinstance(item, dict):
-                    lines.append("- CVSS（照会元の値・FIRST の仕様・未検算）: " + mask.inline(self._cvss_text(item)))
-            lines.append("- " + self._kev_text(source.get("kev")))
-            lines.append("- " + self._epss_text(source.get("epss")))
-        elif view["level"] == "unrated":
-            lines.append("- 重大度 未評価: 決定表の入力（本プラグインの基準・露出・扱うデータ）が欠けたため、低くは付けていません")
-        elif view["level"] == "unclassified":
-            lines.append("- 重大度 未分類: 本プラグインの基準（影響と前提条件）で決められませんでした。人が重大度を決めてください")
-        else:
-            lines.append(
-                "- 重大度 %s: 決定表の行 %s（本プラグインの基準 %s・露出 %s・扱うデータ %s）"
-                % (
-                    label,
-                    mask.inline(basis.get("row_id") or "記録なし"),
-                    BASE_RISK_LABELS.get(basis.get("base_risk"), "不明"),
-                    EXPOSURE_LABELS.get(basis.get("exposure"), "不明"),
-                    DATA_LABELS.get(basis.get("data_class"), "不明"),
-                )
-            )
-        strict = [STRICT_LABELS.get(axis, axis) for axis in basis.get("assumed_strict") or []]
-        if strict:
-            lines.append("- %s が不明のため、厳しい側の値で評価しました" % _join(strict))
-        lines.append("- " + IMPACT_NOTE)
-        return lines
-
-    @staticmethod
-    def _cvss_text(item):
-        return "%s %s（スコア %s・出典 %s・取得 %s）" % (
-            item.get("version") or "版の記載なし",
-            item.get("vector"),
-            item.get("score") if item.get("score") is not None else "記載なし",
-            item.get("source") or "記載なし",
-            item.get("fetched_at") or "記載なし",
-        )
-
-    @staticmethod
-    def _kev_text(kev):
-        if not isinstance(kev, dict):
-            return "KEV: 照会の記録がありません"
-        catalog = kev.get("catalog_version") or "版の記載なし"
-        if kev.get("listed") is True:
-            return "KEV: 掲載あり（追加 %s・期限 %s・カタログ %s）" % (kev.get("date_added") or "記載なし", kev.get("due_date") or "記載なし", catalog)
-        if kev.get("listed") is False:
-            return "KEV: 掲載なし（カタログ %s）" % catalog
-        return "KEV: 掲載を確かめられませんでした（未掲載とは限りません）"
-
-    @staticmethod
-    def _epss_text(epss):
-        if not isinstance(epss, dict):
-            return "EPSS: 値の記録がありません"
-        # EPSS の出典の表示（SRC-EPSS）: FIRST と Empirical Security とスコアの日付（モデルの版は付録の「照会の取得日」）
-        return "EPSS: %s（パーセンタイル %s・スコアの日付 %s・FIRST と Empirical Security）" % (
-            epss.get("score"),
-            epss.get("percentile") if epss.get("percentile") is not None else "記載なし",
-            epss.get("date") or "記載なし",
-        )
-
-    def remediation_lines(self, view):
-        finding = view["finding"]
-        remediation = finding.get("remediation") or {}
-        lines = []
-        for name, label, lang in (("diff", "差分", "diff"), ("root_fix", "根本的解決", "text"), ("mitigation", "保険的対策", "text")):
-            value = remediation.get(name)
-            if isinstance(value, str) and value.strip():
-                lines.append("- %s（エージェントの案。未検証）:" % label)
-                lines.append(mask.code_block(value, lang))
-            else:
-                lines.append("- %s: 案がありません" % label)
-        fix = view["viewpoint"].get("fix")
-        if isinstance(fix, str) and fix:
-            lines.append("- 観点表の修正方針（参考）: " + mask.inline(fix))
-        same = [other["id"] for other in self.listed if other["id"] != view["id"] and other["finding"]["class"]["viewpoint_id"] == finding["class"]["viewpoint_id"]]
-        if same:
-            lines.append("- 横展開の確認: 同じ観点の指摘がほかに %d 件あります（%s）。同じ作りの箇所もあわせて直してください" % (len(same), _join(same[:IDS_SHOWN] + (["ほか %d 件" % (len(same) - IDS_SHOWN)] if len(same) > IDS_SHOWN else []))))
-        lines.append("- 対象には書き込んでいません。修正は利用者が行ってください")
-        return lines
-
-    def regression_test_lines(self, view):
-        lines = []
-        verify = view["viewpoint"].get("verify")
-        if isinstance(verify, str) and verify:
-            lines.append("- 確かめ方（観点表。非破壊の確認だけ）: " + mask.inline(verify))
-        test = (view["finding"].get("remediation") or {}).get("regression_test")
-        if isinstance(test, str) and test.strip():
-            lines.append("- 恒久テストのコード案（エージェントの案。未検証）:")
-            lines.append(mask.code_block(test))
-        else:
-            lines.append("- 恒久テストのコード案: 案がありません")
-        return lines
 
     def regression_label(self, view):
         regression = view["regression"] or {}
@@ -1432,80 +1050,45 @@ class Report(object):
             text += "（" + self._what(view["codes"][0]) + "）"
         return text
 
-    def regression_lines(self, view):
-        regression = view["regression"]
-        if not regression:
-            return []
-        parts = [_local_date(regression.get("at"), self.tz), "版の確認: " + VERSION_LABELS.get(regression.get("version_check"), "記録なし")]
-        range_label = (self.smap.range_labels or {}).get(regression.get("range"))
-        if range_label:
-            parts.append("確認の範囲: " + range_label)
-        if regression.get("confidence"):
-            parts.append("解消の確度: " + state_map.confidence_label(regression["confidence"]))
-        lines = ["- 最新の回帰結果: %s（%s）" % (self.regression_label(view), _join(parts))]
-        codes = view["codes"]
-        if not codes:
-            return lines
-        first = codes[0]
-        if self._dnp(view):
+    def spot_detail(self, content):
+        """該当箇所（子）の節"""
+        lines = ["##### %s %s" % (content.number, mask.inline(content.place)), ""]
+        names = dict((row[0], row[1]) for row in content.rows)
+        lines += ["| ID | 観点・助言 | 重大度 | 確度 | 状態 |", "|---|---|---|---|---|"]
+        for finding_id, what, level, confidence, status in content.rows:
             lines.append(
-                "- 判定不能（理由: %s）。静的所見: 解消の見込み。影響: %s。次の手段: %s" % (self._what(first), DNP_IMPACT, self._next(first))
+                "| %s | %s | %s | %s | %s |"
+                % (finding_id, mask.inline(what), severity.label(level), state_map.confidence_label(confidence), mask.cell(status))
             )
-        else:
-            impact = "この指摘の回帰結果は判定不能です。修正の確認とは数えず、状態は進めていません" if regression.get("result") == "indeterminate" else "回帰結果の判定の前提に当たる理由です"
-            lines += ["- 何が起きたか: " + self._what(first), "- 影響: " + impact, "- 次の手段: " + self._next(first)]
-        lines.append("- 理由コード: %s%s" % (first, "（ほか: %s）" % _join(codes[1:]) if len(codes) > 1 else ""))
+        for heading, items in (
+            ("根拠", content.basis),
+            ("重大度の根拠", content.severity),
+            ("修正案", content.remedy),
+            ("回帰テスト手順", content.tests),
+            ("不確実性", content.uncertainty),
+        ):
+            if items:
+                lines += ["", "###### " + heading] + parts.markdown_blocks(items, names)
         return lines
 
-    def uncertainty_lines(self, view):
-        finding = view["finding"]
-        confidence = finding.get("confidence") or {}
-        lines = ["- 確度の根拠: " + BASIS_LABELS.get(confidence.get("basis"), "記録の理由（ほか）")]
-        history = [item for item in confidence.get("history") or [] if isinstance(item, dict)]
-        if len(history) > 1:
-            lines.append(
-                "- 確度の履歴: "
-                + " → ".join("%s（%s）" % (state_map.confidence_label(item.get("level")), _local_date(item.get("at"), self.tz)) for item in history)
-            )
-        lines.append("- 見ていない範囲: " + UNSEEN_LABELS.get(view["area"], UNSEEN_LABELS["static"]))
-        analysis = finding.get("analysis") or {}
-        if _count(analysis.get("dataflow_unverified")):
-            lines.append("- 経路の引用のうち %d 件は対象の内容と照合できず、根拠に使っていません" % analysis["dataflow_unverified"])
-        if _count(analysis.get("quote_occurrences")) > 1:
-            lines.append("- 同じ引用が %d 箇所にあります（所在は候補の行に最も近い 1 箇所）" % analysis["quote_occurrences"])
-        verification = finding.get("verification")
-        if isinstance(verification, dict):
-            gates = verification.get("gates") or {}
-            gate_text = _join("%s %s" % (gate.upper(), GATE_LABELS.get(gates.get(gate), "記録なし")) for gate in ledger_mod.GATES)
-            lines.append(
-                "- 検証（7 問の関門）: 判断 %s（求めた判断: %s）・%s"
-                % (DECISION_LABELS.get(verification.get("decision"), "記録なし"), DECISION_LABELS.get(verification.get("requested"), "記録なし"), gate_text)
-            )
-            if _count(verification.get("evidence_unverified")):
-                lines.append("- 検証の引用のうち %d 件は対象の内容と照合できず、使っていません" % verification["evidence_unverified"])
-            if isinstance(verification.get("note"), str) and verification["note"].strip():
-                lines.append("- 検証の注記（文は未検証）:")
-                lines.append(mask.code_block(verification["note"]))
-        else:
-            lines.append("- 検証（finding-verifier）の記録はありません")
-        lines += self.regression_lines(view)
-        return lines
-
-    def finding_detail(self, view):
-        finding = view["finding"]
-        lines = ["### %s %s" % (view["id"], mask.inline(finding["title"])), ""] + self.heading_rows(view)
-        viewpoint = view["viewpoint"]
-        # 出典の注記（記録の規則 3）: 観点の出典の表示（資料名・提供者・AI 要約か加工の旨）と原典の URL
-        attribution = viewpoint.get("attribution")
-        if isinstance(attribution, str) and attribution:
-            urls = [url for url in viewpoint.get("source_urls") or [] if isinstance(url, str) and url.startswith("https://")]
-            lines += ["", "出典の注記: " + mask.inline(attribution + ("。原典: " + "・".join(urls) if urls else ""))]
-        lines += ["", "#### 要点", self.point_text(view), ""]
-        lines += ["#### 根拠"] + self.basis_lines(view) + [""]
-        lines += ["#### 影響"] + self.impact_lines(view) + [""]
-        lines += ["#### 修正案"] + self.remediation_lines(view) + [""]
-        lines += ["#### 回帰テスト手順"] + self.regression_test_lines(view) + [""]
-        lines += ["#### 不確実性"] + self.uncertainty_lines(view)
+    def group_detail(self, content):
+        """指摘（親）の節と、その該当箇所"""
+        lines = ["### 指摘 %d %s" % (content.number, mask.inline(content.title)), "", "| 項目 | 内容 |", "|---|---|"]
+        lines += ["| %s | %s |" % (name, mask.inline(value)) for name, value in content.rows]
+        if content.attributions:
+            lines += [""] + parts.markdown(content.attributions)
+        for heading, items in (
+            ("要点", content.overview),
+            ("影響", content.impact),
+            ("修正方針", content.remedy),
+            ("確かめ方", content.verify),
+            ("見ていない範囲", content.unseen),
+        ):
+            if items:
+                lines += ["", "#### " + heading] + parts.markdown(items)
+        lines += ["", "#### 該当箇所（%d か所）" % len(content.spots)]
+        for spot in content.spots:
+            lines += [""] + self.spot_detail(spot)
         return lines
 
     def legend_lines(self):
@@ -1527,321 +1110,9 @@ class Report(object):
         lines = self.legend_lines()
         if not self.listed:
             return lines + ["", "（指摘は 0 件です）"]
-        for view in self.confirmed + self.waiting:
-            lines += [""] + self.finding_detail(view)
+        for content in self.contents:
+            lines += [""] + self.group_detail(content)
         return lines
-
-    # ---- 網羅の状況 ----
-
-    def customer_dynamic_lines(self):
-        """顧客の資産の網羅の行: 「顧客の動的確認: 未対応」・固定文 FT-M.customer・3 要素・理由コード。
-        自分または自社の資産は空"""
-        if self.m["asset_class"] != "customer":
-            return []
-        impact = consent_mod.RETEST_STATIC_ONLY_IMPACT if self.coverage["kind"] == "retest" else CUSTOMER_DYNAMIC_AUDIT_IMPACT
-        stop = self.book.stop(consent_mod.CUSTOMER_DYNAMIC_CODE, impact=impact)
-        lines = ["", CUSTOMER_DYNAMIC_LINE, "- " + fixedtext.get("FT-M.customer")] + ["- " + line for line in reasons.display_lines(stop)]
-        return lines + ["- 理由コード: " + consent_mod.CUSTOMER_DYNAMIC_CODE]
-
-    def previous_text(self):
-        """前回の報告書を指す文（Markdown に埋め込む形）"""
-        return mask.inline(self.m["previous_label"]) if self.m["previous_label"] else "記録なし"
-
-    def coverage_lines(self):
-        cov = self.coverage
-        lines = [self.coverage_line()]
-        if cov["kind"] == "retest":
-            lines.append("この実行は再確認（retest）です。観点表の網羅は、診断（audit）の報告書を参照してください（前回の報告書: %s）" % self.previous_text())
-            lines += self.customer_dynamic_lines()
-            lines += ["", "### 再確認の対象"]
-            if not cov["items"]:
-                lines.append("（再確認の対象の記録がありません）")
-            else:
-                lines += ["| ID | 題名 | 結果 |", "|---|---|---|"]
-                for item in cov["items"]:
-                    title = item["view"]["finding"]["title"] if item["view"] else "台帳に無い指摘"
-                    lines.append("| %s | %s | %s |" % (mask.cell(item["id"]), mask.cell(title), mask.cell(item["text"])))
-        else:
-            if self.m["report_only"]:
-                lines.append("この実行は%sで、観点表の診断をしていません。診断を行った実行の網羅の状況は、その報告書を参照してください（前回の報告書: %s）" % (REPORT_ONLY_LABEL, self.previous_text()))
-            lines += self.customer_dynamic_lines()
-            lines += ["", "### 診断の種類", "| 診断の種類 | 状況 |", "|---|---|"]
-            for area in coverage.AREAS:
-                status = cov["area_status"][area]
-                if status["status"] == "performed":
-                    text = "実施済み"
-                else:
-                    text = "SKIPPED（%s）" % self.reason_label({"reason": status["reason"]})
-                lines.append("| %s | %s |" % (AREA_LABELS[area], mask.cell(text)))
-            lines += ["", "### 観点表の項目", "| 観点 ID | 観点 | 結果 | 区分 |", "|---|---|---|---|"]
-            for row in cov["rows"]:
-                lines.append(
-                    "| %s | %s | %s | %s |"
-                    % (mask.cell(row["viewpoint_id"]), mask.cell(row.get("title") or row["viewpoint_id"]), mask.cell(self.row_result(row)), mask.cell(self.row_group(row)))
-                )
-            unsupported = [row for row in cov["rows"] if row["result"] == "unsupported"]
-            if unsupported:
-                stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="観点表の %d 項目は、この版では判定していません" % len(unsupported))
-                lines += ["", "対象外（この版では未対応）の項目について:"] + ["- " + line for line in reasons.display_lines(stop)] + ["- 理由コード: OUT_OF_RELEASE_SCOPE"]
-            if cov["unknown"]:
-                lines += ["", "### 観点表に無い判定の記録", "- " + _join(mask.inline(vid) for vid in cov["unknown"]) + "（観点表から消えた観点の記録。判定に使っていません）"]
-        lines += ["", "### リポジトリと IaC から見えない範囲（%s）" % OUT_OF_SCOPE_RESULT]
-        for row in cov["fixed_notes"]:
-            item = self.vp.get(row["viewpoint_id"]) or {}
-            detection = item.get("detection")
-            lines.append(
-                "- %s %s: %s%s"
-                % (
-                    mask.inline(row["viewpoint_id"]),
-                    mask.inline(row.get("title") or row["viewpoint_id"]),
-                    OUT_OF_SCOPE_RESULT,
-                    "（%s）" % mask.inline(detection) if isinstance(detection, str) and detection else "",
-                )
-            )
-        lines += self.inventory_lines()
-        lines += self.intel_lines()
-        return lines
-
-    def inventory_lines(self):
-        inventory = self.m["tmp"]["inventory"]
-        lines = ["", "### 読めなかった・注意"]
-        if not isinstance(inventory, dict):
-            lines.append("- 在庫の記録がありません（この実行では在庫を作っていません）")
-            return lines + ["", "### 対象内の抑止の棚卸し", "- 在庫の記録がありません"]
-        attention = [item for item in inventory.get("attention") or [] if isinstance(item, dict)]
-        if not attention:
-            lines.append("- 在庫の範囲で、注意の記録は 0 件です")
-        for item in attention:
-            detail = []
-            if _count(item.get("count")):
-                detail.append("%d 件" % item["count"])
-            if _line_numbers(item.get("lines")):
-                detail.append("行 " + _line_numbers(item.get("lines")))
-            lines.append(
-                "- %s: %s%s"
-                % (mask.inline(item.get("path") or "所在なし"), inventory_mod.ATTENTION_LABELS.get(item.get("kind"), "注意"), "（%s）" % _join(detail) if detail else "")
-            )
-        lines += ["", "### 対象内の抑止の棚卸し"]
-        suppressions = inventory.get("suppressions") or {}
-        files = [item for item in suppressions.get("files") or [] if isinstance(item, dict)]
-        inline_items = [item for item in suppressions.get("inline") or [] if isinstance(item, dict)]
-        if not files and not inline_items:
-            lines.append("- 在庫の範囲で、抑止の設定ファイルと記法は 0 件です")
-        for item in files:
-            lines.append("- 抑止の設定ファイル: %s（%s）" % (mask.inline(item.get("path") or "所在なし"), mask.inline(item.get("tool") or "種類の記録なし")))
-        for item in inline_items:
-            lines.append(
-                "- 抑止の記法: %s（%s・%d か所%s）"
-                % (
-                    mask.inline(item.get("path") or "所在なし"),
-                    mask.inline(item.get("tool") or "種類の記録なし"),
-                    _count(item.get("count")),
-                    "・行 " + _line_numbers(item.get("lines")) if _line_numbers(item.get("lines")) else "",
-                )
-            )
-        external = (inventory.get("out_of_release_scope") or {}).get("seed_language") or {}
-        if isinstance(external, dict) and external:
-            lines += ["", "### この版で seed の無い言語"]
-            for language, count in sorted(external.items()):
-                lines.append("- %s: %d 件（対象外（この版では未対応）。%s）" % (mask.inline(language), _count(count), MANUAL_NOTE))
-            total = sum(_count(count) for count in external.values())
-            stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="%d 件のファイルは seed で走査していません" % total, detail="seed_language")
-            lines += ["  - " + line for line in reasons.display_lines(stop)] + ["  - 理由コード: OUT_OF_RELEASE_SCOPE（細目: seed の無い言語）"]
-        return lines
-
-    def intel_lines(self):
-        lines = []
-        deferred = self._deferred_lockfiles()
-        deps_doc = self.m["tmp"]["intel_deps"]
-        unsupported = _count(((deps_doc or {}).get("reason_counts") or {}).get("UNSUPPORTED_FORMAT")) if isinstance(deps_doc, dict) else 0
-        failed, not_approved = self._intel_failures()
-        if not (deferred or unsupported or failed or not_approved):
-            return lines
-        lines += ["", "### 依存の記録と照会"]
-        if deferred:
-            stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="%d ファイルの依存の記録は、この版では読まず、照会していません" % deferred, detail="lockfile_format")
-            lines += ["- この版で未確認の形式の依存の記録: %d ファイル（対象外（この版では未対応））" % deferred] + ["  - " + line for line in reasons.display_lines(stop)]
-        if unsupported:
-            stop = self.book.stop("UNSUPPORTED_FORMAT", impact="%d 件の依存の記録を読めず、照会していません" % unsupported)
-            lines += ["- 読めない依存の記録: %d 件" % unsupported] + ["  - " + line for line in reasons.display_lines(stop)]
-        if failed:
-            stop = self.book.stop("LOOKUP_FAILED", impact="%d 件のパッケージの照会に失敗し、助言の有無を判定できていません" % failed)
-            lines += ["- 照会に失敗した依存: %d 件（判定不能）" % failed] + ["  - " + line for line in reasons.display_lines(stop)]
-        if not_approved:
-            stop = self.book.stop("NOT_APPROVED", impact="%d 件のパッケージは照会していません" % not_approved)
-            lines += ["- 照会していない依存: %d 件（未実施）" % not_approved] + ["  - " + line for line in reasons.display_lines(stop)]
-        return lines
-
-    # ---- 撤回・受容 ----
-
-    def suppression_lines(self):
-        result = acceptance.summary([view["finding"] for view in self.views], self.today, self.m["run_id"])
-        delta = result["delta"]
-        lines = [
-            "### 受容済み",
-            "- 抑制の件数: 受容 %d 件・誤検知 %d 件（この実行での増減: 受容・誤検知に +%d 件・抑制の解除 %d 件・期限切れで未対応に戻した %d 件）"
-            % (result["counts"]["accepted"], result["counts"]["false_positive"], delta["added"], delta["removed"], delta["expired"]),
-        ]
-        unconfirmed = None
-        for event in self.m["events"]:
-            if event.get("name") == "acceptance_checked" and isinstance(event.get("unconfirmed"), int):
-                unconfirmed = event["unconfirmed"]
-        if unconfirmed:
-            lines.append("- 未確認の受容（対話で確かめるまで未対応のまま扱います）: %d 件" % unconfirmed)
-        for view in self.accepted:
-            lines += self._suppressed_item(view, "受容")
-        if self.expired:
-            lines += ["", "### 受容の期限切れ（未対応に戻したもの）"]
-            for view in self.expired:
-                lines += self._suppressed_item(view, "受容の期限切れ")
-        lines += ["", "### 撤回（誤検知）"]
-        if not self.withdrawn:
-            lines.append("- 撤回した指摘は 0 件です")
-        for view in self.withdrawn:
-            finding = view["finding"]
-            verification = finding.get("verification") if isinstance(finding.get("verification"), dict) else {}
-            suppression = finding.get("suppression") if isinstance(finding.get("suppression"), dict) else {}
-            lines.append("- %s（撤回 %s）" % (view["id"], _local_date((finding.get("state") or {}).get("since"), self.tz)))
-            lines.append("  - 元の信号: %s（観点 %s・所在 %s）" % (mask.inline(finding["title"]), mask.inline(finding["class"]["viewpoint_id"]), self.location_text(finding)))
-            evidence = [step for step in verification.get("evidence") or [] if isinstance(step, dict)]
-            if evidence:
-                lines.append(
-                    "  - 反証（所在）: "
-                    + _join((mask.inline("%s（%s〜%s 行）" % (step.get("path"), step.get("line_start"), step.get("line_end"))) for step in evidence), "・")
-                )
-            elif suppression.get("kind") == "false_positive":
-                lines.append("  - 反証（所在）: 受容・誤検知の提案ファイルによる撤回（承認者の役割: %s）" % mask.inline(suppression.get("approver_role") or "記録なし"))
-            else:
-                lines.append("  - 反証（所在）: 記録がありません")
-            if isinstance(verification.get("note"), str) and verification["note"].strip():
-                lines.append("  - 誤検知の原因（検証の注記。文は未検証）: " + mask.inline(verification["note"]))
-            elif suppression.get("reason"):
-                lines.append("  - 誤検知の原因（提案ファイルの理由）: " + mask.inline(suppression["reason"]))
-        return lines
-
-    def _suppressed_item(self, view, label):
-        finding = view["finding"]
-        suppression = finding.get("suppression") if isinstance(finding.get("suppression"), dict) else {}
-        return [
-            "- %s（%s・期限 %s）: %s" % (view["id"], label, suppression.get("expires") or "記録なし", mask.inline(finding["title"])),
-            "  - 理由: " + mask.inline(suppression.get("reason") or "記録なし"),
-            "  - 承認者の役割: " + mask.inline(suppression.get("approver_role") or "記録なし"),
-        ]
-
-    # ---- 付録 ----
-
-    def appendix_lines(self):
-        lines = ["- " + fixedtext.get(ft) for ft in ("FT-D1", "FT-D2", "FT-D3", "FT-D4")]
-        lines += [
-            "",
-            "### 用語",
-            "| 用語 | 意味 |",
-            "|---|---|",
-            "| 推定 | パターンの一致だけ。経路の追跡が途中で切れたもの |",
-            "| 追跡済み | 入力源から危険な処理までの経路をコードで追跡したもの |",
-            "| 再現済み | 検証環境で非破壊に再現したもの |",
-            "| 判定不能 | 前提の確認が通らず、修正の確認に数えないもの |",
-            "| 未実施 | この実行で判定していないもの（異常なしの意味ではない） |",
-            "| 受容 | 理由・承認者の役割・期限つきで対応を見送ったもの |",
-        ]
-        versions = [("プラグイン", self.m["plugin_version"]), ("Claude Code", self.client_version())] + list(self.m["asset_versions"])
-        lines += ["", "### 版", "| 項目 | 版 |", "|---|---|"]
-        lines += ["| %s | %s |" % (mask.cell(name), mask.cell(text)) for name, text in versions]
-        if self.m["decision_status"] == "draft":
-            lines.append("| 重大度の決定表 | 案（多角レビューの前） |")
-        lines += ["", "### 出典とデータ源"] + self.source_lines()
-        return lines
-
-    def _used_source_ids(self):
-        ids = []
-        views = self.listed + self.accepted + self.withdrawn
-        for view in views:
-            for sid in view["viewpoint"].get("source_ids") or []:
-                if isinstance(sid, str) and sid not in ids:
-                    ids.append(sid)
-        for row in self.coverage["fixed_notes"]:
-            for sid in (self.vp.get(row["viewpoint_id"]) or {}).get("source_ids") or []:
-                if isinstance(sid, str) and sid not in ids:
-                    ids.append(sid)
-        deps_used = any(view["area"] == "deps" for view in views) or isinstance(self.m["tmp"]["intel_results"], dict)
-        if deps_used:
-            for sid in ("SRC-OSV", "SRC-CISA-KEV", "SRC-EPSS", "SRC-FIRST-CVSS"):
-                if sid not in ids:
-                    ids.append(sid)
-            aliases = []
-            for view in views:
-                source = view["finding"].get("source") or {}
-                aliases += [source.get("advisory_id") or ""] + list(source.get("aliases") or [])
-            if any(isinstance(item, str) and item.startswith("GHSA-") for item in aliases) and "SRC-GHSA" not in ids:
-                ids.append("SRC-GHSA")
-        return ids
-
-    def source_lines(self):
-        """出典とデータ源（記録の規則 1〜3）: 使った出典ごとに名称・提供者・版・確認日・URL を出し（表のセルは 40 字で切れるので
-        1 件 1 行）、IPA の資料には AI 要約の注記（FT-C3）、各出典の表示の条件（sources.json の report_notice。CVSS・EPSS・GitHub
-        Advisory・OSV・KEV・警察庁の統計など）を続ける"""
-        by_id = dict((item.get("id"), item) for item in self.m["sources"] if isinstance(item, dict))
-        ids = [sid for sid in self._used_source_ids() if sid in by_id]
-        if not ids:
-            return ["- この報告書が参照した出典の記録はありません"]
-        lines = []
-        for sid in ids:
-            item = by_id[sid]
-            lines.append("- %s %s（提供者 %s・版 %s・確認日 %s）: %s" % (
-                mask.inline(sid),
-                mask.inline(item.get("title") or sid),
-                mask.inline(item.get("publisher") or "記載なし"),
-                mask.inline(item.get("version") or "記載なし"),
-                mask.inline(item.get("last_reviewed") or "記載なし"),
-                mask.inline(item.get("url") or "URL の記載なし"),
-            ))
-        notices = []
-        if any(by_id[sid].get("publisher") == "IPA" for sid in ids):
-            notices.append(IPA_SOURCE_NOTE + fixedtext.get("FT-C3"))
-        for sid in ids:
-            notice = by_id[sid].get("report_notice")
-            if isinstance(notice, str) and notice.strip():
-                notices.append(mask.inline(notice))
-        if notices:
-            lines += ["", "出典の表示:"] + ["- " + text for text in notices]
-        dates = self.fetch_dates()
-        if dates:
-            lines += ["", "照会の取得日:"] + ["- " + line for line in dates]
-        return lines
-
-    def fetch_dates(self):
-        out = []
-        stamps = []
-        epss_days = []
-        for view in self.listed + self.accepted + self.withdrawn:
-            source = view["finding"].get("source") or {}
-            if isinstance(source.get("fetched_at"), str):
-                stamps.append(source["fetched_at"])
-            epss = source.get("epss") if isinstance(source.get("epss"), dict) else {}
-            if isinstance(epss.get("date"), str) and epss["date"]:
-                epss_days.append(epss["date"])
-        if stamps:
-            out.append("依存の助言（%s）: %s 〜 %s" % ("OSV ほか", mask.inline(min(stamps)), mask.inline(max(stamps))))
-        results = self.m["tmp"]["intel_results"]
-        kev = ((results or {}).get("sources") or {}).get("kev") if isinstance(results, dict) else None
-        if isinstance(kev, dict) and kev.get("catalog_version"):
-            out.append("KEV: カタログ %s（公開 %s）" % (mask.inline(str(kev["catalog_version"])), mask.inline(str(kev.get("date_released") or "記載なし"))))
-        models = []
-        packages = results.get("packages") if isinstance(results, dict) and isinstance(results.get("packages"), list) else []
-        for package in packages:
-            advisories = package.get("advisories") if isinstance(package, dict) and isinstance(package.get("advisories"), list) else []
-            for advisory in advisories:
-                epss = advisory.get("epss") if isinstance(advisory, dict) and isinstance(advisory.get("epss"), dict) else {}
-                if isinstance(epss.get("date"), str) and epss["date"]:
-                    epss_days.append(epss["date"])
-                if isinstance(epss.get("model_version"), str) and epss["model_version"] and epss["model_version"] not in models:
-                    models.append(epss["model_version"])
-        if epss_days:
-            # EPSS の出典の表示の条件（SRC-EPSS）: FIRST と Empirical Security・スコアの日付・版
-            out.append("EPSS（FIRST と Empirical Security）: スコアの日付 %s 〜 %s・モデルの版 %s" % (
-                mask.inline(min(epss_days)), mask.inline(max(epss_days)),
-                mask.inline("・".join(sorted(models))) if models else "この実行の照会の記録なし"))
-        return out
 
     # ---- 2 ファイル ----
 
@@ -1849,12 +1120,12 @@ class Report(object):
         lines = self.header_lines()
         lines += [""] + self.detail_notes()
         lines += ["", "## 1 要約"] + self.summary_sections(3)
-        lines += ["", "## 2 実施概要"] + self.overview_lines()
+        lines += ["", "## 2 実施概要"] + parts.markdown(self.overview_items())
         lines += ["", "## 3 指摘一覧"] + self.list_lines()
         lines += ["", "## 4 指摘詳細"] + self.details_lines()
-        lines += ["", "## 5 網羅の状況"] + self.coverage_lines()
-        lines += ["", "## 6 撤回・受容"] + self.suppression_lines()
-        lines += ["", "## 7 付録"] + self.appendix_lines()
+        lines += ["", "## 5 網羅の状況"] + parts.markdown(self.coverage_items())
+        lines += ["", "## 6 撤回・受容"] + parts.markdown(self.suppression_items())
+        lines += ["", "## 7 付録"] + parts.markdown(self.appendix_items())
         return lines
 
 
@@ -1936,6 +1207,8 @@ def render(deps, run_id):
         {
             "summary_sha256": written["sha256"]["summary"],
             "detail_sha256": written["sha256"]["detail"],
+            "groups": facts["groups"],
+            "spots": facts["spots"],
             "findings": facts["findings"],
             "tentative": facts["tentative"],
             "indeterminate": facts["indeterminate"],
@@ -1950,8 +1223,9 @@ def render(deps, run_id):
         "報告書を作りました（要約は共有しやすい形、詳細は取扱注意）",
         "要約: " + written["paths"]["summary"],
         "詳細: " + written["paths"]["detail"],
-        "指摘 %d 件（人の確認待ち %d 件・推定 %d 件・判定不能 %d 件）・%s"
-        % (facts["findings"], facts["waiting"], facts["tentative"], facts["indeterminate"], report.coverage_line("一覧は詳細の冒頭の注記と 5 部")),
+        "指摘 %d 件・該当箇所 %d か所（台帳の ID %d 件。人の確認待ち %d 件・推定 %d 件・判定不能 %d 件）・%s"
+        % (facts["groups"], facts["spots"], facts["findings"], facts["waiting"], facts["tentative"], facts["indeterminate"],
+           report.coverage_line("一覧は詳細の冒頭の注記と 5 部")),
     ]
     if written["note"]:
         display.append(written["note"])

@@ -1,4 +1,4 @@
-"""報告書の参照資料の行（report/report_render.py の reference_note・reference_dates_text と、材料の
+"""報告書の参照資料の行（report/sections.py の reference_note・reference_dates_text と、材料の
 refresh/refresh_scan.py の freshness_summary。AC-27）の L1。
 
 確認の目安（next_review_due）を過ぎた資料の件数・資産ごとの内訳・添え書きは、報告書（要約と詳細）のどこにも出さない
@@ -27,7 +27,7 @@ import refresh_support  # noqa: E402
 import test_report_render as trr  # noqa: E402
 from core import jsonio, knowledge, output  # noqa: E402
 from refresh import refresh_scan  # noqa: E402
-from report import report_render  # noqa: E402
+from report import report_render, sections  # noqa: E402
 
 RUN = trr.RUN
 SPEC = {"asset": "self", "findings": [{"n": 1}]}
@@ -69,20 +69,20 @@ class ReferenceText(unittest.TestCase):
 
     def test_note_only_for_problems(self):
         """冒頭の注記の行は、欄の不正か読めない資産があるときだけ（0 の項は書かない）"""
-        self.assertIsNone(report_render.reference_note(self.BASE))
+        self.assertIsNone(sections.reference_note(self.BASE))
         # 目安を過ぎた件数と資産ごとの件数が材料にあっても出さない
         past_due = dict(self.BASE, expired=38, by_asset={"sources": {"total": 36, "expired": 12, "invalid": 0}})
-        self.assertIsNone(report_render.reference_note(past_due))
-        self.assertEqual(report_render.reference_note(dict(past_due, invalid=2)), "参照資料: 欄の不正 2 件")
-        self.assertEqual(report_render.reference_note(dict(past_due, asset_errors=["sources"])), "参照資料: 読めない資産 1 件")
-        self.assertEqual(report_render.reference_note(dict(past_due, invalid=2, asset_errors=["sources", "standards"])),
+        self.assertIsNone(sections.reference_note(past_due))
+        self.assertEqual(sections.reference_note(dict(past_due, invalid=2)), "参照資料: 欄の不正 2 件")
+        self.assertEqual(sections.reference_note(dict(past_due, asset_errors=["sources"])), "参照資料: 読めない資産 1 件")
+        self.assertEqual(sections.reference_note(dict(past_due, invalid=2, asset_errors=["sources", "standards"])),
                          "参照資料: 欄の不正 2 件・読めない資産 2 件")
 
     def test_dates_text(self):
         """実施概要の行は最も古い確認日。欄の不正・読めない資産が 0 でなければ同じ行に件数を足す"""
-        self.assertEqual(report_render.reference_dates_text(dict(self.BASE, expired=38)), "参照資料の確認日: 最も古い確認日 2026-11-22")
-        self.assertEqual(report_render.reference_dates_text(dict(self.BASE, invalid=3)), "参照資料の確認日: 最も古い確認日 2026-11-22・欄の不正 3 件")
-        self.assertEqual(report_render.reference_dates_text(dict(self.BASE, oldest_reviewed=None, invalid=2, asset_errors=["sources"])),
+        self.assertEqual(sections.reference_dates_text(dict(self.BASE, expired=38)), "参照資料の確認日: 最も古い確認日 2026-11-22")
+        self.assertEqual(sections.reference_dates_text(dict(self.BASE, invalid=3)), "参照資料の確認日: 最も古い確認日 2026-11-22・欄の不正 3 件")
+        self.assertEqual(sections.reference_dates_text(dict(self.BASE, oldest_reviewed=None, invalid=2, asset_errors=["sources"])),
                          "参照資料の確認日: 最も古い確認日 不明・欄の不正 2 件・読めない資産 1 件")
 
     def test_malformed_material(self):
@@ -91,16 +91,16 @@ class ReferenceText(unittest.TestCase):
                       {"oldest_reviewed": "2026-02-30", "invalid": -1, "asset_errors": None},
                       {"oldest_reviewed": "2026/11/22", "invalid": "2", "asset_errors": {"sources": 1}}):
             with self.subTest(fresh=repr(fresh)):
-                self.assertIsNone(report_render.reference_note(fresh))
-                self.assertEqual(report_render.reference_dates_text(fresh), "参照資料の確認日: 最も古い確認日 不明")
+                self.assertIsNone(sections.reference_note(fresh))
+                self.assertEqual(sections.reference_dates_text(fresh), "参照資料の確認日: 最も古い確認日 不明")
 
     def test_real_assets_past_due(self):
         """実物の知識資産が目安を過ぎた日の材料（freshness_summary）からも、件数の行を作らない"""
         later = past_due_day()
         self.assertGreater(refresh_scan.scan(later)["summary"]["expired"], 0)
         fresh = refresh_scan.freshness_summary(later)
-        self.assertIsNone(report_render.reference_note(fresh))
-        self.assertEqual(report_render.reference_dates_text(fresh), "参照資料の確認日: 最も古い確認日 " + fresh["oldest_reviewed"])
+        self.assertIsNone(sections.reference_note(fresh))
+        self.assertEqual(sections.reference_dates_text(fresh), "参照資料の確認日: 最も古い確認日 " + fresh["oldest_reviewed"])
 
 
 class ReportedReferences(unittest.TestCase):

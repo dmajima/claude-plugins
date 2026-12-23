@@ -3,7 +3,8 @@ AC-49・AC-50・INV-11・INV-13・INV-19・INV-50）。表は tables/ac29_report
 
 一時の対象・登録簿・台帳・実行記録・作業フォルダの材料を ledger_support.Env の上に作り、B28 を直接か dispatch 経由で呼ぶ。
 全行で共通に確かめること（要約 50 行以内・総合判定の語なし・「該当なし」なし・7 部の順・固定文の逐語・要約にコードと所在なし・
-ローカルの絶対パスなし・表は 5 列以内で 1 セル 40 字以内）は check_common が持つ。
+ローカルの絶対パスなし・表は 5 列以内で、題名・所在・内容の列〔2 列目〕のほかは 1 セル 40 字以内・どの指摘の ID も該当箇所の表に
+1 回だけ出る）は check_common が持つ。
 """
 import sys
 
@@ -29,7 +30,7 @@ from core import BBError, fixedtext, jsonio, knowledge, output, outputs, paths, 
 from entry import dispatch  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from ledger import severity  # noqa: E402
-from report import mask, report_render  # noqa: E402
+from report import mask, report_render, sections  # noqa: E402
 from runlog import run_log  # noqa: E402
 import scope as scope_common  # noqa: E402
 from scope import consent as consent_mod  # noqa: E402
@@ -187,7 +188,7 @@ class Fixture(object):
         finding["detection"]["class"] = viewpoint
         path = rsupport.build(item["path"], self.values) if item.get("path") else "src/a.py"
         self.paths.append(path)
-        line = item.get("line", [1, 1])
+        line = item.get("line", [number, number])
         finding["location"].update({"path": path, "line_start": line[0], "line_end": line[1]})
         finding["detection"]["location"].update({"path": path, "line_start": line[0], "line_end": line[1]})
         title = (self.viewpoints.get(viewpoint) or {}).get("title") or viewpoint
@@ -360,7 +361,8 @@ class RenderTable(unittest.TestCase):
                 if line.startswith("|"):
                     cells = rsupport.table_cells(line)
                     self.assertLessEqual(len(cells), 5, line)
-                    for cell in cells:
+                    # 題名・所在・内容の列（2 列目）は省略しない
+                    for cell in cells[:1] + cells[2:]:
                         self.assertLessEqual(len(cell), mask.CELL_MAX_CHARS, line)
         positions = []
         lines = detail.split("\n")
@@ -374,12 +376,18 @@ class RenderTable(unittest.TestCase):
             self.assertIn(fixedtext.get(ft), detail, ft)
         listed = [item for item in fixture.spec.get("findings") or [] if item.get("state", "open") in ("open", "fix_pending", "fixed")]
         for item in listed:
-            self.assertIn("### " + fixture.finding_id(item["n"]), detail)
+            # どの指摘も、いずれか 1 つの該当箇所の表に 1 回だけ出る（集約で消えない・重ねて書かない）
+            rows = detail[detail.index("\n## 4 指摘詳細") : detail.index("\n## 5 網羅の状況")]
+            self.assertEqual(rows.count("\n| %s |" % fixture.finding_id(item["n"])), 1, item)
         if listed:
             self.assertIn(fixedtext.get("FT-E1"), detail)
             self.assertIn(fixedtext.get("FT-E2"), detail)
             self.assertIn("| 資産の区分 |", detail)
             self.assertIn("| 確度 |", detail)
+            facts = envelope["data"]["facts"]
+            self.assertEqual(facts["findings"], len(listed))
+            self.assertEqual(len(re.findall(r"(?m)^### 指摘 [0-9]+ ", detail)), facts["groups"])
+            self.assertEqual(len(re.findall(r"(?m)^##### [0-9]+-[0-9]+ ", detail)), facts["spots"])
         self.assertEqual(envelope["data"]["masked"], mask.count_markers(summary) + mask.count_markers(detail))
         return summary, detail
 
@@ -573,7 +581,7 @@ class CompromisedListNote(unittest.TestCase):
             fixture.close()
 
     def test_note_only_when_empty(self):
-        note = "- " + report_render.COMPROMISED_EMPTY_NOTE
+        note = "- " + sections.COMPROMISED_EMPTY_NOTE
         self.assertIn(note, self.detail_with_count(0).split("\n"))
         for count in (5, None):
             with self.subTest(count=count):
