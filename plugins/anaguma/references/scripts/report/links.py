@@ -102,6 +102,18 @@ def package_url(package):
     return entry[1] % (quote(name, safe="@/"), quote(version, safe=""))
 
 
+def package_links(group):
+    """依存の指摘（親）の、使っている版のレジストリのページ（公開のレジストリの形に合う版だけ。無ければ None）"""
+    items = []
+    for view in group.views:
+        package = view["finding"]["location"].get("package")
+        url = package_url(package)
+        item = ("%s %s" % (package["name"], package["version"]), url) if url else None
+        if item and item not in items:
+            items.append(item)
+    return Links("パッケージ", tuple(items)) if items else None
+
+
 def standard_links(ids):
     """基準の ID（CWE・OWASP・ASVS）と、名前・原典のページ [(表示, URL か None)]"""
     try:

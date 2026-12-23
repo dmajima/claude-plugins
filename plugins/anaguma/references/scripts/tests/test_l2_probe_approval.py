@@ -198,7 +198,7 @@ class PermissionModeShown(unittest.TestCase):
                 self.assertEqual(capability[0]["harness_note"], plan_mod.HARNESS_NOTE)
                 # この実行の報告書（前の実行の報告書を除く）
                 texts = flow.own_texts()
-                self.assertEqual(sorted(texts), ["detail", "summary"], flow.report_files())
+                self.assertEqual(sorted(texts), ["detail", "html", "summary"], flow.report_files())
                 text = texts["summary"] + texts["detail"]
                 lines = [line for line in text.splitlines() if "権限モードの記録" in line]
                 self.assertTrue(lines, "報告書に権限モードの記録の行が無い")

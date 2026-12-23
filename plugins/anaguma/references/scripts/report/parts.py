@@ -44,6 +44,17 @@ def link_text(shown, url):
     return url if shown == url else "%s %s" % (shown, url)
 
 
+def _joined(items):
+    """リンクの並び。URL の後ろは空白で切る（続く文字まで URL として読まれないように）"""
+    text, after_url = "", False
+    for shown, url in items:
+        if shown in AIDS:
+            continue
+        text += ((" ・" if after_url else "・") if text else "") + mask.inline(link_text(shown, url))
+        after_url = bool(url)
+    return text
+
+
 def markdown_blocks(blocks, names):
     """まとまりの並びを Markdown にする。ID のまとまりは、先に「ID（観点か助言）」の行を置く（names は ID → 観点か助言）"""
     lines = []
@@ -86,8 +97,7 @@ def markdown(items):
         elif isinstance(item, Command):
             lines.append("- %s: `%s`" % (mask.inline(item.label), mask.mask(item.text)))
         elif isinstance(item, Links):
-            shown = [link_text(text, url) for text, url in item.items if text not in AIDS]
-            lines.append("- %s: %s" % (mask.inline(item.label), "・".join(mask.inline(text) for text in shown)))
+            lines.append("- %s: %s" % (mask.inline(item.label), _joined(item.items)))
         else:
             lines.append("- %s:" % mask.inline(item.label))
             lines.append(mask.code_block(item.text, getattr(item, "lang", "text")))

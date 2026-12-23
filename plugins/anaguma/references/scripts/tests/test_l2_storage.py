@@ -131,7 +131,7 @@ class StorageChecks(object):
         # 同じ日の 2 回目の実行は番号が付く（前の報告書は残る）
         self.assertFalse(os.path.exists(os.path.join(target_dir, "reports")), label)
         own = flow.own_report()
-        self.assertEqual(sorted(own), ["detail", "summary"], label)
+        self.assertEqual(sorted(own), ["detail", "html", "summary"], label)
         root, _why = paths.find_repo_root(safe_io.realpath(target))
         base = root or flow.sb.home
         place = os.path.join(base, *(names.OUTPUT_ROOT_RELATIVE + (os.path.basename(target),)))

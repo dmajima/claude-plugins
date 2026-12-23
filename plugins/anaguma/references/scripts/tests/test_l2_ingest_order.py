@@ -182,7 +182,7 @@ class LateNotice(unittest.TestCase):
         self.assertIsNone(flow.aborted)
         self.assertEqual(flow.last_envelope("report render")["exit"], 0)
         self.assertEqual(flow.last_envelope("report render")["data"]["not_ingested"], [])
-        self.assertEqual(sorted(flow.own_report()), ["detail", "summary"])
+        self.assertEqual(sorted(flow.own_report()), ["detail", "html", "summary"])
         end = flow.last_envelope("session end")
         self.assertEqual(end["exit"], 0, end["display"])
         self.assertNotIn("not_ingested", end["data"])

@@ -461,6 +461,7 @@ class RenderRecords(unittest.TestCase):
             place = outputs.resolve(env.deps, env.key, env.target)
             folder = safe_io.to_slash(place.path("20261123_reports"))
             self.assertEqual(envelope["data"]["report_dir"], folder)
+            self.assertEqual(envelope["data"]["html_path"], folder + "/Report_target_20261123.html")
             self.assertEqual(envelope["data"]["summary_path"], folder + "/summary.md")
             self.assertEqual(envelope["data"]["detail_path"], folder + "/detail.md")
             record = outputs.load_report(env.target_dir, RUN)
@@ -482,13 +483,14 @@ class RenderRecords(unittest.TestCase):
             env.start_run(OTHER_RUN, mode="audit", args=dict(ARGS["audit"]))
             second = self.render(env, OTHER_RUN)
             self.assertEqual(second["data"]["report_dir"], first["data"]["report_dir"])
-            self.assertEqual([os.path.basename(second["data"][key]) for key in ("summary_path", "detail_path")], ["summary_2.md", "detail_2.md"])
+            names = [os.path.basename(second["data"][key]) for key in ("html_path", "summary_path", "detail_path")]
+            self.assertEqual(names, ["Report_target_20261123_2.html", "summary_2.md", "detail_2.md"])
             with open(first["data"]["detail_path"], "rb") as handle:
                 self.assertEqual(handle.read(), kept)
             # 前回の報告書は、実行 ID と置き場所のフォルダとファイルの名前で示す（ローカルの絶対パスは出さない）
             self.assertEqual(second["data"]["previous_report"], RUN)
             with open(second["data"]["detail_path"], "r", encoding="utf-8") as handle:
-                self.assertIn("- 前回の報告書: %s（20261123\\_reports/detail.md）" % RUN, handle.read())
+                self.assertIn("- 前回の報告書: %s（20261123\\_reports/Report\\_target\\_20261123.html）" % RUN, handle.read())
         finally:
             fixture.close()
 
@@ -507,7 +509,7 @@ class RenderRecords(unittest.TestCase):
             fixture.close()
 
     def test_event_and_file_hashes(self):
-        """書いた 2 ファイルのハッシュを実行記録の report_rendered に残す（台帳は変えない）"""
+        """書いた 3 ファイルのハッシュを実行記録の report_rendered に残す（台帳は変えない）"""
         fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
         try:
             env = fixture.env
@@ -515,14 +517,19 @@ class RenderRecords(unittest.TestCase):
             code, envelope, _line = capture(report_render.main, ["report", "render", "--run", RUN], env.deps)
             self.assertEqual(code, 0)
             summary, detail = read_reports(envelope)
+            with open(envelope["data"]["html_path"], "rb") as handle:
+                page = handle.read()
             loaded = run_log.load(env.deps, env.ctx())
             events = [event for event in loaded["events"] if event.get("name") == report_render.EVENT_NAME]
             self.assertEqual(len(events), 1)
             self.assertEqual(events[0]["summary_sha256"], jsonio.sha256_hex(summary))
             self.assertEqual(events[0]["detail_sha256"], jsonio.sha256_hex(detail))
-            self.assertEqual(envelope["data"]["sha256"], {"summary": jsonio.sha256_hex(summary), "detail": jsonio.sha256_hex(detail)})
+            self.assertEqual(events[0]["html_sha256"], jsonio.sha256_hex(page))
+            digests = {"html": jsonio.sha256_hex(page), "summary": jsonio.sha256_hex(summary), "detail": jsonio.sha256_hex(detail)}
+            self.assertEqual(envelope["data"]["sha256"], digests)
             self.assertEqual(ledger_mod.load(env.deps, env.ctx())["count"], rows_before)
             self.assertTrue(envelope["data"]["summary_path"].endswith("_reports/summary.md"))
+            self.assertIn("HTML: " + envelope["data"]["html_path"], envelope["display"])
             self.assertIn("要約: " + envelope["data"]["summary_path"], envelope["display"])
         finally:
             fixture.close()

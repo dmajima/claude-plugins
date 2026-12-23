@@ -86,7 +86,7 @@ class ReportChecks(object):
         self.assertTrue(flow.finished)
         self.assertEqual(flow.last_envelope("session end")["exit"], 0, flow.last_envelope("session end")["display"])
         found = read_reports(flow)
-        self.assertEqual(sorted(found), ["detail", "summary"])
+        self.assertEqual(sorted(found), ["detail", "html", "summary"])
         return found["summary"], found["detail"]
 
     def assert_common(self, flow, summary, detail):

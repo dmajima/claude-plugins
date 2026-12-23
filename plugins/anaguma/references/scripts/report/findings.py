@@ -56,6 +56,7 @@ EVIDENCE_LABELS = {
 LANG_FENCES = {"python": "python", "javascript": "javascript", "typescript": "typescript", "vue": "vue", "csharp": "csharp"}
 ACTIVE_STATES = ("open", "fix_pending")
 _STATE_ORDER = ("open", "fix_pending", "fixed", "accepted")
+LEVELS = ("critical", "high", "medium", "low", "unclassified", "unrated")  # 表に並べる順
 _CONFIDENCE_ORDER = ("confirmed", "firm", "tentative")
 IMPACT_NOTE = "確かめていない影響は断定しません。業務への影響は、対象の利用者と扱うデータに照らして人が確かめてください"
 DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"

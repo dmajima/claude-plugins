@@ -94,7 +94,7 @@ class IntelChecks(object):
 
     def reports(self, flow):
         found = flow.own_texts()
-        self.assertEqual(sorted(found), ["detail", "summary"])
+        self.assertEqual(sorted(found), ["detail", "html", "summary"])
         return found["summary"], found["detail"]
 
     def assert_counts_match(self, flow, detail):

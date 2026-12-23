@@ -14,6 +14,7 @@ from datetime import timezone
 
 from core import fixedtext, jsonio, reasons
 from inventory import inventory as inventory_mod
+from inventory import work as work_mod
 from ledger import acceptance, coverage
 from report import links
 from report.parts import Entry, Field, Heading, Links, Mark, Para, Table, Text
@@ -38,6 +39,9 @@ IPA_SOURCE_NOTE = "IPA の資料（資料名・URL は上の一覧）を基に�
 # 既知の侵害版の一覧が 0 件のときの注記（読めた一覧に項目が無いときだけ、依存を診断した実行の実施概要に添える）
 COMPROMISED_EMPTY_NOTE = ("既知の侵害版の一覧: 0 件（この版は名前と版で照合する項目を持ちません。依存の勧告の照会〔OSV。悪性のパッケージの記録を含む〕は"
                           "別に行っており、0 件は侵害版が無いことを意味しません）")
+CVSS_LEGEND = "この版は CVSS の自己評価を出しません"
+DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります"  # evidence/masking.md
+PENDING_FILES_SHOWN = 10  # 取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
 TERMS = (
     ("推定", "パターンの一致だけ。経路の追跡が途中で切れたもの"),
     ("追跡済み", "入力源から危険な処理までの経路をコードで追跡したもの"),
@@ -111,6 +115,89 @@ def stop_items(stop):
 
 class ReportSections(object):
     """report_render.Report の、指摘のほかの節"""
+
+    # ---- ヘッダ・冒頭の注記・凡例 ----
+
+    def customer_items(self):
+        """顧客と承諾（顧客の資産だけ）"""
+        customer = self.customer
+        return [
+            Field("顧客", "%s（%s）" % (customer["name"], customer["word"])),
+            Field("承諾の参照", customer["document_ref"]),
+            Field("承諾の記録", customer["recorded"]),
+            Text("承諾者の役割: %s・承諾書を確かめた者の役割: %s" % (customer["approver_role"], customer["verified_by_role"])),
+        ]
+
+    def note_items(self, where, contract=True):
+        """冒頭の注記（1 件 1 行。上限で止めたときは 3 要素を足す）。where は未実施の一覧の場所の案内、contract=False は契約の
+        未確認の警告（固定文 W）を除く"""
+        limit = self.limit_info()
+        items = []
+        for line in self.notes(where, contract):
+            work = self.m["tmp"]["work"]
+            if limit and line == limit and isinstance(work, dict) and isinstance(work.get("limit"), dict):
+                items.append(Entry(line, stop_items(self.book.stop("LIMIT_EXCEEDED", impact=limit))))
+            else:
+                items.append(Text(line))
+        return items
+
+    def undone_items(self):
+        """終わっていないことの一覧（取り込みの終わっていない packet・未実施の観点・判定できていない再確認の対象）"""
+        items = []
+        if self.pending:
+            head = "取り込みの終わっていない packet の一覧（%d 件。範囲は未判定）:" % len(self.pending)
+            items.append(Entry(head, [Text(self.pending_text(item)) for item in self.pending]))
+        cov = self.coverage
+        if cov["kind"] == "audit" and cov["not_performed"]:
+            groups = {}
+            for row in cov["not_performed"]:
+                groups.setdefault(self.reason_label(row), []).append(row["viewpoint_id"])
+            rows = [Text("%s（%d 件）: %s" % (label, len(ids), _join(ids))) for label, ids in groups.items()]
+            items.append(Entry("未実施の観点の一覧（%d 件）:" % len(cov["not_performed"]), rows))
+        if cov["kind"] == "retest" and cov["pending"]:
+            items.append(Field("判定できていない再確認の対象", _join(item["id"] for item in cov["pending"])))
+        return items
+
+    @staticmethod
+    def pending_text(item):
+        """取り込みの終わっていない packet の 1 行（packet・担当・段・試行・待ちの種類・ファイル・観点の数）"""
+        files = [path for path in item.get("files") or [] if isinstance(path, str)]
+        shown = _join(files[:PENDING_FILES_SHOWN])
+        if len(files) > PENDING_FILES_SHOWN:
+            shown += "・ほか %d 件" % (len(files) - PENDING_FILES_SHOWN)
+        stage = "結果の取り込み待ち" if item.get("stage") == "ingest" else "出力の不正を記録し、再発行待ち"
+        if isinstance(item.get("viewpoints"), list):
+            scope = "観点 %d 件" % len(item["viewpoints"])
+        else:
+            scope = "packet のファイルを読めないため、その段の観点すべて"
+        return "%s（%s・%s の段・%d 回目の試行・%s）: ファイル %d 件（%s）・%s" % (
+            item["id"],
+            item.get("agent") or "担当の記録なし",
+            work_mod.PHASE_LABELS.get(item.get("area"), "段の記録なし"),
+            _count(item.get("attempt")),
+            stage,
+            len(files),
+            shown or "記録なし",
+            scope,
+        )
+
+    def legend_items(self):
+        """伏せた値・重大度の見方"""
+        items = []
+        if self.views:
+            items += [Text(fixedtext.get("FT-E1")), Text(fixedtext.get("FT-E2"))]
+        items.append(Text(DETECTION_NOTE))
+        items.append(
+            Field(
+                "重大度（自社のコード）",
+                "決定表による（%s）。%s。本プラグインの基準で決められないものは「未分類」、入力が欠けたものは「未評価」で、低くは付けていません"
+                % (_join(self.m["decision_notices"]) or "注記なし", CVSS_LEGEND),
+            )
+        )
+        if self.m["decision_status"] == "draft":
+            items.append(Text("重大度の決定表は案です（値は多角レビューで確かめる前のもの）"))
+        items.append(Field("重大度（依存）", "照会元の区分。CVSS は照会元の値（版・ベクトル・出典・取得日）を FIRST の仕様のまま示し、未検算です"))
+        return items
 
     # ---- 実施概要 ----
 
@@ -498,15 +585,9 @@ class ReportSections(object):
         items = []
         for sid in ids:
             item = by_id[sid]
-            label = "%s %s（提供者 %s・版 %s・確認日 %s）" % (
-                sid,
-                item.get("title") or sid,
-                item.get("publisher") or "記載なし",
-                item.get("version") or "記載なし",
-                item.get("last_reviewed") or "記載なし",
-            )
+            facts = tuple(item.get(key) or "記載なし" for key in ("publisher", "version", "last_reviewed"))
             url = links.readable(item["url"]) if isinstance(item.get("url"), str) and item["url"].startswith("https://") else None
-            items.append(Links(label, ((url or "URL の記載なし", url),)))
+            items.append(Links(sid, ((item.get("title") or sid, url), ("提供者 %s・版 %s・確認日 %s" % facts, None))))
         notices = []
         if any(by_id[sid].get("publisher") == "IPA" for sid in ids):
             notices.append(IPA_SOURCE_NOTE + fixedtext.get("FT-C3"))

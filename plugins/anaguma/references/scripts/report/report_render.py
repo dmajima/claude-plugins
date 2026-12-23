@@ -1,8 +1,9 @@
-# 報告書 2 ファイルの生成（B28）
+# 報告書 3 ファイルの生成（B28）
 # - B28 `report render --run <R>`: 指摘台帳の今の状態・この実行の記録・作業フォルダの材料から、
 #   summary.md（要約。共有しやすい形。コード・所在・再現手順を含めない。50 行以内）と
 #   detail.md（詳細。取扱注意。ヘッダ → 冒頭の注記 → 1 要約 → 2 実施概要 → 3 指摘一覧 → 4 指摘詳細 → 5 網羅の状況 →
-#   6 撤回・受容 → 7 付録）を作る。台帳は変えない（実行記録に report_rendered の出来事を 1 行足すだけ）
+#   6 撤回・受容 → 7 付録）と、同じ中身の HTML（Report_{対象の名前}_yyyyMMdd.html。顧客への報告とエンジニアの確認に使う。
+#   report_html.py）を作る。台帳は変えない（実行記録に report_rendered の出来事を 1 行足すだけ）
 # - 指摘は、同じ内容（観点か依存のパッケージ）を 1 つの親にまとめ、該当箇所を子として並べる（集約は grouping.py、中身は
 #   findings.py）。件数は、指摘（親）・該当箇所（子）・台帳の ID の 3 つを、どれの数か分かるように書く
 # - 置き場所は成果物の置き場所（core/outputs.py。対象のリポジトリの直下の .agent/.local の下か、ホーム側）の
@@ -11,7 +12,8 @@
 # - 数値・ID・版・引用はスクリプトの出力（台帳・実行記録・登録簿と照合した記録・知識資産）だけを使う。総合判定の語を出さない。
 #   判定不能・未実施・未照合を「該当なし」「解消」と書かない。理由コードは詳細にだけ出し、一覧には先頭 1 件の短い表示
 # - 固定文は fixed-texts.json の逐語（core/fixedtext）。対象由来・エージェント・利用者の文は mask.py で伏せてから、
-#   コードブロックに入れるか記号を逃がして埋め込む。書く前に 2 ファイルの全体をもう一度走査し、伏せ残しがあれば全体を伏せる
+#   コードブロックに入れるか記号を逃がして埋め込む。書く前に全体をもう一度走査し、伏せ残しがあれば、Markdown は全体を伏せ、
+#   HTML は作らない（HTML は文字参照を解いて伏せ直すとタグが壊れるため。要約と詳細は書き、画面に理由を出す）
 # - 台帳か実行記録の連鎖が登録簿と一致しなければ検査不能（終了コード 12）。報告書は書かない
 # - 次の手順: audit・retest は tree verify（B30）、report-only は session end（B31）
 #
@@ -44,8 +46,8 @@ from ledger import coverage, severity, state_map
 from ledger import ledger as ledger_mod
 from refresh import refresh_scan
 from report import findings as findings_mod
-from report import grouping, mask, parts, sections
-from report.sections import AREA_LABELS, ASSET_LABELS, CUSTOMER_DYNAMIC_LINE, MANUAL_NOTE, OUT_OF_SCOPE_RESULT, REPORT_ONLY_LABEL
+from report import grouping, mask, parts, report_html, sections
+from report.sections import AREA_LABELS, ASSET_LABELS, CUSTOMER_DYNAMIC_LINE, CVSS_LEGEND, MANUAL_NOTE, OUT_OF_SCOPE_RESULT, REPORT_ONLY_LABEL  # noqa: F401（CVSS_LEGEND は試験が読む）
 from runlog import run_log
 from scope import consent as consent_mod
 from scope import plan as plan_mod
@@ -58,6 +60,8 @@ IDS_SHOWN = 3
 EVENT_NAME = "report_rendered"
 TMP_MAX_BYTES = 256 * 1024 * 1024
 MASKED_SLOT = "{{masked_count}}"
+IN_DETAIL = "一覧は詳細の冒頭の注記と 5 部"  # 要約と画面の、未実施の一覧の場所の案内
+HTML_SKIPPED = "HTML の報告書は作りませんでした（秘匿の検査で、伏せ残しの疑いのある文が見つかったため）。要約と詳細を使ってください"
 # 作業フォルダの tmp/ のほかの担当の出力（名前と schema は書き手のモジュールの定数と同じ）
 TMP_DOCS = {
     "preflight": ("preflight.json", "bb.preflight/1"),  # preflight/preflight.py の RECORD_NAME・SCHEMA
@@ -101,10 +105,7 @@ VERSION_ASSETS = (
 # ---- 固定の文（固定文の ID を持たない、本モジュールの決まった言い回し）----
 
 HOOK_NOTE = "フック未稼働。書き込みは事後検出のみ"  # evidence/report-structure.md の 2 章
-CVSS_LEGEND = "この版は CVSS の自己評価を出しません"
-DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります"  # evidence/masking.md
 NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
-PENDING_FILES_SHOWN = 10  # 詳細の冒頭の、取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 
@@ -628,30 +629,9 @@ class Report(sections.ReportSections):
         return ("取り込みの終わっていない packet が %d 件あります（エージェントの結果を台帳に取り込む前に報告書を作りました）。"
                 "その packet の範囲（ファイルと観点）は未判定で、「異常なし」に数えていません" % len(self.pending))
 
-    def pending_text(self, item):
-        """詳細の冒頭の、取り込みの終わっていない packet の 1 行（packet・担当・段・試行・待ちの種類・ファイル・観点の数）"""
-        files = [path for path in item.get("files") or [] if isinstance(path, str)]
-        shown = _join(mask.inline(path) for path in files[:PENDING_FILES_SHOWN])
-        if len(files) > PENDING_FILES_SHOWN:
-            shown += "・ほか %d 件" % (len(files) - PENDING_FILES_SHOWN)
-        stage = "結果の取り込み待ち" if item.get("stage") == "ingest" else "出力の不正を記録し、再発行待ち"
-        if isinstance(item.get("viewpoints"), list):
-            scope = "観点 %d 件" % len(item["viewpoints"])
-        else:
-            scope = "packet のファイルを読めないため、その段の観点すべて"
-        return "%s（%s・%s の段・%d 回目の試行・%s）: ファイル %d 件（%s）・%s" % (
-            mask.inline(item["id"]),
-            mask.inline(item.get("agent") or "担当の記録なし"),
-            work_mod.PHASE_LABELS.get(item.get("area"), "段の記録なし"),
-            _count(item.get("attempt")),
-            stage,
-            len(files),
-            shown or "記録なし",
-            scope,
-        )
-
-    def notes(self, detail=False):
-        """冒頭の注記の行（固定文は逐語のまま）。参照資料の行は、欄の不正か読めない資産があるときだけ"""
+    def notes(self, where, contract=True):
+        """冒頭の注記の行（固定文は逐語のまま）。参照資料の行は、欄の不正か読めない資産があるときだけ。where は未実施の一覧の場所の
+        案内、contract=False は契約の未確認の警告を除く（顧客に渡す HTML）"""
         lines = []
         reference = sections.reference_note(self.m["freshness"])
         if reference:
@@ -660,7 +640,7 @@ class Report(sections.ReportSections):
             lines.append(HOOK_NOTE)
         for ft in self.k_notes:
             lines.append(fixedtext.get(ft))
-        if self.customer and self.customer["ft_w"]:
+        if contract and self.customer and self.customer["ft_w"]:
             lines.append(self.customer["ft_w"])
         if self.expired:
             lines.append("受容の期限切れで未対応に戻した指摘: %d 件" % len(self.expired))
@@ -672,7 +652,7 @@ class Report(sections.ReportSections):
         pending = self.pending_line()
         if pending:
             lines.append(pending)
-        lines.append(self.coverage_line("一覧は下と 5 部" if detail else "一覧は詳細の冒頭の注記と 5 部"))
+        lines.append(self.coverage_line(where))
         if self.m["asset_class"] == "customer":
             lines.append(CUSTOMER_DYNAMIC_LINE)
         return lines
@@ -714,7 +694,14 @@ class Report(sections.ReportSections):
             "by_severity": dict((level, sum(1 for view in self.active if view["level"] == level)) for level in SEVERITY_ROWS),
         }
 
-    def conclusion(self):
+    def mode_text(self):
+        return REPORT_ONLY_LABEL if self.m["report_only"] else MODE_LABELS.get(self.m["mode"], self.m["mode"])
+
+    def created_text(self):
+        return sections.local_time(self.m["now"], self.tz)
+
+    def conclusion(self, where=None):
+        """結論の 1 文。where は未実施の一覧の場所の案内（HTML だけ）"""
         groups = self.active_groups()
         text = "台帳の未対応・修正確認待ちの指摘は %d 件" % len(groups)
         if groups:
@@ -723,7 +710,7 @@ class Report(sections.ReportSections):
         waiting = [group for group in groups if findings_mod.group_waiting(group)]
         if waiting:
             text += "で、うち人の確認待ち（推定）は %d 件" % len(waiting)
-        return text + "、" + self.coverage_line().replace("網羅の状況: ", "網羅の状況は") + "です。"
+        return text + "、" + self.coverage_line(where).replace("網羅の状況: ", "網羅の状況は") + "です。"
 
     def count_table(self):
         table = self.counts()
@@ -796,6 +783,26 @@ class Report(sections.ReportSections):
             )
         return items
 
+    def follow_up_items(self, used):
+        """直すことのほかの提言（人の確認待ちと未実施。used は使った提言の数で、合わせて 3 件まで）"""
+        items = []
+        if self.waiting:
+            items.append(
+                {
+                    "who": "診断の担当者",
+                    "what": "人の確認待ち（推定）の指摘 %d 件を確かめ、確度を見直す" % len(self.waiting),
+                    "when": "是正を依頼する前",
+                    "impact": "確かめていない指摘で是正を依頼すると、誤った対応に工数を使います",
+                }
+            )
+        undone = self.facts()["not_performed"]
+        if undone:
+            what = "判定できていない再確認の対象 %d 件を確かめる" if self.coverage["kind"] == "retest" else "未実施の %d 件を、範囲を絞って再実行して確かめる"
+            items.append(
+                {"who": "診断の担当者", "what": what % undone, "when": "次の診断の機会", "impact": "確かめていない範囲が残ったままです"}
+            )
+        return items[: max(0, TOP_N - used)]
+
     def recommendations(self):
         lines = []
         for item in self.recommendation_items():
@@ -803,17 +810,10 @@ class Report(sections.ReportSections):
                 "%d. 誰が: %s。何を: %s。目安: %s。放置したときの影響: %s。"
                 % (len(lines) + 1, item["who"], mask.inline(item["what"]), item["when"], item["impact"])
             )
-        if len(lines) < TOP_N and self.waiting:
+        for item in self.follow_up_items(len(lines)):
             lines.append(
-                "%d. 誰が: 診断の担当者。何を: 人の確認待ち（推定）の指摘 %d 件を確かめ、確度を見直す。目安: 是正を依頼する前。"
-                "放置したときの影響: 確かめていない指摘で是正を依頼すると、誤った対応に工数を使います。" % (len(lines) + 1, len(self.waiting))
-            )
-        undone = self.facts()["not_performed"]
-        if len(lines) < TOP_N and undone:
-            what = "判定できていない再確認の対象 %d 件を確かめる" if self.coverage["kind"] == "retest" else "未実施の %d 件を、範囲を絞って再実行して確かめる"
-            lines.append(
-                ("%d. 誰が: 診断の担当者。何を: " + what + "。目安: 次の診断の機会。放置したときの影響: 確かめていない範囲が残ったままです。")
-                % (len(lines) + 1, undone)
+                "%d. 誰が: %s。何を: %s。目安: %s。放置したときの影響: %s。"
+                % (len(lines) + 1, item["who"], mask.inline(item["what"]), item["when"], item["impact"])
             )
         if not lines:
             lines.append("提言の元になる確認済みの指摘は 0 件です（推定の指摘と調べていない範囲は、この要約の表で確かめてください）。")
@@ -821,7 +821,8 @@ class Report(sections.ReportSections):
 
     # ---- 調べていない範囲 ----
 
-    def outside_rows(self):
+    def outside_rows(self, reasons_at="詳細の冒頭", list_at="詳細の 5 部"):
+        """調べていない範囲の表の行。reasons_at・list_at は、理由と一覧の場所の案内（HTML では同じ節の中）"""
         cov = self.coverage
         m = self.m
         rows = [("リポジトリと IaC から見えない範囲", "%d 項目" % len(cov["fixed_notes"]), OUT_OF_SCOPE_RESULT)]
@@ -833,10 +834,10 @@ class Report(sections.ReportSections):
             if excluded:
                 rows.append(("診断の対象にしない観点", "%d 項目" % len(excluded), "対象外（メモリ安全系など）"))
             if cov["not_performed"]:
-                rows.append(("未実施の観点", "%d 項目" % len(cov["not_performed"]), "SKIPPED（理由は詳細の冒頭）"))
+                rows.append(("未実施の観点", "%d 項目" % len(cov["not_performed"]), "SKIPPED（理由は%s）" % reasons_at))
             skipped = [AREA_LABELS[area] for area in coverage.AREAS if cov["area_status"][area]["status"] == "skipped"]
             if skipped:
-                rows.append(("選んでいない・未実施の診断の種類", _join(skipped), "SKIPPED（理由は詳細の 5 部）"))
+                rows.append(("選んでいない・未実施の診断の種類", _join(skipped), "SKIPPED（理由は%s）" % list_at))
         else:
             if cov["pending"]:
                 rows.append(("判定できていない再確認の対象", "%d 件" % len(cov["pending"]), "判定不能・未実施"))
@@ -844,7 +845,7 @@ class Report(sections.ReportSections):
         if isinstance(inventory, dict):
             counts = _dict(inventory.get("counts"))
             if _count(counts.get("attention")):
-                rows.append(("読めなかった・注意のファイル", "%d 件" % counts["attention"], "注意の記録あり（詳細の 5 部）"))
+                rows.append(("読めなかった・注意のファイル", "%d 件" % counts["attention"], "注意の記録あり（%s）" % list_at))
             external = _dict(_dict(inventory.get("out_of_release_scope")).get("seed_language"))
             total = sum(_count(value) for value in external.values())
             if total:
@@ -880,13 +881,12 @@ class Report(sections.ReportSections):
         return name
 
     def meta_line(self):
-        mode = REPORT_ONLY_LABEL if self.m["report_only"] else MODE_LABELS.get(self.m["mode"], self.m["mode"])
         return "対象: %s・資産の区分: %s・実行: %s（%s）・作成: %s" % (
             mask.inline(self.display_name()),
-            ASSET_LABELS.get(self.m["asset_class"], "記録なし"),
+            self.asset_label(None),
             self.m["run_id"],
-            mode,
-            sections.local_time(self.m["now"], self.tz),
+            self.mode_text(),
+            self.created_text(),
         )
 
     def summary_sections(self, level, compact=0):
@@ -906,7 +906,7 @@ class Report(sections.ReportSections):
             head = ["# 診断の要約（%s）" % mask.inline(self.display_name()), fixedtext.get("FT-F2"), "", "- " + self.meta_line()]
             if self.customer:
                 head.append("- 顧客: %s（%s）" % (mask.inline(self.customer["name"]), self.customer["word"]))
-            notes = self.notes()
+            notes = self.notes(IN_DETAIL)
             if compact >= 2:
                 head.append("- " + "／".join(notes))
             else:
@@ -946,43 +946,7 @@ class Report(sections.ReportSections):
         if m["previous_report"]:
             lines.append("- 前回の報告書: %s" % mask.inline(self.previous_text()))
         if self.customer:
-            customer = self.customer
-            lines += [
-                "",
-                "## 顧客と承諾",
-                "- 顧客: %s（%s）" % (mask.inline(customer["name"]), customer["word"]),
-                "- 承諾の参照: %s" % mask.inline(customer["document_ref"]),
-                "- 承諾の記録: %s" % mask.inline(customer["recorded"]),
-                "- 承諾者の役割: %s・承諾書を確かめた者の役割: %s" % (mask.inline(customer["approver_role"]), mask.inline(customer["verified_by_role"])),
-                "",
-                "## 提出前の確認",
-            ] + self.submission_lines()
-        return lines
-
-    def detail_notes(self):
-        lines = ["## 冒頭の注記"] + ["- " + note for note in self.notes(detail=True)]
-        work = self.m["tmp"]["work"]
-        if isinstance(work, dict) and isinstance(work.get("limit"), dict):
-            stop = self.book.stop("LIMIT_EXCEEDED", impact=self.limit_info())
-            lines += ["  - " + line for line in reasons.display_lines(stop)]
-        if self.pending:
-            lines.append("- 取り込みの終わっていない packet の一覧（%d 件。範囲は未判定）:" % len(self.pending))
-            lines += ["  - " + self.pending_text(item) for item in self.pending]
-        cov = self.coverage
-        if cov["kind"] == "audit" and cov["not_performed"]:
-            groups = []
-            index = {}
-            for row in cov["not_performed"]:
-                label = self.reason_label(row)
-                if label not in index:
-                    index[label] = len(groups)
-                    groups.append((label, []))
-                groups[index[label]][1].append(row)
-            lines.append("- 未実施の観点の一覧（%d 件）:" % len(cov["not_performed"]))
-            for label, rows in groups:
-                lines.append("  - %s（%d 件）: %s" % (label, len(rows), _join(mask.inline(row["viewpoint_id"]) for row in rows)))
-        if cov["kind"] == "retest" and cov["pending"]:
-            lines.append("- 判定できていない再確認の対象: %s" % _join(item["id"] for item in cov["pending"]))
+            lines += ["", "## 顧客と承諾"] + parts.markdown(self.customer_items()) + ["", "## 提出前の確認"] + self.submission_lines()
         return lines
 
     def list_table(self, contents):
@@ -1091,23 +1055,8 @@ class Report(sections.ReportSections):
             lines += [""] + self.spot_detail(spot)
         return lines
 
-    def legend_lines(self):
-        notices = _join(self.m["decision_notices"])
-        lines = []
-        if self.views:
-            lines += ["- " + fixedtext.get("FT-E1"), "- " + fixedtext.get("FT-E2")]
-        lines.append("- " + DETECTION_NOTE)
-        lines.append(
-            "- 重大度（自社のコード）: 決定表による（%s）。%s。本プラグインの基準で決められないものは「未分類」、入力が欠けたものは「未評価」で、低くは付けていません"
-            % (notices or "注記なし", CVSS_LEGEND)
-        )
-        if self.m["decision_status"] == "draft":
-            lines.append("- 重大度の決定表は案です（値は多角レビューで確かめる前のもの）")
-        lines.append("- 重大度（依存）: 照会元の区分。CVSS は照会元の値（版・ベクトル・出典・取得日）を FIRST の仕様のまま示し、未検算です")
-        return lines
-
     def details_lines(self):
-        lines = self.legend_lines()
+        lines = parts.markdown(self.legend_items())
         if not self.listed:
             return lines + ["", "（指摘は 0 件です）"]
         for content in self.contents:
@@ -1118,7 +1067,7 @@ class Report(sections.ReportSections):
 
     def detail_lines(self):
         lines = self.header_lines()
-        lines += [""] + self.detail_notes()
+        lines += ["", "## 冒頭の注記"] + parts.markdown(self.note_items("一覧は下と 5 部") + self.undone_items())
         lines += ["", "## 1 要約"] + self.summary_sections(3)
         lines += ["", "## 2 実施概要"] + parts.markdown(self.overview_items())
         lines += ["", "## 3 指摘一覧"] + self.list_lines()
@@ -1154,6 +1103,13 @@ def finalize(summary, detail):
     count = sum(mask.count_markers(text) for text in texts)
     texts = [text.replace(MASKED_SLOT, "%d" % count) for text in texts]
     return texts[0], texts[1], count, residual
+
+
+def compose_html(report):
+    """(HTML の本文か None, 伏せ残しの数)。埋め込んだ文の走査で伏せ残しが見つかれば、HTML を作らない"""
+    page, plain = report_html.build(report)
+    found = mask.scan(plain)
+    return (None, len(found)) if found else (page, 0)
 
 
 def write_reports(deps, m, texts):
@@ -1192,11 +1148,14 @@ def _envelope_reasons(report):
 
 
 def render(deps, run_id):
-    """B28 の本体。2 ファイルを書き、実行記録に report_rendered を足して封筒を返す"""
+    """B28 の本体。3 ファイルを書き、実行記録に report_rendered を足して封筒を返す"""
     m = collect(deps, run_id)
     summary, detail, report = compose(m)
     summary, detail, masked, residual = finalize(summary, detail)
     texts = {"summary": summary, "detail": detail}
+    page, page_residual = compose_html(report)
+    if page is not None:
+        texts["html"] = page
     written = write_reports(deps, m, texts)
     facts = report.facts()
     line_counts = dict((key, text.count("\n")) for key, text in texts.items())
@@ -1205,6 +1164,7 @@ def render(deps, run_id):
         m["ctx"],
         EVENT_NAME,
         {
+            "html_sha256": written["sha256"].get("html"),
             "summary_sha256": written["sha256"]["summary"],
             "detail_sha256": written["sha256"]["detail"],
             "groups": facts["groups"],
@@ -1215,17 +1175,18 @@ def render(deps, run_id):
             "not_performed": facts["not_performed"],
             "annotated": facts["annotated"],
             "masked": masked,
-            "residual_masked": residual,
+            "residual_masked": residual + page_residual,
             "ledger_seq": m["ledger_rows"],
         },
     )
     display = [
-        "報告書を作りました（要約は共有しやすい形、詳細は取扱注意）",
+        "報告書を作りました（HTML は報告と確認の両方に使う形で取扱注意、要約は共有しやすい形、詳細は取扱注意）",
+        "HTML: " + written["paths"]["html"] if page is not None else HTML_SKIPPED,
         "要約: " + written["paths"]["summary"],
         "詳細: " + written["paths"]["detail"],
         "指摘 %d 件・該当箇所 %d か所（台帳の ID %d 件。人の確認待ち %d 件・推定 %d 件・判定不能 %d 件）・%s"
         % (facts["groups"], facts["spots"], facts["findings"], facts["waiting"], facts["tentative"], facts["indeterminate"],
-           report.coverage_line("一覧は詳細の冒頭の注記と 5 部")),
+           report.coverage_line(IN_DETAIL)),
     ]
     if written["note"]:
         display.append(written["note"])
@@ -1244,13 +1205,14 @@ def render(deps, run_id):
         next_steps.append(output.bash_next(m["entry"], rest))
     data = {
         "report_dir": written["folder"],
+        "html_path": written["paths"].get("html"),
         "summary_path": written["paths"]["summary"],
         "detail_path": written["paths"]["detail"],
         "sha256": written["sha256"],
         "lines": line_counts,
         "facts": facts,
         "masked": masked,
-        "residual_masked": residual,
+        "residual_masked": residual + page_residual,
         "previous_report": m["previous_report"],
         "ledger_rows": m["ledger_rows"],
         "not_ingested": [item["id"] for item in report.pending],
