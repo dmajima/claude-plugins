@@ -1,22 +1,26 @@
 // Copy a quotation from its source. The notes only say where to look.
-import { cleanPath, contentOf, decode, digest, hideValues, isEnvFile, isSecretFile, LIMITS, locate, natureOf, need, parseRange, readFile, sliceLines, toLines, unify } from './files.mjs'
-import { changeOf, follow, lineOf } from './change.mjs'
+import { cleanPath, contentOf, decode, digest, hideValues, isEnvFile, isSecretFile, LIMITS, locate, need, parseRange, readFile, sliceLines, toLines, unify } from './files.mjs'
+import { changeOf, lineOf, settle } from './change.mjs'
 import { hostOf, kindOf } from './kinds.mjs'
 import { mask, maskPatch } from './mask.mjs'
-import { findBlock, surroundings } from './recheck.mjs'
+import { describe } from './place.mjs'
 
-function quoteLines(lines, [from, to], expect, first, limit) {
+const HIDDEN_WORDS = 'is hidden in the quotation as a secret or a personal detail, and the ledger would keep it. Choose other words of these lines, or write them as they are shown, with ****'
+// `shown` are the same lines with their secrets hidden. The ledger keeps the expected words, so they must be readable there.
+function quoteLines(lines, shown, [from, to], expect, first, limit) {
   const last = first + lines.length - 1
   need(to <= last, `lines ${from}-${to} are past the end (the last line is ${last})`)
   need(to - from + 1 <= limit, `quote at most ${limit} lines. Narrow the range to what the fact needs`)
   const part = lines.slice(from - first, to - first + 1)
   need(part.some(line => line.trim()), 'the range is blank')
-  if (!part.join('\n').includes(expect)) {
+  const visible = shown.slice(from - first, to - first + 1)
+  if (!visible.join('\n').includes(expect)) {
+    need(!part.join('\n').includes(expect), `"expect" ${HIDDEN_WORDS}`)
     const near = lines.flatMap((line, i) => line.includes(expect.split('\n')[0]) ? [i + first] : []).slice(0, 5)
     need(false, `"${expect.slice(0, 60)}" is not in lines ${from}-${to}` + (near.length ? `. It is on line ${near.join(', ')}` : ' or anywhere nearby'))
   }
   // Two letters are common in code, but two Japanese characters are already a word.
-  need(expect.trim().length >= (/[^\x00-\x7f]/.test(expect) ? 2 : 3) || (part.length === 1 && part[0].trim() === expect.trim()), 'expect must be at least 3 characters (2 in Japanese), or the whole line')
+  need(expect.trim().length >= (/[^\x00-\x7f]/.test(expect) ? 2 : 3) || (part.length === 1 && visible[0].trim() === expect.trim()), 'expect must be at least 3 characters (2 in Japanese), or the whole line')
 }
 
 // Reading tools report absolute paths. Accept them when they point into the expected folder.
@@ -67,8 +71,11 @@ function fromCommit(spec, repo, { known }) {
   need(!isSecretFile(path), 'files that hold secrets are neither quoted nor searched: ' + path)
   const change = changeOf(repo, commit, path, spec.encoding), hit = lineOf(change, spec.expect)
   need(hit >= 0, `"${spec.expect}" is not in the change to ${path}`)
-  return { ...record, path, nature: change.nature, ...(spec.expect && { expect: spec.expect }), ...(spec.encoding && { encoding: spec.encoding }),
-    ...(change.nature !== 'other' && follow(repo, path, change, hit, spec.encoding)), ...clip(toLines(maskPatch(change.text, { path, known })).slice(Math.max(0, hit - 12), hit + 24).join('\n'), spec.expect) }
+  const shown = toLines(maskPatch(change.text, { path, known }))
+  need(!spec.expect || shown[hit].includes(spec.expect), `"expect" ${HIDDEN_WORDS}`)
+  const found = settle(repo, change, hit)
+  return { ...record, path, ...(spec.expect && { expect: spec.expect }), ...(spec.encoding && { encoding: spec.encoding }), ...found,
+    ...clip(shown.slice(...found.rows).join('\n'), spec.expect) }
 }
 
 function fromTask(spec, kind, { dir, known }) {
@@ -85,40 +92,31 @@ function fromTask(spec, kind, { dir, known }) {
   const decoded = decode(slice.bytes, spec.encoding)
   need(decoded, 'cannot decode this file. Give "encoding", e.g. utf-8 or shift_jis')
   const text = settings ? hideValues(unify(decoded.text)) : unify(decoded.text)
-  quoteLines(toLines(text), wanted, spec.expect, slice.first, kind === 'run' ? LIMITS.lines : LIMITS.logLines)
   const shown = toLines(mask(text, { path: file.path, people: true, known }))
+  quoteLines(toLines(text), shown, wanted, spec.expect, slice.first, kind === 'run' ? LIMITS.lines : LIMITS.logLines)
   const extra = kind === 'run' ? { command: spec.command, where: spec.where, approved: spec.approved } : { origin: spec.origin }
   return { path: file.path, lines: wanted, expect: spec.expect, ...extra, encoding: decoded.encoding, ...(decoded.lossy && { lossy: true }), digest: digest(bytes),
     ...clip(shown.slice(from - slice.first, to - slice.first + 1).join('\n'), spec.expect) }
 }
 
 function fromFile(spec, repo, { known }) {
-  const wanted = parseRange(spec.lines)
-  const [from, to] = wanted
-  let path, content, commit = null
-  if (spec.at) {
-    path = cleanPath(inside(repo.root, spec.path))
-    refuseTaskFiles(path)
-    commit = repo.commitOf(spec.at)
-    const bytes = repo.blob(commit, path)
-    need(bytes, `${path} is not a file in ${spec.at}`)
-    content = contentOf(path, bytes, spec.encoding)
-  } else {
-    const file = locate(repo.root, inside(repo.root, spec.path))
-    path = file.path
-    refuseTaskFiles(path)
-    const bytes = readFile(file.full, LIMITS.fileBytes)
-    content = contentOf(path, bytes, spec.encoding)
-    if (repo.git && repo.isCommitted(path, decode(bytes, spec.encoding).text, content.encoding)) commit = repo.head
-  }
-  const lines = toLines(content.text)
-  quoteLines(lines, wanted, spec.expect, 1, LIMITS.lines)
-  const shown = toLines(mask(content.text, { path, known }))
+  const wanted = parseRange(spec.lines), [from, to] = wanted, wish = inside(repo.root, spec.path)
+  const file = spec.at ? null : locate(repo.root, wish), path = file?.path ?? cleanPath(wish)
+  refuseTaskFiles(path)
+  let commit = spec.at ? repo.commitOf(spec.at) : null
+  const bytes = spec.at ? repo.blob(commit, path) : readFile(file.full, LIMITS.fileBytes)
+  need(bytes, `${path} is not a file in ${spec.at}`)
+  let content = contentOf(path, bytes, spec.encoding)
+  // Two encodings may fit. The words that must be there tell which one is right.
+  const holds = text => toLines(text).slice(from - 1, to).join('\n').includes(spec.expect)
+  if (content.other && !holds(content.text) && holds(content.other)) content = contentOf(path, bytes, 'shift_jis')
+  if (!spec.at && repo.git && repo.isCommitted(path, content.whole, content.encoding)) commit = repo.head
+  const lines = toLines(content.text), shown = toLines(mask(content.text, { path, known }))
+  quoteLines(lines, shown, wanted, spec.expect, 1, LIMITS.lines)
   const part = shown.slice(from - 1, to).join('\n')
   need(from === to || part.length <= LIMITS.chars, `quote at most ${LIMITS.chars} characters. Narrow the range`)
   const quotation = clip(part, spec.expect)
-  return { path, lines: wanted, expect: spec.expect, nature: natureOf(path, lines, from, to), encoding: content.encoding, ...(content.lossy && { lossy: true }), commit,
-    ...(spec.at && { pinned: true, at: spec.at }), copies: findBlock(shown, quotation.excerpt.split('\n')).length, ...surroundings(shown, from, to), ...quotation }
+  return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, lines, shown, wanted, quotation.excerpt), ...quotation }
 }
 
 // Files that the investigation saved are not part of the repository, and personal data in them must be hidden.

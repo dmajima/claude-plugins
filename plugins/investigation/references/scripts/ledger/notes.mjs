@@ -182,19 +182,20 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
     const { files, assets, office, total, skipped, commit, limit, not: left = [], ...before } = find('scans', spec.id) ?? {}, { not: leaves = [], ...asked } = spec
     need(!before.id || (sameFields(before, asked) && left.every(glob => leaves.includes(glob))), 'this ID was used for a different search. Use a new ID')
     if (!listings.has(repo)) listings.set(repo, listFiles(repo))
-    jobs.push({ repo, spec, job: prepare(spec, listings.get(repo)) })
+    jobs.push({ repo, spec, at: `scans[${i}]`, job: prepare(spec, listings.get(repo)) })
   }))
   for (const [repo, listing] of listings) {
     const mine = jobs.filter(item => item.repo === repo)
     const results = runAll(repo, mine.map(item => item.job), listing, context.known)
-    mine.forEach(({ spec }, i) => {
-      const { hits, ...counts } = results[i]
+    mine.forEach(({ spec, at }, i) => attempt(at, () => {
+      const { hits, secret, ...counts } = results[i]
+      need(!secret, `"find" is most of a value that is hidden as a secret (${secret}), and the ledger would keep it. Search for the name of its key`)
       const record = { ...spec, commit: repo.head, limit: MAX_HITS, ...counts }
       const merged = mergeHits(state.hits, spec.q, spec.id, spec.repo, hits)
       state.hits = merged.hits
       put('scans', record)
       report.scans.push({ ...record, added: merged.added, missed: unread(record) })
-    })
+    }))
   }
 }
 

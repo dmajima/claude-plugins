@@ -33,7 +33,9 @@ const usable = names => [...names].filter(name => name.length >= 2 && !/^(?:_git
 const slashed = path => path.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/$/, '')
 
 const fixed = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'protocol.allow=never', 'log.showSignature=false',
-  'core.quotePath=false', 'core.longPaths=true', 'core.pager=', 'diff.external='].flatMap(item => ['-c', item])
+  'core.quotePath=false', 'core.longPaths=true', 'core.pager=', 'diff.external=',
+  // A change must look the same on every machine, because the ledger points to its rows.
+  'diff.algorithm=myers', 'diff.indentHeuristic=true', 'diff.interHunkContext=0', 'diff.suppressBlankEmpty=false', 'diff.noprefix=false', 'diff.mnemonicPrefix=false'].flatMap(item => ['-c', item])
 
 export function openRepository(input) {
   need(statSync(resolve(input), { throwIfNoEntry: false })?.isDirectory(), 'root is not a folder: ' + input)
@@ -58,14 +60,14 @@ export function openRepository(input) {
   const text = (...args) => raw(...args)?.toString('utf8').replace(/\r?\n$/, '') ?? null
 
   const marked = findUp(root)
-  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], hasCommit: () => false, holds: path => !path.includes('..') && existsSync(join(root, slashed(path))), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
+  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], hasCommit: () => false, paths: () => [], holds: path => !path.includes('..') && existsSync(join(root, slashed(path))), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
   program = findGit(root)
   need(program, 'git was not found on PATH')
   const top = text('rev-parse', '--show-toplevel')
   need(realpathSync.native(top) === root, 'root must be the top of the Git worktree: ' + top)
 
   const cache = new Map()
-  let tracked
+  let present, joined
   const blob = (revision, path) => {
     const key = revision + ':' + path
     if (!cache.has(key)) {
@@ -99,15 +101,17 @@ export function openRepository(input) {
     isCommitted(path, content, encoding) {
       const stored = this.head && blob(this.head, path)
       if (!stored) return false
-      const known = decode(stored) ?? (encoding && decode(stored, encoding))
-      return known !== null && unify(known.text) === unify(content)
+      if (!stored.length) return !content
+      return [undefined, encoding].some(name => { try { return unify(decode(stored, name)?.text ?? '') === unify(content) } catch { return false } })
     },
     hasCommit: name => attempt('cat-file', '-e', name + '^{commit}') !== null,
+    // A file that is not committed yet belongs to the project as well.
+    paths() { return present ??= this.list('ls-files', '-z', '-c', '-o', '--exclude-standard').names },
     // A path counts from any folder of the repository, so "Order/Shipping.cs" is found as well.
     holds(path) {
       const wanted = slashed(path)
-      tracked ??= '/' + this.list('ls-files', '-z').names.join('\n/')
-      return wanted.includes('/') && (tracked.includes('/' + wanted + '\n') || tracked.endsWith('/' + wanted) || tracked.includes('/' + wanted + '/'))
+      joined ??= '/' + this.paths().join('\n/')
+      return wanted.includes('/') && (joined.includes('/' + wanted + '\n') || joined.endsWith('/' + wanted) || joined.includes('/' + wanted + '/'))
     },
     // The folder, private hosts and repository owners.
     privateNames() {

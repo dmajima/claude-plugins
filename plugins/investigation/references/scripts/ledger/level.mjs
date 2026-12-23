@@ -1,12 +1,12 @@
 // Work out how far each claim may be trusted from what the ledger holds. Pure functions, no input or output.
 import { digest, need } from './files.mjs'
 import { kindOf } from './kinds.mjs'
+import { isAlive } from './place.mjs'
 import { unread } from './scan.mjs'
 
 export const LEVELS = ['refuted', 'guess', 'likely', 'confirmed']
 const rank = level => LEVELS.indexOf(level)
 const lower = (a, b) => LEVELS[Math.min(rank(a), rank(b))]
-const FRESH = new Set(['same', 'moved', 'spaces'])
 // The answer to these questions must name its role, because the conditions for "confirmed" depend on it.
 const ANSWER_ROLES = { cause: ['cause'], impact: ['complete', 'absent', 'fact'], compare: ['choice'] }
 
@@ -20,8 +20,20 @@ export function basisOf(claim, ledger) {
     ...(claim.rivals ?? []), ...(matrixOf(claim, ledger)?.cells ?? []).flatMap(cell => cell.by ?? [])])]
 }
 
-// The hits that a claim speaks about, whichever question asked for them. A complete list also answers for every search of its question.
-export const hitsOf = (claim, hits) => hits.filter(h => (claim.role === 'complete' && h.q === claim.q) || h.by.some(scan => claim.supports?.includes(scan)))
+// The pages behind a claim, wherever they stand: also in its table, in an objection, and against a rival.
+export function pagesOf(claim, ledger) {
+  const rivals = (claim.rivals ?? []).map(id => ledger.claims.find(c => c.id === id)).filter(Boolean)
+  const ids = new Set([...basisOf(claim, ledger), ...rivals.flatMap(rival => [...(rival.against ?? []), ...countersOf(rival, ledger)])])
+  return ledger.evidence.filter(e => e.kind === 'web' && ids.has(e.id))
+}
+
+// The hits that a claim must account for. "These are all" speaks about every search of its question, and so does "there is none" when it is
+// the answer. Elsewhere "there is none" also answers for the searches that no claim mentions. Leaving out an awkward search must not help.
+export function hitsOf(claim, ledger, hits) {
+  const own = new Set(claim.supports), all = claim.role === 'complete' || (claim.role === 'absent' && ledger.questions.some(q => q.answer === claim.id))
+  const replaced = new Set(ledger.claims.map(c => c.replaces)), cited = new Set(ledger.claims.filter(c => c.q === claim.q && !replaced.has(c.id)).flatMap(c => c.supports ?? []))
+  return hits.filter(h => h.by.some(id => own.has(id)) || (h.q === claim.q && (all || (claim.role === 'absent' && !h.by.some(id => cited.has(id))))))
+}
 
 // What a reviewer was shown, reduced to one value. An approval counts only while all of it stays the same.
 export function pinOf(claim, ledger, hits) {
@@ -34,11 +46,12 @@ export function pinOf(claim, ledger, hits) {
   // Counterexamples of a colleague do not end an approval by themselves. The claim is refuted until they are answered.
   const keys = basisOf(claim, { ...ledger, reviews: [] }).sort()
   const { criteria, options, cells, pick } = matrixOf(claim, ledger) ?? {}
-  // How the question was read matters for its answer, not for the facts below it.
-  const question = find('questions', claim.q), assumed = question?.answer === claim.id ? question.assumed : undefined
+  // How the question was put and what the reader is told matter for its answer, not for the facts below it.
+  const question = find('questions', claim.q), answer = question?.answer === claim.id
+  const told = !answer ? [] : ledger.rules < 3 ? [question.assumed].filter(list => list?.length) : [question.type, question.text, question.plain ?? null, question.assumed ?? []]
   return digest(JSON.stringify([claim.q, claim.role ?? 'fact', claim.text, [...(claim.depends ?? [])].sort(), claim.settled ?? [],
     keys.map(key => [key, content(key)]),
-    hitsOf(claim, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as])).sort(), criteria, options, cells, pick, ...(assumed?.length ? [assumed] : [])]))
+    hitsOf(claim, ledger, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as, ...(h.comment ? ['comment'] : [])])).sort(), criteria, options, cells, pick, ...told]))
 }
 
 // `states` tells whether each piece of evidence and each search still matches its source.
@@ -47,7 +60,7 @@ export function evaluate(ledger, hits, states = new Map()) {
   const evidence = index(ledger.evidence), claims = index(ledger.claims), scans = index(ledger.scans)
   const questions = index(ledger.questions), briefs = index(ledger.briefs), gaps = index(ledger.gaps)
   const successor = new Map(ledger.claims.filter(c => c.replaces).map(c => [c.replaces, c.id]))
-  const isFresh = id => FRESH.has(states.get(id) ?? 'same')
+  const isFresh = id => isAlive(states.get(id) ?? 'same')
   const isDirect = (id, claim) => evidence.has(id) && kindOf(evidence.get(id)).direct(evidence.get(id), claim, questions.get(claim.q))
   const holds = (id, claim) => isFresh(id) && isDirect(id, claim)
 
@@ -67,6 +80,12 @@ export function evaluate(ledger, hits, states = new Map()) {
     return seen
   }
   const allEvidence = id => [...foundation(id)].flatMap(c => claims.get(c)?.supports ?? []).filter(key => evidence.has(key) && isFresh(key)).map(key => evidence.get(key))
+
+  // Pages that another AI has opened again and found to say what was quoted. One visit counts for every claim that rests on the page.
+  const opened = new Set(ledger.reviews.flatMap(r => {
+    const brief = briefs.get(r.brief), target = claims.get(r.target)
+    return r.verdict === 'upheld' && brief?.for === 'source-researcher' && target && brief.targets[r.target] === pinOf(target, ledger, hits) ? pagesOf(target, ledger).map(e => e.id) : []
+  }))
 
   const done = new Map()
   function claim(id, trail = []) {
@@ -115,9 +134,11 @@ export function evaluate(ledger, hits, states = new Map()) {
     if (c.role === 'cause') causeReasons(c, cap)
     if (searching) searchReasons(c, usable, searches, cap)
     if (c.role === 'choice') choiceReasons(c, deeper, cap)
-    reviewReasons(c, pieces, parts, searches, reviews, cap)
+    // The author found what the claim says is not there. No reviewer is needed for that.
+    const found = reasons.some(r => r.code === 'found')
+    if (!found) reviewReasons(c, pieces, parts, searches, reviews, cap)
 
-    let level = reasons.length ? 'likely' : 'confirmed'
+    let level = found ? 'guess' : reasons.length ? 'likely' : 'confirmed'
     for (const p of parts) if (rank(p.level) < 2) level = 'guess'
     if (c.lower) level = lower(level, c.lower.to)
     return finish(level)
@@ -151,7 +172,7 @@ export function evaluate(ledger, hits, states = new Map()) {
       const missed = unread(s)
       if (missed.length) cap('unread', { ids: [s.id], count: missed.length, text: missed.slice(0, 3) })
     }
-    const mine = hitsOf(c, hits)
+    const mine = hitsOf(c, ledger, hits)
     const count = as => mine.filter(h => (h.as ?? null) === as).length
     if (count(null)) cap('unsorted', { count: count(null) })
     if (count('unsure')) cap('unsure', { count: count('unsure') })
@@ -171,22 +192,23 @@ export function evaluate(ledger, hits, states = new Map()) {
   }
 
   function reviewReasons(c, pieces, parts, searches, reviews, cap) {
+    const given = reviews.map(r => ({ ...r, by: briefs.get(r.brief) })).filter(r => r.by)
+    // These verdicts belong to the wording. Asking again for the same words cannot take them back.
+    const final = given.filter(r => r.verdict === 'weakened' || (r.verdict === 'refuted' && !r.counter?.length))
+    for (const r of final) cap(r.verdict === 'weakened' ? 'weakened' : 'disputed', { ids: [r.brief] })
+    if (final.length) return
     const needed = new Map()
-    if (pieces.some(e => e.kind === 'web')) needed.set('source-researcher', 1)
+    if (pieces.some(e => e.kind === 'web') || pagesOf(c, ledger).some(e => !opened.has(e.id))) needed.set('source-researcher', 1)
     // A page can be checked by opening it again. Objections, rivals and a comparison need someone who sees them.
     const more = c.role === 'choice' || c.rivals?.length || c.against?.length || countersOf(c, ledger).length
     if (pieces.some(e => e.kind !== 'web') || parts.length || searches.length || more) needed.set('claim-refuter', ledger.depth === 'deep' ? 2 : 1)
     const pin = pinOf(c, ledger, hits)
     for (const [role, count] of needed) {
-      const upheld = reviews.map(r => ({ ...r, by: briefs.get(r.brief) })).filter(r => r.verdict === 'upheld' && r.by?.for === role)
-      const valid = upheld.filter(r => r.by.targets[c.id] === pin)
+      const mine = given.filter(r => r.by.for === role), upheld = mine.filter(r => r.verdict === 'upheld')
+      const valid = upheld.filter(r => r.by.targets[c.id] === pin), undecided = mine.filter(r => r.verdict === 'undecided' && r.by.targets[c.id] === pin)
       // A deep investigation counts views, not approvals.
       const reached = count === 1 ? Math.min(1, valid.length) : new Set(valid.map(r => r.by.lens).filter(Boolean)).size
-      if (reached < count) cap(valid.length < upheld.length ? 'review-outdated' : 'review', { role, count: reached, needed: count })
-    }
-    for (const r of reviews) {
-      if (r.verdict === 'weakened') cap('weakened', { ids: [r.brief] })
-      if (r.verdict === 'refuted' && !r.counter?.length) cap('disputed', { ids: [r.brief] })
+      if (reached < count) cap(undecided.length ? 'undecided' : valid.length < upheld.length ? 'review-outdated' : 'review', { role, count: reached, needed: count, ...(undecided.length && { ids: undecided.map(r => r.brief) }) })
     }
   }
 
@@ -195,7 +217,7 @@ export function evaluate(ledger, hits, states = new Map()) {
   const answers = id => rank(levels.get(id).level) >= 2 && !levels.get(id).replacedBy
   const isClosed = gap => Boolean(gap.by?.length) && gap.by.every(answers)
   const results = ledger.questions.map(q => {
-    const todo = []
+    const todo = [], held = []
     const answer = q.answer ? levels.get(q.answer) : null
     const roles = ANSWER_ROLES[q.type]
     if (!answer) todo.push({ code: 'no-answer' })
@@ -209,7 +231,10 @@ export function evaluate(ledger, hits, states = new Map()) {
       const closers = (check.by ?? []).flatMap(id => gaps.has(id) && isClosed(gaps.get(id)) ? gaps.get(id).by : [id])
       const stated = closers.filter(id => id.startsWith('C') && !levels.get(id).replacedBy), known = stated.filter(answers).map(id => levels.get(id))
       const open = closers.some(id => gaps.has(id))
-      if (known.length) level = level && known.reduce((worst, r) => lower(worst, r.level), level)
+      // The answer may be certain while something it depends on is not. Say which one.
+      const worst = known.toSorted((a, b) => rank(a.level) - rank(b.level))[0]
+      if (worst && level && rank(worst.level) < rank(answer.level)) held.push({ code: 'check-level', ids: [check.id, worst.id], level: worst.level })
+      if (worst && level) level = lower(worst.level, level)
       if (open) gap = true
       if ((!known.length && !open) || known.length < stated.length) todo.push({ code: 'open-check', ids: [check.id], text: check.text })
     }
@@ -220,12 +245,13 @@ export function evaluate(ledger, hits, states = new Map()) {
       const { missing } = openCells(q.matrix)
       if (missing.length) todo.push({ code: 'empty-cells', text: missing })
     }
+    if (q.type === 'impact' && !ledger.scans.some(s => s.q === q.id && s.files > 0 && s.total <= s.limit)) todo.push({ code: 'no-scan' })
     // Nothing is confirmed while something about the question is still open.
     if ((gap || todo.length) && level) level = lower(level, 'likely')
     const usable = answer && !answer.replacedBy && rank(answer.level) >= 2
-    return { id: q.id, level, status: !usable ? 'open' : todo.length || gap ? 'partial' : 'answered', gap, todo }
+    return { id: q.id, level, status: !usable ? 'open' : todo.length || gap ? 'partial' : 'answered', gap, todo, held }
   })
-  return { claims: levels, questions: results, gaps: ledger.gaps.filter(gap => !isClosed(gap)) }
+  return { claims: levels, questions: results, gaps: ledger.gaps.filter(gap => !isClosed(gap)), opened }
 }
 
 function openCells(matrix) {

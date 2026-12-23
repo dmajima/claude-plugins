@@ -155,7 +155,7 @@ test('a choice needs a complete table and known must criteria', () => {
 })
 
 test('a cell of the table needs direct, current evidence', () => {
-  const evidence = [code('E1'), { ...kinds.blog, id: 'E2' }, code('E3')]
+  const evidence = [code('E1'), { id: 'E2', kind: 'person' }, code('E3')]
   const matrix = by => ({ criteria: [{ id: 'X1', text: 'c' }], options: [{ id: 'O1', text: 'a' }, { id: 'O2', text: 'b' }], cells: [{ c: 'X1', o: 'O1', text: 'x', by }, { c: 'X1', o: 'O2', unknown: 'u' }], pick: 'O1' })
   const level = (by, states, claims = []) => levelOf(ledger({ questions: [{ id: 'Q1', type: 'compare', text: 'q', matrix: matrix(by) }], evidence, claims: [{ id: 'C1', q: 'Q1', role: 'choice', text: 't', supports: ['E1'] }, ...claims], ...upheld('C1') }), 'C1', [], states)
   assert.equal(level(['E1', 'E2']).level, 'confirmed')
@@ -280,7 +280,7 @@ test('nothing is confirmed while something about the question is open', () => {
 
 test('the answer to a cause, an impact or a comparison names its role', () => {
   const evidence = [code('E1')]
-  const ask = (type, role) => evaluate(issue(ledger({ evidence, claims: [{ id: 'C1', q: 'Q1', role, text: 't', supports: ['E1'] }], questions: [{ id: 'Q1', type, text: 'q', answer: 'C1' }], ...upheld('C1') })), []).questions[0]
+  const ask = (type, role, scans = [scan('S1', 'Foo')]) => evaluate(issue(ledger({ evidence, scans, claims: [{ id: 'C1', q: 'Q1', role, text: 't', supports: ['E1'] }], questions: [{ id: 'Q1', type, text: 'q', answer: 'C1' }], ...upheld('C1') })), []).questions[0]
   for (const [type, role, fits] of [['explain', undefined, true], ['cause', undefined, false], ['cause', 'fact', false], ['cause', 'cause', true], ['impact', undefined, false], ['impact', 'fact', true], ['impact', 'absent', true],
     ['impact', 'complete', true], ['impact', 'cause', false], ['compare', undefined, false], ['compare', 'fact', false], ['compare', 'choice', true]]) {
     const result = ask(type, role)
@@ -288,6 +288,63 @@ test('the answer to a cause, an impact or a comparison names its role', () => {
     if (!fits) assert.notEqual(result.level, 'confirmed', type + ' ' + role)
   }
   assert.deepEqual([ask('impact', 'fact').status, ask('impact', 'fact').level], ['answered', 'confirmed'])
+  // Whoever asks where something is used must at least have searched for it.
+  for (const scans of [[], [scan('S1', 'Foo', { files: 0 })], [scan('S1', 'Foo', { total: 2001 })], [scan('S1', 'Foo', { q: 'Q2' })]]) assert.deepEqual([ask('impact', 'fact', scans).level, ask('impact', 'fact', scans).todo.map(t => t.code)], ['likely', ['no-scan']])
+  assert.equal(ask('explain', 'fact', []).level, 'confirmed')
+})
+
+test('leaving out an awkward search does not make something unused', () => {
+  const hit = as => [{ q: 'Q1', path: 'a', line: 1, nth: 0, text: 'x', by: ['S3'], as }], scans = [scan('S1', 'Foo'), scan('S2', 'bar'), scan('S3', 'baz')]
+  const absent = { id: 'C1', q: 'Q1', role: 'absent', text: 't', supports: ['S1', 'S2'] }, other = { id: 'C2', q: 'Q1', text: 'baz is read in a', supports: ['S3', 'E1'] }
+  const build = (answer, ...claims) => ledger({ questions: [{ id: 'Q1', type: 'impact', text: 'q', answer }], evidence: [code('E1')], scans, claims, ...upheld(...claims.map(c => c.id)) })
+  const level = (l, hits) => { const { level, reasons } = levelOf(l, 'C1', hits); return [level, ...reasons.map(r => r.code)] }
+  // As the answer it speaks for every search of the question, even for one that another claim explains.
+  assert.deepEqual([level(build('C1', absent), hit('in')), level(build('C1', absent), hit(null)), level(build('C1', absent, other), hit('in')), level(build('C1', absent), hit('out'))], [['guess', 'found'], ['likely', 'unsorted'], ['guess', 'found'], ['confirmed']])
+  assert.equal(evaluate(issue(build('C1', absent), hit('in')), hit('in')).questions[0].status, 'open')
+  // As a part it answers for the searches that nobody mentions. A claim that was rewritten mentions nothing.
+  assert.deepEqual([level(build('C2', absent, other), hit('in')), level(build('C3', absent, { ...other, id: 'C3', supports: ['E1'] }), hit('in')), level(build('C3', absent, other, { id: 'C3', q: 'Q1', text: 'z', supports: ['E1'], replaces: 'C2' }), hit('in'))], [['confirmed'], ['guess', 'found'], ['guess', 'found']])
+})
+
+test('every page behind a claim has been opened again, wherever it stands', () => {
+  const page = (id, path = id) => ({ id, kind: 'web', url: 'https://docs.example.com/' + path }), evidence = [code('E1'), page('E2'), code('E3'), { id: 'E4', kind: 'log' }]
+  const matrix = { criteria: [{ id: 'X1', text: 'c' }], options: [{ id: 'O1', text: 'a' }, { id: 'O2', text: 'b' }], cells: [{ c: 'X1', o: 'O1', text: 'x', by: ['E2'] }, { c: 'X1', o: 'O2', unknown: 'u' }], pick: 'O1' }
+  const places = {
+    table: [{ role: 'choice', supports: ['E1'] }], objection: [{ supports: ['E1'], against: ['E2'], settled: [{ against: 'E2', by: ['E3'], why: 'w' }] }], answer: [{ supports: ['E1'], against: ['E3'], settled: [{ against: 'E3', by: ['E2'], why: 'w' }] }],
+    rival: [{ role: 'cause', supports: ['E1', 'E4'], rivals: ['C3'] }, { id: 'C3', q: 'Q1', role: 'cause', text: 'r', supports: ['E1'], against: ['E2'] }]
+  }
+  for (const [name, [claim, ...more]] of Object.entries(places)) {
+    const build = (...others) => ledger({ questions: [{ id: 'Q1', type: 'explain', text: 'q', official: ['docs.example.com'], matrix }], evidence, claims: [{ id: 'C1', q: 'Q1', text: 't', ...claim }, ...more, ...others], briefs: [brief('B1'), brief('B2', 'source-researcher')], reviews: [review('B1', 'upheld')] })
+    const lacking = levelOf(build())
+    assert.deepEqual([lacking.level, lacking.reasons.map(r => [r.code, r.role])], ['likely', [['review', 'source-researcher']]], name)
+    // One visit counts for every claim that rests on the page, as long as that approval stands.
+    const l = build({ id: 'C2', q: 'Q1', text: 'p', supports: ['E2'] })
+    l.reviews.push({ brief: 'B2', target: 'C2', verdict: 'upheld' })
+    assert.equal(levelOf(l).level, 'confirmed', name)
+    issue(l); l.claims.find(c => c.id === 'C2').text = 'something else'
+    assert.equal(evaluate(l, []).claims.get('C1').level, 'likely', name)
+    l.reviews = [review('B1', 'upheld'), { brief: 'B2', target: 'C2', verdict: 'weakened' }]
+    assert.equal(levelOf(l).level, 'likely', name)
+  }
+})
+
+test('a page is opened for each claim that it supports by itself', () => {
+  // Whether the page says what was quoted is one question. Whether that is enough for this claim is another.
+  const evidence = [{ id: 'E1', kind: 'web', url: 'https://docs.example.com/a' }], claims = [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1'] }, { id: 'C2', q: 'Q1', text: 'p', supports: ['E1'] }]
+  const l = ledger({ evidence, claims, briefs: [brief('B1', 'source-researcher')], reviews: [{ brief: 'B1', target: 'C2', verdict: 'upheld' }] })
+  assert.deepEqual([levelOf(l).level, levelOf(l, 'C2').level], ['likely', 'confirmed'])
+})
+
+test('the state of the review is told as it is', () => {
+  const told = (...reviews) => codes(levelOf(ledger({ evidence: [code('E1')], claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1'] }], briefs: [brief('B1'), brief('B2')], reviews })))
+  assert.deepEqual([told(), told(review('B1', 'weakened')), told(review('B1', 'refuted')), told(review('B1', 'undecided')), told(review('B1', 'undecided'), review('B2', 'upheld')), told(review('B1', 'weakened'), review('B2', 'upheld'))],
+    [['review'], ['weakened'], ['disputed'], ['undecided'], [], ['weakened']])
+})
+
+test('an answer that is held down by a check says so', () => {
+  const claims = [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1'] }, { id: 'C2', q: 'Q1', text: 'k', supports: ['E1'] }]
+  const ask = (...ids) => evaluate(issue(ledger({ evidence: [code('E1')], claims, questions: [{ id: 'Q1', type: 'explain', text: 'q', answer: 'C1', checks: [{ id: 'K1', text: 'k', by: ['C2'] }] }], ...upheld(...ids) })), []).questions[0]
+  assert.deepEqual([ask('C1').level, ask('C1').status, ask('C1').held], ['likely', 'answered', [{ code: 'check-level', ids: ['K1', 'C2'], level: 'likely' }]])
+  assert.deepEqual([ask('C1', 'C2').held, ask('C2').held], [[], []])
 })
 
 // An approval speaks about what the reviewer saw. Each change below was once missed.
@@ -298,13 +355,16 @@ test('an approval ends when anything it covered is replaced', () => {
     scans: [scan('S1', 'Foo'), scan('S2', 'bar')], claims: [{ id: 'C1', q: 'Q1', role, text: 't', ...extra }, { id: 'C2', q: 'Q1', role: 'cause', text: 'r', supports: ['E1'], against: ['E4'] }, { id: 'C3', q: 'Q1', text: 'p', supports: ['E1'] }], ...upheld('C1', 'C3') })
   const after = (l, change) => { const hits = rows(); assert.equal(evaluate(issue(l, hits), hits).claims.get('C1').level, 'confirmed', 'before the change'); change(l, hits); return codes(evaluate(l, hits).claims.get('C1')) }
   const claim = l => l.claims[0]
-  const fact = () => build('fact', { supports: ['E1', 'C3'] }), cause = () => build('cause', { supports: ['E1', 'E3'], rivals: ['C2'] }), list = () => build('complete', { supports: ['S1', 'S2'] }), choice = () => build('choice', { supports: ['E1'] })
+  const fact = () => build('fact', { supports: ['E1', 'C3'] }), cause = () => build('cause', { supports: ['E1', 'E3'], rivals: ['C2'] }), list = () => build('complete', { supports: ['S1', 'S2'] }), asked = () => { const l = fact(); Object.assign(l.questions[0], { answer: 'C1', plain: 'p' }); return l }, choice = () => build('choice', { supports: ['E1'] })
   for (const [name, l, change] of [
     ['another quotation under the same ID', fact(), l => { l.evidence[0].excerpt = 'z' }], ['another part under the same ID', fact(), l => { l.claims[2].text = 'z' }], ['more support', fact(), l => { claim(l).supports.push('E2') }], ['another reason against an objection', build('fact', { supports: ['E1'], against: ['E4'], settled: [{ against: 'E4', by: ['E2'], why: 'w' }] }), l => { claim(l).settled[0].why = 'z' }],
     ['another observation', cause(), l => { l.evidence[2].excerpt = 'z' }], ['another reason against the rival is cited', cause(), l => { claim(l).supports.push('E2') }],
     ['a hit sorted out', list(), (l, hits) => { hits[0].as = 'out' }], ['a new hit', list(), (l, hits) => { hits.push({ ...hits[0], path: 'c', as: 'in' }) }], ['another search', list(), l => { l.scans[0].not = ['x/**'] }],
+    ['another question', asked(), l => { l.questions[0].text = 'z' }], ['another kind of question', asked(), l => { l.questions[0].type = 'compare' }], ['another explanation', asked(), l => { l.questions[0].plain = 'z' }], ['a line that left its comment', list(), (l, hits) => { hits[1].comment = true }],
     ['another pick', choice(), l => { l.questions[0].matrix.pick = 'O2' }], ['another cell', choice(), l => { l.questions[0].matrix.cells[1].text = 'z' }], ['evidence of a cell', choice(), l => { l.evidence[1].excerpt = 'z' }]
   ]) assert.ok(after(l, change).includes('review-outdated'), name)
+  // What the reader is told belongs to the answer only. Ledgers under the earlier rules did not cover it, and their approvals stay as they were.
+  assert.deepEqual([after(fact(), l => { l.questions[0].plain = 'z' }), after({ ...asked(), rules: 2 }, l => { l.questions[0].plain = 'z' })], [[], []])
   // Line numbers, labels and the way to verify are not part of the judgement.
   assert.deepEqual(after(list(), (l, hits) => { hits[0].line = 9; hits[0].label = 'read'; claim(l).check = 'ask' }), [])
 })

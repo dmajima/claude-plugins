@@ -13,10 +13,11 @@
 | [ledger/notes.mjs](ledger/notes.mjs) | notes の取り込み、書き換えの制限 |
 | [ledger/capture.mjs](ledger/capture.mjs) | 原本からの引用の取り出し |
 | [ledger/change.mjs](ledger/change.mjs) | コミットの変更の取り出しと、その変更が今も残っているかの確認 |
+| [ledger/place.mjs](ledger/place.mjs) | 引用を今の内容から探し直し、囲む行やコメントまで含めて同じ意味かを見る |
 | [ledger/kinds.mjs](ledger/kinds.mjs) | 根拠の種類ごとの必須項目と、直接か間接かの判断 |
 | [ledger/level.mjs](ledger/level.mjs) | 主張が頼っているものの一覧、反証の対象の固定、確度の計算 |
 | [ledger/scan.mjs](ledger/scan.mjs) | 検索、ヒットの転記、仕分け |
-| [ledger/recheck.mjs](ledger/recheck.mjs) | 記録した根拠と今の内容の照合 |
+| [ledger/recheck.mjs](ledger/recheck.mjs) | 台帳の全部の根拠と検索を、今の内容と照合する |
 | [ledger/brief.mjs](ledger/brief.mjs) | 独立した担当への依頼書 |
 | [ledger/names.mjs](ledger/names.mjs) | 外に出る文章の中の、社内の名前の検出 |
 | [ledger/report.mjs](ledger/report.mjs) | 報告書と対外回答の下書き |

@@ -382,7 +382,7 @@ describe('ledger', { concurrency: 8 }, () => {
     put(root, 'config/local.json', '{ "exporter": "Legacy" }\n'); put(root, 'bin/a.txt', 'Legacy\n'); put(root, 'data/a.txt', 'Legacy\n'); put(root, 'run.log', 'Legacy\n')
     const claim = { questions: [{ id: 'Q1', type: 'impact', text: 'used?', answer: 'C1' }], claims: [{ id: 'C1', q: 'Q1', role: 'absent', text: 'not used', supports: ['S1', 'S2'] }] }
     assert.match(await t.add({ ...base, ...claim, scans: [{ id: 'S1', q: 'Q1', find: 'Legacy' }, { id: 'S2', q: 'Q1', find: 'OldName' }] }), /^S1 0 hit\(s\) .*unread 2: config\/local\.json, data$/m)
-    assert.match(await t.do('show'), /S1 did not search 2: config\/local\.json \/ data\. Open them, then search again with them under "not"/)
+    assert.match(await t.do('show'), /S1 did not search 2: config\/local\.json \/ data\. Look into them, then search again with them under "not"/)
     await t.do('brief', '--for', 'claim-refuter')
     assert.match(t.read('workspace/brief-B1.md'), /調べていないもの 2 件: config\/local\.json, data/)
     // Naming them under "not" says that somebody looked. The report keeps showing it.
@@ -474,5 +474,113 @@ describe('ledger', { concurrency: 8 }, () => {
     await t.do('brief', '--for', 'claim-refuter')
     await t.add({ reviews: [result('B1', 'C1', 'upheld')] })
     await t.reject(/rivals: cannot be withdrawn after a review/, { claims: [{ id: 'C1', rivals: [] }] })
+  })
+
+  test('a name that stands only in the settings is found, and its value stays hidden', async () => {
+    const root = project({ '.gitignore': '/.agent/.local/\n.env\n', '.env.production': 'PAYMENT_PROVIDER=stripe-legacy\nOTHER=1\n' }), t = await open(root)
+    put(root, '.env', 'PAYMENT_PROVIDER=stripe-legacy\n')
+    const out = await t.add({ ...base, questions: [{ id: 'Q1', type: 'impact', text: 'used?', answer: 'C1' }], claims: [{ id: 'C1', q: 'Q1', role: 'absent', text: 'not used', supports: ['S1', 'S2'] }], scans: [{ id: 'S1', q: 'Q1', find: 'stripe-legacy' }, { id: 'S2', q: 'Q1', regex: 'stripe[_-]?legacy' }] })
+    // Nobody may open such a file, so it is neither passed over nor left for somebody to look into.
+    assert.match(out, /^S1 2 hit\(s\) in \d+ file\(s\), 2 new$/m)
+    assert.match(await t.do('show', '--q', 'Q1'), /\.env \(1\)\n {2}1: PAYMENT_PROVIDER=\*{4}\n\.env\.production \(1\)\n {2}1: PAYMENT_PROVIDER=\*{4}$/m)
+    assert.match(await t.add({ sort: [{ q: 'Q1', match: '**', as: 'in', label: 'setting' }] }), /^Q1 \[impact\] open guess[\s\S]*C1 guess \| 2 hit\(s\) are in scope, so there is a use\. Write a claim about it instead$/m)
+  })
+
+  test('the reviewer is shown what cannot be opened and what was left out', async () => {
+    const root = project({ 'jobs.cs': 'class Jobs { void Night() { new LegacyPay(); } }\n' })
+    git(root, 'tag', 'v1.0'); put(root, 'src/Shipping.cs', source.replace('550', '800')); commit(root, 'raise')
+    const t = await open(root)
+    put(t.dir, 'inputs/app.log', 'boom at 10:00\n')
+    await t.add({ ...base, questions: [{ id: 'Q1', type: 'cause', text: 'Why does it fail?', answer: 'C1', plain: 'The old version charged 550.' }], evidence: [{ ...fee, at: 'v1.0' }, { id: 'E2', kind: 'log', path: 'inputs/app.log', lines: 1, expect: 'boom', origin: 'operator', fact: 'f' }, { id: 'E3', kind: 'person', who: 'operator', when: 'today', quote: 'it was fine before', fact: 'f' }],
+      scans: [{ id: 'S1', q: 'Q1', find: 'NoSuchName' }, { id: 'S2', q: 'Q1', find: 'no_such_name' }, { id: 'S3', q: 'Q1', find: 'LegacyPay' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'call' }],
+      claims: [{ id: 'C1', q: 'Q1', role: 'cause', text: 'v1.0 charges 550', supports: ['E1', 'E2'], rivals: ['C2'] }, { id: 'C2', q: 'Q1', role: 'cause', text: 'the network', supports: ['E2'], against: ['E1', 'E3'] }, { id: 'C3', q: 'Q1', role: 'absent', text: 'no old code runs', supports: ['S1', 'S2'] }] })
+    await t.do('brief', '--for', 'claim-refuter', '--targets', 'C1,C3')
+    const text = t.read('workspace/brief-B1.md')
+    // The file on disk says 800 now, so the old version travels with the request.
+    assert.match(text, /- E1: src\/Shipping\.cs:4-6（版 v1\.0。.*）\n\n```text\n.*FreeLimit[\s\S]*?: 550;\n```/)
+    assert.match(text, /別の見方と、それを退けた根拠:[\s\S]*主張 C2: the network\n {2}- E1: [\s\S]*? {2}```text[\s\S]*?it was fine before/)
+    for (const part of ['求められていること: 原因を特定する', '### 主張 C1（原因）', '### 主張 C3（不在）', '読む人に最初に見せる説明', 'The old version charged 550.', 'この問いで行い、上の根拠に挙げていない検索:\n\n- 検索 「LegacyPay」（全体、']) assert.ok(text.includes(part), part)
+    assert.match(text, /「LegacyPay」（全体、\d+ ファイル）: 1 件（該当 1）/)
+    assert.match(t.read('workspace/brief-B1-hits.tsv'), /^in\tjobs\.cs:1\tcall\t/m)
+  })
+
+  test('a verdict against the wording asks for a new claim, not for another opinion', async () => {
+    const t = await open(project())
+    await t.add(base)
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(await t.add({ reviews: [{ ...result('B1', 'C1', 'weakened'), note: 'only on weekdays' }] }), /C1 likely \| overstated according to B1\. Write a narrower claim with "replaces"$/m)
+    await t.refuse(/nothing to review for claim-refuter\. C1 did not stand up to the last review/, 'brief', '--for', 'claim-refuter')
+    await t.refuse(/C1 was called overstated by B1\. Asking again cannot take that back\. Write a new claim with "replaces": "C1"/, 'brief', '--for', 'claim-refuter', '--targets', 'C1')
+    await t.do('report')
+    assert.match(t.read('report.md'), /反証の担当が「言い過ぎ」と判定した（B1）/)
+    assert.doesNotMatch(t.read('report.md'), /まだ受けていない/)
+    assert.match(t.read('report.md'), /- C1（B1、言い過ぎ） — only on weekdays\n {2}- looked for another path/)
+    // The old wording is done with. Nothing about it is left to do.
+    assert.match(await t.add({ questions: [{ id: 'Q1', answer: 'C2' }], claims: [{ id: 'C2', q: 'Q1', text: 'Members ship free on weekdays', supports: ['E1'], replaces: 'C1' }] }), /^ {2}C1 replaced by C2\n {2}C2 likely \| needs review by claim-refuter \(0\/1\)$/m)
+    // "Could not decide" leaves the claim as it is, and somebody may be asked again.
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(await t.add({ reviews: [{ brief: 'B2', target: 'C2', verdict: 'undecided', note: 'needs the calendar' }] }), /claim-refuter could not decide \(B2\)\. Add what was missing, then ask again/)
+    assert.match(await t.do('brief', '--for', 'claim-refuter'), /^B3 for claim-refuter: C2$/m)
+  })
+
+  test('everything that was not searched can be listed', async () => {
+    const root = project({ '.gitignore': '/.agent/.local/\nconfig/*.json\n' }), t = await open(root)
+    for (let i = 10; i < 25; i++) put(root, `config/local${i}.json`, '{}\n')
+    put(root, 'big.sql', 'x'.repeat(5 * 1024 * 1024 + 1))
+    assert.match(await t.add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'Legacy' }, { id: 'S2', q: 'Q1', find: 'OldName', not: ['big.sql'] }] }), /unread 16: /)
+    const out = await t.do('show', '--q', 'Q1', '--state', 'unread')
+    assert.match(out, /^Q1 unread: 16\n/)
+    assert.ok(out.includes('  config/local24.json (ignored, S1 S2)\n') && out.includes('  big.sql (too-large, S1)\n'))
+    assert.match(await t.do('show', '--q', 'Q1', '--state', 'unread', '--limit', '3'), /\.\.\. 13 more\. Raise --limit$/m)
+  })
+
+  test('all places of another version are listed from a copy of it', async () => {
+    const root = project({ 'old.cs': 'customer_rank here\n' })
+    git(root, 'tag', 'v2.3'); put(root, 'new.cs', 'customer_rank there\n'); rmSync(join(root, 'old.cs')); commit(root, 'next')
+    const t = await open(root), copy = join(t.dir, 'workspace/v2.3')
+    git(root, 'clone', '--quiet', '--no-hardlinks', '--branch', 'v2.3', root, copy)
+    await t.add({ ...base, questions: [{ id: 'Q1', type: 'impact', text: 'where in v2.3?', answer: 'C1' }], repos: [{ name: 'v23', root: copy }], evidence: [], claims: [{ id: 'C1', q: 'Q1', role: 'complete', text: 'only old.cs', supports: ['S1', 'S2'] }],
+      scans: [{ id: 'S1', q: 'Q1', repo: 'v23', find: 'customer_rank' }, { id: 'S2', q: 'Q1', repo: 'v23', find: 'CustomerRank' }] })
+    assert.match(await t.do('show', '--q', 'Q1'), /^Q1 unsorted: 1 hit\(s\) in 1 file\(s\)\n\[v23\] old\.cs \(1\)$/m)
+    assert.equal(git(root, 'status', '--porcelain'), '')
+  })
+
+  test('the pages of a comparison are opened once, together with its table', async () => {
+    const t = await open(project()), page = (id, path) => ({ id, kind: 'web', url: 'https://docs.example.com/' + path, title: 'Doc ' + path, quote: 'Supported since ' + path, accessed: '2026-12-01', fact: 'f' })
+    const matrix = { criteria: [{ id: 'X1', text: 'streams' }], options: [{ id: 'O1', text: 'alpha', official: ['docs.example.com'] }, { id: 'O2', text: 'beta', official: ['docs.example.com'] }], cells: [{ c: 'X1', o: 'O1', text: 'reads in pieces', by: ['E2'] }, { c: 'X1', o: 'O2', text: 'reads at once', by: ['E3'] }], pick: 'O1' }
+    await t.add({ ...base, questions: [{ id: 'Q1', type: 'compare', text: 'Which reader?', matrix, answer: 'C1' }], evidence: [page('E2', '2.0'), page('E3', '3.0')], claims: [{ id: 'C1', q: 'Q1', role: 'choice', text: 'alpha is the better reader', supports: ['C2'] }, { id: 'C2', q: 'Q1', text: 'alpha reads in pieces', supports: ['E2'] }] })
+    const out = await t.do('brief', '--for', 'source-researcher'), choice = out.split('## 主張 C1')[1].split('## 主張 C2')[0]
+    assert.match(out, /^B1 for source-researcher: C1, C2$/m)
+    assert.match(choice, /公式とみなしている場所（.*）: docs\.example\.com$/m)
+    assert.match(choice, /比較表[\s\S]*\| streams \| reads in pieces（E2） \| reads at once（E3） \|[\s\S]*表のマスのページ[\s\S]*- E2: [\s\S]*- E3: /)
+    assert.match(out, /全部で 6 ページまで（挙げられた 2 ページと/)
+    // What was opened for one claim need not be opened again for the table.
+    await t.add({ reviews: [result('B1', 'C2', 'upheld'), { brief: 'B1', target: 'C1', verdict: 'undecided', note: 'could not open' }] })
+    const again = await t.do('brief', '--for', 'source-researcher')
+    assert.match(again, /^B2 for source-researcher: C1$/m)
+    assert.ok(again.includes('- E3: ') && !again.includes('- E2: '))
+    assert.match(await t.add({ reviews: [result('B2', 'C1', 'upheld')] }), /C1 likely \| needs review by claim-refuter \(0\/1\)$/m)
+  })
+
+  test('a few half-width letters are found and quoted in either reading', async () => {
+    const t = await open(project({ 'kind.vb': Buffer.concat([Buffer.from('Dim kind = "'), Buffer.from([0xcc, 0xd8, 0xba, 0xd0]), Buffer.from('"\r\n')]) }))
+    assert.match(await t.add({ ...base, evidence: [fee, { id: 'E2', path: 'kind.vb', lines: 1, expect: 'ﾌﾘｺﾐ', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'ﾌﾘｺﾐ' }] }), /^S1 1 hit\(s\)/m)
+    assert.deepEqual([t.ledger().evidence[1].encoding, t.ledger().evidence[1].excerpt], ['shift_jis', 'Dim kind = "ﾌﾘｺﾐ"'])
+    assert.doesNotMatch(await t.add({ evidence: [{ id: 'E3', path: 'kind.vb', lines: 1, expect: 'Dim kind', fact: 'f' }] }), /kind\.vb:1 .*uncommitted/)
+    assert.match(await t.do('recheck'), /nothing changed/)
+  })
+
+  test('what holds an answer down is said on the screen and in the report', async () => {
+    const root = project({ 'old.cs': '// FreeLimit was here\n' }), t = await open(root)
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1', checks: [{ id: 'K1', text: 'Any override?', by: ['C2'] }] }], claims: [base.claims[0], { id: 'C2', q: 'Q1', text: 'nothing overrides it', supports: ['E1'], depends: ['the DB'] }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }] })
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld'), result('B1', 'C2', 'upheld')] }), /^Q1 \[explain\] answered likely \| held down: K1 rests on C2, which is likely$/m)
+    await t.do('report')
+    assert.match(t.read('report.md'), /確認した項目 K1 の答え C2 が有力/)
+    assert.match(t.read('report.md'), /\| `old\.cs:1` \| `\/\/ FreeLimit was here`（コメント） \|/)
+    // An answer without support has nothing that a reviewer could judge.
+    const other = await open(root)
+    await other.add({ ...base, evidence: [{ id: 'E1', path: 'docs/spec.md', lines: 1, expect: 'free', fact: 'f' }] })
+    await other.refuse(/nothing to review for claim-refuter\. C1 is guess\. Look at show for what it lacks/, 'brief', '--for', 'claim-refuter')
   })
 })

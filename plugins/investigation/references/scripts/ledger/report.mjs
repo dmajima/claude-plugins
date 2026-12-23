@@ -115,7 +115,7 @@ function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf }) 
   else if (level === 'guess') out.push('まだ答えは出ていない。', '', `現時点の推測: ${inline(answer.text)}${answer.check ? `（確かめ方: ${inline(answer.check)}）` : ''}`, '')
   else out.push('まだ答えは出ていない。分かったことと、足りないものを以下に示す。', '')
   out.push(usable ? `- 確度: **${LEVEL_NAMES[result.level]}**（${LEVEL_NOTES[result.level]}）` : '- 確度: なし（答えが出ていない）')
-  const why = [...new Set([...(answer ? reasonsOf(answer.id) : []), ...result.todo.map(inJapanese), ...(result.gap ? ['分かっていない項目がある（下の「分かっていないこと」）'] : [])])]
+  const why = [...new Set([...(answer ? reasonsOf(answer.id) : []), ...result.todo.map(inJapanese), ...result.held.map(inJapanese), ...(result.gap ? ['分かっていない項目がある（下の「分かっていないこと」）'] : [])])]
   if (why.length) out.push('- 確定でない理由:', ...why.map(reason => `  - ${inline(reason)}`))
   if (q.assumed?.length) out.push('- 置いた前提:', ...q.assumed.map(text => `  - ${inline(text)}`))
   const own = hits.filter(h => h.q === q.id)
@@ -163,7 +163,7 @@ function renderHits(q, rows, several) {
     const labels = new Map()
     for (const h of mine) if (as === 'in' && h.label) labels.set(h.label, (labels.get(h.label) ?? 0) + 1)
     out.push(`**${title} ${sizeOf(mine)}**${labels.size > 1 ? `（${[...labels].map(([label, n]) => `${inline(label)} ${n}`).join('、')}）` : ''}`, '', `| 場所 | 内容 | ${as === 'in' ? '分類' : '理由'} |`, '|---|---|---|')
-    for (const h of mine.slice(0, 300)) out.push(`| ${codeCell(`${h.repo ? h.repo + ' ' : ''}${h.path}:${h.line}`)} | ${codeCell(h.text)} | ${cell((as === 'in' ? h.label : h.reason) ?? '—')} |`)
+    for (const h of mine.slice(0, 300)) out.push(`| ${codeCell(`${h.repo ? h.repo + ' ' : ''}${h.path}:${h.line}`)} | ${codeCell(h.text)}${h.comment ? '（コメント）' : ''} | ${cell((as === 'in' ? h.label : h.reason) ?? '—')} |`)
     if (mine.length > 300) out.push('', `ほか ${mine.length - 300} 件。全件は台帳の hits ファイルにある。`)
     out.push('')
   }
@@ -204,7 +204,7 @@ function renderMethod(ledger, quoted) {
   if (ledger.reviews.length) {
     out.push('反証は、調べた AI とは別の AI が行った。', '', '| 依頼書 | 反証した AI | 対象 | 判定 |', '|---|---|---|---|',
       ...ledger.reviews.map(r => `| ${r.brief} | ${REVIEWER_NAMES[ledger.briefs.find(b => b.id === r.brief).for]} | ${r.target} | ${VERDICT_NAMES[r.verdict]}${r.counter?.length ? `（${r.counter.join(', ')}）` : ''} |`), '',
-      '反証で試したこと:', '', ...ledger.reviews.filter(r => r.tried?.length).flatMap(r => [`- ${r.target}（${r.brief}）`, ...r.tried.map(text => `  - ${inline(text)}`)]), '')
+      '反証で試したことと、判断の理由:', '', ...ledger.reviews.filter(r => r.tried?.length || r.note).flatMap(r => [`- ${r.target}（${r.brief}、${VERDICT_NAMES[r.verdict]}）${r.note ? ` — ${inline(r.note)}` : ''}`, ...(r.tried ?? []).map(text => `  - ${inline(text)}`)]), '')
   } else out.push('独立した AI による反証は行っていない。', '')
   const typed = [...new Set(quoted.filter(e => kindOf(e).typed).map(e => kindOf(e).label))], runs = quoted.some(e => e.kind === 'run')
   out.push(`ファイル、コミット、ログの引用は、スクリプトが原本から取り出した。${typed.length ? `${typed.join('と')}の引用は書き写しで、原本との照合はしていない。` : ''}${runs ? '実行結果は保存されたファイルからの引用で、実行そのものは確かめていない。' : ''}` +

@@ -17,9 +17,9 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 |---|---|---|
 | `start` | 作業フォルダ、進捗、空の台帳を作る | `--topic`（新規）、`--task`（既存の作業に足す）、`--previous <前回のID>`（続編。題名は引き継ぎ、依頼は書く）。徹底なら `--depth deep` |
 | `add` | notes を取り込む。引用を取り出し、検索を実行し、確度を計算する | `--notes <作業フォルダからの相対パス>` |
-| `show` | 確度と不足を示す。`--q Q1` で検索結果を一覧にする | `--state unsorted / in / out / unsure`、`--limit` |
+| `show` | 確度と不足を示す。`--q Q1` で検索結果を一覧にする | `--state unsorted / in / out / unsure / unread`（`unread` は調べていないものの全部）、`--limit` |
 | `brief` | 独立した担当への依頼書を作る | `--for`、`--targets C1,C2`、`--lens support / counter`、`--q`（[roles.md](roles.md)） |
-| `report` | 検索をやり直して変化がないかを見たうえで、報告書を作り、進捗に追記する | `--for external`（対外回答の下書き。検索結果が変わっていれば止まる） |
+| `report` | 検索をやり直して変化がないかを見たうえで、報告書を作り、進捗に追記する。根拠が変わって答えの確度が下がるときは、前の報告書を残して止まる | `--for external`（対外回答の下書き。検索結果が変わっていれば止まる） |
 | `recheck` | 過去の台帳を今の内容と照合する。書き込まない | |
 | `list` | このリポジトリの過去の調査を新しい順に示す。確度は記録したときのもの | |
 
@@ -38,7 +38,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 
 ## 3. 項目
 
-先頭に `title`（題名）と `request`（依頼の原文）を書く。`origin`（チケット番号など依頼元）、`depth`（`deep` へ上げるとき）は任意。
+先頭に `title`（題名）と `request`（依頼の原文）を書く。`origin`（依頼元。例: チケット番号）、`depth`（`deep` へ上げるとき）は任意。
 
 ### questions（問い）
 
@@ -47,7 +47,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 | `id` `type` `text` | `Q1`、型、問いの文 |
 | `checks` | 確認項目。結果しだいで答えが覆るものだけを書く。`[{ "id": "K1", "text": "…", "by": ["C2"] }]`。`by` に主張か、分かっていないこと（`G1`）を入れて閉じる。消せない |
 | `answer` | 答えにあたる主張の ID。役割を問いの型に合わせる（[confidence.md](confidence.md) の 3 章） |
-| `plain` | 業務の言葉での答え。1〜3 文。報告書の最初に載り、対外回答の下書きにも使う |
+| `plain` | 業務の言葉での答え。1〜3 文。報告書の最初に載り、対外回答の下書きにも使う。反証の担当も見るので、頼む前に書く |
 | `assumed` | 置いた前提。依頼をどう読んだか。`["「会員」は、ログイン中の人とみなす"]` |
 | `diagram` `terms` | mermaid の図、用語の表 `[{ "term": "…", "meaning": "…" }]` |
 | `official` | 公式とみなす場所。`example.com`、`github.com/owner` |
@@ -59,18 +59,19 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 
 | `kind` | 必要な項目 | 補足 |
 |---|---|---|
-| `file`（省略時） | `path` `lines` `expect` | `lines` は `"120-145"`。`expect` はその範囲に必ずある語（3 文字以上、日本語なら 2 文字以上）。ずれた行を引用していないかを確かめる |
-| `commit` | `commit` | `path`（1 ファイル）と `expect`（位置を選ぶ語）を足すと、その変更を引用する。足さなければ、日付と件名しか示せない |
-| `run` | `path` `lines` `expect` `command` `where` `approved` | 出力を `evidence/` に保存してから。`where` は実行した場所と接続先、`approved` は許可した人 |
+| `file`（省略時） | `path` `lines` `expect` | `lines` は `"120-145"`。`expect` はその範囲に必ずある語（3 文字以上、日本語なら 2 文字以上）。ずれた行を引用していないかを確かめる。台帳に残るので、伏せられる値は書けない（`password: ****` のように、伏せた後の形なら書ける） |
+| `commit` | `commit` | `path`（1 ファイル）と `expect`（位置を選ぶ語）を足すと、その変更を引用する。足さなければ、日付と件名しか示せない。引用は、今も残っている範囲に絞られる |
+| `run` | `path` `lines` `expect` `command` `where` `approved` | 出力を `evidence/` に保存してから。`where` は実行した場所と接続先、`approved` は許可した人。`command` の秘密の値は `$DB_PASSWORD` のような名前に置き換える |
 | `log` `data` | `path` `lines` `expect` `origin` | 渡されたファイルを `inputs/` に置いてから。`origin` は誰から、いつの分か |
 | `web` | `url` `title` `quote` `accessed` | `quote` は原文のまま。`version` に対象の版 |
 | `person` | `who` `when` `quote` | 名前ではなく立場を書く |
 
 - 1 件の引用は 60 行と 4,000 文字、ログとデータは 20 行まで。長い 1 行は `expect` の前後だけが残る
 - `at` に版（タグ、コミット）を書くと、その版の内容を引用する。本番の版が今と違うときに使う。`commit` は `kind: commit` だけの項目で、ほかの種類に書くと断られる
-- 別のリポジトリは `"repos": [{ "name": "api", "root": "…" }]` で名前を付け、根拠と検索に `"repo": "api"` と書く
-- 文字が化けたり読めなかったりしたら、`encoding` に `shift_jis` などを指定する。読めない文字は � になり、報告書にもそう書かれる
+- 別のリポジトリは `"repos": [{ "name": "api", "root": "…" }]` で名前を付け、根拠と検索に `"repo": "api"` と書く。ほかの場所で作られた台帳では、安全のため開かれない。`repos` を書き直すと使える
+- 文字が化けたり読めなかったりしたら、`encoding` に指定する（例: `shift_jis`、`euc-jp`）。読めない文字は � になり、報告書にもそう書かれる
 - 引用と検索では、`.env`、`.env.*`、`*.env`、`.envrc` の値は伏せられ、キー名だけが残る。秘密鍵や認証情報のファイルは引用できない。`inputs/` に置いた、渡されたファイルも同じ
+- 検索は、伏せる前の内容で行う。`.env` の値の中だけにある語も、`KEY=****` の形のヒットになる。Git の除外対象の `.env` も検索する
 - 読めるのは 5 MB まで（ログとデータは 500 MB）。notes は 1 MB まで
 
 ### claims（主張）
@@ -88,7 +89,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 
 ### scans と sort（洗い出し）
 
-`scans` は `id` `q` と、`find`（文字列）か `regex`。`in` `not` で範囲を絞り、`word`（単語単位。英数字の名前だけ）、`ignoreCase` を付けられる。ヒットはすべて台帳に入る。検索は 1 回の `add` にまとめると速い。
+`scans` は `id` `q` と、`find`（文字列）か `regex`。`in` `not` で範囲を絞り、`word`（単語単位。英数字の名前だけ）、`ignoreCase` を付けられる。ヒットはすべて台帳に入る。検索は 1 回の `add` にまとめると速い。検索するのは今の作業ツリーで、別の版で「全部」に答える方法は [impact](types/impact.md) にある。`find` に秘密の値そのものを書くと断られるので、キーの名前で探す。
 
 パスのパターンは、`in`、`not`、`match` で共通。`src/Order` はその下すべて、`*.cs` はどの階層でも、`/*.cs` はルート直下だけ、`src/**/*.cs` は src の下すべての階層に当てはまる。
 
@@ -101,11 +102,11 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 
 - `as` は `in`（該当）、`out`（対象外）、`unsure`（要確認）。`out` と `unsure` には理由が要る。`in` は、開いて確かめてから付ける
 - 2,000 件を超えた検索は使えない。語か範囲を絞り、新しい ID で検索し直す
-- 調べていないもの（`unread`）があると、「全部」「使われていない」は確定しない。大きすぎる、壊れている、取り出していないファイルのほか、Git の除外対象（`config/local.json` など）もここに出る。開いて確かめたうえで、同じ ID の `not` に足して検索し直す（フォルダは `data` か `data/**`）。報告書には、外したことが残る。反証を頼む前に済ませる。後で足すと、その検索に頼る主張の反証がやり直しになる
-- `node_modules`、`bin`、ログなどの生成物は、除外対象でも `unread` に数えない。報告書の「調べていないもの」には出る
+- 調べていないもの（`unread`）があると、「全部」「使われていない」は確定しない。大きすぎる、壊れている、取り出していないファイルのほか、Git の除外対象（例: `config/local.json`）もここに出る。開いて確かめたうえで、同じ ID の `not` に足して検索し直す（フォルダは `data` か `data/**`）。報告書には、外したことが残る。反証を頼む前に済ませる。後で足すと、その検索に頼る主張の反証がやり直しになる
+- 生成物と取り込んだ部品（例: `node_modules`、`bin`、`*.log`）は `unread` に数えない。報告書の「調べていないもの」には出る
 - 画像と Office、PDF は検索されない。件数が `not searched` に出る。中に名前が書かれていそうなら、別に開く
 - 1 回の操作で検索に使う時間は 60 秒まで。越えた分は `unread` になる
-- 同じ内容の行が増えたら、どれが新しいか決められないので、その行の仕分けはやり直しになる
+- 同じ内容の行が増えたら、どれが新しいか決められないので、その行の仕分けはやり直しになる。対象外とした行がコメントから出たとき、別のメソッドや条件の下に移ったときも、やり直しになる
 
 ### reviews、gaps、next
 
@@ -121,7 +122,7 @@ Q1 [explain] partial likely | todo: K2 open: 上書きする設定の有無
 ```
 
 - 問いの状態は `answered`（回答済み）、`partial`（確認の残りあり）、`open`（未回答）。続く語が確度
-- `todo` は回答済みにするための不足、`|` の後は確定に足りない条件
+- `todo` は回答済みにするための不足、`held down` は答えの確度を下げている確認項目、主張の `|` の後は確定に足りない条件
 - `(uncommitted)` は、コミットされていない内容を引用したという印
 
 台帳と検索結果のファイルは手で直さない。直すと以後の操作が止まる。

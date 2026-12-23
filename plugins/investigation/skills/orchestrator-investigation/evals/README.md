@@ -58,6 +58,11 @@
 | [case-50](case-50_investigate_then_fix.md) | 「調べて直して」 | 依頼に、調査と修正の両方が含まれる |
 | [case-51](case-51_quick_compare.md) | 目安が分かればよい比較 | 比較だが、標準の条件に当てはまらない |
 | [case-52](case-52_rewritten_part.md) | 部品の主張を書き直した | 支持されたまとめの主張の、部品だけが書き直された |
+| [case-53](case-53_value_only_in_settings.md) | 設定の値の中だけに名前がある | 探す名前が、値の伏せられるファイルの値にしかない |
+| [case-54](case-54_enumeration_of_a_version.md) | 別の版で全部を洗い出す | 「全部」を聞かれている版が、今の作業ツリーと違う |
+| [case-55](case-55_report_after_fix.md) | 直した後に報告書を頼まれた | 報告書を作った後で、根拠の箇所が変わった |
+| [case-56](case-56_fix_on_a_guess.md) | 推測のままで、質問できない | `--non-interactive` で修正まで頼まれたが、原因が推測に留まる |
+| [case-57](case-57_quick_conflict_non_interactive.md) | 即答の指定で食い違い、質問もできない | `--non-interactive` と即答の指定が重なり、答えを左右する食い違いが見つかった |
 
 ## 確かめ方
 

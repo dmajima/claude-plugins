@@ -5,7 +5,7 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import * as files from '../../plugins/investigation/references/scripts/ledger/files.mjs'
 import { hasSecret, knownSecrets, mask, maskPatch, recall, recallPart } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
-import { findBlock, place, surroundings } from '../../plugins/investigation/references/scripts/ledger/recheck.mjs'
+import { compare, describe, place, scopeOf } from '../../plugins/investigation/references/scripts/ledger/place.mjs'
 import { listFiles, mergeHits, prepare, runAll, search, sortHits, toMatcher, unread } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
 
@@ -20,11 +20,15 @@ const sjis = table('shift_jis', [...range(0x81, 0x9f), ...range(0xe0, 0xfc)]), e
 const words = ['送料無料', '会員', '注文', '日本', '円', '税込', '在庫数', 'ポイント付与', '設定', 'カート']
 
 test('Japanese encodings are told apart, even for very short text', () => {
+  const read = bytes => { const { text, encoding } = files.decode(bytes); return { text, encoding } }
   for (const word of words) {
     assert.deepEqual(files.decode(Buffer.from(word)), { text: word, encoding: 'utf-8' })
-    assert.deepEqual(files.decode(sjis(word)), { text: word, encoding: 'shift_jis' })
-    assert.deepEqual(files.decode(euc(word)), { text: word, encoding: 'euc-jp' })
+    assert.deepEqual(read(sjis(word)), { text: word, encoding: 'shift_jis' })
+    assert.deepEqual(read(euc(word)), { text: word, encoding: 'euc-jp' })
   }
+  // A few half-width letters also spell rare kanji. Both readings are kept, so a search can look at both.
+  const kana = Buffer.from([0xcc, 0xd8, 0xba, 0xd0])
+  assert.deepEqual([files.decode(kana).encoding, files.decode(kana).other, files.decode(euc('会員です')).other, files.decode(sjis('送料')).other], ['euc-jp', 'ﾌﾘｺﾐ', undefined, undefined])
   assert.equal(files.decode(Buffer.from('\ufeff送料')).text, '送料')
   assert.equal(files.decode(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('送料', 'utf16le')])).text, '送料')
   assert.equal(files.decode(Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from('送料', 'utf16le').swap16()])).text, '送料')
@@ -67,14 +71,29 @@ test('documents and comments are not treated as behaviour', () => {
     ['a.css', ['#main { color: red }'], 'code'], ['a.css', ['* { margin: 0 }'], 'code'], ['a.css', ['/* note */'], 'comment'], ['a.php', ["#[Route('/fee')]"], 'code'], ['a.php', ['# note'], 'comment'], ['a.sql', ['-- note'], 'comment'], ['a.vb', ["' note"], 'comment'], ['a.html', ['<!-- note -->'], 'comment'], ['a.html', ['<p>x</p>'], 'code'],
     ['docs/spec.md', ['x'], 'document'], ['README', ['x'], 'document'], ['a.ini', ['; note'], 'comment'], ['web.config', ['<!-- <add key="a" /> -->'], 'comment'], ['a.unknown', ['// x'], 'code']    , ['requirements.txt', ['flask==1.0'], 'code'], ['src/CMakeLists.txt', ['add_library(a)'], 'code'], ['requirements-dev.txt', ['pytest'], 'code'], ['notes.txt', ['x'], 'document']
   ]) assert.equal(files.natureOf(path, lines), expected, path + ' ' + lines[0])
+  // Nothing loads an example or a leftover copy. A name alone does not make one.
+  for (const [path, expected] of [['.env.example', 'document'], ['web.config.bak', 'document'], ['config.sample.php', 'document'], ['calc_old.py', 'code'], ['phpunit.xml.dist', 'code']]) assert.equal(files.natureOf(path, ['x = 1']), expected, path)
   // A line inside a longer comment looks like code when it is quoted alone.
   const xml = ['<a>', '<!-- was:', '<add key="FreeLimit" value="1" />', '-->', '<add key="FreeLimit" value="2" />', '</a>'], js = ['/*', 'limit = 1', ' */ run()', 'glob("src/*")', 'limit = 2']
   assert.deepEqual([files.natureOf('web.config', xml, 3, 3), files.natureOf('web.config', xml, 5, 5), files.natureOf('web.config', xml, 3, 5)], ['comment', 'code', 'code'])
   assert.deepEqual([files.natureOf('a.js', js, 2, 2), files.natureOf('a.js', js, 3, 3), files.natureOf('a.js', js, 5, 5)], ['comment', 'code', 'code'])
 })
 
+test('comments of several lines are known in every kind of file', () => {
+  for (const [path, lines, silent] of [
+    ['a.vue', ['<script>', '/*', 'const x = 1', '*/', '// note', 'run()', '</script>', '<!-- <b/>', '<i/> -->', '<u/>'], [1, 2, 3, 4, 7, 8]],
+    ['a.tsx', ['return <div>', '{/* <Fee />', '<Old /> */}', '<New /> {/* inline */}', '{/* one */}', '</div>'], [1, 2, 4]],
+    ['a.cs', ['Run(); /*', 'Old();', '*/ Next();', 'var p = "src/*";', 'Live(); // x /*', 'Live2();', '#if false', 'Dead();', '#else', 'Live3();', '#endif', '/* a */ Code();', '/* a */ // b'], [1, 6, 7, 8, 12]],
+    // In Python the same marks hold an explanation or a text that is used.
+    ['a.py', ['"""Module text."""', 'Q = """', 'SELECT 1', '"""', 'def f():', '    """Free above 5000."""', '    run(', '        """', '        SELECT 2', '        """', '    )', "    '''", '    old()', "    '''", '    return 1', 'x = r"""a""" + b', '# note'], [0, 5, 11, 12, 13, 16]],
+    ['a.liquid', ['{% comment %}', '{{ old }}', '{% endcomment %}', '{{ live }}', '{%- comment -%} x {%- endcomment -%}'], [0, 1, 2, 4]], ['a.html', ["<p>Don't</p> <!-- x", '<b/>', '-->', '<i/>'], [1, 2]],
+    ['a.ps1', ['<#', 'Old', '#>', 'Live'], [0, 1, 2]], ['a.rb', ['=begin', 'old', '=end', 'live', '# x'], [0, 1, 2, 4]], ['a.sql', ['SELECT 1 /* a', 'old', '*/', '-- x'], [1, 2, 3]], ['a.php', ['# x', '#[Attr]', '/* a', 'b */', 'c();'], [0, 2, 3]],
+    ['a.js', ["glob('src/ /*')", 'live()', 'const u = "http://x"', '/** doc */', 'a() /* b */', "it's /* open", 'live()'], [3]]
+  ]) assert.deepEqual([...files.commentsIn(path, lines)], silent, path)
+})
+
 test('files that hold secrets are recognised under other spellings', () => {
-  for (const name of ['a.pem', 'A.PEM', 'x/id_rsa', 'credentials.json', 'secrets.yml', '.npmrc', 'service-account-1.json', 'a.key. ', 'key.pfx']) assert.ok(files.isSecretFile(name), name)
+  for (const name of ['terraform.tfstate', '.docker/config.json', 'a.pem', 'A.PEM', 'x/id_rsa', 'credentials.json', 'secrets.yml', '.npmrc', 'service-account-1.json', 'a.key. ', 'key.pfx']) assert.ok(files.isSecretFile(name), name)
   for (const name of ['credentials.ts', 'SecretService.cs', 'keys.cs', 'package.json', 'monkey.txt']) assert.ok(!files.isSecretFile(name), name)
   for (const name of ['.env', '.ENV', '.env.local', 'app/.env.production']) assert.ok(files.isEnvFile(name), name)
   for (const name of ['.env.example', '.env.sample', 'a.env.cs', 'environment.ts']) assert.ok(!files.isEnvFile(name), name)
@@ -89,11 +108,17 @@ const samples = [
   ['a.yml', j('db_password: ', 'letmein', '\n'), 'letmein'], ['a.properties', j('api.token=', 'zzz999', '\n'), 'zzz999'], ['a.ts', j('const t = "', 'gh', 'p_', 'a'.repeat(36), '"'), 'a'.repeat(36)],
   ['a.ts', j('fetch("https://user:', 'pass1234', '@example.com")'), 'pass1234'], ['a.ts', j('Authorization: Bear', 'er ', 'abc123def456ghi7'), 'abc123def456ghi7'],
   ['a.py', j('KEY = "', 'AK', 'IA', 'ABCDEFGHIJKLMNOP', '"'), 'ABCDEFGHIJKLMNOP'], ['a.txt', j('-----BEGIN RSA PRIV', 'ATE KEY-----\nMIIabc\nxyz\n-----END RSA PRIV', 'ATE KEY-----'), 'MIIabc'],
-  ['a.js', j('jwt="ey', 'J', 'hbGciOiJI.ey', 'JzdWIiOiIx.abcdefghijk', '"'), 'abcdefghijk'], ['a.js', j("token: '", 'a1b2c3d4', "'"), 'a1b2c3d4']
+  ['settings.py', j('SECRET_', 'KEY = "', 'django-insecure-x', '"'), 'django-insecure-x'], ['appsettings.json', j('"Jwt": { "Secret', 'Key": "', 'zq9Kx7', '" }'), 'zq9Kx7'], ['a.yml', j('secret_', 'key_base: ', 'zq9Kx7'), 'zq9Kx7'], ['a.cs', j('const string StripeSecret', 'Key = "', 'zq9Kx7', '";'), 'zq9Kx7'],
+  ['a.sh', j('export DB_PASS', 'WORD=', 'zq9Kx7'), 'zq9Kx7'], ['a.bat', j('set "DB_PASS', 'WORD=', 'zq9Kx7', '"'), 'zq9Kx7'], ['Makefile', j('DB_PASS', 'WORD := ', 'zq9Kx7'), 'zq9Kx7'], ['docs/setup.md', j('- pass', 'word: `', 'zq9Kx7', '`'), 'zq9Kx7'], ['docs/setup.md', j('**pass', 'word**: ', 'zq9Kx7'), 'zq9Kx7'], ['.env.example', j('API_TO', 'KEN=', 'zq9Kx7'), 'zq9Kx7'],
+  ['a.sh', j('docker run -e DB_PASS', 'WORD=', 'zq9Kx7', ' image'), 'zq9Kx7'], ['a.groovy', j('withEnv(["API_TO', 'KEN=', 'zq9Kx7', '"]) {}'), 'zq9Kx7'], ['a.sql', j("CREATE USER app IDENTIFIED BY '", 'zq9Kx7', "'"), 'zq9Kx7'], ['a.js', j('auth: { user: "a", pa', 'ss: "', 'zq9Kx7', '" }'), 'zq9Kx7'],
+  ['web.config', j('<machineKey validation', 'Key="', 'AB12CD34EF', '" />'), 'AB12CD34EF'], ['config.json', j('{ "auth": "', 'dXNlcjp6cTlLeDc', '=" }'), 'dXNlcjp6cTlLeDc'], ['app.config', j('<setting name="ApiTo', 'ken">\n <value>', 'zq9Kx7', '</value>'), 'zq9Kx7'],
+  ['a.js', j('key("sk', '-proj-', 'aB3dE5gH7jK9mN1p', '")'), 'aB3dE5gH7jK9mN1p'], ['a.js', j('jwt="ey', 'J', 'hbGciOiJI.ey', 'JzdWIiOiIx.abcdefghijk', '"'), 'abcdefghijk'], ['a.js', j("token: '", 'a1b2c3d4', "'"), 'a1b2c3d4']
 ]
 const kept = [
   ['a.ts', 'const token = req.headers.authorization;'], ['a.ts', 'password: string'], ['a.ts', 'token: "access_token"'], ['a.json', '{ "password": "パスワード" }'], ['a.cs', 'public string Password { get; set; }'],
   ['a.html', '<input type="password" name="password">'], ['a.yml', 'password: ${DB_PASSWORD}'], ['a.cs', 'var tokenType = "Bearer";'], ['a.md', 'Basic authentication is required'], ['a.cs', 'cancellationToken.ThrowIfCancellationRequested();'],
+  ['a.cs', 'const string CsrfToken = "X-CSRF-Token";'], ['a.sql', 'if (token === "SELECT") next()'], ['a.ts', 'password: "Enter your password"'], ['a.json', '{ "password": "Password" }'], ['a.cs', 'const string ApiKeyHeader = "X-Api-Key";'], ['a.yml', 'token_url: https://login.example.test/oauth'], ['a.yml', 'password_min_length: 8'],
+  ['a.ts', 'fetch(`/api/me?token=${token}`)'], ['a.html', '<div class="sk-circle-fade-dot-wrapper">'], ['a.sh', 'DB_PASSWORD=$(cat /run/secrets/db)'], ['a.md', '- password: required, at least 8 characters'], ['a.md', 'token: アクセス用'], ['a.cs', 'primaryKey: "user_id2"'],
   ['a.html', '<label for="password">パスワード</label>'], ['a.ts', 'https://example.com/path?code=12345678'], ['a.cs', 'var limit = config.Get("Shipping.FreeLimit", 5000m);']
 ]
 test('known secret formats are hidden and ordinary code is left alone', () => {
@@ -101,19 +126,22 @@ test('known secret formats are hidden and ordinary code is left alone', () => {
     const result = mask(text, { path })
     assert.ok(!result.includes(secret), path + ': ' + result)
     assert.equal(result.split('\n').length, text.split('\n').length)
-    if (!['a.yml', 'a.properties'].includes(path)) assert.ok(hasSecret(text), text)
+    if (/["'<]|:\/\/|Bearer|BEGIN/.test(text) && path !== 'a.bat') assert.ok(hasSecret(text), text)
   }
   for (const [path, text] of kept) assert.equal(mask(text, { path }), text)
 })
 
 test('notes may not repeat a value, but may talk about settings', () => {
-  for (const text of [j('the log shows token=', 'abc123def4'), j('password: ', 'hunter2hunter2')]) assert.ok(hasSecret(text), text)
-  for (const text of ['password= is empty', 'token = GetToken() is called', 'the key apiKey: is missing', 'secret=****', 'api_key: set in the DB']) assert.ok(!hasSecret(text), text)
+  for (const text of [j('the log shows token=', 'abc123def4'), j('password: ', 'hunter2hunter2'), j('tool --pass', 'word zq9Kx7'), j('curl -u admin:', 'zq9Kx7 http://localhost'), j('mysql -u root -p', 'zq9Kx7'), j('PGPASS', 'WORD="zq9Kx7" psql')]) assert.ok(hasSecret(text), text)
+  for (const text of ['tool --password $DB_PASSWORD', 'curl -u "$USER:$PASS" http://localhost', 'docker run -u 1000:1000 -p 8080:80 image', 'mysql -u root -p', '--token の後に値を書く', 'token: JwtBearerOptionsV2 is a class', 'api_key: Sha256Signature signs', 'token = user.Token2FA', 'send Bearer token-in-header-2', 'the --password-file option', 'password= is empty', 'token = GetToken() is called', 'the key apiKey: is missing', 'secret=****', 'api_key: set in the DB']) assert.ok(!hasSecret(text), text)
 })
 
 test('logs also hide contact details but keep times and numbers', () => {
-  const text = 'at 1766480000000 user taro@example.com tel 090-1234-5678 card 4111 1111 1111 1111 order 20261223000123 password=abc'
-  assert.equal(mask(text, { path: 'app.log', people: true }), 'at 1766480000000 user **** tel **** card **** order 20261223000123 password=****')
+  const log = text => mask(text, { path: 'app.log', people: true })
+  assert.equal(log('at 1766480000000 user taro@example.com tel 090-1234-5678 card 4111 1111 1111 1111 order 20261223000123 password=abc'), 'at 1766480000000 user **** tel **** card **** order 20261223000123 password=****')
+  for (const [head, value] of [['Set-Cookie: ', 'auth=zq9Kx7; path=/'], ['Authorization: Token ', 'zq9Kx7'], ['Authorization: ', 'zq9Kx7'], ['X-Api-Key: ', 'zq9Kx7'], ['GET /?password%3D', 'zq9Kx7'], ['PASS=', 'zq9Kx7'], ['dbPass=', 'zq9Kx7'], ['sessionid=', 'zq9Kx7'], ['APP_KEY=', 'zq9Kx7']]) assert.equal(log(head + value), head + '****')
+  // The words of a test run are not values.
+  assert.equal(log('PASS: test_login, token: invalid'), 'PASS: test_login, token: invalid')
 })
 
 test('one very long line does not stall masking', () => {
@@ -141,13 +169,13 @@ test('searching reads every Japanese encoding and says what it could not read', 
   })
   const result = search(repo, { find: '送料無料' })
   assert.deepEqual(result.hits.map(h => h.path + ':' + h.line + ':' + h.nth), ['src/euc.cs:1:0', 'src/sjis.cs:1:0', 'src/utf8.cs:1:0', 'src/utf8.cs:3:1', 'src/wide.cs:1:0'])
-  assert.deepEqual(result.skipped, { 'too-large': ['big.txt'], secret: ['cert.pem'], unreadable: ['src/latin.cs'], binary: ['src/raw'] })
+  assert.deepEqual(result.skipped, { 'too-large': ['big.txt'], secret: ['cert.pem'], unreadable: ['src/latin.cs'], binary: ['src/raw'], generated: ['node_modules'] })
   assert.deepEqual(unread(result).sort(), ['big.txt', 'src/latin.cs', 'src/raw'])
   assert.deepEqual([result.assets, result.office], [1, 2])
-  // ASCII words are found in unknown encodings too. Values in .env never appear.
+  // ASCII words are found in unknown encodings too. Values in .env are looked at, but never appear.
   assert.deepEqual(search(repo, { find: 'Foo' }).hits.map(h => h.path), ['src/latin.cs'])
   assert.deepEqual(search(repo, { find: 'FREE_LIMIT' }).hits.map(h => h.text), ['FREE_LIMIT=****'])
-  assert.equal(search(repo, { find: '=5000' }).total, 0)
+  assert.deepEqual(search(repo, { find: '=5000' }).hits.map(h => h.path + ' ' + h.text), ['.env FREE_LIMIT=****'])
   assert.equal(unread(search(repo, { find: '送料無料', not: ['big.txt', 'src/{latin.cs,raw}'] })).length, 0)
 })
 
@@ -233,7 +261,7 @@ test('a copy elsewhere does not hide that the quoted place changed', () => {
   const lines = ['class A', '{', '  return 20;', '}', 'class B', '{', '  return 20;', '}']
   const item = { excerpt: '  return 20;', lines: [3, 3], before: ['class A', '{'], after: ['}', 'class B'], copies: 2 }
   assert.equal(place(lines, item).state, 'same')
-  assert.deepEqual(place(['// new', ...lines], item), { state: 'moved', lines: [4, 4] })
+  assert.deepEqual(place(['// new', ...lines], item), { state: 'moved', lines: [4, 4], beside: false })
   assert.equal(place(lines.with(2, '  return 30;'), item).state, 'changed')
   assert.equal(place(['x', '  return 20;', 'y', '  return 20;'], item).state, 'ambiguous')
   assert.equal(place(lines.with(2, '    return  20;').with(6, 'gone'), item).state, 'spaces')
@@ -241,7 +269,7 @@ test('a copy elsewhere does not hide that the quoted place changed', () => {
 })
 
 // Record the quoted line of the first text, then look for it in the second one.
-const quote = (text, from, to = from) => { const lines = text.split('\n'), excerpt = lines.slice(from - 1, to); return { excerpt: excerpt.join('\n'), lines: [from, to], ...surroundings(lines, from, to), copies: findBlock(lines, excerpt).length } }
+const quote = (text, from, to = from, path = 'a.txt') => { const lines = text.split('\n'), excerpt = lines.slice(from - 1, to).join('\n'); return { excerpt, lines: [from, to], ...describe(path, lines, lines, [from, to], excerpt) } }
 const now = (text, from, change, to) => { const result = place(change(text).split('\n'), quote(text, from, to)); return result.state + (result.state === 'moved' ? ' ' + result.lines[0] : '') }
 test('a value that changed is never reported as moved to an equal line', () => {
   const yml = 'production:\n  timeout: 30\n  retries: 3\nstaging:\n  timeout: 30\n  retries: 3\n'
@@ -251,9 +279,11 @@ test('a value that changed is never reported as moved to an equal line', () => {
   assert.equal(now(yml, 2, s => s.replace('30', '60')), 'changed')
   assert.equal(now(cs, 5, s => s.replace('0m', '500m')), 'changed')
   assert.equal(now(xml, 2, s => s.replace('5000', '8000')), 'changed')
+  // The quoted method is gone, and the equal line of the other one now stands on the same number.
+  assert.equal(now(cs, 5, s => s.replace(/ {2}decimal MemberFee[\s\S]*?\n {2}\}\n\n/, '')), 'ambiguous')
   assert.equal(now(json, 3, s => s.replace('5,', '9,'), 4), 'changed')
   // The section was renamed as well, or an equal section was added in front of it.
-  assert.equal(now(yml, 2, s => s.replace('production:\n  timeout: 30', 'prod:\n  timeout: 60')), 'ambiguous')
+  assert.equal(now(yml, 2, s => s.replace('production:\n  timeout: 30', 'prod:\n  timeout: 60')), 'changed')
   assert.equal(now(yml, 2, s => 'canary:\n  timeout: 30\n  retries: 3\n' + s.replace('timeout: 30', 'timeout: 60')), 'changed')
   assert.equal(now('a one\nvalue = 1\nb two\n', 2, () => 'a one\nvalue = 2\nb two\nc three\nvalue = 1\n'), 'changed')
   // Real moves are still followed.
@@ -265,6 +295,20 @@ test('a value that changed is never reported as moved to an equal line', () => {
   assert.equal(now('a one\nvalue = 1\nb two\n', 2, s => 'x\n' + s + s), 'ambiguous')
   assert.equal(now(yml, 2, s => s.replace('retries: 3', 'retries: 5')), 'same')
   assert.equal(now(yml, 2, s => s.replace('  timeout: 30', '    timeout:  30')), 'spaces')
+})
+
+test('the lines around a line decide what it stands under', () => {
+  const scope = (text, from, path = 'a.cs') => scopeOf(text.split('\n'), from, path)
+  const file = (body, name = 'Fee') => `class Shop\n{\n  decimal ${name}()\n  {\n${body}  }\n}\n`, plain = scope(file('    return 1;\n'), 5)
+  assert.match(plain, /^[0-9a-f]{12}$/)
+  // Line breaks, braces, comments and closed blocks beside it change nothing.
+  for (const [name, text, from] of [['spaces', file('    return 1;\n').replaceAll('  ', '\t'), 5], ['a brace on the same line', 'class Shop {\n  decimal Fee() {\n    return 1;\n  }\n}\n', 3], ['a comment', file('// old limit\n    return 1;\n'), 6], ['a closed block', file('    if (a)\n    {\n      b();\n    }\n    return 1;\n'), 9], ['a closed #if', file('#if DEBUG\n    Log();\n#endif\n    return 1;\n'), 8]]) assert.equal(scope(text, from), plain, name)
+  for (const [name, text, from] of [['another method', file('    return 1;\n', 'Tax'), 5], ['a condition', file('    if (a)\n    {\n      return 1;\n    }\n'), 7], ['#if', file('#if TRIAL\n    return 1;\n#endif\n'), 6], ['#else', file('#if TRIAL\n    Log();\n#else\n    return 1;\n#endif\n'), 8]]) assert.notEqual(scope(text, from), plain, name)
+  // At the left edge nothing encloses a line, except "#if". A heading of a document is no such thing.
+  assert.deepEqual([scope('a = 1\nb = 2\n', 2, 'a.ini'), scope('# if\ntext\n', 2, 'a.py'), scope('a();\nb();\n', 2)], ['', '', ''])
+  assert.notEqual(scope('#if X\nb();\n#endif\n', 2), '')
+  // The parent key matters in settings.
+  assert.notEqual(scope('prod:\n  limit: 5\n', 2, 'a.yml'), scope('test:\n  limit: 5\n', 2, 'a.yml'))
 })
 
 test('hidden parts match any value, and nothing else does', () => {
@@ -297,8 +341,8 @@ test('a name of the code is not a secret, but a generated value is', () => {
 
 test('values from a local environment file are noticed wherever they appear', () => {
   const value = j('v3ry', 'Pr1vate')
-  const { root } = folder({ '.env': `API_KEY="${value}"\nNAME=application-name\nTOKEN=short\nDB_PASSWORD=postgres\n` })
-  assert.deepEqual(knownSecrets(root), [value])
-  assert.ok(hasSecret('the value is ' + value, knownSecrets(root)))
-  assert.equal(mask('call(' + value + ')', { known: knownSecrets(root) }), 'call(****)')
+  const { root } = folder({ '.env': `API_KEY="${value}"\nNAME=application-name\nTOKEN=short\nAPI_TOKEN=development-key\nDB_PASSWORD=postgres\nSECRETS_PROVIDER=aws-secrets-manager-2\n` }), known = knownSecrets([join(root, '.env'), join(root, 'none.env')])
+  assert.deepEqual(known, [value])
+  assert.ok(hasSecret('the value is ' + value, known))
+  assert.equal(mask('call(' + value + ')', { known }), 'call(****)')
 })

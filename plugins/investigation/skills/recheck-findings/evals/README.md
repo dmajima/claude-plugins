@@ -23,6 +23,8 @@
 | [case-15](case-15_continued_elsewhere.md) | 続きの調査がある | 指定された台帳に、続きがある |
 | [case-16](case-16_no_search_recorded.md) | 検索の記録がない値の結論 | 値の結論なのに、上書きを見つける検索が記録されていない |
 | [case-17](case-17_extra_question.md) | 前の調査に問いを足す | 回答済みの調査に、新しい問いが足された |
+| [case-18](case-18_same_words_elsewhere.md) | 同じ文が、別の条件の下に移った | 引用した文は同じだが、置かれた場所の意味が変わった |
+| [case-19](case-19_neighbour_changed.md) | 引用のすぐ隣が変わった | 根拠は `same` だが、隣の行が変わったという印が付いた |
 
 ## 確かめ方
 

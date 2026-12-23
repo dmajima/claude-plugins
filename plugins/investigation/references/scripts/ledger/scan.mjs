@@ -2,8 +2,9 @@
 import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import vm from 'node:vm'
-import { contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, need, unify } from './files.mjs'
-import { mask } from './mask.mjs'
+import { commentsIn, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, need, unify } from './files.mjs'
+import { mask, spansOf } from './mask.mjs'
+import { scopeOf } from './place.mjs'
 
 export const MAX_HITS = 2000
 const BUDGET = 60000
@@ -42,7 +43,13 @@ const GENERATED = /(?:^|\/)(?:node_modules|bower_components|vendor|packages|bin|
 // Another program holds the file, or this user may not read it. Say so instead of giving up on the rest.
 const CLOSED = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENAMETOOLONG', 'EIO'])
 
+// The files do not change while one command runs.
+const listings = new WeakMap()
 export function listFiles(repo) {
+  if (!listings.has(repo)) listings.set(repo, readListing(repo))
+  return listings.get(repo)
+}
+function readListing(repo) {
   const files = [], skipped = []
   if (repo.git) {
     // A conflicting file is listed once per side. "S" marks files that a sparse checkout left out.
@@ -59,7 +66,9 @@ export function listFiles(repo) {
     // A folder that holds nothing but ignored files is listed together with them.
     const inner = new Set(ignored.flatMap(path => path.replace(/\/$/, '').split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/') + '/')))
     for (const path of ignored) {
-      if (!isAsset(path) && !inner.has(path)) skipped.push([path.replace(/\/$/, ''), GENERATED.test(path) ? 'generated' : 'ignored'])
+      // Nobody is to open an environment file, so the search looks into it, wherever Git leaves it out.
+      if (isEnvFile(path)) files.push(path)
+      else if (!isAsset(path) && !inner.has(path)) skipped.push([path.replace(/\/$/, ''), GENERATED.test(path) ? 'generated' : 'ignored'])
     }
     for (const line of untracked.warnings) skipped.push([/'([^']+)'/.exec(line)?.[1].replace(/\/$/, '') ?? '.', 'closed'])
   } else {
@@ -72,7 +81,7 @@ export function listFiles(repo) {
       for (const entry of entries) {
         const path = folder ? folder + '/' + entry.name : entry.name
         if (entry.isSymbolicLink()) skipped.push([path, 'link'])
-        else if (entry.isDirectory()) { if (!['.git', 'node_modules', '.venv'].includes(entry.name)) walk(path) }
+        else if (entry.isDirectory()) { if (['node_modules', '.venv'].includes(entry.name)) skipped.push([path, 'generated']); else if (entry.name !== '.git') walk(path) }
         else if (entry.isFile()) files.push(path)
       }
     }
@@ -131,6 +140,7 @@ export function prepare(spec, listing) {
 }
 
 // One pass over the files answers all requests, because reading a large repository is the slow part.
+// Words are looked for in the untouched text, and only the masked line is kept. A name that stands in no file but the settings must not seem unused.
 // `raw` adds the untouched line for comparison in memory. It must never be stored or printed.
 export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
   const results = jobs.map(() => ({ files: 0, assets: 0, office: 0, total: 0, hits: [], skipped: {} }))
@@ -174,10 +184,10 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       return false
     })
     if (!left.length) continue
-    let text
+    let texts
     try {
       const content = contentOf(path, bytes)
-      text = content.text
+      texts = [content.whole, content.other].filter(text => text !== undefined)
       // Search what can be read, and say that a word may hide in the damaged part.
       if (content.lossy) skip(left, path, 'damaged')
     } catch (error) {
@@ -186,15 +196,14 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       // ASCII words can still be found in an unknown single-byte encoding.
       skip(left.filter(i => !jobs[i].ascii), path, 'unreadable')
       left = left.filter(i => jobs[i].ascii)
-      text = unify(bytes.toString('latin1'))
-      if (isEnvFile(path)) text = hideValues(text)
+      texts = [unify(bytes.toString('latin1'))]
     }
-    const lines = text.split('\n')
-    let shown, copies
+    const pages = texts.map(text => pageOf(path, text, known))
     for (const i of left) {
       const result = results[i]
-      let found
-      try { found = matchLines(lines, jobs[i]) } catch (error) {
+      let found, page
+      // Two encodings may fit. The one in which the words turn up is the right one.
+      try { for (page of pages) { found = matchLines(page.lines, jobs[i]); if (found.length) break } } catch (error) {
         if (error.code !== 'ERR_SCRIPT_EXECUTION_TIMEOUT') throw error
         skip([i], path, 'timeout')
         continue
@@ -202,16 +211,28 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       result.files++
       result.total += found.length
       if (!found.length || result.total > MAX_HITS) continue
-      shown ??= mask(text, { path, known }).split('\n')
-      copies ??= countCopies(lines)
+      const { lines, shown, copies, silent } = page.details()
       for (const n of found) {
         const text = shorten(shown[n], jobs[i].spec)
+        if (jobs[i].spec.find && !shown[n].includes(jobs[i].spec.find) && page.isSecret(jobs[i].spec.find)) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
-        result.hits.push({ path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), ...(raw && { raw: lines[n].trim() }) })
+        result.hits.push({ path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), ...(silent.has(n) && { comment: true }), ...(raw && { raw: lines[n].trim() }) })
       }
     }
   }
   return results.map(result => result.total > MAX_HITS ? { ...result, hits: [] } : result)
+}
+
+// What a hit needs beside its line is worked out once per file, and only for files with a hit.
+function pageOf(path, text, known) {
+  const lines = text.split('\n')
+  let details
+  return {
+    lines,
+    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines) },
+    // A word that makes up most of a hidden secret is that secret. The ledger must not keep it as a search.
+    isSecret: word => word.length >= 6 && spansOf(text, { path, known }).some(value => value.includes(word) && word.length * 2 >= value.length)
+  }
 }
 
 // Tell equal lines of one file apart by their order.
@@ -234,6 +255,10 @@ export const unread = scan => Object.entries(scan.skipped ?? {}).filter(([reason
 
 const keyOf = hit => [hit.repo ?? '', hit.path, hit.nth, hit.mark ?? hit.text].join('\0')
 
+// The words are the same, but the line left its comment, or it stands under another method or condition. A line that was found
+// to belong to the question stays in the list wherever it stands. What was ruled out was ruled out because of its place.
+export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old.comment) !== Boolean(now.comment) || (old.as !== 'in' && old.scope !== now.scope))
+
 // A line that moved keeps its verdict. A new line starts unsorted.
 export function mergeHits(all, q, id, repoName, found) {
   // Equal lines are told apart by their order. Once their number changes, nobody can say which one is new.
@@ -252,8 +277,12 @@ export function mergeHits(all, q, id, repoName, found) {
     const hit = { q, ...(repoName && { repo: repoName }), ...item, by: [id], as: null }
     const rows = previous.get(keyOf(hit)) ?? []
     const [old] = rows.splice(Math.max(0, rows.findIndex(row => row.line === item.line)), 1)
-    if (old) { old.line = item.line; old.by.push(id) } else { all.push(hit); added++ }
-    if (old?.as && unclear.has(group(hit))) { delete old.label; delete old.reason; old.as = null; added++ }
+    if (!old) { all.push(hit); added++; continue }
+    const again = old.as && (unclear.has(group(hit)) || isElsewhere(old, item))
+    old.by.push(id)
+    delete old.comment
+    Object.assign(old, { line: item.line, ...(item.scope !== undefined && { scope: item.scope }), ...(item.comment && { comment: true }) })
+    if (again) { delete old.label; delete old.reason; old.as = null; added++ }
   }
   const kept = all.filter(hit => hit.by.length)
   kept.sort((a, b) => a.q.localeCompare(b.q) || (a.repo ?? '').localeCompare(b.repo ?? '') || a.path.localeCompare(b.path) || a.line - b.line)

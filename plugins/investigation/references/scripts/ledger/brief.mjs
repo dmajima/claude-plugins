@@ -1,10 +1,10 @@
 // Write a request that does not reveal what the author believes or how sure they are.
 import { isEnvFile, need } from './files.mjs'
 import { kindOf } from './kinds.mjs'
-import { evaluate, hitsOf, pinOf } from './level.mjs'
+import { evaluate, hitsOf, pagesOf, pinOf } from './level.mjs'
 import { namesIn } from './names.mjs'
 import { unread } from './scan.mjs'
-import { span } from './words.mjs'
+import { ROLE_NAMES, span, TYPE_NAMES } from './words.mjs'
 
 const shape = (brief, targets, web) => {
   const counter = web ? { kind: 'web', url: 'https://example.com/page', title: '題名', quote: '該当箇所', accessed: '2026-01-31', fact: '主張と食い違う点' }
@@ -29,18 +29,18 @@ const fence = text => {
 
 export function issueBrief(state, { role, targets, lens, question, repos }) {
   const { ledger, hits } = state
-  const { claims } = evaluate(ledger, hits, state.states)
+  const { claims, opened } = evaluate(ledger, hits, state.states)
   const id = 'B' + (ledger.briefs.length + 1)
   const byId = new Map([...ledger.evidence, ...ledger.scans, ...ledger.claims].map(item => [item.id, item]))
   const pick = question ? ledger.questions.filter(q => q.id === question) : ledger.questions
   need(pick.length, 'no such question: ' + question)
   const root = repos.get('').root
   const dir = state.dir.replaceAll('\\', '/')
-  // The reviewer has no shell, so history and statements must travel with the request. Files with secrets are not to be opened.
+  // The reviewer has no shell, so history, other versions and statements must travel with the request. Files with secrets are not to be opened.
   const quote = key => {
     const item = byId.get(key)
     const closed = item.path && isEnvFile(item.path)
-    const body = item.kind === 'commit' || closed ? item.excerpt : kindOf(item).typed ? item.quote : null
+    const body = item.kind === 'commit' || item.pinned || closed ? item.excerpt : kindOf(item).typed ? item.quote : null
     return [`- ${key}: ${cite(item, dir)}${closed ? '（開かない。値を伏せた引用で判断する）' : ''}`, ...(body ? ['', fence(body), ''] : [])]
   }
   const finish = (lines, extra = {}) => {
@@ -62,10 +62,15 @@ export function issueBrief(state, { role, targets, lens, question, repos }) {
   // With --q alone the web role looks for new pages. Otherwise it checks the pages that claims rest on.
   const research = web && question && !targets
   const open = research ? [] : targets ?? choose(ledger, claims, pick, role, lens)
-  for (const key of open) need(byId.has(key), 'no such claim: ' + key)
+  for (const key of open) {
+    need(byId.has(key), 'no such claim: ' + key)
+    // The verdict stays with these words, so another opinion on them would change nothing.
+    const final = claims.get(key).reasons.find(r => ['weakened', 'disputed'].includes(r.code))
+    need(!final || claims.get(key).replacedBy, `${key} was ${final?.code === 'weakened' ? 'called overstated' : 'disputed'} by ${final?.ids.join(', ')}. Asking again cannot take that back. Write a new claim with "replaces": "${key}", then ask about that one`)
+  }
   if (web) {
     need(research || open.length, 'no claim waits for this check. Give --q to look for new pages, or --targets to name the claims')
-    const lines = research ? findSources(id, pick[0]) : checkSources(id, open.map(key => byId.get(key)), ledger, byId)
+    const lines = research ? findSources(id, pick[0]) : checkSources(id, open.map(key => byId.get(key)), ledger, opened)
     const text = lines.join('\n')
     // This text goes to a role that searches the web. Known names stop it, doubtful ones are shown to the author.
     const { stop, look } = namesIn(text, state, repos)
@@ -73,8 +78,10 @@ export function issueBrief(state, { role, targets, lens, question, repos }) {
     return finish(lines, { targets: open, doubtful: look })
   }
 
-  const blocked = ledger.claims.filter(c => !claims.get(c.id).replacedBy && claims.get(c.id).reasons.some(r => r.code === 'part-replaced')).map(c => c.id)
-  need(open.length, `nothing to review for ${role}` + (blocked.length ? `. ${blocked.join(', ')} still rest on a claim that was rewritten. Rewrite them first` : ''))
+  const waiting = codes => ledger.claims.filter(c => !claims.get(c.id).replacedBy && claims.get(c.id).reasons.some(r => codes.includes(r.code))).map(c => c.id).join(', ')
+  const blocked = waiting(['part-replaced']), judged = waiting(['weakened', 'disputed'])
+  const weak = pick.map(q => q.answer).filter(key => key && ['guess', 'refuted'].includes(claims.get(key).level) && !claims.get(key).replacedBy).map(key => `${key} is ${claims.get(key).level}`).join(', ')
+  need(open.length, `nothing to review for ${role}` + (blocked ? `. ${blocked} still rest on a claim that was rewritten. Rewrite them first` : '') + (judged ? `. ${judged} did not stand up to the last review. Write a new claim with "replaces" before asking again` : '') + (weak ? `. ${weak}. Look at show for what it lacks` : ''))
   if (ledger.depth === 'deep') need(lens, 'a deep investigation needs two views. Give --lens support or --lens counter')
   // The ledger holds the author's reading and earlier verdicts, so the request does not mention it. The path of a saved log
   // still shows the folder. The role is told to open nothing else there.
@@ -85,19 +92,21 @@ export function issueBrief(state, { role, targets, lens, question, repos }) {
   for (const q of ledger.questions) {
     const members = open.map(key => byId.get(key)).filter(c => c.q === q.id)
     if (!members.length) continue
-    lines.push(`## 問い ${q.id}`, '', q.text, '')
+    lines.push(`## 問い ${q.id}`, '', q.text, '', `求められていること: ${TYPE_NAMES[q.type]}`, '')
     if (q.assumed?.length) lines.push('置いた前提（問いをこう読んだ）:', ...q.assumed.map(text => `- ${text}`), '')
     if (q.checks?.length) lines.push('確認すべき項目:', ...q.checks.map(k => `- ${k.text}`), '')
     for (const c of members) lines.push(...claimLines(c, q, { ledger, hits, byId, quote, id, dir, listed }), '')
   }
   lines.push('## 返す形式', '', `${open.join('、')} のそれぞれに 1 件ずつ書く。JSON だけを返す。反例がなければ \`counter\` は空の配列にする。上に挙げた根拠そのものが食い違うなら、\`{ "evidence": "E4", "fact": "食い違う点" }\` のように番号で示してよい。`, '', '```json', shape(id, open, false), '```')
   // Keep a copy of the list, because the ledger replaces its own file when hits are sorted again.
-  const rows = hits.filter(h => listed.has(h)).map(h => [h.as ?? '未仕分け', `${h.repo ? `[${h.repo}] ` : ''}${h.path}:${h.line}`, h.label ?? h.reason ?? '', h.text].join('\t'))
+  const rows = hits.filter(h => listed.has(h)).map(h => [h.as ?? '未仕分け', `${h.repo ? `[${h.repo}] ` : ''}${h.path}:${h.line}`, h.label ?? h.reason ?? '', (h.comment ? '（コメント）' : '') + h.text].join('\t'))
   return finish(lines, { targets: open, files: rows.length ? [{ name: `brief-${id}-hits.tsv`, text: '仕分け\t場所\t分類か理由\t内容\n' + rows.join('\n') + '\n' }] : [] })
 }
 
+const objectionsTo = (c, ledger) => [...new Set([...(c.against ?? []), ...ledger.reviews.filter(r => r.target === c.id).flatMap(r => r.counter ?? [])])]
+
 function claimLines(c, q, { ledger, hits, byId, quote, id, dir, listed }) {
-  const lines = [`### 主張 ${c.id}`, '', c.text, '']
+  const lines = [`### 主張 ${c.id}（${ROLE_NAMES[c.role ?? 'fact']}）`, '', c.text, '', ...told(c, q)]
   if (c.depends?.length) lines.push(`リポジトリの外の値で変わると断っている点: ${c.depends.join(' / ')}`, '')
   lines.push('挙げられた根拠:', '')
   for (const key of c.supports ?? []) {
@@ -106,16 +115,19 @@ function claimLines(c, q, { ledger, hits, byId, quote, id, dir, listed }) {
     else lines.push(...quote(key))
   }
   const answered = new Set((c.settled ?? []).map(s => s.against))
-  const objections = [...new Set([...(c.against ?? []), ...ledger.reviews.filter(r => r.target === c.id).flatMap(r => r.counter ?? [])])]
+  const objections = objectionsTo(c, ledger)
   if (answered.size) lines.push('', '退けた反例と、その理由（妥当かどうかも確かめる）:', '')
   for (const s of c.settled ?? []) lines.push(...quote(s.against), `  - 退けた理由: ${s.why}`, ...s.by.flatMap(quote).map(line => line && '  ' + line))
   if (objections.some(key => !answered.has(key))) lines.push('', '食い違うものとして挙がっている根拠:', '', ...objections.filter(key => !answered.has(key)).flatMap(quote))
-  if (c.rivals?.length) lines.push('', '同じ症状を説明しうる別の見方と、それを退けた根拠:', '', ...c.rivals.flatMap(key => [`- 主張 ${key}: ${byId.get(key).text}`, ...(byId.get(key).against ?? []).map(e => `  - ${e}: ${cite(byId.get(e), dir)}`)]))
+  if (c.rivals?.length) lines.push('', '同じ症状を説明しうる別の見方と、それを退けた根拠:', '', ...c.rivals.flatMap(key => [`- 主張 ${key}: ${byId.get(key).text}`, ...objectionsTo(byId.get(key), ledger).flatMap(quote).map(line => line && '  ' + line)]))
   if (c.role === 'choice') {
     const used = [...new Set((q.matrix?.cells ?? []).flatMap(cell => cell.by ?? []))]
     lines.push('', '比較表:', '', ...matrixLines(q), '', '表の根拠:', '', ...used.flatMap(key => key.startsWith('C') ? [`- ${key}: ${byId.get(key).text}`] : quote(key)))
   }
-  const rows = hitsOf(c, hits)
+  // An awkward search that the author did not cite must not stay unseen.
+  const silent = ledger.scans.filter(s => s.q === c.q && !c.supports?.includes(s.id))
+  if (['absent', 'complete'].includes(c.role) && silent.length) lines.push('', 'この問いで行い、上の根拠に挙げていない検索:', '', ...silent.map(s => '- ' + describeScan(s, hits)))
+  const rows = hitsOf(c, ledger, hits)
   if (rows.length) {
     rows.forEach(h => listed.add(h))
     lines.push('', `検索の全ヒットと仕分け: ${dir}/workspace/brief-${id}-hits.tsv（in が該当、out が対象外、unsure が要確認）`)
@@ -123,15 +135,23 @@ function claimLines(c, q, { ledger, hits, byId, quote, id, dir, listed }) {
   return lines
 }
 
+// The answer is shown to its reader in plainer words. They must not say more than the claim.
+const told = (c, q) => q.answer === c.id && q.plain ? ['読む人に最初に見せる説明（主張より強いことや、違うことを言っていないかも見る）:', '', q.plain, ''] : []
+
 // Pages, quotations and claims only. Nothing from the repository leaves with this request.
-function checkSources(id, claims, ledger, byId) {
-  const cited = new Set(claims.flatMap(c => (c.supports ?? []).map(key => byId.get(key)).filter(e => e?.kind === 'web').map(e => e.url.replace(/#.*$/, ''))))
+function checkSources(id, claims, ledger, opened) {
+  // A page that another claim had opened need not be opened once more for a table or an objection.
+  const own = c => pagesOf(c, ledger).filter(e => c.supports?.includes(e.id)), beside = c => pagesOf(c, ledger).filter(e => !c.supports?.includes(e.id) && !opened.has(e.id))
+  const cited = new Set(claims.flatMap(c => [...own(c), ...beside(c)]).map(e => e.url.replace(/#.*$/, '')))
   const lines = [`# 外部資料の確認 ${id}`, '', `挙げられたページを開き直して確かめる。開くのは全部で ${cited.size + 4} ページまで（挙げられた ${cited.size} ページと、食い違いを探す 4 ページ）。同じページは 1 回だけ開き、そのページを挙げた主張をまとめて見る。上限に達したら、確かめられなかった主張を \`undecided\` にする。`, '']
   for (const c of claims) {
-    const pages = (c.supports ?? []).map(key => byId.get(key)).filter(e => e?.kind === 'web')
-    need(pages.length, `${c.id} rests on no web page, so there is nothing to check on the web`)
-    const q = ledger.questions.find(item => item.id === c.q), official = [...(q.official ?? []), ...(q.matrix?.options ?? []).flatMap(o => o.official ?? [])]
-    lines.push(`## 主張 ${c.id}`, '', `問い: ${q.text}${q.assumed?.length ? `（置いた前提: ${q.assumed.join(' / ')}）` : ''}`, '', c.text, '', ...(official.length ? [`公式とみなしている場所（妥当でなければ \`note\` に書く）: ${official.join(', ')}`, ''] : []), '挙げられたページ:', '', ...pages.flatMap(e => [`- ${cite(e)}${e.version ? `、対象の版 ${e.version}` : ''}`, '', fence(e.quote), '']))
+    const [pages, others] = [own(c), beside(c)]
+    need(pages.length + others.length, `${c.id} rests on no web page that is still to be opened`)
+    const show = e => [`- ${e.id}: ${cite(e)}${e.version ? `、対象の版 ${e.version}` : ''}`, '', fence(e.quote), '']
+    const q = ledger.questions.find(item => item.id === c.q), official = [...new Set([...(q.official ?? []), ...(q.matrix?.options ?? []).flatMap(o => o.official ?? [])])]
+    lines.push(`## 主張 ${c.id}`, '', `問い: ${q.text}${q.assumed?.length ? `（置いた前提: ${q.assumed.join(' / ')}）` : ''}`, '', c.text, '', ...told(c, q), ...(official.length ? [`公式とみなしている場所（妥当でなければ \`note\` に書く）: ${official.join(', ')}`, ''] : []), ...(pages.length ? ['挙げられたページ:', '', ...pages.flatMap(show)] : []),
+      ...(others.length && c.role === 'choice' ? ['比較表（かっこの中の番号は、下のページを指す）:', '', ...matrixLines(q), ''] : []),
+      ...(others.length ? [`${c.role === 'choice' ? '表のマス' : '反例や、別の見方を退けた根拠'}のページ（引用した文があり、使われ方と合っているかを見る）:`, '', ...others.flatMap(show)] : []))
   }
   return [...lines, '## 返す形式', '', `${claims.map(c => c.id).join('、')} のそれぞれに 1 件ずつ書く。JSON だけを返す。食い違いがなければ \`counter\` は空の配列にする。`, '', '```json', shape(id, claims.map(c => c.id), true), '```']
 }
@@ -165,7 +185,7 @@ function choose(ledger, claims, pick, role, lens) {
   return [...wanted].filter(id => {
     const result = claims.get(id)
     if (result.replacedBy || result.level === 'refuted' || result.level === 'guess' || result.reasons.some(r => r.code === 'part-replaced')) return false
-    const lack = result.reasons.find(r => ['review', 'review-outdated'].includes(r.code) && r.role === role)
+    const lack = result.reasons.find(r => ['review', 'review-outdated', 'undecided'].includes(r.code) && r.role === role)
     if (!lack) return false
     return !lens || lack.code === 'review-outdated' || !ledger.reviews.some(r => r.target === id && r.verdict === 'upheld' && ledger.briefs.find(b => b.id === r.brief)?.lens === lens)
   })
@@ -174,9 +194,9 @@ function choose(ledger, claims, pick, role, lens) {
 function describeScan(scan, hits) {
   const words = scan.find !== undefined ? `「${scan.find}」` : `正規表現 ${scan.regex}`
   const range = [scan.in?.length ? '範囲 ' + scan.in.join(', ') : '全体', scan.not?.length ? '除外 ' + scan.not.join(', ') : ''].filter(Boolean).join('、')
-  const out = hits.filter(h => h.by.includes(scan.id) && h.as === 'out').length
+  const count = as => hits.filter(h => h.by.includes(scan.id) && (h.as ?? null) === as).length, sorted = [['out', '対象外'], ['in', '該当'], ['unsure', '要確認'], [null, '未仕分け']].map(([as, name]) => [name, count(as)]).filter(([, n]) => n)
   const missed = unread(scan)
-  return `検索 ${words}（${range}、${scan.files} ファイル）: ${scan.total} 件` + (out ? `、うち ${out} 件は対象外と仕分け` : '') + (missed.length ? `。調べていないもの ${missed.length} 件: ${missed.slice(0, 5).join(', ')}` : '')
+  return `検索 ${words}（${range}、${scan.files} ファイル）: ${scan.total} 件` + (sorted.length ? `（${sorted.map(([name, n]) => `${name} ${n}`).join('、')}）` : '') + (missed.length ? `。調べていないもの ${missed.length} 件: ${missed.slice(0, 5).join(', ')}` : '')
 }
 
 const plainCell = text => String(text ?? '').replace(/\s+/g, ' ').replaceAll('|', '\\|')

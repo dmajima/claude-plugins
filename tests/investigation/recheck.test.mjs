@@ -22,7 +22,12 @@ describe('recheck', { concurrency: 8 }, () => {
     const out = await t.do('recheck')
     for (const pattern of [/^C1 needs another look: E3 changed$/m, /^C2 needs another look: E4 changed$/m, /^Q3 needs another look: S1 changed\. Open the added and removed lines$/m, /^Q1 open refuted against/m, /^Q2 answered likely against/m, /^Q3 partial likely against/m]) assert.match(out, pattern)
     assert.doesNotMatch(out, /no claim is affected/)
-    // The report does not repeat an answer that the new lines may have overturned.
+    // A finished report says what was true at the time. It is not replaced by one without an answer.
+    const finished = t.read('report.md')
+    await t.refuse(/report\.md is kept, because the sources changed after it was made \(E3 changed, E4 changed, S1 changed\) and Q1 would fall to refuted, Q2 would fall to likely, Q3 would fall to likely\. [\s\S]*--previous [\s\S]*\+ app\.Release\.config:1/, 'report')
+    assert.equal(t.read('report.md'), finished)
+    // Without one, the report does not repeat an answer that the new lines may have overturned.
+    rmSync(join(t.dir, 'report.md'))
     assert.match(await t.do('report'), /^S1 2 -> 3 hit\(s\)$[\s\S]*Add the same searches again[\s\S]*^Q3 partial likely$/m)
     assert.match(t.read('report.md'), /検索 S1 の結果が、記録したときと変わっている/)
   })
@@ -132,7 +137,7 @@ describe('recheck', { concurrency: 8 }, () => {
     const both = commit(root, 'raise'), quote = (id, path, expect) => ({ id, kind: 'commit', commit: both, path, ...(expect && { expect }), fact: 'f' })
     // The word is also in a comment beside another change. The changed line that holds the word counts.
     await t.add({ evidence: [quote('E1', 'limit.js', 'limit'), quote('E2', 'plan.xlsx')] })
-    assert.deepEqual(t.ledger().evidence.map(e => [e.nature, e.added, e.places]), [['code', true, 1], ['other', undefined, undefined]])
+    assert.deepEqual(t.ledger().evidence.map(e => [e.nature, e.stands]), [['code', true], ['other', false]])
     put(root, 'limit.js', 'let first = 9\n// limit of the shop\n' + rest + '/*\nconst limit = 9\n*/\nexport const other = 2\n')
     assert.match(await t.do('recheck'), /^E1 changed: limit\.js \(the change is no longer in the file\)$/m)
   })
@@ -189,5 +194,124 @@ describe('recheck', { concurrency: 8 }, () => {
     const other = project({ 'other.txt': 'x\n' })
     cpSync(join(root, '.agent'), join(other, '.agent'), { recursive: true })
     assert.match(await ok(other, 'recheck', '--task', t.task), /^E2 missing: [0-9a-f]{10}$/m)
+  })
+
+  const shop = (fee, extra = '') => `class Shop {\n  decimal Fee(Order o) {\n    var total = o.Total;\n    if (o.IsMember) return 0;\n    total += 1;\n    total += 2;\n    total += 3;\n    total += 4;\n    return ${fee};\n  }\n${extra}}\n`
+  const twice = (first, second) => `class Pay {\n  void Card(User u) {\n${first ? '    if (u == null) return;\n' : ''}    Charge(u);\n  }\n  void Bank(User u) {\n${second ? '    if (u == null) return;\n' : ''}    Transfer(u);\n  }\n}\n`
+
+  test('a commit is followed in every line that its quotation shows', async () => {
+    const root = project({ 'pay.cs': twice(true, true) }), change = (id, sha, path, expect) => ({ id, kind: 'commit', commit: sha, path, expect, fact: 'f' })
+    put(root, 'shop.cs', shop(550)); const added = commit(root, 'add fee')
+    // The check stands in both methods, and one of them loses it.
+    put(root, 'pay.cs', twice(false, true)); const removed = commit(root, 'drop the check')
+    const t = await open(root)
+    await t.add({ ...base, evidence: [change('E1', added, 'shop.cs', 'decimal Fee'), change('E2', removed, 'pay.cs', 'if (u == null)'), change('E3', added, 'shop.cs', 'return 550')], claims: [{ ...base.claims[0], supports: ['E1', 'E2', 'E3'] }] })
+    assert.deepEqual(t.ledger().evidence.map(e => e.stands), [true, true, true])
+    assert.ok(t.ledger().evidence[0].excerpt.includes('return 550'))
+    assert.match(await t.do('recheck'), /^nothing changed$/m)
+    // Another use of the same words elsewhere brings nothing back.
+    put(root, 'pay.cs', twice(false, true).replace('  void Bank', '  void Cash(User u) {\n  }\n  void Bank')); commit(root, 'cash')
+    assert.match(await t.do('recheck'), /^nothing changed$/m)
+    put(root, 'shop.cs', shop(800)); put(root, 'pay.cs', twice(true, true)); commit(root, 'raise and restore')
+    assert.match(await t.do('recheck'), /^E1 changed: shop\.cs \(the change is no longer in the file\)\nE2 changed: pay\.cs \(.*\nE3 changed: /m)
+    // Who quotes the commit now gets only what is still true, and says nothing about the fee.
+    await t.add({ evidence: [change('E4', added, 'shop.cs', 'decimal Fee'), change('E5', added, 'shop.cs', 'return 550')] })
+    const [first, second] = t.ledger().evidence.slice(3)
+    assert.deepEqual([first.stands, first.excerpt.includes('IsMember'), first.excerpt.includes('return 550'), second.stands], [true, true, false, false])
+    // One removed line that came back on its own is enough, when it is the line in question.
+    put(root, 'pay.cs', twice(false, true).replace('    Charge(u);\n', '')); const both = commit(root, 'drop two')
+    await t.add({ evidence: [change('E6', both, 'pay.cs', 'if (u == null)')] })
+    put(root, 'pay.cs', twice(true, true).replace('    Charge(u);\n', '    Log(u);\n'))
+    assert.match(await t.do('recheck'), /^E6 changed: pay\.cs/m)
+    // Everything around it reads differently, but the check that was taken out is in the file once more.
+    put(root, 'pay.cs', twice(false, true).replace('  void Card(User u) {\n    Charge(u);\n', '  int Pay(User u) {\n    Start();\n    if (u == null) return;\n    Stop();\n'))
+    assert.match(await t.do('recheck'), /^E2 changed: pay\.cs/m)
+  })
+
+  test('a commit looks the same on a machine with other settings', async () => {
+    const lines = Array.from({ length: 24 }, (_, i) => `line ${i}\n`), root = project({ 'a.js': lines.join('') }), t = await open(root)
+    put(root, 'a.js', lines.with(3, 'three\n').with(14, 'fourteen\n').with(20, 'twenty\n').join('')); const sha = commit(root, 'three places')
+    await t.add({ evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'a.js', expect: 'twenty', fact: 'f' }] })
+    const before = t.ledger().evidence[0]
+    for (const [key, value] of [['diff.interHunkContext', '30'], ['diff.algorithm', 'patience'], ['diff.noprefix', 'true'], ['diff.suppressBlankEmpty', 'true']]) git(root, 'config', key, value)
+    await t.add({ evidence: [{ id: 'E2', kind: 'commit', commit: sha, path: 'a.js', expect: 'twenty', fact: 'f' }] })
+    const after = t.ledger().evidence[1]
+    assert.deepEqual([after.rows, after.excerpt], [before.rows, before.excerpt])
+    assert.match(await t.do('recheck'), /nothing changed/)
+  })
+
+  test('a commit that only changed the indentation takes nothing away', async () => {
+    const root = project({ 'tabs.cs': source.replaceAll('  ', '\t') }), t = await open(root)
+    put(root, 'tabs.cs', source); const sha = commit(root, 'spaces')
+    await t.add({ evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'tabs.cs', expect: 'return total', fact: 'f' }] })
+    assert.equal(t.ledger().evidence[0].stands, true)
+  })
+
+  test('a commit is followed into a file that got another name', async () => {
+    const root = project(), t = await open(root), quote = { id: 'E1', kind: 'commit', commit: git(root, 'rev-parse', 'HEAD'), path: 'src/Shipping.cs', expect: '5000);', fact: 'f' }
+    git(root, 'mv', 'src/Shipping.cs', 'src/Fee.cs'); commit(root, 'rename')
+    await t.add({ ...base, evidence: [quote], claims: [{ ...base.claims[0], supports: ['E1'] }] })
+    assert.equal(t.ledger().evidence[0].stands, true)
+    put(root, 'src/Fee.cs', source.replace('5000);', '6000);'))
+    assert.match(await t.do('recheck'), /^E1 changed: src\/Shipping\.cs/m)
+  })
+
+  test('the same words under other lines are something else', async () => {
+    const line = '    return configuration.GetDecimal("Shipping.FreeLimit", 5000m);\n', method = (name, body) => `  decimal ${name}()\n  {\n${body}  }\n`, file = (...methods) => `class Limits\n{\n${methods.join('')}}\n`
+    const root = project({ 'wrap.cs': file(method('Member', line)), 'copy.cs': file(method('Member', line), method('Guest', '    return 0m;\n')), 'beside.cs': file(method('Member', '    var a = 1;\n' + line)), 'cart.vue': '<script>\nconst limit = 5000\n</script>\n', 'cart.tsx': 'return <div>\n  <Fee limit={5000} />\n</div>\n' })
+    const t = await open(root), at = (id, path, lines, expect) => ({ id, path, lines, expect, fact: 'f' })
+    await t.add({ ...base, evidence: [fee, at('E2', 'wrap.cs', 5, 'FreeLimit'), at('E3', 'copy.cs', 5, 'FreeLimit'), at('E4', 'beside.cs', 6, 'FreeLimit'), at('E5', 'cart.vue', 2, '5000'), at('E6', 'cart.tsx', 2, '5000')] })
+    assert.match(await t.do('recheck'), /^nothing changed$/m)
+    put(root, 'wrap.cs', file(method('Member', '    if (enabled)\n    {\n  ' + line + '    }\n')))
+    // The old line now stands in another method, and the quoted place holds another value.
+    put(root, 'copy.cs', file(method('Member', line.replace('5000m', '8000m')), method('Guest', line)))
+    put(root, 'beside.cs', file(method('Member', '    if (closed) return 0m;\n' + line)))
+    put(root, 'cart.vue', '<script>\n/*\nconst limit = 5000\n*/\n</script>\n'); put(root, 'cart.tsx', 'return <div>\n  {/*\n  <Fee limit={5000} />\n  */}\n</div>\n')
+    const out = await t.do('recheck')
+    for (const pattern of [/^E2 changed: wrap\.cs:5 \(it stands under other lines now/m, /^E3 changed: copy\.cs:5$/m, /^E4 same: beside\.cs:6 \(a line next to it changed\)$/m, /^E5 changed: cart\.vue:2 \(it is inside a comment now\)$/m, /^E6 changed: cart\.tsx:2 \(it is inside a comment now\)$/m]) assert.match(out, pattern)
+  })
+
+  test('a line that was ruled out because of its place is news once it moves', async () => {
+    const file = (live, dead, open = '/*', close = '*/') => `class A {\n  void Live() {\n${live}  }\n  void Dead() {\n${dead}  }\n  ${open}\n  OldFee.Run(1);\n  ${close}\n}\n`
+    const root = project({ 'a.cs': file('', '    OldFee.Run(2);\n'), 'b.cs': 'class B {\n  void Use() {\n    OldFee.Run(3);\n  }\n}\n' }), t = await open(root)
+    const scans = [{ id: 'S1', q: 'Q1', find: 'OldFee' }]
+    await t.add({ ...base, questions: [{ id: 'Q1', type: 'impact', text: 'used?' }], claims: [], scans, sort: [{ q: 'Q1', match: 'a.cs', as: 'out', reason: 'dead code' }, { q: 'Q1', match: 'b.cs', as: 'in', label: 'call' }] })
+    assert.match(await t.do('show', '--q', 'Q1', '--state', 'out'), /^ {2}5: OldFee\.Run\(2\);\n {2}8: OldFee\.Run\(1\); \(comment\)$/m)
+    assert.match(await t.do('recheck'), /nothing changed/)
+    // The words are the same everywhere. One left its comment, one went to a method that is called, and one stays in the list wherever it stands.
+    put(root, 'a.cs', file('    OldFee.Run(2);\n', '', '//', '//')); put(root, 'b.cs', 'class B {\n  void Other() {\n    OldFee.Run(3);\n  }\n}\n')
+    const out = await t.do('recheck')
+    assert.match(out, /^S1 3 -> 3 hit\(s\)\n {2}~ a\.cs:3 OldFee\.Run\(2\); \(under other lines now, such as another method\)\n {2}~ a\.cs:8 OldFee\.Run\(1\); \(no longer in a comment\)$/m)
+    assert.match(out, /^Q1 needs another look: S1 changed/m)
+    assert.match(await t.add({ scans }), /^S1 3 hit\(s\) in \d+ file\(s\), 2 new/m)
+    assert.match(await t.do('show', '--q', 'Q1', '--state', 'in'), /Q1 in: 1 hit\(s\)/)
+    assert.match(await t.do('show', '--q', 'Q1'), /^ {2}8: OldFee\.Run\(1\);$/m)
+  })
+
+  test('a ledger that came from elsewhere opens no other folder', async () => {
+    const root = project(), other = project({ 'private.txt': 'private line with FreeLimit\n' }), t = await open(root)
+    await t.add({ ...base, repos: [{ name: 'other', root: other }], evidence: [fee, { id: 'E2', repo: 'other', path: 'private.txt', lines: 1, expect: 'FreeLimit', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', repo: 'other', find: 'private line' }] })
+    assert.match(await t.do('recheck'), /nothing changed/)
+    put(other, 'private.txt', 'private line with FreeLimit\nprivate line, new\n')
+    assert.match(await t.do('recheck'), /private line, new/)
+    // The same ledger in a clone, and the same folder once Git tracks the ledger.
+    const clone = project()
+    cpSync(join(root, '.agent'), join(clone, '.agent'), { recursive: true })
+    git(root, 'add', '-f', '.agent')
+    for (const place of [clone, root]) {
+      const out = await ok(place, 'recheck', '--task', t.task)
+      assert.match(out, /not recorded in this folder, so the other folders it names are not opened: other\. Register them again under "repos"/)
+      assert.doesNotMatch(out, /private line/)
+    }
+    // Registering the folder again on this machine is a decision, and then it is read.
+    put(clone, `.agent/.local/work/${t.task}/workspace/again.json`, JSON.stringify({ repos: [{ name: 'other', root: other }] }))
+    await ok(clone, 'add', '--task', t.task, '--notes', 'workspace/again.json')
+    assert.match(await ok(clone, 'recheck', '--task', t.task), /private line, new/)
+  })
+
+  test('pages and statements are named as not compared', async () => {
+    const t = await open(project()), web = { id: 'E2', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
+    await t.add({ ...base, questions: [{ ...q, official: ['docs.example.com'], answer: 'C2' }], evidence: [fee, web], claims: [base.claims[0], { id: 'C2', q: 'Q1', text: 'A supports it', supports: ['E2'] }] })
+    assert.match(await t.do('recheck'), /^not compared: the pages and statements behind C2\. Open the pages and ask the people again\nno claim is affected by the files$/m)
   })
 })

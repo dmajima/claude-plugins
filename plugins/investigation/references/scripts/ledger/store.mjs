@@ -6,7 +6,7 @@ import { digest, InputError, need } from './files.mjs'
 
 // FORMAT is the shape of the file, RULES the way levels are worked out from it.
 const FORMAT = 1
-export const RULES = 2
+export const RULES = 3
 // When FORMAT grows, add a function that turns the old shape into the next one. Old investigations must stay readable.
 const upgrades = {}
 const WORK = ['.agent', '.local', 'work']
@@ -105,6 +105,8 @@ function replace(path, text) {
 }
 
 const seal = ledger => digest(JSON.stringify({ ...ledger, seal: undefined }))
+// Where a ledger was recorded. One that came with a repository must not open other folders of this machine.
+export const homeOf = root => digest(root)
 const FILE = 'investigation.json'
 
 export function createLedger(repo, id, { depth, previous = null, joined = false, title = '' }, now = new Date()) {

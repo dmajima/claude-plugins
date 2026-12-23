@@ -77,3 +77,19 @@ step '7. コードが変わったあとの再検証'
 printf '<add key="Shipping.FreeLimit" value="10000" />\n' > "$root/web.config"
 { echo '// moved down by one line'; cat "$root/src/Shipping.cs"; } > "$notes/moved.cs" && mv "$notes/moved.cs" "$root/src/Shipping.cs"
 run recheck --task "$task"
+
+step '8. 報告書は、調べた時点の記録として残る'
+run report --task "$task" && exit 1
+
+step '9. 設定の値の中だけにある名前も見つける（値は出さない）'
+printf 'PAYMENT_PROVIDER=stripe-legacy\n' > "$root/.env.production"
+out=$(run start --topic unused); task=${out#task }; task=${task%%$'\n'*}
+cat > "$root/.agent/.local/work/$task/workspace/notes-01.json" <<'JSON'
+{ "title": "stripe-legacy の使用箇所", "request": "stripe-legacy はもう使われていない？",
+  "questions": [{ "id": "Q1", "type": "impact", "text": "stripe-legacy は使われているか", "answer": "C1" }],
+  "scans": [{ "id": "S1", "q": "Q1", "find": "stripe-legacy" }, { "id": "S2", "q": "Q1", "find": "stripe_legacy" }],
+  "sort": [{ "q": "Q1", "match": ".env.production", "as": "in", "label": "設定の値" }],
+  "claims": [{ "id": "C1", "q": "Q1", "role": "absent", "text": "stripe-legacy は使われていない", "supports": ["S1", "S2"] }] }
+JSON
+run add --task "$task" --notes workspace/notes-01.json
+run show --task "$task" --q Q1 --state in

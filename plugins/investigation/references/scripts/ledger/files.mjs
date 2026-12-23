@@ -49,7 +49,7 @@ export const hideValues = text => text.split('\n').map(line => {
 }).join('\n')
 export function isSecretFile(path) {
   const name = nameOf(path)
-  return /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx)$/.test(name) ||
+  return /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx|tfstate(?:\.backup)?)$/.test(name) || /(?:^|\/)\.docker\/config\.json$/i.test(path) ||
     /^id_(?:rsa|dsa|ecdsa|ed25519)$/.test(name) ||
     /^(?:credentials?|secrets?)(?:\.(?:json|ya?ml|toml|ini|xml|txt|properties|conf|config))?$/.test(name) ||
     /^(?:\.npmrc|\.netrc|_netrc|\.pgpass|\.git-credentials|\.dockercfg|\.htpasswd)$/.test(name) ||
@@ -92,7 +92,10 @@ export function decode(bytes, label) {
     const text = new TextDecoder().decode(bytes), good = (text.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length
     if (good >= 3 && good >= (text.match(/\ufffd/g) ?? []).length) return { text, encoding: 'utf-8', lossy: true }
   }
-  return readings.find(result => doubt(result) === 0) ?? readings.find(result => doubt(result) === 1) ?? null
+  const [, euc, sjis] = readings, best = readings.find(result => doubt(result) === 0) ?? readings.find(result => doubt(result) === 1) ?? null
+  // Half-width kana in Shift_JIS also spell rare kanji in EUC-JP. Without any hiragana both stay possible, so a search looks at both.
+  const other = best === euc && sjis && !/[\u3040-\u309f]/.test(euc.text) && /^[\x00-\x7f\uff61-\uff9f]*$/.test(sjis.text) ? { other: sjis.text } : {}
+  return best && { ...best, ...other }
 }
 
 export const unify = text => text.replaceAll('\r\n', '\n')
@@ -116,8 +119,9 @@ export function contentOf(path, bytes, encoding) {
   need(!isSecretFile(path), 'files that hold secrets are neither quoted nor searched: ' + path)
   const result = decode(bytes, encoding)
   need(result, 'cannot decode this file. Give "encoding", or treat it as binary: ' + path)
-  const text = unify(result.text)
-  return { ...result, text: isEnvFile(path) ? hideValues(text) : text }
+  // `whole` is for comparing in memory only. What is shown or stored comes from `text`.
+  const whole = unify(result.text)
+  return { ...result, whole, text: isEnvFile(path) ? hideValues(whole) : whole }
 }
 
 export function readFile(full, limit) {
@@ -145,41 +149,62 @@ const slash = 'cs js mjs cjs jsx ts mts cts tsx java go php swift kt kts scala c
 const hash = 'py rb sh bash zsh yml yaml toml properties conf cfg ini tf ps1 psm1 php r pl mk dockerfile makefile'
 const markup = 'html htm xml xaml config csproj vbproj props targets vue svelte cshtml vbhtml razor aspx ascx master liquid svg'
 const comment = new Map()
+export const kindName = path => { const name = path.split('/').at(-1).toLowerCase(); return extname(name).slice(1) || name }
 for (const ext of slash.split(' ')) if (ext !== 'css') comment.set(ext, [/^\/\//])
 for (const ext of hash.split(' ')) comment.set(ext, [...(comment.get(ext) ?? []), ext === 'php' ? /^#(?!\[)/ : /^#(?!!)/, ...(/^(?:ini|conf|cfg)$/.test(ext) ? [/^;/] : [])])
-for (const ext of markup.split(' ')) comment.set(ext, [/^\{%-?\s*comment\s*-?%\}/])
+for (const ext of markup.split(' ')) comment.set(ext, [])
+// Pages that carry their own script.
+const scripted = 'html htm vue svelte cshtml vbhtml razor aspx ascx master'
+for (const ext of scripted.split(' ')) comment.get(ext).push(/^\/\//)
 for (const ext of ['sql', 'lua']) comment.set(ext, [/^--/])
 for (const ext of ['vb', 'bas', 'vbs']) comment.set(ext, [/^'/, /^rem\s/i])
-// Comments that run over several lines, by how they open and close. Only openings at the start of a line count,
-// because "src/*" inside a string opens nothing.
-const blocks = [['/*', '*/', slash + ' sql'], ['<!--', '-->', markup], ['@*', '*@', 'cshtml vbhtml razor'], ['<%--', '--%>', 'aspx ascx master']]
-function inBlock(lines, ext) {
-  const kinds = blocks.filter(([, , exts]) => exts.split(' ').includes(ext))
-  const found = new Set()
-  let close = null
+// What runs over several lines without running at all: how it opens, how it closes, and where. In Python the same marks also hold a text that is used.
+const blocks = [[/\{\/\*/, /\*\/\}/, 'js jsx tsx'], [/\/\*/, /\*\//, slash + ' sql ' + scripted], [/<!--/, /-->/, markup], [/@\*/, /\*@/, 'cshtml vbhtml razor'],
+  [/<%--/, /--%>/, 'aspx ascx master'], [/\{%-?\s*comment\s*-?%\}/, /\{%-?\s*endcomment\s*-?%\}/, markup], [/<#/, /#>/, 'ps1 psm1'], [/^=begin\b/, /^=end\b/, 'rb'],
+  [/^#if\s+(?:false|0)\b/i, /^#(?:else|elif|endif)\b/, 'cs c cc cpp h hpp'], [/\b[rub]{0,2}"""|"""/i, /"""/, 'py'], [/\b[rub]{0,2}'''|'''/i, /'''/, 'py']]
+const even = (text, mark) => text.split(mark).length % 2 === 1
+// "src/*" inside a string opens nothing, and neither does anything behind "//".
+const opens = (before, mark) => !before || !mark.endsWith('/*') || (/[\s;{}(),>]$/.test(before) && !before.includes('//') && ['"', "'", '`'].every(quote => even(before, quote)))
+
+// The numbers of all lines, counted from 0, that hold nothing but a comment.
+export function commentsIn(path, lines) {
+  const ext = kindName(path), patterns = comment.get(ext) ?? [], kinds = blocks.filter(([, , exts]) => exts.split(' ').includes(ext)), found = new Set()
+  let inside = null, previous = ''
   lines.forEach((line, i) => {
-    let rest = line.trim()
-    if (!close) {
-      const kind = kinds.find(([open]) => rest.startsWith(open))
-      if (!kind) return
-      close = kind[1]
-      rest = rest.slice(kind[0].length)
+    let rest = line.trim(), dead = false, live = false
+    if (!rest) return
+    const whole = rest
+    while (rest) {
+      if (!inside) {
+        if (patterns.some(p => p.test(rest))) { dead = true; break }
+        const [next] = kinds.map(([open, close]) => ({ close, match: open.exec(rest) })).filter(({ match }) => match).sort((a, b) => a.match.index - b.match.index)
+        const before = next && rest.slice(0, next.match.index)
+        live ||= !next || Boolean(before)
+        if (!next || !opens(before, next.match[0])) break
+        // A text that is assigned or handed over is used. Alone on its line it only explains.
+        inside = { close: next.close, used: ext === 'py' && (Boolean(before) || /[([{,=+%\\]$/.test(previous)) }
+        rest = rest.slice(next.match.index + next.match[0].length)
+      }
+      if (inside.used) live = true; else dead = true
+      const end = inside.close.exec(rest)
+      if (!end) break
+      inside = null
+      rest = rest.slice(end.index + end[0].length).trim()
     }
-    const end = rest.indexOf(close)
-    if (end < 0 || !rest.slice(end + close.length).trim()) found.add(i)
-    if (end >= 0) close = null
+    if (dead && !live) found.add(i)
+    previous = whole
   })
   return found
 }
 
 // A document or a comment shows intent. Only what runs shows behaviour.
 export function natureOf(path, lines, from = 1, to = lines.length) {
-  const name = path.split('/').at(-1).toLowerCase()
-  const ext = extname(name).slice(1) || name
+  const name = path.split('/').at(-1).toLowerCase(), ext = kindName(path)
   // Tools read these, whatever their ending says.
   if (/^(?:cmakelists|robots|(?:.*[-_.])?(?:requirements|constraints)(?:[-_.].*)?)\.txt$/.test(name)) return 'code'
   if (documents.has(ext) || /^(?:readme|license|changelog|contributing|authors|notice)$/.test(ext)) return 'document'
-  const patterns = comment.get(ext) ?? [], hidden = inBlock(lines, ext)
-  const written = lines.map((line, i) => [line.trim(), i]).slice(from - 1, to).filter(([line]) => line)
-  return written.length && written.every(([line, i]) => hidden.has(i) || patterns.some(p => p.test(line))) ? 'comment' : 'code'
+  // Nothing loads an example or a leftover copy.
+  if (/\.(?:example|sample|bak|orig|old)(?:\.[a-z0-9]+)?$/.test(name)) return 'document'
+  const silent = commentsIn(path, lines), written = lines.flatMap((line, i) => i >= from - 1 && i < to && line.trim() ? [i] : [])
+  return written.length && written.every(i => silent.has(i)) ? 'comment' : 'code'
 }

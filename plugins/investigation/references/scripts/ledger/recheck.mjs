@@ -1,79 +1,10 @@
 // Compare recorded evidence with what is there now. Reads only.
-import { changeOf, follow, lineOf } from './change.mjs'
-import { contentOf, decode, digest, InputError, LIMITS, locate, natureOf, readFile, unify } from './files.mjs'
+import { changeOf, follow, lineOf, settle } from './change.mjs'
+import { digest, InputError, LIMITS, locate, readFile } from './files.mjs'
 import { kindOf } from './kinds.mjs'
-import { HIDDEN, recall, recallPart } from './mask.mjs'
-import { listFiles, prepare, runAll, unread } from './scan.mjs'
-
-const squeeze = text => text.replace(/\s+/g, ' ').trim()
-
-// Lines before and after tell apart several copies of the same text.
-export const surroundings = (lines, from, to) => ({ before: lines.slice(Math.max(0, from - 4), from - 1), after: lines.slice(to, to + 3) })
-export function findBlock(lines, block) {
-  const tests = block.map(recallPart)
-  const found = []
-  for (let i = 0; i + tests.length <= lines.length; i++) if (tests.every((is, k) => is(lines[i + k]))) found.push(i + 1)
-  return found
-}
-// Braces and blank lines say nothing about a place.
-const letters = text => (text.match(/[\p{L}\p{N}]/gu) ?? []).length
-
-// Report "moved" only when the text is surely the one that was quoted. An equal line somewhere else must never hide
-// that the original was changed, so every doubt ends in "changed" or "ambiguous".
-export function place(lines, item) {
-  const block = item.excerpt.split('\n')
-  const [from] = item.lines
-  // The next line says more about a place than the third one.
-  const near = [...item.before.map((line, i) => [i - item.before.length, line, i - item.before.length + 4]), ...item.after.map((line, i) => [block.length + i, line, 3 - i])]
-    .filter(([, line]) => line.trim()).map(([at, line, weight]) => ({ at, is: recall(line), weight: letters(line) >= 3 ? weight : 0 }))
-  const total = near.reduce((sum, n) => sum + n.weight, 0)
-  const matching = start => near.filter(n => start + n.at >= 1 && start + n.at <= lines.length && n.is(lines[start + n.at - 1]))
-  const score = start => matching(start).reduce((sum, n) => sum + n.weight, 0)
-  const untouched = start => total > 0 && matching(start).length === near.length
-  const mostly = start => score(start) * 2 > total
-  const at = (state, start) => ({ state, lines: [start, start + block.length - 1] })
-
-  const found = findBlock(lines, block)
-  const home = found.includes(from)
-  if (home && (item.copies === 1 || mostly(from))) return at('same', from)
-  const loose = findBlock(lines.map(squeeze), block.map(squeeze))
-  if (!found.length) return loose.length === 1 && block.some(line => line.trim()) ? at('spaces', loose[0]) : { state: 'changed' }
-
-  // The old neighbours still stand together, with something else between them.
-  if (total) for (let start = 1; start + block.length - 1 <= lines.length; start++) {
-    if (!found.includes(start) && untouched(start)) return loose.includes(start) ? at('spaces', start) : { state: 'changed' }
-  }
-  if (home && found.length >= item.copies) return at('same', from)
-  const doubt = { state: 'ambiguous', lines: found.slice(0, 5) }
-  const best = Math.max(...found.map(score))
-  const top = found.filter(start => score(start) === best)
-  if (top.length > 1) return doubt
-  // One of several copies is gone: only an untouched neighbourhood tells which one is left.
-  if (found.length < item.copies) return untouched(top[0]) ? at('moved', top[0]) : doubt
-  if (mostly(top[0])) return at('moved', top[0])
-  return item.copies === 1 && found.length === 1 && (best > 0 || letters(item.excerpt) >= 40) ? at('moved', top[0]) : doubt
-}
-
-// In these files the depth of a line is part of its meaning.
-const layout = /\.(?:pyi?|ya?ml|haml|slim|pug|jade|sass|styl|coffee|fsx?|hs|elm|nim|mk)$|(?:^|\/)makefile$/i
-const alive = state => ['same', 'spaces', 'moved'].includes(state)
-const rows = (text, [from, to]) => text.split('\n').slice(from - 1, to).join('\n')
-
-// Text that reads the same may still mean something else: put into a comment, indented differently, or hidden when it was recorded.
-function compare(item, path, bytes, old) {
-  const readings = [undefined, item.encoding].flatMap(name => { try { return [contentOf(path, bytes, name)] } catch (error) { if (error instanceof InputError) return []; throw error } })
-  if (!readings.length) contentOf(path, bytes)
-  const placed = readings.map(({ text, encoding }) => ({ encoding, text, ...place(text.split('\n'), item) }))
-  const { text, encoding, ...found } = placed.find(result => alive(result.state)) ?? placed[0]
-  if (!alive(found.state)) return found
-  if (found.state === 'spaces' && layout.test(path)) return { state: 'changed', note: 'the indentation changed' }
-  if (item.nature === 'code' && natureOf(path, text.split('\n'), ...found.lines) === 'comment') return { state: 'changed', note: 'it is inside a comment now' }
-  if (!item.excerpt.includes(HIDDEN)) return found
-  // What was hidden is not in the ledger. The version it was taken from still tells whether it changed.
-  const before = old && decode(old, item.encoding), after = decode(bytes, encoding)
-  if (!before) return { ...found, note: 'its hidden part cannot be compared' }
-  return squeeze(rows(unify(before.text), item.lines)) === squeeze(rows(unify(after.text), found.lines)) ? found : { state: 'changed', note: 'a hidden value changed' }
-}
+import { recallPart } from './mask.mjs'
+import { compare } from './place.mjs'
+import { isElsewhere, listFiles, prepare, runAll, unread } from './scan.mjs'
 
 function inspect(item, { repos, dir, names, base }) {
   const kind = kindOf(item)
@@ -84,9 +15,11 @@ function inspect(item, { repos, dir, names, base }) {
     if (!repo.git || repo.attempt('cat-file', '-e', item.commit + '^{commit}') === null) return { state: 'missing' }
     const inHistory = repo.attempt('merge-base', '--is-ancestor', item.commit, 'HEAD') !== null
     const note = !inHistory && { note: 'not in the current history' }
-    if (item.places === undefined) return { state: 'same', ...note }
-    const change = changeOf(repo, item.commit, item.path, item.encoding), now = follow(repo, item.path, change, lineOf(change, item.expect), item.encoding)
-    return (now.added ? now.places < item.places : now.places > item.places) ? { state: 'changed', note: 'the change is no longer in the file' } : { state: 'same', ...note }
+    if (!item.stands) return { state: 'same', ...note }
+    const change = changeOf(repo, item.commit, item.path, item.encoding), hit = lineOf(change, item.expect)
+    // The first formats did not record which rows they quoted.
+    const now = item.rows ? follow(repo, change, item.rows, hit) : settle(repo, change, hit)
+    return now.stands ? { state: 'same', ...note } : { state: 'changed', note: 'the change is no longer in the file' }
   }
   try {
     if (kind.own) return { state: digest(readFile(locate(dir, item.path).full, LIMITS.taskBytes)) === item.digest ? 'same' : 'changed' }
@@ -130,7 +63,7 @@ export function inspectAll(state, repos) {
 // Run the recorded searches again and compare by text, because line numbers shift.
 // A search that found too many lines kept none of them. It has nothing to compare, and no claim may rest on it.
 export function compareScans(state, repos, known) {
-  const results = new Map(state.ledger.scans.filter(s => s.total > s.limit).map(s => [s.id, { id: s.id, before: s.total, now: s.total, added: [], removed: [], lost: [] }]))
+  const results = new Map(state.ledger.scans.filter(s => s.total > s.limit).map(s => [s.id, { id: s.id, before: s.total, now: s.total, added: [], removed: [], shifted: [], lost: [] }]))
   for (const [name, repo] of [['', repos.get('')], ...[...repos].filter(([key]) => key)]) {
     const listing = listFiles(repo), jobs = [], mine = []
     for (const scan of state.ledger.scans.filter(s => (s.repo ?? '') === name && !results.has(s.id))) {
@@ -145,20 +78,22 @@ export function compareScans(state, repos, known) {
 }
 
 function difference(scan, before, now, rules) {
-  const left = new Map()
-  for (const hit of now.hits) left.set(hit.path, [...(left.get(hit.path) ?? []), hit])
-  const take = (hit, test) => {
-    const rows = left.get(hit.path) ?? []
-    const at = rows.findIndex(test)
-    if (at >= 0) rows.splice(at, 1)
-    return at >= 0
+  const left = Map.groupBy(now.hits, hit => hit.path)
+  // Take the first line that passes the test out of what is left of the same file.
+  const take = (hit, test) => { const rows = left.get(hit.path) ?? [], at = rows.findIndex(test); return at < 0 ? null : rows.splice(at, 1)[0] }
+  const reads = hit => { const is = recallPart(hit.text); return row => row.text === hit.text || is(row.raw) }
+  // Lines in their old place come first. The rest may be the same words in another place.
+  let rest = before.filter(hit => !take(hit, row => row.text === hit.text && !isElsewhere(hit, row)))
+  rest = rest.filter(hit => { const same = reads(hit); return !take(hit, row => same(row) && !isElsewhere(hit, row)) })
+  const shifted = [], removed = []
+  for (const hit of rest) {
+    const row = take(hit, reads(hit))
+    if (!row) removed.push(hit)
+    else shifted.push({ ...row, note: hit.comment && !row.comment ? 'no longer in a comment' : row.comment && !hit.comment ? 'in a comment now' : 'under other lines now, such as another method' })
   }
-  const unmatched = before.filter(hit => !take(hit, row => row.text === hit.text))
-  const removed = unmatched.filter(hit => { const is = recallPart(hit.text); return !take(hit, row => is(row.raw)) })
-  const show = ({ path, line, text }) => ({ path, line, text })
   // A file that could not be read this time may hold the word.
   // Ledgers under the first rules did not list what Git ignores.
   const known = new Set([...unread(scan), ...(rules < 2 ? now.skipped.ignored ?? [] : [])]), lost = unread(now).filter(path => !known.has(path))
-  return { id: scan.id, before: scan.total, now: now.total, added: now.total > scan.limit ? [] : [...left.values()].flat().map(show), removed: now.total > scan.limit ? [] : removed.map(show), lost,
-    ...(now.total > scan.limit && { error: `finds too many lines now (${now.total})` }) }
+  const result = { id: scan.id, before: scan.total, now: now.total, added: [...left.values()].flat(), removed, shifted, lost }
+  return now.total > scan.limit ? { ...result, added: [], removed: [], shifted: [], error: `finds too many lines now (${now.total})` } : result
 }

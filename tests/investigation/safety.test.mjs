@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { base, commit, env, fee, git, ok, open, project, put, q, result, source } from './helper.mjs'
+import { base, commit, env, fee, git, ok, open, project, put, q, repo, result, run, source } from './helper.mjs'
 
 describe('safety', { concurrency: 8 }, () => {
   test('no output repeats a secret, wherever it was found', async () => {
@@ -103,7 +103,7 @@ describe('safety', { concurrency: 8 }, () => {
     const head = git(root, 'rev-parse', 'HEAD'), t = await open(root)
     const web = { id: 'E1', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
     const ask = text => t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text, official: ['docs.example.com', 'github.com/nodejs'], answer: 'C1' }], evidence: [web], claims: [{ id: 'C1', q: 'Q1', text: 'A supports it', supports: ['E1'] }] })
-    for (const [text, name] of [['Since ' + head.slice(0, 10) + '?', head.slice(0, 10)], [head + ' と関係があるか', head], ['田中さんの変更か', '田中'], ['Does docs\\spec.md allow it?', 'docs\\spec.md'],
+    for (const [text, name] of [['Since ' + head.slice(0, 10) + '?', head.slice(0, 10)], [head + ' と関係があるか', head], ['田中さんの変更か', '田中'], ['Does Order\\Fee.cs allow it?', 'Order\\Fee.cs'],
       ['Does Order/Fee.cs allow it?', 'Order/Fee.cs'], ['資料/設計.md は正しいか', '資料/設計.md'], ['See https://github.com/other-team/tool/src/Order/Fee.cs', 'src/Order/Fee.cs']]) {
       await ask(text)
       const error = await t.refuse(/contains private names/, 'brief', '--for', 'source-researcher', '--targets', 'C1')
@@ -196,6 +196,11 @@ describe('safety', { concurrency: 8 }, () => {
     for (const args of [['show'], ['brief', '--for', 'claim-refuter'], ['report'], ['recheck']]) await t.do(...args)
     await ok(root, 'list')
     assert.ok(!existsSync(marker))
+    // Nor may the commands that the instructions tell an agent to type.
+    const guide = readFileSync(join(repo, 'plugins/investigation/references/sources/history.md'), 'utf8')
+    const typed = [...guide.matchAll(/^\| [^|]+ \| `git ([^`]+)` \|$/gm)].map(([, line]) => line.replace('正規表現', 'Free').replace('語', 'FreeLimit').replaceAll('<パス>', 'src/Shipping.cs').replace('<版>', 'HEAD').replace('120,145', '1,3').replaceAll("'", ''))
+    assert.equal(typed.length, 7)
+    for (const line of typed) { execFileSync('git', ['--no-pager', ...line.split(' ')], { cwd: root, env, stdio: 'ignore' }); assert.ok(!existsSync(marker), line) }
   })
 
   // A partial clone fetches missing objects on demand, over a transport that the repository itself describes.
@@ -217,7 +222,58 @@ describe('safety', { concurrency: 8 }, () => {
   test('personal data in statements and saved files is hidden', async () => {
     const t = await open(project())
     put(t.dir, 'inputs/orders.csv', 'id,mail\n1,taro@example.com\n')
-    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'person', who: 'operator', when: 'today', quote: 'call 090-1234-5678', fact: 'f' }, { id: 'E3', kind: 'data', path: 'inputs/orders.csv', lines: 2, expect: 'taro', origin: 'operator', fact: 'f' }] })
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'person', who: 'operator', when: 'today', quote: 'call 090-1234-5678', fact: 'f' }, { id: 'E3', kind: 'data', path: 'inputs/orders.csv', lines: 2, expect: '1,****', origin: 'operator', fact: 'f' }] })
+    // The ledger keeps the expected words, so they must not be a piece of what is hidden.
+    await t.reject(/"expect" is hidden in the quotation as a secret or a personal detail/, { evidence: [{ id: 'E4', kind: 'data', path: 'inputs/orders.csv', lines: 2, expect: 'taro', origin: 'operator', fact: 'f' }] })
     assert.deepEqual(t.ledger().evidence.slice(1).map(e => e.quote ?? e.excerpt), ['call ****', '1,****'])
+  })
+
+  test('neither the expected words nor a search word may be a secret', async () => {
+    const value = ['zq9', 'Kx7', 'Lm2'].join(''), root = project({ 'conf/app.yml': `db_password: ${value}\nlimit: 550\n`, 'src/Key.cs': `var apiKey = "${value}shipping${value}";\nvar shipping = 550;\n` }), t = await open(root), sha = git(root, 'rev-parse', 'HEAD')
+    const quote = expect => ({ ...base, evidence: [fee, { id: 'E2', path: 'conf/app.yml', lines: '1-2', expect, fact: 'f' }] })
+    const error = await t.reject(/evidence\[1\]: "expect" is hidden in the quotation as a secret/, quote(value)) + await t.reject(/scans\[0\]: "find" is most of a value that is hidden as a secret \(conf\/app\.yml:1\)/, { ...base, scans: [{ id: 'S1', q: 'Q1', find: value }] })
+    assert.ok(!error.includes(value))
+    await t.reject(/evidence\[0\]: "expect" is hidden/, { ...base, evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'conf/app.yml', expect: value, fact: 'f' }] })
+    // The same goes for a short value of an environment file.
+    put(root, '.env.production', 'DB_PASSWORD=zq9Kx7\nLABEL=winter-sale\n')
+    await t.reject(/hidden as a secret \(\.env\.production:1\)/, { ...base, scans: [{ id: 'S1', q: 'Q1', find: 'zq9Kx7' }] })
+    await t.add({ ...base, scans: [{ id: 'S2', q: 'Q1', find: 'winter-sale' }] })
+    // An ordinary word may happen to be a small part of one.
+    await t.add({ ...quote('db_password'), scans: [{ id: 'S1', q: 'Q1', find: 'shipping' }] })
+    assert.ok(!(t.read('investigation.json') + t.read(t.ledger().hits)).includes(value))
+  })
+
+  test('a command is recorded without the values that were typed into it', async () => {
+    const value = ['zq9', 'Kx7', 'Lm2'].join(''), t = await open(project())
+    put(t.dir, 'evidence/out.txt', 'ok\n')
+    const ran = command => ({ ...base, evidence: [fee, { id: 'E2', kind: 'run', path: 'evidence/out.txt', lines: 1, expect: 'ok', command, where: 'local copy', approved: 'user', fact: 'f' }] })
+    for (const command of [`tool --password ${value}`, `curl -u admin:${value} http://localhost/x`, `mysql -u root -p${value}`, `PGPASSWORD=${value} psql`]) assert.ok(!(await t.reject(/command: looks like a secret value/, ran(command))).includes(value))
+    await t.add(ran('tool --password $DB_PASSWORD -p 8080'))
+  })
+
+  test('the values of every environment file are known, wherever it lies', async () => {
+    const [nested, handed] = ['nested', 'handed'].map(name => name + 'Va1ue77'), root = project({ '.gitignore': '/.agent/.local/\n.env\n', 'usage.txt': `the token in use is ${nested} today\n` }), t = await open(root)
+    put(root, 'backend/.env', `API_TOKEN=${nested}\n`); put(t.dir, 'inputs/.env.production', `API_TOKEN=${handed}\n`); put(t.dir, 'inputs/app.log', `1 key ${nested} ok\n2 key ${handed} ok\n`)
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'log', path: 'inputs/app.log', lines: '1-2', expect: 'key', origin: 'operator', fact: 'f' }, { id: 'E3', path: 'usage.txt', lines: 1, expect: 'token in use', fact: 'f' }] })
+    assert.deepEqual(t.ledger().evidence.slice(1).map(e => e.excerpt), ['1 key **** ok\n2 key **** ok', 'the token in use is **** today'])
+    for (const value of [nested, handed]) await t.reject(/fact: looks like a secret value/, { evidence: [{ ...fee, id: 'E9', fact: 'the token is ' + value }] })
+  })
+
+  test('public names pass, and names of the project are at least shown', async () => {
+    const root = project({ 'src/Order/AcmeLedgerPosting.cs': 'x\n', 'config/database.yml': 'pool: 5\n' })
+    for (const name of ['Will', 'Jiro Kanzaki', '山田太郎']) git(root, '-c', 'user.name=' + name, 'commit', '--allow-empty', '-qm', 'by ' + name)
+    put(root, 'internal/tools/sync.ps1', 'x\n')
+    const t = await open(root), web = { id: 'E1', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
+    const ask = async text => { await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text, official: ['docs.example.com'], answer: 'C1' }], evidence: [web], claims: [{ id: 'C1', q: 'Q1', text: 'A supports it', supports: ['E1'] }] }); return run(root, 'brief', '--task', t.task, '--for', 'source-researcher', '--targets', 'C1') }
+    for (const text of ['Does Redis bind to 127.0.0.1?', 'Is host.docker.internal available?', 'Does kubernetes.default.svc.cluster.local resolve?', 'Is Microsoft.Data.SqlClient 10.1.0.0 supported?', 'Does it follow SHA-256 and GPT-4?']) assert.doesNotMatch((await ask(text)).out, /may be internal names/, text)
+    for (const [text, shown] of [['Did Kanzaki change it?', 'Kanzaki'], ['山田さんの変更か', '山田'], ['Will Node.js keep fetch?', 'Will'], ['Is AcmeLedgerPosting right?', 'AcmeLedgerPosting'], ['Does db01.acme.co.jp answer?', 'db01.acme.co.jp'], ['Is #4821 fixed?', '#4821'], ['What is the pool in config/database.yml?', 'config/database.yml']]) assert.ok((await ask(text)).out.includes('public: ' + shown), text)
+    // A page that the ledger cites is public, whoever runs it.
+    await t.add({ evidence: [{ ...web, id: 'E2', url: 'https://blog.example.net/a' }], claims: [{ id: 'C2', q: 'Q1', text: 'A blog says so too', supports: ['E2'] }] })
+    assert.doesNotMatch(await ok(root, 'brief', '--task', t.task, '--for', 'source-researcher', '--targets', 'C2'), /blog\.example\.net, |public: blog/)
+    for (const text of ['Did Jiro Kanzaki change it?', 'Is internal/tools/sync.ps1 right?', 'Does orders.shop.svc.cluster.local answer?']) assert.match((await ask(text)).err, /contains private names/, text)
+    // Outside the team nobody needs the name of a class, and a product is no ticket.
+    const draft = async plain => { await t.add({ questions: [{ id: 'Q1', text: 'Is it supported?', plain }], gaps: [{ id: 'G1', q: 'Q1', text: 'g', needs: 'n', effect: 'e' }] }); return run(root, 'report', '--task', t.task, '--for', 'external') }
+    assert.match((await draft('AcmeLedgerPosting was wrong')).err, /internal details: AcmeLedgerPosting/)
+    for (const plain of ['Written with GPT-4 after COVID-19, see FIPS-140.', 'Connect to 127.0.0.1 on your own PC.']) assert.equal((await draft(plain)).code, 0, plain)
   })
 })

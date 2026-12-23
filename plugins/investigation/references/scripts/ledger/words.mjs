@@ -3,6 +3,7 @@ export const LEVEL_NAMES = { confirmed: '確定', likely: '有力', guess: '推�
 // What a level means, for a reader who meets it for the first time.
 export const LEVEL_NOTES = { confirmed: '直接の根拠があり、調べた AI とは別の AI が否定を試みても崩れなかった', likely: '根拠はあるが、確認が残っている', guess: '直接の根拠がない', refuted: '食い違う事実があり、成り立たない' }
 export const STATUS_NAMES = { answered: '回答済み', partial: '確認の残りあり', open: '未回答' }
+export const TYPE_NAMES = { explain: '仕様や仕組みを知る', cause: '原因を特定する', impact: '使われている場所や影響の範囲を出す', compare: '候補から選ぶ' }
 export const ROLE_NAMES = { fact: '事実', cause: '原因', absent: '不在', complete: '網羅', choice: '推奨', documented: '文書の記載' }
 export const VERDICT_NAMES = { upheld: '支持', weakened: '言い過ぎ', refuted: '否定', undecided: '判断できず' }
 export const REVIEWER_NAMES = { 'claim-refuter': '反証の担当', 'source-researcher': '外部資料の担当', 'rival-analyst': '別の原因を挙げる担当' }
@@ -30,10 +31,10 @@ const table = {
   rival: [r => `rival ${ids(r)} is not ruled out`, r => `別の原因 ${ids(r)} を否定できていない`],
   'few-scans': [r => `${r.count}/2 scans with different words`, r => `語の違う検索が ${r.count} 件（2 件以上必要）`],
   'scan-unusable': [r => `${ids(r)} read no file or found too many hits`, r => `検索 ${ids(r)} は対象が 0 件か、ヒットが多すぎて使えない`],
-  unread: [r => `${ids(r)} did not search ${r.count}: ${list(r.text)}. Open them, then search again with them under "not"`, r => `検索 ${ids(r)} で調べていないものが ${r.count} 件ある（${list(r.text)}）`],
+  unread: [r => `${ids(r)} did not search ${r.count}: ${list(r.text)}${r.count > r.text.length ? ' ...' : ''}. Look into them, then search again with them under "not"`, r => `検索 ${ids(r)} で調べていないものが ${r.count} 件ある（${list(r.text)}）`],
   unsorted: [r => `${r.count} hit(s) unsorted`, r => `仕分けていないヒットが ${r.count} 件ある`],
   unsure: [r => `${r.count} hit(s) marked unsure`, r => `「要確認」が ${r.count} 件ある`],
-  found: [r => `${r.count} hit(s) are in scope`, r => `該当する箇所が ${r.count} 件ある`],
+  found: [r => `${r.count} hit(s) are in scope, so there is a use. Write a claim about it instead`, r => `該当する箇所が ${r.count} 件ある`],
   'scan-changed': [r => `${ids(r)} finds different lines now`, r => `検索 ${ids(r)} の結果が、記録したときと変わっている`],
   'empty-cells': [r => `empty cells: ${list(r.text)}`, r => `比較表に空きがある: ${list(r.text)}`],
   'unknown-must': [r => `unknown on a must criterion: ${list(r.text)}`, r => `必須条件に不明がある: ${list(r.text)}`],
@@ -41,12 +42,15 @@ const table = {
   'weak-cells': [r => `cells without direct, current evidence: ${list(r.text)}`, r => `比較表に、直接の根拠がないか、根拠が変わったマスがある: ${list(r.text)}`],
   review: [r => `needs review by ${r.role} (${r.count}/${r.needed})`, r => r.role === 'source-researcher' ? 'Web の資料を、別の AI がまだ開き直していない' : r.count ? `別の AI による反証が、${r.needed} 回のうち ${r.count} 回しか済んでいない` : '別の AI による反証を、まだ受けていない'],
   'review-outdated': [r => `changed after ${r.role} approved it. Ask again (${r.count}/${r.needed})`, () => '別の AI が支持したあとに内容が変わったため、反証のやり直しが必要'],
-  weakened: [r => `overstated according to ${ids(r)}`, r => `反証担当が「言い過ぎ」と判定した（${ids(r)}）`],
-  disputed: [r => `disputed by ${ids(r)} without a place`, r => `反証担当が否定した。反例の場所は示されていない（${ids(r)}）`],
+  weakened: [r => `overstated according to ${ids(r)}. Write a narrower claim with "replaces"`, r => `反証の担当が「言い過ぎ」と判定した（${ids(r)}）`],
+  disputed: [r => `disputed by ${ids(r)} without a place. Look into it, then write a new claim with "replaces"`, r => `反証の担当が否定した。反例の場所は示されていない（${ids(r)}）`],
+  undecided: [r => `${r.role} could not decide (${ids(r)}). Add what was missing, then ask again`, r => `別の AI が反証を試みたが、材料が足りず判断できなかった（${ids(r)}）`],
   'no-answer': [() => 'set "answer" to a claim', () => '答えの主張が決まっていない'],
   'answer-replaced': [r => `answer ${r.ids?.[0]} was replaced by ${r.ids?.[1]}`, r => `答えの ${r.ids?.[0]} は ${r.ids?.[1]} に書き直された`],
   'answer-weak': [r => `answer ${ids(r)} is ${r.level}`, r => `答えの ${ids(r)} が${LEVEL_NAMES[r.level]}`],
   role: [r => `answer ${ids(r)} must name its role: ${[r.text ?? []].flat().join(', ')}`, r => `答えの ${ids(r)} の役割が、問いの型に合っていない`],
+  'check-level': [r => `${r.ids[0]} rests on ${r.ids[1]}, which is ${r.level}`, r => `確認した項目 ${r.ids[0]} の答え ${r.ids[1]} が${LEVEL_NAMES[r.level]}`],
+  'no-scan': [() => 'no search was recorded. Add one under "scans"', () => 'この問いでは、検索をまだしていない'],
   'open-check': [r => `${ids(r)} open: ${r.text}`, r => `未確認の項目: ${r.text}`]
 }
 export const REASONS = Object.keys(table)
