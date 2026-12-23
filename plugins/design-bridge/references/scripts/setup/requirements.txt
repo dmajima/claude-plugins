@@ -5,15 +5,20 @@
 # 対応: CPython 3.12〜3.14（greenlet の wheel のハッシュがある版）。撮影環境を作れるのは browsers.json に
 #       照合値がある環境（Windows x64・Linux x64）だけ。
 # Chromium: この版の Playwright が取得する headless shell は 161.0.8219.4（revision 1260）。
-# 見直しの期限: 2027-02-28
-# 期限を過ぎると tests/extra/design.mjs が失敗する。Chromium の更新に合わせて、期限より前に見直してもよい。
+# 見直しの期限: 2027-01-31
+# 期限を過ぎると tests/extra/capture-record.mjs が失敗する。Chromium の更新に合わせて、期限より前に見直してもよい。
 # 版を上げる手順:
 #   1. 配布元で Playwright の最新の安定版と、依存の版を確かめる
 #   2. 対象の OS と Python の wheel の SHA-256 と、下の対応表をすべて差し替える
 #   3. headless shell を取得し、browsers.json の版・revision・ファイル数・要約値を差し替える
 #   4. 新しい版の chromium-headless-shell にホスト要件の検証が付いていないか確かめる
-#   5. tests/extra/design.mjs の固定値（依存の行・照合値・期限）を更新する
-#   6. 撮影の回帰試験を実行し、脆弱性の公開情報（Chromium を含む）を確かめて記録する
+#   5. 版や照合値を固定している試験を合わせる: tests/extra の design.mjs（依存の行と照合値）、design-setup.mjs と
+#      capture_flow.mjs（依存と Chromium の版）、capture_unit.py と capture_driver.py（Chromium の版）。
+#      上の見直しの期限も改める
+#   6. 脆弱性の公開情報（Chromium を含む）を確かめ、Windows と Linux で撮影の回帰試験を実行して、両方を
+#      tests/extra/capture-regression.json に記録する。このファイル、browsers.json、capture.py、launch.mjs、
+#      run_via_job.sh、回帰試験（tests/extra/capture_network.py）のどれかを変えたときも、回帰試験をやり直して
+#      記録する（CI が tests/extra/capture-record.mjs で記録を照合する）
 # ハッシュと wheel の対応（SHA-256 の先頭 8 桁）:
 #   eaa9ede6 playwright-1.66.1-py3-none-macosx_10_13_x86_64.whl
 #   b39d8277 playwright-1.66.1-py3-none-macosx_11_0_arm64.whl

@@ -87,6 +87,10 @@ function snapshot({ dir, plugin, call, id, report }) {
   put(spec, '# ログイン\n氏名は表示しない\n')
   put(mock, '<main>never-echo ログイン</main>\n')
   put(progress, '- 状態　進行中\n')
+  // A real .git folder, which local-design checks first; Git itself is replaced below.
+  put(join(dir, '.git/HEAD'), 'ref: refs/heads/main\n')
+  put(join(dir, '.git/config'), '[core]\n\trepositoryformatversion = 0\n')
+  for (const name of ['objects', 'refs']) mkdirSync(join(dir, '.git', name))
   const invoke = (action, args = [], status = 0) => {
     const r = call(process.execPath, ['--require', sibling('services-vcs.cjs'),
       join(plugin, 'references/scripts/local-design.mjs'), action, '--root', dir, '--task', task,

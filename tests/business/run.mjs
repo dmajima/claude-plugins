@@ -59,7 +59,7 @@ const cases = entries.map(([id,level,digest]) => {
 // These additional decision examples have their own inputs and outcomes. Keep them
 // separate from the measured component/workflow suite and the original 260 examples.
 const supplemental = new Map(read(fileURLToPath(new URL('./branches.json', import.meta.url))))
-assert.equal(supplemental.size, 103)
+assert.equal(supplemental.size, 142)
 const inventory = scenarios()
 assert.equal(inventory.length, cases.length + supplemental.size + 260, 'Reconcile all non-runnable examples')
 for (const [file, digest] of supplemental) {

@@ -1,20 +1,15 @@
 // Local, byte-preserving handoff. Never render, execute or follow links in either document.
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { gitProblem } from './git-boundary.mjs'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const copies = { spec: 'spec.md.txt', mock: 'mock.html.txt' }
 const keys = Object.keys(copies)
 const report = 'handoff.md'
 const maxBytes = 8 * 1024 * 1024
-// Windows searches a bare command name in the working directory before PATH unless this is set
-// in the spawning process. The target repository is never used as the working directory either.
-process.env.NoDefaultCurrentDirectoryInExePath = '1'
-const trusted = dirname(fileURLToPath(import.meta.url))
 
 class Invalid extends Error {}
 function check(ok, message) {
@@ -46,16 +41,9 @@ function read(root, relative) {
 }
 
 function gitBoundary(root) {
-  // Ignore inherited repository overrides. Commands only query the selected worktree, passed with -C
-  // so that a program placed in it cannot be started instead of git.
-  const git = (...args) => execFileSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...args], {
-    cwd: trusted, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
-      GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' }
-  }).trim()
-  check(realpathSync.native(git('rev-parse', '--show-toplevel')) === root, 'Expected the Git root')
-  check(!git('ls-files', '--', '.agent/.local/'), 'Tracked local data')
-  git('check-ignore', '-q', '--no-index', '--', '.agent/.local/')
+  // git-boundary.mjs asks git about the project without letting it read the project's Git settings or objects.
+  const problem = gitProblem(root)
+  check(!problem, problem)
 }
 
 function run() {

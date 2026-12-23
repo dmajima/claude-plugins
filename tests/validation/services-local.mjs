@@ -82,12 +82,22 @@ console.log('PASS cleanup preview and rejection branches')
 // Replace only the read-only VCS probes. No child process or external connection is permitted.
 const guard = join(base, 'fixture.cjs')
 put(guard, `
-  require('node:child_process').execFileSync = (exe, args, opts) => {
-    if (exe !== 'git' || args[0] !== '-C' || args[2] !== '-c' ||
-        !['rev-parse','ls-files','check-ignore'].includes(args[4])) throw Error('Unexpected process')
-    if (!opts.cwd || opts.cwd === args[1]) throw Error('The project must not be the working directory')
-    return args[4] === 'rev-parse' ? args[1] : ''
+  const cp = require('node:child_process')
+  const settings = '-c core.fsmonitor=false -c core.sparseCheckout=false -c core.protectNTFS=true -c core.excludesFile=/dev/null '
+  // git lists all of .agent in any spelling, and is asked whether .agent/.local/ is ignored with and without case.
+  const questions = ['ls-files -z -- :(icase).agent', ...['true', 'false'].map(value =>
+    '-c core.ignorecase=' + value + ' check-ignore -q --no-index -- .agent/.local/')]
+  cp.spawnSync = (exe, args, opts) => {
+    // git answers about the project of -C with a Git directory of the plugin, outside that project.
+    const [option, root, gitDir, workTree, ...rest] = args
+    if (exe !== 'git' || option !== '-C' || !gitDir.startsWith('--git-dir=') || gitDir.startsWith('--git-dir=' + root) ||
+        workTree !== '--work-tree=' + root || !questions.some(question => rest.join(' ') === settings + question)) {
+      throw Error('Unexpected process')
+    }
+    if (!opts.cwd || opts.cwd === root) throw Error('The project must not be the working directory')
+    return { status: 0, stdout: '', stderr: '' }
   }
+  cp.execFileSync = () => { throw Error('Unexpected process') }
   require('node:module').syncBuiltinESMExports()
 `)
 const id = '20250301_27_設計'
@@ -95,6 +105,10 @@ const dir = join(work, id)
 const progress = join(dir, 'progress.md')
 const mock = join(root, 'mocks/S001.html')
 const spec = join(root, 'specs/screens/S001.md')
+// A real .git folder, as Git would recognize it; Git itself does not run.
+put(join(root, '.git/HEAD'), 'ref: refs/heads/main\n')
+put(join(root, '.git/config'), '[core]\n\trepositoryformatversion = 0\n')
+for (const name of ['objects', 'refs']) mkdirSync(join(root, '.git', name))
 put(progress, '- 状態　進行中')
 put(spec, 'never-echo')
 put(mock, '<p>never-echo</p>')

@@ -1,13 +1,13 @@
 {
   "name": "design-bridge",
-  "version": "0.6.0",
-  "description": "画面設計書とモックのローカルでの作成・照合・引き継ぎ",
+  "version": "0.7.0",
+  "description": "画面設計書とモックのローカルでの作成・照合・引き継ぎ・撮影",
   "license": "MIT",
   "author": { "name": "dmajima" },
   "skills": "./skills/",
   "interface": {
     "displayName": "Design Bridge",
-    "shortDescription": "画面設計書とモックのローカルでの作成・照合・引き継ぎ",
+    "shortDescription": "画面設計書とモックのローカルでの作成・照合・引き継ぎ・撮影",
     "defaultPrompt": ["設計の状態確認"]
   }
 }

@@ -2,10 +2,11 @@
 // it, and capture runs its verify action before it starts anything. Never infer a project from the plugin path.
 import { execFileSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
-import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { userInfo } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { gitProblem } from '../git-boundary.mjs'
 
 const scripts = dirname(fileURLToPath(import.meta.url))
 const plugin = 'design-bridge'
@@ -18,8 +19,9 @@ const requirements = join(scripts, 'requirements.txt')
 const browsersFile = join(scripts, 'browsers.json')
 const recorded = JSON.parse(readFileSync(browsersFile, 'utf8'))
 // This user's own record of capture environments. A project cannot write it, so a copied or forged capture/
-// is never trusted.
-const records = join(homedir(), '.agent/.local/plugins', plugin)
+// is never trusted. Its place comes from the account, not from variables that a caller can set.
+const account = userInfo().homedir
+const records = join(account, '.agent/.local/plugins', plugin)
 const recordFile = join(records, 'capture-environments.json')
 // The Python versions whose package wheels have a recorded hash in requirements.txt.
 const supported = [12, 13, 14]
@@ -32,7 +34,6 @@ const inherited = ['PATH', 'SystemRoot', 'SystemDrive', 'TEMP', 'TMP', 'HOME', '
 const passed = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => inherited.some(name => windows ? name.toLowerCase() === key.toLowerCase() : name === key)))
 // Says what a virtual environment would be made from. Nothing is created before it passes.
 const probe = 'import sys;import json;import sysconfig;import importlib.util;sys.stdout.reconfigure(encoding="utf-8");sys.stderr.reconfigure(encoding="utf-8");print(json.dumps({"version":sys.version_info[:2],"python":getattr(sys,"_base_executable","") or sys.executable,"ensurepip":importlib.util.find_spec("ensurepip") is not None,"bits64":sys.maxsize>2**32,"freeThreaded":bool(sysconfig.get_config_var("Py_GIL_DISABLED"))}))'
-const refusal = 'The project must be a Git repository root whose .agent/.local/ is ignored and untracked'
 const rebuild = 'To rebuild, remove it with teardown_venv.sh --project-root <project> --apply, then run setup without --allow-download, check the plan, and run it with --allow-download <plan digest>'
 const byHand = 'It is not used, run or removed. Check it and remove it by hand'
 const removal = { recursive: true, maxRetries: 5, retryDelay: 200 }
@@ -79,13 +80,15 @@ const within = (folder, path) => {
   return rest !== '..' && !rest.startsWith('..' + sep) && !isAbsolute(rest)
 }
 const sha256 = data => createHash('sha256').update(data).digest('hex')
-const shown = items => items.slice(0, 5).map(item => JSON.stringify(item)).join(', ') + (items.length > 5 ? ' and ' + (items.length - 5) + ' more' : '')
+// Names from a project are shown as JSON strings, cut short and limited in number.
+const quoted = value => JSON.stringify(String(value).slice(0, 200))
+const shown = items => items.slice(0, 5).map(quoted).join(', ') + (items.length > 5 ? ' and ' + (items.length - 5) + ' more' : '')
 
 // The project is named without links, so the records can keep its real path.
 function projectRoot(given) {
   const path = resolve(given)
   const found = real(path)
-  if (found && !samePath(found, path)) throw Error('A link, junction or file is in the way: ' + path)
+  if (found && !samePath(found, path)) throw Error('A link, junction or file is in the way: ' + quoted(path))
   return found ?? path
 }
 
@@ -97,36 +100,43 @@ function layout(root) {
     python: join(venv, windows ? 'Scripts/python.exe' : 'bin/python') }
 }
 
+// HOME and USERPROFILE have to name the home folder of the account, or the caller expects another record.
+function checkAccountHome() {
+  const home = real(account) ?? resolve(account)
+  for (const name of ['HOME', 'USERPROFILE']) {
+    const value = process.env[name]
+    if (value && !samePath(real(value) ?? resolve(value), home)) {
+      throw Error(name + ' differs from the home folder of this account, where the record of capture environments is kept')
+    }
+  }
+}
+
 // The project is a Git repository root with .agent/.local/ ignored and untracked, the records stay outside it,
 // and every folder on the way to the environment is real.
 function verifyProject({ root, venv, browsers }) {
   if (network(root)) throw Error('Capture needs the project on a local drive')
-  if (!existsSync(join(root, '.git'))) throw Error('--project-root must be the root of a Git repository')
+  if (!lstatSync(join(root, '.git'), { throwIfNoEntry: false })) throw Error('--project-root must be the root of a Git repository')
+  checkAccountHome()
   if (within(root, records) || within(root, real(records) ?? records)) {
     throw Error('The project must not contain the record folder of this user: ' + records)
   }
-  const folders = [root, browsers]
-  for (let dir = venv; !samePath(dir, root); dir = dirname(dir)) folders.push(dir)
-  for (const dir of folders) {
-    const info = lstatSync(dir, { throwIfNoEntry: false })
-    if (info && (!info.isDirectory() || !samePath(real(dir), dir))) throw Error('A link, junction or file is in the way: ' + dir)
+  // One level at a time from the root down, so nothing below a link is looked at.
+  const levels = [root]
+  for (const name of relative(root, dirname(venv)).split(sep)) levels.push(join(levels.at(-1), name))
+  const realFolders = () => {
+    for (const dir of [...levels, venv, browsers]) {
+      const info = lstatSync(dir, { throwIfNoEntry: false })
+      if (info && (!info.isDirectory() || !samePath(real(dir), dir))) throw Error('A link, junction or file is in the way: ' + quoted(dir))
+    }
   }
-  const git = (...args) => execFileSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...args], {
-    cwd: scripts, env: passed(), stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8'
-  }).trim()
-  let top, tracked
-  try {
-    top = git('rev-parse', '--show-toplevel')
-    git('check-ignore', '-q', '--no-index', '--', '.agent/.local/')
-    tracked = git('ls-files', '--', '.agent/.local/')
-  } catch (error) { throw gitRefusal(error) }
-  if (!samePath(real(top), root) || tracked) throw Error(refusal)
-}
-function gitRefusal(error) {
-  if (error.code === 'ENOENT') return Error('git was not found on PATH')
-  const detail = String(error.stderr ?? '').trim().split('\n')[0]
-  if (detail.includes('dubious ownership')) return Error('git does not trust this repository (safe.directory): ' + detail)
-  return Error(detail ? refusal + ': ' + detail : refusal)
+  // git does not run while a folder on the way is a link, as it would read a .gitignore file through it.
+  realFolders()
+  // The repository information, and whether .agent/.local/ is ignored and untracked, which git answers without
+  // reading the project's Git settings or objects (git-boundary.mjs).
+  const problem = gitProblem(root)
+  if (problem) throw Error(problem)
+  // Looked at again last: git takes time, and what follows relies on these folders.
+  realFolders()
 }
 
 // Links above the plugin folder are the user's own arrangement. From the plugin folder down there are none.
@@ -236,8 +246,8 @@ function treeDigest(folder, skip = () => false) {
       if (skip(prefix + name, path)) continue
       const info = lstatSync(path)
       if (info.isDirectory()) walk(path, prefix + name + '/')
-      else if (info.isFile()) files.push(prefix + name)
-      else throw Error('Not a plain file: ' + path)
+      else if (info.isFile() && info.nlink === 1) files.push(prefix + name)
+      else throw Error('Not a plain file of one name: ' + path)
     }
   }
   walk(folder, '')
@@ -249,12 +259,21 @@ function treeDigest(folder, skip = () => false) {
   return { files: files.length, sha256: tree.digest('hex') }
 }
 const sameDigest = (a, b) => a?.files === b?.files && a?.sha256 === b?.sha256
-// The installer's own markers are not part of the recorded browser.
-const browserDigest = folder => treeDigest(folder, name => name === 'INSTALLATION_COMPLETE' || name === 'DEPENDENCIES_VALIDATED')
+// On Windows the headless shell writes debug.log beside itself when it logs an error, and no launch option stops
+// that. Only this file is left out, and only while it is a plain file of one name of at most 16 MiB.
+const errorLog = 'chrome-headless-shell-win64/debug.log'
+const maxErrorLog = 16 * 1024 * 1024
+function plainLog(path) {
+  const info = lstatSync(path)
+  return info.isFile() && info.nlink === 1 && info.size <= maxErrorLog
+}
+// The installer's own markers are not part of the recorded browser either.
+const browserDigest = folder => treeDigest(folder, (name, path) => name === 'INSTALLATION_COMPLETE' ||
+  name === 'DEPENDENCIES_VALIDATED' || (windows && name === errorLog && plainLog(path)))
 function sitePackages({ venv }) {
   if (windows) return join(venv, 'Lib/site-packages')
   const versions = readdirSync(join(venv, 'lib')).filter(name => /^python3\.\d+$/.test(name))
-  if (versions.length !== 1) throw Error('Unexpected virtual environment layout: ' + venv)
+  if (versions.length !== 1) throw Error('Unexpected virtual environment layout: ' + quoted(venv))
   return join(venv, 'lib', versions[0], 'site-packages')
 }
 // The interpreter and scripts of the environment, apart from the packages and the links checked above.
@@ -273,8 +292,21 @@ function changedContent(paths, entry) {
     if (['EACCES', 'EBUSY', 'EPERM'].includes(error.code)) {
       return 'Some files cannot be read (' + error.code + '). Close the programs using them and try again'
     }
-    return 'The environment does not match the record: ' + error.message
+    return 'The environment does not match the record: ' + quoted(error.message)
   }
+}
+
+// POSIX: whoever else can write here could replace what the check trusted.
+function sharedBelow({ capture }) {
+  const found = []
+  const walk = path => {
+    const info = lstatSync(path)
+    if (info.isSymbolicLink()) return
+    if (info.uid !== process.getuid() || info.mode & 0o022) found.push(path)
+    else if (info.isDirectory()) for (const name of readdirSync(path)) walk(join(path, name))
+  }
+  walk(capture)
+  return found
 }
 
 // Owned: the marker names an entry of this user's record, and everything recorded about the environment still
@@ -292,6 +324,8 @@ function assess(paths) {
   }
   const links = linksBelow(paths, entry)
   if (links.length) return { problem: 'It has links: ' + shown(links) }
+  const shared = windows ? [] : sharedBelow(paths)
+  if (shared.length) return { problem: 'Others can change it (another owner, or writable by group or others): ' + shown(shared) }
   const config = venvConfig(paths)
   if (config ? !builtFrom(config, entry) : entry.browser) return { problem: 'The virtual environment changed' }
   const changed = entry.browser && changedContent(paths, entry)
@@ -382,6 +416,20 @@ function removeBytecode(folder) {
     else if (entry.isDirectory()) removeBytecode(path)
   }
 }
+// Capture uses the API only. The Python command line (playwright/__main__.py and its launcher) can open any
+// page, so it does not stay. The driver stays, driver/package/cli.js included: the API starts it.
+function removeCli(paths) {
+  for (const path of [join(sitePackages(paths), 'playwright/__main__.py'), join(paths.venv, windows ? 'Scripts/playwright.exe' : 'bin/playwright')]) {
+    rmSync(path, { ...removal, force: true })
+  }
+}
+// Group and others cannot change what the check trusts, whatever the umask or the downloaded files set.
+function restrictPermissions(path) {
+  const info = lstatSync(path)
+  if (info.isSymbolicLink()) return
+  if (info.mode & 0o022) chmodSync(path, info.mode & 0o7755)
+  if (info.isDirectory()) for (const name of readdirSync(path)) restrictPermissions(join(path, name))
+}
 // The environment holds pip and the two pinned packages, with nothing that runs when Python starts.
 function checkPackages(folder) {
   const names = readdirSync(folder)
@@ -421,9 +469,11 @@ function build(python, paths, expected) {
     pruneDownloads(paths, expected.folder)
     const packages = sitePackages(paths)
     removeBytecode(packages)
+    removeCli(paths)
     checkPackages(packages)
     const links = linksBelow(paths, base)
     if (links.length) throw Error('The new environment has links: ' + shown(links))
+    if (!windows) restrictPermissions(paths.capture)
     const browser = browserDigest(join(paths.browsers, expected.folder))
     if (!sameDigest(browser, expected)) throw Error('The downloaded browser does not match the recorded value. Do not use it')
     updateRecords(environments => Object.assign(environments[id],
@@ -467,11 +517,25 @@ function teardown(options, paths) {
   if (problem) throw Error('Refusing to remove ' + paths.capture + '. ' + problem + '. ' + byHand)
   // Recorded as incomplete first, so a removal that stops part way can be repeated. The marker goes last.
   updateRecords(environments => Object.assign(environments[id], { browser: null, sitePackages: null, venvFiles: null }))
+  // The path is checked again right before the removal. The folder is then moved aside under a name that cannot
+  // be guessed beforehand, and is looked at there before anything in it, so a link or a file put in its place
+  // meanwhile is not followed. Whoever can write in the project while the removal runs can still swap a folder
+  // further down.
+  verifyProject(paths)
+  const aside = paths.capture + '.removing-' + randomBytes(8).toString('hex')
   try {
-    for (const name of readdirSync(paths.capture)) if (name !== basename(paths.marker)) rmSync(join(paths.capture, name), removal)
-    rmSync(paths.capture, removal)
+    renameSync(paths.capture, aside)
+    if (!lstatSync(aside).isDirectory() || !samePath(real(aside), aside)) {
+      throw Error('Removal stopped: a link or a file took the place of capture/ or of a folder above it, so nothing was removed')
+    }
+    for (const name of readdirSync(aside)) if (name !== basename(paths.marker)) rmSync(join(aside, name), removal)
+    rmSync(aside, removal)
   } catch (error) {
-    throw Error('Removal stopped (' + error.code + '). Close the programs using the folder and run teardown again: ' + error.message)
+    let left = ''
+    // Moved back, so teardown can run again.
+    try { if (lstatSync(aside, { throwIfNoEntry: false })) renameSync(aside, paths.capture) } catch { left = '. What is left is at ' + quoted(aside) }
+    if (!error.code) throw Error(error.message + left)
+    throw Error('Removal stopped (' + error.code + '). Close the programs using the folder and run teardown again: ' + quoted(error.message) + left)
   }
   updateRecords(environments => delete environments[id])
   console.log('Removed', paths.capture)
@@ -483,7 +547,7 @@ function verify(paths) {
   const { problem, entry } = assess(paths)
   if (problem) return { ok: false, reason: problem }
   if (!current(paths, entry)) return { ok: false, reason: 'The environment is incomplete or made from another definition' }
-  return { ok: true, python: paths.python, browsers: paths.browsers, chromium: recorded.chromium }
+  return { ok: true, python: paths.python, browsers: paths.browsers, chromium: recorded.chromium, browserSha256: entry.browser.sha256 }
 }
 
 function main(argv) {
@@ -494,7 +558,7 @@ function main(argv) {
       const paths = layout(projectRoot(options.project))
       verifyProject(paths)
       result = verify(paths)
-    } catch (error) { result = { ok: false, reason: error.message } }
+    } catch (error) { result = { ok: false, reason: String(error.message).slice(0, 2000) } }
     console.log(JSON.stringify(result))
     process.exitCode = result.ok ? 0 : 1
     return

@@ -4,8 +4,8 @@ import assert from 'node:assert/strict'
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { once } from 'node:events'
-import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join, resolve } from 'node:path'
+import { appendFileSync, chmodSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
 
 const plugin = process.argv[2] && process.argv[2] !== '--links' ? resolve(process.argv[2]) : join(repo, 'plugins/design-bridge')
@@ -13,8 +13,11 @@ const links = process.argv.includes('--links')
 const win = process.platform === 'win32'
 // Also the home of the user, so the record of environments stays inside this sandbox.
 const home = sandbox('design-setup-')
+// The plugin makes a Git directory for each question in the temporary folder, which is this one here.
+const temp = join(home, 'temp')
+mkdirSync(temp)
 const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: home, USERPROFILE: home,
-  LANG: 'C.UTF-8', GIT_CONFIG_NOSYSTEM: '1' }
+  TEMP: temp, TMP: temp, TMPDIR: temp, LANG: 'C.UTF-8', GIT_CONFIG_NOSYSTEM: '1' }
 const options = { cwd: home, env, encoding: 'utf8', windowsHide: true }
 const sha256 = data => createHash('sha256').update(data).digest('hex')
 const write = (path, body) => {
@@ -34,6 +37,7 @@ const downloads = {
 }
 const packages = {
   'playwright/__init__.py': 'playwright',
+  'playwright/__main__.py': 'command line',
   'playwright-1.66.1.dist-info/METADATA': 'playwright',
   'greenlet/__init__.py': 'greenlet',
   'greenlet-3.5.6.dist-info/METADATA': 'greenlet'
@@ -82,14 +86,26 @@ block(require('node:dns'), ['lookup', 'resolve'], 'dns')
 block(require('node:dns').promises, ['lookup', 'resolve'], 'dns.promises')
 block(globalThis, ['fetch', 'WebSocket'], 'global')
 const plan = JSON.parse(process.env.SIMULATED_TOOLS)
-const real = cp.execFileSync
 const windows = process.platform === 'win32'
 const write = (path, body) => { fs.mkdirSync(dirname(path), { recursive: true }); fs.writeFileSync(path, body) }
-cp.execFileSync = (file, args, options) => {
-  if (file === 'git') {
-    if (plan.gitError) throw Object.assign(Error('git'), { status: 128, stderr: plan.gitError })
-    return real(file, args, options)
+// Only the queries of the project start git, through spawnSync; it answers them, or the given result does.
+const realSpawn = cp.spawnSync
+cp.spawnSync = (file, args, options) => {
+  if (file !== 'git') throw Error('unexpected child process')
+  const result = plan.git ? { stdout: '', stderr: '', ...plan.git } : realSpawn(file, args, options)
+  if (plan.onGit) {
+    fs.appendFileSync(plan.onGit.log, 'git\\n')
+    const { link, keep } = plan.onGit
+    // Once: a folder on the way becomes a link while git runs.
+    if (link && !fs.existsSync(keep)) {
+      fs.renameSync(link, keep)
+      fs.symlinkSync(keep, link, windows ? 'junction' : 'dir')
+    }
   }
+  return result
+}
+cp.execFileSync = (file, args, options) => {
+  if (file === 'git') throw Error('unexpected child process')
   fs.appendFileSync(plan.log, JSON.stringify({ file, args, cwd: options.cwd, env: options.env }) + '\\n')
   if (args.includes('-c')) return JSON.stringify(plan.probe)
   const tool = args[args.indexOf('-m') + 1]
@@ -123,9 +139,44 @@ cp.execFileSync = (file, args, options) => {
   }
   return ''
 }
-for (const key of ['exec', 'execFile', 'execSync', 'fork', 'spawn', 'spawnSync']) {
+for (const key of ['exec', 'execFile', 'execSync', 'fork', 'spawn']) {
   cp[key] = () => { throw Error('unexpected child process') }
 }
+// The umask of a build, and the steps of a removal, written down as they happen.
+if (plan.umask !== undefined) process.umask(plan.umask)
+if (plan.watch) {
+  const note = step => fs.appendFileSync(plan.watch.log, JSON.stringify(step) + '\\n')
+  const remove = fs.rmSync
+  fs.rmSync = (path, options) => {
+    note(['remove', String(path)])
+    return remove(path, options)
+  }
+  const rename = fs.renameSync
+  let changed = false
+  // Once: someone else changes the project.
+  const change = () => {
+    changed = true
+    const { ignore, link, target, keep } = plan.watch.change
+    if (ignore) fs.writeFileSync(ignore, '# none\\n')
+    if (link) {
+      rename(link, keep)
+      // A link to the target, or a file where there is none.
+      if (target) fs.symlinkSync(target, link, windows ? 'junction' : 'dir')
+      else fs.writeFileSync(link, 'file')
+    }
+  }
+  fs.renameSync = (from, to) => {
+    note(['rename', String(from), String(to)])
+    // Right before the given folder is moved, or right after the record says that a removal began.
+    if (!changed && plan.watch.change && String(from) === plan.watch.change.before) change()
+    rename(from, to)
+    if (!changed && plan.watch.change && String(to) === plan.watch.change.after) change()
+  }
+}
+// The record of environments is kept in the account's home folder; the sandbox stands in for it here.
+const os = require('node:os')
+const userInfo = os.userInfo
+os.userInfo = (...args) => ({ ...userInfo(...args), homedir: process.env.SIMULATED_HOME || process.env.HOME })
 require('node:module').syncBuiltinESMExports()
 `)
 const probed = { version: [3, 12], python, ensurepip: true, bits64: true, freeThreaded: false }
@@ -295,6 +346,10 @@ for (const call of built.calls) {
 // The extra downloads and the compiled files are gone, and the record holds what was built.
 assert.deepEqual(readdirSync(join(capture, 'ms-playwright')), [folder])
 assert.ok(!existsSync(join(sitePackages, 'pip/__pycache__')))
+// Capture uses the API only: the command line of the driver does not stay.
+for (const path of [join(sitePackages, 'playwright/__main__.py'), join(venv, win ? 'Scripts/playwright.exe' : 'bin/playwright')]) {
+  assert.ok(!existsSync(path), path)
+}
 assert.deepEqual(readdirSync(capture).sort(), ['.venv', 'ms-playwright', 'owner.json'])
 const { id } = owned()
 assert.match(id, /^[0-9a-f]{32}$/)
@@ -317,7 +372,7 @@ for (const more of [[], ['--python', python], ['--allow-download', plain]]) {
 const other = join(home, 'second', basename(python))
 write(other, 'stand-in')
 run(setup('--python', other), { status: 1, stderr: /another Python/ })
-assert.deepEqual(checked(true), { ok: true, python: inside, browsers: join(capture, 'ms-playwright'), chromium: '161.0.8219.4' })
+assert.deepEqual(checked(true), { ok: true, python: inside, browsers: join(capture, 'ms-playwright'), chromium: '161.0.8219.4', browserSha256: tree })
 write(join(capture, 'ms-playwright', folder, 'DEPENDENCIES_VALIDATED'), '')
 run(setup(), { stdout: /^Preserved/ })
 
@@ -365,6 +420,19 @@ else {
   unowned(/virtual environment changed/)
   rmSync(inside)
   symlinkSync('python3', inside)
+}
+// A second name for a file the record covers, or rights for others, make the environment unusable.
+for (const path of [binary, join(sitePackages, 'playwright/__init__.py'), join(venv, 'pyvenv.cfg')]) {
+  const second = join(home, 'second name')
+  linkSync(path, second)
+  unowned(/of one name/)
+  unlinkSync(second)
+}
+if (!win) for (const path of [binary, dirname(binary), capture]) {
+  const { mode } = statSync(path)
+  chmodSync(path, (mode & 0o777) | 0o020)
+  unowned(/Others can change it/)
+  chmodSync(path, mode)
 }
 altered(join(venv, 'pyvenv.cfg'), 'home = ' + site + '\nexecutable = ' + python + '\n', /virtual environment changed/)
 altered(join(venv, 'pyvenv.cfg'), 'home = ' + dirname(python) + '\n', /virtual environment changed/)
@@ -471,24 +539,306 @@ if (win) {
   run(teardown('--apply'), { status: 1, stderr: /Removal stopped/ })
   chmodSync(venv, 0o700)
 }
+// What a stopped removal moved aside is moved back.
+assert.ok(!existsSync(state) || !readdirSync(state).some(name => name.startsWith('capture.removing-')))
 run(teardown('--apply'), { stdout: /^Removed / })
 assert.deepEqual(environments(), {})
+// Folders that a removal moved aside and did not delete.
+const aside = () => readdirSync(state).filter(name => name.startsWith('capture.removing-'))
+assert.deepEqual(aside(), [])
+
+// Changes check-workspace.mjs of a copy of the plugin, or another script beside it, for positive controls.
+const without = (name, edits, file = 'check-workspace.mjs') => copy(name, at => {
+  let text = readFileSync(join(at, file), 'utf8')
+  for (const [from, to] of edits) {
+    assert.ok(text.includes(from), name + ' lacks ' + from)
+    text = text.replace(from, () => to)
+  }
+  writeFileSync(join(at, file), text)
+})
+// On Windows the headless shell writes debug.log beside itself when it logs an error, which no launch option stops.
+// The check leaves out that one file, and only while it is a plain file of one name of at most 16 MiB. A debug.log
+// anywhere else, and any on Linux, counts.
+const browser = join(capture, 'ms-playwright', folder)
+const browserLog = join(browser, 'chrome-headless-shell-win64/debug.log')
+const secondName = join(home, 'second name of the log')
+const limit = 16 * 1024 * 1024
+const logged = 'ERROR: fixture\n'
+const logRule = 'return info.isFile() && info.nlink === 1 && info.size <= maxErrorLog'
+build()
+write(browserLog, logged)
+if (win) {
+  assert.equal(checked(true).browserSha256, tree)
+  run(setup(), { stdout: /^Preserved/ })
+  write(browserLog, Buffer.alloc(limit))
+  checked(true)
+} else unowned(/browser does not match/)
+write(browserLog, Buffer.alloc(limit + 1))
+unowned(/browser does not match/)
+write(browserLog, logged)
+linkSync(browserLog, secondName)
+unowned(/of one name/)
+unlinkSync(secondName)
+rmSync(browserLog)
+for (const at of ['debug.log', 'chrome-headless-shell-linux64/debug.log', 'chrome-headless-shell-win64/locales/debug.log', '../debug.log']) {
+  altered(join(browser, at), logged, /browser does not match/)
+}
+// A copy without one of these conditions lets the log of that case through.
+if (win) {
+  write(browserLog, Buffer.alloc(limit + 1))
+  checked(true, { tool: without('log of any size', [[logRule, 'return info.isFile() && info.nlink === 1']]) })
+  write(browserLog, logged)
+  linkSync(browserLog, secondName)
+  checked(true, { tool: without('log of two names', [[logRule, 'return info.isFile() && info.size <= maxErrorLog']]) })
+  unlinkSync(secondName)
+  rmSync(browserLog)
+  write(join(browser, 'debug.log'), logged)
+  checked(true, { tool: without('any debug.log', [['name === errorLog', "name.endsWith('debug.log')"]]) })
+  rmSync(join(browser, 'debug.log'))
+} else {
+  write(browserLog, logged)
+  checked(true, { tool: without('log left out on Linux', [['windows && name === errorLog', 'name === errorLog']]) })
+  rmSync(browserLog)
+}
+if (links) {
+  // A link in place of the log: the walk for links stops it first. Without that walk the rule of the log still
+  // refuses it, and a copy that takes a log that is no plain file lets it through.
+  const target = join(home, 'log target')
+  mkdirSync(target)
+  symlinkSync(target, browserLog, win ? 'junction' : 'dir')
+  unowned(/It has links/)
+  if (win) {
+    const walkless = ['if (!venvLink(paths, path, from)) found.push(path)', '']
+    assert.match(checked(false, { tool: without('links not walked', [walkless]) }).reason, /of one name/)
+    checked(true, { tool: without('log that is a link', [walkless, [logRule, 'return info.nlink === 1 && info.size <= maxErrorLog']]) })
+  }
+  unlinkSync(browserLog)
+}
+run(teardown('--apply'), { stdout: /^Removed / })
+assert.deepEqual(environments(), {})
+// Nothing is removed under the environment's own name: the folder is first moved to a name nobody knows.
+function removal(tool) {
+  const log = join(home, 'removal-' + ++runs + '.jsonl')
+  build({ tool })
+  run(teardown('--apply'), { tool, tools: { watch: { log } }, stdout: /^Removed / })
+  const steps = readFileSync(log, 'utf8').trim().split('\n').map(line => JSON.parse(line))
+  return {
+    moved: steps.some(([step, from, to]) => step === 'rename' && from === capture && to.startsWith(capture + '.removing-')),
+    named: steps.filter(([step, path]) => step === 'remove' && (path === capture || path.startsWith(capture + sep)))
+  }
+}
+const removed = removal(script)
+assert.ok(removed.moved)
+assert.deepEqual(removed.named, [])
+assert.deepEqual(aside(), [])
+const inPlace = removal(without('removal in place', [["const aside = paths.capture + '.removing-' + randomBytes(8).toString('hex')",
+  'const aside = paths.capture'], ['renameSync(paths.capture, aside)\n', '\n']]))
+assert.ok(!inPlace.moved)
+assert.notDeepEqual(inPlace.named, [])
+
+// Right before the removal the project is checked again, so what changed meanwhile stops it.
+const meanwhile = change => ({ watch: { log: join(home, 'changes-' + ++runs + '.jsonl'), change: { after: recordFile, ...change } } })
+const ignored = { ignore: join(site, '.gitignore') }
+build()
+run(teardown('--apply'), { tools: meanwhile(ignored), status: 1, stderr: /not ignored by Git/ })
+assert.ok(existsSync(marker))
+writeFileSync(join(site, '.gitignore'), '/.agent/.local/\n')
+run(teardown('--apply'), { stdout: /^Removed / })
+const unchecked = without('removal unchecked', [['  verifyProject(paths)\n  const aside', '  const aside']])
+build({ tool: unchecked })
+run(teardown('--apply'), { tool: unchecked, tools: meanwhile(ignored), stdout: /^Removed / })
+assert.ok(!existsSync(capture))
+writeFileSync(join(site, '.gitignore'), '/.agent/.local/\n')
+if (links) {
+  // The folder is swapped for a link meanwhile. Without the check, what the link names would be deleted.
+  const decoy = join(home, '身代わり')
+  const keep = join(home, 'kept capture')
+  const files = ['.venv/keep', 'ms-playwright/keep'].map(file => join(decoy, file))
+  for (const file of files) write(file, 'keep')
+  const swapped = { link: capture, target: decoy, keep }
+  build()
+  run(teardown('--apply'), { tools: meanwhile(swapped), status: 1, stderr: /in the way/ })
+  assert.deepEqual(files.map(existsSync), [true, true])
+  unlinkSync(capture)
+  renameSync(keep, capture)
+  run(teardown('--apply'), { stdout: /^Removed / })
+  // Without the check before the move, what was moved is still looked at before anything in it.
+  const moveCheck = 'if (!lstatSync(aside).isDirectory() || !samePath(real(aside), aside)) {'
+  const replaced = { status: 1, stderr: /took the place of capture/ }
+  build({ tool: unchecked })
+  run(teardown('--apply'), { tool: unchecked, tools: meanwhile(swapped), ...replaced })
+  assert.deepEqual(files.map(existsSync), [true, true])
+  unlinkSync(capture)
+  renameSync(keep, capture)
+  run(teardown('--apply'), { stdout: /^Removed / })
+  const blind = without('removal blind', [['  verifyProject(paths)\n  const aside', '  const aside'], [moveCheck, 'if (false) {']])
+  build({ tool: blind })
+  run(teardown('--apply'), { tool: blind, tools: meanwhile(swapped), stdout: /^Removed / })
+  assert.deepEqual(files.map(existsSync), [false, false])
+  rmSync(keep, { recursive: true, force: true })
+  // Swapped right before the move instead, after the check.
+  for (const file of files) write(file, 'keep')
+  const placed = change => meanwhile({ after: undefined, before: capture, ...change })
+  const link = { link: capture, target: decoy, keep }
+  build()
+  run(teardown('--apply'), { tools: placed(link), ...replaced })
+  assert.deepEqual(files.map(existsSync), [true, true])
+  assert.deepEqual(aside(), [])
+  unlinkSync(capture)
+  renameSync(keep, capture)
+  run(teardown('--apply'), { stdout: /^Removed / })
+  const unseen = without('moved not checked', [[moveCheck, 'if (false) {']])
+  build({ tool: unseen })
+  run(teardown('--apply'), { tool: unseen, tools: placed(link), stdout: /^Removed / })
+  assert.deepEqual(files.map(existsSync), [false, false])
+  rmSync(keep, { recursive: true, force: true })
+  // A folder above capture/ swapped: what was moved is a real folder, but not where it was.
+  const away = join(home, '身代わりの状態')
+  const keptState = join(home, 'kept state')
+  const awayFile = join(away, 'capture/.venv/keep')
+  write(awayFile, 'keep')
+  const parent = { link: state, target: away, keep: keptState }
+  build()
+  run(teardown('--apply'), { tools: placed(parent), ...replaced })
+  assert.ok(existsSync(awayFile))
+  assert.deepEqual(readdirSync(away), ['capture'])
+  unlinkSync(state)
+  renameSync(keptState, state)
+  run(teardown('--apply'), { stdout: /^Removed / })
+  const typeOnly = without('moved path not checked', [[moveCheck, 'if (!lstatSync(aside).isDirectory()) {']])
+  build({ tool: typeOnly })
+  run(teardown('--apply'), { tool: typeOnly, tools: placed(parent), stdout: /^Removed / })
+  assert.ok(!existsSync(awayFile))
+  unlinkSync(state)
+  renameSync(keptState, state)
+  rmSync(capture, { recursive: true, force: true })
+  // A file in place of capture/ is moved back as it is.
+  build()
+  run(teardown('--apply'), { tools: placed({ link: capture, keep }), ...replaced })
+  assert.equal(readFileSync(capture, 'utf8'), 'file')
+  rmSync(capture)
+  renameSync(keep, capture)
+  run(teardown('--apply'), { stdout: /^Removed / })
+  const pathOnly = without('moved type not checked', [[moveCheck, 'if (!samePath(real(aside), aside)) {']])
+  build({ tool: pathOnly })
+  run(teardown('--apply'), { tool: pathOnly, tools: placed({ link: capture, keep }), status: 1, stderr: /Removal stopped \(ENOTDIR\)/ })
+  rmSync(capture)
+  renameSync(keep, capture)
+  run(teardown('--apply'), { tool: pathOnly, stdout: /^Removed / })
+
+  // git does not run while a folder on the way is a link, and the folders are looked at again after it.
+  const gitRan = join(home, 'git ran')
+  const onGit = { onGit: { log: gitRan } }
+  const firstLook = ['  realFolders()\n  // The repository information', '  // The repository information']
+  const lastLook = ['  realFolders()\n}', '}']
+  const linkedState = join(home, '状態がリンクの案件')
+  project(linkedState)
+  const elsewhereState = join(home, '案件の外の状態')
+  mkdirSync(elsewhereState)
+  symlinkSync(elsewhereState, join(linkedState, '.agent'), win ? 'junction' : 'dir')
+  const linkedVerify = ['verify', '--project-root', linkedState]
+  assert.match(JSON.parse(run(linkedVerify, { status: 1, tools: onGit }).stdout).reason, /in the way/)
+  assert.ok(!existsSync(gitRan))
+  run(linkedVerify, { status: 1, tool: without('git before the look', [firstLook]), tools: onGit })
+  assert.ok(existsSync(gitRan))
+  unlinkSync(join(linkedState, '.agent'))
+  const plugins = join(site, '.agent/.local/plugins')
+  const heldPlugins = join(home, 'held plugins')
+  const swappedWhileGit = { onGit: { log: gitRan, link: plugins, keep: heldPlugins } }
+  build()
+  assert.match(checked(false, { tools: swappedWhileGit }).reason, /in the way/)
+  unlinkSync(plugins)
+  renameSync(heldPlugins, plugins)
+  checked(true)
+  // Without the second look the swapped folder is taken for the environment's own.
+  const once = without('not looked at again', [lastLook])
+  assert.doesNotMatch(checked(false, { tool: once, tools: swappedWhileGit }).reason, /in the way/)
+  unlinkSync(plugins)
+  renameSync(heldPlugins, plugins)
+  run(teardown('--apply'), { stdout: /^Removed / })
+}
+assert.deepEqual(environments(), {})
+if (!win) {
+  // Whatever the umask, others cannot change what the check trusts.
+  build({ tools: { umask: 0 } })
+  checked(true)
+  run(teardown('--apply'), { stdout: /^Removed / })
+  const open = without('open permissions', [['if (!windows) restrictPermissions(paths.capture)', '']])
+  build({ tool: open, tools: { umask: 0 } })
+  assert.match(checked(false, { tool: open }).reason, /Others can change it/)
+  rmSync(capture, { recursive: true, force: true })
+}
 
 // The project is a local Git repository root that ignores .agent/.local/ and does not hold the user's record.
 writeFileSync(join(site, '.gitignore'), '/.agent/.local/\n!/.agent/.local/\n')
-for (const args of [setup(), teardown()]) run(args, { status: 1, stderr: /ignored and untracked/ })
-assert.match(checked(false).reason, /ignored and untracked/)
+for (const args of [setup(), teardown()]) run(args, { status: 1, stderr: /not ignored by Git/ })
+assert.match(checked(false).reason, /not ignored by Git/)
 writeFileSync(join(site, '.gitignore'), '/.agent/.local/\n')
 git(site, 'add', '-f', '--', '.agent/.local/plugins/design-bridge/pending.tsv')
-run(setup(), { status: 1, stderr: /ignored and untracked/ })
+run(setup(), { status: 1, stderr: /Tracked local data/ })
 git(site, 'rm', '--cached', '-q', '--', '.agent/.local/plugins/design-bridge/pending.tsv')
 for (const dir of [join(site, 'tools'), join(home, 'no project')]) {
   run(['setup', '--project-root', dir], { status: 1, stderr: /root of a Git repository/ })
 }
 run(setup(), { base: { ...options, env: { ...env, PATH: join(home, 'no programs') } }, status: 1, stderr: /git was not found/ })
-run(setup(), { tools: { gitError: 'fatal: detected dubious ownership in repository' }, status: 1, stderr: /safe\.directory/ })
+// An error line counts even with exit 0; a warning does not. A git that gives no answer within 30 seconds stops, and
+// a listing past the buffer counts as tracked.
+for (const [result, stderr] of [[{ status: 128, stderr: 'fatal: index file corrupt' }, /Git reported an error.*index file corrupt/],
+  [{ status: 0, stderr: 'error: Could not read 0123' }, /Git reported an error.*Could not read/],
+  [{ error: { code: 'ETIMEDOUT' } }, /git did not answer within 30 seconds/],
+  [{ error: { code: 'ENOBUFS' } }, /Tracked local data/]]) {
+  run(setup(), { tools: { git: result }, status: 1, stderr })
+}
+const unbounded = without('long listing not counted', [["listed.error?.code !== 'ENOBUFS' && ", '']], '../git-boundary.mjs')
+run(setup(), { tool: unbounded, tools: { git: { error: { code: 'ENOBUFS' } } }, status: 1, stderr: /Git reported an error.*ENOBUFS/ })
+run(setup(), { tools: { git: { status: 0, stderr: 'warning: unrelated' } }, stdout: /^Preview only/ })
 for (const user of [site, join(site, 'user')]) {
   run(setup(), { base: { ...options, env: { ...env, HOME: user, USERPROFILE: user } }, status: 1, stderr: /record folder of this user/ })
+}
+// The record is found through the account, so HOME or USERPROFILE naming another folder stops everything.
+for (const name of ['HOME', 'USERPROFILE']) for (const args of [setup(), teardown(), verify]) {
+  const r = run(args, { status: 1, extra: { SIMULATED_HOME: home, [name]: join(home, 'account') } })
+  assert.match(r.stdout + r.stderr, new RegExp(name + ' differs from the home folder of this account'))
+  assert.deepEqual(r.calls, [])
+}
+// The repository information is checked before git runs: a network path in a .git file is refused, a .git file
+// naming a local Git directory is not, and git reads none of the project's settings.
+const dotGit = join(site, '.git')
+renameSync(dotGit, join(home, 'moved git'))
+for (const target of ['//server/share/x', '\\\\server\\share\\x']) {
+  writeFileSync(dotGit, 'gitdir: ' + target + '\n')
+  for (const args of [setup(), teardown()]) run(args, { status: 1, stderr: /names a network path/ })
+  assert.match(checked(false).reason, /names a network path/)
+}
+writeFileSync(dotGit, 'gitdir: ' + join(home, 'moved git') + '\n')
+assert.match(checked(false).reason, /no capture environment/)
+rmSync(dotGit)
+renameSync(join(home, 'moved git'), dotGit)
+const gitConfig = readFileSync(join(dotGit, 'config'), 'utf8')
+for (const setting of ['[core] [include] path=//./design-bridge-none/extra', '[include]\n\tpath = ../extra',
+  '[core]\n\texcludesfile = //./design-bridge-none/ignore', '[core]\n\tworktree = //./design-bridge-none/tree', '[core']) {
+  writeFileSync(join(dotGit, 'config'), gitConfig + setting + '\n')
+  assert.match(checked(false).reason, /no capture environment/, setting)
+}
+// A rule that only the project's settings name does not count.
+writeFileSync(join(site, '.gitignore'), '# none\n')
+writeFileSync(join(home, 'ignore list'), '/.agent/.local/\n')
+writeFileSync(join(dotGit, 'config'), gitConfig + '[core]\n\texcludesfile = ' + join(home, 'ignore list').replaceAll('\\', '/') + '\n')
+assert.match(checked(false).reason, /not ignored by Git/)
+writeFileSync(join(dotGit, 'config'), gitConfig)
+writeFileSync(join(site, '.gitignore'), '/.agent/.local/\n')
+// A worktree and a project with a separate Git directory are projects too.
+const origin = join(home, 'origin')
+project(origin)
+git(origin, '-c', 'user.name=test', '-c', 'user.email=test@example.invalid', 'commit', '-q', '--allow-empty', '-m', 'fixture')
+const worktree = join(home, '作業ツリー')
+git(origin, 'worktree', 'add', '-q', worktree)
+const apart = join(home, 'apart')
+git(home, 'init', '-q', '--separate-git-dir', join(home, 'apart.git'), apart)
+for (const dir of [worktree, apart]) {
+  writeFileSync(join(dir, '.gitignore'), '/.agent/.local/\n')
+  run(['setup', '--project-root', dir], { stdout: /^Preview only/ })
+  assert.match(JSON.parse(run(['verify', '--project-root', dir], { status: 1 }).stdout).reason, /no capture environment/)
 }
 mkdirSync(join(records, 'capture-environments.lock'))
 run(setup(...approved()), { status: 1, stderr: /Another setup is writing the record/ })
@@ -538,6 +888,20 @@ if (links) {
     unlinkSync(link)
     rmSync(join(linked, '.agent'), { recursive: true, force: true })
   }
+  // The first link from the top is reported, and nothing below it is looked at.
+  const deep = join(home, '深い案件')
+  project(deep)
+  const elsewhere = join(home, '外の状態')
+  mkdirSync(join(elsewhere, '.local/plugins/design-bridge/capture/ms-playwright'), { recursive: true })
+  symlinkSync(elsewhere, join(deep, '.agent'), kind)
+  assert.match(JSON.parse(run(['verify', '--project-root', deep], { status: 1 }).stdout).reason, /in the way: ".*\.agent"$/)
+  unlinkSync(join(deep, '.agent'))
+  const away = join(home, 'git away')
+  renameSync(join(site, '.git'), away)
+  symlinkSync(away, join(site, '.git'), kind)
+  run(setup(), { status: 1, stderr: /not a link or junction/ })
+  unlinkSync(join(site, '.git'))
+  renameSync(away, join(site, '.git'))
   const alias = join(home, 'project alias')
   symlinkSync(site, alias, kind)
   run(['setup', '--project-root', alias], { status: 1, stderr: /in the way/ })
@@ -553,5 +917,6 @@ if (links) {
   assert.deepEqual(readdirSync(outside), ['keep'])
   run(teardown('--apply'), { stdout: /^Removed / })
 }
+assert.deepEqual(readdirSync(temp).filter(name => name.startsWith('design-bridge-git-')), [])
 console.log('PASS capture setup: plan approval, interpreter, child environment, record ownership, content checks,',
   'verify and removal' + (links ? ', links' : ''))

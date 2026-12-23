@@ -58,13 +58,14 @@ Claude Code では `/design-bridge:bridge-mock`、Codex では `$design-bridge:b
 - 既存のモック HTML を確認なしに上書きしません
 - 設計書にない機能・項目は作りません（仮置きする場合は必ず報告します）
 - 外部 CDN への依存を持ち込みません（オフラインで開けること）
-- 画面の撮影は行いません
+- 画面の撮影は行いません。画像で確かめるときは `mock-capture` を使います
 
 ## 関連スキル
 
 | スキル | 関係 |
 |---|---|
 | `bridge-init` | 設計書とモックの置き場を準備する |
+| `mock-capture` | モックを PNG にして画面イメージを書く |
 | `bridge-push` | 設計書とモックの版を保存する |
 | `bridge-status` | 保存版との差分を確認する |
 | `bridge-pull` | 受け取った版を検証する |

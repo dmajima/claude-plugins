@@ -80,8 +80,8 @@ export async function loadPackages(label, packages, host, candidate) {
         }
       }
       if (name === 'design-bridge') {
-        // Six skills and no commands. The hook count is checked above.
-        assert.match(details, /Skills \(6\)/)
+        // Seven skills and no commands. The hook count is checked above.
+        assert.match(details, /Skills \(7\)/)
         assert.doesNotMatch(details, /design-(?:init|mock|pull|push|status)\b/)
       }
     }

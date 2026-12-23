@@ -4,7 +4,7 @@
 
 ailead の case-02 と case-10 は HTTP 400 の `BAD_REQUEST` と従来の HTTP 200 のエラーで再抽出を検査する。case-12〜14 は JSON でない HTTP 400、拒否済みハッシュの再抽出、JS 取得の HTTP 500 で、不要な再送・成果物・診断への機密情報の混入がないことを確認する。複数の応答を試す場合も評価例ごとに1件として数える。
 
-[追加の分岐例](branches.json)103件は入力と期待結果を個別に管理する。`node tests/parity/dispatch.mjs claude --branches` と `node tests/parity/dispatch.mjs codex --branches` で両ホストに入力が届いたかを確認する。業務判断と成果物の合格数には加えない。
+[追加の分岐例](branches.json)142件は入力と期待結果を個別に管理する。`node tests/parity/dispatch.mjs claude --branches` と `node tests/parity/dispatch.mjs codex --branches` で両ホストに入力が届いたかを確認する。業務判断と成果物の合格数には加えない。
 
 文書分野のうち通常実行で `pending` となる33例は、[実モデルの追加試験](live/README.md)で別集計できる。課金を伴い得る実モデル呼び出しは通常実行から独立している。残る10本506件は[両ホストの実モデル試験](paired/README.md)で、共通の架空データに対する判断・模擬成果物と双方向の進捗を検証する。通常試験の pending 件数と別試験での測定件数は区別する。
 
@@ -19,6 +19,8 @@ ailead の case-02 と case-10 は HTTP 400 の `BAD_REQUEST` と従来の HTTP 
 | ローカル | [文書の実モデル試験](live/README.md)、[その他の実モデル試験](paired/README.md) と、実装担当から独立した [第三者レビュー](../../plugins/extension-toolkit/skills/extension-review/SKILL.md) を行う |
 
 実モデルへの送信は、検証用の作業 ID と架空入力を確認してからローカルで明示的に実行する。GitHub Actions と `CI=true` または `CI=1` の環境では送信モードを拒否する。実モデルの料金・利用枠は GitHub Actions の無料利用とは別に扱う。実認証情報、実案件のデータ、査読記録をワークフローに渡さない。自動マージと自動公開は行わない。
+
+design-bridge の撮影（`mock-capture`）のうち、ブラウザを起動する回帰試験 [capture_network.py](../extra/capture_network.py) は GitHub Actions に入れない。撮影の `requirements.txt`・`browsers.json`・`capture.py`・`launch.mjs`・`run_via_job.sh` と、この回帰試験そのもののどれかを変えたときと公開前に、Windows と Linux で実行し、結果を `tests/extra/capture-regression.json` に記録する。CI は [capture-record.mjs](../extra/capture-record.mjs) でこの記録を照合する。実行方法はスクリプトの冒頭の説明を参照する。
 
 ## 前提
 

