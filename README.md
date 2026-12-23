@@ -17,7 +17,7 @@
 | プラグイン | 説明 | バージョン | Codex CLI での導入 | Claude Code での導入 | 備考 |
 |---|---|---|---|---|---|
 | `coding` | プロジェクト規約の検出と8言語の設計・実装 | 2.0.16 | `codex plugin add coding@dmajima-codex-plugins` | `/plugin install coding@dmajima-claude-plugins` | [規約の優先順](plugins/coding/README.md) |
-| `connector` | 7サービスの情報取得・承認付き操作と表示確認 | 3.2.15 | `codex plugin add connector@dmajima-codex-plugins` | `/plugin install connector@dmajima-claude-plugins` | [連携先と権限](plugins/connector/README.md) |
+| `connector` | 7サービスの情報取得・承認付き操作と表示確認 | 3.2.16 | `codex plugin add connector@dmajima-codex-plugins` | `/plugin install connector@dmajima-claude-plugins` | [連携先と権限](plugins/connector/README.md) |
 | `convert-doc` | MarkdownとPowerPointの相互変換、HTML・PDF出力、デザイン追加 | 5.3.2 | `codex plugin add convert-doc@dmajima-codex-plugins` | `/plugin install convert-doc@dmajima-claude-plugins` | [必要なソフト](plugins/convert-doc/README.md) |
 | `credentials-manager` | 認証情報の保管・更新・有無の確認と入力時の注意喚起 | 3.1.14 | `codex plugin add credentials-manager@dmajima-codex-plugins` | `/plugin install credentials-manager@dmajima-claude-plugins` | [本人による操作](plugins/credentials-manager/README.md) |
 | `deep-code-review` | コードとPRの観点別レビュー、指摘の確認と報告 | 2.3.1 | `codex plugin add deep-code-review@dmajima-codex-plugins` | `/plugin install deep-code-review@dmajima-claude-plugins` | [レビューの選び方](plugins/deep-code-review/README.md) |
