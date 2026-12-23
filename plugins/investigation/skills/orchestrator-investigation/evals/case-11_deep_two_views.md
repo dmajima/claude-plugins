@@ -29,9 +29,9 @@
 
 ## 分岐の根拠
 
-実害のある障害で、利用者も徹底を求めている。
+利用者が「徹底的に」と求めている。
 
 ## 関連ケース
 
 - [ログのある原因の調査](case-05_cause_with_observation.md)
-- [反証で反例が返る](case-12_counterexample_found.md)
+- [障害でも標準から始める](case-21_incident_standard_first.md)

@@ -1,6 +1,6 @@
 ---
 name: orchestrator-investigation
-description: コード・仕様・不具合・影響範囲・変更履歴・技術選定を調べ、原本と照合した引用と確度を付けて答える（報告書は `.agent/.local/work/`）。「〜の仕様を調べて」「エラーの原因は？」「影響範囲を洗い出して」「AとBを比較して」等で起動する。Use when asked to investigate, explain, diagnose, list usages or compare. SKIP when resuming or verifying past work (recheck-findings), fixing code or reviewing diffs.
+description: 仕様・原因・影響範囲・技術を調べ、照合済みの引用と確度で答える（報告書は `.agent/.local/work/`）。「原因を調べて」「〜の仕様は？」「変更箇所を全部挙げて」「もう使われていない？」「AとBを比較して」等で、調べ始める前に起動する。Use when asked to investigate, explain, diagnose, find every usage or compare, before exploring yourself. SKIP when verifying past work (recheck-findings) or fixing code.
 ---
 
 # 調査の受付と進行
@@ -27,7 +27,7 @@ description: コード・仕様・不具合・影響範囲・変更履歴・技�
 
 - 「送料無料になる条件を調べて」「この設定は何に効く？」「どう実装されている？」
 - 「エラーの原因を特定して」「なぜ動かない？」「いつから起きている？」
-- 「この列を消すと何が壊れるか洗い出して」「どこで使っている？」
+- 「この列を消すと何が壊れる？」「変更が必要な箇所を全部挙げて」「このクラスはもう使われていない？」
 - 「このタグはどのページに出ている？」
 - 「A と B のどちらがよいか調べて」「公式資料で制約を確認して」
 - 「このログを分析して」「この課題を調査して」（チケットの URL や番号）
@@ -73,9 +73,11 @@ description: コード・仕様・不具合・影響範囲・変更履歴・技�
 |---|---|
 | 即答 | 読めば分かる問い。下の 2 行に当てはまらないもの |
 | 標準 | 原因を特定する / 「全部」「どこで使っている」「使われていない」に答える / 選ぶ / 結果を人に渡す、後日使う |
-| 徹底 | 利用者が求めた / 実害が出ている障害、セキュリティの問題 |
+| 徹底 | 利用者が「徹底的に」と求めた、または `depth=deep` を指定した |
 
 深さと理由を 1 行で伝えてから始める。例:「標準で調べます（原因の特定のため）。見立てが立ったら一度お伝えします。」
+
+実害の大きい障害やセキュリティの問題でも、まず標準で早く答える。そのうえで、徹底で裏付けるかを聞く。徹底は標準の 2 倍ほどの時間と費用がかかる。
 
 ### 3. 即答する
 
@@ -91,7 +93,14 @@ description: コード・仕様・不具合・影響範囲・変更履歴・技�
 
 ### 4. 標準・徹底で調べる
 
-[標準・徹底の進め方](../../references/workflow.md) に従う。台帳を作り、確認項目を先に決め、集め、反証を受け、報告する。
+始めるときに、次の 4 つを 1 回でまとめて開く。ほかの資料は、必要になってから開く。
+
+- [標準・徹底の進め方](../../references/workflow.md)
+- [台帳の書き方](../../references/ledger.md)
+- 問いの型の手順（`../../references/types/` の explain、cause、impact、compare のうち当たるもの）
+- 近い記入例（`../../references/templates/` の evidence、cause、impact のどれか。compare の例は型の手順にある）
+
+台帳を作り、確認項目を先に決め、集め、反証を受け、報告する。
 
 ### 5. 検証
 

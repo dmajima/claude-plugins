@@ -101,6 +101,23 @@ describe('ledger', { concurrency: 8 }, () => {
     assert.equal(t.read('investigation.json'), before)
   })
 
+  test('accepts slips that cannot be misread', async () => {
+    const root = project()
+    const t = await open(root)
+    assert.match(t.out, /copy the shape of .*\/templates\/\{evidence,cause,impact\}\.json/)
+    put(t.dir, 'inputs/a.log', 'fee was 550\n')
+    const log = { kind: 'log', lines: 1, expect: 'fee was', origin: 'operator', fact: 'f' }
+    const out = await t.add({ title: ['Shipping'], request: 'r', questions: { ...q, answer: ['C1'] }, claims: { id: 'C1', text: 't', supports: 'E1' }, gaps: [{ text: 'a', needs: 'n' }, { text: 'b', needs: 'n' }],
+      evidence: [{ ...fee, path: join(root, 'src/Shipping.cs'), lines: [4, 6] }, { ...log, id: 'E2', path: `.agent/.local/work/${t.task}/inputs/a.log` }, { ...log, id: 'E3', path: join(t.dir, 'inputs/a.log') }] })
+    assert.match(out, /^E1 src\/Shipping\.cs:4-6 [\s\S]*^E2 inputs\/a\.log:1 [\s\S]*^E3 inputs\/a\.log:1 [\s\S]*answered likely/m)
+    assert.deepEqual([t.ledger().claims[0].q, t.ledger().gaps.map(g => g.id)], ['Q1', ['G1', 'G2']])
+    put(t.dir, 'workspace/abs.json', '{ "next": [{ "text": "x" }] }')
+    await t.do('add', '--notes', join(t.dir, 'workspace/abs.json'))
+    await t.add({ questions: [{ id: 'Q2', type: 'explain', text: 'other' }] })
+    await t.reject(/claims\[0\]\.q: is required/, { claims: [{ id: 'C2', text: 't', supports: ['E1'] }] })
+    await t.reject(/path must be relative/, { evidence: [{ ...fee, id: 'E9', path: join(repo, 'README.md') }] })
+  })
+
   test('reads Windows line ends, Shift_JIS, old versions and uncommitted text', async () => {
     const text = 'a\r\nvar 送料 = 0;\r\nb\r\n'
     const bytes = Buffer.from([...text].flatMap(c => ({ 送: [0x91, 0x97], 料: [0x97, 0xbf] })[c] ?? [c.charCodeAt(0)]))

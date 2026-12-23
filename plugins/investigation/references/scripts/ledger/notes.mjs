@@ -12,7 +12,7 @@ const id = letters => v => typeof v === 'string' && new RegExp(`^[${letters}][1-
 const one = (...names) => v => names.includes(v) ? null : 'must be one of: ' + names.join(', ')
 const flag = v => typeof v === 'boolean' ? null : 'must be true or false'
 const day = v => /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(v) ? null : 'must be a date such as 2026-01-31'
-const range = v => typeof v === 'string' || Number.isInteger(v) ? null : 'must look like "120-145"'
+const range = v => typeof v === 'string' || Number.isInteger(v) || (Array.isArray(v) && v.length === 2 && v.every(Number.isInteger)) ? null : 'must look like "120-145"'
 const host = v => typeof v === 'string' && /^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(?:\/[\w./-]*)?$/i.test(v) ? null : 'must be a host such as example.com or github.com/owner'
 
 const source = {
@@ -46,6 +46,14 @@ const needs = { file: ['path', 'lines', 'expect'], commit: ['commit'], run: ['pa
 const names = rule => typeof rule === 'function' ? [] : Array.isArray(rule) ? names(rule[0]) : Object.entries(rule).flatMap(([key, item]) => [key, ...names(item)])
 export const FIELDS = [...new Set(names(rules))]
 
+// Accept slips that cannot be misread: one value where a list belongs, and a list of one where a value belongs.
+function tidy(rule, value) {
+  if (typeof rule === 'function') return Array.isArray(value) && value.length === 1 ? value[0] : value
+  if (Array.isArray(rule)) return value === undefined || value === null ? value : [value].flat().map(item => tidy(rule[0], item))
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value
+  return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, Object.hasOwn(rule, key) ? tidy(rule[key], item) : item]))
+}
+
 function validate(rule, value, at, errors) {
   if (typeof rule === 'function') {
     const message = rule(value)
@@ -76,6 +84,7 @@ export function parseNotes(bytes, known) {
   // Windows shells may save the file as UTF-16 or Shift_JIS.
   try { notes = JSON.parse(decode(bytes)?.text ?? '') } catch (error) { throw new InputError('notes are not valid JSON: ' + error.message) }
   const errors = []
+  notes = tidy(rules, notes)
   validate(rules, notes, '', errors)
   findSecrets(notes, '', known, errors)
   need(!errors.length, errors.join('\n'))
@@ -93,6 +102,14 @@ function quoteLines(lines, [from, to], expect, first, limit) {
     need(false, `"${expect.slice(0, 60)}" is not in lines ${from}-${to}` + (near.length ? `. It is on line ${near.join(', ')}` : ' or anywhere nearby'))
   }
   need(expect.trim().length >= 3 || part.length === 1, 'expect must be at least 3 characters')
+}
+
+// Reading tools report absolute paths. Accept them when they point into the expected folder.
+export function inside(base, path) {
+  const [root, full] = [base, String(path ?? '')].map(text => text.replaceAll('\\', '/'))
+  const starts = process.platform === 'win32' ? full.toLowerCase().startsWith(root.toLowerCase() + '/') : full.startsWith(root + '/')
+  const task = /^(?:\.\/)?\.agent\/\.local\/work\/[^/]+\/(.+)$/.exec(full)
+  return starts ? full.slice(root.length + 1) : task && root.endsWith('/' + full.split('/work/')[1].split('/')[0]) ? task[1] : path
 }
 
 // Copy the quotation from the source. The notes only say where to look.
@@ -116,7 +133,7 @@ export function capture(spec, { repos, dir, known }) {
     const [date, subject = ''] = (decode(repo.raw('show', '-s', '--format=%cI%n%s', commit))?.text ?? '').trimEnd().split('\n')
     const record = { ...base, ...origin, commit, date, subject: mask(subject, { known }).text }
     if (!spec.path) return record
-    const path = cleanPath(spec.path)
+    const path = cleanPath(inside(repo.root, spec.path))
     const patch = repo.raw('show', '--format=', '--no-ext-diff', '--no-textconv', '--no-color', '-U2', commit, '--', path)
     need(patch?.length, `commit ${commit.slice(0, 8)} does not change ${path}`)
     const lines = toLines(mask(contentOf(path, patch).text, { path, known }).text)
@@ -128,8 +145,9 @@ export function capture(spec, { repos, dir, known }) {
   const wanted = parseRange(spec.lines)
   const [from, to] = wanted
   if (kind !== 'file') {
-    need(/^(?:inputs|evidence)\//.test(cleanPath(spec.path)), 'put the file under inputs/ or evidence/ of the task first')
-    const file = locate(dir, spec.path)
+    const wish = cleanPath(inside(dir, spec.path))
+    need(/^(?:inputs|evidence)\//.test(wish), 'put the file under inputs/ or evidence/ of the task first')
+    const file = locate(dir, wish)
     const bytes = readFile(file.full, LIMITS.taskBytes)
     const wide = bytes[0] >= 0xfe && bytes[1] >= 0xfe
     const slice = wide ? { bytes, first: 1 } : sliceLines(bytes, from, to)
@@ -145,7 +163,7 @@ export function capture(spec, { repos, dir, known }) {
 
   let path, content, commit = null, pinned = false
   if (spec.at) {
-    path = cleanPath(spec.path)
+    path = cleanPath(inside(repo.root, spec.path))
     need(repo.git, 'this root is not a Git repository')
     commit = repo.commitOf(spec.at)
     const bytes = repo.blob(commit, path)
@@ -153,7 +171,7 @@ export function capture(spec, { repos, dir, known }) {
     content = contentOf(path, bytes, spec.encoding)
     pinned = true
   } else {
-    const file = locate(repo.root, spec.path)
+    const file = locate(repo.root, inside(repo.root, spec.path))
     path = file.path
     const bytes = readFile(file.full, LIMITS.fileBytes)
     content = contentOf(path, bytes, spec.encoding)
@@ -223,6 +241,11 @@ export function applyNotes(state, notes, context) {
     else ledger.questions.push(next)
   })
 
+  // With a single question there is no doubt which one is meant.
+  if (ledger.questions.length === 1) for (const list of ['claims', 'scans', 'sort', 'gaps']) {
+    for (const item of notes[list] ?? []) if (item.q === undefined && !(ledger[list] ?? []).some(old => old.id === item.id)) item.q = ledger.questions[0].id
+  }
+
   const addEvidence = (spec, key, at) => attempt(at, () => {
     if (!spec.fact) errors.push(`${at}.fact: is required`)
     const record = { id: key, ...capture(spec, { ...context, dir: state.dir }) }
@@ -285,7 +308,7 @@ export function applyNotes(state, notes, context) {
   })
 
   notes.gaps?.forEach((item, i) => {
-    if (!item.id) return errors.push(`gaps[${i}].id: is required`)
+    item.id ??= 'G' + (Math.max(0, ...ledger.gaps.map(g => Number(g.id.slice(1)))) + 1)
     const old = find('gaps', item.id)
     const next = { ...old, ...item }
     complete('gaps', next, `gaps[${i}]`)

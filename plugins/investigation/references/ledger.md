@@ -9,10 +9,9 @@
 ```sh
 node "$LEDGER" start --root "$ROOT" --topic free-shipping
 node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
-node "$LEDGER" show --root "$ROOT" --task "$ID"
-node "$LEDGER" brief --root "$ROOT" --task "$ID" --for claim-refuter
-node "$LEDGER" report --root "$ROOT" --task "$ID"
 ```
+
+`start` が作業 ID を表示する。それ以外の操作は、同じ形で `--task "$ID"` を付ける（`list` を除く）。
 
 | 操作 | 内容 | 主な指定 |
 |---|---|---|
@@ -32,6 +31,7 @@ node "$LEDGER" report --root "$ROOT" --task "$ID"
 - 作業フォルダの `workspace/` に `notes-01.json`、`notes-02.json` のように置く
 - 1 件でも誤りがあれば何も取り込まれず、すべての誤りが場所付きで返る。直して同じファイルを渡し直す
 - 同じ ID を渡すと更新になる。書いた項目だけが変わる
+- 問いが 1 つなら `q` は省ける。パスはルートからの相対で書く（絶対パスも受け付ける）
 - 記入例は [templates/](templates/CLAUDE.md) にある。最初に近いものを開いて形をまねる
 
 ## 3. 項目
@@ -43,7 +43,7 @@ node "$LEDGER" report --root "$ROOT" --task "$ID"
 | 項目 | 内容 |
 |---|---|
 | `id` `type` `text` | `Q1`、型、問いの文 |
-| `checks` | 確認項目 `[{ "id": "K1", "text": "…", "by": ["C2"] }]`。`by` に主張か、分かっていないこと（`G1`）を入れて閉じる。消せない |
+| `checks` | 確認項目。結果しだいで答えが覆るものだけを書く。問いの確度は、答えと確認項目のうち最も低いものになる。`[{ "id": "K1", "text": "…", "by": ["C2"] }]`。`by` に主張か、分かっていないこと（`G1`）を入れて閉じる。消せない |
 | `answer` | 答えにあたる主張の ID |
 | `plain` | 業務の言葉での説明。対外回答の下書きにも使う |
 | `diagram` `terms` | mermaid の図、用語の表 `[{ "term": "…", "meaning": "…" }]` |

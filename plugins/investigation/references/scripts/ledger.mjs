@@ -1,13 +1,14 @@
 // Investigation ledger. Writes only inside .agent/.local/work/<task>/ of the given root.
 // Text and search words are read from a notes file, never from the command line.
 import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { parseArgs } from 'node:util'
 import { issueBrief } from './ledger/brief.mjs'
 import { InputError, locate, need } from './ledger/files.mjs'
 import { openRepository } from './ledger/git.mjs'
 import { evaluate } from './ledger/level.mjs'
 import { knownSecrets } from './ledger/mask.mjs'
-import { applyNotes, parseNotes } from './ledger/notes.mjs'
+import { applyNotes, inside, parseNotes } from './ledger/notes.mjs'
 import { compareScans, inspectAll } from './ledger/recheck.mjs'
 import { renderExternal, renderReport } from './ledger/report.mjs'
 import { addProgress, checkIgnored, createLedger, createTask, load, save, taskIds, writeGenerated } from './ledger/store.mjs'
@@ -63,6 +64,7 @@ const operations = {
     // Instructions inside the target may be loaded by the host as if the user had written them.
     const instructions = ['CLAUDE.md', 'AGENTS.md', '.claude', '.codex', '.mcp.json', '.agent/project.md'].filter(name => { try { return locate(repo.root, name) } catch { return false } })
     print(`task ${id}`, `folder ${dir}`, `write notes to ${dir.replaceAll('\\', '/')}/workspace/notes-01.json`,
+      `copy the shape of ${fileURLToPath(new URL('../templates/', import.meta.url)).replaceAll('\\', '/')}{evidence,cause,impact}.json`,
       repo.git ? `base ${repo.branch ?? 'detached'} ${repo.head?.slice(0, 10) ?? 'no commit yet'}` : 'base none (not a Git repository)',
       instructions.length ? `instruction files in the target: ${instructions.join(', ')}` : null)
   },
@@ -70,7 +72,7 @@ const operations = {
   add(args) {
     const task = openTask(args.root, args.task)
     need(args.notes, 'give --notes with a file under the task folder, e.g. workspace/notes-01.json')
-    const file = locate(task.state.dir, args.notes)
+    const file = locate(task.state.dir, inside(task.state.dir, args.notes))
     need(file.info.isFile() && file.info.size <= 1024 * 1024, 'notes must be a file of at most 1 MB')
     const result = applyNotes(task.state, parseNotes(readFileSync(file.full), task.known), task)
     task.refresh()

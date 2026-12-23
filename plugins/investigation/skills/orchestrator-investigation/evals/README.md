@@ -16,7 +16,7 @@
 | [case-08](case-08_absent_claim.md) | 「使われていない」の確認 | 存在しないことを言い切る問い |
 | [case-09](case-09_compare_options.md) | 技術の比較 | 選ぶことが目的の問い |
 | [case-10](case-10_mixed_questions.md) | 型が混ざった依頼 | 1 つの依頼に、原因と洗い出しが含まれる |
-| [case-11](case-11_deep_two_views.md) | 徹底の調査 | 実害のある障害で、利用者も徹底を求めている |
+| [case-11](case-11_deep_two_views.md) | 徹底の調査 | 利用者が「徹底的に」と求めている |
 | [case-12](case-12_counterexample_found.md) | 反証で反例が返る | 独立した担当が、直接の反例を示した |
 | [case-13](case-13_reviewer_unavailable.md) | 独立した担当を使えない | 反証の担当を起動できない |
 | [case-14](case-14_non_interactive.md) | 非対話での実行 | `--non-interactive` が指定されている |
@@ -26,6 +26,7 @@
 | [case-18](case-18_external_draft.md) | 対外回答の下書き | 社外に渡す文章を求められた |
 | [case-19](case-19_out_of_scope.md) | 範囲外の依頼 | 調べる問いがなく、修正だけを求めている |
 | [case-20](case-20_stuck_report.md) | 手段が尽きたとき | 手元の情報源を変えても、新しい事実が出ない |
+| [case-21](case-21_incident_standard_first.md) | 障害でも標準から始める | 急ぎの障害だが、深さの指定がない |
 
 ## 確かめ方
 

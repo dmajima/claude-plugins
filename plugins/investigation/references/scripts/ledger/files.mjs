@@ -93,7 +93,7 @@ export function toLines(text) {
 }
 
 export function parseRange(value) {
-  const match = /^(\d{1,8})(?:-(\d{1,8}))?$/.exec(String(value ?? '').trim())
+  const match = /^(\d{1,8})(?:-(\d{1,8}))?$/.exec(Array.isArray(value) ? value.join('-') : String(value ?? '').trim())
   need(match, 'lines must look like "120" or "120-145"')
   const from = Number(match[1])
   const to = match[2] === undefined ? from : Number(match[2])
