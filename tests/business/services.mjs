@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { capture as runProcess } from './process.mjs'
 import { createHash } from 'node:crypto'
-import { existsSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
@@ -87,6 +87,10 @@ function snapshot({ dir, plugin, call, id, report }) {
   put(spec, '# ログイン\n氏名は表示しない\n')
   put(mock, '<main>never-echo ログイン</main>\n')
   put(progress, '- 状態　進行中\n')
+  // A real .git folder, which local-design checks first; Git itself is replaced below.
+  put(join(dir, '.git/HEAD'), 'ref: refs/heads/main\n')
+  put(join(dir, '.git/config'), '[core]\n\trepositoryformatversion = 0\n')
+  for (const name of ['objects', 'refs']) mkdirSync(join(dir, '.git', name))
   const invoke = (action, args = [], status = 0) => {
     const r = call(process.execPath, ['--require', sibling('services-vcs.cjs'),
       join(plugin, 'references/scripts/local-design.mjs'), action, '--root', dir, '--task', task,
@@ -217,89 +221,6 @@ function startHook({ dir, plugin, call, id, report }) {
 }
 
 const py = ['-I', '-B', '-X', 'utf8']
-function pending({ dir, plugin, call, id, report }) {
-  const login = ['mock\tmocks/S001_login.html', 'spec\tspecs/screens/S001_login.md']
-  const home = ['mock\tmocks/S002_home.html', 'spec\tspecs/screens/S002_home.md']
-  const extra = ['spec\tspecs/screens/S003_report.md']
-  // --all starts with just login and an unmatched spec. Phase 3 may append
-  // a duplicate of the login spec plus the newly updated home spec.
-  const snapshots = id === 3 ? [
-    { rows: [...login,...extra], cleared: 2 },
-    { rows: [...login,...extra,login[1],home[1]], cleared: 3 },
-    { rows: [...login,...home,...extra], cleared: 4 }
-  ] : [{ rows: id === 1 ? login : login.concat(home), cleared: 2 }]
-  if (id === 6) snapshots.push({ rows: [...login,...home,login[1],home[1]], cleared: 2, appended:true })
-  const remove = id === 2 ? home : id === 3 ? [...login, ...home, 'mock\tmocks/_tokens.html', 'mock\tmocks/_layout.html'] : login
-  const paths = id === 1 ? ['--all', '--drop-bundle'] : remove.flatMap(row => ['--path', row.split('\t')[1]])
-  const script = join(plugin, 'references/scripts/hooks/clear_pending.sh')
-  // The isolated script sees two successful read-only boundary probes and no real repository.
-  const mockVcs = 'git() { [[ "$1" == -C && ("$3" == check-ignore || "$3" == ls-files) ]]; }; source "$@"'
-  const results = []
-  for (const {rows,cleared,appended} of snapshots) for (const conflict of [true, false]) {
-    const keep = { 1: [], 2: login, 3: extra, 6: appended ? [...home,home[1]] : home }[id]
-    const project = join(dir, (conflict ? 'concurrent' : 'normal') + cleared + (appended ? '-edited' : ''))
-    const state = join(project, '.agent/.local/plugins/design-bridge')
-    const pending = join(state, 'pending.tsv')
-    const count = join(state, 'block-count')
-    const bundle = join(state, 'bundle/screens/S001_login.html')
-    put(join(project, '.agent/design-bridge.json'), '{"mocksDir":"mocks"}')
-    put(pending, rows.join('\n') + '\n')
-    put(count, '1')
-    put(bundle, 'synthetic')
-    const clear = (args, exit) => call('bash', ['--noprofile', '--norc', '-c', mockVcs, 'fixture',
-      slash(script), '--project-root', slash(project), ...args], exit, { LANG: 'C.UTF-8' })
-    const prior = clear(['--snapshot'], 0).stdout.trim()
-    assert.equal(prior, hash(pending))
-    if (conflict) put(pending, read(pending) + 'mock\tmocks/S004_search.html\n')
-    const before = hash(pending)
-    const r = clear(['--expected', prior, ...paths], conflict ? 2 : 0)
-    if (conflict) {
-      assert.match(r.stderr, /送信中に未反映記録が変わりました/)
-      assert.equal(hash(pending), before)
-    } else {
-      assert.equal(r.stdout.trim(), '解除: ' + cleared + ' 件 / 残存: ' + new Set(keep).size + ' 件')
-      if (keep.length) assert.equal(read(pending), keep.join('\n') + '\n')
-      else assert.equal(existsSync(pending), false)
-    }
-    assert.equal(existsSync(bundle), conflict || id !== 1)
-    assert.equal(existsSync(count), conflict) // stale approvals preserve the old generation only
-    results.push({ status: r.status, cleared: conflict ? 0 : cleared, remaining: existsSync(pending) ? read(pending) : null,
-      bundle: existsSync(bundle), count: existsSync(count) })
-  }
-  report('component', results, '全件または成功部分の解除と、並行追記時の全行・バンドル保持を実測。送信とリポジトリ照会は合成条件。')
-}
-
-function capture({ dir, plugin, python, call, id, report }) {
-  const project = join(dir, 'project')
-  const pending = join(project, '.agent/.local/plugins/design-bridge/pending.tsv')
-  const mock = join(id === 12 ? dir : project, 'mocks/S001_login.html')
-  put(join(project, '.agent/design-bridge.json'), '{"mocksDir":"mocks","assetsDir":"specs/assets"}')
-  put(pending, 'mock\tmocks/S001_login.html\nspec\tspecs/screens/S001_login.md\n')
-  put(mock, '<main>never-echo</main>')
-  if (id === 12) symlinkSync(dirname(mock), join(project, 'mocks'), 'junction')
-  const before = hash(pending)
-  const entry = join(plugin, 'skills/bridge-push/references/scripts/screenshot/capture.py')
-  // -S prevents loading the browser even on a workstation with Playwright installed.
-  const r = call(python, [...py, '-S', entry, '--project-root', project, '--mocks-dir', 'mocks',
-    '--out-dir', 'specs/assets', '--only', 'S001_login'], 2)
-  assert.match(r.stderr, id === 12 ? /mocks-dir がプロジェクトルートの外/ : /playwright が未導入/)
-  assert.equal(hash(pending), before)
-  assert.ok(!existsSync(join(project, 'specs/assets')))
-  if (id === 9) {
-    const legacy = join(dir, 'legacy')
-    put(join(legacy, '.claude/design-bridge.json'), '{}')
-    put(join(legacy, 'mocks/S001_login.html'), '<main>never-echo</main>')
-    const oldProject = () => call(python, [...py, '-S', entry, '--project-root', legacy,
-      '--mocks-dir', 'mocks', '--out-dir', 'specs/assets'], 2)
-    assert.match(oldProject().stderr, /playwright が未導入/)
-    mkdirSync(join(legacy, '.agent/design-bridge.json'), { recursive: true })
-    assert.match(oldProject().stderr, /有効な design-bridge.json が必要/)
-    assert.ok(!existsSync(join(legacy, 'specs/assets')))
-  }
-  report('component', { error: r.stderr.split(/\r?\n/)[0], status: r.status, pending: before },
-    '共通設定で撮影 CLI を実行し、環境不備または領域外リンクの拒否、画像未作成、記録保持を確認。描画・送信なし。')
-}
-
 function ailead(ctx) {
   const retries = {
     2: ['BAD_REQUEST', 'CLIENT_CODE_OUT_OF_DATE', 'PERSISTED_QUERY_NOT_FOUND'],
@@ -827,16 +748,6 @@ export async function run({ host, installed, root, env, python, bash, cases, rec
       : skill === 'connector:backlog' && [5,15,16].includes(id) ? store
       : skill === 'connector:azure' && [5,12].includes(id) ? store
       : skill === 'connector:projectboard' && [5,8].includes(id) ? store
-      : skill === 'design-bridge:bridge-push' && id === 13 && env.DOCUMENTS_CHROMIUM ? () => {
-          const entry = join(plugin,'skills/bridge-push/references/scripts/screenshot/capture.py')
-          const r = call(python,[...py,sibling('services-capture.py'),entry])
-          assert.match(r.stderr,/失敗: S002_home.html/)
-          assert.match(r.stdout,/成功 1 件 . 失敗 1 件/)
-          report('component',{image:'S001_login.png',height:20000,failed:'S002_home.html'},
-            'Chromiumで上限切り詰めと2件中1件の失敗、元画像の保持を検査。外部送信は行わない。')
-        }
-      : skill === 'design-bridge:bridge-push' && [9,12].includes(id) ? capture
-      : skill === 'design-bridge:bridge-push' && [1,2,3,6].includes(id) ? pending
       : skill === 'credentials-manager:local-vault' && [1,2].includes(id) ? vault
       : skill === 'maintenance:plugin-updater' && [1,2,3,5,6,7,18,19,20,21,22,23,28,29].includes(id) ? updater
       : skill === 'maintenance:sync-settings' && id === 12 ? missingBranch

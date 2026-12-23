@@ -1,0 +1,17 @@
+{
+  "chromium": "161.0.8219.4",
+  "environments": {
+    "win32-x64": {
+      "revision": 1260,
+      "folder": "chromium_headless_shell-1260",
+      "files": 290,
+      "sha256": "9316c5cd7ce268cd3b696d6064d4f7b9523c0996c9e5d74b5e9285c41d40772b"
+    },
+    "linux-x64": {
+      "revision": 1260,
+      "folder": "chromium_headless_shell-1260",
+      "files": 287,
+      "sha256": "22e8fc88e8c7a3af3b4328971562616411cd261184036473b3d6ecfc479513e5"
+    }
+  }
+}

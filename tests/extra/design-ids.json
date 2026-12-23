@@ -1,0 +1,57 @@
+{
+  "_": "Screen and task IDs that local-design.mjs and capture.py of design-bridge both accept or refuse.",
+  "screens": {
+    "accepted": [
+      "S001_login",
+      "画面一覧",
+      "S-1",
+      "com10",
+      "console",
+      "nul_1",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    ],
+    "refused": [
+      "../secret",
+      "C:/other",
+      "_tokens",
+      "_layout",
+      "-x",
+      "con",
+      "NUL",
+      "prn",
+      "aux",
+      "Com0",
+      "com1",
+      "LPT9",
+      "COM¹",
+      "COM²",
+      "lpt³",
+      "x.html",
+      "file:stream",
+      "a b",
+      "",
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "S001\n",
+      "a​"
+    ]
+  },
+  "tasks": {
+    "accepted": [
+      "20261213_01_画面",
+      "20261213_10_a.b-c_d",
+      "20261213_01_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ],
+    "refused": [
+      "../outside",
+      "20261213_00_x",
+      "2026121_01_x",
+      "20261213_01_",
+      "20261213_01_.x",
+      "20261213_01_x.",
+      "20261213_01_x/y",
+      "20261213_01_x\n",
+      "２０２６１２１３_01_x",
+      "20261213_01_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+  }
+}

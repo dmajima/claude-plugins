@@ -1,9 +1,9 @@
 // Local, byte-preserving handoff. Never render, execute or follow links in either document.
-import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
+import { gitProblem } from './git-boundary.mjs'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 const copies = { spec: 'spec.md.txt', mock: 'mock.html.txt' }
@@ -41,15 +41,9 @@ function read(root, relative) {
 }
 
 function gitBoundary(root) {
-  // Ignore inherited repository overrides. Commands only query the selected worktree.
-  const git = (...args) => execFileSync('git', ['-c', 'core.fsmonitor=false', ...args], {
-    cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot,
-      GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: process.platform === 'win32' ? 'NUL' : '/dev/null' }
-  }).trim()
-  check(realpathSync.native(git('rev-parse', '--show-toplevel')) === root, 'Expected the Git root')
-  check(!git('ls-files', '--', '.agent/.local/'), 'Tracked local data')
-  git('check-ignore', '-q', '--no-index', '--', '.agent/.local/')
+  // git-boundary.mjs asks git about the project without letting it read the project's Git settings or objects.
+  const problem = gitProblem(root)
+  check(!problem, problem)
 }
 
 function run() {
@@ -68,7 +62,7 @@ function run() {
   check(/^\d{8}_(?!00)\d{2}_[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u.test(task ?? '') && !task.endsWith('.'),
     'Invalid task ID')
   check(/^[\p{L}\p{N}][\p{L}\p{N}_-]{0,79}$/u.test(screen ?? '') &&
-    !/^(con|prn|aux|nul|com\d|lpt\d)$/i.test(screen), 'Invalid screen ID')
+    !/^(con|prn|aux|nul|(com|lpt)[0-9\u00b9\u00b2\u00b3])$/i.test(screen), 'Invalid screen ID')
   check(/^[1-9]\d{0,5}$/.test(revision), 'Invalid revision')
   check(!apply || action === 'snapshot', 'Only snapshot accepts --apply')
   check(expect === undefined || apply || action === 'verify', 'Unexpected --expect')

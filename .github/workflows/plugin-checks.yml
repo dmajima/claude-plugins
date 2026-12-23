@@ -109,6 +109,9 @@ jobs:
           node tests/wave3/review.mjs "$PWD/plugins/deep-code-review" --links
           node tests/wave3/report.mjs "$py"
           "$py" -I -B tests/extra/vault.py
+          "$py" -I -B tests/extra/capture_static.py
+          "$py" -I -B tests/extra/capture_unit.py
+          node tests/extra/capture_flow.mjs "$py" plugins/design-bridge "$(command -v bash)"
       - name: Check advisory hooks with synthetic inputs
         shell: bash
         run: node tests/wave4/credentials.mjs "$(command -v bash)"
@@ -118,6 +121,11 @@ jobs:
       - run: node plugins/connector/skills/github/evals/check-routes.mjs
       - run: node tests/native/standalone.test.mjs
       - run: node tests/extra/design.mjs plugins/design-bridge --links
+      - shell: bash
+        run: node tests/extra/design-capture.mjs plugins/design-bridge "$(command -v bash)"
+      - run: node tests/extra/design-setup.mjs plugins/design-bridge --links
+      # Last: the browser regression record and the review date of the pinned browser, which need a person.
+      - run: node tests/extra/capture-record.mjs
 
   isolated-cli:
     # The CLI fixtures use loopback responses. Live tests and reviews stay local.

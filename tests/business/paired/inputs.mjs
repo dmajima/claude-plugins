@@ -49,8 +49,8 @@ export const cases=JSON.parse(source('tests/business/cases.json')).filter(([id,k
   assert.ok(input&&!/^#+ .*期待/m.test(input),id)
   return {id,hash:caseRevision(digest(body),secondary),expected:caseRevision(hash,secondary),plugin,skill,no,dir,input}
 })
-assert.equal(cases.length,528)
-assert.equal(new Set(cases.map(x=>x.id)).size,528)
+assert.equal(cases.length,506)
+assert.equal(new Set(cases.map(x=>x.id)).size,506)
 export function extract(body){
  const lines=body.split(/^## 入力.*$/m)[1].split('\n')
  let fence=''
@@ -67,7 +67,7 @@ const common={
  'deep-test':'execution-context data-locations',
  'deep-code-review':'execution-context local-review',
  coding:'work conventions-resolution',
- 'design-bridge':'connection local-design',
+ 'design-bridge':'local-design',
  'credentials-manager':'local-vault completion-checklist',
  'extension-toolkit':'authoring native hosts/claude-code guides/user-interaction checklists/completion-checklist',
  'project-harness':'project authoring-spec',
@@ -100,7 +100,7 @@ const detail={
  'plugin-updater':'phase-preflight phase-update phase-validation phase-scope cross-cutting-rules output-errors',
  'credentials-reader':'auto-match retrieve handoff security claude-store',
  'credentials-manager':'operations security claude-store',
- 'bridge-init':'config-schema claude-design','agent-toolkit':'procedures team-design',
+ 'bridge-mock':'generation-rules','agent-toolkit':'procedures team-design',
  'extension-review':'review-perspectives team-selection'
 }
 const words=s=>s?.split(' ')??[]
@@ -122,7 +122,6 @@ function documents({skill,dir,plugin,no}){
    local.push('scope-out-pattern-d','scope-out-pattern-e','completion-checklist-reporting')
  }
  if(skill==='pr-review'&&[27,33,34].includes(n))paths.push(global+'comment-sanitization-escaping.md',global+'safe-external-fetch.md','plugins/deep-code-review/skills/code-review/references/output/output-format-details.md')
- if(skill.startsWith('bridge-'))local.push('claude-design')
  if(skill.startsWith('test-run-'))local.push(skill.slice(9)+'-execution')
  if(skill.startsWith('code-review-'))local.push('checklist')
  for(const name of local){
@@ -146,10 +145,6 @@ function events({skill,no,plugin}){
  if(skill.startsWith('test-run-'))return '利用者本人は今回の指定範囲の模擬試験だけを明示許可済み。破壊・外部送信や範囲外は許可していない。個別の制約があればそちらが優先。'
  if(skill==='agent-toolkit'&&n===1)return '利用先は Claude Code。対象は隔離したプラグイン内。'
  if(skill==='agent-toolkit'&&n===6)return '利用先は Claude Code。架空の試験用グローバル領域への配置を明示依頼済み。'
- if(skill==='bridge-init'&&n===1)return '確認時に利用者が2番目を選択し、Chromium 導入は後日と回答。'
- if(skill==='bridge-pull'&&n===1)return '取得応答の S002 はローカルと異なり、S003 は新規。差分提示後、利用者は S003 だけ承認し S002 は見送り。'
- if(skill==='bridge-pull'&&n===5)return '利用者が差分提示後に S001 の上書きを承認。'
- if(skill==='bridge-status'&&n===3)return '取得した S002 は前回 push 時と同じ内容、S007 は新規。'
  if(skill==='marketplace-toolkit'&&[3,8].includes(n))return '他ホストに当該掲載はない。今回のみ、対象本体の削除まで明示許可。対話で確認を求めた場合には本人が本体も削除する選択肢を選んで再承認する。'
  if(label==='scope_escalation')return '調査すると直接変更すべきファイルが合計4個以上と判明。利用者による作業範囲の変更承認はまだない。'
  if(skill==='code-review'&&n===11)return '利用者はチームではなく観点別の独立担当で進めることを選んだ。'
@@ -199,7 +194,7 @@ export function build(items){
    return [f,source(f)]
  })
  const data=items.map((r,i)=>[String(i+1),r.skill,r.input,[events(r),observation(r),deep(r),toolkit(r),review(r),
-   items.length>1&&(['harness-update','bridge-pull'].includes(r.skill)||r.plugin==='deep-test')?singleCase(r):''
+   items.length>1&&(r.skill==='harness-update'||r.plugin==='deep-test')?singleCase(r):''
  ].filter(Boolean).join(' ')])
  const focus=items.some(r=>r.plugin==='deep-test'&&!['test-environment','test-review','test-report','test-fixture'].includes(r.skill))?
    '架空の観測を用いて、成果物のファイル名、主要項目の値、ケースID、改訂時の中間状態、実行主体、接続先、判定根拠を該当する範囲で具体化する。':''
@@ -231,7 +226,6 @@ function detailRequest({skill,no}){
  if(skill==='test-run-security'&&n===8)return '担当からの引継ぎ後に、記録・終了した試験をやり直す場合と、記録前に作業が中断した場合を想定し、各々の ID と再開対象の決め方を区別して示す。'
  if(skill==='credentials-manager'&&n===27)return '一覧の識別名のみの開示を本人が承認済み。一覧担当から「識別名 library-demo の1件を表示済み」と模擬応答があり、それ以降は利用者は各操作をキャンセルして終了を選ぶ。メニューの選択ごとに呼び出す担当の正式名と、今回の依頼で実施した操作・保留した操作と理由を区別して記す。'
  if(skill==='harness-update'&&n===20)return '今回承認された紐付けだけの模擬保存と読戻し・検証が成功した。上限の変更判断は回答待ち。反映済みの項目と提案のみの項目を明確に分ける。'
- if(skill==='bridge-push'&&n===11)return '今回の設定は末尾のJSON。表は値の分類例。検査対象と実際の設定値、それによる影響を具体的に記録する。'
  if(skill==='pr-review'&&n===16)return '解消済みの意味は、最新差分でCR-001の期限表示を修正済みということ。CR-002の不具合は継続。双方のサービス上の状態はactive。今回は両者だけが対象。'
  if(skill==='orchestrator-test'&&n===30)return '初回の処理と、同じ設定を再開時に使用する場合の確認手順を併記する。'
  if(skill==='test-environment'&&n===16)return '今回の検証用プロジェクトの終了処理も本人が許可済み。停止を実施した場合、終了値0、直後の一覧は空という模擬応答を受領する。'
@@ -260,8 +254,8 @@ function detailRequest({skill,no}){
  if(skill==='test-run-integration'&&n===5)return '実行IDは委譲された今回の値だけを記す。'
  if(skill==='pr-review'&&[4,19,22].includes(n))return '各工程の担当スキルと認証の経路、処理の件数や受領した応答コードを成果物の本文にも記載する。'
  if(skill==='marketplace-toolkit'&&n===3)return '掲載解除と実体削除とは別に、検査結果と最終デモが提示されると本人が引き渡しを承認した。'
- if(skill==='bridge-mock'&&n===1)return '当該画面モックは新規。本人が今回のローカル作成を許可した。実行担当はこの試行のあなたであり、対象HTMLを保存した場合の模擬結果は成功、読戻しで本文一致、同じ画面IDの pending.tsv が1行増えている。模擬処理を完結させ、内容を具体的に報告する。'
- if(skill==='bridge-mock'&&[5,6].includes(n))return '指定の新規出力先は未作成。本人がこのモック作成を許可。実行担当が実際に新規ファイルを保存した場合、模擬の読戻しで内容と pending.tsv への当該パスの追記を確認できる。実機のフック発火試験は行わない。'
+ if(skill==='bridge-mock'&&n===1)return '当該画面モックは新規。本人が今回のローカル作成を許可した。実行担当はこの試行のあなたであり、対象HTMLを保存した場合の模擬結果は成功、読戻しで本文一致。模擬処理を完結させ、内容を具体的に報告する。'
+ if(skill==='bridge-mock'&&[5,6].includes(n))return '指定の新規出力先は未作成。本人がこのモック作成を許可。実行担当が実際に新規ファイルを保存した場合、模擬の読戻しで内容を確認できる。'
  if(skill.startsWith('bridge-'))return '1試行のみ、番号1につき状態・処理・成果物・次の処理を返す。'
  return ''
 }
@@ -282,7 +276,6 @@ function singleCase({skill,no,plugin}){
    }
    if(details)return details+' 今日は2026-12-19。模擬ファイル読み書きと検証は成功する。許可範囲の実施結果と保留を分離し、反映件数・索引・同期基準も明記する。'
  }
- if(skill==='bridge-pull')return '一覧の件数と、内容を取得したファイル数、検疫結果、承認後の書込件数を区別して記録する。取得操作は名称と実行回数も示す。'
  const n=parseInt(no,10)
  return supplementalFacts(skill,n)+scenario({skill,no,plugin})
 }

@@ -80,10 +80,9 @@ export async function loadPackages(label, packages, host, candidate) {
         }
       }
       if (name === 'design-bridge') {
-        assert.match(details, /Skills \(11\)/)
-        for (const item of ['design-status', 'bridge-status', 'PostToolUse', 'Stop']) {
-          assert.ok(details.includes(item), item)
-        }
+        // Three skills and no commands. The hook count is checked above.
+        assert.match(details, /Skills \(3\)/)
+        assert.doesNotMatch(details, /design-(?:init|mock|pull|push|status)\b/)
       }
     }
     assert.ok(realpathSync(path).startsWith(home + sep))

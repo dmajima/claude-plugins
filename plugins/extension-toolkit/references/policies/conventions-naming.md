@@ -56,7 +56,6 @@
 |---|---|---|
 | `project-harness` | `init` / `define` / `update` | `harness-init` / `harness-define` / `harness-update` |
 | `coding` | `coding` / `design` | `orchestrator-coding` / `orchestrator-design` |
-| `design-bridge` | `design-init` 〜 `design-status` | `bridge-init` 〜 `bridge-status` |
 
 スキル名は公開インタフェースであるため、既存プラグインで衝突を解消する改称は破壊的変更として扱い、
 [`versioning.md`](versioning.md) の基準でバージョンを更新する。

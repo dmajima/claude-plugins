@@ -1,12 +1,12 @@
 # 業務処理の比較試験
 
-[対象一覧](cases.json)は初回の831件に議事録査読の4件と ailead の3件を加えた838件。内訳は `component` 252件、`workflow` 25件、`pending` 561件で、議事録査読の追加4件は `pending` に含む。前の実行検査260件と `runnable: true` の9件は別集計にする。対象は12プラグインで、session-usage は別の [利用状況試験](../validation/usage.mjs) に含め、両ホストの[個別導入試験](../native/individual.mjs)でも導入済みの実体から実行する。
+[対象一覧](cases.json)は809件。内訳は `component` 245件、`workflow` 25件、`pending` 539件で、議事録査読の4件は `pending` に含む。前の実行検査260件と `runnable: true` の9件は別集計にする。対象は12プラグインで、session-usage は別の [利用状況試験](../validation/usage.mjs) に含め、両ホストの[個別導入試験](../native/individual.mjs)でも導入済みの実体から実行する。
 
 ailead の case-02 と case-10 は HTTP 400 の `BAD_REQUEST` と従来の HTTP 200 のエラーで再抽出を検査する。case-12〜14 は JSON でない HTTP 400、拒否済みハッシュの再抽出、JS 取得の HTTP 500 で、不要な再送・成果物・診断への機密情報の混入がないことを確認する。複数の応答を試す場合も評価例ごとに1件として数える。
 
-[追加の分岐例](branches.json)99件は入力と期待結果を個別に管理する。`node tests/parity/dispatch.mjs claude --branches` と `node tests/parity/dispatch.mjs codex --branches` で両ホストに入力が届いたかを確認する。業務判断と成果物の合格数には加えない。
+[追加の分岐例](branches.json)179件は入力と期待結果を個別に管理する。`node tests/parity/dispatch.mjs claude --branches` と `node tests/parity/dispatch.mjs codex --branches` で両ホストに入力が届いたかを確認する。業務判断と成果物の合格数には加えない。
 
-文書分野のうち通常実行で `pending` となる33例は、[実モデルの追加試験](live/README.md)で別集計できる。課金を伴い得る実モデル呼び出しは通常実行から独立している。残る10本528件は[両ホストの実モデル試験](paired/README.md)で、共通の架空データに対する判断・模擬成果物と双方向の進捗を検証する。通常試験の pending 件数と別試験での測定件数は区別する。
+文書分野のうち通常実行で `pending` となる33例は、[実モデルの追加試験](live/README.md)で別集計できる。課金を伴い得る実モデル呼び出しは通常実行から独立している。残る10本506件は[両ホストの実モデル試験](paired/README.md)で、共通の架空データに対する判断・模擬成果物と双方向の進捗を検証する。通常試験の pending 件数と別試験での測定件数は区別する。
 
 ## 検査の実行場所
 
@@ -19,6 +19,8 @@ ailead の case-02 と case-10 は HTTP 400 の `BAD_REQUEST` と従来の HTTP 
 | ローカル | [文書の実モデル試験](live/README.md)、[その他の実モデル試験](paired/README.md) と、実装担当から独立した [第三者レビュー](../../plugins/extension-toolkit/skills/extension-review/SKILL.md) を行う |
 
 実モデルへの送信は、検証用の作業 ID と架空入力を確認してからローカルで明示的に実行する。GitHub Actions と `CI=true` または `CI=1` の環境では送信モードを拒否する。実モデルの料金・利用枠は GitHub Actions の無料利用とは別に扱う。実認証情報、実案件のデータ、査読記録をワークフローに渡さない。自動マージと自動公開は行わない。
+
+design-bridge の撮影（`mock-capture`）のうち、ブラウザを起動する回帰試験 [capture_network.py](../extra/capture_network.py) は GitHub Actions に入れない。撮影の `requirements.txt`・`browsers.json`・`capture.py`・`launch.mjs`・`run_via_job.sh` と、この回帰試験そのもののどれかを変えたときと公開前に、Windows と Linux で実行し、結果を `tests/extra/capture-regression.json` に記録する。CI は [capture-record.mjs](../extra/capture-record.mjs) でこの記録を照合する。実行方法はスクリプトの冒頭の説明を参照する。
 
 ## 前提
 
@@ -36,7 +38,7 @@ node tests/business/run.mjs "$WORKSPACE/.venv/bin/python" /bin/bash --native
 両ホストは専用の一時プロファイルに同じ配布物を各カタログから導入する。各プラグインのマニフェストを変更せずに検証する。試験対象外のプラグインは追加しない。新しい導入時依存や外部カタログの許可があれば、外部取得前に失敗させる。新規の `.agent/.local/work/biz-*` に合成入力・出力と一時設定を作る。実サービスへ送信しない。ブラウザが使える環境では、検証用の Chromium 実行ファイルの絶対パスを `DOCUMENTS_CHROMIUM` に設定して以下も実行する。
 
 ```bash
-node tests/business/run.mjs "$WORKSPACE/.venv/bin/python" /bin/bash documents services
+node tests/business/run.mjs "$WORKSPACE/.venv/bin/python" /bin/bash documents
 ```
 
 Linux では Chromium のソケット名にも長さの制限があります。試験はブラウザを使う組ごとに `biz-*` 直下の短い独立 Git 作業領域を使い、その中の `tmp` に書き込みます。リポジトリ自体の絶対パスも短くしてください。コンテナで二重の隔離が使えない場合も、通常の試験は拒否を失敗として扱い、自動的に権限を変更しません。
