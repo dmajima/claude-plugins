@@ -55,6 +55,12 @@ NON_REASON = frozenset((
     # 外部の識別子（Windows のパスの長さの上限〔260 文字〕の名前。長いパスの案内〔ops/env-guide.md・ops/limits.md〕と core/safe_io.py の
     # 書き込みの失敗の表示と注記が書く）
     "MAX_PATH",
+    # 外部の識別子（Codex のモデルのシェルから WSL の bash を起こせなかったときの、WSL のエラーの名前。Codex の確かめの記録と観測の文
+    # 〔ops/release-checks.md・ops/limits.md・hosts/codex.md〕が書く）
+    "E_ACCESSDENIED",
+    # 外部の環境変数（OpenAI の宛先を替える変数。codex exec の既定の provider がこれを使わないことを、メンテナ向けの注意
+    # 〔ops/release-checks.md の 3 章〕が書く。本プラグインは読まない）
+    "OPENAI_BASE_URL",
 ))
 
 _SH_NAMES = (
