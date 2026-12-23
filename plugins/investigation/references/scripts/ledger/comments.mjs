@@ -3,7 +3,8 @@
 import { extname } from 'node:path'
 
 const r = String.raw
-// The rest of the line. A block or a text that may run over several lines. A text that ends on its line. Another kind of file inside this one.
+// The rest of the line. A block or a text that may run over several lines. A text that ends on its line, which only matters where a mark inside it could open a block.
+// Another kind of file inside this one.
 const line = open => ({ type: 'line', open }), block = (open, close) => ({ type: 'block', open, close }), long = (open, close, more) => ({ type: 'long', open, close, ...more })
 const quote = mark => ({ type: 'quote', open: mark, body: new RegExp(`(?:\\\\.|[^\\\\${mark}])*${mark}?`, 'y') }), zone = (open, kind, close) => ({ type: 'zone', open, kind, close })
 
@@ -16,8 +17,8 @@ const kinds = {
   c: [...slashes, off, ...strings], cs: [...slashes, off, triple, long(r`(?:@\$?|\$@)"`, r`(?:""|[^"])*"(?!")`, { flags: 'y' }), ...strings], java: [...slashes, triple, ...strings], dart: [...slashes, triple, long("'''", "'''"), ...strings],
   go: [...slashes, long('`', '`'), ...strings], js: [{ ...block(r`\{\s*\/\*`, r`\*\/(?:\s*\})?`), braced: true }, ...slashes, { type: 'template', open: '`' }, { type: 'regex', open: r`\/` }, ...strings], css: [block(r`\/\*`, r`\*\/`), ...strings], scss: [...slashes, ...strings], json: [...slashes, quote('"')],
   php: [...slashes, line(r`#(?!\[)`), ...strings], tf: [...slashes, hash, quote('"')], sql: [line('--'), line(r`^\s*#(?=\s)`), block(r`\/\*`, r`\*\/`), ...strings], lua: [block(r`--\[\[`, r`\]\]`), line('--'), ...strings], hs: [block(r`\{-`, r`-\}`), line('--'), quote('"')],
-  py: [line('#(?!!)'), long(r`\b[rubft]{1,2}"""|"""`, '"""', { explains: true }), long(r`\b[rubft]{1,2}'''|'''`, "'''", { explains: true }), ...strings], rb: [block(r`^=begin\b`, r`^=end\b.*`), hash, ...strings], pl: [block(r`^=(?:pod|head\d|over|item|begin|for|encoding)\b`, r`^=cut\b.*`), hash, ...strings],
-  sh: [hash, ...strings], ps1: [block('<#', '#>'), long(r`@"\s*$`, r`^\s*"@`), long(r`@'\s*$`, r`^\s*'@`), hash, ...strings], ini: [line(r`^\s*[#;!]`)], bat: [line(r`^\s*@?(?:rem(?!\S)|::)`)], vb: [line(r`^\s*rem(?!\S)`), quote('"'), line("'")],
+  py: [line('#(?!!)'), long(r`\b[rubft]{1,2}"""|"""`, '"""', { explains: true }), long(r`\b[rubft]{1,2}'''|'''`, "'''", { explains: true }), ...strings], rb: [block(r`^=begin\b`, r`^=end\b.*`), hash], pl: [block(r`^=(?:pod|head\d|over|item|begin|for|encoding)\b`, r`^=cut\b.*`), hash],
+  sh: [hash], ps1: [block('<#', '#>'), long(r`@"\s*$`, r`^\s*"@`), long(r`@'\s*$`, r`^\s*'@`), hash, ...strings], ini: [line(r`^\s*[#;!]`)], bat: [line(r`^\s*@?(?:rem(?!\S)|::)`)], vb: [line(r`^\s*rem(?!\S)`), line("'")],
   lisp: [line(';'), block(r`#\|`, r`\|#`), quote('"')], ml: [block(r`\(\*(?!\))`, r`\*\)`), line(r`(?<![:\\])\/\/`), quote('"')], tex: [line(r`(?<!\\)%`)], pug: [line(r`^\s*(?:\/\/|-#|\/(?!\/))`)],
   markup: [page, ...parts], phtml: [served(php), ...parts, php], blade: [block(r`\{\{--`, r`--\}\}`), served(php), zone(r`@php\b(?!\s*\()`, 'php', '@endphp'), ...parts, php],
   jsp: [block('<%--', '--%>'), served(java), java, ...parts], aspx: [block('<%--', '--%>'), served(net), line(r`^\s*\/\/`), net, ...parts], razor: [block(r`@\*`, r`\*@`), page, line(r`^\s*\/\/`), block(r`(?<![^\s;{}(),>])\/\*`, r`\*\/`), ...parts]
@@ -46,7 +47,7 @@ function kindOf(path) {
   const endings = path.split('/').at(-1).toLowerCase().split('.').filter(Boolean), last = byName.get(endings.at(-1)) ?? (endings[0]?.length > 6 ? byName.get(endings[0]) : undefined)
   if (path.toLowerCase().endsWith('.blade.php')) return reader('blade', kinds.blade)
   if (!fillers[last]) return last && reader(last, kinds[last])
-  const inner = byName.get(endings.at(-2)), base = endings.length > 2 && inner && kinds[inner] ? inner : 'markup'
+  const inner = byName.get(endings.at(-2)), base = endings.length > 2 && kinds[inner] ? inner : 'markup'
   return reader(last + ' ' + base, [...fillers[last], ...kinds[base]])
 }
 
@@ -68,7 +69,7 @@ function read(base, lines) {
   if (!base) return found
   // What is open at the moment: a program inside a page, a comment, or a text.
   const stack = [{ reader: base }]
-  // `spoken`: the line before ended with a text that is used, which goes on here.
+  // `spoken`: the line before ended with a text inside a bracket, and Python joins it with the next one.
   let previous = '', spoken = false
   lines.forEach((text, i) => {
     let at = 0, note = false, live = false
@@ -90,11 +91,11 @@ function read(base, lines) {
         at = stop
         if (!end) break
         // The brackets around a comment in JSX belong to it. They still count where brackets are counted.
-        if (top.braced && end[0].endsWith('}') && stack.at(-2).depth) stack.at(-2).depth--
+        if (end[0].endsWith('}') && stack.at(-2).depth) stack.at(-2).depth--
         if (top.inner && end[0] !== '-->') { say('x'); stack.push({ reader: reader(top.inner.kind + ' ' + top.inner.close, kinds[top.inner.kind], top.inner.close) }) }
         else if (end[0] === '${') stack.push({ reader: top.outer, depth: 0 })
-        else if (end[0] !== '\\' || !top.outer) stack.pop()
-        else at++
+        else if (end[0] === '\\') at++
+        else stack.pop()
         continue
       }
       const { rules, marks } = top.reader
@@ -120,7 +121,7 @@ function read(base, lines) {
       else if (rule.type === 'block') {
         note = true
         if (rule.braced && top.depth !== undefined) top.depth++
-        stack.push({ note: true, braced: rule.braced, inner: rule.inner, until: new RegExp(rule.close, 'gi') })
+        stack.push({ note: true, inner: rule.inner, until: new RegExp(rule.close, 'gi') })
       }
       else if (rule.type === 'long') {
         // In Python a text that stands alone explains. One that is assigned or handed over is used.
@@ -133,7 +134,7 @@ function read(base, lines) {
         rule.body.lastIndex = at
         at += rule.body.exec(text)[0].length
         // The first words under "def" or "class" explain it, whatever quotation marks they have.
-        if (!live && !text.slice(at).trim() && top.reader.rules === kinds.py && /^(?:async\s+def|def|class)\b.*:$|^\)(?:\s*->.*)?:$/.test(previous)) note = true
+        if (top.reader.rules === kinds.py && /^(?:async\s+def|def|class)\b.*:$|^\)(?:\s*->.*)?:$/.test(previous)) note = true
         else say('x')
       } else {
         say('x')
@@ -143,7 +144,7 @@ function read(base, lines) {
       }
     }
     if (note && !live) found.add(i)
-    if (text.trim()) { previous = text.trim(); spoken = live && /["']$/.test(previous) }
+    if (text.trim()) { previous = text.trim(); spoken = live && /["']$/.test(previous) && /^[rbuft]{0,2}["']|[([{][^)\]}]*$/i.test(previous) }
   })
   return found
 }

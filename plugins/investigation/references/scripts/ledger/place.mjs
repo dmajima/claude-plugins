@@ -22,7 +22,7 @@ const aside = /^(?:#(?:region|endregion|pragma|\s|$)|\/\/|\/?\*|<!--|--|;)/
 const gate = /^\s*#\s*(if|elif|else|endif)/, gated = new WeakMap()
 export function scopeOf(lines, from, path) {
   if (!gated.has(lines)) gated.set(lines, /\.(?:cs|c|cc|cpp|h|hpp|m|swift)$/i.test(path) && lines.some(line => gate.test(line)))
-  const above = []
+  const above = [], silent = commentsIn(path, lines)
   let level = depth(lines[from - 1] ?? ''), closed = 0
   for (let i = from - 2; i >= 0 && (level > 0 || gated.get(lines)); i--) {
     const [, word] = (gated.get(lines) && gate.exec(lines[i])) || []
@@ -34,7 +34,7 @@ export function scopeOf(lines, from, path) {
       continue
     }
     const at = depth(lines[i])
-    if (at < 0 || at >= level || aside.test(lines[i].trim())) continue
+    if (at < 0 || at >= level || silent.has(i) || aside.test(lines[i].trim())) continue
     // A lone brace belongs to the line above it.
     level = letters(lines[i]) ? at : at + 1
     if (level === at) above.push(squeeze(lines[i]).replace(/[\s{(:]+$/, ''))
@@ -58,7 +58,7 @@ const holder = new RegExp([String.raw`^(?:(?:export|default|public|private|prote
 const onward = /^\}?\s*(?:else|elif|elsif|elseif|catch|except|finally|rescue|ensure|case|default|when)\b|\bv-else(?:-if)?\b|^\{%-?\s*(?:else|elif|elsif|elseif|when)\b|^@(?:else|elseif)\b|^\{(?:\{\s*|:)else\b/i
 const badge = /^(?:\[.*\]|@[\w.]+(?:\(.*\))?|#\[.*\])$/
 const condition = /^-?\s*(?:<|["']?)(?:if|when|unless|only|except|rules|conditions?|enabled?|disabled?|active|state|profiles?|on|needs|environment)["']?\s*[:=>]/i
-const leave = /^@?(?:if|unless|exit|return|goto|throw|raise|die|abort)\b/i, fork = /^\}?\s*(?:if|else|for|foreach|while|until|switch|try|with|do|case)\b/i
+const leave = /^@?(?:if|unless|exit|return|goto|throw|raise|die|abort|(?:sys|os|process|Environment)\.\w*exit)\b/i, fork = /^\}?\s*(?:if|else|for|foreach|while|until|switch|try|with|do|case)\b/i
 
 function surroundings(lines, at, path, silent) {
   const kind = path.toLowerCase().endsWith('.blade.php') ? 'phtml' : kindName(path), found = new Set(), says = i => letters(lines[i]) > 0 && !silent.has(i)

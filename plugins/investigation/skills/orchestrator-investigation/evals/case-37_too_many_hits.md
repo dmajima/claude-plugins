@@ -14,7 +14,8 @@
 ### Phase 1: 検索
 
 - `TOO MANY` と出た検索を結果に数えない
-- `orders.status`、`OrderStatus` など、前後を含めた語に絞り、新しい ID で検索し直す
+- `orders.status`、`OrderStatus` など、前後を含めた語に絞り、`"replaces": "S1"` を付けた新しい ID で検索し直す
+- `replaces` を書き忘れると、使えなかった検索が残って確定しないことに注意する
 
 ### Phase 2: 仕分け
 

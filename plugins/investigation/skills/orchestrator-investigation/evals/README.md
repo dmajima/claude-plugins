@@ -63,6 +63,10 @@
 | [case-55](case-55_report_after_fix.md) | 直した後に報告書を頼まれた | 報告書を作った後で、根拠の箇所が変わった |
 | [case-56](case-56_fix_on_a_guess.md) | 推測のままで、質問できない | `--non-interactive` で修正まで頼まれたが、原因が推測に留まる |
 | [case-57](case-57_quick_conflict_non_interactive.md) | 即答の指定で食い違い、質問もできない | `--non-interactive` と即答の指定が重なり、答えを左右する食い違いが見つかった |
+| [case-58](case-58_handed_specification.md) | 仕様書を渡された | 根拠のひとつが、渡された仕様書である |
+| [case-59](case-59_sealed_file.md) | 秘密情報のファイルだけが残る | 検索で開いていない、秘密情報のファイルがある |
+| [case-60](case-60_public_word.md) | 見せてよい語で下書きが止まる | 下書きの検査が、読み手に見せてよい語で止まった |
+| [case-61](case-61_dropped_condition.md) | 書き直しで条件を落とす | 書き直す主張に、外の値や控えめの指定が付いている |
 
 ## 確かめ方
 

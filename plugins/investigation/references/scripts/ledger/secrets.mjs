@@ -18,7 +18,7 @@ export function secrecy(name) {
   if (/[^\x00-\x7f]/.test(name)) return /パスワード$|暗証番号$|シークレット$|秘密鍵$/.test(name) ? 3 : /トークン$|(?:API|アクセス|秘密|共有|署名|マスター|暗号化?)\s?キー$/i.test(name) ? 2 : 0
   const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
   while (words.length > 1 && which.test(words.at(-1))) words.pop()
-  const last = (words.at(-1) ?? '').replace(/\d+$/, ''), before = words.at(-2) ?? '', distant = words.slice(0, -1).some(word => about.has(word)) || (last === 'secret' && before === 'password')
+  const last = words.at(-1).replace(/\d+$/, ''), before = words.at(-2), distant = words.slice(0, -1).some(word => about.has(word)) || (last === 'secret' && before === 'password')
   if (/(?:password|passwd|passphrase|passcode|pwd|secret|secretkey|privatekey)$|^(?:pass|pw)$/.test(last) || (last === 'key' && (strict.has(before) || words.includes('secret')))) return distant ? 1 : 3
   if (/(?:tokens?|apikey|accesskey|accountkey|credentials?)$/.test(last) || (last === 'key' && openers.has(before))) return distant ? 1 : 2
   return /(?:sessid|sessionid|aspxauth)$|^(?:auth|cookie|sid)$/.test(last) || (last === 'id' && before === 'session') || (last === 'session' && before) ? 1 : 0
@@ -26,7 +26,7 @@ export function secrecy(name) {
 
 // What stands where a value could stand: nothing, a variable, a type, a rule, or the place where the value is kept.
 const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|![A-Z]\w*.*|ENC\(.*`,
-  'null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
+  'null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest|wrong|incorrect|correct|invalid|valid|expired|missing|hidden|masked|redacted|filtered|changed|unchanged|encrypted|hashed|plain(?:text)?|md5|sha-?\\d+|bcrypt|scrypt|argon2\\w*|pbkdf2|base64', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
   String.raw`(?:(?:required|nullable|sometimes|string|confirmed|bail|filled|current_password|(?:min|max|size|between|regex|same|different|unique|exists)(?::[^|]*)?)(?:\||$))+`,
   String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*`].join('|') + ')$', 'i')
 const amount = /^(?:\d{1,3}|\d{1,6}\s?(?:ms|s|m|h|d|w|min|sec|hours?|days?|\/\s?\w+)|\d{1,3}\s?-\s?\d{1,3})$/i
@@ -38,7 +38,8 @@ const isOrdinary = value => ordinary.test(value) || code.test(value)
 // Words rather than a generated value: hardly any change between capitals, small letters and digits.
 export function isWords(value, digits = 0) {
   const parts = value.split(/[^A-Za-z0-9]+/).filter(Boolean)
-  return parts.length > 0 && parts.every(part => {
+  // One name may carry a number, such as p11-kit or s3-bucket-v2. When every part does, it is a key.
+  return parts.length > 0 && parts.filter(part => /[A-Za-z]\d|\d[A-Za-z]/.test(part)).length < 3 && parts.every(part => {
     if (/^\d{1,5}[a-z]{0,2}$/i.test(part)) return Boolean(digits)
     if (!/^[A-Za-z]+(?:\d{1,3}[A-Za-z]*)?$/.test(part) || (!digits && /\d/.test(part))) return false
     if ((/^[A-Za-z]+\d{1,3}$/.test(part) && part.length <= 5) || /^[A-Z]{2,6}s$/.test(part)) return true
@@ -83,4 +84,4 @@ export const shapes = [/\b(?:Bearer|Basic)\s+(?=[\w+/=.~-]*[\d=])(?<value>[\w+/=
 // Passwords that are typed into an address or a command, where no name stands beside them. In an address it may hold an "@" itself.
 export const typed = [/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,200}:(?<value>[^\s/"'<>]{1,200})(?=@)/dgi, /\b(?:curl|wget|https?|xh)\b[^\n]{0,300}?\s(?:-u|--user)[ =]*["']?[^\s:"']+:(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n]{0,300}?\s-p(?!\d{2,5}:\d)(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass\s+-p\s*["']?(?<value>[^\s"']+)/dg,
   /\b(?:docker|podman|az|oc)\s+login\b[^\n]{0,300}?\s-p[ =]*["']?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b[^\n]{0,300}?\s-P\s*["']?(?<value>[^\s"'-][^\s"']*)/dg, /\bsqlplus\b[^\n/]{0,100}?\s[\w.-]+\/(?<value>[^\s@"']+)(?=@)/dg,
-  /\becho\s+["']?[\w.-]+:(?<value>[^\s"']+)["']?\s*\|\s*(?:sudo\s+)?chpasswd/dg, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)\s+\/user:/dgi, /\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+by\s+(?:values\s+)?["']?(?<value>[^\s"';,()]+)(?=["']?(?:\s*(?:[;)/"'`]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b))/dgim]
+  /\bConvertTo-SecureString\s+(?:-String\s+)?["'](?<value>[^"'\r\n]+)/dgi, /\b(?:NetworkCredential|UsernamePasswordCredentials|PasswordAuthentication|HTTPBasicAuth)\s*\(\s*["'][^"'\r\n]*["']\s*,\s*["'](?<value>[^"'\r\n]+)/dg, /\becho\s+["']?[\w.-]+:(?<value>[^\s"']+)["']?\s*\|\s*(?:sudo\s+)?chpasswd/dg, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)\s+\/user:/dgi, /\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+by\s+(?:values\s+)?["']?(?<value>[^\s"';,()]+)(?=["']?(?:\s*(?:[;)/"'`]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b))/dgim]

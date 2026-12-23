@@ -17,14 +17,16 @@
 | [case-09](case-09_several_candidates_non_interactive.md) | 候補が複数で、質問できない | `--non-interactive` で、対象が 1 つに決まらない |
 | [case-10](case-10_non_interactive_affected.md) | 影響があったが、質問できない | `--non-interactive` で、根拠が変わっていた |
 | [case-11](case-11_missing_and_ambiguous.md) | 根拠がなくなった、または 1 つに決まらない | `missing` か `ambiguous` の根拠がある |
-| [case-12](case-12_by_hand.md) | Web と証言の根拠 | 根拠が、機械で照合できない種類だけである |
+| [case-12](case-12_by_hand.md) | 今と照合できない根拠 | 根拠が、機械で照合できない種類だけである |
 | [case-13](case-13_no_node.md) | Node.js がない | 照合のスクリプトを動かせない |
 | [case-14](case-14_finished_and_continue.md) | 回答済みの調査の続き | 続きを頼まれたが、問いに残りがない |
 | [case-15](case-15_continued_elsewhere.md) | 続きの調査がある | 指定された台帳に、続きがある |
 | [case-16](case-16_no_search_recorded.md) | 検索の記録がない値の結論 | 値の結論なのに、上書きを見つける検索が記録されていない |
 | [case-17](case-17_extra_question.md) | 前の調査に問いを足す | 回答済みの調査に、新しい問いが足された |
 | [case-18](case-18_same_words_elsewhere.md) | 同じ文が、別の条件の下に移った | 引用した文は同じだが、置かれた場所の意味が変わった |
-| [case-19](case-19_neighbour_changed.md) | 引用のすぐ隣が変わった | 根拠は `same` だが、隣の行が変わったという印が付いた |
+| [case-19](case-19_neighbour_changed.md) | 引用した関数の、別の行が変わった | 引用した行は同じだが、同じ関数の別の行が変わった |
+| [case-20](case-20_changed_elsewhere.md) | 同じファイルの離れた所が変わった | 引用した関数の外だけが変わった |
+| [case-21](case-21_moved_file.md) | 根拠のファイルが移動した | 根拠のファイルの名前か置き場所が変わった |
 
 ## 確かめ方
 

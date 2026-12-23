@@ -2,7 +2,7 @@
 import { cleanPath, contentOf, decode, digest, hideValues, isEnvFile, isSecretFile, LIMITS, locate, need, parseRange, readFile, sliceLines, toLines, unify } from './files.mjs'
 import { changeOf, lineOf, settle } from './change.mjs'
 import { hostOf, isWritten, kindOf } from './kinds.mjs'
-import { hiddenIn, mask, maskPatch } from './mask.mjs'
+import { hiddenIn, isTable, mask, maskPatch } from './mask.mjs'
 import { describe } from './place.mjs'
 
 const HIDDEN_WORDS = 'is hidden in the quotation as a secret or a personal detail, and the ledger would keep it. Choose other words of these lines, or write them as they are shown, with ****'
@@ -98,7 +98,9 @@ function fromTask(spec, kind, { dir, known, secrets }) {
   const decoded = decode(slice.bytes, spec.encoding)
   need(decoded, 'cannot decode this file. Give "encoding", e.g. utf-8 or shift_jis')
   const text = settings ? hideValues(unify(decoded.text)) : unify(decoded.text)
-  const shown = toLines(mask(text, { path: file.path, people: true, known }))
+  // The first line of a table names its columns. It tells which of them hold a secret, however far down the quotation stands.
+  const head = isTable(wish) && slice.first > 1 ? decode(sliceLines(bytes, 1, 1, 0).bytes, spec.encoding)?.text.trim() : undefined
+  const shown = toLines(mask(text, { path: file.path, people: true, known, head }))
   quoteLines(toLines(text), shown, wanted, spec.expect, slice.first, ['run', 'doc'].includes(kind) ? LIMITS.lines : LIMITS.logLines, secrets)
   const extra = kind === 'run' ? { command: spec.command, where: spec.where, approved: spec.approved } : { origin: spec.origin }
   return { path: file.path, lines: wanted, expect: spec.expect, ...extra, encoding: decoded.encoding, ...(decoded.lossy && { lossy: true }), digest: digest(bytes),

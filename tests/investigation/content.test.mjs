@@ -93,6 +93,38 @@ test('comments of several lines are known in every kind of file', () => {
   ]) assert.deepEqual([...commentsIn(path, lines)], silent, path)
 })
 
+test('every kind of file has its own marks, and none of them counts inside a string', () => {
+  // Endings, marks for the rest of a line, marks around a block, quotation marks.
+  for (const [endings, line, block, quotes] of [
+    ['c cpp h m rs proto cs java kt swift gradle scala dart go js ts jsx scss less', '//', '/* */', '"\''], ['css', '', '/* */', '"\''], ['json json5', '//', '/* */', '"'], ['tf hcl', '// #', '/* */', '"'], ['sql psql', '--', '/* */', '"\''], ['lua', '--', '--[[ ]]', '"\''], ['hs elm', '--', '{- -}', '"'],
+    ['py rb pl sh yml toml r ex mk', '#', '', '"\''], ['ps1', '#', '<# #>', '"\''], ['vb bas', "' rem", '', '"'], ['lisp clj', ';', '#| |#', '"'], ['fs ml', '//', '(* *)', '"'], ['tex erl', '%', '', ''], ['pug haml slim', '//- -# /', '', ''], ['ini cfg properties', '# ; !', '', ''], ['bat cmd', 'rem ::', '', '']
+  ]) for (const ending of endings.split(' ')) {
+    const seen = (lines, silent) => assert.deepEqual([...commentsIn('a.' + ending, lines)], silent, ending + JSON.stringify(lines))
+    for (const mark of line.split(' ').filter(Boolean)) {
+      seen([`${mark} yes`, `  ${mark} yes`, 'no'], [0, 1])
+      for (const q of quotes) seen([`x = ${q}${mark} no${q}`, `${q}${mark} no${q}`, `${mark} yes`], [2])
+    }
+    if (!block) continue
+    const [open, close] = block.split(' ')
+    seen([`${open} yes`, 'yes', `yes ${close}`, 'no', `x ${open} no`, `yes ${close}`, 'no'], [0, 1, 2, 5])
+    for (const q of quotes) seen([`x = ${q}${open}${q}`, 'no', `${open} yes ${close}`], [2])
+  }
+  // A page holds programs and styles, and each server language has marks of its own.
+  for (const ending of 'html vue svelte xml php blade.php jsp aspx cshtml html.erb ejs liquid html.twig hbs html.tmpl'.split(' ')) assert.deepEqual([...commentsIn('a.' + ending, ['<!-- yes -->', '<script>', '/* yes */', 'no(" /*")', '</script>', '<style>', '/* yes', 'yes */', '</style>', 'no "/*"', "it's no", '<!-- yes', 'yes -->'])], [0, 2, 6, 7, 11, 12], ending)
+  for (const [path, lines, silent] of [['a.php', ['<?php', '// yes', '# yes', '/* yes */', '"/*"', "'/*'", 'no', '?>'], [1, 2, 3]], ['a.html.erb', ['<%# yes %>', '<%', '# yes', "no('#')", '%>'], [0, 2]], ['a.ejs', ['<%# yes %>', '<%', '// yes', "no('//')", '%>'], [0, 2]], ['a.jsp', ['<%-- yes --%>', '<%', '// yes', 'no("//")', '%>'], [0, 2]], ['a.aspx', ['<%-- yes --%>', '<% no(); /*', '*/ // yes', '@"C:\\"', '// yes', '%>', '// yes', '<!-- <% no(); %> -->'], [0, 2, 4, 6]],
+    ['a.blade.php', ['{{-- yes --}}', '@php', '// yes', '@endphp', '@php(1)', '// no', '<!-- <?php no(); ?> -->', '<?php', '# yes', '?>'], [0, 2, 8]], ['a.liquid', ['{% # yes %}', '{%- comment -%}', 'yes', '{%- endcomment -%}', '{{ no }}'], [0, 1, 2, 3]], ['a.hbs', ['{{!-- yes }} yes --}}', '{{! yes }}', '{{#no}}'], [0, 1]], ['a.html.tmpl', ['{{/* yes */}}', '{{- /* yes', 'yes */ -}}', '{{ .no }}'], [0, 1, 2]], ['a.conf.j2', ['{# yes #}', '# yes', '; yes', 'no'], [0, 1, 2]], ['a.j2', ['{# yes #}', '<!-- yes -->', '# no'], [0, 1]], ['c.erb', ['<!-- yes -->', '// no'], [0]], ['notes.x', ['# no'], []], ['c.x', ['// no'], []], ['a.dart', ["s = '''", '// no', "'''", 's = """', '// no', '"""', '// yes'], [6]], ['a.ps1', ["$x = @'", '# no', "'@", '# yes'], [3]]
+  ]) assert.deepEqual([...commentsIn(path, lines)], silent, path)
+})
+
+test('a slash, a bracket and an escape in JavaScript, and a text in Python, are read as what they are', () => {
+  for (const [path, lines, silent] of [
+    ['a.js', ['a.replace(/"/g, b); /* x', 'yes */'], [1]], ['a.js', ['n = a / b; /* x', 'yes */'], [1]], ['a.js', ['n = f(a) / b[1] / 2; /* x', 'yes */'], [1]], ['a.js', ['return /"/.test(s) /* x', 'yes */'], [1]], ['a.js', ['const r =', '/"/ /* x', 'yes */'], [2]], ['a.js', ['x = [/[/"]/, 1] /* x', 'yes */'], [1]],
+    ['a.js', ['t = `${ g({/* a */}) }`', '// yes'], [1]], ['a.js', ['t = `${ {/* c */ a: 1}.a + `//` }`', '// yes'], [1]], ['a.js', ['t = `a \\\\`', '// yes'], [1]], ['a.js', ['t = `a \\``', '// yes'], [1]], ['a.js', ['t = `${ a /* c */ + 1 }`', '// yes'], [1]], ['a.js', ['t = `${ {/* c */ a: 1}.a + `', '// no', '` }`', '// yes'], [3]], ['a.js', ['t = `${ { a: 1 }.a + `', '// no', '` }`', '// yes'], [3]], ['a.js', ['n = a', '/ b; /* x', 'yes */'], [2]], ['a.js', ['x = { class:', "'no' }"], []], ['a.js', ['class:', "'no'"], []], ['a.js', ['t = `${ { a: { b: 1 } }.a }', '// no', '`', '// yes'], [3]], ['a.js', ['/* a \\ */ x()', '// yes'], [1]], ['a.jsx', ['{/* a */} b', 'no', '{/* yes', '*/', '}', 'no'], [2, 3]],
+    ['a.php', ['<?php // x ?><!-- y', 'yes -->', '<p>no</p>'], [1]], ['a.html', ['<script>// x</script><!-- y', 'yes -->'], [1]], ['a.php', ['<?php a(); ?><?php // x ?><!-- y', 'yes -->'], [1]], ['a.py', ['"""yes"""', '"""yes"""', 'x = (', '', '"""no"""', ')'], [0, 1]], ['a.c', ['#if 0', '#if X', 'yes', '#else', 'yes', '#endif', 'yes', '#else', 'no', '#endif'], [0, 1, 2, 3, 4, 5, 6, 7]],
+    ['a.py', ['def f():', "    'yes'", 'def g():', "    'no' + x", 'x = [', "'no',", ']', 'def h(', '    a,', '):', "    'yes'", "'no'", 'return (', '    """no"""', ')', 'y = "a"', '"""yes"""', "z = ('a'", '"""no""")', '"""yes""" # yes', 'no() # no'], [1, 10, 16, 19]]
+  ]) assert.deepEqual([...commentsIn(path, lines)], silent, path + JSON.stringify(lines))
+})
+
 test('what only looks like a comment is not taken for one, in any kind of file', () => {
   for (const [path, lines, silent] of [
     ['a.js', ['try { warm() } catch (e) {/* ignore */ }', 'pay()', 'const r = /[/*]"/g, s = a / b /* c', '*/', 'const t = `<p>${ list.map(x => `// ${x}`).join("/*") }', '// text', '</p>`', '}) // end', '// note', 'f(`${ {/* c */ a: 1} }`)', '/* x', '*/ g()'], [3, 8, 10]],
