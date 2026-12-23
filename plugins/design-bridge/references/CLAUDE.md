@@ -22,7 +22,7 @@ Claude Code と Codex が design-bridge の作業を行う際に従う原則と�
 |---|---|---|
 | 状態確認・版の保存・受け取った版の検証 | `local-design.md` | `scripts/local-design.mjs` |
 | 外部連携を頼まれた・旧形式のファイルが残っている | `local-design.md` | — |
-| 撮影環境を構築・撤去する | `scripts/setup/setup_venv.sh` | `scripts/setup/teardown_venv.sh` |
+| 撮影環境を構築・撤去する | `scripts/CLAUDE.md`（承認と撤去の手順） | `scripts/setup/setup_venv.sh`・`scripts/setup/teardown_venv.sh` |
 
 ## ディレクトリ構成
 

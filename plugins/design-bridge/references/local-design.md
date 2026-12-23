@@ -89,8 +89,10 @@ node "$TOOL" verify --root "$ROOT" --task "$ID" --screen S001_login --revision 1
 | 対象 | 固定の場所 |
 |---|---|
 | 設定ファイル | 案件の `.agent/design-bridge.json` と、`.agent` を `.claude` に読み替えた場所の同名ファイル |
-| 状態フォルダと撮影用の環境 | 案件の `.agent/.local/plugins/design-bridge/`（読み替えた場所も同じ）。`.venv/` を含む |
+| 状態フォルダと旧配置の撮影用の環境 | 案件の `.agent/.local/plugins/design-bridge/`（読み替えた場所も同じ）。直下の `.venv/` を含み、`capture/` は含まない |
 | 個人設定 | ホーム配下の `.agent/.local/plugins/design-bridge/user-config.json`（`.agent` を `.claude` に読み替えた場所も同じ） |
+
+撮影環境（`capture/`）と、その台帳（ホームの `.agent/.local/plugins/design-bridge/capture-environments.json`）は旧形式ではない。撮影環境は setup の構築と撤去が扱う。
 
 削除や整理を頼まれたら、上の固定の場所にあるかどうかと、経路の途中にリンクがあるかどうかだけを示す。中身は開かない。削除は利用者が手で行うよう案内する。非対話では一覧を示して停止する。
 

@@ -100,6 +100,8 @@ Claude Code では `/design-bridge:<スキル名>`、Codex では `$design-bridg
 
 正本は `specs/screens/` と `mocks/` に固定です。設定ファイルの項目（`specsDir`・`mocksDir`・`assetsDir`・`viewport`・`watch`）は使いません。
 
+撮影環境（状態フォルダの `capture/`）と、その台帳（ホーム配下の `.agent/.local/plugins/design-bridge/capture-environments.json`）は旧形式のファイルではありません。撮影環境は setup の構築と撤去が扱います。下の表と手順の対象には含みません。
+
 | 対象 | 場所 | このプラグインの扱い | 整理の方法 |
 |---|---|---|---|
 | 共通設定 | 案件の `.agent/design-bridge.json`（コミット対象。`projectId` を含む） | 読まず、書きません | すべての端末が新しい版になったと確かめられるまでは、差分を確かめて削除しコミットすることを勧めます |

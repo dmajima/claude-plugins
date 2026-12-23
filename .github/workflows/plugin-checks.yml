@@ -118,6 +118,7 @@ jobs:
       - run: node plugins/connector/skills/github/evals/check-routes.mjs
       - run: node tests/native/standalone.test.mjs
       - run: node tests/extra/design.mjs plugins/design-bridge --links
+      - run: node tests/extra/design-setup.mjs plugins/design-bridge --links
 
   isolated-cli:
     # The CLI fixtures use loopback responses. Live tests and reviews stay local.

@@ -1,33 +1,51 @@
-# design-bridge プラグイン共通 依存パッケージ（全スキルの依存をマージ・ADR-024 準拠）
-# - bridge-push: playwright（モック HTML のスクリーンショット生成）
-# - bridge-init / bridge-mock / bridge-pull / bridge-status: 標準ライブラリのみ（依存追加なし）
-#
-# 【セットアップ】
-# venv 構築後、ブラウザバイナリの取得が別途必要:
-#   "<venv>/Scripts/python.exe" -m playwright install chromium
-# ディスク使用量の目安: venv 約 130 MB + Chromium 約 690 MB
-#
-# 【pin の根拠】2026-10-23 に実機検証
-# playwright 1.60.0 が引く Chromium は 148.0.7778.96（Requires-Python >= 3.9）。
-# Python 3.9.8 / Windows 11 上で capture.py の次を実測で確認済み。
-#   通常撮影 / full_page の 20000px クランプ / JavaScript 無効化 /
-#   mocksDir 外サブリソースの遮断 / symlink 除外 / 終了コード 0・2
-#
-# 【CVE 監視ポリシー】
-# - 定期的に `pip-audit` または `osv-scanner` で CVE 公開状況を確認すること
-# - バージョン上げ時は pip install 後にスクリーンショット生成の動作確認を行い pin を更新する
-#
-# 【重要】Chromium 本体は pip の管理外のため pip-audit に捕捉されない。
-# capture.py は bridge-pull 経由で他者が書いた HTML を描画しうるため、
-# レンダラの世代が古いままだと攻撃面になる。playwright の pin を上げると
-# 同梱 Chromium も更新されるので、CVE 確認は pip パッケージだけでなく
-# 「この pin が引く Chromium のバージョン」まで含めて行うこと。
-# 対応表は playwright パッケージ内の driver/package/browsers.json で確認できる。
-# 緩和として capture.py 側で JavaScript 無効化・サブリソース遮断・
-# オフライン描画を行っているが、pin の定期更新を代替するものではない。
-#
-# 【convert-doc との差異】同一マーケットプレイスの convert-doc は 1.48.0（Chromium 130）
-# のまま。design-bridge は第三者が書いた HTML を描画しうるためレンダラ更新の優先度が
-# 高く、pin を揃えずこちらを先行させている。
-
-playwright==1.60.0
+# -*- coding: utf-8 -*-
+# design-bridge の撮影環境の依存定義。setup_venv.sh だけがこのファイルを使う（差し替えはできない）。
+# 目的: モックの HTML を端末の中だけで PNG にする撮影環境に、Playwright とその依存（greenlet）だけを入れる。
+# 導入は --require-hashes --only-binary=:all: --no-deps で行い、下の SHA-256 に一致する wheel だけを使う。
+# 対応: CPython 3.12〜3.14（greenlet の wheel のハッシュがある版）。撮影環境を作れるのは browsers.json に
+#       照合値がある環境（Windows x64・Linux x64）だけ。
+# Chromium: この版の Playwright が取得する headless shell は 161.0.8219.4（revision 1260）。
+# 見直しの期限: 2027-02-28
+# 期限を過ぎると tests/extra/design.mjs が失敗する。Chromium の更新に合わせて、期限より前に見直してもよい。
+# 版を上げる手順:
+#   1. 配布元で Playwright の最新の安定版と、依存の版を確かめる
+#   2. 対象の OS と Python の wheel の SHA-256 と、下の対応表をすべて差し替える
+#   3. headless shell を取得し、browsers.json の版・revision・ファイル数・要約値を差し替える
+#   4. 新しい版の chromium-headless-shell にホスト要件の検証が付いていないか確かめる
+#   5. tests/extra/design.mjs の固定値（依存の行・照合値・期限）を更新する
+#   6. 撮影の回帰試験を実行し、脆弱性の公開情報（Chromium を含む）を確かめて記録する
+# ハッシュと wheel の対応（SHA-256 の先頭 8 桁）:
+#   eaa9ede6 playwright-1.66.1-py3-none-macosx_10_13_x86_64.whl
+#   b39d8277 playwright-1.66.1-py3-none-macosx_11_0_arm64.whl
+#   e7914239 playwright-1.66.1-py3-none-manylinux1_x86_64.whl
+#   da818088 playwright-1.66.1-py3-none-win_amd64.whl
+#   a5876d0a greenlet-3.5.6-cp312-cp312-macosx_11_0_universal2.whl
+#   e85880b5 greenlet-3.5.6-cp312-cp312-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl
+#   975736b0 greenlet-3.5.6-cp312-cp312-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+#   7ac4abb3 greenlet-3.5.6-cp312-cp312-win_amd64.whl
+#   f96f0e30 greenlet-3.5.6-cp313-cp313-macosx_11_0_universal2.whl
+#   c75116c9 greenlet-3.5.6-cp313-cp313-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl
+#   f98e8215 greenlet-3.5.6-cp313-cp313-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+#   5b602b42 greenlet-3.5.6-cp313-cp313-win_amd64.whl
+#   8cddea1b greenlet-3.5.6-cp314-cp314-macosx_11_0_universal2.whl
+#   c59acfa8 greenlet-3.5.6-cp314-cp314-manylinux_2_24_aarch64.manylinux_2_28_aarch64.whl
+#   9a09d59b greenlet-3.5.6-cp314-cp314-manylinux_2_24_x86_64.manylinux_2_28_x86_64.whl
+#   f8f0bd69 greenlet-3.5.6-cp314-cp314-win_amd64.whl
+playwright==1.66.1 \
+    --hash=sha256:eaa9ede6f1b3f2c8382717284e5380d0cca778bce853f2226f797a69fc48d1e1 \
+    --hash=sha256:b39d82771387f78de4e8af24663dfe2f521951c0438e2d99288e0a4d4c7585a3 \
+    --hash=sha256:e7914239af3b60589b8f6c19ee6fb04a9d65ee094d1be30e7e839f5e71440aa7 \
+    --hash=sha256:da81808829484d9986f571d8cf85781d12e9d747e44a77c2bc2abd5ae13e31db
+greenlet==3.5.6 \
+    --hash=sha256:a5876d0a60355af98d535c47f6cd6eb0f8a432396dab26845d380b92f8412422 \
+    --hash=sha256:e85880b538e59a59f55117b81f208a6660ad5ac328aad9305f812d9b8bc67a0f \
+    --hash=sha256:975736b002ed080d124cf81a79cb7e05cb26d6b3f5c7a7b651c0fcce70353aa1 \
+    --hash=sha256:7ac4abb3877c43af320392c664774eef6fa2cc063c79a55fc02d844a3cbe7395 \
+    --hash=sha256:f96f0e30b5a95c7631b12bfe214cbc90ec8fe8cfa36920596c10514a65743519 \
+    --hash=sha256:c75116c9de79949de23006e2d9b35ee82874c594fcf5c0311b439acaa14b8441 \
+    --hash=sha256:f98e8215e172f567ce80eeaed9107fb4d32b6c44f26983d9b8334658136a205a \
+    --hash=sha256:5b602b4201b965a8354d74e232364a66ff243dd142e350d035f46169bb36e13d \
+    --hash=sha256:8cddea1b8339451c2fb3388e138347b6126744f33b611bdb55b7357361cfef46 \
+    --hash=sha256:c59acfa8eb73a1e0d484392dc002bdf001fd4ce73394e0132df3d1ab6093d7cb \
+    --hash=sha256:9a09d59bef1db94f384b5bcc2d523694d338f3df6b757aeeaf7baca5d0c0be88 \
+    --hash=sha256:f8f0bd690e1a41294ac87905e8121c81a3761ec2583c768f13467428606c8c7a
