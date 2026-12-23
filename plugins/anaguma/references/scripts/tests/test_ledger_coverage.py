@@ -47,9 +47,12 @@ class CoverageTable(unittest.TestCase):
                 # 全項目に結果がある（表の行 + 固定注記 + audit の外 = 観点表の項目の数）
                 self.assertEqual(len(result["rows"]) + len(result["fixed_notes"]) + len(result["other_mode"]), len(viewpoints))
                 self.assertEqual(sum(result["counts"].values()), len(result["rows"]))
+                # 報告書の区分の語は、結果ごとに 1 つに決まる
+                self.assertEqual(coverage.REPORT_GROUPS, {"clean": "実施済み", "finding": "実施済み", "not_applicable": "対象外", "out_of_scope": "対象外",
+                                                          "unsupported": "対象外（この版では未対応）", "not_performed": "未実施"})
                 for item in result["rows"]:
                     self.assertIn(item["result"], coverage.RESULTS)
-                    self.assertIn(coverage.REPORT_GROUPS[item["result"]], ("実施済み", "対象外", "対象外（この版では未対応）", "SKIPPED"))
+                    self.assertIn(item["result"], coverage.REPORT_GROUPS)
 
     def test_real_viewpoints_have_no_silent_gap(self):
         """実際の観点表: 判定の記録が無ければ 0.1.0 の audit の観点はすべて未実施（未判定）。項目の追加でも穴は消えない"""

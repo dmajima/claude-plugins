@@ -237,7 +237,7 @@ class CoverageClosure(ReportChecks, unittest.TestCase):
                 ledger_mod._PATTERNS.pop("viewpoints", None)
                 flow.run()
             summary, detail = self.reports_of(flow)
-            self.assertRegex(detail, r"\| VP-L2-ADDED-01 \| 試験で足した観点（L2） \| 未実施（未判定） \| SKIPPED（未判定） \|")
+            self.assertRegex(detail, r"\| VP-L2-ADDED-01 \| 試験で足した観点（L2） \| 未実施（未判定） \| 未実施 \|")
             self.assertNotRegex(detail, r"\| %s \|" % removed_id)
             line = re.search(r"網羅の状況: 注記付き（未実施 ([0-9]+) 件・観点表に無い判定の記録 1 件", detail)
             self.assertIsNotNone(line, "消した項目の判定の記録が数えられていません")

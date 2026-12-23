@@ -18,6 +18,8 @@ from ledger import ledger as ledger_mod
 from ledger import severity, state_map
 from report import grouping, links, mask
 from report.parts import AID_EPSS, AID_KEV, Block, Code, Command, Field, Links, Mark, Prose, Text
+from report.parts import count_of as _count
+from report.parts import join_text as _join
 
 # ---- 表示のラベル（内部の符号は日本語のラベルだけで出す）----
 
@@ -54,24 +56,16 @@ EVIDENCE_LABELS = {
     "unreadable": "読めないため、載せません",
 }
 LANG_FENCES = {"python": "python", "javascript": "javascript", "typescript": "typescript", "vue": "vue", "csharp": "csharp"}
-ACTIVE_STATES = ("open", "fix_pending")
+ACTIVE_STATES = grouping.ACTIVE_STATES
 _STATE_ORDER = ("open", "fix_pending", "fixed", "accepted")
 LEVELS = ("critical", "high", "medium", "low", "unclassified", "unrated")  # 表に並べる順
 _CONFIDENCE_ORDER = ("confirmed", "firm", "tentative")
 IMPACT_NOTE = "確かめていない影響は断定しません。業務への影響は、対象の利用者と扱うデータに照らして人が確かめてください"
 DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
-UNCHANGED_NOTE = "対象のコードと設定は変えていません。修正は利用者が行ってください"
+UNCHANGED_NOTE = "対象のコードと設定は変えていません。修正は、開発の担当者が内容を確かめてから行ってください"
 TENTATIVE_NOTE = "人の確認の前に是正要求へ使わない"
-MAX_RETEST_IDS = 200  # scope/args.py の MAX_IDS と同じ（1 回の retest で指定できる指摘の数）
+MAX_RETEST_IDS = 200  # scope/args.py の MAX_IDS と同じ（1 回の retest で指定できる指摘の数。超えたら命令を分ける）
 REFS_SHOWN = 8  # 見出し表の「観点と基準」に並べる数（残りは件数）
-
-
-def _join(items, sep="・"):
-    return sep.join(item for item in items if item)
-
-
-def _count(value):
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
 
 
 def _distinct(items):
@@ -174,7 +168,7 @@ class GroupContent(object):
 
     __slots__ = (
         "group", "number", "title", "level", "confidence", "state", "waiting", "rows", "attributions", "overview", "impact", "remedy",
-        "verify", "unseen", "references", "retest", "spots",
+        "verify", "unseen", "references", "spots",
     )
 
 
@@ -224,6 +218,20 @@ class FindingContent(object):
         if location.get("kind") == "config_key" and location.get("config_key"):
             return "%s%sの設定 %s" % (location.get("path"), lines, location["config_key"])
         return "%s%s%s" % (location.get("path"), lines, " の " + location["symbol"] if location.get("symbol") else "")
+
+    def spot_place(self, spot):
+        """該当箇所の所在の文。自社のコードと設定は、まとめた指摘のどの行も含む範囲にする（代表の指摘の行だけでは、残りの行がどこにも
+        出ないため）"""
+        location = spot.view["finding"]["location"]
+        if grouping.package_of(spot.view) is not None:
+            return self.place(spot.view)
+        starts = [view["finding"]["location"].get("line_start") for view in spot.views]
+        ends = [view["finding"]["location"].get("line_end") for view in spot.views]
+        lines = [line for line in starts + ends if isinstance(line, int) and line > 0]
+        if not lines:
+            return self.place(spot.view)
+        merged_location = dict(location, line_start=min(lines), line_end=max(lines))
+        return self.place({"finding": {"location": merged_location}})
 
     def what(self, view):
         """ID の表の「観点か助言」の列"""
@@ -333,7 +341,8 @@ class FindingContent(object):
     def remedy_items(self, view):
         """修正案（エージェントの案）と、親と違う観点の修正方針"""
         remediation = view["finding"].get("remediation") or {}
-        items = []
+        fixed = self.fixed_versions_item(view)
+        items = [fixed] if fixed is not None else []
         absent = []
         for name, label in (("diff", "差分"), ("root_fix", "根本的解決"), ("mitigation", "保険的対策")):
             value = remediation.get(name)
@@ -424,7 +433,7 @@ class FindingContent(object):
         content = SpotContent()
         content.spot = spot
         content.number = spot.number
-        content.place = self.place(spot.view)
+        content.place = self.spot_place(spot)
         content.level = level_of(spot.views)
         content.confidence = confidence_of(spot.views)
         content.state = state_of(spot.views)
@@ -464,7 +473,7 @@ class FindingContent(object):
         level = severity.label(content.level)
         levels = [level_of(spot.views) for spot in spots]
         if len(set(levels)) > 1:
-            level += "（%s）" % tally(levels, severity.label, sorted(set(levels), key=severity.order_rank, reverse=True))
+            level += "（%s）" % tally(levels, severity.label, LEVELS)
         confidences = [confidence_of(spot.views) for spot in spots]
         confidence = state_map.confidence_label(content.confidence)
         if len(set(confidences)) > 1:
@@ -501,8 +510,20 @@ class FindingContent(object):
             if not isinstance(attribution, str) or not attribution:
                 continue
             urls = [url for url in viewpoint.get("source_urls") or [] if isinstance(url, str) and url.startswith("https://")]
-            items.append(Links("出典の注記", ((attribution, None),) + tuple(("原典", links.readable(url)) for url in urls)))
+            # 原典が 2 つ以上なら、どこの資料かをホスト名で示す
+            shown = [("原典（%s）" % url.split("/")[2] if len(urls) > 1 else "原典", links.readable(url)) for url in urls]
+            items.append(Links("出典の注記", ((attribution, None),) + tuple(shown)))
         return _distinct(items)
+
+    def fixed_versions_item(self, view):
+        """依存の指摘の、修正が入った版（この実行の照会の結果にある助言だけ。無ければ None）"""
+        package, source = grouping.package_of(view), view["finding"].get("source") or {}
+        if package is None:
+            return None
+        versions = self.r.fixed_versions(package, source.get("advisory_id"))
+        if versions is None:
+            return None
+        return Field("修正が入った版（照会元の値）", _join(versions) or "照会元に記録がありません")
 
     def overview_items(self, group):
         count = len(group.spots)
@@ -530,7 +551,12 @@ class FindingContent(object):
 
     def impact_items(self, group):
         views = unresolved(group.views)
-        return [Text(self.r.impact_sentence(views) + "。"), Text(IMPACT_NOTE)]
+        items = []
+        if group.kind == grouping.KIND_PACKAGE:
+            items.append(Text(self.r.impact_sentence(views) + "。"))
+        else:
+            items.append(Field("一般に起こり得ること", self.r.impact_sentence(views) + "。"))
+        return items + [Text(IMPACT_NOTE)]
 
     def remedy_of_group(self, group):
         items = []
@@ -563,6 +589,17 @@ class FindingContent(object):
                 blocks = [Block(block.ids, [other for other in block.items if other != item]) for block in getattr(spot, name)]
                 setattr(spot, name, [block for block in blocks if block.items])
 
+    @staticmethod
+    def retest_commands(group):
+        """直していない指摘を再確認する命令（1 回で指定できる数を超えたら分ける）"""
+        ids = [view["id"] for view in group.views if view["state"] in ACTIVE_STATES]
+        parts = [ids[start : start + MAX_RETEST_IDS] for start in range(0, len(ids), MAX_RETEST_IDS)]
+        out = []
+        for index, part in enumerate(parts, 1):
+            label = "直した後の再確認（新しいセッションで%s）" % ("。%d 回に分ける %d 回目" % (len(parts), index) if len(parts) > 1 else "")
+            out.append(Command(label, "%s ids=%s" % (names.command("retest"), ",".join(part))))
+        return out
+
     def group(self, group):
         content = GroupContent()
         content.group = group
@@ -582,10 +619,7 @@ class FindingContent(object):
         content.remedy.append(Text(UNCHANGED_NOTE))
         content.verify = self.verify_of_group(group)
         self.hoist(content.verify, content.spots, "tests")
-        ids = [view["id"] for view in group.views if view["state"] in ACTIVE_STATES][:MAX_RETEST_IDS]
-        content.retest = "%s ids=%s" % (names.command("retest"), ",".join(ids)) if ids else None
-        if content.retest:
-            content.verify.append(Command("直した後の再確認（新しいセッションで）", content.retest))
+        content.verify += self.retest_commands(group)
         content.unseen = [Text(text) for text in _distinct(UNSEEN_LABELS.get(view["area"], UNSEEN_LABELS["static"]) for view in group.views)]
         content.references = links.standard_links(self.references(group)[1])
         return content

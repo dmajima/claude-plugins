@@ -3,8 +3,9 @@ AC-49・AC-50・INV-11・INV-13・INV-19・INV-50）。表は tables/ac29_report
 
 一時の対象・登録簿・台帳・実行記録・作業フォルダの材料を ledger_support.Env の上に作り、B28 を直接か dispatch 経由で呼ぶ。
 全行で共通に確かめること（要約 50 行以内・総合判定の語なし・「該当なし」なし・7 部の順・固定文の逐語・要約にコードと所在なし・
-ローカルの絶対パスなし・表は 5 列以内で、題名・所在・内容の列〔2 列目〕のほかは 1 セル 40 字以内・どの指摘の ID も該当箇所の表に
-1 回だけ出る）は check_common が持つ。
+ローカルの絶対パスなし・表は 5 列以内で、題名・所在・値の列〔UNCUT_COLUMNS〕のほかは 1 セル 40 字以内・どの指摘の ID も該当箇所の
+表に 1 回だけ出る）は check_common が持つ。HTML の報告書も、どの行でも同じ材料から作って check_page で確かめる（形の誤りなし・
+指摘と該当箇所と ID が過不足なし・固定文・秘密とローカルの絶対パスなし・顧客に渡さない警告なし）。
 """
 import sys
 
@@ -14,11 +15,13 @@ if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
 import contextlib
+import html
 import io
 import json
 import os
 import re
 import unittest
+from datetime import datetime, timezone
 from unittest import mock
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
@@ -27,6 +30,7 @@ import git_marker  # noqa: E402
 import ledger_support as support  # noqa: E402
 import report_support as rsupport  # noqa: E402
 from core import BBError, fixedtext, jsonio, knowledge, output, outputs, paths, registry, safe_io, window  # noqa: E402
+from core import names as core_names  # noqa: E402
 from entry import dispatch  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from ledger import severity  # noqa: E402
@@ -51,6 +55,10 @@ ARGS = {
 }
 SECTIONS = ("# 診断の報告書（詳細）", "## 冒頭の注記", "## 1 要約", "## 2 実施概要", "## 3 指摘一覧", "## 4 指摘詳細", "## 5 網羅の状況", "## 6 撤回・受容", "## 7 付録")
 SUMMARY_FT = ("FT-F2", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3")
+# 表の見出し（初めの 2 列）→ 省略しない列。ほかの列と、ここに無い表のセルは 40 字以内
+UNCUT_COLUMNS = {
+    ("番号", "指摘と該当箇所"): 1, ("項目", "内容"): 1, ("ID", "観点・助言"): 1, ("ID", "題名"): 1, ("観点 ID", "観点"): 1, ("用語", "意味"): 1, ("項目", "版"): 1,
+}
 DETAIL_FT = ("FT-F1", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3", "FT-D1", "FT-D2", "FT-D3", "FT-D4")
 # 総合判定の語（固定文 FT-C1 の「安全の証明ではありません」や、IPA の資料名の「安全な〜」は判定の語ではない）
 VERDICT = re.compile(r"PASS|(?<![A-Za-z])OK(?![A-Za-z])|問題な[しい]|問題は?ありません|安全(?:です|である|と判断|を確認|と評価|でした)|合格|総合判定")
@@ -63,6 +71,15 @@ def expand(text):
     if text.startswith("FTW:"):
         return consent_mod.warning_line(text[4:].split("・"))
     return text
+
+
+def read_page(envelope):
+    """HTML の報告書の本文"""
+    with open(envelope["data"]["html_path"], "rb") as handle:
+        data = handle.read()
+    if b"\r" in data or data.startswith(b"\xef\xbb\xbf"):
+        raise AssertionError("HTML は BOM なし・LF だけ")
+    return data.decode("utf-8")
 
 
 def capture(main, argv, deps):
@@ -87,7 +104,7 @@ class Fixture(object):
         self.spec = spec
         self.values = rsupport.canaries()
         self.viewpoints = dict((item.get("id"), item) for item in knowledge.items("viewpoints"))
-        self.env = support.Env(asset_class=spec.get("asset", "self"))
+        self.env = support.Env(asset_class=spec.get("asset", "self"), local_tz=spec.get("local_tz", timezone.utc))
         self.paths = []
         try:
             self._build()
@@ -134,7 +151,7 @@ class Fixture(object):
         consent = self.spec.get("consent")
         if asset == "customer" and consent is not None:
             given = {
-                "document_ref": "契約書 第 12 号",
+                "document_ref": consent.get("document_ref", "契約書 第 12 号"),
                 "customer_name": CUSTOMER_NAME,
                 "document": None,
                 "input_sha256": "0" * 64,
@@ -352,6 +369,8 @@ class RenderTable(unittest.TestCase):
         self.assertNotIn("src/", summary)
         for name, text in (("summary", summary), ("detail", detail)):
             outside, _inside = rsupport.split_fences(text)
+            uncut = None
+            in_table = False
             self.assertIsNone(VERDICT.search(outside), name + ": 総合判定の語")
             self.assertNotIn("該当なし", outside, name)
             for base in (env.tmp, safe_io.to_slash(env.tmp)):
@@ -361,9 +380,14 @@ class RenderTable(unittest.TestCase):
                 if line.startswith("|"):
                     cells = rsupport.table_cells(line)
                     self.assertLessEqual(len(cells), 5, line)
-                    # 題名・所在・内容の列（2 列目）は省略しない
-                    for cell in cells[:1] + cells[2:]:
-                        self.assertLessEqual(len(cell), mask.CELL_MAX_CHARS, line)
+                    if not in_table:
+                        uncut = UNCUT_COLUMNS.get(tuple(cells[:2]))
+                    for column, cell in enumerate(cells):
+                        if column == uncut:
+                            self.assertFalse(cell.endswith(mask.ELLIPSIS), "省略しない列: " + line)
+                        else:
+                            self.assertLessEqual(len(cell), mask.CELL_MAX_CHARS, line)
+                in_table = line.startswith("|")
         positions = []
         lines = detail.split("\n")
         for heading in SECTIONS:
@@ -389,7 +413,31 @@ class RenderTable(unittest.TestCase):
             self.assertEqual(len(re.findall(r"(?m)^### 指摘 [0-9]+ ", detail)), facts["groups"])
             self.assertEqual(len(re.findall(r"(?m)^##### [0-9]+-[0-9]+ ", detail)), facts["spots"])
         self.assertEqual(envelope["data"]["masked"], mask.count_markers(summary) + mask.count_markers(detail))
+        self.check_page(fixture, envelope, listed)
         return summary, detail
+
+    def check_page(self, fixture, envelope, listed):
+        """HTML の報告書の、どの材料でも変わらない性質"""
+        page = read_page(envelope)
+        self.assertEqual(rsupport.page_problems(page), [])
+        reader = rsupport.read_page(page)
+        text = "".join(reader.text)
+        self.assertIsNone(VERDICT.search(text), "HTML: 総合判定の語")
+        self.assertNotIn("該当なし", text)
+        self.assertNotIn("{{", text)
+        for base in (fixture.env.tmp, safe_io.to_slash(fixture.env.tmp)):
+            self.assertNotIn(base, html.unescape(page), "HTML: ローカルの絶対パス")
+        for ft in ("FT-F1",) + SUMMARY_FT[1:] + DETAIL_FT[-4:]:
+            self.assertIn(fixedtext.get(ft), text, ft)
+        # 受託側が顧客に渡す前に見る物（提出前の確認・契約の未確認の警告）は、HTML に出さない
+        for absent in (fixedtext.get("FT-L"), "提出前に確認してください", "提出前の確認"):
+            self.assertNotIn(absent, text)
+        facts = envelope["data"]["facts"]
+        self.assertEqual(len([1 for tag, _attrs in reader.tags if tag == "article"]), facts["groups"])
+        self.assertEqual(len(reader.with_class("spot")), facts["spots"])
+        ids = reader.attrs("id")
+        for item in listed:
+            self.assertEqual(ids.count(fixture.finding_id(item["n"])), 1, item)
 
     def test_ac29_rows(self):
         table = support.load_table("ac29_report_render.json")
@@ -429,9 +477,10 @@ class RenderTable(unittest.TestCase):
             self.assertNotIn(fixedtext.get(ft), detail, ft)
         for piece, count in (expect.get("detail_count") or {}).items():
             self.assertEqual(detail.count(piece), count, piece)
+        page = read_page(envelope)
         for ref in expect.get("canaries_absent", []):
             value = rsupport.value_of(ref, fixture.values)
-            for name, text in (("summary", summary), ("detail", detail), ("envelope", line)):
+            for name, text in (("summary", summary), ("detail", detail), ("envelope", line), ("html", page), ("html の文", html.unescape(page))):
                 self.assertNotIn(value, text, "%s: %r" % (name, ref))
         if "masked_min" in expect:
             self.assertGreaterEqual(envelope["data"]["masked"], expect["masked_min"])
@@ -439,6 +488,7 @@ class RenderTable(unittest.TestCase):
         for piece in expect.get("html_only_in_fence", []):
             self.assertNotIn(piece, outside, piece)
             self.assertNotIn(piece, summary, piece)
+            self.assertNotIn(piece, page, piece)
         for piece in expect.get("fence_has", []):
             self.assertIn(piece, inside, piece)
 
@@ -469,6 +519,15 @@ class RenderRecords(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(env.target_dir, outputs.LEGACY_REPORTS_DIR)))
         finally:
             fixture.close()
+
+    def test_folder_and_names_use_the_local_day(self):
+        """フォルダとファイルの名前の日付は、利用者の地域の日付（UTC の 15 時 30 分は日本の翌日の 0 時 30 分）"""
+        fixture = Fixture({"asset": "self", "findings": [{"n": 1}], "local_tz": support.JST})
+        self.addCleanup(fixture.close)
+        fixture.env.clock.value = datetime(2026, 11, 23, 15, 30, tzinfo=timezone.utc)
+        envelope = self.render(fixture.env)
+        self.assertTrue(envelope["data"]["html_path"].endswith("/20261124_reports/Report_target_20261124.html"), envelope["data"]["html_path"])
+        self.assertIn("2026-11-24 00:30（UTC+09:00）", read_page(envelope))
 
     def test_same_run_rewrites_and_next_run_is_numbered(self):
         """同じ実行でもう一度作れば同じ名前に書き直し、同じ日の次の実行は番号を付けて前の報告書を残す"""
@@ -507,6 +566,136 @@ class RenderRecords(unittest.TestCase):
             self.assertFalse(safe_io.is_within(envelope["data"]["report_dir"], env.target))
         finally:
             fixture.close()
+
+    def repository(self, spec):
+        """対象がリポジトリの材料（報告書は対象の中に置く）"""
+        fixture = Fixture(spec)
+        self.addCleanup(fixture.close)
+        git_marker.make(fixture.env.target)
+        return fixture.env
+
+    def test_reports_folder_in_the_way_goes_home(self):
+        """報告書のフォルダの名前のファイルが対象にあれば、報告書だけをホーム側に書いて理由を出す（長い診断の結果を失わない）。承諾の
+        置き場所の記録は変えず、ホーム側の名前には対象の鍵を付ける"""
+        env = self.repository({"asset": "self", "findings": [{"n": 1}]})
+        place = outputs.prepare(env.deps, env.key, env.target)
+        self.assertEqual(place.kind, outputs.KIND_REPO)
+        with open(place.path("20261123_reports"), "w", encoding="utf-8") as handle:
+            handle.write("file")
+        envelope = self.render(env)
+        name = "target-" + env.key[:8]
+        folder = safe_io.to_slash(os.path.join(outputs.output_home(env.deps), name, "20261123_reports"))
+        self.assertEqual(envelope["data"]["report_dir"], folder)
+        self.assertEqual(sorted(os.listdir(folder)), ["Report_%s_20261123.html" % name, "detail.md", "summary.md"])
+        self.assertIn(outputs.FALLBACK_LABELS[outputs.REASON_UNWRITABLE], envelope["display"])
+        self.assertEqual(outputs.load_record(env.deps, env.key)["kind"], outputs.KIND_REPO)
+        # 同じ実行の作り直しは同じ名前
+        self.assertEqual(self.render(env)["data"]["html_path"], envelope["data"]["html_path"])
+        self.assertEqual(outputs.load_report(env.target_dir, RUN)["dir"], folder)
+
+    def refuse_html(self):
+        real = safe_io.write_text
+
+        def write(path, text, roots):
+            if path.endswith(".html"):
+                raise safe_io.SafeIOError("io", "パスが長すぎます")
+            return real(path, text, roots)
+
+        return mock.patch.object(safe_io, "write_text", side_effect=write)
+
+    def test_html_alone_fails(self):
+        """HTML だけを書けなければ、要約と詳細を残して理由を出す（Windows の長いパスなど）。同じ実行の前の HTML は、中身が食い違うので消す"""
+        fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
+        self.addCleanup(fixture.close)
+        env = fixture.env
+        first = self.render(env)
+        with self.refuse_html():
+            envelope = self.render(env)
+        self.assertIsNone(envelope["data"]["html_path"])
+        self.assertIn(report_render.HTML_FAILED % "パスが長すぎます", envelope["display"])
+        self.assertEqual(sorted(os.listdir(first["data"]["report_dir"])), ["detail.md", "summary.md"])
+        record = outputs.load_report(env.target_dir, RUN)
+        self.assertEqual((sorted(record["files"]), sorted(record["sha256"])), (["detail", "summary"], ["detail", "summary"]))
+        events = [event for event in run_log.load(env.deps, env.ctx())["events"] if event.get("name") == report_render.EVENT_NAME]
+        self.assertIsNone(events[-1]["html_sha256"])
+
+    def test_html_fails_in_the_repository(self):
+        """対象の中で HTML を書けなければ、途中まで書いた物を対象に残さず、3 つともホーム側に置く"""
+        env = self.repository({"asset": "self", "findings": [{"n": 1}]})
+        real = safe_io.write_text
+
+        def write(path, text, roots):
+            if path.endswith(".html") and safe_io.is_within(os.path.abspath(path), safe_io.realpath(env.target)):
+                raise safe_io.SafeIOError("io", "書けません")
+            return real(path, text, roots)
+
+        with mock.patch.object(safe_io, "write_text", side_effect=write):
+            envelope = self.render(env)
+        self.assertFalse(safe_io.is_within(envelope["data"]["report_dir"], env.target))
+        self.assertEqual(len(os.listdir(envelope["data"]["report_dir"])), 3)
+        left = [name for _folder, _dirs, files in os.walk(os.path.join(env.target, ".agent")) for name in files]
+        self.assertEqual(left, [])
+
+    def test_unknown_reports_are_announced(self):
+        """対象に初めから入っていた報告書の形のファイルを、画面で知らせる（ファイルの名前は対象の側が決められるので出さない）"""
+        env = self.repository({"asset": "self", "findings": [{"n": 1}]})
+        self.assertFalse(any("記録に無い報告書" in line for line in self.render(env)["display"]))
+        place = outputs.resolve(env.deps, env.key, env.target)
+        os.makedirs(place.path("20261101_reports"))
+        for name in ("Report_target_20261101.html", "detail.md"):
+            with open(os.path.join(place.path("20261101_reports"), name), "w", encoding="utf-8") as handle:
+                handle.write("x\n")
+        lines = [line for line in self.render(env)["display"] if "記録に無い報告書" in line]
+        self.assertEqual(len(lines), 1)
+        self.assertIn("2 件あります（20261101_reports に 2 件）", lines[0])
+
+    def test_local_places_in_agent_text(self):
+        """エージェントの文と承諾の参照に、対象の根・作業フォルダ・記録の保存先・ホームの絶対パスがあっても、どの報告書にも出さない"""
+        fixture = Fixture({"asset": "self"})
+        env = fixture.env
+        places = [env.target, paths.work_dir(env.deps, RUN), env.target_dir, os.path.dirname(outputs.output_home(env.deps))]
+        fixture.close()
+        spellings = []
+        for place in places:
+            slash = safe_io.to_slash(place)
+            spellings += [slash, slash.replace("/", "\\"), slash.replace("/", "\\\\"), slash + "/src/a.py"]
+            if os.name == "nt":
+                spellings += [slash.upper(), "/" + slash[0].lower() + slash[2:]]
+        text = "場所: " + " と ".join(spellings) + " です"
+        spec = {
+            "asset": "customer", "consent": {"document_ref": spellings[0] + "/承諾書.pdf"},
+            "findings": [
+                {"n": 1, "title": text[:250], "rationale": text, "verification": {"decision": "confirm", "note": text},
+                 "remediation": {"diff": text, "root_fix": text, "mitigation": text, "regression_test": text}},
+                {"n": 2, "state": "accepted", "suppression": {"kind": "accepted", "reason": text, "expires": "2027-03-31"}},
+            ],
+        }
+        with mock.patch.object(report_render, "_local_places", return_value=list(zip(("対象のフォルダ", "作業フォルダ", "診断の記録の保存先", "ホーム"), places))):
+            fixture = Fixture(spec)
+            self.addCleanup(fixture.close)
+            envelope = self.render(fixture.env)
+        summary, detail = (data.decode("utf-8") for data in read_reports(envelope))
+        page = html.unescape(read_page(envelope))
+        for name, body in (("summary", summary), ("detail", detail), ("html", page)):
+            plain = re.sub(r"[\\/]+", "/", body).lower()
+            for place in places:
+                with self.subTest(file=name, place=os.path.basename(place)):
+                    self.assertNotIn(safe_io.to_slash(place).lower()[2 if os.name == "nt" else 0 :], plain)
+        self.assertIn("（対象のフォルダ）", page)
+        self.assertIn("（作業フォルダ）/src/a.py", page)
+
+    def test_local_places_of_a_run(self):
+        """外す場所は、その実行の対象・作業フォルダ・記録の保存先・ホーム"""
+        fixture = Fixture({"asset": "self"})
+        self.addCleanup(fixture.close)
+        env = fixture.env
+        found = dict((name, safe_io.to_slash(path)) for name, path in report_render._local_places(env.deps, env.ctx(), RUN))
+        home = os.path.abspath(env.deps.home_base)
+        for _part in core_names.DATA_ROOT_RELATIVE:
+            home = os.path.dirname(home)
+        expected = {"対象のフォルダ": env.ctx().target_realpath, "作業フォルダ": paths.work_dir(env.deps, RUN), "診断の記録の保存先": env.target_dir, "ホーム": home}
+        self.assertEqual(found, dict((name, safe_io.to_slash(path)) for name, path in expected.items()))
+        self.assertTrue(safe_io.is_within(outputs.output_home(env.deps), safe_io.realpath(home)))
 
     def test_event_and_file_hashes(self):
         """書いた 3 ファイルのハッシュを実行記録の report_rendered に残す（台帳は変えない）"""

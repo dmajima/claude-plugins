@@ -1,0 +1,88 @@
+# 報告書の文の部品の試験: 観点ごとの「一般に起こり得ること」（report/consequences.py）と、利用者の端末の場所を文から外す部品
+# （report/local_paths.py）
+# - 起こり得ることの文は、この版で判定するどの観点にもあり、観点表に無い ID が残っていない。断定しない形で、短い
+# - 端末の場所は、区切りと大文字小文字とドライブの綴りが違っても外す。似た名前の別の場所・相対パス・URL は変えない
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import os
+import unittest
+from unittest import mock
+
+_TESTS = os.path.dirname(os.path.realpath(__file__))
+if _TESTS not in sys.path:
+    sys.path[:0] = [_TESTS, os.path.dirname(_TESTS)]
+
+from core import knowledge  # noqa: E402
+from report import consequences, local_paths, mask  # noqa: E402
+
+
+class Consequences(unittest.TestCase):
+    def test_every_viewpoint_of_this_release_has_a_text(self):
+        items = dict((item["id"], item) for item in knowledge.items("viewpoints"))
+        judged = [vid for vid, item in items.items() if item.get("release") == "0.1.0" and item.get("coverage_scope") == "audit"]
+        self.assertGreater(len(judged), 50)
+        self.assertEqual([vid for vid in judged if consequences.of(vid) is None], [])
+        self.assertEqual(sorted(set(consequences.CONSEQUENCES) - set(items)), [])
+        self.assertIsNone(consequences.of("VP-NONE-01"))
+
+    def test_texts_are_short_and_do_not_assert(self):
+        for vid, text in consequences.CONSEQUENCES.items():
+            with self.subTest(viewpoint=vid):
+                self.assertTrue(text.endswith("おそれがあります"), text)
+                self.assertLessEqual(len(text), 80)
+                self.assertEqual(text, " ".join(text.split()))
+                self.assertEqual(mask.mask(text), text)
+        self.assertIn("この対象で起きることは確かめていません", consequences.CAVEAT)
+
+
+class LocalPlaces(unittest.TestCase):
+    WINDOWS = (("対象のフォルダ", "C:\\Users\\taro\\work\\shop"), ("ホーム", "C:\\Users\\taro"), ("診断の記録の保存先", "D:\\"))
+    POSIX = (("対象のフォルダ", "/home/taro/work/shop"), ("ホーム", "/home/taro"))
+    ROWS = (
+        (WINDOWS, "C:\\Users\\taro\\work\\shop\\src\\a.py を直す", "src\\a.py を直す"),
+        (WINDOWS, "C:/Users/taro/work/shop/src/a.py", "src/a.py"),
+        (WINDOWS, "C:\\\\Users\\\\taro\\\\work\\\\shop\\\\src", "src"),
+        (WINDOWS, "/c/Users/taro/work/shop/src/a.py", "src/a.py"),
+        (WINDOWS, "/mnt/c/Users/taro/work/shop", "（対象のフォルダ）"),
+        (WINDOWS, "対象はC:/Users/taro/work/shopです", "対象は（対象のフォルダ）です"),
+        (WINDOWS, "file:///C:/Users/taro/work/shop/index.html", "file:///index.html"),
+        (WINDOWS, "C:/Users/taro/Documents/承諾書.pdf", "（ホーム）/Documents/承諾書.pdf"),
+        (WINDOWS, "C:/Users/taro/work/shop2/a.py", "（ホーム）/work/shop2/a.py"),
+        (WINDOWS, "C:/Users/taro/work/shop.old/a.py", "（ホーム）/work/shop.old/a.py"),
+        (WINDOWS, "C:/Users/taro/work/shop.", "（対象のフォルダ）."),
+        (WINDOWS, "C:/Users/tarou/x", "C:/Users/tarou/x"),
+        (WINDOWS, "src/Users/taro/work/shop/a.py", "src/Users/taro/work/shop/a.py"),
+        (WINDOWS, "D:/x と E:/Users/taro", "D:/x と E:/Users/taro"),
+        (POSIX, "/home/taro/work/shop/src/a.py:10", "src/a.py:10"),
+        (POSIX, "cat /home/taro/.netrc", "cat （ホーム）/.netrc"),
+        (POSIX, "data/home/taro/work/shop/a.py", "data/home/taro/work/shop/a.py"),
+        (POSIX, "https://example.com/home/taro/", "https://example.com/home/taro/"),
+        ((("対象のフォルダ", "/app"), ("ホーム", "/root")), "GET /app/login と src/root/a.py と /root/x", "GET /app/login と src/root/a.py と /root/x"),
+        ((("対象のフォルダ", None),), "そのまま", "そのまま"),
+        ((), "C:/Users/taro", "C:/Users/taro"),
+    )
+
+    def test_rows(self):
+        for places, text, expected in self.ROWS:
+            with self.subTest(text=text):
+                self.assertEqual(local_paths.Hider(places).text(text), expected)
+
+    def test_letter_case_follows_the_os(self):
+        for name, expected in (("nt", "（対象のフォルダ）"), ("posix", "c:/USERS/taro/WORK/shop")):
+            with self.subTest(os=name), mock.patch.object(local_paths.os, "name", name):
+                hider = local_paths.Hider(self.WINDOWS)
+            self.assertEqual(hider.text("c:/USERS/taro/WORK/shop"), expected)
+
+    def test_deep_copies(self):
+        given = {"a": ["/home/taro/work/shop/x.py", 3, None], "b": {"c": "/home/taro"}}
+        self.assertEqual(local_paths.Hider(self.POSIX).deep(given), {"a": ["x.py", 3, None], "b": {"c": "（ホーム）"}})
+        self.assertEqual(given["a"][0], "/home/taro/work/shop/x.py")
+
+
+if __name__ == "__main__":
+    unittest.main()

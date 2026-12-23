@@ -3,7 +3,7 @@
 - 照会の結果（intel-results.json）に照会の失敗（counts の failed と partial）が 1 件でもあれば、依存の packet の取り込み（B20）で、
   依存の段の観点のエージェントの clean をそのまま網羅の値にしない。報告書（B28）の網羅の表で、clean だけの観点は
   「未実施（照会の失敗。影響 N 件）」、指摘のある観点は「実施済み（一部未判定）」になり、「異常なし」「実施済み」にしない。
-  「診断の種類」の表の依存の行も「SKIPPED（照会の失敗。影響 N 件）」にする（report_render.py の _area_skips が coverage.py の
+  「診断の種類」の表の依存の行も「未実施（照会の失敗。影響 N 件）」にする（report_render.py の _area_skips が coverage.py の
   lookup_failed_area を呼ぶ）
 - 失敗なしと、KEV の掲載だけ確かめられない（照会の失敗に数えない）ときは従来どおり。全件が失敗したとき（依存の packet が
   出ない）の既存の扱いは変えない（LD-74 の (2)）
@@ -37,7 +37,7 @@ ARGS = {
     "finding_ids": [], "report_id": None, "need_target": False,
 }
 COVERAGE_ROW = re.compile(r"^\| (VP-[A-Z0-9-]+) \| .*? \| ([^|]+?) \| ([^|]+?) \|$")
-AREA_ROW = re.compile(r"^\| 依存 \| ([^|]+?) \|$")
+AREA_ROW = re.compile(r"^\| 依存 \| ([^|]+?) \| [^|]+ \|$")  # 診断の種類・状況・判定できた観点
 FAILED_ROW = "| 照会に失敗した依存 | %d 件 | 判定不能（照会の失敗） |"
 
 

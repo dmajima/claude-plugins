@@ -18,6 +18,9 @@ from inventory import work as work_mod
 from ledger import acceptance, coverage
 from report import links
 from report.parts import Entry, Field, Heading, Links, Mark, Para, Table, Text
+from report.parts import count_of as _count
+from report.parts import dict_of as _dict
+from report.parts import join_text as _join
 from runlog import run_log
 from scope import consent as consent_mod
 from scope import plan as plan_mod
@@ -26,7 +29,7 @@ from scope import plan as plan_mod
 ASSET_LABELS = {"self": "自分または自社の資産", "company": "自分または自社の資産", "customer": "受託開発先の顧客の資産"}
 # 顧客の資産の網羅の行（audit と retest の両方。版を約束しない形）。詳細の 5 部の 3 要素の影響は、一覧が
 # null なので場面の文（retest は計画〔B14〕と同じ scope/consent.py の文、audit は下の文）
-CUSTOMER_DYNAMIC_LINE = "顧客の動的確認: 未対応"
+CUSTOMER_DYNAMIC_LINE = "顧客の環境への動的確認（要求を送る確かめ）: この版では未対応"
 CUSTOMER_DYNAMIC_AUDIT_IMPACT = "動的確認を行わず、静的・依存・設定の診断だけを行う"
 AREA_LABELS = {"static": "静的", "deps": "依存", "config": "設定"}
 REPORT_ONLY_LABEL = "報告書の再生成（report-only）"
@@ -42,27 +45,23 @@ COMPROMISED_EMPTY_NOTE = ("既知の侵害版の一覧: 0 件（この版は名�
 CVSS_LEGEND = "この版は CVSS の自己評価を出しません"
 DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります"  # evidence/masking.md
 PENDING_FILES_SHOWN = 10  # 取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
+NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
 TERMS = (
+    ("指摘・該当箇所", "指摘は、同じ原因と直し方の問題を 1 つにまとめたもの。該当箇所は、その問題がある場所（ファイルと行、または部品の版）"),
+    ("観点", "診断で確かめる項目。一覧は「観点表の項目」の表"),
     ("推定", "パターンの一致だけ。経路の追跡が途中で切れたもの"),
     ("追跡済み", "入力源から危険な処理までの経路をコードで追跡したもの"),
     ("再現済み", "検証環境で非破壊に再現したもの"),
+    ("修正確認待ち・修正確認済み", "修正確認待ちは、直したと考えられるが確かめが済んでいないもの。修正確認済みは、再確認で直ったことを確かめたもの"),
+    ("再確認（retest）", "直した後に、同じ観点でもう一度確かめる診断"),
     ("判定不能", "前提の確認が通らず、修正の確認に数えないもの"),
     ("未実施", "この実行で判定していないもの（異常なしの意味ではない）"),
     ("受容", "理由・承認者の役割・期限つきで対応を見送ったもの"),
+    ("CWE", "弱点の種類に付けた世界共通の番号"),
+    ("CVSS", "脆弱性の深刻さを 0〜10 で表す世界共通の点数。この報告書は照会元の値を示すだけで、自分では付けない"),
+    ("KEV", "実際に悪用されたことが確かめられた脆弱性の一覧（米国の CISA が公開）"),
+    ("EPSS", "今後 30 日のうちに悪用される見込みの推定値（FIRST が公開）"),
 )
-
-
-def _join(items, sep="・"):
-    return sep.join(item for item in items if item)
-
-
-def _count(value):
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
-
-
-def _dict(value):
-    """ほかの担当の出力の欄（形が違えば空として扱う。黙って値を作らない）"""
-    return value if isinstance(value, dict) else {}
 
 
 def local_time(moment, tz):
@@ -141,14 +140,21 @@ class ReportSections(object):
                 items.append(Text(line))
         return items
 
-    def undone_items(self):
-        """終わっていないことの一覧（取り込みの終わっていない packet・未実施の観点・判定できていない再確認の対象）"""
+    def undone_rows(self):
+        """未実施の観点の [(ID, 題名, 理由)]"""
+        cov = self.coverage
+        rows = cov["not_performed"] if cov["kind"] == "audit" else []
+        return [(row["viewpoint_id"], row.get("title") or row["viewpoint_id"], self.reason_label(row)) for row in rows]
+
+    def undone_items(self, viewpoints=True):
+        """終わっていないことの一覧（取り込みの終わっていない packet・未実施の観点・判定できていない再確認の対象）。viewpoints=False は、
+        未実施の観点を除く（題名つきの表 undone_rows を別に出す HTML）"""
         items = []
         if self.pending:
             head = "取り込みの終わっていない packet の一覧（%d 件。範囲は未判定）:" % len(self.pending)
             items.append(Entry(head, [Text(self.pending_text(item)) for item in self.pending]))
         cov = self.coverage
-        if cov["kind"] == "audit" and cov["not_performed"]:
+        if viewpoints and cov["kind"] == "audit" and cov["not_performed"]:
             groups = {}
             for row in cov["not_performed"]:
                 groups.setdefault(self.reason_label(row), []).append(row["viewpoint_id"])
@@ -361,7 +367,7 @@ class ReportSections(object):
         return self.m["previous_label"] or "記録なし"
 
     def customer_dynamic_items(self):
-        """顧客の資産の網羅の行: 「顧客の動的確認: 未対応」・固定文 FT-M.customer・3 要素・理由コード。
+        """顧客の資産の網羅の行: CUSTOMER_DYNAMIC_LINE・固定文 FT-M.customer・3 要素・理由コード。
         自分または自社の資産は空"""
         if self.m["asset_class"] != "customer":
             return []
@@ -394,13 +400,18 @@ class ReportSections(object):
             rows = []
             for area in coverage.AREAS:
                 status = cov["area_status"][area]
-                rows.append((AREA_LABELS[area], "実施済み" if status["status"] == "performed" else "SKIPPED（%s）" % self.reason_label({"reason": status["reason"]})))
-            items += [Heading("診断の種類"), Table(("診断の種類", "状況"), rows, ())]
+                total = [row for row in cov["rows"] if area in ((self.vp.get(row["viewpoint_id"]) or {}).get("areas") or []) and row["result"] not in ("unsupported", "not_applicable", "out_of_scope")]
+                judged = sum(1 for row in total if row["result"] in ("clean", "finding"))
+                state = "実施済み" if status["status"] == "performed" else "未実施（%s）" % self.reason_label({"reason": status["reason"]})
+                rows.append((AREA_LABELS[area], state, "%d 項目のうち %d 項目" % (len(total), judged)))
+            items += [Heading("診断の種類"), Table(("診断の種類", "状況", "判定できた観点"), rows, ())]
             rows = [(row["viewpoint_id"], row.get("title") or row["viewpoint_id"], self.row_result(row), self.row_group(row)) for row in cov["rows"]]
             items += [Heading("観点表の項目"), Table(("観点 ID", "観点", "結果", "区分"), rows, (1,))]
             unsupported = [row for row in cov["rows"] if row["result"] == "unsupported"]
             if unsupported:
-                stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="観点表の %d 項目は、この版では判定していません" % len(unsupported))
+                excluded = sum(1 for row in unsupported if row.get("release") == NOT_REVIEWED_RELEASE)
+                parts = "この版では未対応 %d・診断の対象にしない %d" % (len(unsupported) - excluded, excluded)
+                stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="観点表の %d 項目（%s）は判定していません" % (len(unsupported), parts))
                 items += [Para("対象外（この版では未対応）の項目について:")] + stop_items(stop) + [Mark("理由コード", "OUT_OF_RELEASE_SCOPE")]
             if cov["unknown"]:
                 items += [Heading("観点表に無い判定の記録"), Text(_join(cov["unknown"]) + "（観点表から消えた観点の記録。判定に使っていません）")]

@@ -1,5 +1,5 @@
 // HTML の報告書の動き（references/scripts/report/report_html.py がページの中に埋め込む。通信も保存もしない）
-// - 指摘の絞り込み（文字・重大度・状態・確度）と、一覧・詳細・目次・升目の表示の切り替え
+// - 指摘の絞り込み（文字・重大度・状態・確度）と、一覧・詳細・目次・升目の表示の切り替え。印刷では CSS が隠した物も出す
 // - 目次の今の位置の強調と、狭い画面での目次の開け閉め
 // - 番号や ID へのリンクで、閉じている該当箇所を開く。印刷の前にすべて開き、後で元に戻す
 // - 文は textContent だけで扱い、HTML を組み立てない。このスクリプトが動かなくても、目次・本文・開け閉めは使える
@@ -45,7 +45,8 @@
   function plain(text) {
     return text.normalize("NFKC").toLowerCase();
   }
-  // 親の文（該当箇所を除く）と該当箇所の文を、初めて使うときに作る
+  // 親の文（どの箇所にも当たる題名・説明・修正方針など。箇所ごとの値を集めた data-skip の所と、該当箇所を除く）と、該当箇所の文を、
+  // 初めて使うときに作る
   function prepare() {
     findings.forEach(function (finding) {
       if (finding.text !== null) {
@@ -53,8 +54,12 @@
       }
       var text = "";
       Array.prototype.forEach.call(finding.node.children, function (child) {
-        if (!child.classList.contains("spots")) {
-          text += " " + child.textContent;
+        if (!child.classList.contains("spots") && !child.hasAttribute("data-skip")) {
+          var copy = child.cloneNode(true);
+          all("[data-skip]", copy).forEach(function (node) {
+            node.parentNode.removeChild(node);
+          });
+          text += " " + copy.textContent;
         }
       });
       finding.text = plain(text);
@@ -70,13 +75,9 @@
       return box.value;
     });
   }
-  function show(items, visible, className) {
+  function show(items, visible) {
     items.forEach(function (item) {
-      if (item.classList.contains("sq")) {
-        item.classList.toggle("dim", !visible);
-      } else {
-        item.hidden = !visible;
-      }
+      item.hidden = !visible;
     });
   }
   function apply() {
@@ -112,8 +113,10 @@
         return row.hidden;
       });
     });
-    hits.textContent = "指摘 " + shown + " / " + findings.length + " 件・該当箇所 " + places + " / " + total + " か所を表示しています" +
-      (shown ? "" : "。条件に当たる指摘がありません。絞り込みを解除するか、言葉を減らしてください");
+    var count = "指摘 " + shown + " / " + findings.length + " 件・該当箇所 " + places + " / " + total + " か所を表示しています";
+    hits.textContent = count + (shown ? "" : "。条件に当たる指摘がありません。絞り込みを解除するか、言葉を減らしてください");
+    byId("filtered").hidden = places === total;
+    byId("filtered-text").textContent = "絞り込み中です: " + count;
   }
 
   if (form && findings.length) {
@@ -139,13 +142,13 @@
   var toggle = byId("toggle");
   if (toggle) {
     toggle.hidden = false;
+    var opened = false;
     toggle.addEventListener("click", function () {
-      var open = toggle.getAttribute("aria-pressed") !== "true";
+      opened = !opened;
       all(".spot").forEach(function (spot) {
-        spot.open = open;
+        spot.open = opened;
       });
-      toggle.setAttribute("aria-pressed", open ? "true" : "false");
-      toggle.textContent = open ? "該当箇所をすべて閉じる" : "該当箇所をすべて開く";
+      toggle.textContent = opened ? "該当箇所をすべて閉じる" : "該当箇所をすべて開く";
     });
   }
   // リンクの先が閉じた枠の中や、絞り込みで隠れた所なら、見えるようにしてから移る
@@ -202,9 +205,12 @@
 
   // ---- 命令の写し ----
 
+  // done には、写せたかを渡す
   function copy(text, done) {
     if (navigator.clipboard && window.isSecureContext) {
-      navigator.clipboard.writeText(text).then(done, function () {
+      navigator.clipboard.writeText(text).then(function () {
+        done(true);
+      }, function () {
         fallback(text, done);
       });
     } else {
@@ -224,24 +230,31 @@
       copied = false;
     }
     document.body.removeChild(area);
-    if (copied) {
-      done();
-    }
+    done(copied);
   }
   all(".cmd code").forEach(function (code) {
     var button = document.createElement("button");
+    var status = document.createElement("span");
+    var finding = code.closest(".finding");
     button.type = "button";
     button.className = "btn";
     button.textContent = "コピーする";
+    if (finding) {
+      button.setAttribute("aria-label", "コピーする（指摘 " + finding.id.slice(1) + " の再確認の命令）");
+    }
+    status.className = "copied";
+    status.setAttribute("role", "status");
     button.addEventListener("click", function () {
-      copy(code.textContent, function () {
-        button.textContent = "コピーしました";
+      copy(code.textContent, function (copied) {
+        button.focus();
+        status.textContent = copied ? "コピーしました" : "コピーできませんでした。命令の文を選んで写してください";
         window.setTimeout(function () {
-          button.textContent = "コピーする";
-        }, 2000);
+          status.textContent = "";
+        }, 4000);
       });
     });
     code.parentNode.insertBefore(button, code.nextSibling);
+    code.parentNode.insertBefore(status, button.nextSibling);
   });
 
   // ---- 目次 ----
@@ -249,10 +262,17 @@
   var toc = byId("toc");
   var opener = byId("toc-open");
   var closer = byId("toc-close");
+  // 引き出しを開いている間は、後ろの本文へ焦点が移らないようにする（inert）
   function setToc(open) {
     toc.classList.toggle("open", open);
     opener.setAttribute("aria-expanded", open ? "true" : "false");
+    all("main, .skip, .toc-open").forEach(function (node) {
+      node.inert = open;
+    });
   }
+  window.matchMedia("(min-width: 76rem)").addEventListener("change", function () {
+    setToc(false);
+  });
   opener.addEventListener("click", function () {
     setToc(!toc.classList.contains("open"));
     if (toc.classList.contains("open")) {
@@ -281,25 +301,30 @@
   });
 
   // 今の位置: 画面の上から 3 割の線より上に始まる見出しのうち、いちばん下のもの
-  var entries = all("a[href^='#']", toc).map(function (link) {
-    return { link: link, node: byId(link.getAttribute("href").slice(1)) };
-  }).filter(function (entry) {
-    return entry.node;
-  });
+  // 節 → 指摘 → 該当箇所の順に、今の節の中だけを見る（件数が多くても、位置を読む要素を増やさない）
+  function entriesOf(list) {
+    return !list ? [] : Array.prototype.map.call(list.children, function (item) {
+      var link = item.querySelector("a");
+      return { link: link, node: byId(link.getAttribute("href").slice(1)), items: entriesOf(item.querySelector("ol")) };
+    });
+  }
+  var entries = entriesOf(toc.querySelector("ol"));
   var current = null;
   var waiting = false;
-  function locate() {
-    waiting = false;
-    var line = window.innerHeight * 0.3;
-    var found = entries[0];
-    entries.forEach(function (entry) {
+  function lastAbove(items, line) {
+    var found = null;
+    items.forEach(function (entry) {
       if (entry.node.getClientRects().length && entry.node.getBoundingClientRect().top <= line) {
         found = entry;
       }
     });
+    return found && (lastAbove(found.items, line) || found);
+  }
+  function locate() {
+    waiting = false;
+    var found = lastAbove(entries, window.innerHeight * 0.3) || entries[0];
     if (window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 2) {
-      var last = entries[entries.length - 1];
-      found = last.node.getClientRects().length ? last : found;
+      found = entries[entries.length - 1];
     }
     if (!found || found === current) {
       return;

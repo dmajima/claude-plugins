@@ -96,6 +96,28 @@ class MaskTable(unittest.TestCase):
         self.assertEqual(doc["data"]["entry"], entry)
         self.assertEqual(doc["next"][0]["command"], 'bash "%s" %s' % (doc["data"]["entry"], rest))
 
+    def test_layers_leave_nothing_to_find(self):
+        """伏せるたびに次の段が現れる値（変形の中に、値と、もう 1 段の変形がある）でも、伏せた文の走査は必ず空になる。残ると、対象の
+        文 1 つで報告書を作れなくなる"""
+        values = rsupport.canaries()
+        for encoder in ("percent", "entity", "uescape"):
+            text = ""
+            for depth in range(1, 7):
+                text = rsupport.ENCODERS[encoder]("%s %s " % (values["github"], text))
+                if len(text) > 200000:
+                    break
+                for shape in ("%s", "前の行\n値は %s です\n後の行"):
+                    with self.subTest(encoder=encoder, depth=depth, shape=shape[:2]):
+                        out = mask.mask(shape % text)
+                        self.assertEqual(mask.scan(out), [])
+                        self.assertEqual(mask.mask(out), out)
+                        self.assertGreaterEqual(mask.count_markers(out), 1)
+                        self.assertNotIn(values["github"], out)
+                        self.assertNotIn(rsupport.ENCODERS[encoder](values["github"]), out)
+                        if "\n" in shape:
+                            self.assertTrue(out.startswith("前の行\n") and out.endswith("\n後の行"), "ほかの行は残す")
+        self.assertEqual(mask.scan(mask.NESTED), [])
+
     def test_long_input_is_linear_enough(self):
         """対象由来の長い入力（256 KiB 前後）でも伏せる処理が終わる（量指定の取り合いで遅くならない）"""
         values = rsupport.canaries()

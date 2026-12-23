@@ -37,6 +37,21 @@ AID_EPSS = "FIRST の説明"
 AIDS = frozenset((AID_CVSS, AID_KEV, AID_EPSS))
 
 
+def join_text(items, sep="・"):
+    """空でない文だけをつなぐ"""
+    return sep.join(item for item in items if item)
+
+
+def count_of(value):
+    """ほかの担当の出力の件数の欄（0 以上の整数でなければ 0。形の違う値から件数を作らない）"""
+    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+
+
+def dict_of(value):
+    """ほかの担当の出力の欄（形が違えば空として扱う。黙って値を作らない）"""
+    return value if isinstance(value, dict) else {}
+
+
 def link_text(shown, url):
     """リンクの 1 件の文（URL があれば後ろに添える。表示が URL と同じなら URL だけ）"""
     if not url:

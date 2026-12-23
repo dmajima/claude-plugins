@@ -32,7 +32,7 @@ import l2lib  # noqa: E402
 from core import fixedtext, knowledge, reasons  # noqa: E402
 from fixtures import build_repos  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
-from report import report_render  # noqa: E402
+from report import report_render, sections  # noqa: E402
 from stubs import replay_server as rs  # noqa: E402
 from stubs import snapshot_fetch  # noqa: E402
 
@@ -67,6 +67,14 @@ def finding_block(detail, finding_id):
     row = detail.index("\n| %s |" % finding_id)
     start = detail.rindex("\n##### ", 0, row)
     ends = [detail.find(mark, row) for mark in ("\n##### ", "\n### ", "\n## ")]
+    return detail[start:min([end for end in ends if end >= 0] or [len(detail)])]
+
+
+def parent_block(detail, finding_id):
+    """詳細の 4 部の、その指摘（ID）を含む指摘（親）の節の全体（### 指摘 N から、次の指摘か部の見出しまで。どの該当箇所も含む）"""
+    row = detail.index("\n| %s |" % finding_id)
+    start = detail.rindex("\n### 指摘 ", 0, row)
+    ends = [detail.find(mark, row) for mark in ("\n### ", "\n## ")]
     return detail[start:min([end for end in ends if end >= 0] or [len(detail)])]
 
 
@@ -149,8 +157,8 @@ class CustomerDynamic(unittest.TestCase):
             shown = "\n".join(line for env in retest.envelopes() for line in env.get("display") or []) + "\n" + detail
             for line in three_elements("CUSTOMER_DYNAMIC_UNSUPPORTED"):
                 self.assertIn(line, shown, "CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素が出ていません")
-            self.assertIn("顧客の動的確認: 未対応", detail)
-            self.assertIn("顧客の動的確認: 未対応", summary)
+            self.assertIn(sections.CUSTOMER_DYNAMIC_LINE, detail)
+            self.assertIn(sections.CUSTOMER_DYNAMIC_LINE, summary)
         finally:
             audit.close()
             stub.stop()
@@ -178,7 +186,8 @@ class SelfCvss(unittest.TestCase):
             self.assertIn("重大度（自社のコード）: 決定表による（本プラグインの基準（影響と前提条件）による自己評価）", detail)
             for finding in own:
                 self.assertNotIn("cvss", repr(finding.get("severity")).lower())
-                block = finding_block(detail, finding["finding_id"])
+                # 親（要点・修正方針など）と、どの該当箇所にも出さない
+                block = parent_block(detail, finding["finding_id"])
                 self.assertNotIn("CVSS", block, finding["finding_id"])
                 self.assertIsNone(CVSS_VECTOR.search(block))
             for finding in deps:

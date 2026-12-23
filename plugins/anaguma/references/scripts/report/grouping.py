@@ -9,7 +9,8 @@
 # - 1 か所が複数の観点に当たるときは、いちばん多くの箇所に当たる観点の親に 1 回だけ入れる（同数なら重大度の高い指摘の観点、
 #   それも同じなら並び順の先の観点）。ほかの観点は、その箇所と親に「あわせて指摘した観点」として残し、その観点の親がほかにあれば
 #   相互に示す（どの指摘も黙って消さない。ID の数は、まとめる前と後で同じ）
-# - 並び順と番号: 親は、中の指摘のいちばん先の並び順（KEV → EPSS → 重大度）。子は重大度 → パス → 行。番号は report_render が、
+# - 並び順と番号: 親は、中の直していない指摘（未対応・修正確認待ち）のいちばん先の並び順（KEV → EPSS → 重大度）。直した指摘だけの親は
+#   後ろに置く。子は、直していない箇所が先で、その中は重大度 → パス → 行。番号は report_render が、
 #   確認済みの親から順に付ける（指摘 1、該当箇所 1-1）。番号はその報告書の中だけのもの
 # - ここは読むだけの純粋な関数（ファイルにもネットワークにも触れない。文も作らない）
 import sys
@@ -23,6 +24,11 @@ from ledger import severity
 
 KIND_VIEWPOINT = "viewpoint"
 KIND_PACKAGE = "package"
+ACTIVE_STATES = ("open", "fix_pending")  # 直していない（未対応・修正確認待ち）
+
+
+def is_active(view):
+    return view["state"] in ACTIVE_STATES
 
 
 def package_of(view):
@@ -68,15 +74,22 @@ def same_place(a, b):
 
 
 class Spot(object):
-    """該当箇所 1 か所。views は同じ場所の指摘（親の観点の指摘が先、その中は並び順）。number は「1-2」の形（番号を付けるまで None）"""
+    """該当箇所 1 か所。views は同じ場所の指摘（親の観点の指摘が先、その中は並び順）。number は「1-2」の形（番号を付けるまで None）。
+    active は直していない指摘があるか、order は並び順（直していない指摘があれば、その中のいちばん先）"""
 
-    __slots__ = ("views", "group", "number", "order")
+    __slots__ = ("views", "group", "number", "active", "order")
 
-    def __init__(self, views, order):
-        self.views = views
+    def __init__(self, items):
+        """items は [(並び順の番号, 指摘), …]（番号の順）"""
+        self.views = [view for _order, view in items]
         self.group = None
         self.number = None
-        self.order = order
+        self.active = any(is_active(view) for view in self.views)
+        self.order = min(order for order, view in items if is_active(view) or not self.active)
+
+    def unresolved(self):
+        """直していない指摘（無ければ全部）"""
+        return [view for view in self.views if is_active(view) or not self.active]
 
     @property
     def view(self):
@@ -129,14 +142,17 @@ class Group(object):
         return list(counts.items())
 
     def order(self):
-        return min(spot.order for spot in self.spots)
+        """並び順の鍵（直していない箇所のある親が先）"""
+        return min((not spot.active, spot.order) for spot in self.spots)
 
 
 def spots_of(views):
     """指摘（並び順）を該当箇所にまとめる"""
-    by_path = {}
+    by_path = {}  # 総当たりで比べる組。依存は 1 つの依存の記録に多く集まるので、同じパッケージの同じ版ごとに先に分ける
     for index, view in enumerate(views):
-        by_path.setdefault(view["finding"]["location"].get("path"), []).append((index, view))
+        package = package_of(view)
+        exact = (key_of(view), str(package.get("version"))) if package is not None else None
+        by_path.setdefault((view["finding"]["location"].get("path"), exact), []).append((index, view))
     out = []
     for items in by_path.values():
         clusters = []
@@ -145,8 +161,7 @@ def spots_of(views):
             merged = [item for cluster in touching for item in cluster] + [(index, view)]
             clusters = [cluster for cluster in clusters if cluster not in touching] + [merged]
         for cluster in clusters:
-            cluster.sort(key=lambda item: item[0])
-            out.append(Spot([view for _order, view in cluster], cluster[0][0]))
+            out.append(Spot(sorted(cluster, key=lambda item: item[0])))
     out.sort(key=lambda spot: spot.order)
     return out
 
@@ -169,7 +184,8 @@ def _spot_sort_key(spot):
     location = spot.view["finding"]["location"]
     ranges = _ranges(spot.view)
     return (
-        -max(severity.order_rank(view["level"]) for view in spot.views),
+        not spot.active,
+        -max(severity.order_rank(view["level"]) for view in spot.unresolved()),
         str(location.get("path")),
         ranges[0][0] if ranges else 0,
         spot.order,

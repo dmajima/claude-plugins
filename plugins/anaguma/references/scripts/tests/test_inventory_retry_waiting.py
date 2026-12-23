@@ -121,7 +121,7 @@ class WaitingReport(unittest.TestCase):
         notice = "診断全体の上限（%s）で止めたため、packet 1 件が未完了です" % work.LIMIT_LABELS["retries"]
         self.assertIn(notice, summary)
         self.assertIn(notice, detail)
-        skipped = "SKIPPED（%s）" % coverage.REASON_LABELS["limit_exceeded"]
+        skipped = "未実施（%s）" % coverage.REASON_LABELS["limit_exceeded"]
         self.assertIn("| %s | %s |" % (report_render.AREA_LABELS["static"], skipped), detail)
         rows = dict((cells[0], cells[2]) for cells in (line.strip("| ").split(" | ") for line in detail.splitlines()
                                                          if line.startswith("| VP-")) if len(cells) >= 4)

@@ -26,7 +26,7 @@
 #   〔next_review_due〕を過ぎた資料の件数と点検の記録 last_checked は報告書に出さない。目安を過ぎても止めない）
 # - 取り込みの終わっていない packet: 発行済み（work.json）で実行記録に取り込みの終わり（ok か blocked）
 #   が無い packet は、作業フォルダの packets/ の packet の観点とファイルを、上限の未判定（_limit_records）と同じ形で未判定にする
-#   （その段は SKIPPED〔取り込みの終わっていない packet〕、観点は「異常なし」にしない）。冒頭の注記に件数、詳細の冒頭に一覧を出す
+#   （その段は「未実施（取り込みの終わっていない packet）」、観点は「異常なし」にしない）。冒頭の注記に件数、詳細の冒頭に一覧を出す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -38,7 +38,7 @@ import os
 from datetime import timezone
 
 import scope as scope_common
-from core import BBError, fixedtext, jsonio, knowledge, output, outputs, paths, reasons, registry, safe_io, schema, window
+from core import BBError, fixedtext, jsonio, knowledge, names, output, outputs, paths, reasons, registry, safe_io, schema, window
 from core import deps as deps_mod
 from inventory import inventory as inventory_mod
 from inventory import work as work_mod
@@ -46,8 +46,11 @@ from ledger import coverage, severity, state_map
 from ledger import ledger as ledger_mod
 from refresh import refresh_scan
 from report import findings as findings_mod
-from report import grouping, mask, parts, report_html, sections
-from report.sections import AREA_LABELS, ASSET_LABELS, CUSTOMER_DYNAMIC_LINE, CVSS_LEGEND, MANUAL_NOTE, OUT_OF_SCOPE_RESULT, REPORT_ONLY_LABEL  # noqa: F401（CVSS_LEGEND は試験が読む）
+from report import consequences, grouping, local_paths, mask, parts, report_html, sections
+from report.parts import count_of as _count
+from report.parts import dict_of as _dict
+from report.parts import join_text as _join
+from report.sections import AREA_LABELS, ASSET_LABELS, CUSTOMER_DYNAMIC_LINE, CVSS_LEGEND, MANUAL_NOTE, NOT_REVIEWED_RELEASE, OUT_OF_SCOPE_RESULT, REPORT_ONLY_LABEL  # noqa: F401（CVSS_LEGEND は試験が読む）
 from runlog import run_log
 from scope import consent as consent_mod
 from scope import plan as plan_mod
@@ -55,6 +58,8 @@ from scope import scope_guard
 
 CMD = "report render"
 SUMMARY_MAX_LINES = 50
+NUMBERS_SHOWN = 10  # 文の中に並べる番号の数（残りは件数）
+FIXED_VERSIONS_SHOWN = 8
 TOP_N = 3
 IDS_SHOWN = 3
 EVENT_NAME = "report_rendered"
@@ -62,6 +67,7 @@ TMP_MAX_BYTES = 256 * 1024 * 1024
 MASKED_SLOT = "{{masked_count}}"
 IN_DETAIL = "一覧は詳細の冒頭の注記と 5 部"  # 要約と画面の、未実施の一覧の場所の案内
 HTML_SKIPPED = "HTML の報告書は作りませんでした（秘匿の検査で、伏せ残しの疑いのある文が見つかったため）。要約と詳細を使ってください"
+HTML_FAILED = "HTML の報告書は書けませんでした（%s）。要約と詳細を使ってください"
 # 作業フォルダの tmp/ のほかの担当の出力（名前と schema は書き手のモジュールの定数と同じ）
 TMP_DOCS = {
     "preflight": ("preflight.json", "bb.preflight/1"),  # preflight/preflight.py の RECORD_NAME・SCHEMA
@@ -92,7 +98,7 @@ SEVERITY_ROWS = ("critical", "high", "medium", "low", "unclassified", "unrated")
 MAIN_SEVERITIES = ("critical", "high", "medium", "low")
 STATE_COLUMNS = ("open", "fix_pending", "fixed", "accepted")
 LISTED_STATES = ("open", "fix_pending", "fixed")
-ACTIVE_STATES = ("open", "fix_pending")
+ACTIVE_STATES = grouping.ACTIVE_STATES
 CONTRACT_ITEMS = ("個人データの扱い", "契約終了時の返却と削除")  # scope/consent.py の contract_warnings の項目名
 VERSION_ASSETS = (
     ("viewpoints", "観点表"),
@@ -105,7 +111,6 @@ VERSION_ASSETS = (
 # ---- 固定の文（固定文の ID を持たない、本モジュールの決まった言い回し）----
 
 HOOK_NOTE = "フック未稼働。書き込みは事後検出のみ"  # evidence/report-structure.md の 2 章
-NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
 _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 
@@ -206,6 +211,14 @@ def pending_packets(deps, run_id, work, events):
     return out
 
 
+def _local_places(deps, ctx, run_id):
+    """報告書の文から外す、利用者の端末の場所 [(名前, 絶対パス)]"""
+    home = os.path.abspath(deps.home_base)
+    for _part in names.DATA_ROOT_RELATIVE:
+        home = os.path.dirname(home)
+    return [(local_paths.TARGET, ctx.target_realpath), ("作業フォルダ", paths.work_dir(deps, run_id)), ("診断の記録の保存先", ctx.target_dir), ("ホーム", home)]
+
+
 def collect(deps, run_id):
     """報告書の材料を読む（書き込みなし）。台帳か実行記録の連鎖が一致しなければ ChainBroken（終了コード 12）"""
     state = window.load_state(deps, run_id)
@@ -239,6 +252,7 @@ def collect(deps, run_id):
     return {
         "run_id": run_id,
         "ctx": ctx,
+        "local_places": _local_places(deps, ctx, run_id),
         "state": state,
         "args": args,
         "mode": state["mode"],
@@ -284,17 +298,10 @@ def collect(deps, run_id):
 # ---- 文の部品 ----
 
 
-def _join(items, sep="・"):
-    return sep.join(item for item in items if item)
-
-
-def _count(value):
-    return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
-
-
-def _dict(value):
-    """ほかの担当の出力の欄（形が違えば空として扱う。黙って値を作らない）"""
-    return value if isinstance(value, dict) else {}
+def _numbers(items):
+    """番号の並び（多ければ、後ろは数で示す）"""
+    more = len(items) - NUMBERS_SHOWN
+    return _join(items[:NUMBERS_SHOWN] + (["ほか %d" % more] if more > 0 else []))
 
 
 def role_label(code):
@@ -314,7 +321,8 @@ class Report(sections.ReportSections):
         self.today = m["today"]
         self.tz = m["tz"]
         self.vp = dict((item.get("id"), item) for item in m["viewpoints"] if isinstance(item, dict))
-        views = [self._view(finding) for finding in m["findings"]]
+        self.hider = local_paths.Hider(m.get("local_places") or ())
+        views = [self._view(self.hider.deep(finding)) for finding in m["findings"]]
         views.sort(key=lambda view: severity.priority_key(view["finding"]))
         self.views = views
         self.listed = [view for view in views if view["state"] in LISTED_STATES]
@@ -419,12 +427,12 @@ class Report(sections.ReportSections):
             if area in limited_areas:
                 skips[area] = "limit_exceeded"
                 continue
-            # 取り込みの終わっていない packet のある段は「実施済み」としない（SKIPPED〔取り込みの終わっていない packet〕）
+            # 取り込みの終わっていない packet のある段は「実施済み」としない（「未実施（取り込みの終わっていない packet）」）
             if area in pending_areas:
                 skips[area] = coverage.NOT_INGESTED
                 continue
             # 依存の段は、照会の失敗の記録（依存の packet の取り込みで足したもの）があれば「実施済み」としない
-            # （SKIPPED〔照会の失敗。影響 N 件〕）
+            # （「未実施（照会の失敗。影響 N 件）」）
             failed = coverage.lookup_failed_area(records) if area == "deps" else None
             if failed is not None:
                 skips[area] = failed
@@ -576,7 +584,7 @@ class Report(sections.ReportSections):
             return MANUAL_NOTE
         group = coverage.REPORT_GROUPS.get(result, result)
         if result == "not_performed":
-            return "SKIPPED（%s）" % self.reason_label(row)
+            return group
         if row.get("partial"):
             return group + "（一部未判定）"
         return group
@@ -603,7 +611,7 @@ class Report(sections.ReportSections):
             "name": name,
             "word": word,
             "recorded": recorded,
-            "document_ref": (consent or {}).get("document_ref") or "記録なし",
+            "document_ref": self.hider.text((consent or {}).get("document_ref") or "記録なし"),
             "approver_role": role_label((consent or {}).get("approver_role")),
             "verified_by_role": role_label((consent or {}).get("verified_by_role")),
             "warnings": names,
@@ -700,17 +708,35 @@ class Report(sections.ReportSections):
     def created_text(self):
         return sections.local_time(self.m["now"], self.tz)
 
-    def conclusion(self, where=None):
-        """結論の 1 文。where は未実施の一覧の場所の案内（HTML だけ）"""
+    def conclusion(self):
+        """結論の文: 直っていない指摘（親）と直す場所（該当箇所）の数・推定だけの指摘の数"""
         groups = self.active_groups()
-        text = "台帳の未対応・修正確認待ちの指摘は %d 件" % len(groups)
-        if groups:
-            levels = findings_mod.tally([findings_mod.level_of(group.views) for group in groups], severity.label, SEVERITY_ROWS)
-            text += "（%s。該当箇所は %d か所）" % (levels, len(self.active_spots()))
+        if not groups:
+            return "直っていない指摘は 0 件です。"
+        levels = findings_mod.tally([findings_mod.level_of(group.views) for group in groups], severity.label, SEVERITY_ROWS)
+        text = "直っていない指摘は %d 件（指摘ごとのいちばん高い重大度: %s）、直す場所（該当箇所）は %d か所です。" % (len(groups), levels, len(self.active_spots()))
         waiting = [group for group in groups if findings_mod.group_waiting(group)]
         if waiting:
-            text += "で、うち人の確認待ち（推定）は %d 件" % len(waiting)
-        return text + "、" + self.coverage_line(where).replace("網羅の状況: ", "網羅の状況は") + "です。"
+            text += "うち %d 件は推定だけで、先に人の確認が要ります。" % len(waiting)
+        return text
+
+    def coverage_sentence(self):
+        """どこまで調べたかの文（結論に続けて出す。調べていない項目の規模が分かるように、全体の数と並べる）"""
+        cov = self.coverage
+        if cov["kind"] == "retest":
+            if not cov["selected"]:
+                return "再確認の対象の記録がありません。"
+            judged = sum(1 for item in cov["items"] if item["performed"] and item["result"] != "indeterminate")
+            return "再確認の対象 %d 件のうち、判定できたのは %d 件です。" % (len(cov["items"]), judged)
+        if self.m["report_only"]:
+            return "この実行は%sで、診断はしていません。" % REPORT_ONLY_LABEL
+        judged = sum(1 for row in cov["rows"] if row["result"] in ("clean", "finding"))
+        rest = [("未実施", len(cov["not_performed"])), ("対象外", sum(1 for row in cov["rows"] if row["result"] in ("unsupported", "not_applicable", "out_of_scope")))]
+        text = "観点表の %d 項目のうち、判定できたのは %d 項目です" % (len(cov["rows"]), judged)
+        shown = ["%s %d" % (label, count) for label, count in rest if count]
+        if cov["partial"]:
+            shown.append("判定できたうち一部が未判定 %d" % len(cov["partial"]))
+        return text + ("（%s。未実施と対象外は調べていません）。" % _join(shown) if shown else "。")
 
     def count_table(self):
         table = self.counts()
@@ -727,14 +753,36 @@ class Report(sections.ReportSections):
         return lines
 
     def count_note(self):
-        return "表の数は該当箇所の数です。指摘 %d 件（同じ内容を 1 つにまとめた数）・該当箇所 %d か所・台帳の ID %d 件（人の確認待ち %d 件・判定不能 %d 件）。誤検知（撤回）: %d 件" % (
-            len(self.groups), len(self.spots), len(self.listed), len(self.waiting), len(self.indeterminate), len(self.withdrawn)
-        )
+        """件数の表の下の注記（表の単位・直した物を含む全体の数・推定と判定不能の箇所の番号・撤回）"""
+        parts = ["表の数は、直す場所（該当箇所）の数です。1 つの指摘に複数の場所があります%s。" % ("（受容の列だけは台帳の ID の数）" if self.accepted else "")]
+        parts.append("直したものを含めると、指摘 %d 件・該当箇所 %d か所（台帳の ID %d 件）です。" % (len(self.groups), len(self.spots), len(self.listed)))
+        tentative = [spot.number for spot in self.spots if findings_mod.spot_waiting(spot)]
+        if tentative:
+            parts.append("推定で、人の確認が要る箇所: %s。" % _numbers(tentative))
+        unknown = frozenset(view["id"] for view in self.indeterminate)
+        unjudged = [spot.number for spot in self.spots if any(view["id"] in unknown for view in spot.views)]
+        if unjudged:
+            parts.append("再確認で判定不能だった箇所: %s。" % _numbers(unjudged))
+        if self.withdrawn:
+            parts.append("誤検知として撤回: %d 件。" % len(self.withdrawn))
+        return "".join(parts)
 
     # ---- 上位 3 提言 ----
 
+    def fixed_versions(self, package, advisory_id):
+        """この実行の照会の結果から、その版の助言の「修正が入った版」の並び（照会の結果に無ければ None）"""
+        results = _dict(self.m["tmp"]["intel_results"])
+        wanted = tuple(str(package.get(name)).lower() for name in ("ecosystem", "name", "version"))
+        for item in results.get("packages") or []:
+            if not isinstance(item, dict) or tuple(str(item.get(name)).lower() for name in ("ecosystem", "name", "version")) != wanted:
+                continue
+            for advisory in item.get("advisories") or []:
+                if isinstance(advisory, dict) and advisory_id in [advisory.get("advisory_id")] + list(advisory.get("aliases") or []):
+                    return [version for version in advisory.get("fixed_versions") or [] if isinstance(version, str)][:FIXED_VERSIONS_SHOWN]
+        return None
+
     def impact_sentence(self, views):
-        """直さないときの影響の文（views は同じ指摘の、並び順の指摘）"""
+        """直さないときに起こり得ることの文（views は同じ指摘の、並び順の指摘。句点なし）"""
         first = max(views, key=lambda view: severity.order_rank(view["level"]))
         finding = first["finding"]
         if first["area"] == "deps" or (finding.get("severity") or {}).get("source") == "advisory":
@@ -742,81 +790,98 @@ class Report(sections.ReportSections):
                 return "悪性のコードを含むと報告された版が使われ続けます"
             kev = any(((view["finding"].get("source") or {}).get("kev") or {}).get("listed") is True for view in views)
             return "既知の脆弱性の助言がある版が使われ続けます%s" % ("（KEV 掲載: 悪用の報告あり）" if kev else "")
-        basis = (finding.get("severity") or {}).get("basis") or {}
+        text = consequences.of(finding["class"]["viewpoint_id"])
+        if text is None:
+            return "影響の大きさは、人が確かめる必要があります"
         if first["level"] in severity.NON_LEVELS:
-            return "重大度の入力が欠けているか本プラグインの基準で決められないため、影響の大きさは人が確かめる必要があります"
-        return "重大度 %s の根拠（露出: %s、扱うデータ: %s）に当たる欠陥が残ります" % (
-            severity.label(first["level"]),
-            findings_mod.EXPOSURE_LABELS.get(basis.get("exposure"), "不明"),
-            findings_mod.DATA_LABELS.get(basis.get("data_class"), "不明"),
-        )
+            return text + "（重大度の入力が欠けているか本プラグインの基準で決められないため、大きさは人が確かめる必要があります）"
+        return text
 
     def recommended(self):
-        """提言にする指摘: 直していない・確度が追跡済み以上の該当箇所がある親（並び順）と、その箇所の指摘 [(親, 指摘の並び)]"""
+        """提言にする指摘: 直していない・確度が追跡済み以上の該当箇所がある親と、その箇所の指摘 [(親, 指摘の並び)]。並びは、提言にする
+        指摘だけの並び順（直した指摘と推定の指摘は、順を上げない）"""
+        ranks = dict((view["id"], rank) for rank, view in enumerate(self.listed))
         out = []
         for group in self.confirmed_groups:
             views = [view for view in group.views if view["state"] in ACTIVE_STATES and view["confidence"] in ("firm", "confirmed")]
             if views:
                 out.append((group, views))
-        return out
+        return sorted(out, key=lambda item: min(ranks[view["id"]] for view in item[1]))
 
     def recommendation_items(self):
         """上位 3 提言の材料（指摘の親ごと。文は伏せる前）"""
         items = []
         for group, views in self.recommended()[:TOP_N]:
-            spots = [spot for spot in group.spots if any(view in views for view in spot.views)]
+            chosen = frozenset(view["id"] for view in views)
+            spots = [spot for spot in group.spots if any(view["id"] in chosen for view in spot.views)]
+            unsure = [spot for spot in group.spots if findings_mod.spot_waiting(spot)]
             ids = [view["id"] for view in views[:IDS_SHOWN]]
             more = "ほか %d 件" % (len(views) - IDS_SHOWN) if len(views) > IDS_SHOWN else ""
             pending_only = all(view["state"] == "fix_pending" for view in views)
-            action = "の修正を retest で確かめる" if pending_only else "を修正する"
+            action = "の修正を再確認する（命令は retest）" if pending_only else "を修正する"
             level = findings_mod.level_of(views)
             items.append(
                 {
                     "number": group.number,
                     "level": level,
                     "who": WHO_LABELS.get(views[0]["area"], "開発の担当者"),
-                    "what": "指摘 %d「%s」%s（該当箇所 %d か所。%s）"
-                    % (group.number, self.finding_content.title(group), action, len(spots), _join(ids + [more])),
+                    "what": "指摘 %d「%s」%s" % (group.number, self.finding_content.title(group), action),
+                    "ids": "該当箇所 %d か所。%s" % (len(spots), _join(ids + [more])),
+                    "spots": spots,
+                    "unsure": unsure,
                     "when": WHEN_LABELS.get(level, "人が重大度を決めてから"),
                     "impact": self.impact_sentence(views),
                 }
             )
         return items
 
-    def follow_up_items(self, used):
-        """直すことのほかの提言（人の確認待ちと未実施。used は使った提言の数で、合わせて 3 件まで）"""
+    def remaining_groups(self):
+        """上位の提言に入らなかった、直していない指摘（推定だけの指摘を除く。それは follow_up_items が出す）"""
+        return [group for group, _views in self.recommended()[TOP_N:]]
+
+    def follow_up_items(self):
+        """直すことのほかの提言（人の確認待ちと未実施）。上位 3 件とは別に、あれば必ず出す"""
         items = []
         if self.waiting:
+            urgent = any(view["level"] in ("critical", "high") or self.is_kev(view) for view in self.waiting)
+            numbers = [spot.number for spot in self.spots if findings_mod.spot_waiting(spot)]
+            levels = findings_mod.tally([view["level"] for view in self.waiting], severity.label, SEVERITY_ROWS)
+            where = "該当箇所 %s。" % _numbers(numbers) if numbers else ""
             items.append(
                 {
                     "who": "診断の担当者",
-                    "what": "人の確認待ち（推定）の指摘 %d 件を確かめ、確度を見直す" % len(self.waiting),
-                    "when": "是正を依頼する前",
+                    "what": "推定（人の確認待ち）の指摘を確かめ、確度を見直す（%s台帳の ID %d 件: %s）" % (where, len(self.waiting), levels),
+                    "when": "直ちに（重大度が High 以上か、KEV に載っている指摘を含むため）" if urgent else "是正を依頼する前",
                     "impact": "確かめていない指摘で是正を依頼すると、誤った対応に工数を使います",
                 }
             )
         undone = self.facts()["not_performed"]
         if undone:
-            what = "判定できていない再確認の対象 %d 件を確かめる" if self.coverage["kind"] == "retest" else "未実施の %d 件を、範囲を絞って再実行して確かめる"
+            what = "判定できていない再確認の対象 %d 件を確かめる" if self.coverage["kind"] == "retest" else "未実施の観点 %d 項目を、範囲を絞って再実行して確かめる"
             items.append(
                 {"who": "診断の担当者", "what": what % undone, "when": "次の診断の機会", "impact": "確かめていない範囲が残ったままです"}
             )
-        return items[: max(0, TOP_N - used)]
+        return items
+
+    @staticmethod
+    def is_kev(view):
+        return ((view["finding"].get("source") or {}).get("kev") or {}).get("listed") is True
 
     def recommendations(self):
+        """上位 3 提言の行。続けて、入らなかった指摘の数と、推定・未実施の行を必ず出す（3 件で全部に見えないように）"""
+        form = "誰が: %s。何を: %s。目安: %s。放置したときの影響: %s。"
         lines = []
         for item in self.recommendation_items():
-            lines.append(
-                "%d. 誰が: %s。何を: %s。目安: %s。放置したときの影響: %s。"
-                % (len(lines) + 1, item["who"], mask.inline(item["what"]), item["when"], item["impact"])
-            )
-        for item in self.follow_up_items(len(lines)):
-            lines.append(
-                "%d. 誰が: %s。何を: %s。目安: %s。放置したときの影響: %s。"
-                % (len(lines) + 1, item["who"], mask.inline(item["what"]), item["when"], item["impact"])
-            )
-        if not lines:
+            what = "%s（%s%s）" % (item["what"], item["ids"], "。ほかに推定の %s は、人が確かめてから直す" % _numbers([spot.number for spot in item["unsure"]]) if item["unsure"] else "")
+            lines.append("%d. %s" % (len(lines) + 1, form % (item["who"], mask.inline(what), item["when"], item["impact"])))
+        if lines:
+            lines.append("- " + consequences.CAVEAT)
+        else:
             lines.append("提言の元になる確認済みの指摘は 0 件です（推定の指摘と調べていない範囲は、この要約の表で確かめてください）。")
+        rest = self.remaining_groups()
+        if rest:
+            lines.append("- ほかに直していない指摘が %d 件あります（指摘 %s）。一覧で確かめてください" % (len(rest), _numbers(["%d" % group.number for group in rest])))
+        lines += ["- " + form % (item["who"], mask.inline(item["what"]), item["when"], item["impact"]) for item in self.follow_up_items()]
         return lines
 
     # ---- 調べていない範囲 ----
@@ -834,10 +899,10 @@ class Report(sections.ReportSections):
             if excluded:
                 rows.append(("診断の対象にしない観点", "%d 項目" % len(excluded), "対象外（メモリ安全系など）"))
             if cov["not_performed"]:
-                rows.append(("未実施の観点", "%d 項目" % len(cov["not_performed"]), "SKIPPED（理由は%s）" % reasons_at))
+                rows.append(("未実施の観点", "%d 項目" % len(cov["not_performed"]), "調べていない（理由は%s）" % reasons_at))
             skipped = [AREA_LABELS[area] for area in coverage.AREAS if cov["area_status"][area]["status"] == "skipped"]
             if skipped:
-                rows.append(("選んでいない・未実施の診断の種類", _join(skipped), "SKIPPED（理由は%s）" % list_at))
+                rows.append(("選んでいない・未実施の診断の種類", _join(skipped), "調べていない（理由は%s）" % list_at))
         else:
             if cov["pending"]:
                 rows.append(("判定できていない再確認の対象", "%d 件" % len(cov["pending"]), "判定不能・未実施"))
@@ -892,8 +957,8 @@ class Report(sections.ReportSections):
     def summary_sections(self, level, compact=0):
         """要約の本文（level は見出しの # の数）。compact は 50 行に収めるための詰め方の段（0〜2）"""
         mark = "#" * level
-        lines = [mark + " 結論", self.conclusion(), ""]
-        lines += [mark + " 件数（重大度 × 状態。該当箇所の数）"] + self.count_table() + ["", self.count_note(), ""]
+        lines = [mark + " 結論", self.conclusion() + self.coverage_sentence(), ""]
+        lines += [mark + " 件数（重大度 × 状態。直す場所の数）"] + self.count_table() + ["", self.count_note(), ""]
         lines += [mark + " 上位 3 提言"] + self.recommendations() + [""]
         lines += [mark + " 調べていない範囲", "- " + fixedtext.get("FT-R1"), "- " + fixedtext.get("FT-R2"), ""]
         lines += self.outside_table(limit=None if compact < 1 else 4) + [""]
@@ -906,7 +971,8 @@ class Report(sections.ReportSections):
             head = ["# 診断の要約（%s）" % mask.inline(self.display_name()), fixedtext.get("FT-F2"), "", "- " + self.meta_line()]
             if self.customer:
                 head.append("- 顧客: %s（%s）" % (mask.inline(self.customer["name"]), self.customer["word"]))
-            notes = self.notes(IN_DETAIL)
+            # 契約の未確認の警告は受託側が見る物なので、顧客に渡すことのある要約には入れない（画面と詳細に出す）
+            notes = self.notes(IN_DETAIL, contract=False)
             if compact >= 2:
                 head.append("- " + "／".join(notes))
             else:
@@ -993,7 +1059,7 @@ class Report(sections.ReportSections):
     def list_lines(self):
         lines = [
             "同じ内容の指摘を 1 つにまとめ、該当箇所をその下に並べています。番号はこの報告書の中だけのもので、再確認（retest）には ID を使います。"
-            "並び順: KEV の掲載 → EPSS → 重大度（優先度の軸は設けず、引き上げの理由を詳細に示します）",
+            "並び順: KEV の掲載 → EPSS → 重大度（優先度の軸は設けず、引き上げの理由を詳細に示します）。直した指摘だけのものは後ろです",
             "",
         ]
         confirmed = [content for content in self.contents if not content.waiting]
@@ -1112,28 +1178,86 @@ def compose_html(report):
     return (None, len(found)) if found else (page, 0)
 
 
+def _discard(folder, files, roots):
+    """この実行の古いか途中のファイルを消す（消せなくても続ける）"""
+    for name in files:
+        try:
+            safe_io.remove_file(os.path.join(folder, name), roots)
+        except safe_io.SafeIOError:
+            pass
+
+
+def _write_files(place, m, texts, last):
+    """place の yyyyMMdd_reports/ に書く。(フォルダ, {書いた物: 名前}, HTML を書けなかった理由か None)。書けなければ、途中まで書いた物を消して
+    SafeIOError。last（ほかに書く場所が無い）なら、HTML だけの失敗では止めずに、要約と詳細を残す"""
+    roots = place.roots()
+    folder, files = outputs.choose_report(place, m["ctx"].target_dir, m["run_id"], m["today"])
+    done, problem = {}, None
+    try:
+        safe_io.ensure_dir(folder, roots)
+        for key in outputs.REPORT_FILES:
+            if key not in texts:
+                continue
+            try:
+                safe_io.write_text(os.path.join(folder, files[key]), texts[key], roots)
+            except safe_io.SafeIOError as exc:
+                if key != "html" or not last:
+                    raise
+                problem = str(exc)
+                continue
+            done[key] = files[key]
+    except safe_io.SafeIOError:
+        _discard(folder, done.values(), roots)
+        raise
+    # 作り直しで HTML を書かなかったときは、同じ名前の前の HTML を残さない（要約・詳細と中身が食い違うため）
+    _discard(folder, [name for key, name in files.items() if key not in done], roots)
+    return folder, done, problem
+
+
 def write_reports(deps, m, texts):
-    """報告書（{html・summary・detail: 本文}）を成果物の置き場所の yyyyMMdd_reports/ に書き、実行 ID との対応を記録する。
-    {"folder", "paths": {名前: 絶対パス}, "sha256": {…}, "note": ホーム側に置いた理由の文か None}"""
+    """報告書（{html・summary・detail: 本文}）を成果物の置き場所の yyyyMMdd_reports/ に書き、実行 ID との対応を記録する。対象の中に書けなければ、
+    ホーム側に書く（長い診断の最後に報告書を失わないため。承諾の置き場所は変えない）。{"folder", "paths": {名前: 絶対パス}, "sha256": {…},
+    "note": ホーム側に置いた理由の文か None, "html_problem": HTML を書けなかった理由か None}"""
     ctx = m["ctx"]
     place = outputs.prepare(deps, ctx.target_key, ctx.target_realpath)
-    roots = place.roots()
     with registry.lock(deps, ctx.target_key + outputs.REPORT_LOCK_SUFFIX):
-        folder, names = outputs.choose_report(place, ctx.target_dir, m["run_id"], m["today"])
-        names = dict((key, names[key]) for key in outputs.REPORT_FILES if key in texts)
-        safe_io.ensure_dir(folder, roots)
-        for key, name in names.items():
-            safe_io.write_text(os.path.join(folder, name), texts[key], roots)
-        digests = dict((key, jsonio.sha256_hex(texts[key].encode("utf-8"))) for key in names)
+        try:
+            folder, files, problem = _write_files(place, m, texts, last=place.kind == outputs.KIND_HOME)
+        except safe_io.SafeIOError:
+            if place.kind == outputs.KIND_HOME:
+                raise
+            place = outputs.home_side(deps, ctx.target_key, ctx.target_realpath)
+            folder, files, problem = _write_files(place, m, texts, last=True)
+        digests = dict((key, jsonio.sha256_hex(texts[key].encode("utf-8"))) for key in files)
         outputs.save_report(
-            ctx.target_dir, m["run_id"], folder, names, digests, m["ledger_rows"], jsonio.iso_utc(m["now"]), ctx.roots(deps)
+            ctx.target_dir, m["run_id"], folder, files, digests, m["ledger_rows"], jsonio.iso_utc(m["now"]), ctx.roots(deps)
         )
     return {
         "folder": safe_io.to_slash(folder),
-        "paths": dict((key, safe_io.to_slash(os.path.join(folder, name))) for key, name in names.items()),
+        "paths": dict((key, safe_io.to_slash(os.path.join(folder, name))) for key, name in files.items()),
         "sha256": digests,
         "note": place.fallback_line(),
+        "html_problem": problem,
+        "unknown": outputs.unknown_reports(place, ctx.target_dir),
     }
+
+
+def _unknown_lines(found):
+    """置き場所にある、この端末の記録に無い報告書の知らせ（無ければ空）"""
+    if not found:
+        return []
+    where = _numbers(["%s に %d 件" % item for item in found])
+    return ["注意: 報告書の保存先に、この端末の診断の記録に無い報告書が %d 件あります（%s）。出所を確かめるまで開かず、渡さないでください"
+            % (sum(count for _day, count in found), where)]
+
+
+def _html_line(page, written):
+    """画面の HTML の行（場所か、作らなかった理由）"""
+    if page is None:
+        return HTML_SKIPPED
+    if "html" not in written["paths"]:
+        return HTML_FAILED % written["html_problem"]
+    return "HTML: " + written["paths"]["html"]
 
 
 def _envelope_reasons(report):
@@ -1181,7 +1305,7 @@ def render(deps, run_id):
     )
     display = [
         "報告書を作りました（HTML は報告と確認の両方に使う形で取扱注意、要約は共有しやすい形、詳細は取扱注意）",
-        "HTML: " + written["paths"]["html"] if page is not None else HTML_SKIPPED,
+        _html_line(page, written),
         "要約: " + written["paths"]["summary"],
         "詳細: " + written["paths"]["detail"],
         "指摘 %d 件・該当箇所 %d か所（台帳の ID %d 件。人の確認待ち %d 件・推定 %d 件・判定不能 %d 件）・%s"
@@ -1190,6 +1314,7 @@ def render(deps, run_id):
     ]
     if written["note"]:
         display.append(written["note"])
+    display.extend(_unknown_lines(written["unknown"]))
     if report.pending:
         # 取り込みの終わっていない packet の範囲を未判定として出したこと（「異常なし」に数えていない）
         display.append("取り込みの終わっていない packet %d 件（%s）は、結果を台帳に取り込んでいないため、その範囲を未判定として"

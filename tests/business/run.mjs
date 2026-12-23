@@ -62,7 +62,7 @@ const supplemental = new Map(read(fileURLToPath(new URL('./branches.json', impor
 assert.equal(supplemental.size, 179)
 // anaguma 0.1.x stops before a diagnosis on Codex, so its examples have no two-host
 // business observation. Pin their count and file list apart from the original 260.
-const separate = { anaguma: [122, '82f2ea77f595166d56df19ce74898a1666a571a3a945ecdc38efcea561bb49cf'] }
+const separate = { anaguma: [123, '75f2542886b5bdd7d821297023898f0d42aab9d36e08474373c6926d14ce7dad'] }
 const owner = file => file.split('/')[1]
 const inventory = scenarios()
 assert.equal(inventory.length, cases.length + supplemental.size + 260 +

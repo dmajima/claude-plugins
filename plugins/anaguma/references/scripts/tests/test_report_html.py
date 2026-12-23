@@ -4,6 +4,7 @@
 # - 対象・エージェント・利用者の文が、タグ・属性・リンクにならない。秘密と個人情報・ローカルの絶対パスが出ない
 # - 中身は詳細（detail.md）と同じ部品から作るので、指摘・該当箇所・ID が過不足なく載る。題名と所在を省略しない
 # - 顧客に渡す版なので、提出前の確認（FT-L）と契約の未確認の警告（FT-W）を入れない
+# - 動き（report.js）が使う id・class・属性・値が、ページと一致する。絞り込んだまま印刷しても、隠した物が紙に出る
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -11,10 +12,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-import base64
-import hashlib
 import html
-import html.parser
 import os
 import re
 import unittest
@@ -26,11 +24,10 @@ if _TESTS not in sys.path:
 
 import report_support as rsupport  # noqa: E402
 import test_report_render as trr  # noqa: E402
-from core import BBError, fixedtext, jsonio, output, safe_io  # noqa: E402
+from core import BBError, fixedtext, jsonio, output, paths, safe_io  # noqa: E402
 from report import findings as findings_mod  # noqa: E402
-from report import links, report_html, report_render  # noqa: E402
+from report import report_html, report_render  # noqa: E402
 
-VOID = frozenset(("meta", "input", "br", "hr", "img", "link", "base"))
 PACKAGE = {"ecosystem": "PyPI", "name": "requests", "version": "2.0.0", "advisory": "GHSA-9wx4-h78v-vm56", "aliases": ["CVE-2024-35195"], "kev": True, "epss": 0.97,
            "cvss": [{"version": "3.1", "vector": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H", "score": 9.8, "source": "GHSA"}]}
 MIXED = [
@@ -43,45 +40,6 @@ MIXED = [
     {"n": 6, "path": "src/e.py", "viewpoint": "VP-ASW-02", "level": "low", "confidence": "tentative"},
 ]
 CUSTOMER = {"asset": "customer", "consent": {"selected": ["ai"]}, "findings": MIXED}
-
-
-class Reader(html.parser.HTMLParser):
-    """タグの対応・id・リンク・文を集める"""
-
-    def __init__(self):
-        super(Reader, self).__init__(convert_charrefs=True)
-        self.stack = []
-        self.errors = []
-        self.tags = []  # [(名前, 属性の辞書)]
-        self.raw = {"style": [], "script": []}
-        self.text = []
-
-    def handle_starttag(self, tag, attrs):
-        if len(attrs) != len(dict(attrs)):
-            self.errors.append("属性の重なり: %s" % tag)
-        self.tags.append((tag, dict(attrs)))
-        if tag not in VOID:
-            self.stack.append(tag)
-
-    def handle_endtag(self, tag):
-        if not self.stack or self.stack.pop() != tag:
-            self.errors.append("閉じタグの食い違い: %s（%s 行）" % (tag, self.getpos()[0]))
-
-    def handle_data(self, data):
-        if self.stack and self.stack[-1] in self.raw:
-            self.raw[self.stack[-1]].append(data)
-        else:
-            self.text.append(data)
-
-    def attrs(self, name):
-        return [attrs[name] for _tag, attrs in self.tags if name in attrs]
-
-
-def read(page):
-    reader = Reader()
-    reader.feed(page)
-    reader.close()
-    return reader
 
 
 class HtmlCase(unittest.TestCase):
@@ -102,8 +60,8 @@ class HtmlCase(unittest.TestCase):
         self.assertEqual(envelope["data"]["sha256"]["html"], jsonio.sha256_hex(texts[0]))
         self.assertNotIn(b"\r", texts[0])
         page, detail = (data.decode("utf-8") for data in texts)
-        reader = read(page)
-        self.assertEqual((reader.errors, reader.stack), ([], []))
+        self.assertEqual(rsupport.page_problems(page), [])
+        reader = rsupport.read_page(page)
         return envelope, page, detail, reader, fixture
 
 
@@ -115,7 +73,7 @@ class Structure(HtmlCase):
         targets = [href[1:] for href in reader.attrs("href") if href.startswith("#")]
         self.assertEqual(sorted(set(targets) - set(ids)), [])
         sections = [attrs["id"] for tag, attrs in reader.tags if tag == "section"]
-        self.assertEqual(sections, [section_id for section_id, _title in report_html.SECTIONS])
+        self.assertEqual(sections, [section_id for section_id, _title, _short in report_html.SECTIONS])
         toc = page[page.index('<nav class="toc"') : page.index("</nav>")]
         findings = [attrs["id"] for tag, attrs in reader.tags if tag == "article"]
         spots = [attrs["id"] for tag, attrs in reader.tags if attrs.get("class") == "spot"]
@@ -159,6 +117,71 @@ class Structure(HtmlCase):
         self.assertIsNone(trr.VERDICT.search(text))
 
 
+class Behaviour(HtmlCase):
+    """report.js と、ページの id・class・属性の取り決め。どちらかの名前だけを変えると、絞り込みや目次が黙って動かなくなる"""
+
+    def setUp(self):
+        self.script = safe_io.read_text(os.path.join(paths.plugin_root(), *report_html.JS_FILE))
+        self.style = safe_io.read_text(os.path.join(paths.plugin_root(), *report_html.CSS_FILE))
+
+    def test_ids(self):
+        reader = self.render({"asset": "self", "findings": MIXED})[3]
+        wanted = set(re.findall(r'byId\("([^"]+)"\)', self.script))
+        self.assertEqual(wanted, {"filter", "q", "hits", "filtered", "filtered-text", "toggle", "toc", "toc-open", "toc-close"})
+        self.assertEqual(sorted(wanted - set(reader.attrs("id"))), [])
+
+    def test_selectors(self):
+        """スクリプトが探す要素が、どれもページにある（スクリプトが自分で付ける now だけは除く）"""
+        reader = self.render({"asset": "self", "findings": MIXED})[3]
+        selectors = re.findall(r'(?:all|querySelector|closest)\("([^"]+)"', self.script)
+        self.assertGreaterEqual(len(selectors), 12)
+        classes = set(name for _tag, attrs in reader.tags for name in (attrs.get("class") or "").split())
+        tags = set(tag for tag, _attrs in reader.tags)
+        names = set(name for _tag, attrs in reader.tags for name in attrs)
+        for selector in selectors:
+            with self.subTest(selector=selector):
+                self.assertEqual([name for name in re.findall(r"\.([a-z-]+)", selector) if name not in classes | {"now"}], [])
+                self.assertEqual([name for name in re.findall(r"(?:^|[\s,])([a-z]+[0-9]?)", selector) if name not in tags], [])
+                self.assertEqual([name for name in re.findall(r"\[([a-z-]+)", selector) if name not in names], [])
+        for name in re.findall(r'related\("([^"]+)"\)', self.script):
+            self.assertIn(name, names)
+
+    def test_filter_values(self):
+        """絞り込みの選択肢は、該当箇所の属性の値とちょうど同じ（足りない値があると、その箇所はいつも隠れる）。初めはすべて選んでいる"""
+        wide = MIXED + [{"n": 7, "path": "src/f.py", "level": "unrated", "viewpoint": "VP-ASW-03"}, {"n": 8, "path": "src/g.py", "level": "unclassified", "viewpoint": "VP-ASW-04"}]
+        self.assertEqual(re.findall(r'chosen\("([a-z]+)"\)', self.script), ["level", "state", "trust"])
+        self.assertEqual(sorted(set(re.findall(r"data\.([a-z]+)", self.script))), ["level", "state", "trust"])
+        for findings in (MIXED, wide, MIXED[:1]):
+            reader = self.render({"asset": "self", "findings": findings})[3]
+            for axis in ("level", "state", "trust"):
+                with self.subTest(findings=len(findings), axis=axis):
+                    boxes = [attrs for tag, attrs in reader.tags if tag == "input" and attrs.get("name") == axis]
+                    self.assertTrue(all("checked" in attrs for attrs in boxes))
+                    self.assertEqual(sorted(attrs["value"] for attrs in boxes), sorted(set(reader.attrs("data-" + axis))))
+
+    def test_search_text_is_split_by_place(self):
+        """ID とパスで探すと、その該当箇所だけが残る: 親の側で箇所ごとの値を集めた所（内訳の行・升目・再確認の命令・戻るリンク）には、
+        検索から外す印 data-skip が付いている"""
+        page = self.render({"asset": "self", "findings": MIXED})[1]
+        block = page[page.index('<article class="finding" id="f') :]
+        parent = block[: block.index('<div class="spots">')]
+        bare = re.sub(r"<(li|p|dt|dd)\b[^>]*\bdata-skip\b[^>]*>.*?</\1>", "", parent, flags=re.S)
+        self.assertIn("BB-", parent)
+        self.assertNotIn("BB-", bare)
+        self.assertNotRegex(bare, r"(?:src|web)/|requirements\.txt")
+        self.assertIn("要点", bare)
+
+    def test_print_shows_what_the_filter_hid(self):
+        """絞り込んだまま印刷しても、隠した指摘・該当箇所・一覧の行・升目が紙に出る。目次の引き出しと絞り込みの欄は出さない"""
+        rules = self.style[self.style.index("@media print") :]
+        for selector in (".finding[hidden]", ".spot[hidden]", ".index tbody[hidden]", ".index tr[hidden]", ".places li[hidden]", "a.box[hidden]"):
+            with self.subTest(selector=selector):
+                self.assertRegex(rules, re.escape(selector) + r"[^{}]*\{ display: (?!none)[a-z-]+ !important")
+        self.assertRegex(rules, r"\.toc, \.toc-open, \.filter, \.filtered,[^{}]*\{ display: none !important")
+        self.assertIn(".print-toc { display: block;", rules)
+        self.assertIn(".print-toc { display: none; }", self.style[: self.style.index("@media print")])
+
+
 class Customer(HtmlCase):
     def test_customer_version(self):
         """顧客名と承諾の参照を載せ、提出前の確認（FT-L）と契約の未確認の警告（FT-W）は載せない（画面と詳細に出す）"""
@@ -174,31 +197,54 @@ class Customer(HtmlCase):
 
 
 class SelfContained(HtmlCase):
-    def test_no_external_loads_and_policy(self):
+    def test_no_external_loads(self):
+        """ページの形の確かめ（report_support.page_problems）が通り、埋め込んだスタイルとスクリプトも、外を読まず・送らず・保存しない"""
         _envelope, page, _detail, reader, _fixture = self.render({"asset": "self", "findings": MIXED})
-        names = set(tag for tag, _attrs in reader.tags)
-        self.assertEqual(names & set(("img", "link", "iframe", "object", "embed", "base", "svg", "video", "audio")), set())
-        for _tag, attrs in reader.tags:
-            self.assertEqual([name for name in attrs if name in ("style", "src", "srcset", "action", "formaction", "ping") or name.startswith("on")], [])
-        self.assertEqual([len(reader.raw[name]) for name in ("style", "script")], [1, 1])
-        policy = [attrs["content"] for tag, attrs in reader.tags if attrs.get("http-equiv") == "Content-Security-Policy"]
-        digests = dict((name, "'sha256-%s'" % base64.b64encode(hashlib.sha256(reader.raw[name][0].encode("utf-8")).digest()).decode("ascii")) for name in reader.raw)
-        self.assertEqual(policy, ["default-src 'none'; style-src %s; script-src %s; base-uri 'none'; form-action 'none'" % (digests["style"], digests["script"])])
-        self.assertLess(page.index("Content-Security-Policy"), page.index("<style>"))
-        self.assertEqual(re.findall(r"@import|url\(|expression\(", reader.raw["style"][0]), [])
-        self.assertEqual(re.findall(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\b|\bFunction\(|fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|https?:", reader.raw["script"][0]), [])
+        self.assertEqual(rsupport.page_problems(page), [])
+        self.assertEqual(re.findall(r"@import|url\(|expression\(|@font-face", reader.raw["style"][0]), [])
+        self.assertEqual(
+            re.findall(r"innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\b|\bFunction\(|fetch\(|XMLHttpRequest|sendBeacon|localStorage|sessionStorage|indexedDB|https?:|import\(", reader.raw["script"][0]),
+            [],
+        )
+
+    def test_the_check_finds_broken_pages(self):
+        """ページの形の確かめが、壊した物を見つける（確かめの空振りを防ぐ）"""
+        page = self.render({"asset": "self", "findings": MIXED})[1]
+        breaks = (
+            ("閉じタグ", "</article>", ""),
+            ("id の重なり", '<section class="section" id="first">', '<section class="section" id="index">'),
+            ("リンクの先", '<a href="#terms">', '<a href="#nowhere">'),
+            ("読み込み", '<main class="page">', '<main class="page"><img alt="" src="https://example.com/x.png">'),
+            ("属性のスクリプト", '<main class="page">', '<main class="page" onclick="x()">'),
+            ("属性のスタイル", '<main class="page">', '<main class="page" style="color:red">'),
+            ("外へのリンク", 'rel="noopener noreferrer"', 'rel="noopener"'),
+            ("https でないリンク", 'href="https://', 'href="http://'),
+            ("スクリプトの差し替え", '"use strict";', '"use strict"; '),
+            ("スタイルの差し替え", "<style>", "<style> "),
+            ("参照の先", 'aria-controls="toc"', 'aria-controls="menu"'),
+        )
+        for name, old, new in breaks:
+            with self.subTest(case=name):
+                self.assertIn(old, page)
+                self.assertNotEqual(rsupport.page_problems(page.replace(old, new, 1)), [])
 
     def test_external_links(self):
-        """外部へのリンクは https だけで、開いた先から元のページを操れない印を付ける。助言・KEV・CVSS・パッケージ・基準へ移れる"""
+        """助言・CVE・KEV・EPSS・CVSS の計算機・パッケージ・弱点・基準の原典へ移れる（URL は決まった形。リンクの印は page_problems が見る）"""
         _envelope, _page, _detail, reader, _fixture = self.render({"asset": "self", "findings": MIXED})
-        outside = [attrs for tag, attrs in reader.tags if tag == "a" and not attrs["href"].startswith("#")]
-        for attrs in outside:
-            self.assertTrue(attrs["href"].startswith("https://"), attrs["href"])
-            self.assertEqual((attrs["target"], attrs["rel"]), ("_blank", "noopener noreferrer"))
-        urls = [attrs["href"] for attrs in outside]
-        source = {"advisory_id": PACKAGE["advisory"], "aliases": PACKAGE["aliases"]}
-        expected = [url for _shown, url in links.advisory_links(source).items] + [links.kev_url(source), links.EPSS_PAGE, links.package_url(PACKAGE)]
-        self.assertEqual([url for url in expected if url not in urls], [])
+        urls = [attrs["href"] for tag, attrs in reader.tags if tag == "a" and not attrs["href"].startswith("#")]
+        for url in (
+            "https://github.com/advisories/GHSA-9wx4-h78v-vm56",
+            "https://nvd.nist.gov/vuln/detail/CVE-2024-35195",
+            "https://www.cisa.gov/known-exploited-vulnerabilities-catalog?search_api_fulltext=CVE-2024-35195",
+            "https://www.first.org/epss/",
+            "https://www.first.org/cvss/calculator/3.1#CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+            "https://pypi.org/project/requests/2.0.0/",
+            "https://cwe.mitre.org/data/definitions/89.html",
+            "https://www.ipa.go.jp/security/vuln/websecurity/about.html",
+        ):
+            with self.subTest(url=url):
+                self.assertIn(url, urls)
+        self.assertEqual([url for url in urls if re.match(r"https://(?:api|services)\.", url)], [])
 
     def test_broken_assets_stop(self):
         """同梱の CSS・JS が読めないか、閉じタグの綴りを含むときは、HTML を途中まで書かずに止まる"""
@@ -227,6 +273,33 @@ class Hostile(HtmlCase):
         text = "".join(reader.text)
         self.assertIn(self.MARKUP, text)
         self.assertIn("src/<img src=x onerror=alert(4)>'\".py", text)
+
+    def test_other_texts_stay_text(self):
+        """指摘の欄のほか（受容の理由・検証の注記・承諾の参照・在庫のパス・抑止のファイル・観点の記録）の文も、タグにも属性にもならない"""
+
+        def spec(value, path):
+            return {
+                "asset": "customer",
+                "consent": {"document_ref": value},
+                "findings": [
+                    {"n": 1, "state": "accepted", "suppression": {"kind": "accepted", "reason": value, "expires": "2027-03-31"}},
+                    {"n": 2, "state": "withdrawn", "verification": {"decision": "withdraw", "note": value, "evidence": [[path, 3, 4]]}},
+                    {"n": 3, "verification": {"decision": "confirm", "note": value}},
+                ],
+                "events": [{"name": "ledger_ingest", "coverage": [["VP-ASW-01", "finding", None]]}],
+                "tmp": {"inventory": {"complete": True, "attention": [{"path": path, "kind": "bidi", "detail": None, "count": 2, "lines": [3]}],
+                                      "suppressions": {"files": [{"path": path, "tool": value}], "inline": [{"path": path, "tool": value, "count": 1, "lines": [2]}]},
+                                      "languages": [value]}},
+            }
+
+        base = self.render(spec("ふつうの文", "src/a.py"))[3]
+        path = "src/<img src=x onerror=alert(5)>'\".py"
+        _envelope, page, _detail, reader, _fixture = self.render(spec(self.MARKUP, path))
+        self.assertEqual(sorted(tag for tag, _attrs in reader.tags), sorted(tag for tag, _attrs in base.tags))
+        self.assertNotIn("<img", page)
+        text = "".join(reader.text)
+        self.assertGreaterEqual(text.count(self.MARKUP), 6)
+        self.assertGreaterEqual(text.count(path), 4)
 
     def test_secrets_and_hidden_characters(self):
         """秘密・個人情報・その変形が、文字参照を解いた後にも出ない。隠し文字は印に置き換える"""

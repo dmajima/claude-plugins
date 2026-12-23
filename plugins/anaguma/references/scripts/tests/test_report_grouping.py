@@ -19,8 +19,9 @@ if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
 import test_report_render as trr  # noqa: E402
-from core import output  # noqa: E402
-from report import findings, grouping, mask, report_render  # noqa: E402
+from core import names, output  # noqa: E402
+from report import consequences, findings, grouping, mask, report_render  # noqa: E402
+from scope import args as args_mod  # noqa: E402
 
 RUN = trr.RUN
 SQL, SQL_PLACE, XSS, ERRORS = "VP-ASW-01", "VP-SQL-01", "VP-ASW-05", "VP-IPA20-05"
@@ -131,6 +132,19 @@ class Build(unittest.TestCase):
         self.assertEqual(shape(groups), [(XSS, [[1]]), (SQL, [[4], [2], [3]])])
         self.assertEqual([(group.number, [spot.number for spot in group.spots]) for group in groups], [(1, ["1-1"]), (2, ["2-1", "2-2", "2-3"])])
 
+    def test_fixed_findings_do_not_raise_the_order(self):
+        # 直した指摘は、親も子も前に出さない: 直していない指摘のある親が先、直した指摘だけの親は後ろ
+        views = [
+            view(1, SQL, "a.py", level="critical", state="fixed"), view(2, ERRORS, "e.py", level="critical", state="fixed"),
+            view(3, XSS, "x.py"), view(4, SQL, "z.py", level="low"), view(5, XSS, "b.py", level="high", state="fixed"),
+        ]
+        groups = grouping.build(views)
+        self.assertEqual(shape(groups), [(XSS, [[3], [5]]), (SQL, [[4], [1]]), (ERRORS, [[2]])])
+        # 同じ場所に直した指摘が混ざるときも、直していない指摘で並べる
+        mixed = grouping.build([view(1, SQL, "a.py", (5, 5), "critical", state="fixed"), view(2, XSS, "x.py", level="high"), view(3, SQL, "a.py", (5, 5), "low")])
+        self.assertEqual(shape(mixed), [(XSS, [[2]]), (SQL, [[1, 3]])])
+        self.assertEqual([item["id"][-1] for item in mixed[1].spots[0].unresolved()], ["3"])
+
     def test_empty(self):
         self.assertEqual(grouping.build([]), [])
 
@@ -151,6 +165,23 @@ class Aggregates(unittest.TestCase):
         self.assertTrue(findings.spot_waiting(spot))
         spot = grouping.build([view(1, confidence="tentative", state="fix_pending")])[0].spots[0]
         self.assertFalse(findings.spot_waiting(spot))
+
+
+class RetestCommands(unittest.TestCase):
+    def test_split_by_the_limit_of_one_run(self):
+        """再確認の命令は、1 回で指定できる 200 件ごとに分け、直していない ID を 1 回ずつ、欠かさず並べる（黙って切らない）"""
+        for count, sizes in ((1, [1]), (200, [200]), (201, [200, 1]), (450, [200, 200, 50])):
+            with self.subTest(count=count):
+                views = [view(n, line=(n * 10, n * 10)) for n in range(1, count + 1)] + [view(9000, line=(99999, 99999), state="fixed")]
+                group = grouping.build(views)[0]
+                commands = findings.FindingContent.retest_commands(group)
+                ids = [command.text.split(" ids=")[1].split(",") for command in commands]
+                self.assertEqual([len(part_ids) for part_ids in ids], sizes)
+                self.assertEqual(sorted(item for part_ids in ids for item in part_ids), sorted(item["id"] for item in views[:-1]))
+                self.assertTrue(all(command.text.startswith(names.command("retest") + " ids=") for command in commands))
+                self.assertEqual(["回に分ける" in command.label for command in commands], [len(sizes) > 1] * len(sizes))
+        self.assertEqual(findings.MAX_RETEST_IDS, args_mod.MAX_IDS)
+        self.assertEqual(findings.FindingContent.retest_commands(grouping.build([view(1, state="fixed")])[0]), [])
 
 
 def render(spec):
@@ -188,6 +219,48 @@ class Detail(unittest.TestCase):
         self.assertIn("| **1** | **20 ヶ条 6: ウェブアプリケーションのログを保管し、定期的に確認しているか**（該当箇所 1 か所） | High | 追跡済み | 未対応 1 |", listing)
         self.assertIn("| 1-1 | %s（120〜135 行）・%s | High | 追跡済み | 未対応 |" % (LONG_PATH.replace("_", "\\_"), ids[0]), listing)
 
+    def test_long_titles_are_not_cut(self):
+        """40 字を超える題名（観点表のいちばん長い題名・長い名前の依存）と所在を、一覧と詳細の見出しで省略しない（指示 5）"""
+        name = "@example-organization/" + "very-long-package-name-" * 4 + "core"
+        package = {"ecosystem": "npm", "name": name, "version": "1.0.0", "advisory": "GHSA-9wx4-h78v-vm56", "kev": False, "epss": None, "cvss": []}
+        findings_spec = [
+            {"n": 1, "viewpoint": "VP-INC-AI-05", "path": LONG_PATH, "line": [120, 135]},
+            {"n": 2, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": LONG_PATH, "line": [3, 3], "package": package},
+        ]
+        _env, _summary, detail, ids = render({"asset": "self", "findings": findings_spec})
+        listing = part(detail, "## 3 指摘一覧", "## 4")
+        self.assertNotIn(mask.ELLIPSIS, listing)
+        rows = (
+            (1, "プロンプト・ツールの定義・スキルの文書の変更をコードと同じレビューの対象にし、外部の取得・実行・難読化の指示を検出する", LONG_PATH + "（120〜135 行）"),
+            (2, "依存 %s（npm）の既知の脆弱性" % name, "%s（3 行）の %s 1.0.0" % (LONG_PATH, name)),
+        )
+        for number, title, place in rows:
+            with self.subTest(number=number):
+                title, place = mask.inline(title), mask.inline(place)
+                self.assertGreater(len(title), mask.CELL_MAX_CHARS)
+                self.assertIn("| **%d** | **%s**（該当箇所 1 か所） |" % (number, title), listing)
+                self.assertIn("| %d-1 | %s・%s |" % (number, place, ids[number - 1]), listing)
+                self.assertIn("\n### 指摘 %d %s\n" % (number, title), detail)
+                self.assertIn("\n##### %d-1 %s\n" % (number, place), detail)
+
+    def test_tentative_places_are_kept_apart_in_the_recommendation(self):
+        """推定の箇所がある指摘の提言: 重大度・場所・ID・並びは追跡済み以上の箇所から決め、推定の箇所は、人が確かめてから直す物として
+        分けて示す"""
+        spec = {
+            "asset": "self",
+            "findings": [
+                {"n": 1, "path": "src/a.py", "level": "critical", "confidence": "tentative"}, {"n": 2, "path": "src/b.py", "level": "low"},
+                {"n": 3, "path": "src/c.py", "viewpoint": XSS, "level": "medium"},
+            ],
+        }
+        _env, summary, detail, ids = render(spec)
+        self.assertIn("### 指摘 1 SQL インジェクション", detail)
+        self.assertIn("1. 誰が: 開発の担当者。何を: 指摘 2「クロスサイト・スクリプティング」を修正する（該当箇所 1 か所。%s）。目安: 計画的に" % ids[2], summary)
+        self.assertIn(
+            "2. 誰が: 開発の担当者。何を: 指摘 1「SQL インジェクション」を修正する（該当箇所 1 か所。%s。ほかに推定の 1-1 は、人が確かめてから直す）。目安: 余裕のあるときに" % ids[1],
+            summary,
+        )
+
     def test_parent_and_children(self):
         """同じ観点の指摘は 1 つの親にまとまり、該当箇所が子として並ぶ（指示 6）"""
         env, summary, detail, ids = render(
@@ -204,7 +277,8 @@ class Detail(unittest.TestCase):
         facts = env["data"]["facts"]
         self.assertEqual((facts["groups"], facts["spots"], facts["findings"]), (2, 3, 4))
         self.assertIn("指摘 2 件・該当箇所 3 か所（台帳の ID 4 件。", "\n".join(env["display"]))
-        self.assertIn("台帳の未対応・修正確認待ちの指摘は 2 件（High 2。該当箇所は 3 か所）で、うち人の確認待ち（推定）は 1 件", summary)
+        self.assertIn("直っていない指摘は 2 件（指摘ごとのいちばん高い重大度: High 2）、直す場所（該当箇所）は 3 か所です。うち 1 件は推定だけで、先に人の確認が要ります。", summary)
+        self.assertIn("推定で、人の確認が要る箇所: 2-1。", summary)
         self.assertIn("1. 誰が: 開発の担当者。何を: 指摘 1「SQL インジェクション」を修正する（該当箇所 2 か所。%s・%s・%s）。" % (ids[0], ids[1], ids[2]), summary)
         parent = part(detail, "### 指摘 1 SQL インジェクション", "### 指摘 2")
         self.assertIn("| 該当箇所 | 2 か所（1-1〜1-2） |", parent)
@@ -226,6 +300,43 @@ class Detail(unittest.TestCase):
         waiting = part(detail, "### 人の確認待ち", "## 4")
         self.assertIn("| **2** | **クロスサイト・スクリプティング**（該当箇所 1 か所） |", waiting)
         self.assertNotIn("**1**", waiting)
+
+    def test_place_covers_every_line_of_the_spot(self):
+        """1 か所にまとめた指摘の行が違うときは、どの指摘の行も含む範囲を所在にする（代表の行だけでは、残りの行がどこにも出ない）"""
+        spec = {"asset": "self", "findings": [{"n": 1, "path": "src/a.py", "line": [10, 20]}, {"n": 2, "path": "src/a.py", "line": [18, 26]}]}
+        env, _summary, detail, ids = render(spec)
+        self.assertEqual(env["data"]["facts"]["spots"], 1)
+        self.assertIn("##### 1-1 src/a.py（10〜26 行）", detail)
+        self.assertIn("| 1-1 | src/a.py（10〜26 行）・%s・%s |" % (ids[0], ids[1]), detail)
+
+    def test_order_follows_what_is_left(self):
+        """直した Critical のある指摘は、直していない High の指摘より先に並ばず、最初の提言にもならない"""
+        fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        spec = {
+            "asset": "self",
+            "findings": [
+                dict(fixed, n=1, path="src/a.py", level="critical"), {"n": 2, "path": "src/b.py", "level": "low"},
+                {"n": 3, "path": "src/c.py", "viewpoint": XSS}, dict(fixed, n=4, path="src/d.py", viewpoint=ERRORS, level="critical"),
+                {"n": 5, "path": "src/e.py", "viewpoint": "VP-ASW-02", "level": "critical", "confidence": "tentative"},
+            ],
+        }
+        _env, summary, detail, _ids = render(spec)
+        titles = [line[4:] for line in detail.split("\n") if line.startswith("### 指摘 ")]
+        self.assertEqual([title.split(" ")[1] + " " + title.split(" ", 2)[2][:6] for title in titles], ["1 クロスサイト", "2 SQL イン", "3 20 ヶ条 ", "4 OS コマン"])
+        self.assertIn("1. 誰が: 開発の担当者。何を: 指摘 1「クロスサイト・スクリプティング」を修正する", summary)
+        self.assertIn("2. 誰が: 開発の担当者。何を: 指摘 2「SQL インジェクション」を修正する", summary)
+        self.assertNotIn("3. 誰が:", summary)
+        # 推定だけの Critical は提言に混ぜず、確かめることとして必ず示す
+        self.assertIn("- 誰が: 診断の担当者。何を: 推定（人の確認待ち）の指摘を確かめ、確度を見直す（該当箇所 4-1。台帳の ID 1 件: Critical 1）。目安: 直ちに", summary)
+
+    def test_nothing_is_cut_silently(self):
+        """上位 3 件に入らない指摘は、数と番号を示す（3 件で全部に見えないように）"""
+        views = (SQL, XSS, "VP-ASW-02", "VP-ASW-03", "VP-ASW-04")
+        _env, summary, _detail, _ids = render({"asset": "self", "findings": [{"n": n, "viewpoint": vid, "path": "src/%d.py" % n} for n, vid in enumerate(views, 1)]})
+        self.assertIn("3. 誰が:", summary)
+        self.assertNotIn("4. 誰が:", summary)
+        self.assertIn("- ほかに直していない指摘が 2 件あります（指摘 4・5）。一覧で確かめてください", summary)
+        self.assertIn("- " + consequences.CAVEAT, summary)
 
     def test_package_group(self):
         """依存はパッケージごとに 1 つの指摘。助言は同じ該当箇所の ID として並ぶ"""
@@ -260,7 +371,7 @@ class Detail(unittest.TestCase):
         parent = part(detail, "### 指摘 1 ", "## 5")
         self.assertIn("| 重大度 | Low（Critical 1・Low 1） |", parent)
         self.assertIn("| 状態 | 未対応 1・修正確認済み 1 |", parent)
-        self.assertIn("指摘は 1 件（Low 1。該当箇所は 1 か所）", summary)
+        self.assertIn("直っていない指摘は 1 件（指摘ごとのいちばん高い重大度: Low 1）、直す場所（該当箇所）は 1 か所です。", summary)
 
 
 if __name__ == "__main__":

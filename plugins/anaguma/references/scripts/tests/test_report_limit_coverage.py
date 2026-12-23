@@ -84,14 +84,14 @@ class LimitCoverage(unittest.TestCase):
         output.configure(sanitizer=None)
 
     def test_ld79_b28_detail_rows(self):
-        # 上限前は「| 静的 | SKIPPED（…） |」なのに静的の観点の行が「| 異常なし | 実施済み |」だった形を、detail.md の行で確かめる
+        # 上限前は「| 静的 | 未実施（…） |」なのに静的の観点の行が「| 異常なし | 実施済み |」だった形を、detail.md の行で確かめる
         self.assertTrue(STATIC_ONLY)
-        skipped = "SKIPPED（%s）" % coverage.REASON_LABELS["limit_exceeded"]
+        skipped = "未実施（%s）" % coverage.REASON_LABELS["limit_exceeded"]
         for found in (None, STATIC_ONLY[0]):
             with self.subTest(found=found):
                 code, lines = render_detail(found)
                 self.assertEqual(code, 0)
-                self.assertIn("| 静的 | %s |" % skipped, lines)
+                self.assertEqual(len([line for line in lines if line.startswith("| 静的 | %s |" % skipped)]), 1)
                 for vid in STATIC_ONLY:
                     row = [line for line in lines if line.startswith("| %s |" % vid)]
                     self.assertEqual(len(row), 1, vid)
@@ -99,7 +99,7 @@ class LimitCoverage(unittest.TestCase):
                     if vid == found:
                         self.assertTrue(row[0].endswith(" | 指摘あり | 実施済み（一部未判定） |"), row[0])
                     else:
-                        self.assertTrue(row[0].endswith(" | %s | %s |" % (LIMIT, skipped)), row[0])
+                        self.assertTrue(row[0].endswith(" | %s | 未実施 |" % LIMIT), row[0])
 
     def test_ld79_limited_area_rows(self):
         self.assertTrue(len(STATIC) >= 3 and OTHERS and DEPS)
@@ -107,7 +107,7 @@ class LimitCoverage(unittest.TestCase):
         cov = report.coverage
         rows = dict((row["viewpoint_id"], row) for row in cov["rows"])
         self.assertEqual(cov["area_status"]["static"], {"status": "skipped", "reason": "limit_exceeded"})
-        self.assertIn("| 静的 | SKIPPED（%s） |" % coverage.REASON_LABELS["limit_exceeded"], detail)
+        self.assertIn("| 静的 | 未実施（%s） |" % coverage.REASON_LABELS["limit_exceeded"], detail)
         for vid in STATIC:
             row = rows[vid]
             with self.subTest(viewpoint=vid):
@@ -142,7 +142,7 @@ class LimitCoverage(unittest.TestCase):
         rows = dict((row["viewpoint_id"], row) for row in cov["rows"])
         failed = coverage.lookup_failed_reason(2)
         self.assertEqual(cov["area_status"]["deps"], {"status": "skipped", "reason": failed})
-        self.assertIn("| 依存 | SKIPPED（%s） |" % coverage.reason_label(failed), detail)
+        self.assertIn("| 依存 | 未実施（%s） |" % coverage.reason_label(failed), detail)
         for vid in DEPS:
             self.assertEqual((rows[vid]["result"], rows[vid]["reason"]), ("not_performed", failed), vid)
         self.assertEqual((rows[STATIC[2]]["result"], rows[STATIC[2]]["reason"]), ("not_performed", "limit_exceeded"))

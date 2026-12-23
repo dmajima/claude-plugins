@@ -29,14 +29,14 @@ LABELS = {
     "unsupported": "対象外（この版では未対応）",
     "not_performed": "未実施",
 }
-# 報告書の網羅の状況の語（実施済み = 異常なし・指摘あり / 対象外 = 対象外・範囲外 / SKIPPED（理由）= 未実施）
+# 報告書の網羅の状況の語（実施済み = 異常なし・指摘あり / 対象外 = 対象外・範囲外 / 未実施）
 REPORT_GROUPS = {
     "clean": "実施済み",
     "finding": "実施済み",
     "not_applicable": "対象外",
     "out_of_scope": "対象外",
     "unsupported": "対象外（この版では未対応）",
-    "not_performed": "SKIPPED",
+    "not_performed": "未実施",
 }
 REASON_LABELS = {
     "area_not_selected": "診断の種類を選んでいない",
@@ -174,7 +174,7 @@ def closure(viewpoints, areas, determinations, not_applicable=None, area_skips=N
 
 
 def area_status(areas, area_skips=None):
-    """診断の種類ごとの状況: performed（実施済み）か skipped（SKIPPED。理由の符号つき）"""
+    """診断の種類ごとの状況: performed（実施済み）か skipped（未実施。理由の符号つき）"""
     area_skips = dict(area_skips or {})
     status = {}
     for area in AREAS:

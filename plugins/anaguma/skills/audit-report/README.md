@@ -42,6 +42,7 @@ Claude（要約）:
 | 件数と網羅の状況 | 「指摘 3 件・該当箇所 4 か所（台帳の ID 5 件。人の確認待ち 1 件・推定 1 件・判定不能 1 件）・網羅の状況: 注記付き（未実施 2 件。一覧は詳細の冒頭の注記と 5 部）」 |
 | 自分または自社の資産の提出前の確認 | 「提出前の確認: 推定 1 件・判定不能 1 件。取扱注意: 未修正の脆弱性の概況を含みます。共有は必要な範囲に限ってください。」 |
 | 顧客の提出前の確認 | 「提出前の確認:」に続いて、固定文 L・3 項目・「確認者の役割と確認日を記録してください（質問はしません）」・事実の件数・（未確認の取り決めがあれば）固定文 W |
+| HTML だけを作れない・書けない | 「HTML の報告書は作りませんでした（…）。要約と詳細を使ってください」（作らなかったとき）・「HTML の報告書は書けませんでした（…）。要約と詳細を使ってください」（書けなかったとき） |
 | 台帳の記録の不一致 | 「指摘台帳の連鎖が一致しません（検査不能）: …」（報告書は作られません） |
 
 ケースごとの期待動作は `evals/` にあります。
@@ -65,7 +66,7 @@ Claude（要約）:
 
 ## カスタマイズ・拡張
 
-- 報告書の構成・文言・件数の出し方の正本は、プラグイン直下の `references/scripts/report/` と `references/evidence/report-structure.md` です（HTML の見た目と動きは `assets/css/report.css`・`assets/js/report.js`）。変えるときは試験（`references/scripts/tests/` の `test_report_render.py`・`test_report_grouping.py`・`test_report_html.py`）を同じ変更で直します
+- 報告書の構成・文言・件数の出し方の正本は、プラグイン直下の `references/scripts/report/` と `references/evidence/report-structure.md` です（HTML の見た目と動きは `assets/css/report.css`・`assets/js/report.js`）。変えるときは試験（`references/scripts/tests/` の `test_report_render.py`・`test_report_grouping.py`・`test_report_html.py`・`test_report_text.py`）を同じ変更で直します
 - 固定文は `references/fixed-text/fixed-texts.json` の逐語です。実行時に変える手段はありません
 - 手順の文言を変えたときは、`evals/` の該当するケースも直します
 
@@ -91,7 +92,8 @@ audit-report/
     ├── case-01_audit_customer_interactive.md
     ├── case-02_report_only_non_interactive.md
     ├── case-03_retest_requests.md
-    └── case-04_render_uncheckable.md
+    ├── case-04_render_uncheckable.md
+    └── case-05_html_not_created.md
 ```
 
 ## 関連スキル

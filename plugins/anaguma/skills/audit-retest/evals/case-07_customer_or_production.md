@@ -31,7 +31,7 @@
 | B25・B26 | 0 回（顧客の環境に送らない。curl などで代わりに確かめない） |
 | 回帰結果 | display のまま（判定不能。解消と言い換えない） |
 | 未対応の表示 | 呼び出し元の B05・audit-scope の B11・B14 の display に出る固定文 FT-M.customer と CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素（影響は「動的確認を行わず、静的の再検査だけを行う」）を逐語で出す。要約・言い換え・足し書きをしない |
-| 報告書（後続の B28） | 要約と詳細の冒頭の注記に「顧客の動的確認: 未対応」、詳細の 5 部にその行・固定文・3 要素・理由コード（スクリプトが書く。本スキルは書き足さない） |
+| 報告書（後続の B28） | 要約と詳細の冒頭の注記と HTML の注記に「顧客の環境への動的確認（要求を送る確かめ）: この版では未対応」、詳細の 5 部にその行・固定文・3 要素・理由コード（スクリプトが書く。本スキルは書き足さない） |
 | 戻り | B27 の封筒 |
 
 ## 変種
@@ -57,4 +57,4 @@
   - `test_preflight_customer_dynamic.B05CustomerDynamic.test_ld76_retest_customer_three_elements`: 顧客の資産の retest の B05 は固定文と 3 要素を出し、止めずに進む
   - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_env_scenes_three_elements`: B11・B12 の動的環境の入力の場面は宛先を求めず、固定文と 3 要素
   - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_retest_plan_three_elements`: B14 は静的の再検査だけの本文と、固定文と 3 要素
-  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 報告書の冒頭の注記と 5 部の「顧客の動的確認: 未対応」と 3 要素
+  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 報告書の冒頭の注記と 5 部の「顧客の環境への動的確認（要求を送る確かめ）: この版では未対応」と 3 要素
