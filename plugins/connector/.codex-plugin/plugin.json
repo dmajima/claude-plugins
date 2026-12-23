@@ -1,6 +1,6 @@
 {
   "name": "connector",
-  "version": "3.2.16",
+  "version": "3.2.17",
   "description": "7サービスの取得と承認付き操作、レンダリング確認",
   "license": "MIT",
   "author": { "name": "dmajima" },
