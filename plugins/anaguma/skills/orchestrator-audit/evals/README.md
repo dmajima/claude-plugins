@@ -55,6 +55,8 @@
 | report-only・scope-only・再実行（rerun） | 段の担当の下位のスキル（audit-report・audit-scope）の evals と、references/flow-audit.md の 3 章 |
 | audit の診断と検証（packet のループ）の中の分岐 | 段の担当の下位のスキル（audit-static・audit-config・audit-deps）の evals と、references/flow-audit.md の 2 章 |
 | retest の範囲の状態から判定までの段（audit-retest が受け持つ段）の中の分岐 | audit-retest の evals と audit-scope の evals（case-15・case-16・case-21）、references/flow-retest.md の 2 章 |
+| B31 の display に、報告書と承諾の保存先の注意が出た（.gitignore で除外されていない・git に登録済みのファイルがある・途中がリンクになった・対象の中に置けずホーム側に置いた） | case-01・case-02 と同じ手順。行をそのまま出して終える。.gitignore を直さない・git の操作をしない・ファイルを動かさない（直すのは利用者。スクリプトの試験は `test_entry_session_outputs.SessionEndOutputs` の各試験） |
+| 版 0.1.0 で承諾を記録した顧客の対象（B05 が CONSENT_MISSING で止まる） | case-27 と同じ手順。display の 3 要素（次の手段は scope-only での記録し直し）をそのまま出して終える。前の記録を探さない・写さない（スクリプトの試験は `test_l2_storage.FromTheFirstRelease.test_old_state_is_kept_and_not_used`） |
 | 質問を回答せずに退けた（Esc・却下） | 実行モード判定の「中止」（回答を書かず、B13 にせず、B30〔B06 の後〕→ B31 で終える）。段の中の振る舞いは audit-scope の evals の case-18 と audit-retest の evals の case-05 の変種 |
 | 下位のスキルの停止の 1 行のうち、質問の上限・前提の不足・段の外の手順 | references/handoff.md の 3 章の「停止」の行（B30 → B31）。各段の中の扱いは audit-scope の evals と audit-retest の evals の「ケースにしていない分岐」 |
 | 本スキルの段の順の表に無い封筒（段の外の手順） | references/flow-audit.md・references/flow-retest.md の表に無い REST を作らず、session end で止める（references/handoff.md の 5 章）。表と試験の写しの一致は L1 の試験で確かめる |

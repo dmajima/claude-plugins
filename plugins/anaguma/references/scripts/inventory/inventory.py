@@ -129,9 +129,9 @@ SKIP_DIRS = {
     ".nox": "cache", ".gradle": "cache", ".angular": "cache", ".parcel-cache": "cache", ".turbo": "cache", ".vs": "cache",
     ".next": "build_output", ".nuxt": "build_output", ".svelte-kit": "build_output", "htmlcov": "build_output",
 }
-# 直下の .local を読まないフォルダ（エージェントの作業のローカルデータ。本プラグインの状態〔names.DATA_ROOT_RELATIVE〕と
-# 成果物〔names.OUTPUT_ROOT_RELATIVE〕の置き場所の頭と同じ）
-LOCAL_DATA_PARENTS = (names.DATA_ROOT_RELATIVE[0], names.OUTPUT_ROOT_RELATIVE[0])
+# 直下の .local を読まないフォルダ（エージェントの作業のローカルデータ。本プラグインの状態〔names.DATA_ROOT_RELATIVE〕の置き場所の頭と同じ）。
+# 成果物（報告書と承諾）の置き場所は、対象の根の names.OUTPUT_ROOT_RELATIVE だけを読まない（.agent の下のほかの場所は診断する）
+LOCAL_DATA_PARENTS = (names.DATA_ROOT_RELATIVE[0],)
 _NODE_BUILD_DIRS = ("dist", "build", "out", "coverage")
 _PYTHON_BUILD_DIRS = ("dist", "build")
 _DOTNET_PROJECT = (".csproj", ".vbproj", ".fsproj")
@@ -568,6 +568,8 @@ class InventoryScan(object):
         if reason is not None:
             return reason
         if len(parts) >= 2 and parts[-2].lower() in LOCAL_DATA_PARENTS and lname == ".local":
+            return "local_data"
+        if tuple(part.lower() for part in parts) == names.OUTPUT_ROOT_RELATIVE:
             return "local_data"
         if lname.endswith(".egg-info"):
             return "build_output"

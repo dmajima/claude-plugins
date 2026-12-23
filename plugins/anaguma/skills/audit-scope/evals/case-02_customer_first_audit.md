@@ -48,11 +48,12 @@
 - `case-05_customer_gate_stop.md`（「承諾者」「承諾書の範囲」「契約の確認」の答えが開始の条件を満たさないとき）
 - `case-09_scope_only_customer_register.md`（同じ流れを scope-only で行い、「実行の承認」の肯定の選択肢が「登録する」になるとき）
 - `case-11_customer_recorded_consent.md`（承諾が記録済みの 2 回目は「実行の承認」の 1 問だけ）
-- 関連する試験: `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`, `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`, `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`, `test_scope_consent.ConsentInputTable.test_period_is_not_asked`, `test_scope_consent.SavedConsent.test_document_is_copied_with_its_name`, `test_scope_consent_warning.ConsentCheckWarning.test_ld90_customer_input_shows_ft_w`, `test_l2_storage.StorageResolution.test_ac03_storage_rows`
+- 関連する試験: `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`, `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`, `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`, `test_scope_consent.ConsentInputTable.test_period_is_not_asked`, `test_scope_consent.SavedConsent.test_document_is_copied_with_its_name`, `test_scope_flow.CustomerAudit.test_document_goes_from_the_input_to_the_consents_folder`, `test_scope_consent_warning.ConsentCheckWarning.test_ld90_customer_input_shows_ft_w`, `test_l2_storage.StorageResolution.test_ac03_storage_rows`
   - `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`: 4 問の見出しと承諾の記録
   - `test_scope_consent_warning.ConsentCheckWarning.test_ld90_customer_input_shows_ft_w`: B09 の FT-W（「契約の確認」の前）
   - `test_scope_consent.ConsentCommands.test_valid_input_moves_target_folder_to_customer`: 顧客のフォルダ
   - `test_scope_consent.ConsentInputTable.test_template_notes_roles_not_names`: 雛形の注記
   - `test_scope_consent.ConsentInputTable.test_period_is_not_asked`: 雛形と記録に期間の欄が無い
   - `test_scope_consent.SavedConsent.test_document_is_copied_with_its_name`: 承諾書の写し（元のファイルの場所を記録に残さない）
+  - `test_scope_flow.CustomerAudit.test_document_goes_from_the_input_to_the_consents_folder`: 入力（B09）では対象に何も書かず、承認（B12）で承諾の記録と一緒に写すこと
   - `test_l2_storage.StorageResolution.test_ac03_storage_rows`: 保存先の決め方（顧客のフォルダを含む。L2）

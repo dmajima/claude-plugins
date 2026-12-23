@@ -800,32 +800,59 @@ OUTPUT_TRACKED = (
     "警告: 対象のリポジトリの %s の下に、git に登録済みのファイルがあります。報告書（未修正の脆弱性の情報）と承諾の記録を"
     "コミットしないでください。登録を外し（git rm --cached）、%s" % (OUTPUT_IGNORE_LINE.strip("/") + "/", OUTPUT_IGNORE_NEXT)
 )
+OUTPUT_UNREACHABLE = (
+    "警告: 報告書と承諾の保存先（%s）までの途中に、リンクかフォルダでない物があります。中を確かめられないので、対象のリポジトリを確かめて"
+    "ください"
+)
+# 置き場所は対象の中なので、git のほかの経路（公開フォルダ・コンテナ・納品）でも外へ出得る
+OUTPUT_IN_TARGET = "この保存先は対象のリポジトリの中です。フォルダごとの公開・納品・コンテナのビルドに含めないでください"
+OUTPUT_FILES_MAX = 2000  # 除外を確かめるファイルの数の上限（超えた分は確かめない）
 OUTPUT_UNCHECKED = (
     "警告: 対象のリポジトリで、%s が git の管理から除外されているかを確かめられませんでした。除外されていなければ、%s"
     % (OUTPUT_IGNORE_LINE.strip("/") + "/", OUTPUT_IGNORE_NEXT)
 )
 
 
+def _output_files(folder, prefix):
+    """folder の下のファイルの相対（prefix を頭に付けた / 区切り。リンクは追わず、OUTPUT_FILES_MAX 件まで）"""
+    found, pending = [], [(folder, prefix)]
+    while pending and len(found) < OUTPUT_FILES_MAX:
+        current, rel = pending.pop()
+        for name in safe_io.listdir(current):
+            path = os.path.join(current, name)
+            if safe_io.is_dir_nofollow(path):
+                pending.append((path, rel + name + "/"))
+            else:
+                found.append(rel + name)
+    return found[:OUTPUT_FILES_MAX]
+
+
 def _output_part(deps, state):
-    """(表示の行, data の欄)。この対象の成果物をまだ書いていなければ空。B31 は止めないので、確かめの失敗は「確かめられない」にする"""
-    record = outputs.load_record(deps, state["target_key"])
+    """(表示の行, data の欄)。この対象の成果物をまだ書いていなければ空。B31 は止めないので、確かめの失敗は「確かめられない」にする。
+    置き場所までの途中のリンクは、たどる前に見つける（outputs.recorded_folder）"""
+    record, folder, plain = outputs.recorded_folder(deps, state["target_key"])
     if record is None:
         return [], {}
-    folder = safe_io.to_slash(os.path.join(record["base"], record["name"]))
-    if not safe_io.is_dir_nofollow(folder):
+    if not plain:
+        shown = safe_io.to_slash(os.path.join(record["base"], record["name"]))
+        return [OUTPUT_UNREACHABLE % shown], {"output_dir": shown, "output_kind": record["kind"], "output_excluded": None}
+    if folder is None:
         return [], {}
+    folder = safe_io.to_slash(folder)
     lines = ["報告書と承諾の保存先: " + folder]
     data = {"output_dir": folder, "output_kind": record["kind"], "output_excluded": None}
     if record["kind"] != outputs.KIND_REPO:
         label = outputs.FALLBACK_LABELS.get(record["reason"])
         return lines + ([label] if label else []), data
+    lines.append(OUTPUT_IN_TARGET)
     try:
         from tree import git_ro
 
         anchor = record["base"]
         for _part in names.OUTPUT_ROOT_RELATIVE:
             anchor = os.path.dirname(anchor)
-        detail = git_ro.output_exclusion(anchor, deps)
+        prefix = names.OUTPUT_ROOT_SLASH + "/" + record["name"] + "/"
+        detail = git_ro.output_exclusion(anchor, _output_files(folder, prefix), deps)
     except Exception:
         detail = {"state": paths.UNKNOWN, "reason": "error"}
     data["output_excluded"] = detail["state"]
@@ -850,7 +877,10 @@ def session_end(deps, run_id):
             display.append("診断の記録の保存先: " + entry["target_dir"])
             if entry["asset_class"] == "customer":
                 display.append(fixedtext.get("FT-L"))
-        lines, part = _output_part(deps, state)
+        try:
+            lines, part = _output_part(deps, state)
+        except Exception:
+            lines, part = [OUTPUT_UNCHECKED], {}
         display.extend(lines)
         data.update(part)
     # 発行したのに結果を台帳に取り込んでいない packet を出す（その範囲は「異常なし」ではない）

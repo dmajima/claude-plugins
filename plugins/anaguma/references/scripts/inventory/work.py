@@ -562,8 +562,9 @@ def build_packet(deps, run_id, record, inventory_doc, candidates, ruleset, queue
             rule_ids.append(candidate["rule_id"])
     templates = sorted(entry["path"] for entry in inventory_doc.get("files", [])
                        if isinstance(entry, dict) and entry.get("kind") == "template" and entry.get("status") == "scanned")
-    do_not_read = sorted(entry["path"] for entry in inventory_doc.get("files", [])
-                         if isinstance(entry, dict) and entry.get("do_not_read"))
+    # 本プラグインの成果物（報告書と承諾の記録）の置き場所は、在庫が降りないので、ここで足す
+    do_not_read = [names.OUTPUT_ROOT_SLASH + "/"] + sorted(entry["path"] for entry in inventory_doc.get("files", [])
+                                                           if isinstance(entry, dict) and entry.get("do_not_read"))
     links = sorted(item["path"] for item in inventory_doc.get("links", []) if isinstance(item, dict))
     rules = [ruleset.by_id[rid].public() for rid in rule_ids if rid in ruleset.by_id]
     context = _limited(templates) if area == "static" else _limited([])

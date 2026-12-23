@@ -203,7 +203,7 @@ class AgentScopeTable(ScopeBase):
     def test_ld131_rows(self):
         self.open_window()
         table = load_table("ld131_agent_read_scope.json")
-        self.assertGreaterEqual(len(table["rows"]), 72)
+        self.assertGreaterEqual(len(table["rows"]), 86)
         self.assertTrue(os.path.isfile(GATE), "関門の文書が無い")
         for row in table["rows"]:
             with self.subTest(id=row["id"]):
@@ -381,6 +381,17 @@ class AgentScopeLinks(ScopeBase):
                     self.assert_scope_denied(decision)
         # agent_id の無い呼び出しは今のまま（リンクの下も範囲で縛らない）
         self.assertEqual(self.decide("Read", {"file_path": target + "/" + name_out + "/report.md"}, agent=False).code, "allow.fast")
+
+    def test_link_to_the_own_output_folder(self):
+        """対象の中の別の名前のリンクから、報告書と承諾の置き場所を読む形も止める（実体パスで見る）"""
+        own = os.path.join(self.target, *(".agent", ".local", "plugins", "anaguma", "app"))
+        os.makedirs(own)
+        link = os.path.join(self.target, "docs")
+        (require_junction if WINDOWS else require_dir_link)(self, own, link)
+        self.links.append(link)
+        self.open_window()
+        self.assert_scope_denied(self.decide("Read", {"file_path": safe_io.to_slash(link) + "/consents/consent.json"}))
+        self.assert_scope_denied(self.decide("Glob", {"pattern": "docs/*"}))
 
     def test_posix_symlink(self):
         out_link = os.path.join(self.target, "link-out")

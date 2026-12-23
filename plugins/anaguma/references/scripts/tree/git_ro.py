@@ -1735,11 +1735,39 @@ def exclusion_detail(repo_root, deps=None):
     return _exclusion(repo_root, deps, PROBE_RELPATH, TRACKED_RELPATH, True)
 
 
-def output_exclusion(repo_root, deps=None):
+def _folded(path):
+    """大文字小文字を区別しないファイルシステムの OS では、そろえた綴り"""
+    return path.casefold() if os.name == "nt" or sys.platform == "darwin" else path
+
+
+def output_exclusion(repo_root, files, deps=None):
     """成果物の置き場所（対象のリポジトリの .agent/.local の下）が、git の管理から除外されているかの確かめ（読み取りだけ。返り値の形は
-    exclusion_detail と同じ）。対象のリポジトリで呼ぶので、.git の確かめは対象を読む呼び出しと同じ形（storage でない）にかける。
-    置き場所は変えず、除外されていなければ実行の最後（B31）に警告するためだけに使う"""
-    return _exclusion(repo_root, deps, OUTPUT_PROBE_RELPATH, OUTPUT_TRACKED_RELPATH, False)
+    exclusion_detail と同じ）。files は、置き場所に実際にあるファイルの、ルートからの相対（/ 区切り）。対象の .gitignore は信用しないので、
+    印の名前 1 つでなく、どのファイルも無視されることを確かめ（置き場所の中だけを戻す書き方でも警告が消えない）、追跡済みの一覧は、
+    大文字小文字の違う綴りも同じ場所として照らす。対象のリポジトリで呼ぶので、.git の確かめは対象を読む呼び出しと同じ形（storage で
+    ない）にかける。置き場所は変えず、除外されていなければ実行の最後（B31）に警告するためだけに使う"""
+    detail = _exclusion(repo_root, deps, OUTPUT_PROBE_RELPATH, OUTPUT_TRACKED_RELPATH, False)
+    if detail["state"] != paths.EXCLUDED:
+        return detail
+    root = safe_io.realpath(repo_root)
+    wanted = set(b"./" + os.fsencode(rel) for rel in files)
+    if wanted:
+        result = run("ignored_paths", cwd=root, deps=deps, stdin=b"\0".join(sorted(wanted)) + b"\0")
+        if not result.ok:
+            return dict(detail, state=paths.UNKNOWN, reason=result.kind, detail=result.detail)
+        data = result.data if isinstance(result.data, bytes) else (result.out or "").encode("utf-8", "surrogateescape")
+        if wanted - set(data.split(b"\0")):
+            return dict(detail, state=paths.NOT_EXCLUDED, reason="not_ignored")
+    entries = run("index_entries", cwd=root, deps=deps)
+    if not entries.ok:
+        return dict(detail, state=paths.UNKNOWN, reason=entries.kind, detail=entries.detail)
+    try:
+        tracked = [path for _mode, _oid, _stage, path in parse_index_entries(entries.out)]
+    except ValueError:
+        return dict(detail, state=paths.UNKNOWN, reason="unparsed")
+    if any(_folded(path).startswith(_folded(OUTPUT_TRACKED_RELPATH)) for path in tracked):
+        return dict(detail, state=paths.NOT_EXCLUDED, reason="tracked_files")
+    return detail
 
 
 def check_excluded(repo_root, deps=None):

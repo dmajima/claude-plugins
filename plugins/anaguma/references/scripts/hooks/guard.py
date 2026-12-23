@@ -113,7 +113,7 @@ REASONS = {
     "deny.network_path": "パスの欄が、ネットワークや装置の場所を指す綴りか、文字列ではありません",
     "deny.other_run": "診断区間を始めた実行と違う実行 ID の命令です",
     # 理由文に場所の一覧や許可の形は書かない
-    "deny.agent_read_scope": "サブエージェントの読み取り（Read・Grep・Glob）のパスが、診断の対象と作業フォルダの外です（リンクの先が外のもの・"
+    "deny.agent_read_scope": "サブエージェントの読み取り（Read・Grep・Glob）のパスが、診断の対象と作業フォルダの外か、報告書と承諾の置き場所です（リンクの先が外のもの・"
                              "範囲を決められないものを含みます）",
     "deny.agent": "Agent の呼び出しが許可の形と一致しません",
     "deny.agent_background": "Agent の run_in_background の値が、診断区間の中で使える形ではありません",
@@ -646,6 +646,24 @@ def _gate_real(plugin_root, windows):
         return None
 
 
+def _own_output(text, roots):
+    """text（絶対パス。範囲の中と確かめた後）が、対象の中の本プラグインの成果物（報告書と承諾の記録・承諾書の写し。names.OUTPUT_ROOT_RELATIVE の
+    下）か。字句どおりに整えた綴りと実体パスの両方で見る。上のフォルダを起点にした Grep・Glob がこの中へ降りるのは止められない（ops/limits.md）"""
+    lexical_roots, real_roots = roots
+    try:
+        spellings = ((os.path.normpath(text), lexical_roots), (os.path.realpath(text), real_roots))
+    except (OSError, ValueError):
+        return True
+    for path, bases in spellings:
+        for root in bases:
+            # 大文字小文字を区別しないファイルシステム（macOS を含む）の別の綴りも、同じ場所とみなす
+            if safe_io.is_within(path, root):
+                parts = os.path.relpath(path, root).replace("\\", "/").casefold().split("/")
+                if tuple(parts[: len(names.OUTPUT_ROOT_RELATIVE)]) == names.OUTPUT_ROOT_RELATIVE:
+                    return True
+    return False
+
+
 def _scope_inside(text, roots, windows, gate=None):
     """text（絶対パス）が根のどれかの下か、関門の文書（gate。_gate_real）そのものか。ネットワークの綴りはファイルシステムに触れずに止め、
     字句どおりに整えた綴りが根の外なら realpath を呼ばずに止める（リンクで中に入る綴りは止めすぎ）。ただし名前が gate.md の
@@ -805,7 +823,8 @@ def agent_read_ok(tool, tool_input, cwd, win, windows=None, plugin_root=None):
     """サブエージェントの Read・Grep・Glob を通してよいか（ネットワークの綴りの検査〔path_fields_ok〕の後に呼ぶ）。
     範囲を確かめる絶対パス（agent_read_texts）のすべてが、診断区間の印の target_realpath か work.root の下（字句どおりに整えた綴りと、realpath で
     解いた実体パスの両方で）か、関門の文書（plugin_root の下の references/verify/gate.md。実体パスの完全一致。フォルダは通さない）の
-    ときだけ真。target_realpath が無い（B05 の前）ときは偽（関門の文書も通さない）"""
+    ときだけ真。対象の中でも、本プラグインの成果物（_own_output）は通さない。target_realpath が無い（B05 の前）ときは偽（関門の文書も
+    通さない）"""
     windows = (os.name == "nt") if windows is None else windows
     roots = _scope_roots(win, windows)
     if roots is None:
@@ -814,7 +833,7 @@ def agent_read_ok(tool, tool_input, cwd, win, windows=None, plugin_root=None):
     if not texts:
         return False
     gate = _gate_real(plugin_root, windows) if plugin_root is not None else None
-    return all(_scope_inside(text, roots, windows, gate) for text in texts)
+    return all(_scope_inside(text, roots, windows, gate) and not _own_output(text, roots) for text in texts)
 
 
 def _below_spelling(file_path, area):

@@ -5,7 +5,7 @@ audit-scope がスキルの引数 `env` で呼ばれたときの手順。呼び�
 | B07 の next | 始める章 |
 |---|---|
 | `ask make --run <R> --step env`（動的環境が未登録・回答の期限切れ） | 2 章（宛先の入力要求） |
-| `consent template --run <R>`（登録済みの検証環境の承諾が無い・期限切れ） | 5 章（検証環境の承諾の入力要求）。終わったら `audit-scope env: 完了（承諾の入力）` |
+| `consent template --run <R>`（登録済みの検証環境の承諾が無い・動的確認を含まない） | 5 章（検証環境の承諾の入力要求）。終わったら `audit-scope env: 完了（承諾の入力）` |
 
 scope-only（audit）の実行では動的環境を登録しない。動的環境は、必要になる最初の retest で登録する。
 

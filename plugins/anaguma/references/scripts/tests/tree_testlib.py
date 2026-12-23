@@ -10,6 +10,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 import hashlib
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -93,12 +94,24 @@ def raw_digest(root):
     return found
 
 
-def body_digest(root):
-    """対象のリポジトリの本体の記録（raw_digest から、報告書・承諾の置き場所 .agent/.local/plugins/<名前>/ と、そこまでの空のフォルダ、
-    .git/index を除く。置き場所の外に 1 つでも書けば違いが出る）"""
+# 報告書と承諾の置き場所に置いてよい物（{対象の名前}/ の下。ほかの名前の物があれば body_digest が AssertionError にする）
+OWN_OUTPUT = re.compile(
+    r"[^/]+(?:/consents(?:/(?:consent\.json|consent_[0-9]{8}(?:_[0-9]+)?\.md|[^/]+\.(?:pdf|docx?|txt)))?"
+    r"|/[0-9]{8}_reports(?:/(?:Report_[^/]+_[0-9]{8}(?:_[0-9]+)?\.html|(?:summary|detail)(?:_[0-9]+)?\.md))?)?"
+)
+
+
+def body_digest(root, index=False):
+    """対象のリポジトリの本体の記録（raw_digest から、報告書・承諾の置き場所 .agent/.local/plugins/<名前>/ と、そこまでの空のフォルダを
+    除く。置き場所の外に 1 つでも書けば違いが出る）。置き場所の中は、決まった名前の物だけがあることを確かめる。.git/index は、git の読み取りが
+    索引の時刻を整えることがあるので除く（index が真なら含める）"""
     found = raw_digest(root)
-    found.pop(".git/index", None)
+    if not index:
+        found.pop(".git/index", None)
     own = names.OUTPUT_ROOT_SLASH
+    strange = [rel for rel in found if rel.startswith(own + "/") and not OWN_OUTPUT.fullmatch(rel[len(own) + 1:])]
+    if strange:
+        raise AssertionError("報告書と承諾の置き場所に、決まった名前でない物があります: %r" % strange)
     found = dict((rel, value) for rel, value in found.items() if rel != own and not rel.startswith(own + "/"))
     parts = own.split("/")[:-1]
     for depth in range(len(parts), 0, -1):

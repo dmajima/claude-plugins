@@ -4,8 +4,8 @@
 # - 対象のリポジトリの本体（コード・設定・ハーネス）には書かない。書けるのは、決めた 1 つのフォルダの中だけ（safe_io.Roots の within。
 #   ルートから各部分がリンクでないことを確かめる）
 # - 名前: 対象のフォルダの名前（リポジトリのルートならリポジトリ名、ルートの下やリポジトリの外のフォルダならサイト名）。大文字と
-#   小文字・日本語を保ち、フォルダ名に使えない文字だけを置き換える。同じ基準の下で別の対象と重なるときだけ、対象の鍵の先頭
-#   8 文字を付ける
+#   小文字・日本語を保ち、フォルダ名に使えない文字だけを置き換える。同じ基準の下で別の対象と重なるとき（と、対象の中に報告書を
+#   書けずにホーム側へ置くとき）だけ、対象の鍵の先頭 8 文字を付ける
 # - 決めた場所は registry/outputs/{target_key}.json に記録し、次からも同じ名前を使う（登録簿の targets/ の形は変えない。前の版の
 #   スクリプトはこのフォルダを読まない）
 # - 中の形: {名前}/consents/（承諾の記録と承諾書の写し）・{名前}/yyyyMMdd_reports/（報告書）
@@ -43,6 +43,7 @@ NAME_MAX_BYTES = 180  # ファイル名は「Report_」と日付と拡張子が�
 _FORBIDDEN = frozenset('<>:"/\\|?*')
 _REPORTS_DIR = re.compile(r"([0-9]{8})" + REPORTS_SUFFIX)
 _DETAIL_FILE = re.compile(r"detail(?:_([1-9][0-9]{0,3}))?\.md")
+_REPORT_FILE = re.compile(r"Report_.+\.html|(?:summary|detail)(?:_[0-9]+)?\.md", re.IGNORECASE | re.DOTALL)
 
 # 基準がリポジトリにならなかった理由（paths.find_repo_root の理由と、本モジュールの理由）
 REASON_REPO = "target_repo"
@@ -73,7 +74,7 @@ RECORD = schema.Obj(
         "updated_at": schema.Time(),
     }
 )
-REPORT_FILES = ("html", "summary", "detail")
+REPORT_FILES = ("summary", "detail", "html")  # 書く順（名前の長い HTML を最後に）
 MAX_REPORTS_PER_DAY = 1000
 REPORT_LOCK_SUFFIX = ".reports"  # 番号を選んでから書き終えるまでの排他の名前（対象の鍵の後ろに付ける）
 
@@ -99,9 +100,10 @@ REPORT = schema.Obj(
 # ---- 名前 ----
 
 
-def _clip(text):
-    text = text[:NAME_MAX_CHARS]
-    while len(text.encode("utf-8", "replace")) > NAME_MAX_BYTES:
+def _clip(text, reserve=0):
+    """名前の上限に切る（reserve は、後ろに足す分として空けておく文字数）"""
+    text = text[: NAME_MAX_CHARS - reserve]
+    while len(text.encode("utf-8", "replace")) > NAME_MAX_BYTES - reserve:
         text = text[:-1]
     return text
 
@@ -174,10 +176,16 @@ class Output(object):
         return FALLBACK_LABELS.get(self.reason) if self.kind == KIND_HOME else None
 
 
-def _usable(anchor, base, name):
-    """anchor から base/name までの途中に、リンクかフォルダでない物が無いか（無いフォルダは後で作る）"""
+def _same_spelling(a, b):
+    """同じ綴りのパスか。対象の中の経路は、リンクの確かめの前に実体パスへ解かない（リンクの先がネットワークの場所でもたどらない）
+    ように、文字列だけで比べる"""
+    return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b))
+
+
+def _plain(anchor, path):
+    """anchor から path までの途中に、リンクかフォルダでない物が無いか（無いフォルダは後で作る）。リンクの先には触れない"""
     current = anchor
-    for part in os.path.relpath(os.path.join(base, name), anchor).split(os.sep):
+    for part in os.path.relpath(path, anchor).split(os.sep):
         current = os.path.join(current, part)
         try:
             if safe_io.lstat_or_none(current) is None:
@@ -187,6 +195,11 @@ def _usable(anchor, base, name):
         if not safe_io.is_dir_nofollow(current):
             return False
     return True
+
+
+def _usable(anchor, base, name):
+    """置き場所として使えるか（承諾を置くフォルダまでの途中に、リンクかフォルダでない物が無い）"""
+    return _plain(anchor, os.path.join(base, name, CONSENTS_DIR))
 
 
 def locate(deps, target_realpath, boundary=None):
@@ -234,9 +247,37 @@ def _taken(deps, target_key, base, name):
         if key == target_key or not schema.is_target_key(key):
             continue
         other = load_record(deps, key)
-        if other is not None and other["name"].casefold() == name.casefold() and safe_io.same_path(other["base"], base):
+        if other is not None and other["name"].casefold() == name.casefold() and _same_spelling(other["base"], base):
             return True
     return False
+
+
+def recorded_folder(deps, target_key):
+    """決めた場所の (記録, フォルダ, 途中が使えるか)。フォルダは、途中にリンクかフォルダでない物が無く、もう在るときだけ（ほかは
+    None）。記録が無ければ (None, None, True)"""
+    record = load_record(deps, target_key)
+    if record is None:
+        return None, None, True
+    anchor = record["base"]
+    if record["kind"] == KIND_REPO:
+        for _part in names.OUTPUT_ROOT_RELATIVE:
+            anchor = os.path.dirname(anchor)
+    folder = os.path.join(record["base"], record["name"])
+    if not _plain(anchor, folder):
+        return record, None, False
+    return record, folder if safe_io.lstat_or_none(folder) is not None else None, True
+
+
+def _keyed_name(target_key, target_realpath):
+    """対象の鍵の先頭を付けた名前（付けた後も名前の上限に収める）"""
+    suffix = "-" + target_key[:8]
+    return _clip(target_name(target_realpath), len(suffix)).rstrip(" .") + suffix
+
+
+def _free_name(deps, target_key, target_realpath, base):
+    """base の下で使う名前（別の対象が使っている名前なら、対象の鍵の先頭を付ける）"""
+    name = target_name(target_realpath)
+    return _keyed_name(target_key, target_realpath) if _taken(deps, target_key, base, name) else name
 
 
 def _choose(deps, target_key, target_realpath, boundary):
@@ -247,12 +288,10 @@ def _choose(deps, target_key, target_realpath, boundary):
     if record is not None and record["kind"] == KIND_HOME and record["reason"] in STICKY_REASONS and kind == KIND_REPO:
         home = output_home(deps)
         kind, reason, anchor, base = KIND_HOME, record["reason"], home, home
-    if record is not None and safe_io.same_path(record["base"], base):
+    if record is not None and _same_spelling(record["base"], base):
         name = record["name"]
     else:
-        name = target_name(target_realpath)
-        if _taken(deps, target_key, base, name):
-            name = "%s-%s" % (name, target_key[:8])
+        name = _free_name(deps, target_key, target_realpath, base)
     if kind == KIND_REPO and not _usable(anchor, base, name):
         home = output_home(deps)
         return _home_choice(deps, target_key, target_realpath, REASON_UNUSABLE, home)
@@ -260,10 +299,7 @@ def _choose(deps, target_key, target_realpath, boundary):
 
 
 def _home_choice(deps, target_key, target_realpath, reason, home):
-    name = target_name(target_realpath)
-    if _taken(deps, target_key, home, name):
-        name = "%s-%s" % (name, target_key[:8])
-    return Output(KIND_HOME, reason, home, home, name)
+    return Output(KIND_HOME, reason, home, home, _free_name(deps, target_key, target_realpath, home))
 
 
 def resolve(deps, target_key, target_realpath, boundary=None):
@@ -309,6 +345,16 @@ def prepare(deps, target_key, target_realpath, boundary=None):
         return output
 
 
+def home_side(deps, target_key, target_realpath):
+    """対象の中に報告書を書けなかったときの、ホーム側の置き場所（フォルダを作って返す）。決めた場所の記録は変えない（対象の中にある
+    承諾の記録を見失わないように）。記録に残らない名前がほかの対象の名前と重なると、2 つの対象の報告書が同じフォルダに混ざるので、
+    いつも対象の鍵を付ける"""
+    home = output_home(deps)
+    output = Output(KIND_HOME, REASON_UNWRITABLE, home, home, _keyed_name(target_key, target_realpath))
+    safe_io.ensure_dir(output.dir, output.roots())
+    return output
+
+
 def relative_in(target_realpath, deps, target_key):
     """決めた場所が対象の中にあるとき、対象からの相対（/ 区切り。末尾に / を付ける）。対象の外・記録なしは None。対象の不変の比較
     （tree/tree_guard）が、本プラグインの書いた物を対象の変化に数えないために使う"""
@@ -317,7 +363,7 @@ def relative_in(target_realpath, deps, target_key):
         return None
     target = safe_io.realpath(target_realpath)
     folder = os.path.join(record["base"], record["name"])
-    if not safe_io.is_within(os.path.abspath(folder), target) or safe_io.same_path(folder, target):
+    if not safe_io.is_within(os.path.abspath(folder), target) or _same_spelling(folder, target):
         return None
     return safe_io.to_slash(os.path.relpath(os.path.abspath(folder), target)) + "/"
 
@@ -352,24 +398,26 @@ def choose_report(output, target_dir, run_id, day):
         folder = os.path.join(output.dir, os.path.basename(record["dir"]))
         day_part = _REPORTS_DIR.fullmatch(os.path.basename(folder))
         numbered = _DETAIL_FILE.fullmatch(record["files"]["detail"])
-        if day_part and numbered and safe_io.same_path(folder, record["dir"]):
+        if day_part and numbered and _same_spelling(folder, record["dir"]) and _plain(output.dir, folder):
             return folder, report_file_names(output.name, day_part.group(1), int(numbered.group(1) or 1))
     folder = output.path(reports_dir_name(day))
+    if not _plain(output.dir, folder):
+        raise safe_io.SafeIOError("not_dir", "報告書のフォルダがリンクかファイルです")
     for number in range(1, MAX_REPORTS_PER_DAY):
-        names = report_file_names(output.name, day.strftime("%Y%m%d"), number)
-        if not any(safe_io.exists(os.path.join(folder, name)) for name in names.values()):
-            return folder, names
+        files = report_file_names(output.name, day.strftime("%Y%m%d"), number)
+        if not any(safe_io.exists(os.path.join(folder, name)) for name in files.values()):
+            return folder, files
     raise BBError("同じ日の報告書の番号が上限に達しました", exit_code=1)
 
 
-def save_report(target_dir, run_id, folder, names, digests, ledger_seq, now, roots):
+def save_report(target_dir, run_id, folder, files, digests, ledger_seq, now, roots):
     """その実行の報告書の記録を書く（報告書のファイルを書き終えた後に呼ぶ）"""
     doc = {
         "schema": REPORT_SCHEMA,
         "run_id": run_id,
         "created_at": now,
         "dir": safe_io.to_slash(folder),
-        "files": dict(names),
+        "files": dict(files),
         "sha256": dict(digests),
         "ledger_seq": ledger_seq,
     }
@@ -386,8 +434,8 @@ def report_label(target_dir, run_id):
     record = load_report(target_dir, run_id)
     if record is None:
         return run_id
-    names = record["files"]
-    return "%s（%s/%s）" % (run_id, os.path.basename(record["dir"]), names.get("html") or names["detail"])
+    files = record["files"]
+    return "%s（%s/%s）" % (run_id, os.path.basename(record["dir"]), files.get("html") or files["detail"])
 
 
 def report_record_path(target_dir, run_id):
@@ -405,6 +453,26 @@ def load_report(target_dir, run_id):
     if doc is None or schema.validate(doc, REPORT) or doc["run_id"] != run_id:
         return None
     return doc
+
+
+def unknown_reports(output, target_dir):
+    """置き場所の yyyyMMdd_reports/ にある報告書の名前のファイルのうち、この端末の診断の記録（runs/*/report.json）に無い物の
+    [(フォルダの名前, 数)]（昇順）。対象のリポジトリに初めから入っていた偽の報告書を、本プラグインの物と取り違えないための知らせに使う。
+    ファイルの名前は対象の側が決められるので返さない（フォルダの名前は 8 桁の数字と _reports だけ）"""
+    known = set()
+    for run_id in safe_io.listdir(os.path.join(target_dir, "runs")):
+        record = load_report(target_dir, run_id)
+        if record is not None:
+            known.update(os.path.normcase(os.path.join(record["dir"], name)) for name in record["files"].values())
+    found = []
+    for day in sorted(safe_io.listdir(output.dir)):
+        folder = output.path(day)
+        if not is_reports_dir_name(day) or not safe_io.is_dir_nofollow(folder):
+            continue
+        count = sum(1 for name in safe_io.listdir(folder) if _REPORT_FILE.fullmatch(name) and os.path.normcase(os.path.join(folder, name)) not in known)
+        if count:
+            found.append((day, count))
+    return found
 
 
 def has_report(target_dir, run_id):

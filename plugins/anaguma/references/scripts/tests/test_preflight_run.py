@@ -512,7 +512,7 @@ class ConsentTable(unittest.TestCase):
     def test_ac45_consent_gate_rows(self):
         template = self.base()
         rows = tl.load_table("ac45_consent_gate.json")
-        self.assertGreaterEqual(len(rows), 22)
+        self.assertEqual(len(rows), 26)
         for row in rows:
             with self.subTest(id=row["id"]):
                 values = row["input"]

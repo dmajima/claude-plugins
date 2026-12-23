@@ -10,7 +10,8 @@ import os
 import shutil
 import tempfile
 import unittest
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
@@ -357,6 +358,26 @@ class SavedConsent(unittest.TestCase):
         _doc, lines = self.save(source)
         self.assertIn("承諾書の写しを保存できませんでした（ファイルを読めません）", lines)
 
+    def test_copies_that_cannot_be_written(self):
+        """承諾書の写しか、人が読む写しを書けなくても、判定に使う記録は残し、書けなかった物を行で示す"""
+        real = safe_io.write_bytes
+        cases = ((".pdf", "承諾書の写しを保存できませんでした（書けません）"), (".md", "承諾の記録の、人が読む写しを保存できませんでした（書けません）。判定に使う記録は保存しました"))
+
+        def refuse(extension):
+            def write(path, *rest, **options):
+                if path.endswith(extension):
+                    raise safe_io.SafeIOError("io", "書けません")
+                return real(path, *rest, **options)
+
+            return write
+
+        for extension, line in cases:
+            with self.subTest(extension=extension), mock.patch.object(safe_io, "write_bytes", side_effect=refuse(extension)):
+                doc, lines = self.save(self.source("承諾書%s.pdf" % extension[1:], extension.encode("ascii")))
+                self.assertIn(line, lines)
+                self.assertEqual(consent_mod.load_consent(self.home.deps, self.loc), (doc, registry.FILE_OK))
+                self.assertEqual(doc["document"] is None, extension == ".pdf")
+
     def test_document_limits(self):
         path = os.path.join(self.files, "大きい.pdf")
         with open(path, "wb") as handle:
@@ -399,6 +420,14 @@ class SavedConsent(unittest.TestCase):
         # 日付は利用者の地域の日付（UTC の 15 時は日本の翌日）
         late = dict(doc, created_at="2026-11-23T15:00:00.000Z")
         self.assertIn("2026-11-24 に記録", consent_mod.record_text(late, lib.JST))
+
+    def test_file_names_use_the_local_day(self):
+        # 人が読む写しの名前の日付も、利用者の地域の日付（UTC の 15 時は日本の翌日）
+        home = lib.Home(local_tz=lib.JST, now=datetime(2026, 11, 23, 15, 30, tzinfo=timezone.utc))
+        self.addCleanup(home.close)
+        loc = common.location(home.deps, home.set_target(), asset_class="customer", customer_name="株式会社サンプル", create=True)
+        consent_mod.save_consent(home.deps, loc, lib.customer_consent(home.deps, {}), lib.RUN_ID)
+        self.assertEqual(sorted(os.listdir(common.output_of(home.deps, loc).path("consents"))), ["consent.json", "consent_20261124.md"])
 
 
 if __name__ == "__main__":

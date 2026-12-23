@@ -237,7 +237,8 @@ class Flow(unittest.TestCase):
         self.assertIn("VP-ASW-01", allowed["viewpoint_ids"])
         self.assertNotIn("VP-INC-FW-07", allowed["viewpoint_ids"])  # retest でだけ使う観点は audit の packet に入れない
         self.assertEqual(body["context_files"], {"items": ["Views/Index.cshtml"], "total": 1})
-        self.assertEqual(body["do_not_read"], {"items": ["data/dump.sql"], "total": 1})
+        # 本プラグインの報告書と承諾の置き場所も、読まない場所として渡す
+        self.assertEqual(body["do_not_read"], {"items": [".agent/.local/plugins/anaguma/", "data/dump.sql"], "total": 2})
         self.assertTrue(body["instructions"])
         self.assertNotIn("pattern", json.dumps(body["rules"]))
         # 結果の渡し方（LD-80）: 呼び手に届く文（SubagentHandback の message か最終の応答）に全文を入れる指示が、instructions の

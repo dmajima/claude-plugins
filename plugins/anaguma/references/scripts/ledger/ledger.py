@@ -44,7 +44,7 @@ import copy
 import os
 import re
 
-from core import BBError, jsonio, knowledge, output, outputs, paths, registry, safe_io, schema, window
+from core import BBError, jsonio, knowledge, names, output, outputs, paths, registry, safe_io, schema, window
 from core import deps as deps_mod
 from inventory import work as work_mod
 from ledger import coverage, fingerprint, severity, state_map
@@ -743,7 +743,9 @@ def read_target_text(ctx, rel, cache=None):
     if cache is not None and rel in cache:
         return cache[rel]
     parts = rel.split("/")
-    if ".git" in parts:
+    # .git と、本プラグインの成果物（報告書・承諾の記録・承諾書の写し。前の報告書や契約の本文を、対象のコードの引用にしない）は読まない
+    own = tuple(part.lower() for part in parts[: len(names.OUTPUT_ROOT_RELATIVE)]) == names.OUTPUT_ROOT_RELATIVE
+    if ".git" in parts or own:
         result = (None, "path_excluded")
     elif is_do_not_read(parts[-1]):
         result = (None, "do_not_read")

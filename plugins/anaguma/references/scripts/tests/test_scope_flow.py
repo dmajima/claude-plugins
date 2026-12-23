@@ -9,6 +9,7 @@ import json
 import os
 import re
 import unittest
+from datetime import timedelta
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
@@ -16,7 +17,7 @@ if _TESTS not in sys.path:
 
 import scope_testlib as lib  # noqa: E402
 import scope as common  # noqa: E402
-from core import fixedtext, jsonio, paths, reasons, registry, safe_io, window  # noqa: E402
+from core import fixedtext, jsonio, names, outputs, paths, reasons, registry, safe_io, window  # noqa: E402
 from probe import probe_net  # noqa: E402
 from scope import ask  # noqa: E402
 from scope import consent as consent_mod  # noqa: E402
@@ -322,14 +323,15 @@ CUSTOMER_GATES = (
 
 
 class CustomerAudit(Base):
-    def _consent(self):
+    def _consent(self, document=None):
         code, env = self.asset(2)
         self.assertEqual((code, env["data"]["asset_class"]), (0, "customer"))
         self.assertTrue(env["next"][0]["command"].endswith("consent template --run " + RUN))
         code, env = lib.call(consent_mod, ["consent", "template", "--run", RUN], self.home.deps)
         self.home.write_inbox(
             "consent-1.txt",
-            "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n",
+            "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n"
+            + ("%s %s\n" % (consent_mod.CUSTOMER_TEMPLATE[3], document) if document else ""),
         )
         code, env = lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", "consent-1.txt"], self.home.deps)
         self.assertEqual((code, env["data"]["accepted"]), (0, True))
@@ -362,6 +364,60 @@ class CustomerAudit(Base):
         self.assertEqual((scope_doc["asset_class"], scope_doc["customer"]["name"]), ("customer", "株式会社サンプル"))
         self.assertTrue(safe_io.exists(loc.path(common.run_rel(RUN, "ask-asset.json"))))
 
+    def document(self, data=b"%PDF-1.7 consent"):
+        """利用者の手元の承諾書のファイル"""
+        path = os.path.join(self.home.root, "手元", "承諾書 サンプル.pdf")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as handle:
+            handle.write(data)
+        return path
+
+    def consents(self):
+        """対象のリポジトリの中の承諾の置き場所（指示 3）"""
+        return os.path.join(self.home.target, *names.OUTPUT_ROOT_RELATIVE, os.path.basename(self.home.target), outputs.CONSENTS_DIR)
+
+    def test_document_goes_from_the_input_to_the_consents_folder(self):
+        """承諾書のファイル: 入力（B09）では対象に何も書かず、承認（B12）で、承諾の記録と一緒に consents/ へ写す"""
+        path = self.document()
+        _code, env = self._consent(path)
+        self.assertFalse(os.path.exists(os.path.join(self.home.target, ".agent")))
+        questions = env["data"]["ask"]["questions"]
+        self.home.clock.advance(10)
+        code, env = record(self.home, "approve", self.home.answer(env, [[1], [2], [0, 1, 2], [1]]))
+        self.assertEqual((code, env["data"]["approved"]), (0, True))
+        self.assertEqual(sorted(os.listdir(self.consents())), ["consent.json", "consent_20261123.md", "承諾書 サンプル.pdf"])
+        self.assertIn("承諾書の写し: 承諾書 サンプル.pdf", env["display"])
+        self.assertIn("承諾の記録の保存先: " + safe_io.to_slash(safe_io.realpath(self.consents())), env["display"])
+        doc, status = consent_mod.load_consent(self.home.deps, common.location(self.home.deps, self.home.state()))
+        self.assertEqual((status, doc["document"]["stored_as"], doc["document"]["sha256"]), (registry.FILE_OK, "承諾書 サンプル.pdf", jsonio.sha256_hex(b"%PDF-1.7 consent")))
+        # 期間は聞かず、記録もしない。人が確かめる問に、期間の中かを入れる
+        self.assertNotIn("period", doc)
+        self.assertEqual(questions[1]["header"], "承諾書の範囲")
+        self.assertIn("今日の日付（承諾の期間の中か）を許していますか", questions[1]["question"])
+        self.assertIn(consent_mod.PERIOD_NOTE, safe_io.read_text(os.path.join(self.consents(), "consent_20261123.md")))
+
+    def test_document_changed_after_the_input(self):
+        """入力の後に中身が変わった承諾書は写さず、理由と、利用者が置く場所を示す。承諾の記録は残す"""
+        path = self.document()
+        _code, env = self._consent(path)
+        self.document(b"%PDF-1.7 other")
+        self.home.clock.advance(10)
+        code, env = record(self.home, "approve", self.home.answer(env, [[1], [2], [0, 1, 2], [1]]))
+        self.assertEqual((code, env["data"]["approved"]), (0, True))
+        self.assertEqual(sorted(os.listdir(self.consents())), ["consent.json", "consent_20261123.md"])
+        self.assertIn("承諾書の写しを保存できませんでした（入力の後にファイルの中身が変わりました）", env["display"])
+        self.assertIn("承諾書の写し（ファイル）は、上の保存先のフォルダに置いてください", env["display"])
+        doc, _status = consent_mod.load_consent(self.home.deps, common.location(self.home.deps, self.home.state()))
+        self.assertIsNone(doc["document"])
+
+    def test_nothing_is_stored_when_the_consent_is_not_enough(self):
+        """承諾が足りずに止めたときは、承諾書も記録も対象に置かない"""
+        _code, env = self._consent(self.document())
+        self.home.clock.advance(10)
+        code, env = record(self.home, "approve", self.home.answer(env, CUSTOMER_GATES[0][1]))
+        self.assertEqual((code, env["stop"]["code"]), (10, CUSTOMER_GATES[0][2]))
+        self.assertFalse(os.path.exists(os.path.join(self.home.target, ".agent")))
+
     def test_customer_gates_stop_without_records(self):
         for name, selections, expected in CUSTOMER_GATES:
             with self.subTest(case=name):
@@ -393,6 +449,31 @@ class CustomerAudit(Base):
         plan_make(self.home)
         code, env = make(self.home, "approve")
         self.assertEqual((code, env["stop"]["code"]), (10, "CONSENT_MISSING"))
+
+
+class RetentionItems(Base):
+    def test_reports_and_consent_in_the_output_folder(self):
+        """保持の期限の提案（計画の 1 行）は、今の置き場所（yyyyMMdd_reports/・consents/）と、版 0.1.0 の reports/<R>/ の両方を数える。
+        期限の内の物と、名前の形の違うフォルダは数えない。提案だけで、消さない"""
+        deps = self.home.deps
+        loc = common.location(deps, self.home.state(), asset_class="customer", customer_name="株式会社サンプル", create=True)
+        place = common.output_of(deps, loc, create=True)
+        old = lib.NOW.timestamp() - 91 * 86400
+        folders = {
+            place.path("20260801_reports"): old, place.path("20261122_reports"): lib.NOW.timestamp(), place.path("memo_reports"): old,
+            loc.path(outputs.LEGACY_REPORTS_DIR + "/r20260801T000000Z-0a0b0c0d"): old,
+        }
+        for folder, when in folders.items():
+            os.makedirs(folder)
+            os.utime(folder, (when, when))
+        consent = {"created_at": jsonio.iso_utc(lib.NOW - timedelta(days=366))}
+        found = sorted((item["kind"], item["path"]) for item in plan_mod.retention_items(loc, consent, place))
+        self.assertEqual(found, [("consent", "consents/consent.json"), ("report_copy", "20260801_reports"), ("report_copy", "20261122_reports"),
+                                 ("report_copy", "reports/r20260801T000000Z-0a0b0c0d")])
+        line, count = plan_mod.retention_line(deps, loc, None, consent, place)
+        self.assertEqual(count, 3)
+        self.assertIn("証拠・断片・報告書の副本 2 件、承諾・実行の記録 1 件", line)
+        self.assertTrue(all(os.path.isdir(folder) for folder in folders))
 
 
 class EnvRegistration(Base):

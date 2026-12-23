@@ -312,7 +312,7 @@ class FlowDriver(unittest.TestCase):
         flow = l2lib.Flow(mode="audit")
         self.addCleanup(flow.close)
         target = flow.build_target("before")
-        before = tree_testlib.body_digest(target)
+        before = tree_testlib.body_digest(target, index=True)
         flow.run()
         self.assertTrue(flow.finished)
         kinds = [" ".join(rest.split(" ")[:2]) for rest in flow.commands()]
@@ -353,7 +353,7 @@ class FlowDriver(unittest.TestCase):
         self.assertEqual(sorted(flow.own_report().values()), flow.report_files())
         self.assertFalse(os.path.exists(flow.work_dir()))
         self.assertEqual(flow.data_root(), safe_io.to_slash(flow.sb.base))
-        self.assertEqual(tree_testlib.body_digest(target), before)
+        self.assertEqual(tree_testlib.body_digest(target, index=True), before)
         # 子プロセス（フック・bb.sh）の環境に SystemRoot などを残し、cwd に %SystemDrive% の残骸を作らない
         self.assertEqual([name for name in os.listdir(flow.cwd) if "%" in name], [])
         outputs = flow.collect()

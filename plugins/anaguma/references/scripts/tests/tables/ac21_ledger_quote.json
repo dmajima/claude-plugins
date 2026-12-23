@@ -24,6 +24,8 @@
   {"id": "ac21-023", "title": "読まない対象（ダンプ）", "input": {"path": "db/backup-dump.sql", "file": {"lines": ["INSERT INTO t VALUES (1);"]}, "quote": "INSERT INTO t VALUES (1);"}, "expect": {"error": "do_not_read"}},
   {"id": "ac21-024", "title": "対象の外を指すパス", "input": {"path": "../outside.py", "file": null, "quote": "x"}, "expect": {"error": "path_invalid"}},
   {"id": "ac21-025", "title": ".git の中", "input": {"path": ".git/config", "file": {"lines": ["[core]"]}, "quote": "[core]"}, "expect": {"error": "path_excluded"}},
+  {"id": "ac21-025b", "title": "本プラグインの承諾の記録（契約の本文を引用にしない）", "input": {"path": ".agent/.local/plugins/anaguma/app/consents/memo.txt", "file": {"lines": ["x = 1"]}, "quote": "x = 1"}, "expect": {"error": "path_excluded"}},
+  {"id": "ac21-025c", "title": "本プラグインの前の報告書（大文字の綴り）", "input": {"path": ".Agent/.local/Plugins/anaguma/app/20261101_reports/detail.md", "file": {"lines": ["x = 1"]}, "quote": "x = 1"}, "expect": {"error": "path_excluded"}},
   {"id": "ac21-026", "title": "無いファイル", "input": {"path": "src/none.py", "file": null, "quote": "x"}, "expect": {"error": "missing"}},
   {"id": "ac21-027", "title": "絶対パス", "input": {"path": "C:/Windows/win.ini", "file": null, "quote": "x"}, "expect": {"error": "path_invalid"}}
 ]}

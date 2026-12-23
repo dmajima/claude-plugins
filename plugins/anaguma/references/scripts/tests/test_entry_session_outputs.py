@@ -16,6 +16,7 @@ if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
 import tree_testlib as tl  # noqa: E402
+from test_core_outputs import make_dir_link  # noqa: E402
 from core import names, outputs, paths, registry, safe_io, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 
@@ -68,7 +69,7 @@ class SessionEndOutputs(unittest.TestCase):
                 env, place = self.end(target)
                 folder = safe_io.to_slash(os.path.join(safe_io.realpath(target), *(names.OUTPUT_ROOT_RELATIVE + (name,))))
                 self.assertEqual(safe_io.to_slash(place.dir), folder)
-                self.assertEqual(env["display"][1:], ["報告書と承諾の保存先: " + folder] + extra)
+                self.assertEqual(env["display"][1:], ["報告書と承諾の保存先: " + folder, dispatch.OUTPUT_IN_TARGET] + extra)
                 self.assertEqual((env["data"]["output_dir"], env["data"]["output_kind"]), (folder, "repo"))
                 self.assertEqual(env["data"]["output_excluded"], paths.EXCLUDED if not extra else paths.NOT_EXCLUDED)
                 self.assertEqual(safe_io.read_bytes(ignore, missing_ok=True), before)
@@ -76,7 +77,7 @@ class SessionEndOutputs(unittest.TestCase):
     def test_unchecked_when_git_is_missing(self):
         target = self.sb.init_repo(self.sb.path("nogit"), {".gitignore": IGNORED})
         env, _place = self.end(target, deps=self.sb.deps(env=dict(self.sb.env, PATH="")))
-        self.assertEqual(env["display"][2:], [dispatch.OUTPUT_UNCHECKED])
+        self.assertEqual(env["display"][2:], [dispatch.OUTPUT_IN_TARGET, dispatch.OUTPUT_UNCHECKED])
         self.assertEqual(env["data"]["output_excluded"], paths.UNKNOWN)
 
     def test_check_failure_does_not_stop_the_end(self):
@@ -85,7 +86,44 @@ class SessionEndOutputs(unittest.TestCase):
         target = self.sb.init_repo(self.sb.path("boom"), {".gitignore": IGNORED})
         with mock.patch.object(git_ro, "output_exclusion", side_effect=RuntimeError("boom")):
             env, _place = self.end(target)
-        self.assertEqual(env["display"][2:], [dispatch.OUTPUT_UNCHECKED])
+        self.assertEqual(env["display"][2:], [dispatch.OUTPUT_IN_TARGET, dispatch.OUTPUT_UNCHECKED])
+
+    def test_ignore_file_of_the_target_is_not_trusted(self):
+        # 印の名前だけを無視する・置き場所の一部だけを戻す .gitignore では、警告を消さない（実際に置いたファイルの全部を照らす）
+        own = names.OUTPUT_ROOT_SLASH + "/"
+        rows = (("probe", ".bb-probe\n"), ("part", "/%s*\n!/%spart\n/%spart/consents\n" % (own, own, own)))
+        for name, ignore in rows:
+            with self.subTest(case=name):
+                target = self.sb.init_repo(self.sb.path(name), {".gitignore": ignore})
+                deps, key, _target_dir = self.start(target)
+                place = outputs.prepare(deps, key, target, boundary=self.sb.root)
+                for rel in ("consents/consent.json", "20261224_reports/detail.md"):
+                    tl.write(place.path(rel), "x\n")
+                env = dispatch.session_end(deps, RUN)
+                self.assertIn(dispatch.OUTPUT_NOT_EXCLUDED, env["display"])
+                self.assertEqual(env["data"]["output_excluded"], paths.NOT_EXCLUDED)
+
+    def test_link_in_the_way_is_not_followed(self):
+        # 診断の後に途中がリンクに変わっていたら、先をたどらずに知らせる
+        target = self.sb.init_repo(self.sb.path("linked"), {".gitignore": IGNORED})
+        deps, key, _target_dir = self.start(target)
+        outputs.prepare(deps, key, target, boundary=self.sb.root)
+        moved = self.sb.path("moved")
+        os.rename(os.path.join(target, ".agent"), moved)
+        make_dir_link(os.path.join(target, ".agent"), moved)
+        env = dispatch.session_end(deps, RUN)
+        self.assertEqual((env["exit"], env["ok"]), (0, True))
+        shown = safe_io.to_slash(os.path.join(safe_io.realpath(target), *names.OUTPUT_ROOT_RELATIVE, "linked"))
+        self.assertEqual(env["display"][1:], [dispatch.OUTPUT_UNREACHABLE % shown])
+        self.assertEqual(env["data"]["output_excluded"], None)
+
+    def test_any_failure_does_not_stop_the_end(self):
+        target = self.sb.init_repo(self.sb.path("broken"), {".gitignore": IGNORED})
+        deps, _key, _target_dir = self.start(target)
+        with mock.patch.object(outputs, "recorded_folder", side_effect=RuntimeError("boom")):
+            env = dispatch.session_end(deps, RUN)
+        self.assertEqual((env["exit"], env["ok"]), (0, True))
+        self.assertIn(dispatch.OUTPUT_UNCHECKED, env["display"])
 
     def test_home_side(self):
         # リポジトリでない対象はホーム側。.gitignore の警告は出さない
@@ -109,6 +147,7 @@ class SessionEndOutputs(unittest.TestCase):
         self.assertNotIn("output_dir", env["data"])
 
     def test_warning_names_the_line_to_add(self):
+        self.assertIn("対象のリポジトリの中です", dispatch.OUTPUT_IN_TARGET)
         for text in (dispatch.OUTPUT_NOT_EXCLUDED, dispatch.OUTPUT_TRACKED, dispatch.OUTPUT_UNCHECKED):
             self.assertIn("「/.agent/.local/」の行を足してください", text)
             self.assertIn(".gitignore を変えません", text)

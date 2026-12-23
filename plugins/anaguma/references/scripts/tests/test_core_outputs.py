@@ -5,6 +5,7 @@
 # - 途中にリンクかフォルダでない物がある・フォルダを作れないときはホーム側に置き、次からも同じ場所を使う
 # - 書けるのは決めたフォルダの中だけ（対象のリポジトリの本体には書けない）
 # - 決めた場所の記録・報告書のフォルダの名前・実行 ID との対応（bb.report/1 と、版 0.1.0 の reports/<R>/）
+# - 途中のリンクは、たどる前に見つける。この端末の記録に無い報告書（対象に初めから入っていた物）を数える
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -180,6 +181,22 @@ class NameCollision(Base):
         self.assertEqual(self.prepare(one).dir, self.home_dir("site"))
         self.assertEqual(self.prepare(two).dir, self.home_dir("site-" + paths.target_key(two)[:8]))
 
+    def test_same_long_name(self):
+        # 上限まで長い名前どうしが重なっても、鍵の先頭を足した名前が上限に収まり、記録を読み直せる（読めないと、承諾の記録を見失う）
+        for text in ("a" * 80, "漢" * 70, "é" * 100):
+            with self.subTest(text=text[:1]):
+                one, two = self.folder("one", text), self.folder("two", text)
+                first, second = self.prepare(one), self.prepare(two)
+                suffix = "-" + paths.target_key(two)[:8]
+                self.assertNotEqual(first.dir, second.dir)
+                self.assertTrue(second.name.endswith(suffix))
+                self.assertTrue(first.name.startswith(second.name[: -len(suffix)]))
+                for target, place in ((one, first), (two, second)):
+                    self.assertLessEqual(len(place.name), outputs.NAME_MAX_CHARS)
+                    self.assertLessEqual(len(place.name.encode("utf-8")), outputs.NAME_MAX_BYTES)
+                    self.assertEqual(outputs.load_record(self.deps, paths.target_key(target))["name"], place.name)
+                    self.assertEqual(self.prepare(target).dir, place.dir)
+
 
 class Unusable(Base):
     def test_link_in_the_way_goes_home_and_stays(self):
@@ -201,6 +218,46 @@ class Unusable(Base):
         with open(os.path.join(repo, ".agent"), "w", encoding="utf-8") as handle:
             handle.write("file")
         self.assertEqual(self.resolve(repo).reason, outputs.REASON_UNUSABLE)
+
+    def test_consents_folder_in_the_way_goes_home(self):
+        # 承諾を置くフォルダだけがリンクかファイルでも、対象の中には置かない（承諾書を別の場所に書かない）
+        for name in ("link", "file"):
+            with self.subTest(case=name):
+                repo = self.folder("work", "app-" + name, git=True)
+                folder = self.folder("work", "app-" + name, *names.OUTPUT_ROOT_RELATIVE, "app-" + name)
+                consents = os.path.join(folder, outputs.CONSENTS_DIR)
+                if name == "link":
+                    make_dir_link(consents, self.folder("elsewhere-consents"))
+                else:
+                    with open(consents, "w", encoding="utf-8") as handle:
+                        handle.write("file")
+                place = self.prepare(repo)
+                self.assertEqual((place.kind, place.reason, place.dir), ("home", outputs.REASON_UNUSABLE, self.home_dir("app-" + name)))
+        self.assertEqual(os.listdir(self.folder("elsewhere-consents")), [])
+
+    def test_reports_folder_in_the_way_is_refused(self):
+        # 報告書のフォルダの名前のファイルかリンクがあれば書かない（呼び手がホーム側に置く）
+        repo = self.folder("work", "app", git=True)
+        place = self.prepare(repo)
+        with open(place.path("20261224_reports"), "w", encoding="utf-8") as handle:
+            handle.write("file")
+        make_dir_link(place.path("20261225_reports"), self.folder("elsewhere-reports"))
+        for day in (24, 25):
+            with self.subTest(day=day), self.assertRaises(safe_io.SafeIOError):
+                outputs.choose_report(place, os.path.join(self.root, "state"), RUN, date(2026, 12, day))
+        self.assertEqual(os.listdir(self.folder("elsewhere-reports")), [])
+
+    def test_home_side_never_shares_a_folder(self):
+        # 報告書だけをホーム側に置くときは、いつも対象の鍵を付ける。記録は変えず、同じ名前の別の対象のフォルダと混ざらない
+        repo = self.folder("work", "app", git=True)
+        key = paths.target_key(repo)
+        place = self.prepare(repo)
+        aside = outputs.home_side(self.deps, key, repo)
+        self.assertEqual((aside.kind, aside.reason, aside.dir), ("home", outputs.REASON_UNWRITABLE, self.home_dir("app-" + key[:8])))
+        self.assertTrue(os.path.isdir(aside.dir))
+        self.assertIsNotNone(aside.fallback_line())
+        self.assertEqual(self.resolve(repo).dir, place.dir)
+        self.assertEqual(self.prepare(self.folder("sites", "app")).dir, self.home_dir("app"))
 
     def test_unwritable_repository_goes_home(self):
         # 読み取り専用などで対象の中にフォルダを作れないときも、ホーム側に置いて続ける（報告書を失わない）
@@ -245,6 +302,42 @@ class Records(Base):
         other = self.folder("work", "other", git=True)
         place = outputs.resolve(self.deps, key, other, boundary=self.root)
         self.assertEqual(place.dir, self.repo_dir(other, "other"))
+
+    def test_recorded_folder(self):
+        # 決めた場所のフォルダ: 記録が無い・まだ作っていない・途中がリンクになった、を見分ける（リンクの先は見ない）
+        repo = self.folder("work", "app", git=True)
+        key = paths.target_key(repo)
+        self.assertEqual(outputs.recorded_folder(self.deps, key), (None, None, True))
+        place = self.prepare(repo)
+        record, folder, plain = outputs.recorded_folder(self.deps, key)
+        self.assertEqual((record["name"], os.path.normcase(os.path.abspath(folder)), plain), ("app", os.path.normcase(place.dir), True))
+        shutil.rmtree(os.path.join(repo, ".agent"))
+        self.assertEqual(outputs.recorded_folder(self.deps, key)[1:], (None, True))
+        elsewhere = self.folder("elsewhere-moved")
+        os.makedirs(os.path.join(elsewhere, *names.OUTPUT_ROOT_RELATIVE[1:], "app"))
+        make_dir_link(os.path.join(repo, ".agent"), elsewhere)
+        self.assertEqual(outputs.recorded_folder(self.deps, key)[1:], (None, False))
+
+    def test_unknown_reports(self):
+        # この端末の記録に無い報告書を、フォルダごとに数える（対象のリポジトリに初めから入っていた物を含む。名前は返さない）
+        repo = self.folder("work", "app", git=True)
+        place = self.prepare(repo)
+        target_dir = os.path.join(self.root, "state")
+        roots = safe_io.Roots([self.root])
+        self.assertEqual(outputs.unknown_reports(place, target_dir), [])
+        folder, files = outputs.choose_report(place, target_dir, RUN, date(2026, 12, 24))
+        safe_io.ensure_dir(folder, roots)
+        for name in files.values():
+            safe_io.write_text(os.path.join(folder, name), "x\n", roots)
+        outputs.save_report(target_dir, RUN, folder, files, dict((key, "0" * 64) for key in files), 1, jsonio.iso_utc(NOW), roots)
+        self.assertEqual(outputs.unknown_reports(place, target_dir), [])
+        planted = (("20261224_reports", ("Report_app_20261224_9.html", "notes.txt")), ("20261101_reports", ("detail.md", "summary_2.md", "REPORT_app.HTML")),
+                   ("2026_reports", ("detail.md",)), ("consents", ("detail.md",)))
+        for day, items in planted:
+            safe_io.ensure_dir(place.path(day), roots)
+            for name in items:
+                safe_io.write_text(os.path.join(place.path(day), name), "x\n", roots)
+        self.assertEqual(outputs.unknown_reports(place, target_dir), [("20261101_reports", 3), ("20261224_reports", 1)])
 
     def test_reports_folder_name(self):
         self.assertEqual(outputs.reports_dir_name(date(2026, 12, 4)), "20261204_reports")

@@ -751,12 +751,35 @@ class Exclusion(unittest.TestCase):
         text = json.dumps(tl.load_table("ac03_git_exclusion.json"), ensure_ascii=False).replace(".claude/", ".agent/")
         # 登録済みのファイルは、本プラグインの置き場所の中のものだけを数える（ほかの .agent/.local のファイルは数えない）
         rows = json.loads(text.replace(".agent/.local/keep.txt", ".agent/.local/plugins/anaguma/app/keep.txt"))
-        self._check_rows(rows, git_ro.output_exclusion)
+
+        def check(target, deps, files=()):
+            return git_ro.output_exclusion(target, files, deps)
+
+        self._check_rows(rows, check)
         # 保存先（.claude/.local）だけを除外しているリポジトリでは、成果物の置き場所は除外されていない
         target = self._build("only-state", {"gitignore": ".claude/.local/\n"})
-        self.assertEqual(git_ro.output_exclusion(target, self.sb.deps())["state"], paths.NOT_EXCLUDED)
+        self.assertEqual(check(target, self.sb.deps())["state"], paths.NOT_EXCLUDED)
         target = self._build("other-tracked", {"gitignore": ".agent/.local/\n", "tracked": ".agent/.local/keep.txt"})
-        self.assertEqual(git_ro.output_exclusion(target, self.sb.deps())["state"], paths.EXCLUDED)
+        self.assertEqual(check(target, self.sb.deps())["state"], paths.EXCLUDED)
+
+    def test_output_exclusion_checks_every_file(self):
+        """対象の .gitignore は信用しない: 印の名前だけを無視する書き方・置き場所の中を戻す書き方でも、除外済みと答えない。追跡済みは、
+        大文字小文字の違う綴りも数える（区別しない OS）"""
+        own = ".agent/.local/plugins/anaguma/"
+        files = [own + "app/20261224_reports/detail.md", own + "app/consents/consent.json"]
+        for name, ignore, state, reason in (
+            ("probe-only", ".bb-probe\n", paths.NOT_EXCLUDED, "not_ignored"),
+            ("reopened", own + "*\n!" + own + "app/\n", paths.NOT_EXCLUDED, "not_ignored"),
+            ("one-file", "/.agent/.local/plugins/anaguma/*\n!/.agent/.local/plugins/anaguma/app\n/.agent/.local/plugins/anaguma/app/consents\n", paths.NOT_EXCLUDED, "not_ignored"),
+            ("all", "/.agent/.local/\n", paths.EXCLUDED, "excluded"),
+        ):
+            with self.subTest(case=name):
+                target = self._build("every-" + name, {"gitignore": ignore})
+                detail = git_ro.output_exclusion(target, files, self.sb.deps())
+                self.assertEqual((detail["state"], detail["reason"]), (state, reason))
+        target = self._build("every-case", {"gitignore": ".agent/.local/\n", "tracked": ".Agent/.local/plugins/anaguma/app/x.md"})
+        expected = paths.NOT_EXCLUDED if os.name == "nt" or sys.platform == "darwin" else paths.EXCLUDED
+        self.assertEqual(git_ro.output_exclusion(target, files, self.sb.deps())["state"], expected)
 
     def test_ac03_exclusion_rows(self):
         self._check_rows(tl.load_table("ac03_git_exclusion.json"), git_ro.exclusion_detail, git_ro.check_excluded)
