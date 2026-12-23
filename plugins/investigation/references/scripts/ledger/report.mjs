@@ -110,7 +110,7 @@ function renderAnswer(q, result, { ledger, hits, claims, gaps, byId, levelOf }) 
   const level = answer && claims.get(answer.id).level
   const usable = ['confirmed', 'likely'].includes(level)
   // The explanation comes first, because anyone can read it. Without a usable answer it would mislead.
-  if (usable && q.plain) out.push(prose(q.plain), '', `条件まで含めた結論: ${inline(answer.text)}（${answer.id}。反証はこの文に対して行う）`, '')
+  if (usable && q.plain) out.push(prose(q.plain), '', `条件まで含めた結論: ${inline(answer.text)}（${answer.id}。${ledger.rules < 3 ? '反証はこの文に対して行う' : '反証の担当は、上の説明とこの文の両方を見る'}）`, '')
   else if (usable) out.push(prose(answer.text), '')
   else if (level === 'guess') out.push('まだ答えは出ていない。', '', `現時点の推測: ${inline(answer.text)}${answer.check ? `（確かめ方: ${inline(answer.check)}）` : ''}`, '')
   else out.push('まだ答えは出ていない。分かったことと、足りないものを以下に示す。', '')

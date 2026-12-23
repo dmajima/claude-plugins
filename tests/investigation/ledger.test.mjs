@@ -142,7 +142,9 @@ describe('ledger', { concurrency: 8 }, () => {
     assert.match(await t.add({ scans: [{ find: 'FreeLimit', id: 'S1', q: 'Q1' }] }), /^S1 6 hit\(s\) in \d+ file\(s\), 1 new[\s\S]*1 hit\(s\) unsorted/m)
     // Leaving out more is the same search. Anything else needs its own name.
     assert.match(await t.add({ scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit', not: ['tests'] }] }), /^S1 4 hit\(s\)/m)
-    for (const other of [{ find: 'Other', not: ['tests'] }, { find: 'FreeLimit' }, { find: 'FreeLimit', not: ['tests'], in: ['web'] }]) await t.reject(/used for a different search/, { scans: [{ id: 'S1', q: 'Q1', ...other }] })
+    for (const other of [{ find: 'Other', not: ['tests'] }, { find: 'FreeLimit', not: [] }, { find: 'FreeLimit', not: ['tests'], in: ['web'] }]) await t.reject(/used for a different search/, { scans: [{ id: 'S1', q: 'Q1', ...other }] })
+    // Searching again without a word about it leaves out the same paths.
+    assert.match(await t.add({ scans: [{ id: 'S1', find: 'FreeLimit' }] }), /^S1 4 hit\(s\)/m)
   })
 
   test('a review counts only for the claim that was asked about', async () => {
@@ -157,7 +159,7 @@ describe('ledger', { concurrency: 8 }, () => {
     await t.reject(/did not ask about C2/, { claims: [{ id: 'C2', q: 'Q1', text: 't', supports: ['E1'] }], reviews: [result('B1', 'C2', 'upheld')] })
     await t.reject(/tried and opened are required/, { reviews: [{ brief: 'B1', target: 'C1', verdict: 'upheld' }] })
     await t.reject(/cannot have a counterexample/, { reviews: [result('B1', 'C1', 'upheld', { counter: [{ path: 'src/Shipping.cs', lines: 6, expect: '550', fact: 'f' }] })] })
-    await t.reject(/changed after B1 was issued/, { claims: [{ id: 'C1', text: 'Everyone ships free' }], reviews: [result('B1', 'C1', 'upheld')] })
+    await t.reject(/claims\[0\]\.text: cannot be withdrawn after a review/, { claims: [{ id: 'C1', text: 'Everyone ships free' }], reviews: [result('B1', 'C1', 'upheld')] })
     assert.match(await t.add({ reviews: [result('B1', 'C1', 'upheld')] }), /answered confirmed/)
     await t.reject(/already has a result/, { reviews: [result('B1', 'C1', 'upheld')] })
     await t.refuse(/nothing to review/, 'brief', '--for', 'claim-refuter')
@@ -582,5 +584,34 @@ describe('ledger', { concurrency: 8 }, () => {
     const other = await open(root)
     await other.add({ ...base, evidence: [{ id: 'E1', path: 'docs/spec.md', lines: 1, expect: 'free', fact: 'f' }] })
     await other.refuse(/nothing to review for claim-refuter\. C1 is guess\. Look at show for what it lacks/, 'brief', '--for', 'claim-refuter')
+  })
+
+  test('a result and the rewriting that it causes may come in one file', async () => {
+    const t = await open(project())
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: 'Members ship free.' }] })
+    await t.do('brief', '--for', 'claim-refuter')
+    // The question already names the next claim, and the author takes the number that the counterexample would have had.
+    const out = await t.add({ reviews: [result('B1', 'C1', 'refuted', { counter: [{ path: 'app.config', lines: 1, expect: 'FreeLimit', fact: 'the limit is 8000' }] })], evidence: [{ id: 'E2', path: 'docs/spec.md', lines: 1, expect: 'free', fact: 'f' }],
+      questions: [{ id: 'Q1', answer: 'C2', plain: 'Members ship free, others from 8000.' }], claims: [{ id: 'C2', q: 'Q1', text: 'Members ship free, others from 8000', supports: ['E1', 'E3'], replaces: 'C1' }] })
+    assert.match(out, /^C1 counterexample recorded as E3$/m)
+    assert.match(out, /^ {2}C1 replaced by C2\n {2}C2 likely \| needs review by claim-refuter \(0\/1\)$/m)
+    assert.deepEqual([t.ledger().reviews.map(r => r.verdict), t.ledger().evidence.map(e => e.path)], [['refuted'], ['src/Shipping.cs', 'app.config', 'docs/spec.md']])
+    // What was changed before the result came is still refused.
+    await t.do('brief', '--for', 'claim-refuter')
+    await t.add({ questions: [{ id: 'Q1', plain: 'Something else.' }] })
+    await t.reject(/C2 or what it rests on changed after B2 was issued/, { reviews: [result('B2', 'C2', 'upheld')] })
+    // After a result the same file may not touch the words that were judged.
+    await t.do('brief', '--for', 'claim-refuter')
+    await t.reject(/claims\[0\]\.text: cannot be withdrawn after a review/, { reviews: [result('B3', 'C2', 'weakened')], claims: [{ id: 'C2', text: 'narrower' }] })
+  })
+
+  test('a search is narrowed by naming only what is new', async () => {
+    const root = project({ '.gitignore': '/.agent/.local/\ndata/\n' }), t = await open(root)
+    put(root, 'data/a.txt', 'x\n')
+    assert.match(await t.add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'freelimit', ignoreCase: true, not: ['docs'] }] }), /unread 1: data/)
+    assert.match(await t.add({ scans: [{ id: 'S1', not: ['docs', 'data'] }] }), /^S1 2 hit\(s\) in \d+ file\(s\), 0 new$/m)
+    const { find, ignoreCase, not } = t.ledger().scans[0]
+    assert.deepEqual([find, ignoreCase, not], ['freelimit', true, ['docs', 'data']])
+    for (const change of [{ not: ['data'] }, { find: 'other' }, { ignoreCase: false }]) await t.reject(/this ID was used for a different search/, { scans: [{ id: 'S1', ...change }] })
   })
 })

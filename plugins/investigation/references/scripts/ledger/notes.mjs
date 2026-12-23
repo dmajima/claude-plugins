@@ -34,10 +34,6 @@ export function applyNotes(state, notes, context) {
   const complete = (list, item, at) => {
     for (const field of REQUIRED[list]) if (item[field] === undefined) errors.push(`${at}.${field}: is required`)
   }
-  // What a reviewer has judged keeps its evidence. So does every objection, whoever raised it.
-  const judged = new Set(ledger.reviews.map(r => r.target))
-  const frozen = new Set(ledger.claims.flatMap(c => judged.has(c.id) ? basisOf(c, ledger) : [...(c.against ?? []), ...(c.settled ?? []).flatMap(s => [s.against, ...s.by])]))
-
   for (const field of ['title', 'request', 'origin']) if (notes[field]) ledger[field] = notes[field]
   if (notes.depth) {
     if (ledger.depth === 'deep' && notes.depth === 'standard') errors.push('depth: cannot be lowered. Start a new task instead')
@@ -50,6 +46,42 @@ export function applyNotes(state, notes, context) {
     repos.set(item.name, repo)
     ledger.repos[item.name] = repo.root
   }))
+
+  let frozen = new Set()
+  const addEvidence = (spec, at) => attempt(at, () => {
+    if (!spec.fact) errors.push(`${at}.fact: is required`)
+    const record = { id: spec.id, ...capture(spec, { ...context, dir: state.dir }) }
+    const old = find('evidence', spec.id)
+    if (old && same(old, record)) return
+    need(!old || !frozen.has(spec.id), 'a reviewed claim or an objection already uses this ID. Use a new ID')
+    put('evidence', record)
+    report.evidence.push(record)
+  })
+
+  // A result speaks about what was there when it was asked for. The rest of these notes already reacts to it.
+  notes.reviews?.forEach((item, i) => attempt(`reviews[${i}]`, () => {
+    complete('reviews', item, `reviews[${i}]`)
+    const brief = ledger.briefs.find(b => b.id === item.brief)
+    need(brief, `no brief ${item.brief} was issued. Run brief first`)
+    need(Object.hasOwn(brief.targets, item.target), `${item.brief} did not ask about ${item.target}`)
+    need(!ledger.reviews.some(r => r.brief === item.brief && r.target === item.target), `${item.brief} already has a result for ${item.target}`)
+    need(pinOf(find('claims', item.target), ledger, state.hits) === brief.targets[item.target], `${item.target} or what it rests on changed after ${item.brief} was issued. Issue a new brief`)
+    if (item.verdict !== 'undecided') need(item.tried?.length && item.opened?.length, 'tried and opened are required. Record what the reviewer did')
+    need(item.verdict !== 'upheld' || !item.counter?.length, 'an upheld claim cannot have a counterexample')
+    const ids = (item.counter ?? []).map((spec, k) => {
+      // The reviewer may point at evidence of the ledger instead of quoting it again.
+      if (spec.evidence) { need(find('evidence', spec.evidence), `counter[${k}]: ${spec.evidence} does not exist`); return spec.evidence }
+      const id = nextId('E', [...ledger.evidence, ...(notes.evidence ?? []).filter(item => item.id)])
+      addEvidence({ ...asRegistered(spec, ledger, state.dir), id }, `reviews[${i}].counter[${k}]`)
+      return id
+    })
+    if (ids.length) report.counters.push({ target: item.target, ids })
+    ledger.reviews.push({ ...item, ...(item.counter && { counter: ids }), at: new Date().toISOString() })
+  }))
+
+  // What a reviewer has judged keeps its evidence. So does every objection, whoever raised it.
+  const judged = new Set(ledger.reviews.map(r => r.target))
+  frozen = new Set(ledger.claims.flatMap(c => judged.has(c.id) ? basisOf(c, ledger) : [...(c.against ?? []), ...(c.settled ?? []).flatMap(s => [s.against, ...s.by])]))
 
   notes.questions?.forEach((item, i) => {
     const at = `questions[${i}]`
@@ -81,15 +113,6 @@ export function applyNotes(state, notes, context) {
   // A search or a claim that is sent again belongs to the question it had.
   for (const list of ['claims', 'scans', 'gaps']) for (const item of notes[list] ?? []) item.q ??= item.id && find(list, item.id)?.q
 
-  const addEvidence = (spec, at) => attempt(at, () => {
-    if (!spec.fact) errors.push(`${at}.fact: is required`)
-    const record = { id: spec.id, ...capture(spec, { ...context, dir: state.dir }) }
-    const old = find('evidence', spec.id)
-    if (old && same(old, record)) return
-    need(!old || !frozen.has(spec.id), 'a reviewed claim or an objection already uses this ID. Use a new ID')
-    put('evidence', record)
-    report.evidence.push(record)
-  })
   notes.evidence?.forEach((spec, i) => {
     // A role that collected sources does not know which numbers are free.
     spec.id ??= nextId('E', [...ledger.evidence, ...notes.evidence.filter(item => item.id)])
@@ -136,26 +159,6 @@ export function applyNotes(state, notes, context) {
     ledger.next = notes.next
   }
 
-  notes.reviews?.forEach((item, i) => attempt(`reviews[${i}]`, () => {
-    complete('reviews', item, `reviews[${i}]`)
-    const brief = ledger.briefs.find(b => b.id === item.brief)
-    need(brief, `no brief ${item.brief} was issued. Run brief first`)
-    need(Object.hasOwn(brief.targets, item.target), `${item.brief} did not ask about ${item.target}`)
-    need(!ledger.reviews.some(r => r.brief === item.brief && r.target === item.target), `${item.brief} already has a result for ${item.target}`)
-    need(pinOf(find('claims', item.target), ledger, state.hits) === brief.targets[item.target], `${item.target} or what it rests on changed after ${item.brief} was issued. Issue a new brief`)
-    if (item.verdict !== 'undecided') need(item.tried?.length && item.opened?.length, 'tried and opened are required. Record what the reviewer did')
-    need(item.verdict !== 'upheld' || !item.counter?.length, 'an upheld claim cannot have a counterexample')
-    const ids = (item.counter ?? []).map((spec, k) => {
-      // The reviewer may point at evidence of the ledger instead of quoting it again.
-      if (spec.evidence) { need(find('evidence', spec.evidence), `counter[${k}]: ${spec.evidence} does not exist`); return spec.evidence }
-      const id = nextId('E', ledger.evidence)
-      addEvidence({ ...asRegistered(spec, ledger, state.dir), id }, `reviews[${i}].counter[${k}]`)
-      return id
-    })
-    if (ids.length) report.counters.push({ target: item.target, ids })
-    ledger.reviews.push({ ...item, ...(item.counter && { counter: ids }), at: new Date().toISOString() })
-  }))
-
   // Entries that failed above are declared, so only references to nothing are reported here.
   const declared = ['questions', 'claims', 'evidence', 'scans', 'gaps'].flatMap(list => (notes[list] ?? []).map(item => item.id))
   checkReferences(ledger, errors, declared)
@@ -173,13 +176,13 @@ function asRegistered(spec, ledger, dir) {
 
 function addScans(specs, { state, context, find, put, complete, attempt, report }) {
   const listings = new Map(), jobs = []
-  specs.forEach((spec, i) => attempt(`scans[${i}]`, () => {
-    need(spec.id, 'id is required')
+  specs.forEach((given, i) => attempt(`scans[${i}]`, () => {
+    need(given.id, 'id is required')
+    // What is not written stays as it was. Leaving out more paths is still the same search. An approval ends all the same, because the reviewer saw the wider one.
+    const { files, assets, office, total, skipped, commit, limit, not: left = [], ...before } = find('scans', given.id) ?? {}, spec = { ...before, ...(left.length && { not: left }), ...given }, { not: leaves = [], ...asked } = spec
     complete('scans', spec, `scans[${i}]`)
     const repo = context.repos.get(spec.repo ?? '')
     need(repo, 'unknown repo name: ' + spec.repo)
-    // Leaving out more paths is still the same search. An approval ends all the same, because the reviewer saw the wider one.
-    const { files, assets, office, total, skipped, commit, limit, not: left = [], ...before } = find('scans', spec.id) ?? {}, { not: leaves = [], ...asked } = spec
     need(!before.id || (sameFields(before, asked) && left.every(glob => leaves.includes(glob))), 'this ID was used for a different search. Use a new ID')
     if (!listings.has(repo)) listings.set(repo, listFiles(repo))
     jobs.push({ repo, spec, at: `scans[${i}]`, job: prepare(spec, listings.get(repo)) })
