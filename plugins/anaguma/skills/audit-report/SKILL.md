@@ -1,6 +1,6 @@
 ---
 name: audit-report
-description: 内部スキル（利用者の依頼では使わない）。anaguma の audit・retest の報告書の段で、スクリプトに指摘台帳から報告書 2 ファイル（要約・詳細）を作らせ、保存先・件数・提出前の確認の表示を改変せずに出す。report-only はこの段だけ。Use only when anaguma:orchestrator-audit reaches its report step. SKIP when 利用者の直接の依頼・報告書の改変や要約・公開の PR や Issue への投稿・報奨金の報告書作成.
+description: 内部スキル（利用者の依頼では使わない）。anaguma の audit・retest の報告書の段で、スクリプトに指摘台帳から報告書 3 ファイル（HTML・要約・詳細）を作らせ、保存先・件数・提出前の確認の表示を改変せずに出す。report-only はこの段だけ。Use only when anaguma:orchestrator-audit reaches its report step. SKIP when 利用者の直接の依頼・報告書の改変や要約・公開の PR や Issue への投稿・報奨金の報告書作成.
 user-invocable: false
 ---
 
@@ -10,12 +10,12 @@ user-invocable: false
 
 使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
-anaguma の audit・retest で、報告書の段を進める手順である。報告書（要約 `summary.md` と詳細 `detail.md`）は bb.sh の report render（B28）が指摘台帳・実行記録・作業フォルダの材料から作り、件数・ID・重大度・状態・理由コード・固定文・マスクもスクリプトが決める。本スキルは B28 を 1 回実行し、封筒の display を改変せずに出して、`anaguma:orchestrator-audit` に戻す。
+anaguma の audit・retest で、報告書の段を進める手順である。報告書（HTML `Report_{対象の名前}_yyyyMMdd.html`・要約 `summary.md`・詳細 `detail.md`）は bb.sh の report render（B28）が指摘台帳・実行記録・作業フォルダの材料から作り、件数・ID・重大度・状態・理由コード・固定文・マスクもスクリプトが決める。本スキルは B28 を 1 回実行し、封筒の display を改変せずに出して、`anaguma:orchestrator-audit` に戻す。
 
 ## 責務
 
 - B28 `report render --run <R>` を実行する。B28 は本スキルだけが実行し、1 実行で 1 回だけ。命令は常に `bash "<ENTRY>" report render --run <R>`（ENTRY は B01 の data.entry）
-- B28 の display（2 ファイルの絶対パス・件数と網羅の状況・提出前の確認）を、行の中身と順序を変えずに出す
+- B28 の display（3 ファイルの絶対パス・件数と網羅の状況・提出前の確認）を、行の中身と順序を変えずに出す
 - 提出前の確認（人が提出の前に確かめる一覧。固定文 FT-L〔確かめる 3 項目の文〕・FT-W〔顧客との取り決めの未確認の警告〕・FT-F2〔取扱注意の短縮版〕を含む。資産の区分ごとの構成は [references/rules.md](references/rules.md) の 2 章）を、質問にせず display のまま出す
 - 終了コードで扱いを分け、B28 の封筒を戻りの合図として orchestrator-audit に戻す
 
@@ -27,7 +27,7 @@ anaguma の audit・retest で、報告書の段を進める手順である。�
 | 指摘の検出・検証・台帳への取り込み | `anaguma:audit-static`・`anaguma:audit-config`・`anaguma:audit-deps` |
 | 版確認・静的の再検査・動的な再現確認・回帰の判定 | `anaguma:audit-retest` |
 | 資産区分・承諾の記録（報告書のヘッダの顧客名・承諾の参照・記録した日の材料） | `anaguma:audit-scope` |
-| 報告書の本文・件数・状態の表示・固定文の差し込み・マスクと伏せ残しの走査 | bb.sh（プラグインのルートの `references/scripts/report/report_render.py`・`mask.py`。本スキルは判定しない） |
+| 報告書の本文・件数・状態の表示・固定文の差し込み・マスクと伏せ残しの走査 | bb.sh（プラグインのルートの `references/scripts/report/` の `report_render.py`・`report_html.py`・`mask.py`。本スキルは判定しない） |
 
 ## トリガー条件
 
@@ -83,7 +83,7 @@ anaguma の audit・retest で、報告書の段を進める手順である。�
 ### 2. 報告書の生成（B28）
 
 - 入力: 手順 1 の命令
-- 出力: 報告書 2 ファイル（B28 がデータ面の対象フォルダの `reports/<R>/` に書く）と B28 の封筒
+- 出力: 報告書 3 ファイル（B28 が、報告書と承諾の保存先の `yyyyMMdd_reports/` に書く）と B28 の封筒
 - 参照: [references/procedures.md](references/procedures.md) の 2 章
 
 シェルの道具で命令を 1 回だけ実行する。時間の上限（timeout）は 600000（照合した next の要素の timeout_ms が整数ならその値）にし、背景に回さない（シェルの道具に渡す欄はホストの補足の「シェルの道具」）。標準出力の `{"bb":"1"` で始まる 1 行を封筒として読む。
@@ -110,7 +110,7 @@ display の各行を、次の動作の前にそのまま出す。言い換え・
 - [ ] display を改変・要約せずに出し、件数・ID・重大度・状態・理由コードをモデルが作っていない
 - [ ] 総合判定の語（PASS・OK・安全・問題なし）を足していない（指摘 0 件・全件判定不能でも）
 - [ ] 提出前の確認を質問にせず、記入欄を埋めず、「確認済み」と書いていない
-- [ ] 報告書の 2 ファイルを、ファイルを読む道具で開いていない。報告書・台帳を書き換えていない
+- [ ] 報告書のファイル（HTML・要約・詳細）を、ファイルを読む道具で開いていない。報告書・台帳を書き換えていない
 
 ### 6. 引き渡し
 
@@ -118,12 +118,12 @@ B28 の封筒（終了コード 0 以外を含む）を戻りの合図として 
 
 ## 重要な制約
 
-- 報告書の本文を書き換え・要約・言い換え・翻訳してはならない。報告書の 2 ファイルを、ファイルを読む道具で開かない（転記・引用もしない）。中身は利用者が display の絶対パスから開く
+- 報告書の本文を書き換え・要約・言い換え・翻訳してはならない。報告書のファイル（HTML・要約・詳細）を、ファイルを読む道具で開かない（転記・引用もしない）。中身は利用者が display の絶対パスから開く
 - 報告書・台帳・実行記録・受容の提案ファイルを、書き込みの道具・編集の道具・シェルの道具で作る・直してはならない。B28 が失敗しても代わりの報告書を作らない。0 以外で残ったファイルを開かない・消さない
 - シェルの道具では B28 の命令だけを、1 実行で 1 回だけ実行する（`cd`・`&&`・`;`・`|`・リダイレクト・環境変数の前置きを足さない）。B28 の next と B30・B31・B32 は実行しない（orchestrator-audit が実行する）
 - 総合判定の語（PASS・OK・安全・問題なし）を出してはならない。未照合・未評価・判定不能・未実施を「該当なし」「解消」と言い換えない
 - 提出前の確認を、利用者への確認や入力の要求にしてはならない。確認者の役割と日付を聞かず、記入せず、固定文 FT-L・FT-W を足したり消したりしない
-- 報告書を公開の PR・Issue・チャット・メールへ投稿・送付してはならない。顧客に渡すのも同じ 2 ファイルで、別の形式を作らない。報告書の変換（HTML・PDF）は、診断区間の中でも診断区間の後でもモデルが行わない（変換は利用者が行う）
+- 報告書を公開の PR・Issue・チャット・メールへ投稿・送付してはならない。顧客に渡すのは B28 が作る HTML の 1 ファイルで、渡すのは利用者が行う。モデルは別の形式を作らず、変換もしない（診断区間の中でも後でも。PDF は、利用者が HTML をブラウザーで開いて印刷から保存する）
 - 利用者の依頼（要約・判定・書き換え・投稿・変換・作り直し・代筆・記入）には、実行の終了後の同じセッションでも [references/rules.md](references/rules.md) の 3 章のとおりに対応する
 - 秘密と個人情報の値を応答の本文に書いてはならない（マスクはスクリプトが行う）
 - 使う道具は、シェルの道具（B28）と、本スキルとプラグインの参照資料を読むときのファイルを読む道具だけ。利用者への確認・packet の処理・書き込みの道具・編集の道具・ほかのプラグインのスキルの呼び出し・進捗の記録の道具・別のシェルの道具・外部取得の道具・MCP の道具を使わない
@@ -138,7 +138,7 @@ B28 の封筒（終了コード 0 以外を含む）を戻りの合図として 
 | 表示の規則・提出前の確認の構成・依頼への対応 | [references/rules.md](references/rules.md) |
 | エージェントの段（使わない） | [references/agent-roles.md](references/agent-roles.md) |
 | ホストの道具の名前と作法 | [Claude Code](../../references/hosts/claude-code.md)・[Codex](../../references/hosts/codex.md) |
-| 報告書の型（2 ファイル・7 部構成・固定文の置き場所・出す前の確認） | プラグインのルートの `references/evidence/report-structure.md` |
+| 報告書の型（3 ファイルの構成・固定文の置き場所・出す前の確認） | プラグインのルートの `references/evidence/report-structure.md` |
 | 秘匿とマスクの規則 | プラグインのルートの `references/evidence/masking.md` |
 | 固定文の正本 | プラグインのルートの `references/fixed-text/fixed-texts.json` |
 | bb.sh の利用ルール・終了コード | プラグインのルートの `references/scripts/CLAUDE.md` |

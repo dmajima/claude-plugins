@@ -130,7 +130,7 @@ B06 の後に終える audit（report-only・scope-only を除く）と retest �
 
 ### 5. 終了
 
-報告書の段で `anaguma:audit-report` を呼ぶ。B28 は audit-report が 1 回だけ実行する。戻ったら（終了コードによらない）tree verify（B30）→ session end（B31）（report-only は B31 だけ）。B31 の display（保存先の絶対パス・顧客なら提出前の確認・診断区間を始めた実行なら診断の後のセッションの案内）を逐語で出して終える（案内の行も省かない）。報告書・台帳を開いて要約しない。足してよい説明は references/procedures.md の手順 4 の 3 つだけ。
+報告書の段で `anaguma:audit-report` を呼ぶ。B28 は audit-report が 1 回だけ実行する。戻ったら（終了コードによらない）tree verify（B30）→ session end（B31）（report-only は B31 だけ）。B31 の display（保存先の絶対パス・対象の .gitignore で除外されていないときの警告・顧客なら提出前の確認・診断区間を始めた実行なら診断の後のセッションの案内）を逐語で出して終える（案内の行も省かない）。報告書・台帳を開いて要約しない。足してよい説明は references/procedures.md の手順 4 の 3 つだけ。
 
 ### 6. 検証
 

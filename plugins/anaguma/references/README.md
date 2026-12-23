@@ -26,7 +26,7 @@ anaguma プラグインの参照資料・機械可読の資産・実行スクリ
 
 - スクリプトが読むのは JSON（と `.sha256` のハッシュ一覧）で、これが正本です。Markdown は、その規則をモデルと人が読むための説明です
 - 両者が食い違ったときは、JSON とスクリプトを正として Markdown を直します
-- 実行時に、プラグインがこの領域のファイルを書き換えることはありません。診断のデータ（範囲・承諾の記録・指摘台帳・報告書・実行記録）は、作業ディレクトリのリポジトリの `.claude/.local/plugins/anaguma/`（除外されていない場合はホーム側の `~/.claude/.local/plugins/anaguma/`）に保存されます。Claude Desktop の Code の面も同じです（Cowork とチャットは 0.1.0 の対象の外です）
+- 実行時に、プラグインがこの領域のファイルを書き換えることはありません。診断の記録（範囲・指摘台帳・証拠・実行記録）は、作業ディレクトリのリポジトリの `.claude/.local/plugins/anaguma/`（除外されていない場合はホーム側の `~/.claude/.local/plugins/anaguma/`）に、報告書と承諾の記録は、診断対象のリポジトリの `.agent/.local/plugins/anaguma/`（リポジトリでない対象はホーム側の `~/.agent/.local/plugins/anaguma/`）に保存されます。Claude Desktop の Code の面も同じです（Cowork とチャットは 0.1.0 の対象の外です）
 
 ## 更新の手順（メンテナ向け）
 

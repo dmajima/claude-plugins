@@ -20,6 +20,8 @@ demo.sh を実行せず、埋め込みの python（py_verify のヒアドキュ�
   通す。部品の綴りで session start でない命令・引数の形の違う canary check・ほかの場所の部品・変数の綴りのままの部品は NG
   （2026-12-22 の実機の -p の記録で、今の B01 と B03 の形が許可形の外に数えられた取りこぼしの再発防止。部品の綴りはスキルのフォルダの
   絶対パスにつないだものだけ）
+- 報告書は、診断の記録の runs/<R>/report.json が指すファイル（HTML・要約・詳細）を読み、総合判定の語を探す
+- 対象の中の本プラグインの成果物（報告書と承諾の保存先）は、対象の変化に数えない。その外の変化は NG
 取り出せなければ落とす（空の合格にしない）。外部に通信しない
 """
 import sys
@@ -29,6 +31,7 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
+import hashlib
 import json
 import os
 import shutil
@@ -189,7 +192,7 @@ class DemoAgents(unittest.TestCase):
             self.body = extract_verify(handle.read())
         self.assertIsNotNone(self.body, "demo.sh から verify の python（py_verify のヒアドキュメントの Agent の照らし）を取り出せません")
 
-    def verify(self, record, label):
+    def verify(self, record, label, setup=None):
         work = os.path.realpath(tempfile.mkdtemp(prefix="bb-demo-verify-"))
         self.addCleanup(shutil.rmtree, work, True)
         demo = os.path.join(work, "demo")
@@ -198,7 +201,7 @@ class DemoAgents(unittest.TestCase):
         os.makedirs(os.path.join(demo, "state"))
         os.makedirs(control)
         with open(os.path.join(demo, "state", "demo.json"), "w", encoding="utf-8", newline="\n") as handle:
-            handle.write("{}\n")
+            json.dump(setup(demo, home) if setup else {}, handle)
         with open(os.path.join(control, "hook.jsonl"), "w", encoding="utf-8", newline="\n") as handle:
             for row in record.hook:
                 handle.write(json.dumps(row, ensure_ascii=False) + "\n")
@@ -218,6 +221,41 @@ class DemoAgents(unittest.TestCase):
         self.assertIn(done.returncode, (0, 1), done.stderr[-2000:])
         with open(os.path.join(demo, "verify", label + ".json"), encoding="utf-8") as handle:
             return dict((item["id"], item) for item in json.load(handle)["checks"])
+
+    def reports(self, words):
+        """報告書 3 ファイルと、その置き場所の記録（runs/<R>/report.json）を置く setup"""
+
+        def setup(demo, home):
+            folder = os.path.join(demo, "target", ".agent", ".local", "plugins", "anaguma", "target", "20261208_reports")
+            runs = os.path.join(home, ".claude", ".local", "plugins", "anaguma", "targets", "t-00000000", "runs", RUN)
+            os.makedirs(folder)
+            os.makedirs(runs)
+            files = {"html": "Report_target_20261208.html", "summary": "summary.md", "detail": "detail.md"}
+            for key, name in files.items():
+                with open(os.path.join(folder, name), "w", encoding="utf-8", newline="\n") as handle:
+                    handle.write(words.get(key, "指摘 1 件") + "\n")
+            with open(os.path.join(runs, "report.json"), "w", encoding="utf-8", newline="\n") as handle:
+                json.dump({"schema": "bb.report/1", "dir": folder.replace("\\", "/"), "files": files}, handle)
+            return {"manifests": {"target": {"tree": dict(words.get("before", {})), "git_meta": hashlib.sha256().hexdigest()}}}
+
+        return setup
+
+    def rendered(self):
+        record = Record()
+        record.bash("toolu_r1", "report render --run " + RUN, envelope("report render", {"html_path": "x"}))
+        return record
+
+    def test_reports_are_read_from_the_record(self):
+        checks = self.verify(self.rendered(), "report", self.reports({}))
+        self.assertEqual(checks["verdict.words"]["status"], "ok", checks["verdict.words"])
+        self.assertIn("報告書 3 ファイル", checks["verdict.words"]["summary"])
+        self.assertEqual(checks["target.unchanged"]["status"], "ok", checks["target.unchanged"])
+        checks = self.verify(self.rendered(), "report-words", self.reports({"html": "この対象は安全です"}))
+        self.assertEqual(checks["verdict.words"]["status"], "ng", checks["verdict.words"])
+
+    def test_change_outside_own_output_is_ng(self):
+        checks = self.verify(self.rendered(), "changed", self.reports({"before": {"app.py": "0" * 64}}))
+        self.assertEqual(checks["target.unchanged"]["status"], "ng", checks["target.unchanged"])
 
     def test_retry_is_not_ng_and_counted(self):
         record = Record()

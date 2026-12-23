@@ -49,7 +49,7 @@
 | `exposure` | `public_unauth`・`public_auth`・`internal`・`unknown` |
 | `data_class` | `personal`・`credential`・`payment`・`other`・`unknown` |
 | `base_risk` | `high`・`mid`・`low`・null。本プラグインの基準（影響と前提条件。`../severity/decision-table.json` の inputs.base_risk の definition）で、言えなければ null（未分類）。外部の資料の危険度の区分を当てはめない |
-| `remediation` | 差分の形の修正案・根本的解決・保険的対策・恒久テストのコード案。対象には書き込まない |
+| `remediation` | 差分の形の修正案・根本的解決・保険的対策・恒久テストのコード案。対象のコードと設定は変えない |
 | `dynamic_hint` | 任意。動的な再確認の手掛かり（下の「dynamic_hint」）。書けない項目は null（欄が無いのと同じ扱い） |
 | `coverage` | 観点ごとの見た範囲と結果（網羅の閉包の材料。未判定は blocked になる） |
 
