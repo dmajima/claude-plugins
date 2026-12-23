@@ -12,12 +12,13 @@
 | [ledger/fields.mjs](ledger/fields.mjs) | notes の項目と形の検査 |
 | [ledger/notes.mjs](ledger/notes.mjs) | notes の取り込み、書き換えの制限 |
 | [ledger/capture.mjs](ledger/capture.mjs) | 原本からの引用の取り出し |
+| [ledger/change.mjs](ledger/change.mjs) | コミットの変更の取り出しと、その変更が今も残っているかの確認 |
 | [ledger/kinds.mjs](ledger/kinds.mjs) | 根拠の種類ごとの必須項目と、直接か間接かの判断 |
 | [ledger/level.mjs](ledger/level.mjs) | 主張が頼っているものの一覧、反証の対象の固定、確度の計算 |
 | [ledger/scan.mjs](ledger/scan.mjs) | 検索、ヒットの転記、仕分け |
 | [ledger/recheck.mjs](ledger/recheck.mjs) | 記録した根拠と今の内容の照合 |
 | [ledger/brief.mjs](ledger/brief.mjs) | 独立した担当への依頼書 |
-| [ledger/names.mjs](ledger/names.mjs) | 外に出してはいけない名前の検出 |
+| [ledger/names.mjs](ledger/names.mjs) | 外に出る文章の中の、社内の名前の検出 |
 | [ledger/report.mjs](ledger/report.mjs) | 報告書と対外回答の下書き |
 | [ledger/words.mjs](ledger/words.mjs) | 出力と報告書の用語 |
 | [ledger/files.mjs](ledger/files.mjs) | パスの検査、文字コードの判定、行の切り出し |
@@ -32,6 +33,8 @@
 - 書き込みは対象のルートの `.agent/.local/work/<ID>/` に限る
 - 確度の規則を変えるときは、[confidence.md](../confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される
 - 台帳の形を変えるときは `FORMAT` を上げ、`store.mjs` の `upgrades` に旧版からの変換を足す。過去の調査を読めなくしない
-- 根拠の種類を足すときは `kinds.mjs` に定義し、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../ledger.md) に足す
+- 根拠の種類を足すときは `kinds.mjs` に定義し、取り込みを `capture.mjs`、照合を `recheck.mjs`、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../ledger.md) の 3 章と [confidence.md](../confidence.md) の 2 章に足す
+- 問いの型と主張の役割は `fields.mjs` の `CHOICES` に並ぶ。型を足すときは、`level.mjs` の `ANSWER_ROLES`、[types/](../types/CLAUDE.md) の手順、受付のスキルの表に足す。役割を足すときは `level.mjs`、`words.mjs`、[confidence.md](../confidence.md) の 3 章に足す
+- どの一覧も、説明が抜けていると `tests/investigation/package.test.mjs` が失敗する
 
 [プラグインの共通原則](../CLAUDE.md) も確認する。

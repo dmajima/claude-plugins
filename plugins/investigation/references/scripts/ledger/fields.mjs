@@ -16,17 +16,18 @@ const source = {
   repo: str(20), encoding: str(20), commit: str(200), command: str(1000), where: str(500), approved: str(300), origin: str(300),
   url: str(1000), title: str(300), quote: str(1000), accessed: day, published: day, version: str(100), who: str(100), when: str(50)
 }
+export const CHOICES = { types: ['explain', 'cause', 'impact', 'compare'], roles: ['fact', 'cause', 'absent', 'complete', 'choice', 'documented'] }
 const rules = {
   title: str(120), request: str(8000), origin: str(300), depth: one('standard', 'deep'),
   repos: [{ name: v => /^[a-z][a-z0-9-]{0,19}$/.test(v) ? null : 'must be a short lower-case name', root: str(500) }],
-  questions: [{ id: id('Q'), type: one('explain', 'cause', 'impact', 'compare'), text: str(500), checks: [{ id: id('K'), text: str(300), by: [id('CG')] }],
-    answer: id('C'), plain: str(6000), diagram: str(6000), terms: [{ term: str(80), meaning: str(300) }], official: [host],
+  questions: [{ id: id('Q'), type: one(...CHOICES.types), text: str(500), checks: [{ id: id('K'), text: str(300), by: [id('CG')] }],
+    answer: id('C'), assumed: [str(300)], plain: str(6000), diagram: str(6000), terms: [{ term: str(80), meaning: str(300) }], official: [host],
     matrix: { criteria: [{ id: id('X'), text: str(300), must: flag }], options: [{ id: id('O'), text: str(200), version: str(100), official: [host] }],
       cells: [{ c: id('X'), o: id('O'), text: str(500), by: [id('EC')], unknown: str(300) }], pick: id('O'), flips: [str(300)] } }],
   evidence: [{ id: id('E'), ...source }],
   scans: [{ id: id('S'), q: id('Q'), find: str(300), regex: str(500), ignoreCase: flag, word: flag, in: [str(300)], not: [str(300)], repo: str(20) }],
   sort: [{ q: id('Q'), match: str(300), text: str(300), as: one('in', 'out', 'unsure'), label: str(120), reason: str(300), repo: str(20), unsorted: flag }],
-  claims: [{ id: id('C'), q: id('Q'), role: one('fact', 'cause', 'absent', 'complete', 'choice', 'documented'), text: str(1500), supports: [id('ESC')],
+  claims: [{ id: id('C'), q: id('Q'), role: one(...CHOICES.roles), text: str(1500), supports: [id('ESC')],
     against: [id('E')], settled: [{ against: id('E'), by: [id('E')], why: str(500) }], rivals: [id('C')], depends: [str(300)],
     lower: { to: one('likely', 'guess'), why: str(300) }, check: str(500), replaces: id('C') }],
   reviews: [{ brief: id('B'), target: id('C'), verdict: one('upheld', 'weakened', 'refuted', 'undecided'), tried: [str(500)], opened: [str(500)], counter: [{ evidence: id('E'), ...source }], note: str(2000) }],
@@ -65,6 +66,19 @@ function validate(rule, value, at, errors) {
   }
 }
 
+// Two items under one ID would overwrite each other without a word.
+function findRepeats(notes, errors) {
+  for (const [list, items] of Object.entries(notes)) {
+    if (!Array.isArray(items)) continue
+    const seen = new Set()
+    items.forEach((item, i) => {
+      if (!item?.id) return
+      if (seen.has(item.id)) errors.push(`${list}[${i}].id: ${item.id} appears twice in these notes`)
+      seen.add(item.id)
+    })
+  }
+}
+
 function findSecrets(value, at, known, errors) {
   if (typeof value === 'string') {
     if (hasSecret(value, known)) errors.push(`${at}: looks like a secret value. Describe it without the value`)
@@ -82,6 +96,7 @@ export function parseNotes(bytes, known) {
   const errors = []
   notes = tidy(rules, notes)
   validate(rules, notes, '', errors)
+  if (!errors.length) findRepeats(notes, errors)
   findSecrets(notes, '', known, errors)
   need(!errors.length, errors.join('\n'))
   return notes

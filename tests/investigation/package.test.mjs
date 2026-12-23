@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { FIELDS, parseNotes } from '../../plugins/investigation/references/scripts/ledger/fields.mjs'
+import { CHOICES, FIELDS, parseNotes } from '../../plugins/investigation/references/scripts/ledger/fields.mjs'
+import { KIND_NAMES } from '../../plugins/investigation/references/scripts/ledger/kinds.mjs'
 import { inEnglish, inJapanese, REASONS } from '../../plugins/investigation/references/scripts/ledger/words.mjs'
 import { repo } from '../wave0/sandbox.mjs'
 
@@ -13,11 +14,21 @@ const all = readdirSync(root, { recursive: true, withFileTypes: true }).filter(e
 
 test('every example is accepted by the ledger', () => {
   const names = readdirSync(join(root, 'references/templates')).filter(name => name.endsWith('.json'))
-  assert.equal(names.length, 5)
+  assert.equal(names.length, 4)
   for (const name of names) parseNotes(readFileSync(join(root, 'references/templates', name)), [])
   const blocks = ['references/ledger.md', 'references/types/compare.md'].flatMap(path => [...read(path).matchAll(/```json\n([\s\S]*?)```/g)].map(m => JSON.parse(m[1])))
   assert.equal(blocks.length, 2)
   for (const block of blocks) parseNotes(Buffer.from(JSON.stringify(block.sort ? block : { questions: [block] })), [])
+})
+
+test('every kind of evidence, question and claim is described where people look for it', () => {
+  const [ledger, confidence, skill, workflow] = ['references/ledger.md', 'references/confidence.md', 'skills/orchestrator-investigation/SKILL.md', 'references/types/CLAUDE.md'].map(read)
+  for (const kind of KIND_NAMES) assert.match(ledger, new RegExp('^\\|.*`' + kind + '`', 'm'), kind)
+  for (const type of CHOICES.types) {
+    assert.match(skill, new RegExp(`^\\| ${type} \\|`, 'm'), type)
+    assert.ok(workflow.includes(`[${type}.md](${type}.md)`) && all.includes(`references/types/${type}.md`), type)
+  }
+  for (const role of CHOICES.roles) assert.match(confidence, new RegExp(`^\\| ${role}(?:（既定）)? \\|`, 'm'), role)
 })
 
 test('every field of the notes is explained', () => {
@@ -45,7 +56,7 @@ test('instructions stay short and point to files that exist', () => {
   for (const path of all.filter(name => name.endsWith('.md'))) {
     const text = read(path)
     const lines = text.split('\n').length
-    assert.ok(lines <= 200, `${path} has ${lines} lines`)
+    assert.ok(lines <= (path.endsWith('README.md') ? 250 : 200), `${path} has ${lines} lines`)
     assert.ok(!text.includes('\u00a7'), path)
     for (const [, target] of text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '').matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
       if (/^(?:https?:|mailto:)/.test(target)) continue

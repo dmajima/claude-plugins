@@ -8,13 +8,13 @@
 |---|---|---|
 | [case-01](case-01_quick_answer.md) | 即答で済む問い | 読めば分かる問いで、「全部」「原因」「比較」を含まない |
 | [case-02](case-02_quick_upgraded.md) | 即答の途中で食い違いが見つかる | 即答の途中で、答えを左右する食い違いが見つかる |
-| [case-03](case-03_standard_explain.md) | 標準で仕様を調べる | 「しっかり」と、人に渡す目的がある |
+| [case-03](case-03_standard_explain.md) | 標準で仕様を調べる | 結果を人に渡す目的がある |
 | [case-04](case-04_cause_missing_symptom.md) | 症状が足りない原因の調査 | 原因の型で、推測で補うと別の答えになる情報が欠けている |
 | [case-05](case-05_cause_with_observation.md) | ログのある原因の調査 | 原因の型で、症状と観測がそろっている |
 | [case-06](case-06_cause_without_observation.md) | 観測のない原因の調査 | 仕組みは分かるが、実際に起きたことを示す根拠がない |
 | [case-07](case-07_impact_enumeration.md) | 影響範囲の洗い出し | 「全部」と言い切る必要がある |
 | [case-08](case-08_absent_claim.md) | 「使われていない」の確認 | 存在しないことを言い切る問い |
-| [case-09](case-09_compare_options.md) | 技術の比較 | 選ぶことが目的の問い |
+| [case-09](case-09_compare_options.md) | 技術の比較 | 採用を決めるための比較 |
 | [case-10](case-10_mixed_questions.md) | 型が混ざった依頼 | 1 つの依頼に、原因と洗い出しが含まれる |
 | [case-11](case-11_deep_two_views.md) | 徹底の調査 | `depth=deep` が指定されている |
 | [case-12](case-12_counterexample_found.md) | 反証で反例が返る | 独立した担当が、直接の反例を示した |
@@ -32,7 +32,7 @@
 | [case-24](case-24_no_node.md) | Node.js がない | 台帳スクリプトを動かせない |
 | [case-25](case-25_secrets_in_log.md) | ログに個人情報と秘密の値がある | 渡された資料に、書き写してはいけない値がある |
 | [case-26](case-26_absent_confirmed.md) | 本当に使われていない | 参照が見つからず、「使われていない」と答える問い |
-| [case-27](case-27_absent_unreadable.md) | 読めないファイルが残る | 「使われていない」の検索に、読めなかったファイルがある |
+| [case-27](case-27_absent_unreadable.md) | 読めないファイルが残る | 「使われていない」の検索に、調べていないファイルがある |
 | [case-28](case-28_counterexample_settled.md) | 反例が当たらない | 独立した担当の反例が、主張に当てはまらない |
 | [case-29](case-29_reviewer_weakened.md) | 「言い過ぎ」と判定された | 主張の一部は正しいが、範囲を言い過ぎている |
 | [case-30](case-30_reviewer_undecided.md) | 「判断できない」と返った | 担当が、リポジトリの中だけでは決められない |
@@ -47,10 +47,22 @@
 | [case-39](case-39_untrusted_repository.md) | 信頼できないリポジトリ | 対象が、中身を信頼できないリポジトリである |
 | [case-40](case-40_no_request.md) | 調べたいことが書かれていない | 引数も、調べたいことも書かれていない |
 | [case-41](case-41_compare_unknown_must.md) | 必須条件が確かめられない | 勧める候補の必須条件に、公式の記述が見つからない |
+| [case-42](case-42_codex_host.md) | Codex で動かす | 動いているホストが Codex である |
+| [case-43](case-43_change_history.md) | いつ、なぜ変わったか | 変更の時期と理由を聞かれている |
+| [case-44](case-44_non_interactive_not_ignored.md) | 質問できず、除外設定もない | `--non-interactive` で、除外設定が足りない |
+| [case-45](case-45_refuted_without_place.md) | 場所のない否定が返る | 「否定」の判定に、反例の場所がない |
+| [case-46](case-46_quick_conflict.md) | 即答の指定で、食い違いが見つかる | 即答を指定された問いで、答えを左右する食い違いが見つかった |
+| [case-47](case-47_run_permission.md) | 実行しないと決まらない | 読むだけでは決まらず、実行に許可が要る |
+| [case-48](case-48_connector_error.md) | チケットを読めなかった | `connector` が失敗を返した |
+| [case-49](case-49_screen_element.md) | 画面のどこに出るか | 画面の要素の場所を聞かれ、対象が 1 つに決まる |
+| [case-50](case-50_investigate_then_fix.md) | 「調べて直して」 | 依頼に、調査と修正の両方が含まれる |
+| [case-51](case-51_quick_compare.md) | 目安が分かればよい比較 | 比較だが、標準の条件に当てはまらない |
+| [case-52](case-52_rewritten_part.md) | 部品の主張を書き直した | 支持されたまとめの主張の、部品だけが書き直された |
 
 ## 確かめ方
 
 - 各ケースの「起動フレーズ」を入力し、期待動作と期待出力を人が照らし合わせる。質問の文面、読みやすさ、判断の妥当性は、機械では確かめられない
-- 配布元の `tests/investigation/live/` に、架空の通販リポジトリを作るスクリプトと、代表の問いを実際のモデルに解かせて採点する手順がある。case-01、03、05、07、08 の題材に近い
+- case-12、28〜31、45、52 は、反証の担当の判定が出発点になる。「既存状態」にある判定を、[記入例](../../../references/templates/review.json) の形で作業フォルダの `workspace/` に置き、「依頼書 B1 の判定が返った」と伝えて、その後の動きを見る
+- 配布元の `tests/investigation/live/` に、架空の通販リポジトリを作るスクリプトと、代表の問いを実際のモデルに解かせて採点する手順がある。case-01、03、05、07、08、09 の題材に近い
 - [demo.sh](demo.sh) は、台帳スクリプトの流れ（開始、誤りの検出、反証、報告書、再検証）を一時フォルダで実演する。Bash、Git、Node.js 22 以上を使い、外部には接続しない
 - 台帳スクリプトの細かな条件は、配布元の `tests/investigation/` で検査している

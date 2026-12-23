@@ -178,8 +178,9 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
     complete('scans', spec, `scans[${i}]`)
     const repo = context.repos.get(spec.repo ?? '')
     need(repo, 'unknown repo name: ' + spec.repo)
-    const { files, assets, office, total, skipped, commit, limit, ...before } = find('scans', spec.id) ?? {}
-    need(!before.id || sameFields(before, spec), 'this ID was used for a different search. Use a new ID')
+    // Leaving out more paths is still the same search. An approval ends all the same, because the reviewer saw the wider one.
+    const { files, assets, office, total, skipped, commit, limit, not: left = [], ...before } = find('scans', spec.id) ?? {}, { not: leaves = [], ...asked } = spec
+    need(!before.id || (sameFields(before, asked) && left.every(glob => leaves.includes(glob))), 'this ID was used for a different search. Use a new ID')
     if (!listings.has(repo)) listings.set(repo, listFiles(repo))
     jobs.push({ repo, spec, job: prepare(spec, listings.get(repo)) })
   }))

@@ -18,9 +18,26 @@ describe('safety', { concurrency: 8 }, () => {
     const everything = output + readdirSync(t.dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => readFileSync(join(e.parentPath, e.name), 'utf8')).join('')
     assert.ok(!everything.includes(secret))
     assert.ok(everything.includes('db_password: ****') && everything.includes('API_TOKEN=****') && everything.includes('FreeLimit=****'))
+    // The reviewer gets the hidden quotation, so there is no reason to open the file.
+    assert.match(t.read('workspace/brief-B1.md'), /- E3: \.env:1（開かない。値を伏せた引用で判断する）\n\n```text\nAPI_TOKEN=\*{4}/)
     const error = await t.reject(/evidence\[0\]\.fact: looks like a secret value/, { evidence: [{ ...fee, id: 'E9', fact: 'the value is ' + secret }] })
     assert.ok(!error.includes(secret))
     await t.reject(/files that hold secrets/, { evidence: [{ id: 'E9', path: 'server.pem', lines: 1, expect: 'x', fact: 'f' }] })
+  })
+
+  test('files that were handed over hide the same secrets as the repository', async () => {
+    const t = await open(project()), secret = 'handed-over-value-77'
+    for (const name of ['.netrc', '.pgpass', 'credentials.json', 'server.pem']) {
+      put(t.dir, 'inputs/' + name, `host ${secret}\n`)
+      await t.reject(/files that hold secrets are not quoted/, { evidence: [{ id: 'E9', kind: 'data', path: 'inputs/' + name, lines: 1, expect: 'host', origin: 'operator', fact: 'f' }] })
+    }
+    put(t.dir, 'inputs/.env.production', `DB_PASS=${secret}\nLABEL=${secret}\n`)
+    put(t.dir, 'inputs/mail.log', `connect SMTP_PASS=${secret} ok\n`)
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'data', path: 'inputs/.env.production', lines: '1-2', expect: 'DB_PASS', origin: 'operator', fact: 'f' }, { id: 'E3', kind: 'log', path: 'inputs/mail.log', lines: 1, expect: 'connect', origin: 'operator', fact: 'f' }], claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1', 'E2', 'E3'] }] })
+    assert.deepEqual(t.ledger().evidence.slice(1).map(e => e.excerpt), ['DB_PASS=****\nLABEL=****', 'connect SMTP_PASS=**** ok'])
+    await t.do('report')
+    assert.ok(!(t.read('investigation.json') + t.read('report.md')).includes(secret))
+    assert.match(t.read('report.md'), /引用で伏せたのは、既知の形式の秘密値と、ログ・データ・証言の中の連絡先だけ/)
   })
 
   test('a commit is quoted one file at a time, without the values of its settings', async () => {
@@ -76,7 +93,25 @@ describe('safety', { concurrency: 8 }, () => {
     }
     // Identifiers may be names of a public library, so the author decides.
     await t.add({ questions: [{ id: 'Q1', text: 'Is FreeLimit a word of react-fork?', official: ['docs.example.com', 'github.com/example-org/react-fork'] }] })
-    assert.match(await t.do('brief', '--for', 'source-researcher', '--targets', 'C1'), /also appear in the investigated files\. Pass the text on only if they are public names: FreeLimit/)
+    assert.match(await t.do('brief', '--for', 'source-researcher', '--targets', 'C1'), /may be internal names\. Pass the text on only if they are public: FreeLimit/)
+  })
+
+  test('names, versions and paths are recognised in every spelling', async () => {
+    const root = project({ '資料/設計.md': '設計\n', 'src/Order/Fee.cs': 'x\n' })
+    git(root, 'remote', 'add', 'origin', 'https://git.corp-example.test/wms/warehouse-core.git')
+    git(root, '-c', 'user.name=田中 太郎', 'commit', '--allow-empty', '-qm', 'by another person')
+    const head = git(root, 'rev-parse', 'HEAD'), t = await open(root)
+    const web = { id: 'E1', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
+    const ask = text => t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text, official: ['docs.example.com', 'github.com/nodejs'], answer: 'C1' }], evidence: [web], claims: [{ id: 'C1', q: 'Q1', text: 'A supports it', supports: ['E1'] }] })
+    for (const [text, name] of [['Since ' + head.slice(0, 10) + '?', head.slice(0, 10)], [head + ' と関係があるか', head], ['田中さんの変更か', '田中'], ['Does docs\\spec.md allow it?', 'docs\\spec.md'],
+      ['Does Order/Fee.cs allow it?', 'Order/Fee.cs'], ['資料/設計.md は正しいか', '資料/設計.md'], ['See https://github.com/other-team/tool/src/Order/Fee.cs', 'src/Order/Fee.cs']]) {
+      await ask(text)
+      const error = await t.refuse(/contains private names/, 'brief', '--for', 'source-researcher', '--targets', 'C1')
+      assert.ok(error.includes(name), error)
+    }
+    // A short name and an unknown ticket may be ordinary words, so a person decides. Standards are neither.
+    await ask('Does WMS read UTF-8 as in OPS-12, 1234567 times, see https://github.com/nodejs/node/issues/1?')
+    assert.match(await t.do('brief', '--for', 'source-researcher', '--targets', 'C1'), /Pass the text on only if they are public: wms, OPS-12$/m)
   })
 
   test('the report neutralises what it quotes and is not overwritten after an edit', async () => {
@@ -108,6 +143,14 @@ describe('safety', { concurrency: 8 }, () => {
     }
     const full = git(root, 'rev-parse', 'HEAD')
     for (const plain of [`版 ${full.slice(0, 10)} で変わりました`, `版 ${full.slice(0, 12)}で変わりました`, `${full}`]) { await t.add({ questions: [{ id: 'Q1', plain }] }); await t.refuse(/still contains internal details/, 'report', '--for', 'external') }
+    // Only the declared owner on a shared host is public. File names, tickets and the other kind of path stop the draft as well.
+    git(root, 'remote', 'add', 'origin', 'https://github.com/our-team/shop-core.git')
+    for (const plain of ['See https://github.com/our-team/shop-core/issues/3', 'Fixed in OPS-12', 'Module1.vb was wrong', 'docs\\spec.md was wrong', 'Since 0a1b2c3d4 it is right']) {
+      await t.add({ questions: [{ id: 'Q1', plain, official: ['github.com/nodejs'] }] })
+      await t.refuse(/still contains internal details/, 'report', '--for', 'external')
+    }
+    await t.add({ questions: [{ id: 'Q1', plain: 'The GuestFee setting and UTF-8 files' }] })
+    assert.match(await t.do('report', '--for', 'external'), /these words may be internal names\. Show them to the user: GuestFee$/m)
     // Products, amounts and declared public pages are not internal.
     await t.add({ questions: [{ id: 'Q1', plain: 'Node.js 10000000 https://docs.example.com/path/page.html', official: ['docs.example.com'] }] })
     await t.do('report', '--for', 'external')
@@ -155,10 +198,26 @@ describe('safety', { concurrency: 8 }, () => {
     assert.ok(!existsSync(marker))
   })
 
+  // A partial clone fetches missing objects on demand, over a transport that the repository itself describes.
+  test('reading a missing object starts no transport', async () => {
+    const root = project(), marker = join(root, 'started').replaceAll('\\', '/'), old = git(root, 'rev-parse', 'HEAD:src/Shipping.cs')
+    put(root, 'src/Shipping.cs', source + '\n')
+    commit(root, 'second')
+    rmSync(join(root, '.git/objects', old.slice(0, 2), old.slice(2)), { force: true })
+    for (const [key, value] of [['core.repositoryformatversion', '1'], ['extensions.partialClone', 'origin'], ['remote.origin.promisor', 'true'], ['remote.origin.url', 'ssh://example.invalid/x'],
+      ['protocol.ssh.allow', 'always'], ['core.sshCommand', `echo x >> "${marker}"; false`]]) git(root, 'config', key, value)
+    try { execFileSync('git', ['cat-file', 'blob', old], { cwd: root, env, stdio: 'ignore' }) } catch { /* only the marker matters */ }
+    assert.ok(existsSync(marker), 'the fixture must be able to start its program')
+    rmSync(marker)
+    const t = await open(root)
+    await t.reject(/git cat-file failed/, { ...base, evidence: [{ ...fee, at: 'HEAD~1' }] })
+    assert.ok(!existsSync(marker))
+  })
+
   test('personal data in statements and saved files is hidden', async () => {
     const t = await open(project())
     put(t.dir, 'inputs/orders.csv', 'id,mail\n1,taro@example.com\n')
-    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'person', who: 'operator', when: 'today', quote: 'call 090-1234-5678', fact: 'f' }, { id: 'E3', kind: 'data', path: 'inputs/orders.csv', lines: 2, expect: '1,', origin: 'operator', fact: 'f' }] })
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'person', who: 'operator', when: 'today', quote: 'call 090-1234-5678', fact: 'f' }, { id: 'E3', kind: 'data', path: 'inputs/orders.csv', lines: 2, expect: 'taro', origin: 'operator', fact: 'f' }] })
     assert.deepEqual(t.ledger().evidence.slice(1).map(e => e.quote ?? e.excerpt), ['call ****', '1,****'])
   })
 })

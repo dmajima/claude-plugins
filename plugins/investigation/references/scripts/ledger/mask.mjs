@@ -3,10 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { decode, hideValues, isEnvFile } from './files.mjs'
 
-const HIDDEN = '****'
-const word = '(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|client[_-]?secret|credentials?)'
-const strong = /(?:password|passwd|passphrase|pwd|secret|credentials?)["'\]]*\s*$/i
-const placeholder = /^(?:|\*+|x{3,}|\.{3}|<[^>]*>|\$\{?[\w.]+\}?|%\w+%|\{\{.*\}\}|null|none|true|false|undefined)$/i
+export const HIDDEN = '****'
+const word = '(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|client[_-]?secret|credentials?|(?<=[_-])pass(?![a-z]))'
+const strong = /(?:password|passwd|passphrase|pwd|secret|credentials?|[_-]pass)["'\]]*\s*$/i
+const placeholder = /^(?:|\*+|x{3,}|\.{3}|<[^>]*>|\$\{?[\w.]+\}?|%\w+%|\{\{.*\}\}|null|none|true|false|undefined|yes|no|on|off|required|optional|include|omit|same-origin)$/i
 
 // Each rule gives the part to keep (group 1) and the part to hide (group 2).
 const always = [
@@ -20,10 +20,14 @@ const always = [
   /(\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,200}:)([^\s/@"'<>]{1,200})(?=@)/gi,
   /([?&](?:sig|signature|access_token|token)=)([^&\s"'<>]{8,})/gi,
   new RegExp(`(<add\\s[^>]*key\\s*=\\s*"[^"]*${word}[^"]*"[^>]*\\svalue\\s*=\\s*")([^"]+)(?=")`, 'gi'),
-  new RegExp(`(<[\\w:.-]{0,60}${word}\\b[^>/]*>)([^<\\s][^<]*)(?=</)`, 'gi')
+  new RegExp(`(<[\\w:.-]{0,60}${word}\\b[^>/]*>)([^<\\s][^<]*)(?=</)`, 'gi'),
+  // A list of variables, as in Kubernetes: the name on one line, the value on the next.
+  new RegExp(`(\\bname["']?\\s*:\\s*["']?[\\w.-]*${word}["']?[ \\t]*,?\\n[ \\t]*["']?value["']?\\s*:[ \\t]*)([^\\s#][^\\n#]*)`, 'gi')
 ]
 const literal = new RegExp(`(${word}["'\\]]*\\s*(?:=>|:=|!?={1,3}|:)\\s*@?)(["'\`])((?:\\\\.|(?!\\2)[^\\\\\\r\\n])+)(?=\\2)`, 'gi')
-const plain = new RegExp(`^([ \\t]*(?:export[ \\t]+)?[\\w.-]*${word}[ \\t]*[:=][ \\t]*)([^\\s"'#;][^\\r\\n#;]*)`, 'gim')
+const plain = new RegExp(`^([ \\t]*(?:-[ \\t]+)?["']?(?:(?:export|ENV|ARG)[ \\t]+)?[\\w.-]*${word}[ \\t]*[:=][ \\t]*)([^\\s"'#;][^\\r\\n#;]*)`, 'gim')
+const spaced = new RegExp(`^([ \\t]*ENV[ \\t]+[\\w.-]*${word}[ \\t]+)([^\\s=][^\\r\\n]*)`, 'gim')
+const isDockerfile = path => /(?:^|\/)(?:docker|container)file(?:\.[\w-]+)?$|\.dockerfile$/i.test(path)
 const connection = /(?:server|data source|host|endpoint|accountname|initial catalog|database|user id|uid)\s*=[^;\r\n]+;/i
 const inConnection = /(\b(?:password|pwd|accountkey|sharedaccesskey)\s*=\s*)([^;"'<>\r\n]+)/gi
 const personal = [
@@ -48,7 +52,8 @@ function spans(text, { path = '', people = false, known = [] }) {
     add(match.index + head.length + 1, value)
   }
   const ext = extname(path).slice(1).toLowerCase()
-  if (configs.has(ext) || people) {
+  if (isDockerfile(path)) for (const match of text.matchAll(spaced)) add(match.index + match[1].length, match[2])
+  if (configs.has(ext) || people || isDockerfile(path)) {
     for (const match of text.matchAll(plain)) if (!placeholder.test(match[2].trim())) add(match.index + match[1].length, match[2].trimEnd())
   }
   if (people) {
@@ -114,9 +119,10 @@ export function recall(recorded) {
 // A long line was stored in part, with "…" where it was cut.
 export const recallPart = text => recall(text.replace(/^…/, HIDDEN).replace(/…$/, HIDDEN))
 
-// In prose, a value without quotation marks counts only when it looks generated.
-const written = new RegExp(`\\b[\\w.-]{0,40}${word}\\s*[:=]\\s*(?=[^\\s"',;&()]*[A-Za-z])(?=[^\\s"',;&()]*\\d)[^\\s"',;&()]{8,}`, 'i')
-export const hasSecret = (text, known = []) => spans(text, { known }).length > 0 || written.test(text)
+// In prose, a value without quotation marks counts only when it looks generated. Names such as parseJwt2 are code.
+const written = new RegExp(`\\b[\\w.-]{0,40}${word}\\s*[:=]\\s*((?=[^\\s"',;&()]*[A-Za-z])(?=[^\\s"',;&()]*\\d)[^\\s"',;&()]{8,})`, 'gi')
+const isName = value => /[A-Z.]/.test(value) && /^[a-z]+(?:[A-Z][a-z]+)*\d{0,2}(?:\.[a-z]+(?:[A-Z][a-z]+)*\d{0,2})*$/.test(value)
+export const hasSecret = (text, known = []) => spans(text, { known }).length > 0 || [...text.matchAll(written)].some(([, value]) => !isName(value))
 
 // Values from local environment files, used only to notice them elsewhere. Never printed.
 export function knownSecrets(root) {

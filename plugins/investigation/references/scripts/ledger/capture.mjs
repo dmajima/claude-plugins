@@ -1,5 +1,6 @@
 // Copy a quotation from its source. The notes only say where to look.
-import { cleanPath, contentOf, decode, digest, isSecretFile, LIMITS, locate, natureOf, need, parseRange, readFile, sliceLines, toLines, unify } from './files.mjs'
+import { cleanPath, contentOf, decode, digest, hideValues, isEnvFile, isSecretFile, LIMITS, locate, natureOf, need, parseRange, readFile, sliceLines, toLines, unify } from './files.mjs'
+import { changeOf, follow, lineOf } from './change.mjs'
 import { hostOf, kindOf } from './kinds.mjs'
 import { mask, maskPatch } from './mask.mjs'
 import { findBlock, surroundings } from './recheck.mjs'
@@ -15,7 +16,7 @@ function quoteLines(lines, [from, to], expect, first, limit) {
     need(false, `"${expect.slice(0, 60)}" is not in lines ${from}-${to}` + (near.length ? `. It is on line ${near.join(', ')}` : ' or anywhere nearby'))
   }
   // Two letters are common in code, but two Japanese characters are already a word.
-  need(part.length === 1 || expect.trim().length >= (/[^\x00-\x7f]/.test(expect) ? 2 : 3), 'expect must be at least 3 characters when several lines are quoted')
+  need(expect.trim().length >= (/[^\x00-\x7f]/.test(expect) ? 2 : 3) || (part.length === 1 && part[0].trim() === expect.trim()), 'expect must be at least 3 characters (2 in Japanese), or the whole line')
 }
 
 // Reading tools report absolute paths. Accept them when they point into the expected folder.
@@ -35,7 +36,10 @@ function clip(text, expect) {
 
 export function capture(spec, context) {
   const kind = spec.kind ?? 'file'
-  for (const field of kindOf(spec).needs) need(spec[field] !== undefined, `${field} is required for kind ${kind}`)
+  const { needs, takes } = kindOf(spec)
+  for (const field of needs) need(spec[field] !== undefined, `${field} is required for kind ${kind}`)
+  // A field that would be ignored often means something else, such as a quotation from another version.
+  for (const field of Object.keys(spec)) need(['id', 'kind', 'fact', ...needs, ...takes].includes(field), `kind ${kind} does not use "${field}"` + (field === 'commit' ? '. To quote a file as it was, write the version in "at"' : ''))
   const base = { kind, fact: spec.fact }
   if (kind === 'web') {
     need(/^https?:\/\//i.test(spec.url) && hostOf(spec.url), 'url must start with http:// or https://')
@@ -55,24 +59,16 @@ function fromCommit(spec, repo, { known }) {
   const commit = repo.commitOf(spec.commit)
   const [date, subject = ''] = (decode(repo.raw('show', '-s', '--format=%cI%n%s', commit))?.text ?? '').trimEnd().split('\n')
   const record = { commit, date, subject: mask(subject, { known }) }
-  if (!spec.path) return record
+  if (!spec.path) {
+    need(!spec.expect || subject.includes(spec.expect), `"${spec.expect}" is not in the subject of the commit. Add "path" to quote a change`)
+    return record
+  }
   const path = cleanPath(inside(repo.root, spec.path))
   need(!isSecretFile(path), 'files that hold secrets are neither quoted nor searched: ' + path)
-  // A merge is shown as what it brought into the branch.
-  const show = (...options) => repo.raw('show', '--format=', '-m', '--first-parent', '--no-ext-diff', '--no-textconv', '--no-color', ...options, commit, '--', path)
-  // The rules for secret files look at one name, so a folder must not bring in others.
-  const changed = show('--name-only', '-z')?.toString('utf8').split('\0').filter(Boolean) ?? []
-  need(changed.length, `commit ${commit.slice(0, 8)} does not change ${path}`)
-  need(changed.length === 1 && changed[0] === path, `"path" must be one file. Below it this commit changes ${changed.slice(0, 5).join(', ')}`)
-  // Git writes the path as UTF-8 above the change, which has the encoding of the file.
-  const bytes = show('-U2'), body = bytes.indexOf('\n@@') + 1
-  const patch = body ? decode(bytes.subarray(body), spec.encoding) : { text: '' }
-  need(patch, 'cannot decode this change. Give "encoding"')
-  const text = unify(bytes.subarray(0, body || bytes.length).toString('utf8') + patch.text), lines = toLines(text)
-  const hit = spec.expect ? lines.findIndex(line => line.includes(spec.expect)) : 0
+  const change = changeOf(repo, commit, path, spec.encoding), hit = lineOf(change, spec.expect)
   need(hit >= 0, `"${spec.expect}" is not in the change to ${path}`)
-  const added = lines.filter(line => /^[+-](?![+-]{2} )/.test(line)).map(line => line.slice(1))
-  return { ...record, path, nature: natureOf(path, added), ...clip(toLines(maskPatch(text, { path, known })).slice(Math.max(0, hit - 12), hit + 24).join('\n'), spec.expect) }
+  return { ...record, path, nature: change.nature, ...(spec.expect && { expect: spec.expect }), ...(spec.encoding && { encoding: spec.encoding }),
+    ...(change.nature !== 'other' && follow(repo, path, change, hit, spec.encoding)), ...clip(toLines(maskPatch(change.text, { path, known })).slice(Math.max(0, hit - 12), hit + 24).join('\n'), spec.expect) }
 }
 
 function fromTask(spec, kind, { dir, known }) {
@@ -80,13 +76,15 @@ function fromTask(spec, kind, { dir, known }) {
   const [from, to] = wanted
   const wish = cleanPath(inside(dir, spec.path))
   need(/^(?:inputs|evidence)\//.test(wish), 'put the file under inputs/ or evidence/ of the task first')
+  // A file that somebody handed over holds the same secrets as one in the repository.
+  need(!isSecretFile(wish), 'files that hold secrets are not quoted: ' + wish)
   const file = locate(dir, wish)
   const bytes = readFile(file.full, LIMITS.taskBytes)
-  const wide = bytes[0] >= 0xfe && bytes[1] >= 0xfe
+  const settings = isEnvFile(wish), wide = settings || (bytes[0] >= 0xfe && bytes[1] >= 0xfe)
   const slice = wide ? { bytes, first: 1 } : sliceLines(bytes, from, to)
   const decoded = decode(slice.bytes, spec.encoding)
   need(decoded, 'cannot decode this file. Give "encoding", e.g. utf-8 or shift_jis')
-  const text = unify(decoded.text)
+  const text = settings ? hideValues(unify(decoded.text)) : unify(decoded.text)
   quoteLines(toLines(text), wanted, spec.expect, slice.first, kind === 'run' ? LIMITS.lines : LIMITS.logLines)
   const shown = toLines(mask(text, { path: file.path, people: true, known }))
   const extra = kind === 'run' ? { command: spec.command, where: spec.where, approved: spec.approved } : { origin: spec.origin }

@@ -1,7 +1,7 @@
 {
   "name": "investigation",
-  "version": "0.3.0",
-  "description": "仕様・原因・影響範囲・技術を、原本と照合した引用と計算した確度で答える調査専用プラグイン",
+  "version": "0.4.0",
+  "description": "仕様・原因・影響範囲・技術を調べ、必要なら照合した引用と計算した確度で裏付ける調査専用プラグイン",
   "license": "MIT",
   "author": {
     "name": "dmajima"

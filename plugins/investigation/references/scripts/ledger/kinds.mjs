@@ -17,19 +17,21 @@ export function isOfficial(url, question) {
 }
 
 const yes = () => true
+// The date and the subject say that something was committed. Only a quoted change that is still in the file shows what the code does.
+const stands = item => Boolean(item.path) && item.nature === 'code' && item.stands !== false
 const lines = ['path', 'lines', 'expect']
 
+// needs: must be written. takes: may be added.
 // direct: shows by itself that a claim holds. mechanism and observed: the two halves that a cause needs.
 // own: a file saved in the task folder. typed: words copied by hand, which the script cannot compare with their source.
 const KINDS = {
-  file: { label: 'ファイル', needs: lines, direct: (item, claim) => item.nature === 'code' || claim.role === 'documented', mechanism: item => item.nature === 'code' },
-  // Without a path, a commit shows that something was committed, not what the code does.
-  commit: { label: 'コミット', needs: ['commit'], direct: (item, claim) => !item.path || item.nature === 'code' || claim.role === 'documented', mechanism: item => item.nature === 'code' },
-  run: { label: '実行結果', needs: [...lines, 'command', 'where', 'approved'], direct: yes, observed: true, own: true },
-  log: { label: 'ログ', needs: [...lines, 'origin'], direct: yes, observed: true, own: true },
-  data: { label: 'データ', needs: [...lines, 'origin'], direct: yes, observed: true, own: true },
-  web: { label: 'Web', needs: ['url', 'title', 'quote', 'accessed'], direct: (item, claim, question) => isOfficial(item.url, question), typed: true },
-  person: { label: '証言', needs: ['who', 'when', 'quote'], direct: () => false, typed: true }
+  file: { label: 'ファイル', needs: lines, takes: ['at', 'repo', 'encoding'], direct: (item, claim) => item.nature === 'code' || claim.role === 'documented', mechanism: item => item.nature === 'code' },
+  commit: { label: 'コミット', needs: ['commit'], takes: ['path', 'expect', 'repo', 'encoding'], direct: (item, claim) => claim.role === 'documented' || stands(item), mechanism: stands },
+  run: { label: '実行結果', needs: [...lines, 'command', 'where', 'approved'], takes: ['encoding'], direct: yes, observed: true, own: true },
+  log: { label: 'ログ', needs: [...lines, 'origin'], takes: ['encoding'], direct: yes, observed: true, own: true },
+  data: { label: 'データ', needs: [...lines, 'origin'], takes: ['encoding'], direct: yes, observed: true, own: true },
+  web: { label: 'Web', needs: ['url', 'title', 'quote', 'accessed'], takes: ['published', 'version'], direct: (item, claim, question) => isOfficial(item.url, question), typed: true },
+  person: { label: '証言', needs: ['who', 'when', 'quote'], takes: [], direct: () => false, typed: true }
 }
 export const KIND_NAMES = Object.keys(KINDS)
 export function kindOf(item) {

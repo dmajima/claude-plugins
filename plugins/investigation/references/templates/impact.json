@@ -1,7 +1,9 @@
 {
+  "title": "Customer.Rank 列の削除の影響",
+  "request": "Customer.Rank 列を消すと何が壊れるか、全部挙げて",
   "questions": [{ "id": "Q1", "type": "impact", "text": "Customer.Rank 列を削除すると、どこに影響するか", "answer": "C1" }],
   "scans": [
-    { "id": "S1", "q": "Q1", "find": "Rank", "word": true, "in": ["src/**"], "not": ["src/Generated/**"] },
+    { "id": "S1", "q": "Q1", "find": "Rank", "in": ["src"], "not": ["src/Generated"] },
     { "id": "S2", "q": "Q1", "find": "会員ランク" },
     { "id": "S3", "q": "Q1", "regex": "customer[_.]?rank", "ignoreCase": true }
   ],

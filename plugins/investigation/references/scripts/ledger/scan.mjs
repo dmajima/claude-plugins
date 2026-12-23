@@ -12,6 +12,8 @@ const PER_FILE = 2000
 export function toMatcher(glob) {
   need(typeof glob === 'string' && glob.trim() && glob.length <= 300 && !/[\x00-\x1f\\]/.test(glob), 'invalid path pattern (use "/" as the separator)')
   const pattern = glob.replace(/^(?:\.\/)+/, '').replace(/^\//, '')
+  // "*.cs" means every folder, as in .gitignore. "/*.cs" is the way to say the top folder only.
+  const anywhere = !pattern.includes('/') && !/^\.?\//.test(glob)
   need(!pattern.split('/').includes('..'), 'path patterns must stay inside the root')
   if (!/[*?{]/.test(pattern)) {
     const exact = pattern.replace(/\/$/, '')
@@ -31,8 +33,11 @@ export function toMatcher(glob) {
   }
   need(depth === 0, 'unbalanced { } in the path pattern')
   const regex = new RegExp('^' + source + '$')
-  return path => regex.test(path)
+  return path => regex.test(anywhere ? path.split('/').at(-1) : path)
 }
+
+// Build output, downloaded packages, caches and the folders of tools. Everything else that Git ignores may hold a setting that matters here.
+const GENERATED = /(?:^|\/)(?:node_modules|bower_components|vendor|packages|bin|obj|out|dist|build|target|coverage|logs?|te?mp|cache|__pycache__|[^/]+\.egg-info|\.(?!env)[\w-]+)\/|(?:^|\/)(?:\.ds_store|thumbs\.db|desktop\.ini)$|\.(?:log|tmp|cache|pyc|user|suo|swp|bak|pid|tsbuildinfo|map)$/i
 
 // Another program holds the file, or this user may not read it. Say so instead of giving up on the rest.
 const CLOSED = new Set(['EBUSY', 'EPERM', 'EACCES', 'ENAMETOOLONG', 'EIO'])
@@ -50,6 +55,12 @@ export function listFiles(repo) {
     }
     const untracked = repo.list('ls-files', '-z', '-o', '--exclude-standard')
     files.push(...untracked.names)
+    const ignored = repo.list('ls-files', '-z', '-o', '-i', '--exclude-standard', '--directory').names
+    // A folder that holds nothing but ignored files is listed together with them.
+    const inner = new Set(ignored.flatMap(path => path.replace(/\/$/, '').split('/').slice(0, -1).map((_, i, parts) => parts.slice(0, i + 1).join('/') + '/')))
+    for (const path of ignored) {
+      if (!isAsset(path) && !inner.has(path)) skipped.push([path.replace(/\/$/, ''), GENERATED.test(path) ? 'generated' : 'ignored'])
+    }
     for (const line of untracked.warnings) skipped.push([/'([^']+)'/.exec(line)?.[1].replace(/\/$/, '') ?? '.', 'closed'])
   } else {
     const walk = folder => {
@@ -67,7 +78,7 @@ export function listFiles(repo) {
     }
     walk('')
   }
-  const visible = path => !path.startsWith('.agent/.local/')
+  const visible = path => !/^\.agent(?:\/\.local(?:\/|$)|$)/.test(path)
   return { files: [...new Set(files)].filter(visible).sort(), skipped: skipped.filter(([path]) => visible(path)) }
 }
 
@@ -115,7 +126,8 @@ export function prepare(spec, listing) {
   })
   const ascii = /^[\x20-\x7e]*$/.test(spec.find ?? spec.regex)
   return { spec, regex, ascii, quick: spec.find && ascii && !spec.ignoreCase ? Buffer.from(spec.find) : null,
-    chosen: path => (!include.length || include.some(m => m(path))) && !exclude.some(m => m(path)) }
+    // "data/**" speaks of the folder "data" as well.
+    chosen: (path, names = [path]) => (!include.length || names.some(name => include.some(m => m(name)))) && !names.some(name => exclude.some(m => m(name))) }
 }
 
 // One pass over the files answers all requests, because reading a large repository is the slow part.
@@ -123,8 +135,8 @@ export function prepare(spec, listing) {
 export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
   const results = jobs.map(() => ({ files: 0, assets: 0, office: 0, total: 0, hits: [], skipped: {} }))
   const skip = (list, path, reason) => { for (const i of list) (results[i].skipped[reason] ??= []).push(path) }
-  const asking = path => jobs.flatMap((job, i) => job.chosen(path) ? [i] : [])
-  for (const [path, reason] of listing.skipped) skip(asking(path), path, reason)
+  const asking = (path, names) => jobs.flatMap((job, i) => job.chosen(path, names) ? [i] : [])
+  for (const [path, reason] of listing.skipped) skip(asking(path, [path, path + '/']), path, reason)
 
   const linked = new Map()
   const behindLink = dir => {
@@ -163,7 +175,12 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
     })
     if (!left.length) continue
     let text
-    try { text = contentOf(path, bytes).text } catch (error) {
+    try {
+      const content = contentOf(path, bytes)
+      text = content.text
+      // Search what can be read, and say that a word may hide in the damaged part.
+      if (content.lossy) skip(left, path, 'damaged')
+    } catch (error) {
       if (!(error instanceof InputError)) throw error
       if (binary) { skip(left, path, 'binary'); continue }
       // ASCII words can still be found in an unknown single-byte encoding.
@@ -213,12 +230,16 @@ export function search(repo, spec, known = []) {
 }
 
 // Excluding a path with "not" is the way to accept that it stays unread.
-export const unread = scan => Object.entries(scan.skipped ?? {}).filter(([reason]) => reason !== 'secret').flatMap(([, paths]) => paths)
+export const unread = scan => Object.entries(scan.skipped ?? {}).filter(([reason]) => !['secret', 'generated'].includes(reason)).flatMap(([, paths]) => paths)
 
 const keyOf = hit => [hit.repo ?? '', hit.path, hit.nth, hit.mark ?? hit.text].join('\0')
 
 // A line that moved keeps its verdict. A new line starts unsorted.
 export function mergeHits(all, q, id, repoName, found) {
+  // Equal lines are told apart by their order. Once their number changes, nobody can say which one is new.
+  const group = hit => [hit.path, hit.mark ?? hit.text].join('\0'), before = Map.groupBy(all.filter(hit => hit.q === q && hit.by.includes(id) && (hit.repo ?? '') === (repoName ?? '')), group)
+  const now = Map.groupBy(found, group), unclear = new Set()
+  for (const [key, rows] of before) if (now.has(key) && now.get(key).length !== rows.length && (now.get(key).length > rows.length || new Set(rows.map(row => row.as)).size > 1)) unclear.add(key)
   // Different lines can look the same once they are shortened or masked, so each one is matched on its own.
   const previous = new Map()
   for (const hit of all) {
@@ -232,6 +253,7 @@ export function mergeHits(all, q, id, repoName, found) {
     const rows = previous.get(keyOf(hit)) ?? []
     const [old] = rows.splice(Math.max(0, rows.findIndex(row => row.line === item.line)), 1)
     if (old) { old.line = item.line; old.by.push(id) } else { all.push(hit); added++ }
+    if (old?.as && unclear.has(group(hit))) { delete old.label; delete old.reason; old.as = null; added++ }
   }
   const kept = all.filter(hit => hit.by.length)
   kept.sort((a, b) => a.q.localeCompare(b.q) || (a.repo ?? '').localeCompare(b.repo ?? '') || a.path.localeCompare(b.path) || a.line - b.line)

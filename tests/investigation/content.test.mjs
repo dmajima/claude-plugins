@@ -37,6 +37,9 @@ test('Japanese encodings are told apart, even for very short text', () => {
   // A log that was cut inside its first or last character is not taken for another encoding.
   const whole = Buffer.from('会員の送料は無料です')
   for (const part of [whole.subarray(1), whole.subarray(2), whole.subarray(0, -1), whole.subarray(0, -2), whole.subarray(1, -1)]) assert.deepEqual([files.decode(part).encoding, files.decode(part).lossy], ['utf-8', true])
+  // One bad byte in the middle does not turn a file into Shift_JIS, where a search would find nothing.
+  const damaged = Buffer.from('会員ランクの割引'); damaged[7] = 0xff
+  assert.deepEqual([files.decode(damaged).encoding, files.decode(damaged).lossy, files.decode(damaged).text.endsWith('ンクの割引')], ['utf-8', true, true])
   assert.throws(() => files.decode(Buffer.from('a'), 'no-such-name'), /unknown encoding/)
 })
 
@@ -197,6 +200,8 @@ test('search options, path patterns and limits', () => {
   assert.deepEqual(search(repo, { regex: '^(a+)+$', in: ['slow.txt'] }).skipped, { timeout: ['slow.txt'] })
   for (const [glob, path, expected] of [['src', 'src/a.cs', true], ['src/', 'src/b/c.cs', true], ['src/*.cs', 'src/b/c.cs', false], ['**/*.cs', 'a.cs', true], ['**/x/**', 'a/x/b.cs', true],
     ['*.{cs,vb}', 'a.vb', true], ['a?.cs', 'ab.cs', true], ['a.cs', 'aXcs', false], ['src/(x)/*.cs', 'src/(x)/a.cs', true]]) assert.equal(toMatcher(glob)(path), expected, glob + ' ' + path)
+  // A pattern without a folder means every folder, as in .gitignore. A leading slash keeps it at the top.
+  for (const [glob, path, expected] of [['*.cs', 'src/b/a.cs', true], ['/*.cs', 'src/b/a.cs', false], ['./*.cs', 'a.cs', true], ['*.cs', 'a.cs/b.txt', false], ['a.cs', 'src/a.cs', false], ['**', 'src/b/a.cs', true]]) assert.equal(toMatcher(glob)(path), expected, glob + ' ' + path)
   for (const bad of ['', '../a', 'a\\b', 'a{b']) assert.throws(() => toMatcher(bad), undefined, bad)
 })
 
@@ -213,6 +218,10 @@ test('a verdict follows a line that moved, and a new line starts unsorted', () =
   assert.equal(mergeHits(both.hits, 'Q1', 'S1', undefined, []).hits.length, 1)
   assert.equal(sortHits(hits, { q: 'Q2', match: '**', as: 'in' }), 0)
   assert.deepEqual([sortHits(hits, { q: 'Q1', match: '**', text: 'x', as: 'in' }), sortHits(hits, { q: 'Q1', match: '**', text: 'none', as: 'in' })], [1, 0])
+  // Nobody can tell which of three equal lines is the new one, so none of them keeps its verdict. Fewer lines with one verdict are clear.
+  const sorted = (n, as) => { const { hits } = mergeHits([], 'Q1', 'S1', undefined, Array.from({ length: n }, (_, i) => row(i + 1, 'x', i))); hits.forEach((h, i) => { h.as = as[i]; h.reason = 'r' }); return hits }
+  const recount = (hits, n) => mergeHits(hits, 'Q1', 'S1', undefined, Array.from({ length: n }, (_, i) => row(i + 1, 'x', i))).hits.map(h => h.as)
+  assert.deepEqual([recount(sorted(2, ['out', 'out']), 3), recount(sorted(3, ['out', 'out', 'out']), 2), recount(sorted(3, ['in', 'out', 'out']), 2), recount(sorted(2, ['in', 'out']), 2)], [[null, null, null], ['out', 'out'], [null, null], ['in', 'out']])
   // Long lines may look equal after they were shortened. Searching again must not merge them.
   const equal = [row(1, 'INSERT …'), row(2, 'INSERT …'), row(3, 'INSERT …')], first = mergeHits([], 'Q1', 'S1', undefined, equal)
   first.hits[1].as = 'out'
@@ -270,6 +279,20 @@ test('a patch hides values that stand behind its signs', () => {
   const shown = maskPatch(patch, { path: 'x.yml' })
   assert.equal(shown, patch.replace('abc123def', '****').replace('old1value', '****').replace('new2value', '****'))
   assert.ok(maskPatch('@@ -0,0 +1 @@\n+LABEL=plain words\n', { path: '.env' }).includes('+LABEL=****'))
+})
+
+test('settings of containers and shells hide their values as well', () => {
+  const hide = (path, text) => mask(text, { path })
+  assert.equal(hide('docker-compose.yml', '  - DB_PASSWORD=a1\n  - "SMTP_PASS=b2"\n  - LEVEL=info\n'), '  - DB_PASSWORD=****\n  - "SMTP_PASS=****\n  - LEVEL=info\n')
+  assert.equal(hide('deploy.yaml', '- name: DB_PASSWORD\n  value: "a1"\n- name: LEVEL\n  value: info\n'), '- name: DB_PASSWORD\n  value: ****\n- name: LEVEL\n  value: info\n')
+  assert.equal(hide('task.json', '{ "name": "API_TOKEN",\n  "value": "a1" }\n'), '{ "name": "API_TOKEN",\n  "value": ****\n')
+  assert.equal(hide('build/Dockerfile', 'ENV DB_PASSWORD=a1\nENV API_TOKEN b2\nENV LEVEL info\n'), 'ENV DB_PASSWORD=****\nENV API_TOKEN ****\nENV LEVEL info\n')
+  assert.equal(hide('a.cs', 'var first_pass = 1; // bypass = 2\n'), 'var first_pass = 1; // bypass = 2\n')
+  assert.deepEqual(['.env', '.env.production', '.envrc', 'conf/prod.env', '.env.example', 'sample.env', 'environment.ts'].map(files.isEnvFile), [true, true, true, true, false, false, false])
+})
+
+test('a name of the code is not a secret, but a generated value is', () => {
+  assert.deepEqual(['token = parseJwt2', 'access_token = oauthClient2.get()', 'token = q8Zx91Lm2', 'api_key: Abcdef12345'].map(text => hasSecret(text)), [false, false, true, true])
 })
 
 test('values from a local environment file are noticed wherever they appear', () => {

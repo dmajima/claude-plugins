@@ -39,9 +39,9 @@ export function locate(root, value) {
 }
 
 // Environment files show which keys are set, never their values.
-const example = /\.(?:example|sample|template|dist|defaults?)$/
+const example = /(?:^|[.-])(?:example|sample|template|dist|defaults?)(?:\.env)?$/
 const nameOf = path => path.split('/').at(-1).toLowerCase().replace(/[. ]+$/, '')
-export const isEnvFile = path => /^\.env(?:\..+)?$/.test(nameOf(path)) && !example.test(nameOf(path))
+export const isEnvFile = path => /^(?:\.env(?:rc|\..+)?|.+\.env)$/.test(nameOf(path)) && !example.test(nameOf(path))
 export const hideValues = text => text.split('\n').map(line => {
   const match = /^(\s*#?\s*(?:export\s+)?[\w.]+\s*=)(.*)$/.exec(line)
   if (match) return match[1] + (match[2].trim() ? '****' : '')
@@ -86,14 +86,11 @@ export function decode(bytes, label) {
     if (jis) return jis
   }
   const readings = order.map(name => attempt(name))
-  // A log is often cut in the middle of a character. What is left still reads as UTF-8.
+  // A log is often cut in the middle of a character, and one bad byte does not make a file Shift_JIS.
+  // In another encoding, bytes that happen to spell a Japanese character in UTF-8 are rare among those that do not.
   if (!readings[0]) {
-    let start = 0, end = bytes.length
-    while (start < 3 && (bytes[start] & 0xc0) === 0x80) start++
-    for (let i = 1; i <= 3 && i < end; i++) if (bytes[end - i] >= 0xc0) { end -= i; break }
-    const cut = (start || end < bytes.length) && attempt('utf-8', bytes.subarray(start, end))
-    // Three Japanese characters in a row of valid bytes do not happen by chance in another encoding.
-    if (cut && (cut.text.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length >= 3) return { ...cut, lossy: true }
+    const text = new TextDecoder().decode(bytes), good = (text.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length
+    if (good >= 3 && good >= (text.match(/\ufffd/g) ?? []).length) return { text, encoding: 'utf-8', lossy: true }
   }
   return readings.find(result => doubt(result) === 0) ?? readings.find(result => doubt(result) === 1) ?? null
 }

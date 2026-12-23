@@ -62,12 +62,20 @@ function rescan({ state, repos, known }) {
   const lines = [], changed = new Map()
   for (const s of compareScans(state, repos, known)) {
     if (s.error) { lines.push(`${s.id} failed: ${s.error}`); changed.set(s.id, `${s.id} failed`); continue }
-    if (!s.added.length && !s.removed.length) continue
-    lines.push(`${s.id} ${s.before} -> ${s.now} hit(s)`, ...s.added.slice(0, 20).map(h => `  + ${h.path}:${h.line} ${h.text.slice(0, 100)}`), ...s.removed.slice(0, 20).map(h => `  - ${h.path} ${h.text.slice(0, 100)}`))
+    if (!s.added.length && !s.removed.length && !s.lost.length) continue
+    if (s.lost.length) lines.push(`${s.id} can no longer read ${s.lost.length} file(s): ${s.lost.slice(0, 5).join(', ')}`)
+    if (s.added.length || s.removed.length) lines.push(`${s.id} ${s.before} -> ${s.now} hit(s)`, ...s.added.slice(0, 20).map(h => `  + ${h.path}:${h.line} ${h.text.slice(0, 100)}`), ...s.removed.slice(0, 20).map(h => `  - ${h.path} ${h.text.slice(0, 100)}`))
     changed.set(s.id, `${s.id} changed`)
   }
   for (const id of changed.keys()) state.states.set(id, 'changed')
   return { lines, changed }
+}
+
+// Why a piece of evidence does not show by itself what the code does.
+function weakness(e) {
+  if (e.kind === 'commit' && !e.path) return ' (date and subject only, indirect. Add "path" and "expect" to quote the change)'
+  if (e.stands === false) return ' (the change is no longer in the file, indirect)'
+  return e.nature && e.nature !== 'code' ? ` (${e.nature}, indirect)` : ''
 }
 
 const operations = {
@@ -75,13 +83,13 @@ const operations = {
     const repo = openRepository(args.root)
     checkIgnored(repo)
     matches(args.depth, /^(?:standard|deep)$/, 'depth')
-    if (args.previous) load(repo.root, args.previous)
+    const title = args.previous && load(repo.root, args.previous).ledger.title
     need(args.topic === undefined || args.task === undefined, 'give either --topic or --task')
     // A follow-up keeps the name of the investigation it continues.
     const topic = args.topic ?? args.previous?.replace(/^\d{8}_\d{2}_/, '')
     need(args.task || topic, 'give --topic for a new task, or --task to add a ledger to an existing one')
     const id = args.task ?? createTask(repo, topic)
-    const dir = createLedger(repo, id, { depth: args.depth ?? 'standard', previous: args.previous ?? null, joined: Boolean(args.task) })
+    const dir = createLedger(repo, id, { depth: args.depth ?? 'standard', previous: args.previous ?? null, joined: Boolean(args.task), title })
     // Instructions inside the target may be loaded by the host as if the user had written them.
     const instructions = ['CLAUDE.md', 'AGENTS.md', '.claude', '.codex', '.mcp.json', '.agent/project.md'].filter(name => { try { return locate(repo.root, name) } catch { return false } })
     print(`task ${id}`, `folder ${dir}`, `write notes to ${slashes(dir)}/workspace/notes-01.json`,
@@ -100,7 +108,7 @@ const operations = {
     const lines = summary(task)
     save(task.state)
     print(result.evidence.map(e => `${e.id} ${e.path ? `${e.path}${e.lines ? ':' + span(e.lines) : ''}` : e.commit?.slice(0, 10) ?? e.url ?? e.who}` +
-      `${e.nature && e.nature !== 'code' ? ` (${e.nature}, indirect)` : ''}${e.kind === 'file' && !e.commit && task.repo.git ? ' (uncommitted)' : ''}` +
+      `${weakness(e)}${e.kind === 'file' && !e.commit && task.repo.git ? ' (uncommitted)' : ''}` +
       `${e.excerpt ? ' | ' + (e.excerpt.split('\n').find(line => line.trim())?.trim().slice(0, 80) ?? '') : ''}${e.cut ? ' (cut: too long)' : ''}${e.lossy ? ' (some characters could not be read)' : ''}`),
     result.scans.map(s => `${s.id} ${s.total} hit(s) in ${s.files} file(s), ${s.added} new` + (s.total > s.limit ? '. TOO MANY: nothing was kept. Narrow the words or the paths under a new ID' : '') +
       (s.missed.length ? ` | unread ${s.missed.length}: ${s.missed.slice(0, 5).join(', ')}` : '') + (s.office || s.assets ? ` | not searched: ${[s.office && `${s.office} Office or PDF`, s.assets && `${s.assets} image or binary`].filter(Boolean).join(', ')}` : '')),
@@ -140,7 +148,7 @@ const operations = {
     const [path] = result.files.map(file => writeNew(state.dir, file.name, file.text))
     // The web role has no tool to read files, so its request is passed on as text.
     print(`${result.id} for ${args.for}${result.targets.length ? ': ' + result.targets.join(', ') : ''}`, `file ${slashes(path)}`,
-      result.doubtful?.length ? `these words also appear in the investigated files. Pass the text on only if they are public names: ${result.doubtful.slice(0, 20).join(', ')}` : null,
+      result.doubtful?.length ? `these words may be internal names. Pass the text on only if they are public: ${result.doubtful.slice(0, 20).join(', ')}` : null,
       args.for === 'source-researcher' ? '--- pass on the text below ---\n' + result.text : null)
   },
 
@@ -150,18 +158,22 @@ const operations = {
     const { state, repo } = task
     // Another task owns the usual names and the progress file.
     const prefix = state.ledger.joined ? 'investigation-' : ''
-    if (args.for) {
-      const { text, left } = renderExternal(state, task.repos)
-      return print(`draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', text))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null, 'A person must read it before it is sent')
-    }
+    // Neither text may speak of a list that has grown since.
     const { lines, changed } = rescan(task)
+    const again = `the files changed after the searches ${[...changed.keys()].join(', ')}. Add the same searches again, sort the new hits and make the report again`
+    if (args.for) {
+      need(!changed.size, again + '\n' + lines.join('\n'))
+      const { text, look, left } = renderExternal(state, task.repos)
+      return print(`draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', text))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
+        look.length ? `these words may be internal names. Show them to the user: ${look.slice(0, 20).join(', ')}` : null, 'A person must read it before it is sent')
+    }
     const { text, questions } = renderReport(state, repo)
     const file = writeGenerated(state.dir, prefix + 'report.md', text)
     const finished = questions.every(q => q.status === 'answered')
     if (!state.ledger.joined) addProgress(state.dir, { status: finished ? '完了' : '引き継ぎ待ち', done: `調査報告書を生成（${questions.map(q => `${q.id} ${STATUS_NAMES[q.status]}`).join('、')}）`,
       next: state.ledger.next[0]?.text ?? (finished ? 'なし' : '台帳の不足（show で確認）を埋める'), artifact: 'report.md' })
     print(`report ${slashes(file)}`, state.ledger.joined ? 'progress.md belongs to another task and was left alone' : null, lines,
-      changed.size ? `the files changed after the searches ${[...changed.keys()].join(', ')}. Add the same searches again, sort the new hits and make the report again` : null, questions.map(stateOf))
+      changed.size ? again : null, questions.map(stateOf))
   },
 
   recheck(args) {
@@ -204,6 +216,8 @@ const operations = {
     for (const id of taskIds(repo.root)) {
       let state
       try { state = load(repo.root, id) } catch (error) { if (!(error instanceof InputError)) throw error; if (!/has no ledger/.test(error.message)) rows.push([id, error.message]); continue }
+      // A question that was answered in the conversation leaves an empty ledger behind.
+      if (!state.ledger.title && !state.ledger.questions.length) continue
       const { questions } = evaluate(state.ledger, state.hits)
       if (state.ledger.previous) followed.set(state.ledger.previous, id)
       rows.push([id, state.ledger.title || '(no title)', localDate(state.ledger.updated), questions.map(stateOf).join(', ') || 'no question'])
@@ -213,6 +227,8 @@ const operations = {
 }
 
 function main() {
+  // An older version stops somewhere in the middle, with a message that helps nobody.
+  need(Number(process.versions.node.split('.')[0]) >= 22, `Node.js 22 or later is required. This is ${process.versions.node}`)
   const names = [...new Set(Object.values(allowed).flat()), 'root']
   const { positionals: [operation, ...rest], values } = parseArgs({ allowPositionals: true, options: Object.fromEntries(names.map(name => [name, { type: 'string' }])) })
   need(Object.hasOwn(allowed, operation ?? '') && !rest.length, 'use one of: ' + Object.keys(allowed).join(', '))

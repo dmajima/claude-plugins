@@ -64,7 +64,7 @@
 - [レビュー](../plugins/deep-code-review/references/execution-context.md) で PR を指定した場合は `pr-review` に同じモードを渡す。作業ツリー整理は一覧の提示と今回の承認が必要。
 - [再テスト](../plugins/deep-test/references/test-retest-arguments.md) は `retest full`、`retest ng-only`、`retest ids=…` から選ぶ。中断した run の再開は `retest` の代わりに `resume` を渡す。
 - [設計資料の受け渡し](../plugins/design-bridge/references/local-design.md) はローカルのファイルだけを扱い、`design-bridge:local-design` などの共通スキル名で呼ぶ。外部の設計サービスへの送信と取得の機能はなく、`design-*` のコマンドもない。
-- [調査](../plugins/investigation/references/CLAUDE.md) は新しい問いを `$investigation:orchestrator-investigation`、過去の調査の続きや確かめ直しを `$investigation:recheck-findings` に渡す。`/investigation:investigate` は依頼の内容で振り分ける。
+- [調査](../plugins/investigation/README.md) は新しい問いを `$investigation:orchestrator-investigation`、過去の調査の続きや再検証を `$investigation:recheck-findings` に渡す。`/investigation:investigate` は依頼の内容で振り分ける。
 - 認証の管理は対象と公開可能な別名だけを指定する。一覧・照会は `credentials-reader` に渡し、値を入力しない。
 - [議事録](../plugins/meeting-minutes/references/work.md) は `minutes-md` と `minutes-docx` で通し処理を選ぶ。外部入力の利用には別途取得許可が必要。
 - [拡張の作成と検査](../plugins/extension-toolkit/references/authoring.md) は対象種別ごとのスキルに振り分ける。登録・配布と案件文書の管理は独立している。

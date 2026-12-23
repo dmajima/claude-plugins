@@ -1,5 +1,6 @@
 // Ask git about a repository that may be hostile. No hooks, filters, fsmonitor, pager or network.
 import { spawnSync } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -26,9 +27,10 @@ function findGit(root) {
 // Words too common to identify a private project.
 const common = new Set(('main master repo repos project projects default defaultcollection collection team teams group code source sources ' +
   'application apps web site website server client frontend backend service services shop store core common shared library libs ' +
-  'docs test tests demo sample example examples tool tools plugin plugins').split(' '))
+  'docs test tests demo sample example examples tool tools plugin plugins api lib src bin dev web www git doc new old tmp').split(' '))
 
-const usable = names => [...names].filter(name => name.length >= 4 && !/^(?:_git|v\d+)$/i.test(name) && !common.has(name.toLowerCase()))
+const usable = names => [...names].filter(name => name.length >= 2 && !/^(?:_git|v\d+)$/i.test(name) && !common.has(name.toLowerCase()))
+const slashed = path => path.replaceAll('\\', '/').replace(/^\.\//, '').replace(/\/$/, '')
 
 const fixed = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'protocol.allow=never', 'log.showSignature=false',
   'core.quotePath=false', 'core.longPaths=true', 'core.pager=', 'diff.external='].flatMap(item => ['-c', item])
@@ -37,7 +39,8 @@ export function openRepository(input) {
   need(statSync(resolve(input), { throwIfNoEntry: false })?.isDirectory(), 'root is not a folder: ' + input)
   const root = realpathSync.native(resolve(input))
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
-  Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0' })
+  // The repository can allow a transport in its own settings, but not over this variable. A name that nobody can guess allows none.
+  Object.assign(env, { GIT_ALLOW_PROTOCOL: randomUUID(), GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' })
   let program
   // check-ignore is the one command here that rejects literal pathspecs.
   const run = args => spawnSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
@@ -55,13 +58,14 @@ export function openRepository(input) {
   const text = (...args) => raw(...args)?.toString('utf8').replace(/\r?\n$/, '') ?? null
 
   const marked = findUp(root)
-  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
+  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], hasCommit: () => false, holds: path => !path.includes('..') && existsSync(join(root, slashed(path))), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
   program = findGit(root)
   need(program, 'git was not found on PATH')
   const top = text('rev-parse', '--show-toplevel')
   need(realpathSync.native(top) === root, 'root must be the top of the Git worktree: ' + top)
 
   const cache = new Map()
+  let tracked
   const blob = (revision, path) => {
     const key = revision + ':' + path
     if (!cache.has(key)) {
@@ -98,7 +102,14 @@ export function openRepository(input) {
       const known = decode(stored) ?? (encoding && decode(stored, encoding))
       return known !== null && unify(known.text) === unify(content)
     },
-    // Names that must not reach a web search: the folder, private hosts and repository owners.
+    hasCommit: name => attempt('cat-file', '-e', name + '^{commit}') !== null,
+    // A path counts from any folder of the repository, so "Order/Shipping.cs" is found as well.
+    holds(path) {
+      const wanted = slashed(path)
+      tracked ??= '/' + this.list('ls-files', '-z').names.join('\n/')
+      return wanted.includes('/') && (tracked.includes('/' + wanted + '\n') || tracked.endsWith('/' + wanted) || tracked.includes('/' + wanted + '/'))
+    },
+    // The folder, private hosts and repository owners.
     privateNames() {
       const names = new Set([root.split(/[\\/]/).at(-1)])
       for (const line of (text('config', '--get-regexp', '^remote\\..*\\.url$') ?? '').split('\n')) {
@@ -110,9 +121,9 @@ export function openRepository(input) {
       }
       return usable(names)
     },
-    // People who appear in the recent history.
+    // People who appear in the history. Names of one letter say nothing.
     authors() {
-      return this.head ? [...new Set(text('log', '-50', '--format=%an').split('\n').map(name => name.trim()))].filter(name => name.length >= 3) : []
+      return this.head ? [...new Set(text('log', '-2000', '--format=%an').split('\n').map(name => name.trim()))].filter(name => name.length >= 2) : []
     }
   }
 }

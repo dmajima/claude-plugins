@@ -1,6 +1,6 @@
 ---
-description: 仕様・原因・影響範囲・技術の調査と、過去の調査の再確認を行う
-argument-hint: <調べたいこと>
+description: 仕様・原因・影響範囲・技術の調査と、過去の調査の再検証を行う
+argument-hint: "[調べたいこと]"
 allowed-tools:
   - Skill
 ---
@@ -9,7 +9,7 @@ allowed-tools:
 
 | 引数 | 起動するスキル |
 |---|---|
-| 過去の調査の続き、過去の調査や報告書が今も正しいかの確認 | `investigation:recheck-findings` |
+| 過去の調査の続きと追加の問い、過去の調査・報告書・回答文が正しいかの確認 | `investigation:recheck-findings` |
 | それ以外。引数がない場合も含む | `investigation:orchestrator-investigation` |
 
 ## 使い方

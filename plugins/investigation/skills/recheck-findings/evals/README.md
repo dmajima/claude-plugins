@@ -20,6 +20,9 @@
 | [case-12](case-12_by_hand.md) | Web と証言の根拠 | 根拠が、機械で照合できない種類だけである |
 | [case-13](case-13_no_node.md) | Node.js がない | 照合のスクリプトを動かせない |
 | [case-14](case-14_finished_and_continue.md) | 回答済みの調査の続き | 続きを頼まれたが、問いに残りがない |
+| [case-15](case-15_continued_elsewhere.md) | 続きの調査がある | 指定された台帳に、続きがある |
+| [case-16](case-16_no_search_recorded.md) | 検索の記録がない値の結論 | 値の結論なのに、上書きを見つける検索が記録されていない |
+| [case-17](case-17_extra_question.md) | 前の調査に問いを足す | 回答済みの調査に、新しい問いが足された |
 
 ## 確かめ方
 

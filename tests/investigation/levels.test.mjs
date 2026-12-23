@@ -47,11 +47,14 @@ test('every combination of support, objection, age, reviews and depth gives one 
             const states = new Map([['E1', age], ['E4', 'changed']])
 
             const fresh = ['same', 'moved', 'spaces'].includes(age)
-            const enough = { none: 0, one: 1, two: 2, 'twice the same view': 1, 'wrong role': 0, undecided: 0, weakened: 2, disputed: 2, counter: 2 }[reviews] >= (depth === 'deep' && !web ? 2 : 1)
+            // Only a reviewer who reads the repository can judge how an objection was answered.
+            const unseen = web && objection === 'settled'
+            const enough = !unseen && { none: 0, one: 1, two: 2, 'twice the same view': 1, 'wrong role': 0, undecided: 0, weakened: 2, disputed: 2, counter: 2 }[reviews] >= (depth === 'deep' && !web ? 2 : 1)
             let expected
-            if (objection === 'direct' || reviews === 'counter') expected = 'refuted'
+            // Editing the place of a counterexample (old) does not answer it.
+            if (objection === 'direct' || objection === 'old' || reviews === 'counter') expected = 'refuted'
             else if (!direct.has(name) || !fresh) expected = 'guess'
-            else if (objection === 'indirect' || objection === 'old' || reviews === 'weakened' || reviews === 'disputed' || !enough) expected = 'likely'
+            else if (objection === 'indirect' || reviews === 'weakened' || reviews === 'disputed' || !enough) expected = 'likely'
             else expected = 'confirmed'
             assert.equal(levelOf(l, 'C1', [], states).level, expected, [name, age, depth, objection, reviews].join(' / '))
             cases++
@@ -162,6 +165,10 @@ test('a cell of the table needs direct, current evidence', () => {
   const part = { id: 'C2', q: 'Q1', text: 'p', supports: ['E1'] }
   assert.equal(level(['C2'], undefined, [part]).level, 'confirmed')
   assert.deepEqual(codes(level(['C2'], undefined, [{ ...part, supports: ['E2'] }])), ['weak-cells'])
+  // What a document says is not what the product does, one changed piece is enough, and a rewritten part no longer counts.
+  assert.deepEqual(codes(level(['C2'], undefined, [{ ...part, role: 'documented' }])), ['weak-cells'])
+  assert.deepEqual(codes(level(['E1', 'E3'], new Map([['E3', 'changed']]))), ['weak-cells'])
+  assert.deepEqual(codes(level(['C2', 'E1'], undefined, [part, { ...part, id: 'C3', replaces: 'C2' }])), ['weak-cells'])
 })
 
 test('hits count for the claim that cites their search, whichever question asked', () => {
@@ -180,12 +187,47 @@ test('a statement about a document does not turn into a fact by being cited', ()
 
 test('a commit shows behaviour only through the code it changed', () => {
   const level = (item, role) => levelOf(ledger({ evidence: [{ id: 'E1', kind: 'commit', ...item }], claims: [{ id: 'C1', q: 'Q1', role, text: 't', supports: ['E1'] }], ...upheld('C1') })).level
-  assert.deepEqual([level({ path: 'a.cs', nature: 'code' }), level({ path: 'a.md', nature: 'document' }), level({ path: 'a.md', nature: 'document' }, 'documented'), level({})], ['confirmed', 'guess', 'confirmed', 'confirmed'])
+  assert.deepEqual([level({ path: 'a.cs', nature: 'code' }), level({ path: 'a.md', nature: 'document' }), level({ path: 'a.md', nature: 'document' }, 'documented')], ['confirmed', 'guess', 'confirmed'])
+  // A date and a subject, a workbook, and a change that was taken back show nothing about the present.
+  assert.deepEqual([level({}), level({}, 'documented'), level({ nature: 'code' }), level({ path: 'a.xlsx', nature: 'other' }), level({ path: 'a.cs', nature: 'code', stands: false }), level({ path: 'a.cs', nature: 'code', stands: true })], ['guess', 'confirmed', 'guess', 'guess', 'guess', 'confirmed'])
 })
 
 test('support that changed is reported as such', () => {
   const l = ledger({ evidence: [code('E1')], claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1'] }], ...upheld('C1') })
   assert.deepEqual(codes(levelOf(l, 'C1', [], new Map([['E1', 'changed']]))), ['stale'])
+})
+
+test('whatever was built on a rewritten claim must be rewritten too', () => {
+  const claims = [{ id: 'C1', q: 'Q1', text: 'the limit is 8000', supports: ['E1'] }, { id: 'C2', q: 'Q1', text: 'members pay nothing', supports: ['E1'] },
+    { id: 'C3', q: 'Q1', text: 'free from 8000', supports: ['C1', 'C2'] }, { id: 'C4', q: 'Q1', text: 'the limit is 10000', supports: ['E1'], replaces: 'C1' }]
+  const approve = l => { l.briefs = [brief('B1')]; l.reviews = l.claims.map(c => ({ brief: 'B1', target: c.id, verdict: 'upheld' })); return issue(l) }
+  const l = approve(ledger({ questions: [{ id: 'Q1', type: 'explain', text: 'q', answer: 'C3' }], evidence: [code('E1')], claims }))
+  const { claims: levels, questions: [question] } = evaluate(l, [])
+  assert.deepEqual([levels.get('C3').level, levels.get('C3').reasons, question.level], ['likely', [{ code: 'part-replaced', ids: ['C1', 'C4'] }], 'likely'])
+  // With nothing else to stand on, it is only a guess.
+  assert.equal(evaluate(approve(ledger({ evidence: [code('E1')], claims: claims.map(c => c.id === 'C3' ? { ...c, supports: ['C1'] } : c) })), []).claims.get('C3').level, 'guess')
+})
+
+test('an assumption added later concerns the answer and not the facts below it', () => {
+  const l = issue(ledger({ questions: [{ id: 'Q1', type: 'explain', text: 'q', answer: 'C2' }], evidence: [code('E1')], claims: [{ id: 'C1', q: 'Q1', text: 'a', supports: ['E1'] }, { id: 'C2', q: 'Q1', text: 'b', supports: ['C1'] }], ...upheld('C1', 'C2') }))
+  l.questions[0].assumed = ['"now" means the present version']
+  const { claims } = evaluate(l, [])
+  assert.deepEqual([claims.get('C1').level, claims.get('C2').level, codes(claims.get('C2'))], ['confirmed', 'likely', ['review-outdated']])
+})
+
+test('a guess closes nothing, and a refuted statement keeps its check open', () => {
+  const base = { evidence: [code('E1'), code('E2')], claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1'] }, { id: 'C2', q: 'Q1', text: 'no idea', supports: [] }, { id: 'C3', q: 'Q1', text: 'wrong', supports: ['E1'], against: ['E2'] }], gaps: [{ id: 'G1', q: 'Q1', text: 'g', needs: 'n', by: ['C2'] }, { id: 'G2', q: 'Q1', text: 'g', needs: 'n', by: ['C1'] }], ...upheld('C1', 'C2', 'C3') }
+  const ask = by => { const { questions: [q], gaps } = evaluate(issue(ledger({ ...base, questions: [{ id: 'Q1', type: 'explain', text: 'q', answer: 'C1', checks: [{ id: 'K1', text: 'k', by }] }] })), []); return [q.level, q.status, gaps.map(g => g.id).join()] }
+  assert.deepEqual([ask(['C1']), ask(['G2']), ask(['G1']), ask(['C2']), ask(['C1', 'C3'])], [['confirmed', 'answered', 'G1'], ['confirmed', 'answered', 'G1'], ['likely', 'partial', 'G1'], ['likely', 'partial', 'G1'], ['likely', 'partial', 'G1']])
+  // Nor does a statement that was rewritten: the new wording may answer something else.
+  const l = issue(ledger({ ...base, claims: [...base.claims, { id: 'C4', q: 'Q1', text: 'side', supports: ['E1'] }, { id: 'C5', q: 'Q1', text: 'side again', supports: ['E1'], replaces: 'C4' }], gaps: [{ id: 'G1', q: 'Q1', text: 'g', needs: 'n', by: ['C4'] }], questions: [{ id: 'Q1', type: 'explain', text: 'q', answer: 'C1' }] }))
+  assert.deepEqual(evaluate(l, []).gaps.map(g => g.id), ['G1'])
+})
+
+test('a page is checked by opening it, but a comparison or an objection needs a reader of the repository', () => {
+  const web = { id: 'E1', kind: 'web', url: 'https://docs.example.com/a' }
+  const needed = (claim, extra = {}) => evaluate(ledger({ evidence: [web, code('E2'), code('E3')], claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1'], ...claim }], ...extra }), []).claims.get('C1').reasons.filter(r => r.code === 'review').map(r => r.role).join()
+  assert.deepEqual([needed({}), needed({ against: ['E2'], settled: [{ against: 'E2', by: ['E3'], why: 'w' }] }), needed({ role: 'choice' })], ['source-researcher', 'source-researcher,claim-refuter', 'source-researcher,claim-refuter'])
 })
 
 test('a combined claim is never stronger than its parts', () => {

@@ -115,6 +115,10 @@ describe('ledger', { concurrency: 8 }, () => {
     assert.equal(r.excerpt, 'expected 0 but was 550')
     assert.equal(l.excerpt, 'ERROR for ****')
     for (const field of ['command', 'where', 'approved']) await t.reject(new RegExp(field + ' is required for kind run'), { evidence: [{ ...good.run, id: 'E9', [field]: undefined }] })
+    // Nothing that was written is dropped in silence: a revision on a plain file used to quote the present file.
+    await t.reject(/kind file does not use "commit"\. To quote a file as it was, write the version in "at"/, { evidence: [{ ...fee, id: 'E9', commit: 'HEAD' }] })
+    await t.reject(/kind log does not use "at"/, { evidence: [{ ...good.log, id: 'E9', at: 'HEAD' }] })
+    await t.reject(/"6000" is not in the subject of the commit\. Add "path"/, { evidence: [{ ...good.commit, id: 'E9', path: undefined }] })
     await t.reject(/put the file under inputs\/ or evidence\//, { evidence: [{ ...good.log, id: 'E9', path: 'progress.md' }] })
     await t.reject(/does not change docs\/spec\.md/, { evidence: [{ ...good.commit, id: 'E9', path: 'docs/spec.md' }] })
     put(t.dir, 'inputs/app.log', 'other\n')
@@ -136,7 +140,9 @@ describe('ledger', { concurrency: 8 }, () => {
     put(root, 'web/b.js', 'FreeLimit\n')
     assert.match(await t.do('recheck'), /^S1 5 -> 6 hit\(s\)\n {2}\+ web\/b\.js:1 FreeLimit$/m)
     assert.match(await t.add({ scans: [{ find: 'FreeLimit', id: 'S1', q: 'Q1' }] }), /^S1 6 hit\(s\) in \d+ file\(s\), 1 new[\s\S]*1 hit\(s\) unsorted/m)
-    await t.reject(/used for a different search/, { scans: [{ id: 'S1', q: 'Q1', find: 'Other' }] })
+    // Leaving out more is the same search. Anything else needs its own name.
+    assert.match(await t.add({ scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit', not: ['tests'] }] }), /^S1 4 hit\(s\)/m)
+    for (const other of [{ find: 'Other', not: ['tests'] }, { find: 'FreeLimit' }, { find: 'FreeLimit', not: ['tests'], in: ['web'] }]) await t.reject(/used for a different search/, { scans: [{ id: 'S1', q: 'Q1', ...other }] })
   })
 
   test('a review counts only for the claim that was asked about', async () => {
@@ -174,7 +180,8 @@ describe('ledger', { concurrency: 8 }, () => {
     assert.match(await t.do('brief', '--for', 'claim-refuter'), /^B2 for claim-refuter: C2$/m)
     assert.match(await t.add({ reviews: [result('B2', 'C2', 'upheld')] }), /answered confirmed/)
     await t.do('report')
-    assert.match(t.read('report.md'), /## 検討して退けた見方\n\n- C1 Members always ship free — 反証 E2 が成り立つ/)
+    assert.match(t.read('report.md'), /書き直した主張（右が今の文）: C1 → C2。/)
+    assert.doesNotMatch(t.read('report.md'), /検討して退けた見方|Members always ship free/)
   })
 
   test('against, depends and lower can be added but not taken back', async () => {
@@ -240,18 +247,18 @@ describe('ledger', { concurrency: 8 }, () => {
 
   test('the report puts the answer first and explains its words', async () => {
     const t = await open(project())
-    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: 'In plain words', checks: [{ id: 'K1', text: 'k', by: ['G1'] }] }, { id: 'Q2', type: 'explain', text: 'Second?', answer: 'C3' }],
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: 'In plain words', assumed: ['Members are signed in'], checks: [{ id: 'K1', text: 'k', by: ['G1'] }, { id: 'K2', text: 'k2', by: ['C1'] }] }, { id: 'Q2', type: 'explain', text: 'Second?', answer: 'C3' }],
       claims: [...base.claims, { id: 'C2', q: 'Q1', text: 'Overnight orders differ', supports: ['E1'], check: 'ask the operator' }, { id: 'C3', q: 'Q2', text: 'Perhaps yes', supports: [], check: 'look at the DB' }],
       gaps: [{ q: 'Q1', text: 'Phone orders?', needs: 'other repository' }], next: [{ text: 'Decide', to: 'owner' }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] })
     await t.do('report')
     const text = t.read('report.md')
-    const order = ['## 結論', 'Members always ship free', 'In plain words', '- 確度: **有力**（確認の残りあり）', '- 洗い出し: 未仕分け 2 件', '現時点の推測: Perhaps yes（確かめ方: look at the DB）', '- 確度: なし（未回答）', '確度の読み方', '## 分かっていないこと', '| Phone orders? |', '| まだ有力: Overnight orders differ | ask the operator | Q1 の答えが変わる可能性がある（C2） |', '## 次の作業', '## 洗い出しの結果（Q1）', '## そのほかに分かったこと', '## 主張と確度', '## 根拠', '## 調べた範囲と方法', '独立した AI による反証は行っていない。'].map(part => [part, text.indexOf(part)])
+    const order = ['## 結論', 'In plain words', '条件まで含めた結論: Members always ship free（C1。', '- 確度: **有力**（根拠はあるが、確認が残っている）', '- 確定でない理由:\n  - ', '- 置いた前提:\n  - Members are signed in', '- 洗い出し: 未仕分け 2 ファイル（2 か所）', '現時点の推測: Perhaps yes（確かめ方: look at the DB）', '- 確度: なし（答えが出ていない）', '確度の読み方', '## 調査中に気づいたこと\n\n問いの答えではないが、知っておいてほしいこと。\n\n- Overnight orders differ', '## 分かっていないこと', '| Phone orders? |', '| まだ有力: Overnight orders differ | ask the operator | 答えには影響しない（C2） |', '## 次の作業', '## 洗い出しの結果（Q1）', '## 主張と確度', '## 根拠', '## 調べた範囲と方法', '独立した AI による反証は行っていない。'].map(part => [part, text.indexOf(part)])
     for (const [i, [part, at]] of order.entries()) assert.ok(at >= 0 && (!i || at > order[i - 1][1]), part)
     // A gap that was filled leaves the list, and its claim answers the check.
     await t.add({ gaps: [{ id: 'G1', by: ['C2'] }] })
     await t.do('report')
     assert.doesNotMatch(t.read('report.md'), /Phone orders/)
-    assert.match(t.read('report.md'), /\| k \| Overnight orders differ（C2・有力） \|/)
+    assert.match(t.read('report.md'), /\| k \| Overnight orders differ（C2・有力） \|\n\| k2 \| 結論のとおり（C1・有力） \|/)
   })
 
   test('a reviewer sees no notes of the author, and may point at logs and listed evidence', async () => {
@@ -335,13 +342,72 @@ describe('ledger', { concurrency: 8 }, () => {
     assert.match(await t.add({ scans: [{ id: 'S2', q: 'Q1', find: 'Rank' }] }), /^S2 0 hit\(s\) .* \| unread \d: [^|]*billing\/a\.cs/m)
     await t.add({ claims: [{ id: 'C1', supports: ['E1', 'S2'] }] })
     await t.do('brief', '--for', 'claim-refuter')
-    assert.match(t.read('workspace/brief-B1.md'), /読めなかったもの \d 件: .*vendor\/lib/)
+    assert.match(t.read('workspace/brief-B1.md'), /調べていないもの \d 件: .*vendor\/lib/)
     await t.do('report')
     assert.match(t.read('report.md'), /取り出していないファイル（sparse checkout） \d 件（.*billing\/a\.cs/)
     assert.match(t.read('report.md'), /サブモジュール 1 件（`vendor\/lib`）/)
     const deep = project(), folder = Array(9).fill('abcdefghijklmnopqrstuvwxyz0123').join('/')
     put(deep, folder + '/long.cs', 'OldRank\n')
     assert.match(await (await open(deep)).add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'OldRank' }] }), /^S1 1 hit\(s\)/m)
+  })
+
+  test('the examples work as they are in a repository like the one they describe', async () => {
+    const lines = (count, at) => Array.from({ length: count }, (_, i) => at[i + 1] ?? '// ' + (i + 1)).join('\n') + '\n'
+    const root = project({ 'src/Order/Shipping.cs': lines(12, { 9: 'var limit = config.Get("Shipping.FreeLimit", 5000);', 10: 'if (isMember) return 0;', 11: 'return total >= limit ? 0 : 550;' }), 'web.config': '<a>\n<b>\n<add key="Shipping.FreeLimit" value="8000" />\n',
+      'docs/spec.md': '# 送料\n\n5,000 円以上で無料\n', 'tests/web.config': '<add key="Shipping.FreeLimit" value="1" />\n', 'src/Order/Confirm.cs': lines(30, { 22: 'var rank = member.Rank;' }), 'src/Order/Stock.cs': lines(50, { 42: 'return false;' }),
+      'src/Report/Monthly.cs': 'var x = SearchRank;\n', 'batch/rank.sql': lines(30, { 14: 'update customer_rank' }), 'tests/RankTest.cs': 'customer_rank\n', 'src/Web/Page.cshtml': '<th>会員ランク</th>\n' })
+    const seen = {}
+    for (const name of ['evidence', 'cause', 'impact']) {
+      const t = await open(root), notes = JSON.parse(readFileSync(join(repo, `plugins/investigation/references/templates/${name}.json`), 'utf8'))
+      put(t.dir, 'inputs/app-20261201.log', lines(1210, { 1205: 'NullReferenceException at Confirm:23' }))
+      for (const item of notes.evidence ?? []) if (item.commit) item.commit = 'HEAD'
+      seen[name] = /^Q1 .*?(?= \||$)/m.exec(await t.add(notes))[0]
+    }
+    assert.deepEqual(seen, { evidence: 'Q1 [explain] partial likely', cause: 'Q1 [cause] answered likely', impact: 'Q1 [impact] answered likely' })
+  })
+
+  test('a damaged file is searched and named, and a moved quotation is linked to its new place', async () => {
+    const broken = Buffer.from('// 会員ランクの割引\nLegacy\n'); broken[8] = 0xff
+    const root = project({ 'old.cs': broken }), t = await open(root)
+    assert.match(await t.add({ ...base, questions: [{ ...q, answer: 'C1', assumed: ['the web shop is meant'] }], scans: [{ id: 'S1', q: 'Q1', find: 'Legacy' }] }), /^S1 1 hit\(s\) .*unread 1: old\.cs$/m)
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(t.read('workspace/brief-B1.md'), /置いた前提（問いをこう読んだ）:\n- the web shop is meant/)
+    put(root, 'src/Shipping.cs', '// one more line\n' + source)
+    await t.do('report')
+    assert.match(t.read('report.md'), /### E1\. \[`src\/Shipping\.cs:5-7`\]\(.*src\/Shipping\.cs#L5\)[\s\S]*記録したときは `src\/Shipping\.cs:4-6` にあった。/)
+  })
+
+  test('names what Git ignores, unless it is build output', async () => {
+    const root = project({ '.gitignore': '/.agent/.local/\nconfig/local.json\nbin/\ndata/\n*.log\n' }), t = await open(root)
+    put(root, 'config/local.json', '{ "exporter": "Legacy" }\n'); put(root, 'bin/a.txt', 'Legacy\n'); put(root, 'data/a.txt', 'Legacy\n'); put(root, 'run.log', 'Legacy\n')
+    const claim = { questions: [{ id: 'Q1', type: 'impact', text: 'used?', answer: 'C1' }], claims: [{ id: 'C1', q: 'Q1', role: 'absent', text: 'not used', supports: ['S1', 'S2'] }] }
+    assert.match(await t.add({ ...base, ...claim, scans: [{ id: 'S1', q: 'Q1', find: 'Legacy' }, { id: 'S2', q: 'Q1', find: 'OldName' }] }), /^S1 0 hit\(s\) .*unread 2: config\/local\.json, data$/m)
+    assert.match(await t.do('show'), /S1 did not search 2: config\/local\.json \/ data\. Open them, then search again with them under "not"/)
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(t.read('workspace/brief-B1.md'), /調べていないもの 2 件: config\/local\.json, data/)
+    // Naming them under "not" says that somebody looked. The report keeps showing it.
+    const not = ['config/local.json', 'data/**']
+    assert.doesNotMatch(await t.add({ scans: [{ id: 'S1', q: 'Q1', find: 'Legacy', not }, { id: 'S2', q: 'Q1', find: 'OldName', not }] }), /did not search/)
+    await t.do('report')
+    assert.match(t.read('report.md'), /\| S1 \| `Legacy` \| 全体 除外 `config\/local\.json` 除外 `data\/\*\*` \| \d+ \| 0 \| 生成物や道具のフォルダ 2 件（`bin`, `run\.log`） \|/)
+  })
+
+  test('a rewritten part asks for a new combined claim, and the draft for outsiders searches again', async () => {
+    const root = project(), t = await open(root)
+    await t.add({ ...base, questions: [{ ...q, answer: 'C3', plain: 'Members ship free.' }], claims: [{ id: 'C1', q: 'Q1', text: 'free from 5000', supports: ['E1'] }, { id: 'C3', q: 'Q1', text: 'all in all', supports: ['C1'] }, { id: 'C6', q: 'Q1', text: 'something else on top', supports: ['C1', 'E1'] }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'l' }] })
+    await t.do('brief', '--for', 'claim-refuter')
+    await t.add({ reviews: [result('B1', 'C1', 'weakened'), result('B1', 'C3', 'upheld')] })
+    assert.match(await t.add({ claims: [{ id: 'C2', q: 'Q1', text: 'free from 8000 in app.config', supports: ['E1'], replaces: 'C1' }] }), /C3 guess \| C1 was rewritten as C2\. Write a new claim on C2 with "replaces"/)
+    // The new part itself still waits for a review. After that only the combined claim is left, and it cannot be reviewed as it is.
+    await t.add({ questions: [{ id: 'Q1', checks: [{ id: 'K1', text: 'k', by: ['C2', 'C6'] }] }] })
+    assert.match(await t.do('brief', '--for', 'claim-refuter'), /^B2 for claim-refuter: C2$/m)
+    await t.add({ reviews: [result('B2', 'C2', 'upheld')] })
+    assert.doesNotMatch(await t.do('show'), /C3 .*needs review/)
+    await t.refuse(/nothing to review for claim-refuter\. C3, C6 still rest on a claim that was rewritten/, 'brief', '--for', 'claim-refuter')
+    await t.add({ questions: [{ id: 'Q1', answer: 'C4' }], claims: [{ id: 'C4', q: 'Q1', text: 'all in all, again', supports: ['C2'], replaces: 'C3' }], gaps: [{ q: 'Q1', text: 'g', needs: 'n', effect: 'e' }] })
+    await t.do('report', '--for', 'external')
+    put(root, 'src/New.cs', 'FreeLimit\n')
+    await t.refuse(/the files changed after the searches S1\. Add the same searches again[\s\S]*\+ src\/New\.cs:1/, 'report', '--for', 'external')
   })
 
   test('explains input that it cannot use', async () => {
@@ -354,6 +420,8 @@ describe('ledger', { concurrency: 8 }, () => {
     const cut = t.ledger().evidence[1]
     assert.ok(cut.cut && cut.excerpt.includes('FreeLimit') && cut.excerpt.length < 2100)
     assert.match(await t.do('recheck'), /nothing changed/)
+    await t.reject(/evidence\[1\]\.id: E8 appears twice in these notes/, { evidence: [{ ...fee, id: 'E8' }, { ...fee, id: 'E8', lines: 4 }] })
+    await t.reject(/expect must be at least 3 characters \(2 in Japanese\), or the whole line/, { evidence: [{ ...fee, id: 'E8', lines: 5, expect: '0' }] })
     // Sending the same search again without its question is the same search.
     await t.add({ questions: [{ id: 'Q2', type: 'explain', text: 'other' }] })
     assert.match(await t.add({ scans: [{ id: 'S1', find: 'FreeLimit' }] }), /^S1 \d+ hit\(s\) in \d+ file\(s\), 0 new/m)

@@ -34,9 +34,11 @@ export function pinOf(claim, ledger, hits) {
   // Counterexamples of a colleague do not end an approval by themselves. The claim is refuted until they are answered.
   const keys = basisOf(claim, { ...ledger, reviews: [] }).sort()
   const { criteria, options, cells, pick } = matrixOf(claim, ledger) ?? {}
+  // How the question was read matters for its answer, not for the facts below it.
+  const question = find('questions', claim.q), assumed = question?.answer === claim.id ? question.assumed : undefined
   return digest(JSON.stringify([claim.q, claim.role ?? 'fact', claim.text, [...(claim.depends ?? [])].sort(), claim.settled ?? [],
     keys.map(key => [key, content(key)]),
-    hitsOf(claim, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as])).sort(), criteria, options, cells, pick]))
+    hitsOf(claim, hits).map(h => JSON.stringify([h.repo ?? '', h.path, h.nth, h.text, h.as])).sort(), criteria, options, cells, pick, ...(assumed?.length ? [assumed] : [])]))
 }
 
 // `states` tells whether each piece of evidence and each search still matches its source.
@@ -54,7 +56,8 @@ export function evaluate(ledger, hits, states = new Map()) {
     const settled = new Set((c.settled ?? []).filter(s => s.by.some(id => holds(id, c))).map(s => s.against))
     return [...new Set([...(c.against ?? []), ...countersOf(c, ledger)])].filter(id => !settled.has(id))
   }
-  const fatalOf = c => openAgainst(c).filter(id => holds(id, c))
+  // Editing the line of a counterexample does not answer it.
+  const fatalOf = c => openAgainst(c).filter(id => isDirect(id, c))
 
   // Evidence below a claim, including what its parts rest on.
   const foundation = (id, seen = new Set()) => {
@@ -80,7 +83,12 @@ export function evaluate(ledger, hits, states = new Map()) {
       return result
     }
     const fatal = fatalOf(c)
-    if (fatal.length) { cap('counter', { ids: fatal }); return finish('refuted') }
+    if (fatal.length) {
+      const current = fatal.filter(isFresh), old = fatal.filter(key => !isFresh(key))
+      if (current.length) cap('counter', { ids: current })
+      if (old.length) cap('counter-stale', { ids: old })
+      return finish('refuted')
+    }
 
     const supports = c.supports ?? []
     const parts = supports.filter(s => s.startsWith('C')).map(s => claim(s, deeper))
@@ -88,19 +96,20 @@ export function evaluate(ledger, hits, states = new Map()) {
     const searches = supports.filter(s => s.startsWith('S')).map(s => scans.get(s))
     const usable = searches.filter(s => s.files > 0 && s.total <= s.limit)
     const searching = c.role === 'absent' || c.role === 'complete'
-    // A part that only says what a document says shows no more than the document would.
-    const carries = p => rank(p.level) >= 2 && (claims.get(p.id).role !== 'documented' || c.role === 'documented')
-    if (!pieces.some(e => holds(e.id, c)) && !(searching && usable.length) && !parts.some(carries)) {
+    // A part that was rewritten said something wrong or too much. Whatever was built on it must be rewritten as well.
+    const rewritten = parts.filter(p => p.replacedBy)
+    for (const p of rewritten) cap('part-replaced', { ids: [p.id, p.replacedBy] })
+    if (!pieces.some(e => holds(e.id, c)) && !(searching && usable.length) && !parts.some(p => carries(p, c))) {
       const old = pieces.filter(e => isDirect(e.id, c))
       for (const e of old) cap('stale', { ids: [e.id], state: states.get(e.id) })
-      if (!old.length) cap(pieces.length || parts.length || searches.length ? 'indirect' : 'unsupported')
+      if (!old.length && !rewritten.length) cap(pieces.length || parts.length || searches.length ? 'indirect' : 'unsupported')
       return finish('guess')
     }
 
     for (const e of pieces) if (!isFresh(e.id)) cap('stale', { ids: [e.id], state: states.get(e.id) })
     for (const s of searches) if (!isFresh(s.id)) cap('scan-changed', { ids: [s.id] })
     for (const e of openAgainst(c)) cap(isFresh(e) ? 'doubt' : 'counter-stale', { ids: [e] })
-    for (const p of parts) if (p.level !== 'confirmed') cap('part', { ids: [p.id], level: p.level })
+    for (const p of parts) if (!p.replacedBy && p.level !== 'confirmed') cap('part', { ids: [p.id], level: p.level })
     if (c.depends?.length) cap('depends', { text: c.depends })
     if (c.lower) cap('lowered', { text: c.lower.why })
     if (c.role === 'cause') causeReasons(c, cap)
@@ -113,6 +122,9 @@ export function evaluate(ledger, hits, states = new Map()) {
     if (c.lower) level = lower(level, c.lower.to)
     return finish(level)
   }
+
+  // A part that only says what a document says shows no more than the document would.
+  const carries = (p, c) => rank(p.level) >= 2 && !p.replacedBy && (claims.get(p.id).role !== 'documented' || c.role === 'documented')
 
   function causeReasons(c, cap) {
     const base = allEvidence(c.id)
@@ -127,7 +139,8 @@ export function evaluate(ledger, hits, states = new Map()) {
       if (successor.has(id)) queue.push(successor.get(id))
     }
     if (!rivals.size) cap('no-rival')
-    for (const id of rivals) if (!fatalOf(claims.get(id)).length) cap('rival', { ids: [id] })
+    // What ruled a rival out must still be there.
+    for (const id of rivals) if (!fatalOf(claims.get(id)).some(isFresh)) cap('rival', { ids: [id] })
   }
 
   function searchReasons(c, usable, searches, cap) {
@@ -136,7 +149,7 @@ export function evaluate(ledger, hits, states = new Map()) {
     for (const s of searches) {
       if (!usable.includes(s)) cap('scan-unusable', { ids: [s.id] })
       const missed = unread(s)
-      if (missed.length) cap('unread', { ids: [s.id], count: missed.length })
+      if (missed.length) cap('unread', { ids: [s.id], count: missed.length, text: missed.slice(0, 3) })
     }
     const mine = hitsOf(c, hits)
     const count = as => mine.filter(h => (h.as ?? null) === as).length
@@ -151,14 +164,18 @@ export function evaluate(ledger, hits, states = new Map()) {
     if (missing.length) cap('empty-cells', { text: missing })
     if (must.length) cap('unknown-must', { text: must })
     if (matrix && !matrix.pick) cap('no-pick')
-    const weak = (matrix?.cells ?? []).filter(cell => cell.by?.length && !cell.by.some(key => key.startsWith('C') ? rank(claim(key, trail).level) >= 2 : holds(key, c)))
+    const sound = key => key.startsWith('C') ? carries(claim(key, trail), c) : holds(key, c)
+    const current = key => key.startsWith('C') ? rank(claim(key, trail).level) >= 2 && !claim(key, trail).replacedBy : isFresh(key)
+    const weak = (matrix?.cells ?? []).filter(cell => cell.by?.length && !(cell.by.some(sound) && cell.by.every(current)))
     if (weak.length) cap('weak-cells', { text: weak.map(cell => `${cell.c}/${cell.o}`) })
   }
 
   function reviewReasons(c, pieces, parts, searches, reviews, cap) {
     const needed = new Map()
     if (pieces.some(e => e.kind === 'web')) needed.set('source-researcher', 1)
-    if (pieces.some(e => e.kind !== 'web') || parts.length || searches.length) needed.set('claim-refuter', ledger.depth === 'deep' ? 2 : 1)
+    // A page can be checked by opening it again. Objections, rivals and a comparison need someone who sees them.
+    const more = c.role === 'choice' || c.rivals?.length || c.against?.length || countersOf(c, ledger).length
+    if (pieces.some(e => e.kind !== 'web') || parts.length || searches.length || more) needed.set('claim-refuter', ledger.depth === 'deep' ? 2 : 1)
     const pin = pinOf(c, ledger, hits)
     for (const [role, count] of needed) {
       const upheld = reviews.map(r => ({ ...r, by: briefs.get(r.brief) })).filter(r => r.verdict === 'upheld' && r.by?.for === role)
@@ -174,6 +191,9 @@ export function evaluate(ledger, hits, states = new Map()) {
   }
 
   const levels = new Map(ledger.claims.map(c => [c.id, claim(c.id)]))
+  // A guess closes nothing. What was unknown stays on the list until a claim with support answers it.
+  const answers = id => rank(levels.get(id).level) >= 2 && !levels.get(id).replacedBy
+  const isClosed = gap => Boolean(gap.by?.length) && gap.by.every(answers)
   const results = ledger.questions.map(q => {
     const todo = []
     const answer = q.answer ? levels.get(q.answer) : null
@@ -186,12 +206,12 @@ export function evaluate(ledger, hits, states = new Map()) {
     let gap = false
     for (const check of q.checks ?? []) {
       // A gap that was filled later passes its claims on to the check.
-      const closers = (check.by ?? []).flatMap(id => gaps.get(id)?.by?.length ? gaps.get(id).by : [id])
-      const known = closers.filter(id => id.startsWith('C')).map(id => levels.get(id)).filter(r => !r.replacedBy && rank(r.level) >= 2)
+      const closers = (check.by ?? []).flatMap(id => gaps.has(id) && isClosed(gaps.get(id)) ? gaps.get(id).by : [id])
+      const stated = closers.filter(id => id.startsWith('C') && !levels.get(id).replacedBy), known = stated.filter(answers).map(id => levels.get(id))
       const open = closers.some(id => gaps.has(id))
       if (known.length) level = level && known.reduce((worst, r) => lower(worst, r.level), level)
       if (open) gap = true
-      if (!known.length && !open) todo.push({ code: 'open-check', ids: [check.id], text: check.text })
+      if ((!known.length && !open) || known.length < stated.length) todo.push({ code: 'open-check', ids: [check.id], text: check.text })
     }
     const unsorted = hits.filter(h => h.q === q.id && !h.as).length
     if (unsorted) todo.push({ code: 'unsorted', count: unsorted })
@@ -205,7 +225,7 @@ export function evaluate(ledger, hits, states = new Map()) {
     const usable = answer && !answer.replacedBy && rank(answer.level) >= 2
     return { id: q.id, level, status: !usable ? 'open' : todo.length || gap ? 'partial' : 'answered', gap, todo }
   })
-  return { claims: levels, questions: results }
+  return { claims: levels, questions: results, gaps: ledger.gaps.filter(gap => !isClosed(gap)) }
 }
 
 function openCells(matrix) {

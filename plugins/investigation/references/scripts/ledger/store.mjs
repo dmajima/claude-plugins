@@ -6,7 +6,7 @@ import { digest, InputError, need } from './files.mjs'
 
 // FORMAT is the shape of the file, RULES the way levels are worked out from it.
 const FORMAT = 1
-export const RULES = 1
+export const RULES = 2
 // When FORMAT grows, add a function that turns the old shape into the next one. Old investigations must stay readable.
 const upgrades = {}
 const WORK = ['.agent', '.local', 'work']
@@ -107,11 +107,11 @@ function replace(path, text) {
 const seal = ledger => digest(JSON.stringify({ ...ledger, seal: undefined }))
 const FILE = 'investigation.json'
 
-export function createLedger(repo, id, { depth, previous = null, joined = false }, now = new Date()) {
+export function createLedger(repo, id, { depth, previous = null, joined = false, title = '' }, now = new Date()) {
   const dir = taskFolder(repo.root, id)
   need(!lstatSync(join(dir, FILE), { throwIfNoEntry: false }), 'this task already has a ledger')
   for (const name of ['workspace', 'inputs', 'evidence']) enter(dir, [name], true)
-  const ledger = { format: FORMAT, rules: RULES, id, title: '', request: '', origin: '', depth, previous, joined,
+  const ledger = { format: FORMAT, rules: RULES, id, title: title || '', request: '', origin: '', depth, previous, joined,
     created: now.toISOString(), updated: now.toISOString(), base: repo.git ? { branch: repo.branch, commit: repo.head } : null,
     repos: {}, questions: [], claims: [], evidence: [], scans: [], briefs: [], reviews: [], gaps: [], next: [], hits: null }
   ledger.seal = seal(ledger)
@@ -122,6 +122,17 @@ export function createLedger(repo, id, { depth, previous = null, joined = false 
 export function load(root, id) {
   const dir = taskFolder(root, id)
   const file = join(dir, FILE)
+  // Another command may replace the ledger and its hits between the two reads. Then the file has changed, and the next look finds both.
+  for (let attempt = 0; ; attempt++) {
+    try { return read(dir, file, id) } catch (error) {
+      if (!(error instanceof MissingError) || attempt >= 10 || digest(readFileSync(file, 'utf8')) === error.seen) throw error
+      pause(20)
+    }
+  }
+}
+
+class MissingError extends InputError {}
+function read(dir, file, id) {
   const info = lstatSync(file, { throwIfNoEntry: false })
   need(info, 'this task has no ledger. Run start --task ' + id)
   need(info.isFile() && info.nlink === 1, 'unexpected link: ' + FILE)
@@ -136,7 +147,9 @@ export function load(root, id) {
   if (ledger.hits) {
     need(/^hits-[0-9a-f]{12}\.jsonl$/.test(ledger.hits), 'invalid hits file name')
     let rows
-    try { rows = readFileSync(join(dir, ledger.hits), 'utf8') } catch { need(false, ledger.hits + ' is missing or cannot be read. Restore it, or start a new task') }
+    try { rows = readFileSync(join(dir, ledger.hits), 'utf8') } catch {
+      throw Object.assign(new MissingError(ledger.hits + ' is missing or cannot be read. Restore it, or start a new task'), { seen: digest(text) })
+    }
     need(ledger.hits === `hits-${digest(rows).slice(0, 12)}.jsonl`, ledger.hits + ' was edited by hand')
     hits = rows.split('\n').filter(Boolean).map(row => JSON.parse(row))
   }
