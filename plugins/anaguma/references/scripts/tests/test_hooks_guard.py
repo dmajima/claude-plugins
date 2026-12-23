@@ -942,6 +942,13 @@ class Main(GuardBase):
                 self.assertEqual(code, 2)
                 self.assertIn("引数の形", err)
         self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", "zz"]), ("canary", SID, "X", None))
+        # canary の段で guard.sh が足す PATH の印 R（入口の印の後ろ）は、そのまま受け取る。並びの違う形は X
+        for flags in ("R", "BR", "ER", "BER"):
+            with self.subTest(flags=flags):
+                self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", flags]), ("canary", SID, flags, None))
+        for flags in ("RB", "RR", "XR", "BEER"):
+            with self.subTest(flags=flags):
+                self.assertEqual(guard.parse_args(["--phase", "canary", "--sid", SID, "--env-flags", flags]), ("canary", SID, "X", None))
         self.assertEqual(guard.parse_args(good + ["--remain", "19"]), ("window", SID, "", 19))
         self.assertEqual(guard.parse_args(good + ["--remain", "0"]), ("window", SID, "", 0))
         # LD-133: 分かれた形の canary の段（split）と、その段だけの引数（--base・--client・--project・--cwd・--skip）は受け付けない
@@ -988,6 +995,11 @@ class Main(GuardBase):
             ("", {"PS4": "+ "}, "P"),
             ("BE", {"BASH_FUNC_a%%": "x", "SHELLOPTS": "x", "BASHOPTS": "x", "PS4": "x"}, "BEFSOP"),
             ("zz", {}, "X"),
+            # guard.sh の PATH の印 R も canary の記録に残る（B03 は空のときだけ合格）
+            ("R", {}, "R"),
+            ("BR", {"PS4": "+ "}, "BRP"),
+            ("BER", {"BASH_FUNC_a%%": "x", "SHELLOPTS": "x", "BASHOPTS": "x", "PS4": "x"}, "BERFSOP"),
+            ("RB", {}, "X"),
         )
         for flags, extra, want in cases:
             with self.subTest(flags=flags, extra=sorted(extra)):

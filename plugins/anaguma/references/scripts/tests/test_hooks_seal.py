@@ -23,7 +23,10 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
+if _TESTS not in sys.path:
+    sys.path[:0] = [_TESTS]
 
+import hook_testlib  # noqa: E402
 from core import envpolicy, jsonio, names, paths, safe_io, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from hooks import guard  # noqa: E402
@@ -33,7 +36,6 @@ RUN2 = "r20261123T010204Z-5e6f7a8b"
 SID = "5b82308b-4773-4dea-9424-e47e5e450d22"
 SID_OTHER = "9c2a1f00-0000-4000-8000-000000000001"
 PLUGIN = paths.plugin_root()
-HOOKS_JSON = os.path.join(PLUGIN, "hooks", "hooks.json")
 
 
 def find_bash():
@@ -378,7 +380,7 @@ class SealedParity(SealBase):
         self.assertEqual(guard.decide_sealed(json.loads(mention.decode("utf-8")), SID, self.deps, ROOT, allow)[0].exit_code, 0)
 
 
-# ---- seal.sh（hooks.json の command を bash -c で起こす）----
+# ---- seal.sh（フックの設定の command が起こす入口のスクリプトを bash で起こす）----
 
 
 def session_input(sid, event, extra=None, first=True):
@@ -389,9 +391,15 @@ def session_input(sid, event, extra=None, first=True):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
-def hooks_command(event):
-    with open(HOOKS_JSON, encoding="utf-8") as handle:
-        return json.load(handle)["hooks"][event][0]["hooks"][0]["command"]
+def hook_entry(event):
+    """event の入口のスクリプトの綴り（区切りは /。command の形は hook_testlib が確かめる）"""
+    return safe_io.to_slash(hook_testlib.entry_script(event, plugin_root=PLUGIN))
+
+
+# 入口のスクリプトを起こす bash の文（Claude Code の一段目が PATH で探す bash の代わりに、試験の bash を絶対パスで起こす。PATH を空にする
+# 行や作業ディレクトリに偽の命令を置く行でも、入口から先の振る舞いを同じに確かめる。command を bash -c で起こす通しは
+# test_hooks_allowlist の AdapterCommand が確かめる）
+RUN_ENTRY = 'exec "$BASH" "$HOOK_ENTRY"\n'
 
 
 # 一時のホームで bash を起こすときの一時フォルダ（試験の一時のホームの外の、消えないフォルダ）。Git Bash の /tmp（fstab の usertemp）は、
@@ -402,7 +410,7 @@ STABLE_TEMP = tempfile.gettempdir()
 
 
 def hook_env(home_dir):
-    """一時のホームで hooks.json の command と seal.sh を起こす環境（最小の環境に、ホームと、消えない一時フォルダの TMP・TEMP を足す）"""
+    """一時のホームで入口のスクリプトと seal.sh を起こす環境（最小の環境に、ホームと、消えない一時フォルダの TMP・TEMP を足す）"""
     env = envpolicy.child_env()
     env["HOME"] = safe_io.to_slash(home_dir)
     env["USERPROFILE"] = home_dir
@@ -413,16 +421,17 @@ def hook_env(home_dir):
 @unittest.skipIf(BASH is None, "bash が見つからない")
 class SealHook(SealBase):
     def run_hook(self, event, text, path=None):
-        """hooks.json の command を bash -c で起こす（入力は LF の一時ファイルから標準入力に渡す）。(終了コード, 標準出力, 標準エラー)"""
+        """event の入口のスクリプトを bash で起こす（入力は LF の一時ファイルから標準入力に渡す）。(終了コード, 標準出力, 標準エラー)"""
         lines_file = os.path.join(self.tmp, "input.json")
         with open(lines_file, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)
         env = hook_env(self.home_dir)
         env["CLAUDE_PLUGIN_ROOT"] = safe_io.to_slash(PLUGIN)
         env["INPUT_FILE"] = safe_io.to_slash(lines_file)
+        env["HOOK_ENTRY"] = hook_entry(event)
         if path is not None:
             env["PATH"] = path
-        script = 'exec <"$INPUT_FILE" || exit 99\n' + hooks_command(event)
+        script = 'exec <"$INPUT_FILE" || exit 99\n' + RUN_ENTRY
         done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120)
         return done.returncode, done.stdout, done.stderr
 
@@ -504,7 +513,7 @@ class SealHook(SealBase):
         self.assertFalse(window.is_sealed(self.deps, SID))
 
     def test_no_record_is_builtins_only(self):
-        # 記録が無ければ hooks.json の段は bash の組み込みだけで終わる（PATH が空でも 0・出力なし・状態のフォルダを作らない）
+        # 記録が無ければ入口のスクリプトは bash の組み込みだけで終わる（PATH が空でも 0・出力なし・状態のフォルダを作らない）
         shutil.rmtree(self.home, ignore_errors=True)
         for event, extra in (("SessionEnd", {"reason": "other"}), ("SessionStart", {"source": "resume"})):
             with self.subTest(event=event):
@@ -702,7 +711,7 @@ def clear_input(sid, event, cwd, extra=None, project=None):
 
 @unittest.skipIf(BASH is None, "bash が見つからない")
 class ClearBase(SealBase):
-    """持ち越しの試験の共通の部品（一時のホーム・2 つの作業フォルダ・hooks.json の command の起動・記録の場所・PreToolUse の入力）"""
+    """持ち越しの試験の共通の部品（一時のホーム・2 つの作業フォルダ・入口のスクリプトの起動・記録の場所・PreToolUse の入力）"""
 
     def setUp(self):
         SealBase.setUp(self)
@@ -723,8 +732,8 @@ class ClearBase(SealBase):
                 pass
         SealBase.tearDown(self)
 
-    def run_hook(self, event, text, index=0, workdir=None, prefix="", env_extra=None):
-        """hooks.json の command を bash -c で起こす（workdir はフックの作業ディレクトリ。prefix は command の前に置く bash の文〔PATH に空の
+    def run_hook(self, event, text, workdir=None, prefix="", env_extra=None):
+        """event の入口のスクリプトを bash で起こす（workdir はフックの作業ディレクトリ。prefix は入口を起こす前に置く bash の文〔PATH に空の
         項目を足すなど〕。env_extra はフックの環境に足す値〔PATH・CLAUDE_PROJECT_DIR など〕）。(終了コード, 標準出力, 標準エラー)"""
         lines_file = os.path.join(self.tmp, "input.json")
         with open(lines_file, "w", encoding="utf-8", newline="\n") as handle:
@@ -732,10 +741,9 @@ class ClearBase(SealBase):
         env = hook_env(self.home_dir)
         env["CLAUDE_PLUGIN_ROOT"] = safe_io.to_slash(PLUGIN)
         env["INPUT_FILE"] = safe_io.to_slash(lines_file)
+        env["HOOK_ENTRY"] = hook_entry(event)
         env.update(env_extra or {})
-        with open(HOOKS_JSON, encoding="utf-8") as handle:
-            command = json.load(handle)["hooks"][event][index]["hooks"][0]["command"]
-        script = 'exec <"$INPUT_FILE" || exit 99\n' + prefix + command
+        script = 'exec <"$INPUT_FILE" || exit 99\n' + prefix + RUN_ENTRY
         done = subprocess.run([BASH, "-c", script], env=env, stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace", timeout=120,
                               cwd=workdir)
         return done.returncode, done.stdout, done.stderr
@@ -806,7 +814,7 @@ class ClearBase(SealBase):
         self.links.append(link)
 
     def pre(self, sid, cwd, tool="Read", tool_input=None, agent=True, project=None, subagent=False, transcript_path=DERIVED, **options):
-        """PreToolUse の hooks.json の command を起こす（agent が真なら、最上位に agent_id・agent_type のあるサブエージェントの呼び出し）。
+        """PreToolUse の入口のスクリプトを起こす（agent が真なら、最上位に agent_id・agent_type のあるサブエージェントの呼び出し）。
         transcript_path は既定で project（省略は cwd から作った名前）の下の会話の記録（subagent が真なら、サブエージェントの記録の形）。値を
         渡せばその値で、None なら鍵を入れない"""
         if transcript_path is DERIVED:
@@ -1005,7 +1013,7 @@ class ClearCarry(ClearBase):
 
     def test_carried_seal_works_like_a_seal(self):
         # LD-132 の (1)・(4): 持ち越した封印は今の封印のモードと同じ（サブエージェントの呼び出しは道具によらず止め〔L-1〕、メインのモデルの
-        # Bash は止め、読み取りの道具は通す）。bash の段（hooks.json の PreToolUse の command）と python の段の両方で確かめる
+        # Bash は止め、読み取りの道具は通す）。bash の段（PreToolUse の入口のスクリプトから）と python の段の両方で確かめる
         window.create_seal(self.deps, SID, RUN)
         self.end()
         self.start()
@@ -1482,7 +1490,7 @@ class ClearHandoffGuard(ClearBase):
         self.assert_seal_denied(self.pre(NEW_SID, self.work_a))
 
     def test_record_alone_starts_the_guard(self):
-        # 制御面に ended の記録だけがあるときも、hooks.json の一段目が guard.sh を起動する
+        # 制御面に ended の記録だけがあるときも、入口のスクリプト（一段目）が guard.sh を起動する
         window.create_seal(self.deps, SID, RUN)
         self.end()
         safe_io.remove_file(paths.seal_path(self.deps, SID), self.roots)
@@ -2395,7 +2403,8 @@ class ClearSafePath(ClearBase):
         # guard.sh は、python の段の子に渡す PATH を python を起こす直前（guard_run_python の最初）にだけ整える（そのセッション自身の場所への
         # cd はそこだけ）。guard_main は整えない（封印のモードの判定・片づけ・/clear の持ち越しの段・高速経路は cd を待たない）。渡す場所は入り口の
         # 作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd（対象の場所は渡さない）。cd にかかった時間も締め切りの経過に数える
-        # （guard_remaining の前）。python を起こすのは guard_run_python の中だけ
+        # （guard_remaining の前）。canary の段だけ、その間に PATH の印（guard_path_flag。guard_safe_path が決めた除く場所を使うので後ろに
+        # 置き、かかった時間も締め切りの経過に数える）を挟む。python を起こすのは guard_run_python の中だけ
         with open(os.path.join(_SCRIPTS, "hooks", "guard.sh"), encoding="utf-8", newline="") as handle:
             text = handle.read()
 
@@ -2411,7 +2420,11 @@ class ClearSafePath(ClearBase):
         self.assertEqual([line for line in run if "guard_safe_path" in line], [call])
         at = run.index(call)
         self.assertEqual(run[at - 1], "guard_cwd_value")
-        self.assertTrue(run[at + 1].startswith("guard_remaining "))
+        self.assertEqual(run[at + 1:at + 4], ['if [ "$2" = canary ]; then', "guard_path_flag", "fi"])
+        self.assertTrue(run[at + 4].startswith("guard_remaining "))
+        # PATH の印を足すのは、この canary の段の 1 か所だけ
+        flags = [line.strip() for _number, line in self.code_lines("guard.sh") if re.search(r"(?:^|[\s;&|(])guard_path_flag(?:\s|$)", line)]
+        self.assertEqual(flags, ["guard_path_flag"])
         launches = [index for index, line in enumerate(run) if "hooks/guard.py" in line]
         self.assertTrue(launches)
         self.assertLess(at, min(launches))

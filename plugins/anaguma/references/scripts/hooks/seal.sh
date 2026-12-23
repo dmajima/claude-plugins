@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # 本プラグインの封印のフック（SessionEnd・SessionStart）と、残った封印を外す利用者の命令（release）
-#   hooks.json の文字列が、記録があるときだけ特権モード（-p）の bash で起動する:
+#   入口のスクリプト（一段目。SessionEnd は claude-end.sh、SessionStart は claude-start.sh）が、記録があるときだけ特権モード（-p）の bash で
+#   起動する:
 #     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/seal.sh" <end|start>
 #   end（SessionEnd）: そのセッションの封印 control/{sid}/seal.json を sealed-ended/{sid}.json へ移す（/clear で持ち越す end を除く。下）。
-#     SessionEnd のフックは Claude Code が全体に短い時間の予算（既定 1.5 秒。hooks.json の timeout では上がらない）を当てて取り消すので、
+#     SessionEnd のフックは Claude Code が全体に短い時間の予算（既定 1.5 秒。フックの設定の timeout では上がらない）を当てて取り消すので、
 #     要の動き（自分の封印を 1 回の名前の変えで移す・/clear なら持ち越しの記録を書く）を最初に行う（seal_end）
 #   start（SessionStart）: 要の動きを最初に行う。source が startup でも clear でもない（resume・compact・未知の値・欠落・空・鍵が 2 回）なら、
 #     再開した印を置いてから、sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す（戻す側に倒す。再開した診断のセッションは
@@ -111,7 +112,7 @@ SEAL_CLEAR_RUN_UNKNOWN='r00000000T000000Z-00000000'
 # session_id を決められない end の「分からない」の ended の記録の名前の頭（session_id の形に無い + で始め、ended/*.json の
 # 走査に掛かり、session_id の名前の記録とぶつからない）
 SEAL_CLEAR_UNKNOWN_HEAD='+unknown'
-# 再開した印の名前（control/{sid}/ の下。在るだけで印。種類・中身によらない。hooks.json の一段目の走査には掛からない）
+# 再開した印の名前（control/{sid}/ の下。在るだけで印。種類・中身によらない。入口のスクリプト〔一段目〕の走査には掛からない）
 SEAL_RESUMED_NAME=resumed
 # 持ち越した封印のセッションの SessionStart の出力（systemMessage）の 1 行の本文（接頭辞は seal_message が付ける。
 # 封印を外す方法は書かない。JSON の文字列にそのまま入れるので、" と \ と制御文字を含めない。試験で確かめる）
@@ -219,7 +220,7 @@ seal_message() {
 }
 
 seal_home() {
-  # ホームの決め方（guard.sh の guard_home・bb.sh の bb_init_paths・hooks.json の一段目・guard.py の bash_home と
+  # ホームの決め方（guard.sh の guard_home・bb.sh の bb_init_paths・入口のスクリプト・guard.py の bash_home と
   # 同じ規則。試験で一致を確かめる）: MSYS・Cygwin のホームは USERPROFILE だけ（HOME の値は使わない。python の Path.home() と同じ場所）。
   # Git Bash は Windows の親から渡された空の HOME を <作業ディレクトリ>/= の綴りに変え、そのフォルダが在れば HOME の値は作業ディレクトリの
   # 下を指すので使わない。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられない（1。フックは何もせずに通す）。POSIX は今の

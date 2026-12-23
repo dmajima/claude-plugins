@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 本プラグインの診断区間のフックの bash の段
-#   hooks.json の文字列が、制御面に診断区間の印・封印・pending があるときだけ、特権モード（-p）の bash で起動する:
+#   入口のスクリプト（一段目。PreToolUse は claude-pre.sh、PostToolUse は claude-post.sh）が、制御面に記録があるときだけ、特権モード（-p）の
+#   bash で起動する:
 #     BASH_ENV= ENV= exec "$BASH" -p "<プラグイン>/references/scripts/hooks/guard.sh" "<B・E・BE・空>"
 #   -p の bash は、環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（この段を乗っ取らせない）
 #   第 1 引数は、フックの環境に BASH_ENV・ENV があったか（値は受け取らない）。PostToolUse（AskUserQuestion）の段は
@@ -8,6 +9,11 @@
 # - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
 # - 診断区間の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して診断区間を始める）
+# - canary の段の PATH の印（guard_path_flag）: フックの設定の command の bash は、Claude Code が起こす bash が PATH で探す（作業ディレクトリに
+#   置かれた bash が入口のスクリプトより先に動き得る。それ自体はこの段より前なので止められない）。起動した時の PATH（GUARD_PATH0）に、空・
+#   相対の項目か、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下の項目か、仮想環境の中の項目（親のフォルダに pyvenv.cfg が
+#   ある項目）があれば、guard.py に渡す環境の印に R を足す（canary の記録に残り、B03 が診断区間を始めない。bb.sh の B01 の PATH の確かめ
+#   〔bb_python_env_ok〕と同じ規則に、作業ディレクトリの下を足したもの）
 # - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める
 #   （この段が起動されるのは、診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ）
 # - /clear の持ち越し（guard_clear_handoff）: 自分の診断区間の印も封印も無いセッションで、制御面の
@@ -47,7 +53,7 @@
 #   入力の全体（読んだ先頭と残り）を渡す
 # - 止めたときの理由文に許可形の命令を書かない。この段が止めるのは判定の失敗だけで、停止ファイルの行を出すので、1 行目の末尾は
 #   「対象の文言による誤動作の可能性があります」（guard.py の DENY_TAIL_STOP と同じ）
-# - ホーム（bb.sh・hooks.json の一段目・seal.sh と同じ規則。guard_home）: OSTYPE が msys か cygwin の
+# - ホーム（bb.sh・入口のスクリプト・seal.sh と同じ規則。guard_home）: OSTYPE が msys か cygwin の
 #   とき、ホームは USERPROFILE だけ（HOME の値は使わない）。USERPROFILE が空かフォルダとして無ければ、ホームを確かめられないとして
 #   印を探さずに 0 で通す。ほかの OSTYPE は HOME のまま（空なら同じく 0）
 # - ホームの露出（guard_launch_ok）: ホームそのものが、フックの作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の
@@ -70,6 +76,8 @@ LC_ALL=C
 IFS=$' \t\n'
 # 締め切りの経過は guard.sh の起動から測る（環境から受け継いだ値を使わない）
 SECONDS=0
+# 起動した時の PATH（PATH の整えの前の値。canary の段の PATH の印〔guard_path_flag〕が読むだけで、命令の探索には使わない）
+GUARD_PATH0=${PATH-}
 
 # 本プラグインの名前（このファイルではここだけに書く。理由文の接頭辞と基点の綴りに使う。core/names.py の PLUGIN_NAME と同じ値で、
 # checks/naming.py が確かめる）
@@ -251,7 +259,7 @@ guard_deny() {
 }
 
 guard_home() {
-  # ホームの決め方（bb.sh の bb_init_paths・hooks.json の一段目・seal.sh の seal_home・guard.py の bash_home と
+  # ホームの決め方（bb.sh の bb_init_paths・入口のスクリプト・seal.sh の seal_home・guard.py の bash_home と
   # 同じ規則。試験で一致を確かめる）: MSYS・Cygwin のホームは USERPROFILE だけ（HOME の値は使わない。python の Path.home() と同じ場所）。
   # Git Bash は Windows の親から渡された空の HOME を <作業ディレクトリ>/= の綴りに変え、そのフォルダが在れば HOME の値は作業ディレクトリの
   # 下を指すので使わない。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられない（1。フックは何もせずに通す）。POSIX は今の
@@ -498,6 +506,10 @@ guard_run_python() {
   GUARD_DEADLINE_EXIT=${3:-0}
   guard_cwd_value
   guard_safe_path "$GUARD_PWD0" "${CLAUDE_PROJECT_DIR:-}" "$GUARD_CWD"
+  if [ "$2" = canary ]; then
+    # 起動した時の PATH を、guard_safe_path が決めた除く場所（GUARD_SKIPS）と合わせて確かめ、印 R を足す
+    guard_path_flag
+  fi
   guard_remaining "${4:-$GUARD_DEADLINE_S}" || guard_deadline_exit
   guard_scrub_env
   export MSYS_NO_PATHCONV=1
@@ -799,8 +811,8 @@ guard_sid_fallback() {
 }
 
 guard_no_session() {
-  # $1 理由  $2 段（pre・post）。session_id を使えないとき、PreToolUse は封印の有無によらず止める（hooks.json の
-  # 一段目がこの段を起動するのは、制御面に診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ。どのセッションの記録かを
+  # $1 理由  $2 段（pre・post）。session_id を使えないとき、PreToolUse は封印の有無によらず止める（入口のスクリプトが
+  # この段を起動するのは、制御面に診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ。どのセッションの記録かを
   # 決められないので止める側に倒す。診断区間の中の B32 も止まる。2 行の固定の文。解除の方法・命令は書かない）。PostToolUse（回答の記録）は
   # 診断区間の外として通す（道具の呼び出しは終わっている。記録はしない）
   if [ "$2" != post ]; then
@@ -1763,6 +1775,55 @@ guard_path_filter() {
   hash -r
 }
 
+guard_path_flag() {
+  # canary の段（B02）の PATH の印。起動した時の PATH（GUARD_PATH0。フックの設定の command の bash を、Claude Code が起こした bash が探した
+  # PATH）に、空・相対の項目か、guard_safe_path が除く場所（GUARD_SKIPS。入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd と cd の後の
+  # 綴り。根・ホーム・ホームの上は含まない）の下の項目か、仮想環境の中の項目（親のフォルダに pyvenv.cfg がある項目）があれば、GUARD_FLAGS に R を
+  # 足す（canary の記録の env_flags に残り、B03 が診断区間を始めない）。綴りは区切りを / にして比べる。組み込みだけを使い、cd しない。// で始まる
+  # ネットワークの綴りの項目は、接続を起こさないよう中を見ない（綴りの比べだけ。bb.sh の bb_python_env_ok と同じ）
+  local item v parent skip IFS=:
+  case $GUARD_PATH0 in
+    '' | :* | *: | *::*)
+      GUARD_FLAGS="${GUARD_FLAGS}R"
+      return 0
+      ;;
+  esac
+  set -f
+  for item in $GUARD_PATH0; do
+    v=${item//\\//}
+    case $v in
+      /* | [A-Za-z]:/*) ;;
+      *)
+        set +f
+        GUARD_FLAGS="${GUARD_FLAGS}R"
+        return 0
+        ;;
+    esac
+    for skip in "${GUARD_SKIPS[@]}"; do
+      if guard_under "$v" "$skip"; then
+        set +f
+        GUARD_FLAGS="${GUARD_FLAGS}R"
+        return 0
+      fi
+    done
+    case $v in
+      //*) continue ;;
+    esac
+    parent=$v
+    while [ "${#parent}" -gt 1 ] && [ "${parent%/}" != "$parent" ]; do
+      parent=${parent%/}
+    done
+    parent=${parent%/*}
+    if [ -n "$parent" ] && { [ -e "$parent/pyvenv.cfg" ] || [ -L "$parent/pyvenv.cfg" ]; }; then
+      set +f
+      GUARD_FLAGS="${GUARD_FLAGS}R"
+      return 0
+    fi
+  done
+  set +f
+  return 0
+}
+
 guard_cd_spellings() {
   # $1 絶対の綴り。子のシェル 1 つ（1 回の $(…)）の中で cd し、論理の PWD・物理の PWD（cd -P）と、MSYS では物理の場所の組み込みの
   # pwd -W の綴りを受け取って、それぞれを guard_skip_add に渡す（cd できなかった綴りは足さない。子のシェルは「長さ:綴り」を並べ、
@@ -1848,7 +1909,7 @@ guard_main() {
   case ${1:-} in
     '' | B | E | BE) GUARD_FLAGS=${1:-} ;;
     post)
-      # hooks.json の PostToolUse（AskUserQuestion）の段
+      # PostToolUse（AskUserQuestion）の段（入口のスクリプトの claude-post.sh が起こす）
       mode=post
       GUARD_FLAGS=
       ;;

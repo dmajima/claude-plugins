@@ -13,7 +13,7 @@
 #   どれとも同じでない（無い・空を含む）とき、作業フォルダを作る前に SURFACE_UNSUPPORTED で止める（細目 entrypoint。クラウドは
 #   remote）。B03 はフックの環境の入口の値でもう一度決める（Cowork とチャットはここで止まる）
 # - ENTRY は BASH_SOURCE の綴りの . と .. を字句で畳んだもの（リンクは解かない。CLI で CLAUDE_PLUGIN_ROOT の綴りと同じになる）
-# - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。hooks.json の一段目・guard.sh・seal.sh・guard.py と
+# - Windows（MSYS・Cygwin）のホームは USERPROFILE だけ（HOME の値は使わない。フックの入口のスクリプト・guard.sh・seal.sh・guard.py と
 #   同じ規則）
 # - 最初の外部の命令より前に、PATH から空・相対の項目と、作業ディレクトリ（PWD）・CLAUDE_PROJECT_DIR の下の
 #   項目を除く（sp_safe_path。作業ディレクトリ〔対象のリポジトリのこともある〕とその下の bin・node_modules/.bin・有効にした venv などに

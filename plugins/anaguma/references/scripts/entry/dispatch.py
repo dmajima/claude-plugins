@@ -95,6 +95,10 @@ WINDOW_LOST_MESSAGE = "診断区間が終わったため止めました（診断
 CANARY_TWICE_MESSAGE = "bb.sh の使い方の誤りです（canary check は 1 つの実行で 1 回だけ使います）"
 # bb.sh を起動した Bash の道具の環境に、診断区間を始めない条件の変数があった（名前だけを入れる）
 ENTRY_ENV_MESSAGE = "bb.sh を起動した Bash の道具の環境に %s があるため、診断区間を始めませんでした"
+# フックの環境の PATH の印（envpolicy.HOOK_PATH_FLAG）が canary の記録にあり、B03 が診断区間を始めなかったとき
+HOOK_PATH_MESSAGE = ("フックの環境の PATH に、空か相対の項目（. を含む）・作業ディレクトリか CLAUDE_PROJECT_DIR の下の項目・仮想環境の中の項目が"
+                     "あるため、診断区間を始めませんでした（フックの命令の bash は PATH で探すので、そこに置かれた bash が先に動き得ます）。"
+                     "PATH を直した端末から Claude Code を起動し直してください")
 # B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある・read_steps か
 # steps_started が空でない）
 STEPS_BEFORE_MESSAGE = "canary check の前に手順が進んでいたため、診断区間を始めませんでした（診断区間を始めるには、新しい実行を session start から手順どおりに進めてください）"
@@ -710,6 +714,8 @@ def canary_check(deps, run_id, nonce, entry_flags=None):
     if opened is None and result.get("entry_env_flags"):
         # あった変数の名前だけを並べる（値は出さない）
         display.append(ENTRY_ENV_MESSAGE % "・".join(envpolicy.entry_env_names(result["entry_env_flags"])))
+    if opened is None and envpolicy.HOOK_PATH_FLAG in (result.get("hook_env_flags") or ""):
+        display.append(HOOK_PATH_MESSAGE)
     if progressed:
         display.append(STEPS_BEFORE_MESSAGE)
     if opened is None and detail in DETAIL_MESSAGES:

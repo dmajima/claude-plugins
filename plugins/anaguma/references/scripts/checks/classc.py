@@ -6,8 +6,9 @@
                     [a-z0-9]+ のトークンにし、8 トークンの n-gram（空白 1 つでつなぐ）の SHA-256 をすべて一覧と照合する（間引かない）
 - check_teststrings 検査文字列（provenance.md の 6 章）: 各テキストファイルを NFKC で正規化し、str.isspace が真の文字を除き、
                     一覧にある長さごとの窓のすべての位置の部分文字列の SHA-256 を一覧と照合する
-- check_manifest    plugin.json に mcpServers が無く、鍵が決まった集合の中。.mcp.json を同梱しない。コマンド・スキル・エージェントの
-                    名前が分類 C の名前の一覧に無い。出典台帳に分類 C の行が無い
+- check_manifest    plugin.json に mcpServers が無く、鍵が決まった集合の中。hooks は Claude Code のフックの設定
+                    （adapters/claude-code.json）を指し、その設定がある（無いと既定の置き場所を探し、フックが登録されない）。.mcp.json を
+                    同梱しない。コマンド・スキル・エージェントの名前が分類 C の名前の一覧に無い。出典台帳に分類 C の行が無い
 
 check_teststrings の速さ（2026-11-23 の実測。Windows・Python 3.14・配布物の正規化の後 約 363 万字・窓 約 6,500 万）:
 素直に窓ごとに文字列を切り出して UTF-8 にしてから hashlib で照合すると約 31 秒。ファイルごとに 1 回だけ UTF-8 にして
@@ -51,7 +52,10 @@ TESTSTRING_LINE = re.compile(r"([1-9][0-9]*)\t([0-9a-f]{64})")
 
 MANIFEST = ".claude-plugin/plugin.json"
 MANIFEST_KEYS = ("name", "version", "description", "author", "homepage", "repository", "license", "category", "keywords",
-                 "dependencies")
+                 "dependencies", "hooks")
+# plugin.json の hooks の値（マニフェストからの相対）と、その設定の配布物の中の場所
+MANIFEST_HOOKS = "./adapters/claude-code.json"
+HOOKS_ADAPTER = "adapters/claude-code.json"
 PLUGIN_NAME = names.PLUGIN_NAME
 
 _DIGEST = operator.methodcaller("digest")
@@ -266,6 +270,11 @@ def check_manifest(root=None):
                 problems.append(distribution.violation(MANIFEST, 0, "manifest.key", "plugin.json の鍵 %s は決まった集合の外" % key))
         if manifest.get("name") != PLUGIN_NAME:
             problems.append(distribution.violation(MANIFEST, 0, "manifest.name", "plugin.json の name は %s" % PLUGIN_NAME))
+        if manifest.get("hooks") != MANIFEST_HOOKS:
+            problems.append(distribution.violation(MANIFEST, 0, "manifest.hooks",
+                                                   "plugin.json の hooks は %s（フックの設定を明示する）" % MANIFEST_HOOKS))
+        elif distribution.entry(root, HOOKS_ADAPTER) is None:
+            problems.append(distribution.violation(MANIFEST, 0, "manifest.hooks", "plugin.json の hooks が指す %s が無い" % HOOKS_ADAPTER))
     for item in distribution.snapshot(root):
         if item.rel.rsplit("/", 1)[-1] == ".mcp.json":
             problems.append(distribution.violation(item.rel, 0, "manifest.mcp", ".mcp.json を同梱しない（MCP の自動起動）"))

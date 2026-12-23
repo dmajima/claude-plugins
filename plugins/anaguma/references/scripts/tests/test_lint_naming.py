@@ -4,8 +4,8 @@ fixture の配布物は合成の名前（NAME。実物の名前と違う）で�
 表の行: plugin.json の name と homepage（nm-002・nm-003）・core/names.py の置き場所と形（nm-004〜nm-006）・実行時の Python の文字列
 （nm-007〜nm-010。docstring・注記・試験は通す）・シェルの先頭の変数（nm-011〜nm-017。無い・別の値・2 つ・定義より前の使用・変数でない
 綴り・一覧の外のシェル・試験のシェル）・文書と JSON の綴り（nm-018〜nm-030。コマンド・名前空間・状態の置き場所〔スラッシュと Windows の区切りの綴り〕・
-キャッシュ・導入の指定・固定文と hooks.json の接頭辞・「」の中の接頭辞と git の書式の語・試験の文書は対象の外・本プラグインの
-ものでないコマンドと名前空間は当たらない）。
+キャッシュ・導入の指定・固定文とフックの設定〔adapters/claude-code.json〕の接頭辞・「」の中の接頭辞と git の書式の語・試験の文書は
+対象の外・本プラグインのものでないコマンドと名前空間は当たらない）。フックの入口のスクリプト（nm-031）も先頭の変数から組み立てる。
 実物: プラグインの配布物で違反 0 件。core/names.py の PLUGIN_NAME を lint が読む値と、import した値が同じ。
 """
 import sys
@@ -46,7 +46,7 @@ def base_files():
               "保存先は ~/.claude/.local/plugins/" + NAME + "/。キャッシュは ~/.claude/plugins/cache/<市場>/" + NAME + "/<版>/。\n"
               "/plugin install " + NAME + "@market と「" + NAME + ": 止めました」と「ref: refs/heads/main」。\n")
     hooks = {"description": NAME + ": 診断区間の中を検査する",
-             "hooks": {"PreToolUse": [{"hooks": [{"command": 'for m in "$h"/.claude/.local/plugins/' + NAME + '/control/*/window.json; do :; done'}]}]}}
+             "hooks": {"PreToolUse": [{"hooks": [{"command": 'bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh"'}]}]}}
     files = {
         naming.MANIFEST: json.dumps({"name": NAME, "homepage": "https://example.invalid/tree/main/plugins/" + NAME}),
         naming.NAMES_PY: ls.py('PLUGIN_NAME = "%s"\nNAMESPACE = PLUGIN_NAME + ":"\n' % NAME),
@@ -54,7 +54,7 @@ def base_files():
         "skills/audit-static/SKILL.md": "x\n",
         "agents/static-reviewer.md": "x\n",
         naming.FIXED_TEXTS: json.dumps({"texts": {"FT-SF1": NAME + ": この面では実行できません。", "FT-A1": "防御のための道具です。"}}, ensure_ascii=False),
-        naming.HOOKS_JSON: json.dumps(hooks, ensure_ascii=False),
+        naming.ADAPTER: json.dumps(hooks, ensure_ascii=False),
         "references/safety/allow.json": json.dumps({"skills": [NAME + ":audit-static"], "agents": [NAME + ":static-reviewer"]}),
         "README.md": readme,
         ls.SCRIPTS + "core/x.py": ls.py('from core import names\n\n# 注記の ' + NAME + '\nLABEL = names.PLUGIN_NAME\n\n\n'
@@ -115,12 +115,14 @@ ROWS = (
     ("nm-022", tree(**{DOC: "キャッシュは ~/.claude/plugins/cache/<市場>/other/<版>/ です\n"}), ["naming.text"]),
     ("nm-023", tree(**{DOC: "/plugin install other@market で入れる\n"}), ["naming.text"]),
     ("nm-024", tree(edit(naming.FIXED_TEXTS, NAME + ": この面", "other: この面")), ["naming.text"]),
-    ("nm-025", tree(edit(naming.HOOKS_JSON, NAME + ": 診断区間", "other: 診断区間")), ["naming.text"]),
+    ("nm-025", tree(edit(naming.ADAPTER, NAME + ": 診断区間", "other: 診断区間")), ["naming.text"]),
     ("nm-026", tree(**{DOC: "「other: 止めました」と出る\n"}), ["naming.text"]),
     ("nm-027", tree(edit("references/safety/allow.json", NAME + ":audit-static", "other:audit-static")), ["naming.text"]),
     ("nm-028", tree(**{DOC: "「gitdir: ../x」と「ref: refs/heads/main」の形\n"}), []),
     ("nm-029", tree(**{ls.SCRIPTS + "tests/x.md": "`/other:audit` と other:audit-static\n"}), []),
     ("nm-030", tree(**{DOC: "`/other:review` と deep-code-review:code-review-security と skills/audit-static/SKILL.md\n"}), []),
+    # フックの入口のスクリプトも、制御面の基点の綴りの名前を先頭の変数から組み立てる（綴りに名前を書かない）
+    ("nm-031", tree(edit(ls.SCRIPTS + "hooks/claude-pre.sh", 'echo "$name"', 'b="$h/.claude/.local/plugins/%s"' % NAME)), ["naming.shell"]),
 )
 
 

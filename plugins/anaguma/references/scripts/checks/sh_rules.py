@@ -1,8 +1,9 @@
-"""シェルの検査。配布物のすべての *.sh と hooks/hooks.json の command に、bash 4 以降の構文が無いこと。
+"""シェルの検査。配布物のすべての *.sh と、adapters/ の直下のフックの設定（*.json）の command に、bash 4 以降の構文が無いこと。
 
 macOS の bash 3.2 は実機で未検証のため、この走査が唯一の担保。あわせて、*.sh が LF だけで、
 先頭が「#!/usr/bin/env bash」、末尾が改行で終わることを確かめる。行の先頭が # の行（注記）は構文の走査から除く。
-試験の test_hooks_allowlist.ShellSyntax（フックの 2 ファイル）と同じ型を、全 *.sh と command に広げたもの。
+フックの入口のスクリプト（references/scripts/hooks/claude-*.sh）は *.sh として走査する。
+試験の test_hooks_allowlist.ShellSyntax（フックのファイル）と同じ型を、全 *.sh と command に広げたもの。
 例外は 1 つだけ: 版で分けた 1 行の形 `[ "${BASH_VERSINFO[0]:-0}" -ge 5 ] && 名前=${EPOCHSECONDS:-}`
 （GUARDED_EPOCHSECONDS）の EPOCHSECONDS は数えない。bash 3.2・4 では前の判定が偽なので読まれない（その版の EPOCHSECONDS は
 ただの変数で、環境から入り得る）。bash 5 では組み込みの動的な変数で、環境の値と代入で上書きされない。同じ行のほかの構文は数える。
@@ -20,7 +21,8 @@ import re
 from checks import distribution
 
 SHEBANG = "#!/usr/bin/env bash"
-HOOKS_JSON = "hooks/hooks.json"
+# ホストごとのフックの設定の置き場所（直下の *.json。Claude Code は adapters/claude-code.json）
+ADAPTERS = "adapters/"
 
 # (正規表現, 構文の名前)。決めた一覧（連想配列・mapfile・readarray・${var,,}・read -N・小数の read -t・&>>・|&・[[ -v ]]・
 # local -n）と、bash 4 以降で入ったほかの構文
@@ -76,7 +78,7 @@ def check_script(rel, text):
 
 
 def hook_commands(data):
-    """hooks.json の command の文字列の一覧（形が違えば空）"""
+    """フックの設定（JSON）の command の文字列の一覧（形が違えば空）"""
     commands = []
     hooks = data.get("hooks") if isinstance(data, dict) else None
     if not isinstance(hooks, dict):
@@ -89,19 +91,25 @@ def hook_commands(data):
     return commands
 
 
+def adapter_entries(root):
+    """adapters/ の直下の *.json の要素（フックの設定。下のフォルダは見ない）"""
+    return [item for item in distribution.text_entries(root, prefixes=(ADAPTERS,), suffixes=(".json",))
+            if "/" not in item.rel[len(ADAPTERS):]]
+
+
 def check(root=None):
-    """全 *.sh と hooks.json の command の違反"""
+    """全 *.sh と、adapters/ の直下のフックの設定の command の違反"""
     root = distribution.pin(root)
     problems = []
     for item in distribution.text_entries(root, suffixes=(".sh",)):
         problems.extend(check_script(item.rel, item.text))
-    text = distribution.text_of(root, HOOKS_JSON)
-    if text is not None:
+    for item in adapter_entries(root):
         try:
-            data = json.loads(text)
+            data = json.loads(item.text)
         except ValueError:
-            return problems + [distribution.violation(HOOKS_JSON, 0, "sh.hooks_json", "hooks.json を JSON として読めない")]
+            problems.append(distribution.violation(item.rel, 0, "sh.adapter_json", "フックの設定を JSON として読めない"))
+            continue
         for command in hook_commands(data):
             for label in scan_line(command):
-                problems.append(distribution.violation(HOOKS_JSON, 0, "sh.bash4", "command に bash 4 以降の構文（%s）" % label))
+                problems.append(distribution.violation(item.rel, 0, "sh.bash4", "command に bash 4 以降の構文（%s）" % label))
     return problems

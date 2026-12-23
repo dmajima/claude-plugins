@@ -1,6 +1,6 @@
 # anaguma の診断区間のフックの python の段（起動は guard.sh だけが行う）
-#   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer> --sid <session_id> --env-flags <B・E・BE・空>
-#     [--remain <締め切りの残りの秒>]
+#   "<記録した python>" -I -B "<scripts>/hooks/guard.py" --phase <window|canary|answer> --sid <session_id> --env-flags <B・E・BE・空。canary の段は
+#     guard.sh が PATH の印 R を後ろに足すことがある> [--remain <締め切りの残りの秒>]
 # 標準入力はフックの入力の全体（guard.sh が読んだ先頭と残り）。標準出力には何も出さない。終了コードは 0（通す）か 2（止める）だけ
 # - answer: AskUserQuestion の PostToolUse。診断区間の中にあって、hook.jsonl に同じ tool_use_id の allow.ask があるときだけ回答を
 #   control/{sid}/answers/ に記録する（常に 0）
@@ -67,9 +67,10 @@ ALLOWLIST_MAX_BYTES = 1024 * 1024
 # 回答の記録の前に読む hook.jsonl の上限（1 行は 300 バイトほど。超えたら記録しない側に倒す）
 HOOK_LOG_MAX_BYTES = 16 * 1024 * 1024
 TIMEOUT_MAX_MS = 600000
-# hooks.json の段の印（BASH_ENV・ENV）。python の段が envpolicy.hook_env_flags で F・S・O・P を足す
-ENV_FLAGS = ("", "B", "E", "BE")
-ENV_FLAGS_RE = re.compile(r"[BEXFSOP]{0,8}")
+# 入口のスクリプト（一段目）の印（BASH_ENV・ENV）と、canary の段で guard.sh が足す PATH の印（R。フックの環境の PATH に空・相対の項目・作業
+# ディレクトリの下の項目・仮想環境の中の項目がある）。python の段が envpolicy.hook_env_flags で F・S・O・P を足す
+ENV_FLAGS = ("", "B", "E", "BE", "R", "BR", "ER", "BER")
+ENV_FLAGS_RE = re.compile(r"[BEXRFSOP]{0,8}")
 PHASES = ("window", "canary", "answer")
 # シェルの道具（許可名の /2 の command_tools の名前。試験で表との一致を確かめる）と、その有効な conditional（command_tools の名前は
 # bb_forms）
@@ -826,7 +827,7 @@ def _below_spelling(file_path, area):
 
 
 def usable_session_id(sid):
-    """診断区間の鍵に使える session_id（名前の形で「.」で始まらない。「.」で始まるフォルダは hooks.json の走査に掛からない）"""
+    """診断区間の鍵に使える session_id（名前の形で「.」で始まらない。「.」で始まるフォルダは入口のスクリプトの走査に掛からない）"""
     return schema.is_session_id(sid) and not sid.startswith(".")
 
 
@@ -1169,7 +1170,7 @@ def nested_key(value, key, depth=0):
 
 
 def bash_home(env, windows=None):
-    """bash の段（guard.sh の guard_home・hooks.json の一段目・seal.sh・bb.sh の bb_init_paths）が
+    """bash の段（guard.sh の guard_home・入口のスクリプト・seal.sh・bb.sh の bb_init_paths）が
     ホームに使う綴り（確かめられなければ None）。MSYS・Cygwin（python の段は Windows）のホームは USERPROFILE だけ（HOME の値は使わない。
     python の Path.home() と同じ場所）。Git Bash は Windows の親から渡された空の HOME を <作業ディレクトリ>/= の綴りに変え、そのフォルダが
     在れば HOME の値は作業ディレクトリの下を指すので使わない。USERPROFILE が空か、フォルダとして無ければ、ホームを確かめられない（None）。
@@ -1646,7 +1647,7 @@ _REMAIN = re.compile(r"[0-9]{1,3}")
 
 def parse_args(argv):
     """--phase X --sid Y --env-flags Z [--remain N] の固定の形（argparse を使わない。起動を速くし、余分な引数を受け付けない）。
-    (段, session_id, 環境の印, 締め切りの残りの秒か None) か None。環境の印が 4 つの値の外なら X（B03 は合格にしない）。
+    (段, session_id, 環境の印, 締め切りの残りの秒か None) か None。環境の印が ENV_FLAGS の外なら X（B03 は合格にしない）。
     残りは 0〜REMAIN_MAX_S の整数（guard.sh の guard_remaining の値）"""
     argv = list(argv)
     if len(argv) < 6 or argv[0] != "--phase" or argv[2] != "--sid" or argv[4] != "--env-flags":
@@ -1695,7 +1696,7 @@ def main(argv=None, deps=None, stdin=None, stderr=None, plugin_root=None, allow=
         elif phase == "answer":
             decision = decide_answer(raw, sid, deps, budget)
         else:
-            # hooks.json の段の印（B・E）に、この処理の環境の F・S・O・P を足す（B03 は空のときだけ合格）
+            # 入口のスクリプトの印（B・E）と guard.sh の PATH の印（R）に、この処理の環境の F・S・O・P を足す（B03 は空のときだけ合格）
             decision = decide_canary(raw, sid, flags + envpolicy.hook_env_flags(), deps, plugin_root, allow, budget)
     except Exception as exc:
         if phase == "window":

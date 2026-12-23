@@ -7,8 +7,9 @@
 - check_allowlist: references/safety/window-allowlist.json が /2 で、command_tools・file_tools・check_form・progress_entrypoints の
   規則（シェルの道具の名前は conditional に bb_forms・input_keys に実行されるものを変える鍵を置かない など）。面の表との突き合わせ
   （進捗の道具を通す入口の値 progress_entrypoints は、面の表の desktop-code の entrypoints の中だけ）と、
-  hooks/hooks.json の PreToolUse の matcher が * だけであること（道具の名前ごとの入り口を置かない。Cowork の仮想マシンのシェルの
-  入り口は外した）
+  adapters/claude-code.json の PreToolUse の項目が matcher を持たないこと（matcher の無い項目がすべての道具の呼び出しに当たる。道具の
+  名前ごとの入り口を置かない。Cowork の仮想マシンのシェルの入り口は外した）。既定の置き場所の hooks/hooks.json は置かない
+  （マニフェストの hooks の設定と二重に登録される）
 - check_release_gate: 公開の関門。面の表と許可名の assumed の値を 1 件ずつ違反にする（試験の
   APPLY_TO_DISTRIBUTION が True で、ふだんの試験で実物に当てる。公開の手順では環境変数 BB_RELEASE_GATE=1 でも実物に当たる）
 """
@@ -24,7 +25,9 @@ from core import envpolicy, jsonio, surface
 
 PROFILES = "references/safety/surface-profiles.json"
 ALLOWLIST = "references/safety/window-allowlist.json"
-HOOKS_JSON = "hooks/hooks.json"
+# Claude Code のフックの設定（.claude-plugin/plugin.json の hooks が指す）と、置かない既定の置き場所
+ADAPTER = "adapters/claude-code.json"
+IMPLICIT_HOOKS = "hooks/hooks.json"
 
 
 def _load(root, rel, rule):
@@ -61,16 +64,18 @@ def check_profiles(root=None):
     return problems
 
 
-def _hook_matchers(root):
-    """hooks.json の PreToolUse の matcher の並び（読めなければ None）"""
-    text = distribution.text_of(root, HOOKS_JSON)
+def _pre_tool_use_entries(root):
+    """adapters/claude-code.json の PreToolUse の項目の並び（読めない・形が違う・空なら None）"""
+    text = distribution.text_of(root, ADAPTER)
     if text is None:
         return None
     try:
         entries = jsonio.loads(text)["hooks"]["PreToolUse"]
-        return [entry.get("matcher") for entry in entries]
-    except (jsonio.JsonError, KeyError, TypeError, AttributeError):
+    except (jsonio.JsonError, KeyError, TypeError):
         return None
+    if not isinstance(entries, list) or not entries or not all(isinstance(entry, dict) for entry in entries):
+        return None
+    return entries
 
 
 def check_allowlist(root=None):
@@ -92,15 +97,19 @@ def check_allowlist(root=None):
                 ALLOWLIST, 0, "surface.allowlist",
                 "progress_entrypoints の %s が面の表の desktop-code の entrypoints に無い（進捗の道具は Desktop の Code の面だけで通す）"
                 % "・".join(outside)))
-    matchers = _hook_matchers(root)
-    if matchers is None:
-        problems.append(distribution.violation(HOOKS_JSON, 0, "surface.allowlist", "hooks.json の PreToolUse の matcher を読めない"))
+    if distribution.entry(root, IMPLICIT_HOOKS) is not None:
+        problems.append(distribution.violation(
+            IMPLICIT_HOOKS, 0, "surface.allowlist", "既定の置き場所の hooks/hooks.json を置かない（%s と二重に登録される）" % ADAPTER))
+    entries = _pre_tool_use_entries(root)
+    if entries is None:
+        problems.append(distribution.violation(ADAPTER, 0, "surface.allowlist", "フックの設定の PreToolUse の項目を読めない"))
         return problems
-    for matcher in matchers:
-        if matcher != "*":
+    for entry in entries:
+        if "matcher" in entry:
             problems.append(distribution.violation(
-                HOOKS_JSON, 0, "surface.allowlist",
-                "PreToolUse の matcher %r が * でない（道具の名前ごとの入り口を置かない）" % (matcher,)))
+                ADAPTER, 0, "surface.allowlist",
+                "PreToolUse の項目に matcher %r がある（matcher を置かず、すべての道具の呼び出しに当てる。道具の名前ごとの入り口を置かない）"
+                % (entry["matcher"],)))
     return problems
 
 

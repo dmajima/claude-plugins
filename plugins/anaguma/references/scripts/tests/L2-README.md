@@ -40,7 +40,7 @@ self.assertEqual(flow.last_envelope("tree verify")["exit"], 0)
 | args | None | inbox の args.txt の中身（$ARGUMENTS の逐語）。None なら audit は `"<target>"`、retest は空（B04 の need_target には target.txt で target を返す） |
 | target | None | 対象のフォルダ。`build_target` で作るか、パスを渡す |
 | sandbox | None | `tree_testlib.Sandbox`。None なら作って close で消す。2 回目の実行（audit の後の retest など）は前の流れの `flow.sb` を渡す |
-| hook | "bash" | "bash"（Bash の呼び出しの前に hooks.json の command を bash で起こす）・"all"（Write・Agent の前も）・None（フックが動かない環境）。AskUserQuestion の段は、bash・all のどちらでも PreToolUse と PostToolUse を同じ tool_use_id で起こす |
+| hook | "bash" | "bash"（Bash の呼び出しの前に、フックの設定の command が起こす入口のスクリプトを bash で起こす）・"all"（Write・Agent の前も）・None（フックが動かない環境）。AskUserQuestion の段は、bash・all のどちらでも PreToolUse と PostToolUse を同じ tool_use_id で起こす |
 | hook_only | None | Bash の段のうちフックを起こす段（REST の先頭の語の並びか関数 `(rest) -> 真`）。None はすべて。`("canary fire", "probe run")` は canary（B02）と witness（B26）に要る段だけで、staging の retest 1 回が約 5.6 秒から約 2 秒になる。フックそのものを試す試験（AC-11 など）では使わない |
 | answers | None | 問の ID → 選択肢の符号（`DEFAULT_ANSWERS` を上書き）か、関数 `(flow, envelope) -> 回答の文書` |
 | inputs | {} | 入力の要求（next の Write で、直前に質問もエージェントも無いもの）への返事。inbox の名前 → 文字列・bytes・関数 `(flow, envelope, path)` |
@@ -184,8 +184,8 @@ outputs.find({"marker": canaries.body_marker})     # 任意の値
 
 ## 7. フック（HookRunner）
 
-- `flow.hooks` は HookRunner（hook=None なら None）。`run(session_id, tool_name, tool_input, permission_mode="default", extra=None, raw=None)` が hooks.json の command を `bash -c` で起こし、入力の JSON（先頭の鍵は session_id）を標準入力に渡す。HookResult（exit_code・stdout・stderr・denied）
-- 子プロセスの環境は envpolicy.child_env() に HOME・USERPROFILE（一時のホーム）と CLAUDE_PLUGIN_ROOT（プラグインの場所）。`hook_env` で足す（AC-11 の死の再現は、プラグインの写しを作って `HookRunner(home, plugin_root=写し)` で起こす）
+- `flow.hooks` は HookRunner（hook=None なら None）。`run(session_id, tool_name, tool_input, permission_mode="default", extra=None, raw=None)` が、フックの設定（`adapters/claude-code.json`）の command が起こす入口のスクリプト（PreToolUse は `claude-pre.sh`、PostToolUse は `claude-post.sh`）を試験の bash で起こし（Claude Code の command の bash は PATH で探すが、試験は PATH の探索を試験の環境に任せない。command の形は `hook_testlib.py` が確かめ、command を `bash -c` で起こす通しは test_hooks_allowlist の AdapterCommand が確かめる）、入力の JSON（先頭の鍵は session_id）を標準入力に渡す。HookResult（exit_code・stdout・stderr・denied）
+- 子プロセスの環境は envpolicy.child_env() に HOME・USERPROFILE（一時のホーム）と CLAUDE_PLUGIN_ROOT（プラグインの場所）。`hook_env` で足す（AC-11 の死の再現は、guard.sh のパスだけを壊した写しを指す入口のスクリプトの写しを作って `HookRunner(home, entry=写し)` で起こすか、プラグインの写しを作って `HookRunner(home, plugin_root=写し)` で起こす）
 - witness と canary の記録はフック（guard.py）が書く。staging の probe run は witness が無いと送らない
 
 ## 8. エージェントの出力

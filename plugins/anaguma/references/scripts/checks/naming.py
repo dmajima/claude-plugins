@@ -10,8 +10,8 @@
 - naming.text: 文書と JSON（試験を除く）の綴りが名前と一致する。コマンド（/<名前>:<commands/ のコマンド>）・スキルとエージェントの
   名前空間（<名前>:<skills/ のスキルか agents/ のエージェント>）・状態の置き場所（.claude/.local/plugins/<名前>）・プラグインの
   キャッシュ（plugins/cache/<マーケットプレイス>/<名前>/）・導入の指定（/plugin install <名前>@）・表示の文の接頭辞（固定文の
-  正本の値と hooks.json の description の頭の「<名前>: 」と、文書の「」の中の頭の「<名前>: 」。git のファイルの書式の語
-  〔FORMAT_WORDS〕は除く）
+  正本の値と、フックの設定〔adapters/claude-code.json〕の description の頭の「<名前>: 」と、文書の「」の中の頭の「<名前>: 」。git の
+  ファイルの書式の語〔FORMAT_WORDS〕は除く）
 """
 import sys
 
@@ -29,12 +29,17 @@ from checks import distribution
 NAMES_PY = distribution.SCRIPTS + "core/names.py"
 MANIFEST = ".claude-plugin/plugin.json"
 FIXED_TEXTS = "references/fixed-text/fixed-texts.json"
-HOOKS_JSON = "hooks/hooks.json"
+ADAPTER = "adapters/claude-code.json"
 # 名前を使うシェルのファイル → 先頭に置く名前の変数（このファイルではここだけに名前を書く）
 SHELL_FILES = {
     distribution.SCRIPTS + "entry/bb.sh": "BB_PLUGIN_NAME",
     distribution.SCRIPTS + "hooks/guard.sh": "GUARD_PLUGIN_NAME",
     distribution.SCRIPTS + "hooks/seal.sh": "SEAL_PLUGIN_NAME",
+    # フックの入口のスクリプト（制御面の基点の綴りに使う）
+    distribution.SCRIPTS + "hooks/claude-pre.sh": "name",
+    distribution.SCRIPTS + "hooks/claude-post.sh": "name",
+    distribution.SCRIPTS + "hooks/claude-end.sh": "name",
+    distribution.SCRIPTS + "hooks/claude-start.sh": "name",
     distribution.SCRIPTS + "setup/setup_venv.sh": "PLUGIN_NAME",
     distribution.SCRIPTS + "setup/teardown_venv.sh": "PLUGIN_NAME",
     "skills/orchestrator-audit/references/scripts/start/bb-start.sh": "start_name",
@@ -194,7 +199,7 @@ def _check_text(root, name):
             if match.group(1) != name and match.group(1) not in FORMAT_WORDS:
                 problems.append(distribution.violation(item.rel, distribution.line_of(text, match.start()), "naming.text",
                                                        "表示の文の接頭辞 %s: がプラグインの名前（%s）と違う" % (match.group(1), name)))
-    for rel, values in ((FIXED_TEXTS, _fixed_texts(root)), (HOOKS_JSON, _hooks_description(root))):
+    for rel, values in ((FIXED_TEXTS, _fixed_texts(root)), (ADAPTER, _hooks_description(root))):
         for value in values:
             match = _PREFIX.match(value)
             if match and match.group(1) != name:
@@ -217,7 +222,7 @@ def _fixed_texts(root):
 
 
 def _hooks_description(root):
-    data = _json_of(root, HOOKS_JSON)
+    data = _json_of(root, ADAPTER)
     value = data.get("description") if isinstance(data, dict) else None
     return [value] if isinstance(value, str) else []
 

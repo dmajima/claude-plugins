@@ -1,7 +1,7 @@
 # 本プラグインの名前と、名前から組み立てる綴り（Python のコードの値としては、ここ 1 か所だけに名前を書く）
 # 表示の文の接頭辞・スキルとエージェントの名前空間・コマンドの綴り・状態の置き場所・対象の側の提案ファイルのフォルダ・通信の製品名
 # （User-Agent と robots.txt の照合）は、ここの PLUGIN_NAME から組み立てる。plugin.json の name・シェルの各ファイルの先頭の変数・
-# hooks.json・許可名・固定文・文書の綴りとの一致は checks/naming.py が確かめる
+# フックの設定と入口のスクリプト・許可名・固定文・文書の綴りとの一致は checks/naming.py が確かめる
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):

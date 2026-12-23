@@ -566,8 +566,9 @@ class CanaryClearsAnswers(FlowBase):
 
 class CanaryNotConfirmed(FlowBase):
     def test_env_flags_keep_window_closed(self):
-        # LD-31 の (5): フックの環境に BASH_ENV・ENV があれば診断区間を始めない
-        for flags in ("B", "E", "BE", "X"):
+        # LD-31 の (5): フックの環境に BASH_ENV・ENV があれば診断区間を始めない。canary の段の PATH の印（R。フックの環境の PATH に空・相対の
+        # 項目・作業ディレクトリの下の項目・仮想環境の中の項目がある）も同じ
+        for flags in ("B", "E", "BE", "X", "R", "BR"):
             with self.subTest(flags=flags):
                 shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
                 self.start()
@@ -576,6 +577,28 @@ class CanaryNotConfirmed(FlowBase):
                 self.assertEqual((env["data"]["hook"], env["data"]["detail"]), ("not_confirmed", "env_flags"))
                 self.assertEqual(env["reasons"], ["HOOK_NOT_CONFIRMED"])
                 self.assertEqual(window.read_window(self.deps, SID)[1], window.STATUS_MISSING)
+                self.assertFalse(window.is_sealed(self.deps, SID))
+                # PATH の印があるときだけ、表示に PATH の 1 行が出る
+                self.assertEqual(dispatch.HOOK_PATH_MESSAGE in env["display"], "R" in flags)
+
+    def test_path_flag_or_clean_path(self):
+        # PATH の印のある記録では始めず、印の無い記録（項目が無い PATH）では今のまま診断区間を始めて封印を置く
+        rows = (("R", "not_confirmed"), ("", "confirmed"))
+        for flags, want in rows:
+            with self.subTest(flags=flags):
+                shutil.rmtree(paths.control_dir(self.deps), ignore_errors=True)
+                self.start()
+                self.assertEqual(self.canary(env_flags=flags).exit_code, 2)
+                record = safe_io.read_json(paths.canary_path(self.deps, SID))
+                self.assertEqual(record["env_flags"], flags)
+                self.clock.t += 1
+                env = dispatch.canary_check(self.deps, RUN, self.nonce)
+                self.assertEqual(env["data"]["hook"], want)
+                opened = window.read_window(self.deps, SID)[1] == window.STATUS_OK
+                self.assertEqual(opened, want == "confirmed")
+                self.assertEqual(window.is_sealed(self.deps, SID), want == "confirmed")
+                if want == "confirmed":
+                    dispatch.session_end(self.deps, RUN)
 
     def test_permission_mode_missing(self):
         self.start()

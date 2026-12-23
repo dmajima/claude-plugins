@@ -64,8 +64,12 @@ DANGEROUS_OVERRIDE_EXACT = ("PATH", "BASH_ENV", "ENV", "NODE_OPTIONS", "HOME", "
 DANGEROUS_OVERRIDE_PREFIXES = ("PYTHON", "CLAUDE_", "LD_", "DYLD_", "GIT_", "SSL_CERT_", "BASH_FUNC_")
 DANGEROUS_OVERRIDE_SUFFIXES = ("_PROXY",)
 # 診断区間を始めない条件のうち、フックの python の段が自分の環境で確かめる名前と印の文字。
-# BASH_ENV・ENV（B・E）は hooks.json の段が確かめる（2 つ目の bash では空にしてあるため）
+# BASH_ENV・ENV（B・E）はフックの入口のスクリプト（一段目）が確かめる（2 つ目の bash では空にしてあるため）
 HOOK_ENV_FLAGS = (("F", "BASH_FUNC_", True), ("S", "SHELLOPTS", False), ("O", "BASHOPTS", False), ("P", "PS4", False))
+# canary の段で guard.sh が足す、フックの環境の PATH の印（空・相対の項目か、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下の
+# 項目か、仮想環境の中の項目がある。フックの設定の command の bash は PATH で探すので、そこに置かれた bash が先に動き得る）。B03 は
+# canary の記録の env_flags が空のときだけ合格
+HOOK_PATH_FLAG = "R"
 # bb.sh が環境を除くより前に数えた、bb.sh を起動した Bash の道具の環境の印。bb.sh は印の文字ごとに
 # BB_TOOL_ENV_<文字> という名前の変数を作る（受け継いだ同じ名前は先に消す）。ここでは名前の有無だけを見る（値は読まない）
 ENTRY_ENV_PREFIX = "BB_TOOL_ENV_"

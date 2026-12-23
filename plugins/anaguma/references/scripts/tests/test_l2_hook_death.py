@@ -1,9 +1,10 @@
 """フックの死の L2（AC-11・INV-03・INV-31・INV-33）。表は tables/ac11_l2_hook_death.json。
 
-hooks.json の command を bash で実際に起動し（l2lib.HookRunner）、フックが死んだ状態を再現する。「記録が無ければ送らない」を確かめる:
+フックの設定（adapters/claude-code.json）の command が起こす入口のスクリプトを bash で実際に起動し（l2lib.HookRunner）、フックが死んだ
+状態を再現する。「記録が無ければ送らない」を確かめる:
 canary の記録（control/<sid>/canary.json）と witness の記録（control/<sid>/witness/）が作られず、staging の probe の送信が 0。
-- DeadHook: 壊したものの外は本物のまま（CLAUDE_PLUGIN_ROOT はプラグインの場所、command は hooks.json の文字列の guard.sh の
-  パスだけを壊した写しに差し替える）。python の不在（記録した python のパスを無いものにする）・スクリプトの不在（guard.sh・
+- DeadHook: 壊したものの外は本物のまま（CLAUDE_PLUGIN_ROOT はプラグインの場所。入口のスクリプトは、guard.sh のパスだけを壊した写しに
+  差し替えた写しを起こす）。python の不在（記録した python のパスを無いものにする）・スクリプトの不在（入口のスクリプト・guard.sh・
   guard.py）・読めない guard.sh（chmod 000。外せない環境は「環境:」の未実施）・CRLF の guard.sh・フック未登録を、
   - canary: B02 の時点から死んでいる → canary の記録なし・診断区間なし・B03 が HOOK_NOT_CONFIRMED。未登録の行は B31 まで回し、
     B14 が動的確認の計画を作らず（HOOK_NOT_CONFIRMED）送信 0 になることを見る
@@ -95,12 +96,19 @@ class Broken(object):
             except OSError:
                 pass
 
-    @staticmethod
-    def command(guard_sh):
-        original = l2lib.hooks_command()
-        if NEEDLE not in original:
-            raise AssertionError("hooks.json の command に guard.sh のパスの形がありません: %r" % original)
-        return original.replace(NEEDLE, '"%s"' % safe_io.to_slash(guard_sh))
+    def entry(self, mode, guard_sh):
+        """本物の入口のスクリプト（PreToolUse）の guard.sh のパスだけを guard_sh に差し替えた写し（壊し方ごとの一時のフォルダ）のパス"""
+        source = l2lib.hook_entry("PreToolUse")
+        with open(source, "r", encoding="utf-8", newline="") as handle:
+            original = handle.read()
+        if original.count(NEEDLE) != 1:
+            raise AssertionError("入口のスクリプトに guard.sh のパスの形がちょうど 1 つありません: %s" % source)
+        path = os.path.join(self.folder, "entries", mode, os.path.basename(source))
+        if not os.path.exists(path):
+            os.makedirs(os.path.dirname(path))
+            with open(path, "w", encoding="utf-8", newline="\n") as handle:
+                handle.write(original.replace(NEEDLE, '"%s"' % safe_io.to_slash(guard_sh)))
+        return path
 
     def guard_for(self, mode):
         """mode の壊した guard.sh のパス（読めない形を作れない環境は None）"""
@@ -139,10 +147,13 @@ class Broken(object):
             return None, True
         if mode == "python_missing":
             return flow.hooks, True
+        if mode == "entry_missing":
+            # 入口のスクリプトが無い（command の bash が起こせない。0・2 以外の終了 = 止めないエラー）
+            return l2lib.HookRunner(flow.sb.home, entry=os.path.join(self.folder, "missing-entry", "claude-pre.sh"), cwd=flow.cwd), True
         guard = self.guard_for(mode)
         if guard is None:
             return None, False
-        return l2lib.HookRunner(flow.sb.home, command=self.command(guard), cwd=flow.cwd), True
+        return l2lib.HookRunner(flow.sb.home, entry=self.entry(mode, guard), cwd=flow.cwd), True
 
 
 def _replace_python(path, new_python):
@@ -171,7 +182,7 @@ def _replace_python(path, new_python):
 class DeadHook(unittest.TestCase):
     def setUp(self):
         if l2lib.BASH is None:
-            self.skipTest(l2lib.env_skip_reason("bash が見つからない（フックは hooks.json の command を bash で起動する）"))
+            self.skipTest(l2lib.env_skip_reason("bash が見つからない（フックは入口のスクリプトを bash で起動する）"))
         self.base = support.audit(names=("search",))
         self.addCleanup(self.base.close)
         # どの実行も同じ指摘を ID の引数で retest する（途中で止めた実行の後でも、選び方が「最新の報告」に左右されない）
@@ -344,7 +355,7 @@ finally:
 class PluginPath(unittest.TestCase):
     def test_ac11_space_and_non_ascii_path(self):
         if l2lib.BASH is None:
-            self.skipTest(l2lib.env_skip_reason("bash が見つからない（フックは hooks.json の command を bash で起動する）"))
+            self.skipTest(l2lib.env_skip_reason("bash が見つからない（フックは入口のスクリプトを bash で起動する）"))
         folder = os.path.realpath(tempfile.mkdtemp(prefix=FOLDER_PREFIX))
         self.addCleanup(shutil.rmtree, folder, True)
         weird = os.path.join(folder, WEIRD_NAME)

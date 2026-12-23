@@ -22,7 +22,7 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | `preflight/` | 開始前の検査・設定の基準・対話か非対話かの判定・版の読み取り |
 | `report/` | 報告書 2 ファイルの生成・マスク |
 | `refresh/` | 鮮度の走査・点検の取得 |
-| `hooks/` | フックの判定（guard.sh・guard.py）・封印（seal.sh。利用者が Claude Code の外の端末で打つ、残った封印を外す命令 `release` を含む。モデルは起動しない）・試験とフックの所要時間を測る道具（`tests/`）。guard.sh・seal.sh の外部の命令はすべて `command -p`（標準の PATH）で引き、対象の場所へ cd しない（「フックの外部の命令」の節）。それらを起こす hooks.json の一段目の形は「hooks.json の一段目」の節、記録の形を変えるときの決まりは「制御面の記録の互換の規則」の節 |
+| `hooks/` | フックの入口のスクリプト（イベントごとの `claude-pre.sh`・`claude-post.sh`・`claude-end.sh`・`claude-start.sh`）・フックの判定（guard.sh・guard.py）・封印（seal.sh。利用者が Claude Code の外の端末で打つ、残った封印を外す命令 `release` を含む。モデルは起動しない）・試験とフックの所要時間を測る道具（`tests/`）。guard.sh・seal.sh の外部の命令はすべて `command -p`（標準の PATH）で引き、対象の場所へ cd しない（「フックの外部の命令」の節）。それらを起こす入口のスクリプトの形は「フックの入口のスクリプト」の節、記録の形を変えるときの決まりは「制御面の記録の互換の規則」の節 |
 | `checks/` | 決定論の検査（lint） |
 | `setup/` | venv の構築と破棄（`requirements.txt` は空） |
 | `run/` | 開発者が手で試験などを回すときに任意で使う、時間の上限つきの起動のラッパー（`run_via_job.sh`。bash の timeout で包む。Python を PowerShell から起動しないので Start-Job は使わない。診断の手順からは使わない） |
@@ -38,17 +38,19 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 6. 実行時にこのフォルダのファイルを書き換えない。修正はメンテナのレビューつきのコミットで行い、試験（`tests/`）と決定論の検査（`checks/`）を同じコミットで通す
 7. 終了コードの扱い: 0 は完了（未実施・送信 0・遮断での停止も正当な終了）、1 は内部エラー、2 は使い方の誤り、10 は実行単位の停止（3 要素をそのまま出す）、12 は検査不能と対象の変化、13 は環境の不備。0 以外では手順を止めて封筒を示す。例外は B02（canary の発火）だけ: フックに道具の呼び出しを止められたとき（正常な自己試験）も、終了コード 13（フックが止めなかった）が返ったときも、止めずに封筒の next（B03）へ進む。B03 がフックの稼働の結果を記録し、止めなかったときは動的確認を HOOK_NOT_CONFIRMED で止める
 
-## hooks.json の一段目（規約の例外）
+## フックの入口のスクリプト
 
-`../../hooks/hooks.json` の各イベントの command（一段目）は、`bash "${CLAUDE_PLUGIN_ROOT}/…/*.sh"` の形ではなく、if・for を含む 1 行のシェルの命令にしている。拡張の規約（制御構造を含む実行行はファイルにする）の例外で、持ち主の判断でこの形を保つ。
+Claude Code のフックの設定は `../../adapters/claude-code.json`（`../../.claude-plugin/plugin.json` の hooks が指す。既定の置き場所の `hooks/hooks.json` は置かない）。各イベントの command は `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/<入口>.sh"` の形だけで、引数・前置き・制御構造を持たない。入口のスクリプト（一段目）が制御面の記録を確かめてから、本体（guard.sh・seal.sh）を起こす。
 
 | 項目 | 内容 |
 |---|---|
-| 理由 | (1) 制御面に記録が無いとき（診断していないふだんの作業）は bash の組み込みだけで終え、python と 2 つ目の bash を起動しない。PreToolUse は matcher が * で、すべての道具の呼び出しで動くため (2) 2 つ目の bash を、BASH_ENV と ENV を空にした特権モード（`-p`）で起動し、環境変数が指す起動ファイルと環境の関数を読ませない |
-| 許す中身 | ホームの決め方（Windows の Git Bash と Cygwin は USERPROFILE、ほかは HOME。決められなければ `exit 0`）・制御面の記録の有無の確かめ（イベントごとに決めた綴りに、組み込みの `[ -e ]`・`[ -L ]` を当てるだけ）・記録があれば `BASH_ENV= ENV= exec "$BASH" -p` で `hooks/guard.sh` か `hooks/seal.sh` を起動し、無ければ `exit 0`。PreToolUse だけは、BASH_ENV・ENV があったかの印を guard.sh の第 1 引数で渡す |
-| 入れないもの | 外部の命令・python の起動・コマンドの置換・道具の入力（tool_input）の値の展開・道具の名前ごとの PreToolUse の入口（入口は matcher が * の 1 本だけ） |
-| 変えたときに通す試験と検査 | `tests/test_hooks_allowlist.py`（形・timeout・ホームの規則）・`hooks/tests/test_hooks.sh`（一段目を bash -c で起こした振る舞い）・`checks/sh_rules.py`（bash の構文）・`checks/surface_lint.py`（PreToolUse の matcher が * だけ）・`checks/naming.py`（置き場所の綴りがプラグインの名前と一致）。自己試験（`entry/bb.sh selftest`）で全部が回る |
-| 一緒に直すもの | 記録の綴りかホームの決め方を変えるときは、`hooks/guard.sh`・`hooks/seal.sh`・`hooks/guard.py`・`entry/bb.sh` の同じ規則を同じコミットで直す |
+| 入口 | `hooks/claude-pre.sh`（PreToolUse。matcher を置かず、すべての道具の呼び出しで動く）・`hooks/claude-post.sh`（PostToolUse。matcher は AskUserQuestion）・`hooks/claude-end.sh`（SessionEnd）・`hooks/claude-start.sh`（SessionStart）。名前の `claude-` が、入口を起こすホスト（Claude Code）を示す。ホストは環境変数でなく、起きた入口で決める |
+| command の bash | Claude Code が起こす bash が、PATH で探した bash で入口のスクリプトを起こす。入口から先（入口・guard.sh・seal.sh）は PATH によらない。PATH に空・相対の項目（`.` を含む）・作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下の項目・仮想環境の中の項目があると、そこに置かれた bash が入口より先に動き得て、それ自体は止められない。そこで canary の段の guard.sh（`guard_path_flag`）が、起動した時の PATH（`GUARD_PATH0`）を組み込みだけで確かめ、項目があれば guard.py に渡す環境の印に R を足す（canary の記録の env_flags に残り、B03 が診断区間を始めない。HOOK_NOT_CONFIRMED。細目は env_flags。規則は bb.sh の B01 の `bb_python_env_ok` に作業ディレクトリの下を足したもの）。試験は `tests/test_l2_hook_path.py`・`tests/test_hooks_flow.py` の CanaryNotConfirmed・`tests/test_hooks_guard.py` の Main（印の受け取り）・`hooks/tests/test_hooks.sh` の hk-c-path-* と hk-f3-* |
+| 理由 | (1) 制御面に記録が無いとき（診断していないふだんの作業）は、入口が bash の組み込みだけで終え、python と本体の bash を起動しない (2) 本体の bash を、BASH_ENV と ENV を空にした特権モード（`-p`）で起動し、環境変数が指す起動ファイルと環境の関数を読ませない |
+| 許す中身 | プラグインの名前の変数（`name`。`checks/naming.py` の SHELL_FILES）・ホームの決め方（Windows の Git Bash と Cygwin は USERPROFILE、ほかは HOME。決められなければ `exit 0`）・制御面の記録の有無の確かめ（イベントごとに決めた綴りに、組み込みの `[ -e ]`・`[ -L ]` を当てるだけ）・記録があれば `BASH_ENV= ENV= exec "$BASH" -p` で `hooks/guard.sh`（PreToolUse は BASH_ENV・ENV があったかの印〔B・E・BE・空〕、PostToolUse は post）か `hooks/seal.sh`（end・start）を起動し、無ければ `exit 0`。PreToolUse だけは、BASH_ENV・ENV の印を最初の文で取る |
+| 入れないもの | 外部の命令・python の起動・コマンドの置換・道具の入力（tool_input）の値の展開・cd・ほかのファイルの読み込み・道具の名前ごとの PreToolUse の入口（入口は matcher の無い 1 本だけ） |
+| 変えたときに通す試験と検査 | `tests/test_hooks_allowlist.py`（AdapterJson〔設定の形・timeout・matcher〕・EntryScripts〔入口のコードの行の全体・組み込みだけ・名前の変数〕・AdapterCommand〔command を bash -c で起こす通し〕）・`hooks/tests/test_hooks.sh`（入口を起こした振る舞い・ホームの規則・AD の節の通し）・`checks/sh_rules.py`（bash の構文）・`checks/surface_lint.py`（PreToolUse の項目に matcher が無い・`hooks/hooks.json` を置かない）・`checks/classc.py`（plugin.json の hooks）・`checks/naming.py`（名前の変数と置き場所の綴り）。自己試験（`entry/bb.sh selftest`）で全部が回る |
+| 一緒に直すもの | 記録の綴りかホームの決め方を変えるときは、4 つの入口のスクリプト・`hooks/guard.sh`・`hooks/seal.sh`・`hooks/guard.py`・`entry/bb.sh` の同じ規則を同じコミットで直す |
 
 ## フックの外部の命令
 

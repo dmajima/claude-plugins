@@ -1,9 +1,10 @@
 """フックの所要時間を測る道具（hooks/tests/measure_hooks.py）の試験。
 
-道具は hooks.json の各イベントの一段目の command（hooks[event][0]["hooks"][0]["command"]）を Claude Code と同じく bash -c で起こし、
-場面ごとの終了コードを確かめながら時間を測る。hooks.json の形や一段目・guard.sh・seal.sh の振る舞いが変わって道具が壊れると、公開の関門で
-初めて分かるので、ふだんの試験で 1 回ずつ回し、期待の終了コードと違う回（problems）が無いことと、出力の欄（p50・p95・p99・最大）を確かめる
-（一段目の統合の試験にもなる）。利用者のホーム側の基点には触れない（道具が一時のホームを作る）。ネットワークは使わない。
+道具はフックの設定（plugin.json の hooks が指す adapters/claude-code.json）の各イベントの command（hooks[event][0]["hooks"][0]["command"]）を
+Claude Code と同じく bash -c で起こし（command の bash が入口のスクリプトを起こす）、場面ごとの終了コードを確かめながら時間を測る。設定の形や
+入口のスクリプト・guard.sh・seal.sh の振る舞いが変わって道具が壊れると、公開の関門で初めて分かるので、ふだんの試験で 1 回ずつ回し、期待の
+終了コードと違う回（problems）が無いことと、出力の欄（p50・p95・p99・最大）を確かめる（command から入口と本体までの統合の試験にもなる）。
+利用者のホーム側の基点には触れない（道具が一時のホームを作る）。ネットワークは使わない。
 """
 import sys
 

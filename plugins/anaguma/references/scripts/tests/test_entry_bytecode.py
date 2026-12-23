@@ -2,8 +2,8 @@
 
 - 起動の形: bb.sh・guard.sh・setup/setup_venv.sh・run/run_via_job.sh・hooks/tests/test_hooks.sh の python の起動と、
   試験の python から python を起こす箇所（sys.executable と -I の並び）は、すべて -I -B（-I は PYTHONDONTWRITEBYTECODE も無視する）
-- 実際の起動: プラグインの写し（一時のフォルダ。__pycache__ と tests を除く）の guard.sh（hooks.json の command。canary の段と
-  診断区間の段）・bb.sh（記録した python へ渡す段）・run_via_job.sh（コードの中の保護の無いスクリプト）を起動し、写しに
+- 実際の起動: プラグインの写し（一時のフォルダ。__pycache__ と tests を除く）の guard.sh（フックの設定の command が起こす入口の
+  スクリプトから。canary の段と診断区間の段）・bb.sh（記録した python へ渡す段）・run_via_job.sh（コードの中の保護の無いスクリプト）を起動し、写しに
   __pycache__ も .pyc もできない。最後に -B を付けない起動で写しに .pyc ができることを確かめ、検出が効いていることを示す
 """
 import sys
@@ -94,7 +94,7 @@ class NoBytecode(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.tmp, True)
         self.copy = os.path.join(self.tmp, "plugin")
         ignore = shutil.ignore_patterns("__pycache__", "*.pyc", "tests")
-        for name in (".claude-plugin", "hooks", "references"):
+        for name in (".claude-plugin", "adapters", "references"):
             shutil.copytree(os.path.join(l2lib.PLUGIN_ROOT, name), os.path.join(self.copy, name), ignore=ignore)
         self.scripts = os.path.join(self.copy, "references", "scripts")
         self.home = os.path.join(self.tmp, "home")

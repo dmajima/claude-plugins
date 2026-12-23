@@ -123,7 +123,7 @@ def create_window(deps, sid, run_id, mode, venv, entry, work, capability, attend
                   surface=None):
     """診断区間の印を作る。venv は venv.json の内容。bash が読む欄が安全でなければ WindowUnsafe。
     surface は B03 の面の判定（任意。フックは読まない）"""
-    # 「.」で始まる名前は hooks.json の control/*/window.json の走査に掛からないので診断区間の鍵にしない
+    # 「.」で始まる名前はフックの入口のスクリプトの control/*/window.json の走査に掛からないので診断区間の鍵にしない
     if not schema.is_session_id(sid) or sid.startswith("."):
         raise WindowUnsafe("session_id の形が違います")
     now = deps.now_epoch()
@@ -399,7 +399,8 @@ def _find_canaries(deps, run_id, digest):
 
 def check_canary(deps, run_id, nonce, entry_flags=None):
     """B03 の照合。合格の条件: pending があり期限内 / canary.json がちょうど 1 つ一致 /
-    canary.ran が無い / permission_mode が [A-Za-z]{1,32} / agent_context がある / env_flags が空 /
+    canary.ran が無い / permission_mode が [A-Za-z]{1,32} / agent_context がある / env_flags が空（フックの環境の B・E・F・S・O・P と、
+    PATH の印 R が無い。不合格のときは hook_env_flags に印を返す） /
     bb.sh を起動した Bash の道具の環境の印が空（entry_flags は試験の注入口で、既定は envpolicy.entry_env_flags）"""
     pending, status = read_pending(deps, nonce)
     if pending is None or pending.get("run_id") != run_id:
@@ -420,7 +421,8 @@ def check_canary(deps, run_id, nonce, entry_flags=None):
     if not schema.matches(schema.PERMISSION_MODE, record.get("permission_mode")):
         return _fail("no_permission_mode", session_id=sid)
     if record["env_flags"] != "":
-        return _fail("env_flags", session_id=sid, permission_mode=record["permission_mode"])
+        # フックの環境の印（canary の記録の env_flags。PATH の印 R の表示に使う）
+        return _fail("env_flags", session_id=sid, permission_mode=record["permission_mode"], hook_env_flags=record["env_flags"])
     # フックの環境の検査と同じ扱い（detail も env_flags。どちらの側かは entry_env_flags の有無で分かる）
     flags = envpolicy.entry_env_flags() if entry_flags is None else entry_flags
     if flags:

@@ -10,7 +10,7 @@
 |---|---|
 | `distribution.py` | 配布物の列挙（`snapshot`・`pin`。ここ 1 か所）と検査の対象の決め（試験と誤検知ベンチの検体の除外と許可。「検査の対象」の節）・同梱しない形式（`check_bundle`）・references の 300 行（`check_line_limit`） |
 | `ast_rules.py` | Python の AST の 9 検査（`check_network`・`check_environ`・`check_writes`・`check_forbidden`・`check_subprocess`・`check_head`・`check_imports`・`check_encoding`・`check_cli`） |
-| `sh_rules.py` | 全 `*.sh` と hooks.json の command の bash 4 以降の構文・LF・shebang（`check`。例外は、版で分けた 1 行の形の EPOCHSECONDS だけ〔bash 3.2・4 では読まれない〕） |
+| `sh_rules.py` | 全 `*.sh`（フックの入口のスクリプトを含む）と、フックの設定（`adapters/` の直下の `*.json`）の command の bash 4 以降の構文・LF・shebang（`check`。例外は、版で分けた 1 行の形の EPOCHSECONDS だけ〔bash 3.2・4 では読まれない〕） |
 | `frontmatter.py` | スキル・エージェント・コマンドの frontmatter（`check`。コマンドは一覧の名前だけで、起動するスキル・argument-hint・disable-model-invocation をコマンドごとに決める） |
 | `reason_codes.py` | 配布物の大文字の符号が理由コードの一覧の中（`check`） |
 | `fixed_text.py` | 固定文の逐語（`check_verbatim`）と長さ（`check_length`） |
@@ -18,14 +18,14 @@
 | `readme.py` | プラグインの README の題と必須の節と固定文・コマンドの名前（`check`。実物にも適用する。題は「# プラグインの名前」、冒頭は FT-OV と 3 文以内、用途と限界の FT-A1〜A4 は「使う前に」の節で、その節は最短の手順・導入手順・使い方の節より前。節ごとの固定文に FT-D1〜D3・FT-C3 を含む。commands/ のコマンドは README に「/プラグインの名前:コマンドの名前」で書く） |
 | `provenance.py` | 出典台帳と引き継いだファイルの双方向（`check_ledger`）・引用の上限（`check_quotes`） |
 | `hidden_chars.py` | 隠し文字・会話の型の区切りの印・セクション記号（`check`） |
-| `classc.py` | 分類 C の n-gram（`check_ngrams`）・検査文字列（`check_teststrings`）・plugin.json と名前と台帳（`check_manifest`） |
+| `classc.py` | 分類 C の n-gram（`check_ngrams`）・検査文字列（`check_teststrings`）・plugin.json と名前と台帳（`check_manifest`。plugin.json の hooks が `./adapters/claude-code.json` を指し、その設定があること） |
 | `synthetic.py` | fixture・evals・デモの合成データ（`check`）。値の許可（予約名・許可台帳・代表の公開アドレス・電話の形）の定数もここ。IP アドレスが許可の内か（公開でないか）は `../core/ipspecial.py` の表で決める（Python の版によらない） |
 | `knowledge_lint.py` | 知識資産の鮮度の 6 欄（`check`） |
 | `traceability.py` | evals の安全系の表と安全系に入れないケースの表の振り分け・ケースの「- 関連する試験:」の 1 行と表の ID の一致・ID の実在（`check`） |
 | `naming.py` | プラグインの名前の一致（`check`。名前は配布物の `core/names.py` の PLUGIN_NAME を AST で読む。plugin.json の name と homepage・実行時の Python の文字列に名前を書くのは names.py だけ・シェルの各ファイルの先頭の名前の変数〔`SHELL_FILES`〕と、それ以外の行と一覧の外のシェルに名前を書かないこと・文書と JSON のコマンド・名前空間・状態の置き場所・キャッシュ・導入の指定・表示の文の接頭辞の綴り） |
 | `oldname.py` | 旧い名前の残り（`check`。全テキストファイルの本文とパス。許す語は上流の名前と出典の記録だけで語の単位〔`ALLOWED`〕、ファイルごとに外すのはライセンスの逐語の写しの本文だけ〔`FILE_ALLOWED`〕。旧い名前はこの検査と試験のファイルにも書かず、綴りをつないで組み立てる） |
 | `internal_ids.py` | 内部の ID の残り（`check`。設計の工程の内部の番号〔決定と取り決め・ユーザーの決定・設計の安全の管理・レビュー〕・観測の記録への参照・設計の文書の名前と文書を指す語・作業の担当の名前を、Markdown の本文・JSON の文の値と説明の欄の値・Python の注記と文字列〔tokenize〕・シェルの本文で見つける。JSON の鍵と構造の欄の識別子だけの値・Python の識別子と、置き場所によらず tests という名のフォルダの下は見ない。知識資産の事案の ID は `knowledge/viewpoints-incidents.json` の鍵から読んで通す。節の番号だけの参照は版の番号と見分けられないので見つけない〔利用ルール 12〕。綴りはこの検査と試験のファイルにも書かず、つないで組み立てる） |
-| `surface_lint.py` | 面の表の形と 0.1.0 の不変条件（`check_profiles`。面は cli と desktop-code だけ）・許可名の /2 の規則と面の表（進捗の道具を通す入口の値 progress_entrypoints は desktop-code の entrypoints の中だけ）・hooks.json の PreToolUse の matcher が * だけであることの突き合わせ（`check_allowlist`）・公開の関門（`check_release_gate`。試験の APPLY_TO_DISTRIBUTION は True で、ふだんの試験で実物に当てる。利用ルール 10） |
+| `surface_lint.py` | 面の表の形と 0.1.0 の不変条件（`check_profiles`。面は cli と desktop-code だけ）・許可名の /2 の規則と面の表（進捗の道具を通す入口の値 progress_entrypoints は desktop-code の entrypoints の中だけ）・フックの設定（`adapters/claude-code.json`）の PreToolUse の項目が matcher を持たず、すべての道具の呼び出しに当たることと、既定の置き場所の `hooks/hooks.json` を置かないことの突き合わせ（`check_allowlist`）・公開の関門（`check_release_gate`。試験の APPLY_TO_DISTRIBUTION は True で、ふだんの試験で実物に当てる。利用ルール 10） |
 
 ## 利用ルール
 

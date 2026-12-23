@@ -77,7 +77,7 @@
 - Desktop にアップロードして同期した写し（`~/.claude/plugins/synced/` の下）は、CLI のセッションでも有効になる。この写しを無効にする操作は確かめていない
 - 無効にしても制御面の記録は残る。有効に戻すと、残った記録でフックの判定がまた動く（4 章の 6）
 - disableAllHooks（設定の `"disableAllHooks": true`）は、ほかのプラグインのフックと、利用者・プロジェクトの設定のフックも止めるので勧めない。このとき、このプラグインのスキルは動くが、canary check は診断区間を始めない。検証環境への動的確認は行われず（HOOK_NOT_CONFIRMED）、ローカルへの確認は「フック未確認（local）」と記録して行い、静的診断・依存の照合・設定監査は続く
-- このプラグインのフックは `hooks/hooks.json` の 1 本だけで、スキルの frontmatter のフックは使わない
+- このプラグインのフックは `adapters/claude-code.json`（plugin.json の hooks が指す設定）の 1 本だけで、スキルの frontmatter のフックは使わない
 
 ## 4. 診断区間が残った・フックの不具合
 
@@ -159,7 +159,7 @@ ls -ld control/*/window.json control/*/seal.json pending/*.json clear-handoff/en
 | anaguma が 2 つ有効 | Desktop から同期した写し（`~/.claude/plugins/synced/` の下）と CLI で入れた写しのように、同じプラグインが 2 つ有効 | 片方を無効にする（3 章） |
 | 面の表か許可名を読めない | プラグインの写しの不足・壊れたファイル | プラグインを入れ直す |
 | フックが見たシェルの道具の名前が許可名の表にない（tool_unknown） | canary（canary fire）を、Bash・PowerShell でない名前のシェルの道具で実行した | Claude Code の CLI か、Claude Desktop の Code の面の Bash で、新しい実行を session start から始める |
-| 環境の変数がある・canary check の前に手順が進んでいた | 6 章の動作要件に外れた環境（BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4）・手順の外の先行 | `../safety/window.md` の 5 章のとおり、新しい実行を session start から手順どおりに進める |
+| 環境の変数がある・フックの環境の PATH・canary check の前に手順が進んでいた | 6 章の動作要件に外れた環境（BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4・フックの環境の PATH の空・相対の項目と作業ディレクトリの下の項目と仮想環境の中の項目）・手順の外の先行 | フックの環境の PATH のときは、先にその項目を PATH から外した端末から Claude Code を起動し直す（6 章）。`../safety/window.md` の 5 章のとおり、新しい実行を session start から手順どおりに進める |
 
 ## 5. 再開
 
@@ -174,8 +174,9 @@ ls -ld control/*/window.json control/*/seal.json pending/*.json clear-handoff/en
 - 実機で確かめた Claude Code の版と項目は `env-guide.md` の 2.4。動的確認の可否は版ではなく能力（診断区間を始める前の canary の記録）で決め、版は表示だけに使う。版が読めなければ「版不明」と表示する
 - 対象の `disableAllHooks: true` は本プラグインのフックも止めるので、検証環境への動的確認は始まらない（3 章）
 - フックの環境と、bb.sh を起動する Bash の道具の環境のどちらかに、BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4 があると、診断区間を始めない（canary check の表示に変数の名前が出る）
+- フックの環境の PATH に、空・相対の項目（`.` を含む）か、作業ディレクトリ・CLAUDE_PROJECT_DIR の下の項目か、仮想環境の中の項目があると、診断区間を始めない（canary check の表示に PATH の 1 行が出る。フックの命令の bash は PATH で探すので、そこに置かれた bash が先に動き得る。`limits.md` の 1 章）。それらの項目を PATH から外した端末から Claude Code を起動し直す
 - 封印を移す・戻すのは SessionEnd・SessionStart のフック。これらのフックが動かない終わり方では、封印が残る（4 章の先頭の命令で外す）
-- SessionEnd のフックは、Claude Code の SessionEnd のフックの全体の予算（既定 1.5 秒。プラグインのフックの timeout では上がらない）の内に終える必要がある。予算を超えるとフックが取り消され、封印が残ることがある（封印を移す動きを最初に行うので、封印は無くならない。残った封印は 4 章の先頭の命令で外す。実測は Windows で中央値 約 70〜97 ms〔最大 約 307 ms〕、WSL の Ubuntu で中央値 約 6〜9 ms〔最大 約 12 ms〕。`limits.md` の 3 章）。端末が遅くて封印が残り続けるときは、利用者の環境変数 CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS（ミリ秒）で予算を上げる
+- SessionEnd のフックは、Claude Code の SessionEnd のフックの全体の予算（既定 1.5 秒。プラグインのフックの timeout では上がらない）の内に終える必要がある。予算を超えるとフックが取り消され、封印が残ることがある（封印を移す動きを最初に行うので、封印は無くならない。残った封印は 4 章の先頭の命令で外す。実測は Windows で中央値 約 82〜110 ms〔最大 約 250 ms〕、WSL の Ubuntu で中央値 約 6〜10 ms〔最大 約 14 ms〕。`limits.md` の 3 章）。端末が遅くて封印が残り続けるときは、利用者の環境変数 CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS（ミリ秒）で予算を上げる
 - bb.sh・setup_venv.sh・teardown_venv.sh は、最初の外部の命令の前に、PATH から空・相対の項目と、作業ディレクトリ・CLAUDE_PROJECT_DIR の下の項目を除く。date・python3 をそれらの場所にだけ置いた環境では、その命令が見つからずに止まる。フック（guard.sh・seal.sh）は、外部の命令（date・mv・rm・mkdir・sha256sum など）を標準の PATH（`command -p`）だけから引くので、それらが標準の場所（/usr/bin・/bin など）に無い環境では止める側に倒れる（診断区間の中は止まり、SessionEnd は封印を移せずに封印のまま。`env-guide.md` の 2.5）。ただし、命令が使えた間に終えて sealed-ended へ移した封印は、命令が使えなくなった後に再開しても戻せず、そのセッションは封印の外になる（まれ。止める側に倒れない残り。`limits.md` の 1 章）
 - 同じ対象の診断を 2 つのセッションで同時に行わない（同じ対象の動的確認はロックで 1 つずつに限られ、後から始めた方が止まる。7 章の 6）
 - 診断の最中（診断を始めてから、そのセッションを終えるまで）は、プラグインの更新と `/reload-plugins` をしない。自動更新が有効なら、診断の最中に別のセッションを新しく始めると、その開始で更新が走ることがあるので、別のセッションを始めないか、先に自動更新を切る。版が混ざると、古い版の python は新しい版が書いた記録（足した欄）を壊れた記録として扱い、止める側に倒れる（診断区間の外か封印のモードになり、診断を続けられなくなる）

@@ -2,10 +2,11 @@
 checks/surface_lint.py の check_allowlist）。
 
 表の行: 実物の許可名の写しに変異を当てた fixture で、/2 の形・command_tools と file_tools と check_form と progress_entrypoints の規則・
-面の表との突き合わせ（progress_entrypoints は面の表の desktop-code の entrypoints の中だけ。x20 の M3）・hooks.json の PreToolUse の
-matcher が * だけ（道具の名前ごとの入り口を置かない。Cowork の仮想マシンのシェルの入り口は LD-133 で外した）を確かめる。ファイルが
-無い・読めないときは違反。
-実物: プラグインの許可名・面の表・hooks.json で違反 0 件。
+面の表との突き合わせ（progress_entrypoints は面の表の desktop-code の entrypoints の中だけ。x20 の M3）・フックの設定
+（adapters/claude-code.json）の PreToolUse の項目が matcher を持たない（すべての道具の呼び出しに当たる。道具の名前ごとの入り口を置かない。
+Cowork の仮想マシンのシェルの入り口は LD-133 で外した。* と空の matcher も置かない）・既定の置き場所の hooks/hooks.json を置かないことを
+確かめる。ファイルが無い・読めないときは違反。
+実物: プラグインの許可名・面の表・フックの設定で違反 0 件。
 """
 import sys
 
@@ -31,11 +32,11 @@ from checks import surface_lint  # noqa: E402
 
 APPLY_TO_DISTRIBUTION = True
 
-HOOKS = {"hooks": {"PreToolUse": [{"matcher": "*", "hooks": []}]}}
+HOOKS = {"hooks": {"PreToolUse": [{"hooks": []}]}}
 VM_HOOK = {"matcher": "mcp__workspace__bash", "hooks": []}
 
 
-def tree(change=None, hooks=None, profiles=None, drop=()):
+def tree(change=None, hooks=None, profiles=None, drop=(), files_extra=None):
     data = ss.allowlist_data()
     if change is not None:
         change(data)
@@ -45,10 +46,11 @@ def tree(change=None, hooks=None, profiles=None, drop=()):
     files = {
         surface_lint.ALLOWLIST: json.dumps(data, ensure_ascii=False),
         surface_lint.PROFILES: json.dumps(prof, ensure_ascii=False),
-        surface_lint.HOOKS_JSON: json.dumps(HOOKS if hooks is None else hooks),
+        surface_lint.ADAPTER: json.dumps(HOOKS if hooks is None else hooks),
     }
     for rel in drop:
         files.pop(rel)
+    files.update(files_extra or {})
     return files
 
 
@@ -61,12 +63,12 @@ def vm_tool(data):
 ROWS = (
     ("sa-001", tree(), []),
     # LD-133: 道具の名前ごとの PreToolUse の入り口（Cowork の仮想マシンのシェルの段など）は置かない
-    ("sa-002", tree(hooks={"hooks": {"PreToolUse": [{"matcher": "*", "hooks": []}, VM_HOOK]}}), ["surface.allowlist"]),
-    ("sa-003", tree(hooks={"hooks": {"PreToolUse": [{"matcher": "*", "hooks": []}, {"matcher": "Bash", "hooks": []}]}}), ["surface.allowlist"]),
+    ("sa-002", tree(hooks={"hooks": {"PreToolUse": [{"hooks": []}, VM_HOOK]}}), ["surface.allowlist"]),
+    ("sa-003", tree(hooks={"hooks": {"PreToolUse": [{"hooks": []}, {"matcher": "Bash", "hooks": []}]}}), ["surface.allowlist"]),
     ("sa-005", tree(lambda d: d.update({"schema": "bb.window-allowlist/1"})), ["surface.allowlist"]),
     ("sa-007", tree(lambda d: d["command_tools"]["PowerShell"]["input_keys"].append("env")), ["surface.allowlist"]),
     ("sa-010", tree(drop=(surface_lint.ALLOWLIST,)), ["surface.allowlist"]),
-    ("sa-011", tree(drop=(surface_lint.HOOKS_JSON,)), ["surface.allowlist"]),
+    ("sa-011", tree(drop=(surface_lint.ADAPTER,)), ["surface.allowlist"]),
     ("sa-012", tree(lambda d: d["check_form"].update({"re": "("})), ["surface.allowlist"]),
     ("sa-013", tree(drop=(surface_lint.PROFILES,)), ["surface.profiles"]),
     # 観測した名前として足すシェルの道具は、規則（conditional の bb_forms など）に合えば表の形としては読める
@@ -77,6 +79,15 @@ ROWS = (
     ("sa-017", tree(lambda d: d.update({"progress_entrypoints": []})), ["surface.allowlist"]),
     ("sa-018", tree(lambda d: d.update({"progress_entrypoints": ["x-other"]}),
                     profiles=lambda p: ss.set_fact(p, "desktop-code", "entrypoints", ["claude-desktop", "x-other"])), []),
+    # PreToolUse の項目は matcher を持たない（* は正規表現として読めず、空の値は全部の道具に当たる意味を版の解釈に任せる）
+    ("sa-019", tree(hooks={"hooks": {"PreToolUse": [{"matcher": "*", "hooks": []}]}}), ["surface.allowlist"]),
+    ("sa-020", tree(hooks={"hooks": {"PreToolUse": [{"matcher": "", "hooks": []}]}}), ["surface.allowlist"]),
+    # PreToolUse の項目が無い・形が違う設定は読めないとする
+    ("sa-021", tree(hooks={"hooks": {"PreToolUse": []}}), ["surface.allowlist"]),
+    ("sa-022", tree(hooks={"hooks": {"PreToolUse": ["x"]}}), ["surface.allowlist"]),
+    ("sa-023", tree(hooks={"hooks": {"PostToolUse": [{"matcher": "AskUserQuestion", "hooks": []}]}}), ["surface.allowlist"]),
+    # 既定の置き場所の hooks/hooks.json は、マニフェストの hooks の設定と二重に登録されるので置かない
+    ("sa-024", tree(files_extra={surface_lint.IMPLICIT_HOOKS: json.dumps(HOOKS)}), ["surface.allowlist"]),
 )
 
 

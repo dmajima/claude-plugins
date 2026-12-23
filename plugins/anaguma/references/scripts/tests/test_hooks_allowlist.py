@@ -1,9 +1,12 @@
-# 診断区間の許可名のファイルと hooks.json・guard.sh の一致の試験（08-impl-contracts の 3.2・3.3・5.11。AC-12・INV-51・AC-55）
+# 診断区間の許可名のファイルとフックの設定・入口のスクリプト・guard.sh の一致の試験（08-impl-contracts の 3.2・3.3・5.11。AC-12・INV-51・AC-55）
 # - window-allowlist.json の形・許可名・agents の欄が agents/ のファイル名と一致すること（INV-51）
 # - bb_forms・canary_form・close_form が entry/dispatch の 3.2 の表と同じ正規表現であること
 # - guard.sh の定数（高速許可・B32 の REST・entry_relative）が JSON と一致すること
-# - hooks.json の形（shell bash・PreToolUse と PostToolUse は timeout 30・SessionStart と SessionEnd は 10〔LD-121 の (4)〕・一段目の
-#   ホームの規則〔LD-120 の (1)〕）と、onFailure を使わないこと（OP-11）
+# - フックの設定（plugin.json の hooks が指す adapters/claude-code.json）の形（shell bash・PreToolUse と PostToolUse は timeout 30・
+#   SessionStart と SessionEnd は 10〔LD-121 の (4)〕・PreToolUse は matcher を置かない・command は入口のスクリプトを起こすだけ）と、
+#   onFailure を使わないこと（OP-11）。既定の置き場所の hooks/hooks.json は置かない
+# - 入口のスクリプト（一段目。claude-pre.sh・claude-post.sh・claude-end.sh・claude-start.sh）の中身（BASH_ENV・ENV の印・ホームの規則
+#   〔LD-120 の (1)〕・走査の綴り・-p の起動と引数・組み込みだけ）と、command を bash -c で起こす通し（AdapterCommand）
 # - guard.sh のシェルの道具の名前・鍵の一覧と締め切りの定数が、許可名の /2 の command_tools と guard.py と同じこと
 # - LD-129 の (4)・LD-133 の (A)（x20 の M3）: 進捗の道具（progress_tools）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が
 #   progress_entrypoints（claude-desktop）のときだけ、guard.py と guard.sh の bash の段（診断区間の中の高速経路・封印のモード）が通すこと
@@ -15,6 +18,7 @@ sys.stderr.reconfigure(encoding="utf-8")
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -24,6 +28,7 @@ _SCRIPTS = os.path.dirname(_TESTS)
 if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
+import hook_testlib  # noqa: E402
 from checks import sh_rules  # noqa: E402
 from core import askbind, envpolicy, names, paths, schema, surface, window  # noqa: E402
 from entry import dispatch  # noqa: E402
@@ -34,10 +39,13 @@ from test_hooks_guard import ROOT, RUN, SID, GuardBase, hook_input  # noqa: E402
 
 PLUGIN = paths.plugin_root()
 ALLOWLIST = os.path.join(PLUGIN, "references", "safety", "window-allowlist.json")
-HOOKS_JSON = os.path.join(PLUGIN, "hooks", "hooks.json")
+MANIFEST = os.path.join(PLUGIN, ".claude-plugin", "plugin.json")
+ADAPTER = hook_testlib.adapter_path(PLUGIN)
 GUARD_SH = os.path.join(_SCRIPTS, "hooks", "guard.sh")
 SEAL_SH = os.path.join(_SCRIPTS, "hooks", "seal.sh")
 TEST_HOOKS_SH = os.path.join(_SCRIPTS, "hooks", "tests", "test_hooks.sh")
+# イベント → 入口のスクリプト（一段目）の場所
+ENTRY_FILES = dict((event, os.path.join(_SCRIPTS, "hooks", name)) for event, name in hook_testlib.ENTRIES.items())
 # B03（canary check）は診断区間が始まる前に 1 回だけ走るので診断区間の許可形に入れない（LD-87 の (5)）
 WINDOW_FORMS = ["B%02d" % number for number in range(4, 32)]
 
@@ -308,7 +316,7 @@ class GuardShellConstants(unittest.TestCase):
                 self.assertNotIn(name, self.text)
 
     def test_deadline_constants(self):
-        # LD-121: 締め切り 20 秒と python の予算の幅 3 秒は、bash の段と python の段で同じ。hooks.json の timeout（30 秒）より短い
+        # LD-121: 締め切り 20 秒と python の予算の幅 3 秒は、bash の段と python の段で同じ。フックの設定の timeout（30 秒）より短い
         self.assertEqual(self.number("GUARD_DEADLINE_S"), guard.DEADLINE_S)
         self.assertEqual(guard.DEADLINE_S, 20)
         self.assertEqual(self.number("GUARD_BUDGET_MARGIN_S"), guard.BUDGET_MARGIN_S)
@@ -435,115 +443,236 @@ class GuardShellConstants(unittest.TestCase):
         self.assertIsNone(re.search(r"^SEAL_PATH_NONE=", seal, re.M))
 
 
-class HooksJson(unittest.TestCase):
-    # PreToolUse（診断区間と封印の検査。LD-133: Cowork の仮想マシンのシェルの入り口は外したので 1 本）・PostToolUse（AskUserQuestion の
-    # 回答の記録。LD-86 の (1)）・SessionEnd と SessionStart（封印を移す・戻す。LD-87 の (3)(4)）
+class AdapterJson(unittest.TestCase):
+    # PreToolUse（診断区間と封印の検査。LD-133: Cowork の仮想マシンのシェルの入り口は外したので 1 本。matcher を置かず、すべての道具の
+    # 呼び出しに当てる）・PostToolUse（AskUserQuestion の回答の記録。LD-86 の (1)）・SessionEnd と SessionStart（封印を移す・戻す。LD-87 の (3)(4)）
     EVENTS = ["PreToolUse", "PostToolUse", "SessionEnd", "SessionStart"]
-    MATCHERS = {"PreToolUse": ["*"], "PostToolUse": ["AskUserQuestion"]}
+    MATCHERS = {"PostToolUse": "AskUserQuestion"}
     # LD-121 の (4): PreToolUse と PostToolUse は 30 秒（guard.sh の締め切り 20 秒より長い）、SessionStart・SessionEnd は 10 秒のまま
     TIMEOUTS = {"PreToolUse": 30, "PostToolUse": 30, "SessionEnd": 10, "SessionStart": 10}
-    # LD-120 の補い 3（LD-128 の (1)）: 4 つの一段目は同じ規則でホームを決める（guard.sh・seal.sh・bb.sh と同じ。test_hooks.sh の
-    # hk-home で振る舞いを突き合わせる）。MSYS・Cygwin は USERPROFILE だけ（HOME の値は使わない）。ホームを確かめられなければ、印を
-    # 探さずに 0
-    HOME_RULE = ('if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]]; then h=${USERPROFILE:-}; [ -n "$h" ] && [ -d "$h" ] || exit 0; '
-                 'else h=${HOME:-}; [ -n "$h" ] || exit 0; fi; ')
-    BASE = '"$h"/' + names.DATA_ROOT_SLASH + "/"
 
     def setUp(self):
-        self.data = read_json(HOOKS_JSON)
+        self.data = read_json(ADAPTER)
 
-    def hook_of(self, event, index=0):
-        entries = self.data["hooks"][event]
-        self.assertEqual(len(entries), len(self.MATCHERS.get(event, [None])))
-        self.assertEqual(len(entries[index]["hooks"]), 1)
-        return entries[index], entries[index]["hooks"][0]
+    def test_manifest_points_to_the_adapter(self):
+        # plugin.json の hooks がフックの設定を明示する（無いと既定の置き場所を探し、フックが登録されない）。既定の置き場所の hooks/hooks.json は
+        # 置かない（マニフェストの設定と二重に登録される）
+        manifest = read_json(MANIFEST)
+        self.assertEqual(manifest["hooks"], hook_testlib.MANIFEST_HOOKS)
+        self.assertEqual(os.path.normcase(os.path.join(PLUGIN, *manifest["hooks"][len("./"):].split("/"))), os.path.normcase(ADAPTER))
+        self.assertFalse(os.path.lexists(os.path.join(PLUGIN, "hooks")))
 
     def test_events_and_hook_shape(self):
         self.assertEqual(sorted(self.data), ["description", "hooks"])
         self.assertEqual(list(self.data["hooks"]), self.EVENTS)
         for event in self.EVENTS:
-            for index in range(len(self.MATCHERS.get(event, [None]))):
-                with self.subTest(event=event, index=index):
-                    entry, hook = self.hook_of(event, index)
-                    self.assertEqual(sorted(hook), ["command", "shell", "timeout", "type"])
-                    self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", self.TIMEOUTS[event]))
-                    if event in self.MATCHERS:
-                        self.assertEqual(entry["matcher"], self.MATCHERS[event][index])
-                    else:
-                        # source・reason の絞り込みは seal.sh が入力で行う（matcher に頼らない）
-                        self.assertEqual(sorted(entry), ["hooks"])
-                    self.assertIn(self.HOME_RULE + "for m in ", hook["command"])
+            with self.subTest(event=event):
+                entries = self.data["hooks"][event]
+                self.assertEqual(len(entries), 1)
+                entry = entries[0]
+                self.assertEqual(len(entry["hooks"]), 1)
+                hook = entry["hooks"][0]
+                self.assertEqual(sorted(hook), ["command", "shell", "timeout", "type"])
+                self.assertEqual((hook["type"], hook["shell"], hook["timeout"]), ("command", "bash", self.TIMEOUTS[event]))
+                if event in self.MATCHERS:
+                    self.assertEqual(sorted(entry), ["hooks", "matcher"])
+                    self.assertEqual(entry["matcher"], self.MATCHERS[event])
+                else:
+                    # PreToolUse は matcher を置かない（matcher の無い項目がすべての道具の呼び出しに当たる。* は正規表現として読めず、空の値は
+                    # 全部の道具に当たる意味を版の解釈に任せるので置かない）。SessionEnd・SessionStart の source・reason の絞り込みは seal.sh が
+                    # 入力で行う（matcher に頼らない）
+                    self.assertEqual(sorted(entry), ["hooks"])
+                # command は入口のスクリプトを起こすだけ（引数・前置き・制御構造を持たない。ホストは入口の名前の claude- で決める）
+                self.assertEqual(hook["command"], 'bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/%s"' % hook_testlib.ENTRIES[event])
+                self.assertEqual(os.path.normcase(hook_testlib.entry_script(event)), os.path.normcase(ENTRY_FILES[event]))
 
     def test_no_split_entry(self):
         # LD-133（U20）: 道具の名前ごとの PreToolUse の入り口（Cowork の仮想マシンのシェルの段）と、錨の記録の走査は無い
-        self.assertEqual([entry["matcher"] for entry in self.data["hooks"]["PreToolUse"]], ["*"])
-        text = read_text(HOOKS_JSON)
-        for word in ("mcp__workspace__bash", "split", "Cowork"):
-            with self.subTest(word=word):
-                self.assertNotIn(word, text)
+        self.assertEqual([sorted(entry) for entry in self.data["hooks"]["PreToolUse"]], [["hooks"]])
+        for path in [ADAPTER] + sorted(ENTRY_FILES.values()):
+            text = read_text(path)
+            for word in ("mcp__workspace__bash", "split", "Cowork"):
+                with self.subTest(file=os.path.basename(path), word=word):
+                    self.assertNotIn(word, text)
 
     def test_no_on_failure(self):
-        self.assertNotIn("onFailure", read_text(HOOKS_JSON))
+        self.assertNotIn("onFailure", read_text(ADAPTER))
+
+
+class EntryScripts(unittest.TestCase):
+    """フックの入口のスクリプト（一段目）。制御面にイベントごとの記録が無ければ bash の組み込みだけで 0、あれば BASH_ENV と ENV を空にした
+    特権モード（-p）の bash で guard.sh・seal.sh を決まった引数で起こす。コードの行（注記を除く）を全部突き合わせる"""
+
+    # LD-120 の補い 3（LD-128 の (1)）: 4 つの入口は同じ規則でホームを決める（guard.sh・seal.sh・bb.sh と同じ。test_hooks.sh の hk-home で
+    # 振る舞いを突き合わせる）。MSYS・Cygwin は USERPROFILE だけ（HOME の値は使わない）。ホームを確かめられなければ、印を探さずに 0
+    HOME_RULE = [
+        'if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]]; then',
+        '  h=${USERPROFILE:-}',
+        '  [ -n "$h" ] && [ -d "$h" ] || exit 0',
+        'else',
+        '  h=${HOME:-}',
+        '  [ -n "$h" ] || exit 0',
+        'fi',
+    ]
+    # 走査する記録（PreToolUse は診断区間の印・封印〔LD-87 の (4)〕・pending・/clear の持ち越しの記録〔LD-132 の補いの M-1 の (b)〕、
+    # PostToolUse は診断区間の印だけ〔記録は診断区間の中にあるときだけ〕、SessionEnd は封印と診断区間の印〔LD-132〕、SessionStart は終わった
+    # セッションの封印・封印・診断区間の印・/clear で終わったセッションの記録〔LD-132〕）
+    SCANS = {
+        "PreToolUse": ("control/*/window.json", "control/*/seal.json", "pending/*.json", "clear-handoff/ended/*.json"),
+        "PostToolUse": ("control/*/window.json",),
+        "SessionEnd": ("control/*/seal.json", "control/*/window.json"),
+        "SessionStart": ("sealed-ended/*.json", "control/*/seal.json", "control/*/window.json", "clear-handoff/ended/*.json"),
+    }
+    # 起こす本体と引数（PreToolUse は BASH_ENV・ENV の印。値は渡さない）
+    TARGETS = {"PreToolUse": ("guard.sh", '"$f"'), "PostToolUse": ("guard.sh", "post"), "SessionEnd": ("seal.sh", "end"),
+               "SessionStart": ("seal.sh", "start")}
+
+    def code(self, event):
+        """注記の行と空の行を除いたコードの行"""
+        return [line for line in read_text(ENTRY_FILES[event]).split("\n") if line.strip() and not line.lstrip().startswith("#")]
+
+    def expected(self, event):
+        lines = []
+        if event == "PreToolUse":
+            # BASH_ENV・ENV の印は最初の文で取る（2 つ目の bash では空にするので、guard.sh は自分では確かめられない）
+            lines.append('f="${BASH_ENV+B}${ENV+E}"')
+        lines.append("name='%s'" % names.PLUGIN_NAME)
+        lines.extend(self.HOME_RULE)
+        lines.append('b="$h/%s/$name"' % names.DATA_ROOT_SLASH.rsplit("/", 1)[0])
+        lines.append("for m in %s; do" % " ".join('"$b"/' + glob for glob in self.SCANS[event]))
+        # 存在の判定は -e か -L（壊れた・フォルダの記録も記録として起こす。-f を使わない。LD-92 の (3)）
+        lines.append('  if [ -e "$m" ] || [ -L "$m" ]; then')
+        script, argument = self.TARGETS[event]
+        # 2 つ目の bash は特権モード（-p）: 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)）
+        lines.append('    BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/%s" %s' % (script, argument))
+        lines.append("  fi")
+        lines.append("done")
+        lines.append("exit 0")
+        return lines
+
+    def test_code_lines(self):
+        for event in sorted(ENTRY_FILES):
+            with self.subTest(event=event):
+                self.assertEqual(self.code(event), self.expected(event))
+
+    def test_builtins_only(self):
+        # 記録が無ければ bash の組み込みだけ（入力を読まず・外部の命令と python と 2 つ目の bash を起動せずに exit 0）。exec の 1 行のほかに
+        # 外部の命令・コマンドの置換・リダイレクト・パイプ・cd・読み込み・eval が無い
+        for event in sorted(ENTRY_FILES):
+            code = "\n".join(self.code(event))
+            for forbidden in ("$(", "`", "read ", "cat", "python", ">", "<", "cd ", "eval", "source", "command ", "[ -f "):
+                with self.subTest(event=event, forbidden=forbidden):
+                    self.assertNotIn(forbidden, code)
+            with self.subTest(event=event, forbidden="|"):
+                # パイプを使わない（「-e か -L」と「ホームの確かめ」の || は使う。LD-92 の (3)）
+                self.assertNotIn("|", code.replace("||", ""))
+            with self.subTest(event=event, what="exec"):
+                self.assertEqual(code.count("exec "), 1)
 
     def test_base_is_the_plugin_name_only(self):
-        # 一段目の走査の基点は、本プラグインの名前（core/names.py）の置き場所だけ。改名の前の置き場所（この試験のファイルが旧い名前の
-        # lint に掛からないよう、綴りを分けて組み立てる）の記録では起動しない
-        text = read_text(HOOKS_JSON).replace('\\"', '"')
-        self.assertEqual(set(re.findall(r'"\$h"/\.claude/\.local/plugins/([^/"]+)/', text)), {names.PLUGIN_NAME})
-        self.assertNotIn("/plugins/" + "bug" + "-bounty/", text)
-
-    def assert_builtins_only(self, command):
-        # 記録が無ければ bash の組み込みだけ（入力を読まず・外部プロセスと 2 つ目の bash を起動せずに exit 0）
-        self.assertTrue(command.endswith("; done; exit 0"))
-        for forbidden in ("$(", "`", "read ", "cat", "python", ">", "<"):
-            with self.subTest(forbidden=forbidden):
-                self.assertNotIn(forbidden, command)
-        # パイプを使わない（「-e か -L」の || は使う。LD-92 の (3)）
-        self.assertNotIn("|", command.replace("||", ""))
-        # 一段目の存在の判定は -e か -L（壊れた・フォルダの記録も記録として起こす。-f を使わない）
-        self.assertNotIn("[ -f ", command)
-        self.assertIn('if [ -e "$m" ] || [ -L "$m" ]; then', command)
-
-    def test_command_shape(self):
-        command = self.hook_of("PreToolUse")[1]["command"]
-        self.assertTrue(command.startswith('f="${BASH_ENV+B}${ENV+E}"; ' + self.HOME_RULE + 'for m in '))
-        self.assertIn(self.BASE + "control/*/window.json", command)
-        # 封印（LD-87 の (4)）があるときも guard.sh を起動する（診断区間の印・pending と同じ扱い）
-        self.assertIn(self.BASE + "control/*/seal.json", command)
-        self.assertIn(self.BASE + "pending/*.json", command)
-        # LD-132 の補い（M-1 の (b)）: /clear の持ち越しの記録（clear-handoff/ended）だけがあるときも guard.sh を起動する（封印の無いセッションの
-        # サブエージェントの呼び出しを、持ち越しの封印ができる前から止める）
-        self.assertIn(self.BASE + "clear-handoff/ended/*.json", command)
-        # 2 つ目の bash は特権モード（-p）: 環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV・ENV を取り込まない（LD-56 の (2)）
-        self.assertIn('BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "$f"', command)
-        self.assert_builtins_only(command)
-
-    def test_post_tool_use_command(self):
-        # 診断区間の印があるときだけ guard.sh を post で起こす（封印・pending だけでは起こさない。記録は診断区間の中にあるときだけ）
-        command = self.hook_of("PostToolUse")[1]["command"]
-        self.assertEqual(
-            command,
-            self.HOME_RULE + 'for m in %scontrol/*/window.json; do if [ -e "$m" ] || [ -L "$m" ]; then '
-            'BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0' % self.BASE,
-        )
-        self.assert_builtins_only(command)
-
-    def test_session_commands(self):
-        # SessionEnd は封印があるとき、SessionStart は終わったセッションの封印があるとき。
-        # LD-132: /clear の持ち越しのため、SessionEnd は診断区間の印があるときも、SessionStart は封印・診断区間の印・/clear で終わったセッションの
-        # 記録（clear-handoff/ended）があるときも起こす（/clear の後の新しいセッションの SessionStart が先に来ても、記録を残せるように）
-        end_globs = "control/*/seal.json %scontrol/*/window.json" % self.BASE
-        start_globs = "sealed-ended/*.json %scontrol/*/seal.json %scontrol/*/window.json %sclear-handoff/ended/*.json" % (self.BASE, self.BASE, self.BASE)
-        for event, glob, arg in (("SessionEnd", end_globs, "end"), ("SessionStart", start_globs, "start")):
+        # 走査の基点は、本プラグインの名前（core/names.py）の置き場所だけ。名前は先頭の変数から組み立てる（checks/naming.py）。改名の前の
+        # 置き場所（この試験のファイルが旧い名前の lint に掛からないよう、綴りを分けて組み立てる）の記録では起動しない
+        for event in sorted(ENTRY_FILES):
+            text = read_text(ENTRY_FILES[event])
             with self.subTest(event=event):
-                command = self.hook_of(event)[1]["command"]
-                self.assertEqual(
-                    command,
-                    self.HOME_RULE + 'for m in %s%s; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p '
-                    '"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" %s; fi; done; exit 0' % (self.BASE, glob, arg),
-                )
-                self.assert_builtins_only(command)
-                self.assertTrue(os.path.isfile(os.path.join(_SCRIPTS, "hooks", "seal.sh")))
+                self.assertEqual(re.findall(r"^name='([^']*)'$", text, re.M), [names.PLUGIN_NAME])
+                self.assertEqual(re.findall(r'^b="([^"]*)"$', text, re.M), ["$h/" + names.DATA_ROOT_SLASH.rsplit("/", 1)[0] + "/$name"])
+                self.assertNotIn("/plugins/" + "bug" + "-bounty/", text)
+
+    def test_targets_exist(self):
+        for event in sorted(ENTRY_FILES):
+            with self.subTest(event=event):
+                self.assertTrue(os.path.isfile(os.path.join(_SCRIPTS, "hooks", self.TARGETS[event][0])))
+                self.assertTrue(read_text(ENTRY_FILES[event]).startswith("#!/usr/bin/env bash\n"))
+
+
+@unittest.skipIf(BASH is None, "環境: bash が見つからない")
+class AdapterCommand(unittest.TestCase):
+    """フックの設定の command を、Claude Code と同じく bash -c で起こす通しの試験（command の bash が PATH で探した bash で入口のスクリプトを
+    起こし、入口が -p の bash で guard.sh・seal.sh を起こす）。PATH の先頭に試験の bash のフォルダを置き、command の bash を試験の bash に
+    そろえる（ほかの試験は、入口のスクリプトを試験の bash で直に起こす。hook_testlib）。一時のホームを使い、利用者のホーム側の基点に触れない"""
+
+    SESSION = "5b82308b-4773-4dea-9424-e47e5e450d22"
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-adapter-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = os.path.join(self.tmp, "home")
+        self.cwd = os.path.join(self.tmp, "cwd")
+        os.makedirs(self.home)
+        os.makedirs(self.cwd)
+        self.base = os.path.join(self.home, *names.DATA_ROOT_RELATIVE)
+
+    def env(self, path=None):
+        env = envpolicy.child_env()
+        env["HOME"] = self.home.replace("\\", "/")
+        env["USERPROFILE"] = self.home
+        env["CLAUDE_PLUGIN_ROOT"] = PLUGIN.replace("\\", "/")
+        # Git Bash の /tmp を、消えない一時フォルダにする（一時のホームを指させない）
+        env["TMP"] = env["TEMP"] = tempfile.gettempdir()
+        env["PATH"] = path if path is not None else os.path.dirname(os.path.abspath(BASH)) + os.pathsep + env.get("PATH", "")
+        return env
+
+    def run_command(self, event, data, path=None):
+        """event の command を bash -c で起こし、入力の JSON を標準入力に渡す。(終了コード, 標準出力, 標準エラー)"""
+        done = subprocess.run([BASH, "-c", hook_testlib.command(event)], input=json.dumps(data, ensure_ascii=False).encode("utf-8"),
+                              env=self.env(path), cwd=self.cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+        return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+
+    def tool_input(self, tool, tool_input, event="PreToolUse"):
+        return {"session_id": self.SESSION, "transcript_path": "t.jsonl", "cwd": self.cwd.replace("\\", "/"), "permission_mode": "default",
+                "hook_event_name": event, "tool_name": tool, "tool_input": tool_input, "tool_use_id": "toolu_adapter"}
+
+    def session_input(self, event, **extra):
+        data = {"session_id": self.SESSION, "transcript_path": "t.jsonl", "cwd": self.cwd.replace("\\", "/"), "hook_event_name": event}
+        data.update(extra)
+        return data
+
+    def write_seal(self):
+        path = os.path.join(self.base, "control", self.SESSION, "seal.json")
+        os.makedirs(os.path.dirname(path))
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write('{"created_at":"2026-12-01T00:00:00.000Z","run_id":"r20261123T010203Z-1a2b3c4d","schema":"bb.seal/1","session_id":"%s"}\n'
+                         % self.SESSION)
+        return path
+
+    def test_no_record_ends_quietly(self):
+        # 記録が無ければ、どのイベントも 0・出力なしで終わり、状態のフォルダを作らない
+        rows = (("PreToolUse", self.tool_input("Bash", {"command": "ls"})),
+                ("PostToolUse", self.tool_input("AskUserQuestion", {"questions": []}, "PostToolUse")),
+                ("SessionEnd", self.session_input("SessionEnd", reason="other")),
+                ("SessionStart", self.session_input("SessionStart", source="startup")))
+        for event, data in rows:
+            with self.subTest(event=event):
+                self.assertEqual(self.run_command(event, data), (0, "", ""))
+        self.assertFalse(os.path.lexists(os.path.join(self.home, ".claude")))
+
+    def test_seal_round_trip(self):
+        # 封印のあるセッション: PreToolUse は Bash を止め（2 行の理由文）、Read を通す。SessionEnd が封印を sealed-ended へ移し、SessionStart の
+        # resume が戻す（command → 入口のスクリプト → -p の guard.sh・seal.sh の通し）
+        control = self.write_seal()
+        rc, out, err = self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}))
+        self.assertEqual((rc, out), (2, ""))
+        self.assertEqual(err.split("\n"), list(guard.SEAL_LINES) + [""])
+        self.assertEqual(self.run_command("PreToolUse", self.tool_input("Read", {"file_path": "C:/x/a.txt"})), (0, "", ""))
+        self.assertEqual(self.run_command("SessionEnd", self.session_input("SessionEnd", reason="other")), (0, "", ""))
+        ended = os.path.join(self.base, "sealed-ended", self.SESSION + ".json")
+        self.assertFalse(os.path.lexists(control))
+        self.assertTrue(os.path.isfile(ended))
+        rc, out, _err = self.run_command("SessionStart", self.session_input("SessionStart", source="resume"))
+        self.assertEqual((rc, out), (0, ""))
+        self.assertTrue(os.path.isfile(control))
+        self.assertFalse(os.path.lexists(ended))
+
+    def test_command_bash_comes_from_path(self):
+        # command の bash は、Claude Code が起こす bash が PATH で探す（入口から先は PATH によらない）。PATH に bash が無いと、command は 0・2 の
+        # 外の終了コード（止めないエラー）で終わる。そのときは canary（B02）を止められず、B03 が診断区間を始めない（HOOK_NOT_CONFIRMED）
+        self.write_seal()
+        empty = os.path.join(self.tmp, "no-bash")
+        os.makedirs(empty)
+        rc, out, _err = self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}), path=empty)
+        self.assertNotIn(rc, (0, 2))
+        self.assertEqual(out, "")
 
 
 class DangerousEnvironment(unittest.TestCase):
@@ -575,7 +704,7 @@ class DangerousEnvironment(unittest.TestCase):
                 self.assertIn(name, what)
 
     def test_create_window_refuses_dot_session(self):
-        # hooks.json の control/*/window.json の走査に掛からない「.」で始まる名前は診断区間の鍵にしない
+        # 入口のスクリプトの control/*/window.json の走査に掛からない「.」で始まる名前は診断区間の鍵にしない
         for sid in (".hidden", "..", "."):
             with self.subTest(sid=sid):
                 with self.assertRaises(window.WindowUnsafe):
@@ -583,7 +712,7 @@ class DangerousEnvironment(unittest.TestCase):
 
 
 class ShellSyntax(unittest.TestCase):
-    """bash 4 以降の構文を使わない（AC-55。checks/sh_rules.py の前に、フックの 2 ファイルだけを確かめる）"""
+    """bash 4 以降の構文を使わない（AC-55。checks/sh_rules.py の前に、フックのファイル〔guard.sh・seal.sh・入口のスクリプト〕だけを確かめる）"""
 
     PATTERNS = (
         r"\b(declare|local|typeset)\s+-[A-Za-z]*[An]",
@@ -620,15 +749,17 @@ class ShellSyntax(unittest.TestCase):
                 self.assertEqual(len(lines), 1, lines)
                 self.assertIsNotNone(sh_rules.GUARDED_EPOCHSECONDS.match(lines[0]), lines[0])
 
+    FILES = (GUARD_SH, SEAL_SH, TEST_HOOKS_SH) + tuple(ENTRY_FILES[event] for event in sorted(ENTRY_FILES))
+
     def test_no_bash4_constructs(self):
-        for path in (GUARD_SH, SEAL_SH, TEST_HOOKS_SH):
+        for path in self.FILES:
             for number, line in self.code_lines(path):
                 for pattern in self.PATTERNS:
                     with self.subTest(file=os.path.basename(path), line=number, pattern=pattern):
                         self.assertIsNone(re.search(pattern, line), line)
 
     def test_lf_and_shebang(self):
-        for path in (GUARD_SH, SEAL_SH, TEST_HOOKS_SH):
+        for path in self.FILES:
             with self.subTest(file=os.path.basename(path)):
                 text = read_text(path)
                 self.assertNotIn("\r", text)

@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # フックの試験（08-impl-contracts の 7.5。AC-11・AC-12・INV-48・UX-6。付録 D の 1）
 #   bash test_hooks.sh [<記録した venv の python>]
-# HOME（Windows は USERPROFILE も）を一時フォルダに差し替えて制御面を作り、hooks.json の command（bash -c）と
-# guard.sh を起動する。各行で、終了コード・標準出力の空・標準エラー・記録（canary.json・witness・hook.jsonl の行）を
+# HOME（Windows は USERPROFILE も）を一時フォルダに差し替えて制御面を作り、フックの入口のスクリプト（一段目。フックの設定
+# adapters/claude-code.json の command が起こすもの）と guard.sh を起動する。入口のスクリプトは、Claude Code の command の bash が PATH で
+# 探す bash の代わりに、この試験の bash で起こす（PATH を空にする行でも入口から先を同じに確かめる）。command を bash -c で起こす通しは
+# AD の節。各行で、終了コード・標準出力の空・標準エラー・記録（canary.json・witness・hook.jsonl の行）を
 # 確かめる（無出力を成功と取り違えないよう、記録も確かめる）。入力は書き手（cat）からパイプで渡し、
 # 書き手の SIGPIPE は判定に使わない（U-13・LD-50）
 # guard.py が要る行は引数の python を使う。無ければその行を「未実施」と出して失敗として数える
@@ -49,7 +51,12 @@ esac
 TH_HOOKS=${th_self%/tests/test_hooks.sh}
 TH_GUARD="$TH_HOOKS/guard.sh"
 TH_PLUGIN=${TH_HOOKS%/references/scripts/hooks}
-TH_HOOKS_JSON="$TH_PLUGIN/hooks/hooks.json"
+TH_ADAPTER="$TH_PLUGIN/adapters/claude-code.json"
+# 各イベントの入口のスクリプト（一段目）
+TH_ENTRY_PRE="$TH_HOOKS/claude-pre.sh"
+TH_ENTRY_POST="$TH_HOOKS/claude-post.sh"
+TH_ENTRY_END="$TH_HOOKS/claude-end.sh"
+TH_ENTRY_START="$TH_HOOKS/claude-start.sh"
 TH_BB="$TH_PLUGIN/references/scripts/entry/bb.sh"
 
 th_native() {
@@ -174,8 +181,9 @@ th_has_python() {
 }
 
 # ---- 起動 ----
-# TH_RUNNER: hook（hooks.json の command を bash -c で）か guard（guard.sh を直接。TH_GUARD_ARG を第 1 引数に）か guardfn（guard.sh を
-# 読み込み、締め切り GUARD_DEADLINE_S を TH_DEADLINE に差し替えてから guard_main を呼ぶ。LD-121 の行だけが使う）
+# TH_RUNNER: hook（TH_CMD の入口のスクリプトを bash で）か adapter（TH_ADAPTER_CMD のフックの設定の command を、Claude Code と同じく bash -c で。
+# AD の節だけが使う）か guard（guard.sh を直接。TH_GUARD_ARG を第 1 引数に）か guardfn（guard.sh を読み込み、締め切り GUARD_DEADLINE_S を
+# TH_DEADLINE に差し替えてから guard_main を呼ぶ。LD-121 の行だけが使う）
 TH_RUNNER=hook
 TH_GUARD_ARG=
 TH_DEADLINE=20
@@ -201,7 +209,8 @@ th_spawn() {
     case $TH_RUNNER in
       guard) th_argv=("$BASH" -p "$TH_GUARD" "$TH_GUARD_ARG") ;;
       guardfn) th_argv=("$BASH" -p -c 'source "$1" --source-only || exit 99; GUARD_DEADLINE_S=$2; SECONDS=${TH_SECONDS_SET:-0}; eval "${TH_MUTATE:-}"; shift 2; guard_main "$@"' th-guard "$TH_GUARD" "$TH_DEADLINE" "$TH_GUARD_ARG") ;;
-      *) th_argv=("$BASH" -c "$TH_CMD") ;;
+      adapter) th_argv=("$BASH" -c "$TH_ADAPTER_CMD") ;;
+      *) th_argv=("$BASH" "$TH_CMD") ;;
     esac
     if [ "${#th_envs[@]}" -gt 0 ]; then
       exec env "${th_envs[@]}" "${th_argv[@]}"
@@ -464,72 +473,94 @@ TH_NOISEPY=$TH_NATIVE
 th_native "$TH_TMP/empty-env.sh"
 TH_EMPTY_ENV=$TH_NATIVE
 
-# hooks.json の command を取り出す（"command": "..." の値を戻す）
-th_hooks_content=
-IFS= read -r -d '' th_hooks_content <"$TH_HOOKS_JSON"
+# フックの設定の command を取り出す（"command": "..." の値を戻す）。command は入口のスクリプトを起こすだけの形
+th_adapter_content=
+IFS= read -r -d '' th_adapter_content <"$TH_ADAPTER"
 th_re_cmd='"command"[[:space:]]*:[[:space:]]*"(([^"\\]|\\.)*)"'
-if [[ $th_hooks_content =~ $th_re_cmd ]] && th_unescape "${BASH_REMATCH[1]}"; then
-  TH_CMD=$TH_TEXT
-else
-  printf 'NG 準備: hooks.json の command を読めない\n'
-  exit 1
-fi
-th_result hk-cmd-001 "$(case $TH_CMD in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh"'*'exit 0') ;; *) printf ' command の形が違う' ;; esac)"
 th_cmd_after() {
-  # $1 イベントの名前。hooks.json でその名前の鍵の後に最初に出る command の値を戻して TH_TEXT に入れる
-  local rest=${th_hooks_content#*\"$1\"}
-  [ "$rest" != "$th_hooks_content" ] || return 1
+  # $1 イベントの名前。設定でその名前の鍵の後に最初に出る command の値を戻して TH_TEXT に入れる
+  local rest=${th_adapter_content#*\"$1\"}
+  [ "$rest" != "$th_adapter_content" ] || return 1
   [[ $rest =~ $th_re_cmd ]] && th_unescape "${BASH_REMATCH[1]}"
 }
-# 封印の SessionEnd・SessionStart のフック（LD-87 の (3)(4)）
-TH_CMD_PRE=$TH_CMD
-TH_CMD_END=
-TH_CMD_START=
-th_cmd_after SessionEnd && TH_CMD_END=$TH_TEXT
-th_cmd_after SessionStart && TH_CMD_START=$TH_TEXT
-# AskUserQuestion の回答を記録する PostToolUse のフック（LD-86 の (1)）
-TH_CMD_POST=
-th_cmd_after PostToolUse && TH_CMD_POST=$TH_TEXT
-# 一段目が走査する印の並び（for m in と ; do の間。制御面の綴りの頭は TH_SCAN_BASE）
-TH_SCAN_BASE='"$h"/.claude/.local/plugins/anaguma'
+TH_ADAPTER_CMD_PRE=
+TH_ADAPTER_CMD_POST=
+TH_ADAPTER_CMD_END=
+TH_ADAPTER_CMD_START=
+th_cmd_after PreToolUse && TH_ADAPTER_CMD_PRE=$TH_TEXT
+# AskUserQuestion の回答を記録する PostToolUse のフック（LD-86 の (1)）と、封印の SessionEnd・SessionStart のフック（LD-87 の (3)(4)）
+th_cmd_after PostToolUse && TH_ADAPTER_CMD_POST=$TH_TEXT
+th_cmd_after SessionEnd && TH_ADAPTER_CMD_END=$TH_TEXT
+th_cmd_after SessionStart && TH_ADAPTER_CMD_START=$TH_TEXT
+if [ -z "$TH_ADAPTER_CMD_PRE" ]; then
+  printf 'NG 準備: フックの設定の command を読めない\n'
+  exit 1
+fi
+# 4 つの command は、イベントごとの入口のスクリプト（名前の claude- が、起こすホストを示す）を起こすだけ（引数・前置き・制御構造を持たない）
+th_result hk-cmd-000 "$(for th_pair in "pre:$TH_ADAPTER_CMD_PRE" "post:$TH_ADAPTER_CMD_POST" "end:$TH_ADAPTER_CMD_END" "start:$TH_ADAPTER_CMD_START"; do [ "${th_pair#*:}" = 'bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-'"${th_pair%%:*}"'.sh"' ] || printf ' %s の command の形が違う（%s）' "${th_pair%%:*}" "${th_pair#*:}"; done)"
+# 入口のスクリプト（一段目）。hook の起動（TH_RUNNER=hook）は TH_CMD の入口を起こす
+TH_CMD_PRE=$TH_ENTRY_PRE
+TH_CMD_POST=$TH_ENTRY_POST
+TH_CMD_END=$TH_ENTRY_END
+TH_CMD_START=$TH_ENTRY_START
+TH_CMD=$TH_CMD_PRE
+th_entry_text() {
+  # $1 入口のスクリプト。中身を TH_TEXT に入れる（無ければ空で 1）
+  TH_TEXT=
+  [ -f "$1" ] || return 1
+  IFS= read -r -d '' TH_TEXT <"$1"
+  return 0
+}
+th_entry_text "$TH_ENTRY_PRE"
+TH_TEXT_PRE=$TH_TEXT
+th_entry_text "$TH_ENTRY_POST"
+TH_TEXT_POST=$TH_TEXT
+th_entry_text "$TH_ENTRY_END"
+TH_TEXT_END=$TH_TEXT
+th_entry_text "$TH_ENTRY_START"
+TH_TEXT_START=$TH_TEXT
+# PreToolUse の入口は、BASH_ENV・ENV の印を最初の文で取り、記録があれば -p の bash で guard.sh を印つきで起こし、無ければ 0 で終える
+th_result hk-cmd-001 "$(case $TH_TEXT_PRE in *$'\n''f="${BASH_ENV+B}${ENV+E}"'$'\n'"name='"*$'\n''    BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" "$f"'$'\n''  fi'$'\n''done'$'\n''exit 0'$'\n') ;; *) printf ' PreToolUse の入口のスクリプトの形が違う' ;; esac)"
+# 入口が走査する印の並び（for m in と ; do の間。制御面の基点は b="$h/.claude/.local/plugins/$name" の TH_SCAN_BASE）
+TH_SCAN_BASE='"$b"'
 th_scan_of() {
-  # $1 一段目の command。for m in と ; do の間（走査する印の並び）を TH_TEXT に入れる（無ければ空で 1）
+  # $1 入口のスクリプトの中身。for m in と ; do の間（走査する印の並び）を TH_TEXT に入れる（無ければ空で 1）
   TH_TEXT=
   case $1 in
-    *'for m in '*'; do '*) ;;
+    *$'\n''for m in '*$'; do\n'*) ;;
     *) return 1 ;;
   esac
-  TH_TEXT=${1#*'for m in '}
-  TH_TEXT=${TH_TEXT%%'; do '*}
+  TH_TEXT=${1#*$'\n''for m in '}
+  TH_TEXT=${TH_TEXT%%$'; do\n'*}
 }
-th_scan_of "$TH_CMD_POST"
-th_result hk-cmd-004 "$([ "$TH_TEXT" = "$TH_SCAN_BASE/control/*/window.json" ] || printf ' PostToolUse の一段目の走査が違う（%s）' "$TH_TEXT"; case $TH_CMD_POST in *'; do if [ -e "$m" ] || [ -L "$m" ]; then BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post; fi; done; exit 0') ;; *) printf ' PostToolUse の command の形が違う' ;; esac)"
+th_scan_of "$TH_TEXT_POST"
+th_result hk-cmd-004 "$([ "$TH_TEXT" = "$TH_SCAN_BASE/control/*/window.json" ] || printf ' PostToolUse の入口の走査が違う（%s）' "$TH_TEXT"; case $TH_TEXT_POST in *$'\n''    BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/guard.sh" post'$'\n''  fi'$'\n''done'$'\n''exit 0'$'\n') ;; *) printf ' PostToolUse の入口のスクリプトの形が違う' ;; esac)"
 # LD-133 の (A)（U20）: 分かれた形（Cowork）の段は無い。仮想マシンのシェル（mcp__workspace__bash）だけの PreToolUse の入り口・guard.sh の
-# 第 1 引数 split・錨（control/*/split.json）の走査が無く、PreToolUse の項目は matcher "*" の 1 つだけ
-th_pre_seg=${th_hooks_content#*'"PreToolUse"'}
+# 第 1 引数 split・錨（control/*/split.json）の走査が無く、PreToolUse の項目は 1 つで matcher を置かない（すべての道具の呼び出しに当たる）
+th_pre_seg=${th_adapter_content#*'"PreToolUse"'}
 th_pre_seg=${th_pre_seg%%'"PostToolUse"'*}
 th_pre_n=0
 th_rest=$th_pre_seg
-while [[ $th_rest == *'"matcher"'* ]]; do
-  th_rest=${th_rest#*'"matcher"'}
+while [[ $th_rest == *'"command":'* ]]; do
+  th_rest=${th_rest#*'"command":'}
   th_pre_n=$((th_pre_n + 1))
 done
-th_result hk-cmd-006 "$(case $th_hooks_content in *mcp__workspace__bash* | *split*) printf ' 分かれた形の段が残った' ;; esac; [ "$th_pre_n" = 1 ] && [[ $th_pre_seg == *'"matcher": "*"'* ]] || printf ' PreToolUse の項目が matcher * の 1 つでない（%s 個）' "$th_pre_n")"
-# LD-133 の (A): 一段目が走査する印（PreToolUse は診断区間の印・封印・pending・/clear の持ち越しの記録、SessionEnd は封印と診断区間の印、SessionStart は
+th_result hk-cmd-006 "$(for th_c in "$th_adapter_content" "$TH_TEXT_PRE" "$TH_TEXT_POST" "$TH_TEXT_END" "$TH_TEXT_START"; do case $th_c in *mcp__workspace__bash* | *split*) printf ' 分かれた形の段が残った' ;; esac; done; [ "$th_pre_n" = 1 ] || printf ' PreToolUse の項目が 1 つでない（%s 個）' "$th_pre_n"; case $th_pre_seg in *'"matcher"'*) printf ' PreToolUse の項目に matcher がある' ;; esac)"
+# LD-133 の (A): 入口が走査する印（PreToolUse は診断区間の印・封印・pending・/clear の持ち越しの記録、SessionEnd は封印と診断区間の印、SessionStart は
 # 終わった封印・封印・診断区間の印・持ち越しの記録。錨は無い）
-th_scan_of "$TH_CMD_PRE"
+th_scan_of "$TH_TEXT_PRE"
 th_scan_pre=$TH_TEXT
-th_scan_of "$TH_CMD_END"
+th_scan_of "$TH_TEXT_END"
 th_scan_end=$TH_TEXT
-th_scan_of "$TH_CMD_START"
+th_scan_of "$TH_TEXT_START"
 th_scan_start=$TH_TEXT
-th_result hk-cmd-007 "$([ "$th_scan_pre" = "$TH_SCAN_BASE/control/*/window.json $TH_SCAN_BASE/control/*/seal.json $TH_SCAN_BASE/pending/*.json $TH_SCAN_BASE/clear-handoff/ended/*.json" ] || printf ' PreToolUse の一段目の走査が違う（%s）' "$th_scan_pre"; [ "$th_scan_end" = "$TH_SCAN_BASE/control/*/seal.json $TH_SCAN_BASE/control/*/window.json" ] || printf ' SessionEnd の一段目の走査が違う（%s）' "$th_scan_end"; [ "$th_scan_start" = "$TH_SCAN_BASE/sealed-ended/*.json $TH_SCAN_BASE/control/*/seal.json $TH_SCAN_BASE/control/*/window.json $TH_SCAN_BASE/clear-handoff/ended/*.json" ] || printf ' SessionStart の一段目の走査が違う（%s）' "$th_scan_start")"
-# LD-132 の補い（M-1 の (b)）: PreToolUse の一段目は /clear の持ち越しの記録（clear-handoff/ended）があるときも guard.sh を起動する
-th_result hk-cmd-008 "$(case $TH_CMD_PRE in *'"$h"/.claude/.local/plugins/anaguma/clear-handoff/ended/*.json; do'*) ;; *) printf ' PreToolUse の一段目に持ち越しの記録が無い' ;; esac)"
-# LD-92 の (3): 4 つのイベントとも、一段目の存在の判定は -e か -L（-f を使わない）
-th_result hk-cmd-005 "$(for th_c in "$TH_CMD_PRE" "$TH_CMD_POST" "$TH_CMD_END" "$TH_CMD_START"; do case $th_c in *'[ -f '*) printf ' -f がある' ;; *'if [ -e "$m" ] || [ -L "$m" ]; then'*) ;; *) printf ' -e か -L の判定が無い' ;; esac; done)"
-th_result hk-cmd-002 "$(case $TH_CMD_END in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" end; fi; done; exit 0') ;; *) printf ' SessionEnd の command の形が違う' ;; esac)"
-th_result hk-cmd-003 "$(case $TH_CMD_START in *'exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" start; fi; done; exit 0') ;; *) printf ' SessionStart の command の形が違う' ;; esac)"
+th_result hk-cmd-007 "$([ "$th_scan_pre" = "$TH_SCAN_BASE/control/*/window.json $TH_SCAN_BASE/control/*/seal.json $TH_SCAN_BASE/pending/*.json $TH_SCAN_BASE/clear-handoff/ended/*.json" ] || printf ' PreToolUse の入口の走査が違う（%s）' "$th_scan_pre"; [ "$th_scan_end" = "$TH_SCAN_BASE/control/*/seal.json $TH_SCAN_BASE/control/*/window.json" ] || printf ' SessionEnd の入口の走査が違う（%s）' "$th_scan_end"; [ "$th_scan_start" = "$TH_SCAN_BASE/sealed-ended/*.json $TH_SCAN_BASE/control/*/seal.json $TH_SCAN_BASE/control/*/window.json $TH_SCAN_BASE/clear-handoff/ended/*.json" ] || printf ' SessionStart の入口の走査が違う（%s）' "$th_scan_start")"
+# LD-132 の補い（M-1 の (b)）: PreToolUse の入口は /clear の持ち越しの記録（clear-handoff/ended）があるときも guard.sh を起動する
+th_result hk-cmd-008 "$(case $th_scan_pre in *"$TH_SCAN_BASE/clear-handoff/ended/*.json") ;; *) printf ' PreToolUse の入口に持ち越しの記録が無い' ;; esac)"
+# LD-92 の (3): 4 つのイベントとも、入口の存在の判定は -e か -L（-f を使わない）。制御面の基点は、本プラグインの名前の置き場所だけ
+th_result hk-cmd-005 "$(for th_c in "$TH_TEXT_PRE" "$TH_TEXT_POST" "$TH_TEXT_END" "$TH_TEXT_START"; do case $th_c in *'[ -f '*) printf ' -f がある' ;; *$'\n''  if [ -e "$m" ] || [ -L "$m" ]; then'$'\n'*) ;; *) printf ' -e か -L の判定が無い' ;; esac; case $th_c in *$'\n'"name='anaguma'"$'\n'*$'\n''b="$h/.claude/.local/plugins/$name"'$'\n'*) ;; *) printf ' 制御面の基点の綴りが違う' ;; esac; done)"
+th_result hk-cmd-002 "$(case $TH_TEXT_END in *$'\n''    BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" end'$'\n''  fi'$'\n''done'$'\n''exit 0'$'\n') ;; *) printf ' SessionEnd の入口のスクリプトの形が違う' ;; esac)"
+th_result hk-cmd-003 "$(case $TH_TEXT_START in *$'\n''    BASH_ENV= ENV= exec "$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/seal.sh" start'$'\n''  fi'$'\n''done'$'\n''exit 0'$'\n') ;; *) printf ' SessionStart の入口のスクリプトの形が違う' ;; esac)"
 
 # ======== O: 診断区間の外（印も pending も無い）。入力を読まず・出力せず 0（PATH が空でも）========
 th_make_home
@@ -584,7 +615,7 @@ th_check hk-s-other-session-nopath 0 - '' PATH=
 th_raw '{"tool_name":"Bash","session_id":"'"$TH_SID"'","tool_input":{"command":"rm -rf /"}}'
 th_check hk-s-sid-not-first 0 - ''
 # LD-100 の (3): session_id を使えない（形が違う・長すぎる・「.」で始まる・無い）PreToolUse は、封印の有無によらず止める
-# （この節は別のセッションの診断区間の印があるので hooks.json が guard.sh を起動する。どのセッションの記録かを決められない）
+# （この節は別のセッションの診断区間の印があるので入口のスクリプトが guard.sh を起動する。どのセッションの記録かを決められない）
 TH_NO_SID_MSG='session_id を使えず'
 th_input Bash '{"command":"x"}' 'a/b'
 th_check hk-s-sid-slash 2 "$TH_NO_SID_MSG" ''
@@ -745,7 +776,40 @@ th_canary_reset
 th_canary_row hk-c-ps4 2 'フックの自己確認です' '"env_flags":"P"' 'PS4=+ '
 th_canary_reset
 th_canary_row hk-c-all-flags 2 'フックの自己確認です' '"env_flags":"BEFSOP"' "BASH_ENV=$TH_EMPTY_ENV" "ENV=$TH_EMPTY_ENV" '+BASH_FUNC_th_probe%%=() { :; }' '+SHELLOPTS=braceexpand:hashall:interactive-comments' '+BASHOPTS=extglob' 'PS4=+ '
-# exec を差し替える関数があると hooks.json の段が guard.sh を起動できない（記録が無いので B03 は診断区間を始めない）
+# canary の段の PATH の印（R）: フックの環境の PATH に、空・相対の項目（. を含む）か、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の
+# 下の項目か、仮想環境の中の項目（親のフォルダに pyvenv.cfg がある項目）があると、canary の記録の env_flags に R が残る（B03 は診断区間を
+# 始めない。F の節の hk-f3-*）。フックの設定の command の bash は PATH で探すので、そこに置かれた bash が入口のスクリプトより先に動き得る。
+# 項目の無い PATH は今のまま印が空（上の hk-c-fire）
+mkdir -p -- "$TH_TMP/pv/bin" "$TH_TMP/proj/bin" "$TH_TMP/icwd/bin"
+: >"$TH_TMP/pv/pyvenv.cfg"
+th_canary_reset
+th_canary_row hk-c-path-empty-head 2 'フックの自己確認です' '"env_flags":"R"' "PATH=:$PATH"
+th_canary_reset
+th_canary_row hk-c-path-empty-tail 2 'フックの自己確認です' '"env_flags":"R"' "PATH=$PATH:"
+th_canary_reset
+th_canary_row hk-c-path-empty-mid 2 'フックの自己確認です' '"env_flags":"R"' "PATH=${BASH%/*}::$PATH"
+th_canary_reset
+th_canary_row hk-c-path-dot 2 'フックの自己確認です' '"env_flags":"R"' "PATH=.:$PATH"
+th_canary_reset
+th_canary_row hk-c-path-relative 2 'フックの自己確認です' '"env_flags":"R"' "PATH=relbin:$PATH"
+th_canary_reset
+th_canary_row hk-c-path-under-cwd 2 'フックの自己確認です' '"env_flags":"R"' "PATH=$TH_RUN_CWD/bin:$PATH"
+th_canary_reset
+th_canary_row hk-c-path-under-project 2 'フックの自己確認です' '"env_flags":"R"' "PATH=$TH_TMP/proj/bin:$PATH" "CLAUDE_PROJECT_DIR=$TH_TMP/proj"
+th_canary_reset
+th_canary_row hk-c-path-venv 2 'フックの自己確認です' '"env_flags":"R"' "PATH=$TH_TMP/pv/bin:$PATH"
+th_canary_reset
+th_canary_row hk-c-path-with-bashenv 2 'フックの自己確認です' '"env_flags":"BR"' "BASH_ENV=$TH_EMPTY_ENV" "PATH=.:$PATH"
+# 入力の cwd（そのセッション自身の場所。Windows の綴りで来る）の下の項目
+th_json_str "$TH_B02"
+th_c_b02=$TH_JSON
+th_native "$TH_TMP/icwd"
+th_json_str "$TH_NATIVE"
+th_input Bash "{\"command\":\"$th_c_b02\",\"description\":\"d\"}" "$TH_SID" "$TH_JSON"
+th_canary_reset
+th_canary_row hk-c-path-under-input-cwd 2 'フックの自己確認です' '"env_flags":"R"' "PATH=$TH_TMP/icwd/bin:$PATH"
+th_bash_input "$TH_B02"
+# exec を差し替える関数があると入口のスクリプトが guard.sh を起動できない（記録が無いので B03 は診断区間を始めない）
 th_canary_reset
 th_check hk-c-exec-hijacked 0 '' '' '+BASH_FUNC_exec%%=() { builtin exit 0; }'
 th_canary_file
@@ -1163,7 +1227,7 @@ case "$(uname -s)" in
     ;;
 esac
 th_pycheck hk-w-root-trailing-slash 0 - allow.form.B05 "CLAUDE_PLUGIN_ROOT=$TH_ROOT_ENV/"
-# CLAUDE_PLUGIN_ROOT が無いと hooks.json は guard.sh を見つけられずに死ぬ（0・2 以外 = 止めないエラー。送信は witness が無いので止まる）
+# CLAUDE_PLUGIN_ROOT が無いと入口のスクリプトは guard.sh を見つけられずに死ぬ（0・2 以外 = 止めないエラー。送信は witness が無いので止まる）
 th_check hk-w-hook-death-noroot 127 'No such file' - -CLAUDE_PLUGIN_ROOT
 # guard.sh を直接起動したときは、ENTRY を照合できないので止める
 TH_RUNNER=guard
@@ -1489,7 +1553,7 @@ for th_field in python pyvenv_cfg pyvenv_cfg_sha256 created_epoch expires_epoch;
 done
 rm -f -- "$TH_BASE/control/$TH_SID/window.json"
 mkdir -p -- "$TH_BASE/control/$TH_SID/window.json"
-# hooks.json はフォルダの印でも guard.sh を起動し（LD-92 の (3)。-e か -L）、読めない印は診断区間の外（1 行）。直接起動しても同じ
+# 入口のスクリプトはフォルダの印でも guard.sh を起動し（LD-92 の (3)。-e か -L）、読めない印は診断区間の外（1 行）。直接起動しても同じ
 th_check hk-w-marker-dir-hook 0 '診断区間の外として扱います' -
 TH_RUNNER=guard
 th_check hk-w-marker-dir 0 '診断区間の外として扱います' -
@@ -2239,7 +2303,7 @@ th_clear_input SessionStart "$TH_NEW_SID" "$TH_CLEAR_A" ',"source":"clear"'
 th_check hk-k-clear-no-seal 0 - -
 th_result hk-k-clear-no-seal-free "$([ ! -e "$TH_BASE/control/$TH_NEW_SID/seal.json" ] || printf ' 封印も診断区間も無いセッションの /clear で持ち越した')"
 TH_CMD=$TH_CMD_PRE
-# 記録が無ければ SessionEnd・SessionStart の hooks.json の段は bash の組み込みだけで終わる（PATH が空でも 0・出力なし）
+# 記録が無ければ SessionEnd・SessionStart の入口のスクリプトは bash の組み込みだけで終わる（PATH が空でも 0・出力なし）
 th_make_home
 TH_CMD=$TH_CMD_END
 th_session_input SessionEnd ',"reason":"other"'
@@ -2385,7 +2449,7 @@ done
 TH_RUNNER=hook
 TH_GUARD_ARG=
 
-# ======== H: ホーム（LD-120 の (1)。hooks.json の一段目・guard.sh・seal.sh・bb.sh の 4 か所が同じ規則でホームを決める）========
+# ======== H: ホーム（LD-120 の (1)。入口のスクリプト〔一段目〕・guard.sh・seal.sh・bb.sh の 4 か所が同じ規則でホームを決める）========
 # 規則（LD-120 の補い 3・LD-128 の (1)）: OSTYPE が msys か cygwin のとき、ホームは USERPROFILE だけ（HOME の値は使わない。空か
 # フォルダとして無ければ、ホームを確かめられない）。ほかの OSTYPE は HOME のまま（空なら確かめられない）。フックはホームを確かめられ
 # なければ印を探さずに 0、bb.sh は 13。Git Bash が空の HOME から作る <作業ディレクトリ>/= は、フォルダとして在っても使わない
@@ -2404,15 +2468,30 @@ th_native "$TH_TMP/cwd3/="
 TH_H_BOGUS_DIR=$TH_NATIVE
 mkdir -p -- "$TH_HA" "$TH_HB" "$TH_H_BOGUS_DIR"
 : >"$TH_H_FILE"
-# hooks.json の 4 つの一段目の頭（for m in の前まで）。一段目の規則を、そのまま取り出して評価する
-TH_RULE_PRE=${TH_CMD_PRE%%for m in*}
-TH_RULE_POST=${TH_CMD_POST%%for m in*}
-TH_RULE_END=${TH_CMD_END%%for m in*}
-TH_RULE_START=${TH_CMD_START%%for m in*}
-th_result hk-home-rule-same "$([ "${TH_RULE_PRE#*; }" = "$TH_RULE_POST" ] && [ "$TH_RULE_POST" = "$TH_RULE_END" ] && [ "$TH_RULE_END" = "$TH_RULE_START" ] || printf ' 4 つの一段目のホームの規則が違う')"
+# 4 つの入口のスクリプトのホームの規則（if [[ ${OSTYPE:-} の行から、次の fi の行まで。最後の改行を含む）。規則を、そのまま取り出して評価する
+th_rule_of() {
+  # $1 入口のスクリプトの中身。ホームの規則を TH_TEXT に入れる（無ければ空で 1）
+  local rest
+  TH_TEXT=
+  case $1 in
+    *$'\n''if [[ ${OSTYPE:-}'*$'\n''fi'$'\n'*) ;;
+    *) return 1 ;;
+  esac
+  rest='if [[ ${OSTYPE:-}'${1#*$'\n''if [[ ${OSTYPE:-}'}
+  TH_TEXT=${rest%%$'\n''fi'$'\n'*}$'\n''fi'$'\n'
+}
+th_rule_of "$TH_TEXT_PRE"
+TH_RULE_PRE=$TH_TEXT
+th_rule_of "$TH_TEXT_POST"
+TH_RULE_POST=$TH_TEXT
+th_rule_of "$TH_TEXT_END"
+TH_RULE_END=$TH_TEXT
+th_rule_of "$TH_TEXT_START"
+TH_RULE_START=$TH_TEXT
+th_result hk-home-rule-same "$([ -n "$TH_RULE_PRE" ] && [ "$TH_RULE_PRE" = "$TH_RULE_POST" ] && [ "$TH_RULE_POST" = "$TH_RULE_END" ] && [ "$TH_RULE_END" = "$TH_RULE_START" ] || printf ' 4 つの入口のスクリプトのホームの規則が違う')"
 th_home_probe() {
-  # $1 OSTYPE  $2 HOME（「-」は unset）  $3 USERPROFILE（「-」は unset）。guard.sh の guard_home・seal.sh の seal_home・hooks.json の
-  # 一段目の頭（4 つ）の結果（ホームの綴りか none）を、空白で区切って TH_HOME_OUT に入れる
+  # $1 OSTYPE  $2 HOME（「-」は unset）  $3 USERPROFILE（「-」は unset）。guard.sh の guard_home・seal.sh の seal_home・入口のスクリプトの
+  # ホームの規則（4 つ。規則の後ろの改行の次に printf を足して評価する）の結果（ホームの綴りか none）を、空白で区切って TH_HOME_OUT に入れる
   TH_HOME_OUT=$("$BASH" -c '
     source "$1" --source-only || exit 99
     source "$2" --source-only || exit 99
@@ -2570,6 +2649,45 @@ case ${OSTYPE:-} in
     th_home_live hk-home-live-bogus "$TH_H_BOGUS" "$TH_HB" other
     ;;
 esac
+TH_RUNNER=hook
+
+# ======== AD: フックの設定の command の通し（Claude Code と同じく、command を bash -c で起こす）========
+# ほかの節は入口のスクリプトをこの試験の bash で直に起こす。この節は PATH の先頭にこの試験の bash のフォルダを置き（command の bash は PATH で
+# 探すので、それをこの試験の bash にそろえる）、command → 入口のスクリプト → -p の guard.sh・seal.sh の通しを確かめる。PATH に bash が無いと、
+# command は 0・2 の外の終了コード（止めないエラー）で終わる（canary〔B02〕を止められず、B03 が診断区間を始めない）
+th_make_home
+TH_RUNNER=adapter
+TH_AD_PATH="PATH=${BASH%/*}:$PATH"
+TH_ADAPTER_CMD=$TH_ADAPTER_CMD_PRE
+th_bash_input 'rm -rf /'
+th_check hk-ad-pre-none 0 - - "$TH_AD_PATH"
+th_result hk-ad-pre-none-nofiles "$([ -e "$TH_BASE" ] && printf ' 記録が無いのに状態のフォルダができた')"
+TH_ADAPTER_CMD=$TH_ADAPTER_CMD_POST
+th_raw '{"session_id":"'"$TH_SID"'","hook_event_name":"PostToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[]}}'
+th_check hk-ad-post-none 0 - - "$TH_AD_PATH"
+TH_ADAPTER_CMD=$TH_ADAPTER_CMD_PRE
+th_write_seal "$TH_RUN"
+th_bash_input 'rm -rf /'
+th_check hk-ad-pre-sealed 2 "$TH_SEAL_MSG" - "$TH_AD_PATH"
+th_input Read '{"file_path":"C:/x/a.txt"}'
+th_check hk-ad-pre-sealed-read 0 - - "$TH_AD_PATH"
+TH_ADAPTER_CMD=$TH_ADAPTER_CMD_END
+th_session_input SessionEnd ',"reason":"other"'
+th_check hk-ad-end 0 - - "$TH_AD_PATH"
+th_sealed_state
+th_result hk-ad-end-moved "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+TH_ADAPTER_CMD=$TH_ADAPTER_CMD_START
+th_session_input SessionStart ',"source":"resume"'
+th_check hk-ad-start 0 - - "$TH_AD_PATH"
+th_sealed_state
+th_result hk-ad-start-restored "$([ "$TH_SEAL_STATE" = control ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+TH_ADAPTER_CMD=$TH_ADAPTER_CMD_PRE
+mkdir -p -- "$TH_TMP/no-bash"
+th_bash_input 'rm -rf /'
+th_exec "PATH=$TH_TMP/no-bash"
+th_result hk-ad-no-bash "$(case $TH_RC in 0 | 2) printf ' PATH に bash が無いのに、command の終了コードが %s' "$TH_RC" ;; esac)"
+TH_ERR=
+TH_ADAPTER_CMD=
 TH_RUNNER=hook
 
 # ======== DL: 締め切り（LD-121。guard.sh が python の段を sleep の子で見張り、kill の成否によらず終える）========
@@ -2914,7 +3032,8 @@ if th_has_python; then
 fi
 th_write_pending "$TH_RUN" "$TH_NONCE"
 th_m1_bash "$TH_B02"
-th_canary_row hk-m1-canary 2 'フックの自己確認です。想定どおり止めました' '"env_flags":""' "$TH_TRAP_PATH" "$TH_M1_PROJ"
+# 罠の PATH には相対の項目と作業ディレクトリの下の項目があるので、canary の記録には PATH の印 R が残る（B03 は診断区間を始めない）
+th_canary_row hk-m1-canary 2 'フックの自己確認です。想定どおり止めました' '"env_flags":"R"' "$TH_TRAP_PATH" "$TH_M1_PROJ"
 th_trap_hit hk-m1-canary-no-trap
 # 封印のモード（bash の段だけで決まる）
 th_m1_home
@@ -3526,9 +3645,36 @@ th_flow_tool_env() {
   th_result hk-f2-no-window "$([ ! -e "$TH_BASE/control/$TH_SID/window.json" ] && [ ! -e "$TH_BASE/control/$TH_SID/seal.json" ] || printf ' 診断区間の印か封印ができた')"
   (cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session end --run "$run" >/dev/null 2>>"$TH_TMP/flow2.err")
 }
+th_flow_hook_path() {
+  # フックの環境の PATH に . があると、canary の段（フックの入口のスクリプト → guard.sh → guard.py）が PATH の印 R を canary の記録に残し、
+  # B03（bb.sh の canary check）は診断区間を始めず、封印も置かない（HOOK_NOT_CONFIRMED。細目は env_flags。表示に PATH の 1 行）。
+  # 項目の無い PATH で今のまま始めることは、th_flow の hk-f-check-confirmed・hk-f-window-opened が確かめる
+  local out re rc fire_entry run nonce
+  th_make_home
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" CLAUDE_CODE_ENTRYPOINT=cli "$BASH" "$TH_BB" session start --mode audit 2>"$TH_TMP/flow3.err")
+  rc=$?
+  re='"command":"bash \\"([^"\\]+)\\" canary fire --run (r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}) --nonce ([0-9a-f]{32})"'
+  if [ "$rc" != 0 ] || ! [[ $out =~ $re ]]; then
+    th_result hk-f3-start " session start が終了コード $rc（${out:0:200}）"
+    return 0
+  fi
+  fire_entry=${BASH_REMATCH[1]}
+  run=${BASH_REMATCH[2]}
+  nonce=${BASH_REMATCH[3]}
+  th_bash_input "bash \"$fire_entry\" canary fire --run $run --nonce $nonce" ',"timeout":600000'
+  th_check hk-f3-canary-denied 2 'フックの自己確認です。想定どおり止めました' '' CLAUDE_CODE_ENTRYPOINT=cli "PATH=.:$PATH"
+  th_canary_file
+  th_result hk-f3-canary-path-flag "$([[ $TH_CANARY == *'"env_flags":"R"'* ]] || printf ' canary の記録に PATH の印が無い（%s）' "${TH_CANARY:0:200}")"
+  out=$(cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" canary check --run "$run" --nonce "$nonce" 2>>"$TH_TMP/flow3.err")
+  th_result hk-f3-not-confirmed "$([[ $out == *'"hook":"not_confirmed"'* && $out == *'"detail":"env_flags"'* && $out == *'HOOK_NOT_CONFIRMED'* ]] || printf ' canary check が診断区間を始めない形でない（%s）' "${out:0:300}")"
+  th_result hk-f3-display-path "$([[ $out == *'フックの環境の PATH に'* ]] || printf ' 表示に PATH の 1 行が無い（%s）' "${out:0:300}")"
+  th_result hk-f3-no-window "$([ ! -e "$TH_BASE/control/$TH_SID/window.json" ] && [ ! -e "$TH_BASE/control/$TH_SID/seal.json" ] || printf ' 診断区間の印か封印ができた')"
+  (cd "$TH_TMP/cwd" && HOME="$TH_HOME" USERPROFILE="$TH_HOME" "$BASH" "$TH_BB" session end --run "$run" >/dev/null 2>>"$TH_TMP/flow3.err")
+}
 if th_has_python; then
   th_flow
   th_flow_tool_env
+  th_flow_hook_path
 else
   th_skip hk-f "B01 からの流れ（python が無い）"
 fi

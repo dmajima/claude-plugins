@@ -1,7 +1,8 @@
 {
   "name": "anaguma",
   "version": "0.1.0",
-  "description": "自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別）",
+  "hooks": "./adapters/claude-code.json",
+  "description":"自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別）",
   "author": {
     "name": "dmajima"
   },
