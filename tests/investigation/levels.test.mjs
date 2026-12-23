@@ -302,6 +302,11 @@ test('leaving out an awkward search does not make something unused', () => {
   // As the answer it speaks for every search of the question, even for one that another claim explains.
   assert.deepEqual([level(build('C1', absent), hit('in')), level(build('C1', absent), hit(null)), level(build('C1', absent, other), hit('in')), level(build('C1', absent), hit('out'))], [['guess', 'found'], ['likely', 'unsorted'], ['guess', 'found'], ['confirmed']])
   assert.equal(evaluate(issue(build('C1', absent), hit('in')), hit('in')).questions[0].status, 'open')
+  // What another question looked for says nothing about this one, not even when that search failed.
+  const two = build('C1', absent), broken = { ...scan('S9', 'id'), q: 'Q2', total: 9000 }
+  two.questions.push({ id: 'Q2', type: 'explain', text: 'other' }); two.scans = [...scans, broken]
+  assert.deepEqual(level(two, [...hit('out'), { q: 'Q2', path: 'b', line: 1, nth: 0, text: 'id', by: ['S9'], as: null }]), ['confirmed'])
+  assert.deepEqual(level({ ...build('C1', absent), scans: [...scans, { ...broken, q: 'Q1' }] }, hit('out'))[0], 'likely')
   // As a part it answers for the searches that nobody mentions. A claim that was rewritten mentions nothing.
   assert.deepEqual([level(build('C2', absent, other), hit('in')), level(build('C3', absent, { ...other, id: 'C3', supports: ['E1'] }), hit('in')), level(build('C3', absent, other, { id: 'C3', q: 'Q1', text: 'z', supports: ['E1'], replaces: 'C2' }), hit('in'))], [['confirmed'], ['guess', 'found'], ['guess', 'found']])
 })

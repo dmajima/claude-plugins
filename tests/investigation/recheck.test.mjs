@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
+import { lineOf } from '../../plugins/investigation/references/scripts/ledger/change.mjs'
 import { base, commit, fails, fee, git, ok, open, project, put, q, result, source } from './helper.mjs'
 
 describe('recheck', { concurrency: 8 }, () => {
@@ -42,10 +43,10 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(await t.do('recheck'), /3 evidence, 2 scan\(s\) compared\nnothing changed/)
     rmSync(other, { recursive: true, force: true })
     assert.match(await t.do('recheck'), /^E3 missing: api\/b\.cs:1 \(repository "api" is not available here\)$[\s\S]*^S2 failed: repository "api" is not available here$/m)
-    // Reading an old ledger does not need the ignore rule. Writing does.
+    // Reading an old ledger writes nothing, not even the rule that keeps it out of Git. Writing sees to it.
     put(root, '.gitignore', 'node_modules/\n')
-    await t.do('recheck'); await t.do('show')
-    await t.refuse(/is not ignored/, 'report')
+    await t.do('recheck'); await t.do('show'); assert.match(git(root, 'status', '--porcelain'), /\.agent/)
+    await t.do('report'); assert.doesNotMatch(git(root, 'status', '--porcelain'), /\.agent/)
   })
 
   test('ledgers written by the first published format stay readable', async () => {
@@ -206,6 +207,11 @@ describe('recheck', { concurrency: 8 }, () => {
   const shop = (fee, extra = '') => `class Shop {\n  decimal Fee(Order o) {\n    var total = o.Total;\n    if (o.IsMember) return 0;\n    total += 1;\n    total += 2;\n    total += 3;\n    total += 4;\n    return ${fee};\n  }\n${extra}}\n`
   const twice = (first, second) => `class Pay {\n  void Card(User u) {\n${first ? '    if (u == null) return;\n' : ''}    Charge(u);\n  }\n  void Bank(User u) {\n${second ? '    if (u == null) return;\n' : ''}    Transfer(u);\n  }\n}\n`
 
+  test('of a changed line the new wording is quoted, and what only stood beside it comes last', () => {
+    const change = (...rows) => ({ lines: rows, signs: rows.map(row => /^[+-]/.test(row) ? row[0] : '') })
+    assert.deepEqual([lineOf(change('-  limit = 5000', '+  limit = 8000'), 'limit'), lineOf(change('   limit = 1', '-  limit = 5000'), 'limit'), lineOf(change('   limit = 1', '+  other'), 'limit'), lineOf(change('+  a'), 'b'), lineOf(change('+  a'), undefined)], [1, 1, 0, -1, 0])
+  })
+
   test('a commit is followed in every line that its quotation shows', async () => {
     const root = project({ 'pay.cs': twice(true, true) }), change = (id, sha, path, expect) => ({ id, kind: 'commit', commit: sha, path, expect, fact: 'f' })
     put(root, 'shop.cs', shop(550)); const added = commit(root, 'add fee')
@@ -252,6 +258,13 @@ describe('recheck', { concurrency: 8 }, () => {
     put(root, 'tabs.cs', source); const sha = commit(root, 'spaces')
     await t.add({ evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'tabs.cs', expect: 'return total', fact: 'f' }] })
     assert.equal(t.ledger().evidence[0].stands, true)
+  })
+
+  test('a quotation is followed into a file that got another name', async () => {
+    const root = project(), t = await open(root)
+    await t.add(base)
+    git(root, 'mv', 'src/Shipping.cs', 'src/Fee.cs'); commit(root, 'rename')
+    assert.match(await t.do('recheck'), /^E1 around: src\/Shipping\.cs:4-6 -> src\/Fee\.cs:4-6 \(the file was moved or renamed\)$/m)
   })
 
   test('a commit is followed into a file that got another name', async () => {

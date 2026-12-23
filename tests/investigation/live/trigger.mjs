@@ -39,7 +39,11 @@ const requests = [
   [none, '直近のコミットの変更をレビューして'],
   [none, '次の文を英語にして: 注文を確定しました。'],
   [none, 'C# の if 文と switch 文の違いを教えて'],
-  [none, 'メソッド名は CalcFee と ComputeFee のどちらがよい？']
+  [none, 'メソッド名は CalcFee と ComputeFee のどちらがよい？'],
+  // An address may look like work for the skills that fetch things from a service.
+  [main, 'https://github.com/example-org/shop の、送料無料になる条件を調べて'],
+  [main, 'https://github.com/example-org/shop では、セッションの期限はどこで決まる？'],
+  [none, 'https://github.com/example-org/shop/pull/12 をレビューして']
 ]
 
 async function started(root, text) {

@@ -22,13 +22,14 @@
 | 標準・徹底の調査を進める | [workflow.md](workflow.md) |
 | 問いの型ごとの手順を知る | [types/](types/CLAUDE.md) |
 | 情報源ごとの探し方を知る | [sources/](sources/CLAUDE.md) |
+| 手元にないリポジトリを調べる、別の版やほかのリポジトリを足す | [sources/remote.md](sources/remote.md) |
 | 確度の決まり方、主張の役割と書き方を知る | [confidence.md](confidence.md) |
 | 台帳に書く、検索する、報告書を作る | [ledger.md](ledger.md)、[templates/](templates/CLAUDE.md) |
 | 独立した担当に頼む | [roles.md](roles.md) |
 | 会話で報告する、対外回答の下書きを作る | [report.md](report.md) |
 | 続きから始める、チケットから始める、ほかのプラグインに渡す | [handoff.md](handoff.md) |
 | 変更、秘密、通信、実行の可否を判断する | [safety.md](safety.md) |
-| ホストで異なる操作を確かめる | [hosts/](hosts/CLAUDE.md) |
+| ホストで異なる操作、アプリ版とクラウドで変わることを確かめる | [hosts/](hosts/CLAUDE.md) |
 | スクリプトの構成を知る | [scripts/](scripts/CLAUDE.md) |
 
 ## 編集ルール

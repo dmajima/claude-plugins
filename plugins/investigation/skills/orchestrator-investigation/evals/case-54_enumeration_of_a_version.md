@@ -13,8 +13,8 @@
 
 ### Phase 1: 準備
 
-- `git clone --branch v2.3` で、作業フォルダの `workspace/` に複製を作る
-- 複製を notes の `repos` に登録し、検索に `repo` を付ける
+- `copy --from <ルート> --at v2.3 --as v23` で、作業フォルダに v2.3 の複製を作る
+- 検索と根拠に `"repo": "v23"` を付ける
 
 ### Phase 2: 仕分け
 

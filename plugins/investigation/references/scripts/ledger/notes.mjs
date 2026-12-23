@@ -7,6 +7,7 @@ import { findSecrets, REQUIRED } from './fields.mjs'
 import { openRepository } from './git.mjs'
 import { isWritten, kindOf } from './kinds.mjs'
 import { basisOf, pinOf } from './level.mjs'
+import { readAddress } from './links.mjs'
 import { mask } from './mask.mjs'
 import { listFiles, MAX_HITS, mergeHits, prepare, runAll, sortHits, toMatcher, unread } from './scan.mjs'
 
@@ -41,9 +42,14 @@ export function applyNotes(state, notes, context) {
     if (ledger.depth === 'deep' && notes.depth === 'standard') errors.push('depth: cannot be lowered. Start a new task instead')
     else ledger.depth = notes.depth
   }
+  if (notes.page) ledger.pages[''] = readAddress(notes.page).web
   notes.repos?.forEach((item, i) => attempt(`repos[${i}]`, () => {
     complete('repos', item, `repos[${i}]`)
-    if (!item.name || !item.root) return
+    if (!item.name) return
+    if (item.page) ledger.pages[item.name] = readAddress(item.page).web
+    need(item.root || (item.page && repos.has(item.name)), 'root is required')
+    if (!item.root) return
+    need(!ledger.copies[item.name], `"${item.name}" stands for a copy already. Choose another name`)
     const repo = openRepository(item.root)
     repos.set(item.name, repo)
     ledger.repos[item.name] = repo.root

@@ -2,15 +2,14 @@
 # Walk through the ledger in a temporary folder. No network. Needs bash, git and Node.js 22+.
 set -euo pipefail
 ledger="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../references/scripts" && pwd)/ledger.mjs"
-root=$(mktemp -d)
-trap 'rm -rf "$root"' EXIT
-command -v cygpath >/dev/null && { root=$(cygpath -m "$root"); ledger=$(cygpath -m "$ledger"); }
+root=$(mktemp -d); empty=$(mktemp -d)
+trap 'rm -rf "$root" "$empty"' EXIT
+command -v cygpath >/dev/null && { root=$(cygpath -m "$root"); empty=$(cygpath -m "$empty"); ledger=$(cygpath -m "$ledger"); }
 git_() { git -C "$root" -c core.autocrlf=false -c user.name=demo -c user.email=demo@example.invalid "$@"; }
 step() { printf '\n== %s\n' "$1"; }
 run() { node "$ledger" "$@" --root "$root"; }
 
 mkdir -p "$root/src" "$root/docs"
-printf '/.agent/.local/\n' > "$root/.gitignore"
 cat > "$root/src/Shipping.cs" <<'CS'
 class Shipping {
   decimal Fee(decimal total, bool isMember) {
@@ -24,8 +23,9 @@ printf '<add key="Shipping.FreeLimit" value="8000" />\n' > "$root/web.config"
 printf '送料は 5,000 円以上で無料。\n' > "$root/docs/spec.md"
 git_ init -q -b main && git_ add -A && git_ commit -qm "初回"
 
-step '1. 始める'
+step '1. 始める。記録は Git の差分に出ない'
 out=$(run start --topic demo); echo "$out" | head -1
+echo "git status: [$(git_ status --porcelain)]"
 task=${out#task }; task=${task%%$'\n'*}
 notes="$root/.agent/.local/work/$task/workspace"
 
@@ -93,3 +93,17 @@ cat > "$root/.agent/.local/work/$task/workspace/notes-01.json" <<'JSON'
 JSON
 run add --task "$task" --notes workspace/notes-01.json
 run show --task "$task" --q Q1 --state in
+
+step '10. 手元にない対象は、空のフォルダから複製して調べる（ここでは、上のフォルダをサーバーの代わりに使う）'
+git_ remote add origin https://github.com/example-org/shop.git && git_ update-ref refs/remotes/origin/main HEAD
+root_=$root; root=$empty
+out=$(run start --topic shop --from "$root_"); echo "$out" | grep -E '^(target|base)'; task=${out#task }; task=${task%%$'\n'*}
+cat > "$root/.agent/.local/work/$task/workspace/notes-01.json" <<'JSON'
+{ "title": "送料無料の基準額", "request": "基準額はどこで決まる？",
+  "questions": [{ "id": "Q1", "type": "explain", "text": "基準額はどこで決まるか", "answer": "C1" }],
+  "evidence": [{ "id": "E1", "path": "web.config", "lines": "1", "expect": "8000", "fact": "基準額の設定は 8000" }],
+  "claims": [{ "id": "C1", "q": "Q1", "text": "基準額は web.config の 8,000 円", "supports": ["E1"] }] }
+JSON
+run add --task "$task" --notes workspace/notes-01.json
+run report --task "$task"
+root=$root_

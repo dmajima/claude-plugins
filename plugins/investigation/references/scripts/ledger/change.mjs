@@ -3,6 +3,7 @@ import { decode, InputError, LIMITS, locate, need, readFile, toLines, unify } fr
 import { compare, describe, findLoosely, isAlive, isTelling, linesOf } from './place.mjs'
 
 export function changeOf(repo, commit, path, encoding) {
+  need(!repo.isEdge(commit), `the history of this copy begins with ${commit.slice(0, 8)}, which seems to add every line. What it changed cannot be told without the whole history`)
   // A merge is shown as what it brought into the branch.
   const show = (...options) => repo.raw('show', '--format=', '-m', '--first-parent', '--no-ext-diff', '--no-textconv', '--no-color', ...options, commit, '--', path)
   // The rules for secret files look at one name, so a folder must not bring in others.

@@ -11,7 +11,7 @@
 | extension-toolkit | 12 | 拡張の作成、役割・コマンド・フックの設計、検査、登録、公開支援 | [配布物](../plugins/extension-toolkit/references/authoring.md) が対象。案件の初期化や仕様同期は行わない。公開は別途許可が必要 |
 | project-harness | 4 | 要件・仕様の整備、案件のコード差分の文書反映、鮮度通知、進捗管理 | 案件の文書が対象。プラグインの版や登録を変更しない |
 | coding | 11 | 案件規約、設計・実装の進行と8言語の規約適用 | 必須の独立レビューを手配できない工程は保留する |
-| investigation | 2 | 仕様・原因・影響範囲・技術の調査、過去の調査の再検証 | 調査対象は変更しない。標準以上は [台帳](../plugins/investigation/references/ledger.md) に記録し、独立した反証がなければ「確定」にしない |
+| investigation | 2 | 仕様・原因・影響範囲・技術の調査、過去の調査の再検証 | 調査対象は変更しない。標準以上は [台帳](../plugins/investigation/references/ledger.md) に記録し、独立した反証がなければ「確定」にしない。[手元にないリポジトリ](../plugins/investigation/references/sources/remote.md) は作業フォルダに複製する。クラウドでは作業フォルダが後で消えるため、[報告書の残し方](../plugins/investigation/references/report.md) を選んでもらう |
 | maintenance | 3 | 作業整理、更新、設定の取得と反映 | 設定をホスト間で自動コピーしない。Codex の案件限定更新には案件別の既存プロファイルが必要。整理の共通処理は候補と保護理由の表示まで |
 | convert-doc | 6 | HTML・PDF・PowerPoint の出力、PowerPoint 取り込み、デザイン追加 | 変換の外部送信には依頼ごとの許可が必要。PDF は Playwright と Chromium を使う |
 | meeting-minutes | 6 | 文字起こし、構成、突合、Markdown・Word 出力 | 外部取得には対象のコネクタ、Word には python-docx が必要 |

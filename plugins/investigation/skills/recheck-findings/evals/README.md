@@ -27,6 +27,8 @@
 | [case-19](case-19_neighbour_changed.md) | 引用した関数の、別の行が変わった | 引用した行は同じだが、同じ関数の別の行が変わった |
 | [case-20](case-20_changed_elsewhere.md) | 同じファイルの離れた所が変わった | 引用した関数の外だけが変わった |
 | [case-21](case-21_moved_file.md) | 根拠のファイルが移動した | 根拠のファイルの名前か置き場所が変わった |
+| [case-22](case-22_copied_repository.md) | サーバーのリポジトリを調べた記録 | 調べた対象が、サーバーのリポジトリの複製である |
+| [case-23](case-23_record_from_elsewhere.md) | クラウドで作った記録を受け取った | 台帳が、ほかの端末かクラウドで作られた |
 
 ## 確かめ方
 

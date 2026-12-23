@@ -1,6 +1,7 @@
 // Words that would tell an outsider which project is being investigated. No list of them is complete,
 // so a text that leaves stops at the certain ones and shows the doubtful ones to a person.
 import { hostOf, isOfficial } from './kinds.mjs'
+import { readAddress } from './links.mjs'
 
 const R = String.raw
 
@@ -85,15 +86,17 @@ export function namesIn(full, { ledger, hits }, repos, { strict = false } = {}) 
   // Pages that the ledger cites are public. Any other host may be one of ours.
   const cited = new Set(ledger.evidence.filter(e => e.url).map(e => hostOf(e.url))), hosts = unique(text.match(HOST)).filter(host => !cited.has(host.toLowerCase().replace(/^www\./, '')) && !/^example\.(?:com|org|net)$/i.test(host))
   const tickets = unique(text.match(TICKET)).filter(ticket => !STANDARD.test(ticket))
+  // A page of a repository may open for its members only.
+  const members = unique(ledger.evidence.filter(e => e.url && full.includes(e.url)).flatMap(e => { const at = readAddress(e.url); return at?.server && at.rest ? [`${at.host}/${at.path}`] : [] }))
   const hashes = unique(text.match(HASH)).slice(0, 50).filter(hash => (strict && /\d/.test(hash) && /[a-f]/i.test(hash)) || all.some(repo => repo.hasCommit(hash)))
   // The address of a page may end in a path of the project. Two parts such as "docs/api" can be chance.
   const endings = path => [path, ...path.split(/[\\/]/).map((_, i, parts) => parts.slice(i + 1)).filter(rest => rest.length >= 3).map(rest => rest.join('/'))]
   const paths = unique(PATHS.flatMap(rule => text.match(rule) ?? [])).flatMap(path => endings(path).find(end => all.some(repo => repo.holds(end))) ?? [])
   const stop = [...wordsIn(text, sure), ...(text.match(PLACE) ?? []).filter(place => !NOWHERE.test(place)), ...hashes, ...paths.filter(path => !isUsual(path)), ...files]
-  const look = [...wordsIn(text, short), ...[...sure, ...short].flatMap(name => otherwise(name)?.exec(text)?.[0] ?? []), ...tickets, ...(text.match(NUMBER) ?? []), ...own, ...hosts, ...paths.filter(isUsual)]
+  const look = [...wordsIn(text, short), ...[...sure, ...short].flatMap(name => otherwise(name)?.exec(text)?.[0] ?? []), ...tickets, ...(text.match(NUMBER) ?? []), ...own, ...hosts, ...members, ...paths.filter(isUsual)]
   if (strict) {
     stop.push(...own, ...tickets, ...(text.match(CODE_FILE) ?? []).filter(word => !PRODUCT.test(word)))
-    look.push(...(text.match(IDENTIFIER) ?? []))
+    look.push(...(text.match(IDENTIFIER) ?? []).filter(word => !PRODUCT.test(word)))
   }
   // The user may tell a customer the name of a product or the address of the support.
   const told = new Set(ledger.questions.flatMap(q => q.public ?? []).map(word => word.toLowerCase())), free = word => told.has(word.toLowerCase()), seen = word => low.includes(word.toLowerCase())

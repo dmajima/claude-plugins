@@ -6,7 +6,9 @@ import { dirname, join } from 'node:path'
 import { repo, sandbox } from '../wave0/sandbox.mjs'
 export { repo }
 
-const script = join(repo, 'plugins/investigation/references/scripts/ledger.mjs')
+const scripts = join(repo, 'plugins/investigation/references/scripts')
+// Whatever may need a server belongs to the entry that goes to the network.
+const entry = args => join(scripts, args[0] === 'copy' || args.some(arg => /^--(?:from|previous)\b/.test(arg)) ? 'fetch.mjs' : 'ledger.mjs')
 const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
 export const env = { ...clean, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(repo, '.agent/.local/none') }
 export const put = (root, path, content) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), content) }
@@ -22,8 +24,9 @@ export function project(extra = {}, { ignore = true } = {}) {
   commit(root, 'first')
   return root
 }
-export const run = (root, ...args) => new Promise(resolve => execFile(process.execPath, [script, ...args, '--root', root], { cwd: repo, env, encoding: 'utf8', windowsHide: true },
+export const runWith = ({ script, ...extra }, root, ...args) => new Promise(resolve => execFile(process.execPath, [script ? join(scripts, script) : entry(args), ...args, '--root', root], { cwd: repo, env: { ...env, ...extra }, encoding: 'utf8', windowsHide: true },
   (error, stdout, stderr) => resolve({ code: error ? error.code : 0, out: stdout, err: stderr })))
+export const run = (root, ...args) => runWith({}, root, ...args)
 export async function ok(root, ...args) { const r = await run(root, ...args); assert.equal(r.code, 0, args.join(' ') + '\n' + r.err + r.out); return r.out }
 export async function fails(pattern, root, ...args) { const r = await run(root, ...args); assert.equal(r.code, 1, r.out); assert.match(r.err, /^ERROR\n/); assert.match(r.err, pattern); return r.err }
 

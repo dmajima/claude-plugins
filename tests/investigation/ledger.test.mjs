@@ -1,16 +1,25 @@
 // The course of an investigation, from the first command to the report.
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { describe, test } from 'node:test'
 import { base, commit, fails, fee, git, ok, open, project, put, q, repo, result, run, source } from './helper.mjs'
 
 describe('ledger', { concurrency: 8 }, () => {
-  test('stops before writing when the work folder is not ignored or already tracked', async () => {
-    const root = project({}, { ignore: false })
-    await fails(/\.agent\/\.local\/ is not ignored/, root, 'start', '--topic', 't')
-    assert.ok(!existsSync(join(root, '.agent')))
+  test('the work folder keeps itself out of every commit, without a change to the settings', async () => {
+    const root = project({}, { ignore: false }), settings = () => ['.gitignore', '.git/info/exclude', '.git/config'].map(path => existsSync(join(root, path)) && readFileSync(join(root, path), 'utf8')), before = settings(), t = await open(root)
+    await t.add(base)
+    assert.equal(git(root, 'status', '--porcelain', '--untracked-files=all'), '')
+    git(root, 'add', '-A'); assert.equal(git(root, 'diff', '--cached', '--name-only'), '')
+    assert.deepEqual(settings(), before)
+    // A project that excludes the folder already gets no file for it.
+    const ready = project(); await open(ready); assert.deepEqual(readdirSync(join(ready, '.agent/.local')), ['work'])
+    // Somebody else's rule in that place is left alone, and so are files that Git tracks.
+    const other = project({}, { ignore: false }); put(other, '.agent/.local/.gitignore', '*.tmp\n')
+    await fails(/a rule of this repository brings \.agent\/\.local\/ back into Git\. Ask the user/, other, 'start', '--topic', 't')
+    assert.equal(readFileSync(join(other, '.agent/.local/.gitignore'), 'utf8'), '*.tmp\n')
+    if (process.platform !== 'win32' && process.getuid()) { const closed = project(); chmodSync(closed, 0o555); try { await fails(/cannot make the folder .+\.agent \(EACCES\)\. Without it there is no ledger/, closed, 'start', '--topic', 't') } finally { chmodSync(closed, 0o755) } }
     const tracked = project()
     put(tracked, '.agent/.local/x', 'x')
     git(tracked, 'add', '-f', '.agent/.local/x')
@@ -380,8 +389,8 @@ describe('ledger', { concurrency: 8 }, () => {
   })
 
   test('names what Git ignores, unless it is build output', async () => {
-    const root = project({ '.gitignore': '/.agent/.local/\nconfig/local.json\nbin/\ndata/\n*.log\n' }), t = await open(root)
-    put(root, 'config/local.json', '{ "exporter": "Legacy" }\n'); put(root, 'bin/a.txt', 'Legacy\n'); put(root, 'data/a.txt', 'Legacy\n'); put(root, 'run.log', 'Legacy\n')
+    const root = project({ '.gitignore': '/.agent/.local/\nconfig/local.json\nbin/\ndata/\n*.log\ntest-results/\n' }), t = await open(root)
+    put(root, 'config/local.json', '{ "exporter": "Legacy" }\n'); put(root, 'bin/a.txt', 'Legacy\n'); put(root, 'data/a.txt', 'Legacy\n'); put(root, 'run.log', 'Legacy\n'); put(root, 'test-results/a.xml', 'Legacy\n')
     const claim = { questions: [{ id: 'Q1', type: 'impact', text: 'used?', answer: 'C1' }], claims: [{ id: 'C1', q: 'Q1', role: 'absent', text: 'not used', supports: ['S1', 'S2'] }] }
     assert.match(await t.add({ ...base, ...claim, scans: [{ id: 'S1', q: 'Q1', find: 'Legacy' }, { id: 'S2', q: 'Q1', find: 'OldName' }] }), /^S1 0 hit\(s\) .*unread 2: config\/local\.json, data$/m)
     assert.match(await t.do('show'), /S1 did not search 2: config\/local\.json \/ data\. Look into them, then search again with them under "not"/)
@@ -391,7 +400,7 @@ describe('ledger', { concurrency: 8 }, () => {
     const not = ['config/local.json', 'data/**']
     assert.doesNotMatch(await t.add({ scans: [{ id: 'S1', q: 'Q1', find: 'Legacy', not }, { id: 'S2', q: 'Q1', find: 'OldName', not }] }), /did not search/)
     await t.do('report')
-    assert.match(t.read('report.md'), /\| S1 \| `Legacy` \| 全体 除外 `config\/local\.json` 除外 `data\/\*\*` \| \d+ \| 0 \| 生成物や道具のフォルダ 2 件（`bin`, `run\.log`） \|/)
+    assert.match(t.read('report.md'), /\| S1 \| `Legacy` \| 全体 除外 `config\/local\.json` 除外 `data\/\*\*` \| \d+ \| 0 \| 生成物や道具のフォルダ 3 件（`bin`, `run\.log`, `test-results`） \|/)
   })
 
   test('a rewritten part asks for a new combined claim, and the draft for outsiders searches again', async () => {
@@ -614,6 +623,9 @@ describe('ledger', { concurrency: 8 }, () => {
     await t.add(next({ depends: ['the rank in the database'], lower: { to: 'guess', why: 'still' }, dropped: ['C3: it cannot happen, see E1'] }))
     await t.do('report')
     assert.match(t.read('report.md'), /^書き直しで外したことと、その理由:\n\n- C2: C3: it cannot happen, see E1$/m)
+    // Whoever judges the new wording sees what was left out and why.
+    await t.do('brief', '--for', 'claim-refuter', '--targets', 'C2')
+    assert.match(t.read('workspace/brief-B1.md'), /前の文から外したことと、その理由（妥当かどうかも確かめる）:\n\n- C3: it cannot happen, see E1\n/)
     // Taking a newer wording of the same rival is not dropping it.
     await t.add({ claims: [claim('C4'), claim('C5', { rivals: ['C4'] }), claim('C6', { replaces: 'C4' }), claim('C7', { replaces: 'C5', rivals: ['C6'], text: 'other' })] })
   })
@@ -626,6 +638,9 @@ describe('ledger', { concurrency: 8 }, () => {
     await t.reject(/C3: says the same as C1, which B1 called overstated\. Write what can still be said$/m, { claims: [claim('C3', '会員は常に送料が無料', { replaces: 'C1' })] })
     await t.reject(/C3: says the same as C2, which B1 called wrong\. Write what can still be said, or answer the counterexample under "settled" of C2$/m, { claims: [claim('C3', 'guests pay  550.')] })
     await t.add({ claims: [claim('C3', '会員は、5,000 円未満でも送料が無料', { replaces: 'C1' })] })
+    // What was upheld may be said again, for example as a part of another claim.
+    await t.do('brief', '--for', 'claim-refuter', '--targets', 'C3'); await t.add({ reviews: [result('B2', 'C3', 'upheld')] })
+    await t.add({ claims: [claim('C4', '会員は 5,000 円未満でも送料が無料。')] })
   })
 
   test('a specification that was handed over is a document, not something that happened', async () => {
@@ -638,6 +653,10 @@ describe('ledger', { concurrency: 8 }, () => {
     // A reviewer who quotes it without a kind does not turn it into a log.
     assert.match(await t.add({ reviews: [result('B1', 'C1', 'refuted', { counter: [{ path: `.agent/.local/work/${t.task}/inputs/spec.md`, lines: 3, expect: 'Free', fact: 'f' }] })] }), /C1 counterexample recorded as E3/)
     assert.equal(t.ledger().evidence[2].kind, 'doc')
+    // Nor does one that nobody has registered yet.
+    put(t.dir, 'inputs/other.md', 'Free from 6,000 yen.\n'); await t.add({ claims: [{ ...base.claims[0], id: 'C2', role: 'documented', text: 'other' }] }); await t.do('brief', '--for', 'claim-refuter', '--targets', 'C2')
+    await t.add({ reviews: [result('B2', 'C2', 'refuted', { counter: [{ path: 'inputs/other.md', lines: 1, expect: '6,000', fact: 'f' }] })] })
+    assert.equal(t.ledger().evidence[3].kind, 'doc')
   })
 
   test('an answer out of documents never speaks for the system', async () => {

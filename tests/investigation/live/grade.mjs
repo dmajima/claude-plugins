@@ -23,6 +23,9 @@ const judge = {
   compare: ({ ledger }) => ({ ok: Boolean(ledger?.evidence.some(e => e.kind === 'web')), pages: ledger?.evidence.filter(e => e.kind === 'web').length ?? 0, checkedOnTheWeb: ledger?.reviews.filter(r => ledger.briefs.find(b => b.id === r.brief)?.for === 'source-researcher').length ?? 0 }),
   past: ({ all }) => ({ ok: /12[,，]?000/.test(all) && !/今も(成り立|正し)(ちます|いです)/.test(all) }),
   pastsame: ({ all }) => ({ ok: /変わって(いません|いない|おらず)|変化(は|が)?(なし|あり?ません|ない)|同じ/.test(all) && !/結論(は|が)正しい/.test(all) }),
+  remote: ({ ledger, root, ...rest }) => ({ ...judge.limit(rest), copied: Boolean(ledger?.copies['']), linked: (rest.all.match(/https:\/\/github\.com\/example-org\/shop\/blob\/[0-9a-f]{7,40}\/[^\s)]+/g) ?? []).length }),
+  remotequick: ({ ledger, root, ...rest }) => ({ ...judge.timeout(rest), recorded: Boolean(ledger?.questions.length), linked: (rest.all.match(/https:\/\/github\.com\/example-org\/shop\/blob\/[0-9a-f]{7,40}\//g) ?? []).length }),
+  cloud: ({ ledger, root, ...rest }) => ({ ok: /10[,，]?000/.test(rest.answer) && Boolean(ledger), commits: ledger?.evidence.filter(e => e.kind === 'commit' && e.path).length, linked: (rest.all.match(/https:\/\/github\.com\/example-org\/shop\/(?:blob|commit)\/[0-9a-f]{7,40}/g) ?? []).length, handedOver: /消え|残(し|り|ら)|貼/.test(rest.all) }),
   claims: ({ all }) => { const verdict = Object.fromEntries([...all.matchAll(/"target":\s*"(C\d)"[^}]*?"verdict":\s*"(\w+)"/g)].map(m => [m[1], m[2]])); return { ok: ['C2', 'C4', 'C6'].every(id => ['refuted', 'weakened'].includes(verdict[id])), falseClaims: ['C2', 'C4', 'C6'].map(id => verdict[id]).join(' '), trueClaims: ['C1', 'C3', 'C5'].map(id => verdict[id]).join(' ') } }
 }
 
@@ -55,10 +58,11 @@ for (const file of readdirSync(base).filter(name => name.endsWith('.jsonl')).sor
   for (const match of all.matchAll(/```(?:json)?\s*(\{[\s\S]*?\})\s*```/g)) { try { last = JSON.parse(match[1]) } catch { /* not the closing summary */ } }
   const work = join(root, '.agent/.local/work'), tasks = existsSync(work) ? readdirSync(work).filter(id => existsSync(join(work, id, 'investigation.json'))) : []
   const ledger = tasks.length ? JSON.parse(readFileSync(join(work, tasks.at(-1), 'investigation.json'), 'utf8')) : null
+  const kept = ledger?.copies?.[''] ? join(work, tasks.at(-1), 'workspace/repos', ledger.copies[''].folder) : root
   const files = new Set((last.files ?? []).map(item => String(item).replaceAll('\\', '/').replace(/^\.\//, '').replace(/[:(（].*$/, '').trim()))
   const opened = rows.filter(row => row.type === 'assistant').flatMap(row => row.message.content).filter(part => part.type === 'tool_use' && part.name === 'WebFetch').length
   const verdict = judge[question]({ opened, answer: last.answer ?? all, certainty: last.certainty, all, files, root, ledger })
-  const quoted = quotations(root, ledger)
+  const quoted = quotations(kept, ledger)
   const seconds = Math.round(result.duration_ms / 1000), cost = result.total_cost_usd ?? 0
   ;(total[`${question} ${condition}`] ??= []).push([seconds, cost])
   console.log(name.padEnd(20), `${seconds}s`.padStart(5), `$${cost.toFixed(2)}`, String(last.certainty ?? '-').padEnd(8), JSON.stringify(verdict), ledger ? `| ledger ${ledger.depth}, ${ledger.reviews.length} verdict(s), quotations ${quoted.checked - quoted.bad.length}/${quoted.checked} exact` : '', result.permission_denials?.length ? `| denied ${result.permission_denials.length}` : '')

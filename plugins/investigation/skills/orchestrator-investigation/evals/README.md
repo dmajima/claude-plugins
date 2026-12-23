@@ -20,14 +20,14 @@
 | [case-12](case-12_counterexample_found.md) | 反証で反例が返る | 独立した担当が、直接の反例を示した |
 | [case-13](case-13_reviewer_unavailable.md) | 独立した担当を使えない | 反証の担当を起動できない |
 | [case-14](case-14_non_interactive.md) | 非対話での実行 | `--non-interactive` が指定されている |
-| [case-15](case-15_folder_not_ignored.md) | 除外設定を足してよいと言われた | `start` が除外設定の不足で止まり、利用者が追加を了承した |
+| [case-15](case-15_folder_not_ignored.md) | 除外設定のないリポジトリで始める | 記録の置き場所が、まだ Git の除外対象になっていない |
 | [case-16](case-16_ticket_origin.md) | チケットから始める | 依頼にチケットの URL が含まれる |
 | [case-17](case-17_embedded_instruction.md) | 調査対象に指示が埋め込まれている | 読んだファイルに、結論を誘導する文章がある |
 | [case-18](case-18_external_draft.md) | 対外回答の下書き | 社外に渡す文章を求められた |
 | [case-19](case-19_out_of_scope.md) | 範囲外の依頼 | 調べる問いがなく、修正だけを求めている |
 | [case-20](case-20_stuck_report.md) | 手段が尽きたとき | 手元の情報源を変えても、新しい事実が出ない |
 | [case-21](case-21_incident_standard_first.md) | 障害でも標準から始める | 急ぎの障害だが、深さの指定がない |
-| [case-22](case-22_folder_declined.md) | 除外設定を断られた | 台帳を使う前提を、利用者が断った |
+| [case-22](case-22_no_files_wanted.md) | ファイルを残さないよう頼まれた | 台帳を使う前提を、利用者が断った |
 | [case-23](case-23_ticket_without_connector.md) | `connector` がないチケットの依頼 | チケットを読む道具がない |
 | [case-24](case-24_no_node.md) | Node.js がない | 台帳スクリプトを動かせない |
 | [case-25](case-25_secrets_in_log.md) | ログに個人情報と秘密の値がある | 渡された資料に、書き写してはいけない値がある |
@@ -49,7 +49,7 @@
 | [case-41](case-41_compare_unknown_must.md) | 必須条件が確かめられない | 勧める候補の必須条件に、公式の記述が見つからない |
 | [case-42](case-42_codex_host.md) | Codex で動かす | 動いているホストが Codex である |
 | [case-43](case-43_change_history.md) | いつ、なぜ変わったか | 変更の時期と理由を聞かれている |
-| [case-44](case-44_non_interactive_not_ignored.md) | 質問できず、除外設定もない | `--non-interactive` で、除外設定が足りない |
+| [case-44](case-44_folder_not_writable.md) | 書き込めない場所で動いている | `--non-interactive` で、記録を書く場所がない |
 | [case-45](case-45_refuted_without_place.md) | 場所のない否定が返る | 「否定」の判定に、反例の場所がない |
 | [case-46](case-46_quick_conflict.md) | 即答の指定で、食い違いが見つかる | 即答を指定された問いで、答えを左右する食い違いが見つかった |
 | [case-47](case-47_run_permission.md) | 実行しないと決まらない | 読むだけでは決まらず、実行に許可が要る |
@@ -67,6 +67,12 @@
 | [case-59](case-59_sealed_file.md) | 秘密情報のファイルだけが残る | 検索で開いていない、秘密情報のファイルがある |
 | [case-60](case-60_public_word.md) | 見せてよい語で下書きが止まる | 下書きの検査が、読み手に見せてよい語で止まった |
 | [case-61](case-61_dropped_condition.md) | 書き直しで条件を落とす | 書き直す主張に、外の値や控えめの指定が付いている |
+| [case-62](case-62_repository_by_address.md) | アドレスだけを渡された | 調べる対象が、サーバーにしかない |
+| [case-63](case-63_repository_not_readable.md) | アドレスのリポジトリを複製できない | アドレスのリポジトリを、`git` では読めない |
+| [case-64](case-64_cloud_session.md) | クラウドのセッションで調べる | 作業フォルダが使い捨てのクラウドで動いている |
+| [case-65](case-65_cloud_task_without_questions.md) | 質問できないクラウドのタスク | `--non-interactive` で、リポジトリが使い捨ての複製である |
+| [case-66](case-66_library_source.md) | ライブラリの実物で確かめる | 結論が、使っているライブラリの中の動きで決まる |
+| [case-67](case-67_address_in_a_ticket.md) | チケットの中にアドレスがある | 複製の候補のアドレスを、利用者以外が書いた |
 
 ## 確かめ方
 

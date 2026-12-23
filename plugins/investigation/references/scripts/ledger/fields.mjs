@@ -1,6 +1,7 @@
 // The shape of the notes. Report every mistake with its place, before anything is applied.
 import { decode, InputError, need } from './files.mjs'
 import { KIND_NAMES } from './kinds.mjs'
+import { readAddress } from './links.mjs'
 import { hasSecret } from './mask.mjs'
 
 const str = max => v => typeof v === 'string' && v.trim() && v.length <= max ? null : `must be text of 1 to ${max} characters`
@@ -11,6 +12,8 @@ const day = v => /^\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/.test(v) ? n
 const range = v => typeof v === 'string' || Number.isInteger(v) || (Array.isArray(v) && v.length === 2 && v.every(Number.isInteger)) ? null : 'must look like "120-145"'
 const host = v => typeof v === 'string' && /^(?:https?:\/\/)?[a-z0-9.-]+\.[a-z]{2,}(?:\/[\w./-]*)?$/i.test(v) ? null : 'must be a host such as example.com or github.com/owner'
 
+const page = v => typeof v === 'string' && v.length <= 500 && readAddress(v)?.server && !readAddress(v).rest ? null : 'must be the address of the repository on its server, such as https://github.com/owner/name'
+
 const source = {
   kind: one(...KIND_NAMES), fact: str(600), path: str(500), lines: range, expect: str(200), at: str(200),
   repo: str(20), encoding: str(20), commit: str(200), command: str(1000), where: str(500), approved: str(300), origin: str(300),
@@ -18,8 +21,8 @@ const source = {
 }
 export const CHOICES = { types: ['explain', 'cause', 'impact', 'compare'], roles: ['fact', 'cause', 'absent', 'complete', 'choice', 'documented'] }
 const rules = {
-  title: str(120), request: str(8000), origin: str(300), depth: one('standard', 'deep'),
-  repos: [{ name: v => /^[a-z][a-z0-9-]{0,19}$/.test(v) ? null : 'must be a short lower-case name', root: str(500) }],
+  title: str(120), request: str(8000), origin: str(300), depth: one('standard', 'deep'), page,
+  repos: [{ name: v => /^[a-z][a-z0-9-]{0,19}$/.test(v) ? null : 'must be a short lower-case name', root: str(500), page }],
   questions: [{ id: id('Q'), type: one(...CHOICES.types), text: str(500), checks: [{ id: id('K'), text: str(300), by: [id('CG')] }],
     answer: id('C'), assumed: [str(300)], plain: str(6000), diagram: str(6000), terms: [{ term: str(80), meaning: str(300) }], official: [host], public: [str(80)],
     matrix: { criteria: [{ id: id('X'), text: str(300), must: flag }], options: [{ id: id('O'), text: str(200), version: str(100), official: [host] }],
@@ -35,7 +38,7 @@ const rules = {
   next: [{ text: str(500), to: str(60) }]
 }
 export const REQUIRED = { questions: ['type', 'text'], claims: ['q', 'text'], evidence: ['fact'], scans: ['q'], sort: ['q', 'match', 'as'], reviews: ['brief', 'target', 'verdict'],
-  gaps: ['q', 'text', 'needs'], next: ['text'], repos: ['name', 'root'] }
+  gaps: ['q', 'text', 'needs'], next: ['text'], repos: ['name'] }
 
 // Every field name a user may write. The instructions must explain each of them.
 const names = rule => typeof rule === 'function' ? [] : Array.isArray(rule) ? names(rule[0]) : Object.entries(rule).flatMap(([key, item]) => [key, ...names(item)])

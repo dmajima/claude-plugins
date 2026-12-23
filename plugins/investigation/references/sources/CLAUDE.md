@@ -9,6 +9,7 @@
 | 参照先 | 使う場面 |
 |---|---|
 | [code.md](code.md) | コード、設定、SQL、テンプレートを探す。検索の落とし穴 |
+| [remote.md](remote.md) | 手元にないリポジトリ。アドレスだけを渡された、クラウドで始めた、別のリポジトリやライブラリの実物を見る |
 | [history.md](history.md) | いつ、なぜ変わったか。いつから起きているか |
 | [screen.md](screen.md) | 画面の表示、テンプレート、埋め込みタグ、スタイル |
 | [logs-and-data.md](logs-and-data.md) | 渡されたログ、DB の照会結果、CSV |

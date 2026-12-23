@@ -28,10 +28,10 @@ function quoteLines(lines, shown, [from, to], expect, first, limit, secrets) {
 
 // Reading tools report absolute paths. Accept them when they point into the expected folder.
 export function inside(base, path) {
-  const [root, full] = [base, String(path ?? '')].map(text => text.replaceAll('\\', '/'))
-  const starts = process.platform === 'win32' ? full.toLowerCase().startsWith(root.toLowerCase() + '/') : full.startsWith(root + '/')
-  const task = /^(?:\.\/)?\.agent\/\.local\/work\/[^/]+\/(.+)$/.exec(full)
-  return starts ? full.slice(root.length + 1) : task && root.endsWith('/' + full.split('/work/')[1].split('/')[0]) ? task[1] : path
+  const [root, full] = [base, String(path ?? '')].map(text => text.replaceAll('\\', '/').replace(/^\.\//, '')), same = text => process.platform === 'win32' ? text.toLowerCase() : text
+  // Seen from the folder where the work began, a task folder and the copies in it start with ".agent/.local/work/".
+  const start = [root, root.slice(root.lastIndexOf('/.agent/.local/work/') + 1)].find(folder => same(full).startsWith(same(folder) + '/'))
+  return start ? full.slice(start.length + 1) : path
 }
 
 // One line of a log or a minified file can be longer than a whole quotation. Keep the part around the expected words.

@@ -13,7 +13,7 @@ const outside = (root, path) => {
 }
 
 // Windows looks in the current directory before PATH. Resolve the program first and run it from here.
-function findGit(root) {
+export function findGit(root) {
   const name = process.platform === 'win32' ? 'git.exe' : 'git'
   for (const entry of (process.env.PATH ?? '').split(delimiter)) {
     const dir = entry.replace(/^"|"$/g, '')
@@ -69,13 +69,15 @@ function refuseShares(top) {
 export function openRepository(input) {
   need(statSync(resolve(input), { throwIfNoEntry: false })?.isDirectory(), 'root is not a folder: ' + input)
   const root = realpathSync.native(resolve(input))
-  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
+  // The settings of the user may come with the environment, as in a cloud session. Everything else there could lead Git to another folder or program.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_(?!CONFIG_)/i.test(key)))
   // The repository can allow a transport in its own settings, but not over this variable. A name that nobody can guess allows none.
   Object.assign(env, { GIT_ALLOW_PROTOCOL: randomUUID(), GIT_NO_LAZY_FETCH: '1', GIT_TERMINAL_PROMPT: '0', GIT_OPTIONAL_LOCKS: '0' })
   let program
   // check-ignore is the one command here that rejects literal pathspecs.
   const run = args => spawnSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
-    { cwd: here, env, maxBuffer: Infinity, timeout: 60000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    // Looking for a word in a long history takes a while.
+    { cwd: here, env, maxBuffer: Infinity, timeout: args[0] === 'log' ? 300000 : 60000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   // Status 1 is an ordinary "no". Anything else is a failure that must not look like one.
   const finish = (args, { status, stdout, stderr, error }) => {
     if (status === 0 && !error) return stdout
@@ -89,15 +91,18 @@ export function openRepository(input) {
   const text = (...args) => raw(...args)?.toString('utf8').replace(/\r?\n$/, '') ?? null
 
   const marked = findUp(root)
-  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], remotes: () => [], hasCommit: () => false, paths: () => [], holds: path => !path.includes('..') && existsSync(join(root, slashed(path))), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
+  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], remotes: () => [], origin: () => null, address: () => null, hasCommit: () => false, paths: () => [], holds: path => !path.includes('..') && existsSync(join(root, slashed(path))), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
   if (process.platform === 'win32') refuseShares(marked)
   program = findGit(root)
   need(program, 'git was not found on PATH')
-  const top = text('rev-parse', '--show-toplevel')
+  const [top, shallow, ends] = text('rev-parse', '--show-toplevel', '--is-shallow-repository', '--git-path', 'shallow').split(/\r?\n/)
   need(realpathSync.native(top) === root, 'root must be the top of the Git worktree: ' + top)
+  // A branch may exist on the server only.
+  const find = name => ['', 'refs/remotes/origin/'].map(place => attempt('rev-parse', '--verify', '--quiet', '--end-of-options', `${place}${name}^{commit}`)?.toString('utf8').trim()).find(Boolean) ?? null
 
   const cache = new Map()
-  let present, joined
+  let present, joined, edges, server
+  const reached = new Map()
   const blob = (revision, path) => {
     const key = revision + ':' + path
     if (!cache.has(key)) {
@@ -121,11 +126,18 @@ export function openRepository(input) {
     attempt,
     text,
     blob,
+    find,
     commitOf(name) {
-      need(typeof name === 'string' && /^[\w][\w./@^~+-]{0,199}$/.test(name), 'invalid revision name')
-      const id = text('rev-parse', '--verify', '--quiet', '--end-of-options', name + '^{commit}')
-      need(id, 'unknown revision: ' + name)
+      need(typeof name === 'string' && /^[\p{L}\p{N}_][\p{L}\p{N}_./@^~+#%=,-]{0,199}$/u.test(name), 'invalid revision name')
+      const id = find(name)
+      need(id, 'unknown revision: ' + name + (shallow === 'true' ? '. This copy holds only a part of the history' : ''))
       return id
+    },
+    // Where a shallow clone was cut off, a commit seems to have added every line of every file.
+    shallow: shallow === 'true',
+    isEdge(commit) {
+      edges ??= new Set(shallow === 'true' ? readFileSync(resolve(root, ends), 'utf8').split(/\r?\n/) : [])
+      return edges.has(commit)
     },
     // Compare decoded text, because autocrlf and working-tree encodings change the bytes only.
     isCommitted(path, content, encoding) {
@@ -152,6 +164,12 @@ export function openRepository(input) {
         for (const part of path.split('/')) names.add(part)
       }
       return usable(names)
+    },
+    origin: () => server ??= text('config', '--get', 'remote.origin.url') || (text('config', '--get-regexp', '^remote\\..*\\.url$') ?? '').split(/\r?\n/)[0].replace(/^\S+ /, ''),
+    // The address of the server, when it is known to hold this commit too. A link to what was never pushed leads nowhere.
+    address(commit) {
+      if (!reached.has(commit)) reached.set(commit, Boolean(attempt('for-each-ref', '--count=1', '--format=x', '--contains', commit, 'refs/remotes')?.length))
+      return reached.get(commit) ? this.origin() : null
     },
     // Names outside ASCII are written as %E5%8F%97 in an address.
     remotes() {

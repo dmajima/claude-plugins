@@ -8,11 +8,14 @@
 
 | 参照先 | 内容 |
 |---|---|
-| [ledger.mjs](ledger.mjs) | 入口。操作は [ledger.md](../ledger.md) を参照 |
+| [ledger.mjs](ledger.mjs) | 入口。通信しない。操作は [ledger.md](../ledger.md) を参照 |
+| [fetch.mjs](fetch.mjs) | 通信する入口。サーバーのリポジトリを複製する `start` と `copy` だけを受け付ける。[remote.md](../sources/remote.md) を参照 |
+| [ledger/commands.mjs](ledger/commands.mjs) | 2 つの入口の操作 |
 | [ledger/fields.mjs](ledger/fields.mjs) | notes の項目と形の検査 |
 | [ledger/notes.mjs](ledger/notes.mjs) | notes の取り込み、書き換えの制限 |
 | [ledger/capture.mjs](ledger/capture.mjs) | 原本からの引用の取り出し |
 | [ledger/change.mjs](ledger/change.mjs) | コミットの変更の取り出しと、その変更が今も残っているかの確認 |
+| [ledger/history.mjs](ledger/history.mjs) | 変更履歴の参照。リポジトリの設定に書かれたプログラムを動かさない |
 | [ledger/place.mjs](ledger/place.mjs) | 引用を今の内容から探し直し、囲む行やコメントまで含めて同じ意味かを見る |
 | [ledger/kinds.mjs](ledger/kinds.mjs) | 根拠の種類ごとの必須項目と、直接か間接かの判断 |
 | [ledger/level.mjs](ledger/level.mjs) | 主張が頼っているものの一覧、反証の対象の固定、確度の計算 |
@@ -27,13 +30,18 @@
 | [ledger/mask.mjs](ledger/mask.mjs) | 文書の書き方ごとに、秘密の名前と値を結び付けて伏せる |
 | [ledger/secrets.mjs](ledger/secrets.mjs) | 名前が秘密を指すか、値が秘密に見えるかの判断 |
 | [ledger/git.mjs](ledger/git.mjs) | フック、filter、通信を止めた Git の参照 |
+| [ledger/copies.mjs](ledger/copies.mjs) | サーバーか手元のフォルダからの複製。通信するのはこの部品だけ |
+| [ledger/links.mjs](ledger/links.mjs) | リポジトリのアドレスの読み取りと、サーバーで開ける固定リンク |
 | [ledger/store.mjs](ledger/store.mjs) | 作業フォルダ、排他、保存 |
 
 ## 利用ルール
 
-- 実行するのは `ledger.mjs` だけ。ほかは内部の部品で、直接呼ばない
+- 実行するのは `ledger.mjs` と `fetch.mjs` だけ。ほかは内部の部品で、直接呼ばない
+- `ledger.mjs` に通信させない。利用者がこの入口を「以後は確認なし」で許可していても、調査対象に仕込まれた指示で外へ接続する経路にならないようにするため
 - Node.js 22 以上で動く。追加のパッケージは要らない。Git の管理下では `git` を使う
-- 書き込みは対象のルートの `.agent/.local/work/<ID>/` に限る
+- 書き込みは対象のルートの `.agent/.local/work/` に限る。複製は、取り終えるまで `.copy-…` に置き、終わったら `<ID>/workspace/repos/` に移す
+- 通信は `copies.mjs` にだけ書く。ほかの部品が `git` を呼ぶときは、どの転送方式も通らない設定（`git.mjs`）を使う
+- サーバーの種類を足すときは `links.mjs` の `SERVERS` に、アドレスの形を実物で確かめてから足す。知らない種類にはリンクを作らない
 - 確度の規則を変えるときは、[confidence.md](../confidence.md) を先に直し、`store.mjs` の `RULES` を上げる。過去の台帳を開くと、規則が違うことが表示される
 - 台帳の形を変えるときは `FORMAT` を上げ、`store.mjs` の `upgrades` に旧版からの変換を足す。過去の調査を読めなくしない
 - 根拠の種類を足すときは `kinds.mjs` に定義し、取り込みを `capture.mjs`、照合を `recheck.mjs`、表示を `brief.mjs` と `report.mjs`、説明を [ledger.md](../ledger.md) の 3 章と [confidence.md](../confidence.md) の 2 章に足す

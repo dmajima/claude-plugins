@@ -10,7 +10,7 @@
 | 生成と掲載 | 生成のプレビュー、登録・解除、README の同期、不整合時の停止 | `node tests/wave1/generation.mjs` と `node tests/wave1/checks.mjs` |
 | 進捗の引き継ぎ | 同じ作業 ID と成果物で両方向に再開し、複数候補、古い内容、リンク先の逸脱を拒否する | `node tests/wave0/handoff.mjs` と `node tests/wave0/handoff.mjs --generated` |
 | 操作名の対応 | [コマンド対応表](commands.md) と両ホストで公開されるスキルを照合する | `node tests/continuity/portability.mjs` と `node tests/repair/router.mjs` |
-| 調査台帳 | 引用の照合、確度の計算、文字コード、伏せ字、敵対的なリポジトリ、過去の台帳との照合 | `node --test "tests/investigation/*.test.mjs"` |
+| 調査台帳 | 引用の照合、確度の計算、文字コード、伏せ字、敵対的なリポジトリ、過去の台帳との照合、手元の試験用サーバーからの複製 | `node --test "tests/investigation/*.test.mjs"` |
 | 調査の実モデル評価 | 架空の通販リポジトリでの正答、引用の正確さ、時間と費用。モデルの利用枠を使うため、ローカルで明示したときだけ行う | [手順と測定結果](../tests/investigation/live/README.md) |
 | 導入後の変換 | 合成した日本語、表、画像を含む Markdown を HTML に変換し、引き継ぎ後も内容と出力先を確認する | [手動 CLI 試験](../.github/workflows/plugin-checks.yml) の `tests/continuity/flow.mjs` |
 

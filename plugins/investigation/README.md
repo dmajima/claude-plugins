@@ -7,23 +7,18 @@
 - **確度を自己申告しません。** 根拠、反証、別の見方の状態から計算します。「確定」になるのは、調べた AI とは別の AI が否定を試みて（反証）、否定できなかったときだけです
 - **洗い出しの漏れを減らします。** 検索のヒットを全件記録し、仕分けが終わるまで完了にしません。Shift_JIS と EUC-JP のファイルも検索し、調べていない場所を示します
 - **後から確かめ直せます。** 日がたった調査の根拠を今のコードと照合し、影響を受ける結論を示します。引用した行だけでなく、それを囲む条件や同じ関数の変更も知らせます
+- **手元に複製がなくても調べられます。** `https://github.com/owner/name` のようなアドレスを渡すと、作業フォルダに複製して同じように調べます。アプリ版やクラウドでも使えます
 
 ## このドキュメントについて
 
 このファイルは**人間向けのリファレンス**です。Claude Code と Codex は、スキルの動作中にこの README を参照しません。
 
-## はじめの 3 手順
+## はじめ方
 
 1. 導入する。Claude Code は `/plugin marketplace add https://github.com/dmajima/claude-plugins` と `/plugin install investigation@dmajima-claude-plugins`、Codex は次の節
-2. 調べたいリポジトリを開き、「送料無料になる条件を調べて」のように頼む
-3. 「`.agent/.local/` の除外設定を足してよいですか」と聞かれたら、1 を選ぶ。設定は手元の複製だけに入り、チームには共有されません
+2. 調べたいリポジトリを開き、「送料無料になる条件を調べて」のように頼む。手元になければ、依頼にアドレスを書く
 
-ほかに聞かれるのは、次のときです。
-
-- 答えが変わるほど情報が足りない（エラーが起きる条件、比較で何を決めたいか）
-- 許可が要る（プログラムの実行、チケットへの投稿）
-- 手間のかけ方を選べる（すぐ答えた後に裏付けるか、徹底的に調べるか）
-- 「直して」とも頼まれているのに、原因が推測のまま
+調査の記録は、調べたフォルダの `.agent/.local/` に入ります。このフォルダは自分の中身を Git の対象から外すので、差分にもコミットにも出ません。`.gitignore` と `.git` は変わりません。途中で聞かれるのは、答えが変わるほど情報が足りないとき、許可が要るとき（プログラムの実行、チケットへの投稿）、手間のかけ方を選べるとき、「直して」とも頼まれているのに原因が推測のままのときです。
 
 ## Codex CLI
 
@@ -36,7 +31,7 @@ codex plugin marketplace add .
 codex plugin add investigation@dmajima-codex-plugins
 ```
 
-調べたいリポジトリで `$investigation:orchestrator-investigation` を選び、「送料無料になる条件を調べて」のように依頼します。
+調べたいリポジトリで `$investigation:orchestrator-investigation` を選び、「送料無料になる条件を調べて」のように依頼します。ChatGPT のデスクトップアプリの Codex、クラウド、IDE 拡張で使うときは「[アプリ版とクラウドで使う](#アプリ版とクラウドで使う)」を見てください。
 
 ## Claude Code の導入手順
 
@@ -81,6 +76,28 @@ B で導入した場合は、`source` を `{ "source": "directory", "path": "<lo
 | `deep-code-review` | 影響範囲の一覧をもとに差分をレビューする | 一覧を見て確かめる |
 | `project-harness` | 確定した事実を仕様書に反映する | 手で反映する |
 
+## アプリ版とクラウドで使う
+
+| 使う場所 | 入れ方 | 違うところ |
+|---|---|---|
+| Claude Code のデスクトップ版（ローカル）、VS Code | ターミナルで入れたものが、そのまま使える。デスクトップ版は、入力欄の横の「+」の「Add plugins」からも入れられる | なし |
+| Claude Code のクラウド（Web、モバイル、デスクトップ版の Cloud） | [claude.ai のプラグインの画面](https://claude.ai/customize/plugins)で「Add」から `https://github.com/dmajima/claude-plugins` をマーケットプレイスに足し、`investigation` を入れる。次のセッションから使える。端末に入れたものは届かない | 作業フォルダが後で消えるので、報告書の残し方を聞かれる |
+| ChatGPT のデスクトップアプリの Codex | 「[Codex CLI](#codex-cli)」の手順で入れ、アプリを開き直す。出てこなければ、アプリの「Plugins」で `dmajima-codex-plugins` を選ぶ | アドレスから調べるときに、通信の許可を求められる |
+| Codex のクラウド、IDE 拡張 | 調べるリポジトリに同梱する（下）。クラウドには端末に入れたものが届かず、IDE 拡張はプラグインに対応していない | クラウドでは質問できないことがあり、置いた前提が報告に載る |
+
+画面の名前と対応の範囲は、[Claude Code](https://code.claude.com/docs/en/plugins/install) と [Codex](https://learn.chatgpt.com/docs/plugins) の説明書を 2026-12-24 に見て書いたもので、クラウドと Codex のアプリの実際の画面では確かめていません。デスクトップ版のアプリは Node.js を同梱していません。[Node.js](https://nodejs.org/) 22 以上を入れ、アプリを開き直してください。
+
+### 調べるリポジトリに同梱する
+
+3 つのフォルダと LICENSE を `.claude/`（Codex は `.agents/`）に写してコミットします。更新は写し直しです。
+
+```bash
+git clone --depth 1 https://github.com/dmajima/claude-plugins ../claude-plugins
+mkdir -p .claude/references && cp -r ../claude-plugins/plugins/investigation/{skills,agents,references} .claude/ && cp ../claude-plugins/plugins/investigation/LICENSE .claude/references/
+```
+
+始め方は `/orchestrator-investigation 送料無料になる条件`、Codex は `$orchestrator-investigation` です（`investigation:` は付きません）。この形で読み込まれることは、両ホストの CLI で確かめています。
+
 ## 同名プラグインとの併用
 
 別のマーケットプレイスに同名の `investigation` プラグインがある環境で両方を導入すると、`investigation:` の名前空間が重なり、同名のコマンドやスキルは片方しか使えません。Claude Code でも Codex でも、どちらか一方だけを有効にしてください。
@@ -103,6 +120,16 @@ B で導入した場合は、`source` を `{ "source": "directory", "path": "<lo
 | 前の調査を確かめる | `/investigation:recheck-findings 20260102_01_free-shipping` | `$investigation:recheck-findings 20260102_01_free-shipping` |
 
 チケットの URL から調べるときは、上のように指定して始めるのが確実です。「〈URL〉を調査して」とだけ書くと、`connector` の取得が先に選ばれることがあります。
+
+### アドレスから調べる
+
+「https://github.com/owner/name の送料の決まり方を調べて」のように頼みます。先に複製しておく必要はありません。
+
+- 複製は、今のフォルダの `.agent/.local/work/<作業ID>/workspace/repos/` に入ります。消しても、頼めば取り直します
+- 非公開のリポジトリは、この端末の Git でログイン済みなら読めます。クラウドでは、セッションがそのリポジトリに接続されている必要があります
+- ブランチ、タグ、コミット、PR の版を指定できます（「v2.3 では」「PR 12 では」）
+- 報告書の引用に、その版のページを開くリンクが付きます。GitHub、GitLab、Bitbucket、Codeberg、Azure DevOps に対応します（Azure DevOps は、実際の画面では確かめていません）。ほかのサーバーでも、調べることはできます
+- 複製できなければ、ホストの GitHub の道具で 1 ファイルずつ読みます。その場合、「全部」や「使われていない」には答えません
 
 ### 深さ
 
@@ -146,9 +173,8 @@ B で導入した場合は、`source` を `{ "source": "directory", "path": "<lo
 
 | 必要なもの | 用途 |
 |---|---|
-| Node.js 22 以上 | 台帳スクリプト。なければ、引用の照合と確度なしで、会話で答えます |
+| Node.js 22 以上 | 台帳スクリプト。なければ、引用の照合と確度なしで、会話で答えます。Claude Code のクラウドには初めから入っています |
 | Git | リポジトリの調査。Git 管理外のフォルダも調べられます |
-| `.agent/.local/` の除外設定 | 調査の記録をコミットに混ぜないため。初回に、どこに足すかを確認します。足さなければ、会話だけで答えます |
 | Web の検索と取得（任意） | 公式資料の確認 |
 
 ## 安全のために
@@ -156,6 +182,7 @@ B で導入した場合は、`source` を `{ "source": "directory", "path": "<lo
 - **変更しません。** 調査対象のファイル、DB、チケットには書き込みません。プログラムの実行（再現、テスト）とチケットへの投稿は、内容を示して、そのつど許可を得ます
 - **伏せ字には限りがあります。** 台帳と報告書の引用では、`.env` の値、秘密を指す名前（例: `password`、`secret`、`token`、`api_key`、「パスワード」）の値、既知の形のトークンを伏せます。秘密を指す名前が近くにない値、ふつうの語に見えるトークン、ソースの中の氏名は残ります。共有する前に中身を確かめてください
 - **外部に送られるのは検索語です。** 公式資料を調べるとき、検索語が検索サービスに送られます。標準と徹底では、Web の担当に渡す依頼書を検査し、フォルダ名、リモートの所有者、作成者の氏名、リポジトリのパスとファイル名、コミット番号、社内だけで使うアドレスがあれば止めます。紛らわしい語は AI に示して判断させます。リポジトリに現れない社内の名前は見つけられません。即答では、社内の名前を入れないように AI に指示しているだけです
+- **アドレスを渡したリポジトリは、そのサーバーから取得します。** 接続するのは `fetch.mjs` だけで、サーバーには書き込みません。記録に使う `ledger.mjs` は通信しないので、許可の確認で「以後は確認しない」を選んでも、外へ接続する経路にはなりません。Git に保存済みの認証を Git が使います。パスワードやトークンは聞かず、記録もしません
 - **受け取ったばかりのリポジトリは、外のフォルダから調べてください。** 中で始めると、そのリポジトリの指示ファイルがホストに読み込まれます。外のフォルダで始め、「`<パス>` を調べて」と頼みます
 
 ## 困ったとき
@@ -164,6 +191,8 @@ B で導入した場合は、`source` を `{ "source": "directory", "path": "<lo
 |---|---|
 | 軽い質問なのに時間がかかる | 「ざっと」と付けて頼む |
 | 「確定」にならない | 報告書の「確定でない理由」を見る。リポジトリの外（例: 本番の設定値）を確かめると決まることが多い |
+| `does not show … to this machine` と出る | アドレスの誤りか、読む権限がない。自分のターミナルで `git ls-remote <アドレス>` が通るようにしてから、もう一度頼む |
+| `commands do not reach …` と出る | コマンドの通信が止められている。通信を許可するか、クラウドなら環境の設定で通信先に足す |
 | `was edited by hand` と出て台帳が開けない | 台帳を手で直した跡がある。元のファイルに戻すか、新しい調査を始める |
 | `lock is held by process …` と出て進まない | 示された番号のプロセスが動いていなければ、作業フォルダの `investigation.json.lock` を消す |
 | 報告書を直したい | 「○○を足して」と頼むと、台帳から作り直す。手で直した報告書は上書きされない |
@@ -184,21 +213,14 @@ B で導入した場合は、`source` を `{ "source": "directory", "path": "<lo
 
 ```text
 investigation/
-├── .claude-plugin/plugin.json
-├── .codex-plugin/plugin.json
-├── LICENSE
-├── README.md
-├── agents/                       # 担当の定義
-├── commands/investigate.md
+├── .claude-plugin/ .codex-plugin/  # ホストごとの plugin.json
+├── agents/ commands/             # 担当の定義と、Claude Code のコマンド
 ├── references/
-│   ├── CLAUDE.md README.md       # 資料の索引（AI 向けと人向け）
-│   ├── *.md                      # 進め方、確度、台帳、担当、報告、受け渡し、安全
+│   ├── *.md                      # 索引、進め方、確度、台帳、担当、報告、受け渡し、安全
 │   ├── types/ sources/           # 問いの型と、情報源ごとの手順
-│   ├── templates/ hosts/         # 台帳の記入例と、ホストで異なる操作
+│   ├── templates/ hosts/         # 台帳の記入例と、ホストやアプリで異なる操作
 │   └── scripts/                  # 台帳スクリプト
-└── skills/
-    ├── orchestrator-investigation/
-    └── recheck-findings/
+└── skills/                       # orchestrator-investigation と recheck-findings
 ```
 
 ## 仕組み

@@ -89,7 +89,7 @@ export function issueBrief(state, { role, targets, lens, question, repos }) {
   // The ledger holds the author's reading and earlier verdicts, so the request does not mention it. The path of a saved log
   // still shows the folder. The role is told to open nothing else there.
   const lines = [`# 反証の依頼 ${id}`, '', `対象のルート: ${root}`,
-    ...Object.entries(ledger.repos).map(([name, path]) => `別のリポジトリ [${name}]: ${path}`),
+    ...[...repos].filter(([name]) => name).map(([name, repo]) => `別のリポジトリ [${name}]: ${repo.root}`),
     ...(lens ? [`見方: ${lens === 'support' ? '挙げられた根拠だけで主張が言えるか' : '主張と食い違う事実がないか'}`] : []), '']
   const listed = new Set()
   for (const q of ledger.questions) {

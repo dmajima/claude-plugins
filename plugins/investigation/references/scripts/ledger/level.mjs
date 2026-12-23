@@ -19,6 +19,12 @@ export function basisOf(claim, ledger) {
   return [...new Set([...(claim.supports ?? []), ...(claim.against ?? []), ...countersOf(claim, ledger), ...(claim.settled ?? []).flatMap(s => [s.against, ...s.by]),
     ...(claim.rivals ?? []), ...(matrixOf(claim, ledger)?.cells ?? []).flatMap(cell => cell.by ?? [])])]
 }
+// The same down to the last piece of evidence, through every claim in between.
+export function restsOn(id, ledger, seen = new Set()) {
+  const claim = ledger.claims.find(item => item.id === id)
+  for (const key of claim ? basisOf(claim, ledger) : []) if (!seen.has(key)) { seen.add(key); restsOn(key, ledger, seen) }
+  return [...seen]
+}
 
 // The pages behind a claim, wherever they stand: also in its table, in an objection, and against a rival.
 export function pagesOf(claim, ledger) {

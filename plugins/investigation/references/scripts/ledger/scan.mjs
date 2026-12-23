@@ -1,5 +1,5 @@
 // Search every readable file and keep every hit. Ordinary search tools miss Shift_JIS text silently.
-import { lstatSync, readdirSync, readFileSync } from 'node:fs'
+import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import vm from 'node:vm'
 import { commentsIn } from './comments.mjs'
@@ -90,8 +90,11 @@ function readListing(repo) {
     }
     walk('')
   }
+  // Where upper and lower case are the same, only one of two such files can lie on the disk. Its words would be read twice, and those of the other never.
+  const all = new Set(files), onDisk = path => { try { return realpathSync.native(join(repo.root, path)).replaceAll('\\', '/').endsWith('/' + path) } catch { return true } }
+  for (const rows of Map.groupBy(all, path => path.toLowerCase()).values()) if (rows.length > 1) for (const path of rows) if (!onDisk(path)) { all.delete(path); skipped.push([path, 'twin']) }
   const visible = path => !/^\.agent(?:\/\.local(?:\/|$)|$)/.test(path)
-  return { files: [...new Set(files)].filter(visible).sort(), skipped: skipped.filter(([path]) => visible(path)) }
+  return { files: [...all].filter(visible).sort(), skipped: skipped.filter(([path]) => visible(path)) }
 }
 
 const escape = text => text.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')
@@ -177,6 +180,8 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       skip(left, path, 'closed')
       continue
     }
+    // The content is on another server, and only a note about it lies here.
+    if (bytes.length < 1024 && bytes.subarray(0, 43).toString('latin1') === 'version https://git-lfs.github.com/spec/v1\n') { skip(left, path, 'pointer'); continue }
     const wide = (bytes[0] === 0xff && bytes[1] === 0xfe) || (bytes[0] === 0xfe && bytes[1] === 0xff)
     const binary = !wide && bytes.subarray(0, 8192).includes(0)
     // Most files do not hold the word. Rule them out without decoding.

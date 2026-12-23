@@ -193,7 +193,7 @@ describe('safety', { concurrency: 8 }, () => {
     rmSync(marker)
     const t = await open(root)
     await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'commit', commit: 'HEAD', path: 'src/Shipping.cs', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] })
-    for (const args of [['show'], ['brief', '--for', 'claim-refuter'], ['report'], ['recheck']]) await t.do(...args)
+    for (const args of [['show'], ['brief', '--for', 'claim-refuter'], ['report'], ['recheck'], ['history'], ['history', '--find', 'FreeLimit', '--path', 'src/Shipping.cs'], ['history', '--path', 'src/Shipping.cs', '--lines', '1-3'], ['history', '--commit', 'HEAD'], ['history', '--commit', 'HEAD', '--path', 'src/Shipping.cs']]) await t.do(...args)
     await ok(root, 'list')
     assert.ok(!existsSync(marker))
     // Nor may the commands that the instructions tell an agent to type.
@@ -243,7 +243,7 @@ describe('safety', { concurrency: 8 }, () => {
     // The ledger stops all of it by itself.
     const t = await open(root)
     await t.add({ ...base, evidence: [{ ...fee, expect: '8000' }, { id: 'E2', kind: 'commit', commit: 'HEAD', path: 'lib', expect: 'Subproject', fact: 'f' }, { id: 'E3', kind: 'commit', commit: 'HEAD', path: 'src/Shipping.cs', expect: '8000', fact: 'f' }] })
-    await t.do('recheck'); await ok(root, 'list')
+    await t.do('recheck'); await ok(root, 'list'); await t.do('history'); await t.do('history', '--commit', 'HEAD')
     assert.ok(!existsSync(marker), 'the ledger started a program')
     const copy = join(t.dir, 'workspace/clone')
     execFileSync('git', ['clone', '-q', '--no-hardlinks', root, copy], { env, stdio: 'ignore' })
@@ -265,6 +265,13 @@ describe('safety', { concurrency: 8 }, () => {
     const t = await open(root)
     await t.reject(/git cat-file failed/, { ...base, evidence: [{ ...fee, at: 'HEAD~1' }] })
     assert.ok(!existsSync(marker))
+  })
+
+  test('a column that holds secrets is known by its name, however far down a table is quoted', async () => {
+    const t = await open(project()), word = n => ['maple', 'river', 'stone'][n % 3] + 'gate', row = n => `${n},guest${n},${word(n)}`
+    put(t.dir, 'inputs/users.csv', 'id,name,password\n' + Array.from({ length: 600 }, (_, i) => row(i + 1)).join('\n') + '\n')
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'data', path: 'inputs/users.csv', lines: '501-502', expect: 'guest500', origin: 'operator', fact: 'f' }] })
+    assert.equal(t.ledger().evidence[1].excerpt, '500,guest500,****\n501,guest501,****')
   })
 
   test('personal data in statements and saved files is hidden', async () => {

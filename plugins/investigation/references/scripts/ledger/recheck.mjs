@@ -53,7 +53,7 @@ function look(item, { repos, dir, names, files, base }) {
 
 // A branch goes on after it was quoted. A version number stays where it is, and says nothing about the files of today.
 function inspectPinned(item, repo, old, read) {
-  const now = repo.attempt('rev-parse', '--verify', '--quiet', '--end-of-options', item.at + '^{commit}')?.toString('utf8').trim()
+  const now = repo.find(item.at)
   const pinned = 'pinned to ' + item.commit.slice(0, 8)
   if (!now || now === item.commit) {
     const today = (() => { try { return isAlive(read(item.path).state) } catch (error) { if (error instanceof InputError) return false; throw error } })()

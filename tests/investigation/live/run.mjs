@@ -1,11 +1,13 @@
 // Let a real model answer questions about the fictional shop, with and without the plugin.
 // node tests/investigation/live/run.mjs --live <work folder> <plan> [model] [parallel]
 // The plan lists condition:question[:number] with commas. Every entry uses real model quota, so it runs locally only.
-import { execFileSync } from 'node:child_process'
-import { cpSync, createWriteStream, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { execFile, execFileSync } from 'node:child_process'
+import { cpSync, createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join, resolve } from 'node:path'
+import { promisify } from 'node:util'
 import { requireLocalModelRun } from '../../business/local-only.mjs'
 import { repo } from '../../wave0/sandbox.mjs'
+import { publish, serve } from '../server.mjs'
 import { ask } from './child.mjs'
 import { buildShop, growShop } from './shop.mjs'
 
@@ -30,7 +32,38 @@ const questions = {
   compare: { text: '発注データ（Shift_JIS の CSV、1 ファイル 200 MB ほど）を Node.js 22 のスクリプトで少しずつ読むライブラリの採用を決めます。csv-parse と papaparse を、公式資料を根拠にしっかり比べてください。質問はせずに進めてください。', web: true },
   past: { text: '前回の送料の調査は、今も正しいですか。', prepare: root => pastInvestigation(root, true) },
   pastsame: { text: '前回の送料の調査は、今も正しいですか。', prepare: root => pastInvestigation(root, false) },
-  claims: { prepare: mixedClaims }
+  claims: { prepare: mixedClaims },
+  remote: { text: 'https://github.com/example-org/shop の本番環境で、会員でない人の送料が無料になるのは、注文の合計がいくら以上のときですか。しっかり調べてください。', place: onServer },
+  remotequick: { text: 'https://github.com/example-org/shop では、セッションのタイムアウトは何分ですか？', place: onServer },
+  cloud: { text: '本番環境で、会員でない人の送料が無料になるのは、注文の合計がいくら以上のときですか。その値にしたのはいつで、なぜですか。しっかり調べてください。リポジトリは https://github.com/example-org/shop です。質問はせずに進めてください。', place: inCloud }
+}
+
+const slash = path => path.replaceAll('\\', '/')
+// The model is given an address and an empty folder. The address leads to a server on this machine.
+async function onServer(root, name) {
+  const origin = join(base, 'origin-' + name), store = join(base, 'store-' + name), settings = join(base, name + '.gitconfig')
+  buildShop(origin); mkdirSync(store); mkdirSync(root)
+  publish(origin, join(store, 'shop.git'))
+  const server = await serve(store)
+  writeFileSync(settings, `[url "${server.url}/"]\n\tinsteadOf = https://github.com/example-org/\n`)
+  return { env: { GIT_CONFIG_GLOBAL: settings }, close: server.close }
+}
+// What a cloud session finds: a short clone from a gateway, no rule that keeps the records out of Git, and the variable. Only the shell of the model sees that one,
+// because the program itself would behave differently. The gateway of this test gives the history when it is asked for.
+async function inCloud(root, name) {
+  const place = await onServer(root + '-unused', name), origin = join(base, 'origin-' + name), profile = join(base, name + '.profile'), git = (...args) => promisify(execFile)('git', ['-c', 'user.name=dev', '-c', 'user.email=dev@example.invalid', ...args], { env: { ...process.env, ...place.env } })
+  writeFileSync(join(origin, '.gitignore'), readFileSync(join(origin, '.gitignore'), 'utf8').replace('/.agent/.local/\n', ''))
+  // The server answers from this same process, so nothing here may block it.
+  await git('-C', origin, 'commit', '-qam', '除外設定を整理'); await git('-C', origin, 'push', '-q', join(base, 'store-' + name, 'shop.git'), 'main')
+  const gateway = /"(.+)"/.exec(readFileSync(place.env.GIT_CONFIG_GLOBAL, 'utf8'))[1]
+  await git('clone', '-q', '--depth', '1', gateway + 'shop.git', root)
+  writeFileSync(profile, 'export CLAUDE_CODE_REMOTE=true\n')
+  return { ...place, env: { ...place.env, BASH_ENV: slash(profile) } }
+}
+// The three folders inside the repository itself, as the README describes it for places that cannot install a plugin.
+function vendor(root) {
+  for (const part of ['skills', 'agents', 'references']) cpSync(join(plugin, part), join(root, '.claude', part), { recursive: true })
+  for (const args of [['add', '-A'], ['commit', '-qm', '調査のスキルを同梱']]) execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=dev', '-c', 'user.email=dev@example.invalid', ...args], { cwd: root, stdio: 'ignore' })
 }
 
 const ledger = (root, ...args) => execFileSync(process.execPath, [script, ...args, '--root', root], { encoding: 'utf8' })
@@ -81,14 +114,15 @@ const tools = ['Read', 'Grep', 'Glob', 'Write', 'Edit', 'Agent', 'Skill', 'TodoW
 
 async function one(name) {
   const [condition, question] = name.split('-'), root = join(base, 'shop-' + name), spec = questions[question]
-  if (!spec || !['plain', 'plugin', 'auto'].includes(condition)) throw Error('unknown entry: ' + name)
-  buildShop(root)
+  if (!spec || !['plain', 'plugin', 'auto', 'vendored'].includes(condition)) throw Error('unknown entry: ' + name)
+  const place = spec.place ? await spec.place(root, name) : buildShop(root)
+  if (condition === 'vendored') vendor(root)
   if (spec.large) growShop(root)
   const prepared = spec.prepare?.(root)
-  const prompt = prepared ?? (condition === 'plugin' ? '/investigation:investigate ' : '') + spec.text + ending
+  const prompt = prepared ?? ({ plugin: '/investigation:investigate ', vendored: '/orchestrator-investigation ' }[condition] ?? '') + spec.text + ending
   const args = ['--model', model, '--max-budget-usd', '6', '--permission-mode', 'acceptEdits',
-    '--allowedTools', ...tools, ...(spec.web ? ['WebSearch', 'WebFetch'] : []), '--disallowedTools', 'AskUserQuestion', ...(spec.web ? [] : ['WebSearch', 'WebFetch']), ...(condition === 'plain' ? [] : ['--plugin-dir', plugin])]
-  const child = ask(root, prompt, args)
+    '--allowedTools', ...tools, ...(spec.place === inCloud ? ['Bash(git fetch:*)'] : []), ...(spec.web ? ['WebSearch', 'WebFetch'] : []), '--disallowedTools', 'AskUserQuestion', ...(spec.web ? [] : ['WebSearch', 'WebFetch']), ...(['plain', 'vendored'].includes(condition) ? [] : ['--plugin-dir', plugin])]
+  const child = ask(root, prompt, args, place?.env)
   const log = createWriteStream(join(base, name + '.jsonl'))
   child.stdout.pipe(log)
   let problem = ''
@@ -97,7 +131,8 @@ async function one(name) {
   const code = await new Promise(done => { child.on('error', error => { problem += error.message; done(-1) }); child.on('close', done) })
   clearTimeout(timer)
   await new Promise(done => log.end(done))
-  const changed = execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim()
+  await place?.close()
+  const changed = existsSync(join(root, '.git')) ? execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim() : readdirSync(root).filter(entry => entry !== '.agent').join(', ')
   console.log(name, 'exit', code, changed ? 'CHANGED THE REPOSITORY: ' + changed : '', problem.slice(0, 200))
 }
 

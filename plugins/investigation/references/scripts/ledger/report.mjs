@@ -3,7 +3,8 @@ import { extname } from 'node:path'
 import { matrixLines } from './brief.mjs'
 import { need } from './files.mjs'
 import { hostOf, kindOf } from './kinds.mjs'
-import { basisOf, evaluate } from './level.mjs'
+import { linkOf, readAddress } from './links.mjs'
+import { basisOf, evaluate, restsOn } from './level.mjs'
 import { namesIn } from './names.mjs'
 import { isAlive } from './place.mjs'
 import { unread } from './scan.mjs'
@@ -31,7 +32,7 @@ const languageOf = path => { const ext = extname(path ?? '').slice(1).toLowerCas
 
 const link = (item, base) => {
   const label = `${item.repo ? item.repo + ' ' : ''}${item.path}:${span(item.lines)}`
-  if (item.repo || item.pinned || !base) return code(label)
+  if (item.pinned || !base) return code(label)
   const href = base + item.path.split('/').map(part => encodeURIComponent(part).replaceAll('(', '%28').replaceAll(')', '%29')).join('/')
   return `[${code(label)}](${href}#L${item.lines[0]})`
 }
@@ -49,8 +50,8 @@ const where = (item, base) => {
 const LEGEND = `確度の読み方: ${Object.entries(LEVEL_NAMES).map(([level, name]) => `**${name}**は、${LEVEL_NOTES[level]}${level === 'confirmed' ? '（人が確かめたという意味でも、誤りがないという保証でもない）' : ''}。`).join('')}`
 const sizeOf = rows => `${new Set(rows.map(h => `${h.repo ?? ''}\0${h.path}`)).size} ファイル（${rows.length} か所）`
 
-export function renderReport(state, repo) {
-  const { ledger, hits, states, places } = state
+export function renderReport(state, repos) {
+  const { ledger, hits, states, places } = state, repo = repos.get('')
   const { claims, questions, gaps } = evaluate(ledger, hits, states)
   const byId = new Map(ledger.claims.map(c => [c.id, c]))
   need(ledger.title && ledger.request, 'title and request are required before a report')
@@ -70,9 +71,12 @@ export function renderReport(state, repo) {
   const extra = ledger.claims.filter(c => !used.has(c.id) && !claims.get(c.id).replacedBy && claims.get(c.id).level !== 'refuted')
   extra.forEach(c => collect(c.id))
   const standing = ledger.claims.filter(c => used.has(c.id) && !claims.get(c.id).replacedBy && claims.get(c.id).level !== 'refuted')
-  const context = { ledger, hits, claims, questions, gaps, carrying, byId, levelOf, base: repo.git || ledger.base === null ? '../../../../' : '' }
+  const context = { ledger, hits, claims, questions, gaps, carrying, byId, levelOf }
+  // From the report to a file: into a copy beside it, or up to the folder where the work began.
+  const baseOf = item => { const { copy, git } = repos.get(item.repo ?? '') ?? {}; return copy ? `workspace/repos/${encodeURIComponent(copy.folder)}/` : item.repo || !(git || ledger.base === null) ? '' : '../../../../' }
+  const pageOf = item => linkOf(item, repos.get(item.repo ?? ''), ledger.pages[item.repo ?? ''])
 
-  const out = [...renderHead(ledger, repo), ...ledger.questions.flatMap((q, i) => renderAnswer(q, questions[i], context)), LEGEND, '']
+  const out = [...renderHead(ledger, repos), ...ledger.questions.flatMap((q, i) => renderAnswer(q, questions[i], context)), LEGEND, '']
   if (extra.length) out.push('## 調査中に気づいたこと', '', '問いの答えではないが、知っておいてほしいこと。', '', ...extra.map(c => `- ${inline(c.text)}（${c.id}・${levelOf(c.id)}）`), '')
   out.push(...renderOpen(standing, context))
   if (ledger.next.length) out.push('## 次の作業', '', ...ledger.next.map(n => `- ${inline(n.text)}${n.to ? `（${inline(n.to)}）` : ''}`), '')
@@ -91,13 +95,21 @@ export function renderReport(state, repo) {
   const rejected = ledger.claims.filter(c => claims.get(c.id).level === 'refuted' && !claims.get(c.id).replacedBy)
   if (rejected.length) out.push('## 検討して退けた見方', '', ...rejected.map(c => `- ${inline(c.text)}（${c.id}） — ${claims.get(c.id).reasons.map(inJapanese).join('、')}`), '')
   const quoted = ledger.evidence.filter(e => used.has(e.id) || rejected.some(c => basisOf(c, ledger).includes(e.id)))
-  out.push(...renderEvidence(quoted, places, context.base), ...renderMethod(ledger, quoted))
-  return { text: visible(out.join('\n').replace(/\n{3,}/g, '\n\n')), claims, questions }
+  out.push(...renderEvidence(quoted, places, baseOf, pageOf), ...renderMethod(ledger, quoted))
+  return { text: visible(out.join('\n').replace(/\n{3,}/g, '\n\n')), claims, questions, links: quoted.filter(e => carrying.has(e.id)).flatMap(e => { const page = pageOf(e); return page ? [`${e.id} ${e.path ?? ''}${e.lines ? ':' + span(e.lines) : ''} ${page}`] : [] }) }
 }
 
-function renderHead(ledger, repo) {
-  const rows = [['依頼', cell(ledger.request).slice(0, 600)], ledger.origin && ['依頼元', cell(ledger.origin)], ['調査日', localDate(ledger.updated)], ['深さ', ledger.depth === 'deep' ? '徹底' : '標準'],
-    ledger.base && ['対象の版', `${cell(ledger.base.branch ?? '（ブランチなし）')} ${ledger.base.commit?.slice(0, 10) ?? ''}${repo.head !== ledger.base.commit ? `（報告時は ${repo.head?.slice(0, 10)}）` : ''}`],
+// Which repository this is about, for a reader who does not have it.
+function subject(name, repo, page) {
+  // In a cloud session the clone may name a gateway of the machine instead of the server.
+  const known = readAddress(page ?? repo.origin()), at = /^(?:localhost$|127\.)/.test(known?.host) ? null : known, text = at?.server ? `[${cell(at.path)}](${at.web})` : at ? cell(at.web) : repo.copy ? `渡されたフォルダ ${codeCell(repo.copy.from.split(/[\\/]/).at(-1))}` : ''
+  return text && `${text}${repo.copy ? `（${name ? `${cell(repo.branch ?? repo.copy.at ?? '')} ${repo.head.slice(0, 10)}、` : ''}${localDate(repo.taken)} に取った複製${repo.shallow ? '。履歴は含まない' : ''}）` : ''}`
+}
+
+function renderHead(ledger, repos) {
+  const repo = repos.get(''), target = subject('', repo, ledger.pages['']), others = [...repos].filter(([name]) => name).flatMap(([name, other]) => { const text = subject(name, other, ledger.pages[name]); return text ? [`${name}: ${text}`] : [] })
+  const rows = [['依頼', cell(ledger.request).slice(0, 600)], ledger.origin && ['依頼元', cell(ledger.origin)], target && ['対象', target], others.length && ['ほかのリポジトリ', others.join('<br>')], ['調査日', localDate(ledger.updated)], ['深さ', ledger.depth === 'deep' ? '徹底' : '標準'],
+    ledger.base && ['対象の版', `${cell(ledger.base.branch ?? repo.copy?.at ?? '（ブランチなし）')} ${ledger.base.commit?.slice(0, 10) ?? ''}${repo.head !== ledger.base.commit ? `（報告時は ${repo.head?.slice(0, 10)}）` : ''}`],
     ledger.previous && ['前回の調査', cell(ledger.previous)]]
   return [`# 調査報告: ${inline(ledger.title)}`, '', '| 項目 | 内容 |', '|---|---|', ...rows.filter(Boolean).map(([name, value]) => `| ${name} | ${value} |`), '', '## 結論', '']
 }
@@ -177,7 +189,7 @@ function renderHits(q, rows, several) {
   return out
 }
 
-function renderEvidence(quoted, places, base) {
+function renderEvidence(quoted, places, baseOf, pageOf) {
   if (!quoted.length) return []
   const out = ['## 根拠', '']
   out.push(`> 引用で伏せたのは、既知の形式の秘密値${quoted.some(e => kindOf(e).own || e.kind === 'person') ? 'と、ログ・データ・証言の中の連絡先' : ''}だけ。共有する前に中身を確かめる。`, '')
@@ -185,7 +197,9 @@ function renderEvidence(quoted, places, base) {
     const place = places.get(e.id)
     // The link leads to where the text is now.
     const moved = Boolean(place.lines) && ['moved', 'around'].includes(place.state) && !e.pinned && ((place.path ?? e.path) !== e.path || span(place.lines) !== span(e.lines))
-    out.push(`### ${e.id}. ${where(moved ? { ...e, path: place.path ?? e.path, lines: place.lines } : e, base)}`, '', inline(e.fact), '')
+    const page = pageOf(e)
+    out.push(`### ${e.id}. ${where(moved ? { ...e, path: place.path ?? e.path, lines: place.lines } : e, baseOf(e))}`, '', inline(e.fact), '')
+    if (page) out.push(`[サーバーで開く（版 ${e.commit.slice(0, 10)}）](${page})`, '')
     if (moved) out.push(`記録したときは ${code(e.path + ':' + span(e.lines))} にあった。`, '')
     if (place.state === 'around') out.push('**引用した行は同じだが、そのまわりが変わっている。** 読み直しが要る。', '')
     else if (!isAlive(place.state)) out.push('**記録したあとに内容が変わっている。** 下は記録時の引用。', '')
@@ -224,12 +238,14 @@ export function renderExternal(state, repos) {
   const answered = ledger.questions.filter((q, i) => questions[i].status !== 'open')
   need(answered.length, 'no question has an answer yet')
   for (const q of answered) need(q.plain, `${q.id}.plain is required. Write the answer in the reader's words`)
+  // A tag or a commit stays what it was. Nobody may read it as the system of today.
+  const past = q => restsOn(q.answer, ledger).some(id => { const e = ledger.evidence.find(item => item.id === id), repo = e && !e.url && repos.get(e.repo ?? ''); return e?.pinned || Boolean(repo?.copy && !repo.branch) })
   const out = ['# ご回答（下書き）', '', '> 送る前に、内容、言い回し、社内の情報が残っていないことを人が確かめる。題名の「（下書き）」、この注意書き、末尾のコメント行は消してから送る。', '']
   for (const q of answered) {
     const result = questions[ledger.questions.indexOf(q)]
     out.push(`## ${inline(q.text)}`, '', prose(q.plain), '')
     const gaps = open.filter(g => g.q === q.id && g.effect)
-    out.push(`確認の状況: ${result.written ? '資料に書かれている内容です。システムの実際の動きは確かめていません。' : result.level === 'confirmed' ? '現在のシステムを調べた結果です。' : '現時点で最も確からしい内容です。'}${gaps.length ? '以下の点は確認が残っています。' : ''}`, '')
+    out.push(`確認の状況: ${result.written ? '資料に書かれている内容です。システムの実際の動きは確かめていません。' : result.level === 'confirmed' ? past(q) ? '調べた版についての結果です。お使いの版が違えば、変わることがあります。' : '現在のシステムを調べた結果です。' : '現時点で最も確からしい内容です。'}${gaps.length ? '以下の点は確認が残っています。' : ''}`, '')
     if (gaps.length) out.push('確認が残っている点:', '', ...gaps.map(g => `- ${inline(g.effect)}`), '')
     else need(result.level === 'confirmed', `${q.id} is not confirmed. Record a gap with "effect" that tells the reader what remains open`)
   }

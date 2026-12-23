@@ -20,6 +20,7 @@ allowed-tools:
 /investigation:investigate Customer.Rank 列を消すと何が壊れるか、全部洗い出して
 /investigation:investigate 画像変換ライブラリの A と B はどちらがよいか depth=deep
 /investigation:investigate 先週の送料の調査は今も正しいか
+/investigation:investigate https://github.com/owner/name で、セッションの期限がどこで決まるか
 ```
 
 深さは `depth=quick`、`standard`、`deep` で指定できる。質問をせずに進めるときは `--non-interactive` を付ける。
