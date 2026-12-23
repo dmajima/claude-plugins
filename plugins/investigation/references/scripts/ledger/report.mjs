@@ -7,7 +7,7 @@ import { basisOf, evaluate } from './level.mjs'
 import { namesIn } from './names.mjs'
 import { isAlive } from './place.mjs'
 import { unread } from './scan.mjs'
-import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, localDate, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, span, VERDICT_NAMES } from './words.mjs'
+import { inJapanese, LEVEL_NAMES, LEVEL_NOTES, localDate, REVIEWER_NAMES, ROLE_NAMES, SKIP_NAMES, some, span, VERDICT_NAMES } from './words.mjs'
 
 // Show characters that reorder or hide text instead of letting them act.
 const visible = text => text.replace(/[\u202a-\u202e\u2066-\u2069\u200b-\u200f\u2060\ufeff]/g, c => `<U+${c.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`)
@@ -234,7 +234,7 @@ export function renderExternal(state, repos) {
     else need(result.level === 'confirmed', `${q.id} is not confirmed. Record a gap with "effect" that tells the reader what remains open`)
   }
   const text = out.join('\n')
-  const { stop, look } = namesIn(text, state, repos, { strict: true })
-  need(!stop.length, 'the draft still contains internal details: ' + stop.slice(0, 10).join(', ') + '. Rewrite "plain", the question or the gaps')
-  return { text: visible(text), look, left: ledger.questions.filter(q => !answered.includes(q)).map(q => q.id) }
+  const { stop, look, told } = namesIn(text, state, repos, { strict: true })
+  need(!stop.length, 'the draft still contains internal details: ' + some(stop) + '. Rewrite "plain", the question or the gaps. If the reader may see a word, ask the user and write it under "public" of the question')
+  return { text: visible(text), look, told, left: ledger.questions.filter(q => !answered.includes(q)).map(q => q.id) }
 }

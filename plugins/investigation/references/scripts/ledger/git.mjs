@@ -1,7 +1,7 @@
 // Ask git about a repository that may be hostile. No hooks, filters, fsmonitor, pager or network.
 import { spawnSync } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
-import { existsSync, realpathSync, statSync } from 'node:fs'
+import { existsSync, lstatSync, readFileSync, readlinkSync, realpathSync, statSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { decode, InputError, need, unify } from './files.mjs'
@@ -34,8 +34,37 @@ const slashed = path => path.replaceAll('\\', '/').replace(/^\.\//, '').replace(
 
 const fixed = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'protocol.allow=never', 'log.showSignature=false',
   'core.quotePath=false', 'core.longPaths=true', 'core.pager=', 'diff.external=',
+  // A submodule is another repository, with programs of its own in its settings.
+  'diff.submodule=short', 'submodule.recurse=false',
   // A change must look the same on every machine, because the ledger points to its rows.
   'diff.algorithm=myers', 'diff.indentHeuristic=true', 'diff.interHunkContext=0', 'diff.suppressBlankEmpty=false', 'diff.noprefix=false', 'diff.mnemonicPrefix=false'].flatMap(item => ['-c', item])
+
+// Windows sends the name of the user and a hash of the password to a computer that a path names. The settings of a repository can name one,
+// and git opens such a path on its own: an included file, the ignore rules, borrowed objects. So look at them before git does.
+const share = /^(?:\\\\|\/\/)([^\\/]+)/, serverOf = path => share.exec(path)?.[1].toLowerCase() ?? null
+function refuseShares(top) {
+  const own = serverOf(top), read = file => { try { return readFileSync(file, 'utf8') } catch { return '' } }
+  const check = (path, place) => { const server = serverOf(path.trim()); need(!server || server === own, `${place} of this repository points to another computer (${path.trim().slice(0, 80)}). Git would connect to it. Ask the user who wrote that setting, and investigate a copy without it`); return path.trim() }
+  const open = (file, place) => { const info = lstatSync(file, { throwIfNoEntry: false }); if (info?.isSymbolicLink()) check(readlinkSync(file), place); return info?.isDirectory() ? '' : read(file) }
+  const seen = new Set()
+  const settings = (file, place) => {
+    if (seen.has(file) || seen.size > 100) return
+    seen.add(file)
+    for (const line of open(file, place).split(/\r?\n/)) {
+      const [, key, value] = /^\s*(?:\[[^\]]*\]\s*)?([a-z][\w.-]*)\s*=\s*(.*)$/i.exec(line) ?? []
+      // The address of a remote is only used by commands that go to the network.
+      if (!key || /^(?:push)?(?:url|insteadof)$/i.test(key)) continue
+      const path = check(value.replace(/^"/, '').replace(/"?\s*(?:[#;].*)?$/, '').replaceAll('\\\\', '\\'), `"${key}" in the Git settings`)
+      const next = key.toLowerCase() === 'path' && resolve(dirname(file), path)
+      if (next && !outside(top, next)) settings(next, 'an included file')
+    }
+  }
+  const mark = join(top, '.git'), pointer = lstatSync(mark).isFile() ? /^gitdir:(.*)$/m.exec(read(mark))?.[1] ?? '' : ''
+  if (!pointer) open(mark, '".git"')
+  const dir = pointer ? resolve(top, check(pointer, '".git"')) : mark, common = check(open(join(dir, 'commondir'), '"commondir"'), '"commondir"'), shared = common ? resolve(dir, common) : dir
+  for (const folder of new Set([dir, shared])) for (const name of ['config', 'config.worktree']) settings(join(folder, name), `".git/${name}"`)
+  for (const line of open(join(shared, 'objects/info/alternates'), '"alternates"').split('\n')) check(line, 'the list of borrowed objects')
+}
 
 export function openRepository(input) {
   need(statSync(resolve(input), { throwIfNoEntry: false })?.isDirectory(), 'root is not a folder: ' + input)
@@ -60,7 +89,8 @@ export function openRepository(input) {
   const text = (...args) => raw(...args)?.toString('utf8').replace(/\r?\n$/, '') ?? null
 
   const marked = findUp(root)
-  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], hasCommit: () => false, paths: () => [], holds: path => !path.includes('..') && existsSync(join(root, slashed(path))), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
+  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], remotes: () => [], hasCommit: () => false, paths: () => [], holds: path => !path.includes('..') && existsSync(join(root, slashed(path))), privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
+  if (process.platform === 'win32') refuseShares(marked)
   program = findGit(root)
   need(program, 'git was not found on PATH')
   const top = text('rev-parse', '--show-toplevel')
@@ -111,23 +141,29 @@ export function openRepository(input) {
     holds(path) {
       const wanted = slashed(path)
       joined ??= '/' + this.paths().join('\n/')
-      return wanted.includes('/') && (joined.includes('/' + wanted + '\n') || joined.endsWith('/' + wanted) || joined.includes('/' + wanted + '/'))
+      // A file that Git ignores is not in the list.
+      return wanted.includes('/') && (joined.includes('/' + wanted + '\n') || joined.endsWith('/' + wanted) || joined.includes('/' + wanted + '/') || (!wanted.includes('..') && existsSync(join(root, wanted))))
     },
     // The folder, private hosts and repository owners.
     privateNames() {
       const names = new Set([root.split(/[\\/]/).at(-1)])
-      for (const line of (text('config', '--get-regexp', '^remote\\..*\\.url$') ?? '').split('\n')) {
-        const url = line.split(' ').slice(1).join(' ')
-        const match = /^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)[/:](.+?)(?:\.git)?\/?$/i.exec(url)
-        if (!match) continue
-        if (!/^(?:www\.|ssh\.)?(?:github\.com|gitlab\.com|bitbucket\.org|dev\.azure\.com|codeberg\.org)$/i.test(match[1])) names.add(match[1])
-        for (const part of match[2].split('/')) names.add(part)
+      for (const { host, path } of this.remotes()) {
+        if (!/^(?:www\.|ssh\.)?(?:github\.com|gitlab\.com|bitbucket\.org|dev\.azure\.com|codeberg\.org)$/i.test(host)) names.add(host)
+        for (const part of path.split('/')) names.add(part)
       }
       return usable(names)
     },
+    // Names outside ASCII are written as %E5%8F%97 in an address.
+    remotes() {
+      const plain = path => path.split('/').map(part => { try { return decodeURIComponent(part) } catch { return part } }).join('/')
+      return (text('config', '--get-regexp', '^remote\\..*\\.url$') ?? '').split('\n').flatMap(line => {
+        const [, host, path] = /^(?:[a-z][a-z0-9+.-]*:\/\/)?(?:[^@/]+@)?([^/:]+)(?::\d+(?=\/))?[/:]\/?(.+?)(?:\.git)?\/?$/i.exec(line.split(' ').slice(1).join(' ')) ?? []
+        return host ? [{ host: host.toLowerCase(), path: plain(path) }] : []
+      })
+    },
     // People who appear in the history. Names of one letter say nothing.
     authors() {
-      return this.head ? [...new Set(text('log', '-2000', '--format=%an').split('\n').map(name => name.trim()))].filter(name => name.length >= 2) : []
+      return this.head ? [...new Set(text('log', '-50000', '--format=%an').split('\n').map(name => name.trim()))].filter(name => name.length >= 2) : []
     }
   }
 }

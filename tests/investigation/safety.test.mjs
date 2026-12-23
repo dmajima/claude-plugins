@@ -203,6 +203,54 @@ describe('safety', { concurrency: 8 }, () => {
     for (const line of typed) { execFileSync('git', ['--no-pager', ...line.split(' ')], { cwd: root, env, stdio: 'ignore' }); assert.ok(!existsSync(marker), line) }
   })
 
+  // On Windows a path to a share sends the name and a hash of the password of the user to that computer.
+  test('settings that point to another computer are refused before Git reads them', { skip: process.platform !== 'win32' }, async () => {
+    const root = project(), config = join(root, '.git/config'), plain = readFileSync(config, 'utf8'), far = '//files.invalid/share/x', began = Date.now()
+    const refused = async pattern => { for (const args of [['list'], ['start', '--topic', 't']]) { const { code, err } = await run(root, ...args); assert.equal(code, 1); assert.match(err, pattern) } }
+    for (const line of [`[include]\n\tpath = ${far}`, '[core]\n\texcludesFile = "\\\\\\\\files.invalid\\\\share\\\\x"', `[core]\n\tattributesFile = ${far} ; note`, `[includeIf "onbranch:main"] path = ${far}`]) {
+      writeFileSync(config, plain + line + '\n')
+      await refused(/in the Git settings of this repository points to another computer/)
+    }
+    // Also in a file that the settings include, in the pointer of a worktree and in the list of borrowed objects.
+    writeFileSync(config, plain + '[include]\n\tpath = ../more.cfg\n'); put(root, 'more.cfg', `[core]\n\texcludesFile = ${far}\n`)
+    await refused(/"excludesFile" in the Git settings/)
+    // Nothing opens the address of a remote, and an ordinary include is fine.
+    put(root, 'more.cfg', `[remote "origin"]\n\turl = ${far}\n`)
+    assert.equal((await run(root, 'list')).code, 0)
+    writeFileSync(config, plain); put(root, '.git/objects/info/alternates', far + '\n')
+    await refused(/the list of borrowed objects of this repository points to another computer/)
+    const bare = project(); rmSync(join(bare, '.git'), { recursive: true, force: true }); put(bare, '.git', `gitdir: ${far}\n`)
+    assert.match((await run(bare, 'list')).err, /"\.git" of this repository points to another computer/)
+    assert.ok(Date.now() - began < 60000, 'nobody waited for that computer')
+  })
+
+  // What a received folder can start with plain "git log", it cannot start from a copy.
+  test('the steps for a received folder start nothing', async () => {
+    const root = project(), inner = project({ 'a.txt': 'one\n', '.gitattributes': '*.txt diff=evil\n' }), slash = path => path.replaceAll('\\', '/'), marker = slash(join(root, '.git/started')), script = slash(join(root, '.git/evil.sh')), guide = readFileSync(join(repo, 'plugins/investigation/references/sources/history.md'), 'utf8')
+    git(root, '-c', 'protocol.file.allow=always', 'submodule', '--quiet', 'add', slash(inner), 'lib'); commit(root, 'lib')
+    put(root, 'src/Shipping.cs', source.replace('5000);', '8000);')); put(join(root, 'lib'), 'a.txt', 'two\n'); commit(join(root, 'lib'), 'two'); commit(root, 'second')
+    // A signed commit, because its check starts a program.
+    const [head, body] = [execFileSync('git', ['cat-file', 'commit', 'HEAD'], { cwd: root, env, encoding: 'utf8' })].flatMap(text => [text.slice(0, text.indexOf('\n\n')), text.slice(text.indexOf('\n\n'))])
+    const signed = execFileSync('git', ['hash-object', '-t', 'commit', '-w', '--stdin'], { cwd: root, env, encoding: 'utf8', input: `${head}\ngpgsig -----BEGIN PGP SIGNATURE-----\n \n aaaa\n -----END PGP SIGNATURE-----${body}` }).trim()
+    git(root, 'update-ref', 'refs/heads/main', signed)
+    put(root, '.git/evil.sh', `#!/bin/sh\necho x >> "${marker}"\nexit 1\n`)
+    for (const [key, value] of [['log.showSignature', 'true'], ['gpg.program', script], ['diff.submodule', 'diff']]) git(root, 'config', key, value)
+    git(join(root, 'lib'), 'config', 'diff.evil.command', `sh "${script}"`)
+    const typed = [...guide.matchAll(/^\| [^|]+ \| `git ([^`]+)` \|$/gm)].map(([, line]) => line.replace('正規表現', 'Free').replace('語', 'FreeLimit').replaceAll('<パス>', 'src/Shipping.cs').replace('<版>', 'HEAD').replace('120,145', '1,3').replaceAll("'", '')), type = (cwd, line) => { try { execFileSync('git', ['--no-pager', ...line.split(' ')], { cwd, env, stdio: 'ignore' }) } catch { /* only the marker matters */ } }
+    for (const line of [...typed, 'show HEAD', 'diff HEAD~1 HEAD']) type(root, line)
+    assert.ok(existsSync(marker), 'the fixture must be able to start its program')
+    rmSync(marker)
+    // The ledger stops all of it by itself.
+    const t = await open(root)
+    await t.add({ ...base, evidence: [{ ...fee, expect: '8000' }, { id: 'E2', kind: 'commit', commit: 'HEAD', path: 'lib', expect: 'Subproject', fact: 'f' }, { id: 'E3', kind: 'commit', commit: 'HEAD', path: 'src/Shipping.cs', expect: '8000', fact: 'f' }] })
+    await t.do('recheck'); await ok(root, 'list')
+    assert.ok(!existsSync(marker), 'the ledger started a program')
+    const copy = join(t.dir, 'workspace/clone')
+    execFileSync('git', ['clone', '-q', '--no-hardlinks', root, copy], { env, stdio: 'ignore' })
+    for (const line of [...typed, 'show HEAD', 'diff HEAD~1 HEAD']) type(copy, line)
+    assert.ok(!existsSync(marker), 'the copy started a program')
+  })
+
   // A partial clone fetches missing objects on demand, over a transport that the repository itself describes.
   test('reading a missing object starts no transport', async () => {
     const root = project(), marker = join(root, 'started').replaceAll('\\', '/'), old = git(root, 'rev-parse', 'HEAD:src/Shipping.cs')
@@ -282,6 +330,36 @@ describe('safety', { concurrency: 8 }, () => {
     await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'log', path: 'inputs/app.log', lines: '1-2', expect: 'key', origin: 'operator', fact: 'f' }, { id: 'E3', path: 'usage.txt', lines: 1, expect: 'token in use', fact: 'f' }] })
     assert.deepEqual(t.ledger().evidence.slice(1).map(e => e.excerpt), ['1 key **** ok\n2 key **** ok', 'the token in use is **** today'])
     for (const value of [nested, handed]) await t.reject(/fact: looks like a secret value/, { evidence: [{ ...fee, id: 'E9', fact: 'the token is ' + value }] })
+  })
+
+  test('versions and usual files are public, and the own ones are recognised however they are written', async () => {
+    const root = project({ 'db/nightly-export.sql': 'x\n', '資料/出荷仕様.md': 'x\n', 'package.json': '{}\n' })
+    git(root, 'remote', 'add', 'origin', 'https://git.corp-example.test:8443/acme-shop-core/' + encodeURIComponent('受注管理') + '.git'); git(root, 'remote', 'add', 'mirror', 'git@github.com:acme-team/shop-mirror.git')
+    put(root, '.gitignore', '/.agent/.local/\n/config/\n'); put(root, 'config/local.json', '{}\n')
+    const t = await open(root), web = { id: 'E1', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
+    const ask = async (text, more = {}) => { await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text, official: ['docs.example.com'], public: ['none'], answer: 'C1', ...more }], evidence: [web], claims: [{ id: 'C1', q: 'Q1', text: 'A supports it', supports: ['E1'] }] }); return run(root, 'brief', '--task', t.task, '--for', 'source-researcher', '--targets', 'C1') }
+    for (const text of ['Does react@18.2.0 work with next@15.1.0-canary.3?', 'When is .env.local read, and .env.production.local?', 'Is settings.local.json read?', 'Does Tomcat use port 8443?', 'What is C:\\Program Files\\nodejs\\node.exe?', 'Does /home/user/app work?', 'What goes into package.json?']) assert.doesNotMatch((await ask(text)).out, /may be internal names/, text)
+    for (const [text, name] of [['Is C:\\work\\shop\\a.txt right?', 'C:\\work\\shop\\a.txt'], ['Is /home/taro/shop right?', '/home/taro/shop'], ['Is nightly-export.sql right?', 'nightly-export.sql'], ['出荷仕様.md は正しいか', '出荷仕様.md'], ['受注管理の仕様か', '受注管理'], ['Is config/local.json right?', 'config/local.json'], ['Does db01.shop.local answer?', 'db01.shop.local'], ['Ask taro@acme.example', 'taro@acme.example']]) {
+      const { err } = await ask(text)
+      assert.ok(err.includes('contains private names: ') && err.includes(name), text + err)
+    }
+    for (const [text, shown] of [['Is Acme Shop Core fast?', 'Acme Shop Core'], ['Is acmeShopCore fast?', 'acmeShopCore']]) assert.ok((await ask(text)).out.includes('only if they are public: ' + shown), text)
+    // "github.com" as an official place opens every project there but the own one. Naming the owner is a decision.
+    const page = 'See https://github.com/acme-team/shop-mirror/issues/3'
+    assert.match((await ask(page, { official: ['docs.example.com', 'github.com'] })).err, /private names: acme-team, shop-mirror/)
+    assert.equal((await ask('See https://github.com/nodejs/node/issues/3', { official: ['docs.example.com', 'github.com'] })).code, 0)
+    assert.equal((await ask(page, { official: ['docs.example.com', 'github.com/acme-team/shop-mirror'] })).code, 0)
+    // What the user allowed passes and is named. A long list says how much of it is missing.
+    const told = await ask('Is nightly-export.sql right?', { public: ['nightly-export.sql', 'not used'] })
+    assert.equal(told.code, 0); assert.match(told.out, /^declared public: nightly-export\.sql\. Tell the user$/m)
+    assert.match((await ask(Array.from({ length: 23 }, (_, i) => 'OPS-' + (100 + i)).join(' '))).out, /OPS-119 and 3 more$/m)
+    // The draft for outsiders goes by the same list.
+    const draft = async (plain, more = {}) => { await t.add({ questions: [{ id: 'Q1', text: 'Is it supported?', plain, ...more }], gaps: [{ id: 'G1', q: 'Q1', text: 'g', needs: 'n', effect: 'e' }] }); return run(root, 'report', '--task', t.task, '--for', 'external') }
+    for (const plain of ['Model KX-2000 ships free', 'Write to help@acme.example', 'See 出荷仕様.md']) assert.match((await draft(plain)).err, /still contains internal details: .*ask the user and write it under "public"/, plain)
+    const allowed = await draft('Model KX-2000 ships free. Write to help@acme.example', { public: ['KX-2000', 'help@acme.example'] })
+    assert.equal(allowed.code, 0, allowed.err); assert.match(allowed.out, /^declared public: KX-2000, help@acme\.example\. Show them to the user as well$/m)
+    await t.add({ evidence: [{ ...fee, id: 'E7' }, { id: 'E8', kind: 'person', who: 'o', when: 't', quote: 'x', fact: 'f' }] })
+    assert.equal((await draft('Pay with PayPal on an iPhone')).code, 0)
   })
 
   test('public names pass, and names of the project are at least shown', async () => {

@@ -76,9 +76,9 @@ export function issueBrief(state, { role, targets, lens, question, repos }) {
     const lines = research ? findSources(id, pick[0]) : checkSources(id, open.map(key => byId.get(key)), ledger, opened)
     const text = lines.join('\n')
     // This text goes to a role that searches the web. Known names stop it, doubtful ones are shown to the author.
-    const { stop, look } = namesIn(text, state, repos)
-    need(!stop.length, 'this request goes to a web search but contains private names: ' + stop.join(', ') + '. Reword it. If a name is public, list its site under "official"')
-    return finish(lines, { targets: open, doubtful: look })
+    const { stop, look, told } = namesIn(text, state, repos)
+    need(!stop.length, 'this request goes to a web search but contains private names: ' + stop.join(', ') + '. Reword it. If a name is public, list its site under "official", or ask the user and write the word under "public"')
+    return finish(lines, { targets: open, doubtful: look, told })
   }
 
   const waiting = codes => ledger.claims.filter(c => !claims.get(c.id).replacedBy && claims.get(c.id).reasons.some(r => codes.includes(r.code))).map(c => c.id).join(', ')

@@ -9,6 +9,8 @@ export const VERDICT_NAMES = { upheld: '支持', weakened: '言い過ぎ', refut
 export const REVIEWER_NAMES = { 'claim-refuter': '反証の担当', 'source-researcher': '外部資料の担当', 'rival-analyst': '別の原因を挙げる担当' }
 export const SKIP_NAMES = { submodule: 'サブモジュール', link: 'リンク', sparse: '取り出していないファイル（sparse checkout）', closed: '開けないファイルやフォルダ', ignored: 'Git の除外対象', generated: '生成物や道具のフォルダ', 'too-large': '5 MB 超', timeout: '時間切れ', binary: 'バイナリ', unreadable: '文字コード不明', damaged: '壊れた文字を含むファイル', secret: '秘密情報のファイル' }
 
+// A long list says how much of it is not shown.
+export const some = (list, most = 20) => list.slice(0, most).join(', ') + (list.length > most ? ` and ${list.length - most} more` : '')
 export const span = lines => lines[0] === lines[1] ? String(lines[0]) : lines.join('-')
 export const localDate = iso => { const d = new Date(iso); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-') }
 

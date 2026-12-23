@@ -21,7 +21,7 @@ const rules = {
   title: str(120), request: str(8000), origin: str(300), depth: one('standard', 'deep'),
   repos: [{ name: v => /^[a-z][a-z0-9-]{0,19}$/.test(v) ? null : 'must be a short lower-case name', root: str(500) }],
   questions: [{ id: id('Q'), type: one(...CHOICES.types), text: str(500), checks: [{ id: id('K'), text: str(300), by: [id('CG')] }],
-    answer: id('C'), assumed: [str(300)], plain: str(6000), diagram: str(6000), terms: [{ term: str(80), meaning: str(300) }], official: [host],
+    answer: id('C'), assumed: [str(300)], plain: str(6000), diagram: str(6000), terms: [{ term: str(80), meaning: str(300) }], official: [host], public: [str(80)],
     matrix: { criteria: [{ id: id('X'), text: str(300), must: flag }], options: [{ id: id('O'), text: str(200), version: str(100), official: [host] }],
       cells: [{ c: id('X'), o: id('O'), text: str(500), by: [id('EC')], unknown: str(300) }], pick: id('O'), flips: [str(300)] } }],
   evidence: [{ id: id('E'), ...source }],

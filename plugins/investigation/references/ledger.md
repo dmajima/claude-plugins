@@ -52,6 +52,7 @@ node "$LEDGER" add --root "$ROOT" --task "$ID" --notes workspace/notes-01.json
 | `assumed` | 置いた前提。依頼をどう読んだか。`["「会員」は、ログイン中の人とみなす"]` |
 | `diagram` `terms` | mermaid の図、用語の表 `[{ "term": "…", "meaning": "…" }]` |
 | `official` | 公式とみなす場所。`example.com`、`github.com/owner` |
+| `public` | 利用者に確かめた、外の読み手に見せてよい語。`["KX-2000", "support@example.com"]`。Web の依頼書と対外回答の下書きで、止まらなくなる。使った語は画面に出るので、利用者に伝える |
 | `matrix` | 比較表。[compare](types/compare.md) で使う |
 
 ### evidence（根拠）

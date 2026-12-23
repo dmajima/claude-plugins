@@ -16,7 +16,7 @@ import { compareScans, inspectAll, quotedSecrets } from './ledger/recheck.mjs'
 import { renderExternal, renderReport } from './ledger/report.mjs'
 import { listFiles, sealed, unread } from './ledger/scan.mjs'
 import { addProgress, ChangedError, checkIgnored, createLedger, createTask, homeOf, load, RULES, save, taskIds, writeGenerated, writeNew } from './ledger/store.mjs'
-import { inEnglish, localDate, span, STATUS_NAMES } from './ledger/words.mjs'
+import { inEnglish, localDate, some, span, STATUS_NAMES } from './ledger/words.mjs'
 
 const allowed = {
   start: ['topic', 'task', 'depth', 'previous'], add: ['task', 'notes'], show: ['task', 'q', 'state', 'limit'], brief: ['task', 'for', 'targets', 'lens', 'q'],
@@ -172,7 +172,8 @@ const operations = {
     const [path] = result.files.map(file => writeNew(state.dir, file.name, file.text))
     // The web role has no tool to read files, so its request is passed on as text.
     print(`${result.id} for ${args.for}${result.targets.length ? ': ' + result.targets.join(', ') : ''}`, `file ${slashes(path)}`,
-      result.doubtful?.length ? `these words may be internal names. Pass the text on only if they are public: ${result.doubtful.slice(0, 20).join(', ')}` : null,
+      result.doubtful?.length ? `these words may be internal names. Pass the text on only if they are public: ${some(result.doubtful)}` : null,
+      result.told?.length ? `declared public: ${some(result.told)}. Tell the user` : null,
       args.for === 'source-researcher' ? '--- pass on the text below ---\n' + result.text : null)
   },
 
@@ -187,9 +188,9 @@ const operations = {
     const again = `the files changed after the searches ${[...changed.keys()].join(', ')}. Add the same searches again, sort the new hits and make the report again`
     if (args.for) {
       need(!changed.size, again + '\n' + lines.join('\n'))
-      const { text, look, left } = renderExternal(state, task.repos)
+      const { text, look, told, left } = renderExternal(state, task.repos)
       return print(`draft ${slashes(writeGenerated(state.dir, prefix + 'report-external.md', text))}`, left.length ? `left out because they have no answer yet: ${left.join(', ')}. Tell the user` : null,
-        look.length ? `these words may be internal names. Show them to the user: ${look.slice(0, 20).join(', ')}` : null, 'A person must read it before it is sent')
+        look.length ? `these words may be internal names. Show them to the user: ${some(look)}` : null, told.length ? `declared public: ${some(told)}. Show them to the user as well` : null, 'A person must read it before it is sent')
     }
     const { text, questions } = renderReport(state, repo), name = prefix + 'report.md'
     // Once the quoted lines are fixed, the answer sinks with them. The finished report says what was true at the time.
