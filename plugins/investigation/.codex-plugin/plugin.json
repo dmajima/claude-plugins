@@ -1,0 +1,17 @@
+{
+  "name": "investigation",
+  "version": "0.1.0",
+  "description": "仕様・原因・影響範囲・技術を、原本と照合した引用と計算した確度で答える調査専用プラグイン",
+  "license": "MIT",
+  "author": {
+    "name": "dmajima"
+  },
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Investigation",
+    "shortDescription": "根拠を照合しながら、仕様・原因・影響範囲・技術を調査",
+    "defaultPrompt": [
+      "このリポジトリで、指定した設定が何に効くかを、上書きの有無まで含めて調べてください。"
+    ]
+  }
+}

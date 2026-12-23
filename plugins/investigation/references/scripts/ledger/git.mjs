@@ -1,0 +1,114 @@
+// Ask git about a repository that may be hostile. No hooks, filters, fsmonitor, pager or network.
+import { execFileSync } from 'node:child_process'
+import { existsSync, realpathSync, statSync } from 'node:fs'
+import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { decode, InputError, need, unify } from './files.mjs'
+
+const here = dirname(fileURLToPath(import.meta.url))
+const outside = (root, path) => {
+  const inner = relative(root, path)
+  return isAbsolute(inner) || inner.startsWith('..')
+}
+
+// Windows looks in the current directory before PATH. Resolve the program first and run it from here.
+function findGit(root) {
+  const name = process.platform === 'win32' ? 'git.exe' : 'git'
+  for (const entry of (process.env.PATH ?? '').split(delimiter)) {
+    const dir = entry.replace(/^"|"$/g, '')
+    if (!isAbsolute(dir) || !outside(root, dir)) continue
+    const file = join(dir, name)
+    if (statSync(file, { throwIfNoEntry: false })?.isFile()) return file
+  }
+  return null
+}
+
+// Words too common to identify a private project.
+const common = new Set(('main master repo repos project projects default defaultcollection collection team teams group code source sources ' +
+  'application apps web site website server client frontend backend service services shop store core common shared library libs ' +
+  'docs test tests demo sample example examples tool tools plugin plugins').split(' '))
+
+const fixed = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'protocol.allow=never', 'log.showSignature=false',
+  'core.quotePath=false', 'core.pager=', 'diff.external='].flatMap(item => ['-c', item])
+
+export function openRepository(input) {
+  const root = realpathSync.native(resolve(input))
+  need(statSync(root).isDirectory(), 'root is not a directory')
+  const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
+  Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0' })
+  let program
+  // check-ignore is the one command here that rejects literal pathspecs.
+  const run = args => execFileSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
+    { cwd: here, env, maxBuffer: Infinity, timeout: 60000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+  // Status 1 is an ordinary "no". Anything else is a failure that must not look like one.
+  const raw = (...args) => {
+    try { return run(args) } catch (error) {
+      if (error.status === 1) return null
+      need(false, `git ${args[0]} failed: ` + (error.stderr?.toString('utf8').trim().split('\n')[0] || error.code || 'no message'))
+    }
+  }
+  const attempt = (...args) => {
+    try { return raw(...args) } catch (error) { if (error instanceof InputError) return null; throw error }
+  }
+  const text = (...args) => raw(...args)?.toString('utf8').replace(/\r?\n$/, '') ?? null
+
+  const marked = findUp(root)
+  if (!marked) return { root, git: false, head: null, branch: null }
+  program = findGit(root)
+  need(program, 'git was not found on PATH')
+  const top = text('rev-parse', '--show-toplevel')
+  need(realpathSync.native(top) === root, 'root must be the top of the Git worktree: ' + top)
+
+  const cache = new Map()
+  const blob = (revision, path) => {
+    const key = revision + ':' + path
+    if (!cache.has(key)) {
+      const entry = raw('ls-tree', '-z', revision, '--', path)?.toString('utf8').split('\0')[0]
+      const match = /^(\d{6}) (\w+) ([0-9a-f]+)\t/.exec(entry ?? '')
+      cache.set(key, match && match[2] === 'blob' && match[1] !== '120000' ? raw('cat-file', 'blob', match[3]) : null)
+    }
+    return cache.get(key)
+  }
+  return {
+    root,
+    git: true,
+    head: text('rev-parse', '--verify', '--quiet', 'HEAD'),
+    branch: text('branch', '--show-current') || null,
+    raw,
+    attempt,
+    text,
+    blob,
+    commitOf(name) {
+      need(typeof name === 'string' && /^[\w][\w./@^~+-]{0,199}$/.test(name), 'invalid revision name')
+      const id = text('rev-parse', '--verify', '--quiet', '--end-of-options', name + '^{commit}')
+      need(id, 'unknown revision: ' + name)
+      return id
+    },
+    // Compare decoded text, because autocrlf and working-tree encodings change the bytes only.
+    isCommitted(path, content, encoding) {
+      const stored = this.head && blob(this.head, path)
+      if (!stored) return false
+      const known = decode(stored) ?? (encoding && decode(stored, encoding))
+      return known !== null && unify(known.text) === unify(content)
+    },
+    // Names that must not reach a web search: the folder, private hosts and repository owners.
+    privateNames() {
+      const names = new Set([root.split(/[\\/]/).at(-1)])
+      for (const line of (text('config', '--get-regexp', '^remote\\..*\\.url$') ?? '').split('\n')) {
+        const url = line.split(' ').slice(1).join(' ')
+        const match = /^(?:[a-z+]+:\/\/)?(?:[^@/]+@)?([^/:]+)[/:](.+?)(?:\.git)?\/?$/i.exec(url)
+        if (!match) continue
+        if (!/^(?:www\.|ssh\.)?(?:github\.com|gitlab\.com|bitbucket\.org|dev\.azure\.com|codeberg\.org)$/i.test(match[1])) names.add(match[1])
+        for (const part of match[2].split('/')) names.add(part)
+      }
+      return [...names].filter(name => name.length >= 4 && !/^(?:_git|v\d+)$/i.test(name) && !common.has(name.toLowerCase()))
+    }
+  }
+}
+
+function findUp(start) {
+  for (let dir = start; ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir
+    if (dirname(dir) === dir) return null
+  }
+}

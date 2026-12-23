@@ -1,0 +1,21 @@
+{
+  "questions": [{ "id": "Q1", "type": "impact", "text": "Customer.Rank 列を削除すると、どこに影響するか", "answer": "C1" }],
+  "scans": [
+    { "id": "S1", "q": "Q1", "find": "Rank", "word": true, "in": ["src/**"], "not": ["src/Generated/**"] },
+    { "id": "S2", "q": "Q1", "find": "会員ランク" },
+    { "id": "S3", "q": "Q1", "regex": "customer[_.]?rank", "ignoreCase": true }
+  ],
+  "sort": [
+    { "q": "Q1", "match": "tests/**", "as": "out", "reason": "テストコード。列を消したら一緒に直す" },
+    { "q": "Q1", "match": "src/Report/Monthly.cs", "text": "SearchRank", "as": "out", "reason": "検索順位を表す別の名前" },
+    { "q": "Q1", "match": "src/Order/**", "as": "in", "label": "読み取り" },
+    { "q": "Q1", "match": "batch/rank.sql:12-30", "as": "in", "label": "更新" },
+    { "q": "Q1", "match": "**", "as": "unsure", "reason": "動的に組み立てた列名の可能性", "unsorted": true }
+  ],
+  "claims": [
+    {
+      "id": "C1", "q": "Q1", "role": "complete", "text": "リポジトリ内で Customer.Rank に頼っているのは、一覧の「該当」で全部", "supports": ["S1", "S2", "S3"],
+      "depends": ["データ分析の基盤が、この列を直接読んでいるか"], "check": "データ分析の担当に、参照の有無を聞く"
+    }
+  ]
+}

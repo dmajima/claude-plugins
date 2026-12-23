@@ -1,0 +1,13 @@
+{
+  "questions": [{ "id": "Q1", "type": "cause", "text": "ゲストの注文確定が 500 エラーになるのはなぜか", "answer": "C1", "checks": [{ "id": "K1", "text": "会員では起きないことを説明できるか", "by": ["C1"] }] }],
+  "evidence": [
+    { "id": "E1", "kind": "log", "path": "inputs/app-20261201.log", "lines": "1204-1206", "expect": "NullReferenceException", "origin": "運用担当、2026-12-01 10 時台、本番", "fact": "注文確定の 23 行目で、値のない参照による例外が出ている" },
+    { "id": "E2", "path": "src/Order/Confirm.cs", "lines": "20-24", "expect": "member.Rank", "fact": "会員情報がない場合を確かめずに、ランクを読んでいる" },
+    { "id": "E3", "kind": "commit", "commit": "a1b2c3d", "path": "src/Order/Confirm.cs", "expect": "member.Rank", "fact": "11 月 30 日に、ランクの参照が追加された" },
+    { "id": "E4", "path": "src/Order/Stock.cs", "lines": "40-44", "expect": "return false", "fact": "在庫が足りないときは例外を出さず、画面に戻す" }
+  ],
+  "claims": [
+    { "id": "C1", "q": "Q1", "role": "cause", "text": "11 月 30 日に加わった会員ランクの参照が、会員情報のないゲストの注文で例外を起こしている", "supports": ["E1", "E2", "E3"], "rivals": ["C2"] },
+    { "id": "C2", "q": "Q1", "role": "cause", "text": "在庫の引き当てに失敗して 500 エラーになっている", "supports": ["E1"], "against": ["E4"] }
+  ]
+}

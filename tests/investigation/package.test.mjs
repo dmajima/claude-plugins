@@ -1,0 +1,73 @@
+// Keep the instructions, the examples and the script in step.
+import assert from 'node:assert/strict'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { FIELDS, parseNotes } from '../../plugins/investigation/references/scripts/ledger/notes.mjs'
+import { inEnglish, inJapanese, REASONS } from '../../plugins/investigation/references/scripts/ledger/words.mjs'
+import { repo } from '../wave0/sandbox.mjs'
+
+const root = join(repo, 'plugins/investigation')
+const read = path => readFileSync(join(root, path), 'utf8')
+const all = readdirSync(root, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => join(e.parentPath, e.name).slice(root.length + 1).replaceAll('\\', '/'))
+
+test('every example is accepted by the ledger', () => {
+  const names = readdirSync(join(root, 'references/templates')).filter(name => name.endsWith('.json'))
+  assert.equal(names.length, 5)
+  for (const name of names) parseNotes(readFileSync(join(root, 'references/templates', name)), [])
+  const blocks = ['references/ledger.md', 'references/types/compare.md'].flatMap(path => [...read(path).matchAll(/```json\n([\s\S]*?)```/g)].map(m => JSON.parse(m[1])))
+  assert.equal(blocks.length, 2)
+  for (const block of blocks) parseNotes(Buffer.from(JSON.stringify(block.sort ? block : { questions: [block] })), [])
+})
+
+test('every field of the notes is explained', () => {
+  const text = ['references/ledger.md', 'references/types/compare.md', 'references/confidence.md', 'references/handoff.md', 'references/sources/web.md'].map(read).join('\n')
+  for (const field of FIELDS) assert.match(text, new RegExp('[`"]' + field + '[`":]|^### ' + field + '\\b', 'm'), field)
+})
+
+test('every reason has wording in both languages', () => {
+  const source = read('references/scripts/ledger/level.mjs')
+  const used = new Set([...source.matchAll(/(?:cap\(|code: )'([a-z-]+)'/g)].map(m => m[1]).concat('indirect', 'unsupported'))
+  assert.deepEqual([...used].sort(), [...REASONS].sort())
+  for (const code of REASONS) {
+    const sample = { code, ids: ['E1', 'E2'], level: 'likely', text: ['x'], count: 1, needed: 2, role: 'claim-refuter', state: 'changed' }
+    for (const say of [inEnglish, inJapanese]) assert.doesNotMatch(say(sample), /undefined|\[object/, code)
+  }
+})
+
+test('a role either reads the repository or the web, never both', () => {
+  const tools = name => read(`agents/${name}.md`).match(/^tools: (.+)$/m)[1].split(/, */)
+  for (const name of ['claim-refuter', 'rival-analyst']) assert.deepEqual(tools(name), ['Read', 'Grep', 'Glob'])
+  assert.deepEqual(tools('source-researcher'), ['WebSearch', 'WebFetch'])
+})
+
+test('instructions stay short and point to files that exist', () => {
+  for (const path of all.filter(name => name.endsWith('.md'))) {
+    const text = read(path)
+    const lines = text.split('\n').length
+    assert.ok(lines <= 200, `${path} has ${lines} lines`)
+    assert.ok(!text.includes('\u00a7'), path)
+    for (const [, target] of text.replace(/```[\s\S]*?```/g, '').replace(/`[^`\n]*`/g, '').matchAll(/\]\(([^)#]+)(?:#[^)]*)?\)/g)) {
+      if (/^(?:https?:|mailto:)/.test(target)) continue
+      assert.ok(existsSync(join(root, path, '..', decodeURIComponent(target))), `${path} -> ${target}`)
+    }
+  }
+  for (const folder of ['types', 'sources', 'templates', 'hosts']) {
+    const index = read(`references/${folder}/CLAUDE.md`)
+    for (const name of readdirSync(join(root, 'references', folder))) if (name !== 'CLAUDE.md') assert.ok(index.includes(`](${name})`), `${folder}/${name}`)
+  }
+  const scripts = read('references/scripts/CLAUDE.md')
+  for (const path of all.filter(name => name.endsWith('.mjs'))) assert.ok(scripts.includes(`](${path.replace('references/scripts/', '')})`), path)
+})
+
+test('descriptions keep within the limits of the catalogues', () => {
+  for (const skill of ['orchestrator-investigation', 'recheck-findings']) {
+    const text = read(`skills/${skill}/SKILL.md`)
+    const description = text.match(/^description: (.+)$/m)[1]
+    assert.ok([...description].length <= 300, `${skill}: ${[...description].length}`)
+    assert.match(description, /Use when .+ SKIP when /)
+    for (const heading of ['責務', '責務外（他スキルが担当）', 'トリガー条件', '前提', '実行モード判定', '実行フロー', '重要な制約', '参照']) assert.ok(text.includes(`\n## ${heading}\n`), `${skill}: ${heading}`)
+  }
+  assert.ok([...JSON.parse(read('.claude-plugin/plugin.json')).description].length <= 80)
+  assert.ok([...read('commands/investigate.md').match(/^description: (.+)$/m)[1]].length <= 60)
+})

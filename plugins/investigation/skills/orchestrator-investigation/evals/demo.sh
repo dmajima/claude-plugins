@@ -1,0 +1,73 @@
+#!/usr/bin/env bash
+# Walk through the ledger in a temporary folder. No network. Needs bash, git and Node.js 22+.
+set -euo pipefail
+ledger="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../../references/scripts" && pwd)/ledger.mjs"
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+command -v cygpath >/dev/null && { root=$(cygpath -m "$root"); ledger=$(cygpath -m "$ledger"); }
+git_() { git -C "$root" -c core.autocrlf=false -c user.name=demo -c user.email=demo@example.invalid "$@"; }
+step() { printf '\n== %s\n' "$1"; }
+run() { node "$ledger" "$@" --root "$root"; }
+
+mkdir -p "$root/src" "$root/docs"
+printf '/.agent/.local/\n' > "$root/.gitignore"
+cat > "$root/src/Shipping.cs" <<'CS'
+class Shipping {
+  decimal Fee(decimal total, bool isMember) {
+    var limit = config.GetDecimal("Shipping.FreeLimit", 5000m);
+    if (isMember) return 0m;
+    return total >= limit ? 0m : 550m;
+  }
+}
+CS
+printf '<add key="Shipping.FreeLimit" value="8000" />\n' > "$root/web.config"
+printf '送料は 5,000 円以上で無料。\n' > "$root/docs/spec.md"
+git_ init -q -b main && git_ add -A && git_ commit -qm "初回"
+
+step '1. 始める'
+out=$(run start --topic demo); echo "$out" | head -1
+task=${out#task }; task=${task%%$'\n'*}
+notes="$root/.agent/.local/work/$task/workspace"
+
+step '2. 行のずれた引用は受け付けない'
+cat > "$notes/bad.json" <<'JSON'
+{ "evidence": [{ "id": "E1", "path": "src/Shipping.cs", "lines": "1-2", "expect": "FreeLimit", "fact": "基準額を読む" }] }
+JSON
+run add --task "$task" --notes workspace/bad.json && exit 1
+
+step '3. 根拠、検索、主張を足す'
+cat > "$notes/notes-01.json" <<'JSON'
+{ "title": "送料無料の条件", "request": "送料無料になる条件を調べて",
+  "questions": [{ "id": "Q1", "type": "explain", "text": "送料が無料になる条件は何か", "answer": "C3", "checks": [{ "id": "K1", "text": "基準額を上書きする設定があるか", "by": ["C2"] }] }],
+  "evidence": [
+    { "id": "E1", "path": "src/Shipping.cs", "lines": "3-5", "expect": "isMember", "fact": "会員は 0 円。それ以外は基準額以上なら 0 円" },
+    { "id": "E2", "path": "web.config", "lines": "1", "expect": "8000", "fact": "基準額の設定は 8000" },
+    { "id": "E3", "path": "docs/spec.md", "lines": "1", "expect": "5,000", "fact": "仕様書では 5,000 円" }],
+  "claims": [
+    { "id": "C1", "q": "Q1", "text": "会員は常に無料。非会員は合計が基準額以上なら無料", "supports": ["E1"] },
+    { "id": "C2", "q": "Q1", "text": "基準額は設定で 8,000 円に上書きされている", "supports": ["E1", "E2"] },
+    { "id": "C3", "q": "Q1", "text": "会員は常に送料無料。非会員は合計 8,000 円以上で無料", "supports": ["C1", "C2"] },
+    { "id": "C4", "q": "Q1", "role": "documented", "text": "仕様書には 5,000 円と書かれていて、設定と食い違う", "supports": ["E3"] }],
+  "scans": [{ "id": "S1", "q": "Q1", "find": "Shipping.FreeLimit" }],
+  "sort": [{ "q": "Q1", "match": "**", "as": "in", "label": "定義と参照" }] }
+JSON
+run add --task "$task" --notes workspace/notes-01.json
+
+step '4. 反証の依頼書を作り、返った判定を取り込む（判定は見本）'
+run brief --task "$task" --for claim-refuter
+cat > "$notes/review-B1.json" <<'JSON'
+{ "reviews": [
+  { "brief": "B1", "target": "C1", "verdict": "upheld", "tried": ["ほかの return を探した", "基準額ちょうどを確かめた"], "opened": ["src/Shipping.cs:1-7"], "counter": [] },
+  { "brief": "B1", "target": "C2", "verdict": "upheld", "tried": ["ほかの設定ファイルを探した", "読み込みの順を見た"], "opened": ["web.config:1"], "counter": [] },
+  { "brief": "B1", "target": "C3", "verdict": "upheld", "tried": ["C1 と C2 から言えるかを見た", "例外の条件を探した"], "opened": ["src/Shipping.cs:1-7"], "counter": [] }] }
+JSON
+run add --task "$task" --notes workspace/review-B1.json
+
+step '5. 報告書'
+run report --task "$task"
+sed -n '/^## 結論/,/^#### 洗い出し/p' "$root/.agent/.local/work/$task/report.md"
+
+step '6. コードが変わったあとの再検証'
+printf '<add key="Shipping.FreeLimit" value="10000" />\n' > "$root/web.config"
+{ echo '// moved down by one line'; cat "$root/src/Shipping.cs"; } > "$notes/moved.cs" && mv "$notes/moved.cs" "$root/src/Shipping.cs"
+run recheck --task "$task"
