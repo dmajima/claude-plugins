@@ -1,6 +1,6 @@
 # 撮影環境の手順
 
-撮影環境は案件ごとに `<案件>/.agent/.local/plugins/design-bridge/capture/` に作る。構成、前提、承認、所有、撤去の正本は[撮影環境の構築と撤去](../../../references/scripts/CLAUDE.md)である。このファイルはスキルで行う順序を示す。
+撮影環境は案件ごとに `<案件>/.agent/.local/plugins/design-bridge/capture/` に作る。構成、前提、承認、所有、撤去の正本は[撮影環境の構築と撤去](../../../references/capture-environment.md)である。このファイルはスキルで行う順序を示す。
 
 ## 依存とスクリプト
 

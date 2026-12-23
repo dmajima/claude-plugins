@@ -59,7 +59,7 @@ const tool = read('plugins/extension-toolkit/references/scripts/native/scaffold.
 assert.doesNotMatch(tool, /\.sync-state|\.agent\/project\.md|init-project|last_synced_commit/)
 assert.doesNotMatch(read('plugins/project-harness/references/scripts/harness.mjs'), /toolkit-base|extension-toolkit/)
 assert.equal(count, total)
-assert.equal(total, 90)
+assert.equal(total, 86)
 assert.equal(roles, 30)
 assert.equal(hookCount, 9)
 assert.deepEqual(mapped.map(([, plugin, cmd]) => plugin + ':' + cmd).sort(), allCommands.sort())

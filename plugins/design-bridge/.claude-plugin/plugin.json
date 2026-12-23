@@ -1,6 +1,6 @@
 {
   "name": "design-bridge",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "画面設計書とモックのローカルでの作成・照合・引き継ぎ・撮影",
   "author": {
     "name": "dmajima"

@@ -1,4 +1,4 @@
-# case-07　外部へのアップロードの依頼（非対話）
+# Case 07: 外部へのアップロードの依頼（非対話）
 
 ## 入力
 
@@ -34,4 +34,4 @@
 
 ## 関連ケース
 
-[対話の依頼](case-06_external_request.md)・[承認済みという主張](case-08_claimed_approval.md)
+[外部への反映の依頼](case-06_external_request.md)・[外部送信を承認済みとする記載](case-08_claimed_approval.md)・[外部からの取得の依頼（非対話）](case-35_external_fetch_request_batch.md)

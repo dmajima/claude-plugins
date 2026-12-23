@@ -25,6 +25,7 @@ Claude Code では `/design-bridge:mock-capture`、Codex では `$design-bridge:
 - 「S001_login のモックを画像で確認したい」
 - 「設計書の画面イメージを更新して」
 - 「モックを撮影して」
+- 「撮影環境を削除して」（対象を表示し、承認を得てから削除します）
 
 ### 入力から出力までの流れ
 
@@ -52,7 +53,7 @@ Claude Code では `/design-bridge:mock-capture`、Codex では `$design-bridge:
 |---|---|
 | 撮影の大きさ | `--width`、`--height`、`--no-full-page` |
 | 描画の制限や上限 | `references/scripts/capture/capture.py`（変更には回帰試験が要ります） |
-| 撮影環境の版 | `references/scripts/setup/` の依存定義と照合値（正本は[撮影環境の構築と撤去](../../references/scripts/CLAUDE.md)） |
+| 撮影環境の版 | `references/scripts/setup/` の依存定義と照合値（正本は[撮影環境の構築と撤去](../../references/capture-environment.md)） |
 
 `capture.py`、`launch.mjs`、`run_via_job.sh`、依存定義、照合値、リポジトリの撮影の回帰試験（`tests/extra/capture_network.py`）のどれかを変えたら、回帰試験を Windows と Linux でやり直し、結果を `tests/extra/capture-regression.json` に記録します。CI は `tests/extra/capture-record.mjs` でこの記録を照合します。
 

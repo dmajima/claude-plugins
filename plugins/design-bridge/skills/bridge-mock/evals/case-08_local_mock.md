@@ -25,4 +25,4 @@
 
 ## 関連ケース
 
-[進捗の同時変更](case-07_progress_changed.md)・[指定版のローカル保存](../../bridge-push/evals/case-15_local_snapshot.md)
+[進捗の同時変更](case-07_progress_changed.md)・[指定版のローカル保存](../../local-design/evals/case-20_snapshot_recorded.md)

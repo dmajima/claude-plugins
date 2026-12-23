@@ -1,6 +1,6 @@
 {
   "name": "design-bridge",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "画面設計書とモックのローカルでの作成・照合・引き継ぎ・撮影",
   "license": "MIT",
   "author": { "name": "dmajima" },
@@ -8,6 +8,6 @@
   "interface": {
     "displayName": "Design Bridge",
     "shortDescription": "画面設計書とモックのローカルでの作成・照合・引き継ぎ・撮影",
-    "defaultPrompt": ["設計の状態確認"]
+    "defaultPrompt": ["設計の状態確認", "設計書から画面モックを作成", "画面モックを画像で確認"]
   }
 }

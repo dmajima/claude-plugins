@@ -1,21 +1,21 @@
 ---
 name: mock-capture
-description: "画面モック（mocks の HTML）を端末の中だけで PNG にし、画面イメージ specs/assets/<画面ID>.png を書く。「モックを画像で確認したい」「設計書の画面イメージを更新して」「モックを撮影して」の依頼で起動する。Use when rendering local screen mocks into PNG files without network access. SKIP when creating or editing a mock (bridge-mock) or saving a version (bridge-push)."
+description: "画面モック（mocks の HTML）を端末内だけで撮影し specs/assets/<画面ID>.png を書く。撮影環境の構築・撤去も担う。「モックを画像で確認したい」「設計書の画面イメージを更新して」「モックを撮影して」「撮影環境を削除して」で使う。Use when rendering mocks to PNG or managing capture environments. SKIP when creating/editing mocks (bridge-mock), saving versions (local-design) or capturing URLs/websites."
 ---
 
 # 画面モックを PNG にする
 
 ## 責務
 
-指定した画面のモックを端末の中だけで描画し、画面イメージ `specs/assets/<画面ID>.png` を書く。
+指定した画面のモックを端末の中だけで描画し、画面イメージ `specs/assets/<画面ID>.png` を書く。撮影環境の構築と撤去も行う。
 
 ## 責務外
 
-モックの作成と修正（[bridge-mock](../bridge-mock/SKILL.md)）、版の保存と受領版の検証、URL や Web サイトの撮影、外部の設計サービスへの送信と取得。
+モックの作成と修正（[bridge-mock](../bridge-mock/SKILL.md)）、版の保存と受け取った版の照合（[local-design](../local-design/SKILL.md)）、URL や Web サイトの撮影、外部の設計サービスへの送信と取得。
 
 ## トリガー条件
 
-「モックを画像で確認したい」「設計書の画面イメージを更新して」「モックを撮影して」のような明示依頼。
+「モックを画像で確認したい」「設計書の画面イメージを更新して」「モックを撮影して」「撮影環境を削除して」のような明示依頼。
 
 ## 前提
 
@@ -26,13 +26,17 @@ description: "画面モック（mocks の HTML）を端末の中だけで PNG �
 
 ## 実行モード判定
 
+非対話は、`--non-interactive` の指定があるか、利用者に質問して回答を受け取れない実行（`claude -p` や `codex exec` などの一括実行）の場合。それ以外は、引数がそろっていても対話。
+
 | 条件 | 動作 |
 |---|---|
-| 対話 | 環境の構築と、内容が違う既存の画像の置き換えは、表示して承認を得てから行う |
+| 対話 | 環境の構築と撤去、内容が違う既存の画像の置き換えは、表示して承認を得てから行う |
 | 非対話 | 環境を構築も撤去もしない。既存の画像を置き換えない。設計書を変えない。不足する事項と確認待ちを報告して停止する |
 | 対象の画面や作業が曖昧 | 撮影の前に確認する。非対話では推測せず停止する |
 
 ## 実行フロー
+
+撮影環境の構築や撤去だけを依頼された場合は撮影をせず、[環境の手順](references/setup.md) の「構築」「撤去」に従う。撤去も、対象を表示して承認を得てから行う。
 
 1. Git ルート、作業 ID、画面 ID を固定し、`progress.md` の目的と対象が合っていることを確かめる。
 2. 撮影する画面の HTML と、参照する CSS と画像に、認証情報や個人情報など共有できない内容がないかを確かめる。あれば撮影しない。

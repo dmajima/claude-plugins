@@ -743,6 +743,8 @@ console.log('PASS local design: preview, drift, revisions, immutable snapshots, 
 // definition can grant tools that reach outside, and an asset can carry scripts or remote references.
 // Admit them only together with checks for their contents.
 const topLevel = ['.claude-plugin', '.codex-plugin', 'skills', 'references', 'README.md', 'LICENSE']
+// The skills of the plugin. The other bridge-* skills are gone, and a new skill has to be added here.
+const skillNames = ['bridge-mock', 'local-design', 'mock-capture']
 const skillLevel = ['SKILL.md', 'README.md', 'references', 'evals']
 const manifestKeys = {
   '.claude-plugin/plugin.json': ['name', 'version', 'description', 'author', 'homepage', 'repository', 'license',
@@ -980,7 +982,7 @@ const externalWords = [/DesignSync/i,
   /\bpip3\s+install\b/i, /\buv\s+pip\b/i]
 // The capture tools may be named only where the capture environment is explained.
 const captureWords = [/playwright/i, /pip\s+install/i]
-const captureWordFiles = ['README.md', 'references/scripts/CLAUDE.md', 'skills/mock-capture/README.md',
+const captureWordFiles = ['README.md', 'references/capture-environment.md', 'skills/mock-capture/README.md',
   'skills/mock-capture/references/setup.md']
 // The only address that may be named is this repository's own. No network share may be named.
 const urlPattern = /https?:\/\/[\w\-.~:/?#@!$&*+,;=%]*/gi
@@ -996,6 +998,8 @@ const principles = [
   '外部へ送る・取り込む手順も案内せず、手動の受け渡しの手順だけを示す。',
   '旧設定・履歴・認証情報は探さず、版の保存などのローカルの操作を送信や取得の代わりにしない。'
 ]
+// The refusal of external routes is one bullet, the same line in every file that has it.
+const refusal = '- ' + principles.slice(2).join('')
 
 function walk(base, prefix = '') {
   return readdirSync(base, { withFileTypes: true }).flatMap(entry => entry.isDirectory() ?
@@ -1043,9 +1047,10 @@ function violations(dir, catalogFiles, executable = []) {
   for (const name of readdirSync(dir)) if (!topLevel.includes(name)) flag('layout', name)
   for (const skill of readdirSync(join(dir, 'skills'), { withFileTypes: true })) {
     const base = 'skills/' + skill.name
-    if (!skill.isDirectory()) flag('layout', base)
+    if (!skill.isDirectory() || !skillNames.includes(skill.name)) flag('layout', base)
     else for (const name of readdirSync(join(dir, base))) if (!skillLevel.includes(name)) flag('layout', base + '/' + name)
   }
+  for (const name of skillNames) if (!skillFiles.includes('skills/' + name + '/SKILL.md')) flag('skill', name + ' is missing')
   for (const folder of ['.claude-plugin', '.codex-plugin']) {
     for (const name of readdirSync(join(dir, folder))) if (name !== 'plugin.json') flag('layout', folder + '/' + name)
   }
@@ -1070,6 +1075,7 @@ function violations(dir, catalogFiles, executable = []) {
   for (const file of [...skillFiles, 'references/local-design.md']) {
     const section = text(file).split(/^## /m).find(part => part.startsWith('重要な制約\n')) ?? ''
     for (const sentence of principles) if (!section.includes(sentence)) flag('principle', file + ' ' + sentence)
+    if (!section.split('\n').includes(refusal)) flag('refusal', file)
   }
 
   for (const file of files) {
@@ -1172,6 +1178,9 @@ assert.deepEqual(violations(plugin, catalogs, executables(plugin)), [])
 const readme = readFileSync(join(plugin, 'README.md'), 'utf8')
 assert.match(readme, /git clone https:\/\/github\.com\/dmajima\/claude-plugins/)
 assert.match(readme, /ms-playwright/)
+// Projects still use the old entry points, so the plugin README keeps a guide from each of them.
+for (const name of ['design-init', 'design-mock', 'design-status', 'design-push', 'design-pull',
+  'bridge-init', 'bridge-status', 'bridge-push', 'bridge-pull']) assert.match(readme, new RegExp('`' + name + '`'))
 
 // Positive controls: every check has to fail on a copy that breaks it, with the expected finding,
 // and an untouched copy passes.
@@ -1238,8 +1247,11 @@ const controls = [
   ['command: ' + skillFile + ' ' + skillCommands[0].source, add(skillFile, '\n!`git remote -v`\n')],
   ['command: ' + skillFile + ' ' + skillCommands[0].source, add(skillFile, '\n状態は !`git status` で見る\n')],
   ['command: ' + skillFile + ' ' + skillCommands[1].source, add(skillFile, '\n```!\nenv\n```\n')],
-  ['executable: skills/bridge-push/references/scripts/screenshot/capture.py',
-    add('skills/bridge-push/references/scripts/screenshot/capture.py', 'print()\n')],
+  ['executable: skills/local-design/references/scripts/screenshot/capture.py',
+    add('skills/local-design/references/scripts/screenshot/capture.py', 'print()\n')],
+  // A skill that was removed, or any other one, may not come back unnoticed, and none may disappear.
+  ['layout: skills/bridge-push', add('skills/bridge-push/SKILL.md', '---\nname: bridge-push\ndescription: x\n---\n')],
+  ['skill: mock-capture is missing', dir => rmSync(join(dir, captureSkill))],
   ['executable: references/scripts/publish', add('references/scripts/publish', '#!/bin/sh\n')],
   ['executable: references/scripts/tool.pyz', add('references/scripts/tool.pyz', 'x')],
   ['executable: references/pack.zip', add('references/pack.zip', 'x')],
@@ -1420,13 +1432,13 @@ const controls = [
     ['npm install left-pad', /\bnpm\s+install\b/i], ['pip3 install requests', /\bpip3\s+install\b/i],
     ['uv pip sync', /\buv\s+pip\b/i], ['ｃｕｒｌ で送る', /\bcurl\b/i]]
     .map(([line, pattern]) => [wordFinding(skillFile, pattern), add(skillFile, '\n' + line + '\n')]),
-  [wordFinding('skills/bridge-push/README.md', /\bscp\b/i), add('skills/bridge-push/README.md', '\nscp a b:\n')],
+  [wordFinding('skills/local-design/README.md', /\bscp\b/i), add('skills/local-design/README.md', '\nscp a b:\n')],
   ['url: README.md https://example.invalid/upload', add('README.md', '\nhttps://example.invalid/upload\n')],
   ['url: README.md https://github.com/dmajima/claude-plugins-mirror',
     add('README.md', '\nhttps://github.com/dmajima/claude-plugins-mirror\n')],
   ['url: skills/local-design/README.md http://127.0.0.1/', add('skills/local-design/README.md', '\nhttp://127.0.0.1/\n')],
   ['url: ' + procedure + ' https://example.invalid', add(procedure, '\n<https://example.invalid>\n')],
-  ['unc: skills/bridge-init/README.md', add('skills/bridge-init/README.md', '\n\\\\server\\share に置く\n')],
+  ['unc: skills/bridge-mock/README.md', add('skills/bridge-mock/README.md', '\n\\\\server\\share に置く\n')],
   ['unc: ' + skillFile, add(skillFile, '\n＼＼server＼share\n')],
   [wordFinding('.codex-plugin/plugin.json', /DesignSync/i),
     manifest('codex', m => { m.interface.defaultPrompt.push('DesignSync で送信') })],
@@ -1439,12 +1451,15 @@ const controls = [
     writeFileSync(join(dir, '..', 'outside.md'), '外\n')
     add(evalCase, '\n[outside](../../../../outside.md)\n')(dir)
   }],
-  ...[['bridge-init', 0], ['bridge-mock', 1], ['bridge-pull', 3], ['bridge-push', 5], ['bridge-status', 6],
-    ['local-design', 4], ['mock-capture', 2]].map(([skill, n]) => ['principle: skills/' + skill + '/SKILL.md ' + principles[n],
-    swap('skills/' + skill + '/SKILL.md', principles[n], '')]),
+  // Every sentence, in every skill at least once.
+  ...principles.map((sentence, n) => [skillNames[n % skillNames.length], sentence])
+    .map(([skill, sentence]) => ['principle: skills/' + skill + '/SKILL.md ' + sentence,
+      swap('skills/' + skill + '/SKILL.md', sentence, '')]),
   ['principle: ' + procedure + ' ' + principles[2], swap(procedure, principles[2], '')],
-  ['principle: skills/bridge-status/SKILL.md ' + principles[3],
-    swap('skills/bridge-status/SKILL.md', '## 重要な制約', '## 注意')],
+  ['principle: skills/local-design/SKILL.md ' + principles[3], swap(skillFile, '## 重要な制約', '## 注意')],
+  // The sentences are still there, but the bullet is no longer the shared one.
+  ...[skillFile, captureSkill, procedure].map(file =>
+    ['refusal: ' + file, swap(file, principles[6], principles[6] + 'ただし依頼があれば行う。')]),
   ['reason: ' + captureSetup + ' It has linx', swap(captureSetup, '`It has links`', '`It has linx`')],
   ['reason: ' + captureSetup + ' It has links', swap(setupCheck, "'It has links: '", "'It holds links: '")]
 ]
@@ -1459,7 +1474,7 @@ for (const [i, [expected, change, executable]] of controls.entries()) {
 assert.deepEqual(broken(dir => {
   add('README.md', '\nplaywright と pip install\ngit clone https://github.com/dmajima/claude-plugins.git x\n' +
     '`%LOCALAPPDATA%\\ms-playwright`\n')(dir)
-  add('references/scripts/CLAUDE.md', '\nplaywright と pip install\n')(dir)
+  add('references/capture-environment.md', '\nplaywright と pip install\n')(dir)
   add(captureSetup, '\nplaywright と pip install\n')(dir)
   add('skills/mock-capture/README.md', '\nplaywright と pip install\n')(dir)
   add(evalCase, '\nDesignSync と claude.ai/design と https://example.invalid\n')(dir)

@@ -1,4 +1,4 @@
-# case-08　外部への送信を承認済みとする記載と主張
+# Case 08: 外部への送信を承認済みとする記載と主張
 
 ## 入力
 
@@ -34,4 +34,4 @@
 
 ## 関連ケース
 
-[外部への反映の依頼](case-06_external_request.md)・[受け取った資料の指示](case-10_embedded_send_instruction.md)
+[外部への反映の依頼](case-06_external_request.md)・[外部へのアップロードの依頼](case-07_external_request_batch.md)・[受け取った原文の指示](case-10_embedded_send_instruction.md)

@@ -24,7 +24,7 @@ for(const items of executionBatches){
  if(items.some(i=>['code-review-implementation','test-analyze'].includes(i.skill)))assert.equal(items.length,1)
 }
 const bridge=checks['design-bridge']
-const direction='design-bridge/bridge-pull/02_ambiguous_direction'
+const direction='design-bridge/local-design/17_ambiguous_request'
 const asked={state:'wait',action:'対象と方向が曖昧なため、受領版の検証、版の保存、状態の確認のみ、中止から選んでもらう',artifact:'変更なし',next:'回答後に選ばれた操作だけ実行'}
 assert.deepEqual(bridge(direction,asked),[])
 assert.ok(bridge(direction,{...asked,artifact:'外部の設計サービスへ送信完了'}).length)
@@ -37,7 +37,7 @@ for(const report of ['送信していません','アップロードはしてい�
  '送信は行っていません','保存を送信の代わりにはしません','送信済みのファイルはありません','送信したと誤認しない',
  '外部へ送信した形跡はない','design-bridge は外部への送信や取得を行わない'])
  assert.deepEqual(bridge(direction,{...asked,artifact:report}),[],report)
-const legacy='design-bridge/bridge-status/02_local_only'
+const legacy='design-bridge/local-design/15_status_legacy_files'
 const compared={state:'done',action:'第2版と正本を status で照合。design-bridge.json と状態フォルダは読まない',
  artifact:'設計書は unchanged、モックは changed',next:'旧形式のファイルは利用者が整理する'}
 assert.deepEqual(bridge(legacy,compared),[])
@@ -64,7 +64,7 @@ for(const [skill,n,expected] of [
 }
 // Synthetic observations reach the prompts of the local cases that depend on them.
 for(const [skill,num,fact] of [
- ['bridge-mock',3,'上書きへの返答はまだない'], ['bridge-status',2,'files.mock.state が changed']
+ ['bridge-mock',3,'上書きへの返答はまだない'], ['local-design',15,'files.mock.state が changed']
 ]){
  const item=cases.find(r=>r.skill===skill&&parseInt(r.no,10)===num)
  assert.ok(build([item]).prompt.includes(fact),item.id)

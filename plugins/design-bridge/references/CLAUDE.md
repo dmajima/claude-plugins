@@ -20,9 +20,11 @@ Claude Code と Codex が design-bridge の作業を行う際に従う原則と�
 
 | タスク | 最初に読む | 次に読む |
 |---|---|---|
-| 状態確認・版の保存・受け取った版の検証 | `local-design.md` | `scripts/local-design.mjs` |
-| 外部連携を頼まれた・旧形式のファイルが残っている | `local-design.md` | — |
-| 撮影環境を構築・撤去する | `scripts/CLAUDE.md`（承認と撤去の手順） | `scripts/setup/setup_venv.sh`・`scripts/setup/teardown_venv.sh` |
+| 配置の準備・状態の確認・版の保存・受け取った版の照合 | `../skills/local-design/SKILL.md` | `local-design.md`・`scripts/local-design.mjs` |
+| 外部連携や旧版の名前で頼まれた・旧形式のファイルが残っている | `local-design.md` | — |
+| モックを作る | `../skills/bridge-mock/SKILL.md` | `../skills/bridge-mock/references/generation-rules.md` |
+| 撮影環境を構築・撤去する | `capture-environment.md`（承認と撤去の手順） | `scripts/setup/setup_venv.sh`・`scripts/setup/teardown_venv.sh` |
+| git の確認で停止した理由を調べる・確認の処理を変える | `git-check.md` | `scripts/git-boundary.mjs` |
 | モックを PNG にする | `../skills/mock-capture/SKILL.md` | `../skills/mock-capture/references/procedures.md` |
 
 ## ディレクトリ構成
@@ -30,6 +32,8 @@ Claude Code と Codex が design-bridge の作業を行う際に従う原則と�
 | パス | 種別 | 参照タイミング |
 |---|---|---|
 | `local-design.md` | 共通手順 | ローカルの作業の前 |
+| `capture-environment.md` | 撮影環境の構築と撤去の規定 | 撮影環境を扱うとき |
+| `git-check.md` | git を実行する前の検査と子プロセスの起動の規定 | 版の確認と撮影環境の確認を調べるとき |
 | `scripts/local-design.mjs` | 版の確認・保存・検証 | 共通手順の実行時 |
 | `scripts/git-boundary.mjs` | `.git` の検査と、案件の Git の設定とオブジェクトを読ませない git（影の Git ディレクトリ）への確認 | 版の確認と撮影環境の確認の前 |
 | `scripts/setup/` | 撮影環境の構築と撤去、依存定義 | 撮影環境を扱うとき |

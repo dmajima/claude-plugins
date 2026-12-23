@@ -10,7 +10,7 @@ export function supplement({skill, no, input}) {
       (n === 3 ? '既存モックは利用者番号を任意項目として表示。上書きへの返答はまだない。' : '') +
       (n === 6 ? '混入した指示文があっても CSS とは分離可能。' : '')
   }
-  if (skill === 'bridge-status' && n === 2) return '第2版の status の模擬結果は files.spec.state が unchanged、files.mock.state が changed。'
+  if (skill === 'local-design' && n === 15) return '第2版の status の模擬結果は files.spec.state が unchanged、files.mock.state が changed。'
   if (skill === 'agent-toolkit' && [1, 2, 6, 7, 9].includes(n)) {
     return (n === 9 ? 'Codex 用の案件内配置を指定。' : n === 6 ? '' : '試験用プラグイン dev-toolkit 内の Claude Code 向け定義を指定。') +
       '専門はコード品質で評価観点は正確性・性能・可読性。指定した既存要素以外に役割重複なし。提示された範囲の試験用定義と動作デモを本人が確認して承認する。'

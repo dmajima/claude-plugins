@@ -18,7 +18,8 @@ Claude Code では `/design-bridge:bridge-mock`、Codex では `$design-bridge:b
 
 - 「ログイン画面のモックを作って」
 - 「設計書からモックを起こして」
-- 「トンマナを作って」「基礎レイアウトを用意して」
+- 「ログイン画面のモックを修正して」
+- 「トンマナを作って」「基礎レイアウトの雛形を用意して」
 - `--tokens` / `--layout`（雛形だけを作る）
 
 ### 入力から出力までの流れ
@@ -64,11 +65,8 @@ Claude Code では `/design-bridge:bridge-mock`、Codex では `$design-bridge:b
 
 | スキル | 関係 |
 |---|---|
-| `bridge-init` | 設計書とモックの置き場を準備する |
+| `local-design` | 設計書とモックの置き場を準備し、状態の確認、版の保存、受け取った版の照合をする |
 | `mock-capture` | モックを PNG にして画面イメージを書く |
-| `bridge-push` | 設計書とモックの版を保存する |
-| `bridge-status` | 保存版との差分を確認する |
-| `bridge-pull` | 受け取った版を検証する |
 
 ## ファイル構成
 
