@@ -2,7 +2,7 @@
 
 [Claude Code 用カタログ](.claude-plugin/marketplace.json) と [Codex 用カタログ](.agents/plugins/marketplace.json) は同じプラグインディレクトリを参照します。それぞれ独立して導入できます。
 
-全13プラグインが両ホストで89スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。操作名は [Claude Code の57コマンドと Codex の対応表](docs/commands.md)、作業の引き継ぎは [プラグインの役割と再開手順](docs/continuity.md) を参照してください。
+全14プラグインが両ホストで97スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。操作名は [Claude Code の60コマンドと Codex の対応表](docs/commands.md)、作業の引き継ぎは [プラグインの役割と再開手順](docs/continuity.md) を参照してください。
 
 [認証情報管理](plugins/credentials-manager/references/local-vault.md) は本人の端末での明示操作、[設計資料の受け渡し](plugins/design-bridge/references/local-design.md) はローカルファイルの版管理に対応します。既存の認証ストアを自動探索しません。外部の設計サービスと同期する場合は、[連携先と操作](plugins/design-bridge/references/connection.md)を確認します。
 
@@ -16,7 +16,7 @@
 
 | プラグイン | 説明 | バージョン | Codex CLI での導入 | Claude Code での導入 | 備考 |
 |---|---|---|---|---|---|
-| `anaguma` | 自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別） | 0.1.0 | — | `/plugin install anaguma@dmajima-claude-plugins` | [対象と承諾](plugins/anaguma/README.md) |
+| `anaguma` | 自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別） | 0.1.0 | `codex plugin add anaguma@dmajima-codex-plugins` | `/plugin install anaguma@dmajima-claude-plugins` | [対象と承諾](plugins/anaguma/README.md)。Codex の 0.1.0 は開始の時に止まる（次の版で対応） |
 | `coding` | プロジェクト規約の検出と8言語の設計・実装 | 2.0.16 | `codex plugin add coding@dmajima-codex-plugins` | `/plugin install coding@dmajima-claude-plugins` | [規約の優先順](plugins/coding/README.md) |
 | `connector` | 7サービスの情報取得・承認付き操作と表示確認 | 3.2.15 | `codex plugin add connector@dmajima-codex-plugins` | `/plugin install connector@dmajima-claude-plugins` | [連携先と権限](plugins/connector/README.md) |
 | `convert-doc` | MarkdownとPowerPointの相互変換、HTML・PDF出力、デザイン追加 | 5.3.2 | `codex plugin add convert-doc@dmajima-codex-plugins` | `/plugin install convert-doc@dmajima-claude-plugins` | [必要なソフト](plugins/convert-doc/README.md) |

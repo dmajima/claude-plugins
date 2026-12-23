@@ -12,7 +12,7 @@ const expected = {
   coding: 'project-conventions', maintenance: 'cleanup-workspace', 'project-harness': 'harness-project',
   'meeting-minutes': 'local-minutes', 'deep-test': 'local-report', 'deep-code-review': 'local-review',
   connector: 'local-preflight', 'session-usage': 'local-usage', 'skill-router': 'suggest-skill',
-  'credentials-manager': 'local-vault', 'design-bridge': 'local-design'
+  'credentials-manager': 'local-vault', 'design-bridge': 'local-design', anaguma: 'orchestrator-audit'
 }
 const review = path => readFileSync(join(repo, 'plugins/extension-toolkit/skills/extension-review', path), 'utf8')
 const checklist = review('references/checklists/hook.md')

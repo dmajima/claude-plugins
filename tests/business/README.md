@@ -1,6 +1,6 @@
 # 業務処理の比較試験
 
-[対象一覧](cases.json)は初回の831件に議事録査読の4件と ailead の3件を加えた838件。内訳は `component` 252件、`workflow` 25件、`pending` 561件で、議事録査読の追加4件は `pending` に含む。前の実行検査260件と `runnable: true` の9件は別集計にする。対象は12プラグインで、session-usage は別の [利用状況試験](../validation/usage.mjs) に含め、両ホストの[個別導入試験](../native/individual.mjs)でも導入済みの実体から実行する。
+[対象一覧](cases.json)は初回の831件に議事録査読の4件と ailead の3件を加えた838件。内訳は `component` 252件、`workflow` 25件、`pending` 561件で、議事録査読の追加4件は `pending` に含む。前の実行検査260件と `runnable: true` の10件は別集計にする。anaguma の評価例114件は、0.1.0 の Codex が診断の開始で止まるため両ホストの比較に含めず、件数と一覧の指紋を別に固定する。対象は12プラグインで、session-usage は別の [利用状況試験](../validation/usage.mjs) に含め、両ホストの[個別導入試験](../native/individual.mjs)でも導入済みの実体から実行する。
 
 ailead の case-02 と case-10 は HTTP 400 の `BAD_REQUEST` と従来の HTTP 200 のエラーで再抽出を検査する。case-12〜14 は JSON でない HTTP 400、拒否済みハッシュの再抽出、JS 取得の HTTP 500 で、不要な再送・成果物・診断への機密情報の混入がないことを確認する。複数の応答を試す場合も評価例ごとに1件として数える。
 

@@ -8,7 +8,7 @@ import { repo } from '../wave0/sandbox.mjs'
 const script = join(repo, 'plugins/skill-router/references/scripts/suggest.mjs')
 const table = readFileSync(join(repo, 'docs/commands.md'), 'utf8')
 const commands = table.split(/\r?\n/).filter(line => line.startsWith('| `/'))
-assert.equal(commands.length, 57)
+assert.equal(commands.length, 60)
 for (const host of ['claude', 'codex']) {
   for (const line of commands) {
     const [, source, target] = line.split('|')

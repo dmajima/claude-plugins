@@ -5,6 +5,18 @@
   },
   "plugins": [
     {
+      "name": "anaguma",
+      "source": {
+        "source": "local",
+        "path": "./plugins/anaguma"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    },
+    {
       "name": "coding",
       "source": {
         "source": "local",
