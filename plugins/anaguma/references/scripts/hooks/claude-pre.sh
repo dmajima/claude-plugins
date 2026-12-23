@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Claude Code の PreToolUse のフックの入口のスクリプト（一段目。adapters/claude-code.json の command が、command を動かしている bash
-# 〔Claude Code が起こした bash 自身。$BASH〕で起こす。PATH で bash を探さない。すべての道具の呼び出しで動く）。名前の claude- は、この入口を
+# 〔Claude Code が起こした bash 自身。$BASH〕を特権モード〔-p〕で起こして動かす。PATH で bash を探さず、環境の関数・SHELLOPTS・BASHOPTS・
+# BASH_ENV と ENV が指す起動ファイルを読まない。すべての道具の呼び出しで動く）。名前の claude- は、この入口を
 # 起こすホストが Claude Code であることを示す（ホストは環境変数でなく、起きた入口で決める）
 # - 制御面に診断区間の印・封印・pending・/clear の持ち越しの記録のどれも無ければ（診断していないふだんの道具の呼び出し）、bash の組み込み
 #   だけで 0 で終える（入力を読まず、外部の命令・python・本体の bash を起動しない。この呼び出しで起きる処理は、command がこの入口のために

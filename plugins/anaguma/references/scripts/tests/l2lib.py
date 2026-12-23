@@ -496,9 +496,9 @@ def claude_answers(questions, doc):
 
 
 class HookRunner(object):
-    """道具の呼び出しの前のフック。フックの設定の command（"$BASH" "${CLAUDE_PLUGIN_ROOT}/…/<入口>.sh"。command を動かしている bash 自身で
-    入口を起こす）が起こす入口のスクリプトを、試験の bash で直に起こし、入力の JSON を標準入力に渡す（command を bash -c で起こす通しの行は
-    test_hooks_allowlist の AdapterCommand が確かめる）。entry を渡すと、その入口の
+    """道具の呼び出しの前のフック。フックの設定の command（"$BASH" -p "${CLAUDE_PLUGIN_ROOT}/…/<入口>.sh"。command を動かしている bash 自身を
+    特権モードで起こして入口を動かす）が起こす入口のスクリプトを、試験の bash で直に、配布と同じく -p を付けて起こし、入力の JSON を標準入力に
+    渡す（command を bash -c で起こす通しの行は test_hooks_allowlist の AdapterCommand が確かめる）。entry を渡すと、その入口の
     スクリプト（壊した写しなど）を起こす。env は子プロセスの環境（HOME・USERPROFILE は一時のホーム、CLAUDE_PLUGIN_ROOT はプラグインの場所）"""
 
     def __init__(self, home, plugin_root=PLUGIN_ROOT, entry=None, cwd=None, bash=None, extra_env=None, timeout_s=30):
@@ -554,7 +554,7 @@ class HookRunner(object):
         # バイト列で受け渡すのが意図: 入力は任意のバイト列（不正な UTF-8・NUL・4 MB などフックの試験の入力）を渡すため
         # encoding を付けない。出力はすぐ下で utf-8・errors="replace" で読む
         done = subprocess.run(
-            [self.bash, entry],
+            [self.bash, "-p", entry],
             input=payload,
             env=self.env,
             cwd=self.cwd or self.home,

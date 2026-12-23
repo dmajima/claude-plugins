@@ -1,7 +1,7 @@
 # 封印の試験（LD-87。core/window の封印の関数と、SessionEnd・SessionStart のフック hooks/seal.sh）
 # - 封印は B03 が診断区間を始めるときに置き、B31・B32・期限切れ・診断区間の消失（_clear_session・close_for_run・sweep）では消さない
 # - seal.sh end: そのセッションの封印を sealed-ended/{sid}.json へ移す（ほかのセッションの封印に触れない）
-# - seal.sh start: source が resume のときだけ戻す（startup・clear・compact では戻さない）
+# - seal.sh start: 同じ session_id の sealed-ended は source によらず戻す（startup・clear も。新しい session_id のセッションには戻さない）
 # - リンクの置き場所・移し先が既にある・入力の形が違うときは移さない。終了コードは常に 0 で、標準出力は空
 # 制御面は一時のホームに作る（利用者のホーム側の基点に触れない）。ネットワークは使わない
 import sys
@@ -396,10 +396,10 @@ def hook_entry(event):
     return safe_io.to_slash(hook_testlib.entry_script(event, plugin_root=PLUGIN))
 
 
-# 入口のスクリプトを起こす bash の文（Claude Code の command と同じく、入口を動かす bash 自身〔$BASH。ここでは試験の bash の絶対パス〕で起こす。
-# PATH を空にする行や作業ディレクトリに偽の命令を置く行でも、入口から先の振る舞いを同じに確かめる。command を bash -c で起こす通しは
-# test_hooks_allowlist の AdapterCommand が確かめる）
-RUN_ENTRY = 'exec "$BASH" "$HOOK_ENTRY"\n'
+# 入口のスクリプトを起こす bash の文（Claude Code の command と同じく、入口を動かす bash 自身〔$BASH。ここでは試験の bash の絶対パス〕を
+# 特権モード〔-p〕で起こす。PATH を空にする行や作業ディレクトリに偽の命令を置く行でも、入口から先の振る舞いを同じに確かめる。command を
+# bash -c で起こす通しは test_hooks_allowlist の AdapterCommand が確かめる）
+RUN_ENTRY = 'exec "$BASH" -p "$HOOK_ENTRY"\n'
 
 
 # 一時のホームで bash を起こすときの一時フォルダ（試験の一時のホームの外の、消えないフォルダ）。Git Bash の /tmp（fstab の usertemp）は、
@@ -451,16 +451,19 @@ class SealHook(SealBase):
         self.assertTrue(window.is_sealed(self.deps, SID_OTHER))
         self.assertFalse(os.path.exists(self.ended_path(SID_OTHER)))
 
-    def test_resume_restores_and_startup_does_not(self):
+    def test_resume_restores_and_new_session_does_not(self):
         window.create_seal(self.deps, SID, RUN)
         self.run_hook("SessionEnd", session_input(SID, "SessionEnd", {"reason": "other"}))
-        # 戻さないのは startup と clear だけ（LD-92 の (1)）
+        # 新しいセッション（別の session_id）の startup と clear は、終わったセッションの封印を戻さず、自分も封印しない（同じ session_id の
+        # startup と clear は戻す。SameSessionStart）
         for source in ("startup", "clear"):
             with self.subTest(source=source):
-                rc, out, err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": source}))
+                rc, out, err = self.run_hook("SessionStart", session_input(SID_OTHER, "SessionStart", {"source": source}))
                 self.assertEqual((rc, out), (0, ""))
                 self.assertFalse(window.is_sealed(self.deps, SID))
+                self.assertFalse(window.is_sealed(self.deps, SID_OTHER))
                 self.assertTrue(safe_io.is_file_nofollow(self.ended_path()))
+                self.assertFalse(os.path.lexists(paths.session_dir(self.deps, SID_OTHER)))
         # 別のセッションの resume は戻さない
         self.run_hook("SessionStart", session_input(SID_OTHER, "SessionStart", {"source": "resume"}))
         self.assertFalse(window.is_sealed(self.deps, SID))
@@ -615,12 +618,20 @@ class SealHook(SealBase):
         self.assertEqual((rc, json.loads(out)), (0, {"systemMessage": message}))
         self.assertIn("封印を戻せませんでした", err)
         self.assertFalse(window.is_sealed(self.deps, SID))
-        # startup（戻さない）・戻すものが無いときは何も出さない
-        rc, out, _err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": "startup"}))
-        self.assertEqual((rc, out), (0, ""))
+        # startup と clear も、同じ session_id の sealed-ended を戻す側なので、戻せなければ同じ 1 行で知らせる
+        for source in ("startup", "clear"):
+            with self.subTest(source=source):
+                rc, out, err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": source}))
+                self.assertEqual(rc, 0)
+                self.assertEqual(out.split("\n"), [json.dumps({"systemMessage": message}, ensure_ascii=False, separators=(",", ":")), ""])
+                self.assertIn("封印を戻せませんでした", err)
+                self.assertFalse(window.is_sealed(self.deps, SID))
+        # 戻すものが無いときは何も出さない
         os.rmdir(self.ended_path())
-        rc, out, _err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": "resume"}))
-        self.assertEqual((rc, out), (0, ""))
+        for source in ("startup", "clear", "resume"):
+            with self.subTest(source=source, ended=False):
+                rc, out, _err = self.run_hook("SessionStart", session_input(SID, "SessionStart", {"source": source}))
+                self.assertEqual((rc, out), (0, ""))
 
     def junction(self, target, link):
         """Windows はシンボリックリンクの代わりに junction（権限が要らない）でフォルダのリンクを作る"""
@@ -1775,9 +1786,10 @@ class ClearProjectKey(ClearBase):
 
 
 class ClearResumed(ClearBase):
-    """N-1（LD-132 の補い 2）: carried_from の片付けは、再開して動いている前のセッションの封印を移さない。SessionStart（resume・compact・
-    未知の値・読めない source）は、control か sealed-ended に自分の封印があれば、戻す扱いより先に再開した印 control/{sid}/resumed を置き、
-    そのセッション自身の SessionEnd が外す（/clear で持ち越す end は封印を残して印だけを外し、後継の終わりで片付けられるようにする）"""
+    """N-1（LD-132 の補い 2）: carried_from の片付けは、再開して動いている前のセッションの封印を移さない。SessionStart（source によらない）は、
+    control か sealed-ended に自分の封印があれば、戻す扱いより先に再開した印 control/{sid}/resumed を置き、そのセッション自身の SessionEnd が
+    外す（/clear で持ち越す end は封印を残して印だけを外し、後継の終わりで片付けられるようにする）。印を置けなかったときは、自分の封印が
+    control にあれば、SessionStart の出力（systemMessage）の 1 行で知らせる（test_unmarkable_start_tells_the_user）"""
 
     def resumed(self, sid):
         return os.path.join(paths.session_dir(self.deps, sid), "resumed")
@@ -1848,8 +1860,9 @@ class ClearResumed(ClearBase):
         self.assertTrue(window.is_sealed(self.deps, SID))
 
     def test_marker_sources(self):
-        # 印を置くのは resume・compact・未知の値・読めない source で、control か sealed-ended に自分の封印があるときだけ（startup・封印の無い
-        # セッションには置かず、control の下にフォルダも作らない）
+        # 印を置くのは、source によらず（startup と clear も）、control か sealed-ended に自分の封印があるときだけ（control に封印があるだけの
+        # startup と clear も置く。/clear の前のセッションが startup か clear と報告される再開で開いても、後継の end がその封印を移さない。
+        # SameSessionStart）。封印の無いセッションには置かず、control の下にフォルダも作らない
         missing = json.dumps({"session_id": SID, "transcript_path": "t.jsonl", "cwd": "x", "hook_event_name": "SessionStart"}, separators=(",", ":"))
         twice = session_input(SID, "SessionStart", {"source": "resume"}).replace('"source":"resume"', '"source":"resume","source":"startup"')
         rows = (
@@ -1858,7 +1871,8 @@ class ClearResumed(ClearBase):
             ("unknown", session_input(SID, "SessionStart", {"source": "brandnew"}), True),
             ("missing", missing, True),
             ("twice", twice, True),
-            ("startup", session_input(SID, "SessionStart", {"source": "startup"}), False),
+            ("startup", session_input(SID, "SessionStart", {"source": "startup"}), True),
+            ("clear", session_input(SID, "SessionStart", {"source": "clear"}), True),
         )
         for name, text, marked in rows:
             with self.subTest(row=name):
@@ -1963,17 +1977,144 @@ class ClearResumed(ClearBase):
         self.assertTrue(window.is_sealed(self.deps, SID))
 
     def test_start_marks_before_restoring(self):
-        # 印は戻す扱いより先に置く（後継の片付けと同時の再開でも、どちらの順でも封印が control に残る）。持ち越して封印を作ったときも置く
+        # 印は戻す扱いより先に置く（後継の片付けと同時の再開でも、どちらの順でも封印が control に残る）。source によらず同じ 1 つの順
+        # （印 → 戻す → 持ち越し）で、startup と clear だけの別の枝は無い。持ち越して封印を作ったときも（clear のほかは）置く。要の動きは
+        # 片づけより前。注記の行は見ない（コードの行の順だけ）
         with open(os.path.join(_SCRIPTS, "hooks", "seal.sh"), encoding="utf-8", newline="") as handle:
             text = handle.read()
-        body = text[text.index("\nseal_start() {"):]
-        body = body[: body.index("\n}\n")]
+
+        def code_of(name):
+            body = text[text.index("\n%s() {" % name):]
+            body = body[: body.index("\n}\n")]
+            return "\n".join(line for line in body.split("\n") if not line.lstrip().startswith("#"))
+
+        body = code_of("seal_start")
+        self.assertNotIn("seal_start_ended", text)
+        self.assertEqual(body.count("seal_start_restore"), 1)
         self.assertLess(body.index("seal_mark_resumed"), body.index("seal_start_restore"))
+        self.assertLess(body.index("seal_start_restore"), body.index("seal_start_clear"))
+        self.assertLess(body.index("seal_start_restore"), body.index("seal_tidy"))
+        self.assertLess(body.index("seal_start_clear"), body.index("seal_carry"))
         self.assertLess(body.index("seal_carry"), body.rindex("seal_mark_resumed"))
+        # 最初の印と戻す扱いは、source の分岐（startup・same・clear の枝）より前にある
+        self.assertLess(body.index("seal_start_restore"), body.index('if [ "$kind" = startup ]'))
         release = text[text.index("\nseal_end_release() {"):]
         release = release[: release.index("\n}\n")]
         self.assertEqual(release.count("$SEAL_RESUMED_NAME"), 2)
         self.assertLess(release.index("$SEAL_RESUMED_NAME"), release.index("seal_move"))
+
+    def seal_text(self, name):
+        """seal.sh の知らせの本文の定数（NAME='…' の 1 行）に、seal_message が付ける表示の接頭辞を付けたもの"""
+        with open(os.path.join(_SCRIPTS, "hooks", "seal.sh"), encoding="utf-8", newline="") as handle:
+            match = re.search(r"^%s='([^']*)'$" % name, handle.read(), re.M)
+        self.assertIsNotNone(match, name)
+        self.assertFalse(match.group(1).startswith(names.DISPLAY_PREFIX))
+        return names.DISPLAY_PREFIX + match.group(1)
+
+    @staticmethod
+    def message_line(text):
+        return json.dumps({"systemMessage": text}, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+    def start_unmarkable(self, sid, source):
+        """印を置けない形の SessionStart: 印を書く一時の名前（resumed.tmp.<PID>。打ち切られたフックが残す形）に、入口を起こす bash と同じ PID の
+        フォルダを先に置いてから、入口を起こす（入口のスクリプトと seal.sh は exec で起こすので PID が変わらない）。終えた後に、その名前のフォルダが
+        1 つだけ残っていることを確かめて消す"""
+        result = self.run_hook("SessionStart", session_input(sid, "SessionStart", {"source": source}),
+                               prefix='command -p mkdir -p -- "$MARK.tmp.$$" || exit 98\n', env_extra={"MARK": safe_io.to_slash(self.resumed(sid))})
+        folder = paths.session_dir(self.deps, sid)
+        left = [name for name in os.listdir(folder) if name.startswith("resumed.tmp.")]
+        self.assertEqual(len(left), 1, result)
+        os.rmdir(os.path.join(folder, left[0]))
+        return result
+
+    def test_unmarkable_start_tells_the_user(self):
+        # 自分の封印があるのに再開した印を置けなかった（印を書く一時の名前に、同じ PID のフォルダが残っていた形）ときは、標準エラーの 1 行に
+        # 加えて、自分の封印が control にある（戻した後を含む）とき、SessionStart の出力（systemMessage）の 1 行で利用者に知らせる（印が無いと、
+        # /clear の後のセッションの終わりに、このセッションの封印が移り得るため）。source によらず、終了コードは 0。印を置けるふだんの形では
+        # 出さない。startup では、ほかのセッションの残った封印の知らせと重ねず、戻せなかったときは戻せなかった旨の 1 行だけを出す
+        unmarked = self.seal_text("SEAL_START_UNMARKED")
+        failed = self.seal_text("SEAL_START_FAILED")
+        self.assertNotEqual(unmarked, failed)
+        self.assertIn("新しいセッション", unmarked)
+        for word in ('"', "\\", "seal.json", "sealed-ended", "resumed", "削除", "消して", "bash", "release", "rm ", "mv "):
+            self.assertNotIn(word, unmarked)
+        self.assertFalse(any(ord(ch) < 0x20 for ch in unmarked))
+
+        def clean():
+            for folder in (paths.control_dir(self.deps), paths.sealed_ended_dir(self.deps), os.path.join(self.home, "clear-handoff")):
+                shutil.rmtree(folder, ignore_errors=True)
+
+        def assert_unmarked(result):
+            # 標準出力は知らせの 1 行だけ、標準エラーは印を置けなかった旨の 1 行だけ。印は無い
+            rc, out, err = result
+            self.assertEqual((rc, out), (0, self.message_line(unmarked)), err[:300])
+            self.assertEqual(err.count("\n"), 1, err[:300])
+            self.assertIn("再開したセッションの印を置けません", err)
+            self.assertFalse(os.path.lexists(self.resumed(SID)))
+
+        # /clear の前のセッション A（封印は control に残る。後継の B が carried_from=A の封印を持つ）を開き直す
+        for source in ("resume", "compact", "startup", "clear", "brandnew"):
+            with self.subTest(source=source):
+                clean()
+                window.create_seal(self.deps, SID, RUN)
+                self.assertEqual(self.end(), (0, "", ""))
+                self.assert_carried(self.start()[1])
+                assert_unmarked(self.start_unmarkable(SID, source))
+                self.assertTrue(window.is_sealed(self.deps, SID))
+                # ふだんの形（印を置ける）では出さず、印を置く
+                self.assertEqual(self.resume(SID, source), (0, "", ""))
+                self.assertTrue(os.path.isfile(self.resumed(SID)))
+        # 終わったセッションの封印（sealed-ended）だけのときも、戻した後に知らせる
+        with self.subTest(case="restored"):
+            clean()
+            window.create_seal(self.deps, SID, RUN)
+            self.assertEqual(self.finish(SID), (0, "", ""))
+            assert_unmarked(self.start_unmarkable(SID, "resume"))
+            self.assertTrue(window.is_sealed(self.deps, SID))
+            self.assertFalse(os.path.lexists(paths.sealed_ended_path(self.deps, SID)))
+        # startup: ほかのセッションの残った封印（知らせが数える形）があっても、印を置けなかった旨の 1 行だけ。ふだんの形は知らせの 1 行だけ
+        with self.subTest(case="startup-leftover"):
+            clean()
+            window.create_seal(self.deps, SID_OTHER, RUN2)
+            when = time.time() - 9 * 3600
+            os.utime(paths.seal_path(self.deps, SID_OTHER), (when, when))
+            window.create_seal(self.deps, SID, RUN)
+            self.assertEqual(self.end(), (0, "", ""))
+            self.start()
+            assert_unmarked(self.start_unmarkable(SID, "startup"))
+            self.assertEqual([name for name in os.listdir(self.home) if name.startswith(".seal-ref.")], [])
+            rc, out, err = self.resume(SID, "startup")
+            self.assertEqual((rc, err, out.count("\n")), (0, "", 1))
+            self.assertTrue(json.loads(out)["systemMessage"].startswith(names.DISPLAY_PREFIX + "ほかのセッションの封印が 1 件残っています"))
+        # 持ち越しと重なったとき（別の診断のセッションも /clear で終わった直後に、作業フォルダを決められない入力で A を開き直す）も、印を置けなかった
+        # 旨の 1 行だけ（clear のほかは、持ち越しの後にもう一度印を試す）。ふだんの形は持ち越した旨の 1 行
+        for source in ("clear", "brandnew"):
+            with self.subTest(case="carried", source=source):
+                clean()
+                window.create_seal(self.deps, SID, RUN)
+                window.create_seal(self.deps, SID_OTHER, RUN2)
+                self.assertEqual(self.end(), (0, "", ""))
+                self.assertEqual(self.end(SID_OTHER), (0, "", ""))
+                rc, out, err = self.start_unmarkable(SID, source)
+                self.assertEqual((rc, out), (0, self.message_line(unmarked)), err[:300])
+                self.assertIn("再開したセッションの印を置けません", err)
+                self.assertFalse(os.path.lexists(self.resumed(SID)))
+                self.assertEqual(self.resume(SID, source), (0, self.message_line(self.carried_message()), ""))
+                self.assertTrue(os.path.isfile(self.resumed(SID)))
+        # 戻せなかったうえに印も置けなかったときは、戻せなかった旨の 1 行だけ（sealed-ended/{sid}.json がフォルダで、移せない）
+        with self.subTest(case="not-restored"):
+            clean()
+            safe_io.ensure_dir(paths.sealed_ended_dir(self.deps), self.roots)
+            os.makedirs(paths.sealed_ended_path(self.deps, SID))
+            rc, out, err = self.start_unmarkable(SID, "resume")
+            self.assertEqual((rc, out), (0, self.message_line(failed)))
+            self.assertIn("再開したセッションの印を置けません", err)
+            self.assertIn("封印を戻せませんでした", err)
+        # 自分の封印がどこにも無いセッションは、印を置こうとせず、何も出さない
+        with self.subTest(case="no-own-seal"):
+            clean()
+            window.create_seal(self.deps, SID_OTHER, RUN2)
+            self.assertEqual(self.start_unmarkable(SID, "resume"), (0, "", ""))
 
 
 class ClearSafePath(ClearBase):
@@ -2646,7 +2787,8 @@ class LeftoverBase(ClearBase):
 
 class LeftoverTidy(LeftoverBase):
     """SessionStart（seal.sh start）は、どの source でも最初に、判定を変えない残りの記録（期限切れの診断区間の印・期限切れの pending・時間の
-    2 倍より古い読める持ち越しの記録）を片づける。封印・sealed-ended・期限の内の記録・版の違う印・読めない記録は消さない"""
+    2 倍より古い読める持ち越しの記録）を片づける。封印・sealed-ended・期限の内の記録・版の違う印・読めない記録は消さない（更新から 120 秒を
+    過ぎた壊れた持ち越しの記録は、消さずに broken へ移す。ClearBrokenTidy）"""
 
     def test_start_tidies_but_keeps_seals(self):
         expired = self.make_window(SID_OTHER, -7200)
@@ -2761,6 +2903,97 @@ class LeftoverTidy(LeftoverBase):
         self.assertEqual(self.pre(NEW_SID, self.work_a, "Bash", {"command": "ls"}, agent=False), (0, "", ""))
         self.assertTrue(os.path.isfile(future))
         self.assertFalse(os.path.lexists(past))
+
+
+class ClearBrokenTidy(LeftoverBase):
+    """壊れた /clear の持ち越しの記録（0 バイト・時刻の無い形・フォルダ・リンク〔Windows は junction〕・先の無いリンク）は、guard.sh が作業フォルダと
+    プロジェクトによらず一度は結ぶので、残ると、すべてのプロジェクトのサブエージェントの呼び出しが止まり続ける。片づけ（seal.sh の seal_tidy。
+    SessionStart のどの source と release）は、更新から 120 秒（時間の 2 倍）を過ぎた壊れた記録を clear-handoff/broken/ へ名前を変えて移す
+    （消さない。リンクは指す先の更新時刻で見て、先の無いリンクは時刻を読めないので古いとして移す）。移した後は、別のプロジェクトのサブエージェントの
+    呼び出しが通る。120 秒の内の壊れた記録は移さない（一度は結ぶ）。基準のファイルを残さない"""
+
+    def make_broken(self, kind, name, seconds):
+        """kind（ended・started）の下に壊れた記録 rec-<name> を作り、更新時刻を seconds 秒前にする（リンクは指す先の時刻を古くする。先の無い
+        リンク〔dangling〕は、指す先を作ってリンクにした後に指す先を消す。時刻は変えない〔読めない〕）"""
+        path = self.record(kind, "rec-" + name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        if name == "empty":
+            self.write_text(path, "")
+        elif name == "no-epoch":
+            self.write_text(path, '{"cwd_key":"%s","schema":"bb.clear-%s/1"}\n' % (NOWHERE, kind))
+        elif name == "dir":
+            os.makedirs(path)
+        elif name in ("link", "dangling"):
+            target = os.path.join(self.tmp, "outside-%s-%s" % (kind, name))
+            os.makedirs(target)
+            self.link_dir(target, path)
+            if name == "dangling":
+                os.rmdir(target)
+                self.assertTrue(os.path.lexists(path))
+                self.assertFalse(os.path.exists(path))
+                return path
+        self.age(path, seconds)
+        return path
+
+    def moved(self, kind, name):
+        """broken へ移した rec-<name> の名前（移したリンクは tearDown で外す）"""
+        found = self.broken_names("%s.rec-%s.json." % (kind, name))
+        for item in found:
+            self.links.append(os.path.join(self.home, "clear-handoff", "broken", item))
+        return found
+
+    def test_old_broken_records_move_at_startup(self):
+        # 先の無いリンク（dangling）は、作ったばかりでも指す先の更新時刻を読めないので、古いとして移す
+        for index, name in enumerate(("empty", "no-epoch", "dir", "link", "dangling")):
+            with self.subTest(row=name):
+                path = self.make_broken("ended", name, 200)
+                # 移す前: 別のプロジェクト（別の作業フォルダと会話の記録のフォルダ）のサブエージェントの呼び出しも、壊れた記録で止まる
+                self.assert_clear_denied(self.pre(new_sid(300 + index), self.work_b))
+                rc, out, err = self.start(new_sid(310 + index), self.work_b, extra={"source": "startup"})
+                self.assertEqual((rc, out, err), (0, "", ""))
+                self.assertFalse(os.path.lexists(path))
+                self.assertEqual(len(self.moved("ended", name)), 1)
+                self.assertEqual(self.pre(new_sid(300 + index), self.work_b), (0, "", ""))
+                self.assertEqual(self.refs_left(), [])
+
+    def test_old_broken_started_record_moves(self):
+        # started の記録だけでは SessionStart の入口が seal.sh を起こさないので、ほかのセッションの封印も置く（resume の片づけも移す）
+        path = self.make_broken("started", "empty", 200)
+        window.create_seal(self.deps, SID_OTHER, RUN2)
+        rc, _out, err = self.start(new_sid(320), self.work_b, extra={"source": "resume"})
+        self.assertEqual((rc, err), (0, ""))
+        self.assertFalse(os.path.lexists(path))
+        self.assertEqual(len(self.moved("started", "empty")), 1)
+
+    def test_recent_broken_records_stay(self):
+        # 更新から 120 秒の内の壊れた記録は移さない（/clear の SessionStart と guard.sh が一度は結ぶ）。止めも続く
+        path = self.make_broken("ended", "empty", 30)
+        rc, out, err = self.start(new_sid(330), self.work_b, extra={"source": "startup"})
+        self.assertEqual((rc, out, err), (0, "", ""))
+        self.assertTrue(os.path.isfile(path))
+        self.assertEqual(self.handoff_names("broken"), [])
+        self.assert_clear_denied(self.pre(new_sid(331), self.work_b))
+        self.assertEqual(self.refs_left(), [])
+
+    def test_release_moves_old_broken_records(self):
+        # release も先に片づけを通す（残った封印が無ければ 0。移した壊れた記録は「古いか壊れた /clear の持ち越しの記録」の件数に入る）
+        path = self.make_broken("ended", "dir", 200)
+        rc, out, _err = self.release()
+        self.assertEqual(rc, 0)
+        self.assertIn("片づけた記録: 期限切れの診断区間の印 0 件・期限切れの pending 0 件・古いか壊れた /clear の持ち越しの記録 1 件", out)
+        self.assertFalse(os.path.lexists(path))
+        self.assertEqual(len(self.moved("ended", "dir")), 1)
+        self.assertEqual(self.refs_left(), [])
+
+    def test_cannot_move_keeps_the_record(self):
+        # 移せない（broken がファイル）ときは標準エラーの 1 行を出し、記録は残る（止める側）
+        path = self.make_broken("ended", "empty", 200)
+        self.write_text(os.path.join(self.home, "clear-handoff", "broken"), "x\n")
+        rc, out, err = self.start(new_sid(340), self.work_b, extra={"source": "startup"})
+        self.assertEqual((rc, out), (0, ""))
+        self.assertEqual(err, "anaguma: /clear の持ち越しの壊れた記録を脇へ移せません\n")
+        self.assertTrue(os.path.isfile(path))
+        self.assertEqual(self.refs_left(), [])
 
 
 class LeftoverNotice(LeftoverBase):
@@ -2894,6 +3127,149 @@ class LeftoverNotice(LeftoverBase):
                 message = json.loads(done.stdout)["systemMessage"]
                 self.assertNotIn("release", message)
                 self.assertIn("references/ops/incident.md の 4 章の手順で", message)
+
+
+class SameSessionStart(LeftoverBase):
+    """同じ session_id の終わったセッションの封印（sealed-ended）は、SessionStart の source によらず戻す（startup と clear も。版の更新などで
+    再開がその種類で来ても、封印なしで再開しない）。再開した印は、source によらず、control か sealed-ended に自分の封印があれば戻す前に置く
+    （control に封印を残した /clear の前のセッションが startup か clear と報告される再開で開いても、後継の end がその封印を移さない。
+    ClearResumed.test_marker_sources）。新しいセッション（別の session_id）には戻さず、印もフォルダも作らない。/clear の後の新しいセッションの
+    持ち越した封印には、印を置かない（印 → 戻す → 持ち越しの順で、印を見る時点では持ち越しの封印がまだ無い）。startup で戻せなかったときは、
+    戻せなかった旨の 1 行だけを出し、残った封印の知らせと重ねない（SessionStart の出力は 1 行）"""
+
+    def finish(self, sid):
+        """clear でない終わり方の SessionEnd"""
+        return self.end(sid, extra={"reason": "prompt_input_exit"})
+
+    def resumed(self, sid):
+        return os.path.join(paths.session_dir(self.deps, sid), "resumed")
+
+    def failed_line(self):
+        """戻せなかったときの 1 行（seal.sh の SEAL_START_FAILED の本文に、表示の接頭辞を付けた systemMessage）"""
+        with open(os.path.join(_SCRIPTS, "hooks", "seal.sh"), encoding="utf-8", newline="") as handle:
+            match = re.search(r"^SEAL_START_FAILED='([^']*)'$", handle.read(), re.M)
+        self.assertIsNotNone(match)
+        return json.dumps({"systemMessage": names.DISPLAY_PREFIX + match.group(1)}, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+    def notice_line(self, count):
+        return json.dumps({"systemMessage": self.notice(count)}, ensure_ascii=False, separators=(",", ":")) + "\n"
+
+    def test_startup_and_clear_restore_the_same_session(self):
+        for index, source in enumerate(("startup", "clear")):
+            with self.subTest(source=source):
+                for folder in (paths.control_dir(self.deps), paths.sealed_ended_dir(self.deps), os.path.join(self.home, "clear-handoff")):
+                    shutil.rmtree(folder, ignore_errors=True)
+                window.create_seal(self.deps, SID, RUN)
+                self.assertEqual(self.finish(SID), (0, "", ""))
+                self.assertFalse(window.is_sealed(self.deps, SID))
+                # 新しいセッション（別の session_id）は戻さず、自分も封印しない（control の下にフォルダも作らない）
+                other = new_sid(380 + index)
+                self.assertEqual(self.start(other, extra={"source": source}), (0, "", ""))
+                self.assertFalse(window.is_sealed(self.deps, other))
+                self.assertFalse(os.path.lexists(paths.session_dir(self.deps, other)))
+                self.assertTrue(safe_io.is_file_nofollow(paths.sealed_ended_path(self.deps, SID)))
+                self.assertEqual(self.pre(SID, self.work_a, "Bash", {"command": "ls"}, agent=False), (0, "", ""))
+                # 同じ session_id は、再開した印を置いてから戻す（知らせは出さない）
+                self.assertEqual(self.start(SID, extra={"source": source}), (0, "", ""))
+                self.assertEqual(window.read_seal(self.deps, SID)[0]["run_id"], RUN)
+                self.assertFalse(os.path.lexists(paths.sealed_ended_path(self.deps, SID)))
+                self.assertTrue(os.path.isfile(self.resumed(SID)))
+                self.assert_seal_denied(self.pre(SID, self.work_a, "Bash", {"command": "ls"}, agent=False))
+                # もう一度終えると、また移して印を外す
+                self.assertEqual(self.finish(SID), (0, "", ""))
+                self.assertFalse(window.is_sealed(self.deps, SID))
+                self.assertFalse(os.path.lexists(self.resumed(SID)))
+                self.assertTrue(safe_io.is_file_nofollow(paths.sealed_ended_path(self.deps, SID)))
+
+    def test_startup_failure_is_the_only_line(self):
+        # ほかのセッションの残った封印（知らせが数える形）があっても、戻せなかった startup は戻せなかった旨の 1 行だけを出す
+        self.old_seal(SID_OTHER)
+        safe_io.ensure_dir(paths.sealed_ended_dir(self.deps), self.roots)
+        os.makedirs(paths.sealed_ended_path(self.deps, SID))
+        rc, out, err = self.start(SID, extra={"source": "startup"})
+        self.assertEqual((rc, out), (0, self.failed_line()))
+        self.assertIn("封印を戻せませんでした", err)
+        self.assertFalse(window.is_sealed(self.deps, SID))
+        self.assertEqual(self.refs_left(), [])
+        # 戻せる形なら、戻してから知らせの 1 行だけを出す（自分の封印は数えない）
+        os.rmdir(paths.sealed_ended_path(self.deps, SID))
+        window.create_seal(self.deps, SID, RUN)
+        os.replace(paths.seal_path(self.deps, SID), paths.sealed_ended_path(self.deps, SID))
+        rc, out, err = self.start(SID, extra={"source": "startup"})
+        self.assertEqual((rc, out, err), (0, self.notice_line(1), ""))
+        self.assertTrue(window.is_sealed(self.deps, SID))
+        self.assertEqual(self.refs_left(), [])
+
+    def clean(self):
+        for folder in (paths.control_dir(self.deps), paths.sealed_ended_dir(self.deps), os.path.join(self.home, "clear-handoff")):
+            shutil.rmtree(folder, ignore_errors=True)
+
+    def test_carry_source_reopened_as_startup_keeps_its_seal(self):
+        # /clear の前のセッション A（封印は control に残り、/clear の後の B が carried_from=A の封印を持つ）が、startup か clear と報告される
+        # 再開で開いても、再開した印が置かれ、B が終わっても A の封印は control に残る（A の道具の呼び出しは封印で止まる）。A 自身の終わりで
+        # 封印が移り、印が外れる
+        for index, source in enumerate(("startup", "clear")):
+            with self.subTest(source=source):
+                self.clean()
+                successor = new_sid(390 + index)
+                window.create_seal(self.deps, SID, RUN)
+                self.assertEqual(self.end(SID), (0, "", ""))
+                self.assertTrue(window.is_sealed(self.deps, SID))
+                rc, out, err = self.start(successor)
+                self.assertEqual((rc, err), (0, ""))
+                self.assert_carried(out, sid=successor)
+                self.assertEqual(self.start(SID, extra={"source": source}), (0, "", ""))
+                self.assertTrue(os.path.isfile(self.resumed(SID)))
+                self.assertEqual(self.finish(successor), (0, "", ""))
+                self.assertTrue(window.is_sealed(self.deps, SID))
+                self.assertFalse(os.path.lexists(paths.sealed_ended_path(self.deps, SID)))
+                self.assertTrue(safe_io.is_file_nofollow(paths.sealed_ended_path(self.deps, successor)))
+                self.assert_seal_denied(self.pre(SID, self.work_a, "Bash", {"command": "ls"}, agent=False))
+                self.assertEqual(self.finish(SID), (0, "", ""))
+                self.assertFalse(window.is_sealed(self.deps, SID))
+                self.assertFalse(os.path.lexists(self.resumed(SID)))
+                self.assertTrue(safe_io.is_file_nofollow(paths.sealed_ended_path(self.deps, SID)))
+
+    def test_clear_successor_is_not_marked(self):
+        # /clear の後の新しいセッション B の持ち越した封印には、再開した印を置かない（印 → 戻す → 持ち越しの順で、印を見る時点では B の封印が
+        # まだ無い）。SessionEnd が先の順と SessionStart が先の順の両方。B が終わると、A の封印も今までどおり移る
+        for order in ("end-first", "start-first"):
+            with self.subTest(order=order):
+                self.clean()
+                window.create_seal(self.deps, SID, RUN)
+                if order == "end-first":
+                    self.assertEqual(self.end(SID), (0, "", ""))
+                    rc, out, err = self.start(NEW_SID)
+                    self.assertEqual((rc, err), (0, ""))
+                    self.assert_carried(out)
+                else:
+                    self.assertEqual(self.start(NEW_SID), (0, "", ""))
+                    self.assertEqual(self.end(SID), (0, "", ""))
+                    self.assert_carried("", message=False)
+                self.assertFalse(os.path.lexists(self.resumed(NEW_SID)))
+                self.assertFalse(os.path.lexists(self.resumed(SID)))
+                self.assertEqual(self.finish(NEW_SID), (0, "", ""))
+                for sid in (SID, NEW_SID):
+                    self.assertFalse(window.is_sealed(self.deps, sid))
+                    self.assertTrue(safe_io.is_file_nofollow(paths.sealed_ended_path(self.deps, sid)))
+
+    def test_marked_clear_successor_is_harmless(self):
+        # 持ち越しの封印のある B に SessionStart（clear）がもう一度来ると、B に印が付く（自分の封印があるため）。印は B 自身の SessionEnd が
+        # 外し、B の終わりは今までどおり A の封印も移す（B の印は、A の封印の片付けを止めない）
+        window.create_seal(self.deps, SID, RUN)
+        self.assertEqual(self.end(SID), (0, "", ""))
+        rc, out, err = self.start(NEW_SID)
+        self.assertEqual((rc, err), (0, ""))
+        self.assert_carried(out)
+        rc, out, err = self.start(NEW_SID)
+        self.assertEqual((rc, err), (0, ""))
+        self.assert_carried(out)
+        self.assertTrue(os.path.isfile(self.resumed(NEW_SID)))
+        self.assertEqual(self.finish(NEW_SID), (0, "", ""))
+        self.assertFalse(os.path.lexists(self.resumed(NEW_SID)))
+        for sid in (SID, NEW_SID):
+            self.assertFalse(window.is_sealed(self.deps, sid))
+            self.assertTrue(safe_io.is_file_nofollow(paths.sealed_ended_path(self.deps, sid)))
 
 
 class LeftoverRelease(LeftoverBase):

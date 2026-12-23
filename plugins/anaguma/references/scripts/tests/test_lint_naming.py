@@ -48,7 +48,7 @@ def base_files():
               "保存先は ~/.claude/.local/plugins/" + NAME + "/。キャッシュは ~/.claude/plugins/cache/<市場>/" + NAME + "/<版>/。\n"
               "/plugin install " + NAME + "@market と「" + NAME + ": 止めました」と「ref: refs/heads/main」。\n")
     hooks = {"description": NAME + ": 診断区間の中を検査する",
-             "hooks": {"PreToolUse": [{"hooks": [{"command": '"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh"'}]}]}}
+             "hooks": {"PreToolUse": [{"hooks": [{"command": '"$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh"'}]}]}}
     files = {
         naming.MANIFEST: json.dumps({"name": NAME, "homepage": "https://example.invalid/tree/main/plugins/" + NAME}),
         naming.NAMES_PY: ls.py('PLUGIN_NAME = "%s"\nNAMESPACE = PLUGIN_NAME + ":"\n' % NAME),

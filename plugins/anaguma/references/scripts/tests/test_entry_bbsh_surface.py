@@ -1,7 +1,7 @@
 # bb.sh の bash の段の面と起動の試験（12-desktop-cowork-design の 3.6・3.8.1、LD-112 の (5)・LD-118・LD-120・LD-129・LD-133）
 # - クラウドのセッション（CLAUDE_CODE_REMOTE）と入口の値の一覧（BB_ENTRYPOINTS）の SURFACE_UNSUPPORTED（Cowork とチャットを止める仕組み）
-# - Codex のセッション（CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方）の SURFACE_UNSUPPORTED（細目 host_codex。クラウドの印と入口の値より
-#   前に、作業フォルダもホームの下のものも作る前に止める。CodexHost）
+# - Codex のセッション（CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方）の SURFACE_UNSUPPORTED（細目 host_codex。サブコマンドによらず、
+#   引数の形・クラウドの印・入口の値より前に、作業フォルダもホームの下のものも作る前に止める。CodexHost）
 # - LD-133（U20）: B01 の --base work（Cowork の分かれた形）は形に無い（使い方の誤り）。作業フォルダはホーム側の基点だけで探す
 # - sha256sum か shasum の無い PATH・HOME が空のときの USERPROFILE・ENTRY の字句の正規化（. と ..）・起動の部品 bb-start.sh（FT-SF2）・
 #   data.entry とフックの CLAUDE_PLUGIN_ROOT の綴りの一致（I-d）・基点の下のフォルダのリンク（L-5）・setup_venv.sh の場所の形
@@ -78,10 +78,10 @@ def path_block(path):
     return text[start:end + len(BLOCK_TAIL)]
 
 
-def unsupported(detail):
-    """B01 の bash の段の SURFACE_UNSUPPORTED の封筒（細目つき。表示は 3 要素だけ）"""
+def unsupported(detail, cmd="session start"):
+    """bash の段の SURFACE_UNSUPPORTED の封筒（細目つき。表示は 3 要素だけ。cmd は B01 のほかで止めたときの命令の語）"""
     stop = reasons.book().stop("SURFACE_UNSUPPORTED", detail=detail)
-    return output.envelope("session start", None, 10, stop=stop, reasons=["SURFACE_UNSUPPORTED"], display=reasons.display_lines(stop))
+    return output.envelope(cmd, None, 10, stop=stop, reasons=["SURFACE_UNSUPPORTED"], display=reasons.display_lines(stop))
 
 
 def link_dir(target, link):
@@ -267,8 +267,9 @@ class EntrypointRule(ShBase):
 
 class CodexHost(ShBase):
     """Codex のセッション（bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でない）は、B01（どの --mode でも。
-    診断・再確認・参照資料の点検の C1・自己試験の形）が、クラウドの印・入口の値・sha256sum・Python の仮想環境の確かめより前に、作業フォルダも
-    ホームの下のものも作る前に SURFACE_UNSUPPORTED（細目 host_codex）で止まる。何が起きたかは細目の文、影響と次の手段は項目の文"""
+    診断・再確認・参照資料の点検の C1・自己試験の形）も、B02 から先の命令・selftest・形に無い引数も、サブコマンドによらず、引数の形・クラウドの
+    印・入口の値・sha256sum・Python の仮想環境の確かめより前に、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED（細目
+    host_codex）で止まる。何が起きたかは細目の文、影響と次の手段は項目の文。封筒の cmd は止めた命令の語"""
 
     # Codex のモデルのシェルの環境の形（スレッドの ID は UUID、道具の呼び出しの ID は exec- と UUID。値は合成）
     THREAD = "019b4c2e-7a10-7d3e-9b2a-5c8d1e0f3a6b"
@@ -340,24 +341,48 @@ class CodexHost(ShBase):
                 self.assertEqual((code, envelope), (10, expected))
         self.assert_nothing_made()
 
-    def test_only_session_start_reads_it(self):
-        # B02 以降の bash の段は Codex の環境を見ない（Codex では B01 が止まるので来ない）。作業フォルダには B01 が書く実行の状態を置く
+    def test_every_subcommand_stops(self):
+        # B02 から先の命令・selftest・形に無い引数・引数の無い起動も、サブコマンドによらず host_codex で止まる（作業フォルダに実行の状態が
+        # あっても読まない。何も足さない）。封筒の cmd は止めた命令の語（形の確かめより前なので、語の形でなければ ?）
+        rows = (
+            (["canary", "fire", "--run", RUN, "--nonce", NONCE], "canary fire"),
+            (["canary", "check", "--run", RUN, "--nonce", NONCE], "canary check"),
+            (["window", "close", "--run", RUN], "window close"),
+            (["session", "end", "--run", RUN], "session end"),
+            (["tree", "snapshot", "--run", RUN], "tree snapshot"),
+            (["probe", "run", "--run", RUN, "--plan-hash", "a" * 64, "--nonce", NONCE], "probe run"),
+            (["selftest"], "selftest"),
+            (["session", "start", "--mode", "audit", "--base", "work"], "session start"),
+            (["no-such", "words"], "?"),
+            ([], "?"),
+        )
+        for argv, cmd in rows:
+            with self.subTest(argv=argv):
+                code, envelope = self.bb(*argv, env=self.codex_env())
+                self.assertEqual((code, envelope), (10, unsupported("host_codex", cmd)))
+        self.assert_nothing_made()
+        # 作業フォルダに実行の状態があっても、B02 は進まない（state.json を読まず、何も書かない）
         from core import window
 
-        self.write(os.path.join(self.home_base, "work", RUN, "state.json"), jsonio.jsonl_line(window.new_state(RUN, "audit")))
+        state = os.path.join(self.home_base, "work", RUN, "state.json")
+        self.write(state, jsonio.jsonl_line(window.new_state(RUN, "audit")))
+        before = sorted(os.listdir(os.path.dirname(state)))
         code, envelope = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, env=self.codex_env())
-        self.assertEqual((code, envelope["data"]), (13, {"canary": "executed"}))
+        self.assertEqual((code, envelope), (10, unsupported("host_codex", "canary fire")))
+        self.assertEqual(sorted(os.listdir(os.path.dirname(state))), before)
 
     def test_text_matches_the_book(self):
-        # 何が起きたかは reason-codes.json の細目の what の逐語。確かめは bb_main の最初の面の確かめで、session start だけに掛かる
+        # 何が起きたかは reason-codes.json の細目の what の逐語。確かめは bb_main の最初で、サブコマンドによらず掛かる（引数の形の確かめより前）
         details = dict((item["id"], item) for item in reasons.book().get("SURFACE_UNSUPPORTED")["details"])
         self.assertEqual(bb_constant("BB_SU_CODEX_WHAT"), details["host_codex"]["what"])
         text = bb_text()
         self.assertIn('[ -n "${CODEX_THREAD_ID-}" ] && [ -n "${CODEX_TOOL_CALL_ID-}" ]', text)
         main = text[text.index("\nbb_main() {"):]
         main = main[: main.index("\n}\n")]
-        self.assertIn('if [ "$1 $2" = "session start" ] && bb_is_codex; then', main)
-        for later in ("bb_unsupported remote", "bb_unsupported entrypoint", "bb_init_paths", "bb_selftest", "bb_session_start"):
+        self.assertIn("\n  if bb_is_codex; then\n", main)
+        self.assertNotIn('"session start" ] && bb_is_codex', main)
+        for later in ("[ $# -ge 1 ]", "BB_FORMS", "bb_unsupported remote", "bb_unsupported entrypoint", "bb_init_paths", "bb_selftest",
+                      "bb_session_start"):
             with self.subTest(later=later):
                 self.assertLess(main.index("bb_unsupported host_codex"), main.index(later))
 

@@ -13,6 +13,9 @@
 umask 077
 LC_ALL=C
 IFS=$' \t\n'
+# Codex のシェルから回しても、bb.sh を直に起こす行が host_codex で止まらないよう、Codex のセッションの印を最初に外す（bb.sh は
+# CODEX_THREAD_ID と CODEX_TOOL_CALL_ID がそろうと、サブコマンドによらず止める。この試験は Claude Code の側の振る舞いを確かめる）
+unset CODEX_THREAD_ID CODEX_TOOL_CALL_ID
 
 TH_PY=${1:-}
 TH_OK=0
@@ -181,7 +184,7 @@ th_has_python() {
 }
 
 # ---- 起動 ----
-# TH_RUNNER: hook（TH_CMD の入口のスクリプトを bash で）か adapter（TH_ADAPTER_CMD のフックの設定の command を、Claude Code と同じく bash -c で。
+# TH_RUNNER: hook（TH_CMD の入口のスクリプトを、配布の command と同じく特権モード〔bash -p〕で）か adapter（TH_ADAPTER_CMD のフックの設定の command を、Claude Code と同じく bash -c で。
 # AD の節だけが使う）か adapter-nobash（外側の bash で BASH を外してから TH_ADAPTER_CMD を評価する。外側のシェルに $BASH が無い形。AD の節の
 # 1 行だけが使う）か guard（guard.sh を直接。TH_GUARD_ARG を第 1 引数に）か guardfn（guard.sh を読み込み、締め切り GUARD_DEADLINE_S を
 # TH_DEADLINE に差し替えてから guard_main を呼ぶ。LD-121 の行だけが使う）
@@ -192,7 +195,7 @@ TH_DEADLINE=20
 th_spawn() {
   (
     # 親の環境（Claude Code・Desktop の端末から回したとき）の値を混ぜない（rev-impl-tests の th_spawn の段落）。要る行は指定で渡す
-    unset CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_REMOTE
+    unset CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT CLAUDE_CODE_ENTRYPOINT CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_REMOTE CODEX_THREAD_ID CODEX_TOOL_CALL_ID
     export HOME="$TH_HOME"
     export USERPROFILE="$TH_HOME"
     export CLAUDE_PLUGIN_ROOT="$TH_ROOT_ENV"
@@ -212,7 +215,7 @@ th_spawn() {
       guardfn) th_argv=("$BASH" -p -c 'source "$1" --source-only || exit 99; GUARD_DEADLINE_S=$2; SECONDS=${TH_SECONDS_SET:-0}; eval "${TH_MUTATE:-}"; shift 2; guard_main "$@"' th-guard "$TH_GUARD" "$TH_DEADLINE" "$TH_GUARD_ARG") ;;
       adapter) th_argv=("$BASH" -c "$TH_ADAPTER_CMD") ;;
       adapter-nobash) th_argv=("$BASH" -c 'unset BASH; eval "$1"' th-adapter "$TH_ADAPTER_CMD") ;;
-      *) th_argv=("$BASH" "$TH_CMD") ;;
+      *) th_argv=("$BASH" -p "$TH_CMD") ;;
     esac
     if [ "${#th_envs[@]}" -gt 0 ]; then
       exec env "${th_envs[@]}" "${th_argv[@]}"
@@ -498,9 +501,10 @@ if [ -z "$TH_ADAPTER_CMD_PRE" ]; then
   printf 'NG 準備: フックの設定の command を読めない\n'
   exit 1
 fi
-# 4 つの command は、イベントごとの入口のスクリプト（名前の claude- が、起こすホストを示す）を、command を動かしている bash 自身（$BASH）で
-# 起こすだけ（PATH で bash を探さない。引数・前置き・制御構造を持たない）
-th_result hk-cmd-000 "$(for th_pair in "pre:$TH_ADAPTER_CMD_PRE" "post:$TH_ADAPTER_CMD_POST" "end:$TH_ADAPTER_CMD_END" "start:$TH_ADAPTER_CMD_START"; do [ "${th_pair#*:}" = '"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-'"${th_pair%%:*}"'.sh"' ] || printf ' %s の command の形が違う（%s）' "${th_pair%%:*}" "${th_pair#*:}"; done)"
+# 4 つの command は、イベントごとの入口のスクリプト（名前の claude- が、起こすホストを示す）を、command を動かしている bash 自身（$BASH）を
+# 特権モード（-p）で起こして動かすだけ（PATH で bash を探さない。入口の bash は環境の関数・SHELLOPTS・BASHOPTS・BASH_ENV の起動ファイルを
+# 読まない。-p のほかの選択肢・引数・前置き・制御構造を持たない）
+th_result hk-cmd-000 "$(for th_pair in "pre:$TH_ADAPTER_CMD_PRE" "post:$TH_ADAPTER_CMD_POST" "end:$TH_ADAPTER_CMD_END" "start:$TH_ADAPTER_CMD_START"; do [ "${th_pair#*:}" = '"$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-'"${th_pair%%:*}"'.sh"' ] || printf ' %s の command の形が違う（%s）' "${th_pair%%:*}" "${th_pair#*:}"; done)"
 # 入口のスクリプト（一段目）。hook の起動（TH_RUNNER=hook）は TH_CMD の入口を起こす
 TH_CMD_PRE=$TH_ENTRY_PRE
 TH_CMD_POST=$TH_ENTRY_POST
@@ -820,11 +824,10 @@ th_input Bash "{\"command\":\"$th_c_b02\",\"description\":\"d\"}" "$TH_SID" "$TH
 th_canary_reset
 th_canary_row hk-c-path-under-input-cwd 2 'フックの自己確認です' '"env_flags":"R"' "PATH=$TH_TMP/icwd/bin:$PATH"
 th_bash_input "$TH_B02"
-# exec を差し替える関数があると入口のスクリプトが guard.sh を起動できない（記録が無いので B03 は診断区間を始めない）
+# exec を差し替える関数があっても、入口は特権モード（-p。配布の command と同じ）の bash で動くので関数を取り込まず、guard.sh を起動する
+# （canary の記録に F が残り、B03 は診断区間を始めない。-p の無い入口では、関数が exec を差し替えて guard.sh を起動できず、記録が残らなかった）
 th_canary_reset
-th_check hk-c-exec-hijacked 0 '' '' '+BASH_FUNC_exec%%=() { builtin exit 0; }'
-th_canary_file
-th_result hk-c-exec-hijacked-record "$([ -n "$TH_CANARY" ] && printf ' canary.json ができた')"
+th_canary_row hk-c-exec-hijacked 2 'フックの自己確認です' '"env_flags":"F"' '+BASH_FUNC_exec%%=() { builtin exit 0; }'
 th_canary_reset
 th_canary_row hk-c-session 2 'フックの自己確認です' "\"session_id\":\"$TH_SID\""
 th_canary_reset
@@ -1950,7 +1953,7 @@ th_bash_input 'rm -rf /'
 th_check hk-k-other-session 0 - -
 th_input Edit '{"file_path":"x"}'
 th_check hk-k-other-session-edit 0 - -
-# SessionEnd で sealed-ended へ移り、SessionStart は resume のときだけ戻す（startup・clear・compact では戻さない）
+# SessionEnd で sealed-ended へ移り、SessionStart は同じ session_id の sealed-ended を source によらず戻す（別の session_id には戻さない）
 th_session_input() {
   # $1 hook_event_name  $2 足す欄（JSON。先頭の , を含む）  [$3 session_id]
   printf '{"session_id":"%s","transcript_path":"t.jsonl","cwd":"x","hook_event_name":"%s"%s}' "${3:-$TH_SID}" "$1" "$2" >"$TH_IN"
@@ -1981,24 +1984,32 @@ TH_CMD=$TH_CMD_PRE
 th_bash_input 'rm -rf /'
 th_check hk-k-after-end-outside 0 - -
 TH_CMD=$TH_CMD_START
-# 戻さないのは startup と clear だけ（LD-92 の (1)）
-for th_source in startup clear; do
+# 別のセッション（新しい session_id）の SessionStart は、どの source でも戻さない
+for th_source in startup clear resume; do
+  th_session_input SessionStart ",\"source\":\"$th_source\"" "$TH_SID_OTHER"
+  th_check "hk-k-start-$th_source-other-session" 0 - -
+  th_sealed_state
+  th_result "hk-k-start-$th_source-other-session-kept" "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+done
+# 同じ session_id の sealed-ended は、source によらず戻す（startup と clear も。版の更新などで再開がその種類で来ても、封印なしで
+# 再開しない）。戻した後は封印で止まり、次の行のために clear でない SessionEnd で移し直す（resume の後は封印のまま次の節へ）
+for th_source in startup clear resume; do
+  TH_CMD=$TH_CMD_START
   th_session_input SessionStart ",\"source\":\"$th_source\""
   th_check "hk-k-start-$th_source" 0 - -
   th_sealed_state
-  th_result "hk-k-start-$th_source-kept" "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+  th_result "hk-k-start-$th_source-restored" "$([ "$TH_SEAL_STATE" = control ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+  th_result "hk-k-start-$th_source-marked" "$([ -f "$TH_BASE/control/$TH_SID/resumed" ] || printf ' 再開した印が無い')"
+  TH_CMD=$TH_CMD_PRE
+  th_bash_input 'rm -rf /'
+  th_check "hk-k-after-$th_source-sealed" 2 "$TH_SEAL_MSG" -
+  [ "$th_source" = resume ] && break
+  TH_CMD=$TH_CMD_END
+  th_session_input SessionEnd ',"reason":"other"'
+  th_check "hk-k-start-$th_source-end" 0 - -
+  th_sealed_state
+  th_result "hk-k-start-$th_source-moved-again" "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
 done
-th_session_input SessionStart ',"source":"resume"' "$TH_SID_OTHER"
-th_check hk-k-start-resume-other-session 0 - -
-th_sealed_state
-th_result hk-k-start-resume-other-session-kept "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
-th_session_input SessionStart ',"source":"resume"'
-th_check hk-k-start-resume 0 - -
-th_sealed_state
-th_result hk-k-start-resume-restored "$([ "$TH_SEAL_STATE" = control ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
-TH_CMD=$TH_CMD_PRE
-th_bash_input 'rm -rf /'
-th_check hk-k-after-resume-sealed 2 "$TH_SEAL_MSG" -
 # LD-92 の (1): startup・clear のほか（compact・未知の値・空・欠落）は戻す側に倒す
 for th_row in 'compact:,"source":"compact"' 'continue:,"source":"continue"' 'empty:,"source":""' 'missing:'; do
   th_name=${th_row%%:*}
@@ -2664,7 +2675,7 @@ TH_RUNNER=hook
 
 # ======== AD: フックの設定の command の通し（Claude Code と同じく、command を bash -c で起こす）========
 # ほかの節は入口のスクリプトをこの試験の bash で直に起こす。この節は command → 入口のスクリプト → -p の guard.sh・seal.sh の通しを確かめる。
-# command は、command を動かしている bash 自身（$BASH。Claude Code が起こした bash の絶対の綴り）で入口を起こし、PATH で bash を探さない
+# command は、command を動かしている bash 自身（$BASH。Claude Code が起こした bash）を特権モード（-p）で起こして入口を動かし、PATH で bash を探さない
 # （PATH はこの試験の値のまま。PATH に bash が無い行と、PATH の先頭に偽の bash〔何もせずに 127 で終わるもの・印を書くもの〕がある行でも、
 # 本物の入口が動いて封印どおりに止める・通す。偽の bash は起きない）。外側のシェルに $BASH が無いと、command は 0・2 の外の終了コード（127
 # など。止めないエラー）で終わる（canary〔B02〕を止められず、B03 が診断区間を始めない）

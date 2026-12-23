@@ -6,6 +6,12 @@
 #   realpath がたどる前に止める。リンクの先がネットワークの場所でも、たどる前に止まる）。どの基点の綴りの中にも無い綴りは、
 #   realpath を呼ばずに outside で拒む
 # - フォルダは 0700、ファイルは 0600（POSIX）。一時ファイルからの置き換え。追記は fsync まで
+# - 追記の開き方: POSIX は O_APPEND。Windows は追記だけの権利（FILE_APPEND_DATA だけ）のハンドルを _winapi.CreateFile で開き、
+#   msvcrt.open_osfhandle でバイナリの fd にする（CPython の Windows の O_APPEND は、書くたびに「末尾へ動かす」と「書く」の 2 つに分かれ、
+#   複数のプロセスの同時の追記で行が欠け・壊れる。追記だけの権利のハンドルは書く位置を持たず、システムが末尾へ書く）。ctypes は使わない。
+#   求める権利はこの 1 つだけ: 開いた後の os.fstat（属性を読む）は権利を求めなくても通り（CreateFile は権利 0 のハンドルでも属性を読める）、
+#   os.fsync は追記の権利で通る（2026-12-23 に Windows 11 の Python 3.9.8 と 3.14.4 で確かめた）。書く位置を持つ権利（FILE_WRITE_DATA・
+#   GENERIC_WRITE）は、足すと書いた位置に書くハンドルになり、同時の追記がまた欠けるので足さない
 # - 一時ファイルは書き先と同じフォルダの「.<16 桁の乱数>.tmp」（書き先の名前を含めず、深い置き場所でもパスを長くしない）
 # - 表示（SafeIOError の文）には、どの種類（link・missing・not_dir・not_file・outside・denied・too_large・io）でもパスそのものを
 #   出さない（パスには顧客と対象の名前が入り得る）。拒否の種類を文で示し、パスの長さだけを添える（_path_note）。書き込みの失敗（io）は
@@ -26,6 +32,9 @@ import stat
 from core import BBError, jsonio
 
 IS_WINDOWS = os.name == "nt"
+if IS_WINDOWS:
+    import _winapi
+    import msvcrt
 O_BINARY = getattr(os, "O_BINARY", 0)
 O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
 O_CLOEXEC = getattr(os, "O_CLOEXEC", 0)
@@ -41,6 +50,13 @@ TEMP_TOKEN_BYTES = 8
 # ファイルは MAX_PATH の 260 文字（終端を含むので 259 文字まで）、フォルダは 248 文字（CreateDirectory の上限）
 WINDOWS_MAX_PATH = 260
 WINDOWS_MAX_DIR = 248
+# Windows の追記のハンドル（_open_append）の値（Win32 の定まった値）: 追記だけの権利（書く位置を持たない）・共有は読みと書きだけ
+# （CPython の os.open と同じ。ほかのプロセスの読みと追記を妨げず、削除を含めないので、開いている間はほかの処理が名前の変更で追記先を
+# 差し替えられない）・無ければ作る・ふつうの属性
+WINDOWS_FILE_APPEND_DATA = 0x0004
+WINDOWS_SHARE_READ_WRITE = 0x0001 | 0x0002
+WINDOWS_OPEN_ALWAYS = 4
+WINDOWS_FILE_ATTRIBUTE_NORMAL = 0x0080
 
 
 class SafeIOError(BBError):
@@ -395,15 +411,32 @@ def write_json(path, obj, roots, mode=FILE_MODE):
     return data
 
 
+def _open_append(dest, mode):
+    """追記のために dest を開いた fd（無ければ作る）。POSIX は O_APPEND（書くたびにシステムが末尾へ書く）で、新しいファイルの権限は mode。
+    Windows は、追記だけの権利のハンドルを _winapi.CreateFile で開いてから、msvcrt.open_osfhandle でバイナリの fd にする（モジュールの冒頭の
+    「追記の開き方」。mode は使わず、ふつうの属性で作る〔os.open の 0o600 と同じく読み取り専用にしない〕。fd にできなければハンドルを閉じる）。
+    リンクを開く前と後の確かめは呼び手が行う。ハンドルは継承しない"""
+    if not IS_WINDOWS:
+        flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | O_BINARY | O_NOFOLLOW | O_CLOEXEC | O_NOINHERIT
+        return os.open(dest, flags, mode)
+    handle = _winapi.CreateFile(dest, WINDOWS_FILE_APPEND_DATA, WINDOWS_SHARE_READ_WRITE, 0, WINDOWS_OPEN_ALWAYS,
+                                WINDOWS_FILE_ATTRIBUTE_NORMAL, 0)
+    try:
+        return msvcrt.open_osfhandle(handle, os.O_WRONLY | O_BINARY)
+    except BaseException:
+        _winapi.CloseHandle(handle)
+        raise
+
+
 def append_bytes(path, data, roots, mode=FILE_MODE):
-    """追記して fsync する（書き込み先がリンクなら拒む。開く前後で同じファイルかを確かめる）"""
+    """追記して fsync する（書き込み先がリンクなら拒む。開く前後で同じファイルかを確かめる。複数のプロセスの同時の追記でも、1 回の追記は
+    欠けず重ならない〔_open_append〕）"""
     if not isinstance(data, (bytes, bytearray)):
         raise TypeError("data は bytes")
     real_parent, dest = _resolve_for_write(path, roots)
     before = _refuse_non_regular(dest)
-    flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | O_BINARY | O_NOFOLLOW | O_CLOEXEC | O_NOINHERIT
     try:
-        fd = os.open(dest, flags, mode)
+        fd = _open_append(dest, mode)
     except OSError as exc:
         raise _io_error("追記のために開けません", exc, dest)
     try:

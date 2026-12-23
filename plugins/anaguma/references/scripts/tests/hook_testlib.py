@@ -1,11 +1,12 @@
 # ホストごとのフックの設定（Claude Code は adapters/claude-code.json、Codex は adapters/codex.json）と、各イベントの入口のスクリプト
 # （一段目）を試験から引く部品
-# - Claude Code は、設定の各イベントの command（"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/<入口>.sh"）を bash -c で起こし、
-#   その bash 自身（$BASH）で入口のスクリプトを起こす（PATH で bash を探さない）
+# - Claude Code は、設定の各イベントの command（"$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/<入口>.sh"）を bash -c で起こし、
+#   その bash 自身（$BASH）を特権モード（-p）で起こして入口のスクリプトを動かす（PATH で bash を探さない。入口の bash は環境の関数・SHELLOPTS・
+#   BASHOPTS と、BASH_ENV・ENV が指す起動ファイルを読まない）
 # - Codex は、設定の各イベントの command（bash "${PLUGIN_ROOT}/references/scripts/hooks/<入口>.sh"。${PLUGIN_ROOT} は Codex が実行の前に
 #   文字として置き換える）をシェルで起こす。この版の Codex の入口（codex-*.sh）は何もせずに 0 で終える
-# - 試験は command の形を COMMAND（Codex は CODEX_COMMAND）で確かめてから、入口のスクリプトを試験の bash で直に起こす（PATH を空にする行・
-#   作業ディレクトリに偽の命令を置く行でも、入口から先の振る舞いを同じに確かめられる）。command を bash -c で起こす通しの行は
+# - 試験は command の形を COMMAND（Codex は CODEX_COMMAND）で確かめてから、入口のスクリプトを試験の bash で直に起こす（配布と同じく -p を
+#   付ける。PATH を空にする行・作業ディレクトリに偽の命令を置く行でも、入口から先の振る舞いを同じに確かめられる）。command を bash -c で起こす通しの行は
 #   test_hooks_allowlist の AdapterCommand（Codex は CodexAdapterCommand）と hooks/tests/test_hooks.sh の AD の節が確かめる
 # 関数の host は "claude"（既定）か "codex"
 # 試験の外では使わない（ファイルを書かない）
@@ -26,8 +27,9 @@ PLUGIN = os.path.dirname(os.path.dirname(_SCRIPTS))
 # plugin.json の hooks の値と、その設定の配布物の中の場所（Claude Code）
 MANIFEST_HOOKS = "./adapters/claude-code.json"
 ADAPTER_REL = "adapters/claude-code.json"
-# command の形（check.mjs が Claude Code の shell が bash の設定に限って認める "$BASH" の形と同じ。引数・前置き・制御構造を持たない）
-COMMAND = re.compile(r'^"\$BASH" "\$\{CLAUDE_PLUGIN_ROOT\}/(references/scripts/hooks/[A-Za-z0-9_.-]+\.sh)"$')
+# command の形（check.mjs が Claude Code の shell が bash の設定に限って認める "$BASH" -p の形と同じ。-p のほかの選択肢・引数・前置き・制御構造を
+# 持たない）
+COMMAND = re.compile(r'^"\$BASH" -p "\$\{CLAUDE_PLUGIN_ROOT\}/(references/scripts/hooks/[A-Za-z0-9_.-]+\.sh)"$')
 # イベント → 入口のスクリプトの名前（ホストは名前の claude- で示す）
 ENTRIES = {"PreToolUse": "claude-pre.sh", "PostToolUse": "claude-post.sh", "SessionEnd": "claude-end.sh", "SessionStart": "claude-start.sh"}
 # Codex の同じもの（.codex-plugin/plugin.json の hooks の値・設定の場所・command の形〔check.mjs の Codex の形と同じ〕・入口の名前）

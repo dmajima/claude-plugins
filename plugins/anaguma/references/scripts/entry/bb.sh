@@ -6,9 +6,10 @@
 # python は作業フォルダの venv.json に記録した python だけを -I -B で起動する（-B はプラグインのフォルダに __pycache__ を書かないため）
 # bash 3.2 の書き方に限る。JSON を書くのは python の側で、ここが書くのは固定文の短い封筒だけ
 # Codex:
-# - B01 は、Codex のセッション（bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でない）を、クラウドの印と
-#   入口の値の確かめより前に、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED で止める（細目 host_codex。この版は Codex
-#   での診断・再確認・点検に対応していない。どちらか 1 つだけ・空の値は Codex と見なさず、後の確かめに進む）
+# - Codex のセッション（bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でない）は、bb_main の最初で
+#   サブコマンドによらず（B01 のほか、B02 から先の命令と selftest も）、引数の形・クラウドの印・入口の値の確かめより前に、作業フォルダも
+#   ホームの下のものも作る前に SURFACE_UNSUPPORTED で止める（細目 host_codex。この版は Codex での診断・再確認・点検に対応していない。
+#   どちらか 1 つだけ・空の値は Codex と見なさず、後の確かめに進む。見分けは環境変数だけなので境界ではない〔止める向きの予備の守り〕）
 # Desktop 対応:
 # - 作業フォルダの基点はホーム側の基点だけ
 # - B01 は、クラウドのセッション（CLAUDE_CODE_REMOTE が true）を作業フォルダを作る前に SURFACE_UNSUPPORTED で止め、
@@ -295,13 +296,14 @@ bb_fail() {
 bb_unsupported() {
   # 対応の外の面を、作業フォルダを作る前に止める（実行単位の停止。終了コード 10）。
   # $1 は細目（remote・entrypoint・host_codex。reason-codes.json の SURFACE_UNSUPPORTED の details）。何が起きたかは、細目が what を
-  # 持てばその文（host_codex は BB_SU_CODEX_WHAT）、持たなければ BB_SU_WHAT。影響と次の手段はどの細目も同じ
-  local what=$BB_SU_WHAT
+  # 持てばその文（host_codex は BB_SU_CODEX_WHAT）、持たなければ BB_SU_WHAT。影響と次の手段はどの細目も同じ。[$2] は封筒の cmd
+  # （bb_cmd_word の語。省略は session start。host_codex はサブコマンドによらず止めるので、その命令の語を渡す）
+  local what=$BB_SU_WHAT cmd="${2:-session start}"
   if [ "$1" = host_codex ]; then
     what=$BB_SU_CODEX_WHAT
   fi
-  printf '{"bb":"1","cmd":"session start","run_id":null,"ok":false,"exit":10,"stop":{"code":"SURFACE_UNSUPPORTED","detail":"%s","what":"%s","impact":"%s","next":"%s","others":[]},"reasons":["SURFACE_UNSUPPORTED"],"display":["何が起きたか: %s","影響: %s","次の手段: %s"],"next":[],"data":{}}\n' \
-    "$1" "$what" "$BB_SU_IMPACT" "$BB_SU_NEXT" "$what" "$BB_SU_IMPACT" "$BB_SU_NEXT"
+  printf '{"bb":"1","cmd":"%s","run_id":null,"ok":false,"exit":10,"stop":{"code":"SURFACE_UNSUPPORTED","detail":"%s","what":"%s","impact":"%s","next":"%s","others":[]},"reasons":["SURFACE_UNSUPPORTED"],"display":["何が起きたか: %s","影響: %s","次の手段: %s"],"next":[],"data":{}}\n' \
+    "$cmd" "$1" "$what" "$BB_SU_IMPACT" "$BB_SU_NEXT" "$what" "$BB_SU_IMPACT" "$BB_SU_NEXT"
   exit 10
 }
 
@@ -882,6 +884,12 @@ bb_selftest() {
 
 bb_main() {
   local arg prev run= nonce= form ok=
+  # Codex のセッションは、サブコマンドによらず最初に止める（引数の形・ホームの確かめより前で、作業フォルダもホームの下のものも作らない。
+  # クラウドの印と入口の値の確かめより前。この版は Codex での診断・再確認・点検に対応していない。メンテナが端末で打つ selftest も止まる）。
+  # 見分けは環境変数だけなので境界ではない（止める向きの予備の守り）
+  if bb_is_codex; then
+    bb_unsupported host_codex "$(bb_cmd_word "$@")"
+  fi
   [ $# -ge 1 ] || bb_fail 2 "?" "" "$BB_MSG_USAGE"
   for arg in "$@"; do
     [[ $arg =~ $BB_ARG_RE ]] || bb_fail 2 "$(bb_cmd_word "$@")" "" "$BB_MSG_USAGE"
@@ -899,11 +907,6 @@ bb_main() {
     [ "$prev" = "--nonce" ] && nonce=$arg
     prev=$arg
   done
-  # Codex のセッションは、B01 が作業フォルダもホームの下のものも作る前に止める（クラウドの印と入口の値の確かめより前。この版は Codex での
-  # 診断・再確認・点検に対応していない）
-  if [ "$1 $2" = "session start" ] && bb_is_codex; then
-    bb_unsupported host_codex
-  fi
   # クラウドのセッションは、B01 が作業フォルダを作る前に止める
   if [ "$1 $2" = "session start" ] && bb_is_remote; then
     bb_unsupported remote

@@ -6,9 +6,11 @@
 #   end（SessionEnd）: そのセッションの封印 control/{sid}/seal.json を sealed-ended/{sid}.json へ移す（/clear で持ち越す end を除く。下）。
 #     SessionEnd のフックは Claude Code が全体に短い時間の予算（既定 1.5 秒。フックの設定の timeout では上がらない）を当てて取り消すので、
 #     要の動き（自分の封印を 1 回の名前の変えで移す・/clear なら持ち越しの記録を書く）を最初に行う（seal_end）
-#   start（SessionStart）: 要の動きを最初に行う。source が startup でも clear でもない（resume・compact・未知の値・欠落・空・鍵が 2 回）なら、
-#     再開した印を置いてから、sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す（戻す側に倒す。再開した診断のセッションは
-#     封印のまま）。clear（と、戻す扱いの後の未知の値）は持ち越しを確かめる。どの source でも、要の動きの後に残った記録を片づける（seal_tidy。
+#   start（SessionStart）: 要の動きを最初に行う。source によらず（resume・compact・startup・clear・未知の値・欠落・空・鍵が 2 回）、
+#     control か sealed-ended に自分の封印があれば再開した印を置いてから、sealed-ended/{sid}.json があれば control/{sid}/seal.json に戻す
+#     （戻す側に倒す。再開した診断のセッションは封印のまま。版の更新などで再開が startup か clear で来ても、封印なしで再開しない。新しい
+#     セッションの session_id には自分の封印が無いので、印も封印も作らない）。順は、印 → 戻す → 持ち越し。
+#     clear（と、戻す扱いの後の未知の値）は持ち越しを確かめる。どの source でも、要の動きの後に残った記録を片づける（seal_tidy。
 #     期限切れの診断区間の印・期限切れの pending・時間の 2 倍より古い読める持ち越しの記録・片づけの途中で残った期限切れの印の一時の名前。
 #     封印・sealed-ended・読めない記録は消さない）。source が startup のときは、片づけの後に、ほかのセッションの残った封印（seal_leftover_scan の
 #     規則で数える）があれば利用者に 1 行で知らせる（seal_leftover_notice）だけ。session_id は、end も start も、先頭の鍵か、入力の中に
@@ -36,14 +38,17 @@
 #     新しいセッションに、封印（control/{sid}/seal.json。run_id は前のセッションのもの。前の session_id を carried_from に入れる）を作る。
 #     start で持ち越したら systemMessage で知らせる（封印を外す方法は書かない）
 #   - ended の記録は、結んでも消さずに時間切れまで残す（guard.sh が、封印の無いセッションのサブエージェントの呼び出しを止めるのに使う）。
-#     走査では、時間の 2 倍（120 秒）より古い、読める通常のファイルの記録を消す
+#     走査では、時間の 2 倍（120 秒）より古い、読める通常のファイルの記録を消す。片づけ（seal_tidy。SessionStart と release）は、更新から
+#     120 秒を過ぎた壊れた記録（通常のファイルでない・リンク・読めない・時刻が無い）を clear-handoff/broken/ へ名前を変えて移す（壊れた記録が
+#     1 つ残るだけで、すべてのプロジェクトのサブエージェントの呼び出しが止まり続けないようにする。guard.sh は移さない）
 #   - 迷う形は封印する側: 作業フォルダかプロジェクトを決められない（プロジェクトの欄の無い古い形の記録を含む）・同じ作業フォルダで 2 つ以上・
 #     control に診断区間の印か封印があるのに記録の置き場所を確かめられない（過去の sealed-ended だけでは封印しない）。壊れた記録
 #     （通常のファイルでない・リンク・読めない・時刻が無い）は一度は結び、結んだ後に clear-handoff/broken/ へ名前を変えて移す
 #   - end で、自分の封印に carried_from があれば、そのセッションの control の封印を sealed-ended へ移す（前のセッションの end の移しを、
 #     後継の終わりまで遅らせる）。ただし、前のセッションに「再開した印」（control/{sid}/resumed）があれば
-#     移さない（再開して動いているセッションを封印の外にしない）。印は、SessionStart（resume・compact・未知の値・読めない source）が、
-#     control か sealed-ended に自分の封印があるときに、戻す扱いより先に置き、そのセッション自身の SessionEnd が外す
+#     移さない（再開して動いているセッションを封印の外にしない）。印は、SessionStart（source によらない）が、control か sealed-ended に
+#     自分の封印があるときに、戻す扱いより先に置き、そのセッション自身の SessionEnd が外す（置けなかったときは、自分の封印が control に
+#     あれば、そのことを systemMessage の 1 行で知らせる）
 # - 外部の命令（mv・mkdir・rm・date・touch）は、すべて command -p で引く（標準の PATH の命令だけ。同じ名前の関数も飛ばす）。PATH の中身
 #   （作業ディレクトリ・対象の下の bin・有効にした venv など）によらず標準の場所の命令だけが動くので、PATH を整えず、対象の場所へ cd しない
 #   （つながらないネットワークの場所への cd で要の動きが遅れない）。標準の場所に命令が無い環境では、移せない・書けないとして止める側に倒れる
@@ -55,9 +60,10 @@
 #     start の source が無い・2 回・形の違う値・未知の値のときは、戻す扱いの後に clear と同じく持ち越しも確かめる
 # - 移すのはリンクでない通常のファイルだけ。基点から置き場所までのフォルダがリンクなら移さない。移し先に何かあれば移さない
 #   （移せないときは封印が control に残る側に倒れる。end で移せなければ、そのセッションは封印のまま）
-# - end・start の終了コードは常に 0。標準エラーには失敗の 1 行だけ。標準出力は、start で封印を戻せなかったときか持ち越したときの
-#   {"systemMessage": ...} の 1 行（解除の方法・命令は書かない）か、ほかのセッションの封印が残っているときの知らせの 1 行だけ
-#   （利用者に知らせる）。ほかは何も出さない（SessionStart の JSON でない標準出力は会話に入る）
+# - end・start の終了コードは常に 0。標準エラーには失敗の 1 行だけ。標準出力は、start で封印を戻せなかったとき・自分の封印があるのに
+#   再開した印を置けなかったとき・持ち越したときの {"systemMessage": ...} の 1 行（解除の方法・命令は書かない）か、ほかのセッションの封印が
+#   残っているときの知らせの 1 行だけ（利用者に知らせる。startup で戻せなかったとき・印を置けなかったときはその旨の 1 行だけで、知らせと
+#   重ねない）。ほかは何も出さない（SessionStart の JSON でない標準出力は会話に入る）
 # - sealed-ended は自動では消さない（ローカルデータの削除は手動。release が外した事実の記録 sealed-ended/released/ も同じ）
 # - ホームは guard.sh と同じ規則（seal_home。MSYS・Cygwin は USERPROFILE だけ）。確かめられなければ
 #   何もしない
@@ -81,6 +87,10 @@ SEAL_RE_SOURCE='"source"[[:space:]]*:[[:space:]]*"([a-z]{1,32})"'
 # start で封印を戻せなかったときに、SessionStart の出力（systemMessage）で利用者に知らせる 1 行の本文（接頭辞
 # 「<SEAL_PLUGIN_NAME>: 」は seal_message が付ける。JSON の文字列にそのまま入れるので、" と \ と制御文字を含めない。試験で確かめる）
 SEAL_START_FAILED='診断の後のセッションの封印を戻せませんでした（このセッションでは、フックが道具の呼び出しを止めません）。診断の後の作業は新しいセッションで行ってください'
+# start で、自分の封印が control にある（戻した後を含む）のに再開した印を置けなかったときに、SessionStart の出力（systemMessage）で利用者に
+# 知らせる 1 行の本文（印が無いと、/clear の後のセッションの終わりに、このセッションの封印が移り得る。接頭辞は seal_message が付ける。外す
+# 方法は書かない。JSON の文字列にそのまま入れるので、" と \ と制御文字を含めない。試験で確かめる）
+SEAL_START_UNMARKED='診断の後のセッションの封印が、ほかのセッションの終わりに外れることがあります（再開したセッションの印を置けませんでした）。診断の後の作業は新しいセッションで行ってください'
 # 封印と持ち越しの記録の run_id（入れ子の無い正規の JSON の 1 行）と、値だけの run_id の形
 SEAL_RE_RUN='"run_id":"(r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8})"'
 SEAL_RE_RUN_ONLY='^r[0-9]{8}T[0-9]{6}Z-[0-9a-f]{8}$'
@@ -148,6 +158,9 @@ SEAL_HOME=
 # touch -t の時刻の綴り・ISO の時刻の綴り（seal_stamp_of・seal_iso_of）
 SEAL_REF=
 SEAL_REF_TRIED=
+# 壊れた /clear の持ち越しの記録の古さを比べる基準のファイル（更新時刻が今 − SEAL_CLEAR_KEEP_S 秒。seal_tidy が 1 回ごとに作って消す。
+# SEAL_REF とは別のもの。作れなければ空）
+SEAL_CLEAR_REF=
 SEAL_STAMP=
 SEAL_ISO=
 SEAL_CIVIL=
@@ -215,7 +228,8 @@ seal_note() {
 }
 
 seal_message() {
-  # $1 本文（SEAL_START_FAILED か SEAL_CLEAR_CARRIED）。SessionStart の出力（systemMessage）の 1 行を、接頭辞を付けて標準出力に出す
+  # $1 本文（SEAL_START_FAILED・SEAL_START_UNMARKED・SEAL_CLEAR_CARRIED か、残った封印の知らせ）。SessionStart の出力（systemMessage）の 1 行を、
+  # 接頭辞を付けて標準出力に出す
   printf '{"systemMessage":"%s: %s"}\n' "$SEAL_PLUGIN_NAME" "$1"
 }
 
@@ -439,11 +453,14 @@ seal_tidy() {
   # どのセッションのものも。フォルダがリンクでなく、印がリンクでない通常のファイルで、今の版の形の期限を過ぎたもの。その印のセッションでも
   # 診断区間の外として扱われる記録で、封印は別の記録なので触れない）・片づけの途中で残った期限切れの印の一時の名前（seal_tidy_leftovers）・
   # 期限切れの pending（pending/*.json。bb.pending/1 の expires_at の切り捨てた秒より今が後）・/clear の持ち越しの記録のうち、置き場所が
-  # リンクでないフォルダで、読めるリンクでない通常のファイルで、時間の 2 倍（SEAL_CLEAR_KEEP_S）より古いもの（ended と started）。読めない
-  # 記録・版の違う記録・封印・sealed-ended・再開した印は消さない（読めない持ち越しの記録は、/clear の SessionStart が一度結んでから broken へ
-  # 移す）。今の時刻を読めなければ何もしない。外部の命令は標準の PATH の mv・rm だけ（PATH を整えず、どこへも cd しない）
-  local m p rec kind item content dir
-  local -a dead=()
+  # リンクでないフォルダで、読めるリンクでない通常のファイルで、時間の 2 倍（SEAL_CLEAR_KEEP_S）より古いもの（ended と started）。版の違う
+  # 記録・封印・sealed-ended・再開した印は消さない。壊れた持ち越しの記録（通常のファイルでない・リンク・読めない・時刻の無いもの）は消さず、
+  # 更新から SEAL_CLEAR_KEEP_S 秒を過ぎたものだけを clear-handoff/broken/ へ名前を変えて移す（それまでは、/clear の SessionStart と guard.sh が
+  # 一度は結ぶ。更新の古さは今 − SEAL_CLEAR_KEEP_S 秒の基準のファイルとの [ -nt ] で比べ、リンクは指す先の更新時刻で見る〔先の無いリンクは
+  # 古いとして移す〕。基準のファイルを作れなければ移さない。移せなければ標準エラーの 1 行）。今の時刻を読めなければ何もしない。外部の命令は
+  # 標準の PATH の mv・rm・touch だけ（PATH を整えず、どこへも cd しない）
+  local m p rec kind item content dir i dst
+  local -a dead=() broken=() broken_kind=()
   seal_now
   [ -n "$SEAL_NOW" ] || return 0
   seal_plain_dir "$SEAL_BASE" || return 0
@@ -485,13 +502,18 @@ seal_tidy() {
     for kind in ended started; do
       seal_plain_dir "$dir/$kind" || continue
       for rec in "$dir/$kind"/*.json; do
-        [ -f "$rec" ] && [ ! -L "$rec" ] || continue
+        seal_absent "$rec" && continue
         content=
-        IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$rec"
-        [[ $content =~ $SEAL_RE_REC_EPOCH ]] || continue
-        if seal_old "${BASH_REMATCH[1]}"; then
-          dead[${#dead[@]}]=$rec
+        if [ -f "$rec" ] && [ ! -L "$rec" ]; then
+          IFS= read -r -d '' -n "$SEAL_FILE_MAX" content 2>/dev/null <"$rec"
+          if [[ $content =~ $SEAL_RE_REC_EPOCH ]]; then
+            seal_old "${BASH_REMATCH[1]}" && dead[${#dead[@]}]=$rec
+            continue
+          fi
         fi
+        # 壊れた記録（通常のファイルでない・リンク・読めない・時刻が無い）。古さは移すときに基準のファイルと比べる
+        broken[${#broken[@]}]=$rec
+        broken_kind[${#broken_kind[@]}]=$kind
       done
     done
     if [ "${#dead[@]}" -gt 0 ]; then
@@ -500,8 +522,50 @@ seal_tidy() {
         seal_absent "$item" && SEAL_TIDY_HANDOFF=$((SEAL_TIDY_HANDOFF + 1))
       done
     fi
+    if [ "${#broken[@]}" -gt 0 ] && seal_clear_ref_make; then
+      i=0
+      while [ "$i" -lt "${#broken[@]}" ]; do
+        rec=${broken[$i]}
+        kind=${broken_kind[$i]}
+        i=$((i + 1))
+        # 更新が基準より新しい（SEAL_CLEAR_KEEP_S 秒の内の）記録は残す（/clear の SessionStart と guard.sh が一度は結ぶ）
+        [ "$rec" -nt "$SEAL_CLEAR_REF" ] && continue
+        seal_absent "$rec" && continue
+        if ! seal_make_dir "$dir/broken"; then
+          seal_note "/clear の持ち越しの壊れた記録を脇へ移せません"
+          break
+        fi
+        dst="$dir/broken/$kind.${rec##*/}.$SEAL_NOW.$$.t$i"
+        if seal_absent "$dst" && command -p mv -f -- "$rec" "$dst" 2>/dev/null; then
+          SEAL_TIDY_HANDOFF=$((SEAL_TIDY_HANDOFF + 1))
+        else
+          seal_note "/clear の持ち越しの壊れた記録を脇へ移せません"
+        fi
+      done
+      command -p rm -f -- "$SEAL_CLEAR_REF" 2>/dev/null
+      SEAL_CLEAR_REF=
+    fi
   fi
   return 0
+}
+
+seal_clear_ref_make() {
+  # 壊れた /clear の持ち越しの記録の古さを比べる基準のファイル（更新時刻が今 − SEAL_CLEAR_KEEP_S 秒）を、基点の下の一時の名前
+  # （.seal-ref.<今の時刻>.<PID>.<乱数>。一段目の走査に掛からず、残っても seal_tidy_leftovers が片づける）に作り、SEAL_CLEAR_REF に入れて 0。
+  # 作れなければ空で 1（移さない側）。seal_ref_make（SEAL_RECENT_S 秒の SEAL_REF。1 回だけ作る）とは別のもの。外部の命令は標準の PATH の
+  # touch で、TZ=UTC0 で -t の時刻を UTC として読ませる
+  local f
+  SEAL_CLEAR_REF=
+  [ -n "$SEAL_NOW" ] && [ "$SEAL_NOW" -gt "$SEAL_CLEAR_KEEP_S" ] || return 1
+  seal_plain_dir "$SEAL_BASE" || return 1
+  f="$SEAL_BASE/.seal-ref.$SEAL_NOW.$$.$RANDOM"
+  seal_absent "$f" || return 1
+  seal_stamp_of $((SEAL_NOW - SEAL_CLEAR_KEEP_S))
+  if ! TZ=UTC0 command -p touch -t "$SEAL_STAMP" -- "$f" 2>/dev/null || [ ! -f "$f" ] || [ -L "$f" ]; then
+    seal_absent "$f" || command -p rm -f -- "$f" 2>/dev/null
+    return 1
+  fi
+  SEAL_CLEAR_REF=$f
 }
 
 # ---- 開いたままのセッションの手がかりと、残った封印の数え方（startup の知らせと release で使う）----
@@ -1270,9 +1334,10 @@ seal_end_release() {
 }
 
 seal_mark_resumed() {
-  # SessionStart（resume・compact・未知の値・読めない source）のセッションに、control か sealed-ended に自分の封印が
-  # あれば、再開した印 control/{sid}/resumed を置く（既に何かあれば何もしない）。後継の end の carried_from の片付けは、印のあるセッションの
-  # 封印を移さない。置けなければ標準エラーの 1 行
+  # SessionStart（source によらない）のセッションに、control か sealed-ended に自分の封印があれば、再開した印 control/{sid}/resumed を
+  # 置く（既に何かあれば何もしない。自分の封印がどこにも無い新しいセッションには、印もフォルダも作らない）。後継の end の carried_from の
+  # 片付けは、印のあるセッションの封印を移さない。置いた・既にある・自分の封印が無いなら 0。自分の封印があるのに置けなければ、標準エラーの
+  # 1 行を出して 1（利用者への知らせは呼び手の seal_start が出す）
   local dir="$SEAL_BASE/control/$SEAL_SID" mark="$SEAL_BASE/control/$SEAL_SID/$SEAL_RESUMED_NAME"
   if seal_absent "$dir/seal.json" && seal_absent "$SEAL_BASE/sealed-ended/$SEAL_SID.json"; then
     return 0
@@ -1282,6 +1347,7 @@ seal_mark_resumed() {
   if ! seal_plain_dir "$SEAL_BASE" || ! seal_make_dir "$SEAL_BASE/control" || ! seal_make_dir "$dir" ||
     ! seal_write_record "$mark" "{\"epoch\":${SEAL_NOW:-null},\"schema\":\"bb.seal-resumed/1\",\"session_id\":\"$SEAL_SID\"}"; then
     seal_note "再開したセッションの印を置けません（/clear の後のセッションの終わりに、このセッションの封印が外れることがあります）"
+    return 1
   fi
   return 0
 }
@@ -1418,6 +1484,13 @@ seal_start_failed() {
   exit 0
 }
 
+seal_start_unmarked() {
+  # 自分の封印が control にあるのに再開した印を置けなかったこと（/clear の後のセッションの終わりに、このセッションの封印が移り得ること）を、
+  # 標準出力の {"systemMessage": ...} の 1 行で利用者に知らせて終える（標準エラーの 1 行は seal_mark_resumed が出す）
+  seal_message "$SEAL_START_UNMARKED"
+  exit 0
+}
+
 seal_start_restore() {
   # sealed-ended/{sid}.json → control/{sid}/seal.json（control に封印があれば移さない）。戻すものが無い・戻せたら 0。戻せなければ標準エラーの
   # 1 行を出して 1（利用者への知らせは呼び手が出す）
@@ -1440,18 +1513,23 @@ seal_start_restore() {
 }
 
 seal_start() {
-  # SessionStart: source が startup なら封印を戻さない（新しい session_id のセッション）。resume・compact は sealed-ended/{sid}.json →
-  # control/{sid}/seal.json。clear は、/clear で終わった封印か診断区間のあるセッションの封印を、同じ作業フォルダの
-  # 新しいセッションに持ち越す（seal_start_clear）。source が無い・2 回・形の違う値・未知の値は、戻す扱いの後に clear と同じく
-  # 持ち越しも確かめる（戻す扱いを先にして、どちらの失敗でも先に終えずに、封印を失わない順にする）。持ち越したら SEAL_CLEAR_CARRIED を、
-  # 戻せなかった・持ち越せなかったら SEAL_START_FAILED を知らせる（どちらか 1 行）。古い記録と壊れた記録は、封印を作った後に
-  # 片付ける。clear のほか（resume・compact・未知の値・読めない source）は、戻す扱いより先に再開した印を置き
-  # （後継の end の片付けと同時でも封印を失わない順）、持ち越して封印を作ったときも印を置く。
-  # 要の動き（再開した印・封印を戻す扱い・持ち越し）を最初に行い、残った記録の片づけ（seal_tidy）はどの source でもその後に行う（片づけが
-  # 遅れても取り消されても、封印は先に掛かっている）。startup は戻すものが無いので、片づけの後に、ほかのセッションの残った封印があれば
-  # 知らせる（seal_leftover_notice。新しいセッションを始めるたびに 1 行。clear・resume・compact・未知の値では知らせない〔/clear の前の
-  # セッションの封印は持ち越しのために残っている。同じ会話の続きでは繰り返さない〕）
-  local kind=other failed=
+  # SessionStart: source によらず、control か sealed-ended に自分の封印があれば再開した印を置き（seal_mark_resumed）、sealed-ended/{sid}.json
+  # があれば control/{sid}/seal.json に戻す（seal_start_restore。版の更新などで再開が startup か clear で来ても、封印なしで再開しない。
+  # /clear の前のセッションが control に封印を残したまま再開したときも印が置かれ、後継の end がその封印を移さない。新しいセッションの
+  # session_id には自分の封印が無いので、印もフォルダも作らない）。clear は、/clear で終わった封印か診断区間のあるセッションの封印を、
+  # 同じ作業フォルダの新しいセッションに持ち越す（seal_start_clear）。source が無い・2 回・形の違う値・未知の値は、戻す扱いの後に clear と
+  # 同じく持ち越しも確かめる（戻す扱いを先にして、どちらの失敗でも先に終えずに、封印を失わない順にする）。持ち越したら SEAL_CLEAR_CARRIED を、
+  # 戻せなかった・持ち越せなかったら SEAL_START_FAILED を、自分の封印が control にある（戻した後を含む）のに再開した印を置けなかったら
+  # SEAL_START_UNMARKED を知らせる（どれか 1 行。戻せなかった旨が先で、印を置けなかった旨は持ち越した旨より先）。古い記録と壊れた記録は、
+  # 封印を作った後に片付ける。
+  # 順は、印 → 戻す → 持ち越し（印を戻す扱いより先に置くのは、後継の end の片付けと同時でも封印を失わないため。clear の新しいセッションは、
+  # 印を見る時点では持ち越しの封印がまだ無いので、持ち越した封印には印を置かない。clear のほか〔未知の値・読めない source〕は、持ち越して
+  # 封印を作ったときも印を置く）。要の動き（再開した印・封印を戻す扱い・持ち越し）を最初に行い、残った記録の片づけ（seal_tidy）はどの
+  # source でもその後に行う（片づけが遅れても取り消されても、封印は先に掛かっている）。startup は、片づけの後に、ほかのセッションの残った
+  # 封印があれば知らせる（seal_leftover_notice。新しいセッションを始めるたびに 1 行。戻せなかったとき・印を置けなかったときはその旨の 1 行
+  # だけを出し、知らせと重ねない。clear・resume・compact・未知の値では知らせない〔/clear の前のセッションの封印は持ち越しのために残っている。
+  # 同じ会話の続きでは繰り返さない〕）
+  local kind=other failed= unmarked=
   if [[ $SEAL_HEAD != *'"source"'*'"source"'* ]] && [[ $SEAL_HEAD =~ $SEAL_RE_SOURCE ]]; then
     case ${BASH_REMATCH[1]} in
       startup) kind=startup ;;
@@ -1459,26 +1537,37 @@ seal_start() {
       resume | compact) kind=same ;;
     esac
   fi
+  seal_mark_resumed || unmarked=1
+  seal_start_restore || failed=1
+  # 印を置けなかった旨を知らせるのは、自分の封印が control にある（戻した後を含む）ときだけ
+  seal_absent "$SEAL_BASE/control/$SEAL_SID/seal.json" && unmarked=
   if [ "$kind" = startup ]; then
     seal_tidy
+    # 戻せなかったとき・印を置けなかったときは、その 1 行だけを出して終える（残った封印の知らせと重ねない。SessionStart の出力は 1 行）
+    [ -z "$failed" ] || seal_start_failed ""
+    [ -z "$unmarked" ] || seal_start_unmarked
     seal_leftover_notice
     exit 0
   fi
-  if [ "$kind" != clear ]; then
-    seal_mark_resumed
-    seal_start_restore || failed=1
-    if [ "$kind" = same ]; then
-      seal_tidy
-      [ -z "$failed" ] || seal_start_failed ""
-      exit 0
-    fi
+  if [ "$kind" = same ]; then
+    seal_tidy
+    [ -z "$failed" ] || seal_start_failed ""
+    [ -z "$unmarked" ] || seal_start_unmarked
+    exit 0
   fi
   seal_start_clear
   if [ -n "$SEAL_HIT" ]; then
     if seal_carry "$SEAL_SID" "$SEAL_CARRY_RUN" "$SEAL_CARRY_FROM"; then
-      [ "$kind" = clear ] || seal_mark_resumed
+      if [ "$kind" != clear ]; then
+        if seal_mark_resumed; then
+          unmarked=
+        else
+          unmarked=1
+        fi
+      fi
       seal_clear_tidy ended
       seal_tidy
+      [ -z "$unmarked" ] || seal_start_unmarked
       seal_message "$SEAL_CLEAR_CARRIED"
       exit 0
     fi
@@ -1489,6 +1578,7 @@ seal_start() {
   seal_clear_tidy ended
   seal_tidy
   [ -z "$failed" ] || seal_start_failed ""
+  [ -z "$unmarked" ] || seal_start_unmarked
   exit 0
 }
 
@@ -1705,12 +1795,13 @@ seal_release_main() {
     seal_note "制御面の置き場所（基点・control・sealed-ended）がリンクかフォルダでないので、何も変えません（references/ops/incident.md の 4 章の手順で確かめてください）"
     exit 1
   fi
-  # 残っていても判定を変えない記録（期限切れの診断区間の印・期限切れの pending・古い持ち越しの記録・片づけの途中で残った一時の名前）を、
+  # 残っていても判定を変えない記録（期限切れの診断区間の印・期限切れの pending・古い持ち越しの記録・片づけの途中で残った一時の名前）と、
+  # 120 秒を過ぎた壊れた持ち越しの記録（broken へ移す。表示では古い記録と合わせて「古いか壊れた」の件数に数える）を、
   # 端末かどうかによらず先に片づける（ほかのセッションの道具の呼び出しの片づけと同じ記録だけ。封印には触れない）
   seal_tidy
   seal_say "$SEAL_PLUGIN_NAME: 残った封印を確かめます"
   if [ $((SEAL_TIDY_MARKERS + SEAL_TIDY_PENDINGS + SEAL_TIDY_HANDOFF)) -gt 0 ]; then
-    seal_say "片づけた記録: 期限切れの診断区間の印 $SEAL_TIDY_MARKERS 件・期限切れの pending $SEAL_TIDY_PENDINGS 件・古い /clear の持ち越しの記録 $SEAL_TIDY_HANDOFF 件"
+    seal_say "片づけた記録: 期限切れの診断区間の印 $SEAL_TIDY_MARKERS 件・期限切れの pending $SEAL_TIDY_PENDINGS 件・古いか壊れた /clear の持ち越しの記録 $SEAL_TIDY_HANDOFF 件"
   fi
   # 端末と CLAUDECODE の確かめは、一覧を出す前に行う。落ちたら、残った封印の件数と案内だけを出す（一覧の session_id・作業フォルダ・対象の
   # 実体パスを、「!」やモデルの Bash の道具の出力として会話に入れない）

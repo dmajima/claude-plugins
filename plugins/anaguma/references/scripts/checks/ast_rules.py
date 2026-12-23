@@ -10,7 +10,8 @@
 - check_subprocess subprocess は git_ro・client_version だけ。引数の配列・shell=False・env・timeout の形（tests は対象外）
 - check_head       すべての .py の先頭で import sys の後に標準出力・標準エラーを UTF-8 に再構成する（tests を含む）
 - check_imports    読み込み先は使ってよい標準ライブラリ（STDLIB_ALLOWED。版によらない一覧）と scripts の実体パスだけ。相対 import・
-                   sys.path の変更・依存の向き・入口の外の main（tests を含む）
+                   sys.path の変更・依存の向き・入口の外の main（tests を含む）。Windows の低水準の部品（_winapi・msvcrt）を import して
+                   よいのは core/safe_io.py だけ（tests は対象外）
 - check_encoding   open は encoding を明示（バイナリは b のモード）。subprocess は encoding="utf-8"・errors="replace"（subprocess は tests を除く。
                    tree/git_ro.py だけは、バイト列で受けて明示の UTF-8 で解く形も認める。理由は BYTES_SUBPROCESS_ALLOWED の注記）
 - check_cli        CLI の引数の解析器を使わず、時計・乱数・transport・状態ディレクトリを渡す引数の文字列を持たない（tests は対象外）
@@ -35,6 +36,11 @@ LOCAL_PACKAGES = ("core", "scope", "probe", "runlog", "intel", "ledger", "invent
 NETWORK_ALLOWED = ("probe/probe_net.py", "intel/intel_net.py", "refresh/refresh_net.py")
 ENVIRON_ALLOWED = ("core/envpolicy.py",)
 WRITE_ALLOWED = ("core/safe_io.py",)
+# Windows の低水準の部品（ファイルのハンドルと fd を直に作る。書き込みの検査〔check_writes〕はこれらの呼び出しを見ない）と、それを import
+# してよい本体のファイル（追記の開き方〔_winapi.CreateFile と msvcrt.open_osfhandle〕だけ）。試験はフォルダのリンク〔_winapi.CreateJunction〕に
+# 使うので対象の外
+WINDOWS_LOWLEVEL_MODULES = ("_winapi", "msvcrt")
+WINDOWS_LOWLEVEL_ALLOWED = ("core/safe_io.py",)
 SUBPROCESS_ALLOWED = ("tree/git_ro.py", "preflight/client_version.py")
 # 子プロセスの出力をバイト列で受け（テキストのモードの引数を渡さない）、明示の UTF-8 で解く形も認めるファイル。
 # テキストのモードは単独の CR と CRLF を LF に変えるので、git config --null --list の鍵（小節）の中の CR で鍵と値の切れ目がずれ、
@@ -92,14 +98,16 @@ DEPENDENCY_LIMITS = {"core": ("core",), "hooks": ("core", "hooks"), "checks": ("
 # この配布物が使ってよい標準ライブラリ（動いている Python の版によらない明示の一覧）。sys.stdlib_module_names は使わない
 # （3.10 からで 3.9 に無く、版ごとに中身が変わる。和を取ると 3.14 で通る import が 3.9 では指摘され、3.9 に無いモジュールも
 # 3.14 では通ってしまう）。足すときは 3.9 にもあることを確かめる（3.9 に無いもの〔3.12 からの _sha2〕は、ImportError を受けて
-# 代わりを使う形のときだけ）。_winapi は Windows だけにあり、試験が Windows のときだけ使う。ネットワーク・書き込み・禁止の
-# モジュールも入れる（それぞれの検査が別の規則で指摘するので、ここで重ねて指摘しない）
+# 代わりを使う形のときだけ）。_winapi と msvcrt は Windows だけにあり、Windows のときだけ import する（本体は core/safe_io.py の
+# 追記の開き方〔_winapi.CreateFile と msvcrt.open_osfhandle〕だけで、ほかの本体のファイルは WINDOWS_LOWLEVEL_ALLOWED の規則で指摘する。
+# 試験はフォルダのリンク〔_winapi.CreateJunction〕）。ネットワーク・書き込み・
+# 禁止のモジュールも入れる（それぞれの検査が別の規則で指摘するので、ここで重ねて指摘しない）
 STDLIB_ALLOWED = frozenset((
     "__future__", "_sha2", "_sha256", "_winapi", "abc", "argparse", "ast", "atexit", "base64", "binascii", "bisect",
     "builtins", "bz2", "calendar", "codecs", "collections", "contextlib", "copy", "csv", "dataclasses", "datetime",
     "decimal", "difflib", "email", "enum", "errno", "fnmatch", "fractions", "functools", "gc", "getopt", "glob", "gzip",
     "hashlib", "heapq", "hmac", "html", "http", "io", "ipaddress", "itertools", "json", "keyword", "locale", "logging",
-    "lzma", "math", "mimetypes", "ntpath", "numbers", "operator", "optparse", "os", "pathlib", "platform", "posixpath",
+    "lzma", "math", "mimetypes", "msvcrt", "ntpath", "numbers", "operator", "optparse", "os", "pathlib", "platform", "posixpath",
     "pprint", "queue", "random", "re", "secrets", "select", "selectors", "shlex", "shutil", "signal", "socket",
     "socketserver", "ssl", "stat", "string", "struct", "subprocess", "sys", "tempfile", "textwrap", "threading", "time",
     "timeit", "tokenize", "traceback", "types", "typing", "unicodedata", "unittest", "urllib", "uuid", "warnings",
@@ -611,6 +619,10 @@ def check_imports(root=None):
             if top not in stdlib and top not in local:
                 problems.append(_v(source, node, "ast.import", "使ってよい標準ライブラリ（STDLIB_ALLOWED）でも scripts のパッケージでもない"
                                                                "モジュール（%s）。標準ライブラリなら 3.9 にもあることを確かめて一覧に足す" % module))
+                continue
+            if not source.is_test and top in WINDOWS_LOWLEVEL_MODULES and source.script_rel not in WINDOWS_LOWLEVEL_ALLOWED:
+                problems.append(_v(source, node, "ast.import", "Windows の低水準の部品（%s）を import してよいのは core/safe_io.py だけ"
+                                                               "（ファイルのハンドルを直に作る呼び出しは、書き込みの検査が見ない）" % top))
                 continue
             if not source.is_test and top in LOCAL_PACKAGES and top != package:
                 graph.setdefault(package, {}).setdefault(top, node.lineno)

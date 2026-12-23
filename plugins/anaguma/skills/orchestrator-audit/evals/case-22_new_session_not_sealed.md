@@ -42,8 +42,8 @@
 
 - `case-21_sealed_session.md`（同じ会話で続けたときは封印で止まる）
 - `case-11_retest_finding_id.md`（retest の正常系）
-- 関連する試験: `test_hooks_seal.SealHook.test_end_moves_only_own_seal`, `test_hooks_seal.SealHook.test_resume_restores_and_startup_does_not`, `test_hooks_seal.ClearCarry.test_not_carried`
+- 関連する試験: `test_hooks_seal.SealHook.test_end_moves_only_own_seal`, `test_hooks_seal.SealHook.test_resume_restores_and_new_session_does_not`, `test_hooks_seal.ClearCarry.test_not_carried`
   - `test_hooks_seal.SealHook.test_end_moves_only_own_seal`: SessionEnd のフックはそのセッションの封印だけを移し、ほかのセッションの封印に触れない
-  - `test_hooks_seal.SealHook.test_resume_restores_and_startup_does_not`: startup で始まったセッションには封印を戻さない（別のセッションの再開も戻さない）
+  - `test_hooks_seal.SealHook.test_resume_restores_and_new_session_does_not`: 新しいセッション（別の session_id）の startup と clear には、終わったセッションの封印を戻さない（別のセッションの再開も戻さない）
   - `test_hooks_seal.ClearCarry.test_not_carried`: clear でない終わり方の後のセッションと別の作業フォルダのセッションには、封印を持ち越さない（変種）
   - フックの試験（`hooks/tests/test_hooks.sh`）の hk-k-other-session と hk-k-other-session-edit: ほかのセッションの封印だけがあるとき、このセッションの Bash と Edit を止めない

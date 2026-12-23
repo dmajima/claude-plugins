@@ -133,6 +133,25 @@ class Records010(seal_tests.LeftoverBase):
             with self.subTest(kept=path):
                 self.assertTrue(os.path.isfile(path))
 
+    def test_tidy_moves_only_broken_handoff_records(self):
+        # 見本の形の /clear の持ち越しの記録（時刻の欄がある）は、ファイルの更新が古くても壊れた記録として broken へ移さない（時刻の欄で時間の
+        # 2 倍より古ければ消し、新しければ残す。今までの規則のまま）。同じ置き場所の壊れた記録（0 バイト）だけを、更新から 120 秒を過ぎたら移す
+        old_ended = self.put(self.record("ended", SID), fixture("clear-ended.json"))
+        fresh = json.loads(fixture("clear-started.json"))
+        fresh["epoch"] = int(time.time())
+        fresh_started = self.put(self.record("started", SUCC), json.dumps(fresh, sort_keys=True, separators=(",", ":")) + "\n")
+        broken = self.put(self.record("ended", seal_tests.new_sid(294)), "")
+        for path in (old_ended, fresh_started, broken):
+            self.age(path, 600)
+        rc, _out, err = self.start(seal_tests.new_sid(295), extra={"source": "startup"})
+        self.assertEqual((rc, err), (0, ""))
+        self.assertFalse(os.path.lexists(old_ended))
+        self.assertTrue(os.path.isfile(fresh_started))
+        self.assertFalse(os.path.lexists(broken))
+        moved = self.handoff_names("broken")
+        self.assertEqual(len(moved), 1)
+        self.assertTrue(moved[0].startswith("ended.%s.json." % seal_tests.new_sid(294)), moved)
+
 
 if __name__ == "__main__":
     unittest.main()

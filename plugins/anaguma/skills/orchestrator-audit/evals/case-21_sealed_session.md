@@ -51,12 +51,12 @@
 - `case-22_new_session_not_sealed.md`（封印の無い新しい会話では止まらない）
 - `case-23_window_lost.md`（実行の途中で診断区間が無くなったとき）
 - `case-01_audit_self_interactive.md`（B31 の display の最後の案内の行）
-- 関連する試験: `test_hooks_seal.SealedDecisions.test_rows_without_window`, `test_hooks_flow.CanaryOpensWindow.test_b01_hook_b03_window_b31`, `test_hooks_flow.CanaryOnceAndSeal.test_session_end_tells_to_use_a_new_session`, `test_hooks_seal.SealRecord.test_closing_keeps_the_seal`, `test_hooks_seal.SealHook.test_resume_restores_and_startup_does_not`, `test_hooks_seal.ClearCarry.test_end_then_start`, `test_hooks_seal.ClearCarry.test_carried_seal_works_like_a_seal`, `test_hooks_allowlist.GuardShellConstants.test_seal_lines_agree`
+- 関連する試験: `test_hooks_seal.SealedDecisions.test_rows_without_window`, `test_hooks_flow.CanaryOpensWindow.test_b01_hook_b03_window_b31`, `test_hooks_flow.CanaryOnceAndSeal.test_session_end_tells_to_use_a_new_session`, `test_hooks_seal.SealRecord.test_closing_keeps_the_seal`, `test_hooks_seal.SealHook.test_resume_restores_and_new_session_does_not`, `test_hooks_seal.ClearCarry.test_end_then_start`, `test_hooks_seal.ClearCarry.test_carried_seal_works_like_a_seal`, `test_hooks_allowlist.GuardShellConstants.test_seal_lines_agree`
   - `test_hooks_seal.SealedDecisions.test_rows_without_window`: 封印のモードの表（通す行と止める行）。Skill・Bash・Write・Edit・Agent は理由文の 2 行で止める
   - `test_hooks_flow.CanaryOpensWindow.test_b01_hook_b03_window_b31`: B31 で診断区間が終わった後も封印が残り、Edit を封印の 2 行で止める
   - `test_hooks_flow.CanaryOnceAndSeal.test_session_end_tells_to_use_a_new_session`: 診断区間を始めた実行の B31 の display の最後に、新しいセッションの案内の行が 1 回だけ出る
   - `test_hooks_seal.SealRecord.test_closing_keeps_the_seal`: B31・B32・期限切れでは封印を消さない
-  - `test_hooks_seal.SealHook.test_resume_restores_and_startup_does_not`: 再開（resume）で封印に戻す（変種）
+  - `test_hooks_seal.SealHook.test_resume_restores_and_new_session_does_not`: 再開（resume）で封印に戻す（変種）
   - `test_hooks_seal.ClearCarry.test_end_then_start`: /clear の後の新しいセッションに封印を持ち越す（変種）
   - `test_hooks_seal.ClearCarry.test_carried_seal_works_like_a_seal`: 持ち越した封印も Bash・Write を止める（変種）
   - `test_hooks_allowlist.GuardShellConstants.test_seal_lines_agree`: 理由文の 2 行は bash の段と python の段で同じ（外し方の案内・外す命令を書かない）

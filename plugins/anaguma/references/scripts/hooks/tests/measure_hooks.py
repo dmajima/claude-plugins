@@ -3,7 +3,7 @@
 #     [--only <場面,…>] [--plugin-root <別の写しのプラグインの根。直す前と後を比べるとき>]
 # 一時のホームに制御面の記録を作り、フックの設定（.claude-plugin/plugin.json の hooks が指す adapters/claude-code.json。hooks の鍵が無い
 # 古い写しは既定の hooks/hooks.json）の各イベントの command を Claude Code と同じく bash -c で起こして（command は、command を動かしている
-# bash 自身〔$BASH〕で入口のスクリプト〔一段目〕を起こし、PATH で bash を探さない）、起動から終わりまでの時間（ミリ秒）を測り、場面ごとの p50・
+# bash 自身〔$BASH〕を特権モード〔-p〕で起こして入口のスクリプト〔一段目〕を動かし、PATH で bash を探さない）、起動から終わりまでの時間（ミリ秒）を測り、場面ごとの p50・
 # p95・p99・最大を出す（百分位は小さい順に並べた ceil(比 × 回数) 番目の値。回数が 100 より少ないと p99 は最大と同じ）。測る bash のフォルダを
 # PATH の先頭に足す（今の形の command は PATH を使わない。PATH で bash を探す前の形〔bash "…"〕の写しを --plugin-root で比べるときに、その
 # command の bash が測る bash と同じものになるようにする。Windows の Git の bin\bash.exe は、自分でも Git の usr\bin を PATH の先頭に足す）。
@@ -283,7 +283,7 @@ def main(argv=None):
     env["HOME"] = to_slash(home.home)
     env["USERPROFILE"] = home.home
     env["CLAUDE_PLUGIN_ROOT"] = to_slash(plugin)
-    # 測る bash のフォルダを PATH の先頭に足す（今の形の command は $BASH で入口を起こすので PATH を使わない。PATH で bash を探す前の形の写しを
+    # 測る bash のフォルダを PATH の先頭に足す（今の形の command は "$BASH" -p で入口を起こすので PATH を使わない。PATH で bash を探す前の形の写しを
     # 比べるときに、その command の bash を測る bash にそろえる）
     env["PATH"] = os.path.dirname(os.path.abspath(bash)) + os.pathsep + env.get("PATH", "")
     # Git Bash の /tmp を、消えない一時フォルダにする（一時のホームを指させない）

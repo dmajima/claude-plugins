@@ -490,9 +490,10 @@ class AdapterJson(unittest.TestCase):
                     # 全部の道具に当たる意味を版の解釈に任せるので置かない）。SessionEnd・SessionStart の source・reason の絞り込みは seal.sh が
                     # 入力で行う（matcher に頼らない）
                     self.assertEqual(sorted(entry), ["hooks"])
-                # command は入口のスクリプトを起こすだけ（引数・前置き・制御構造を持たない。command を動かしている bash 自身〔$BASH。shell が bash
-                # なので Claude Code が起こした bash の絶対の綴り〕で起こし、PATH で bash を探さない。ホストは入口の名前の claude- で決める）
-                self.assertEqual(hook["command"], '"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/%s"' % hook_testlib.ENTRIES[event])
+                # command は入口のスクリプトを起こすだけ（-p のほかの選択肢・引数・前置き・制御構造を持たない。command を動かしている bash 自身
+                # 〔$BASH。shell が bash なので Claude Code が起こした bash〕を特権モード〔-p〕で起こし、PATH で bash を探さない。入口の bash は
+                # 環境の関数・SHELLOPTS・BASHOPTS と BASH_ENV・ENV の起動ファイルを読まない。ホストは入口の名前の claude- で決める）
+                self.assertEqual(hook["command"], '"$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/%s"' % hook_testlib.ENTRIES[event])
                 self.assertEqual(os.path.normcase(hook_testlib.entry_script(event)), os.path.normcase(ENTRY_FILES[event]))
 
     def test_no_split_entry(self):
@@ -509,8 +510,9 @@ class AdapterJson(unittest.TestCase):
 
 
 class EntryScripts(unittest.TestCase):
-    """フックの入口のスクリプト（一段目）。制御面にイベントごとの記録が無ければ bash の組み込みだけで 0、あれば BASH_ENV と ENV を空にした
-    特権モード（-p）の bash で guard.sh・seal.sh を決まった引数で起こす。コードの行（注記を除く）を全部突き合わせる"""
+    """フックの入口のスクリプト（一段目。設定の command が特権モード〔-p〕の bash で動かす）。制御面にイベントごとの記録が無ければ bash の
+    組み込みだけで 0、あれば BASH_ENV と ENV を空にした特権モード（-p）の bash で guard.sh・seal.sh を決まった引数で起こす。コードの行
+    （注記を除く）を全部突き合わせる（入口が -p で動いても、BASH_ENV・ENV の変数は残るので、最初の文の印は同じに取れる）"""
 
     # LD-120 の補い 3（LD-128 の (1)）: 4 つの入口は同じ規則でホームを決める（guard.sh・seal.sh・bb.sh と同じ。test_hooks.sh の hk-home で
     # 振る舞いを突き合わせる）。MSYS・Cygwin は USERPROFILE だけ（HOME の値は使わない）。ホームを確かめられなければ、印を探さずに 0
@@ -597,9 +599,21 @@ class EntryScripts(unittest.TestCase):
 
 @unittest.skipIf(BASH is None, "環境: bash が見つからない")
 class AdapterCommand(unittest.TestCase):
-    """フックの設定の command を、Claude Code と同じく bash -c で起こす通しの試験（command は、command を動かしている bash 自身〔$BASH〕で入口の
-    スクリプトを起こし、入口が -p の bash で guard.sh・seal.sh を起こす）。command は PATH で bash を探さないので、PATH は整えない（ほかの試験
-    は、入口のスクリプトを試験の bash で直に起こす。hook_testlib）。一時のホームを使い、利用者のホーム側の基点に触れない"""
+    """フックの設定の command を、Claude Code と同じく bash -c で起こす通しの試験（command は、command を動かしている bash 自身〔$BASH〕を
+    特権モード〔-p〕で起こして入口のスクリプトを動かし、入口が -p の bash で guard.sh・seal.sh を起こす）。command は PATH で bash を探さない
+    ので、PATH は整えない（ほかの試験は、入口のスクリプトを試験の bash で直に起こす。hook_testlib）。一時のホームを使い、利用者のホーム側の
+    基点に触れない"""
+
+    # 入口の bash が特権モードでないと本体を起こさずに 0 で終わり得る、環境の選択肢と関数（-p の bash は読まない。BASH_ENV が指すファイルの
+    # 選択肢〔set -f〕の行は、ファイルを一時フォルダに作るので bash_env_rows が足す。外側の bash に効く SHELLOPTS の noexec と BASH_ENV の中の
+    # exit は、プラグインの中からは塞げないので、ここに入れない）
+    PRIVILEGED_ROWS = (
+        ("noglob", {"SHELLOPTS": "braceexpand:hashall:interactive-comments:noglob"}),
+        ("failglob", {"BASHOPTS": "failglob"}),
+        ("onecmd", {"SHELLOPTS": "braceexpand:hashall:interactive-comments:onecmd"}),
+        ("function-exec", {"BASH_FUNC_exec%%": "() { builtin exit 0; }"}),
+        ("function-bracket", {"BASH_FUNC_[%%": "() { return 1; }"}),
+    )
 
     SESSION = "5b82308b-4773-4dea-9424-e47e5e450d22"
 
@@ -612,7 +626,7 @@ class AdapterCommand(unittest.TestCase):
         os.makedirs(self.cwd)
         self.base = os.path.join(self.home, *names.DATA_ROOT_RELATIVE)
 
-    def env(self, path=None):
+    def env(self, path=None, extra=None):
         env = envpolicy.child_env()
         env["HOME"] = self.home.replace("\\", "/")
         env["USERPROFILE"] = self.home
@@ -621,19 +635,20 @@ class AdapterCommand(unittest.TestCase):
         env["TMP"] = env["TEMP"] = tempfile.gettempdir()
         if path is not None:
             env["PATH"] = path
+        env.update(extra or {})
         return env
 
-    def run_text(self, text, data, path=None, outer=None):
-        """命令の文字列 text を bash -c で起こし（outer を渡すと、外側の bash でその文を実行してから text を eval する）、入力の JSON を標準
-        入力に渡す。(終了コード, 標準出力, 標準エラー)"""
+    def run_text(self, text, data, path=None, outer=None, extra=None):
+        """命令の文字列 text を bash -c で起こし（outer を渡すと、外側の bash でその文を実行してから text を eval する。extra はフックの環境に
+        足す変数）、入力の JSON を標準入力に渡す。(終了コード, 標準出力, 標準エラー)"""
         argv = [BASH, "-c", text] if outer is None else [BASH, "-c", outer + '; eval "$1"', "bb-adapter", text]
-        done = subprocess.run(argv, input=json.dumps(data, ensure_ascii=False).encode("utf-8"), env=self.env(path), cwd=self.cwd,
+        done = subprocess.run(argv, input=json.dumps(data, ensure_ascii=False).encode("utf-8"), env=self.env(path, extra), cwd=self.cwd,
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
 
-    def run_command(self, event, data, path=None, outer=None):
+    def run_command(self, event, data, path=None, outer=None, extra=None):
         """event の command を bash -c で起こす。(終了コード, 標準出力, 標準エラー)"""
-        return self.run_text(hook_testlib.command(event), data, path, outer)
+        return self.run_text(hook_testlib.command(event), data, path, outer, extra)
 
     def fake_bash(self, name, body):
         """偽の bash（名前が bash の sh のスクリプト。Git Bash も POSIX の bash も、PATH の探索でこれに当たる）を置いたフォルダ"""
@@ -654,13 +669,23 @@ class AdapterCommand(unittest.TestCase):
         data.update(extra)
         return data
 
+    def seal_record(self):
+        return '{"created_at":"2026-12-01T00:00:00.000Z","run_id":"r20261123T010203Z-1a2b3c4d","schema":"bb.seal/1","session_id":"%s"}\n' % self.SESSION
+
     def write_seal(self):
         path = os.path.join(self.base, "control", self.SESSION, "seal.json")
         os.makedirs(os.path.dirname(path))
         with open(path, "w", encoding="utf-8", newline="\n") as handle:
-            handle.write('{"created_at":"2026-12-01T00:00:00.000Z","run_id":"r20261123T010203Z-1a2b3c4d","schema":"bb.seal/1","session_id":"%s"}\n'
-                         % self.SESSION)
+            handle.write(self.seal_record())
         return path
+
+    def write_sealed_ended(self):
+        """終えたセッションの封印（sealed-ended）だけを置く。(resume で戻す先の control の封印の場所, sealed-ended の場所)"""
+        ended = os.path.join(self.base, "sealed-ended", self.SESSION + ".json")
+        os.makedirs(os.path.dirname(ended))
+        with open(ended, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(self.seal_record())
+        return os.path.join(self.base, "control", self.SESSION, "seal.json"), ended
 
     def test_no_record_ends_quietly(self):
         # 記録が無ければ、どのイベントも 0・出力なしで終わり、状態のフォルダを作らない
@@ -731,6 +756,42 @@ class AdapterCommand(unittest.TestCase):
         self.assertNotIn(rc, (0, 2))
         self.assertEqual(out, "")
 
+    def bash_env_rows(self):
+        """BASH_ENV が指すファイルの中の選択肢の行（set -f。-p の bash は BASH_ENV を読まない。command を評価する外側の bash も読むが、command の
+        綴りに glob の文字は無いので外側には効かない。ファイルは一時フォルダに作る）"""
+        path = os.path.join(self.tmp, "bash-env-noglob.sh")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("set -f\n")
+        return [("bash-env-noglob", {"BASH_ENV": path.replace("\\", "/")})]
+
+    def test_privileged_entry_ignores_environment(self):
+        # command は入口を特権モード（-p）の bash で動かすので、フックの環境に SHELLOPTS（noglob・onecmd）・BASHOPTS（failglob）・環境の関数
+        # （exec・[）・BASH_ENV が指すファイルの選択肢（set -f）があっても、封印のある PreToolUse は止め（2 と封印の 2 行）、sealed-ended だけの
+        # セッションの SessionStart（resume）は封印を戻す。陽性の対照: -p の無い形（"$BASH" "…"）は、同じ環境で本体を起こさずに 0 で終わり、
+        # 封印を戻さない（環境の値が効いていること）
+        for label, extra in list(self.PRIVILEGED_ROWS) + self.bash_env_rows():
+            for privileged in (True, False):
+                with self.subTest(env=label, privileged=privileged):
+                    pre, start = hook_testlib.command("PreToolUse"), hook_testlib.command("SessionStart")
+                    if not privileged:
+                        pre, start = pre.replace('"$BASH" -p ', '"$BASH" ', 1), start.replace('"$BASH" -p ', '"$BASH" ', 1)
+                    shutil.rmtree(self.base, True)
+                    self.write_seal()
+                    rc, out, err = self.run_text(pre, self.tool_input("Bash", {"command": "rm -rf /"}), extra=extra)
+                    shutil.rmtree(self.base, True)
+                    control, ended = self.write_sealed_ended()
+                    rc_start, out_start, _err = self.run_text(start, self.session_input("SessionStart", source="resume"), extra=extra)
+                    if privileged:
+                        self.assertEqual((rc, out), (2, ""))
+                        self.assertEqual(err.split("\n"), list(guard.SEAL_LINES) + [""])
+                        self.assertEqual((rc_start, out_start), (0, ""))
+                        self.assertTrue(os.path.isfile(control))
+                        self.assertFalse(os.path.lexists(ended))
+                    else:
+                        self.assertEqual((rc, rc_start), (0, 0))
+                        self.assertFalse(os.path.lexists(control))
+                        self.assertTrue(os.path.isfile(ended))
+
 
 class CodexAdapterJson(unittest.TestCase):
     """Codex のフックの設定（.codex-plugin/plugin.json の hooks が指す adapters/codex.json）。事象の並びは Claude Code の設定と同じ
@@ -786,13 +847,35 @@ class CodexAdapterJson(unittest.TestCase):
 
 class CodexEntryScripts(unittest.TestCase):
     """Codex の入口のスクリプト（codex-pre.sh・codex-post.sh・codex-end.sh・codex-start.sh）。この版は何もしない: コードの行（注記を除く）は
-    exit 0 の 1 行だけ（入力を読まず・何も書かず・制御面を見ず・guard.sh と seal.sh を起こさない）"""
+    exit 0 の 1 行だけ（入力を読まず・何も書かず・制御面を見ず・guard.sh と seal.sh を起こさない）。この期待を変える（入口の中身を変える）
+    ときは、入口のスクリプトの名前（command の綴り）も変える（Codex の信頼はフックの定義だけから作る値に結び付き、中身だけの変更では、この版で
+    信頼した利用者のもとで新しい中身が確かめ直しなしで動く。references/scripts/hooks-contract.md の「中身を変えるときの決まり」）。0.1.0 の
+    4 つの名前は凍結した一覧（FROZEN_0_1_0）に置き、その名前のファイルがあれば、中身が exit 0 だけであることを別に確かめる（入口の一覧と期待を
+    一緒に変えても、名前を変えずに中身だけを変えた更新は落ちる）"""
+
+    # 0.1.0 で配った入口の名前（凍結した一覧。書き換えない）。この名前のファイルが残る限り、中身は 0.1.0 と同じ何もしない形（コードの行は
+    # exit 0 だけ）。中身を変えるときは新しい名前の入口を作る（入口の名前とこの試験の期待を一緒に変えて通す形にしない）
+    FROZEN_0_1_0 = ("codex-pre.sh", "codex-post.sh", "codex-end.sh", "codex-start.sh")
 
     def test_code_lines(self):
         self.assertEqual(sorted(CODEX_ENTRY_FILES), sorted(AdapterJson.EVENTS))
         for event, path in sorted(CODEX_ENTRY_FILES.items()):
             with self.subTest(event=event):
                 code = [line for line in read_text(path).split("\n") if line.strip() and not line.lstrip().startswith("#")]
+                self.assertEqual(code, ["exit 0"])
+
+    def test_frozen_names_keep_the_empty_body(self):
+        # 中身だけを変えた更新（入口の名前は 0.1.0 のまま）は、この試験で落ちる。1 行目の shebang・注記・空行を除いたコードの行が exit 0 だけ
+        folder = os.path.join(_SCRIPTS, "hooks")
+        for name in self.FROZEN_0_1_0:
+            path = os.path.join(folder, name)
+            if not os.path.lexists(path):
+                continue
+            with self.subTest(name=name):
+                self.assertTrue(os.path.isfile(path) and not os.path.islink(path))
+                lines = read_text(path).split("\n")
+                self.assertEqual(lines[0], "#!/usr/bin/env bash")
+                code = [line for line in lines[1:] if line.strip() and not line.lstrip().startswith("#")]
                 self.assertEqual(code, ["exit 0"])
 
     def test_shape_and_name(self):
