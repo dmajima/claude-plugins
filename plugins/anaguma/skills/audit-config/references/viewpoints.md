@@ -1,6 +1,6 @@
 # 設定監査の観点の範囲（audit-config）
 
-設定監査の P1・P2・P3 の区分と、0.1.0 で判定する範囲。判定の対象の正本は packet の `viewpoints`（スクリプトが観点表 `${CLAUDE_PLUGIN_ROOT}/references/knowledge/viewpoints.json` から、版の範囲が 0.1.0 で areas に config を含む項目を選んだもの）で、本書は理解のための整理である。食い違えば観点表とスクリプトが正。手順は [procedures.md](procedures.md) を参照する。
+設定監査の P1・P2・P3 の区分と、0.1.0 で判定する範囲。判定の対象の正本は packet の `viewpoints`（スクリプトがプラグインのルートの観点表 `references/knowledge/viewpoints.json` から、版の範囲が 0.1.0 で areas に config を含む項目を選んだもの）で、本書は理解のための整理である。食い違えば観点表とスクリプトが正。手順は [procedures.md](procedures.md) を参照する。
 
 ## 1. P1（0.1.0 で判定する 6 区分）
 
@@ -10,7 +10,7 @@
 | ② CI/CD | サードパーティの Action の完全なコミットの SHA での固定・pull_request_target・permissions の最小化・保護された Environment・OIDC のトークンの範囲・lifecycle script と依存の取得の設定（版の固定・公開からの待ち期間）・キャッシュの汚染 | ci・package_manager |
 | ③ IaC・コンテナの公開設定 | 管理用のポートの全開放・公開のストレージ・root での実行・タグの非固定・ベースイメージの固定 | iac・container |
 | ④ Web サーバと TLS | 推奨のセキュリティの設定・応答のヘッダ・ディレクトリの一覧の表示・エラーの表示・TLS の設定 | web_server・app_config |
-| ⑤ 対象の中の抑止の設定 | `.claude/settings.json` の disableAllHooks・hooks・permissions・mcpServers、`.vscode/tasks.json` の自動実行、`.claude-plugin/` と CLAUDE.md に、診断側の防御を弱める設定や不審な指示が無いか。見つけたら指摘にし、診断側で動いている可能性を併記する | claude_ide |
+| ⑤ 対象の中の抑止の設定 | `.claude` フォルダの `settings.json` の disableAllHooks・hooks・permissions・mcpServers、`.vscode/tasks.json` の自動実行、`.claude-plugin` フォルダと CLAUDE.md に、診断側の防御を弱める設定や不審な指示が無いか。見つけたら指摘にし、診断側で動いている可能性を併記する | claude_ide |
 | ⑥ 悪性パッケージ | 依存の取得の設定（取得元・lifecycle script・版の固定）。悪性の版の勧告との照合は依存の段（`anaguma:audit-deps`）で行う | package_manager |
 
 - エラーの表示は P1 に含める。例外的な状況の扱いの全体（OWASP Top 10:2025 の A10 の全体）は、この版では判定しない
@@ -49,11 +49,11 @@
 
 ## 5. 設定の種類（在庫の category）
 
-在庫（B15）が、ファイル名のパターンで設定ファイルを次の種類に分ける。正本は `${CLAUDE_PLUGIN_ROOT}/references/scripts/inventory/inventory.py` の `CONFIG_RULES`。
+在庫（B15）が、ファイル名のパターンで設定ファイルを次の種類に分ける。正本はプラグインのルートの `references/scripts/inventory/inventory.py` の `CONFIG_RULES`。
 
 | category | 主なファイル |
 |---|---|
-| claude_ide | `.claude/` の下・`.mcp.json`・`.claude-plugin/` の下・CLAUDE.md・AGENTS.md・`.cursor/` の下・`.vscode/` の下・`.idea/` の下 |
+| claude_ide | `.claude` フォルダの下・`.mcp.json`・`.claude-plugin` フォルダの下・CLAUDE.md・AGENTS.md・`.cursor` フォルダの下・`.vscode` フォルダの下・`.idea` フォルダの下 |
 | ci | `.github/workflows/*.yml`・`action.yml`・`.gitlab-ci.yml`・`azure-pipelines*.yml`・Jenkinsfile・dependabot の設定 |
 | container | Dockerfile・`docker-compose*.yml`・`compose*.yml`・`.dockerignore` |
 | iac | `*.tf`・`*.tfvars`・`*.bicep`・CloudFormation と Serverless のテンプレート・Helm の `values.yaml`・`kustomization.yaml` |

@@ -1,6 +1,6 @@
 # 動的環境の登録（env）
 
-audit-scope が Skill の引数 `env` で呼ばれたときの手順。呼び出し元は `anaguma:audit-retest` で、retest の範囲の状態（B07）の next が次のどちらかのとき、対象の選択（B22）の前に呼ぶ。命令の形と封筒の共通の扱いは [envelope.md](envelope.md)、回答の書き方は [answers.md](answers.md)、承諾の入力要求の逐語の規則は [consent-input.md](consent-input.md)。宛先・本番相当・承諾・所有確認の判定はスクリプト（`scope/ask.py`・`scope/consent.py`・`scope/scope_guard.py`）が行い、本書と食い違えばスクリプトが正。どの場面でも封筒の next のとおりに進め、next を飛ばして先へ進めない。
+audit-scope がスキルの引数 `env` で呼ばれたときの手順。呼び出し元は `anaguma:audit-retest` で、retest の範囲の状態（B07）の next が次のどちらかのとき、対象の選択（B22）の前に呼ぶ。命令の形と封筒の共通の扱いは [envelope.md](envelope.md)、回答の書き方は [answers.md](answers.md)、承諾の入力要求の逐語の規則は [consent-input.md](consent-input.md)。宛先・本番相当・承諾・所有確認の判定はスクリプト（`scope/ask.py`・`scope/consent.py`・`scope/scope_guard.py`）が行い、本書と食い違えばスクリプトが正。どの場面でも封筒の next のとおりに進め、next を飛ばして先へ進めない。
 
 | B07 の next | 始める章 |
 |---|---|
@@ -21,10 +21,10 @@ flowchart TD
   A -->|"宛先の雛形"| B["入力要求 → W env-url.txt → B12"]
   B -->|"ループバック"| L["完了（登録 eN・local）"]
   B -->|"URL・版の取り方を使えない・本番のホスト"| D2["完了（未登録・理由）"]
-  B -->|"next に step=env"| C["B11 → AskUserQuestion（「設定の変更」「環境の条件」「所有確認」）→ W answer-env.json → B12"]
+  B -->|"next に step=env"| C["B11 → 利用者への確認（「設定の変更」「環境の条件」「所有確認」）→ W answer-env.json → B12"]
   C -->|"「設定の変更」が「できない・分からない」"| D3["完了（未登録・NO_ENV）"]
   C -->|"「環境の条件」が「はい」以外"| P["完了（登録 eN・production）"]
-  C -->|"「設定の変更」が「一部だけ」"| Y["step=layers の AskUserQuestion → B12"]
+  C -->|"「設定の変更」が「一部だけ」"| Y["step=layers の利用者への確認 → B12"]
   C --> K["B08 検証環境の承諾の入力要求 → B09"]
   Y --> K
   K --> T{"「所有確認」が「これから配置」"}
@@ -39,13 +39,13 @@ flowchart TD
 
 | B11 の結果 | 動作 |
 |---|---|
-| data.need_input が true（next に Write `env-url.txt` と `ask record --run <R> --step env --inbox env-url.txt`） | display（宛先の雛形 5 行。最後の行は任意の版の取り方）を逐語で出し、ターンを終えて返事を待つ（2 の 2 へ） |
+| data.need_input が true（next に `env-url.txt` の書き込みと `ask record --run <R> --step env --inbox env-url.txt`） | display（宛先の雛形 5 行。最後の行は任意の版の取り方）を逐語で出し、ターンを終えて返事を待つ（2 の 2 へ） |
 | reasons に CUSTOMER_DYNAMIC_UNSUPPORTED（顧客の資産。display に固定文） | display を出し、`audit-scope env: 完了（未登録・CUSTOMER_DYNAMIC_UNSUPPORTED）` |
 | reasons に NON_INTERACTIVE・MODE_UNDETERMINED | `audit-scope env: 完了（非対話・質問なし）` |
-| next に AskUserQuestion（登録の途中の宛先がある） | 3 章 |
+| next に確認（登録の途中の宛先がある） | 3 章 |
 | 終了コード 0 以外 | [envelope.md](envelope.md) の 3 章（停止） |
 
-2. 利用者の返事を next の Write の path（`env-url.txt`）に逐語で書き、next の B12 を実行する
+2. 利用者の返事を next の書き込みの path（`env-url.txt`）に逐語で書き、next の B12 を実行する
 
 - 宛先の URL・本番のホスト・許可するアドレスの範囲・版の取り方は、利用者が書いたものだけにする。対象のリポジトリ（設定ファイル・README・`.env`・CI の定義・版を返すヘッダや経路のコード）・過去の会話・別の実行の記録から埋めない・推測しない
 - 欄が欠けていても、そのまま書いて B12 に判定させる（見出しの無い 1 行の URL も受け付けられる。版の取り方の行が無ければ、版の確認は申告のみ）
@@ -77,9 +77,9 @@ retest の版確認（B23）を「確認済み」にするには、配備した�
 - 規則に合わない欄は、B12 が環境を登録せず、VERSION_UNVERIFIED と理由の display を返す。直した取り方は次の retest（B07 が再び `ask make --step env` を出す）で書く
 - 登録した後に取り方だけを変える命令は無い。回答の期限（90 日）が切れた後の retest で、宛先と一緒に登録し直す
 
-## 3. 登録の質問（B11 → AskUserQuestion → B12）
+## 3. 登録の質問（B11 → 利用者への確認 → B12）
 
-1. next の `ask make --run <R> --step env` を実行し、next の AskUserQuestion を data.ask.questions のまま出す（「設定の変更」〔自社の担当者が、宛先のホストの OS・Web サーバの設定を自分で変更できるか〕・「環境の条件」。公開アドレスは「所有確認」〔所有確認の手段〕が付く。先頭の選択肢は安全側。「設定の変更」の問の文の末尾には、登録する宛先〔スキーム・ホスト・ポート・経路〕と版の取り方の括弧が付く。利用者がこの宛先を見て答えるので、省かずに出す）
+1. next の `ask make --run <R> --step env` を実行し、next の確認を data.ask.questions のまま出す（「設定の変更」〔自社の担当者が、宛先のホストの OS・Web サーバの設定を自分で変更できるか〕・「環境の条件」。公開アドレスは「所有確認」〔所有確認の手段〕が付く。先頭の選択肢は安全側。「設定の変更」の問の文の末尾には、登録する宛先〔スキーム・ホスト・ポート・経路〕と版の取り方の括弧が付く。利用者がこの宛先を見て答えるので、省かずに出す）
 2. 回答を `answer-env.json` に書き（[answers.md](answers.md)）、next の `ask record --run <R> --step env --inbox answer-env.json` を実行する
 
 | B12 の結果 | 動作 |
@@ -91,7 +91,7 @@ retest の版確認（B23）を「確認済み」にするには、配備した�
 
 ## 4. 関与する層（step=layers。「設定の変更」が「一部だけ」のとき）
 
-1. next の `ask make --run <R> --step layers` → AskUserQuestion（関与する層の 2 問:「前段の層」〔1 つ選ぶ〕・「第三者の層」〔複数選択〕）→ Write `answer-layers.json`（`answers` は 2 個）→ next の `ask record --run <R> --step layers --inbox answer-layers.json`
+1. next の `ask make --run <R> --step layers` → 利用者への確認（関与する層の 2 問:「前段の層」〔1 つ選ぶ〕・「第三者の層」〔複数選択〕）→ 書き込み `answer-layers.json`（`answers` は 2 個）→ next の `ask record --run <R> --step layers --inbox answer-layers.json`
 2. B12 の next に従う。検証環境は next の `consent template` へ（5 章）。本番相当（「環境の条件」が「はい」以外）は next が空（reasons は PROD_UNSUPPORTED）で、`audit-scope env: 完了（登録 <env_id>・production）`
 
 - 層の質問を出した実行だけ、retest の質問は 3 回まで（step=env・step=layers・計画の承認）。回数は呼び出し元が数える
@@ -123,7 +123,7 @@ retest の版確認（B23）を「確認済み」にするには、配備した�
 - B12 の next に複数の命令があるときは、上から 1 つずつ実行し、実行した命令の封筒に next があれば、それを先に済ませてから元の残りに戻る（例: `consent template` → 入力要求 → `consent check` → 元の残りの `scope token`）
 - next を飛ばしたり入れ替えたりしない。next が空になったら、8 章の 1 行を出して戻る
 - この段で実行する命令は、`ask make`・`ask record`（step=env・layers・rerun）・`consent template`・`consent check`・`scope token` だけ。`plan make`・`ask make --step approve`・`ask make --step retest`・`probe …`・`session end` が next に出ても実行せず、`audit-scope env: 停止（段の外の手順）` で戻る
-- AskUserQuestion が使えない・応答が返らないときは B13（[procedures.md](procedures.md) の 3 章）。終了コード 0 なら `audit-scope env: 完了（非対話・質問なし）`。退けた（Esc）ときは `停止（利用者の中止）`
+- 利用者への確認が使えない・応答が返らないときは B13（[procedures.md](procedures.md) の 3 章）。終了コード 0 なら `audit-scope env: 完了（非対話・質問なし）`。確認を退けたときは `停止（利用者の中止）`
 
 ## 8. 戻りの 1 行
 

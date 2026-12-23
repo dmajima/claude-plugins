@@ -1,8 +1,8 @@
 # 実行手順
 
-このファイルはスキル `audit-report` の手順の細部を定める。命令の決定の条件の正本は [../SKILL.md](../SKILL.md) の実行フロー 1、表示・提出前の確認・依頼への対応の規則は [rules.md](rules.md)、エージェントの段は [agent-roles.md](agent-roles.md) に置く。封筒と報告書の形の正本は bb.sh とスクリプト（`${CLAUDE_PLUGIN_ROOT}/references/scripts/report/report_render.py`）で、本書と食い違えばスクリプトが正。
+このファイルはスキル `audit-report` の手順の細部を定める。命令の決定の条件の正本は [../SKILL.md](../SKILL.md) の実行フロー 1、表示・提出前の確認・依頼への対応の規則は [rules.md](rules.md)、エージェントの段は [agent-roles.md](agent-roles.md) に置く。封筒と報告書の形の正本は bb.sh とスクリプト（プラグインのルートの `references/scripts/report/report_render.py`）で、本書と食い違えばスクリプトが正。
 
-> 環境構築（venv）は bb.sh の B01 が行う（`${CLAUDE_PLUGIN_ROOT}/references/scripts/setup/`）。本スキルは venv を作らず、python を直接起動しない。
+> 環境構築（venv）は bb.sh の B01 が行う（プラグインのルートの `references/scripts/setup/`）。本スキルは venv を作らず、python を直接起動しない。
 
 ## 用語
 
@@ -38,14 +38,14 @@
 1. args を `--run <R> --mode <M>` として読む。`<R>` が B01 の封筒の run_id と一致し、`<M>` が audit か retest であることを確かめる
 2. 直前の封筒の cmd が `report render` なら、B28 は実行済みである。SKILL.md の前提の表の 2 行目のとおりに戻る（2 章と 3 章は行わない）
 3. ENTRY（B01 の data.entry の綴りのまま）と REST `report render --run <R>` から、命令 `bash "<ENTRY>" report render --run <R>` を組み立てる。直前の封筒の next の command の文字列は実行に使わない
-4. 直前の封筒の next に report render の Bash の要素があれば、その command の ENTRY の後ろ（2 個目の `"` に続く半角空白 1 つより後）が REST `report render --run <R>` と一致することを確かめる。要素が無ければ照合しない
-5. 1 か 4 の確認が通らない・ENTRY が会話の中に無いときは、SKILL.md の前提の表の 1 行目のとおりに戻る（Bash 0 回・出力は `audit-report: 停止（前提の不足）` の 1 行だけ）
+4. 直前の封筒の next に report render の命令の要素があれば、その command の ENTRY の後ろ（2 個目の `"` に続く半角空白 1 つより後）が REST `report render --run <R>` と一致することを確かめる。要素が無ければ照合しない
+5. 1 か 4 の確認が通らない・ENTRY が会話の中に無いときは、SKILL.md の前提の表の 1 行目のとおりに戻る（シェルの道具の実行 0 回・出力は `audit-report: 停止（前提の不足）` の 1 行だけ）
 
 | 判定 | 命令 | 理由 |
 |---|---|---|
 | OK | `bash "<ENTRY>" report render --run <R>` | ENTRY は data.entry の綴りのまま。REST は bb.sh の B28 の形のまま |
 | NG | 直前の封筒の next の command の文字列をそのまま実行する | 命令は data.entry で組み立てる。next は REST の照合にだけ使う |
-| NG | `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh" report render --run <R>` | `$` を含む命令は診断区間の中の許可形の外（`${CLAUDE_PLUGIN_ROOT}` は B01 だけに使う） |
+| NG | `bash "${<プラグインのルートの変数>}/references/scripts/entry/bb.sh" report render --run <R>` | `$` を含む命令は診断区間の中の許可形の外（変数の綴りをシェルに渡さない。ホストの補足の「起動の部品とプラグインのルート」） |
 | NG | `cd <対象> && bash "<ENTRY>" report render --run <R>` | 前後にコマンドを付けない |
 | NG | `bash "<ENTRY>" report render --run <R> --mode audit` | B28 の形に無い引数（使い方の誤り。終了コード 2） |
 
@@ -53,9 +53,9 @@
 
 ### 処理
 
-1. Bash で 1 章の命令を 1 回だけ実行する。timeout は 600000（照合した next の要素の timeout_ms が整数ならその値）。run_in_background を指定しない
+1. シェルの道具で 1 章の命令を 1 回だけ実行する。時間の上限（timeout）は 600000（照合した next の要素の timeout_ms が整数ならその値）。背景に回さない（シェルの道具に渡す欄はホストの補足の「シェルの道具」）
 2. 標準出力の `{"bb":"1"` で始まる 1 行を封筒として読む（標準エラーの行は読まなくてよい）。JSON として読めない・欄が欠ける・bb が "1" でない・run_id が `<R>` と違うときは、終了コード 1 と同じに扱う
-3. 封筒が無い（フックが止めた・時間切れ・bb.sh が見つからない）ときは、Bash の出力（フックの理由文を含む）をそのまま示し、推測の説明（原因の推定・回避の方法）を足さず、再実行せずに戻る
+3. 封筒が無い（フックが止めた・時間切れ・bb.sh が見つからない）ときは、シェルの道具の出力（フックの理由文を含む）をそのまま示し、推測の説明（原因の推定・回避の方法）を足さず、再実行せずに戻る
 4. 封筒の display を [rules.md](rules.md) の 1 章のとおりに出す
 5. 3 章の表で終了コードの扱いを決める
 
@@ -85,10 +85,10 @@
 | 10 | 実行単位の停止（B28 は通常返さない） | 分からない | stop の 3 要素を含む display を出して戻る |
 | 12 | 検査不能（指摘台帳か実行記録の連鎖が登録簿と一致しない） | 材料を読む段の不一致は書く前に止まる。実行記録への追記の段の不一致は書いた後 | display を出して戻る。「異常なし」「報告書を作った」と言い換えない |
 | 13 | 環境の不備（作業フォルダ・記録した python・記録の書き込み） | 書いた後にも起き得る（このとき report_rendered の記録は無い） | display を出して戻る。設定やファイルを変えない |
-| 封筒が無い | フックが止めた・時間切れ・bb.sh が見つからない | 分からない | Bash の出力をそのまま示し、推測の説明を足さずに戻る（2 章の処理 3） |
+| 封筒が無い | フックが止めた・時間切れ・bb.sh が見つからない | 分からない | シェルの道具の出力をそのまま示し、推測の説明を足さずに戻る（2 章の処理 3） |
 
 - 0 以外と封筒が無いときは、報告書を完成とみなさない。対象フォルダの `reports/<R>/` にファイルが残っていても、開かない・消さない・完成した報告書として案内しない
-- どの場合も、B28 を再実行しない・ほかの命令で代えない・報告書を自分で書かない（Write・Edit・Bash のどれでも）
+- どの場合も、B28 を再実行しない・ほかの命令で代えない・報告書を自分で書かない（書き込みの道具・編集の道具・シェルの道具のどれでも）
 - 戻った後の扱い（終了コードによらず、audit・retest は tree verify → session end、report-only は session end。session end が 0 以外のときだけ window close。B28 はやり直さない）は、`anaguma:orchestrator-audit` の封筒の扱い（終える前の事後の確認）が持つ
 
 ## 分岐ルール

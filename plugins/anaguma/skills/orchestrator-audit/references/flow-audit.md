@@ -1,6 +1,6 @@
 # audit の段の順
 
-orchestrator-audit が audit（診断一式）を進める順を定める。封筒の next があれば next を先に実行し、next が空のときは表の「次」の欄に従う。ただし next の report render（B28）は実行せず、9 で audit-report を呼ぶ（B28 は audit-report だけが実行する）。命令の形は `bash "<ENTRY>" <REST>`（ENTRY は B01 の data.entry、`<R>` は run_id）。「W」は inbox への Write、「AQ」は AskUserQuestion、「AG」は Agent（同期）。下位のスキルの呼び方と戻りの合図は [handoff.md](handoff.md) の 2 章。
+orchestrator-audit が audit（診断一式）を進める順を定める。封筒の next があれば next を先に実行し、next が空のときは表の「次」の欄に従う。ただし next の report render（B28）は実行せず、9 で audit-report を呼ぶ（B28 は audit-report だけが実行する）。命令の形は `bash "<ENTRY>" <REST>`（ENTRY は B01 の data.entry、`<R>` は run_id）。「W」は inbox への書き込み、「AQ」は利用者への確認、「AG」は packet の処理（同期）。道具の名前は、使っているホストの補足に従う。下位のスキルの呼び方と戻りの合図は [handoff.md](handoff.md) の 2 章。
 
 関連: [procedures.md](procedures.md)・[flow-retest.md](flow-retest.md)・[handoff.md](handoff.md)・[envelope.md](envelope.md)・[tools-in-window.md](tools-in-window.md)
 
@@ -12,11 +12,11 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 | 2 | canary | B02 `canary fire …` → B03 `canary check …`（どちらも next の command のまま） | 3 | 本スキル |
 | 3 | 引数 | W `args.txt`（引数の逐語）→ B04 `args validate --run <R> --inbox args.txt` | next の B05（空なら `preflight run --run <R>`） | 本スキル |
 | 4 | 開始前の検査 | B05 `preflight run --run <R>` → B06 `tree snapshot --run <R>` | B05 の後は next の B06（空なら `tree snapshot --run <R>`）、B06 の後は 5（report-only は 9） | 本スキル |
-| 5 | 範囲の確定 | Skill `anaguma:audit-scope`（args `confirm`）。audit-scope が B07 scope show・B21 acceptance check（登録済みの対象のとき）・B11 `--step asset`（再実行で差分があれば `--step rerun`）・AQ 1 回目・B12 と、顧客の B08 consent template・入力の要求・B09 consent check を実行する | 戻りの 1 行が「完了」なら 6（scope-only は 7）、「停止」なら 11 | audit-scope |
-| 6 | 在庫 | B15 `inventory scan --run <R>` → Skill `anaguma:audit-deps`（args `--run <R> --mode audit`）→ B15 の next の B18 `intel lockfiles --run <R>` | B18 の後は 7 | B15 は本スキル・B18 は audit-deps |
-| 7 | 計画と承認 | Skill `anaguma:audit-scope`（args `approve`）。audit-scope が B14 plan make・B11 `--step approve`・AQ 2 回目・B12 を実行する | 「完了」なら 8（scope-only は 11）、「停止」なら 11 | audit-scope |
-| 8 | 診断と検証 | 最初の B16 `work next --run <R>` を本スキルが実行し、data.packet.area の担当のスキル（2 章）を Skill で読み込んで、そのスキルの手順で packet のループ（AG → W `out-<P>.txt` → B20 → B16）を進める | ループの終わり（B16 の data.done が true で next に report render）で 9。next の B28 は実行しない | audit-static・audit-config・audit-deps |
-| 9 | 報告書 | Skill `anaguma:audit-report`（args `--run <R> --mode audit`）。B28 `report render --run <R>` は audit-report が 1 回だけ実行する | 戻ったら（B28 の封筒か停止の 1 行。終了コードによらない）10（report-only は 11） | audit-report |
+| 5 | 範囲の確定 | `anaguma:audit-scope` を呼ぶ（args `confirm`）。audit-scope が B07 scope show・B21 acceptance check（登録済みの対象のとき）・B11 `--step asset`（再実行で差分があれば `--step rerun`）・AQ 1 回目・B12 と、顧客の B08 consent template・入力の要求・B09 consent check を実行する | 戻りの 1 行が「完了」なら 6（scope-only は 7）、「停止」なら 11 | audit-scope |
+| 6 | 在庫 | B15 `inventory scan --run <R>` → `anaguma:audit-deps` を呼ぶ（args `--run <R> --mode audit`）→ B15 の next の B18 `intel lockfiles --run <R>` | B18 の後は 7 | B15 は本スキル・B18 は audit-deps |
+| 7 | 計画と承認 | `anaguma:audit-scope` を呼ぶ（args `approve`）。audit-scope が B14 plan make・B11 `--step approve`・AQ 2 回目・B12 を実行する | 「完了」なら 8（scope-only は 11）、「停止」なら 11 | audit-scope |
+| 8 | 診断と検証 | 最初の B16 `work next --run <R>` を本スキルが実行し、data.packet.area の担当のスキル（2 章）を呼んで読み込み、そのスキルの手順で packet のループ（AG → W `out-<P>.txt` → B20 → B16）を進める | ループの終わり（B16 の data.done が true で next に report render）で 9。next の B28 は実行しない | audit-static・audit-config・audit-deps |
+| 9 | 報告書 | `anaguma:audit-report` を呼ぶ（args `--run <R> --mode audit`）。B28 `report render --run <R>` は audit-report が 1 回だけ実行する | 戻ったら（B28 の封筒か停止の 1 行。終了コードによらない）10（report-only は 11） | audit-report |
 | 10 | 事後の確認 | B30 `tree verify --run <R>` | 11 | 本スキル |
 | 11 | 終了 | B31 `session end --run <R>` | 終わり | 本スキル |
 
@@ -26,7 +26,7 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 
 ## 2. 診断と検証（8）の packet の担当
 
-| 最初の B16 の封筒 | 担当（Skill で読み込む） |
+| 最初の B16 の封筒 | 担当（呼んで読み込む） |
 |---|---|
 | data.packet.area が static か verify | `anaguma:audit-static`（args `--run <R> --mode audit`） |
 | data.packet.area が config | `anaguma:audit-config`（args `--run <R> --mode audit`） |
@@ -46,7 +46,7 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 | 非対話 | 5 と 7 も呼ぶ（B07・B14 は実行し、質問を出さない）。入力の要求をしない。承認記録つきの scope が無ければ 4 の B05 が終了コード 10（SCOPE_UNCONFIRMED） |
 | 再実行で差分あり | 5 の質問は `--step rerun`（「前回との差分」の 1 問） |
 | 再実行で差分なし | 5 の質問なし |
-| 確認中（B05 の data.attended_provisional が true。Desktop の Code の面で CLAUDE_CODE_SESSION_ATTENDED が無い） | 5 の B07 は登録した範囲でも「対象の区分」を先に求める（data.rebind が true。前回との差分があれば「対象の区分」と「前回との差分」の 2 問を 1 回で出す）。「対象の区分」の回答がフックの記録と結び付けば対話に上がり、7 へ進む。結び付かなければ 5 の B12 が ANSWER_NOT_BOUND で止める（11）。確認中のまま 2 回目の質問を求めると、B11 が MODE_UNDETERMINED（終了コード 10）で止める（質問を出し直さずに 11） |
+| 確認中（B05 の data.attended_provisional が true。起きる面はホストの補足の「面・権限・セッション」） | 5 の B07 は登録した範囲でも「対象の区分」を先に求める（data.rebind が true。前回との差分があれば「対象の区分」と「前回との差分」の 2 問を 1 回で出す）。「対象の区分」の回答がフックの記録と結び付けば対話に上がり、7 へ進む。結び付かなければ 5 の B12 が ANSWER_NOT_BOUND で止める（11）。確認中のまま 2 回目の質問を求めると、B11 が MODE_UNDETERMINED（終了コード 10）で止める（質問を出し直さずに 11） |
 | cwd が対象の配下（対話・自分または自社の資産） | 7 の計画本文に検査の結果と基準が出る。承認すると基準を記録する（スクリプトが行う） |
 | cwd が対象の配下（顧客・非対話の一部） | 4 の B05 が終了コード 10（CWD_IN_TARGET・TARGET_CONFIG_CHANGED・TARGET_ENV_OVERRIDE）。display の起動手順（対象の実際の絶対パス入り）をそのまま出して 11 |
 | report-only | 1〜4 → 9 → 11（台帳を変えない。10 を行わない） |
@@ -57,9 +57,9 @@ orchestrator-audit が audit（診断一式）を進める順を定める。封�
 | 引数で対象が決まらない（3 の B04 の data.need_target が true） | display を示して対象の絶対パスの入力を求め、返事を W `target.txt` → next の B04 |
 | 引数の誤り（B04 が終了コード 10・ARG_INVALID） | display（有効な引数の一覧を含む 3 要素）を出して 11 |
 | audit-scope の戻りが「停止（段の外の手順）」 | audit の段の手順に無い命令（例: retest の動的環境の登録の step=env）が next に出た。display を出して 11 |
-| audit-scope の戻りが「停止（ANSWER_NOT_BOUND）」か「停止（SCOPE_CHANGE_AFTER_READ）」 | 回答が、利用者が AskUserQuestion で答えた記録と結び付かなかった・対象を読んだ後に範囲を変えようとした。display を出して 11（質問・入力要求を出し直さない。範囲を足す別の手段を試さない） |
+| audit-scope の戻りが「停止（ANSWER_NOT_BOUND）」か「停止（SCOPE_CHANGE_AFTER_READ）」 | 回答が、利用者が確認に答えた記録と結び付かなかった・対象を読んだ後に範囲を変えようとした。display を出して 11（質問・入力要求を出し直さない。範囲を足す別の手段を試さない） |
 
-## 4. AskUserQuestion の回数（audit）
+## 4. 利用者への確認の回数（audit）
 
 | 場面 | 回数 |
 |---|---|

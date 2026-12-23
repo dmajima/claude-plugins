@@ -6,7 +6,7 @@ orchestrator-audit が段の始めに下位のスキルを呼ぶ時点・呼び�
 
 ## 1. 呼び方
 
-- Skill ツールで `anaguma:<スキル名>` を呼ぶ。args は 2 章の表のとおり
+- 下位のスキルを `anaguma:<スキル名>` で呼ぶ（呼び方はホストの補足の「下位のスキル」）。args は 2 章の表のとおり
 - ENTRY・inbox・workspace は B01 の封筒（data.entry・data.inbox・data.workspace）の値で、会話の中にある。args に入れない
 - 呼ぶのは 2 章の「呼ぶ時点」で、その段の最初の命令を実行する前
 - audit-scope は段ごとに args を変えて呼ぶ（audit は confirm と approve で同じ実行に 2 回。retest は audit-retest が env で 1 回まで）。ほかのスキルは同じ実行で 1 回だけ呼び、2 回目からはすでに読み込んだ手順に従う
@@ -51,14 +51,14 @@ orchestrator-audit が段の始めに下位のスキルを呼ぶ時点・呼び�
 | 規則 | 参照 |
 |---|---|
 | display・stop を改変・要約せずに出す | [envelope.md](envelope.md) の 4 章 |
-| AskUserQuestion は next が求めたときだけで、回数は実行の全体で数える | [tools-in-window.md](tools-in-window.md) の 2 章 |
-| Agent は anaguma: 付きの 4 つの名前で、Agent の 4 つの欄のうち data.packet に値のある欄だけを渡す（背景で動いたときは完了の知らせを待つ） | [tools-in-window.md](tools-in-window.md) の 3 章 |
-| Bash は bb.sh の命令だけ | [tools-in-window.md](tools-in-window.md) の 4 章 |
+| 利用者への確認は next が求めたときだけで、回数は実行の全体で数える | [tools-in-window.md](tools-in-window.md) の 2 章 |
+| packet の処理は anaguma: 付きの 4 つの名前で、data.packet の値を変えずに渡す（結果が届くまで待つ。作法はホストの補足の「packet の処理」） | [tools-in-window.md](tools-in-window.md) の 3 章 |
+| シェルの道具は bb.sh の命令だけ | [tools-in-window.md](tools-in-window.md) の 4 章 |
 | 終了コードの扱い | [envelope.md](envelope.md) の 2 章 |
 
 ## 5. 失敗したとき
 
 | 状況 | 動作 |
 |---|---|
-| Skill の起動が失敗した（スキルが無い・エラー） | SKILL.md を Read して代わりに振る舞わない。失敗の内容を示し、`session end --run <R>` で止める（0 以外なら `window close --run <R>`） |
+| 下位のスキルの手順を読み込めない（スキルが無い・エラー） | 代わりに振る舞わない（ホストの補足の「下位のスキル」）。失敗の内容を示し、`session end --run <R>` で止める（0 以外なら `window close --run <R>`） |
 | 下位のスキルの手順が、診断区間の外の道具や段の順の表に無い命令を求めた | 実行しない。`session end --run <R>` で止めて報告する |

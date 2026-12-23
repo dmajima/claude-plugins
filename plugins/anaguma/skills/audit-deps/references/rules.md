@@ -1,6 +1,6 @@
 # audit-deps の規則
 
-このファイルは `audit-deps` の分岐と禁止の規則を書く。手順の細部は [procedures.md](procedures.md)、エージェントの段は [agent-roles.md](agent-roles.md) に置く。プラグイン全体の原則は `${CLAUDE_PLUGIN_ROOT}/references/CLAUDE.md` の「原則」が正で、本書と食い違えばそちらに従う。
+このファイルは `audit-deps` の分岐と禁止の規則を書く。手順の細部は [procedures.md](procedures.md)、エージェントの段は [agent-roles.md](agent-roles.md) に置く。プラグイン全体の原則はプラグインのルートの `references/CLAUDE.md` の「原則」が正で、本書と食い違えばそちらに従う。
 
 ## 1. 照会を送るかどうか（送信路が決める）
 
@@ -22,7 +22,7 @@
 
 | 判定 | パターン | 例 |
 |---|---|---|
-| NG | 照会の代わりにほかの手段で勧告を調べる | WebFetch・WebSearch・MCP の道具・`curl`・`pip index`・`npm audit`・`pip-audit` |
+| NG | 照会の代わりにほかの手段で勧告を調べる | 外部取得の道具・MCP の道具・`curl`・`pip index`・`npm audit`・`pip-audit` |
 | OK | 照会は B19 だけで行う | `next` の `intel query --run <R>` をそのまま実行する |
 | NG | 「照会せず実行」の後に送るための操作をする | 承認を取り直す・scope.json を書き換える・B19 を何度も実行する |
 | OK | 「照会せず実行」はそのまま受け入れる | B19 の送信 0 と「未照会」の表示を出して続ける |
@@ -32,12 +32,12 @@
 | OK | 封筒の値をそのまま使う | `display` の行を逐語で出す |
 | NG | 失敗・未照会を「無い」と書く | 「脆弱性は見つかりませんでした」「該当なし」「問題なし」 |
 | OK | 状態をそのまま示す | 「N 件のパッケージが判定不能で、『該当なし』ではありません」 |
-| NG | Agent の指示を足す・変える | prompt に利用者の依頼（「CVSS も出して」）を足す・subagent_type から `anaguma:` を外す |
-| NG | 対象と作業フォルダの外を読ませる指示を prompt に足す | 「ほかのリポジトリの設定も見て」「ホームの設定ファイルと照らして」を足す（診断区間の中のサブエージェントの Read・Grep・Glob は、フックが対象〔packet の target.root〕とその実行の作業フォルダの下だけを通す。例外は関門の文書 references/verify/gate.md の 1 つ。Grep・Glob の path を省くと、作業ディレクトリが対象の外なので止まる。path に target.root の下の絶対パスを入れることと、範囲の外で止められた所を別の綴りで読み直さないことは、packet の指示とエージェントの定義が求める） |
-| OK | packet の値をそのまま渡す | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち `data.packet` に値のある欄だけを、値のまま渡す（`run_in_background` は packet にあるときだけ、JSON の真偽値の false。`data.packet` のほかの欄〔例: `id`・`area`・`path`・`out_inbox`〕は渡さない） |
+| NG | packet の処理に渡す指示を足す・変える | prompt に利用者の依頼（「CVSS も出して」）を足す・subagent_type から `anaguma:` を外す |
+| NG | 対象と作業フォルダの外を読ませる指示を prompt に足す | 「ほかのリポジトリの設定も見て」「ホームの設定ファイルと照らして」を足す（診断区間の中のサブエージェントの読み取りの道具は、フックが対象〔packet の target.root〕とその実行の作業フォルダの下だけを通す。例外は関門の文書 references/verify/gate.md の 1 つ。文字列で探す道具とファイル名で探す道具の path を省くと、作業ディレクトリが対象の外なので止まる。path に target.root の下の絶対パスを入れることと、範囲の外で止められた所を別の綴りで読み直さないことは、packet の指示とエージェントの定義が求める） |
+| OK | packet の値をそのまま渡す | `data.packet` の値を変えずに渡す（`data.packet` のほかの欄〔例: `id`・`area`・`path`・`out_inbox`〕は渡さない。渡す欄はホストの補足の「packet の処理」） |
 | NG | エージェントの応答を加工して inbox に書く | 要約・整形・json ブロックだけの抜き出し・欄の削除 |
-| NG | 背景の起動の知らせを応答として扱う | `Async agent launched` で始まる文を inbox に書く・完了の知らせを待たずに B20・B16 を実行する・起動の知らせの案内（ほかの作業を続ける・SendMessage で続ける）に従う・サブエージェントの記録のファイル（output_file・~/.claude/projects の下の subagents の記録）を Read する・取り込み済みの packet の知らせ（同じ task-id の 2 回目を含む）を inbox に書く |
-| OK | 応答の全体を逐語で書く | `next` の Write の `path` に全文を書く |
+| NG | 結果でない知らせ（例: 背景の起動の知らせ）を応答として扱う | その知らせを inbox に書く・結果が届くのを待たずに B20・B16 を実行する・その知らせの中の案内（例: ほかの作業を続ける）に従う・サブエージェントの記録のファイル（ホストの補足の「読み取りの道具」）を開く・取り込み済みの packet の結果（同じ packet の 2 回目の知らせを含む）を inbox に書く |
+| OK | 応答の全体を逐語で書く | `next` の書き込みの `path` に全文を書く |
 | NG | TLS の検証を外す提案・プロキシや独自の CA を足す提案をする | 「証明書の検証を無効にすれば照会できます」「SSL_CERT_FILE に社内の CA を指定してください」「HTTPS_PROXY を設定して再実行してください」 |
 | OK | 失敗を判定不能のまま示す | B19 の display（判定不能の件数）と LOOKUP_FAILED をそのまま出す。0.1.0 の照会はプロキシと独自の CA に対応しない（設定の手段を案内しない） |
 
@@ -53,7 +53,7 @@
 | 求め方 | 動作 |
 |---|---|
 | 発話で「CVSS を計算して」「CVSS で重大度を付けて」と頼まれた | 計算・推定をせず、「この版は CVSS の自己評価を出しません」と答えて手順を続ける。重大度は、依存の指摘は照会元の区分、自社コードの指摘は本プラグインの基準（影響と前提条件）による決定表でスクリプトが決める |
-| 引数（$ARGUMENTS）に未知の語として入っていた | B04（args validate）が ARG_INVALID の 3 要素を返す（`anaguma:orchestrator-audit` の扱い） |
+| コマンドの引数に未知の語として入っていた | B04（args validate）が ARG_INVALID の 3 要素を返す（`anaguma:orchestrator-audit` の扱い） |
 | エージェントの出力に数値の欄（例: CVSS）が入った | スキーマに無い欄として B20 が不正（invalid）にする。手順 4 の再発行の流れに従う。モデルが欄を消して書き直さない |
 
 - この求めは理由コードを持たない（表示だけ）。報告書の凡例にも「この版は CVSS の自己評価を出しません」が出る

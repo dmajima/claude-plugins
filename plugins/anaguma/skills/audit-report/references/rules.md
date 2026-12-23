@@ -1,6 +1,6 @@
 # 表示と依頼への対応の規則
 
-このファイルはスキル `audit-report` の表示の規則・提出前の確認の扱い・依頼への対応を定める。手順は [procedures.md](procedures.md)、エージェントの段は [agent-roles.md](agent-roles.md)、禁止事項の正本は [../SKILL.md](../SKILL.md) の「重要な制約」に置く。報告書の型の正本は `${CLAUDE_PLUGIN_ROOT}/references/evidence/report-structure.md`、固定文の正本は `${CLAUDE_PLUGIN_ROOT}/references/fixed-text/fixed-texts.json` で、本書と食い違えばそちらとスクリプトが正。
+このファイルはスキル `audit-report` の表示の規則・提出前の確認の扱い・依頼への対応を定める。手順は [procedures.md](procedures.md)、エージェントの段は [agent-roles.md](agent-roles.md)、禁止事項の正本は [../SKILL.md](../SKILL.md) の「重要な制約」に置く。報告書の型の正本はプラグインのルートの `references/evidence/report-structure.md`、固定文の正本はプラグインのルートの `references/fixed-text/fixed-texts.json` で、本書と食い違えばそちらとスクリプトが正。
 
 ## 1. display の出し方
 
@@ -27,7 +27,7 @@
 | 顧客（受託開発先） | 「提出前の確認:」→ FT-L → 3 項目（推定の指摘の扱い〔推定 N 件〕・秘密と個人情報のマスク〔伏せた値 N 件〕・取扱注意の表示と共有先）→「確認者の役割と確認日を記録してください（質問はしません）」→ 事実の件数（推定・判定不能・契約の未確認の項目）→ FT-W（個人データの扱い・契約終了時の返却と削除が未確認のとき。〈〉に未確認の項目名が入った文） | 詳細のヘッダの「提出前の確認」に同じ 3 項目と、確認者の役割・確認日の記入欄 |
 | 自分または自社の資産 | 「提出前の確認: 推定 N 件・判定不能 M 件。」に FT-F2 が続く 1 行 | なし |
 
-1. 一覧を質問にしない（AskUserQuestion・入力の要求にしない）。確認者の役割と日付を聞かない
+1. 一覧を質問にしない（利用者への確認・入力の要求にしない）。確認者の役割と日付を聞かない
 2. 記入欄を埋めない・チェックを付けない・「確認済み」「提出できます」と書かない。確認は確認者が提出の前に詳細ファイルのヘッダで行う
 3. FT-L・FT-W を足さない・消さない・言い換えない。FT-W が display に無いとき（取り決めの項目がすべて確認済み）に自分で足さない
 4. 実行の最後の B31（orchestrator-audit が実行する）の display にも、顧客の資産では保存先と FT-L が出る。本スキルは B31 を実行しない

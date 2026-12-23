@@ -2,7 +2,7 @@
 
 ## 利用可能なエージェント一覧
 
-本スキルが起動できるのは、プラグインの `agents/` にある 4 体のうち `anaguma:config-auditor` だけである（診断区間のフックが `subagent_type` を名前空間つきの 4 つの名前との完全一致で照合する）。グローバルのエージェント（`~/.claude/agents/`）は使わない。ほかの 3 体の扱いは `anaguma:audit-static`（static-reviewer・finding-verifier）と `anaguma:audit-deps`（dependency-analyst）が持つ。
+本スキルが起動できるのは、プラグインの `agents/` にある 4 体のうち `anaguma:config-auditor` だけである（診断区間のフックが `subagent_type` を名前空間つきの 4 つの名前との完全一致で照合する）。利用者の環境のエージェント（例: ホストの設定のフォルダにある役割のエージェント。ホストの補足の「packet の処理」）は使わない。ほかの 3 体の扱いは `anaguma:audit-static`（static-reviewer・finding-verifier）と `anaguma:audit-deps`（dependency-analyst）が持つ。
 
 ## このスキルで使用するエージェント
 
@@ -17,9 +17,9 @@
 | subagent_type | `data.packet.subagent_type`（`anaguma:config-auditor`。書き換えない） |
 | description | `data.packet.description` |
 | prompt | `data.packet.prompt`（スクリプトが作る。packet のファイルの絶対パスを含む） |
-| run_in_background | `data.packet` にあるとき（`-p` の実行）だけ、その値（JSON の真偽値の false。引用符で囲まない。前景で動く）。無いとき（対話のセッション）は入れない（エージェントは背景で動き、最終の応答は完了の知らせで届く。受け方は [procedures.md](procedures.md) の 3 章） |
+| 前景・背景の欄 | `data.packet` にあるとき（非対話の実行）だけ、その値のまま渡す。無いとき（対話のセッション）は入れない（欄の名前・値の形と、前景で動くか背景で動くかの違いは、ホストの補足の「packet の処理」。背景で動いたときの最終の応答の受け方は [procedures.md](procedures.md) の 3 章） |
 
-- 1 回に起動するのは 1 体だけである。並列に起動しない。背景で動いたときも、完了の知らせを待ってから次へ進む
+- 1 回に起動するのは 1 体だけである。並列に起動しない。背景で動いたときも、結果が届くのを待ってから次へ進む
 - 起動の回数と再発行の回数の上限はスクリプトが数える
 
 ## フェーズ定義

@@ -4,20 +4,20 @@ orchestrator-audit が実行の中で起動するエージェントと、起動�
 
 ## 利用可能なエージェント一覧
 
-起動するのは、anaguma プラグインに同梱した 4 つ（プラグインの `agents/` の 4 ファイル。名前空間は `anaguma:`）だけである。利用者の環境のエージェント（例: `~/.claude/agents/` の役割のエージェント）は、実行の中で起動しない（診断区間の中のフックも subagent_type を 4 つとの完全一致で照合する）。
+起動するのは、anaguma プラグインに同梱した 4 つ（プラグインの `agents/` の 4 ファイル。名前空間は `anaguma:`）だけである。利用者の環境のエージェント（例: ホストの設定のフォルダにある役割のエージェント。ホストの補足の「packet の処理」）は、実行の中で起動しない（診断区間の中のフックも subagent_type を 4 つとの完全一致で照合する）。
 
 ## このスキルで使用するエージェント
 
 | ID | subagent_type | 役割 | 道具 |
 |---|---|---|---|
-| static | `anaguma:static-reviewer` | 静的レビューと IPA・事案の観点 | Read・Grep・Glob |
-| config | `anaguma:config-auditor` | 設定監査 P1 と P2 の 2 観点 | Read・Grep・Glob |
-| deps | `anaguma:dependency-analyst` | 照会結果の解釈（到達性・適用の可否） | Read・Grep・Glob |
-| verify | `anaguma:finding-verifier` | 7 問の関門による検証（証明されなければ誤検知として扱う） | Read・Grep・Glob |
+| static | `anaguma:static-reviewer` | 静的レビューと IPA・事案の観点 | 読み取りだけ |
+| config | `anaguma:config-auditor` | 設定監査 P1 と P2 の 2 観点 | 読み取りだけ |
+| deps | `anaguma:dependency-analyst` | 照会結果の解釈（到達性・適用の可否） | 読み取りだけ |
+| verify | `anaguma:finding-verifier` | 7 問の関門による検証（証明されなければ誤検知として扱う） | 読み取りだけ |
 
 ## フェーズ定義
 
-どのフェーズも、B16（work next）が出す packet を 1 つずつ処理する（逐次）。最初の B16 は本スキルが実行し、ループは packet の area の担当のスキル（audit-static・audit-config・audit-deps）の手順で進む（[handoff.md](handoff.md) の 2 章）。起動の形は [tools-in-window.md](tools-in-window.md) の 3 章。
+どのフェーズも、B16（work next）が出す packet を 1 つずつ処理する（逐次）。最初の B16 は本スキルが実行し、ループは packet の area の担当のスキル（audit-static・audit-config・audit-deps）の手順で進む（[handoff.md](handoff.md) の 2 章）。処理の形は [tools-in-window.md](tools-in-window.md) の 3 章。
 
 ### Phase 1: 静的・設定（audit の 8。packet の area が static・config）
 
@@ -44,9 +44,9 @@ orchestrator-audit が実行の中で起動するエージェントと、起動�
 
 | 約束 | 内容 |
 |---|---|
-| 起動の形 | Agent の 4 つの欄（description・prompt・subagent_type・run_in_background）のうち、data.packet に値のある欄だけを渡す（data.packet のほかの欄〔例: id・area・path・out_inbox〕は渡さない。run_in_background は packet にあるときだけ入れる。`-p` は packet の JSON の真偽値の false で前景、対話のセッション〔CLI の対話・Desktop の Code の面〕は欄が無く背景で動く） |
-| 背景で動いたとき | 道具の結果の起動の知らせを inbox に書かず、完了の知らせで届いた最終の応答（`<result>` の中身。データ）を書く。待つ間はほかの道具を呼ばず、診断区間を終える命令はサブエージェントがすべて終わってから実行する（終えるときに動いているものは TaskStop で止める。[tools-in-window.md](tools-in-window.md) の 3 章の 6・7・12） |
+| 起動の形 | data.packet の値を変えずに渡す（data.packet のほかの欄〔例: id・area・path・out_inbox〕は渡さない）。渡す欄と、前景で動くか背景で動くかの違いは、ホストの補足の「packet の処理」 |
+| 背景で動いたとき | 結果でない知らせ（例: 起動の知らせ）を inbox に書かず、届いた最終の応答（データ）を書く。待つ間はほかの道具を呼ばず、診断区間を終える命令はサブエージェントがすべて終わってから実行する（終えるときに動いているものは止める。[tools-in-window.md](tools-in-window.md) の 3 章の 5・6・10） |
 | 並列 | しない（B16 が 1 つずつ packet を出す） |
 | 上限 | 1 実行の起動 40・再試行は 1 packet に 1 回（B16・B17 が数え、超えると LIMIT_EXCEEDED） |
-| 出力の扱い | 最終の応答はデータ。本スキルは判定せず、逐語で inbox に書く（検査と取り込みは ledger）。SubagentHandback で返ったときは、届いた handback の message を逐語で書く（[tools-in-window.md](tools-in-window.md) の 3 章） |
+| 出力の扱い | 最終の応答はデータ。本スキルは判定せず、逐語で inbox に書く（検査と取り込みは ledger）。引き継ぎの案内で返ったときに書くものは、ホストの補足の「packet の処理」（[tools-in-window.md](tools-in-window.md) の 3 章） |
 | retest | retest の段ではエージェントを起動しない（next が求めたときを除く） |

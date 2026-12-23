@@ -2,7 +2,7 @@
 
 ## 利用可能なエージェント一覧
 
-診断区間の中で起動できるのは、anaguma プラグインに同梱した 4 つ（`anaguma:static-reviewer`・`anaguma:dependency-analyst`・`anaguma:config-auditor`・`anaguma:finding-verifier`）だけである。利用者の環境のエージェント（例: `~/.claude/agents/` の役割のエージェント）は、実行の中で起動しない。
+診断区間の中で起動できるのは、anaguma プラグインに同梱した 4 つ（`anaguma:static-reviewer`・`anaguma:dependency-analyst`・`anaguma:config-auditor`・`anaguma:finding-verifier`）だけである。利用者の環境のエージェント（例: ホストの設定のフォルダにある役割のエージェント。ホストの補足の「packet の処理」）は、実行の中で起動しない。
 
 ## このスキルで使用するエージェント
 
@@ -20,4 +20,4 @@
 
 ## 4 エージェントを使う段
 
-静的レビュー・設定監査・依存の解釈・指摘の検証は、audit の段（`anaguma:orchestrator-audit` から呼ぶ `anaguma:audit-static`・`anaguma:audit-config`・`anaguma:audit-deps`）が受け持つ。retest の段では next が Agent を求めないため、このスキルからは Agent を呼ばない。
+静的レビュー・設定監査・依存の解釈・指摘の検証は、audit の段（`anaguma:orchestrator-audit` から呼ぶ `anaguma:audit-static`・`anaguma:audit-config`・`anaguma:audit-deps`）が受け持つ。retest の段では next が packet の処理を求めないため、このスキルからはエージェントを起動しない。

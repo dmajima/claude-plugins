@@ -4,13 +4,13 @@
 
 ## 利用可能なエージェント一覧
 
-診断区間の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（例: `anaguma:dependency-analyst`）と完全一致させる。グローバルのエージェント（`~/.claude/agents/`）と、プラグインの外のエージェントは使わない（診断区間のフックが止める。プラグインが利用者の環境に依存しないため）。
+診断区間の中で起動できるのは、プラグイン同梱の 4 エージェント（プラグイン直下の `agents/` の static-reviewer・config-auditor・dependency-analyst・finding-verifier）だけである。subagent_type は名前空間つきの名前（例: `anaguma:dependency-analyst`）と完全一致させる。利用者の環境のエージェント（例: ホストの設定のフォルダにある役割のエージェント。ホストの補足の「packet の処理」）と、プラグインの外のエージェントは使わない（診断区間のフックが止める。プラグインが利用者の環境に依存しないため）。
 
 ## このスキルで使用するエージェント
 
 | ID | 役割 | 説明 |
 |---|---|---|
-| dependency-analyst | 照会の結果の解釈 | packet の依存（勧告のある依存・既知の侵害版に一致した依存）ごとに、適用の可否と到達性を lockfile と対象のコードの所在・逐語の引用で示し、`bb.agent-output/1` の 2 部の応答を返す。数値（例: 版・CVSS）を作らない。道具は Read・Grep・Glob だけ |
+| dependency-analyst | 照会の結果の解釈 | packet の依存（勧告のある依存・既知の侵害版に一致した依存）ごとに、適用の可否と到達性を lockfile と対象のコードの所在・逐語の引用で示し、`bb.agent-output/1` の 2 部の応答を返す。数値（例: 版・CVSS）を作らない。道具は読み取りの道具だけ |
 
 後段（このスキルは起動しない）:
 
@@ -36,7 +36,7 @@
 
 ### Phase 3: 照会の結果の解釈
 
-- **実行エージェント**: dependency-analyst（逐次。packet ごとに 1 回。`run_in_background` は `data.packet` にあるとき〔`-p` の実行。JSON の真偽値の false で前景〕だけ入れ、対話のセッションでは入れない〔背景で動き、完了の知らせを待つ〕。不正な出力のときだけ B17 で同じ packet をもう 1 回）
+- **実行エージェント**: dependency-analyst（逐次。packet ごとに 1 回。`data.packet` の値を変えずに渡し、前景で動くか背景で動くか〔背景なら結果が届くのを待つ〕はホストの補足の「packet の処理」。不正な出力のときだけ B17 で同じ packet をもう 1 回）
 - **目的**: 勧告がこの対象に当てはまるか（適用の可否）と、対象のコードから使われているか（到達性）を、所在と逐語の引用で示す
 - **入力**: packet（packages・advisory_ids・viewpoint_ids・files・do_not_read・links・instructions）
 - **出力**: 2 部の応答（見出しの本文と最後の json ブロック）→ inbox → B20 が検査して台帳に入れる
@@ -51,5 +51,5 @@
 ## 並列にしない理由
 
 - B16 は packet を 1 つずつ発行し、B20 の取り込みの後に次を出す。指摘台帳のハッシュの連鎖と、エージェントの起動と再試行の予算（起動 40・再試行 10・1 packet に 1 回）が逐次を前提にしている
-- Agent は packet の形で呼び、最終の応答が届くまで次へ進まない（背景で動いたときは完了の知らせを待つ。待たずに次へ進むと、取り込みの順が乱れる。受け方は [procedures.md](procedures.md) の 4 章）
+- packet は `data.packet` の値を変えずに処理し、最終の応答が届くまで次へ進まない（背景で動いたときは結果が届くのを待つ。待たずに次へ進むと、取り込みの順が乱れる。受け方は [procedures.md](procedures.md) の 4 章）
 - 多角的な判断は、dependency-analyst の解釈と finding-verifier の敵対的な検証の 2 段で行う。ほかのレビューのエージェントを足さない

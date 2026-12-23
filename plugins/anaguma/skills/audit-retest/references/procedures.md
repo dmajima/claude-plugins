@@ -1,6 +1,6 @@
 # 実行手順（procedures）
 
-このファイルはスキル `audit-retest` の段ごとの手順と分岐を定める。命令の形の正本はプラグインの bb.sh とスクリプト（`${CLAUDE_PLUGIN_ROOT}/references/scripts/`。entry/dispatch.py・ledger/judge.py・scope/plan.py・scope/ask.py・probe/）で、本書と食い違えばスクリプトが正。probe の起動の作法は [probe.md](probe.md)、表示と依頼への対応は [rules.md](rules.md)。
+このファイルはスキル `audit-retest` の段ごとの手順と分岐を定める。命令の形の正本はプラグインの bb.sh とスクリプト（プラグインのルートの `references/scripts/`。entry/dispatch.py・ledger/judge.py・scope/plan.py・scope/ask.py・probe/）で、本書と食い違えばスクリプトが正。probe の起動の作法は [probe.md](probe.md)、表示と依頼への対応は [rules.md](rules.md)。
 
 > 環境構築（venv）は bb.sh の B01 が行う。本スキルは venv を作らず、python を直接起動しない（環境構築の手順は持たない）。
 
@@ -8,17 +8,17 @@
 |---|---|
 | `<ENTRY>` | B01（session start）の封筒の data.entry（bb.sh の絶対パスの綴り） |
 | `<R>` | B01 の封筒の run_id |
-| AQ | AskUserQuestion の呼び出し 1 回 |
-| W | inbox への Write（next の Write の path に書く） |
+| AQ | 利用者への確認の呼び出し 1 回 |
+| W | inbox への書き込み（next の書き込みの path に書く） |
 
 ## 1. 封筒の扱い（全段で共通）
 
 ### 1.1 読み方
 
-- 命令は `bash "<ENTRY>" <REST>` の形だけ。Bash の標準出力の `{"bb":"1"` で始まる 1 行を封筒として読み、標準エラーの行は読まない
+- 命令は `bash "<ENTRY>" <REST>` の形だけ。シェルの道具の標準出力の `{"bb":"1"` で始まる 1 行を封筒として読み、標準エラーの行は読まない
 - 封筒を受け取るたび、次の道具を呼ぶ前に display の各行をそのまま出す（言い換え・要約・省略・行の結合をしない。[rules.md](rules.md) の 1 章）
-- timeout は next の timeout_ms が整数ならその値（B26 は必ず）、null か next に無い命令なら 600000。run_in_background を指定しない
-- next の `"tool": "Bash"` は、その面のシェルの道具（CLI・Desktop の Code の面の Bash）を指す
+- 時間の上限（timeout）は next の timeout_ms が整数ならその値（B26 は必ず）、null か next に無い命令なら 600000。背景に回さない（シェルの道具に渡す欄はホストの補足の「シェルの道具」）
+- next の命令は、B01 と同じシェルの道具で実行する（ホストの補足の「シェルの道具」）
 
 ### 1.2 終了コード
 
@@ -79,7 +79,7 @@
 
 | 条件 | 動作 |
 |---|---|
-| B07 の next が `ask make --run <R> --step env` か `consent template --run <R>` | B22 の前に Skill `anaguma:audit-scope`（args `env`）を呼ぶ |
+| B07 の next が `ask make --run <R> --step env` か `consent template --run <R>` | B22 の前に下位のスキル `anaguma:audit-scope`（args `env`）を呼ぶ（呼び方はホストの補足の「下位のスキル」） |
 | B07 の next が空 | 呼ばずに 2.2 の B22 へ |
 
 - audit-scope が B07 の next の命令から始め、宛先の入力要求・登録の質問（local は質問なし）・関与する層・検証環境の承諾の入力要求・所有確認のトークン（B10）を、封筒の next のとおりに進める。本スキルはその段の命令を自分で実行しない
@@ -119,14 +119,14 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 
 1. next の `ask make --run <R> --step retest`（B11）を実行する。data.ask が null（動的確認の計画が無い）なら質問を出さずに 6 章の B23 へ
 2. 出す前に、この実行で出した AQ の回数（audit-scope の env の段の step=env・layers・rerun を含む）を数える。出すと上限（2 回。step=layers を出した実行は 3 回）を超えるときは、出さずに `audit-retest: 停止（質問の上限）` で戻る
-3. data.ask.questions をそのまま AQ に渡す（「再確認の対象」の問は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。「計画の承認」の問は、計画本文の 1 行目の末尾に、送信先・計画ダイジェストの先頭（その実行で入力した検証環境の承諾の期間と、結び付けの無い登録の印〔診断区間を始めていない実行で登録した環境と、ループバックの環境〕があればそれも）の括弧を足したもの。括弧を省かない）。questions のほかの欄（例: answers・annotations・preview・metadata）を入れない。回答の書き方は [rules.md](rules.md) の 2 章
-4. 回答を next の Write の path（`answer-retest.json`）に書き、next の `ask record --run <R> --step retest --inbox answer-retest.json`（B12）を実行する
+3. data.ask.questions をそのまま AQ に渡す（「再確認の対象」の問は指摘 ID・ids=・report= が無く〔target= だけのときを含む〕変種があるときだけ。「計画の承認」の問は、計画本文の 1 行目の末尾に、送信先・計画ダイジェストの先頭（その実行で入力した検証環境の承諾の期間と、結び付けの無い登録の印〔診断区間を始めていない実行で登録した環境と、ループバックの環境〕があればそれも）の括弧を足したもの。括弧を省かない）。確認の道具に渡す欄と、渡してはならない欄は、ホストの補足の「利用者への確認」のとおり。回答の書き方は [rules.md](rules.md) の 2 章
+4. 回答を next の書き込みの path（`answer-retest.json`）に書き、next の `ask record --run <R> --step retest --inbox answer-retest.json`（B12）を実行する
 
 | AQ の結果 | 動作 |
 |---|---|
 | 回答が返った（自由記入を含む） | 3・4 のとおり書いて B12 へ |
 | 道具が無い・誤りを返す・応答が返らない | 回答を書かず `mode downgrade --run <R>`（B13）。終了コード 0 なら以後は非対話として 6 章の B23 へ（B25・B26 を実行しない）、0 以外なら 1.2 の表のとおり停止 |
-| 利用者が退けた（Esc・却下） | 回答を書かず、B13 にせず、`audit-retest: 停止（利用者の中止）` で戻る。同じ質問を出し直さない |
+| 利用者が確認を退けた | 回答を書かず、B13 にせず、`audit-retest: 停止（利用者の中止）` で戻る。同じ質問を出し直さない |
 
 ### 4.4 承認の結果（B12）
 
@@ -135,7 +135,7 @@ next の `plan make --run <R>` を実行し、display をそのまま出す。
 | 終了コード 0・data.approved が true（next が空） | display（承認の記録）を出し、5 章の B25 へ |
 | 終了コード 0・NOT_APPROVED・next が `retest version --run <R>`（「計画の承認」で「実施しない」・計画の作成から 600 秒を過ぎた・同じ時刻。後の 2 つは display に「この実行は動的確認をせず、静的の再検査を続けます（…retest をやり直してください）」が入る） | display を出し、next の B23 へ（6 章。動的確認なし。静的の再検査で判定する。承認と local の申告と検証環境の承諾は記録されない） |
 | 終了コード 0・NOT_APPROVED・next が session end（「再確認の対象」で「中止」〔再確認をしない選択〕・計画が質問の後に変わった・範囲が登録簿と一致しない） | display を出し、session end を実行せずに `audit-retest: 停止（NOT_APPROVED）` で戻る（orchestrator-audit が B30 → B31 で終える） |
-| 終了コード 10・ANSWER_NOT_BOUND（回答が、利用者が AskUserQuestion で答えた記録と結び付かない） | display を出し、回答を書き直さず、同じ質問を出し直さずに `audit-retest: 停止（ANSWER_NOT_BOUND）` で戻る（承認・local の申告・検証環境の承諾は記録されない。静的の再検査に進まない） |
+| 終了コード 10・ANSWER_NOT_BOUND（回答が、利用者が確認に答えた記録と結び付かない） | display を出し、回答を書き直さず、同じ質問を出し直さずに `audit-retest: 停止（ANSWER_NOT_BOUND）` で戻る（承認・local の申告・検証環境の承諾は記録されない。静的の再検査に進まない） |
 | 終了コード 2（回答の形・使い回し） | 1.2 の表のとおり停止。回答を書き直して再実行しない |
 
 - どの行も next のとおりに進む。質問を出し直さない・計画を作り直さない（質問の回数の上限があるため）
@@ -176,7 +176,7 @@ next の `retest judge --run <R>` を実行し、display（回帰結果の件数
 | 質問の上限 | `audit-retest: 停止（質問の上限）` |
 | 利用者の中止・質問を退けた | `audit-retest: 停止（利用者の中止）` |
 | フックが止めた | `audit-retest: 停止（フックが止めた）` |
-| Claude Code の権限の仕組みが道具の呼び出しを許可しなかった（利用者が確認を断った・権限の設定が拒んだ） | `audit-retest: 停止（許可されなかった）` |
+| ホストの権限の仕組みが道具の呼び出しを許可しなかった（利用者が呼び出しの許可を断った・権限の設定が拒んだ） | `audit-retest: 停止（許可されなかった）` |
 | 1.4 の表に無い封筒 | `audit-retest: 停止（段の外の手順）` |
 
 - 停止の 1 行の後は手順を続けない。B30・B31 と最後の表示は orchestrator-audit が行う

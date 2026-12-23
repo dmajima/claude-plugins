@@ -1,6 +1,6 @@
 # probe の起動（B25・B26）
 
-retest の動的な再現確認（検証環境への GET・HEAD）の起動の作法を定める。送るかどうか・何を送るかは送信路（probe）が単独で決め、本スキルは B25 の next の命令をそのまま起動するだけである。送信路の規則の正本は `${CLAUDE_PLUGIN_ROOT}/references/scripts/probe/`（probe_net.py・witness.py・breaker.py）、作法は `${CLAUDE_PLUGIN_ROOT}/references/safety/nondestructive.md`・`breakers.md` で、本書と食い違えばスクリプトが正。段の中の位置は [procedures.md](procedures.md) の 5 章。
+retest の動的な再現確認（検証環境への GET・HEAD）の起動の作法を定める。送るかどうか・何を送るかは送信路（probe）が単独で決め、本スキルは B25 の next の命令をそのまま起動するだけである。送信路の規則の正本はプラグインのルートの `references/scripts/probe/`（probe_net.py・witness.py・breaker.py）、作法はプラグインのルートの `references/safety/nondestructive.md`・`breakers.md` で、本書と食い違えばスクリプトが正。段の中の位置は [procedures.md](procedures.md) の 5 章。
 
 ## 1. 前提
 
@@ -21,20 +21,20 @@ retest の動的な再現確認（検証環境への GET・HEAD）の起動の�
 
 準備ができたときの display（そのまま出す）:
 
-- 1 行目: 区分（ローカル・検証環境）・ホスト・GET / HEAD の件数・最長の秒数と、「次の命令は Bash の timeout を T ミリ秒にして、背景に回さずに実行します」
+- 1 行目: 区分（ローカル・検証環境）・ホスト・GET / HEAD の件数・最長の秒数と、次の命令をシェルの道具の時間の上限（timeout）T ミリ秒で、背景に回さずに実行する旨
 - 停止ファイルの案内: 全セッション共通とこのセッションだけの 2 か所のパスと、OS ごとの作り方（Git Bash・PowerShell・cmd）
-- 補助の止め方（PID ファイル）・フック未確認（local）の注記・権限モードが auto・bypassPermissions のときの注記（該当するときだけ）
+- 補助の止め方（PID ファイル）・フック未確認（local）の注記・ホストの権限の仕組みのモードが auto・bypassPermissions のときの注記（該当するときだけ）
 
 ## 3. probe run（B26）の起動
 
-1. B25 の display を出し終えたら、同じ応答の中で続けて Bash を 1 回だけ呼ぶ
+1. B25 の display を出し終えたら、同じ応答の中で続けてシェルの道具を 1 回だけ呼ぶ
 2. command は B25 の next の command の文字列のまま（`bash "<ENTRY>" probe run --run <R> --plan-hash <H> --nonce <N>`）。plan_hash と nonce を写し直さない・組み立て直さない
-3. Bash の timeout には next の timeout_ms（1〜600000 の整数）をそのまま入れる。省略しない・短くしない・長くしない
-4. run_in_background を指定しない（背景に回すと、承認の後も上限まで送り続け得る）
+3. シェルの道具の時間の上限（timeout）には next の timeout_ms（1〜600000 の整数）をそのまま入れる。省略しない・短くしない・長くしない
+4. 背景に回さない（背景に回すと、承認の後も上限まで送り続け得る。シェルの道具に渡す欄はホストの補足の「シェルの道具」）
 5. 命令の前後にコマンドを付けない（`&&`・`;`・`|`・リダイレクト・環境変数の前置・`cd`）
 
 - 診断区間の中のフックは、B26 の形・timeout・背景の有無・発行の記録を照合し、合えば witness を書いて通す。合わなければ止める（`audit-retest: 停止（フックが止めた）`。形を変えて試し直さない）
-- probe は自分の期限（予定所要 + 60 秒。上限 540 秒）で、Bash の timeout より先に終わる。終わるまで次の道具を呼ばない
+- probe は自分の期限（予定所要 + 60 秒。上限 540 秒）で、シェルの道具の時間の上限（timeout）より先に終わる。終わるまで次の道具を呼ばない
 
 ## 4. probe run の結果
 
@@ -42,7 +42,7 @@ retest の動的な再現確認（検証環境への GET・HEAD）の起動の�
 |---|---|
 | 終了コード 0（送信と照合・遮断器で停止〔BREAKER_TRIPPED〕・停止ファイルで停止・期限・送信 0〔理由の 3 要素〕を含む） | display をそのまま出し、next の `retest version --run <R>` へ |
 | 終了コード 13（停止ファイルが残っている・同じ対象の動的確認が実行中・記録の書き込みの失敗） | display を出して `audit-retest: 停止（終了コード 13）` |
-| 終了コード 2（Bash の timeout が next の timeout_ms より短い） | `audit-retest: 停止（終了コード 2）`。timeout を直して再実行しない（新しい実行で始め直す） |
+| 終了コード 2（シェルの道具の時間の上限〔timeout〕が next の timeout_ms より短い） | `audit-retest: 停止（終了コード 2）`。timeout を直して再実行しない（新しい実行で始め直す） |
 | 終了コード 1 | `audit-retest: 停止（終了コード 1）` |
 
 - display の照合の行（計画・送信・応答・計画外 0・停止理由）・所有確認の結果・前段の WAF・CDN の手掛かり・導出値のファイルのパスは、スクリプトの集計である。件数を数え直さない・言い換えない
@@ -59,11 +59,11 @@ retest の動的な再現確認（検証環境への GET・HEAD）の起動の�
 
 ## 6. 停止ファイル
 
-- 実行中の送信を止める手段は停止ファイルである。全セッション共通（`~/.claude/.local/plugins/anaguma/control/STOP`）とセッションごと（`control/{session_id}/STOP`）の 2 か所で、どちらでも止まる。作り方は B25 の display にある
+- 実行中の送信を止める手段は停止ファイルである。全セッション共通（ホーム側の基点の `control/STOP`）とセッションごと（`control/{session_id}/STOP`）の 2 か所で、どちらでも止まる。作り方と実際の場所は B25 の display にある（基点の場所はホストの補足の「起動の部品とプラグインのルート」）
 - 作るのは利用者（別のターミナルからでよい）。本スキルは停止ファイルを作らない・消さない
 - probe は各要求の前に両方を確かめ、最長で送信の間隔 + 10 秒で止まる
-- Esc は応答を止める操作で、実行中の送信が止まるとは限らない（計画本文の中断の文 FT-B3）。Esc・TaskStop・Bash の打ち切りは、probe の処理を止めない（停止ファイルで止める）
-- 停止ファイルが残っていると、次の実行の B25 は始めない（display に消し方が出る）。手順の全体は `${CLAUDE_PLUGIN_ROOT}/references/ops/incident.md`
+- Esc は応答を止める操作で、実行中の送信が止まるとは限らない（計画本文の中断の文 FT-B3）。Esc・動いているサブエージェントを止める道具・シェルの道具の打ち切りは、probe の処理を止めない（停止ファイルで止める）
+- 停止ファイルが残っていると、次の実行の B25 は始めない（display に消し方が出る）。手順の全体はプラグインのルートの `references/ops/incident.md`
 
 ```mermaid
 sequenceDiagram
@@ -73,7 +73,7 @@ sequenceDiagram
   participant P as probe（B26）
   M->>B: B25 probe prepare
   B-->>M: display（停止ファイル）・next（B26・timeout_ms）
-  M->>H: Bash（B26 の command・timeout = timeout_ms・背景なし）
+  M->>H: シェルの道具（B26 の command・timeout = timeout_ms・背景なし）
   H-->>H: 形と発行の記録を照合し witness を書く
   H->>P: 通す
   P-->>M: 照合の display・next（retest version）
