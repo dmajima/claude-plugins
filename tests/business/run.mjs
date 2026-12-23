@@ -35,8 +35,8 @@ const put = (file, data) => {
 const entries = read(fileURLToPath(new URL('./cases.json', import.meta.url)))
 const ids = entries.map(([id])=>id)
 assert.equal(new Set(ids).size, ids.length)
-assert.equal(ids.length, 838)
-for (const [level, count] of Object.entries({ component: 252, workflow: 25, pending: 561 })) {
+assert.equal(ids.length, 809)
+for (const [level, count] of Object.entries({ component: 245, workflow: 25, pending: 539 })) {
   assert.equal(entries.filter(row => row[1] === level).length, count, 'Reassess business scope: ' + level)
 }
 const cases = entries.map(([id,level,digest]) => {
@@ -59,10 +59,10 @@ const cases = entries.map(([id,level,digest]) => {
 // These additional decision examples have their own inputs and outcomes. Keep them
 // separate from the measured component/workflow suite and the original 260 examples.
 const supplemental = new Map(read(fileURLToPath(new URL('./branches.json', import.meta.url))))
-assert.equal(supplemental.size, 99)
+assert.equal(supplemental.size, 179)
 // anaguma 0.1.0 stops before a diagnosis on Codex, so its examples have no two-host
 // business observation. Pin their count and file list apart from the original 260.
-const separate = { anaguma: [114, 'b315ff06eeada1589ed12a79f542c65072d7b2c18dd6f523ef3e4d4e9f28e3c4'] }
+const separate = { anaguma: [122, '82f2ea77f595166d56df19ce74898a1666a571a3a945ecdc38efcea561bb49cf'] }
 const owner = file => file.split('/')[1]
 const inventory = scenarios()
 assert.equal(inventory.length, cases.length + supplemental.size + 260 +
@@ -119,8 +119,9 @@ const skipped = new Map()
 const selectedCases=cases.filter(c=>suites.some(s=>groups[s].includes(c.file.split('/')[1])))
 for (const c of selectedCases) {
   if (c.level==='pending') skipped.set(c.file,'pending')
-  else if (!process.env.DOCUMENTS_CHROMIUM && (c.file.includes('/doc-convert-pdf/') && !c.file.includes('case-15_') ||
-    c.file.endsWith('case-13_capture_partial_failure.md'))) skipped.set(c.file,'no-browser')
+  else if (!process.env.DOCUMENTS_CHROMIUM && c.file.includes('/doc-convert-pdf/') && !c.file.includes('case-15_')) {
+    skipped.set(c.file,'no-browser')
+  }
   else if (!links && c.file.endsWith('case-60_symlink_output_rejected.md')) skipped.set(c.file,'no-symlink')
 }
 for (const host of ['codex','claude']) {

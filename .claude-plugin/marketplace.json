@@ -223,7 +223,7 @@
     {
       "name": "design-bridge",
       "source": "./plugins/design-bridge",
-      "description": "画面設計書とモックのローカル版管理、未反映の通知と承認後の外部同期",
+      "description": "画面設計書とモックのローカルでの作成・照合・引き継ぎ・撮影",
       "author": {
         "name": "dmajima"
       },
@@ -231,16 +231,12 @@
       "keywords": [
         "design",
         "design-bridge",
-        "claude-design",
-        "design-system",
         "screen-design",
         "screen-spec",
         "mockup",
+        "screenshot",
         "markdown",
         "specification",
-        "screenshot",
-        "playwright",
-        "hooks",
         "ssot",
         "ui"
       ]

@@ -8,7 +8,8 @@ const cwd = sandbox('venv-')
 assert.equal(spawnSync('git', ['init','-q'],{cwd}).status,0)
 writeFileSync(join(cwd,'.gitignore'),'/.agent/.local/\n')
 const bash = process.argv[2] || 'bash'
-for (const plugin of 'extension-toolkit connector credentials-manager design-bridge meeting-minutes convert-doc skill-router deep-test'.split(' ')) {
+// design-bridge builds only its capture environment from --project-root; tests/extra/design.mjs covers it.
+for (const plugin of 'extension-toolkit connector credentials-manager meeting-minutes convert-doc skill-router deep-test'.split(' ')) {
   const ws = join(cwd, '.agent/.local/work/20261214_01_test_'+plugin+'/workspace')
   const path = ws.replaceAll('\\','/')
   const venv = join(ws,'.venv')
@@ -79,4 +80,4 @@ for (const plugin of 'extension-toolkit connector credentials-manager design-bri
   assert.match(call('teardown',0,path,'--apply'),/Removed/)
   assert.ok(!existsSync(venv))
 }
-console.log('PASS 8 setup adapters, preserved existing environments, ownership, flags and teardown')
+console.log('PASS 7 setup adapters, preserved existing environments, ownership, flags and teardown')
