@@ -6,7 +6,7 @@ user-invocable: false
 
 # audit-scope
 
-使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。
+使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
 anaguma の診断の「範囲の確定」と「実行の承認」と、retest の「動的環境の登録」を、bb.sh の封筒（`next`・`display`・`data`）に従って進める。資産区分・承諾・開始の可否・宛先の区分はスクリプトが判定する。モデルは封筒の質問を出し、回答と利用者の返事を inbox に逐語で書き、`display` を改変・要約せずに出す。
 

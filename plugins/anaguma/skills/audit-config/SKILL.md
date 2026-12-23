@@ -6,7 +6,7 @@ user-invocable: false
 
 # Audit Config
 
-使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。
+使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
 anaguma の audit の診断と検証の段（B16 `work next` → packet の処理 → inbox への書き込み → B20 `ledger ingest` の繰り返し）で、設定監査（config-auditor）の packet を扱う内部スキル。設定監査 P1 の 6 区分と P2 の 2 観点を判定の範囲とし、P2 の認証設定と P3 は判定に足さない。段の順は `anaguma:orchestrator-audit` が持ち、判定・確度・重大度・網羅の集計はスクリプトが行う。
 

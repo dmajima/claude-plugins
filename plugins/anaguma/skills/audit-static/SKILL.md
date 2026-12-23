@@ -6,7 +6,7 @@ user-invocable: false
 
 # Audit Static
 
-使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。
+使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
 anaguma の audit の診断と検証の段（B16 `work next` → packet の処理 → inbox への書き込み → B20 `ledger ingest` の繰り返し）で、静的レビュー（static-reviewer）と検証（finding-verifier）の packet を扱う内部スキル。段の順は `anaguma:orchestrator-audit` が持ち、本スキルは 2 つのエージェントの packet の処理と、取り込みの後の分岐を持つ。判定・採番・確度・重大度・網羅の閉包はスクリプトが行い、モデルは行わない。
 

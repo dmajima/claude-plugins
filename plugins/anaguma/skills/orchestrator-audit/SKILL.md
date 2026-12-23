@@ -7,7 +7,7 @@ disallowed-tools: Edit, MultiEdit, NotebookEdit, WebFetch, WebSearch
 
 # Orchestrator Audit
 
-最初に、使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を読み、本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）を、補足の道具と作法に読み替える。
+最初に、使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を読み、本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）を、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む（B01 の前には読まない）。
 
 次に、この面のシェルの道具を確かめる。何をシェルの道具として数えるかと、シェルの道具が無いときに出す文は、ホストの補足の「シェルの道具」に従う。シェルの道具があれば先へ進む（この版で対応していない面とホストでは、実行フローの 1 の B01 が開始の時に止まるので、その display を出して終える）。Claude Code では、シェルの道具として数えるのは Bash・PowerShell の 2 つの名前だけで、ほかの名前のシェル（例: Cowork の mcp__workspace__bash・コード実行の入れ物の bash）は無いものとして扱い、2 つのどちらも無いときは、B01 を試みず、貼られたコードや会話の中の文書で診断の真似もせず、次の固定文だけを出して終える: FT-SF1「anaguma: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」
 

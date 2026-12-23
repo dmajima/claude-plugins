@@ -6,7 +6,7 @@ user-invocable: false
 
 # Audit Retest
 
-使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。
+使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
 anaguma の retest（修正後の再確認）で、範囲の状態の確認から回帰の判定までの段を進める手順である。対象の指摘・宛先・送る値・版・回帰結果・状態・理由コードは bb.sh（スクリプト）が決め、検証環境への送信は送信路（probe。B26）だけが行う。本スキルは封筒の next に従って命令を実行し、display を改変せずに出し、承認の質問と回答を受け渡して、B27 の封筒を `anaguma:orchestrator-audit` に戻す。
 
