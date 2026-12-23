@@ -16,10 +16,9 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-import os
 from datetime import timezone
 
-from core import BBError, jsonio, output, safe_io, schema
+from core import BBError, jsonio, output, outputs, schema
 from core import deps as deps_mod
 from ledger import ledger as ledger_mod
 from ledger import severity
@@ -148,9 +147,8 @@ def display_lines(result):
 
 
 def reported_run_ids(ctx):
-    """報告書のフォルダがある実行の run_id（{対象フォルダ}/reports/{run_id}/）"""
-    folder = os.path.join(ctx.target_dir, "reports")
-    return set(name for name in safe_io.listdir(folder) if schema.is_run_id(name) and safe_io.is_dir_nofollow(os.path.join(folder, name)))
+    """報告書のある実行の run_id（core/outputs。版 0.1.0 の置き場所も数える）"""
+    return set(outputs.reported_runs(ctx.target_dir))
 
 
 def main(argv, deps=None):

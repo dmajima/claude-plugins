@@ -348,6 +348,7 @@ class FlowDriver(unittest.TestCase):
         self.assertEqual([row["tool_use_id"] for row in logged if row["code"] == "post.recorded"], ask_ids)
         self.assertEqual([env for env in flow.envelopes("ask record") if "ANSWER_NOT_BOUND" in (env.get("reasons") or [])], [])
         self.assertEqual(sorted(os.path.basename(path) for path in flow.report_files()), ["detail.md", "summary.md"])
+        self.assertEqual(sorted(flow.own_report().values()), flow.report_files())
         self.assertFalse(os.path.exists(flow.work_dir()))
         self.assertEqual(flow.data_root(), safe_io.to_slash(flow.sb.base))
         self.assertEqual(tree_testlib.body_digest(target), before)
@@ -356,6 +357,8 @@ class FlowDriver(unittest.TestCase):
         outputs = flow.collect()
         self.assertTrue(any(label.startswith("home_base:targets/") for label in outputs.labels()))
         self.assertTrue(any(label.startswith("work:") for label in outputs.labels()))
+        # 報告書は対象のリポジトリの .agent/.local の下にあり、出力の集まり（秘匿の走査の対象）に入る
+        self.assertTrue(any(label.startswith("output:") and label.endswith("/detail.md") for label in outputs.labels()), sorted(outputs.labels())[:20])
 
 
 if __name__ == "__main__":

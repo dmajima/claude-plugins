@@ -17,6 +17,7 @@ from unittest import mock
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import ledger_support as support  # noqa: E402
+import report_support as rsupport  # noqa: E402
 from core import jsonio, registry  # noqa: E402
 from ledger import ledger, nsm  # noqa: E402
 from runlog import run_log  # noqa: E402
@@ -119,7 +120,7 @@ class NsmMain(unittest.TestCase):
             support.make_finding(self.env, 3, state="open", level="low"),
         ]
         ctx = support.seed_ledger(self.env, findings)
-        os.makedirs(os.path.join(self.env.target_dir, "reports", support.RUN), exist_ok=True)
+        rsupport.add_report_record(self.env.target_dir, support.RUN, ctx.roots(self.env.deps))
         code, envelope = support.call_main(nsm.main, ["ledger", "nsm", "--run", support.RUN], self.env.deps)
         self.assertEqual(code, 0)
         self.assertEqual((envelope["data"]["numerator"], envelope["data"]["denominator"]), (1, 2))

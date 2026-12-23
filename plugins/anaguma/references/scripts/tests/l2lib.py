@@ -1344,13 +1344,28 @@ class Flow(object):
             return [json.loads(line) for line in handle if line.strip()]
 
     def report_files(self):
-        """報告書のファイル（データ面の reports の下の .md）の絶対パスの並び"""
-        target_dir = self.target_dir()
+        """この対象の報告書のファイル（成果物の置き場所の yyyyMMdd_reports/ の下。前の実行の物を含む）の絶対パスの並び"""
+        place = self.output_dir()
         found = []
-        if target_dir:
-            for folder, _dirs, files in os.walk(os.path.join(target_dir, "reports")):
-                found.extend(os.path.join(folder, name) for name in sorted(files) if name.endswith(".md"))
-        return sorted(found)
+        for name in sorted(os.listdir(place)) if place else []:
+            if core_outputs.is_reports_dir_name(name):
+                folder = os.path.join(place, name)
+                found.extend(safe_io.to_slash(os.path.join(folder, item)) for item in sorted(os.listdir(folder)))
+        return found
+
+    def own_report(self, run_id=None):
+        """この実行の報告書のファイル（core/outputs の記録 runs/<R>/report.json から）。{summary・detail など: 絶対パス}。無ければ空"""
+        target_dir = self.target_dir()
+        record = core_outputs.load_report(target_dir, run_id or self.run_id) if target_dir else None
+        return dict((key, record["dir"] + "/" + name) for key, name in record["files"].items()) if record else {}
+
+    def own_texts(self, run_id=None):
+        """この実行の報告書の本文（{summary・detail など: 文}）"""
+        found = {}
+        for key, path in self.own_report(run_id).items():
+            with open(path, "r", encoding="utf-8") as handle:
+                found[key] = handle.read()
+        return found
 
 
 def snapshot_version():

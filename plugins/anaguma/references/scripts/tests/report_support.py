@@ -3,6 +3,7 @@
 - 秘密と個人情報の形のカナリア（ファイルに書かず、実行時に組み立てる〔spec 11.5〕）と、変形（符号化）の作り方
 - 表の文の部品（[["text", 文字列], ["canary", 名前], ["encoded", 符号, 名前], ["cp", 符号位置]]）から文を組み立てる
 - Markdown のコードブロックの内と外の分け方・表の行のセルの取り出し
+- 報告書のある実行の記録（bb.report/1）だけを置く（報告書を作らずに、報告の有無を見る所の材料にする）
 """
 import sys
 
@@ -13,7 +14,10 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import base64
 import binascii
+import os
 import re
+
+from core import outputs
 
 # 16 進にしたときに数字だけの並びが長くならない文字（カード番号の形に偶然当たらないように）
 _HEX_SAFE = ("jJkKlLmMnNoOzZ" * 3)[:36]
@@ -41,6 +45,14 @@ def canaries():
         "bearer_tilde_value": "Q~" * 10,
         "binary": bytes(range(1, 31)) + bytes(range(200, 230)),
     }
+
+
+def add_report_record(target_dir, run_id, roots, day="20261101"):
+    """{対象フォルダ}/runs/<run_id>/report.json を置く（報告書のファイルは作らない）"""
+    names = {"html": "Report_app_%s.html" % day, "summary": "summary.md", "detail": "detail.md"}
+    digests = dict((name, "0" * 64) for name in names)
+    folder = os.path.join(target_dir, "output", day + "_reports")
+    outputs.save_report(target_dir, run_id, folder, names, digests, 0, "2026-11-01T00:00:00.000Z", roots)
 
 
 def _data(value):

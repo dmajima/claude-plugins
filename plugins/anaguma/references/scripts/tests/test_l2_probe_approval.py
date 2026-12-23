@@ -197,12 +197,9 @@ class PermissionModeShown(unittest.TestCase):
                 self.assertEqual(capability[0]["permission_mode"], {"canary": mode, "witness": mode})
                 self.assertEqual(capability[0]["harness_note"], plan_mod.HARNESS_NOTE)
                 # この実行の報告書（前の実行の報告書を除く）
-                reports = [path for path in flow.report_files() if flow.run_id in path.replace("\\", "/")]
-                self.assertEqual(len(reports), 2, flow.report_files())
-                text = ""
-                for path in reports:
-                    with open(path, "r", encoding="utf-8") as handle:
-                        text += handle.read()
+                texts = flow.own_texts()
+                self.assertEqual(sorted(texts), ["detail", "summary"], flow.report_files())
+                text = texts["summary"] + texts["detail"]
                 lines = [line for line in text.splitlines() if "権限モードの記録" in line]
                 self.assertTrue(lines, "報告書に権限モードの記録の行が無い")
                 self.assertTrue(all(mode in line and plan_mod.HARNESS_NOTE in line for line in lines), lines)

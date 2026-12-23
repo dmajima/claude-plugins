@@ -22,7 +22,7 @@ if HERE not in sys.path:
 
 import l2lib  # noqa: E402
 import tree_testlib as tl  # noqa: E402
-from core import paths, registry, safe_io  # noqa: E402
+from core import names, paths, registry, safe_io  # noqa: E402
 from preflight import preflight  # noqa: E402
 from tree import git_ro  # noqa: E402
 
@@ -79,8 +79,8 @@ def files_under(root):
     found = set()
     if not os.path.isdir(root):
         return found
-    for folder, _dirs, names in os.walk(root):
-        for name in names:
+    for folder, _dirs, files in os.walk(root):
+        for name in files:
             found.add(os.path.relpath(os.path.join(folder, name), root).replace("\\", "/"))
     return found
 
@@ -127,10 +127,19 @@ class StorageChecks(object):
         self.assertTrue(rel.startswith(middle), "%s: %s" % (label, rel))
         if customer:
             self.assertRegex(rel, r"^/customers/[a-z0-9-]+-[0-9a-f]{8}/targets/[a-z0-9-]+-[0-9a-f]{8}$", label)
-        # この実行の報告書（reports/<run_id>/ の 2 ファイル）
-        own = slash_key(target_dir) + "/reports/" + slash_key(flow.run_id) + "/"  # normcase は Windows だけ小文字にするので、run_id も同じ形にそろえる
-        reports = [path for path in flow.report_files() if slash_key(path).startswith(own)]
-        self.assertEqual(sorted(os.path.basename(path) for path in reports), ["detail.md", "summary.md"], label)
+        # この実行の報告書は、データ面でなく成果物の置き場所（対象のリポジトリの直下か、ホーム側）の yyyyMMdd_reports/ にある。
+        # 同じ日の 2 回目の実行は番号が付く（前の報告書は残る）
+        self.assertFalse(os.path.exists(os.path.join(target_dir, "reports")), label)
+        own = flow.own_report()
+        self.assertEqual(sorted(own), ["detail", "summary"], label)
+        root, _why = paths.find_repo_root(safe_io.realpath(target))
+        base = root or flow.sb.home
+        place = os.path.join(base, *(names.OUTPUT_ROOT_RELATIVE + (os.path.basename(target),)))
+        for path in own.values():
+            self.assertTrue(os.path.isfile(path), label)
+            self.assertEqual(slash_key(os.path.dirname(os.path.dirname(path))), slash_key(place), label)
+            self.assertRegex(os.path.basename(os.path.dirname(path)), r"^[0-9]{8}_reports$", label)
+            self.assertIn(path, flow.report_files(), label)
         self.assertFalse(safe_io.is_within(safe_io.realpath(data_root), safe_io.realpath(target)), "%s: 基点が対象の配下（INV-46）" % label)
         # 登録簿（制御面）は保存先によらずホーム側
         self.assertTrue(os.path.isfile(paths.registry_target_path(flow.deps, flow.target_key())), label)

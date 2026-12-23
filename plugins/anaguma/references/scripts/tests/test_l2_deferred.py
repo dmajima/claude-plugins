@@ -29,7 +29,7 @@ if HERE not in sys.path:
     sys.path.append(HERE)
 
 import l2lib  # noqa: E402
-from core import fixedtext, knowledge, reasons, safe_io  # noqa: E402
+from core import fixedtext, knowledge, reasons  # noqa: E402
 from fixtures import build_repos  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from report import report_render  # noqa: E402
@@ -58,12 +58,8 @@ OUTSIDE = "判定不能（範囲外）"
 
 def own_reports(flow):
     """この実行の報告書 (要約, 詳細)"""
-    found = {}
-    for path in flow.report_files():
-        if ("/" + flow.run_id + "/") in safe_io.to_slash(path):
-            with open(path, "r", encoding="utf-8") as handle:
-                found[os.path.basename(path)] = handle.read()
-    return found.get("summary.md", ""), found.get("detail.md", "")
+    found = flow.own_texts()
+    return found.get("summary", ""), found.get("detail", "")
 
 
 def finding_block(detail, finding_id):

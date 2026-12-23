@@ -8,7 +8,9 @@
 #   8 文字を付ける
 # - 決めた場所は registry/outputs/{target_key}.json に記録し、次からも同じ名前を使う（登録簿の targets/ の形は変えない。前の版の
 #   スクリプトはこのフォルダを読まない）
-# - 中の形: {名前}/consents/（承諾の記録と承諾書の写し）・{名前}/yyyyMMdd_reports/（報告書の 3 ファイル）
+# - 中の形: {名前}/consents/（承諾の記録と承諾書の写し）・{名前}/yyyyMMdd_reports/（報告書）
+# - 報告書のファイル名: Report_{名前}_yyyyMMdd.html・summary.md・detail.md。同じ日の 2 回目の実行からは、どれにも同じ番号
+#   （_2・_3…）を付けて前の報告書を上書きしない。同じ実行でもう一度作ったときは、その実行の同じ名前に書き直す
 # - .gitignore で除外されているかは置き場所の決定に使わない（除外されていなければ、実行の最後に警告する。tree/git_ro の
 #   output_exclusion）
 # - 実行 ID と報告書の対応は、内部の記録 {対象フォルダ}/runs/{run_id}/report.json に置く（bb.report/1）。版 0.1.0 が作った
@@ -39,7 +41,8 @@ DEFAULT_NAME = "target"
 NAME_MAX_CHARS = 64
 NAME_MAX_BYTES = 180  # ファイル名は「Report_」と日付と拡張子が付くので、255 バイトに余裕を持たせる
 _FORBIDDEN = frozenset('<>:"/\\|?*')
-_REPORTS_DIR = re.compile(r"[0-9]{8}" + REPORTS_SUFFIX)
+_REPORTS_DIR = re.compile(r"([0-9]{8})" + REPORTS_SUFFIX)
+_DETAIL_FILE = re.compile(r"detail(?:_([1-9][0-9]{0,3}))?\.md")
 
 # 基準がリポジトリにならなかった理由（paths.find_repo_root の理由と、本モジュールの理由）
 REASON_REPO = "target_repo"
@@ -71,14 +74,23 @@ RECORD = schema.Obj(
     }
 )
 REPORT_FILES = ("html", "summary", "detail")
+MAX_REPORTS_PER_DAY = 1000
+REPORT_LOCK_SUFFIX = ".reports"  # 番号を選んでから書き終えるまでの排他の名前（対象の鍵の後ろに付ける）
+
+
+def _per_file(spec):
+    """報告書のファイルごとの値（要約と詳細は必ずあり、HTML は作った実行だけ）"""
+    return schema.Obj(required={"summary": spec, "detail": spec}, optional={"html": spec})
+
+
 REPORT = schema.Obj(
     required={
         "schema": schema.Const(REPORT_SCHEMA),
         "run_id": schema.Str(pattern=schema.RUN_ID),
         "created_at": schema.Time(),
         "dir": schema.Str(min_len=1, max_len=4096),
-        "files": schema.Obj(required=dict((name, schema.Str(min_len=1, max_len=255)) for name in REPORT_FILES)),
-        "sha256": schema.Obj(required=dict((name, schema.Str(pattern=schema.SHA256)) for name in REPORT_FILES)),
+        "files": _per_file(schema.Str(min_len=1, max_len=255)),
+        "sha256": _per_file(schema.Str(pattern=schema.SHA256)),
         "ledger_seq": schema.Int(minimum=0),
     }
 )
@@ -320,6 +332,62 @@ def reports_dir_name(day):
 
 def is_reports_dir_name(name):
     return isinstance(name, str) and _REPORTS_DIR.fullmatch(name) is not None
+
+
+def report_file_names(name, stamp, number=1):
+    """報告書のファイル名（stamp は yyyyMMdd。number は同じ日の何番目の実行か。2 からは番号を付ける）"""
+    suffix = "" if number == 1 else "_%d" % number
+    return {
+        "html": "Report_%s_%s%s.html" % (name, stamp, suffix),
+        "summary": "summary%s.md" % suffix,
+        "detail": "detail%s.md" % suffix,
+    }
+
+
+def choose_report(output, target_dir, run_id, day):
+    """この実行の報告書の (フォルダ, {html・summary・detail: ファイル名})。この実行の報告書がもうあれば同じ所、無ければ day の
+    フォルダの中でどのファイルも無い番号。選んでから書き終えるまで、呼び手が registry.lock で排他する"""
+    record = load_report(target_dir, run_id)
+    if record is not None:
+        folder = os.path.join(output.dir, os.path.basename(record["dir"]))
+        day_part = _REPORTS_DIR.fullmatch(os.path.basename(folder))
+        numbered = _DETAIL_FILE.fullmatch(record["files"]["detail"])
+        if day_part and numbered and safe_io.same_path(folder, record["dir"]):
+            return folder, report_file_names(output.name, day_part.group(1), int(numbered.group(1) or 1))
+    folder = output.path(reports_dir_name(day))
+    for number in range(1, MAX_REPORTS_PER_DAY):
+        names = report_file_names(output.name, day.strftime("%Y%m%d"), number)
+        if not any(safe_io.exists(os.path.join(folder, name)) for name in names.values()):
+            return folder, names
+    raise BBError("同じ日の報告書の番号が上限に達しました", exit_code=1)
+
+
+def save_report(target_dir, run_id, folder, names, digests, ledger_seq, now, roots):
+    """その実行の報告書の記録を書く（報告書のファイルを書き終えた後に呼ぶ）"""
+    doc = {
+        "schema": REPORT_SCHEMA,
+        "run_id": run_id,
+        "created_at": now,
+        "dir": safe_io.to_slash(folder),
+        "files": dict(names),
+        "sha256": dict(digests),
+        "ledger_seq": ledger_seq,
+    }
+    errors = schema.validate(doc, REPORT)
+    if errors:
+        raise BBError("報告書の記録の形が違います: " + errors[0], exit_code=1)
+    path = report_record_path(target_dir, run_id)
+    safe_io.ensure_dir(os.path.dirname(path), roots)
+    safe_io.write_json(path, doc, roots)
+
+
+def report_label(target_dir, run_id):
+    """報告書を指す短い文（実行 ID と、分かるなら置き場所の名前）。報告書の「前回の報告書」に使う。ローカルの絶対パスは入れない"""
+    record = load_report(target_dir, run_id)
+    if record is None:
+        return run_id
+    names = record["files"]
+    return "%s（%s/%s）" % (run_id, os.path.basename(record["dir"]), names.get("html") or names["detail"])
 
 
 def report_record_path(target_dir, run_id):

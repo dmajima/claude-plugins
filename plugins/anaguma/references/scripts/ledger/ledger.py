@@ -44,7 +44,7 @@ import copy
 import os
 import re
 
-from core import BBError, jsonio, knowledge, output, paths, registry, safe_io, schema, window
+from core import BBError, jsonio, knowledge, output, outputs, paths, registry, safe_io, schema, window
 from core import deps as deps_mod
 from inventory import work as work_mod
 from ledger import coverage, fingerprint, severity, state_map
@@ -2197,14 +2197,12 @@ UNRESOLVED_STATES = ("open", "fix_pending")
 
 
 def report_records(deps, ctx):
-    """報告の完了の記録: reports/ の下の実行ごとに、その実行記録の最後の report_rendered の ledger_seq（報告が
+    """報告の完了の記録: 報告書のある実行（core/outputs の reported_runs）ごとに、その実行記録の最後の report_rendered の ledger_seq（報告が
     映した台帳の行数。対象ごとに単調に増える）。{records: {run_id: ledger_seq}, unrecorded: [run_id], uncheckable: [run_id]}。
     unrecorded は完了の記録（ledger_seq）の無い報告（書いた後に止まった報告・記録を足す前の報告）、uncheckable は実行記録を
     検査できない報告（どちらも「最新」を決めるのに使わない）"""
     found = {"records": {}, "unrecorded": [], "uncheckable": []}
-    for name in sorted(safe_io.listdir(ctx.path_of("reports"))):
-        if not schema.is_run_id(name):
-            continue
+    for name in outputs.reported_runs(ctx.target_dir):
         log = run_log.load(deps, ctx, run_id=name)
         if log["status"] != run_log.STATUS_OK:
             found["uncheckable"].append(name)

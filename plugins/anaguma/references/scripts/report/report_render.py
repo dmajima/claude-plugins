@@ -1,8 +1,11 @@
 # 報告書 2 ファイルの生成（B28）
 # - B28 `report render --run <R>`: 指摘台帳の今の状態・この実行の記録・作業フォルダの材料から、
-#   {対象フォルダ}/reports/{run_id}/summary.md（要約。共有しやすい形。コード・所在・再現手順を含めない。50 行以内）と
+#   summary.md（要約。共有しやすい形。コード・所在・再現手順を含めない。50 行以内）と
 #   detail.md（詳細。取扱注意。ヘッダ → 冒頭の注記 → 1 要約 → 2 実施概要 → 3 指摘一覧 → 4 指摘詳細 → 5 網羅の状況 →
 #   6 撤回・受容 → 7 付録）を作る。台帳は変えない（実行記録に report_rendered の出来事を 1 行足すだけ）
+# - 置き場所は成果物の置き場所（core/outputs.py。対象のリポジトリの直下の .agent/.local の下か、ホーム側）の
+#   yyyyMMdd_reports/。同じ日の 2 回目の実行からは番号を付け、前の報告書を上書きしない。実行 ID との対応は、対象フォルダの
+#   runs/{run_id}/report.json に残す（報告書を書いた後、出来事を足す前に書く）
 # - 数値・ID・版・引用はスクリプトの出力（台帳・実行記録・登録簿と照合した記録・知識資産）だけを使う。総合判定の語を出さない。
 #   判定不能・未実施・未照合を「該当なし」「解消」と書かない。理由コードは詳細にだけ出し、一覧には先頭 1 件の短い表示
 # - 固定文は fixed-texts.json の逐語（core/fixedtext）。対象由来・エージェント・利用者の文は mask.py で伏せてから、
@@ -31,7 +34,7 @@ import os
 from datetime import timezone
 
 import scope as scope_common
-from core import BBError, fixedtext, jsonio, knowledge, output, paths, reasons, safe_io, schema, window
+from core import BBError, fixedtext, jsonio, knowledge, output, outputs, paths, reasons, registry, safe_io, schema, window
 from core import deps as deps_mod
 from inventory import inventory as inventory_mod
 from inventory import work as work_mod
@@ -45,9 +48,6 @@ from scope import plan as plan_mod
 from scope import scope_guard
 
 CMD = "report render"
-REPORTS_DIR = "reports"
-SUMMARY_NAME = "summary.md"
-DETAIL_NAME = "detail.md"
 SUMMARY_MAX_LINES = 50
 TOP_N = 3
 IDS_SHOWN = 3
@@ -215,8 +215,8 @@ def _evidence(ctx, finding):
 
 
 def _previous_report(ctx, run_id):
-    names = [name for name in safe_io.listdir(ctx.path_of(REPORTS_DIR)) if schema.is_run_id(name) and name != run_id]
-    return max(names) if names else None
+    runs = [name for name in outputs.reported_runs(ctx.target_dir) if name != run_id]
+    return max(runs) if runs else None
 
 
 def _entry(deps, run_id):
@@ -298,6 +298,7 @@ def collect(deps, run_id):
         sources = []
     table = severity.load()
     today = now.astimezone(tz).date()
+    previous = _previous_report(ctx, run_id)
     return {
         "run_id": run_id,
         "ctx": ctx,
@@ -334,7 +335,9 @@ def collect(deps, run_id):
         "decision_notices": list(table.notices),
         "decision_status": table.status,
         "plugin_version": paths.plugin_version(),
-        "previous_report": _previous_report(ctx, run_id),
+        "previous_report": previous,
+        # 前回の報告書を指す文（実行 ID と、置き場所のフォルダとファイルの名前）
+        "previous_label": outputs.report_label(ctx.target_dir, previous) if previous else None,
         "attended": scope_common.attended_value(state),
         "permission_mode": scope_common.permission_mode(deps, run_id),
         "entry": _entry(deps, run_id),
@@ -1026,7 +1029,7 @@ class Report(object):
         m = self.m
         lines = ["# 診断の報告書（詳細）", fixedtext.get("FT-F1"), "", "- " + self.meta_line()]
         if m["previous_report"]:
-            lines.append("- 前回の報告書: %s" % m["previous_report"])
+            lines.append("- 前回の報告書: %s" % mask.inline(m["previous_label"]))
         if self.customer:
             customer = self.customer
             lines += [
@@ -1540,12 +1543,15 @@ class Report(object):
         lines = ["", CUSTOMER_DYNAMIC_LINE, "- " + fixedtext.get("FT-M.customer")] + ["- " + line for line in reasons.display_lines(stop)]
         return lines + ["- 理由コード: " + consent_mod.CUSTOMER_DYNAMIC_CODE]
 
+    def previous_text(self):
+        """前回の報告書を指す文（Markdown に埋め込む形）"""
+        return mask.inline(self.m["previous_label"]) if self.m["previous_label"] else "記録なし"
+
     def coverage_lines(self):
         cov = self.coverage
         lines = [self.coverage_line()]
         if cov["kind"] == "retest":
-            previous = self.m["previous_report"]
-            lines.append("この実行は再確認（retest）です。観点表の網羅は、診断（audit）の報告書を参照してください（前回の報告書: %s）" % (previous or "記録なし"))
+            lines.append("この実行は再確認（retest）です。観点表の網羅は、診断（audit）の報告書を参照してください（前回の報告書: %s）" % self.previous_text())
             lines += self.customer_dynamic_lines()
             lines += ["", "### 再確認の対象"]
             if not cov["items"]:
@@ -1557,8 +1563,7 @@ class Report(object):
                     lines.append("| %s | %s | %s |" % (mask.cell(item["id"]), mask.cell(title), mask.cell(item["text"])))
         else:
             if self.m["report_only"]:
-                previous = self.m["previous_report"]
-                lines.append("この実行は%sで、観点表の診断をしていません。診断を行った実行の網羅の状況は、その報告書を参照してください（前回の報告書: %s）" % (REPORT_ONLY_LABEL, previous or "記録なし"))
+                lines.append("この実行は%sで、観点表の診断をしていません。診断を行った実行の網羅の状況は、その報告書を参照してください（前回の報告書: %s）" % (REPORT_ONLY_LABEL, self.previous_text()))
             lines += self.customer_dynamic_lines()
             lines += ["", "### 診断の種類", "| 診断の種類 | 状況 |", "|---|---|"]
             for area in coverage.AREAS:
@@ -1880,15 +1885,28 @@ def finalize(summary, detail):
     return texts[0], texts[1], count, residual
 
 
-def write_reports(deps, ctx, run_id, summary, detail):
-    folder = ctx.path_of("%s/%s" % (REPORTS_DIR, run_id))
-    roots = ctx.roots(deps)
-    safe_io.ensure_dir(folder, roots)
-    summary_path = os.path.join(folder, SUMMARY_NAME)
-    detail_path = os.path.join(folder, DETAIL_NAME)
-    safe_io.write_text(summary_path, summary, roots)
-    safe_io.write_text(detail_path, detail, roots)
-    return safe_io.to_slash(folder), safe_io.to_slash(summary_path), safe_io.to_slash(detail_path)
+def write_reports(deps, m, texts):
+    """報告書（{html・summary・detail: 本文}）を成果物の置き場所の yyyyMMdd_reports/ に書き、実行 ID との対応を記録する。
+    {"folder", "paths": {名前: 絶対パス}, "sha256": {…}, "note": ホーム側に置いた理由の文か None}"""
+    ctx = m["ctx"]
+    place = outputs.prepare(deps, ctx.target_key, ctx.target_realpath)
+    roots = place.roots()
+    with registry.lock(deps, ctx.target_key + outputs.REPORT_LOCK_SUFFIX):
+        folder, names = outputs.choose_report(place, ctx.target_dir, m["run_id"], m["today"])
+        names = dict((key, names[key]) for key in outputs.REPORT_FILES if key in texts)
+        safe_io.ensure_dir(folder, roots)
+        for key, name in names.items():
+            safe_io.write_text(os.path.join(folder, name), texts[key], roots)
+        digests = dict((key, jsonio.sha256_hex(texts[key].encode("utf-8"))) for key in names)
+        outputs.save_report(
+            ctx.target_dir, m["run_id"], folder, names, digests, m["ledger_rows"], jsonio.iso_utc(m["now"]), ctx.roots(deps)
+        )
+    return {
+        "folder": safe_io.to_slash(folder),
+        "paths": dict((key, safe_io.to_slash(os.path.join(folder, name))) for key, name in names.items()),
+        "sha256": digests,
+        "note": place.fallback_line(),
+    }
 
 
 def _envelope_reasons(report):
@@ -1907,17 +1925,17 @@ def render(deps, run_id):
     m = collect(deps, run_id)
     summary, detail, report = compose(m)
     summary, detail, masked, residual = finalize(summary, detail)
-    folder, summary_path, detail_path = write_reports(deps, m["ctx"], run_id, summary, detail)
+    texts = {"summary": summary, "detail": detail}
+    written = write_reports(deps, m, texts)
     facts = report.facts()
-    digests = {"summary": jsonio.sha256_hex(summary.encode("utf-8")), "detail": jsonio.sha256_hex(detail.encode("utf-8"))}
-    line_counts = {"summary": summary.count("\n"), "detail": detail.count("\n")}
+    line_counts = dict((key, text.count("\n")) for key, text in texts.items())
     run_log.append_event(
         deps,
         m["ctx"],
         EVENT_NAME,
         {
-            "summary_sha256": digests["summary"],
-            "detail_sha256": digests["detail"],
+            "summary_sha256": written["sha256"]["summary"],
+            "detail_sha256": written["sha256"]["detail"],
             "findings": facts["findings"],
             "tentative": facts["tentative"],
             "indeterminate": facts["indeterminate"],
@@ -1930,11 +1948,13 @@ def render(deps, run_id):
     )
     display = [
         "報告書を作りました（要約は共有しやすい形、詳細は取扱注意）",
-        "要約: " + summary_path,
-        "詳細: " + detail_path,
+        "要約: " + written["paths"]["summary"],
+        "詳細: " + written["paths"]["detail"],
         "指摘 %d 件（人の確認待ち %d 件・推定 %d 件・判定不能 %d 件）・%s"
         % (facts["findings"], facts["waiting"], facts["tentative"], facts["indeterminate"], report.coverage_line("一覧は詳細の冒頭の注記と 5 部")),
     ]
+    if written["note"]:
+        display.append(written["note"])
     if report.pending:
         # 取り込みの終わっていない packet の範囲を未判定として出したこと（「異常なし」に数えていない）
         display.append("取り込みの終わっていない packet %d 件（%s）は、結果を台帳に取り込んでいないため、その範囲を未判定として"
@@ -1949,10 +1969,10 @@ def render(deps, run_id):
         rest = ("session end --run " if m["report_only"] else "tree verify --run ") + run_id
         next_steps.append(output.bash_next(m["entry"], rest))
     data = {
-        "report_dir": folder,
-        "summary_path": summary_path,
-        "detail_path": detail_path,
-        "sha256": digests,
+        "report_dir": written["folder"],
+        "summary_path": written["paths"]["summary"],
+        "detail_path": written["paths"]["detail"],
+        "sha256": written["sha256"],
         "lines": line_counts,
         "facts": facts,
         "masked": masked,

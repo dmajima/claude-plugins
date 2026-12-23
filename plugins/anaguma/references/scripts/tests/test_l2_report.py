@@ -66,13 +66,8 @@ def sql_agent(flow, packet, doc):
 
 
 def read_reports(flow):
-    """この実行の報告書（reports/<run_id>/ の 2 ファイル）。(要約, 詳細)"""
-    own = [path for path in flow.report_files() if ("/" + flow.run_id + "/") in safe_io.to_slash(path)]
-    found = {}
-    for path in own:
-        with open(path, "r", encoding="utf-8") as handle:
-            found[os.path.basename(path)] = handle.read()
-    return found
+    """この実行の報告書の本文（{summary・detail など: 文}）"""
+    return flow.own_texts()
 
 
 def without_allowed(text):
@@ -90,8 +85,8 @@ class ReportChecks(object):
         self.assertTrue(flow.finished)
         self.assertEqual(flow.last_envelope("session end")["exit"], 0, flow.last_envelope("session end")["display"])
         found = read_reports(flow)
-        self.assertEqual(sorted(found), ["detail.md", "summary.md"])
-        return found["summary.md"], found["detail.md"]
+        self.assertEqual(sorted(found), ["detail", "summary"])
+        return found["summary"], found["detail"]
 
     def assert_common(self, flow, summary, detail):
         for name, text in (("summary", summary), ("detail", detail)):

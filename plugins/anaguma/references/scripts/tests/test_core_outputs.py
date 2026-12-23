@@ -251,6 +251,30 @@ class Records(Base):
         for name, expected in (("20261204_reports", True), ("reports", False), ("2026124_reports", False), ("20261204_reports2", False), (None, False)):
             self.assertEqual(outputs.is_reports_dir_name(name), expected, name)
 
+    def test_choose_report_numbers(self):
+        # 同じ日の番号: 3 ファイルのどれも無い番号を選ぶ（1 つでも残っていれば飛ばす）。同じ実行は記録した名前を使う
+        repo = self.folder("work", "My.App", git=True)
+        place = self.prepare(repo)
+        target_dir = os.path.join(self.root, "state")
+        day = date(2026, 12, 24)
+        folder, files = outputs.choose_report(place, target_dir, RUN, day)
+        self.assertEqual((folder, files), (place.path("20261224_reports"), {"html": "Report_My.App_20261224.html", "summary": "summary.md", "detail": "detail.md"}))
+        safe_io.ensure_dir(folder, place.roots())
+        safe_io.write_text(os.path.join(folder, "detail.md"), "x\n", place.roots())
+        safe_io.write_text(os.path.join(folder, "Report_My.App_20261224_2.html"), "x\n", place.roots())
+        folder, files = outputs.choose_report(place, target_dir, RUN, day)
+        self.assertEqual(files, {"html": "Report_My.App_20261224_3.html", "summary": "summary_3.md", "detail": "detail_3.md"})
+        roots = safe_io.Roots([self.root])
+        outputs.save_report(target_dir, RUN, folder, files, dict((key, "0" * 64) for key in files), 1, jsonio.iso_utc(NOW), roots)
+        # 日をまたいで同じ実行の報告書を作り直しても、同じ名前
+        self.assertEqual(outputs.choose_report(place, target_dir, RUN, date(2026, 12, 25)), (folder, files))
+        self.assertEqual(outputs.choose_report(place, target_dir, OTHER_RUN, date(2026, 12, 25))[0], place.path("20261225_reports"))
+        self.assertEqual(outputs.report_label(target_dir, RUN), RUN + "（20261224_reports/Report_My.App_20261224_3.html）")
+        self.assertEqual(outputs.report_label(target_dir, LEGACY_RUN), LEGACY_RUN)
+        # 記録が別の置き場所を指していれば使わない
+        other = self.prepare(self.folder("work", "other", git=True))
+        self.assertEqual(outputs.choose_report(other, target_dir, RUN, day)[0], other.path("20261224_reports"))
+
     def test_reported_runs(self):
         target_dir = os.path.join(self.root, "state")
         roots = safe_io.Roots([self.root])

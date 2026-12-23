@@ -22,9 +22,10 @@ from unittest import mock
 
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
+import git_marker  # noqa: E402
 import ledger_support as support  # noqa: E402
 import report_support as rsupport  # noqa: E402
-from core import BBError, fixedtext, jsonio, knowledge, output, paths, registry, safe_io, window  # noqa: E402
+from core import BBError, fixedtext, jsonio, knowledge, output, outputs, paths, registry, safe_io, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from ledger import severity  # noqa: E402
@@ -438,6 +439,65 @@ class RenderRecords(unittest.TestCase):
     def tearDown(self):
         output.configure(sanitizer=None)
 
+    def render(self, env, run_id=RUN):
+        code, envelope, _line = capture(report_render.main, ["report", "render", "--run", run_id], env.deps)
+        self.assertEqual((code, envelope["exit"]), (0, 0), envelope)
+        return envelope
+
+    def test_place_and_file_names(self):
+        """置き場所は成果物の置き場所の yyyyMMdd_reports/（試験の対象はリポジトリでないのでホーム側）。実行 ID との対応を記録する"""
+        fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
+        try:
+            env = fixture.env
+            envelope = self.render(env)
+            place = outputs.resolve(env.deps, env.key, env.target)
+            folder = safe_io.to_slash(place.path("20261123_reports"))
+            self.assertEqual(envelope["data"]["report_dir"], folder)
+            self.assertEqual(envelope["data"]["summary_path"], folder + "/summary.md")
+            self.assertEqual(envelope["data"]["detail_path"], folder + "/detail.md")
+            record = outputs.load_report(env.target_dir, RUN)
+            self.assertEqual((record["dir"], record["ledger_seq"], record["sha256"]), (folder, envelope["data"]["ledger_rows"], envelope["data"]["sha256"]))
+            self.assertFalse(os.path.exists(os.path.join(env.target_dir, outputs.LEGACY_REPORTS_DIR)))
+        finally:
+            fixture.close()
+
+    def test_same_run_rewrites_and_next_run_is_numbered(self):
+        """同じ実行でもう一度作れば同じ名前に書き直し、同じ日の次の実行は番号を付けて前の報告書を残す"""
+        fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
+        try:
+            env = fixture.env
+            first = self.render(env)
+            again = self.render(env)
+            self.assertEqual(again["data"]["detail_path"], first["data"]["detail_path"])
+            with open(first["data"]["detail_path"], "rb") as handle:
+                kept = handle.read()
+            env.start_run(OTHER_RUN, mode="audit", args=dict(ARGS["audit"]))
+            second = self.render(env, OTHER_RUN)
+            self.assertEqual(second["data"]["report_dir"], first["data"]["report_dir"])
+            self.assertEqual([os.path.basename(second["data"][key]) for key in ("summary_path", "detail_path")], ["summary_2.md", "detail_2.md"])
+            with open(first["data"]["detail_path"], "rb") as handle:
+                self.assertEqual(handle.read(), kept)
+            # 前回の報告書は、実行 ID と置き場所のフォルダとファイルの名前で示す（ローカルの絶対パスは出さない）
+            self.assertEqual(second["data"]["previous_report"], RUN)
+            with open(second["data"]["detail_path"], "r", encoding="utf-8") as handle:
+                self.assertIn("- 前回の報告書: %s（20261123\\_reports/detail.md）" % RUN, handle.read())
+        finally:
+            fixture.close()
+
+    def test_home_side_reason_is_shown(self):
+        """対象がリポジトリなのに置けないときは、ホーム側に書き、理由を画面に出す"""
+        fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
+        try:
+            env = fixture.env
+            git_marker.make(env.target)
+            with open(os.path.join(env.target, ".agent"), "w", encoding="utf-8") as handle:
+                handle.write("file")
+            envelope = self.render(env)
+            self.assertIn(outputs.FALLBACK_LABELS[outputs.REASON_UNUSABLE], envelope["display"])
+            self.assertFalse(safe_io.is_within(envelope["data"]["report_dir"], env.target))
+        finally:
+            fixture.close()
+
     def test_event_and_file_hashes(self):
         """書いた 2 ファイルのハッシュを実行記録の report_rendered に残す（台帳は変えない）"""
         fixture = Fixture({"asset": "self", "findings": [{"n": 1}]})
@@ -454,7 +514,7 @@ class RenderRecords(unittest.TestCase):
             self.assertEqual(events[0]["detail_sha256"], jsonio.sha256_hex(detail))
             self.assertEqual(envelope["data"]["sha256"], {"summary": jsonio.sha256_hex(summary), "detail": jsonio.sha256_hex(detail)})
             self.assertEqual(ledger_mod.load(env.deps, env.ctx())["count"], rows_before)
-            self.assertTrue(envelope["data"]["summary_path"].endswith("/reports/%s/summary.md" % RUN))
+            self.assertTrue(envelope["data"]["summary_path"].endswith("_reports/summary.md"))
             self.assertIn("要約: " + envelope["data"]["summary_path"], envelope["display"])
         finally:
             fixture.close()
@@ -470,7 +530,8 @@ class RenderRecords(unittest.TestCase):
                 handle.write(data.replace(b'"seq":2', b'"seq":3', 1))
             code, envelope, _line = capture(via_dispatch, ["report", "render", "--run", RUN], env.deps)
             self.assertEqual((code, envelope["exit"]), (12, 12))
-            self.assertFalse(os.path.exists(os.path.join(env.target_dir, "reports", RUN)))
+            self.assertFalse(outputs.has_report(env.target_dir, RUN))
+            self.assertIsNone(outputs.load_record(env.deps, env.key))
         finally:
             fixture.close()
 

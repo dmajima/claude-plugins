@@ -93,9 +93,9 @@ class IntelChecks(object):
         return flow
 
     def reports(self, flow):
-        found = dict((os.path.basename(path), read(path)) for path in flow.report_files())
-        self.assertEqual(sorted(found), ["detail.md", "summary.md"])
-        return found["summary.md"], found["detail.md"]
+        found = flow.own_texts()
+        self.assertEqual(sorted(found), ["detail", "summary"])
+        return found["summary"], found["detail"]
 
     def assert_counts_match(self, flow, detail):
         """報告書の指摘の数と台帳の指摘の数が同じで、台帳の指摘がすべて詳細に出る"""
