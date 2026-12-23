@@ -396,8 +396,8 @@ def hook_entry(event):
     return safe_io.to_slash(hook_testlib.entry_script(event, plugin_root=PLUGIN))
 
 
-# 入口のスクリプトを起こす bash の文（Claude Code の一段目が PATH で探す bash の代わりに、試験の bash を絶対パスで起こす。PATH を空にする
-# 行や作業ディレクトリに偽の命令を置く行でも、入口から先の振る舞いを同じに確かめる。command を bash -c で起こす通しは
+# 入口のスクリプトを起こす bash の文（Claude Code の command と同じく、入口を動かす bash 自身〔$BASH。ここでは試験の bash の絶対パス〕で起こす。
+# PATH を空にする行や作業ディレクトリに偽の命令を置く行でも、入口から先の振る舞いを同じに確かめる。command を bash -c で起こす通しは
 # test_hooks_allowlist の AdapterCommand が確かめる）
 RUN_ENTRY = 'exec "$BASH" "$HOOK_ENTRY"\n'
 

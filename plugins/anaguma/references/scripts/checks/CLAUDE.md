@@ -14,7 +14,7 @@
 | `frontmatter.py` | スキル・エージェント・コマンドの frontmatter（`check`。コマンドは一覧の名前だけで、起動するスキル・argument-hint・disable-model-invocation をコマンドごとに決める） |
 | `reason_codes.py` | 配布物の大文字の符号が理由コードの一覧の中（`check`） |
 | `fixed_text.py` | 固定文の逐語（`check_verbatim`）と長さ（`check_length`） |
-| `wording.py` | 持ち込まない振る舞い（`check_conduct`。Claude Code と Codex の plugin.json〔Codex の interface の defaultPrompt はモデルに送る文〕とフックの設定を含む）・フックの機能の文の語（`check_hooks`） |
+| `wording.py` | 持ち込まない振る舞い（`check_conduct`。Claude Code と Codex の plugin.json〔Codex の interface の defaultPrompt はモデルに送る文〕とフックの設定と、フックの入口のスクリプト〔`../hooks/` の直下の claude-*.sh・codex-*.sh。設定の command が起こす一段目〕を含む）・フックの機能の文の語（`check_hooks`） |
 | `readme.py` | プラグインの README の題と必須の節と固定文・コマンドの名前（`check`。実物にも適用する。題は「# プラグインの名前」、冒頭は FT-OV と 3 文以内、用途と限界の FT-A1〜A4 は「使う前に」の節で、その節は最短の手順・導入手順・使い方の節より前。節ごとの固定文に FT-D1〜D3・FT-C3 を含む。commands/ のコマンドは README に「/プラグインの名前:コマンドの名前」で書く） |
 | `provenance.py` | 出典台帳と引き継いだファイルの双方向（`check_ledger`）・引用の上限（`check_quotes`） |
 | `hidden_chars.py` | 隠し文字・会話の型の区切りの印・セクション記号（`check`） |
@@ -25,7 +25,7 @@
 | `naming.py` | プラグインの名前の一致（`check`。名前は配布物の `core/names.py` の PLUGIN_NAME を AST で読む。plugin.json の name と homepage〔Codex の plugin.json の name も〕・実行時の Python の文字列に名前を書くのは names.py だけ・シェルの各ファイルの先頭の名前の変数〔`SHELL_FILES`。名前を使わないこの版の Codex の入口は置かない〕と、それ以外の行と一覧の外のシェルに名前を書かないこと・文書と JSON のコマンド・名前空間・状態の置き場所・キャッシュ・導入の指定〔Claude Code と Codex〕・表示の文の接頭辞の綴り〔両方のフックの設定の description を含む〕） |
 | `oldname.py` | 旧い名前の残り（`check`。全テキストファイルの本文とパス。許す語は上流の名前と出典の記録だけで語の単位〔`ALLOWED`〕、ファイルごとに外すのはライセンスの逐語の写しの本文だけ〔`FILE_ALLOWED`〕。旧い名前はこの検査と試験のファイルにも書かず、綴りをつないで組み立てる） |
 | `internal_ids.py` | 内部の ID の残り（`check`。設計の工程の内部の番号〔決定と取り決め・ユーザーの決定・設計の安全の管理・レビュー〕・観測の記録への参照・設計の文書の名前と文書を指す語・作業の担当の名前を、Markdown の本文・JSON の文の値と説明の欄の値・Python の注記と文字列〔tokenize〕・シェルの本文で見つける。JSON の鍵と構造の欄の識別子だけの値・Python の識別子と、置き場所によらず tests という名のフォルダの下は見ない。知識資産の事案の ID は `knowledge/viewpoints-incidents.json` の鍵から読んで通す。節の番号だけの参照は版の番号と見分けられないので見つけない〔利用ルール 12〕。綴りはこの検査と試験のファイルにも書かず、つないで組み立てる） |
-| `surface_lint.py` | 面の表の形と 0.1.0 の不変条件（`check_profiles`。面は cli と desktop-code だけ）・許可名の /2 の規則と面の表（進捗の道具を通す入口の値 progress_entrypoints は desktop-code の entrypoints の中だけ）・フックの設定（`adapters/claude-code.json`）の PreToolUse の項目が matcher を持たず、すべての道具の呼び出しに当たることと、command が claude- の入口だけであることと、既定の置き場所の `hooks/hooks.json` を置かないことの突き合わせ・Codex のフックの設定（`adapters/codex.json`。規則 surface.codex）の事象の並びが Claude Code と同じ・matcher の `*` と読めない matcher を置かない・ハンドラの欄・command が `${PLUGIN_ROOT}` と codex- の入口だけ・timeout（SessionEnd は 3 秒以下）（`check_allowlist`）・公開の関門（`check_release_gate`。試験の APPLY_TO_DISTRIBUTION は True で、ふだんの試験で実物に当てる。利用ルール 10） |
+| `surface_lint.py` | 面の表の形と 0.1.0 の不変条件（`check_profiles`。面は cli と desktop-code だけ）・許可名の /2 の規則と面の表（進捗の道具を通す入口の値 progress_entrypoints は desktop-code の entrypoints の中だけ）・フックの設定（`adapters/claude-code.json`）の PreToolUse の項目が matcher を持たず、すべての道具の呼び出しに当たることと、command が `"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-<名前>.sh"` の形（command を動かしている bash 自身で入口を起こし、PATH で bash を探さない）と claude- の入口だけで、そのハンドラの shell が bash であることと、既定の置き場所の `hooks/hooks.json` を置かないことの突き合わせ・Codex のフックの設定（`adapters/codex.json`。規則 surface.codex）の事象の並びが Claude Code と同じ・matcher の `*` と読めない matcher を置かない・ハンドラの欄・command が `${PLUGIN_ROOT}` と codex- の入口だけ・timeout（SessionEnd は 3 秒以下）（`check_allowlist`）・公開の関門（`check_release_gate`。試験の APPLY_TO_DISTRIBUTION は True で、ふだんの試験で実物に当てる。利用ルール 10） |
 
 ## 利用ルール
 

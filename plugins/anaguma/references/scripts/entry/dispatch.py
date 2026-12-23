@@ -95,10 +95,11 @@ WINDOW_LOST_MESSAGE = "診断区間が終わったため止めました（診断
 CANARY_TWICE_MESSAGE = "bb.sh の使い方の誤りです（canary check は 1 つの実行で 1 回だけ使います）"
 # bb.sh を起動した Bash の道具の環境に、診断区間を始めない条件の変数があった（名前だけを入れる）
 ENTRY_ENV_MESSAGE = "bb.sh を起動した Bash の道具の環境に %s があるため、診断区間を始めませんでした"
-# フックの環境の PATH の印（envpolicy.HOOK_PATH_FLAG）が canary の記録にあり、B03 が診断区間を始めなかったとき
-HOOK_PATH_MESSAGE = ("フックの環境の PATH に、空か相対の項目（. を含む）・作業ディレクトリか CLAUDE_PROJECT_DIR の下の項目・仮想環境の中の項目が"
-                     "あるため、診断区間を始めませんでした（フックの命令の bash は PATH で探すので、そこに置かれた bash が先に動き得ます）。"
-                     "PATH を直した端末から Claude Code を起動し直してください")
+# フックの環境の PATH の印（envpolicy.HOOK_PATH_FLAG）が canary の記録にあり、B03 が診断区間を始めなかったとき（フックの命令は PATH で bash を
+# 探さないが、bb.sh を起こすモデルの命令の bash は、ふつうはフックと同じ項目の PATH で探される）
+HOOK_PATH_MESSAGE = ("フックの環境の PATH に、空か相対の項目（. を含む。綴りに . か .. の段がある項目も）・作業ディレクトリか CLAUDE_PROJECT_DIR の下の"
+                     "項目・仮想環境の中の項目があるため、診断区間を始めませんでした（bb.sh を起こす命令の bash は PATH で探すので、そこに置かれた bash が"
+                     "先に動き得ます）。PATH を直した端末から Claude Code を起動し直してください")
 # B03 の前に手順が進んでいた実行（state.steps に session start のほかの段がある・read_steps か
 # steps_started が空でない）
 STEPS_BEFORE_MESSAGE = "canary check の前に手順が進んでいたため、診断区間を始めませんでした（診断区間を始めるには、新しい実行を session start から手順どおりに進めてください）"

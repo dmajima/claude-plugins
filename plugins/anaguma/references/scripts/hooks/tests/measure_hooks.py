@@ -2,11 +2,12 @@
 #   <venv の python> -I -B references/scripts/hooks/tests/measure_hooks.py [--runs N] [--bash <bash の場所>] [--warm] [--json]
 #     [--only <場面,…>] [--plugin-root <別の写しのプラグインの根。直す前と後を比べるとき>]
 # 一時のホームに制御面の記録を作り、フックの設定（.claude-plugin/plugin.json の hooks が指す adapters/claude-code.json。hooks の鍵が無い
-# 古い写しは既定の hooks/hooks.json）の各イベントの command を Claude Code と同じく bash -c で起こして（command の bash が PATH から
-# 入口のスクリプト〔一段目〕を起こす）、起動から終わりまでの時間（ミリ秒）を測り、場面ごとの p50・p95・p99・最大を出す（百分位は小さい順に
-# 並べた ceil(比 × 回数) 番目の値。回数が 100 より少ないと p99 は最大と同じ）。command の bash が測る bash と同じものになるよう、測る bash の
-# フォルダを PATH の先頭に足す（Windows の Git の bin\bash.exe は、自分でも Git の usr\bin を PATH の先頭に足す）。利用者のホーム側の基点には
-# 触れない。ネットワークは使わない
+# 古い写しは既定の hooks/hooks.json）の各イベントの command を Claude Code と同じく bash -c で起こして（command は、command を動かしている
+# bash 自身〔$BASH〕で入口のスクリプト〔一段目〕を起こし、PATH で bash を探さない）、起動から終わりまでの時間（ミリ秒）を測り、場面ごとの p50・
+# p95・p99・最大を出す（百分位は小さい順に並べた ceil(比 × 回数) 番目の値。回数が 100 より少ないと p99 は最大と同じ）。測る bash のフォルダを
+# PATH の先頭に足す（今の形の command は PATH を使わない。PATH で bash を探す前の形〔bash "…"〕の写しを --plugin-root で比べるときに、その
+# command の bash が測る bash と同じものになるようにする。Windows の Git の bin\bash.exe は、自分でも Git の usr\bin を PATH の先頭に足す）。
+# 利用者のホーム側の基点には触れない。ネットワークは使わない
 # 場面（names）:
 #   pre-none          PreToolUse の一段目だけ（制御面に記録が無い。入口のスクリプトが bash の組み込みだけで終わる。ふだんの道具の呼び出し）
 #   pre-other-seal    PreToolUse（ほかのセッションの封印が残っている。一段目が guard.sh を起動し、診断区間の外として素通り）
@@ -282,7 +283,8 @@ def main(argv=None):
     env["HOME"] = to_slash(home.home)
     env["USERPROFILE"] = home.home
     env["CLAUDE_PLUGIN_ROOT"] = to_slash(plugin)
-    # command の bash（PATH で探す）が測る bash と同じものになるように、測る bash のフォルダを PATH の先頭に足す
+    # 測る bash のフォルダを PATH の先頭に足す（今の形の command は $BASH で入口を起こすので PATH を使わない。PATH で bash を探す前の形の写しを
+    # 比べるときに、その command の bash を測る bash にそろえる）
     env["PATH"] = os.path.dirname(os.path.abspath(bash)) + os.pathsep + env.get("PATH", "")
     # Git Bash の /tmp を、消えない一時フォルダにする（一時のホームを指させない）
     env["TMP"] = env["TEMP"] = tempfile.gettempdir()

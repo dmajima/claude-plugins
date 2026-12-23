@@ -2,9 +2,9 @@
 # フックの試験（08-impl-contracts の 7.5。AC-11・AC-12・INV-48・UX-6。付録 D の 1）
 #   bash test_hooks.sh [<記録した venv の python>]
 # HOME（Windows は USERPROFILE も）を一時フォルダに差し替えて制御面を作り、フックの入口のスクリプト（一段目。フックの設定
-# adapters/claude-code.json の command が起こすもの）と guard.sh を起動する。入口のスクリプトは、Claude Code の command の bash が PATH で
-# 探す bash の代わりに、この試験の bash で起こす（PATH を空にする行でも入口から先を同じに確かめる）。command を bash -c で起こす通しは
-# AD の節。各行で、終了コード・標準出力の空・標準エラー・記録（canary.json・witness・hook.jsonl の行）を
+# adapters/claude-code.json の command が、command を動かしている bash 自身〔$BASH〕で起こすもの）と guard.sh を起動する。入口のスクリプトは
+# この試験の bash で直に起こす（PATH を空にする行でも入口から先を同じに確かめる）。command を bash -c で起こす通しは AD の節（PATH で bash を
+# 探さないこと。PATH に bash が無い・PATH の先頭に偽の bash がある行を含む）。各行で、終了コード・標準出力の空・標準エラー・記録（canary.json・witness・hook.jsonl の行）を
 # 確かめる（無出力を成功と取り違えないよう、記録も確かめる）。入力は書き手（cat）からパイプで渡し、
 # 書き手の SIGPIPE は判定に使わない（U-13・LD-50）
 # guard.py が要る行は引数の python を使う。無ければその行を「未実施」と出して失敗として数える
@@ -182,7 +182,8 @@ th_has_python() {
 
 # ---- 起動 ----
 # TH_RUNNER: hook（TH_CMD の入口のスクリプトを bash で）か adapter（TH_ADAPTER_CMD のフックの設定の command を、Claude Code と同じく bash -c で。
-# AD の節だけが使う）か guard（guard.sh を直接。TH_GUARD_ARG を第 1 引数に）か guardfn（guard.sh を読み込み、締め切り GUARD_DEADLINE_S を
+# AD の節だけが使う）か adapter-nobash（外側の bash で BASH を外してから TH_ADAPTER_CMD を評価する。外側のシェルに $BASH が無い形。AD の節の
+# 1 行だけが使う）か guard（guard.sh を直接。TH_GUARD_ARG を第 1 引数に）か guardfn（guard.sh を読み込み、締め切り GUARD_DEADLINE_S を
 # TH_DEADLINE に差し替えてから guard_main を呼ぶ。LD-121 の行だけが使う）
 TH_RUNNER=hook
 TH_GUARD_ARG=
@@ -210,6 +211,7 @@ th_spawn() {
       guard) th_argv=("$BASH" -p "$TH_GUARD" "$TH_GUARD_ARG") ;;
       guardfn) th_argv=("$BASH" -p -c 'source "$1" --source-only || exit 99; GUARD_DEADLINE_S=$2; SECONDS=${TH_SECONDS_SET:-0}; eval "${TH_MUTATE:-}"; shift 2; guard_main "$@"' th-guard "$TH_GUARD" "$TH_DEADLINE" "$TH_GUARD_ARG") ;;
       adapter) th_argv=("$BASH" -c "$TH_ADAPTER_CMD") ;;
+      adapter-nobash) th_argv=("$BASH" -c 'unset BASH; eval "$1"' th-adapter "$TH_ADAPTER_CMD") ;;
       *) th_argv=("$BASH" "$TH_CMD") ;;
     esac
     if [ "${#th_envs[@]}" -gt 0 ]; then
@@ -496,8 +498,9 @@ if [ -z "$TH_ADAPTER_CMD_PRE" ]; then
   printf 'NG 準備: フックの設定の command を読めない\n'
   exit 1
 fi
-# 4 つの command は、イベントごとの入口のスクリプト（名前の claude- が、起こすホストを示す）を起こすだけ（引数・前置き・制御構造を持たない）
-th_result hk-cmd-000 "$(for th_pair in "pre:$TH_ADAPTER_CMD_PRE" "post:$TH_ADAPTER_CMD_POST" "end:$TH_ADAPTER_CMD_END" "start:$TH_ADAPTER_CMD_START"; do [ "${th_pair#*:}" = 'bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-'"${th_pair%%:*}"'.sh"' ] || printf ' %s の command の形が違う（%s）' "${th_pair%%:*}" "${th_pair#*:}"; done)"
+# 4 つの command は、イベントごとの入口のスクリプト（名前の claude- が、起こすホストを示す）を、command を動かしている bash 自身（$BASH）で
+# 起こすだけ（PATH で bash を探さない。引数・前置き・制御構造を持たない）
+th_result hk-cmd-000 "$(for th_pair in "pre:$TH_ADAPTER_CMD_PRE" "post:$TH_ADAPTER_CMD_POST" "end:$TH_ADAPTER_CMD_END" "start:$TH_ADAPTER_CMD_START"; do [ "${th_pair#*:}" = '"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-'"${th_pair%%:*}"'.sh"' ] || printf ' %s の command の形が違う（%s）' "${th_pair%%:*}" "${th_pair#*:}"; done)"
 # 入口のスクリプト（一段目）。hook の起動（TH_RUNNER=hook）は TH_CMD の入口を起こす
 TH_CMD_PRE=$TH_ENTRY_PRE
 TH_CMD_POST=$TH_ENTRY_POST
@@ -776,10 +779,12 @@ th_canary_reset
 th_canary_row hk-c-ps4 2 'フックの自己確認です' '"env_flags":"P"' 'PS4=+ '
 th_canary_reset
 th_canary_row hk-c-all-flags 2 'フックの自己確認です' '"env_flags":"BEFSOP"' "BASH_ENV=$TH_EMPTY_ENV" "ENV=$TH_EMPTY_ENV" '+BASH_FUNC_th_probe%%=() { :; }' '+SHELLOPTS=braceexpand:hashall:interactive-comments' '+BASHOPTS=extglob' 'PS4=+ '
-# canary の段の PATH の印（R）: フックの環境の PATH に、空・相対の項目（. を含む）か、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の
-# 下の項目か、仮想環境の中の項目（親のフォルダに pyvenv.cfg がある項目）があると、canary の記録の env_flags に R が残る（B03 は診断区間を
-# 始めない。F の節の hk-f3-*）。フックの設定の command の bash は PATH で探すので、そこに置かれた bash が入口のスクリプトより先に動き得る。
-# 項目の無い PATH は今のまま印が空（上の hk-c-fire）
+# canary の段の PATH の印（R）: フックの環境の PATH に、空・相対の項目（. を含む）か、綴りに . か .. の段がある絶対の項目（/./・/../ を含む・
+# 末尾が /. か /..。綴りの比べと仮想環境の確かめが当たらないことがあるので、止めすぎの側で印を付ける）か、入り口の作業ディレクトリ・
+# CLAUDE_PROJECT_DIR・入力の cwd の下の項目か、仮想環境の中の項目（親のフォルダに pyvenv.cfg がある項目）があると、canary の記録の env_flags に
+# R が残る（B03 は診断区間を始めない。F の節の hk-f3-*）。フックの設定の command は PATH で bash を探さないが、bb.sh を起こすモデルの命令
+# （bash "<ENTRY>"）の bash は PATH で探すので、そこに置かれた bash が bb.sh より先に動き得る（フックの環境の PATH は、ふつうは Bash の道具と
+# 同じ項目を持つ）。項目の無い PATH は今のまま印が空（上の hk-c-fire）
 mkdir -p -- "$TH_TMP/pv/bin" "$TH_TMP/proj/bin" "$TH_TMP/icwd/bin"
 : >"$TH_TMP/pv/pyvenv.cfg"
 th_canary_reset
@@ -800,6 +805,12 @@ th_canary_reset
 th_canary_row hk-c-path-venv 2 'フックの自己確認です' '"env_flags":"R"' "PATH=$TH_TMP/pv/bin:$PATH"
 th_canary_reset
 th_canary_row hk-c-path-with-bashenv 2 'フックの自己確認です' '"env_flags":"BR"' "BASH_ENV=$TH_EMPTY_ENV" "PATH=.:$PATH"
+# 字句の ..（作業ディレクトリの親の下の無い場所から .. で作業ディレクトリの下を指す。綴りの比べでは作業ディレクトリの下に見えない）と、末尾の
+# /.（仮想環境の bin を指すが、綴りの親が bin になって pyvenv.cfg に当たらない）
+th_canary_reset
+th_canary_row hk-c-path-dotdot 2 'フックの自己確認です' '"env_flags":"R"' "PATH=${TH_RUN_CWD%/*}/x/../${TH_RUN_CWD##*/}/bin:$PATH"
+th_canary_reset
+th_canary_row hk-c-path-dot-tail 2 'フックの自己確認です' '"env_flags":"R"' "PATH=$TH_TMP/pv/bin/.:$PATH"
 # 入力の cwd（そのセッション自身の場所。Windows の綴りで来る）の下の項目
 th_json_str "$TH_B02"
 th_c_b02=$TH_JSON
@@ -2652,40 +2663,71 @@ esac
 TH_RUNNER=hook
 
 # ======== AD: フックの設定の command の通し（Claude Code と同じく、command を bash -c で起こす）========
-# ほかの節は入口のスクリプトをこの試験の bash で直に起こす。この節は PATH の先頭にこの試験の bash のフォルダを置き（command の bash は PATH で
-# 探すので、それをこの試験の bash にそろえる）、command → 入口のスクリプト → -p の guard.sh・seal.sh の通しを確かめる。PATH に bash が無いと、
-# command は 0・2 の外の終了コード（止めないエラー）で終わる（canary〔B02〕を止められず、B03 が診断区間を始めない）
+# ほかの節は入口のスクリプトをこの試験の bash で直に起こす。この節は command → 入口のスクリプト → -p の guard.sh・seal.sh の通しを確かめる。
+# command は、command を動かしている bash 自身（$BASH。Claude Code が起こした bash の絶対の綴り）で入口を起こし、PATH で bash を探さない
+# （PATH はこの試験の値のまま。PATH に bash が無い行と、PATH の先頭に偽の bash〔何もせずに 127 で終わるもの・印を書くもの〕がある行でも、
+# 本物の入口が動いて封印どおりに止める・通す。偽の bash は起きない）。外側のシェルに $BASH が無いと、command は 0・2 の外の終了コード（127
+# など。止めないエラー）で終わる（canary〔B02〕を止められず、B03 が診断区間を始めない）
 th_make_home
 TH_RUNNER=adapter
-TH_AD_PATH="PATH=${BASH%/*}:$PATH"
 TH_ADAPTER_CMD=$TH_ADAPTER_CMD_PRE
 th_bash_input 'rm -rf /'
-th_check hk-ad-pre-none 0 - - "$TH_AD_PATH"
+th_check hk-ad-pre-none 0 - -
 th_result hk-ad-pre-none-nofiles "$([ -e "$TH_BASE" ] && printf ' 記録が無いのに状態のフォルダができた')"
 TH_ADAPTER_CMD=$TH_ADAPTER_CMD_POST
 th_raw '{"session_id":"'"$TH_SID"'","hook_event_name":"PostToolUse","tool_name":"AskUserQuestion","tool_input":{"questions":[]}}'
-th_check hk-ad-post-none 0 - - "$TH_AD_PATH"
+th_check hk-ad-post-none 0 - -
 TH_ADAPTER_CMD=$TH_ADAPTER_CMD_PRE
 th_write_seal "$TH_RUN"
 th_bash_input 'rm -rf /'
-th_check hk-ad-pre-sealed 2 "$TH_SEAL_MSG" - "$TH_AD_PATH"
+th_check hk-ad-pre-sealed 2 "$TH_SEAL_MSG" -
 th_input Read '{"file_path":"C:/x/a.txt"}'
-th_check hk-ad-pre-sealed-read 0 - - "$TH_AD_PATH"
+th_check hk-ad-pre-sealed-read 0 - -
 TH_ADAPTER_CMD=$TH_ADAPTER_CMD_END
 th_session_input SessionEnd ',"reason":"other"'
-th_check hk-ad-end 0 - - "$TH_AD_PATH"
+th_check hk-ad-end 0 - -
 th_sealed_state
 th_result hk-ad-end-moved "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
 TH_ADAPTER_CMD=$TH_ADAPTER_CMD_START
 th_session_input SessionStart ',"source":"resume"'
-th_check hk-ad-start 0 - - "$TH_AD_PATH"
+th_check hk-ad-start 0 - -
 th_sealed_state
 th_result hk-ad-start-restored "$([ "$TH_SEAL_STATE" = control ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+# PATH に bash が無い・PATH の先頭に偽の bash がある（PATH で bash を探す前の形の bash "…" は、そこで探した bash で入口を起こした）
+mkdir -p -- "$TH_TMP/no-bash" "$TH_TMP/fake-bash-127" "$TH_TMP/fake-bash-mark"
+printf '#!/bin/sh\nexit 127\n' >"$TH_TMP/fake-bash-127/bash"
+printf '#!/bin/sh\n: >"%s"\nexit 0\n' "$TH_TMP/fake-bash-ran" >"$TH_TMP/fake-bash-mark/bash"
+chmod +x "$TH_TMP/fake-bash-127/bash" "$TH_TMP/fake-bash-mark/bash" 2>/dev/null
+# 陽性の対照: PATH で bash を探す命令なら、偽の bash に当たる（127 で終わる・印を書く）
+PATH="$TH_TMP/fake-bash-127:$PATH" "$BASH" -c 'bash -c :' </dev/null >/dev/null 2>&1
+th_ad_rc=$?
+PATH="$TH_TMP/fake-bash-mark:$PATH" "$BASH" -c 'bash -c :' </dev/null >/dev/null 2>&1
+th_result hk-ad-fake-bash-control "$([ "$th_ad_rc" = 127 ] || printf ' PATH の先頭の偽の bash（127）に当たらない（%s）' "$th_ad_rc"; [ -e "$TH_TMP/fake-bash-ran" ] || printf ' PATH の先頭の偽の bash（印）に当たらない')"
+rm -f -- "$TH_TMP/fake-bash-ran"
 TH_ADAPTER_CMD=$TH_ADAPTER_CMD_PRE
-mkdir -p -- "$TH_TMP/no-bash"
 th_bash_input 'rm -rf /'
-th_exec "PATH=$TH_TMP/no-bash"
-th_result hk-ad-no-bash "$(case $TH_RC in 0 | 2) printf ' PATH に bash が無いのに、command の終了コードが %s' "$TH_RC" ;; esac)"
+th_check hk-ad-no-bash 2 "$TH_SEAL_MSG" - "PATH=$TH_TMP/no-bash"
+th_check hk-ad-fake-bash-127 2 "$TH_SEAL_MSG" - "PATH=$TH_TMP/fake-bash-127:$PATH"
+th_check hk-ad-fake-bash-mark 2 "$TH_SEAL_MSG" - "PATH=$TH_TMP/fake-bash-mark:$PATH"
+th_input Read '{"file_path":"C:/x/a.txt"}'
+th_check hk-ad-fake-bash-read 0 - - "PATH=$TH_TMP/fake-bash-mark:$PATH"
+TH_ADAPTER_CMD=$TH_ADAPTER_CMD_END
+th_session_input SessionEnd ',"reason":"other"'
+th_check hk-ad-fake-bash-end 0 - - "PATH=$TH_TMP/fake-bash-mark:$PATH"
+th_sealed_state
+th_result hk-ad-fake-bash-end-moved "$([ "$TH_SEAL_STATE" = ended ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+TH_ADAPTER_CMD=$TH_ADAPTER_CMD_START
+th_session_input SessionStart ',"source":"resume"'
+th_check hk-ad-fake-bash-start 0 - - "PATH=$TH_TMP/fake-bash-127:$PATH"
+th_sealed_state
+th_result hk-ad-fake-bash-start-restored "$([ "$TH_SEAL_STATE" = control ] || printf ' 封印の置き場所が %s' "$TH_SEAL_STATE")"
+th_result hk-ad-fake-bash-not-run "$([ -e "$TH_TMP/fake-bash-ran" ] && printf ' PATH の先頭の偽の bash が起きた')"
+# 外側のシェルに $BASH が無い（command の "$BASH" が空の命令の名前になる）
+TH_RUNNER=adapter-nobash
+TH_ADAPTER_CMD=$TH_ADAPTER_CMD_PRE
+th_bash_input 'rm -rf /'
+th_exec
+th_result hk-ad-no-outer-bash "$(case $TH_RC in 0 | 2) printf ' 外側のシェルに BASH が無いのに、command の終了コードが %s' "$TH_RC" ;; esac; [ -s "$TH_OUT_FILE" ] && printf ' 標準出力が空でない')"
 TH_ERR=
 TH_ADAPTER_CMD=
 TH_RUNNER=hook
@@ -3326,6 +3368,37 @@ th_x_out=$("$BASH" -c '
   guard_under "/Users/A/.CLAUDE/x" "/users/a/.claude" && printf " linux で大文字小文字を区別しない"
 ' th-x4 "$TH_GUARD" "$TH_NATIVE")
 th_result hk-x-alias-and-case "$th_x_out"
+# canary の段の PATH の印（guard_path_flag）の綴り: . か .. の段がある絶対の項目（/./・/../ を含む・末尾が /. か /..）は印を付ける（止めすぎの
+# 側。ファイルシステムで解かない）。WSL が Windows のドライブを置く /mnt/<ドライブ>/ の下どうしは、Windows でない OS でも大文字小文字によらずに
+# 除く場所と比べる（NTFS の既定）。/mnt の外は今のまま区別する。どれも組み込みだけで、項目の場所に触れない
+th_x_out=$("$BASH" -c '
+  source "$1" --source-only || exit 99
+  flag() {
+    # $1 起動した時の PATH  $2 期待の印  残り: 除く場所（GUARD_SKIPS）
+    local path0=$1 want=$2
+    shift 2
+    GUARD_SKIPS=("$@")
+    GUARD_PATH0=$path0
+    GUARD_FLAGS=
+    guard_path_flag
+    [ "$GUARD_FLAGS" = "$want" ] || printf " %s の印が「%s」（期待「%s」）" "$path0" "$GUARD_FLAGS" "$want"
+  }
+  flag /usr/bin "" /nowhere/x
+  flag /usr/./bin R /nowhere/x
+  flag /usr/../usr/bin R /nowhere/x
+  flag /usr/bin/. R /nowhere/x
+  flag /usr/bin/.. R /nowhere/x
+  flag /c/x/../y R /nowhere/x
+  flag "/usr/bin/.hidden:/usr/..bin" "" /nowhere/x
+  OSTYPE=linux-gnu
+  flag /mnt/c/users/a/repo/bin R /mnt/c/Users/A/Repo
+  flag /mnt/c/Users/A/Repo/bin R /mnt/c/users/a/repo
+  flag /MNT/c/Users/A/Repo/bin "" /mnt/c/Users/A/Repo
+  flag /mnt/c/Users/A/Other/bin "" /mnt/c/Users/A/Repo
+  flag /home/a/repo/bin "" /home/A/repo
+  flag /home/A/repo/bin R /home/A/repo
+' th-x4c "$TH_GUARD")
+th_result hk-x-path-flag-spelling "$th_x_out"
 
 # ---- X4b: 時間切れの記録（guard_deadline_log）の tool_use_id は、入力の全体が先頭に収まり、その綴りが入力の最上位の鍵と確かめられたときだけ
 # 書く（tool_input の入れ子の同じ名前の鍵の値と、先頭に収まらない入力からは書かずに null）----

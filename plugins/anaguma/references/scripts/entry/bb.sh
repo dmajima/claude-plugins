@@ -474,11 +474,15 @@ bb_has_sha_tool() {
 
 bb_python_env_ok() {
   # B01・B34 で venv を作る前に、組み込みの命令だけで確かめる（外部の命令を起動しない）。有効な Python の仮想環境（VIRTUAL_ENV・CONDA_PREFIX）か、
-  # 起動した時の PATH（BB_PATH0）に空・相対の項目か、親のフォルダに pyvenv.cfg がある項目（venv の bin・Scripts）があれば 1 を返し、
-  # 種類を BB_PYENV_KIND に入れる。PATH の整え（sp_safe_path）が除くのは作業ディレクトリ・CLAUDE_PROJECT_DIR の下だけで、作業ディレクトリの
-  # 外にある対象の .venv/bin は残り、setup_venv.sh がそこの python3 を探し得るので、始める前に止める（その PATH の先頭の bash が bb.sh を
-  # 起動した後では防げない。その前提は FT-S5 に書く）。// で始まるネットワークの綴りの項目は、接続を起こさないよう中を見ない
-  local item parent IFS=:
+  # 起動した時の PATH（BB_PATH0）に空・相対の項目か、綴りに . か .. の段がある絶対の項目（/./・/../ を含む・末尾が /. か /..。末尾の /. は下の
+  # 親を 1 つずらし、字句の .. は仮想環境の中を外に見せるので、ファイルシステムで解かずに相対の項目と同じに数える。止めすぎの側。フックの
+  # canary の段の guard_path_flag と同じ規則）か、親のフォルダに pyvenv.cfg がある項目（venv の bin・Scripts）があれば 1 を返し、種類を
+  # BB_PYENV_KIND に入れる。PATH の整え（sp_safe_path）が除くのは作業ディレクトリ・CLAUDE_PROJECT_DIR の下だけで、作業ディレクトリの外にある
+  # 対象の .venv/bin は残り、setup_venv.sh がそこの python3 を探し得るので、始める前に止める（その PATH の先頭の bash が bb.sh を起動した後では
+  # 防げない。その前提は FT-S5 に書く）。作業ディレクトリと CLAUDE_PROJECT_DIR の下の項目は、ここでは止めない（bb.sh の外部の命令は
+  # sp_safe_path が除いた PATH で引く。フックの入力の cwd はここでは分からないので、フックの canary の段が同じ場所と入力の cwd の下を確かめ、
+  # 診断区間を始めない）。// で始まるネットワークの綴りの項目は、接続を起こさないよう中を見ない（綴りの規則だけを当てる）
+  local item v parent IFS=:
   BB_PYENV_KIND=
   if [ -n "${VIRTUAL_ENV:-}" ]; then
     BB_PYENV_KIND=virtual_env
@@ -492,15 +496,24 @@ bb_python_env_ok() {
   [ -z "$BB_PYENV_KIND" ] || return 1
   set -f
   for item in $BB_PATH0; do
-    case ${item//\\//} in
-      //*) continue ;;
+    v=${item//\\//}
+    case $v in
       /* | [A-Za-z]:/*) ;;
       *)
         BB_PYENV_KIND=path_relative
         break
         ;;
     esac
-    parent=${item//\\//}
+    case $v in
+      */./* | */../* | */. | */..)
+        BB_PYENV_KIND=path_relative
+        break
+        ;;
+    esac
+    case $v in
+      //*) continue ;;
+    esac
+    parent=$v
     while [ "${#parent}" -gt 1 ] && [ "${parent%/}" != "$parent" ]; do
       parent=${parent%/}
     done

@@ -1,9 +1,11 @@
 """フックの環境の PATH の L2（B01 → B02 のフック → B03）。
 
-フックの設定の command の bash は、Claude Code が起こす bash が PATH で探す。PATH に空・相対の項目（. を含む）か、入り口の作業ディレクトリ・
+フックの設定の command は PATH で bash を探さない（command を動かしている bash 自身で入口を起こす）が、bb.sh を起こすモデルの命令
+（bash "<ENTRY>"）の bash は PATH で探す。PATH に空・相対の項目（. を含む。綴りに . か .. の段がある項目も）か、入り口の作業ディレクトリ・
 CLAUDE_PROJECT_DIR・入力の cwd の下の項目か、仮想環境の中の項目（親のフォルダに pyvenv.cfg がある項目）があると、そこに置かれた bash が
-入口のスクリプトより先に動き得る（それ自体はプラグインより前なので止められない）。そこで canary の段（guard.sh）が canary の記録の env_flags に
-PATH の印 R を残し、B03 は診断区間を始めない（HOOK_NOT_CONFIRMED。細目は env_flags。表示に PATH の 1 行）。
+bb.sh より先に動き得る（それ自体はプラグインより前なので止められない。フックの環境の PATH は、ふつうは Bash の道具と同じ項目を持つ）。そこで
+canary の段（guard.sh）が canary の記録の env_flags に PATH の印 R を残し、B03 は診断区間を始めない（HOOK_NOT_CONFIRMED。細目は env_flags。
+表示に PATH の 1 行）。
 - UnsafeHookPath: フックの環境（l2lib.HookRunner の extra_env）の PATH の先頭に、. ・相対の項目・作業ディレクトリの下の項目・仮想環境の中の
   項目を足すと、B03 は診断区間を始めず、封印も置かない。足さない流れ（対照）は今のまま診断区間を始めて封印を置く
 - 空の項目は、Windows の Git Bash が Windows の PATH を変えるときに落とすので、ここでは確かめない（hooks/tests/test_hooks.sh の

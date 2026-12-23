@@ -496,9 +496,9 @@ def claude_answers(questions, doc):
 
 
 class HookRunner(object):
-    """道具の呼び出しの前のフック。フックの設定の command（bash "${CLAUDE_PLUGIN_ROOT}/…/<入口>.sh"）が起こす入口のスクリプトを、
-    Claude Code の一段目が PATH で探す bash の代わりに試験の bash で起こし、入力の JSON を標準入力に渡す（PATH の探索を試験の環境に
-    任せない。command を bash -c で起こす通しの行は test_hooks_allowlist の AdapterCommand が確かめる）。entry を渡すと、その入口の
+    """道具の呼び出しの前のフック。フックの設定の command（"$BASH" "${CLAUDE_PLUGIN_ROOT}/…/<入口>.sh"。command を動かしている bash 自身で
+    入口を起こす）が起こす入口のスクリプトを、試験の bash で直に起こし、入力の JSON を標準入力に渡す（command を bash -c で起こす通しの行は
+    test_hooks_allowlist の AdapterCommand が確かめる）。entry を渡すと、その入口の
     スクリプト（壊した写しなど）を起こす。env は子プロセスの環境（HOME・USERPROFILE は一時のホーム、CLAUDE_PLUGIN_ROOT はプラグインの場所）"""
 
     def __init__(self, home, plugin_root=PLUGIN_ROOT, entry=None, cwd=None, bash=None, extra_env=None, timeout_s=30):

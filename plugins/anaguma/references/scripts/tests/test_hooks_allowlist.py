@@ -3,10 +3,11 @@
 # - bb_forms・canary_form・close_form が entry/dispatch の 3.2 の表と同じ正規表現であること
 # - guard.sh の定数（高速許可・B32 の REST・entry_relative）が JSON と一致すること
 # - フックの設定（plugin.json の hooks が指す adapters/claude-code.json）の形（shell bash・PreToolUse と PostToolUse は timeout 30・
-#   SessionStart と SessionEnd は 10〔LD-121 の (4)〕・PreToolUse は matcher を置かない・command は入口のスクリプトを起こすだけ）と、
-#   onFailure を使わないこと（OP-11）。既定の置き場所の hooks/hooks.json は置かない
+#   SessionStart と SessionEnd は 10〔LD-121 の (4)〕・PreToolUse は matcher を置かない・command は、command を動かしている bash 自身〔$BASH〕で
+#   入口のスクリプトを起こすだけ）と、onFailure を使わないこと（OP-11）。既定の置き場所の hooks/hooks.json は置かない
 # - 入口のスクリプト（一段目。claude-pre.sh・claude-post.sh・claude-end.sh・claude-start.sh）の中身（BASH_ENV・ENV の印・ホームの規則
-#   〔LD-120 の (1)〕・走査の綴り・-p の起動と引数・組み込みだけ）と、command を bash -c で起こす通し（AdapterCommand）
+#   〔LD-120 の (1)〕・走査の綴り・-p の起動と引数・組み込みだけ）と、command を bash -c で起こす通し（AdapterCommand。PATH で bash を探さず、
+#   PATH に bash が無くても、PATH の先頭に偽の bash があっても本物の入口が動くこと。外側のシェルに $BASH が無ければ 0・2 の外で終わること）
 # - guard.sh のシェルの道具の名前・鍵の一覧と締め切りの定数が、許可名の /2 の command_tools と guard.py と同じこと
 # - LD-129 の (4)・LD-133 の (A)（x20 の M3）: 進捗の道具（progress_tools）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が
 #   progress_entrypoints（claude-desktop）のときだけ、guard.py と guard.sh の bash の段（診断区間の中の高速経路・封印のモード）が通すこと
@@ -489,8 +490,9 @@ class AdapterJson(unittest.TestCase):
                     # 全部の道具に当たる意味を版の解釈に任せるので置かない）。SessionEnd・SessionStart の source・reason の絞り込みは seal.sh が
                     # 入力で行う（matcher に頼らない）
                     self.assertEqual(sorted(entry), ["hooks"])
-                # command は入口のスクリプトを起こすだけ（引数・前置き・制御構造を持たない。ホストは入口の名前の claude- で決める）
-                self.assertEqual(hook["command"], 'bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/%s"' % hook_testlib.ENTRIES[event])
+                # command は入口のスクリプトを起こすだけ（引数・前置き・制御構造を持たない。command を動かしている bash 自身〔$BASH。shell が bash
+                # なので Claude Code が起こした bash の絶対の綴り〕で起こし、PATH で bash を探さない。ホストは入口の名前の claude- で決める）
+                self.assertEqual(hook["command"], '"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/%s"' % hook_testlib.ENTRIES[event])
                 self.assertEqual(os.path.normcase(hook_testlib.entry_script(event)), os.path.normcase(ENTRY_FILES[event]))
 
     def test_no_split_entry(self):
@@ -595,9 +597,9 @@ class EntryScripts(unittest.TestCase):
 
 @unittest.skipIf(BASH is None, "環境: bash が見つからない")
 class AdapterCommand(unittest.TestCase):
-    """フックの設定の command を、Claude Code と同じく bash -c で起こす通しの試験（command の bash が PATH で探した bash で入口のスクリプトを
-    起こし、入口が -p の bash で guard.sh・seal.sh を起こす）。PATH の先頭に試験の bash のフォルダを置き、command の bash を試験の bash に
-    そろえる（ほかの試験は、入口のスクリプトを試験の bash で直に起こす。hook_testlib）。一時のホームを使い、利用者のホーム側の基点に触れない"""
+    """フックの設定の command を、Claude Code と同じく bash -c で起こす通しの試験（command は、command を動かしている bash 自身〔$BASH〕で入口の
+    スクリプトを起こし、入口が -p の bash で guard.sh・seal.sh を起こす）。command は PATH で bash を探さないので、PATH は整えない（ほかの試験
+    は、入口のスクリプトを試験の bash で直に起こす。hook_testlib）。一時のホームを使い、利用者のホーム側の基点に触れない"""
 
     SESSION = "5b82308b-4773-4dea-9424-e47e5e450d22"
 
@@ -617,14 +619,31 @@ class AdapterCommand(unittest.TestCase):
         env["CLAUDE_PLUGIN_ROOT"] = PLUGIN.replace("\\", "/")
         # Git Bash の /tmp を、消えない一時フォルダにする（一時のホームを指させない）
         env["TMP"] = env["TEMP"] = tempfile.gettempdir()
-        env["PATH"] = path if path is not None else os.path.dirname(os.path.abspath(BASH)) + os.pathsep + env.get("PATH", "")
+        if path is not None:
+            env["PATH"] = path
         return env
 
-    def run_command(self, event, data, path=None):
-        """event の command を bash -c で起こし、入力の JSON を標準入力に渡す。(終了コード, 標準出力, 標準エラー)"""
-        done = subprocess.run([BASH, "-c", hook_testlib.command(event)], input=json.dumps(data, ensure_ascii=False).encode("utf-8"),
-                              env=self.env(path), cwd=self.cwd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
+    def run_text(self, text, data, path=None, outer=None):
+        """命令の文字列 text を bash -c で起こし（outer を渡すと、外側の bash でその文を実行してから text を eval する）、入力の JSON を標準
+        入力に渡す。(終了コード, 標準出力, 標準エラー)"""
+        argv = [BASH, "-c", text] if outer is None else [BASH, "-c", outer + '; eval "$1"', "bb-adapter", text]
+        done = subprocess.run(argv, input=json.dumps(data, ensure_ascii=False).encode("utf-8"), env=self.env(path), cwd=self.cwd,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120)
         return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace")
+
+    def run_command(self, event, data, path=None, outer=None):
+        """event の command を bash -c で起こす。(終了コード, 標準出力, 標準エラー)"""
+        return self.run_text(hook_testlib.command(event), data, path, outer)
+
+    def fake_bash(self, name, body):
+        """偽の bash（名前が bash の sh のスクリプト。Git Bash も POSIX の bash も、PATH の探索でこれに当たる）を置いたフォルダ"""
+        folder = os.path.join(self.tmp, name)
+        os.makedirs(folder)
+        path = os.path.join(folder, "bash")
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write("#!/bin/sh\n" + body)
+        os.chmod(path, 0o755)
+        return folder
 
     def tool_input(self, tool, tool_input, event="PreToolUse"):
         return {"session_id": self.SESSION, "transcript_path": "t.jsonl", "cwd": self.cwd.replace("\\", "/"), "permission_mode": "default",
@@ -671,13 +690,44 @@ class AdapterCommand(unittest.TestCase):
         self.assertTrue(os.path.isfile(control))
         self.assertFalse(os.path.lexists(ended))
 
-    def test_command_bash_comes_from_path(self):
-        # command の bash は、Claude Code が起こす bash が PATH で探す（入口から先は PATH によらない）。PATH に bash が無いと、command は 0・2 の
-        # 外の終了コード（止めないエラー）で終わる。そのときは canary（B02）を止められず、B03 が診断区間を始めない（HOOK_NOT_CONFIRMED）
-        self.write_seal()
+    def test_command_does_not_look_up_bash(self):
+        # command は、command を動かしている bash 自身（$BASH。Claude Code が起こした bash の絶対の綴りで、bash は環境の値を使わない）で入口を
+        # 起こし、PATH で bash を探さない。PATH に bash が無くても、PATH の先頭に偽の bash（何もせずに 127 で終わるもの・印を書いて 0 で終わる
+        # もの）があっても、本物の入口が動いて封印どおりに止める・通す（4 つのイベントとも）。偽の bash は起きない（印が無い）
+        mark = os.path.join(self.tmp, "fake-bash-ran")
+        real = envpolicy.child_env().get("PATH", "")
         empty = os.path.join(self.tmp, "no-bash")
         os.makedirs(empty)
-        rc, out, _err = self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}), path=empty)
+        failing = self.fake_bash("fake-127", "exit 127\n")
+        marking = self.fake_bash("fake-mark", 'printf x >"%s"\nexit 0\n' % mark.replace("\\", "/"))
+        # 陽性の対照: PATH で bash を探す命令（前の形の bash "…" と同じ探し方）なら、偽の bash に当たる（127 で終わる・印を書く）
+        self.assertEqual(self.run_text("bash -c :", {}, path=failing + os.pathsep + real)[0], 127)
+        self.assertEqual(self.run_text("bash -c :", {}, path=marking + os.pathsep + real)[0], 0)
+        self.assertTrue(os.path.isfile(mark))
+        os.remove(mark)
+        for label, path in (("no-bash", empty), ("fake-127", failing + os.pathsep + real), ("fake-mark", marking + os.pathsep + real)):
+            with self.subTest(path=label):
+                shutil.rmtree(self.base, True)
+                control = self.write_seal()
+                rc, out, err = self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}), path=path)
+                self.assertEqual((rc, out), (2, ""))
+                self.assertEqual(err.split("\n"), list(guard.SEAL_LINES) + [""])
+                self.assertEqual(self.run_command("PreToolUse", self.tool_input("Read", {"file_path": "C:/x/a.txt"}), path=path), (0, "", ""))
+                self.assertEqual(self.run_command("PostToolUse", self.tool_input("AskUserQuestion", {"questions": []}, "PostToolUse"), path=path),
+                                 (0, "", ""))
+                self.assertEqual(self.run_command("SessionEnd", self.session_input("SessionEnd", reason="other"), path=path), (0, "", ""))
+                self.assertFalse(os.path.lexists(control))
+                rc, out, _err = self.run_command("SessionStart", self.session_input("SessionStart", source="resume"), path=path)
+                self.assertEqual((rc, out), (0, ""))
+                self.assertTrue(os.path.isfile(control))
+        self.assertFalse(os.path.lexists(mark))
+
+    def test_outer_shell_without_bash_variable(self):
+        # 外側のシェルに $BASH が無い（bash でない）ときは、command の "$BASH" が空の命令の名前になり、0・2 の外の終了コード（127 など。止めない
+        # エラー）で終わる（PATH に bash が無いと止めないエラーになった前の形と同じ扱い。canary〔B02〕を止められず、B03 が診断区間を始めない）。
+        # ここでは外側の bash で BASH を外してから command を評価する
+        self.write_seal()
+        rc, out, _err = self.run_command("PreToolUse", self.tool_input("Bash", {"command": "rm -rf /"}), outer="unset BASH")
         self.assertNotIn(rc, (0, 2))
         self.assertEqual(out, "")
 

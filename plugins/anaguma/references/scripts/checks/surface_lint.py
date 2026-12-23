@@ -9,7 +9,9 @@
   （進捗の道具を通す入口の値 progress_entrypoints は、面の表の desktop-code の entrypoints の中だけ）と、
   adapters/claude-code.json の PreToolUse の項目が matcher を持たないこと（matcher の無い項目がすべての道具の呼び出しに当たる。道具の
   名前ごとの入り口を置かない。Cowork の仮想マシンのシェルの入り口は外した）。既定の置き場所の hooks/hooks.json は置かない
-  （マニフェストの hooks の設定と二重に登録される）。adapters/claude-code.json の command は Claude Code の形と claude- の入口だけ。
+  （マニフェストの hooks の設定と二重に登録される）。adapters/claude-code.json の command は Claude Code の形（"$BASH" "${CLAUDE_PLUGIN_ROOT}/
+  references/scripts/hooks/claude-<名前>.sh"。command を動かしている bash 自身で入口を起こし、PATH で bash を探さない）と claude- の入口
+  だけで、そのハンドラの shell は bash（$BASH は bash のときだけ、その bash 自身の綴りになる）。
   adapters/codex.json があれば（規則 surface.codex）: 事象の並びが adapters/claude-code.json と同じ・各事象に項目がある・matcher の * と
   正規表現として読めない matcher を置かない・ハンドラの欄は type（command）・command・timeout だけ（Claude Code だけの欄 shell などを
   置かない）・command は bash "${PLUGIN_ROOT}/references/scripts/hooks/codex-<名前>.sh" の形だけで、その入口のスクリプトがある・
@@ -37,9 +39,13 @@ IMPLICIT_HOOKS = "hooks/hooks.json"
 # Codex のフックの設定（.codex-plugin/plugin.json の hooks が指す）
 CODEX_ADAPTER = "adapters/codex.json"
 # 各ホストの command の形（ホストのプラグインのルートの変数と、ホストの名前で始まる入口のスクリプト。check.mjs の形をホストの入口に
-# 絞ったもの）。group(1) は入口のスクリプトの、プラグインの根からの相対の綴り
-CLAUDE_COMMAND = re.compile(r'^bash "\$\{CLAUDE_PLUGIN_ROOT\}/(references/scripts/hooks/claude-[a-z0-9-]+\.sh)"$')
+# 絞ったもの）。group(1) は入口のスクリプトの、プラグインの根からの相対の綴り。Claude Code は、command を動かしている bash（shell が bash の
+# とき、Claude Code が起こした bash 自身。$BASH はその絶対の綴りで、環境の値を使わない）で入口を起こす形だけ（bash "…" の形は、その bash が
+# PATH で bash を探すので使わない）。Codex は今の形だけ（Codex はフックをシェル〔Windows は PowerShell〕で起こし、$BASH が無い）
+CLAUDE_COMMAND = re.compile(r'^"\$BASH" "\$\{CLAUDE_PLUGIN_ROOT\}/(references/scripts/hooks/claude-[a-z0-9-]+\.sh)"$')
 CODEX_COMMAND = re.compile(r'^bash "\$\{PLUGIN_ROOT\}/(references/scripts/hooks/codex-[a-z0-9-]+\.sh)"$')
+# Claude Code のハンドラの shell（command の $BASH が bash 自身の綴りになるのは bash のときだけ）
+CLAUDE_SHELL = "bash"
 # Codex のハンドラに置く欄と、Codex の SessionEnd の timeout の上限（秒）
 CODEX_HOOK_KEYS = ("type", "command", "timeout")
 CODEX_SESSION_END_MAX = 3
@@ -152,15 +158,24 @@ def _handlers(entries):
 
 
 def _claude_command_problems(root):
-    """Claude Code の設定の command は、Claude Code の形と claude- の入口だけ（Codex の入口を起こさない）"""
+    """Claude Code の設定の command は、Claude Code の形（"$BASH" で入口を起こす）と claude- の入口だけ（Codex の入口を起こさない）。
+    command のあるハンドラの shell は bash"""
     problems = []
     for event, entries in (_hooks_of(root, ADAPTER) or {}).items():
         for hook in _handlers(entries):
             command = hook.get("command") if isinstance(hook, dict) else None
-            if command is not None and not (isinstance(command, str) and CLAUDE_COMMAND.match(command)):
+            if command is None:
+                continue
+            if not (isinstance(command, str) and CLAUDE_COMMAND.match(command)):
                 problems.append(distribution.violation(
                     ADAPTER, 0, "surface.allowlist",
-                    "%s の command の形が違う（bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-<名前>.sh\" だけ）" % event))
+                    "%s の command の形が違う（\"$BASH\" \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-<名前>.sh\" だけ。"
+                    "PATH で bash を探す bash \"…\" の形は使わない）" % event))
+            if hook.get("shell") != CLAUDE_SHELL:
+                problems.append(distribution.violation(
+                    ADAPTER, 0, "surface.allowlist",
+                    "%s の shell が bash でない（%r。command の $BASH は、shell が bash のときだけ Claude Code が起こした bash 自身の綴りになる）"
+                    % (event, hook.get("shell"))))
     return problems
 
 

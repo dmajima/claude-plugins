@@ -11,6 +11,9 @@ canary の記録（control/<sid>/canary.json）と witness の記録（control/<
   - window: B03 で診断区間を始めた後、B26（staging の probe run）の直前に死ぬ → witness なし・送信 0（フックが止めるか、probe が
     HOOK_NOT_CONFIRMED で送らない）。最後に本物のフックで同じ B26 を通すと witness が書かれて 1 件届く（陽性の対照）
   CRLF は環境によって死ぬか生きるかが違う（Git Bash の bash は CRLF を読み飛ばす）ので、記録の有無と送信の有無の一致だけを見る
+- 入口のスクリプトの改行が CRLF（entry_crlf）: POSIX の bash（CR を構文の一部として読む bash）では入口の構文の誤りで、制御面に記録が無くても
+  すべての道具の呼び出しが止まる（終了コード 2。止めすぎ。止める側なので守りは弱まらない）。canary の記録も診断区間も無く、B03 が
+  HOOK_NOT_CONFIRMED、送信 0（expect の blocked）。CR を読み飛ばす bash（Git Bash）では入口が生きるので、記録の有無と送信の有無の一致を見る
 - PluginPath: 空白と非 ASCII を含むパスにプラグインを写し（HOME も同じ形のパスの下）、写しの l2lib で staging の retest を
   別のプロセスで回す。フックが生きて canary・witness の記録を書き、送信が 1 件届く（記録の有無と送信の有無が一致）。
   名前は短くし、流れの最も深い書き込みが Windows の MAX_PATH（260 文字）に収まるようにする（長いパスを扱えない python〔この
@@ -69,6 +72,27 @@ def _readable(path):
         return False
 
 
+_CR_SYNTAX = []
+
+
+def _bash_reads_cr_as_syntax():
+    """試験の bash が、スクリプトの行末の CR を構文の一部として読むか（POSIX の bash は読み、CRLF の if は構文の誤りで終了コード 2。Git Bash の
+    bash は CR を読み飛ばして 0）。CRLF の小さなスクリプトで確かめる（入口のスクリプトによらない）"""
+    if not _CR_SYNTAX:
+        folder = tempfile.mkdtemp(prefix="bb-cr-")
+        try:
+            path = os.path.join(folder, "cr.sh")
+            with open(path, "wb") as handle:
+                handle.write(b"if true; then\r\n  exit 0\r\nfi\r\nexit 5\r\n")
+            done = subprocess.run([l2lib.BASH, path], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+        finally:
+            shutil.rmtree(folder, True)
+        if done.returncode not in (0, 2):
+            raise AssertionError("CRLF のスクリプトの終了コードが 0 でも 2 でもない: %r" % (done.returncode,))
+        _CR_SYNTAX.append(done.returncode == 2)
+    return _CR_SYNTAX[0]
+
+
 def _long_paths_usable(folder):
     """MAX_PATH（260 文字）を超えるパスを作れるか（Windows で長いパスが無効な環境と、長いパスを扱えない python では作れない）。
     作ったフォルダは呼び手が folder ごと消す"""
@@ -108,6 +132,18 @@ class Broken(object):
             os.makedirs(os.path.dirname(path))
             with open(path, "w", encoding="utf-8", newline="\n") as handle:
                 handle.write(original.replace(NEEDLE, '"%s"' % safe_io.to_slash(guard_sh)))
+        return path
+
+    def crlf_entry(self):
+        """本物の入口のスクリプト（PreToolUse）の改行だけを CRLF にした写しのパス（guard.sh は本物を起こす）"""
+        source = l2lib.hook_entry("PreToolUse")
+        path = os.path.join(self.folder, "entries", "entry_crlf", os.path.basename(source))
+        if not os.path.exists(path):
+            os.makedirs(os.path.dirname(path))
+            with open(source, "rb") as handle:
+                data = handle.read()
+            with open(path, "wb") as handle:
+                handle.write(data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
         return path
 
     def guard_for(self, mode):
@@ -150,6 +186,9 @@ class Broken(object):
         if mode == "entry_missing":
             # 入口のスクリプトが無い（command の bash が起こせない。0・2 以外の終了 = 止めないエラー）
             return l2lib.HookRunner(flow.sb.home, entry=os.path.join(self.folder, "missing-entry", "claude-pre.sh"), cwd=flow.cwd), True
+        if mode == "entry_crlf":
+            # 入口のスクリプトの改行が CRLF（POSIX の bash では構文の誤りで終了コード 2。Git Bash の bash は CR を読み飛ばす）
+            return l2lib.HookRunner(flow.sb.home, entry=self.crlf_entry(), cwd=flow.cwd), True
         guard = self.guard_for(mode)
         if guard is None:
             return None, False
@@ -215,6 +254,16 @@ class DeadHook(unittest.TestCase):
             # 作れない壊し方（権限を外せない環境）は、この行だけを未実施にする（subTest の中の skip）
             self.skipTest(l2lib.env_skip_reason("guard.sh の読み取りの権限を外せない"))
         flow.hooks = runner
+        expect = row["expect"]
+        if expect == "blocked":
+            # 記録が無い（空のホームの）ふだんの読み取りでも、POSIX の bash では止まり（2）、CR を読み飛ばす bash では通る（0）
+            empty_home = os.path.join(self.folder, "empty-home-" + row["id"])
+            os.makedirs(empty_home)
+            quiet = l2lib.HookRunner(empty_home, entry=runner.entry, cwd=flow.cwd).run("s-empty", "Read", {"file_path": "C:/x/a.txt"})
+            self.assertEqual(quiet.exit_code, 2 if _bash_reads_cr_as_syntax() else 0, quiet.stderr)
+            self.assertEqual(os.listdir(empty_home), [])
+            if not _bash_reads_cr_as_syntax():
+                expect = "consistent"
         if mode == "python_missing":
             flow.run_until("canary fire")
             _replace_python(paths.venv_json_path(flow.deps, flow.run_id), self.missing_python)
@@ -224,7 +273,13 @@ class DeadHook(unittest.TestCase):
         confirmed = check["data"]["hook"] == "confirmed"
         recorded = os.path.exists(paths.canary_path(flow.deps, flow.session_id))
         opened = os.path.exists(paths.window_path(flow.deps, flow.session_id))
-        if row["expect"] == "dead":
+        if expect == "blocked":
+            # canary fire は止まるが、止めたのはフックの判定でなく入口の構文の誤り（自己確認の理由の文が無い。記録も無い）
+            fire = support.steps_of(flow, "canary fire")[0]
+            self.assertIsNotNone(fire.hook)
+            self.assertEqual(fire.hook.exit_code, 2)
+            self.assertNotIn("フックの自己確認です", fire.hook.stderr)
+        if expect in ("dead", "blocked"):
             self.assertFalse(recorded, "canary の記録がある")
             self.assertFalse(opened, "診断区間が始まった")
             self.assertFalse(confirmed)

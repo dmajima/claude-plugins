@@ -9,11 +9,13 @@
 # - 終了コードは 0（通す）か 2（止める。理由文を標準エラーに 2 行）だけ。標準出力には何も出さない
 # - 診断区間の外（自分の session_id の印も封印も無い）: bash の組み込みだけで 0。pending があり、先頭に canary fire の形が
 #   あるときだけ guard.py --phase canary を起動する（止めて記録する。B03 が照合して診断区間を始める）
-# - canary の段の PATH の印（guard_path_flag）: フックの設定の command の bash は、Claude Code が起こす bash が PATH で探す（作業ディレクトリに
-#   置かれた bash が入口のスクリプトより先に動き得る。それ自体はこの段より前なので止められない）。起動した時の PATH（GUARD_PATH0）に、空・
-#   相対の項目か、入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下の項目か、仮想環境の中の項目（親のフォルダに pyvenv.cfg が
-#   ある項目）があれば、guard.py に渡す環境の印に R を足す（canary の記録に残り、B03 が診断区間を始めない。bb.sh の B01 の PATH の確かめ
-#   〔bb_python_env_ok〕と同じ規則に、作業ディレクトリの下を足したもの）
+# - canary の段の PATH の印（guard_path_flag）: フックの設定の command は、command を動かしている bash 自身（$BASH）で入口のスクリプトを起こし、
+#   PATH で bash を探さない。一方、bb.sh を起こすモデルの命令（bash "<ENTRY>"。Bash の道具）の bash は PATH で探すので、作業ディレクトリなどに
+#   置かれた bash が bb.sh より先に動き得る（フックの環境の PATH は、ふつうは Bash の道具と同じ項目を持つ）。その PATH の不備を見つけるため、
+#   起動した時の PATH（GUARD_PATH0）に、空・相対の項目か、綴りに . か .. の段がある絶対の項目（/./・/../ を含む・末尾が /. か /..）か、入り口の
+#   作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd の下の項目（WSL の /mnt/<ドライブ>/ の下どうしは大文字小文字によらない）か、仮想環境の中の
+#   項目（親のフォルダに pyvenv.cfg がある項目）があれば、guard.py に渡す環境の印に R を足す（canary の記録に残り、B03 が診断区間を始めない。
+#   bb.sh の B01 の PATH の確かめ〔bb_python_env_ok〕と同じ規則に、作業ディレクトリの下を足したもの）。敵対する bash は見つけられない
 # - 入力の先頭から session_id を使えない PreToolUse は、どのセッションの記録かを決められないので止める
 #   （この段が起動されるのは、診断区間の印・封印・pending・/clear の持ち越しの記録のどれかがあるときだけ）
 # - /clear の持ち越し（guard_clear_handoff）: 自分の診断区間の印も封印も無いセッションで、制御面の
@@ -1775,12 +1777,39 @@ guard_path_filter() {
   hash -r
 }
 
+guard_under_mnt() {
+  # $1 と $2 がどちらも /mnt/<ドライブ>（WSL が Windows のドライブを置く場所。NTFS の既定は大文字小文字を区別しない）かその下なら、大文字小文字に
+  # よらずに guard_under と同じ比べをする（綴りだけ）。canary の段の PATH の印（guard_path_flag）だけが使う（印を足す側。Windows でない OS で、
+  # 除く場所と違う大文字小文字の綴りの項目を見落とさない）。どちらかが /mnt/<ドライブ> の外なら 1
+  local a b rc
+  guard_normalize "$1"
+  a=${GUARD_NORM%/}
+  guard_normalize "$2"
+  b=${GUARD_NORM%/}
+  case $a in
+    /mnt/[A-Za-z] | /mnt/[A-Za-z]/*) ;;
+    *) return 1 ;;
+  esac
+  case $b in
+    /mnt/[A-Za-z] | /mnt/[A-Za-z]/*) ;;
+    *) return 1 ;;
+  esac
+  shopt -s nocasematch
+  [[ $a == "$b" || $a == "$b"/* ]]
+  rc=$?
+  shopt -u nocasematch
+  return $rc
+}
+
 guard_path_flag() {
-  # canary の段（B02）の PATH の印。起動した時の PATH（GUARD_PATH0。フックの設定の command の bash を、Claude Code が起こした bash が探した
-  # PATH）に、空・相対の項目か、guard_safe_path が除く場所（GUARD_SKIPS。入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd と cd の後の
-  # 綴り。根・ホーム・ホームの上は含まない）の下の項目か、仮想環境の中の項目（親のフォルダに pyvenv.cfg がある項目）があれば、GUARD_FLAGS に R を
-  # 足す（canary の記録の env_flags に残り、B03 が診断区間を始めない）。綴りは区切りを / にして比べる。組み込みだけを使い、cd しない。// で始まる
-  # ネットワークの綴りの項目は、接続を起こさないよう中を見ない（綴りの比べだけ。bb.sh の bb_python_env_ok と同じ）
+  # canary の段（B02）の PATH の印。起動した時の PATH（GUARD_PATH0。フックの設定の command は PATH で bash を探さないが、bb.sh を起こすモデルの
+  # 命令の bash は、ふつうは同じ項目の PATH で探される）に、空・相対の項目か、綴りに . か .. の段がある絶対の項目（/./・/../ を含む・末尾が /. か
+  # /..。字句の .. は除く場所の下を外に見せ、末尾の /. は仮想環境の確かめの親を 1 つずらすので、ファイルシステムで解かずに印を付ける。止めすぎの
+  # 側）か、guard_safe_path が除く場所（GUARD_SKIPS。入り口の作業ディレクトリ・CLAUDE_PROJECT_DIR・入力の cwd と cd の後の綴り。根・ホーム・
+  # ホームの上は含まない）の下の項目（WSL の /mnt/<ドライブ>/ の下どうしは大文字小文字によらない。guard_under_mnt）か、仮想環境の中の項目（親の
+  # フォルダに pyvenv.cfg がある項目）があれば、GUARD_FLAGS に R を足す（canary の記録の env_flags に残り、B03 が診断区間を始めない）。綴りは
+  # 区切りを / にして比べる。組み込みだけを使い、cd しない。// で始まるネットワークの綴りの項目は、接続を起こさないよう中を見ない（綴りの比べ
+  # だけ。bb.sh の bb_python_env_ok と同じ）
   local item v parent skip IFS=:
   case $GUARD_PATH0 in
     '' | :* | *: | *::*)
@@ -1799,8 +1828,15 @@ guard_path_flag() {
         return 0
         ;;
     esac
+    case $v in
+      */./* | */../* | */. | */..)
+        set +f
+        GUARD_FLAGS="${GUARD_FLAGS}R"
+        return 0
+        ;;
+    esac
     for skip in "${GUARD_SKIPS[@]}"; do
-      if guard_under "$v" "$skip"; then
+      if guard_under "$v" "$skip" || guard_under_mnt "$v" "$skip"; then
         set +f
         GUARD_FLAGS="${GUARD_FLAGS}R"
         return 0

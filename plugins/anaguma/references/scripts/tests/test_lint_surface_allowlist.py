@@ -9,6 +9,9 @@ Cowork の仮想マシンのシェルの入り口は LD-133 で外した。* と
 Codex のフックの設定（adapters/codex.json。sa-025〜sa-040）: 事象の並びが Claude Code の設定と同じ・matcher の * と読めない matcher を
 置かない・ハンドラの欄は type・command・timeout だけ・command は ${PLUGIN_ROOT} と codex- の入口だけで、その入口がある・timeout は正の数で
 SessionEnd は 3 秒以下。Claude Code の設定の command は claude- の入口だけ（Codex の入口を起こさない）。
+Claude Code の設定の command の形（sa-041〜sa-050）: "$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-<名前>.sh" だけ（command を
+動かしている bash 自身で入口を起こし、PATH で bash を探さない）で、そのハンドラの shell は bash。PATH で bash を探す bash "…" の形・$BASH の
+引用や綴りの崩れ・前置き・引数・Codex のルートの変数は違反。Codex の設定の "$BASH" の形も違反（Codex は今の形だけ）。
 実物: プラグインの許可名・面の表・フックの設定で違反 0 件。
 """
 import sys
@@ -63,12 +66,15 @@ SCRIPT = "references/scripts/hooks/%s-%s.sh"
 
 
 def host_hooks(host, change=None):
-    """ホストのフックの設定（4 つの事象・各 1 項目・ハンドラ 1 つ）。change はその辞書を変える関数"""
-    variable = "CLAUDE_PLUGIN_ROOT" if host == "claude" else "PLUGIN_ROOT"
+    """ホストのフックの設定（4 つの事象・各 1 項目・ハンドラ 1 つ）。change はその辞書を変える関数。Claude Code の command は、command を
+    動かしている bash 自身（$BASH）で入口を起こす形、Codex の command は bash で起こす形"""
     hooks = {}
     for event in EVENTS:
-        hook = {"type": "command", "timeout": 3 if event == "SessionEnd" else 10,
-                "command": 'bash "${%s}/%s"' % (variable, SCRIPT % (host, SHORT[event]))}
+        if host == "claude":
+            command = '"$BASH" "${CLAUDE_PLUGIN_ROOT}/%s"' % (SCRIPT % (host, SHORT[event]))
+        else:
+            command = 'bash "${PLUGIN_ROOT}/%s"' % (SCRIPT % (host, SHORT[event]))
+        hook = {"type": "command", "timeout": 3 if event == "SessionEnd" else 10, "command": command}
         if host == "claude":
             hook["shell"] = "bash"
         entry = {"hooks": [hook]}
@@ -94,6 +100,19 @@ def codex_tree(change=None, claude_change=None, text=None, scripts=True):
 def codex_hook(event, **values):
     """Codex の設定の event のハンドラの欄を変える関数"""
     return lambda data: data["hooks"][event][0]["hooks"][0].update(values)
+
+
+def claude_command(event, command):
+    """Claude Code の設定の event のハンドラの command を変える関数（両方の設定を置いた形の claude_change に渡す）"""
+    return lambda data: data["hooks"][event][0]["hooks"][0].update({"command": command})
+
+
+def claude_drop(event, key):
+    """Claude Code の設定の event のハンドラから欄 key を外す関数"""
+    return lambda data: data["hooks"][event][0]["hooks"][0].pop(key)
+
+
+CLAUDE_PRE = "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh"
 
 
 def vm_tool(data):
@@ -149,7 +168,20 @@ ROWS = (
     ("sa-039", codex_tree(text="{broken"), ["surface.codex"]),
     # Claude Code の設定は claude- の入口だけを起こす
     ("sa-040", codex_tree(claude_change=lambda d: d["hooks"]["SessionStart"][0]["hooks"][0].update(
-        {"command": 'bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/codex-start.sh"'})), ["surface.allowlist"]),
+        {"command": '"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/codex-start.sh"'})), ["surface.allowlist"]),
+    # Claude Code の設定の command は "$BASH" の形だけ（PATH で bash を探す bash "…" の形・綴りの崩れは違反）。ハンドラの shell は bash
+    ("sa-041", codex_tree(claude_change=claude_command("PreToolUse", 'bash "%s"' % CLAUDE_PRE)), ["surface.allowlist"]),
+    ("sa-042", codex_tree(claude_change=claude_command("PreToolUse", '$BASH "%s"' % CLAUDE_PRE)), ["surface.allowlist"]),
+    ("sa-043", codex_tree(claude_change=claude_command("PreToolUse", '"${BASH}" "%s"' % CLAUDE_PRE)), ["surface.allowlist"]),
+    ("sa-044", codex_tree(claude_change=claude_command("PreToolUse", '"$BASH" -p "%s"' % CLAUDE_PRE)), ["surface.allowlist"]),
+    ("sa-045", codex_tree(claude_change=claude_command("PreToolUse", '"$BASH" "%s" x' % CLAUDE_PRE)), ["surface.allowlist"]),
+    ("sa-046", codex_tree(claude_change=claude_command("PreToolUse", '"$BASH"  "%s"' % CLAUDE_PRE)), ["surface.allowlist"]),
+    ("sa-047", codex_tree(claude_change=claude_command("PreToolUse", '"$BASH" "${PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh"')),
+     ["surface.allowlist"]),
+    ("sa-048", codex_tree(claude_change=claude_drop("PostToolUse", "shell")), ["surface.allowlist"]),
+    ("sa-049", codex_tree(claude_change=lambda d: d["hooks"]["SessionEnd"][0]["hooks"][0].update({"shell": "powershell"})), ["surface.allowlist"]),
+    # Codex の設定は今の形（bash "${PLUGIN_ROOT}/…"）だけ（Codex はフックをシェルで起こし、$BASH が無い）
+    ("sa-050", codex_tree(codex_hook("PreToolUse", command='"$BASH" "${PLUGIN_ROOT}/references/scripts/hooks/codex-pre.sh"')), ["surface.codex"]),
 )
 
 

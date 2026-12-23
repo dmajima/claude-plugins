@@ -32,7 +32,7 @@
 | canary check の表示に「診断区間を始めませんでした。原因の例: …」が出る | 診断区間を始めていない。静的・設定・依存の診断は続き、検証環境への動的確認は行わない（ローカルへの確認は「フック未確認（local）」と記録して行う）。表示の理由の行を 4 章の 7 の表で確かめる |
 | 理由に「ホームが作業ディレクトリの下にあるので、フックの判定の部品を起動しません」が出る | ホームが、作業ディレクトリ・CLAUDE_PROJECT_DIR・フックの入力の cwd の下にある。macOS・Linux で、ホームの上のフォルダ（/Users・/home）で起動したときに出るので、ホームかホームの下のフォルダか / で起動し直す（Windows では出ない） |
 | session start が「基点の下の work・pending・control・registry のどれかがリンク（シンボリックリンク・junction）かフォルダでないので止めました」で止まる | ホーム側の基点の下のそのフォルダがリンクかファイルになっている。作業フォルダを作る前に止めたので、リンクの先の中身は触られていない。Claude Code の外でそのリンク（またはファイル）を外してから始め直す（リンクの先は開かない） |
-| session start か自己試験（selftest）が「Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません…」で止まる（終了コード 13） | Python の仮想環境が有効な端末か、PATH に空・相対の項目か仮想環境の bin・Scripts がある端末から Claude Code（自己試験は selftest の命令）を起動した。作業フォルダと venv を作る前に止めたので、何も動かしていない。仮想環境を無効にして（deactivate など。conda の base が自動で有効になる端末は `conda deactivate`）PATH を直した端末から、起動し直す（`env-guide.md` の 1 章） |
+| session start か自己試験（selftest）が「Python の仮想環境が有効か、PATH に相対の項目か仮想環境の中の項目（親のフォルダに pyvenv.cfg がある場所）があるため、始めません…」で止まる（終了コード 13） | Python の仮想環境が有効な端末か、PATH に空・相対の項目（綴りに `.` か `..` の段がある項目を含む）か仮想環境の bin・Scripts がある端末から Claude Code（自己試験は selftest の命令）を起動した。作業フォルダと venv を作る前に止めたので、何も動かしていない。仮想環境を無効にして（deactivate など。conda の base が自動で有効になる端末は `conda deactivate`）PATH を直した端末から、起動し直す（`env-guide.md` の 1 章） |
 | 命令が「実行の状態（state.json）の対象の実体パスの綴りを読めないため止めました。送信はしていません」で止まる（終了コード 13） | その実行の作業フォルダ（`~/.claude/.local/plugins/anaguma/work/<run_id>/`）の state.json がリンクか、無いか、対象の実体パスの欄を読めない（処理が落ちたか、書き換えられた見込み）。その実行は続けられない。session end は、消す命令を標準の場所のものだけにして、その実行の診断区間の印と pending を消し、診断区間を終えてから止まる（作業フォルダは消さずに残り、封印も残る）。window close は state.json を読まない（いつも標準の場所の消す命令だけを使い、対象の場所へ cd しない）ので、この形でも診断区間を終えて 0 で返る。そのセッションを終え、新しいセッションで始め直す。session end も window close も打てずに診断区間の印が残ったときは 4 章の 1・2、残った作業フォルダは 5 章の 3（中のリンクの先は開かない） |
 | 命令が「一時ファイルを作れません: FileNotFoundError（パスが N 文字で、Windows で長いパスを使えないときの上限（260 文字）に届きます。…）」などで止まる（終了コード 13。初めの語は「フォルダを作れません」など） | Windows で長いパスが無効（既定）か、長いパスを扱えない python で、保存先の深い書き込みのパスが上限を超えた。長いパスを有効にするか、顧客と対象の名前・作業リポジトリの置き場所を短くして、新しいセッションで始め直す（名前を変えると別の対象・別の顧客になる。`env-guide.md` の 2.8） |
 | session start が「停止ファイルが残っているので開始しません。削除してから始めてください: …」で、または動的確認が「停止ファイルが残っているので、動的確認を始めません。…」で止まる | 前に作った停止ファイル（STOP）が残っている。5 章の 1 のとおり消してから、新しい実行で始める |
@@ -159,7 +159,7 @@ ls -ld control/*/window.json control/*/seal.json pending/*.json clear-handoff/en
 | anaguma が 2 つ有効 | Desktop から同期した写し（`~/.claude/plugins/synced/` の下）と CLI で入れた写しのように、同じプラグインが 2 つ有効 | 片方を無効にする（3 章） |
 | 面の表か許可名を読めない | プラグインの写しの不足・壊れたファイル | プラグインを入れ直す |
 | フックが見たシェルの道具の名前が許可名の表にない（tool_unknown） | canary（canary fire）を、Bash・PowerShell でない名前のシェルの道具で実行した | Claude Code の CLI か、Claude Desktop の Code の面の Bash で、新しい実行を session start から始める |
-| 環境の変数がある・フックの環境の PATH・canary check の前に手順が進んでいた | 6 章の動作要件に外れた環境（BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4・フックの環境の PATH の空・相対の項目と作業ディレクトリの下の項目と仮想環境の中の項目）・手順の外の先行 | フックの環境の PATH のときは、先にその項目を PATH から外した端末から Claude Code を起動し直す（6 章）。`../safety/window.md` の 5 章のとおり、新しい実行を session start から手順どおりに進める |
+| 環境の変数がある・フックの環境の PATH・canary check の前に手順が進んでいた | 6 章の動作要件に外れた環境（BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4・フックの環境の PATH の空・相対の項目〔綴りに . か .. の段がある項目を含む〕と作業ディレクトリの下の項目と仮想環境の中の項目）・手順の外の先行 | フックの環境の PATH のときは、先にその項目を PATH から外した端末から Claude Code を起動し直す（6 章）。`../safety/window.md` の 5 章のとおり、新しい実行を session start から手順どおりに進める |
 
 ## 5. 再開
 
@@ -174,7 +174,7 @@ ls -ld control/*/window.json control/*/seal.json pending/*.json clear-handoff/en
 - 実機で確かめた Claude Code の版と項目は `env-guide.md` の 2.4。動的確認の可否は版ではなく能力（診断区間を始める前の canary の記録）で決め、版は表示だけに使う。版が読めなければ「版不明」と表示する
 - 対象の `disableAllHooks: true` は本プラグインのフックも止めるので、検証環境への動的確認は始まらない（3 章）
 - フックの環境と、bb.sh を起動する Bash の道具の環境のどちらかに、BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4 があると、診断区間を始めない（canary check の表示に変数の名前が出る）
-- フックの環境の PATH に、空・相対の項目（`.` を含む）か、作業ディレクトリ・CLAUDE_PROJECT_DIR の下の項目か、仮想環境の中の項目があると、診断区間を始めない（canary check の表示に PATH の 1 行が出る。フックの命令の bash は PATH で探すので、そこに置かれた bash が先に動き得る。`limits.md` の 1 章）。それらの項目を PATH から外した端末から Claude Code を起動し直す
+- フックの環境の PATH に、空・相対の項目（`.` を含む。綴りに `.` か `..` の段がある項目も）か、作業ディレクトリ・CLAUDE_PROJECT_DIR・フックの入力の cwd の下の項目か、仮想環境の中の項目があると、診断区間を始めない（canary check の表示に PATH の 1 行が出る。フックの命令は PATH で bash を探さないが、スキルが実行する bb.sh の命令の bash は PATH で探すので、そこに置かれた bash が先に動き得る。`limits.md` の 1 章）。それらの項目を PATH から外した端末から Claude Code を起動し直す
 - 封印を移す・戻すのは SessionEnd・SessionStart のフック。これらのフックが動かない終わり方では、封印が残る（4 章の先頭の命令で外す）
 - SessionEnd のフックは、Claude Code の SessionEnd のフックの全体の予算（既定 1.5 秒。プラグインのフックの timeout では上がらない）の内に終える必要がある。予算を超えるとフックが取り消され、封印が残ることがある（封印を移す動きを最初に行うので、封印は無くならない。残った封印は 4 章の先頭の命令で外す。実測は Windows で中央値 約 82〜110 ms〔最大 約 250 ms〕、WSL の Ubuntu で中央値 約 6〜10 ms〔最大 約 14 ms〕。`limits.md` の 3 章）。端末が遅くて封印が残り続けるときは、利用者の環境変数 CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS（ミリ秒）で予算を上げる
 - bb.sh・setup_venv.sh・teardown_venv.sh は、最初の外部の命令の前に、PATH から空・相対の項目と、作業ディレクトリ・CLAUDE_PROJECT_DIR の下の項目を除く。date・python3 をそれらの場所にだけ置いた環境では、その命令が見つからずに止まる。フック（guard.sh・seal.sh）は、外部の命令（date・mv・rm・mkdir・sha256sum など）を標準の PATH（`command -p`）だけから引くので、それらが標準の場所（/usr/bin・/bin など）に無い環境では止める側に倒れる（診断区間の中は止まり、SessionEnd は封印を移せずに封印のまま。`env-guide.md` の 2.5）。ただし、命令が使えた間に終えて sealed-ended へ移した封印は、命令が使えなくなった後に再開しても戻せず、そのセッションは封印の外になる（まれ。止める側に倒れない残り。`limits.md` の 1 章）

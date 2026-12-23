@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Claude Code の SessionStart のフックの入口のスクリプト（一段目。adapters/claude-code.json の command が bash で起こす）。名前の claude- は、
-# この入口を起こすホストが Claude Code であることを示す（ホストは環境変数でなく、起きた入口で決める）
+# Claude Code の SessionStart のフックの入口のスクリプト（一段目。adapters/claude-code.json の command が、command を動かしている bash
+# 〔$BASH〕で起こす。PATH で bash を探さない）。名前の claude- は、この入口を起こすホストが Claude Code であることを示す（ホストは環境変数
+# でなく、起きた入口で決める）
 # - 制御面に終わったセッションの封印（sealed-ended）・封印・診断区間の印・/clear で終わったセッションの記録のどれも無ければ、bash の
 #   組み込みだけで 0 で終える
 # - どれかがあれば、BASH_ENV と ENV を空にした特権モード（-p）の bash で seal.sh を start で起こす（再開したセッションに封印を掛け直す・

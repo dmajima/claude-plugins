@@ -932,7 +932,10 @@ class PythonEnv(ShBase):
         self.assertEqual(self.ran_names(), [])
 
     def test_check_rows(self):
-        # 確かめだけを回す表: // で始まるネットワークの綴りの項目は中を見ない（接続を起こさない）ので止めない。区切りの後ろの / も同じ場所
+        # 確かめだけを回す表: // で始まるネットワークの綴りの項目は中を見ない（接続を起こさない）ので止めない。区切りの後ろの / も同じ場所。
+        # 綴りに . か .. の段がある絶対の項目（/./・/../ を含む・末尾が /. か /..）は、ファイルシステムで解かずに相対の項目と同じに止める（末尾の
+        # /. は親を 1 つずらして仮想環境の確かめを外し、字句の .. は場所を外に見せる。フックの canary の段の guard_path_flag と同じ規則。ネット
+        # ワークの綴りにも当てる）。名前が . で始まるだけの段（.hidden・..x）は当たらない
         venv_bin = safe_io.to_slash(self.venv_bin(os.path.join(self.tmp, "t-rows")))
         plain = safe_io.to_slash(os.path.join(self.tmp, "plain-bin"))
         os.makedirs(plain)
@@ -951,6 +954,12 @@ class PythonEnv(ShBase):
             ("trailing_empty", plain + ":", 1, "path_relative"),
             ("middle_empty", plain + "::" + plain, 1, "path_relative"),
             ("all_empty", "", 1, "path_relative"),
+            ("venv_dot_tail", venv_bin + "/.", 1, "path_relative"),
+            ("dotdot_middle", plain + "/../plain-bin", 1, "path_relative"),
+            ("dot_middle", plain + "/./x:" + plain, 1, "path_relative"),
+            ("dotdot_tail", plain + "/..", 1, "path_relative"),
+            ("network_dot", "//nohost.invalid/share/./bin:" + plain, 1, "path_relative"),
+            ("dot_names", plain + "/.hidden:" + plain + "/..x", 0, ""),
         )
         for name, path0, rc, kind in rows:
             with self.subTest(row=name):

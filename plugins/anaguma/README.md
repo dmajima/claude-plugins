@@ -107,7 +107,7 @@ packet p0001 を発行しました（…）。エージェントの起動 1 / 40
 | `/anaguma:check-refs` | コマンド | 参照資料の鮮度の点検（メンテナ向け。api.github.com へ GET で通信します） |
 | `orchestrator-audit` ほか 7 つ | スキル | 入口の orchestrator-audit と各段（audit-scope・audit-static・audit-config・audit-deps・audit-report・audit-retest・maintain-references）。コマンドから起動します |
 | `static-reviewer` ほか 3 つ | エージェント | 静的レビュー・設定監査・照会の結果の解釈・指摘の検証（config-auditor・dependency-analyst・finding-verifier） |
-| `adapters/claude-code.json` | フック | 診断区間の中と封印のモードで道具の呼び出しを検査します（それ以外は何もせずに終えます）。plugin.json の hooks が指す設定で、各イベントの入口のスクリプト（`references/scripts/hooks/claude-*.sh`）を起こします |
+| `adapters/claude-code.json` | フック | 診断区間の中と封印のモードで道具の呼び出しを検査します（それ以外は、入口のスクリプトが bash の組み込みだけで、何も検査せずに終えます）。plugin.json の hooks が指す設定で、Claude Code が起こした bash 自身（`$BASH`）で各イベントの入口のスクリプト（`references/scripts/hooks/claude-*.sh`）を起こします（PATH で bash を探しません） |
 | `adapters/codex.json` | フック（Codex） | この版では何もしません（入力を読まず、何も書かずに終えます）。Codex のマニフェスト（`.codex-plugin/plugin.json`）の hooks が指す設定で、各イベントの入口のスクリプト（`references/scripts/hooks/codex-*.sh`）を起こします。Codex では診断の開始で止まります（「導入手順」の F） |
 
 範囲・承諾・宛先・重大度・状態・理由コードの判定は、モデルではなくスクリプト（`references/scripts/`。Python の標準ライブラリだけ）が行います。
@@ -330,6 +330,7 @@ bash references/scripts/entry/bb.sh selftest
 - 権限モード: 診断は権限モード auto で実行してください。default と acceptEdits では、作業フォルダ（~/.claude/.local/plugins/anaguma/work/）への書き込みが Claude Code の保護の対象になり、許可の規則を足しても止まります（claude -p で確かめました）。auto では、モデルが承認の質問を経ずに送信路を起動した場合に、Claude Code の権限の確認で人が止める経路がありません（残余のリスク）。送信路は、承諾・範囲・計画ダイジェスト・承認の記録がそろわない送信を拒否します。承認画面には権限モードを毎回表示します。bypassPermissions は使わないでください。
 - 中断: Esc などの中断では、実行中の送信が直ちに止まるとは限りません。送信は件数・速度・時間の上限で自動停止します。
 - 対象リポジトリ: 推奨の起動は、作業領域を作業ディレクトリにして、対象を絶対パスで指定する形です。対象リポジトリを作業ディレクトリにする場合は、開始前に対象の設定（.claude/・.mcp.json・.claude-plugin/ など）を検査して示します。受託開発先の顧客の資産は、非対話では開始せず、対話でも対象の設定が見つかれば開始しません。自分または自社の資産の非対話は、対象の設定が対話で確認した基準と一致するときだけ続行します。対象の設定が PATH などの危険な環境変数を上書きしている場合は、対話・非対話とも開始しません。対象リポジトリの設定（フック・MCP など）は Claude Code の仕組みで診断側で動くことがあり、プラグインでは止められません。Python の仮想環境が有効な端末と、PATH に相対の項目か仮想環境の中の項目がある環境では開始しません。端末の PATH の先頭に対象の中の bash などがある場合は、プラグインより先に使われるため止められません。
+- フックの命令と PATH: フックの命令は、Claude Code が起こした bash 自身で入口のスクリプトを起こし、PATH で bash を探しません。上の項の「端末の PATH の先頭に対象の中の bash など」は、スキルが Bash の道具で実行する bb.sh の命令に当たり、フックには当たりません。PATH に空・相対の項目・作業ディレクトリの下の項目・仮想環境の中の項目がある環境は、診断の開始か canary check が見つけて、診断区間を始めません（見つけられるのは設定の不備だけで、手を加えた bash は見つけられません）。
 - 誤用の抑止と本版の範囲: 第三者の資産への誤用を抑止する仕組み（範囲の確認・承諾の記録・所有確認）を持ちますが、実行できないことは保証しません。本版は本番と顧客の環境の動的確認に未対応です。
 - 動作要件: 動的確認の前に、フックの自己試験で拒否が効くことを確かめます。確かめられない場合は、版にかかわらずローカル以外の動的確認を実行しません。実機で動作を確かめた Claude Code の版と確認日は「最低版と実機の確認」の節の表のとおりです。作業ディレクトリ外への書き込みの拒否設定（公式文書で 2.1.314 以降）を推奨します。
 
@@ -338,6 +339,7 @@ bash references/scripts/entry/bb.sh selftest
 詳しい説明と観測の記録は [references/ops/limits.md](references/ops/limits.md) にあります。
 
 - フックが働かない・確かめられないときも、静的・設定・依存の診断は続けます。そのとき検証環境への動的確認は行わず、ローカル以外への送信は 0 件です（ローカルへの確認は「フック未確認（local）」と記録して行います）。macOS ではフックの動きを確かめていません
+- Claude Code の版の更新などでフックが bash 以外のシェルで起こされると、フックは何も止めずに終わります（canary check が診断区間を始めず、診断したセッションを再開しても封印は戻りません。メンテナがリリースの前に確かめます）
 - 診断区間の中のメインのモデルの読み取り（Read・Grep・Glob）は、範囲を縛りません。ほかの顧客のフォルダや `~/.ssh` も読めて、読んだ内容が指摘の文の欄から報告書に載ることがあります。診断は診断専用の環境（端末・別の利用者）で行ってください
 - 範囲の登録の前にモデルが対象の文言に触れていないことは確かめません。同じ会話で先に対象を読ませず、新しいセッションで始めてください
 - 利用者が「!」（シェルのモード）で打つ命令は、フックを通りません。実行中のシェルの命令を背景に回す操作（Ctrl+B など）をすると、診断区間を終えた後と封印の後も動き続け得るので、診断の途中でしないでください
@@ -466,7 +468,7 @@ plugins/anaguma/
 ├── skills/              # 入口 orchestrator-audit と各段のスキル（各スキルに evals/。入口の 2 つのスキルに起動の部品 references/scripts/start/bb-start.sh）
 ├── agents/              # static-reviewer・config-auditor・dependency-analyst・finding-verifier
 ├── adapters/
-│   ├── claude-code.json # Claude Code のフックの設定（plugin.json の hooks が指す）。各イベントの入口のスクリプト（references/scripts/hooks/claude-*.sh）を起こし、診断区間の中と、診断したセッション（封印）で道具の呼び出しを検査する
+│   ├── claude-code.json # Claude Code のフックの設定（plugin.json の hooks が指す）。Claude Code が起こした bash 自身（$BASH）で各イベントの入口のスクリプト（references/scripts/hooks/claude-*.sh）を起こし（PATH で bash を探さない）、診断区間の中と、診断したセッション（封印）で道具の呼び出しを検査する
 │   └── codex.json       # Codex のフックの設定（.codex-plugin/plugin.json の hooks が指す）。事象の並びは claude-code.json と同じで、各イベントの入口のスクリプト（references/scripts/hooks/codex-*.sh）を起こす。この版の入口は何もしない
 └── references/          # 安全の規則・証拠とマスク・重大度・知識資産・固定文・検証・運用の手順（ops/）・ホストごとの補足（hosts/ の claude-code.md・codex.md）・出典台帳・ライセンス・スクリプト
 ```
