@@ -3,7 +3,7 @@ import { lstatSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import vm from 'node:vm'
 import { commentsIn, contentOf, digest, hideValues, InputError, isAsset, isEnvFile, isOffice, isSecretFile, LIMITS, need, unify } from './files.mjs'
-import { mask, spansOf } from './mask.mjs'
+import { hiddenIn, mask } from './mask.mjs'
 import { scopeOf } from './place.mjs'
 
 export const MAX_HITS = 2000
@@ -214,7 +214,7 @@ export function runAll(repo, jobs, listing, known = [], { raw = false } = {}) {
       const { lines, shown, copies, silent } = page.details()
       for (const n of found) {
         const text = shorten(shown[n], jobs[i].spec)
-        if (jobs[i].spec.find && !shown[n].includes(jobs[i].spec.find) && page.isSecret(jobs[i].spec.find)) result.secret ??= `${path}:${n + 1}`
+        if (shown[n] !== lines[n] && hiddenIn(lines[n], shown[n]).some(value => spells(jobs[i].spec, value))) result.secret ??= `${path}:${n + 1}`
         // Two searches cut a long line differently. The mark says that it is the same line.
         result.hits.push({ path, line: n + 1, nth: copies[n], text, ...(text !== shown[n].trim() && { mark: digest(shown[n].trim()).slice(0, 12) }), scope: scopeOf(lines, n + 1, path), ...(silent.has(n) && { comment: true }), ...(raw && { raw: lines[n].trim() }) })
       }
@@ -229,10 +229,14 @@ function pageOf(path, text, known) {
   let details
   return {
     lines,
-    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines) },
-    // A word that makes up most of a hidden secret is that secret. The ledger must not keep it as a search.
-    isSecret: word => word.length >= 6 && spansOf(text, { path, known }).some(value => value.includes(word) && word.length * 2 >= value.length)
+    details: () => details ??= { lines, shown: mask(isEnvFile(path) ? hideValues(text) : text, { path, known }).split('\n'), copies: countCopies(lines), silent: commentsIn(path, lines) }
   }
+}
+
+// Words that hold most of a hidden value give it away. The ledger must not keep them as a search.
+function spells({ find, regex }, value) {
+  const secret = value.toLowerCase(), words = find !== undefined ? [find.trim()] : regex.replace(/\\([^\w\s])/g, '$1').split(/[\\^$.*+?()[\]{}|\s]+/)
+  return words.map(word => word.toLowerCase()).some(word => word.includes(secret) || (word.length >= 4 && word.length * 2 >= secret.length && secret.includes(word)))
 }
 
 // Tell equal lines of one file apart by their order.

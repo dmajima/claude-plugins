@@ -79,7 +79,7 @@ function findRepeats(notes, errors) {
   }
 }
 
-function findSecrets(value, at, known, errors) {
+export function findSecrets(value, at, known, errors) {
   if (typeof value === 'string') {
     if (hasSecret(value, known)) errors.push(`${at}: looks like a secret value. Describe it without the value`)
   } else if (value && typeof value === 'object') {

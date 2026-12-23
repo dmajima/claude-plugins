@@ -1,9 +1,9 @@
 // Compare recorded evidence with what is there now. Reads only.
 import { changeOf, follow, lineOf, settle } from './change.mjs'
-import { digest, InputError, LIMITS, locate, readFile } from './files.mjs'
+import { decode, digest, InputError, LIMITS, locate, readFile, sliceLines, unify } from './files.mjs'
 import { kindOf } from './kinds.mjs'
-import { recallPart } from './mask.mjs'
-import { compare } from './place.mjs'
+import { HIDDEN, hiddenIn, recallPart } from './mask.mjs'
+import { compare, isAlive } from './place.mjs'
 import { isElsewhere, listFiles, prepare, runAll, unread } from './scan.mjs'
 
 function inspect(item, { repos, dir, names, base }) {
@@ -58,6 +58,19 @@ function inspectPinned(item, repo, old) {
 export function inspectAll(state, repos) {
   const names = new Map()
   return new Map(state.ledger.evidence.map(item => [item.id, inspect(item, { repos, dir: state.dir, names, base: state.ledger.base?.commit })]))
+}
+
+// What was hidden in the recorded quotations, read once more from their sources. It is only used to notice the same value in a new sentence.
+export function quotedSecrets(state, repos) {
+  return state.ledger.evidence.filter(item => item.excerpt?.includes(HIDDEN) && item.lines && !item.cut).flatMap(item => {
+    const place = state.places.get(item.id), [from] = place.lines ?? item.lines, repo = repos.get(item.repo ?? '')
+    if (!isAlive(place.state) || (!kindOf(item).own && !repo)) return []
+    try {
+      const bytes = kindOf(item).own ? readFile(locate(state.dir, item.path).full, LIMITS.taskBytes) : item.pinned ? repo.blob(item.commit, item.path) : readFile(locate(repo.root, place.path ?? item.path).full, LIMITS.fileBytes)
+      const { bytes: part, first } = sliceLines(bytes, from, from + item.lines[1] - item.lines[0], 0), lines = unify(decode(part, item.encoding)?.text ?? '').split('\n')
+      return item.excerpt.split('\n').flatMap((shown, i) => hiddenIn(lines[from - first + i] ?? '', shown))
+    } catch (error) { if (error instanceof InputError) return []; throw error }
+  })
 }
 
 // Run the recorded searches again and compare by text, because line numbers shift.

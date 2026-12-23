@@ -3,10 +3,11 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { capture, inside } from './capture.mjs'
 import { InputError, need } from './files.mjs'
-import { REQUIRED } from './fields.mjs'
+import { findSecrets, REQUIRED } from './fields.mjs'
 import { openRepository } from './git.mjs'
 import { kindOf } from './kinds.mjs'
 import { basisOf, pinOf } from './level.mjs'
+import { mask } from './mask.mjs'
 import { listFiles, MAX_HITS, mergeHits, prepare, runAll, sortHits, toMatcher, unread } from './scan.mjs'
 
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b)
@@ -34,7 +35,8 @@ export function applyNotes(state, notes, context) {
   const complete = (list, item, at) => {
     for (const field of REQUIRED[list]) if (item[field] === undefined) errors.push(`${at}.${field}: is required`)
   }
-  for (const field of ['title', 'request', 'origin']) if (notes[field]) ledger[field] = notes[field]
+  // The words of a request are kept as they came, but not the addresses and numbers of people in them.
+  for (const field of ['title', 'request', 'origin']) if (notes[field]) ledger[field] = mask(notes[field], { people: true })
   if (notes.depth) {
     if (ledger.depth === 'deep' && notes.depth === 'standard') errors.push('depth: cannot be lowered. Start a new task instead')
     else ledger.depth = notes.depth
@@ -48,9 +50,10 @@ export function applyNotes(state, notes, context) {
   }))
 
   let frozen = new Set()
+  const secrets = new Set()
   const addEvidence = (spec, at) => attempt(at, () => {
     if (!spec.fact) errors.push(`${at}.fact: is required`)
-    const record = { id: spec.id, ...capture(spec, { ...context, dir: state.dir }) }
+    const record = { id: spec.id, ...capture(spec, { repos, known: context.known, dir: state.dir, secrets }) }
     const old = find('evidence', spec.id)
     if (old && same(old, record)) return
     need(!old || !frozen.has(spec.id), 'a reviewed claim or an objection already uses this ID. Use a new ID')
@@ -159,6 +162,9 @@ export function applyNotes(state, notes, context) {
     ledger.next = notes.next
   }
 
+  // What was hidden in a quotation must not come back in a sentence about it.
+  if (secrets.size) findSecrets(notes, '', [...secrets], errors)
+
   // Entries that failed above are declared, so only references to nothing are reported here.
   const declared = ['questions', 'claims', 'evidence', 'scans', 'gaps'].flatMap(list => (notes[list] ?? []).map(item => item.id))
   checkReferences(ledger, errors, declared)
@@ -192,7 +198,7 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
     const results = runAll(repo, mine.map(item => item.job), listing, context.known)
     mine.forEach(({ spec, at }, i) => attempt(at, () => {
       const { hits, secret, ...counts } = results[i]
-      need(!secret, `"find" is most of a value that is hidden as a secret (${secret}), and the ledger would keep it. Search for the name of its key`)
+      need(!secret, `the search words hold a value that is hidden as a secret (${secret}), and the ledger would keep them. Search for the name of its key`)
       const record = { ...spec, commit: repo.head, limit: MAX_HITS, ...counts }
       const merged = mergeHits(state.hits, spec.q, spec.id, spec.repo, hits)
       state.hits = merged.hits

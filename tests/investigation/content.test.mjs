@@ -93,8 +93,8 @@ test('comments of several lines are known in every kind of file', () => {
 })
 
 test('files that hold secrets are recognised under other spellings', () => {
-  for (const name of ['terraform.tfstate', '.docker/config.json', 'a.pem', 'A.PEM', 'x/id_rsa', 'credentials.json', 'secrets.yml', '.npmrc', 'service-account-1.json', 'a.key. ', 'key.pfx']) assert.ok(files.isSecretFile(name), name)
-  for (const name of ['credentials.ts', 'SecretService.cs', 'keys.cs', 'package.json', 'monkey.txt']) assert.ok(!files.isSecretFile(name), name)
+  for (const name of ['terraform.tfstate', '.docker/config.json', 'a.pem', 'A.PEM', 'x/id_rsa', 'credentials.json', 'secrets.yml', '.npmrc', 'service-account-1.json', 'a.key. ', 'key.pfx', '.pypirc', '.my.cnf', 'pgpass.conf', '.vault_pass', 'x/.kube/config', 'secrets/db_password', 'x/secret/api.txt', 'db_password.txt']) assert.ok(files.isSecretFile(name), name)
+  for (const name of ['credentials.ts', 'SecretService.cs', 'keys.cs', 'package.json', 'monkey.txt', 'bin/reset-password', 'secrets/Vault.cs', 'my.cnf', 'kube/config', 'password-rules.txt']) assert.ok(!files.isSecretFile(name), name)
   for (const name of ['.env', '.ENV', '.env.local', 'app/.env.production']) assert.ok(files.isEnvFile(name), name)
   for (const name of ['.env.example', '.env.sample', 'a.env.cs', 'environment.ts']) assert.ok(!files.isEnvFile(name), name)
   assert.equal(files.hideValues('A=1\n# B=2\n# note\nexport C="x"\nD=\nraw line'), 'A=****\n# B=****\n# note\nexport C=****\nD=\n****')
@@ -327,9 +327,9 @@ test('a patch hides values that stand behind its signs', () => {
 
 test('settings of containers and shells hide their values as well', () => {
   const hide = (path, text) => mask(text, { path })
-  assert.equal(hide('docker-compose.yml', '  - DB_PASSWORD=a1\n  - "SMTP_PASS=b2"\n  - LEVEL=info\n'), '  - DB_PASSWORD=****\n  - "SMTP_PASS=****\n  - LEVEL=info\n')
-  assert.equal(hide('deploy.yaml', '- name: DB_PASSWORD\n  value: "a1"\n- name: LEVEL\n  value: info\n'), '- name: DB_PASSWORD\n  value: ****\n- name: LEVEL\n  value: info\n')
-  assert.equal(hide('task.json', '{ "name": "API_TOKEN",\n  "value": "a1" }\n'), '{ "name": "API_TOKEN",\n  "value": ****\n')
+  assert.equal(hide('docker-compose.yml', '  - DB_PASSWORD=a1\n  - "SMTP_PASS=b2"\n  - LEVEL=info\n'), '  - DB_PASSWORD=****\n  - "SMTP_PASS=****"\n  - LEVEL=info\n')
+  assert.equal(hide('deploy.yaml', '- name: DB_PASSWORD\n  value: "a1"\n- name: LEVEL\n  value: info\n'), '- name: DB_PASSWORD\n  value: "****"\n- name: LEVEL\n  value: info\n')
+  assert.equal(hide('task.json', '{ "name": "API_TOKEN",\n  "value": "a1b2" }\n'), '{ "name": "API_TOKEN",\n  "value": "****" }\n')
   assert.equal(hide('build/Dockerfile', 'ENV DB_PASSWORD=a1\nENV API_TOKEN b2\nENV LEVEL info\n'), 'ENV DB_PASSWORD=****\nENV API_TOKEN ****\nENV LEVEL info\n')
   assert.equal(hide('a.cs', 'var first_pass = 1; // bypass = 2\n'), 'var first_pass = 1; // bypass = 2\n')
   assert.deepEqual(['.env', '.env.production', '.envrc', 'conf/prod.env', '.env.example', 'sample.env', 'environment.ts'].map(files.isEnvFile), [true, true, true, true, false, false, false])

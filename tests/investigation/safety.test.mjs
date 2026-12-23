@@ -26,7 +26,7 @@ describe('safety', { concurrency: 8 }, () => {
   })
 
   test('files that were handed over hide the same secrets as the repository', async () => {
-    const t = await open(project()), secret = 'handed-over-value-77'
+    const t = await open(project()), secret = ['handed', 'over', 'value', 77].join('-')
     for (const name of ['.netrc', '.pgpass', 'credentials.json', 'server.pem']) {
       put(t.dir, 'inputs/' + name, `host ${secret}\n`)
       await t.reject(/files that hold secrets are not quoted/, { evidence: [{ id: 'E9', kind: 'data', path: 'inputs/' + name, lines: 1, expect: 'host', origin: 'operator', fact: 'f' }] })
@@ -231,16 +231,41 @@ describe('safety', { concurrency: 8 }, () => {
   test('neither the expected words nor a search word may be a secret', async () => {
     const value = ['zq9', 'Kx7', 'Lm2'].join(''), root = project({ 'conf/app.yml': `db_password: ${value}\nlimit: 550\n`, 'src/Key.cs': `var apiKey = "${value}shipping${value}";\nvar shipping = 550;\n` }), t = await open(root), sha = git(root, 'rev-parse', 'HEAD')
     const quote = expect => ({ ...base, evidence: [fee, { id: 'E2', path: 'conf/app.yml', lines: '1-2', expect, fact: 'f' }] })
-    const error = await t.reject(/evidence\[1\]: "expect" is hidden in the quotation as a secret/, quote(value)) + await t.reject(/scans\[0\]: "find" is most of a value that is hidden as a secret \(conf\/app\.yml:1\)/, { ...base, scans: [{ id: 'S1', q: 'Q1', find: value }] })
+    const error = await t.reject(/evidence\[1\]: "expect" is hidden in the quotation as a secret/, quote(value)) + await t.reject(/scans\[0\]: the search words hold a value that is hidden as a secret \(conf\/app\.yml:1\)/, { ...base, scans: [{ id: 'S1', q: 'Q1', find: value }] })
     assert.ok(!error.includes(value))
+    for (const words of [{ regex: value }, { regex: value.slice(0, 6) + '.+' }, { find: value.toLowerCase(), ignoreCase: true }, { find: `password: ${value}` }, { find: ' ' + value }]) await t.reject(/scans\[0\](?:: the search words hold a value|\.find: looks like a secret)/, { ...base, scans: [{ id: 'S1', q: 'Q1', ...words }] })
+    // Not even the message about a wrong line repeats it.
+    assert.ok(!(await t.reject(/evidence\[0\]: "expect" is not in lines 2-2\. It is on line 1, and there it is hidden/, { ...base, evidence: [{ id: 'E2', path: 'conf/app.yml', lines: 2, expect: value, fact: 'f' }] })).includes(value))
     await t.reject(/evidence\[0\]: "expect" is hidden/, { ...base, evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'conf/app.yml', expect: value, fact: 'f' }] })
     // The same goes for a short value of an environment file.
     put(root, '.env.production', 'DB_PASSWORD=zq9Kx7\nLABEL=winter-sale\n')
-    await t.reject(/hidden as a secret \(\.env\.production:1\)/, { ...base, scans: [{ id: 'S1', q: 'Q1', find: 'zq9Kx7' }] })
+    await t.reject(/scans\[0\]\.find: looks like a secret value/, { ...base, scans: [{ id: 'S1', q: 'Q1', find: 'zq9Kx7' }] })
     await t.add({ ...base, scans: [{ id: 'S2', q: 'Q1', find: 'winter-sale' }] })
     // An ordinary word may happen to be a small part of one.
     await t.add({ ...quote('db_password'), scans: [{ id: 'S1', q: 'Q1', find: 'shipping' }] })
     assert.ok(!(t.read('investigation.json') + t.read(t.ledger().hits)).includes(value))
+  })
+
+  test('what was hidden in a quotation does not come back in a sentence, now or later', async () => {
+    // A word like this looks harmless, so only the quotation tells that it is one.
+    const value = ['hunter', '2x'].join(''), root = project({ 'conf/app.yml': `db_password: ${value}\n` }), t = await open(root), quote = { id: 'E2', path: 'conf/app.yml', lines: 1, expect: 'db_password', fact: 'it is written here' }
+    put(t.dir, 'inputs/a.log', `login password=${value} ok\n`)
+    assert.ok(!(await t.reject(/evidence\[1\]\.fact: looks like a secret value/, { ...base, evidence: [fee, { ...quote, fact: `it says ${value}` }] })).includes(value))
+    await t.add({ ...base, evidence: [fee, quote] })
+    await t.reject(/gaps\[0\]\.text: looks like a secret value/, { gaps: [{ text: `why ${value}`, needs: 'ask' }] })
+    const other = await open(project())
+    put(other.dir, 'inputs/a.log', `login password=${value} ok\n`)
+    await other.add({ ...base, evidence: [fee, { id: 'E2', kind: 'log', path: 'inputs/a.log', lines: 1, expect: 'login', origin: 'operator', fact: 'f' }] })
+    await other.reject(/gaps\[0\]\.text: looks like a secret value/, { gaps: [{ text: `why ${value}`, needs: 'ask' }] })
+  })
+
+  test('requests and the subjects of commits are kept without the people and secrets in them', async () => {
+    const value = ['zq9', 'Kx7', 'Lm2'].join(''), root = project(), mail = ['taro', 'example.com'].join('@')
+    put(root, 'src/a.txt', 'x\n')
+    const sha = commit(root, `set db_password=${value} for ${mail}`), t = await open(root)
+    await t.add({ ...base, request: `${mail} (090-1234-5678) asks when shipping is free`, evidence: [fee, { id: 'E2', kind: 'commit', commit: sha, fact: 'f' }] })
+    assert.equal(t.ledger().request, '**** (****) asks when shipping is free')
+    assert.equal(t.ledger().evidence[1].subject, 'set db_password=**** for ****')
   })
 
   test('a command is recorded without the values that were typed into it', async () => {

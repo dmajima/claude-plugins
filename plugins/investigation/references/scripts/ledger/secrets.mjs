@@ -1,0 +1,86 @@
+// Which names speak of a secret, and which values look like one. Unknown shapes remain, so nobody may claim that a text is clean.
+
+const set = words => new Set(words.split(' '))
+export const keyword = /pass|pwd|\bpw\b|secret|token|key|cred|auth|sess|cookie|\bsid\b|パスワード|暗証番号|トークン|キー|シークレット|秘密鍵/i
+// Words at the end of a name that only say which one it is: DB_PASSWORD_PROD, tokenValue, password2.
+const which = /^(?:values?|val|base|hash(?:ed)?|salt|plain|raw|prod(?:uction)?|dev(?:elopment)?|stg|staging|test|old|new|current|primary|secondary|default|\d+)$/
+const openers = set('api access account private secret client master app auth signing encryption decryption validation shared hmac jwt subscription storage license service deploy webhook')
+const strict = set('secret private master signing encryption decryption validation')
+// resetPassword and invalidToken speak about a password or a token. existingSecret names the place of one.
+const about = set('reset forgot forgotten lost recover show hide toggle change update confirm confirmation repeat retype verify check validate valid validation error errors message msg label title hint help invalid wrong incorrect bad expired missing required min max enter input no has is existing pull image tls use')
+
+// 0: an ordinary name. 1: only a generated value is taken for a secret. 2: a token or a key. 3: a password, which may be any word.
+export function secrecy(name) {
+  if (!keyword.test(name)) return 0
+  // "PASS: test_login" is the line of a test run, and PWD is the folder a shell stands in.
+  if (name === 'PASS') return 1
+  if (/^\$?(?:OLD)?PWD$/.test(name)) return 0
+  if (/[^\x00-\x7f]/.test(name)) return /パスワード$|暗証番号$|シークレット$|秘密鍵$/.test(name) ? 3 : /トークン$|(?:API|アクセス|秘密|共有|署名|マスター|暗号化?)\s?キー$/i.test(name) ? 2 : 0
+  const words = name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/([A-Z])([A-Z][a-z])/g, '$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean)
+  while (words.length > 1 && which.test(words.at(-1))) words.pop()
+  const last = (words.at(-1) ?? '').replace(/\d+$/, ''), before = words.at(-2) ?? '', distant = words.slice(0, -1).some(word => about.has(word)) || (last === 'secret' && before === 'password')
+  if (/(?:password|passwd|passphrase|passcode|pwd|secret|secretkey|privatekey)$|^(?:pass|pw)$/.test(last) || (last === 'key' && (strict.has(before) || words.includes('secret')))) return distant ? 1 : 3
+  if (/(?:tokens?|apikey|accesskey|accountkey|credentials?)$/.test(last) || (last === 'key' && openers.has(before))) return distant ? 1 : 2
+  return /(?:sessid|sessionid|aspxauth)$|^(?:auth|cookie|sid)$/.test(last) || (last === 'id' && before === 'session') || (last === 'session' && before) ? 1 : 0
+}
+
+// What stands where a value could stand: nothing, a variable, a type, a rule, or the place where the value is kept.
+const placeholder = new RegExp('^(?:' + [String.raw`[^A-Za-z0-9]*|\.{3}.*|(?:%[sdx@])+|x{3,}|<[^>]*>|\{\{?[^{}]*\}?\}`, String.raw`\$\{?[\w.:-]+\}?|\$[({].*|%\w+%|%\(\w+\)s|\{\d+\}|![A-Z]\w*.*|ENC\(.*`,
+  'null|nil|none|true|false|undefined|yes|no|on|off|empty|unset|required|optional|include|omit|same-origin|basic|bearer|digest', String.raw`strings?|text|numbers?|integer|int|boolean|bool|object|array|date|uuid|bytes|blob|(?:n?var|n)?char(?:\(\d+\))?`,
+  String.raw`(?:(?:required|nullable|sometimes|string|confirmed|bail|filled|current_password|(?:min|max|size|between|regex|same|different|unique|exists)(?::[^|]*)?)(?:\||$))+`,
+  String.raw`(?:vault|env|file|op|ssm|secrets?|secretsmanager|keyvault|sops|arn):\S+|/(?:run|var|etc|mnt|opt|home|usr)/\S*`].join('|') + ')$', 'i')
+const amount = /^(?:\d{1,3}|\d{1,6}\s?(?:ms|s|m|h|d|w|min|sec|hours?|days?|\/\s?\w+)|\d{1,3}\s?-\s?\d{1,3})$/i
+// Versions, dates, sizes, error codes, addresses of pages, names of columns, paths with a variable and patterns are written by people as well.
+const ordinary = /\$\{?[A-Za-z_]|\{\w*\}|%\w+%|%[sd]|A-Z|a-z|0-9|\bid_ed25519\b|^(?:v?\d+(?:\.\d+)+\S*|\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}\S*|\d+[a-z]{1,4}|https?:\S+|0x[0-9a-f]{1,8}|#[0-9a-f]{3,8})$/i
+const code = /^(?:[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+|[A-Z]{1,8}(?:[-_]?\d{1,8}){1,4})$/
+const isOrdinary = value => ordinary.test(value) || code.test(value)
+
+// Words rather than a generated value: hardly any change between capitals, small letters and digits.
+export function isWords(value, digits = 0) {
+  const parts = value.split(/[^A-Za-z0-9]+/).filter(Boolean)
+  return parts.length > 0 && parts.every(part => {
+    if (/^\d{1,5}[a-z]{0,2}$/i.test(part)) return Boolean(digits)
+    if (!/^[A-Za-z]+(?:\d{1,3}[A-Za-z]*)?$/.test(part) || (!digits && /\d/.test(part))) return false
+    if ((/^[A-Za-z]+\d{1,3}$/.test(part) && part.length <= 5) || /^[A-Z]{2,6}s$/.test(part)) return true
+    // s3Bucket is a name, s3cret is not.
+    if (/^[A-Za-z]{1,2}\d{1,2}[a-z]{3,}/.test(part)) return false
+    const humps = part.match(/[A-Z]+(?![a-z])|[A-Z]?[a-z]+|\d+/g)
+    if (part.length <= 2) return part === part.toLowerCase() || part === part.toUpperCase()
+    // A word has vowels, unless it is an abbreviation. Words written together have many of them.
+    return part.length / humps.length >= 2.5 && humps.every(hump => { const vowels = hump.replace(/[^aeiouy]/gi, '').length; return hump.length < 6 || (hump.length <= 15 ? vowels > 0 || /^[A-Z]{1,8}$/.test(hump) : vowels / hump.length >= 0.35) })
+  })
+}
+// Nobody writes this by hand: letters and digits mixed, or a long run without the shape of words.
+export const looksMade = value => value.length >= 6 && /^[!-~]+$/.test(value) && /[A-Za-z]/.test(value) && !isOrdinary(value) && !isWords(value, 1) && (/\d/.test(value) || value.length >= 12)
+const caption = /^[A-Z][A-Za-z']*(?:[ ,]+[\w'()+]+){2,}[.!?:]*$/, label = /^(?:(?:current|new|old|your|the|forgot|reset|show|enter)[ _-]?)*(?:passwords?|passwd|pwd|secrets?|credentials?|passphrase|pass|pw)\s?[?:]?$/i
+
+// `loose`: the text holds names and captions as often as values, as in "code" and in translated "captions". In a "log" a password is a password, but a token may be "expired". "data" is JSON: values throughout, with a sentence here and there.
+export function isSecret(level, text, loose) {
+  if (level === 9) return true
+  const value = text.replace(/(?:\\[nrt])+$/, '')
+  // A setting may be as short as it likes. Elsewhere two letters are a name, a size or a mark.
+  if (!level || (value.length < 4 && loose && !(level === 3 && ['log', 'data'].includes(loose))) || placeholder.test(value) || /[^\x00-\x7f]/.test(value) || amount.test(value) || (/^[a-z][\w.-]*(?:\/[\w.-]+)+$/i.test(value) && isWords(value, 1))) return false
+  if (looksMade(value)) return true
+  if (level === 1 || label.test(value) || (loose && caption.test(value)) || (level === 2 && /^\d{1,6}$/.test(value))) return false
+  if (loose === 'captions') return false
+  return level === 3 ? loose !== 'code' || !code.test(value) : !['code', 'log'].includes(loose) || !(isWords(value, 1) || isOrdinary(value))
+}
+
+// Values that are known by their own shape, without any name beside them.
+export const formats = [
+  // Without its last line, a key goes on as long as the lines look like one.
+  /(?<value>-----BEGIN [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----(?:(?:(?!-----BEGIN )[\s\S]){0,20000}?-----END [A-Z0-9 ]*PRIVATE KEY(?: BLOCK)?-----|(?:(?:[\s"'+,;|>-]|\\[nr])*(?:[A-Za-z0-9+/=]{16,}|(?:Proc-Type|DEK-Info|Version|Comment|Hash):[^\n]*))*))/dg,
+  /\bPrivate-Lines:\s*\d+\r?\n(?<value>[\s\S]*?)(?=\r?\nPrivate-MAC|$)/dg,
+  /\b(?<value>gh[opsur]_[A-Za-z0-9]{20,}|github_pat_\w{20,}|glpat-[\w-]{16,}|npm_[A-Za-z0-9]{30,}|xox[abeoprs]-[A-Za-z0-9-]{10,}|xapp-[A-Za-z0-9-]{10,}|(?:AKIA|ASIA)[0-9A-Z]{16}|AIza[\w-]{35}|SG\.[\w-]{16,}\.[\w-]{16,})/dg,
+  /\b(?<value>[rs]k_(?:live|test)_[A-Za-z0-9]{10,}|whsec_[\w+/=]{16,}|hf_[A-Za-z0-9]{20,}|pypi-[\w-]{20,}|shp(?:at|ca|pa|ss)_[A-Za-z0-9]{16,}|GOCSPX-[\w-]{16,}|dckr_pat_[\w-]{16,}|do[opr]_v1_[A-Za-z0-9]{16,}|(?:ntn|secret)_[A-Za-z0-9]{20,}|ATATT[\w=-]{16,}|hv[bs]\.[\w-]{16,})/dg,
+  /\b(?<value>eyJ[\w-]{8,}\.eyJ[\w-]{8,}\.[\w-]{8,})/dg,
+  /https:\/\/(?:hooks\.slack\.com\/services|(?:\w+\.)?discord(?:app)?\.com\/api\/webhooks|[\w.-]+\.webhook\.office\.com\/webhookb2)\/(?<value>[\w/@.-]+)/dg,
+  /["'`][\w.-]{1,60}:(?<value>[^\s/:@"'`]{4,200})(?=@(?:tcp|unix)\()/dg,
+  /[?&](?:sig|signature)=(?<value>(?![${%:])[^&\s"'`<>]{8,})/dgi
+]
+// Shapes that ordinary words share: a class such as sk-circle-fade-dot, or "Basic authentication".
+export const shapes = [/\b(?:Bearer|Basic)\s+(?=[\w+/=.~-]*[\d=])(?<value>[\w+/=.~-]{12,})/dgi, /\b(?<value>sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,})/dg]
+// Passwords that are typed into an address or a command, where no name stands beside them. In an address it may hold an "@" itself.
+export const typed = [/\b[a-z][a-z0-9+.-]{1,20}:\/\/[^\s/:@"'<>]{0,200}:(?<value>[^\s/"'<>]{1,200})(?=@)/dgi, /\b(?:curl|wget|https?|xh)\b[^\n]{0,300}?\s(?:-u|--user)[ =]*["']?[^\s:"']+:(?<value>[^\s"']+)/dg, /\b(?:mysql|mysqldump|mysqladmin|mariadb)\b[^\n]{0,300}?\s-p(?!\d{2,5}:\d)(?<value>[^\s"'-][^\s"']*)/dg, /\bsshpass\s+-p\s*["']?(?<value>[^\s"']+)/dg,
+  /\b(?:docker|podman|az|oc)\s+login\b[^\n]{0,300}?\s-p[ =]*["']?(?<value>[^\s"'-][^\s"']*)/dg, /\b(?:sqlcmd|bcp|osql|isql)\b[^\n]{0,300}?\s-P\s*["']?(?<value>[^\s"'-][^\s"']*)/dg, /\bsqlplus\b[^\n/]{0,100}?\s[\w.-]+\/(?<value>[^\s@"']+)(?=@)/dg,
+  /\becho\s+["']?[\w.-]+:(?<value>[^\s"']+)["']?\s*\|\s*(?:sudo\s+)?chpasswd/dg, /\bnet\s+use\b[^\n]{0,200}?\\\\\S+\s+(?<value>[^\s/]\S*)\s+\/user:/dgi, /\b(?:create|alter|grant|connect\s+to)\b[^\n;]{0,200}?\bidentified\s+by\s+(?:values\s+)?["']?(?<value>[^\s"';,()]+)(?=["']?(?:\s*(?:[;)/"'`]|$)|\s+(?:account|default|temporary|profile|quota|password|container|replace|with|and|require|using)\b))/dgim]

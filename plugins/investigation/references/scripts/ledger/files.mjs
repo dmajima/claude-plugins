@@ -49,11 +49,13 @@ export const hideValues = text => text.split('\n').map(line => {
 }).join('\n')
 export function isSecretFile(path) {
   const name = nameOf(path)
-  return /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx|tfstate(?:\.backup)?)$/.test(name) || /(?:^|\/)\.docker\/config\.json$/i.test(path) ||
+  return /\.(?:pem|key|p12|pfx|jks|keystore|ppk|kdbx|tfstate(?:\.backup)?)$/.test(name) || /(?:^|\/)(?:\.docker\/config\.json|\.kube\/config)$/i.test(path) ||
     /^id_(?:rsa|dsa|ecdsa|ed25519)$/.test(name) ||
     /^(?:credentials?|secrets?)(?:\.(?:json|ya?ml|toml|ini|xml|txt|properties|conf|config))?$/.test(name) ||
-    /^(?:\.npmrc|\.netrc|_netrc|\.pgpass|\.git-credentials|\.dockercfg|\.htpasswd)$/.test(name) ||
-    /^service-?account.*\.json$/.test(name)
+    /^(?:\.npmrc|\.netrc|_netrc|\.pgpass|pgpass\.conf|\.my\.cnf|\.mylogin\.cnf|\.pypirc|\.git-credentials|\.dockercfg|\.htpasswd|\.vault[-_](?:token|pass(?:word)?)|kubeconfig)$/.test(name) ||
+    /^service-?account.*\.json$/.test(name) ||
+    // Files that hold nothing but one password, as containers use them
+    /(?:^|[._-])(?:password|passwd|secret|token)s?\.txt$/.test(name) || /(?:^|\/)secrets?\/[^/.]+(?:\.txt)?$/i.test(path)
 }
 
 const assets = new Set(('png jpg jpeg gif ico webp avif bmp tif tiff psd ai zip gz tgz 7z rar tar bz2 xz jar war ear dll exe so dylib ' +

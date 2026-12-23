@@ -12,7 +12,7 @@ import { openRepository } from './ledger/git.mjs'
 import { basisOf, evaluate, LEVELS } from './ledger/level.mjs'
 import { knownSecrets } from './ledger/mask.mjs'
 import { applyNotes } from './ledger/notes.mjs'
-import { compareScans, inspectAll } from './ledger/recheck.mjs'
+import { compareScans, inspectAll, quotedSecrets } from './ledger/recheck.mjs'
 import { renderExternal, renderReport } from './ledger/report.mjs'
 import { listFiles, unread } from './ledger/scan.mjs'
 import { addProgress, ChangedError, checkIgnored, createLedger, createTask, homeOf, load, RULES, save, taskIds, writeGenerated, writeNew } from './ledger/store.mjs'
@@ -49,7 +49,7 @@ function openTask(root, id, { writes = false } = {}) {
   refresh()
   if (ledger.rules !== RULES) notices.push(`recorded under level rules ${ledger.rules}. Levels are worked out again under rules ${RULES} and may differ from the old report`)
   let known
-  return { repo, state, repos, refresh, notices, get known() { return known ??= knownSecrets(envFiles(state.dir, repos)) } }
+  return { repo, state, repos, refresh, notices, get known() { return known ??= [...new Set([...knownSecrets(envFiles(state.dir, repos)), ...quotedSecrets(state, repos)])] } }
 }
 
 // Their values may turn up in a log or a sentence, wherever the file with the value lies.
