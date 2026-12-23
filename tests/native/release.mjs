@@ -42,6 +42,16 @@ function registration(source) {
       // The catalog no longer advertises automatically applying credentials.
       entry.keywords = entry.keywords.map(k=>k===keyword ? 'explicit-confirmation' : k)
     }
+    if (entry.name === 'design-bridge') {
+      if (source === active) {
+        // The external design service and its hooks are gone, and playwright is no longer advertised.
+        const retired = ['claude-design', 'design-system', 'playwright', 'hooks']
+        assert.ok(retired.every(k => entry.keywords.includes(k)))
+        entry.keywords = entry.keywords.filter(k => !retired.includes(k))
+      }
+      // The catalog now lists screenshot where the manifest does, so only the set of keywords is compared.
+      entry.keywords = [...entry.keywords].sort()
+    }
     return entry
   }) }
 }

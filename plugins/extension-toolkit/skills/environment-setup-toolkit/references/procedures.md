@@ -17,6 +17,8 @@ Bash 側は `--work-dir`、`--requirements-path`、`--min-python-version` と旧
 
 [配置・保護条件](python-venv.md) を確認する。依存定義はプラグインごとに一つ。実行入口、`check-workspace.mjs`、必要な依存定義の不足時は対象の配布元で修正を案内する。別のプラグイン名が埋め込まれた検査処理を流用しない。
 
+`design-bridge` の撮影環境には、この文書の `check` / `setup` / `teardown` / `refresh` を適用しない。同プラグインの撮影環境の手順（プラグイン内の `references/capture-environment.md`）に従う。入口は引数も承認の手順も異なる。
+
 ## 2. check と既存環境の確認
 
 作業先を検査する。引数は `WORK` 一つで、環境の作成や変更は行わない。
@@ -50,8 +52,6 @@ bash "$TARGET/references/scripts/setup/setup_venv.sh" -WorkDir "$WORK" -MinPytho
 | 既存、通常の起動 | `Preserved existing environment` を表示して終了する。依存ファイルの読み込み、Python の版確認、インストール、所有印の追加を行わない。手順 2 で確認する。 |
 | 既存、変更承認あり | 不足や版の差を示し、承認された場合に限り `--install-existing` を付ける。既存の Python で指定の最小版を検証し、依存定義全体を pip に渡す。所有印は追加しない。 |
 | 新規 | 依存定義が通常ファイルか確認し、[Python の選択と版の検証](python-venv.md) を行う。`.venv` 作成後に再検証して所有印を書き、仮想環境の Python で `pip install -r` を実行する。 |
-
-`design-bridge` の構築は既定で Chromium の導入も伴う。対象の専用手順で必要性と取得許可を確認する。`--skip-browser` はそのプラグインだけが受け付ける。
 
 成功時は `Ready` と Python のパスを確認し、手順 2 で検証する。失敗時は作成途中のディレクトリや一部導入済みの依存が残り得る。状態を報告し、勝手に消去・再試行しない。
 
