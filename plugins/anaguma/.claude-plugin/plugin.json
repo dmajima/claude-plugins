@@ -1,0 +1,30 @@
+{
+  "name": "anaguma",
+  "version": "0.1.0",
+  "hooks": "./adapters/claude-code.json",
+  "description": "自分・自社と書面承諾のある顧客のコード・依存・設定を防御的に診断し、報告書と修正後の再確認を出す（第三者・報奨金制度は対象外。差分レビューと動作試験はしない）",
+  "author": {
+    "name": "dmajima"
+  },
+  "homepage": "https://github.com/dmajima/claude-plugins/tree/main/plugins/anaguma",
+  "repository": "https://github.com/dmajima/claude-plugins",
+  "license": "MIT",
+  "category": "security",
+  "keywords": [
+    "security",
+    "security-audit",
+    "vulnerability",
+    "static-analysis",
+    "dependency-audit",
+    "cve",
+    "osv",
+    "cwe",
+    "owasp",
+    "configuration-audit",
+    "ipa",
+    "retest",
+    "defensive",
+    "japanese"
+  ],
+  "dependencies": []
+}

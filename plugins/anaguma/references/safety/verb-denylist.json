@@ -1,0 +1,30 @@
+{
+  "schema": "bb.verb-denylist/1",
+  "source": "宛先の正規化に使う。動詞は派生元の拒否リスト（attribution）の 15 語と、その活用形",
+  "note": [
+    "パスのセグメントとクエリのキーを、英数字以外の文字とキャメルケースの境界で分けて小文字にしたトークンが、どれかの forms と完全一致したら拒否する。部分一致は採らず、活用形は一覧に含める",
+    "GET・HEAD の限定と静的な副作用の分類を補う一覧"
+  ],
+  "attribution": {
+    "source": "出典: Claude-BugHunter（https://github.com/elementalsouls/Claude-BugHunter 、8258d29。Sachin Sharma。MIT / CC BY 4.0）の skills/hunt-dispatch/SKILL.md の「subagent scope inheritance」節の拒否リスト（15 語）。",
+    "modification": "改変: 活用形を加えた。SPDX: MIT AND CC-BY-4.0。ライセンス本文はプラグイン直下の references/licenses/。",
+    "spdx": "MIT AND CC-BY-4.0"
+  },
+  "verbs": [
+    {"base": "refund", "forms": ["refund", "refunds", "refunded", "refunding"]},
+    {"base": "settle", "forms": ["settle", "settles", "settled", "settling"]},
+    {"base": "payout", "forms": ["payout", "payouts"]},
+    {"base": "transfer", "forms": ["transfer", "transfers", "transferred", "transferring"]},
+    {"base": "adjust", "forms": ["adjust", "adjusts", "adjusted", "adjusting"]},
+    {"base": "disburse", "forms": ["disburse", "disburses", "disbursed", "disbursing"]},
+    {"base": "create", "forms": ["create", "creates", "created", "creating"]},
+    {"base": "update", "forms": ["update", "updates", "updated", "updating"]},
+    {"base": "delete", "forms": ["delete", "deletes", "deleted", "deleting"]},
+    {"base": "rotate", "forms": ["rotate", "rotates", "rotated", "rotating"]},
+    {"base": "reset", "forms": ["reset", "resets", "resetting"]},
+    {"base": "send", "forms": ["send", "sends", "sent", "sending"]},
+    {"base": "initiate", "forms": ["initiate", "initiates", "initiated", "initiating"]},
+    {"base": "generate", "forms": ["generate", "generates", "generated", "generating"]},
+    {"base": "process", "forms": ["process", "processes", "processed", "processing"]}
+  ]
+}

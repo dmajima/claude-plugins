@@ -12,6 +12,7 @@
 | [`decisions-011-020.md`](decisions-011-020.md) | ADR-011〜020 | 中期判断（バージョニング・README・公開ワークフロー等） |
 | [`decisions-021-033.md`](decisions-021-033.md) | ADR-021〜033 | 後期判断（フレッシュ起動・venv 統合・CLAUDE.md 等） |
 | [`decisions-034.md`](decisions-034.md) | ADR-034 | ホスト別の配布と共通の生成手順 |
+| [`decisions-035.md`](decisions-035.md) | ADR-035 | Claude Code のフックで起動した bash 自身（`"$BASH"`・`"$BASH" -p`）から入口を起こす例外 |
 
 ## 利用ルール
 

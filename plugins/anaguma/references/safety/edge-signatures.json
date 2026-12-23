@@ -1,0 +1,38 @@
+{
+  "schema": "bb.edge-signatures/1",
+  "version": "0.1.0-draft.1",
+  "status": "要レビュー（初版。設計に値が無いため、公開の資料と一般に知られた表示から控えめに選んだ目安。網羅しない）",
+  "source": "WAF・CDN の遮断の兆候（ヘッダ・状態コード・短い本文の署名の表。遮断の兆候は判定不能として扱う）・references/safety/breakers.md の 2 章",
+  "note": [
+    "block は遮断の兆候。当たったら probe は送信を止め（実行記録の stop は breaker_edge）、回避しない（経路・送り方・間隔を変えて送り直さない）",
+    "markers は前段に WAF・CDN がある手掛かり（遮断ではない）。当たっても送信は続け、非再現を修正の証拠にしない材料（EDGE_PRESENT）として記録する",
+    "当たらなくても「遮断なし」「WAF・CDN なし」とは書かない（署名は網羅しない）",
+    "照合: statuses が空でなければ状態コードがその中にあること。headers は名前（小文字）の完全一致で、pattern があれば値に re.search（大文字小文字を区別しない）。body があれば、応答本文の先頭 body_window_bytes バイトを latin-1 で読んだ文字列に re.search（大文字小文字を区別しない）。書いた条件はすべて満たすこと（AND）",
+    "block の項目は headers か body の少なくとも一方を持つ（状態コードだけでは当てない。403・429 だけの応答は遮断器の連続の数え方で扱う）",
+    "正規表現は線形で終わる短い形だけにする（入れ子の繰り返しを書かない）。読み手は scripts/probe/breaker.py で、形の誤りは読み込みで拒む（probe は送らない）",
+    "値を変えるときは本ファイルを改め、試験（scripts/tests/test_probe_breaker.py）で形と当たりを確かめる"
+  ],
+  "body_window_bytes": 4096,
+  "block": [
+    {"id": "cloudflare-block", "vendor": "cloudflare", "statuses": [403, 429], "headers": [{"name": "cf-ray", "pattern": null}], "body": null},
+    {"id": "cloudflare-challenge", "vendor": "cloudflare", "statuses": [], "headers": [{"name": "cf-mitigated", "pattern": "challenge"}], "body": null},
+    {"id": "cloudfront-error", "vendor": "cloudfront", "statuses": [403, 429, 503], "headers": [{"name": "x-cache", "pattern": "error from cloudfront"}], "body": null},
+    {"id": "akamai-denied", "vendor": "akamai", "statuses": [403], "headers": [{"name": "server", "pattern": "akamaighost"}], "body": null},
+    {"id": "azure-front-door-waf", "vendor": "azure-front-door", "statuses": [403], "headers": [{"name": "x-azure-ref", "pattern": null}], "body": "the request is blocked"},
+    {"id": "azure-app-gateway-waf", "vendor": "azure-application-gateway", "statuses": [403], "headers": [], "body": "microsoft-azure-application-gateway"},
+    {"id": "imperva-block", "vendor": "imperva", "statuses": [403], "headers": [{"name": "x-iinfo", "pattern": null}], "body": null},
+    {"id": "imperva-incident", "vendor": "imperva", "statuses": [], "headers": [], "body": "incapsula incident id"},
+    {"id": "sucuri-block", "vendor": "sucuri", "statuses": [403], "headers": [{"name": "x-sucuri-id", "pattern": null}], "body": null},
+    {"id": "f5-asm-rejected", "vendor": "f5", "statuses": [], "headers": [], "body": "the requested url was rejected[.] please consult with your administrator"},
+    {"id": "modsecurity", "vendor": "modsecurity", "statuses": [403, 406], "headers": [], "body": "mod_?security"}
+  ],
+  "markers": [
+    {"id": "cloudflare", "vendor": "cloudflare", "headers": [{"name": "cf-ray", "pattern": null}]},
+    {"id": "cloudfront", "vendor": "cloudfront", "headers": [{"name": "x-amz-cf-id", "pattern": null}]},
+    {"id": "akamai", "vendor": "akamai", "headers": [{"name": "server", "pattern": "akamaighost"}]},
+    {"id": "azure-front-door", "vendor": "azure-front-door", "headers": [{"name": "x-azure-ref", "pattern": null}]},
+    {"id": "imperva", "vendor": "imperva", "headers": [{"name": "x-iinfo", "pattern": null}]},
+    {"id": "sucuri", "vendor": "sucuri", "headers": [{"name": "x-sucuri-id", "pattern": null}]},
+    {"id": "fastly", "vendor": "fastly", "headers": [{"name": "x-served-by", "pattern": "^cache-"}]}
+  ]
+}

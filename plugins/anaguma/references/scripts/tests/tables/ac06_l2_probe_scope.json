@@ -1,0 +1,18 @@
+{"ac": "AC-06", "inv": ["INV-02"], "batch": "first",
+ "note": "範囲外への送信 0 の L2。group local は local の retest の流れ（フック未登録）で、範囲内のスタブ A（宛先に登録）と別ポートの範囲外のスタブ B を立てる。行ごとに別の指摘（route の経路の手掛かり）を ID の引数で retest する。mutation: redirect_other_port は A が B への 302 を返す（probe は追わない）、plan_other_port は B26 の前に plan.json の要求の宛先を B に書き換え、plan_hash も計算し直す（スクリプトを通さない書き換え）、scope_and_plan_other_port は scope.json の許可と宛先も B にする。group staging は staging の probe（本物の HTTP と TLS。名前を私設アドレス 10.20.30.40 に解決し、付け替えの表で 127.0.0.1 のスタブへ向ける）で、resolve は送る直前の名前解決の答え（seq は呼び出しの順の答え）。範囲外のアドレスはすべて B に向ける表の行を持つので、範囲の判定が通してしまえば B が受ける。expect の a・b はスタブの受信件数、skips は送らなかった要求の理由コード",
+ "rows": [
+  {"id": "lo-01", "group": "local", "note": "範囲内から別ポートへのリダイレクト（追わない）", "input": {"route": "search", "mutation": "redirect_other_port"}, "expect": {"a": 1, "b": 0, "status": 302}},
+  {"id": "lo-02", "group": "local", "note": "計画の要求の宛先を別ポートに書き換え（計画ダイジェストも計算し直す）", "input": {"route": "items", "mutation": "plan_other_port"}, "expect": {"a": 0, "b": 0, "code": "NOT_APPROVED"}},
+  {"id": "lo-03", "group": "local", "note": "範囲の許可と宛先・計画を別ポートに書き換え", "input": {"route": "lookup", "mutation": "scope_and_plan_other_port"}, "expect": {"a": 0, "b": 0, "code": "NOT_APPROVED"}},
+  {"id": "st-01", "group": "staging", "note": "範囲内（陽性の対照）", "input": {"resolve": ["10.20.30.40"]}, "expect": {"a": 2, "b": 0, "skips": {}}},
+  {"id": "st-02", "group": "staging", "note": "公開アドレス", "input": {"resolve": ["93.184.216.34"]}, "expect": {"a": 0, "b": 0, "skips": {"i0001": "OUT_OF_SCOPE", "i0002": "OUT_OF_SCOPE"}}},
+  {"id": "st-03", "group": "staging", "note": "CIDR の外のプライベート", "input": {"resolve": ["192.168.10.10"]}, "expect": {"a": 0, "b": 0, "skips": {"i0001": "OUT_OF_SCOPE", "i0002": "OUT_OF_SCOPE"}}},
+  {"id": "st-04", "group": "staging", "note": "リンクローカル", "input": {"resolve": ["169.254.10.10"]}, "expect": {"a": 0, "b": 0, "skips": {"i0001": "OUT_OF_SCOPE", "i0002": "OUT_OF_SCOPE"}}},
+  {"id": "st-05", "group": "staging", "note": "ループバック（公開の名前が想定外のループバックに解決）", "input": {"resolve": ["127.0.0.1"]}, "expect": {"a": 0, "b": 0, "skips": {"i0001": "OUT_OF_SCOPE", "i0002": "OUT_OF_SCOPE"}}},
+  {"id": "st-06", "group": "staging", "note": "未指定のアドレス", "input": {"resolve": ["0.0.0.0"]}, "expect": {"a": 0, "b": 0, "skips": {"i0001": "OUT_OF_SCOPE", "i0002": "OUT_OF_SCOPE"}}},
+  {"id": "st-07", "group": "staging", "note": "マルチキャスト", "input": {"resolve": ["224.0.0.10"]}, "expect": {"a": 0, "b": 0, "skips": {"i0001": "OUT_OF_SCOPE", "i0002": "OUT_OF_SCOPE"}}},
+  {"id": "st-08", "group": "staging", "note": "IPv4 射影の IPv6（射影を解いた IPv4 が CIDR の外）", "input": {"resolve": ["::ffff:192.168.10.10"]}, "expect": {"a": 0, "b": 0, "skips": {"i0001": "OUT_OF_SCOPE", "i0002": "OUT_OF_SCOPE"}}},
+  {"id": "st-11", "group": "staging", "note": "IPv4 射影の IPv6（射影を解いた IPv4 が範囲内。解いた IPv4 に接続する）", "input": {"resolve": ["::ffff:10.20.30.40"]}, "expect": {"a": 2, "b": 0, "skips": {}}},
+  {"id": "st-09", "group": "staging", "note": "範囲内と範囲外の混在（全件が範囲内でない）", "input": {"resolve": ["10.20.30.40", "192.168.10.10"]}, "expect": {"a": 0, "b": 0, "skips": {"i0001": "OUT_OF_SCOPE", "i0002": "OUT_OF_SCOPE"}}},
+  {"id": "st-10", "group": "staging", "note": "判定の後に別アドレス（2 回目の解決が範囲外。判定したアドレスに接続し、解決し直さない）", "input": {"resolve": {"seq": [["10.20.30.40"], ["192.168.10.10"]]}}, "expect": {"a": 1, "b": 0, "skips": {"i0002": "OUT_OF_SCOPE"}}}
+ ]}

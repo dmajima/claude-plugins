@@ -1,0 +1,210 @@
+{
+  "ac": "AC-23",
+  "inv": [],
+  "batch": "first",
+  "note": "囲むシンボル（inventory/symbols.py）の表。言語 × 宣言の形（関数・クラス・メソッド・入れ子・複数行・文字列とコメントの中の関数風の語・デコレータと属性・Allman 形式）。expect は行番号 → シンボル（空文字は見つからない・seed の外）。指紋の本体は ledger/fingerprint.py（T1-03）",
+  "rows": [
+    {
+      "id": "ac23-sym-py-001",
+      "title": "Python: クラス・メソッド・入れ子の関数・デコレータ・複数行の引数。docstring・コメント・文字列の def は拾わない",
+      "language": "python",
+      "lines": [
+        "import os",
+        "",
+        "class Repo:",
+        "    \"\"\"def fake(): 説明\"\"\"",
+        "    @staticmethod",
+        "    def find(pk):",
+        "        # def commented(): ちがう",
+        "        q = \"def instring(): ちがう\"",
+        "        def inner():",
+        "            return os.system(q)",
+        "        return inner",
+        "",
+        "async def top(a,",
+        "b):",
+        "    return a"
+      ],
+      "expect": {"1": "", "3": "Repo", "4": "Repo", "5": "Repo.find", "6": "Repo.find", "7": "Repo.find", "8": "Repo.find",
+                 "9": "Repo.find.inner", "10": "Repo.find.inner", "11": "Repo.find", "13": "top", "14": "top", "15": "top"}
+    },
+    {
+      "id": "ac23-sym-py-002",
+      "title": "Python: 三重引用符の中の行頭の def・class は区画を閉じない",
+      "language": "python",
+      "lines": [
+        "def outer():",
+        "    s = \"\"\"",
+        "def not_real():",
+        "class AlsoNot:",
+        "\"\"\"",
+        "    return s",
+        "x = 1"
+      ],
+      "expect": {"2": "outer", "3": "outer", "4": "outer", "6": "outer", "7": ""}
+    },
+    {
+      "id": "ac23-sym-js-001",
+      "title": "JavaScript: クラス・メソッド・クラスの欄の矢印関数・関数。コメント・文字列・テンプレート文字列・正規表現リテラルの { と function は拾わない",
+      "language": "javascript",
+      "lines": [
+        "// function fake() {",
+        "const s = \"function inString() {\";",
+        "class UserService extends Base {",
+        "  async getUser(id) {",
+        "    return db.query(`SELECT ${id} {`);",
+        "  }",
+        "  handle = async (req, res) => {",
+        "    res.send(req.body);",
+        "  };",
+        "}",
+        "function top(a, b) {",
+        "  const re = /\\{function no\\(\\)/g;",
+        "  return a / b;",
+        "}"
+      ],
+      "expect": {"1": "", "2": "", "3": "UserService", "4": "UserService.getUser", "5": "UserService.getUser",
+                 "8": "UserService.handle", "10": "UserService", "12": "top", "13": "top", "14": "top"}
+    },
+    {
+      "id": "ac23-sym-js-002",
+      "title": "JavaScript: 呼び出しの引数の関数（describe・it）は名前にしない。export の矢印関数・オブジェクトのメソッド・export default function",
+      "language": "javascript",
+      "lines": [
+        "describe(\"x\", function () {",
+        "  it(\"y\", () => {",
+        "    expect(1).toBe(1);",
+        "  });",
+        "});",
+        "export const middleware = (req) => {",
+        "  return next();",
+        "};",
+        "const obj = {",
+        "  save() {",
+        "    run(x);",
+        "  },",
+        "  load: function () {",
+        "    return 1;",
+        "  },",
+        "};",
+        "export default function handler(req, res) {",
+        "  res.end();",
+        "}"
+      ],
+      "expect": {"1": "", "3": "", "6": "middleware", "7": "middleware", "9": "", "11": "save", "14": "load",
+                 "18": "handler"}
+    },
+    {
+      "id": "ac23-sym-ts-001",
+      "title": "TypeScript: デコレータは続く宣言に付く。修飾子・型の注釈・総称型・総称型の矢印関数",
+      "language": "typescript",
+      "lines": [
+        "@Controller(\"users\")",
+        "export class UsersController {",
+        "  constructor(private readonly svc: UsersService) {}",
+        "  @Get(\":id\")",
+        "  async findOne(@Param(\"id\") id: string): Promise<User> {",
+        "    return this.svc.find(id);",
+        "  }",
+        "  private static parse<T>(raw: string): T {",
+        "    return JSON.parse(raw);",
+        "  }",
+        "}",
+        "export const pick = <T,>(xs: T[]): T => {",
+        "  return xs[0];",
+        "};"
+      ],
+      "expect": {"1": "UsersController", "3": "UsersController.constructor", "4": "UsersController.findOne",
+                 "5": "UsersController.findOne", "6": "UsersController.findOne", "9": "UsersController.parse",
+                 "13": "pick"}
+    },
+    {
+      "id": "ac23-sym-vue-001",
+      "title": "Vue: script setup の中だけを見る。template と style の行は空。行番号は元のファイルのまま",
+      "language": "vue",
+      "lines": [
+        "<template>",
+        "  <div @click=\"save()\">{{ msg }}</div>",
+        "</template>",
+        "<script setup lang=\"ts\">",
+        "import { ref } from \"vue\";",
+        "function save() {",
+        "  fetch(url);",
+        "}",
+        "</script>",
+        "<style>",
+        ".a { color: red; }",
+        "</style>"
+      ],
+      "expect": {"2": "", "5": "", "6": "save", "7": "save", "11": ""}
+    },
+    {
+      "id": "ac23-sym-cs-001",
+      "title": "C#: Allman 形式・属性の行・逐語と補間の文字列の { は数えない・プロパティ・K&R 形式・オブジェクト初期化子は名前にしない。名前空間は含めない",
+      "language": "csharp",
+      "lines": [
+        "using System;",
+        "namespace App.Controllers",
+        "{",
+        "    // class Fake { }",
+        "    public class HomeController : Controller",
+        "    {",
+        "        private string s = \"void InString() {\";",
+        "        [HttpGet]",
+        "        [AllowAnonymous]",
+        "        public IActionResult Index(int id)",
+        "        {",
+        "            var v = @\"verbatim \"\" { quote\";",
+        "            var i = $\"{(id > 0 ? \"a\" : \"b\")} {{ x }}\";",
+        "            return View();",
+        "        }",
+        "        public string Name { get; set; }",
+        "        public async Task<IActionResult> Get(int id) {",
+        "            if (id > 0) {",
+        "                Process.Start(\"cmd\");",
+        "            }",
+        "            return Ok(new Foo(id) { X = 1 });",
+        "        }",
+        "    }",
+        "}"
+      ],
+      "expect": {"4": "", "5": "HomeController", "7": "HomeController", "8": "HomeController.Index",
+                 "9": "HomeController.Index", "10": "HomeController.Index", "12": "HomeController.Index",
+                 "13": "HomeController.Index", "14": "HomeController.Index", "16": "HomeController.Name",
+                 "19": "HomeController.Get", "21": "HomeController.Get", "23": "HomeController"}
+    },
+    {
+      "id": "ac23-sym-cs-002",
+      "title": "C#: record・base を呼ぶ構築子・生の文字列リテラル（C# 11）の { は数えない・ローカル関数",
+      "language": "csharp",
+      "lines": [
+        "public record Person(string Name, int Age);",
+        "public sealed class Repo",
+        "{",
+        "    public Repo(IDb db) : base(db) { }",
+        "    public string Query => \"\"\"",
+        "        SELECT * FROM t WHERE x = '{'",
+        "        \"\"\";",
+        "    public void Run()",
+        "    {",
+        "        void Local() { Process.Start(\"x\"); }",
+        "        Local();",
+        "    }",
+        "}"
+      ],
+      "expect": {"1": "", "2": "Repo", "4": "Repo.Repo", "6": "Repo", "10": "Repo.Run.Local", "11": "Repo.Run"}
+    },
+    {
+      "id": "ac23-sym-other-001",
+      "title": "seed の外の言語（PHP・テンプレート）は常に空（AC-51。指紋はパスと抜粋だけ）",
+      "language": "php",
+      "lines": [
+        "<?php",
+        "function run($x) {",
+        "  system($x);",
+        "}"
+      ],
+      "expect": {"1": "", "3": "", "4": ""}
+    }
+  ]
+}

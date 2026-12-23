@@ -60,8 +60,13 @@ const cases = entries.map(([id,level,digest]) => {
 // separate from the measured component/workflow suite and the original 260 examples.
 const supplemental = new Map(read(fileURLToPath(new URL('./branches.json', import.meta.url))))
 assert.equal(supplemental.size, 179)
+// anaguma 0.1.0 stops before a diagnosis on Codex, so its examples have no two-host
+// business observation. Pin their count and file list apart from the original 260.
+const separate = { anaguma: [122, '82f2ea77f595166d56df19ce74898a1666a571a3a945ecdc38efcea561bb49cf'] }
+const owner = file => file.split('/')[1]
 const inventory = scenarios()
-assert.equal(inventory.length, cases.length + supplemental.size + 260, 'Reconcile all non-runnable examples')
+assert.equal(inventory.length, cases.length + supplemental.size + 260 +
+  Object.values(separate).reduce((sum, [count]) => sum + count, 0), 'Reconcile all non-runnable examples')
 for (const [file, digest] of supplemental) {
   assert.ok(!cases.some(c=>c.file===file), file)
   assert.equal(inventory.find(c=>c.file===file)?.digest, digest, 'Reassess new branch: '+file)
@@ -74,7 +79,13 @@ for (const [file, digest] of supplemental) {
   const rows = index.filter((row,i)=>row.startsWith('| ') && row.includes(leaf) && index[i-1]?.startsWith('|'))
   assert.equal(rows.length,1,'Expected one indexed row in the evaluation table: '+file)
 }
-const other = inventory.map(r=>r.file).filter(f=>!supplemental.has(f) && !cases.some(c=>c.file===f))
+const unlisted = inventory.map(r=>r.file).filter(f=>!supplemental.has(f) && !cases.some(c=>c.file===f))
+for (const [name, [count, digest]] of Object.entries(separate)) {
+  const files = unlisted.filter(f=>owner(f)===name)
+  assert.equal(files.length,count,'Reconcile the separate evaluation inventory: '+name)
+  assert.equal(createHash('sha256').update(files.join('\n')).digest('hex'),digest,'Unclassified or removed evaluation example: '+name)
+}
+const other = unlisted.filter(f=>!Object.hasOwn(separate,owner(f)))
 assert.equal(other.length,260,'Reconcile the non-business evaluation inventory')
 assert.equal(createHash('sha256').update(other.join('\n')).digest('hex'),
   '6f3a624a2c59cb3bf9efd18171c93dca467bfd10af421ccb152cd1c6a9267676','Unclassified or removed evaluation example')

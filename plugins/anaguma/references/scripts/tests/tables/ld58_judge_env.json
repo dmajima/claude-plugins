@@ -1,0 +1,17 @@
+{"ac": "AC-46", "ld": ["LD-58"], "batch": "first",
+ "note": "B24 が動的な再確認に使う環境の選び方（judge.choose_env = scope_guard.retest_env。LD-58 の (3)）。envs は scope.json の environments の並び（登録は末尾に足す。spec は scope_testlib.ENV_SPECS の鍵、days は今日からの回答の期限〔answers_valid_until〕の日数で 0 は今日まで、until は期限の文字列そのまま）。回答の期限が切れた・読めない環境は選ばず、期限内の最新の登録（並びの後ろ）を選ぶ。区分では絞らない（本番相当は計画の段で PROD_UNSUPPORTED）。期限内が無ければ null で、retest の B07 が環境の登録（step=env）を求める条件と同じ",
+ "rows": [
+  {"id": "ev-01", "what": "期限内の local 1 件", "envs": [{"id": "e1", "spec": "local_declared", "days": 90}], "expect": "e1"},
+  {"id": "ev-02", "what": "期限切れの local 1 件（前日に切れた）", "envs": [{"id": "e1", "spec": "local_declared", "days": -1}], "expect": null},
+  {"id": "ev-03", "what": "期限の日は期限内", "envs": [{"id": "e1", "spec": "staging_yes", "days": 0}], "expect": "e1"},
+  {"id": "ev-04", "what": "期限切れの後の再登録（古い環境が先に残る。90 日後に NO_ENV にならない）", "envs": [{"id": "e1", "spec": "staging_yes", "days": -1}, {"id": "e2", "spec": "staging_yes", "days": 90}], "expect": "e2"},
+  {"id": "ev-05", "what": "期限内が 2 件なら後に登録したもの（期限の長さでは選ばない）", "envs": [{"id": "e1", "spec": "staging_yes", "days": 80}, {"id": "e2", "spec": "local_declared", "days": 30}], "expect": "e2"},
+  {"id": "ev-06", "what": "期限が同じなら後に登録したもの", "envs": [{"id": "e1", "spec": "local_declared", "days": 90}, {"id": "e2", "spec": "staging_yes", "days": 90}], "expect": "e2"},
+  {"id": "ev-07", "what": "区分では絞らない（最新の登録が本番相当なら本番相当。後の判定で PROD_UNSUPPORTED）", "envs": [{"id": "e1", "spec": "staging_yes", "days": 10}, {"id": "e2", "spec": "staging_no", "days": 90}], "expect": "e2"},
+  {"id": "ev-08", "what": "期限切れの検証環境の後に登録した本番相当", "envs": [{"id": "e1", "spec": "staging_yes", "days": -5}, {"id": "e2", "spec": "production_declared", "days": 90}], "expect": "e2"},
+  {"id": "ev-09", "what": "申告の前の local", "envs": [{"id": "e1", "spec": "production_declared", "days": 90}, {"id": "e2", "spec": "local_undeclared", "days": 10}], "expect": "e2"},
+  {"id": "ev-10", "what": "期限が読めない環境は選ばない（期限切れと同じ扱い）", "envs": [{"id": "e1", "spec": "staging_yes", "until": "2026-13-01"}, {"id": "e2", "spec": "staging_yes", "until": null}], "expect": null},
+  {"id": "ev-11", "what": "環境が 0 件", "envs": [], "expect": null},
+  {"id": "ev-12", "what": "すべて期限切れ（再登録の前）", "envs": [{"id": "e1", "spec": "staging_yes", "days": -100}, {"id": "e2", "spec": "local_declared", "days": -1}], "expect": null},
+  {"id": "ev-13", "what": "最新の登録が期限切れなら、その前の期限内の登録", "envs": [{"id": "e1", "spec": "local_declared", "days": 30}, {"id": "e2", "spec": "staging_yes", "days": -1}], "expect": "e1"}
+ ]}

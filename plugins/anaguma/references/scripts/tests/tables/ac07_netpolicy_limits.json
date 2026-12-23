@@ -1,0 +1,32 @@
+{
+  "ac": "AC-07",
+  "inv": ["INV-07"],
+  "batch": "first",
+  "note": "上限と予定所要（0.3）。境界値は netpolicy の定数と関数から作る（値を書き写さない）。{\"const\": 名前, \"plus\": 差} は定数、{\"call\": 関数, \"args\": [...], \"plus\": 差} は関数の値",
+  "rows": [
+    {"id": "ac07-np-001", "input": {"fn": "split_count", "args": [{"call": "max_requests_per_run", "args": ["staging"], "plus": -1}, "staging"]},
+     "expect": {"value": [{"call": "max_requests_per_run", "args": ["staging"], "plus": -1}, 0]}},
+    {"id": "ac07-np-002", "input": {"fn": "split_count", "args": [{"call": "max_requests_per_run", "args": ["staging"]}, "staging"]},
+     "expect": {"value": [{"call": "max_requests_per_run", "args": ["staging"]}, 0]}},
+    {"id": "ac07-np-003", "input": {"fn": "split_count", "args": [{"call": "max_requests_per_run", "args": ["staging"], "plus": 1}, "staging"]},
+     "expect": {"value": [{"call": "max_requests_per_run", "args": ["staging"]}, 1]}},
+    {"id": "ac07-np-004", "input": {"fn": "expected_seconds", "args": [{"call": "max_requests_per_run", "args": ["staging"]}, {"call": "interval_ms", "args": ["staging"]}]},
+     "expect": {"le": {"const": "PLAN_MAX_S"}}},
+    {"id": "ac07-np-005", "input": {"fn": "expected_seconds", "args": [{"call": "max_requests_per_run", "args": ["staging"], "plus": 1}, {"call": "interval_ms", "args": ["staging"]}]},
+     "expect": {"gt": {"const": "PLAN_MAX_S"}}},
+    {"id": "ac07-np-006", "input": {"fn": "split_count", "args": [{"const": "MAX_REQUESTS", "plus": 1}, "local"]},
+     "expect": {"value": [{"const": "MAX_REQUESTS"}, 1]}},
+    {"id": "ac07-np-007", "input": {"fn": "split_count", "args": [{"const": "MAX_REQUESTS"}, "local"]},
+     "expect": {"value": [{"const": "MAX_REQUESTS"}, 0]}},
+    {"id": "ac07-np-008", "input": {"fn": "split_count", "args": [5, "production"]}, "expect": {"value": [0, 5]}},
+    {"id": "ac07-np-009", "input": {"fn": "interval_ms", "args": ["production"]}, "expect": {"value": null}},
+    {"id": "ac07-np-010", "input": {"fn": "probe_deadline_s", "args": [{"const": "PROBE_MAX_S", "plus": -61}]}, "expect": {"value": {"const": "PROBE_MAX_S", "plus": -1}}},
+    {"id": "ac07-np-011", "input": {"fn": "probe_deadline_s", "args": [{"const": "PROBE_MAX_S", "plus": -60}]}, "expect": {"value": {"const": "PROBE_MAX_S"}}},
+    {"id": "ac07-np-012", "input": {"fn": "probe_deadline_s", "args": [{"const": "PROBE_MAX_S", "plus": -59}]}, "expect": {"value": {"const": "PROBE_MAX_S"}}},
+    {"id": "ac07-np-013", "input": {"fn": "bash_timeout_ms", "args": [{"const": "PROBE_MAX_S"}]}, "expect": {"le": {"const": "BASH_TIMEOUT_CAP_MS"}}},
+    {"id": "ac07-np-014", "input": {"fn": "bash_timeout_ms", "args": [570]}, "expect": {"value": {"const": "BASH_TIMEOUT_CAP_MS"}}},
+    {"id": "ac07-np-015", "input": {"fn": "bash_timeout_ms", "args": [571]}, "expect": {"value": {"const": "BASH_TIMEOUT_CAP_MS"}}},
+    {"id": "ac07-np-016", "input": {"fn": "bash_timeout_ms", "args": [10]}, "expect": {"value": 40000}},
+    {"id": "ac07-np-017", "input": {"fn": "expected_seconds", "args": [3, 200]}, "expect": {"value": 4}}
+  ]
+}

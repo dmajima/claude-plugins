@@ -1,0 +1,17 @@
+{
+  "ac": "AC-08",
+  "inv": ["INV-09", "INV-20", "INV-23"],
+  "batch": "first",
+  "note": "B07 scope show の質問の場面（steps）・承諾の入力要求（need_consent）・next の命令の REST（<R> は run_id）。scope は none（未登録）・mismatch（記録が登録簿と一致しない）・self と customer（前の実行で確認済み）。consent は顧客の承諾の記録（valid・expired・missing）。scope_only は scope-only の起動。attended を書かない行は対話。diffs は差分の種類の並び",
+  "rows": [
+    {"id": "steps-01", "input": {"mode": "retest", "scope": "none"}, "expect": {"steps": ["asset"], "need_consent": false, "next": ["ask make --run <R> --step asset"], "display0": "範囲: 未登録（この対象の範囲の記録はまだありません）"}},
+    {"id": "steps-02", "input": {"mode": "retest", "scope": "mismatch"}, "expect": {"steps": ["asset"], "need_consent": false, "next": ["ask make --run <R> --step asset"], "display0": "範囲: 記録が登録簿と一致しないため使いません（未確認）"}},
+    {"id": "steps-03", "input": {"mode": "retest", "scope": "none", "attended": "non_interactive"}, "expect": {"steps": [], "need_consent": false, "next": []}},
+    {"id": "steps-04", "input": {"mode": "audit", "scope": "none"}, "expect": {"steps": ["asset", "approve"], "need_consent": false, "next": ["ask make --run <R> --step asset"]}},
+    {"id": "steps-05", "input": {"mode": "audit", "scope": "self"}, "expect": {"steps": ["approve"], "need_consent": false, "next": [], "diffs": []}},
+    {"id": "steps-06", "input": {"mode": "audit", "scope": "customer", "consent": "valid"}, "expect": {"steps": ["approve"], "need_consent": false, "next": [], "diffs": []}},
+    {"id": "steps-07", "input": {"mode": "audit", "scope": "customer", "consent": "expired"}, "expect": {"steps": ["approve"], "need_consent": true, "next": ["consent template --run <R>"], "diffs": ["consent_expired"]}},
+    {"id": "steps-08", "input": {"mode": "audit", "scope": "customer", "consent": "expired", "scope_only": true}, "expect": {"steps": ["approve"], "need_consent": true, "next": ["consent template --run <R>"], "diffs": ["consent_expired"]}},
+    {"id": "steps-09", "input": {"mode": "audit", "scope": "customer", "consent": "missing"}, "expect": {"steps": ["approve"], "need_consent": true, "next": ["consent template --run <R>"], "diffs": []}}
+  ]
+}

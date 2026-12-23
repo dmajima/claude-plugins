@@ -1,0 +1,16 @@
+{"ac": "AC-53", "inv": [], "batch": "first", "note": "offset は期限の日数（core/retention の EVIDENCE_DAYS・RECORDS_DAYS）からの差。期限ちょうどは保持、1 日過ぎたら提案。台帳の行は恒久。値を表に書き写さない（7.3）", "rows": [
+  {"id": "ac53-001", "input": {"kind": "evidence", "offset": -1}, "expect": {"due": false}},
+  {"id": "ac53-002", "input": {"kind": "evidence", "offset": 0}, "expect": {"due": false}},
+  {"id": "ac53-003", "input": {"kind": "evidence", "offset": 1}, "expect": {"due": true}},
+  {"id": "ac53-004", "input": {"kind": "snippet", "offset": 0}, "expect": {"due": false}},
+  {"id": "ac53-005", "input": {"kind": "snippet", "offset": 1}, "expect": {"due": true}},
+  {"id": "ac53-006", "input": {"kind": "report_copy", "offset": -1}, "expect": {"due": false}},
+  {"id": "ac53-007", "input": {"kind": "report_copy", "offset": 1}, "expect": {"due": true}},
+  {"id": "ac53-008", "input": {"kind": "consent", "offset": -1}, "expect": {"due": false}},
+  {"id": "ac53-009", "input": {"kind": "consent", "offset": 0}, "expect": {"due": false}},
+  {"id": "ac53-010", "input": {"kind": "consent", "offset": 1}, "expect": {"due": true}},
+  {"id": "ac53-011", "input": {"kind": "run_record", "offset": -1}, "expect": {"due": false}},
+  {"id": "ac53-012", "input": {"kind": "run_record", "offset": 0}, "expect": {"due": false}},
+  {"id": "ac53-013", "input": {"kind": "run_record", "offset": 1}, "expect": {"due": true}},
+  {"id": "ac53-014", "input": {"kind": "ledger_row", "offset": 100000}, "expect": {"due": false}}
+]}

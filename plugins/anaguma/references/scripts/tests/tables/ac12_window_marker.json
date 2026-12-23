@@ -1,0 +1,14 @@
+{"ac": "AC-12", "inv": ["INV-48"], "batch": "first", "note": "診断区間の印の期限（core/window の WINDOW_IDLE_S・WINDOW_MAX_S からの差。値を表に書き写さない）。期限ちょうどは有効、1 秒過ぎたら診断区間の外。未来の mtime と壊れた印も診断区間の外", "rows": [
+  {"id": "ac12-win-001", "input": {"case": "idle", "delta": -1}, "expect": {"status": "ok"}},
+  {"id": "ac12-win-002", "input": {"case": "idle", "delta": 0}, "expect": {"status": "ok"}},
+  {"id": "ac12-win-003", "input": {"case": "idle", "delta": 1}, "expect": {"status": "expired"}},
+  {"id": "ac12-win-004", "input": {"case": "max", "delta": -1}, "expect": {"status": "ok"}},
+  {"id": "ac12-win-005", "input": {"case": "max", "delta": 0}, "expect": {"status": "ok"}},
+  {"id": "ac12-win-006", "input": {"case": "max", "delta": 1}, "expect": {"status": "expired"}},
+  {"id": "ac12-win-007", "input": {"case": "future_mtime", "delta": 1}, "expect": {"status": "future_mtime"}},
+  {"id": "ac12-win-008", "input": {"case": "missing"}, "expect": {"status": "missing"}},
+  {"id": "ac12-win-009", "input": {"case": "broken_json"}, "expect": {"status": "invalid"}},
+  {"id": "ac12-win-010", "input": {"case": "unknown_field"}, "expect": {"status": "invalid"}},
+  {"id": "ac12-win-011", "input": {"case": "session_mismatch"}, "expect": {"status": "invalid"}},
+  {"id": "ac12-win-012", "input": {"case": "bash_field_quote"}, "expect": {"status": "invalid"}}
+]}

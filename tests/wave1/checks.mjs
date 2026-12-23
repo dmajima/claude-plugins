@@ -12,7 +12,7 @@ const expected = {
   coding: 'project-conventions', maintenance: 'cleanup-workspace', 'project-harness': 'harness-project',
   'meeting-minutes': 'local-minutes', 'deep-test': 'local-report', 'deep-code-review': 'local-review',
   connector: 'local-preflight', 'session-usage': 'local-usage', 'skill-router': 'suggest-skill',
-  'credentials-manager': 'local-vault', 'design-bridge': 'local-design'
+  'credentials-manager': 'local-vault', 'design-bridge': 'local-design', anaguma: 'orchestrator-audit'
 }
 const review = path => readFileSync(join(repo, 'plugins/extension-toolkit/skills/extension-review', path), 'utf8')
 const checklist = review('references/checklists/hook.md')
@@ -217,6 +217,36 @@ hooks.hooks.Stop[0].hooks[0].timeout = 10
 save(adapter, JSON.stringify(hooks))
 check(/Missing script/)
 save(dir + 'references/scripts/hooks/example.sh', 'exit 0\n')
+check(null)
+// ADR-035: only a Claude Code bash hook may start its script with "$BASH" or "$BASH" -p. Exactly these spellings.
+const entry = hooks.hooks.Stop[0].hooks[0]
+const tail = ' "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/example.sh"'
+const own = '"$BASH"' + tail
+const privileged = '"$BASH" -p' + tail
+for (const [command, shell, pattern] of [
+  [own, 'bash', null],
+  [privileged, 'bash', null],
+  ...['"${BASH}"', '$BASH', "'$BASH'", '"$BASH" -x', '"$BASH" ', '"${BASH}" -p', '$BASH -p', '"$BASH" -p -p',
+    '"$BASH" -p ', '"$BASH"  -p', '"$BASH" -x -p', '"$BASH" -p -x', '"$BASH" -P'].map(head => [head + tail, 'bash', /Invalid claude hook/]),
+  ...[own, privileged].map(command => [command + ' extra', 'bash', /Invalid claude hook/]),
+  ...['"$BASH"', '"$BASH" -p'].map(head => [head + ' "${PLUGIN_ROOT}/references/scripts/hooks/example.sh"', 'bash', /Invalid claude hook/]),
+  ...[own, privileged].flatMap(command => [[command, undefined, /Invalid claude hook/], [command, 'powershell', /Invalid claude hook/]]),
+  ['"$BASH" -p "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/missing.sh"', 'bash', /Missing script/]
+]) {
+  save(adapter, JSON.stringify({ hooks: { Stop: [{ hooks: [{ ...entry, command, shell }] }] } }))
+  check(pattern)
+}
+save(adapter, JSON.stringify(hooks))
+const codexHooks = dir + 'adapters/codex.json'
+const codexManifest = load(cx)
+save(cx, JSON.stringify({ ...JSON.parse(codexManifest), hooks: './adapters/codex.json' }))
+for (const head of ['"$BASH"', '"$BASH" -p']) {
+  save(codexHooks, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', timeout: 10,
+    command: head + ' "${PLUGIN_ROOT}/references/scripts/hooks/example.sh"' }] }] } }))
+  check(/Invalid codex hook/)
+}
+unlinkSync(join(root, codexHooks))
+save(cx, codexManifest)
 check(null)
 save(adapter, JSON.stringify({ hooks: { SessionStrat: hooks.hooks.Stop } }))
 check(/Unverified claude hook event: SessionStrat/)

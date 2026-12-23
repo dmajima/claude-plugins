@@ -1,0 +1,32 @@
+{
+  "ac": "AC-08",
+  "inv": ["INV-49"],
+  "batch": "first",
+  "note": "診断を始める前の確かめ（inventory.diagnosis_gate。判定の正本は scope の scope_guard.run_permission）の表。B15 の在庫・B16 と B17 の packet の発行を、手順の順をモデルに任せずスクリプトの側で fail-closed にする。stage は inventory（B15。計画の前）・packets（B16）・retry（B16 で発行した後に承認の記録を書き換えて B17）。setup の attended は state の対話・非対話、asset はこの実行の ① の回答（null は無し）、scope は承認記録つきの範囲（confirmed）の資産区分（null は無し）、consent は顧客の承諾の記録（valid・expired・none）、consent_input はこの実行の承諾の入力要求（B09）を通ったか、approval は計画に結び付いた承認の記録（ok・none・other_plan・before_plan・tampered・other_run）。顧客の資産は静的でも承諾が要る（spec 5.1・AC-09）。expect の code が null なら確かめに通る。細目（detail）は scope の持ち物なので比べない",
+  "rows": [
+    {"id": "ac08-gate-inv-001", "title": "対話・自身: ① の回答があれば在庫を作る", "stage": "inventory", "setup": {"attended": "interactive", "asset": "self"}, "expect": {"exit": 0, "code": null}},
+    {"id": "ac08-gate-inv-002", "title": "対話: ① の回答も承認記録つきの範囲も無ければ止める", "stage": "inventory", "setup": {"attended": "interactive", "asset": null}, "expect": {"exit": 10, "code": "ASSET_CLASS_UNKNOWN"}},
+    {"id": "ac08-gate-inv-003", "title": "対話: 前の実行の承認記録つきの範囲の資産区分を使う", "stage": "inventory", "setup": {"attended": "interactive", "asset": null, "scope": "self"}, "expect": {"exit": 0, "code": null}},
+    {"id": "ac08-gate-inv-004", "title": "非対話: 承認記録つきの範囲が無ければ止める", "stage": "inventory", "setup": {"attended": "non_interactive", "asset": "self"}, "expect": {"exit": 10, "code": "SCOPE_UNCONFIRMED"}},
+    {"id": "ac08-gate-inv-005", "title": "非対話: 承認記録つきの範囲があれば在庫を作る", "stage": "inventory", "setup": {"attended": "non_interactive", "asset": null, "scope": "self"}, "expect": {"exit": 0, "code": null}},
+    {"id": "ac08-gate-inv-006", "title": "対話・顧客: 承諾の記録も入力要求も無ければ止める（静的でも承諾が要る）", "stage": "inventory", "setup": {"attended": "interactive", "asset": "customer"}, "expect": {"exit": 10, "code": "CONSENT_MISSING"}},
+    {"id": "ac08-gate-inv-007", "title": "対話・顧客: この実行の承諾の入力要求を通っていれば在庫を作る（記録は ② の承認のときに書く）", "stage": "inventory", "setup": {"attended": "interactive", "asset": "customer", "consent_input": true}, "expect": {"exit": 0, "code": null}},
+    {"id": "ac08-gate-inv-008", "title": "対話・顧客: 記録した承諾が開始の条件を満たせば在庫を作る", "stage": "inventory", "setup": {"attended": "interactive", "asset": "customer", "consent": "valid"}, "expect": {"exit": 0, "code": null}},
+    {"id": "ac08-gate-inv-009", "title": "非対話・顧客: 承認記録つきの範囲と有効な承諾の記録があれば在庫を作る", "stage": "inventory", "setup": {"attended": "non_interactive", "asset": null, "scope": "customer", "consent": "valid"}, "expect": {"exit": 0, "code": null}},
+    {"id": "ac08-gate-inv-010", "title": "非対話・顧客: 承諾の期間外なら止める", "stage": "inventory", "setup": {"attended": "non_interactive", "asset": null, "scope": "customer", "consent": "expired"}, "expect": {"exit": 10, "code": "CONSENT_EXPIRED"}},
+    {"id": "ac08-gate-inv-011", "title": "非対話・顧客: 入力要求だけでは足りない（記録が要る）", "stage": "inventory", "setup": {"attended": "non_interactive", "asset": null, "scope": "customer", "consent_input": true}, "expect": {"exit": 10, "code": "CONSENT_MISSING"}},
+    {"id": "ac08-gate-pkt-001", "title": "対話: 今の計画ダイジェストに結び付いた承認の記録があれば packet を発行する", "stage": "packets", "setup": {"attended": "interactive", "asset": "self", "approval": "ok"}, "expect": {"exit": 0, "code": null, "packet": "p0001"}},
+    {"id": "ac08-gate-pkt-002", "title": "対話: 承認の記録が無ければ発行しない（ask record の中止と同じく未実施で終了コード 0）", "stage": "packets", "setup": {"attended": "interactive", "asset": "self", "approval": "none"}, "expect": {"exit": 0, "code": "NOT_APPROVED"}},
+    {"id": "ac08-gate-pkt-003", "title": "対話: 別の計画の承認では発行しない", "stage": "packets", "setup": {"attended": "interactive", "asset": "self", "approval": "other_plan"}, "expect": {"exit": 0, "code": "NOT_APPROVED"}},
+    {"id": "ac08-gate-pkt-004", "title": "対話: 計画の作成より前の承認では発行しない（同じ中身で作り直した計画は plan_hash が同じになるため）", "stage": "packets", "setup": {"attended": "interactive", "asset": "self", "approval": "before_plan"}, "expect": {"exit": 0, "code": "NOT_APPROVED"}},
+    {"id": "ac08-gate-pkt-005", "title": "対話: 登録簿と一致しない（書き換えた）承認の記録では発行しない（INV-49）", "stage": "packets", "setup": {"attended": "interactive", "asset": "self", "approval": "tampered"}, "expect": {"exit": 0, "code": "NOT_APPROVED"}},
+    {"id": "ac08-gate-pkt-006", "title": "対話: 別の実行の承認では発行しない", "stage": "packets", "setup": {"attended": "interactive", "asset": "self", "approval": "other_run"}, "expect": {"exit": 0, "code": "NOT_APPROVED"}},
+    {"id": "ac08-gate-pkt-007", "title": "非対話: 承認記録つきの範囲があれば発行する（非対話はこの実行の承認を作らない）", "stage": "packets", "setup": {"attended": "non_interactive", "asset": null, "scope": "self", "approval": "none"}, "expect": {"exit": 0, "code": null, "packet": "p0001"}},
+    {"id": "ac08-gate-pkt-008", "title": "非対話: 承認記録つきの範囲が無ければ止める", "stage": "packets", "setup": {"attended": "non_interactive", "asset": "self", "approval": "ok"}, "expect": {"exit": 10, "code": "SCOPE_UNCONFIRMED"}},
+    {"id": "ac08-gate-pkt-009", "title": "対話・顧客: 承認と有効な承諾の記録があれば発行する", "stage": "packets", "setup": {"attended": "interactive", "asset": "customer", "consent": "valid", "approval": "ok"}, "expect": {"exit": 0, "code": null, "packet": "p0001"}},
+    {"id": "ac08-gate-pkt-010", "title": "対話・顧客: 記録した承諾が期間外なら承認があっても止める", "stage": "packets", "setup": {"attended": "interactive", "asset": "customer", "consent": "expired", "approval": "ok"}, "expect": {"exit": 10, "code": "CONSENT_EXPIRED"}},
+    {"id": "ac08-gate-pkt-011", "title": "対話・顧客: 承諾の記録も入力要求も無ければ承認があっても止める", "stage": "packets", "setup": {"attended": "interactive", "asset": "customer", "approval": "ok"}, "expect": {"exit": 10, "code": "CONSENT_MISSING"}},
+    {"id": "ac08-gate-pkt-012", "title": "対話・顧客: 承認の後は承諾の入力要求だけでは足りない（承諾の記録が要る）", "stage": "packets", "setup": {"attended": "interactive", "asset": "customer", "consent_input": true, "approval": "ok"}, "expect": {"exit": 10, "code": "CONSENT_MISSING"}},
+    {"id": "ac08-gate-rty-001", "title": "B17 も同じ確かめを通す（承認の記録を書き換えた後の再発行は止める）", "stage": "retry", "setup": {"attended": "interactive", "asset": "self", "approval": "ok"}, "expect": {"exit": 0, "code": "NOT_APPROVED"}}
+  ]
+}
