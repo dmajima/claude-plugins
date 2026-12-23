@@ -12,7 +12,7 @@ anaguma の診断で、対象の資産区分・顧客の承諾の記録・実行
 
 - Claude Code がインストール済みで、anaguma プラグインがインストール済みであること
 - このスキルは `user-invocable: false` で、`/` のメニューに出ません。利用者が直接起動するものではなく、入口のコマンド `/anaguma:audit` から `anaguma:orchestrator-audit` が Skill で呼びます
-- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 だけを返します
+- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 の文だけを、名前とかぎ括弧を付けずに返します
 
 ### 起動のされ方
 

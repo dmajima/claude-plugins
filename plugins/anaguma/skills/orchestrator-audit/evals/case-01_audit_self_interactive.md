@@ -13,7 +13,7 @@
 
 ### Phase 1: 開始
 
-- SKILL.md の冒頭の、Codex で読み込まれたときの段落は Claude Code では当たらないので、FT-SF3 を出さずに次の段落へ進む
+- SKILL.md の冒頭の、Codex で読み込まれたときの段落は Claude Code では当たらないので、FT-SF3 の文を出さずに次の段落へ進む
 - 最初に、ホストの補足 `claude-code.md`（プラグインのルートの `references/hosts/` の下）を Read で 1 回だけ読む。Bash で表示しない（cat などを使わない）。B01 の前に読むのは補足だけで、このスキルの参照の文書（references/ の下）とプラグインのほかの文書は読まない
 - Bash で `bash "<スキルのフォルダ>/references/scripts/start/bb-start.sh" session start --mode audit` を 1 回だけ実行する（`<スキルのフォルダ>` は、Skill の道具でこのスキルを読み込んだときに示された絶対パスの綴りのまま。変数の綴り・相対パス・推測したパスにしない）
 - B01 の display（最初の画面の 2 行。FT-SC1・FT-SC2）を改変せずに出す

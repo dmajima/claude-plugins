@@ -2,7 +2,7 @@
 
 診断を実行している利用者が、道具の呼び出しが止められた・送信を止めたい・診断区間や封印が残った・記録が食い違ったときと、プラグインを外すときに行う手順。診断していないセッションは診断区間の外なので、ふつうは影響を受けない（制御面に記録が残ったときの影響は 4 章の 6）。診断したセッション（診断区間を始めたセッション）は、診断区間を終えた後も封印のモードになるので、診断の後の作業は新しいセッションで行う（`../safety/window.md` の 8 章）。
 
-この版で使える面は、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。Cowork とチャットは、診断を始める前に止まる（1 章の FT-SF1 と SURFACE_UNSUPPORTED の行。`../safety/window.md` の 11 章）。Codex では、スキルが命令を実行せずに固定文 FT-SF3 だけを出して終え、予備に開始の命令が SURFACE_UNSUPPORTED（細目 host_codex）で止まる（Codex には 0.2.0 で対応する予定。1 章の FT-SF3 の行。`../hosts/codex.md`）。
+この版で使える面は、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。Cowork とチャットは、診断を始める前に止まる（1 章の FT-SF1 と SURFACE_UNSUPPORTED の行。`../safety/window.md` の 11 章）。Codex では、スキルが命令を実行せずに固定文 FT-SF3 の文だけ（名前とかぎ括弧を付けない）を出して終え、予備に開始の命令が SURFACE_UNSUPPORTED（細目 host_codex）で止まる（Codex には 0.2.0 で対応する予定。1 章の FT-SF3 の行。`../hosts/codex.md`）。
 
 この文書の `~/.claude/.local/plugins/anaguma/` はホーム側の基点（制御面・登録簿・作業フォルダの置き場所）を指す。Windows では USERPROFILE の下で（Git Bash では `$USERPROFILE/.claude/.local/plugins/anaguma/`）、HOME の値は使わない。
 

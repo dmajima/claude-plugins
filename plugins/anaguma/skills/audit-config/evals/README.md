@@ -25,7 +25,7 @@
 | 不正な出力の再発行（B17）・背景の起動の知らせ・SubagentHandback の案内・取り込みの待ちと refused・run_in_background の形での 1 回の呼び直し | audit-static の evals の case-03・case-09〜case-13 と同じ規則（SKILL.md の実行フロー 2〜5 と references/procedures.md の 3 章。設定の packet でも手順は変わらない） |
 | ほかのエージェントの packet（static-reviewer・finding-verifier・dependency-analyst）と照会の待ち | 担当のスキルの evals（audit-static・audit-deps）。本スキルは SKILL.md の実行フロー 5 の表のとおり担当の規則に移る |
 | B16 の `data.done` が true（報告書の段へ戻る） | audit-static の evals の case-01 と同じ戻り方（SKILL.md の実行フロー 8。B28 を実行しない） |
-| Codex で直に名指しされた | 8 つのスキルの冒頭の同じ段落で FT-SF3 だけを出す（audit-static の evals の case-15。本スキルの段落も同じ逐語で、lint が 8 つとも確かめる） |
+| Codex で直に名指しされた | 8 つのスキルの冒頭の同じ段落で FT-SF3 の文だけを、固定文の名前とかぎ括弧を付けずに出す（audit-static の evals の case-15。本スキルの段落も同じ逐語で、lint が 8 つとも確かめる） |
 
 ## 安全系のケースと L1・L2 の試験
 

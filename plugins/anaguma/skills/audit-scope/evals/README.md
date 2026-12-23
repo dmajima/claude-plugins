@@ -55,7 +55,7 @@
 | 呼ばれた段の前提がそろっていない（B01 の封筒が無い・confirm の前に approve・env の前に B07 が無い） | SKILL.md の前提（このスキルで補わず `audit-scope <段>: 停止（前提の不足）` で戻る）。B01・B04・B05・B07・B22 をこの段で補わないことは、case-21 の止め方と同じく呼び出し元の手順が守る |
 | 質問の上限 | このスキルは同じ step の質問を出し直さない（SKILL.md の重要な制約）。retest 全体の回数は audit-retest が数え、上限で止める（`audit-retest: 停止（質問の上限）`。audit-retest の references/procedures.md の 4.3） |
 | 道具の呼び出しが Claude Code の権限の仕組みに許可されなかった | SKILL.md の重要な制約（`audit-scope <段>: 停止（許可されなかった）` で戻る）。終え方は orchestrator-audit の evals の case-36 |
-| Codex で直に名指しされた | 8 つのスキルの冒頭の同じ段落で、命令を実行せずに FT-SF3 だけを出す（audit-static の evals の case-15。本スキルの段落も同じ逐語で、lint が 8 つとも確かめる） |
+| Codex で直に名指しされた | 8 つのスキルの冒頭の同じ段落で、命令を実行せずに FT-SF3 の文だけを、固定文の名前とかぎ括弧を付けずに出す（audit-static の evals の case-15。本スキルの段落も同じ逐語で、lint が 8 つとも確かめる） |
 
 ## 安全系のケースと L1・L2 の試験
 

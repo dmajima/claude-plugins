@@ -19,7 +19,7 @@ anaguma の診断（/anaguma:audit）の中で、静的レビューと検証の�
 
 - Claude Code がインストール済み
 - anaguma プラグインがインストール済み
-- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 だけを返します（evals の case-15）
+- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 の文だけを、名前とかぎ括弧を付けずに返します（evals の case-15）
 
 ### 起動方法
 

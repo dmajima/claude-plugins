@@ -5,7 +5,8 @@
     （〈…〉の差し込みは空でない任意の文字列に当たる。FT-B2・FT-M は部分のどれか、または部分をつないだ全体と一致すればよい）
   - 文書とスクリプトに現れる固定文の ID（FT-SC1・FT-B2.hook の形）が一覧にある
   - スクリプトが since が 0.2.0 の固定文（FT-I）を使わない（0.1.0 では表示しない）
-  README の逐語（ID を書かない固定文）は readme.py が確かめる
+  README の逐語（ID を書かない固定文）は readme.py が確かめる。8 つの SKILL.md の冒頭の Codex の段落の FT-SF3（ID とかぎ括弧を
+  書かずに値だけを置く。モデルが ID と括弧ごと写さないように）は、試験の test_lint_companion_read の CodexOpening が確かめる
 - check_length: 長さの予算（A は 4 点の合計 330 字・B1 は 50 字・C は各 70 字・D は固定 4 行・E は 2 行）
 """
 import sys

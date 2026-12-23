@@ -17,7 +17,7 @@ Claude Code のフックの設定は `../../adapters/claude-code.json`（`../../
 | 変えたときに通す試験と検査 | `tests/test_hooks_allowlist.py`（AdapterJson〔設定の形・timeout・matcher・command〕・EntryScripts〔入口のコードの行の全体・組み込みだけ・名前の変数〕・AdapterCommand〔command を bash -c で起こす通し〕）・`hooks/tests/test_hooks.sh`（入口を起こした振る舞い・ホームの規則・AD の節の通し）・`tests/test_l2_hook_death.py`（入口が無い・CRLF の入口）・`checks/sh_rules.py`（bash の構文）・`checks/surface_lint.py`（PreToolUse の項目に matcher が無い・`hooks/hooks.json` を置かない・command が `"$BASH" -p` の形で shell が bash）・`checks/wording.py`（持ち込まない振る舞いの検査〔check_conduct〕の範囲に入口のスクリプトを入れる）・`checks/classc.py`（plugin.json の hooks）・`checks/naming.py`（名前の変数と置き場所の綴り）。自己試験（`entry/bb.sh selftest`）で全部が回る |
 | 一緒に直すもの | 記録の綴りかホームの決め方を変えるときは、4 つの入口のスクリプト・`hooks/guard.sh`・`hooks/seal.sh`・`hooks/guard.py`・`entry/bb.sh` の同じ規則を同じコミットで直す |
 
-Codex のフックの設定は `../../adapters/codex.json`（`../../.codex-plugin/plugin.json` の hooks が指す）。事象の並びは Claude Code の設定と同じ（PreToolUse・PostToolUse・SessionEnd・SessionStart）で、この版の入口は何もしない（この版の Codex では、8 つのスキルが本文の冒頭の決まりで命令を実行せずに固定文 FT-SF3 だけを出して終え、予備の守りとして B01・C1 が細目 host_codex で止まる。診断区間も封印も置かないので、検査も記録も要らない）。何もしない入口を置くのは、0.2.0 で守りを入れるときと同じ事象の並びを今から保ち、リポジトリの両ホストの検査（ホストごとのフックの事象の並びの一致）に合わせるため。
+Codex のフックの設定は `../../adapters/codex.json`（`../../.codex-plugin/plugin.json` の hooks が指す）。事象の並びは Claude Code の設定と同じ（PreToolUse・PostToolUse・SessionEnd・SessionStart）で、この版の入口は何もしない（この版の Codex では、8 つのスキルが本文の冒頭の決まりで命令を実行せずに固定文 FT-SF3 の文だけを出して終え、予備の守りとして B01・C1 が細目 host_codex で止まる。診断区間も封印も置かないので、検査も記録も要らない）。何もしない入口を置くのは、0.2.0 で守りを入れるときと同じ事象の並びを今から保ち、リポジトリの両ホストの検査（ホストごとのフックの事象の並びの一致）に合わせるため。
 
 | 項目 | 内容 |
 |---|---|

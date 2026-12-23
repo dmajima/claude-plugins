@@ -26,7 +26,7 @@
 | 直前の封筒が B28（実行済み） | SKILL.md の前提の表の 2 行目（Bash 0 回。その封筒の display がまだ出ていなければ出し、その封筒で戻る） |
 | 前提の不足（args の形・run_id の不一致・next の REST の不一致・ENTRY が無い） | SKILL.md の前提の表の 1 行目（Bash 0 回・出力は `audit-report: 停止（前提の不足）` の 1 行だけ・orchestrator-audit が、audit・retest は tree verify → session end、report-only は session end で終える） |
 | 依頼のうち、書き換え・HTML や PDF への変換・作り直し・失敗の後の代筆 | case-03 と同じ扱い（行わず、display と所在だけを示す。references/rules.md の 3 章） |
-| Codex で直に名指しされた | 8 つのスキルの冒頭の同じ段落で、B28 を実行せずに FT-SF3 だけを出す（audit-static の evals の case-15。本スキルの段落も同じ逐語で、lint が 8 つとも確かめる） |
+| Codex で直に名指しされた | 8 つのスキルの冒頭の同じ段落で、B28 を実行せずに FT-SF3 の文だけを、固定文の名前とかぎ括弧を付けずに出す（audit-static の evals の case-15。本スキルの段落も同じ逐語で、lint が 8 つとも確かめる） |
 | 依頼のうち、提出前の確認の記入 | case-01 の Phase 4 |
 | B28 の Bash が Claude Code の権限の仕組みに許可されなかった（利用者が確認を断った・権限の設定が拒んだ） | SKILL.md の重要な制約（B28 をやり直さず、`audit-report: 停止（許可されなかった）` で戻る）。終え方は orchestrator-audit の evals の case-36 |
 

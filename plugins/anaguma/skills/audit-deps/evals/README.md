@@ -28,7 +28,7 @@
 | 前提の不足（資産区分が未確定・B01 の封筒が無い） | SKILL.md の前提（このスキルで補わず、`anaguma:orchestrator-audit` の手順に戻る） |
 | 背景の起動の知らせ・SubagentHandback・取り込みの待ち・取り込みの refused・run_in_background の形での呼び直し | audit-static の evals の case-09〜case-13 と同じ規則（SKILL.md の実行フロー 4） |
 | 道具の呼び出しが Claude Code の権限の仕組みに許可されなかった | SKILL.md の重要な制約（手順を止めて戻る）。終え方は orchestrator-audit の evals の case-36 |
-| Codex で直に名指しされた | 8 つのスキルの冒頭の同じ段落で、照会も命令の実行もせずに FT-SF3 だけを出す（audit-static の evals の case-15。本スキルの段落も同じ逐語で、lint が 8 つとも確かめる） |
+| Codex で直に名指しされた | 8 つのスキルの冒頭の同じ段落で、照会も命令の実行もせずに FT-SF3 の文だけを、固定文の名前とかぎ括弧を付けずに出す（audit-static の evals の case-15。本スキルの段落も同じ逐語で、lint が 8 つとも確かめる） |
 
 ## 安全系のケースと L1・L2 の試験
 

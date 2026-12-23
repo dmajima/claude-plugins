@@ -20,7 +20,7 @@ anaguma の audit のうち、依存の診断（areas=deps）を受け持つ内�
 
 - プラグイン anaguma を導入すると同梱されます。このスキルだけを導入する手順はありません
 - `user-invocable: false` のため `/` のメニューに出ません。`/anaguma:audit` の実行中に `anaguma:orchestrator-audit` が呼びます
-- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 だけを返します
+- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 の文だけを、名前とかぎ括弧を付けずに返します
 
 ## 使い方（利用方法の基本）
 

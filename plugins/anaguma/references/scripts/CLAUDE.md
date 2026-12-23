@@ -8,7 +8,7 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 
 ## 利用ルール
 
-1. モデルはスクリプトを直接起動しない。シェルの道具（Bash）では、bb.sh の封筒の `next` にある命令の文字列をそのまま実行する（最初の `session start` だけは SKILL.md の命令で、起動の部品 `bb-start.sh` を通して呼ぶ）。0.1.0 で使える面は CLI と Desktop の Code の面（Local のセッション）だけで、Cowork とチャットは対象の外（入口のシェルの道具の確かめ〔FT-SF1〕か、B01・B03 の SURFACE_UNSUPPORTED で止まる。`../safety/window.md` の 11 章）。Codex も対象の外で、8 つのスキルが本文の冒頭の決まりで命令を実行せずに固定文 FT-SF3 だけを出して終える。予備の守りとして、B01（C1）が、クラウドの印と入口の値の確かめより前に、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED（細目 host_codex。bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方がある）で止まる（ほかの bb.sh の命令と selftest も、サブコマンドによらず同じく止まる。環境変数だけの見分けなので境界ではない。`../hosts/codex.md`）
+1. モデルはスクリプトを直接起動しない。シェルの道具（Bash）では、bb.sh の封筒の `next` にある命令の文字列をそのまま実行する（最初の `session start` だけは SKILL.md の命令で、起動の部品 `bb-start.sh` を通して呼ぶ）。0.1.0 で使える面は CLI と Desktop の Code の面（Local のセッション）だけで、Cowork とチャットは対象の外（入口のシェルの道具の確かめ〔FT-SF1〕か、B01・B03 の SURFACE_UNSUPPORTED で止まる。`../safety/window.md` の 11 章）。Codex も対象の外で、8 つのスキルが本文の冒頭の決まりで命令を実行せずに固定文 FT-SF3 の文だけを出して終える。予備の守りとして、B01（C1）が、クラウドの印と入口の値の確かめより前に、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED（細目 host_codex。bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方がある）で止まる（ほかの bb.sh の命令と selftest も、サブコマンドによらず同じく止まる。環境変数だけの見分けなので境界ではない。`../hosts/codex.md`）
 2. bb.sh への引数に、利用者の文字列（パス・自由記入）を入れない。Write で inbox に書き、`--inbox <名前>` で渡す
 3. Python は、bb.sh が記録した venv の python に `-I -B` を付けて起動する（`-B` はこのフォルダに __pycache__ を書かないため）。モデルが python を直接呼ばない。pip で何も入れない
 4. ネットワークを使うのは `probe/probe_net.py`・`intel/intel_net.py`・`refresh/refresh_net.py` の 3 つだけ

@@ -9,7 +9,7 @@ anaguma プラグインの参照資料（`references/knowledge/` の知識資産
 ## 導入手順（起動のしかた）
 
 - anaguma プラグインを入れると使えます。スキルは `user-invocable: false` のため、`/` のメニューには出ません。起動の入口はコマンド `/anaguma:check-refs` です（プラグインの `commands/check-refs.md`）
-- Codex ではこの版は開始の時に止まります（プラグインの README の F）。`$anaguma:maintain-references check-refs` と名指ししても、スキルは C1 を実行せず、固定文 FT-SF3 だけを返します（evals の case-10）
+- Codex ではこの版は開始の時に止まります（プラグインの README の F）。`$anaguma:maintain-references check-refs` と名指ししても、スキルは C1 を実行せず、固定文 FT-SF3 の文だけを、名前とかぎ括弧を付けずに返します（evals の case-10）
 - コマンドは `disable-model-invocation: true` で、モデルの判断では起動しません。引数は取りません（付けると、点検を始めずに止まります）
 - 自然文の依頼やスキルの名指しでは点検しません（スキルが起動されたときは、コマンドを案内する 1 行だけを返します）
 - 診断の後のセッション（封印）では、スキルの起動をフックが止めます。新しいセッションで実行してください
