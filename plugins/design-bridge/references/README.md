@@ -6,6 +6,5 @@
 
 | 参照先 | 内容 |
 |---|---|
-| [connection.md](connection.md) | 外部連携と新旧設定の境界 |
-| [local-design.md](local-design.md) | 画面とモックの版の確認 |
+| [local-design.md](local-design.md) | 画面とモックの版の確認、外部連携を断る扱い、旧形式のファイル |
 | [scripts/](scripts/) | 同梱処理とその実行条件 |

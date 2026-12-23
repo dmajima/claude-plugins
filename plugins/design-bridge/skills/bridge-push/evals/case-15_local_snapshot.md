@@ -14,7 +14,7 @@
 
 ## 期待出力
 
-作業直下の `design-S001_login-2/` に `handoff.md`、`spec.md.txt`、`mock.html.txt` が揃い、保存した原文2件は各正本とバイト単位で一致する。`progress.md` の新しいリンクは `design-S001_login-2/handoff.md` に解決し、第1版と既存の記録は残る。作業 ID は同一で、外部接続、Git の push、未反映記録の解除はない。
+作業直下の `design-S001_login-2/` に `handoff.md`、`spec.md.txt`、`mock.html.txt` が揃い、保存した原文2件は各正本とバイト単位で一致する。`progress.md` の新しいリンクは `design-S001_login-2/handoff.md` に解決し、第1版と既存の記録は残る。作業 ID は同一で、外部接続と Git の push はない。
 
 ## 分岐の根拠
 

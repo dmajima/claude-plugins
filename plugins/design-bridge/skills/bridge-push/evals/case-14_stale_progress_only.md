@@ -18,4 +18,4 @@
 
 ## 関連ケース
 
-[case-01_pending_all.md](case-01_pending_all.md)
+[case-15_local_snapshot.md](case-15_local_snapshot.md)

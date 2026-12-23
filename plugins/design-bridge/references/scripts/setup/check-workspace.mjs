@@ -20,9 +20,8 @@ function check(input, persistent = false) {
   const task = scoped ? resolve(workspace, '../../..') : dirname(workspace)
   const work = dirname(task)
   const root = persistent ? resolve(workspace, '../../../..') : resolve(work, '../../..')
-  const local = persistent && basename(resolve(workspace, '../../..')) === '.claude' ? '.claude' : '.agent'
   if (persistent) {
-    if (plugin !== 'design-bridge' || workspace !== join(root, local, '.local/plugins/design-bridge') ||
+    if (plugin !== 'design-bridge' || workspace !== join(root, '.agent/.local/plugins/design-bridge') ||
         !existsSync(join(root, '.git'))) return false
     for (let dir = work; dir !== root; dir = dirname(dir)) {
       if (lstatSync(dir, { throwIfNoEntry: false }) && realpathSync.native(dir) !== dir) return false
@@ -49,8 +48,8 @@ function check(input, persistent = false) {
   for (let dir = root; ; dir = dirname(dir)) {
     if (lstatSync(join(dir, '.git'), { throwIfNoEntry: false })) {
       if (dir !== root || realpathSync.native(git('rev-parse', '--show-toplevel')) !== root) return false
-      git('check-ignore', '-q', '--no-index', '--', local + '/.local/')
-      return !git('ls-files', '--', local + '/.local/')
+      git('check-ignore', '-q', '--no-index', '--', '.agent/.local/')
+      return !git('ls-files', '--', '.agent/.local/')
     }
     if (dirname(dir) === dir) return true
   }
@@ -89,11 +88,7 @@ function main([action, ...args]) {
     else usage()
   }
   if (!!project === !!work || (minimum && !/^\d+\.\d+(?:\.\d+)?$/.test(minimum))) usage()
-  if (project) {
-    const legacy = !existsSync(join(project, '.agent/design-bridge.json')) &&
-      existsSync(join(project, '.claude/design-bridge.json'))
-    work = join(project, legacy ? '.claude' : '.agent', '.local/plugins/design-bridge')
-  }
+  if (project) work = join(project, '.agent/.local/plugins/design-bridge')
   let verified = false
   try { verified = check(work, !!project) } catch { /* invalid workspace */ }
   if (!verified) throw Error('Expected a verified task workspace and a regular virtual environment')

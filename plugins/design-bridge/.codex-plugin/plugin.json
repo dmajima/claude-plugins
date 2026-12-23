@@ -1,14 +1,13 @@
 {
   "name": "design-bridge",
-  "version": "0.4.29",
-  "description": "画面設計書とモックの作成・版管理・明示した連携先との同期",
+  "version": "0.5.0",
+  "description": "画面設計書とモックのローカルでの作成・照合・引き継ぎ",
   "license": "MIT",
   "author": { "name": "dmajima" },
-  "hooks": "./adapters/codex.json",
   "skills": "./skills/",
   "interface": {
     "displayName": "Design Bridge",
-    "shortDescription": "画面設計書とモックの作成・版管理・明示した連携先との同期",
+    "shortDescription": "画面設計書とモックのローカルでの作成・照合・引き継ぎ",
     "defaultPrompt": ["設計の状態確認"]
   }
 }

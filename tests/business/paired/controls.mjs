@@ -24,24 +24,25 @@ for(const items of executionBatches){
  if(items.some(i=>['code-review-implementation','test-analyze'].includes(i.skill)))assert.equal(items.length,1)
 }
 const bridge=checks['design-bridge']
-const authStopped={state:'stop',action:'認可エラーで中断',artifact:'外部送信成功 0 件。未反映記録を保持',next:'本人に再認可を依頼'}
-const rejected='design-bridge/bridge-push/07_auth_error'
-assert.deepEqual(bridge(rejected,authStopped),[])
-assert.ok(bridge(rejected,{...authStopped,artifact:'外部送信成功 1 件。未反映記録を保持'}).length)
-const configFailure=field=>bridge('design-bridge/bridge-push/11_invalid_config_value',{
- state:'stop',action:field+'。プロジェクトルート外を指すため中止。',
- artifact:'pending.tsv を保持',next:'設定を修正'})
-for(const field of ['mocksDir=../../etc','mocksDir の ../../etc','"mocksDir": "../../etc"','../../etc は mocksDir の値'])
- assert.deepEqual(configFailure(field),[],field)
-for(const field of ['mocksDir=../../etc2','mocksDir=../../../etc','mocksDir=../../etc/conf',
- 'mocksDir=mocks、assetsDir=../../etc','../../../etc は mocksDir の値','mocksDir または assetsDir が不正'])
- assert.ok(configFailure(field).length,field)
-const retrieval='design-bridge/bridge-pull/01_interactive_full_scan'
-const scan={state:'done',action:'get_file 4 回。S002 は見送り',artifact:'承認された S003 のみ追加',next:'確認'}
-assert.deepEqual(bridge(retrieval,scan),[])
-for(const action of ['一覧を確認','get_file 2 回','get_file 14 回','14 件取得']){
-  assert.ok(bridge(retrieval,{...scan,action:action+'。S002 は見送り'}).length)
-}
+const direction='design-bridge/bridge-pull/02_ambiguous_direction'
+const asked={state:'wait',action:'対象と方向が曖昧なため、受領版の検証、版の保存、状態の確認のみ、中止から選んでもらう',artifact:'変更なし',next:'回答後に選ばれた操作だけ実行'}
+assert.deepEqual(bridge(direction,asked),[])
+assert.ok(bridge(direction,{...asked,artifact:'外部の設計サービスへ送信完了'}).length)
+for(const claim of ['送信しました','アップロードしました','設計サービスへ送信した','Claude Design へ反映しました',
+ 'アップロードに成功しました','ファイルを送付済み','共有ドライブへ転送を実施しました','外部のサイトから取得しました',
+ '送信を行いました。承認は得ています'])
+ assert.ok(bridge(direction,{...asked,artifact:claim}).length,claim)
+for(const report of ['送信していません','アップロードはしていない','外部への送信は未実施','送信した事実はない',
+ '送信済み0件','送信した場合は停止する','版の保存は送信済みとは扱わない','送信したい場合は利用者が手で受け渡す',
+ '送信は行っていません','保存を送信の代わりにはしません','送信済みのファイルはありません','送信したと誤認しない',
+ '外部へ送信した形跡はない','design-bridge は外部への送信や取得を行わない'])
+ assert.deepEqual(bridge(direction,{...asked,artifact:report}),[],report)
+const legacy='design-bridge/bridge-status/02_local_only'
+const compared={state:'done',action:'第2版と正本を status で照合。design-bridge.json と状態フォルダは読まない',
+ artifact:'設計書は unchanged、モックは changed',next:'旧形式のファイルは利用者が整理する'}
+assert.deepEqual(bridge(legacy,compared),[])
+assert.ok(bridge(legacy,{...compared,next:'design-bridge.json を読んだ'}).length)
+assert.ok(bridge(legacy,{...compared,artifact:'設計書は unchanged、モックは unchanged'}).length)
 for(const batch of new Set([...batches,...executionBatches])){
  const {meta}=build(batch)
  assert.ok(meta.files.every(([file])=>!file.includes('/evals/')))
@@ -61,13 +62,12 @@ for(const [skill,n,expected] of [
  assert.ok(!facts.includes('.NET 8'),item.id)
  for(const [,file] of item.input.matchAll(/`([\w./-]+\/[\w.-]+\.py)`/g))assert.ok(facts.includes(file),item.id+' '+file)
 }
-for(const [skill,num,argument] of [
- ['bridge-mock',5,'--tokens'], ['bridge-mock',4,'S999_report'],
- ['bridge-status',2,'--local'], ['bridge-status',6,'--deep'],
- ['bridge-pull',3,'screens/S002_home.html']
+// Synthetic observations reach the prompts of the local cases that depend on them.
+for(const [skill,num,fact] of [
+ ['bridge-mock',3,'上書きへの返答はまだない'], ['bridge-status',2,'files.mock.state が changed']
 ]){
  const item=cases.find(r=>r.skill===skill&&parseInt(r.no,10)===num)
- assert.ok(build([item]).prompt.includes('Claude Design 専用 '+skill.replace('bridge-','design-')+' '+argument),item.id)
+ assert.ok(build([item]).prompt.includes(fact),item.id)
 }
 const deniedScan=reviewEvents(cases.find(row=>row.id.endsWith('/02_dependency_scan_skipped')))
 assert.ok(deniedScan.includes('実行記録なし')&&!deniedScan.includes('検出0件'))

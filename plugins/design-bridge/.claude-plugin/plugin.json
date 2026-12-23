@@ -1,9 +1,7 @@
 {
   "name": "design-bridge",
-  "version": "0.4.29",
-  "hooks": "./adapters/claude-code.json",
-  "commands": "./adapters/claude-commands/",
-  "description": "画面設計書とモックのローカル版管理、未反映の通知と承認後の外部同期",
+  "version": "0.5.0",
+  "description": "画面設計書とモックのローカルでの作成・照合・引き継ぎ",
   "author": {
     "name": "dmajima"
   },
@@ -14,16 +12,11 @@
   "keywords": [
     "design",
     "design-bridge",
-    "claude-design",
-    "design-system",
     "screen-design",
     "screen-spec",
     "mockup",
     "markdown",
     "specification",
-    "screenshot",
-    "playwright",
-    "hooks",
     "ssot",
     "ui"
   ],

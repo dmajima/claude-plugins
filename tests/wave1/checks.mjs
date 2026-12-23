@@ -52,15 +52,13 @@ for (const [name, skill] of Object.entries(expected)) {
 assert.equal(readRepo('plugins/extension-toolkit/.claude-plugin/plugin.json').hooks, './adapters/claude-code.json')
 assert.equal(readRepo('plugins/project-harness/.claude-plugin/plugin.json').hooks, './adapters/claude-code.json')
 assert.equal(readRepo('plugins/skill-router/.claude-plugin/plugin.json').hooks, './adapters/claude-code.json')
-for (const name of ['maintenance', 'skill-router', 'credentials-manager', 'design-bridge']) {
+for (const name of ['maintenance', 'skill-router', 'credentials-manager']) {
   assert.equal(readRepo(`plugins/${name}/.claude-plugin/plugin.json`).commands, './adapters/claude-commands/')
   const commands = join(repo, 'plugins', name, 'commands')
   assert.ok(!existsSync(commands) || !readdirSync(commands).length)
 }
-for (const name of ['credentials-manager', 'design-bridge']) {
-  assert.equal(readRepo(`plugins/${name}/.claude-plugin/plugin.json`).hooks, './adapters/claude-code.json')
-  assert.ok(!existsSync(join(repo, 'plugins', name, 'hooks/hooks.json')))
-}
+assert.equal(readRepo('plugins/credentials-manager/.claude-plugin/plugin.json').hooks, './adapters/claude-code.json')
+assert.ok(!existsSync(join(repo, 'plugins/credentials-manager/hooks/hooks.json')))
 const scripts = join(repo, 'plugins/extension-toolkit/references/scripts/native')
 const env = { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, HOME: root, GIT_CONFIG_NOSYSTEM: '1' }
 const options = { cwd: root, encoding: 'utf8', env }

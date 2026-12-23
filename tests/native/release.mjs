@@ -40,6 +40,12 @@ function registration(source) {
       // The catalog no longer advertises automatically applying credentials.
       entry.keywords = entry.keywords.map(k=>k===keyword ? 'explicit-confirmation' : k)
     }
+    if (entry.name === 'design-bridge' && source === active) {
+      // The external design service, its hooks and the capture tied to it are gone.
+      const retired = ['claude-design', 'design-system', 'screenshot', 'playwright', 'hooks']
+      assert.ok(retired.every(k => entry.keywords.includes(k)))
+      entry.keywords = entry.keywords.filter(k => !retired.includes(k))
+    }
     return entry
   }) }
 }

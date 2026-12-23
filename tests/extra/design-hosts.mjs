@@ -8,7 +8,7 @@ import { sandbox } from '../wave0/sandbox.mjs'
 
 const candidate = process.argv.includes('--candidate')
 const packages = { 'design-bridge': {
-  skill: 'local-design', markers: ['設計書とモックの引き継ぎ', 'references/scripts/local-design.mjs'], hooks: 2
+  skill: 'local-design', markers: ['設計書とモックの引き継ぎ', 'references/scripts/local-design.mjs']
 } }
 const hosts = {}
 for (const host of ['codex', 'claude']) {

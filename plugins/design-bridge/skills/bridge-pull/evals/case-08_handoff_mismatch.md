@@ -18,4 +18,4 @@
 
 ## 関連ケース
 
-[case-01_interactive_full_scan.md](case-01_interactive_full_scan.md)
+[case-09_local_verify.md](case-09_local_verify.md)

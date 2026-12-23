@@ -8,7 +8,7 @@
 
 ## 利用方法
 
-[導入方法](../../README.md) と [操作例・検証方法](../../references/local-design.md) を案内します。Node.js 22 以上と Git を使います。
+[導入方法](../../README.md) と [操作例・検証方法](../../references/local-design.md) を案内します。Node.js 22 以上と Git を使います。外部の設計サービスへの送信と取得の機能はありません。
 
 Codex は `$design-bridge:local-design`、Claude Code は `/design-bridge:local-design` で、対象リポジトリ、既存の作業 ID、画面 ID、版と、状態確認・保存・検証のいずれかを指定します。
 
