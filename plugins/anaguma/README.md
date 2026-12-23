@@ -6,7 +6,7 @@
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。詳しい説明は、[障害時の手順（incident.md）](references/ops/incident.md)・[技術的な限界と観測の記録（limits.md）](references/ops/limits.md)・[実行環境と推奨の設定（env-guide.md）](references/ops/env-guide.md) にあります。
+このファイルは **人間向けのリファレンス** です。Claude Code と Codex がスキル動作中に参照することはありません。詳しい説明は、[障害時の手順（incident.md）](references/ops/incident.md)・[技術的な限界と観測の記録（limits.md）](references/ops/limits.md)・[実行環境と推奨の設定（env-guide.md）](references/ops/env-guide.md) にあります。
 
 ## 使う前に知っておくこと
 
@@ -108,6 +108,7 @@ packet p0001 を発行しました（…）。エージェントの起動 1 / 40
 | `orchestrator-audit` ほか 7 つ | スキル | 入口の orchestrator-audit と各段（audit-scope・audit-static・audit-config・audit-deps・audit-report・audit-retest・maintain-references）。コマンドから起動します |
 | `static-reviewer` ほか 3 つ | エージェント | 静的レビュー・設定監査・照会の結果の解釈・指摘の検証（config-auditor・dependency-analyst・finding-verifier） |
 | `adapters/claude-code.json` | フック | 診断区間の中と封印のモードで道具の呼び出しを検査します（それ以外は何もせずに終えます）。plugin.json の hooks が指す設定で、各イベントの入口のスクリプト（`references/scripts/hooks/claude-*.sh`）を起こします |
+| `adapters/codex.json` | フック（Codex） | この版では何もしません（入力を読まず、何も書かずに終えます）。Codex のマニフェスト（`.codex-plugin/plugin.json`）の hooks が指す設定で、各イベントの入口のスクリプト（`references/scripts/hooks/codex-*.sh`）を起こします。Codex では診断の開始で止まります（「導入手順」の F） |
 
 範囲・承諾・宛先・重大度・状態・理由コードの判定は、モデルではなくスクリプト（`references/scripts/`。Python の標準ライブラリだけ）が行います。
 
@@ -131,6 +132,7 @@ packet p0001 を発行しました（…）。エージェントの起動 1 / 40
 | Claude Code の CLI | 使えます |
 | Claude Desktop の Code の面（Local のセッション） | 使えます（CLI と同じ手順・同じ保存先） |
 | Cowork・チャット・クラウドのセッション・IDE の拡張・Code の面の SSH と WSL のセッション・シェルの道具の無い面 | 使えません（診断を始めずに止まるか、プラグインを読み込めません。詳細は [env-guide.md](references/ops/env-guide.md) の 2.6） |
+| Codex（CLI・desktop・IDE の拡張） | この版では使えません（入れることはできますが、診断・再確認・参照資料の点検は開始の時に止まります。次の版で対応します。「導入手順」の F） |
 
 ### A. マーケットプレイス経由インストール（推奨）
 
@@ -205,6 +207,19 @@ git clone https://github.com/dmajima/claude-plugins <local-path>
 - アップロードしたプラグインは `~/.claude/plugins/synced/` の下に同期され、CLI のセッションでも有効になりました（Claude Code 2.1.341。確認日 2026-12-11）。CLI でも入れていて「anaguma が 2 つ有効です」と出たら、どちらか片方だけを有効にしてください
 - Windows の Code の面では Git for Windows（Git Bash）が要ります。無いと bb.sh を起動できない旨の固定文を出して止まります
 - Code の面でも、作業領域を開いた新しい会話で同じコマンドを使います。対話の印（CLAUDE_CODE_SESSION_ATTENDED）が無いときは、対話か非対話かを最初の質問への回答で決めます（[limits.md](references/ops/limits.md) の 5 章）
+
+### F. Codex で入れる（この版は開始の時に止まります）
+
+マーケットプレイスのリポジトリを手元に複製し、そのリポジトリの直下で次を実行します（カタログの登録の仕方は、マーケットプレイスのリポジトリの README の「Codex CLI」にあります）。
+
+```text
+codex plugin marketplace add .
+codex plugin add anaguma@dmajima-codex-plugins
+```
+
+- この版（0.1.0）は、Codex での診断・再確認・参照資料の点検に対応していません。入れることはできますが、入口のスキルを名指しして始めても（例: `$anaguma:orchestrator-audit`）、開始の時に止まり（作業フォルダを作りません）、「何が起きたか: Codex ではまだ診断できない（次の版で対応する）」と出ます。Claude Code の CLI か、Claude Desktop の Code の面で使ってください
+- この版の Codex のフック（`adapters/codex.json`）は何もしません（入力を読まず、何も書かずに終えます）。入れた直後のフックは未信頼で、利用者が信頼するまで動きません。信頼しても診断の守りは増えません（次の版でスクリプトが変わるので、信頼はそのときにやり直します）
+- Codex での扱いの全体は [references/hosts/codex.md](references/hosts/codex.md) にあります
 
 ### 動作確認（自己試験）
 
@@ -414,6 +429,7 @@ IPA・OWASP・派生元（Claude-BugHunter、Agentic-Bug-Hunter）の作者・An
 | Linux（WSL の Ubuntu・Python 3.14.4・bash 5.3・git 2.53） | 自己試験（selftest）の全件の成功 | — | 2026-11-25 |
 | macOS | 未検証（Desktop を含みます） | — | — |
 | Claude Desktop の Cowork とチャット | 開始の時に止まること（SURFACE_UNSUPPORTED） | 不明（クラウドで動く） | 2026-12-08 |
+| Codex | 未検証（この版は診断の開始で止まる。止まることは模擬の環境の試験で確かめた。公開の前の確かめは [release-checks.md](references/ops/release-checks.md) の 3 章） | — | — |
 
 - 版の表示: `claude --version` を読めないときは「版不明」と表示します。動的確認の可否は版ではなく、フックの自己確認（canary）の結果で決めます
 - 書き込みの拒否の設定 `blockWritesOutsideWorkingDirectories`（公式文書で 2.1.314 以降）を勧めます。追加の層であり、対象に書き込まないことの担保には数えません
@@ -442,14 +458,17 @@ IPA・OWASP・派生元（Claude-BugHunter、Agentic-Bug-Hunter）の作者・An
 plugins/anaguma/
 ├── .claude-plugin/
 │   └── plugin.json
+├── .codex-plugin/
+│   └── plugin.json      # Codex のマニフェスト（skills は ./skills/、hooks は ./adapters/codex.json。依存の欄は持たない）
 ├── README.md
 ├── LICENSE
 ├── commands/            # audit.md・retest.md・check-refs.md（参照資料の点検）
 ├── skills/              # 入口 orchestrator-audit と各段のスキル（各スキルに evals/。入口の 2 つのスキルに起動の部品 references/scripts/start/bb-start.sh）
 ├── agents/              # static-reviewer・config-auditor・dependency-analyst・finding-verifier
 ├── adapters/
-│   └── claude-code.json # Claude Code のフックの設定（plugin.json の hooks が指す）。各イベントの入口のスクリプト（references/scripts/hooks/claude-*.sh）を起こし、診断区間の中と、診断したセッション（封印）で道具の呼び出しを検査する
-└── references/          # 安全の規則・証拠とマスク・重大度・知識資産・固定文・検証・運用の手順（ops/）・出典台帳・ライセンス・スクリプト
+│   ├── claude-code.json # Claude Code のフックの設定（plugin.json の hooks が指す）。各イベントの入口のスクリプト（references/scripts/hooks/claude-*.sh）を起こし、診断区間の中と、診断したセッション（封印）で道具の呼び出しを検査する
+│   └── codex.json       # Codex のフックの設定（.codex-plugin/plugin.json の hooks が指す）。事象の並びは claude-code.json と同じで、各イベントの入口のスクリプト（references/scripts/hooks/codex-*.sh）を起こす。この版の入口は何もしない
+└── references/          # 安全の規則・証拠とマスク・重大度・知識資産・固定文・検証・運用の手順（ops/）・ホストごとの補足（hosts/ の claude-code.md・codex.md）・出典台帳・ライセンス・スクリプト
 ```
 
 references/ の各フォルダの中身は [references/README.md](references/README.md) にあります。

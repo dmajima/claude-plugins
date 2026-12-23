@@ -4,6 +4,9 @@
 （./adapters/claude-code.json）を指し、その設定がある（無い・ほかの値・文字列でない・指す設定が無いときは違反。無いと既定の置き場所を
 探し、フックが登録されない）・.mcp.json を同梱しない・コマンド・スキル・エージェントの名前が出典台帳の分類 C の名前の一覧に無い・
 台帳に分類 C の行が無い（一覧を読めなければ失敗）。
+Codex のマニフェスト（pj-020〜pj-033）: 鍵が決まった集合の中（dependencies と allowCrossMarketplaceDependenciesOn を写さない）・name・
+license・version が Claude Code と同じ・hooks がちょうど ./adapters/codex.json でその設定がある・設定だけでマニフェストが無い形は違反・
+skills は ./skills/・interface の鍵が決まった集合の中。Codex のファイルが無い配布物には掛けない。
 実物: プラグインの配布物で違反 0 件。
 """
 import sys
@@ -33,6 +36,22 @@ MANIFEST = {"name": "anaguma", "version": "0.1.0", "hooks": "./adapters/claude-c
 LEDGER = {"classc_names": {"skills": ["hunt-dispatch", "recon-x"], "commands": ["recon", "hunt"]},
           "entries": [{"id": "PV-001", "class": ["A"], "sources": [{"part_class": "A"}]}],
           "items": [{"id": "PI-001", "class": "B"}]}
+
+
+CODEX = {"name": "anaguma", "version": "0.1.0", "description": "x", "license": "MIT", "author": {"name": "x"}, "hooks": "./adapters/codex.json",
+         "skills": "./skills/", "interface": {"displayName": "x", "shortDescription": "x", "defaultPrompt": ["x"]}}
+
+
+def codex_tree(change=None, manifest_text=None, drop=()):
+    """Claude Code の配布物に、Codex のマニフェストとフックの設定を足した形"""
+    manifest = copy.deepcopy(CODEX)
+    if change is not None:
+        change(manifest)
+    files = {classc.CODEX_MANIFEST: manifest_text if manifest_text is not None else json.dumps(manifest),
+             classc.CODEX_HOOKS_ADAPTER: '{"hooks": {}}\n'}
+    for rel in drop:
+        files.pop(rel)
+    return tree(files=files)
 
 
 def tree(manifest_change=None, ledger_change=None, files=None, manifest_text=None, drop=()):
@@ -73,6 +92,22 @@ ROWS = (
     ("pj-017", tree(lambda m: m.__setitem__("hooks", ["./adapters/claude-code.json"])), ["manifest.hooks"]),
     ("pj-018", tree(lambda m: m.__setitem__("hooks", "./hooks/hooks.json")), ["manifest.hooks"]),
     ("pj-019", tree(drop=(classc.HOOKS_ADAPTER,)), ["manifest.hooks"]),
+    # Codex のマニフェスト
+    ("pj-020", codex_tree(), []),
+    ("pj-021", codex_tree(lambda m: m.__setitem__("dependencies", [])), ["manifest.key"]),
+    ("pj-022", codex_tree(lambda m: m.__setitem__("allowCrossMarketplaceDependenciesOn", [])), ["manifest.key"]),
+    ("pj-023", codex_tree(lambda m: m.__setitem__("hooks", "./adapters/claude-code.json")), ["manifest.hooks"]),
+    ("pj-024", codex_tree(lambda m: m.pop("hooks")), ["manifest.hooks"]),
+    ("pj-025", codex_tree(drop=(classc.CODEX_HOOKS_ADAPTER,)), ["manifest.hooks"]),
+    # 設定だけがあり、指すマニフェストが無い（Codex のフックが登録されない）
+    ("pj-026", codex_tree(drop=(classc.CODEX_MANIFEST,)), ["manifest.hooks"]),
+    ("pj-027", codex_tree(lambda m: m.__setitem__("version", "0.1.1")), ["manifest.codex"]),
+    ("pj-028", codex_tree(lambda m: m.__setitem__("license", "Apache-2.0")), ["manifest.codex"]),
+    ("pj-029", codex_tree(lambda m: m.__setitem__("skills", ["./skills/"])), ["manifest.codex"]),
+    ("pj-030", codex_tree(lambda m: m["interface"].__setitem__("brandColor", "#000000")), ["manifest.codex"]),
+    ("pj-031", codex_tree(lambda m: m.__setitem__("name", "other")), ["manifest.name"]),
+    ("pj-032", codex_tree(lambda m: m.__setitem__("mcpServers", {})), ["manifest.mcp"]),
+    ("pj-033", codex_tree(manifest_text="{broken"), ["manifest.json"]),
 )
 
 

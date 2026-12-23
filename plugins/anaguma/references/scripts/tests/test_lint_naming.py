@@ -6,6 +6,8 @@ fixture の配布物は合成の名前（NAME。実物の名前と違う）で�
 綴り・一覧の外のシェル・試験のシェル）・文書と JSON の綴り（nm-018〜nm-030。コマンド・名前空間・状態の置き場所〔スラッシュと Windows の区切りの綴り〕・
 キャッシュ・導入の指定・固定文とフックの設定〔adapters/claude-code.json〕の接頭辞・「」の中の接頭辞と git の書式の語・試験の文書は
 対象の外・本プラグインのものでないコマンドと名前空間は当たらない）。フックの入口のスクリプト（nm-031）も先頭の変数から組み立てる。
+Codex（nm-032〜nm-037）: .codex-plugin/plugin.json の name・adapters/codex.json の description の接頭辞・codex plugin add の綴り・
+$<名前>:<スキル> の名前空間。Codex の入口（codex-*.sh）は名前を使わないので SHELL_FILES の外で、コードの行に名前を書けば違反。
 実物: プラグインの配布物で違反 0 件。core/names.py の PLUGIN_NAME を lint が読む値と、import した値が同じ。
 """
 import sys
@@ -123,6 +125,16 @@ ROWS = (
     ("nm-030", tree(**{DOC: "`/other:review` と deep-code-review:code-review-security と skills/audit-static/SKILL.md\n"}), []),
     # フックの入口のスクリプトも、制御面の基点の綴りの名前を先頭の変数から組み立てる（綴りに名前を書かない）
     ("nm-031", tree(edit(ls.SCRIPTS + "hooks/claude-pre.sh", 'echo "$name"', 'b="$h/.claude/.local/plugins/%s"' % NAME)), ["naming.shell"]),
+    # Codex のマニフェストの name・Codex のフックの設定の説明の接頭辞・Codex の導入の指定と名前空間
+    ("nm-032", tree(**{naming.CODEX_MANIFEST: json.dumps({"name": NAME}), naming.CODEX_ADAPTER: json.dumps({"description": NAME + ": 何もしない"}),
+                       DOC: "codex plugin add %s@market で入れ、$%s:audit-static と書く\n" % (NAME, NAME)}), []),
+    ("nm-033", tree(**{naming.CODEX_MANIFEST: json.dumps({"name": "other"})}), ["naming.manifest"]),
+    ("nm-034", tree(**{naming.CODEX_ADAPTER: json.dumps({"description": "other: 何もしない"})}), ["naming.text"]),
+    ("nm-035", tree(**{DOC: "codex plugin add other@market で入れる\n"}), ["naming.text"]),
+    ("nm-036", tree(**{DOC: "$other:audit-static で名指しする\n"}), ["naming.text"]),
+    # Codex の入口は SHELL_FILES の外（名前は注記の行にだけ書いてよい）
+    ("nm-037", tree(**{ls.SCRIPTS + "hooks/codex-pre.sh": "#!/usr/bin/env bash\n# %s の注記\nexit 0\n" % NAME,
+                       ls.SCRIPTS + "hooks/codex-post.sh": "#!/usr/bin/env bash\nb=.claude/.local/plugins/%s\nexit 0\n" % NAME}), ["naming.shell"]),
 )
 
 

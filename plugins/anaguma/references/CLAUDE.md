@@ -35,7 +35,8 @@ Claude エージェント（スキル・コマンド・4 つのエージェン�
 | 障害・中断・残った診断区間に対応する | `ops/incident.md` | `safety/breakers.md` |
 | 技術的な限界と確かめていないことを示す | `ops/limits.md` | `safety/window.md` |
 | 実行環境と設定を整える | `ops/env-guide.md` | — |
-| リリースの前に Claude Code の振る舞いを確かめる（メンテナ） | `ops/release-checks.md` | `ops/check-refs.md` |
+| ホストごとの道具の名前と作法を引く（入口のスキルの冒頭で 1 回読む） | `hosts/claude-code.md`（Claude Code）・`hosts/codex.md`（Codex。この版は開始の時に止まる） | — |
+| リリースの前に Claude Code と Codex の振る舞いを確かめる（メンテナ） | `ops/release-checks.md` | `ops/check-refs.md` |
 | 参照資料の点検（`/anaguma:check-refs`。メンテナが必要なときに実行） | `ops/check-refs.md` | `knowledge/maintenance.md` → `knowledge/sources.json` |
 | 上流からの取り込み・帰属を確かめる | `provenance/CLAUDE.md` | `provenance/provenance.json` → `licenses/CLAUDE.md` |
 
@@ -50,6 +51,7 @@ Claude エージェント（スキル・コマンド・4 つのエージェン�
 | `fixed-text/` | 固定文の正本 | 画面・報告書・README の文言を出すとき |
 | `verify/` | 7 問の関門・エージェントの出力の形 | 指摘の候補を検証するとき |
 | `ops/` | 障害時の手順・限界・推奨の設定・承諾書・点検の運用・リリースの前の確かめ・脆弱性の報告 | 利用者に手順を示すとき |
+| `hosts/` | ホストごとの道具の名前と作法の補足（claude-code.md・codex.md） | スキルの冒頭で読む |
 | `provenance/` | 出典台帳・分類 C と検査文字列のハッシュ一覧 | 取り込みと帰属を確かめるとき |
 | `licenses/` | 第三者ライセンスの本文 | 通常は読まない（帰属の点検のときだけ） |
 | `scripts/` | 実行スクリプト（bb.sh と Python） | bb.sh の命令を実行するとき（直接は起動しない） |

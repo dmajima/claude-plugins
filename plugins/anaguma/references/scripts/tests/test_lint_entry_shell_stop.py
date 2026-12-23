@@ -12,7 +12,9 @@ fixture で、次を確かめる:
   mcp__workspace__bash を数えないことにしたので、数え方に戻すと違反になる
 固定文は references/fixed-text/fixed-texts.json から読む（試験に文を書き写さない）。行の位置でなく、見出しと段落の形で冒頭を決める
 （O6 が冒頭を ## の見出しの節に移すときは、この試験の冒頭の決め方を同じコミットで直す）。
-実物: 5 つの入口のファイルで違反 0 件。
+Codex の補足（references/hosts/codex.md）の「シェルの道具」の章: シェルの道具が無い面で出して終える文は FT-SF3 の逐語（モデルが文を
+作る形にしない。FT-SF1 の文を出さない）。CodexShellStop の表の行。
+実物: 5 つの入口のファイルと Codex の補足で違反 0 件。
 """
 import sys
 
@@ -217,6 +219,76 @@ ROWS = (
     ("es-016", tree([(K, move_stop_after_start)]), [(K, "FT-SF1 が本文の最初の起動の指示より後にある")]),
     ("es-017", tree(drop=(K,)), [(K, "ファイルが無い")]),
 )
+
+
+# ---- Codex の補足の「シェルの道具」の章（FT-SF3）----
+
+CODEX = "references/hosts/codex.md"
+CODEX_SECTION = "## 3. シェルの道具"
+# モデルが自分で文を作る形の名残（固定文にした前の書き方）
+AUTHORED = "短く伝えて終える"
+
+
+def codex_problems(root=None):
+    """(相対パス, 内容) の並び（違反が無ければ空）"""
+    root = distribution.pin(root)
+    try:
+        texts = json.loads(distribution.text_of(root, FIXED))["texts"]
+        codex_text, stop = texts["FT-SF3"], texts["FT-SF1"]
+        if not (isinstance(codex_text, str) and codex_text and isinstance(stop, str) and stop):
+            raise ValueError("empty")
+    except (TypeError, ValueError, KeyError):
+        return [(FIXED, "FT-SF3・FT-SF1 の文を読めない")]
+    text = distribution.text_of(root, CODEX)
+    if text is None:
+        return [(CODEX, "ファイルが無い")]
+    start = text.find("\n" + CODEX_SECTION + "\n")
+    if start < 0:
+        return [(CODEX, "シェルの道具の章が無い")]
+    end = text.find("\n## ", start + 1)
+    section = text[start:end if end >= 0 else len(text)]
+    found = []
+    if "FT-SF3「%s」" % codex_text not in section:
+        found.append((CODEX, "シェルの道具の章に FT-SF3 の文が逐語で無い"))
+    if AUTHORED in section:
+        found.append((CODEX, "シェルの道具の章にモデルが文を作る形が残っている"))
+    if stop in section:
+        found.append((CODEX, "シェルの道具の章に FT-SF1 の文がある（Codex では使わない）"))
+    return found
+
+
+def codex_text():
+    return json.loads(ls.read_real(FIXED).decode("utf-8"))["texts"]["FT-SF3"]
+
+
+def codex_tree(change=None):
+    files = {CODEX: ls.read_real(CODEX).decode("utf-8"), FIXED: ls.read_real(FIXED).decode("utf-8")}
+    if change is not None:
+        files[CODEX] = change(files[CODEX])
+    return files
+
+
+CODEX_ROWS = (
+    ("cs-001", codex_tree(), []),
+    ("cs-002", codex_tree(lambda text: text.replace("FT-SF3「%s」" % codex_text(), "")), [(CODEX, "シェルの道具の章に FT-SF3 の文が逐語で無い")]),
+    ("cs-003", codex_tree(lambda text: text.replace(codex_text(), codex_text()[:-1])), [(CODEX, "シェルの道具の章に FT-SF3 の文が逐語で無い")]),
+    ("cs-004", codex_tree(lambda text: text.replace("FT-SF3「%s」" % codex_text(), "Codex では始めないことを" + AUTHORED)),
+     [(CODEX, "シェルの道具の章に FT-SF3 の文が逐語で無い"), (CODEX, "シェルの道具の章にモデルが文を作る形が残っている")]),
+    ("cs-005", codex_tree(lambda text: text.replace("FT-SF3「%s」" % codex_text(), "FT-SF3「%s」 FT-SF1「%s」" % (codex_text(), stop_text()))),
+     [(CODEX, "シェルの道具の章に FT-SF1 の文がある（Codex では使わない）")]),
+)
+
+
+class CodexShellStop(unittest.TestCase):
+    def test_fixture_rows(self):
+        for row_id, files, expect in CODEX_ROWS:
+            with self.subTest(id=row_id):
+                with ls.Tree(files) as root:
+                    self.assertEqual(sorted(codex_problems(root)), sorted(expect))
+
+    if APPLY_TO_DISTRIBUTION:
+        def test_distribution(self):
+            self.assertEqual(codex_problems(), [])
 
 
 class EntryShellStop(unittest.TestCase):

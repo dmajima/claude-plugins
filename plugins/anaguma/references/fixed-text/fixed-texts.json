@@ -6,7 +6,8 @@
     "1 つの固定文に複数の文がある FT-B2 と FT-M は部分に分けた（composites）。FT-B2.hook はフックが未確認・無効のとき、FT-B2.mode は権限モードが auto・bypassPermissions のときだけ、FT-B2.status の後に足す。FT-M.customer は顧客の環境、FT-M.production は本番の未対応の案内",
     "〈…〉は差し込みの印（FT-B2.status は表示する値、FT-W は未選択の項目名に置き換える）",
     "since は固定文を出し始める版。since が今の版でない固定文は表示しない（今は該当なし）",
-    "FT-SF1・FT-SF2 は Desktop 対応の面の固定文。FT-SF1 はシェルの道具が無い面で skill が出して終える文、FT-SF2 は起動の部品か bb.sh を起動できないときの文"
+    "FT-SF1・FT-SF2 は Desktop 対応の面の固定文。FT-SF1 はシェルの道具が無い面で skill が出して終える文、FT-SF2 は起動の部品か bb.sh を起動できないときの文",
+    "FT-SF3 は Codex の固定文。Codex のシェルの道具が無い面で、入口のスキルが B01（C1）を試みずに出して終える文（references/hosts/codex.md の 3 章。この版は Codex での診断に対応していない）"
   ],
   "texts": {
     "FT-OV": "自社が管理するサービス、または書面の承諾がある受託開発先の顧客の環境について、コード・依存関係・設定を診断し、根拠付きの指摘・修正案・修正後の再確認結果を報告書にまとめる防御用のプラグインです。本番と顧客の環境への動的確認（通信して確かめること）は行いません。",
@@ -54,7 +55,8 @@
     "FT-L": "確度が「推定」の指摘の扱い・秘密と個人情報のマスク・取扱注意の表示と共有先を確認してください。",
     "FT-W": "顧客との取り決めのうち、〈個人データの扱い・契約終了時の返却と削除〉が未確認です。提出前に確認してください。",
     "FT-SF1": "anaguma: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。",
-    "FT-SF2": "anaguma: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。"
+    "FT-SF2": "anaguma: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。",
+    "FT-SF3": "anaguma: この版の Codex では診断を実行できません（次の版で対応します）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。"
   },
   "composites": {"FT-B2": ["FT-B2.status", "FT-B2.hook", "FT-B2.mode"], "FT-M": ["FT-M.customer", "FT-M.production"]},
   "since": {}

@@ -9,7 +9,11 @@
   （進捗の道具を通す入口の値 progress_entrypoints は、面の表の desktop-code の entrypoints の中だけ）と、
   adapters/claude-code.json の PreToolUse の項目が matcher を持たないこと（matcher の無い項目がすべての道具の呼び出しに当たる。道具の
   名前ごとの入り口を置かない。Cowork の仮想マシンのシェルの入り口は外した）。既定の置き場所の hooks/hooks.json は置かない
-  （マニフェストの hooks の設定と二重に登録される）
+  （マニフェストの hooks の設定と二重に登録される）。adapters/claude-code.json の command は Claude Code の形と claude- の入口だけ。
+  adapters/codex.json があれば（規則 surface.codex）: 事象の並びが adapters/claude-code.json と同じ・各事象に項目がある・matcher の * と
+  正規表現として読めない matcher を置かない・ハンドラの欄は type（command）・command・timeout だけ（Claude Code だけの欄 shell などを
+  置かない）・command は bash "${PLUGIN_ROOT}/references/scripts/hooks/codex-<名前>.sh" の形だけで、その入口のスクリプトがある・
+  timeout は正の数で、SessionEnd は Codex の上限の 3 秒以下
 - check_release_gate: 公開の関門。面の表と許可名の assumed の値を 1 件ずつ違反にする（試験の
   APPLY_TO_DISTRIBUTION が True で、ふだんの試験で実物に当てる。公開の手順では環境変数 BB_RELEASE_GATE=1 でも実物に当たる）
 """
@@ -20,6 +24,8 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
+import re
+
 from checks import distribution
 from core import envpolicy, jsonio, surface
 
@@ -28,6 +34,15 @@ ALLOWLIST = "references/safety/window-allowlist.json"
 # Claude Code のフックの設定（.claude-plugin/plugin.json の hooks が指す）と、置かない既定の置き場所
 ADAPTER = "adapters/claude-code.json"
 IMPLICIT_HOOKS = "hooks/hooks.json"
+# Codex のフックの設定（.codex-plugin/plugin.json の hooks が指す）
+CODEX_ADAPTER = "adapters/codex.json"
+# 各ホストの command の形（ホストのプラグインのルートの変数と、ホストの名前で始まる入口のスクリプト。check.mjs の形をホストの入口に
+# 絞ったもの）。group(1) は入口のスクリプトの、プラグインの根からの相対の綴り
+CLAUDE_COMMAND = re.compile(r'^bash "\$\{CLAUDE_PLUGIN_ROOT\}/(references/scripts/hooks/claude-[a-z0-9-]+\.sh)"$')
+CODEX_COMMAND = re.compile(r'^bash "\$\{PLUGIN_ROOT\}/(references/scripts/hooks/codex-[a-z0-9-]+\.sh)"$')
+# Codex のハンドラに置く欄と、Codex の SessionEnd の timeout の上限（秒）
+CODEX_HOOK_KEYS = ("type", "command", "timeout")
+CODEX_SESSION_END_MAX = 3
 
 
 def _load(root, rel, rule):
@@ -103,13 +118,104 @@ def check_allowlist(root=None):
     entries = _pre_tool_use_entries(root)
     if entries is None:
         problems.append(distribution.violation(ADAPTER, 0, "surface.allowlist", "フックの設定の PreToolUse の項目を読めない"))
+    else:
+        for entry in entries:
+            if "matcher" in entry:
+                problems.append(distribution.violation(
+                    ADAPTER, 0, "surface.allowlist",
+                    "PreToolUse の項目に matcher %r がある（matcher を置かず、すべての道具の呼び出しに当てる。道具の名前ごとの入り口を置かない）"
+                    % (entry["matcher"],)))
+    problems.extend(_claude_command_problems(root))
+    problems.extend(_codex_adapter_problems(root))
+    return problems
+
+
+def _hooks_of(root, rel):
+    """フックの設定の hooks（事象 → 項目の並び）。無い・読めない・形が違えば None"""
+    text = distribution.text_of(root, rel)
+    if text is None:
+        return None
+    try:
+        hooks = jsonio.loads(text)["hooks"]
+    except (jsonio.JsonError, KeyError, TypeError):
+        return None
+    return hooks if isinstance(hooks, dict) else None
+
+
+def _handlers(entries):
+    """項目の並びのハンドラ（辞書の並び。形の違う項目は飛ばす）"""
+    found = []
+    for entry in entries if isinstance(entries, list) else []:
+        for hook in (entry.get("hooks") if isinstance(entry, dict) else None) or []:
+            found.append(hook)
+    return found
+
+
+def _claude_command_problems(root):
+    """Claude Code の設定の command は、Claude Code の形と claude- の入口だけ（Codex の入口を起こさない）"""
+    problems = []
+    for event, entries in (_hooks_of(root, ADAPTER) or {}).items():
+        for hook in _handlers(entries):
+            command = hook.get("command") if isinstance(hook, dict) else None
+            if command is not None and not (isinstance(command, str) and CLAUDE_COMMAND.match(command)):
+                problems.append(distribution.violation(
+                    ADAPTER, 0, "surface.allowlist",
+                    "%s の command の形が違う（bash \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-<名前>.sh\" だけ）" % event))
+    return problems
+
+
+def _regex_ok(text):
+    try:
+        re.compile(text)
+    except re.error:
+        return False
+    return True
+
+
+def _codex_adapter_problems(root):
+    """Codex のフックの設定（adapters/codex.json）の違反（設定が無ければ空。マニフェストとの組は checks/classc.py が見る）"""
+    if distribution.entry(root, CODEX_ADAPTER) is None:
+        return []
+    problems = []
+
+    def bad(detail):
+        problems.append(distribution.violation(CODEX_ADAPTER, 0, "surface.codex", detail))
+
+    hooks = _hooks_of(root, CODEX_ADAPTER)
+    if hooks is None:
+        bad("Codex のフックの設定を読めない（hooks が事象の辞書でない）")
         return problems
-    for entry in entries:
-        if "matcher" in entry:
-            problems.append(distribution.violation(
-                ADAPTER, 0, "surface.allowlist",
-                "PreToolUse の項目に matcher %r がある（matcher を置かず、すべての道具の呼び出しに当てる。道具の名前ごとの入り口を置かない）"
-                % (entry["matcher"],)))
+    claude = _hooks_of(root, ADAPTER)
+    if claude is not None and list(hooks) != list(claude):
+        bad("事象の並び（%s）が %s の並び（%s）と違う" % ("・".join(hooks), ADAPTER, "・".join(claude)))
+    for event, entries in hooks.items():
+        if not isinstance(entries, list) or not entries or not all(isinstance(entry, dict) for entry in entries):
+            bad("%s の項目を読めない（空でない辞書の並びにする）" % event)
+            continue
+        for entry in entries:
+            if "matcher" in entry:
+                matcher = entry["matcher"]
+                if not isinstance(matcher, str) or matcher == "*" or not _regex_ok(matcher):
+                    bad("%s の matcher %r は正規表現として読めない（* を置かない。すべての呼び出しに当てるときは matcher を置かない）" % (event, matcher))
+            handlers = entry.get("hooks")
+            if not isinstance(handlers, list) or not handlers:
+                bad("%s の項目にハンドラが無い" % event)
+                continue
+            for hook in handlers:
+                if not isinstance(hook, dict) or not set(hook) <= set(CODEX_HOOK_KEYS) or hook.get("type") != "command":
+                    bad("%s のハンドラの欄は type（command）・command・timeout だけ（Claude Code だけの欄 shell などを置かない）" % event)
+                    continue
+                command = hook.get("command")
+                match = CODEX_COMMAND.match(command) if isinstance(command, str) else None
+                if match is None:
+                    bad("%s の command の形が違う（bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex-<名前>.sh\" だけ）" % event)
+                elif distribution.entry(root, match.group(1)) is None:
+                    bad("%s の command の入口のスクリプト %s が無い" % (event, match.group(1)))
+                timeout = hook.get("timeout")
+                if isinstance(timeout, bool) or not isinstance(timeout, (int, float)) or timeout <= 0:
+                    bad("%s の timeout は正の数（秒）にする" % event)
+                elif event == "SessionEnd" and timeout > CODEX_SESSION_END_MAX:
+                    bad("SessionEnd の timeout は %d 秒以下（Codex の上限）" % CODEX_SESSION_END_MAX)
     return problems
 
 

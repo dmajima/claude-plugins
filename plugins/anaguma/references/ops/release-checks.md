@@ -32,4 +32,18 @@
 - 出典台帳の人の確認: 0.1.0 は、持ち主の判断で、AI の確認と決定論の検査だけで公開する（拠り所と残ることは `../provenance/provenance.md` の 9 章）。上流から新しく取り込んだ版と、人が確かめた版では、確認者の役割と日付を出典台帳（9 章の表と `../provenance/provenance.json` の `human_review`）に書いてから公開する
 - 戻し方の実演（最初の公開の前に 1 回。版の上げ方か Claude Code の更新の扱いが変わったときも）: 使い捨てのマーケットプレイス（非公開のリポジトリ）で、ある版を入れ、版を上げた版に更新し、`incident.md` の 9 章の手順で前の版に戻るかを確かめる。確かめるのは、手元の複製（ローカルのフォルダのマーケットプレイス）で前のタグを checkout すると次のセッションの始まりから前の版になるか、ref を前のタグに固定して `/plugin` の Marketplaces のタブの Update marketplace と端末の `claude plugin update <id>` で版が下がる更新（例: 0.1.1 から 0.1.0）が適用されるか（公式の文書の記述が食い違う所）、uninstall と install で入れ直すと固定した ref の版が入るか、の 3 つ。結果を `incident.md` の 9 章に書き、戻らない手順は書き直すか外す
 - 制御面の記録の見本の凍結（公開ごと）: その版の制御面の記録（診断区間の印・封印・持ち越した封印・pending・/clear の持ち越しの記録・再開した印・外した記録）の見本を `../scripts/tests/fixtures/records-<版>/` に足し、今の版がそれを読めることと、片づけと release が版の違う記録を消さないこと（/clear の持ち越しの記録は除く。数秒の受け渡しの記録なので、版によらず 120 秒より古いものを消す）を試験で確かめる（0.1.0 の見本は `records-0.1.0/`、試験は `../scripts/tests/test_hooks_records.py`。記録の形を変えるときの決まりは `../scripts/CLAUDE.md` の「制御面の記録の互換の規則」）
-- 版とタグ: 公開ごとにプラグインの版（`.claude-plugin/plugin.json` の version）を上げる。版の文字列が変わらないと、入れた利用者はキャッシュの写しのままで、新しいコミットは届かない（戻すときも、戻すコミットと版の上げを組にする。`incident.md` の 9 章）。公開したコミットに `anaguma--v<版>` のタグを付ける（利用者が版の固定と前の版への戻しに使う。付ける前に、手元の CI の 3 で版とタグの名前が合うかを確かめる）。タグは Claude Code の `claude plugin tag <プラグインのフォルダ>` で作れる。名前は plugin.json の name と version から `{name}--v{version}` の形（このプラグインは `anaguma--v<版>`）で作られ、形は変えられない。plugin.json と、それを含むマーケットプレイスの項目が食い違わないかも確かめ、`--dry-run` を付けると作らずに付ける名前を出す（Claude Code 2.1.347 の help による）
+- 版とタグ: 公開ごとにプラグインの版（`.claude-plugin/plugin.json` の version と、同じ値の `.codex-plugin/plugin.json` の version）を上げる。版の文字列が変わらないと、入れた利用者はキャッシュの写しのままで、新しいコミットは届かない（戻すときも、戻すコミットと版の上げを組にする。`incident.md` の 9 章）。公開したコミットに `anaguma--v<版>` のタグを付ける（利用者が版の固定と前の版への戻しに使う。付ける前に、手元の CI の 3 で版とタグの名前が合うかを確かめる）。タグは Claude Code の `claude plugin tag <プラグインのフォルダ>` で作れる。名前は plugin.json の name と version から `{name}--v{version}` の形（このプラグインは `anaguma--v<版>`）で作られ、形は変えられない。plugin.json と、それを含むマーケットプレイスの項目が食い違わないかも確かめ、`--dry-run` を付けると作らずに付ける名前を出す（Claude Code 2.1.347 の help による）
+
+## 3. Codex（この版）の確かめ
+
+この版は Codex での診断・再確認・参照資料の点検に対応していない（`../hosts/codex.md`）。Codex のカタログに載せて公開する前に、次を確かめる。どれも、隔離した Codex のホーム（利用者の Codex の設定を使わない一時のフォルダ）と、Claude Code の設定の無い一時のホームで行い、利用者のログインの情報を写さない。
+
+| 項目 | 確かめること | 変わっていたときの影響 |
+|---|---|---|
+| フックの信頼の状態 | 入れた直後の Codex のフック（`adapters/codex.json` の 4 つの事象）が未信頼（untrusted）で、一覧の command が `adapters/codex.json` の形（`${PLUGIN_ROOT}` を導入先の実パスに置き換えた綴り）と一致するか | 信頼された状態で入る形に変わったら、`../hosts/codex.md` の 1 章と README の「導入手順」の F を直す。この版のフックは何もしないので、診断の振る舞いは変わらない |
+| B01 の止め | 入口のスキルを名指しして（例: `$anaguma:orchestrator-audit`）始めると、B01 の封筒が SURFACE_UNSUPPORTED（細目 host_codex）で、display の 3 行がそのまま最終応答に出るか。作業フォルダも、ホームと作業ディレクトリの下の `.claude` も作らないか | 細目 entrypoint で止まるなら、Codex のモデルのシェルの環境の名前（CODEX_THREAD_ID・CODEX_TOOL_CALL_ID）が変わった見込みで、`../scripts/entry/bb.sh` の確かめを直す。何かを作るなら公開を止める |
+| 参照資料の点検の C1 | `$anaguma:maintain-references` で始めても、C1 が同じく host_codex で止まるか | B01 の止めと同じ |
+| スキルの一覧と名指し | 8 つのスキルが一覧に出て、frontmatter の user-invocable が false の入口のスキルを名指しで起動できるか | 名指しできなければ、`../hosts/codex.md` の 2 章と README の F の案内を直す（止まることは変わらない） |
+| フックの command の bash（Windows） | Codex がフックの command の bash に Git Bash を当てるか（WSL の bash でないか） | WSL の bash に当たると入口のスクリプトを起こせず、フックの失敗になる。この版では振る舞いは変わらないが、守りを入れる次の版の前に必ず直す |
+
+確かめた結果は、README の「最低版と実機の確認」の表と `limits.md` の 12 章に、Codex の版と確認日で書く。

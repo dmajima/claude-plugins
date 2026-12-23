@@ -1,7 +1,8 @@
 """プラグインの名前の一致の検査。名前は core/names.py の PLUGIN_NAME の 1 か所に置き、ほかはそこと一致させる。
 
 名前は、検査する配布物の core/names.py を AST で読んで得る（import しない。fixture の配布物でも同じに試せる）。
-- naming.manifest: .claude-plugin/plugin.json の name が PLUGIN_NAME で、homepage が「/plugins/<名前>」で終わる
+- naming.manifest: .claude-plugin/plugin.json の name が PLUGIN_NAME で、homepage が「/plugins/<名前>」で終わる。
+  .codex-plugin/plugin.json があれば、その name も PLUGIN_NAME
 - naming.python: core/names.py に PLUGIN_NAME の文字列の代入がちょうど 1 つある。実行時の Python（試験と検体を除く）の文字列の
   定数（docstring を除く。注記は AST に無い）に名前を書くのは core/names.py だけ（ほかは names から組み立てる）
 - naming.shell: 名前を使うシェルのファイル（SHELL_FILES）に「<変数>='<名前>'」の行がちょうど 1 つあり、その変数を使う行より前に
@@ -9,9 +10,9 @@
   行を除いて名前を書かない（名前が要るなら SHELL_FILES に足して変数から組み立てる）
 - naming.text: 文書と JSON（試験を除く）の綴りが名前と一致する。コマンド（/<名前>:<commands/ のコマンド>）・スキルとエージェントの
   名前空間（<名前>:<skills/ のスキルか agents/ のエージェント>）・状態の置き場所（.claude/.local/plugins/<名前>）・プラグインの
-  キャッシュ（plugins/cache/<マーケットプレイス>/<名前>/）・導入の指定（/plugin install <名前>@）・表示の文の接頭辞（固定文の
-  正本の値と、フックの設定〔adapters/claude-code.json〕の description の頭の「<名前>: 」と、文書の「」の中の頭の「<名前>: 」。git の
-  ファイルの書式の語〔FORMAT_WORDS〕は除く）
+  キャッシュ（plugins/cache/<マーケットプレイス>/<名前>/）・導入の指定（/plugin install <名前>@ と codex plugin add <名前>@）・
+  表示の文の接頭辞（固定文の正本の値と、フックの設定〔adapters/claude-code.json と adapters/codex.json〕の description の頭の
+  「<名前>: 」と、文書の「」の中の頭の「<名前>: 」。git のファイルの書式の語〔FORMAT_WORDS〕は除く）
 """
 import sys
 
@@ -28,14 +29,17 @@ from checks import distribution
 
 NAMES_PY = distribution.SCRIPTS + "core/names.py"
 MANIFEST = ".claude-plugin/plugin.json"
+CODEX_MANIFEST = ".codex-plugin/plugin.json"
 FIXED_TEXTS = "references/fixed-text/fixed-texts.json"
 ADAPTER = "adapters/claude-code.json"
+CODEX_ADAPTER = "adapters/codex.json"
 # 名前を使うシェルのファイル → 先頭に置く名前の変数（このファイルではここだけに名前を書く）
 SHELL_FILES = {
     distribution.SCRIPTS + "entry/bb.sh": "BB_PLUGIN_NAME",
     distribution.SCRIPTS + "hooks/guard.sh": "GUARD_PLUGIN_NAME",
     distribution.SCRIPTS + "hooks/seal.sh": "SEAL_PLUGIN_NAME",
-    # フックの入口のスクリプト（制御面の基点の綴りに使う）
+    # フックの入口のスクリプト（制御面の基点の綴りに使う）。Codex の入口（hooks/codex-*.sh）は、この版では何もせず名前を使わないので
+    # ここに置かない（一覧の外のシェルの規則〔名前を書かない〕が掛かる）。制御面を見る形にするときに足す
     distribution.SCRIPTS + "hooks/claude-pre.sh": "name",
     distribution.SCRIPTS + "hooks/claude-post.sh": "name",
     distribution.SCRIPTS + "hooks/claude-end.sh": "name",
@@ -52,6 +56,7 @@ _WORD = r"[A-Za-z0-9][A-Za-z0-9._-]*"
 _STATE = re.compile(r"\.claude[/\\]+\.local[/\\]+plugins[/\\]+(" + _WORD + ")")
 _CACHE = re.compile(r"plugins[/\\]+cache[/\\]+[^/\\\s`\"']+[/\\]+(" + _WORD + r")[/\\]")
 _INSTALL = re.compile(r"/plugin install (" + _WORD + ")@")
+_CODEX_INSTALL = re.compile(r"codex plugin add (" + _WORD + ")@")
 _QUOTED_PREFIX = re.compile(r"「([a-z][a-z0-9._-]*): ")
 _PREFIX = re.compile(r"([a-z][a-z0-9._-]*): ")
 _COMMENT = re.compile(r"[ \t]*#")
@@ -90,6 +95,10 @@ def _check_manifest(root, name):
     homepage = data.get("homepage")
     if homepage is not None and not (isinstance(homepage, str) and homepage.endswith("/plugins/" + name)):
         problems.append(distribution.violation(MANIFEST, 0, "naming.manifest", "plugin.json の homepage が「/plugins/%s」で終わらない" % name))
+    codex = _json_of(root, CODEX_MANIFEST)
+    if distribution.text_of(root, CODEX_MANIFEST) is not None and not (isinstance(codex, dict) and codex.get("name") == name):
+        problems.append(distribution.violation(CODEX_MANIFEST, 0, "naming.manifest",
+                                               "Codex の plugin.json の name が core/names.py の PLUGIN_NAME（%s）と違う" % name))
     return problems
 
 
@@ -177,7 +186,7 @@ def _alternation(words):
 def _text_patterns(root):
     """(正規表現, 何の綴りか) の一覧。group(1) が名前の位置"""
     commands, members = _names_of(root)
-    patterns = [(_STATE, "状態の置き場所"), (_CACHE, "プラグインのキャッシュ"), (_INSTALL, "導入の指定")]
+    patterns = [(_STATE, "状態の置き場所"), (_CACHE, "プラグインのキャッシュ"), (_INSTALL, "導入の指定"), (_CODEX_INSTALL, "Codex の導入の指定")]
     if commands:
         patterns.append((re.compile(r"(?<![\w.-])/(" + _WORD + "):" + _alternation(commands) + r"(?![\w-])"), "コマンド"))
     if members:
@@ -199,7 +208,8 @@ def _check_text(root, name):
             if match.group(1) != name and match.group(1) not in FORMAT_WORDS:
                 problems.append(distribution.violation(item.rel, distribution.line_of(text, match.start()), "naming.text",
                                                        "表示の文の接頭辞 %s: がプラグインの名前（%s）と違う" % (match.group(1), name)))
-    for rel, values in ((FIXED_TEXTS, _fixed_texts(root)), (ADAPTER, _hooks_description(root))):
+    for rel, values in ((FIXED_TEXTS, _fixed_texts(root)), (ADAPTER, _hooks_description(root, ADAPTER)),
+                        (CODEX_ADAPTER, _hooks_description(root, CODEX_ADAPTER))):
         for value in values:
             match = _PREFIX.match(value)
             if match and match.group(1) != name:
@@ -221,8 +231,8 @@ def _fixed_texts(root):
     return [value for value in (texts or {}).values() if isinstance(value, str)]
 
 
-def _hooks_description(root):
-    data = _json_of(root, ADAPTER)
+def _hooks_description(root, rel=ADAPTER):
+    data = _json_of(root, rel)
     value = data.get("description") if isinstance(data, dict) else None
     return [value] if isinstance(value, str) else []
 

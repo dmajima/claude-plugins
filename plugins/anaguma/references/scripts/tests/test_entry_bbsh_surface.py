@@ -1,5 +1,7 @@
 # bb.sh の bash の段の面と起動の試験（12-desktop-cowork-design の 3.6・3.8.1、LD-112 の (5)・LD-118・LD-120・LD-129・LD-133）
 # - クラウドのセッション（CLAUDE_CODE_REMOTE）と入口の値の一覧（BB_ENTRYPOINTS）の SURFACE_UNSUPPORTED（Cowork とチャットを止める仕組み）
+# - Codex のセッション（CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方）の SURFACE_UNSUPPORTED（細目 host_codex。クラウドの印と入口の値より
+#   前に、作業フォルダもホームの下のものも作る前に止める。CodexHost）
 # - LD-133（U20）: B01 の --base work（Cowork の分かれた形）は形に無い（使い方の誤り）。作業フォルダはホーム側の基点だけで探す
 # - sha256sum か shasum の無い PATH・HOME が空のときの USERPROFILE・ENTRY の字句の正規化（. と ..）・起動の部品 bb-start.sh（FT-SF2）・
 #   data.entry とフックの CLAUDE_PLUGIN_ROOT の綴りの一致（I-d）・基点の下のフォルダのリンク（L-5）・setup_venv.sh の場所の形
@@ -205,10 +207,10 @@ class Remote(ShBase):
         # LD-129 の (2): bash の段の入口の値の一覧は、面の表の cli と desktop-code の entrypoints と同じ並び
         self.assertEqual(tuple(bb_constant("BB_ENTRYPOINTS").split(" ")), profiles.host_entrypoints())
         self.assertIn("${CLAUDE_CODE_ENTRYPOINT-}", bb_text())
-        # 細目は bash の段の 2 つ（クラウド・入口の値）。python の段の細目もこの中
-        self.assertEqual(reasons.book().detail_ids["SURFACE_UNSUPPORTED"], ["remote", "entrypoint"])
+        # 細目は bash の段の 3 つ（クラウド・入口の値・Codex のセッション）。python の段の細目もこの中
+        self.assertEqual(reasons.book().detail_ids["SURFACE_UNSUPPORTED"], ["remote", "entrypoint", "host_codex"])
         self.assertTrue(set(dispatch.UNSUPPORTED_DETAILS.values()) <= {"entrypoint"})
-        for detail in ("remote", "entrypoint"):
+        for detail in ("remote", "entrypoint", "host_codex"):
             with self.subTest(detail=detail):
                 self.assertIn("bb_unsupported %s" % detail, bb_text())
 
@@ -261,6 +263,103 @@ class EntrypointRule(ShBase):
         self.assertEqual((code, envelope["data"]), (13, {"canary": "executed"}))
         code, envelope = self.bb("window", "close", "--run", RUN, env=env)
         self.assertEqual(code, 0)
+
+
+class CodexHost(ShBase):
+    """Codex のセッション（bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でない）は、B01（どの --mode でも。
+    診断・再確認・参照資料の点検の C1・自己試験の形）が、クラウドの印・入口の値・sha256sum・Python の仮想環境の確かめより前に、作業フォルダも
+    ホームの下のものも作る前に SURFACE_UNSUPPORTED（細目 host_codex）で止まる。何が起きたかは細目の文、影響と次の手段は項目の文"""
+
+    # Codex のモデルのシェルの環境の形（スレッドの ID は UUID、道具の呼び出しの ID は exec- と UUID。値は合成）
+    THREAD = "019b4c2e-7a10-7d3e-9b2a-5c8d1e0f3a6b"
+    CALL = "exec-019b4c2e-7a11-7f00-8c3d-2e4f6a8b0c1d"
+    MODES = ("audit", "retest", "refresh", "selftest")
+
+    def codex_env(self, **extra):
+        env = dict(self.env, CODEX_THREAD_ID=self.THREAD, CODEX_TOOL_CALL_ID=self.CALL, CODEX_CI="1")
+        # Codex のモデルのシェルには Claude Code の入口の値が無い
+        env.pop("CLAUDE_CODE_ENTRYPOINT", None)
+        env.update(extra)
+        return env
+
+    def assert_nothing_made(self):
+        # ホームの下に何も作らない（.claude も無い）。作業ディレクトリにも足さない
+        self.assertEqual(os.listdir(self.home), [])
+        self.assertEqual(os.listdir(self.w), ["target"])
+        self.assertEqual(os.listdir(os.path.join(self.w, "target")), [])
+
+    def test_every_mode_stops_before_anything(self):
+        expected = unsupported("host_codex")
+        self.assertEqual(expected["display"][0], "何が起きたか: " + bb_constant("BB_SU_CODEX_WHAT"))
+        for mode in self.MODES:
+            with self.subTest(mode=mode):
+                code, envelope = self.bb("session", "start", "--mode", mode, env=self.codex_env())
+                self.assertEqual((code, envelope), (10, expected))
+        self.assert_nothing_made()
+
+    def test_codex_comes_first(self):
+        # クラウドの印・入口の値（一覧の値・ほかの値）・sha256sum の無い PATH・有効な仮想環境があっても、細目は host_codex
+        expected = unsupported("host_codex")
+        empty = os.path.join(self.tmp, "empty-path")
+        os.makedirs(empty)
+        rows = (("remote", {"CLAUDE_CODE_REMOTE": "true"}), ("entrypoint_cli", {"CLAUDE_CODE_ENTRYPOINT": "cli"}),
+                ("entrypoint_other", {"CLAUDE_CODE_ENTRYPOINT": "claude-vscode"}), ("no_sha_tool", {"PATH": empty}),
+                ("virtual_env", {"VIRTUAL_ENV": safe_io.to_slash(os.path.join(self.tmp, "some-env"))}),
+                ("not_ci", {"CODEX_CI": ""}))
+        for name, extra in rows:
+            with self.subTest(row=name):
+                code, envelope = self.bb(*START, env=self.codex_env(**extra))
+                self.assertEqual((code, envelope), (10, expected))
+        self.assert_nothing_made()
+
+    def test_both_names_are_needed(self):
+        # どちらか 1 つだけ・空の値は Codex と見なさず、後の確かめに進む（入口の値が無ければ細目 entrypoint、一覧の値なら sha256sum の
+        # 無い PATH の 13）
+        empty = os.path.join(self.tmp, "empty-path")
+        os.makedirs(empty)
+        rows = (("thread_only", {"CODEX_THREAD_ID": self.THREAD}), ("call_only", {"CODEX_TOOL_CALL_ID": self.CALL}),
+                ("both_empty", {"CODEX_THREAD_ID": "", "CODEX_TOOL_CALL_ID": ""}),
+                ("thread_empty", {"CODEX_THREAD_ID": "", "CODEX_TOOL_CALL_ID": self.CALL}),
+                ("call_empty", {"CODEX_THREAD_ID": self.THREAD, "CODEX_TOOL_CALL_ID": ""}))
+        for name, extra in rows:
+            with self.subTest(row=name, entrypoint=None):
+                env = dict(self.env, **extra)
+                env.pop("CLAUDE_CODE_ENTRYPOINT")
+                self.assertEqual(self.bb(*START, env=env), (10, unsupported("entrypoint")))
+            with self.subTest(row=name, entrypoint="cli"):
+                code, envelope = self.bb(*START, env=dict(self.env, PATH=empty, **extra))
+                self.assertEqual((code, envelope["display"]), (13, [bb_constant("BB_MSG_SHA")]))
+        self.assert_nothing_made()
+
+    def test_start_parts_stop_the_same(self):
+        # 入口のスキルの起動の部品（orchestrator-audit の B01 と maintain-references の C1）を通しても同じ
+        expected = unsupported("host_codex")
+        for start, mode in ((STARTS[0], "audit"), (STARTS[0], "retest"), (STARTS[1], "refresh")):
+            with self.subTest(start=os.path.basename(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(start))))), mode=mode):
+                code, envelope = self.bb("session", "start", "--mode", mode, script=start, env=self.codex_env())
+                self.assertEqual((code, envelope), (10, expected))
+        self.assert_nothing_made()
+
+    def test_only_session_start_reads_it(self):
+        # B02 以降の bash の段は Codex の環境を見ない（Codex では B01 が止まるので来ない）。作業フォルダには B01 が書く実行の状態を置く
+        from core import window
+
+        self.write(os.path.join(self.home_base, "work", RUN, "state.json"), jsonio.jsonl_line(window.new_state(RUN, "audit")))
+        code, envelope = self.bb("canary", "fire", "--run", RUN, "--nonce", NONCE, env=self.codex_env())
+        self.assertEqual((code, envelope["data"]), (13, {"canary": "executed"}))
+
+    def test_text_matches_the_book(self):
+        # 何が起きたかは reason-codes.json の細目の what の逐語。確かめは bb_main の最初の面の確かめで、session start だけに掛かる
+        details = dict((item["id"], item) for item in reasons.book().get("SURFACE_UNSUPPORTED")["details"])
+        self.assertEqual(bb_constant("BB_SU_CODEX_WHAT"), details["host_codex"]["what"])
+        text = bb_text()
+        self.assertIn('[ -n "${CODEX_THREAD_ID-}" ] && [ -n "${CODEX_TOOL_CALL_ID-}" ]', text)
+        main = text[text.index("\nbb_main() {"):]
+        main = main[: main.index("\n}\n")]
+        self.assertIn('if [ "$1 $2" = "session start" ] && bb_is_codex; then', main)
+        for later in ("bb_unsupported remote", "bb_unsupported entrypoint", "bb_init_paths", "bb_selftest", "bb_session_start"):
+            with self.subTest(later=later):
+                self.assertLess(main.index("bb_unsupported host_codex"), main.index(later))
 
 
 class Prerequisites(ShBase):

@@ -10,6 +10,9 @@
 # - guard.sh のシェルの道具の名前・鍵の一覧と締め切りの定数が、許可名の /2 の command_tools と guard.py と同じこと
 # - LD-129 の (4)・LD-133 の (A)（x20 の M3）: 進捗の道具（progress_tools）は、フックの環境の CLAUDE_CODE_ENTRYPOINT が
 #   progress_entrypoints（claude-desktop）のときだけ、guard.py と guard.sh の bash の段（診断区間の中の高速経路・封印のモード）が通すこと
+# - Codex のフックの設定（.codex-plugin/plugin.json の hooks が指す adapters/codex.json）の形と、この版の何もしない入口のスクリプト
+#   （codex-*.sh）。command を bash -c で起こす通しで、入力を読まず・何も書かず・Claude Code の制御面の記録に触れずに 0 で終わること
+#   （CodexAdapterJson・CodexEntryScripts・CodexAdapterCommand）
 import sys
 
 sys.stdout.reconfigure(encoding="utf-8")
@@ -29,7 +32,7 @@ if _SCRIPTS not in sys.path:
     sys.path[:0] = [_SCRIPTS]
 
 import hook_testlib  # noqa: E402
-from checks import sh_rules  # noqa: E402
+from checks import naming, sh_rules  # noqa: E402
 from core import askbind, envpolicy, names, paths, schema, surface, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from hooks import guard  # noqa: E402
@@ -46,6 +49,10 @@ SEAL_SH = os.path.join(_SCRIPTS, "hooks", "seal.sh")
 TEST_HOOKS_SH = os.path.join(_SCRIPTS, "hooks", "tests", "test_hooks.sh")
 # イベント → 入口のスクリプト（一段目）の場所
 ENTRY_FILES = dict((event, os.path.join(_SCRIPTS, "hooks", name)) for event, name in hook_testlib.ENTRIES.items())
+# Codex のマニフェスト・フックの設定・入口のスクリプトの場所
+CODEX_MANIFEST = os.path.join(PLUGIN, ".codex-plugin", "plugin.json")
+CODEX_ADAPTER = hook_testlib.adapter_path(PLUGIN, "codex")
+CODEX_ENTRY_FILES = dict((event, os.path.join(_SCRIPTS, "hooks", name)) for event, name in hook_testlib.entries("codex").items())
 # B03（canary check）は診断区間が始まる前に 1 回だけ走るので診断区間の許可形に入れない（LD-87 の (5)）
 WINDOW_FORMS = ["B%02d" % number for number in range(4, 32)]
 
@@ -675,6 +682,196 @@ class AdapterCommand(unittest.TestCase):
         self.assertEqual(out, "")
 
 
+class CodexAdapterJson(unittest.TestCase):
+    """Codex のフックの設定（.codex-plugin/plugin.json の hooks が指す adapters/codex.json）。事象の並びは Claude Code の設定と同じ
+    （PreToolUse・PostToolUse・SessionEnd・SessionStart）。各事象に matcher の無い項目が 1 つ・ハンドラが 1 つ。ハンドラの欄は type・command・
+    timeout だけ（Claude Code だけの shell を置かない）。timeout は PreToolUse・PostToolUse・SessionStart が 10 秒、SessionEnd が 3 秒（Codex の
+    上限）。command は Codex の入口のスクリプト（codex-*.sh）を起こすだけ"""
+
+    TIMEOUTS = {"PreToolUse": 10, "PostToolUse": 10, "SessionEnd": 3, "SessionStart": 10}
+
+    def setUp(self):
+        self.data = read_json(CODEX_ADAPTER)
+
+    def test_manifest_points_to_the_adapter(self):
+        manifest = read_json(CODEX_MANIFEST)
+        self.assertEqual(manifest["hooks"], hook_testlib.CODEX_MANIFEST_HOOKS)
+        self.assertEqual(os.path.normcase(os.path.join(PLUGIN, *manifest["hooks"][len("./"):].split("/"))), os.path.normcase(CODEX_ADAPTER))
+        # 両方のマニフェストの名前・版・ライセンスは同じ。共通のスキルをすべて公開する。Claude Code の依存の欄を写さない
+        claude = read_json(MANIFEST)
+        self.assertEqual((manifest["name"], manifest["version"], manifest["license"]), (claude["name"], claude["version"], claude["license"]))
+        self.assertEqual(manifest["skills"], "./skills/")
+        for key in ("dependencies", "allowCrossMarketplaceDependenciesOn"):
+            with self.subTest(key=key):
+                self.assertNotIn(key, manifest)
+
+    def test_events_match_claude_code(self):
+        self.assertEqual(sorted(self.data), ["description", "hooks"])
+        self.assertEqual(list(self.data["hooks"]), list(read_json(ADAPTER)["hooks"]))
+        self.assertEqual(list(self.data["hooks"]), AdapterJson.EVENTS)
+
+    def test_hook_shape(self):
+        for event in AdapterJson.EVENTS:
+            with self.subTest(event=event):
+                entries = self.data["hooks"][event]
+                self.assertEqual(len(entries), 1)
+                # matcher を置かない（* は正規表現として読めず、check.mjs が拒む。matcher の無い項目がすべてに当たる）
+                self.assertEqual(sorted(entries[0]), ["hooks"])
+                self.assertEqual(len(entries[0]["hooks"]), 1)
+                hook = entries[0]["hooks"][0]
+                self.assertEqual(sorted(hook), ["command", "timeout", "type"])
+                self.assertEqual((hook["type"], hook["timeout"]), ("command", self.TIMEOUTS[event]))
+                self.assertEqual(hook["command"], 'bash "${PLUGIN_ROOT}/references/scripts/hooks/%s"' % hook_testlib.CODEX_ENTRIES[event])
+                self.assertEqual(os.path.normcase(hook_testlib.entry_script(event, host="codex")), os.path.normcase(CODEX_ENTRY_FILES[event]))
+
+    def test_hosts_do_not_share_entries(self):
+        # Claude Code の設定は claude- の入口だけ、Codex の設定は codex- の入口だけを起こす（ホストは起きた入口の名前で決める）
+        claude, codex = read_text(ADAPTER), read_text(CODEX_ADAPTER)
+        for text, other in ((claude, "references/scripts/hooks/codex-"), (claude, "${PLUGIN_ROOT}"),
+                            (codex, "references/scripts/hooks/claude-"), (codex, "${CLAUDE_PLUGIN_ROOT}"), (codex, '"shell"')):
+            with self.subTest(other=other):
+                self.assertNotIn(other, text)
+        self.assertNotIn("onFailure", codex)
+
+
+class CodexEntryScripts(unittest.TestCase):
+    """Codex の入口のスクリプト（codex-pre.sh・codex-post.sh・codex-end.sh・codex-start.sh）。この版は何もしない: コードの行（注記を除く）は
+    exit 0 の 1 行だけ（入力を読まず・何も書かず・制御面を見ず・guard.sh と seal.sh を起こさない）"""
+
+    def test_code_lines(self):
+        self.assertEqual(sorted(CODEX_ENTRY_FILES), sorted(AdapterJson.EVENTS))
+        for event, path in sorted(CODEX_ENTRY_FILES.items()):
+            with self.subTest(event=event):
+                code = [line for line in read_text(path).split("\n") if line.strip() and not line.lstrip().startswith("#")]
+                self.assertEqual(code, ["exit 0"])
+
+    def test_shape_and_name(self):
+        for event, path in sorted(CODEX_ENTRY_FILES.items()):
+            text = read_text(path)
+            with self.subTest(event=event):
+                self.assertTrue(text.startswith("#!/usr/bin/env bash\n"))
+                self.assertTrue(text.endswith("\nexit 0\n"))
+                self.assertNotIn("\r", text)
+                # プラグインの名前を使わないので checks/naming.py の SHELL_FILES に置かない（一覧の外のシェルの規則が掛かる）
+                self.assertNotIn("references/scripts/hooks/" + os.path.basename(path), naming.SHELL_FILES)
+
+
+@unittest.skipIf(BASH is None, "環境: bash が見つからない")
+class CodexAdapterCommand(unittest.TestCase):
+    """Codex のフックの設定の command を bash -c で起こす通しの試験（Codex は command の ${PLUGIN_ROOT} を実行の前に文字として置き換えて
+    シェルで起こす。ここでは PLUGIN_ROOT を環境に置いて bash -c に展開させる。PATH の先頭は試験の bash のフォルダ）。入力を読まず（標準入力の
+    ファイルの位置が動かない）、何も書かず（標準出力・標準エラーが空で、ホーム・作業ディレクトリ・PLUGIN_DATA の中身が変わらない）、0 で
+    終わる。一時のホームが空なら .claude を作らない。Claude Code の制御面に記録（診断区間の印・封印・pending・/clear の持ち越し・終わった
+    セッションの封印）があっても同じで、同じ記録に Claude Code の SessionEnd の command を当てると封印が移る（記録が生きていること）"""
+
+    SESSION = "019b4c2e-7a10-7d3e-9b2a-5c8d1e0f3a6b"
+    OTHER = "019b4c2e-7a10-7d3e-9b2a-000000000002"
+    RUN = "r20261123T010203Z-1a2b3c4d"
+
+    def setUp(self):
+        self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="bb-codex-adapter-"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.home = os.path.join(self.tmp, "home")
+        self.cwd = os.path.join(self.tmp, "cwd")
+        self.data_dir = os.path.join(self.tmp, "plugin-data")
+        os.makedirs(self.home)
+        os.makedirs(self.cwd)
+        self.base = os.path.join(self.home, *names.DATA_ROOT_RELATIVE)
+
+    def env(self):
+        env = envpolicy.child_env()
+        env["HOME"] = self.home.replace("\\", "/")
+        env["USERPROFILE"] = self.home
+        # Codex はプラグインのフックに PLUGIN_ROOT・PLUGIN_DATA と、互換の CLAUDE_PLUGIN_ROOT・CLAUDE_PLUGIN_DATA を渡す
+        env["PLUGIN_ROOT"] = env["CLAUDE_PLUGIN_ROOT"] = PLUGIN.replace("\\", "/")
+        env["PLUGIN_DATA"] = env["CLAUDE_PLUGIN_DATA"] = self.data_dir.replace("\\", "/")
+        env["TMP"] = env["TEMP"] = tempfile.gettempdir()
+        env["PATH"] = os.path.dirname(os.path.abspath(BASH)) + os.pathsep + env.get("PATH", "")
+        return env
+
+    def payload(self, event):
+        """Codex のフックの入力の形（共通の欄と、事象ごとの欄）"""
+        data = {"session_id": self.SESSION, "transcript_path": None, "cwd": self.cwd.replace("\\", "/"), "hook_event_name": event, "model": "m"}
+        if event in ("PreToolUse", "PostToolUse"):
+            data.update({"turn_id": "t1", "permission_mode": "default", "tool_name": "Bash", "tool_use_id": "exec-1",
+                         "tool_input": {"command": "rm -rf /"}})
+            if event == "PostToolUse":
+                data["tool_response"] = "x"
+        elif event == "SessionStart":
+            data["source"] = "startup"
+        else:
+            data["reason"] = "other"
+        return json.dumps(data).encode("utf-8")
+
+    def run_command(self, command, data):
+        """command を bash -c で起こし、入力をファイルから標準入力に渡す。(終了コード, 標準出力, 標準エラー, 標準入力のファイルの位置)"""
+        path = os.path.join(self.tmp, "stdin.json")
+        with open(path, "wb") as handle:
+            handle.write(data)
+        with open(path, "rb") as handle:
+            done = subprocess.run([BASH, "-c", command], stdin=handle, env=self.env(), cwd=self.cwd, stdout=subprocess.PIPE,
+                                  stderr=subprocess.PIPE, timeout=120)
+            offset = os.lseek(handle.fileno(), 0, os.SEEK_CUR)
+        return done.returncode, done.stdout.decode("utf-8", "replace"), done.stderr.decode("utf-8", "replace"), offset
+
+    @staticmethod
+    def tree(root):
+        """root の下のすべて（相対の綴り → 中身のバイト列。フォルダは None）"""
+        found = {}
+        for folder, dirs, files in os.walk(root):
+            for name in dirs:
+                found[os.path.relpath(os.path.join(folder, name), root)] = None
+            for name in files:
+                path = os.path.join(folder, name)
+                with open(path, "rb") as handle:
+                    found[os.path.relpath(path, root)] = handle.read()
+        return found
+
+    def put(self, rel, text):
+        path = os.path.join(self.base, *rel.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8", newline="\n") as handle:
+            handle.write(text)
+
+    def write_records(self):
+        """Claude Code の制御面の記録（診断区間の印・封印・pending・/clear の持ち越し・終わったセッションの封印）"""
+        seal = '{"created_at":"2026-12-01T00:00:00.000Z","run_id":"%s","schema":"bb.seal/1","session_id":"%s"}\n'
+        self.put("control/%s/seal.json" % self.SESSION, seal % (self.RUN, self.SESSION))
+        self.put("control/%s/window.json" % self.OTHER, '{"run_id":"%s","schema":"bb.window/1"}\n' % self.RUN)
+        self.put("pending/p1.json", '{"run_id":"%s","schema":"bb.pending/1"}\n' % self.RUN)
+        self.put("clear-handoff/ended/%s.json" % self.OTHER, '{"run_id":"%s","schema":"bb.clear-ended/1","session_id":"%s"}\n' % (self.RUN, self.OTHER))
+        self.put("sealed-ended/%s.json" % self.OTHER, seal % (self.RUN, self.OTHER))
+
+    def test_reading_is_detected(self):
+        # 標準入力のファイルの位置の確かめが働くこと（入力を読む command は位置を動かす）
+        rc, _out, _err, offset = self.run_command("cat >/dev/null", self.payload("PreToolUse"))
+        self.assertEqual(rc, 0)
+        self.assertGreater(offset, 0)
+
+    def test_empty_home_stays_empty(self):
+        for event in AdapterJson.EVENTS:
+            with self.subTest(event=event):
+                self.assertEqual(self.run_command(hook_testlib.command(event, host="codex"), self.payload(event)), (0, "", "", 0))
+        self.assertEqual(os.listdir(self.home), [])
+        self.assertEqual(os.listdir(self.cwd), [])
+        self.assertFalse(os.path.lexists(self.data_dir))
+
+    def test_claude_records_are_left_alone(self):
+        self.write_records()
+        before_home, before_cwd = self.tree(self.home), self.tree(self.cwd)
+        for event in AdapterJson.EVENTS:
+            with self.subTest(event=event):
+                self.assertEqual(self.run_command(hook_testlib.command(event, host="codex"), self.payload(event)), (0, "", "", 0))
+                self.assertEqual(self.tree(self.home), before_home)
+                self.assertEqual(self.tree(self.cwd), before_cwd)
+        self.assertFalse(os.path.lexists(self.data_dir))
+        # 同じ記録に Claude Code の SessionEnd の command を当てると、封印を sealed-ended へ移す（Claude Code の入口には生きた記録）
+        rc, out, _err, _offset = self.run_command(hook_testlib.command("SessionEnd"), self.payload("SessionEnd"))
+        self.assertEqual((rc, out), (0, ""))
+        self.assertFalse(os.path.lexists(os.path.join(self.base, "control", self.SESSION, "seal.json")))
+        self.assertTrue(os.path.isfile(os.path.join(self.base, "sealed-ended", self.SESSION + ".json")))
+
+
 class DangerousEnvironment(unittest.TestCase):
     """LD-56 の (2): フックの bash を乗っ取る変数を TARGET_ENV_OVERRIDE の集合と、診断区間を始めない条件（env_flags）に足した"""
 
@@ -749,7 +946,8 @@ class ShellSyntax(unittest.TestCase):
                 self.assertEqual(len(lines), 1, lines)
                 self.assertIsNotNone(sh_rules.GUARDED_EPOCHSECONDS.match(lines[0]), lines[0])
 
-    FILES = (GUARD_SH, SEAL_SH, TEST_HOOKS_SH) + tuple(ENTRY_FILES[event] for event in sorted(ENTRY_FILES))
+    FILES = (GUARD_SH, SEAL_SH, TEST_HOOKS_SH) + tuple(ENTRY_FILES[event] for event in sorted(ENTRY_FILES)) \
+        + tuple(CODEX_ENTRY_FILES[event] for event in sorted(CODEX_ENTRY_FILES))
 
     def test_no_bash4_constructs(self):
         for path in self.FILES:

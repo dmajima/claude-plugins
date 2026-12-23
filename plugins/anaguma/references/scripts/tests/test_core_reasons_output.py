@@ -26,7 +26,8 @@ def entry(code, order, stage="item", since="0.1.0", impact=None, details=None):
 MINI = reasons.ReasonBook(
     [
         entry("CUSTOMER_DYNAMIC_UNSUPPORTED", 1),
-        entry("OUT_OF_RELEASE_SCOPE", 3, details=[{"id": "config_p2", "label": "設定監査の P2"}, {"id": "lockfile_format", "label": "lockfile 形式"}]),
+        entry("OUT_OF_RELEASE_SCOPE", 3, details=[{"id": "config_p2", "label": "設定監査の P2"}, {"id": "lockfile_format", "label": "lockfile 形式"},
+                                                  {"id": "own_what", "label": "細目の文を持つ細目", "what": "細目の何が起きたか"}]),
         entry("PERMISSION_MODE", 11, since="0.2.0"),
         entry("HOOK_NOT_CONFIRMED", 13),
         entry("DYNAMIC_NOT_PERFORMED", 21),
@@ -99,6 +100,17 @@ class Order(unittest.TestCase):
                 with self.assertRaises(reasons.ReasonError):
                     MINI.stop(code, impact="1 件", detail=detail)
 
+    def test_detail_what(self):
+        # 細目が what を持てば、何が起きたかはその細目の逐語（影響と次の手段は項目の文のまま）。持たない細目と細目なしは項目の what
+        own = MINI.stop("OUT_OF_RELEASE_SCOPE", impact="1 件", detail="own_what")
+        self.assertEqual((own["what"], own["impact"], own["next"]), ("細目の何が起きたか", "1 件", "OUT_OF_RELEASE_SCOPE の次の手段"))
+        self.assertEqual(reasons.display_lines(own)[0], "何が起きたか: 細目の何が起きたか")
+        for detail in ("lockfile_format", None):
+            with self.subTest(detail=detail):
+                self.assertEqual(MINI.stop("OUT_OF_RELEASE_SCOPE", impact="1 件", detail=detail)["what"], "OUT_OF_RELEASE_SCOPE の説明")
+        self.assertEqual(MINI.detail_whats["OUT_OF_RELEASE_SCOPE"], {"own_what": "細目の何が起きたか"})
+        self.assertEqual(MINI.detail_whats["HOOK_NOT_CONFIRMED"], {})
+
     def test_document_shape(self):
         # T1-10 の形: {"schema": "bb.reason-codes/1", "source", "note", "groups", "items"}。未知の欄は拒む
         good = entry("X_CODE", 1)
@@ -134,6 +146,13 @@ class Order(unittest.TestCase):
             [missing],
             [dict(good, details=["config_p2"])],
             [dict(good, details={"id": "config_p2"})],
+            # 細目の欄は id・label（必ず）と what（任意）だけ。値は空でない文字列。ID は重ならない
+            [dict(good, details=[{"id": "config_p2"}])],
+            [dict(good, details=[{"id": "config_p2", "label": "x", "impact": "y"}])],
+            [dict(good, details=[{"id": "config_p2", "label": "x", "what": ""}])],
+            [dict(good, details=[{"id": "config_p2", "label": "x", "what": 1}])],
+            [dict(good, details=[{"id": "config_p2", "label": ""}])],
+            [dict(good, details=[{"id": "config_p2", "label": "x"}, {"id": "config_p2", "label": "y"}])],
         ]
         for rows in bad_rows:
             with self.subTest(rows=str(rows[0])[:60]):
@@ -164,12 +183,24 @@ class Order(unittest.TestCase):
         self.assertIn("CLAUDE_CODE_REMOTE", surface_stop["what"])
         # LD-129 の (2)(3): 入口の値が一覧に無い面でも止める（細目で止めた所を分ける。LD-133 で Cowork の分かれた形の細目 split を外した）。文は
         # 0.1.0 で使える面を示し、Cowork を勧めない
-        self.assertEqual(book.detail_ids["SURFACE_UNSUPPORTED"], ["remote", "entrypoint"])
+        self.assertEqual(book.detail_ids["SURFACE_UNSUPPORTED"], ["remote", "entrypoint", "host_codex"])
         self.assertEqual(book.stop("SURFACE_UNSUPPORTED", detail="entrypoint")["detail"], "entrypoint")
         self.assertIn("CLAUDE_CODE_ENTRYPOINT", surface_stop["what"])
         self.assertNotIn("Cowork", surface_stop["next"])
         # 何が起きたかは括弧の中も含めて 1 文（bb.sh の BB_SU_WHAT と同じ文。一致は test_entry_bbsh_surface が見る）
         self.assertNotIn("。", book.get("SURFACE_UNSUPPORTED")["what"])
+        # Codex のセッション（細目 host_codex）は細目の何が起きたか（Codex では始めないこと・次の版で対応すること）を出し、影響と次の手段は
+        # 項目の文のまま（作業フォルダを作っていない・Claude Code の面で実行する）。ほかの細目の文は変わらない
+        codex = book.stop("SURFACE_UNSUPPORTED", detail="host_codex")
+        self.assertEqual(book.detail_whats["SURFACE_UNSUPPORTED"], {"host_codex": codex["what"]})
+        self.assertIn("Codex", codex["what"])
+        self.assertIn("次の版", codex["what"])
+        self.assertNotIn("。", codex["what"])
+        self.assertNotEqual(codex["what"], surface_stop["what"])
+        self.assertEqual((codex["impact"], codex["next"]), (surface_stop["impact"], surface_stop["next"]))
+        for detail in ("remote", "entrypoint"):
+            with self.subTest(detail=detail):
+                self.assertEqual(book.stop("SURFACE_UNSUPPORTED", detail=detail)["what"], surface_stop["what"])
         for code in ("PERMISSION_MODE", "CLIENT_TOO_OLD", "TOOL_MISSING"):
             with self.subTest(since=code):
                 with self.assertRaises(reasons.ReasonError):

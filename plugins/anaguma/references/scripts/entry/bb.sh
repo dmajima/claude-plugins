@@ -5,6 +5,10 @@
 # session start（B01）・session end（B31）の前後（run_id・作業フォルダ・venv の構築と破棄）
 # python は作業フォルダの venv.json に記録した python だけを -I -B で起動する（-B はプラグインのフォルダに __pycache__ を書かないため）
 # bash 3.2 の書き方に限る。JSON を書くのは python の側で、ここが書くのは固定文の短い封筒だけ
+# Codex:
+# - B01 は、Codex のセッション（bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でない）を、クラウドの印と
+#   入口の値の確かめより前に、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED で止める（細目 host_codex。この版は Codex
+#   での診断・再確認・点検に対応していない。どちらか 1 つだけ・空の値は Codex と見なさず、後の確かめに進む）
 # Desktop 対応:
 # - 作業フォルダの基点はホーム側の基点だけ
 # - B01 は、クラウドのセッション（CLAUDE_CODE_REMOTE が true）を作業フォルダを作る前に SURFACE_UNSUPPORTED で止め、
@@ -267,6 +271,9 @@ BB_MSG_BASE_LINK='基点の下の work・pending・control・registry のどれ�
 BB_SU_WHAT='この面は診断の対象の外（Cowork・チャット・クラウドのセッション〔CLAUDE_CODE_REMOTE が true〕と、入口の値〔CLAUDE_CODE_ENTRYPOINT〕が無いか一覧に無いセッションでは始めない）'
 BB_SU_IMPACT='診断を始めていない（作業フォルダを作っていない）'
 BB_SU_NEXT='Claude Code の CLI か、Claude Desktop の Code の面（Local のセッション）で実行する'
+# SURFACE_UNSUPPORTED の細目 host_codex の何が起きたか（severity/reason-codes.json の細目の what の逐語。影響と次の手段は上の 2 つのまま。
+# 試験で突き合わせる）
+BB_SU_CODEX_WHAT='Codex ではまだ診断できない（次の版で対応する）'
 
 bb_emit() {
   # $1 終了コード  $2 cmd（検証した語）  $3 run_id（検証済みか空）  $4 表示の 1 行（固定文）
@@ -287,10 +294,22 @@ bb_fail() {
 
 bb_unsupported() {
   # 対応の外の面を、作業フォルダを作る前に止める（実行単位の停止。終了コード 10）。
-  # $1 は細目（remote・entrypoint。reason-codes.json の SURFACE_UNSUPPORTED の details）
+  # $1 は細目（remote・entrypoint・host_codex。reason-codes.json の SURFACE_UNSUPPORTED の details）。何が起きたかは、細目が what を
+  # 持てばその文（host_codex は BB_SU_CODEX_WHAT）、持たなければ BB_SU_WHAT。影響と次の手段はどの細目も同じ
+  local what=$BB_SU_WHAT
+  if [ "$1" = host_codex ]; then
+    what=$BB_SU_CODEX_WHAT
+  fi
   printf '{"bb":"1","cmd":"session start","run_id":null,"ok":false,"exit":10,"stop":{"code":"SURFACE_UNSUPPORTED","detail":"%s","what":"%s","impact":"%s","next":"%s","others":[]},"reasons":["SURFACE_UNSUPPORTED"],"display":["何が起きたか: %s","影響: %s","次の手段: %s"],"next":[],"data":{}}\n' \
-    "$1" "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT" "$BB_SU_WHAT" "$BB_SU_IMPACT" "$BB_SU_NEXT"
+    "$1" "$what" "$BB_SU_IMPACT" "$BB_SU_NEXT" "$what" "$BB_SU_IMPACT" "$BB_SU_NEXT"
   exit 10
+}
+
+bb_is_codex() {
+  # Codex のモデルのシェルの環境か（CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でない）。止める向きにしか使わないので
+  # 値の形は見ない（どちらか 1 つだけ・空の値は偽）。Claude Code の中から起こした Codex（CLAUDE_CODE_ENTRYPOINT も残る）と、Codex の
+  # 中から起こした Claude Code（そのシェルに 2 つが残る）も真になり、止める側に倒れる
+  [ -n "${CODEX_THREAD_ID-}" ] && [ -n "${CODEX_TOOL_CALL_ID-}" ]
 }
 
 bb_entry_supported() {
@@ -867,6 +886,11 @@ bb_main() {
     [ "$prev" = "--nonce" ] && nonce=$arg
     prev=$arg
   done
+  # Codex のセッションは、B01 が作業フォルダもホームの下のものも作る前に止める（クラウドの印と入口の値の確かめより前。この版は Codex での
+  # 診断・再確認・点検に対応していない）
+  if [ "$1 $2" = "session start" ] && bb_is_codex; then
+    bb_unsupported host_codex
+  fi
   # クラウドのセッションは、B01 が作業フォルダを作る前に止める
   if [ "$1 $2" = "session start" ] && bb_is_remote; then
     bb_unsupported remote

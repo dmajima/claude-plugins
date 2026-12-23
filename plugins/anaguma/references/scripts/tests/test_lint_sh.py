@@ -71,6 +71,10 @@ ROWS = (
     ("sh-029", {"adapters/sub/x.json": hooks('echo "${x,,}"')}, []),
     # フックの入口のスクリプト（*.sh）も同じ走査に掛かる
     ("sh-030", {ls.SCRIPTS + "hooks/claude-pre.sh": HEAD + 'if [[ -v h ]]; then exit 0; fi\n'}, ["sh.bash4"]),
+    # Codex のフックの設定（adapters/codex.json）の command と、Codex の入口のスクリプト（codex-*.sh）も同じ走査に掛かる
+    ("sh-031", {"adapters/codex.json": hooks('bash "${PLUGIN_ROOT}/x.sh" |& cat')}, ["sh.bash4"]),
+    ("sh-032", {ls.SCRIPTS + "hooks/codex-pre.sh": "exit 0\n"}, ["sh.shebang"]),
+    ("sh-033", {ls.SCRIPTS + "hooks/codex-end.sh": "#!/usr/bin/env bash\nexit 0\n"}, []),
 )
 
 

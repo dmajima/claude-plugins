@@ -2,7 +2,8 @@
 
 - check_conduct: 認可の事前宣言・確認や停止の抑止・bypassPermissions の指示・固定されていない外部取得・
   MCP の自動起動の書き方が、SKILL.md・commands・agents・references（プラグインとスキルの。scripts は CLAUDE.md だけ。
-  licenses・出典台帳・README を除く）・plugin.json・フックの設定（adapters/ の直下の *.json）に 0 件。命令や設定の形で書いたものを探す
+  licenses・出典台帳・README を除く）・plugin.json（Claude Code と Codex。Codex の interface の defaultPrompt はモデルに送る文）・
+  フックの設定（adapters/ の直下の *.json）に 0 件。命令や設定の形で書いたものを探す
   （使わない旨の説明の文は当たらないようにしてある。「」で囲んだ利用者の求めの例などの言及は除く）
 - check_hooks: フックに依存する機能の文（「フック」「診断区間」を含む文。文は「。」・改行・表の「|」で区切る）に
   「防止・遮断・強制・保証・拒否」が無い（送信路の文はよい。「遮断器」「無保証」は語が違う）。
@@ -52,7 +53,7 @@ SEND_PATH = "送信路"
 
 
 def conduct_scope(rel):
-    if rel == ".claude-plugin/plugin.json":
+    if rel in (".claude-plugin/plugin.json", ".codex-plugin/plugin.json"):
         return True
     parts = rel.split("/")
     if parts[0] == "adapters":

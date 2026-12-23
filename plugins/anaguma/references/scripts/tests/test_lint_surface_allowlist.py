@@ -6,6 +6,9 @@ checks/surface_lint.py の check_allowlist）。
 （adapters/claude-code.json）の PreToolUse の項目が matcher を持たない（すべての道具の呼び出しに当たる。道具の名前ごとの入り口を置かない。
 Cowork の仮想マシンのシェルの入り口は LD-133 で外した。* と空の matcher も置かない）・既定の置き場所の hooks/hooks.json を置かないことを
 確かめる。ファイルが無い・読めないときは違反。
+Codex のフックの設定（adapters/codex.json。sa-025〜sa-040）: 事象の並びが Claude Code の設定と同じ・matcher の * と読めない matcher を
+置かない・ハンドラの欄は type・command・timeout だけ・command は ${PLUGIN_ROOT} と codex- の入口だけで、その入口がある・timeout は正の数で
+SessionEnd は 3 秒以下。Claude Code の設定の command は claude- の入口だけ（Codex の入口を起こさない）。
 実物: プラグインの許可名・面の表・フックの設定で違反 0 件。
 """
 import sys
@@ -54,6 +57,45 @@ def tree(change=None, hooks=None, profiles=None, drop=(), files_extra=None):
     return files
 
 
+EVENTS = ("PreToolUse", "PostToolUse", "SessionEnd", "SessionStart")
+SHORT = {"PreToolUse": "pre", "PostToolUse": "post", "SessionEnd": "end", "SessionStart": "start"}
+SCRIPT = "references/scripts/hooks/%s-%s.sh"
+
+
+def host_hooks(host, change=None):
+    """ホストのフックの設定（4 つの事象・各 1 項目・ハンドラ 1 つ）。change はその辞書を変える関数"""
+    variable = "CLAUDE_PLUGIN_ROOT" if host == "claude" else "PLUGIN_ROOT"
+    hooks = {}
+    for event in EVENTS:
+        hook = {"type": "command", "timeout": 3 if event == "SessionEnd" else 10,
+                "command": 'bash "${%s}/%s"' % (variable, SCRIPT % (host, SHORT[event]))}
+        if host == "claude":
+            hook["shell"] = "bash"
+        entry = {"hooks": [hook]}
+        if host == "claude" and event == "PostToolUse":
+            entry["matcher"] = "AskUserQuestion"
+        hooks[event] = [entry]
+    data = {"description": "x", "hooks": hooks}
+    if change is not None:
+        change(data)
+    return data
+
+
+def codex_tree(change=None, claude_change=None, text=None, scripts=True):
+    """両方のホストのフックの設定と入口のスクリプトを置いた形"""
+    files = {surface_lint.CODEX_ADAPTER: text if text is not None else json.dumps(host_hooks("codex", change))}
+    if scripts:
+        for host in ("claude", "codex"):
+            for event in EVENTS:
+                files[SCRIPT % (host, SHORT[event])] = "#!/usr/bin/env bash\nexit 0\n"
+    return tree(hooks=host_hooks("claude", claude_change), files_extra=files)
+
+
+def codex_hook(event, **values):
+    """Codex の設定の event のハンドラの欄を変える関数"""
+    return lambda data: data["hooks"][event][0]["hooks"][0].update(values)
+
+
 def vm_tool(data):
     data["command_tools"]["mcp__workspace__bash"] = {"status": "observed", "observed": dict(ss.TEST_OBSERVED), "input_keys": ["command"],
                                                      "input": {"command": "command", "timeout": None, "background": None}}
@@ -88,6 +130,26 @@ ROWS = (
     ("sa-023", tree(hooks={"hooks": {"PostToolUse": [{"matcher": "AskUserQuestion", "hooks": []}]}}), ["surface.allowlist"]),
     # 既定の置き場所の hooks/hooks.json は、マニフェストの hooks の設定と二重に登録されるので置かない
     ("sa-024", tree(files_extra={surface_lint.IMPLICIT_HOOKS: json.dumps(HOOKS)}), ["surface.allowlist"]),
+    # Codex のフックの設定（事象の並びは Claude Code と同じ。command は ${PLUGIN_ROOT} と codex- の入口だけ）
+    ("sa-025", codex_tree(), []),
+    ("sa-026", codex_tree(lambda d: d.update({"hooks": dict(reversed(list(d["hooks"].items())))})), ["surface.codex"]),
+    ("sa-027", codex_tree(lambda d: d["hooks"].pop("SessionEnd")), ["surface.codex"]),
+    ("sa-028", codex_tree(lambda d: d["hooks"]["PreToolUse"][0].update({"matcher": "*"})), ["surface.codex"]),
+    ("sa-029", codex_tree(lambda d: d["hooks"]["PostToolUse"][0].update({"matcher": "("})), ["surface.codex"]),
+    # 読める正規表現の matcher は形としては通す（すべてに当てるときは置かない）
+    ("sa-030", codex_tree(lambda d: d["hooks"]["PostToolUse"][0].update({"matcher": "Bash|apply_patch"})), []),
+    ("sa-031", codex_tree(codex_hook("PreToolUse", shell="bash")), ["surface.codex"]),
+    ("sa-032", codex_tree(codex_hook("PreToolUse", command='bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/codex-pre.sh"')), ["surface.codex"]),
+    ("sa-033", codex_tree(codex_hook("PreToolUse", command='bash "${PLUGIN_ROOT}/references/scripts/hooks/claude-pre.sh"')), ["surface.codex"]),
+    ("sa-034", codex_tree(codex_hook("PreToolUse", command='bash "${PLUGIN_ROOT}/references/scripts/hooks/codex-pre.sh" x')), ["surface.codex"]),
+    ("sa-035", codex_tree(scripts=False), ["surface.codex"] * 4),
+    ("sa-036", codex_tree(codex_hook("SessionEnd", timeout=10)), ["surface.codex"]),
+    ("sa-037", codex_tree(codex_hook("PreToolUse", timeout="10")), ["surface.codex"]),
+    ("sa-038", codex_tree(codex_hook("PostToolUse", timeout=0)), ["surface.codex"]),
+    ("sa-039", codex_tree(text="{broken"), ["surface.codex"]),
+    # Claude Code の設定は claude- の入口だけを起こす
+    ("sa-040", codex_tree(claude_change=lambda d: d["hooks"]["SessionStart"][0]["hooks"][0].update(
+        {"command": 'bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/codex-start.sh"'})), ["surface.allowlist"]),
 )
 
 

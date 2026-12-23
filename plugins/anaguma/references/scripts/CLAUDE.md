@@ -22,7 +22,7 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 | `preflight/` | 開始前の検査・設定の基準・対話か非対話かの判定・版の読み取り |
 | `report/` | 報告書 2 ファイルの生成・マスク |
 | `refresh/` | 鮮度の走査・点検の取得 |
-| `hooks/` | フックの入口のスクリプト（イベントごとの `claude-pre.sh`・`claude-post.sh`・`claude-end.sh`・`claude-start.sh`）・フックの判定（guard.sh・guard.py）・封印（seal.sh。利用者が Claude Code の外の端末で打つ、残った封印を外す命令 `release` を含む。モデルは起動しない）・試験とフックの所要時間を測る道具（`tests/`）。guard.sh・seal.sh の外部の命令はすべて `command -p`（標準の PATH）で引き、対象の場所へ cd しない（「フックの外部の命令」の節）。それらを起こす入口のスクリプトの形は「フックの入口のスクリプト」の節、記録の形を変えるときの決まりは「制御面の記録の互換の規則」の節 |
+| `hooks/` | フックの入口のスクリプト（Claude Code のイベントごとの `claude-pre.sh`・`claude-post.sh`・`claude-end.sh`・`claude-start.sh` と、Codex の `codex-pre.sh`・`codex-post.sh`・`codex-end.sh`・`codex-start.sh`。Codex の 4 つは、この版では何もせずに 0 で終える）・フックの判定（guard.sh・guard.py）・封印（seal.sh。利用者が Claude Code の外の端末で打つ、残った封印を外す命令 `release` を含む。モデルは起動しない）・試験とフックの所要時間を測る道具（`tests/`）。guard.sh・seal.sh の外部の命令はすべて `command -p`（標準の PATH）で引き、対象の場所へ cd しない（「フックの外部の命令」の節）。それらを起こす入口のスクリプトの形は「フックの入口のスクリプト」の節、記録の形を変えるときの決まりは「制御面の記録の互換の規則」の節 |
 | `checks/` | 決定論の検査（lint） |
 | `setup/` | venv の構築と破棄（`requirements.txt` は空） |
 | `run/` | 開発者が手で試験などを回すときに任意で使う、時間の上限つきの起動のラッパー（`run_via_job.sh`。bash の timeout で包む。Python を PowerShell から起動しないので Start-Job は使わない。診断の手順からは使わない） |
@@ -30,7 +30,7 @@ bb は本プラグインの内部の識別子の接頭辞である（`bb.sh`・`
 
 ## 利用ルール
 
-1. モデルはスクリプトを直接起動しない。シェルの道具（Bash）では、bb.sh の封筒の `next` にある命令の文字列をそのまま実行する（最初の `session start` だけは SKILL.md の命令で、起動の部品 `bb-start.sh` を通して呼ぶ）。0.1.0 で使える面は CLI と Desktop の Code の面（Local のセッション）だけで、Cowork とチャットは対象の外（入口のシェルの道具の確かめ〔FT-SF1〕か、B01・B03 の SURFACE_UNSUPPORTED で止まる。`../safety/window.md` の 11 章）
+1. モデルはスクリプトを直接起動しない。シェルの道具（Bash）では、bb.sh の封筒の `next` にある命令の文字列をそのまま実行する（最初の `session start` だけは SKILL.md の命令で、起動の部品 `bb-start.sh` を通して呼ぶ）。0.1.0 で使える面は CLI と Desktop の Code の面（Local のセッション）だけで、Cowork とチャットは対象の外（入口のシェルの道具の確かめ〔FT-SF1〕か、B01・B03 の SURFACE_UNSUPPORTED で止まる。`../safety/window.md` の 11 章）。Codex も対象の外で、B01（C1）が、クラウドの印と入口の値の確かめより前に、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED（細目 host_codex。bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方がある）で止まる（シェルの道具が無い Codex の面は FT-SF3。`../hosts/codex.md`）
 2. bb.sh への引数に、利用者の文字列（パス・自由記入）を入れない。Write で inbox に書き、`--inbox <名前>` で渡す
 3. Python は、bb.sh が記録した venv の python に `-I -B` を付けて起動する（`-B` はこのフォルダに __pycache__ を書かないため）。モデルが python を直接呼ばない。pip で何も入れない
 4. ネットワークを使うのは `probe/probe_net.py`・`intel/intel_net.py`・`refresh/refresh_net.py` の 3 つだけ
@@ -51,6 +51,16 @@ Claude Code のフックの設定は `../../adapters/claude-code.json`（`../../
 | 入れないもの | 外部の命令・python の起動・コマンドの置換・道具の入力（tool_input）の値の展開・cd・ほかのファイルの読み込み・道具の名前ごとの PreToolUse の入口（入口は matcher の無い 1 本だけ） |
 | 変えたときに通す試験と検査 | `tests/test_hooks_allowlist.py`（AdapterJson〔設定の形・timeout・matcher〕・EntryScripts〔入口のコードの行の全体・組み込みだけ・名前の変数〕・AdapterCommand〔command を bash -c で起こす通し〕）・`hooks/tests/test_hooks.sh`（入口を起こした振る舞い・ホームの規則・AD の節の通し）・`checks/sh_rules.py`（bash の構文）・`checks/surface_lint.py`（PreToolUse の項目に matcher が無い・`hooks/hooks.json` を置かない）・`checks/classc.py`（plugin.json の hooks）・`checks/naming.py`（名前の変数と置き場所の綴り）。自己試験（`entry/bb.sh selftest`）で全部が回る |
 | 一緒に直すもの | 記録の綴りかホームの決め方を変えるときは、4 つの入口のスクリプト・`hooks/guard.sh`・`hooks/seal.sh`・`hooks/guard.py`・`entry/bb.sh` の同じ規則を同じコミットで直す |
+
+Codex のフックの設定は `../../adapters/codex.json`（`../../.codex-plugin/plugin.json` の hooks が指す）。事象の並びは Claude Code の設定と同じ（PreToolUse・PostToolUse・SessionEnd・SessionStart）で、この版の入口は何もしない（Codex では B01・C1 が細目 host_codex で止まり、診断区間も封印も置かないので、検査も記録も要らない）。
+
+| 項目 | 内容 |
+|---|---|
+| 入口 | `hooks/codex-pre.sh`・`hooks/codex-post.sh`・`hooks/codex-end.sh`・`hooks/codex-start.sh`。名前の `codex-` が、入口を起こすホスト（Codex）を示す。ホストは環境変数でなく、起きた入口で決める（Codex のフックにも CLAUDE_PLUGIN_ROOT が立つ） |
+| command の形 | `bash "${PLUGIN_ROOT}/references/scripts/hooks/codex-<名前>.sh"` だけ（Codex は `${PLUGIN_ROOT}` を実行の前に文字として置き換える）。matcher を置かない（`*` は正規表現として読めない）。ハンドラの欄は type・command・timeout だけ（Claude Code だけの shell を置かない）。timeout は PreToolUse・PostToolUse・SessionStart が 10 秒、SessionEnd が 3 秒（Codex の上限） |
+| 許す中身 | 注記と `exit 0` の 1 行だけ。入力を読まず、何も書かず（標準出力・標準エラー・ファイル）、制御面（ホームの `.claude` の下）を見ず、guard.sh・seal.sh を起こさない。Claude Code の制御面に記録があっても同じで、ホームの下に何も作らない。名前を使わないので `checks/naming.py` の SHELL_FILES に置かない |
+| 信頼 | 入れた直後の Codex のフックは未信頼で、利用者が信頼するまで動かない。信頼しても守りは増えない。次の版でスクリプトが変わるので、信頼はそのときにやり直す |
+| 変えたときに通す試験と検査 | `tests/test_hooks_allowlist.py`（CodexAdapterJson〔設定の形・timeout・事象の並び〕・CodexEntryScripts〔コードの行の全体〕・CodexAdapterCommand〔command を bash -c で起こす通し。入力を読まない・何も書かない・Claude Code の記録に触れない〕）・`tests/test_l2_codex_start.py`（フックと B01・C1 の通し）・`checks/surface_lint.py`（規則 surface.codex）・`checks/classc.py`（Codex のマニフェスト）・`checks/sh_rules.py`・`checks/naming.py` |
 
 ## フックの外部の命令
 

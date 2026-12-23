@@ -55,6 +55,10 @@ ROWS = (
     ("wh-013", tree({DOC: "フックは止める。保証はしない旨は別の文に書く。\n"}), []),
     ("wh-014", tree({DOC: "| フック | 止める |\n|---|---|\n"}), []),
     ("wh-015", tree({"skills/s/README.md": "フックの自己確認で呼び出しが拒否されます\n"}), ["wording.hooks"]),
+    # Codex のフックの設定の説明とマニフェストも見る（adapters/ の直下の *.json と .codex-plugin/plugin.json）
+    ("wh-016", tree({"adapters/codex.json": json.dumps({"description": "Codex のフックが送信を遮断する"}, ensure_ascii=False)}), ["wording.hooks"]),
+    ("wh-017", tree({".codex-plugin/plugin.json": json.dumps({"description": "フックで書き込みを防止する"}, ensure_ascii=False)}), ["wording.hooks"]),
+    ("wh-018", tree({"adapters/codex.json": json.dumps({"description": "この版の Codex のフックは何もしない"}, ensure_ascii=False)}), []),
 )
 
 

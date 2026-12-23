@@ -2,6 +2,8 @@
 # - 一覧の読み込み・全順序・3 要素（what・impact・next）の組み立て・一覧の外の拒否・since の検査
 # - 一覧の形: {"schema": "bb.reason-codes/1", "source", "note", "groups": [{"id", "label"}],
 #   "items": [{"code", "group", "order", "stage", "since", "what", "impact", "next", "details"}]}。未知の欄は拒む
+# - 細目（details の各要素）は {"id", "label"} に、任意の "what"（その細目で止めたときの何が起きたか。項目の what の代わりに出す）を
+#   足した形。impact と next は項目の文のまま。ほかの欄は拒む
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -18,6 +20,9 @@ RELEASE = "0.1.0"
 SCHEMA = "bb.reason-codes/1"
 TOP_KEYS = ("schema", "source", "note", "groups", "items")
 ITEM_KEYS = ("code", "group", "order", "stage", "since", "what", "impact", "next", "details")
+# 細目の欄（id と label は必ず。what は任意）
+DETAIL_KEYS = ("id", "label")
+DETAIL_OPTIONAL = ("what",)
 STAGES = ("item", "run", "both")
 SINCE = ("0.1.0", "0.2.0")
 # 実行単位のコードの評価の順（一覧は順序を定めないので、ここで固定する）
@@ -70,17 +75,23 @@ def parse_document(data):
 
 
 def _details(item, code):
+    """(細目の ID の並び, 細目の ID → what の辞書)。細目の無いコードは (None, {})"""
     details = item.get("details")
     if details is None:
-        return None
+        return None, {}
     if not isinstance(details, list):
         raise ReasonError("理由コードの細目の形が違います: " + code)
     ids = []
+    whats = {}
     for detail in details:
-        if not isinstance(detail, dict) or not isinstance(detail.get("id"), str) or not detail["id"]:
+        if not isinstance(detail, dict) or not set(DETAIL_KEYS) <= set(detail) or not set(detail) <= set(DETAIL_KEYS + DETAIL_OPTIONAL):
+            raise ReasonError("理由コードの細目の形が違います: " + code)
+        if any(not isinstance(detail[name], str) or not detail[name] for name in detail) or detail["id"] in ids:
             raise ReasonError("理由コードの細目の形が違います: " + code)
         ids.append(detail["id"])
-    return ids
+        if "what" in detail:
+            whats[detail["id"]] = detail["what"]
+    return ids, whats
 
 
 class ReasonBook(object):
@@ -89,6 +100,8 @@ class ReasonBook(object):
     def __init__(self, items, group_ids=None):
         self.by_code = {}
         self.detail_ids = {}
+        # コード → {細目の ID → what}（細目の what を持つものだけ）
+        self.detail_whats = {}
         for item in items:
             if not isinstance(item, dict) or sorted(item) != sorted(ITEM_KEYS):
                 raise ReasonError("理由コードの項目の欄が違います")
@@ -108,7 +121,7 @@ class ReasonBook(object):
                     raise ReasonError("理由コードの文が欠けています: " + code)
             if item.get("impact") is not None and not isinstance(item.get("impact"), str):
                 raise ReasonError("理由コードの影響の形が違います: " + code)
-            self.detail_ids[code] = _details(item, code)
+            self.detail_ids[code], self.detail_whats[code] = _details(item, code)
             self.by_code[code] = item
 
     def is_known(self, code):
@@ -145,7 +158,8 @@ class ReasonBook(object):
         return sorted(unique, key=self._rank)
 
     def stop(self, code, impact=None, detail=None, others=(), next_extra=None):
-        """3 要素（what・impact・next）。what と next は一覧の逐語、impact は呼び手が件数から作る（無ければ一覧の逐語）"""
+        """3 要素（what・impact・next）。what と next は一覧の逐語（細目が what を持てば、what はその細目の逐語）、impact は呼び手が
+        件数から作る（無ければ一覧の逐語）"""
         item = self.check_emittable(code)
         if impact is None:
             impact = item.get("impact")
@@ -154,9 +168,10 @@ class ReasonBook(object):
         ids = self.detail_ids.get(code)
         if detail is not None and (ids is None or detail not in ids):
             raise ReasonError("一覧に無い細目: %s %s" % (code, detail))
+        what = self.detail_whats.get(code, {}).get(detail, item["what"])
         next_text = join_next(item["next"], next_extra)
         rest = [other for other in self.sort(others) if other != code]
-        return {"code": code, "detail": detail, "what": item["what"], "impact": impact, "next": next_text, "others": rest}
+        return {"code": code, "detail": detail, "what": what, "impact": impact, "next": next_text, "others": rest}
 
 
 def join_next(base, extra):
