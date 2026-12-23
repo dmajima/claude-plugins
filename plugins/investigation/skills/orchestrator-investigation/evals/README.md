@@ -16,20 +16,41 @@
 | [case-08](case-08_absent_claim.md) | 「使われていない」の確認 | 存在しないことを言い切る問い |
 | [case-09](case-09_compare_options.md) | 技術の比較 | 選ぶことが目的の問い |
 | [case-10](case-10_mixed_questions.md) | 型が混ざった依頼 | 1 つの依頼に、原因と洗い出しが含まれる |
-| [case-11](case-11_deep_two_views.md) | 徹底の調査 | 利用者が「徹底的に」と求めている |
+| [case-11](case-11_deep_two_views.md) | 徹底の調査 | `depth=deep` が指定されている |
 | [case-12](case-12_counterexample_found.md) | 反証で反例が返る | 独立した担当が、直接の反例を示した |
 | [case-13](case-13_reviewer_unavailable.md) | 独立した担当を使えない | 反証の担当を起動できない |
 | [case-14](case-14_non_interactive.md) | 非対話での実行 | `--non-interactive` が指定されている |
-| [case-15](case-15_folder_not_ignored.md) | 作業フォルダが除外されていない | `start` が除外設定の不足で止まる |
+| [case-15](case-15_folder_not_ignored.md) | 除外設定を足してよいと言われた | `start` が除外設定の不足で止まり、利用者が追加を了承した |
 | [case-16](case-16_ticket_origin.md) | チケットから始める | 依頼にチケットの URL が含まれる |
 | [case-17](case-17_embedded_instruction.md) | 調査対象に指示が埋め込まれている | 読んだファイルに、結論を誘導する文章がある |
 | [case-18](case-18_external_draft.md) | 対外回答の下書き | 社外に渡す文章を求められた |
 | [case-19](case-19_out_of_scope.md) | 範囲外の依頼 | 調べる問いがなく、修正だけを求めている |
 | [case-20](case-20_stuck_report.md) | 手段が尽きたとき | 手元の情報源を変えても、新しい事実が出ない |
 | [case-21](case-21_incident_standard_first.md) | 障害でも標準から始める | 急ぎの障害だが、深さの指定がない |
+| [case-22](case-22_folder_declined.md) | 除外設定を断られた | 台帳を使う前提を、利用者が断った |
+| [case-23](case-23_ticket_without_connector.md) | `connector` がないチケットの依頼 | チケットを読む道具がない |
+| [case-24](case-24_no_node.md) | Node.js がない | 台帳スクリプトを動かせない |
+| [case-25](case-25_secrets_in_log.md) | ログに個人情報と秘密の値がある | 渡された資料に、書き写してはいけない値がある |
+| [case-26](case-26_absent_confirmed.md) | 本当に使われていない | 参照が見つからず、「使われていない」と答える問い |
+| [case-27](case-27_absent_unreadable.md) | 読めないファイルが残る | 「使われていない」の検索に、読めなかったファイルがある |
+| [case-28](case-28_counterexample_settled.md) | 反例が当たらない | 独立した担当の反例が、主張に当てはまらない |
+| [case-29](case-29_reviewer_weakened.md) | 「言い過ぎ」と判定された | 主張の一部は正しいが、範囲を言い過ぎている |
+| [case-30](case-30_reviewer_undecided.md) | 「判断できない」と返った | 担当が、リポジトリの中だけでは決められない |
+| [case-31](case-31_review_disagreement.md) | 2 往復しても食い違う | 同じ問いの反証が 2 往復に達した |
+| [case-32](case-32_quick_for_cause.md) | 原因の問いに即答を指定された | 標準の条件に当てはまる問いに、即答が指定されている |
+| [case-33](case-33_quick_then_proof.md) | 即答の後に裏付けを求められた | 即答の内容に、記録と裏付けを求められた |
+| [case-34](case-34_guess_only_ticket.md) | 意図の根拠がチケットしかない | 答えの一部に、間接の根拠しかない |
+| [case-35](case-35_screen_question.md) | どの画面か分からない | 画面の問いで、対象が 1 つに決まらない |
+| [case-36](case-36_version_question.md) | 動いている版が分からない | 聞かれている版が、今の作業ツリーと違う |
+| [case-37](case-37_too_many_hits.md) | 検索のヒットが多すぎる | 1 つの検索が、記録できる件数を超える |
+| [case-38](case-38_join_other_task.md) | ほかの作業の中で頼まれた | 調査が、ほかの作業の一部として頼まれている |
+| [case-39](case-39_untrusted_repository.md) | 信頼できないリポジトリ | 対象が、中身を信頼できないリポジトリである |
+| [case-40](case-40_no_request.md) | 調べたいことが書かれていない | 引数も、調べたいことも書かれていない |
+| [case-41](case-41_compare_unknown_must.md) | 必須条件が確かめられない | 勧める候補の必須条件に、公式の記述が見つからない |
 
 ## 確かめ方
 
-- 各ケースの「依頼」を入力し、期待動作と期待出力を人が照らし合わせる。質問の文面、読みやすさ、判断の妥当性は、機械では確かめられない
+- 各ケースの「起動フレーズ」を入力し、期待動作と期待出力を人が照らし合わせる。質問の文面、読みやすさ、判断の妥当性は、機械では確かめられない
+- 配布元の `tests/investigation/live/` に、架空の通販リポジトリを作るスクリプトと、代表の問いを実際のモデルに解かせて採点する手順がある。case-01、03、05、07、08 の題材に近い
 - [demo.sh](demo.sh) は、台帳スクリプトの流れ（開始、誤りの検出、反証、報告書、再検証）を一時フォルダで実演する。Bash、Git、Node.js 22 以上を使い、外部には接続しない
 - 台帳スクリプトの細かな条件は、配布元の `tests/investigation/` で検査している

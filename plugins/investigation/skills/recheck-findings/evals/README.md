@@ -14,7 +14,13 @@
 | [case-06](case-06_edited_ledger.md) | 台帳が手で直されている | 台帳の内容と封印の値が合わない |
 | [case-07](case-07_no_ledger_found.md) | 過去の調査が見つからない | 指定された調査の台帳が存在しない |
 | [case-08](case-08_new_override.md) | 根拠は同じだが上書きが増えた | 引用した箇所は同じで、検索の結果だけが増えた |
+| [case-09](case-09_several_candidates_non_interactive.md) | 候補が複数で、質問できない | `--non-interactive` で、対象が 1 つに決まらない |
+| [case-10](case-10_non_interactive_affected.md) | 影響があったが、質問できない | `--non-interactive` で、根拠が変わっていた |
+| [case-11](case-11_missing_and_ambiguous.md) | 根拠がなくなった、または 1 つに決まらない | `missing` か `ambiguous` の根拠がある |
+| [case-12](case-12_by_hand.md) | Web と証言の根拠 | 根拠が、機械で照合できない種類だけである |
+| [case-13](case-13_no_node.md) | Node.js がない | 照合のスクリプトを動かせない |
+| [case-14](case-14_finished_and_continue.md) | 回答済みの調査の続き | 続きを頼まれたが、問いに残りがない |
 
 ## 確かめ方
 
-各ケースの「依頼」を入力し、期待動作と期待出力を人が照らし合わせる。照合の動きは[受付のスキルの実演](../../orchestrator-investigation/evals/demo.sh)でも見られる。
+各ケースの「起動フレーズ」を入力し、期待動作と期待出力を人が照らし合わせる。照合の動きは[受付のスキルの実演](../../orchestrator-investigation/evals/demo.sh)でも見られる。

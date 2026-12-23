@@ -13,7 +13,11 @@
     { "id": "E3", "path": "docs/spec.md", "lines": "3", "expect": "5,000", "fact": "仕様書の基準額は 5,000 円" }
   ],
   "scans": [{ "id": "S1", "q": "Q1", "find": "Shipping.FreeLimit" }],
-  "sort": [{ "q": "Q1", "match": "**", "as": "in", "label": "基準額の定義と参照" }],
+  "sort": [
+    { "q": "Q1", "match": "src/Order/Shipping.cs:9", "as": "in", "label": "基準額の参照" },
+    { "q": "Q1", "match": "web.config:3", "as": "in", "label": "基準額の定義" },
+    { "q": "Q1", "match": "tests/**", "as": "out", "reason": "テスト用の設定" }
+  ],
   "claims": [
     { "id": "C1", "q": "Q1", "text": "会員は常に無料。非会員は、合計が基準額以上（ちょうどを含む）なら無料", "supports": ["E1"] },
     { "id": "C2", "q": "Q1", "text": "基準額は設定ファイルで 8,000 円に上書きされている", "supports": ["E1", "E2"] },

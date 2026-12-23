@@ -49,7 +49,7 @@ cat > "$notes/notes-01.json" <<'JSON'
     { "id": "C3", "q": "Q1", "text": "会員は常に送料無料。非会員は合計 8,000 円以上で無料", "supports": ["C1", "C2"] },
     { "id": "C4", "q": "Q1", "role": "documented", "text": "仕様書には 5,000 円と書かれていて、設定と食い違う", "supports": ["E3"] }],
   "scans": [{ "id": "S1", "q": "Q1", "find": "Shipping.FreeLimit" }],
-  "sort": [{ "q": "Q1", "match": "**", "as": "in", "label": "定義と参照" }] }
+  "sort": [{ "q": "Q1", "match": "web.config", "as": "in", "label": "定義" }, { "q": "Q1", "match": "src/Shipping.cs:3", "as": "in", "label": "参照" }] }
 JSON
 run add --task "$task" --notes workspace/notes-01.json
 
@@ -63,11 +63,17 @@ cat > "$notes/review-B1.json" <<'JSON'
 JSON
 run add --task "$task" --notes workspace/review-B1.json
 
-step '5. 報告書'
-run report --task "$task"
-sed -n '/^## 結論/,/^#### 洗い出し/p' "$root/.agent/.local/work/$task/report.md"
+step '5. 支持されたあとに根拠を差し替えることはできない'
+cat > "$notes/swap.json" <<'JSON'
+{ "evidence": [{ "id": "E2", "path": "docs/spec.md", "lines": "1", "expect": "5,000", "fact": "差し替え" }] }
+JSON
+run add --task "$task" --notes workspace/swap.json && exit 1
 
-step '6. コードが変わったあとの再検証'
+step '6. 報告書（結論の部分）'
+run report --task "$task"
+sed -n '/^## 結論/,/^確度の読み方/p' "$root/.agent/.local/work/$task/report.md"
+
+step '7. コードが変わったあとの再検証'
 printf '<add key="Shipping.FreeLimit" value="10000" />\n' > "$root/web.config"
 { echo '// moved down by one line'; cat "$root/src/Shipping.cs"; } > "$notes/moved.cs" && mv "$notes/moved.cs" "$root/src/Shipping.cs"
 run recheck --task "$task"

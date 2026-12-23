@@ -4,9 +4,9 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import * as files from '../../plugins/investigation/references/scripts/ledger/files.mjs'
-import { hasSecret, knownSecrets, mask } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
-import { place } from '../../plugins/investigation/references/scripts/ledger/recheck.mjs'
-import { mergeHits, search, sortHits, toMatcher, unread } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
+import { hasSecret, knownSecrets, mask, maskPatch, recall, recallPart } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
+import { findBlock, place, surroundings } from '../../plugins/investigation/references/scripts/ledger/recheck.mjs'
+import { listFiles, mergeHits, prepare, runAll, search, sortHits, toMatcher, unread } from '../../plugins/investigation/references/scripts/ledger/scan.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
 
 // Shift_JIS and EUC-JP bytes, because Node.js can only decode them.
@@ -27,9 +27,17 @@ test('Japanese encodings are told apart, even for very short text', () => {
   }
   assert.equal(files.decode(Buffer.from('\ufeff送料')).text, '送料')
   assert.equal(files.decode(Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('送料', 'utf16le')])).text, '送料')
+  assert.equal(files.decode(Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from('送料', 'utf16le').swap16()])).text, '送料')
+  assert.deepEqual(files.decode(Buffer.from('\x1b$BAwNA\x1b(B', 'latin1')), { text: '送料', encoding: 'iso-2022-jp' })
   assert.equal(files.decode(Buffer.from([1, 0, 2])), null)
   assert.equal(files.decode(euc('会員'), 'euc-jp').text, '会員')
-  assert.throws(() => files.decode(Buffer.from([0xff]), 'utf-8'), /cannot decode/)
+  // A named encoding is used even when a byte is broken, and the result says so.
+  assert.deepEqual(files.decode(Buffer.from([0x61, 0xff, 0x62]), 'utf-8'), { text: 'a\ufffdb', encoding: 'utf-8', lossy: true })
+  assert.equal(files.decode(Buffer.from([0x61, 0xff, 0x62])), null)
+  // A log that was cut inside its first or last character is not taken for another encoding.
+  const whole = Buffer.from('会員の送料は無料です')
+  for (const part of [whole.subarray(1), whole.subarray(2), whole.subarray(0, -1), whole.subarray(0, -2), whole.subarray(1, -1)]) assert.deepEqual([files.decode(part).encoding, files.decode(part).lossy], ['utf-8', true])
+  assert.throws(() => files.decode(Buffer.from('a'), 'no-such-name'), /unknown encoding/)
 })
 
 test('line ranges reject zero, reversed and malformed values', () => {
@@ -53,9 +61,13 @@ test('paths cannot leave the root or hide a control character', () => {
 test('documents and comments are not treated as behaviour', () => {
   for (const [path, lines, expected] of [
     ['a.cs', ['// limit is 5000', '', '  // yes'], 'comment'], ['a.cs', ['// limit', 'var x = 1;'], 'code'], ['a.py', ['# note'], 'comment'], ['a.sh', ['#!/bin/bash'], 'code'],
-    ['a.css', ['#main { color: red }'], 'code'], ['a.sql', ['-- note'], 'comment'], ['a.vb', ["' note"], 'comment'], ['a.html', ['<!-- note -->'], 'comment'], ['a.html', ['<p>x</p>'], 'code'],
-    ['docs/spec.md', ['x'], 'document'], ['README', ['x'], 'document'], ['a.ini', ['; note'], 'comment'], ['web.config', ['<!-- <add key="a" /> -->'], 'comment'], ['a.unknown', ['// x'], 'code']
+    ['a.css', ['#main { color: red }'], 'code'], ['a.css', ['* { margin: 0 }'], 'code'], ['a.css', ['/* note */'], 'comment'], ['a.php', ["#[Route('/fee')]"], 'code'], ['a.php', ['# note'], 'comment'], ['a.sql', ['-- note'], 'comment'], ['a.vb', ["' note"], 'comment'], ['a.html', ['<!-- note -->'], 'comment'], ['a.html', ['<p>x</p>'], 'code'],
+    ['docs/spec.md', ['x'], 'document'], ['README', ['x'], 'document'], ['a.ini', ['; note'], 'comment'], ['web.config', ['<!-- <add key="a" /> -->'], 'comment'], ['a.unknown', ['// x'], 'code']    , ['requirements.txt', ['flask==1.0'], 'code'], ['src/CMakeLists.txt', ['add_library(a)'], 'code'], ['requirements-dev.txt', ['pytest'], 'code'], ['notes.txt', ['x'], 'document']
   ]) assert.equal(files.natureOf(path, lines), expected, path + ' ' + lines[0])
+  // A line inside a longer comment looks like code when it is quoted alone.
+  const xml = ['<a>', '<!-- was:', '<add key="FreeLimit" value="1" />', '-->', '<add key="FreeLimit" value="2" />', '</a>'], js = ['/*', 'limit = 1', ' */ run()', 'glob("src/*")', 'limit = 2']
+  assert.deepEqual([files.natureOf('web.config', xml, 3, 3), files.natureOf('web.config', xml, 5, 5), files.natureOf('web.config', xml, 3, 5)], ['comment', 'code', 'code'])
+  assert.deepEqual([files.natureOf('a.js', js, 2, 2), files.natureOf('a.js', js, 3, 3), files.natureOf('a.js', js, 5, 5)], ['comment', 'code', 'code'])
 })
 
 test('files that hold secrets are recognised under other spellings', () => {
@@ -84,16 +96,21 @@ const kept = [
 test('known secret formats are hidden and ordinary code is left alone', () => {
   for (const [path, text, secret] of samples) {
     const result = mask(text, { path })
-    assert.ok(!result.text.includes(secret), path + ': ' + result.text)
-    assert.equal(result.text.split('\n').length, text.split('\n').length)
+    assert.ok(!result.includes(secret), path + ': ' + result)
+    assert.equal(result.split('\n').length, text.split('\n').length)
     if (!['a.yml', 'a.properties'].includes(path)) assert.ok(hasSecret(text), text)
   }
-  for (const [path, text] of kept) assert.equal(mask(text, { path }).text, text)
+  for (const [path, text] of kept) assert.equal(mask(text, { path }), text)
+})
+
+test('notes may not repeat a value, but may talk about settings', () => {
+  for (const text of [j('the log shows token=', 'abc123def4'), j('password: ', 'hunter2hunter2')]) assert.ok(hasSecret(text), text)
+  for (const text of ['password= is empty', 'token = GetToken() is called', 'the key apiKey: is missing', 'secret=****', 'api_key: set in the DB']) assert.ok(!hasSecret(text), text)
 })
 
 test('logs also hide contact details but keep times and numbers', () => {
   const text = 'at 1766480000000 user taro@example.com tel 090-1234-5678 card 4111 1111 1111 1111 order 20261223000123 password=abc'
-  assert.equal(mask(text, { path: 'app.log', people: true }).text, 'at 1766480000000 user **** tel **** card **** order 20261223000123 password=****')
+  assert.equal(mask(text, { path: 'app.log', people: true }), 'at 1766480000000 user **** tel **** card **** order 20261223000123 password=****')
 })
 
 test('one very long line does not stall masking', () => {
@@ -117,13 +134,13 @@ test('searching reads every Japanese encoding and says what it could not read', 
   const repo = folder({
     'src/utf8.cs': '// 送料無料\nvar a = 1;\r\n// 送料無料\n', 'src/sjis.cs': sjis('// 送料無料の条件\n'), 'src/euc.cs': euc('// 送料無料\n'),
     'src/wide.cs': Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from('// 送料無料\n', 'utf16le')]), 'src/latin.cs': Buffer.from([0x2f, 0x2f, 0x20, 0xe9, 0x20, 0x46, 0x6f, 0x6f, 0x0a]),
-    'src/raw': Buffer.from([1, 0, 2, 3]), 'img/a.png': Buffer.from([1, 0]), 'big.txt': Buffer.alloc(5 * 1024 * 1024 + 1, 0x20), 'cert.pem': 'x', '.env': 'FREE_LIMIT=5000\n', 'node_modules/a.js': '送料無料'
+    '.agent/.local/work/20260101_01_x/notes.json': '送料無料 Foo', 'src/raw': Buffer.from([1, 0, 2, 3]), 'img/a.png': Buffer.from([1, 0]), 'big.txt': Buffer.alloc(5 * 1024 * 1024 + 1, 0x20), 'cert.pem': 'x', '.env': 'FREE_LIMIT=5000\n', 'node_modules/a.js': '送料無料', 'spec.xlsx': 'x', 'old.pdf': 'x'
   })
   const result = search(repo, { find: '送料無料' })
   assert.deepEqual(result.hits.map(h => h.path + ':' + h.line + ':' + h.nth), ['src/euc.cs:1:0', 'src/sjis.cs:1:0', 'src/utf8.cs:1:0', 'src/utf8.cs:3:1', 'src/wide.cs:1:0'])
   assert.deepEqual(result.skipped, { 'too-large': ['big.txt'], secret: ['cert.pem'], unreadable: ['src/latin.cs'], binary: ['src/raw'] })
   assert.deepEqual(unread(result).sort(), ['big.txt', 'src/latin.cs', 'src/raw'])
-  assert.equal(result.assets, 1)
+  assert.deepEqual([result.assets, result.office], [1, 2])
   // ASCII words are found in unknown encodings too. Values in .env never appear.
   assert.deepEqual(search(repo, { find: 'Foo' }).hits.map(h => h.path), ['src/latin.cs'])
   assert.deepEqual(search(repo, { find: 'FREE_LIMIT' }).hits.map(h => h.text), ['FREE_LIMIT=****'])
@@ -131,11 +148,42 @@ test('searching reads every Japanese encoding and says what it could not read', 
   assert.equal(unread(search(repo, { find: '送料無料', not: ['big.txt', 'src/{latin.cs,raw}'] })).length, 0)
 })
 
+test('every sign can be searched for as it is', () => {
+  const signs = [...'!"#$%&\'()*+,-./:;<=>?@[\\]^_`{|}~'], repo = folder({ 'a.txt': signs.map(s => `x${s}y`).join('\n') + '\n' })
+  for (const [i, sign] of signs.entries()) for (const extra of [{}, { ignoreCase: true }, { word: true }]) assert.deepEqual(search(repo, { find: `x${sign}y`, ...extra }).hits.map(h => h.line), [i + 1], sign)
+  assert.throws(() => search(repo, { find: 'a\nb' }), /one line at a time/)
+  assert.throws(() => search(repo, { find: '会員', word: true }), /Leave it out for Japanese/)
+})
+
+test('several searches share one pass and keep their own results', () => {
+  const repo = folder({ 'a.cs': 'one two\n', 'b.cs': 'two\n', 'c.md': '二\n', 'bytes': Buffer.from([0, 1]), 'latin.cs': Buffer.from([0xe9, 0x20, 0x6f, 0x6e, 0x65]) }), listing = listFiles(repo)
+  const specs = [{ find: 'one' }, { find: 'two', not: ['b.cs'] }, { find: '二' }, { regex: 'o', in: ['*.cs'] }]
+  assert.deepEqual(runAll(repo, specs.map(spec => prepare(spec, listing)), listing), specs.map(spec => search(repo, spec)))
+  assert.ok(!JSON.stringify(search(repo, { find: 'one' })).includes('raw"'))
+})
+
+test('a long line is one hit, however many searches find it', () => {
+  const repo = folder({ 'a.js': 'x'.repeat(400) + 'one' + 'y'.repeat(400) + 'two\n' }), listing = listFiles(repo)
+  const [one, two] = runAll(repo, [prepare({ find: 'one' }, listing), prepare({ find: 'two' }, listing)], listing)
+  assert.notEqual(one.hits[0].text, two.hits[0].text)
+  const { hits } = mergeHits(mergeHits([], 'Q1', 'S1', undefined, one.hits).hits, 'Q1', 'S2', undefined, two.hits)
+  assert.deepEqual(hits.map(h => h.by), [['S1', 'S2']])
+})
+
+test('a file that cannot be opened is named, and the rest is still read', () => {
+  const repo = folder({ 'a.cs': 'one\n' }), listing = listFiles(repo), long = 'n'.repeat(5000) + '.cs'
+  const [result] = runAll(repo, [prepare({ find: 'one' }, listing)], { files: [...listing.files, long], skipped: [] })
+  assert.equal(result.hits.length, 1)
+  // Windows says "no such file" for a name that no file can have.
+  if (process.platform !== 'win32') assert.deepEqual(result.skipped, { closed: [long] })
+})
+
 test('search options, path patterns and limits', () => {
   const repo = folder({ 'src/a.cs': 'FreeLimit FreeLimits freelimit\nFREE\n', 'Src2/b.cs': 'FreeLimit\n', 'min.js': 'x'.repeat(50000) + 'FreeLimit' + 'y'.repeat(50000), 'many.txt': 'hit\n'.repeat(2001), 'slow.txt': 'a'.repeat(40) + '!\n' })
   const paths = spec => search(repo, spec).hits.map(h => h.path + ':' + h.line)
   assert.deepEqual(paths({ find: 'freelimit', ignoreCase: true, in: ['src/**'] }), ['src/a.cs:1'])
   assert.deepEqual(paths({ find: 'FreeLimit', word: true, not: ['min.js'] }), ['Src2/b.cs:1', 'src/a.cs:1'])
+  assert.deepEqual([paths({ find: 'Free', in: ['Src2'] }), paths({ find: 'Free', word: true, in: ['Src2'] })], [['Src2/b.cs:1'], []])
   assert.deepEqual(paths({ regex: '^FREE$' }), ['src/a.cs:2'])
   assert.throws(() => search(repo, { find: 'FreeLimit', in: ['SRC/**'] }), /matches no file.*src\/a\.cs/)
   assert.throws(() => search(repo, { find: 'x', regex: 'x' }), /either/)
@@ -164,6 +212,12 @@ test('a verdict follows a line that moved, and a new line starts unsorted', () =
   assert.deepEqual(both.hits.find(h => h.text === 'x').by, ['S1', 'S2'])
   assert.equal(mergeHits(both.hits, 'Q1', 'S1', undefined, []).hits.length, 1)
   assert.equal(sortHits(hits, { q: 'Q2', match: '**', as: 'in' }), 0)
+  assert.deepEqual([sortHits(hits, { q: 'Q1', match: '**', text: 'x', as: 'in' }), sortHits(hits, { q: 'Q1', match: '**', text: 'none', as: 'in' })], [1, 0])
+  // Long lines may look equal after they were shortened. Searching again must not merge them.
+  const equal = [row(1, 'INSERT …'), row(2, 'INSERT …'), row(3, 'INSERT …')], first = mergeHits([], 'Q1', 'S1', undefined, equal)
+  first.hits[1].as = 'out'
+  const second = mergeHits(first.hits, 'Q1', 'S1', undefined, equal.map(h => ({ ...h })))
+  assert.deepEqual([second.added, second.hits.map(h => [h.line, h.as])], [0, [[1, null], [2, 'out'], [3, null]]])
 })
 
 test('a copy elsewhere does not hide that the quoted place changed', () => {
@@ -171,17 +225,57 @@ test('a copy elsewhere does not hide that the quoted place changed', () => {
   const item = { excerpt: '  return 20;', lines: [3, 3], before: ['class A', '{'], after: ['}', 'class B'], copies: 2 }
   assert.equal(place(lines, item).state, 'same')
   assert.deepEqual(place(['// new', ...lines], item), { state: 'moved', lines: [4, 4] })
-  const fixed = lines.with(2, '  return 30;')
-  assert.notEqual(place(fixed, item).state, 'same')
+  assert.equal(place(lines.with(2, '  return 30;'), item).state, 'changed')
   assert.equal(place(['x', '  return 20;', 'y', '  return 20;'], item).state, 'ambiguous')
   assert.equal(place(lines.with(2, '    return  20;').with(6, 'gone'), item).state, 'spaces')
   assert.equal(place(['nothing'], item).state, 'changed')
 })
 
+// Record the quoted line of the first text, then look for it in the second one.
+const quote = (text, from, to = from) => { const lines = text.split('\n'), excerpt = lines.slice(from - 1, to); return { excerpt: excerpt.join('\n'), lines: [from, to], ...surroundings(lines, from, to), copies: findBlock(lines, excerpt).length } }
+const now = (text, from, change, to) => { const result = place(change(text).split('\n'), quote(text, from, to)); return result.state + (result.state === 'moved' ? ' ' + result.lines[0] : '') }
+test('a value that changed is never reported as moved to an equal line', () => {
+  const yml = 'production:\n  timeout: 30\n  retries: 3\nstaging:\n  timeout: 30\n  retries: 3\n'
+  const cs = 'class Shipping\n{\n  decimal MemberFee()\n  {\n    return 0m;\n  }\n\n  decimal GuestFee()\n  {\n    return 0m;\n  }\n}\n'
+  const xml = '<environment name="Production">\n  <add key="FreeLimit" value="5000" />\n</environment>\n<environment name="Test">\n  <add key="FreeLimit" value="5000" />\n</environment>\n'
+  const json = '{\n  "prod": {\n    "limit": 5,\n    "unit": "s"\n  },\n  "test": {\n    "limit": 5,\n    "unit": "s"\n  }\n}\n'
+  assert.equal(now(yml, 2, s => s.replace('30', '60')), 'changed')
+  assert.equal(now(cs, 5, s => s.replace('0m', '500m')), 'changed')
+  assert.equal(now(xml, 2, s => s.replace('5000', '8000')), 'changed')
+  assert.equal(now(json, 3, s => s.replace('5,', '9,'), 4), 'changed')
+  // The section was renamed as well, or an equal section was added in front of it.
+  assert.equal(now(yml, 2, s => s.replace('production:\n  timeout: 30', 'prod:\n  timeout: 60')), 'ambiguous')
+  assert.equal(now(yml, 2, s => 'canary:\n  timeout: 30\n  retries: 3\n' + s.replace('timeout: 30', 'timeout: 60')), 'changed')
+  assert.equal(now('a one\nvalue = 1\nb two\n', 2, () => 'a one\nvalue = 2\nb two\nc three\nvalue = 1\n'), 'changed')
+  // Real moves are still followed.
+  assert.equal(now(yml, 2, s => 'canary:\n  timeout: 10\n' + s), 'moved 4')
+  assert.equal(now(yml, 5, s => s.replace('  retries: 3\nstaging', '  retries: 4\n  delay: 1\nstaging')), 'moved 6')
+  assert.equal(now(cs, 10, s => s.replace('class', '// note\nclass')), 'moved 11')
+  assert.equal(now('a one\nvalue = 1\nb two\n', 2, s => 'x\ny\n' + s.replace('b two', 'b three')), 'moved 4')
+  assert.equal(now('{\nshort\n}\n', 2, () => 'x\n{\n(\nshort\n)\n'), 'ambiguous')
+  assert.equal(now('a one\nvalue = 1\nb two\n', 2, s => 'x\n' + s + s), 'ambiguous')
+  assert.equal(now(yml, 2, s => s.replace('retries: 3', 'retries: 5')), 'same')
+  assert.equal(now(yml, 2, s => s.replace('  timeout: 30', '    timeout:  30')), 'spaces')
+})
+
+test('hidden parts match any value, and nothing else does', () => {
+  const is = recall('password = "****"; next("****")')
+  assert.ok(is('password = "abc"; next("d e")') && !is('password = "abc"; other("d")') && !is('x password = "abc"; next("d")'))
+  assert.ok(!recall('a****b****c')('abc'.slice(0, 2)) && recall('a****b****c')('a1b2c') && !recall('a****a')('a'))
+  assert.ok(recallPart('…middle…')('start middle end') && !recallPart('middle…')('start middle end') && recall('plain')('plain'))
+})
+
+test('a patch hides values that stand behind its signs', () => {
+  const patch = ['diff --git a/x.yml b/x.yml', '--- a/x.yml', '+++ b/x.yml', '@@ -1,2 +1,3 @@ token: abc123def', ' name: a', '-password: old1value', '+password: new2value', '\\ No newline at end of file'].join('\n')
+  const shown = maskPatch(patch, { path: 'x.yml' })
+  assert.equal(shown, patch.replace('abc123def', '****').replace('old1value', '****').replace('new2value', '****'))
+  assert.ok(maskPatch('@@ -0,0 +1 @@\n+LABEL=plain words\n', { path: '.env' }).includes('+LABEL=****'))
+})
+
 test('values from a local environment file are noticed wherever they appear', () => {
   const value = j('v3ry', 'Pr1vate')
-  const { root } = folder({ '.env': `API_KEY="${value}"\nNAME=application-name\nTOKEN=short\n` })
+  const { root } = folder({ '.env': `API_KEY="${value}"\nNAME=application-name\nTOKEN=short\nDB_PASSWORD=postgres\n` })
   assert.deepEqual(knownSecrets(root), [value])
   assert.ok(hasSecret('the value is ' + value, knownSecrets(root)))
-  assert.equal(mask('call(' + value + ')', { known: knownSecrets(root) }).text, 'call(****)')
+  assert.equal(mask('call(' + value + ')', { known: knownSecrets(root) }), 'call(****)')
 })

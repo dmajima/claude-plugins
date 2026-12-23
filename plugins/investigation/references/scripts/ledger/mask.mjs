@@ -1,8 +1,9 @@
 // Hide known secret formats. Unknown formats remain, so callers must not claim that text is clean.
 import { readdirSync, readFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
-import { decode, isEnvFile } from './files.mjs'
+import { decode, hideValues, isEnvFile } from './files.mjs'
 
+const HIDDEN = '****'
 const word = '(?:password|passwd|passphrase|pwd|secret|token|api[_-]?key|access[_-]?key|account[_-]?key|private[_-]?key|client[_-]?secret|credentials?)'
 const strong = /(?:password|passwd|passphrase|pwd|secret|credentials?)["'\]]*\s*$/i
 const placeholder = /^(?:|\*+|x{3,}|\.{3}|<[^>]*>|\$\{?[\w.]+\}?|%\w+%|\{\{.*\}\}|null|none|true|false|undefined)$/i
@@ -69,18 +70,53 @@ function spans(text, { path = '', people = false, known = [] }) {
 
 // Line breaks survive, so line numbers still match the original.
 export function mask(text, options = {}) {
-  let result = '', position = 0, hidden = 0
+  let result = '', position = 0
   for (const [start, end] of spans(text, options)) {
     if (end <= position) continue
     const from = Math.max(start, position)
-    result += text.slice(position, from) + text.slice(from, end).split('\n').map(part => part.trim() ? '****' : part).join('\n')
+    result += text.slice(position, from) + text.slice(from, end).split('\n').map(part => part.trim() ? HIDDEN : part).join('\n')
     position = end
-    hidden++
   }
-  return { text: result + text.slice(position), hidden }
+  return result + text.slice(position)
 }
 
-export const hasSecret = (text, known = []) => spans(text, { known }).length > 0
+// A patch puts a sign before every line and repeats a line of the file after "@@". Look at the lines without them.
+export function maskPatch(patch, { path, known }) {
+  let inside = false
+  const rows = patch.split('\n').map(line => {
+    const head = /^@@ .*? @@ ?/.exec(line)?.[0]
+    inside ||= Boolean(head)
+    const sign = head ?? (inside && /^[ +-]/.test(line) ? line[0] : inside ? '' : line)
+    return [sign, line.slice(sign.length)]
+  })
+  const body = rows.map(row => row[1]).join('\n')
+  const shown = mask(isEnvFile(path) ? hideValues(body) : body, { path, known }).split('\n')
+  return rows.map(([sign], i) => sign + shown[i]).join('\n')
+}
+
+// Quotations are stored with their secrets hidden. Compare them with the untouched source,
+// so that a new masking rule or a missing .env file does not look like a change.
+export function recall(recorded) {
+  const parts = recorded.split(HIDDEN)
+  if (parts.length === 1) return text => text === recorded
+  return text => {
+    if (!text.startsWith(parts[0])) return false
+    let at = parts[0].length
+    for (const part of parts.slice(1, -1)) {
+      const found = text.indexOf(part, at)
+      if (found < 0) return false
+      at = found + part.length
+    }
+    return text.length - at >= parts.at(-1).length && text.endsWith(parts.at(-1))
+  }
+}
+
+// A long line was stored in part, with "…" where it was cut.
+export const recallPart = text => recall(text.replace(/^…/, HIDDEN).replace(/…$/, HIDDEN))
+
+// In prose, a value without quotation marks counts only when it looks generated.
+const written = new RegExp(`\\b[\\w.-]{0,40}${word}\\s*[:=]\\s*(?=[^\\s"',;&()]*[A-Za-z])(?=[^\\s"',;&()]*\\d)[^\\s"',;&()]{8,}`, 'i')
+export const hasSecret = (text, known = []) => spans(text, { known }).length > 0 || written.test(text)
 
 // Values from local environment files, used only to notice them elsewhere. Never printed.
 export function knownSecrets(root) {
@@ -93,7 +129,8 @@ export function knownSecrets(root) {
     for (const line of content?.split(/\r?\n/) ?? []) {
       const match = /^\s*(?:export\s+)?([\w.]+)\s*=\s*(.*?)\s*$/.exec(line)
       const value = match?.[2].replace(/^(["'])(.*)\1$/, '$2')
-      if (match && key.test(match[1]) && value.length >= 8 && !placeholder.test(value)) values.add(value)
+      // A plain word such as "postgres" says little and would block every mention of the word.
+      if (match && key.test(match[1]) && (value.length >= 12 || (value.length >= 8 && /[^a-z]/i.test(value))) && !placeholder.test(value)) values.add(value)
     }
   }
   return [...values]

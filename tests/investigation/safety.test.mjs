@@ -1,0 +1,164 @@
+// What must not leave the task folder, and what a repository must not be able to do.
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, test } from 'node:test'
+import { base, commit, env, fee, git, ok, open, project, put, q, result, source } from './helper.mjs'
+
+describe('safety', { concurrency: 8 }, () => {
+  test('no output repeats a secret, wherever it was found', async () => {
+    const secret = ['q7', 'Zx9', 'Lm2'].join('')
+    const root = project({ 'conf/app.yml': `name: a\ndb_password: ${secret}\n`, 'src/Old.cs': `var password = "${secret}"; // FreeLimit\n`, 'server.pem': 'x' })
+    put(root, '.env', `API_TOKEN=${secret}\nFreeLimit=9000\n`)
+    const t = await open(root)
+    let output = await t.add({ ...base, evidence: [fee, { id: 'E2', path: 'conf/app.yml', lines: '1-2', expect: 'db_password', fact: 'f' }, { id: 'E3', path: '.env', lines: 1, expect: 'API_TOKEN', fact: 'the key is set' }],
+      claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1', 'E2', 'E3'] }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }, { id: 'S2', q: 'Q1', find: 'password' }] })
+    output += await t.do('show', '--q', 'Q1') + await t.do('brief', '--for', 'claim-refuter') + await t.do('report') + await t.do('recheck')
+    const everything = output + readdirSync(t.dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => readFileSync(join(e.parentPath, e.name), 'utf8')).join('')
+    assert.ok(!everything.includes(secret))
+    assert.ok(everything.includes('db_password: ****') && everything.includes('API_TOKEN=****') && everything.includes('FreeLimit=****'))
+    const error = await t.reject(/evidence\[0\]\.fact: looks like a secret value/, { evidence: [{ ...fee, id: 'E9', fact: 'the value is ' + secret }] })
+    assert.ok(!error.includes(secret))
+    await t.reject(/files that hold secrets/, { evidence: [{ id: 'E9', path: 'server.pem', lines: 1, expect: 'x', fact: 'f' }] })
+  })
+
+  test('a commit is quoted one file at a time, without the values of its settings', async () => {
+    const [plain, dotenv, header] = ['pl4in', 'd0tenv', 'h3ader'].map(name => name + 'Value77')
+    const root = project({ 'conf/app.yml': `api_token: ${header}\n  - a\n  - b\n  - c\n  - d\n` })
+    put(root, 'conf/app.yml', `api_token: ${header}\n  - a\n  - b\n  - c\n  - d\ndb_password: ${plain}\n`)
+    put(root, 'conf/.env', `SERVICE_LABEL=${dotenv}\n`)
+    put(root, 'conf/server.pem', 'x\n')
+    const changed = commit(root, 'add settings')
+    const t = await open(root)
+    const at = path => ({ id: 'E1', kind: 'commit', commit: changed, path, fact: 'f' })
+    await t.reject(/"path" must be one file\. Below it this commit changes conf\/\.env, conf\/app\.yml/, { evidence: [at('conf')] })
+    await t.reject(/files that hold secrets/, { evidence: [at('conf/server.pem')] })
+    await t.add({ ...base, evidence: [fee, { ...at('conf/.env'), id: 'E2' }, { ...at('conf/app.yml'), id: 'E3', expect: 'db_password' }] })
+    const [, env, yml] = t.ledger().evidence.map(e => e.excerpt)
+    assert.ok(env.includes('+SERVICE_LABEL=****') && yml.includes('+db_password: ****') && /^@@ .*@@ api_token: \*{4}$/m.test(yml), yml)
+    for (const value of [plain, dotenv, header]) assert.ok(!t.read('investigation.json').includes(value), value)
+    // A merge shows what it brought in.
+    git(root, 'checkout', '-qb', 'side'); put(root, 'side.cs', 'side line\n'); commit(root, 'side')
+    git(root, 'checkout', '-q', 'main'); git(root, 'merge', '-q', '--no-ff', '-m', 'merge side', 'side')
+    await t.add({ evidence: [{ id: 'E4', kind: 'commit', commit: 'HEAD', path: 'side.cs', expect: 'side line', fact: 'f' }] })
+    assert.match(t.ledger().evidence[3].excerpt, /^\+side line$/m)
+  })
+
+  test('a request that leaves for the web names nothing private', async () => {
+    const root = project()
+    git(root, 'remote', 'add', 'origin', 'https://git.corp-example.test/secret-team/warehouse-core.git')
+    const t = await open(root)
+    const web = { id: 'E1', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'Which queue fits warehouse-core?', official: ['docs.example.com'], answer: 'C1' }], evidence: [web], claims: [{ id: 'C1', q: 'Q1', text: 'A supports it', supports: ['E1'] }] })
+    await t.refuse(/contains private names: warehouse-core/, 'brief', '--for', 'source-researcher')
+    await t.add({ questions: [{ id: 'Q1', text: 'Which queue fits a small service?' }] })
+    assert.match(await t.do('brief', '--for', 'source-researcher'), /^B1 for source-researcher: C1$/m)
+    assert.ok(!t.read('workspace/brief-B1.md').includes(root))
+    await t.refuse(/nothing to review for claim-refuter/, 'brief', '--for', 'claim-refuter')
+    assert.match(await t.add({ reviews: [{ ...result('B1', 'C1', 'upheld'), opened: ['https://docs.example.com/a'] }] }), /answered confirmed/)
+  })
+
+  test('the web role gets pages and claims, and nothing from the repository', async () => {
+    const root = project()
+    git(root, 'remote', 'add', 'origin', 'https://github.com/example-org/react-fork.git')
+    const t = await open(root)
+    const web = { id: 'E2', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
+    await t.add({ title: 't', request: 'PROJ-12', questions: [{ ...q, text: 'Is it supported?', official: ['docs.example.com'], answer: 'C1' }], evidence: [fee, web, { id: 'E3', kind: 'commit', commit: 'HEAD', path: 'src/Shipping.cs', fact: 'f' }, { id: 'E4', kind: 'person', who: 'operator', when: 'today', quote: 'we use it', fact: 'f' }],
+      scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }], claims: [{ id: 'C1', q: 'Q1', text: 'A supports it', supports: ['E1', 'E2', 'E3', 'E4', 'S1', 'C2'] }, { id: 'C2', q: 'Q1', text: 'The shop charges a fee', supports: ['E1'] }] })
+    const out = await t.do('brief', '--for', 'source-researcher')
+    assert.ok(out.includes('Supported since 2.0') && out.includes('A supports it') && out.includes('全部で 5 ページまで（挙げられた 1 ページと'))
+    assert.doesNotMatch(out.split('--- pass on')[1], /Shipping|FreeLimit|operator|we use it|charges a fee|first|\.agent/)
+    await t.refuse(/C2 rests on no web page/, 'brief', '--for', 'source-researcher', '--targets', 'C2')
+    for (const text of ['Does PROJ-12 need it?', 'Is Fixture Author right?', 'Is src/Shipping.cs right?', 'Does react-fork need it?', 'Does db01.corp answer?', 'Is 10.1.2.3 right?', 'Can a@b.example read it?']) {
+      await t.add({ questions: [{ id: 'Q1', text }] })
+      await t.refuse(/contains private names/, 'brief', '--for', 'source-researcher', '--targets', 'C1')
+    }
+    // Identifiers may be names of a public library, so the author decides.
+    await t.add({ questions: [{ id: 'Q1', text: 'Is FreeLimit a word of react-fork?', official: ['docs.example.com', 'github.com/example-org/react-fork'] }] })
+    assert.match(await t.do('brief', '--for', 'source-researcher', '--targets', 'C1'), /also appear in the investigated files\. Pass the text on only if they are public names: FreeLimit/)
+  })
+
+  test('the report neutralises what it quotes and is not overwritten after an edit', async () => {
+    const root = project({ 'x.md': 'before\n```\n<img src=x onerror=alert(1)>\n````\nafter \u202e evil\n' })
+    const t = await open(root)
+    await t.add({ ...base, title: 'A | <b>x</b> ![p](http://a.test/p.png)', evidence: [fee, { id: 'E2', path: 'x.md', lines: '1-5', expect: 'onerror', fact: '<script>alert(1)</script> [go](javascript:alert(1))' }],
+      claims: [{ ...base.claims[0], supports: ['E1', 'E2'] }], gaps: [{ id: 'G1', q: 'Q1', text: 'a | b', needs: 'n' }] })
+    await t.do('report')
+    const text = t.read('report.md')
+    assert.doesNotMatch(text.replace(/`{5}[\s\S]*?`{5}/g, ''), /<script|<b>|<img|!\[p\]|\]\(javascript/)
+    assert.match(text, /^`{5}markdown\nbefore\n```\n<img/m)
+    assert.ok(text.includes('<U+202E>') && !text.includes('\u202e') && text.includes('a \\| b'))
+    assert.match(t.read('progress.md'), /## 更新\n- 状態　完了\n[\s\S]*\[成果\]\(report\.md\)/)
+    await t.do('report')
+    writeFileSync(join(t.dir, 'report.md'), text + 'my note\n')
+    await t.refuse(/report\.md was edited by hand/, 'report')
+  })
+
+  test('the draft for outsiders stops at internal details', async () => {
+    const root = project()
+    const t = await open(root)
+    await t.add(base)
+    await t.refuse(/Q1\.plain is required/, 'report', '--for', 'external')
+    await t.add({ questions: [{ id: 'Q1', plain: 'Members always ship free.' }] })
+    await t.refuse(/Q1 is not confirmed\. Record a gap with "effect"/, 'report', '--for', 'external')
+    for (const plain of ['See src/Shipping.cs', 'FreeLimit is 8000', 'Fixture Author changed it', 'since ' + git(root, 'rev-parse', '--short', 'HEAD')]) {
+      await t.add({ questions: [{ id: 'Q1', plain }], gaps: [{ id: 'G1', q: 'Q1', text: 'g', needs: 'n', effect: 'The amount may change' }] })
+      await t.refuse(/still contains internal details/, 'report', '--for', 'external')
+    }
+    const full = git(root, 'rev-parse', 'HEAD')
+    for (const plain of [`版 ${full.slice(0, 10)} で変わりました`, `版 ${full.slice(0, 12)}で変わりました`, `${full}`]) { await t.add({ questions: [{ id: 'Q1', plain }] }); await t.refuse(/still contains internal details/, 'report', '--for', 'external') }
+    // Products, amounts and declared public pages are not internal.
+    await t.add({ questions: [{ id: 'Q1', plain: 'Node.js 10000000 https://docs.example.com/path/page.html', official: ['docs.example.com'] }] })
+    await t.do('report', '--for', 'external')
+    await t.add({ questions: [{ id: 'Q1', plain: 'Members always ship free.' }] })
+    await t.do('report', '--for', 'external')
+    const text = t.read('report-external.md')
+    assert.match(text, /下書き[\s\S]*Members always ship free\.[\s\S]*確認が残っている点:\n\n- The amount may change/)
+  })
+
+  test('hand edits, links and leftover locks are noticed', async () => {
+    const root = project()
+    const t = await open(root)
+    await t.add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] })
+    const file = join(t.dir, 'investigation.json'), original = readFileSync(file, 'utf8')
+    writeFileSync(file, original.replace('Members always', 'Nobody ever'))
+    await t.refuse(/was edited by hand/, 'show')
+    writeFileSync(file, original)
+    const hits = join(t.dir, t.ledger().hits), rows = readFileSync(hits, 'utf8')
+    writeFileSync(hits, rows.replace('"as":null', '"as":"out"'))
+    await t.refuse(/hits-\w+\.jsonl was edited by hand/, 'show')
+    writeFileSync(hits, rows)
+    symlinkSync(join(root, 'docs'), join(root, 'linked'), 'junction')
+    await t.reject(/links are not followed/, { evidence: [{ id: 'E9', path: 'linked/spec.md', lines: 1, expect: 'free', fact: 'f' }] })
+    assert.match(await t.add({ scans: [{ id: 'S2', q: 'Q1', find: 'free from' }] }), /unread 1: linked/)
+    mkdirSync(join(t.dir, 'investigation.json.lock'))
+    await t.reject(/lock is held by process unknown/, { next: [{ text: 'x' }] })
+  })
+
+  test('a hostile repository cannot start a program', async () => {
+    const root = project({ '.gitattributes': '*.cs filter=evil diff=evil\n' })
+    const marker = join(root, 'started').replaceAll('\\', '/')
+    put(root, '.git/evil.sh', `#!/bin/sh\necho x >> "${marker}"\ncat\n`)
+    const command = `sh "${join(root, '.git/evil.sh').replaceAll('\\', '/')}"`
+    for (const [key, value] of [['core.fsmonitor', command], ['core.hooksPath', '.git'], ['filter.evil.clean', command], ['filter.evil.smudge', command], ['filter.evil.required', 'true'], ['diff.evil.textconv', command],
+      ['diff.evil.command', command], ['diff.external', command], ['core.pager', command], ['core.sshCommand', command]]) git(root, 'config', key, value)
+    // The trap works: a plain git command does start the program.
+    put(root, 'src/Shipping.cs', source + '\n')
+    try { execFileSync('git', ['status'], { cwd: root, env, stdio: 'ignore' }) } catch { /* only the marker matters */ }
+    assert.ok(existsSync(marker), 'the fixture must be able to start its program')
+    rmSync(marker)
+    const t = await open(root)
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'commit', commit: 'HEAD', path: 'src/Shipping.cs', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] })
+    for (const args of [['show'], ['brief', '--for', 'claim-refuter'], ['report'], ['recheck']]) await t.do(...args)
+    await ok(root, 'list')
+    assert.ok(!existsSync(marker))
+  })
+
+  test('personal data in statements and saved files is hidden', async () => {
+    const t = await open(project())
+    put(t.dir, 'inputs/orders.csv', 'id,mail\n1,taro@example.com\n')
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'person', who: 'operator', when: 'today', quote: 'call 090-1234-5678', fact: 'f' }, { id: 'E3', kind: 'data', path: 'inputs/orders.csv', lines: 2, expect: '1,', origin: 'operator', fact: 'f' }] })
+    assert.deepEqual(t.ledger().evidence.slice(1).map(e => e.quote ?? e.excerpt), ['call ****', '1,****'])
+  })
+})

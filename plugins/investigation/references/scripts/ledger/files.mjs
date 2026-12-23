@@ -1,4 +1,5 @@
 // Paths, decoding and line extraction. Read-only with respect to the investigated files.
+import { createHash } from 'node:crypto'
 import { lstatSync, readFileSync, realpathSync } from 'node:fs'
 import { extname, isAbsolute, join, relative, sep } from 'node:path'
 
@@ -6,6 +7,7 @@ export class InputError extends Error {}
 export function need(ok, message) {
   if (!ok) throw new InputError(message)
 }
+export const digest = data => createHash('sha256').update(data).digest('hex')
 
 export const LIMITS = { lines: 60, chars: 4000, logLines: 20, fileBytes: 5 * 1024 * 1024, taskBytes: 500 * 1024 * 1024 }
 
@@ -54,10 +56,13 @@ export function isSecretFile(path) {
     /^service-?account.*\.json$/.test(name)
 }
 
-const assets = new Set(('png jpg jpeg gif ico webp avif bmp tif tiff psd ai pdf zip gz tgz 7z rar tar bz2 xz jar war ear dll exe so dylib ' +
-  'pdb obj o a lib class pyc woff woff2 ttf otf eot mp3 mp4 mov avi wav ogg webm xls xlsx doc docx ppt pptx db sqlite mdb accdb nupkg snk bin dat')
-  .split(' '))
-export const isAsset = path => assets.has(extname(path).slice(1).toLowerCase())
+const assets = new Set(('png jpg jpeg gif ico webp avif bmp tif tiff psd ai zip gz tgz 7z rar tar bz2 xz jar war ear dll exe so dylib ' +
+  'pdb obj o a lib class pyc woff woff2 ttf otf eot mp3 mp4 mov avi wav ogg webm db sqlite mdb accdb nupkg snk bin').split(' '))
+const office = new Set('pdf xls xlsx doc docx ppt pptx'.split(' '))
+const extension = path => extname(path).slice(1).toLowerCase()
+export const isAsset = path => assets.has(extension(path))
+// People write names into these too, but a text search cannot see them.
+export const isOffice = path => office.has(extension(path))
 
 // Short EUC-JP text also decodes as Shift_JIS, so EUC-JP goes first. The decoders turn some bytes of the
 // other encoding into C1 control characters or half-width kana instead of failing. Prefer a reading without them.
@@ -65,14 +70,13 @@ const order = ['utf-8', 'euc-jp', 'shift_jis']
 const doubt = result => !result || (result.encoding !== 'utf-8' && /[\u0080-\u009f]/.test(result.text)) ? 2 :
   result.encoding === 'euc-jp' && /[\uff61-\uff9f]/.test(result.text) ? 1 : 0
 export function decode(bytes, label) {
-  const attempt = name => {
-    try { return { text: new TextDecoder(name, { fatal: true }).decode(bytes), encoding: name } } catch { return null }
+  const attempt = (name, part = bytes) => {
+    try { return { text: new TextDecoder(name, { fatal: true }).decode(part), encoding: name } } catch { return null }
   }
   if (label) {
     need(/^[a-z0-9_-]{3,20}$/i.test(label), 'invalid encoding name')
-    const result = attempt(label.toLowerCase())
-    need(result, 'cannot decode as ' + label)
-    return result
+    // A named encoding is taken at its word. One broken byte must not make a whole log unreadable.
+    try { return attempt(label.toLowerCase()) ?? { text: new TextDecoder(label).decode(bytes), encoding: label.toLowerCase(), lossy: true } } catch { need(false, 'unknown encoding: ' + label) }
   }
   if (bytes[0] === 0xff && bytes[1] === 0xfe) return attempt('utf-16le')
   if (bytes[0] === 0xfe && bytes[1] === 0xff) return attempt('utf-16be')
@@ -81,7 +85,16 @@ export function decode(bytes, label) {
     const jis = attempt('iso-2022-jp')
     if (jis) return jis
   }
-  const readings = order.map(attempt)
+  const readings = order.map(name => attempt(name))
+  // A log is often cut in the middle of a character. What is left still reads as UTF-8.
+  if (!readings[0]) {
+    let start = 0, end = bytes.length
+    while (start < 3 && (bytes[start] & 0xc0) === 0x80) start++
+    for (let i = 1; i <= 3 && i < end; i++) if (bytes[end - i] >= 0xc0) { end -= i; break }
+    const cut = (start || end < bytes.length) && attempt('utf-8', bytes.subarray(start, end))
+    // Three Japanese characters in a row of valid bytes do not happen by chance in another encoding.
+    if (cut && (cut.text.match(/[\u3000-\u9fff\uff00-\uffef]/g) ?? []).length >= 3) return { ...cut, lossy: true }
+  }
   return readings.find(result => doubt(result) === 0) ?? readings.find(result => doubt(result) === 1) ?? null
 }
 
@@ -107,7 +120,7 @@ export function contentOf(path, bytes, encoding) {
   const result = decode(bytes, encoding)
   need(result, 'cannot decode this file. Give "encoding", or treat it as binary: ' + path)
   const text = unify(result.text)
-  return { text: isEnvFile(path) ? hideValues(text) : text, encoding: result.encoding }
+  return { ...result, text: isEnvFile(path) ? hideValues(text) : text }
 }
 
 export function readFile(full, limit) {
@@ -135,19 +148,41 @@ const slash = 'cs js mjs cjs jsx ts mts cts tsx java go php swift kt kts scala c
 const hash = 'py rb sh bash zsh yml yaml toml properties conf cfg ini tf ps1 psm1 php r pl mk dockerfile makefile'
 const markup = 'html htm xml xaml config csproj vbproj props targets vue svelte cshtml vbhtml razor aspx ascx master liquid svg'
 const comment = new Map()
-for (const ext of slash.split(' ')) comment.set(ext, [/^(?:\/\/|\/\*|\*(?:\s|\/|$))/])
-for (const ext of hash.split(' ')) comment.set(ext, [...(comment.get(ext) ?? []), /^#(?!!)/, ...(/^(?:ini|conf|cfg)$/.test(ext) ? [/^;/] : [])])
-for (const ext of markup.split(' ')) comment.set(ext, [/^<!--.*-->$/, /^@\*.*\*@$/, /^<%--.*--%>$/, /^\{%-?\s*comment\s*-?%\}/])
-for (const ext of ['sql', 'lua']) comment.set(ext, [/^--/, /^(?:\/\*|\*(?:\s|\/|$))/])
+for (const ext of slash.split(' ')) if (ext !== 'css') comment.set(ext, [/^\/\//])
+for (const ext of hash.split(' ')) comment.set(ext, [...(comment.get(ext) ?? []), ext === 'php' ? /^#(?!\[)/ : /^#(?!!)/, ...(/^(?:ini|conf|cfg)$/.test(ext) ? [/^;/] : [])])
+for (const ext of markup.split(' ')) comment.set(ext, [/^\{%-?\s*comment\s*-?%\}/])
+for (const ext of ['sql', 'lua']) comment.set(ext, [/^--/])
 for (const ext of ['vb', 'bas', 'vbs']) comment.set(ext, [/^'/, /^rem\s/i])
+// Comments that run over several lines, by how they open and close. Only openings at the start of a line count,
+// because "src/*" inside a string opens nothing.
+const blocks = [['/*', '*/', slash + ' sql'], ['<!--', '-->', markup], ['@*', '*@', 'cshtml vbhtml razor'], ['<%--', '--%>', 'aspx ascx master']]
+function inBlock(lines, ext) {
+  const kinds = blocks.filter(([, , exts]) => exts.split(' ').includes(ext))
+  const found = new Set()
+  let close = null
+  lines.forEach((line, i) => {
+    let rest = line.trim()
+    if (!close) {
+      const kind = kinds.find(([open]) => rest.startsWith(open))
+      if (!kind) return
+      close = kind[1]
+      rest = rest.slice(kind[0].length)
+    }
+    const end = rest.indexOf(close)
+    if (end < 0 || !rest.slice(end + close.length).trim()) found.add(i)
+    if (end >= 0) close = null
+  })
+  return found
+}
 
 // A document or a comment shows intent. Only what runs shows behaviour.
-export function natureOf(path, lines) {
+export function natureOf(path, lines, from = 1, to = lines.length) {
   const name = path.split('/').at(-1).toLowerCase()
   const ext = extname(name).slice(1) || name
+  // Tools read these, whatever their ending says.
+  if (/^(?:cmakelists|robots|(?:.*[-_.])?(?:requirements|constraints)(?:[-_.].*)?)\.txt$/.test(name)) return 'code'
   if (documents.has(ext) || /^(?:readme|license|changelog|contributing|authors|notice)$/.test(ext)) return 'document'
-  const written = lines.map(line => line.trim()).filter(Boolean)
-  const patterns = comment.get(ext)
-  if (patterns && written.length && written.every(line => patterns.some(p => p.test(line)))) return 'comment'
-  return 'code'
+  const patterns = comment.get(ext) ?? [], hidden = inBlock(lines, ext)
+  const written = lines.map((line, i) => [line.trim(), i]).slice(from - 1, to).filter(([line]) => line)
+  return written.length && written.every(([line, i]) => hidden.has(i) || patterns.some(p => p.test(line))) ? 'comment' : 'code'
 }

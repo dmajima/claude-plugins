@@ -1,49 +1,10 @@
-// Run the published command against disposable repositories. No network, no user configuration.
+// The course of an investigation, from the first command to the report.
 import assert from 'node:assert/strict'
-import { execFile, execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import { describe, test } from 'node:test'
-import { repo, sandbox } from '../wave0/sandbox.mjs'
-
-const script = join(repo, 'plugins/investigation/references/scripts/ledger.mjs')
-const clean = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
-const env = { ...clean, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: join(repo, '.agent/.local/none') }
-const put = (root, path, content) => { mkdirSync(dirname(join(root, path)), { recursive: true }); writeFileSync(join(root, path), content) }
-const git = (root, ...args) => execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=Fixture Author', '-c', 'user.email=t@example.invalid', ...args], { cwd: root, env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim()
-const commit = (root, message) => { git(root, 'add', '-A'); git(root, 'commit', '-qm', message); return git(root, 'rev-parse', 'HEAD') }
-
-const source = 'class Shipping {\n  // free from 5000\n  decimal Fee(decimal total, bool member) {\n    var limit = config.Get("FreeLimit", 5000);\n    if (member) return 0;\n    return total >= limit ? 0 : 550;\n  }\n}\n'
-function project(extra = {}, { ignore = true } = {}) {
-  const root = sandbox('inv-')
-  git(root, 'init', '-q', '-b', 'main')
-  put(root, '.gitignore', ignore ? '/.agent/.local/\n' : 'node_modules/\n')
-  for (const [path, content] of Object.entries({ 'src/Shipping.cs': source, 'app.config': '<add key="FreeLimit" value="8000" />\n', 'docs/spec.md': 'free from 5000\n', ...extra })) put(root, path, content)
-  commit(root, 'first')
-  return root
-}
-const run = (root, ...args) => new Promise(resolve => execFile(process.execPath, [script, ...args, '--root', root], { cwd: repo, env, encoding: 'utf8', windowsHide: true },
-  (error, stdout, stderr) => resolve({ code: error ? error.code : 0, out: stdout, err: stderr })))
-async function ok(root, ...args) { const r = await run(root, ...args); assert.equal(r.code, 0, args.join(' ') + '\n' + r.err + r.out); return r.out }
-async function fails(pattern, root, ...args) { const r = await run(root, ...args); assert.equal(r.code, 1, r.out); assert.match(r.err, /^ERROR\n/); assert.match(r.err, pattern); return r.err }
-
-let serial = 0
-async function open(root, ...options) {
-  const out = await ok(root, 'start', '--topic', 't', ...options)
-  const task = /^task (\S+)$/m.exec(out)[1]
-  const dir = join(root, '.agent/.local/work', task)
-  const write = notes => { const name = `workspace/n${++serial}.json`; put(dir, name, typeof notes === 'string' ? notes : JSON.stringify(notes)); return name }
-  return {
-    task, dir, out,
-    add: notes => ok(root, 'add', '--task', task, '--notes', write(notes)), reject: (pattern, notes) => fails(pattern, root, 'add', '--task', task, '--notes', write(notes)),
-    do: (operation, ...args) => ok(root, operation, '--task', task, ...args), refuse: (pattern, operation, ...args) => fails(pattern, root, operation, '--task', task, ...args),
-    ledger: () => JSON.parse(readFileSync(join(dir, 'investigation.json'), 'utf8')), read: path => readFileSync(join(dir, path), 'utf8')
-  }
-}
-const q = { id: 'Q1', type: 'explain', text: 'When is shipping free?' }
-const fee = { id: 'E1', path: 'src/Shipping.cs', lines: '4-6', expect: 'FreeLimit', fact: 'members pay nothing' }
-const base = { title: 'Shipping', request: 'Find the rule', questions: [{ ...q, answer: 'C1' }], evidence: [fee], claims: [{ id: 'C1', q: 'Q1', text: 'Members always ship free', supports: ['E1'] }] }
-const result = (brief, target, verdict, extra) => ({ brief, target, verdict, tried: ['looked for another path'], opened: ['src/Shipping.cs:1-8'], ...extra })
+import { base, commit, fails, fee, git, ok, open, project, put, q, repo, result, run, source } from './helper.mjs'
 
 describe('ledger', { concurrency: 8 }, () => {
   test('stops before writing when the work folder is not ignored or already tracked', async () => {
@@ -160,22 +121,6 @@ describe('ledger', { concurrency: 8 }, () => {
     assert.match(await t.do('recheck'), /^E3 changed: inputs\/app\.log:2$/m)
   })
 
-  test('no output repeats a secret, wherever it was found', async () => {
-    const secret = ['q7', 'Zx9', 'Lm2'].join('')
-    const root = project({ 'conf/app.yml': `name: a\ndb_password: ${secret}\n`, 'src/Old.cs': `var password = "${secret}"; // FreeLimit\n`, 'server.pem': 'x' })
-    put(root, '.env', `API_TOKEN=${secret}\nFreeLimit=9000\n`)
-    const t = await open(root)
-    let output = await t.add({ ...base, evidence: [fee, { id: 'E2', path: 'conf/app.yml', lines: '1-2', expect: 'db_password', fact: 'f' }, { id: 'E3', path: '.env', lines: 1, expect: 'API_TOKEN', fact: 'the key is set' }],
-      claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1', 'E2', 'E3'] }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }, { id: 'S2', q: 'Q1', find: 'password' }] })
-    output += await t.do('show', '--q', 'Q1') + await t.do('brief', '--for', 'claim-refuter') + await t.do('report') + await t.do('recheck')
-    const everything = output + readdirSync(t.dir, { recursive: true, withFileTypes: true }).filter(e => e.isFile()).map(e => readFileSync(join(e.parentPath, e.name), 'utf8')).join('')
-    assert.ok(!everything.includes(secret))
-    assert.ok(everything.includes('db_password: ****') && everything.includes('API_TOKEN=****') && everything.includes('FreeLimit=****'))
-    const error = await t.reject(/evidence\[0\]\.fact: looks like a secret value/, { evidence: [{ ...fee, id: 'E9', fact: 'the value is ' + secret }] })
-    assert.ok(!error.includes(secret))
-    await t.reject(/files that hold secrets/, { evidence: [{ id: 'E9', path: 'server.pem', lines: 1, expect: 'x', fact: 'f' }] })
-  })
-
   test('keeps every hit, and an unsorted hit keeps the question open', async () => {
     const root = project({ 'web/a.js': 'use("FreeLimit")\n', 'tests/a.cs': 'FreeLimit\nFreeLimit\n' })
     const t = await open(root)
@@ -220,7 +165,9 @@ describe('ledger', { concurrency: 8 }, () => {
     assert.match(out, /^C1 counterexample recorded as E2$/m)
     assert.match(out, /Q1 \[explain\] open refuted/)
     for (const change of [{ text: 'Members ship free in most cases' }, { supports: [] }, { role: 'documented' }]) await t.reject(/cannot be withdrawn after a review\. Write a new claim with "replaces": "C1"/, { claims: [{ id: 'C1', ...change }] })
-    await t.reject(/a reviewed claim already uses this ID/, { evidence: [{ ...fee, lines: 4 }] })
+    await t.reject(/a reviewed claim or an objection already uses this ID/, { evidence: [{ ...fee, lines: 4 }] })
+    // The counterexample itself is not to be replaced by something weaker.
+    await t.reject(/evidence\[0\]: a reviewed claim or an objection already uses this ID/, { evidence: [{ id: 'E2', path: 'docs/spec.md', lines: 1, expect: 'free', fact: 'f' }] })
     await t.reject(/a counterexample cannot settle itself/, { claims: [{ id: 'C1', settled: [{ against: 'E2', by: ['E2'], why: 'w' }] }] })
     await t.add({ questions: [{ id: 'Q1', answer: 'C2' }], claims: [{ id: 'C2', q: 'Q1', text: 'Only members always ship free', supports: ['E1', 'E2'], replaces: 'C1' }] })
     await t.reject(/already replaced by C2/, { claims: [{ id: 'C3', q: 'Q1', text: 't', supports: ['E1'], replaces: 'C1' }] })
@@ -251,18 +198,32 @@ describe('ledger', { concurrency: 8 }, () => {
     await t.reject(/depth: cannot be lowered/, { depth: 'standard' })
   })
 
-  test('a request that leaves for the web names nothing private', async () => {
-    const root = project()
-    git(root, 'remote', 'add', 'origin', 'https://git.corp-example.test/secret-team/warehouse-core.git')
+  test('the ledger accepts exactly what each request asks for', async context => {
+    const root = mkdtempSync(join(tmpdir(), 'inv-'))
+    context.after(() => rmSync(root, { recursive: true, force: true }))
+    put(root, 'a.txt', 'x\n')
     const t = await open(root)
-    const web = { id: 'E1', kind: 'web', url: 'https://docs.example.com/a', title: 'Doc', quote: 'Supported since 2.0', accessed: '2026-12-01', fact: 'f' }
-    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'Which queue fits warehouse-core?', official: ['docs.example.com'], answer: 'C1' }], evidence: [web], claims: [{ id: 'C1', q: 'Q1', text: 'A supports it', supports: ['E1'] }] })
-    await t.refuse(/contains private names: warehouse-core/, 'brief', '--for', 'source-researcher')
-    await t.add({ questions: [{ id: 'Q1', text: 'Which queue fits a small service?' }] })
-    assert.match(await t.do('brief', '--for', 'source-researcher'), /^B1 for source-researcher: C1$/m)
-    assert.ok(!t.read('workspace/brief-B1.md').includes(root))
-    await t.refuse(/nothing to review for claim-refuter/, 'brief', '--for', 'claim-refuter')
-    assert.match(await t.add({ reviews: [{ ...result('B1', 'C1', 'upheld'), opened: ['https://docs.example.com/a'] }] }), /answered confirmed/)
+    await t.add({ title: 'Compare', request: 'r', questions: [{ id: 'Q1', type: 'compare', text: 'Which one?', matrix: { criteria: [{ id: 'X1', text: 'c', must: true }], options: [{ id: 'O1', text: 'A', official: ['example.com'] }, { id: 'O2', text: 'B' }] } }] })
+    const shapes = text => [...text.matchAll(/```json\n([\s\S]*?)\n```/g)].map(m => JSON.parse(m[1].replace(/"verdict": "[^"]+"/, '"verdict": "undecided"')))
+    const [found] = shapes(await t.do('brief', '--for', 'source-researcher', '--q', 'Q1'))
+    assert.match(await t.add(found), /^E1 https:\/\/example\.com\/page$/m)
+    assert.deepEqual([t.ledger().evidence.map(e => e.id), t.ledger().gaps.map(g => g.q)], [['E1'], ['Q1']])
+    await t.add({ ...found, claims: [{ id: 'C1', q: 'Q1', role: 'choice', text: 'A', supports: ['E1'] }], questions: [{ id: 'Q1', answer: 'C1' }] })
+    assert.deepEqual(t.ledger().evidence.map(e => e.id), ['E1', 'E2'])
+    const [checked] = shapes(await t.do('brief', '--for', 'source-researcher', '--targets', 'C1'))
+    assert.match(await t.add(checked), /^C1 counterexample recorded as E3$/m)
+    await t.reject(/every criterion and option needs an id and a text/, { questions: [{ id: 'Q1', matrix: { options: [{ id: 'O3' }] } }] })
+    // Outside Git, the name of the folder is private too.
+    await t.add({ questions: [{ id: 'Q1', text: 'Does ' + basename(root) + ' need A?' }] })
+    await t.refuse(/contains private names: inv-/, 'brief', '--for', 'source-researcher', '--targets', 'C1')
+    await t.do('report')
+    assert.match(t.read('report.md'), /（書き写し。機械では照合していない）[\s\S]*Webの引用は書き写しで、原本との照合はしていない/)
+    const code = await open(project())
+    await code.add(base)
+    await code.do('brief', '--for', 'claim-refuter')
+    const [review] = shapes(code.read('workspace/brief-B1.md'))
+    put(code.dir, '../../../../src/other.cs', 'a\n'.repeat(12) + '範囲内にある短い語\n' + 'a\n'.repeat(12))
+    assert.match(await code.add(review), /^C1 counterexample recorded as E2$/m)
   })
 
   test('the rival analyst sees the symptom and not the suspected cause', async () => {
@@ -277,73 +238,60 @@ describe('ledger', { concurrency: 8 }, () => {
     assert.doesNotMatch(text, /The limit is wrong|SUSPICION|Shipping\.cs/)
   })
 
-  test('the report neutralises what it quotes and is not overwritten after an edit', async () => {
-    const root = project({ 'x.md': 'before\n```\n<img src=x onerror=alert(1)>\n````\nafter \u202e evil\n' })
-    const t = await open(root)
-    await t.add({ ...base, title: 'A | <b>x</b> ![p](http://a.test/p.png)', evidence: [fee, { id: 'E2', path: 'x.md', lines: '1-5', expect: 'onerror', fact: '<script>alert(1)</script> [go](javascript:alert(1))' }],
-      claims: [{ ...base.claims[0], supports: ['E1', 'E2'] }], gaps: [{ id: 'G1', q: 'Q1', text: 'a | b', needs: 'n' }] })
+  test('the report puts the answer first and explains its words', async () => {
+    const t = await open(project())
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: 'In plain words', checks: [{ id: 'K1', text: 'k', by: ['G1'] }] }, { id: 'Q2', type: 'explain', text: 'Second?', answer: 'C3' }],
+      claims: [...base.claims, { id: 'C2', q: 'Q1', text: 'Overnight orders differ', supports: ['E1'], check: 'ask the operator' }, { id: 'C3', q: 'Q2', text: 'Perhaps yes', supports: [], check: 'look at the DB' }],
+      gaps: [{ q: 'Q1', text: 'Phone orders?', needs: 'other repository' }], next: [{ text: 'Decide', to: 'owner' }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] })
     await t.do('report')
     const text = t.read('report.md')
-    assert.doesNotMatch(text.replace(/`{5}[\s\S]*?`{5}/g, ''), /<script|<b>|<img|!\[p\]|\]\(javascript/)
-    assert.match(text, /^`{5}markdown\nbefore\n```\n<img/m)
-    assert.ok(text.includes('<U+202E>') && !text.includes('\u202e') && text.includes('a \\| b'))
-    assert.match(t.read('progress.md'), /## 更新\n- 状態　完了\n[\s\S]*\[成果\]\(report\.md\)/)
+    const order = ['## 結論', 'Members always ship free', 'In plain words', '- 確度: **有力**（確認の残りあり）', '- 洗い出し: 未仕分け 2 件', '現時点の推測: Perhaps yes（確かめ方: look at the DB）', '- 確度: なし（未回答）', '確度の読み方', '## 分かっていないこと', '| Phone orders? |', '| まだ有力: Overnight orders differ | ask the operator | Q1 の答えが変わる可能性がある（C2） |', '## 次の作業', '## 洗い出しの結果（Q1）', '## そのほかに分かったこと', '## 主張と確度', '## 根拠', '## 調べた範囲と方法', '独立した AI による反証は行っていない。'].map(part => [part, text.indexOf(part)])
+    for (const [i, [part, at]] of order.entries()) assert.ok(at >= 0 && (!i || at > order[i - 1][1]), part)
+    // A gap that was filled leaves the list, and its claim answers the check.
+    await t.add({ gaps: [{ id: 'G1', by: ['C2'] }] })
     await t.do('report')
-    writeFileSync(join(t.dir, 'report.md'), text + 'my note\n')
-    await t.refuse(/report\.md was edited by hand/, 'report')
+    assert.doesNotMatch(t.read('report.md'), /Phone orders/)
+    assert.match(t.read('report.md'), /\| k \| Overnight orders differ（C2・有力） \|/)
   })
 
-  test('the draft for outsiders stops at internal details', async () => {
-    const root = project()
-    const t = await open(root)
+  test('a reviewer sees no notes of the author, and may point at logs and listed evidence', async () => {
+    const t = await open(project())
+    put(t.dir, 'inputs/a.log', 'fee was 550\n')
+    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'log', path: 'inputs/a.log', lines: 1, expect: 'fee was', origin: 'operator', fact: 'AUTHOR NOTE' }, { id: 'E3', path: 'docs/spec.md', lines: 1, expect: 'free', fact: 'AUTHOR NOTE' }], claims: [{ ...base.claims[0], supports: ['E1', 'E2', 'E3'] }] })
+    await t.do('brief', '--for', 'claim-refuter'); await t.do('brief', '--for', 'claim-refuter')
+    const request = t.read('workspace/brief-B1.md')
+    assert.ok(request.includes(`- E2: ${t.dir.replaceAll('\\', '/')}/inputs/a.log:1`) && request.includes('- E1: src/Shipping.cs:4-6'))
+    assert.doesNotMatch(request, /AUTHOR NOTE|investigation\.json|作業フォルダ/)
+    const out = await t.add({ reviews: [result('B1', 'C1', 'refuted', { counter: [{ evidence: 'E3', fact: 'f' }, { path: join(t.dir, 'inputs/a.log'), lines: 1, expect: '550', fact: 'f' }] })] })
+    assert.match(out, /^C1 counterexample recorded as E3, E4$/m)
+    assert.deepEqual([t.ledger().evidence[3].kind, t.ledger().evidence[3].origin], ['log', 'operator'])
+    await t.reject(/E9 does not exist/, { reviews: [result('B2', 'C1', 'refuted', { counter: [{ evidence: 'E9', fact: 'f' }] })] })
+  })
+
+  test('an answered counterexample stays visible to the next reviewer and to the reader', async () => {
+    const t = await open(project())
     await t.add(base)
-    await t.refuse(/Q1\.plain is required/, 'report', '--for', 'external')
-    for (const plain of ['See src/Shipping.cs', 'FreeLimit is 8000', 'Fixture Author changed it', 'since ' + git(root, 'rev-parse', '--short', 'HEAD')]) {
-      await t.add({ questions: [{ id: 'Q1', plain }], gaps: [{ id: 'G1', q: 'Q1', text: 'g', needs: 'n', effect: 'The amount may change' }] })
-      await t.refuse(/still contains internal details/, 'report', '--for', 'external')
-    }
-    await t.add({ questions: [{ id: 'Q1', plain: 'Members always ship free.' }] })
-    await t.do('report', '--for', 'external')
-    const text = t.read('report-external.md')
-    assert.match(text, /下書き[\s\S]*Members always ship free\.[\s\S]*確認が残っている点:\n\n- The amount may change/)
+    await t.do('brief', '--for', 'claim-refuter')
+    await t.add({ reviews: [result('B1', 'C1', 'refuted', { counter: [{ path: 'src/Shipping.cs', lines: 6, expect: '550', fact: 'non-members pay' }] })] })
+    assert.match(await t.add({ evidence: [{ id: 'E3', path: 'src/Shipping.cs', lines: 5, expect: 'member', fact: 'f' }], claims: [{ id: 'C1', settled: [{ against: 'E2', by: ['E3'], why: 'members return earlier' }] }] }), /C1 likely \| needs review by claim-refuter/)
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(t.read('workspace/brief-B2.md'), /退けた反例と、その理由[\s\S]*src\/Shipping\.cs:6[\s\S]*退けた理由: members return earlier[\s\S]*src\/Shipping\.cs:5/)
+    assert.match(await t.add({ reviews: [result('B2', 'C1', 'upheld')] }), /answered confirmed/)
+    await t.do('report')
+    assert.match(t.read('report.md'), /## 反例と、退けた理由[\s\S]*\| C1 \| E2 \| members return earlier \| E3 \|[\s\S]*### E2\./)
   })
 
-  test('compares old evidence with the present without touching the old ledger', async () => {
-    const root = project({ 'src/Same.cs': 'one\ntwo keep\nthree\n', 'src/Gone.cs': 'unique text here\nsecond line\nthird line\n', 'src/Folder/Moved.cs': 'alpha beta\ngamma delta\nepsilon zeta\n' })
-    const t = await open(root)
-    const at = (id, path, lines, expect) => ({ id, path, lines, expect, fact: 'f' })
-    await t.add({ ...base, evidence: [fee, at('E2', 'src/Same.cs', 2, 'keep'), at('E3', 'src/Gone.cs', '1-3', 'unique'), at('E4', 'src/Folder/Moved.cs', '1-3', 'gamma'), at('E5', 'app.config', 1, 'FreeLimit')],
-      claims: [{ ...base.claims[0], supports: ['E1', 'E2'] }, { id: 'C2', q: 'Q1', text: 'b', supports: ['E3'] }, { id: 'C3', q: 'Q1', text: 'c', supports: ['C2', 'E4'] }, { id: 'C4', q: 'Q1', text: 'd', supports: ['E5'] }] })
-    const before = t.read('investigation.json')
-    assert.match(await t.do('recheck'), /nothing changed\nno claim is affected/)
-    put(root, 'src/Shipping.cs', '// header\n\n' + source)
-    rmSync(join(root, 'src/Gone.cs'))
-    git(root, 'mv', 'src/Folder/Moved.cs', 'src/Moved.cs')
-    put(root, 'app.config', '<add key="FreeLimit" value="9000" />\n')
-    const out = await t.do('recheck')
-    for (const pattern of [/^E1 moved: src\/Shipping\.cs:4-6 -> src\/Shipping\.cs:6-8$/m, /^E3 missing: src\/Gone\.cs:1-3$/m, /^E4 moved: src\/Folder\/Moved\.cs:1-3 -> src\/Moved\.cs:1-3$/m, /^E5 changed: app\.config:1$/m,
-      /^C2 needs another look: E3 missing$/m, /^C3 needs another look: rests on C2$/m, /^C4 needs another look: E5 changed$/m]) assert.match(out, pattern)
-    assert.doesNotMatch(out, /^E2|^C1 needs/m)
-    assert.equal(t.read('investigation.json'), before)
-  })
-
-  test('hand edits, links and leftover locks are noticed', async () => {
-    const root = project()
-    const t = await open(root)
-    await t.add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] })
-    const file = join(t.dir, 'investigation.json'), original = readFileSync(file, 'utf8')
-    writeFileSync(file, original.replace('Members always', 'Nobody ever'))
-    await t.refuse(/was edited by hand/, 'show')
-    writeFileSync(file, original)
-    const hits = join(t.dir, t.ledger().hits), rows = readFileSync(hits, 'utf8')
-    writeFileSync(hits, rows.replace('"as":null', '"as":"out"'))
-    await t.refuse(/hits-\w+\.jsonl was edited by hand/, 'show')
-    writeFileSync(hits, rows)
-    symlinkSync(join(root, 'docs'), join(root, 'linked'), 'junction')
-    await t.reject(/links are not followed/, { evidence: [{ id: 'E9', path: 'linked/spec.md', lines: 1, expect: 'free', fact: 'f' }] })
-    assert.match(await t.add({ scans: [{ id: 'S2', q: 'Q1', find: 'free from' }] }), /unread 1: linked/)
-    mkdirSync(join(t.dir, 'investigation.json.lock'))
-    await t.reject(/lock is held by process unknown/, { next: [{ text: 'x' }] })
+  test('an investigation inside another task leaves its files alone', async () => {
+    const root = project(), id = '20260101_01_other', dir = join(root, '.agent/.local/work', id)
+    put(root, `.agent/.local/work/${id}/progress.md`, 'mine\n')
+    put(root, `.agent/.local/work/${id}/report.md`, 'their report\n')
+    await ok(root, 'start', '--task', id)
+    put(dir, 'workspace/n.json', JSON.stringify({ ...base, questions: [{ ...base.questions[0], plain: 'Members ship free.' }], gaps: [{ q: 'Q1', text: 'g', needs: 'n', effect: 'e' }] }))
+    await ok(root, 'add', '--task', id, '--notes', 'workspace/n.json')
+    assert.match(await ok(root, 'report', '--task', id), /investigation-report\.md\nprogress\.md belongs to another task/)
+    await ok(root, 'report', '--task', id, '--for', 'external')
+    assert.deepEqual([readFileSync(join(dir, 'progress.md'), 'utf8'), readFileSync(join(dir, 'report.md'), 'utf8')], ['mine\n', 'their report\n'])
+    assert.ok(existsSync(join(dir, 'investigation-report-external.md')))
   })
 
   test('two updates at the same time lose nothing', async () => {
@@ -353,30 +301,13 @@ describe('ledger', { concurrency: 8 }, () => {
     put(t.dir, 'workspace/a.json', JSON.stringify({ gaps: [{ id: 'G1', q: 'Q1', text: 'a', needs: 'n' }] }))
     put(t.dir, 'workspace/b.json', JSON.stringify({ gaps: [{ id: 'G2', q: 'Q1', text: 'b', needs: 'n' }] }))
     const pair = await Promise.all(['a', 'b'].map(name => run(root, 'add', '--task', t.task, '--notes', `workspace/${name}.json`)))
-    const kept = t.ledger().gaps.map(g => g.id).sort()
-    assert.equal(kept.length, pair.filter(r => r.code === 0).length)
-    for (const r of pair) if (r.code) assert.match(r.err, /changed while this command was running/)
+    assert.deepEqual([pair.map(r => r.code), t.ledger().gaps.map(g => g.id).sort()], [[0, 0], ['G1', 'G2']])
+    // Two requests at once get two numbers, and both files exist.
+    const briefs = await Promise.all([1, 2].map(() => run(root, 'brief', '--task', t.task, '--for', 'claim-refuter')))
+    assert.deepEqual(briefs.map(r => /^B\d/.exec(r.out)?.[0]).sort(), ['B1', 'B2'])
+    assert.ok(existsSync(join(t.dir, 'workspace/brief-B1.md')) && existsSync(join(t.dir, 'workspace/brief-B2.md')))
     assert.ok(!existsSync(join(t.dir, 'investigation.json.lock')))
     assert.ok(!readdirSync(t.dir).some(name => name.endsWith('.tmp')))
-  })
-
-  test('a hostile repository cannot start a program', async () => {
-    const root = project({ '.gitattributes': '*.cs filter=evil diff=evil\n' })
-    const marker = join(root, 'started').replaceAll('\\', '/')
-    put(root, '.git/evil.sh', `#!/bin/sh\necho x >> "${marker}"\ncat\n`)
-    const command = `sh "${join(root, '.git/evil.sh').replaceAll('\\', '/')}"`
-    for (const [key, value] of [['core.fsmonitor', command], ['core.hooksPath', '.git'], ['filter.evil.clean', command], ['filter.evil.smudge', command], ['filter.evil.required', 'true'], ['diff.evil.textconv', command],
-      ['diff.evil.command', command], ['diff.external', command], ['core.pager', command], ['core.sshCommand', command]]) git(root, 'config', key, value)
-    // The trap works: a plain git command does start the program.
-    put(root, 'src/Shipping.cs', source + '\n')
-    try { execFileSync('git', ['status'], { cwd: root, env, stdio: 'ignore' }) } catch { /* only the marker matters */ }
-    assert.ok(existsSync(marker), 'the fixture must be able to start its program')
-    rmSync(marker)
-    const t = await open(root)
-    await t.add({ ...base, evidence: [fee, { id: 'E2', kind: 'commit', commit: 'HEAD', path: 'src/Shipping.cs', fact: 'f' }], scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }] })
-    for (const args of [['show'], ['brief', '--for', 'claim-refuter'], ['report'], ['recheck']]) await t.do(...args)
-    await ok(root, 'list')
-    assert.ok(!existsSync(marker))
   })
 
   test('works with a second repository', async () => {
@@ -389,5 +320,91 @@ describe('ledger', { concurrency: 8 }, () => {
     await t.reject(/unknown repo name: web/, { evidence: [{ ...fee, id: 'E9', repo: 'web' }] })
     await fails(/root must be the top of the Git worktree/, join(outside, 'src'), 'list')
     assert.match(await ok(outside, 'list'), /_01_t \| Shipping \| \d{4}-\d\d-\d\d \| Q1 partial likely/)
+  })
+
+  test('says what a search did not read', async () => {
+    const root = project({ 'billing/a.cs': 'OldRank\n', 'src/b.cs': 'x\n', 'img.png': 'x', 'spec.xlsx': 'x' })
+    git(root, 'checkout', '-qb', 'side'); put(root, 'both.cs', 'OldRank.Use()\n'); commit(root, 'side')
+    git(root, 'checkout', '-q', 'main'); put(root, 'both.cs', 'other\n'); commit(root, 'main')
+    try { git(root, 'merge', '-q', 'side') } catch { /* both sides added the same file */ }
+    const t = await open(root)
+    assert.match(await t.add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'OldRank' }] }), /^S1 2 hit\(s\) in \d+ file\(s\), 2 new \| not searched: 1 Office or PDF, 1 image or binary$/m)
+    git(root, 'merge', '--abort')
+    git(root, 'update-index', '--add', '--cacheinfo', '160000,' + git(root, 'rev-parse', 'HEAD') + ',vendor/lib')
+    git(root, 'sparse-checkout', 'set', 'src')
+    assert.match(await t.add({ scans: [{ id: 'S2', q: 'Q1', find: 'Rank' }] }), /^S2 0 hit\(s\) .* \| unread \d: [^|]*billing\/a\.cs/m)
+    await t.add({ claims: [{ id: 'C1', supports: ['E1', 'S2'] }] })
+    await t.do('brief', '--for', 'claim-refuter')
+    assert.match(t.read('workspace/brief-B1.md'), /読めなかったもの \d 件: .*vendor\/lib/)
+    await t.do('report')
+    assert.match(t.read('report.md'), /取り出していないファイル（sparse checkout） \d 件（.*billing\/a\.cs/)
+    assert.match(t.read('report.md'), /サブモジュール 1 件（`vendor\/lib`）/)
+    const deep = project(), folder = Array(9).fill('abcdefghijklmnopqrstuvwxyz0123').join('/')
+    put(deep, folder + '/long.cs', 'OldRank\n')
+    assert.match(await (await open(deep)).add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'OldRank' }] }), /^S1 1 hit\(s\)/m)
+  })
+
+  test('explains input that it cannot use', async () => {
+    const root = project({ 'long.js': 'x'.repeat(6000) + 'FreeLimit' + 'y'.repeat(6000) + '\n' })
+    await fails(/root is not a folder/, join(root, 'none'), 'list')
+    const t = await open(root)
+    await t.reject(/questions\[0\]\.id: is required/, { questions: [{ type: 'explain', text: 'q' }] })
+    await t.reject(/checks : id and text are required/, { questions: [{ ...q, checks: [{ text: 'a' }] }] })
+    await t.add({ ...base, evidence: [fee, { id: 'E2', path: 'long.js', lines: 1, expect: 'FreeLimit', fact: 'f' }], scans: [{ id: 'S1', find: 'FreeLimit' }] })
+    const cut = t.ledger().evidence[1]
+    assert.ok(cut.cut && cut.excerpt.includes('FreeLimit') && cut.excerpt.length < 2100)
+    assert.match(await t.do('recheck'), /nothing changed/)
+    // Sending the same search again without its question is the same search.
+    await t.add({ questions: [{ id: 'Q2', type: 'explain', text: 'other' }] })
+    assert.match(await t.add({ scans: [{ id: 'S1', find: 'FreeLimit' }] }), /^S1 \d+ hit\(s\) in \d+ file\(s\), 0 new/m)
+    put(t.dir, 'inputs/a.log', Buffer.concat([Buffer.from('ok\nfail '), Buffer.from([0xff]), Buffer.from(' here\n')]))
+    const log = { id: 'E3', kind: 'log', path: 'inputs/a.log', lines: 2, expect: 'fail', origin: 'operator', fact: 'f' }
+    await t.reject(/cannot decode this file\. Give "encoding"/, { evidence: [log] })
+    assert.match(await t.add({ evidence: [{ ...log, encoding: 'utf-8' }] }), /^E3 .*\(some characters could not be read\)$/m)
+    await t.reject(/belongs to a task folder\. Quote it with kind log, data or run/, { evidence: [{ ...fee, id: 'E4', path: `.agent/.local/work/${t.task}/inputs/a.log`, lines: 1, expect: 'ok' }] })
+    await t.reject(/Q1\.matrix X1\/O1: give "text" and "by"/, { questions: [{ id: 'Q1', matrix: { criteria: [{ id: 'X1', text: 'c' }], options: [{ id: 'O1', text: 'a' }], cells: [{ c: 'X1', o: 'O1', text: 'yes' }] } }] })
+    rmSync(join(t.dir, t.ledger().hits))
+    await t.refuse(/hits-\w+\.jsonl is missing/, 'show')
+    assert.match(await ok(root, 'list'), /hits-\w+\.jsonl is missing/)
+  })
+
+  test('an objection survives a rewrite, and nobody can exchange it', async () => {
+    const t = await open(project())
+    await t.add({ ...base, evidence: [fee, { id: 'E2', path: 'src/Shipping.cs', lines: 6, expect: '550', fact: 'non-members pay' }], claims: [{ ...base.claims[0], against: ['E2'] }] })
+    await t.reject(/an objection already uses this ID/, { evidence: [{ id: 'E2', kind: 'person', who: 'x', when: 'y', quote: 'fine', fact: 'f' }] })
+    const again = { id: 'C2', q: 'Q1', text: 'Members always ship free', supports: ['E1'], replaces: 'C1' }
+    await t.reject(/C2: E2 spoke against C1\. Cite it under supports, against or settled/, { claims: [again] })
+    await t.add({ claims: [{ ...again, supports: ['C3'] }, { id: 'C3', q: 'Q1', text: 'Others pay 550', supports: ['E2'] }] })
+  })
+
+  test('a refuted answer takes its explanation with it, and odd addresses still work', async () => {
+    const t = await open(project())
+    const web = (id, url) => ({ id, kind: 'web', url, title: 'Doc', quote: 'x', accessed: '2026-12-01', fact: 'f' })
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1', plain: 'Everyone ships free', official: ['docs.example.com'], matrix: { criteria: [{ id: 'X1', text: 'c' }], options: [{ id: 'O1', text: 'a <img src=x>' }, { id: 'O2', text: 'b' }], cells: [{ c: 'X1', o: 'O1', text: '![x](http://a.test/x.png)', by: ['E1'] }] } }],
+      evidence: [fee, web('E2', 'https://a.example/?q=%91%97%97%BF'), web('E3', 'https://a.example/x%2Fy_(z)')], claims: [{ ...base.claims[0], supports: ['E1', 'E2', 'E3'] }] })
+    await t.do('report')
+    const text = t.read('report.md')
+    assert.ok(text.includes('Everyone ships free') && text.includes('?q=%91%97%97%BF)') && text.includes('/x%2Fy_%28z%29)') && text.includes('公式とみなした場所: `docs.example.com`'))
+    assert.doesNotMatch(text, /<img|!\[x\]/)
+    await t.add({ evidence: [{ id: 'E4', path: 'src/Shipping.cs', lines: 6, expect: '550', fact: 'f' }], claims: [{ id: 'C1', against: ['E4'] }] })
+    await t.do('report')
+    assert.doesNotMatch(t.read('report.md'), /Everyone ships free/)
+  })
+
+  test('quotations have a size, and a claim keeps its place', async () => {
+    const root = project({ 'long.cs': Array.from({ length: 100 }, (_, i) => `line ${i + 1}`).join('\n') + '\n', 'wide.cs': Array.from({ length: 10 }, (_, i) => `row ${i + 1} ` + 'x'.repeat(500)).join('\n') + '\n' })
+    const t = await open(root)
+    const lines = (id, path, range, expect) => ({ id, path, lines: range, expect, fact: 'f' })
+    await t.reject(/evidence\[0\]: quote at most 60 lines[\s\S]*evidence\[1\]: quote at most 4000 characters/, { evidence: [lines('E1', 'long.cs', '1-61', 'line 1'), lines('E2', 'wide.cs', '1-10', 'row 1')] })
+    put(t.dir, 'inputs/a.log', 'entry\n'.repeat(80)); put(t.dir, 'evidence/run.txt', 'entry\n'.repeat(80))
+    const log = { kind: 'log', path: 'inputs/a.log', expect: 'entry', origin: 'operator', fact: 'f' }, ran = { kind: 'run', path: 'evidence/run.txt', expect: 'entry', command: 'c', where: 'w', approved: 'user', fact: 'f' }
+    await t.reject(/evidence\[0\]: quote at most 20 lines/, { evidence: [{ ...log, id: 'E1', lines: '1-21' }] })
+    await t.add({ ...base, questions: [{ ...q, answer: 'C1' }, { id: 'Q2', type: 'explain', text: 'other' }], evidence: [fee, { ...ran, id: 'E2', lines: '1-60' }, { ...log, id: 'E3', lines: '1-20' }],
+      claims: [{ ...base.claims[0], rivals: ['C2'] }, { id: 'C2', q: 'Q1', text: 'rival', supports: ['E1'] }, { id: 'C3', q: 'Q1', text: 'new', supports: ['E1'], replaces: 'C2' }] })
+    await t.reject(/Q2\.answer: C1 belongs to another question/, { questions: [{ id: 'Q2', answer: 'C1' }] })
+    await t.reject(/replaces: cannot be withdrawn/, { claims: [{ id: 'C3', replaces: 'C1' }] })
+    await t.do('brief', '--for', 'claim-refuter')
+    await t.add({ reviews: [result('B1', 'C1', 'upheld')] })
+    await t.reject(/rivals: cannot be withdrawn after a review/, { claims: [{ id: 'C1', rivals: [] }] })
   })
 })

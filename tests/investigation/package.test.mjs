@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { FIELDS, parseNotes } from '../../plugins/investigation/references/scripts/ledger/notes.mjs'
+import { FIELDS, parseNotes } from '../../plugins/investigation/references/scripts/ledger/fields.mjs'
 import { inEnglish, inJapanese, REASONS } from '../../plugins/investigation/references/scripts/ledger/words.mjs'
 import { repo } from '../wave0/sandbox.mjs'
 
@@ -27,7 +27,7 @@ test('every field of the notes is explained', () => {
 
 test('every reason has wording in both languages', () => {
   const source = read('references/scripts/ledger/level.mjs')
-  const used = new Set([...source.matchAll(/(?:cap\(|code: )'([a-z-]+)'/g)].map(m => m[1]).concat('indirect', 'unsupported'))
+  const used = new Set([...source.matchAll(/(?:cap\(|code: )([^{}\n]*)/g)].flatMap(m => [...m[1].matchAll(/'([a-z]+(?:-[a-z]+)*)'/g)].map(name => name[1])))
   assert.deepEqual([...used].sort(), [...REASONS].sort())
   for (const code of REASONS) {
     const sample = { code, ids: ['E1', 'E2'], level: 'likely', text: ['x'], count: 1, needed: 2, role: 'claim-refuter', state: 'changed' }

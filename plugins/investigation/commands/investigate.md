@@ -1,11 +1,16 @@
 ---
-description: 仕様・原因・影響範囲・技術を、照合済みの根拠と確度付きで調べる
+description: 仕様・原因・影響範囲・技術の調査と、過去の調査の再確認を行う
 argument-hint: <調べたいこと>
 allowed-tools:
   - Skill
 ---
 
-`investigation:orchestrator-investigation` を起動し、引数をそのまま渡す。過去の調査の続きや、報告書の検証を頼まれているなら `investigation:recheck-findings` を起動する。
+引数の内容で起動するスキルを 1 つだけ選び、引数をそのまま渡す。
+
+| 引数 | 起動するスキル |
+|---|---|
+| 過去の調査の続き、過去の調査や報告書が今も正しいかの確認 | `investigation:recheck-findings` |
+| それ以外。引数がない場合も含む | `investigation:orchestrator-investigation` |
 
 ## 使い方
 
@@ -16,5 +21,7 @@ allowed-tools:
 /investigation:investigate 画像変換ライブラリの A と B はどちらがよいか depth=deep
 /investigation:investigate 先週の送料の調査は今も正しいか
 ```
+
+深さは `depth=quick`、`standard`、`deep` で指定できる。質問をせずに進めるときは `--non-interactive` を付ける。
 
 引数：`$ARGUMENTS`

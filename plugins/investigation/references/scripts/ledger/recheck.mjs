@@ -1,98 +1,125 @@
 // Compare recorded evidence with what is there now. Reads only.
-import { contentOf, InputError, LIMITS, locate, readFile } from './files.mjs'
-import { mask } from './mask.mjs'
-import { listFiles, search } from './scan.mjs'
-import { digest } from './store.mjs'
+import { contentOf, digest, InputError, LIMITS, locate, readFile } from './files.mjs'
+import { kindOf } from './kinds.mjs'
+import { recall, recallPart } from './mask.mjs'
+import { listFiles, prepare, runAll } from './scan.mjs'
 
 const squeeze = text => text.replace(/\s+/g, ' ').trim()
 
 // Lines before and after tell apart several copies of the same text.
-export const surroundings = (lines, from, to) => ({ before: lines.slice(Math.max(0, from - 3), from - 1), after: lines.slice(to, to + 2) })
+export const surroundings = (lines, from, to) => ({ before: lines.slice(Math.max(0, from - 4), from - 1), after: lines.slice(to, to + 3) })
 export function findBlock(lines, block) {
+  const tests = block.map(recallPart)
   const found = []
-  for (let i = 0; i + block.length <= lines.length; i++) if (block.every((line, k) => lines[i + k] === line)) found.push(i + 1)
+  for (let i = 0; i + tests.length <= lines.length; i++) if (tests.every((is, k) => is(lines[i + k]))) found.push(i + 1)
   return found
 }
+// Braces and blank lines say nothing about a place.
+const letters = text => (text.match(/[\p{L}\p{N}]/gu) ?? []).length
 
+// Report "moved" only when the text is surely the one that was quoted. An equal line somewhere else must never hide
+// that the original was changed, so every doubt ends in "changed" or "ambiguous".
 export function place(lines, item) {
   const block = item.excerpt.split('\n')
-  const [from, to] = item.lines
-  if (block.every((line, k) => lines[from - 1 + k] === line)) return { state: 'same', lines: [from, to] }
-  const score = start => {
-    const near = surroundings(lines, start, start + block.length - 1)
-    return [...near.before, null, ...near.after].filter(line => line !== null && line.trim() && [...item.before, ...item.after].includes(line)).length
-  }
+  const [from] = item.lines
+  // The next line says more about a place than the third one.
+  const near = [...item.before.map((line, i) => [i - item.before.length, line, i - item.before.length + 4]), ...item.after.map((line, i) => [block.length + i, line, 3 - i])]
+    .filter(([, line]) => line.trim()).map(([at, line, weight]) => ({ at, is: recall(line), weight: letters(line) >= 3 ? weight : 0 }))
+  const total = near.reduce((sum, n) => sum + n.weight, 0)
+  const matching = start => near.filter(n => start + n.at >= 1 && start + n.at <= lines.length && n.is(lines[start + n.at - 1]))
+  const score = start => matching(start).reduce((sum, n) => sum + n.weight, 0)
+  const untouched = start => total > 0 && matching(start).length === near.length
+  const mostly = start => score(start) * 2 > total
+  const at = (state, start) => ({ state, lines: [start, start + block.length - 1] })
+
   const found = findBlock(lines, block)
-  const short = block.length < 3
-  if (found.length) {
-    // A copy elsewhere must not hide that the original was changed.
-    const best = Math.max(...found.map(score))
-    const top = found.filter(start => score(start) === best)
-    const sure = top.length === 1 && (best > 0 || (!short && item.copies === 1 && found.length === 1))
-    return sure ? { state: 'moved', lines: [top[0], top[0] + block.length - 1] } : { state: 'ambiguous', lines: found.slice(0, 5) }
-  }
+  const home = found.includes(from)
+  if (home && (item.copies === 1 || mostly(from))) return at('same', from)
   const loose = findBlock(lines.map(squeeze), block.map(squeeze))
-  if (loose.length === 1 && block.some(line => line.trim())) return { state: 'spaces', lines: [loose[0], loose[0] + block.length - 1] }
-  return { state: 'changed' }
+  if (!found.length) return loose.length === 1 && block.some(line => line.trim()) ? at('spaces', loose[0]) : { state: 'changed' }
+
+  // The old neighbours still stand together, with something else between them.
+  if (total) for (let start = 1; start + block.length - 1 <= lines.length; start++) {
+    if (!found.includes(start) && untouched(start)) return loose.includes(start) ? at('spaces', start) : { state: 'changed' }
+  }
+  if (home && found.length >= item.copies) return at('same', from)
+  const doubt = { state: 'ambiguous', lines: found.slice(0, 5) }
+  const best = Math.max(...found.map(score))
+  const top = found.filter(start => score(start) === best)
+  if (top.length > 1) return doubt
+  // One of several copies is gone: only an untouched neighbourhood tells which one is left.
+  if (found.length < item.copies) return untouched(top[0]) ? at('moved', top[0]) : doubt
+  if (mostly(top[0])) return at('moved', top[0])
+  return item.copies === 1 && found.length === 1 && (best > 0 || letters(item.excerpt) >= 40) ? at('moved', top[0]) : doubt
 }
 
-export function inspect(item, { repos, dir, known = [], names = new Map() }) {
-  if (item.kind === 'web' || item.kind === 'person') return { state: 'same', manual: true }
+function inspect(item, { repos, dir, names, base }) {
+  const kind = kindOf(item)
+  if (kind.typed) return { state: 'same', manual: true }
+  const repo = repos.get(item.repo ?? '')
+  if (!kind.own && !repo) return { state: 'missing', note: `repository "${item.repo}" is not available here` }
   if (item.kind === 'commit') {
-    const repo = repos.get(item.repo ?? '')
-    if (!repo?.git || repo.attempt('cat-file', '-e', item.commit + '^{commit}') === null) return { state: 'missing' }
+    if (!repo.git || repo.attempt('cat-file', '-e', item.commit + '^{commit}') === null) return { state: 'missing' }
     const inHistory = repo.attempt('merge-base', '--is-ancestor', item.commit, 'HEAD') !== null
     return { state: 'same', ...(!inHistory && { note: 'not in the current history' }) }
   }
   try {
-    if (item.kind !== 'file') {
-      const { full } = locate(dir, item.path)
-      return { state: digest(readFile(full, LIMITS.taskBytes)) === item.digest ? 'same' : 'changed' }
-    }
+    if (kind.own) return { state: digest(readFile(locate(dir, item.path).full, LIMITS.taskBytes)) === item.digest ? 'same' : 'changed' }
     if (item.pinned) return { state: 'same', note: 'pinned to ' + item.commit.slice(0, 8) }
-    const repo = repos.get(item.repo ?? '')
-    if (!repo) return { state: 'missing' }
     const read = path => {
       const file = locate(repo.root, path)
-      const { text } = contentOf(file.path, readFile(file.full, LIMITS.fileBytes), item.encoding)
-      return mask(text, { path: file.path, known }).text.split('\n')
+      return contentOf(file.path, readFile(file.full, LIMITS.fileBytes), item.encoding).text.split('\n')
     }
     try { return { path: item.path, ...place(read(item.path), item) } } catch (error) {
       if (!(error instanceof InputError) || !/^file not found/.test(error.message)) throw error
     }
-    // The file may have been moved. Accept only one file of the same name that holds the same text.
+    // The file may have been moved. A file that already stood there beside the old one is not the moved one.
     if (!names.has(repo)) names.set(repo, listFiles(repo).files)
-    const base = '/' + item.path.split('/').at(-1)
-    const candidates = names.get(repo).filter(path => ('/' + path).endsWith(base) && path !== item.path)
+    const name = '/' + item.path.split('/').at(-1), commit = item.commit ?? (item.repo ? null : base)
+    const holds = names.get(repo).filter(path => ('/' + path).endsWith(name) && path !== item.path)
       .map(path => ({ path, ...place(read(path), item) })).filter(result => result.state === 'same' || result.state === 'moved')
-    return candidates.length === 1 ? { ...candidates[0], state: 'moved' } : { state: 'missing' }
+    const fresh = holds.filter(({ path }) => repo.git && commit && repo.attempt('cat-file', '-e', `${commit}:${path}`) === null)
+    if (fresh.length === 1) return { ...fresh[0], state: 'moved' }
+    return { state: 'missing', ...(holds.length && { note: 'the same text is in ' + holds.slice(0, 3).map(result => result.path).join(', ') }) }
   } catch (error) {
     if (!(error instanceof InputError)) throw error
     return { state: 'missing', note: error.message }
   }
 }
 
-export function inspectAll(state, repos, known) {
+export function inspectAll(state, repos) {
   const names = new Map()
-  return new Map(state.ledger.evidence.map(item => [item.id, inspect(item, { repos, dir: state.dir, known, names })]))
+  return new Map(state.ledger.evidence.map(item => [item.id, inspect(item, { repos, dir: state.dir, names, base: state.ledger.base?.commit })]))
 }
 
 // Run the recorded searches again and compare by text, because line numbers shift.
 export function compareScans(state, repos, known) {
-  const count = rows => rows.reduce((map, row) => map.set(row, (map.get(row) ?? 0) + 1), new Map())
-  return state.ledger.scans.map(scan => {
-    const repo = repos.get(scan.repo ?? '')
-    if (!repo) return { id: scan.id, error: 'repository is not available' }
-    try {
-      const now = search(repo, scan, known)
-      const key = hit => hit.path + '\0' + hit.text
-      const before = count(state.hits.filter(hit => hit.by.includes(scan.id)).map(key)), after = count(now.hits.map(key))
-      const diff = (a, b) => [...a].flatMap(([row, n]) => Array(Math.max(0, n - (b.get(row) ?? 0))).fill(row.split('\0')))
-      const lineOf = ([path, text]) => ({ path, text, line: now.hits.find(hit => hit.path === path && hit.text === text)?.line })
-      return { id: scan.id, before: scan.total, now: now.total, added: diff(after, before).map(lineOf), removed: diff(before, after).map(([path, text]) => ({ path, text })) }
-    } catch (error) {
-      if (!(error instanceof InputError)) throw error
-      return { id: scan.id, error: error.message }
+  const results = new Map()
+  for (const [name, repo] of [['', repos.get('')], ...[...repos].filter(([key]) => key)]) {
+    const listing = listFiles(repo), jobs = [], mine = []
+    for (const scan of state.ledger.scans.filter(s => (s.repo ?? '') === name)) {
+      try { jobs.push(prepare(scan, listing)); mine.push(scan) } catch (error) {
+        if (!(error instanceof InputError)) throw error
+        results.set(scan.id, { id: scan.id, error: error.message })
+      }
     }
-  })
+    runAll(repo, jobs, listing, known, { raw: true }).forEach((now, i) => results.set(mine[i].id, difference(mine[i], state.hits.filter(hit => hit.by.includes(mine[i].id)), now)))
+  }
+  return state.ledger.scans.map(scan => results.get(scan.id) ?? { id: scan.id, error: `repository "${scan.repo}" is not available here` })
+}
+
+function difference(scan, before, now) {
+  const left = new Map()
+  for (const hit of now.hits) left.set(hit.path, [...(left.get(hit.path) ?? []), hit])
+  const take = (hit, test) => {
+    const rows = left.get(hit.path) ?? []
+    const at = rows.findIndex(test)
+    if (at >= 0) rows.splice(at, 1)
+    return at >= 0
+  }
+  const unmatched = before.filter(hit => !take(hit, row => row.text === hit.text))
+  const removed = unmatched.filter(hit => { const is = recallPart(hit.text); return !take(hit, row => is(row.raw)) })
+  const show = ({ path, line, text }) => ({ path, line, text })
+  return { id: scan.id, before: scan.total, now: now.total, added: now.total > scan.limit ? [] : [...left.values()].flat().map(show), removed: now.total > scan.limit ? [] : removed.map(show),
+    ...(now.total > scan.limit && { error: `finds too many lines now (${now.total})` }) }
 }

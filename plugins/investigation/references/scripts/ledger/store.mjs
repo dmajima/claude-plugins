@@ -1,14 +1,16 @@
 // The task folder, its lock and atomic replacement. Nothing outside the task folder is written.
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { need } from './files.mjs'
+import { digest, InputError, need } from './files.mjs'
 
-export const FORMAT = 1
+// FORMAT is the shape of the file, RULES the way levels are worked out from it.
+const FORMAT = 1
 export const RULES = 1
+// When FORMAT grows, add a function that turns the old shape into the next one. Old investigations must stay readable.
+const upgrades = {}
 const WORK = ['.agent', '.local', 'work']
 const TASK = /^\d{8}_(?!00)\d{2}_[\p{L}\p{N}][\p{L}\p{N}._-]{0,79}$/u
-export const digest = data => createHash('sha256').update(data).digest('hex')
 const pause = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
 function enter(root, parts, create = false) {
@@ -33,7 +35,7 @@ export function checkIgnored(repo) {
     repo.text('rev-parse', '--git-path', 'info/exclude') + ' (shared by all worktrees). This script does not change either file')
 }
 
-export function taskFolder(root, id) {
+function taskFolder(root, id) {
   need(TASK.test(id ?? '') && !id.endsWith('.'), 'invalid task ID')
   const dir = enter(root, [...WORK, id])
   need(dir, 'no such task: ' + id)
@@ -105,11 +107,11 @@ function replace(path, text) {
 const seal = ledger => digest(JSON.stringify({ ...ledger, seal: undefined }))
 const FILE = 'investigation.json'
 
-export function createLedger(repo, id, { depth, previous = null }, now = new Date()) {
+export function createLedger(repo, id, { depth, previous = null, joined = false }, now = new Date()) {
   const dir = taskFolder(repo.root, id)
   need(!lstatSync(join(dir, FILE), { throwIfNoEntry: false }), 'this task already has a ledger')
   for (const name of ['workspace', 'inputs', 'evidence']) enter(dir, [name], true)
-  const ledger = { format: FORMAT, rules: RULES, id, title: '', request: '', origin: '', depth, previous,
+  const ledger = { format: FORMAT, rules: RULES, id, title: '', request: '', origin: '', depth, previous, joined,
     created: now.toISOString(), updated: now.toISOString(), base: repo.git ? { branch: repo.branch, commit: repo.head } : null,
     repos: {}, questions: [], claims: [], evidence: [], scans: [], briefs: [], reviews: [], gaps: [], next: [], hits: null }
   ledger.seal = seal(ledger)
@@ -126,24 +128,30 @@ export function load(root, id) {
   const text = readFileSync(file, 'utf8')
   let ledger
   try { ledger = JSON.parse(text) } catch { need(false, FILE + ' is not valid JSON') }
-  need(ledger.format === FORMAT, `ledger format ${ledger.format} is not supported (expected ${FORMAT})`)
+  need(ledger && typeof ledger === 'object', FILE + ' is not a ledger')
   need(ledger.seal === seal(ledger), FILE + ' was edited by hand. Restore it, or start a new task')
+  need(ledger.format <= FORMAT, 'this ledger was written by a newer version of the plugin. Update the plugin on this machine')
+  while (ledger.format < FORMAT) ledger = upgrades[ledger.format](ledger)
   let hits = []
   if (ledger.hits) {
     need(/^hits-[0-9a-f]{12}\.jsonl$/.test(ledger.hits), 'invalid hits file name')
-    const rows = readFileSync(join(dir, ledger.hits), 'utf8')
+    let rows
+    try { rows = readFileSync(join(dir, ledger.hits), 'utf8') } catch { need(false, ledger.hits + ' is missing or cannot be read. Restore it, or start a new task') }
     need(ledger.hits === `hits-${digest(rows).slice(0, 12)}.jsonl`, ledger.hits + ' was edited by hand')
     hits = rows.split('\n').filter(Boolean).map(row => JSON.parse(row))
   }
   return { dir, ledger, hits, read: digest(text) }
 }
 
+// Another command saved first. The caller may start over from the new state.
+export class ChangedError extends InputError {}
+
 // Hits are stored under a name derived from their content, so the ledger always points to a complete file.
 export function save(state, now = new Date()) {
   const { dir, ledger, hits } = state
   const file = join(dir, FILE)
   locked(dir, FILE, () => {
-    need(digest(readFileSync(file, 'utf8')) === state.read, 'the ledger changed while this command was running. Run it again')
+    if (digest(readFileSync(file, 'utf8')) !== state.read) throw new ChangedError('the ledger changed while this command was running. Run it again')
     const old = ledger.hits
     const rows = hits.map(hit => JSON.stringify(hit) + '\n').join('')
     ledger.hits = rows ? `hits-${digest(rows).slice(0, 12)}.jsonl` : null
@@ -172,9 +180,14 @@ export function writeGenerated(dir, name, body) {
   return file
 }
 
-export function writeNew(dir, relative, text) {
-  writeFileSync(join(dir, relative), text, { flag: 'wx' })
-  return join(dir, relative)
+export function writeNew(dir, name, text) {
+  const folder = enter(dir, ['workspace'])
+  need(folder, 'the workspace folder is missing')
+  try { writeFileSync(join(folder, name), text, { flag: 'wx' }) } catch (error) {
+    if (error.code !== 'EEXIST') throw error
+    need(false, `workspace/${name} exists already and was not written by this request. Run the command again to get the next number`)
+  }
+  return join(folder, name)
 }
 
 export function addProgress(dir, { status, done, next, artifact }, now = new Date()) {

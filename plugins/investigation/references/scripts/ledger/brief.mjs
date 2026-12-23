@@ -1,10 +1,11 @@
 // Write a request that does not reveal what the author believes or how sure they are.
 import { need } from './files.mjs'
-import { contentOfClaim, evaluate } from './level.mjs'
-import { digest, writeNew } from './store.mjs'
+import { kindOf } from './kinds.mjs'
+import { evaluate, hitsOf, pinOf } from './level.mjs'
+import { ownWords, placesIn, privateWords, wordsIn } from './names.mjs'
+import { unread } from './scan.mjs'
 import { span } from './words.mjs'
 
-const REVIEW = ['claim-refuter', 'source-researcher']
 const shape = (brief, targets, web) => {
   const counter = web ? { kind: 'web', url: 'https://example.com/page', title: '題名', quote: '該当箇所', accessed: '2026-01-31', fact: '主張と食い違う点' }
     : { path: 'src/other.cs', lines: '10-24', expect: '範囲内にある短い語', fact: '主張と食い違う点' }
@@ -13,103 +14,136 @@ const shape = (brief, targets, web) => {
     `    "counter": [${JSON.stringify(counter)}],`, '    "note": "判断の理由" }', '] }'].join('\n')
 }
 
-const cite = item => {
+const cite = (item, dir) => {
   const repo = item.repo ? `[${item.repo}] ` : ''
   if (item.kind === 'file') return `${repo}${item.path}:${span(item.lines)}` + (item.pinned ? `（版 ${item.at}。現在のファイルとは違う場合がある）` : '')
   if (item.kind === 'commit') return `${repo}コミット ${item.commit.slice(0, 12)}（${item.date.slice(0, 10)}「${item.subject}」）${item.path ?? ''}`
   if (item.kind === 'web') return `${item.url}（${item.title}、${item.accessed} 閲覧）`
   if (item.kind === 'person') return `${item.who}（${item.when}）`
-  return `作業フォルダの ${item.path}:${span(item.lines)}`
+  return `${dir}/${item.path}:${span(item.lines)}`
 }
 const fence = text => {
-  const longest = Math.max(2, ...[...text.matchAll(/`+/g)].map(m => m[0].length))
-  return ['`'.repeat(longest + 1) + 'text', text, '`'.repeat(longest + 1)].join('\n')
+  const ticks = '`'.repeat(Math.max(2, ...[...text.matchAll(/`+/g)].map(m => m[0].length)) + 1)
+  return [ticks + 'text', text, ticks].join('\n')
 }
-// The reviewer has no shell, so history and statements must travel with the request.
-const enclose = item => item.kind === 'commit' && item.excerpt ? fence(item.excerpt) : ['person', 'web'].includes(item.kind) ? fence(item.quote) : null
 
-export function issueBrief(state, { role, targets, lens, question, repo }) {
+export function issueBrief(state, { role, targets, lens, question, repos }) {
   const { ledger, hits } = state
-  const { claims, questions } = evaluate(ledger, hits, state.states)
+  const { claims } = evaluate(ledger, hits, state.states)
   const id = 'B' + (ledger.briefs.length + 1)
-  const evidence = new Map(ledger.evidence.map(e => [e.id, e])), byId = new Map(ledger.claims.map(c => [c.id, c]))
-  const lines = []
+  const byId = new Map([...ledger.evidence, ...ledger.scans, ...ledger.claims].map(item => [item.id, item]))
   const pick = question ? ledger.questions.filter(q => q.id === question) : ledger.questions
   need(pick.length, 'no such question: ' + question)
+  const root = repos.get('').root
+  const dir = state.dir.replaceAll('\\', '/')
+  // The reviewer has no shell, so history and statements must travel with the request.
+  const quote = key => {
+    const item = byId.get(key)
+    const body = item.kind === 'commit' ? item.excerpt : kindOf(item).typed ? item.quote : null
+    return [`- ${key}: ${cite(item, dir)}`, ...(body ? ['', fence(body), ''] : [])]
+  }
+  const finish = (lines, extra = {}) => {
+    const text = lines.join('\n') + '\n'
+    ledger.briefs.push({ id, for: role, ...(lens && { lens }), ...(question && { q: question }), targets: Object.fromEntries((extra.targets ?? []).map(key => [key, pinOf(byId.get(key), ledger, hits)])), at: new Date().toISOString() })
+    return { id, targets: [], text, ...extra, files: [{ name: `brief-${id}.md`, text }, ...(extra.files ?? [])] }
+  }
 
   if (role === 'rival-analyst') {
     need(pick.length === 1, 'give --q with one question')
-    const seen = ledger.evidence.filter(e => ['run', 'log', 'data', 'person'].includes(e.kind))
+    const seen = ledger.evidence.filter(e => kindOf(e).observed || e.kind === 'person')
     need(seen.length, 'record the symptom first (kind run, log, data or person)')
-    lines.push(`# 別の原因の洗い出し ${id}`, '', `対象のルート: ${repo.root}`, '', '## 起きていること', '', pick[0].text, '', '## 観測', '')
-    for (const e of seen) lines.push(`- ${cite(e)}`, '', fence(e.quote ?? e.excerpt), '')
-    lines.push('## 依頼', '', '調査担当の仮説は伝えない。症状と観測だけから、異なる層の原因候補を 3〜5 件挙げる。候補ごとに、真なら見えるはずの事実、偽なら見えないはずの事実、見分ける確認を 1 つずつ書く。')
-    ledger.briefs.push({ id, for: role, q: question, targets: {}, at: new Date().toISOString() })
-    return { id, path: writeNew(state.dir, `workspace/brief-${id}.md`, lines.join('\n') + '\n'), targets: [] }
+    return finish([`# 別の原因の洗い出し ${id}`, '', `対象のルート: ${root}`, '', '## 起きていること', '', pick[0].text, '', '## 観測', '',
+      ...seen.flatMap(e => [`- ${cite(e, dir)}`, '', fence(e.quote ?? e.excerpt), '']),
+      '## 依頼', '', '調査担当の仮説は伝えない。症状と観測だけから、異なる層の原因候補を 3〜5 件挙げる。候補ごとに、真なら見えるはずの事実、偽なら見えないはずの事実、見分ける確認を 1 つずつ書く。'])
   }
 
-  const open = targets ?? choose(ledger, claims, questions, pick, role, lens)
-  if (role === 'source-researcher' && !open.length) {
-    need(question, 'give --q for research, or --targets to check claims')
-    lines.push(`# 外部資料の調査 ${id}`, '', '## 問い', '', pick[0].text, '')
-    const { criteria = [], options = [] } = pick[0].matrix ?? {}
-    if (options.length) lines.push('## 候補', '', ...options.map(o => `- ${o.id} ${o.text}${o.version ? `（${o.version}）` : ''} 公式とみなす場所: ${(o.official ?? []).join(', ') || '未定'}`), '')
-    if (criteria.length) lines.push('## 判断基準', '', ...criteria.map(c => `- ${c.id} ${c.text}${c.must ? '（必須）' : ''}`), '')
-    if (pick[0].official?.length) lines.push(`公式とみなす場所: ${pick[0].official.join(', ')}`, '')
-    lines.push('## 返す形式', '', '見つけた箇所ごとに 1 件。`quote` は原文のまま写す。見つからなかった項目は、調べた場所とともに本文に書く。', '',
-      '```json', JSON.stringify({ evidence: [{ kind: 'web', url: 'https://example.com/page', title: '題名', quote: '該当箇所', accessed: '2026-01-31', version: '対象の版', fact: '読み取れる事実' }] }, null, 1), '```')
-  } else {
-    need(open.length, `nothing to review for ${role}`)
-    if (role === 'claim-refuter' && ledger.depth === 'deep') need(lens, 'a deep investigation needs two views. Give --lens support or --lens counter')
-    lines.push(`# 反証の依頼 ${id}`, '')
-    if (role === 'claim-refuter') {
-      lines.push(`対象のルート: ${repo.root}`, `作業フォルダ: ${state.dir}`)
-      for (const [name, root] of Object.entries(ledger.repos)) lines.push(`別のリポジトリ [${name}]: ${root}`)
-      if (lens) lines.push(`見方: ${lens === 'support' ? '挙げられた根拠だけで主張が言えるか' : '主張と食い違う事実がないか'}`)
-      lines.push('')
-    }
-    const groups = new Map()
-    for (const target of open) {
-      need(byId.has(target), 'no such claim: ' + target)
-      const q = byId.get(target).q
-      groups.set(q, [...(groups.get(q) ?? []), byId.get(target)])
-    }
-    for (const [qid, members] of groups) {
-      const q = ledger.questions.find(item => item.id === qid)
-      lines.push(`## 問い ${qid}`, '', q.text, '')
-      if (q.checks?.length) lines.push('確認すべき項目:', ...q.checks.map(k => `- ${k.text}`), '')
-      for (const c of members) {
-        lines.push(`### 主張 ${c.id}`, '', c.text, '', '挙げられた根拠:', '')
-        for (const key of c.supports ?? []) {
-          if (key.startsWith('C')) lines.push(`- 主張 ${key}: ${byId.get(key).text}`)
-          else if (key.startsWith('S')) lines.push('- ' + describeScan(ledger.scans.find(s => s.id === key), state))
-          else {
-            lines.push(`- ${cite(evidence.get(key))}`)
-            const body = enclose(evidence.get(key))
-            if (body) lines.push('', body, '')
-          }
-        }
-        if (c.rivals?.length) lines.push('', '同じ症状を説明しうる別の見方:', ...c.rivals.map(r => `- ${r}: ${byId.get(r).text}`))
-        if (c.role === 'complete') lines.push('', `一覧: ${state.dir}/${ledger.hits}（問い ${qid} の行。as が in のものが「該当」）`)
-        if (c.role === 'choice') lines.push('', '比較表:', '', ...matrixLines(q))
-        lines.push('')
-      }
-    }
-    lines.push('## 返す形式', '', `${open.join('、')} のそれぞれに 1 件ずつ書く。JSON だけを返す。反例がなければ \`counter\` は空の配列にする。`, '', '```json', shape(id, open, role === 'source-researcher'), '```')
+  const web = role === 'source-researcher'
+  const open = targets ?? choose(ledger, claims, pick, role, lens)
+  for (const key of open) need(byId.has(key), 'no such claim: ' + key)
+  if (web) {
+    const lines = open.length ? checkSources(id, open.map(key => byId.get(key)), ledger, byId) : findSources(id, question, pick[0])
+    const text = lines.join('\n')
+    // This text goes to a role that searches the web. Known names stop it, doubtful ones are shown to the author.
+    const leaked = [...new Set([...wordsIn(text, privateWords(ledger, hits, repos)), ...placesIn(text)])]
+    need(!leaked.length, 'this request goes to a web search but contains private names: ' + leaked.join(', ') + '. Reword it. If a name is public, list its site under "official"')
+    return finish(lines, { targets: open, doubtful: wordsIn(text, ownWords(ledger, hits)) })
   }
 
-  const text = lines.join('\n') + '\n'
-  if (role === 'source-researcher') {
-    const leaked = [...new Set([...repo.privateNames(), ...Object.keys(ledger.repos)])].filter(name => text.toLowerCase().includes(name.toLowerCase()))
-    need(!leaked.length, 'this request goes to a web search but contains private names: ' + leaked.join(', ') + '. Reword the question or the claims')
+  need(open.length, `nothing to review for ${role}`)
+  if (ledger.depth === 'deep') need(lens, 'a deep investigation needs two views. Give --lens support or --lens counter')
+  // The folder of the task is not named: the ledger in it holds the author's reading and earlier verdicts.
+  const lines = [`# 反証の依頼 ${id}`, '', `対象のルート: ${root}`,
+    ...Object.entries(ledger.repos).map(([name, path]) => `別のリポジトリ [${name}]: ${path}`),
+    ...(lens ? [`見方: ${lens === 'support' ? '挙げられた根拠だけで主張が言えるか' : '主張と食い違う事実がないか'}`] : []), '']
+  const listed = new Set()
+  for (const q of ledger.questions) {
+    const members = open.map(key => byId.get(key)).filter(c => c.q === q.id)
+    if (!members.length) continue
+    lines.push(`## 問い ${q.id}`, '', q.text, '')
+    if (q.checks?.length) lines.push('確認すべき項目:', ...q.checks.map(k => `- ${k.text}`), '')
+    for (const c of members) lines.push(...claimLines(c, q, { ledger, hits, byId, quote, id, dir, listed }), '')
   }
-  const hashes = Object.fromEntries(open.map(target => [target, digest(contentOfClaim(byId.get(target)))]))
-  ledger.briefs.push({ id, for: role, ...(lens && { lens }), ...(question && { q: question }), targets: hashes, at: new Date().toISOString() })
-  return { id, path: writeNew(state.dir, `workspace/brief-${id}.md`, text), targets: open, text }
+  lines.push('## 返す形式', '', `${open.join('、')} のそれぞれに 1 件ずつ書く。JSON だけを返す。反例がなければ \`counter\` は空の配列にする。上に挙げた根拠そのものが食い違うなら、\`{ "evidence": "E4", "fact": "食い違う点" }\` のように番号で示してよい。`, '', '```json', shape(id, open, false), '```')
+  // Keep a copy of the list, because the ledger replaces its own file when hits are sorted again.
+  const rows = hits.filter(h => listed.has(h)).map(h => [h.as ?? '未仕分け', `${h.repo ? `[${h.repo}] ` : ''}${h.path}:${h.line}`, h.label ?? h.reason ?? '', h.text].join('\t'))
+  return finish(lines, { targets: open, files: rows.length ? [{ name: `brief-${id}-hits.tsv`, text: '仕分け\t場所\t分類か理由\t内容\n' + rows.join('\n') + '\n' }] : [] })
 }
 
-// Claims that carry the answer and still lack a result from this role.
-function choose(ledger, claims, questions, pick, role, lens) {
+function claimLines(c, q, { ledger, hits, byId, quote, id, dir, listed }) {
+  const lines = [`### 主張 ${c.id}`, '', c.text, '']
+  if (c.depends?.length) lines.push(`リポジトリの外の値で変わると断っている点: ${c.depends.join(' / ')}`, '')
+  lines.push('挙げられた根拠:', '')
+  for (const key of c.supports ?? []) {
+    if (key.startsWith('C')) lines.push(`- 主張 ${key}: ${byId.get(key).text}`)
+    else if (key.startsWith('S')) lines.push('- ' + describeScan(byId.get(key), hits))
+    else lines.push(...quote(key))
+  }
+  const answered = new Set((c.settled ?? []).map(s => s.against))
+  const objections = [...new Set([...(c.against ?? []), ...ledger.reviews.filter(r => r.target === c.id).flatMap(r => r.counter ?? [])])]
+  if (answered.size) lines.push('', '退けた反例と、その理由（妥当かどうかも確かめる）:', '')
+  for (const s of c.settled ?? []) lines.push(...quote(s.against), `  - 退けた理由: ${s.why}`, ...s.by.flatMap(quote).map(line => line && '  ' + line))
+  if (objections.some(key => !answered.has(key))) lines.push('', '食い違うものとして挙がっている根拠:', '', ...objections.filter(key => !answered.has(key)).flatMap(quote))
+  if (c.rivals?.length) lines.push('', '同じ症状を説明しうる別の見方と、それを退けた根拠:', '', ...c.rivals.flatMap(key => [`- 主張 ${key}: ${byId.get(key).text}`, ...(byId.get(key).against ?? []).map(e => `  - ${e}: ${cite(byId.get(e), dir)}`)]))
+  if (c.role === 'choice') {
+    const used = [...new Set((q.matrix?.cells ?? []).flatMap(cell => cell.by ?? []))]
+    lines.push('', '比較表:', '', ...matrixLines(q), '', '表の根拠:', '', ...used.flatMap(key => key.startsWith('C') ? [`- ${key}: ${byId.get(key).text}`] : quote(key)))
+  }
+  const rows = hitsOf(c, hits)
+  if (rows.length) {
+    rows.forEach(h => listed.add(h))
+    lines.push('', `検索の全ヒットと仕分け: ${dir}/workspace/brief-${id}-hits.tsv（in が該当、out が対象外、unsure が要確認）`)
+  }
+  return lines
+}
+
+// Pages, quotations and claims only. Nothing from the repository leaves with this request.
+function checkSources(id, claims, ledger, byId) {
+  const cited = new Set(claims.flatMap(c => (c.supports ?? []).map(key => byId.get(key)).filter(e => e?.kind === 'web').map(e => e.url.replace(/#.*$/, ''))))
+  const lines = [`# 外部資料の確認 ${id}`, '', `挙げられたページを開き直して確かめる。開くのは全部で ${cited.size + 4} ページまで（挙げられた ${cited.size} ページと、食い違いを探す 4 ページ）。同じページは 1 回だけ開き、そのページを挙げた主張をまとめて見る。上限に達したら、確かめられなかった主張を \`undecided\` にする。`, '']
+  for (const c of claims) {
+    const pages = (c.supports ?? []).map(key => byId.get(key)).filter(e => e?.kind === 'web')
+    need(pages.length, `${c.id} rests on no web page, so there is nothing to check on the web`)
+    const q = ledger.questions.find(item => item.id === c.q), official = [...(q.official ?? []), ...(q.matrix?.options ?? []).flatMap(o => o.official ?? [])]
+    lines.push(`## 主張 ${c.id}`, '', `問い: ${q.text}`, '', c.text, '', ...(official.length ? [`公式とみなしている場所（妥当でなければ \`note\` に書く）: ${official.join(', ')}`, ''] : []), '挙げられたページ:', '', ...pages.flatMap(e => [`- ${cite(e)}${e.version ? `、対象の版 ${e.version}` : ''}`, '', fence(e.quote), '']))
+  }
+  return [...lines, '## 返す形式', '', `${claims.map(c => c.id).join('、')} のそれぞれに 1 件ずつ書く。JSON だけを返す。食い違いがなければ \`counter\` は空の配列にする。`, '', '```json', shape(id, claims.map(c => c.id), true), '```']
+}
+
+function findSources(id, question, q) {
+  need(question, 'give --q for research, or --targets to check claims')
+  const { criteria = [], options = [] } = q.matrix ?? {}
+  const found = { kind: 'web', url: 'https://example.com/page', title: '題名', quote: '該当箇所', accessed: '2026-01-31', version: '対象の版', fact: '読み取れる事実' }
+  return [`# 外部資料の調査 ${id}`, '', '## 問い', '', q.text, '',
+    ...(options.length ? ['## 候補', '', ...options.map(o => `- ${o.id} ${o.text}${o.version ? `（${o.version}）` : ''} 公式とみなす場所: ${(o.official ?? []).join(', ') || '未定'}`), ''] : []),
+    ...(criteria.length ? ['## 判断基準', '', ...criteria.map(c => `- ${c.id} ${c.text}${c.must ? '（必須）' : ''}`), ''] : []),
+    ...(q.official?.length ? [`公式とみなす場所: ${q.official.join(', ')}`, ''] : []),
+    `開くのは全部で ${Math.max(6, options.length * 4 + 2)} ページまで。公式の説明書を先に開き、1 つのページから、関係する項目をまとめて拾う。上限に達したか、2 回探して見つからない項目は、そこで止めて \`gaps\` に書く。`, '',
+    '## 返す形式', '', 'JSON だけを返す。見つけた箇所ごとに `evidence` を 1 件書き、`quote` は原文のまま写す。見つからなかった項目は `gaps` に書き、`needs` に試した検索語と開いた場所を書く。', '',
+    '```json', JSON.stringify({ evidence: [found], gaps: [{ q: q.id, text: '見つからなかった項目', needs: '試した検索語と、開いた場所' }] }, null, 1), '```']
+}
+
+// Claims that carry the answer and still lack a valid result from this role.
+function choose(ledger, claims, pick, role, lens) {
   const wanted = new Set()
   const byId = new Map(ledger.claims.map(c => [c.id, c]))
   const visit = id => {
@@ -124,22 +158,23 @@ function choose(ledger, claims, questions, pick, role, lens) {
   return [...wanted].filter(id => {
     const result = claims.get(id)
     if (result.replacedBy || result.level === 'refuted' || result.level === 'guess') return false
-    if (!result.reasons.some(r => r.code === 'review' && r.role === role)) return false
-    return !lens || !ledger.reviews.some(r => r.target === id && r.verdict === 'upheld' && ledger.briefs.find(b => b.id === r.brief)?.lens === lens)
+    const lack = result.reasons.find(r => ['review', 'review-outdated'].includes(r.code) && r.role === role)
+    if (!lack) return false
+    return !lens || lack.code === 'review-outdated' || !ledger.reviews.some(r => r.target === id && r.verdict === 'upheld' && ledger.briefs.find(b => b.id === r.brief)?.lens === lens)
   })
 }
 
-function describeScan(scan, state) {
+function describeScan(scan, hits) {
   const words = scan.find !== undefined ? `「${scan.find}」` : `正規表現 ${scan.regex}`
   const range = [scan.in?.length ? '範囲 ' + scan.in.join(', ') : '全体', scan.not?.length ? '除外 ' + scan.not.join(', ') : ''].filter(Boolean).join('、')
-  const own = state.hits.filter(h => h.by.includes(scan.id))
-  const out = own.filter(h => h.as === 'out').length
-  return `検索 ${words}（${range}、${scan.files} ファイル）: ${scan.total} 件` + (out ? `、うち ${out} 件は対象外と仕分け` : '')
+  const out = hits.filter(h => h.by.includes(scan.id) && h.as === 'out').length
+  const missed = unread(scan)
+  return `検索 ${words}（${range}、${scan.files} ファイル）: ${scan.total} 件` + (out ? `、うち ${out} 件は対象外と仕分け` : '') + (missed.length ? `。読めなかったもの ${missed.length} 件: ${missed.slice(0, 5).join(', ')}` : '')
 }
 
-export function matrixLines(q) {
+const plainCell = text => String(text ?? '').replace(/\s+/g, ' ').replaceAll('|', '\\|')
+export function matrixLines(q, clean = plainCell) {
   const { criteria = [], options = [], cells = [] } = q.matrix ?? {}
-  const clean = text => String(text ?? '').replace(/\s+/g, ' ').replaceAll('|', '\\|')
   return [`| 基準 | ${options.map(o => clean(o.text) + (o.version ? ` ${clean(o.version)}` : '')).join(' | ')} |`, `|---|${options.map(() => '---').join('|')}|`,
     ...criteria.map(c => `| ${clean(c.text)}${c.must ? '（必須）' : ''} | ` + options.map(o => {
       const cell = cells.find(item => item.c === c.id && item.o === o.id)

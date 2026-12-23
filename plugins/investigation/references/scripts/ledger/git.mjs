@@ -1,5 +1,5 @@
 // Ask git about a repository that may be hostile. No hooks, filters, fsmonitor, pager or network.
-import { execFileSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { existsSync, realpathSync, statSync } from 'node:fs'
 import { delimiter, dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -28,32 +28,34 @@ const common = new Set(('main master repo repos project projects default default
   'application apps web site website server client frontend backend service services shop store core common shared library libs ' +
   'docs test tests demo sample example examples tool tools plugin plugins').split(' '))
 
+const usable = names => [...names].filter(name => name.length >= 4 && !/^(?:_git|v\d+)$/i.test(name) && !common.has(name.toLowerCase()))
+
 const fixed = ['core.fsmonitor=false', 'core.hooksPath=/dev/null', 'protocol.allow=never', 'log.showSignature=false',
-  'core.quotePath=false', 'core.pager=', 'diff.external='].flatMap(item => ['-c', item])
+  'core.quotePath=false', 'core.longPaths=true', 'core.pager=', 'diff.external='].flatMap(item => ['-c', item])
 
 export function openRepository(input) {
+  need(statSync(resolve(input), { throwIfNoEntry: false })?.isDirectory(), 'root is not a folder: ' + input)
   const root = realpathSync.native(resolve(input))
-  need(statSync(root).isDirectory(), 'root is not a directory')
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^GIT_/i.test(key)))
   Object.assign(env, { GIT_TERMINAL_PROMPT: '0', GIT_NO_LAZY_FETCH: '1', GIT_OPTIONAL_LOCKS: '0' })
   let program
   // check-ignore is the one command here that rejects literal pathspecs.
-  const run = args => execFileSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
+  const run = args => spawnSync(program, ['--no-pager', '--no-optional-locks', ...(args[0] === 'check-ignore' ? [] : ['--literal-pathspecs']), ...fixed, '-C', root, ...args],
     { cwd: here, env, maxBuffer: Infinity, timeout: 60000, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
   // Status 1 is an ordinary "no". Anything else is a failure that must not look like one.
-  const raw = (...args) => {
-    try { return run(args) } catch (error) {
-      if (error.status === 1) return null
-      need(false, `git ${args[0]} failed: ` + (error.stderr?.toString('utf8').trim().split('\n')[0] || error.code || 'no message'))
-    }
+  const finish = (args, { status, stdout, stderr, error }) => {
+    if (status === 0 && !error) return stdout
+    if (status === 1 && !error) return null
+    need(false, `git ${args[0]} failed: ` + (stderr?.toString('utf8').trim().split('\n')[0] || error?.code || 'no message'))
   }
+  const raw = (...args) => finish(args, run(args))
   const attempt = (...args) => {
     try { return raw(...args) } catch (error) { if (error instanceof InputError) return null; throw error }
   }
   const text = (...args) => raw(...args)?.toString('utf8').replace(/\r?\n$/, '') ?? null
 
   const marked = findUp(root)
-  if (!marked) return { root, git: false, head: null, branch: null }
+  if (!marked) return { root, git: false, head: null, branch: null, authors: () => [], privateNames: () => usable([root.split(/[\\/]/).at(-1)]) }
   program = findGit(root)
   need(program, 'git was not found on PATH')
   const top = text('rev-parse', '--show-toplevel')
@@ -75,6 +77,11 @@ export function openRepository(input) {
     head: text('rev-parse', '--verify', '--quiet', 'HEAD'),
     branch: text('branch', '--show-current') || null,
     raw,
+    // Git lists what it can and only warns about folders it could not open.
+    list(...args) {
+      const result = run(args)
+      return { names: finish(args, result).toString('utf8').split('\0').filter(Boolean), warnings: result.stderr.toString('utf8').split('\n').filter(line => /^(?:warning|error):/.test(line)) }
+    },
     attempt,
     text,
     blob,
@@ -101,7 +108,11 @@ export function openRepository(input) {
         if (!/^(?:www\.|ssh\.)?(?:github\.com|gitlab\.com|bitbucket\.org|dev\.azure\.com|codeberg\.org)$/i.test(match[1])) names.add(match[1])
         for (const part of match[2].split('/')) names.add(part)
       }
-      return [...names].filter(name => name.length >= 4 && !/^(?:_git|v\d+)$/i.test(name) && !common.has(name.toLowerCase()))
+      return usable(names)
+    },
+    // People who appear in the recent history.
+    authors() {
+      return this.head ? [...new Set(text('log', '-50', '--format=%an').split('\n').map(name => name.trim()))].filter(name => name.length >= 3) : []
     }
   }
 }
