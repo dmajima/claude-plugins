@@ -30,6 +30,7 @@ from ledger import ledger as ledger_mod  # noqa: E402
 from ledger import severity  # noqa: E402
 from report import mask, report_render  # noqa: E402
 from runlog import run_log  # noqa: E402
+import scope as scope_common  # noqa: E402
 from scope import consent as consent_mod  # noqa: E402
 from scope import scope_guard  # noqa: E402
 
@@ -133,16 +134,11 @@ class Fixture(object):
             given = {
                 "document_ref": "契約書 第 12 号",
                 "customer_name": CUSTOMER_NAME,
-                "start": consent.get("start", "2026-11-01"),
-                "end": consent.get("end", "2026-12-31"),
-                "hours": None,
+                "document": None,
                 "input_sha256": "0" * 64,
             }
             record = consent_mod.customer_record(env.deps, RUN, given, "access_admin", "full", set(consent.get("selected", [])))
-            errors = consent_mod.validate_consent(record)
-            if errors:
-                raise AssertionError("承諾の記録の形: %r" % errors)
-            registry.write_registered(env.deps, env.key, env.target_dir, "consent.json", "consent", record, RUN, data_root=env.data_root, target_realpath=env.target)
+            consent_mod.save_consent(env.deps, scope_common.location(env.deps, state), record, RUN)
 
     def _finding(self, item):
         env = self.env

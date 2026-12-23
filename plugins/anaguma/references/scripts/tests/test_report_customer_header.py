@@ -1,6 +1,6 @@
 # 顧客版の詳細の報告書の「顧客と承諾」の表示（AC-29。t3-w4 の報告。表示だけの直し）の L1
 # - 承諾の記録の役割の符号（access_admin・delegate・operator）を日本語の表示名で出し、符号をそのまま出さない（一覧に無い符号も）
-# - 「- 期間:」の見出しと、期間の文（scope/consent.py の period_text）の先頭の「期間」を重ねない。期限切れ・開始前の注記は残す
+# - 承諾の期間は記録しないので、「- 承諾の記録:」に記録した日と、期間を承諾書で確かめる旨を出す（期間内とは書かない）
 # - 承諾の記録（consent.json）の値は変えない
 # 材料は tests/test_report_render.py の Fixture で作る（通信をしない）
 import sys
@@ -19,7 +19,8 @@ if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
 import test_report_render as trr  # noqa: E402
-from core import output, registry  # noqa: E402
+import scope as scope_common  # noqa: E402
+from core import output, window  # noqa: E402
 from report import report_render  # noqa: E402
 from scope import consent as consent_mod  # noqa: E402
 
@@ -28,21 +29,24 @@ VERIFIER = "承諾書を確かめた者の役割: 受託側（利用者）"
 CODES = ("access_admin", "delegate", "operator", "legal_head")
 
 
-def render(approver="access_admin", start="2026-11-01", end="2026-12-31"):
+def render(approver="access_admin", consent=True):
     """顧客の資産の報告書を作り、(詳細, 書いた後の consent.json の approver_role・verified_by_role)"""
-    fixture = trr.Fixture({"asset": "customer", "consent": {"selected": ["ai", "personal", "return"], "start": start, "end": end}, "findings": [{"n": 1}]})
+    fixture = trr.Fixture({"asset": "customer", "consent": {"selected": ["ai", "personal", "return"]} if consent else None, "findings": [{"n": 1}]})
     try:
         env = fixture.env
+        loc = scope_common.location(env.deps, window.load_state(env.deps, RUN))
         if approver != "access_admin":
-            given = {"document_ref": "契約書 第 12 号", "customer_name": trr.CUSTOMER_NAME, "start": start, "end": end, "hours": None, "input_sha256": "0" * 64}
+            given = {"document_ref": "契約書 第 12 号", "customer_name": trr.CUSTOMER_NAME, "document": None, "input_sha256": "0" * 64}
             record = consent_mod.customer_record(env.deps, RUN, given, "delegate", "full", {"ai", "personal", "return"})
             record["approver_role"] = approver
-            registry.write_registered(env.deps, env.key, env.target_dir, "consent.json", "consent", record, RUN, data_root=env.data_root, target_realpath=env.target)
+            consent_mod.save_consent(env.deps, loc, record, RUN)
         code, envelope, _line = trr.capture(report_render.main, ["report", "render", "--run", RUN], env.deps)
         if code != 0:
             raise AssertionError(envelope)
         _summary, detail = trr.read_reports(envelope)
-        with open(os.path.join(env.target_dir, "consent.json"), "r", encoding="utf-8") as handle:
+        if not consent:
+            return detail.decode("utf-8"), None
+        with open(scope_common.output_of(env.deps, loc).path(consent_mod.CONSENT_REL), "r", encoding="utf-8") as handle:
             stored = json.load(handle)
         return detail.decode("utf-8"), (stored["approver_role"], stored["verified_by_role"])
     finally:
@@ -74,19 +78,16 @@ class CustomerHeader(unittest.TestCase):
                     self.assertNotIn(code.replace("_", "\\_"), detail)
                 self.assertEqual(stored, (approver, consent_mod.VERIFIED_BY_ROLE))
 
-    def test_ac29_period_without_repeated_word(self):
-        cases = (
-            ("期間内", "2026-11-01", "2026-12-31", "- 期間: 2026-11-01〜2026-12-31・残り "),
-            ("期限切れ", "2026-10-01", "2026-11-01", "- 期間: 2026-10-01〜2026-11-01（期限切れ）"),
-            ("開始前", "2026-12-01", "2026-12-31", "- 期間: 2026-12-01〜2026-12-31（開始前）"),
-        )
-        for label, start, end, line in cases:
-            with self.subTest(case=label):
-                detail, _stored = render(start=start, end=end)
-                section = customer_section(detail)
-                self.assertIn(line, section)
-                self.assertNotIn("期間: 期間", detail)
-        self.assertEqual(report_render.period_label("未記録"), "未記録")
+    def test_ac29_recorded_day_instead_of_period(self):
+        detail, _stored = render()
+        section = customer_section(detail)
+        self.assertIn("- 顧客: %s（承諾の記録あり）" % trr.CUSTOMER_NAME, section)
+        self.assertIn("- 承諾の記録: 2026-11-23 に記録。" + consent_mod.PERIOD_NOTE, section)
+        self.assertNotIn("期間内", detail)
+        detail, _stored = render(consent=False)
+        section = customer_section(detail)
+        self.assertIn("- 顧客: %s（承諾の記録なし）" % trr.CUSTOMER_NAME, section)
+        self.assertIn("- 承諾の記録: なし", section)
 
 
 if __name__ == "__main__":

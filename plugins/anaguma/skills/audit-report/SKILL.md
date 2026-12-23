@@ -26,7 +26,7 @@ anaguma の audit・retest で、報告書の段を進める手順である。�
 | 開始・canary・引数・開始前の検査・段の順・B28 の後の tree verify（B30）と session end（B31）・window close（B32） | `anaguma:orchestrator-audit` |
 | 指摘の検出・検証・台帳への取り込み | `anaguma:audit-static`・`anaguma:audit-config`・`anaguma:audit-deps` |
 | 版確認・静的の再検査・動的な再現確認・回帰の判定 | `anaguma:audit-retest` |
-| 資産区分・承諾の記録（報告書のヘッダの顧客名・承諾の参照・期間の材料） | `anaguma:audit-scope` |
+| 資産区分・承諾の記録（報告書のヘッダの顧客名・承諾の参照・記録した日の材料） | `anaguma:audit-scope` |
 | 報告書の本文・件数・状態の表示・固定文の差し込み・マスクと伏せ残しの走査 | bb.sh（プラグインのルートの `references/scripts/report/report_render.py`・`mask.py`。本スキルは判定しない） |
 
 ## トリガー条件

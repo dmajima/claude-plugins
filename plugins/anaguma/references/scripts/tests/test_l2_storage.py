@@ -86,9 +86,8 @@ def files_under(root):
 
 
 def target_record(root):
-    found = tl.raw_digest(root)
-    found.pop(".git/index", None)
-    return found
+    """対象のリポジトリの本体の記録（報告書と承諾の置き場所と .git/index を除く）"""
+    return tl.body_digest(root)
 
 
 def slash_key(path):
@@ -109,9 +108,9 @@ class StorageChecks(object):
         data = env["data"]
         self.assertEqual((data["data_root_kind"], data["data_root_reason"]), (kind, reason), "%s: %r" % (label, env["display"][:2]))
         self.assertEqual(slash_key(data["data_root"]), slash_key(data_root), label)
-        lines = [line for line in env["display"] if line.startswith("保存先: ")]
+        lines = [line for line in env["display"] if line.startswith("診断の記録の保存先: ")]
         self.assertEqual(len(lines), 1, "%s: 保存先の表示は 1 行（%r）" % (label, env["display"]))
-        expected = "保存先: " + data["data_root"] + "（" + preflight.ROOT_REASON_LABELS[reason] + "）"
+        expected = "診断の記録の保存先: " + data["data_root"] + "（" + preflight.ROOT_REASON_LABELS[reason] + "）"
         self.assertEqual(lines[0], expected, label)
         return data
 

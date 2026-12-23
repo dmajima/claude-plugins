@@ -38,7 +38,7 @@ class SessionEndPending(unittest.TestCase):
         wait.start(self.home, 2)
 
     def storage_line(self):
-        return "保存先: " + self.home._target_dir_now()
+        return "診断の記録の保存先: " + self.home._target_dir_now()
 
     def end(self):
         before = wait.read_bytes(self.home.tmp_path(work.WORK_FILE)) if os.path.isfile(self.home.tmp_path(work.WORK_FILE)) else None

@@ -36,7 +36,7 @@ orchestrator-audit が診断区間の中（B03 の合格から B31・B32 まで�
 
 1. next の確認（data.ask を指す項目）があるときだけ出す。自分の判断で質問を足さない・選択肢を作らない
 2. 出す前に、その封筒の display（例: 計画本文・承認画面の行）をそのまま出す
-3. data.ask.questions をそのまま出す。question・header・options（label・description）・multiSelect と順序を変えず、選択肢を足さない・削らない。question の中の括弧（送信先・承諾の要点と期間・結び付けの無い登録の印・計画ダイジェスト・登録する宛先）も省かない（問の文は記録と照らすハッシュに入る）。確認の道具に渡す欄と、渡してはならない欄は、ホストの補足の「利用者への確認」のとおり（回答は利用者が選ぶ）
+3. data.ask.questions をそのまま出す。question・header・options（label・description）・multiSelect と順序を変えず、選択肢を足さない・削らない。question の中の括弧（送信先・承諾の要点・結び付けの無い登録の印・計画ダイジェスト・登録する宛先）も省かない（問の文は記録と照らすハッシュに入る）。確認の道具に渡す欄と、渡してはならない欄は、ホストの補足の「利用者への確認」のとおり（回答は利用者が選ぶ）
 4. 1 実行の回数を数える（上限は [flow-audit.md](flow-audit.md) の 4 章・[flow-retest.md](flow-retest.md) の 4 章）。上限を超える next は出さず、`session end --run <R>` で止める
 5. 回答を data.answer_template に入れて、next の書き込みの path に書く
    - answers の各要素の selected に、選んだ選択肢の label を options の綴りのまま入れる（multiSelect は選んだものすべて）

@@ -20,12 +20,11 @@ if hasattr(sys.stdout, "reconfigure"):
 if hasattr(sys.stderr, "reconfigure"):
     sys.stderr.reconfigure(encoding="utf-8")
 
-import os
 import re
 from datetime import datetime, timezone
 
 import scope as common
-from core import BBError, fixedtext, jsonio, knowledge, netpolicy, output, paths, reasons, registry, retention, safe_io, schema
+from core import BBError, fixedtext, jsonio, knowledge, netpolicy, output, outputs, reasons, registry, retention, safe_io, schema
 from core import deps as deps_mod
 from runlog import run_log
 from scope import consent as consent_mod
@@ -409,8 +408,14 @@ def _run_time(run_id):
         return None
 
 
-def retention_items(loc, consent_doc):
-    """対象フォルダの記録の日付（runs/ は実行の時刻、reports/・evidence/ は最終更新、承諾の記録は作成）"""
+def _folder_time(path):
+    st = safe_io.lstat_or_none(path)
+    return _iso_of_epoch(st.st_mtime) if st is not None else None
+
+
+def retention_items(loc, consent_doc, place=None):
+    """記録の日付（runs/ は実行の時刻、報告書のフォルダと evidence/ は最終更新、承諾の記録は作成）。place は成果物の置き場所
+    （yyyyMMdd_reports と consents。無ければ対象フォルダの記録だけ）"""
     items = []
     if loc is None:
         return items
@@ -419,10 +424,16 @@ def retention_items(loc, consent_doc):
             created = _run_time(name)
             if created:
                 items.append({"kind": "run_record", "created_at": created, "path": "runs/" + name})
-    for name in safe_io.listdir(loc.path("reports")):
-        st = safe_io.lstat_or_none(loc.path("reports/" + name)) if schema.is_run_id(name) else None
-        if st is not None:
-            items.append({"kind": "report_copy", "updated_at": _iso_of_epoch(st.st_mtime), "path": "reports/" + name})
+    # 版 0.1.0 の報告書のフォルダ（対象フォルダの reports/<run_id>/）と、今の報告書のフォルダ（成果物の置き場所の yyyyMMdd_reports/）
+    for name in safe_io.listdir(loc.path(outputs.LEGACY_REPORTS_DIR)):
+        path = "%s/%s" % (outputs.LEGACY_REPORTS_DIR, name)
+        updated = _folder_time(loc.path(path)) if schema.is_run_id(name) else None
+        if updated is not None:
+            items.append({"kind": "report_copy", "updated_at": updated, "path": path})
+    for name in safe_io.listdir(place.dir) if place is not None else []:
+        updated = _folder_time(place.path(name)) if outputs.is_reports_dir_name(name) else None
+        if updated is not None:
+            items.append({"kind": "report_copy", "updated_at": updated, "path": name})
     for finding in safe_io.listdir(loc.path("evidence")):
         if not schema.matches(schema.FINDING_ID, finding):
             continue
@@ -435,8 +446,8 @@ def retention_items(loc, consent_doc):
     return items
 
 
-def retention_line(deps, loc, scope_doc, consent_doc):
-    items = retention_items(loc, consent_doc)
+def retention_line(deps, loc, scope_doc, consent_doc, place=None):
+    items = retention_items(loc, consent_doc, place)
     props = retention.proposals(items, common.today(deps), deps.local_tz, (scope_doc or {}).get("retention"))
     return retention.summary_line(props), len(props)
 
@@ -515,8 +526,7 @@ def destination_check_url(item):
 
 def planning_consent(deps, run_id, consent_doc, consent_input, asset_class):
     """計画の段で使う検証環境の承諾: 記録が足りなければ、この実行で検査を通った入力（承認のときに記録する）で代える"""
-    today = common.today(deps)
-    if not consent_mod.env_consent_codes(consent_doc, today):
+    if not consent_mod.env_consent_codes(consent_doc):
         return consent_doc
     if _env_consent_input(consent_input, asset_class):
         return consent_mod.env_record(deps, run_id, consent_input, asset_class, [])
@@ -593,7 +603,7 @@ def dynamic_material(deps, run_id, mode, scope_doc, consent_doc, state, attended
         return None, [], codes, 0, 0
     klass = scope_guard.env_class(env)
     klass = "local" if klass == "local_undeclared" else klass
-    consent_ok = klass == "local" or not consent_mod.env_consent_codes(consent_doc, today)
+    consent_ok = klass == "local" or not consent_mod.env_consent_codes(consent_doc)
     # 承諾の許可された行為（検証環境だけ）。送信路と同じく版の要求と確認クラスに当て、外れる要求は計画に入れない（CONSENT_SCOPE。
     # 承認の画面に、送信路が止める要求を出さない）
     actions = send_actions(consent_doc, consent_input, asset_class, klass)
@@ -717,27 +727,22 @@ def remote_text(current, recorded, difference):
     return shown
 
 
-def _target_line(remote, asset_class, state, consent_doc, consent_input, today):
+def _target_line(remote, asset_class, state, consent_doc, consent_input, tz):
     """1 行目（対象・リモート・区分。顧客は承諾）。remote は remote_text の文（今の値。scope の記録ではない。初回は scope が無い）。
     この実行で承諾を入力した（更新した）ときは、記録した古い承諾ではなく新しい入力を出す"""
     target = state.get("target_realpath")
     line = "対象: %s（%s）・区分 %s" % (target, remote or "リモートなし", _ASSET_LABELS.get(asset_class, "未確認"))
     if asset_class == "customer":
         if isinstance(consent_input, dict) and consent_input.get("kind") == "customer":
-            end = jsonio.parse_date(consent_input["end"])
-            line += "・顧客 %s・承諾書 %s・期間 %s〜%s・残り %d 日（承諾者は次の質問で確かめる）" % (
+            line += "・顧客 %s・承諾書 %s（承諾者と、今日が承諾の期間の中かは次の質問で確かめる）" % (
                 consent_input["customer_name"],
                 consent_input["document_ref"],
-                consent_input["start"],
-                consent_input["end"],
-                (end - today).days,
             )
         elif consent_doc is not None:
-            line += "・顧客 %s・承諾 %s・%s・%s" % (
+            line += "・顧客 %s・承諾 %s・%s" % (
                 consent_doc["customer"]["name"],
                 {"access_admin": "顧客のアクセス管理者", "delegate": "委任を受けた担当者"}.get(consent_doc["approver_role"], consent_doc["approver_role"]),
-                consent_doc["document_ref"],
-                consent_mod.period_text(consent_doc, today),
+                consent_mod.record_text(consent_doc, tz),
             )
         else:
             line += "・承諾の記録なし"
@@ -771,22 +776,30 @@ def _intel_line(intel, why):
     return "外部照会: なし（照会の対象の公開パッケージが 0 件。非公開 %d 件は除外）" % intel["excluded_count"]
 
 
-def audit_body(remote, asset_class, state, consent_doc, consent_input, today, areas, languages, intel, intel_why, preflight, loc, b2):
+def storage_line(loc, place):
+    """保存先の 1 行（診断の記録の対象フォルダと、報告書と承諾の置き場所）"""
+    if loc is None:
+        return "保存先: 未決定"
+    return "保存先: 報告書と承諾は %s、診断の記録は %s（対象のリポジトリの本体は変えない）" % (
+        safe_io.to_slash(place.dir) if place is not None else "未決定", loc.target_dir)
+
+
+def audit_body(remote, asset_class, state, consent_doc, consent_input, tz, areas, languages, intel, intel_why, preflight, loc, b2, place=None):
     stack = "・".join(languages) if languages else "未取得"
     kinds = "・".join(_AREA_LABELS[area] for area in areas) if areas else "なし"
     return [
-        _target_line(remote, asset_class, state, consent_doc, consent_input, today),
+        _target_line(remote, asset_class, state, consent_doc, consent_input, tz),
         "診断の種類: %s（技術スタック: %s）" % (kinds, stack),
         "道具: 併用ツールなし。" + fixedtext.get("FT-R1"),
         _intel_line(intel, intel_why),
         _launch_line(preflight),
-        "保存先: %s（対象には書き込まない）" % (loc.target_dir if loc else "未決定"),
+        storage_line(loc, place),
         b2,
         fixedtext.get("FT-B1"),
     ]
 
 
-def scope_body(scope_doc, remote, asset_class, state, consent_doc, consent_input, today, dynamic, preflight, loc, b2):
+def scope_body(scope_doc, remote, asset_class, state, consent_doc, consent_input, tz, dynamic, preflight, loc, b2, place=None):
     envs = len(scope_doc["environments"]) if scope_doc else 0
     if dynamic is not None:
         ownership = "所有確認: %s の well-known のトークンを GET 1 件で確かめる（ドメインの管理の確認で、承諾の代わりではない）" % (
@@ -795,12 +808,12 @@ def scope_body(scope_doc, remote, asset_class, state, consent_doc, consent_input
     else:
         ownership = "所有確認: なし"
     return [
-        _target_line(remote, asset_class, state, consent_doc, consent_input, today),
+        _target_line(remote, asset_class, state, consent_doc, consent_input, tz),
         "登録の内容: 資産区分・承諾の記録・動的環境 %d 件（範囲の登録だけで、診断はしない）" % envs,
         ownership,
         "外部照会: なし（範囲の登録だけ）",
         _launch_line(preflight),
-        "保存先: %s（対象には書き込まない）" % (loc.target_dir if loc else "未決定"),
+        storage_line(loc, place),
         b2,
         fixedtext.get("FT-B1"),
     ]
@@ -903,11 +916,11 @@ def content_line(dynamic, classes=None):
     return "内容: 指摘 %s・GET / HEAD のみ・計 %d 件（確認のクラスごとの件数: %s。%s）。%s" % (shown or "なし", dynamic["count"], counts, DETAIL_IN_PLAN, tail)
 
 
-def retest_body(scope_doc, state, consent_doc, today, dynamic, codes, loc, b2, run_id):
+def retest_body(scope_doc, state, consent_doc, tz, dynamic, codes, loc, b2, run_id):
     if dynamic is not None:
         env = scope_guard.env_by_id(scope_doc, dynamic["env_id"])
         host = netpolicy.parse_url(env["base_urls"][0]).host
-        consent = "不要（ローカル）" if dynamic["class"] == "local" else consent_mod.period_text(consent_doc, today)
+        consent = "不要（ローカル）" if dynamic["class"] == "local" else consent_mod.record_text(consent_doc, tz)
         lines = [
             "対象: 区分 %s・ホスト %s・承諾 %s" % (_CLASS_LABELS[dynamic["class"]], host, consent),
             content_line(dynamic),
@@ -975,7 +988,7 @@ def make(deps, run_id):
     loc = common.location(deps, state, asset_class=asset_class, customer_name=customer_name, create=True)
     scope_doc, _status, loc = scope_guard.load_scope(deps, state, loc)
     consent_doc, _consent_status = consent_mod.load_consent(deps, loc)
-    today = common.today(deps)
+    place = common.output_of(deps, loc)
     areas = list(args.get("areas") or []) if mode == "audit" else []
     areas = [area for area in AREAS if area in areas]
     intel, intel_why = intel_material(deps, run_id, areas, mode)
@@ -990,11 +1003,13 @@ def make(deps, run_id):
     b2 = b2_line(state.get("hook"), common.permission_mode(deps, run_id), client_version if isinstance(client_version, str) else None)
     remote = remote_text(*scope_guard.remote_state(deps, state, scope_doc))
     if mode == "audit":
-        body = audit_body(remote, asset_class, state, consent_doc, consent_input, today, areas, languages, intel, intel_why, preflight, loc, b2)
+        body = audit_body(
+            remote, asset_class, state, consent_doc, consent_input, deps.local_tz, areas, languages, intel, intel_why, preflight, loc, b2, place
+        )
     elif mode == "scope":
-        body = scope_body(scope_doc, remote, asset_class, state, consent_doc, consent_input, today, dynamic, preflight, loc, b2)
+        body = scope_body(scope_doc, remote, asset_class, state, consent_doc, consent_input, deps.local_tz, dynamic, preflight, loc, b2, place)
     else:
-        body = retest_body(scope_doc, state, consent_doc, today, dynamic, codes, loc, b2, run_id)
+        body = retest_body(scope_doc, state, consent_doc, deps.local_tz, dynamic, codes, loc, b2, run_id)
     plan = {
         "schema": "bb.plan/1",
         "run_id": run_id,
@@ -1026,8 +1041,10 @@ def make(deps, run_id):
         "plan_created",
         {"plan_hash": plan["plan_hash"], "mode": mode, "intel_query": intel["query"], "dynamic_count": dynamic["count"] if dynamic else 0},
     )
-    line, proposals = retention_line(deps, loc, scope_doc, consent_doc)
+    line, proposals = retention_line(deps, loc, scope_doc, consent_doc, place)
     display = list(plan["body"])
+    if place.fallback_line():
+        display.append(place.fallback_line())
     if line:
         display.append(line)
     if deferred:

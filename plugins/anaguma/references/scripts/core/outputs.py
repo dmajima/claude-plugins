@@ -1,0 +1,354 @@
+# 利用者が見る成果物（報告書と承諾）の置き場所
+# - 基準: 対象のパスを含む Git のリポジトリのルートの直下（paths.find_repo_root の厳しい形で受け入れたものだけ）。対象がリポジトリで
+#   ない・.git の形を確かめられないときは、ホームの直下。どちらも相対は names.OUTPUT_ROOT_RELATIVE（.agent/.local/plugins/<名前>）
+# - 対象のリポジトリの本体（コード・設定・ハーネス）には書かない。書けるのは、決めた 1 つのフォルダの中だけ（safe_io.Roots の within。
+#   ルートから各部分がリンクでないことを確かめる）
+# - 名前: 対象のフォルダの名前（リポジトリのルートならリポジトリ名、ルートの下やリポジトリの外のフォルダならサイト名）。大文字と
+#   小文字・日本語を保ち、フォルダ名に使えない文字だけを置き換える。同じ基準の下で別の対象と重なるときだけ、対象の鍵の先頭
+#   8 文字を付ける
+# - 決めた場所は registry/outputs/{target_key}.json に記録し、次からも同じ名前を使う（登録簿の targets/ の形は変えない。前の版の
+#   スクリプトはこのフォルダを読まない）
+# - 中の形: {名前}/consents/（承諾の記録と承諾書の写し）・{名前}/yyyyMMdd_reports/（報告書の 3 ファイル）
+# - .gitignore で除外されているかは置き場所の決定に使わない（除外されていなければ、実行の最後に警告する。tree/git_ro の
+#   output_exclusion）
+# - 実行 ID と報告書の対応は、内部の記録 {対象フォルダ}/runs/{run_id}/report.json に置く（bb.report/1）。版 0.1.0 が作った
+#   {対象フォルダ}/reports/{run_id}/ も、報告書のある実行として数える
+import sys
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8")
+
+import os
+import re
+import unicodedata
+
+from core import BBError, hiddenchars, jsonio, names, paths, registry, safe_io, schema
+
+KIND_REPO = "repo"
+KIND_HOME = "home"
+CONSENTS_DIR = "consents"
+REPORTS_SUFFIX = "_reports"
+RECORD_SCHEMA = "bb.output/1"
+REPORT_SCHEMA = "bb.report/1"
+REPORT_NAME = "report.json"
+LEGACY_REPORTS_DIR = "reports"  # 版 0.1.0 の報告書の置き場所（対象フォルダの直下）
+LOCK_NAME = "outputs"
+DEFAULT_NAME = "target"
+NAME_MAX_CHARS = 64
+NAME_MAX_BYTES = 180  # ファイル名は「Report_」と日付と拡張子が付くので、255 バイトに余裕を持たせる
+_FORBIDDEN = frozenset('<>:"/\\|?*')
+_REPORTS_DIR = re.compile(r"[0-9]{8}" + REPORTS_SUFFIX)
+
+# 基準がリポジトリにならなかった理由（paths.find_repo_root の理由と、本モジュールの理由）
+REASON_REPO = "target_repo"
+REASON_NO_REPO = "no_repo"
+REASON_UNUSABLE = "path_unusable"  # .agent から下の途中に、リンクかフォルダでない物がある
+REASON_UNWRITABLE = "unwritable"  # フォルダを作れない（読み取り専用など）
+# 対象がリポジトリなのにホーム側へ置くときに、利用者へ示す文
+FALLBACK_LABELS = {
+    "link_in_path": "対象の .git がリンクなので、ホーム側に置きます",
+    "bare_repository": "対象の経路に bare の形のフォルダがあるので、ホーム側に置きます",
+    "invalid_git_dir": "対象の .git の形を確かめられないので、ホーム側に置きます",
+    REASON_UNUSABLE: "対象の %s までの途中にリンクかフォルダでない物があるので、ホーム側に置きます" % names.OUTPUT_ROOT_SLASH,
+    REASON_UNWRITABLE: "対象の %s にフォルダを作れないので、ホーム側に置きます" % names.OUTPUT_ROOT_SLASH,
+}
+# 一度ホーム側に決めたら、同じ対象ではその場所を使い続ける理由（途中で基準が変わって、承諾の記録を見失わないように）
+STICKY_REASONS = (REASON_UNUSABLE, REASON_UNWRITABLE)
+
+RECORD = schema.Obj(
+    required={
+        "schema": schema.Const(RECORD_SCHEMA),
+        "target_key": schema.Str(pattern=schema.TARGET_KEY),
+        "target_realpath": schema.Str(min_len=1, max_len=4096),
+        "kind": schema.Str(enum=(KIND_REPO, KIND_HOME)),
+        "reason": schema.Str(min_len=1, max_len=64),
+        "base": schema.Str(min_len=1, max_len=4096),
+        "name": schema.Str(min_len=1, max_len=NAME_MAX_CHARS + 16),
+        "created_at": schema.Time(),
+        "updated_at": schema.Time(),
+    }
+)
+REPORT_FILES = ("html", "summary", "detail")
+REPORT = schema.Obj(
+    required={
+        "schema": schema.Const(REPORT_SCHEMA),
+        "run_id": schema.Str(pattern=schema.RUN_ID),
+        "created_at": schema.Time(),
+        "dir": schema.Str(min_len=1, max_len=4096),
+        "files": schema.Obj(required=dict((name, schema.Str(min_len=1, max_len=255)) for name in REPORT_FILES)),
+        "sha256": schema.Obj(required=dict((name, schema.Str(pattern=schema.SHA256)) for name in REPORT_FILES)),
+        "ledger_seq": schema.Int(minimum=0),
+    }
+)
+
+
+# ---- 名前 ----
+
+
+def _clip(text):
+    text = text[:NAME_MAX_CHARS]
+    while len(text.encode("utf-8", "replace")) > NAME_MAX_BYTES:
+        text = text[:-1]
+    return text
+
+
+def folder_name(text):
+    """フォルダ名とファイル名に使う対象の名前。NFC にそろえ、隠し文字と制御文字を除き、使えない文字を _ にし、前後の空白と末尾の .
+    を除く。空・. だけは target、Windows の予約名（拡張子つきを含む）は前に _ を付ける"""
+    value = unicodedata.normalize("NFC", text if isinstance(text, str) else "")
+    out = []
+    for ch in value:
+        if hiddenchars.is_hidden(ch) or 0xD800 <= ord(ch) <= 0xDFFF:
+            continue
+        category = unicodedata.category(ch)
+        if ch in _FORBIDDEN or category in ("Cc", "Zl", "Zp"):
+            out.append("_")
+        elif category == "Zs":
+            out.append(" ")
+        else:
+            out.append(ch)
+    value = _clip(" ".join("".join(out).split())).rstrip(" .")
+    if value.strip("._ ") == "":
+        return DEFAULT_NAME
+    if value.split(".", 1)[0].rstrip(" ").lower() in paths.RESERVED_NAMES:
+        value = "_" + value
+    return value
+
+
+def target_name(target_realpath):
+    """対象のフォルダの名前（ドライブの根など、名前の無い対象は target）"""
+    return folder_name(os.path.basename(safe_io.realpath(target_realpath).rstrip("\\/")))
+
+
+# ---- 置き場所 ----
+
+
+def output_home(deps):
+    """ホーム側の基準: ホーム（ホーム側の基点の綴りから names.DATA_ROOT_RELATIVE の部分を外した所）の下の names.OUTPUT_ROOT_RELATIVE。
+    ホーム側の基点と同じホームを使う（Windows は USERPROFILE の下。別に決めて食い違わせない）"""
+    home = os.path.abspath(deps.home_base)
+    for part in reversed(names.DATA_ROOT_RELATIVE):
+        home, tail = os.path.split(home)
+        if os.path.normcase(tail) != os.path.normcase(part):
+            raise BBError("ホーム側の基点の形が違うため、成果物の置き場所を決められません", exit_code=13)
+    return safe_io.realpath(os.path.join(home, *names.OUTPUT_ROOT_RELATIVE))
+
+
+class Output(object):
+    """成果物の置き場所。dir は {基準}/.agent/.local/plugins/<名前>/{対象の名前}。anchor は途中のリンクを確かめる起点（リポジトリの
+    ルートか、ホーム側の基準）"""
+
+    __slots__ = ("kind", "reason", "anchor", "base", "name", "dir")
+
+    def __init__(self, kind, reason, anchor, base, name):
+        self.kind = kind
+        self.reason = reason
+        self.anchor = anchor
+        self.base = base
+        self.name = name
+        self.dir = os.path.join(base, name)
+
+    def path(self, rel):
+        return os.path.join(self.dir, *rel.split("/"))
+
+    def roots(self):
+        """書き込みの基点。anchor から各部分を確かめ、書けるのは dir の中だけ"""
+        return safe_io.Roots([self.anchor], within=[self.dir])
+
+    def fallback_line(self):
+        """対象がリポジトリなのにホーム側へ置く理由の文（無ければ None）"""
+        return FALLBACK_LABELS.get(self.reason) if self.kind == KIND_HOME else None
+
+
+def _usable(anchor, base, name):
+    """anchor から base/name までの途中に、リンクかフォルダでない物が無いか（無いフォルダは後で作る）"""
+    current = anchor
+    for part in os.path.relpath(os.path.join(base, name), anchor).split(os.sep):
+        current = os.path.join(current, part)
+        try:
+            if safe_io.lstat_or_none(current) is None:
+                return True
+        except OSError:
+            return False
+        if not safe_io.is_dir_nofollow(current):
+            return False
+    return True
+
+
+def locate(deps, target_realpath, boundary=None):
+    """(kind, reason, anchor, base)。対象のリポジトリの直下か、ホーム側"""
+    target = safe_io.realpath(target_realpath)
+    try:
+        root, why = paths.find_repo_root(target, boundary)
+    except OSError:
+        root, why = None, "invalid_git_dir"
+    if root is None:
+        home = output_home(deps)
+        return KIND_HOME, why, home, home
+    real = safe_io.realpath(root)
+    return KIND_REPO, REASON_REPO, real, os.path.join(real, *names.OUTPUT_ROOT_RELATIVE)
+
+
+# ---- 決めた場所の記録 ----
+
+
+def records_dir(deps):
+    return os.path.join(paths.registry_dir(deps), "outputs")
+
+
+def record_path(deps, target_key):
+    if not schema.is_target_key(target_key):
+        raise ValueError("target_key の形が違う")
+    return os.path.join(records_dir(deps), target_key + ".json")
+
+
+def load_record(deps, target_key):
+    """決めた場所の記録（無い・読めない・形が違えば None。場所は毎回決め直せるので、壊れた記録で止めない）"""
+    try:
+        doc = safe_io.read_json(record_path(deps, target_key), base=paths.home_base(deps), max_bytes=65536, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return None
+    if doc is None or schema.validate(doc, RECORD) or doc["target_key"] != target_key:
+        return None
+    return doc if folder_name(doc["name"]) == doc["name"] else None
+
+
+def _taken(deps, target_key, base, name):
+    """同じ基準の下の同じ名前（大文字小文字を区別しない）を、別の対象が使っているか"""
+    for item in safe_io.listdir(records_dir(deps)):
+        key = item[:-5] if item.endswith(".json") else ""
+        if key == target_key or not schema.is_target_key(key):
+            continue
+        other = load_record(deps, key)
+        if other is not None and other["name"].casefold() == name.casefold() and safe_io.same_path(other["base"], base):
+            return True
+    return False
+
+
+def _choose(deps, target_key, target_realpath, boundary):
+    kind, reason, anchor, base = locate(deps, target_realpath, boundary)
+    record = load_record(deps, target_key)
+    if record is not None and record["target_realpath"] != safe_io.to_slash(safe_io.realpath(target_realpath)):
+        record = None
+    if record is not None and record["kind"] == KIND_HOME and record["reason"] in STICKY_REASONS and kind == KIND_REPO:
+        home = output_home(deps)
+        kind, reason, anchor, base = KIND_HOME, record["reason"], home, home
+    if record is not None and safe_io.same_path(record["base"], base):
+        name = record["name"]
+    else:
+        name = target_name(target_realpath)
+        if _taken(deps, target_key, base, name):
+            name = "%s-%s" % (name, target_key[:8])
+    if kind == KIND_REPO and not _usable(anchor, base, name):
+        home = output_home(deps)
+        return _home_choice(deps, target_key, target_realpath, REASON_UNUSABLE, home)
+    return Output(kind, reason, anchor, base, name)
+
+
+def _home_choice(deps, target_key, target_realpath, reason, home):
+    name = target_name(target_realpath)
+    if _taken(deps, target_key, home, name):
+        name = "%s-%s" % (name, target_key[:8])
+    return Output(KIND_HOME, reason, home, home, name)
+
+
+def resolve(deps, target_key, target_realpath, boundary=None):
+    """置き場所を決める（書かない。表示と、記録した承諾の読み取りに使う）"""
+    return _choose(deps, target_key, target_realpath, boundary)
+
+
+def _save_record(deps, target_key, target_realpath, output):
+    now = jsonio.iso_utc(deps.now())
+    before = load_record(deps, target_key)
+    doc = {
+        "schema": RECORD_SCHEMA,
+        "target_key": target_key,
+        "target_realpath": safe_io.to_slash(safe_io.realpath(target_realpath)),
+        "kind": output.kind,
+        "reason": output.reason,
+        "base": safe_io.to_slash(output.base),
+        "name": output.name,
+        "created_at": before["created_at"] if before else now,
+        "updated_at": now,
+    }
+    errors = schema.validate(doc, RECORD)
+    if errors:
+        raise BBError("成果物の置き場所の記録の形が違います: " + errors[0], exit_code=1)
+    roots = paths.roots(deps)
+    safe_io.ensure_dir(records_dir(deps), roots)
+    safe_io.write_json(record_path(deps, target_key), doc, roots)
+
+
+def prepare(deps, target_key, target_realpath, boundary=None):
+    """書く前に呼ぶ: 置き場所を決め、フォルダを作り、決めた場所を記録して返す。対象のリポジトリの中にフォルダを作れなければ
+    （読み取り専用など）、ホーム側に置く（長い診断の最後に報告書を失わないため）。ホーム側にも作れなければ SafeIOError"""
+    with registry.lock(deps, LOCK_NAME):
+        output = _choose(deps, target_key, target_realpath, boundary)
+        try:
+            safe_io.ensure_dir(output.dir, output.roots())
+        except safe_io.SafeIOError:
+            if output.kind != KIND_REPO:
+                raise
+            output = _home_choice(deps, target_key, target_realpath, REASON_UNWRITABLE, output_home(deps))
+            safe_io.ensure_dir(output.dir, output.roots())
+        _save_record(deps, target_key, target_realpath, output)
+        return output
+
+
+def relative_in(target_realpath, deps, target_key):
+    """決めた場所が対象の中にあるとき、対象からの相対（/ 区切り。末尾に / を付ける）。対象の外・記録なしは None。対象の不変の比較
+    （tree/tree_guard）が、本プラグインの書いた物を対象の変化に数えないために使う"""
+    record = load_record(deps, target_key)
+    if record is None or record["kind"] != KIND_REPO:
+        return None
+    target = safe_io.realpath(target_realpath)
+    folder = os.path.join(record["base"], record["name"])
+    if not safe_io.is_within(os.path.abspath(folder), target) or safe_io.same_path(folder, target):
+        return None
+    return safe_io.to_slash(os.path.relpath(os.path.abspath(folder), target)) + "/"
+
+
+# ---- 報告書のフォルダと、実行 ID との対応 ----
+
+
+def reports_dir_name(day):
+    """報告書のフォルダの名前（yyyyMMdd_reports。day は利用者の地域の日付）"""
+    return day.strftime("%Y%m%d") + REPORTS_SUFFIX
+
+
+def is_reports_dir_name(name):
+    return isinstance(name, str) and _REPORTS_DIR.fullmatch(name) is not None
+
+
+def report_record_path(target_dir, run_id):
+    return os.path.join(target_dir, "runs", run_id, REPORT_NAME)
+
+
+def load_report(target_dir, run_id):
+    """その実行の報告書の記録（bb.report/1。無い・読めない・形が違えば None）"""
+    if not schema.is_run_id(run_id):
+        return None
+    try:
+        doc = safe_io.read_json(report_record_path(target_dir, run_id), base=target_dir, max_bytes=65536, missing_ok=True)
+    except (jsonio.JsonError, safe_io.SafeIOError):
+        return None
+    if doc is None or schema.validate(doc, REPORT) or doc["run_id"] != run_id:
+        return None
+    return doc
+
+
+def has_report(target_dir, run_id):
+    """その実行の報告書があるか（記録か、版 0.1.0 のフォルダ）"""
+    if not schema.is_run_id(run_id):
+        return False
+    return load_report(target_dir, run_id) is not None or safe_io.is_dir_nofollow(os.path.join(target_dir, LEGACY_REPORTS_DIR, run_id))
+
+
+def reported_runs(target_dir):
+    """報告書のある実行の run_id（昇順）"""
+    found = set(name for name in safe_io.listdir(os.path.join(target_dir, "runs")) if load_report(target_dir, name) is not None)
+    legacy = os.path.join(target_dir, LEGACY_REPORTS_DIR)
+    found.update(name for name in safe_io.listdir(legacy) if schema.is_run_id(name) and safe_io.is_dir_nofollow(os.path.join(legacy, name)))
+    return sorted(found)

@@ -39,9 +39,8 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 import re
-from datetime import timezone
 
-from core import BBError, envpolicy, fixedtext, jsonio, names, output, paths, reasons, registry, retest_hint, safe_io, schema, surface, window
+from core import BBError, envpolicy, fixedtext, jsonio, names, output, outputs, paths, reasons, registry, retest_hint, safe_io, schema, surface, window
 from core import deps as deps_mod
 from preflight import baseline, client_version, mode
 from scope import consent as scope_consent
@@ -55,7 +54,6 @@ CMD_DOWNGRADE = "mode downgrade"
 MODES = ("audit", "retest")
 
 SCOPE_FILE = "scope.json"
-CONSENT_FILE = "consent.json"
 SCOPE_SCHEMA = "bb.scope/1"
 
 POSITION_OUTSIDE = "outside"
@@ -87,7 +85,7 @@ PHASE_PREAPPROVED = "preapproved_only"
 PHASE_NOT_RUN = "not_run"
 PHASE_STOP = "stop"
 
-CONSENT_CODES = ("CONSENT_MISSING", "CONSENT_EXPIRED", "CONSENT_SCOPE", "AI_PROCESSING_UNCONFIRMED", "CONTRACT_UNCONFIRMED")
+CONSENT_CODES = ("CONSENT_MISSING", "CONSENT_SCOPE", "AI_PROCESSING_UNCONFIRMED", "CONTRACT_UNCONFIRMED")
 
 # 対象のリモートと scope の記録（target.remote）の比べ方。値の形は scope の記録と同じ（userinfo を除き、前後の空白を除き、2,048 字まで）
 REMOTE_MATCH = "match"
@@ -129,11 +127,6 @@ _MARKER = re.compile("〈[^〈〉]*〉")
 
 def _now(deps):
     return jsonio.iso_utc(deps.now())
-
-
-def _today(deps):
-    tz = deps.local_tz or timezone.utc
-    return deps.now().astimezone(tz).date()
 
 
 def _slash(path):
@@ -392,14 +385,14 @@ def scan(target_real, cwd_real, position):
 # ---- 顧客の承諾の開始の条件（確認済みの scope が顧客のときだけ）----
 
 
-def consent_codes(consent, status, today, areas=KNOWN_AREAS):
+def consent_codes(consent, status, areas=KNOWN_AREAS):
     """顧客の承諾の記録（consent.json）の開始の条件を満たさないコード（評価の順。空なら合格）。
     条件の正本は scope/consent.py の gate_codes（承諾の担当）で、ここは診断の各フェーズ（areas）について確かめて合わせるだけ。
     登録簿と一致しない・登録の無い記録は使わない（CONSENT_MISSING）"""
     doc = consent if status == registry.FILE_OK and isinstance(consent, dict) else None
     codes = []
     for area in areas or KNOWN_AREAS:
-        codes.extend(scope_consent.gate_codes(ASSET_CUSTOMER, doc, today, area))
+        codes.extend(scope_consent.gate_codes(ASSET_CUSTOMER, doc, area))
     return sort_run_codes(code for code in codes if code in CONSENT_CODES)
 
 
@@ -811,15 +804,15 @@ def scope_info(deps, entry, relocated=False):
     return info
 
 
-def consent_info(deps, entry, scope, flags, today):
+def consent_info(deps, entry, scope, flags):
     """確認済みの scope が顧客のときの承諾の開始の条件（scope-only・report-only は承諾の登録・報告書の再生成なので確かめない）"""
     if scope["asset_class"] != ASSET_CUSTOMER or not scope["confirmed"] or entry is None:
         return {"applied": False, "status": None, "codes": []}
     if flags["scope_only"] or flags["report_only"]:
         return {"applied": False, "status": "skipped", "codes": []}
-    obj, status = registry.read_registered(deps, entry["target_key"], entry["target_dir"], CONSENT_FILE)
+    obj, status = scope_consent.read_for_entry(deps, entry)
     areas = flags["areas"] or scope["areas_default"] or list(KNOWN_AREAS)
-    return {"applied": True, "status": status, "codes": consent_codes(obj, status, today, areas)}
+    return {"applied": True, "status": status, "codes": consent_codes(obj, status, areas)}
 
 
 def read_remote(deps, target_real):
@@ -1036,13 +1029,18 @@ def _save_attended(deps, run_id, state, attended, extra=None):
 
 
 def _storage_lines(storage):
-    line = "保存先: " + storage["data_root"]
+    """保存先の表示: 診断の記録（範囲・台帳・実行記録）の保存先と、報告書と承諾の保存先（core/outputs.py。別の場所）"""
+    line = "診断の記録の保存先: " + storage["data_root"]
     label = ROOT_REASON_LABELS.get(storage["reason"])
     if label:
         line += "（" + label + "）"
     lines = [line]
     if storage.get("target_dir"):
         lines.append("対象のフォルダ: " + storage["target_dir"])
+    if storage.get("output_dir"):
+        lines.append("報告書と承諾の保存先: " + storage["output_dir"])
+    if storage.get("output_note"):
+        lines.append(storage["output_note"])
     for warning in storage.get("warnings") or []:
         if warning.get("code") == "fixed_invalid":
             lines.append(
@@ -1250,6 +1248,7 @@ def _data(record, record_file, decision):
         "data_root_kind": record["storage"]["kind"],
         "data_root_reason": record["storage"]["reason"],
         "target_dir": record["storage"].get("target_dir"),
+        "output_dir": record["storage"].get("output_dir"),
         "attended": mode.window_view(record["attended"]),
         "attended_code": record["attended"].get("code"),
         # 確認中（最初の質問を 1 回だけ出せる）
@@ -1335,13 +1334,16 @@ def run_envelope(run_id, deps=None, cwd=None, boundary=None):
         }
     # 登録があれば、その対象フォルダ（固定し直したときは新しい場所）を使う
     root["target_dir"] = entry["target_dir"] if entry else None
+    place = outputs.resolve(deps, key, target_real, boundary)
+    root["output_dir"] = safe_io.to_slash(place.dir)
+    root["output_note"] = place.fallback_line()
     relocated = bool(root.get("relocated")) or any(warning.get("code") == "fixed_invalid" for warning in root.get("warnings") or [])
     facts = scan(target_real, cwd_real, position)
     current = baseline.compute(target_real, chain_dirs(target_real, cwd_real, position)) if position == POSITION_INSIDE else None
     if current is not None:
         current["computed_at"] = _now(deps)
     scope = scope_info(deps, entry, relocated)
-    consent = consent_info(deps, entry, scope, flags, _today(deps))
+    consent = consent_info(deps, entry, scope, flags)
     # 今のリモートは毎回読み（B13 が読み直さずに使う）、登録簿と一致する scope があるときだけ記録と比べる
     current_remote = read_remote(deps, target_real)
     remote = remote_check_of(scope, current_remote)
@@ -1421,7 +1423,7 @@ def downgrade_envelope(run_id, deps=None):
         relocated = any(warning.get("code") == "fixed_invalid" for warning in record["storage"].get("warnings") or [])
         scope = scope_info(deps, entry, relocated)
         flags = _flags(state)
-        consent = consent_info(deps, entry, scope, flags, _today(deps))
+        consent = consent_info(deps, entry, scope, flags)
         # B05 が読んだ今の値と、読み直した scope の記録を比べる（git を呼び直さない）
         remote = remote_check_of(scope, record["remote_read"])
         current = record["baseline"]

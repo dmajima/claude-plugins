@@ -210,8 +210,8 @@ class RemoteInvariants(unittest.TestCase):
 
 class SortRunCodes(unittest.TestCase):
     def test_order_of_6_2(self):
-        codes = ["CONTRACT_UNCONFIRMED", "CWD_IN_TARGET", "TARGET_ENV_OVERRIDE", "CONSENT_EXPIRED", "SCOPE_UNCONFIRMED", "CWD_IN_TARGET"]
+        codes = ["CONTRACT_UNCONFIRMED", "CWD_IN_TARGET", "TARGET_ENV_OVERRIDE", "CONSENT_MISSING", "SCOPE_UNCONFIRMED", "CWD_IN_TARGET"]
         self.assertEqual(
             preflight.sort_run_codes(codes),
-            ["TARGET_ENV_OVERRIDE", "SCOPE_UNCONFIRMED", "CWD_IN_TARGET", "CONSENT_EXPIRED", "CONTRACT_UNCONFIRMED"],
+            ["TARGET_ENV_OVERRIDE", "SCOPE_UNCONFIRMED", "CWD_IN_TARGET", "CONSENT_MISSING", "CONTRACT_UNCONFIRMED"],
         )

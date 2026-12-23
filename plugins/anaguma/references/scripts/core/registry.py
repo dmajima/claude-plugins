@@ -117,6 +117,17 @@ class _Lock(object):
         return False
 
 
+_LOCK_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def lock(deps, name):
+    """登録簿の下の記録（targets のほか）の排他（registry/locks/{name}.lock。with で使う）。target_key だけの名前は、登録簿の
+    読み書きが内側で使うので渡さない"""
+    if not _LOCK_NAME.fullmatch(name) or schema.is_target_key(name):
+        raise ValueError("排他の名前の形が違う")
+    return _Lock(deps, name)
+
+
 # ---- 読み書き ----
 
 
@@ -324,10 +335,11 @@ def verify_file(deps, target_key, rel_path, data):
     return FILE_OK
 
 
-def write_registered(deps, target_key, target_dir, rel_path, kind, obj, run_id, data_root=None, target_realpath=None):
-    """判定に効くファイルを書き（正規化 JSON）、続けてハッシュを登録する。書いたバイト列を返す"""
+def write_registered(deps, target_key, target_dir, rel_path, kind, obj, run_id, data_root=None, target_realpath=None, roots=None):
+    """判定に効くファイルを書き（正規化 JSON）、続けてハッシュを登録する。書いたバイト列を返す。target_dir は rel_path の起点のフォルダ
+    （対象フォルダか、成果物の置き場所〔core/outputs.py。書き込みの基点 roots を渡す〕）"""
     rel_path = _rel(rel_path)
-    roots = paths.roots(deps, data_root=data_root, target_realpath=target_realpath)
+    roots = roots or paths.roots(deps, data_root=data_root, target_realpath=target_realpath)
     path = os.path.join(target_dir, *rel_path.split("/"))
     safe_io.ensure_dir(os.path.dirname(path), roots)
     data = safe_io.write_json(path, obj, roots)
@@ -335,13 +347,14 @@ def write_registered(deps, target_key, target_dir, rel_path, kind, obj, run_id, 
     return data
 
 
-def read_registered(deps, target_key, target_dir, rel_path, max_bytes=8 * 1024 * 1024):
+def read_registered(deps, target_key, target_dir, rel_path, max_bytes=8 * 1024 * 1024, base=None):
     """判定に効くファイルを読み、登録と照合する。(obj か None, 状態) を返す。
-    状態が FILE_OK のときだけ obj を使ってよい（一致しない・登録が無い → 「未確認」として使わない）"""
+    状態が FILE_OK のときだけ obj を使ってよい（一致しない・登録が無い → 「未確認」として使わない）。base は経路のリンクを
+    確かめる起点（既定は target_dir。成果物の置き場所はリポジトリのルートを渡す）"""
     rel_path = _rel(rel_path)
     path = os.path.join(target_dir, *rel_path.split("/"))
     try:
-        data = safe_io.read_bytes(path, base=target_dir, max_bytes=max_bytes, missing_ok=True)
+        data = safe_io.read_bytes(path, base=base or target_dir, max_bytes=max_bytes, missing_ok=True)
     except safe_io.SafeIOError as exc:
         return None, (FILE_MISSING if exc.kind == "missing" else FILE_MISMATCH)
     if data is None:

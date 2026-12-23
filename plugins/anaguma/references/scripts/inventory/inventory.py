@@ -17,7 +17,8 @@ do_not_read（evidence/do-not-read.json。ダンプ・ログ・バックアッ�
 （TARGET_LINK_NETWORK）。その実行の記録が無い・読めない・形が違うときと、記録の status が
 ok でないとき（B06 が検査不能で終えた）も同じく止める。
 
-生成物と依存のフォルダ（.git・node_modules・venv・__pycache__・.claude/.local など SKIP_DIRS と、package.json の隣の
+生成物と依存のフォルダ（.git・node_modules・venv・__pycache__・.claude/.local・.agent/.local〔本プラグインの報告書と承諾を
+含む〕など SKIP_DIRS と、package.json の隣の
 dist・build、*.csproj の隣の bin・obj）は降りずに skipped に理由つきで残す（範囲の規則による除外。黙って省かない）。
 
 作業フォルダの tmp/inventory.json（schema bb.inventory/1）:
@@ -128,6 +129,9 @@ SKIP_DIRS = {
     ".nox": "cache", ".gradle": "cache", ".angular": "cache", ".parcel-cache": "cache", ".turbo": "cache", ".vs": "cache",
     ".next": "build_output", ".nuxt": "build_output", ".svelte-kit": "build_output", "htmlcov": "build_output",
 }
+# 直下の .local を読まないフォルダ（エージェントの作業のローカルデータ。本プラグインの状態〔names.DATA_ROOT_RELATIVE〕と
+# 成果物〔names.OUTPUT_ROOT_RELATIVE〕の置き場所の頭と同じ）
+LOCAL_DATA_PARENTS = (names.DATA_ROOT_RELATIVE[0], names.OUTPUT_ROOT_RELATIVE[0])
 _NODE_BUILD_DIRS = ("dist", "build", "out", "coverage")
 _PYTHON_BUILD_DIRS = ("dist", "build")
 _DOTNET_PROJECT = (".csproj", ".vbproj", ".fsproj")
@@ -563,7 +567,7 @@ class InventoryScan(object):
         reason = SKIP_DIRS.get(lname)
         if reason is not None:
             return reason
-        if len(parts) >= 2 and parts[-2].lower() == ".claude" and lname == ".local":
+        if len(parts) >= 2 and parts[-2].lower() in LOCAL_DATA_PARENTS and lname == ".local":
             return "local_data"
         if lname.endswith(".egg-info"):
             return "build_output"

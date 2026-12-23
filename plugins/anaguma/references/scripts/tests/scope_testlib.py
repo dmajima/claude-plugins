@@ -346,25 +346,23 @@ def pure_deps(now=NOW, local_tz=timezone.utc):
     return deps_mod.default_deps(now=Clock(now), local_tz=local_tz, home_base=os.path.join(_TESTS, "unused-home"), env={})
 
 
-def customer_input(today, start=-1, end=30, name="株式会社サンプル", ref="SOW-2026-001"):
+def customer_input(name="株式会社サンプル", ref="SOW-2026-001", document=None):
     return {
         "kind": "customer",
         "customer_name": name,
         "document_ref": ref,
-        "start": (today + timedelta(days=start)).isoformat(),
-        "end": (today + timedelta(days=end)).isoformat(),
-        "hours": None,
+        "document": document,
         "input_sha256": "d" * 64,
     }
 
 
-def customer_consent(deps, today, spec):
+def customer_consent(deps, spec):
     """表の record の指定から顧客の承諾の記録を作る（None は記録なし）"""
     from scope import consent as consent_mod
 
     if spec is None:
         return None
-    data = customer_input(today, spec.get("start", -1), spec.get("end", 30))
+    data = customer_input()
     selected = set(spec.get("contract", ["ai", "personal", "return"]))
     doc = consent_mod.customer_record(deps, RUN_ID, data, spec.get("approver", "access_admin"), spec.get("coverage", "full"), selected)
     if spec.get("unset"):
@@ -375,23 +373,17 @@ def customer_consent(deps, today, spec):
     return doc
 
 
-def env_consent(deps, today, kind):
-    """自身・自社の検証環境の承諾の記録（valid・expired・missing・customer_valid）"""
+def env_consent(deps, kind):
+    """自身・自社の検証環境の承諾の記録（valid・missing・customer_valid）"""
     from scope import consent as consent_mod
 
     if kind == "missing":
         return None
     if kind == "customer_valid":
-        return customer_consent(deps, today, {})
-    start, end = (-60, -1) if kind == "expired" else (-1, 30)
-    data = {
-        "approver_role": "情報システム部長",
-        "basis_ref": "TICKET-42",
-        "start": (today + timedelta(days=start)).isoformat(),
-        "end": (today + timedelta(days=end)).isoformat(),
-        "hours": None,
-        "input_sha256": "e" * 64,
-    }
+        return customer_consent(deps, {})
+    if kind != "valid":
+        raise ValueError("未知の承諾の種類: %s" % kind)
+    data = {"approver_role": "情報システム部長", "basis_ref": "TICKET-42", "input_sha256": "e" * 64}
     return consent_mod.env_record(deps, RUN_ID, data, "self", [])
 
 

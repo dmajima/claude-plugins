@@ -9,7 +9,6 @@ import json
 import os
 import re
 import unittest
-from datetime import timedelta
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
@@ -328,11 +327,9 @@ class CustomerAudit(Base):
         self.assertEqual((code, env["data"]["asset_class"]), (0, "customer"))
         self.assertTrue(env["next"][0]["command"].endswith("consent template --run " + RUN))
         code, env = lib.call(consent_mod, ["consent", "template", "--run", RUN], self.home.deps)
-        today = lib.NOW.date()
         self.home.write_inbox(
             "consent-1.txt",
-            "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n"
-            "開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat()),
+            "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n",
         )
         code, env = lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", "consent-1.txt"], self.home.deps)
         self.assertEqual((code, env["data"]["accepted"]), (0, True))
@@ -359,7 +356,7 @@ class CustomerAudit(Base):
         self.assertIn("/customers/", safe_io.to_slash(loc.target_dir))
         consent_doc, status = consent_mod.load_consent(self.home.deps, loc)
         self.assertEqual(status, registry.FILE_OK)
-        self.assertEqual(consent_mod.gate_codes("customer", consent_doc, lib.NOW.date()), [])
+        self.assertEqual(consent_mod.gate_codes("customer", consent_doc), [])
         self.assertEqual((consent_doc["approver_role"], consent_doc["verified_by_role"]), ("access_admin", "operator"))
         scope_doc, status, _loc = scope_guard.load_scope(self.home.deps, state)
         self.assertEqual((scope_doc["asset_class"], scope_doc["customer"]["name"]), ("customer", "株式会社サンプル"))

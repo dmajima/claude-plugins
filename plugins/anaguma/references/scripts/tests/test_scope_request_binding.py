@@ -14,7 +14,6 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import os
 import unittest
-from datetime import timedelta
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
@@ -323,14 +322,13 @@ class ConsentActions(unittest.TestCase):
         doc["environments"] = [env]
         scope_guard.save_scope(home.deps, loc, doc, RUN)
         if actions is not None:
-            record = lib.env_consent(home.deps, today, "valid")
+            record = lib.env_consent(home.deps, "valid")
             record["allowed_actions"] = list(actions)
             consent_mod.save_consent(home.deps, loc, record, RUN)
         if consent_input:
             run_doc = common.load_run_doc(home.deps, RUN)
-            run_doc["consent_input"] = {"approver_role": "情報システム部長", "basis_ref": "TICKET-77", "start": (today - timedelta(days=1)).isoformat(),
-                                        "end": (today + timedelta(days=30)).isoformat(), "hours": None, "kind": "env", "input_sha256": "f" * 64,
-                                        "at": common.now_iso(home.deps)}
+            run_doc["consent_input"] = {"approver_role": "情報システム部長", "basis_ref": "TICKET-77", "document": None, "kind": "env",
+                                        "input_sha256": "f" * 64, "at": common.now_iso(home.deps)}
             common.save_run_doc(home.deps, RUN, run_doc)
         key = home.state()["target_key"][:8]
         requests = [

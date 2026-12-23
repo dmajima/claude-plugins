@@ -71,8 +71,8 @@ class EnvClassTable(unittest.TestCase):
         self.assertEqual(scope_guard.hint_warnings(env, []), [])
 
 
-def consent_doc(kind, deps, today):
-    return lib.env_consent(deps, today, kind)
+def consent_doc(kind, deps):
+    return lib.env_consent(deps, kind)
 
 
 ENVS = lib.ENV_SPECS
@@ -88,7 +88,7 @@ class CustomerDynamicTable(unittest.TestCase):
             with self.subTest(id=row["id"]):
                 env = build_env(ENVS[spec["env"]], today) if spec["env"] else None
                 codes = scope_guard.dynamic_codes(
-                    spec["asset"], env, spec["attended"], spec["hook"], consent_doc(spec["consent"], deps, today), today, spec.get("phase", "plan")
+                    spec["asset"], env, spec["attended"], spec["hook"], consent_doc(spec["consent"], deps), today, spec.get("phase", "plan")
                 )
                 if "codes" in row["expect"]:
                     self.assertEqual(codes, row["expect"]["codes"])

@@ -19,7 +19,7 @@ SCRIPTS = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 if SCRIPTS not in sys.path:
     sys.path[:0] = [SCRIPTS]
 
-from core import jsonio, paths, registry, safe_io, window  # noqa: E402
+from core import jsonio, outputs, paths, registry, safe_io, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from tree import git_ro  # noqa: E402
 
@@ -267,15 +267,15 @@ class Sandbox(object):
         registry.write_registered(deps, key, target_dir, "scope.json", "scope", scope, RUN, data_root=root, target_realpath=target)
         return key, target_dir
 
-    def consent(self, key, target_dir, **overrides):
+    def consent(self, key, **overrides):
         record = {
-            "schema": "bb.consent/1",
+            "schema": "bb.consent/2",
             "asset_class": "customer",
             "customer": {"name": "Acme", "key": paths.customer_key("Acme")},
             "document_ref": "CONTRACT-2026-001",
             "basis_ref": "CONTRACT-2026-001",
+            "document": None,
             "approver_role": "access_admin",
-            "period": {"start": "2026-11-01", "end": "2026-12-31", "hours": None},
             "allowed_phases": ["static", "deps", "config"],
             "allowed_actions": [],
             "scope_coverage": "full",
@@ -294,5 +294,6 @@ class Sandbox(object):
         }
         record.update(overrides)
         deps = self.deps()
-        registry.write_registered(deps, key, target_dir, "consent.json", "consent", record, RUN, target_realpath=safe_io.realpath(self.target))
+        place = outputs.prepare(deps, key, safe_io.realpath(self.target))
+        registry.write_registered(deps, key, place.dir, "consents/consent.json", "consent", record, RUN, roots=place.roots())
         return record

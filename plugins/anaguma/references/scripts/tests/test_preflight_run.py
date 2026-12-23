@@ -15,7 +15,6 @@ import os
 import shutil
 import stat
 import unittest
-from datetime import date, datetime, timedelta, timezone
 from unittest import mock
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
@@ -25,7 +24,7 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path.append(_TESTS)
 
-from core import BBError, envpolicy, fixedtext, jsonio, output, paths, reasons, registry, retest_hint, safe_io, schema, window  # noqa: E402
+from core import BBError, envpolicy, fixedtext, jsonio, output, outputs, paths, reasons, registry, retest_hint, safe_io, schema, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from preflight import baseline, mode, preflight  # noqa: E402
 from tree import git_ro  # noqa: E402
@@ -73,7 +72,13 @@ class Basic(RunBase):
         data = env["data"]
         base = safe_io.to_slash(safe_io.realpath(self.sb.base))
         self.assertEqual((data["decision"], data["position"], data["data_root"], data["data_root_kind"], data["data_root_reason"]), ("continue", "outside", base, "home", "no_repo"))
-        self.assertTrue(env["display"][0].startswith("保存先: " + base))
+        # 診断の記録（内部の状態）の保存先の次に、報告書と承諾の保存先を示す（試験の対象はリポジトリでないのでホーム側）
+        self.assertTrue(env["display"][0].startswith("診断の記録の保存先: " + base), env["display"][0])
+        place = outputs.resolve(self.sb.deps(), data["target_key"], self.sb.target)
+        self.assertEqual((place.kind, os.path.basename(place.dir)), ("home", os.path.basename(self.sb.target)))
+        self.assertTrue(env["display"][1].startswith("報告書と承諾の保存先: " + safe_io.to_slash(place.dir)), env["display"][1])
+        self.assertEqual(self.record()["storage"]["output_dir"], safe_io.to_slash(place.dir))
+        self.assertFalse(safe_io.exists(place.dir))  # 開始前の検査では作らない
         self.assertEqual(env["next"], [output.bash_next(env["next"][0]["command"].split('"')[1], "tree snapshot --run " + RUN)])
         self.assertTrue(data["asset_pending"])
         self.assertEqual(data["phases"], {"static": "run", "query": "run", "dynamic": "run"})
@@ -424,17 +429,28 @@ class RegistrySpelling(RunBase):
 
 
 class Customers(RunBase):
-    def test_consent_expired_non_interactive(self):
-        key, target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")
-        self.sb.consent(key, target_dir, period={"start": "2026-10-01", "end": "2026-11-01", "hours": None})
+    def test_consent_out_of_scope_non_interactive(self):
+        key, _target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")
+        self.sb.consent(key, scope_coverage="partial")
         self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
         self.sb.make_run()
         env = self.b05()
-        self.assertEqual(env["stop"]["code"], "CONSENT_EXPIRED")
+        self.assertEqual(env["stop"]["code"], "CONSENT_SCOPE")
+
+    def test_consent_is_read_from_the_output_folder_only(self):
+        # 承諾の記録は、対象のリポジトリの .agent/.local の下の consents/ からだけ読む（前の置き場所の記録は使わない）
+        key, target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")
+        record = self.sb.consent(key)
+        place = outputs.resolve(self.sb.deps(), key, safe_io.realpath(self.sb.target))
+        safe_io.remove_file(place.path("consents/consent.json"), place.roots())
+        registry.write_registered(self.sb.deps(), key, target_dir, "consent.json", "consent", record, RUN)
+        self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
+        self.sb.make_run()
+        self.assertEqual(self.b05()["stop"]["code"], "CONSENT_MISSING")
 
     def test_consent_ok_non_interactive_outside(self):
         key, target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")
-        self.sb.consent(key, target_dir)
+        self.sb.consent(key)
         self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
         self.sb.make_run(mode="retest")
         env = self.b05()
@@ -451,8 +467,8 @@ class Customers(RunBase):
         self.assertEqual(self.b05()["stop"]["code"], "CONSENT_MISSING")
 
     def test_customer_non_interactive_inside_stops(self):
-        key, target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")
-        self.sb.consent(key, target_dir)
+        key, _target_dir = self.sb.register(asset="customer", confirmed=True, customer="Acme")
+        self.sb.consent(key)
         self.sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = "0"
         self.sb.make_run()
         env = self.b05(cwd=self.sb.target)
@@ -474,11 +490,9 @@ class ConsentTable(unittest.TestCase):
     def base(self):
         sb = tl.Sandbox(prefix="bb-t107-cg-")
         self.addCleanup(sb.close)
-        target_dir = sb.path("td")
         key = paths.target_key(sb.target)
         registry.ensure_target(sb.deps(), key, sb.target, "customer", None, paths.home_base(sb.deps()), "home", paths.target_dir(paths.home_base(sb.deps()), sb.target, key, "Acme"))
-        entry = registry.load(sb.deps(), key)
-        return copy.deepcopy(sb.consent(key, entry["target_dir"]))
+        return copy.deepcopy(sb.consent(key))
 
     def apply(self, record, values):
         for dotted, value in values.get("set", {}).items():
@@ -498,23 +512,14 @@ class ConsentTable(unittest.TestCase):
     def test_ac45_consent_gate_rows(self):
         template = self.base()
         rows = tl.load_table("ac45_consent_gate.json")
-        self.assertGreaterEqual(len(rows), 29)
+        self.assertGreaterEqual(len(rows), 22)
         for row in rows:
             with self.subTest(id=row["id"]):
                 values = row["input"]
                 record = self.apply(copy.deepcopy(template), values)
                 status = {"missing": registry.FILE_MISSING, "mismatch": registry.FILE_MISMATCH, "unregistered": registry.FILE_UNREGISTERED}.get(values.get("status"), registry.FILE_OK)
-                today = jsonio.parse_date(values.get("today", "2026-11-23"))
                 areas = values.get("areas", list(preflight.KNOWN_AREAS))
-                self.assertEqual(preflight.consent_codes(None if status == registry.FILE_MISSING else record, status, today, areas), row["expect"])
-
-    def test_today_uses_local_timezone(self):
-        jst = timezone(timedelta(hours=9))
-        deps = tl.Sandbox(prefix="bb-t107-tz-")
-        self.addCleanup(deps.close)
-        instant = datetime(2026, 11, 22, 15, 30, tzinfo=timezone.utc)
-        self.assertEqual(preflight._today(deps.deps(now=lambda: instant, local_tz=jst)), date(2026, 11, 23))
-        self.assertEqual(preflight._today(deps.deps(now=lambda: instant, local_tz=timezone.utc)), date(2026, 11, 22))
+                self.assertEqual(preflight.consent_codes(None if status == registry.FILE_MISSING else record, status, areas), row["expect"])
 
 
 class Storage(RunBase):
@@ -727,9 +732,9 @@ class RemoteCheck(RunBase):
                 self.sb = tl.Sandbox()
                 self.addCleanup(self.sb.close)
                 git_marker.make(self.sb.target)
-                key, target_dir = self.sb.register(asset=asset, confirmed=True, customer=customer, remote=self.ORG)
+                key, _target_dir = self.sb.register(asset=asset, confirmed=True, customer=customer, remote=self.ORG)
                 if customer:
-                    self.sb.consent(key, target_dir)
+                    self.sb.consent(key)
                 self.sb.git.remote = self.OTHER
                 self.non_interactive()
                 self.sb.make_run()

@@ -27,7 +27,7 @@
 ### Phase 3: 計画と承認
 
 - inventory scan → Skill `anaguma:audit-deps` → intel lockfiles
-- Skill `anaguma:audit-scope`（args `approve`）を呼ぶ。plan make の計画本文の 1 行目に記録した承諾（役割・参照・期間）が再掲されることを display のまま出す
+- Skill `anaguma:audit-scope`（args `approve`）を呼ぶ。plan make の計画本文の 1 行目に、入力した承諾（顧客名・承諾書の識別子）と「承諾者と、今日が承諾の期間の中かは次の質問で確かめる」が出ることを display のまま出す
 - ask make --step approve → AskUserQuestion（2 回目。「承諾者」「承諾書の範囲」「契約の確認」〔複数選択〕「実行の承認」の 4 問を 1 回で、data.ask.questions のまま）→ answer-approve.json → ask record
 
 ### Phase 4: 診断から終了まで

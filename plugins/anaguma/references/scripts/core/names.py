@@ -20,6 +20,9 @@ COMMAND_PREFIX = "/" + NAMESPACE
 # 状態の置き場所（ホーム側の基点と、作業ディレクトリのリポジトリの側の基点。ホームかリポジトリのルートからの相対）
 DATA_ROOT_RELATIVE = (".claude", ".local", "plugins", PLUGIN_NAME)
 DATA_ROOT_SLASH = "/".join(DATA_ROOT_RELATIVE)
+# 利用者が見る成果物（報告書と承諾）の置き場所（対象のリポジトリのルートか、ホームからの相対。決め方は core/outputs.py）
+OUTPUT_ROOT_RELATIVE = (".agent", ".local", "plugins", PLUGIN_NAME)
+OUTPUT_ROOT_SLASH = "/".join(OUTPUT_ROOT_RELATIVE)
 # 対象の側の受容・誤検知の提案ファイルのフォルダ（対象のルートの直下。読み取りだけ）
 PROPOSAL_DIR = "." + PLUGIN_NAME
 # 通信の製品名: 依存の照会と送信路の User-Agent の製品名・参照資料の点検の製品名。robots.txt の user-agent の群は、この 2 つの

@@ -1,7 +1,9 @@
 # 読み書きの唯一の窓口
 # - リンク非追従: POSIX は O_NOFOLLOW、Windows は開く前の lstat と開いた後の fstat の一致
 # - junction と reparse point は FILE_ATTRIBUTE_REPARSE_POINT で検出し、シンボリックリンクと同じに扱う
-# - 実体パスの封じ込め: 書き込みはホーム側の基点とデータ面の基点の中だけ。対象の実体パスの配下は拒む
+# - 実体パスの封じ込め: 書き込みはホーム側の基点とデータ面の基点の中だけ。対象の実体パスの配下は拒む。例外は成果物の置き場所
+#   （core/outputs.py。対象のリポジトリの .agent/.local の下）で、リポジトリのルートを基点にし、書ける領域を Roots の within で
+#   その 1 つのフォルダの中に狭める（ルートから各部分のリンクを確かめ、リポジトリの本体には書けない）
 # - 基点の確かめの順: 基点から各部分を lstat で確かめてから realpath を呼ぶ（経路の途中のリンク・junction を
 #   realpath がたどる前に止める。リンクの先がネットワークの場所でも、たどる前に止まる）。どの基点の綴りの中にも無い綴りは、
 #   realpath を呼ばずに outside で拒む
@@ -171,12 +173,14 @@ def mtime_nofollow(path):
 
 class Roots(object):
     """書き込みを許す基点（bases。実体パス）と、書き込みを拒む領域（deny。対象の実体パス）。given は渡された基点の綴り
-    （abspath。realpath の前に各部分を確かめる起点に使う）"""
+    （abspath。realpath の前に各部分を確かめる起点に使う）。within を渡すと、書ける領域を基点の下のその場所の中だけに狭める
+    （基点からその場所までの途中のフォルダは ensure_dir が作れるが、ファイルは置けない）"""
 
-    def __init__(self, bases, deny=()):
+    def __init__(self, bases, deny=(), within=()):
         self.bases = [realpath(b) for b in bases if b]
         self.given = [os.path.abspath(b) for b in bases if b]
         self.deny = [realpath(d) for d in deny if d]
+        self.within = [os.path.abspath(w) for w in within if w]
         if not self.bases:
             raise SafeIOError("outside", "書き込みの基点がありません")
 
@@ -216,6 +220,9 @@ def _check_deny(real, roots):
     for denied in roots.deny:
         if is_within(real, denied):
             raise SafeIOError("denied", "対象の配下には書き込みません" + _path_note(real))
+    within = getattr(roots, "within", ())
+    if within and not any(is_within(real, allowed) for allowed in within):
+        raise SafeIOError("denied", "決めた置き場所の外には書き込みません" + _path_note(real))
 
 
 def _check_given(base, absolute_dir):

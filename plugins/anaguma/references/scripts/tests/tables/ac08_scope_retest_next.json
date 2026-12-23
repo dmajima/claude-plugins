@@ -22,7 +22,7 @@
   "show": [
     {"id": "next-s01", "input": {"envs": ["staging_yes"], "consent": "valid"}, "expect": {"steps": ["retest"], "next": [], "env_consent": null, "retest_env": "e1"}},
     {"id": "next-s02", "input": {"envs": ["staging_yes"], "consent": "missing"}, "expect": {"steps": ["retest"], "next": ["consent template"], "env_consent": {"env_id": "e1", "codes": ["NO_ENV"]}, "retest_env": "e1"}},
-    {"id": "next-s03", "input": {"envs": ["staging_yes"], "consent": "expired"}, "expect": {"steps": ["retest"], "next": ["consent template"], "env_consent": {"env_id": "e1", "codes": ["CONSENT_EXPIRED"]}, "retest_env": "e1"}},
+    {"id": "next-s03", "input": {"envs": ["staging_yes"], "consent": "customer_valid"}, "expect": {"steps": ["retest"], "next": ["consent template"], "env_consent": {"env_id": "e1", "codes": ["NO_ENV"]}, "retest_env": "e1"}},
     {"id": "next-s04", "input": {"envs": ["local_declared"], "consent": "missing"}, "expect": {"steps": ["retest"], "next": [], "env_consent": null, "retest_env": "e1"}},
     {"id": "next-s05", "input": {"envs": ["staging_no"], "consent": "missing"}, "expect": {"steps": ["retest"], "next": [], "env_consent": null, "retest_env": "e1"}},
     {"id": "next-s06", "input": {"envs": ["staging_answers_expired"], "consent": "missing"}, "expect": {"steps": ["env", "retest"], "next": ["ask make"], "env_consent": null, "retest_env": null}},

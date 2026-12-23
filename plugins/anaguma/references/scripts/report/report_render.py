@@ -76,8 +76,6 @@ CUSTOMER_DYNAMIC_AUDIT_IMPACT = "動的確認を行わず、静的・依存・�
 # （利用者）」。一覧に無い符号はそのまま出さない
 ROLE_LABELS = {"access_admin": "顧客のアクセス管理者", "delegate": "委任を受けた顧客の担当者", consent_mod.VERIFIED_BY_ROLE: "受託側（利用者）"}
 ROLE_NOT_LISTED = "一覧に無い値（承諾の記録を確かめてください）"
-# scope/consent.py の period_text の先頭の語（詳細の「- 期間:」の見出しと重ねない）
-PERIOD_WORD = "期間 "
 AREA_LABELS = {"static": "静的", "deps": "依存", "config": "設定"}
 MODE_LABELS = {"audit": "診断（audit）", "retest": "再確認（retest）"}
 REPORT_ONLY_LABEL = "報告書の再生成（report-only）"
@@ -403,11 +401,6 @@ def role_label(code):
     return ROLE_LABELS.get(code, ROLE_NOT_LISTED)
 
 
-def period_label(text):
-    """承諾の期間の文（consent.period_text）から、見出しと重なる先頭の「期間 」を除いたもの"""
-    return text[len(PERIOD_WORD) :] if isinstance(text, str) and text.startswith(PERIOD_WORD) else text
-
-
 class Report(object):
     """材料から 2 ファイルの本文を作る（純粋。書き込みなし）"""
 
@@ -684,19 +677,19 @@ class Report(object):
         block = (m["scope"] or {}).get("customer") or {}
         consent = m["consent"]
         if consent is not None:
-            state = consent_mod.period_state(consent, self.today)
-            word = "承諾あり（期間内）" if state is None else "承諾あり（期間外）"
-            period = consent_mod.period_text(consent, self.today)
+            word = "承諾の記録あり"
+            # 承諾の期間は記録しないので、記録した日と、期間を承諾書で確かめる旨を出す（期間内とは書かない）
+            recorded = "%s に記録。%s" % (consent_mod.recorded_day(consent, self.tz), consent_mod.PERIOD_NOTE)
             names = consent_mod.contract_warnings(consent)
         else:
             word = "承諾の記録なし"
-            period = "未記録"
+            recorded = "なし"
             names = list(CONTRACT_ITEMS)
         name = block.get("name") or ((consent or {}).get("customer") or {}).get("name") or "名前の記録なし"
         return {
             "name": name,
             "word": word,
-            "period": period,
+            "recorded": recorded,
             "document_ref": (consent or {}).get("document_ref") or "記録なし",
             "approver_role": role_label((consent or {}).get("approver_role")),
             "verified_by_role": role_label((consent or {}).get("verified_by_role")),
@@ -1041,7 +1034,7 @@ class Report(object):
                 "## 顧客と承諾",
                 "- 顧客: %s（%s）" % (mask.inline(customer["name"]), customer["word"]),
                 "- 承諾の参照: %s" % mask.inline(customer["document_ref"]),
-                "- 期間: %s" % mask.inline(period_label(customer["period"])),
+                "- 承諾の記録: %s" % mask.inline(customer["recorded"]),
                 "- 承諾者の役割: %s・承諾書を確かめた者の役割: %s" % (mask.inline(customer["approver_role"]), mask.inline(customer["verified_by_role"])),
                 "",
                 "## 提出前の確認",

@@ -21,7 +21,7 @@ if SCRIPTS not in sys.path:
 
 from core import BBError  # noqa: E402,F401（試験から tl.BBError で使う）
 from core import deps as deps_mod  # noqa: E402
-from core import envpolicy, safe_io  # noqa: E402
+from core import envpolicy, names, safe_io  # noqa: E402
 from tree import git_ro  # noqa: E402
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
@@ -90,6 +90,22 @@ def raw_digest(root):
             with open(full, "rb") as f:
                 digest = hashlib.sha256(f.read()).hexdigest()
             found[os.path.relpath(full, root).replace("\\", "/")] = ("f", st.st_size, st.st_mtime_ns, digest)
+    return found
+
+
+def body_digest(root):
+    """対象のリポジトリの本体の記録（raw_digest から、報告書・承諾の置き場所 .agent/.local/plugins/<名前>/ と、そこまでの空のフォルダ、
+    .git/index を除く。置き場所の外に 1 つでも書けば違いが出る）"""
+    found = raw_digest(root)
+    found.pop(".git/index", None)
+    own = names.OUTPUT_ROOT_SLASH
+    found = dict((rel, value) for rel, value in found.items() if rel != own and not rel.startswith(own + "/"))
+    parts = own.split("/")[:-1]
+    for depth in range(len(parts), 0, -1):
+        parent = "/".join(parts[:depth])
+        if any(rel.startswith(parent + "/") for rel in found):
+            break
+        found.pop(parent, None)
     return found
 
 
