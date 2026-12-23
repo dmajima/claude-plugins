@@ -187,12 +187,10 @@ class Page(object):
         flush()
         return "".join(out)
 
-    def _form(self, rows, raw=()):
-        """帳票（見出しのセルと値のセル）。raw は組み立て済みの値を持つ行の番号"""
-        cells = []
-        for index, (name, value) in enumerate(rows):
-            cells.append("<dt>%s</dt><dd>%s</dd>" % (self._line(name), value if index in raw else self._line(value)))
-        return '<dl class="form">%s</dl>' % "".join(cells)
+    def _form(self, rows):
+        """帳票（見出しのセルと値のセル）"""
+        cells = "".join("<dt>%s</dt><dd>%s</dd>" % (self._line(name), self._line(value)) for name, value in rows)
+        return '<dl class="form">%s</dl>' % cells
 
     # ---- 升目と重大度 ----
 
@@ -430,7 +428,7 @@ class Page(object):
         if not contents:
             return "<p>指摘は 0 件です。</p>"
         many = sum(len(content.spots) for content in contents) > OPEN_SPOTS
-        button = '<p><button type="button" class="btn" id="toggle" aria-pressed="false">該当箇所をすべて開く</button></p>' if many else ""
+        button = '<p><button type="button" class="btn" id="toggle" aria-pressed="false" hidden>該当箇所をすべて開く</button></p>' if many else ""
         return button + "".join(self._finding(content) for content in contents)
 
     def _undone(self):

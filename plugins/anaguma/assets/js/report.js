@@ -20,13 +20,24 @@
   var form = byId("filter");
   var query = byId("q");
   var hits = byId("hits");
+  // 指摘（data-f）と該当箇所（data-s）の id → 一覧・目次・升目の要素
+  function related(name) {
+    var map = Object.create(null);
+    all("[" + name + "]").forEach(function (node) {
+      var id = node.getAttribute(name);
+      (map[id] = map[id] || []).push(node);
+    });
+    return map;
+  }
+  var ofFinding = related("data-f");
+  var ofSpot = related("data-s");
   var findings = all(".finding").map(function (node) {
     return {
       node: node,
       text: null,
-      related: all('[data-f="' + node.id + '"]'),
+      related: ofFinding[node.id] || [],
       spots: all(".spot", node).map(function (spot) {
-        return { node: spot, text: null, related: all('[data-s="' + spot.id + '"]') };
+        return { node: spot, text: null, related: ofSpot[spot.id] || [] };
       })
     };
   });
@@ -127,6 +138,7 @@
 
   var toggle = byId("toggle");
   if (toggle) {
+    toggle.hidden = false;
     toggle.addEventListener("click", function () {
       var open = toggle.getAttribute("aria-pressed") !== "true";
       all(".spot").forEach(function (spot) {
@@ -159,6 +171,13 @@
     target.scrollIntoView();
   }
   window.addEventListener("hashchange", reveal);
+  // 今と同じ場所へのリンクをもう一度選んだとき（hashchange が起きない）
+  document.addEventListener("click", function (event) {
+    var link = event.target.closest("a[href^='#']");
+    if (link && link.getAttribute("href") === window.location.hash) {
+      reveal();
+    }
+  });
   if (window.location.hash) {
     reveal();
   }
