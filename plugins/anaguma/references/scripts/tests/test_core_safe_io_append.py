@@ -1,6 +1,8 @@
 # core/safe_io の追記の試験（append_bytes・append_jsonl と、追記の開き方の _open_append）
 # - 複数のプロセスが同じファイルへ同時に追記しても、行が欠けず・壊れず・重ならない（python の書き手と、guard.sh の締め切りの行と同じ形の
 #   bash の printf と >> の書き手の混在）。Windows は追記だけの権利のハンドル（_winapi.CreateFile と msvcrt.open_osfhandle）、POSIX は O_APPEND
+# - ASCII でないパス（日本語の利用者名など）でも正しい場所に書く。Windows の古い版の Python は _winapi.CreateFile が別の場所を指すので、
+#   そのときだけ os.open を使う
 # - 開いた fd は書く位置を持たず（位置を先頭へ動かしても末尾に足す）、継承しない。Windows で求める権利は FILE_APPEND_DATA だけ
 # - 開く前と後の確かめ（リンクを拒む・別のファイルへの差し替えを見つける）・権利の拒否・長いパスは、新しい開き方でも前と同じに働き、
 #   表示にパスを出さない
@@ -247,6 +249,71 @@ class AppendHandle(AppendBase):
         self.assertEqual([call[0] for call in calls], ["CreateFile", "open_osfhandle", "CloseHandle"])
         self.assertEqual(calls[2], ("CloseHandle", 7001))
         self.assertFalse(os.path.lexists(self.path))
+
+
+class NonAsciiPaths(AppendBase):
+    NAMES = ("日本語の利用者", "ü é", "한글", "絵文字\U0001f600")
+
+    def test_lines_go_to_the_right_place(self):
+        # 追記した行が正しいファイルに入り、別の綴りのフォルダやファイルが増えない（古い版の Python では別の場所を指していた）
+        for name in self.NAMES:
+            with self.subTest(name=name):
+                roots = safe_io.Roots([os.path.join(self.tmp, name)])
+                folder = safe_io.ensure_dir(os.path.join(self.tmp, name, "control"), roots)
+                path = os.path.join(folder, "記録.jsonl")
+                for text in (b"first\n", b"second\n"):
+                    safe_io.append_bytes(path, text, roots)
+                self.assertEqual(self.content(path), b"first\nsecond\n")
+                self.assertEqual(os.listdir(folder), ["記録.jsonl"])
+        self.assertEqual(sorted(os.listdir(self.tmp)), sorted(["home", "outside"] + list(self.NAMES)))
+
+    def opened_with(self, path, create_file):
+        """Windows の部品の代わりを置いて開いたときの、開いた手段の並び（CreateFile は、見分けの綴りを除いた呼び出し）"""
+        calls = []
+
+        class FakeWinapi(object):
+            @staticmethod
+            def CreateFile(*args):
+                if args[0].startswith("\ud800"):
+                    self.assertEqual((args[1], args[4]), (0, 3), "見分けは、権利を求めず、作らない")
+                    return create_file(args[0])
+                calls.append("CreateFile")
+                return 7001
+
+            @staticmethod
+            def CloseHandle(_handle):
+                calls.append("CloseHandle")
+
+        class FakeMsvcrt(object):
+            @staticmethod
+            def open_osfhandle(_handle, _flags):
+                return 42
+
+        def fake_open(dest, flags, mode):
+            self.assertEqual(dest, path)
+            self.assertTrue(flags & os.O_APPEND and flags & os.O_CREAT and mode == safe_io.FILE_MODE)
+            calls.append("os.open")
+            return 43
+
+        with mock.patch.object(safe_io, "IS_WINDOWS", True), mock.patch.object(safe_io, "_winapi", FakeWinapi, create=True), \
+                mock.patch.object(safe_io, "msvcrt", FakeMsvcrt, create=True), mock.patch.object(safe_io.os, "open", fake_open):
+            safe_io._open_append(path, safe_io.FILE_MODE)
+        return calls
+
+    def test_old_python_uses_the_other_way(self):
+        # 広い文字を渡せない版（UTF-8 にできない綴りで UnicodeEncodeError）の、ASCII でないパスだけが os.open になる
+        def narrow(text):
+            return text.encode("utf-8")
+
+        def wide(_text):
+            raise OSError(22, "invalid name")
+
+        rows = ((r"C:\日本語\hook.jsonl", narrow, ["os.open"]), (r"C:\日本語\hook.jsonl", wide, ["CreateFile"]),
+                (r"C:\x\hook.jsonl", narrow, ["CreateFile"]), (r"C:\x\hook.jsonl", wide, ["CreateFile"]),
+                (r"C:\日本語\hook.jsonl", lambda _text: 5, ["CloseHandle", "CreateFile"]))
+        for path, create_file, expected in rows:
+            with self.subTest(path=path, expected=expected):
+                self.assertEqual(self.opened_with(path, create_file), expected)
 
 
 class AppendChecks(AppendBase):

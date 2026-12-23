@@ -13,7 +13,10 @@
 #   複数のプロセスの同時の追記で行が欠け・壊れる。追記だけの権利のハンドルは書く位置を持たず、システムが末尾へ書く）。ctypes は使わない。
 #   求める権利はこの 1 つだけ: 開いた後の os.fstat（属性を読む）は権利を求めなくても通り（CreateFile は権利 0 のハンドルでも属性を読める）、
 #   os.fsync は追記の権利で通る（2026-12-23 に Windows 11 の Python 3.9.8 と 3.14.4 で確かめた）。書く位置を持つ権利（FILE_WRITE_DATA・
-#   GENERIC_WRITE）は、足すと書いた位置に書くハンドルになり、同時の追記がまた欠けるので足さない
+#   GENERIC_WRITE）は、足すと書いた位置に書くハンドルになり、同時の追記がまた欠けるので足さない。
+#   古い版の Python（3.9 で確かめた）の _winapi.CreateFile は、パスを UTF-8 のバイト列のまま ANSI のパスとして渡すので、ASCII でない
+#   パス（日本語の利用者名など）が別の場所を指す。その版では、ASCII でないパスだけを os.open の O_APPEND で開く（正しい場所に書く。
+#   複数のプロセスが同時に追記すると行が欠け得る。版の名前でなく振る舞いで見分ける〔_wide_create_file〕）
 # - 一時ファイルは書き先と同じフォルダの「.<16 桁の乱数>.tmp」（書き先の名前を含めず、深い置き場所でもパスを長くしない）
 # - 表示（SafeIOError の文）には、どの種類（link・missing・not_dir・not_file・outside・denied・too_large・io）でもパスそのものを
 #   出さない（パスには顧客と対象の名前が入り得る）。拒否の種類を文で示し、パスの長さだけを添える（_path_note）。書き込みの失敗（io）は
@@ -58,6 +61,7 @@ WINDOWS_MAX_DIR = 248
 WINDOWS_FILE_APPEND_DATA = 0x0004
 WINDOWS_SHARE_READ_WRITE = 0x0001 | 0x0002
 WINDOWS_OPEN_ALWAYS = 4
+WINDOWS_OPEN_EXISTING = 3  # _wide_create_file の見分けだけに使う（作らない）
 WINDOWS_FILE_ATTRIBUTE_NORMAL = 0x0080
 
 
@@ -418,12 +422,26 @@ def write_json(path, obj, roots, mode=FILE_MODE):
     return data
 
 
+def _wide_create_file():
+    """_winapi.CreateFile が、パスを広い文字（UTF-16）で渡す版か。UTF-8 にしてから渡す古い版だけが、単独のサロゲートで
+    UnicodeEncodeError になる。名前に使えない文字を含む綴りなので、どちらの版でも何も開かず、作らない"""
+    try:
+        handle = _winapi.CreateFile("\ud800|", 0, WINDOWS_SHARE_READ_WRITE, 0, WINDOWS_OPEN_EXISTING, WINDOWS_FILE_ATTRIBUTE_NORMAL, 0)
+    except UnicodeEncodeError:
+        return False
+    except OSError:
+        return True
+    _winapi.CloseHandle(handle)
+    return True
+
+
 def _open_append(dest, mode):
     """追記のために dest を開いた fd（無ければ作る）。POSIX は O_APPEND（書くたびにシステムが末尾へ書く）で、新しいファイルの権限は mode。
     Windows は、追記だけの権利のハンドルを _winapi.CreateFile で開いてから、msvcrt.open_osfhandle でバイナリの fd にする（モジュールの冒頭の
     「追記の開き方」。mode は使わず、ふつうの属性で作る〔os.open の 0o600 と同じく読み取り専用にしない〕。fd にできなければハンドルを閉じる）。
+    パスを広い文字で渡せない古い版の Python で、ASCII でないパスのときだけは os.open を使う。
     リンクを開く前と後の確かめは呼び手が行う。ハンドルは継承しない"""
-    if not IS_WINDOWS:
+    if not IS_WINDOWS or (not dest.isascii() and not _wide_create_file()):
         flags = os.O_WRONLY | os.O_APPEND | os.O_CREAT | O_BINARY | O_NOFOLLOW | O_CLOEXEC | O_NOINHERIT
         return os.open(dest, flags, mode)
     handle = _winapi.CreateFile(dest, WINDOWS_FILE_APPEND_DATA, WINDOWS_SHARE_READ_WRITE, 0, WINDOWS_OPEN_ALWAYS,
