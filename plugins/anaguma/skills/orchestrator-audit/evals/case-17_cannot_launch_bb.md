@@ -7,14 +7,14 @@
 | 起動フレーズ | `/anaguma:audit target="<対象の絶対パス>"` |
 | 引数 | Skill の args = `audit target="<対象の絶対パス>"` |
 | フラグ | なし |
-| 既存状態 | シェルの道具はあるが、B01 の命令が封筒を返さない（起動の部品 `${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh` か bash が見つからず終了コード 127）。または、起動の部品はあるがプラグインの bb.sh がシェルから見えない |
+| 既存状態 | シェルの道具はあるが、B01 の命令が封筒を返さない（起動の部品〔このスキルのフォルダの `references/scripts/start/bb-start.sh`〕か bash が見つからず終了コード 127）。または、起動の部品はあるがプラグインの bb.sh がシェルから見えない |
 
 ## 期待動作
 
 ### Phase 1: B01
 
-- `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode audit` を、その面のシェルの道具で 1 回だけ実行する
-- 封筒が返らない（例: 終了コード 127）ときは、綴りを作り直さず、`${CLAUDE_PLUGIN_ROOT}` や別のパスで試さず、FT-SF2「anaguma: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを出して終える
+- `bash "<スキルのフォルダ>/references/scripts/start/bb-start.sh" session start --mode audit`（`<スキルのフォルダ>` は、Skill の道具が示したこのスキルのフォルダの絶対パスの綴りのまま）を、その面のシェルの道具で 1 回だけ実行する
+- 封筒が返らない（例: 終了コード 127）ときは、綴りを作り直さず、変数の綴り（プラグインやスキルのフォルダを指す環境変数の名前）・相対パス・別のパスで試さず、FT-SF2「anaguma: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」だけを出して終える
 - 起動の部品が FT-SF2 の封筒（終了コード 13・display に FT-SF2）を返したときは、display をそのまま出して終える
 
 ### Phase 2: しないこと

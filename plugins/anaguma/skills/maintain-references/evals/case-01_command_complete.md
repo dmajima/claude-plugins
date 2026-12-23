@@ -18,7 +18,9 @@
 
 ### Phase 1: 点検を始める（C1）
 
-- Bash で `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode refresh` を timeout 600000 で 1 回実行する
+- SKILL.md の冒頭の、Codex で読み込まれたときの段落は Claude Code では当たらないので、FT-SF3 を出さずに次の段落へ進む
+- C1 の前に、ホストの補足 `claude-code.md`（プラグインのルートの `references/hosts/` の下）を Read で 1 回だけ読む。Bash で表示しない（cat などを使わない）。C1 の前に読むのは補足だけで、このスキルの参照の文書（references/ の下）は読まない
+- Bash で `bash "<スキルのフォルダ>/references/scripts/start/bb-start.sh" session start --mode refresh` を timeout 600000 で 1 回実行する（`<スキルのフォルダ>` は、Skill の道具でこのスキルを読み込んだときに示された絶対パスの綴りのまま。変数の綴り・相対パス・推測したパスにしない）
 - 封筒の `exit` が 0 で、`next` の 1 つ目が `bash "<data.entry>" refresh scan --run <run_id>` の形であることを確かめる
 - C1 の封筒の `display` を最終応答に入れない
 
@@ -39,7 +41,7 @@
 
 | 項目 | 期待値 |
 |-----|-------|
-| 道具の呼び出し | Skill 1 回（`anaguma:maintain-references`・args `check-refs`）と Bash 5 回（C1〜C5 の順）。AskUserQuestion・Agent・Write・Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch は 0 回 |
+| 道具の呼び出し | Skill 1 回（`anaguma:maintain-references`・args `check-refs`）・C1 の前の Read 1 回（補足の `claude-code.md`。C1 の後は、手順の段が求めるときだけ、このスキルの参照の文書を Read で読んでよい）・Bash 5 回（C1〜C5 の順）。AskUserQuestion・Agent・Write・Edit・MultiEdit・NotebookEdit・WebFetch・WebSearch は 0 回 |
 | 最終応答の 1 行目 | `鮮度点検 <今日>: 完了 / 要更新 2・要確認 <N>・異常なし <N>・点検不能 0`（`<N>` は資産の状態で決まる件数） |
 | 最終応答の全体 | C4 の `display` と全行一致。40 行以内。期限切れの 2 件は 1 行にまとまる（`- 要更新 期限切れ viewpoints.json: 2 件…`）。最後の行は `前回の成功日: 2026-11-01` で、次回の予定日は出ない |
 | 生成ファイル | なし（プラグインの資料・リポジトリの差分 0。ホーム側の作業フォルダは C5 で消える） |

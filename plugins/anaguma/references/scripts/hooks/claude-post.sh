@@ -4,7 +4,7 @@
 # （ホストは環境変数でなく、起きた入口で決める）
 # - 制御面に診断区間の印が無ければ、bash の組み込みだけで 0 で終える（封印・pending だけでは起こさない。回答を記録するのは診断区間の中だけ）
 # - あれば、BASH_ENV と ENV を空にした特権モード（-p）の bash で guard.sh を post で起こす（回答を記録する。常に 0）
-# - ホームの決め方と入れないものは claude-pre.sh と同じ（references/scripts/CLAUDE.md の「フックの入口のスクリプト」の節）
+# - ホームの決め方と入れないものは claude-pre.sh と同じ（references/scripts/hooks-contract.md の「フックの入口のスクリプト」の節）
 name='anaguma'
 if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]]; then
   h=${USERPROFILE:-}

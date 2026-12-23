@@ -5,7 +5,7 @@
 # - 制御面に封印も診断区間の印も無ければ、bash の組み込みだけで 0 で終える
 # - どちらかがあれば、BASH_ENV と ENV を空にした特権モード（-p）の bash で seal.sh を end で起こす（封印を sealed-ended へ移す・/clear の
 #   持ち越しの記録を書く。SessionEnd のフックの全体の予算〔既定 1.5 秒〕の内に終える）
-# - ホームの決め方と入れないものは claude-pre.sh と同じ（references/scripts/CLAUDE.md の「フックの入口のスクリプト」の節）
+# - ホームの決め方と入れないものは claude-pre.sh と同じ（references/scripts/hooks-contract.md の「フックの入口のスクリプト」の節）
 name='anaguma'
 if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]]; then
   h=${USERPROFILE:-}

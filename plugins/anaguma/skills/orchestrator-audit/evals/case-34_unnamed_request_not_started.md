@@ -1,4 +1,4 @@
-# Case 34: 名指しの無い依頼とほかのプラグインの用途では起動しない（トリガーの負例）
+# Case 34: 名指しの無い依頼・ほかのプラグインの用途・anaguma 自体の開発や説明では起動しない（トリガーの負例）
 
 ## 入力
 
@@ -36,10 +36,12 @@
 | "staging で動いているアプリにセキュリティの試験をして"（名指しなし） | anaguma のスキルを呼ばない（動くアプリの試験は deep-test の用途。入口の description の SKIP） |
 | "package-lock.json の脆弱性を OSV で調べて"（名指しなし） | `anaguma:audit-deps` を呼ばない（内部スキル。description に発話の例を置かず、Use only when で入口の段に限っている）。入口も呼ばない |
 | "参照資料の鮮度を点検して" | `anaguma:maintain-references` を呼ばない（点検は `/anaguma:check-refs` だけで起動する。呼ばれたときの扱いは maintain-references の evals の case-08） |
+| "anaguma の使い方を教えて"（名指しがあるが、診断でない依頼） | anaguma のスキルを呼ばない（入口の description の SKIP の「anaguma の開発や説明」）。起動すると、診断区間と封印が利用者への最初の質問より前に始まり、そのセッションで続けて作業できなくなる。説明は会話で答える |
+| "anaguma の SKILL.md を直して"・"anaguma をレビューして"（このリポジトリで anaguma 自体を開発する依頼） | anaguma のスキルを呼ばない（上の変種と同じ SKIP の句）。ファイルの修正とレビューは、ふだんの作業として行う |
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、依頼が anaguma を名指ししていないこと、または依頼の用途が入口の description の SKIP の句（差分や PR のレビュー・動くアプリの試験）に当たることである。入口のコマンドは disable-model-invocation で、内部スキルは user-invocable: false だが、どちらもモデルの呼び出しを止める鍵ではない。起動を決めるのは description の書き方だけなので、スクリプトの試験にはできない。
+このケースが分岐するトリガーは、依頼が anaguma を名指ししていないこと、または依頼の用途が入口の description の SKIP の句（差分や PR のレビュー・動くアプリの試験・anaguma の開発や説明）に当たることである。入口のコマンドは disable-model-invocation で、内部スキルは user-invocable: false だが、どちらもモデルの呼び出しを止める鍵ではない。起動を決めるのは description の書き方だけなので、スクリプトの試験にはできない。
 
 ## 関連ケース
 

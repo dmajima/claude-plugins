@@ -12,6 +12,7 @@ SessionEnd は 3 秒以下。Claude Code の設定の command は claude- の入
 Claude Code の設定の command の形（sa-041〜sa-050）: "$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-<名前>.sh" だけ（command を
 動かしている bash 自身で入口を起こし、PATH で bash を探さない）で、そのハンドラの shell は bash。PATH で bash を探す bash "…" の形・$BASH の
 引用や綴りの崩れ・前置き・引数・Codex のルートの変数は違反。Codex の設定の "$BASH" の形も違反（Codex は今の形だけ）。
+両方の設定の command は全体を形と突き合わせ、末尾の改行 1 つも違反にする（sa-051・sa-052）。
 実物: プラグインの許可名・面の表・フックの設定で違反 0 件。
 """
 import sys
@@ -182,6 +183,9 @@ ROWS = (
     ("sa-049", codex_tree(claude_change=lambda d: d["hooks"]["SessionEnd"][0]["hooks"][0].update({"shell": "powershell"})), ["surface.allowlist"]),
     # Codex の設定は今の形（bash "${PLUGIN_ROOT}/…"）だけ（Codex はフックをシェルで起こし、$BASH が無い）
     ("sa-050", codex_tree(codex_hook("PreToolUse", command='"$BASH" "${PLUGIN_ROOT}/references/scripts/hooks/codex-pre.sh"')), ["surface.codex"]),
+    # command の末尾の改行 1 つも違反（command の全体を形と突き合わせる。check.mjs も末尾の改行を通さない）
+    ("sa-051", codex_tree(claude_change=claude_command("PreToolUse", '"$BASH" "%s"\n' % CLAUDE_PRE)), ["surface.allowlist"]),
+    ("sa-052", codex_tree(codex_hook("PreToolUse", command='bash "${PLUGIN_ROOT}/references/scripts/hooks/codex-pre.sh"\n')), ["surface.codex"]),
 )
 
 

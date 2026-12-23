@@ -2,7 +2,7 @@
 
 診断を実行している利用者が、道具の呼び出しが止められた・送信を止めたい・診断区間や封印が残った・記録が食い違ったときと、プラグインを外すときに行う手順。診断していないセッションは診断区間の外なので、ふつうは影響を受けない（制御面に記録が残ったときの影響は 4 章の 6）。診断したセッション（診断区間を始めたセッション）は、診断区間を終えた後も封印のモードになるので、診断の後の作業は新しいセッションで行う（`../safety/window.md` の 8 章）。
 
-この版で使える面は、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。Cowork とチャットは、診断を始める前に止まる（1 章の FT-SF1 と SURFACE_UNSUPPORTED の行。`../safety/window.md` の 11 章）。
+この版で使える面は、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。Cowork とチャットは、診断を始める前に止まる（1 章の FT-SF1 と SURFACE_UNSUPPORTED の行。`../safety/window.md` の 11 章）。Codex では、スキルが命令を実行せずに固定文 FT-SF3 だけを出して終え、予備に開始の命令が SURFACE_UNSUPPORTED（細目 host_codex）で止まる（Codex には 0.2.0 で対応する予定。1 章の FT-SF3 の行。`../hosts/codex.md`）。
 
 この文書の `~/.claude/.local/plugins/anaguma/` はホーム側の基点（制御面・登録簿・作業フォルダの置き場所）を指す。Windows では USERPROFILE の下で（Git Bash では `$USERPROFILE/.claude/.local/plugins/anaguma/`）、HOME の値は使わない。
 
@@ -38,7 +38,8 @@
 | session start が「停止ファイルが残っているので開始しません。削除してから始めてください: …」で、または動的確認が「停止ファイルが残っているので、動的確認を始めません。…」で止まる | 前に作った停止ファイル（STOP）が残っている。5 章の 1 のとおり消してから、新しい実行で始める |
 | 「anaguma: この面（シェルの道具が無い面）では診断を実行できません。…」（FT-SF1）だけが出て、診断が始まらない | シェルの道具（Bash・PowerShell）が無い面。チャットと、シェルが仮想マシンのシェル（mcp__workspace__bash）だけの Cowork はここで止まる。Claude Code の CLI か、Claude Desktop の Code の面（Local のセッション）の新しいセッションで実行する |
 | 「anaguma: bb.sh を起動できませんでした（bash が無いか、プラグインのフォルダがシェルから見えません）。…」（FT-SF2）だけが出る | bash が無いか、シェルの道具が PowerShell だけの面。6 章の動作要件（Windows は Git Bash）を満たす CLI か Desktop の Code の面で実行する |
-| session start か canary check が SURFACE_UNSUPPORTED で止まる | 対応の外の面。stop.detail が remote ならクラウドのセッション、entrypoint なら入口の値（CLAUDE_CODE_ENTRYPOINT）が無いか cli・sdk-cli・claude-desktop のどれでもない（canary check の表示には形を確かめた値が出る）。CLI か Desktop の Code の面（Local のセッション）の新しいセッションで実行する。canary check で止まったら next の session end で終える（その実行のほかの命令も、session end と window close を除いて同じ理由で止まる） |
+| Codex で「anaguma: この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を実行できません…」（FT-SF3）だけが出て、診断が始まらない | この版は Codex に対応していない（0.2.0 で対応する予定）。スキルは Codex では命令を実行せずにこの 1 文で終える。何も作っていない。Claude Code の CLI か、Claude Desktop の Code の面（Local のセッション）で実行する |
+| session start か canary check が SURFACE_UNSUPPORTED で止まる | 対応の外の面。stop.detail が host_codex なら Codex のセッション（FT-SF3 で終えずに開始の命令まで進んだときの予備の止め。何が起きたかは「この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を始められない…」）、remote ならクラウドのセッション、entrypoint なら入口の値（CLAUDE_CODE_ENTRYPOINT）が無いか cli・sdk-cli・claude-desktop のどれでもない（canary check の表示には形を確かめた値が出る）。CLI か Desktop の Code の面（Local のセッション）の新しいセッションで実行する。canary check で止まったら next の session end で終える（その実行のほかの命令も、session end と window close を除いて同じ理由で止まる） |
 | 開始前の検査（preflight run）に「対象で git を呼んでいません（理由）」が出て、開始前の記録（tree snapshot）が「検査不能」になる | git を呼ばない理由（対象の .git の中のリンク・クラウドの同期のプレースホルダ・件数や大きさの上限・bare の形のフォルダ・有効な形でない .git・正規の形でない値・include・alternates・core.excludesFile と core.attributesFile・根と違う所を指す core.worktree・git の版）があった。理由が git の版なら git 2.38 以降を PATH に置き、ほかは、それらを含まない写し（clone し直したもの）で再実行する |
 | 終了コード 12 で「指摘台帳の連鎖が一致しません（検査不能）: …」か「実行記録の連鎖が一致しません（検査不能）: …」が出る | 記録の書き込みの途中で処理が落ちたか、記録が壊れた。7 章の 1〜5 |
 | 終了コード 12 で「登録簿のこの対象の鍵（先頭の 8 文字: <8 文字>）には、綴りの違うフォルダが登録されています（別のフォルダが同じ鍵になったときのほか、同じフォルダの名前の大文字と小文字だけを変えたときも止まります）。前の登録の範囲・承諾・台帳を使わずに止めました。次の手段: 名前を変えたのなら、元の綴りに戻してください。今の綴りで続けるときは、プラグインの references/ops/incident.md の 7 章の 5 の手順で前の登録を外してから、範囲と承諾を登録し直してください」が出る | 対象の鍵が同じ登録があり、その登録の対象の実体パスの綴りが今の対象と違う（大文字と小文字も区別する）。開始前の検査・範囲と承諾を読み書きする段・retest の引数の確かめで止まり、前の登録は使わず、書き換えもしない。対象のフォルダかその上のフォルダの名前を大文字と小文字だけ変えたのなら、元の綴りに戻す。Windows の Python 3.10 以前で別の名前のフォルダが同じ鍵になったのなら（`limits.md` の 11 章）、Python 3.11 以上で実行する（その対象は新しい鍵で登録し直しになり、前の記録は古い鍵のフォルダに残る）。どちらでも今の綴りで続けたいときは、7 章の 5 の手順で前の登録を外してから（外す登録簿のファイルは、名前が表示の 8 文字で始まるもの）、範囲と承諾を登録し直す |
@@ -159,7 +160,7 @@ ls -ld control/*/window.json control/*/seal.json pending/*.json clear-handoff/en
 | anaguma が 2 つ有効 | Desktop から同期した写し（`~/.claude/plugins/synced/` の下）と CLI で入れた写しのように、同じプラグインが 2 つ有効 | 片方を無効にする（3 章） |
 | 面の表か許可名を読めない | プラグインの写しの不足・壊れたファイル | プラグインを入れ直す |
 | フックが見たシェルの道具の名前が許可名の表にない（tool_unknown） | canary（canary fire）を、Bash・PowerShell でない名前のシェルの道具で実行した | Claude Code の CLI か、Claude Desktop の Code の面の Bash で、新しい実行を session start から始める |
-| 環境の変数がある・フックの環境の PATH・canary check の前に手順が進んでいた | 6 章の動作要件に外れた環境（BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4・フックの環境の PATH の空・相対の項目〔綴りに . か .. の段がある項目を含む〕と作業ディレクトリの下の項目と仮想環境の中の項目）・手順の外の先行 | フックの環境の PATH のときは、先にその項目を PATH から外した端末から Claude Code を起動し直す（6 章）。`../safety/window.md` の 5 章のとおり、新しい実行を session start から手順どおりに進める |
+| 環境の変数がある・フックの環境の PATH・canary check の前に手順が進んでいた | 6 章の動作要件に外れた環境（BASH_ENV・ENV・BASH_FUNC_ で始まる変数・SHELLOPTS・BASHOPTS・PS4・フックの環境の PATH の空・相対の項目〔綴りに . か .. の段がある項目を含む〕と作業ディレクトリの下の項目と仮想環境の中の項目）・手順の外の先行 | フックの環境の PATH のときは、先にその項目を PATH から外した端末から Claude Code を起動し直す（6 章）。`../safety/window.md` の 5 章のとおり、新しい実行を session start から手順どおりに進める。表示はどの項目に当たったかを示さないので、Claude Code を起動する端末で PATH の項目を 1 行ずつ出して確かめる（Git Bash・macOS・Linux は `printf '%s\n' "$PATH" \| tr ':' '\n'`、PowerShell は `$env:Path -split ';'`）。探すのは、空の行・`.` だけの行・相対の項目（`/` で始まらない項目。PowerShell の一覧では `C:\` などのドライブで始まらない項目）・綴りに `.` か `..` の段がある項目・作業領域（Claude Code を起動したフォルダ）と対象のフォルダの下の項目・親のフォルダに `pyvenv.cfg` がある仮想環境の bin・Scripts |
 
 ## 5. 再開
 
@@ -263,7 +264,7 @@ ls -ld control/*/window.json control/*/seal.json pending/*.json clear-handoff/en
      3. `claude plugin list` で、anaguma の「Read from:」が `<複製>/plugins/anaguma` を指すことを確かめる
      4. Claude Code のセッションを閉じてから、`git -C <複製> checkout anaguma--v<版>`（コミットの SHA でもよい）
      5. 無効にしていたときは、4 章の 6 で確かめてから `claude plugin enable <id>`。新しいセッションを始め、`git -C <複製> log -1 --oneline` で取り出した版を確かめる
-   - この形の振る舞い（写しと読み込み先・checkout が次のセッションから効くこと・update が要らないこと・フォルダが無いときの読み込みの失敗・同じ名前の add での置き換え・外したときの表示）は、Claude Code 2.1.347 の Windows の CLI（`claude plugin` の命令と、`claude -p` で起こしたセッションの始まりのフック）で、2026-12-19 に確かめた。取り出したのはコミットの SHA で、タグの形では試していない。確かめていないこと: GitHub から追加したマーケットプレイスからの切り替え、開いたままのセッションでの checkout と `/reload-plugins`、無効にしたプラグインでの通し（disable と enable を組み合わせた手順）、対話の `/plugin` の画面、Claude Desktop、2.1.347 以外の版
+   - この形の振る舞い（写しと読み込み先・checkout が次のセッションから効くこと・update が要らないこと・フォルダが無いときの読み込みの失敗・同じ名前の add での置き換え・外したときの表示）は、Claude Code 2.1.347 の Windows の CLI（`claude plugin` の命令と、`claude -p` で起こしたセッションの始まりのフック）で、2026-12-19 に確かめた。取り出したのはコミットの SHA で、タグの形では試していない（戻し方の確かめは、持ち主の決定で、この手元の複製の形だけにしている。`release-checks.md` の 2 章）。確かめていないこと: GitHub から追加したマーケットプレイスからの切り替え、開いたままのセッションでの checkout と `/reload-plugins`、無効にしたプラグインでの通し（disable と enable を組み合わせた手順）、対話の `/plugin` の画面、Claude Desktop、2.1.347 以外の版
    - GitHub から追加したマーケットプレイスのまま戻すときは、マーケットプレイスを前のリリースのタグ（`anaguma--v<版>` の形）かコミットの完全な SHA（小文字の 40 桁。Claude Code 2.1.324 より前の版では読めない）に固定する（設定の `extraKnownMarketplaces` のその項目の `source` に `"ref": "<タグか SHA>"` を足す。新しく追加するときは `/plugin marketplace add dmajima/claude-plugins#<タグ>`）。その後、`/plugin` の Marketplaces のタブの Update marketplace（一覧を新しくし、入れたプラグインも更新する）を使うか、端末で `claude plugin marketplace update` の後に `claude plugin update <id>` を打つ（名前なしの `claude plugin marketplace update` は、入れたプラグインを今の版のままにする）。版が下がる更新（例: 0.1.1 から 0.1.0）が適用されるかは、公式の文書の記述が食い違い、確かめていない。効かないときは、プラグインを無効にしてから、上の手元の複製の形に移る（`claude plugin uninstall <id>` の後に `claude plugin install <id>` で入れ直す形も、確かめていない）
    - このプラグインはマーケットプレイスの中のフォルダとして配られるので、どちらの形でも、同じマーケットプレイスのほかのプラグインも同じ版になる。GitHub から入れた写しは、前の版と今の版で `plugin.json` の version の文字列が同じだと替わらない
    - 版を指定して入れ直す命令は無い（`claude plugin install` に版の指定は無く、`claude plugin update` はマーケットプレイスが出す最新の版に上げるだけ。前の版のキャッシュは、更新か削除の 14 日後に消える）
@@ -271,7 +272,7 @@ ls -ld control/*/window.json control/*/seal.json pending/*.json clear-handoff/en
    - 版の番号と症状を知らせる（顧客の情報・報告書・ログを公開の Issue に貼らない。4 章の 4）
    - 直した版が出たら、その版に更新してから有効に戻す（`claude plugin enable <id>`。ref を固定したときは、直した版のタグに替えてから更新する。手元の複製の形では、更新の代わりに、複製で直した版のタグを checkout する）。有効に戻すと、無効の間に残った制御面の記録が判定に使われるので、先に 4 章の 6 で確かめる
 2. 配布の側（メンテナ）
-   - 公開ごとにプラグインの版（`.claude-plugin/plugin.json` の version）を上げ、公開したコミットに `anaguma--v<版>` のタグを付ける（`release-checks.md` の 2 章）。版の文字列が変わらないと、入れた利用者はキャッシュの写しのままで、新しいコミットは届かない
+   - main に入れる変更ごとにプラグインの版（`.claude-plugin/plugin.json` と `.codex-plugin/plugin.json` の version。同じ値）を上げ、公開したコミットに `anaguma--v<版>` のタグを付けてリモートに push する（`release-checks.md` の 2 章）。版の文字列が変わらないと、入れた利用者はキャッシュの写しのままで、新しいコミットは届かない
    - 戻すときは、壊れた変更を戻すコミット（revert）を作り、版を上げてから公開する。版を上げないと、入れた利用者に戻しが届かない
    - 公開の前に `release-checks.md` の 2 章の関門を通す
    - 壊れた版の番号・症状・直した版の番号を、リポジトリの Issue で知らせる

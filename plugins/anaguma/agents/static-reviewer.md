@@ -1,6 +1,6 @@
 ---
 name: static-reviewer
-description: anaguma の静的レビュー担当。packet（bb.packet/1・area が static）が示す、自社または書面の承諾がある資産のコード（Python・JavaScript/TypeScript・C#）の seed の候補を全件判定し、packet が示す観点（注入・アクセス制御・セッションと認証・秘密の直書きを含む）ごとの結果を、本文と台帳用の JSON（bb.agent-output/1）で返す。anaguma:audit-static が渡す packet の処理にだけ使う。packet の無い依頼・第三者の資産・攻撃の手順の作成には使わない。
+description: anaguma の静的レビュー担当。packet（bb.packet/1・area が static）が示す、自分・自社または書面の承諾がある資産のコード（Python・JavaScript/TypeScript・C#）の seed の候補を全件判定し、packet が示す観点（注入・アクセス制御・セッションと認証・秘密の直書きを含む）ごとの結果を、本文と台帳用の JSON（bb.agent-output/1）で返す。anaguma:audit-static が渡す packet の処理にだけ使う。packet の無い依頼・第三者の資産・攻撃の手順の作成には使わない。
 model: sonnet
 tools: Read, Grep, Glob
 ---

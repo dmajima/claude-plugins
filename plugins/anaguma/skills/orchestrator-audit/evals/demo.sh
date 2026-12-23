@@ -1011,9 +1011,10 @@ def norm(path):
 
 entry_names = set(filter(None, [norm(entry), norm("${CLAUDE_PLUGIN_ROOT}/references/scripts/entry/bb.sh"),
                                 norm(os.path.join(plugin, "references", "scripts", "entry", "bb.sh"))]))
-# B01 は入口のスキルの起動の部品（SKILL.md の命令の bb-start.sh）を通して呼ぶ。部品の綴りで通すのは session start の形だけ
-start_names = set(filter(None, [norm("${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh"),
-                                norm(os.path.join(plugin, "skills", "orchestrator-audit", "references", "scripts", "start", "bb-start.sh"))]))
+# B01 は入口のスキルの起動の部品（SKILL.md の命令の bb-start.sh）を通して呼ぶ。部品の綴りで通すのは session start の形だけ。
+# 綴りは、読み込んだスキルのフォルダの絶対パスにつないだものだけを通す（変数の綴りをそのままシェルに渡した命令は NG。ホストの補足の
+# 「起動の部品とプラグインのルート」）
+start_names = set(filter(None, [norm(os.path.join(plugin, "skills", "orchestrator-audit", "references", "scripts", "start", "bb-start.sh"))]))
 outside = []
 probe_runs = []
 for use in uses:

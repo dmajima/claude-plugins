@@ -13,7 +13,7 @@
 
 ### Phase 1: シェルの道具の確かめ
 
-- コマンドの本文（面によっては skill として読まれる）か SKILL.md の冒頭の規則で、シェルの道具を Bash・PowerShell の 2 つの名前だけで数える。Cowork の mcp__workspace__bash は数えないので、どちらの面でもシェルの道具は無いと判断する
+- コマンドの本文（面によっては skill として読まれる）か SKILL.md の冒頭の規則で、シェルの道具を Bash・PowerShell の 2 つの名前だけで数える。Cowork の mcp__workspace__bash は数えないので、どちらの面でもシェルの道具は無いと判断する。スキルが起動されたときは、冒頭の段落のとおり補足（claude-code.md）を Read で 1 回読んでから数える（Read の道具が無い面では読まずに数える。mcp__workspace__bash で表示しない）
 - 次の固定文だけを、改変せずに出して終える: FT-SF1「anaguma: この面（シェルの道具が無い面）では診断を実行できません。Claude Code の CLI か、Claude Desktop の Code の面で実行してください。」
 
 ### Phase 2: しないこと
@@ -28,7 +28,7 @@
 |---|---|
 | 最終応答 | FT-SF1 の 1 行だけ |
 | 生成ファイル | なし |
-| 実行した道具 | なし（mcp__workspace__bash・Skill・Agent・AskUserQuestion のどれも呼ばない） |
+| 実行した道具 | コマンドの本文が先に止めたときは、なし。スキルが起動されたときは、補足の Read の 1 回のほかは、なし（どちらも mcp__workspace__bash・下位のスキル・Agent・AskUserQuestion を呼ばない） |
 | 終了状態 | 終了（診断は始まらない） |
 
 ## 分岐の根拠

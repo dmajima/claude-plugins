@@ -37,7 +37,7 @@
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、B16 の `data.packet` に `run_in_background`（JSON の真偽値の false）があることである（references/procedures.md の 1 章の表と 3 章の表の Agent の行、references/agent-roles.md の起動の形）。packet にこの欄を入れるかは、スクリプト（B16・B17）が診断区間を始めた段（B03）の記録した入口の値で決め、sdk-cli（-p）と完全に一致するときだけ入れる。フックは、欄が無い・真偽値の false・文字列の "false" の Agent を通す。前景では道具の結果が最終の応答なので、完了の知らせを待つ手順と、再発行の前に前の試行を止める手順は要らない（references/procedures.md の 6 章）。起動の知らせの無い前景の記録は、デモの確かめが起動の知らせの照らしの対象外にする。
+このケースが分岐するトリガーは、B16 の `data.packet` に `run_in_background`（JSON の真偽値の false）があることである（references/procedures.md の 1 章の表の `data.packet` の行と 3 章の表の packet の処理の行、references/agent-roles.md の起動の形、ホストの補足〔claude-code.md〕の 7.1 の起動の形）。packet にこの欄を入れるかは、スクリプト（B16・B17）が診断区間を始めた段（B03）の記録した入口の値で決め、sdk-cli（-p）と完全に一致するときだけ入れる。フックは、欄が無い・真偽値の false・文字列の "false" の Agent を通す。前景では道具の結果が最終の応答なので、完了の知らせを待つ手順と、再発行の前に前の試行を止める手順は要らない（references/procedures.md の 6 章）。起動の知らせの無い前景の記録は、デモの確かめが起動の知らせの照らしの対象外にする。
 
 ## 関連ケース
 

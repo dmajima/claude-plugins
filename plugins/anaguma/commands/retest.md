@@ -1,6 +1,6 @@
 ---
-description: 診断報告書の指摘が修正後に解消したかを再確認する（検証環境の動的確認は GET・HEAD のみ）
-argument-hint: "[<finding-id>|ids=<ID,...>|report=<報告 ID>] [target=<絶対パス>]"
+description: 診断報告書の指摘が修正後に解消したかを再確認する（動的確認は自分・自社の検証環境へ GET・HEAD のみ）
+argument-hint: "[target=<対象の絶対パス>] [<指摘 ID>|ids=<ID,...>|report=<報告 ID>] [--non-interactive]"
 disable-model-invocation: true
 ---
 
@@ -20,7 +20,7 @@ retest $ARGUMENTS
 
 | 引数 | 意味 |
 |---|---|
-| `<finding-id>` | 再確認する指摘の ID（形は `BB-` + 8 桁の 16 進 + `-` + 4〜6 桁の数字）。省略すると最新の報告の未解消の指摘から対象を選ぶ |
+| `<指摘 ID>` | 再確認する指摘の ID（形は `BB-` + 8 桁の 16 進 + `-` + 4〜6 桁の数字）。省略すると最新の報告の未解消の指摘から対象を選ぶ |
 | `ids=<ID,...>` | 再確認する指摘の ID（カンマ区切りで複数） |
 | `report=<報告 ID>` | その報告の未解消の指摘すべて |
 | `target=<パス>` | 対象のフォルダの絶対パス（audit の target= と同じ扱い）。指摘 ID・ids=・report= と併せて使え、その対象の指摘から選ぶ。別の対象の指摘 ID・報告 ID を併せると、どちらも捨てずに引数の誤りとして止まる |

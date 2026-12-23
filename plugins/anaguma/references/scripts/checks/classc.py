@@ -12,7 +12,8 @@
                     Codex のマニフェスト（.codex-plugin/plugin.json）か Codex のフックの設定（adapters/codex.json）があれば、マニフェストが
                     あり（設定だけでは登録されない）、鍵が決まった集合の中（dependencies と allowCrossMarketplaceDependenciesOn を置かない）、
                     name・license・version が Claude Code のマニフェストと同じ、hooks がちょうど ./adapters/codex.json でその設定があり、
-                    skills が ./skills/、interface の鍵が決まった集合の中
+                    skills が ./skills/、description が空でない文字列、interface の鍵が決まった集合の中で、displayName と
+                    shortDescription は空でない文字列、defaultPrompt は空でない文字列の空でない並び
 
 check_teststrings の速さ（2026-11-23 の実測。Windows・Python 3.14・配布物の正規化の後 約 363 万字・窓 約 6,500 万）:
 素直に窓ごとに文字列を切り出して UTF-8 にしてから hashlib で照合すると約 31 秒。ファイルごとに 1 回だけ UTF-8 にして
@@ -68,6 +69,8 @@ CODEX_MANIFEST_HOOKS = "./adapters/codex.json"
 CODEX_HOOKS_ADAPTER = "adapters/codex.json"
 CODEX_SKILLS = "./skills/"
 CODEX_INTERFACE_KEYS = ("displayName", "shortDescription", "defaultPrompt")
+# interface の値の型: 文字列の欄（画面の名前と短い説明）と、文字列の並びの defaultPrompt（モデルに送る文の例）
+CODEX_INTERFACE_TEXT_KEYS = ("displayName", "shortDescription")
 CODEX_LICENSE = "MIT"
 PLUGIN_NAME = names.PLUGIN_NAME
 
@@ -305,11 +308,28 @@ def _check_codex_manifest(root, claude):
     if not isinstance(version, str) or claude is None or claude.get("version") != version:
         problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
                                                "Codex の plugin.json の version が Claude Code の plugin.json の version と同じでない"))
+    if not _text_value(manifest.get("description")):
+        problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
+                                               "Codex の plugin.json の description は空でない文字列（一覧に出る説明）"))
     interface = manifest.get("interface")
     if interface is not None and (not isinstance(interface, dict) or not set(interface) <= set(CODEX_INTERFACE_KEYS)):
         problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
                                                "Codex の plugin.json の interface は %s の鍵だけの辞書" % "・".join(CODEX_INTERFACE_KEYS)))
+    elif interface is not None:
+        for key in CODEX_INTERFACE_TEXT_KEYS:
+            if key in interface and not _text_value(interface[key]):
+                problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
+                                                       "Codex の plugin.json の interface の %s は空でない文字列" % key))
+        prompts = interface.get("defaultPrompt")
+        if "defaultPrompt" in interface and not (isinstance(prompts, list) and prompts and all(_text_value(item) for item in prompts)):
+            problems.append(distribution.violation(CODEX_MANIFEST, 0, "manifest.codex",
+                                                   "Codex の plugin.json の interface の defaultPrompt は空でない文字列の空でない並び"))
     return problems
+
+
+def _text_value(value):
+    """空白だけでない文字列か"""
+    return isinstance(value, str) and bool(value.strip())
 
 
 def check_manifest(root=None):

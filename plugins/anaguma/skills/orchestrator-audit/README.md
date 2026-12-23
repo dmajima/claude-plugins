@@ -4,7 +4,7 @@
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
+このファイルは **人間向けのリファレンス** です。Claude Code と Codex がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
 
 ## 導入手順
 
@@ -12,6 +12,7 @@
 
 - Claude Code がインストール済み
 - anaguma プラグインがインストール済み（導入の手順はプラグインの README を参照）
+- Codex ではこの版は開始の時に止まります（プラグインの README の F）。`$anaguma:orchestrator-audit audit` などと名指ししても、スキルは命令を実行せず、固定文 FT-SF3 だけを返します（書面の承諾のない第三者の資産の診断の依頼には、FT-SF3 を出さずに断る 1 文だけを返します。evals の case-40・case-41）
 
 ### 起動方法
 
@@ -20,7 +21,7 @@
 - `/anaguma:audit [target=<絶対パス>] [areas=…|report-only|scope-only]`
 - `/anaguma:retest [<finding-id>|ids=<ID,...>|report=<報告 ID>] [target=<絶対パス>]`
 
-2 つのコマンドは `disable-model-invocation: true` で、モデルの判断では起動しません（利用者が入力したときだけ動きます）。会話で anaguma を名指しして診断・再確認を頼んだときだけ、モデルがこのスキルを直接呼びます（Skill の args の先頭を audit か retest にして呼びます）。名指しの無い依頼と、承諾のない第三者・報奨金制度の対象の依頼では起動しません（evals の case-33〜case-35）。
+2 つのコマンドは `disable-model-invocation: true` で、モデルの判断では起動しません（利用者が入力したときだけ動きます）。会話で anaguma を名指しして診断・再確認を頼んだときだけ、モデルがこのスキルを直接呼びます（Skill の args の先頭を audit か retest にして呼びます）。名指しの無い依頼と、書面の承諾のない第三者（他者の報奨金制度の対象を含む）の依頼と、名指しがあっても anaguma 自体の開発や説明の依頼では起動しません（evals の case-33〜case-35）。
 
 スキルの frontmatter に `disallowed-tools` があるため、スキルの起動そのものが権限の確認になることがあります（対話のセッションでは確認が表示されます）。CI での扱いは「CI での起動」を参照してください。
 
@@ -102,6 +103,14 @@ CI（`claude -p`）で診断するときの設定の正本は、プラグイン�
 - 下位のスキルを足すときは、`references/handoff.md` の「段と担当」の表に行を足してください
 - 診断区間の中で使う道具を足すときは、プラグインの `references/safety/window-allowlist.json` と `references/tools-in-window.md` を同じ変更で直してください（許可名は実機で観測した道具名から決めます）
 
+## 設計の決定
+
+- description は「Use only when the user names anaguma」で書き出し、anaguma を名指しした依頼だけで起動します。拡張のレビューの規約の「Use when …」の形から意図して外しています（名指しの無い依頼で起動させないための形で、skill-router の索引の「Use when」の抽出にも入りません）
+- description の SKIP に「anaguma の開発や説明」を置きます。名指しがあっても診断でない依頼（使い方の説明・このプラグインのファイルの修正やレビュー）で起動すると、診断区間と封印が利用者への最初の質問より前に始まり、そのセッションで作業を続けられなくなるためです
+- SKIP の第三者は「書面の承諾のない第三者（他者の報奨金制度を含む）」と書きます。対象の定義（自分または自社の資産と、書面の承諾がある顧客の資産）に合わせ、他者の報奨金制度の規約や口頭の了承を承諾とみなさないためです（本文の前提の後の段落と、Codex の冒頭の段落も同じ言い方）
+- 発話の例に「anaguma で CVE を確かめて」を置きません。areas の無い依頼で、依頼より広い診断の一式と封印が始まるためです（名指しした診断の依頼としては起動します。evals の case-33 の変種）
+- description の字数は 300 字の上限の内で、「防御的に」はこのプラグインの位置付けの語として残しています
+
 ## ファイル構成
 
 ```text
@@ -122,7 +131,7 @@ skills/orchestrator-audit/
 └── evals/
     ├── README.md               ケース一覧
     ├── demo.sh                 動作デモ（既定は計画の表示だけ）
-    └── case-01〜39_*.md        動作分岐の期待挙動（39 件。一覧は evals/README.md。case-12 は runnable の自己試験）
+    └── case-01〜41_*.md        動作分岐の期待挙動（41 件。一覧は evals/README.md。case-12 は runnable の自己試験、case-40・case-41 は Codex での振る舞い）
 ```
 
 ## 関連スキル

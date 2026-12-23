@@ -6,12 +6,13 @@ anaguma の audit・retest のうち、報告書の段を受け持つ内部ス�
 
 ## このドキュメントについて
 
-このファイルは人間向けのリファレンスです。Claude Code がスキルの動作中に参照することはありません。動作の本体は `SKILL.md` と `references/` です。
+このファイルは人間向けのリファレンスです。Claude Code と Codex がスキルの動作中に参照することはありません。動作の本体は `SKILL.md` と `references/` です。
 
 ## 導入手順
 
 - プラグイン anaguma を導入すると同梱されます。本スキルだけを導入する手順はありません
 - `user-invocable: false` のため `/` のメニューに出ません。`/anaguma:audit`・`/anaguma:retest` の実行中に `anaguma:orchestrator-audit` が呼びます
+- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 だけを返します
 
 ## 使い方（利用方法の基本）
 
@@ -66,6 +67,13 @@ Claude（要約）:
 - 報告書の構成・文言・件数の出し方の正本は、プラグイン直下の `references/scripts/report/report_render.py` と `references/evidence/report-structure.md` です。変えるときは試験（`references/scripts/tests/test_report_render.py`）を同じ変更で直します
 - 固定文は `references/fixed-text/fixed-texts.json` の逐語です。実行時に変える手段はありません
 - 手順の文言を変えたときは、`evals/` の該当するケースも直します
+
+## 設計の決定
+
+- description に利用者の発話の例を置きません。このスキルは入口のスキル（`anaguma:orchestrator-audit`）からだけ呼ばれる内部のスキルで、名指しの無い利用者の依頼で起動させないためです。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外しています。利用者の依頼は `/anaguma:audit report-only` へ案内します
+- `user-invocable: false` は `/` のメニューに出さないだけで、モデルの判断での呼び出しは止まりません。`disable-model-invocation` は入口のスキルからの呼び出しも塞ぐので付けません。そのため、起動の条件は description の書き方（発話の例を置かない・「Use only when」）で絞ります（拡張のレビューの規約には、ほかのスキルからだけ呼ぶスキルの例外の定めがありません）
+- description は「Use only when …」で書き出します。拡張のレビューの規約の「Use when …」の形から意図して外しています（名指しの無い依頼と利用者の直接の依頼で起動させないための形で、skill-router の索引の「Use when」の抽出にも入りません）
+- description に Claude Code のコマンドへの案内（`/anaguma:…` を案内）を書きません。Claude Code と Codex の両方で同じ description が読まれ、Codex にはこのプラグインのコマンドが無いためです。案内は SKILL.md の「このスキルを起動しないケース」に書いています
 
 ## ファイル構成
 

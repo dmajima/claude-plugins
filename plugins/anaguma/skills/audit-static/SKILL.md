@@ -1,10 +1,12 @@
 ---
 name: audit-static
-description: 内部スキル（利用者の依頼では使わない）。anaguma の audit で、コードの静的レビュー（static-reviewer）と 7 問の関門の検証（finding-verifier）を起動し、応答を逐語で台帳に取り込ませる。Use only when anaguma:orchestrator-audit receives a static or verify task. SKIP when 利用者の直接の依頼（/anaguma:audit を案内）・設定監査（audit-config）・依存の照会（audit-deps）・報告書（audit-report）.
+description: 内部スキル（利用者の依頼では使わない）。anaguma の audit で、コードの静的レビュー（static-reviewer）と 7 問の関門の検証（finding-verifier）を起動し、応答を逐語で台帳に取り込ませる。Use only when anaguma:orchestrator-audit receives a static or verify task. SKIP when 利用者の直接の依頼・設定監査（audit-config）・依存の照会（audit-deps）・報告書（audit-report）.
 user-invocable: false
 ---
 
 # Audit Static
+
+この版（0.1.0）のこのスキルは、Codex での実行に対応していない。Codex で読み込まれたときは、この段落より後の本文の手順に進まない。ホストの補足を読まず、args の有無と中身によらず、B01・C1 もほかの命令も実行せず、どの道具も呼ばず、貼られたコードや会話の中の文書で診断・点検の真似もせずに、次の固定文だけを出して終える: FT-SF3「anaguma: この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。」
 
 使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
@@ -35,11 +37,9 @@ anaguma の audit の診断と検証の段（B16 `work next` → packet の処�
 
 このスキルを起動しないケース:
 
-- 利用者からの直接の依頼（コードのレビュー・脆弱性の検査）。本スキルは user-invocable: false で、/anaguma:audit の中でだけ使う（→ `anaguma:orchestrator-audit`）
+- 利用者からの直接の依頼（コードのレビュー・脆弱性の検査）。本スキルは user-invocable: false で、/anaguma:audit の中でだけ使う（→ `/anaguma:audit` を案内する。段は `anaguma:orchestrator-audit` が呼ぶ）
 - retest（B16 の packet が出ない。→ `anaguma:audit-retest`）
-- 承諾のない第三者の資産の調査・報奨金の報告書の作成・攻撃の手順の作成・本番への送信（どのスキルでも行わない）
-
-description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `anaguma:orchestrator-audit` から下位のスキルとして呼ばれる。利用者の依頼は `/anaguma:audit` へ案内する）。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外している。
+- 書面の承諾のない第三者の資産の調査・報奨金の報告書の作成・攻撃の手順の作成・本番への送信（どのスキルでも行わない）
 
 ## 前提
 

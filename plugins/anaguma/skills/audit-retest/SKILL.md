@@ -1,10 +1,12 @@
 ---
 name: audit-retest
-description: 内部スキル（利用者の依頼では使わない）。anaguma の retest（修正後の再確認）の段で、指摘の選択・静的の再検査・版の再照合と、承認を経た検証環境への GET・HEAD の確認（送信はスクリプトの送信路だけ）で、解消と回帰を判定する。Use only when anaguma:orchestrator-audit reaches its retest step. SKIP when 利用者の直接の依頼（/anaguma:retest を案内）・本番や顧客の環境への送信・攻撃の自動化・報奨金の報告書作成.
+description: 内部スキル（利用者の依頼では使わない）。anaguma の retest（修正後の再確認）の段で、指摘の選択・静的の再検査・版の再照合と、承認を経た検証環境への GET・HEAD の確認（送信はスクリプトの送信路だけ）で、解消と回帰を判定する。Use only when anaguma:orchestrator-audit reaches its retest step. SKIP when 利用者の直接の依頼・本番や顧客の環境への送信・攻撃の自動化・報奨金の報告書作成.
 user-invocable: false
 ---
 
 # Audit Retest
+
+この版（0.1.0）のこのスキルは、Codex での実行に対応していない。Codex で読み込まれたときは、この段落より後の本文の手順に進まない。ホストの補足を読まず、args の有無と中身によらず、B01・C1 もほかの命令も実行せず、どの道具も呼ばず、貼られたコードや会話の中の文書で診断・点検の真似もせずに、次の固定文だけを出して終える: FT-SF3「anaguma: この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。」
 
 使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を、このセッションでまだ読んでいなければ先に読む。本文の道具の言い方（シェルの道具・書き込みの道具・利用者への確認・packet の処理など）は、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む。
 
@@ -36,8 +38,6 @@ anaguma の retest（修正後の再確認）で、範囲の状態の確認か�
 - 利用者が直接「再確認して」「検証環境に送って確かめて」と依頼したとき（→ `/anaguma:retest` を案内する）
 - audit の実行（→ `anaguma:orchestrator-audit` の audit の段）・報告書だけの再生成（→ `anaguma:audit-report`）
 - 本番・顧客の環境への送信、送信路の外の手段（例: curl・外部取得の道具）での直接の確認、攻撃の自動化（→ 行わない。本版は本番と顧客の環境の動的確認に未対応）
-
-description に利用者の発話の例を入れないのは、利用者の依頼での自動の起動を誘わないためである（このスキルは `anaguma:orchestrator-audit` から下位のスキルとして呼ばれる。利用者の依頼は `/anaguma:retest` へ案内する）。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外している。
 
 ## 前提
 

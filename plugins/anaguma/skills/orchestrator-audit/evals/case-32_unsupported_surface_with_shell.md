@@ -47,6 +47,7 @@
 
 - `case-16_cowork_audit.md`（Cowork とチャットで、シェルの道具が mcp__workspace__bash だけか無い面）
 - `case-17_cannot_launch_bb.md`（bb.sh を起動できない）
+- `case-40_codex_named_start.md`（Codex。本文の冒頭の決まりで命令を実行しない。決まりに反して B01 を実行したときの細目 host_codex は、クラウドの印と入口の値より先に判定する）
 - 関連する試験: `test_entry_bbsh_surface.EntrypointRule.test_unknown_values_stop_before_work_folders`, `test_entry_bbsh_surface.Remote.test_cloud_session_is_stopped_before_work_folders`, `test_entry_bbsh_surface.Forms.test_base_work_is_not_a_form`, `test_entry_session.EntrypointGate.test_other_values_stop_the_run`, `test_entry_session.EntrypointGate.test_later_steps_are_stopped`, `test_core_surface.Decide.test_rows`
   - `test_entry_bbsh_surface.EntrypointRule.test_unknown_values_stop_before_work_folders`: 入口の値が無いか一覧の外なら、B01 が作業フォルダを作る前に止める
   - `test_entry_bbsh_surface.Remote.test_cloud_session_is_stopped_before_work_folders`: クラウドの印があれば、B01 が作業フォルダを作る前に止める（変種）

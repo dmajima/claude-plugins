@@ -5,7 +5,7 @@
 ## 1. 実行環境
 
 - 診断専用の環境（端末・コンテナ・VM・別ユーザー）で実行する
-- 外への通信を許可リストで絞る。宛先は README の「依存システム」の表のとおり（診断の照会は api.osv.dev・www.cisa.gov・api.first.org の 3 つの https の 443 番と、承諾した検証環境。正本は `../scripts/core/netpolicy.py` の INTEL_HOSTS。参照資料の点検はメンテナの環境だけで使う）
+- 外への通信を許可リストで絞る。宛先は、診断の照会が api.osv.dev・www.cisa.gov・api.first.org の 3 つの https の 443 番（正本は `../scripts/core/netpolicy.py` の INTEL_HOSTS）、修正後の再確認が承諾した検証環境、参照資料の点検が出典一覧で自動の点検を許した出典の取得先（正本は `../knowledge/sources.json`。点検はメンテナの環境だけで使う）
 - 秘密（`~/.aws`・`~/.ssh`・トークンの環境変数）を診断の環境に置かない
 - Python は 3.9 以上（3.9 は 2025 年 10 月にサポートが終わったので、推奨は 3.13 以上）。TLS の証明書の確かめと暗号の強さには、どの版でも同じ決まり（3.13 以上の既定と同じか、それより厳しいもの）を付ける。3.9 では、同梱の OpenSSL が古いので厳しい検証で確かめる項目が少なく、OS の全体の設定の暗号の強さも読めないので、効き目の弱い所が残る。3.9.0〜3.9.2 は、ssl の OpenSSL が 1.1.1l より古いと https の送信をしない（3.9 は 3.9.3 以上を使う。`limits.md` の 11 章）。3.13 以上は、同梱の OpenSSL と Unicode の表が新しい。試験で確かめたのは 3.14 と 3.9.8（Windows）。Windows で 3.9 を使うと、パスの長さの上限に当たりやすい（2.8）。同じ対象の audit から retest までは、同じ版の Python で実行する（OS によらない。指摘の指紋と retest の照合が Python の Unicode の表に頼るため。Windows では 3.10 以前と 3.11 以降で対象の鍵も変わる。`limits.md` の 11 章）
 - Python の仮想環境を有効にしていない端末から Claude Code を起動する。session start と自己試験（selftest）は、作業フォルダと venv を作る前に、有効な仮想環境（VIRTUAL_ENV・CONDA_PREFIX）と、起動した時の PATH の空・相対の項目（綴りに `.` か `..` の段がある絶対の項目〔`/./`・`/../` を含む・末尾が `/.` か `/..`〕も相対の項目に数える）と、親のフォルダに pyvenv.cfg がある項目（仮想環境の bin・Scripts）を組み込みの命令だけで確かめ、どれかがあれば終了コード 13 で止める（対象の中の python や bash などを動かさないため）。仮想環境を無効にして（deactivate など）PATH を直した端末から起動し直す。フックの環境の PATH は、canary check が同じ規則に作業ディレクトリ・CLAUDE_PROJECT_DIR・フックの入力の cwd の下の項目を足して確かめ、どれかがあれば診断区間を始めない（2.5。作業ディレクトリと CLAUDE_PROJECT_DIR の下の項目は session start では止めず、静的・設定・依存の診断は続く）
@@ -20,7 +20,7 @@
 ### 2.1 起動の形
 
 - 推奨: 作業領域を作業ディレクトリにして claude を起動し、対象を絶対パスで指定する（`/anaguma:audit target="<対象の絶対パス>"`）。この形なら対象の設定は読み込まれない
-- 作業領域は、対象のリポジトリとは別の空のフォルダでよい（例: ホームの下に作った `anaguma-work`）。作業領域がリポジトリの外なら、保存先はホーム側（`~/.claude/.local/plugins/anaguma/`）になる（README の「通信とデータの扱い」）
+- 作業領域は、対象のリポジトリとは別の空のフォルダでよい（例: ホームの下に作った `anaguma-work`）。作業領域がリポジトリの外なら、保存先はホーム側（`~/.claude/.local/plugins/anaguma/`）になる（リポジトリなら、そのルートの `.claude/.local/plugins/anaguma/`。そのリポジトリの .gitignore が `.claude/.local/` を除外していなければホーム側）
 - 診断は新しいセッションで始める。同じ会話で先に対象を読ませると、範囲を登録する段の前にモデルが対象の文言に触れる（スクリプトが「対象を読んだ」と数えるのは bb.sh の段だけ。`../safety/scope-rules.md` の 1 章）
 - 対象を作業ディレクトリにした非対話（`-p`）は、受託開発先の顧客の資産と出所不明の資産では開始しない。自分または自社の資産は、対話で確認した基準と一致するときだけ、静的・設定・依存に限って続行する（`../safety/scope-rules.md` の 9 章）
 - 基準は、対象の `.claude/`・`.mcp.json`・`.claude-plugin/`・`CLAUDE.md`・`.vscode/` の内容を正規化（改行コード・パス区切り・ファイルの順序）したハッシュ（scope.json の `config_baseline`）。更新は対話でだけ行う。CLAUDE.md を変えただけでも基準から外れ、対話での確認がもう一度要る
@@ -40,7 +40,7 @@
 | 管理者がいる環境 | allowManagedHooksOnly と、管理者の設定で本プラグインを常に有効にすること（ほかのプロジェクトのフックも止まるので、診断専用の環境でだけ使う）、managed-mcp |
 | 個人の環境 | 対象を信頼して開く前に、対象の `.claude/`・`.mcp.json`・`.vscode/` を確かめる |
 | 書き込み | `blockWritesOutsideWorkingDirectories`（公式文書で 2.1.314 以降）を有効にする。追加の層であり、対象に書き込まないことの担保には数えない |
-| 権限モード | 診断は auto で実行する（2.1）。bypassPermissions を使わない。auto の残余のリスクは 2.1 と固定文 FT-S3（README の安全機能の前提）のとおり |
+| 権限モード | 診断は auto で実行する（2.1）。bypassPermissions を使わない。auto の残余のリスクは 2.1 と固定文 FT-S3（`../fixed-text/fixed-texts.json`）のとおり |
 | 人の承認を代行し得るもの | 利用者が導入した mod（tool.check）・PermissionRequest のフック・AskUserQuestion などの入力を書き換えるフック（updatedInput）は、診断中は無効にするか、管理者の設定で絞る |
 | 顧客の資産 | 対象のコードと結果が AI サービスで処理されること（固定文 FT-H2）を、承諾書で顧客に確かめる |
 | Windows のリンクの評価 | ローカルのリンクから遠隔の場所への評価（SymlinkEvaluation の L2R）を無効にする（対象にネットワークの場所を指すリンクを仕込まれても、たどった時点の名前解決・SMB・NTLM の認証を起こさないため）。確かめ方と変え方は Microsoft の fsutil behavior の文書に従う（管理者の権限が要る。変更は利用者・管理者の判断で、ほかの業務への影響を確かめる）。開始前の記録（tree snapshot）はリンクの文字列でネットワークの綴りを見つけて止めるが、割り当てたネットワークドライブのドライブ文字を指すリンクは見分けられない。junction の先がさらに遠隔を指すシンボリックリンクに続く連鎖（git などのプログラムが junction をフォルダとして開く場合を含む）も、L2R の無効化で遠隔へ進まなくなる |
@@ -89,13 +89,13 @@
 
 | 項目 | 内容 |
 |---|---|
-| 使える面 | 0.1.0 で使えるのは、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。Cowork（クラウドの形と、手元の仮想マシンの形の両方）とチャットは対象の外で、検出して止める。シェルの道具（Bash・PowerShell の 2 つの名前だけを数える。Cowork の mcp__workspace__bash は数えない）が無い面は、入口のスキルが FT-SF1 だけを出して終える。シェルの道具があっても、クラウドのセッション（CLAUDE_CODE_REMOTE が true）と、入口の値（CLAUDE_CODE_ENTRYPOINT）が cli・sdk-cli・claude-desktop のどれでもない面（値が無いときと、IDE の拡張・Code の面の SSH のセッションなどの確かめていない面を含む）は、session start か canary check が SURFACE_UNSUPPORTED で止める（`../safety/window.md` の 11 章）。Code の面の WSL のセッションは対象の外（プラグインを使えない）。Codex（CLI・desktop・IDE の拡張）は、この版では対象の外: 入れることはできるが、シェルの道具があれば、B01（参照資料の点検は C1）が、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED（細目 host_codex。bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でない）で止める。クラウドの印と入口の値より先に見るので、ほかの細目にならない。シェルの道具が無い Codex の面は、入口のスキルが FT-SF3 だけを出して終える（`../hosts/codex.md` の 3 章）。この版の Codex のフックは何もしない（`limits.md` の 12 章） |
-| Code の面で観測したこと | Windows・Desktop 6.28899.6・同梱の Claude Code 2.1.330（確認日 2026-11-30）: 入口の値は claude-desktop、CLAUDE_CODE_SESSION_ATTENDED は 1。フックは端末の Git Bash で動き、フックの cwd・CLAUDE_PROJECT_DIR・入力の cwd は、セッションで開いたフォルダの根。HOME は USERPROFILE と同じ値（空の HOME は見ていない）。権限のモードの既定は、利用者の設定の既定のモード（観測では auto。auto の扱いは 2.2 の「権限モード」）。Desktop だけの道具 mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up をモデルが自分で呼ぶ（フックの環境の入口の値が claude-desktop のときだけ、診断区間の中と封印のモードで通す。ほかの面〔CLI など〕では許可名の外として止める。`../safety/window.md` の 3 章）。アップロードしたプラグインは、同梱の Claude Code 2.1.341 の観測（確認日 2026-12-11）では `~/.claude/plugins/synced/` の下に同期され、CLI のセッションでも有効になった（2 つが有効だと canary check が診断区間を始めずに続け、検証環境への動的確認をしないので、片方だけを有効にする。README の「導入手順」の E） |
+| 使える面 | 0.1.0 で使えるのは、Claude Code の CLI と Claude Desktop の Code の面（Local のセッション）だけ。Cowork（クラウドの形と、手元の仮想マシンの形の両方）とチャットは対象の外で、検出して止める。シェルの道具（Bash・PowerShell の 2 つの名前だけを数える。Cowork の mcp__workspace__bash は数えない）が無い面は、入口のスキルが FT-SF1 だけを出して終える。シェルの道具があっても、クラウドのセッション（CLAUDE_CODE_REMOTE が true）と、入口の値（CLAUDE_CODE_ENTRYPOINT）が cli・sdk-cli・claude-desktop のどれでもない面（値が無いときと、IDE の拡張・Code の面の SSH のセッションなどの確かめていない面を含む）は、session start か canary check が SURFACE_UNSUPPORTED で止める（`../safety/window.md` の 11 章）。Code の面の WSL のセッションは対象の外（プラグインを使えない）。Codex はこの版では対象の外（2.9） |
+| Code の面で観測したこと | Windows・Desktop 6.28899.6・同梱の Claude Code 2.1.330（確認日 2026-11-30）: 入口の値は claude-desktop、CLAUDE_CODE_SESSION_ATTENDED は 1。フックは端末の Git Bash で動き、フックの cwd・CLAUDE_PROJECT_DIR・入力の cwd は、セッションで開いたフォルダの根。HOME は USERPROFILE と同じ値（空の HOME は見ていない）。権限のモードの既定は、利用者の設定の既定のモード（観測では auto。auto の扱いは 2.2 の「権限モード」）。Desktop だけの道具 mcp__ccd_turn__update_plan・mcp__ccd_turn__wrap_up をモデルが自分で呼ぶ（フックの環境の入口の値が claude-desktop のときだけ、診断区間の中と封印のモードで通す。ほかの面〔CLI など〕では許可名の外として止める。`../safety/window.md` の 3 章）。アップロードしたプラグインは、同梱の Claude Code 2.1.341 の観測（確認日 2026-12-11）では `~/.claude/plugins/synced/` の下に同期され、CLI のセッションでも有効になった（2 つが有効だと canary check が診断区間を始めずに続け、検証環境への動的確認をしないので、片方だけを有効にする） |
 | ホーム（Windows） | Windows（Git Bash・Cygwin）では、ホーム側の基点は USERPROFILE の下（`<USERPROFILE>/.claude/.local/plugins/anaguma`）だけを使い、HOME の値は見ない（python の Path.home() と同じ場所。Git Bash は、Windows の親から受け取った空の HOME を作業ディレクトリの下の綴りに変えるため）。USERPROFILE が空かフォルダとして無ければ、ホームを確かめられないとして、bb.sh は止め（終了コード 13）、フックは何もしない（canary check は診断区間を始めない）。フック（入口のスクリプト〔一段目〕・guard.sh・seal.sh・guard.py）と bb.sh は同じ規則。macOS・Linux では、ホームそのものが作業ディレクトリ・CLAUDE_PROJECT_DIR・フックの入力の cwd の下にあって同じでないと、フックは判定の部品を起動しない（ホームの上のフォルダ〔/Users・/home など〕で起動すると診断区間が始まらず、診断区間の中の道具の呼び出しも止まるので、ホーム・ホームの下のフォルダ・/ で起動する。Windows には当てない）。Windows でない OS は今のまま（HOME。空なら同じ扱い） |
 
 ### 2.7 Claude Code の更新と版
 
-Claude Code の版によって振る舞いが変わる所（/clear の形・フックの入力・道具の欄と回答の形）は、メンテナがリリースの前に確かめる（`release-checks.md`）。利用者は、README の「最低版と実機の確認」の表の版と比べる。表より新しい版で診断が止まるときは、Issue で知らせる。Claude Desktop にアップロードしたプラグインと CLI で入れたプラグインの 2 つが有効なときは、審査した版の 1 つだけを有効にしてから診断する。
+Claude Code の版によって振る舞いが変わる所（/clear の形・フックの入力・道具の欄と回答の形）は、メンテナがリリースの前に確かめる（`release-checks.md`）。利用者は、確かめた版（`release-checks.md` の 4 章の記録と、この文書の 2.4）と比べる。それより新しい版で診断が止まるときは、Issue で知らせる。Claude Desktop にアップロードしたプラグインと CLI で入れたプラグインの 2 つが有効なときは、審査した版の 1 つだけを有効にしてから診断する。
 
 ### 2.8 Windows の長いパス
 
@@ -107,6 +107,12 @@ Claude Code の版によって振る舞いが変わる所（/clear の形・フ�
 - 長いパスを有効にする: 管理者の権限で、レジストリの `HKLM\SYSTEM\CurrentControlSet\Control\FileSystem` の `LongPathsEnabled`（DWORD）を 1 にする（グループ ポリシーの「コンピューターの構成 > 管理用テンプレート > システム > ファイル システム > Win32 の長いパスを有効にする」でも同じ。Python の公式のインストーラーの最後の「Disable path length limit」も同じ値にする）。設定の後は、端末と Claude Code を起動し直す（Windows の再起動が要るかは確かめていない。起動し直しても効かないときは、Windows を再起動する）。アプリの側にも長いパスの対応（実行ファイルの manifest の longPathAware）が要り、python.exe は 3.6 から持つ
 - LongPathsEnabled を 1 にしても、260 文字を超えるパスを扱えない python があった（2026-12-13、Windows 11・pyenv-win で入れた Python 3.9.8 で観測。同じ機械の 3.14.4 は扱えた。理由は確かめていない）。設定しても終了コード 13 で止まるときは、新しい版の python（推奨は 3.13 以上）を使うか、パスを短くする
 - 有効にできないときの短くし方（勧める順）: (1) 顧客の名前と対象のフォルダの名前を短くする（顧客ありは最大 52 文字深くなる。対象の鍵は実体パスから、顧客のフォルダは登録した名前から決まるので、診断の途中で名前を変えると別の対象・別の顧客になる。新しく診断を始めるときに行う） (2) 作業リポジトリ側の保存先を使っているなら、作業リポジトリを浅い場所（例: `C:\src\<名前>`）に置く (3) ホーム側の基点は利用者名で決まり、短くしにくい（利用者名を変えることは勧めない）。上の 2 つで足りないときは、長いパスを有効にする
+
+### 2.9 Codex（この版）
+
+- Codex（CLI・desktop・IDE の拡張）は、この版では対象の外（Codex には 0.2.0 で対応する予定）。入れることはできるが、8 つのスキルは Codex で読み込まれると、本文の冒頭の決まりで、命令を実行せずに固定文 FT-SF3 だけを出して終える（承諾のない第三者の資産の診断の依頼では、入口の 2 つのスキルは断りの 1 文を出す。`../hosts/codex.md`）
+- 予備の守りとして、モデルが開始の命令を実行しても、B01（参照資料の点検は C1）が、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED（細目 host_codex）で止める。見分けるのは、bb.sh の環境に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でないこと（クラウドの印と入口の値より先に見るので、ほかの細目にならない）
+- この版の Codex のフックは何もしないので、信頼しなくてよい（`limits.md` の 12 章）。診断は Claude Code の CLI か、Claude Desktop の Code の面で行う
 
 ## 3. 運用
 

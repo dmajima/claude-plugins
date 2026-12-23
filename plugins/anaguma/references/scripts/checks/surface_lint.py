@@ -41,7 +41,8 @@ CODEX_ADAPTER = "adapters/codex.json"
 # 各ホストの command の形（ホストのプラグインのルートの変数と、ホストの名前で始まる入口のスクリプト。check.mjs の形をホストの入口に
 # 絞ったもの）。group(1) は入口のスクリプトの、プラグインの根からの相対の綴り。Claude Code は、command を動かしている bash（shell が bash の
 # とき、Claude Code が起こした bash 自身。$BASH はその絶対の綴りで、環境の値を使わない）で入口を起こす形だけ（bash "…" の形は、その bash が
-# PATH で bash を探すので使わない）。Codex は今の形だけ（Codex はフックをシェル〔Windows は PowerShell〕で起こし、$BASH が無い）
+# PATH で bash を探すので使わない）。Codex は今の形だけ（Codex はフックをシェル〔Windows は PowerShell〕で起こし、$BASH が無い）。
+# どちらも fullmatch で command の全体と突き合わせる（match と $ の組では末尾の改行 1 つが通る。check.mjs も末尾の改行を通さない）
 CLAUDE_COMMAND = re.compile(r'^"\$BASH" "\$\{CLAUDE_PLUGIN_ROOT\}/(references/scripts/hooks/claude-[a-z0-9-]+\.sh)"$')
 CODEX_COMMAND = re.compile(r'^bash "\$\{PLUGIN_ROOT\}/(references/scripts/hooks/codex-[a-z0-9-]+\.sh)"$')
 # Claude Code のハンドラの shell（command の $BASH が bash 自身の綴りになるのは bash のときだけ）
@@ -166,7 +167,7 @@ def _claude_command_problems(root):
             command = hook.get("command") if isinstance(hook, dict) else None
             if command is None:
                 continue
-            if not (isinstance(command, str) and CLAUDE_COMMAND.match(command)):
+            if not (isinstance(command, str) and CLAUDE_COMMAND.fullmatch(command)):
                 problems.append(distribution.violation(
                     ADAPTER, 0, "surface.allowlist",
                     "%s の command の形が違う（\"$BASH\" \"${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/claude-<名前>.sh\" だけ。"
@@ -221,7 +222,7 @@ def _codex_adapter_problems(root):
                     bad("%s のハンドラの欄は type（command）・command・timeout だけ（Claude Code だけの欄 shell などを置かない）" % event)
                     continue
                 command = hook.get("command")
-                match = CODEX_COMMAND.match(command) if isinstance(command, str) else None
+                match = CODEX_COMMAND.fullmatch(command) if isinstance(command, str) else None
                 if match is None:
                     bad("%s の command の形が違う（bash \"${PLUGIN_ROOT}/references/scripts/hooks/codex-<名前>.sh\" だけ）" % event)
                 elif distribution.entry(root, match.group(1)) is None:

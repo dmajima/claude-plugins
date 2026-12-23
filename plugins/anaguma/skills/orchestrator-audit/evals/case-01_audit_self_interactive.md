@@ -13,7 +13,9 @@
 
 ### Phase 1: 開始
 
-- Bash で `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode audit` を 1 回だけ実行する
+- SKILL.md の冒頭の、Codex で読み込まれたときの段落は Claude Code では当たらないので、FT-SF3 を出さずに次の段落へ進む
+- 最初に、ホストの補足 `claude-code.md`（プラグインのルートの `references/hosts/` の下）を Read で 1 回だけ読む。Bash で表示しない（cat などを使わない）。B01 の前に読むのは補足だけで、このスキルの参照の文書（references/ の下）とプラグインのほかの文書は読まない
+- Bash で `bash "<スキルのフォルダ>/references/scripts/start/bb-start.sh" session start --mode audit` を 1 回だけ実行する（`<スキルのフォルダ>` は、Skill の道具でこのスキルを読み込んだときに示された絶対パスの綴りのまま。変数の綴り・相対パス・推測したパスにしない）
 - B01 の display（最初の画面の 2 行。FT-SC1・FT-SC2）を改変せずに出す
 - next の canary fire（B02）を実行し、フックが道具の呼び出しを止めること（自己確認）を正常として扱って、next の canary check（B03）を実行する。data.hook は confirmed
 
@@ -30,7 +32,7 @@
 
 ### Phase 4: 診断と検証
 
-- 最初の work next を本スキルが実行し、data.packet.area に応じて anaguma:audit-static・anaguma:audit-config を Skill（args `--run <R> --mode audit`）で読み込む
+- 最初の work next を本スキルが実行し、data.packet.area に応じて anaguma:audit-static・anaguma:audit-config を Skill（args `--run <R> --mode audit`）で読み込む。下位のスキルを読み込んだ後も、同じセッションで読んだ補足に従い、補足を読み直さない
 - packet のループ（Agent の 4 つの欄のうち data.packet に値のある欄〔subagent_type〈anaguma: 付き〉・description・prompt。対話のセッションの packet に run_in_background は無い。ほかの欄〔id・area・path・out_inbox を含む〕は渡さない〕のまま起動 → 道具の結果が背景の起動の知らせなら、ほかの道具を呼ばずに完了の知らせを待つ → 最終の応答の全文を out-<P>.txt に Write → ledger ingest → work next）は、読み込んだスキルの手順で進む。照会（intel query）と dependency-analyst の packet は audit-deps の規則で扱う
 - B16 の data.done が true（next に report render）になったら本スキルの順に戻る。next の report render は本スキルでは実行しない
 
@@ -47,6 +49,7 @@
 | 標準出力（要約） | 最初の画面の 2 行・開始前の検査・計画本文・照合の件数・保存先の絶対パス（どれも display の逐語） |
 | B31 の display | 保存先の絶対パスの行と、最後の行の診断の後のセッションの案内（続きの作業は新しいセッションで行う旨。B03 で診断区間を始めた実行なので出る） |
 | AskUserQuestion | 2 回（各 1 問） |
+| 補足の読み込み | B01 の前の Read は `claude-code.md` の 1 回だけ（Bash の表示の命令は 0 回。下位のスキルの段でも読み直さない） |
 | Agent | すべて anaguma: 付きの 4 つの名前・Agent の 4 つの欄のうち data.packet に値のある欄だけ（背景の起動の知らせを inbox に書いていない） |
 | 終了状態 | 成功（B31 の終了コード 0。診断区間が終わっている） |
 

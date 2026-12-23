@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bb.sh の起動の部品（入口の 2 つのスキル〔orchestrator-audit・maintain-references〕に同じ中身で置く）
-#   bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" <bb.sh のサブコマンド>（例: session start --mode audit）
+#   bash "<スキルのフォルダ>/references/scripts/start/bb-start.sh" <bb.sh のサブコマンド>（例: session start --mode audit。<スキルのフォルダ> は SKILL.md のあるフォルダの絶対パス）
 # - 自分の綴り（<プラグインのルート>/skills/<スキル>/references/scripts/start/bb-start.sh）からプラグインのルートを字句で求め、
 #   references/scripts/entry/bb.sh があれば、引数と環境をそのまま渡して exec する（綴りの . と .. は bb.sh が字句で畳む）
 # - 無ければ FT-SF2 の封筒（終了コード 13）を出す。スキルは綴りを作り直さず、FT-SF2 を出して終える

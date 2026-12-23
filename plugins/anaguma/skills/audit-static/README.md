@@ -4,7 +4,7 @@ anaguma の診断（/anaguma:audit）の中で、静的レビューと検証の�
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
+このファイルは **人間向けのリファレンス** です。Claude Code と Codex がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` および `references/` 配下を参照してください。
 
 ## 概要
 
@@ -19,6 +19,7 @@ anaguma の診断（/anaguma:audit）の中で、静的レビューと検証の�
 
 - Claude Code がインストール済み
 - anaguma プラグインがインストール済み
+- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 だけを返します（evals の case-15）
 
 ### 起動方法
 
@@ -55,6 +56,13 @@ Claude（要約）:
 - エージェントの観点・出力の形は、プラグインの `agents/static-reviewer.md`・`agents/finding-verifier.md` と `references/verify/` にあります
 - 動作分岐を足したときは `evals/` にケースを足してください
 
+## 設計の決定
+
+- description に利用者の発話の例を置きません。このスキルは入口のスキル（`anaguma:orchestrator-audit`）からだけ呼ばれる内部のスキルで、名指しの無い利用者の依頼で起動させないためです。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外しています。利用者の依頼は `/anaguma:audit` へ案内します
+- `user-invocable: false` は `/` のメニューに出さないだけで、モデルの判断での呼び出しは止まりません。`disable-model-invocation` は入口のスキルからの呼び出しも塞ぐので付けません。そのため、起動の条件は description の書き方（発話の例を置かない・「Use only when」）で絞ります（拡張のレビューの規約には、ほかのスキルからだけ呼ぶスキルの例外の定めがありません）
+- description は「Use only when …」で書き出します。拡張のレビューの規約の「Use when …」の形から意図して外しています（名指しの無い依頼と利用者の直接の依頼で起動させないための形で、skill-router の索引の「Use when」の抽出にも入りません）
+- description に Claude Code のコマンドへの案内（`/anaguma:…` を案内）を書きません。Claude Code と Codex の両方で同じ description が読まれ、Codex にはこのプラグインのコマンドが無いためです。案内は SKILL.md の「このスキルを起動しないケース」に書いています
+
 ## ファイル構成
 
 ```text
@@ -80,7 +88,10 @@ audit-static/
     ├── case-11_ingest_wait.md
     ├── case-12_subagent_handback.md
     ├── case-13_foreground_p_mode.md
-    └── case-14_limit_exceeded.md
+    ├── case-14_limit_exceeded.md
+    ├── case-15_codex_named_directly.md
+    ├── case-16_prerequisite_missing.md
+    └── case-17_permission_denied.md
 ```
 
 ## 関連スキル

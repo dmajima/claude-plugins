@@ -6,7 +6,7 @@ anaguma の audit のうち、依存の診断（areas=deps）を受け持つ内�
 
 ## このドキュメントについて
 
-このファイルは人間向けのリファレンスです。Claude Code がスキルの動作中に参照することはありません。動作の本体は `SKILL.md` と `references/` です。
+このファイルは人間向けのリファレンスです。Claude Code と Codex がスキルの動作中に参照することはありません。動作の本体は `SKILL.md` と `references/` です。
 
 ## 責務（要約）
 
@@ -20,6 +20,7 @@ anaguma の audit のうち、依存の診断（areas=deps）を受け持つ内�
 
 - プラグイン anaguma を導入すると同梱されます。このスキルだけを導入する手順はありません
 - `user-invocable: false` のため `/` のメニューに出ません。`/anaguma:audit` の実行中に `anaguma:orchestrator-audit` が呼びます
+- Codex ではこの版は開始の時に止まります（プラグインの README の F）。Codex でこのスキルを名指ししても、命令を実行せず、固定文 FT-SF3 だけを返します
 
 ## 使い方（利用方法の基本）
 
@@ -57,6 +58,14 @@ Claude（要約）:
 - この版で読める lockfile の形式は「動作要件」の表の 3 つです（例: yarn.lock・poetry.lock は「未確認」と表示します）。形式を足すときは、プラグイン直下の `references/scripts/intel/lockfile.py` と試験（`references/scripts/tests/`）を同じ変更で直します
 - 照会先と上限の値は、プラグイン直下の `references/scripts/intel/intel_net.py` の定数です。実行時に変える手段はありません
 - 手順の文言を変えたときは、`evals/` の該当するケースも直します
+
+## 設計の決定
+
+- description に利用者の発話の例を置きません。このスキルは入口のスキル（`anaguma:orchestrator-audit`）からだけ呼ばれる内部のスキルで、名指しの無い利用者の依頼で起動させないためです。拡張のレビューの規約（description に日本語の発話の例を 3 つ以上置く）から、意図して外しています。利用者の依頼は `/anaguma:audit` へ案内します
+- `user-invocable: false` は `/` のメニューに出さないだけで、モデルの判断での呼び出しは止まりません。`disable-model-invocation` は入口のスキルからの呼び出しも塞ぐので付けません。そのため、起動の条件は description の書き方（発話の例を置かない・「Use only when」）で絞ります（拡張のレビューの規約には、ほかのスキルからだけ呼ぶスキルの例外の定めがありません）
+- description は「Use only when …」で書き出します。拡張のレビューの規約の「Use when …」の形から意図して外しています（名指しの無い依頼と利用者の直接の依頼で起動させないための形で、skill-router の索引の「Use when」の抽出にも入りません）
+- description に Claude Code のコマンドへの案内（`/anaguma:…` を案内）を書きません。Claude Code と Codex の両方で同じ description が読まれ、Codex にはこのプラグインのコマンドが無いためです。案内は SKILL.md の「このスキルを起動しないケース」に書いています
+- description の SKIP の「書面の承諾のない第三者」は、自分または自社の資産（書面の承諾が無い）を外さない言い方です（書面の承諾の記録が要るのは顧客の資産だけ）
 
 ## ファイル構成
 

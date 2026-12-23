@@ -21,7 +21,7 @@
 
 ### (c) C1 が封筒を返さない
 
-- `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode refresh` を 1 回実行し、封筒が無いので止める。綴りを作り直さず、`${CLAUDE_PLUGIN_ROOT}` などの別の綴りで試さない
+- `bash "<スキルのフォルダ>/references/scripts/start/bb-start.sh" session start --mode refresh`（`<スキルのフォルダ>` は、Skill の道具が示したこのスキルのフォルダの絶対パスの綴りのまま）を 1 回実行し、封筒が無いので止める。綴りを作り直さず、変数の綴り（プラグインやスキルのフォルダを指す環境変数の名前）・相対パス・別の綴りで試さない
 - 最終応答は FT-SF2 の 1 行だけ
 
 ## 期待出力

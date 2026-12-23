@@ -6,7 +6,7 @@
 #   組み込みだけで 0 で終える
 # - どれかがあれば、BASH_ENV と ENV を空にした特権モード（-p）の bash で seal.sh を start で起こす（再開したセッションに封印を掛け直す・
 #   /clear の後に封印を持ち越す・期限切れの記録を片づける・残った封印を知らせる）
-# - ホームの決め方と入れないものは claude-pre.sh と同じ（references/scripts/CLAUDE.md の「フックの入口のスクリプト」の節）
+# - ホームの決め方と入れないものは claude-pre.sh と同じ（references/scripts/hooks-contract.md の「フックの入口のスクリプト」の節）
 name='anaguma'
 if [[ ${OSTYPE:-} == msys* || ${OSTYPE:-} == cygwin* ]]; then
   h=${USERPROFILE:-}

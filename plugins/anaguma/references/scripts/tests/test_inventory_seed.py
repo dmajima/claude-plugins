@@ -205,15 +205,15 @@ class Candidates(unittest.TestCase):
     def test_no_values_and_symbols(self):
         # 一致した値（秘密など）を候補に載せない。所在・規則・種別・長さ・観点・囲むシンボルだけ
         rules = ruleset()
-        secret = support.secret_value("AWS_KEY")
-        text = "class Svc:\n    def run(self):\n        key = \"%s\"\n        os.system(cmd)\n" % secret
+        planted = support.secret_value("AWS_KEY")
+        text = "class Svc:\n    def run(self):\n        key = \"%s\"\n        os.system(cmd)\n" % planted
         result = rules.scan_text("svc.py", text, "python")
         made = rules.candidates("svc.py", text, "python", result["hits"], 7)
         self.assertEqual([item["id"] for item in made], ["c0007", "c0008"])
-        self.assertNotIn(secret, json.dumps(made))
+        self.assertNotIn(planted, json.dumps(made))
         by_rule = dict((item["rule_id"], item) for item in made)
         self.assertEqual(by_rule["SEED-SEC-01"]["kind"], "secret")
-        self.assertEqual(by_rule["SEED-SEC-01"]["length"], len(secret))
+        self.assertEqual(by_rule["SEED-SEC-01"]["length"], len(planted))
         self.assertEqual(by_rule["SEED-SEC-01"]["symbol"], "Svc.run")
         self.assertEqual(by_rule["SEED-PY-CMD-02"]["areas"], ["static"])
         self.assertEqual(sorted(by_rule["SEED-SEC-01"]["areas"]), ["config", "static"])
@@ -223,8 +223,8 @@ class Candidates(unittest.TestCase):
 
     def test_seed_external_language_has_empty_symbol(self):
         rules = ruleset()
-        secret = support.secret_value("AWS_KEY")
-        text = "<?php\nfunction run() {\n  $k = \"%s\";\n}\n" % secret
+        planted = support.secret_value("AWS_KEY")
+        text = "<?php\nfunction run() {\n  $k = \"%s\";\n}\n" % planted
         result = rules.scan_text("a.php", text, None)
         made = rules.candidates("a.php", text, None, result["hits"], 1)
         self.assertEqual([(item["rule_id"], item["symbol"]) for item in made], [("SEED-SEC-01", "")])

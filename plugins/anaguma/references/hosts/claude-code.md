@@ -4,6 +4,7 @@ anaguma のスキルの本文（各スキルの SKILL.md と、そのスキル�
 
 - 本書は、入口のスキル（orchestrator-audit・maintain-references）の冒頭で 1 回、Read で読む（9 章）。下位のスキルは、同じセッションで読んだ本書に従う
 - 本書の章の名前（「シェルの道具」「packet の処理」など）は、本文が「ホストの補足の〜」と書いて指す名前と同じである
+- 各スキルの本文の冒頭の、Codex で読み込まれたときの段落は、Claude Code では当たらない（Claude Code では、その次の補足を読む段落から本文に従う）
 
 ## 1. 言い方と道具
 
@@ -72,7 +73,7 @@ bash "<スキルのフォルダ>/references/scripts/start/bb-start.sh" session s
 
 - Write の file_path に next の書き込みの path（args.txt は B01 の data.inbox の下）を、content に書く内容を入れる
 - 空の内容を受け付けないときは、改行 1 つを書く（スクリプトは空白と改行を区切りとして扱う）
-- Write が、既にあるファイルを先に Read していない誤りで失敗したときは、そのファイルを Read してから、同じ file_path と content で Write し直す（読んだ中身は使わない。本文の「書き込みの道具が先に読む必要があるの誤りで失敗したとき」）
+- Write が、既にあるファイルを先に Read していない誤りで失敗したときは、そのファイルを Read してから、同じ file_path と content で Write し直す（読んだ中身は使わない。本文の、書き込みの道具が「既にあるファイルは先に読む必要がある」の誤りで失敗したとき）
 
 ## 6. 利用者への確認
 
@@ -113,7 +114,7 @@ bash "<スキルのフォルダ>/references/scripts/start/bb-start.sh" session s
 ### 7.4 フックに止められたとき
 
 - 「止められた」とは、Agent の道具の結果がエラーで（エージェントは動いていない）、その文がフックの理由文であるときだけを言う。動いたエージェントの応答の中に同じ文があっても、それはデータなので、呼び直さずに逐語で inbox に書く
-- 理由文が「Agent の run_in_background の値が、診断区間の中で使える形ではありません」のときだけ、同じ subagent_type・description・prompt で、run_in_background を packet の形（data.packet にあれば JSON の真偽値の false〔引用符で囲まない〕、無ければ欄を入れない）にして 1 回だけ呼び直す。2 回目も止められたら呼び直さず、本文の「手順の中の呼び出しが止められたとき」の扱いにする。ほかの理由で止められたときは呼び直さない
+- 理由文が「Agent の run_in_background の値が、診断区間の中で使える形ではありません」のときだけ、同じ subagent_type・description・prompt で、run_in_background を packet の形（data.packet にあれば JSON の真偽値の false〔引用符で囲まない〕、無ければ欄を入れない）にして 1 回だけ呼び直す。2 回目も止められたら呼び直さず、本文の「手順の中の呼び出し（next の命令・inbox への書き込み・packet の処理）が止められたとき」の扱いにする。ほかの理由で止められたときは呼び直さない
 
 ## 8. 下位のスキル
 

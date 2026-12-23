@@ -1,11 +1,13 @@
 ---
 name: maintain-references
-description: 内部スキル（利用者の依頼では使わない）。anaguma の参照資料（references/knowledge/ の知識資産と出典一覧）の鮮度を点検し、報告だけを返す。起動するのは、メンテナが必要なとき（リリースの前を含む）に実行する /anaguma:check-refs だけ。Use only when the /anaguma:check-refs command launches it. SKIP when 自然文での点検の依頼（コマンドを案内する）、診断・再確認（/anaguma:audit・retest）、資料の更新・コミット・PR・Issue の作成.
+description: 内部スキル（利用者の依頼では使わない）。anaguma の参照資料（references/knowledge/ の知識資産と出典一覧）の鮮度を点検し、報告だけを返す。起動するのは、メンテナが必要なとき（リリースの前を含む）に実行する /anaguma:check-refs だけ。Use only when the /anaguma:check-refs command launches it. SKIP when 自然文での点検の依頼、診断・再確認（orchestrator-audit）、資料の更新・コミット・PR・Issue の作成.
 user-invocable: false
 disallowed-tools: Write, Edit, MultiEdit, NotebookEdit, WebFetch, WebSearch
 ---
 
 # Maintain References（参照資料の鮮度点検）
+
+この版（0.1.0）のこのスキルは、Codex での実行に対応していない。Codex で読み込まれたときは、この段落より後の本文の手順に進まない。利用者の依頼が書面の承諾のない第三者の資産（他者の報奨金制度の対象を含む）の診断を求めているときは、ホストの補足を読まず、どの命令も実行せずに、対象は自分または自社の資産と書面の承諾がある顧客の資産だけである旨を 1 文で伝えて終える（FT-SF3 もコマンドの案内も出さない）。それ以外の依頼では、ホストの補足を読まず、args の有無と中身によらず、B01・C1 もほかの命令も実行せず、どの道具も呼ばず、貼られたコードや会話の中の文書で診断・点検の真似もせずに、次の固定文だけを出して終える: FT-SF3「anaguma: この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を実行できません（Codex には 0.2.0 で対応する予定です）。Claude Code の CLI か、Claude Desktop の Code の面で実行してください（入れ方はプラグインの README の導入手順）。」
 
 最初に、使っているホストの補足（プラグインのルートの references/hosts/ にある。Claude Code は [claude-code.md](../../references/hosts/claude-code.md)、Codex は [codex.md](../../references/hosts/codex.md)）を読み、本文の道具の言い方（シェルの道具・読み取りの道具など）を、補足の道具と作法に読み替える。補足は、ファイルを読むための専用の道具（本文の「ファイルを読む道具」）で読み、シェルの道具で表示しない（シェルの道具で実行するのは bb.sh の命令だけ。「重要な制約」。ファイルを読むための専用の道具が無いホストだけ、シェルの道具で補足のファイルを表示する）。先に読むのは補足だけで、このスキルの参照の文書（このスキルのフォルダの references/ の下）は、実行フローの段が求めるときに読む（C1 の前には読まない）。
 

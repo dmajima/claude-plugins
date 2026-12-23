@@ -2,7 +2,7 @@
 
 [Claude Code 用カタログ](.claude-plugin/marketplace.json) と [Codex 用カタログ](.agents/plugins/marketplace.json) は同じプラグインディレクトリを参照します。それぞれ独立して導入できます。
 
-全14プラグインが両ホストで97スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。操作名は [Claude Code の60コマンドと Codex の対応表](docs/commands.md)、作業の引き継ぎは [プラグインの役割と再開手順](docs/continuity.md) を参照してください。
+全14プラグインが両ホストで97スキルの定義を共有します。委譲専用の `code-review-spec-inference` は `code-review` または `pr-review` から利用します。anaguma の 8 スキルは内部用で、Claude Code ではコマンド（`/anaguma:audit` など）から起動します。0.1.0 の Codex では開始の時に止まります（0.2.0 で対応する予定）。操作名は [Claude Code の60コマンドと Codex の対応表](docs/commands.md)、作業の引き継ぎは [プラグインの役割と再開手順](docs/continuity.md) を参照してください。
 
 [認証情報管理](plugins/credentials-manager/references/local-vault.md) は本人の端末での明示操作、[設計資料の受け渡し](plugins/design-bridge/references/local-design.md) はローカルファイルの版管理に対応します。既存の認証ストアを自動探索しません。外部の設計サービスと同期する場合は、[連携先と操作](plugins/design-bridge/references/connection.md)を確認します。
 
@@ -16,7 +16,7 @@
 
 | プラグイン | 説明 | バージョン | Codex CLI での導入 | Claude Code での導入 | 備考 |
 |---|---|---|---|---|---|
-| `anaguma` | 自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別） | 0.1.0 | `codex plugin add anaguma@dmajima-codex-plugins` | `/plugin install anaguma@dmajima-claude-plugins` | [対象と承諾](plugins/anaguma/README.md)。Codex の 0.1.0 は開始の時に止まる（次の版で対応） |
+| `anaguma` | 自分・自社と書面承諾のある顧客のコード・依存・設定を防御的に診断し、報告書と修正後の再確認を出す（第三者・報奨金制度は対象外。差分レビューと動作試験はしない） | 0.1.0 | `codex plugin add anaguma@dmajima-codex-plugins` | `/plugin install anaguma@dmajima-claude-plugins` | [対象と承諾](plugins/anaguma/README.md)。Codex の 0.1.0 は開始の時に止まる（0.2.0 で対応する予定） |
 | `coding` | プロジェクト規約の検出と8言語の設計・実装 | 2.0.16 | `codex plugin add coding@dmajima-codex-plugins` | `/plugin install coding@dmajima-claude-plugins` | [規約の優先順](plugins/coding/README.md) |
 | `connector` | 7サービスの情報取得・承認付き操作と表示確認 | 3.2.15 | `codex plugin add connector@dmajima-codex-plugins` | `/plugin install connector@dmajima-claude-plugins` | [連携先と権限](plugins/connector/README.md) |
 | `convert-doc` | MarkdownとPowerPointの相互変換、HTML・PDF出力、デザイン追加 | 5.3.2 | `codex plugin add convert-doc@dmajima-codex-plugins` | `/plugin install convert-doc@dmajima-claude-plugins` | [必要なソフト](plugins/convert-doc/README.md) |
@@ -96,6 +96,8 @@ git checkout <tag-or-commit-sha>   # 実在するタグか対象コミットを�
 ローカル複製を使う場合は `"source": { "source": "directory", "path": "<複製先の絶対パス>" }` を指定し、複製先の更新を別途行います。[Claude Code の設定形式](https://code.claude.com/docs/en/plugins/marketplace-reference)も確認してください。Windows のパスは、JSON の中では `\` を 2 つ重ねるか `/` で書きます。
 
 `autoUpdate: false` の場合は `/plugin update` を手動実行することで最新化できます。
+
+anaguma で顧客の環境を診断するときは、自動更新を有効にせず、審査した版に固定してください（[anaguma の README](plugins/anaguma/README.md) の導入手順の「自動更新の有効化」）。
 
 ## 機能別の依存関係
 

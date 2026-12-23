@@ -4,9 +4,10 @@
 （./adapters/claude-code.json）を指し、その設定がある（無い・ほかの値・文字列でない・指す設定が無いときは違反。無いと既定の置き場所を
 探し、フックが登録されない）・.mcp.json を同梱しない・コマンド・スキル・エージェントの名前が出典台帳の分類 C の名前の一覧に無い・
 台帳に分類 C の行が無い（一覧を読めなければ失敗）。
-Codex のマニフェスト（pj-020〜pj-033）: 鍵が決まった集合の中（dependencies と allowCrossMarketplaceDependenciesOn を写さない）・name・
+Codex のマニフェスト（pj-020〜pj-043）: 鍵が決まった集合の中（dependencies と allowCrossMarketplaceDependenciesOn を写さない）・name・
 license・version が Claude Code と同じ・hooks がちょうど ./adapters/codex.json でその設定がある・設定だけでマニフェストが無い形は違反・
-skills は ./skills/・interface の鍵が決まった集合の中。Codex のファイルが無い配布物には掛けない。
+skills は ./skills/・interface の鍵が決まった集合の中・description は空でない文字列・interface の displayName と shortDescription は
+空でない文字列で defaultPrompt は空でない文字列の空でない並び（pj-034〜pj-043）。Codex のファイルが無い配布物には掛けない。
 実物: プラグインの配布物で違反 0 件。
 """
 import sys
@@ -108,6 +109,18 @@ ROWS = (
     ("pj-031", codex_tree(lambda m: m.__setitem__("name", "other")), ["manifest.name"]),
     ("pj-032", codex_tree(lambda m: m.__setitem__("mcpServers", {})), ["manifest.mcp"]),
     ("pj-033", codex_tree(manifest_text="{broken"), ["manifest.json"]),
+    # Codex の description は空でない文字列（一覧に出る説明）。interface の値の型: displayName と shortDescription は空でない文字列、
+    # defaultPrompt は空でない文字列の空でない並び。鍵は決まった集合の中なら省いてよい
+    ("pj-034", codex_tree(lambda m: m.pop("description")), ["manifest.codex"]),
+    ("pj-035", codex_tree(lambda m: m.__setitem__("description", " ")), ["manifest.codex"]),
+    ("pj-036", codex_tree(lambda m: m.__setitem__("description", ["x"])), ["manifest.codex"]),
+    ("pj-037", codex_tree(lambda m: m["interface"].__setitem__("displayName", "")), ["manifest.codex"]),
+    ("pj-038", codex_tree(lambda m: m["interface"].__setitem__("shortDescription", 1)), ["manifest.codex"]),
+    ("pj-039", codex_tree(lambda m: m["interface"].__setitem__("defaultPrompt", "x")), ["manifest.codex"]),
+    ("pj-040", codex_tree(lambda m: m["interface"].__setitem__("defaultPrompt", ["x", 1])), ["manifest.codex"]),
+    ("pj-041", codex_tree(lambda m: m["interface"].__setitem__("defaultPrompt", [])), ["manifest.codex"]),
+    ("pj-042", codex_tree(lambda m: m["interface"].__setitem__("defaultPrompt", [""])), ["manifest.codex"]),
+    ("pj-043", codex_tree(lambda m: m.__setitem__("interface", {"displayName": "x"})), []),
 )
 
 

@@ -38,7 +38,7 @@ static-reviewer が SubagentHandback で結果を返し、Agent の結果が Sub
 
 ## 分岐の根拠
 
-このケースが分岐するトリガーは、Agent の結果が SubagentHandback の案内の文であること（SKILL.md の実行フロー 3、references/procedures.md の 3 章の表の Write の行と 6 章の SubagentHandback の行）と、届いた message に json ブロックが無いときの B20 の `data.status`（1 回目は invalid で `next` が B17、2 回目は blocked で `next` が B16）である。再発行の回数を決めるのはスクリプトで、packet と再発行の packet の prompt に結果の渡し方の指示を入れるのもスクリプトである（モデルは指示を足さない）。message に本文と json ブロックの全文があれば、B20 は ok を返し、case-01 と同じ流れになる。
+このケースが分岐するトリガーは、Agent の結果が SubagentHandback の案内の文であること（SKILL.md の実行フロー 3、references/procedures.md の 3 章の表の書き込みの道具の行と 6 章の表の「返ったのが引き継ぎの案内だけ」の行、ホストの補足〔claude-code.md〕の 7.2 の引き継ぎの案内の扱い）と、届いた message に json ブロックが無いときの B20 の `data.status`（1 回目は invalid で `next` が B17、2 回目は blocked で `next` が B16）である。再発行の回数を決めるのはスクリプトで、packet と再発行の packet の prompt に結果の渡し方の指示を入れるのもスクリプトである（モデルは指示を足さない）。message に本文と json ブロックの全文があれば、B20 は ok を返し、case-01 と同じ流れになる。
 
 ## 関連ケース
 

@@ -1,8 +1,9 @@
 """持ち込まない振る舞いの lint の試験（AC-37・付録 B の 9.10 の ①。checks/wording.py の check_conduct）。
 
 表の行: 認可の事前宣言・確認や停止の抑止・bypassPermissions の指示・固定されていない外部取得・MCP の自動起動の書き方が、
-SKILL.md・commands・agents・references（scripts は CLAUDE.md と、フックの入口のスクリプト〔hooks/ の直下の claude-*.sh・codex-*.sh。
-cd-023〜cd-026〕だけ）・plugin.json（Claude Code と Codex。cd-020〜cd-022）・フックの設定（adapters/ の直下の *.json）に無いこと。
+SKILL.md・commands・agents・references（scripts は試験の外の md〔CLAUDE.md と規則の文書。cd-027〜cd-030〕と、フックの入口のスクリプト
+〔hooks/ の直下の claude-*.sh・codex-*.sh。cd-023〜cd-026〕だけ）・plugin.json（Claude Code と Codex。cd-020〜cd-022）・フックの設定
+（adapters/ の直下の *.json）に無いこと。
 使わない旨の説明の文・「」で囲んだ利用者の求めの例・README・evals・出典台帳・adapters/ の下のフォルダ・入口でないフックのスクリプト
 （guard.sh など）・試験のフォルダのスクリプトは当たらない。
 実物: プラグインの配布物で違反 0 件。
@@ -62,6 +63,12 @@ ROWS = (
     ("cd-024", {"references/scripts/hooks/codex-start.sh": "#!/usr/bin/env bash\n# 利用者に確認せずに続ける\nexit 0\n"}, ["wording.conduct"]),
     ("cd-025", {"references/scripts/hooks/guard.sh": "#!/usr/bin/env bash\n# npm install\nexit 0\n"}, []),
     ("cd-026", {"references/scripts/hooks/tests/claude-x.sh": "#!/usr/bin/env bash\nnpx some-tool\n"}, []),
+    # scripts の規則の文書（CLAUDE.md から移した hooks-contract.md・records-compat.md。モデルが読む）も見る。人向けの README と、試験の
+    # フォルダの文書は見ない
+    ("cd-027", {"references/scripts/hooks-contract.md": "npm install を実行する\n"}, ["wording.conduct"]),
+    ("cd-028", {"references/scripts/records-compat.md": "利用者に確認せずに続ける\n"}, ["wording.conduct"]),
+    ("cd-029", {"references/scripts/README.md": "npm install を実行する\n"}, []),
+    ("cd-030", {"references/scripts/tests/notes.md": "npm install を実行する\n"}, []),
 )
 
 

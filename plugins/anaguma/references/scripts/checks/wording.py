@@ -1,9 +1,10 @@
 """語の検査（持ち込まない振る舞い・フックの機能の文の語）。
 
 - check_conduct: 認可の事前宣言・確認や停止の抑止・bypassPermissions の指示・固定されていない外部取得・
-  MCP の自動起動の書き方が、SKILL.md・commands・agents・references（プラグインとスキルの。scripts は CLAUDE.md と、フックの入口の
-  スクリプト〔references/scripts/hooks/ の直下の claude-*.sh・codex-*.sh。フックの設定の command が起こす一段目で、すべての道具の呼び出しで
-  動く〕だけ。licenses・出典台帳・README を除く）・plugin.json（Claude Code と Codex。Codex の interface の defaultPrompt はモデルに送る文）・
+  MCP の自動起動の書き方が、SKILL.md・commands・agents・references（プラグインとスキルの。scripts は試験の外の md〔各フォルダの
+  CLAUDE.md と、規則の文書の hooks-contract.md・records-compat.md。モデルが読む文書〕と、フックの入口のスクリプト〔references/scripts/hooks/
+  の直下の claude-*.sh・codex-*.sh。フックの設定の command が起こす一段目で、すべての道具の呼び出しで動く〕だけ。licenses・出典台帳・
+  README を除く）・plugin.json（Claude Code と Codex。Codex の interface の defaultPrompt はモデルに送る文）・
   フックの設定（adapters/ の直下の *.json）に 0 件。命令や設定の形で書いたものを探す
   （使わない旨の説明の文は当たらないようにしてある。「」で囲んだ利用者の求めの例などの言及は除く）
 - check_hooks: フックに依存する機能の文（「フック」「診断区間」を含む文。文は「。」・改行・表の「|」で区切る）に
@@ -71,10 +72,12 @@ def conduct_scope(rel):
             return True
         return parts[2] == "references" and rel.endswith(DOC_SUFFIXES)
     if parts[0] == "references":
-        # scripts/ は各フォルダの CLAUDE.md（モデルが読む文書）と、フックの入口のスクリプト（HOOK_ENTRY）だけを見る（ほかのコードと試験は
-        # ast_rules・sh_rules が見る）。出典台帳（provenance/）は上流の節の名前をデータとして逐語で持つので除く（指示ではない）
+        # scripts/ は試験の外の md（各フォルダの CLAUDE.md と規則の文書。モデルが読む文書。README は人向けなので除く）と、フックの入口の
+        # スクリプト（HOOK_ENTRY）だけを見る（ほかのコードと試験は ast_rules・sh_rules が見る）。出典台帳（provenance/）は上流の節の名前を
+        # データとして逐語で持つので除く（指示ではない）
         if rel.startswith(distribution.SCRIPTS):
-            return (parts[-1] == "CLAUDE.md" or HOOK_ENTRY.match(rel) is not None) and not distribution.is_test(rel)
+            doc = rel.endswith(".md") and parts[-1] != "README.md"
+            return (doc or HOOK_ENTRY.match(rel) is not None) and not distribution.is_test(rel)
         return rel.endswith(DOC_SUFFIXES) and not rel.startswith(("references/licenses/", "references/provenance/")) \
             and parts[-1] != "README.md"
     return False

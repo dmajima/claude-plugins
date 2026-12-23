@@ -8,7 +8,7 @@
     {
       "name": "anaguma",
       "source": "./plugins/anaguma",
-      "description": "自分・自社と、書面の承諾がある顧客の資産を防御的にセキュリティ診断（第三者・報奨金制度は対象外。deep-code-review・deep-test とは別）",
+      "description": "自分・自社と書面承諾のある顧客のコード・依存・設定を防御的に診断し、報告書と修正後の再確認を出す（第三者・報奨金制度は対象外。差分レビューと動作試験はしない）",
       "category": "security",
       "author": {
         "name": "dmajima"

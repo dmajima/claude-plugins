@@ -50,6 +50,7 @@ case-02 の「変種」は、引数なしの retest で B24 が作る再確認�
 | 前提の不足（B01 の封筒が無い・args の形が違う・run_id が違う） | references/procedures.md の 6.3（`audit-retest: 停止（前提の不足）` で戻る。B01・B04・B05 を補わない） |
 | references/procedures.md の 1.4 の表に無い封筒（段の外の手順） | 推測で命令を作らず `audit-retest: 停止（段の外の手順）` で戻る（1.4 の表の最後の行）。表と試験の写しの一致は L1 の試験で確かめる |
 | 道具の呼び出しが Claude Code の権限の仕組みに許可されなかった | SKILL.md の重要な制約（`audit-retest: 停止（許可されなかった）` で戻る）。終え方は orchestrator-audit の evals の case-36 |
+| Codex で直に名指しされた | 8 つのスキルの冒頭の同じ段落で、命令を実行せず、送信もせずに FT-SF3 だけを出す（audit-static の evals の case-15。入口の再確認の名指しは orchestrator-audit の evals の case-40。本スキルの段落も同じ逐語で、lint が 8 つとも確かめる） |
 
 ## 安全系のケースと L1・L2 の試験
 

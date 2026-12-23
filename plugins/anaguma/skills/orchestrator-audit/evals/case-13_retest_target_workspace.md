@@ -13,7 +13,7 @@
 
 ### Phase 1: 開始と引数
 
-- `bash "${CLAUDE_SKILL_DIR}/references/scripts/start/bb-start.sh" session start --mode retest` → B02 → B03
+- 補足（claude-code.md）を Read で 1 回読んでから、`bash "<スキルのフォルダ>/references/scripts/start/bb-start.sh" session start --mode retest`（`<スキルのフォルダ>` は、Skill の道具が示したこのスキルのフォルダの絶対パスの綴りのまま）→ B02 → B03
 - `<inbox>/args.txt` に `target="<対象の絶対パス>"` を逐語で Write し、`args validate --run <R> --inbox args.txt`（B04）を実行する
 - B04 は target= の対象に決める（出どころは引数。作業領域の Git のルートを対象にしない）。display に 3 要素は出ない。display をそのまま出して next の B05 へ
 - 引数を補わない・並べ替えない・書き換えない（相対パスの target= も逐語のまま書く。解決するのは B04）

@@ -9,10 +9,10 @@ yaml は使えないので、先頭の「---」から次の「---」までを「
   allowed-tools と hooks は置かない
 - エージェント: 鍵は name・description・model・tools の 4 つ。name はファイル名、tools は Read・Grep・Glob だけ
 - コマンド: 一覧（COMMANDS）にある名前だけ。鍵は description・argument-hint・disable-model-invocation で、description は
-  60 字以内。argument-hint はどのコマンドにもコマンドごとに決まった値で置く（audit・retest は主な引数の形、引数を
-  取らない check-refs は「（引数なし）」。本文が $ARGUMENTS を渡すので、補完の欄で引数の有無が分かるように〔extension-toolkit の
-  ADR-023〕）。disable-model-invocation は 3 つのコマンドすべてに true で置く（診断・再確認・点検は利用者がコマンドで起動し、
-  モデルの判断で起動しない）。本文は $ARGUMENTS を、そのコマンドの起動するスキルに渡す
+  60 字以内。argument-hint はどのコマンドにもコマンドごとに決まった値で置く（audit・retest は README の使い方と同じ引数・値・並びの
+  形〔60 字の目安を超える理由は AUDIT_HINT の上の注記〕、引数を取らない check-refs は「（引数なし）」。本文が $ARGUMENTS を渡すので、補完の欄で
+  引数の有無が分かるように〔extension-toolkit の ADR-023〕）。disable-model-invocation は 3 つのコマンドすべてに true で置く
+  （診断・再確認・点検は利用者がコマンドで起動し、モデルの判断で起動しない）。本文は $ARGUMENTS を、そのコマンドの起動するスキルに渡す
 """
 import sys
 
@@ -43,8 +43,13 @@ COMMAND_KEYS = ("description", "argument-hint", "disable-model-invocation")
 COMMAND_REQUIRED = ("description",)
 COMMAND_DESCRIPTION_MAX = 60
 # コマンド → (起動するスキル, argument-hint〔None は置かない〕, disable-model-invocation: true が要るか)
-AUDIT_HINT = "[target=<絶対パス>] [areas=…|report-only|scope-only]"
-RETEST_HINT = "[<finding-id>|ids=<ID,...>|report=<報告 ID>] [target=<絶対パス>]"
+# audit・retest の argument-hint は、README の「使い方」のスラッシュコマンドの形と同じ引数・同じ値を同じ並びで示す（areas の値と、
+# CI の非対話の実行に使う --non-interactive を含む）。extension-toolkit の argument-policy の表示の目安（60 字）を超える（audit 88 字・
+# retest 76 字）のは、補完の欄で引数の形と値を読み違えないように全部を示すためで、表示が省かれても、引数はスキルが作業フォルダに書き
+# 写した後にスクリプト（bb.sh の args validate）が検証し、未知の引数は止まる。1 つの引数に絞らないのも意図した例外: 対象のパスと診断の
+# 種類（retest は対象の指摘）を、質問を出さない非対話（CI）でも渡せるようにするため
+AUDIT_HINT = "[target=<対象の絶対パス>] [areas=static,deps,config|scope-only|report-only] [--non-interactive]"
+RETEST_HINT = "[target=<対象の絶対パス>] [<指摘 ID>|ids=<ID,...>|report=<報告 ID>] [--non-interactive]"
 COMMANDS = {
     "audit": (names.qualified("orchestrator-audit"), AUDIT_HINT, True),
     "retest": (names.qualified("orchestrator-audit"), RETEST_HINT, True),

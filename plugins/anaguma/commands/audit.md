@@ -1,6 +1,6 @@
 ---
 description: 自分または自社か書面の承諾がある顧客のコード・依存・設定をセキュリティ診断し報告書を出す（対象は変更しない）
-argument-hint: "[target=<絶対パス>] [areas=…|report-only|scope-only]"
+argument-hint: "[target=<対象の絶対パス>] [areas=static,deps,config|scope-only|report-only] [--non-interactive]"
 disable-model-invocation: true
 ---
 

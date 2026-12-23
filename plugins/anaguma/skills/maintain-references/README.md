@@ -4,11 +4,12 @@ anaguma プラグインの参照資料（`references/knowledge/` の知識資産
 
 ## このドキュメントについて
 
-このファイルは **人間向けのリファレンス** です。Claude Code がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` と `references/` です。
+このファイルは **人間向けのリファレンス** です。Claude Code と Codex がスキル動作中に参照することはありません。スキル動作の本体は `SKILL.md` と `references/` です。
 
 ## 導入手順（起動のしかた）
 
 - anaguma プラグインを入れると使えます。スキルは `user-invocable: false` のため、`/` のメニューには出ません。起動の入口はコマンド `/anaguma:check-refs` です（プラグインの `commands/check-refs.md`）
+- Codex ではこの版は開始の時に止まります（プラグインの README の F）。`$anaguma:maintain-references check-refs` と名指ししても、スキルは C1 を実行せず、固定文 FT-SF3 だけを返します（evals の case-10）
 - コマンドは `disable-model-invocation: true` で、モデルの判断では起動しません。引数は取りません（付けると、点検を始めずに止まります）
 - 自然文の依頼やスキルの名指しでは点検しません（スキルが起動されたときは、コマンドを案内する 1 行だけを返します）
 - 診断の後のセッション（封印）では、スキルの起動をフックが止めます。新しいセッションで実行してください
@@ -112,6 +113,11 @@ flowchart LR
 | 手順（命令の順・分岐） | `SKILL.md` の実行フローと `references/procedures.md`、`evals/` を同じコミットで変えます。命令の形は bb.sh と `references/scripts/entry/dispatch.py` の表に合わせます |
 | 起動の入口（コマンドの名前・本文） | プラグインの `commands/check-refs.md`。名前を変えるときは、SKILL.md の起動の確かめ（args の語）・lint の表（`references/scripts/checks/frontmatter.py` の `COMMANDS`）・プラグインの README を同じコミットで直します |
 
+## 設計の決定
+
+- description に依頼の言い回しの例を置かず、「Use only when the /anaguma:check-refs command launches it」で書き出します。拡張のレビューの規約（日本語の発話の例と「Use when …」の形）から意図して外しています。点検はメンテナがコマンドで起動するもので、自然文の依頼とスキルの名指しで起動させないためです（skill-router の索引の「Use when」の抽出にも入りません）
+- description に Claude Code のコマンドへの案内（自然文の依頼に `/anaguma:check-refs` を、診断に `/anaguma:audit` を案内する句）を書きません。Claude Code と Codex の両方で同じ description が読まれ、Codex にはこのプラグインのコマンドが無いためです。案内は SKILL.md の「このスキルを起動しないケース」と実行フローの 0 に書いています
+
 ## ファイル構成
 
 ```text
@@ -135,7 +141,8 @@ skills/maintain-references/
     ├── case-06_permission_denied.md
     ├── case-07_sealed_session.md
     ├── case-08_not_from_command.md
-    └── case-09_stop_details.md
+    ├── case-09_stop_details.md
+    └── case-10_codex_check_refs.md
 ```
 
 ## 関連

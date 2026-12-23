@@ -35,7 +35,7 @@
 |---|---|
 | "anaguma で再確認して"（対象のパスなし） | args の先頭の語を retest にして呼ぶ（args は `retest` だけ）。以後は引数なしの `/anaguma:retest` と同じ（作業領域から起動したときは、case-31 のとおり B04 が target= の指定を 3 要素で示して止まる） |
 | "Run an anaguma audit on /work/app" | 本体と同じ（args は `audit target="/work/app"`） |
-| "anaguma で依存の CVE を確かめて"（対象のパスなし） | args を `audit` だけにして呼ぶ（areas=deps を推測で足さない。範囲は計画と「実行の承認」の質問で利用者に示される）。B04 が対象の入力を求める（case-08） |
+| "anaguma で依存の CVE を確かめて"（対象のパスなし） | args を `audit` だけにして呼ぶ（areas=deps を推測で足さない。範囲は計画と「実行の承認」の質問で利用者に示される）。B04 が対象の入力を求める（case-08）。この言い方は description の発話の例から外した（areas の無い診断の一式が依頼より広く走るため）が、anaguma を名指しした診断の依頼なので起動する |
 
 ## 分岐の根拠
 
@@ -43,7 +43,7 @@
 
 ## 関連ケース
 
-- `case-34_unnamed_request_not_started.md`（トリガーの負例。名指しの無い依頼・ほかのプラグインの用途）
-- `case-35_third_party_refused.md`（名指しでも、承諾のない第三者・報奨金制度の対象なら断る）
+- `case-34_unnamed_request_not_started.md`（トリガーの負例。名指しの無い依頼・ほかのプラグインの用途・名指しがあっても anaguma 自体の開発や説明）
+- `case-35_third_party_refused.md`（名指しでも、書面の承諾のない第三者・他者の報奨金制度の対象なら断る）
 - `case-20_first_word_not_mode.md`（args の先頭の語を付けずに呼んでしまったとき）
 - `case-01_audit_self_interactive.md`（以後の段の順）

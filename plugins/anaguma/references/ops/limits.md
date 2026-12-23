@@ -1,6 +1,6 @@
 # 限界と未確認の点（limits）
 
-README の「安全機能の前提」の「限界の要約」の詳しい版。技術的な限界と、実機で確かめたこと・確かめていないことを書く。確認日の付いた記述はその日の版での観測で、Claude Code の更新で変わることがある。メンテナがリリースの前に確かめる項目は `release-checks.md`、障害時の手順は `incident.md` にある。
+技術的な限界と、実機で確かめたこと・確かめていないことの詳しい説明。確認日の付いた記述はその日の版での観測で、Claude Code の更新で変わることがある。メンテナがリリースの前に確かめる項目は `release-checks.md`、障害時の手順は `incident.md` にある。
 
 ## 1. フックが働かないとき
 
@@ -58,7 +58,7 @@ README の「安全機能の前提」の「限界の要約」の詳しい版。�
 
 - 確認中: Code の面で CLAUDE_CODE_SESSION_ATTENDED が無いときは、対話か非対話かを「確認中」として扱います（診断区間が始まった実行だけ）。最初の確認（audit は「対象の区分」、retest は計画の承認か動的環境の登録の問）への回答がフックの記録と結び付いたときに対話になります。結び付かなければ ANSWER_NOT_BOUND で止まり、確認中のあいだ 2 回目の質問は出しません（MODE_UNDETERMINED）。対話に上がった後も、判定のたびに回答の記録・使用済みの印・診断区間を照らし、外れたら確認中に戻して止めます。CLAUDE_CODE_SESSION_ATTENDED が 0 のときは確認中にしません。観測した Code の面のセッションでは、この印は 1 でした（対話。Desktop 6.28899.6。確認日 2026-11-30）
 - 範囲の持ち越し: 確認中の Code の面の audit では、範囲を登録した後でも毎回「対象の区分」と「実行の承認」の 2 回の確認が出ます。前回からの差分の確認は「対象の区分」と同じ呼び出しで出ます
-- 権限のモード: Code の面のセッションの権限のモードの既定は、利用者の設定の既定のモードです（観測では auto でした。Desktop 6.28899.6。確認日 2026-11-30）。auto のときの扱いと残余のリスクはREADME の「使い方」の「権限モード」のとおりです
+- 権限のモード: Code の面のセッションの権限のモードの既定は、利用者の設定の既定のモードです（観測では auto でした。Desktop 6.28899.6。確認日 2026-11-30）。auto のときの扱いと残余のリスクは `env-guide.md` の 2.1 のとおりです
 
 ## 6. パス・リンク・git の扱い
 
@@ -90,7 +90,7 @@ README の「安全機能の前提」の「限界の要約」の詳しい版。�
 ## 8. 入口のスキルの起動と事前の許可
 
 - 入口のスキル（`orchestrator-audit`・`maintain-references`）は、診断中に使わない道具（Edit・WebFetch など）を `disallowed-tools` で外しています。実機の確認（Claude Code 2.1.317）では、この起動が権限の確認になり、`-p` の acceptEdits では起動が止められ、auto・bypassPermissions では許されました。外した道具の効く範囲は、起動したターンと、そのターンのサブエージェントだけです。
-- 診断（`/anaguma:audit`・`/anaguma:retest`）には、権限モード auto（`--permission-mode auto`）が要ります。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/anaguma/work/`）への Write が Claude Code の保護（sensitive file）で止められ、Write の許可の規則を足しても通りませんでした。ホームの .claude の下と、作業ディレクトリの .claude の下のどちらも止まり、ホームの別のフォルダは許可の規則で書けました（Claude Code 2.1.345 の `claude -p`。確認日 2026-12-11）。auto では、許可の規則を足さずに診断が進みました（Claude Code 2.1.317。確認日 2026-11-24）。対話のセッションの default・acceptEdits での確認の出方は確かめていません。auto の残余のリスクは README の「使い方」の「権限モード」のとおりです。
+- 診断（`/anaguma:audit`・`/anaguma:retest`）には、権限モード auto（`--permission-mode auto`）が要ります。default・acceptEdits では、作業フォルダ（`~/.claude/.local/plugins/anaguma/work/`）への Write が Claude Code の保護（sensitive file）で止められ、Write の許可の規則を足しても通りませんでした。ホームの .claude の下と、作業ディレクトリの .claude の下のどちらも止まり、ホームの別のフォルダは許可の規則で書けました（Claude Code 2.1.345 の `claude -p`。確認日 2026-12-11）。auto では、許可の規則を足さずに診断が進みました（Claude Code 2.1.317。確認日 2026-11-24）。対話のセッションの default・acceptEdits での確認の出方は確かめていません。auto の残余のリスクは `env-guide.md` の 2.1 のとおりです。
 - `-p` の default・acceptEdits では、入口のスキルの起動に事前の許可が要ります（`--allowedTools Skill` と、名前で絞った `Skill(anaguma:orchestrator-audit)` で起動できることを確かめています）。auto では事前の許可なしに起動できました（Claude Code 2.1.317）。送信路（probe）の起動は事前に許さないでください。事前の許可（allowed-tools を含む）は安全の担保には数えません。
 - acceptEdits の `-p` では、次の 3 つの許可の規則が効くことを確かめています（スキルとパスの名前で絞れます）: `Skill(anaguma:orchestrator-audit)`・プラグインの references の読み取りの `Read(//c/<プラグインのパス>/**)`（Windows の形）・`Bash(bash "<プラグインのパス>/references/scripts/entry/bb.sh":*)`。Skill だけを許すと、references の読み取り（作業ディレクトリの外）と bb.sh の起動が権限の確認で止められます。3 つを許しても、上の作業フォルダへの Write で止まります。
 - 最初の命令（session start）は、入口のスキルの起動の部品（`<プラグインのパス>/skills/orchestrator-audit/references/scripts/start/bb-start.sh`。点検は `skills/maintain-references/references/scripts/start/bb-start.sh`）が bb.sh に渡します。事前に許すときは、その綴りの `Bash(bash "<部品のパス>":*)` も要ります（この綴りの規則は実機で未確認です）。
@@ -126,7 +126,10 @@ README の「安全機能の前提」の「限界の要約」の詳しい版。�
 
 ## 12. Codex（この版）
 
-- この版は、Codex での診断・再確認・参照資料の点検に対応していません（次の版で対応します）。Codex に入れることはできますが、B01（参照資料の点検は C1）が、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED（細目 host_codex）で止まります。表示は「何が起きたか: Codex ではまだ診断できない（次の版で対応する）」の 3 行です。シェルの道具が無い Codex の面では、入口のスキルが固定文 FT-SF3 だけを出して終えます（`../hosts/codex.md`）
+- この版は、Codex での診断・再確認・参照資料の点検に対応していません（Codex には 0.2.0 で対応する予定です）。Codex に入れることはできますが、8 つのスキルは Codex で読み込まれると、本文の冒頭の決まりで、ホストの補足を読まず、args によらず、どの命令も実行せずに、固定文 FT-SF3 だけを出して終えます（入口の 2 つのスキルは、承諾のない第三者の資産の診断の依頼では、FT-SF3 でなく断りの 1 文を出します）。モデルの応答の文なので、シェルの道具の有無と、シェルを通した表示の文字コードによりません（`../hosts/codex.md`）
+- 予備の守り: モデルがこの決まりに従わずに開始の命令を実行しても、B01（参照資料の点検は C1）が、作業フォルダもホームの下のものも作る前に SURFACE_UNSUPPORTED（細目 host_codex）で止まります。表示は「何が起きたか: この版（0.1.0）の Codex では、診断・再確認・参照資料の点検を始められない（Codex には 0.2.0 で対応する予定）」で始まる 3 行です。Windows の Codex のモデルのシェル（Windows PowerShell 5.1）を通すと、この日本語の 3 行は化ける見込みがあります（確かめていません）。B01 の bash が見つからないか WSL の bash に当たって封筒が返らないときも、最後の応答は FT-SF3 だけにします（Codex では、bash の不備を理由にする FT-SF2 を出しません）。どの場合も何も作らずに止まります
 - Codex かどうかは、bb.sh の環境（モデルのシェルの環境）に CODEX_THREAD_ID と CODEX_TOOL_CALL_ID の両方があり、どちらも空でないことだけで決めます（値の形は見ません）。クラウドの印と入口の値より先に見ます。2 つを消してから起こした Codex は Codex と見分けませんが、Claude Code の入口の値（CLAUDE_CODE_ENTRYPOINT）が無いので、細目 entrypoint で止まります（止まることは同じで、表示だけが Codex の利用者に分かりにくくなります）。Codex の中から起こした Claude Code（そのシェルに 2 つが残る形）と、Claude Code の中から起こした Codex も、Codex として止まります（止める側。表示は Codex の文になります）
-- この版の Codex のフック（`adapters/codex.json`。PreToolUse・PostToolUse・SessionEnd・SessionStart）は何もしません。入口のスクリプト（`codex-*.sh`）は、入力を読まず、何も書かず、制御面を見ずに 0 で終えます。入れた直後のフックは未信頼で、利用者が信頼するまで動きません。信頼しても診断の守りは増えず、次の版でスクリプトが変わるので、信頼はそのときにやり直します
-- 確かめていないこと（この版の Codex のフックは何もしないので、どれも診断の振る舞いを変えません）: 入口のスキルの frontmatter の user-invocable が false のとき、Codex が名指しでの起動をどう扱うか。Windows の Codex が、フックの command の bash に Git Bash を当てるか（WSL の bash に当たると、入口のスクリプトを起こせずにフックの失敗になります）。入力を読まずに終える入口に、Codex が大きな入力を書き込むときの扱い。メンテナが公開の前に確かめる項目は `release-checks.md` の 3 章にあります
+- この版の Codex のフック（`adapters/codex.json`。PreToolUse・PostToolUse・SessionEnd・SessionStart）は何もしません。入口のスクリプト（`codex-*.sh`）は、入力を読まず、何も書かず、制御面を見ずに 0 で終えます。入れた直後のフックは未信頼で、利用者が信頼するまで動きません。この版では信頼しなくてかまいません（信頼しても診断の守りは増えません）。0.2.0 でスクリプトが変わるので、信頼はそのときに行います。何もしないフックを置くのは、0.2.0 で守りを入れるときと同じ事象の並びを今から保ち、マーケットプレイスのリポジトリの両ホストの検査（ホストごとのフックの事象の並びの一致）に合わせるためです
+- 確かめたこと: Windows 11 の Codex CLI 0.163.0 で、隔離した一時のプロファイルに anaguma だけを入れ、8 つのスキルが有効（user-invocable が false でも有効）・誤り 0・フックは未信頼のまま・フックの command が設定の形と一致することを確かめました（2026-12-23）
+- 確かめていないこと: 実物の Codex のモデルが、名指しの形（`$anaguma:orchestrator-audit audit` など）ごとに FT-SF3 だけを出して終えるか（従わなくても、予備の守りで何も作らずに止まります）。次の 3 つは、この版の Codex のフックが何もしないので、診断の振る舞いを変えません: Windows の Codex が、フックの command の bash に Git Bash を当てるか（WSL の bash に当たると、入口のスクリプトを起こせずにフックの失敗になります）。フックを信頼した後の道具の呼び出しの振る舞いと所要時間。入力を読まずに終える入口に、Codex が大きな入力を書き込むときの扱い。メンテナが公開の前に確かめる項目は `release-checks.md` の 3 章にあります
+- 0.2.0 の予定（要点）: 公開は 2 段に分け、0.1.0 は Claude Code の版として両方のカタログに載せ、Codex では始めずに止める（持ち主の決定。2026-12-23）。0.2.0 では、Codex の守り（フックでの止め・Codex のホームの下の制御面・フックが砂場の外で行う送信・会話での質問と返事の結び付け・Codex の道具の名前の許可の一覧と面の表・封印と /clear の持ち越し）を足してから、Codex での診断・再確認・点検を有効にします。その前に、Windows の Codex のフックの所要時間・信頼した後の振る舞い・表示の文字コードを確かめます
