@@ -37,6 +37,8 @@
 
 [ホスト別の出力形式](../../../references/hosts/claude-code.md) に従い、下記の実例から対象ホストのルート変数を選ぶ。両ホストとも Bash で同梱スクリプトを実行し、Claude Code は shell に bash を明示する。
 
+許可の確認より前に止める Claude Code の守りのフックでは、command の先頭を `bash` ではなく `"$BASH"` にした形を勧める（shell が bash のときだけ。ADR-035）。`bash` の形では外側の bash が PATH で `bash` を探すので、PATH に作業ディレクトリを指す項目があると開いたリポジトリに置かれた `bash` が許可の確認より前に動き得る。Windows では WSL の `bash.exe` に当たり、入口を起こせずに素通りすることもある。`$BASH` は外側の bash 自身の絶対の綴りで、PATH を探さない。外側が bash でないときは 127 などで終わって素通りになるので、守りのフックは自己確認の呼び出しなどで起動を確かめる。`bash` の形も引き続き使える。Codex は `bash` の形だけ（Windows の Codex はフックを PowerShell で起こし、`$BASH` が無い）。
+
 ### タイムアウト設計
 
 | 処理の重さ | 推奨 timeout |

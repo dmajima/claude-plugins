@@ -7,6 +7,7 @@
 | 配布設定 | `.claude-plugin/plugin.json` | `.codex-plugin/plugin.json` |
 | カタログ | `.claude-plugin/marketplace.json` | `.agents/plugins/marketplace.json` |
 | フックのルート | `${CLAUDE_PLUGIN_ROOT}` | `${PLUGIN_ROOT}` |
+| フックの command | `bash "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/<名前>.sh"`。`"shell": "bash"` なら `"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/<名前>.sh"` も可（守りのフックで推奨。ADR-035） | `bash "${PLUGIN_ROOT}/references/scripts/hooks/<名前>.sh"` だけ |
 | フックのデータ | `${CLAUDE_PLUGIN_DATA}` | `${PLUGIN_DATA}` |
 | 単体エージェント | `.claude/agents/<name>.md` | `.codex/agents/<name>.toml` |
 | 質問 | `AskUserQuestion` または会話 | 利用可能な質問機能または会話 |

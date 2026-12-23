@@ -29,6 +29,7 @@ Claude Code フックの設定テンプレート。`hooks/hooks.json` 1 ファ�
 - ローカル絶対パスのハードコード禁止（パスポータビリティ規約: `${CLAUDE_PLUGIN_ROOT}/references/policies/path-portability.md`）
 - timeout は秒単位、デフォルト 60 秒
 - `shell` フィールドで実行シェルを **明示的に指定** する（後述「shell 指定（MANDATORY）」参照）
+- 許可の確認より前に止める守りのフックは、`"shell": "bash"` のうえで `"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/<名前>.sh"` の形を勧める。Claude Code が起こした bash 自身から入口を起こし、PATH を探さない（作業ディレクトリに置かれた bash や WSL の bash に当たらない。ADR-035）。`bash "..."` の形も使える
 
 ## shell 指定（MANDATORY）
 

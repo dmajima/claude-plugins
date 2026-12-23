@@ -49,7 +49,8 @@ for (const host of ['codex', 'claude']) {
   const adapter = read(join(plugin, 'adapters', codex ? 'codex.json' : 'claude-code.json'))
   const hook = (event, payload = {}) => {
     const cmd = adapter.hooks[event][0].hooks[0].command
-    const file = cmd.match(/^bash "\$\{(?:CLAUDE_)?PLUGIN_ROOT\}\/([^"]+)"$/)[1]
+    // Both command forms of check.mjs. "$BASH" is only for Claude Code (ADR-035).
+    const file = cmd.match(/^(?:bash "\$\{(?:CLAUDE_)?PLUGIN_ROOT|"\$BASH" "\$\{CLAUDE_PLUGIN_ROOT)\}\/([^"]+)"$/)[1]
     return execFileSync(bash, [join(plugin, file)], { ...options, input: JSON.stringify(payload) }).trim()
   }
   const op = (...args) => execFileSync(bash,

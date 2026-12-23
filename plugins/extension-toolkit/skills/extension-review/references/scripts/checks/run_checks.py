@@ -1267,7 +1267,9 @@ def check_hook_shell_field(target: pathlib.Path, collector: IssueCollector) -> N
             collector.add("High", "hook の command 未指定または不正", path, detail)
             continue
         var = "CLAUDE_PLUGIN_ROOT" if host == "claude" else "PLUGIN_ROOT"
-        if not re.fullmatch(r'bash "\$\{' + var + r'\}/[^"\r\n]+\.sh"', command) or "/../" in command:
+        # ADR-035: a Claude Code bash hook may start the script with the bash itself ("$BASH").
+        launcher = r'(?:bash|"\$BASH")' if host == "claude" and hook.get("shell") == "bash" else "bash"
+        if not re.fullmatch(launcher + r' "\$\{' + var + r'\}/[^"\r\n]+\.sh"', command) or "/../" in command:
             collector.add("High", "hook の起動コマンドまたはホスト変数が不正", path,
                           f"{detail} の起点には {var} が必要です")
 

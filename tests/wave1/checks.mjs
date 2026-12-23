@@ -220,6 +220,32 @@ save(adapter, JSON.stringify(hooks))
 check(/Missing script/)
 save(dir + 'references/scripts/hooks/example.sh', 'exit 0\n')
 check(null)
+// ADR-035: only a Claude Code bash hook may start its script with "$BASH". Exactly one spelling.
+const entry = hooks.hooks.Stop[0].hooks[0]
+const tail = ' "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/example.sh"'
+const own = '"$BASH"' + tail
+for (const [command, shell, pattern] of [
+  [own, 'bash', null],
+  ...['"${BASH}"', '$BASH', "'$BASH'", '"$BASH" -p', '"$BASH" '].map(head => [head + tail, 'bash', /Invalid claude hook/]),
+  [own + ' extra', 'bash', /Invalid claude hook/],
+  ['"$BASH" "${PLUGIN_ROOT}/references/scripts/hooks/example.sh"', 'bash', /Invalid claude hook/],
+  [own, undefined, /Invalid claude hook/],
+  [own, 'powershell', /Invalid claude hook/],
+  ['"$BASH" "${CLAUDE_PLUGIN_ROOT}/references/scripts/hooks/missing.sh"', 'bash', /Missing script/]
+]) {
+  save(adapter, JSON.stringify({ hooks: { Stop: [{ hooks: [{ ...entry, command, shell }] }] } }))
+  check(pattern)
+}
+save(adapter, JSON.stringify(hooks))
+const codexHooks = dir + 'adapters/codex.json'
+const codexManifest = load(cx)
+save(cx, JSON.stringify({ ...JSON.parse(codexManifest), hooks: './adapters/codex.json' }))
+save(codexHooks, JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', timeout: 10,
+  command: '"$BASH" "${PLUGIN_ROOT}/references/scripts/hooks/example.sh"' }] }] } }))
+check(/Invalid codex hook/)
+unlinkSync(join(root, codexHooks))
+save(cx, codexManifest)
+check(null)
 save(adapter, JSON.stringify({ hooks: { SessionStrat: hooks.hooks.Stop } }))
 check(/Unverified claude hook event: SessionStrat/)
 save(adapter, JSON.stringify(hooks))

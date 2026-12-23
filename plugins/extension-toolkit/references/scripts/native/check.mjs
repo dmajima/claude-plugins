@@ -20,12 +20,14 @@ function checkHooks(root, host, file) {
       requireThat(Array.isArray(group.hooks) && group.hooks.length, `Missing handlers: ${file}`)
       if (group.matcher) new RegExp(group.matcher)
       for (const hook of group.hooks) {
-        const match = /^bash "\$\{(CLAUDE_PLUGIN_ROOT|PLUGIN_ROOT)\}\/(references\/scripts\/hooks\/[a-zA-Z0-9_./-]+\.sh)"$/.exec(hook.command)
+        const match = /^(bash|"\$BASH") "\$\{(CLAUDE_PLUGIN_ROOT|PLUGIN_ROOT)\}\/(references\/scripts\/hooks\/[a-zA-Z0-9_./-]+\.sh)"$/.exec(hook.command)
+        // "$BASH" is the bash that Claude Code started for a bash hook, so no PATH lookup (ADR-035).
         requireThat(hook.type === 'command' && match &&
-          match[1] === (host === 'claude' ? 'CLAUDE_PLUGIN_ROOT' : 'PLUGIN_ROOT') &&
-          (host !== 'claude' || hook.shell === 'bash'), `Invalid ${host} hook: ${file}`)
+          match[2] === (host === 'claude' ? 'CLAUDE_PLUGIN_ROOT' : 'PLUGIN_ROOT') &&
+          (host !== 'claude' || hook.shell === 'bash') &&
+          (match[1] === 'bash' || (host === 'claude' && hook.shell === 'bash')), `Invalid ${host} hook: ${file}`)
         requireThat(Number.isFinite(hook.timeout) && hook.timeout > 0, `Invalid hook timeout: ${file}`)
-        requireThat(read(root, match[2])?.trim(), `Missing script: ${match[2]}`)
+        requireThat(read(root, match[3])?.trim(), `Missing script: ${match[3]}`)
       }
     }
   }

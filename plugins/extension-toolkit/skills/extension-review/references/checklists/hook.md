@@ -34,7 +34,7 @@
 | H-4-3 | Critical | `eval` / `Invoke-Expression` を使っていない | 同上 |
 | H-4-4 | High | 動的データが必要な場合は外部スクリプトに委譲し、引数として安全に受け渡されている | 同上 |
 | H-4-5 | Critical | `command` にローカル絶対パスのハードコードがない（[ホスト別対応表](../../../../references/hosts/claude-code.md) の「フックのルート」を使用） | [validation-rules.md](../../../../references/checklists/validation-rules.md) 節 2.6 |
-| H-4-6 | High | 同梱 `command` は `bash "<ホストのルート変数>/references/scripts/hooks/例.sh"` 形式。変数は H-4-5 の対応表に照合する | [shell-preference.md](https://github.com/dmajima/claude-plugins) |
+| H-4-6 | High | 同梱 `command` は `bash "<ホストのルート変数>/references/scripts/hooks/例.sh"` 形式。Claude Code 用で `shell` が `bash` なら、先頭を `"$BASH"` にした同じ形も可（守りのフックで推奨。ADR-035）。Codex 用は `bash` の形だけ。変数は H-4-5 の対応表に照合する | [shell-preference.md](https://github.com/dmajima/claude-plugins) |
 
 ## H-5. PreToolUse 警告型フック（ADR-026）
 
