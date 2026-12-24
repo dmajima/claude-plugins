@@ -204,7 +204,7 @@ function renderEvidence(quoted, places, baseOf, pageOf) {
     // The link leads to where the text is now.
     const moved = Boolean(place.lines) && ['moved', 'around'].includes(place.state) && !e.pinned && ((place.path ?? e.path) !== e.path || span(place.lines) !== span(e.lines))
     const page = pageOf(e)
-    out.push(`### ${e.id}. ${where(moved ? { ...e, path: place.path ?? e.path, lines: place.lines } : e, baseOf(e))}`, '', inline(e.fact), '')
+    out.push(`### ${e.id}. ${where({ ...e, ...(moved && { path: place.path ?? e.path, lines: place.lines }), ...(place.isBack && { stands: true }) }, baseOf(e))}`, '', inline(e.fact), '')
     if (page) out.push(`[サーバーで開く（版 ${e.commit.slice(0, 10)}）](${page})`, '')
     if (moved) out.push(`記録したときは ${code(e.path + ':' + span(e.lines))} にあった。`, '')
     if (place.state === 'around') out.push('**引用した行は同じだが、そのまわりが変わっている。** 読み直しが要る。', '')

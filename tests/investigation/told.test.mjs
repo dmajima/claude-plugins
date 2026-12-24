@@ -105,8 +105,10 @@ test('blanks count inside a text, and so does the kind of a blank', () => {
 })
 
 test('a long line that is quoted in part, and a line beside the quotation', () => {
-  const line = '{ "a": 1, ' + Array.from({ length: 60 }, (_, i) => `"k${i}": ${i}`).join(', ') + ', "limit": 5000 }', item = { ...quote('a.json', line, 'k59').item, excerpt: line.slice(0, 200) + '…' }
-  assert.deepEqual([look('a.json', item, line.replace('5000', '8000'), line).state, look('a.json', item, line.replace('"a": 1', '"a": 2'), line).state], ['around', 'changed'])
+  const line = '{ "a": 1, ' + Array.from({ length: 60 }, (_, i) => `"k${i}": ${i}`).join(', ') + ', "limit": 5000 }', item = { ...quote('a.json', line, 'k59').item, excerpt: line.slice(0, 200) + '…', cut: true }
+  assert.deepEqual([look('a.json', item, line.replace('5000', '8000'), line).state, look('a.json', item, line.replace('"a": 1', '"a": 2'), line).state], ['around', 'changed']); assert.equal(look('a.json', item, line.replace('5000', '8000'), line).note, 'the line is long, and a part that is not shown changed')
+  // At the end of a line that was not cut, the same sign is a part of the text.
+  const note = 'Free from 5000…\n', own = quote('a.md', note, '5000').item; assert.deepEqual([note, 'Free from 5000 until May\n'].map(now => look('a.md', own, now).state), ['same', 'changed'])
   const ini = 'alpha = 1\nfee = 550\nbeta = 2\n', of = now => { const { state, note, elsewhere } = look('a.ini', quote('a.ini', ini, '550').item, now); return [state, note, elsewhere] }; assert.deepEqual([of(ini.replace('beta = 2', 'beta = 3')), of(ini + 'c = 1\n')], [['same', 'a line next to it changed', 'code'], ['same', undefined, 'code']])
 })
 
@@ -117,12 +119,12 @@ test('a value that the ledger hides is compared with the version that was quoted
   const of = found => [found.state, found.elsewhere, found.note]
   assert.deepEqual(of(look('a.js', item, near, js)), ['around', undefined, 'a hidden value in the same function or section changed'])
   assert.deepEqual(of(look('a.js', item, far, js)), ['same', 'hidden', undefined]); assert.deepEqual(of(look('a.js', own, near, js)), ['changed', undefined, 'a hidden value changed'])
-  // Without that version nobody can tell, and that is what the reader hears.
-  assert.deepEqual([near, far, js].map(now => look('a.js', item, now).elsewhere), ['veiled', 'veiled', 'veiled']); assert.equal(look('a.js', item, js, js).elsewhere, undefined)
+  // Without that version, and with the seals of another machine, nobody can tell, and that is what the reader hears.
+  const away = one => ({ ...one, seals: { unit: 'x:1', file: 'x:2' } }); assert.deepEqual([near, far, js].map(now => look('a.js', away(item), now).elsewhere), ['veiled', 'veiled', 'veiled']); assert.equal(look('a.js', item, js, js).elsewhere, undefined)
   // A remark that changed as well does not cover it up.
   const noted = '// a\n' + js, own2 = quote('a.js', noted, '550').item, also = nth => '// b\n' + swap(js, nth)
-  assert.deepEqual(of(look('a.js', own2, also(1), noted)), ['around', undefined, 'a hidden value in the same function or section changed']); assert.deepEqual([look('a.js', own2, also(0), noted), look('a.js', own2, '// b\n' + js, noted), look('a.js', own2, also(0)), look('a.js', own2, '// b\n' + js)].map(found => found.elsewhere), ['hidden', 'remarks', 'remarks+veiled', 'remarks+veiled'])
-  assert.deepEqual([look('a.js', item, near + 'audit(1)\n').elsewhere, look('a.js', item, near + 'audit(1)\n', js).state, look('a.js', item, far + 'audit(1)\n', js).elsewhere], ['code+veiled', 'around', 'code'])
+  assert.deepEqual(of(look('a.js', own2, also(1), noted)), ['around', undefined, 'a hidden value in the same function or section changed']); assert.deepEqual([look('a.js', own2, also(0), noted), look('a.js', own2, '// b\n' + js, noted), look('a.js', away(own2), also(0)), look('a.js', away(own2), '// b\n' + js)].map(found => found.elsewhere), ['hidden', 'remarks', 'remarks+veiled', 'remarks+veiled'])
+  assert.deepEqual([look('a.js', away(item), near + 'audit(1)\n').elsewhere, look('a.js', item, near + 'audit(1)\n', js).state, look('a.js', item, far + 'audit(1)\n', js).elsewhere], ['code+veiled', 'around', 'code'])
   assert.equal(look('a.js', own, near).note, 'its hidden part cannot be compared'); assert.deepEqual(of(look('a.js', own, far, js)), ['same', 'hidden', undefined]); assert.equal(look('a.js', item, near).note, undefined)
   // An environment file is hidden as a whole, and four stars that somebody wrote hide nothing.
   assert.deepEqual(fileOf(['PIN=1234'], '.env'), fileOf(['PIN=5678'], '.env')); assert.notDeepEqual(fileOf(['PIN=1234'], '.env'), fileOf(['PIN_2=1234'], '.env')); assert.deepEqual([isVeiled(['PIN=1234'], '.env'), isVeiled(['PIN=****'], '.env'), isVeiled(['# a'], '.env'), isVeiled(['a ****'], 'a.md'), isVeiled(js.split('\n'), 'a.js')], [true, true, false, false, true])

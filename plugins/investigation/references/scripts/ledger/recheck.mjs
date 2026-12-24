@@ -4,7 +4,7 @@
 import { changeOf, follow, lineOf, renamedTo, settle } from './change.mjs'
 import { digest, InputError, LIMITS, locate, readFile } from './files.mjs'
 import { kindOf } from './kinds.mjs'
-import { recallPart } from './mask.mjs'
+import { recall, recallPart } from './mask.mjs'
 import { isComparable } from './outline.mjs'
 import { compare, isAlive, kindOfChange, secretsOf } from './place.mjs'
 import { align, isElsewhere, isInPlace, pastOf } from './hits.mjs'
@@ -33,14 +33,16 @@ function look(item, { repos, dir, names, files, base, memory }) {
     if (repo.attempt('cat-file', '-e', item.commit + '^{commit}') === null) return { state: 'missing' }
     const inHistory = repo.attempt('merge-base', '--is-ancestor', item.commit, 'HEAD') !== null
     const note = !inHistory && { note: 'not in the current history' }
-    if (!item.stands) return { state: 'same', ...note }
+    // Without a file nothing was quoted, and the first formats did not say whether the change still stood.
+    if (item.stands === undefined) return { state: 'same', ...note }
     const change = changeOf(repo, item.commit, item.path, item.encoding), hit = lineOf(change, item.expect)
     // The first formats did not record which rows they quoted.
     const now = item.rows ? follow(repo, change, item.rows, hit, memory) : settle(repo, change, hit, memory), path = now.named ?? item.path
+    if (now.stands && !item.stands) return { state: 'around', path, isBack: true, note: 'the change had been taken back, and is in the file again' }
     // The quotation shows more of the commit than the line that was asked for. When only the rest of it went away, that line still stands.
-    if (!now.stands) return follow(repo, change, [hit, hit + 1], hit).stands ? { state: 'around', path, note: 'another part of the quoted change is no longer in the file' } : { state: 'changed', path, note: 'the change is no longer in the file' }
+    if (item.stands && !now.stands) return follow(repo, change, [hit, hit + 1], hit).stands ? { state: 'around', path, note: 'another part of the quoted change is no longer in the file' } : { state: 'changed', path, note: 'the change is no longer in the file' }
     // A branch that was merged as one commit leaves its own commits behind, and its changes are there.
-    if (!inHistory) note.note = 'its commit is not in the current history, but the change is in the file'
+    if (!inHistory && now.stands) note.note = 'its commit is not in the current history, but the change is in the file'
     // The same words can do something else when a condition or an earlier way out was put around them since then.
     if (now.near && !isComparable(now.near, item.near)) {
       // An older version of the plugin read other lines. A file that is still the one of that time is the same all the same.
@@ -140,7 +142,7 @@ function difference(scan, before, now, rules, repo, memory) {
   }
   // A line that reads the same around what is hidden or cut off here is the old one with something new in it.
   for (const hit of before) if (!found.has(hit)) {
-    const reads = recallPart(hit.text), rows = (left.get(hit.path) ?? []).filter(row => row.text === hit.text || reads(row.raw)), near = rows.filter(row => isInPlace(hit, row))
+    const reads = (hit.mark ? recallPart : recall)(hit.text), rows = (left.get(hit.path) ?? []).filter(row => (row.text === hit.text || reads(row.raw)) && !past.isSame(hit, row)), near = rows.filter(row => isInPlace(hit, row))
     const [row] = (near.length ? near : rows).toSorted((a, b) => Math.abs(a.line - hit.line) - Math.abs(b.line - hit.line))
     if (!row) { removed.push(hit); continue }
     left.set(hit.path, left.get(hit.path).filter(other => other !== row))
@@ -151,10 +153,8 @@ function difference(scan, before, now, rules, repo, memory) {
   // The same lines, but something else in their files is different, in the program or only in its remarks. Whether a verdict rests on that is for a reader to say.
   const around = new Set(), remarks = new Set(), veiled = new Set(), old = new Set(), told = { code: around, hidden: around, remarks, veiled, old }
   for (const [hit, row] of pairs) {
-    // Hidden values are in no digest. The seal tells whether they are the same, where it was made with the key at hand.
-    const isKept = hit.veil === undefined && row.veil === undefined ? true : memory.isMine(hit.veil) ? hit.veil === row.veil : hit.veil === undefined ? true : undefined
-    // Older versions of the plugin recorded other digests, or none.
-    const kind = isComparable(hit.file, row.file) ? kindOfChange({ rest: hit.code, whole: hit.file }, { rest: row.code, whole: row.file }, isKept) : !past.isUnchanged(hit) && 'old'
+    // Another search may have brought the hit up to date since then. This one saw the file in the earlier state.
+    const was = scan.seen?.[hit.path], kind = past.kindOf(was ? { path: hit.path, ...was } : hit, row)
     if (kind) for (const part of kind.split('+')) told[part].add(hit.path)
   }
   // An older version of the plugin looked at other lines, or at none. Then a line that was ruled out because of its place has to be read again, unless its file is the same.

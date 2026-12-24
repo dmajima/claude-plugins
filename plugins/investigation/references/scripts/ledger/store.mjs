@@ -229,7 +229,8 @@ export function save(state, now = new Date()) {
     const text = JSON.stringify(ledger, null, 2) + '\n'
     replace(file, text)
     state.read = digest(text)
-    if (old && old !== ledger.hits) unlinkSync(join(dir, old))
+    // The ledger is saved by now. A list that another program holds open may stay, and nothing reads it any more.
+    if (old && old !== ledger.hits) try { patiently(() => unlinkSync(join(dir, old))) } catch { /* it does no harm */ }
   })
 }
 

@@ -60,6 +60,7 @@
 
 ほかに、次の行が出ることがある。
 
+- `the change had been taken back, and is in the file again`: 引用したときは取り消されていた変更が、また今のファイルにある。「取り消された」と書いた結論は影響あり
 - `its commit is not in the current history, but the change is in the file`: 引用したコミットは今のブランチにないが、変更は今のファイルにある（例: 1 つのコミットにまとめて取り込まれた）。影響なし
 - `not in the current history`: 引用したコミットが、今のブランチの履歴にない。`history` の操作（ファイルが分かるなら `--path` を付ける）で、同じ変更が別のコミットとして入っていないかを探す。見つからなければ、今の版に入っているとは言わず、照合していないとする
 - `"main" is 1a2b3c4d now`: 引用したブランチが進んだ。扱いは、行の頭の語（例: `changed`、`same`）で決まる

@@ -1,18 +1,19 @@
 // Find a quotation again, and tell whether it can still mean the same.
 import { partsOf, strip } from './comments.mjs'
 import { contentOf, decode, hideValues, InputError, isEnvFile, natureOf, unify } from './files.mjs'
-import { HIDDEN, mask, recall, recallPart, spansOf } from './mask.mjs'
+import { HIDDEN, hiddenParts, mask, recall, recallPart } from './mask.mjs'
 import { bareUnit, contextOf, isComparable, isVeiled, letters, scopeOf, squeeze } from './outline.mjs'
 
 // Braces and blank lines say nothing about a place.
 export const isTelling = text => letters(text) >= 12
 
-export function findBlock(lines, block) {
-  const tests = block.map(recallPart), found = []
+// Only where a quotation was cut, "…" at its end stands for what is missing. Otherwise it is a sign of the text.
+export function findBlock(lines, block, isCut = false) {
+  const tests = block.map(isCut ? recallPart : recall), found = []
   for (let i = 0; i + tests.length <= lines.length; i++) if (tests.every((is, k) => is(lines[i + k]))) found.push(i + 1)
   return found
 }
-export const findLoosely = (lines, block) => findBlock(lines.map(squeeze), block.map(squeeze))
+export const findLoosely = (lines, block, isCut) => findBlock(lines.map(squeeze), block.map(squeeze), isCut)
 
 // Many quotations come out of the same file. Read it once.
 const texts = new WeakMap()
@@ -37,8 +38,8 @@ const kindAt = (path, lines, [from, to], expect) => {
 // So many lines above and below a quotation are recorded with it.
 export const NEAR = 3
 // All that is needed to find a quotation again. `shown` are the lines with their secrets hidden.
-export const describe = (path, lines, shown, [from, to], excerpt, expect) => ({ nature: kindAt(path, lines, [from, to], expect), scope: scopeOf(lines, firstWritten(lines, [from, to]), path), ...contextOf(lines, [from, to], path),
-  copies: findBlock(shown, excerpt.split('\n')).length, before: shown.slice(Math.max(0, from - 1 - NEAR), from - 1), after: shown.slice(to, to + NEAR) })
+export const describe = (path, lines, shown, [from, to], excerpt, expect, isCut) => ({ nature: kindAt(path, lines, [from, to], expect), scope: scopeOf(lines, firstWritten(lines, [from, to]), path), ...contextOf(lines, [from, to], path),
+  copies: findBlock(shown, excerpt.split('\n'), isCut).length, before: shown.slice(Math.max(0, from - 1 - NEAR), from - 1), after: shown.slice(to, to + NEAR) })
 
 // The arguments of a function cannot be a hundred thousand.
 const greatest = numbers => numbers.reduce((a, b) => Math.max(a, b), -Infinity)
@@ -56,7 +57,7 @@ export function place(lines, item) {
   const score = start => matching(start).reduce((sum, n) => sum + n.weight, 0)
   const at = (state, start) => ({ state, lines: [start, start + block.length - 1], beside: score(start) < total })
 
-  const found = findBlock(lines, block), home = found.includes(from), mostly = start => score(start) * 2 > total
+  const found = findBlock(lines, block, item.cut), home = found.includes(from), mostly = start => score(start) * 2 > total
   if (home && (item.copies === 1 || mostly(from))) return at('same', from)
   // Walk away from a place and meet the old neighbours in their old order. A few lines may have been put in between.
   const company = (start, size = block.length) => [-1, 1].reduce((sum, way) => {
@@ -75,7 +76,7 @@ export function place(lines, item) {
     const vacant = () => { for (let gap = 1; gap <= lines.length + 1; gap++) if (Math.abs(gap - start) > 10 + block.length && company(gap, 0) >= most) return true; return false }
     if (most * 2 > total && kept.filter(sum => sum === most).length === 1 && !vacant()) return at(start === from ? 'same' : 'moved', start)
   }
-  const loose = findLoosely(lines, block)
+  const loose = findLoosely(lines, block, item.cut)
   if (!found.length) return loose.length === 1 && block.some(line => line.trim()) ? at('spaces', loose[0]) : { state: 'changed' }
 
   // The place that looks most like the old one may hold other words now.
@@ -115,7 +116,7 @@ export function compare(item, path, bytes, old, memory) {
   const { all, encoding, beside, ...first } = placed.find(result => isAlive(result.state)) ?? placed[0]
   const silent = { state: 'changed', note: 'it is inside a comment now' }, size = item.lines[1] - item.lines[0], found = follow(first, item, path, all, was?.lines) ?? first
   if (!isAlive(found.state)) {
-    const again = item.nature === 'code' ? findBlock(all, item.excerpt.split('\n')) : []
+    const again = item.nature === 'code' ? findBlock(all, item.excerpt.split('\n'), item.cut) : []
     return again.length && again.every(from => natureOf(path, all, from, from + size) === 'comment') ? silent : found
   }
   if (found.state === 'spaces' && (layout.test(path) || isInside(all, found.lines, path)) && indents(rows(all, found.lines)) !== indents(item.excerpt)) return { state: 'changed', note: 'the indentation changed' }
@@ -126,11 +127,13 @@ export function compare(item, path, bytes, old, memory) {
   // What is not in the ledger is sealed there. On another machine the version it was taken from still tells whether it changed.
   const hidden = item.excerpt.includes(HIDDEN), is = wholeOf(bytes, encoding), isAsBefore = (key, now, then) => memory?.isSame(item.seals?.[key], now()) ?? (was ? then() === now() : undefined)
   const isSame = hidden || item.cut ? isAsBefore('lines', () => squeeze(rows(is.lines, found.lines)), () => squeeze(rows(was.lines, item.lines))) : true
-  if (isSame === false) return { state: 'changed', note: hidden ? 'a hidden value changed' : 'the line is long, and a part that is not shown changed' }
+  // What is shown of a long line still stands. The rest of it is a part of its surroundings.
+  if (isSame === false) return item.cut ? { ...found, state: 'around', note: 'the line is long, and a part that is not shown changed' } : { state: 'changed', note: 'a hidden value changed' }
   const now = { scope: scopeOf(all, firstWritten(all, found.lines), path), ...contextOf(all, found.lines, path) }, differs = key => isComparable(now[key], item[key]) && now[key] !== item[key]
   if (differs('scope')) return { ...found, state: 'around', note: 'it stands under other lines now, such as a new condition or another method' }
   if (differs('unit')) return { ...found, state: 'around', note: 'something else in the same function or section changed' }
-  const isVeil = isVeiled(all, path), isKept = isVeil || item.seals?.file ? isAsBefore('file', () => secretsOf(path, is.text), () => secretsOf(path, was.text)) : true
+  // Without that seal the file held no hidden value when it was quoted, unless an older version of the plugin did that.
+  const isVeil = isVeiled(all, path), isKept = isAsBefore('file', () => secretsOf(path, is.text), () => secretsOf(path, was.text)) ?? (item.seals?.file ? undefined : !isVeil || (isComparable(item.unit, item.unit) ? false : undefined))
   if (isKept === false && isComparable(now.unit, item.unit) && isAsBefore('unit', () => bareUnit(is.lines, found.lines, path), () => bareUnit(was.lines, item.lines, path)) === false) return { ...found, state: 'around', note: 'a hidden value in the same function or section changed' }
   // The rules above may miss something. So whatever they make of the file: when one sign in it is another one, that is told.
   const elsewhere = kindOfChange(item, now, isKept)
@@ -145,15 +148,16 @@ function follow(found, item, path, now, then) {
   if (!then || item.copies < 2 || !isComparable(item.scope, item.unit)) return null
   const block = item.excerpt.split('\n'), isThere = (lines, from) => { const range = [from, from + block.length - 1]; return scopeOf(lines, firstWritten(lines, range), path) === item.scope && contextOf(lines, range, path).unit === item.unit }
   if (isAlive(found.state) && isThere(now, found.lines[0])) return null
-  const [here, before] = [now, then].map(lines => { const all = findBlock(lines, block); return all.length > 200 ? [] : all.filter(from => isThere(lines, from)) })
+  const [here, before] = [now, then].map(lines => { const all = findBlock(lines, block, item.cut); return all.length > 200 ? [] : all.filter(from => isThere(lines, from)) })
   return here.length === 1 && before.length === 1 ? { state: 'moved', lines: [here[0], here[0] + block.length - 1] } : null
 }
 
-// The hidden values of a file, only to compare two versions of it. They are sealed before they go anywhere.
+// What stands behind each "****" of a file, only to compare two versions of it. It is sealed before it goes anywhere.
+// Stars that somebody wrote count as well, because a real value may take their place, and then the file looks the same.
 const secrets = new Map()
 export function secretsOf(path, text) {
-  const name = path + '\n' + text, inRows = () => { const shown = hideValues(text).split('\n'); return text.split('\n').filter((line, i) => line !== shown[i]) }
-  if (!secrets.has(name)) secrets.set(name, (isEnvFile(path) ? inRows() : spansOf(text, { path })).join('\n'))
+  const name = path + '\n' + text
+  if (!secrets.has(name)) { const shown = mask(isEnvFile(path) ? hideValues(text) : text, { path }).split('\n'); secrets.set(name, text.split('\n').flatMap((line, i) => shown[i].includes(HIDDEN) ? hiddenParts(line, shown[i]) : []).join('\n')) }
   return secrets.get(name)
 }
 // What is different in a file. "code": something else in the program. "hidden": a value that the ledger does not show. "remarks": as far as anybody can tell, only remarks, blanks or looks.

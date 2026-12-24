@@ -1,6 +1,8 @@
 // The lines that the searches found, as the ledger keeps them: which line of today is which recorded one, and what was decided about it.
+import { need } from './files.mjs'
 import { HIDDEN } from './mask.mjs'
 import { isComparable } from './outline.mjs'
+import { kindOfChange } from './place.mjs'
 import { isUntouched, toMatcher } from './scan.mjs'
 
 // The words are the same, but the line left its comment, or it stands under another method or condition. A line that was found
@@ -9,27 +11,43 @@ export const isElsewhere = (old, now) => old.scope !== undefined && (Boolean(old
 export const isInPlace = (hit, row) => hit.scope !== undefined && hit.scope === row.scope
 // What is shown of a line. Of a long one that is a part, and the mark speaks for all of it.
 const shownOf = hit => hit.mark ?? hit.text
+// All words of the line are in the ledger. Stars without a seal stood in the file itself, unless an older version of the plugin recorded them.
+const isWhole = hit => !hit.mark && (!hit.text.includes(HIDDEN) || (hit.seal === undefined && isComparable(hit.file, hit.file)))
 
 // Whether a line of today is the recorded one, and whether its file is still the one of that time. The ledger holds what was shown, and a seal for what was not.
 export function pastOf({ memory, repo, commit } = {}) {
-  const seen = new Map()
+  const seen = new Map(), rawOf = row => row.raw ?? row.text
   // An older version of the plugin made other digests. Then only the version itself tells.
   const isUnchanged = hit => { if (!seen.has(hit.path)) seen.set(hit.path, Boolean(repo) && isUntouched(repo, commit, hit.path)); return seen.get(hit.path) }
+  // What tells a line apart: its words, or their seal. Where nobody can read the seal, only what it looks like.
+  const keyOf = hit => isWhole(hit) ? 'words ' + hit.text : memory?.isMine(hit.seal) ? 'seal ' + hit.seal : null, look = hit => 'look ' + shownOf(hit)
+  // Undefined when the line looks the same, and nobody can tell what is hidden in it, also in the part that was cut off.
+  const isSame = (hit, row) => {
+    const key = keyOf(hit)
+    if (key) return key === 'words ' + rawOf(row) || (Boolean(hit.seal) && key === 'seal ' + memory.seal(rawOf(row)))
+    return shownOf(hit) !== shownOf(row) ? false : hit.text.includes(HIDDEN) || hit.veil ? undefined : true
+  }
   return {
-    isUnchanged,
+    isUnchanged, isSame,
     // The digest knows nothing of hidden values, but they move no line.
     isStill: (hit, row) => isComparable(hit.file, row.file) ? hit.file === row.file : isUnchanged(hit),
-    // Undefined when the line looks the same, and nobody can tell what is hidden in it, also in the part that was cut off.
-    isSame(hit, row) {
-      const raw = row.raw ?? row.text, isVeiled = hit.text.includes(HIDDEN)
-      if (!isVeiled && !hit.mark) return hit.text === raw
-      return memory?.isSame(hit.seal, raw) ?? (shownOf(hit) !== shownOf(row) ? false : isVeiled || hit.veil ? undefined : true)
+    // Those of many recorded lines that may be this one, without asking each of them
+    index(hits) {
+      const byKey = Map.groupBy(hits, hit => keyOf(hit) ?? look(hit)), of = key => byKey.get(key) ?? []
+      return row => [...of('words ' + rawOf(row)), ...(memory ? of('seal ' + memory.seal(rawOf(row))) : []), ...of(look(row))]
+    },
+    // What is different in the file of a line, in the words of kindOfChange, or "old" where an older version of the plugin made other digests
+    kindOf(hit, row) {
+      if (!isComparable(hit.file, row.file)) return isUnchanged(hit) ? false : 'old'
+      // Without a seal there was nothing hidden in the file.
+      const isKept = hit.veil === undefined || memory?.isMine(hit.veil) ? hit.veil === row.veil : undefined
+      return kindOfChange({ rest: hit.code, whole: hit.file }, { rest: row.code, whole: row.file }, isKept)
     }
   }
 }
 
 // Which recorded line is each line of today? A Map from the one to the other, and the lines for which that is a guess among equal ones.
-// As long as a file is the one of that time, the numbers tell. In another one the words do, and among equal lines those under the same lines, and then their order.
+// As long as a file is the one of that time, the numbers tell. In another one the words do, and among equal lines those under the same lines, in their order.
 export function align(hits, rows, past, isMine = () => true) {
   const pairs = new Map(), taken = new Set(), unclear = new Set(), byPath = Map.groupBy(hits, ({ path }) => path)
   const pair = (row, hit) => { pairs.set(row, hit); taken.add(hit) }, freeRows = list => list.filter(row => !pairs.has(row)), freeHits = list => list.filter(hit => !taken.has(hit))
@@ -46,34 +64,47 @@ export function align(hits, rows, past, isMine = () => true) {
   }
   const place = (old, now) => {
     if (!old.length) return
-    // Once the number of equal lines is another one, nobody can say which of them is new.
-    if (old.length !== now.length && (now.length > old.length || new Set(old.map(hit => hit.as)).size > 1)) for (const row of now) unclear.add(row)
-    for (const mine of Map.groupBy(now, row => row.scope).values()) assign(old.filter(hit => isInPlace(hit, mine[0])), mine)
-    assign(freeHits(old), freeRows(now))
+    for (const mine of Map.groupBy(now, row => row.scope).values()) {
+      const there = old.filter(hit => hit.scope === mine[0].scope)
+      // Once the number of equal lines in one place is another one, nobody can say which of them is new, or which went away.
+      if (there.length && there.length !== mine.length && (mine.length > there.length || new Set(there.map(hit => JSON.stringify([hit.as, hit.label, hit.reason]))).size > 1)) for (const row of mine) unclear.add(row)
+      if (there.length) assign(there, mine)
+    }
+    // Under other lines only the single one of its kind is surely the same. Of several, one may have gone and another one may have come.
+    if (old.length === 1 && now.length === 1) assign(freeHits(old), freeRows(now))
   }
   for (const [path, found] of Map.groupBy(rows, row => row.path)) {
-    const old = byPath.get(path) ?? [], still = new Map(old.filter(hit => past.isStill(hit, found[0])).map(hit => [hit.line, hit])), moved = old.filter(hit => !past.isStill(hit, found[0]))
+    const still = new Map(), moved = []
+    for (const hit of byPath.get(path) ?? []) if (past.isStill(hit, found[0])) still.set(hit.line, hit); else moved.push(hit)
     for (const row of found) if (still.has(row.line)) pair(row, still.get(row.line))
     if (!moved.length) continue
-    for (const now of Map.groupBy(freeRows(found), row => row.raw ?? row.text).values()) place(freeHits(moved).filter(hit => past.isSame(hit, now[0])), now)
-    // Where nobody can tell, only the list of the same search says something by its order. Another search may have met another line that looks the same.
-    for (const now of Map.groupBy(freeRows(found), shownOf).values()) place(freeHits(moved).filter(hit => isMine(hit) && past.isSame(hit, now[0]) === undefined), now)
+    const like = past.index(moved)
+    for (const now of Map.groupBy(freeRows(found), row => row.raw ?? row.text).values()) place(freeHits(like(now[0])).filter(hit => past.isSame(hit, now[0])), now)
+    // Where nobody can tell, only the list of the same search says something by its order.
+    for (const now of Map.groupBy(freeRows(found), shownOf).values()) {
+      const maybe = freeHits(like(now[0])).filter(hit => past.isSame(hit, now[0]) === undefined)
+      place(maybe.filter(isMine), now)
+      // Another search may have met another line that looks the same. The single one in its place is taken for it.
+      for (const row of freeRows(now)) { const there = freeHits(maybe).filter(hit => isInPlace(hit, row)); if (there.length === 1 && freeRows(now).filter(other => isInPlace(there[0], other)).length === 1) pair(row, there[0]) }
+    }
   }
   return { pairs, unclear }
 }
 
 // A line that moved keeps its verdict. A new line starts unsorted, and so does one that nobody can recognize for sure.
+// "drift" tells which files other searches had seen in another state, because their hits are brought up to date here.
 export function mergeHits(all, q, id, repoName, found, past = pastOf()) {
-  const earlier = all.filter(hit => hit.q === q && (hit.repo ?? '') === (repoName ?? ''))
+  const earlier = all.filter(hit => hit.q === q && (hit.repo ?? '') === (repoName ?? '')), drift = []
   const { pairs, unclear } = align(earlier, found, past, hit => hit.by.includes(id))
-  for (const hit of all) if (hit.q === q) hit.by = hit.by.filter(name => name !== id)
+  for (const hit of all) hit.by = hit.by.filter(name => name !== id)
   let added = 0
   for (const item of found) {
     const old = pairs.get(item)
     if (!old) { all.push({ q, ...(repoName && { repo: repoName }), ...item, by: [id], as: null }); added++; continue }
-    // What was ruled out was ruled out because of its place. When the program in its file is another one, or nobody can tell because an older version of the plugin looked at it, somebody has to judge again.
-    const isOther = () => old.as !== 'in' && item.code !== undefined && old.code !== item.code && (isComparable(old.code, item.code) || !past.isUnchanged(old))
-    const again = old.as && (unclear.has(item) || past.isSame(old, item) === false || isElsewhere(old, item) || isOther())
+    const kind = past.kindOf(old, item)
+    // What was ruled out was ruled out because of its place. When the program in its file is another one, or nobody can tell, somebody has to judge again.
+    const again = old.as && (unclear.has(item) || past.isSame(old, item) === false || isElsewhere(old, item) || (old.as !== 'in' && item.code !== undefined && /code|hidden|old/.test(kind)))
+    if (kind) for (const other of old.by) drift.push([other, item.path, { file: old.file, code: old.code, ...(old.veil && { veil: old.veil }) }])
     // Another search cuts a long line at another place. What a reviewer has seen stays as it was.
     const { text, mark } = shownOf(old) === shownOf(item) ? old : item
     old.by.push(id)
@@ -83,7 +114,7 @@ export function mergeHits(all, q, id, repoName, found, past = pastOf()) {
   }
   const kept = all.filter(hit => hit.by.length)
   kept.sort((a, b) => a.q.localeCompare(b.q) || (a.repo ?? '').localeCompare(b.repo ?? '') || a.path.localeCompare(b.path) || a.line - b.line)
-  return { hits: kept, added }
+  return { hits: kept, added, drift }
 }
 
 // Hits of a copy are sorted under the name of that copy. `elsewhere` tells where the same rule would have found some.
@@ -92,7 +123,9 @@ export function sortHits(all, rule) {
   const matches = toMatcher(range ? range[1] : rule.match)
   const from = range ? Number(range[2]) : 1, to = range ? Number(range[3] ?? range[2]) : Infinity
   const fits = all.filter(hit => hit.q === rule.q && matches(hit.path) && hit.line >= from && hit.line <= to && (!rule.text || hit.text.includes(rule.text)) && !(rule.unsorted && hit.as))
-  const mine = fits.filter(hit => (hit.repo ?? '') === (rule.repo ?? ''))
+  const mine = fits.filter(hit => (hit.repo ?? '') === (rule.repo ?? '')), older = mine.find(hit => hit.file !== mine[0].file)
+  // Two searches saw two versions of the file, and one number stands for a line in each of them.
+  need(!range || !older, `this number stands for two lines, because the file changed between ${mine[0]?.by[0]} and ${older?.by[0]}. Add the older search again, and then sort`)
   for (const hit of mine) Object.assign(hit, { as: rule.as, label: rule.label, reason: rule.reason })
   return { count: mine.length, elsewhere: mine.length ? [] : [...new Set(fits.map(hit => hit.repo ?? ''))] }
 }

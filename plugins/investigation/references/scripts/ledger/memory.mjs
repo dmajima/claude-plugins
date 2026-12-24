@@ -31,7 +31,7 @@ export function openMemory(saved = null) {
   let isDirty = false, isUsed = false
 
   // The fingerprint of a text that the ledger does not show in full, to see whether it is still the same.
-  const seal = text => { isUsed = true; return name + mac('seal\0' + text).slice(0, 16) }
+  const made = new Map(), seal = text => { isUsed = true; if (!made.has(text)) made.set(text, name + mac('seal\0' + text).slice(0, 16)); return made.get(text) }
   const isMine = given => String(given).startsWith(name)
   // A value may be followed by the sign that ends it, or by more words. Plain words say too little to be hidden everywhere.
   const keep = text => {

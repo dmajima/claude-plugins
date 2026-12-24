@@ -149,15 +149,14 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(out, /^E4 \w{10} \(date and subject only, indirect\. Add "path" and "expect"/m)
     assert.deepEqual(t.ledger().evidence.map(e => e.stands), [true, false, true, undefined])
     assert.match(await t.do('recheck'), /^nothing changed$/m)
+    // The report says it to the reader as well, and so does the request to the reviewer.
+    await t.add({ claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1', 'E2'] }] }); await t.do('report'); assert.match(t.read('report.md'), /E2\. コミット .*（この変更は、今のファイルには残っていない）/)
+    await t.do('brief', '--for', 'claim-refuter', '--targets', 'C1'); assert.match(t.read('workspace/brief-B1.md'), /- E2: コミット .*（この変更は、今のファイルには残っていない）/)
     put(root, 'src/Shipping.cs', source)
     commit(root, 'revert both')
-    assert.match(await t.do('recheck'), /^E1 changed: src\/Shipping\.cs \(the change is no longer in the file\)\nE3 changed: /m)
-    // The report says it to the reader as well, and so does the request to the reviewer.
-    await t.add({ claims: [{ id: 'C1', q: 'Q1', text: 't', supports: ['E1', 'E2'] }], evidence: [{ ...fee, id: 'E5' }] })
-    await t.do('report')
-    assert.match(t.read('report.md'), /E2\. コミット .*（この変更は、今のファイルには残っていない）/)
-    await t.do('brief', '--for', 'claim-refuter', '--targets', 'C1')
-    assert.match(t.read('workspace/brief-B1.md'), /- E2: コミット .*（この変更は、今のファイルには残っていない）/)
+    assert.match(await t.do('recheck'), /^E1 changed: src\/Shipping\.cs \(the change is no longer in the file\)\nE2 around: src\/Shipping\.cs \(the change had been taken back, and is in the file again\)\nE3 changed: /m)
+    // It is there again, and nobody says any more that it is not.
+    await t.add({ evidence: [{ ...fee, id: 'E5' }] }); rmSync(join(t.dir, 'report.md')); await t.do('report'); assert.match(t.read('report.md'), /E2\. コミット [^\n]*(?<!）)\n[^#]*そのまわりが変わっている/); await t.do('brief', '--for', 'claim-refuter', '--targets', 'C1'); for (const text of [t.read('report.md'), t.read('workspace/brief-B2.md')]) assert.ok(!text.includes('今のファイルには残っていない'))
   })
 
   test('a commit counts as long as nothing around its change decides something else', async () => {

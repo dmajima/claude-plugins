@@ -143,7 +143,7 @@ function fromFile(spec, repo, { known, memory }) {
   const whole = toLines(content.whole)
   remember(memory, path, whole, shown, () => hide(true), Math.max(0, from - 1 - NEAR), Math.min(whole.length, to + NEAR))
   const quotation = clip(part, spec.expect), seals = memory && sealsOf(memory, path, content.whole, all, wanted, quotation)
-  return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, all, shown.concat(all.slice(shown.length)), wanted, quotation.excerpt, spec.expect), ...(seals && { seals }), ...quotation }
+  return { path, lines: wanted, expect: spec.expect, encoding: content.encoding, ...(content.lossy && { lossy: true }), commit, ...(spec.at && { pinned: true, at: spec.at }), ...describe(path, all, shown.concat(all.slice(shown.length)), wanted, quotation.excerpt, spec.expect, quotation.cut), ...(seals && { seals }), ...quotation }
 }
 
 // Files that the investigation saved are not part of the repository, and personal data in them must be hidden.

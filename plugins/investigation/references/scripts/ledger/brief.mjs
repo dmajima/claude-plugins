@@ -19,7 +19,7 @@ const shape = (brief, targets, web) => {
 const cite = (item, dir, now) => {
   const repo = item.repo ? `[${item.repo}] ` : '', here = now?.lines && isAlive(now.state) && !item.pinned ? now : item
   if (item.kind === 'file') return `${repo}${here.path ?? item.path}:${span(here.lines)}` + (item.pinned ? `（版 ${item.at} の内容。主張がこの版についてのものなら、今のファイルが違っていても反例にはならない）` : '')
-  if (item.kind === 'commit') return `${repo}コミット ${item.commit.slice(0, 12)}（${item.date.slice(0, 10)}「${item.subject}」）${item.path ?? ''}${item.stands === false && item.nature !== 'other' ? '（この変更は、今のファイルには残っていない）' : ''}`
+  if (item.kind === 'commit') return `${repo}コミット ${item.commit.slice(0, 12)}（${item.date.slice(0, 10)}「${item.subject}」）${item.path ?? ''}${item.stands === false && item.nature !== 'other' && !now?.isBack ? '（この変更は、今のファイルには残っていない）' : ''}`
   if (item.kind === 'doc') return `${dir}/${item.path}:${span(item.lines)}（渡された文書。書かれていることは示すが、実際の動きは示さない）`
   if (item.kind === 'web') return `${item.url}（${item.title}、${item.accessed} 閲覧）`
   if (item.kind === 'person') return `${item.who}（${item.when}）`

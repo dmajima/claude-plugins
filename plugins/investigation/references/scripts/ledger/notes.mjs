@@ -202,7 +202,7 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
   specs.forEach((given, i) => attempt(`scans[${i}]`, () => {
     need(given.id, 'id is required')
     // What is not written stays as it was. Leaving out more paths is still the same search. An approval ends all the same, because the reviewer saw the wider one.
-    const { files, assets, office, total, skipped, commit, limit, not: left = [], ...before } = find('scans', given.id) ?? {}, spec = { ...before, ...(left.length && { not: left }), ...given }, { not: leaves = [], replaces, ...asked } = spec, { replaces: taken, ...was } = before
+    const { files, assets, office, total, skipped, commit, limit, seen, not: left = [], ...before } = find('scans', given.id) ?? {}, spec = { ...before, ...(left.length && { not: left }), ...given }, { not: leaves = [], replaces, ...asked } = spec, { replaces: taken, ...was } = before
     complete('scans', spec, `scans[${i}]`)
     const repo = context.repos.get(spec.repo ?? '')
     need(repo, 'unknown repo name: ' + spec.repo)
@@ -221,6 +221,8 @@ function addScans(specs, { state, context, find, put, complete, attempt, report 
       const merged = mergeHits(state.hits, spec.q, spec.id, spec.repo, hits, pastOf({ memory: state.memory, repo, commit: then }))
       state.hits = merged.hits
       put('scans', record)
+      // The hits are up to date now. What the other searches had seen of these files stays with them, so that their claims still hear of the change.
+      for (const [id, path, was] of merged.drift) { const scan = find('scans', id); if (scan) scan.seen = { [path]: was, ...scan.seen } }
       report.scans.push({ ...record, added: merged.added, missed: unread(record) })
     }))
   }
