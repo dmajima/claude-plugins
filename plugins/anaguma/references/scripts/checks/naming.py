@@ -9,7 +9,8 @@
   ある。注記の行（# で始まる行）を除いて、ほかの行に名前を書かない。SHELL_FILES の外のシェルのファイル（試験を除く）は、注記の
   行を除いて名前を書かない（名前が要るなら SHELL_FILES に足して変数から組み立てる）
 - naming.text: 文書と JSON（試験を除く）の綴りが名前と一致する。コマンド（/<名前>:<commands/ のコマンド>）・スキルとエージェントの
-  名前空間（<名前>:<skills/ のスキルか agents/ のエージェント>）・状態の置き場所（.claude/.local/plugins/<名前>）・プラグインの
+  名前空間（<名前>:<skills/ のスキルか agents/ のエージェント>）・状態と成果物の置き場所（.claude/.local/plugins/<名前> と
+  .agent/.local/plugins/<名前>）・プラグインの
   キャッシュ（plugins/cache/<マーケットプレイス>/<名前>/）・導入の指定（/plugin install <名前>@ と codex plugin add <名前>@）・
   表示の文の接頭辞（固定文の正本の値と、フックの設定〔adapters/claude-code.json と adapters/codex.json〕の description の頭の
   「<名前>: 」と、文書の「」の中の頭の「<名前>: 」。git のファイルの書式の語〔FORMAT_WORDS〕は除く）
@@ -53,7 +54,7 @@ SHELL_FILES = {
 # 文書の「」の中の頭の「<語>: 」のうち、プラグインの名前でない語（git の .git ファイルと HEAD の書式の語）
 FORMAT_WORDS = ("gitdir", "ref")
 _WORD = r"[A-Za-z0-9][A-Za-z0-9._-]*"
-_STATE = re.compile(r"\.claude[/\\]+\.local[/\\]+plugins[/\\]+(" + _WORD + ")")
+_STATE = re.compile(r"\.(?:claude|agent)[/\\]+\.local[/\\]+plugins[/\\]+(" + _WORD + ")")
 _CACHE = re.compile(r"plugins[/\\]+cache[/\\]+[^/\\\s`\"']+[/\\]+(" + _WORD + r")[/\\]")
 _INSTALL = re.compile(r"/plugin install (" + _WORD + ")@")
 _CODEX_INSTALL = re.compile(r"codex plugin add (" + _WORD + ")@")

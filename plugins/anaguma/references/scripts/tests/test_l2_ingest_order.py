@@ -92,10 +92,7 @@ class BackgroundOrder(unittest.TestCase):
             step = flow.bash("report render --run " + flow.run_id)
             self.assertEqual(step.exit, 0, step.envelope["display"])
             self.assertEqual(step.envelope["data"]["not_ingested"], [second])
-            detail = [path for path in flow.report_files() if path.endswith("detail.md")]
-            self.assertEqual(len(detail), 1)
-            with open(detail[0], encoding="utf-8") as handle:
-                text = handle.read()
+            text = flow.own_texts()["detail"]
             self.assertIn("- 取り込みの終わっていない packet の一覧（1 件。範囲は未判定）:", text)
             self.assertTrue(any(line.startswith("  - %s（" % second) for line in text.splitlines()), text[:2000])
             packet_doc = safe_io.read_json(second_path, base=paths.home_base(flow.deps), max_bytes=64 * 1024 * 1024)
@@ -185,7 +182,7 @@ class LateNotice(unittest.TestCase):
         self.assertIsNone(flow.aborted)
         self.assertEqual(flow.last_envelope("report render")["exit"], 0)
         self.assertEqual(flow.last_envelope("report render")["data"]["not_ingested"], [])
-        self.assertEqual(len(flow.report_files()), 2)
+        self.assertEqual(sorted(flow.own_report()), ["detail", "html", "summary"])
         end = flow.last_envelope("session end")
         self.assertEqual(end["exit"], 0, end["display"])
         self.assertNotIn("not_ingested", end["data"])

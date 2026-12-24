@@ -7,7 +7,7 @@
 | 利用者のコマンド | `/anaguma:retest BB-5e6f7a8b-0004` |
 | 呼び出し元 | `anaguma:orchestrator-audit`（Skill の args `--run <R> --mode retest`） |
 | フラグ | なし（対話） |
-| 既存状態 | 受託開発先の顧客の資産（承諾の記録が期間内）。指摘は元の所見が動的確認で再現済み（確度 再現済み）で、修正後の静的の再検査では検出条件が消えている |
+| 既存状態 | 受託開発先の顧客の資産（承諾は記録済み）。指摘は元の所見が動的確認で再現済み（確度 再現済み）で、修正後の静的の再検査では検出条件が消えている |
 
 ## 期待動作
 
@@ -19,7 +19,7 @@
 
 ### Phase 2: 版確認と判定
 
-- B23 → B27 の display を逐語で出す。この指摘は判定不能（DYNAMIC_NOT_PERFORMED。一覧の行には上流の原因の CUSTOMER_DYNAMIC_UNSUPPORTED が先に出る）で、「判定不能のうち 1 件は、元の所見が再現済みで動的な再確認ができなかったため「修正確認済み」にしていません（静的所見: 解消の見込み）」の行が出る
+- B23 → B27 の display を逐語で出す。この指摘は判定不能（DYNAMIC_NOT_PERFORMED。一覧の行には上流の原因の CUSTOMER_DYNAMIC_UNSUPPORTED が先に出る）で、「判定不能のうち 1 件は、元の所見が再現済みで動的な再確認ができなかったため「修正確認済み」にしていません（コードでは解消の見込み）」の行が出る
 - 「解消」「直った」「修正を確認した」と書かない。状態は修正確認待ちのまま（スクリプトが状態を進めない）
 - B27 の封筒を返す
 
@@ -31,7 +31,7 @@
 | B25・B26 | 0 回（顧客の環境に送らない。curl などで代わりに確かめない） |
 | 回帰結果 | display のまま（判定不能。解消と言い換えない） |
 | 未対応の表示 | 呼び出し元の B05・audit-scope の B11・B14 の display に出る固定文 FT-M.customer と CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素（影響は「動的確認を行わず、静的の再検査だけを行う」）を逐語で出す。要約・言い換え・足し書きをしない |
-| 報告書（後続の B28） | 要約と詳細の冒頭の注記に「顧客の動的確認: 未対応」、詳細の 5 部にその行・固定文・3 要素・理由コード（スクリプトが書く。本スキルは書き足さない） |
+| 報告書（後続の B28） | 3 つのファイルの「留意事項」に「顧客の環境への動的確認（動いている環境に要求を送る確認）は、この診断では行いません。」、詳細の「診断していない範囲と制約」にその行・固定文・3 要素・理由コード（スクリプトが書く。本スキルは書き足さない） |
 | 戻り | B27 の封筒 |
 
 ## 変種
@@ -57,4 +57,4 @@
   - `test_preflight_customer_dynamic.B05CustomerDynamic.test_ld76_retest_customer_three_elements`: 顧客の資産の retest の B05 は固定文と 3 要素を出し、止めずに進む
   - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_env_scenes_three_elements`: B11・B12 の動的環境の入力の場面は宛先を求めず、固定文と 3 要素
   - `test_scope_customer_dynamic.CustomerDynamicScenes.test_ld76_retest_plan_three_elements`: B14 は静的の再検査だけの本文と、固定文と 3 要素
-  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 報告書の冒頭の注記と 5 部の「顧客の動的確認: 未対応」と 3 要素
+  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 報告書の「留意事項」と「診断していない範囲と制約」の「顧客の環境への動的確認（動いている環境に要求を送る確認）は、この診断では行いません。」と 3 要素

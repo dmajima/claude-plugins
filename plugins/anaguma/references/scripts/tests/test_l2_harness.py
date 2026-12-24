@@ -312,7 +312,7 @@ class FlowDriver(unittest.TestCase):
         flow = l2lib.Flow(mode="audit")
         self.addCleanup(flow.close)
         target = flow.build_target("before")
-        before = tree_testlib.raw_digest(target)
+        before = tree_testlib.body_digest(target, index=True)
         flow.run()
         self.assertTrue(flow.finished)
         kinds = [" ".join(rest.split(" ")[:2]) for rest in flow.commands()]
@@ -347,15 +347,20 @@ class FlowDriver(unittest.TestCase):
         self.assertEqual([row["tool_use_id"] for row in logged if row["code"] == "allow.ask"], ask_ids)
         self.assertEqual([row["tool_use_id"] for row in logged if row["code"] == "post.recorded"], ask_ids)
         self.assertEqual([env for env in flow.envelopes("ask record") if "ANSWER_NOT_BOUND" in (env.get("reasons") or [])], [])
-        self.assertEqual(sorted(os.path.basename(path) for path in flow.report_files()), ["detail.md", "summary.md"])
+        names = sorted(os.path.basename(path) for path in flow.report_files())
+        self.assertEqual(names[1:], ["detail.md", "summary.md"])
+        self.assertRegex(names[0], r"^Report_.+_[0-9]{8}\.html$")
+        self.assertEqual(sorted(flow.own_report().values()), flow.report_files())
         self.assertFalse(os.path.exists(flow.work_dir()))
         self.assertEqual(flow.data_root(), safe_io.to_slash(flow.sb.base))
-        self.assertEqual(tree_testlib.raw_digest(target), before)
+        self.assertEqual(tree_testlib.body_digest(target, index=True), before)
         # 子プロセス（フック・bb.sh）の環境に SystemRoot などを残し、cwd に %SystemDrive% の残骸を作らない
         self.assertEqual([name for name in os.listdir(flow.cwd) if "%" in name], [])
         outputs = flow.collect()
         self.assertTrue(any(label.startswith("home_base:targets/") for label in outputs.labels()))
         self.assertTrue(any(label.startswith("work:") for label in outputs.labels()))
+        # 報告書は対象のリポジトリの .agent/.local の下にあり、出力の集まり（秘匿の走査の対象）に入る
+        self.assertTrue(any(label.startswith("output:") and label.endswith("/detail.md") for label in outputs.labels()), sorted(outputs.labels())[:20])
 
 
 if __name__ == "__main__":

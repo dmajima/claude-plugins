@@ -1,5 +1,5 @@
 # 報告書の顧客の動的確認の未対応の行（AC-48・LD-76 の (2)）と、report_rendered の ledger_seq（LD-77 の受け渡し）の L1
-# - 顧客の資産の audit と retest: summary.md と detail.md の冒頭の注記に「顧客の動的確認: 未対応」、detail の 5 部に同じ行と
+# - 顧客の資産の audit と retest: summary.md と detail.md の留意事項に「顧客の動的確認: 未対応」、detail の診断範囲の章に同じ行と
 #   固定文 FT-M.customer・3 要素（何が起きたか・次の手段は理由コードの一覧の逐語、影響は場面の文）・理由コード
 # - 自身・自社の資産には出ない。報告書の形（要約は 50 行以内）は変えない
 # - report_rendered の出来事に、collect が読んだ台帳の行数（ledger_seq。封筒の data の ledger_rows と同じ値）を残す
@@ -20,12 +20,12 @@ if _TESTS not in sys.path:
 
 import test_report_render as trr  # noqa: E402
 from core import fixedtext, output, reasons  # noqa: E402
-from report import report_render  # noqa: E402
+from report import outline, report_render  # noqa: E402
 from runlog import run_log  # noqa: E402
 
 RUN = trr.RUN
 CODE = "CUSTOMER_DYNAMIC_UNSUPPORTED"
-LINE = "顧客の動的確認: 未対応"
+LINE = "顧客の環境への動的確認（動いている環境に要求を送る確認）は、この診断では行いません。"
 IMPACTS = {"audit": "動的確認を行わず、静的・依存・設定の診断だけを行う", "retest": "動的確認を行わず、静的の再検査だけを行う"}
 CONSENT = {"selected": ["ai", "personal", "return"]}
 RETEST = {"mode": "retest", "findings": [{"n": 1, "state": "fix_pending"}], "events": [{"name": "retest_selected", "finding_ids": [1]}]}
@@ -50,11 +50,11 @@ def render(spec):
         fixture.close()
 
 
-def section(detail, heading):
-    """詳細の ## の節（見出しから次の ## まで）"""
-    start = detail.index(heading + "\n")
-    end = detail.find("\n## ", start + len(heading))
-    return detail[start : end if end >= 0 else len(detail)]
+def section(detail, name):
+    """詳細の節（report/outline.py の節の id。見出しから次の章か節まで）"""
+    start = detail.index("\n### " + outline.section(name) + "\n") + 1
+    ends = [detail.find(mark, start) for mark in ("\n## ", "\n### ")]
+    return detail[start : min([end for end in ends if end >= 0] or [len(detail)])]
 
 
 def expected_block(mode):
@@ -83,8 +83,8 @@ class CustomerDynamicReport(unittest.TestCase):
                 code, envelope, summary, detail, _events = render(spec)
                 self.assertEqual((code, envelope["exit"]), (0, 0))
                 self.assertLessEqual(summary.count("\n"), report_render.SUMMARY_MAX_LINES)
-                coverage = section(detail, "## 5 網羅の状況")
-                notes = section(detail, "## 冒頭の注記")
+                coverage = section(detail, "limits")
+                notes = section(detail, "notes")
                 if spec["asset"] == "customer":
                     self.assertIn(LINE, summary)
                     self.assertIn("- " + LINE, notes)

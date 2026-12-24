@@ -29,7 +29,7 @@ if _SCRIPTS not in sys.path:
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
-from core import jsonio, netspell, paths, safe_io, window  # noqa: E402
+from core import jsonio, names, netspell, paths, safe_io, window  # noqa: E402
 from core.deps import Deps  # noqa: E402
 from hooks import guard  # noqa: E402
 from test_hooks_paths import BASH, forbid_fs, run_bash  # noqa: E402
@@ -199,11 +199,133 @@ class ScopeBase(unittest.TestCase):
             self.assertNotIn(forbidden, text)
 
 
+class SearchIntoOwnOutput(ScopeBase):
+    """サブエージェントの検索が、在る成果物の置き場所の中へ降りる形（起点が途中のフォルダ・Grep の glob が途中のフォルダを選ぶ）を止める"""
+
+    DENIED = (
+        ("Grep", {"path": "@T@/.agent"}), ("Grep", {"path": "@T@/.agent/.local"}), ("Grep", {"path": "@T@/.agent/.local/plugins/"}), ("Grep", {"path": "@T@", "glob": ".AGENT"}),
+        ("Grep", {"path": "@T@/sub/.agent"}), ("Grep", {"path": "@T@", "glob": "*"}), ("Grep", {"path": "@T@", "glob": "**/*"}), ("Grep", {"path": "@T@", "glob": "**"}),
+        ("Grep", {"path": "@T@", "glob": ".agent/**"}), ("Grep", {"path": "@T@", "glob": "*.py .agent/**"}), ("Grep", {"path": "@T@", "glob": "*.py,.local"}),
+        ("Grep", {"path": "@T@", "glob": "{src,.agent}/**"}), ("Grep", {"path": "@T@", "glob": "**/plugins"}), ("Grep", {"path": "@T@", "glob": "/.agent/.local"}),
+        ("Grep", {"path": "@T@", "glob": ".agen[t]"}), ("Grep", {"path": "@T@", "glob": ".agen?"}), ("Grep", {"path": "@T@", "glob": "\\.agent"}), ("Grep", {"path": "@T@", "glob": ".AGENT/*"}),
+        ("Grep", {"path": "@T@/sub", "glob": "*"}), ("Grep", {"path": "@T@", "glob": 3}), ("Grep", {"path": "@T@", "glob": "{a..b,*}"}), ("Grep", {"path": "@T@", "glob": "{.agent}/**"}), ("Grep", {"path": "@T@", "glob": "{{x,.agent}}/**"}), ("Grep", {"glob": "*"}),
+        ("Glob", {"pattern": "**/*.md", "path": "@T@/.agent"}), ("Glob", {"pattern": ".agent/**"}), ("Glob", {"pattern": "@T@/.agent/.local/**"}),
+    )
+    ALLOWED = (
+        ("Grep", {"path": "@T@"}), ("Grep", {}), ("Grep", {"path": "@T@", "glob": "*.py"}), ("Grep", {"path": "@T@", "glob": "**/*.{js,ts}"}), ("Grep", {"path": "@T@", "glob": "src/**"}),
+        ("Grep", {"path": "@T@", "glob": "!.agent/**"}), ("Grep", {"path": "@T@", "glob": ""}), ("Grep", {"path": "@T@/src", "glob": "*"}), ("Grep", {"path": "@T@", "glob": "*.md"}),
+        ("Grep", {"path": "@T@/src/.agent", "glob": "*"}), ("Glob", {"pattern": "**/*.md", "path": "@T@"}), ("Glob", {"pattern": "*.py"}), ("Read", {"file_path": "@T@/.agent/tools.md"}),
+    )
+
+    SELECTS = (
+        ("*", True), ("**", True), ("**/*", True), (".agent", True), (".agent/", True), ("/.agent", True), (".local", True), ("/.local", False), ("plugins", True),
+        (".agent/**", True), (".agent/*", True), ("**/.local/**", True), ("**/plugins", True), (".agent/**/anaguma", True), (".agent/**/x", False), ("*/*/*", True),
+        (".a?ent", True), (".agent/.local/plugins/anaguma/app", False), (".agent/.local/plugins/anaguma/**", False),
+        ("*.py", False), ("**/*.py", False), ("src/**", False), ("agent", False), (".agent2", False), ("*/", True), ("/", False), ("", False), ("a**a", True), (".agent**", True),
+        (".agent/**/", True), ("*?*?*?*?*?*?*?*?", False),
+    )
+
+    def places(self, body):
+        """在庫が書く、入れ子の置き場所の一覧（body が文字列なら、そのまま書く）"""
+        folder = os.path.join(self.work, "tmp")
+        safe_io.ensure_dir(folder, self.roots)
+        with open(os.path.join(folder, names.OWN_PLACES_FILE), "w", encoding="utf-8") as handle:
+            handle.write(body if isinstance(body, str) else json.dumps({"schema": names.OWN_PLACES_SCHEMA, "run_id": RUN, "places": body}))
+
+    def test_places_of_nested_repositories(self):
+        """置き場所が、対象の中の別のリポジトリにだけあるとき: 在庫の一覧から、そこへ降りる glob を止める。ほかの所を選ぶ glob は通す"""
+        self.open_window()
+        nested = "sub/deep/.agent/.local/plugins/anaguma"
+        os.makedirs(os.path.join(self.target, *nested.split("/"), "app"))
+        denied = ("*", "**", "**/*", "**/.local/**", ".local", "sub/**", "*/*/.agent/**", "sub/deep/.agent/.local", "sub/deep/*", "SUB/**")
+        allowed = ("*.py", "src/**", "sub", "sub/deep", "deep", ".agent/**", "/.agent/.local", "*/.agent/**", "sub/deep/.agent/.local/plugins/anaguma/app")
+
+        def rows(globs, path="@T@"):
+            return [("Grep", {"path": path, "glob": item}) for item in globs]
+
+        no, yes = (2, "deny.agent_read_scope"), (0, "allow.fast")
+        # 一覧がまだ無ければ（在庫の前。サブエージェントはまだ動かない）、glob つきの Grep を止める
+        self.check(rows(("*.py", "sub/**")), no)
+        self.places([nested])
+        self.check(rows(denied), no)
+        self.check(rows(allowed), yes)
+        self.check(rows(("*", "deep/**", "deep/.agent/**"), "@T@/sub"), no)
+        self.check(rows(("*",), "@T@/src") + [("Grep", {"path": "@T@"}), ("Grep", {"path": "@T@/sub/deep"}), ("Glob", {"pattern": "**/*.md"})], yes)
+        self.check([("Grep", {"path": "@T@/sub/deep/.agent"}), ("Glob", {"pattern": "sub/deep/.agent/**"})], no)
+        # 一覧にあっても、もう無い所は見ない。一覧を読めなければ、glob つきの Grep を止める
+        self.places(["gone/.agent/.local/plugins/anaguma"])
+        self.check(rows(("*",)), yes)
+        for broken in ("{", "[]", '{"schema": "bb.own-places/9", "places": []}', '{"schema": "bb.own-places/1", "places": [3]}'):
+            self.places(broken)
+            self.check(rows(("*.py",)), no)
+            self.check([("Grep", {"path": "@T@"}), ("Glob", {"pattern": "*.py"})], yes)
+
+    def test_selects(self):
+        """Grep の glob の 1 つの式が、置き場所かその途中のフォルダを選ぶか"""
+        for pattern, expected in self.SELECTS:
+            with self.subTest(pattern=pattern):
+                self.assertEqual(guard._glob_selects(pattern, names.OUTPUT_ROOT_SLASH), expected)
+
+    def test_globs_that_cannot_be_read(self):
+        """ripgrep と同じに読めない書き方（文字の組・逃がし・Windows の区切り・閉じない波括弧）は、決めずに止める。分け方は空白（JS の
+        trim と同じ文字）と、波括弧の外のカンマ"""
+        for value in ("{[{],*}", "{[.,]local,*.md}", "[{],*", "[!]a]local *.md", "**\\*", "\\.agent", "*.[jt]s", "{a,*", "a},*", "*.py}{", "x" * 5000, "a\nb", None, 3):
+            with self.subTest(value=str(value)[:20]):
+                self.assertIsNone(guard._grep_globs(value))
+        rows = (
+            ("*.py", ["*.py"]), ("*.py *.md", ["*.md", "*.py"]), ("*.py,*.md", ["*.md", "*.py"]), ("a\ufeff*", ["*", "a"]), ("a\u3000*", ["*", "a"]), ("*.{js,ts}", ["*.js", "*.ts"]),
+            ("{a}/**", ["a/**"]), ("{a,b},*", ["*", "a", "b"]), (" , ", []),
+        )
+        for value, expected in rows:
+            with self.subTest(value=value):
+                self.assertEqual(sorted(guard._grep_globs(value)), expected)
+
+    def test_long_patterns_do_not_hang(self):
+        """後戻りの多い書き方の長い式でも、すぐ決まる（時間切れで検査を抜けられない）"""
+        os.makedirs(os.path.join(self.target, *names.OUTPUT_ROOT_RELATIVE, "app"))
+        self.open_window()
+        self.places([])
+        rows = ("**?" * 1300 + "z", "*?" * 14 + "z", "**/?" * 9 + "z", "{" + ",".join("**?**?**?**?**?**?**?**?**?%dz" % n for n in range(120)) + "}", "x?*" * 1000)
+        for pattern in rows:
+            with self.subTest(pattern=pattern[:40]):
+                start = time.monotonic()
+                decision = self.decide("Grep", {"pattern": "x", "path": self.fill("@T@"), "glob": pattern})
+                self.assertLess(time.monotonic() - start, 5)
+                self.assertEqual(decision.code, "allow.fast")
+
+    def check(self, rows, expected):
+        for tool, given in rows:
+            with self.subTest(tool=tool, given=given):
+                tool_input = dict({"pattern": "x"} if tool == "Grep" else {}, **self.fill(given))
+                decision = self.decide(tool, tool_input)
+                self.assertEqual((decision.exit_code, decision.code), expected)
+                if decision.exit_code:
+                    self.assert_scope_denied(decision)
+
+    def test_rows(self):
+        self.open_window()
+        self.places([])
+        os.makedirs(os.path.join(self.target, "src", ".agent"))
+        os.makedirs(os.path.join(self.target, "sub"))
+        allowed, denied = (0, "allow.fast"), (2, "deny.agent_read_scope")
+        # 置き場所が無ければ、途中のフォルダを起点にしても、glob を付けても止めない（中に読んではいけない物が無い）
+        self.check(self.DENIED[:9], allowed)
+        for folder in (self.target, os.path.join(self.target, "sub")):
+            os.makedirs(os.path.join(folder, *names.OUTPUT_ROOT_RELATIVE, "app", "consents"))
+        self.check(self.DENIED, denied)
+        self.check(self.ALLOWED, allowed)
+        # 起点の大文字小文字の違う綴りは、同じフォルダを指す所（大文字小文字を区別しない所）でだけ止める
+        same = os.path.exists(os.path.join(self.target, ".AGENT"))
+        self.check([("Grep", {"path": "@T@/.AGENT/.local"})], denied if same else allowed)
+        # メインの会話の読み取りは、この範囲の確かめの外
+        self.assertEqual(self.decide("Grep", {"pattern": "x", "path": self.fill("@T@/.agent")}, agent=False).code, "allow.fast")
+
+
 class AgentScopeTable(ScopeBase):
     def test_ld131_rows(self):
         self.open_window()
         table = load_table("ld131_agent_read_scope.json")
-        self.assertGreaterEqual(len(table["rows"]), 72)
+        self.assertGreaterEqual(len(table["rows"]), 86)
         self.assertTrue(os.path.isfile(GATE), "関門の文書が無い")
         for row in table["rows"]:
             with self.subTest(id=row["id"]):
@@ -381,6 +503,17 @@ class AgentScopeLinks(ScopeBase):
                     self.assert_scope_denied(decision)
         # agent_id の無い呼び出しは今のまま（リンクの下も範囲で縛らない）
         self.assertEqual(self.decide("Read", {"file_path": target + "/" + name_out + "/report.md"}, agent=False).code, "allow.fast")
+
+    def test_link_to_the_own_output_folder(self):
+        """対象の中の別の名前のリンクから、報告書と承諾の置き場所を読む形も止める（実体パスで見る）"""
+        own = os.path.join(self.target, *(".agent", ".local", "plugins", "anaguma", "app"))
+        os.makedirs(own)
+        link = os.path.join(self.target, "docs")
+        (require_junction if WINDOWS else require_dir_link)(self, own, link)
+        self.links.append(link)
+        self.open_window()
+        self.assert_scope_denied(self.decide("Read", {"file_path": safe_io.to_slash(link) + "/consents/consent.json"}))
+        self.assert_scope_denied(self.decide("Glob", {"pattern": "docs/*"}))
 
     def test_posix_symlink(self):
         out_link = os.path.join(self.target, "link-out")

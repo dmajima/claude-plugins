@@ -3,6 +3,7 @@
 # - 実行の状態（state.json）・この実行だけの作業の記録（作業フォルダの tmp/scope-run.json。スクリプト専用）
 # - 対象フォルダの場所（登録簿の target_dir。顧客と分かったときに、まだ何も登録していなければ customers/ の下へ移す）
 # - 判定に効くファイルの読み書き（登録簿のハッシュとの照合）・3 要素の封筒・実行記録への出来事の追記
+# - 成果物の置き場所（報告書と承諾。core/outputs.py。対象フォルダ〔内部の記録〕とは別の場所）のファイルの読み書き
 # scope・承諾・計画・承認の記録に書くのは scope の各モジュールだけ。書き込みはすべて core/safe_io を通す
 #
 # ほかのモジュールとの受け渡し（作業フォルダの tmp/ のファイルは無ければ「未取得」として扱う）
@@ -35,7 +36,7 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 
-from core import BBError, askbind, jsonio, netpolicy, output, paths, reasons, registry, safe_io, schema, window
+from core import BBError, askbind, jsonio, netpolicy, output, outputs, paths, reasons, registry, safe_io, schema, window
 
 RUN_FILE = "scope-run.json"
 RUN_SCHEMA = "bb.scope-run/1"
@@ -476,6 +477,28 @@ def write_registered(deps, loc, rel, kind, obj, run_id):
     return registry.write_registered(
         deps, loc.target_key, loc.target_dir, rel, kind, obj, run_id, data_root=loc.data_root, target_realpath=loc.target_realpath
     )
+
+
+def output_of(deps, loc, create=False):
+    """この対象の成果物の置き場所（outputs.Output）。create なら、フォルダを作って場所を記録する（書く前に呼ぶ）"""
+    call = outputs.prepare if create else outputs.resolve
+    return call(deps, loc.target_key, loc.target_realpath)
+
+
+def read_output_registered(deps, loc, rel):
+    """成果物の置き場所の、判定に効くファイル（承諾の記録）を登録簿と照合して読む。(obj か None, 状態)"""
+    if loc is None:
+        return None, registry.FILE_MISSING
+    place = output_of(deps, loc)
+    obj, status = registry.read_registered(deps, loc.target_key, place.dir, rel, base=place.anchor)
+    if status == registry.FILE_OK and not isinstance(obj, dict):
+        return None, registry.FILE_MISMATCH
+    return obj, status
+
+
+def write_output_registered(deps, loc, place, rel, kind, obj, run_id):
+    """成果物の置き場所（output_of の create で用意したもの）に判定に効くファイルを書き、直後にハッシュを登録する"""
+    return registry.write_registered(deps, loc.target_key, place.dir, rel, kind, obj, run_id, roots=place.roots())
 
 
 def write_record(deps, loc, rel, obj):

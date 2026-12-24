@@ -680,7 +680,7 @@ class Links(Base):
         with fake_git_links({self.git_path("refs", "heads"): RAW_UNC}):
             self.assert_network([".git/refs/heads"])
         loose = self.git_path("objects", "ab")
-        os.makedirs(loose)
+        os.makedirs(loose, exist_ok=True)  # コミットの番号は時刻で変わり、ab で始まる記録が先にあることがある
         tl.write(os.path.join(loose, "cdef"), "x")
         self.assert_link_refused({os.path.join(loose, "cdef"): "../../elsewhere"})
 

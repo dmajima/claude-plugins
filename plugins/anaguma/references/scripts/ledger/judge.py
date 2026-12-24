@@ -9,8 +9,9 @@
 #   残れば U（REMATCH_FAILED。改名や大幅な変更）、参照 0 件なら V（削除）。読めない・条件が欠ける・走査が上限で止まった
 #   ときも U（「パターンが消えた」を「直った」にしない）
 #   依存の指摘（condition.kind が advisory）は lockfile の今の記載ごとに 1 要素: 同じ版が残れば R、パッケージの記載が
-#   無くなれば V。版が変わった記載は、同じ retest の実行の依存の照会（B19 の tmp/intel-results.json）の結果で決め
-#   （元の助言が残れば R、照会できて助言が無ければ V、照会の失敗は U）、結果が無ければ U（REMATCH_FAILED）
+#   無くなれば V。版が変わった記載は、既知の侵害版の一覧（knowledge/compromised.json。上げた先の版も一覧の同じ項目に
+#   当たれば R）と、同じ retest の実行の依存の照会（B19 の tmp/intel-results.json）の結果で決め（元の勧告が残れば R、
+#   照会できて勧告が無ければ V、照会の失敗は U）、結果が無ければ U（REMATCH_FAILED）
 # - 動的な再確認の要求を作業フォルダの tmp/dynamic-requests.json（scope/plan.py が読む。bb.dynamic-requests/1）に書く
 #   （要求を作る関数は確認クラスごとに REQUEST_BUILDERS で差し替えられる）
 #   受動: 観点の判断の規則が PASSIVE_RULES にある指摘だけ。規則と同じクラスの受動の dynamic_hint（param は null）が
@@ -96,6 +97,7 @@ from inventory import inventory as inventory_mod
 from inventory import seed as seed_mod
 from ledger import fingerprint
 from ledger import ledger as ledger_mod
+from ledger import severity
 from runlog import run_log
 from scope import consent as consent_mod
 from scope import plan as plan_mod
@@ -161,7 +163,7 @@ _ENTRY_FORBIDDEN = ('"', "$", "`", "\\")
 
 # 表示の日本語
 RESULT_LABELS = {"resolved": "解消", "unresolved": "未解消", "partial": "一部解消", "indeterminate": "判定不能"}
-VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ（版は未検証）", "unverifiable": "確認不能"}
+VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ（修正を含む版かは未確認）", "unverifiable": "確認不能"}
 VERSION_DETAIL_LABELS = {
     "same": "配備の版が修正の版と同じ",
     "descendant": "配備の版が修正の版を含む",
@@ -975,26 +977,51 @@ def _advisory_elements(session, finding):
     source = finding.get("source") if isinstance(finding.get("source"), dict) else {}
     ids = set([condition.get("advisory_id"), source.get("advisory_id")] + list(source.get("aliases") or []))
     ids.discard(None)
-    elements = []
+    known = _compromised_entries()
+    unlisted = known is None and str(condition.get("advisory_id")).startswith(knowledge.COMPROMISED_PREFIX)  # 一覧との一致の指摘なのに、一覧を読めない
+    judged, elements = {}, []
     for entry in sorted(entries, key=lambda item: (item.get("line") or 0, str(item.get("version")))):
         line = entry.get("line") if isinstance(entry.get("line"), int) and not isinstance(entry.get("line"), bool) else None
-        lines = [(line, line)] if line else []
-        if entry.get("version") == version:
-            elements.append(_element(rel, R, "vulnerable_version_remains", lines=lines, kind="advisory"))
-        else:
-            verdict, basis, code = _requery(session, ecosystem, entry, ids)
-            elements.append(_element(rel, verdict, basis, code, lines=lines, kind="advisory"))
-        if len(elements) >= ELEMENTS_MAX:
-            break
-    return elements
+        found = (entry.get("name"), entry.get("version"))
+        if found not in judged:  # 判定は版だけで決まるので、同じ版の入れ子では使い回す
+            if entry.get("version") == version:
+                verdict = (R, "vulnerable_version_remains", None)
+            else:
+                verdict = (U, "version_changed", "REMATCH_FAILED") if unlisted else _requery(session, ecosystem, entry, ids, known or [])
+            # 今の版と、当たる侵害版の一覧の項目（別の事案の侵害された版に変わっていても、報告書が知らせられるように。一覧を読めなければ空）
+            judged[found] = verdict, sorted(set(match["entry_id"] for match in intel_parse.match_compromised_deps(known or [], [entry])))
+        verdict, listed = judged[found]
+        elements.append(dict(_element(rel, *verdict, lines=[(line, line)] if line else [], kind="advisory"), version=entry.get("version"), listed=list(listed)))
+    return _within_limit(elements)
+
+
+def _within_limit(elements):
+    """依存の指摘の要素を上限（ELEMENTS_MAX）に収める。先頭から切ると、入れ子の多い部品で、後ろに残った侵害された版を見落とす。判定と報告書の版の欄が
+    変わらないように、どの版も 1 つは残す。版だけで上限を超えれば、残存・侵害された版・不明・消滅の順に残す。並びは元のまま"""
+    seen, ranked = set(), []
+    for index, element in enumerate(elements):
+        ranked.append((element["version"] in seen, (element["static"] != R, not element["listed"], element["static"] == V), index))
+        seen.add(element["version"])
+    return [elements[index] for index in sorted(item[-1] for item in sorted(ranked)[:ELEMENTS_MAX])]
 
 
 _LOOKUP_CODES = {"failed": "LOOKUP_FAILED", "partial": "LOOKUP_FAILED", "not_approved": "NOT_APPROVED", "invalid": "UNSUPPORTED_FORMAT"}
 
 
-def _requery(session, ecosystem, entry, ids):
-    """版が変わった依存の記載の判定（同じ retest の実行の依存の照会〔B19〕の新しい結果で決める）。(R・V・U, 根拠, 理由コード)。
-    照会の結果が無ければ U（REMATCH_FAILED。新しい版が助言の範囲の外か分からない）"""
+def _compromised_entries():
+    """既知の侵害版の一覧の、照合に使う項目（一覧を読めなければ None）"""
+    try:
+        return intel_parse.compromised_entries(knowledge.load("compromised"))
+    except BBError:
+        return None
+
+
+def _requery(session, ecosystem, entry, ids, known):
+    """版が変わった依存の記載の判定（既知の侵害版の一覧の項目 known と、同じ retest の実行の依存の照会〔B19〕の新しい結果で決める）。
+    (R・V・U, 根拠, 理由コード)。侵害された版が続けて公開された事案では、上げた先も侵害された版のことがあるので、照会の結果が無くても
+    一覧で確かめる。一覧に無く、照会の結果も無ければ U（REMATCH_FAILED。新しい版が勧告の範囲の外か分からない）"""
+    if any(match["entry_id"] in ids for match in intel_parse.match_compromised_deps(known, [entry])):
+        return R, "advisory_still_applies", None
     package = session.intel_packages().get((ecosystem, _package_key(ecosystem, entry.get("name")), entry.get("version")))
     if package is None:
         return U, "version_changed", "REMATCH_FAILED"
@@ -1002,7 +1029,8 @@ def _requery(session, ecosystem, entry, ids):
         if not isinstance(advisory, dict):
             continue
         names = set([advisory.get("advisory_id")] + [alias for alias in advisory.get("aliases") or [] if isinstance(alias, str)])
-        if names & ids:
+        # 一覧の項目の指摘（CMP-）と、その項目のもとになった勧告は、同じ事案
+        if ids & names.union(intel_parse.match_compromised_ids(known, names)):
             return R, "advisory_still_applies", None
     if package.get("status") == "ok":
         return V, "advisory_not_applicable", None
@@ -1170,7 +1198,7 @@ def _variants(selection_scope, args, requests, findings):
         return []
     label = "最新の報告の未解消すべて" if selection_scope == "latest_report" else "未解消のすべて"
     variants = [{"label": label, "finding_ids": ids}]
-    high = [fid for fid in ids if ((findings.get(fid) or {}).get("severity") or {}).get("level") in ("critical", "high")]
+    high = [fid for fid in ids if severity.at_least(severity.level_of(findings.get(fid) or {}), "high")]
     if high and len(high) < len(ids):
         variants.append({"label": "重大度が High 以上の指摘だけ", "finding_ids": high})
     return variants
@@ -1251,8 +1279,9 @@ def _origin(finding):
 
 
 def _suspect(finding):
-    """元の根拠が成立しない疑い（finding-verifier の判断が needs_human。誤検知候補を含む）"""
-    return ((finding.get("verification") or {}).get("decision")) == "needs_human"
+    """元の根拠が成立しない疑い（finding-verifier の判断が needs_human。誤検知候補を含む）。悪性と報告された部品は、根拠（名前と版の一致）を
+    スクリプトが確かめているので、検証の判断によらず判定する"""
+    return ((finding.get("verification") or {}).get("decision")) == "needs_human" and not severity.malicious(finding)
 
 
 SKIP_HINT_STALE = "hint_stale"
@@ -1797,7 +1826,7 @@ def judge_run(deps, run_id):
     display = ["回帰結果: " + "・".join("%s %d 件" % (RESULT_LABELS[name], counts[name]) for name in ("resolved", "unresolved", "partial", "indeterminate"))]
     if dnp:
         display.append(
-            "判定不能のうち %d 件は、元の所見が再現済みで動的な再確認ができなかったため「修正確認済み」にしていません（静的所見: 解消の見込み）" % dnp
+            "判定不能のうち %d 件は、元の所見が再現済みで動的な再確認ができなかったため「修正確認済み」にしていません（コードでは解消の見込み）" % dnp
         )
     if candidates:
         display.append("誤検知候補 %d 件は判定せず、人の確認に回しました（状態は修正確認待ちのまま）" % len(candidates))

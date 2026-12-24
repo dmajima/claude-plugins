@@ -215,16 +215,15 @@ class TempHome(object):
         scope_common.save_run_doc(self.deps, RUN_ID, doc)
 
     @staticmethod
-    def _consent_input(name, start="2026-11-01", end="2026-12-31"):
-        return {"kind": "customer", "document_ref": "承諾書 2026-001", "customer_name": name, "start": start, "end": end,
-                "hours": None, "input_sha256": "c" * 64}
+    def _consent_input(name):
+        return {"kind": "customer", "document_ref": "承諾書 2026-001", "customer_name": name, "document": None, "input_sha256": "c" * 64}
 
-    def record_customer_consent(self, name="顧客A", start="2026-11-01", end="2026-12-31"):
+    def record_customer_consent(self, name="顧客A", coverage="full"):
         """顧客の承諾の記録（scope/consent.py の customer_record と save_consent。対象フォルダを customers/ に移す）"""
         state = window.load_state(self.deps, RUN_ID)
         loc = scope_common.location(self.deps, state, asset_class="customer", customer_name=name, create=True)
-        doc = scope_consent.customer_record(self.deps, RUN_ID, self._consent_input(name, start, end), "access_admin",
-                                            "full", {"ai", "personal", "return"})
+        doc = scope_consent.customer_record(self.deps, RUN_ID, self._consent_input(name), "access_admin",
+                                            coverage, {"ai", "personal", "return"})
         scope_consent.save_consent(self.deps, loc, doc, RUN_ID)
         return doc
 

@@ -123,7 +123,7 @@ class WorkBudget(unittest.TestCase):
                 else:
                     self.assertEqual(flow.last_envelope("session end")["exit"], 0)
                     self.assertEqual(work_summary(flow)["incomplete"], 0)
-                    self.assertEqual(len(flow.report_files()), 2)
+                    self.assertEqual(sorted(flow.own_report()), ["detail", "html", "summary"])
                 return
             self.assertEqual(len(limited), 1, "LIMIT_EXCEEDED は 1 回だけ")
             stopped = limited[0]

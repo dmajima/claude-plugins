@@ -156,7 +156,7 @@ audit-scope の段ごとの手順と分岐。命令の形の正本は bb.sh の�
 | 呼ばれ方 | 動作 |
 |---|---|
 | 引数 `env`（retest の B07 の next が `ask make --run <R> --step env`） | env-registration.md の 2 章から始める |
-| 引数 `env`（retest の B07 の next が `consent template --run <R>`。登録済みの検証環境の承諾が無い・期限切れ） | env-registration.md の 5 章から始める |
+| 引数 `env`（retest の B07 の next が `consent template --run <R>`。登録済みの検証環境の承諾が無い） | env-registration.md の 5 章から始める |
 | 引数 `confirm`・`approve` の段で `next` に `ask make --step env` が出た | 実行せず、停止（段の外の手順）として戻す（1.3） |
 | 引数 `env` で、B07 の `next` がどちらでもない（前提の不足） | 何も実行せず、`audit-scope env: 停止（前提の不足）` を出して戻す |
 

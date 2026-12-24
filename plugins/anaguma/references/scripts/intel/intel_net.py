@@ -675,12 +675,13 @@ class _QueryRun:
         if cves:
             kev_state, kev_status = self.kev()
             epss_map = self.epss(cves)
-        entries = intel_parse.compromised_entries(compromised_doc) if compromised_doc is not None else []
+        entries = intel_parse.compromised_entries(compromised_doc) if compromised_doc is not None else None
         for pkg in packages:
             annotated = []
             for adv in pkg["advisories"]:
                 adv = intel_parse.annotate_exploitation(adv, kev_state, epss_map, self.today)
-                adv["compromised"] = intel_parse.match_compromised_ids(entries, [adv["advisory_id"]] + adv["aliases"])
+                # 一覧を読めなかったときは、当たらない（空）でなく、分からない（null）にする
+                adv["compromised"] = None if entries is None else intel_parse.match_compromised_ids(entries, [adv["advisory_id"]] + adv["aliases"])
                 annotated.append(adv)
             annotated.sort(key=intel_parse.exploitation_sort_key)
             pkg["advisories"] = annotated
@@ -819,9 +820,9 @@ def impact_lines(doc):
     if counts["not_approved"]:
         lines.append("%d 件のパッケージは照会していません（照会の承認がありません）" % counts["not_approved"])
     if counts["kev_unknown"]:
-        lines.append("%d 件の助言は KEV の掲載を確かめられず、『未掲載』ではありません" % counts["kev_unknown"])
+        lines.append("%d 件の勧告は KEV の掲載を確かめられず、『未掲載』ではありません" % counts["kev_unknown"])
     if counts["epss_unknown"]:
-        lines.append("%d 件の助言は EPSS の値を取得できませんでした" % counts["epss_unknown"])
+        lines.append("%d 件の勧告は EPSS の値を取得できませんでした" % counts["epss_unknown"])
     if counts["cache_stale"]:
         lines.append("%d 件のパッケージは期限切れのキャッシュ（取得日つき）の結果です" % counts["cache_stale"])
     return lines

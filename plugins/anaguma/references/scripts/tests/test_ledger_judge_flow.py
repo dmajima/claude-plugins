@@ -348,7 +348,7 @@ class JudgeFlow(Base):
         regression = finding["last_regression"]
         self.assertEqual(finding["state"]["value"], "fixed")
         self.assertEqual((regression["result"], regression["confidence"], regression["range"], regression["version_check"]), ("resolved", "firm", "local", "declared"))
-        self.assertEqual(state_map.load().display(finding), "修正確認済み（検証環境）（版は未検証）")
+        self.assertEqual(state_map.load().display(finding), "修正確認済み（検証環境・修正を含む版かは未確認）")
         self.assertFalse(nsm.in_numerator(finding))
 
     def test_dynamic_verified_version(self):
@@ -549,6 +549,16 @@ class JudgeFlow(Base):
         self.assertEqual(other["last_regression"]["result"], "unresolved")
         self.assertEqual(other["last_regression"]["range"], "static_only")
 
+    def test_listed_in_kev_is_in_the_high_variant(self):
+        """「重大度が High 以上の指摘だけ」の変種は、報告書と同じ重大度で選ぶ（KEV に載った依存は、照会元の区分が Medium でも入る）"""
+
+        def finding(level, confidence, listed):
+            return {"severity": {"level": level}, "confidence": {"level": confidence}, "source": {"kev": {"listed": listed}}}
+
+        findings = {"a": finding("medium", "firm", True), "b": finding("medium", "tentative", True), "c": finding("medium", "firm", False), "d": finding("high", "firm", None)}
+        variants = judge._variants("open", {}, [{"finding_id": fid} for fid in sorted(findings)], findings)
+        self.assertEqual(variants[1], {"label": "重大度が High 以上の指摘だけ", "finding_ids": ["a", "b", "d"]})
+
     def test_arguments_make_no_variants(self):
         before = self.write({"conf/nginx.conf": NGINX, "conf/site.conf": NGINX})
         ids = self.seed([dict(CONFIG_SPEC), dict(CONFIG_SPEC, path="conf/site.conf", level="medium")], before)
@@ -570,6 +580,21 @@ class JudgeFlow(Base):
         finding = self.finding(ids[0])
         self.assertEqual((finding["state"]["value"], finding["last_regression"]), ("fix_pending", None))
         self.assertTrue(any("誤検知候補" in line for line in judged["display"]))
+
+    def test_malicious_package_is_judged(self):
+        """悪性と報告された部品は、検証の AI が人の確認に回していても判定する（根拠は名前と版の一致で、スクリプトが確かめている）。勧告の指摘は候補のまま"""
+        before = self.write({"requirements.txt": ["telnyx==4.87.1", "requests==2.19.0"]})
+        given = {"kind": "advisory", "path": "requirements.txt", "ecosystem": "PyPI", "needs_human": True}
+        blank = {"withdrawn": False, "cvss": [], "kev": None, "epss": None, "fetched_at": None, "aliases": []}
+        ids = self.seed([
+            dict(given, name="telnyx", version="4.87.1", advisory_id="CMP-20", source=dict(blank, data_source="compromised")),
+            dict(given, name="requests", version="2.19.0", source=dict(blank, data_source="osv")),
+        ], before)
+        self.retest()
+        self.call("static")
+        self.call("version")
+        self.assertEqual(self.call("judge")["data"]["candidates"], ids[1:])
+        self.assertEqual([(self.finding(fid)["state"]["value"], (self.finding(fid)["last_regression"] or {}).get("result")) for fid in ids], [("open", "unresolved"), ("fix_pending", None)])
 
     def test_changed_state_is_skipped(self):
         """B24 の後に受容に変わった指摘（付録 D の 4 の 21 行）は判定の対象外。台帳の状態を変えない"""

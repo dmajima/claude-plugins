@@ -1684,7 +1684,12 @@ PROBE_RELPATH = names.DATA_ROOT_SLASH + "/.bb-probe"
 TRACKED_RELPATH = ".claude/.local/"
 
 
-def _in_repo_source(source, repo_root, deps):
+# 成果物の置き場所（対象のリポジトリの .agent/.local の下）の除外の確認に使う綴り
+OUTPUT_PROBE_RELPATH = names.OUTPUT_ROOT_SLASH + "/.bb-probe"
+OUTPUT_TRACKED_RELPATH = names.OUTPUT_ROOT_SLASH + "/"
+
+
+def _in_repo_source(source, repo_root, deps, storage=True):
     """除外の出どころがリポジトリの中の .gitignore か .git/info/exclude か（グローバルの除外は数えない）"""
     if not source:
         return False
@@ -1693,19 +1698,17 @@ def _in_repo_source(source, repo_root, deps):
         if any(part in ("", ".", "..") for part in parts):
             return False
         return source == ".git/info/exclude" or parts[-1] == ".gitignore"
-    common = run("common_dir", cwd=repo_root, deps=deps, storage=True)
+    common = run("common_dir", cwd=repo_root, deps=deps, storage=storage)
     if not common.ok:
         return False
     common_dir = resolve_dir(common.out, repo_root)
     return common_dir is not None and safe_io.same_path(source, os.path.join(common_dir, "info", "exclude"))
 
 
-def exclusion_detail(repo_root, deps=None):
-    """保存先の除外の確認（利用者の保存先のリポジトリ。git_ro.run の storage）。{"state": paths.EXCLUDED・
-    NOT_EXCLUDED・UNKNOWN, "reason": 符号, "source": 出どころか None}。
-    git を呼べなかったときは "detail" に git を呼ばなかった理由の細目（GitResult.detail。無ければ None）も入れる（B05 の表示）"""
+def _exclusion(repo_root, deps, probe, tracked_path, storage):
+    """probe（リポジトリのルートからの相対）が除外されているかと、tracked_path の下に追跡済みのファイルが無いかの確かめ"""
     root = safe_io.realpath(repo_root)
-    result = run("check_ignore", (PROBE_RELPATH,), cwd=root, deps=deps, storage=True)
+    result = run("check_ignore", (probe,), cwd=root, deps=deps, storage=storage)
     if not result.ok:
         return {"state": paths.UNKNOWN, "reason": result.kind, "source": None, "detail": result.detail}
     if result.code == 1:
@@ -1715,14 +1718,56 @@ def exclusion_detail(repo_root, deps=None):
         return {"state": paths.UNKNOWN, "reason": "unparsed", "source": None}
     if parsed["negated"]:
         return {"state": paths.NOT_EXCLUDED, "reason": "negated", "source": parsed["source"]}
-    if not _in_repo_source(parsed["source"], root, deps):
+    if not _in_repo_source(parsed["source"], root, deps, storage):
         return {"state": paths.NOT_EXCLUDED, "reason": "outside_repo_source", "source": parsed["source"]}
-    tracked = run("tracked_under", (TRACKED_RELPATH,), cwd=root, deps=deps, storage=True)
+    tracked = run("tracked_under", (tracked_path,), cwd=root, deps=deps, storage=storage)
     if not tracked.ok:
         return {"state": paths.UNKNOWN, "reason": tracked.kind, "source": parsed["source"], "detail": tracked.detail}
     if split_nul(tracked.out):
         return {"state": paths.NOT_EXCLUDED, "reason": "tracked_files", "source": parsed["source"]}
     return {"state": paths.EXCLUDED, "reason": "excluded", "source": parsed["source"]}
+
+
+def exclusion_detail(repo_root, deps=None):
+    """保存先の除外の確認（利用者の保存先のリポジトリ。git_ro.run の storage）。{"state": paths.EXCLUDED・
+    NOT_EXCLUDED・UNKNOWN, "reason": 符号, "source": 出どころか None}。
+    git を呼べなかったときは "detail" に git を呼ばなかった理由の細目（GitResult.detail。無ければ None）も入れる（B05 の表示）"""
+    return _exclusion(repo_root, deps, PROBE_RELPATH, TRACKED_RELPATH, True)
+
+
+def _folded(path):
+    """大文字小文字を区別しないファイルシステムの OS では、そろえた綴り"""
+    return path.casefold() if os.name == "nt" or sys.platform == "darwin" else path
+
+
+def output_exclusion(repo_root, files, deps=None):
+    """成果物の置き場所（対象のリポジトリの .agent/.local の下）が、git の管理から除外されているかの確かめ（読み取りだけ。返り値の形は
+    exclusion_detail と同じ）。files は、置き場所に実際にあるファイルの、ルートからの相対（/ 区切り）。対象の .gitignore は信用しないので、
+    印の名前 1 つでなく、どのファイルも無視されることを確かめ（置き場所の中だけを戻す書き方でも警告が消えない）、追跡済みの一覧は、
+    大文字小文字の違う綴りも同じ場所として照らす。対象のリポジトリで呼ぶので、.git の確かめは対象を読む呼び出しと同じ形（storage で
+    ない）にかける。置き場所は変えず、除外されていなければ実行の最後（B31）に警告するためだけに使う"""
+    detail = _exclusion(repo_root, deps, OUTPUT_PROBE_RELPATH, OUTPUT_TRACKED_RELPATH, False)
+    if detail["state"] != paths.EXCLUDED:
+        return detail
+    root = safe_io.realpath(repo_root)
+    wanted = set(b"./" + os.fsencode(rel) for rel in files)
+    if wanted:
+        result = run("ignored_paths", cwd=root, deps=deps, stdin=b"\0".join(sorted(wanted)) + b"\0")
+        if not result.ok:
+            return dict(detail, state=paths.UNKNOWN, reason=result.kind, detail=result.detail)
+        data = result.data if isinstance(result.data, bytes) else (result.out or "").encode("utf-8", "surrogateescape")
+        if wanted - set(data.split(b"\0")):
+            return dict(detail, state=paths.NOT_EXCLUDED, reason="not_ignored")
+    entries = run("index_entries", cwd=root, deps=deps)
+    if not entries.ok:
+        return dict(detail, state=paths.UNKNOWN, reason=entries.kind, detail=entries.detail)
+    try:
+        tracked = [path for _mode, _oid, _stage, path in parse_index_entries(entries.out)]
+    except ValueError:
+        return dict(detail, state=paths.UNKNOWN, reason="unparsed")
+    if any(_folded(path).startswith(_folded(OUTPUT_TRACKED_RELPATH)) for path in tracked):
+        return dict(detail, state=paths.NOT_EXCLUDED, reason="tracked_files")
+    return detail
 
 
 def check_excluded(repo_root, deps=None):

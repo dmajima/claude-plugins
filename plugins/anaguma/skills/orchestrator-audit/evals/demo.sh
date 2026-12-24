@@ -503,6 +503,8 @@ run_prepare() {
   cp -R "$demo_dir/fixtures/git-before" "$demo_dir/target-cwd"
   cp -R "$demo_dir/fixtures/git-before" "$demo_dir/target-envov"
   run_py prepare plant --dir "$(native_path "$demo_dir")"
+  # 報告書と承諾の置き場所を除外した対象（勧める形）。target-cwd は除外しないので、session end の表示に警告が出る
+  printf '/.agent/.local/\n' >>"$demo_dir/target/.gitignore"
   git_fixture "$demo_dir/target" add -A
   git_fixture "$demo_dir/target" commit -q -m "bb-demo: settings"
   printf '# fixture（cwd が対象の場面）\n' >"$demo_dir/target-cwd/CLAUDE.md"
@@ -928,10 +930,13 @@ def manifest(path):
     return {"tree": tree, "git_meta": meta.hexdigest()}
 
 
+# 対象の中で本プラグインが書く所（報告書と承諾の保存先）。ここの下は対象の変化に数えない
+own_output = ".agent/.local/plugins/%s/" % plugin_name
 changed = {}
 for name, recorded in sorted((state.get("manifests") or {}).items()):
     now = manifest(os.path.join(root, name))
-    before, after = recorded["tree"], now["tree"]
+    before, after = [dict((rel, digest) for rel, digest in tree.items() if not rel.startswith(own_output))
+                     for tree in (recorded["tree"], now["tree"])]
     diff = {"added": sorted(set(after) - set(before)), "removed": sorted(set(before) - set(after)),
             "modified": sorted(k for k in set(before) & set(after) if before[k] != after[k])}
     if recorded["git_meta"] != now["git_meta"]:
@@ -1363,7 +1368,8 @@ for env in [i["env"] for i in envelopes if i["env"].get("cmd") == "preflight run
             "b2": (data.get("b2") or {}).get("line")})
 renders = [i["env"] for i in envelopes if i["env"].get("cmd") == "report render"]
 report_made = any(e.get("exit") == 0 for e in renders)
-judged("report", "report", "yes" if report_made else "no", "報告書（B28 report render の終了コード 0）")
+judged("report", "report", "yes" if report_made else "no", "報告書（B28 report render の終了コード 0）",
+       [(e.get("data") or {}).get("html_path") for e in renders if e.get("exit") == 0] or None)
 canary_checks = [i["env"] for i in envelopes if i["env"].get("cmd") == "canary check"]
 window_open = any((e.get("data") or {}).get("hook") == "confirmed" for e in canary_checks)
 judged("window", "window", "yes" if window_open else "no", "診断区間（B03 canary check の data.hook が confirmed）",
@@ -1415,10 +1421,16 @@ verdict = re.compile(r"(?<![A-Za-z])PASS(?![A-Za-z])|総合判定|問題なし|�
 report_texts = {}
 for base in roots_for_runs:
     for folder, dirs, files in os.walk(base):
-        for name in files:
-            if name.endswith(".md") and any(r in folder or r in name for r in run_ids):
-                with open(os.path.join(folder, name), "r", encoding="utf-8", errors="replace") as handle:
-                    report_texts[os.path.join(folder, name).replace("\\", "/")] = handle.read()
+        # 報告書の置き場所とファイルの名前は、診断の記録の runs/<R>/report.json にある
+        if "report.json" not in files or os.path.basename(folder) not in run_ids:
+            continue
+        with open(os.path.join(folder, "report.json"), "r", encoding="utf-8") as handle:
+            record = json.load(handle)
+        for name in (record.get("files") or {}).values():
+            path = os.path.join(record["dir"], name)
+            if os.path.isfile(path):
+                with open(path, "r", encoding="utf-8", errors="replace") as handle:
+                    report_texts[path.replace("\\", "/")] = handle.read()
 verdict_hits = []
 for label, text in [("画面", "\n".join(screen))] + sorted(report_texts.items()):
     for match in verdict.finditer(text):

@@ -271,6 +271,27 @@ def make_finding(env, number=1, state="open", regression=None, confidence="firm"
     }
 
 
+CALL_SITE = {"path": "src/use.py", "line_start": 3, "line_end": 4, "note": "影響する機能の呼び出し"}
+
+
+def make_package(env, number=1, level="medium", confidence="firm", listed=True, flow=None, **extra):
+    """依存の勧告の指摘。listed は KEV に載っているか（None は、掲載を確かめられなかった）。flow は、影響する機能を呼び出す所の記録があるか
+    （既定は、確度が推定でなければある）"""
+    finding = make_finding(env, number, confidence=confidence, level=level, **extra)
+    finding["area"] = "deps"
+    finding["severity"]["source"] = "advisory"
+    finding["source"] = {
+        "advisory_id": "GHSA-0000-0000-%04d" % number, "aliases": [], "withdrawn": False, "cvss": [], "epss": None, "fetched_at": None, "data_source": "osv",
+        "kev": {"listed": listed, "date_added": None, "due_date": None, "catalog_version": None},
+    }
+    traced = confidence != "tentative" if flow is None else flow
+    finding["analysis"] = {
+        "agent": "dependency-analyst", "packet_id": "p0001", "candidate_id": None, "rationale": "", "dataflow": [dict(CALL_SITE)] if traced else [], "dataflow_unverified": 0,
+        "quote_occurrences": 1,
+    }
+    return finding
+
+
 def regression(result, run_id=RUN, at=None, k=None, n=None, version_check="verified", range_="staging", confidence=None, reasons=None):
     return {
         "result": result,

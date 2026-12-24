@@ -3,6 +3,8 @@
 - 秘密と個人情報の形のカナリア（ファイルに書かず、実行時に組み立てる〔spec 11.5〕）と、変形（符号化）の作り方
 - 表の文の部品（[["text", 文字列], ["canary", 名前], ["encoded", 符号, 名前], ["cp", 符号位置]]）から文を組み立てる
 - Markdown のコードブロックの内と外の分け方・表の行のセルの取り出し
+- HTML の報告書の読み取り（PageReader）と、形の誤り（page_problems。閉じタグ・id・リンクの先・読み込み・CSP）の一覧
+- 報告書のある実行の記録（bb.report/1）だけを置く（報告書を作らずに、報告の有無を見る所の材料にする）
 """
 import sys
 
@@ -13,7 +15,13 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import base64
 import binascii
+import collections
+import hashlib
+import html.parser
+import os
 import re
+
+from core import outputs
 
 # 16 進にしたときに数字だけの並びが長くならない文字（カード番号の形に偶然当たらないように）
 _HEX_SAFE = ("jJkKlLmMnNoOzZ" * 3)[:36]
@@ -41,6 +49,14 @@ def canaries():
         "bearer_tilde_value": "Q~" * 10,
         "binary": bytes(range(1, 31)) + bytes(range(200, 230)),
     }
+
+
+def add_report_record(target_dir, run_id, roots, day="20261101", coverage=outputs.COVERAGE_AUDIT):
+    """{対象フォルダ}/runs/<run_id>/report.json を置く（報告書のファイルは作らない）"""
+    names = {"html": "Report_app_%s.html" % day, "summary": "summary.md", "detail": "detail.md"}
+    digests = dict((name, "0" * 64) for name in names)
+    folder = os.path.join(target_dir, "output", day + "_reports")
+    outputs.save_report(target_dir, run_id, folder, names, digests, 0, "2026-11-01T00:00:00.000Z", roots, coverage)
 
 
 def _data(value):
@@ -134,3 +150,96 @@ def table_cells(line):
         index += 1
     cells.append("".join(current).strip())
     return cells
+
+
+# ---- HTML の報告書 ----
+
+VOID_TAGS = frozenset(("meta", "input", "br", "hr", "img", "link", "base"))
+# 報告書に使わないタグと属性（外部の読み込み・属性の中のスクリプトとスタイル・送信）
+LOADING_TAGS = frozenset(("img", "link", "iframe", "frame", "object", "embed", "applet", "base", "svg", "math", "video", "audio", "source", "track", "portal"))
+ACTIVE_ATTRIBUTES = frozenset(("style", "src", "srcset", "action", "formaction", "ping", "background", "poster", "srcdoc", "data"))
+
+
+class PageReader(html.parser.HTMLParser):
+    """タグの対応・属性・文を集める（文は、コードの中〔pre〕と外を分ける）"""
+
+    def __init__(self):
+        super(PageReader, self).__init__(convert_charrefs=True)
+        self.stack = []
+        self.errors = []
+        self.tags = []  # [(名前, 属性の辞書)]
+        self.raw = {"style": [], "script": []}
+        self.text = []
+        self.code = []
+
+    def handle_starttag(self, tag, attrs):
+        if len(attrs) != len(dict(attrs)):
+            self.errors.append("属性の重なり: %s" % tag)
+        self.tags.append((tag, dict(attrs)))
+        if tag not in VOID_TAGS:
+            self.stack.append(tag)
+
+    def handle_endtag(self, tag):
+        if not self.stack or self.stack.pop() != tag:
+            self.errors.append("閉じタグの食い違い: %s（%s 行）" % (tag, self.getpos()[0]))
+
+    def handle_data(self, data):
+        if self.stack and self.stack[-1] in self.raw:
+            self.raw[self.stack[-1]].append(data)
+        elif "pre" in self.stack:
+            self.code.append(data)
+        else:
+            self.text.append(data)
+
+    def attrs(self, name):
+        return [attrs[name] for _tag, attrs in self.tags if name in attrs]
+
+    def with_class(self, name):
+        """class に name を持つ要素の属性の並び"""
+        return [attrs for _tag, attrs in self.tags if name in (attrs.get("class") or "").split()]
+
+
+def read_page(page):
+    reader = PageReader()
+    reader.feed(page)
+    reader.close()
+    return reader
+
+
+def digest_source(text):
+    """CSP に書く、埋め込んだ文のハッシュ"""
+    return "'sha256-%s'" % base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode("ascii")
+
+
+def page_problems(page):
+    """HTML の報告書の形の誤りの並び（無ければ空）: 閉じタグ・id の重なり・ページの中のリンクと参照の先・外部の読み込み・外へのリンクの
+    印・埋め込んだ 2 つと CSP の一致"""
+    reader = read_page(page)
+    problems = list(reader.errors) + ["閉じていないタグ: " + tag for tag in reader.stack]
+    ids = collections.Counter(reader.attrs("id"))
+    problems += ["id の重なり: " + value for value, count in sorted(ids.items()) if count > 1]
+    for tag, attrs in reader.tags:
+        if tag in LOADING_TAGS:
+            problems.append("使わないタグ: " + tag)
+        problems += ["使わない属性: %s %s" % (tag, name) for name in attrs if name in ACTIVE_ATTRIBUTES or name.startswith("on")]
+        href = attrs.get("href")
+        if href is not None and href.startswith("#"):
+            if href[1:] not in ids:
+                problems.append("リンクの先が無い: " + href)
+        elif href is not None and (tag != "a" or not href.startswith("https://") or (attrs.get("target"), attrs.get("rel")) != ("_blank", "noopener noreferrer")):
+            problems.append("外へのリンクの形: " + href)
+        for name in ("aria-controls", "aria-labelledby", "for", "form"):
+            if name in attrs and attrs[name] not in ids:
+                problems.append("参照の先が無い: %s=%s" % (name, attrs[name]))
+    if [len(reader.raw[name]) for name in ("style", "script")] != [1, 1]:
+        problems.append("style と script が 1 つずつでない")
+    else:
+        policy = [attrs.get("content") for _tag, attrs in reader.tags if attrs.get("http-equiv") == "Content-Security-Policy"]
+        wanted = "default-src 'none'; style-src %s; script-src %s; base-uri 'none'; form-action 'none'" % (
+            digest_source(reader.raw["style"][0]), digest_source(reader.raw["script"][0])
+        )
+        if policy != [wanted]:
+            problems.append("CSP が埋め込んだ物と合わない: %r" % (policy,))
+        elif page.index("Content-Security-Policy") > page.index("<style>"):
+            problems.append("CSP が style の後ろにある")
+    return problems

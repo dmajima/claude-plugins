@@ -49,7 +49,7 @@
 | `exposure` | `public_unauth`・`public_auth`・`internal`・`unknown` |
 | `data_class` | `personal`・`credential`・`payment`・`other`・`unknown` |
 | `base_risk` | `high`・`mid`・`low`・null。本プラグインの基準（影響と前提条件。`../severity/decision-table.json` の inputs.base_risk の definition）で、言えなければ null（未分類）。外部の資料の危険度の区分を当てはめない |
-| `remediation` | 差分の形の修正案・根本的解決・保険的対策・恒久テストのコード案。対象には書き込まない |
+| `remediation` | 差分の形の修正案・根本的解決・保険的対策・恒久テストのコード案。対象のコードと設定は変えない |
 | `dynamic_hint` | 任意。動的な再確認の手掛かり（下の「dynamic_hint」）。書けない項目は null（欄が無いのと同じ扱い） |
 | `coverage` | 観点ごとの見た範囲と結果（網羅の閉包の材料。未判定は blocked になる） |
 
@@ -87,7 +87,7 @@ retest の静的の再検査（B24）が、台帳の手掛かりと環境の bas
 - 再検出: 同じ指紋の再検出は新しい手掛かりで置き換える。再検出で null・欄なし・捨てられた手掛かりのときは、前の手掛かりも取り消す（fail-closed）
 - 古さ: 台帳は手掛かりを記録した時点の根拠のファイルのハッシュを持つ。retest は能動の要求を作る前に今のハッシュと比べ、変わっていれば能動の要求を作らない（静的の確認で閉じ、理由を記録する）。承認の画面には要求ごとの経路・パラメータ・件数と、「参照系の確認は監査の時点〈run_id〉のコード」が出る
 - 要求を作らない指摘: 手掛かりの無い指摘（能動・受動とも。根の経路 `/` にも、推測したほかの経路にも代えない。元が再現済みなら DYNAMIC_NOT_PERFORMED）と、finding-verifier が needs_human にした指摘・検証されていない seed の外の指摘（能動）
-- dependency-analyst は書かない（助言の指摘の手掛かりは `hint_not_applicable` で捨てる）
+- dependency-analyst は書かない（勧告の指摘の手掛かりは `hint_not_applicable` で捨てる）
 
 ## 3. finding-verifier
 

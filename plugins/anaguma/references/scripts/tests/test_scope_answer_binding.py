@@ -131,11 +131,9 @@ def scenario_customer_approve(test, home):
     env = ok(test, make(home, "asset"))
     ok(test, record(home, "asset", home.answer(env, [[2]])))
     ok(test, lib.call(consent_mod, ["consent", "template", "--run", RUN], home.deps))
-    today = lib.NOW.date()
     home.write_inbox(
         "consent-1.txt",
-        "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n"
-        "開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat()),
+        "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n",
     )
     ok(test, lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", "consent-1.txt"], home.deps))
     ok(test, lib.call(plan_mod, ["plan", "make", "--run", RUN], home.deps))
@@ -445,8 +443,7 @@ class Hardening(unittest.TestCase):
     def test_ld95_customer_consent_points_are_bound(self):
         home = self.home("audit")
         env = self.customer_approve(home)
-        today = lib.NOW.date()
-        points = "（顧客 株式会社サンプル・承諾書 SOW-2026-001・期間 %s〜%s）" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat())
+        points = "（顧客 株式会社サンプル・承諾書 SOW-2026-001）"
         coverage = env["data"]["ask"]["questions"][1]
         self.assertEqual(coverage["header"], "承諾書の範囲")
         # 問は見出しで区別し、問の文に丸数字を振らない（条件で出ない問があり、画面の番号が飛ぶため）
@@ -468,19 +465,28 @@ class Hardening(unittest.TestCase):
             "dynamic": {"env_id": env_id, "class": "staging", "requests": [{"url": "https://staging.example.com/x"}]},
         }
 
-    def test_ld95_env_consent_period_in_approval(self):
-        run_doc = {"consent_input": {"kind": "env", "start": "2026-11-22", "end": "2026-12-23"}}
+    def test_ld95_env_consent_in_approval(self):
+        run_doc = {"consent_input": {"kind": "env", "approver_role": "情報システム部長", "basis_ref": "TICKET-42"}}
         scope_doc = {"environments": [{"env_id": "e1", "registered_unbound": False}]}
         text = ask.approval_text(self.plan_stub(), run_doc, scope_doc)
         self.assertEqual(
             text.split("\n")[0],
-            "対象: 区分 検証環境・ホスト staging.example.com（送信先 https://staging.example.com:443／承諾 期間 2026-11-22〜2026-12-23（この実行の入力）／計画 ffffffffffff）",
+            "対象: 区分 検証環境・ホスト staging.example.com（送信先 https://staging.example.com:443／承諾 情報システム部長・TICKET-42（この実行の入力）／計画 ffffffffffff）",
         )
         self.assertEqual(len(text.split("\n")), 2)
-        # 顧客の入力・入力なしは承認の 1 行目に期間を足さない（顧客は ⑤ の問の文に要点を入れる）
-        for doc in ({"consent_input": {"kind": "customer", "start": "x", "end": "y"}}, {"consent_input": None}, None):
+        # 自己申告の根拠は、記録の符号でなく文で示す
+        declared = {"consent_input": {"kind": "env", "approver_role": "担当者", "basis_ref": consent_mod.SELF_DECLARED}}
+        self.assertIn("承諾 担当者・参照なし（自己申告）（この実行の入力）", ask.approval_text(self.plan_stub(), declared, scope_doc))
+        # 顧客の入力・入力なしは承認の 1 行目に承諾を足さない（顧客は ⑤ の問の文に要点を入れる）
+        for doc in ({"consent_input": {"kind": "customer", "customer_name": "x"}}, {"consent_input": None}, None):
             with self.subTest(run_doc=doc):
-                self.assertNotIn("承諾 期間", ask.approval_text(self.plan_stub(), doc, scope_doc))
+                self.assertNotIn("この実行の入力", ask.approval_text(self.plan_stub(), doc, scope_doc))
+
+    def test_consent_document_name_is_bound(self):
+        # 承諾書のファイルを渡したときは、⑤ の問の文にファイルの名前が入る（問のハッシュで回答に結び付く）
+        given = lib.customer_input(document={"name": "承諾書.pdf", "path": "C:/x/承諾書.pdf", "sha256": "0" * 64, "bytes": 1})
+        question = ask.customer_questions(given)[1][0]["question"]
+        self.assertTrue(question.startswith("承諾書（顧客 株式会社サンプル・承諾書 SOW-2026-001・ファイル 承諾書.pdf）・受託契約・NDA は"), question)
 
     def test_ld95_unbound_registration_is_shown(self):
         cases = (({"env_id": "e1", "registered_unbound": True}, True), ({"env_id": "e1"}, True), ({"env_id": "e1", "registered_unbound": False}, False))

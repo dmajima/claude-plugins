@@ -2,7 +2,7 @@
 
 表の行: 実物の固定文の正本と出典台帳を写した fixture で、必須の節（安全機能の前提・通信とデータの扱い・法的な位置付け・最低版・CI・
 出典と帰属・ライセンス）と、冒頭の節と各節の固定文の逐語、出典と帰属の必須の項目、再配布の語を確かめる。
-LD-90 の (2) の固定文（法的な位置付けの FT-D2・FT-D3、出典と帰属の FT-C3、ライセンスの FT-D1）は rd-012〜rd-020 の行: 欠ける・
+LD-90 の (2) の固定文（法的な位置付けの FT-LR・FT-D3、出典と帰属の FT-C3、ライセンスの FT-D1）は rd-012〜rd-020 の行: 欠ける・
 言い換えた・別の節にある・改行で割った・ライセンスの節が無い・正本に ID が無い（fail-closed）。
 rd-021〜rd-024 の行: commands/ のコマンドが README に「/プラグインの名前:コマンドの名前」で書かれているか（無い・長い名前の一部だけ・
 2 つのうち 1 つだけ）。
@@ -68,7 +68,7 @@ def good_readme():
     parts += ["", "## 通信とデータの扱い", ""] + ["- " + t["FT-H%d" % n] for n in range(1, 5)]
     parts += ["", "## 最低版の扱い", "", "実機で確かめた版と確認日を書く。macOS は未検証。版を取れなければ版不明と出す。"]
     parts += ["", "## CI での利用", "", "CI では CLAUDE.md の変更でも基準が外れ、対話での再確認が要る。"]
-    parts += ["", "## 法的な位置付け", "", t["FT-LG"], "", t["FT-D2"], "", t["FT-D3"]]
+    parts += ["", "## 法的な位置付け", "", t["FT-LG"], "", t["FT-LR"], "", t["FT-D3"]]
     parts += ["", "## 出典と帰属", ""] + attribution_lines() + ["- " + t["FT-C3"]]
     parts += ["", "## ライセンス", "", t["FT-D1"], "", "MIT。出典と帰属の部分は各条件に従い、再配布時は同様の表示が要る。", ""]
     return "\n".join(parts)
@@ -137,15 +137,15 @@ ROWS = (
      ["readme.fixed_text"]),
     ("rd-010", tree(name="docs.md"), ["readme.missing"]),
     ("rd-011", tree(lambda text: text.replace("無保証。", "")), ["readme.attribution"]),
-    # LD-90 の (2): 法的な位置付けの FT-D2・FT-D3、出典と帰属の FT-C3、ライセンスの FT-D1
-    ("rd-012", tree(lambda text: text.replace(texts()["FT-D2"] + "\n", "")), ["readme.fixed_text"]),
+    # LD-90 の (2): 法的な位置付けの FT-LR・FT-D3、出典と帰属の FT-C3、ライセンスの FT-D1
+    ("rd-012", tree(lambda text: text.replace(texts()["FT-LR"] + "\n", "")), ["readme.fixed_text"]),
     ("rd-013", tree(reword("FT-D3", "公認・推奨", "公認")), ["readme.fixed_text"]),
     ("rd-014", tree(move_to("FT-C3", "ライセンス", prefix="- ")), ["readme.fixed_text"]),
     ("rd-015", tree(reword("FT-C3", "原典を確認してください", "原典を確かめてください")), ["readme.fixed_text"]),
     ("rd-016", tree(lambda text: text.replace(texts()["FT-D1"] + "\n", "")), ["readme.fixed_text"]),
     ("rd-017", tree(reword("FT-D1", "無保証で", "\n無保証で")), ["readme.fixed_text"]),
     ("rd-018", tree(drop_section("ライセンス")), ["readme.attribution", "readme.section"]),
-    ("rd-019", tree(move_to("FT-D2", "通信とデータの扱い")), ["readme.fixed_text"]),
+    ("rd-019", tree(move_to("FT-LR", "通信とデータの扱い")), ["readme.fixed_text"]),
     ("rd-020", dict(tree(), **{fixed_text.BOOK: book_without("FT-D1")}), ["readme.fixed_text"]),
     # commands/ のコマンドは README に「/プラグインの名前:コマンドの名前」で書く（参照資料の点検のコマンドを足したときに入れた）
     ("rd-021", dict(tree(), **{"commands/check-refs.md": "x\n"}), ["readme.command"]),

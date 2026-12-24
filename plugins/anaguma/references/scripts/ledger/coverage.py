@@ -1,12 +1,13 @@
 # 網羅の閉包
 # 観点表（knowledge/viewpoints.json）の全項目に、次のどれか 1 つを必ず付ける。黙って穴を消さない
 #   clean（異常なし）・finding（指摘あり）・not_applicable（対象外）・out_of_scope（範囲外）・
-#   unsupported（対象外〔この版では未対応〕）・not_performed（未実施。理由の符号つき）
-# - 版区分が 0.1.0 でない項目: 0.1.x・0.2.0・対象外 → unsupported、範囲外 → out_of_scope（固定注記に出し、表の行にしない）
+#   unsupported（対象外〔この診断では扱わない〕）・not_performed（未実施。理由の符号つき）
+# - 版区分が 0.1.0 でない項目: 0.1.x・0.2.0・対象外 → unsupported、範囲外 → out_of_scope（「リポジトリの内容から判定できない項目」に出し、表の行にしない）
 # - この実行の診断の種類（areas）に当たらない項目 → not_performed（area_not_selected）
 # - 判定の記録（台帳の取り込み）が無い項目は未判定 → not_performed（undetermined）。blocked の記録は not_performed（blocked）
 # - 取り込みの終わっていない packet（発行したのに結果を台帳に取り込んでいない）の観点には、報告書（report_render）が
-#   blocked（not_ingested）の記録を足す。ほかの packet の clean があっても「異常なし」にしない（上限の limit_exceeded と同じ形）
+#   blocked（not_ingested）の記録を足す。ほかの packet の clean があっても「異常なし」にしない（上限の limit_exceeded と同じ形）。
+#   照合では勧告か侵害版の一覧に当たったのに、指摘に入っていない依存があるときの、依存の観点も同じ（unrecorded）
 # - LLM が提案した除外（not_applicable・out_of_scope）は blocked として受け取る（取り込みの側で変換する）
 # - 対象外（not_applicable）はスクリプトが範囲の規則で決めて、呼び手が not_applicable に渡す
 # - retest でだけ使う観点（coverage_scope が retest）は audit の閉包に入れず、other_mode に件数を出す
@@ -22,41 +23,44 @@ if hasattr(sys.stderr, "reconfigure"):
 
 RESULTS = ("clean", "finding", "not_applicable", "out_of_scope", "unsupported", "not_performed")
 LABELS = {
-    "clean": "異常なし",
+    "clean": "指摘なし",
     "finding": "指摘あり",
     "not_applicable": "対象外",
     "out_of_scope": "範囲外",
-    "unsupported": "対象外（この版では未対応）",
+    "unsupported": "対象外（この診断では扱わない）",
     "not_performed": "未実施",
 }
-# 報告書の網羅の状況の語（実施済み = 異常なし・指摘あり / 対象外 = 対象外・範囲外 / SKIPPED（理由）= 未実施）
+# 報告書の診断範囲（項目別の結果）の区分の語（実施済み = 指摘なし・指摘あり / 対象外 = 対象外・範囲外 / 未実施）
 REPORT_GROUPS = {
     "clean": "実施済み",
     "finding": "実施済み",
     "not_applicable": "対象外",
     "out_of_scope": "対象外",
-    "unsupported": "対象外（この版では未対応）",
-    "not_performed": "SKIPPED",
+    "unsupported": "対象外（この診断では扱わない）",
+    "not_performed": "未実施",
 }
 REASON_LABELS = {
     "area_not_selected": "診断の種類を選んでいない",
-    "undetermined": "未判定",
+    "undetermined": "判定の記録なし",
+    "no_files": "この版で調べられる種類のファイルが無い",
     "blocked": "判定できなかった（エージェントの出力の不正・判定の保留）",
     "llm_exclusion": "エージェントの除外の提案（スクリプトの範囲の規則で決めていない）",
     "limit_exceeded": "診断全体の上限で未完了",
     "not_ingested": "取り込みの終わっていない packet",
+    "unrecorded": "照合では当たったのに、対応が必要な指摘に入っていない依存がある",
     "not_queried": "照会していない",
     "unverified_quote": "引用を対象の内容と照合できなかった",
-    "finding_unverified": "網羅の欄の「指摘あり」に、照合できた指摘が無い",
+    "finding_unverified": "「指摘あり」の記録に、照合できた指摘が無い",
     "id_outside_packet": "packet が示した一覧の外の ID",
-    "viewpoint_unknown": "観点表に無い・この版で判定しない観点",
+    "viewpoint_unknown": "診断項目の一覧に無いか、この版で判定しない項目",
     "location_missing": "所在が無い",
-    "out_of_release_language": "seed の無い言語",
+    "out_of_release_language": "調べるパターンの無い言語",
     "lookup_failed": "照会の失敗",
 }
 DETERMINED = ("finding", "clean", "blocked")
 # 取り込みの終わっていない packet の未判定の理由の符号（report/report_render.py が packet の観点に足す）
 NOT_INGESTED = "not_ingested"
+UNRECORDED = "unrecorded"  # 依存の照合では当たったのに、指摘に入っていない（同じく、報告書が依存の観点に足す）
 AREAS = ("static", "config", "deps")
 RELEASE_CURRENT = "0.1.0"
 RELEASE_OUT_OF_SCOPE = "範囲外"
@@ -174,7 +178,7 @@ def closure(viewpoints, areas, determinations, not_applicable=None, area_skips=N
 
 
 def area_status(areas, area_skips=None):
-    """診断の種類ごとの状況: performed（実施済み）か skipped（SKIPPED。理由の符号つき）"""
+    """診断の種類ごとの状況: performed（実施済み）か skipped（未実施。理由の符号つき）"""
     area_skips = dict(area_skips or {})
     status = {}
     for area in AREAS:

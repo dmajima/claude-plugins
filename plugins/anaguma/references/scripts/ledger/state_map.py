@@ -227,11 +227,9 @@ class StateMap(object):
             values[SLOT_DATE] = self._local_date(regression.get("at"), tz)
         text = _fill(cell["display"], cell["slots"], values)
         if state == "fixed" and result == "resolved":
-            label = self.range_labels.get(regression.get("range"))
-            if label:
-                text += "（%s）" % label
-            if regression.get("version_check") == "declared":
-                text += self.version_declared
+            notes = [self.range_labels.get(regression.get("range")), self.version_declared if regression.get("version_check") == "declared" else None]
+            if any(notes):
+                text += "（%s）" % "・".join(note for note in notes if note)
         return text[:DISPLAY_MAX]
 
     def state_label(self, value):

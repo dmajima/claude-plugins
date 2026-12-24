@@ -85,7 +85,7 @@
 |---|---|
 | `matching_rules` | 照合の規則（`adopted_only`・完全一致・可変のタグ・照会の結果・lockfile） |
 | `entries[].adoption` | 持ち主の判定（`verdict` は `use` だけ・`decided` は判定の日）。判定で「使う」となった項目だけを置く（knowledge_lint が確かめる） |
-| `entries[].id`・`name`・`ecosystem`・`package` | ID（`CMP-<番号>`）・名前・エコシステム（`npm`・`pypi`。0.1.0 の照合はこの 2 つだけに当たるので、ほかのエコシステムの項目は置かない）・パッケージ（照合に使う名前） |
+| `entries[].id`・`name`・`ecosystem`・`package` | ID（`CMP-<番号>`。悪性と報告された部品の見分けに使うので、knowledge_lint が形を確かめる）・名前・エコシステム（`npm`・`pypi`。0.1.0 の照合はこの 2 つだけに当たるので、ほかのエコシステムの項目は置かない）・パッケージ（照合に使う名前） |
 | `summary`・`incident` | 要旨と、事案の ID（viewpoints-incidents.json の `incidents`） |
 | `ref_type` | `version`（0.1.0 の照合は可変のタグ〔`mutable_tag`〕の参照を見ないので、`version` の項目だけを置く） |
 | `compromised_versions`・`compromised_range` | 侵害版の版と、版の範囲（0.1.0 の照合は範囲を使わないので null） |
@@ -130,7 +130,7 @@
 | `fetch_urls`・`fetch_urls_status`・`extract` | 自動点検で取得する URL と、その検証の状態と、取り出す欄の ID（`extract_ids` の ID。無ければ空） |
 | `terms_checked`・`terms_status`・`terms_urls` | 根拠の確認: 利用条件を確かめた日・状態（確認済み・停止を確認 など）・規約と根拠の URL |
 | `use`・`use_scope`・`use_conditions` | 許容する用途: `fit`（適合）・`conditional`（条件付き適合）・`reference_only`（参考のみ）・`on_hold`（保留）・`rejected`（不採用）と、判定した使い方・条件の要約。判定は `use_scope` の使い方に限る。`on_hold`・`rejected` の出典は `auto_check` を true にしない（knowledge_lint） |
-| `report_notice` | 報告書の「出典とデータ源」に出す出典の表示（CVSS・EPSS・GitHub Advisory・OSV・KEV・警察庁の統計。IPA の資料は AI 要約の注記を報告書が足す） |
+| `report_notice` | 報告書の「参照資料」に出す出典の表示（CVSS・EPSS・GitHub Advisory・OSV・KEV・警察庁の統計。IPA の資料は AI 要約の注記を報告書が足す） |
 | `affects` | 影響する参照（資産のファイルや、本フォルダ以外の参照。参考のみ・不採用で使わない出典は空） |
 
 ## スクリプトの論理名との対応

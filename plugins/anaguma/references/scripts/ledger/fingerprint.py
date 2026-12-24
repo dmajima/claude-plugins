@@ -495,7 +495,7 @@ def normalize_lines(text, line_start, line_end, language, tokens=None, index=Non
 
 
 def compute(rule_key, path, symbol, normalized):
-    """指紋（64 桁）。rule_key は規則 ID（無ければ観点の ID か助言の ID）、path は normalize_path の後"""
+    """指紋（64 桁）。rule_key は規則 ID（無ければ観点の ID か勧告の ID）、path は normalize_path の後"""
     if not isinstance(rule_key, str) or not rule_key:
         raise ValueError("規則 ID が無い")
     if language_of(path) is None:

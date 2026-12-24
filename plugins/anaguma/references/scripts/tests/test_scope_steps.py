@@ -1,8 +1,8 @@
 # B07 の質問の場面（scope show の steps・need_consent・next）と、その場面から承認の記録までの通し（AC-08・AC-09 の L1）
 # - 表（ac08_scope_steps.json）: retest で範囲が未登録・登録簿と一致しない → asset だけ（retest と env の場面を出さない）、
-#   記録済みの顧客の承諾が期間内 → approve だけ、期限切れ・記録なし → 承諾の入力要求（scope-only でも同じ）
+#   記録済みの顧客の承諾がある → approve だけ、記録なし・scope-only（承諾の更新の入口）→ 承諾の入力要求
 # - scope-only（mode=scope の計画・「登録する」の選択肢・承諾と範囲の記録）・記録済みの承諾での 2 回目（② の 1 問だけ）・
-#   期限切れの承諾の記録し直し・rerun の問の中止（承認を記録しない）
+#   scope-only での承諾の記録し直し・rerun の問の中止（承認を記録しない）
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -69,15 +69,13 @@ def confirmed():
 
 
 def register(home, asset, consent=None):
-    """前の実行で確認済みの範囲（と顧客の承諾の記録）を置く。consent は valid・expired・missing"""
+    """前の実行で確認済みの範囲（と顧客の承諾の記録）を置く。consent は valid・missing"""
     state = home.state()
-    today = lib.NOW.date()
     if asset == "customer":
         loc = common.location(home.deps, state, asset_class="customer", customer_name=CUSTOMER, create=True)
         doc = scope_guard.new_scope(home.deps, state, "customer", scope_guard.customer_block(CUSTOMER), None)
-        spec = {"valid": {"approver": "delegate"}, "expired": {"start": -60, "end": -1}}.get(consent)
-        if spec is not None:
-            consent_mod.save_consent(home.deps, loc, lib.customer_consent(home.deps, today, spec), RUN)
+        if consent == "valid":
+            consent_mod.save_consent(home.deps, loc, lib.customer_consent(home.deps, {"approver": "delegate"}), RUN)
     else:
         loc = common.location(home.deps, state, asset_class=asset, create=True)
         doc = scope_guard.new_scope(home.deps, state, asset)
@@ -86,17 +84,12 @@ def register(home, asset, consent=None):
     return loc
 
 
-def consent_input(home, ref="SOW-2026-001", start=-1, end=30):
+def consent_input(home, ref="SOW-2026-001", document=""):
     """顧客の承諾の入力要求（B08）に返事を書き、B09 に受け付けさせる"""
     code, env = lib.call(consent_mod, ["consent", "template", "--run", RUN], home.deps)
     if (code, env["data"]["kind"]) != (0, "customer"):
         raise AssertionError(env)
-    today = lib.NOW.date()
-    home.write_inbox(
-        env["data"]["inbox_name"],
-        "顧客名（組織名）: %s\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: %s\n開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n"
-        % (CUSTOMER, ref, (today + timedelta(days=start)).isoformat(), (today + timedelta(days=end)).isoformat()),
-    )
+    home.write_inbox(env["data"]["inbox_name"], "\n".join("%s %s" % pair for pair in zip(consent_mod.CUSTOMER_TEMPLATE[1:], (CUSTOMER, ref, document))) + "\n")
     return lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", env["data"]["inbox_name"]], home.deps)
 
 
@@ -163,7 +156,7 @@ class ScopeOnlyRegistration(unittest.TestCase):
         loc = common.location(home.deps, home.state())
         consent_doc, status = consent_mod.load_consent(home.deps, loc)
         self.assertEqual((status, consent_doc["approver_role"]), (registry.FILE_OK, "delegate"))
-        self.assertEqual(consent_mod.gate_codes("customer", consent_doc, lib.NOW.date()), [])
+        self.assertEqual(consent_mod.gate_codes("customer", consent_doc), [])
         scope_doc, status, _loc = scope_guard.load_scope(home.deps, home.state())
         self.assertEqual((status, scope_doc["asset_class"], scope_doc["customer"]["name"]), (registry.FILE_OK, "customer", CUSTOMER))
         self.assertEqual((scope_doc["confirmed"]["run_id"], scope_doc["intel_preapproval"], scope_doc["environments"]), (RUN, None, []))
@@ -189,17 +182,20 @@ class ScopeOnlyRegistration(unittest.TestCase):
 
 
 class RecordedConsent(unittest.TestCase):
-    """記録済みの顧客の承諾が期間内で差分が無い 2 回目の audit は、① と入力要求を出さず ② の 1 問だけ。承諾の記録を書き換えない"""
+    """記録済みの顧客の承諾があり差分が無い 2 回目の audit は、① と入力要求を出さず ② の 1 問だけ。承諾の記録を書き換えない"""
 
     def test_ac09_recorded_consent_asks_only_the_approval(self):
         home = new_home(self)
         loc = register(home, "customer", "valid")
-        before = safe_io.read_text(loc.path(consent_mod.CONSENT_REL))
+        path = common.output_of(home.deps, loc).path(consent_mod.CONSENT_REL)
+        before = safe_io.read_text(path)
         recorded, _status = consent_mod.load_consent(home.deps, loc)
         code, env = show(home)
         self.assertEqual((env["data"]["steps"], env["data"]["need_consent"], env["next"]), (["approve"], False, []))
         home.write_intel(public=3, excluded=1)
-        plan_make(home)
+        code, env = plan_make(home)
+        # 期間は記録しないので、計画の 1 行目に記録した日と、期間を承諾書で確かめる旨を出す
+        self.assertIn("承諾 委任を受けた担当者・SOW-2026-001（2026-11-23 に記録。期間は承諾書で確かめてください）", env["data"]["body"][0])
         code, env = make(home, "approve")
         questions = env["data"]["ask"]["questions"]
         self.assertEqual([question["header"] for question in questions], ["実行の承認"])
@@ -212,21 +208,21 @@ class RecordedConsent(unittest.TestCase):
         self.assertEqual((code, env["data"]["approved"], env["data"]["choice"], env["data"]["intel_preapproval"]), (0, True, "run_without_intel", False))
         after, status = consent_mod.load_consent(home.deps, common.location(home.deps, home.state()))
         self.assertEqual((status, after), (registry.FILE_OK, recorded))
-        self.assertEqual(safe_io.read_text(loc.path(consent_mod.CONSENT_REL)), before)
+        self.assertEqual(safe_io.read_text(path), before)
         scope_doc, _status, _loc = scope_guard.load_scope(home.deps, home.state())
         self.assertEqual((scope_doc["confirmed"]["run_id"], scope_doc["intel_preapproval"]), (RUN, None))
 
 
 class ConsentRenewal(unittest.TestCase):
-    """期限が切れた顧客の承諾を scope-only で記録し直す（B07 の next が承諾の入力要求・③⑤⑥ と ② の 4 問・新しい承諾の記録）"""
+    """顧客の承諾を scope-only で記録し直す（記録済みでも B07 の next が承諾の入力要求・③⑤⑥ と ② の 4 問・新しい承諾の記録）"""
 
-    def test_ac09_expired_consent_is_recorded_again(self):
+    def test_ac09_consent_is_recorded_again_by_scope_only(self):
         home = new_home(self, scope_only=True)
-        register(home, "customer", "expired")
+        register(home, "customer", "valid")
         code, env = show(home)
         self.assertEqual((env["data"]["steps"], env["data"]["need_consent"]), (["approve"], True))
         self.assertEqual(rests(env), ["consent template --run " + RUN])
-        code, env = consent_input(home, ref="SOW-2026-099", start=0, end=60)
+        code, env = consent_input(home, ref="SOW-2026-099")
         self.assertEqual((code, env["data"]["accepted"]), (0, True))
         code, env = plan_make(home)
         self.assertIn("SOW-2026-099", env["data"]["body"][0])
@@ -239,10 +235,8 @@ class ConsentRenewal(unittest.TestCase):
         self.assertEqual((code, env["data"]["approved"]), (0, True))
         self.assertIn(consent_mod.warning_line(["契約終了時の返却と削除"]), env["display"])
         consent_doc, status = consent_mod.load_consent(home.deps, common.location(home.deps, home.state()))
-        today = lib.NOW.date()
         self.assertEqual((status, consent_doc["document_ref"]), (registry.FILE_OK, "SOW-2026-099"))
-        self.assertEqual(consent_doc["period"]["end"], (today + timedelta(days=60)).isoformat())
-        self.assertEqual(consent_mod.gate_codes("customer", consent_doc, today), [])
+        self.assertEqual(consent_mod.gate_codes("customer", consent_doc), [])
 
 
 class RerunAbort(unittest.TestCase):

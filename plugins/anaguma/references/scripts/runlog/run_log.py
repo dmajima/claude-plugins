@@ -17,7 +17,7 @@
 #   append_capability(deps, ctx, permission_witness, egress, source_restriction, proxy)
 #                                                       → probe の強制の強さと witness の権限モード（event の probe_capability）
 #   append_summary(deps, ctx, planned_ids)              → 照合の集計の行
-#   capability_of(load の結果)                          → 報告書の実施概要の強制の強さ・権限モード・ハーネスの注記
+#   capability_of(load の結果)                          → 詳細の「診断方法」の権限モード・ハーネスの注記と、強制の強さ
 #   load(deps, ctx, run_id=None, planned_ids=None)      → {status, problems, rows, header, collation}
 #   collate(rows, planned_ids) と collation_lines(c)    → 照合の集計と表示の行
 import sys
@@ -654,7 +654,7 @@ def append_capability(deps, ctx, permission_witness=None, egress="declared", sou
 
 
 def capability_of(loaded):
-    """報告書の実施概要に出す強制の強さと権限モード（header に、最後の probe_capability の値を重ねる）"""
+    """詳細の「診断方法」に出す権限モードと、強制の強さ（header に、最後の probe_capability の値を重ねる）"""
     header = loaded.get("header")
     if header is None:
         return None
