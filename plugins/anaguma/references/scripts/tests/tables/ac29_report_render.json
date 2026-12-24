@@ -9,7 +9,7 @@
       {"n": 1, "state": "fix_pending", "confidence": "confirmed", "regression": {"result": "indeterminate", "reasons": ["DYNAMIC_NOT_PERFORMED", "NON_INTERACTIVE"], "static_outlook": "likely_resolved"}},
       {"n": 2, "state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["HOOK_NOT_CONFIRMED"]}}]}, "expect": {
     "detail_has": [
-      "判定不能（理由: 非対話のため動的確認を行わなかった）。コードでは解消の見込み。影響: 静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません。次の手段: 対話で retest を実行",
+      "判定不能（理由: 自動の実行（非対話）のため、動的確認を行わなかった）。コードでは解消の見込み。影響: 静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません。次の手段: 対話で retest を実行",
       "理由コード: NON_INTERACTIVE（ほか: DYNAMIC_NOT_PERFORMED）",
       "| 修正確認待ち（再確認: 判定不能）・コードでは解消の見込み |",
       "- 何が起きたか: フックの記録を確認できず、動的確認を始めなかった",
@@ -47,7 +47,7 @@
     "summary_lacks": ["フック未稼働"]}},
   {"id": "ac29r-006", "input": {"asset": "self", "args": {"report_only": true, "areas": []}, "findings": [{"n": 1}], "previous_report": "r20261101T000000Z-0a0b0c0d"}, "expect": {
     "next": "session end",
-    "summary_has": ["この実行は報告書の再生成（report-only）です。診断はしていません（台帳の今の状態を示します）", "（報告書の再生成（report-only））"],
+    "summary_has": ["この実行は報告書の再生成（report-only）です。診断はしていません（台帳の今の状態を示します）", "・種別: 報告書の再生成・実行 ID: "],
     "detail_has": ["診断範囲: 未完了。この実行は報告書の再生成（report-only）で、診断はしていません。", "前回の報告書: r20261101T000000Z-0a0b0c0d", "- 診断の種類: この実行では診断していません（台帳の今の状態を示します）"],
     "display_has": ["・診断範囲: 未完了（この実行では診断していません）"]}},
   {"id": "ac29r-007", "input": {"asset": "self", "mode": "retest", "findings": [
@@ -56,7 +56,7 @@
       {"n": 3, "state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}],
     "events": [{"name": "retest_selected", "finding_ids": [1, 2, 3]}]}, "expect": {
     "next": "tree verify",
-    "detail_has": ["再確認の対象ごとの結果です。\n\n| 該当箇所 | 指摘 ID | 指摘 | 再確認の結果 |", "| 1-1 | BB-", "#### 判定できていない再確認の対象", "未実施（この実行の判定の記録なし）", "| 解消 |", "診断範囲: 未完了。再確認の対象 3 件のうち、1 件を判定しました（判定不能 1 件・未実施 1 件）。", "（再確認（retest））"],
+    "detail_has": ["再確認の対象ごとの結果です。\n\n| 該当箇所 | 指摘 ID | 指摘 | 再確認の結果 |", "| 1-1 | BB-", "#### 判定できていない再確認の対象", "未実施（この実行の判定の記録なし）", "| 解消 |", "診断範囲: 未完了。再確認の対象 3 件のうち、1 件を判定しました（判定不能 1 件・未実施 1 件）。", "・種別: 再確認・実行 ID: "],
     "display_has": ["・診断範囲: 未完了（再確認の対象 3 件: 判定 1 件・判定不能 1 件・未実施 1 件）"]}},
   {"id": "ac29r-008", "input": {"asset": "self", "findings": [
       {"n": 1},
@@ -111,13 +111,13 @@
                     "out_of_release_scope": {"seed_language": {"php": 4}, "lockfile_format": 1}, "languages": ["python", "php"]},
       "intel_results": {"counts": {"packages": 5, "failed": 2, "partial": 0, "not_approved": 1, "with_advisories": 0}, "query_summary": {"requests": 3, "by_destination": {"api.osv.dev": 3}}}}}, "expect": {
     "summary_has": ["FT:FT-K1", "FT:FT-K2", "フック未稼働。書き込みは事後検出のみ", "受容の期限切れで未対応に戻した指摘: 1 件", "診断全体の上限（エージェントの起動の回数）で止めたため、packet 3 件が未完了です"],
-    "detail_has": ["- 何が起きたか: 診断全体の上限（ファイル数・読んだバイト数・エージェントの起動数・再試行の数）を超えた", "未対応（受容の期限切れ 2026-11-01）", "| ファイル | 注意 |\n|---|---|\n| src/x.py | 双方向制御文字（2 件・行 3・9） |", "#### この診断で扱わない言語", "- php: 4 件（対象外。手動確認が必要）", "- 影響: 4 件のファイルは、パターンで照合していません", "- 理由コード: OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）","- 照会に失敗した依存: 2 件（判定不能）", "| 未分類 |", "| 未評価 |"]}},
+    "detail_has": ["- 何が起きたか: 診断全体の上限（ファイル数・読んだバイト数・エージェントの起動数・再試行の数）を超えた", "未対応（受容の期限切れ 2026-11-01）", "| ファイル | 注意 |\n|---|---|\n| src/x.py | 双方向制御文字（2 件・行 3・9） |", "#### この診断で扱わない言語", "- PHP: 4 件（対象外。手動確認が必要）", "- 影響: 4 件のファイルは、パターンで照合していません", "- 理由コード: OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）","- 照会に失敗した依存: 2 件（判定不能）", "| 未分類 |", "| 未評価 |"]}},
   {"id": "ac29r-012", "input": {"asset": "self", "findings": [
       {"n": 1, "state": "accepted", "suppression": {"kind": "accepted", "reason": "社内の閉じた環境でのみ使う", "expires": "2027-03-31"}},
       {"n": 2, "state": "withdrawn", "verification": {"decision": "withdraw", "note": "入力は定数で外部から変えられない", "evidence": [["src/b.py", 3, 4]]}}],
     "events": [{"name": "acceptance_checked", "proposal_status": "ok", "proposal_sha256": null, "items": 3, "unconfirmed": 2, "released": 0}]}, "expect": {
     "detail_has": ["### 受容・撤回した指摘", "#### 受容", "- 提案ファイルによる件数: 受容 1 件・誤検知 0 件", "- 未確認の受容（対話で確かめるまで未対応のまま扱います）: 2 件", "- SQL インジェクション: src/a.py（1 行）\n  - 重大度: High\n  - 期限: 2027-03-31（過ぎると、未対応に戻します）\n  - 理由: 社内の閉じた環境でのみ使う\n  - 決めた者の役割: 情報システム部の責任者", "#### 撤回（誤検知）", "  - 判断した者: 別の AI による検証（人の確認ではありません）", "  - 誤検知の理由（AI の説明・未検証）: 入力は定数で外部から変えられない", "  - 誤検知の根拠の場所: src/b.py（3〜4 行）"],
-    "summary_has": ["受容した指摘 1 件・撤回した指摘（誤検知）1 件は、この表に入れていません（指摘 ID の数）。"]}},
+    "summary_has": ["受容した指摘 1 件・撤回した指摘（誤検知）1 件は、この表に入れていません（件数は、指摘 ID の数です）。"]}},
   {"id": "ac29r-013", "input": {"asset": "self", "events": [{"name": "probe_capability", "witness": "bypassPermissions"}]}, "expect": {
     "detail_has": ["- 権限モードの記録: canary 記録なし・probe bypassPermissions（ハーネスの確認なし。承認は承認画面の記録だけ）"]}},
   {"id": "ac29r-014", "input": {"asset": "company", "hook": "confirmed", "findings": [{"n": 1, "confidence": "tentative"}], "tmp": {"preflight": {"report_notes": ["FT-K1"], "client_version": "2.1.317", "b2": {"line": "検査の状態: フック有効・権限モードdefault・Claude Code 2.1.317。"}}}}, "expect": {
@@ -143,11 +143,11 @@
       "- EPSS: 0.5（パーセンタイル 0.999・スコアの日付 2026-11-21・FIRST と Empirical Security）",
       "- EPSS（FIRST と Empirical Security）: スコアの日付 2026-11-20 〜 2026-11-21・モデルの版 v2026.06.15",
       "- CVSS（照会元の値・FIRST の仕様・未検算）: 4.0 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N（スコア 9.3",
-      "- 侵害された版の一覧との照合: 本プラグインの一覧の 5 項目と、名前と版で照合しました。一致した依存: 記録なし（一致が無いことは、侵害された版が無いことを意味しません）",
+      "- 侵害された版の一覧との照合: 本プラグインの一覧（5 項目）と、依存の名前と版を照合しました。一致した依存: 記録なし（一致が無いことは、侵害された版が無いことを意味しません）",
       "- SRC-IPA-ASW: IPA「安全なウェブサイトの作り方」改訂第 7 版 https://www.ipa.go.jp/security/vuln/websecurity/about.html ・提供者 IPA・版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）・確認日 2026-11-22",
       "- SRC-EPSS: FIRST EPSS（API・日次 CSV） https://www.first.org/epss/ ・提供者 FIRST / Empirical Security・版 ",
       "- SRC-CISA-KEV: CISA Known Exploited Vulnerabilities Catalog（JSON フィード） https://www.cisa.gov/known-exploited-vulnerabilities-catalog ・提供者 CISA・版 ",
-      "次の 3 つから、決定表で決めました: 影響と前提条件の基準 高・露出 ", "- 決定表の行: ",
+      "次の 3 つから、決定表で決めました: 影響と前提条件の基準 高／露出 ", "- 決定表の行: ",
       "影響と前提条件・露出・扱うデータの 3 つから、決定表で決めています。本プラグインの基準（影響と前提条件）による自己評価です。"],
     "detail_lacks": ["利用条件の全文", "terms_ok", "健康診断", "本プラグインの一覧は 0 項目"]}}
 ]}

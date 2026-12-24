@@ -61,14 +61,16 @@ NO_HANDLING = "不要（修正確認済み）"  # 対応が要らない指摘の
 NEW_TAB_NOTE = "外部の資料へのリンク（↗ の印）は、新しいタブで開きます。"
 NOTHING_LEFT = "安全の証明ではありません。診断していない範囲があります"  # 対応が必要な指摘が 0 件のとき（後ろに、場所の案内を続ける）
 ONLY_GUESSES = "いずれも推定の指摘です。診断担当者が確認するまで、修正の依頼に使わないでください。"  # 推定の指摘だけのとき
-# 再確認の結果の、平易な 1 文（後ろに、記録のままの結果を続ける）
+# 再確認の結果の、平易な 1 文（後ろに、記録のままの結果を続ける）。修正を確認したときは、何で確認したかで文を分ける
+RECHECK_STATIC = "コードで、修正を確認しました。動いている環境では確認していません。"
+RECHECK_RUNNING = "検証環境で、修正を確認しました。"
+RECHECK_DECLARED = "修正した版が使われているかは、確認していません。"
 RECHECK_WORDS = {
-    "resolved": "修正を確認しました。確認した範囲は、下の行のとおりです。",
     "partial": "一部だけ修正されています。",
-    "unresolved": "まだ修正されていません。",
+    "unresolved": "確認したコードに、修正が見られません。",
     "indeterminate": "修正されたかどうかを判定できませんでした。修正確認済みには数えていません。",
 }
-RECHECK_LIKELY = "修正は入っている見込みですが、動いている環境での確認が済んでいないため、「修正確認済み」にしていません。"
+RECHECK_LIKELY = "コードには、修正が入っている見込みです。検証環境で再現した指摘なので、検証環境での確認が済むまで「修正確認済み」にしません。"
 NEVER_FOLDED = frozenset(("用語",))  # 行が多くても折りたたまない表（初めの列の名前）
 _FINDING_ID = re.compile(schema.FINDING_ID)
 
@@ -249,8 +251,7 @@ class Page(object):
         def flush():
             if pending:
                 body = self._list(pending)
-                count = sum(1 for item in pending if isinstance(item, Entry)) or len(pending)
-                out.append(self._fold("%sの一覧（%d 件）" % (names[0], count), body) if len(pending) > FOLD_ROWS else body)
+                out.append(self._fold("%sの一覧（%d 件）" % (names[0], len(pending)), body) if len(pending) > FOLD_ROWS else body)
                 del pending[:]
 
         for item in items:
@@ -310,12 +311,13 @@ class Page(object):
         )
 
     def _places(self, spots, limit=None, filtered=True):
-        """該当箇所の並び（升目・番号・所在。それぞれの箇所へのリンク）。推定と、修正確認待ち・修正確認済みの箇所は、語でも示す（確認した範囲も）。
+        """該当箇所の並び（升目・番号・所在。それぞれの箇所へのリンク）。同じ場所に別の問題もあれば、その名前を添える。推定と、修正確認待ち・修正確認済みの箇所は、語でも示す（確認した範囲も）。
         filtered=False は、一覧の絞り込みに合わせて隠さない所（優先対応事項）"""
         rows = []
         for spot in spots[:limit]:
             words = ["推定"] if self._trust(spot) == "tentative" else []
             words += [self.r.spot_status(spot)] if _state(spot) != "open" else []
+            words += ["ほかに: " + _join(spot.also)] if spot.also else []
             place = self._spot_id(spot)
             rows.append(
                 '<li%s><a href="#%s">%s<span class="no">%s</span> <span class="place">%s</span></a><span class="vh">%s</span>%s</li>'
@@ -375,7 +377,7 @@ class Page(object):
         if done:
             # どこまで確認したか（静的だけなど）を、必ず添える
             ranges = _distinct_names(r.checked_text(view) for spot in done for view in spot.spot.views)
-            rows.append((findings_mod.STATE_LABELS["fixed"], "確認した範囲: " + "、".join(ranges), done))
+            rows.append((findings_mod.STATE_LABELS["fixed"], "対応は不要。確認した範囲: " + "、".join(ranges), done))
         size = next((name for limit, name in MAP_SIZES if len(by_number) <= limit), " small")
         out = [
             '<tr><th scope="row">%s<small>%s</small></th><td class="n"><b>%d</b> か所</td><td class="cells"><div class="cells-in">%s</div></td></tr>'
@@ -459,13 +461,17 @@ class Page(object):
         return '<dl class="%s">%s</dl>' % (name, "".join("<div><dt>%s</dt><dd>%s</dd></div>" % (head, self._line(value)) for head, value in zip(findings_mod.HANDLING_HEADS, values)))
 
     def _rest(self, contents):
-        """優先対応事項に入らなかった、対応が必要な指摘の数と題名（無ければ空）。目安と担当は、指摘の一覧にある"""
+        """優先対応事項に入らなかった、対応が必要な指摘の数・題名・対応（無ければ空）"""
         if not contents:
             return ""
-        rows = ['<li>%s <a href="#f%d">指摘 %d %s</a></li>' % (self._group_mark(content), content.number, content.number, self._line(content.title)) for content in contents[:REST_SHOWN]]
+        rows = [
+            '<li>%s <a href="#f%d">指摘 %d %s</a> <span class="note">%s</span></li>'
+            % (self._group_mark(content), content.number, content.number, self._line(content.title), self._line(findings_mod.HANDLING_SEP.join(content.handling)))
+            for content in contents[:REST_SHOWN]
+        ]
         if len(contents) > REST_SHOWN:
             rows.append("<li>ほか %d 件</li>" % (len(contents) - REST_SHOWN))
-        return '<p class="more">このほか、対応が必要な指摘が %d 件あります。対応の目安と担当は%sにあります。</p><ul class="rest">%s</ul>' % (len(contents), self._see("list"), "".join(rows))
+        return '<p class="more">このほか、対応が必要な指摘が %d 件あります。該当箇所は%sにあります。</p><ul class="rest">%s</ul>' % (len(contents), self._see("list"), "".join(rows))
 
     def _few_places(self, spots):
         """該当箇所の並びの初めの分と、残りの数"""
@@ -476,7 +482,7 @@ class Page(object):
 
     def _criteria(self):
         """評価基準: 重大度の表（初めの表）だけは、報告書の中で使う札を付ける。ほかは詳細と同じ部品"""
-        items = self.r.criteria_items()
+        items = self.r.criteria_items(operator=False)
         at = next(index for index, item in enumerate(items) if isinstance(item, Table))
         rows = "".join(
             '<tr><th scope="row" class="plain">%s <span class="word">%s</span></th><td>%s</td></tr>' % (self._severity(level), word, sections.WHEN_LABELS[level]) for level, word in sections.LEVEL_WORDS.items()
@@ -629,18 +635,25 @@ class Page(object):
         """再確認の結果: 平易な 1 文 → 記録のままの結果。判定の前提に当たる理由があれば、何が起きたかを添える（影響・次の手段・理由コードは、詳細に
         だけ出す。判定不能の理由は、結果の文に入っている）"""
         view = next(view for view in spot.spot.views if view["regression"] and (not block.ids or view["id"] in block.ids))
-        word = RECHECK_LIKELY if self.r.dynamic_not_performed(view) else RECHECK_WORDS.get(view["regression"].get("result"), "")
+        word = RECHECK_LIKELY if self.r.dynamic_not_performed(view) else self._recheck_word(view["regression"])
         result = block.items[0].text
         reasons = [item.text for item in block.items if isinstance(item, Field) and item.label == findings_mod.HAPPENED_LABEL and item.text not in result]
         return '<div class="said recheck"><p class="cap">%s</p>%s<p class="small">%s</p></div>' % (
             findings_mod.RECHECK_HEAD, "<p>%s</p>" % self._line(word) if word else "", self._line("。理由: ".join([result] + reasons))
         )
 
+    @staticmethod
+    def _recheck_word(regression):
+        if regression.get("result") != "resolved":
+            return RECHECK_WORDS.get(regression.get("result"), "")
+        word = RECHECK_STATIC if regression.get("range") == "static_only" else RECHECK_RUNNING
+        return word + (RECHECK_DECLARED if regression.get("version_check") == "declared" else "")
+
     def _absent(self, spot, block):
         """AI の案が無いものの 1 行（指摘が 2 件以上の箇所で、一部の指摘だけのことなら、どの指摘かを添える）"""
         names = dict((row[0], row[1]) for row in spot.rows)
-        owner = "%s: " % _join(_distinct_names(names.get(finding_id, finding_id) for finding_id in block.ids)) if block.ids else ""
-        return '<p class="small absent">%s</p>' % self._line("".join("%s%s: %s" % (owner, item.label, item.text) for item in block.items))
+        owner = "（%s）" % _join(_distinct_names(names.get(finding_id, finding_id) for finding_id in block.ids)) if block.ids else ""
+        return '<p class="small absent">%s</p>' % self._line("".join("%s%s: %s" % (item.label, owner, item.text) for item in block.items))
 
     def _spot(self, spot, opened):
         """該当箇所: 該当コード → 問題点 → 修正案（指摘が 2 件以上なら、指摘ごとに）→ 再確認の結果 → 判定の根拠。依存は、勧告ごとの値と

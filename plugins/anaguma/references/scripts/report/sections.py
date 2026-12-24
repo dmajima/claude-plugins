@@ -32,7 +32,7 @@ from scope import plan as plan_mod
 
 # 顧客の資産の診断範囲の行（audit と retest の両方。版を約束しない形）。詳細の 3 要素の影響は、一覧が
 # null なので場面の文（retest は計画〔B14〕と同じ scope/consent.py の文、audit は下の文）
-CUSTOMER_DYNAMIC_LINE = "顧客の環境への動的確認（動いている環境に要求を送る確認）: この診断では行いません"
+CUSTOMER_DYNAMIC_LINE = "顧客の環境への動的確認（動いている環境に要求を送る確認）は、この診断では行いません。"
 CUSTOMER_DYNAMIC_AUDIT_IMPACT = "動的確認を行わず、静的・依存・設定の診断だけを行う"
 AREA_LABELS = {"static": "静的", "deps": "依存", "config": "設定"}
 AREA_TEXTS = {"static": "静的（コードの読解）", "deps": "依存（公開の脆弱性情報との照合）", "config": "設定（設定ファイルの読解）"}  # 診断方法と診断範囲に出す説明
@@ -51,8 +51,18 @@ IPA_SOURCE_NOTE = "IPA の資料（資料名・URL は上の一覧）を基に�
 COMPROMISED_HEAD = "侵害された版の一覧との照合"
 COMPROMISED_EMPTY_NOTE = ("本プラグインの一覧は 0 項目なので、照合していません。依存の勧告の照会（OSV。悪性のパッケージの記録を含む）は別に行っており、"
                           "0 項目は、侵害された版が無いことを意味しません")
-COMPROMISED_NOTE = "本プラグインの一覧の %d 項目と、名前と版で照合しました。一致した依存: %s（一致が無いことは、侵害された版が無いことを意味しません）"
-CVSS_LEGEND = "この版は CVSS の自己評価を出しません"
+COMPROMISED_NOTE = "本プラグインの一覧（%d 項目）と、依存の名前と版を照合しました。一致した依存: %s（一致が無いことは、侵害された版が無いことを意味しません）"
+CVSS_LEGEND = "本プラグインのこの版は CVSS の自己評価を出しません"
+RESULT_NOTE = "結果は、診断項目ごとのものです。ある項目が「指摘なし」でも、関係の近いほかの項目に、同じ所の指摘があることがあります。"
+# 言語とテンプレートの名前（在庫〔inventory/inventory.py〕の符号 → 表示名）
+LANGUAGE_NAMES = {
+    "python": "Python", "javascript": "JavaScript", "typescript": "TypeScript", "vue": "Vue", "csharp": "C#",
+    "cshtml": "Razor（cshtml）", "razor": "Razor", "vbhtml": "Razor（vbhtml）", "html": "HTML", "jinja": "Jinja", "ejs": "EJS", "handlebars": "Handlebars", "mustache": "Mustache",
+    "nunjucks": "Nunjucks", "twig": "Twig", "liquid": "Liquid", "erb": "ERB",
+    "php": "PHP", "java": "Java", "kotlin": "Kotlin", "go": "Go", "ruby": "Ruby", "rust": "Rust", "c": "C", "cpp": "C++", "objc": "Objective-C", "swift": "Swift", "scala": "Scala",
+    "vb": "Visual Basic", "fsharp": "F#", "perl": "Perl", "lua": "Lua", "r": "R", "dart": "Dart", "elixir": "Elixir", "erlang": "Erlang", "clojure": "Clojure", "groovy": "Groovy",
+    "powershell": "PowerShell", "shell": "シェルスクリプト", "batch": "バッチファイル", "svelte": "Svelte", "astro": "Astro", "coffeescript": "CoffeeScript", "solidity": "Solidity",
+}
 DETECTION_NOTE = "秘密と個人情報の検出は既知の形式に限ります。形式の外の値は伏せられないことがあります。"  # evidence/masking.md
 PENDING_FILES_SHOWN = 10  # 取り込みの終わっていない packet のファイルの表示の上限（残りは件数）
 NOT_REVIEWED_RELEASE = "対象外"  # 観点表の版区分「対象外」（本プラグインの診断の対象にしない）
@@ -79,8 +89,8 @@ CONFIDENCE_MEANINGS = (
 )
 STATE_MEANINGS = (
     ("未対応", "修正を確認していないもの"),
-    ("修正確認待ち", "修正したと考えられるが、再確認が済んでいないもの"),
-    ("修正確認済み", "再確認で、修正を確認したもの（確認した範囲を併記する）"),
+    ("修正確認待ち", "修正したと考えられるが、再確認が済んでいないか、再確認で判定できなかったもの"),
+    ("修正確認済み", "再確認で、修正を確認したもの。確認した範囲を併記する（「静的のみ」は、コードを読んだ確認だけ。「修正を含む版かは未確認」は、修正した版が使われているかを確かめていないもの）"),
     ("受容", "理由・決めた者の役割・期限を記録して、対応しないと決めたもの（期限を過ぎると、未対応に戻す）"),
     ("撤回", "誤検知と判断したもの"),
 )
@@ -96,6 +106,7 @@ TERMS = (
     ("指摘なし", "診断項目を判定して、指摘が見つからなかったもの（問題が無いことの証明ではない）"),
     ("未実施", "今回の診断で判定していないもの（指摘なしの意味ではない）"),
     ("対象外", "この診断で扱わないもの（指摘なしの意味ではない）"),
+    ("診断担当者・開発担当者", "診断担当者は、この診断を実行し、推定の確認と再確認を行う人。開発担当者は、コードと設定を修正する人。どちらの会社の人かは、契約と体制による"),
     ("再確認（retest）", "修正の後に、同じ診断項目で確認し直す診断"),
     ("判定不能", "確認の前提がそろわず、判定できなかったもの。修正の確認に数えない"),
     ("根本的解決・保険的対策", "根本的解決は、原因をなくす対策。保険的対策は、原因が残ったときの被害を小さくする対策"),
@@ -103,8 +114,10 @@ TERMS = (
     ("勧告", "公開された脆弱性の情報（CVE・GHSA などの番号が付く）"),
     ("侵害された版", "攻撃者に悪性のコードを入れられて公開された、部品の版"),
     ("動的確認", "動いている環境に要求を送って確認すること。コードを読むだけの確認は静的"),
+    ("露出", "その箇所に、だれが届くか（公開・内部と、認証の要否）。重大度を決めるときに使う"),
     ("コミット・作業ツリー", "コミットは Git に記録したコードの版（番号で指す）。作業ツリーは、記録する前の変更も含む手元のファイル"),
     ("CWE", "弱点の種類に付けた世界共通の番号"),
+    ("OWASP・ASVS", "OWASP は、Web アプリのセキュリティについての国際的な団体。ASVS は、その団体が公開している検証の基準"),
     ("CVSS", "脆弱性の深刻さを 0〜10 で表す世界共通の点数。この報告書は照会元の値を示すだけで、自分では付けない"),
     ("KEV", "実際に悪用されたことが確かめられた脆弱性の一覧（米国の CISA が公開）"),
     ("EPSS", "今後 30 日のうちに悪用される見込みの推定値（FIRST が公開）"),
@@ -153,6 +166,11 @@ def reference_dates_text(fresh, operator=True):
     except jsonio.JsonError:
         oldest = "不明"
     return _join(["参照資料の確認日: 最も古い確認日 " + oldest] + (reference_problems(fresh) if operator else []))
+
+
+def language_name(code):
+    """言語の表示名。一覧に無い符号は、落とさずに符号のまま出す"""
+    return LANGUAGE_NAMES.get(code, code)
 
 
 def _line_numbers(value, limit=10):
@@ -215,7 +233,7 @@ class ReportSections(object):
             items += [Heading("取り込みの終わっていない packet"), Entry(head, [Text(self.pending_text(item, operator)) for item in self.pending])]
         cov = self.coverage
         if cov["kind"] == "retest" and cov["pending"]:
-            items += [Heading("判定できていない再確認の対象"), Field("指摘 ID", _join(item["id"] for item in cov["pending"]))]
+            items += [Heading("判定できていない再確認の対象"), self.retest_table(cov["pending"])]
         if cov["kind"] != "audit" or not cov["not_performed"]:
             return items
         items.append(Heading("未実施の診断項目"))
@@ -226,6 +244,13 @@ class ReportSections(object):
         for row in cov["not_performed"]:
             groups.setdefault(self.reason_label(row), []).append(row["viewpoint_id"])
         return items + [Field("%s（%d 項目）" % (label, len(ids)), _join(ids)) for label, ids in groups.items()]
+
+    def retest_table(self, items):
+        """再確認の対象の表（該当箇所の番号の順。集約の外の指摘と、台帳に無い指摘は後ろ）"""
+        numbers = dict((view["id"], spot.number) for spot in self.spots for view in spot.views)
+        rows = [(numbers.get(item["id"], "―"), item["id"], self.finding_content.subject(item["view"]) if item["view"] else "台帳に無い指摘", item["text"]) for item in items]
+        rows.sort(key=lambda row: [int(part) for part in row[0].split("-")] if row[0] != "―" else [len(self.spots) + 1])
+        return Table(("該当箇所", "指摘 ID", "指摘", "再確認の結果"), rows, (2,))
 
     @staticmethod
     def pending_text(item, operator=True):
@@ -255,22 +280,22 @@ class ReportSections(object):
 
     # ---- 診断の概要 ----
 
-    def criteria_items(self):
-        """評価基準: 重大度・確度・状態の意味と、伏せた値の表記"""
+    def criteria_items(self, operator=True):
+        """評価基準: 重大度・確度・状態の意味と、伏せた値の表記。決定表が見直しの途中であることは、詳細にだけ書く（HTML は、目安であることを書く）"""
         rows = [("%s（%s）" % (severity.label(level), word), WHEN_LABELS[level]) for level, word in LEVEL_WORDS.items()]
         rows.append(("・".join(severity.label(level) for level in severity.NON_LEVELS), WHEN_UNKNOWN))
         items = [
             Heading("重大度"),
             Table(("重大度", "対応の目安"), rows, ()),
             Field(
-                "決め方（対象のコードと設定）",
+                "決め方（コードと設定の指摘）",
                 "影響と前提条件・露出・扱うデータの 3 つから、決定表で決めています。%s%s。本プラグインの基準で決められないものは「未分類」、入力が欠けたものは「未評価」で、低くは付けていません"
                 % ("".join("%sです。" % notice for notice in self.m["decision_notices"]), CVSS_LEGEND),
             ),
         ]
-        items.append(Field("決め方（依存）", "照会元の区分です。CVSS は照会元の値（版・ベクトル・出典・取得日）を FIRST の仕様のまま示し、未検算です"))
+        items.append(Field("決め方（依存の指摘）", "照会元の区分です。CVSS は照会元の値（版・ベクトル・出典・取得日）を FIRST の仕様のまま示し、未検算です"))
         if self.m["decision_status"] == "draft":
-            items.append(Text("重大度は目安です（決定表の値は見直しの途中です）。最終の重大度は、業務への影響に照らして人が決めてください。"))
+            items.append(Text("重大度は目安です%s。最終の重大度は、対象の責任者が、業務への影響に照らして決めてください。" % ("（決定表の値は見直しの途中です）" if operator else "")))
         items += [Heading("確度"), Table(("確度", "意味"), CONFIDENCE_MEANINGS, (1,)), Heading("状態"), Table(("状態", "意味"), STATE_MEANINGS, (1,)), Text(ACTIVE_NOTE)]
         masked = [Text(fixedtext.get("FT-E1")), Text(fixedtext.get("FT-E2"))] if self.views else []
         return items + [Heading("伏せた値の表記")] + masked + [Text(DETECTION_NOTE)]
@@ -286,7 +311,7 @@ class ReportSections(object):
             elif not m["report_only"]:
                 items.append(Field("対象ファイル", "記録がありません（%s）" % ("読めません" if m["tmp_status"]["inventory"] == "invalid" else "この実行では作っていません")))
             return items
-        languages = [item for item in inventory.get("languages") or [] if isinstance(item, str)]
+        languages = [language_name(item) for item in inventory.get("languages") or [] if isinstance(item, str)]
         if languages:
             items.append(Field("技術スタック", "%s（ファイルの種類から判定）" % _join(languages)))
         counts = _dict(inventory.get("counts"))
@@ -400,6 +425,8 @@ class ReportSections(object):
             return "依存の診断をしていないため、照会していません（0 件）"
         if intel.get("query") is False:
             return "照会していません（照会せずに実行。0 件）"
+        if m["mode"] == "retest":
+            return "照会していません（この再確認の実行に、照会の記録はありません）"
         return "照会の記録がありません"
 
     def _deferred_lockfiles(self):
@@ -462,14 +489,16 @@ class ReportSections(object):
             status = cov["area_status"][area]
             total = [row for row in cov["rows"] if area in ((self.vp.get(row["viewpoint_id"]) or {}).get("areas") or []) and row["result"] not in ("unsupported", "not_applicable", "out_of_scope")]
             judged = sum(1 for row in total if row["result"] in ("clean", "finding"))
-            added += judged
             count = "%d 項目のうち %d 項目" % (len(total), judged)
             if status["status"] != "performed":
                 state = "未実施（%s）" % self.reason_label({"reason": status["reason"]})
                 if judged and status["reason"] in NOTHING_DONE:
+                    # その種類の診断はしていないので、判定した数に数えない
                     count = "%d 項目のうち 0 項目（ほかの種類の診断で判定したものは %d 項目）" % (len(total), judged)
+                    judged = 0
             else:
                 state = "実施済み" if judged == len(total) else "一部だけ実施"
+            added += judged
             rows.append((AREA_TEXTS[area], state, count))
         unique = sum(1 for row in cov["rows"] if row["result"] in ("clean", "finding"))
         note = "1 つの診断項目が 2 つ以上の種類に入ることがあるため、種類ごとの数の合計は、判定した診断項目の数（%d）と一致しません。" % unique if added != unique else None
@@ -494,11 +523,7 @@ class ReportSections(object):
         if cov["kind"] == "retest":
             if not cov["items"]:
                 return [Para("再確認の対象の記録がありません。")]
-            numbers = dict((view["id"], spot.number) for spot in self.spots for view in spot.views)
-            rows = [
-                (numbers.get(item["id"], "―"), item["id"], self.finding_content.subject(item["view"]) if item["view"] else "台帳に無い指摘", item["text"]) for item in cov["items"]
-            ]
-            return [Para("再確認の対象ごとの結果です。"), Table(("該当箇所", "指摘 ID", "指摘", "再確認の結果"), rows, (2,))]
+            return [Para("再確認の対象ごとの結果です。"), self.retest_table(cov["items"])]
         head = ("診断項目 ID", "診断項目", "結果") + (("区分",) if operator else ())
         rows = []
         for row in cov["rows"]:
@@ -506,7 +531,7 @@ class ReportSections(object):
             if not operator:
                 result += PARTIAL_NOTE if row.get("partial") else "・" + MANUAL_NOTE if row["result"] == "unsupported" else ""
             rows.append((row["viewpoint_id"], row.get("title") or row["viewpoint_id"], result) + ((self.row_group(row),) if operator else ()))
-        return [Table(head, rows, (1,))]
+        return [Para(RESULT_NOTE), Table(head, rows, (1,))]
 
     def limit_items(self, operator=True):
         """診断していない範囲と制約: 固定文 FT-R1・FT-R2 と件数の表に続けて、未実施・対象外・読み取りの注意などの内訳。operator=False は、
@@ -533,6 +558,8 @@ class ReportSections(object):
         inventory = self.m["tmp"]["inventory"]
         items = [Heading(ATTENTION_HEAD)]
         if not isinstance(inventory, dict):
+            if self.coverage["kind"] == "retest":
+                return items + [Text("再確認では、対象ファイルの一覧を作らないので、記録はありません。")]
             missing = Text("対象ファイルの記録がありません（この実行では作っていません）。")
             return items + [missing, Heading(SUPPRESSION_HEAD), missing]
         attention = [item for item in inventory.get("attention") or [] if isinstance(item, dict)]
@@ -550,8 +577,8 @@ class ReportSections(object):
             label = inventory_mod.ATTENTION_LABELS.get(item.get("kind"), "注意")
             rows.append((item.get("path") or "所在なし", label + ("（%s）" % _join(detail) if detail else "")))
         if rows:
-            items.append(Table(("ファイル", "注意"), rows, (0, 1)))
-        items.append(Heading(SUPPRESSION_HEAD))
+            items += [Para("一部か全部を読んでいないか、隠し文字などがあるファイルです。その分は、診断できていないことがあります。"), Table(("ファイル", "注意"), rows, (0, 1))]
+        items += [Heading(SUPPRESSION_HEAD), Para("検査の道具の警告を止める設定ファイルと、コードの中の印（nosec など）です。")]
         suppressions = inventory.get("suppressions") or {}
         files = [item for item in suppressions.get("files") or [] if isinstance(item, dict)]
         inline_items = [item for item in suppressions.get("inline") or [] if isinstance(item, dict)]
@@ -565,7 +592,7 @@ class ReportSections(object):
         external = (inventory.get("out_of_release_scope") or {}).get("seed_language") or {}
         if isinstance(external, dict) and external:
             items.append(Heading("この診断で扱わない言語"))
-            items += [Field(language, "%d 件（対象外。%s）" % (_count(count), MANUAL_NOTE)) for language, count in sorted(external.items())]
+            items += [Field(language_name(language), "%d 件（対象外。%s）" % (_count(count), MANUAL_NOTE)) for language, count in sorted(external.items())]
             if operator:
                 total = sum(_count(count) for count in external.values())
                 stop = self.book.stop("OUT_OF_RELEASE_SCOPE", impact="%d 件のファイルは、パターンで照合していません" % total, detail="seed_language")

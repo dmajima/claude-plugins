@@ -32,6 +32,8 @@ import report_support as rsupport  # noqa: E402
 from core import BBError, fixedtext, jsonio, knowledge, output, outputs, paths, reasons, registry, safe_io, window  # noqa: E402
 from core import names as core_names  # noqa: E402
 from entry import dispatch  # noqa: E402
+from inventory import inventory as inventory_mod  # noqa: E402
+from ledger import fingerprint  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
 from ledger import severity  # noqa: E402
 from report import findings as findings_mod  # noqa: E402
@@ -221,6 +223,7 @@ class Fixture(object):
         viewpoint = item.get("viewpoint", "VP-ASW-01")
         finding["class"]["viewpoint_id"] = viewpoint
         finding["detection"]["class"] = viewpoint
+        finding["class"]["rule_id"] = item.get("rule")
         path = rsupport.build(item["path"], self.values) if item.get("path") else "src/a.py"
         self.paths.append(path)
         line = item.get("line", [number, number])
@@ -959,16 +962,54 @@ class CoverageText(unittest.TestCase):
         あることを添える"""
         accepted = {"state": "accepted", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}
         fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        withdrawn = {"state": "withdrawn", "verification": {"decision": "withdraw", "note": "理由", "evidence": [["src/b.py", 3, 4]]}}
         spec = {
             "asset": "self",
-            "findings": [{"n": 1}, dict(accepted, n=2, viewpoint="VP-ASW-02"), dict(fixed, n=3, viewpoint="VP-ASW-03"), {"n": 4, "viewpoint": "VP-ASW-05"}, {"n": 5, "viewpoint": "VP-ASW-04"}],
-            "events": [{"name": "ledger_ingest", "coverage": [["VP-ASW-01", "clean", None], ["VP-ASW-02", "clean", None], ["VP-ASW-03", "clean", None], ["VP-ASW-04", "finding", None]]}],
+            "findings": [{"n": 1}, dict(accepted, n=2, viewpoint="VP-ASW-02"), dict(fixed, n=3, viewpoint="VP-ASW-03"), {"n": 4, "viewpoint": "VP-ASW-05"}, {"n": 5, "viewpoint": "VP-ASW-04"},
+                         dict(accepted, n=6, viewpoint="VP-ASW-06"), dict(withdrawn, n=7, viewpoint="VP-ASW-07"), dict(withdrawn, n=8, viewpoint="VP-ASW-11")],
+            "events": [{"name": "ledger_ingest", "coverage": [["VP-ASW-01", "clean", None], ["VP-ASW-02", "clean", None], ["VP-ASW-03", "clean", None], ["VP-ASW-04", "finding", None],
+                                                              ["VP-ASW-06", "finding", None], ["VP-ASW-07", "finding", None], ["VP-ASW-11", "clean", None]]}],
         }
         detail = self.compose(spec)[2]
-        rows = dict((line.split(" | ")[0][2:], line.split(" | ")[2]) for line in detail.split("\n") if line.startswith("| VP-ASW-0"))
+        rows = dict((line.split(" | ")[0][2:], line.split(" | ")[2]) for line in detail.split("\n") if line.startswith("| VP-ASW-"))
         self.assertEqual((rows["VP-ASW-01"], rows["VP-ASW-02"]), ("以前の指摘あり（今回の診断では検出なし）", "受容した指摘あり（今回の診断では検出なし）"))
         self.assertEqual((rows["VP-ASW-03"], rows["VP-ASW-04"]), ("指摘なし", "指摘あり"))
         self.assertEqual(rows["VP-ASW-05"], "以前の指摘あり・未実施（判定の記録なし）")
+        # 今回見つかったものが受容・撤回した指摘だけの項目は、そう書く（「指摘あり」だけでは、指摘の一覧で探しても見つからない）
+        self.assertEqual((rows["VP-ASW-06"], rows["VP-ASW-07"]), ("受容した指摘あり（対応が必要な指摘はなし）", "撤回した指摘あり（対応が必要な指摘はなし）"))
+        self.assertEqual(rows["VP-ASW-11"], "指摘なし")
+        self.assertIn("\n%s\n" % sections.RESULT_NOTE, detail)
+
+    def test_rows_of_a_retest_follow_the_numbers(self):
+        """再確認の対象の一覧は、該当箇所の番号の順に並べる（依頼した ID の順ではない）。集約の外の指摘と、台帳に無い指摘は後ろ"""
+        resolved = {"regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}, "state": "fixed"}
+        pending = {"regression": {"result": "indeterminate", "reasons": ["NO_ENV"]}, "state": "fix_pending"}
+        spec = {
+            "asset": "self", "mode": "retest",
+            "findings": [dict(pending, n=n, path="src/%02d.py" % n) for n in range(1, 11)] + [dict(resolved, n=11, path="src/11.py"), {"n": 12, "state": "withdrawn"}],
+            "events": [{"name": "retest_selected", "finding_ids": [12, 11, 10, 2, 1]}],
+        }
+        detail = self.compose(spec)[2]
+        head = "| 該当箇所 | 指摘 ID | 指摘 | 再確認の結果 |"
+
+        def numbers(section):
+            text = detail[detail.index(section) :]
+            return [line.split(" | ")[0][2:] for line in text[text.index(head) :].split("\n\n")[0].split("\n")[2:]]
+
+        self.assertEqual(numbers("### 項目別の結果"), ["1-1", "1-2", "1-10", "1-11", "―"])
+        # 判定できていない対象は、診断していない範囲にも、同じ形で（どの指摘のことか分かるように）出す
+        self.assertEqual(numbers("#### 判定できていない再確認の対象"), ["1-1", "1-2", "1-10", "―"])
+        self.assertIn("- 外部への照会: 照会していません（この再確認の実行に、照会の記録はありません）", detail)
+
+    def test_names_of_the_languages(self):
+        """技術スタックは、言語の名前で書く（在庫の符号のままにしない）。一覧に無いものは、符号のまま出して落とさない"""
+        external = {"seed_language": {"php": 4}, "lockfile_format": 0}
+        detail = self.compose({"asset": "self", "tmp": {"inventory": {"complete": True, "languages": ["python", "csharp", "php", "zig"], "out_of_release_scope": external}}})[2]
+        self.assertIn("- 技術スタック: Python・C#・PHP・zig（ファイルの種類から判定）", detail)
+        self.assertIn("- PHP: 4 件", detail)
+        codes = set(fingerprint.SEED_LANGUAGES) | set(inventory_mod.TEMPLATE_EXTENSIONS.values()) | set(inventory_mod.OTHER_CODE_EXTENSIONS.values())
+        self.assertEqual(codes ^ set(sections.LANGUAGE_NAMES), set())
+        self.assertEqual(len(set(sections.LANGUAGE_NAMES.values())), len(codes))
 
     def test_kinds(self):
         """診断の種類の行: 全部を判定できたときだけ「実施済み」・選んでいない種類の判定は、ほかの種類の物と添える・足しても合わない旨の注"""
@@ -983,7 +1024,8 @@ class CoverageText(unittest.TestCase):
 
         rows = (
             ({"areas": ["static", "config", "deps"]}, every, ("実施済み", "実施済み", "実施済み"), True),
-            ({"areas": ["static"]}, every, ("実施済み", "未実施（診断の種類を選んでいない）", "未実施（診断の種類を選んでいない）"), True),
+            # 診断していない種類の「ほかの種類の診断で判定したもの」は、その種類の判定に数えないので、合計は食い違わない
+            ({"areas": ["static"]}, every, ("実施済み", "未実施（診断の種類を選んでいない）", "未実施（診断の種類を選んでいない）"), False),
             ({"areas": ["static", "config", "deps"]}, one(only), ("一部だけ実施", "未実施", "未実施"), False),
             ({"areas": ["static", "config", "deps"]}, one(both), ("一部だけ実施", "一部だけ実施", "未実施"), True),
         )
@@ -996,6 +1038,8 @@ class CoverageText(unittest.TestCase):
                     self.assertIn("| %s | %s | %s |" % (label, state, count), detail)
                     self.assertEqual("ほかの種類の診断で判定" in count, state.startswith("未実施") and not count.endswith(" 0 項目"))
                 self.assertEqual(text is not None and note in text, noted)
+                judged = sum(1 for row in report.coverage["rows"] if row["result"] in ("clean", "finding"))
+                self.assertEqual(sum(int(re.match(r"[0-9]+ 項目のうち ([0-9]+) 項目", count).group(1)) for _label, _state, count in found) != judged, noted)
 
     def test_no_files_of_the_kind(self):
         """診断する種類のファイルが無くて packet が 0 件だった段は、「判定の記録なし」でなく、その理由を書く"""
@@ -1009,7 +1053,8 @@ class CoverageText(unittest.TestCase):
         report, summary, detail = self.compose({"asset": "self"})
         outside = len(report.coverage["fixed_notes"])
         self.assertIn("ほかに、リポジトリの内容から判定できない項目が %d 項目あります（対象外）。" % outside, summary)
-        self.assertIn("| リポジトリの内容から判定できない項目 | %d 項目 | 対象外（診断項目の数とは別） |" % outside, summary)
+        self.assertIn("| リポジトリの内容から判定できない項目 | %d 項目 | 対象外（診断項目の数とは別。必要なものは、手動で確認） |" % outside, summary)
+        self.assertIn("| この診断で扱わない診断項目 | %d 項目 | 対象外（必要なものは、手動で確認） |" % sum(1 for row in report.coverage["rows"] if row["result"] == "unsupported"), summary)
         self.assertIn("人の専門家による確認は含みません", detail)
 
     def test_own_places_are_listed(self):
@@ -1020,11 +1065,12 @@ class CoverageText(unittest.TestCase):
         self.assertEqual(detail.count("置き場所の名前なので、読んでいません"), 1)
 
     def test_summary_fits_at_its_longest(self):
-        """要約の行がいちばん多くなる材料（顧客・優先対応事項 3 件と、このほかの指摘・推定と再確認と未実施・重大度の全部の行・注記の多い実行）でも、
+        """要約の行がいちばん多くなる材料（顧客・優先対応事項 3 件と、このほかの指摘・推定と再確認と未実施・状態の全部の行・注記の多い実行）でも、
         50 行以内に収め、決めた節をどれも落とさない"""
         levels = ("critical", "high", "medium", "low", "unrated", "unclassified")
         findings = [{"n": n, "path": "src/%d.py" % n, "viewpoint": "VP-ASW-0%d" % n, "level": level, "confidence": "tentative" if n == 6 else "firm"} for n, level in enumerate(levels, 1)]
         findings.append({"n": 7, "path": "src/7.py", "viewpoint": "VP-ASW-07", "level": "low", "state": "fix_pending"})
+        findings.append({"n": 8, "path": "src/8.py", "viewpoint": "VP-ASW-07", "level": "low", "state": "fix_pending", "confidence": "tentative"})
         spec = {
             "asset": "customer", "consent": {"selected": []}, "findings": findings,
             "tmp": {
@@ -1036,10 +1082,13 @@ class CoverageText(unittest.TestCase):
             },
         }
         summary = self.compose(spec)[1]
-        self.assertEqual(summary.count("\n"), report_render.SUMMARY_MAX_LINES - 1)
+        self.assertEqual(report_render.SUMMARY_MAX_LINES, 50)
+        self.assertLessEqual(summary.count("\n"), 49)
         self.assertEqual([line[3:] for line in summary.split("\n") if line.startswith("## ")], SUMMARY_HEADS)
         follow = "\n- 診断担当者の対応事項: (1) 推定の指摘の確認と、確度の見直し"
-        for kept in ("\n3. ", "\n- このほか、対応が必要な指摘が 4 件あります", follow, "(2) 修正確認待ちの再確認（該当箇所 ", "(3) 未実施の診断項目 59 項目の診断", "| 未評価 |", "| ほかの範囲 | "):
+        for kept in ("\n3. ", "\n- このほか、対応が必要な指摘が 4 件あります", follow, "(2) 修正確認待ちの再確認（該当箇所 ", "(3) 未実施の診断項目 59 項目の診断", "| ほかの範囲 | ",
+                     "\n| 状態 | 該当箇所 | 重大度の内訳 | 重大度が未定のもの |\n", "\n| 修正確認待ち（推定） | 1 か所 | Low 1 | ― |\n",
+                     "\n| 合計 | 8 か所 | Critical 1・High 1・Medium 1・Low 3 | 未分類 1・未評価 1 |\n"):
             self.assertIn(kept, summary)
         # 詰めた分（この実行の注記）も、1 行につないで残す
         joined = next(line for line in summary.split("\n") if fixedtext.get("FT-K1") in line)

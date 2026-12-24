@@ -184,7 +184,7 @@ class SelfCvss(unittest.TestCase):
             self.assertTrue(own and deps)
             summary, detail = own_reports(flow)
             self.assertIn(report_render.CVSS_LEGEND, detail)
-            self.assertIn("決め方（対象のコードと設定）: 影響と前提条件・露出・扱うデータの 3 つから、決定表で決めています。本プラグインの基準（影響と前提条件）による自己評価です。", detail)
+            self.assertIn("決め方（コードと設定の指摘）: 影響と前提条件・露出・扱うデータの 3 つから、決定表で決めています。本プラグインの基準（影響と前提条件）による自己評価です。", detail)
             for finding in own:
                 self.assertNotIn("cvss", repr(finding.get("severity")).lower())
                 # 親（影響・対策など）と、どの該当箇所にも出さない
@@ -241,7 +241,7 @@ class ConfigP2P3(unittest.TestCase):
                 with self.subTest(id=vid):
                     self.assertNotEqual((rows.get(vid) or ("",))[0], coverage.LABELS["clean"])
                     self.assertRegex(outside, r"(?m)^- %s .+" % re.escape(vid), vid)
-            self.assertRegex(summary, r"\| %s \| [0-9]+ 項目 \| 対象外（診断項目の数とは別） \|" % OUTSIDE)
+            self.assertRegex(summary, r"\| %s \| [0-9]+ 項目 \| 対象外（診断項目の数とは別。必要なものは、手動で確認） \|" % OUTSIDE)
         finally:
             flow.close()
 

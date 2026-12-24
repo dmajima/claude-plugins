@@ -348,7 +348,7 @@ class JudgeFlow(Base):
         regression = finding["last_regression"]
         self.assertEqual(finding["state"]["value"], "fixed")
         self.assertEqual((regression["result"], regression["confidence"], regression["range"], regression["version_check"]), ("resolved", "firm", "local", "declared"))
-        self.assertEqual(state_map.load().display(finding), "修正確認済み（検証環境）（修正を含む版かは未確認）")
+        self.assertEqual(state_map.load().display(finding), "修正確認済み（検証環境・修正を含む版かは未確認）")
         self.assertFalse(nsm.in_numerator(finding))
 
     def test_dynamic_verified_version(self):

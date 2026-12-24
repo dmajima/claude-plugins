@@ -26,12 +26,12 @@ from report.parts import join_text as _join
 
 # ---- 表示のラベル（内部の符号は日本語のラベルだけで出す）----
 
-EXPOSURE_LABELS = {"public_unauth": "公開・認証不要", "public_auth": "公開・認証あり", "internal": "内部", "unknown": "不明"}
+EXPOSURE_LABELS = {"public_unauth": "公開（認証不要）", "public_auth": "公開（認証あり）", "internal": "内部", "unknown": "不明"}
 DATA_LABELS = {"personal": "個人情報", "credential": "認証情報", "payment": "決済", "other": "その他", "unknown": "不明"}
 # 本プラグインの基準の危険度（影響と前提条件。severity の base_risk。IPA の危険度の区分は使わない）
 BASE_RISK_LABELS = {"high": "高", "mid": "中", "low": "低"}
 STRICT_LABELS = {"exposure": "露出", "data_class": "扱うデータ"}
-VERSION_LABELS = {"verified": "確認済み", "declared": "申告のみ", "unverifiable": "確認できない"}  # 修正を含む版で再確認したか
+VERSION_LABELS = {"verified": "確認済み", "declared": "申告だけで、確認していない", "unverifiable": "確認できない"}  # 修正を含む版で再確認したか
 BASIS_LABELS = {
     "seed_match": "パターンの一致（経路は未追跡）",
     "dataflow_traced": "入力から処理までの経路を、照合した引用で追跡",
@@ -42,6 +42,7 @@ BASIS_LABELS = {
     "verifier_needs_human": "別の AI による検証で、人の確認が必要と判断",
     "regression": "再確認（retest）の結果",
 }
+VERIFIER_BASES = frozenset(("verifier_confirm", "verifier_downgrade", "verifier_needs_human"))
 # 検証（別の AI がコードを読み直す）の判断。「確認」とだけ書くと、人が確認したか、動かして確かめたように読めるので使わない
 DECISION_LABELS = {"confirm": "指摘のとおりと判断", "withdraw": "誤検知と判断", "downgrade": "確度を下げると判断", "needs_human": "人の確認が必要と判断"}
 VERIFIED_NOTE = "コードの読み直しです。人の確認ではなく、動かしての確認でもありません"
@@ -57,7 +58,8 @@ UNSEEN_OF = {"static": "コードの指摘", "config": "設定の指摘"}  # 上
 DEPS_TRACED = "影響する機能を呼び出す所を、コードで追跡しました（動かしての確認はしていません）。"
 DEPS_UNSEEN = "名前と版の一致だけに基づきます。影響する機能が実際に呼ばれるか（到達性）は確認していません。"
 EVIDENCE_LABELS = {
-    "none": "引用の記録がありません（秘密の値を含むおそれがあるときは、残しません）",
+    "none": "引用の記録がありません",
+    "secret": "秘密の値を含むおそれがあるので、引用を残していません。所在の行を、対象のファイルで確認してください",
     "missing": "ファイルがありません（保持の期限で削除済みの可能性があります）",
     "mismatch": "ハッシュが台帳と一致しないため、載せません",
     "too_large": "2 KiB を超えるため、載せません",
@@ -99,6 +101,7 @@ RETEST_HEAD = "再確認の命令（診断担当者が新しいセッション�
 DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
 TENTATIVE_NOTE = "診断担当者が確認するまで、修正の依頼に使わない"
 HANDLING_HEADS = ("対応内容", "対応の目安", "担当")  # 指摘ごとの対応（report_render の handling の 3 つの値の名前）
+HANDLING_SEP = "／"  # 3 つの値を 1 行に書くときの区切り（値の中にある「・」と紛れないように）
 ALSO_SHOWN = 10  # 「ほかの問題にも当たる」該当箇所の番号を並べる数（残りは件数）
 # どの指摘にも共通の断り（4 章の初めに 1 回だけ書く）
 CODE_NOTE = "該当コードは、対象のファイルと照合した引用で、秘密と個人情報を伏せています。「%s」「%s」の印がある文は AI が書いたもので、内容を確認していません。" % (AI_TEXT, AI_PLAN)
@@ -192,7 +195,8 @@ def tally(values, label_of, order):
     for value in values:
         counts[value] = counts.get(value, 0) + 1
     known = [value for value in order if value in counts] + sorted(value for value in counts if value not in order)
-    return _join("%s %d" % (label_of(value), counts[value]) for value in known)
+    names_ = [(label_of(value), counts[value]) for value in known]
+    return _join("%s%s%d" % (name, "" if name.endswith("）") else " ", count) for name, count in names_)
 
 
 def confidence_tally(content):
@@ -268,7 +272,7 @@ def proposals(blocks):
 class SpotContent(object):
     """該当箇所 1 か所の中身"""
 
-    __slots__ = ("spot", "number", "place", "level", "confidence", "state", "rows", "basis", "severity", "remedy", "tests", "absent", "grounds", "recheck")
+    __slots__ = ("spot", "number", "place", "also", "level", "confidence", "state", "rows", "basis", "severity", "remedy", "tests", "absent", "grounds", "recheck")
 
 
 class GroupContent(object):
@@ -369,6 +373,8 @@ class FindingContent(object):
             quote = ledger_mod.truncate_utf8(mask.mask(text), ledger_mod.SNIPPET_MAX_BYTES)
             items.append(Code(quoted, quote, lang, first_line(finding["location"], quote)))
         else:
+            if status == "none" and finding["class"].get("rule_id") in ledger_mod.secret_seed_ids():
+                status = "secret"
             items.append(Field(quoted, EVIDENCE_LABELS.get(status, EVIDENCE_LABELS["unreadable"])))
         analysis = finding.get("analysis") or {}
         flow = [step for step in analysis.get("dataflow") or [] if isinstance(step, dict)]
@@ -408,7 +414,7 @@ class FindingContent(object):
             items.append(
                 Field(
                     "重大度 " + label,
-                    "次の 3 つから、決定表で決めました: 影響と前提条件の基準 %s・露出 %s・扱うデータ %s"
+                    "次の 3 つから、決定表で決めました: 影響と前提条件の基準 %s／露出 %s／扱うデータ %s"
                     % (
                         BASE_RISK_LABELS.get(basis.get("base_risk"), "不明"),
                         EXPOSURE_LABELS.get(basis.get("exposure"), "不明"),
@@ -445,7 +451,7 @@ class FindingContent(object):
     @staticmethod
     def epss_text(epss):
         if not isinstance(epss, dict):
-            return "値の記録がありません"
+            return "値の記録がありません（照会しなかったか、照会先に値が無かったもの）"
         # EPSS の出典の表示（SRC-EPSS）: FIRST と Empirical Security とスコアの日付（モデルの版は付録の「照会の取得日」）
         return "%s（パーセンタイル %s・スコアの日付 %s・FIRST と Empirical Security）" % (
             epss.get("score"),
@@ -513,10 +519,12 @@ class FindingContent(object):
         finding = view["finding"]
         confidence = finding.get("confidence") or {}
         history = [item for item in confidence.get("history") or [] if isinstance(item, dict)]
-        # 検証の後は、確度の根拠が「検証」に替わる。元の調べ方が分かるように、履歴の順に並べる
+        # 検証の後は、確度の根拠が「検証」に替わる。元の調べ方が分かるように、履歴の順に並べる（検証の判断は、下の行に書くので重ねない）
         bases = _distinct([item.get("reason") for item in history if item.get("reason") in BASIS_LABELS] + [confidence.get("basis")])
+        if isinstance(finding.get("verification"), dict):
+            bases = [basis for basis in bases if basis not in VERIFIER_BASES] or bases
         items = [Field("調べ方", " → ".join(BASIS_LABELS.get(basis, "記録の理由（ほか）") for basis in bases) or "記録なし")]
-        if len(history) > 1:
+        if len(set(item.get("level") for item in history)) > 1:
             steps = ["%s（%s）" % (state_map.confidence_label(item.get("level")), self.r.local_date(item.get("at"))) for item in history]
             items.append(Field("確度の履歴", " → ".join(steps)))
         analysis = finding.get("analysis") or {}
@@ -543,6 +551,7 @@ class FindingContent(object):
         content.spot = spot
         content.number = spot.number
         content.place = self.spot_place(spot)
+        content.also = [self.key_title(key, spot.views) for key in spot.also()]  # 同じ場所にある、親とは別の問題の名前（一覧でも分かるように）
         content.level = level_of(spot.views)
         content.confidence = confidence_of(spot.views)
         content.state = state_of(spot.views)
@@ -597,7 +606,7 @@ class FindingContent(object):
             ("該当箇所", "%d か所（%s）" % (len(spots), spots[0].number if len(spots) == 1 else "%s〜%s" % (spots[0].number, spots[-1].number))),
             ("重大度", level),
             ("確度", confidence),
-            ("状態", tally([state_of(spot.views) for spot in spots], lambda state: STATE_LABELS.get(state, state), _STATE_ORDER)),
+            ("状態", self.r.state_tally(spots)),
         ]
         rows += list(zip(HANDLING_HEADS, content.handling)) if content.handling else []
         raised = _distinct(

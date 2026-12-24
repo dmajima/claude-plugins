@@ -81,7 +81,6 @@ code, pre { font-family: var(--mono); font-size: .875rem; }
 .toc .n { flex: none; font-family: var(--num); font-variant-numeric: tabular-nums; }
 .toc .n small { color: #a9b8d0; font: 400 .6875rem/1 var(--sans); }
 .toc a[aria-current] .n small { color: inherit; }
-.toc .t { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }  /* 長い題名は 2 行まで（全文は本文の見出しにある） */
 .toc .sq { width: 1.35rem; height: 1.35rem; font-size: .6875rem; box-shadow: 0 0 0 1px rgb(255 255 255 / 35%); }
 .toc-open, .toc-close { display: none; font: inherit; cursor: pointer; }
 .toc :focus-visible, .toc-open:focus-visible { outline-color: #fff; outline-offset: -3px; }
@@ -260,8 +259,9 @@ h3 + .fold { margin-top: 0; }
 .first + .small { margin-top: 1rem; }
 .more { margin: 1.5rem 0 .5rem; }
 .rest { margin: 0 0 2rem; list-style: none; }
-.rest li { margin: .3rem 0; }
-.rest .sq { width: 1.4rem; height: 1.4rem; margin-right: .35rem; font-size: .75rem; vertical-align: middle; }
+.rest li { margin: .3rem 0; padding-left: 1.9rem; }  /* 折り返したときも、題名の位置にそろえる */
+.rest .note { margin-left: .5rem; }
+.rest .sq { width: 1.4rem; height: 1.4rem; margin: 0 .5rem 0 -1.9rem; font-size: .75rem; vertical-align: middle; }
 .follow { padding-left: 1.25rem; }
 .follow li { margin: 0 0 .6rem; }
 .follow p { margin: 0; }
@@ -306,7 +306,7 @@ h3 + .fold { margin-top: 0; }
 .index .title > a { display: block; margin-bottom: .35rem; font-size: 1.0625rem; font-weight: 700; }
 .index .lv-cell { width: 6rem; }
 .index .trust { width: 6.5rem; font-size: .875rem; }
-.index .state { width: 7.5rem; font-size: .875rem; }
+.index .state { width: 8.5rem; font-size: .875rem; }
 .index .do { width: 9.5rem; padding-right: 0; font-size: .875rem; }
 .index .trust span, .index .state span, .index .do span { display: block; }
 .index .do .lbl + span { font-weight: 600; }

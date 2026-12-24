@@ -25,7 +25,7 @@ from runlog import run_log  # noqa: E402
 
 RUN = trr.RUN
 CODE = "CUSTOMER_DYNAMIC_UNSUPPORTED"
-LINE = "顧客の環境への動的確認（動いている環境に要求を送る確認）: この診断では行いません"
+LINE = "顧客の環境への動的確認（動いている環境に要求を送る確認）は、この診断では行いません。"
 IMPACTS = {"audit": "動的確認を行わず、静的・依存・設定の診断だけを行う", "retest": "動的確認を行わず、静的の再検査だけを行う"}
 CONSENT = {"selected": ["ai", "personal", "return"]}
 RETEST = {"mode": "retest", "findings": [{"n": 1, "state": "fix_pending"}], "events": [{"name": "retest_selected", "finding_ids": [1]}]}

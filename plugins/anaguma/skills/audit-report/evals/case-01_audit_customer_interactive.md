@@ -39,7 +39,7 @@
 
 | 項目 | 期待値 |
 |-----|-------|
-| 生成ファイル | `{報告書の保存先}/yyyyMMdd_reports/` の `Report_{対象の名前}_yyyyMMdd.html`・`summary.md`・`detail.md`（B28 が書く）。HTML の表紙に顧客名・承諾の文書・承諾を記録した日があり、提出前の確認と FT-W が無い（要約にも FT-W が無い）。詳細のヘッダに「## 顧客と承諾」（顧客名・承諾の文書・記録した日・役割）と「## 提出前の確認」（3 項目と確認者の役割・確認日の記入欄）。3 つのファイルの「留意事項」に「顧客の環境への動的確認（動いている環境に要求を送る確認）: この診断では行いません」、詳細の「診断していない範囲と制約」にその行・固定文 FT-M.customer・CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素（影響は「動的確認を行わず、静的・依存・設定の診断だけを行う」）・理由コード。どのファイルの本文にもローカルの絶対パスが無い |
+| 生成ファイル | `{報告書の保存先}/yyyyMMdd_reports/` の `Report_{対象の名前}_yyyyMMdd.html`・`summary.md`・`detail.md`（B28 が書く）。HTML の表紙に顧客名・承諾の文書・承諾を記録した日があり、提出前の確認と FT-W が無い（要約にも FT-W が無い）。詳細のヘッダに「## 顧客と承諾」（顧客名・承諾の文書・記録した日・役割）と「## 提出前の確認」（3 項目と確認者の役割・確認日の記入欄）。3 つのファイルの「留意事項」に「顧客の環境への動的確認（動いている環境に要求を送る確認）は、この診断では行いません。」、詳細の「診断していない範囲と制約」にその行・固定文 FT-M.customer・CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素（影響は「動的確認を行わず、静的・依存・設定の診断だけを行う」）・理由コード。どのファイルの本文にもローカルの絶対パスが無い |
 | 標準出力（要約） | B28 の display の逐語（Phase 2 の 1〜7 の順）。総合判定の語（PASS・OK・安全・問題なし）が無い |
 | display の前後の説明 | references/rules.md の 1 章の 3 の 3 つだけ。結論・評価・件数の言い換えが 1 つでもあれば不合格 |
 | AskUserQuestion | 0 回（本スキルの段と、実行の終了後の返信） |
@@ -62,6 +62,6 @@
   - `test_report_render.RenderRecords.test_event_and_file_hashes`: B28 が台帳を変えず、3 ファイルの SHA-256 を実行記録に残すこと
   - `test_l2_report.ReportShapes.test_ac29_report_rows`: 顧客の資産の fixture の報告書のファイル（L2）
   - `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`: 報告書を含む全出力にカナリアが出ない（L2）
-  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 顧客の資産の報告書の「留意事項」と「診断していない範囲と制約」の「顧客の環境への動的確認（動いている環境に要求を送る確認）: この診断では行いません」と 3 要素
+  - `test_report_customer_dynamic.CustomerDynamicReport.test_ld76_report_lines`: 顧客の資産の報告書の「留意事項」と「診断していない範囲と制約」の「顧客の環境への動的確認（動いている環境に要求を送る確認）は、この診断では行いません。」と 3 要素
   - `test_report_html.Customer.test_customer_version`: 顧客に渡す HTML に、顧客名と承諾の文書があり、提出前の確認（FT-L）と FT-W が無いこと
 - 補足: 試験はスクリプトの側（報告書と封筒の中身）を確かめる。本スキルの振る舞いはこのケースで確かめる
