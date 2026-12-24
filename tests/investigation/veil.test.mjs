@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { describe, test } from 'node:test'
 import { cover, cutOut, hiddenRanges, mask, recallPart, secretsIn } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
-import { isApart } from '../../plugins/investigation/references/scripts/ledger/spans.mjs'
+import { isApart, placesOf } from '../../plugins/investigation/references/scripts/ledger/spans.mjs'
 import { acrossChanges, between, contextsOf, linesOfChange, stayHidden } from '../../plugins/investigation/references/scripts/ledger/veil.mjs'
 import { sandbox } from '../wave0/sandbox.mjs'
 import { commit, git, handOn, open, project, put, result } from './helper.mjs'
@@ -51,13 +51,13 @@ test('a value is known again wherever it stands, and so is its line, but no word
   const row = 'dump --password="$P" --charset=utf8mb4', mixture = ['Ab1Cd2', 'Ef3Gh4'].join(''); learn(memory, 'b.sh', row, row.replace('utf8mb4', '****'), row); assert.equal(shown(`${row}\nCHARSET=utf8mb4`), 'dump --password="$P" --charset=****\nCHARSET=utf8mb4')
   learn(memory, 'c.sh', `${row} ${mixture}`, `${row} ****`, `${row} ${mixture}`); assert.equal(shown(`go ${mixture}`), 'go ****')
   // Of an environment file only the secrets count, and none of its lines. What is shown in full teaches nothing.
-  learn(memory, 'settings.env', 'MODE=production', 'MODE=****'); learn(memory, 'settings.env', `API_KEY=${v(3)}`, 'API_KEY=****'); learn(memory, 'd', `open ${v(4)}`, `open ${v(4)}`); assert.equal(shown(`MODE=production ${v(3)} ${v(4)}`), `MODE=production **** ${v(4)}`)
+  learn(memory, 'settings.env', 'MODE=blue-green-deploy', 'MODE=****'); learn(memory, 'settings.env', `API_KEY=${v(3)}`, 'API_KEY=****'); learn(memory, 'd', `open ${v(4)}`, `open ${v(4)}`); assert.equal(shown(`MODE=blue-green-deploy ${v(3)} ${v(4)}`), `MODE=blue-green-deploy **** ${v(4)}`)
   // A remark behind the value, an address around it, and a value with a sign that ends it
   for (const [n, text] of [[5, `${v(5)} # ours`], [6, `postgres://app:${v(6)}@db/shop`], [7, `${v(7)},`]]) { learn(memory, 'e.yml', `url: ${text}`, 'url: ****'); assert.ok(!shown(`go ${v(n)}!`).includes(v(n)), text) }
   // The words of a longer value count for themselves: neither a plain one nor a variable is a secret.
   learn(memory, 'f.yml', `password: sunflower ${v(8)}`, 'password: ****'); learn(memory, 'g.yml', `password: \${SOME_LONG_VALUE_1} ${v(9)}`, 'password: ****'); assert.equal(shown('sunflower oil, ${SOME_LONG_VALUE_1}'), 'sunflower oil, ${SOME_LONG_VALUE_1}')
   // A line of the settings is no secret either, and neither are stars that somebody wrote, or two lines that do not belong together.
-  assert.equal(shown('MODE=production'), 'MODE=production'); const none = openMemory(); learn(none, 'a.md', 'Price: **** yen', 'Price: **** yen'); learn(none, 'a.md', 'one', 'two ****'); assert.ok(!none.isDirty)
+  assert.equal(shown('MODE=blue-green-deploy'), 'MODE=blue-green-deploy'); const none = openMemory(); learn(none, 'a.md', 'Price: **** yen', 'Price: **** yen'); learn(none, 'a.md', 'one', 'two ****'); assert.ok(!none.isDirty)
 })
 
 test('the file keeps fingerprints only, which say nothing without their key', () => {
@@ -66,6 +66,16 @@ test('the file keeps fingerprints only, which say nothing without their key', ()
   const again = openMemory(JSON.parse(text)), other = openMemory(); assert.equal(mask(`go ${v(1)} ${pass}`, { known: again }), 'go **** ****'); assert.deepEqual([v(1), 'bob,maplegate', 'maplegate'].map(row => mask(row, { known: again })), ['****', 'bob,****', 'maplegate']); assert.deepEqual([again.isDirty, again.isEmpty, again.fresh.size], [false, false, 0]); learn(again, 'b', `x ${v(1)}`, 'x ****'); assert.equal(again.fresh.size, 0); assert.ok(again.isDirty)
   assert.deepEqual([again.isSame(seal, 'a line'), again.isSame(seal, 'another'), other.isSame(seal, 'a line'), again.isSame(undefined, 'a line'), again.isMine(undefined)], [true, false, undefined, undefined, false]); assert.equal(other.spans(v(1)).length, 0)
   learn(other, 'a.yml', `password: ${v(1)}`, 'password: ****'); assert.notDeepEqual(JSON.parse(JSON.stringify(other)).values, JSON.parse(text).values)
+})
+
+test('many known words are looked for at once, the weak ones only where they stand alone', () => {
+  for (const more of [0, 30]) {
+    const words = new Map([...Array.from({ length: more }, (_, i) => [`other${i}word`, i % 2 === 0]), ['maple-rain', true], ['k3y7', false], ['k3y7m2q9', false]]), of = text => placesOf(words, text).map(place => text.slice(...place))
+    assert.deepEqual([of('go maple-rain now'), of('go maple-rains'), of('xmaple-rain'), of('"maple-rain"'), of('xk3y7s'), of('')], [['maple-rain'], [], [], ['maple-rain'], ['k3y7'], []]); assert.ok(of('xk3y7m2q9s').includes('k3y7m2q9')); assert.equal(cover('xk3y7m2q9s', placesOf(words, 'xk3y7m2q9s')), 'x****s')
+  }
+  // Signs at the ends part a word from what stands beside it.
+  assert.deepEqual([isApart('a-b-c', 1, 4), isApart('ab-c', 1, 4), isApart('a-bc', 1, 3), isApart('ab', 0, 2)], [true, false, false, true])
+  const list = ['k3y7', 'maple']; assert.deepEqual(placesOf(list, 'xk3y7 maples'), [[1, 5], [6, 11]])
 })
 
 test('every place of a value is found, and no other one', () => {

@@ -3,8 +3,9 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, test } from 'node:test'
-import { cover, isMixture, mask, secretsIn, veilRows } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
+import { cover, isMixture, knownSecrets, mask, secretsIn, valuesIn, veilRows } from '../../plugins/investigation/references/scripts/ledger/mask.mjs'
 import { openMemory } from '../../plugins/investigation/references/scripts/ledger/memory.mjs'
+import { sandbox } from '../wave0/sandbox.mjs'
 import { commit, git, handOn, open, project, put, result } from './helper.mjs'
 
 const strong = ['Zk4m', 'Q8tR2wXc'].join(''), second = ['Kd7L', 'm2Qp9RsT4'].join(''), low = ['k3y7m2q9', 'w4x8z1c5'].join(''), P = 'pass' + 'word', T = 'to' + 'ken', env = '.' + 'env'
@@ -17,7 +18,19 @@ function after(path, text, n = 0) {
   return other => cover(other, memory.spans(other))
 }
 
+// How a value counts from then on, when it stands behind a name
+const strength = value => { const found = valuesIn('a.txt', value, [[0, value.length]], [[0, value.length]]); return found.has(value) ? found.get(value) ? 'weak' : 'strong' : 'none' }
+
 describe('what is known from then on', () => {
+  test('a value tells by itself how much it says', () => {
+    const word = (...parts) => parts.join(''), table = {
+      strong: [strong, strong + '!', low, 'Ab1Cd2Ef', word('Zk0-9', 'mQ8tR2w'), word('qwrtzp', 'sdfghjklmn'), '8f14e45fceea167a', word('Zk4mQ8/', 'tR2wXcLm9='), '/' + strong, word('Qwrtz2', 'Bcdfghkl9'), 'P@ssw0rd!'],
+      weak: ['ab12cd', 'Ab1Cd2E', word('1a^', '&*(9'), word('planet', '-summer-', 'stone'), word('diQw', 'kkRc'), word('vjtg', 'hhxg'), word('VJTG', 'HHXGQ'), '62787528', word('Maple', '@', 'Garden'), 'hanako.suzuki@example.com', 'sunflower!', 'open sesame now'],
+      none: ['sunflower', 'Shipping', 'MAINTENANCE', 'ab-cd', 'ab_cd-e', '1234567', 'vjtghhx', 'user' + 'Password', 'my sec' + 'ret key', 'work.sec' + 'ret', 'A-Za-z0-9', '[A-Za-z0-9+/=]+', '(?i)(' + P, '[^,;]{8,}x1', '\\bfoo\\s1ab', '[Ii][Dd]_x1', '0123456789abcdef', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', '-----BEGIN', '-----END RSA PRIVATE' + ' KEY-----', 'Math.random().toString(36)', '//example.com/mcp/v1', 'https://api.example.com/v1/orders-2', 'hooks.example.com/T0/B1x', '$HOME/keys/app-1', 'C:\\\\keys\\\\app-1.pem', '/etc/app/key-1.pem', 'keys/Prod2024Key1.pfx']
+    }
+    for (const [wanted, values] of Object.entries(table)) assert.deepEqual(values.filter(value => strength(value) !== wanted).map(value => value + ' ' + strength(value)), [], wanted)
+  })
+
   test('a value with more words behind it, with a sign that ends it, or with marks around it', () => {
     for (const [path, text, n = 0] of [['a.txt', `${P}: ${strong}, user: app`], ['a.conf', `${P} = ${strong}, role = admin`], ['a.properties', `db.${P}=${strong}; db.user=app`], ['a.ini', `${P}=${strong}; the old one`], ['a.conf', `${P} ${strong}; user app;`], ['a.yml', `${P}: ${strong} / app`], ['a.txt', `${P}: "${strong}", user: app`],
       ['a.sh', `${P.toUpperCase()}=${strong}, USER=app`], ['a.yml', `- ${P}: ${strong}, changed in 2026`], ['a.md', `**${P}**: **${strong}**`], ['a.md', `Password: *${strong}* (prod)`], ['a.md', `| user | ${P} |\n| --- | --- |\n| bob | **${strong}** |`, 2], ['a.csv', `name,${P}\nbob,${strong}*`, 1], ['a.csv', `name,${P},${T}\nbob,${strong},*${second}`, 1],
@@ -26,13 +39,23 @@ describe('what is known from then on', () => {
     for (const [path, text] of [['a.yml', `api_${T}s: ${strong}, ${second}`], ['a.yml', `${P}: ${strong} # before: ${second}`], ['a.txt', `Cookie: a=${strong}; b=${second}`]]) assert.equal(after(path, text)(`${strong} / ${second}`), '**** / ****', text)
   })
 
+  test('the heading of a table, another word behind the value and a sign at its end count as well', () => {
+    const phrase = ['planet', 'summer', 'stone'].join('-'), other = ['k3y7m', '2q9w4x'].join('')
+    // Only the heading tells what stands in this column, and only the name tells that the second word belongs to it.
+    assert.equal(after('a.csv', `name,${P}\nbob,${phrase}`, 1)(`go ${phrase} now`), 'go **** now'); assert.equal(after('a.yml', `${P}: sunflower ${other}`)(`go ${other} now, sunflower`), 'go **** now, sunflower')
+    assert.equal(after('a.yml', `${P}: ${strong}!`)(`go ${strong}! now, ${strong} then`), 'go **** now, **** then'); assert.ok(secretsIn([`NOTE=see ${strong}.`]).has(strong)); assert.ok(secretsIn([`postgres://app:${phrase}@db/x`]).has(phrase)); assert.ok(secretsIn(['BUILD=' + ['Zk4mQ8/', 'tR2wXcLm9='].join('')]).has(['Zk4mQ8/', 'tR2wXcLm9='].join('')))
+    // A file that is too large or no text gives nothing, and the others still count.
+    const root = sandbox('inv-'); put(root, 'big', `API_KEY=${second}\n` + 'x'.repeat(1024 * 1024)); put(root, 'odd', Buffer.from([0, 1, 2, 0xff, 0xfe, 0, 9])); put(root, 'good', `API_KEY=${strong}\n`); assert.deepEqual([...knownSecrets(['big', 'odd', 'none', 'good'].map(name => join(root, name))).keys()], [strong])
+  })
+
   test('a name in a sentence takes its value along, whatever marks stand around the name', () => {
     for (const row of [`**Password:** ${strong}`, `*Password:* ${strong}`, `__Password:__ ${strong}`, `- **Password:** \`${strong}\``, `<b>Password:</b> ${strong}`, `**API Key:** ${strong}`, `**Password** (staging): ${strong}`, `**パスワード：** ${strong}`]) assert.ok(!mask(row, { path: 'a.md' }).includes(strong), row)
     for (const row of ['**Password:** must hold a digit', '**Token:** see the wiki']) assert.equal(mask(row, { path: 'a.md' }), row)
   })
 
   test('what stands in when nothing is given is a value as well', () => {
-    const name = 'DB_' + P.toUpperCase()
+    // An ordinary word shows that the way of writing is known, and not only the shape of the value.
+    const name = 'DB_' + P.toUpperCase(), low = ['planet', 'summer', 'stone'].join('-')
     for (const [path, row] of [['a.php', `$p = getenv('${name}') ?: '${low}';`], ['a.pl', `my $p = $ENV{${name}} // '${low}';`], ['a.rs', `let p = env::var("${name}").unwrap_or("${low}".into());`], ['a.java', `String p = Optional.ofNullable(System.getenv("${name}")).orElse("${low}");`], ['a.py', `p = config("${name}", default="${low}")`], ['a.j2', `x: {{ db_${P} | default('${low}') }}`], ['a.rb', `p = ENV.fetch("${name}") { "${low}" }`]]) {
       assert.ok(!mask(row, { path }).includes(low), row); assert.equal(after(path, row)(`go ${low} now`), 'go **** now', row)
     }
@@ -43,8 +66,10 @@ describe('what is known from then on', () => {
     for (const word of [['planet', 'summer', 'stone'].join('-'), ['diQw', 'kkRc'].join(''), ['62787', '528974'].join(''), ['Maple', '@', '123'].join(''), 'hanako.suzuki@example.com']) {
       const shown = after('a.yml', `${P}: ${word}`); assert.deepEqual([shown(`go ${word} now`), shown(`go "${word}"`), shown(`${word}s`), shown(`x${word}`)], ['go **** now', 'go "****"', `${word}s`, `x${word}`], word)
     }
-    assert.equal(after('a.yml', `${P}: ${strong}`)(`x${strong}s`), 'x****s')
-    for (const word of ['sunflower', 'Shipping', 'MAINTENANCE', 'ab-cd', 'user' + 'Password', '/etc/app/key-1.pem', 'config/gcp-key-1.json']) { const row = `${P}: ${word}`, shown = after('a.yml', row); assert.equal(shown(`go ${word} now`), `go ${word} now`, word); if (!mask(row, { path: 'a.yml' }).includes(word)) assert.equal(shown(`  ${row}`), `  ${P}: ****`) }
+    for (const value of [strong, ['Ab1C', 'd2Ef'].join(''), 'x'.repeat(8) + '7y', 'qwrtzpsdfghjklmn'].slice(0, 3)) assert.equal(after('a.yml', `${P}: ${value}`)(`x${value}s`), 'x****s', value)
+    // Nobody can pronounce it, or a sign stands at its end. Where the sign parts it from the word beside it, it is a word of its own.
+    const odd = ['vjtg', 'hhxg'].join(''), signed = ['+maple', 'rain', 'park+'].join('-'); assert.equal(after('a.yml', `${P}: ${odd}`)(`go ${odd} now`), 'go **** now'); assert.deepEqual(['go x' + signed + 'y', 'go ' + signed].map(after('a.md', `${P}: "${signed}"`)), ['go x****y', 'go ****'])
+    for (const word of ['sunflower', 'Shipping', 'MAINTENANCE', 'ab-cd', 'ab_cd-e', '1234567', 'my ' + 'sec' + 'ret key', 'user' + 'Password', '/etc/app/key-1.pem', 'config/gcp-key-1.json']) { const row = `${P}: ${word}`, shown = after('a.yml', row); assert.equal(shown(`go ${word} now`), `go ${word} now`, word); if (!mask(row, { path: 'a.yml' }).includes(word)) assert.equal(shown(`  ${row}`), `  ${P}: ****`) }
   })
 
   test('what only looks like a value is hidden in its own line at most', () => {
@@ -55,17 +80,26 @@ describe('what is known from then on', () => {
     // A generated value may begin like the path of a file, or hold the same signs as an expression.
     for (const value of ['/' + strong + '/' + second, '//' + low, `${strong}/${second}=`, `${strong}(${second})`, `[${strong}]${second}`]) assert.ok(!after('a.yml', `${P}: ${value}`)(`go ${value} now`).includes(strong) || value.includes(low), value)
     assert.equal(after('a.yml', `${P}: //${low}`)(`go //${low} now`), 'go **** now')
-    const slashed = ['BZ4', 'XCpfzEYN'].join('/'); assert.deepEqual([slashed, 'prod/orders-db', 'teams/shop/db2'].map(value => mask(`${P}: ${value}`, { path: 'a.yml' }).includes(value)), [false, true, true]); assert.equal(after('a.yml', `${P}: ${slashed}`)(`go ${slashed} now`), 'go **** now')
+    const slashed = ['BZ4', 'XCpfzEYN'].join('/'); assert.deepEqual(['xkqzwvpl/mtrbdfgh', 'PROD/DB1', '#1a^&*'].map(value => mask(`${P}: "${value}"`, { path: 'a.yml' }).includes(value)), [false, true, false]); assert.deepEqual([slashed, 'prod/orders-db', 'teams/shop/db2'].map(value => mask(`${P}: ${value}`, { path: 'a.yml' }).includes(value)), [false, true, true]); assert.equal(after('a.yml', `${P}: ${slashed}`)(`go ${slashed} now`), 'go **** now')
     // A short value counts as a word of its own.
     const shown = after('a.yml', `${P}: ab12cd`); assert.deepEqual([shown('go ab12cd now'), shown('toolu_ab12cd9'), shown('xab12cd')], ['go **** now', 'toolu_ab12cd9', 'xab12cd'])
   })
 
   test('of the settings, a value that nobody writes by hand counts under any name, and a key goes on over several lines', () => {
     const body = [1, 2].map(n => Buffer.from('made up line number ' + n).toString('base64')), hex = ['8f14e45fceea167a', '5a36dedd4bea2543'].join('')
-    assert.deepEqual([...secretsIn(['MODE=x', `TLS_KEY="-----BEGIN PRIVATE` + ' KEY-----', ...body, '-----END PRIVATE' + ' KEY-----"', 'NAME=application']).keys()], body)
+    // The last line of a key is short, and too short a rest says nothing. What stands behind the closing mark is read as before.
+    const short = Buffer.from('made up 1 abc').toString('base64'), rest = 'ab1='; assert.deepEqual([...secretsIn(['MODE=x', `TLS_KEY="-----BEGIN PRIVATE` + ' KEY-----', ...body, short, rest, '-----END PRIVATE' + ' KEY-----"', 'NAME=application', `API_KEY=${strong}`]).keys()], [...body, short, strong]); assert.deepEqual([...secretsIn(["TLS_KEY='x", short, "'", body[0]]).keys()], [short, body[0]])
     for (const [row, value] of [[`SENTRY_DSN=https://${hex}@o1.example.io/42`, hex], [`HASH_SALT=${low}`, low], [`BUILD=${strong}`, strong], [`API_KEY=${strong}, ${second}`, second]]) assert.ok(secretsIn([row]).has(value), row)
     for (const row of ['AWS_REGION=ap-northeast-1', 'IMAGE_TAG=Release2024Build7A', 'LICENSE=ABCD-1234-EFGH-5678', `REV=${'9f8e7d6c5b'.repeat(4)}`, 'API_BASE_URL=https://api.example.com/v1/orders', 'NAME=X509Certificate2']) assert.equal(secretsIn([row]).size, 0, row)
-    assert.deepEqual([strong, low, 'X509Certificate2', 'utf8mb4', '9f8e7d6c5b'.repeat(4), 'ap-northeast-1'].map(isMixture), [true, true, false, false, false, false])
+    const made = [strong, strong.slice(0, 10), low, hex, hex + hex, ['Qwrtz2', 'Bcdfghkl9'].join(''), ['AbaCod3', 'EfuGi'].join(''), ['Zk4mQ8/', 'tR2wXcLm9='].join('')], other = [strong.slice(0, 9), low.slice(1), 'X509Certificate2', 'XMLHttpRequest2Handler', 'utf8mb4', '9f8e7d6c5b'.repeat(4), 'ap-northeast-1', 'MyApp-Server2', 'AbCdEfGhIjKlMnOp', '1234567890123456', 'https://x.example/' + strong, '0123456789abcdef', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567', 'Release-1.2.3-Beta4', `run(${strong})`]
+    assert.deepEqual([made.filter(value => !isMixture(value)), other.filter(isMixture)], [[], []])
+  })
+
+  test('what is known goes on as it was: how a value counts, and that a line was seen', () => {
+    const phrase = ['planet', 'summer', 'stone'].join('-'), row = `${P}: ${phrase}`, memory = openMemory(), learn = one => { const { ranges: [ranges] } = veilRows(row, { path: 'a.yml' }); one.learn('a.yml', row, ranges, ranges) }; learn(memory); memory.keep(strong)
+    const again = openMemory(JSON.parse(JSON.stringify(memory))); learn(again); again.keep(strong, true); assert.ok(!again.isDirty); assert.equal(mask(`${phrase} ${phrase}s x${strong}s`, { known: again }), `**** ${phrase}s x****s`)
+    // Of an environment file no rule hides this line, and yet its value is known.
+    const hex = ['8f14e45fceea167a', '5a36dedd4bea2543'].join(''); assert.equal(after(env, `SENTRY_DSN=https://${hex}@o1.example.io/42`)(`go ${hex} now`), 'go **** now')
   })
 
   test('a line that repeats the same name thousands of times is read in a moment', () => {

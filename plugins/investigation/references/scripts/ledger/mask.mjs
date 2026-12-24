@@ -112,10 +112,10 @@ export const isPeculiar = value => looksMade(value) || (value.length >= 12 && /[
 // The name of a class may hold digits, as in X509Certificate2. Most of it are words.
 const isClass = value => { const words = value.match(/[A-Z]?[a-z]+/g) ?? [], real = words.filter(word => word.length >= 4 && /[aeiouy]/i.test(word)).join(''); return /^[A-Z][A-Za-z0-9]*$/.test(value) && real.length * 5 >= value.replace(/\d/g, '').length * 3 }
 // A part of a regular expression, such as "A-Za-z0-9", and all signs of an alphabet in their order
-const isPattern = value => /\(\?[:=!<a-z]|\[\^[^\]]+\]|(?:\\[bBdDsSwW.([].*){2}|(?:\[[^\]\s]+\].*){2}/.test(value) || (/[Aa]-[FfZz]|0-9/.test(value) && value.replace(/[Aa]-[FfZz]|0-9|[\W_]/g, '').length < 4)
+const isPattern = value => /\(\?[:=!<a-z]|\[\^[^\]]{1,80}\]|(?:\\[bBdDsSwW.([].*){2}|(?:\[[^\]\s]{1,80}\].*){2}/.test(value) || (/[Aa]-[FfZz]|0-9/.test(value) && value.replace(/[Aa]-[FfZz]|0-9|[\W_]/g, '').length < 4)
 const isAlphabet = value => value.length >= 16 && [...value].filter((_, i) => i && value.charCodeAt(i) === value.charCodeAt(i - 1) + 1).length >= value.length * 0.8
 // A file, or an address without anybody's name in it. What is secret in the path of an address is a word of its own. A generated value may begin with "/" as well, but it has no ending and is no word.
-const isPlace = value => (/^(?:~|\.{1,2}|[A-Za-z]:|\$\{?\w+\}?|%\w+%|[\w.-]+)?(?:[\\/][\w.@ $%-]+)+[\\/]?$/.test(value) && (/\.[a-z]\w{0,4}$/i.test(value) || isSpelled(value))) || /^(?:(?:[a-z][\w+.-]*:)?\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?\/[^\s@]*$/i.test(value)
+const isPlace = value => /^(?:~|\.{1,2}|[A-Za-z]:|\$\{?\w+\}?|%\w+%)(?:[\\/]{1,2}[\w.@ $%-]+)+[\\/]?$/.test(value) || (/^[\w.-]*(?:[\\/]{1,2}[\w.@ $%-]+)+[\\/]?$/.test(value) && (/\.[a-z]\w{0,4}$/i.test(value) || isSpelled(value))) || /^(?:(?:[a-z][\w+.-]*:)?\/\/)?(?:[\w-]+\.)+[a-z]{2,}(?::\d+)?\/[^\s@]*$/i.test(value)
 // The first and the last line of a key are the same in all of them.
 const isFrame = value => /^\W*-{4,}(?:BEGIN|END)\b[A-Z0-9 ]*\W*$/.test(value)
 const isNothing = value => isPattern(value) || isAlphabet(value) || isPlace(value) || isFrame(value) || /^[A-Za-z_][\w.$]*\([^()]*\)(?:\.\w+\([^()]*\))*$/.test(value)
@@ -128,39 +128,40 @@ const isNotable = value => (value.length >= 8 && !isWords(value, 1) && /^[A-Z]?[
 const weakness = value => !isSecret(3, value) || isNothing(value) ? undefined : isPeculiar(value) && value.length >= 8 && !isMail(value) ? false : isPeculiar(value) || isNotable(value) ? true : undefined
 const bare = word => isSecret(3, word) ? word.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, '') : word
 // The values of one line that are secrets wherever they stand, each with its weakness: those that belong to a name, and those that nobody writes by hand. A word that merely stands beside a name may be anything.
-// `ranges` tell where the line hides something, `tied` where only what belongs to a name is hidden. The rest of a file can keep a rule from seeing a line, so it is looked at alone as well.
+// `ranges` tell where the line hides something, `tied` where only what belongs to a name is hidden.
 export function valuesIn(path, raw, ranges, tied) {
   if (isEnvFile(path)) return secretsIn([raw])
-  const found = new Map(), put = (value, isWeak) => { if (isWeak !== undefined && value && (!found.has(value) || !isWeak)) found.set(value, isWeak) }, at = range => raw.slice(...range)
-  if (!ranges.length) return found
-  for (const text of [...tied.map(at), ...spansOf(raw, { path, tied: true })]) namedIn(text, put)
-  for (const text of ranges.map(at)) for (const value of partsOf(text)) if (isMixture(value)) put(value, false)
+  const found = new Map(), at = range => raw.slice(...range)
+  for (const range of tied) namedIn(at(range), found)
+  for (const range of ranges) mixturesIn(at(range), found)
   return found
 }
+const put = (found, value) => { const isWeak = weakness(value); if (isWeak !== undefined) found.set(value, isWeak) }
+const mixturesIn = (text, found) => { for (const value of partsOf(text)) if (isMixture(value)) found.set(value, false) }
 // A value as it stands, and without the marks around it
 const formsOf = word => isNothing(word) ? [] : [word, bare(word)], partsOf = text => [text, ...text.split(/[\s,;|&"'`<>()[\]{}=:@/?#]+/)].flatMap(formsOf)
 // What stands behind a name: the value, with more words behind it, a sign that ends it, or marks around it.
-function namedIn(given, put) {
+function namedIn(given, found) {
   const text = given.trim().replace(/(?:\\[nrt])+$/, ''), [first] = text.split(/\s/)
-  for (const value of [...formsOf(text), ...formsOf(first), first.split(/[,;|]/)[0]]) put(value, weakness(value))
+  for (const value of [text, first, first.split(/[,;|]/)[0]].flatMap(formsOf)) put(found, value)
   // The other words of it count when nobody writes them by hand: the next cookie, an older password in a remark, the one inside of an address.
-  for (const value of partsOf(text)) if (looksMade(value)) put(value, weakness(value))
-  for (const value of spansOf(text, { path: 'a.txt' })) put(value, weakness(value))
+  for (const value of partsOf(text)) if (looksMade(value)) put(found, value)
+  for (const value of spansOf(text, { path: 'a.txt' })) put(found, value)
 }
 
 // Values from the lines of an environment file, used only to notice them elsewhere, each with its weakness. Never printed. Most of what stands there is no secret, such as a region or an address.
 export function secretsIn(rows) {
-  const values = new Map(), put = (value, isWeak) => { if (isWeak !== undefined && value && (!values.has(value) || !isWeak)) values.set(value, isWeak) }
+  const values = new Map()
   let open = null
   for (const row of rows) {
     // A key may go on over several lines, up to the quotation mark that closes it. A single line of it is known by its shape.
-    if (open || /^[\w+/]{24,}={0,2}["']?$/.test(row.trim())) { const line = row.trim().replace(/["']$/, ''); if (line.length >= 16 && looksMade(line)) put(line, false); if (open && row.trimEnd().endsWith(open)) open = null; continue }
+    if (open || /^[\w+/]{24,}={0,2}["']?$/.test(row.trim())) { const line = row.trim().replace(/["']$/, ''); if (line.length >= 16 && looksMade(line)) values.set(line, false); if (open && row.trimEnd().endsWith(open)) open = null; continue }
     const [, name = '', right = ''] = /^\s*#?\s*(?:export\s+)?([\w.]+)\s*=\s*(.*?)\s*$/.exec(row) ?? [], value = /^(["'])(.*?)\1/.exec(right)?.[2] ?? right.replace(/\s+#.*$/, '')
     if (/^["']/.test(right) && !right.slice(1).includes(right[0])) open = right[0]
     // A plain word such as "postgres" says little and would block every mention of the word.
-    if (secrecy(name)) namedIn(value, put)
-    for (const part of partsOf(value)) if (isMixture(part)) put(part, false)
-    for (const inner of spansOf(right || row, { path: 'a.txt' })) put(inner, weakness(inner))
+    if (secrecy(name)) namedIn(value, values)
+    mixturesIn(value, values)
+    for (const inner of spansOf(row, { path: 'a.txt' })) put(values, inner)
   }
   return values
 }
@@ -169,7 +170,7 @@ export function knownSecrets(files) {
   for (const file of files) {
     let content
     try { content = statSync(file).size <= 1024 * 1024 && decode(readFileSync(file))?.text } catch { continue }
-    for (const [value, isWeak] of secretsIn((content || '').split(/\r?\n/))) if (!values.has(value) || !isWeak) values.set(value, isWeak)
+    for (const [value, isWeak] of secretsIn((content || '').split(/\r?\n/))) values.set(value, isWeak)
   }
   return values
 }

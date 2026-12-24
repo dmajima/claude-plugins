@@ -1,5 +1,5 @@
 // Where the values of secrets stand in a text. secrets.mjs judges names and values, this module knows the ways in which the two are written together.
-import { commentsIn, kindName } from './comments.mjs'
+import { commentsIn, familyOf, kindName } from './comments.mjs'
 import { formats, isSecret, keyword, looksMade, placed, secrecy, shapes, typed } from './secrets.mjs'
 
 const R = String.raw, rule = (source, flags = 'dgi') => new RegExp(source, flags)
@@ -40,6 +40,8 @@ const plain = [
   /(?:(?<![$#%{])\{|,)\s*["']?(?<name>[\w.-]{1,200})["']?\s*:[ \t]*(?<value>[^\s"',{}[\]]+)(?=\s*[,}])/dgi, /(?<![\w.-])(?<name>[\w.-]{1,200})["']?\s*:\s*\{\s*["']?(?:value|text|data|plain|raw)["']?\s*:[ \t]*(?<value>[^\s"',{}[\]]+)/dgi,
   /(?<![\w-])name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})["']?[ \t]*,?\s*["']?value["']?\s*:[ \t]*(?<value>[^\s#"'][^\r\n#]*)/dgi, /(?<![\w-])value["']?\s*:[ \t]*(?<value>[^\s#"'][^\r\n#]*?)[ \t]*\r?\n\s*["']?name["']?\s*:\s*["']?(?<name>[\w.-]{1,200})/dgi
 ]
+// "password …" alone on its line, as in the settings of many servers, and "password: …" with one word up to the end of the line
+const spaced = [/^[ \t]*(?<name>[\w.-]{1,200})[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)[ \t]*;?[ \t]*(?:#[^\r\n]*)?$/dgim, /^(?:[^#;"'\r\n]*[ \t])?(?<name>[\w.-]{0,60}passw(?:or)?d)[ \t]+(?<value>[^\s"'=:;#{][^\s;]*)/dgim], ending = rule(R`(?<![\w.$@/-])(?<name>[\w.$@-]{1,200})[ \t]*[:=](?![-=+?])[ \t]*(?=(?<value>(?:(?![;,&][\w .-]{1,40}[=:])[^\s"'\x60<>」』）】。、])+)[ \t]*(?:$|[;,&」』）】。、]))`, 'dgim')
 const reported = rule(NAME + R`\s*[:=：＝]\s*(?<value>[^\s"',;&]+)`), encoded = rule(R`(?<![\w.$-])(?<name>[\w.-]{1,200})%3D(?<value>[^\s%&"']+)`)
 // ---- In sentences. "The password is wrong" and 「パスワードは必須です」 tell nothing. Where a sentence can only mean the value, any word is one. Elsewhere it must look generated.
 // "cannot pass it to …"
@@ -47,9 +49,9 @@ const TWO = R`(?:(?:api|access|secret|private|client|account|signing|encryption|
 const LINK = R`(?:\s+(?:hash|value|is|was|to|now|set|changed|reset|has|been|be|as))`, WHOSE = R`(?:\s+(?:hash|value|is|was|to|now|set|changed|reset|has|been|be|as|(?:for|of|on)\s+(?:(?:the|this|user|account|login)\s+)?[^\s"'\x60=:,;]{1,60}))`
 const certain = [rule(SPOKEN + R`(?:は|が)[、,]?\s*["'\x60「]?(?<value>[!-~]{4,200}?)(?=["'\x60」]?\s*(?:です|でした|である|だった|だ(?:。|$)))`), rule(SPOKEN + R`を\s*["'\x60「]?(?<value>[!-~]{4,200}?)(?=["'\x60」]?\s*(?:に|へ)\s*(?:変|更新|リセット|戻|差し替え|置き換え))`), rule(VERBLESS + LINK + R`{1,6}\s+(?=${QUOTED})`), rule(SPOKEN + R`\s*["'「](?<value>[!-~]{4,200}?)(?=["'」])`), rule(SPOKEN + R`\s*\x60(?<value>[^\s\x60._()\x80-\uffff]{4,200})(?=\x60)`)]
 const likely = [rule(VERBLESS + WHOSE + R`{0,6}\s+(?=["'\x60]?(?<value>[^\s"'\x60,;()<>]{6,200})(?![\w(]))`), rule(SPOKEN + R`(?:は|が|を)?\s*["'\x60「]?(?<value>[^\s"'\x60\x80-\uffff]{6,200})`)]
-const couple = [rule(R`\b(?:id|user(?:name)?|login|account|mail)\s*[/／・]\s*(?:pw|pwd|pass(?:word)?|パスワード)\s*[:：=は]?\s*["'\x60「]?[^\s/／"'\x60]{1,100}\s*[/／]\s*(?<value>[!-~]{3,200})`), rule(R`(?:ユーザー?(?:名|ID)?|アカウント)\s*[/／・と]\s*パスワード\s*[:：=は]?\s*["'\x60「]?[!-~]{1,100}?\s*[/／]\s*(?<value>[!-~]{3,200})`)]
+const couple = [rule(R`\b(?:id|user(?:name)?|login|account|mail)\s*[/／・]\s*(?:pw|pwd|pass(?:word)?|パスワード)\s*[:：=は]?\s*["'\x60「]?[^\s/／"'\x60]{1,100}\s*[/／]\s*(?<value>[!-~]{3,200})`), rule(R`(?:ユーザー?(?:名|ID)?|ログイン(?:名|ID)?|アカウント|メール(?:アドレス)?)\s*[/／・と]\s*パスワード\s*[:：=は]?\s*["'\x60「]?[!-~]{1,100}?\s*[/／]\s*(?<value>[!-~]{3,200})`)]
 // "- password: `…` (production)" gives a value, "password: must hold a digit" does not.
-const sentence = rule(R`(?<![\w.$@/-])(?<name>${TWO}[\w.-]{1,200})[*_\x60]{0,3}(?:\s?\([\w -]{1,40}\)[*_\x60]{0,3})?(?<sign>\s*(?:::|[:：=＝])(?:[*_]{1,3}|<\/\w{1,10}>)?\s*)(?:\*{1,2}|_{1,2})?(?<open>[\x60"「])?(?<value>(?![*&])[!-~]{4,200}?)(?=(?<end>[\x60"」*]|\s*$|\s*[^\x00-\x7f]|\s+[/|(]|\s*(?:\*\/|-->))|\s)`)
+const sentence = rule(R`(?<![\w.$@-])(?<name>${TWO}[\w.-]{1,200})[*_\x60]{0,3}(?:\s?\([\w -]{1,40}\)[*_\x60]{0,3})?(?<sign>\s*(?:::|[:：=＝])(?:[*_]{1,3}|<\/\w{1,10}>)?\s*)(?:\*{1,2}|_{1,2})?(?<open>[\x60"「])?(?<value>(?![*&])[!-~]{4,200}?)(?=(?<end>[\x60"」*]|\s*$|\s*[^\x00-\x7f]|\s+[/|(]|\s*(?:\*\/|-->))|\s)`)
 // The part of a line that talks to people. A wrong guess only means that a line of code is read as a sentence too.
 const remark = /(?:^\s*(?:\/\/+|\/\*+|\*+(?=\s)|#+|;+|--+|'|%+|<!--|@\*|rem\s)|[\s;,(){}>](?:\/\/+|\/\*+|#+(?=\s)|--+(?=\s)|<!--))\s*(?<said>\S.*)$/di
 
@@ -77,19 +79,19 @@ function kindOf(path, text) {
   if (/\.(?:json[5cl]?|webmanifest|ipynb|har)$/i.test(base)) return 'data'
   if (/\.(?:ba|da|k|z|fi)?sh$|\.(?:ba|z)shrc$/i.test(base) || /^#!.*\b(?:ba|da|k|z)?sh\b/.test(text)) return 'shell'
   if (programs.has(own.at(-1) ?? base.toLowerCase()) || (endings.length && !own.length)) return 'code'
-  // In XML every value stands in quotation marks or between tags.
-  return /^\s*</.test(text) ? 'markup' : 'settings'
+  // In XML every value stands in quotation marks or between tags. The settings of Apache and of others also begin with "<", and hold bare values.
+  return /^\s*(?:<\?xml|<!DOCTYPE)\b/i.test(text) || (familyOf(own.at(-1)) === 'markup' && /^\s*</.test(text)) ? 'markup' : 'settings'
 }
 
 // PWD is the folder a shell stands in, unless something else than a path follows.
 const weigh = (name, value) => /^\$?(?:OLD)?PWD$/.test(name) && !/^(?:[.~]|[a-z]:)*[\\/]|^[$%]/i.test(value) ? 3 : secrecy(name)
-// What a rule finds. A name that speaks of no secret takes nothing along, because the right one may stand right behind it: "db:", and "password: …" in the next line.
-// `past.end` is set by whoever hides a long value: "password=password=…" may go on for thousands of signs, and nothing in it has to be looked at again.
-function* walk(rule, text, past = { end: 0 }) {
+// What a rule finds. What stands in the place of the value may be the name of the next pair: "db:" or "token:", and "password": "…" in the next line. So the next search begins behind the name.
+// Whoever reads along sets `past.end` to the end of a long value: "password=password=…" may go on for thousands of signs, and nothing in it has to be looked at again.
+function* walk(rule, text, past) {
   const next = new RegExp(rule)
   for (let found; (found = next.exec(text));) {
     yield found
-    const { name, value } = found.groups, end = next.lastIndex, from = name !== undefined && !weigh(name, value) ? found.indices.groups.name[1] : end
+    const end = next.lastIndex, from = found.indices.groups.name?.[1] ?? end
     // Go back to the next word that could be such a name. It stands close by, and a line without an end is not read again and again.
     let at = from < end && end - from <= 1000 ? text.slice(from, end + 40).search(keyword) : -1
     if (at >= 0) for (at += from; at > from && /[\w.$@-]/.test(text[at - 1]);) at--
@@ -155,7 +157,7 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
 
   const rows = text.split('\n'), starts = [0]
   for (const row of rows) starts.push(starts.at(-1) + row.length + 1)
-  const { fenced, coded } = kind === 'prose' ? fences(rows) : {}, talks = /\.(?:txt|text|x?html?)$/i.test(path), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
+  const { fenced, coded } = kind === 'prose' ? fences(rows) : {}, talks = /(?:^|\/)[^./]+$|\.(?:txt|text|log|out|eml|x?html?)$/i.test(path), silent = kind === 'code' && keyword.test(text) ? commentsIn(path, rows) : null
   for (const [from, to] of regions(rows, fenced)) {
     const part = rows.slice(from, to).join('\n'), at = starts[from], open = ['settings', 'shell', 'open'].includes(kind) || fenced?.has(from)
     run(beside, part, at); run([named], part, at, { whole: true }); inTags(part, at, add, { page: kind === 'code', soft: loose })
@@ -164,7 +166,9 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
     if (people || notes) words(part, at)
     if (people) { run([reported, assigned, option], part, at, { whole: true }); run([encoded], part, at) }
     // In a shell the value ends with the word. A line of settings belongs to it as a whole.
-    else if (open && !notes) { if (kind !== 'shell') run(lines, part, at, { soft: undefined }); run(plain, part, at, { soft: undefined }); run([assigned, option], part, at, { soft: undefined, whole: true }) }
+    else if (open && !notes) { if (kind !== 'shell') run(lines, part, at, { soft: undefined }); run(plain, part, at, { soft: undefined }); run([assigned, option], part, at, { soft: undefined, whole: true }); run([ending], part, at, { soft: 'code', whole: true }); if (/(?:\.(?:conf|cnf|cfg|ini|ovpn)|rc)$/i.test(path)) run(spaced, part, at, { soft: undefined }) }
+    // Between the tags of XML and in its comments a line may be a setting or a sentence. One word at its end is no sentence.
+    else if (kind === 'markup') run([ending], part, at)
     // The options of PowerShell need no quotation marks either.
     else if (notes || /\.psm?1$/i.test(path)) run([option], part, at, { whole: true })
     if (open) inConnection(part, at, add, people)
@@ -172,8 +176,10 @@ export function findSpans(text, { path = '', people = false, known = [], notes =
     for (let i = from; i < to; i++) {
       if (!keyword.test(rows[i])) continue
       const written = kind === 'prose' && !fenced.has(i) && !coded.has(i), said = written || kind === 'open' || kind === 'data' ? null : remark.exec(rows[i]) ?? (silent?.has(i) ? /(?<said>\S.*)$/d.exec(rows[i]) : null)
-      if (written) { inSentence(rows[i], starts[i], add); inCells(rows, i, starts[i], add) }
-      if (written) words(rows[i], starts[i])
+      if (written) inSentence(rows[i], starts[i], add)
+      else if (kind === 'settings') inSentence(rows[i], starts[i], add, { code: true })
+      // Between "```" stand tables and notes as well.
+      if (written || fenced?.has(i)) { inCells(rows, i, starts[i], add); words(rows[i], starts[i]) }
       // On a page, the words between its tags
       else if (talks && !people) for (const { 0: part, index } of rows[i].matchAll(/[^<>]+(?=<|$)/g)) words(part, starts[i] + index)
       if (said) { inSentence(said.groups.said, starts[i] + said.indices.groups.said[0], add, { code: true }); words(said.groups.said, starts[i] + said.indices.groups.said[0]) }
@@ -290,6 +296,8 @@ function underName(rows, i, starts, add) {
 function inSentence(row, offset, add, { code = false } = {}) {
   for (const { groups, indices } of row.matchAll(sentence)) {
     const [from, to] = indices.groups.value, value = groups.value.replace(/(?:\*\/|-->|[;,.])+$/, ''), end = groups.open || !/^[*_]/.test(row.slice(to)) ? endOf(row, from, to, groups.open) : to
+    // "id/password: name/…" is told apart elsewhere, and "*name" is a reference of YAML.
+    if ((row[indices.groups.name[0] - 1] === '/' && value.includes('/')) || (code && (row[from - 1] === '*' || /^["']/.test(value)))) continue
     // In a line of code that somebody has switched off, a call or a member of something is no value.
     if (code && (/[()]/.test(value) || /^[a-z_$][\w$]*(?:\.[\w$]+)+$/i.test(value) || (!looksMade(value) && (/\s/.test(groups.sign) && /=/.test(groups.sign))))) continue
     if (isSecret(groups.name === 'pass' ? 1 : weigh(groups.name, value), value, 'code') && (groups.end !== undefined || looksMade(value))) add(offset + from, code ? value : row.slice(from, end))

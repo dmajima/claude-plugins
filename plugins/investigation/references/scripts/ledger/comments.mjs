@@ -44,6 +44,7 @@ const names = {
 }
 const byName = new Map(Object.entries(names).flatMap(([kind, list]) => list.split(' ').map(name => [name, kind])))
 
+export const familyOf = ending => byName.get(ending)
 export const kindName = path => { const name = path.split('/').at(-1).toLowerCase(); return extname(name).slice(1) || name }
 const compiled = new Map()
 // All marks of a kind in one pattern, so that a long line is read once.

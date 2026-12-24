@@ -29,6 +29,36 @@ test('scripts and commands hide what is typed', () => hides([
   ['a.sql', "CREATE LOGIN a WITH PASSWORD = '@V@';\n"], ['a.sql', 'CREATE USER app IDENTIFIED BY @V@;\n'], ['a.sql', "SET PASSWORD FOR 'a' = PASSWORD('@V@');\n"]
 ]))
 
+test('the settings of servers may begin with "<", part a name from its value by blanks, or stand in the middle of a line', () => {
+  hides([['vhost.conf', '<VirtualHost *:80>\n  SetEnv DB_@PP@ @V@\n</VirtualHost>\n'], ['fluent.conf', '<match **>\n  @type x\n  @P@ @V@\n</match>\n'], ['client.ovpn', '<ca>\nx\n</ca>\n@P@ @V@\n'], ['redis.conf', 'port 6379\nrequire@P@ @V@ # note\n'], ['redis.conf', 'masterauth @V@\n'], ['redis.conf', 'requirepass @V@\n'], ['haproxy.cfg', '  user admin insecure-@P@ @V@\n'], ['.wgetrc', '@P@ @V@;\n'],
+    ['a.yml', '<!-- x -->\n@P@: @V@\n'], ['app.log', '<13>Dec 25 app: @P@=@V@\n'], ['a.config', '<!--\n  DB_@PP@=@V@\n-->\n'], ['a.xml', '<a>\n  @P@: @V@\n</a>\n'], ['a.props', '<?xml version="1.0"?>\n<a>\n@P@=@V@\n</a>\n']])
+  // An ordinary word is known by the way of writing only. In a file of settings the whole line is the value.
+  for (const [path, row, shown] of [['redis.conf', 'masterauth opensesame', 'masterauth ****'], ['a.conf', 'aws_@S@_key opensesame;', 'aws_@S@_key ****;'], ['a.config', '@P@ = open sesame now', '@P@ = ****'], ['a.html', '<!-- @P@: opensesame -->', '<!-- @P@: **** -->']]) assert.equal(mask(fill(row, ''), { path }), fill(shown, ''), row)
+  // XML and lists of settings hold sentences, files and choices as well.
+  leaves([['a.data', '<?xml version="1.0"?>\n<a>\n  @P@: the word of the user\n</a>'], ['a.xml', '<a>\n  @P@: the word of the user\n</a>'], ['a.conf', 'ssl_@P@_file /etc/nginx/pw'], ['sshd_config', 'PasswordAuthentication yes\nPermitEmptyPasswords no'], ['a.conf', '@P@_encryption scram-sha-256'], ['a.conf', '# set the @P@ here'], ['a.txt', 'Password required\nPassword manager\n@T@ expired']])
+})
+
+test('notes about a login hide the word that they give away', () => {
+  hides([['a.txt', 'DB @P@: @V@\n'], ['memo', 'DB @P@ = @V@\n'], ['a.log', '管理画面 @P@: @V@\n'], ['a.txt', '「@P@: @V@」\n'], ['a.txt', 'Staging @P@: @V@ (since May)\n'], ['a.txt', '@P@(staging): @V@\n'], ['a.txt', '1) @P@: @V@\n'], ['a.md', 'key/@S@: @V@\n'], ['memo', 'パスワードは @V@ です\n']])
+  leaves([['a.txt', 'src/auth/@T@: JwtParser'], ['a.md', 'docs/@P@: Overview of the rules'], ['a.log', 'Reset @P@: see the wiki'], ['a.txt', 'Password policy: 12 letters'], ['a.yml', '@P@: *shared'], ['a.txt', 'Enter @P@:']])
+  for (const word of [V, j('open', 'sesame')]) for (const [path, both] of [['a.txt', 'ログイン/パスワード'], ['a.log', 'ID/PW'], ['memo', 'User / ' + P]]) assert.ok(!mask(`${both}: admin/${word}`, { path }).includes(word), both)
+  // In Markdown the same notes may stand between marks for code.
+  hides([['a.md', '```\n| @P@ | @V@ |\n```\n'], ['a.md', '```\nパスワードは @V@ です\n```\n'], ['a.md', '~~~text\nDB_@PP@=@V@\n~~~\n']])
+})
+
+test('a line hides its value whatever stands above it, below it or in front of it', () => {
+  // A word that stands where a value could stand is the name of the next pair: "token:", and "password": "…" in the next line.
+  const word = j('planet-', 'summer-', 'stone'), rows = ['@P@: @V@', '"@P@": "@V@",', "@P@ = '@V@'", 'DB_@PP@=@V@', '<@P@>@V@</@P@>', '- @P@: @V@', '// @P@: @V@', '| @P@ | @V@ |', 'パスワードは @V@ です', 'mysql -u root -p@V@ shop', '<add key="@P@" value="@V@" />', "'@P@' => '@V@',", 'Server=db;Uid=a;Pwd=@V@;', 'postgres://app:@V@@db/shop', "define('DB_@PP@', '@V@');", "$p = getenv('DB_@PP@') ?: '@V@';", 'private String @P@ = "@V@";']
+  const others = ['@P@:', '@T@:', '@T@ =', '```', '/*', '"""', '<!--', '|', '@P@: |', 'name: @P@', 'user,@P@', '`', "'", '"', '{', '${', '#', '"@P@"', '"@P@",', '"@P@":', '"type": "@P@",', '@S@ = foo(', 'cat <<EOF', '[client]', '<VirtualHost *:80>', '<?php', '| @P@ |', '\\', 'create user a identified by']
+  let tried = 0
+  for (const path of ['a.yml', 'a.js', 'a.md', 'a.txt', 'a.json', 'a.cs', 'a.php', 'a.conf', 'a.unknown']) for (const row of rows) {
+    const line = fill(row, word); if (mask(line, { path }).includes(word)) continue
+    for (const other of others) for (const last of ['', other]) { tried++; assert.ok(!mask(fill([other, '@@', last].join('\n'), '').replace('@@', () => line), { path }).includes(word), `${path}: ${other} | ${row}`) }
+    for (const front of ['"@T@", ', "'@P@' ", '} ', '; ']) if (!/^(?:[-|*#]|\/\/|\w+[:=] ?@V@|パ)/.test(row)) { tried++; assert.ok(!mask(fill(front, '') + line, { path }).includes(word), `${path}: ${front}${row}`) }
+  }
+  assert.ok(tried > 5000, String(tried))
+})
+
 test('names in Japanese hide their values in the same places', () => {
   hides([['a.json', '{ "パスワード": "@V@", "名前": "taro" }\n'], ['a.md', '- **パスワード**: @V@\n'], ['a.md', '- **パスワード:** @V@\n'], ['a.md', '- 【パスワード】@V@\n'], ['a.txt', '管理画面のパスワードは @V@ です。\n'], ['a.txt', 'パスワードは、「@V@」です。\n'], ['a.txt', '管理者のパスワードを @V@ に変更した。\n'], ['a.html', '<p>パスワードは @V@ です。</p>\n'],
     ['a.sql', "INSERT INTO 利用者 (氏名, パスワード) VALUES ('太郎', '@V@');\n"], ['a.xml', '<利用者><氏名>太郎</氏名><パスワード>@V@</パスワード></利用者>\n'], ['a.txt', 'The @P@ is "@V@" now.\n']])
@@ -189,6 +219,10 @@ test('a patch hides a value whose name stands on another line, before and after'
 })
 
 // Seen alone, the rows around a change do not show the heading of a table or the key above a block.
+test('a patch of an environment file shows no value, whatever its name', () => {
+  assert.equal(maskPatch('@@ -1,2 +1,2 @@\n-MODE=blue\n+MODE=green\n A=1', { path: '.env' }), '@@ -1,2 +1,2 @@\n-MODE=****\n+MODE=****\n A=****')
+})
+
 test('a patch hides what the whole file would hide', () => {
   const rows = value => ['name,mail,password', ...Array.from({ length: 30 }, (_, i) => `g${i},x,${i === 20 ? value : 'maplegate'}`)].join('\n') + '\n', before = rows('opensesame'), after = rows('moresesame')
   const patch = '--- a/x\n+++ b/x\n@@ -21,3 +21,3 @@ g18,x,maplegate\n g19,x,maplegate\n-g20,x,opensesame\n+g20,x,moresesame\n g21,x,maplegate\n\\ No newline at end of file'
