@@ -1718,6 +1718,15 @@ def _process_agent(ingest, doc, packet):
                     ingest.cover(vid, "blocked", reason)
 
 
+def _keep_known_kev(before, after):
+    """KEV の掲載を確かめられなかった再検出では、前に確かめた「掲載あり」を残す（照会の失敗で、重大度の引き上げを黙って消さないため。前の
+    カタログの版も残るので、いつの一覧かは分かる）"""
+    known = (before or {}).get("kev") or {}
+    if known.get("listed") is True and (after.get("kev") or {}).get("listed") is None:
+        return dict(after, kev=copy.deepcopy(known))
+    return after
+
+
 def _merge_redetected(existing, draft, ingest):
     """同じ指紋の指摘の再検出: 所在・分析・修正案を新しくし、確度と重大度は下げない。
     修正確認済み・修正確認待ちは未対応に戻す（再発・修正の申告後も検出）。受容・誤検知はそのまま"""
@@ -1729,7 +1738,7 @@ def _merge_redetected(existing, draft, ingest):
     if any(draft["remediation"].values()):
         merged["remediation"] = draft["remediation"]
     if draft["source"] is not None:
-        merged["source"] = draft["source"]
+        merged["source"] = _keep_known_kev(existing.get("source"), draft["source"])
     # 手掛かりは再検出の出力のものだけを残す（null・欄なし・形が合わず捨てた再検出は、前の手掛かりも消す）
     if draft.get("dynamic_hint") is not None:
         merged["dynamic_hint"] = draft["dynamic_hint"]

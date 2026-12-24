@@ -63,11 +63,7 @@ def build(spec, number):
 class ListedInKev(unittest.TestCase):
     def test_level_of_the_report_is_counted(self):
         """High 以上を数える指標も、報告書と同じ重大度を使う（KEV に載って、影響する機能の呼び出しを追跡できた依存は Critical）"""
-        findings = []
-        for number, listed in ((1, True), (2, False)):
-            finding = support.make_finding(_Env, number, state="open", confidence="firm", level="medium", run_id=support.RUN)
-            findings.append(dict(finding, source={"kev": {"listed": listed}, "epss": None}))
-        result = nsm.compute(findings)
+        result = nsm.compute([support.make_package(_Env, 1, "medium", "firm", True, run_id=support.RUN), support.make_package(_Env, 2, "medium", "firm", False, run_id=support.RUN)])
         self.assertEqual((result["denominator"], result["excluded"]["below_high"]), (1, 1))
 
 

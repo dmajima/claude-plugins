@@ -241,6 +241,10 @@ class Fixture(object):
                 "agent": "static-reviewer", "packet_id": "p0001", "candidate_id": None,
                 "rationale": rsupport.build(item["rationale"], self.values), "dataflow": [], "dataflow_unverified": 0, "quote_occurrences": 1,
             }
+        if package and item.get("confidence", "firm") != "tentative" and package.get("flow", True):
+            # 追跡済みの依存は、影響する機能を呼び出す所の記録を持つ（flow が False なら、記録の無くなった再検出の形）
+            blank = {"agent": "dependency-analyst", "packet_id": "p0001", "candidate_id": None, "rationale": "", "dataflow_unverified": 0, "quote_occurrences": 1}
+            finding["analysis"] = dict(finding["analysis"] or blank, dataflow=[dict(support.CALL_SITE)])
         if item.get("remediation"):
             finding["remediation"] = dict(
                 (name, rsupport.build(item["remediation"].get(name, ""), self.values)) for name in ("diff", "root_fix", "mitigation", "regression_test")
@@ -278,7 +282,7 @@ class Fixture(object):
         finding["detection"]["condition"] = {
             "kind": "advisory", "path": path, "ecosystem": package["ecosystem"], "name": name, "version": version, "advisory_id": advisory,
         }
-        raised = (["kev"] if package.get("kev") else []) + (["epss"] if package.get("epss") is not None else [])
+        raised = (["kev"] if package.get("kev") is True else []) + (["epss"] if package.get("epss") is not None else [])
         finding["severity"] = {
             "level": item.get("level", "high"),
             "source": "advisory",
@@ -294,7 +298,8 @@ class Fixture(object):
                  "fetched_at": "2026-11-22T00:00:00Z", "note": severity.CVSS_NOTE}
                 for cvss in package.get("cvss", [])
             ],
-            "kev": {"listed": True, "date_added": "2026-01-15", "due_date": "2026-02-05", "catalog_version": "2026.11.20"} if package.get("kev") else None,
+            "kev": {"listed": True, "date_added": "2026-01-15", "due_date": "2026-02-05", "catalog_version": "2026.11.20"} if package.get("kev") is True
+            else {"listed": None, "date_added": None, "due_date": None, "catalog_version": None} if package.get("kev") == "unknown" else None,
             "epss": {"score": package["epss"], "percentile": 0.999, "date": "2026-11-21"} if package.get("epss") is not None else None,
             "fetched_at": "2026-11-22T00:00:00Z",
             "data_source": "osv",

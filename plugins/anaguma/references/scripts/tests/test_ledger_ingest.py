@@ -20,7 +20,7 @@ from unittest import mock
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import ledger_support as support  # noqa: E402
-from ledger import fingerprint, ledger, state_map  # noqa: E402
+from ledger import fingerprint, ledger, severity, state_map  # noqa: E402
 from runlog import run_log  # noqa: E402
 
 DB = "\n".join(
@@ -315,6 +315,33 @@ class DepsIngest(IngestBase):
         self.assertEqual(finding["source"]["cvss"][0]["note"], "未検算")
         self.assertIn("CWE-670", finding["class"]["cwe"])
         self.assertEqual(finding["detection"]["condition"]["kind"], "advisory")
+
+    def test_listed_in_kev_from_the_lookup_to_the_level(self):
+        """照会の結果の KEV の掲載が台帳に入り、重大度に効く。呼び出す所を照合できれば critical。呼び出しの記録が無くなった再検出は、確度が下がらなく
+        ても high。KEV を確かめられなかった再検出では、前に確かめた掲載を残す（照会の失敗で、重大度を黙って下げない）。未掲載と分かれば、残さない"""
+        self.env.write_target("requirements.txt", "requests==2.31.0\n")
+        self.env.write_target("src/pay.py", "import requests\n\n\ndef pay():\n    return requests.get(URL, verify=False)\n")
+        detail = {"date_added": "2026-01-15", "due_date": "2026-02-05", "catalog_version": "2026.11.20"}
+        flow = [{"path": "src/pay.py", "quote": "return requests.get(URL, verify=False)", "note": "影響する機能の呼び出し"}]
+        rows = (
+            ("listed", flow, True, "firm", "critical"), ("listed", [], True, "firm", "high"), ("unknown", flow, True, "firm", "critical"), ("unknown", [], True, "firm", "high"),
+            ("not_listed", flow, False, "firm", "medium"), ("unknown", flow, None, "firm", "medium"),
+        )
+        for number, (status, dataflow, listed, confidence, expected) in enumerate(rows, 4):
+            with self.subTest(number=number, status=status, flow=bool(dataflow)):
+                advisory = {
+                    "advisory_id": "GHSA-9wx4-h78v-vm56", "aliases": ["CVE-2024-35195"], "record_ids": ["GHSA-9wx4-h78v-vm56"], "detail_status": "ok", "cvss": [],
+                    "severity_label": {"level": "medium", "source": "GHSA-9wx4-h78v-vm56"}, "cwe_ids": [], "kev_status": status, "kev": detail if status == "listed" else None,
+                    "epss_status": "missing", "epss": None, "fetched_at": "2026-11-23T00:00:00Z", "data_source": "osv",
+                }
+                self.env.write_intel({"schema": "bb.intel-results/1", "packages": [{"ecosystem": "PyPI", "name": "requests", "version": "2.31.0", "status": "ok", "advisories": [advisory]}]})
+                packet = {"agent": "dependency-analyst", "area": "deps", "viewpoint_ids": ["VP-INC-FW-01"], "advisory_ids": ["GHSA-9wx4-h78v-vm56"]}
+                item = support.item("VP-INC-FW-01", "requirements.txt", "requests==2.31.0", advisory_ids=["GHSA-9wx4-h78v-vm56"], dataflow=dataflow)
+                name = "p%04d" % number
+                self.ingest(support.output_doc(name, [item], agent="dependency-analyst"), packet_id=name, packet=packet)
+                finding = list(self.view()["findings"].values())[0]
+                self.assertEqual((finding["source"]["kev"]["listed"], finding["confidence"]["level"], severity.level_of(finding)), (listed, confidence, expected))
+                self.assertEqual(finding["severity"]["level"], "medium")
 
     def test_compromised_entry_from_packet_packages(self):
         """既知の侵害版の一致（packet の packages の compromised の ID）も、照会の結果と同じく所在を照合して入れる"""

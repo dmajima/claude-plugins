@@ -32,10 +32,13 @@ def expected_level(base_risk, exposure, data_class):
     return ORDER[min(step, 3)]
 
 
-def kev_finding(name, level, confidence="firm", listed=False, epss=None):
-    """並び順と重大度の試験の指摘（要る欄だけ）。listed は KEV に載っているか（None は、掲載を確かめられなかった）"""
+def kev_finding(name, level, confidence="firm", listed=False, epss=None, flow=None, unverified=0):
+    """並び順と重大度の試験の指摘（要る欄だけ）。listed は KEV に載っているか（None は、掲載を確かめられなかった）。flow は、影響する機能を呼び出す
+    所の記録があるか（既定は、確度が推定でなければある）。unverified は、照合できなかった段の数"""
     source = {"kev": {"listed": listed}, "epss": {"score": epss} if epss is not None else None}
-    return {"finding_id": name, "severity": {"level": level}, "confidence": {"level": confidence}, "source": source}
+    steps = [{"path": "src/use.py"}] if (confidence != "tentative" if flow is None else flow) else []
+    analysis = {"dataflow": steps, "dataflow_unverified": unverified}
+    return {"finding_id": name, "severity": {"level": level}, "confidence": {"level": confidence}, "source": source, "analysis": analysis}
 
 
 class DecisionTable(unittest.TestCase):
@@ -141,10 +144,10 @@ class DecisionTable(unittest.TestCase):
             self.assertEqual([item["finding_id"] for item in sorted(given, key=severity.priority_key)], expected)
 
     def test_listed_in_kev_raises_the_level(self):
-        """KEV に載った依存は、影響する機能の呼び出しまで追跡できたもの（確度が追跡済み以上）を critical、名前と版の一致だけのもの（推定）を high と
-        する。照会元の区分の方が高ければ下げない。載っていないもの・掲載を確かめられなかったものは変えない。台帳の値は変えない"""
+        """KEV に載った依存は、影響する機能の呼び出しまで追跡できたものを critical、名前と版の一致だけのもの（推定）を high とする。照会元の区分の方が
+        高ければ下げない。載っていないもの・掲載を確かめられなかったものは変えない。台帳の値は変えない"""
         rows = (
-            ("low", "firm", True, "critical"), ("medium", "confirmed", True, "critical"), ("critical", "firm", True, "critical"), ("unrated", "firm", True, "critical"),
+            ("low", "firm", True, "critical"), ("medium", "confirmed", True, "critical"), ("high", "firm", True, "critical"), ("critical", "firm", True, "critical"), ("unrated", "firm", True, "critical"),
             ("low", "tentative", True, "high"), ("medium", "tentative", True, "high"), ("high", "tentative", True, "high"), ("critical", "tentative", True, "critical"),
             ("unrated", "tentative", True, "high"), ("medium", "firm", False, "medium"), ("medium", "tentative", None, "medium"), ("unrated", "firm", False, "unrated"),
         )
@@ -153,6 +156,14 @@ class DecisionTable(unittest.TestCase):
                 finding = kev_finding("x", recorded, confidence, listed)
                 self.assertEqual(severity.level_of(finding), expected)
                 self.assertEqual((severity.recorded_level(finding), finding["severity"]["level"]), (recorded, recorded))
+        # 確度は再検出で下がらないので、追跡済みのままでも、呼び出す所の記録が今の分析に無ければ「分からない」（high）にする
+        for given in ({"flow": False}, {"unverified": 1}):
+            with self.subTest(given=given):
+                self.assertEqual(severity.level_of(kev_finding("x", "medium", "firm", True, **given)), "high")
+        self.assertEqual(severity.level_of(kev_finding("x", "medium", "tentative", True, flow=True)), "high")
+        self.assertEqual(severity.level_of(dict(kev_finding("x", "medium", "firm", True), analysis=None)), "high")
+        self.assertEqual([severity.kev_unknown(kev_finding("x", "low", "firm", listed)) for listed in (None, True, False)], [True, False, False])
+        self.assertFalse(severity.kev_unknown({"source": None}))
         # 自社のコードと設定（照会元の記録が無い）・欄の欠けた指摘でも落ちない
         self.assertEqual(severity.level_of({"severity": {"level": "high"}, "source": None}), "high")
         self.assertIsNone(severity.level_of({}))

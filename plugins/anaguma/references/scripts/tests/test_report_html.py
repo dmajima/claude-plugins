@@ -240,6 +240,18 @@ class Behaviour(HtmlCase):
         self.assertNotIn('class="unsure"', third)
         self.assertIn("影響を受ける条件に該当するかは、まだ確認できていません", third)
 
+    def test_listed_guess_beside_a_traced_place(self):
+        """1 つの部品に、追跡済みの該当箇所と、KEV に載った推定の該当箇所があるとき: 推定の箇所は「推定の該当箇所」に分ける（修正の依頼に混ぜない）"""
+        first = {"n": 1, "path": "a/package.json", "line": [3, 3], "area": "deps", "viewpoint": "VP-INC-FW-01", "level": "low", "package": dict(PACKAGE, kev=False, epss=None)}
+        second = dict(first, n=2, path="b/package.json", confidence="tentative", package=dict(PACKAGE, kev=True, advisory="GHSA-j8r2-6x86-q33q"))
+        priority = part_of(self.render({"asset": "self", "findings": [first, second]})[1], "priority")
+        places, _sep, unsure = priority.partition('<div class="unsure">')
+        self.assertEqual(re.findall(r'href="#f1-[0-9]"', places), ['href="#f1-2"'])
+        self.assertEqual(re.findall(r'href="#f1-[0-9]"', unsure), ['href="#f1-1"'])
+        self.assertIn('<span class="lv s-high">High</span>', places)
+        self.assertIn("<dd>部品の更新・置き換え</dd>", unsure)
+        self.assertIn("<dd>次のリリースまで</dd>", unsure)
+
     def test_filter_values(self):
         """絞り込みの選択肢は、該当箇所の属性の値とちょうど同じ（選べない値があると、その箇所だけを出せない）。初めは何も選んでいない（全部を
         表示する）。値が 1 つしか無い欄は出さない"""
@@ -839,7 +851,7 @@ class Blocks(HtmlCase):
         self.assertIn("<li>%s: %s</li>" % (findings_mod.UNSEEN_OF["static"], static), part_of(page, "common"))
         self.assertNotIn(findings_mod.DEPS_UNSEEN, part_of(page, "common"))
         blocks = re.findall(r'<article class="finding .*?</article>', page, re.S)
-        self.assertEqual([findings_mod.DEPS_UNSEEN in block for block in blocks], ["requirements.txt" in block for block in blocks])
+        self.assertEqual([findings_mod.DEPS_TRACED in block for block in blocks], ["requirements.txt" in block for block in blocks])
         self.assertIn("<li>%s</li>" % static, self.render({"asset": "self", "findings": MIXED[:1]})[1])
         self.assertNotIn(static, self.render({"asset": "self", "findings": MIXED[3:4]})[1])
 

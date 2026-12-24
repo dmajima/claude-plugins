@@ -705,6 +705,9 @@ class Report(sections.ReportSections):
             lines.append(self.customer["ft_w"])
         if self.expired:
             lines.append("受容の期限切れで未対応に戻した指摘: %d 件" % len(self.expired))
+        unknown = [view for view in self.active if severity.kev_unknown(view["finding"])]
+        if unknown:
+            lines.append(sections.KEV_UNKNOWN_NOTE % len(unknown))
         if self.m["report_only"]:
             lines.append("この実行は%sです。診断はしていません（台帳の今の状態を示します）" % REPORT_ONLY_LABEL)
         limit = self.limit_info()
@@ -950,7 +953,7 @@ class Report(sections.ReportSections):
             listed = [view for view in views if self.is_kev(view)]
             known = ""
             if listed:
-                used = any(severity.traced(view["finding"]) for view in listed)
+                used = any(severity.applies(view["finding"]) for view in listed)
                 known = "（KEV 掲載: 実際に悪用された報告があります。%s）" % ("影響する機能を呼び出す所も、コードで確認しました" if used else "影響を受ける条件に該当するかは、まだ確認できていません")
             return "公開されている弱点（既知の脆弱性）のある部品を使い続けることになり、その弱点を突かれるおそれがあります" + known
         text = consequences.of(finding["class"]["viewpoint_id"])
@@ -970,10 +973,25 @@ class Report(sections.ReportSections):
         """対応が必要で、確度が追跡済み以上の指摘"""
         return [view for view in group.views if view["state"] in ACTIVE_STATES and view["confidence"] in ("firm", "confirmed")]
 
-    def decisive_views(self, group):
-        """優先対応事項と対応の目安を決める指摘: 対応が必要で、確度が追跡済み以上のものと、KEV に載ったもの（該当するか分からない推定のものも、
-        High として扱い、確認を急ぐ）"""
-        return [view for view in group.views if view["state"] in ACTIVE_STATES and (severity.traced(view["finding"]) or self.is_kev(view))]
+    def main_task(self, group):
+        """指摘で先に行うことと、その対象の指摘 (NEED_FIX・NEED_CONFIRM・NEED_RECHECK か None, 指摘の並び)。優先対応事項・対応の目安・診断担当者の
+        対応事項は、どれもこれを使う（重ねたり、食い違ったりしないように）。
+        未対応で追跡済み以上のものがあれば修正 → KEV に載った推定のものがあれば推定の確認（該当するか分からなくても急ぐ。同じ部品のほかの推定も一緒に
+        確認する）→ 修正確認待ちだけなら再確認 → 推定だけなら推定の確認"""
+        firm = self.firm_views(group)
+        waiting = [view for view in group.views if findings_mod.is_waiting(view)]
+        if any(view["state"] == "open" for view in firm):
+            return findings_mod.NEED_FIX, firm
+        if any(self.is_kev(view) for view in waiting):
+            return findings_mod.NEED_CONFIRM, waiting
+        if firm:
+            return findings_mod.NEED_RECHECK, firm
+        return (findings_mod.NEED_CONFIRM, waiting) if waiting else (None, [])
+
+    def weighed_views(self, group):
+        """優先対応事項の並びと重大度、対応の目安を決める指摘: 先に行うことの対象と、KEV に載った推定のもの（High として扱うため）"""
+        chosen = frozenset(view["id"] for view in self.main_task(group)[1])
+        return [view for view in group.views if view["id"] in chosen or (findings_mod.is_waiting(view) and self.is_kev(view))]
 
     @staticmethod
     def urgent(views):
@@ -988,14 +1006,15 @@ class Report(sections.ReportSections):
         return next((step for step in steps if step), None)
 
     def handling(self, group):
-        """指摘の (対応内容, 対応の目安, 担当)。確度が追跡済み以上の指摘から決め、無ければ推定の確認。対応が要らなければ None"""
-        views = self.firm_views(group)
-        if not views:
-            waiting = [view for view in group.views if findings_mod.is_waiting(view)]
-            return ("推定の確認", "直ちに" if self.urgent(waiting) else WHEN_GUESS, AUDITOR) if waiting else None
-        if all(view["state"] == "fix_pending" for view in views):
+        """指摘の (対応内容, 対応の目安, 担当)。先に行うこと（main_task）から決める。対応が要らなければ None"""
+        task, views = self.main_task(group)
+        if task is None:
+            return None
+        if task == findings_mod.NEED_CONFIRM:
+            return "推定の確認", "直ちに" if self.urgent(views) else WHEN_GUESS, AUDITOR
+        if task == findings_mod.NEED_RECHECK:
             return "再確認", WHEN_LABELS.get(findings_mod.level_of(views), WHEN_UNKNOWN), AUDITOR
-        when = WHEN_LABELS.get(findings_mod.level_of(self.decisive_views(group)), WHEN_UNKNOWN)
+        when = WHEN_LABELS.get(findings_mod.level_of(self.weighed_views(group)), WHEN_UNKNOWN)
         action, short = ("部品の更新・置き換え", "更新") if group.kind == grouping.KIND_PACKAGE else ("修正", "修正")
         first = self.first_step(views)
         if first:
@@ -1004,11 +1023,11 @@ class Report(sections.ReportSections):
         return action, when, WHO_LABELS.get(views[0]["area"], DEVELOPER)
 
     def recommended(self):
-        """優先対応事項にする指摘: 対応が必要で、確度が追跡済み以上か KEV に載った該当箇所がある親と、その箇所の指摘 [(親, 指摘の並び)]。並びは、
-        ここに入る指摘だけの並び順（修正確認済みの指摘と、KEV に載っていない推定の指摘は、順を上げない）"""
+        """優先対応事項にする指摘: 対応が必要で、確度が追跡済み以上か KEV に載った該当箇所がある親と、先に行うことの対象 [(親, 指摘の並び)]。並びは、
+        weighed_views の並び順（修正確認済みの指摘と、KEV に載っていない推定の指摘は、順を上げない）"""
         ranks = dict((view["id"], rank) for rank, view in enumerate(self.listed))
-        out = [(group, self.decisive_views(group)) for group in self.main_groups]
-        return sorted((item for item in out if item[1]), key=lambda item: min(ranks[view["id"]] for view in item[1]))
+        out = [(group, self.main_task(group)[1]) for group in self.main_groups]
+        return sorted((item for item in out if item[1]), key=lambda item: min(ranks[view["id"]] for view in self.weighed_views(item[0])))
 
     def _recommended_titles(self, group, views):
         """(優先対応事項の題名の並び, 親の指摘の題名か)。対象の指摘が、親の観点の物でない（同じ場所に当たった別の観点の物だけ）なら、その
@@ -1028,7 +1047,8 @@ class Report(sections.ReportSections):
             chosen = frozenset(view["id"] for view in views)
             spots = [spot for spot in group.spots if any(view["id"] in chosen for view in spot.views)]
             unsure = [spot for spot in group.spots if findings_mod.spot_waiting(spot) and spot not in spots]
-            guess = "" if self.firm_views(group) else "。推定"
+            guess = "。推定" if self.main_task(group)[0] == findings_mod.NEED_CONFIRM else ""
+            weighed = self.weighed_views(group)
             ids = [view["id"] for view in views[:IDS_SHOWN]]
             more = "ほか %d 件" % (len(views) - IDS_SHOWN) if len(views) > IDS_SHOWN else ""
             titles, own = self._recommended_titles(group, views)
@@ -1036,17 +1056,17 @@ class Report(sections.ReportSections):
             items.append(
                 {
                     "number": group.number,
-                    "level": findings_mod.level_of(views),
+                    "level": findings_mod.level_of(weighed),
                     "who": who,
                     "title": _join(titles) + ("" if own else "（指摘 %d の該当箇所）" % group.number),
                     "action": action,
                     "what": "指摘 %d%s%s" % (group.number, "" if own else " の該当箇所にある", "".join("「%s」" % title for title in titles)),
                     "ids": "該当箇所 %d か所（%s%s）。指摘 ID %s" % (len(spots), _numbers([spot.number for spot in spots]), guess, _join(ids + [more])),
-                    "fixed": self.fixes_of(views),
+                    "fixed": self.fixes_of(weighed),
                     "spots": spots,
                     "unsure": unsure,
                     "when": when,
-                    "impact": self.impact_sentence(group, views),
+                    "impact": self.impact_sentence(group, weighed),
                 }
             )
         return items
@@ -1076,14 +1096,14 @@ class Report(sections.ReportSections):
 
     def recheck_spots(self):
         """再確認が必要な該当箇所のうち、優先対応事項の「再確認」に出していないもの"""
-        shown = frozenset(group.number for group, views in self.recommended()[:TOP_N] if all(view["state"] == "fix_pending" for view in views))
+        shown = frozenset(group.number for group, _views in self.recommended()[:TOP_N] if self.main_task(group)[0] == findings_mod.NEED_RECHECK)
         return [spot for spot in self.active_spots() if findings_mod.need_of(spot) == findings_mod.NEED_RECHECK and spot.group.number not in shown]
 
     def follow_up_items(self):
         """診断担当者の対応事項（推定の指摘の確認・修正確認待ちの再確認・未実施の診断）。優先対応事項とは別に、あれば必ず出す"""
         items = []
         # 優先対応事項の「推定の確認」に出した指摘（KEV に載った推定のもの）は、重ねて書かない
-        asked = frozenset(view["id"] for group, views in self.recommended()[:TOP_N] if not self.firm_views(group) for view in views)
+        asked = frozenset(view["id"] for group, views in self.recommended()[:TOP_N] if self.main_task(group)[0] == findings_mod.NEED_CONFIRM for view in views)
         waiting = [view for view in self.waiting if view["id"] not in asked]
         if waiting:
             left = frozenset(view["id"] for view in waiting)

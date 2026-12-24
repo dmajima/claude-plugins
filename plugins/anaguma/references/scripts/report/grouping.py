@@ -10,8 +10,8 @@
 #   それも同じなら並び順の先の観点）。ほかの観点は、その箇所と親に「あわせて指摘した観点」として残し、その観点の親がほかにあれば
 #   相互に示す（どの指摘も黙って消さない。ID の数は、まとめる前と後で同じ）
 # - 並び順と番号: 親は、中の直していない指摘（未対応・修正確認待ち）のいちばん先の並び順（重大度 → KEV → EPSS）。直した指摘だけの親は
-#   後ろに置く。子は、直していない箇所が先で、その中は重大度 → パス → 行。番号は report_render が、
-#   確認済みの親から順に付ける（指摘 1、該当箇所 1-1）。番号はその報告書の中だけのもの
+#   後ろに置く。子は、直していない箇所が先で、その中は重大度 → KEV → パス → 行。番号は report_render が、
+#   推定だけの親を後ろに分けてから付ける（KEV に載った物がある親は分けない。指摘 1、該当箇所 1-1）。番号はその報告書の中だけのもの
 # - ここは読むだけの純粋な関数（ファイルにもネットワークにも触れない。文も作らない）
 import sys
 
@@ -186,6 +186,7 @@ def _spot_sort_key(spot):
     return (
         not spot.active,
         -max(severity.order_rank(view["level"]) for view in spot.unresolved()),
+        not any(severity.kev_listed(view["finding"]) for view in spot.unresolved()),
         str(location.get("path")),
         ranges[0][0] if ranges else 0,
         spot.order,

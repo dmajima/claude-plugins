@@ -432,13 +432,104 @@ class Detail(unittest.TestCase):
                 self.assertIn("ただし、KEV（実際に悪用された脆弱性の一覧）に掲載されたものは、影響する機能を呼び出す所を確認できれば Critical、確認できていなければ High とします", detail)
 
     def test_listed_advisory_that_is_not_confirmed_beside_another(self):
-        """1 つの部品に、追跡済みの勧告（KEV に載っていない）と、KEV に載った推定の勧告があるとき: 部品の重大度と対応の目安は High として扱い、対応
-        内容は部品の更新のまま。影響の文に、該当するかは確認できていないと書く"""
-        given = [npm(1, "lib", "medium"), dict(npm(2, "lib", "low", "tentative", kev=True), line=[1, 1])]
+        """1 つの部品に、追跡済みの勧告（KEV に載っていない）と、KEV に載った推定の勧告があるとき（同じ依存の記録と、別の依存の記録）: 重大度と対応の
+        目安は High として扱い、対応内容は部品の更新のまま。推定の該当箇所は分けて示し、その確認は診断担当者の対応事項に出す"""
+        guess = npm(2, "lib", "low", "tentative", kev=True)
+        follow = "推定の指摘の確認と、確度の見直し（該当箇所 1-1。指摘 ID 1 件: High 1）。対応の目安: 直ちに（重大度が High 以上の指摘を含むため）。"
+        unknown = "（KEV 掲載: 実際に悪用された報告があります。影響を受ける条件に該当するかは、まだ確認できていません）"
+        for other, head in (
+            (dict(guess, line=[1, 1]), "（該当箇所 1 か所（1-1）。指摘 ID %s）。"), (dict(guess, path="b/package-lock.json"), "（該当箇所 1 か所（1-2）。指摘 ID %s。ほかに推定の 1-1 は、診断担当者の確認後に対応）。"),
+        ):
+            with self.subTest(path=other["path"]):
+                _env, summary, detail, ids = render({"asset": "self", "findings": [npm(1, "lib", "medium"), other]})
+                line = next(line for line in summary.split("\n") if line.startswith("1. "))
+                self.assertIn(head % ids[0] + "対応内容: 部品の更新・置き換え。対応の目安: 次のリリースまで。担当: 開発担当者（依存関係の管理）。", line)
+                self.assertIn(unknown, line)
+                self.assertIn("| **1** | **%s**（該当箇所 " % (PACKAGE_TITLE % "lib"), detail)
+                self.assertIn("対応: 部品の更新・置き換え／次のリリースまで／開発担当者（依存関係の管理）） | High |", detail)
+                self.assertIn(follow, summary)
+
+    def test_listed_guess_beside_a_pending_recheck(self):
+        """追跡済みの側が修正確認待ちで、KEV に載った推定が未対応のとき: 先に行うのは推定の確認（直ちに）。修正確認待ちの再確認は、診断担当者の対応
+        事項に 1 回だけ出し、どちらも重ねない"""
+        pending = {"state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["NO_ENV"]}}
+        given = [dict(npm(1, "lib", "low"), **pending), dict(npm(2, "lib", "low", "tentative", kev=True), path="b/package-lock.json")]
+        _env, summary, detail, ids = render({"asset": "self", "findings": given})
+        line = next(line for line in summary.split("\n") if line.startswith("1. "))
+        self.assertIn("（該当箇所 1 か所（1-1。推定）。指摘 ID %s）。対応内容: 推定の確認。対応の目安: 直ちに。担当: 診断担当者。" % ids[1], line)
+        self.assertIn("対応: 推定の確認／直ちに／診断担当者） | High |", detail)
+        follow = [line for line in summary.split("\n") if line.startswith("- 診断担当者の対応事項: ")]
+        self.assertEqual([("推定の指摘の確認" in line, "修正確認待ちの再確認（該当箇所 1-2）" in line) for line in follow[:2]], [(False, True), (False, False)])
+
+    def test_more_listed_guesses_than_the_first_three(self):
+        """KEV に載った推定の指摘が優先対応事項に入り切らないとき: 残りは「このほか」に KEV 掲載と対応を書き、確認は診断担当者の対応事項に出す（黙って
+        落とさない）。押し出された High の指摘も「このほか」に出る"""
+        given = [npm(n, "p%d" % n, "medium", "tentative", kev=True, epss=1.0 - n / 10) for n in (1, 2, 3, 4)] + [{"n": 5, "path": "src/a.py"}]
+        _env, summary, _detail, _ids = render({"asset": "self", "findings": given})
+        self.assertIn("対応が必要な指摘が 2 件あります: 指摘 4「%s」（KEV 掲載。推定の確認／直ちに／診断担当者）、指摘 5「SQL インジェクション」（修正／次のリリースまで／開発担当者）。" % (PACKAGE_TITLE % "p4"), summary)
+        self.assertIn("推定の指摘の確認と、確度の見直し（優先対応事項のほかに、該当箇所 4-1。指摘 ID 1 件: High 1）。対応の目安: 直ちに", summary)
+
+    def test_other_guess_of_the_listed_package(self):
+        """KEV に載った推定の指摘と、載っていない推定の Critical の指摘が、同じ部品にあるとき: 優先対応事項の重大度は一覧と同じで、どちらの ID も出す"""
+        given = [npm(1, "lib", "medium", "tentative", kev=True), dict(npm(2, "lib", "critical", "tentative"), line=[1, 1])]
+        _env, summary, detail, ids = render({"asset": "self", "findings": given})
+        self.assertIn("対応: 推定の確認／直ちに／診断担当者） | Critical |", detail)
+        self.assertIn("（該当箇所 1 か所（1-1。推定）。指摘 ID %s・%s）。対応内容: 推定の確認。対応の目安: 直ちに。" % (ids[1], ids[0]), summary)
+        self.assertNotIn("推定の指摘の確認と、確度の見直し", summary)
+
+    def test_what_was_confirmed_for_one_of_the_listed(self):
+        """KEV に載った勧告が 2 件あり、片方だけ呼び出しを確認できたとき: 部品は Critical で、影響の文は確認できたと書く。確度が追跡済みのままでも、
+        呼び出す所の記録が無ければ High にし、確認できたと書かない"""
+        used, unknown = "影響する機能を呼び出す所も、コードで確認しました", "影響を受ける条件に該当するかは、まだ確認できていません"
+        both = [npm(1, "lib", "low", kev=True), dict(npm(2, "lib", "low", "tentative", kev=True), line=[1, 1])]
+        for given, level, yes, no in ((both, "Critical", used, unknown), ([npm(1, "lib", "low", kev=True, flow=False)], "High", unknown, used)):
+            with self.subTest(level=level):
+                _env, summary, detail, _ids = render({"asset": "self", "findings": given})
+                self.assertIn("対応が必要な指摘は 1 件です（重大度の内訳: %s 1）。" % level, summary)
+                self.assertIn(yes, summary)
+                self.assertNotIn(no, summary)
+                self.assertEqual("- %s\n" % findings.DEPS_UNSEEN in detail, level == "High")
+
+    def test_listed_but_already_fixed(self):
+        """KEV に載った勧告が修正確認済みで、載っていない推定だけが残る部品は、後ろの組のまま（直したものは、並びと印を変えない）"""
+        fixed = {"state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}
+        given = [dict(npm(1, "lib", "low", kev=True), **fixed), npm(2, "lib", "low", "tentative"), {"n": 3, "path": "src/a.py", "level": "low"}]
+        _env, _summary, detail, _ids = render({"asset": "self", "findings": given})
+        apart = part(detail, "#### " + sections.LIST_GROUPS[1], "### ")
+        self.assertIn("| **2** | **%s**（該当箇所 1 か所。対応: 推定の確認／修正を依頼する前／診断担当者） | Low |" % (PACKAGE_TITLE % "lib"), apart)
+        self.assertNotIn(sections.KEV_GUESS_NOTE, detail)
+
+    def test_listed_and_accepted(self):
+        """受容した指摘の重大度も、引き上げた後の値で書く"""
+        accepted = {"state": "accepted", "suppression": {"kind": "accepted", "reason": "理由", "expires": "2027-03-31"}}
+        detail = render({"asset": "self", "findings": [dict(npm(1, "lib", "low", kev=True), **accepted)]})[2]
+        self.assertIn("\n  - 重大度: Critical\n", part(detail, "#### 受容", "#### "))
+
+    def test_kev_that_could_not_be_checked(self):
+        """KEV への掲載を確かめられなかった依存は、重大度を変えずに、その件数を留意事項に書く（低く見えているおそれを黙らない）。無ければ書かない"""
+        _env, summary, detail, _ids = render({"asset": "self", "findings": [npm(1, "lib", "medium", kev="unknown"), npm(2, "other", "medium")]})
+        note = sections.KEV_UNKNOWN_NOTE % 1
+        for text in (summary, detail):
+            self.assertIn(note, text)
+        self.assertIn("対応が必要な指摘は 2 件です（重大度の内訳: Medium 2）。", summary)
+        self.assertIn("掲載を確かめられませんでした（未掲載とは限りません）", detail)
+        self.assertNotIn("への掲載を確かめられなかった", render({"asset": "self", "findings": [npm(1, "lib", "medium", kev=True)]})[1])
+
+    def test_numbers_of_the_raised_level(self):
+        """引き上げた後の重大度で、全体の状況・件数の内訳・一覧の数がそろう"""
+        given = [npm(1, "a", "low", kev=True), npm(2, "b", "low", "tentative", kev=True), npm(3, "c", "low")]
         _env, summary, detail, _ids = render({"asset": "self", "findings": given})
-        self.assertIn("| 重大度 | High |", detail)
-        self.assertIn("対応内容: 部品の更新・置き換え。対応の目安: 次のリリースまで。担当: 開発担当者（依存関係の管理）。", summary)
-        self.assertIn("（KEV 掲載: 実際に悪用された報告があります。影響を受ける条件に該当するかは、まだ確認できていません）", summary)
+        for text in (summary, detail):
+            self.assertIn("（うち推定だけのもの 1 件。重大度の内訳: Critical 1・High 1・Low 1）", text)
+            self.assertIn("\n| 未対応 | 2 か所 | Critical 1・Low 1 |\n| 未対応（推定） | 1 か所 | High 1 |\n", text)
+            self.assertIn("\n| 合計 | 3 か所 | Critical 1・High 1・Low 1 |\n", text)
+        self.assertEqual([line.split(" | ")[2] for line in part(detail, "### 指摘一覧", "### ").split("\n") if line.startswith("| **")], ["Critical", "High", "Low"])
+
+    def test_order_of_the_places(self):
+        """1 つの指摘の中の該当箇所も、同じ重大度なら KEV に載ったものを先にする"""
+        given = [dict(npm(1, "lib", "critical"), path="a.json"), dict(npm(2, "lib", "low", kev=True), path="z.json"), dict(npm(3, "lib", "high"), path="b.json")]
+        detail = render({"asset": "self", "findings": given})[2]
+        self.assertEqual([line.split(" ")[2].split("（")[0] for line in detail.split("\n") if line.startswith("##### 1-")], ["z.json", "a.json", "b.json"])
 
     def test_nothing_is_cut_silently(self):
         """優先対応事項に入らない指摘は、数・番号・題名・対応を示す（3 件で全部に見えないように）。多ければ残りを数で示し、推定だけの物は必ず番号を出す"""

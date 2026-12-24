@@ -7,7 +7,7 @@
 #   0.1.0 は計算しない）。区分が無ければ unrated。台帳には照会元の区分のまま残し、使うときに level_of で KEV の掲載を加味する（下）。EPSS は段を変えず、同じ重大度の
 #   中の並び順にだけ使う
 # - KEV（実際に悪用された脆弱性の一覧）に載った依存（level_of）: 影響を受ける条件に該当すると確認できたもの（影響する機能の呼び出しまで、コードで
-#   追跡できたもの。確度が追跡済み以上）は critical、該当するか分からないもの（名前と版の一致だけ。推定）は high。照会元の区分の方が高ければ、
+#   追跡できたもの。applies）は critical、該当するか分からないもの（名前と版の一致だけなど）は high。照会元の区分の方が高ければ、
 #   下げない。報告書・並び順・受容の確認・再確認の対象の変種・北極星指標のどれも、台帳の値でなく level_of を使う
 # - 決定表は読み込みのたびに、行の値を derivation（基点・1 段上げ・上限）から計算し直して一致を確かめる
 #
@@ -236,9 +236,22 @@ def kev_listed(finding):
     return ((finding.get("source") or {}).get("kev") or {}).get("listed") is True
 
 
+def kev_unknown(finding):
+    """KEV への掲載を確かめられなかった指摘か（照会の失敗など。載っていないという意味ではない）"""
+    kev = (finding.get("source") or {}).get("kev")
+    return isinstance(kev, dict) and kev.get("listed") is None
+
+
 def traced(finding):
-    """影響する機能の呼び出し（自社のコードは、入力から危険な処理まで）を、コードで追跡できた指摘か"""
+    """確度が追跡済み以上の指摘か"""
     return (finding.get("confidence") or {}).get("level") in TRACED
+
+
+def applies(finding):
+    """依存の指摘で、影響を受ける条件に該当すると確認できているか: 確度が追跡済み以上で、影響する機能を呼び出す所（照合済みの経路）の記録が、今の
+    分析にある。確度は再検出で下がらないので、確度だけで決めると、呼び出しが無くなった後も該当すると読んでしまう"""
+    analysis = finding.get("analysis") or {}
+    return traced(finding) and bool(analysis.get("dataflow")) and not analysis.get("dataflow_unverified")
 
 
 def recorded_level(finding):
@@ -248,11 +261,11 @@ def recorded_level(finding):
 
 def level_of(finding):
     """指摘の重大度。KEV に載った依存は、影響を受ける条件に該当すると確認できたものを critical、分からないものを high とする（台帳の重大度の方が
-    高ければ下げない）。確度が後から変われば、値も変わる"""
+    高ければ下げない）。分析が後から変われば、値も変わる"""
     level = recorded_level(finding)
     if not kev_listed(finding):
         return level
-    raised = KEV_APPLIES if traced(finding) else KEV_UNKNOWN
+    raised = KEV_APPLIES if applies(finding) else KEV_UNKNOWN
     return raised if rank(raised) > rank(level) else level
 
 

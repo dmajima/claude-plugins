@@ -404,7 +404,7 @@ class FindingContent(object):
                 items.append(Field("重大度 " + label, "照会元の区分" + origin))
             else:
                 given = "照会元の区分%sは %s ですが" % (origin, severity.label(recorded)) if recorded in severity.LEVELS else "照会元に重大度の区分はありませんが"
-                reason = "影響する機能を呼び出す所を、コードで追跡できた" if severity.traced(finding) else "影響を受ける条件に該当するかを、確認できていない"
+                reason = "影響する機能を呼び出す所を、コードで追跡できた" if severity.applies(finding) else "影響を受ける条件に該当するかを、確認できていない"
                 items.append(Field("重大度 " + label, "%s、KEV（実際に悪用された脆弱性の一覧）に掲載されていて、%sので、%s にしています" % (given, reason, label)))
             if view["level"] == "unrated":
                 items.append(Text("照会元に重大度の区分が無いため「未評価」です（低くは付けていません）"))
@@ -691,8 +691,7 @@ class FindingContent(object):
         """依存の、使っている所をどこまで確かめたか（経路を追跡した勧告と、名前と版の一致だけの勧告を分ける）"""
         traced, matched = [], []
         for view in unresolved(group.own_views()):
-            flow = (view["finding"].get("analysis") or {}).get("dataflow")
-            (traced if view["confidence"] != "tentative" and flow else matched).append((view["finding"].get("source") or {}).get("advisory_id") or view["id"])
+            (traced if severity.applies(view["finding"]) else matched).append((view["finding"].get("source") or {}).get("advisory_id") or view["id"])
         if not traced or not matched:
             return [Text(DEPS_TRACED if traced else DEPS_UNSEEN)]
         return [Text("%s: %s" % (_join(_distinct(ids)), note)) for ids, note in ((traced, DEPS_TRACED), (matched, DEPS_UNSEEN))]
