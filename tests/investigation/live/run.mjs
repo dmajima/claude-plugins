@@ -63,7 +63,7 @@ async function inCloud(root, name) {
 }
 // The three folders inside the repository itself, as the README describes it for places that cannot install a plugin.
 function vendor(root) {
-  for (const part of ['skills', 'agents', 'references']) cpSync(join(plugin, part), join(root, '.claude', part), { recursive: true })
+  for (const part of ['skills', 'agents', 'references']) cpSync(join(plugin, part), join(root, '.claude', part), { recursive: true, filter: from => !/references[\\/](?:CLAUDE|README)\.md$/.test(from) })
   for (const args of [['add', '-A'], ['commit', '-qm', '調査のスキルを同梱']]) execFileSync('git', ['-c', 'core.autocrlf=false', '-c', 'user.name=dev', '-c', 'user.email=dev@example.invalid', ...args], { cwd: root, stdio: 'ignore' })
 }
 

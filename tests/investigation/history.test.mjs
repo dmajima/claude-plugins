@@ -71,6 +71,8 @@ describe('history', { concurrency: 8 }, () => {
     const pad = Array.from({ length: 4 }, (_, i) => `  p${i}: 1\n`).join(''), yml = `shop:\n  list:\n    - a\n    - b\n  token: x\n${pad}mail:\n${pad}  host: a\n  port: 25\n`, md = '# Rules\n\n## Fees\n\none\ntwo\nthree\nfour 5000\n\n## Islands\n\none\ntwo\nthree\nfour 800\n', root = project({ 'a.yml': yml, 'spec.md': md }), t = await open(root), heads = async id => (await t.do('history', '--since', id)).split('\n').filter(row => row.startsWith('@@'))
     await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'a.yml', lines: 2, expect: 'list', fact: 'f' }, { id: 'E2', path: 'spec.md', lines: 1, expect: 'Rules', fact: 'f' }] })
     put(root, 'a.yml', yml.replace('token: x', 'token: y')); assert.deepEqual(await heads('E1'), ['@@ line 3, under shop:']); put(root, 'a.yml', yml.replace('host: a', 'host: b')); assert.deepEqual(await heads('E1'), ['@@ line 13, under mail:'])
+    // A line that came at the end of a part belongs to that part, and not to the next one.
+    put(root, 'a.yml', yml.replace('  p3: 1\nmail:', '  p3: 1\n  extra: 1\nmail:')); assert.deepEqual(await heads('E1'), ['@@ line 8, under shop:'])
     // A line that only went away stood in the earlier version, where the numbers are others.
     put(root, 'a.yml', yml.replace('    - a\n    - b\n', '').replace('  port: 25\n', '')); assert.deepEqual(await heads('E1'), ['@@ line 1', '@@ line 12, under mail:'])
     const wide = n => `function fee(${'total, '.repeat(20)}) {\n  a()\n  b()\n  c()\n  return ${n}\n}\n`; put(root, 'wide.js', wide(550)); commit(root, 'wide'); const next = await open(root); await next.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'wide.js', lines: 2, expect: 'a()', fact: 'f' }] }); put(root, 'wide.js', wide(600)); assert.match(await next.do('history', '--since', 'E1'), /^@@ line 3, under function fee\((?:total, )+t?o?t?a?l?,?…$/m)
@@ -144,6 +146,8 @@ describe('history', { concurrency: 8 }, () => {
     assert.deepEqual(await came('E2', 'dev.yml', `dev:\n  password: ${value(1)}\ntest:\n  password: ${value(3)}\nprod:\n  password: ${value(2)}\n`), ['test:', '  password: ****' + note]); assert.deepEqual(await came('E1', 'conf.js', conf(value(1), value(2), `  thirdPassword: "${value(2)}",\n`)), ['  thirdPassword: "****",']); assert.deepEqual(await came('E1', 'conf.js', conf(value(1), value(2), `  thirdPassword: "${value(3)}",\n`)), ['  thirdPassword: "****",' + note])
     // The other way round: only the version of today gives the value a name.
     put(root, 'conf.js', conf(value(1), value(2), `  open: connect("${value(3)}"),\n`)); commit(root, 'open'); const next = await open(root); await next.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'conf.js', lines: 1, expect: 'conf', fact: 'f' }] }); put(root, 'conf.js', conf(value(1), value(2), `  token: "${value(3)}",\n`)); assert.match(await next.do('history', '--since', 'E1'), /^- {5}8 {3}open: connect\("\*{4}"\),\n\+ {5}8 {3}token: "\*{4}",$/m); put(root, 'conf.js', conf(value(1), value(2)))
+    // One entry less, and another indentation: the value is still the one from before.
+    assert.deepEqual(await came('E2', 'dev.yml', `prod:\n    password: ${value(2)}\n`), ['    password: ****'])
     // Without quotation marks as well
     assert.deepEqual(await came('E2', 'dev.yml', `dev:\n  password: ${value(1)}\n  link: x/${value(1)}\nprod:\n  password: ${value(2)}\n`), ['  link: x/****'])
     // Without its name nothing tells that this is the value from before, but the earlier version does. A plain word is hidden between quotation marks only.
@@ -160,6 +164,14 @@ describe('history', { concurrency: 8 }, () => {
     // Once the settings and the line hold it no more, only the recorded line tells that it was one.
     rmSync(join(root, '.env')); put(root, 'long.js', long(1).replace(`"${value(1)}"`, 'key')); { const out = await t.do('history', '--since', 'S1', '--path', 'long.js'); assert.ok(!out.includes(value(1)), out); assert.match(out, /^- {5}1 .*use\("\*{4}", 5\).*\n\+ {5}1 .*use\(key, 5\)/m) } put(root, '.env', `API_KEY=${value(2)}\n`); put(root, 'long.js', long(2))
     for (const args of [['S1', '--path', 'long.js'], ['S1', '--path', 'wide.js'], ['E1'], ['E2'], ['S1', '--path', 'new.js']]) { const out = await t.do('history', '--since', ...args); assert.ok(!out.includes(value(1)) && !out.includes(value(2)), out); assert.match(out, /^\+ {5}1 .* \(a hidden value in it is new or changed\)$/m) }
+  })
+
+  test('what one side of a change hides, the other side hides between the same words, and nothing else', async () => {
+    const value = n => ['s3cr', 'etValue', n].join(''), text = (n, list) => `top: 1\nconn: ${n ? value(n) : ''}\nlabel: "${n === 2 ? value(2) : ''}"\nlist:\n  - "${list}"\n`, root = project({ 'new.yml': text(1, 'free') }), t = await open(root); put(root, '.env', `API_KEY=${value(2)}\n`)
+    await t.add({ title: 't', request: 'r', questions: [{ id: 'Q1', type: 'explain', text: 'q' }], evidence: [{ id: 'E1', path: 'new.yml', lines: 1, expect: 'top: 1', fact: 'f' }] })
+    // The settings know the new value only. The old one ends its line, an empty one stays empty, and a bare quotation mark is no word that both sides share.
+    put(root, 'new.yml', text(2, value(2))); const out = await t.do('history', '--since', 'E1'); assert.ok(!out.includes(value(1)) && !out.includes(value(2)), out)
+    assert.match(out, /\n- {5}2 conn: \*{4}\n- {5}3 label: ""\n\+ {5}2 conn: \*{4}.*\n\+ {5}3 label: "\*{4}".*\n {6}4 list:\n- {5}5 {3}- "free"\n\+ {5}5 {3}- "\*{4}"/)
   })
 
   test('a file that is written in another encoding by now is read in that one', async () => {
