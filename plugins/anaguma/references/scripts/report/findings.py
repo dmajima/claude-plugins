@@ -95,7 +95,8 @@ GATES_LABEL = "検証 7 問の結果"
 # AI が書いた文の印を付ける見出し（HTML で、印を札にするのはこの見出しだけ）
 AI_HEADS = frozenset(["問題点", "別の AI による検証の注記", "誤検知の理由", TEST_LABEL] + [label for _name, label in PROPOSALS])
 HAPPENED_LABEL = "何が起きたか"  # 再確認の結果の、理由の 3 要素の 1 つめ（HTML にも出す）
-RAISED_LABEL = "優先度の引き上げ理由"
+RAISED_LABEL = "同じ重大度の中で先に並べる理由"
+KEV_MARK = "KEV 掲載"  # 一覧で添える語（並び順は重大度なので、悪用の報告がある指摘を、順だけでは見分けられない）
 RETEST_NOTE = "修正したら、診断担当者に再確認を依頼してください。"
 RETEST_HEAD = "再確認の命令（診断担当者が新しいセッションで実行"  # 後ろに「）」か、分けて実行する回数が続く
 DNP_IMPACT = "静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません"
@@ -279,7 +280,7 @@ class GroupContent(object):
     """指摘（親）1 件の中身"""
 
     __slots__ = (
-        "group", "number", "title", "level", "confidence", "state", "waiting", "handling", "rows", "overview", "impact", "remedy", "verify", "related", "spots",
+        "group", "number", "title", "level", "kev", "confidence", "state", "waiting", "handling", "rows", "overview", "impact", "remedy", "verify", "related", "spots",
     )
 
 
@@ -756,6 +757,7 @@ class FindingContent(object):
         content.state = state_of(group.views)
         content.waiting = group_waiting(group)
         content.handling = self.r.handling(group)
+        content.kev = self.r.has_kev(group)
         content.rows = self.group_rows(group, content)
         content.spots = [self.spot(spot) for spot in group.spots]
         content.overview = self.overview_items(group)

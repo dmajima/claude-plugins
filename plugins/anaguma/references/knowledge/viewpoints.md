@@ -125,7 +125,7 @@ flowchart LR
 | VP-INC-SC-11 | 配布物の出所を確かめる（イメージのダイジェストでの固定ほか） | 0.1.0 | audit | P1 | [viewpoints-inc-sc.md](viewpoints-inc-sc.md) |
 | VP-INC-SC-12 | CI の秘密の露出面を小さくする | 0.1.0 | audit | P1 | [viewpoints-inc-sc.md](viewpoints-inc-sc.md) |
 | VP-INC-SC-13 | リポジトリ内の AI ツール・IDE の自動実行の設定の変更を検出する | 0.1.0 | audit | P1 | [viewpoints-inc-sc.md](viewpoints-inc-sc.md) |
-| VP-INC-FW-01 | 依存の版を勧告と照合し、KEV の掲載を最優先にする | 0.1.0 | audit | — | [viewpoints-inc-fw-cf.md](viewpoints-inc-fw-cf.md) |
+| VP-INC-FW-01 | 依存の版を勧告と照合し、KEV の掲載を確かめる | 0.1.0 | audit | — | [viewpoints-inc-fw-cf.md](viewpoints-inc-fw-cf.md) |
 | VP-INC-FW-02 | 認可を middleware や再構成した URL の文字列だけで判定しない | 0.1.0 | audit | — | [viewpoints-inc-fw-cf.md](viewpoints-inc-fw-cf.md) |
 | VP-INC-FW-03 | リバースプロキシで内部用のヘッダの流入を除き、不正な Host を拒否する | 0.1.x | audit | — | [viewpoints-inc-fw-cf.md](viewpoints-inc-fw-cf.md) |
 | VP-INC-FW-04 | 信頼できない入力のデシリアライズを検出する | 0.1.x | audit | — | [viewpoints-inc-fw-cf.md](viewpoints-inc-fw-cf.md) |

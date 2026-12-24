@@ -123,13 +123,20 @@ class DecisionTable(unittest.TestCase):
                     severity.DecisionTable(mutated)
 
     def test_priority_order(self):
-        """並び順は KEV → EPSS → 重大度（優先度は軸にしない）"""
+        """並び順は重大度の高い順。KEV の掲載と EPSS の値は、同じ重大度の中の順にだけ使う（重大度の低い物を、高い物より先に並べない）"""
+
+        def finding(name, level, kev=None, epss=None):
+            source = None if kev is None and epss is None else {"kev": {"listed": bool(kev)}, "epss": {"score": epss} if epss is not None else None}
+            return {"finding_id": name, "severity": {"level": level}, "source": source}
+
         findings = [
-            {"finding_id": "a", "severity": {"level": "critical"}, "source": None},
-            {"finding_id": "b", "severity": {"level": "low"}, "source": {"kev": {"listed": True}, "epss": {"score": 0.1}}},
-            {"finding_id": "c", "severity": {"level": "high"}, "source": {"kev": {"listed": False}, "epss": {"score": 0.9}}},
+            finding("low-kev", "low", True, 0.99), finding("medium-epss", "medium", False, 0.9), finding("unrated", "unrated"), finding("high-code", "high"),
+            finding("high-epss-low", "high", False, 0.1), finding("high-kev", "high", True, 0.05), finding("high-epss-high", "high", False, 0.8), finding("critical-code", "critical"),
+            finding("low-code", "low"), finding("high-code-2", "high"),
         ]
-        self.assertEqual([item["finding_id"] for item in sorted(findings, key=severity.priority_key)], ["b", "c", "a"])
+        expected = ["critical-code", "high-kev", "high-epss-high", "high-epss-low", "high-code", "high-code-2", "unrated", "medium-epss", "low-kev", "low-code"]
+        for given in (findings, findings[::-1]):
+            self.assertEqual([item["finding_id"] for item in sorted(given, key=severity.priority_key)], expected)
 
 
 if __name__ == "__main__":

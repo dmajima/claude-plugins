@@ -67,7 +67,7 @@
       "- CVSS（照会元の値・FIRST の仕様・未検算）: 3.1 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H（スコア 9.8",
       "- KEV: 掲載あり",
       "- EPSS: 0.97",
-      "| 優先度の引き上げ理由 | KEV 掲載（悪用の報告あり）・EPSS の値あり |",
+      "| 同じ重大度の中で先に並べる理由 | KEV 掲載（悪用の報告あり）・EPSS の値あり |",
       "この版は CVSS の自己評価を出しません",
       "- SRC-OSV: OSV（OSV.dev）の API https://google.github.io/osv.dev/api/ ・提供者 Google（OSV.dev）・版 ",
       "- SRC-GHSA: GitHub Advisory Database（REST API の global advisories） https://docs.github.com/en/rest/security-advisories/global-advisories ・提供者 GitHub・版 ",

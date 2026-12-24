@@ -216,6 +216,18 @@ class Behaviour(HtmlCase):
         self.assertRegex(page, '<a class="box"[^>]* title="[^"]*・状態 %s）"' % re.escape(status))
         self.assertNotRegex(page, "状態 修正確認済み[^（]")
 
+    def test_listed_in_kev_is_marked(self):
+        """一覧は重大度の高い順なので、KEV に載った指摘は、一覧の重大度の欄と、優先対応事項に入らなかった指摘の並びに、語で示す（ほかの指摘には付けない）"""
+        low = {"n": 9, "path": "package.json", "line": [3, 3], "area": "deps", "viewpoint": "VP-INC-FW-01", "level": "low", "package": dict(PACKAGE, name="low-kev", kev=True)}
+        page = self.render({"asset": "self", "findings": MIXED + [low]})[1]
+        rows = re.findall(r'<tr class="s-([a-z]+)" data-f="f([0-9]+)">(.*?)</tr>', part_of(page, "list"), re.S)
+        firm = [level for level, _number, body in rows if "追跡済み" in body and "修正確認済み 1</span></td>" not in body]
+        self.assertEqual(firm, sorted(firm, key=findings_mod.LEVELS.index))
+        marked = [number for _level, number, body in rows if '<span class="kev">%s</span>' % findings_mod.KEV_MARK in body]
+        self.assertEqual(marked, [number for _level, number, body in rows if "依存 " in body])
+        self.assertEqual(len(marked), 2)
+        self.assertIn('</a> <span class="note">%s。部品の更新・置き換え／' % findings_mod.KEV_MARK, part_of(page, "priority"))
+
     def test_filter_values(self):
         """絞り込みの選択肢は、該当箇所の属性の値とちょうど同じ（選べない値があると、その箇所だけを出せない）。初めは何も選んでいない（全部を
         表示する）。値が 1 つしか無い欄は出さない"""

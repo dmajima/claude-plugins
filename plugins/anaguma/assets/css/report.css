@@ -305,6 +305,7 @@ h3 + .fold { margin-top: 0; }
 .index tr[data-f] > * { padding-top: 1rem; padding-bottom: 1rem; }
 .index .title > a { display: block; margin-bottom: .35rem; font-size: 1.0625rem; font-weight: 700; }
 .index .lv-cell { width: 6rem; }
+.index .kev { display: block; margin-top: .3rem; font-size: .75rem; font-weight: 600; }
 .index .trust { width: 6.5rem; font-size: .875rem; }
 .index .state { width: 8.5rem; font-size: .875rem; }
 .index .do { width: 9.5rem; padding-right: 0; font-size: .875rem; }

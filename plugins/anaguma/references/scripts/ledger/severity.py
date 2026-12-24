@@ -4,7 +4,7 @@
 #   入力の欄が欠けたら unrated（未評価。低く付けない）、base_risk が null（基準で決められない）なら unclassified（未分類）、
 #   露出・データが unknown なら厳しい側の行（倒した軸を basis.assumed_strict に記録して報告書の前提に出す）
 # - 依存（source = advisory）: 照会元の重大度の区分を使う（CVSS は版・ベクトル・出典・取得日つきで「未検算」と示すだけで、
-#   0.1.0 は計算しない）。区分が無ければ unrated。KEV・EPSS は段を変えず、引き上げ理由（raised_by）と並び順に使う
+#   0.1.0 は計算しない）。区分が無ければ unrated。KEV・EPSS は段を変えず、同じ重大度の中の並び順と、その理由（raised_by）にだけ使う
 # - 決定表は読み込みのたびに、行の値を derivation（基点・1 段上げ・上限）から計算し直して一致を確かめる
 #
 # 報告書（report）が使う関数: load()・label(level)・rank(level)・at_least(level, "high")・priority_key(finding)・notices()
@@ -226,10 +226,11 @@ def from_advisory(advisory):
 
 
 def priority_key(finding):
-    """並び順（KEV → EPSS → 重大度）。優先度は軸にしない（並べるだけ）。重大度は order_rank の順（未分類・未評価は Low より前）"""
+    """並び順（重大度 → KEV の掲載 → EPSS の値）。重大度は order_rank の順（未分類・未評価は High の後で、Medium と Low より前）。KEV と EPSS は、
+    同じ重大度の中の順にだけ使う（重大度の低い物を、高い物より先に並べない）"""
     source = finding.get("source") or {}
     kev = 0 if (source.get("kev") or {}).get("listed") else 1
     epss = (source.get("epss") or {}).get("score")
     score = -(epss if isinstance(epss, (int, float)) and not isinstance(epss, bool) else -1.0)
     level = (finding.get("severity") or {}).get("level")
-    return (kev, score, -order_rank(level), finding.get("finding_id") or "")
+    return (-order_rank(level), kev, score, finding.get("finding_id") or "")

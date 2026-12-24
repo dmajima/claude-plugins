@@ -946,7 +946,7 @@ class Report(sections.ReportSections):
         if first["area"] == "deps" or (finding.get("severity") or {}).get("source") == "advisory":
             if any(self.finding_content.is_malicious(view) for view in views):
                 return "悪性のコードを含むと報告された部品を使い続けることになり、情報を盗まれる・端末やサーバを操作されるおそれがあります"
-            kev = any(((view["finding"].get("source") or {}).get("kev") or {}).get("listed") is True for view in views)
+            kev = any(self.is_kev(view) for view in views)
             return "公開されている弱点（既知の脆弱性）のある部品を使い続けることになり、その弱点を突かれるおそれがあります%s" % ("（KEV 掲載: 実際に悪用された報告があります）" if kev else "")
         text = consequences.of(finding["class"]["viewpoint_id"])
         if text is None:
@@ -1058,8 +1058,9 @@ class Report(sections.ReportSections):
         return See("このほか、対応が必要な指摘が %d 件あります: %s。該当箇所は" % (len(rest), "、".join(named)), "list", "にあります。")
 
     def handling_text(self, group):
-        """指摘の対応を 1 つの括弧に入れる短い形（「修正／計画的に／開発担当者」）"""
-        return findings_mod.HANDLING_SEP.join(value.partition("（")[0] for value in self.handling(group))
+        """指摘の対応を 1 つの括弧に入れる短い形（「修正／計画的に／開発担当者」。KEV に載った物があれば、先に書く）"""
+        text = findings_mod.HANDLING_SEP.join(value.partition("（")[0] for value in self.handling(group))
+        return (findings_mod.KEV_MARK + "。" if self.has_kev(group) else "") + text
 
     def recheck_spots(self):
         """再確認が必要な該当箇所のうち、優先対応事項の「再確認」に出していないもの"""
@@ -1108,6 +1109,10 @@ class Report(sections.ReportSections):
     @staticmethod
     def is_kev(view):
         return ((view["finding"].get("source") or {}).get("kev") or {}).get("listed") is True
+
+    def has_kev(self, group):
+        """対応が必要な指摘（無ければ全部）に、KEV に載った物があるか"""
+        return any(self.is_kev(view) for view in findings_mod.unresolved(group.views))
 
     @staticmethod
     def priority_empty_items():
@@ -1271,11 +1276,12 @@ class Report(sections.ReportSections):
         lines = ["| 番号 | 指摘と該当箇所 | 重大度 | 確度 | 状態 |", "|---|---|---|---|---|"]
         for content in contents:
             lines.append(
-                "| **%d** | **%s**（該当箇所 %d か所。対応: %s） | %s | %s | %s |"
+                "| **%d** | **%s**（該当箇所 %d か所。%s対応: %s） | %s | %s | %s |"
                 % (
                     content.number,
                     mask.inline(content.title),
                     len(content.spots),
+                    findings_mod.KEV_MARK + "。" if content.kev else "",
                     mask.inline(findings_mod.HANDLING_SEP.join(content.handling)) if content.handling else "不要",
                     severity.label(content.level),
                     findings_mod.confidence_tally(content),

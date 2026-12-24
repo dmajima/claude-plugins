@@ -381,6 +381,31 @@ class Detail(unittest.TestCase):
         # 推定だけの Critical は優先対応事項に混ぜず、診断担当者の対応事項として必ず示す
         self.assertIn("- 診断担当者の対応事項: 推定の指摘の確認と、確度の見直し（該当箇所 4-1。指摘 ID 1 件: Critical 1）。対応の目安: 直ちに", summary)
 
+    def test_order_is_by_severity(self):
+        """優先対応事項・一覧・詳細は、重大度の高い順。KEV に載った依存も、EPSS の値が高い依存も、重大度の高いコードの指摘を追い越さない（同じ重大度の
+        中でだけ先に並べる）。KEV の掲載は、並びだけでは分からないので、一覧と、優先対応事項に入らなかった指摘の並びに書く"""
+
+        def package(n, name, level, **extra):
+            item = dict({"ecosystem": "npm", "name": name, "version": "1.0.0", "advisory": "GHSA-0000-0000-000%d" % n, "kev": False, "epss": None, "cvss": []}, **extra)
+            return {"n": n, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": "package-lock.json", "line": [n, n], "level": level, "package": item}
+
+        given = [
+            package(1, "low-kev", "low", kev=True, epss=0.97), package(2, "high-epss", "high", epss=0.9), package(3, "high-kev", "high", kev=True),
+            {"n": 4, "path": "src/a.py", "level": "critical"}, {"n": 5, "path": "src/b.py", "viewpoint": XSS, "level": "high"},
+            {"n": 6, "path": "src/c.py", "viewpoint": ERRORS, "level": "medium"},
+        ]
+        _env, summary, detail, _ids = render({"asset": "self", "findings": given})
+        package_title = "依存 %s（npm）の既知の脆弱性"
+        titles = ["SQL インジェクション", package_title % "high-kev", package_title % "high-epss", consequences.name_of(XSS), consequences.name_of(ERRORS), package_title % "low-kev"]
+        self.assertEqual([line.split(" ", 3)[3] for line in detail.split("\n") if line.startswith("### 指摘 ") and line[7].isdigit()], [mask.inline(title) for title in titles])
+        rows = [line.split(" | ") for line in part(detail, "### 指摘の一覧", "### ").split("\n") if line.startswith("| **")]
+        self.assertEqual([row[2] for row in rows], ["Critical", "High", "High", "High", "Medium", "Low"])
+        self.assertEqual(["か所。KEV 掲載。対応: " in row[1] for row in rows], [False, True, False, False, False, True])
+        heads = [line for line in summary.split("\n") if line[:3] in ("1. ", "2. ", "3. ")]
+        self.assertEqual([title in line for title, line in zip(titles, heads)], [True, True, True])
+        self.assertIn("指摘 6「%s」（KEV 掲載。部品の更新・置き換え／余裕のあるときに／開発担当者）" % titles[5], summary)
+        self.assertIn("重大度の高い順に並べています。", detail)
+
     def test_nothing_is_cut_silently(self):
         """優先対応事項に入らない指摘は、数・番号・題名・対応を示す（3 件で全部に見えないように）。多ければ残りを数で示し、推定だけの物は必ず番号を出す"""
         views = (SQL, XSS, "VP-ASW-02", "VP-ASW-03", "VP-ASW-04")

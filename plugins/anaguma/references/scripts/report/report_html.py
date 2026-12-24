@@ -466,7 +466,7 @@ class Page(object):
             return ""
         rows = [
             '<li>%s <a href="#f%d">指摘 %d %s</a> <span class="note">%s</span></li>'
-            % (self._group_mark(content), content.number, content.number, self._line(content.title), self._line(findings_mod.HANDLING_SEP.join(content.handling)))
+            % (self._group_mark(content), content.number, content.number, self._line(content.title), self._line((findings_mod.KEV_MARK + "。" if content.kev else "") + findings_mod.HANDLING_SEP.join(content.handling)))
             for content in contents[:REST_SHOWN]
         ]
         if len(contents) > REST_SHOWN:
@@ -567,7 +567,7 @@ class Page(object):
                         content.number,
                         self._line(content.title),
                         self._places(content.spots),
-                        self._severity(content.level),
+                        self._severity(content.level) + ('<span class="kev">%s</span>' % findings_mod.KEV_MARK if content.kev else ""),
                         "".join(
                             '<td class="%s"><span class="lbl">%s</span>%s</td>' % (name, shown, "".join("<span>%s</span>" % self._line(part) for part in cells[name].split("・")))
                             for name, shown in (("trust", "確度"), ("state", "状態"))
