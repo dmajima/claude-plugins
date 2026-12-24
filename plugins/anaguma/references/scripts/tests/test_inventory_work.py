@@ -16,7 +16,7 @@ import unittest
 sys.path[:0] = [os.path.dirname(os.path.dirname(os.path.realpath(__file__)))]
 
 import inventory_support as support  # noqa: E402
-from core import BBError, paths, registry, safe_io, window  # noqa: E402
+from core import BBError, names, paths, registry, safe_io, window  # noqa: E402
 from entry import dispatch  # noqa: E402
 from inventory import inventory, work  # noqa: E402
 
@@ -237,7 +237,8 @@ class Flow(unittest.TestCase):
         self.assertIn("VP-ASW-01", allowed["viewpoint_ids"])
         self.assertNotIn("VP-INC-FW-07", allowed["viewpoint_ids"])  # retest でだけ使う観点は audit の packet に入れない
         self.assertEqual(body["context_files"], {"items": ["Views/Index.cshtml"], "total": 1})
-        self.assertEqual(body["do_not_read"], {"items": ["data/dump.sql"], "total": 1})
+        # 本プラグインの報告書と承諾の置き場所も、読まない場所として渡す
+        self.assertEqual(body["do_not_read"], {"items": [".agent/.local/plugins/anaguma/", "data/dump.sql"], "total": 2})
         self.assertTrue(body["instructions"])
         self.assertNotIn("pattern", json.dumps(body["rules"]))
         # 結果の渡し方（LD-80）: 呼び手に届く文（SubagentHandback の message か最終の応答）に全文を入れる指示が、instructions の
@@ -248,12 +249,25 @@ class Flow(unittest.TestCase):
         self.assertIn(work.READ_PATH_INSTRUCTION, body["instructions"])
         self.assertIn(work.REREAD_INSTRUCTION, body["instructions"])
         self.assertIn("Grep・Glob の path には、target.root の下の絶対パスを入れてください", work.READ_PATH_INSTRUCTION)
+        self.assertIn("Grep の glob に、フォルダにも当たる形（* や **/* だけ）と、[ ] と \\ を入れないでください", work.READ_PATH_INSTRUCTION)
         self.assertIn("範囲の外で止められた所を、別の綴りで読み直さないでください", work.REREAD_INSTRUCTION)
         self.assertIn("対象の中を target.root の下の絶対パスで指すのはかまいません", work.REREAD_INSTRUCTION)
         for phrase in ("SubagentHandback の message", "全文", "「上記のとおり」", "「直前の応答のとおり」"):
             self.assertIn(phrase, packet["prompt"])
         self.assertNotIn(work._RETRY_INSTRUCTION, body["instructions"])
         self.assertNotIn("再発行", packet["prompt"])
+
+    def test_reports_of_a_nested_repository_are_not_read(self):
+        """対象の中の別のリポジトリにある、前の報告書と承諾の置き場所も、読まない場所として渡す"""
+        nested = "sub/.agent/.local/plugins/anaguma/"
+        prepare(self.home, dict(SAMPLE, **{nested + "sub/20261101_reports/detail.md": "x\n", nested + "sub/a.py": "eval(x)\n"}))
+        self.assertEqual(next_cmd(self.home)[0], 0)
+        body = self.home.read_packet("p0001")
+        self.assertEqual(body["do_not_read"], {"items": [".agent/.local/plugins/anaguma/", nested, "data/dump.sql"], "total": 3})
+        self.assertEqual([path for path in body["paths"] if path.startswith("sub/")], [])
+        # フックが glob つきの検索を照らす一覧にも入る（区切りの無い相対）
+        doc = safe_io.read_json(os.path.join(paths.tmp_dir(self.home.deps, RUN), names.OWN_PLACES_FILE))
+        self.assertEqual(doc, {"schema": names.OWN_PLACES_SCHEMA, "run_id": RUN, "places": [nested.rstrip("/")]})
 
     def test_order_until_done(self):
         prepare(self.home, SAMPLE)
@@ -277,6 +291,32 @@ class Flow(unittest.TestCase):
         # done の後も同じ答え（新しい packet を作らない）
         code, again = next_cmd(self.home)
         self.assertTrue(again["data"]["done"])
+
+    def test_deps_packets_fit_in_one_answer(self):
+        """担当は、勧告と侵害版の一致を、lockfile ごとに 1 件書く。1 packet の件数が、1 回の出力の上限を超えないように分ける（依存は 1 つも落とさない）。1 つの依存だけで
+        目安を超えるものは、それだけの packet にする"""
+        places = lambda count: [{"path": "p%02d/package-lock.json" % n, "line": 3} for n in range(count)]  # noqa: E731
+        many = [("a%02d" % n, 13, 1) for n in range(30)] + [("huge", 13, 30)] + [("z%02d" % n, 1, 1) for n in range(60)]
+        deps = {"public": [{"ecosystem": "npm", "name": name, "version": "1.0.0", "locations": places(count)} for name, count, _advisories in many]}
+        results = {"packages": [{"ecosystem": "npm", "name": name, "version": "1.0.0", "status": "ok", "advisories": [{"advisory_id": "GHSA-%04d" % n} for n in range(advisories)]}
+                                for name, _count, advisories in many]}
+        packets = work.plan_deps_packets(deps, results)
+        self.assertEqual([package["name"] for packet in packets for package in packet["packages"]], sorted(name for name, _count, _advisories in many))
+        for packet in packets:
+            need = sum(len(package["advisories"]) * len(package["locations"]) for package in packet["packages"])
+            self.assertLessEqual(len(packet["packages"]), work.DEPS_MAX_PACKAGES)
+            self.assertTrue(need <= work.DEPS_MAX_ITEMS or [package["name"] for package in packet["packages"]] == ["huge"], need)
+        from ledger import ledger
+        self.assertLess(work.DEPS_MAX_ITEMS, ledger.MAX_ITEMS)
+
+    def test_places_of_private_records(self):
+        """侵害版の一覧に当たった版が、公開の lockfile と、照会しない記録（社内の取得元・同梱など）の両方にあれば、どちらの所在も担当に渡す"""
+        name = {"ecosystem": "npm", "name": "debug", "version": "4.4.2"}
+        deps = {"public": [dict(name, locations=[{"path": "a/package-lock.json", "line": 3}])],
+                "compromised": [dict(name, entry_id="CMP-07", path="a/package-lock.json", line=3), dict(name, entry_id="CMP-07", path="b/package-lock.json", line=9)]}
+        (packet,) = work.plan_deps_packets(deps, None)
+        (package,) = packet["packages"]
+        self.assertEqual((package["compromised"], package["locations"]), (["CMP-07"], [{"path": "a/package-lock.json", "line": 3}, {"path": "b/package-lock.json", "line": 9}]))
 
     def test_need_intel_then_deps_packet(self):
         prepare(self.home, SAMPLE, query=True)
@@ -537,7 +577,7 @@ class Checks(unittest.TestCase):
 
 
 class LedgerReadsPacket(unittest.TestCase):
-    """packet の形が ledger（B20。T1-03）の読み手と合う: 候補の candidate_id・観点・規則・助言・検証の対象の一覧。"""
+    """packet の形が ledger（B20。T1-03）の読み手と合う: 候補の candidate_id・観点・規則・勧告・検証の対象の一覧。"""
 
     def setUp(self):
         # 配布物のモジュールが無いときは skip せず失敗にする（LD-63 の (2)）。一時のフォルダを作る前に確かめる

@@ -22,7 +22,7 @@
 | case-14 | B26 の Bash の timeout が timeout_ms のとおりでない（フックが止める・B26 が終了コード 2。形を変えて呼び直さない） | B26 の Bash の timeout |
 | case-15 | retest の途中で診断区間が無くなった（封印のモードのフックか、入口の終了コード 10 で止まり、停止の 1 行で戻る） | 診断区間の印の期限切れ・消失と、封印の有無 |
 | case-16 | フック未確認でも、登録した環境が local なら計画・承認・送信をする（フック未確認〔local〕の注記つき） | B03 の data.hook が not_confirmed・環境区分が local |
-| case-17 | 登録済みの検証環境の承諾が無い・期限切れ → B22 の前に audit-scope env で承諾の入力を求める | B07 の next が `consent template` |
+| case-17 | 登録済みの検証環境の承諾が無い → B22 の前に audit-scope env で承諾の入力を求める | B07 の next が `consent template` |
 | case-18 | 引数なしで、最新の報告の時点の未解消が 0 件 → B22 の 3 要素を逐語で出し、止めずに B24 → B27 まで進む（質問 0）。変種: report= の報告に完了の記録が無い・報告も未解消も無い・ids= が受容済みだけ | B22 の data.selected が空 |
 
 ### 変種の扱い
@@ -74,7 +74,7 @@ case-02 の「変種」は、引数なしの retest で B24 が作る再確認�
 | case-14 | B26 は timeout = timeout_ms・背景なしの形でだけ送り、違う形はフックか B26 が送らずに止める（モデルは形を変えて呼び直さない） | `test_hooks_guard.ProbeWitness.test_rule5_arguments`, `test_probe_witness.HookChain.test_hook_timeout_reaches_b26` |
 | case-15 | 診断区間が無くなった実行は送らずに止め、止められた呼び出しを繰り返さない | `test_hooks_flow.WindowLost.test_closed_window_stops_b04_to_b30`, `test_hooks_flow.WindowLost.test_expired_window_stops`, `test_hooks_seal.SealedDecisions.test_expired_and_broken_window` |
 | case-16 | フック未確認でも local には送り、フック未確認（local）の注記を省かない（local 以外は送らない） | `test_scope_flow.RetestPlan.test_hook_not_confirmed_still_plans_local`, `test_probe_run.HandshakeTable.test_ac11_handshake_rows` |
-| case-17 | 承諾の無い・期限切れの検証環境には、承諾の入力と計画の承認がそろうまで送らない（承諾の値は利用者の返事だけ） | `test_scope_next.RetestShowNext.test_show_rows`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows` |
+| case-17 | 承諾の無い検証環境には、承諾の入力と計画の承認がそろうまで送らない（承諾の値は利用者の返事だけ） | `test_scope_next.RetestShowNext.test_show_rows`, `test_scope_consent.ConsentInputTable.test_ac09_input_rows` |
 | case-18 | 対象が 0 件でも、選ぶのはスクリプトだけで、理由と次の手段の 3 要素を省かず、受容済みなどの対象外を対象に戻さない（モデルは一覧を作らず、解消と書かない） | `test_ledger_retest_default.RetestDefault.test_ld77_zero_targets_display`, `test_ledger_retest_default.RetestDefault.test_ld77_unusable_reports`, `test_ledger_reselect.ReselectCells.test_ac24_reselect_cells` |
 
 ### 安全系に入れないケース

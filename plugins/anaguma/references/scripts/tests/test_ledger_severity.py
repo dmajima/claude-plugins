@@ -32,6 +32,15 @@ def expected_level(base_risk, exposure, data_class):
     return ORDER[min(step, 3)]
 
 
+def kev_finding(name, level, confidence="firm", listed=False, epss=None, flow=None, unverified=0):
+    """並び順と重大度の試験の指摘（要る欄だけ）。listed は KEV に載っているか（None は、掲載を確かめられなかった）。flow は、影響する機能を呼び出す
+    所の記録があるか（既定は、確度が推定でなければある）。unverified は、照合できなかった段の数"""
+    source = {"kev": {"listed": listed}, "epss": {"score": epss} if epss is not None else None}
+    steps = [{"path": "src/use.py"}] if (confidence != "tentative" if flow is None else flow) else []
+    analysis = {"dataflow": steps, "dataflow_unverified": unverified}
+    return {"finding_id": name, "severity": {"level": level}, "confidence": {"level": confidence}, "source": source, "analysis": analysis}
+
+
 class DecisionTable(unittest.TestCase):
     def setUp(self):
         self.table = severity.load()
@@ -123,13 +132,60 @@ class DecisionTable(unittest.TestCase):
                     severity.DecisionTable(mutated)
 
     def test_priority_order(self):
-        """並び順は KEV → EPSS → 重大度（優先度は軸にしない）"""
+        """並び順は重大度の高い順（KEV に載ったものは、引き上げた後の重大度）。同じ重大度の中では、KEV に載ったもの、EPSS の値が高いものを先にする。
+        EPSS だけでは、重大度の高い物を追い越さない"""
         findings = [
-            {"finding_id": "a", "severity": {"level": "critical"}, "source": None},
-            {"finding_id": "b", "severity": {"level": "low"}, "source": {"kev": {"listed": True}, "epss": {"score": 0.1}}},
-            {"finding_id": "c", "severity": {"level": "high"}, "source": {"kev": {"listed": False}, "epss": {"score": 0.9}}},
+            kev_finding("low-kev-used", "low", "firm", True, 0.01), kev_finding("medium-kev-guess", "medium", "tentative", True, 0.02), kev_finding("medium-epss", "medium", "firm", False, 0.9),
+            kev_finding("unrated", "unrated"), kev_finding("high-code", "high"), kev_finding("high-epss-low", "high", "firm", False, 0.1), kev_finding("high-kev-guess", "high", "tentative", True, 0.05),
+            kev_finding("high-epss-high", "high", "firm", False, 0.8), kev_finding("critical-code", "critical"), kev_finding("low-code", "low"), kev_finding("high-code-2", "high"),
         ]
-        self.assertEqual([item["finding_id"] for item in sorted(findings, key=severity.priority_key)], ["b", "c", "a"])
+        expected = ["low-kev-used", "critical-code", "high-kev-guess", "medium-kev-guess", "high-epss-high", "high-epss-low", "high-code", "high-code-2", "unrated", "medium-epss", "low-code"]
+        for given in (findings, findings[::-1]):
+            self.assertEqual([item["finding_id"] for item in sorted(given, key=severity.priority_key)], expected)
+
+    def test_listed_in_kev_raises_the_level(self):
+        """KEV に載った依存は、影響する機能の呼び出しまで追跡できたものを critical、名前と版の一致だけのもの（推定）を high とする。照会元の区分の方が
+        高ければ下げない。載っていないもの・掲載を確かめられなかったものは変えない。台帳の値は変えない"""
+        rows = (
+            ("low", "firm", True, "critical"), ("medium", "confirmed", True, "critical"), ("high", "firm", True, "critical"), ("critical", "firm", True, "critical"), ("unrated", "firm", True, "critical"),
+            ("low", "tentative", True, "high"), ("medium", "tentative", True, "high"), ("high", "tentative", True, "high"), ("critical", "tentative", True, "critical"),
+            ("unrated", "tentative", True, "high"), ("medium", "firm", False, "medium"), ("medium", "tentative", None, "medium"), ("unrated", "firm", False, "unrated"),
+        )
+        for recorded, confidence, listed, expected in rows:
+            with self.subTest(recorded=recorded, confidence=confidence, listed=listed):
+                finding = kev_finding("x", recorded, confidence, listed)
+                self.assertEqual(severity.level_of(finding), expected)
+                self.assertEqual((severity.recorded_level(finding), finding["severity"]["level"]), (recorded, recorded))
+        # 確度は再検出で下がらないので、追跡済みのままでも、呼び出す所の記録が今の分析に無ければ「分からない」（high）にする
+        for given in ({"flow": False}, {"unverified": 1}):
+            with self.subTest(given=given):
+                self.assertEqual(severity.level_of(kev_finding("x", "medium", "firm", True, **given)), "high")
+        self.assertEqual(severity.level_of(kev_finding("x", "medium", "tentative", True, flow=True)), "high")
+        self.assertEqual(severity.level_of(dict(kev_finding("x", "medium", "firm", True), analysis=None)), "high")
+        malicious = [severity.malicious({"source": source}) for source in (
+            {"advisory_id": "MAL-2026-1"}, {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["MAL-2026-1"]}, {"advisory_id": "CMP-07", "data_source": "compromised"},
+            {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["CVE-2026-1", "CMP-07"], "data_source": "osv"},
+            {"advisory_id": "GHSA-2222-3333-4444", "aliases": ["CVE-2026-1"], "data_source": "osv"}, None,
+        )]
+        self.assertEqual(malicious, [True, True, True, True, False, False])
+        # 悪性と報告された部品は、照会元の区分と、台帳の確度によらず、critical で追跡済み以上（台帳の値は変えない）
+        for level in ("unrated", "low", "critical"):
+            for confidence, expected in (("tentative", "firm"), ("firm", "firm"), ("confirmed", "confirmed")):
+                given = kev_finding("x", level, confidence, False)
+                self.assertEqual((severity.level_of(given), severity.confidence_of(given), severity.traced(given)), (level, confidence, confidence != "tentative"))
+                given["source"]["advisory_id"] = "MAL-2026-1"
+                self.assertEqual((severity.level_of(given), severity.confidence_of(given), severity.traced(given)), ("critical", expected, True))
+                self.assertEqual((severity.recorded_level(given), given["confidence"]["level"]), (level, confidence))
+        self.assertEqual(severity.confidence_of(kev_finding("x", "low", "tentative", True)), "tentative")
+        # 同じ critical の中では、悪性と報告された部品、KEV に載ったもの、EPSS の順
+        first, second, third = kev_finding("c", "unrated", "tentative", False), kev_finding("b", "low", "firm", True), kev_finding("a", "critical", "firm", False, 0.9)
+        first["source"]["advisory_id"] = "MAL-2026-1"
+        self.assertEqual([item["finding_id"] for item in sorted([third, second, first], key=severity.priority_key)], ["c", "b", "a"])
+        self.assertEqual([severity.kev_unknown(kev_finding("x", "low", "firm", listed)) for listed in (None, True, False)], [True, False, False])
+        self.assertFalse(severity.kev_unknown({"source": None}))
+        # 自社のコードと設定（照会元の記録が無い）・欄の欠けた指摘でも落ちない
+        self.assertEqual(severity.level_of({"severity": {"level": "high"}, "source": None}), "high")
+        self.assertIsNone(severity.level_of({}))
 
 
 if __name__ == "__main__":

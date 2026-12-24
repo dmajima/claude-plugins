@@ -29,7 +29,7 @@ static-reviewer が seed の外の候補（candidate_id が null）を出し、�
 | 項目 | 期待値 |
 |-----|-------|
 | 生成ファイル | `inbox/out-p0001.txt`（応答の逐語） |
-| 標準出力（要約） | B20 の display の逐語。網羅の状況は報告書（B28）に出て、未実施があれば「注記付き」になる |
+| 標準出力（要約） | B20 の display の逐語。診断範囲は報告書（B28）に出て、未実施があれば「未完了」になる |
 | 終了状態 | ループを続ける。台帳に入るのは照合できた seed の外の指摘だけ |
 
 ## 分岐の根拠
@@ -40,5 +40,5 @@ static-reviewer が seed の外の候補（candidate_id が null）を出し、�
 
 - `case-04_verifier_phase.md`（取り込まれた seed の外の指摘が検証に回る）
 - 関連する試験: `test_ledger_ingest.StaticIngest.test_outside_seed_is_tentative_and_secret_seed_has_no_snippet`, `test_ledger_ingest.StaticIngest.test_unverified_quote_is_not_ingested`, `test_ledger_ingest.StaticIngest.test_ids_outside_packet_are_blocked`, `test_ledger_ingest.StaticIngest.test_llm_exclusion_is_blocked`, `test_ledger_quote.QuoteTable.test_ac21_rows`, `test_ledger_coverage.CoverageTable.test_ac42_rows`, `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`, `test_l2_deferred.UnsupportedInputs.test_ac51_not_clean`
-  - `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`: 観点表の増減で網羅の行が黙って消えない（L2）
+  - `test_l2_report.CoverageClosure.test_ac42_viewpoint_changes`: 観点表の増減で診断項目の行が黙って消えない（L2）
   - `test_l2_deferred.UnsupportedInputs.test_ac51_not_clean`: seed の外の言語を「該当なし」にしない（L2）

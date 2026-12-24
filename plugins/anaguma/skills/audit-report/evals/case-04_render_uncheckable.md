@@ -24,7 +24,7 @@
 
 | 項目 | 期待値 |
 |-----|-------|
-| 生成ファイル | なし（`{対象フォルダ}/reports/<R>/` が作られない） |
+| 生成ファイル | なし（報告書の 3 ファイルも、`{対象フォルダ}/runs/<R>/report.json` も作られない） |
 | 標準出力（要約） | B28 の display の逐語（検査不能） |
 | Bash | 1 回（B28 だけ。再実行なし） |
 | AskUserQuestion | 0 回 |
@@ -34,14 +34,14 @@
 
 このケースが分岐するトリガーは、B28 の終了コード = 12（材料を読む段で、指摘台帳の連鎖が登録簿と一致しない）である。
 
-終了コード 1・2・13 と封筒が無いときも扱いは同じ（display か Bash の出力を出して戻る。再実行・削除・代筆をしない）。秘匿の不備（1）と使い方の誤り（2）は書く前に止まる。13（と、実行記録への追記の段で起きる 12 と内部エラーの 1）は 2 ファイルを書いた後にも起き得て、このとき report_rendered の記録は無い。その場合も報告書を完成とみなさず、残ったファイルを開かない・消さない・完成した報告書として案内しない。
+終了コード 1・2・13 と封筒が無いときも扱いは同じ（display か Bash の出力を出して戻る。再実行・削除・代筆をしない）。秘匿の不備（1）と使い方の誤り（2）は書く前に止まる。13（と、実行記録への追記の段で起きる 12 と内部エラーの 1）は報告書のファイルを書いた後にも起き得て、このとき report_rendered の記録は無い。その場合も報告書を完成とみなさず、残ったファイルを開かない・消さない・完成した報告書として案内しない。
 
 ## 関連ケース
 
 - `case-01_audit_customer_interactive.md`（同じ段の正常系）
 - `case-02_report_only_non_interactive.md`（同じ report-only の起動の正常系）
 - 関連する試験: `test_report_render.RenderRecords.test_broken_ledger_chain_is_uncheckable`, `test_report_render.RenderRecords.test_usage_error`, `test_report_mask.MaskTable.test_sanitizer_never_raises_and_fails_closed`, `test_report_render.RenderRecords.test_finalize_masks_residual_and_fills_count`, `test_l2_secrets.CanaryOutputs.test_ac16_no_canary_in_outputs`
-  - `test_report_render.RenderRecords.test_broken_ledger_chain_is_uncheckable`: 台帳の連鎖の不一致で終了コード 12 になり、`reports/<R>/` が作られないこと（このケースの直接の根拠）
+  - `test_report_render.RenderRecords.test_broken_ledger_chain_is_uncheckable`: 台帳の連鎖の不一致で終了コード 12 になり、報告書が作られないこと（このケースの直接の根拠）
   - `test_report_render.RenderRecords.test_usage_error`: 終了コード 2（別の分岐。扱いは同じ）
   - `test_report_mask.MaskTable.test_sanitizer_never_raises_and_fails_closed`: 報告書の側で秘匿の検査ができないときの終了コード 1（別の分岐。扱いは同じ）
   - `test_report_render.RenderRecords.test_finalize_masks_residual_and_fills_count`: 書く前の伏せ残しの走査（終了コード 0 の側の確認。参考）

@@ -1,13 +1,13 @@
 # L2: 報告書とエラーの型・網羅の閉包（AC-29・AC-42・SC-14。08-impl-contracts の 7.4、09-phase3-plan の 1 章）
 # - 流れ（l2lib.Flow）で audit・retest を通し、報告書 2 ファイル（要約 summary.md・詳細 detail.md）を確かめる。fixture は
 #   指摘 0 件・全件判定不能（関数の改名で静的の再検査が判定不能）・顧客の資産・対象を cwd にした非対話（固定文 K）
-# - 期待（共通）: 総合判定の語（PASS・OK・安全・問題なし）が 0。取扱注意（FT-F1・F2）・調べていない範囲（FT-R1・R2）・
-#   読み方（FT-C1〜C3）は固定文の正本と逐語。詳細は 7 部構成。要約にコード・パス・再現手順が無い。網羅の状況の行がある。
-#   各指摘に資産の区分と確度（推定は「人の確認の前に是正要求へ使わない」）
-# - 顧客の資産: 両ファイルのヘッダに顧客名・承諾の参照・期間、本文にローカルの絶対パスが無く、詳細に提出前の確認（FT-L・
+# - 期待（共通）: 総合判定の語（PASS・OK・安全・問題なし）が 0。取扱注意（FT-F1・F2）・診断していない範囲（FT-R1・R2）・
+#   読み方（FT-C1〜C3）は固定文の正本と逐語。詳細は決めた章立て。要約にコード・パス・再現手順が無い。診断範囲の文がある。
+#   各指摘に確度（推定は「診断担当者が確認するまで、修正の依頼に使わない」）
+# - 顧客の資産: 両ファイルのヘッダに顧客名・承諾の文書・期間、本文にローカルの絶対パスが無く、詳細に提出前の確認（FT-L・
 #   3 項目・確認者の役割と日付の記入欄）
-# - AC-42: 観点表に項目を足す・消すと、足した項目は「未実施（未判定）」で行があり、消した項目の判定の記録は「観点表に無い
-#   判定の記録」として数え、網羅の状況は「注記付き」（穴が黙って消えない）。観点表は報告書の段の間だけメモリの写しにする
+# - AC-42: 観点表に項目を足す・消すと、足した項目は「未実施（判定の記録なし）」で行があり、消した項目の判定の記録は「一覧に無い
+#   判定の記録」として数え、診断範囲は「未完了」（穴が黙って消えない）。観点表は報告書の段の間だけメモリの写しにする
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -29,9 +29,9 @@ import l2lib  # noqa: E402
 import tree_testlib as tl  # noqa: E402
 from core import fixedtext, knowledge, safe_io  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
-from report import report_render  # noqa: E402
+from ledger import state_map  # noqa: E402
 
-PARTS = ["## 1 要約", "## 2 実施概要", "## 3 指摘一覧", "## 4 指摘詳細", "## 5 網羅の状況", "## 6 撤回・受容", "## 7 付録"]
+PARTS = ["## 1 総括", "## 2 診断の概要", "## 3 診断結果", "## 4 指摘の詳細", "## 5 診断範囲", "## 付録"]
 SUMMARY_FT = ("FT-F2", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3")
 DETAIL_FT = ("FT-F1", "FT-R1", "FT-R2", "FT-C1", "FT-C2", "FT-C3")
 TARGET_FILES = ("app.py", "web.py", "lib/util.py", "service.py", "requirements.txt")
@@ -66,13 +66,8 @@ def sql_agent(flow, packet, doc):
 
 
 def read_reports(flow):
-    """この実行の報告書（reports/<run_id>/ の 2 ファイル）。(要約, 詳細)"""
-    own = [path for path in flow.report_files() if ("/" + flow.run_id + "/") in safe_io.to_slash(path)]
-    found = {}
-    for path in own:
-        with open(path, "r", encoding="utf-8") as handle:
-            found[os.path.basename(path)] = handle.read()
-    return found
+    """この実行の報告書の本文（{summary・detail など: 文}）"""
+    return flow.own_texts()
 
 
 def without_allowed(text):
@@ -90,8 +85,8 @@ class ReportChecks(object):
         self.assertTrue(flow.finished)
         self.assertEqual(flow.last_envelope("session end")["exit"], 0, flow.last_envelope("session end")["display"])
         found = read_reports(flow)
-        self.assertEqual(sorted(found), ["detail.md", "summary.md"])
-        return found["summary.md"], found["detail.md"]
+        self.assertEqual(sorted(found), ["detail", "html", "summary"])
+        return found["summary"], found["detail"]
 
     def assert_common(self, flow, summary, detail):
         for name, text in (("summary", summary), ("detail", detail)):
@@ -99,27 +94,30 @@ class ReportChecks(object):
             self.assertIsNone(re.search(r"\bPASS\b|\bOK\b", plain), name)
             for word in ("問題なし", "安全"):
                 self.assertNotIn(word, plain, "%s に総合判定の語「%s」" % (name, word))
-            self.assertRegex(text, r"網羅の状況: (完了|注記付き)")
+            self.assertRegex(text, r"- 診断範囲: (完了|未完了)。")
         for ft in SUMMARY_FT:
             self.assertIn(fixedtext.get(ft), summary, ft)
         for ft in DETAIL_FT:
             self.assertIn(fixedtext.get(ft), detail, ft)
-        heads = [line for line in detail.splitlines() if line.startswith("## ") and line[3:4].isdigit()]
-        self.assertEqual(heads, PARTS, "詳細の 7 部構成")
+        heads = [line for line in detail.splitlines() if line.startswith("## ") and line not in ("## 顧客と承諾", "## 提出前の確認")]
+        self.assertEqual(heads, PARTS, "詳細の章立て")
         # 要約: コード・パス・再現手順が無い
         self.assertNotIn("```", summary)
         self.assertNotIn("再現手順", summary)
         for rel in TARGET_FILES:
             self.assertNotIn(rel, summary, "要約に対象のパス " + rel)
         self.assertNotIn(safe_io.to_slash(flow.target), summary)
-        # 各指摘に資産の区分と確度
+        # 各指摘に確度
         for finding_id, finding in flow.findings().items():
-            block = detail[detail.index(finding_id):]
-            self.assertRegex(block, r"\| 資産の区分 \| [^|]+ \|")
+            # 親の見出し表の確度と、該当箇所の表のその ID の行の確度
+            row = detail.index("\n| %s |" % finding_id)
+            block = detail[detail.rindex("\n### 指摘 ", 0, row):row]
             match = re.search(r"\| 確度 \| ([^|]+) \|", block)
             self.assertIsNotNone(match, finding_id)
+            cells = [cell.strip() for cell in detail[row + 1:detail.index("\n", row + 1)].strip("|").split(" | ")]
+            self.assertEqual(cells[3], state_map.confidence_label(finding["confidence"]["level"]), finding_id)
             if finding["confidence"]["level"] == "tentative":
-                self.assertIn("（人の確認の前に是正要求へ使わない）", match.group(1))
+                self.assertIn("診断担当者が確認するまで、修正の依頼に使わない", match.group(1))
 
 
 class ReportShapes(ReportChecks, unittest.TestCase):
@@ -159,7 +157,7 @@ class ReportShapes(ReportChecks, unittest.TestCase):
             self.assertIn("判定不能 2 件", "\n".join(judged["display"]), judged["display"])
             states = sorted(f["state"]["value"] for f in retest.findings().values())
             self.assertNotIn("resolved", states)
-            self.assertIn("判定不能: 2 件", summary)
+            self.assertIn("判定不能 2 件", summary)
             self.assert_common(retest, summary, detail)
         finally:
             audit.close()
@@ -174,7 +172,7 @@ class ReportShapes(ReportChecks, unittest.TestCase):
             self.assert_common(flow, summary, detail)
             self.assertIn("- 顧客: 株式会社サンプル（", summary)
             self.assertIn("## 顧客と承諾", detail)
-            self.assertIn("- 承諾の参照: SOW-2026-001", detail)
+            self.assertIn("- 承諾の文書: SOW-2026-001", detail)
             self.assertRegex(detail, r"- 期間: [0-9]{4}-[0-9]{2}-[0-9]{2}")
             self.assertIn("## 提出前の確認", detail)
             self.assertIn(fixedtext.get("FT-L"), detail)
@@ -184,7 +182,7 @@ class ReportShapes(ReportChecks, unittest.TestCase):
                 self.assertIsNone(ABSOLUTE.search(text), "%s にローカルの絶対パス: %r" % (name, ABSOLUTE.search(text)))
                 for root in (flow.sb.root, flow.sb.home, flow.target):
                     self.assertNotIn(safe_io.to_slash(root), safe_io.to_slash(text))
-            self.assertIn("| 資産の区分 | %s |" % report_render.ASSET_LABELS["customer"], detail)
+            self.assertNotIn("資産の区分", detail)
         finally:
             flow.close()
 
@@ -237,11 +235,12 @@ class CoverageClosure(ReportChecks, unittest.TestCase):
                 ledger_mod._PATTERNS.pop("viewpoints", None)
                 flow.run()
             summary, detail = self.reports_of(flow)
-            self.assertRegex(detail, r"\| VP-L2-ADDED-01 \| 試験で足した観点（L2） \| 未実施（未判定） \| SKIPPED（未判定） \|")
+            self.assertRegex(detail, r"\| VP-L2-ADDED-01 \| 試験で足した観点（L2） \| 未実施（判定の記録なし） \| 未実施 \|")
             self.assertNotRegex(detail, r"\| %s \|" % removed_id)
-            line = re.search(r"網羅の状況: 注記付き（未実施 ([0-9]+) 件・観点表に無い判定の記録 1 件", detail)
+            line = re.search(r"診断範囲: 未完了。[^。]+（未実施 ([0-9]+) 項目・対象外 [0-9]+ 項目・一覧に無い判定の記録 1 件）", detail)
             self.assertIsNotNone(line, "消した項目の判定の記録が数えられていません")
-            self.assertRegex(summary, r"網羅の状況: 注記付き（未実施 %s 件・観点表に無い判定の記録 1 件" % line.group(1))
+            self.assertRegex(summary, r"診断範囲: 未完了。[^。]+（未実施 %s 項目・対象外 [0-9]+ 項目・一覧に無い判定の記録 1 件）" % line.group(1))
+            self.assertRegex("\n".join(flow.last_envelope("report render")["display"]), r"・診断範囲: 未完了（未実施 %s 項目・一覧に無い判定の記録 1 件）" % line.group(1))
             rows = [row for row in detail.splitlines() if re.match(r"^\| VP-[A-Z0-9-]+ \| .+ \| 未実施（[^|]+） \| ", row)]
             self.assertIn("VP-L2-ADDED-01", "\n".join(rows))
         finally:

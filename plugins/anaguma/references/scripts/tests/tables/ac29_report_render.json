@@ -1,29 +1,30 @@
-{"ac": "AC-29", "inv": ["INV-11", "INV-13", "INV-19", "INV-50"], "ac_also": ["AC-16", "AC-17", "AC-42", "AC-43", "AC-49", "AC-50"], "batch": "first", "note": "報告書 2 ファイル（B28 report render）。input は一時の対象と台帳の作り方（test_report_render.py の Fixture）: asset・mode・args・hook・attended・consent（顧客の ⑥ で選んだ項目）・findings（n は連番、ほかは ledger_support.make_finding に重ねる欄）・events（実行記録の出来事）・tmp（作業フォルダの tmp/ の材料。schema と run_id は試験が足す）・previous_report。文の部品は report_support.build の形（秘密の形の値は実行時に組み立てる）。expect の文字列で FT: で始まるものは固定文の逐語、FTW: で始まるものは未確認の項目名を差し込んだ FT-W。全行で共通に確かめること（要約 50 行以内・総合判定の語なし・「該当なし」なし・7 部の順・固定文・要約にコードと所在なし・ローカルの絶対パスなし・表は 5 列以内で 1 セル 40 字以内）は試験の関数が持つ", "rows": [
+{"ac": "AC-29", "inv": ["INV-11", "INV-13", "INV-19", "INV-50"], "ac_also": ["AC-16", "AC-17", "AC-42", "AC-43", "AC-49", "AC-50"], "batch": "first", "note": "報告書 3 ファイル（B28 report render）。input は一時の対象と台帳の作り方（test_report_render.py の Fixture）: asset・mode・args・hook・attended・consent（顧客の ⑥ で選んだ項目）・findings（n は連番、ほかは ledger_support.make_finding に重ねる欄）・events（実行記録の出来事）・tmp（作業フォルダの tmp/ の材料。schema と run_id は試験が足す）・previous_report。文の部品は report_support.build の形（秘密の形の値は実行時に組み立てる）。expect の文字列で FT: で始まるものは固定文の逐語、FTW: で始まるものは未確認の項目名を差し込んだ FT-W。全行で共通に確かめること（要約 50 行以内・総合判定の語なし・「該当なし」なし・7 部の順・固定文・要約にコードと所在なし・ローカルの絶対パスなし・表は 5 列以内で、題名・所在・内容の列のほかは 1 セル 40 字以内・どの ID も該当箇所の表に 1 回だけ）は試験の関数が持つ", "rows": [
   {"id": "ac29r-001", "input": {"asset": "self"}, "expect": {
     "next": "tree verify",
-    "summary_has": ["台帳の未対応・修正確認待ちの指摘は 0 件", "1. 誰が: 診断の担当者。何を: 未実施の", "フック未稼働。書き込みは事後検出のみ", "網羅の状況: 注記付き"],
-    "summary_lacks": ["2. 誰が:"],
-    "detail_has": ["（指摘は 0 件です）", "| 静的 | SKIPPED（未判定） |", "| 依存 | SKIPPED（照会していない） |", "### リポジトリと IaC から見えない範囲（判定不能（範囲外））"],
+    "summary_has": ["対応が必要な指摘は 0 件です。診断項目 87 項目のうち、0 項目を判定した結果です（静的・設定・依存の診断はしていません）。AI による診断で、人の専門家による確認は含みません。\n", "確度が「追跡済み」以上で、対応が必要な指摘は 0 件です。", "- 診断担当者の対応事項: 未実施の診断項目 59 項目の診断（依存の照会を承認して再実行）。対応の目安: 次の診断の機会。", "フック未稼働。書き込みは事後検出のみ", "- 診断範囲: 未完了。診断項目 87 項目のうち、0 項目を判定しました（未実施 59 項目・対象外 28 項目）。"],
+    "summary_lacks": ["\n1. ", "このほか、対応が必要な指摘が"],
+    "detail_has": ["\n指摘は 0 件です。\n", "| 静的（コードの読解） | 未実施（判定の記録なし） | ", "| 依存（公開の脆弱性情報との照合） | 未実施（照会していない） | ", "#### リポジトリの内容から判定できない項目"],
     "detail_ft_absent": ["FT-E1", "FT-E2", "FT-L"]}},
   {"id": "ac29r-002", "input": {"asset": "company", "findings": [
       {"n": 1, "state": "fix_pending", "confidence": "confirmed", "regression": {"result": "indeterminate", "reasons": ["DYNAMIC_NOT_PERFORMED", "NON_INTERACTIVE"], "static_outlook": "likely_resolved"}},
       {"n": 2, "state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["HOOK_NOT_CONFIRMED"]}}]}, "expect": {
     "detail_has": [
-      "判定不能（理由: 非対話のため動的確認を行わなかった）。静的所見: 解消の見込み。影響: 静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません。次の手段: 対話で retest を実行",
+      "判定不能（理由: 自動の実行（非対話）のため、動的確認を行わなかった）。コードでは解消の見込み。影響: 静的な再検査では検出条件が消えており、修正は入っている見込みです。ただし動的な再確認が済むまで「修正確認済み」にしません。次の手段: 対話で retest を実行",
       "理由コード: NON_INTERACTIVE（ほか: DYNAMIC_NOT_PERFORMED）",
-      "| 修正確認待ち（再確認: 判定不能）・静的所見: 解消の見込み |",
+      "| 修正確認待ち（再確認: 判定不能）・コードでは解消の見込み |",
       "- 何が起きたか: フックの記録を確認できず、動的確認を始めなかった",
-      "- 影響: この指摘の回帰結果は判定不能です。修正の確認とは数えず、状態は進めていません",
+      "- 影響: この指摘の再確認の結果は判定不能です。修正の確認とは数えず、状態は進めていません",
       "- 理由コード: HOOK_NOT_CONFIRMED"],
-    "summary_has": ["判定不能: 2 件"],
+    "summary_has": ["再確認で判定不能だった該当箇所: 1-1・1-2。"],
     "display_has": ["判定不能 2 件"]}},
   {"id": "ac29r-003", "input": {"asset": "customer", "consent": {"selected": ["ai"]}, "findings": [{"n": 1}, {"n": 2, "confidence": "tentative", "level": "low"}]}, "expect": {
-    "summary_has": ["- 顧客: 株式会社テスト顧客（承諾あり（期間内））", "FTW:個人データの扱い・契約終了時の返却と削除"],
-    "detail_has": ["## 顧客と承諾", "- 承諾の参照: 契約書 第 12 号", "- 期間: 2026-11-01〜2026-12-31", "- 承諾者の役割: 顧客のアクセス管理者・承諾書を確かめた者の役割: 受託側（利用者）", "## 提出前の確認", "- [ ] 確度が「推定」の指摘の扱い（推定 1 件）", "- [ ] 取扱注意の表示と共有先", "- 確認者の役割: （記入）", "- 確認日: （記入）", "契約の未確認の項目 2 件（個人データの扱い・契約終了時の返却と削除）", "| 資産の区分 | 受託開発先の顧客の資産 |"],
+    "summary_has": ["- 顧客: 株式会社テスト顧客（承諾の記録あり）"],
+    "summary_lacks": ["FTW:個人データの扱い・契約終了時の返却と削除"],
+    "detail_has": ["FTW:個人データの扱い・契約終了時の返却と削除", "## 顧客と承諾", "- 承諾の文書: 契約書 第 12 号", "- 承諾を記録した日: 2026-11-23。期間は承諾書で確かめてください", "- 承諾者の役割: 顧客のアクセス管理者・承諾書を確かめた者の役割: 受託側（利用者）", "## 提出前の確認", "- [ ] 確度が「推定」の指摘の扱い（対応が必要な推定 1 件）", "- [ ] 取扱注意の表示と共有先", "- 確認者の役割: （記入）", "- 確認日: （記入）", "契約の未確認の項目 2 件（個人データの扱い・契約終了時の返却と削除）"],
     "detail_ft": ["FT-L", "FT-D4"],
     "display_has": ["提出前の確認:", "FT:FT-L", "- 確認者の役割と確認日を記録してください（質問はしません）", "FTW:個人データの扱い・契約終了時の返却と削除"]}},
   {"id": "ac29r-004", "input": {"asset": "customer", "consent": {"selected": ["ai", "personal", "return"]}, "findings": [{"n": 1}]}, "expect": {
-    "summary_has": ["承諾あり（期間内）"],
+    "summary_has": ["承諾の記録あり"],
     "detail_has": ["契約の未確認の項目 0 件"],
     "detail_lacks": ["が未確認です。提出前に確認してください。"],
     "summary_lacks": ["が未確認です。提出前に確認してください。"]}},
@@ -31,30 +32,32 @@
       {"name": "ledger_ingest", "coverage": [["VP-ASW-01", "finding", null], ["VP-ASW-02", "clean", null], ["VP-ASW-03", "blocked", "blocked"], ["VP-GONE-99", "clean", null]]}]}, "expect": {
     "detail_has": [
       "| VP-ASW-01 | SQL インジェクション | 指摘あり | 実施済み |",
-      "| VP-ASW-02 | OS コマンド・インジェクション | 異常なし | 実施済み |",
-      "| 静的 | 実施済み |",
-      "| 依存 | SKIPPED（照会していない） |",
-      "対象外（本プラグインの診断の対象にしない）",
-      "対象外（この版では未対応） | 手動確認の観点表を参照 |",
-      "- VP-P3-02 VPN などのネットワーク機器（エッジ機器）: 判定不能（範囲外）（リポジトリと IaC から見えない主要な侵入経路。警察白書（令和 8 年版）では、ランサムウェアの感染経路の有効回答 92 件のうち VPN 機器が 61 件（66.3%））",
-      "### 観点表に無い判定の記録",
+      "| VP-ASW-02 | OS コマンド・インジェクション | 指摘なし | 実施済み |",
+      "| 静的（コードの読解） | 一部だけ実施 | ",
+      "| 依存（公開の脆弱性情報との照合） | 未実施（照会していない） | ",
+      "対象外（診断の対象としない）",
+      "対象外（この診断では扱わない） | 手動確認が必要 |",
+      "- VP-P3-02 VPN などのネットワーク機器（エッジ機器）: リポジトリと IaC から見えない主要な侵入経路。警察白書（令和 8 年版）では、ランサムウェアの感染経路の有効回答 92 件のうち VPN 機器が 61 件（66.3%）",
+      "#### 診断項目の一覧に無い判定の記録",
       "VP-GONE-99",
-      "- 何が起きたか: この版の範囲外（細目: 設定監査の P2・A10 の観点・版が対応しない lockfile 形式・seed の無い言語・併用ツールの実行",
-      "- 次の手段: 網羅の状況と固定注記の「対象外（この版では未対応）」を確認し、手動確認の観点表を参照する",
+      "- 何が起きたか: この版の対象外（細目: 設定監査の P2・A10 の診断項目・版が対応しない lockfile 形式・調べるパターンの無い言語・併用ツールの実行",
+      "- 次の手段: 報告書の「診断していない範囲と制約」で対象外の項目を確認し、必要な項目は手動で確認する",
       "- 理由コード: OUT_OF_RELEASE_SCOPE"],
     "detail_lacks": ["フック未稼働"],
     "summary_lacks": ["フック未稼働"]}},
   {"id": "ac29r-006", "input": {"asset": "self", "args": {"report_only": true, "areas": []}, "findings": [{"n": 1}], "previous_report": "r20261101T000000Z-0a0b0c0d"}, "expect": {
     "next": "session end",
-    "summary_has": ["この実行は報告書の再生成（report-only）です。診断はしていません（台帳の今の状態を示します）", "（報告書の再生成（report-only））"],
-    "detail_has": ["この実行は報告書の再生成（report-only）で、観点表の診断をしていません", "前回の報告書: r20261101T000000Z-0a0b0c0d", "- 診断の種類: この実行では診断していません（台帳の今の状態を示します）"]}},
+    "summary_has": ["この実行は報告書の再生成（report-only）です。診断はしていません（台帳の今の状態を示します）", "・種別: 報告書の再生成・実行 ID: "],
+    "detail_has": ["診断範囲: 未完了。この実行は報告書の再生成（report-only）で、診断はしていません。", "前回の報告書: r20261101T000000Z-0a0b0c0d", "- 診断の種類: この実行では診断していません（台帳の今の状態を示します）"],
+    "display_has": ["・診断範囲: 未完了（この実行では診断していません）"]}},
   {"id": "ac29r-007", "input": {"asset": "self", "mode": "retest", "findings": [
       {"n": 1, "state": "fix_pending", "regression": {"result": "indeterminate", "reasons": ["NO_ENV"]}},
       {"n": 2, "state": "fix_pending"},
       {"n": 3, "state": "fixed", "regression": {"result": "resolved", "range": "static_only", "version_check": "declared", "confidence": "firm"}}],
     "events": [{"name": "retest_selected", "finding_ids": [1, 2, 3]}]}, "expect": {
     "next": "tree verify",
-    "detail_has": ["### 再確認の対象", "未実施（この実行の判定の記録なし）", "| 解消 |", "網羅の状況: 注記付き（再確認の対象 3 件: 判定 1 件・判定不能 1 件・未実施 1 件）", "（再確認（retest））"]}},
+    "detail_has": ["再確認の対象ごとの結果です。\n\n| 該当箇所 | 指摘 ID | 指摘 | 再確認の結果 |", "| 1-1 | BB-", "#### 判定できていない再確認の対象", "未実施（この実行の判定の記録なし）", "| 解消 |", "診断範囲: 未完了。再確認の対象 3 件のうち、1 件を判定しました（判定不能 1 件・未実施 1 件）。", "・種別: 再確認・実行 ID: "],
+    "display_has": ["・診断範囲: 未完了（再確認の対象 3 件: 判定 1 件・判定不能 1 件・未実施 1 件）"]}},
   {"id": "ac29r-008", "input": {"asset": "self", "findings": [
       {"n": 1},
       {"n": 2, "area": "deps", "viewpoint": "VP-INC-FW-01", "path": "requirements.txt", "line": [3, 3], "level": "critical",
@@ -64,21 +67,21 @@
       "- CVSS（照会元の値・FIRST の仕様・未検算）: 3.1 CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H（スコア 9.8",
       "- KEV: 掲載あり",
       "- EPSS: 0.97",
-      "| 引き上げ理由 | KEV 掲載（悪用の報告あり）・EPSS の値あり |",
+      "| 同じ重大度の中で先に並べる理由 | KEV 掲載（悪用の報告あり）・EPSS の値あり |",
       "この版は CVSS の自己評価を出しません",
-      "- SRC-OSV OSV（OSV.dev）の API（提供者 Google（OSV.dev）・版 ",
-      "- SRC-GHSA GitHub Advisory Database（REST API の global advisories）（提供者 GitHub・版 ",
-      "- SRC-FIRST-CVSS FIRST「Common Vulnerability Scoring System（CVSS）」（提供者 ",
-      "出典の表示:",
+      "- SRC-OSV: OSV（OSV.dev）の API https://google.github.io/osv.dev/api/ ・提供者 Google（OSV.dev）・版 ",
+      "- SRC-GHSA: GitHub Advisory Database（REST API の global advisories） https://docs.github.com/en/rest/security-advisories/global-advisories ・提供者 GitHub・版 ",
+      "- SRC-FIRST-CVSS: FIRST「Common Vulnerability Scoring System（CVSS）」 https://www.first.org/cvss/ ・提供者 ",
+      "#### 出典の表示",
       "- CVSS は FIRST が所有し、その許諾に基づいて使用しています。",
-      "- 依存の助言は OSV.dev（https://osv.dev/）の API で照会しました。",
+      "- 依存の勧告は OSV.dev（https://osv.dev/）の API で照会しました。",
       "- GitHub Advisory Database（GitHub, Inc.）の勧告のデータは CC BY 4.0（https://creativecommons.org/licenses/by/4.0/ ）です。",
       "- KEV は CISA の Known Exploited Vulnerabilities Catalog（CC0 1.0）の掲載の有無とカタログの版です。CISA による承認・推奨を示すものではありません",
       "- EPSS（Exploit Prediction Scoring System）の値は FIRST と Empirical Security によるものです",
       "・FIRST と Empirical Security）",
       "- IPA の資料（資料名・URL は上の一覧）を基にした記述: IPA 由来の記述は、IPA の公開資料を基に AI が要約したもので",
-      "依存 requests 2.0.0（PyPI）・requirements.txt（3 行）に、助言 GHSA-9wx4-h78v-vm56 があります。"],
-    "summary_has": ["誰が: 依存関係を管理する開発の担当者", "（KEV 掲載: 悪用の報告あり）"],
+      "- requests（PyPI）の版 2.0.0 は、公開された勧告 1 件に当たります（1 か所）。", "##### 1-1 requirements.txt（3 行）の requests 2.0.0", "- 勧告: GHSA-9wx4-h78v-vm56 https://github.com/advisories/GHSA-9wx4-h78v-vm56 ・CVE-2024-35195 https://nvd.nist.gov/vuln/detail/CVE-2024-35195"],
+    "summary_has": ["担当: 開発担当者（依存関係の管理）", "（KEV 掲載: 実際に悪用された報告があります。影響する機能を呼び出す所も、コードで確認しました）"],
     "summary_lacks": ["CVSS:3.1"],
     "detail_count": {"CVSS:3.1/": 1}}},
   {"id": "ac29r-009", "via": "dispatch", "input": {"asset": "self", "findings": [
@@ -92,10 +95,10 @@
     "masked_min": 7,
     "detail_has": ["［個人情報: メールアドレス］", "［カード番号: 末尾 1111］", "符号化された値（base64）", "符号化された値（16 進）"]}},
   {"id": "ac29r-010", "input": {"asset": "self", "findings": [
-      {"n": 1, "title": "XSS（<img src=x onerror=alert(1)>）", "snippet": "<script>alert(1)</script>\n", "rationale": "<script>alert(1)</script> が出力される"}]}, "expect": {
+      {"n": 1, "path": "src/<img src=x onerror=alert(1)>.py", "snippet": "<script>alert(1)</script>\n", "rationale": "<script>alert(1)</script> が出力される"}]}, "expect": {
     "html_only_in_fence": ["<script>alert(1)</script>", "<img src=x onerror=alert(1)>"],
     "fence_has": ["<script>alert(1)</script>"],
-    "detail_has": ["XSS（\\<img src=x onerror=alert(1)\\>）"]}},
+    "detail_has": ["src/\\<img src=x onerror=alert(1)\\>.py（1 行）"]}},
   {"id": "ac29r-011", "input": {"asset": "customer", "consent": {"selected": []}, "attended": "non_interactive", "findings": [
       {"n": 1, "level": "critical"}, {"n": 2, "level": "high"}, {"n": 3, "level": "medium"}, {"n": 4, "level": "low"}, {"n": 5, "level": "unrated"}, {"n": 6, "level": "unclassified"},
       {"n": 7, "suppression": {"kind": "accepted", "reason": "期限切れの受容", "expires": "2026-11-01"}},
@@ -108,24 +111,25 @@
                     "out_of_release_scope": {"seed_language": {"php": 4}, "lockfile_format": 1}, "languages": ["python", "php"]},
       "intel_results": {"counts": {"packages": 5, "failed": 2, "partial": 0, "not_approved": 1, "with_advisories": 0}, "query_summary": {"requests": 3, "by_destination": {"api.osv.dev": 3}}}}}, "expect": {
     "summary_has": ["FT:FT-K1", "FT:FT-K2", "フック未稼働。書き込みは事後検出のみ", "受容の期限切れで未対応に戻した指摘: 1 件", "診断全体の上限（エージェントの起動の回数）で止めたため、packet 3 件が未完了です"],
-    "detail_has": ["- 何が起きたか: 診断全体の上限（ファイル数・読んだバイト数・エージェントの起動数・再試行の数）を超えた", "未対応（受容の期限切れ 2026-11-01）", "- src/x.py: 双方向制御文字（2 件・行 3・9）", "- php: 4 件（対象外（この版では未対応）。手動確認の観点表を参照）", "  - 影響: 4 件のファイルは seed で走査していません", "  - 理由コード: OUT_OF_RELEASE_SCOPE（細目: seed の無い言語）","- 照会に失敗した依存: 2 件（判定不能）", "| 未分類 |", "| 未評価 |"]}},
+    "detail_has": ["- 何が起きたか: 診断全体の上限（ファイル数・読んだバイト数・エージェントの起動数・再試行の数）を超えた", "未対応（受容の期限切れ 2026-11-01）", "| ファイル | 注意 |\n|---|---|\n| src/x.py | 双方向制御文字（2 件・行 3・9） |", "#### この診断で扱わない言語", "- PHP: 4 件（対象外。手動確認が必要）", "- 影響: 4 件のファイルは、パターンで照合していません", "- 理由コード: OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）","- 照会に失敗した依存: 2 件（判定不能）", "| 未分類 |", "| 未評価 |"]}},
   {"id": "ac29r-012", "input": {"asset": "self", "findings": [
       {"n": 1, "state": "accepted", "suppression": {"kind": "accepted", "reason": "社内の閉じた環境でのみ使う", "expires": "2027-03-31"}},
       {"n": 2, "state": "withdrawn", "verification": {"decision": "withdraw", "note": "入力は定数で外部から変えられない", "evidence": [["src/b.py", 3, 4]]}}],
     "events": [{"name": "acceptance_checked", "proposal_status": "ok", "proposal_sha256": null, "items": 3, "unconfirmed": 2, "released": 0}]}, "expect": {
-    "detail_has": ["### 受容済み", "- 抑制の件数: 受容 1 件・誤検知 0 件", "- 未確認の受容（対話で確かめるまで未対応のまま扱います）: 2 件", "（受容・期限 2027-03-31）", "  - 理由: 社内の閉じた環境でのみ使う", "### 撤回（誤検知）", "  - 反証（所在）: src/b.py（3〜4 行）", "  - 誤検知の原因（検証の注記。文は未検証）: 入力は定数で外部から変えられない"],
-    "summary_has": ["誤検知（撤回）: 1 件"]}},
+    "detail_has": ["### 受容・撤回した指摘", "#### 受容", "- 提案ファイルによる件数: 受容 1 件・誤検知 0 件", "- 未確認の受容（対話で確かめるまで未対応のまま扱います）: 2 件", "- SQL インジェクション: src/a.py（1 行）\n  - 重大度: High\n  - 期限: 2027-03-31（過ぎると、未対応に戻します）\n  - 理由: 社内の閉じた環境でのみ使う\n  - 決めた者の役割: 情報システム部の責任者", "#### 撤回（誤検知）", "  - 判断した者: 別の AI による検証（人の確認ではありません）", "  - 誤検知の理由（AI の説明・未検証）: 入力は定数で外部から変えられない", "  - 誤検知の根拠の場所: src/b.py（3〜4 行）"],
+    "summary_has": ["受容した指摘 1 件・撤回した指摘（誤検知）1 件は、この表に入れていません（件数は、指摘 ID の数です）。"]}},
   {"id": "ac29r-013", "input": {"asset": "self", "events": [{"name": "probe_capability", "witness": "bypassPermissions"}]}, "expect": {
     "detail_has": ["- 権限モードの記録: canary 記録なし・probe bypassPermissions（ハーネスの確認なし。承認は承認画面の記録だけ）"]}},
   {"id": "ac29r-014", "input": {"asset": "company", "hook": "confirmed", "findings": [{"n": 1, "confidence": "tentative"}], "tmp": {"preflight": {"report_notes": ["FT-K1"], "client_version": "2.1.317", "b2": {"line": "検査の状態: フック有効・権限モードdefault・Claude Code 2.1.317。"}}}}, "expect": {
     "summary_has": ["FT:FT-K1"],
     "summary_lacks": ["フック未稼働", "FT:FT-K2"],
-    "detail_has": ["- 検査の状態: フック有効・権限モードdefault・Claude Code 2.1.317。", "- 版: プラグイン", "| Claude Code | 2.1.317 |", "| 確度 | 推定（人の確認の前に是正要求へ使わない） |"]}},
+    "detail_has": ["- 検査の状態: フック有効・権限モードdefault・Claude Code 2.1.317。", "| 確度 | 推定（診断担当者が確認するまで、修正の依頼に使わない） |"]}},
   {"id": "ac29r-015", "input": {"asset": "self", "hook": "confirmed", "events": [{"name": "ledger_ingest", "coverage_all": "clean"}]}, "expect": {
-    "summary_has": ["- 網羅の状況: 完了", "網羅の状況は完了です。", "提言の元になる確認済みの指摘は 0 件です"],
-    "summary_lacks": ["SKIPPED", "未実施の観点"],
-    "detail_has": ["| 静的 | 実施済み |", "| 依存 | 実施済み |", "| 設定 | 実施済み |", "| VP-ASW-01 | SQL インジェクション | 異常なし | 実施済み |"],
-    "detail_lacks": ["未実施の観点の一覧"]}},
+    "summary_has": ["- 診断範囲: 完了。診断項目 87 項目のうち、59 項目を判定しました（対象外 28 項目）。", "確度が「追跡済み」以上で、対応が必要な指摘は 0 件です。"],
+    "summary_lacks": ["未実施（", "未実施の診断項目"],
+    "detail_has": ["| 静的（コードの読解） | 実施済み | ", "| 依存（公開の脆弱性情報との照合） | 実施済み | ", "| 設定（設定ファイルの読解） | 実施済み | ", "| VP-ASW-01 | SQL インジェクション | 指摘なし | 実施済み |"],
+    "detail_lacks": ["#### 未実施の診断項目"],
+    "display_has": ["・診断範囲: 完了"]}},
   {"id": "ac29r-016", "title": "出典の表示（U25 の記録の規則 1〜3）: 観点の出典の注記の URL・EPSS の FIRST と Empirical Security とスコアの日付と版・既知の侵害版の一覧の版と件数（U42。項目があれば 0 件の注記を出さない）",
    "input": {"asset": "self", "findings": [
       {"n": 1},
@@ -135,17 +139,15 @@
     "tmp": {"intel_results": {"counts": {"packages": 1, "with_advisories": 1}, "packages": [{"name": "requests", "advisories": [
       {"advisory_id": "GHSA-9wx4-h78v-vm56", "epss": {"cve": "CVE-2024-35195", "score": 0.5, "percentile": 0.9, "date": "2026-11-20", "model_version": "v2026.06.15"}}]}]}}}, "expect": {
     "detail_has": [
-      "出典の注記: IPA「安全なウェブサイトの作り方」改訂第 7 版 1.1 節と巻末のチェックリストを基に作成（AI 要約）。原典: https://www.ipa.go.jp/security/vuln/websecurity/about.html",
+      "出典の注記: IPA「安全なウェブサイトの作り方」改訂第 7 版 1.1 節と巻末のチェックリストを基に作成（AI 要約）・原典 https://www.ipa.go.jp/security/vuln/websecurity/about.html",
       "- EPSS: 0.5（パーセンタイル 0.999・スコアの日付 2026-11-21・FIRST と Empirical Security）",
       "- EPSS（FIRST と Empirical Security）: スコアの日付 2026-11-20 〜 2026-11-21・モデルの版 v2026.06.15",
       "- CVSS（照会元の値・FIRST の仕様・未検算）: 4.0 CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N（スコア 9.3",
-      "既知の侵害版の一覧 0.1.0（2026-12-22）・5 件",
-      "- SRC-IPA-ASW IPA「安全なウェブサイトの作り方」改訂第 7 版（提供者 IPA・版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）・確認日 2026-11-22）: https://www.ipa.go.jp/security/vuln/websecurity/about.html",
-      "- SRC-EPSS FIRST EPSS（API・日次 CSV）（提供者 FIRST / Empirical Security・版 ",
-      "- SRC-CISA-KEV CISA Known Exploited Vulnerabilities Catalog（JSON フィード）（提供者 CISA・版 ",
-      "| 資産の区分 | 自分または自社の資産 |",
-      "（資産の区分: 自分または自社の資産）",
-      "（本プラグインの基準 高・露出 ",
-      "決定表による（本プラグインの基準（影響と前提条件）による自己評価）"],
-    "detail_lacks": ["利用条件の全文", "terms_ok", "健康診断", "| 資産の区分 | 自身 |", "- 既知の侵害版の一覧: 0 件"]}}
+      "- 侵害された版の一覧との照合: 本プラグインの一覧（5 項目）と、依存の名前と版を照合しました。一致した依存: 記録なし（一致が無いことは、侵害された版が無いことを意味しません）",
+      "- SRC-IPA-ASW: IPA「安全なウェブサイトの作り方」改訂第 7 版 https://www.ipa.go.jp/security/vuln/websecurity/about.html ・提供者 IPA・版 改訂第 7 版 第 4 刷（2021-03-31。本文は 2015 年の内容）・確認日 2026-11-22",
+      "- SRC-EPSS: FIRST EPSS（API・日次 CSV） https://www.first.org/epss/ ・提供者 FIRST / Empirical Security・版 ",
+      "- SRC-CISA-KEV: CISA Known Exploited Vulnerabilities Catalog（JSON フィード） https://www.cisa.gov/known-exploited-vulnerabilities-catalog ・提供者 CISA・版 ",
+      "次の 3 つから、決定表で決めました: 影響と前提条件の基準 高／露出 ", "- 決定表の行: ",
+      "影響と前提条件・露出・扱うデータの 3 つから、決定表で決めています。本プラグインの基準（影響と前提条件）による自己評価です。"],
+    "detail_lacks": ["利用条件の全文", "terms_ok", "健康診断", "本プラグインの一覧は 0 項目"]}}
 ]}

@@ -32,7 +32,7 @@ orchestrator-audit が retest（修正後の再確認）を進める順を定め
 | 対象の決まり方（3 の B04） | target= があればその対象（指摘 ID・ids=・report= はその対象の中から選び、別の対象の ID は B04 が ARG_INVALID で止める）。無ければ指摘 ID・報告 ID の対象、どれも無ければ作業ディレクトリの Git のルート（Git の外なら flow-audit.md と同じ入力の要求） |
 | 作業ディレクトリから決めた対象に範囲が未登録（target=・指摘 ID・report= が無い） | B04 は終了コード 0 で、display に 3 要素（次の手段: target= で対象を指定する）が出る。そのまま出して next の B05 へ。範囲の無い対象は、非対話なら B05 の SCOPE_UNCONFIRMED、対話なら 5 の B07（下の「範囲が未登録」の行）で止まる。止めた封筒（B05・B13）の display と next にも同じ次の手段が入り、起動手順の target= は作業領域のパスではなく置き場所の文になる |
 | 動的環境が未登録（初回）・回答の期限切れ | 5 の B07 の next に `ask make --run <R> --step env` が出る。audit-retest が B22 の前に `anaguma:audit-scope`（args `env`）を呼び、登録をその手順で行う（宛先の入力要求。local は質問なし。local 以外は step=env を 1 回、「設定の変更」が「一部だけ」なら step=layers をもう 1 回。検証環境の承諾の入力要求・公開アドレスの所有確認のトークン）。戻りが「完了」なら 6、「停止」なら audit-retest が停止の 1 行で戻る。B22 の後に登録しようとすると、スクリプトが SCOPE_CHANGE_AFTER_READ で止める（範囲の登録は audit の scope-only で行う） |
-| 登録済みの検証環境の承諾が無い・期限切れ | 5 の B07 の next に `consent template --run <R>` が出る。audit-retest が B22 の前に audit-scope（args `env`）を呼び、承諾の記録の入力要求だけを行う（質問の回数に数えない） |
+| 登録済みの検証環境の承諾が無い | 5 の B07 の next に `consent template --run <R>` が出る。audit-retest が B22 の前に audit-scope（args `env`）を呼び、承諾の記録の入力要求だけを行う（質問の回数に数えない） |
 | 範囲が未登録・登録簿と一致しない（B07 の next が `ask make --step asset`） | retest の手順の外（「対象の区分」は聞かない）。audit-retest が B07 の display を出し、B22 を実行せずに停止の 1 行（次の手段「先に /anaguma:audit で範囲を確定してから /anaguma:retest を実行する」を含む）で戻る。13 → 14 |
 | 非対話 | 5 の B07 の next は空。8 の B14 は動的確認の計画を作らず（NON_INTERACTIVE の 3 要素）、B11・B25・B26 を実行しない。静的の再検査で判定まで進む |
 | フック未確認 | local 以外は 8 の B14 が計画を作らない（HOOK_NOT_CONFIRMED）。local は計画を作り、B25・B26 の display に「フック未確認（local）」が出る |

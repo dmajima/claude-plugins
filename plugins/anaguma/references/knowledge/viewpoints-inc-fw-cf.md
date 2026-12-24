@@ -8,12 +8,12 @@
 
 正本は `viewpoints.json`（項目は 1 行 1 件）。
 
-### VP-INC-FW-01 依存の版を勧告と照合し、KEV の掲載を最優先にする
+### VP-INC-FW-01 依存の版を勧告と照合し、KEV の掲載を確かめる
 - 区分: 0.1.0（依存の照合（audit-deps）の中心）／網羅 audit／手段 依存（deps）／P —／確度の上限 audit 追跡済み・retest 追跡済み／動的確認 STATIC-DEPS／言語 all
 - 根拠: IPA IPA-ASW-10-(ii)・IPA-20-04・IPA-20-09／OWASP A03:2025／事案 FW-02・FW-04／関連: VP-INC-SC-01・VP-ASW-10／seed: —／元の ID: C-FW-01
-- 検出の観点: 依存の版を GHSA・OSV・NVD と照合し、KEV の掲載を並び順の先頭にする。フレームワークに同梱される部品・ピア依存の部品まで推移的に追う。重複で却下された ID で照合を打ち切らない。0.1.0 の照合は lockfile の 3 形式（requirements.txt・package-lock.json・pnpm-lock.yaml）に限り、C# の NuGet などの依存は「未確認」（OUT_OF_RELEASE_SCOPE の細目: lockfile 形式）
+- 検出の観点: 依存の版を GHSA・OSV・NVD と照合し、KEV の掲載の有無を確かめる（掲載されたものは、影響する機能の呼び出しを確認できれば Critical、分からなければ High として扱う）。フレームワークに同梱される部品・ピア依存の部品まで推移的に追う。重複で却下された ID で照合を打ち切らない。0.1.0 の照合は lockfile の 3 形式（requirements.txt・package-lock.json・pnpm-lock.yaml）に限り、C# の NuGet などの依存は「未確認」（OUT_OF_RELEASE_SCOPE の細目: lockfile 形式）
 - 根本原因: (1) フレームワークやバンドラが、脆弱な部品を同梱・依存していた（FW-02）／(2) 同じ部品で再発が続いた（FW-02）／(3) Web の要求を処理する言語処理系の全形態が対象になる脆弱性があった（FW-04）
-- 修正方針: 修正版へ更新する。並び順は KEV → EPSS → 重大度で、優先度は軸にしない
+- 修正方針: 修正が入った版へ更新する。更新できないときは、使っている機能への影響を確かめ、別の部品への置き換えを検討する
 - 確かめ方: 依存: lockfile の版と照会の結果で確かめる。回帰: 修正版であることを lockfile で確かめる
 - 事案の調査の優先度の目安: 高（重大度ではない）
 - 鮮度: 版 2026-11-22 時点（版の表記なし。GET /v1/vulns/{id}・POST /v1/query・POST /v1/querybatch）／確認日 2026-11-22／層 月次（35 日）／次回確認の目安 2026-12-27／出典 https://google.github.io/osv.dev/api/・https://docs.github.com/en/rest/security-advisories/global-advisories・https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json・https://react.dev/blog/2025/12/03/critical-security-vulnerability-in-react-server-components・https://api.osv.dev/v1/vulns/・https://services.nvd.nist.gov/rest/json/cves/2.0・https://devco.re/blog/2024/06/06/security-alert-cve-2024-4577-php-cgi-argument-injection-vulnerability-en/・https://blog.talosintelligence.com/new-persistent-attacks-japan/・https://www.cisa.gov/news-events/alerts/2026/10/21/critical-vulnerabilities-php-require-immediate-patching

@@ -273,7 +273,8 @@ def evaluate(proposal, canonical, findings, today):
         row["entry_sha256"] = digest
         if finding is not None:
             row["finding_id"] = finding.get("finding_id")
-            row["severity"] = (finding.get("severity") or {}).get("level")
+            row["severity"] = severity.level_of(finding)
+            row["malicious"] = severity.malicious(finding)
         if jsonio.parse_date(entry["expires"]) < today:
             row["status"] = "expired"
         elif finding is None:
@@ -295,19 +296,20 @@ def individual(level):
 
 def confirm_candidates(items):
     """確かめる候補: High 以上と未分類・未評価の新しい（変わった・増えた）受容は 1 件ずつ 3 件まで（重大度の並びの順〔High 以上の後に
-    未分類・未評価〕・finding_id の順）、残りは overflow（未確認の受容のまま）。Medium と Low の新しい受容は lower"""
+    未分類・未評価〕・悪性と報告された部品が先・finding_id の順）、残りは overflow（未確認の受容のまま）。Medium と Low の新しい受容は lower"""
     pending = [row for row in items if row["status"] == "unconfirmed"]
     high = [row for row in pending if individual(row.get("severity"))]
-    high.sort(key=lambda row: (-severity.order_rank(row.get("severity")), row.get("finding_id") or ""))
+    high.sort(key=lambda row: (-severity.order_rank(row.get("severity")), not row.get("malicious"), row.get("finding_id") or ""))
     lower = [row for row in pending if not individual(row.get("severity"))]
     lower.sort(key=lambda row: row.get("finding_id") or "")
     return {"high": high[:CONFIRM_HIGH_MAX], "high_overflow": high[CONFIRM_HIGH_MAX:], "lower": lower}
 
 
 def candidate_label(row):
-    """確かめる候補の短い表示（指摘の ID・種類・期限。理由の文は description に置く）"""
+    """確かめる候補の短い表示（指摘の ID・種類・期限。悪性と報告された部品は、気付かずに採用しないように、そう書く。理由の文は description に置く）"""
     kind = "受容" if row["entry"]["kind"] == "accepted" else "誤検知"
-    return "%s を%s（期限 %s）" % (row.get("finding_id") or row["entry"]["fingerprint"][:12], kind, row["entry"]["expires"])
+    mark = "（悪性のコードの報告）" if row.get("malicious") else ""
+    return "%s%s を%s（期限 %s）" % (row.get("finding_id") or row["entry"]["fingerprint"][:12], mark, kind, row["entry"]["expires"])
 
 
 def check(deps, ctx, today=None, view=None):

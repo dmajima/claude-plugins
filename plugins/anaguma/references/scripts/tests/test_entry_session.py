@@ -850,7 +850,7 @@ class SessionEnd(SessionBase):
         end = dispatch.session_end(self.deps, RUN)
         self.assertEqual((end["exit"], end["data"]["closed"]), (0, 1))
         # 診断区間を始めて封印を置いた実行は、最後に「新しいセッションで」の 1 行（LD-87）
-        self.assertEqual(end["display"], ["保存先: " + safe_io.to_slash(target_dir), "提出前の確認", dispatch.SEALED_SESSION_MESSAGE])
+        self.assertEqual(end["display"], ["診断の記録の保存先: " + safe_io.to_slash(target_dir), "提出前の確認", dispatch.SEALED_SESSION_MESSAGE])
         self.assertFalse(os.path.exists(paths.window_path(self.deps, "s1")))
         self.assertEqual(window.load_state(self.deps, RUN)["steps"][-1]["cmd"], "session end")
 

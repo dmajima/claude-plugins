@@ -19,7 +19,7 @@
 ### Phase 2: 承認されなかったとき
 
 - B12 の封筒は終了コード 0・reasons が NOT_APPROVED・display「計画の承認が得られなかったため、動的確認をしません（静的の再検査は続けます）」・next に `retest version --run <R>`
-- display を逐語で出し、next のとおり B25・B26 を実行せずに `retest version --run <R>`（B23。display は版の確認の値。例「版の確認: 申告のみ（版は未検証）（環境に版の取り方の登録が無い）」）→ next の `retest judge --run <R>`（B27）
+- display を逐語で出し、next のとおり B25・B26 を実行せずに `retest version --run <R>`（B23。display は版の確認の値。例「版の確認: 申告のみ（修正を含む版かは未確認）（環境に版の取り方の登録が無い）」）→ next の `retest judge --run <R>`（B27）
 - B27 の display（回帰結果。承認の無い要求は動的確認をしなかったものとして判定される）を逐語で出し、B27 の封筒を返す
 
 ## 期待出力

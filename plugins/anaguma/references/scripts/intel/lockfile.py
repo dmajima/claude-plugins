@@ -343,7 +343,8 @@ def resolve_include(base_rel, ref):
     joined = posixpath.normpath(posixpath.join(posixpath.dirname(base_rel), value))
     if joined in (".", "..") or joined.startswith("../"):
         return "outside", None
-    return "ok", joined
+    # ./C:/x.txt のように、整えた後で絶対パスの形になる綴りもある（所在として扱えないので、ここで外す）
+    return ("ok", joined) if normalize_relpath(joined) == joined else ("absolute", None)
 
 
 # ---------------------------------------------------------------- package-lock.json
@@ -881,7 +882,8 @@ class _Collector:
                           "occurrences": 0, "dev": True, "constraint": True}
                 public_map[key] = record
             record["occurrences"] += 1
-            if len(record["locations"]) < MAX_LOCATIONS:
+            # 上限を超えても、依存の記録ごとに 1 か所は残す（同じ版が別の記録にもあることを、packet と報告書に伝えるため）
+            if len(record["locations"]) < MAX_LOCATIONS or all(place["path"] != item["path"] for place in record["locations"]):
                 record["locations"].append({"path": item["path"], "line": item["line"]})
             record["dev"] = record["dev"] and item.get("dev") is True
             record["constraint"] = record["constraint"] and item.get("constraint") is True

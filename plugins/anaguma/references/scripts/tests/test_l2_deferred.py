@@ -2,12 +2,12 @@
 # - 流れ（l2lib.Flow）で audit・retest を報告書まで通し、後回しの 4 項目が「未対応」「未評価」で止まり、「異常なし」「該当なし」に
 #   ならないことを確かめる
 # - AC-48 顧客 × 動的: 顧客の資産の retest は動的確認を始めず（送信 0・宛先の登録 0）、CUSTOMER_DYNAMIC_UNSUPPORTED と 3 要素と
-#   固定文 FT-M を出し、静的の再検査は続け、報告書の網羅に「顧客の動的確認: 未対応」が出る
+#   固定文 FT-M を出し、静的の再検査は続け、報告書の診断範囲に「顧客の動的確認: 未対応」が出る
 # - AC-49 CVSS の自己評価: 自社コードの指摘に CVSS の数値・ベクトルが無く、凡例に「この版は CVSS の自己評価を出しません」、
-#   依存の助言は照会元の値を「未検算」で示す。エージェントが数値の欄を足した出力は取り込まない（再発行の後に通る出力だけ）
-# - AC-50 設定監査の P2・P3: 版の範囲外の P2 は「対象外（この版では未対応）」と「手動確認の観点表を参照」、P3 は「判定不能（範囲外）」。
-#   観点表に P2・P3 の項目を足しても同じ（観点表は報告書の段の間だけメモリの写しにする）
-# - AC-51 seed 外の言語と未対応の lockfile: seed 外の言語のファイルは OUT_OF_RELEASE_SCOPE（細目: seed の無い言語）、その指摘の指紋の
+#   依存の勧告は照会元の値を「未検算」で示す。エージェントが数値の欄を足した出力は取り込まない（再発行の後に通る出力だけ）
+# - AC-50 設定監査の P2・P3: 版の範囲外の P2 は「対象外（この診断では扱わない）」と「手動確認が必要」、P3 は「リポジトリの内容から判定できない
+#   項目」（対象外）。観点表に P2・P3 の項目を足しても同じ（観点表は報告書の段の間だけメモリの写しにする）
+# - AC-51 seed 外の言語と未対応の lockfile: seed 外の言語のファイルは OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）、その指摘の指紋の
 #   symbol は空。版が対応しない lockfile は OUT_OF_RELEASE_SCOPE（UNSUPPORTED_FORMAT は使わない）、版が対応する形式の壊れた
 #   lockfile は UNSUPPORTED_FORMAT。どれも「異常なし」「該当なし」にしない
 import sys
@@ -29,10 +29,11 @@ if HERE not in sys.path:
     sys.path.append(HERE)
 
 import l2lib  # noqa: E402
-from core import fixedtext, knowledge, reasons, safe_io  # noqa: E402
+from core import fixedtext, knowledge, reasons  # noqa: E402
 from fixtures import build_repos  # noqa: E402
+from ledger import coverage  # noqa: E402
 from ledger import ledger as ledger_mod  # noqa: E402
-from report import report_render  # noqa: E402
+from report import report_render, sections  # noqa: E402
 from stubs import replay_server as rs  # noqa: E402
 from stubs import snapshot_fetch  # noqa: E402
 
@@ -51,26 +52,31 @@ JAVA = (
 JAVA_QUOTE = 'String q = "SELECT * FROM t WHERE id = " + args[0];'
 CVSS_VECTOR = re.compile(r"CVSS:[0-9]")
 COVERAGE_ROW = re.compile(r"^\| (VP-[A-Z0-9-]+) \| .*? \| ([^|]+?) \| ([^|]+?) \|$")
-OUT_OF_RELEASE = "対象外（この版では未対応）"
-MANUAL = "手動確認の観点表を参照"
-OUTSIDE = "判定不能（範囲外）"
+OUT_OF_RELEASE = "対象外（この診断では扱わない）"
+MANUAL = "手動確認が必要"
+OUTSIDE = "リポジトリの内容から判定できない項目"
 
 
 def own_reports(flow):
     """この実行の報告書 (要約, 詳細)"""
-    found = {}
-    for path in flow.report_files():
-        if ("/" + flow.run_id + "/") in safe_io.to_slash(path):
-            with open(path, "r", encoding="utf-8") as handle:
-                found[os.path.basename(path)] = handle.read()
-    return found.get("summary.md", ""), found.get("detail.md", "")
+    found = flow.own_texts()
+    return found.get("summary", ""), found.get("detail", "")
 
 
 def finding_block(detail, finding_id):
-    """詳細の 4 部の指摘の節（### <ID> から次の ### まで）"""
-    start = detail.index("### " + finding_id)
-    end = detail.find("\n### ", start + 4)
-    return detail[start:end if end >= 0 else len(detail)]
+    """詳細の 4 部の、その指摘（ID）の該当箇所の節（##### の見出しから、次の該当箇所か指摘か部の見出しまで）"""
+    row = detail.index("\n| %s |" % finding_id)
+    start = detail.rindex("\n##### ", 0, row)
+    ends = [detail.find(mark, row) for mark in ("\n##### ", "\n### ", "\n## ")]
+    return detail[start:min([end for end in ends if end >= 0] or [len(detail)])]
+
+
+def parent_block(detail, finding_id):
+    """詳細の 4 部の、その指摘（ID）を含む指摘（親）の節の全体（### 指摘 N から、次の指摘か部の見出しまで。どの該当箇所も含む）"""
+    row = detail.index("\n| %s |" % finding_id)
+    start = detail.rindex("\n### 指摘 ", 0, row)
+    ends = [detail.find(mark, row) for mark in ("\n### ", "\n## ")]
+    return detail[start:min([end for end in ends if end >= 0] or [len(detail)])]
 
 
 def three_elements(code):
@@ -152,8 +158,8 @@ class CustomerDynamic(unittest.TestCase):
             shown = "\n".join(line for env in retest.envelopes() for line in env.get("display") or []) + "\n" + detail
             for line in three_elements("CUSTOMER_DYNAMIC_UNSUPPORTED"):
                 self.assertIn(line, shown, "CUSTOMER_DYNAMIC_UNSUPPORTED の 3 要素が出ていません")
-            self.assertIn("顧客の動的確認: 未対応", detail)
-            self.assertIn("顧客の動的確認: 未対応", summary)
+            self.assertIn(sections.CUSTOMER_DYNAMIC_LINE, detail)
+            self.assertIn(sections.CUSTOMER_DYNAMIC_LINE, summary)
         finally:
             audit.close()
             stub.stop()
@@ -178,10 +184,11 @@ class SelfCvss(unittest.TestCase):
             self.assertTrue(own and deps)
             summary, detail = own_reports(flow)
             self.assertIn(report_render.CVSS_LEGEND, detail)
-            self.assertIn("重大度（自社のコード）: 決定表による（本プラグインの基準（影響と前提条件）による自己評価）", detail)
+            self.assertIn("決め方（コードと設定の指摘）: 影響と前提条件・露出・扱うデータの 3 つから、決定表で決めています。本プラグインの基準（影響と前提条件）による自己評価です。", detail)
             for finding in own:
                 self.assertNotIn("cvss", repr(finding.get("severity")).lower())
-                block = finding_block(detail, finding["finding_id"])
+                # 親（影響・対策など）と、どの該当箇所にも出さない
+                block = parent_block(detail, finding["finding_id"])
                 self.assertNotIn("CVSS", block, finding["finding_id"])
                 self.assertIsNone(CVSS_VECTOR.search(block))
             for finding in deps:
@@ -228,13 +235,13 @@ class ConfigP2P3(unittest.TestCase):
             for vid in p2_ids:
                 with self.subTest(id=vid):
                     self.assertEqual(rows.get(vid), (OUT_OF_RELEASE, MANUAL), vid)
-            outside = detail[detail.index("### リポジトリと IaC から見えない範囲"):]
-            outside = outside[:outside.find("\n### ", 4) if outside.find("\n### ", 4) >= 0 else len(outside)]
+            outside = detail[detail.index("\n#### " + OUTSIDE):]
+            outside = outside[:outside.index("\n#### ", 4)]
             for vid in p3_ids:
                 with self.subTest(id=vid):
-                    self.assertNotEqual((rows.get(vid) or ("",))[0], "異常なし")
-                    self.assertRegex(outside, r"- %s .+: %s" % (re.escape(vid), re.escape(OUTSIDE)), vid)
-            self.assertRegex(summary, r"\| リポジトリと IaC から見えない範囲 \| [0-9]+ 項目 \| %s \|" % re.escape(OUTSIDE))
+                    self.assertNotEqual((rows.get(vid) or ("",))[0], coverage.LABELS["clean"])
+                    self.assertRegex(outside, r"(?m)^- %s .+" % re.escape(vid), vid)
+            self.assertRegex(summary, r"\| %s \| [0-9]+ 項目 \| 対象外（診断項目の数とは別。必要なものは、手動で確認） \|" % OUTSIDE)
         finally:
             flow.close()
 
@@ -252,7 +259,7 @@ class UnsupportedInputs(unittest.TestCase):
             self.assertEqual(flow.last_envelope("session end")["exit"], 0)
             inventory = flow.last_envelope("inventory scan")
             self.assertIn("OUT_OF_RELEASE_SCOPE", inventory["reasons"])
-            self.assertTrue(any("seed の無い言語" in line and "go 1・java 1" in line and "『異常なし』ではありません" in line for line in inventory["display"]),
+            self.assertTrue(any("調べるパターンの無い言語" in line and "go 1・java 1" in line and "『異常なし』ではありません" in line for line in inventory["display"]),
                             inventory["display"])
             lockfiles = flow.last_envelope("intel lockfiles")
             self.assertEqual(sorted(lockfiles["reasons"]), ["OUT_OF_RELEASE_SCOPE", "UNSUPPORTED_FORMAT"])
@@ -263,17 +270,17 @@ class UnsupportedInputs(unittest.TestCase):
             self.assertEqual(java[0]["location"]["symbol"], "", "seed 外の言語の指紋の symbol は空")
             summary, detail = own_reports(flow)
             for text in (summary, detail):
-                self.assertIn("| seed の無い言語のファイル | 2 件 | %s |" % OUT_OF_RELEASE, text)
-                self.assertIn("| この版で未確認の形式の依存の記録 | 1 ファイル | %s |" % OUT_OF_RELEASE, text)
-            self.assertIn("理由コード: OUT_OF_RELEASE_SCOPE（細目: seed の無い言語）", detail)
-            deferred = detail[detail.index("- この版で未確認の形式の依存の記録: 1 ファイル"):]
+                self.assertIn("| この診断で扱わない言語のファイル | 2 件 | 対象外 |", text)
+                self.assertIn("| この診断で扱わない形式の依存の記録 | 1 ファイル | 対象外 |", text)
+            self.assertIn("理由コード: OUT_OF_RELEASE_SCOPE（細目: 調べるパターンの無い言語）", detail)
+            deferred = detail[detail.index("- この診断で扱わない形式の依存の記録: 1 ファイル（対象外）"):]
             deferred = deferred[:deferred.index("- 読めない依存の記録")]
             self.assertNotIn("UNSUPPORTED_FORMAT", deferred, "版が対応しない形式に UNSUPPORTED_FORMAT を使っています")
             self.assertIn("- 読めない依存の記録: 1 件", detail)
             for line in detail.splitlines():
                 match = COVERAGE_ROW.match(line)
                 if match and match.group(1) in ("VP-SQL-05", "VP-INC-SC-01", "VP-INC-FW-01"):
-                    self.assertNotEqual(match.group(2).strip(), "異常なし", line)
+                    self.assertNotEqual(match.group(2).strip(), coverage.LABELS["clean"], line)
         finally:
             flow.close()
 

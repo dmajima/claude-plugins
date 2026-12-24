@@ -9,7 +9,6 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import os
 import unittest
-from datetime import timedelta
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
@@ -30,11 +29,8 @@ def call(home, words):
     return lib.call(module, words, home.deps)
 
 
-def customer_text(today, start=-1, end=30):
-    return (
-        "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n"
-        "開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n" % ((today + timedelta(days=start)).isoformat(), (today + timedelta(days=end)).isoformat())
-    )
+def customer_text(ref="SOW-2026-001"):
+    return "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: %s\n" % ref
 
 
 class ConsentCheckWarning(unittest.TestCase):
@@ -42,7 +38,6 @@ class ConsentCheckWarning(unittest.TestCase):
         self.home = lib.Home(mode="audit")
         self.addCleanup(self.home.close)
         self.home.set_target()
-        self.today = lib.NOW.date()
 
     def customer(self):
         code, env = call(self.home, ["ask", "make", "--run", RUN, "--step", "asset"])
@@ -57,7 +52,7 @@ class ConsentCheckWarning(unittest.TestCase):
 
     def test_ld90_customer_input_shows_ft_w(self):
         self.customer()
-        self.home.write_inbox("consent-1.txt", customer_text(self.today))
+        self.home.write_inbox("consent-1.txt", customer_text())
         code, env = self.check()
         self.assertEqual((code, env["data"]["accepted"]), (0, True))
         warning = consent_mod.warning_line(BOTH)
@@ -73,11 +68,11 @@ class ConsentCheckWarning(unittest.TestCase):
 
     def test_ld90_not_shown_on_retry_or_stop(self):
         self.customer()
-        self.home.write_inbox("consent-1.txt", customer_text(self.today, start=1))
+        self.home.write_inbox("consent-1.txt", customer_text(ref=""))
         code, env = self.check()
         self.assertEqual((code, env["data"]["retry"]), (0, True))
         self.assertNotIn(consent_mod.warning_line(BOTH), env["display"])
-        self.home.write_inbox("consent-2.txt", customer_text(self.today, end=-1))
+        self.home.write_inbox("consent-2.txt", customer_text(ref="なし"))
         code, env = self.check("consent-2.txt")
         self.assertEqual((code, env["stop"]["code"]), (10, "CONSENT_MISSING"))
         self.assertNotIn(consent_mod.warning_line(BOTH), env["display"])
@@ -95,11 +90,7 @@ class ConsentCheckWarning(unittest.TestCase):
         code, env = lib.call(ask, ["ask", "record", "--run", RUN, "--step", "env", "--inbox", home.answer(env, [[2], [2], [0]])], home.deps)
         self.assertEqual((code, env["data"]["class"]), (0, "staging"))
         lib.call(consent_mod, ["consent", "template", "--run", RUN], home.deps)
-        home.write_inbox(
-            "consent-1.txt",
-            "承諾者の役割: 情報システム部長\n承諾の根拠の識別子: TICKET-42\n開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n"
-            % ((self.today - timedelta(days=1)).isoformat(), (self.today + timedelta(days=30)).isoformat()),
-        )
+        home.write_inbox("consent-1.txt", "承諾者の役割: 情報システム部長\n承諾の根拠の識別子: TICKET-42\n")
         code, env = lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", "consent-1.txt"], home.deps)
         self.assertEqual((code, env["data"]["kind"], env["data"]["accepted"]), (0, "env", True))
         self.assertFalse([line for line in env["display"] if line.startswith(fixedtext.get("FT-W")[:10])])
@@ -107,7 +98,7 @@ class ConsentCheckWarning(unittest.TestCase):
     def test_ld90_approval_after_both_items_has_no_ft_w(self):
         # ⑥ で個人データ・返却と削除の両方を選べば、承認の画面には FT-W が出ない（B09 の警告は ⑥ の前の未確認を示すだけ）
         self.customer()
-        self.home.write_inbox("consent-1.txt", customer_text(self.today))
+        self.home.write_inbox("consent-1.txt", customer_text())
         self.check()
         call(self.home, ["plan", "make", "--run", RUN])
         code, env = call(self.home, ["ask", "make", "--run", RUN, "--step", "approve"])

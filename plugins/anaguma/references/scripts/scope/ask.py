@@ -42,7 +42,7 @@ import unicodedata
 from datetime import timedelta
 
 import scope as common
-from core import BBError, askbind, fixedtext, hiddenchars, jsonio, names, netpolicy, output, paths, reasons, registry, safe_io, schema
+from core import BBError, askbind, fixedtext, hiddenchars, jsonio, names, netpolicy, output, paths, reasons, safe_io, schema
 from core import deps as deps_mod
 from core import userregex
 from scope import consent as consent_mod
@@ -243,11 +243,13 @@ def destinations(plan_doc):
 
 
 def env_consent_text(run_doc):
-    """この実行で入力した検証環境の承諾（自身・自社）の期間（承認のときに記録するもの。計画本文は記録済みの承諾しか示さない
-    ので、承認の問の文に足して結び付ける）。入力が無ければ None"""
+    """この実行で入力した検証環境の承諾（自身・自社）の役割と根拠（承認のときに記録するもの。計画本文は記録済みの承諾しか
+    示さないので、承認の問の文に足して結び付ける）。入力が無ければ None"""
     consent_input = run_doc.get("consent_input") if isinstance(run_doc, dict) else None
     if isinstance(consent_input, dict) and consent_input.get("kind") == "env":
-        return "承諾 期間 %s〜%s（この実行の入力）" % (consent_input.get("start"), consent_input.get("end"))
+        basis = consent_input.get("basis_ref")
+        shown = "参照なし（自己申告）" if basis == consent_mod.SELF_DECLARED else basis
+        return "承諾 %s・%s（この実行の入力）" % (consent_input.get("approver_role"), shown)
     return None
 
 
@@ -265,7 +267,7 @@ def unbound_env_text(plan_doc, scope_doc):
 
 
 def binding_suffix(plan_doc, extra=()):
-    """承認の問の文の 1 行目の末尾に足す括弧（送信先・extra〔承諾の期間・登録の印〕・計画ダイジェストの先頭。件数・確認クラス・
+    """承認の問の文の 1 行目の末尾に足す括弧（送信先・extra〔承諾の入力・登録の印〕・計画ダイジェストの先頭。件数・確認クラス・
     区分は計画本文の行にある）"""
     parts = []
     shown = destinations(plan_doc)
@@ -277,7 +279,7 @@ def binding_suffix(plan_doc, extra=()):
 
 
 def approval_text(plan_doc, run_doc=None, scope_doc=None):
-    """承認の問の文: 計画本文（8 行以内）の 1 行目の末尾に必須の項目（binding_suffix。この実行で入力した検証環境の承諾の期間・
+    """承認の問の文: 計画本文（8 行以内）の 1 行目の末尾に必須の項目（binding_suffix。この実行で入力した検証環境の承諾・
     結び付けの無い登録の印・送信先・計画ダイジェストの先頭）を足したもの（行の数は変えない）"""
     lines = list(plan_doc["body"][:MAX_BODY_LINES])
     lines[0] = lines[0] + binding_suffix(plan_doc, (env_consent_text(run_doc), unbound_env_text(plan_doc, scope_doc)))
@@ -388,15 +390,15 @@ def _approval_option_texts(plan_doc, run_id, local):
 
 
 def consent_points(consent_input):
-    """⑤ の問の文に入れる、この実行で入力した顧客の承諾の要点（顧客名・承諾書の参照・期間。問のハッシュで結び付ける）。
-    入力が無ければ空"""
+    """⑤ の問の文に入れる、この実行で入力した顧客の承諾の要点（顧客名・承諾書の参照・承諾書のファイルの名前。問のハッシュで
+    結び付ける）。入力が無ければ空"""
     if not (isinstance(consent_input, dict) and consent_input.get("kind") == "customer"):
         return ""
-    return "（顧客 %s・承諾書 %s・期間 %s〜%s）" % (
+    document = consent_input.get("document")
+    return "（顧客 %s・承諾書 %s%s）" % (
         consent_input.get("customer_name"),
         consent_input.get("document_ref"),
-        consent_input.get("start"),
-        consent_input.get("end"),
+        "・ファイル %s" % document["name"] if isinstance(document, dict) else "",
     )
 
 
@@ -414,7 +416,8 @@ def customer_questions(consent_input=None):
         ),
         _question(
             "coverage",
-            "承諾書%s・受託契約・NDA は、この診断の対象・種類（静的・依存・設定）・今日の日付を許していますか" % consent_points(consent_input),
+            "承諾書%s・受託契約・NDA は、この診断の対象・種類（静的・依存・設定）・今日の日付（承諾の期間の中か）を許していますか"
+            % consent_points(consent_input),
             "承諾書の範囲",
             [
                 _option("含まない・不明", "診断しません", "unknown"),
@@ -451,8 +454,6 @@ RERUN_LABELS = {
     "remote_changed": "リモートの変更",
     "remote_unknown": "リモートを読めない",
     "config_changed": "対象の Claude 設定の変更",
-    "consent_expired": "承諾の期限切れ",
-    "consent_not_started": "承諾の開始前",
     "answers_expired": "動的環境の回答の期限切れ",
 }
 
@@ -843,10 +844,10 @@ def write_acceptance_answer(deps, run_id, mode, question_hash=None, answers=None
     return doc
 
 
-def _customer_consent_state(deps, loc, run_doc, today):
+def _customer_consent_state(deps, loc, run_doc):
     """(記録した承諾が開始の条件を満たすか, この実行の入力要求の結果)"""
     consent_doc, _status = consent_mod.load_consent(deps, loc)
-    recorded_ok = consent_doc is not None and not consent_mod.gate_codes("customer", consent_doc, today, "static")
+    recorded_ok = consent_doc is not None and not consent_mod.gate_codes("customer", consent_doc, "static")
     consent_input = run_doc.get("consent_input")
     if not (isinstance(consent_input, dict) and consent_input.get("kind") == "customer"):
         consent_input = None
@@ -890,8 +891,7 @@ def make(deps, run_id, step):
         )
         return _issue(deps, run_id, step, state, built)
     if step == "rerun":
-        consent_doc, _cs = consent_mod.load_consent(deps, loc)
-        diffs = scope_guard.scope_diffs(deps, state, scope_doc, consent_doc, today) if scope_doc else []
+        diffs = scope_guard.scope_diffs(deps, state, scope_doc, today) if scope_doc else []
         built = rerun_questions(diffs, run_id, _acceptance_question_for(deps, run_id))
         if not built:
             return _no_question(cmd, run_id, ["前回からの差分も、確かめる受容もありません（質問を出しません）"], data={"step": step})
@@ -921,7 +921,7 @@ def make(deps, run_id, step):
             )
         with_customer = False
         if asset_class == "customer":
-            recorded_ok, consent_input = _customer_consent_state(deps, loc, run_doc, today)
+            recorded_ok, consent_input = _customer_consent_state(deps, loc, run_doc)
             if not recorded_ok and consent_input is None:
                 # 承諾の入力は対象を読む前の範囲の確定の段だけで受け付ける。ここで入力要求に戻さない
                 return common.stop_envelope(cmd, run_id, "CONSENT_MISSING", display=["顧客の承諾の記録がありません"])
@@ -1129,11 +1129,12 @@ def record_asset(deps, run_id, state, run_doc, record, answers):
     entry = common.entry_spelling(deps, run_id)
     data = {"asset_class": code, "acceptance": acceptance}
     if code == "customer":
-        today = common.today(deps)
         loc = common.location(deps, state)
-        recorded_ok, _consent_input = _customer_consent_state(deps, loc, run_doc, today)
+        recorded_ok, _consent_input = _customer_consent_state(deps, loc, run_doc)
         scope_doc, _status, _loc = scope_guard.load_scope(deps, state, loc)
-        if recorded_ok and scope_doc is not None and scope_doc["asset_class"] == "customer":
+        # scope-only は承諾の記録の更新の入口なので、記録済みでも入力要求に進む（scope_guard.required_steps と同じ）
+        renewing = isinstance(state.get("args"), dict) and state["args"].get("scope_only") is True
+        if recorded_ok and not renewing and scope_doc is not None and scope_doc["asset_class"] == "customer":
             flush_records(deps, run_id, loc)
             return output.envelope(cmd, run_id, 0, display=["区分: 受託開発先の顧客の資産（記録済みの承諾を使います）"], next_=acceptance_next, data=data)
         next_steps = acceptance_next + [output.bash_next(entry, "consent template --run " + run_id)]
@@ -1251,14 +1252,14 @@ def _declare_local(deps, run_id, scope_doc, plan_doc, description):
 
 
 def _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc):
-    """この実行で入力した検証環境の承諾（自身・自社）を承認のときに記録する"""
+    """この実行で入力した検証環境の承諾（自身・自社）を承認のときに記録する。(記録したか, 画面に出す行)"""
     consent_input = run_doc.get("consent_input")
     if not (isinstance(consent_input, dict) and consent_input.get("kind") == "env") or scope_doc["asset_class"] not in ("self", "company"):
-        return False
+        return False, []
     klass = (plan_doc.get("dynamic") or {}).get("class") or "staging"
     record = consent_mod.env_record(deps, run_id, consent_input, scope_doc["asset_class"], _allowed_actions(klass))
-    consent_mod.save_consent(deps, loc, record, run_id)
-    return True
+    _doc, lines = consent_mod.save_consent(deps, loc, record, run_id)
+    return True, lines
 
 
 def record_approve(deps, run_id, state, run_doc, record, answers):
@@ -1270,7 +1271,6 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
         return _abort(cmd, run_id, deps, ["前回からの差分の確認（rerun の質問）に答えていないため、承認を記録しません。" + RESTART])
     choice = _single(answers, "approval", "abort")
     item = answers.get("approval")
-    today = common.today(deps)
     scope_doc, _scope_status, loc = scope_guard.load_scope(deps, state, loc)
     asset_class = _pending_asset(run_doc) or (scope_doc["asset_class"] if scope_doc else None)
     customer_doc = None
@@ -1289,12 +1289,13 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
         return _abort(cmd, run_id, deps, [RESTART_SAME_TIME], impact=SAME_TIME_IMPACT)
     if isinstance(plan_doc.get("dynamic"), dict) and not _plan_fresh(deps, plan_doc):
         return _abort(cmd, run_id, deps, [RESTART_PLAN_STALE % scope_guard.APPROVAL_TTL_S])
+    consent_lines = []
     if customer_doc is not None:
         loc = common.location(deps, state, asset_class="customer", customer_name=customer_doc["customer"]["name"], create=True)
-        consent_mod.save_consent(deps, loc, customer_doc, run_id)
+        customer_doc, consent_lines = consent_mod.save_consent(deps, loc, customer_doc, run_id, consent_input.get("document"))
     elif asset_class == "customer":
         consent_doc, _cs = consent_mod.load_consent(deps, loc)
-        codes = consent_mod.gate_codes("customer", consent_doc, today, "static")
+        codes = consent_mod.gate_codes("customer", consent_doc, "static")
         if codes:
             return common.stop_envelope(cmd, run_id, codes[0], others=codes[1:], display=["記録した顧客の承諾が開始の条件を満たしません"])
         customer_doc = consent_doc
@@ -1314,7 +1315,8 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
         scope_doc["target"]["remote"] = remote
     description = item["descriptions"][0] if item and item["descriptions"] else ""
     local = _declare_local(deps, run_id, scope_doc, plan_doc, description)
-    env_consent = _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc)
+    env_consent, env_lines = _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc)
+    consent_lines = consent_lines + env_lines
     approval = _write_approval(deps, run_id, loc, plan_doc, plan_doc["plan_hash"], record, item["labels"][0], local)
     now = common.now_iso(deps)
     scope_doc["confirmed"] = {"run_id": run_id, "at": now, "approval_ref": common.run_rel(run_id, "approval.json")}
@@ -1329,7 +1331,7 @@ def record_approve(deps, run_id, state, run_doc, record, answers):
         scope_doc["config_baseline"] = baseline
     scope_guard.save_scope(deps, loc, scope_doc, run_id)
     flush_records(deps, run_id, loc)
-    display = ["承認を記録しました（%s）" % item["labels"][0]]
+    display = ["承認を記録しました（%s）" % item["labels"][0]] + consent_lines
     if baseline is not None:
         display.append("対象の Claude 設定の基準を記録しました（非対話はこの基準と一致するときだけ続行します）")
     if customer_doc is not None:
@@ -1392,12 +1394,12 @@ def record_retest(deps, run_id, state, run_doc, record, answers):
         return _abort(cmd, run_id, deps, ["範囲が登録簿と一致しないため、承認を記録しません。" + RESTART])
     item = answers["approval"]
     local = _declare_local(deps, run_id, scope_doc, plan_doc, item["descriptions"][0])
-    env_consent = _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc)
+    env_consent, consent_lines = _record_env_consent(deps, run_id, loc, run_doc, scope_doc, plan_doc)
     approval = _write_approval(deps, run_id, loc, plan_doc, plan_hash, record, item["labels"][0], local)
     scope_guard.save_scope(deps, loc, scope_doc, run_id)
     flush_records(deps, run_id, loc)
     data = {"approved": True, "plan_hash": plan_hash, "expires_at": approval["expires_at"], "local_declaration": local, "env_consent_recorded": env_consent}
-    return output.envelope(cmd, run_id, 0, display=["計画の承認を記録しました（%s）" % item["labels"][0]], data=data)
+    return output.envelope(cmd, run_id, 0, display=["計画の承認を記録しました（%s）" % item["labels"][0]] + consent_lines, data=data)
 
 
 # ---- 動的環境の登録 ----

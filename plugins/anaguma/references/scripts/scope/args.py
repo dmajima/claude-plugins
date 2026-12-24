@@ -26,7 +26,7 @@ import os
 import unicodedata
 
 import scope as common
-from core import BBError, hiddenchars, jsonio, output, paths, registry, retest_hint, safe_io, schema
+from core import BBError, hiddenchars, jsonio, output, outputs, paths, registry, retest_hint, safe_io, schema
 from core import deps as deps_mod
 from scope import scope_guard
 
@@ -292,7 +292,7 @@ def _target_of_report(deps, report_id):
             entry = registry.load(deps, key)
         except BBError:
             continue
-        if entry and safe_io.is_dir_nofollow(os.path.join(entry["target_dir"], "reports", report_id)):
+        if entry and outputs.has_report(entry["target_dir"], report_id):
             matches.append(entry)
     if not matches:
         raise ArgProblem("report_not_found")
@@ -314,10 +314,10 @@ def _findings_in_target(deps, ids, target):
 
 
 def _report_in_target(deps, report_id, target):
-    """retest で target= と report= を併せたとき: その報告のフォルダが target= の対象のフォルダの reports/ にあること
+    """retest で target= と report= を併せたとき: その実行の報告書が target= の対象にあること
     （同じ報告 ID が別の対象にあっても、target= の対象に決まる）。登録の実体パスの綴りが target= と違えば止める"""
     entry = registry.check_target(registry.load(deps, paths.target_key(target)), target)
-    if entry is None or not safe_io.is_dir_nofollow(os.path.join(entry["target_dir"], "reports", report_id)):
+    if entry is None or not outputs.has_report(entry["target_dir"], report_id):
         raise ArgProblem("report_other_target")
 
 

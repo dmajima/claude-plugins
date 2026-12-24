@@ -143,7 +143,7 @@ class KevTable(unittest.TestCase):
                         kev_state = {"doc": parsed, "index": intel_parse.kev_index(parsed),
                                      "fetched_at": "2026-11-23T03:00:00.000Z", "freshness": "fresh"}
                 advisory = intel_parse.stub_advisory(given["advisory_cves"][0] if given["advisory_cves"] else "GHSA-2222-3333-4444")
-                advisory["aliases"] = given["advisory_cves"][1:]
+                advisory.update({"aliases": given["advisory_cves"][1:], "detail_status": given.get("detail_status", "ok")})
                 out = intel_parse.annotate_exploitation(advisory, kev_state, {}, TODAY)
                 self.assertEqual(out["kev_status"], expect["kev_status"])
                 if "kev" in expect:

@@ -15,6 +15,7 @@ use_scope と use_conditions は空でない文字列）を持つ。分ける前
 
 既知の侵害版の一覧（knowledge.compromised）: compromised.json の entries の各項目は、持ち主の判定で「使う」となったもの
 だけ（adoption.verdict が use・adoption.decided は今日より後でない日付）。matching.enabled が false の項目（注記だけ）は置かない。
+id は CMP-<番号>（勧告の別名に入れて、悪性と報告された部品を見分けるため。core/knowledge.COMPROMISED_PREFIX）。
 """
 import sys
 
@@ -107,8 +108,10 @@ def terms_problems(item, today):
 
 
 def adoption_problems(entry, today):
-    """既知の侵害版の 1 項目の違反の内容の一覧（持ち主の判定で「使う」となった項目だけを置く）"""
+    """既知の侵害版の 1 項目の違反の内容の一覧（持ち主の判定で「使う」となった項目だけを置く。ID の形は、悪性の部品の見分けに使う）"""
     problems = []
+    if not re.fullmatch(knowledge.COMPROMISED_PREFIX + "[0-9]+", str(entry.get("id"))):
+        problems.append("id が %s<番号> の形でない" % knowledge.COMPROMISED_PREFIX)
     adoption = entry.get("adoption")
     if not isinstance(adoption, dict) or adoption.get("verdict") != "use":
         problems.append("adoption.verdict が use でない（持ち主の判定で「使う」となった項目だけを置く）")

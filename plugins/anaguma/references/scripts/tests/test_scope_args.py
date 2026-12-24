@@ -11,6 +11,7 @@ _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
     sys.path[:0] = [_TESTS]
 
+import report_support as rsupport  # noqa: E402
 import scope_testlib as lib  # noqa: E402
 from core import BBError, paths, registry, safe_io  # noqa: E402
 from scope import args as args_mod  # noqa: E402
@@ -125,9 +126,12 @@ class ArgsCommand(unittest.TestCase):
         key = paths.target_key(real)
         target_dir = paths.target_dir(self.home.data_root, real, key)
         registry.ensure_target(self.home.deps, key, real, "self", None, self.home.data_root, "home", target_dir)
-        safe_io.ensure_dir(os.path.join(target_dir, "reports", "r20261101T000000Z-aaaaaaaa"), self.home.roots)
-        env = self._validate("args.txt", "report=r20261101T000000Z-aaaaaaaa")
-        self.assertEqual((env["exit"], env["data"]["args"]["target_source"]), (0, "report"))
+        rsupport.add_report_record(target_dir, "r20261101T000000Z-aaaaaaaa", self.home.roots)
+        # 版 0.1.0 の置き場所の報告も見つける
+        safe_io.ensure_dir(os.path.join(target_dir, "reports", "r20261101T000000Z-cccccccc"), self.home.roots)
+        for run_id in ("r20261101T000000Z-aaaaaaaa", "r20261101T000000Z-cccccccc"):
+            env = self._validate("args.txt", "report=" + run_id)
+            self.assertEqual((env["exit"], env["data"]["args"]["target_source"]), (0, "report"), run_id)
         env = self._validate("args.txt", "report=r20261101T000000Z-bbbbbbbb")
         self.assertEqual(env["stop"]["code"], "ARG_INVALID")
 

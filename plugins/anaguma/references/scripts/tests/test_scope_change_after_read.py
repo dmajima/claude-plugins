@@ -9,7 +9,6 @@ sys.stderr.reconfigure(encoding="utf-8")
 
 import os
 import unittest
-from datetime import timedelta
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
@@ -58,18 +57,10 @@ def set_steps(home, cmds):
     window.save_state(home.deps, RUN, state)
 
 
-def customer_text(today):
-    return (
-        "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n"
-        "開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n" % ((today - timedelta(days=1)).isoformat(), (today + timedelta(days=30)).isoformat())
-    )
-
-
-def env_consent_text(today):
-    return "承諾者の役割: 情報システム部長\n承諾の根拠の識別子: TICKET-42\n開始（YYYY-MM-DD）: %s\n終了（YYYY-MM-DD）: %s\n" % (
-        (today - timedelta(days=1)).isoformat(),
-        (today + timedelta(days=30)).isoformat(),
-    )
+CUSTOMER_TEXT = (
+    "顧客名（組織名）: 株式会社サンプル\n承諾書の識別子（契約書番号・メールの件名とスレッド ID・チケット番号など）: SOW-2026-001\n"
+)
+ENV_CONSENT_TEXT = "承諾者の役割: 情報システム部長\n承諾の根拠の識別子: TICKET-42\n"
 
 
 class Setups(object):
@@ -109,7 +100,7 @@ class Setups(object):
     def customer_input(self):
         self.customer()
         self.ok(call(self.home, "consent template --run <R>"))
-        self.home.write_inbox("consent-1.txt", customer_text(self.today))
+        self.home.write_inbox("consent-1.txt", CUSTOMER_TEXT)
 
     def self_rerun(self):
         """範囲を登録した後、対象の Claude 設定の変更があった（前回との差分の質問が出る）"""
@@ -155,7 +146,7 @@ class Setups(object):
     def env_consent_input(self):
         self.env_registered()
         self.ok(call(self.home, "consent template --run <R>"))
-        self.home.write_inbox("consent-1.txt", env_consent_text(self.today))
+        self.home.write_inbox("consent-1.txt", ENV_CONSENT_TEXT)
 
 
 class ScopeChangeAfterRead(unittest.TestCase):

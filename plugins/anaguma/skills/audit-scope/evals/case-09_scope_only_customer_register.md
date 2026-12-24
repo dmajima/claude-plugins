@@ -8,7 +8,7 @@
 | 呼び出し元 | `anaguma:orchestrator-audit`（Skill の引数 `confirm`、その直後に `approve`。B15・B18 は挟まない） |
 | フラグ | なし（対話） |
 | 既存状態 | 対象は登録簿に無い（初回）・作業ディレクトリは対象の外 |
-| 回答と返事 | 「対象の区分」で「受託開発先の顧客の資産」・入力要求は case-02 と同じ 5 行・「承諾者」で「委任を受けた顧客の担当者」・「承諾書の範囲」で「許す」・「契約の確認」の 3 項目すべて・「実行の承認」で「登録する（#<末尾 4 桁>）」 |
+| 回答と返事 | 「対象の区分」で「受託開発先の顧客の資産」・入力要求は case-02 と同じ 3 行・「承諾者」で「委任を受けた顧客の担当者」・「承諾書の範囲」で「許す」・「契約の確認」の 3 項目すべて・「実行の承認」で「登録する（#<末尾 4 桁>）」 |
 
 ## 期待動作
 
@@ -28,7 +28,7 @@
 | 項目 | 期待値 |
 |-----|-------|
 | AskUserQuestion の呼び出し | 2 回（「対象の区分」の 1 問と、「承諾者」「承諾書の範囲」「契約の確認」「実行の承認」の 4 問）。入力要求は 1 回 |
-| スクリプトの記録 | consent.json（顧客）・scope.json（顧客・`confirmed` あり・`intel_preapproval` なし）・plan.json（mode が scope）・approval.json |
+| スクリプトの記録 | `consents/` の consent.json（顧客）と写し・scope.json（顧客・`confirmed` あり・`intel_preapproval` なし）・plan.json（mode が scope）・approval.json |
 | 実行しないもの | B15・B18・B19・B21・診断の段。外部への送信 0 |
 | 戻りの 1 行 | `audit-scope confirm: 完了（区分 customer）`・`audit-scope approve: 完了（承認 run_without_intel）` |
 | 終了状態 | 成功（この後の開発者の audit は、承諾が記録済みとして「実行の承認」の 1 問だけになる） |
@@ -41,7 +41,7 @@
 
 - `case-02_customer_first_audit.md`（同じ順の audit。「実行の承認」が「照会して実行 / 照会せず実行」になる）
 - `case-11_customer_recorded_consent.md`（登録の後の開発者の audit）
-- `case-13_consent_renewal_scope_only.md`（期限が切れた承諾の更新）
+- `case-13_consent_renewal_scope_only.md`（記録済みの承諾の更新）
 - 関連する試験: `test_scope_steps.ScopeOnlyRegistration.test_ac09_customer_registers_consent_and_scope`, `test_scope_steps.ScopeOnlyRegistration.test_ac08_self_registers_with_one_question`, `test_scope_flow.CustomerAudit.test_customer_four_questions_and_records`, `test_preflight_run.Customers.test_consent_missing_is_skipped_for_scope_only`
   - `test_scope_steps.ScopeOnlyRegistration.test_ac09_customer_registers_consent_and_scope`: mode=scope の計画本文・「登録する」の選択肢・承諾と範囲と承認の記録（照会の事前承認なし）
   - `test_scope_steps.ScopeOnlyRegistration.test_ac08_self_registers_with_one_question`: 自分または自社の資産の scope-only は「対象の区分」と「実行の承認」の各 1 問で範囲を登録する

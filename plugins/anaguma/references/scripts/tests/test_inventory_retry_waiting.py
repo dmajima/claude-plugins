@@ -26,7 +26,7 @@ import test_report_render as trr  # noqa: E402
 from core import knowledge, output  # noqa: E402
 from ledger import coverage  # noqa: E402
 from inventory import work  # noqa: E402
-from report import report_render  # noqa: E402
+from report import report_render, sections  # noqa: E402
 
 TABLE = "ac54_retry_waiting.json"
 IMPACT = re.compile(r"packet ([0-9]+) 件を「未完了」")
@@ -121,8 +121,8 @@ class WaitingReport(unittest.TestCase):
         notice = "診断全体の上限（%s）で止めたため、packet 1 件が未完了です" % work.LIMIT_LABELS["retries"]
         self.assertIn(notice, summary)
         self.assertIn(notice, detail)
-        skipped = "SKIPPED（%s）" % coverage.REASON_LABELS["limit_exceeded"]
-        self.assertIn("| %s | %s |" % (report_render.AREA_LABELS["static"], skipped), detail)
+        skipped = "未実施（%s）" % coverage.REASON_LABELS["limit_exceeded"]
+        self.assertIn("| %s | %s |" % (sections.AREA_TEXTS["static"], skipped), detail)
         rows = dict((cells[0], cells[2]) for cells in (line.strip("| ").split(" | ") for line in detail.splitlines()
                                                          if line.startswith("| VP-")) if len(cells) >= 4)
         for vid in static:

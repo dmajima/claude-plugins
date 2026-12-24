@@ -1072,7 +1072,7 @@ class Session(object):
         self.breaker = breaker.Breaker()
         self.classes = classes_table()
         self.today = scope_common.today(deps)
-        consent_ok = self.klass == "local" or not consent_mod.env_consent_codes(ctx.consent_doc, self.today)
+        consent_ok = self.klass == "local" or not consent_mod.env_consent_codes(ctx.consent_doc)
         self.ownership_mode, self.ownership_code = scope_guard.env_ownership(self.env, self.scope_doc["asset_class"], consent_ok, self.today)
         self.address_class = scope_guard.address_class_of(self.env)
         ownership = self.env.get("ownership") if isinstance(self.env.get("ownership"), dict) else {}

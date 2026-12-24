@@ -1,4 +1,4 @@
-{"ld": "LD-131", "batch": "H-2", "note": "診断区間の中のサブエージェント（入力の最上位に agent_id）の Read・Grep・Glob の読み取りの範囲（guard.decide_window）。@T@ は診断区間の印の target_realpath（customers/acme/target）、@P@ はその親、@W@ は診断区間の印の work.root、@W2@ は別の実行の作業フォルダ、@O@ はほかの顧客のフォルダ（customers/other）、@U@ は利用者のホームの代わり、@B@ はホーム側の基点、@SID@ はセッション、@PL@ はフックの plugin_root（試験している木のプラグインの根）、@V@ はその references/verify、@G@ は関門の文書（@V@/gate.md。H-2 の例外で、実体パスの完全一致だけを通す。フォルダは通さない）。cwd の無い行は @T@。agent が false の行は agent_id の無い呼び出し（メインのモデル。今のまま）", "rows": [
+{"ld": "LD-131", "batch": "H-2", "note": "診断区間の中のサブエージェント（入力の最上位に agent_id）の Read・Grep・Glob の読み取りの範囲（guard.decide_window）。@T@ は診断区間の印の target_realpath（customers/acme/target）、@P@ はその親、@W@ は診断区間の印の work.root、@W2@ は別の実行の作業フォルダ、@O@ はほかの顧客のフォルダ（customers/other）、@U@ は利用者のホームの代わり、@B@ はホーム側の基点、@SID@ はセッション、@PL@ はフックの plugin_root（試験している木のプラグインの根）、@V@ はその references/verify、@G@ は関門の文書（@V@/gate.md。H-2 の例外で、実体パスの完全一致だけを通す。フォルダは通さない）。cwd の無い行は @T@。agent が false の行は agent_id の無い呼び出し（メインのモデル。今のまま）。ld131-o- の行は、対象の中の本プラグインの成果物（報告書と承諾）の置き場所: サブエージェントには読ませない（上のフォルダを起点にした Grep・Glob は止められない）", "rows": [
   {"id": "ld131-r-001", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/src/a.py"}}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ld131-r-002", "input": {"tool": "Read", "tool_input": {"file_path": "@T@"}}, "expect": {"exit": 0, "code": "allow.fast"}},
   {"id": "ld131-r-003", "input": {"tool": "Read", "tool_input": {"file_path": "@W@/packets/p1.json"}}, "expect": {"exit": 0, "code": "allow.fast"}},
@@ -70,5 +70,20 @@
   {"id": "ld131-v-009", "input": {"tool": "Glob", "tool_input": {"pattern": "*.md", "path": "@V@"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
   {"id": "ld131-v-010", "input": {"tool": "Glob", "tool_input": {"pattern": "@V@/*"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
   {"id": "ld131-v-011", "input": {"tool": "Grep", "tool_input": {"pattern": "x", "path": "@G@"}}, "expect": {"exit": 0, "code": "allow.fast"}},
-  {"id": "ld131-v-012", "input": {"tool": "Read", "tool_input": {"file_path": "@G@"}, "agent": false}, "expect": {"exit": 0, "code": "allow.fast"}}
+  {"id": "ld131-v-012", "input": {"tool": "Read", "tool_input": {"file_path": "@G@"}, "agent": false}, "expect": {"exit": 0, "code": "allow.fast"}},
+  {"id": "ld131-o-001", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/.agent/.local/plugins/anaguma/app/consents/consent.json"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-002", "input": {"tool": "Read", "tool_input": {"file_path": ".agent/.local/plugins/anaguma/app/20261101_reports/detail.md"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-003", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/src/../.agent/.local/plugins/anaguma/app/consents/consent.json"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-004", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/.Agent/.LOCAL/plugins/Anaguma/app/consents/consent.json"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-005", "input": {"tool": "Grep", "tool_input": {"pattern": "x", "path": "@T@/.agent/.local/plugins/anaguma"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-006", "input": {"tool": "Grep", "tool_input": {"pattern": "x", "path": "@T@/.agent/.local/plugins/anaguma/app"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-007", "input": {"tool": "Glob", "tool_input": {"pattern": ".agent/.local/plugins/anaguma/**"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-008", "input": {"tool": "Glob", "tool_input": {"pattern": "**/*.md", "path": "@T@/.agent/.local/plugins/anaguma"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-009", "input": {"tool": "Glob", "tool_input": {"pattern": "{src,.agent/.local/plugins/anaguma}/**"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-010", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/.agent/tools/run.py"}}, "expect": {"exit": 0, "code": "allow.fast"}},
+  {"id": "ld131-o-011", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/.agent/.local/plugins/other/a.md"}}, "expect": {"exit": 0, "code": "allow.fast"}},
+  {"id": "ld131-o-012", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/sub/.agent/.local/plugins/anaguma/a.py"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-015", "input": {"tool": "Grep", "tool_input": {"pattern": "x", "path": "@T@/sub/.agent/.local/plugins/anaguma/sub/consents"}}, "expect": {"exit": 2, "code": "deny.agent_read_scope"}},
+  {"id": "ld131-o-013", "input": {"tool": "Grep", "tool_input": {"pattern": "x", "path": "@T@"}}, "expect": {"exit": 0, "code": "allow.fast"}},
+  {"id": "ld131-o-014", "input": {"tool": "Read", "tool_input": {"file_path": "@T@/.agent/.local/plugins/anaguma/app/20261101_reports/detail.md"}, "agent": false}, "expect": {"exit": 0, "code": "allow.fast"}}
 ]}

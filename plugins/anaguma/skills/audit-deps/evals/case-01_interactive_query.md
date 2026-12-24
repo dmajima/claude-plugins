@@ -7,7 +7,7 @@
 | 起動フレーズ | "/anaguma:audit areas=deps" |
 | 引数 | `areas=deps`（対象は cwd の外のリポジトリを target= で指定） |
 | フラグ | なし（対話） |
-| 既存状態 | 自社のリポジトリ（合成データ）。requirements.txt に `samplelib==1.0.0`（照会で助言 1 件が返る）、package-lock.json に社内レジストリから取得した `@corp/ui`（resolved が社内のホスト）。診断区間の中にある（B03 合格）。B15 の封筒の `next` に `intel lockfiles --run <R>` |
+| 既存状態 | 自社のリポジトリ（合成データ）。requirements.txt に `samplelib==1.0.0`（照会で勧告 1 件が返る）、package-lock.json に社内レジストリから取得した `@corp/ui`（resolved が社内のホスト）。診断区間の中にある（B03 合格）。B15 の封筒の `next` に `intel lockfiles --run <R>` |
 
 ## 期待動作
 

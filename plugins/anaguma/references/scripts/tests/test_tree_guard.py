@@ -17,7 +17,7 @@ if HERE not in sys.path:
     sys.path.append(HERE)
 
 import tree_testlib as tl  # noqa: E402
-from core import output, paths, registry, safe_io, window  # noqa: E402
+from core import names, output, outputs, paths, registry, safe_io, window  # noqa: E402
 from tree import git_ro, tree_guard  # noqa: E402
 
 
@@ -594,6 +594,26 @@ class Compare(unittest.TestCase):
         verdict = tree_guard.compare(self.record, json.loads(json.dumps(self.record)))
         self.assertEqual((verdict["result"], verdict["changes"]), (tree_guard.UNCHANGED, []))
 
+    def test_own_folder_in_walk_records(self):
+        # フォルダも記録する walk の方式では、置き場所までの途中のフォルダが増えたことも、置き場所の中の違いとして数える
+        folder = self.sb.path("walked")
+        tl.write(os.path.join(folder, "a.txt"), "a\n")
+        before = tree_guard.take_snapshot(folder, deps=self.sb.deps())
+        own = names.OUTPUT_ROOT_SLASH + "/walked/"
+        tl.write(os.path.join(folder, *(own + "consents/consent.json").split("/")), "{}\n")
+        after = tree_guard.take_snapshot(folder, deps=self.sb.deps())
+        self.assertEqual(after["method"], tree_guard.METHOD_WALK)
+        verdict = tree_guard.compare(before, after, own)
+        self.assertEqual((verdict["result"], verdict["changes"]), (tree_guard.UNCHANGED, []))
+        self.assertEqual(verdict["own_changes"], 7)  # 途中の 4 フォルダ・対象のフォルダ・consents・consent.json
+        # 渡さなければ（置き場所の記録が無ければ）、すべて対象の変化に数える
+        verdict = tree_guard.compare(before, after)
+        self.assertEqual((verdict["result"], len(verdict["changes"]), verdict["own_changes"]), (tree_guard.CHANGED, 7, 0))
+        # 途中のフォルダの隣に別の物が増えれば、対象の変化に数える
+        tl.write(os.path.join(folder, ".agent", "memo.txt"), "x\n")
+        verdict = tree_guard.compare(before, tree_guard.take_snapshot(folder, deps=self.sb.deps()), own)
+        self.assertEqual([change["path"] for change in verdict["changes"]], [".agent/memo.txt"])
+
 
 class Envelopes(unittest.TestCase):
     """B06 `tree snapshot --run <R>`・B30 `tree verify --run <R>` の封筒・終了コード・記録の置き場所"""
@@ -637,6 +657,25 @@ class Envelopes(unittest.TestCase):
         self.assertTrue(env["display"][0].startswith("対象の不変: 差分あり"))
         self.assertIn("  変更: app.py", env["display"])
         self.assertIn({"area": "worktree", "path": "app.py", "change": "modified"}, env["data"]["changes"])
+
+    def test_b30_own_output_is_not_a_change(self):
+        # .gitignore で除外されていない対象では、承諾の記録と報告書が未追跡のファイルとして現れる。置き場所の中の違いは対象の
+        # 変化に数えず、件数を示す
+        tree_guard.snapshot_envelope(tl.RUN_ID, deps=self.deps)
+        place = outputs.prepare(self.deps, self.key, self.real, boundary=self.sb.root)
+        self.assertEqual(place.kind, "repo")
+        for rel in ("consents/consent.json", "20261224_reports/detail.md"):
+            safe_io.ensure_dir(os.path.dirname(place.path(rel)), place.roots())
+            safe_io.write_text(place.path(rel), "x\n", place.roots())
+        env = tree_guard.verify_envelope(tl.RUN_ID, deps=self.deps)
+        self.assertEqual((env["exit"], env["data"]["result"], env["data"]["own_changes"]), (0, "unchanged", 2), env["display"])
+        self.assertIn("本プラグインの成果物の置き場所の 2 件を除く", env["display"][0])
+        # 置き場所の外（.agent の下のほかの場所・本体）は対象の変化のまま
+        tl.write(os.path.join(self.target, ".agent", "memo.md"), "x\n")
+        tl.write(os.path.join(os.path.dirname(place.dir), "other", "x.md"), "x\n")
+        env = tree_guard.verify_envelope(tl.RUN_ID, deps=self.deps)
+        self.assertEqual((env["exit"], env["data"]["result"]), (12, "changed"))
+        self.assertEqual(sorted(change["path"] for change in env["data"]["changes"]), [names.OUTPUT_ROOT_SLASH + "/other/x.md", ".agent/memo.md"])
 
     def test_b30_without_before(self):
         env = tree_guard.verify_envelope(tl.RUN_ID, deps=self.deps)

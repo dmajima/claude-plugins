@@ -1,7 +1,7 @@
 # retest の封筒の next（LD-58 の (1)(2)(4)。AC-08 の L1）
 # - (1) B12 step=retest: ② の「実施しない」・承認の期限切れ・同じ時刻は静的の再検査（B23）へ。① の「中止」と計画の食い違いは session end
 # - (2) B12 step=env・layers: 本番相当（環境の条件が「はい」以外）は承諾の雛形と所有確認のトークンを next に出さない
-# - (4) retest モードの B07: 回答の期限内の最新の環境（scope_guard.retest_env）が検証環境で、承諾が無い・期限切れなら承諾の入力を next に出す
+# - (4) retest モードの B07: 回答の期限内の最新の環境（scope_guard.retest_env）が検証環境で、承諾が無ければ承諾の入力を next に出す
 import sys
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -11,7 +11,6 @@ if hasattr(sys.stderr, "reconfigure"):
 
 import os
 import unittest
-from datetime import timedelta
 
 _TESTS = os.path.dirname(os.path.realpath(__file__))
 if _TESTS not in sys.path:
@@ -169,7 +168,7 @@ class RetestShowNext(unittest.TestCase):
         doc = scope_guard.new_scope(home.deps, state, "self")
         doc["environments"] = [lib.env_doc(name, today, "e%d" % (index + 1)) for index, name in enumerate(envs)]
         scope_guard.save_scope(home.deps, loc, doc, RUN)
-        record_doc = lib.env_consent(home.deps, today, consent)
+        record_doc = lib.env_consent(home.deps, consent)
         if record_doc is not None:
             consent_mod.save_consent(home.deps, loc, record_doc, RUN)
         return home, doc, today
@@ -210,8 +209,6 @@ class RetestShowNext(unittest.TestCase):
             consent_mod.ENV_TEMPLATE[0],
             "%s 情報システム部長" % consent_mod.ENV_TEMPLATE[1],
             "%s TICKET-42" % consent_mod.ENV_TEMPLATE[2],
-            "%s %s" % (consent_mod.ENV_TEMPLATE[3], today.isoformat()),
-            "%s %s" % (consent_mod.ENV_TEMPLATE[4], (today + timedelta(days=30)).isoformat()),
         ]
         home.write_inbox("consent-1.txt", "\n".join(lines) + "\n")
         code, env = lib.call(consent_mod, ["consent", "check", "--run", RUN, "--inbox", "consent-1.txt"], home.deps)

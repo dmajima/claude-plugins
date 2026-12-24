@@ -29,6 +29,7 @@ if _TESTS not in sys.path:
 import git_marker  # noqa: E402
 import ledger_support as support  # noqa: E402
 import preflight_testlib as tl  # noqa: E402
+import report_support as rsupport  # noqa: E402
 import scope as scope_common  # noqa: E402
 import scope_testlib as lib  # noqa: E402
 from core import jsonio, paths, reasons, registry, retest_hint, safe_io, window  # noqa: E402
@@ -73,7 +74,7 @@ def expected_hint(target):
 
 class Places(object):
     """表の 1 行の材料（scope_testlib.Home の上に作る）: 範囲を登録した対象 target・other、範囲の無いリポジトリ plain、
-    無いパス・ファイル、報告のフォルダ。decoy は 8 桁が target と同じ別の対象、plain_entry は範囲の無い plain の登録"""
+    無いパス・ファイル、報告書のある実行の記録。decoy は 8 桁が target と同じ別の対象、plain_entry は範囲の無い plain の登録"""
 
     def __init__(self, mode="retest", decoy=False, plain_entry=False):
         self.home = lib.Home(mode=mode)
@@ -85,7 +86,7 @@ class Places(object):
             handle.write("not a folder\n")
         dirs = {name: self._register(name) for name in ("target", "other")}
         for name, report_id in (("target", REPORT_TARGET), ("other", REPORT_OTHER), ("target", REPORT_BOTH), ("other", REPORT_BOTH)):
-            safe_io.ensure_dir(os.path.join(dirs[name], "reports", report_id), home.roots)
+            rsupport.add_report_record(dirs[name], report_id, home.roots)
         data_root = home.data_root
         if decoy:
             key = paths.target_key(self.places["target"])

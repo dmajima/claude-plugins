@@ -96,6 +96,28 @@ class MaskTable(unittest.TestCase):
         self.assertEqual(doc["data"]["entry"], entry)
         self.assertEqual(doc["next"][0]["command"], 'bash "%s" %s' % (doc["data"]["entry"], rest))
 
+    def test_layers_leave_nothing_to_find(self):
+        """伏せるたびに次の段が現れる値（変形の中に、値と、もう 1 段の変形がある）でも、伏せた文の走査は必ず空になる。残ると、対象の
+        文 1 つで報告書を作れなくなる"""
+        values = rsupport.canaries()
+        for encoder in ("percent", "entity", "uescape"):
+            text = ""
+            for depth in range(1, 7):
+                text = rsupport.ENCODERS[encoder]("%s %s " % (values["github"], text))
+                if len(text) > 200000:
+                    break
+                for shape in ("%s", "前の行\n値は %s です\n後の行"):
+                    with self.subTest(encoder=encoder, depth=depth, shape=shape[:2]):
+                        out = mask.mask(shape % text)
+                        self.assertEqual(mask.scan(out), [])
+                        self.assertEqual(mask.mask(out), out)
+                        self.assertGreaterEqual(mask.count_markers(out), 1)
+                        self.assertNotIn(values["github"], out)
+                        self.assertNotIn(rsupport.ENCODERS[encoder](values["github"]), out)
+                        if "\n" in shape:
+                            self.assertTrue(out.startswith("前の行\n") and out.endswith("\n後の行"), "ほかの行は残す")
+        self.assertEqual(mask.scan(mask.NESTED), [])
+
     def test_long_input_is_linear_enough(self):
         """対象由来の長い入力（256 KiB 前後）でも伏せる処理が終わる（量指定の取り合いで遅くならない）"""
         values = rsupport.canaries()
@@ -105,6 +127,31 @@ class MaskTable(unittest.TestCase):
         out = mask.mask(text)
         self.assertLess(time.monotonic() - started, 30.0)
         self.assertNotIn(values["email"], out)
+
+
+class Blocks(unittest.TestCase):
+    ROWS = (
+        ("a\nb\n", ["a", "b", ""]),
+        ("- x\n```diff\n-a\n+b\n```\n- y", ["- x", "```diff\n-a\n+b\n```", "- y"]),
+        ("````text\n```\nin\n```\n````\nout", ["````text\n```\nin\n```\n````", "out"]),
+        ("```\nopen", ["```\nopen"]),
+        ("```x y\nz", ["```x y", "z"]),
+        ("", [""]),
+    )
+
+    def test_rows(self):
+        """走査の単位: コードの囲いは 1 つ、ほかは 1 行ずつ。つなぐと元に戻る"""
+        for text, expected in self.ROWS:
+            with self.subTest(text=text):
+                self.assertEqual(mask.blocks(text), expected)
+                self.assertEqual("\n".join(mask.blocks(text)), text)
+
+    def test_one_line_masks_what_the_join_completes(self):
+        """行をつなぐと形ができる値も、1 行にした後に伏せる"""
+        values = rsupport.canaries()
+        joined = mask.one_line("password =\n  " + values["password_value"])
+        self.assertNotIn(values["password_value"], joined)
+        self.assertEqual(mask.scan(joined), [])
 
 
 class MarkdownTable(unittest.TestCase):

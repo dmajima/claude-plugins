@@ -47,10 +47,8 @@ def hint_agent(flow, packet, packet_doc):
 
 
 def target_record(root):
-    """試験の側の独立した記録（tree_testlib.raw_digest から .git/index を除く。AC-01 の「.git/index 除く」）"""
-    found = tl.raw_digest(root)
-    found.pop(".git/index", None)
-    return found
+    """試験の側の独立した記録（tree_testlib.body_digest。報告書と承諾の置き場所と .git/index を除く。AC-01 の「.git/index 除く」）"""
+    return tl.body_digest(root)
 
 
 def record_diff(before, after):

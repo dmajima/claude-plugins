@@ -3,7 +3,7 @@
 - 照会の結果（intel-results.json）に照会の失敗（counts の failed と partial）が 1 件でもあれば、依存の packet の取り込み（B20）で、
   依存の段の観点のエージェントの clean をそのまま網羅の値にしない。報告書（B28）の網羅の表で、clean だけの観点は
   「未実施（照会の失敗。影響 N 件）」、指摘のある観点は「実施済み（一部未判定）」になり、「異常なし」「実施済み」にしない。
-  「診断の種類」の表の依存の行も「SKIPPED（照会の失敗。影響 N 件）」にする（report_render.py の _area_skips が coverage.py の
+  「診断の種類」の表の依存の行も「未実施（照会の失敗。影響 N 件）」にする（report_render.py の _area_skips が coverage.py の
   lookup_failed_area を呼ぶ）
 - 失敗なしと、KEV の掲載だけ確かめられない（照会の失敗に数えない）ときは従来どおり。全件が失敗したとき（依存の packet が
   出ない）の既存の扱いは変えない（LD-74 の (2)）
@@ -26,7 +26,7 @@ import ledger_support as support  # noqa: E402
 import scope as scope_common  # noqa: E402
 from core import window  # noqa: E402
 from ledger import ledger  # noqa: E402
-from report import report_render  # noqa: E402
+from report import outline, report_render, sections  # noqa: E402
 from scope import plan as plan_mod  # noqa: E402
 from scope import scope_guard  # noqa: E402
 
@@ -37,7 +37,7 @@ ARGS = {
     "finding_ids": [], "report_id": None, "need_target": False,
 }
 COVERAGE_ROW = re.compile(r"^\| (VP-[A-Z0-9-]+) \| .*? \| ([^|]+?) \| ([^|]+?) \|$")
-AREA_ROW = re.compile(r"^\| 依存 \| ([^|]+?) \|$")
+AREA_ROW = re.compile(r"^\| %s \| ([^|]+?) \| [^|]+ \|$" % re.escape(sections.AREA_TEXTS["deps"]))  # 診断の種類・状況・判定した診断項目
 FAILED_ROW = "| 照会に失敗した依存 | %d 件 | 判定不能（照会の失敗） |"
 
 
@@ -51,7 +51,7 @@ def deps_viewpoints():
 
 
 def advisory(advisory_id, kev_status):
-    """照会の結果の助言（intel/intel_net.py の形。値は合成）"""
+    """照会の結果の勧告（intel/intel_net.py の形。値は合成）"""
     return {
         "advisory_id": advisory_id,
         "aliases": [],
@@ -126,7 +126,7 @@ class LookupFailureCoverage(unittest.TestCase):
         self.prepare_run(env, len(lines))
         env.write_intel(intel_doc(row))
         with_advisories = [spec for spec in row["packages"] if spec["advisories"]]
-        # 依存の packet は助言のある依存だけで作る（inventory/work.py）。全件が失敗した行は助言が 0 件で packet が出ない
+        # 依存の packet は勧告のある依存だけで作る（inventory/work.py）。全件が失敗した行は勧告が 0 件で packet が出ない
         self.assertEqual(bool(with_advisories), row["packet"])
         if row["packet"]:
             data = self.ingest_deps(env, row, viewpoints, with_advisories)
@@ -171,7 +171,7 @@ class LookupFailureCoverage(unittest.TestCase):
         scope_common.write_registered(env.deps, loc, scope_common.run_rel(RUN, "plan.json"), "plan", plan, RUN)
 
     def ingest_deps(self, env, row, viewpoints, with_advisories):
-        """依存の packet を B20 で取り込む（助言のある依存ごとに VP-INC-FW-01 の指摘、ほかの観点は網羅の欄で clean）"""
+        """依存の packet を B20 で取り込む（勧告のある依存ごとに VP-INC-FW-01 の指摘、ほかの観点は網羅の欄で clean）"""
         line_of = dict((spec["name"], number) for number, spec in enumerate(row["packages"], 1))
         packet = {
             "schema": "bb.packet/1",
@@ -196,7 +196,7 @@ class LookupFailureCoverage(unittest.TestCase):
             "paths": ["requirements.txt"],
         }
         items = [
-            support.item(FW01, "requirements.txt", "%s==%s" % (spec["name"], spec["version"]), advisory_ids=list(spec["advisories"]), rationale="照会の助言がある版を使っている（合成）")
+            support.item(FW01, "requirements.txt", "%s==%s" % (spec["name"], spec["version"]), advisory_ids=list(spec["advisories"]), rationale="照会の勧告がある版を使っている（合成）")
             for spec in with_advisories
         ]
         coverage = [{"viewpoint_id": vid, "paths": ["requirements.txt"], "result": "finding" if vid == FW01 else "clean"} for vid in viewpoints]
@@ -215,7 +215,7 @@ class LookupFailureCoverage(unittest.TestCase):
 
     @staticmethod
     def coverage_rows(detail):
-        """網羅の表の観点の行（観点 ID → (結果, 区分)）と、「診断の種類」の表の依存の行"""
+        """「項目別の結果」の表の行（観点 ID → (結果, 区分)）と、「診断した範囲」の表の依存の行"""
         rows = {}
         area = None
         section = None
@@ -227,7 +227,7 @@ class LookupFailureCoverage(unittest.TestCase):
             if match:
                 rows[match.group(1)] = (match.group(2).strip(), match.group(3).strip())
             match = AREA_ROW.match(line)
-            if match and section == "### 診断の種類":
+            if match and section == "### " + outline.section("covered"):
                 area = match.group(1).strip()
         return rows, area
 

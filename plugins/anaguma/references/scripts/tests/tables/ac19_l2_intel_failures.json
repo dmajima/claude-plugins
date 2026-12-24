@@ -2,7 +2,7 @@
   "ac": "AC-19",
   "inv": ["INV-12", "INV-13"],
   "batch": "first",
-  "note": "L2 の照会の故障 6 種 × 全部・一部。rules は stubs/snapshot_fetch.py の故障の規則（target の vuln:<ID> は OSV の vulns/<ID> の URL）。page_per_query・page_per_batch はスナップショットのページングの大きさ。undetermined は判定不能のパッケージの数、kev_unknown・epss_unknown は掲載・値を確かめられない助言の数",
+  "note": "L2 の照会の故障 6 種 × 全部・一部。rules は stubs/snapshot_fetch.py の故障の規則（target の vuln:<ID> は OSV の vulns/<ID> の URL）。page_per_query・page_per_batch はスナップショットのページングの大きさ。undetermined は判定不能のパッケージの数、kev_unknown・epss_unknown は掲載・値を確かめられない勧告の数",
   "rows": [
     {"id": "ac19-l2-001", "input": {"kind": "timeout", "scope": "all", "rules": [{"target": "querybatch", "kind": "timeout"}]}, "expect": {"undetermined": 3}},
     {"id": "ac19-l2-002", "input": {"kind": "timeout", "scope": "partial", "rules": [{"target": "vuln:GHSA-3c4f-5g6h-7j8m", "kind": "timeout"}]}, "expect": {"undetermined": 1}},

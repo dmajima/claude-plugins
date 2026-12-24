@@ -38,7 +38,7 @@ class B05CustomerDynamic(unittest.TestCase):
         self.addCleanup(sb.close)
         if asset == "customer":
             key, target_dir = sb.register(asset="customer", confirmed=True, customer="Acme")
-            sb.consent(key, target_dir)
+            sb.consent(key)
         else:
             sb.register(asset=asset, confirmed=True)
         sb.env["CLAUDE_CODE_SESSION_ATTENDED"] = attended

@@ -36,7 +36,8 @@ PII = "references/evidence/pii-patterns.json"
 SECRETS = "references/evidence/secret-patterns.json"
 SOURCES = "references/knowledge/sources.json"
 # 許可台帳: 固定の照会先の URL のホスト（文字列の定数の URL と *_HOST の定数）を持つモジュール
-LEDGER_MODULES = ("references/scripts/intel/intel_net.py", "references/scripts/refresh/refresh_net.py")
+LEDGER_MODULES = ("references/scripts/intel/intel_net.py", "references/scripts/refresh/refresh_net.py",
+                  "references/scripts/report/links.py")  # links は報告書に入れる外部の資料のページの決まった形（通信はしない）
 # 許可台帳: 公開レジストリの定数（名前に PUBLIC を含み HOSTS で終わる定数）のホストを持つモジュール。
 # 試験は本体が定数として持つ公開レジストリの名前で、公開レジストリの判定を確かめる
 REGISTRY_MODULES = ("references/scripts/intel/lockfile.py",)
