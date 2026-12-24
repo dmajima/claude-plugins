@@ -393,18 +393,19 @@ const operations = {
     for (const [id, why] of again.changed) changed.set(id, why)
     // What this command cannot weigh, it has to name.
     const hinted = beside.length + again.hints.length > 0
+    const { claims, questions } = evaluate(ledger, state.hits, state.states)
+    // What was written anew speaks for itself. Its earlier wording is nobody's answer any more.
     const affected = new Map()
     for (let grown = true; grown;) {
       grown = false
       for (const c of ledger.claims) {
-        if (affected.has(c.id)) continue
+        if (affected.has(c.id) || claims.get(c.id).replacedBy) continue
         const why = basisOf(c, ledger).flatMap(key => changed.has(key) ? [changed.get(key)] : affected.has(key) ? [`rests on ${key}`] : [])
         if (why.length) { affected.set(c.id, why); grown = true }
       }
     }
     // A search that no claim cites still guards the answer: new lines may override the quoted ones.
-    const loose = ledger.scans.filter(s => changed.has(s.id) && !ledger.claims.some(c => basisOf(c, ledger).includes(s.id)))
-    const { claims, questions } = evaluate(ledger, state.hits, state.states)
+    const loose = ledger.scans.filter(s => changed.has(s.id) && !ledger.claims.some(c => !claims.get(c.id).replacedBy && basisOf(c, ledger).includes(s.id)))
     // Nothing here can tell whether a page or a person still says the same, or whether a value that was taken from a database is still there.
     const open = (id, ...marks) => restsOn(id, ledger).filter(key => marks.some(mark => state.places.get(key)?.[mark])), isOpen = key => ['manual', 'taken', 'blind'].some(mark => state.places.get(key)?.[mark]) || state.states.get(key) === 'away'
     const byHand = ledger.claims.filter(c => !claims.get(c.id).replacedBy && restsOn(c.id, ledger).some(isOpen)).map(c => `${c.id} (${restsOn(c.id, ledger).filter(isOpen).join(', ')})`)

@@ -7,7 +7,7 @@
 | 台帳スクリプトを動かす | `Bash` ツール。1 回に 1 つの操作を、変数や `cd` を使わず絶対パスで書く。命令をつなぐと、許可の確認が増える。待ち時間の上限は既定で 2 分。ファイルが 1 万を超えるリポジトリの `add`、`report`、`recheck` には、`timeout` に 300000 を指定する。通信する入口 `fetch.mjs` には 600000 を指定する。`ledger.mjs` は通信しないので、利用者は続けて許可してよい |
 | notes を書く | `Write` ツールで作業フォルダの `workspace/` に置く。シェルのヒアドキュメントより安全で、引用符の問題が起きない |
 | 担当を起動する | `Agent` ツールの `subagent_type` に `investigation:claim-refuter`、`investigation:rival-analyst`、`investigation:source-researcher` を指定する。徹底で 2 名に頼むときは、1 つのメッセージで並べて起動する |
-| 利用者に聞く | `AskUserQuestion`。選択肢にしにくいことは会話で聞く |
+| 利用者に聞く | `AskUserQuestion`。選択肢は 4 つまで。それより多い候補と、選択肢にしにくいことは、会話に番号を付けて並べて聞く |
 | チケットを読む | `connector` があれば、`Agent` ツールで起動した汎用の担当に、[handoff.md](../handoff.md) の 2 章の内容を渡す |
 
 - 担当が見つからなければ、名前空間なしの名前か、汎用の担当に役割定義の本文を渡す。汎用の担当には道具の制限がかからないため、依頼文に次を書く

@@ -48,6 +48,8 @@ jobs:
         run: node --test tests/business/transport.test.mjs tests/business/live/controls.test.mjs tests/business/local-only.test.mjs
       - run: node tests/validation/usage.mjs
       - run: node --test "tests/investigation/*.test.mjs"
+      - shell: bash
+        run: bash plugins/investigation/skills/orchestrator-investigation/evals/demo.sh
       - run: node tests/wave1/generation.mjs
       - run: node tests/wave1/checks.mjs
       - run: node tests/wave0/handoff.mjs && node tests/wave0/handoff.mjs --generated

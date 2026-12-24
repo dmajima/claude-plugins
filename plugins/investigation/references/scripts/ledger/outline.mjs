@@ -268,9 +268,9 @@ function outline(lines, path) {
     // A variable of a style sheet says nothing about the next one, unless a function works with it.
     const isAlone = isStyle && /^(?:--|[$@])[\w-]+\s*:/.test(plain[at]) && !heads.some(head => /^(?:@(?:function|mixin)\b|=[\w-]|[.#][\w-]+\s*\([^()]*\)\s*(?:when\b.*)?\{?$)/.test(textOf(head)))
     // "create(" on one line and "persist(" on the next one only lead to the object that they get, also when it is their second one.
-    const literal = new Set(), beginsAlone = child => { const i = above().lower[child]; return i >= 0 && /^[[{]+$/.test(plain[i]) && /,$/.test(bare[above().level[i]]?.trim()) }
+    const literal = new Set(), beginsAlone = child => /^[[{]+$/.test(plain[above().lower[child]])
     // The parameters of a function stand in such brackets as well, and there the program follows.
-    const isCall = head => /[\w$\])>]\s*\($/.test(textOf(head)) && !fork.test(plain[head.from]) && !beginsRoutine(head) && !/^[)\]}]+\s*(?::\s*\S.*|->.*)?\s*(?:=>|\{|:$|throws\b|where\b)/.test(bare[closes()[head.from]]?.trim() ?? '')
+    const isCall = head => /[\w$\])>]\s*\($/.test(textOf(head)) && !fork.test(plain[head.from]) && !/^[)\]}]+\s*(?::\s*\S.*|->.*)?\s*(?:=>|\{|:$|throws\b|where\b)/.test(bare[closes()[head.from]]?.trim())
     for (const [k, head] of heads.entries()) if (isLiteral(head) || ((k ? literal.has(heads[k - 1]) || beginsAlone(heads[k - 1].from) : beginsAlone(start)) && isCall(head))) literal.add(head)
     let outer = isAlone ? undefined : heads.findLast(head => !isHolder(head) && !literal.has(head))
     if (outer) outer = marked(outer.from)

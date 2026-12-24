@@ -1,6 +1,7 @@
 ---
 description: 仕様・原因・影響範囲・技術の調査と、過去の調査の再検証を行う
-argument-hint: "[調べたいこと]"
+argument-hint: "[調べたいこと] [depth=quick|standard|deep] [--non-interactive]"
+disable-model-invocation: true
 allowed-tools:
   - Skill
 ---
@@ -9,7 +10,7 @@ allowed-tools:
 
 | 引数 | 起動するスキル |
 |---|---|
-| 過去の調査の続きと追加の問い、過去の調査・報告書・回答文が正しいかの確認 | `investigation:recheck-findings` |
+| 過去の調査の続きと追加の問い、過去の調査・報告書・回答文が正しいかの確認、過去の作業 ID だけ（例: `20260102_01_free-shipping`） | `investigation:recheck-findings` |
 | それ以外。引数がない場合も含む | `investigation:orchestrator-investigation` |
 
 ## 使い方

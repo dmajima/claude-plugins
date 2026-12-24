@@ -43,7 +43,12 @@ const requests = [
   // An address may look like work for the skills that fetch things from a service.
   [main, 'https://github.com/example-org/shop の、送料無料になる条件を調べて'],
   [main, 'https://github.com/example-org/shop では、セッションの期限はどこで決まる？'],
-  [none, 'https://github.com/example-org/shop/pull/12 をレビューして']
+  [none, 'https://github.com/example-org/shop/pull/12 をレビューして'],
+  // Words that the description does not name, and a question that has nothing to do with a program.
+  [main, 'LegacyCsvExporter はもう使われていない？消してよい？'],
+  [main, '送料の計算は、いつ、なぜ今の形になった？'],
+  [none, '仕様書の鮮度を確認して'],
+  [none, '打ち合わせが長引く原因は？']
 ]
 
 async function started(root, text) {
@@ -59,7 +64,8 @@ async function started(root, text) {
       try { row = JSON.parse(line) } catch { continue }
       for (const call of row.type === 'assistant' ? row.message.content.filter(part => part.type === 'tool_use') : []) {
         calls.add(call.id)
-        if (call.name === 'Skill') found ??= [main, recheck].find(name => name.endsWith(':' + call.input.skill)) ?? call.input.skill
+        // Before anything opens an address, one skill of the marketplace looks for credentials. The one after it takes the request.
+        if (call.name === 'Skill' && !/^credentials-/.test(call.input.skill.split(':').at(-1))) found ??= [main, recheck].find(name => name.endsWith(':' + call.input.skill)) ?? call.input.skill
       }
       if (row.type === 'result') { answered = !row.is_error; if (row.is_error) problem += row.result ?? row.subtype }
     }

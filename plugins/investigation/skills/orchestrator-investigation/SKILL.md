@@ -1,6 +1,6 @@
 ---
 name: orchestrator-investigation
-description: コード（URL 可）・ログ・公式資料から、仕様・原因・影響範囲・技術を調べ、照合した引用と確度で答える。「原因は？」「何に効く？」「どこで決まる？」「変更箇所を全部」「仕様書と合っている？」「ログを分析して」「どちらがよい？」等は、自分で調べる前に必ず起動する。Use when asked to investigate, explain, diagnose, find usages or compare. SKIP when fixing (orchestrator-coding), reviewing (pr-review) or rechecking (recheck-findings).
+description: 「原因は？」「調べて直して」「何に効く？」「どこで決まる？」「変更箇所を全部」「もう使われていない？」「いつ、なぜ変わった？」「仕様と合う？」「ログを分析して」「どちらがよい？」等と聞かれたら、自分で調べる前に必ず起動する。コードやログ、公式資料を調べ、引用と確度で答える。Use when asked to investigate, explain, diagnose or compare. SKIP when only fixing (orchestrator-coding), reviewing (pr-review) or rechecking (recheck-findings).
 ---
 
 # 調査の受付と進行
@@ -45,6 +45,7 @@ description: コード（URL 可）・ログ・公式資料から、仕様・原
 |---|---|
 | 調べたいことが書かれていない | 頼めることの例を 5 つ（どうなっているか、なぜ起きるか、どこまで及ぶか、どれを選ぶか、前の調査は今も正しいか）示し、何を調べるかを聞く。`--non-interactive` なら、例を示して終える |
 | `--non-interactive` がある | 質問しない。もっともらしい解釈で進め、その前提を報告に書く。許可が要る操作は行わず、未実施として残す。調べる対象がなければ、足りないものを書いて終える |
+| 調べる問いがなく、修正、レビュー、テストだけを頼まれた | そのことを伝え、「責務外」の表の担当を案内する。自動では起動しない |
 | 上記以外 | 対話。始める前に聞くのは、手順 1 に挙げた場合だけ。後で聞くのは、即答からの格上げ、徹底で裏付けるか、許可（実行、投稿、通信）、推測のまま直してよいか、の 4 つと、手順書に「聞く」とある場面だけ |
 
 深さの指定（`depth=quick`、`standard`、`deep`）は、どちらのモードでも使える。手順 2 で扱う。

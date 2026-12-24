@@ -46,7 +46,7 @@ function reasonFor(repo, version, path, find) {
 
 // The file as somebody saw it, as far as a commit holds it.
 function earlier(repo, commit, name, id) {
-  if (!repo.git || !repo.head) return { why: 'this folder has no history' }
+  if (!repo.head) return { why: 'this folder has no history' }
   if (!commit) return { why: `it had changes that were not committed when ${id} was recorded, and no commit from that time is known` }
   if (!repo.hasCommit(commit)) return { why: `the version that ${id} saw (${commit.slice(0, 10)}) is not here${!repo.shallow ? ' any more' : repo.copy ? ' any more. Take the copy again with --history all to compare with it' : '. This repository holds only a part of its history, and "git fetch --unshallow" brings the rest'}` }
   const old = repo.blob(commit, name)
@@ -65,10 +65,10 @@ export function showSince({ state: { ledger, hits, places }, repos, known }, id,
   const name = isScan ? cleanPath(inside(repo.root, path)) : item.named ?? item.path, seen = item.kind === 'commit' ? item.seen : item.commit, commit = seen ?? (item.repo ? null : ledger.base?.commit), place = places.get(id)
   const { old, why } = earlier(repo, commit, name, id), mine = isScan ? hits.filter(hit => hit.path === name && hit.by.includes(id)) : []
   // A branch goes on after it was quoted. A fixed version does not, and then the file of today is what matters.
-  const later = item.pinned && repo.find(item.at), next = later && later !== commit ? later : null, today = isScan ? (old ? nameNow(repo, commit, name) : name) : place.path ?? name
-  const recorded = isScan ? mine.map(hit => ({ n: hit.line, text: hit.text })) : (item.excerpt ?? '').split('\n').map((text, i) => ({ n: item.cut ? undefined : item.lines && item.lines[0] + i, text })), quoted = rows => recorded.length ? [`recorded in ${id}:`, ...show(recorded, 40, null, rows)] : []
-  // A quoted change shows each line with its sign.
-  const words = item.kind === 'commit' ? recorded.flatMap(({ text }) => text.startsWith('+') ? { text: text.slice(1) } : []) : recorded
+  const later = item.pinned && repo.find(item.at), next = later !== commit ? later : null, today = isScan ? (old ? nameNow(repo, commit, name) : name) : place.path ?? name
+  const recorded = isScan ? mine.map(hit => ({ n: hit.line, text: hit.text })) : (item.excerpt ?? '').split('\n').map((text, i) => ({ n: item.lines && item.lines[0] + i, text })), quoted = rows => recorded.length ? [`recorded in ${id}:`, ...show(recorded, 40, { others: rows })] : []
+  // A quoted change shows each line with its sign, below the names of the file and the first "@@".
+  const words = item.kind === 'commit' ? recorded.slice(recorded.findIndex(({ text }) => text.startsWith('@@')) + 1).flatMap(({ text }) => text.startsWith('+') ? { text: text.slice(1) } : []) : recorded
   let bytes
   try {
     const file = next ? null : locate(repo.root, today)
@@ -103,10 +103,10 @@ export function showSince({ state: { ledger, hits, places }, repos, known }, id,
 
 const print = row => typeof row === 'string' ? row : row.sign === '@' ? `@@ line ${row.n}${row.above()}` : `${row.sign ?? ' '} ${String(row.n ?? '').padStart(5)} ${row.text}${row.note ?? ''}`
 // A few lines more than are shown, because the counterpart of the last one may stand behind it.
-const show = (rows, limit, rest, others) => most([...narrow(rows.slice(0, limit + 200), others), ...rows.slice(limit + 200)], limit, rest).map(print)
+const show = (rows, limit, { others, advice = '' } = {}) => most(narrow(rows.slice(0, limit + 200), others), limit, `${rows.length - limit} more${advice}`).map(print), raise = { advice: '. Raise --limit' }
 function openFile(path, bytes, encoding, known) {
   const { whole, text, lossy } = contentOf(path, bytes, encoding), rows = whole.split('\n'), shown = mask(text, { path, known }).split('\n'), size = rows.length - (rows.at(-1) ? 0 : 1)
-  const hidden = n => shown[n].includes(HIDDEN) ? hiddenParts(rows[n], shown[n]) : []
+  const hidden = n => hiddenParts(rows[n], shown[n])
   return {
     path, rows, shown, size, lossy, hidden,
     secrets: () => [...new Set(rows.flatMap((_, n) => hidden(n)))],
@@ -115,21 +115,21 @@ function openFile(path, bytes, encoding, known) {
       const heads = headsOf(rows, at, path).filter(n => n < from).slice(0, 3).reverse().map(n => shown[n - 1].trim()).filter(Boolean)
       return heads.length ? `, under ${heads.map(text => text.length > 80 ? text.slice(0, 80) + '…' : text).join(' > ')}` : ''
     },
-    // Where a recorded line stands now. Without it, the place where it stood has to do.
-    nearest({ n = 1, text }, place) {
+    // Where a recorded line stands now. Without it, the place where it stood has to do, if that is known.
+    nearest({ n, text }) {
       const same = shown.flatMap((line, i) => line.trim() && line.trim() === text.trim() ? [i + 1] : [])
-      return place?.lines?.[0] ?? same.sort((x, y) => Math.abs(x - n) - Math.abs(y - n))[0] ?? Math.max(1, Math.min(n, size))
+      return same.sort((x, y) => Math.abs(x - n) - Math.abs(y - n))[0] ?? (n && Math.min(n, size))
     }
   }
 }
 // Hide these values wherever they stand in the two versions. A plain word may also be a part of the program, so it is hidden only where it is all that stands between two quotation marks.
 function veil(files, values) {
-  const all = [...new Set(values)].filter(value => value.trim().length >= 4 && !value.includes(HIDDEN)).sort((a, b) => b.length - a.length).flatMap(value => isPeculiar(value) ? [[value, HIDDEN]] : ['"', "'", '`'].map(mark => [mark + value + mark, mark + HIDDEN + mark]))
+  const all = [...new Set(values)].filter(value => value.trim()).sort((a, b) => b.length - a.length).flatMap(value => isPeculiar(value) ? [[value, HIDDEN]] : ['"', "'", '`'].map(mark => [mark + value + mark, mark + HIDDEN + mark]))
   if (all.length) for (const file of files) file.shown.forEach((line, n) => { for (const [value, blind] of all) if (line.includes(value)) line = line.replaceAll(value, blind); file.shown[n] = line })
 }
 
 // The number of each recorded line in the file of today, with its words
-const pairUp = (now, rows, place) => new Map(rows.slice(0, 200).flatMap((row, k) => now.size ? [[now.nearest(row, !k && place), row.text]] : []))
+const pairUp = (now, rows, place) => new Map(rows.slice(0, 200).flatMap((row, k) => { const at = place?.lines ? place.lines[0] + k : now.nearest(row); return at ? [[at, row.text]] : [] }))
 
 // Without the earlier version nothing can be told apart, so the lines around the places are shown as they are. `pairs` tells what was recorded of a line.
 function showPlaces(file, places, pairs, limit) {
@@ -140,7 +140,7 @@ function showPlaces(file, places, pairs, limit) {
     else parts.push({ at, from, to })
   }
   for (const { at, from, to } of parts) { rows.push({ sign: '@', n: from, text: '', above: () => file.above(at, from) }); for (let n = from; n <= to; n++) rows.push({ n, text: file.shown[n - 1], was: pairs.get(n) }) }
-  return show(rows, limit, `${rows.length - limit} more. Raise --limit`)
+  return show(rows, limit, raise)
 }
 
 // A line of a packed file, or a paragraph, can be longer than all others together. Then the parts in which it differs from its counterpart are enough, and what is left out is counted.
@@ -217,7 +217,7 @@ function showChanges(a, b, limit) {
     put(' ', b, from, j); put('-', a, i, iEnd); put('+', b, j, jEnd, note); put(' ', b, jEnd, to)
     done = Math.max(to, jEnd)
   })
-  return rows.length ? show(rows, limit, `${rows.length - limit} more. Raise --limit`) : null
+  return rows.length ? show(rows, limit, raise) : null
 }
 
 export function showCommit(repo, name, path, known) {

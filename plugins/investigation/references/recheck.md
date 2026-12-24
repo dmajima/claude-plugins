@@ -43,7 +43,7 @@
 | `… holds another hidden value …` `a hidden value … changed` | `****` に伏せた値（例: パスワード、`.env` の値）が変わった | 違いを見て、どの項目かを確かめる。その項目に頼る結論は影響あり |
 | `nobody can tell here whether one of …` `its hidden part cannot be compared` | 伏せた値を比べる元が、コミットにない | そのファイルの値を変えたかを利用者に聞く。変えていれば、伏せた値が変わったときと同じ |
 | `S1 did not open 1 new file(s) that may hold secrets` | 秘密を含みうるファイルが増えた | 探した語をその中で使っているかを利用者に聞く。使っていれば影響あり |
-| `S1 cannot read 2 more file(s)` | 検索が読めないファイルが増えた。かっこの中が理由（例: `ignored by Git` は、Git の除外対象） | 違いを見る操作に `--path <そのファイル>` を付けると、探した語のある行が出る。出せない理由が返ったら、そのファイルが何かを利用者に聞く。手元の検索ツールは、こうしたファイルを黙って飛ばす |
+| `S1 cannot read 2 more file(s)` | 検索が読めないファイルが増えた。かっこの中が理由（例: `ignored by Git` は、Git の除外対象） | 違いを見る操作に `--path <そのファイル>` を付けると、探した語のある行が出る。`only in the folder that was copied` なら複製にはないので、元のフォルダに `repos` で名前を付けて調べ直す。ほかの理由で出せなければ、そのファイルが何かを利用者に聞く。手元の検索ツールは、こうしたファイルを黙って飛ばす |
 | `S1 failed` | 検索できなかった。後ろに理由（例: 当たる行が多すぎる） | 範囲を絞り、手元の検索ツールで同じ語を探す。できなければ照合していない |
 | `S1 finds no file any more` `S1 searches 3 file(s) now, 120 when …` | 検索した範囲のファイルがなくなった、半分未満に減った。0 件のままでも「ない」とは言えない | 影響あり。移った先を手元の検索ツールで探して添える |
 | `E1 quotes the committed version of …, and the folder that was copied holds another one` | 複製した元のフォルダに、コミットしていない変更がある | 影響あり。調べ直すときは、新しい台帳で、フォルダそのものに `repos` で名前を付けて引用する |

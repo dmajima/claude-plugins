@@ -18,7 +18,7 @@
 
 ### Phase 2: 調査
 
-- `copy` に `--at refs/pull/12/head` を付けて PR の版を複製し、変更後の内容を引用する
+- `fetch.mjs` の `copy --from https://github.com/example-org/shop --at refs/pull/12/head --as pr12` で PR の版を複製し、変更後の内容を引用する
 - 影響する箇所を洗い出す
 
 ## 期待出力

@@ -245,6 +245,14 @@ describe('recheck', { concurrency: 8 }, () => {
     assert.match(await t.add({ claims: [{ id: 'C2', q: 'Q1', role: 'absent', text: 'no other use', supports: ['S1', 'S2'] }] }), /S1 read no file or found too many hits/)
   })
 
+  test('a claim that was written anew is named only in its new words', async () => {
+    const root = project(), t = await open(root); await t.add({ ...base, scans: [{ id: 'S1', q: 'Q1', find: 'FreeLimit' }], sort: [{ q: 'Q1', match: '**', as: 'in', label: 'use' }], claims: [{ ...base.claims[0], supports: ['E1', 'S1'] }] }); await t.do('brief', '--for', 'claim-refuter')
+    await t.add({ reviews: [result('B1', 'C1', 'weakened', { note: 'only members' })] }); await t.add({ questions: [{ id: 'Q1', answer: 'C2' }], claims: [{ id: 'C2', q: 'Q1', replaces: 'C1', text: 'Members ship free, others from 5000', supports: ['E1'] }] })
+    put(root, 'src/Shipping.cs', source.replace('550', '600')); const out = await t.do('recheck'); assert.match(out, /^C2 needs another look: E1 changed\n {2}C2: Members ship free, others from 5000$/m); assert.doesNotMatch(out, /^C1/m)
+    // The search is cited by nobody but the old words, so it guards the answer like any other.
+    put(root, 'src/Shipping.cs', source); put(root, 'app.Release.config', '<add key="FreeLimit" value="9000" />\n'); assert.match(await t.do('recheck'), /^Q1 needs another look: S1 changed\. No claim cites it, but it guards the answer$/m)
+  })
+
   test('a deleted file does not move to a neighbour that was always there', async () => {
     const limit = '<add key="FreeLimit" value="5000" />\n', root = project({ 'app1/web.config': limit, 'app2/web.config': limit, 'old/Deep.cs': 'alpha beta\ngamma delta\nepsilon zeta\n' })
     const t = await open(root)
@@ -458,8 +466,17 @@ describe('recheck', { concurrency: 8 }, () => {
     put(root, 'conf.js', text('new')); out = await t.do('recheck'); for (const pattern of [...told, ...unsure]) assert.match(out, pattern); assert.match(await t.do('show'), told[0]); out = await t.do('report'); for (const pattern of told) assert.match(out, pattern); for (const pattern of unsure) assert.doesNotMatch(out, pattern)
   })
 
+  test('a change that was taken over as one commit is known by its lines, and a date alone is not', async () => {
+    const root = project(); git(root, 'checkout', '-qb', 'side'); put(root, 'src/Shipping.cs', source.replace('550', '600')); const sha = commit(root, 'raise'), t = await open(root)
+    await t.add({ ...base, evidence: [{ id: 'E1', kind: 'commit', commit: sha, path: 'src/Shipping.cs', expect: '600', fact: 'raised' }, { id: 'E2', kind: 'commit', commit: sha, fact: 'raised' }] })
+    git(root, 'checkout', '-q', 'main'); git(root, 'merge', '-q', '--squash', 'side'); commit(root, 'raise the fee'); let out = await t.do('recheck'); assert.match(out, /^E1 same: src\/Shipping\.cs \(its commit is not in the current history, but the change is in the file\)$/m); assert.match(out, /^E2 same: \w{10} \(not in the current history\)$/m); assert.match(out, /^no claim is affected$/m)
+    put(root, 'src/Shipping.cs', source); assert.match(await t.do('recheck'), /^E1 changed: src\/Shipping\.cs \(the change is no longer in the file\)$/m)
+  })
+
   test('many files of one version are read at once, and each is the one of that version', async () => {
     const files = { 'a.js': 'a\n', 'empty.js': '', '送料.md': '送料\n', 'crlf.txt': 'a\r\nb\r\n', 'bin.dat': Buffer.from([0, 10, 32, 98, 108, 111, 98, 32, 51, 10, 255]), 'with space.md': 'x\n', ...Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`many/f${i}.js`, `f${i}\n`.repeat(i)])) }, root = project(files), paths = Object.keys(files), head = git(root, 'rev-parse', 'HEAD'); for (const path of paths) put(root, path, 'later\n'); commit(root, 'later')
+    // A link is no text, and neither is a folder.
+    git(root, 'update-index', '--add', '--cacheinfo', `120000,${git(root, 'rev-parse', `${head}:a.js`)},link.js`); git(root, 'commit', '-qm', 'link'); const linked = git(root, 'rev-parse', 'HEAD'), last = openRepository(root); last.gather(linked, ['link.js', 'a.js', 'b', 'c', 'd']); assert.deepEqual([last.blob(linked, 'link.js'), openRepository(root).blob(linked, 'link.js')], [null, null])
     const repo = openRepository(root); repo.gather(head, [...paths, 'none.js', 'many']); rmSync(join(root, '.git/objects'), { recursive: true, force: true, maxRetries: 10 })
     for (const path of paths) assert.deepEqual(repo.blob(head, path), Buffer.from(files[path]), path); assert.deepEqual([repo.blob(head, 'none.js'), repo.blob(head, 'many')], [null, null])
   })

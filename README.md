@@ -25,7 +25,7 @@
 | `deep-test` | テスト設計、環境準備、実行、証跡の確認と再テスト | 3.2.6 | `codex plugin add deep-test@dmajima-codex-plugins` | `/plugin install deep-test@dmajima-claude-plugins` | [テストの進め方](plugins/deep-test/README.md) |
 | `design-bridge` | 画面設計書とモックのローカルでの作成・照合・引き継ぎ・撮影 | 0.8.0 | `codex plugin add design-bridge@dmajima-codex-plugins` | `/plugin install design-bridge@dmajima-claude-plugins` | [ローカルでの利用](plugins/design-bridge/README.md) |
 | `extension-toolkit` | プラグインやスキル、コマンド、エージェント、フックの作成・検査・公開支援 | 2.4.0 | `codex plugin add extension-toolkit@dmajima-codex-plugins` | `/plugin install extension-toolkit@dmajima-claude-plugins` | [配布物の管理](plugins/extension-toolkit/README.md) |
-| `investigation` | 仕様・原因・影響範囲・技術を調べ、必要なら照合した引用と計算した確度で裏付ける調査専用プラグイン | 0.8.4 | `codex plugin add investigation@dmajima-codex-plugins` | `/plugin install investigation@dmajima-claude-plugins` | [深さと確度の読み方](plugins/investigation/README.md) |
+| `investigation` | 仕様・原因・影響範囲・技術の調査と再検証を行い、必要なら引用と確度で裏付ける調査専用プラグイン | 0.8.5 | `codex plugin add investigation@dmajima-codex-plugins` | `/plugin install investigation@dmajima-claude-plugins` | [深さと確度の読み方](plugins/investigation/README.md) |
 | `maintenance` | プラグイン更新、設定同期、作業フォルダの整理 | 1.2.15 | `codex plugin add maintenance@dmajima-codex-plugins` | `/plugin install maintenance@dmajima-claude-plugins` | [対象と実行条件](plugins/maintenance/README.md) |
 | `meeting-minutes` | 文字起こし・字幕・aileadからの議事録作成、原文との照合、Markdown・Word出力 | 2.0.27 | `codex plugin add meeting-minutes@dmajima-codex-plugins` | `/plugin install meeting-minutes@dmajima-claude-plugins` | [入力形式と出力](plugins/meeting-minutes/README.md) |
 | `project-harness` | 利用先の案件仕様の作成、変更の反映、鮮度確認と進捗管理 | 3.1.22 | `codex plugin add project-harness@dmajima-codex-plugins` | `/plugin install project-harness@dmajima-claude-plugins` | [案件の初期設定](plugins/project-harness/README.md) |
@@ -110,7 +110,7 @@ anaguma で顧客の環境を診断するときは、自動更新を有効にせ
 | ローカル差分のレビュー | `deep-code-review`。型情報は同じ版のホスト機能・言語サーバー・検査結果を利用。一次資料は対象版を照合 | 静的読解の範囲を明示し、型解決や一次資料との未照合を記録 |
 | PR の取得・反映 | `connector` と対象の認証済み接続。GitHub では操作に必要な機能が不足し、本人が選択した場合のみ `gh` を使用 | ローカルで確認できる範囲を報告。権限不足や応答不明時は別経路で再送しない |
 | 認証付きの結合テスト | `deep-test` と本人が用意したテスト専用の接続。`credentials-manager` は任意の登録状況確認用 | その操作を未実施と記録し、判定に必須ならテストを合格にしない |
-| 仕様・原因・影響範囲の調査 | `investigation`。Node.js 22 以上の台帳スクリプト。手元にないリポジトリは、アドレスを渡せば複製して調べる。チケットの取得は `connector` か本文の貼り付け | 台帳を使えなければ、引用の照合と確度なしで会話で回答。独立した担当だけを使えなければ、確度は有力までとする |
+| 仕様・原因・影響範囲・技術の調査 | `investigation`。Node.js 22 以上の台帳スクリプト。手元にないリポジトリは、アドレスを渡せば複製して調べる。チケットの取得は `connector` か本文の貼り付け | 台帳を使えなければ、引用の照合と確度なしで会話で回答。独立した担当だけを使えなければ、確度は有力までとする |
 | 議事録の作成 | `meeting-minutes`。ailead 取得時は `connector` または許可された同等の取得手段を確認 | 提供された文字起こしがあれば対象を確認しローカルで処理 |
 
 連携を使う場合は [プラグイン一覧](#プラグイン一覧) の `connector` の行から対象ホストの導入コマンドを選びます。ホスト間で引き継ぐのは同じ作業 ID の進捗と成果物です。接続と実行権限を再開先で確認し、必須の照合ができない場合は完了扱いにしません。

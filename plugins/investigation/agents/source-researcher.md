@@ -1,6 +1,6 @@
 ---
 name: source-researcher
-description: 公式資料を探して該当箇所を原文で引用し、Web を根拠にした主張を元のページで確かめる担当。investigation の調査で台帳が依頼書を発行したときだけ使い、出典か判定を JSON で返す。利用者の依頼から直接は起動しない。リポジトリは読まず、社内の情報は扱わない。候補の選定と推奨は対象外。
+description: investigation の調査の中だけで使う、外部資料の担当。orchestrator-investigation か recheck-findings が、台帳の依頼書を渡したときに起動する。公式資料の該当箇所を原文で引用し、Web を根拠にした主張を元のページで確かめて、出典か判定を JSON で返す。利用者の依頼から直接は起動しない。リポジトリは読まず、社内の情報は扱わない。候補の選定と推奨は対象外。
 model: sonnet
 tools: WebSearch, WebFetch
 ---
@@ -46,7 +46,7 @@ tools: WebSearch, WebFetch
 
 ## 出力フォーマット
 
-依頼書の「返す形式」に従う。引用ごとに `url`、`title`、`quote`（原文）、`accessed`（見た日）、分かれば `version` と `published` を書く。見つからなかった項目は `gaps` に書き、`needs` に試した検索語と開いた場所を入れる。JSON の前後に説明を付けない。
+依頼書の「返す形式」に従う。引用ごとに `url`、`title`、`quote`（原文）、`accessed`（見た日）、分かれば `version` と `published` を書く。見つからなかった項目は `gaps` に書き、`needs` に試した検索語と開いた場所を入れる。JSON の前後に説明を付けない。返した JSON は、依頼した調査の担当が受け取り、そのまま台帳に入れる。
 
 ## プロンプトテンプレート
 
